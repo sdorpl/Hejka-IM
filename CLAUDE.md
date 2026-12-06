@@ -1,7 +1,7 @@
 # Hejka IM
 
 Komunikator w Ruście pisany od zera, wzorowany na AQQ (wzorzec zachowania: **AQQ 3.0.2.82**) i na eksperymencie
-AQQ-RS (`../AQQ-RS/` – skarbnica wiedzy: analiza AQQ, plan, rozwiązania; kodu nie kopiujemy hurtem). Funkcje
+AQQ-RS (`../AQQ-RS/` – skarbnica wiedzy: analiza AQQ, plan, rozwiązania i kod do ponownego użycia – zob. „Kod z AQQ-RS”). Funkcje
 odwzorowane 1:1 w zachowaniu. Okno na **Tauri 2** (`app/`, UI w HTML/CSS/JS), rdzeń w skrzynkach `crates/`
 (`hejka-core` model i archiwum, `hejka-xmpp` protokół na `tokio-xmpp` + `xmpp-parsers`, `hejka-theme` skórki).
 Opis i stan – `README.md`, kolejność etapów i stan każdej funkcji – `docs/PLAN.md`, zachowanie okien AQQ –
@@ -47,6 +47,12 @@ Licencja: **GPL-3.0** (`LICENSE`). Język pracy z użytkownikiem, dokumentacji, 
   (skórki, wtyczki, archiwum) nie używamy nazw z AQQ: nazwy marki („AQQ”), nazw formularzy (`frmMain`, `frmSend`…),
   stałych i usług SDK (`AQQ_*`), sekcji kompozycji, nazw procedur z dekompilacji. Nadajemy własne, opisowe nazwy.
   W dokumentacji nazwa z AQQ może wystąpić tylko jako odwołanie do wzoru (np. „okno rozmowy – wzór `frmSend`”).
+- **Kod z AQQ-RS – wolno używać** (decyzja użytkownika 2026-12-06): kod napisany w AQQ-RS (MIT, zgodny z GPL-3.0)
+  można przenosić i przerabiać. **Nie przenosimy kodu zdekompilowanego** – fragmentów przełożonych z dekompilacji
+  `AQQ.exe` (w AQQ-RS mają w komentarzu nazwę albo adres procedury `AQQ.exe`, surowy pseudokod Ghidry), generatora
+  wiązań SDK (`aqq-sdk-gen`, `generated.rs`) ani grafik i kompozycji AQQ. Przeniesiony kod dostosowujemy do zasad tego
+  repo (nazwy bez AQQ, `Result`, walidacja, testy); w nagłówku pliku albo komentarzu – „na podstawie AQQ-RS
+  (`ścieżka`), MIT”.
 - **Grafiki i teksty AQQ** (bez licencji na rozpowszechnianie) – wzór do analizy, nie do repo GPL; zasoby w repo –
   własne albo na zgodnej licencji, ze źródłem.
 
