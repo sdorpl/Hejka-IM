@@ -28,13 +28,15 @@ pub struct Net {
     vcard_target: Mutex<Option<VCardTarget>>,
     /// Okno konsoli XML jest otwarte.
     console: std::sync::atomic::AtomicBool,
+    /// Pokoje: wejścia na życzenie użytkownika, cel okna konfiguracji.
+    pub(crate) rooms: crate::rooms::RoomWishes,
 }
 
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|p| p.into_inner())
 }
 
-fn now() -> i64 {
+pub(crate) fn now() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
@@ -66,7 +68,7 @@ impl Net {
     }
 
     /// Polecenie dla połączenia konta; błąd, gdy konto nie jest połączone.
-    fn send(&self, account: AccountId, cmd: Command) -> Result<(), String> {
+    pub(crate) fn send(&self, account: AccountId, cmd: Command) -> Result<(), String> {
         let online = matches!(
             self.model().conn.get(&account),
             Some(ConnState::Online { .. })
@@ -165,16 +167,17 @@ pub fn connect(app: &AppHandle, account: AccountId) {
             }
             let ui = app.state::<Net>().model().apply(account, ev, now());
             for u in &ui {
-                if let Ui::ChatLine { jid, line, .. } = u {
-                    archive_line(
-                        &app,
-                        account,
-                        jid,
-                        line.incoming,
-                        &line.resource,
-                        &line.body,
-                        line.time,
-                    );
+                // Komunikaty programu i historia przysłana przez pokój nie trafiają do archiwum.
+                if let Ui::ChatLine { jid, line, .. } = u
+                    && !line.system
+                    && !line.history
+                {
+                    let kind = if app.state::<Net>().model().is_room(account, jid) {
+                        Kind::Room
+                    } else {
+                        Kind::Chat
+                    };
+                    archive_line(&app, account, jid, kind, line);
                 }
             }
             emit(&app, ui);
@@ -187,26 +190,18 @@ pub fn connect(app: &AppHandle, account: AccountId) {
 }
 
 /// Zapis wiersza rozmowy w archiwum (gdy włączone). Błąd zapisu – komunikat, rozmowa trwa dalej.
-fn archive_line(
-    app: &AppHandle,
-    account: AccountId,
-    jid: &str,
-    incoming: bool,
-    sender: &str,
-    body: &str,
-    time: i64,
-) {
+fn archive_line(app: &AppHandle, account: AccountId, jid: &str, kind: Kind, line: &ChatLine) {
     let state = app.state::<AppState>();
     if !state.settings().chat.archive {
         return;
     }
     let res = app.state::<Net>().archive(&state, |ar| {
         let msg = Message {
-            kind: Kind::Chat,
-            incoming,
-            sender,
-            body,
-            time,
+            kind,
+            incoming: line.incoming,
+            sender: &line.resource,
+            body: &line.body,
+            time: line.time,
         };
         ar.append(account, jid, msg)
     });
@@ -307,6 +302,12 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
                 app.emit_to("vcard", "vcard-saved", account)
             }
             Ui::BlocklistChanged { account } => app.emit("blocklist-changed", account),
+            u @ (Ui::RoomJoined { .. }
+            | Ui::RoomChanged { .. }
+            | Ui::RoomConfig { .. }
+            | Ui::RoomConfigSaved { .. }
+            | Ui::RoomAffiliations { .. }
+            | Ui::RoomInvitation { .. }) => crate::rooms::emit(app, u),
             Ui::Xml {
                 account,
                 incoming,
@@ -361,7 +362,7 @@ struct AuthPayload {
 }
 
 /// Okno rozmów (jedno, z zakładkami), domyślnie 460×336 jak we wzorze.
-fn open_chat_window(app: &AppHandle, focus: bool) {
+pub(crate) fn open_chat_window(app: &AppHandle, focus: bool) {
     if let Some(w) = app.get_webview_window("chat") {
         let _ = w.show();
         if focus {
@@ -382,7 +383,7 @@ fn open_chat_window(app: &AppHandle, focus: bool) {
 
 // ---------------------------------------------------------------- walidacja argumentów
 
-fn account_id(state: &AppState, id: u32) -> Result<AccountId, String> {
+pub(crate) fn account_id(state: &AppState, id: u32) -> Result<AccountId, String> {
     let id = AccountId(id);
     state
         .account_with_password(id)
@@ -390,8 +391,20 @@ fn account_id(state: &AppState, id: u32) -> Result<AccountId, String> {
         .ok_or_else(|| "Nie ma takiego konta".to_owned())
 }
 
-fn bare_jid(jid: &str) -> Result<String, String> {
+pub(crate) fn bare_jid(jid: &str) -> Result<String, String> {
     hejka_core::jid::normalize_bare(jid).map_err(|e| e.to_string())
+}
+
+/// Rozmówca: adres bez zasobu albo uczestnik pokoju „pokój/pseudonim” (wiadomość prywatna).
+fn peer_jid(jid: &str) -> Result<String, String> {
+    match jid.trim().split_once('/') {
+        None => bare_jid(jid),
+        Some((bare, nick)) => {
+            let bare = bare_jid(bare)?;
+            hejka_core::jid::check_resource(nick).map_err(|e| e.to_string())?;
+            Ok(format!("{bare}/{nick}"))
+        }
+    }
 }
 
 fn group_name(name: &str) -> Result<String, String> {
@@ -808,7 +821,16 @@ pub fn group_message(
             .is_ok()
         {
             if archive {
-                archive_line(&app, account, &jid, false, "", &body, now());
+                let line = ChatLine {
+                    id: 0,
+                    time: now(),
+                    incoming: false,
+                    body: body.clone(),
+                    resource: String::new(),
+                    history: false,
+                    system: false,
+                };
+                archive_line(&app, account, &jid, Kind::Chat, &line);
             }
             sent += 1;
         } else {
@@ -836,20 +858,37 @@ pub struct ChatView {
     unread: usize,
     typing: Option<ChatState>,
     lines: Vec<ChatLine>,
+    room: Option<crate::model::RoomState>,
 }
 
 fn chat_view(model: &Model, c: &Conversation) -> ChatView {
     let account = AccountId(c.account);
     let (availability, status) = model.roster.presence(account, &c.jid);
+    let name = match (&c.room, c.jid.split_once('/')) {
+        (Some(r), _) if !r.subject.is_empty() => {
+            format!(
+                "{} ({})",
+                c.jid.split('@').next().unwrap_or(&c.jid),
+                r.subject
+            )
+        }
+        (Some(_), _) => c.jid.split('@').next().unwrap_or(&c.jid).to_owned(),
+        // Wiadomość prywatna z pokoju: „pseudonim (pokój)”.
+        (None, Some((room, nick))) => {
+            format!("{nick} ({})", room.split('@').next().unwrap_or(room))
+        }
+        (None, None) => model.roster.display_name(account, &c.jid),
+    };
     ChatView {
         account: c.account,
         jid: c.jid.clone(),
-        name: model.roster.display_name(account, &c.jid),
+        name,
         availability,
         status,
         unread: c.unread,
         typing: c.typing,
         lines: c.lines.iter().cloned().collect(),
+        room: c.room.clone(),
     }
 }
 
@@ -858,7 +897,7 @@ fn chat_view(model: &Model, c: &Conversation) -> ChatView {
 pub async fn chat_open(app: AppHandle, account: u32, jid: String) -> Result<(), String> {
     let state = app.state::<AppState>();
     let account = account_id(&state, account)?;
-    let jid = bare_jid(&jid)?;
+    let jid = peer_jid(&jid)?;
     let fresh = !app
         .state::<Net>()
         .model()
@@ -892,10 +931,10 @@ pub fn chat_send(
     account: u32,
     jid: String,
     body: String,
-) -> Result<ChatLine, String> {
+) -> Result<Option<ChatLine>, String> {
     let state = app.state::<AppState>();
     let account = account_id(&state, account)?;
-    let jid = bare_jid(&jid)?;
+    let jid = peer_jid(&jid)?;
     let (clean, truncated) = contact::clean_message(&body);
     if clean.trim().is_empty() {
         return Err("Pusta wiadomość".into());
@@ -904,6 +943,17 @@ pub fn chat_send(
         return Err("Wiadomość jest za długa".into());
     }
     let net = app.state::<Net>();
+    // Pokój odsyła wiadomość wszystkim, także nadawcy – wiersz powstaje z tej kopii.
+    if net.model().is_room(account, &jid) {
+        net.send(
+            account,
+            Command::SendRoomMessage {
+                room: jid,
+                body: clean,
+            },
+        )?;
+        return Ok(None);
+    }
     net.send(
         account,
         Command::SendMessage {
@@ -914,8 +964,8 @@ pub fn chat_send(
     let (line, _) = net
         .model()
         .push_line(account, &jid, false, clean, String::new(), now());
-    archive_line(&app, account, &jid, false, "", &line.body, line.time);
-    Ok(line)
+    archive_line(&app, account, &jid, Kind::Chat, &line);
+    Ok(Some(line))
 }
 
 #[tauri::command]
@@ -933,7 +983,7 @@ pub fn chat_typing(
     let _ = net.send(
         account,
         Command::SendChatState {
-            to: bare_jid(&jid)?,
+            to: peer_jid(&jid)?,
             state: typing,
         },
     );
@@ -948,6 +998,11 @@ pub fn chat_read(net: State<'_, Net>, account: u32, jid: String) {
 #[tauri::command]
 pub fn chat_close(state: State<'_, AppState>, net: State<'_, Net>, account: u32, jid: String) {
     let id = AccountId(account);
+    if net.model().is_room(id, &jid) {
+        let _ = net.send(id, Command::LeaveRoom { room: jid.clone() });
+        net.model().close_chat(id, &jid);
+        return;
+    }
     if state.settings().chat.send_typing {
         let _ = net.send(
             id,
@@ -971,7 +1026,9 @@ pub fn close_all_chats(app: &AppHandle) {
         .collect();
     let send_typing = app.state::<AppState>().settings().chat.send_typing;
     for (account, jid) in chats {
-        if send_typing {
+        if net.model().is_room(AccountId(account), &jid) {
+            let _ = net.send(AccountId(account), Command::LeaveRoom { room: jid.clone() });
+        } else if send_typing {
             let _ = net.send(
                 AccountId(account),
                 Command::SendChatState {

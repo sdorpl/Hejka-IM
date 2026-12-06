@@ -1,0 +1,527 @@
+//! Pokoje rozmów w aplikacji: okna „Dołącz do pokoju rozmów” (wzór `frmChatJoin`, 265×273),
+//! „Utwórz nowy pokój rozmów” (`frmChatCreate`, 266×322) i „Konfiguracja pokoju”
+//! (`frmChatConfig`, 433×535), komendy pokoi i zdarzenia pokoi dla okien. Argumenty komend –
+//! obce dane z okna, sprawdzane tutaj.
+
+use std::collections::HashMap;
+use std::sync::Mutex;
+
+use hejka_core::account::{AccountId, Secret};
+use hejka_core::contact;
+use hejka_core::room::{self, Affiliation, Form};
+use hejka_xmpp::Command;
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
+
+use crate::model::Ui;
+use crate::net::{Net, account_id, bare_jid, lock, open_chat_window};
+use crate::state::AppState;
+
+/// Najdłuższy identyfikator nowego pokoju (jak w oknie wzoru).
+const MAX_ROOM_NAME: usize = 64;
+/// Najdłuższe hasło pokoju.
+const MAX_ROOM_PASSWORD: usize = 256;
+
+/// Wejścia do pokoi zlecone przez użytkownika (pokój → pokazać konfigurację po utworzeniu)
+/// i cel okien dołączania i konfiguracji.
+#[derive(Default)]
+pub struct RoomWishes {
+    joins: Mutex<HashMap<(u32, String), bool>>,
+    join_target: Mutex<Option<JoinTarget>>,
+    config_target: Mutex<Option<RoomRef>>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct RoomRef {
+    account: u32,
+    room: String,
+}
+
+/// Wypełnienie okna dołączania (np. z zaproszenia).
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct JoinTarget {
+    account: Option<u32>,
+    room: String,
+    password: String,
+}
+
+/// Adres pokoju: `nazwa@serwer`, bez zasobu, małymi literami (tak jak odsyła go pokój –
+/// nodeprep), żeby zakładka i życzenia wejścia pasowały do zdarzeń z sieci.
+fn room_jid(room: &str) -> Result<String, String> {
+    let jid = bare_jid(room)?.to_lowercase();
+    if !jid.contains('@') {
+        return Err("Podaj adres pokoju w postaci nazwa@serwer".into());
+    }
+    Ok(jid)
+}
+
+fn nick(n: &str) -> Result<String, String> {
+    let n = room::clean_nick(n).ok_or("Podaj pseudonim")?;
+    hejka_core::jid::check_resource(&n).map_err(|e| e.to_string())?;
+    Ok(n)
+}
+
+fn password(p: Option<String>) -> Result<Option<Secret>, String> {
+    match p {
+        Some(p) if !p.is_empty() => {
+            if p.chars().count() > MAX_ROOM_PASSWORD || p.chars().any(char::is_control) {
+                return Err("Nieprawidłowe hasło pokoju".into());
+            }
+            Secret::new(p).map(Some).map_err(|e| e.to_string())
+        }
+        _ => Ok(None),
+    }
+}
+
+/// Adres nowego pokoju z identyfikatora i serwera.
+fn new_room(name: &str, server: &str) -> Result<String, String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err("Podaj identyfikator nowego pokoju".into());
+    }
+    if name.chars().count() > MAX_ROOM_NAME {
+        return Err("Identyfikator pokoju jest za długi".into());
+    }
+    let server = hejka_core::jid::normalize_domain(server.trim()).map_err(|e| e.to_string())?;
+    room_jid(&format!("{}@{server}", name.to_lowercase()))
+}
+
+fn open_window(app: &AppHandle, label: &str, title: &str, size: (f64, f64)) -> Result<(), String> {
+    if let Some(w) = app.get_webview_window(label) {
+        let _ = w.show();
+        let _ = w.set_focus();
+        return Ok(());
+    }
+    WebviewWindowBuilder::new(app, label, WebviewUrl::App(format!("{label}.html").into()))
+        .title(title)
+        .inner_size(size.0, size.1)
+        .min_inner_size(size.0, size.1)
+        .build()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+// ---------------------------------------------------------------- okna
+
+#[tauri::command]
+pub async fn open_room_join(app: AppHandle, target: Option<JoinTarget>) -> Result<(), String> {
+    let target = target.unwrap_or_default();
+    *lock(&app.state::<Net>().rooms.join_target) = Some(target.clone());
+    if app.get_webview_window("room-join").is_some() {
+        let _ = app.emit_to("room-join", "join-target", target);
+    }
+    open_window(&app, "room-join", "Dołącz do pokoju rozmów", (265.0, 273.0))
+}
+
+#[tauri::command]
+pub fn room_join_target(net: State<'_, Net>) -> Option<JoinTarget> {
+    lock(&net.rooms.join_target).take()
+}
+
+#[tauri::command]
+pub async fn open_room_create(app: AppHandle) -> Result<(), String> {
+    open_window(
+        &app,
+        "room-create",
+        "Utwórz nowy pokój rozmów",
+        (266.0, 322.0),
+    )
+}
+
+#[tauri::command]
+pub async fn open_room_config(app: AppHandle, account: u32, room: String) -> Result<(), String> {
+    let account = account_id(&app.state::<AppState>(), account)?;
+    let target = RoomRef {
+        account: account.0,
+        room: room_jid(&room)?,
+    };
+    *lock(&app.state::<Net>().rooms.config_target) = Some(target.clone());
+    if app.get_webview_window("room-config").is_some() {
+        let _ = app.emit_to("room-config", "room-config-target", target);
+    }
+    open_window(&app, "room-config", "Konfiguracja pokoju", (433.0, 535.0))
+}
+
+#[tauri::command]
+pub fn room_config_target(net: State<'_, Net>) -> Option<RoomRef> {
+    lock(&net.rooms.config_target).clone()
+}
+
+/// Dane domyślne okien: połączone konta, pseudonim (nazwa konta), serwer pokoi.
+#[derive(Serialize)]
+pub struct RoomDefaults {
+    accounts: Vec<(u32, String)>,
+    nick: String,
+    server: String,
+}
+
+#[tauri::command]
+pub fn room_defaults(state: State<'_, AppState>, net: State<'_, Net>) -> RoomDefaults {
+    let online: Vec<(u32, String)> = {
+        let model = net.model();
+        state
+            .accounts()
+            .into_iter()
+            .filter(|a| {
+                matches!(
+                    model.conn.get(&AccountId(a.id)),
+                    Some(crate::model::ConnState::Online { .. })
+                )
+            })
+            .map(|a| (a.id, a.jid))
+            .collect()
+    };
+    let first = online.first().map(|(_, j)| j.clone()).unwrap_or_default();
+    let (local, domain) = first.split_once('@').unwrap_or(("", ""));
+    RoomDefaults {
+        nick: local.to_owned(),
+        server: if domain.is_empty() {
+            String::new()
+        } else {
+            format!("conference.{domain}")
+        },
+        accounts: online,
+    }
+}
+
+// ---------------------------------------------------------------- komendy
+
+#[tauri::command]
+pub fn room_join(
+    state: State<'_, AppState>,
+    net: State<'_, Net>,
+    account: u32,
+    room: String,
+    nick: String,
+    password: Option<String>,
+    history: bool,
+) -> Result<(), String> {
+    let account = account_id(&state, account)?;
+    let room = room_jid(&room)?;
+    let cmd = Command::JoinRoom {
+        room: room.clone(),
+        nick: self::nick(&nick)?,
+        password: self::password(password)?,
+        history,
+    };
+    lock(&net.rooms.joins).insert((account.0, room), false);
+    net.send(account, cmd)
+}
+
+#[tauri::command]
+pub fn room_create(
+    state: State<'_, AppState>,
+    net: State<'_, Net>,
+    account: u32,
+    name: String,
+    nick: String,
+    server: String,
+    show_config: bool,
+) -> Result<(), String> {
+    let account = account_id(&state, account)?;
+    let room = new_room(&name, &server)?;
+    let cmd = Command::JoinRoom {
+        room: room.clone(),
+        nick: self::nick(&nick)?,
+        password: None,
+        history: false,
+    };
+    lock(&net.rooms.joins).insert((account.0, room), show_config);
+    net.send(account, cmd)
+}
+
+#[tauri::command]
+pub fn room_subject(
+    state: State<'_, AppState>,
+    net: State<'_, Net>,
+    account: u32,
+    room: String,
+    subject: String,
+) -> Result<(), String> {
+    let account = account_id(&state, account)?;
+    let room = room_jid(&room)?;
+    net.send(
+        account,
+        Command::SetRoomSubject {
+            room,
+            subject: contact::clean_status(&subject),
+        },
+    )
+}
+
+/// Ponowne wejście do pokoju z otwartej zakładki (po wyjściu, wyrzuceniu, rozłączeniu).
+#[tauri::command]
+pub fn room_rejoin(
+    state: State<'_, AppState>,
+    net: State<'_, Net>,
+    account: u32,
+    room: String,
+) -> Result<(), String> {
+    let account = account_id(&state, account)?;
+    let room = room_jid(&room)?;
+    let nick = net
+        .model()
+        .room_mut(account, &room)
+        .map(|r| r.nick.clone())
+        .ok_or("Nie ma takiego pokoju")?;
+    lock(&net.rooms.joins).insert((account.0, room.clone()), false);
+    net.send(
+        account,
+        Command::JoinRoom {
+            room,
+            nick,
+            password: None,
+            history: false,
+        },
+    )
+}
+
+#[tauri::command]
+pub fn room_config_request(
+    state: State<'_, AppState>,
+    net: State<'_, Net>,
+    account: u32,
+    room: String,
+) -> Result<(), String> {
+    let account = account_id(&state, account)?;
+    let room = room_jid(&room)?;
+    net.send(account, Command::RequestRoomConfig { room: room.clone() })?;
+    net.send(account, Command::RequestAffiliations { room })
+}
+
+/// Najwięcej pól i wartości w odpowiedzi z okna (dalsze sprawdzenie – z formularzem serwera).
+const MAX_ANSWER: usize = room::MAX_FIELDS;
+
+#[tauri::command]
+pub fn room_config_submit(
+    state: State<'_, AppState>,
+    net: State<'_, Net>,
+    account: u32,
+    room: String,
+    answer: Vec<(String, Vec<String>)>,
+) -> Result<(), String> {
+    let account = account_id(&state, account)?;
+    let room = room_jid(&room)?;
+    if answer.len() > MAX_ANSWER || answer.iter().any(|(_, v)| v.len() > room::MAX_VALUES) {
+        return Err("Za dużo pól formularza".into());
+    }
+    net.send(account, Command::SubmitRoomConfig { room, answer })
+}
+
+#[tauri::command]
+pub fn room_affiliation_set(
+    state: State<'_, AppState>,
+    net: State<'_, Net>,
+    account: u32,
+    room: String,
+    jid: String,
+    affiliation: Affiliation,
+) -> Result<(), String> {
+    let account = account_id(&state, account)?;
+    let room = room_jid(&room)?;
+    let jid = bare_jid(&jid)?;
+    net.send(
+        account,
+        Command::SetAffiliation {
+            room,
+            jid,
+            affiliation,
+        },
+    )
+}
+
+#[tauri::command]
+pub fn room_destroy(
+    state: State<'_, AppState>,
+    net: State<'_, Net>,
+    account: u32,
+    room: String,
+    reason: String,
+) -> Result<(), String> {
+    let account = account_id(&state, account)?;
+    let room = room_jid(&room)?;
+    net.send(
+        account,
+        Command::DestroyRoom {
+            room,
+            reason: contact::clean_status(&reason),
+        },
+    )
+}
+
+#[tauri::command]
+pub fn room_invite(
+    state: State<'_, AppState>,
+    net: State<'_, Net>,
+    account: u32,
+    room: String,
+    jid: String,
+    reason: String,
+) -> Result<(), String> {
+    let account = account_id(&state, account)?;
+    let room = room_jid(&room)?;
+    let jid = bare_jid(&jid)?;
+    net.send(
+        account,
+        Command::InviteToRoom {
+            room,
+            jid,
+            reason: contact::clean_status(&reason),
+        },
+    )
+}
+
+// ---------------------------------------------------------------- zdarzenia
+
+#[derive(Clone, Serialize)]
+struct ChatFocus {
+    account: u32,
+    jid: String,
+}
+
+#[derive(Clone, Serialize)]
+struct ConfigPayload {
+    account: u32,
+    room: String,
+    form: Box<Form>,
+}
+
+#[derive(Clone, Serialize)]
+struct AffiliationsPayload {
+    account: u32,
+    room: String,
+    affiliation: Affiliation,
+    jids: Vec<String>,
+}
+
+#[derive(Clone, Serialize)]
+struct InvitationPayload {
+    account: u32,
+    room: String,
+    from: String,
+    reason: String,
+    password: Option<String>,
+}
+
+pub(crate) fn emit(app: &AppHandle, u: Ui) -> tauri::Result<()> {
+    match u {
+        Ui::RoomJoined {
+            account,
+            room,
+            created,
+        } => {
+            let net = app.state::<Net>();
+            let wish = lock(&net.rooms.joins).remove(&(account, room.clone()));
+            if created {
+                if wish == Some(true) {
+                    let (app, room) = (app.clone(), room.clone());
+                    tauri::async_runtime::spawn(async move {
+                        let _ = open_room_config(app, account, room).await;
+                    });
+                } else {
+                    // Bez okna konfiguracji: pokój z ustawieniami domyślnymi (XEP-0045 §10.1.2).
+                    let _ = net.send(
+                        AccountId(account),
+                        Command::SubmitRoomConfig {
+                            room: room.clone(),
+                            answer: Vec::new(),
+                        },
+                    );
+                }
+            }
+            // Wejście po ponownym połączeniu nie przenosi okna na wierzch.
+            if wish.is_some() {
+                open_chat_window(app, true);
+                let _ = app.emit(
+                    "chat-focus",
+                    ChatFocus {
+                        account,
+                        jid: room.clone(),
+                    },
+                );
+            }
+            app.emit("room-changed", RoomRef { account, room })
+        }
+        Ui::RoomChanged { account, room } => app.emit("room-changed", RoomRef { account, room }),
+        Ui::RoomConfig {
+            account,
+            room,
+            form,
+        } => app.emit_to(
+            "room-config",
+            "room-config",
+            ConfigPayload {
+                account,
+                room,
+                form,
+            },
+        ),
+        Ui::RoomConfigSaved { account, room } => {
+            let _ = app.emit("notice", "Konfiguracja pokoju została zapisana.");
+            app.emit_to(
+                "room-config",
+                "room-config-saved",
+                RoomRef { account, room },
+            )
+        }
+        Ui::RoomAffiliations {
+            account,
+            room,
+            affiliation,
+            jids,
+        } => app.emit_to(
+            "room-config",
+            "room-affiliations",
+            AffiliationsPayload {
+                account,
+                room,
+                affiliation,
+                jids,
+            },
+        ),
+        Ui::RoomInvitation {
+            account,
+            room,
+            from,
+            reason,
+            password,
+        } => app.emit_to(
+            "main",
+            "room-invitation",
+            InvitationPayload {
+                account,
+                room,
+                from,
+                reason,
+                password,
+            },
+        ),
+        _ => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn room_arguments_are_checked() {
+        assert_eq!(
+            room_jid(" Kawiarnia@MUC.x.pl ").unwrap(),
+            "kawiarnia@muc.x.pl"
+        );
+        assert!(room_jid("muc.x.pl").is_err());
+        assert!(room_jid("a@b/c").is_err());
+        assert_eq!(new_room("Pokój-1", "muc.x.pl").unwrap(), "pokój-1@muc.x.pl");
+        assert!(new_room("", "muc.x.pl").is_err());
+        assert!(new_room(&"x".repeat(65), "muc.x.pl").is_err());
+        assert!(new_room("a b", "muc.x.pl").is_err());
+        assert!(new_room("a", "zły serwer").is_err());
+        assert_eq!(nick(" Jan ").unwrap(), "Jan");
+        assert!(nick("").is_err());
+        assert!(password(Some(String::new())).unwrap().is_none());
+        assert!(password(Some("a\u{0}".into())).is_err());
+        assert!(password(Some("x".repeat(300))).is_err());
+        assert!(password(Some("kawa".into())).unwrap().is_some());
+    }
+}

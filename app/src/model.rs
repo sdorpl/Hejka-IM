@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use hejka_core::account::AccountId;
 use hejka_core::contact::{Availability, ChatState, Contact, Subscription};
+use hejka_core::room::{Form, Occupant};
 use hejka_core::roster::RosterModel;
 use hejka_xmpp::Event;
 use serde::Serialize;
@@ -53,6 +54,20 @@ pub struct ChatLine {
     /// Wiersz z archiwum (pokazany przy otwarciu rozmowy), nie z bieżącej sesji.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub history: bool,
+    /// Komunikat programu w rozmowie (temat, wyjście z pokoju…), nie wiadomość.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub system: bool,
+}
+
+/// Stan pokoju rozmów (zakładka pokoju w oknie rozmów).
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct RoomState {
+    /// Własny pseudonim.
+    pub nick: String,
+    pub subject: String,
+    /// Jesteśmy w pokoju (po wyjściu albo rozłączeniu zakładka zostaje).
+    pub joined: bool,
+    pub occupants: BTreeMap<String, Occupant>,
 }
 
 /// Otwarta rozmowa (zakładka okna rozmów).
@@ -63,6 +78,8 @@ pub struct Conversation {
     pub lines: VecDeque<ChatLine>,
     pub unread: usize,
     pub typing: Option<ChatState>,
+    /// Zakładka pokoju; `None` – rozmowa z kontaktem.
+    pub room: Option<RoomState>,
 }
 
 /// Zdarzenia dla okien.
@@ -99,6 +116,39 @@ pub enum Ui {
     /// Zmieniła się lista zablokowanych konta.
     BlocklistChanged {
         account: u32,
+    },
+    /// Weszliśmy do pokoju (`created` – nowy, czeka na konfigurację).
+    RoomJoined {
+        account: u32,
+        room: String,
+        created: bool,
+    },
+    /// Zmienili się uczestnicy, temat albo stan pokoju.
+    RoomChanged {
+        account: u32,
+        room: String,
+    },
+    RoomConfig {
+        account: u32,
+        room: String,
+        form: Box<Form>,
+    },
+    RoomConfigSaved {
+        account: u32,
+        room: String,
+    },
+    RoomAffiliations {
+        account: u32,
+        room: String,
+        affiliation: hejka_core::room::Affiliation,
+        jids: Vec<String>,
+    },
+    RoomInvitation {
+        account: u32,
+        room: String,
+        from: String,
+        reason: String,
+        password: Option<String>,
     },
     /// Strofa dla konsoli XML (hasła zamaskowane przez `hejka-xmpp`).
     Xml {
@@ -143,8 +193,55 @@ impl Model {
             lines: VecDeque::new(),
             unread: 0,
             typing: None,
+            room: None,
         });
         self.chats.len() - 1
+    }
+
+    /// Stan pokoju otwartej zakładki.
+    pub fn room_mut(&mut self, account: AccountId, room: &str) -> Option<&mut RoomState> {
+        let i = self.chat_index(account, room)?;
+        self.chats[i].room.as_mut()
+    }
+
+    pub fn is_room(&self, account: AccountId, jid: &str) -> bool {
+        self.chat_index(account, jid)
+            .is_some_and(|i| self.chats[i].room.is_some())
+    }
+
+    /// Dopisuje wiersz do istniejącej rozmowy.
+    fn append(&mut self, i: usize, mut line: ChatLine) -> ChatLine {
+        self.next_line += 1;
+        line.id = self.next_line;
+        let chat = &mut self.chats[i];
+        if chat.lines.len() >= MAX_LINES {
+            chat.lines.pop_front();
+        }
+        chat.lines.push_back(line.clone());
+        line
+    }
+
+    /// Komunikat programu w otwartej rozmowie (pokoju); `None`, gdy zakładki nie ma.
+    fn system_line(&mut self, account: AccountId, jid: &str, text: String, now: i64) -> Option<Ui> {
+        let i = self.chat_index(account, jid)?;
+        let line = self.append(
+            i,
+            ChatLine {
+                id: 0,
+                time: now,
+                incoming: true,
+                body: text,
+                resource: String::new(),
+                history: false,
+                system: true,
+            },
+        );
+        Some(Ui::ChatLine {
+            account: account.0,
+            jid: jid.to_owned(),
+            line,
+            open: false,
+        })
     }
 
     pub fn close_chat(&mut self, account: AccountId, jid: &str) {
@@ -188,6 +285,7 @@ impl Model {
             body,
             resource,
             history: false,
+            system: false,
         };
         let chat = &mut self.chats[i];
         if chat.lines.len() >= MAX_LINES {
@@ -219,8 +317,19 @@ impl Model {
                 body,
                 resource: String::new(),
                 history: true,
+                system: false,
             };
             self.chats[i].lines.push_back(line);
+        }
+    }
+
+    /// Konto bez połączenia: pokoje bez uczestników (zakładki zostają).
+    fn rooms_offline(&mut self, account: AccountId) {
+        for c in self.chats.iter_mut().filter(|c| c.account == account.0) {
+            if let Some(r) = c.room.as_mut() {
+                r.joined = false;
+                r.occupants.clear();
+            }
         }
     }
 
@@ -236,6 +345,7 @@ impl Model {
         let mut ui = Vec::new();
         match ev {
             Event::Connecting => {
+                self.rooms_offline(account);
                 self.conn.insert(account, ConnState::Connecting);
                 self.roster.account_offline(account);
                 ui.extend([Ui::AccountsChanged, Ui::RosterChanged]);
@@ -269,6 +379,7 @@ impl Model {
                     self.conn.insert(account, ConnState::Offline);
                 }
                 self.roster.account_offline(account);
+                self.rooms_offline(account);
                 ui.extend([Ui::AccountsChanged, Ui::RosterChanged]);
             }
             Event::Roster(list) => {
@@ -313,7 +424,7 @@ impl Model {
                 body,
                 truncated,
             } => {
-                if self.roster.get(account, &from).is_none() {
+                if !from.contains('/') && self.roster.get(account, &from).is_none() {
                     let c = Contact::new(
                         from.clone(),
                         None,
@@ -392,6 +503,171 @@ impl Model {
                 set.extend(blocked);
                 ui.push(Ui::BlocklistChanged { account: account.0 });
             }
+            Event::RoomJoined {
+                room,
+                nick,
+                created,
+            } => {
+                let i = self.open_chat(account, &room);
+                self.chats[i].room = Some(RoomState {
+                    nick,
+                    joined: true,
+                    ..Default::default()
+                });
+                ui.push(Ui::RoomJoined {
+                    account: account.0,
+                    room,
+                    created,
+                });
+            }
+            Event::Occupant {
+                room,
+                occupant,
+                removed,
+                new_nick,
+            } => {
+                let Some(state) = self.room_mut(account, &room) else {
+                    return ui;
+                };
+                let mut note = None;
+                if let Some(n) = &new_nick {
+                    if state.nick == occupant.nick {
+                        state.nick = n.clone();
+                    }
+                    note = Some(format!("{} zmienia pseudonim na {n}", occupant.nick));
+                }
+                if removed {
+                    state.occupants.remove(&occupant.nick);
+                } else {
+                    state.occupants.insert(occupant.nick.clone(), occupant);
+                }
+                if let Some(text) = note {
+                    ui.extend(self.system_line(account, &room, text, now));
+                }
+                ui.push(Ui::RoomChanged {
+                    account: account.0,
+                    room,
+                });
+            }
+            Event::RoomLeft { room, reason } => {
+                let Some(state) = self.room_mut(account, &room) else {
+                    if !reason.is_empty() {
+                        ui.push(Ui::Notice(format!("{room}: {reason}")));
+                    }
+                    return ui;
+                };
+                state.joined = false;
+                state.occupants.clear();
+                let text = if reason.is_empty() {
+                    "Opuszczono pokój".to_owned()
+                } else {
+                    reason
+                };
+                ui.extend(self.system_line(account, &room, text, now));
+                ui.push(Ui::RoomChanged {
+                    account: account.0,
+                    room,
+                });
+            }
+            Event::RoomError { room, text } => {
+                if self.is_room(account, &room) {
+                    ui.extend(self.system_line(account, &room, text, now));
+                } else {
+                    ui.push(Ui::Notice(format!("Pokój {room}: {text}")));
+                }
+            }
+            Event::RoomMessage {
+                room,
+                nick,
+                body,
+                time,
+                truncated,
+            } => {
+                let Some(i) = self.chat_index(account, &room) else {
+                    return ui;
+                };
+                let own = self.chats[i].room.as_ref().map(|r| r.nick.as_str()) == Some(&nick);
+                let line = self.append(
+                    i,
+                    ChatLine {
+                        id: 0,
+                        time: time.unwrap_or(now),
+                        incoming: !own,
+                        body,
+                        resource: nick,
+                        history: time.is_some(),
+                        system: false,
+                    },
+                );
+                if !own && time.is_none() {
+                    self.chats[i].unread += 1;
+                }
+                ui.push(Ui::ChatLine {
+                    account: account.0,
+                    jid: room,
+                    line,
+                    open: false,
+                });
+                if truncated {
+                    ui.push(Ui::Notice(
+                        "Otrzymana wiadomość była za długa i została skrócona".into(),
+                    ));
+                }
+            }
+            Event::RoomSubject {
+                room,
+                nick,
+                subject,
+            } => {
+                let Some(state) = self.room_mut(account, &room) else {
+                    return ui;
+                };
+                let changed = state.subject != subject;
+                state.subject = subject.clone();
+                if changed || !subject.is_empty() {
+                    let text = match (nick.is_empty(), subject.is_empty()) {
+                        (_, true) => "Temat pokoju usunięto".to_owned(),
+                        (true, false) => format!("Temat: {subject}"),
+                        (false, false) => format!("{nick} zmienia temat na: {subject}"),
+                    };
+                    ui.extend(self.system_line(account, &room, text, now));
+                }
+                ui.push(Ui::RoomChanged {
+                    account: account.0,
+                    room,
+                });
+            }
+            Event::RoomConfig { room, form } => ui.push(Ui::RoomConfig {
+                account: account.0,
+                room,
+                form,
+            }),
+            Event::RoomConfigSaved { room } => ui.push(Ui::RoomConfigSaved {
+                account: account.0,
+                room,
+            }),
+            Event::RoomAffiliations {
+                room,
+                affiliation,
+                jids,
+            } => ui.push(Ui::RoomAffiliations {
+                account: account.0,
+                room,
+                affiliation,
+                jids,
+            }),
+            Event::RoomInvitation {
+                room,
+                from,
+                reason,
+                password,
+            } => ui.push(Ui::RoomInvitation {
+                account: account.0,
+                room,
+                from,
+                reason,
+                password,
+            }),
             Event::Xml { incoming, xml } => ui.push(Ui::Xml {
                 account: account.0,
                 incoming,
@@ -603,5 +879,174 @@ mod tests {
         let (a, j) = m.auth_requests.back().cloned().unwrap();
         assert!(m.take_auth_request(a, &j));
         assert!(!m.take_auth_request(a, &j));
+    }
+
+    #[test]
+    fn rooms_track_occupants_messages_and_subject() {
+        use hejka_core::room::{Affiliation, Occupant, Role};
+        let occ = |nick: &str| Occupant {
+            nick: nick.into(),
+            jid: None,
+            affiliation: Affiliation::None,
+            role: Role::Participant,
+            availability: Availability::Available,
+            status: String::new(),
+        };
+        let room = "kawa@muc.x";
+        let mut m = Model::default();
+        // Zdarzenia pokoju, w którym nie jesteśmy, nie otwierają zakładki.
+        let ui = m.apply(
+            A,
+            Event::RoomMessage {
+                room: room.into(),
+                nick: "Obcy".into(),
+                body: "spam".into(),
+                time: None,
+                truncated: false,
+            },
+            1,
+        );
+        assert!(ui.is_empty() && m.chats.is_empty());
+        let ui = m.apply(
+            A,
+            Event::RoomJoined {
+                room: room.into(),
+                nick: "Jan".into(),
+                created: false,
+            },
+            1,
+        );
+        assert!(matches!(ui[0], Ui::RoomJoined { .. }));
+        assert!(m.is_room(A, room));
+        for n in ["Jan", "Ola"] {
+            m.apply(
+                A,
+                Event::Occupant {
+                    room: room.into(),
+                    occupant: occ(n),
+                    removed: false,
+                    new_nick: None,
+                },
+                2,
+            );
+        }
+        // Historia z serwera: przyciemniona, bez nieprzeczytanych; własna wiadomość – wychodząca.
+        m.apply(
+            A,
+            Event::RoomMessage {
+                room: room.into(),
+                nick: "Ola".into(),
+                body: "stara".into(),
+                time: Some(1),
+                truncated: false,
+            },
+            3,
+        );
+        m.apply(
+            A,
+            Event::RoomMessage {
+                room: room.into(),
+                nick: "Jan".into(),
+                body: "moja".into(),
+                time: None,
+                truncated: false,
+            },
+            3,
+        );
+        m.apply(
+            A,
+            Event::RoomMessage {
+                room: room.into(),
+                nick: "Ola".into(),
+                body: "nowa".into(),
+                time: None,
+                truncated: false,
+            },
+            4,
+        );
+        let c = &m.chats[0];
+        assert_eq!(c.unread, 1);
+        assert!(c.lines[0].history && c.lines[0].incoming);
+        assert!(!c.lines[1].incoming);
+        assert_eq!(c.lines[2].resource, "Ola");
+
+        // Zmiana pseudonimu (także własnego) i temat – komunikaty programu.
+        m.apply(
+            A,
+            Event::Occupant {
+                room: room.into(),
+                occupant: occ("Jan"),
+                removed: true,
+                new_nick: Some("Janek".into()),
+            },
+            5,
+        );
+        m.apply(
+            A,
+            Event::RoomSubject {
+                room: room.into(),
+                nick: "Ola".into(),
+                subject: "Kawa".into(),
+            },
+            6,
+        );
+        let c = &m.chats[0];
+        let r = c.room.as_ref().unwrap();
+        assert_eq!(r.nick, "Janek");
+        assert_eq!(r.subject, "Kawa");
+        assert_eq!(r.occupants.len(), 1);
+        let system: Vec<&str> = c
+            .lines
+            .iter()
+            .filter(|l| l.system)
+            .map(|l| l.body.as_str())
+            .collect();
+        assert_eq!(
+            system,
+            [
+                "Jan zmienia pseudonim na Janek",
+                "Ola zmienia temat na: Kawa"
+            ]
+        );
+
+        // Rozłączenie: zakładka zostaje, bez uczestników; wyjście z powodem – komunikat.
+        m.apply(A, Event::Connecting, 7);
+        let r = m.chats[0].room.as_ref().unwrap();
+        assert!(!r.joined && r.occupants.is_empty());
+        m.apply(
+            A,
+            Event::RoomLeft {
+                room: room.into(),
+                reason: "Wyrzucono cię z pokoju".into(),
+            },
+            8,
+        );
+        assert_eq!(
+            m.chats[0].lines.back().unwrap().body,
+            "Wyrzucono cię z pokoju"
+        );
+        // Błąd pokoju bez zakładki – komunikat okna.
+        let ui = m.apply(
+            A,
+            Event::RoomError {
+                room: "inny@muc.x".into(),
+                text: "Pokój jest pełny".into(),
+            },
+            9,
+        );
+        assert!(matches!(&ui[0], Ui::Notice(t) if t.contains("inny@muc.x")));
+        // Wiadomość prywatna z pokoju nie trafia do listy kontaktów.
+        m.apply(
+            A,
+            Event::Message {
+                from: format!("{room}/Ola"),
+                resource: String::new(),
+                body: "psst".into(),
+                truncated: false,
+            },
+            10,
+        );
+        assert!(m.roster.get(A, &format!("{room}/Ola")).is_none());
+        assert!(m.chats.iter().any(|c| c.jid == format!("{room}/Ola")));
     }
 }

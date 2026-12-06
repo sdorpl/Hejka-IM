@@ -30,6 +30,8 @@ use tokio_xmpp::parsers::stanza_error::{DefinedCondition, ErrorType, StanzaError
 use tokio_xmpp::parsers::stream_features::StreamFeatures;
 use tokio_xmpp::xmlstream::{ReadError, StreamHeader, Timeouts, XmlStream, accept_stream};
 
+mod muc;
+
 type Stream = XmlStream<BufStream<TcpStream>, Element>;
 
 #[derive(Default)]
@@ -42,6 +44,8 @@ struct Shared {
     /// Listy zablokowanych (XEP-0191) według nazwy użytkownika.
     blocked: HashMap<String, Vec<Jid>>,
     sessions: HashMap<FullJid, SessionInfo>,
+    /// Pokoje rozmów usługi `muc.<domena>`.
+    rooms: HashMap<BareJid, muc::Room>,
     tasks: Vec<AbortHandle>,
 }
 
@@ -130,6 +134,11 @@ impl TestServer {
             .entry(local.to_owned())
             .or_default()
             .push(item);
+    }
+
+    /// Stały pokój `node@muc.<domena>` o nazwie `name` (bez właściciela).
+    pub fn add_room(&self, node: &str, name: &str) {
+        muc::add_room(&mut lock(&self.shared), node, name);
     }
 
     /// Wysyła element do wszystkich sesji konta `local`. Zwraca liczbę sesji.
@@ -269,6 +278,7 @@ async fn serve(tcp: TcpStream, shared: Arc<Mutex<Shared>>) -> io::Result<()> {
         }
     };
 
+    muc::session_gone(&mut lock(&shared), &me);
     let was_available = lock(&shared)
         .sessions
         .remove(&me)
@@ -331,10 +341,24 @@ fn error_reply(id: String, to: Jid, condition: DefinedCondition) -> Element {
 fn handle(shared: &Mutex<Shared>, me: &FullJid, el: Element) -> Option<Element> {
     if el.is("iq", ns::JABBER_CLIENT) {
         let iq = Iq::try_from(el).ok()?;
+        if let Iq::Get { to: Some(to), .. } | Iq::Set { to: Some(to), .. } = &iq {
+            let mut st = lock(shared);
+            if muc::is_service(&st, to) {
+                muc::iq(&mut st, me, iq);
+                return None;
+            }
+        }
         return handle_iq(shared, me, iq);
     }
     if el.is("presence", ns::JABBER_CLIENT) {
         let mut p = Presence::try_from(el).ok()?;
+        if let Some(to) = &p.to {
+            let mut st = lock(shared);
+            if muc::is_service(&st, to) {
+                muc::presence(&mut st, me, p);
+                return None;
+            }
+        }
         if let Some(to) = p.to.clone() {
             // Autoryzacje: do sesji adresata, od adresu bez zasobu. Obecność kierowana – pomijana.
             if matches!(
@@ -377,6 +401,13 @@ fn handle(shared: &Mutex<Shared>, me: &FullJid, el: Element) -> Option<Element> 
     if el.is("message", ns::JABBER_CLIENT) {
         let mut m = Message::try_from(el).ok()?;
         let to = m.to.clone()?;
+        {
+            let mut st = lock(shared);
+            if muc::is_service(&st, &to) {
+                muc::message(&mut st, me, m);
+                return None;
+            }
+        }
         m.from = Some(Jid::from(me.clone()));
         let st = lock(shared);
         // Adresat zablokował nadawcę – wiadomość przepada.

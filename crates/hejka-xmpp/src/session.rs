@@ -21,6 +21,7 @@ use tokio_xmpp::parsers::vcard::VCardQuery;
 use tokio_xmpp::stanzastream::{Event as StreamEvent, StanzaStream, StreamEvent as Connectivity};
 
 mod blocking;
+mod muc;
 
 use crate::connect::{Link, Status};
 use crate::console;
@@ -37,6 +38,12 @@ enum Pending {
     /// Lista zablokowanych; `true` – pobrana sama po zalogowaniu (błąd bez komunikatu).
     Blocklist(bool),
     BlockSet,
+    /// Pokoje: formularz konfiguracji, jego zapis, lista przynależności, zmiana, zniszczenie.
+    RoomConfig(BareJid),
+    RoomConfigSet(BareJid),
+    Affiliations(BareJid, hejka_core::room::Affiliation),
+    AffiliationSet(BareJid),
+    Destroy(BareJid),
 }
 
 /// Najwięcej zapytań IQ czekających naraz (ochrona przed rozrostem przy cichym serwerze).
@@ -55,6 +62,8 @@ struct Session {
     next_id: u64,
     /// Konsola XML otwarta: strofy w obie strony idą też jako [`Event::Xml`].
     console: bool,
+    /// Pokoje, do których wchodzimy albo weszliśmy.
+    rooms: HashMap<BareJid, muc::Room>,
     ev: mpsc::UnboundedSender<Event>,
 }
 
@@ -81,6 +90,7 @@ pub(crate) async fn run(
         own_vcard: None,
         next_id: 0,
         console: false,
+        rooms: HashMap::new(),
         ev,
     };
 
@@ -106,6 +116,7 @@ pub(crate) async fn run(
                     s.pending.clear();
                     s.emit(Event::Online { jid: bound_jid.to_string() });
                     s.request_roster().await;
+                    s.rejoin_rooms().await;
                 }
                 Some(StreamEvent::Stream(Connectivity::Suspended)) => {
                     s.online = false;
@@ -123,6 +134,7 @@ pub(crate) async fn run(
                     s.own = (availability, contact::clean_status(&status));
                     if s.online {
                         s.send_presence().await;
+                        s.room_presence().await;
                     }
                 }
                 Some(Command::SendMessage { to, body }) => s.send_message(&to, &body).await,
@@ -146,11 +158,26 @@ pub(crate) async fn run(
                 Some(Command::PublishVCard(card)) if s.online => s.publish_vcard(*card).await,
                 Some(Command::RequestBlocklist) if s.online => s.request_blocklist(false).await,
                 Some(Command::SetBlocked { jids, block }) if s.online => s.set_blocked(&jids, block).await,
+                Some(Command::JoinRoom { room, nick, password, history }) if s.online => {
+                    s.join_room(&room, &nick, password, history).await;
+                }
+                Some(Command::LeaveRoom { room }) => s.leave_room(&room).await,
+                Some(Command::SendRoomMessage { room, body }) => s.send_room_message(&room, &body).await,
+                Some(Command::SetRoomSubject { room, subject }) => s.set_room_subject(&room, &subject).await,
+                Some(Command::RequestRoomConfig { room }) => s.request_room_config(&room).await,
+                Some(Command::SubmitRoomConfig { room, answer }) => s.submit_room_config(&room, answer).await,
+                Some(Command::RequestAffiliations { room }) => s.request_affiliations(&room).await,
+                Some(Command::SetAffiliation { room, jid, affiliation }) => {
+                    s.set_affiliation(&room, &jid, affiliation).await;
+                }
+                Some(Command::DestroyRoom { room, reason }) => s.destroy_room(&room, &reason).await,
+                Some(Command::InviteToRoom { room, jid, reason }) => s.invite(&room, &jid, &reason).await,
                 Some(
                     Command::RequestVCard { .. }
                     | Command::PublishVCard(_)
                     | Command::RequestBlocklist
-                    | Command::SetBlocked { .. },
+                    | Command::SetBlocked { .. }
+                    | Command::JoinRoom { .. },
                 ) => {
                     s.emit(Event::Error("Brak połączenia z serwerem".into()));
                 }
@@ -431,6 +458,13 @@ impl Session {
                 Some(Pending::VCardSet) => self.emit(Event::VCardSaved),
                 Some(Pending::Blocklist(_)) => self.blocklist_result(payload),
                 Some(Pending::BlockSet) => {}
+                Some(
+                    kind @ (Pending::RoomConfig(_)
+                    | Pending::RoomConfigSet(_)
+                    | Pending::Affiliations(..)
+                    | Pending::AffiliationSet(_)
+                    | Pending::Destroy(_)),
+                ) => self.room_iq_result(kind, payload),
                 Some(Pending::Roster) => {
                     let list = match payload.map(Roster::try_from) {
                         None => Ok(Vec::new()),
@@ -478,6 +512,13 @@ impl Session {
                 Some(Pending::BlockSet) => self.emit(Event::Error(
                     "Serwer nie zmienił listy zablokowanych".into(),
                 )),
+                Some(
+                    kind @ (Pending::RoomConfig(_)
+                    | Pending::RoomConfigSet(_)
+                    | Pending::Affiliations(..)
+                    | Pending::AffiliationSet(_)
+                    | Pending::Destroy(_)),
+                ) => self.room_iq_error(kind, &error),
                 Some(Pending::RosterSet) | None => {}
             },
             Iq::Set {
@@ -565,7 +606,10 @@ impl Session {
         .await;
     }
 
-    fn handle_presence(&self, p: Presence) {
+    fn handle_presence(&mut self, p: Presence) {
+        if self.room_presence_in(&p) {
+            return;
+        }
         let Some(from) = p.from else { return };
         let bare = from.to_bare();
         if bare == self.me {
@@ -607,11 +651,20 @@ impl Session {
         });
     }
 
-    fn handle_message(&self, m: Message) {
+    fn handle_message(&mut self, m: Message) {
+        if self.room_message_in(&m) {
+            return;
+        }
         if !matches!(m.type_, MessageType::Chat | MessageType::Normal) {
             return; // czaty grupowe, nagłówki, błędy – później
         }
         let Some(from) = m.from.clone() else { return };
+        // Wiadomość prywatna od uczestnika pokoju – rozmowa z adresem „pokój/pseudonim”.
+        let peer = if self.rooms.contains_key(&from.to_bare()) && from.resource().is_some() {
+            from.to_string()
+        } else {
+            from.to_bare().to_string()
+        };
         let resource = from
             .resource()
             .map(|r| contact::clean_text(r.as_str(), 256))
@@ -629,9 +682,8 @@ impl Session {
                 XChatState::Inactive => ChatState::Inactive,
                 XChatState::Gone => ChatState::Gone,
             };
-            let from = from.to_bare().to_string();
             self.emit(Event::ChatState {
-                from,
+                from: peer.clone(),
                 resource: resource.clone(),
                 state,
             });
@@ -644,7 +696,7 @@ impl Session {
             return;
         }
         self.emit(Event::Message {
-            from: from.to_bare().to_string(),
+            from: peer,
             resource,
             body,
             truncated,

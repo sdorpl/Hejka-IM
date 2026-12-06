@@ -201,7 +201,7 @@ echo "Zablokowani"
 wait_window "Hejka IM"
 click 104 12                     # menu Kontakty
 shot 15-menu-kontakty
-click 130 194                    # „Lista zablokowanych”
+click 130 217                    # „Lista zablokowanych”
 wait_window "Lista zablokowanych"
 shot 16-zablokowani
 click 350 20                     # „Dodaj”
@@ -213,7 +213,57 @@ sleep 1
 xwininfo -root -tree | grep -q '"Lista zablokowanych' && fail "lista zablokowanych nie zapisana"
 wait_window "Hejka IM"
 click 104 12
-click 130 194
+click 130 217
 wait_window "Lista zablokowanych"
 shot 17-zablokowani-zapisani
+$X key Escape
+sleep 1
+
+echo "Pokoje rozmów"
+wait_window "Hejka IM"
+click 104 12                     # menu Kontakty
+click 130 111                    # „Pokoje rozmów” – podmenu
+shot 18-menu-pokoje
+click 300 111                    # „Dołącz do pokoju…”
+wait_window "Dołącz do pokoju"
+click 130 50                     # pole „Nazwa pokoju”
+$X type "ogolny@muc.hejka.test"
+shot 19-dolacz
+$X key Return
+wait_window "Pokój ogolny"
+$X type "Witajcie w pokoju"
+$X key Return
+sleep 1
+shot 20-pokoj
+grep -rqs "Witajcie w pokoju" "$HEJKA_DATA_DIR/archive/1/" || fail "wiadomość z pokoju nie trafiła do archiwum"
+$X key ctrl+w                    # zamknięcie zakładki – wyjście z pokoju
+sleep 1
+
+echo "Nowy pokój"
+wait_window "Hejka IM"
+click 104 12
+click 130 111
+click 300 134                    # „Utwórz nowy pokój…”
+wait_window "Utwórz nowy pokój"
+click 130 98                     # „Identyfikator nowego pokoju”
+$X key ctrl+a
+$X type "kawiarnia"
+$X key Tab
+$X key Tab                       # pole „Serwer”
+$X key ctrl+a
+$X type "muc.hejka.test"
+shot 21-nowy-pokoj
+$X key Return
+wait_window "Konfiguracja pokoju"
+shot 22-konfiguracja
+click 140 19                     # zakładka „Powiązania”
+sleep 0.5
+shot 23-powiazania
+click 326 515                    # „OK” – zapis konfiguracji zamyka okno
+sleep 1
+xwininfo -root -tree | grep -q '"Konfiguracja pokoju' && fail "konfiguracja pokoju nie zapisana"
+wait_window "Pokój kawiarnia"
+shot 24-nowy-pokoj-otwarty
+
+
 echo "OK"

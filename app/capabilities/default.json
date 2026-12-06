@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Okna programu (lista, rozmowy, ustawienia, archiwum, konsola XML, wizytówka, zablokowani): zdarzenia aplikacji, tytuł i zamknięcie własnego okna. Komendy aplikacji (hejka_app_lib) są dostępne bez osobnych uprawnień.",
-  "windows": ["main", "chat", "settings", "archive", "console", "vcard", "blocked"],
+  "description": "Okna programu (lista, rozmowy, ustawienia, archiwum, konsola XML, wizytówka, zablokowani, okna pokoi rozmów): zdarzenia aplikacji, tytuł i zamknięcie własnego okna. Komendy aplikacji (hejka_app_lib) są dostępne bez osobnych uprawnień.",
+  "windows": ["main", "chat", "settings", "archive", "console", "vcard", "blocked", "room-join", "room-create", "room-config"],
   "permissions": ["core:default", "core:window:allow-set-title", "core:window:allow-close"]
 }

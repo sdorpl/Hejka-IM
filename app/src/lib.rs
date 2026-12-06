@@ -4,6 +4,7 @@ mod archive;
 mod commands;
 pub mod model;
 pub mod net;
+mod rooms;
 pub mod state;
 
 use std::path::PathBuf;
@@ -109,6 +110,21 @@ pub fn run() {
             net::blocked_list,
             net::blocked_set,
             net::open_blocked,
+            rooms::open_room_join,
+            rooms::room_join_target,
+            rooms::open_room_create,
+            rooms::open_room_config,
+            rooms::room_config_target,
+            rooms::room_defaults,
+            rooms::room_join,
+            rooms::room_create,
+            rooms::room_subject,
+            rooms::room_rejoin,
+            rooms::room_config_request,
+            rooms::room_config_submit,
+            rooms::room_affiliation_set,
+            rooms::room_destroy,
+            rooms::room_invite,
             net::vcard_target,
             net::vcard_request,
             net::vcard_publish,

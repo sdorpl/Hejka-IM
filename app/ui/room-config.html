@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Konfiguracja pokoju</title>
+  <link rel="stylesheet" href="main.css">
+  <link rel="stylesheet" href="room.css">
+  <script src="common.js" defer></script>
+  <script src="room-config.js" defer></script>
+</head>
+<body class="room-window">
+  <div id="notices" aria-live="polite"></div>
+  <nav id="pages" role="tablist">
+    <button type="button" class="active" data-page="settings">Ustawienia</button>
+    <button type="button" data-page="affiliations">Powiązania</button>
+  </nav>
+  <section class="page" id="page-settings">
+    <form id="form" novalidate><p class="wait">Pobieranie ustawień pokoju…</p></form>
+  </section>
+  <section class="page" id="page-affiliations" hidden>
+    <div id="affiliations">
+      <ul id="aff-list"></ul>
+      <div class="side">
+        <button type="button" class="button" id="aff-add">Dodaj</button>
+        <button type="button" class="button" id="aff-remove">Usuń</button>
+      </div>
+    </div>
+  </section>
+  <footer>
+    <button type="button" class="button left" id="destroy">Zniszcz pokój</button>
+    <button type="button" class="button" id="ok">OK</button>
+    <button type="button" class="button" id="cancel">Anuluj</button>
+  </footer>
+</body>
+</html>

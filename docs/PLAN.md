@@ -99,7 +99,7 @@ Wzory: okno główne `frmMain`, okno rozmowy `frmSend`, `frmSetState`, `frmAdd`,
 - ✖ Strona „Wygląd/Kompozycje” – własny format skórek to etap 5 (pozycja na pulpicie wyszarzona).
 - ✖ Zmiana hasła na serwerze (XEP-0077) – etap 3 („Zmień hasło” zmienia na razie hasło zapamiętane).
 
-## Etap 2 – archiwum, czaty MUC, wizytówka, prywatność, konsola ◐
+## Etap 2 – archiwum, czaty MUC, wizytówka, prywatność, konsola ✅
 
 `frmArch`, `frmChatJoin`, `frmChatCreate`, `frmChatConfig`, `frmVCard`, `frmPrivacy`, `frmBlocked`, `frmConsole`
 (z maskowaniem haseł). Czas w archiwum od początku lokalny (w AQQ-RS lista była w UTC, a podgląd w czasie lokalnym).
@@ -122,6 +122,22 @@ Wzory: okno główne `frmMain`, okno rozmowy `frmSend`, `frmSetState`, `frmAdd`,
   Dodaj/Usuń, „OK” wysyła zmiany), „Zablokuj”/„Odblokuj” w menu kontaktu; lista pobierana po zalogowaniu
   (bez komunikatu, gdy serwer jej nie obsługuje), zmiany od serwera (także z innych zasobów) od razu w oknach.
   Puste „odblokuj” (= wszyscy) nie jest wysyłane.
+- ✅ Pokoje rozmów (XEP-0045; `hejka-xmpp::session::muc`, odczyt `muc#user` i formularzy na podstawie AQQ-RS):
+  Kontakty → Pokoje rozmów → „Dołącz do pokoju…” (265×273: pokój, pseudonim, hasło, ostatnie wiadomości
+  z serwera – 20), „Utwórz nowy pokój…” (266×322: tożsamość, identyfikator `pokoj-NNNN`, pseudonim, serwer,
+  „Pokaż ustawienia pokoju po jego utworzeniu”; nowy pokój bez ustawień dostaje domyślną konfigurację).
+  Pokój to zakładka okna rozmów: temat, lista uczestników z rolami (menu: wiadomość prywatna, kopiowanie,
+  przynależność i ban dla administratorów), przycisk „Pokój” (temat, zaproszenie, konfiguracja dla właściciela,
+  opuść / dołącz ponownie); zamknięcie zakładki = wyjście. „Konfiguracja pokoju” (433×535): formularz
+  XEP-0004 z serwera (pola nieznane programowi zostają), „Powiązania” (właściciele, administratorzy, członkowie,
+  zbanowani – Dodaj/Usuń), „Zniszcz pokój”. Zaproszenia (bezpośrednie i przez pokój) – pytanie, potem okno
+  dołączania z wypełnionym pokojem i hasłem. Wiadomości z pokoi w archiwum. Strofy przyjmowane tylko z pokoi,
+  do których wchodzimy; limity: 100 pokoi, 2000 uczestników, 200 pól formularza, 5000 powiązań.
+  Serwer testowy ma usługę pokoi (`--room`).
+- ✖ „Otwórz kanał rozmowy w odrębnym oknie” i przycisk ulubionych pokoi w oknie dołączania – okno rozmów ma
+  na razie jedno wystąpienie z zakładkami; ulubione pokoje razem z `frmChatEditor` i widokiem „Czaty” (etap 4).
+- ✖ Listy prywatności (`frmPrivacy`, XEP-0016) – wycofywane z serwerów; blokowanie robi lista zablokowanych
+  XEP-0191 (wyżej), a bez list prywatności nie ma też stanu „Niewidoczny” (etap 1).
 - ✖ Tryby archiwum SMS / Transfery / YouTube / Dropbox / Linki, „Kompaktuj”, drukowanie – usługi i funkcje,
   których program nie ma; zapis do TXT/HTML – razem z oknem wyboru pliku (etap 6, przy przesyłaniu plików).
 

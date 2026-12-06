@@ -649,6 +649,8 @@ const actions = {
     invoke("open_vcard", { account: a.id, jid: null }).catch(err);
   },
   blocked: () => invoke("open_blocked").catch(err),
+  "room-join": () => invoke("open_room_join", { target: null }).catch(err),
+  "room-create": () => invoke("open_room_create").catch(err),
   console: () => invoke("open_console").catch(err),
   archive: () => invoke("open_archive", { account: null, jid: null }).catch(err),
   seek: () => openSeek($("#seek-input").value),
@@ -709,6 +711,13 @@ listen("accounts-changed", () => { refreshAll(); });
 listen("auth-request", refreshOverview);
 listen("blocklist-changed", refreshOverview);
 listen("notice", notice);
+listen("room-invitation", async ({ account, room, from, reason, password }) => {
+  const who = from || "Ktoś";
+  const text = `${who} zaprasza cię do pokoju ${room}.${reason ? `\n\n„${reason}”` : ""}\n\nCzy chcesz dołączyć?`;
+  if (await confirm("Zaproszenie do pokoju rozmów", text)) {
+    invoke("open_room_join", { target: { account, room, password: password || "" } }).catch(err);
+  }
+});
 listen("settings-changed", refreshAll);
 
 refreshAll();

@@ -3,6 +3,37 @@
 
 body.chat-window { display: flex; flex-direction: column; }
 
+#middle { flex: 1; min-height: 0; display: flex; }
+#room-head {
+  flex: none;
+  padding: 3px 8px;
+  background: var(--hk-bg);
+  border-bottom: 1px solid var(--hk-card-border);
+  color: var(--hk-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#occupants {
+  flex: none;
+  width: 130px;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--hk-card-border);
+  background: var(--hk-card);
+}
+#occupants[hidden] { display: none; }
+#occupants-head { padding: 3px 6px; color: var(--hk-muted); border-bottom: 1px solid var(--hk-card-border); }
+#occupant-list { flex: 1; overflow-y: auto; margin: 0; padding: 2px 0; list-style: none; }
+#occupant-list li { display: flex; align-items: center; gap: 5px; padding: 1px 6px; cursor: default; white-space: nowrap; }
+#occupant-list li:hover { background: var(--hk-bg); }
+#occupant-list li.me .occ-nick { font-weight: bold; }
+#occupant-list li.moderator .occ-nick { color: var(--hk-accent); }
+#occupant-list li.visitor .occ-nick { color: var(--hk-dim); }
+.occ-nick { overflow: hidden; text-overflow: ellipsis; }
+.msg.system { color: var(--hk-dim); font-style: italic; }
+.msg.system .msg-body::before { content: "* "; }
+
 #messages {
   flex: 1;
   min-height: 0;

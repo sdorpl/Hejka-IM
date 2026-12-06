@@ -19,6 +19,7 @@ use std::time::Duration;
 use hejka_core::account::Secret;
 use hejka_core::contact::{Availability, ChatState, Contact};
 use hejka_core::jid;
+use hejka_core::room::{Affiliation, Form, Occupant};
 use hejka_core::vcard::VCard;
 use tokio::sync::mpsc;
 
@@ -149,6 +150,43 @@ pub enum Command {
     RequestBlocklist,
     /// Zablokowanie (`block`) albo odblokowanie adresów.
     SetBlocked { jids: Vec<String>, block: bool },
+    /// Wejście do pokoju (albo utworzenie nowego). `history` – ostatnie wiadomości z serwera.
+    JoinRoom {
+        room: String,
+        nick: String,
+        password: Option<Secret>,
+        history: bool,
+    },
+    /// Wyjście z pokoju.
+    LeaveRoom { room: String },
+    /// Wiadomość do wszystkich w pokoju.
+    SendRoomMessage { room: String, body: String },
+    /// Zmiana tematu pokoju.
+    SetRoomSubject { room: String, subject: String },
+    /// Pobranie formularza konfiguracji pokoju (właściciel).
+    RequestRoomConfig { room: String },
+    /// Zapis konfiguracji: pary `(pole, wartości)` sprawdzane z pobranym formularzem. Bez
+    /// pobranego formularza wysyłany jest pusty – pokój z ustawieniami domyślnymi.
+    SubmitRoomConfig {
+        room: String,
+        answer: Vec<(String, Vec<String>)>,
+    },
+    /// Lista osób z daną przynależnością (zakładka „Powiązania”).
+    RequestAffiliations { room: String },
+    /// Nadanie przynależności (`None` – odebranie).
+    SetAffiliation {
+        room: String,
+        jid: String,
+        affiliation: Affiliation,
+    },
+    /// Zniszczenie pokoju (właściciel).
+    DestroyRoom { room: String, reason: String },
+    /// Zaproszenie do pokoju (przez pokój, XEP-0045 §7.8.2).
+    InviteToRoom {
+        room: String,
+        jid: String,
+        reason: String,
+    },
     /// Zakończenie połączenia.
     Disconnect,
 }
@@ -211,6 +249,54 @@ pub enum Event {
         blocked: Vec<String>,
         unblocked: Vec<String>,
         all: bool,
+    },
+    /// Weszliśmy do pokoju jako `nick`; `created` – pokój właśnie powstał (czeka na konfigurację).
+    RoomJoined {
+        room: String,
+        nick: String,
+        created: bool,
+    },
+    /// Uczestnik wszedł, zmienił stan albo wyszedł (`removed`); `new_nick` – zmiana pseudonimu.
+    Occupant {
+        room: String,
+        occupant: Occupant,
+        removed: bool,
+        new_nick: Option<String>,
+    },
+    /// Nie jesteśmy już w pokoju (wyjście, wyrzucenie, zakaz, zniszczenie); `reason` – dla okna.
+    RoomLeft { room: String, reason: String },
+    /// Pokój odmówił (wejścia, wiadomości, zmiany) – tekst dla okna.
+    RoomError { room: String, text: String },
+    /// Wiadomość w pokoju; `nick` pusty – od samego pokoju; `time` – z serwera (historia).
+    RoomMessage {
+        room: String,
+        nick: String,
+        body: String,
+        time: Option<i64>,
+        truncated: bool,
+    },
+    /// Temat pokoju (`nick` – kto zmienił; pusty – pokój).
+    RoomSubject {
+        room: String,
+        nick: String,
+        subject: String,
+    },
+    /// Formularz konfiguracji pokoju.
+    RoomConfig { room: String, form: Box<Form> },
+    /// Serwer przyjął konfigurację.
+    RoomConfigSaved { room: String },
+    /// Lista przynależności jednego rodzaju.
+    RoomAffiliations {
+        room: String,
+        affiliation: Affiliation,
+        jids: Vec<String>,
+    },
+    /// Zaproszenie do pokoju.
+    RoomInvitation {
+        room: String,
+        from: String,
+        reason: String,
+        password: Option<String>,
     },
     /// Błąd, który nie kończy połączenia.
     Error(String),

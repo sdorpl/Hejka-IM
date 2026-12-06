@@ -1,0 +1,34 @@
+/* Okna pokoi rozmów: dołączanie, tworzenie (ramka „Pokój rozmów”, pola, opcje, OK/Anuluj)
+   i konfiguracja (zakładki Ustawienia i Powiązania, „Zniszcz pokój”, OK/Anuluj). */
+
+body.room-window { display: flex; flex-direction: column; padding: 8px; gap: 6px; }
+.room-window fieldset { margin: 0; padding: 6px 8px 8px; border: 1px solid var(--hk-card-border); display: flex; flex-direction: column; gap: 4px; }
+.room-window legend { padding: 0 4px; color: var(--hk-muted); }
+.room-window label.field { display: flex; flex-direction: column; gap: 2px; }
+.room-window input[type=text], .room-window input[type=password], .room-window select, .room-window textarea {
+  font: inherit; color: var(--hk-fg); background: var(--hk-card); border: 1px solid var(--hk-card-border); padding: 2px 4px;
+}
+.room-window .check { display: flex; gap: 6px; align-items: center; }
+.room-window .row { display: flex; gap: 4px; }
+.room-window .row input { flex: 1; min-width: 0; }
+.room-window .grow { flex: 1; }
+.room-window footer { display: flex; justify-content: flex-end; gap: 6px; }
+.room-window footer .left { margin-right: auto; }
+
+/* Konfiguracja */
+#pages { display: flex; gap: 2px; }
+#pages button { padding: 3px 10px; border: 1px solid var(--hk-card-border); border-bottom: 0; background: var(--hk-bg); color: var(--hk-muted); }
+#pages button.active { background: var(--hk-card); color: var(--hk-fg); }
+.page { flex: 1; min-height: 0; overflow-y: auto; border: 1px solid var(--hk-card-border); background: var(--hk-card); padding: 6px 8px; }
+.page[hidden] { display: none; }
+#form { display: flex; flex-direction: column; gap: 6px; }
+#form .instructions, #form .fixed { color: var(--hk-muted); white-space: pre-wrap; }
+#form .desc { color: var(--hk-dim); font-size: 11px; }
+#form .required::after { content: " *"; color: var(--hk-error); }
+#form .wait { color: var(--hk-dim); }
+#affiliations { display: flex; gap: 8px; height: 100%; }
+#aff-list { flex: 1; margin: 0; padding: 0; list-style: none; overflow-y: auto; }
+#aff-list li { padding: 1px 4px; }
+#aff-list li.head { color: var(--hk-muted); font-weight: bold; margin-top: 4px; }
+#aff-list li.picked { background: var(--hk-bg); }
+#affiliations .side { display: flex; flex-direction: column; gap: 6px; }

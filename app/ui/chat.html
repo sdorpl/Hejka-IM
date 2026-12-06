@@ -11,7 +11,14 @@
 </head>
 <body class="chat-window">
   <div id="notices" aria-live="polite"></div>
-  <main id="messages" aria-live="polite"></main>
+  <div id="room-head" hidden title="Temat pokoju"></div>
+  <div id="middle">
+    <main id="messages" aria-live="polite"></main>
+    <aside id="occupants" hidden aria-label="Uczestnicy pokoju">
+      <div id="occupants-head"></div>
+      <ul id="occupant-list"></ul>
+    </aside>
+  </div>
   <section id="bottom">
     <nav id="tabs" role="tablist">
       <div id="tab-strip"></div>
@@ -22,6 +29,7 @@
       <button type="button" data-tool="clear" title="Wyczyść okno rozmowy">Gumka</button>
       <button type="button" data-tool="history" title="Archiwum rozmów z kontaktem">Historia</button>
       <button type="button" data-tool="add" title="Dodaj do listy kontaktów" hidden>Dodaj do listy</button>
+      <button type="button" data-tool="room" title="Pokój rozmów" hidden>Pokój ▾</button>
     </div>
   </section>
   <footer id="chatbar">

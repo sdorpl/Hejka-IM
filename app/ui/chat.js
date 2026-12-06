@@ -1,7 +1,7 @@
 // Okno rozmów z zakładkami. Treść wiadomości i nazwy – tylko textContent (Hejka.h).
 "use strict";
 
-const { invoke, listen, $, h, CHAT_STATES, notice, popup, time } = Hejka;
+const { invoke, listen, $, h, CHAT_STATES, notice, popup, ask, confirm, time } = Hejka;
 const appWindow = window.__TAURI__.window.getCurrentWindow();
 
 const view = {
@@ -30,8 +30,11 @@ async function load() {
 function render() {
   renderTabs();
   renderMessages();
+  renderRoom();
   renderStatus();
 }
+
+const tabStatus = (c) => (c.room ? (c.room.joined ? "available" : "unavailable") : c.availability);
 
 function renderTabs() {
   $("#tab-strip").replaceChildren(...view.chats.map((c) => {
@@ -41,7 +44,7 @@ function renderTabs() {
       onclick: () => activate(k),
       onauxclick: (ev) => { if (ev.button === 1) closeTab(c); },
     },
-    h("span", { class: "status-dot", dataset: { status: c.availability } }),
+    h("span", { class: "status-dot", dataset: { status: tabStatus(c) } }),
     h("span", { class: "tab-name" }, c.unread ? `${c.name} (${c.unread})` : c.name),
     h("button", { type: "button", class: "tab-close", title: "Zamknij",
       onclick: (ev) => { ev.stopPropagation(); closeTab(c); } }, "×"));
@@ -49,11 +52,101 @@ function renderTabs() {
 }
 
 function lineNode(c, line) {
+  if (line.system) {
+    return h("div", { class: "msg system" },
+      h("span", { class: "msg-time" }, time(line.time)), " ", h("span", { class: "msg-body" }, line.body));
+  }
+  // W pokoju nadawcą jest pseudonim (także własny).
+  const who = c.room ? line.resource || "?" : line.incoming ? c.name : "Ja";
   return h("div", { class: `msg ${line.incoming ? "in" : "out"}${line.history ? " history" : ""}` },
     h("div", { class: "msg-head" },
-      h("span", { class: "msg-who" }, line.incoming ? c.name : "Ja"),
+      h("span", { class: "msg-who" }, who),
       h("span", { class: "msg-time" }, time(line.time))),
     h("div", { class: "msg-body" }, line.body));
+}
+
+// ------------------------------------------------------------------ pokój: temat, uczestnicy, menu
+
+const ROLE_ORDER = { moderator: 0, participant: 1, visitor: 2, none: 3 };
+const ROLE_NAMES = { moderator: "Moderator", participant: "Uczestnik", visitor: "Gość", none: "" };
+const AFF_NAMES = { owner: "Właściciel", admin: "Administrator", member: "Członek", outcast: "Zbanowany", none: "" };
+
+function myOccupant(c) {
+  return c.room && c.room.occupants[c.room.nick];
+}
+
+function renderRoom() {
+  const c = current();
+  const room = c && c.room;
+  $("#room-head").hidden = !room;
+  $("#occupants").hidden = !room;
+  document.querySelector("[data-tool=room]").hidden = !room;
+  if (!room) return;
+  $("#room-head").textContent = room.joined
+    ? room.subject ? `Temat: ${room.subject}` : "Brak tematu"
+    : "Nie jesteś w tym pokoju";
+  const list = Object.values(room.occupants).sort((a, b) =>
+    (ROLE_ORDER[a.role] ?? 3) - (ROLE_ORDER[b.role] ?? 3) || a.nick.localeCompare(b.nick, "pl"));
+  $("#occupants-head").textContent = `Uczestnicy (${list.length})`;
+  $("#occupant-list").replaceChildren(...list.map((o) => h("li", {
+    class: [o.role, o.nick === room.nick ? "me" : ""].join(" "),
+    title: [o.nick, o.jid, AFF_NAMES[o.affiliation], ROLE_NAMES[o.role], o.status].filter(Boolean).join("\n"),
+    ondblclick: () => privateChat(c, o),
+    oncontextmenu: (ev) => { ev.preventDefault(); occupantMenu(c, o, ev.clientX, ev.clientY); },
+  }, h("span", { class: "status-dot", dataset: { status: o.availability } }),
+  h("span", { class: "occ-nick" }, o.nick))));
+}
+
+function privateChat(c, o) {
+  if (o.nick === c.room.nick) return;
+  invoke("chat_open", { account: c.account, jid: `${c.jid}/${o.nick}` }).catch(notice);
+}
+
+function occupantMenu(c, o, x, y) {
+  const me = myOccupant(c);
+  const admin = me && (me.affiliation === "owner" || me.affiliation === "admin");
+  const setAff = (affiliation) => invoke("room_affiliation_set",
+    { account: c.account, room: c.jid, jid: o.jid, affiliation }).catch(notice);
+  popup([
+    { label: "Wiadomość prywatna", bold: true, disabled: o.nick === c.room.nick, action: () => privateChat(c, o) },
+    { label: "Kopiuj pseudonim", action: () => navigator.clipboard.writeText(o.nick).catch(() => {}) },
+    o.jid ? { label: "Kopiuj identyfikator", action: () => navigator.clipboard.writeText(o.jid).catch(() => {}) } : undefined,
+    admin && o.jid ? null : undefined,
+    admin && o.jid ? { label: "Przynależność", sub: [
+      { label: "Członek", checked: o.affiliation === "member", action: () => setAff("member") },
+      { label: "Administrator", checked: o.affiliation === "admin", action: () => setAff("admin") },
+      { label: "Brak", checked: o.affiliation === "none", action: () => setAff("none") },
+      null,
+      { label: "Zbanuj", action: async () => {
+        if (await confirm("Zbanuj", `Czy na pewno zbanować ${o.nick} w tym pokoju?`)) setAff("outcast");
+      } },
+    ] } : undefined,
+  ].filter((x) => x !== undefined), x, y);
+}
+
+async function roomMenu(x, y) {
+  const c = current();
+  if (!c || !c.room) return;
+  const me = myOccupant(c);
+  const owner = me && me.affiliation === "owner";
+  const joined = c.room.joined;
+  popup([
+    { label: "Zmień temat…", disabled: !joined, action: async () => {
+      const v = await ask({ title: "Temat pokoju", fields: [{ name: "subject", label: "Temat:", value: c.room.subject, max: 1024 }] });
+      if (v) invoke("room_subject", { account: c.account, room: c.jid, subject: v.subject }).catch(notice);
+    } },
+    { label: "Zaproś do pokoju…", disabled: !joined, action: async () => {
+      const v = await ask({ title: "Zaproś do pokoju", fields: [
+        { name: "jid", label: "Identyfikator kontaktu:", placeholder: "nazwa@serwer" },
+        { name: "reason", label: "Wiadomość:", value: "" }] });
+      if (v) invoke("room_invite", { account: c.account, room: c.jid, jid: v.jid, reason: v.reason }).catch(notice);
+    } },
+    { label: "Konfiguracja pokoju…", disabled: !joined || !owner,
+      action: () => invoke("open_room_config", { account: c.account, room: c.jid }).catch(notice) },
+    null,
+    joined ? { label: "Opuść pokój", action: () => closeTab(c) }
+      : { label: "Dołącz ponownie", action: () => invoke("room_rejoin", { account: c.account, room: c.jid }).catch(notice) },
+  ], x, y);
 }
 
 function renderMessages() {
@@ -69,7 +162,7 @@ function renderStatus() {
   $("#typing").textContent = typing || "";
   const last = c && c.lines.length ? c.lines[c.lines.length - 1] : null;
   $("#last-time").textContent = last ? time(last.time) : "";
-  const title = c ? [c.name, c.jid, c.status].filter(Boolean).join(" - ") : "Rozmowa";
+  const title = c ? c.room ? `Pokój ${c.jid}` : [c.name, c.jid, c.status].filter(Boolean).join(" - ") : "Rozmowa";
   document.title = title;
   appWindow.setTitle(title).catch(() => {});
 }
@@ -104,7 +197,7 @@ async function closeTab(c) {
 
 function sendTyping(state) {
   const c = current();
-  if (!c || view.typingSent === state) return;
+  if (!c || c.room || view.typingSent === state) return;
   view.typingSent = state;
   invoke("chat_typing", { account: c.account, jid: c.jid, typing: state }).catch(() => {});
 }
@@ -142,7 +235,8 @@ async function sendMessage() {
     const line = await invoke("chat_send", { account: c.account, jid: c.jid, body });
     view.typingSent = "active";
     input.value = "";
-    appendLine(c, line);
+    // W pokoju wiersz przychodzi z kopią wiadomości odesłaną przez pokój.
+    if (line) appendLine(c, line);
   } catch (e) {
     notice(e);
   }
@@ -170,6 +264,11 @@ document.addEventListener("click", (ev) => {
   const c = current();
   if (b.dataset.tool === "history" && c) {
     invoke("open_archive", { account: c.account, jid: c.jid }).catch(notice);
+  }
+  if (b.dataset.tool === "room") {
+    ev.stopPropagation();
+    const r = b.getBoundingClientRect();
+    roomMenu(r.left, r.top - 4 - 22 * 5);
   }
   if (b.dataset.tool === "clear" && c) {
     $("#messages").replaceChildren();
@@ -239,6 +338,21 @@ listen("roster-changed", async () => {
     }
     renderTabs();
     renderStatus();
+  } catch (_) {
+    /* okno zamykane */
+  }
+});
+
+listen("room-changed", async ({ account, room }) => {
+  try {
+    const fresh = await invoke("chat_list");
+    const f = fresh.find((x) => x.account === account && x.jid === room);
+    const c = view.chats.find((x) => x.account === account && x.jid === room);
+    if (!f) return;
+    if (!c) return load();
+    Object.assign(c, { name: f.name, room: f.room });
+    renderTabs();
+    if (key(c) === view.active) { renderRoom(); renderStatus(); }
   } catch (_) {
     /* okno zamykane */
   }

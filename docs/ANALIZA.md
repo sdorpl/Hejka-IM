@@ -73,3 +73,19 @@ decyzje własne, okno po oknie. Stan funkcji – `docs/PLAN.md`.
 - Zamiast list prywatności wzoru (XEP-0016, wycofywane z serwerów) blokowanie robi lista zablokowanych
   XEP-0191. Można zablokować konto (`nazwa@serwer`) albo cały serwer (sama domena).
 - Zmiany w oknie są zbierane i wysyłane dopiero po „OK” (jak we wzorze); „Anuluj” i Esc je porzucają.
+
+## Pokoje rozmów (wzór: `frmChatJoin`, `frmChatCreate`, `frmChatConfig`)
+
+- Pokój jest zakładką wspólnego okna rozmów (we wzorze opcja „w odrębnym oknie” – u nas jeszcze nie). Tytuł
+  okna „Pokój <adres>”, nad wiadomościami temat, z prawej uczestnicy (moderatorzy, uczestnicy, goście; własny
+  pseudonim wyróżniony). Nadawca wiersza to pseudonim; dwuklik w uczestnika – wiadomość prywatna
+  (`pokój/pseudonim`).
+- Adres pokoju sprowadzamy do małych liter (pokój odsyła go po nodeprep), żeby zakładka pasowała do zdarzeń.
+  Identyfikator nowego pokoju do 64 znaków, hasło do 256.
+- Nowy pokój: gdy „Pokaż ustawienia…” jest włączone, po wejściu (kod 201) otwiera się „Konfiguracja pokoju”;
+  gdy wyłączone – program od razu zatwierdza domyślną konfigurację, żeby pokój nie został zablokowany.
+- „Konfiguracja pokoju”: „OK” wysyła wprowadzone zmiany powiązań i formularz, a okno zamyka się po
+  potwierdzeniu serwera; „Anuluj” i Esc zamykają okno bez wysyłania zmian. „Zniszcz pokój” pyta
+  o potwierdzenie i opcjonalny powód.
+- Wyjście z pokoju, wyrzucenie, ban, zniszczenie pokoju i rozłączenie zostawiają zakładkę z komunikatem
+  („Nie jesteś w tym pokoju”); „Pokój → Dołącz ponownie” wchodzi znowu z tym samym pseudonimem.

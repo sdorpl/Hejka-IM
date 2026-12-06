@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Utwórz nowy pokój rozmów</title>
+  <link rel="stylesheet" href="main.css">
+  <link rel="stylesheet" href="room.css">
+  <script src="common.js" defer></script>
+  <script src="room-create.js" defer></script>
+</head>
+<body class="room-window">
+  <div id="notices" aria-live="polite"></div>
+  <form id="create" novalidate>
+    <label class="field">Twoja tożsamość:<select id="account"></select></label>
+    <fieldset>
+      <legend>Pokój rozmów</legend>
+      <label class="field">Identyfikator nowego pokoju:<input type="text" id="name" maxlength="64" autocomplete="off"></label>
+      <label class="field">Twój pseudonim w pokoju rozmów:<input type="text" id="nick" maxlength="64" autocomplete="off"></label>
+      <label class="field">Serwer:<input type="text" id="server" maxlength="255" autocomplete="off"></label>
+    </fieldset>
+    <label class="check"><input type="checkbox" id="show-config" checked> Pokaż ustawienia pokoju po jego utworzeniu</label>
+  </form>
+  <div class="grow"></div>
+  <footer>
+    <button type="submit" form="create" class="button" id="ok">OK</button>
+    <button type="button" class="button" id="cancel">Anuluj</button>
+  </footer>
+</body>
+</html>

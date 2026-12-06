@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Dołącz do pokoju rozmów</title>
+  <link rel="stylesheet" href="main.css">
+  <link rel="stylesheet" href="room.css">
+  <script src="common.js" defer></script>
+  <script src="room-join.js" defer></script>
+</head>
+<body class="room-window">
+  <div id="notices" aria-live="polite"></div>
+  <form id="join" novalidate>
+    <fieldset>
+      <legend>Pokój rozmów</legend>
+      <label class="field" id="account-pick" hidden>Konto:<select id="account"></select></label>
+      <label class="field">Nazwa pokoju:<input type="text" id="room" maxlength="3071" placeholder="pokoj@conference.serwer.pl" autocomplete="off"></label>
+      <label class="field">Twój pseudonim w pokoju rozmów:<input type="text" id="nick" maxlength="64" autocomplete="off"></label>
+      <label class="field">Wpisz hasło, jeżeli jest wymagane:<input type="password" id="password" maxlength="256" autocomplete="off"></label>
+    </fieldset>
+    <label class="check"><input type="checkbox" id="history" checked> Pobierz z serwera ostatnie wiadomości</label>
+  </form>
+  <div class="grow"></div>
+  <footer>
+    <button type="submit" form="join" class="button" id="ok">OK</button>
+    <button type="button" class="button" id="cancel">Anuluj</button>
+  </footer>
+</body>
+</html>
