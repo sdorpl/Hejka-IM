@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Ustawienia</title>
+  <link rel="stylesheet" href="main.css">
+  <link rel="stylesheet" href="settings.css">
+  <script src="common.js" defer></script>
+  <script src="settings.js" defer></script>
+</head>
+<body class="settings-window">
+  <div id="notices" aria-live="polite"></div>
+  <main id="pages">
+    <section id="page-dashboard" class="page dashboard">
+      <div class="category">
+        <h2>Podstawowe ustawienia</h2>
+        <button type="button" class="link" data-page="general">Ogólne</button>
+        <button type="button" class="link" data-page="chat">Rozmowa</button>
+      </div>
+      <div class="category">
+        <h2>Obsługa kont</h2>
+        <button type="button" class="link" data-page="accounts">Konta</button>
+      </div>
+      <div class="category">
+        <h2>Wygląd</h2>
+        <button type="button" class="link" disabled title="Etap 5 planu">Kompozycje</button>
+      </div>
+    </section>
+
+    <section id="page-general" class="page" hidden>
+      <h1>Ogólne</h1>
+      <fieldset>
+        <legend>Lista kontaktów</legend>
+        <label class="check"><input type="checkbox" data-setting="show_descriptions"> Pokazuj opisy kontaktów</label>
+        <label class="check"><input type="checkbox" data-setting="show_offline"> Pokazuj kontakty niedostępne</label>
+      </fieldset>
+    </section>
+
+    <section id="page-chat" class="page" hidden>
+      <h1>Rozmowa</h1>
+      <fieldset>
+        <legend>Wysyłanie</legend>
+        <label class="check"><input type="checkbox" data-setting="chat.send_on_enter"> Enter wysyła wiadomość (Shift+Enter – nowy wiersz; wyłączone – wysyła Ctrl+Enter)</label>
+        <label class="check"><input type="checkbox" data-setting="chat.send_typing"> Informuj rozmówcę, że piszę</label>
+      </fieldset>
+      <fieldset>
+        <legend>Odbieranie</legend>
+        <label class="check"><input type="checkbox" data-setting="chat.show_typing"> Pokazuj, że rozmówca pisze</label>
+        <label class="check"><input type="checkbox" data-setting="chat.focus_on_message"> Nowa wiadomość pokazuje okno rozmowy na wierzchu</label>
+      </fieldset>
+    </section>
+
+    <section id="page-accounts" class="page" hidden>
+      <h1>Konta</h1>
+      <div class="row">
+        <button type="button" class="button" data-acc="add">Dodaj nowe konto</button>
+        <button type="button" class="button" data-acc="up" title="Wyżej">▲</button>
+        <button type="button" class="button" data-acc="down" title="Niżej">▼</button>
+      </div>
+      <ul id="account-list" class="pick-list accounts"></ul>
+      <p id="accounts-empty" class="help" hidden>Lista skonfigurowanych kont nie jest jeszcze gotowa. Dodaj konto Jabber przyciskiem „Dodaj nowe konto”.</p>
+      <div class="row">
+        <button type="button" class="button" data-acc="edit">Edycja</button>
+        <button type="button" class="button" data-acc="password">Zmień hasło</button>
+        <button type="button" class="button" data-acc="remove">Usuń</button>
+      </div>
+    </section>
+  </main>
+
+  <footer id="settings-bar">
+    <button type="button" id="back" class="button" title="Wróć do pulpitu" hidden>◀ Pulpit</button>
+    <span class="spacer"></span>
+    <button type="button" class="button" data-bar="ok">OK</button>
+    <button type="button" class="button" data-bar="cancel">Anuluj</button>
+    <button type="button" class="button" data-bar="apply">Zastosuj</button>
+  </footer>
+</body>
+</html>

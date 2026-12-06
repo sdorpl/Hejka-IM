@@ -2,9 +2,11 @@
 //! deserializacja odrzuca nieznane pola, a walidacja jest w [`AppState`] i `hejka-core`.
 
 use hejka_core::account::AccountDraft;
+use hejka_core::account::AccountId;
 use hejka_core::settings::Settings;
-use tauri::State;
+use tauri::{AppHandle, Emitter, Manager, State};
 
+use crate::net;
 use crate::state::{APP_INFO, AccountView, AppInfo, AppState, SettingsPatch};
 
 #[tauri::command]
@@ -18,11 +20,10 @@ pub fn settings_get(state: State<'_, AppState>) -> Settings {
 }
 
 #[tauri::command]
-pub fn settings_update(
-    state: State<'_, AppState>,
-    patch: SettingsPatch,
-) -> Result<Settings, String> {
-    state.update_settings(patch)
+pub fn settings_update(app: AppHandle, patch: SettingsPatch) -> Result<Settings, String> {
+    let settings = app.state::<AppState>().update_settings(patch)?;
+    let _ = app.emit("settings-changed", ());
+    Ok(settings)
 }
 
 #[tauri::command]
@@ -39,9 +40,53 @@ pub fn account_add(
     state.add_account(account, password)
 }
 
+/// Zmiana konta. Połączone konto jest rozłączane – nowe dane obowiązują od kolejnego połączenia.
 #[tauri::command]
-pub fn account_remove(state: State<'_, AppState>, id: u32) -> Result<(), String> {
-    state.remove_account(id)
+pub fn account_update(
+    app: AppHandle,
+    id: u32,
+    account: AccountDraft,
+    password: Option<String>,
+) -> Result<(), String> {
+    app.state::<AppState>()
+        .update_account(id, account, password)?;
+    net::disconnect(&app, AccountId(id));
+    let _ = app.emit("accounts-changed", ());
+    Ok(())
+}
+
+#[tauri::command]
+pub fn account_move(app: AppHandle, id: u32, up: bool) -> Result<bool, String> {
+    let moved = app.state::<AppState>().move_account(id, up)?;
+    let _ = app.emit("accounts-changed", ());
+    Ok(moved)
+}
+
+#[tauri::command]
+pub fn account_remove(app: AppHandle, id: u32) -> Result<(), String> {
+    app.state::<AppState>().remove_account(id)?;
+    net::disconnect(&app, AccountId(id));
+    app.state::<net::Net>()
+        .model()
+        .forget_account(AccountId(id));
+    let _ = app.emit("accounts-changed", ());
+    let _ = app.emit("roster-changed", ());
+    Ok(())
+}
+
+/// Połączenie albo rozłączenie jednego konta.
+#[tauri::command]
+pub fn account_connect(app: AppHandle, id: u32, online: bool) -> Result<(), String> {
+    let id = AccountId(id);
+    if app.state::<AppState>().account_with_password(id).is_none() {
+        return Err("Nie ma takiego konta".into());
+    }
+    if online {
+        net::connect(&app, id);
+    } else {
+        net::disconnect(&app, id);
+    }
+    Ok(())
 }
 
 #[tauri::command]

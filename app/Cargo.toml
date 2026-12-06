@@ -22,6 +22,11 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 hejka-core = { path = "../crates/hejka-core" }
+hejka-xmpp = { path = "../crates/hejka-xmpp" }
 serde.workspace = true
 serde_json.workspace = true
 tauri = { version = "2", features = [] }
+
+[dev-dependencies]
+hejka-xmpp = { path = "../crates/hejka-xmpp", features = ["testserver"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }

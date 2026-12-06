@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Hejka IM</title>
   <link rel="stylesheet" href="main.css">
+  <script src="common.js" defer></script>
   <script src="main.js" defer></script>
 </head>
 <body>
@@ -13,14 +14,25 @@
       <div class="menu">
         <button type="button" class="menu-title" aria-haspopup="true">Program</button>
         <div class="menu-items" role="menu" hidden>
+          <button type="button" role="menuitem" data-action="settings" class="bold">Ustawienia</button>
           <button type="button" role="menuitem" data-action="add-account">Dodaj konto…</button>
-          <button type="button" role="menuitem" data-action="toggle-offline">Pokaż niedostępnych</button>
+          <hr>
+          <button type="button" role="menuitem" data-action="disconnect-all">Wyloguj</button>
         </div>
       </div>
       <div class="menu">
         <button type="button" class="menu-title" aria-haspopup="true">Kontakty</button>
         <div class="menu-items" role="menu" hidden>
-          <button type="button" role="menuitem" disabled>Dodaj kontakt…</button>
+          <button type="button" role="menuitem" data-action="add-contact" class="bold">Dodaj kontakt…</button>
+          <button type="button" role="menuitem" data-action="message-to">Wyślij wiadomość do…</button>
+          <hr>
+          <button type="button" role="menuitem" data-action="sort">Sortowanie…</button>
+          <button type="button" role="menuitem" data-action="seek">Znajdź na liście<span class="key">Ctrl+F</span></button>
+          <button type="button" role="menuitem" data-action="toggle-offline">Pokaż niedostępnych</button>
+          <hr>
+          <button type="button" role="menuitem" data-action="add-group">Dodaj grupę…</button>
+          <button type="button" role="menuitem" data-action="collapse-all">Zwiń/rozwiń grupy</button>
+          <button type="button" role="menuitem" data-action="refresh">Odśwież</button>
         </div>
       </div>
       <div class="menu">
@@ -32,38 +44,36 @@
     </nav>
 
     <section id="me" class="card">
-      <div class="avatar" aria-hidden="true"></div>
+      <button type="button" id="me-state" class="avatar state-button" title="Zmień stan" data-action="state-menu">
+        <span class="status-dot" data-status="unavailable" aria-hidden="true"></span>
+      </button>
       <div class="me-text">
         <div class="me-line">
-          <span class="status-dot" data-status="offline" aria-hidden="true"></span>
           <span id="me-name" class="me-name">Ja</span>
+          <span id="me-state-name" class="me-state"></span>
         </div>
-        <div id="me-account" class="me-account"></div>
+        <button type="button" id="me-status" class="me-account" data-action="change-status"
+                title="Zmień opis"></button>
       </div>
     </section>
   </header>
 
   <div id="notices" aria-live="polite"></div>
+  <div id="auth-requests"></div>
 
-  <main id="list">
+  <main id="list" tabindex="0">
     <section id="empty" class="empty" hidden>
       <p>Nie masz jeszcze konta Jabber.</p>
       <button type="button" class="button" data-action="add-account">Dodaj konto</button>
     </section>
-    <section id="group" class="group" hidden>
-      <div class="group-head">
-        <span class="group-toggle" aria-hidden="true">-</span>
-        <span class="group-name">Kontakty</span>
-        <span id="group-count" class="group-count">(0/0)</span>
-      </div>
-      <p class="group-empty">Brak kontaktów</p>
-    </section>
+    <div id="groups"></div>
   </main>
 
-  <footer id="statusbar">
-    <span class="status-dot" data-status="offline" aria-hidden="true"></span>
-    <span id="status-text">Niedostępny</span>
-  </footer>
+  <div id="seek" hidden>
+    <input id="seek-input" type="text" maxlength="255" placeholder="Znajdź kontakt" autocomplete="off">
+  </div>
+
+  <footer id="statusbar"></footer>
 
   <dialog id="account-dialog">
     <form id="account-form" method="dialog" novalidate>
@@ -87,6 +97,30 @@
       <p id="about-version"></p>
       <p>Komunikator Jabber/XMPP. Licencja GPL-3.0.</p>
       <div class="buttons"><button type="submit" class="button">Zamknij</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="sort-dialog">
+    <form id="sort-form" method="dialog" novalidate>
+      <h1>Sortowanie</h1>
+      <p class="text">Priorytet sortowania kontaktów:</p>
+      <ul id="sort-keys" class="pick-list"></ul>
+      <div class="row">
+        <button type="button" class="button" data-sort="key-up">Wyżej</button>
+        <button type="button" class="button" data-sort="key-down">Niżej</button>
+      </div>
+      <p class="text">Kolejność grup (na szczycie listy):</p>
+      <ul id="sort-groups" class="pick-list"></ul>
+      <div class="row">
+        <button type="button" class="button" data-sort="group-up">Wyżej</button>
+        <button type="button" class="button" data-sort="group-down">Niżej</button>
+        <button type="button" class="button" data-sort="group-add">Dodaj</button>
+        <button type="button" class="button" data-sort="group-remove">Usuń</button>
+      </div>
+      <div class="buttons">
+        <button type="submit" class="button" value="ok">OK</button>
+        <button type="button" class="button" data-action="close-dialog">Anuluj</button>
+      </div>
     </form>
   </dialog>
 </body>

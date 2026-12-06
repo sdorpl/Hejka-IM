@@ -1,52 +1,580 @@
-// Okno listy kontaktów. Dane z rdzenia trafiają do DOM wyłącznie przez textContent
-// (bez innerHTML i eval) – nazwy i treści mogą pochodzić z sieci.
+// Okno listy kontaktów (wzór: okno główne programu-wzoru). Dane z sieci – tylko przez textContent (Hejka.h).
 "use strict";
 
-const invoke = (cmd, args) => window.__TAURI__.core.invoke(cmd, args);
-const $ = (sel) => document.querySelector(sel);
+const { invoke, listen, $, h, STATES, stateName, notice, ask, confirm, popup } = Hejka;
+const STRANGERS = "Spoza listy";
 
-const view = { settings: null, accounts: [] };
+const view = {
+  settings: null,
+  accounts: [],
+  overview: { accounts: [], own: "unavailable", status: "", groups: [], auth_requests: [] },
+  groups: [],
+  filter: "",
+  selected: null, // {account, jid}
+};
 
-function showNotice(text) {
-  const box = document.createElement("div");
-  box.className = "notice";
-  box.textContent = String(text);
-  const close = document.createElement("button");
-  close.type = "button";
-  close.title = "Zamknij";
-  close.textContent = "×";
-  close.addEventListener("click", () => box.remove());
-  box.append(close);
-  $("#notices").append(box);
-}
+const err = (e) => notice(e);
 
-function render() {
-  const first = view.accounts[0];
-  $("#me-name").textContent = "Ja";
-  $("#me-account").textContent = first ? `${first.jid}/${first.resource}` : "Brak konta";
-  $("#empty").hidden = view.accounts.length > 0;
-  $("#group").hidden = view.accounts.length === 0;
-  const toggle = document.querySelector('[data-action="toggle-offline"]');
-  if (view.settings) toggle.setAttribute("aria-checked", String(view.settings.show_offline));
-}
+// ------------------------------------------------------------------ odświeżanie
 
-async function refresh() {
+async function refreshAll() {
   try {
     const [settings, accounts, notices] = await Promise.all([
-      invoke("settings_get"),
-      invoke("accounts_list"),
-      invoke("notices_take"),
+      invoke("settings_get"), invoke("accounts_list"), invoke("notices_take"),
     ]);
     view.settings = settings;
-    view.accounts = Array.isArray(accounts) ? accounts : [];
-    notices.forEach(showNotice);
+    view.accounts = accounts;
+    notices.forEach(notice);
   } catch (e) {
-    showNotice(e);
+    err(e);
   }
-  render();
+  await Promise.all([refreshOverview(), refreshRoster()]);
 }
 
-// Menu: klik otwiera, klik poza menu albo Escape zamyka.
+async function refreshOverview() {
+  try {
+    view.overview = await invoke("overview");
+  } catch (e) {
+    err(e);
+  }
+  renderHeader();
+  renderAuthRequests();
+}
+
+let rosterPending = false;
+async function refreshRoster() {
+  if (rosterPending) return;
+  rosterPending = true;
+  await new Promise((r) => requestAnimationFrame(r));
+  rosterPending = false;
+  try {
+    view.groups = await invoke("roster_view", { filter: view.filter || null });
+  } catch (e) {
+    err(e);
+  }
+  renderRoster();
+}
+
+// ------------------------------------------------------------------ nagłówek i pasek stanu
+
+/** Stan łączny: wybrany stan, gdy któreś konto jest połączone; inaczej „Rozłączony”/„Łączę”. */
+function combinedState() {
+  const conns = view.overview.accounts.map((a) => a.conn.state);
+  if (conns.includes("online")) return view.overview.own;
+  if (conns.includes("connecting") || conns.includes("retrying")) return "connecting";
+  return "unavailable";
+}
+
+function connText(c) {
+  switch (c.state) {
+    case "online": return `Połączony jako ${c.jid}`;
+    case "connecting": return "Łączenie…";
+    case "retrying": return `Ponowna próba za ${c.seconds} s (${c.reason})`;
+    case "auth_failed": return `Odrzucono logowanie: ${c.reason}`;
+    default: return "Rozłączony";
+  }
+}
+
+function renderHeader() {
+  const state = combinedState();
+  $("#me-state .status-dot").dataset.status = state;
+  $("#me-state-name").textContent = state === "connecting" ? "Łączenie…" : stateName(state);
+  const first = view.accounts[0];
+  $("#me-name").textContent = first ? first.jid : "Ja";
+  $("#me-status").textContent = view.overview.status || "Wpisz opis…";
+  $("#me-status").classList.toggle("placeholder", !view.overview.status);
+  $("#empty").hidden = view.accounts.length > 0;
+
+  const bar = $("#statusbar");
+  bar.replaceChildren(...view.overview.accounts.map((a) => {
+    const s = a.conn.state === "online" ? view.overview.own
+      : a.conn.state === "connecting" || a.conn.state === "retrying" ? "connecting" : "unavailable";
+    return h("button", { type: "button", class: "account-state", title: `${a.jid}: ${connText(a.conn)}`,
+      onclick: (ev) => { ev.stopPropagation(); accountMenu(a, ev.clientX, ev.clientY); } },
+    h("span", { class: "status-dot", dataset: { status: s } }));
+  }));
+  const toggle = document.querySelector('[data-action="toggle-offline"]');
+  if (view.settings) toggle.classList.toggle("checked", view.settings.show_offline);
+}
+
+function accountMenu(a, x, y) {
+  const online = a.conn.state === "online" || a.conn.state === "connecting" || a.conn.state === "retrying";
+  popup([
+    { label: a.jid, disabled: true },
+    null,
+    { label: "Połącz", disabled: online, action: () => invoke("account_connect", { id: a.id, online: true }).catch(err) },
+    { label: "Rozłącz", disabled: !online, action: () => invoke("account_connect", { id: a.id, online: false }).catch(err) },
+    null,
+    { label: "Ustawienia konta…", action: () => invoke("open_settings", { page: "accounts" }).catch(err) },
+  ], x, y);
+}
+
+function stateMenu(x, y) {
+  const items = STATES.map((s) => s && {
+    label: s[1],
+    checked: view.overview.own === s[0],
+    action: () => setPresence(s[0], view.overview.status),
+  });
+  items.push(null, { label: "Zmień opis…", action: changeStatus });
+  popup(items, x, y);
+}
+
+async function setPresence(availability, status) {
+  if (!view.accounts.length) return notice("Najpierw dodaj konto Jabber.");
+  try {
+    await invoke("presence_set", { availability, status });
+  } catch (e) {
+    err(e);
+  }
+  refreshOverview();
+}
+
+async function changeStatus() {
+  const v = await ask({
+    title: "Zmień opis",
+    fields: [{ name: "status", label: "Opis", type: "textarea", value: view.overview.status, max: 1024 }],
+  });
+  if (v === null) return;
+  const own = view.overview.own === "unavailable" ? "available" : view.overview.own;
+  setPresence(own, v.status);
+}
+
+// ------------------------------------------------------------------ prośby o autoryzację
+
+function accountJid(id) {
+  const a = view.accounts.find((x) => x.id === id);
+  return a ? a.jid : "";
+}
+
+function renderAuthRequests() {
+  const box = $("#auth-requests");
+  box.replaceChildren(...view.overview.auth_requests.map((r) => h("div", { class: "auth-request" },
+    h("p", {}, h("b", {}, r.jid), " prosi o autoryzację",
+      view.accounts.length > 1 ? ` (konto ${accountJid(r.account)})` : ""),
+    h("div", { class: "row" },
+      h("button", { type: "button", class: "button", onclick: () => answerAuth(r, true) }, "Autoryzuj"),
+      h("button", { type: "button", class: "button", onclick: () => answerAuth(r, false) }, "Odrzuć")))));
+}
+
+async function answerAuth(r, grant) {
+  try {
+    await invoke("auth_answer", { account: r.account, jid: r.jid, grant, addBack: grant });
+  } catch (e) {
+    err(e);
+  }
+  refreshOverview();
+}
+
+// ------------------------------------------------------------------ lista kontaktów
+
+function renderRoster() {
+  const box = $("#groups");
+  const showDesc = !view.settings || view.settings.show_descriptions;
+  const nodes = [];
+  for (const g of view.groups) {
+    const head = h("div", { class: "group-head", tabindex: -1,
+      onclick: () => toggleGroup(g),
+      oncontextmenu: (ev) => { ev.preventDefault(); groupMenu(g, ev.clientX, ev.clientY); } },
+    h("span", { class: "group-toggle", "aria-hidden": "true" }, g.collapsed ? "+" : "-"),
+    h("span", { class: "group-name" }, g.name),
+    h("span", { class: "group-count" }, `(${g.online}/${g.total})`));
+    const items = g.collapsed ? [] : g.contacts.map((c) => {
+      const sel = view.selected && view.selected.account === c.account && view.selected.jid === c.jid;
+      return h("div", {
+        class: `contact${sel ? " selected" : ""}`, tabindex: -1, title: c.jid,
+        dataset: { account: c.account, jid: c.jid },
+        onclick: () => select(c),
+        ondblclick: () => openChat(c),
+        oncontextmenu: (ev) => { ev.preventDefault(); select(c); contactMenu(c, g, ev.clientX, ev.clientY); },
+      },
+      h("span", { class: "status-dot", dataset: { status: c.availability } }),
+      h("span", { class: "contact-text" },
+        h("span", { class: "contact-name" }, c.name,
+          c.pending_out ? h("span", { class: "pending", title: "Czeka na autoryzację" }, " ?") : null),
+        showDesc && c.status ? h("span", { class: "contact-status" }, c.status) : null));
+    });
+    if (!g.collapsed && !items.length) items.push(h("p", { class: "group-empty" }, "Brak kontaktów"));
+    nodes.push(h("section", { class: "group" }, head, items));
+  }
+  box.replaceChildren(...nodes);
+}
+
+function select(c) {
+  view.selected = { account: c.account, jid: c.jid };
+  document.querySelectorAll(".contact.selected").forEach((e) => e.classList.remove("selected"));
+  const el = [...document.querySelectorAll(".contact")]
+    .find((e) => Number(e.dataset.account) === c.account && e.dataset.jid === c.jid);
+  if (el) { el.classList.add("selected"); el.scrollIntoView({ block: "nearest" }); }
+}
+
+function visibleContacts() {
+  return view.groups.flatMap((g) => (g.collapsed ? [] : g.contacts));
+}
+
+function openChat(c) {
+  invoke("chat_open", { account: c.account, jid: c.jid }).catch(err);
+}
+
+async function toggleGroup(g) {
+  try {
+    await invoke("group_collapse", { name: g.name, collapsed: !g.collapsed });
+  } catch (e) {
+    err(e);
+  }
+}
+
+function groupChoices(exclude) {
+  return view.overview.groups.filter((x) => !exclude.includes(x));
+}
+
+function contactMenu(c, g, x, y) {
+  const own = c.groups.filter((n) => n !== STRANGERS);
+  const stranger = c.groups.includes(STRANGERS);
+  const target = (label, move) => [
+    { label: "Dodaj grupę…", action: () => newGroupFor(c, g, move) },
+    null,
+    ...groupChoices(own).map((name) => ({ label: name, action: () => moveContact(c, g, name, move) })),
+  ];
+  popup([
+    { label: "Wiadomość", bold: true, action: () => openChat(c) },
+    null,
+    stranger ? { label: "Dodaj do listy kontaktów…", action: () => addContact(c.account, c.jid) } : undefined,
+    { label: "Zmień nazwę…", disabled: stranger, action: () => renameContact(c) },
+    { label: "Przenieś do", disabled: stranger, sub: target("Przenieś do", true) },
+    { label: "Skopiuj do", disabled: stranger, sub: target("Skopiuj do", false) },
+    { label: "Kopiuj", sub: [
+      { label: "Identyfikator", action: () => copy(c.jid) },
+      { label: "Opis", disabled: !c.status, action: () => copy(c.status) },
+      { label: "Pseudonim", action: () => copy(c.name) },
+    ] },
+    { label: "Więcej", disabled: stranger, sub: [
+      { label: "Poproś ponownie o autoryzację", action: () => invoke("contact_request_auth", { account: c.account, jid: c.jid }).then(() => notice(`Wysłano prośbę o autoryzację do ${c.jid}`)).catch(err) },
+      { label: "Wyślij autoryzację", action: () => invoke("auth_answer", { account: c.account, jid: c.jid, grant: true, addBack: false }).catch(err) },
+      { label: "Cofnij autoryzację", action: () => invoke("auth_answer", { account: c.account, jid: c.jid, grant: false, addBack: false }).catch(err) },
+    ] },
+    null,
+    { label: "Usuń", action: () => removeContact(c, g) },
+  ].filter((i) => i !== undefined), x, y);
+}
+
+function copy(text) {
+  navigator.clipboard.writeText(text).catch(() => notice("Nie udało się skopiować do schowka"));
+}
+
+/** Grupy kontaktu bez grupy domyślnej (serwer nie zna „Kontakty”). */
+function serverGroups(c) {
+  return c.groups.filter((n) => n !== "Kontakty" && n !== STRANGERS);
+}
+
+async function moveContact(c, from, to, move) {
+  let groups = serverGroups(c);
+  if (move) groups = groups.filter((n) => n !== from.name);
+  if (!groups.includes(to)) groups.push(to);
+  try {
+    await invoke("contact_update", { account: c.account, jid: c.jid, name: c.name === c.jid ? null : c.name, groups });
+  } catch (e) {
+    err(e);
+  }
+}
+
+async function newGroupFor(c, from, move) {
+  const v = await ask({ title: "Dodaj grupę", fields: [{ name: "name", label: "Nazwa grupy", max: 256 }],
+    validate: (v) => (v.name.trim() ? null : "Podaj nazwę grupy") });
+  if (v) moveContact(c, from, v.name.trim(), move);
+}
+
+async function renameContact(c) {
+  const v = await ask({ title: "Zmiana nazwy", fields: [{ name: "name", label: "Nowa nazwa", value: c.name, max: 256 }] });
+  if (v === null) return;
+  const name = v.name.trim();
+  try {
+    await invoke("contact_update", { account: c.account, jid: c.jid, name: name || null, groups: serverGroups(c) });
+  } catch (e) {
+    err(e);
+  }
+}
+
+async function removeContact(c, g) {
+  const groups = serverGroups(c);
+  if (groups.length > 1 && groups.includes(g.name)) {
+    if (!await confirm("Usuń", `Czy usunąć kontakt ${c.name} z grupy ${g.name}?`)) return;
+    try {
+      await invoke("contact_update", { account: c.account, jid: c.jid, name: c.name === c.jid ? null : c.name,
+        groups: groups.filter((n) => n !== g.name) });
+    } catch (e) {
+      err(e);
+    }
+    return;
+  }
+  if (!await confirm("Usuń", `Czy na pewno usunąć kontakt ${c.name} (${c.jid}) z listy?`)) return;
+  try {
+    await invoke("contact_remove", { account: c.account, jid: c.jid });
+    view.selected = null;
+  } catch (e) {
+    err(e);
+  }
+}
+
+function groupMenu(g, x, y) {
+  const special = g.name === STRANGERS;
+  popup([
+    { label: "Wyślij wiadomość grupie…", bold: true, disabled: !g.total, action: () => groupMessage([g.name]) },
+    null,
+    { label: "Zmień nazwę grupy…", disabled: special || g.name === "Kontakty", action: () => renameGroup(g) },
+    { label: "Sortowanie…", action: openSort },
+    null,
+    { label: "Dodaj grupę…", action: addGroup },
+    null,
+    { label: "Usuń", disabled: g.name === "Kontakty", action: () => removeGroup(g) },
+  ], x, y);
+}
+
+async function renameGroup(g) {
+  await ask({ title: "Zmiana nazwy", fields: [{ name: "name", label: "Nowa nazwa", value: g.name, max: 256 }],
+    validate: async (v) => {
+      try {
+        await invoke("group_rename", { old: g.name, new: v.name });
+        return null;
+      } catch (e) {
+        return e;
+      }
+    } });
+}
+
+async function removeGroup(g) {
+  const v = await ask({ title: "Usuń grupę", text: `Czy na pewno usunąć grupę ${g.name}?`,
+    fields: g.total ? [{ name: "with", type: "checkbox", label: "Usuń razem z kontaktami" }] : [],
+    ok: "Tak", cancel: "Nie" });
+  if (v === null) return;
+  try {
+    await invoke("group_remove", { name: g.name, withContacts: !!v.with });
+  } catch (e) {
+    err(e);
+  }
+}
+
+async function addGroup() {
+  await ask({ title: "Dodaj grupę", fields: [{ name: "name", label: "Nazwa grupy", max: 256 }],
+    validate: async (v) => {
+      try {
+        await invoke("group_add", { name: v.name });
+        return null;
+      } catch (e) {
+        return e;
+      }
+    } });
+}
+
+async function groupMessage(groups) {
+  const count = view.groups.filter((g) => groups.includes(g.name)).reduce((n, g) => n + g.total, 0);
+  const v = await ask({
+    title: "Wiadomość do grupy",
+    text: `Wysyłasz wiadomość do grupy: ${groups.join(", ")}. Ilość kontaktów w grupie: ${count}`,
+    fields: [{ name: "body", label: "Treść", type: "textarea", max: 65536 }],
+    ok: "Wyślij",
+    validate: (v) => (v.body.trim() ? null : "Wpisz treść wiadomości"),
+  });
+  if (v === null) return;
+  try {
+    notice(await invoke("group_message", { groups, body: v.body }));
+  } catch (e) {
+    err(e);
+  }
+}
+
+function onlineAccounts() {
+  return view.overview.accounts.filter((a) => a.conn.state === "online");
+}
+
+async function addContact(account, jid) {
+  const accounts = onlineAccounts();
+  if (!accounts.length) return notice("Brak połączenia z serwerem");
+  const v = await ask({
+    title: "Dodaj kontakt",
+    fields: [
+      accounts.length > 1 ? { name: "account", label: "Konto", type: "select", value: account,
+        options: accounts.map((a) => [a.id, a.jid]) } : null,
+      { name: "jid", label: "Identyfikator", value: jid || "", placeholder: "nazwa@serwer.pl", max: 3071 },
+      { name: "name", label: "Nazwa (opcjonalnie)", max: 256 },
+      { name: "group", label: "Grupa", type: "select", value: "Kontakty",
+        options: [["Kontakty", "Kontakty"], ...groupChoices(["Kontakty"]).map((g) => [g, g])] },
+    ].filter(Boolean),
+    ok: "Dodaj",
+    validate: async (v) => {
+      try {
+        await invoke("contact_add", { account: Number(v.account || accounts[0].id), jid: v.jid,
+          name: v.name.trim() || null, group: v.group });
+        return null;
+      } catch (e) {
+        return e;
+      }
+    },
+  });
+  if (v) notice(`Dodano ${v.jid} – wysłano prośbę o autoryzację.`);
+}
+
+async function messageTo() {
+  const accounts = onlineAccounts();
+  if (!accounts.length) return notice("Brak połączenia z serwerem");
+  await ask({
+    title: "Wyślij wiadomość do…",
+    fields: [
+      accounts.length > 1 ? { name: "account", label: "Konto", type: "select", options: accounts.map((a) => [a.id, a.jid]) } : null,
+      { name: "jid", label: "Identyfikator", placeholder: "nazwa@serwer.pl", max: 3071 },
+    ].filter(Boolean),
+    ok: "Rozmowa",
+    validate: async (v) => {
+      try {
+        await invoke("chat_open", { account: Number(v.account || accounts[0].id), jid: v.jid });
+        return null;
+      } catch (e) {
+        return e;
+      }
+    },
+  });
+}
+
+// ------------------------------------------------------------------ sortowanie
+
+const sortDraft = { sort: [], order: [], pick: { keys: 0, groups: -1 } };
+const SORT_NAMES = { status: "Stan kontaktu", name: "Nazwa kontaktu" };
+
+function openSort() {
+  sortDraft.sort = [...view.settings.sort];
+  for (const k of Object.keys(SORT_NAMES)) if (!sortDraft.sort.includes(k)) sortDraft.sort.push(k);
+  sortDraft.order = [...view.settings.group_order];
+  sortDraft.pick = { keys: 0, groups: sortDraft.order.length ? 0 : -1 };
+  renderSort();
+  $("#sort-dialog").showModal();
+}
+
+function renderSort() {
+  const list = (ul, items, label, which) => ul.replaceChildren(...items.map((it, i) =>
+    h("li", { class: i === sortDraft.pick[which] ? "picked" : null,
+      onclick: () => { sortDraft.pick[which] = i; renderSort(); } }, label(it))));
+  list($("#sort-keys"), sortDraft.sort, (k) => SORT_NAMES[k] || k, "keys");
+  list($("#sort-groups"), sortDraft.order, (g) => g, "groups");
+}
+
+function moveIn(arr, which, delta) {
+  const i = sortDraft.pick[which];
+  const j = i + delta;
+  if (i < 0 || j < 0 || j >= arr.length) return;
+  [arr[i], arr[j]] = [arr[j], arr[i]];
+  sortDraft.pick[which] = j;
+}
+
+document.addEventListener("click", async (ev) => {
+  const b = ev.target.closest("[data-sort]");
+  if (!b) return;
+  switch (b.dataset.sort) {
+    case "key-up": moveIn(sortDraft.sort, "keys", -1); break;
+    case "key-down": moveIn(sortDraft.sort, "keys", 1); break;
+    case "group-up": moveIn(sortDraft.order, "groups", -1); break;
+    case "group-down": moveIn(sortDraft.order, "groups", 1); break;
+    case "group-remove":
+      if (sortDraft.pick.groups >= 0) {
+        sortDraft.order.splice(sortDraft.pick.groups, 1);
+        sortDraft.pick.groups = Math.min(sortDraft.pick.groups, sortDraft.order.length - 1);
+      }
+      break;
+    case "group-add": {
+      const left = view.overview.groups.filter((g) => !sortDraft.order.includes(g));
+      if (!left.length) { notice("Nie posiadasz żadnych grup."); break; }
+      const v = await ask({ title: "Dodaj", fields: [{ name: "g", label: "Grupa", type: "select",
+        options: left.map((g) => [g, g]) }] });
+      if (v) { sortDraft.order.push(v.g); sortDraft.pick.groups = sortDraft.order.length - 1; }
+      break;
+    }
+  }
+  renderSort();
+});
+
+$("#sort-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  try {
+    view.settings = await invoke("settings_update", { patch: { sort: sortDraft.sort, group_order: sortDraft.order } });
+    $("#sort-dialog").close();
+    refreshRoster();
+  } catch (e) {
+    err(e);
+  }
+});
+
+// ------------------------------------------------------------------ szukajka
+
+function openSeek(initial = "") {
+  $("#seek").hidden = false;
+  const input = $("#seek-input");
+  input.value = initial;
+  input.focus();
+  applyFilter();
+}
+
+function closeSeek() {
+  $("#seek").hidden = true;
+  view.filter = "";
+  refreshRoster();
+  $("#list").focus();
+}
+
+async function applyFilter() {
+  view.filter = $("#seek-input").value;
+  if (!view.filter) return closeSeek();
+  await refreshRoster();
+  const first = visibleContacts()[0];
+  if (first) select(first);
+}
+
+function step(delta) {
+  const list = visibleContacts();
+  if (!list.length) return;
+  const i = view.selected
+    ? list.findIndex((c) => c.account === view.selected.account && c.jid === view.selected.jid) : -1;
+  select(list[Math.max(0, Math.min(list.length - 1, i + delta))]);
+}
+
+function selectedContact() {
+  if (!view.selected) return null;
+  return visibleContacts().find((c) => c.account === view.selected.account && c.jid === view.selected.jid);
+}
+
+$("#seek-input").addEventListener("input", applyFilter);
+$("#seek-input").addEventListener("keydown", (ev) => {
+  const input = ev.target;
+  if (ev.key === "ArrowDown" || ev.key === "ArrowUp") { ev.preventDefault(); step(ev.key === "ArrowDown" ? 1 : -1); }
+  else if (ev.key === "Enter") { const c = selectedContact(); if (c) { openChat(c); closeSeek(); } }
+  else if (ev.key === "Escape") closeSeek();
+  else if (ev.key === "Backspace" && input.value.length <= 1) { ev.preventDefault(); closeSeek(); }
+  else if (ev.key === "F2") { const c = selectedContact(); if (c) renameContact(c); }
+  else if (ev.key === "Delete" && input.selectionStart === input.value.length) {
+    const c = selectedContact();
+    const g = c && view.groups.find((x) => x.contacts.includes(c));
+    if (c) { ev.preventDefault(); removeContact(c, g); }
+  }
+});
+
+$("#list").addEventListener("keydown", (ev) => {
+  if (ev.target.closest("dialog")) return;
+  if (ev.key === "ArrowDown" || ev.key === "ArrowUp") { ev.preventDefault(); step(ev.key === "ArrowDown" ? 1 : -1); }
+  else if (ev.key === "Enter") { const c = selectedContact(); if (c) openChat(c); }
+  else if (ev.key === "F2") { const c = selectedContact(); if (c) renameContact(c); }
+  else if (ev.key === "Delete") {
+    const c = selectedContact();
+    const g = c && view.groups.find((x) => x.contacts.includes(c));
+    if (c) removeContact(c, g);
+  } else if (ev.key.length === 1 && !ev.ctrlKey && !ev.altKey && !ev.metaKey && ev.key.trim()) {
+    ev.preventDefault();
+    openSeek(ev.key);
+  }
+});
+
+document.addEventListener("keydown", (ev) => {
+  if (ev.ctrlKey && ev.key.toLowerCase() === "f") { ev.preventDefault(); openSeek($("#seek-input").value); }
+});
+
+// ------------------------------------------------------------------ menu programu
+
 function closeMenus() {
   document.querySelectorAll(".menu.open").forEach((m) => {
     m.classList.remove("open");
@@ -67,9 +595,7 @@ document.querySelectorAll(".menu-title").forEach((title) => {
   });
 });
 document.addEventListener("click", closeMenus);
-document.addEventListener("keydown", (ev) => {
-  if (ev.key === "Escape") closeMenus();
-});
+document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") closeMenus(); });
 
 const actions = {
   "add-account": () => {
@@ -81,21 +607,40 @@ const actions = {
   "close-dialog": (el) => el.closest("dialog").close(),
   "toggle-offline": async () => {
     try {
-      view.settings = await invoke("settings_update", {
-        patch: { show_offline: !view.settings.show_offline },
-      });
+      view.settings = await invoke("settings_update", { patch: { show_offline: !view.settings.show_offline } });
     } catch (e) {
-      showNotice(e);
+      err(e);
     }
-    render();
+    renderHeader();
+    refreshRoster();
   },
+  "state-menu": (el) => { const r = el.getBoundingClientRect(); stateMenu(r.left, r.bottom); },
+  "change-status": changeStatus,
+  "disconnect-all": () => setPresence("unavailable", view.overview.status),
+  "add-contact": () => addContact(null, ""),
+  "message-to": messageTo,
+  sort: openSort,
+  seek: () => openSeek($("#seek-input").value),
+  "add-group": addGroup,
+  "collapse-all": async () => {
+    const collapse = view.groups.some((g) => !g.collapsed);
+    try {
+      view.settings = await invoke("settings_update", {
+        patch: { collapsed_groups: collapse ? view.groups.map((g) => g.name) : [] } });
+    } catch (e) {
+      err(e);
+    }
+    refreshRoster();
+  },
+  refresh: refreshAll,
+  settings: () => invoke("open_settings", { page: null }).catch(err),
   about: async () => {
     try {
       const info = await invoke("app_info");
       $("#about-name").textContent = info.name;
       $("#about-version").textContent = `Wersja ${info.version}`;
     } catch (e) {
-      showNotice(e);
+      err(e);
     }
     $("#about-dialog").showModal();
   },
@@ -104,7 +649,9 @@ const actions = {
 document.addEventListener("click", (ev) => {
   const el = ev.target.closest("[data-action]");
   if (!el || el.disabled) return;
+  ev.stopPropagation();
   closeMenus();
+  Hejka.closePopups();
   const fn = actions[el.dataset.action];
   if (fn) fn(el);
 });
@@ -112,19 +659,24 @@ document.addEventListener("click", (ev) => {
 $("#account-form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const f = ev.target.elements;
-  const account = {
-    jid: f.jid.value,
-    resource: f.resource.value,
-    auto_connect: f.auto_connect.checked,
-  };
+  const account = { jid: f.jid.value, resource: f.resource.value, auto_connect: f.auto_connect.checked };
   try {
-    await invoke("account_add", { account, password: f.password.value });
+    const id = await invoke("account_add", { account, password: f.password.value });
     f.password.value = "";
     $("#account-dialog").close();
-    await refresh();
+    await refreshAll();
+    if (account.auto_connect) invoke("account_connect", { id, online: true }).catch(err);
   } catch (e) {
     $("#account-error").textContent = String(e);
   }
 });
 
-refresh();
+// ------------------------------------------------------------------ zdarzenia rdzenia
+
+listen("roster-changed", refreshRoster);
+listen("accounts-changed", () => { refreshAll(); });
+listen("auth-request", refreshOverview);
+listen("notice", notice);
+listen("settings-changed", refreshAll);
+
+refreshAll();

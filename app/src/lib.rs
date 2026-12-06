@@ -1,6 +1,8 @@
 //! Hejka IM – aplikacja (Tauri 2). Wejście wspólne dla komputerów i Androida.
 
 mod commands;
+pub mod model;
+pub mod net;
 pub mod state;
 
 use std::path::PathBuf;
@@ -38,6 +40,7 @@ pub fn run() {
             let state = AppState::load(data);
             let geometry = state.settings().main_window;
             app.manage(state);
+            app.manage(net::Net::default());
 
             if let Some(win) = app.get_webview_window("main") {
                 #[cfg(desktop)]
@@ -54,11 +57,16 @@ pub fn run() {
                 }
                 let _ = win.show();
             }
+            net::connect_on_start(app.handle());
             Ok(())
         })
         .on_window_event(|window, event| {
             if window.label() == "main" && matches!(event, WindowEvent::CloseRequested { .. }) {
                 remember_main_window(window);
+            }
+            // Zamknięcie okna rozmów zamyka wszystkie zakładki (jak we wzorze).
+            if window.label() == "chat" && matches!(event, WindowEvent::Destroyed) {
+                net::close_all_chats(window.app_handle());
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -67,8 +75,31 @@ pub fn run() {
             commands::settings_update,
             commands::accounts_list,
             commands::account_add,
+            commands::account_update,
+            commands::account_move,
             commands::account_remove,
+            commands::account_connect,
             commands::notices_take,
+            net::roster_view,
+            net::overview,
+            net::presence_set,
+            net::contact_add,
+            net::contact_update,
+            net::contact_remove,
+            net::contact_request_auth,
+            net::auth_answer,
+            net::group_add,
+            net::group_collapse,
+            net::group_rename,
+            net::group_remove,
+            net::group_message,
+            net::chat_open,
+            net::chat_list,
+            net::chat_send,
+            net::chat_typing,
+            net::chat_read,
+            net::chat_close,
+            net::open_settings,
         ])
         .run(tauri::generate_context!());
     if let Err(e) = result {

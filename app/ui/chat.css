@@ -1,0 +1,71 @@
+/* Okno rozmów (wzór układu: okno rozmowy wzoru – wiadomości, zakładki, pole wpisywania, pasek
+   narzędzi, pasek stanu). Kolory z main.css (zmienne --hk-*). */
+
+body.chat-window { display: flex; flex-direction: column; }
+
+#messages {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px 8px;
+  background: var(--hk-bg-deep);
+  user-select: text;
+}
+.msg { margin: 0 0 6px; }
+.msg-head { display: flex; gap: 8px; align-items: baseline; }
+.msg-who { font-weight: bold; color: var(--hk-accent); }
+.msg.out .msg-who { color: #8fb8ff; }
+.msg-time { color: var(--hk-dim); font-size: 11px; }
+.msg-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg-info { color: var(--hk-dim); font-style: italic; margin: 0 0 6px; }
+
+#bottom { flex: none; display: flex; flex-direction: column; height: 120px; border-top: 3px solid var(--hk-card-border); }
+
+#tabs { display: flex; align-items: stretch; height: 27px; background: var(--hk-bg); }
+#tab-strip { flex: 1; display: flex; overflow-x: auto; scrollbar-width: none; }
+#tab-list { width: 22px; border: 0; background: none; color: var(--hk-accent); }
+.tab {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 160px;
+  padding: 0 6px;
+  border: 0;
+  border-right: 1px solid var(--hk-card-border);
+  background: linear-gradient(180deg, var(--hk-group-top), var(--hk-group-bot));
+  color: var(--hk-muted);
+}
+.tab.active { background: var(--hk-card); color: var(--hk-fg); }
+.tab.unread .tab-name { color: var(--hk-accent); font-weight: bold; }
+.tab-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab-close { padding: 0 2px; border: 0; background: none; color: var(--hk-dim); }
+.tab-close:hover { color: var(--hk-error); }
+
+#input {
+  flex: 1;
+  min-height: 0;
+  resize: none;
+  padding: 4px 6px;
+  font: inherit;
+  color: var(--hk-fg);
+  background: var(--hk-card);
+  border: 0;
+  outline: none;
+  user-select: text;
+}
+
+#toolbar { display: flex; gap: 2px; height: 23px; padding: 1px 4px; background: var(--hk-bg); }
+#toolbar button { padding: 0 8px; border: 1px solid transparent; border-radius: 2px; background: none; }
+#toolbar button:hover { border-color: var(--hk-card-border); }
+
+#chatbar {
+  flex: none;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  height: 20px;
+  padding: 0 6px;
+  background: var(--hk-bg-deep);
+  color: var(--hk-muted);
+}
+.typing { min-width: 90px; }

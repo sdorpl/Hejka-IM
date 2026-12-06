@@ -44,8 +44,7 @@ Oznaczenia: ✅ jest, ◐ częściowo, ☐ do zrobienia, ✖ pomijamy (powód w 
   hasła osobno (`secrets.json`, `0600`, `Debug` maskuje).
 - ✅ Ustawienia (`settings.json`) z poprawianiem wartości z pliku. Rozmiar i położenie okna listy są zapamiętywane
   przy zamykaniu.
-- ✅ Most UI ↔ rdzeń: komendy Tauri (`app_info`, `settings_get`/`settings_update`,
-  `accounts_list`/`account_add`/`account_remove`, `notices_take`), nieznane pola odrzucane, logika w `state.rs`
+- ✅ Most UI ↔ rdzeń: komendy Tauri (`commands.rs`, `net.rs`), nieznane pola odrzucane, logika w `state.rs`
   z testami. UI tylko przez `textContent`, CSP bez skryptów inline.
 - ✅ Okno listy (wygląd według Standard „2.6-modern”, własne grafiki i ikona `app/icons/src/make_icon.py`): menu
   Program/Kontakty/Pomoc, karta „Ja”, pusta lista z „Dodaj konto”, okno nowego konta, „O programie”, pasek stanu,
@@ -61,14 +60,44 @@ Oznaczenia: ✅ jest, ◐ częściowo, ☐ do zrobienia, ✖ pomijamy (powód w 
 - ✅ Serwer testowy (`hejka-xmpp` z cechą `testserver`, program `hejka-xmpp-testserver`): SASL PLAIN, wiązanie
   zasobu, lista, obecność, wiadomości, `inject` do testów granicy danych. Testy integracyjne
   `crates/hejka-xmpp/tests/session.rs`.
-- ☐ Połączenie w aplikacji (komendy, stan konta w oknie) – na początku etapu 1.
+- ✅ Połączenie w aplikacji (komendy, stan konta w oknie) – zrobione w etapie 1.
 - ☐ `tools/build-linux.sh` (bramka, wydanie, pakiety, test okna) i budowa na Androida.
 
-## Etap 1 – rdzeń: lista kontaktów, rozmowa, stany ☐
+## Etap 1 – rdzeń: lista kontaktów, rozmowa, stany ✅
 
-`frmMain` (lista kontaktów, menu Program/Kontakty/Pomoc, menu kontaktu i grupy, stany), `frmSend` (zakładki, pasek
-narzędzi, stany pisania), `frmSetState`, `frmAdd`, `frmAuth`, `frmSort`, `frmSeekOnList`, `frmGroupMessage`,
-`frmAbout`, `frmSettings`: pulpit, Ogólne, Rozmowa, Konta, Wygląd.
+Wzory: okno główne `frmMain`, okno rozmowy `frmSend`, `frmSetState`, `frmAdd`, `frmAuth`, `frmSort`,
+`frmSeekOnList`, `frmGroupMessage`, `frmAbout`, `frmSettings`. Zachowanie i odstępstwa – `docs/ANALIZA.md`.
+
+- ✅ Połączenia kont w aplikacji (`app/src/net.rs`): łączenie przy starcie („Łącz przy starcie” i zapamiętane
+  hasło), połącz/rozłącz konto z paska stanu, zdarzenia rdzenia → zdarzenia okien. Stan aplikacji (lista wielu
+  kont, stany połączeń, rozmowy, prośby o autoryzację) w `app/src/model.rs` z testami, także z prawdziwym
+  połączeniem do serwera testowego (`app/tests/model_live.rs`).
+- ✅ `hejka-xmpp`: zmiany listy na serwerze (dodaj, nazwa, grupy, usuń), autoryzacje (prośba, zgoda,
+  odmowa, cofnięcie, ponowna prośba), stany pisania (XEP-0085), odpowiedź `service-unavailable` na nieznane
+  zapytania.
+- ✅ Lista kontaktów: grupy „Nazwa (dostępni/wszyscy)” zwijane kliknięciem, kontakt w kilku grupach, „Spoza
+  listy” dla obcych nadawców, opisy pod nazwą (opcja), sortowanie (stan, nazwa) i kolejność grup, pokazywanie
+  niedostępnych, nawigacja klawiaturą (↑/↓, Enter, F2, Delete).
+- ✅ Menu: Program (Ustawienia, Dodaj konto, Wyloguj), Kontakty (Dodaj kontakt, Wyślij wiadomość do…, Sortowanie,
+  Znajdź na liście Ctrl+F, Pokaż niedostępnych, Dodaj grupę, Zwiń/rozwiń grupy, Odśwież), Pomoc (O programie);
+  menu kontaktu (Wiadomość, Dodaj do listy – obcy, Zmień nazwę, Przenieś do / Skopiuj do z „Dodaj grupę”,
+  Kopiuj identyfikator/opis/pseudonim, autoryzacja, Usuń – z grupy, gdy kontakt jest w kilku); menu grupy
+  (Wyślij wiadomość grupie, Zmień nazwę, Sortowanie, Dodaj grupę, Usuń – „razem z kontaktami”).
+- ✅ Stany: menu stanów (Połączony, Wolny | Oddalony, Nieobecny, Nie przeszkadzać | Rozłączony | Zmień opis…)
+  dla wszystkich kont naraz; stan każdego konta na pasku stanu.
+- ✅ Okna: dodawanie kontaktu, prośby o autoryzację (pasek nad listą), sortowanie, szukajka, wiadomość do grupy,
+  zmiana nazwy, zmiana opisu, O programie.
+- ✅ Okno rozmów: jedno okno z zakładkami, Enter wysyła (Shift+Enter – nowy wiersz; opcja – Ctrl+Enter),
+  stan pisania rozmówcy na pasku stanu, czas `gg:mm:ss`, nieprzeczytane w zakładce, lista zakładek, Ctrl+Tab,
+  Ctrl+W, Gumka, tytuł „nazwa - JID - opis”. Zamknięcie okna zamyka rozmowy (rozmówca dostaje „zamknął”).
+- ✅ Ustawienia (791×490): pulpit kategorii, Ogólne (opisy, niedostępni), Rozmowa (Enter, stany pisania,
+  okno na wierzchu), Konta (dodaj, edycja – serwer, port, szyfrowanie, priorytet, zasób –, zapamiętane hasło,
+  usuń, kolejność); OK / Anuluj / Zastosuj.
+- ✅ Test okna `tools/screenshots.sh`: połączenie z serwerem testowym, lista, szukajka, rozmowa, ustawienia.
+- ✖ „Niewidoczny” w menu stanów – XMPP nie ma stanu niewidocznego bez list prywatności (XEP-0016/0126);
+  wraca razem z prywatnością w etapie 2.
+- ✖ Strona „Wygląd/Kompozycje” – własny format skórek to etap 5 (pozycja na pulpicie wyszarzona).
+- ✖ Zmiana hasła na serwerze (XEP-0077) – etap 3 („Zmień hasło” zmienia na razie hasło zapamiętane).
 
 ## Etap 2 – archiwum, czaty MUC, wizytówka, prywatność, konsola ☐
 

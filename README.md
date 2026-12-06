@@ -4,7 +4,7 @@ Komunikator Jabber/XMPP w Ruście, wzorowany na AQQ 3.0. Funkcje są odwzorowane
 grafiki. Działa na Linuksie, Windows i Androidzie (Tauri 2). Gadu-Gadu jest planowane po osiągnięciu pełnego XMPP.
 Licencja: GPL-3.0-or-later (`LICENSE`).
 
-Stan prac i kolejność etapów: `docs/PLAN.md`.
+Stan prac i kolejność etapów: `docs/PLAN.md`; ustalenia o zachowaniu okien: `docs/ANALIZA.md`.
 
 ## Budowa
 
@@ -24,13 +24,21 @@ Serwer testowy XMPP (bez TLS, tylko 127.0.0.1; domyślnie konta `jan`/`jan` i `o
 cargo run -p hejka-xmpp --features testserver --bin hejka-xmpp-testserver -- [--port 15222]
 ```
 
-Test okna wymaga `xvfb-run`, `xwininfo`, ImageMagick i `libXtst`. Działa na osobnym katalogu danych.
+Test okna wymaga `xvfb-run`, `xwininfo`, ImageMagick i `libXtst`. Działa na osobnym katalogu danych i łączy się
+z serwerem testowym (program `hejka-xmpp-testserver` musi leżeć obok `hejka-im`), np. na wersji debug:
+
+```bash
+cargo build -p hejka-app && cargo build -p hejka-xmpp --features testserver --bin hejka-xmpp-testserver
+tools/screenshots.sh target/debug/hejka-im
+```
 
 ## Budowa kodu
 
 - `crates/hejka-core`: model danych, konta, kontakty, ustawienia, zapis atomowy plików.
 - `crates/hejka-xmpp`: połączenie Jabber/XMPP (`tokio-xmpp`) i serwer testowy.
-- `app`: aplikacja Tauri. `src/` zawiera stan i komendy, `ui/` okna w HTML/CSS/JS.
+- `app`: aplikacja Tauri. `src/` – stan (`state.rs` ustawienia i konta, `model.rs` lista, połączenia i rozmowy),
+  komendy (`commands.rs`, `net.rs`); `ui/` – okna w HTML/CSS/JS (lista `index.html`, rozmowy `chat.html`,
+  ustawienia `settings.html`, wspólne `common.js`).
 - `tools`: narzędzia pomocnicze (test okna, synchronizacja `AGENTS.md`).
 
 ## Dane użytkownika

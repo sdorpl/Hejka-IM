@@ -1,0 +1,41 @@
+# Analiza – ustalenia własne Hejka IM
+
+Zachowanie okien i funkcji wzoru opisuje `docs/ANALIZA-AQQ.md` w AQQ-RS. Tu – tylko różnice, uzupełnienia i
+decyzje własne, okno po oknie. Stan funkcji – `docs/PLAN.md`.
+
+## Lista kontaktów (wzór: okno główne `frmMain`)
+
+- **Stan łączny.** Ikona stanu w karcie „Ja” pokazuje wybrany stan, gdy choć jedno konto jest połączone; gdy żadne
+  nie jest połączone, a któreś się łączy – miga „Łączenie…”, inaczej „Rozłączony”. Menu stanów obejmuje wszystkie konta (jak makro
+  stanów wzoru). Wybór stanu przy rozłączonym koncie je łączy; „Rozłączony” i „Wyloguj” rozłączają wszystkie.
+- **Pasek stanu** – ikona stanu każdego konta (jak we wzorze); kliknięcie daje menu konta (Połącz, Rozłącz,
+  Ustawienia konta). Podpowiedź pokazuje stan połączenia z przyczyną („Ponowna próba za N s (powód)”).
+- **Opis** wpisuje się klikiem w wiersz pod nazwą w karcie „Ja” albo „Zmień opis…” w menu stanów.
+- **Prośby o autoryzację** – zamiast osobnego okna (`frmAuth`) pasek nad listą z „Autoryzuj”/„Odrzuć”; prośby
+  nie giną, gdy użytkownik ich nie zauważy, i nie zasłaniają rozmowy. „Autoryzuj” dodaje też kontakt do listy
+  (gdy go tam nie ma).
+- **„Spoza listy”** – nadawca spoza listy trafia do tej grupy na koncie, na które napisał; „Usuń” zdejmuje go
+  tylko lokalnie, „Dodaj do listy kontaktów…” otwiera okno dodawania z wpisanym identyfikatorem.
+- **Grupy puste** (dodane bez kontaktów) i kolejność grup są w `settings.json` – serwer XMPP nie przechowuje
+  pustych grup. Zmiana nazwy grupy wysyła na serwer zmianę każdego jej kontaktu.
+- **Szukajka** – pole na dole listy; otwiera ją Ctrl+F albo zwykłe pisanie na liście. Klawisze jak we wzorze
+  (↑/↓, Enter, Esc, Backspace przy jednym znaku, F2, Delete na końcu tekstu).
+- **Sortowanie** – klucze: stan i nazwa (sieć – gdy będzie druga sieć, etap 9); kolejność grup z „Dodaj” (z grup
+  istniejących) i „Usuń”.
+
+## Okno rozmów (wzór: okno rozmowy `frmSend`)
+
+- Jedno okno z zakładkami, domyślnie 460×336. Nowa wiadomość otwiera okno, a gdy opcja „Nowa wiadomość pokazuje
+  okno rozmowy na wierzchu” jest włączona – także je aktywuje.
+- Stan pisania wysyłamy: „pisze” przy pierwszym znaku, „przestał pisać” po 5 s bez zmian albo po skasowaniu
+  tekstu, „aktywny” razem z wiadomością, „zamknął rozmowę” przy zamknięciu zakładki lub okna.
+- Rozmowa przechowuje w pamięci ostatnie 500 wierszy, otwartych rozmów jest najwyżej 64 (ponad limit zamykana
+  jest najstarsza bez nieprzeczytanych). Archiwum – etap 2.
+- Pasek narzędzi na razie: Gumka (czyści okno). Pozostałe przyciski wzoru przychodzą z funkcjami (etapy 2–6).
+
+## Ustawienia (wzór: `frmSettings`)
+
+- Opcje stron czekają na OK/Zastosuj; zmiany kont zapisują się od razu (osobne okna edycji, jak we wzorze).
+- Edycja połączonego konta je rozłącza – nowe dane obowiązują od następnego połączenia.
+- Szyfrowanie: STARTTLS (domyślnie), TLS bezpośrednio (XEP-0368) albo bez szyfrowania – to ostatnie tylko
+  z serwerem na tym komputerze (`localhost`, adres pętli zwrotnej); dla innych serwerów zapis jest odrzucany.

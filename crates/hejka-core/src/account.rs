@@ -15,6 +15,19 @@ pub const MAX_PASSWORD: usize = 1024;
 /// Zasób nadawany nowym kontom.
 pub const DEFAULT_RESOURCE: &str = "Hejka";
 
+/// Szyfrowanie połączenia konta.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TlsMode {
+    /// STARTTLS na zwykłym porcie.
+    #[default]
+    StartTls,
+    /// TLS od początku połączenia (zwykle port 5223).
+    Direct,
+    /// Bez szyfrowania – tylko serwer na tym komputerze (testy).
+    None,
+}
+
 /// Stały identyfikator konta (nie zmienia się przy zmianie kolejności ani JID).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -36,6 +49,8 @@ pub struct Account {
     pub port: Option<u16>,
     #[serde(default = "yes")]
     pub auto_connect: bool,
+    #[serde(default)]
+    pub tls: TlsMode,
 }
 
 fn default_resource() -> String {
@@ -61,6 +76,8 @@ pub struct AccountDraft {
     pub port: Option<u16>,
     #[serde(default = "yes")]
     pub auto_connect: bool,
+    #[serde(default)]
+    pub tls: TlsMode,
 }
 
 /// Błąd operacji na kontach – tekst do pokazania użytkownikowi.
@@ -71,6 +88,7 @@ pub enum AccountError {
     TooMany,
     NotFound,
     BadPort,
+    PlainNotLocal,
     BadPassword(&'static str),
 }
 
@@ -82,6 +100,9 @@ impl fmt::Display for AccountError {
             Self::TooMany => write!(f, "Można mieć najwyżej {MAX_ACCOUNTS} kont"),
             Self::NotFound => f.write_str("Nie ma takiego konta"),
             Self::BadPort => f.write_str("Port musi być liczbą od 1 do 65535"),
+            Self::PlainNotLocal => f.write_str(
+                "Połączenie bez szyfrowania jest dozwolone tylko z serwerem na tym komputerze",
+            ),
             Self::BadPassword(why) => f.write_str(why),
         }
     }
@@ -113,6 +134,14 @@ impl AccountDraft {
         if self.port == Some(0) {
             return Err(AccountError::BadPort);
         }
+        let local = host.as_deref().is_some_and(|h| {
+            h == "localhost"
+                || h.parse::<std::net::Ipv4Addr>()
+                    .is_ok_and(|ip| ip.is_loopback())
+        });
+        if self.tls == TlsMode::None && !local {
+            return Err(AccountError::PlainNotLocal);
+        }
         Ok(Account {
             id,
             jid,
@@ -121,6 +150,7 @@ impl AccountDraft {
             host,
             port: self.port,
             auto_connect: self.auto_connect,
+            tls: self.tls,
         })
     }
 }
@@ -134,7 +164,13 @@ impl Account {
             host: self.host.clone(),
             port: self.port,
             auto_connect: self.auto_connect,
+            tls: self.tls,
         }
+    }
+
+    /// Dane konta jako szkic formularza (do edycji).
+    pub fn draft(&self) -> AccountDraft {
+        self.to_draft()
     }
 }
 
@@ -210,6 +246,23 @@ impl AccountList {
             .ok_or(AccountError::NotFound)?;
         *slot = account;
         Ok(())
+    }
+
+    /// Przesuwa konto o jedno miejsce w górę albo w dół listy. `false` – już na brzegu.
+    pub fn move_by_one(&mut self, id: AccountId, up: bool) -> Result<bool, AccountError> {
+        let pos = self
+            .accounts
+            .iter()
+            .position(|a| a.id == id)
+            .ok_or(AccountError::NotFound)?;
+        let other = if up {
+            pos.checked_sub(1)
+        } else {
+            Some(pos + 1).filter(|p| *p < self.accounts.len())
+        };
+        let Some(other) = other else { return Ok(false) };
+        self.accounts.swap(pos, other);
+        Ok(true)
     }
 
     pub fn remove(&mut self, id: AccountId) -> Result<Account, AccountError> {
@@ -339,6 +392,29 @@ mod tests {
         assert!(serde_json::from_str::<AccountDraft>(r#"{"jid":"a@b.c","admin":true}"#).is_err());
         let d: AccountDraft = serde_json::from_str(r#"{"jid":"a@b.c"}"#).unwrap();
         assert!(d.auto_connect);
+    }
+
+    #[test]
+    fn plaintext_only_local_and_moving() {
+        let mut list = AccountList::default();
+        let mut d = draft("jan@example.org");
+        d.tls = TlsMode::None;
+        assert_eq!(list.add(&d), Err(AccountError::PlainNotLocal));
+        d.host = Some("example.org".into());
+        assert_eq!(list.add(&d), Err(AccountError::PlainNotLocal));
+        d.host = Some("127.0.0.1".into());
+        let a = list.add(&d).unwrap();
+        let b = list.add(&draft("ola@example.org")).unwrap();
+        assert_eq!(list.move_by_one(a, true), Ok(false));
+        assert_eq!(list.move_by_one(a, false), Ok(true));
+        assert_eq!(list.accounts()[0].id, b);
+        assert_eq!(list.move_by_one(a, false), Ok(false));
+        // Plik ze zmienionym ręcznie trybem – wpis odrzucony przy porządkowaniu.
+        let mut bad: AccountList = serde_json::from_str(
+            r#"{"accounts":[{"id":1,"jid":"a@example.org","tls":"none","host":"example.org"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(bad.sanitize(), 1);
     }
 
     #[test]

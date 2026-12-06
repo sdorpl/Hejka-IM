@@ -3,6 +3,9 @@
 # danych (nigdy danych użytkownika), klika jak użytkownik (tools/xtest.py) i zapisuje zrzuty
 # w target/screenshots/. Kończy się błędem, gdy okno nie wystartuje albo scenariusz się nie uda.
 #
+# Część druga łączy się z serwerem testowym (hejka-xmpp-testserver z tego samego katalogu co
+# program, konta jan/jan i ola/ola) i sprawdza listę kontaktów, okno rozmów i ustawienia.
+#
 # Użycie: tools/screenshots.sh [ścieżka do hejka-im]   (domyślnie target/release/hejka-im)
 # Wymaga: xvfb-run, xwininfo, ImageMagick (import, convert), python3, libXtst.
 set -eu
@@ -12,6 +15,8 @@ root="$(pwd)"
 bin="${1:-$root/target/release/hejka-im}"
 out="$root/target/screenshots"
 [ -x "$bin" ] || { echo "Brak $bin – najpierw cargo build --release -p hejka-app" >&2; exit 1; }
+server_bin="$(dirname "$bin")/hejka-xmpp-testserver"
+[ -x "$server_bin" ] || { echo "Brak $server_bin – cargo build -p hejka-xmpp --features testserver" >&2; exit 1; }
 
 if [ -z "${HEJKA_SCREENSHOTS_INNER:-}" ]; then
     mkdir -p "$out"
@@ -31,9 +36,9 @@ fail() {
     exit 1
 }
 
-# Położenie i identyfikator okna o tytule „Hejka IM”: ustawia WID, WX, WY.
+# Położenie i identyfikator okna o tytule „Hejka IM” (albo zaczynającym się od $1): ustawia WID, WX, WY.
 locate() {
-    WID="$(xwininfo -root -tree | grep '"Hejka IM"' | awk '{print $1}' | head -1)"
+    WID="$(xwininfo -root -tree | grep "\"${1:-Hejka IM}" | awk '{print $1}' | head -1)"
     [ -n "$WID" ] || return 1
     info="$(xwininfo -id "$WID")"
     WX="$(echo "$info" | awk '/Absolute upper-left X/ {print $4}')"
@@ -60,17 +65,27 @@ shot() {
     echo "  zrzut: $out/$1.png"
 }
 
-"$bin" >"$out/app.log" 2>&1 &
-pid=$!
-trap 'kill "$pid" 2>/dev/null || true' EXIT
-waited=0
-until locate; do
-    waited=$((waited + 1))
-    [ "$waited" -lt 20 ] || fail "okno nie wystartowało"
-    kill -0 "$pid" 2>/dev/null || fail "aplikacja się zakończyła"
-    sleep 1
-done
-sleep 2
+# Czeka do 20 s na okno o tytule zaczynającym się od $1.
+wait_window() {
+    waited=0
+    until locate "$1"; do
+        waited=$((waited + 1))
+        [ "$waited" -lt 20 ] || fail "nie ma okna „$1”"
+        kill -0 "$pid" 2>/dev/null || fail "aplikacja się zakończyła"
+        sleep 1
+    done
+    sleep 2
+}
+
+start_app() {
+    "$bin" >>"$out/app.log" 2>&1 &
+    pid=$!
+    wait_window "Hejka IM"
+}
+
+server_pid=""
+trap 'kill "$pid" "$server_pid" 2>/dev/null || true' EXIT
+start_app
 
 echo "Lista bez konta"
 shot 01-lista-bez-konta
@@ -80,7 +95,7 @@ click 30 12
 shot 02-menu-program
 
 echo "Dodawanie konta"
-click 60 34                      # „Dodaj konto…” w menu Program
+click 60 58                      # „Dodaj konto…” w menu Program
 $X type "jan@example.org"
 $X key Tab
 $X type "haslo-testowe"
@@ -93,4 +108,42 @@ shot 04-lista-z-kontem
 grep -q '"jan@example.org"' "$HEJKA_DATA_DIR/accounts.json" || fail "konto nie zapisane w accounts.json"
 grep -q 'haslo-testowe' "$HEJKA_DATA_DIR/accounts.json" && fail "hasło w accounts.json"
 grep -q 'haslo-testowe' "$HEJKA_DATA_DIR/secrets.json" || fail "hasło nie zapisane w secrets.json"
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+
+echo "Połączenie z serwerem testowym"
+port=15299
+"$server_bin" --port "$port" >"$out/server.log" 2>&1 &
+server_pid=$!
+cat >"$HEJKA_DATA_DIR/accounts.json" <<JSON
+{"accounts": [{"id": 1, "jid": "jan@hejka.test", "resource": "Hejka", "priority": 0,
+  "host": "127.0.0.1", "port": $port, "auto_connect": true, "tls": "none"}]}
+JSON
+printf '{"passwords": {"1": "jan"}}' >"$HEJKA_DATA_DIR/secrets.json"
+chmod 600 "$HEJKA_DATA_DIR/secrets.json"
+start_app
+sleep 2
+shot 05-lista-polaczona
+
+echo "Rozmowa"
+click 150 200                    # lista (fokus)
+$X type "ola"                    # szukajka: filtr i zaznaczenie
+sleep 0.5
+shot 06-szukajka
+$X key Return                    # rozmowa z zaznaczonym kontaktem
+wait_window "ola@hejka.test"
+$X type "Hej, to test"
+$X key Return
+sleep 1
+shot 07-rozmowa
+
+echo "Ustawienia"
+$X key ctrl+w                    # zamknięcie jedynej zakładki zamyka okno rozmów
+sleep 1
+xwininfo -root -tree | grep -q '"ola@hejka.test' && fail "okno rozmów nie zamknęło się"
+wait_window "Hejka IM"
+click 30 12
+click 60 34                      # „Ustawienia” w menu Program
+wait_window "Ustawienia"
+shot 08-ustawienia
 echo "OK"

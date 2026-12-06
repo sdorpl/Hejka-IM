@@ -1,5 +1,5 @@
 //! Wspólna lista kontaktów wszystkich kont: wpisy z serwerów, stany zasobów i widok listy
-//! (grupy, liczniki, sortowanie, filtr szukajki) – według listy kontaktów AQQ.
+//! (grupy, liczniki, sortowanie, filtr szukajki) – według listy kontaktów wzoru.
 
 use std::cmp::Ordering;
 use std::collections::BTreeMap;

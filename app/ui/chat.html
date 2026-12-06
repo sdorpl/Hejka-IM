@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Rozmowa</title>
+  <link rel="stylesheet" href="main.css">
+  <link rel="stylesheet" href="chat.css">
+  <script src="common.js" defer></script>
+  <script src="chat.js" defer></script>
+</head>
+<body class="chat-window">
+  <div id="notices" aria-live="polite"></div>
+  <main id="messages" aria-live="polite"></main>
+  <section id="bottom">
+    <nav id="tabs" role="tablist">
+      <div id="tab-strip"></div>
+      <button type="button" id="tab-list" title="Lista zakładek">≡</button>
+    </nav>
+    <textarea id="input" maxlength="65536" aria-label="Treść wiadomości"></textarea>
+    <div id="toolbar">
+      <button type="button" data-tool="clear" title="Wyczyść okno rozmowy">Gumka</button>
+      <button type="button" data-tool="add" title="Dodaj do listy kontaktów" hidden>Dodaj do listy</button>
+    </div>
+  </section>
+  <footer id="chatbar">
+    <span id="typing" class="typing" title="Stan rozmówcy"></span>
+    <span id="last-time"></span>
+  </footer>
+</body>
+</html>

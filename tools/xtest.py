@@ -3,7 +3,8 @@
 Użycie:
   xtest.py click X Y          klik lewym przyciskiem w punkcie ekranu
   xtest.py type TEKST         wpisuje tekst (ASCII, układ US)
-  xtest.py key NAZWA          naciska klawisz o nazwie keysym, np. Return, Tab, Escape
+  xtest.py key NAZWA          naciska klawisz o nazwie keysym, np. Return, Tab, Escape;
+                              z modyfikatorem: ctrl+w, shift+Tab
 Bez zależności poza libX11 i libXtst.
 """
 import ctypes
@@ -23,7 +24,9 @@ xt.XTestFakeMotionEvent.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int,
 xt.XTestFakeButtonEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_int, ctypes.c_ulong]
 xt.XTestFakeKeyEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_int, ctypes.c_ulong]
 
-NAMES = {" ": "space", "@": "at", ".": "period", "-": "minus", "_": "underscore", "/": "slash", ":": "colon"}
+NAMES = {" ": "space", "@": "at", ".": "period", "-": "minus", "_": "underscore", "/": "slash", ":": "colon",
+         ",": "comma"}
+MODIFIERS = {"ctrl": "Control_L", "shift": "Shift_L", "alt": "Alt_L"}
 SHIFT = set("@_:") | set("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
 
 
@@ -70,7 +73,18 @@ def main(argv):
                 sys.exit(f"tylko ASCII: {ch!r}")
             press(d, NAMES.get(ch, ch.lower() if ch.isupper() else ch), ch in SHIFT)
     elif cmd == "key" and len(argv) == 3:
-        press(d, argv[2])
+        *mods, key = argv[2].split("+")
+        codes = []
+        for m in mods:
+            if m.lower() not in MODIFIERS:
+                sys.exit(f"nieznany modyfikator: {m}")
+            codes.append(x11.XKeysymToKeycode(d, x11.XStringToKeysym(MODIFIERS[m.lower()].encode())))
+        for c in codes:
+            xt.XTestFakeKeyEvent(d, c, 1, 0)
+        press(d, key)
+        for c in reversed(codes):
+            xt.XTestFakeKeyEvent(d, c, 0, 0)
+        flush(d)
     else:
         sys.exit(__doc__)
 

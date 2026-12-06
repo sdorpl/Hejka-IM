@@ -5,8 +5,11 @@
 use std::sync::{Mutex, MutexGuard};
 
 use hejka_core::DataDir;
-use hejka_core::account::{AccountDraft, AccountId, AccountList, Secret, Secrets};
-use hejka_core::settings::{Settings, is_valid_skin_name};
+use hejka_core::account::{
+    Account, AccountDraft, AccountId, AccountList, Secret, Secrets, TlsMode,
+};
+use hejka_core::roster::SortKey;
+use hejka_core::settings::{ChatSettings, Settings, is_valid_skin_name};
 use hejka_core::store::{Loaded, StoreError};
 use serde::{Deserialize, Serialize};
 
@@ -48,6 +51,7 @@ pub struct AccountView {
     pub host: Option<String>,
     pub port: Option<u16>,
     pub auto_connect: bool,
+    pub tls: TlsMode,
     pub has_password: bool,
 }
 
@@ -57,6 +61,12 @@ pub struct AccountView {
 pub struct SettingsPatch {
     pub show_offline: Option<bool>,
     pub skin: Option<String>,
+    pub show_descriptions: Option<bool>,
+    pub sort: Option<Vec<SortKey>>,
+    pub group_order: Option<Vec<String>>,
+    pub collapsed_groups: Option<Vec<String>>,
+    pub extra_groups: Option<Vec<String>>,
+    pub chat: Option<ChatSettings>,
 }
 
 /// Informacje o programie dla okna „O programie” i nagłówka.
@@ -121,6 +131,26 @@ impl AppState {
             }
             next.skin = skin;
         }
+        if let Some(v) = patch.show_descriptions {
+            next.show_descriptions = v;
+        }
+        if let Some(v) = patch.sort {
+            next.sort = v;
+        }
+        if let Some(v) = patch.group_order {
+            next.group_order = v;
+        }
+        if let Some(v) = patch.collapsed_groups {
+            next.collapsed_groups = v;
+        }
+        if let Some(v) = patch.extra_groups {
+            next.extra_groups = v;
+        }
+        if let Some(v) = patch.chat {
+            next.chat = v;
+        }
+        // Listy z okna – te same limity co dla pliku.
+        next.sanitize();
         if st.locked.settings {
             return Err(locked_msg(DataDir::SETTINGS));
         }
@@ -149,6 +179,77 @@ impl AppState {
         Ok(())
     }
 
+    /// Konto i zapamiętane hasło – do połączenia.
+    pub fn account_with_password(&self, id: AccountId) -> Option<(Account, Option<Secret>)> {
+        let st = self.lock();
+        let account = st.accounts.get(id)?.clone();
+        Some((account, st.secrets.password(id).cloned()))
+    }
+
+    /// Identyfikatory kont w kolejności listy.
+    pub fn account_ids(&self) -> Vec<AccountId> {
+        self.lock()
+            .accounts
+            .accounts()
+            .iter()
+            .map(|a| a.id)
+            .collect()
+    }
+
+    /// Zmiana danych konta; `password` – `None` zostawia zapamiętane hasło, pusty tekst je usuwa.
+    pub fn update_account(
+        &self,
+        id: u32,
+        draft: AccountDraft,
+        password: Option<String>,
+    ) -> Result<(), String> {
+        let id = AccountId(id);
+        let secret = password
+            .map(Secret::new)
+            .transpose()
+            .map_err(|e| e.to_string())?;
+        let mut st = self.lock();
+        if st.locked.accounts || st.locked.secrets {
+            return Err(locked_msg(if st.locked.accounts {
+                DataDir::ACCOUNTS
+            } else {
+                DataDir::SECRETS
+            }));
+        }
+        let mut accounts = st.accounts.clone();
+        accounts.update(id, &draft).map_err(|e| e.to_string())?;
+        st.data
+            .save_accounts(&accounts)
+            .map_err(|e| e.to_string())?;
+        st.accounts = accounts;
+        if let Some(secret) = secret {
+            let mut secrets = st.secrets.clone();
+            secrets.set_password(id, secret);
+            st.data.save_secrets(&secrets).map_err(|e| e.to_string())?;
+            st.secrets = secrets;
+        }
+        Ok(())
+    }
+
+    /// Przesunięcie konta na liście.
+    pub fn move_account(&self, id: u32, up: bool) -> Result<bool, String> {
+        let mut st = self.lock();
+        if st.locked.accounts {
+            return Err(locked_msg(DataDir::ACCOUNTS));
+        }
+        let mut accounts = st.accounts.clone();
+        let moved = accounts
+            .move_by_one(AccountId(id), up)
+            .map_err(|e| e.to_string())?;
+        if moved {
+            st.data
+                .save_accounts(&accounts)
+                .map_err(|e| e.to_string())?;
+            st.accounts = accounts;
+        }
+        Ok(moved)
+    }
+
     pub fn accounts(&self) -> Vec<AccountView> {
         let st = self.lock();
         st.accounts
@@ -162,6 +263,7 @@ impl AppState {
                 host: a.host.clone(),
                 port: a.port,
                 auto_connect: a.auto_connect,
+                tls: a.tls,
                 has_password: st.secrets.password(a.id).is_some(),
             })
             .collect()
@@ -298,13 +400,13 @@ mod tests {
         let s = st
             .update_settings(SettingsPatch {
                 show_offline: Some(false),
-                skin: None,
+                ..Default::default()
             })
             .unwrap();
         assert!(!s.show_offline);
         let bad = SettingsPatch {
-            show_offline: None,
             skin: Some("../x".into()),
+            ..Default::default()
         };
         assert!(st.update_settings(bad).is_err());
         let again = AppState::load(DataDir::open(&root).unwrap());
@@ -369,7 +471,7 @@ mod tests {
         assert_eq!(st.take_notices().len(), 1);
         let patch = SettingsPatch {
             show_offline: Some(false),
-            skin: None,
+            ..Default::default()
         };
         assert!(
             st.update_settings(patch)
@@ -377,6 +479,49 @@ mod tests {
                 .contains("wstrzymany")
         );
         assert!(root.join(DataDir::SETTINGS).is_dir());
+    }
+
+    #[test]
+    fn update_and_move_accounts() {
+        let root = dir("update");
+        let st = AppState::load(DataDir::open(&root).unwrap());
+        let a = st
+            .add_account(draft("jan@example.org"), "stare".into())
+            .unwrap();
+        let b = st
+            .add_account(draft("ola@example.org"), String::new())
+            .unwrap();
+        let mut d = draft("jan@example.org");
+        d.resource = "Dom".into();
+        st.update_account(a, d.clone(), None).unwrap();
+        let (acc, pass) = st.account_with_password(AccountId(a)).unwrap();
+        assert_eq!(
+            (acc.resource.as_str(), pass.unwrap().expose()),
+            ("Dom", "stare")
+        );
+        st.update_account(a, d.clone(), Some(String::new()))
+            .unwrap();
+        assert!(st.account_with_password(AccountId(a)).unwrap().1.is_none());
+        assert!(
+            st.update_account(a, draft("ola@example.org"), None)
+                .is_err()
+        );
+        assert!(st.move_account(b, true).unwrap());
+        assert_eq!(st.account_ids(), [AccountId(b), AccountId(a)]);
+        assert!(!st.move_account(b, true).unwrap());
+    }
+
+    #[test]
+    fn settings_lists_are_sanitized() {
+        let st = AppState::load(DataDir::open(dir("lists")).unwrap());
+        let patch = SettingsPatch {
+            sort: Some(vec![SortKey::Name, SortKey::Name]),
+            collapsed_groups: Some(vec!["A".into(), "A".into(), " ".into()]),
+            ..Default::default()
+        };
+        let s = st.update_settings(patch).unwrap();
+        assert_eq!(s.sort, [SortKey::Name]);
+        assert_eq!(s.collapsed_groups, ["A"]);
     }
 
     #[test]

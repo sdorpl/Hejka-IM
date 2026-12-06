@@ -1,0 +1,901 @@
+//! Połączenia kont w aplikacji: uruchamianie, przekazywanie zdarzeń do okien i komendy listy
+//! kontaktów, grup, autoryzacji i rozmów. Logika stanu jest w `model.rs` (z testami), tu – tylko
+//! sklejenie z Tauri i walidacja argumentów komend (dane z okna są obce).
+
+use std::collections::BTreeMap;
+use std::sync::{Mutex, MutexGuard};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use hejka_core::account::{AccountId, TlsMode};
+use hejka_core::contact::{self, Availability, ChatState};
+use hejka_core::roster::{DEFAULT_GROUP, GroupView, ViewOptions};
+use hejka_xmpp::{Command, Config, Handle, Security, Server};
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
+
+use crate::model::{ChatLine, ConnState, Conversation, Model, STRANGERS, Ui};
+use crate::state::{AppState, SettingsPatch};
+
+/// Stan sieciowy aplikacji.
+#[derive(Default)]
+pub struct Net {
+    model: Mutex<Model>,
+    handles: Mutex<BTreeMap<AccountId, Handle>>,
+}
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+fn now() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+impl Net {
+    pub fn model(&self) -> MutexGuard<'_, Model> {
+        lock(&self.model)
+    }
+
+    fn handle(&self, account: AccountId) -> Option<Handle> {
+        lock(&self.handles).get(&account).cloned()
+    }
+
+    /// Polecenie dla połączenia konta; błąd, gdy konto nie jest połączone.
+    fn send(&self, account: AccountId, cmd: Command) -> Result<(), String> {
+        let online = matches!(
+            self.model().conn.get(&account),
+            Some(ConnState::Online { .. })
+        );
+        match self.handle(account) {
+            Some(h) if online && h.send(cmd) => Ok(()),
+            _ => Err("Brak połączenia z serwerem".into()),
+        }
+    }
+}
+
+/// Łączy konto z wybranym stanem własnym. Bez zapamiętanego hasła – komunikat.
+pub fn connect(app: &AppHandle, account: AccountId) {
+    let state = app.state::<AppState>();
+    let net = app.state::<Net>();
+    if net.handle(account).is_some() {
+        return;
+    }
+    let Some((acc, password)) = state.account_with_password(account) else {
+        return;
+    };
+    let Some(password) = password else {
+        return emit(
+            app,
+            vec![Ui::Notice(format!(
+                "Konto {}: brak zapamiętanego hasła",
+                acc.jid
+            ))],
+        );
+    };
+    let server = match (&acc.host, acc.port) {
+        (Some(host), port) => Server::Host {
+            host: host.clone(),
+            port: port.unwrap_or(hejka_xmpp::DEFAULT_PORT),
+        },
+        (None, Some(port)) => Server::Host {
+            host: domain_of(&acc.jid),
+            port,
+        },
+        (None, None) => Server::Auto,
+    };
+    let security = match acc.tls {
+        TlsMode::StartTls => Security::StartTls,
+        TlsMode::Direct => Security::DirectTls,
+        TlsMode::None => Security::PlainLocal,
+    };
+    let cfg = Config {
+        jid: acc.jid.clone(),
+        password,
+        resource: acc.resource,
+        priority: acc.priority,
+        server,
+        security,
+    };
+    // Łączenie przy stanie „Rozłączony” oznacza wejście do sieci – stan „Połączony”.
+    let (own, status) = {
+        let mut model = net.model();
+        if model.own.0 == Availability::Unavailable {
+            model.own.0 = Availability::Available;
+        }
+        model.own.clone()
+    };
+    // `spawn` z hejka-xmpp potrzebuje środowiska tokio – to samo, na którym działa Tauri.
+    let rt = tauri::async_runtime::handle();
+    let spawned = {
+        let _enter = rt.inner().enter();
+        hejka_xmpp::spawn(cfg)
+    };
+    let (handle, mut rx) = match spawned {
+        Ok(x) => x,
+        Err(e) => return emit(app, vec![Ui::Notice(format!("Konto {}: {e}", acc.jid))]),
+    };
+    handle.send(Command::SetPresence {
+        availability: own,
+        status,
+    });
+    lock(&net.handles).insert(account, handle);
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        while let Some(ev) = rx.recv().await {
+            let closed = ev == hejka_xmpp::Event::Closed;
+            let ui = app.state::<Net>().model().apply(account, ev, now());
+            emit(&app, ui);
+            if closed {
+                break;
+            }
+        }
+        lock(&app.state::<Net>().handles).remove(&account);
+    });
+}
+
+fn domain_of(jid: &str) -> String {
+    jid.split_once('@')
+        .map(|(_, d)| d.to_owned())
+        .unwrap_or_default()
+}
+
+/// Łączy konta z „Łącz przy starcie”.
+pub fn connect_on_start(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    for id in state.account_ids() {
+        if state
+            .account_with_password(id)
+            .is_some_and(|(a, p)| a.auto_connect && p.is_some())
+        {
+            connect(app, id);
+        }
+    }
+}
+
+/// Rozłącza konto (np. przed usunięciem).
+pub fn disconnect(app: &AppHandle, account: AccountId) {
+    if let Some(h) = app.state::<Net>().handle(account) {
+        h.send(Command::Disconnect);
+    }
+}
+
+/// Zdarzenia modelu → zdarzenia Tauri dla okien.
+fn emit(app: &AppHandle, ui: Vec<Ui>) {
+    for u in ui {
+        let _ = match u {
+            Ui::RosterChanged => app.emit("roster-changed", ()),
+            Ui::AccountsChanged => app.emit("accounts-changed", ()),
+            Ui::ChatLine {
+                account,
+                jid,
+                line,
+                open,
+            } => {
+                let focus = app.state::<AppState>().settings().chat.focus_on_message;
+                if open || app.get_webview_window("chat").is_none() {
+                    open_chat_window(app, focus && line.incoming);
+                }
+                app.emit("chat-line", ChatLinePayload { account, jid, line })
+            }
+            Ui::ChatState {
+                account,
+                jid,
+                state,
+            } => {
+                if app.state::<AppState>().settings().chat.show_typing {
+                    app.emit(
+                        "chat-state",
+                        ChatStatePayload {
+                            account,
+                            jid,
+                            state,
+                        },
+                    )
+                } else {
+                    Ok(())
+                }
+            }
+            Ui::AuthRequest { account, jid } => {
+                app.emit("auth-request", AuthPayload { account, jid })
+            }
+            Ui::Notice(text) => app.emit("notice", text),
+        };
+    }
+}
+
+#[derive(Clone, Serialize)]
+struct ChatLinePayload {
+    account: u32,
+    jid: String,
+    line: ChatLine,
+}
+
+#[derive(Clone, Serialize)]
+struct ChatStatePayload {
+    account: u32,
+    jid: String,
+    state: ChatState,
+}
+
+#[derive(Clone, Serialize)]
+struct AuthPayload {
+    account: u32,
+    jid: String,
+}
+
+/// Okno rozmów (jedno, z zakładkami), domyślnie 460×336 jak we wzorze.
+fn open_chat_window(app: &AppHandle, focus: bool) {
+    if let Some(w) = app.get_webview_window("chat") {
+        let _ = w.show();
+        if focus {
+            let _ = w.set_focus();
+        }
+        return;
+    }
+    let built = WebviewWindowBuilder::new(app, "chat", WebviewUrl::App("chat.html".into()))
+        .title("Rozmowa")
+        .inner_size(460.0, 336.0)
+        .min_inner_size(300.0, 200.0)
+        .focused(focus)
+        .build();
+    if let Err(e) = built {
+        let _ = app.emit("notice", format!("Nie można otworzyć okna rozmów: {e}"));
+    }
+}
+
+// ---------------------------------------------------------------- walidacja argumentów
+
+fn account_id(state: &AppState, id: u32) -> Result<AccountId, String> {
+    let id = AccountId(id);
+    state
+        .account_with_password(id)
+        .map(|_| id)
+        .ok_or_else(|| "Nie ma takiego konta".to_owned())
+}
+
+fn bare_jid(jid: &str) -> Result<String, String> {
+    hejka_core::jid::normalize_bare(jid).map_err(|e| e.to_string())
+}
+
+fn group_name(name: &str) -> Result<String, String> {
+    let name = contact::clean_text(name, contact::MAX_NAME);
+    if name.is_empty() {
+        return Err("Podaj nazwę grupy".into());
+    }
+    Ok(name)
+}
+
+// ---------------------------------------------------------------- komendy: lista i stany
+
+#[tauri::command]
+pub fn roster_view(
+    state: State<'_, AppState>,
+    net: State<'_, Net>,
+    filter: Option<String>,
+) -> Vec<GroupView> {
+    let s = state.settings();
+    let filter: Option<String> = filter.map(|f| f.chars().take(256).collect());
+    let opts = ViewOptions {
+        show_offline: s.show_offline,
+        sort: &s.sort,
+        group_order: &s.group_order,
+        collapsed: &s.collapsed_groups,
+        extra_groups: &s.extra_groups,
+        filter: filter.as_deref(),
+    };
+    net.model().roster.view(&opts)
+}
+
+#[derive(Serialize)]
+pub struct AccountStatus {
+    id: u32,
+    jid: String,
+    conn: ConnState,
+}
+
+#[derive(Serialize)]
+pub struct Overview {
+    accounts: Vec<AccountStatus>,
+    own: Availability,
+    status: String,
+    groups: Vec<String>,
+    auth_requests: Vec<AuthPayload>,
+}
+
+#[tauri::command]
+pub fn overview(state: State<'_, AppState>, net: State<'_, Net>) -> Overview {
+    let model = net.model();
+    let accounts = state
+        .accounts()
+        .into_iter()
+        .map(|a| AccountStatus {
+            conn: model
+                .conn
+                .get(&AccountId(a.id))
+                .cloned()
+                .unwrap_or_default(),
+            id: a.id,
+            jid: a.jid,
+        })
+        .collect();
+    let mut groups = model.roster.groups();
+    for g in state.settings().extra_groups {
+        if !groups.contains(&g) {
+            groups.push(g);
+        }
+    }
+    groups.retain(|g| g != STRANGERS);
+    Overview {
+        accounts,
+        own: model.own.0,
+        status: model.own.1.clone(),
+        groups,
+        auth_requests: model
+            .auth_requests
+            .iter()
+            .map(|(a, j)| AuthPayload {
+                account: a.0,
+                jid: j.clone(),
+            })
+            .collect(),
+    }
+}
+
+/// Stan własny dla wszystkich kont (jak makro stanów wzoru). „Rozłączony” rozłącza wszystkie.
+#[tauri::command]
+pub fn presence_set(app: AppHandle, availability: Availability, status: String) {
+    let status = contact::clean_status(&status);
+    let net = app.state::<Net>();
+    net.model().own = (availability, status.clone());
+    let ids = app.state::<AppState>().account_ids();
+    for id in ids {
+        match net.handle(id) {
+            Some(h) => {
+                h.send(Command::SetPresence {
+                    availability,
+                    status: status.clone(),
+                });
+            }
+            None if availability != Availability::Unavailable => connect(&app, id),
+            None => {}
+        }
+    }
+    let _ = app.emit("accounts-changed", ());
+}
+
+// ---------------------------------------------------------------- komendy: kontakty
+
+#[tauri::command]
+pub fn contact_add(
+    state: State<'_, AppState>,
+    net: State<'_, Net>,
+    account: u32,
+    jid: String,
+    name: Option<String>,
+    group: Option<String>,
+) -> Result<(), String> {
+    let account = account_id(&state, account)?;
+    let jid = bare_jid(&jid)?;
+    let groups = group
+        .map(|g| group_name(&g))
+        .transpose()?
+        .into_iter()
+        .filter(|g| g != DEFAULT_GROUP)
+        .collect();
+    net.send(account, Command::AddContact { jid, name, groups })
+}
+
+/// Zmiana nazwy i grup kontaktu (przenieś do / skopiuj do / usuń z grupy).
+#[tauri::command]
+pub fn contact_update(
+    state: State<'_, AppState>,
+    net: State<'_, Net>,
+    account: u32,
+    jid: String,
+    name: Option<String>,
+    groups: Vec<String>,
+) -> Result<(), String> {
+    let account = account_id(&state, account)?;
+    let jid = bare_jid(&jid)?;
+    let mut clean = Vec::new();
+    for g in groups.iter().take(contact::MAX_GROUPS) {
+        let g = group_name(g)?;
+        if g != DEFAULT_GROUP && g != STRANGERS && !clean.contains(&g) {
+            clean.push(g);
+        }
+    }
+    net.send(
+        account,
+        Command::UpdateContact {
+            jid,
+            name,
+            groups: clean,
+        },
+    )
+}
+
+#[tauri::command]
+pub fn contact_remove(
+    state: State<'_, AppState>,
+    net: State<'_, Net>,
+    account: u32,
+    jid: String,
+) -> Result<(), String> {
+    let account = account_id(&state, account)?;
+    let jid = bare_jid(&jid)?;
+    // Nadawca spoza listy – tylko lokalnie.
+    let stranger = net
+        .model()
+        .roster
+        .get(account, &jid)
+        .is_some_and(|c| c.groups.iter().any(|g| g == STRANGERS));
+    if stranger {
+        net.model().roster.remove(account, &jid);
+        return Ok(());
+    }
+    net.send(account, Command::RemoveContact { jid })
+}
+
+#[tauri::command]
+pub fn contact_request_auth(
+    state: State<'_, AppState>,
+    net: State<'_, Net>,
+    account: u32,
+    jid: String,
+) -> Result<(), String> {
+    let account = account_id(&state, account)?;
+    net.send(
+        account,
+        Command::RequestAuthorization {
+            jid: bare_jid(&jid)?,
+        },
+    )
+}
+
+/// Odpowiedź na prośbę o autoryzację; `add_back` – dodaj też kontakt do swojej listy.
+#[tauri::command]
+pub fn auth_answer(
+    state: State<'_, AppState>,
+    net: State<'_, Net>,
+    account: u32,
+    jid: String,
+    grant: bool,
+    add_back: bool,
+) -> Result<(), String> {
+    let account = account_id(&state, account)?;
+    let jid = bare_jid(&jid)?;
+    net.send(
+        account,
+        Command::Authorize {
+            jid: jid.clone(),
+            grant,
+        },
+    )?;
+    net.model().take_auth_request(account, &jid);
+    if grant && add_back && net.model().roster.get(account, &jid).is_none() {
+        net.send(
+            account,
+            Command::AddContact {
+                jid,
+                name: None,
+                groups: Vec::new(),
+            },
+        )?;
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------- komendy: grupy
+
+fn settings_lists_rename(state: &AppState, old: &str, new: Option<&str>) -> Result<(), String> {
+    let s = state.settings();
+    let map = |list: Vec<String>| -> Vec<String> {
+        list.into_iter()
+            .filter_map(|g| {
+                if g == old {
+                    new.map(str::to_owned)
+                } else {
+                    Some(g)
+                }
+            })
+            .collect()
+    };
+    state
+        .update_settings(SettingsPatch {
+            group_order: Some(map(s.group_order)),
+            collapsed_groups: Some(map(s.collapsed_groups)),
+            extra_groups: Some(map(s.extra_groups)),
+            ..Default::default()
+        })
+        .map(|_| ())
+}
+
+#[tauri::command]
+pub fn group_add(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    net: State<'_, Net>,
+    name: String,
+) -> Result<(), String> {
+    let name = group_name(&name)?;
+    let s = state.settings();
+    if net.model().roster.groups().contains(&name) || s.extra_groups.contains(&name) {
+        return Err("Grupa o tej nazwie już istnieje.".into());
+    }
+    let mut extra = s.extra_groups;
+    extra.push(name);
+    state.update_settings(SettingsPatch {
+        extra_groups: Some(extra),
+        ..Default::default()
+    })?;
+    let _ = app.emit("roster-changed", ());
+    Ok(())
+}
+
+#[tauri::command]
+pub fn group_collapse(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    name: String,
+    collapsed: bool,
+) -> Result<(), String> {
+    let name = group_name(&name)?;
+    let mut list = state.settings().collapsed_groups;
+    list.retain(|g| *g != name);
+    if collapsed {
+        list.push(name);
+    }
+    state.update_settings(SettingsPatch {
+        collapsed_groups: Some(list),
+        ..Default::default()
+    })?;
+    let _ = app.emit("roster-changed", ());
+    Ok(())
+}
+
+/// Zmiana nazwy grupy: każdy kontakt grupy dostaje nową nazwę na serwerze.
+#[tauri::command]
+pub fn group_rename(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    net: State<'_, Net>,
+    old: String,
+    new: String,
+) -> Result<(), String> {
+    let new = group_name(&new)?;
+    if new == old {
+        return Ok(());
+    }
+    if old == STRANGERS || new == STRANGERS {
+        return Err("Tej grupy nie można zmienić".into());
+    }
+    if net.model().roster.groups().contains(&new) || state.settings().extra_groups.contains(&new) {
+        return Err("Grupa o tej nazwie już istnieje.".into());
+    }
+    let members = net.model().roster.members(&old);
+    for (account, c) in &members {
+        let mut groups: Vec<String> = c.groups.iter().filter(|g| **g != old).cloned().collect();
+        groups.push(new.clone());
+        net.send(
+            *account,
+            Command::UpdateContact {
+                jid: c.jid.clone(),
+                name: c.name.clone(),
+                groups,
+            },
+        )?;
+    }
+    settings_lists_rename(&state, &old, Some(&new))?;
+    let _ = app.emit("roster-changed", ());
+    Ok(())
+}
+
+/// Usunięcie grupy. `with_contacts` – kontakty tylko z tej grupy znikają z listy; pozostałe
+/// tracą tę grupę.
+#[tauri::command]
+pub fn group_remove(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    net: State<'_, Net>,
+    name: String,
+    with_contacts: bool,
+) -> Result<(), String> {
+    let members = net.model().roster.members(&name);
+    for (account, _) in &members {
+        if !matches!(
+            net.model().conn.get(account),
+            Some(ConnState::Online { .. })
+        ) {
+            return Err("Brak połączenia – grupa nie została usunięta".into());
+        }
+    }
+    for (account, c) in members {
+        let rest: Vec<String> = c.groups.iter().filter(|g| **g != name).cloned().collect();
+        let cmd = if rest.is_empty() && with_contacts {
+            Command::RemoveContact { jid: c.jid }
+        } else {
+            Command::UpdateContact {
+                jid: c.jid,
+                name: c.name,
+                groups: rest,
+            }
+        };
+        net.send(account, cmd)?;
+    }
+    settings_lists_rename(&state, &name, None)?;
+    let _ = app.emit("roster-changed", ());
+    Ok(())
+}
+
+/// Wiadomość do wszystkich kontaktów grupy. Zwraca opis wyniku do pokazania.
+#[tauri::command]
+pub fn group_message(
+    net: State<'_, Net>,
+    groups: Vec<String>,
+    body: String,
+) -> Result<String, String> {
+    let (body, truncated) = contact::clean_message(&body);
+    if body.trim().is_empty() {
+        return Err("Pusta wiadomość".into());
+    }
+    if truncated {
+        return Err("Wiadomość jest za długa".into());
+    }
+    let mut targets: Vec<(AccountId, String)> = Vec::new();
+    for g in groups.iter().take(contact::MAX_GROUPS) {
+        for (a, c) in net.model().roster.members(g) {
+            if !targets.iter().any(|(ta, tj)| *ta == a && *tj == c.jid) {
+                targets.push((a, c.jid));
+            }
+        }
+    }
+    let (mut sent, mut failed) = (0usize, 0usize);
+    for (account, jid) in targets {
+        if net
+            .send(
+                account,
+                Command::SendMessage {
+                    to: jid.clone(),
+                    body: body.clone(),
+                },
+            )
+            .is_ok()
+        {
+            net.model()
+                .push_line(account, &jid, false, body.clone(), String::new(), now());
+            sent += 1;
+        } else {
+            failed += 1;
+        }
+    }
+    Ok(if failed == 0 {
+        format!("Wiadomość została wysłana poprawnie do: {sent} kontaktów.")
+    } else {
+        format!(
+            "Wiadomość wysłano do: {sent} kontaktów; do {failed} nie dotarła z powodu braku połączenia."
+        )
+    })
+}
+
+// ---------------------------------------------------------------- komendy: rozmowy
+
+#[derive(Serialize)]
+pub struct ChatView {
+    account: u32,
+    jid: String,
+    name: String,
+    availability: Availability,
+    status: String,
+    unread: usize,
+    typing: Option<ChatState>,
+    lines: Vec<ChatLine>,
+}
+
+fn chat_view(model: &Model, c: &Conversation) -> ChatView {
+    let account = AccountId(c.account);
+    let (availability, status) = model.roster.presence(account, &c.jid);
+    ChatView {
+        account: c.account,
+        jid: c.jid.clone(),
+        name: model.roster.display_name(account, &c.jid),
+        availability,
+        status,
+        unread: c.unread,
+        typing: c.typing,
+        lines: c.lines.iter().cloned().collect(),
+    }
+}
+
+/// Otwiera rozmowę z kontaktem w oknie rozmów.
+#[tauri::command]
+pub async fn chat_open(app: AppHandle, account: u32, jid: String) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let account = account_id(&state, account)?;
+    let jid = bare_jid(&jid)?;
+    app.state::<Net>().model().open_chat(account, &jid);
+    open_chat_window(&app, true);
+    let _ = app.emit(
+        "chat-focus",
+        AuthPayload {
+            account: account.0,
+            jid,
+        },
+    );
+    Ok(())
+}
+
+#[tauri::command]
+pub fn chat_list(net: State<'_, Net>) -> Vec<ChatView> {
+    let model = net.model();
+    model.chats.iter().map(|c| chat_view(&model, c)).collect()
+}
+
+#[tauri::command]
+pub fn chat_send(
+    app: AppHandle,
+    account: u32,
+    jid: String,
+    body: String,
+) -> Result<ChatLine, String> {
+    let state = app.state::<AppState>();
+    let account = account_id(&state, account)?;
+    let jid = bare_jid(&jid)?;
+    let (clean, truncated) = contact::clean_message(&body);
+    if clean.trim().is_empty() {
+        return Err("Pusta wiadomość".into());
+    }
+    if truncated {
+        return Err("Wiadomość jest za długa".into());
+    }
+    let net = app.state::<Net>();
+    net.send(
+        account,
+        Command::SendMessage {
+            to: jid.clone(),
+            body: clean.clone(),
+        },
+    )?;
+    let (line, _) = net
+        .model()
+        .push_line(account, &jid, false, clean, String::new(), now());
+    Ok(line)
+}
+
+#[tauri::command]
+pub fn chat_typing(
+    state: State<'_, AppState>,
+    net: State<'_, Net>,
+    account: u32,
+    jid: String,
+    typing: ChatState,
+) -> Result<(), String> {
+    if !state.settings().chat.send_typing {
+        return Ok(());
+    }
+    let account = account_id(&state, account)?;
+    let _ = net.send(
+        account,
+        Command::SendChatState {
+            to: bare_jid(&jid)?,
+            state: typing,
+        },
+    );
+    Ok(())
+}
+
+#[tauri::command]
+pub fn chat_read(net: State<'_, Net>, account: u32, jid: String) {
+    net.model().mark_read(AccountId(account), &jid);
+}
+
+#[tauri::command]
+pub fn chat_close(state: State<'_, AppState>, net: State<'_, Net>, account: u32, jid: String) {
+    let id = AccountId(account);
+    if state.settings().chat.send_typing {
+        let _ = net.send(
+            id,
+            Command::SendChatState {
+                to: jid.clone(),
+                state: ChatState::Gone,
+            },
+        );
+    }
+    net.model().close_chat(id, &jid);
+}
+
+/// Zamyka wszystkie rozmowy (zamknięte okno rozmów); rozmówcy dostają „zamknął rozmowę”.
+pub fn close_all_chats(app: &AppHandle) {
+    let net = app.state::<Net>();
+    let chats: Vec<(u32, String)> = net
+        .model()
+        .chats
+        .iter()
+        .map(|c| (c.account, c.jid.clone()))
+        .collect();
+    let send_typing = app.state::<AppState>().settings().chat.send_typing;
+    for (account, jid) in chats {
+        if send_typing {
+            let _ = net.send(
+                AccountId(account),
+                Command::SendChatState {
+                    to: jid.clone(),
+                    state: ChatState::Gone,
+                },
+            );
+        }
+        net.model().close_chat(AccountId(account), &jid);
+    }
+}
+
+/// Okno ustawień (791×490 jak we wzorze).
+#[tauri::command]
+pub async fn open_settings(app: AppHandle, page: Option<String>) -> Result<(), String> {
+    if let Some(w) = app.get_webview_window("settings") {
+        let _ = w.show();
+        let _ = w.set_focus();
+        if let Some(p) = page.as_deref().and_then(settings_page) {
+            let _ = app.emit("settings-page", p);
+        }
+        return Ok(());
+    }
+    let url = match page.as_deref().and_then(settings_page) {
+        Some(p) => format!("settings.html#{p}"),
+        None => "settings.html".to_owned(),
+    };
+    WebviewWindowBuilder::new(&app, "settings", WebviewUrl::App(url.into()))
+        .title("Ustawienia")
+        .inner_size(791.0, 490.0)
+        .min_inner_size(600.0, 400.0)
+        .build()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+/// Nazwa strony ustawień z okna: tylko litery, cyfry i „-”, do 32 znaków.
+fn settings_page(page: &str) -> Option<&str> {
+    let ok = !page.is_empty()
+        && page.len() <= 32
+        && page.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
+    ok.then_some(page)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn group_names_are_cleaned() {
+        assert_eq!(group_name("  Praca  ").unwrap(), "Praca");
+        assert!(group_name("   ").is_err());
+        assert!(group_name("\u{0}\u{7}").is_err());
+        assert_eq!(
+            group_name(&"x".repeat(1000)).unwrap().chars().count(),
+            contact::MAX_NAME
+        );
+    }
+
+    #[test]
+    fn jids_are_checked() {
+        assert!(bare_jid("ola@hejka.test").is_ok());
+        assert!(bare_jid("").is_err());
+        assert!(bare_jid("ola@").is_err());
+    }
+
+    #[test]
+    fn settings_page_is_sanitized() {
+        assert_eq!(settings_page("accounts"), Some("accounts"));
+        assert_eq!(settings_page("../x"), None);
+        assert_eq!(settings_page("a\"onload"), None);
+        assert_eq!(settings_page(&"a".repeat(40)), None);
+        assert_eq!(settings_page(""), None);
+    }
+
+    #[test]
+    fn server_from_account() {
+        assert_eq!(domain_of("jan@hejka.test"), "hejka.test");
+        assert_eq!(domain_of("bez-domeny"), "");
+    }
+}

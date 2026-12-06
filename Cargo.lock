@@ -1365,10 +1365,12 @@ name = "hejka-app"
 version = "0.1.0"
 dependencies = [
  "hejka-core",
+ "hejka-xmpp",
  "serde",
  "serde_json",
  "tauri",
  "tauri-build",
+ "tokio",
 ]
 
 [[package]]
