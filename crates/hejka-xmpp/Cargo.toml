@@ -1,0 +1,30 @@
+[package]
+name = "hejka-xmpp"
+description = "Hejka IM – połączenie Jabber/XMPP (tokio-xmpp) i serwer testowy"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[features]
+# Mały serwer XMPP do testów i pokazów (src/testserver.rs, program hejka-xmpp-testserver).
+testserver = ["tokio/signal"]
+
+[[bin]]
+name = "hejka-xmpp-testserver"
+path = "src/bin/testserver.rs"
+required-features = ["testserver"]
+
+[dependencies]
+hejka-core = { path = "../hejka-core" }
+futures = "0.3"
+# mechanizmy SASL – logowanie bez wiązania zasobu (connect.rs), ta sama wersja co w tokio-xmpp
+sasl = "0.5"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "io-util"] }
+# rustls z backendem ring (bez cmake/nasm), certyfikaty systemowe; insecure-tcp – tylko adresy
+# lokalne (sprawdzane w Config::validate), do serwera testowego.
+tokio-xmpp = { version = "6", default-features = false, features = ["starttls", "direct-tls", "ring", "rustls-native-certs", "insecure-tcp"] }
+
+[dev-dependencies]
+hejka-xmpp = { path = ".", features = ["testserver"] }

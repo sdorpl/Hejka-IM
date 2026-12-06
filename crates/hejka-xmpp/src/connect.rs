@@ -1,0 +1,195 @@
+//! Nawiązywanie połączenia i ponawianie z informacją o przyczynie.
+//!
+//! `StanzaStream` z `tokio-xmpp` przy każdej utracie połączenia woła „łącznik”. Domyślny łącznik
+//! ponawia w nieskończoność i tylko zapisuje błąd w logu. Ten zgłasza każdą próbę do sesji
+//! ([`Status`]), czeka coraz dłużej (1 s … 60 s), ogranicza czas jednej próby, a po odrzuceniu
+//! hasła przestaje próbować – porzucenie kanału `slot` kończy strumień.
+
+use std::borrow::Cow;
+use std::time::Duration;
+
+use futures::future::BoxFuture;
+use sasl::common::Credentials;
+use tokio::sync::{mpsc, oneshot};
+use tokio_xmpp::connect::{
+    DirectTlsServerConnector, DnsConfig, ServerConnector, StartTlsServerConnector,
+    TcpServerConnector,
+};
+use tokio_xmpp::error::Error as XError;
+use tokio_xmpp::jid::{BareJid, Jid};
+use tokio_xmpp::parsers::ns;
+use tokio_xmpp::stanzastream::{Connection, StanzaStream};
+use tokio_xmpp::xmlstream::{StreamHeader, Timeouts};
+
+use crate::{Config, ConfigError, Security, Server};
+
+/// Najdłuższa jedna próba (DNS, TCP, TLS, logowanie).
+pub(crate) const ATTEMPT_TIMEOUT: Duration = Duration::from_secs(30);
+const FIRST_DELAY: Duration = Duration::from_secs(1);
+const MAX_DELAY: Duration = Duration::from_secs(60);
+/// Długość kolejek strumienia (stanzy przychodzące i wychodzące).
+const QUEUE_DEPTH: usize = 64;
+
+/// Wynik próby połączenia – dla sesji.
+#[derive(Debug)]
+pub(crate) enum Status {
+    Connecting,
+    Retrying { reason: String, retry_in: Duration },
+    AuthFailed(String),
+}
+
+/// Strumień połączenia i kanał stanu prób.
+pub(crate) struct Link {
+    pub stream: StanzaStream,
+    pub status: mpsc::UnboundedReceiver<Status>,
+}
+
+/// Instaluje dostawcę kryptografii rustls (ring). Wielokrotne wywołanie jest nieszkodliwe.
+/// Jawnie, bo samoczynny wybór w rustls kończy się paniką, gdy w drzewie zależności pojawi się
+/// drugi dostawca. `ring` nie ma algorytmów postkwantowych (stąd ostrzeżenie), ale nie wymaga
+/// cmake/nasm jak `aws-lc-rs` – ważne przy budowie na Windows i Androida.
+#[allow(deprecated)]
+pub(crate) fn install_crypto_provider() {
+    let _ = tokio_xmpp::rustls::crypto::ring::default_provider().install_default();
+}
+
+/// Tworzy strumień stanz z własnym łącznikiem dla danej konfiguracji (po walidacji).
+pub(crate) fn stanza_stream(cfg: &Config) -> Result<Link, ConfigError> {
+    let bare: BareJid = cfg
+        .jid
+        .parse()
+        .map_err(|e| ConfigError(format!("Nieprawidłowy identyfikator: {e}")))?;
+    let full = bare
+        .with_resource_str(&cfg.resource)
+        .map_err(|e| ConfigError(format!("Nieprawidłowy zasób: {e}")))?;
+    let domain = bare.domain().as_str().to_owned();
+    let dns = |srv_xmpps: bool| match &cfg.server {
+        Server::Auto if srv_xmpps => DnsConfig::srv_xmpps(&domain),
+        Server::Auto => DnsConfig::srv_default_client(&domain),
+        Server::Host { host, port } => DnsConfig::no_srv(host, *port),
+    };
+    let timeouts = Timeouts::default();
+    let password = cfg.password.expose().to_owned();
+    let (tx, rx) = mpsc::unbounded_channel();
+    let jid = Jid::from(full);
+    let stream = match cfg.security {
+        Security::StartTls => {
+            let c = StartTlsServerConnector::from(dns(false));
+            StanzaStream::new(reconnector(c, jid, password, timeouts, tx), QUEUE_DEPTH)
+        }
+        Security::DirectTls => {
+            let c = DirectTlsServerConnector::from(dns(true));
+            StanzaStream::new(reconnector(c, jid, password, timeouts, tx), QUEUE_DEPTH)
+        }
+        Security::PlainLocal => {
+            let c = TcpServerConnector::from(dns(false));
+            StanzaStream::new(reconnector(c, jid, password, timeouts, tx), QUEUE_DEPTH)
+        }
+    };
+    Ok(Link { stream, status: rx })
+}
+
+type Reconnector = Box<dyn FnMut(Option<String>, oneshot::Sender<Connection>) + Send + 'static>;
+
+fn reconnector<C: ServerConnector>(
+    connector: C,
+    jid: Jid,
+    password: String,
+    timeouts: Timeouts,
+    status: mpsc::UnboundedSender<Status>,
+) -> Reconnector {
+    Box::new(move |_location, slot| {
+        let (connector, jid, password, status) = (
+            connector.clone(),
+            jid.clone(),
+            password.clone(),
+            status.clone(),
+        );
+        tokio::spawn(async move {
+            let mut delay = FIRST_DELAY;
+            loop {
+                if status.send(Status::Connecting).is_err() {
+                    return; // sesja zakończona
+                }
+                let attempt = login(connector.clone(), jid.clone(), password.clone(), timeouts);
+                let reason = match tokio::time::timeout(ATTEMPT_TIMEOUT, attempt).await {
+                    Ok(Ok(conn)) => {
+                        let _ = slot.send(conn);
+                        return;
+                    }
+                    Ok(Err(XError::Auth(e))) => {
+                        let _ = status.send(Status::AuthFailed(describe_auth(&e)));
+                        return; // `slot` porzucony – strumień się kończy
+                    }
+                    Ok(Err(e)) => describe(&e),
+                    Err(_) => "Serwer nie odpowiedział w wyznaczonym czasie".to_owned(),
+                };
+                if slot.is_closed() {
+                    return; // strumień zamknięty w czasie próby
+                }
+                let retry_in = delay;
+                if status.send(Status::Retrying { reason, retry_in }).is_err() {
+                    return;
+                }
+                tokio::time::sleep(delay).await;
+                delay = (delay * 2).min(MAX_DELAY);
+            }
+        });
+    })
+}
+
+/// Połączenie, TLS i logowanie SASL – bez wiązania zasobu (robi je `StanzaStream`).
+/// Odpowiednik prywatnego `client_auth` z `tokio-xmpp`.
+fn login<C: ServerConnector>(
+    connector: C,
+    jid: Jid,
+    password: String,
+    timeouts: Timeouts,
+) -> BoxFuture<'static, Result<Connection, XError>> {
+    Box::pin(async move {
+        let username = jid
+            .node()
+            .map(|n| n.as_str().to_owned())
+            .unwrap_or_default();
+        let (stream, binding) = connector.connect(&jid, ns::JABBER_CLIENT, timeouts).await?;
+        let (features, stream) = stream.recv_features().await?;
+        let creds = Credentials::default()
+            .with_username(username)
+            .with_password(password)
+            .with_channel_binding(binding);
+        let stream = tokio_xmpp::client_login(stream, features.sasl_mechanisms, creds).await?;
+        let header = StreamHeader {
+            to: Some(Cow::Owned(jid.domain().as_str().to_owned())),
+            from: None,
+            id: None,
+        };
+        let stream = stream.send_header(header).await?;
+        let (features, stream) = stream.recv_features().await?;
+        Ok(Connection {
+            stream: stream.box_stream(),
+            features,
+            identity: jid,
+        })
+    })
+}
+
+fn describe_auth(e: &tokio_xmpp::error::AuthError) -> String {
+    use tokio_xmpp::error::AuthError;
+    match e {
+        AuthError::Fail(_) => "Nieprawidłowy identyfikator lub hasło".to_owned(),
+        AuthError::NoMechanism => "Serwer nie oferuje obsługiwanej metody logowania".to_owned(),
+        other => format!("Logowanie nie powiodło się: {other}"),
+    }
+}
+
+fn describe(e: &XError) -> String {
+    match e {
+        XError::Io(io) => match io.kind() {
+            std::io::ErrorKind::ConnectionRefused => "Serwer odrzucił połączenie".to_owned(),
+            std::io::ErrorKind::TimedOut => "Serwer nie odpowiada".to_owned(),
+            _ => format!("Błąd połączenia: {io}"),
+        },
+        XError::Disconnected => "Serwer zamknął połączenie".to_owned(),
+        other => format!("Błąd połączenia: {other}"),
+    }
+}

@@ -1,0 +1,249 @@
+//! Połączenie Jabber/XMPP jednego konta. Działa jako zadanie tokio sterowane kanałami:
+//! aplikacja wysyła [`Command`], odbiera [`Event`]; nie zależy od interfejsu.
+//!
+//! Łączenie i ponawianie jest własne (`connect.rs`), nie domyślne z `tokio-xmpp`: tamto ponawia
+//! w nieskończoność bez informacji o przyczynie. Tu użytkownik widzi „łączę”, „ponawiam za N s
+//! (powód)”, a złe hasło kończy próby, żeby serwer nie zablokował konta.
+
+mod connect;
+mod session;
+#[cfg(feature = "testserver")]
+pub mod testserver;
+
+use std::fmt;
+use std::net::IpAddr;
+use std::time::Duration;
+
+use hejka_core::account::Secret;
+use hejka_core::contact::{Availability, Contact};
+use hejka_core::jid;
+use tokio::sync::mpsc;
+
+/// Domyślny port XMPP klient–serwer.
+pub const DEFAULT_PORT: u16 = 5222;
+
+/// Gdzie szukać serwera.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Server {
+    /// Z rekordów DNS SRV domeny konta (z zapasowym portem 5222).
+    Auto,
+    /// Podany ręcznie.
+    Host { host: String, port: u16 },
+}
+
+/// Sposób zabezpieczenia połączenia.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Security {
+    /// STARTTLS na zwykłym porcie (domyślnie).
+    StartTls,
+    /// TLS od początku połączenia (XEP-0368, zwykle port 5223).
+    DirectTls,
+    /// Bez szyfrowania – wyłącznie z serwerem na tym komputerze (testy).
+    PlainLocal,
+}
+
+/// Dane połączenia jednego konta.
+#[derive(Debug, Clone)]
+pub struct Config {
+    /// Adres konta bez zasobu, np. `jan@example.org`.
+    pub jid: String,
+    pub password: Secret,
+    pub resource: String,
+    /// Priorytet obecności (−128…127).
+    pub priority: i8,
+    pub server: Server,
+    pub security: Security,
+}
+
+/// Błąd danych połączenia – tekst do pokazania użytkownikowi.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConfigError(pub String);
+
+impl fmt::Display for ConfigError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for ConfigError {}
+
+impl Config {
+    /// Sprawdza dane i zwraca je znormalizowane. Wołane przez [`spawn`].
+    pub fn validate(mut self) -> Result<Self, ConfigError> {
+        let err = |e: jid::JidError| ConfigError(e.to_string());
+        self.jid = jid::normalize_bare(&self.jid).map_err(err)?;
+        jid::check_resource(&self.resource).map_err(err)?;
+        if self.password.is_empty() {
+            return Err(ConfigError("Podaj hasło konta".into()));
+        }
+        if let Server::Host { host, port } = &mut self.server {
+            if *port == 0 {
+                return Err(ConfigError("Port musi być liczbą od 1 do 65535".into()));
+            }
+            *host = match host.trim().trim_matches(['[', ']']).parse::<IpAddr>() {
+                Ok(ip) => ip.to_string(),
+                Err(_) => jid::normalize_domain(host.trim()).map_err(err)?,
+            };
+        }
+        if self.security == Security::PlainLocal && !self.is_local_server() {
+            return Err(ConfigError(
+                "Połączenie bez szyfrowania jest dozwolone tylko z serwerem na tym komputerze"
+                    .into(),
+            ));
+        }
+        Ok(self)
+    }
+
+    fn is_local_server(&self) -> bool {
+        match &self.server {
+            Server::Auto => false,
+            Server::Host { host, .. } => {
+                host == "localhost" || host.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback())
+            }
+        }
+    }
+}
+
+/// Polecenia dla połączenia.
+#[derive(Debug, Clone)]
+pub enum Command {
+    /// Zmiana własnego stanu i opisu. `Unavailable` rozłącza (jak wyjście z sieci).
+    SetPresence {
+        availability: Availability,
+        status: String,
+    },
+    /// Wiadomość do kontaktu (adres bez zasobu albo pełny).
+    SendMessage { to: String, body: String },
+    /// Zakończenie połączenia.
+    Disconnect,
+}
+
+/// Zdarzenia połączenia.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Event {
+    /// Trwa próba połączenia (także po utracie połączenia).
+    Connecting,
+    /// Próba się nie udała; kolejna za `retry_in`.
+    Retrying { reason: String, retry_in: Duration },
+    /// Serwer odrzucił hasło albo nazwę – połączenie zakończone, bez ponawiania.
+    AuthFailed { reason: String },
+    /// Zalogowano; `jid` – pełny adres nadany przez serwer.
+    Online { jid: String },
+    /// Pełna lista kontaktów (po zalogowaniu).
+    Roster(Vec<Contact>),
+    /// Zmiana jednego wpisu listy przysłana przez serwer; `None` – kontakt usunięty.
+    RosterChanged {
+        jid: String,
+        contact: Option<Contact>,
+    },
+    /// Stan kontaktu (jednego zasobu).
+    Presence {
+        jid: String,
+        resource: String,
+        availability: Availability,
+        status: String,
+    },
+    /// Wiadomość od kontaktu. `truncated` – treść przycięto do limitu.
+    Message {
+        from: String,
+        resource: String,
+        body: String,
+        truncated: bool,
+    },
+    /// Błąd, który nie kończy połączenia.
+    Error(String),
+    /// Połączenie zakończone (na polecenie albo po [`Event::AuthFailed`]).
+    Closed,
+}
+
+/// Uchwyt do wysyłania poleceń. Zamknięcie wszystkich uchwytów kończy połączenie.
+#[derive(Debug, Clone)]
+pub struct Handle {
+    tx: mpsc::UnboundedSender<Command>,
+}
+
+impl Handle {
+    /// Wysyła polecenie; `false`, gdy połączenie już się zakończyło.
+    pub fn send(&self, cmd: Command) -> bool {
+        self.tx.send(cmd).is_ok()
+    }
+}
+
+/// Uruchamia połączenie na bieżącym środowisku tokio.
+pub fn spawn(cfg: Config) -> Result<(Handle, mpsc::UnboundedReceiver<Event>), ConfigError> {
+    let cfg = cfg.validate()?;
+    connect::install_crypto_provider();
+    let (cmd_tx, cmd_rx) = mpsc::unbounded_channel();
+    let (ev_tx, ev_rx) = mpsc::unbounded_channel();
+    let stream = connect::stanza_stream(&cfg)?;
+    tokio::spawn(session::run(stream, cfg, cmd_rx, ev_tx));
+    Ok((Handle { tx: cmd_tx }, ev_rx))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cfg(server: Server, security: Security) -> Config {
+        Config {
+            jid: "Jan@Example.org".into(),
+            password: Secret::new("x".into()).unwrap(),
+            resource: "Hejka".into(),
+            priority: 0,
+            server,
+            security,
+        }
+    }
+
+    #[test]
+    fn validate_normalizes() {
+        let host = Server::Host {
+            host: "XMPP.Example.org".into(),
+            port: 5222,
+        };
+        let c = cfg(host, Security::StartTls).validate().unwrap();
+        assert_eq!(c.jid, "Jan@example.org");
+        assert_eq!(
+            c.server,
+            Server::Host {
+                host: "xmpp.example.org".into(),
+                port: 5222
+            }
+        );
+        let v6 = Server::Host {
+            host: "[::1]".into(),
+            port: 5222,
+        };
+        assert!(cfg(v6, Security::PlainLocal).validate().is_ok());
+    }
+
+    #[test]
+    fn plaintext_only_to_local_server() {
+        assert!(cfg(Server::Auto, Security::PlainLocal).validate().is_err());
+        let remote = Server::Host {
+            host: "example.org".into(),
+            port: 5222,
+        };
+        assert!(cfg(remote, Security::PlainLocal).validate().is_err());
+        let local = Server::Host {
+            host: "127.0.0.1".into(),
+            port: 15222,
+        };
+        assert!(cfg(local, Security::PlainLocal).validate().is_ok());
+    }
+
+    #[test]
+    fn rejects_bad_config() {
+        let mut c = cfg(Server::Auto, Security::StartTls);
+        c.password = Secret::default();
+        assert!(c.validate().is_err());
+        let zero = Server::Host {
+            host: "example.org".into(),
+            port: 0,
+        };
+        assert!(cfg(zero, Security::StartTls).validate().is_err());
+        let mut c = cfg(Server::Auto, Security::StartTls);
+        c.resource = String::new();
+        assert!(c.validate().is_err());
+    }
+}

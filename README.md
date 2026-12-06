@@ -17,11 +17,19 @@ cargo test                             # testy rdzenia i aplikacji
 tools/screenshots.sh                   # test okna na Xvfb, zrzuty w target/screenshots/
 ```
 
+Serwer testowy XMPP (bez TLS, tylko 127.0.0.1; domyślnie konta `jan`/`jan` i `ola`/`ola` w domenie
+`hejka.test`):
+
+```bash
+cargo run -p hejka-xmpp --features testserver --bin hejka-xmpp-testserver -- [--port 15222]
+```
+
 Test okna wymaga `xvfb-run`, `xwininfo`, ImageMagick i `libXtst`. Działa na osobnym katalogu danych.
 
 ## Budowa kodu
 
-- `crates/hejka-core`: model danych, konta, ustawienia, zapis atomowy plików.
+- `crates/hejka-core`: model danych, konta, kontakty, ustawienia, zapis atomowy plików.
+- `crates/hejka-xmpp`: połączenie Jabber/XMPP (`tokio-xmpp`) i serwer testowy.
 - `app`: aplikacja Tauri. `src/` zawiera stan i komendy, `ui/` okna w HTML/CSS/JS.
 - `tools`: narzędzia pomocnicze (test okna, synchronizacja `AGENTS.md`).
 

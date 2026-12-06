@@ -1,0 +1,398 @@
+//! Pętla sesji: polecenia aplikacji, stanzy z serwera i wyniki prób połączenia.
+//! Każda stanza z sieci jest sprawdzana tutaj, zanim trafi do aplikacji jako [`Event`].
+
+use std::collections::HashMap;
+
+use futures::StreamExt;
+use hejka_core::contact::{self, Availability, Contact, Subscription};
+use tokio::sync::mpsc;
+use tokio_xmpp::Stanza;
+use tokio_xmpp::jid::{BareJid, Jid};
+use tokio_xmpp::parsers::iq::Iq;
+use tokio_xmpp::parsers::message::{Lang, Message, MessageType};
+use tokio_xmpp::parsers::ns;
+use tokio_xmpp::parsers::presence::{Presence, Priority, Show, Type as PresenceType};
+use tokio_xmpp::parsers::roster::{Ask, Item, Roster, Subscription as XSubscription};
+use tokio_xmpp::parsers::stanza_error::{DefinedCondition, ErrorType, StanzaError};
+use tokio_xmpp::stanzastream::{Event as StreamEvent, StanzaStream, StreamEvent as Connectivity};
+
+use crate::connect::{Link, Status};
+use crate::{Command, Config, Event};
+
+/// Zapytanie IQ czekające na odpowiedź.
+enum Pending {
+    Roster,
+}
+
+/// Najwięcej zapytań IQ czekających naraz (ochrona przed rozrostem przy cichym serwerze).
+const MAX_PENDING: usize = 256;
+
+struct Session {
+    stream: StanzaStream,
+    me: BareJid,
+    priority: i8,
+    own: (Availability, String),
+    online: bool,
+    pending: HashMap<String, Pending>,
+    next_id: u64,
+    ev: mpsc::UnboundedSender<Event>,
+}
+
+pub(crate) async fn run(
+    link: Link,
+    cfg: Config,
+    mut cmds: mpsc::UnboundedReceiver<Command>,
+    ev: mpsc::UnboundedSender<Event>,
+) {
+    let Link { stream, mut status } = link;
+    let Ok(me) = cfg.jid.parse::<BareJid>() else {
+        let _ = ev.send(Event::Error("Nieprawidłowy identyfikator konta".into()));
+        let _ = ev.send(Event::Closed);
+        stream.close().await;
+        return;
+    };
+    let mut s = Session {
+        stream,
+        me,
+        priority: cfg.priority,
+        own: (Availability::Available, String::new()),
+        online: false,
+        pending: HashMap::new(),
+        next_id: 0,
+        ev,
+    };
+
+    loop {
+        tokio::select! {
+            // Najpierw stan prób: odrzucenie hasła ma dotrzeć przed końcem strumienia.
+            biased;
+            Some(st) = status.recv() => match st {
+                Status::Connecting => {
+                    s.online = false;
+                    s.emit(Event::Connecting);
+                }
+                Status::Retrying { reason, retry_in } => s.emit(Event::Retrying { reason, retry_in }),
+                Status::AuthFailed(reason) => {
+                    s.emit(Event::AuthFailed { reason });
+                    return s.close().await;
+                }
+            },
+            item = s.stream.next() => match item {
+                None => return s.close().await,
+                Some(StreamEvent::Stream(Connectivity::Reset { bound_jid, .. })) => {
+                    s.online = true;
+                    s.pending.clear();
+                    s.emit(Event::Online { jid: bound_jid.to_string() });
+                    s.request_roster().await;
+                }
+                Some(StreamEvent::Stream(Connectivity::Suspended)) => {
+                    s.online = false;
+                    s.emit(Event::Connecting);
+                }
+                Some(StreamEvent::Stream(Connectivity::Resumed)) => s.online = true,
+                Some(StreamEvent::Stanza(stanza)) => s.handle(stanza).await,
+            },
+            cmd = cmds.recv() => match cmd {
+                None | Some(Command::Disconnect) => return s.quit(String::new()).await,
+                Some(Command::SetPresence { availability: Availability::Unavailable, status }) => {
+                    return s.quit(status).await;
+                }
+                Some(Command::SetPresence { availability, status }) => {
+                    s.own = (availability, contact::clean_status(&status));
+                    if s.online {
+                        s.send_presence().await;
+                    }
+                }
+                Some(Command::SendMessage { to, body }) => s.send_message(&to, &body).await,
+            },
+        }
+    }
+}
+
+impl Session {
+    fn emit(&self, event: Event) {
+        let _ = self.ev.send(event);
+    }
+
+    async fn send(&self, stanza: impl Into<Stanza>) {
+        drop(self.stream.send(Box::new(stanza.into())).await);
+    }
+
+    fn new_id(&mut self) -> String {
+        self.next_id += 1;
+        format!("hk{}", self.next_id)
+    }
+
+    async fn close(self) {
+        self.emit(Event::Closed);
+        self.stream.close().await;
+    }
+
+    /// Wyjście z sieci: obecność „niedostępny” z opisem i zamknięcie strumienia.
+    async fn quit(self, status: String) {
+        if self.online {
+            let mut p = Presence::new(PresenceType::Unavailable);
+            let status = contact::clean_status(&status);
+            if !status.is_empty() {
+                p.statuses.insert(Lang(String::new()), status);
+            }
+            self.send(p).await;
+        }
+        self.close().await;
+    }
+
+    async fn request_roster(&mut self) {
+        if self.pending.len() >= MAX_PENDING {
+            self.pending.clear();
+        }
+        let id = self.new_id();
+        self.pending.insert(id.clone(), Pending::Roster);
+        let query = Roster {
+            ver: None,
+            items: Vec::new(),
+        };
+        self.send(Iq::from_get(id, query)).await;
+    }
+
+    async fn send_presence(&self) {
+        let (availability, status) = &self.own;
+        let mut p = Presence::new(PresenceType::None);
+        p.show = show_of(*availability);
+        if !status.is_empty() {
+            p.statuses.insert(Lang(String::new()), status.clone());
+        }
+        p.priority = Priority(self.priority);
+        self.send(p).await;
+    }
+
+    async fn send_message(&self, to: &str, body: &str) {
+        let Ok(to) = to.trim().parse::<Jid>() else {
+            return self.emit(Event::Error("Nieprawidłowy adres odbiorcy".into()));
+        };
+        let (body, truncated) = contact::clean_message(body);
+        if body.trim().is_empty() {
+            return self.emit(Event::Error("Pusta wiadomość".into()));
+        }
+        if truncated {
+            return self.emit(Event::Error("Wiadomość jest za długa".into()));
+        }
+        if !self.online {
+            return self.emit(Event::Error(
+                "Brak połączenia – wiadomość nie została wysłana".into(),
+            ));
+        }
+        self.send(Message::chat(to).with_body(Lang(String::new()), body))
+            .await;
+    }
+
+    async fn handle(&mut self, stanza: Stanza) {
+        match stanza {
+            Stanza::Iq(iq) => self.handle_iq(iq).await,
+            Stanza::Presence(p) => self.handle_presence(p),
+            Stanza::Message(m) => self.handle_message(m),
+        }
+    }
+
+    async fn handle_iq(&mut self, iq: Iq) {
+        match iq {
+            Iq::Result { id, payload, .. } => match self.pending.remove(&id) {
+                Some(Pending::Roster) => {
+                    let list = match payload.map(Roster::try_from) {
+                        None => Ok(Vec::new()),
+                        Some(Ok(roster)) => Ok(contacts_of(roster.items)),
+                        Some(Err(_)) => Err(()),
+                    };
+                    match list {
+                        Ok(list) => self.emit(Event::Roster(list)),
+                        Err(()) => self.emit(Event::Error(
+                            "Serwer przysłał błędną listę kontaktów".into(),
+                        )),
+                    }
+                    // Obecność dopiero po liście: serwer odsyła wtedy stany kontaktów.
+                    self.send_presence().await;
+                }
+                None => {}
+            },
+            Iq::Error { id, .. } => {
+                if let Some(Pending::Roster) = self.pending.remove(&id) {
+                    self.emit(Event::Error(
+                        "Serwer odmówił wysłania listy kontaktów".into(),
+                    ));
+                    self.send_presence().await;
+                }
+            }
+            Iq::Set {
+                from, id, payload, ..
+            } => {
+                // Zmiany listy (RFC 6121 §2.1.6) – tylko od własnego serwera (bez „from” albo z naszego adresu).
+                let own = from.as_ref().is_none_or(|f| f.to_bare() == self.me);
+                if own && payload.is("query", ns::ROSTER) {
+                    match Roster::try_from(payload) {
+                        Ok(roster) if roster.items.len() == 1 => {
+                            self.apply_roster_push(roster.items);
+                            self.send(Iq::Result {
+                                from: None,
+                                to: from,
+                                id,
+                                payload: None,
+                            })
+                            .await;
+                        }
+                        _ => {
+                            self.reply_error(from, id, DefinedCondition::BadRequest)
+                                .await
+                        }
+                    }
+                } else {
+                    self.reply_error(from, id, DefinedCondition::ServiceUnavailable)
+                        .await;
+                }
+            }
+            Iq::Get {
+                from, id, payload, ..
+            } => {
+                if payload.is("ping", ns::PING) {
+                    self.send(Iq::Result {
+                        from: None,
+                        to: from,
+                        id,
+                        payload: None,
+                    })
+                    .await;
+                } else {
+                    self.reply_error(from, id, DefinedCondition::ServiceUnavailable)
+                        .await;
+                }
+            }
+        }
+    }
+
+    fn apply_roster_push(&self, items: Vec<Item>) {
+        for item in items {
+            let jid = item.jid.to_string();
+            if item.subscription == XSubscription::Remove {
+                self.emit(Event::RosterChanged { jid, contact: None });
+            } else if let Some(contact) = contact_of(item) {
+                self.emit(Event::RosterChanged {
+                    jid,
+                    contact: Some(contact),
+                });
+            }
+        }
+    }
+
+    async fn reply_error(&self, to: Option<Jid>, id: String, condition: DefinedCondition) {
+        let error = StanzaError::new(ErrorType::Cancel, condition, "pl", "");
+        self.send(Iq::Error {
+            from: None,
+            to,
+            id,
+            error,
+            payload: None,
+        })
+        .await;
+    }
+
+    fn handle_presence(&self, p: Presence) {
+        let Some(from) = p.from else { return };
+        let bare = from.to_bare();
+        if bare == self.me {
+            return; // własne zasoby – później
+        }
+        let availability = match p.type_ {
+            PresenceType::None => availability_of(p.show.as_ref()),
+            PresenceType::Unavailable => Availability::Unavailable,
+            // Autoryzacje i błędy – w etapie 1.
+            _ => return,
+        };
+        let status = p
+            .statuses
+            .iter()
+            .find(|(lang, _)| lang.0.is_empty())
+            .or_else(|| p.statuses.iter().next())
+            .map(|(_, s)| s)
+            .map(|s| contact::clean_status(s))
+            .unwrap_or_default();
+        let resource = from
+            .resource()
+            .map(|r| contact::clean_text(r.as_str(), 256))
+            .unwrap_or_default();
+        self.emit(Event::Presence {
+            jid: bare.to_string(),
+            resource,
+            availability,
+            status,
+        });
+    }
+
+    fn handle_message(&self, m: Message) {
+        if !matches!(m.type_, MessageType::Chat | MessageType::Normal) {
+            return; // czaty grupowe, nagłówki, błędy – później
+        }
+        let Some(from) = m.from.clone() else { return };
+        let Some((_, body)) = m.get_best_body(vec!["pl", ""]) else {
+            return;
+        };
+        let (body, truncated) = contact::clean_message(body);
+        if body.trim().is_empty() {
+            return;
+        }
+        let resource = from
+            .resource()
+            .map(|r| contact::clean_text(r.as_str(), 256))
+            .unwrap_or_default();
+        self.emit(Event::Message {
+            from: from.to_bare().to_string(),
+            resource,
+            body,
+            truncated,
+        });
+    }
+}
+
+fn show_of(a: Availability) -> Option<Show> {
+    match a {
+        Availability::Chatty => Some(Show::Chat),
+        Availability::Away => Some(Show::Away),
+        Availability::ExtendedAway => Some(Show::Xa),
+        Availability::Busy => Some(Show::Dnd),
+        Availability::Available | Availability::Unavailable => None,
+    }
+}
+
+fn availability_of(show: Option<&Show>) -> Availability {
+    match show {
+        None => Availability::Available,
+        Some(Show::Chat) => Availability::Chatty,
+        Some(Show::Away) => Availability::Away,
+        Some(Show::Xa) => Availability::ExtendedAway,
+        Some(Show::Dnd) => Availability::Busy,
+    }
+}
+
+fn contacts_of(items: Vec<Item>) -> Vec<Contact> {
+    items
+        .into_iter()
+        .take(contact::MAX_CONTACTS)
+        .filter_map(contact_of)
+        .collect()
+}
+
+/// Wpis z sieci → kontakt; `None` dla „remove”.
+fn contact_of(item: Item) -> Option<Contact> {
+    let subscription = match item.subscription {
+        XSubscription::None => Subscription::None,
+        XSubscription::To => Subscription::To,
+        XSubscription::From => Subscription::From,
+        XSubscription::Both => Subscription::Both,
+        XSubscription::Remove => return None,
+    };
+    let groups = item.groups.into_iter().map(|g| g.0);
+    Some(Contact::new(
+        item.jid.to_string(),
+        item.name.as_deref(),
+        groups,
+        subscription,
+        item.ask == Ask::Subscribe,
+    ))
+}

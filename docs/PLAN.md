@@ -35,8 +35,8 @@ Oznaczenia: ✅ jest, ◐ częściowo, ☐ do zrobienia, ✖ pomijamy (powód w 
 
 ## Etap 0 – fundament ◐
 
-- ✅ Workspace Cargo: `app` (`hejka-app`, Tauri 2, program `hejka-im`) i `crates/hejka-core`.
-  `hejka-xmpp` i `hejka-theme` powstaną razem z pierwszym kodem, który ich potrzebuje.
+- ✅ Workspace Cargo: `app` (`hejka-app`, Tauri 2, program `hejka-im`), `crates/hejka-core`, `crates/hejka-xmpp`.
+  `hejka-theme` powstanie razem z pierwszym kodem, który go potrzebuje (etap 5).
 - ✅ Katalog danych (`HEJKA_DATA_DIR` do testów), zapis atomowy (plik tymczasowy, `fsync`, `rename`, `fsync`
   katalogu). Uszkodzony albo za duży plik jest odkładany jako `*.uszkodzony-N` i zostają wartości domyślne. Plik
   nieodczytany z powodu błędu systemu plików jest chroniony przed zapisem.
@@ -51,7 +51,17 @@ Oznaczenia: ✅ jest, ◐ częściowo, ☐ do zrobienia, ✖ pomijamy (powód w 
   Program/Kontakty/Pomoc, karta „Ja”, pusta lista z „Dodaj konto”, okno nowego konta, „O programie”, pasek stanu,
   komunikaty o uszkodzonych plikach.
 - ✅ `tools/screenshots.sh` + `tools/xtest.py`: test okna na Xvfb (dodanie konta, hasło tylko w `secrets.json`).
-- ☐ `hejka-xmpp`: połączenie (`tokio-xmpp`), polecenia i zdarzenia oraz serwer testowy (`testserver`).
+- ✅ `hejka-xmpp`: połączenie jednego konta jako zadanie tokio (polecenia → zdarzenia). Łączenie jest własne
+  (`connect.rs`), bo domyślne w `tokio-xmpp` 6 ponawia bez końca i nie podaje przyczyny. Własne zgłasza
+  „łączę” i „ponawiam za N s (powód)” z czekaniem 1 s … 60 s i limitem 30 s na próbę, a po odrzuceniu hasła
+  kończy bez ponawiania. STARTTLS, Direct TLS albo bez szyfrowania (tylko serwer lokalny). Lista kontaktów,
+  zmiany listy (tylko od własnego serwera), obecność z opisem, wiadomości, ping. Dane z sieci są oczyszczane
+  (`hejka-core::contact`: limity długości, znaki sterujące, najwyżej 10 000 kontaktów, 64 KiB treści).
+  Autoryzacje, własne zasoby, czaty grupowe – etap 1 i dalej.
+- ✅ Serwer testowy (`hejka-xmpp` z cechą `testserver`, program `hejka-xmpp-testserver`): SASL PLAIN, wiązanie
+  zasobu, lista, obecność, wiadomości, `inject` do testów granicy danych. Testy integracyjne
+  `crates/hejka-xmpp/tests/session.rs`.
+- ☐ Połączenie w aplikacji (komendy, stan konta w oknie) – na początku etapu 1.
 - ☐ `tools/build-linux.sh` (bramka, wydanie, pakiety, test okna) i budowa na Androida.
 
 ## Etap 1 – rdzeń: lista kontaktów, rozmowa, stany ☐

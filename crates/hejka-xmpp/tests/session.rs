@@ -1,0 +1,306 @@
+//! Klient Hejka IM z serwerem testowym: logowanie, lista, obecność, wiadomości, błędy.
+
+use std::time::Duration;
+
+use hejka_core::account::Secret;
+use hejka_core::contact::{Availability, MAX_MESSAGE, Subscription};
+use hejka_xmpp::testserver::TestServer;
+use hejka_xmpp::{Command, Config, Event, Handle, Security, Server, spawn};
+use tokio::sync::mpsc::UnboundedReceiver;
+use tokio_xmpp::minidom::Element;
+
+const WAIT: Duration = Duration::from_secs(10);
+
+async fn server() -> TestServer {
+    let s = TestServer::start("hejka.test").await.unwrap();
+    s.add_user("jan", "tajne");
+    s.add_user("ola", "haslo");
+    s.add_contact("jan", "ola@hejka.test", Some("Ola"), &["Znajomi"]);
+    s.add_contact("ola", "jan@hejka.test", None, &[]);
+    s
+}
+
+fn config(server: &TestServer, local: &str, password: &str) -> Config {
+    Config {
+        jid: format!("{local}@hejka.test"),
+        password: Secret::new(password.into()).unwrap(),
+        resource: "Test".into(),
+        priority: 0,
+        server: Server::Host {
+            host: "127.0.0.1".into(),
+            port: server.addr().port(),
+        },
+        security: Security::PlainLocal,
+    }
+}
+
+/// Czeka na zdarzenie spełniające warunek; pozostałe pomija.
+async fn wait_for(
+    rx: &mut UnboundedReceiver<Event>,
+    what: &str,
+    f: impl Fn(&Event) -> bool,
+) -> Event {
+    let fut = async {
+        while let Some(ev) = rx.recv().await {
+            if f(&ev) {
+                return ev;
+            }
+        }
+        panic!("kanał zamknięty, brak: {what}");
+    };
+    tokio::time::timeout(WAIT, fut)
+        .await
+        .unwrap_or_else(|_| panic!("brak zdarzenia: {what}"))
+}
+
+async fn login(
+    server: &TestServer,
+    local: &str,
+    password: &str,
+) -> (Handle, UnboundedReceiver<Event>) {
+    let (h, mut rx) = spawn(config(server, local, password)).unwrap();
+    wait_for(&mut rx, "Online", |e| matches!(e, Event::Online { .. })).await;
+    (h, rx)
+}
+
+#[tokio::test]
+async fn login_roster_presence_and_messages() {
+    let server = server().await;
+    let (jan, mut jan_rx) = spawn(config(&server, "jan", "tajne")).unwrap();
+    assert_eq!(jan_rx.recv().await, Some(Event::Connecting));
+    let Event::Online { jid } =
+        wait_for(&mut jan_rx, "Online", |e| matches!(e, Event::Online { .. })).await
+    else {
+        unreachable!()
+    };
+    assert_eq!(jid, "jan@hejka.test/Test");
+    let Event::Roster(list) =
+        wait_for(&mut jan_rx, "Roster", |e| matches!(e, Event::Roster(_))).await
+    else {
+        unreachable!()
+    };
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].jid, "ola@hejka.test");
+    assert_eq!(list[0].name.as_deref(), Some("Ola"));
+    assert_eq!(list[0].groups, ["Znajomi"]);
+    assert_eq!(list[0].subscription, Subscription::Both);
+
+    // Ola wchodzi z opisem – Jan widzi jej stan; Ola dostaje stan Jana.
+    let (ola, mut ola_rx) = spawn(config(&server, "ola", "haslo")).unwrap();
+    ola.send(Command::SetPresence {
+        availability: Availability::Away,
+        status: "Na kawie".into(),
+    });
+    let ev = wait_for(&mut jan_rx, "obecność Oli", |e| {
+        matches!(e, Event::Presence { .. })
+    })
+    .await;
+    assert_eq!(
+        ev,
+        Event::Presence {
+            jid: "ola@hejka.test".into(),
+            resource: "Test".into(),
+            availability: Availability::Away,
+            status: "Na kawie".into(),
+        }
+    );
+    let ev = wait_for(&mut ola_rx, "obecność Jana", |e| {
+        matches!(e, Event::Presence { .. })
+    })
+    .await;
+    assert!(matches!(
+        ev,
+        Event::Presence {
+            availability: Availability::Available,
+            ..
+        }
+    ));
+
+    // Wiadomość w obie strony.
+    jan.send(Command::SendMessage {
+        to: "ola@hejka.test".into(),
+        body: "Hejka!".into(),
+    });
+    let ev = wait_for(&mut ola_rx, "wiadomość", |e| {
+        matches!(e, Event::Message { .. })
+    })
+    .await;
+    assert_eq!(
+        ev,
+        Event::Message {
+            from: "jan@hejka.test".into(),
+            resource: "Test".into(),
+            body: "Hejka!".into(),
+            truncated: false
+        }
+    );
+
+    // Wyjście Oli z opisem: Jan widzi „niedostępna”, Ola dostaje Closed.
+    ola.send(Command::SetPresence {
+        availability: Availability::Unavailable,
+        status: "Pa".into(),
+    });
+    wait_for(&mut ola_rx, "Closed", |e| *e == Event::Closed).await;
+    let ev = wait_for(&mut jan_rx, "wyjście Oli", |e| {
+        matches!(e, Event::Presence { .. })
+    })
+    .await;
+    assert!(
+        matches!(ev, Event::Presence { availability: Availability::Unavailable, ref status, .. } if status == "Pa")
+    );
+
+    jan.send(Command::Disconnect);
+    wait_for(&mut jan_rx, "Closed", |e| *e == Event::Closed).await;
+}
+
+#[tokio::test]
+async fn wrong_password_stops_without_retry() {
+    let server = server().await;
+    let (_h, mut rx) = spawn(config(&server, "jan", "zle")).unwrap();
+    let ev = wait_for(&mut rx, "AuthFailed", |e| {
+        matches!(e, Event::AuthFailed { .. } | Event::Online { .. })
+    })
+    .await;
+    assert_eq!(
+        ev,
+        Event::AuthFailed {
+            reason: "Nieprawidłowy identyfikator lub hasło".into()
+        }
+    );
+    assert_eq!(wait_for(&mut rx, "Closed", |_| true).await, Event::Closed);
+    // Kanał się zamyka – brak kolejnych prób.
+    assert_eq!(tokio::time::timeout(WAIT, rx.recv()).await.unwrap(), None);
+}
+
+#[tokio::test]
+async fn unreachable_server_reports_retry_and_disconnect_stops() {
+    // Wolny port: zajmij i zwolnij.
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let cfg = Config {
+        jid: "jan@hejka.test".into(),
+        password: Secret::new("x".into()).unwrap(),
+        resource: "Test".into(),
+        priority: 0,
+        server: Server::Host {
+            host: "127.0.0.1".into(),
+            port,
+        },
+        security: Security::PlainLocal,
+    };
+    let (h, mut rx) = spawn(cfg).unwrap();
+    let ev = wait_for(&mut rx, "Retrying", |e| matches!(e, Event::Retrying { .. })).await;
+    let Event::Retrying { reason, retry_in } = ev else {
+        unreachable!()
+    };
+    assert_eq!(reason, "Serwer odrzucił połączenie");
+    assert_eq!(retry_in, Duration::from_secs(1));
+    h.send(Command::Disconnect);
+    wait_for(&mut rx, "Closed", |e| *e == Event::Closed).await;
+}
+
+#[tokio::test]
+async fn commands_are_validated() {
+    let server = server().await;
+    let (jan, mut rx) = login(&server, "jan", "tajne").await;
+    jan.send(Command::SendMessage {
+        to: "nie jid@@".into(),
+        body: "x".into(),
+    });
+    assert_eq!(
+        wait_for(&mut rx, "Error", |e| matches!(e, Event::Error(_))).await,
+        Event::Error("Nieprawidłowy adres odbiorcy".into())
+    );
+    jan.send(Command::SendMessage {
+        to: "ola@hejka.test".into(),
+        body: " \n ".into(),
+    });
+    assert_eq!(
+        wait_for(&mut rx, "Error", |e| matches!(e, Event::Error(_))).await,
+        Event::Error("Pusta wiadomość".into())
+    );
+    jan.send(Command::SendMessage {
+        to: "ola@hejka.test".into(),
+        body: "x".repeat(MAX_MESSAGE + 1),
+    });
+    assert_eq!(
+        wait_for(&mut rx, "Error", |e| matches!(e, Event::Error(_))).await,
+        Event::Error("Wiadomość jest za długa".into())
+    );
+}
+
+#[tokio::test]
+async fn foreign_stanzas_are_checked() {
+    let server = server().await;
+    let (_jan, mut rx) = login(&server, "jan", "tajne").await;
+    wait_for(&mut rx, "Roster", |e| matches!(e, Event::Roster(_))).await;
+
+    // Zmiana listy od obcego nadawcy – odrzucona (nie trafia do aplikacji).
+    let push = |from: &str, jid: &str| -> Element {
+        format!(
+            "<iq xmlns='jabber:client' type='set' id='p1' {from}>\
+             <query xmlns='jabber:iq:roster'><item jid='{jid}' name='X\u{85}Y'/></query></iq>"
+        )
+        .parse()
+        .unwrap()
+    };
+    assert_eq!(
+        server.inject("jan", push("from='zly@obcy.test'", "intruz@obcy.test")),
+        1
+    );
+    // Prawidłowa zmiana od własnego serwera – przechodzi, nazwa oczyszczona (C1 → spacja).
+    server.inject("jan", push("", "ewa@hejka.test"));
+    let ev = wait_for(&mut rx, "RosterChanged", |e| {
+        matches!(e, Event::RosterChanged { .. })
+    })
+    .await;
+    let Event::RosterChanged {
+        jid,
+        contact: Some(c),
+    } = ev
+    else {
+        panic!("{ev:?}")
+    };
+    assert_eq!(jid, "ewa@hejka.test");
+    assert_eq!(c.name.as_deref(), Some("X Y"));
+
+    // Wiadomość ze znakiem sterującym C1 i za długa – oczyszczona i przycięta.
+    let body = format!("a\u{85}b{}", "ż".repeat(MAX_MESSAGE));
+    let msg: Element = format!(
+        "<message xmlns='jabber:client' from='ola@hejka.test/Dom' type='chat'><body>{body}</body></message>"
+    )
+    .parse()
+    .unwrap();
+    server.inject("jan", msg);
+    let ev = wait_for(&mut rx, "Message", |e| matches!(e, Event::Message { .. })).await;
+    let Event::Message {
+        body,
+        truncated,
+        resource,
+        ..
+    } = ev
+    else {
+        unreachable!()
+    };
+    assert!(truncated && body.starts_with("abż") && body.len() <= MAX_MESSAGE);
+    assert_eq!(resource, "Dom");
+
+    // Wiadomość bez nadawcy – pomijana; połączenie działa dalej.
+    let anon: Element = "<message xmlns='jabber:client' type='chat'><body>?</body></message>"
+        .parse()
+        .unwrap();
+    server.inject("jan", anon);
+    server.inject("jan", push("", "ula@hejka.test"));
+    let ev = wait_for(&mut rx, "RosterChanged", |e| {
+        matches!(e, Event::RosterChanged { .. })
+    })
+    .await;
+    assert!(
+        matches!(ev, Event::RosterChanged { ref jid, .. } if jid == "ula@hejka.test"),
+        "{ev:?}"
+    );
+    assert_eq!(server.sessions_of("jan"), 1);
+}

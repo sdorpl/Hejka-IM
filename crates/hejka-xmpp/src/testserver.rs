@@ -1,0 +1,460 @@
+//! Mały serwer XMPP do testów i pokazów: bez TLS, tylko na 127.0.0.1. Nie jest serwerem do
+//! użytku publicznego.
+//!
+//! Obsługuje to, czego potrzebuje klient Hejka IM: SASL PLAIN, wiązanie zasobu, pobieranie listy
+//! kontaktów, ping, rozsyłanie obecności (lista traktowana jako wzajemna) i przekazywanie
+//! wiadomości. [`TestServer::inject`] wysyła klientowi dowolny element – do testów granicy danych.
+
+use std::collections::HashMap;
+use std::io;
+use std::net::SocketAddr;
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
+
+use futures::{SinkExt, StreamExt};
+use tokio::io::BufStream;
+use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::mpsc;
+use tokio::task::AbortHandle;
+use tokio_xmpp::jid::{BareJid, FullJid, Jid};
+use tokio_xmpp::minidom::Element;
+use tokio_xmpp::parsers::bind::{BindFeature, BindQuery, BindResponse};
+use tokio_xmpp::parsers::iq::Iq;
+use tokio_xmpp::parsers::message::Message;
+use tokio_xmpp::parsers::ns;
+use tokio_xmpp::parsers::presence::{Presence, Type as PresenceType};
+use tokio_xmpp::parsers::roster::{Group, Item, Roster, Subscription};
+use tokio_xmpp::parsers::sasl::Auth;
+use tokio_xmpp::parsers::stanza_error::{DefinedCondition, ErrorType, StanzaError};
+use tokio_xmpp::parsers::stream_features::StreamFeatures;
+use tokio_xmpp::xmlstream::{ReadError, StreamHeader, Timeouts, XmlStream, accept_stream};
+
+type Stream = XmlStream<BufStream<TcpStream>, Element>;
+
+#[derive(Default)]
+struct Shared {
+    domain: String,
+    users: HashMap<String, String>,
+    rosters: HashMap<String, Vec<Item>>,
+    sessions: HashMap<FullJid, SessionInfo>,
+    tasks: Vec<AbortHandle>,
+}
+
+struct SessionInfo {
+    tx: mpsc::UnboundedSender<Element>,
+    /// Ostatnia obecność „dostępny” (z adresem nadawcy), gdy sesja jest dostępna.
+    presence: Option<Presence>,
+}
+
+/// Uruchomiony serwer. Zatrzymuje się przy usunięciu obiektu.
+pub struct TestServer {
+    addr: SocketAddr,
+    shared: Arc<Mutex<Shared>>,
+}
+
+fn lock(shared: &Mutex<Shared>) -> MutexGuard<'_, Shared> {
+    shared.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+impl TestServer {
+    /// Uruchamia serwer na wolnym porcie 127.0.0.1.
+    pub async fn start(domain: &str) -> io::Result<Self> {
+        Self::start_on(SocketAddr::from(([127, 0, 0, 1], 0)), domain).await
+    }
+
+    /// Uruchamia serwer na podanym adresie (musi być lokalny).
+    pub async fn start_on(addr: SocketAddr, domain: &str) -> io::Result<Self> {
+        if !addr.ip().is_loopback() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "tylko adres lokalny",
+            ));
+        }
+        let listener = TcpListener::bind(addr).await?;
+        let addr = listener.local_addr()?;
+        let shared = Arc::new(Mutex::new(Shared {
+            domain: domain.to_owned(),
+            ..Default::default()
+        }));
+        let accept_shared = shared.clone();
+        let task = tokio::spawn(async move {
+            while let Ok((tcp, _)) = listener.accept().await {
+                let conn_shared = accept_shared.clone();
+                let handle = tokio::spawn(async move {
+                    let _ = serve(tcp, conn_shared).await;
+                });
+                let mut st = lock(&accept_shared);
+                st.tasks.retain(|t| !t.is_finished());
+                st.tasks.push(handle.abort_handle());
+            }
+        });
+        lock(&shared).tasks.push(task.abort_handle());
+        Ok(Self { addr, shared })
+    }
+
+    pub fn addr(&self) -> SocketAddr {
+        self.addr
+    }
+
+    pub fn domain(&self) -> String {
+        lock(&self.shared).domain.clone()
+    }
+
+    /// Dodaje konto `nazwa` z hasłem.
+    pub fn add_user(&self, local: &str, password: &str) {
+        lock(&self.shared)
+            .users
+            .insert(local.to_owned(), password.to_owned());
+    }
+
+    /// Dodaje kontakt do listy konta `local` (subskrypcja obustronna).
+    pub fn add_contact(&self, local: &str, jid: &str, name: Option<&str>, groups: &[&str]) {
+        let Ok(jid) = jid.parse::<BareJid>() else {
+            return;
+        };
+        let item = Item {
+            jid,
+            name: name.map(str::to_owned),
+            subscription: Subscription::Both,
+            ask: Default::default(),
+            groups: groups.iter().map(|g| Group((*g).to_owned())).collect(),
+            approved: None,
+        };
+        lock(&self.shared)
+            .rosters
+            .entry(local.to_owned())
+            .or_default()
+            .push(item);
+    }
+
+    /// Wysyła element do wszystkich sesji konta `local`. Zwraca liczbę sesji.
+    pub fn inject(&self, local: &str, element: Element) -> usize {
+        let st = lock(&self.shared);
+        let mut n = 0;
+        for (jid, s) in &st.sessions {
+            if jid.node().is_some_and(|l| l.as_str() == local) && s.tx.send(element.clone()).is_ok()
+            {
+                n += 1;
+            }
+        }
+        n
+    }
+
+    /// Liczba zalogowanych sesji konta `local`.
+    pub fn sessions_of(&self, local: &str) -> usize {
+        lock(&self.shared)
+            .sessions
+            .keys()
+            .filter(|j| j.node().is_some_and(|l| l.as_str() == local))
+            .count()
+    }
+}
+
+impl Drop for TestServer {
+    fn drop(&mut self) {
+        for t in lock(&self.shared).tasks.drain(..) {
+            t.abort();
+        }
+    }
+}
+
+fn header(domain: &str, id: &str) -> StreamHeader<'static> {
+    StreamHeader {
+        from: Some(domain.to_owned().into()),
+        to: None,
+        id: Some(id.to_owned().into()),
+    }
+}
+
+/// Czas bez danych, po którym serwer kończy połączenie (testy są krótkie).
+const IDLE: Duration = Duration::from_secs(3600);
+
+async fn next_element(s: &mut Stream) -> Option<Element> {
+    loop {
+        match s.next().await? {
+            Ok(el) => return Some(el),
+            Err(ReadError::SoftTimeout) => continue,
+            Err(_) => return None,
+        }
+    }
+}
+
+async fn serve(tcp: TcpStream, shared: Arc<Mutex<Shared>>) -> io::Result<()> {
+    let domain = lock(&shared).domain.clone();
+    let timeouts = Timeouts {
+        read_timeout: IDLE,
+        response_timeout: IDLE,
+    };
+
+    // Logowanie SASL PLAIN.
+    let s = accept_stream(BufStream::new(tcp), ns::JABBER_CLIENT, timeouts).await?;
+    let s = s.send_header(header(&domain, "s1")).await?;
+    let mut features = StreamFeatures::default();
+    features.sasl_mechanisms.insert("PLAIN".to_owned());
+    let mut s: Stream = s.send_features(&features).await?;
+    let local = loop {
+        let Some(el) = next_element(&mut s).await else {
+            return Ok(());
+        };
+        if !el.is("auth", ns::SASL) {
+            continue;
+        }
+        let ok = Auth::try_from(el)
+            .ok()
+            .and_then(|a| check_plain(&shared, &a.data));
+        match ok {
+            Some(local) => break local,
+            None => {
+                let failure = Element::builder("failure", ns::SASL)
+                    .append(Element::builder("not-authorized", ns::SASL).build())
+                    .build();
+                s.send(&failure).await?;
+                return Ok(());
+            }
+        }
+    };
+    let success = Element::builder("success", ns::SASL).build();
+    let s = s.accept_reset(&success).await?;
+    let s = s.send_header(header(&domain, "s2")).await?;
+    let features = StreamFeatures {
+        bind: Some(BindFeature { required: true }),
+        ..Default::default()
+    };
+    let mut s: Stream = s.send_features(&features).await?;
+
+    // Wiązanie zasobu.
+    let me = loop {
+        let Some(el) = next_element(&mut s).await else {
+            return Ok(());
+        };
+        let Ok(Iq::Set { id, payload, .. }) = Iq::try_from(el) else {
+            continue;
+        };
+        let Ok(query) = BindQuery::try_from(payload) else {
+            continue;
+        };
+        let full = bind(&shared, &domain, &local, query.resource.as_deref());
+        let Some(full) = full else { return Ok(()) };
+        let reply = Iq::from_result(id, Some(BindResponse { jid: full.clone() }));
+        s.send(&Element::from(reply)).await?;
+        break full;
+    };
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    lock(&shared)
+        .sessions
+        .insert(me.clone(), SessionInfo { tx, presence: None });
+
+    let result = loop {
+        tokio::select! {
+            el = next_element(&mut s) => match el {
+                Some(el) => {
+                    if let Some(reply) = handle(&shared, &me, el)
+                        && let Err(e) = s.send(&reply).await
+                    {
+                        break Err(e);
+                    }
+                }
+                None => break Ok(()),
+            },
+            Some(out) = rx.recv() => {
+                if let Err(e) = s.send(&out).await {
+                    break Err(e);
+                }
+            }
+        }
+    };
+
+    let was_available = lock(&shared)
+        .sessions
+        .remove(&me)
+        .is_some_and(|s| s.presence.is_some());
+    if was_available {
+        broadcast(&shared, &me, Presence::new(PresenceType::Unavailable));
+    }
+    result
+}
+
+/// `\0nazwa\0hasło` (opcjonalny authzid przed pierwszym zerem).
+fn check_plain(shared: &Mutex<Shared>, data: &[u8]) -> Option<String> {
+    let text = std::str::from_utf8(data).ok()?;
+    let mut parts = text.split('\0');
+    let (_authz, user, pass) = (parts.next()?, parts.next()?, parts.next()?);
+    if parts.next().is_some() {
+        return None;
+    }
+    let st = lock(shared);
+    (st.users.get(user).map(String::as_str) == Some(pass)).then(|| user.to_owned())
+}
+
+fn bind(
+    shared: &Mutex<Shared>,
+    domain: &str,
+    local: &str,
+    wanted: Option<&str>,
+) -> Option<FullJid> {
+    let st = lock(shared);
+    let base = wanted
+        .filter(|r| !r.is_empty())
+        .unwrap_or("hejka")
+        .to_owned();
+    for n in 0..100 {
+        let res = if n == 0 {
+            base.clone()
+        } else {
+            format!("{base}-{n}")
+        };
+        let full = format!("{local}@{domain}/{res}").parse::<FullJid>().ok()?;
+        if !st.sessions.contains_key(&full) {
+            return Some(full);
+        }
+    }
+    None
+}
+
+fn error_reply(id: String, to: Jid, condition: DefinedCondition) -> Element {
+    let error = StanzaError::new(ErrorType::Cancel, condition, "pl", "");
+    Element::from(Iq::Error {
+        from: None,
+        to: Some(to),
+        id,
+        error,
+        payload: None,
+    })
+}
+
+/// Obsługa elementu od klienta; zwraca odpowiedź do tego klienta.
+fn handle(shared: &Mutex<Shared>, me: &FullJid, el: Element) -> Option<Element> {
+    if el.is("iq", ns::JABBER_CLIENT) {
+        let iq = Iq::try_from(el).ok()?;
+        return handle_iq(shared, me, iq);
+    }
+    if el.is("presence", ns::JABBER_CLIENT) {
+        let mut p = Presence::try_from(el).ok()?;
+        if p.to.is_some() {
+            return None; // obecność kierowana i autoryzacje – nie w tym serwerze
+        }
+        p.from = Some(Jid::from(me.clone()));
+        match p.type_ {
+            PresenceType::None => {
+                let first = {
+                    let mut st = lock(shared);
+                    let s = st.sessions.get_mut(me)?;
+                    let first = s.presence.is_none();
+                    s.presence = Some(p.clone());
+                    first
+                };
+                broadcast(shared, me, p);
+                if first {
+                    send_contacts_presence(shared, me);
+                }
+            }
+            PresenceType::Unavailable => {
+                if let Some(s) = lock(shared).sessions.get_mut(me) {
+                    s.presence = None;
+                }
+                broadcast(shared, me, p);
+            }
+            _ => {}
+        }
+        return None;
+    }
+    if el.is("message", ns::JABBER_CLIENT) {
+        let mut m = Message::try_from(el).ok()?;
+        let to = m.to.clone()?;
+        m.from = Some(Jid::from(me.clone()));
+        let st = lock(shared);
+        for (jid, s) in &st.sessions {
+            let hit = match to.try_as_full() {
+                Ok(full) => jid == full,
+                Err(bare) => jid.to_bare() == *bare,
+            };
+            if hit {
+                let _ = s.tx.send(Element::from(m.clone()));
+            }
+        }
+    }
+    None
+}
+
+fn handle_iq(shared: &Mutex<Shared>, me: &FullJid, iq: Iq) -> Option<Element> {
+    let to_server = |to: &Option<Jid>| {
+        to.as_ref()
+            .is_none_or(|t| t.to_bare() == me.to_bare() || t.as_str() == lock(shared).domain)
+    };
+    match iq {
+        Iq::Get {
+            to, id, payload, ..
+        } if to_server(&to) => {
+            if payload.is("query", ns::ROSTER) {
+                let local = me.node().map(|l| l.as_str().to_owned()).unwrap_or_default();
+                let items = lock(shared)
+                    .rosters
+                    .get(&local)
+                    .cloned()
+                    .unwrap_or_default();
+                Some(Element::from(Iq::from_result(
+                    id,
+                    Some(Roster { ver: None, items }),
+                )))
+            } else if payload.is("ping", ns::PING) {
+                Some(Element::from(Iq::Result {
+                    from: None,
+                    to: Some(me.clone().into()),
+                    id,
+                    payload: None,
+                }))
+            } else {
+                Some(error_reply(
+                    id,
+                    me.clone().into(),
+                    DefinedCondition::ServiceUnavailable,
+                ))
+            }
+        }
+        Iq::Get { id, .. } | Iq::Set { id, .. } => Some(error_reply(
+            id,
+            me.clone().into(),
+            DefinedCondition::ServiceUnavailable,
+        )),
+        Iq::Result { .. } | Iq::Error { .. } => None,
+    }
+}
+
+/// Obecność `from` do dostępnych sesji kontaktów z jego listy.
+fn broadcast(shared: &Mutex<Shared>, from: &FullJid, p: Presence) {
+    let st = lock(shared);
+    let local = from.node().map(|l| l.as_str()).unwrap_or_default();
+    let contacts: Vec<BareJid> = st
+        .rosters
+        .get(local)
+        .map(|r| r.iter().map(|i| i.jid.clone()).collect())
+        .unwrap_or_default();
+    let mut p = p;
+    p.from = Some(Jid::from(from.clone()));
+    for (jid, s) in &st.sessions {
+        if s.presence.is_some() && contacts.contains(&jid.to_bare()) {
+            let _ = s.tx.send(Element::from(p.clone()));
+        }
+    }
+}
+
+/// Obecności dostępnych kontaktów do sesji `to` (jak po sondowaniu przy wejściu do sieci).
+fn send_contacts_presence(shared: &Mutex<Shared>, to: &FullJid) {
+    let st = lock(shared);
+    let local = to.node().map(|l| l.as_str()).unwrap_or_default();
+    let contacts: Vec<BareJid> = st
+        .rosters
+        .get(local)
+        .map(|r| r.iter().map(|i| i.jid.clone()).collect())
+        .unwrap_or_default();
+    let Some(target) = st.sessions.get(to) else {
+        return;
+    };
+    for (jid, s) in &st.sessions {
+        if let Some(p) = &s.presence
+            && contacts.contains(&jid.to_bare())
+        {
+            let _ = target.tx.send(Element::from(p.clone()));
+        }
+    }
+}
