@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Okno listy kontaktów: zdarzenia aplikacji. Komendy aplikacji (hejka_app_lib) są dostępne bez osobnych uprawnień.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

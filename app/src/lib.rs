@@ -1,0 +1,104 @@
+//! Hejka IM – aplikacja (Tauri 2). Wejście wspólne dla komputerów i Androida.
+
+mod commands;
+pub mod state;
+
+use std::path::PathBuf;
+
+use hejka_core::DataDir;
+use tauri::{Manager, PhysicalPosition, PhysicalSize, WindowEvent};
+
+use state::AppState;
+
+/// Zmienna środowiska wskazująca katalog danych – do testów (nigdy dane użytkownika).
+pub const DATA_DIR_ENV: &str = "HEJKA_DATA_DIR";
+
+/// Katalog danych: `HEJKA_DATA_DIR` (ścieżka bezwzględna) albo katalog danych systemu.
+fn data_dir_path(app: &tauri::App) -> Result<PathBuf, String> {
+    if let Some(dir) = std::env::var_os(DATA_DIR_ENV).filter(|d| !d.is_empty()) {
+        let dir = PathBuf::from(dir);
+        if !dir.is_absolute() {
+            return Err(format!("{DATA_DIR_ENV} musi być ścieżką bezwzględną"));
+        }
+        return Ok(dir);
+    }
+    #[cfg(desktop)]
+    let dir = app.path().data_dir().map(|d| d.join("hejka-im"));
+    #[cfg(mobile)]
+    let dir = app.path().app_data_dir();
+    dir.map_err(|e| e.to_string())
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let result = tauri::Builder::default()
+        .setup(|app| {
+            let path = data_dir_path(app)?;
+            let data = DataDir::open(&path).map_err(|e| e.to_string())?;
+            let state = AppState::load(data);
+            let geometry = state.settings().main_window;
+            app.manage(state);
+
+            if let Some(win) = app.get_webview_window("main") {
+                #[cfg(desktop)]
+                {
+                    let scale = win.scale_factor().unwrap_or(1.0);
+                    let size = PhysicalSize::new(
+                        (f64::from(geometry.width) * scale).round() as u32,
+                        (f64::from(geometry.height) * scale).round() as u32,
+                    );
+                    let _ = win.set_size(size);
+                    if let (Some(x), Some(y)) = (geometry.x, geometry.y) {
+                        let _ = win.set_position(PhysicalPosition::new(x, y));
+                    }
+                }
+                let _ = win.show();
+            }
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if window.label() == "main" && matches!(event, WindowEvent::CloseRequested { .. }) {
+                remember_main_window(window);
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::app_info,
+            commands::settings_get,
+            commands::settings_update,
+            commands::accounts_list,
+            commands::account_add,
+            commands::account_remove,
+            commands::notices_take,
+        ])
+        .run(tauri::generate_context!());
+    if let Err(e) = result {
+        eprintln!("Hejka IM: nie udało się uruchomić aplikacji: {e}");
+        std::process::exit(1);
+    }
+}
+
+/// Zapisuje rozmiar (w pikselach CSS) i położenie okna listy przed zamknięciem.
+fn remember_main_window(window: &tauri::Window) {
+    #[cfg(desktop)]
+    {
+        let (Ok(size), Ok(pos), Ok(scale)) = (
+            window.inner_size(),
+            window.outer_position(),
+            window.scale_factor(),
+        ) else {
+            return;
+        };
+        let logical = size.to_logical::<f64>(scale);
+        let state = window.state::<AppState>();
+        if let Err(e) = state.save_main_window(
+            logical.width.round() as u32,
+            logical.height.round() as u32,
+            pos.x,
+            pos.y,
+        ) {
+            eprintln!("Hejka IM: nie zapisano położenia okna: {e}");
+        }
+    }
+    #[cfg(mobile)]
+    let _ = window;
+}

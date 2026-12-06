@@ -1,0 +1,399 @@
+//! Konta komunikatora. Model od początku zakłada wiele kont naraz (`accounts.json`),
+//! hasła są osobno (`secrets.json`, plik tylko dla właściciela) i nie trafiają do logów.
+
+use std::collections::BTreeMap;
+use std::fmt;
+
+use serde::{Deserialize, Serialize};
+
+use crate::jid::{self, JidError};
+
+/// Największa liczba kont.
+pub const MAX_ACCOUNTS: usize = 32;
+/// Największa długość hasła w bajtach.
+pub const MAX_PASSWORD: usize = 1024;
+/// Zasób nadawany nowym kontom.
+pub const DEFAULT_RESOURCE: &str = "Hejka";
+
+/// Stały identyfikator konta (nie zmienia się przy zmianie kolejności ani JID).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct AccountId(pub u32);
+
+/// Konto Jabber zapisane w `accounts.json`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Account {
+    pub id: AccountId,
+    pub jid: String,
+    #[serde(default = "default_resource")]
+    pub resource: String,
+    #[serde(default)]
+    pub priority: i8,
+    /// Serwer podany ręcznie zamiast odczytu z DNS (SRV).
+    #[serde(default)]
+    pub host: Option<String>,
+    #[serde(default)]
+    pub port: Option<u16>,
+    #[serde(default = "yes")]
+    pub auto_connect: bool,
+}
+
+fn default_resource() -> String {
+    DEFAULT_RESOURCE.to_owned()
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// Dane konta z formularza – przed walidacją. Nieznane pola są błędem (dane z okna).
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AccountDraft {
+    pub jid: String,
+    #[serde(default)]
+    pub resource: String,
+    #[serde(default)]
+    pub priority: i8,
+    #[serde(default)]
+    pub host: Option<String>,
+    #[serde(default)]
+    pub port: Option<u16>,
+    #[serde(default = "yes")]
+    pub auto_connect: bool,
+}
+
+/// Błąd operacji na kontach – tekst do pokazania użytkownikowi.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AccountError {
+    Jid(JidError),
+    Duplicate,
+    TooMany,
+    NotFound,
+    BadPort,
+    BadPassword(&'static str),
+}
+
+impl fmt::Display for AccountError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Jid(e) => e.fmt(f),
+            Self::Duplicate => f.write_str("Takie konto już istnieje"),
+            Self::TooMany => write!(f, "Można mieć najwyżej {MAX_ACCOUNTS} kont"),
+            Self::NotFound => f.write_str("Nie ma takiego konta"),
+            Self::BadPort => f.write_str("Port musi być liczbą od 1 do 65535"),
+            Self::BadPassword(why) => f.write_str(why),
+        }
+    }
+}
+
+impl std::error::Error for AccountError {}
+
+impl From<JidError> for AccountError {
+    fn from(e: JidError) -> Self {
+        Self::Jid(e)
+    }
+}
+
+impl AccountDraft {
+    /// Sprawdza dane i daje gotowe konto o podanym identyfikatorze.
+    fn validate(&self, id: AccountId) -> Result<Account, AccountError> {
+        let jid = jid::normalize_bare(&self.jid)?;
+        let resource = match self.resource.trim() {
+            "" => default_resource(),
+            r => {
+                jid::check_resource(r)?;
+                r.to_owned()
+            }
+        };
+        let host = match self.host.as_deref().map(str::trim) {
+            None | Some("") => None,
+            Some(h) => Some(jid::normalize_domain(h)?),
+        };
+        if self.port == Some(0) {
+            return Err(AccountError::BadPort);
+        }
+        Ok(Account {
+            id,
+            jid,
+            resource,
+            priority: self.priority,
+            host,
+            port: self.port,
+            auto_connect: self.auto_connect,
+        })
+    }
+}
+
+impl Account {
+    fn to_draft(&self) -> AccountDraft {
+        AccountDraft {
+            jid: self.jid.clone(),
+            resource: self.resource.clone(),
+            priority: self.priority,
+            host: self.host.clone(),
+            port: self.port,
+            auto_connect: self.auto_connect,
+        }
+    }
+}
+
+/// Lista kont w kolejności wyświetlania (`accounts.json`).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AccountList {
+    #[serde(default)]
+    accounts: Vec<Account>,
+}
+
+impl AccountList {
+    pub fn accounts(&self) -> &[Account] {
+        &self.accounts
+    }
+
+    pub fn get(&self, id: AccountId) -> Option<&Account> {
+        self.accounts.iter().find(|a| a.id == id)
+    }
+
+    /// Porządkuje listę wczytaną z pliku: odrzuca wpisy nieprawidłowe, powtórzone (ten sam
+    /// identyfikator albo JID) i ponad limit. Zwraca liczbę odrzuconych wpisów.
+    pub fn sanitize(&mut self) -> usize {
+        let before = self.accounts.len();
+        let mut kept: Vec<Account> = Vec::with_capacity(before.min(MAX_ACCOUNTS));
+        for acc in self.accounts.drain(..) {
+            if kept.len() >= MAX_ACCOUNTS {
+                break;
+            }
+            let Ok(valid) = acc.to_draft().validate(acc.id) else {
+                continue;
+            };
+            if kept
+                .iter()
+                .any(|k| k.id == valid.id || k.jid.eq_ignore_ascii_case(&valid.jid))
+            {
+                continue;
+            }
+            kept.push(valid);
+        }
+        self.accounts = kept;
+        before - self.accounts.len()
+    }
+
+    /// Dodaje konto na końcu listy.
+    pub fn add(&mut self, draft: &AccountDraft) -> Result<AccountId, AccountError> {
+        if self.accounts.len() >= MAX_ACCOUNTS {
+            return Err(AccountError::TooMany);
+        }
+        let next = self
+            .accounts
+            .iter()
+            .map(|a| a.id.0)
+            .max()
+            .map_or(1, |m| m.saturating_add(1));
+        let account = draft.validate(AccountId(next))?;
+        if self.find_jid(&account.jid).is_some() {
+            return Err(AccountError::Duplicate);
+        }
+        self.accounts.push(account);
+        Ok(AccountId(next))
+    }
+
+    /// Zmienia dane konta (identyfikator i miejsce na liście zostają).
+    pub fn update(&mut self, id: AccountId, draft: &AccountDraft) -> Result<(), AccountError> {
+        let account = draft.validate(id)?;
+        if self.find_jid(&account.jid).is_some_and(|other| other != id) {
+            return Err(AccountError::Duplicate);
+        }
+        let slot = self
+            .accounts
+            .iter_mut()
+            .find(|a| a.id == id)
+            .ok_or(AccountError::NotFound)?;
+        *slot = account;
+        Ok(())
+    }
+
+    pub fn remove(&mut self, id: AccountId) -> Result<Account, AccountError> {
+        let pos = self
+            .accounts
+            .iter()
+            .position(|a| a.id == id)
+            .ok_or(AccountError::NotFound)?;
+        Ok(self.accounts.remove(pos))
+    }
+
+    fn find_jid(&self, jid: &str) -> Option<AccountId> {
+        self.accounts
+            .iter()
+            .find(|a| a.jid.eq_ignore_ascii_case(jid))
+            .map(|a| a.id)
+    }
+}
+
+/// Sekret (hasło). `Debug` go nie pokazuje, więc nie wycieknie do logów.
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Secret(String);
+
+impl Secret {
+    pub fn new(value: String) -> Result<Self, AccountError> {
+        if value.len() > MAX_PASSWORD {
+            return Err(AccountError::BadPassword("Hasło jest za długie"));
+        }
+        if value.contains('\0') {
+            return Err(AccountError::BadPassword("Hasło zawiera niedozwolony znak"));
+        }
+        Ok(Self(value))
+    }
+
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
+impl fmt::Debug for Secret {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Secret(***)")
+    }
+}
+
+/// Hasła kont (`secrets.json`).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Secrets {
+    #[serde(default)]
+    passwords: BTreeMap<AccountId, Secret>,
+}
+
+impl Secrets {
+    pub fn password(&self, id: AccountId) -> Option<&Secret> {
+        self.passwords.get(&id).filter(|s| !s.is_empty())
+    }
+
+    /// Ustawia hasło; puste hasło usuwa wpis (konto bez zapamiętanego hasła).
+    pub fn set_password(&mut self, id: AccountId, secret: Secret) {
+        if secret.is_empty() {
+            self.passwords.remove(&id);
+        } else {
+            self.passwords.insert(id, secret);
+        }
+    }
+
+    /// Usuwa hasła kont, których nie ma na liście, i hasła niespełniające limitów.
+    pub fn retain_accounts(&mut self, list: &AccountList) {
+        self.passwords.retain(|id, s| {
+            list.get(*id).is_some() && s.0.len() <= MAX_PASSWORD && !s.0.contains('\0')
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn draft(jid: &str) -> AccountDraft {
+        AccountDraft {
+            jid: jid.into(),
+            auto_connect: true,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn add_update_remove() {
+        let mut list = AccountList::default();
+        let a = list.add(&draft("jan@Example.org")).unwrap();
+        let b = list.add(&draft("ola@example.org")).unwrap();
+        assert_ne!(a, b);
+        assert_eq!(list.get(a).unwrap().jid, "jan@example.org");
+        assert_eq!(list.get(a).unwrap().resource, DEFAULT_RESOURCE);
+        assert_eq!(
+            list.add(&draft("JAN@example.org")),
+            Err(AccountError::Duplicate)
+        );
+        assert_eq!(
+            list.update(b, &draft("jan@example.org")),
+            Err(AccountError::Duplicate)
+        );
+        let mut d = draft("ola@example.org");
+        d.port = Some(0);
+        assert_eq!(list.update(b, &d), Err(AccountError::BadPort));
+        d.port = Some(5223);
+        d.host = Some("XMPP.example.org".into());
+        list.update(b, &d).unwrap();
+        assert_eq!(
+            list.get(b).unwrap().host.as_deref(),
+            Some("xmpp.example.org")
+        );
+        list.remove(a).unwrap();
+        assert_eq!(list.remove(a), Err(AccountError::NotFound));
+        // Identyfikator nie wraca po usunięciu ostatniego – rośnie od największego.
+        let c = list.add(&draft("ewa@example.org")).unwrap();
+        assert!(c > b);
+    }
+
+    #[test]
+    fn draft_from_window_rejects_unknown_fields() {
+        assert!(serde_json::from_str::<AccountDraft>(r#"{"jid":"a@b.c","admin":true}"#).is_err());
+        let d: AccountDraft = serde_json::from_str(r#"{"jid":"a@b.c"}"#).unwrap();
+        assert!(d.auto_connect);
+    }
+
+    #[test]
+    fn limit_of_accounts() {
+        let mut list = AccountList::default();
+        for i in 0..MAX_ACCOUNTS {
+            list.add(&draft(&format!("u{i}@example.org"))).unwrap();
+        }
+        assert_eq!(
+            list.add(&draft("x@example.org")),
+            Err(AccountError::TooMany)
+        );
+    }
+
+    #[test]
+    fn sanitize_drops_bad_entries_from_file() {
+        let json = r#"{"accounts":[
+            {"id":1,"jid":"jan@example.org"},
+            {"id":1,"jid":"inny@example.org"},
+            {"id":2,"jid":"to nie jid"},
+            {"id":3,"jid":"JAN@example.org"},
+            {"id":4,"jid":"ola@example.org","port":0},
+            {"id":5,"jid":"ewa@example.org","resource":"Dom","priority":-5}
+        ]}"#;
+        let mut list: AccountList = serde_json::from_str(json).unwrap();
+        assert_eq!(list.sanitize(), 4);
+        let jids: Vec<_> = list.accounts().iter().map(|a| a.jid.as_str()).collect();
+        assert_eq!(jids, ["jan@example.org", "ewa@example.org"]);
+        assert_eq!(list.get(AccountId(5)).unwrap().priority, -5);
+    }
+
+    #[test]
+    fn secret_is_masked_and_validated() {
+        let s = Secret::new("tajne".into()).unwrap();
+        assert_eq!(format!("{s:?}"), "Secret(***)");
+        let mut secrets = Secrets::default();
+        secrets.set_password(AccountId(1), s);
+        assert!(!format!("{secrets:?}").contains("tajne"));
+        assert!(Secret::new("a\0b".into()).is_err());
+        assert!(Secret::new("x".repeat(MAX_PASSWORD + 1)).is_err());
+    }
+
+    #[test]
+    fn secrets_round_trip_and_retain() {
+        let mut list = AccountList::default();
+        let id = list.add(&draft("jan@example.org")).unwrap();
+        let mut secrets = Secrets::default();
+        secrets.set_password(id, Secret::new("haslo".into()).unwrap());
+        secrets.set_password(AccountId(99), Secret::new("stare".into()).unwrap());
+        let json = serde_json::to_string(&secrets).unwrap();
+        let mut back: Secrets = serde_json::from_str(&json).unwrap();
+        back.retain_accounts(&list);
+        assert_eq!(back.password(id).unwrap().expose(), "haslo");
+        assert!(back.password(AccountId(99)).is_none());
+        back.set_password(id, Secret::default());
+        assert!(back.password(id).is_none());
+    }
+}

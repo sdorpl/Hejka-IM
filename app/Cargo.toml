@@ -1,0 +1,27 @@
+[package]
+name = "hejka-app"
+description = "Hejka IM – komunikator (okno na Tauri 2)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+default-run = "hejka-im"
+
+[[bin]]
+name = "hejka-im"
+path = "src/main.rs"
+
+# Biblioteka: wejście dla programu na komputery oraz dla Androida (JNI `cdylib`).
+[lib]
+name = "hejka_app_lib"
+crate-type = ["cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+hejka-core = { path = "../crates/hejka-core" }
+serde.workspace = true
+serde_json.workspace = true
+tauri = { version = "2", features = [] }

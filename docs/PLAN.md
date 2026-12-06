@@ -26,21 +26,33 @@ Oznaczenia: ✅ jest, ◐ częściowo, ☐ do zrobienia, ✖ pomijamy (powód w 
 
 - ☐ Model wtyczek, rozstrzygany przed etapem 8. Kandydaci: WASM w piaskownicy (wszędzie, także Android), wtyczki
   JS w WebView, natywne `.so`/`.dll` z C ABI (bez Androida).
-- ☐ Zależności etapu 0 do zatwierdzenia: `tauri` 2, `tauri-build`, `serde`, `serde_json`, `tokio`, `tokio-xmpp` 6,
-  `xmpp-parsers`, `tokio-rustls`/`rustls-native-certs`/`ring`, `sasl`, `base64`, `futures`, `chrono`,
-  `tauri-plugin-notification` (zestaw jak w AQQ-RS).
+- ✅ Zależności etapu 0 zatwierdzone 2026-12-06 („zacznij etap 0”, zestaw jak w AQQ-RS): `tauri` 2, `tauri-build`,
+  `serde`, `serde_json`, `tokio`, `tokio-xmpp` 6, `xmpp-parsers`, `tokio-rustls`/`rustls-native-certs`/`ring`,
+  `sasl`, `base64`, `futures`, `chrono`, `tauri-plugin-notification`. Używane dziś: `tauri`, `serde`, `serde_json`.
 - ☐ Grafiki interfejsu: Standard „2.6-modern” zawiera grafiki AQQ, których nie wolno rozpowszechniać. Przed
   pierwszym wydaniem trzeba je zastąpić własnymi albo wolnymi (np. zestaw ikon na zgodnej licencji).
 - ☐ Gadu-Gadu: wersja protokołu (GG 11 / nowy protokół) i źródła opisu, decyzja przed etapem 9.
 
-## Etap 0 – fundament ☐
+## Etap 0 – fundament ◐
 
-- ☐ Workspace Cargo: `app` (`hejka-app`, Tauri 2), `crates/hejka-core`, `crates/hejka-xmpp`, `crates/hejka-theme`.
-- ☐ Katalog danych użytkownika i ustawienia z zapisem atomowym (tymczasowy plik, `fsync`, `rename`). Uszkodzonego
-  pliku się nie nadpisuje.
-- ☐ Most UI ↔ rdzeń: komendy Tauri z walidacją na granicy i zdarzenia. Treść w HTML zawsze ze znakami ucieczki.
-- ☐ Serwer testowy XMPP do testów (`hejka-xmpp` `testserver`).
-- ☐ Narzędzia: bramka, `tools/screenshots.sh` (Xvfb + XTest), `tools/build-linux.sh`, README z opisem budowy.
+- ✅ Workspace Cargo: `app` (`hejka-app`, Tauri 2, program `hejka-im`) i `crates/hejka-core`.
+  `hejka-xmpp` i `hejka-theme` powstaną razem z pierwszym kodem, który ich potrzebuje.
+- ✅ Katalog danych (`HEJKA_DATA_DIR` do testów), zapis atomowy (plik tymczasowy, `fsync`, `rename`, `fsync`
+  katalogu). Uszkodzony albo za duży plik jest odkładany jako `*.uszkodzony-N` i zostają wartości domyślne. Plik
+  nieodczytany z powodu błędu systemu plików jest chroniony przed zapisem.
+- ✅ Model wielu kont (`accounts.json`, limit 32, stały identyfikator, walidacja JID, zasobu, hosta i portu) oraz
+  hasła osobno (`secrets.json`, `0600`, `Debug` maskuje).
+- ✅ Ustawienia (`settings.json`) z poprawianiem wartości z pliku. Rozmiar i położenie okna listy są zapamiętywane
+  przy zamykaniu.
+- ✅ Most UI ↔ rdzeń: komendy Tauri (`app_info`, `settings_get`/`settings_update`,
+  `accounts_list`/`account_add`/`account_remove`, `notices_take`), nieznane pola odrzucane, logika w `state.rs`
+  z testami. UI tylko przez `textContent`, CSP bez skryptów inline.
+- ✅ Okno listy (wygląd według Standard „2.6-modern”, własne grafiki i ikona `app/icons/src/make_icon.py`): menu
+  Program/Kontakty/Pomoc, karta „Ja”, pusta lista z „Dodaj konto”, okno nowego konta, „O programie”, pasek stanu,
+  komunikaty o uszkodzonych plikach.
+- ✅ `tools/screenshots.sh` + `tools/xtest.py`: test okna na Xvfb (dodanie konta, hasło tylko w `secrets.json`).
+- ☐ `hejka-xmpp`: połączenie (`tokio-xmpp`), polecenia i zdarzenia oraz serwer testowy (`testserver`).
+- ☐ `tools/build-linux.sh` (bramka, wydanie, pakiety, test okna) i budowa na Androida.
 
 ## Etap 1 – rdzeń: lista kontaktów, rozmowa, stany ☐
 

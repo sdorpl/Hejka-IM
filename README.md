@@ -1,0 +1,33 @@
+# Hejka IM
+
+Komunikator Jabber/XMPP w Ruście, wzorowany na AQQ 3.0. Funkcje są odwzorowane 1:1 w zachowaniu, wygląd ma własne
+grafiki. Działa na Linuksie, Windows i Androidzie (Tauri 2). Gadu-Gadu jest planowane po osiągnięciu pełnego XMPP.
+Licencja: GPL-3.0-or-later (`LICENSE`).
+
+Stan prac i kolejność etapów: `docs/PLAN.md`.
+
+## Budowa
+
+Wymagania (Linux): Rust ≥ 1.88, WebKitGTK 4.1 i biblioteki Tauri 2 (`libwebkit2gtk-4.1-dev`, `libgtk-3-dev`,
+`librsvg2-dev`), opcjonalnie `tauri-cli` (`cargo install tauri-cli`).
+
+```bash
+cargo build --release -p hejka-app     # program: target/release/hejka-im
+cargo test                             # testy rdzenia i aplikacji
+tools/screenshots.sh                   # test okna na Xvfb, zrzuty w target/screenshots/
+```
+
+Test okna wymaga `xvfb-run`, `xwininfo`, ImageMagick i `libXtst`. Działa na osobnym katalogu danych.
+
+## Budowa kodu
+
+- `crates/hejka-core`: model danych, konta, ustawienia, zapis atomowy plików.
+- `app`: aplikacja Tauri. `src/` zawiera stan i komendy, `ui/` okna w HTML/CSS/JS.
+- `tools`: narzędzia pomocnicze (test okna, synchronizacja `AGENTS.md`).
+
+## Dane użytkownika
+
+Ustawienia i konta są w katalogu danych systemu (Linux: `~/.local/share/hejka-im/`). Pliki to `settings.json`,
+`accounts.json` i `secrets.json`. Ostatni zawiera hasła i jest czytelny tylko dla właściciela. Zmienna
+`HEJKA_DATA_DIR` (ścieżka bezwzględna) wskazuje inny katalog, co służy do testów. Uszkodzony plik jest odkładany
+obok jako `*.uszkodzony-N`, a program startuje z wartościami domyślnymi.

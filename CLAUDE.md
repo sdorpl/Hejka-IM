@@ -122,7 +122,7 @@ kodowania; w pakiecie VizRS Gemini kodu nie pisze).
 <!-- tylko-claude -->
 ## Budowa i uruchamianie
 
-Narzędzia powstają w etapie 0 (`docs/PLAN.md`); do tego czasu istnieje tylko `tools/sync-agents.sh`.
+Stan narzędzi – `docs/PLAN.md` etap 0 (`build-linux.sh` i `build-android.sh` jeszcze nie istnieją).
 
 ```bash
 cargo build --release -p hejka-app           # target/release/hejka-im

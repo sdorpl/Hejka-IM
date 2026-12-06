@@ -1,0 +1,79 @@
+"""Sterownik myszy i klawiatury X11 (XTest przez ctypes) do testów okna na Xvfb.
+
+Użycie:
+  xtest.py click X Y          klik lewym przyciskiem w punkcie ekranu
+  xtest.py type TEKST         wpisuje tekst (ASCII, układ US)
+  xtest.py key NAZWA          naciska klawisz o nazwie keysym, np. Return, Tab, Escape
+Bez zależności poza libX11 i libXtst.
+"""
+import ctypes
+import sys
+import time
+
+x11 = ctypes.CDLL("libX11.so.6")
+xt = ctypes.CDLL("libXtst.so.6")
+x11.XOpenDisplay.restype = ctypes.c_void_p
+x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
+x11.XFlush.argtypes = [ctypes.c_void_p]
+x11.XStringToKeysym.restype = ctypes.c_ulong
+x11.XStringToKeysym.argtypes = [ctypes.c_char_p]
+x11.XKeysymToKeycode.restype = ctypes.c_ubyte
+x11.XKeysymToKeycode.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+xt.XTestFakeMotionEvent.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_ulong]
+xt.XTestFakeButtonEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_int, ctypes.c_ulong]
+xt.XTestFakeKeyEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_int, ctypes.c_ulong]
+
+NAMES = {" ": "space", "@": "at", ".": "period", "-": "minus", "_": "underscore", "/": "slash", ":": "colon"}
+SHIFT = set("@_:") | set("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
+
+
+def display():
+    d = x11.XOpenDisplay(None)
+    if not d:
+        sys.exit("brak serwera X (DISPLAY)")
+    return d
+
+
+def flush(d, pause=0.05):
+    x11.XFlush(d)
+    time.sleep(pause)
+
+
+def press(d, keysym, shift=False):
+    kc = x11.XKeysymToKeycode(d, x11.XStringToKeysym(keysym.encode()))
+    if not kc:
+        sys.exit(f"nieznany klawisz: {keysym}")
+    sh = x11.XKeysymToKeycode(d, x11.XStringToKeysym(b"Shift_L"))
+    if shift:
+        xt.XTestFakeKeyEvent(d, sh, 1, 0)
+    xt.XTestFakeKeyEvent(d, kc, 1, 0)
+    xt.XTestFakeKeyEvent(d, kc, 0, 0)
+    if shift:
+        xt.XTestFakeKeyEvent(d, sh, 0, 0)
+    flush(d, 0.02)
+
+
+def main(argv):
+    if len(argv) < 2:
+        sys.exit(__doc__)
+    d = display()
+    cmd = argv[1]
+    if cmd == "click" and len(argv) == 4:
+        xt.XTestFakeMotionEvent(d, -1, int(argv[2]), int(argv[3]), 0)
+        flush(d)
+        xt.XTestFakeButtonEvent(d, 1, 1, 0)
+        xt.XTestFakeButtonEvent(d, 1, 0, 0)
+        flush(d, 0.2)
+    elif cmd == "type" and len(argv) == 3:
+        for ch in argv[2]:
+            if not ch.isascii():
+                sys.exit(f"tylko ASCII: {ch!r}")
+            press(d, NAMES.get(ch, ch.lower() if ch.isupper() else ch), ch in SHIFT)
+    elif cmd == "key" and len(argv) == 3:
+        press(d, argv[2])
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main(sys.argv)

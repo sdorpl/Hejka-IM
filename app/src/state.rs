@@ -1,0 +1,402 @@
+//! Stan aplikacji niezależny od Tauri: ustawienia, konta, hasła i komunikaty dla użytkownika.
+//! Komendy (`commands.rs`) tylko przekładają wywołania okna na metody [`AppState`], więc całą
+//! logikę i walidację da się sprawdzić testami bez okna.
+
+use std::sync::{Mutex, MutexGuard};
+
+use hejka_core::DataDir;
+use hejka_core::account::{AccountDraft, AccountId, AccountList, Secret, Secrets};
+use hejka_core::settings::{Settings, is_valid_skin_name};
+use hejka_core::store::{Loaded, StoreError};
+use serde::{Deserialize, Serialize};
+
+/// Najwięcej komunikatów czekających na odbiór przez okno.
+const MAX_NOTICES: usize = 32;
+
+/// Plik, którego nie udało się odczytać z powodu błędu systemu plików: nie zapisujemy go,
+/// żeby nie nadpisać danych, których nie znamy.
+#[derive(Debug, Default)]
+struct Locked {
+    settings: bool,
+    accounts: bool,
+    secrets: bool,
+}
+
+#[derive(Debug)]
+struct Inner {
+    data: DataDir,
+    settings: Settings,
+    accounts: AccountList,
+    secrets: Secrets,
+    locked: Locked,
+    notices: Vec<String>,
+}
+
+/// Stan współdzielony przez komendy.
+#[derive(Debug)]
+pub struct AppState {
+    inner: Mutex<Inner>,
+}
+
+/// Konto tak, jak widzi je okno (bez hasła).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct AccountView {
+    pub id: u32,
+    pub jid: String,
+    pub resource: String,
+    pub priority: i8,
+    pub host: Option<String>,
+    pub port: Option<u16>,
+    pub auto_connect: bool,
+    pub has_password: bool,
+}
+
+/// Zmiana ustawień z okna: tylko pola podane są zmieniane.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SettingsPatch {
+    pub show_offline: Option<bool>,
+    pub skin: Option<String>,
+}
+
+/// Informacje o programie dla okna „O programie” i nagłówka.
+#[derive(Debug, Clone, Serialize)]
+pub struct AppInfo {
+    pub name: &'static str,
+    pub version: &'static str,
+}
+
+pub const APP_INFO: AppInfo = AppInfo {
+    name: "Hejka IM",
+    version: env!("CARGO_PKG_VERSION"),
+};
+
+impl AppState {
+    /// Wczytuje dane z katalogu. Nigdy nie zawodzi: przy błędzie zostają wartości domyślne,
+    /// plik jest chroniony przed zapisem, a okno dostaje komunikat.
+    pub fn load(data: DataDir) -> Self {
+        let mut notices = Vec::new();
+        let mut locked = Locked::default();
+
+        let settings = take(data.load_settings(), &mut notices, &mut locked.settings);
+        let accounts = take(data.load_accounts(), &mut notices, &mut locked.accounts);
+        let secrets = take(
+            data.load_secrets(&accounts),
+            &mut notices,
+            &mut locked.secrets,
+        );
+
+        Self {
+            inner: Mutex::new(Inner {
+                data,
+                settings,
+                accounts,
+                secrets,
+                locked,
+                notices,
+            }),
+        }
+    }
+
+    /// Blokada odporna na zatrucie: panika w innym wątku nie unieruchamia aplikacji.
+    fn lock(&self) -> MutexGuard<'_, Inner> {
+        self.inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    pub fn settings(&self) -> Settings {
+        self.lock().settings.clone()
+    }
+
+    pub fn update_settings(&self, patch: SettingsPatch) -> Result<Settings, String> {
+        let mut st = self.lock();
+        let mut next = st.settings.clone();
+        if let Some(v) = patch.show_offline {
+            next.show_offline = v;
+        }
+        if let Some(skin) = patch.skin {
+            if !is_valid_skin_name(&skin) {
+                return Err("Nieprawidłowa nazwa skórki".into());
+            }
+            next.skin = skin;
+        }
+        if st.locked.settings {
+            return Err(locked_msg(DataDir::SETTINGS));
+        }
+        st.data.save_settings(&next).map_err(|e| e.to_string())?;
+        st.settings = next.clone();
+        Ok(next)
+    }
+
+    /// Zapamiętuje rozmiar i położenie okna listy (przy zamykaniu).
+    pub fn save_main_window(&self, width: u32, height: u32, x: i32, y: i32) -> Result<(), String> {
+        let mut st = self.lock();
+        let mut next = st.settings.clone();
+        next.main_window.width = width;
+        next.main_window.height = height;
+        next.main_window.x = Some(x);
+        next.main_window.y = Some(y);
+        next.sanitize();
+        if next == st.settings {
+            return Ok(());
+        }
+        if st.locked.settings {
+            return Err(locked_msg(DataDir::SETTINGS));
+        }
+        st.data.save_settings(&next).map_err(|e| e.to_string())?;
+        st.settings = next;
+        Ok(())
+    }
+
+    pub fn accounts(&self) -> Vec<AccountView> {
+        let st = self.lock();
+        st.accounts
+            .accounts()
+            .iter()
+            .map(|a| AccountView {
+                id: a.id.0,
+                jid: a.jid.clone(),
+                resource: a.resource.clone(),
+                priority: a.priority,
+                host: a.host.clone(),
+                port: a.port,
+                auto_connect: a.auto_connect,
+                has_password: st.secrets.password(a.id).is_some(),
+            })
+            .collect()
+    }
+
+    /// Dodaje konto i (opcjonalnie) zapamiętuje hasło. Najpierw zapis kont, potem haseł –
+    /// po awarii między nimi zostaje konto bez hasła, nigdy hasło bez konta.
+    pub fn add_account(&self, draft: AccountDraft, password: String) -> Result<u32, String> {
+        let secret = Secret::new(password).map_err(|e| e.to_string())?;
+        let mut st = self.lock();
+        if st.locked.accounts || st.locked.secrets {
+            return Err(locked_msg(if st.locked.accounts {
+                DataDir::ACCOUNTS
+            } else {
+                DataDir::SECRETS
+            }));
+        }
+        let mut accounts = st.accounts.clone();
+        let id = accounts.add(&draft).map_err(|e| e.to_string())?;
+        st.data
+            .save_accounts(&accounts)
+            .map_err(|e| e.to_string())?;
+        st.accounts = accounts;
+        if !secret.is_empty() {
+            let mut secrets = st.secrets.clone();
+            secrets.set_password(id, secret);
+            st.data.save_secrets(&secrets).map_err(|e| e.to_string())?;
+            st.secrets = secrets;
+        }
+        Ok(id.0)
+    }
+
+    /// Usuwa konto i jego hasło.
+    pub fn remove_account(&self, id: u32) -> Result<(), String> {
+        let id = AccountId(id);
+        let mut st = self.lock();
+        if st.locked.accounts || st.locked.secrets {
+            return Err(locked_msg(if st.locked.accounts {
+                DataDir::ACCOUNTS
+            } else {
+                DataDir::SECRETS
+            }));
+        }
+        let mut accounts = st.accounts.clone();
+        accounts.remove(id).map_err(|e| e.to_string())?;
+        // Najpierw hasło: po awarii zostaje konto bez hasła, nie hasło bez konta.
+        let mut secrets = st.secrets.clone();
+        secrets.set_password(id, Secret::default());
+        st.data.save_secrets(&secrets).map_err(|e| e.to_string())?;
+        st.secrets = secrets;
+        st.data
+            .save_accounts(&accounts)
+            .map_err(|e| e.to_string())?;
+        st.accounts = accounts;
+        Ok(())
+    }
+
+    /// Dodaje komunikat dla użytkownika (z limitem liczby).
+    pub fn push_notice(&self, text: String) {
+        let mut st = self.lock();
+        if st.notices.len() < MAX_NOTICES {
+            st.notices.push(text);
+        }
+    }
+
+    /// Oddaje i czyści komunikaty czekające na pokazanie.
+    pub fn take_notices(&self) -> Vec<String> {
+        std::mem::take(&mut self.lock().notices)
+    }
+}
+
+fn take<T: Default>(
+    r: Result<Loaded<T>, StoreError>,
+    notices: &mut Vec<String>,
+    locked: &mut bool,
+) -> T {
+    match r {
+        Ok(Loaded {
+            value,
+            quarantined: None,
+        }) => value,
+        Ok(Loaded {
+            value,
+            quarantined: Some(aside),
+        }) => {
+            notices.push(format!(
+                "Plik był uszkodzony i został odłożony jako {}. Przywrócono wartości domyślne.",
+                aside.display()
+            ));
+            value
+        }
+        Err(e) => {
+            *locked = true;
+            notices.push(format!(
+                "Nie można odczytać pliku – zmiany nie będą zapisywane: {e}"
+            ));
+            T::default()
+        }
+    }
+}
+
+fn locked_msg(file: &str) -> String {
+    format!(
+        "Plik {file} nie został odczytany przy starcie – zapis wstrzymany, żeby go nie nadpisać"
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    fn dir(name: &str) -> PathBuf {
+        let d = std::env::temp_dir()
+            .join("hejka-app-tests")
+            .join(format!("{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        d
+    }
+
+    fn draft(jid: &str) -> AccountDraft {
+        AccountDraft {
+            jid: jid.into(),
+            auto_connect: true,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn settings_patch_is_validated_and_saved() {
+        let root = dir("settings");
+        let st = AppState::load(DataDir::open(&root).unwrap());
+        assert!(st.take_notices().is_empty());
+        let s = st
+            .update_settings(SettingsPatch {
+                show_offline: Some(false),
+                skin: None,
+            })
+            .unwrap();
+        assert!(!s.show_offline);
+        let bad = SettingsPatch {
+            show_offline: None,
+            skin: Some("../x".into()),
+        };
+        assert!(st.update_settings(bad).is_err());
+        let again = AppState::load(DataDir::open(&root).unwrap());
+        assert!(!again.settings().show_offline);
+        assert!(serde_json::from_str::<SettingsPatch>(r#"{"nieznane":1}"#).is_err());
+    }
+
+    #[test]
+    fn accounts_with_passwords() {
+        let root = dir("accounts");
+        let st = AppState::load(DataDir::open(&root).unwrap());
+        let id = st
+            .add_account(draft("jan@example.org"), "tajne".into())
+            .unwrap();
+        let none = st
+            .add_account(draft("ola@example.org"), String::new())
+            .unwrap();
+        assert!(st.add_account(draft("zly jid"), String::new()).is_err());
+        assert!(
+            st.add_account(draft("ewa@example.org"), "a\0".into())
+                .is_err()
+        );
+        let views = st.accounts();
+        assert_eq!(views.len(), 2);
+        assert!(views[0].has_password && !views[1].has_password);
+        // Hasło nie wychodzi do okna.
+        assert!(!serde_json::to_string(&views).unwrap().contains("tajne"));
+        st.remove_account(id).unwrap();
+        assert!(st.remove_account(id).is_err());
+        let again = AppState::load(DataDir::open(&root).unwrap());
+        assert_eq!(
+            again.accounts().iter().map(|a| a.id).collect::<Vec<_>>(),
+            [none]
+        );
+        let secrets = std::fs::read_to_string(root.join(DataDir::SECRETS)).unwrap();
+        assert!(!secrets.contains("tajne"));
+    }
+
+    #[test]
+    fn corrupt_file_gives_notice_and_defaults() {
+        let root = dir("corrupt");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join(DataDir::ACCOUNTS), b"{zle").unwrap();
+        let st = AppState::load(DataDir::open(&root).unwrap());
+        assert!(st.accounts().is_empty());
+        let notices = st.take_notices();
+        assert_eq!(notices.len(), 1);
+        assert!(notices[0].contains("uszkodzony"));
+        assert!(st.take_notices().is_empty());
+        // Po odłożeniu uszkodzonego pliku zapis działa.
+        st.add_account(draft("jan@example.org"), String::new())
+            .unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn unreadable_file_blocks_saving() {
+        // Katalog w miejscu pliku ustawień: odczyt kończy się błędem systemu plików.
+        let root = dir("unreadable");
+        std::fs::create_dir_all(root.join(DataDir::SETTINGS)).unwrap();
+        let st = AppState::load(DataDir::open(&root).unwrap());
+        assert_eq!(st.take_notices().len(), 1);
+        let patch = SettingsPatch {
+            show_offline: Some(false),
+            skin: None,
+        };
+        assert!(
+            st.update_settings(patch)
+                .unwrap_err()
+                .contains("wstrzymany")
+        );
+        assert!(root.join(DataDir::SETTINGS).is_dir());
+    }
+
+    #[test]
+    fn notices_are_limited() {
+        let st = AppState::load(DataDir::open(dir("notices")).unwrap());
+        for i in 0..100 {
+            st.push_notice(format!("n{i}"));
+        }
+        assert_eq!(st.take_notices().len(), MAX_NOTICES);
+    }
+
+    #[test]
+    fn main_window_geometry_is_clamped() {
+        let root = dir("geometry");
+        let st = AppState::load(DataDir::open(&root).unwrap());
+        st.save_main_window(10, 500, 40, 50).unwrap();
+        let g = st.settings().main_window;
+        assert_eq!(
+            (g.width, g.height, g.x, g.y),
+            (200, 500, Some(40), Some(50))
+        );
+    }
+}

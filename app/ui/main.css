@@ -1,0 +1,220 @@
+/* Okno listy kontaktów – domyślny wygląd według kompozycji Standard „2.6-modern” z AQQ-RS
+   (kolory i układ; grafiki własne). Zmienne `--hk-*` są punktem zaczepienia dla skórek. */
+
+:root {
+  color-scheme: dark;
+  --hk-bg: #252b40;
+  --hk-bg-deep: #11131d;
+  --hk-menubar-top: #272d40;
+  --hk-menubar-bot: #191d2b;
+  --hk-card: #1a1f30;
+  --hk-card-border: #3e455d;
+  --hk-group-top: #2b3146;
+  --hk-group-bot: #1e2334;
+  --hk-accent: #ffd600;
+  --hk-accent-muted: #d4a017;
+  --hk-fg: #ffffff;
+  --hk-muted: #b8becf;
+  --hk-dim: #8e929f;
+  --hk-error: #ff7a7a;
+  --hk-online: #3fc24b;
+  --hk-offline: #8e929f;
+  --hk-font: 12px/1.3 "Segoe UI", Tahoma, "DejaVu Sans", sans-serif;
+  scrollbar-color: #4a5370 #1a1d2d;
+  scrollbar-width: thin;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--hk-bg);
+  color: var(--hk-fg);
+  font: var(--hk-font);
+  user-select: none;
+}
+
+body { display: flex; flex-direction: column; min-height: 0; }
+
+button { font: inherit; color: inherit; }
+
+/* Pasek menu */
+#top { flex: none; background: var(--hk-bg-deep); }
+
+#menubar {
+  display: flex;
+  gap: 2px;
+  min-height: 22px;
+  padding: 2px 4px;
+  background: linear-gradient(180deg, var(--hk-menubar-top), var(--hk-menubar-bot));
+  border-bottom: 1px solid #0e1018;
+}
+
+.menu { position: relative; }
+
+.menu-title {
+  padding: 2px 7px;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: var(--hk-accent);
+  cursor: default;
+}
+.menu-title:hover, .menu.open .menu-title { background: rgba(255, 214, 0, 0.12); }
+
+.menu-items {
+  position: absolute;
+  z-index: 10;
+  top: 100%;
+  left: 0;
+  min-width: 170px;
+  padding: 3px;
+  background: var(--hk-card);
+  border: 1px solid var(--hk-card-border);
+  border-radius: 3px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+}
+.menu-items:not([hidden]) { display: flex; flex-direction: column; }
+.menu-items button {
+  padding: 4px 10px;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+.menu-items button:hover:not(:disabled) { background: rgba(255, 214, 0, 0.12); }
+.menu-items button:disabled { color: var(--hk-dim); }
+.menu-items button[aria-checked="true"]::before { content: "✓ "; }
+
+/* Karta „Ja” */
+.card {
+  display: flex;
+  gap: 8px;
+  margin: 6px;
+  padding: 6px;
+  background: var(--hk-card);
+  border: 1px solid var(--hk-card-border);
+  border-radius: 4px;
+}
+
+.avatar {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--hk-card-border);
+  border-radius: 2px;
+  background:
+    radial-gradient(circle at 50% 36%, #8e929f 0 22%, transparent 23%),
+    radial-gradient(ellipse at 50% 100%, #8e929f 0 44%, transparent 45%),
+    #2b3146;
+}
+
+.me-text { min-width: 0; }
+.me-line { display: flex; align-items: center; gap: 6px; }
+.me-name { font-weight: bold; font-size: 13px; }
+.me-account {
+  margin-top: 2px;
+  color: var(--hk-accent-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Stan: kropka w kolorze stanu */
+.status-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.5);
+  background: var(--hk-offline);
+}
+.status-dot[data-status="online"] { background: var(--hk-online); }
+
+/* Komunikaty */
+#notices:empty { display: none; }
+.notice {
+  margin: 0 6px 6px;
+  padding: 6px 24px 6px 8px;
+  position: relative;
+  background: #3a2a1a;
+  border: 1px solid var(--hk-accent-muted);
+  border-radius: 3px;
+  user-select: text;
+  overflow-wrap: anywhere;
+}
+.notice button {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  border: 0;
+  background: none;
+  color: var(--hk-accent);
+}
+
+/* Lista */
+#list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 6px 6px; }
+
+.group-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 8px;
+  background: linear-gradient(180deg, var(--hk-group-top), var(--hk-group-bot));
+  border: 1px solid var(--hk-card-border);
+  border-radius: 3px;
+  color: var(--hk-accent);
+  font-weight: bold;
+}
+.group-name { flex: 1; }
+.group-count { font-weight: normal; color: var(--hk-accent-muted); }
+.group-empty { margin: 8px; color: var(--hk-dim); }
+
+.empty { padding: 24px 12px; text-align: center; color: var(--hk-muted); }
+
+/* Pasek stanu */
+#statusbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  padding: 2px 8px;
+  background: var(--hk-bg-deep);
+  border-top: 1px solid #0e1018;
+  color: var(--hk-muted);
+}
+
+/* Przyciski i okna dialogowe */
+.button {
+  padding: 3px 14px;
+  background: linear-gradient(180deg, var(--hk-group-top), var(--hk-group-bot));
+  border: 1px solid var(--hk-card-border);
+  border-radius: 3px;
+}
+.button:hover { border-color: var(--hk-accent-muted); }
+
+dialog {
+  width: min(280px, calc(100vw - 24px));
+  padding: 12px;
+  background: var(--hk-card);
+  color: var(--hk-fg);
+  border: 1px solid var(--hk-card-border);
+  border-radius: 4px;
+}
+dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
+dialog h1 { margin: 0 0 10px; font-size: 14px; color: var(--hk-accent); }
+dialog label { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
+dialog label.check { flex-direction: row; align-items: center; gap: 6px; }
+dialog input[type="text"], dialog input[type="password"] {
+  padding: 3px 5px;
+  font: inherit;
+  color: var(--hk-fg);
+  background: var(--hk-bg-deep);
+  border: 1px solid var(--hk-card-border);
+  border-radius: 2px;
+  user-select: text;
+}
+dialog input:focus { outline: 1px solid var(--hk-accent-muted); }
+.error { min-height: 1.3em; margin: 0 0 8px; color: var(--hk-error); }
+.buttons { display: flex; justify-content: flex-end; gap: 6px; }
