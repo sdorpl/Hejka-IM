@@ -136,5 +136,13 @@ img.emoticon { max-width: 48px; }
 #action-list { flex: 1; overflow-y: auto; margin: 0; padding: 0; list-style: none; border: 1px solid var(--hk-card-border); }
 #action-list li { padding: 2px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: default; }
 #action-list li.picked { background: var(--hk-group-top); }
+#action-list li.dim { white-space: normal; }
+#action-modes { display: flex; gap: 2px; }
+#action-modes button { flex: 1; font: inherit; color: var(--hk-muted); background: var(--hk-card); border: 1px solid var(--hk-card-border); padding: 1px 6px; cursor: pointer; }
+#action-modes button.active { color: var(--hk-fg); background: var(--hk-group-top); font-weight: bold; }
 #action-list .dim { color: var(--hk-dim); }
 #messages > .found { outline: 1px dotted var(--hk-accent); }
+
+/* Odnośniki w treści (otwierane w przeglądarce systemu) */
+.msg-body a.link { color: var(--hk-accent); text-decoration: underline; cursor: pointer; }
+.msg-body a.link:hover { color: var(--hk-fg); }

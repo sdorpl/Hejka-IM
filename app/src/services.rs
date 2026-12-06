@@ -630,6 +630,180 @@ pub fn contacts_find(net: State<'_, Net>, text: String) -> Vec<FoundContact> {
     out
 }
 
+// ---------------------------------------------------------------- adresy i wlepki
+
+/// Najdłuższy adres do otwarcia w przeglądarce.
+const MAX_URL: usize = 2048;
+/// Wlepki (centrum akcji): najwięcej i najdłuższa (znaki).
+const MAX_NOTES: usize = 100;
+const MAX_NOTE: usize = 4096;
+const NOTES_FILE: &str = "notes.json";
+
+/// Adres do otwarcia: tylko `http`/`https`, bez odstępów i znaków sterujących.
+fn check_url(url: &str) -> Result<String, String> {
+    let url = url.trim();
+    let lower = url.to_ascii_lowercase();
+    let scheme = ["http://", "https://"]
+        .iter()
+        .find(|s| lower.starts_with(**s))
+        .ok_or("Można otwierać tylko adresy http:// i https://")?;
+    if url.len() > MAX_URL
+        || url.len() == scheme.len()
+        || url.chars().any(|c| c.is_whitespace() || c.is_control())
+    {
+        return Err("Nieprawidłowy adres".into());
+    }
+    Ok(url.to_owned())
+}
+
+/// Otwiera adres w przeglądarce systemu (odnośniki w rozmowie, wyszukiwarki centrum akcji).
+#[tauri::command]
+pub fn open_url(app: AppHandle, url: String) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    let url = check_url(&url)?;
+    app.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|e| format!("Nie można otworzyć przeglądarki: {e}"))
+}
+
+// Wyszukiwarki centrum akcji – na podstawie AQQ-RS (`app/src/find_action.rs`), MIT.
+
+/// Najdłuższe zapytanie do wyszukiwarki (znaki).
+const MAX_QUERY: usize = 1000;
+
+/// Wyszukiwarki trybu „Szukaj”: nazwa, opis, strona główna, adres wyszukiwania (zapytanie na końcu).
+const ENGINES: [(&str, &str, &str, &str); 5] = [
+    (
+        "Wyszukiwarka Google",
+        "Wyszukaj w Google",
+        "https://www.google.pl",
+        "https://www.google.pl/search?q=",
+    ),
+    (
+        "Wikipedia",
+        "Encyklopedia internetowa",
+        "https://pl.wikipedia.org",
+        "https://pl.wikipedia.org/wiki/Specjalna:Szukaj?search=",
+    ),
+    (
+        "Serwis YouTube",
+        "Wyszukaj filmy",
+        "https://www.youtube.com",
+        "https://www.youtube.com/results?search_query=",
+    ),
+    (
+        "Allegro.pl",
+        "Wyszukaj na aukcjach",
+        "https://allegro.pl",
+        "https://allegro.pl/listing?string=",
+    ),
+    (
+        "Ceneo.pl",
+        "Porównywarka cen",
+        "https://www.ceneo.pl",
+        "https://www.ceneo.pl/;szukaj-",
+    ),
+];
+
+/// Kodowanie zapytania w adresie (RFC 3986, spacje jako `+`).
+fn encode_query(q: &str) -> String {
+    let mut out = String::new();
+    for b in q.trim().bytes() {
+        match b {
+            b' ' => out.push('+'),
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(b as char)
+            }
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
+}
+
+/// Adres wyszukiwarki: pusty tekst – strona główna.
+fn engine_url(engine: usize, text: &str) -> Result<String, String> {
+    if text.chars().count() > MAX_QUERY || text.chars().any(|c| c.is_control() && c != '\n') {
+        return Err("Nieprawidłowy tekst do wyszukania".into());
+    }
+    let e = ENGINES.get(engine).ok_or("Nieznana wyszukiwarka")?;
+    Ok(if text.trim().is_empty() {
+        e.2.to_owned()
+    } else {
+        format!("{}{}", e.3, encode_query(&text.replace('\n', " ")))
+    })
+}
+
+#[derive(Serialize)]
+pub struct Engine {
+    name: &'static str,
+    description: &'static str,
+}
+
+#[tauri::command]
+pub fn web_engines() -> Vec<Engine> {
+    ENGINES
+        .iter()
+        .map(|e| Engine {
+            name: e.0,
+            description: e.1,
+        })
+        .collect()
+}
+
+/// Wyszukiwanie w internecie (centrum akcji, tryb „Szukaj”).
+#[tauri::command]
+pub fn web_search(app: AppHandle, engine: usize, text: String) -> Result<(), String> {
+    open_url(app, engine_url(engine, &text)?)
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct Notes {
+    #[serde(default)]
+    notes: Vec<String>,
+}
+
+/// Wlepka: bez znaków sterujących (oprócz nowego wiersza), przycięta, do [`MAX_NOTE`] znaków.
+fn clean_notes(list: Vec<String>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for n in list {
+        let n: String = n
+            .chars()
+            .filter(|c| *c == '\n' || !c.is_control())
+            .take(MAX_NOTE)
+            .collect();
+        let n = n.trim().to_owned();
+        if !n.is_empty() && !out.contains(&n) && out.len() < MAX_NOTES {
+            out.push(n);
+        }
+    }
+    out
+}
+
+#[tauri::command]
+pub fn notes_list(state: State<'_, AppState>) -> Result<Vec<String>, String> {
+    let loaded: hejka_core::store::Loaded<Notes> =
+        hejka_core::store::load_or_default(&state.data_path(NOTES_FILE))
+            .map_err(|e| e.to_string())?;
+    Ok(clean_notes(loaded.value.notes))
+}
+
+/// Zapisuje wlepki (zapis atomowy); zwraca listę po oczyszczeniu.
+#[tauri::command]
+pub fn notes_save(state: State<'_, AppState>, notes: Vec<String>) -> Result<Vec<String>, String> {
+    if notes.len() > MAX_NOTES * 2 {
+        return Err("Za dużo wlepek".into());
+    }
+    let notes = clean_notes(notes);
+    hejka_core::store::save_json(
+        &state.data_path(NOTES_FILE),
+        &Notes {
+            notes: notes.clone(),
+        },
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(notes)
+}
+
 // ---------------------------------------------------------------- dymki
 
 /// Pokazuje dymek powiadomienia (gdy włączone) i gra dźwięk „notification”.
@@ -958,6 +1132,57 @@ mod tests {
             .map(|i| (format!("f{i}"), vec![]))
             .collect();
         assert!(check_answer(&many).is_err());
+    }
+
+    #[test]
+    fn urls_and_notes_are_checked() {
+        assert_eq!(
+            check_url(" https://example.org/a?b=c ").unwrap(),
+            "https://example.org/a?b=c"
+        );
+        for bad in [
+            "javascript:alert(1)",
+            "file:///etc/passwd",
+            "https://",
+            "http://a b",
+            "ftp://x",
+        ] {
+            assert!(check_url(bad).is_err(), "{bad}");
+        }
+        assert!(check_url(&format!("https://x/{}", "a".repeat(MAX_URL))).is_err());
+        let notes = clean_notes(vec![
+            " Dzień dobry \u{7}".into(),
+            "Dzień dobry".into(),
+            "  ".into(),
+            "a\nb".into(),
+        ]);
+        assert_eq!(notes, ["Dzień dobry", "a\nb"]);
+        assert_eq!(
+            clean_notes(vec!["x".repeat(MAX_NOTE + 5)])[0]
+                .chars()
+                .count(),
+            MAX_NOTE
+        );
+    }
+
+    #[test]
+    fn search_addresses() {
+        assert_eq!(engine_url(0, "  ").unwrap(), "https://www.google.pl");
+        assert_eq!(
+            engine_url(0, "ala ma kota&x").unwrap(),
+            "https://www.google.pl/search?q=ala+ma+kota%26x"
+        );
+        assert!(
+            engine_url(2, "żółw")
+                .unwrap()
+                .ends_with("%C5%BC%C3%B3%C5%82w")
+        );
+        assert!(engine_url(9, "x").is_err());
+        assert!(engine_url(0, &"x".repeat(MAX_QUERY + 1)).is_err());
+        assert!(engine_url(0, "a\u{7}").is_err());
+        for i in 0..ENGINES.len() {
+            assert!(check_url(&engine_url(i, "test").unwrap()).is_ok());
+        }
     }
 
     #[test]

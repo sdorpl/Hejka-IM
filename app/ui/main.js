@@ -749,6 +749,7 @@ const actions = {
   "state-menu": (el) => { const r = el.getBoundingClientRect(); stateMenu(r.left, r.bottom); },
   "change-status": changeStatus,
   "disconnect-all": () => setPresence("unavailable", view.overview.status),
+  quit: () => invoke("app_quit").catch(err),
   "add-contact": () => addContact(null, ""),
   "message-to": messageTo,
   sort: openSort,
@@ -826,6 +827,8 @@ listen("accounts-changed", () => { refreshAll(); });
 listen("auth-request", refreshOverview);
 listen("blocklist-changed", refreshOverview);
 listen("notice", notice);
+// Menu zasobnika → „Zmień opis…”.
+listen("change-status", () => changeStatus());
 listen("room-invitation", async ({ account, room, from, reason, password }) => {
   const who = from || "Ktoś";
   const text = `${who} zaprasza cię do pokoju ${room}.${reason ? `\n\n„${reason}”` : ""}\n\nCzy chcesz dołączyć?`;

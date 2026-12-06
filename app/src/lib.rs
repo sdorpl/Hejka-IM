@@ -9,6 +9,7 @@ pub mod net;
 mod rooms;
 mod services;
 pub mod state;
+mod tray;
 
 use std::path::PathBuf;
 
@@ -39,6 +40,7 @@ fn data_dir_path(app: &tauri::App) -> Result<PathBuf, String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let result = tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let path = data_dir_path(app)?;
             let data = DataDir::open(&path).map_err(|e| e.to_string())?;
@@ -66,6 +68,7 @@ pub fn run() {
                 }
                 let _ = win.show();
             }
+            tray::create(app.handle());
             net::connect_on_start(app.handle());
             auto::start(app.handle());
             // Paczka dodatku podana przy uruchomieniu (np. otwarcie pliku .hjk).
@@ -83,8 +86,15 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            if window.label() == "main" && matches!(event, WindowEvent::CloseRequested { .. }) {
+            if window.label() == "main"
+                && let WindowEvent::CloseRequested { api, .. } = event
+            {
                 remember_main_window(window);
+                // Z zasobnikiem (gdy tak ustawiono) – okno chowa się, program działa dalej.
+                if tray::hide_on_close(window.app_handle()) {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
             }
             // Zamknięcie okna rozmów zamyka wszystkie zakładki (jak we wzorze).
             if window.label() == "chat" && matches!(event, WindowEvent::Destroyed) {
@@ -192,6 +202,12 @@ pub fn run() {
             services::contact_tip,
             services::popup_view,
             services::popup_open,
+            services::open_url,
+            services::web_engines,
+            services::web_search,
+            services::notes_list,
+            services::notes_save,
+            tray::app_quit,
         ])
         .run(tauri::generate_context!());
     if let Err(e) = result {
@@ -201,7 +217,7 @@ pub fn run() {
 }
 
 /// Zapisuje rozmiar (w pikselach CSS) i położenie okna listy przed zamknięciem.
-fn remember_main_window(window: &tauri::Window) {
+pub(crate) fn remember_main_window(window: &tauri::Window) {
     #[cfg(desktop)]
     {
         let (Ok(size), Ok(pos), Ok(scale)) = (

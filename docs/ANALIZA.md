@@ -139,17 +139,33 @@ decyzje własne, okno po oknie. Stan funkcji – `docs/PLAN.md`.
   rozmowę, nowy dymek zastępuje poprzedni; gra dźwięk „Okno powiadomienia”.
 - Podpowiedź kontaktu – warstwa w oknie listy po 0,7 s najechania (nazwa, identyfikator, stan, opis, zasoby
   z opisami, autoryzacja). We wzorze osobne okno 313×120; warstwa nie wymaga pozycjonowania okna systemowego.
-- Zasobnik systemowy (`frmTray`) – czeka na decyzję o zależności (funkcja `tray-icon` Tauri dokłada skrzynki
-  `tray-icon` i `libappindicator`); do tego czasu zamknięcie okna listy kończy program jak dotąd.
+- Zasobnik systemowy (`frmTray`): ikona programu z podpowiedzią „Hejka IM – <stan>” (stan własny, rozłączony gdy
+  żadne konto nie jest połączone), lewy przycisk pokazuje albo chowa okno listy, menu: Pokaż/ukryj listę kontaktów,
+  Stan ▸ (sześć stanów, opis bez zmian), Zmień opis… (pokazuje listę i okno „Zmień opis”), Zakończ. Zamknięcie okna
+  listy chowa je do zasobnika tylko z opcją „Zamknięcie okna listy chowa je do zasobnika” (Ustawienia → Ogólne,
+  domyślnie wyłączona – we wzorze zawsze chowa; nie każdy pulpit pokazuje ikony, a okna bez ikony nie dałoby się
+  przywrócić); „Zakończ” (zasobnik, Program → Zakończ) zapamiętuje położenie okna i kończy program. Gdy ikony nie da
+  się utworzyć – komunikat i działanie jak bez zasobnika. Krótka informacja (`frmShortInfo`) – zastępuje ją dymek.
 
 ## Okno rozmów: szukanie i centrum akcji (wzór: `frmFindDialog`, `frmFindAction`)
 
 - Szukanie (`Ctrl+F`): warstwa u góry okna – tekst, „Tylko całe wyrazy”, „Uwzględnij wielkość liter”, kierunek
   (domyślnie w górę – od najnowszych); `F3`/Enter – następny, `Shift+F3` – w przeciwną stronę. Znaleziony wiersz
   jest obwiedziony, dopasowanie zaznaczone; brak – komunikat.
-- Centrum akcji (`Ctrl+T`): warstwa 385×348 z trybem „Kontakty” (dostępni pierwsi, potem nazwy; do 50), ↑/↓, Enter
-  otwiera rozmowę. Tryby „Szukaj” (wyszukiwarki w przeglądarce) i „Wlepki” – pominięte na razie (otwieranie adresów
-  wymaga wtyczki `opener`, decyzja o zależności).
+- Centrum akcji (`Ctrl+T`): warstwa 385×348 – tytuł „Centrum akcji - <tryb>”, przyciski trybów, lista, pole tekstu
+  i „Anuluj”. Tryby: F1 „Kontakty” (dostępni pierwsi, potem nazwy; do 50; Enter otwiera rozmowę), F2 „Szukaj”
+  (Google, Wikipedia, YouTube, Allegro, Ceneo z opisem; Enter otwiera w przeglądarce wyniki dla tekstu z pola, pusty
+  tekst – stronę główną), F3 „Wlepki” (pole filtruje; Enter wkleja w miejscu kursora; menu: Wklej, Wklej i wyślij,
+  Usuń, Usuń wszystko z potwierdzeniem; Delete przy pustym polu usuwa; bez wlepek – podpowiedź, jak je dodać).
+  `Ctrl+T` przy otwartej warstwie – następny tryb, ←/→ przy pustym polu – następny/poprzedni; ↑/↓ wybór, Esc
+  zamyka. Klawisze warstwy nie trafiają do okna (F3 nie szuka w rozmowie).
+- Wlepki w `notes.json` katalogu danych (zapis atomowy; do 100, po 4096 znaków, bez powtórzeń i znaków sterujących
+  poza nowym wierszem). Dodaje je menu pola wpisywania „Zapisz jako wlepkę” (zaznaczenie albo cały tekst pola,
+  komunikat o dodaniu); to samo menu ma „Znajdź w internecie” (tryb Szukaj z tym tekstem) i „Wlepki…”.
+- Odnośniki w treści rozmowy: słowa zaczynające się od `http://`, `https://` albo `www.` są odnośnikami (`www.` –
+  z `http://`); końcowe `.,!?;:)]"'»”` i początkowe nawiasy/cudzysłowy zostają tekstem. Kliknięcie otwiera adres
+  w przeglądarce systemu; rdzeń przepuszcza tylko `http`/`https` do 2048 znaków bez odstępów i znaków sterujących.
+  `xmpp:` – zwykły tekst (powiązania – etap 7).
 
 ## Usługi XMPP (wzór: `frmServiceDisco`, `frmSearch`, `frmTransport`, `frmChatEditor`)
 

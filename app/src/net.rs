@@ -273,7 +273,10 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
                 crate::services::emit(app, account, *event);
                 Ok(())
             }
-            Ui::AccountsChanged => app.emit("accounts-changed", ()),
+            Ui::AccountsChanged => {
+                crate::tray::refresh(app);
+                app.emit("accounts-changed", ())
+            }
             Ui::ChatLine {
                 account,
                 jid,
@@ -551,6 +554,7 @@ pub fn presence_set(app: AppHandle, availability: Availability, status: String) 
             None => {}
         }
     }
+    crate::tray::refresh(&app);
     let _ = app.emit("accounts-changed", ());
 }
 

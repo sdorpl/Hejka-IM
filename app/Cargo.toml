@@ -27,7 +27,10 @@ hejka-xmpp = { path = "../crates/hejka-xmpp" }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 serde.workspace = true
 serde_json.workspace = true
-tauri = { version = "2", features = [] }
+# tray-icon – zasobnik systemowy (tylko komputery; decyzja użytkownika 2026-12-06)
+tauri = { version = "2", features = ["tray-icon"] }
+# otwieranie adresów w przeglądarce systemu (odnośniki, wyszukiwarki; decyzja użytkownika 2026-12-06)
+tauri-plugin-opener = "2"
 
 [dev-dependencies]
 hejka-xmpp = { path = "../crates/hejka-xmpp", features = ["testserver"] }

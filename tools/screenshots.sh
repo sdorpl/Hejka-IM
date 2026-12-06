@@ -366,7 +366,7 @@ $X key Escape
 sleep 1
 
 echo "Drugi klient: wersja programu, podpowiedź, dymek"
-python3 -I "$root/tools/xmpp-peer.py" "$port" ola ola hejka.test --message jan@hejka.test "Czesc, tu ola" 12 --stay 40 \
+python3 -I "$root/tools/xmpp-peer.py" "$port" ola ola hejka.test --message jan@hejka.test "Czesc, tu ola: https://example.org/hejka." 12 --stay 40 \
     >"$out/peer.log" 2>&1 &
 peer_pid=$!
 sleep 3
@@ -402,7 +402,34 @@ $X key ctrl+t
 $X type "ol"
 sleep 1
 shot 42-centrum-akcji
+$X key ctrl+t                    # następny tryb: „Szukaj”
+sleep 0.5
+shot 42b-centrum-szukaj
+$X key F3                        # „Wlepki” (pusto – podpowiedź)
+sleep 0.5
+shot 42c-centrum-wlepki-puste
 $X key Escape
+sleep 0.5
+click 200 255                    # pole wpisywania
+$X type "Dzien dobry"
+$X rclick $((WX + 200)) $((WY + 255))
+sleep 0.5
+shot 42d-menu-pola
+click 230 270                    # „Zapisz jako wlepkę”
+sleep 1
+grep -q '"Dzien dobry"' "$HEJKA_DATA_DIR/notes.json" || fail "wlepka nie trafiła do notes.json"
+click 200 255
+$X key ctrl+a
+$X key BackSpace
+$X key ctrl+t
+$X key F3
+sleep 0.5
+shot 42e-centrum-wlepki
+$X key Return                    # wkleja wlepkę do pola wpisywania
+sleep 0.5
+shot 42f-wlepka-wklejona
+$X key ctrl+a
+$X key BackSpace
 $X key ctrl+w
 sleep 1
 

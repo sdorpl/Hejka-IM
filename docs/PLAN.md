@@ -28,8 +28,9 @@ Oznaczenia: ✅ jest, ◐ częściowo, ☐ do zrobienia, ✖ pomijamy (powód w 
   JS w WebView, natywne `.so`/`.dll` z C ABI (bez Androida).
 - ✅ Zależności etapu 0 zatwierdzone 2026-12-06 („zacznij etap 0”, zestaw jak w AQQ-RS): `tauri` 2, `tauri-build`,
   `serde`, `serde_json`, `tokio`, `tokio-xmpp` 6, `xmpp-parsers`, `tokio-rustls`/`rustls-native-certs`/`ring`,
-  `sasl`, `base64`, `futures`, `chrono`, `tauri-plugin-notification`. Poza listą: `flate2` (paczki `.hjk`, decyzja
-  użytkownika 2026-12-06).
+  `sasl`, `base64`, `futures`, `chrono`, `tauri-plugin-notification`. Poza listą (decyzje użytkownika
+  2026-12-06): `flate2` (paczki `.hjk`), funkcja `tray-icon` Tauri (zasobnik), `tauri-plugin-opener` (adresy
+  w przeglądarce).
 - ☐ Grafiki interfejsu: Standard „2.6-modern” zawiera grafiki AQQ, których nie wolno rozpowszechniać. Przed
   pierwszym wydaniem trzeba je zastąpić własnymi albo wolnymi (np. zestaw ikon na zgodnej licencji).
 - ☐ Gadu-Gadu: wersja protokołu (GG 11 / nowy protokół) i źródła opisu, decyzja przed etapem 9.
@@ -142,7 +143,7 @@ Wzory: okno główne `frmMain`, okno rozmowy `frmSend`, `frmSetState`, `frmAdd`,
 - ✖ Tryby archiwum SMS / Transfery / YouTube / Dropbox / Linki, „Kompaktuj”, drukowanie – usługi i funkcje,
   których program nie ma; zapis do TXT/HTML – razem z oknem wyboru pliku (etap 6, przy przesyłaniu plików).
 
-## Etap 3 – konto, nowa rozmowa, powiadomienia ◐
+## Etap 3 – konto, nowa rozmowa, powiadomienia ✅
 
 `frmNewConv`, `frmAdvAccount` (zasób, priorytet, serwer, port, SRV), zmiana hasła (XEP-0077), `frmSSLCert`,
 zapamiętane opisy, zasobnik i dymki (`frmTray`, `frmInfoAlert`, `frmShortInfo`, `frmTooltip`), `frmFindDialog`,
@@ -166,8 +167,12 @@ ustawienia: Proxy, Bezpieczeństwo, Skróty klawiaturowe.
   „Okno powiadomienia”. Ustawienia → Powiadomienia.
 - ✅ Podpowiedź kontaktu (`frmTooltip`): warstwa po najechaniu – nazwa, adres, stan, opis, zasoby, autoryzacja.
 - ✅ Szukanie w rozmowie (`frmFindDialog`): `Ctrl+F`, `F3`/`Shift+F3`, całe wyrazy, wielkość liter, kierunek.
-- ☐ Zasobnik (`frmTray`) – wymaga funkcji `tray-icon` Tauri (nowe skrzynki `tray-icon`, `libappindicator`) –
-  decyzja użytkownika; `frmShortInfo` (krótka informacja) – razem z zasobnikiem.
+- ✅ Zasobnik (`frmTray`, tylko komputery; `app/src/tray.rs`): ikona z podpowiedzią stanu („Hejka IM – Połączony”),
+  lewy przycisk pokazuje albo chowa listę, menu: Pokaż/ukryj listę, Stan ▸, Zmień opis…, Zakończ. Program →
+  Zakończ. Ustawienia → Ogólne: „Zamknięcie okna listy chowa je do zasobnika” – **domyślnie wyłączone**
+  (odstępstwo od AQQ: nie każdy pulpit Linuksa pokazuje ikony w zasobniku, a schowane okno bez ikony byłoby nie do
+  przywrócenia). Brak zasobnika – komunikat, program działa bez niego. `frmShortInfo` (krótka informacja) –
+  zastąpiona dymkiem (`frmInfoAlert`).
 - ✖ Hasło profilu i blokada „Zabezpiecz”, skróty globalne całego systemu (`Ctrl+Shift+F1/L/F2/F12`) – kod
   osobny dla każdego systemu; autologowanie – „Łącz przy starcie” w koncie (od etapu 1).
 
@@ -195,9 +200,11 @@ ustawienia: Proxy, Bezpieczeństwo, Skróty klawiaturowe.
 - ◐ Ulubione pokoje zamiast widoku „Czaty” i edytora serwerów rozmów: okno „Ulubione pokoje rozmów” (393×431),
   lista w menu Pokoje rozmów, wejście po połączeniu, „Dodaj do ulubionych…” w menu pokoju; listę pokoi serwera
   pokazuje przeglądarka usług. Widok „Czaty” w oknie głównym – z kolejnym przeglądem okna głównego.
-- ◐ Centrum akcji (`frmFindAction`, `Ctrl+T` w oknie rozmów): tryb Kontakty; tryby Szukaj (wyszukiwarki)
-  i Wlepki – razem z otwieraniem adresów w przeglądarce (wtyczka `opener` – decyzja użytkownika, etap 7
-  „odnośniki”).
+- ✅ Centrum akcji (`frmFindAction`, warstwa 385×348 nad oknem rozmów): tryby F1 Kontakty, F2 Szukaj (Google,
+  Wikipedia, YouTube, Allegro, Ceneo; pusty tekst – strona główna), F3 Wlepki (Enter wkleja; menu Wklej, Wklej
+  i wyślij, Usuń, Usuń wszystko; `notes.json`, do 100 po 4096 znaków); `Ctrl+T` – następny tryb, ←/→ przy pustym
+  polu. Menu pola wpisywania: Wytnij, Kopiuj, Wklej, „Zapisz jako wlepkę”, „Znajdź w internecie”, „Wlepki…”.
+  Przybliżenie: bez sortowania listy kontaktów (kolejność jak na liście).
 - ☐ Wiadomość do własnego zasobu – wymaga obecności własnych zasobów (sesja pomija je od etapu 1); razem
   z wieloma kontami (etap 7).
 
@@ -243,6 +250,9 @@ ustawienia: Proxy, Bezpieczeństwo, Skróty klawiaturowe.
 (`frmAvatar`, `frmProfileAvatar`, vCard/PEP).
 
 ## Etap 7 – wiele kont, import/eksport, odnośniki ☐
+
+- ✅ (z etapu 4) Odnośniki w rozmowie: adresy `http(s)://` i `www.` klikalne, otwierane w przeglądarce systemu
+  (`tauri-plugin-opener`, tylko `http`/`https`, do 2048 znaków); końcowe znaki przestankowe poza odnośnikiem.
 
 Wiele kont naraz (od etapu 0 model ma zakładać wiele kont, żeby nie migrować jak w AQQ-RS), `frmImpExp`,
 `frmProgress`, `frmTaskManager`, powiązania `xmpp:`.

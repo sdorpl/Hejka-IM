@@ -1,7 +1,8 @@
 // Okno rozmów: szukanie w rozmowie (wzór frmFindDialog, 447×105; Ctrl+F, F3 – dalej,
 // Shift+F3 – wstecz; całe wyrazy, wielkość liter, kierunek) i centrum akcji (wzór frmFindAction,
-// 385×348; Ctrl+T – kontakty, Enter otwiera rozmowę). Obie jako warstwy nad oknem rozmów.
-// Korzysta z `view`, `current` i `notice` z chat.js.
+// 385×348; tryby F1 Kontakty, F2 Szukaj, F3 Wlepki; Ctrl+T – następny tryb). Obie jako warstwy
+// nad oknem rozmów.
+// Korzysta z `view`, `current`, `notice` i `sendMessage` z chat.js.
 "use strict";
 
 // ------------------------------------------------------------------ szukanie w rozmowie
@@ -91,30 +92,74 @@ function openFind() {
 
 // ------------------------------------------------------------------ centrum akcji
 
-const action = { list: [], picked: 0 };
+const MODES = ["Kontakty", "Szukaj", "Wlepki"];
+const MAX_NOTES = 100;
+const action = { mode: 0, list: [], picked: 0, engines: null, notes: null };
+const $$ = (sel) => [...document.querySelectorAll(sel)];
 
 async function refreshActions() {
-  const text = $("#action-text").value;
+  const text = $("#action-text")?.value ?? "";
   try {
-    action.list = await invoke("contacts_find", { text });
+    if (action.mode === 0) {
+      action.list = (await invoke("contacts_find", { text })).map((c) => ({ kind: "contact", c }));
+    } else if (action.mode === 1) {
+      action.engines ??= await invoke("web_engines");
+      action.list = action.engines.map((e, i) => ({ kind: "engine", i, e }));
+    } else {
+      action.notes ??= await invoke("notes_list");
+      const t = text.trim().toLowerCase();
+      action.list = action.notes.map((n, i) => ({ kind: "note", i, n }))
+        .filter((x) => !t || x.n.toLowerCase().includes(t));
+    }
   } catch (e) {
     return notice(e);
   }
-  action.picked = 0;
+  if (action.picked >= action.list.length) action.picked = 0;
   renderActions();
+}
+
+function actionItem(x) {
+  if (x.kind === "contact") {
+    const c = x.c;
+    return [h("span", { class: "status-dot", dataset: { status: c.availability } }), " ", c.name,
+      c.name !== c.jid ? h("span", { class: "dim" }, ` – ${c.jid}`) : null];
+  }
+  if (x.kind === "engine") return [h("b", {}, x.e.name), h("span", { class: "dim" }, ` – ${x.e.description}`)];
+  return [x.n.length > 200 ? `${x.n.slice(0, 200)}…` : x.n];
+}
+
+const PLACEHOLDERS = [
+  "Wpisz nazwę albo identyfikator kontaktu",
+  "Wpisz tekst i wybierz wyszukiwarkę",
+  "Filtruj wlepki",
+];
+
+function emptyText() {
+  if (action.mode === 0) return "Brak pasujących kontaktów";
+  if (action.notes && action.notes.length) return "Brak pasujących wlepek";
+  return "Brak wlepek. Zaznacz tekst w polu wpisywania i wybierz z jego menu „Zapisz jako wlepkę”.";
 }
 
 function renderActions() {
   const box = $("#action-list");
   if (!box) return;
-  box.replaceChildren(...action.list.map((c, i) => h("li", {
+  $("#actions .layer-title").textContent = `Centrum akcji - ${MODES[action.mode]}`;
+  $$("#action-modes button").forEach((b, i) => b.classList.toggle("active", i === action.mode));
+  $("#action-text").placeholder = PLACEHOLDERS[action.mode];
+  box.replaceChildren(...action.list.map((x, i) => h("li", {
     class: i === action.picked ? "picked" : null,
+    title: x.kind === "note" ? x.n : null,
     onclick: () => { action.picked = i; renderActions(); },
     ondblclick: () => runAction(i),
-  }, h("span", { class: "status-dot", dataset: { status: c.availability } }), " ", c.name,
-  c.name !== c.jid ? h("span", { class: "dim" }, ` – ${c.jid}`) : null)));
+    oncontextmenu: (ev) => {
+      ev.preventDefault();
+      action.picked = i;
+      renderActions();
+      noteMenu(ev.clientX, ev.clientY);
+    },
+  }, ...actionItem(x))));
   box.children[action.picked]?.scrollIntoView({ block: "nearest" });
-  if (!action.list.length) box.append(h("li", { class: "dim" }, "Brak pasujących kontaktów"));
+  if (!action.list.length) box.append(h("li", { class: "dim" }, emptyText()));
 }
 
 function closeActions() {
@@ -122,40 +167,141 @@ function closeActions() {
   $("#input").focus();
 }
 
-function runAction(i) {
-  const c = action.list[i];
-  if (!c) return;
-  closeActions();
-  invoke("chat_open", { account: c.account, jid: c.jid }).catch(notice);
+/** Wkleja tekst do pola wpisywania w miejscu kursora; `send` – od razu wysyła. */
+function pasteText(text, send) {
+  const input = $("#input");
+  const { selectionStart: a, selectionEnd: b, value } = input;
+  input.value = value.slice(0, a) + text + value.slice(b);
+  input.selectionStart = input.selectionEnd = a + text.length;
+  if (send) sendMessage();
 }
 
-function openActions() {
-  if ($("#actions")) return closeActions();
-  const input = h("input", { type: "text", id: "action-text", maxlength: 256, autocomplete: "off",
-    placeholder: "Wpisz nazwę albo identyfikator kontaktu" });
+function runAction(i, send = false) {
+  const x = action.list[i];
+  if (!x) return;
+  const text = $("#action-text").value;
+  closeActions();
+  if (x.kind === "contact") invoke("chat_open", { account: x.c.account, jid: x.c.jid }).catch(notice);
+  else if (x.kind === "engine") invoke("web_search", { engine: x.i, text }).catch(notice);
+  else pasteText(x.n, send);
+}
+
+async function saveNotes(notes) {
+  try {
+    action.notes = await invoke("notes_save", { notes });
+    return true;
+  } catch (e) {
+    notice(e);
+    return false;
+  }
+}
+
+async function deleteNote(all) {
+  const x = action.list[action.picked];
+  if (!action.notes || (!all && !x)) return;
+  if (all && !(await confirm("Wlepki", "Usunąć wszystkie wlepki?"))) return;
+  await saveNotes(all ? [] : action.notes.filter((_, i) => i !== x.i));
+  refreshActions();
+  $("#action-text")?.focus();
+}
+
+function noteMenu(x, y) {
+  if (action.mode !== 2 || !action.list.length) return;
+  Hejka.popup([
+    { label: "Wklej", bold: true, action: () => runAction(action.picked) },
+    { label: "Wklej i wyślij", action: () => runAction(action.picked, true) },
+    null,
+    { label: "Usuń", action: () => deleteNote(false) },
+    { label: "Usuń wszystko", action: () => deleteNote(true) },
+  ], x, y);
+}
+
+/** Dodaje wlepkę (menu pola wpisywania „Zapisz jako wlepkę”). */
+async function addNote(text) {
+  text = text.trim();
+  $("#input").focus();
+  if (!text) return;
+  try {
+    const notes = action.notes ?? await invoke("notes_list");
+    if (notes.includes(text)) return notice("Taka wlepka już jest.");
+    if (notes.length >= MAX_NOTES) return notice("Wlepek może być najwyżej 100 – usuń którąś w centrum akcji (Ctrl+T, F3).");
+    if (await saveNotes([...notes, text])) notice("Dodano wlepkę – wkleisz ją z centrum akcji (Ctrl+T, F3).");
+  } catch (e) {
+    notice(e);
+  }
+}
+
+function setMode(mode) {
+  action.mode = (mode + MODES.length) % MODES.length;
+  action.picked = 0;
+  refreshActions();
+}
+
+/** Otwiera centrum akcji w trybie `mode` (0–2) z tekstem `text`; przy otwartym – następny tryb. */
+function openActions(mode = 0, text = "") {
+  if ($("#actions")) {
+    setMode(action.mode + 1);
+    return;
+  }
+  action.mode = mode;
+  action.picked = 0;
+  const input = h("input", { type: "text", id: "action-text", maxlength: 1000, autocomplete: "off", value: text });
   const layer = h("div", { id: "actions", class: "layer", role: "dialog", "aria-label": "Centrum akcji" },
-    h("div", { class: "layer-title" }, "Centrum akcji - Kontakty"),
+    h("div", { class: "layer-title" }),
+    h("div", { id: "action-modes" }, MODES.map((m, i) =>
+      h("button", { type: "button", title: `F${i + 1}`, onclick: () => { setMode(i); input.focus(); } }, m))),
     h("ul", { id: "action-list", class: "list" }),
     h("div", { class: "row" }, input, h("button", { type: "button", class: "button", onclick: closeActions }, "Anuluj")));
-  input.addEventListener("input", refreshActions);
-  input.addEventListener("keydown", (ev) => {
-    if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
-      ev.preventDefault();
-      const n = action.list.length;
+  input.addEventListener("input", () => { if (action.mode !== 1) refreshActions(); });
+  // Klawisze warstwy nie trafiają do okna (F3 nie szuka dalej w rozmowie).
+  layer.addEventListener("keydown", (ev) => {
+    const n = action.list.length;
+    const fn = /^F([1-3])$/.exec(ev.key);
+    if (fn) {
+      setMode(Number(fn[1]) - 1);
+    } else if (ev.ctrlKey && ev.key.toLowerCase() === "t") {
+      setMode(action.mode + 1);
+    } else if ((ev.key === "ArrowLeft" || ev.key === "ArrowRight") && !input.value) {
+      setMode(action.mode + (ev.key === "ArrowRight" ? 1 : -1));
+    } else if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
       if (n) action.picked = (action.picked + (ev.key === "ArrowDown" ? 1 : -1) + n) % n;
       renderActions();
     } else if (ev.key === "Enter") {
-      ev.preventDefault();
       runAction(action.picked);
     } else if (ev.key === "Escape") {
-      ev.stopPropagation();
       closeActions();
+    } else if (ev.key === "Delete" && action.mode === 2 && !input.value) {
+      deleteNote(false);
+    } else {
+      return;
     }
+    ev.preventDefault();
+    ev.stopPropagation();
   });
   document.body.append(layer);
   input.focus();
+  input.select();
   refreshActions();
 }
+
+// Menu pola wpisywania: edycja, wlepki i wyszukiwanie zaznaczonego tekstu.
+$("#input").addEventListener("contextmenu", (ev) => {
+  ev.preventDefault();
+  const input = $("#input");
+  const sel = input.value.slice(input.selectionStart, input.selectionEnd);
+  const text = (sel || input.value).trim();
+  const edit = (cmd) => () => { input.focus(); document.execCommand(cmd); };
+  Hejka.popup([
+    { label: "Wytnij", disabled: !sel, action: edit("cut") },
+    { label: "Kopiuj", disabled: !sel, action: edit("copy") },
+    { label: "Wklej", action: () => navigator.clipboard.readText()
+      .then((t) => { input.focus(); pasteText(t, false); }).catch(() => {}) },
+    null,
+    { label: "Zapisz jako wlepkę", disabled: !text, action: () => addNote(text) },
+    { label: "Znajdź w internecie", disabled: !text, action: () => openActions(1, text) },
+    { label: "Wlepki…", action: () => openActions(2) },
+  ], ev.clientX, ev.clientY);
+});
 
 document.addEventListener("keydown", (ev) => {
   const k = ev.key.toLowerCase();

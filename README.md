@@ -9,7 +9,8 @@ Stan prac i kolejność etapów: `docs/PLAN.md`; ustalenia o zachowaniu okien: `
 ## Budowa
 
 Wymagania (Linux): Rust ≥ 1.88, WebKitGTK 4.1 i biblioteki Tauri 2 (`libwebkit2gtk-4.1-dev`, `libgtk-3-dev`,
-`librsvg2-dev`), opcjonalnie `tauri-cli` (`cargo install tauri-cli`).
+`librsvg2-dev`, do ikony w zasobniku `libayatana-appindicator3-dev`), opcjonalnie `tauri-cli`
+(`cargo install tauri-cli`).
 
 ```bash
 cargo build --release -p hejka-app     # program: target/release/hejka-im
@@ -50,8 +51,9 @@ tools/screenshots.sh target/debug/hejka-im
 ## Dane użytkownika
 
 Ustawienia i konta są w katalogu danych systemu (Linux: `~/.local/share/hejka-im/`). Pliki to `settings.json`,
-`accounts.json` i `secrets.json`. Ostatni zawiera hasła kont i proxy i jest czytelny tylko dla właściciela. Zmienna
-`HEJKA_DATA_DIR` (ścieżka bezwzględna) wskazuje inny katalog, co służy do testów. Dodatki leżą w `addons/`
+`accounts.json`, `notes.json` (wlepki centrum akcji) i `secrets.json`. Ostatni zawiera hasła kont i proxy i jest
+czytelny tylko dla właściciela. Zmienna `HEJKA_DATA_DIR` (ścieżka bezwzględna) wskazuje inny katalog, co służy
+do testów. Dodatki leżą w `addons/`
 (`skins/`, `emoticons/`, `sounds/`). Paczkę `.hjk` instaluje się z menu Program → „Zainstaluj dodatek z pliku…”,
 upuszczając ją na okno albo podając przy uruchomieniu (`hejka-im paczka.hjk`). Uszkodzony plik jest odkładany
 obok jako `*.uszkodzony-N`, a program startuje z wartościami domyślnymi.

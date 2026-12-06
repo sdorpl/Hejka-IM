@@ -78,6 +78,7 @@ pub struct SettingsPatch {
     pub notify: Option<NotifySettings>,
     pub marks: Option<ContactMarks>,
     pub favorite_rooms: Option<Vec<FavoriteRoom>>,
+    pub hide_on_close: Option<bool>,
 }
 
 /// Informacje o programie dla okna „O programie” i nagłówka.
@@ -188,6 +189,9 @@ impl AppState {
         }
         if let Some(v) = patch.favorite_rooms {
             next.favorite_rooms = v;
+        }
+        if let Some(v) = patch.hide_on_close {
+            next.hide_on_close = v;
         }
         // Listy z okna – te same limity co dla pliku.
         next.sanitize();

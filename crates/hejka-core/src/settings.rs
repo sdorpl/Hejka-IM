@@ -57,6 +57,8 @@ pub struct Settings {
     pub marks: ContactMarks,
     /// Ulubione pokoje rozmów (widok „Czaty”).
     pub favorite_rooms: Vec<FavoriteRoom>,
+    /// Zamknięcie okna listy chowa je do zasobnika (domyślnie nie: nie każdy pulpit pokazuje ikony).
+    pub hide_on_close: bool,
     pub main_window: WindowGeometry,
 }
 
@@ -335,6 +337,7 @@ impl Default for Settings {
             notify: NotifySettings::default(),
             marks: ContactMarks::default(),
             favorite_rooms: Vec::new(),
+            hide_on_close: false,
             main_window: WindowGeometry::default(),
         }
     }

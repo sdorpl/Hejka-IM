@@ -247,22 +247,55 @@ const Hejka = (() => {
   const isUrl = (word) => /^(https?:\/\/|www\.|xmpp:)/i.test(word);
   const boundary = (ch) => ch === undefined || /[\s.,!?;:)(\]"'«»„”-]/.test(ch);
 
-  /** Tekst z emotkami jako fragment DOM; `where` – "chat" albo "descriptions". */
+  /** Odnośnik otwierany w przeglądarce systemu (adres sprawdza też rdzeń: tylko http/https). */
+  function linkNode(word) {
+    const url = /^www\./i.test(word) ? `http://${word}` : word;
+    return h("a", { href: "#", class: "link", title: url,
+      onclick: (ev) => { ev.preventDefault(); invoke("open_url", { url }).catch(notice); } }, word);
+  }
+
+  /** Dzieli słowo-adres na adres i końcowe znaki przestankowe („(www.x.pl).” → „www.x.pl”, „).”). */
+  function splitUrl(word) {
+    const m = /^(.*?)([.,!?;:)\]"'»”]*)$/.exec(word);
+    return [m[1], m[2]];
+  }
+
+  /**
+   * Tekst z emotkami (i w rozmowie – z odnośnikami) jako fragment DOM; `where` – "chat" albo
+   * "descriptions". Tekst trafia wyłącznie do węzłów tekstowych.
+   */
   function withEmoticons(text, where) {
     const frag = document.createDocumentFragment();
     const e = emots;
     const on = e && (where === "chat" ? e.in_chat : e.in_descriptions) && e.codes.length;
-    if (!on) {
+    const links = where === "chat";
+    if (!on && !links) {
       frag.append(text);
       return frag;
     }
     let buf = "";
-    // Słowa (z odstępami); adresy zostają bez zmian.
-    for (const part of text.split(/(\s+)/)) {
-      if (!part || /^\s+$/.test(part) || isUrl(part)) {
-        buf += part;
+    // Słowa (z odstępami); adresy – bez emotek, w rozmowie jako odnośniki.
+    for (const raw of text.split(/(\s+)/)) {
+      if (!raw || /^\s+$/.test(raw)) {
+        buf += raw;
         continue;
       }
+      const lead = /^[(\["'«„]*/.exec(raw)[0];
+      if (isUrl(raw.slice(lead.length))) {
+        const [url, tail] = splitUrl(raw.slice(lead.length));
+        if (links && /^(https?:\/\/|www\.)\S/i.test(url)) {
+          frag.append(buf + lead, linkNode(url));
+          buf = tail;
+        } else {
+          buf += raw;
+        }
+        continue;
+      }
+      if (!on) {
+        buf += raw;
+        continue;
+      }
+      const part = raw;
       let i = 0;
       while (i < part.length) {
         let hit = null;
