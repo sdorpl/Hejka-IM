@@ -67,3 +67,9 @@ decyzje własne, okno po oknie. Stan funkcji – `docs/PLAN.md`.
 - Wizytówka kontaktu – tylko do odczytu („Zamknij”); własna – „OK” zapisuje na serwerze i zamyka okno po
   potwierdzeniu. Przy kilku kontach wybór konta własnej wizytówki w nagłówku okna.
 - Brak wizytówki na serwerze (błąd „item-not-found”) – puste pola bez komunikatu.
+
+## Lista zablokowanych (wzór: `frmBlocked`)
+
+- Zamiast list prywatności wzoru (XEP-0016, wycofywane z serwerów) blokowanie robi lista zablokowanych
+  XEP-0191. Można zablokować konto (`nazwa@serwer`) albo cały serwer (sama domena).
+- Zmiany w oknie są zbierane i wysyłane dopiero po „OK” (jak we wzorze); „Anuluj” i Esc je porzucają.

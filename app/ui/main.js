@@ -255,8 +255,21 @@ function contactMenu(c, g, x, y) {
       { label: "Cofnij autoryzację", action: () => invoke("auth_answer", { account: c.account, jid: c.jid, grant: false, addBack: false }).catch(err) },
     ] },
     null,
+    isBlocked(c)
+      ? { label: "Odblokuj", action: () => invoke("blocked_set", { account: c.account, jids: [c.jid], block: false }).catch(err) }
+      : { label: "Zablokuj", action: () => blockContact(c) },
     { label: "Usuń", action: () => removeContact(c, g) },
   ].filter((i) => i !== undefined), x, y);
+}
+
+function isBlocked(c) {
+  const list = (view.overview.blocked || {})[c.account] || [];
+  return list.includes(c.jid);
+}
+
+async function blockContact(c) {
+  if (!await confirm("Zablokuj", `Czy na pewno zablokować ${c.name}? Nie będziesz otrzymywać od niego wiadomości ani stanów.`)) return;
+  invoke("blocked_set", { account: c.account, jids: [c.jid], block: true }).catch(err);
 }
 
 function copy(text) {
@@ -635,6 +648,7 @@ const actions = {
     if (!a) return notice("Najpierw dodaj konto Jabber.");
     invoke("open_vcard", { account: a.id, jid: null }).catch(err);
   },
+  blocked: () => invoke("open_blocked").catch(err),
   console: () => invoke("open_console").catch(err),
   archive: () => invoke("open_archive", { account: null, jid: null }).catch(err),
   seek: () => openSeek($("#seek-input").value),
@@ -693,6 +707,7 @@ $("#account-form").addEventListener("submit", async (ev) => {
 listen("roster-changed", refreshRoster);
 listen("accounts-changed", () => { refreshAll(); });
 listen("auth-request", refreshOverview);
+listen("blocklist-changed", refreshOverview);
 listen("notice", notice);
 listen("settings-changed", refreshAll);
 

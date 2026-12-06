@@ -306,6 +306,7 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
                 let _ = app.emit("notice", "Wizytówka została zapisana na serwerze.");
                 app.emit_to("vcard", "vcard-saved", account)
             }
+            Ui::BlocklistChanged { account } => app.emit("blocklist-changed", account),
             Ui::Xml {
                 account,
                 incoming,
@@ -436,6 +437,8 @@ pub struct Overview {
     status: String,
     groups: Vec<String>,
     auth_requests: Vec<AuthPayload>,
+    /// Zablokowani według konta.
+    blocked: BTreeMap<u32, Vec<String>>,
 }
 
 #[tauri::command]
@@ -466,6 +469,11 @@ pub fn overview(state: State<'_, AppState>, net: State<'_, Net>) -> Overview {
         own: model.own.0,
         status: model.own.1.clone(),
         groups,
+        blocked: model
+            .blocked
+            .iter()
+            .map(|(a, l)| (a.0, l.iter().cloned().collect()))
+            .collect(),
         auth_requests: model
             .auth_requests
             .iter()
@@ -1155,4 +1163,85 @@ pub fn vcard_publish(
     let mut card = card;
     card.clean();
     net.send(account, Command::PublishVCard(Box::new(card)))
+}
+
+// ---------------------------------------------------------------- zablokowani
+
+/// Adres do zablokowania: konto (`nazwa@serwer`) albo cały serwer (domena).
+fn block_target(jid: &str) -> Result<String, String> {
+    let jid = jid.trim();
+    if jid.contains('@') {
+        bare_jid(jid)
+    } else {
+        hejka_core::jid::normalize_domain(jid).map_err(|e| e.to_string())
+    }
+}
+
+#[tauri::command]
+pub fn blocked_list(
+    state: State<'_, AppState>,
+    net: State<'_, Net>,
+    account: u32,
+) -> Result<Vec<String>, String> {
+    let account = account_id(&state, account)?;
+    Ok(net
+        .model()
+        .blocked
+        .get(&account)
+        .map(|l| l.iter().cloned().collect())
+        .unwrap_or_default())
+}
+
+/// Zablokowanie albo odblokowanie adresów; wynik przychodzi jako zmiana listy od serwera.
+#[tauri::command]
+pub fn blocked_set(
+    state: State<'_, AppState>,
+    net: State<'_, Net>,
+    account: u32,
+    jids: Vec<String>,
+    block: bool,
+) -> Result<(), String> {
+    let account = account_id(&state, account)?;
+    if jids.is_empty() || jids.len() > 1000 {
+        return Err("Podaj od 1 do 1000 adresów".into());
+    }
+    let jids = jids
+        .iter()
+        .map(|j| block_target(j))
+        .collect::<Result<Vec<_>, _>>()?;
+    net.send(account, Command::SetBlocked { jids, block })
+}
+
+/// Okno „Lista zablokowanych kontaktów” (393×306 jak we wzorze).
+#[tauri::command]
+pub async fn open_blocked(app: AppHandle) -> Result<(), String> {
+    if let Some(w) = app.get_webview_window("blocked") {
+        let _ = w.show();
+        let _ = w.set_focus();
+        return Ok(());
+    }
+    WebviewWindowBuilder::new(&app, "blocked", WebviewUrl::App("blocked.html".into()))
+        .title("Lista zablokowanych kontaktów")
+        .inner_size(393.0, 306.0)
+        .min_inner_size(330.0, 240.0)
+        .build()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod block_tests {
+    use super::*;
+
+    #[test]
+    fn block_targets_are_checked() {
+        assert_eq!(block_target(" spam@x.pl ").unwrap(), "spam@x.pl");
+        assert_eq!(
+            block_target("Spam.Example.ORG").unwrap(),
+            "spam.example.org"
+        );
+        assert!(block_target("").is_err());
+        assert!(block_target("a@").is_err());
+        assert!(block_target("zła domena").is_err());
+    }
 }

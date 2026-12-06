@@ -194,4 +194,26 @@ click 60 35                      # ponownie „Moja wizytówka” – pobrana z 
 wait_window "Wizytówka"
 sleep 1
 shot 14-wizytowka-zapisana
+$X key Escape
+sleep 1
+
+echo "Zablokowani"
+wait_window "Hejka IM"
+click 104 12                     # menu Kontakty
+shot 15-menu-kontakty
+click 130 194                    # „Lista zablokowanych”
+wait_window "Lista zablokowanych"
+shot 16-zablokowani
+click 350 20                     # „Dodaj”
+$X type "spam@x.pl"
+$X key Return
+sleep 0.5
+click 287 285
+sleep 1
+xwininfo -root -tree | grep -q '"Lista zablokowanych' && fail "lista zablokowanych nie zapisana"
+wait_window "Hejka IM"
+click 104 12
+click 130 194
+wait_window "Lista zablokowanych"
+shot 17-zablokowani-zapisani
 echo "OK"

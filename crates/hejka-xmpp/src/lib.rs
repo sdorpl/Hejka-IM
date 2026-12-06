@@ -145,6 +145,10 @@ pub enum Command {
     RequestVCard { jid: Option<String> },
     /// Zapis własnej wizytówki (pola są oczyszczane przed wysłaniem).
     PublishVCard(Box<VCard>),
+    /// Pobranie listy zablokowanych (XEP-0191).
+    RequestBlocklist,
+    /// Zablokowanie (`block`) albo odblokowanie adresów.
+    SetBlocked { jids: Vec<String>, block: bool },
     /// Zakończenie połączenia.
     Disconnect,
 }
@@ -200,6 +204,14 @@ pub enum Event {
     },
     /// Serwer zapisał własną wizytówkę.
     VCardSaved,
+    /// Lista zablokowanych.
+    Blocklist(Vec<String>),
+    /// Zmiana listy zablokowanych przysłana przez serwer; `all` – odblokowano wszystkich.
+    BlocklistChanged {
+        blocked: Vec<String>,
+        unblocked: Vec<String>,
+        all: bool,
+    },
     /// Błąd, który nie kończy połączenia.
     Error(String),
     /// Połączenie zakończone (na polecenie albo po [`Event::AuthFailed`]).

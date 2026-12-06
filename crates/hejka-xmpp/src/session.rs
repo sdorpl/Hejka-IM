@@ -20,6 +20,8 @@ use tokio_xmpp::parsers::stanza_error::{DefinedCondition, ErrorType, StanzaError
 use tokio_xmpp::parsers::vcard::VCardQuery;
 use tokio_xmpp::stanzastream::{Event as StreamEvent, StanzaStream, StreamEvent as Connectivity};
 
+mod blocking;
+
 use crate::connect::{Link, Status};
 use crate::console;
 use crate::vcard;
@@ -32,6 +34,9 @@ enum Pending {
     /// Wizytówka; `None` – własna.
     VCard(Option<BareJid>),
     VCardSet,
+    /// Lista zablokowanych; `true` – pobrana sama po zalogowaniu (błąd bez komunikatu).
+    Blocklist(bool),
+    BlockSet,
 }
 
 /// Najwięcej zapytań IQ czekających naraz (ochrona przed rozrostem przy cichym serwerze).
@@ -139,7 +144,14 @@ pub(crate) async fn run(
                 Some(Command::SetConsole(on)) => s.console = on,
                 Some(Command::RequestVCard { jid }) if s.online => s.request_vcard(jid.as_deref()).await,
                 Some(Command::PublishVCard(card)) if s.online => s.publish_vcard(*card).await,
-                Some(Command::RequestVCard { .. } | Command::PublishVCard(_)) => {
+                Some(Command::RequestBlocklist) if s.online => s.request_blocklist(false).await,
+                Some(Command::SetBlocked { jids, block }) if s.online => s.set_blocked(&jids, block).await,
+                Some(
+                    Command::RequestVCard { .. }
+                    | Command::PublishVCard(_)
+                    | Command::RequestBlocklist
+                    | Command::SetBlocked { .. },
+                ) => {
                     s.emit(Event::Error("Brak połączenia z serwerem".into()));
                 }
                 Some(Command::SendRaw(xml)) => match console::parse_raw(&xml) {
@@ -417,6 +429,8 @@ impl Session {
                     });
                 }
                 Some(Pending::VCardSet) => self.emit(Event::VCardSaved),
+                Some(Pending::Blocklist(_)) => self.blocklist_result(payload),
+                Some(Pending::BlockSet) => {}
                 Some(Pending::Roster) => {
                     let list = match payload.map(Roster::try_from) {
                         None => Ok(Vec::new()),
@@ -431,6 +445,7 @@ impl Session {
                     }
                     // Obecność dopiero po liście: serwer odsyła wtedy stany kontaktów.
                     self.send_presence().await;
+                    self.request_blocklist(true).await;
                 }
                 Some(Pending::RosterSet) | None => {}
             },
@@ -456,6 +471,13 @@ impl Session {
                 Some(Pending::VCardSet) => {
                     self.emit(Event::Error("Serwer nie zapisał wizytówki".into()))
                 }
+                Some(Pending::Blocklist(true)) => {}
+                Some(Pending::Blocklist(false)) => self.emit(Event::Error(
+                    "Serwer nie obsługuje listy zablokowanych".into(),
+                )),
+                Some(Pending::BlockSet) => self.emit(Event::Error(
+                    "Serwer nie zmienił listy zablokowanych".into(),
+                )),
                 Some(Pending::RosterSet) | None => {}
             },
             Iq::Set {
@@ -480,6 +502,19 @@ impl Session {
                                 .await
                         }
                     }
+                } else if own && let Some(ok) = self.blocklist_push(&payload) {
+                    if ok {
+                        self.send(Iq::Result {
+                            from: None,
+                            to: from,
+                            id,
+                            payload: None,
+                        })
+                        .await;
+                    }
+                } else if own && payload.ns() == ns::BLOCKING {
+                    self.reply_error(from, id, DefinedCondition::BadRequest)
+                        .await;
                 } else {
                     self.reply_error(from, id, DefinedCondition::ServiceUnavailable)
                         .await;

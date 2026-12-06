@@ -19,6 +19,7 @@ use tokio::task::AbortHandle;
 use tokio_xmpp::jid::{BareJid, FullJid, Jid};
 use tokio_xmpp::minidom::Element;
 use tokio_xmpp::parsers::bind::{BindFeature, BindQuery, BindResponse};
+use tokio_xmpp::parsers::blocking::{Block, BlocklistResult, Unblock};
 use tokio_xmpp::parsers::iq::Iq;
 use tokio_xmpp::parsers::message::Message;
 use tokio_xmpp::parsers::ns;
@@ -38,6 +39,8 @@ struct Shared {
     rosters: HashMap<String, Vec<Item>>,
     /// Wizytówki (vcard-temp) według adresu bez zasobu.
     vcards: HashMap<String, Element>,
+    /// Listy zablokowanych (XEP-0191) według nazwy użytkownika.
+    blocked: HashMap<String, Vec<Jid>>,
     sessions: HashMap<FullJid, SessionInfo>,
     tasks: Vec<AbortHandle>,
 }
@@ -376,6 +379,16 @@ fn handle(shared: &Mutex<Shared>, me: &FullJid, el: Element) -> Option<Element> 
         let to = m.to.clone()?;
         m.from = Some(Jid::from(me.clone()));
         let st = lock(shared);
+        // Adresat zablokował nadawcę – wiadomość przepada.
+        let target = to.node().map(|n| n.as_str().to_owned()).unwrap_or_default();
+        let me_bare = Jid::from(me.to_bare());
+        if st
+            .blocked
+            .get(&target)
+            .is_some_and(|l| l.contains(&me_bare) || l.iter().any(|j| j.as_str() == me.as_str()))
+        {
+            return None;
+        }
         for (jid, s) in &st.sessions {
             let hit = match to.try_as_full() {
                 Ok(full) => jid == full,
@@ -425,6 +438,58 @@ fn handle_iq(shared: &Mutex<Shared>, me: &FullJid, iq: Iq) -> Option<Element> {
                     payload: None,
                 }),
             });
+        }
+        Iq::Get {
+            to, id, payload, ..
+        } if payload.is("blocklist", ns::BLOCKING) && to_server(to) => {
+            let local = me.node().map(|l| l.as_str().to_owned()).unwrap_or_default();
+            let items = lock(shared)
+                .blocked
+                .get(&local)
+                .cloned()
+                .unwrap_or_default();
+            return Some(Element::from(Iq::from_result(
+                id.clone(),
+                Some(BlocklistResult { items }),
+            )));
+        }
+        Iq::Set {
+            to, id, payload, ..
+        } if (payload.is("block", ns::BLOCKING) || payload.is("unblock", ns::BLOCKING))
+            && to_server(to) =>
+        {
+            let local = me.node().map(|l| l.as_str().to_owned()).unwrap_or_default();
+            {
+                let mut st = lock(shared);
+                let list = st.blocked.entry(local).or_default();
+                if let Ok(b) = Block::try_from(payload.clone()) {
+                    for j in b.items {
+                        if !list.contains(&j) {
+                            list.push(j);
+                        }
+                    }
+                } else if let Ok(u) = Unblock::try_from(payload.clone()) {
+                    if u.items.is_empty() {
+                        list.clear();
+                    } else {
+                        list.retain(|j| !u.items.contains(j));
+                    }
+                }
+            }
+            // Zmiana do wszystkich sesji konta (XEP-0191 §3.3).
+            let push = Iq::Set {
+                from: None,
+                to: None,
+                id: "block-push".into(),
+                payload: payload.clone(),
+            };
+            deliver(shared, &me.to_bare(), Element::from(push));
+            return Some(Element::from(Iq::Result {
+                from: None,
+                to: Some(me.clone().into()),
+                id: id.clone(),
+                payload: None,
+            }));
         }
         Iq::Set {
             to, id, payload, ..

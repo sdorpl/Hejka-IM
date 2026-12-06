@@ -5,7 +5,7 @@
 //! Grupa „Spoza listy” dla nadawców spoza listy kontaktów – na podstawie AQQ-RS
 //! (`app/src/net.rs`, `STRANGERS`), MIT.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use hejka_core::account::AccountId;
 use hejka_core::contact::{Availability, ChatState, Contact, Subscription};
@@ -96,6 +96,10 @@ pub enum Ui {
     VCardSaved {
         account: u32,
     },
+    /// Zmieniła się lista zablokowanych konta.
+    BlocklistChanged {
+        account: u32,
+    },
     /// Strofa dla konsoli XML (hasła zamaskowane przez `hejka-xmpp`).
     Xml {
         account: u32,
@@ -112,6 +116,8 @@ pub struct Model {
     pub own: (Availability, String),
     pub chats: Vec<Conversation>,
     pub auth_requests: VecDeque<(AccountId, String)>,
+    /// Lista zablokowanych każdego konta (XEP-0191).
+    pub blocked: BTreeMap<AccountId, BTreeSet<String>>,
     next_line: u64,
 }
 
@@ -153,6 +159,7 @@ impl Model {
         self.conn.remove(&account);
         self.chats.retain(|c| c.account != account.0);
         self.auth_requests.retain(|(a, _)| *a != account);
+        self.blocked.remove(&account);
     }
 
     pub fn mark_read(&mut self, account: AccountId, jid: &str) {
@@ -366,6 +373,25 @@ impl Model {
                 card,
             }),
             Event::VCardSaved => ui.push(Ui::VCardSaved { account: account.0 }),
+            Event::Blocklist(list) => {
+                self.blocked.insert(account, list.into_iter().collect());
+                ui.push(Ui::BlocklistChanged { account: account.0 });
+            }
+            Event::BlocklistChanged {
+                blocked,
+                unblocked,
+                all,
+            } => {
+                let set = self.blocked.entry(account).or_default();
+                if all {
+                    set.clear();
+                }
+                for j in unblocked {
+                    set.remove(&j);
+                }
+                set.extend(blocked);
+                ui.push(Ui::BlocklistChanged { account: account.0 });
+            }
             Event::Xml { incoming, xml } => ui.push(Ui::Xml {
                 account: account.0,
                 incoming,
@@ -399,6 +425,39 @@ mod tests {
             Subscription::Both,
             false,
         )
+    }
+
+    #[test]
+    fn blocklist_is_tracked_per_account() {
+        let mut m = Model::default();
+        m.apply(
+            A,
+            Event::Blocklist(vec!["a@x.pl".into(), "b@x.pl".into()]),
+            0,
+        );
+        m.apply(
+            A,
+            Event::BlocklistChanged {
+                blocked: vec!["c@x.pl".into()],
+                unblocked: vec!["a@x.pl".into()],
+                all: false,
+            },
+            0,
+        );
+        let list: Vec<_> = m.blocked[&A].iter().cloned().collect();
+        assert_eq!(list, ["b@x.pl", "c@x.pl"]);
+        m.apply(
+            A,
+            Event::BlocklistChanged {
+                blocked: vec![],
+                unblocked: vec![],
+                all: true,
+            },
+            0,
+        );
+        assert!(m.blocked[&A].is_empty());
+        m.forget_account(A);
+        assert!(!m.blocked.contains_key(&A));
     }
 
     #[test]

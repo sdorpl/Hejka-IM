@@ -526,3 +526,66 @@ async fn vcards_are_fetched_and_published() {
     assert_eq!(jid.as_deref(), Some("ola@hejka.test"));
     assert_eq!(*card, mine);
 }
+
+#[tokio::test]
+async fn blocklist_blocks_and_pushes_changes() {
+    let server = server().await;
+    let (jan, mut jan_rx) = login(&server, "jan", "tajne").await;
+    let (ola, mut ola_rx) = login(&server, "ola", "haslo").await;
+    jan.send(Command::RequestBlocklist);
+    wait_for(
+        &mut jan_rx,
+        "pusta lista",
+        |e| matches!(e, Event::Blocklist(l) if l.is_empty()),
+    )
+    .await;
+    jan.send(Command::SetBlocked {
+        jids: vec!["ola@hejka.test".into()],
+        block: true,
+    });
+    wait_for(
+        &mut jan_rx,
+        "zmiana",
+        |e| matches!(e, Event::BlocklistChanged { blocked, .. } if blocked == &["ola@hejka.test"]),
+    )
+    .await;
+    ola.send(Command::SendMessage {
+        to: "jan@hejka.test".into(),
+        body: "zablokowana".into(),
+    });
+    jan.send(Command::SetBlocked {
+        jids: vec!["ola@hejka.test".into()],
+        block: false,
+    });
+    wait_for(
+        &mut jan_rx,
+        "odblokowanie",
+        |e| matches!(e, Event::BlocklistChanged { unblocked, .. } if !unblocked.is_empty()),
+    )
+    .await;
+    ola.send(Command::SendMessage {
+        to: "jan@hejka.test".into(),
+        body: "po odblokowaniu".into(),
+    });
+    let Event::Message { body, .. } = wait_for(&mut jan_rx, "wiadomość", |e| {
+        matches!(e, Event::Message { .. })
+    })
+    .await
+    else {
+        unreachable!()
+    };
+    assert_eq!(body, "po odblokowaniu");
+    // Błędny adres i puste odblokowanie (= wszyscy) nie są wysyłane.
+    jan.send(Command::SetBlocked {
+        jids: vec!["@@".into()],
+        block: true,
+    });
+    wait_for(&mut jan_rx, "błąd", |e| matches!(e, Event::Error(_))).await;
+    jan.send(Command::SetBlocked {
+        jids: vec![],
+        block: false,
+    });
+    jan.send(Command::RequestBlocklist);
+    wait_for(&mut jan_rx, "lista", |e| matches!(e, Event::Blocklist(_))).await;
+    drop(ola_rx.try_recv());
+}

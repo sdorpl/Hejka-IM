@@ -118,6 +118,10 @@ Wzory: okno główne `frmMain`, okno rozmowy `frmSend`, `frmSetState`, `frmAdd`,
   program nie zna, np. zdjęcie, zostają), kontaktu – podgląd (menu kontaktu → Wizytówka); zakładki Ogólne,
   Dom i praca, Opis; „Pobierz dane z serwera”. Pola oczyszczane i przycinane po obu stronach. Odpowiedzi IQ
   przyjmowane tylko od adresata zapytania (wszystkie zapytania, także lista kontaktów).
+- ✅ Lista zablokowanych (XEP-0191): okno „Lista zablokowanych kontaktów” (Kontakty → Lista zablokowanych;
+  Dodaj/Usuń, „OK” wysyła zmiany), „Zablokuj”/„Odblokuj” w menu kontaktu; lista pobierana po zalogowaniu
+  (bez komunikatu, gdy serwer jej nie obsługuje), zmiany od serwera (także z innych zasobów) od razu w oknach.
+  Puste „odblokuj” (= wszyscy) nie jest wysyłane.
 - ✖ Tryby archiwum SMS / Transfery / YouTube / Dropbox / Linki, „Kompaktuj”, drukowanie – usługi i funkcje,
   których program nie ma; zapis do TXT/HTML – razem z oknem wyboru pliku (etap 6, przy przesyłaniu plików).
 
