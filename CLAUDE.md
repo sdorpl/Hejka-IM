@@ -43,6 +43,10 @@ Licencja: **GPL-3.0** (`LICENSE`). Język pracy z użytkownikiem, dokumentacji, 
   udokumentowany format skórek, prosty do tworzenia przez społeczność (HTML/CSS + opis).
 - **Wtyczki:** format DLL AQQ **nie jest wymagany**; wtyczki mają działać na każdej platformie (także Android) –
   model (np. WASM, skrypty) to otwarta decyzja użytkownika w PLAN; do tego czasu rdzeń z myślą o punktach rozszerzeń.
+- **Bez nazw z oryginalnego AQQ.** W kodzie, UI, nazwach plików, identyfikatorach, kluczach ustawień i formatach
+  (skórki, wtyczki, archiwum) nie używamy nazw z AQQ: nazwy marki („AQQ”), nazw formularzy (`frmMain`, `frmSend`…),
+  stałych i usług SDK (`AQQ_*`), sekcji kompozycji, nazw procedur z dekompilacji. Nadajemy własne, opisowe nazwy.
+  W dokumentacji nazwa z AQQ może wystąpić tylko jako odwołanie do wzoru (np. „okno rozmowy – wzór `frmSend`”).
 - **Grafiki i teksty AQQ** (bez licencji na rozpowszechnianie) – wzór do analizy, nie do repo GPL; zasoby w repo –
   własne albo na zgodnej licencji, ze źródłem.
 
