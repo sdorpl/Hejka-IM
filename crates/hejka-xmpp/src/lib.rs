@@ -10,6 +10,7 @@ pub mod console;
 mod session;
 #[cfg(feature = "testserver")]
 pub mod testserver;
+mod vcard;
 
 use std::fmt;
 use std::net::IpAddr;
@@ -18,6 +19,7 @@ use std::time::Duration;
 use hejka_core::account::Secret;
 use hejka_core::contact::{Availability, ChatState, Contact};
 use hejka_core::jid;
+use hejka_core::vcard::VCard;
 use tokio::sync::mpsc;
 
 /// Domyślny port XMPP klient–serwer.
@@ -139,6 +141,10 @@ pub enum Command {
     SetConsole(bool),
     /// Strofa wpisana w konsoli (sprawdzana: [`console::parse_raw`]).
     SendRaw(String),
+    /// Pobranie wizytówki; `None` – własnej.
+    RequestVCard { jid: Option<String> },
+    /// Zapis własnej wizytówki (pola są oczyszczane przed wysłaniem).
+    PublishVCard(Box<VCard>),
     /// Zakończenie połączenia.
     Disconnect,
 }
@@ -187,6 +193,13 @@ pub enum Event {
     AuthorizationRevoked { from: String },
     /// Strofa wysłana albo odebrana – tylko przy otwartej konsoli, hasła zamaskowane.
     Xml { incoming: bool, xml: String },
+    /// Wizytówka (`jid` `None` – własna); pusta, gdy kontakt jej nie ma.
+    VCard {
+        jid: Option<String>,
+        card: Box<VCard>,
+    },
+    /// Serwer zapisał własną wizytówkę.
+    VCardSaved,
     /// Błąd, który nie kończy połączenia.
     Error(String),
     /// Połączenie zakończone (na polecenie albo po [`Event::AuthFailed`]).

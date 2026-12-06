@@ -52,3 +52,6 @@ $("#clear").addEventListener("click", () => $("#log").replaceChildren());
 listen("accounts-changed", loadAccounts);
 loadAccounts();
 $("#raw").focus();
+document.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape") window.__TAURI__.window.getCurrentWindow().close();
+});

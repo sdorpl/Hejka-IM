@@ -8,6 +8,7 @@ pub mod jid;
 pub mod roster;
 pub mod settings;
 pub mod store;
+pub mod vcard;
 
 use std::path::{Path, PathBuf};
 

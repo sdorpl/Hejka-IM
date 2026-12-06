@@ -114,6 +114,10 @@ Wzory: okno główne `frmMain`, okno rozmowy `frmSend`, `frmSetState`, `frmAdd`,
   jest otwarte; elementy `<password>` maskowane (logowanie SASL odbywa się przed sesją i nie trafia do konsoli);
   wysyłanie strof `message`/`presence`/`iq` (`jabber:client` dopisywane, limit 64 KiB, sprawdzane przed
   wysłaniem); Wstrzymaj, Wyczyść, najwyżej 2000 wpisów.
+- ✅ Wizytówka (vcard-temp, XEP-0054): własna – edycja i zapis (Program → Moja wizytówka; elementy, których
+  program nie zna, np. zdjęcie, zostają), kontaktu – podgląd (menu kontaktu → Wizytówka); zakładki Ogólne,
+  Dom i praca, Opis; „Pobierz dane z serwera”. Pola oczyszczane i przycinane po obu stronach. Odpowiedzi IQ
+  przyjmowane tylko od adresata zapytania (wszystkie zapytania, także lista kontaktów).
 - ✖ Tryby archiwum SMS / Transfery / YouTube / Dropbox / Linki, „Kompaktuj”, drukowanie – usługi i funkcje,
   których program nie ma; zapis do TXT/HTML – razem z oknem wyboru pliku (etap 6, przy przesyłaniu plików).
 

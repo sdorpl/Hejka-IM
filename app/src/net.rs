@@ -25,6 +25,7 @@ pub struct Net {
     handles: Mutex<BTreeMap<AccountId, Handle>>,
     archive: Mutex<Option<Archive>>,
     archive_target: Mutex<Option<(u32, String)>>,
+    vcard_target: Mutex<Option<VCardTarget>>,
     /// Okno konsoli XML jest otwarte.
     console: std::sync::atomic::AtomicBool,
 }
@@ -298,6 +299,13 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
                 app.emit("auth-request", AuthPayload { account, jid })
             }
             Ui::Notice(text) => app.emit("notice", text),
+            Ui::VCard { account, jid, card } => {
+                app.emit_to("vcard", "vcard", VCardPayload { account, jid, card })
+            }
+            Ui::VCardSaved { account } => {
+                let _ = app.emit("notice", "Wizytówka została zapisana na serwerze.");
+                app.emit_to("vcard", "vcard-saved", account)
+            }
             Ui::Xml {
                 account,
                 incoming,
@@ -328,6 +336,13 @@ struct ChatStatePayload {
     account: u32,
     jid: String,
     state: ChatState,
+}
+
+#[derive(Clone, Serialize)]
+struct VCardPayload {
+    account: u32,
+    jid: Option<String>,
+    card: Box<hejka_core::vcard::VCard>,
 }
 
 #[derive(Clone, Serialize)]
@@ -1074,4 +1089,70 @@ pub fn console_send(
     }
     hejka_xmpp::console::parse_raw(&xml)?;
     net.send(account, Command::SendRaw(xml))
+}
+
+// ---------------------------------------------------------------- wizytówki
+
+/// Rozmówca wizytówki do pokazania po otwarciu okna (konto, `None` – własna).
+#[derive(Clone, Serialize)]
+pub struct VCardTarget {
+    account: u32,
+    jid: Option<String>,
+}
+
+/// Okno wizytówki: kontaktu albo własnej (`jid` `None`).
+#[tauri::command]
+pub async fn open_vcard(app: AppHandle, account: u32, jid: Option<String>) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let account = account_id(&state, account)?;
+    let jid = jid.map(|j| bare_jid(&j)).transpose()?;
+    let target = VCardTarget {
+        account: account.0,
+        jid,
+    };
+    *lock(&app.state::<Net>().vcard_target) = Some(target.clone());
+    if let Some(w) = app.get_webview_window("vcard") {
+        let _ = w.show();
+        let _ = w.set_focus();
+        let _ = app.emit_to("vcard", "vcard-target", target);
+        return Ok(());
+    }
+    WebviewWindowBuilder::new(&app, "vcard", WebviewUrl::App("vcard.html".into()))
+        .title("Wizytówka")
+        .inner_size(678.0, 430.0)
+        .min_inner_size(560.0, 390.0)
+        .build()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn vcard_target(net: State<'_, Net>) -> Option<VCardTarget> {
+    lock(&net.vcard_target).clone()
+}
+
+#[tauri::command]
+pub fn vcard_request(
+    state: State<'_, AppState>,
+    net: State<'_, Net>,
+    account: u32,
+    jid: Option<String>,
+) -> Result<(), String> {
+    let account = account_id(&state, account)?;
+    let jid = jid.map(|j| bare_jid(&j)).transpose()?;
+    net.send(account, Command::RequestVCard { jid })
+}
+
+/// Zapis własnej wizytówki; pola z okna – nieznane odrzucane przy deserializacji, reszta przycinana.
+#[tauri::command]
+pub fn vcard_publish(
+    state: State<'_, AppState>,
+    net: State<'_, Net>,
+    account: u32,
+    card: hejka_core::vcard::VCard,
+) -> Result<(), String> {
+    let account = account_id(&state, account)?;
+    let mut card = card;
+    card.clean();
+    net.send(account, Command::PublishVCard(Box::new(card)))
 }

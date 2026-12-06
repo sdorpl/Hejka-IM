@@ -239,6 +239,7 @@ function contactMenu(c, g, x, y) {
     { label: "Wiadomość", bold: true, action: () => openChat(c) },
     null,
     { label: "Archiwum", action: () => invoke("open_archive", { account: c.account, jid: c.jid }).catch(err) },
+    { label: "Wizytówka", action: () => invoke("open_vcard", { account: c.account, jid: c.jid }).catch(err) },
     stranger ? { label: "Dodaj do listy kontaktów…", action: () => addContact(c.account, c.jid) } : undefined,
     { label: "Zmień nazwę…", disabled: stranger, action: () => renameContact(c) },
     { label: "Przenieś do", disabled: stranger, sub: target("Przenieś do", true) },
@@ -629,6 +630,11 @@ const actions = {
   "add-contact": () => addContact(null, ""),
   "message-to": messageTo,
   sort: openSort,
+  "my-vcard": () => {
+    const a = onlineAccounts()[0] || view.overview.accounts[0];
+    if (!a) return notice("Najpierw dodaj konto Jabber.");
+    invoke("open_vcard", { account: a.id, jid: null }).catch(err);
+  },
   console: () => invoke("open_console").catch(err),
   archive: () => invoke("open_archive", { account: null, jid: null }).catch(err),
   seek: () => openSeek($("#seek-input").value),

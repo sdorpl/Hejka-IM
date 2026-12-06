@@ -8,6 +8,7 @@ use hejka_core::contact::{self, Availability, ChatState, Contact, Subscription};
 use tokio::sync::mpsc;
 use tokio_xmpp::Stanza;
 use tokio_xmpp::jid::{BareJid, Jid};
+use tokio_xmpp::minidom::Element;
 use tokio_xmpp::parsers::chatstates::ChatState as XChatState;
 use tokio_xmpp::parsers::iq::Iq;
 use tokio_xmpp::parsers::message::{Lang, Message, MessageType};
@@ -16,16 +17,21 @@ use tokio_xmpp::parsers::presence::{Presence, Priority, Show, Type as PresenceTy
 use tokio_xmpp::parsers::roster::Group;
 use tokio_xmpp::parsers::roster::{Ask, Item, Roster, Subscription as XSubscription};
 use tokio_xmpp::parsers::stanza_error::{DefinedCondition, ErrorType, StanzaError};
+use tokio_xmpp::parsers::vcard::VCardQuery;
 use tokio_xmpp::stanzastream::{Event as StreamEvent, StanzaStream, StreamEvent as Connectivity};
 
 use crate::connect::{Link, Status};
 use crate::console;
+use crate::vcard;
 use crate::{Command, Config, Event};
 
 /// Zapytanie IQ czekające na odpowiedź.
 enum Pending {
     Roster,
     RosterSet,
+    /// Wizytówka; `None` – własna.
+    VCard(Option<BareJid>),
+    VCardSet,
 }
 
 /// Najwięcej zapytań IQ czekających naraz (ochrona przed rozrostem przy cichym serwerze).
@@ -37,7 +43,10 @@ struct Session {
     priority: i8,
     own: (Availability, String),
     online: bool,
-    pending: HashMap<String, Pending>,
+    /// Zapytania IQ: identyfikator → (rodzaj, adresat). Odpowiedź przyjmujemy tylko od adresata.
+    pending: HashMap<String, (Pending, Option<Jid>)>,
+    /// Ostatnio pobrana własna wizytówka – zapis zachowuje jej nieznane elementy.
+    own_vcard: Option<Element>,
     next_id: u64,
     /// Konsola XML otwarta: strofy w obie strony idą też jako [`Event::Xml`].
     console: bool,
@@ -64,6 +73,7 @@ pub(crate) async fn run(
         own: (Availability::Available, String::new()),
         online: false,
         pending: HashMap::new(),
+        own_vcard: None,
         next_id: 0,
         console: false,
         ev,
@@ -127,6 +137,11 @@ pub(crate) async fn run(
                     s.send_subscription(&jid, PresenceType::Subscribe).await;
                 }
                 Some(Command::SetConsole(on)) => s.console = on,
+                Some(Command::RequestVCard { jid }) if s.online => s.request_vcard(jid.as_deref()).await,
+                Some(Command::PublishVCard(card)) if s.online => s.publish_vcard(*card).await,
+                Some(Command::RequestVCard { .. } | Command::PublishVCard(_)) => {
+                    s.emit(Event::Error("Brak połączenia z serwerem".into()));
+                }
                 Some(Command::SendRaw(xml)) => match console::parse_raw(&xml) {
                     Ok(stanza) if s.online => s.send(stanza).await,
                     Ok(_) => s.emit(Event::Error("Brak połączenia z serwerem".into())),
@@ -180,12 +195,64 @@ impl Session {
         self.close().await;
     }
 
-    async fn request_roster(&mut self) {
+    /// Zapamiętuje zapytanie IQ i zwraca jego identyfikator.
+    fn track(&mut self, kind: Pending, to: Option<Jid>) -> String {
         if self.pending.len() >= MAX_PENDING {
             self.pending.clear();
         }
         let id = self.new_id();
-        self.pending.insert(id.clone(), Pending::Roster);
+        self.pending.insert(id.clone(), (kind, to));
+        id
+    }
+
+    /// Zapytanie o identyfikatorze `id`, jeśli odpowiedź przyszła od adresata. Zapytanie bez
+    /// adresata (do własnego konta) – odpowiedź bez `from` albo z własnego adresu lub domeny.
+    fn take_pending(&mut self, id: &str, from: Option<&Jid>) -> Option<Pending> {
+        let (_, to) = self.pending.get(id)?;
+        let ok = match (to, from) {
+            (None, None) => true,
+            (None, Some(f)) => f.to_bare() == self.me || f.as_str() == self.me.domain().as_str(),
+            (Some(t), Some(f)) => t == f,
+            (Some(t), None) => t.to_bare() == self.me,
+        };
+        if !ok {
+            return None;
+        }
+        self.pending.remove(id).map(|(kind, _)| kind)
+    }
+
+    async fn request_vcard(&mut self, jid: Option<&str>) {
+        let to = match jid {
+            None => None,
+            Some(j) => match self.contact_jid(j) {
+                Some(b) => Some(b),
+                None => return,
+            },
+        };
+        let id = self.track(Pending::VCard(to.clone()), to.clone().map(Jid::from));
+        let mut iq = Iq::from_get(id, VCardQuery);
+        if let Some(to) = to {
+            iq = iq.with_to(Jid::from(to));
+        }
+        self.send(iq).await;
+    }
+
+    async fn publish_vcard(&mut self, mut card: hejka_core::vcard::VCard) {
+        card.clean();
+        let payload = vcard::to_element(&card, self.own_vcard.as_ref());
+        self.own_vcard = Some(payload.clone());
+        let id = self.track(Pending::VCardSet, None);
+        self.send(Iq::Set {
+            from: None,
+            to: None,
+            id,
+            payload,
+        })
+        .await;
+    }
+
+    async fn request_roster(&mut self) {
+        let id = self.track(Pending::Roster, None);
         let query = Roster {
             ver: None,
             items: Vec::new(),
@@ -295,11 +362,7 @@ impl Session {
             groups: if remove { Vec::new() } else { clean },
             approved: None,
         };
-        if self.pending.len() >= MAX_PENDING {
-            self.pending.clear();
-        }
-        let id = self.new_id();
-        self.pending.insert(id.clone(), Pending::RosterSet);
+        let id = self.track(Pending::RosterSet, None);
         self.send(Iq::from_set(
             id,
             Roster {
@@ -336,7 +399,24 @@ impl Session {
 
     async fn handle_iq(&mut self, iq: Iq) {
         match iq {
-            Iq::Result { id, payload, .. } => match self.pending.remove(&id) {
+            Iq::Result {
+                id, payload, from, ..
+            } => match self.take_pending(&id, from.as_ref()) {
+                Some(Pending::VCard(jid)) => {
+                    let card = payload
+                        .as_ref()
+                        .filter(|p| p.is("vCard", vcard::NS))
+                        .map(vcard::from_element)
+                        .unwrap_or_default();
+                    if jid.is_none() {
+                        self.own_vcard = payload.filter(|p| p.is("vCard", vcard::NS));
+                    }
+                    self.emit(Event::VCard {
+                        jid: jid.map(|j| j.to_string()),
+                        card: Box::new(card),
+                    });
+                }
+                Some(Pending::VCardSet) => self.emit(Event::VCardSaved),
                 Some(Pending::Roster) => {
                     let list = match payload.map(Roster::try_from) {
                         None => Ok(Vec::new()),
@@ -354,14 +434,30 @@ impl Session {
                 }
                 Some(Pending::RosterSet) | None => {}
             },
-            Iq::Error { id, .. } => {
-                if let Some(Pending::Roster) = self.pending.remove(&id) {
+            Iq::Error {
+                id, from, error, ..
+            } => match self.take_pending(&id, from.as_ref()) {
+                Some(Pending::Roster) => {
                     self.emit(Event::Error(
                         "Serwer odmówił wysłania listy kontaktów".into(),
                     ));
                     self.send_presence().await;
                 }
-            }
+                // Brak wizytówki to zwykle „item-not-found” – pusta wizytówka, nie błąd.
+                Some(Pending::VCard(jid)) => {
+                    if error.defined_condition != DefinedCondition::ItemNotFound {
+                        self.emit(Event::Error("Nie udało się pobrać wizytówki".into()));
+                    }
+                    self.emit(Event::VCard {
+                        jid: jid.map(|j| j.to_string()),
+                        card: Default::default(),
+                    });
+                }
+                Some(Pending::VCardSet) => {
+                    self.emit(Event::Error("Serwer nie zapisał wizytówki".into()))
+                }
+                Some(Pending::RosterSet) | None => {}
+            },
             Iq::Set {
                 from, id, payload, ..
             } => {

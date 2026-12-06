@@ -36,6 +36,8 @@ struct Shared {
     domain: String,
     users: HashMap<String, String>,
     rosters: HashMap<String, Vec<Item>>,
+    /// Wizytówki (vcard-temp) według adresu bez zasobu.
+    vcards: HashMap<String, Element>,
     sessions: HashMap<FullJid, SessionInfo>,
     tasks: Vec<AbortHandle>,
 }
@@ -392,6 +394,53 @@ fn handle_iq(shared: &Mutex<Shared>, me: &FullJid, iq: Iq) -> Option<Element> {
         to.as_ref()
             .is_none_or(|t| t.to_bare() == me.to_bare() || t.as_str() == lock(shared).domain)
     };
+    // Wizytówki (XEP-0054): serwer odpowiada za swoich użytkowników.
+    match &iq {
+        Iq::Get {
+            to, id, payload, ..
+        } if payload.is("vCard", "vcard-temp") => {
+            let owner = match to {
+                Some(t) if !to_server(to) => t.to_bare(),
+                _ => me.to_bare(),
+            };
+            let card = lock(shared).vcards.get(owner.as_str()).cloned();
+            let from = to.as_ref().filter(|_| owner != me.to_bare()).cloned();
+            return Some(match card {
+                Some(card) => Element::from(Iq::Result {
+                    from,
+                    to: Some(me.clone().into()),
+                    id: id.clone(),
+                    payload: Some(card),
+                }),
+                None => Element::from(Iq::Error {
+                    from,
+                    to: Some(me.clone().into()),
+                    id: id.clone(),
+                    error: StanzaError::new(
+                        ErrorType::Cancel,
+                        DefinedCondition::ItemNotFound,
+                        "pl",
+                        "",
+                    ),
+                    payload: None,
+                }),
+            });
+        }
+        Iq::Set {
+            to, id, payload, ..
+        } if payload.is("vCard", "vcard-temp") && to_server(to) => {
+            lock(shared)
+                .vcards
+                .insert(me.to_bare().to_string(), payload.clone());
+            return Some(Element::from(Iq::Result {
+                from: None,
+                to: Some(me.clone().into()),
+                id: id.clone(),
+                payload: None,
+            }));
+        }
+        _ => {}
+    }
     match iq {
         Iq::Get {
             to, id, payload, ..

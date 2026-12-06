@@ -1,0 +1,107 @@
+// Okno wizytówki: własna (edycja i zapis na serwerze) albo kontaktu (tylko odczyt).
+"use strict";
+
+const { invoke, listen, $, h, notice } = Hejka;
+const appWindow = window.__TAURI__.window.getCurrentWindow();
+
+const view = { target: null, accounts: [], card: null, saving: false };
+const own = () => view.target && !view.target.jid;
+const fields = () => document.querySelectorAll("[data-f]");
+
+function getPath(obj, path) {
+  return path.split(".").reduce((o, k) => (o ? o[k] : undefined), obj);
+}
+function setPath(obj, path, value) {
+  const keys = path.split(".");
+  const last = keys.pop();
+  keys.reduce((o, k) => (o[k] ??= {}), obj)[last] = value;
+}
+
+function fill(card) {
+  view.card = card;
+  for (const el of fields()) {
+    const v = getPath(card, el.dataset.f);
+    el.value = Array.isArray(v) ? v.join("\n") : (v ?? "");
+  }
+}
+
+function collect() {
+  const card = { home: {}, work: {} };
+  for (const el of fields()) {
+    const v = el.dataset.f === "emails" ? el.value.split("\n").map((s) => s.trim()).filter(Boolean) : el.value;
+    setPath(card, el.dataset.f, v);
+  }
+  return card;
+}
+
+function accountJid(id) {
+  const a = view.accounts.find((x) => x.id === id);
+  return a ? a.jid : "";
+}
+
+async function show(target) {
+  view.target = target;
+  const readonly = !own();
+  $("#card").classList.toggle("readonly", readonly);
+  for (const el of fields()) el.readOnly = readonly;
+  $("#ok").textContent = readonly ? "Zamknij" : "OK";
+  $("#cancel").hidden = readonly;
+  $("#account-pick").hidden = !own() || view.accounts.length < 2;
+  $("#account").value = String(target.account);
+  $("#jid").value = target.jid || accountJid(target.account);
+  appWindow.setTitle(`Wizytówka - ${$("#jid").value}`).catch(() => {});
+  fill({});
+  request();
+}
+
+async function request() {
+  $("#wait").hidden = false;
+  try {
+    await invoke("vcard_request", { account: view.target.account, jid: view.target.jid });
+  } catch (e) {
+    $("#wait").hidden = true;
+    notice(e);
+  }
+}
+
+listen("vcard", ({ account, jid, card }) => {
+  if (!view.target || account !== view.target.account || (jid || null) !== (view.target.jid || null)) return;
+  $("#wait").hidden = true;
+  fill(card);
+});
+
+listen("vcard-saved", (account) => {
+  if (view.saving && view.target && account === view.target.account) appWindow.close();
+});
+listen("vcard-target", show);
+
+document.querySelectorAll("[data-tab]").forEach((t) => t.addEventListener("click", () => {
+  document.querySelectorAll("[data-tab]").forEach((x) => x.classList.toggle("active", x === t));
+  document.querySelectorAll("[data-page]").forEach((p) => { p.hidden = p.dataset.page !== t.dataset.tab; });
+}));
+
+$("#account").addEventListener("change", () => show({ account: Number($("#account").value), jid: null }));
+$("#grab").addEventListener("click", request);
+$("#cancel").addEventListener("click", () => appWindow.close());
+$("#ok").addEventListener("click", async () => {
+  if (!own()) return appWindow.close();
+  try {
+    view.saving = true;
+    await invoke("vcard_publish", { account: view.target.account, card: collect() });
+  } catch (e) {
+    view.saving = false;
+    notice(e);
+  }
+});
+document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") appWindow.close(); });
+
+(async () => {
+  try {
+    view.accounts = await invoke("accounts_list");
+  } catch (e) {
+    notice(e);
+  }
+  $("#account").replaceChildren(...view.accounts.map((a) => h("option", { value: a.id }, a.jid)));
+  const t = await invoke("vcard_target").catch(() => null);
+  if (t) show(t);
+})();

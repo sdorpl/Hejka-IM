@@ -87,6 +87,15 @@ pub enum Ui {
         jid: String,
     },
     Notice(String),
+    /// Wizytówka (`jid` `None` – własna konta).
+    VCard {
+        account: u32,
+        jid: Option<String>,
+        card: Box<hejka_core::vcard::VCard>,
+    },
+    VCardSaved {
+        account: u32,
+    },
     /// Strofa dla konsoli XML (hasła zamaskowane przez `hejka-xmpp`).
     Xml {
         account: u32,
@@ -351,6 +360,12 @@ impl Model {
                 )));
             }
             Event::Error(text) => ui.push(Ui::Notice(text)),
+            Event::VCard { jid, card } => ui.push(Ui::VCard {
+                account: account.0,
+                jid,
+                card,
+            }),
+            Event::VCardSaved => ui.push(Ui::VCardSaved { account: account.0 }),
             Event::Xml { incoming, xml } => ui.push(Ui::Xml {
                 account: account.0,
                 incoming,

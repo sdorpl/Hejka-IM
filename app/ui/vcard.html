@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Wizytówka</title>
+  <link rel="stylesheet" href="main.css">
+  <link rel="stylesheet" href="vcard.css">
+  <script src="common.js" defer></script>
+  <script src="vcard.js" defer></script>
+</head>
+<body class="vcard-window">
+  <div id="notices" aria-live="polite"></div>
+  <nav id="tabs" role="tablist">
+    <button type="button" role="tab" class="tab active" data-tab="main">Ogólne</button>
+    <button type="button" role="tab" class="tab" data-tab="home">Dom i praca</button>
+    <button type="button" role="tab" class="tab" data-tab="about">Opis</button>
+    <span class="spacer"></span>
+    <label id="account-pick" hidden>Konto <select id="account"></select></label>
+  </nav>
+  <p id="wait" hidden>Trwa pobieranie wizytówki kontaktu…</p>
+  <form id="card" autocomplete="off">
+    <section class="page" data-page="main">
+      <div class="cols">
+        <div>
+          <label>Pseudonim <input data-f="nickname"></label>
+          <label>Pełne imię i nazwisko <input data-f="full_name"></label>
+          <label>Imię <input data-f="given"></label>
+          <label>Drugie imię <input data-f="middle"></label>
+          <label>Nazwisko <input data-f="family"></label>
+          <label>Tel. komórkowy <input data-f="cell_phone"></label>
+        </div>
+        <div>
+          <label>Jabber ID <input id="jid" readonly></label>
+          <label>Strona WWW <input data-f="url"></label>
+          <label>Zawód <input data-f="role"></label>
+          <label>Data urodzenia <input data-f="birthday" placeholder="RRRR-MM-DD"></label>
+          <label>Adresy e-mail (jeden w wierszu) <textarea data-f="emails" rows="3"></textarea></label>
+        </div>
+      </div>
+    </section>
+    <section class="page" data-page="home" hidden>
+      <div class="cols">
+        <fieldset>
+          <legend>Dom</legend>
+          <label>Państwo <input data-f="home.country"></label>
+          <label>Adres [1] <input data-f="home.street"></label>
+          <label>Adres [2] <input data-f="home.extra"></label>
+          <label>Miasto <input data-f="home.locality"></label>
+          <label>Region <input data-f="home.region"></label>
+          <label>Kod pocztowy <input data-f="home.postcode"></label>
+          <label>Telefon <input data-f="home.phone"></label>
+          <label>Fax <input data-f="home.fax"></label>
+        </fieldset>
+        <fieldset>
+          <legend>Praca</legend>
+          <label>Nazwa firmy <input data-f="org_name"></label>
+          <label>Oddział <input data-f="org_unit"></label>
+          <label>Tytuł <input data-f="title"></label>
+          <label>Państwo <input data-f="work.country"></label>
+          <label>Adres [1] <input data-f="work.street"></label>
+          <label>Miasto <input data-f="work.locality"></label>
+          <label>Kod pocztowy <input data-f="work.postcode"></label>
+          <label>Telefon <input data-f="work.phone"></label>
+        </fieldset>
+      </div>
+    </section>
+    <section class="page" data-page="about" hidden>
+      <label>O mnie <textarea data-f="description" rows="10"></textarea></label>
+    </section>
+  </form>
+  <footer id="vcard-bar">
+    <button type="button" class="button" id="grab">Pobierz dane z serwera</button>
+    <span class="spacer"></span>
+    <button type="button" class="button" id="ok">OK</button>
+    <button type="button" class="button" id="cancel">Anuluj</button>
+  </footer>
+</body>
+</html>

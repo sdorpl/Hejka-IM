@@ -57,3 +57,13 @@ decyzje własne, okno po oknie. Stan funkcji – `docs/PLAN.md`.
   zastąpione gwiazdkami.
 - Wysyłanie: wybór konta, Ctrl+Enter albo „Wyślij”; strofa bez `xmlns` dostaje `jabber:client`. Błędna strofa –
   komunikat, połączenie trwa.
+
+## Wizytówka (wzór: `frmVCard`)
+
+- Zakładki: Ogólne (pseudonim, pełne imię i nazwisko, imię, drugie imię, nazwisko, telefon komórkowy, Jabber ID,
+  strona WWW, zawód, data urodzenia, adresy e-mail – jeden w wierszu), Dom i praca, Opis. Zakładki Ustawienia,
+  Metakontakty i Notatka wzoru dotyczą funkcji z dalszych etapów (awatar – etap 6, prywatność – w tym etapie,
+  metakontakty – etap 7) i przyjdą z nimi.
+- Wizytówka kontaktu – tylko do odczytu („Zamknij”); własna – „OK” zapisuje na serwerze i zamyka okno po
+  potwierdzeniu. Przy kilku kontach wybór konta własnej wizytówki w nagłówku okna.
+- Brak wizytówki na serwerze (błąd „item-not-found”) – puste pola bez komunikatu.

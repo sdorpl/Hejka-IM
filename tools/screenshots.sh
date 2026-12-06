@@ -95,7 +95,7 @@ click 30 12
 shot 02-menu-program
 
 echo "Dodawanie konta"
-click 60 58                      # „Dodaj konto…” w menu Program
+click 60 88                      # „Dodaj konto…” w menu Program
 $X type "jan@example.org"
 $X key Tab
 $X type "haslo-testowe"
@@ -143,7 +143,7 @@ sleep 1
 xwininfo -root -tree | grep -q '"ola@hejka.test' && fail "okno rozmów nie zamknęło się"
 wait_window "Hejka IM"
 click 30 12
-click 60 34                      # „Ustawienia” w menu Program
+click 60 65                      # „Ustawienia” w menu Program
 wait_window "Ustawienia"
 shot 08-ustawienia
 
@@ -164,9 +164,9 @@ sleep 1
 echo "Konsola XML"
 wait_window "Hejka IM"
 click 30 12                      # menu Program
-click 60 82                      # „Zaawansowane” – podmenu
+click 60 111                     # „Zaawansowane” – podmenu
 shot 11-menu-zaawansowane
-click 230 82                     # „Konsola XML”
+click 230 111                    # „Konsola XML”
 wait_window "Konsola XML"
 $X type "<presence/>"
 $X key ctrl+Return
@@ -174,4 +174,24 @@ sleep 1
 shot 12-konsola
 # Wysłana strofa w dzienniku konsoli = zrzut ma żółty tekst „do serwera” – sprawdzamy po kolorach.
 [ "$(convert "$out/12-konsola.png" -crop 300x200+0+30 -format %k info:)" -gt 10 ] || fail "pusta konsola"
+$X key Escape                    # zamknięcie konsoli
+sleep 1
+
+echo "Wizytówka"
+wait_window "Hejka IM"
+click 30 12                      # menu Program
+click 60 35                      # „Moja wizytówka”
+wait_window "Wizytówka"
+shot 13-wizytowka
+click 170 68                     # pole „Pseudonim”
+$X type "Janek"
+click 570 407                    # „OK” – zapis na serwerze zamyka okno
+sleep 2
+xwininfo -root -tree | grep -q '"Wizytówka' && fail "wizytówka nie została zapisana"
+wait_window "Hejka IM"
+click 30 12
+click 60 35                      # ponownie „Moja wizytówka” – pobrana z serwera
+wait_window "Wizytówka"
+sleep 1
+shot 14-wizytowka-zapisana
 echo "OK"

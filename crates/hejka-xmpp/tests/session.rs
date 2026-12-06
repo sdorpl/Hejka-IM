@@ -485,3 +485,44 @@ async fn console_shows_stanzas_and_sends_raw() {
         }
     }
 }
+
+#[tokio::test]
+async fn vcards_are_fetched_and_published() {
+    use hejka_core::vcard::VCard;
+    let server = server().await;
+    let (jan, mut jan_rx) = login(&server, "jan", "tajne").await;
+    let (ola, mut ola_rx) = login(&server, "ola", "haslo").await;
+
+    // Brak wizytówki – pusta, bez błędu.
+    jan.send(Command::RequestVCard { jid: None });
+    let Event::VCard { jid, card } =
+        wait_for(&mut jan_rx, "pusta", |e| matches!(e, Event::VCard { .. })).await
+    else {
+        unreachable!()
+    };
+    assert_eq!(jid, None);
+    assert!(card.is_empty());
+
+    let mut mine = VCard {
+        nickname: "Ola".into(),
+        full_name: "Aleksandra Nowak".into(),
+        emails: vec!["ola@x.pl".into()],
+        ..Default::default()
+    };
+    mine.home.locality = "Kraków".into();
+    ola.send(Command::PublishVCard(Box::new(mine.clone())));
+    wait_for(&mut ola_rx, "zapisana", |e| matches!(e, Event::VCardSaved)).await;
+
+    jan.send(Command::RequestVCard {
+        jid: Some("ola@hejka.test".into()),
+    });
+    let Event::VCard { jid, card } = wait_for(&mut jan_rx, "Oli", |e| {
+        matches!(e, Event::VCard { jid: Some(_), .. })
+    })
+    .await
+    else {
+        unreachable!()
+    };
+    assert_eq!(jid.as_deref(), Some("ola@hejka.test"));
+    assert_eq!(*card, mine);
+}

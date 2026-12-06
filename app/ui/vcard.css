@@ -1,0 +1,21 @@
+/* Okno wizytówki (wzór układu: wizytówka – zakładki Ogólne, Dom i praca; OK/Anuluj na dole). */
+
+body.vcard-window { display: flex; flex-direction: column; user-select: none; }
+#tabs { flex: none; display: flex; align-items: center; gap: 2px; padding: 6px 8px 0; background: var(--hk-bg-deep); }
+#tabs .tab { padding: 4px 12px; border: 1px solid var(--hk-card-border); border-bottom: 0; border-radius: 3px 3px 0 0;
+  background: var(--hk-group-bot); color: var(--hk-muted); }
+#tabs .tab.active { background: var(--hk-card); color: var(--hk-fg); }
+#tabs select { font: inherit; color: var(--hk-fg); background: var(--hk-card); border: 1px solid var(--hk-card-border); }
+.spacer { flex: 1; }
+#wait { margin: 8px 12px; color: var(--hk-accent); }
+#card { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 12px; background: var(--hk-card); }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+#card label { display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px; }
+#card input, #card textarea { padding: 3px 5px; font: inherit; color: var(--hk-fg); background: var(--hk-bg-deep);
+  border: 1px solid var(--hk-card-border); border-radius: 2px; user-select: text; }
+#card textarea { resize: vertical; }
+#card input[readonly], #card.readonly input, #card.readonly textarea { color: var(--hk-muted); }
+fieldset { margin: 0; padding: 6px 10px; border: 1px solid var(--hk-card-border); border-radius: 4px; }
+legend { color: var(--hk-accent-muted); }
+#vcard-bar { flex: none; display: flex; align-items: center; gap: 6px; height: 46px; padding: 0 10px;
+  background: var(--hk-bg-deep); border-top: 1px solid var(--hk-card-border); }
