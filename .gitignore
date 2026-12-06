@@ -1,0 +1,11 @@
+/target/
+# pliki generowane przez tauri-build
+/app/gen/
+# pakiety budowane lokalnie
+/*.AppImage
+/*.apk
+/*.aab
+/*.exe
+# zrzuty (tylko target/screenshots/), wyniki graphify
+/screenshots/
+/graphify-out/
