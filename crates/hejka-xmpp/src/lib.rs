@@ -15,7 +15,7 @@ use std::net::IpAddr;
 use std::time::Duration;
 
 use hejka_core::account::Secret;
-use hejka_core::contact::{Availability, Contact};
+use hejka_core::contact::{Availability, ChatState, Contact};
 use hejka_core::jid;
 use tokio::sync::mpsc;
 
@@ -112,8 +112,28 @@ pub enum Command {
         availability: Availability,
         status: String,
     },
-    /// Wiadomość do kontaktu (adres bez zasobu albo pełny).
+    /// Wiadomość do kontaktu (adres bez zasobu albo pełny), ze stanem rozmowy „aktywny”.
     SendMessage { to: String, body: String },
+    /// Stan pisania dla rozmówcy (XEP-0085).
+    SendChatState { to: String, state: ChatState },
+    /// Dodanie kontaktu do listy na serwerze i prośba o autoryzację.
+    AddContact {
+        jid: String,
+        name: Option<String>,
+        groups: Vec<String>,
+    },
+    /// Zmiana nazwy albo grup kontaktu na serwerze.
+    UpdateContact {
+        jid: String,
+        name: Option<String>,
+        groups: Vec<String>,
+    },
+    /// Usunięcie kontaktu z listy na serwerze (razem z autoryzacjami).
+    RemoveContact { jid: String },
+    /// Ponowna prośba o autoryzację (zgodę na widzenie stanu kontaktu).
+    RequestAuthorization { jid: String },
+    /// Odpowiedź na prośbę kontaktu albo cofnięcie autoryzacji: `grant` – kontakt widzi nasz stan.
+    Authorize { jid: String, grant: bool },
     /// Zakończenie połączenia.
     Disconnect,
 }
@@ -150,6 +170,16 @@ pub enum Event {
         body: String,
         truncated: bool,
     },
+    /// Rozmówca pisze, przerwał pisanie, zamknął rozmowę…
+    ChatState {
+        from: String,
+        resource: String,
+        state: ChatState,
+    },
+    /// Kontakt prosi o autoryzację (zgodę na widzenie naszego stanu).
+    AuthorizationRequest { from: String },
+    /// Kontakt cofnął albo odrzucił naszą autoryzację.
+    AuthorizationRevoked { from: String },
     /// Błąd, który nie kończy połączenia.
     Error(String),
     /// Połączenie zakończone (na polecenie albo po [`Event::AuthFailed`]).

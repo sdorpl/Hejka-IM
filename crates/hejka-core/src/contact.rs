@@ -27,6 +27,17 @@ pub enum Availability {
     Unavailable,
 }
 
+/// Stan rozmowy rozmówcy (XEP-0085): pisze, przerwał pisanie…
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ChatState {
+    Active,
+    Composing,
+    Paused,
+    Inactive,
+    Gone,
+}
+
 /// Subskrypcja obecności między kontem a kontaktem.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

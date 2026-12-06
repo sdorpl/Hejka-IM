@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use hejka_core::account::Secret;
-use hejka_core::contact::{Availability, MAX_MESSAGE, Subscription};
+use hejka_core::contact::{Availability, ChatState, MAX_MESSAGE, Subscription};
 use hejka_xmpp::testserver::TestServer;
 use hejka_xmpp::{Command, Config, Event, Handle, Security, Server, spawn};
 use tokio::sync::mpsc::UnboundedReceiver;
@@ -303,4 +303,128 @@ async fn foreign_stanzas_are_checked() {
         "{ev:?}"
     );
     assert_eq!(server.sessions_of("jan"), 1);
+}
+
+#[tokio::test]
+async fn contacts_authorization_and_chat_states() {
+    let server = server().await;
+    server.add_user("ewa", "e");
+    let (jan, mut jan_rx) = login(&server, "jan", "tajne").await;
+    let (ewa, mut ewa_rx) = login(&server, "ewa", "e").await;
+    wait_for(&mut jan_rx, "Roster", |e| matches!(e, Event::Roster(_))).await;
+
+    // Dodanie kontaktu: zmiana listy wraca od serwera, Ewa dostaje prośbę o autoryzację.
+    jan.send(Command::AddContact {
+        jid: "ewa@hejka.test".into(),
+        name: Some("  Ewa\u{85} ".into()),
+        groups: vec!["Praca".into(), "Praca".into(), " ".into()],
+    });
+    let ev = wait_for(&mut jan_rx, "RosterChanged", |e| {
+        matches!(e, Event::RosterChanged { .. })
+    })
+    .await;
+    let Event::RosterChanged {
+        contact: Some(c), ..
+    } = ev
+    else {
+        panic!("{ev:?}")
+    };
+    assert_eq!(
+        (c.name.as_deref(), c.groups.as_slice()),
+        (Some("Ewa"), ["Praca".to_string()].as_slice())
+    );
+    let ev = wait_for(&mut ewa_rx, "AuthorizationRequest", |e| {
+        matches!(e, Event::AuthorizationRequest { .. })
+    })
+    .await;
+    assert_eq!(
+        ev,
+        Event::AuthorizationRequest {
+            from: "jan@hejka.test".into()
+        }
+    );
+
+    // Odmowa: Jan dostaje informację o cofnięciu autoryzacji.
+    ewa.send(Command::Authorize {
+        jid: "jan@hejka.test".into(),
+        grant: false,
+    });
+    let ev = wait_for(&mut jan_rx, "AuthorizationRevoked", |e| {
+        matches!(e, Event::AuthorizationRevoked { .. })
+    })
+    .await;
+    assert_eq!(
+        ev,
+        Event::AuthorizationRevoked {
+            from: "ewa@hejka.test".into()
+        }
+    );
+
+    // Stan pisania i wiadomość ze stanem „aktywny”.
+    jan.send(Command::SendChatState {
+        to: "ewa@hejka.test".into(),
+        state: ChatState::Composing,
+    });
+    let ev = wait_for(&mut ewa_rx, "ChatState", |e| {
+        matches!(e, Event::ChatState { .. })
+    })
+    .await;
+    assert!(
+        matches!(ev, Event::ChatState { state: ChatState::Composing, ref from, .. } if from == "jan@hejka.test")
+    );
+    jan.send(Command::SendMessage {
+        to: "ewa@hejka.test".into(),
+        body: "Cześć".into(),
+    });
+    let ev = wait_for(&mut ewa_rx, "ChatState active", |e| {
+        matches!(e, Event::ChatState { .. })
+    })
+    .await;
+    assert!(matches!(
+        ev,
+        Event::ChatState {
+            state: ChatState::Active,
+            ..
+        }
+    ));
+    let ev = wait_for(&mut ewa_rx, "Message", |e| {
+        matches!(e, Event::Message { .. })
+    })
+    .await;
+    assert!(matches!(ev, Event::Message { ref body, .. } if body == "Cześć"));
+
+    // Usunięcie kontaktu: zmiana listy bez kontaktu.
+    jan.send(Command::RemoveContact {
+        jid: "ewa@hejka.test".into(),
+    });
+    let ev = wait_for(&mut jan_rx, "RosterChanged", |e| {
+        matches!(e, Event::RosterChanged { .. })
+    })
+    .await;
+    assert_eq!(
+        ev,
+        Event::RosterChanged {
+            jid: "ewa@hejka.test".into(),
+            contact: None
+        }
+    );
+
+    // Błędne polecenia: własne konto, zły adres.
+    jan.send(Command::AddContact {
+        jid: "jan@hejka.test".into(),
+        name: None,
+        groups: vec![],
+    });
+    assert_eq!(
+        wait_for(&mut jan_rx, "Error", |e| matches!(e, Event::Error(_))).await,
+        Event::Error("Nie można dodać własnego konta".into())
+    );
+    jan.send(Command::Authorize {
+        jid: "zly adres".into(),
+        grant: true,
+    });
+    assert_eq!(
+        wait_for(&mut jan_rx, "Error", |e| matches!(e, Event::Error(_))).await,
+        Event::Error("Nieprawidłowy identyfikator kontaktu".into())
+    );
 }

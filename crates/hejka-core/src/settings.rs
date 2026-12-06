@@ -4,11 +4,16 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::contact::{MAX_NAME, clean_text};
+use crate::roster::SortKey;
+
 /// Najmniejszy i największy rozmiar okna listy kontaktów (piksele CSS).
 pub const MAIN_WIDTH: (u32, u32) = (200, 4000);
 pub const MAIN_HEIGHT: (u32, u32) = (300, 4000);
 /// Najdłuższa nazwa skórki.
 pub const MAX_SKIN_NAME: usize = 64;
+/// Najwięcej pozycji na listach grup w ustawieniach.
+pub const MAX_GROUP_LIST: usize = 256;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -19,7 +24,43 @@ pub struct Settings {
     pub skin: String,
     /// Pokazywanie niedostępnych kontaktów na liście.
     pub show_offline: bool,
+    /// Opisy kontaktów pod nazwą na liście.
+    pub show_descriptions: bool,
+    /// Klucze sortowania kontaktów (okno sortowania).
+    pub sort: Vec<SortKey>,
+    /// Grupy na szczycie listy, w tej kolejności.
+    pub group_order: Vec<String>,
+    /// Zwinięte grupy.
+    pub collapsed_groups: Vec<String>,
+    /// Grupy dodane bez kontaktów (serwer XMPP pustych grup nie przechowuje).
+    pub extra_groups: Vec<String>,
+    pub chat: ChatSettings,
     pub main_window: WindowGeometry,
+}
+
+/// Ustawienia rozmowy.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ChatSettings {
+    /// Enter wysyła (Ctrl+Enter – nowy wiersz); inaczej odwrotnie.
+    pub send_on_enter: bool,
+    /// Wysyłanie rozmówcy informacji, że piszemy.
+    pub send_typing: bool,
+    /// Pokazywanie, że rozmówca pisze.
+    pub show_typing: bool,
+    /// Nowa wiadomość otwiera okno rozmów na wierzchu (inaczej w tle).
+    pub focus_on_message: bool,
+}
+
+impl Default for ChatSettings {
+    fn default() -> Self {
+        Self {
+            send_on_enter: true,
+            send_typing: true,
+            show_typing: true,
+            focus_on_message: false,
+        }
+    }
 }
 
 /// Rozmiar i położenie okna. Położenie `None` – okno ustawia system.
@@ -38,6 +79,12 @@ impl Default for Settings {
             language: "pl".into(),
             skin: "standard".into(),
             show_offline: true,
+            show_descriptions: true,
+            sort: vec![SortKey::Status, SortKey::Name],
+            group_order: Vec::new(),
+            collapsed_groups: Vec::new(),
+            extra_groups: Vec::new(),
+            chat: ChatSettings::default(),
             main_window: WindowGeometry::default(),
         }
     }
@@ -77,6 +124,21 @@ impl Settings {
         if !is_valid_skin_name(&self.skin) {
             self.skin = defaults.skin;
         }
+        // Każdy klucz sortowania najwyżej raz.
+        let mut keys = Vec::new();
+        for k in self.sort.drain(..) {
+            if !keys.contains(&k) {
+                keys.push(k);
+            }
+        }
+        self.sort = keys;
+        for list in [
+            &mut self.group_order,
+            &mut self.collapsed_groups,
+            &mut self.extra_groups,
+        ] {
+            clean_group_list(list);
+        }
         let g = &mut self.main_window;
         g.width = g.width.clamp(MAIN_WIDTH.0, MAIN_WIDTH.1);
         g.height = g.height.clamp(MAIN_HEIGHT.0, MAIN_HEIGHT.1);
@@ -90,9 +152,36 @@ impl Settings {
     }
 }
 
+/// Lista nazw grup: oczyszczone, bez pustych i powtórzeń, najwyżej [`MAX_GROUP_LIST`].
+pub fn clean_group_list(list: &mut Vec<String>) {
+    let mut out: Vec<String> = Vec::new();
+    for g in list.drain(..) {
+        let g = clean_text(&g, MAX_NAME);
+        if !g.is_empty() && !out.contains(&g) && out.len() < MAX_GROUP_LIST {
+            out.push(g);
+        }
+    }
+    *list = out;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn group_lists_and_sort_keys_are_cleaned() {
+        let mut s: Settings = serde_json::from_str(
+            r#"{"sort":["name","name","status"],"group_order":["A"," ","A","B\u0007"],"extra_groups":[]}"#,
+        )
+        .unwrap();
+        assert!(s.sanitize());
+        assert_eq!(s.sort, [SortKey::Name, SortKey::Status]);
+        assert_eq!(s.group_order, ["A", "B"]);
+        let many: Vec<String> = (0..1000).map(|i| format!("g{i}")).collect();
+        s.collapsed_groups = many;
+        s.sanitize();
+        assert_eq!(s.collapsed_groups.len(), MAX_GROUP_LIST);
+    }
 
     #[test]
     fn missing_and_unknown_fields() {

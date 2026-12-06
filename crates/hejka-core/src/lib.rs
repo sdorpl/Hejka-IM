@@ -4,6 +4,7 @@
 pub mod account;
 pub mod contact;
 pub mod jid;
+pub mod roster;
 pub mod settings;
 pub mod store;
 

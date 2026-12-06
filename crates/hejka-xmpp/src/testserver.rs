@@ -330,8 +330,19 @@ fn handle(shared: &Mutex<Shared>, me: &FullJid, el: Element) -> Option<Element> 
     }
     if el.is("presence", ns::JABBER_CLIENT) {
         let mut p = Presence::try_from(el).ok()?;
-        if p.to.is_some() {
-            return None; // obecność kierowana i autoryzacje – nie w tym serwerze
+        if let Some(to) = p.to.clone() {
+            // Autoryzacje: do sesji adresata, od adresu bez zasobu. Obecność kierowana – pomijana.
+            if matches!(
+                p.type_,
+                PresenceType::Subscribe
+                    | PresenceType::Subscribed
+                    | PresenceType::Unsubscribe
+                    | PresenceType::Unsubscribed
+            ) {
+                p.from = Some(Jid::from(me.to_bare()));
+                deliver(shared, &to.to_bare(), Element::from(p));
+            }
+            return None;
         }
         p.from = Some(Jid::from(me.clone()));
         match p.type_ {
@@ -411,12 +422,60 @@ fn handle_iq(shared: &Mutex<Shared>, me: &FullJid, iq: Iq) -> Option<Element> {
                 ))
             }
         }
+        Iq::Set {
+            to, id, payload, ..
+        } if to_server(&to) && payload.is("query", ns::ROSTER) => {
+            let Ok(Roster { items, .. }) = Roster::try_from(payload) else {
+                return Some(error_reply(
+                    id,
+                    me.clone().into(),
+                    DefinedCondition::BadRequest,
+                ));
+            };
+            let [item] = <[Item; 1]>::try_from(items).ok()?;
+            let local = me.node().map(|l| l.as_str().to_owned()).unwrap_or_default();
+            {
+                let mut st = lock(shared);
+                let list = st.rosters.entry(local.clone()).or_default();
+                list.retain(|i| i.jid != item.jid);
+                if item.subscription != Subscription::Remove {
+                    let mut item = item.clone();
+                    item.subscription = Subscription::None;
+                    list.push(item);
+                }
+            }
+            // Zmiana listy do wszystkich sesji konta (RFC 6121 §2.1.6).
+            let push = Iq::from_set(
+                "push",
+                Roster {
+                    ver: None,
+                    items: vec![item],
+                },
+            );
+            deliver(shared, &me.to_bare(), Element::from(push));
+            Some(Element::from(Iq::Result {
+                from: None,
+                to: Some(me.clone().into()),
+                id,
+                payload: None,
+            }))
+        }
         Iq::Get { id, .. } | Iq::Set { id, .. } => Some(error_reply(
             id,
             me.clone().into(),
             DefinedCondition::ServiceUnavailable,
         )),
         Iq::Result { .. } | Iq::Error { .. } => None,
+    }
+}
+
+/// Element do wszystkich sesji konta `to`.
+fn deliver(shared: &Mutex<Shared>, to: &BareJid, el: Element) {
+    let st = lock(shared);
+    for (jid, s) in &st.sessions {
+        if jid.to_bare() == *to {
+            let _ = s.tx.send(el.clone());
+        }
     }
 }
 

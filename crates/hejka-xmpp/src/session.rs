@@ -4,14 +4,16 @@
 use std::collections::HashMap;
 
 use futures::StreamExt;
-use hejka_core::contact::{self, Availability, Contact, Subscription};
+use hejka_core::contact::{self, Availability, ChatState, Contact, Subscription};
 use tokio::sync::mpsc;
 use tokio_xmpp::Stanza;
 use tokio_xmpp::jid::{BareJid, Jid};
+use tokio_xmpp::parsers::chatstates::ChatState as XChatState;
 use tokio_xmpp::parsers::iq::Iq;
 use tokio_xmpp::parsers::message::{Lang, Message, MessageType};
 use tokio_xmpp::parsers::ns;
 use tokio_xmpp::parsers::presence::{Presence, Priority, Show, Type as PresenceType};
+use tokio_xmpp::parsers::roster::Group;
 use tokio_xmpp::parsers::roster::{Ask, Item, Roster, Subscription as XSubscription};
 use tokio_xmpp::parsers::stanza_error::{DefinedCondition, ErrorType, StanzaError};
 use tokio_xmpp::stanzastream::{Event as StreamEvent, StanzaStream, StreamEvent as Connectivity};
@@ -22,6 +24,7 @@ use crate::{Command, Config, Event};
 /// Zapytanie IQ czekające na odpowiedź.
 enum Pending {
     Roster,
+    RosterSet,
 }
 
 /// Najwięcej zapytań IQ czekających naraz (ochrona przed rozrostem przy cichym serwerze).
@@ -104,6 +107,25 @@ pub(crate) async fn run(
                     }
                 }
                 Some(Command::SendMessage { to, body }) => s.send_message(&to, &body).await,
+                Some(Command::SendChatState { to, state }) => s.send_chat_state(&to, state).await,
+                Some(Command::AddContact { jid, name, groups }) => {
+                    if s.roster_set(&jid, name.as_deref(), &groups, false).await {
+                        s.send_subscription(&jid, PresenceType::Subscribe).await;
+                    }
+                }
+                Some(Command::UpdateContact { jid, name, groups }) => {
+                    s.roster_set(&jid, name.as_deref(), &groups, false).await;
+                }
+                Some(Command::RemoveContact { jid }) => {
+                    s.roster_set(&jid, None, &[], true).await;
+                }
+                Some(Command::RequestAuthorization { jid }) => {
+                    s.send_subscription(&jid, PresenceType::Subscribe).await;
+                }
+                Some(Command::Authorize { jid, grant }) => {
+                    let kind = if grant { PresenceType::Subscribed } else { PresenceType::Unsubscribed };
+                    s.send_subscription(&jid, kind).await;
+                }
             },
         }
     }
@@ -181,8 +203,104 @@ impl Session {
                 "Brak połączenia – wiadomość nie została wysłana".into(),
             ));
         }
-        self.send(Message::chat(to).with_body(Lang(String::new()), body))
-            .await;
+        let msg = Message::chat(to)
+            .with_body(Lang(String::new()), body)
+            .with_payload(XChatState::Active);
+        self.send(msg).await;
+    }
+
+    /// Sprawdza adres kontaktu z polecenia (bez zasobu) i stan połączenia.
+    fn contact_jid(&self, jid: &str) -> Option<BareJid> {
+        let Ok(jid) = jid.trim().parse::<BareJid>() else {
+            self.emit(Event::Error("Nieprawidłowy identyfikator kontaktu".into()));
+            return None;
+        };
+        if jid == self.me {
+            self.emit(Event::Error("Nie można dodać własnego konta".into()));
+            return None;
+        }
+        if !self.online {
+            self.emit(Event::Error("Brak połączenia z serwerem".into()));
+            return None;
+        }
+        Some(jid)
+    }
+
+    async fn send_chat_state(&self, to: &str, state: ChatState) {
+        let Ok(to) = to.trim().parse::<Jid>() else {
+            return;
+        };
+        if !self.online {
+            return; // stan pisania bez połączenia nie ma znaczenia
+        }
+        let state = match state {
+            ChatState::Active => XChatState::Active,
+            ChatState::Composing => XChatState::Composing,
+            ChatState::Paused => XChatState::Paused,
+            ChatState::Inactive => XChatState::Inactive,
+            ChatState::Gone => XChatState::Gone,
+        };
+        self.send(Message::chat(to).with_payload(state)).await;
+    }
+
+    /// Zapis kontaktu na liście serwera (`remove` – usunięcie). `false`, gdy polecenie odrzucono.
+    async fn roster_set(
+        &mut self,
+        jid: &str,
+        name: Option<&str>,
+        groups: &[String],
+        remove: bool,
+    ) -> bool {
+        let Some(jid) = self.contact_jid(jid) else {
+            return false;
+        };
+        let mut clean: Vec<Group> = Vec::new();
+        for g in groups
+            .iter()
+            .map(|g| contact::clean_text(g, contact::MAX_NAME))
+        {
+            if !g.is_empty() && !clean.iter().any(|c| c.0 == g) && clean.len() < contact::MAX_GROUPS
+            {
+                clean.push(Group(g));
+            }
+        }
+        let item = Item {
+            jid,
+            name: name
+                .map(|n| contact::clean_text(n, contact::MAX_NAME))
+                .filter(|n| !n.is_empty()),
+            subscription: if remove {
+                XSubscription::Remove
+            } else {
+                XSubscription::None
+            },
+            ask: Ask::None,
+            groups: if remove { Vec::new() } else { clean },
+            approved: None,
+        };
+        if self.pending.len() >= MAX_PENDING {
+            self.pending.clear();
+        }
+        let id = self.new_id();
+        self.pending.insert(id.clone(), Pending::RosterSet);
+        self.send(Iq::from_set(
+            id,
+            Roster {
+                ver: None,
+                items: vec![item],
+            },
+        ))
+        .await;
+        true
+    }
+
+    async fn send_subscription(&self, jid: &str, kind: PresenceType) {
+        let Some(jid) = self.contact_jid(jid) else {
+            return;
+        };
+        let mut p = Presence::new(kind);
+        p.to = Some(Jid::from(jid));
+        self.send(p).await;
     }
 
     async fn handle(&mut self, stanza: Stanza) {
@@ -211,7 +329,7 @@ impl Session {
                     // Obecność dopiero po liście: serwer odsyła wtedy stany kontaktów.
                     self.send_presence().await;
                 }
-                None => {}
+                Some(Pending::RosterSet) | None => {}
             },
             Iq::Error { id, .. } => {
                 if let Some(Pending::Roster) = self.pending.remove(&id) {
@@ -302,7 +420,17 @@ impl Session {
         let availability = match p.type_ {
             PresenceType::None => availability_of(p.show.as_ref()),
             PresenceType::Unavailable => Availability::Unavailable,
-            // Autoryzacje i błędy – w etapie 1.
+            PresenceType::Subscribe => {
+                return self.emit(Event::AuthorizationRequest {
+                    from: bare.to_string(),
+                });
+            }
+            PresenceType::Unsubscribed => {
+                return self.emit(Event::AuthorizationRevoked {
+                    from: bare.to_string(),
+                });
+            }
+            // „subscribed”/„unsubscribe” zmieniają listę – przychodzi zmiana listy; błędy i sondy pomijamy.
             _ => return,
         };
         let status = p
@@ -330,6 +458,30 @@ impl Session {
             return; // czaty grupowe, nagłówki, błędy – później
         }
         let Some(from) = m.from.clone() else { return };
+        let resource = from
+            .resource()
+            .map(|r| contact::clean_text(r.as_str(), 256))
+            .unwrap_or_default();
+        let state = m
+            .payloads
+            .iter()
+            .find(|p| p.has_ns(ns::CHATSTATES))
+            .cloned();
+        if let Some(Ok(state)) = state.map(XChatState::try_from) {
+            let state = match state {
+                XChatState::Active => ChatState::Active,
+                XChatState::Composing => ChatState::Composing,
+                XChatState::Paused => ChatState::Paused,
+                XChatState::Inactive => ChatState::Inactive,
+                XChatState::Gone => ChatState::Gone,
+            };
+            let from = from.to_bare().to_string();
+            self.emit(Event::ChatState {
+                from,
+                resource: resource.clone(),
+                state,
+            });
+        }
         let Some((_, body)) = m.get_best_body(vec!["pl", ""]) else {
             return;
         };
@@ -337,10 +489,6 @@ impl Session {
         if body.trim().is_empty() {
             return;
         }
-        let resource = from
-            .resource()
-            .map(|r| contact::clean_text(r.as_str(), 256))
-            .unwrap_or_default();
         self.emit(Event::Message {
             from: from.to_bare().to_string(),
             resource,
