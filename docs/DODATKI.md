@@ -5,10 +5,11 @@ z plikiem `addon.json` i plikami, do których opis się odwołuje. Do rozpowszec
 `.hjk`**, czyli zwykłe archiwum ZIP (odpowiednik paczek `.aqq`). Pliki mogą leżeć w korzeniu archiwum albo
 w jednym katalogu najwyższego poziomu (spakowany katalog dodatku).
 
-Paczkę instaluje się z menu Program → „Zainstaluj dodatek z pliku…”, upuszczając ją na okno programu albo
-podając przy uruchomieniu (`hejka-im paczka.hjk`). Instalator pokazuje opis paczki i instaluje ją dopiero po
-potwierdzeniu. Paczka o tym samym identyfikatorze zastępuje poprzednią wersję. Dodatki usuwa się w oknie
-Program → „Dodatki…”.
+Paczkę instaluje się z menu Program → „Zainstaluj dodatek z pliku…”, w Ustawienia → Dodatki, upuszczając ją na
+okno programu albo podając przy uruchomieniu (`hejka-im paczka.hjk`). Ustawienia → Dodatki działają wszędzie,
+także w programie z Flatpaka, AppImage i na Androidzie: plik wybiera się w oknie wyboru plików systemu.
+Instalator pokazuje opis paczki i instaluje ją dopiero po potwierdzeniu. Paczka o tym samym identyfikatorze
+zastępuje poprzednią wersję. Dodatki usuwa się w Ustawienia → Dodatki albo w oknie Program → „Dodatki…”.
 
 Przykłady: `docs/przyklady/nocny-granat/` (skórka) i `docs/przyklady/emotki-kropki/` (emotikony). Paczkę
 z katalogu robi `python3 -I tools/pack-addon.py <katalog> <paczka.hjk>` (albo dowolny program do ZIP).

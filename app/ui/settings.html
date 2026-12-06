@@ -32,6 +32,7 @@
         <button type="button" class="link" data-page="skins">Skórki</button>
         <button type="button" class="link" data-page="emots">Emotikony</button>
         <button type="button" class="link" data-page="sounds">Dźwięki</button>
+        <button type="button" class="link" data-page="addons">Dodatki – instalacja i usuwanie</button>
       </div>
     </section>
 
@@ -148,7 +149,7 @@
       <ul id="skin-list" class="pick-list addons"></ul>
       <div class="row">
         <button type="button" class="button" data-addon="install">Zainstaluj z pliku…</button>
-        <button type="button" class="button" data-addon="manage">Dodatki…</button>
+        <button type="button" class="button" data-page="addons">Dodatki…</button>
       </div>
     </section>
 
@@ -183,6 +184,21 @@
         <legend>Zdarzenia (odznaczone – bez dźwięku)</legend>
         <ul id="sound-events" class="pick-list sounds"></ul>
       </fieldset>
+      <div class="row">
+        <button type="button" class="button" data-addon="install">Zainstaluj z pliku…</button>
+        <button type="button" class="button" data-page="addons">Dodatki…</button>
+      </div>
+    </section>
+
+    <section id="page-addons" class="page" hidden>
+      <h1>Dodatki</h1>
+      <div class="row">
+        <button type="button" class="button" data-addon="install">Zainstaluj dodatek z pliku…</button>
+      </div>
+      <p class="help">Paczka dodatku (<code>.hjk</code>) – skórka, zestaw emotikon albo dźwięków. Plik wybiera się
+        w oknie wyboru plików systemu, więc instalacja działa także w programie z Flatpaka, AppImage i na Androidzie,
+        bez dostępu programu do katalogów. Instalator pokaże zawartość paczki przed zapisaniem.</p>
+      <ul id="addon-all" class="pick-list addons all"></ul>
     </section>
 
     <section id="page-accounts" class="page" hidden>

@@ -6,7 +6,7 @@ const { invoke, listen, $, h, notice, ask, confirm } = Hejka;
 const appWindow = window.__TAURI__.window.getCurrentWindow();
 
 const view = { settings: null, draft: null, accounts: [], picked: -1 };
-const PAGES = ["dashboard", "general", "chat", "auto", "notify", "hotkeys", "skins", "emots", "sounds", "accounts", "proxy", "security"];
+const PAGES = ["dashboard", "general", "chat", "auto", "notify", "hotkeys", "skins", "emots", "sounds", "accounts", "proxy", "security", "addons"];
 
 function getPath(obj, path) {
   return path.split(".").reduce((o, k) => (o ? o[k] : undefined), obj);
@@ -114,7 +114,31 @@ function addonLine(a) {
     h("span", { class: "addon-meta" }, a.error || [a.author, a.description].filter(Boolean).join(" – "))];
 }
 
+const ADDON_KINDS = [["skin", "Skórki"], ["emoticons", "Emotikony"], ["sounds", "Dźwięki"]];
+
+/** Strona „Dodatki”: wszystkie zainstalowane dodatki według rodzaju, z usuwaniem (bez osobnego okna). */
+function renderAllAddons() {
+  $("#addon-all").replaceChildren(...ADDON_KINDS.flatMap(([kind, title]) => [
+    h("li", { class: "kind" }, title),
+    ...addons[kind].map((a) => h("li", { class: a.error ? "broken" : null },
+      addonLine(a),
+      a.builtin
+        ? h("span", { class: "addon-meta builtin" }, "wbudowany")
+        : h("button", { type: "button", class: "button small", onclick: () => removeAddon(kind, a) }, "Usuń"))),
+  ]));
+}
+
+async function removeAddon(kind, a) {
+  if (!await confirm("Usuń dodatek", `Czy na pewno usunąć „${a.name}”?`)) return;
+  try {
+    await invoke("addon_remove", { kind, id: a.id });
+  } catch (e) {
+    notice(e);
+  }
+}
+
 function renderAddons() {
+  renderAllAddons();
   if (!view.draft) return;
   const d = view.draft;
   $("#skin-list").replaceChildren(...addons.skin.map((a) => h("li", {
@@ -155,7 +179,6 @@ document.addEventListener("click", (ev) => {
   const a = ev.target.closest("[data-addon]");
   if (a) {
     if (a.dataset.addon === "install") Hejka.pickPackage();
-    else invoke("open_addons").catch(notice);
     return;
   }
   const m = ev.target.closest("[data-emot]");

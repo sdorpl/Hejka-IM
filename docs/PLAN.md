@@ -218,7 +218,10 @@ ustawienia: Proxy, Bezpieczeństwo, Skróty klawiaturowe.
   próbne wczytanie, `rename`; uszkodzona paczka nie rusza zainstalowanej wersji). Wejścia: Program → „Zainstaluj
   dodatek z pliku…”, upuszczenie pliku na okno, `hejka-im paczka.hjk`. „Instalator dodatków” (321×427): opis
   paczki, zastępowana wersja, „Włącz po instalacji”. Okno „Dodatki” (Program → Dodatki…): zakładki Skórki /
-  Emotikony / Dźwięki, opis, instalacja, usuwanie (używany dodatek → wbudowany). Nowa zależność `flate2`
+  Emotikony / Dźwięki, opis, instalacja, usuwanie (używany dodatek → wbudowany). Ustawienia → Dodatki (pulpit
+  i przyciski „Dodatki…” stron Skórki / Emotikony / Dźwięki): instalacja z pliku i lista wszystkich dodatków
+  z usuwaniem, bez osobnego okna – dla Flatpaka, AppImage i Androida (plik z okna wyboru systemu, bez dostępu do
+  katalogów; na Androidzie bez filtra typu `.hjk`). Nowa zależność `flate2`
   (decyzja użytkownika 2026-12-06), `base64` z zatwierdzonej listy.
 - ✅ Własny format skórek: zmienne `--hk-*` i arkusz CSS (bez `@import`, `\` i adresów z sieci; obrazki z katalogu
   skórki jako `data:`), nakładane w każdym oknie jako arkusz konstruowany (CSP okien bez zmian dla stylów).

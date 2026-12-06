@@ -50,6 +50,9 @@ input.small { width: 56px; padding: 2px 4px; font: inherit; color: var(--hk-fg);
 .addon-name { white-space: nowrap; }
 .addon-meta { color: var(--hk-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pick-list.sounds { max-height: none; }
+.pick-list.addons.all { max-height: none; }
+.pick-list.addons.all li.kind { color: var(--hk-muted); font-weight: bold; padding-top: 8px; cursor: default; }
+.pick-list.addons.all li > .button, .pick-list.addons.all li > .builtin { margin-left: auto; flex: none; }
 .pick-list.sounds li { display: flex; justify-content: space-between; align-items: center; padding: 2px 8px; }
 .pick-list.sounds .check { margin: 0; }
 .button.small { padding: 1px 8px; min-width: 0; }

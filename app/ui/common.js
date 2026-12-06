@@ -322,7 +322,9 @@ const Hejka = (() => {
   // ---------------------------------------------------------------- paczki dodatków
   /** Wybór pliku .hjk i otwarcie instalatora (bajty pliku w treści wywołania). */
   function pickPackage() {
-    const input = h("input", { type: "file", accept: ".hjk", hidden: true });
+    // Android nie zna typu pliku .hjk – tam wybór dowolnego pliku (paczkę i tak sprawdza rdzeń).
+    const android = /Android/i.test(navigator.userAgent);
+    const input = h("input", { type: "file", accept: android ? null : ".hjk", hidden: true });
     input.addEventListener("change", async () => {
       const file = input.files && input.files[0];
       input.remove();

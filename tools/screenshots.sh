@@ -319,6 +319,9 @@ shot 30-ustawienia-emotikony
 click 40 465
 click 565 93                     # „Dźwięki”
 shot 31-ustawienia-dzwieki
+click 40 465
+click 600 112                    # „Dodatki – instalacja i usuwanie”
+shot 31b-ustawienia-dodatki
 $X key Escape
 sleep 1
 

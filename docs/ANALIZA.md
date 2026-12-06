@@ -97,6 +97,12 @@ decyzje własne, okno po oknie. Stan funkcji – `docs/PLAN.md`.
   plik, liczbę plików i rozmiar, opis oraz wersję, którą zastąpi; „Włącz po instalacji” domyślnie zaznaczone.
   Enter instaluje, Esc anuluje; zamknięcie okna porzuca paczkę. Gdy zapis się nie uda, paczka zostaje
   w instalatorze.
+- Ustawienia → Dodatki (dodatek względem wzoru): „Zainstaluj dodatek z pliku…” i lista wszystkich dodatków
+  według rodzaju (nazwa, wersja, autor, opis; wbudowane bez „Usuń”), bo w pakietach z piaskownicą (Flatpak,
+  Android) i bez menu „Dodatki…” w osobnym oknie to jedyna wygodna droga. Plik wybiera okno wyboru plików
+  WebView (w Flatpaku – portal systemu), program dostaje jego bajty, nie ścieżkę; na Androidzie bez filtra
+  `.hjk` (system nie zna tego typu – paczkę i tak sprawdza rdzeń). Przyciski „Dodatki…” na stronach Skórki,
+  Emotikony i Dźwięki prowadzą do tej strony.
 - Okno instalatora otwierane z wiersza poleceń powstaje dopiero po starcie pętli zdarzeń – utworzone w trakcie
   `setup` zostawało puste (WebKitGTK).
 - Skórka działa we wszystkich oknach naraz (zdarzenie `skin-changed`). Zmienne nakładane na `:root`, arkusz –
