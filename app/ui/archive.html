@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Historia</title>
+  <link rel="stylesheet" href="main.css">
+  <link rel="stylesheet" href="chat.css">
+  <link rel="stylesheet" href="archive.css">
+  <script src="common.js" defer></script>
+  <script src="archive.js" defer></script>
+</head>
+<body class="archive-window">
+  <div id="notices" aria-live="polite"></div>
+  <main id="panes">
+    <section id="peers-pane">
+      <ul id="peers" class="pick-list"></ul>
+    </section>
+    <section id="days-pane">
+      <ul id="days" class="pick-list"></ul>
+    </section>
+    <section id="view-pane">
+      <div id="view-head"></div>
+      <div id="messages"></div>
+    </section>
+  </main>
+  <footer id="archive-bar">
+    <input id="seek" type="search" maxlength="256" placeholder="Znajdź" autocomplete="off">
+    <button type="button" class="button" id="seek-prev" title="Poprzedni [F2]">[F2] Poprzedni</button>
+    <button type="button" class="button" id="seek-next" title="Następny [F3]">[F3] Następny</button>
+    <span class="spacer"></span>
+    <button type="button" class="button" id="refresh">Odśwież</button>
+    <button type="button" class="button" id="delete">Usuń</button>
+    <button type="button" class="button" id="close">Zamknij</button>
+  </footer>
+</body>
+</html>

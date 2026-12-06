@@ -17,6 +17,7 @@ body.chat-window { display: flex; flex-direction: column; }
 .msg.out .msg-who { color: #8fb8ff; }
 .msg-time { color: var(--hk-dim); font-size: 11px; }
 .msg-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg.history { opacity: 0.6; }
 .msg-info { color: var(--hk-dim); font-style: italic; margin: 0 0 6px; }
 
 #bottom { flex: none; display: flex; flex-direction: column; height: 120px; border-top: 3px solid var(--hk-card-border); }

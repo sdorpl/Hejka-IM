@@ -50,6 +50,9 @@ pub struct ChatLine {
     pub incoming: bool,
     pub body: String,
     pub resource: String,
+    /// Wiersz z archiwum (pokazany przy otwarciu rozmowy), nie z bieżącej sesji.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub history: bool,
 }
 
 /// Otwarta rozmowa (zakładka okna rozmów).
@@ -162,6 +165,7 @@ impl Model {
             incoming,
             body,
             resource,
+            history: false,
         };
         let chat = &mut self.chats[i];
         if chat.lines.len() >= MAX_LINES {
@@ -173,6 +177,29 @@ impl Model {
             chat.typing = None;
         }
         (line, !was_open)
+    }
+
+    /// Wstawia na początek pustej rozmowy wiersze z archiwum `(czas, przychodzący, treść)`.
+    /// Rozmowa, która ma już wiersze, zostaje bez zmian.
+    pub fn add_history(&mut self, account: AccountId, jid: &str, lines: Vec<(i64, bool, String)>) {
+        let Some(i) = self.chat_index(account, jid) else {
+            return;
+        };
+        if !self.chats[i].lines.is_empty() {
+            return;
+        }
+        for (time, incoming, body) in lines.into_iter().take(MAX_LINES) {
+            self.next_line += 1;
+            let line = ChatLine {
+                id: self.next_line,
+                time,
+                incoming,
+                body,
+                resource: String::new(),
+                history: true,
+            };
+            self.chats[i].lines.push_back(line);
+        }
     }
 
     /// Stan wszystkich kont razem: najwyższy stan połączonych kont („makro” stanów).
@@ -346,6 +373,27 @@ mod tests {
             Subscription::Both,
             false,
         )
+    }
+
+    #[test]
+    fn history_goes_only_into_empty_chat() {
+        let mut m = Model::default();
+        m.open_chat(A, "ola@x.pl");
+        m.add_history(
+            A,
+            "ola@x.pl",
+            vec![(1, true, "stara".into()), (2, false, "moja".into())],
+        );
+        let c = &m.chats[0];
+        assert_eq!(c.lines.len(), 2);
+        assert!(c.lines.iter().all(|l| l.history));
+        assert_eq!(c.unread, 0);
+        m.add_history(A, "ola@x.pl", vec![(3, true, "druga".into())]);
+        assert_eq!(m.chats[0].lines.len(), 2);
+        let (line, _) = m.push_line(A, "ola@x.pl", true, "nowa".into(), String::new(), 4);
+        assert!(!line.history && line.id > 2);
+        m.add_history(A, "nie@ma.pl", vec![(1, true, "x".into())]);
+        assert_eq!(m.chats.len(), 1);
     }
 
     #[test]

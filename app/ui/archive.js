@@ -1,0 +1,179 @@
+// Okno „Historia”: rozmówcy → dni → wiadomości; wyszukiwarka z F2/F3. Treść – tylko textContent.
+"use strict";
+
+const { invoke, listen, $, h, notice, confirm, time } = Hejka;
+const appWindow = window.__TAURI__.window.getCurrentWindow();
+
+const view = { peers: [], peer: null, days: [], day: null, entries: [], hits: [], hit: -1 };
+const same = (a, b) => a && b && a.account === b.account && a.jid === b.jid;
+
+function fmtDate(secs) {
+  const d = new Date(secs * 1000);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+async function loadPeers() {
+  try {
+    view.peers = await invoke("archive_peers");
+  } catch (e) {
+    notice(e);
+  }
+  renderPeers();
+}
+
+function renderPeers() {
+  const many = new Set(view.peers.map((p) => p.account)).size > 1;
+  $("#peers").replaceChildren(...view.peers.map((p) => h("li", {
+    class: same(p, view.peer) ? "picked" : null, title: many ? `${p.jid} (konto ${p.account_jid})` : p.jid,
+    onclick: () => pickPeer(p),
+  }, p.kind === "room" ? "# " : "", p.name, " ", h("span", { class: "peer-count" }, `(${p.count})`))));
+  if (!view.peers.length) $("#peers").replaceChildren(h("li", { class: "empty" }, "Archiwum jest puste"));
+}
+
+async function pickPeer(p) {
+  view.peer = p;
+  view.day = null;
+  view.hits = [];
+  renderPeers();
+  try {
+    view.days = await invoke("archive_days", { account: p.account, jid: p.jid });
+  } catch (e) {
+    notice(e);
+    view.days = [];
+  }
+  renderDays();
+  if (view.days.length) pickDay(view.days[0]);
+  else renderEntries();
+}
+
+function renderDays() {
+  $("#days").replaceChildren(...view.days.map((d) => h("li", {
+    class: d === view.day ? "picked" : null, onclick: () => pickDay(d),
+  }, d)));
+}
+
+async function pickDay(d) {
+  view.day = d;
+  renderDays();
+  try {
+    view.entries = await invoke("archive_day", { account: view.peer.account, jid: view.peer.jid, day: d });
+  } catch (e) {
+    notice(e);
+    view.entries = [];
+  }
+  renderEntries();
+}
+
+function entryNode(e, name, peerLabel, found) {
+  const who = e.incoming ? (e.kind === "room" && e.sender ? e.sender : name) : "Ja";
+  return h("div", { class: `msg ${e.incoming ? "in" : "out"}${found ? " found" : ""}` },
+    h("div", { class: "msg-head" },
+      h("span", { class: "msg-who" }, who),
+      peerLabel ? h("span", { class: "msg-peer" }, peerLabel) : null,
+      h("span", { class: "msg-time" }, peerLabel ? `${fmtDate(e.time)} ${time(e.time)}` : time(e.time))),
+    h("div", { class: "msg-body" }, e.body));
+}
+
+function renderEntries() {
+  const p = view.peer;
+  $("#view-head").textContent = p ? `${p.name}${view.day ? ` – ${view.day}` : ""}` : "";
+  $("#messages").replaceChildren(...(p ? view.entries.map((e) => entryNode(e, p.name)) : []));
+  $("#messages").scrollTop = $("#messages").scrollHeight;
+  appWindow.setTitle(p ? `Historia - ${p.name}` : "Historia").catch(() => {});
+}
+
+// ------------------------------------------------------------------ wyszukiwarka
+
+let seekTimer = 0;
+$("#seek").addEventListener("input", () => {
+  clearTimeout(seekTimer);
+  seekTimer = setTimeout(search, 300);
+});
+$("#seek").addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); step(1); } });
+
+async function search() {
+  const query = $("#seek").value.trim();
+  if (!query) {
+    view.hits = [];
+    view.hit = -1;
+    return renderEntries();
+  }
+  try {
+    view.hits = await invoke("archive_search", { query, account: null, jid: null });
+  } catch (e) {
+    notice(e);
+    view.hits = [];
+  }
+  view.hit = view.hits.length ? 0 : -1;
+  renderHits();
+}
+
+function renderHits() {
+  $("#view-head").textContent = view.hits.length
+    ? `Znaleziono: ${view.hits.length}${view.hits.length >= 1000 ? " (pierwsze 1000)" : ""}`
+    : "Nie znaleziono";
+  $("#messages").replaceChildren(...view.hits.map((x, i) => entryNode(x.entry, x.name, x.name, i === view.hit)));
+  const cur = $("#messages").children[view.hit];
+  if (cur) cur.scrollIntoView({ block: "center" });
+}
+
+function step(delta) {
+  if (!view.hits.length) return search();
+  view.hit = (view.hit + delta + view.hits.length) % view.hits.length;
+  renderHits();
+}
+
+document.addEventListener("keydown", (ev) => {
+  if (ev.key === "F2") { ev.preventDefault(); step(-1); }
+  else if (ev.key === "F3") { ev.preventDefault(); step(1); }
+  else if (ev.key === "Escape" && !ev.target.closest("dialog")) appWindow.close();
+});
+$("#seek-prev").addEventListener("click", () => step(-1));
+$("#seek-next").addEventListener("click", () => step(1));
+
+// ------------------------------------------------------------------ pasek
+
+$("#refresh").addEventListener("click", async () => {
+  await loadPeers();
+  if (view.peer) {
+    const p = view.peers.find((x) => same(x, view.peer));
+    if (p) pickPeer(p);
+  }
+});
+
+$("#delete").addEventListener("click", async () => {
+  const p = view.peer;
+  if (!p) return;
+  const whole = !view.day || view.days.length === 1;
+  const text = whole ? `Czy na pewno usunąć całe archiwum rozmów z ${p.name}?`
+    : `Czy na pewno usunąć archiwum rozmów z ${p.name} z dnia ${view.day}?`;
+  if (!await confirm("Usuń", text)) return;
+  try {
+    await invoke("archive_delete", { account: p.account, jid: p.jid, day: whole ? null : view.day });
+  } catch (e) {
+    notice(e);
+  }
+  if (whole) view.peer = null;
+  await loadPeers();
+  if (view.peer) pickPeer(view.peer);
+  else { view.days = []; view.entries = []; renderDays(); renderEntries(); }
+});
+
+$("#close").addEventListener("click", () => appWindow.close());
+
+async function selectTarget(t) {
+  if (!t) return;
+  await loadPeers();
+  const p = view.peers.find((x) => x.account === t.account && x.jid === t.jid);
+  if (p) pickPeer(p);
+  else notice("Brak archiwum rozmów z tym kontaktem.");
+}
+
+listen("archive-select", selectTarget);
+
+(async () => {
+  await loadPeers();
+  const t = await invoke("archive_take_target").catch(() => null);
+  if (t) selectTarget(t);
+  else if (view.peers.length) pickPeer(view.peers[0]);
+})();

@@ -13,6 +13,8 @@ use hejka_xmpp::{Command, Config, Handle, Security, Server};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 
+use hejka_core::archive::{Archive, Kind, Message};
+
 use crate::model::{ChatLine, ConnState, Conversation, Model, STRANGERS, Ui};
 use crate::state::{AppState, SettingsPatch};
 
@@ -21,6 +23,8 @@ use crate::state::{AppState, SettingsPatch};
 pub struct Net {
     model: Mutex<Model>,
     handles: Mutex<BTreeMap<AccountId, Handle>>,
+    archive: Mutex<Option<Archive>>,
+    archive_target: Mutex<Option<(u32, String)>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -37,6 +41,21 @@ fn now() -> i64 {
 impl Net {
     pub fn model(&self) -> MutexGuard<'_, Model> {
         lock(&self.model)
+    }
+
+    pub fn set_archive_target(&self, account: u32, jid: String) {
+        *lock(&self.archive_target) = Some((account, jid));
+    }
+
+    pub fn take_archive_target(&self) -> Option<(u32, String)> {
+        lock(&self.archive_target).take()
+    }
+
+    /// Archiwum (otwierane przy pierwszym użyciu w katalogu danych).
+    pub fn archive<R>(&self, state: &AppState, f: impl FnOnce(&mut Archive) -> R) -> R {
+        let mut guard = lock(&self.archive);
+        let ar = guard.get_or_insert_with(|| Archive::new(state.data_path("archive")));
+        f(ar)
     }
 
     fn handle(&self, account: AccountId) -> Option<Handle> {
@@ -126,7 +145,32 @@ pub fn connect(app: &AppHandle, account: AccountId) {
     tauri::async_runtime::spawn(async move {
         while let Some(ev) = rx.recv().await {
             let closed = ev == hejka_xmpp::Event::Closed;
+            if let hejka_xmpp::Event::Message { from, .. } = &ev {
+                let fresh = !app
+                    .state::<Net>()
+                    .model()
+                    .chats
+                    .iter()
+                    .any(|c| c.account == account.0 && c.jid == *from);
+                if fresh {
+                    app.state::<Net>().model().open_chat(account, from);
+                    load_history(&app, account, from);
+                }
+            }
             let ui = app.state::<Net>().model().apply(account, ev, now());
+            for u in &ui {
+                if let Ui::ChatLine { jid, line, .. } = u {
+                    archive_line(
+                        &app,
+                        account,
+                        jid,
+                        line.incoming,
+                        &line.resource,
+                        &line.body,
+                        line.time,
+                    );
+                }
+            }
             emit(&app, ui);
             if closed {
                 break;
@@ -134,6 +178,53 @@ pub fn connect(app: &AppHandle, account: AccountId) {
         }
         lock(&app.state::<Net>().handles).remove(&account);
     });
+}
+
+/// Zapis wiersza rozmowy w archiwum (gdy włączone). Błąd zapisu – komunikat, rozmowa trwa dalej.
+fn archive_line(
+    app: &AppHandle,
+    account: AccountId,
+    jid: &str,
+    incoming: bool,
+    sender: &str,
+    body: &str,
+    time: i64,
+) {
+    let state = app.state::<AppState>();
+    if !state.settings().chat.archive {
+        return;
+    }
+    let res = app.state::<Net>().archive(&state, |ar| {
+        let msg = Message {
+            kind: Kind::Chat,
+            incoming,
+            sender,
+            body,
+            time,
+        };
+        ar.append(account, jid, msg)
+    });
+    if let Err(e) = res {
+        let _ = app.emit("notice", format!("Nie zapisano wiadomości w archiwum: {e}"));
+    }
+}
+
+/// Ostatnie wiadomości z archiwum do świeżo otwartej rozmowy.
+fn load_history(app: &AppHandle, account: AccountId, jid: &str) {
+    let state = app.state::<AppState>();
+    let n = state.settings().chat.recent_lines as usize;
+    if n == 0 {
+        return;
+    }
+    let recent = app
+        .state::<Net>()
+        .archive(&state, |ar| ar.recent(account, jid, n))
+        .unwrap_or_default();
+    let lines = recent
+        .into_iter()
+        .map(|e| (e.time, e.incoming, e.body))
+        .collect();
+    app.state::<Net>().model().add_history(account, jid, lines);
 }
 
 fn domain_of(jid: &str) -> String {
@@ -633,6 +724,8 @@ pub fn group_remove(
 /// Wiadomość do wszystkich kontaktów grupy. Zwraca opis wyniku do pokazania.
 #[tauri::command]
 pub fn group_message(
+    app: AppHandle,
+    archive: bool,
     net: State<'_, Net>,
     groups: Vec<String>,
     body: String,
@@ -664,8 +757,9 @@ pub fn group_message(
             )
             .is_ok()
         {
-            net.model()
-                .push_line(account, &jid, false, body.clone(), String::new(), now());
+            if archive {
+                archive_line(&app, account, &jid, false, "", &body, now());
+            }
             sent += 1;
         } else {
             failed += 1;
@@ -715,7 +809,16 @@ pub async fn chat_open(app: AppHandle, account: u32, jid: String) -> Result<(), 
     let state = app.state::<AppState>();
     let account = account_id(&state, account)?;
     let jid = bare_jid(&jid)?;
+    let fresh = !app
+        .state::<Net>()
+        .model()
+        .chats
+        .iter()
+        .any(|c| c.account == account.0 && c.jid == jid);
     app.state::<Net>().model().open_chat(account, &jid);
+    if fresh {
+        load_history(&app, account, &jid);
+    }
     open_chat_window(&app, true);
     let _ = app.emit(
         "chat-focus",
@@ -761,6 +864,7 @@ pub fn chat_send(
     let (line, _) = net
         .model()
         .push_line(account, &jid, false, clean, String::new(), now());
+    archive_line(&app, account, &jid, false, "", &line.body, line.time);
     Ok(line)
 }
 

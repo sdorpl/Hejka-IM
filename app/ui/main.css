@@ -68,7 +68,7 @@ button { font: inherit; color: inherit; }
   z-index: 10;
   top: 100%;
   left: 0;
-  min-width: 170px;
+  min-width: 190px;
   padding: 3px;
   background: var(--hk-card);
   border: 1px solid var(--hk-card-border);
@@ -86,6 +86,7 @@ button { font: inherit; color: inherit; }
 .menu-items button:disabled { color: var(--hk-dim); }
 .menu-items button.checked::before, .popup button.checked::before { content: "✓ "; }
 .menu-items hr, .popup hr { width: 100%; margin: 3px 0; border: 0; border-top: 1px solid var(--hk-card-border); }
+.menu-items button { white-space: nowrap; }
 .menu-items .key { float: right; margin-left: 16px; color: var(--hk-dim); }
 .bold { font-weight: bold; }
 

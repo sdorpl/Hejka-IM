@@ -238,6 +238,7 @@ function contactMenu(c, g, x, y) {
   popup([
     { label: "Wiadomość", bold: true, action: () => openChat(c) },
     null,
+    { label: "Archiwum", action: () => invoke("open_archive", { account: c.account, jid: c.jid }).catch(err) },
     stranger ? { label: "Dodaj do listy kontaktów…", action: () => addContact(c.account, c.jid) } : undefined,
     { label: "Zmień nazwę…", disabled: stranger, action: () => renameContact(c) },
     { label: "Przenieś do", disabled: stranger, sub: target("Przenieś do", true) },
@@ -370,13 +371,16 @@ async function groupMessage(groups) {
   const v = await ask({
     title: "Wiadomość do grupy",
     text: `Wysyłasz wiadomość do grupy: ${groups.join(", ")}. Ilość kontaktów w grupie: ${count}`,
-    fields: [{ name: "body", label: "Treść", type: "textarea", max: 65536 }],
+    fields: [
+      { name: "body", label: "Treść", type: "textarea", max: 65536 },
+      { name: "archive", label: "Zapisz wiadomość w archiwum wiadomości", type: "checkbox", value: true },
+    ],
     ok: "Wyślij",
     validate: (v) => (v.body.trim() ? null : "Wpisz treść wiadomości"),
   });
   if (v === null) return;
   try {
-    notice(await invoke("group_message", { groups, body: v.body }));
+    notice(await invoke("group_message", { groups, body: v.body, archive: v.archive }));
   } catch (e) {
     err(e);
   }
@@ -620,6 +624,7 @@ const actions = {
   "add-contact": () => addContact(null, ""),
   "message-to": messageTo,
   sort: openSort,
+  archive: () => invoke("open_archive", { account: null, jid: null }).catch(err),
   seek: () => openSeek($("#seek-input").value),
   "add-group": addGroup,
   "collapse-all": async () => {

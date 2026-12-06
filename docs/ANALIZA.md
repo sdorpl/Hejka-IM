@@ -39,3 +39,12 @@ decyzje własne, okno po oknie. Stan funkcji – `docs/PLAN.md`.
 - Edycja połączonego konta je rozłącza – nowe dane obowiązują od następnego połączenia.
 - Szyfrowanie: STARTTLS (domyślnie), TLS bezpośrednio (XEP-0368) albo bez szyfrowania – to ostatnie tylko
   z serwerem na tym komputerze (`localhost`, adres pętli zwrotnej); dla innych serwerów zapis jest odrzucany.
+
+## Archiwum (wzór: `frmArch`)
+
+- Pliki: `archive/<numer konta>/<rozmówca>.jsonl` (wiersz = wiadomość: czas UTC, kierunek, rodzaj, nadawca,
+  treść) i `peers.json` (nazwa pliku → identyfikator). Własny, czytelny format zamiast bazy wzoru.
+- Dni i godziny w czasie lokalnym (lista dni i podgląd tak samo).
+- Wyszukiwarka szuka w całym archiwum (treść i nadawca), najwyżej 1000 wyników od najnowszych; F2/F3 i Enter
+  przechodzą między wynikami. „Usuń” usuwa wybrany dzień, a przy jednym dniu – całą rozmowę.
+- Rozmowa otwarta po raz pierwszy w sesji pokazuje ostatnie wiadomości z archiwum przygaszone (opcja w Rozmowie).

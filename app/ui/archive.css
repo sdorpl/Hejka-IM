@@ -1,0 +1,19 @@
+/* Okno „Historia” (wzór układu: archiwum – rozmówcy, daty, podgląd, pasek z wyszukiwarką). */
+
+body.archive-window { display: flex; flex-direction: column; }
+#panes { flex: 1; min-height: 0; display: flex; gap: 6px; padding: 6px; }
+#peers-pane { flex: none; width: 200px; display: flex; flex-direction: column; }
+#days-pane { flex: none; width: 140px; display: flex; flex-direction: column; }
+#view-pane { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+#panes .pick-list { flex: 1; max-height: none; margin: 0; }
+.pick-list li { cursor: default; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.peer-count { color: var(--hk-dim); }
+#view-head { padding: 4px 6px; color: var(--hk-accent); font-weight: bold; min-height: 22px; }
+#view-pane #messages { flex: 1; border: 1px solid var(--hk-card-border); }
+.msg.found .msg-body { background: rgba(255, 214, 0, 0.18); }
+.msg-peer { color: var(--hk-muted); }
+#archive-bar { flex: none; display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 8px;
+  background: var(--hk-bg-deep); border-top: 1px solid var(--hk-card-border); }
+#seek { width: 220px; padding: 3px 5px; font: inherit; color: var(--hk-fg); background: var(--hk-card);
+  border: 1px solid var(--hk-card-border); border-radius: 2px; }
+.spacer { flex: 1; }

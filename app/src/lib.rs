@@ -1,5 +1,6 @@
 //! Hejka IM – aplikacja (Tauri 2). Wejście wspólne dla komputerów i Androida.
 
+mod archive;
 mod commands;
 pub mod model;
 pub mod net;
@@ -100,6 +101,13 @@ pub fn run() {
             net::chat_read,
             net::chat_close,
             net::open_settings,
+            archive::archive_peers,
+            archive::archive_days,
+            archive::archive_day,
+            archive::archive_search,
+            archive::archive_delete,
+            archive::open_archive,
+            archive::archive_take_target,
         ])
         .run(tauri::generate_context!());
     if let Err(e) = result {

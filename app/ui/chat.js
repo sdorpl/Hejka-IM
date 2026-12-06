@@ -49,7 +49,7 @@ function renderTabs() {
 }
 
 function lineNode(c, line) {
-  return h("div", { class: `msg ${line.incoming ? "in" : "out"}` },
+  return h("div", { class: `msg ${line.incoming ? "in" : "out"}${line.history ? " history" : ""}` },
     h("div", { class: "msg-head" },
       h("span", { class: "msg-who" }, line.incoming ? c.name : "Ja"),
       h("span", { class: "msg-time" }, time(line.time))),
@@ -168,6 +168,9 @@ document.addEventListener("click", (ev) => {
   const b = ev.target.closest("[data-tool]");
   if (!b) return;
   const c = current();
+  if (b.dataset.tool === "history" && c) {
+    invoke("open_archive", { account: c.account, jid: c.jid }).catch(notice);
+  }
   if (b.dataset.tool === "clear" && c) {
     $("#messages").replaceChildren();
     c.lines = [];

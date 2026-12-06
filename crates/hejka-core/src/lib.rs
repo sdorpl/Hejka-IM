@@ -2,6 +2,7 @@
 //! i bezpieczny zapis plików w katalogu danych użytkownika.
 
 pub mod account;
+pub mod archive;
 pub mod contact;
 pub mod jid;
 pub mod roster;

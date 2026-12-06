@@ -49,6 +49,12 @@
         <label class="check"><input type="checkbox" data-setting="chat.show_typing"> Pokazuj, że rozmówca pisze</label>
         <label class="check"><input type="checkbox" data-setting="chat.focus_on_message"> Nowa wiadomość pokazuje okno rozmowy na wierzchu</label>
       </fieldset>
+      <fieldset>
+        <legend>Archiwum</legend>
+        <label class="check"><input type="checkbox" data-setting="chat.archive"> Zapisuj rozmowy w archiwum</label>
+        <label class="check">Przy otwarciu rozmowy pokazuj ostatnie
+          <input type="number" min="0" max="100" class="small" data-setting="chat.recent_lines"> wiadomości z archiwum</label>
+      </fieldset>
     </section>
 
     <section id="page-accounts" class="page" hidden>

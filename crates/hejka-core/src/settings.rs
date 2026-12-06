@@ -50,7 +50,14 @@ pub struct ChatSettings {
     pub show_typing: bool,
     /// Nowa wiadomość otwiera okno rozmów na wierzchu (inaczej w tle).
     pub focus_on_message: bool,
+    /// Zapisywanie rozmów w archiwum.
+    pub archive: bool,
+    /// Ile ostatnich wiadomości z archiwum pokazać przy otwarciu rozmowy (0 – żadnej).
+    pub recent_lines: u32,
 }
+
+/// Najwięcej wiadomości z archiwum przy otwarciu rozmowy.
+pub const MAX_RECENT_LINES: u32 = 100;
 
 impl Default for ChatSettings {
     fn default() -> Self {
@@ -59,6 +66,8 @@ impl Default for ChatSettings {
             send_typing: true,
             show_typing: true,
             focus_on_message: false,
+            archive: true,
+            recent_lines: 10,
         }
     }
 }
@@ -124,6 +133,7 @@ impl Settings {
         if !is_valid_skin_name(&self.skin) {
             self.skin = defaults.skin;
         }
+        self.chat.recent_lines = self.chat.recent_lines.min(MAX_RECENT_LINES);
         // Każdy klucz sortowania najwyżej raz.
         let mut keys = Vec::new();
         for k in self.sort.drain(..) {
@@ -203,6 +213,14 @@ mod tests {
         assert_eq!(s.main_window.height, MAIN_HEIGHT.1);
         assert_eq!((s.main_window.x, s.main_window.y), (None, None));
         assert!(!Settings::default().clone().sanitize());
+    }
+
+    #[test]
+    fn recent_lines_are_limited() {
+        let mut s = Settings::default();
+        s.chat.recent_lines = 100_000;
+        assert!(s.sanitize());
+        assert_eq!(s.chat.recent_lines, MAX_RECENT_LINES);
     }
 
     #[test]

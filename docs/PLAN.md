@@ -99,10 +99,19 @@ Wzory: okno główne `frmMain`, okno rozmowy `frmSend`, `frmSetState`, `frmAdd`,
 - ✖ Strona „Wygląd/Kompozycje” – własny format skórek to etap 5 (pozycja na pulpicie wyszarzona).
 - ✖ Zmiana hasła na serwerze (XEP-0077) – etap 3 („Zmień hasło” zmienia na razie hasło zapamiętane).
 
-## Etap 2 – archiwum, czaty MUC, wizytówka, prywatność, konsola ☐
+## Etap 2 – archiwum, czaty MUC, wizytówka, prywatność, konsola ◐
 
 `frmArch`, `frmChatJoin`, `frmChatCreate`, `frmChatConfig`, `frmVCard`, `frmPrivacy`, `frmBlocked`, `frmConsole`
 (z maskowaniem haseł). Czas w archiwum od początku lokalny (w AQQ-RS lista była w UTC, a podgląd w czasie lokalnym).
+
+- ✅ Archiwum (`hejka-core::archive`, na podstawie AQQ-RS): JSONL na rozmówcę w `archive/<konto>/`, indeks
+  identyfikatorów, dopisywanie z `fsync`, usunięcie dnia przepisuje plik atomowo, uszkodzone i za długie wiersze
+  pomijane, limit 64 MiB na rozmowę, dni w czasie lokalnym. Zapis rozmów (opcja „Zapisuj rozmowy w archiwum”),
+  ostatnie wiadomości przy otwarciu rozmowy (opcja, domyślnie 10), „Zapisz wiadomość w archiwum” w wiadomości do
+  grupy. Okno „Historia” (895×523): rozmówcy, dni, podgląd, wyszukiwarka z F2/F3, Odśwież, Usuń (dzień albo
+  całość); wejścia: Kontakty → Archiwum, menu kontaktu, „Historia” w oknie rozmowy.
+- ✖ Tryby archiwum SMS / Transfery / YouTube / Dropbox / Linki, „Kompaktuj”, drukowanie – usługi i funkcje,
+  których program nie ma; zapis do TXT/HTML – razem z oknem wyboru pliku (etap 6, przy przesyłaniu plików).
 
 ## Etap 3 – konto, nowa rozmowa, powiadomienia ☐
 

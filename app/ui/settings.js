@@ -40,12 +40,20 @@ async function load() {
 function renderOptions() {
   if (!view.draft) return;
   document.querySelectorAll("[data-setting]").forEach((el) => {
-    el.checked = !!getPath(view.draft, el.dataset.setting);
+    const v = getPath(view.draft, el.dataset.setting);
+    if (el.type === "checkbox") el.checked = !!v;
+    else el.value = v;
   });
 }
 
 document.querySelectorAll("[data-setting]").forEach((el) => {
-  el.addEventListener("change", () => setPath(view.draft, el.dataset.setting, el.checked));
+  el.addEventListener("change", () => {
+    if (el.type === "checkbox") return setPath(view.draft, el.dataset.setting, el.checked);
+    const n = Math.round(Number(el.value));
+    const v = Number.isFinite(n) ? Math.max(Number(el.min || 0), Math.min(Number(el.max || n), n)) : 0;
+    el.value = v;
+    setPath(view.draft, el.dataset.setting, v);
+  });
 });
 
 async function apply() {
@@ -215,3 +223,7 @@ listen("accounts-changed", loadAccounts);
 
 showPage(location.hash.slice(1) || "dashboard");
 load();
+
+document.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape" && !document.querySelector("dialog[open]")) appWindow.close();
+});

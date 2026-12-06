@@ -41,3 +41,5 @@ label.check { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
   border-top: 1px solid var(--hk-card-border);
 }
 .spacer { flex: 1; }
+input.small { width: 56px; padding: 2px 4px; font: inherit; color: var(--hk-fg); background: var(--hk-bg-deep);
+  border: 1px solid var(--hk-card-border); border-radius: 2px; }

@@ -146,4 +146,16 @@ click 30 12
 click 60 34                      # „Ustawienia” w menu Program
 wait_window "Ustawienia"
 shot 08-ustawienia
+
+echo "Archiwum"
+grep -q 'Hej, to test' "$HEJKA_DATA_DIR/archive/1/ola@hejka.test.jsonl" || fail "wiadomość nie trafiła do archiwum"
+$X key Escape                    # zamknięcie ustawień
+sleep 1
+xwininfo -root -tree | grep -q '"Ustawienia' && fail "okno ustawień nie zamknęło się"
+wait_window "Hejka IM"
+click 104 12                     # menu Kontakty
+shot 09-menu-kontakty
+click 120 82                     # „Archiwum”
+wait_window "Historia"
+shot 10-archiwum
 echo "OK"

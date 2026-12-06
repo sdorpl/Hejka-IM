@@ -115,6 +115,11 @@ impl AppState {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
+    /// Ścieżka w katalogu danych (np. archiwum).
+    pub fn data_path(&self, name: &str) -> std::path::PathBuf {
+        self.lock().data.path(name)
+    }
+
     pub fn settings(&self) -> Settings {
         self.lock().settings.clone()
     }
