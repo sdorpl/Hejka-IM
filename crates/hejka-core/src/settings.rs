@@ -4,7 +4,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::contact::{MAX_NAME, clean_text};
+use crate::contact::{MAX_NAME, clean_status, clean_text};
+use crate::room::clean_nick;
 use crate::roster::SortKey;
 
 /// Najmniejszy i największy rozmiar okna listy kontaktów (piksele CSS).
@@ -18,6 +19,14 @@ pub const MAX_ADDON_LIST: usize = 64;
 pub const MAX_AUTO_MINUTES: u32 = 999;
 /// Najwięcej pozycji na listach grup w ustawieniach.
 pub const MAX_GROUP_LIST: usize = 256;
+/// Najwięcej zapamiętanych opisów.
+pub const MAX_RECENT_STATUSES: usize = 20;
+/// Najwięcej zaufanych certyfikatów, oznaczonych kontaktów (na listę) i ulubionych pokoi.
+pub const MAX_TRUSTED_CERTS: usize = 100;
+pub const MAX_MARKED: usize = 1000;
+pub const MAX_FAVORITE_ROOMS: usize = 100;
+/// Najdłuższy czas wyświetlania dymka (sekundy).
+pub const MAX_POPUP_SECONDS: u32 = 60;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -42,7 +51,156 @@ pub struct Settings {
     pub emoticons: EmoticonSettings,
     pub sounds: SoundSettings,
     pub auto: AutoSettings,
+    pub network: NetworkSettings,
+    pub statuses: StatusSettings,
+    pub notify: NotifySettings,
+    pub marks: ContactMarks,
+    /// Ulubione pokoje rozmów (widok „Czaty”).
+    pub favorite_rooms: Vec<FavoriteRoom>,
     pub main_window: WindowGeometry,
+}
+
+/// Rodzaj serwera pośredniczącego (proxy).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ProxyKind {
+    #[default]
+    None,
+    Http,
+    Socks5,
+    Socks4,
+}
+
+/// Serwer pośredniczący. Hasło jest w `secrets.json`, nie tutaj.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ProxySettings {
+    pub kind: ProxyKind,
+    pub host: String,
+    pub port: u16,
+    pub login: String,
+}
+
+/// Sieć: pośrednik i zaufane certyfikaty (odciski SHA-256 `AA:BB:…`).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NetworkSettings {
+    pub proxy: ProxySettings,
+    pub trusted_certs: Vec<String>,
+}
+
+/// Zapamiętane opisy (lista w oknie zmiany opisu).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StatusSettings {
+    /// Nowe opisy trafiają na listę same.
+    pub remember: bool,
+    /// Ostatnie opisy, najnowszy pierwszy.
+    pub recent: Vec<String>,
+}
+
+impl Default for StatusSettings {
+    fn default() -> Self {
+        Self {
+            remember: true,
+            recent: Vec::new(),
+        }
+    }
+}
+
+/// Dymki powiadomień.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NotifySettings {
+    /// Dymki w ogóle.
+    pub popups: bool,
+    /// Czas wyświetlania (sekundy, 1–60).
+    pub seconds: u32,
+    /// Dymek przy wiadomości, gdy okno rozmów nie jest aktywne.
+    pub on_message: bool,
+    /// Dymek, gdy kontakt staje się dostępny (wszystkie kontakty; „Daj mi znać” – zawsze).
+    pub on_online: bool,
+}
+
+impl Default for NotifySettings {
+    fn default() -> Self {
+        Self {
+            popups: true,
+            seconds: 6,
+            on_message: true,
+            on_online: false,
+        }
+    }
+}
+
+/// Oznaczenia kontaktów (adresy bez zasobu, małe litery).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ContactMarks {
+    /// VIP – na szczycie grupy, z wyróżnieniem.
+    pub vip: Vec<String>,
+    /// Widoczni także przy ukrywaniu niedostępnych.
+    pub always_visible: Vec<String>,
+    /// „Daj mi znać”, gdy będzie dostępny – jednorazowo.
+    pub notify_online: Vec<String>,
+}
+
+/// Ulubiony pokój rozmów.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FavoriteRoom {
+    /// Adres pokoju (`pokoj@usluga`).
+    pub room: String,
+    /// Nazwa na liście (pusta – adres).
+    pub name: String,
+    /// Pseudonim (pusty – domyślny konta).
+    pub nick: String,
+    /// Wejście po połączeniu.
+    pub autojoin: bool,
+}
+
+/// Odcisk SHA-256: 32 bajty szesnastkowo, wielkie litery, rozdzielone `:` (`AA:BB:…`).
+pub fn is_fingerprint(s: &str) -> bool {
+    s.len() == 95
+        && s.split(':').count() == 32
+        && s.split(':').all(|b| {
+            b.len() == 2
+                && b.bytes()
+                    .all(|c| c.is_ascii_digit() || (b'A'..=b'F').contains(&c))
+        })
+}
+
+/// Lista adresów: znormalizowane, bez powtórzeń, najwyżej `max`.
+fn clean_jid_list(list: &mut Vec<String>, max: usize) {
+    let mut out: Vec<String> = Vec::new();
+    for j in list.drain(..) {
+        if let Ok(j) = crate::jid::normalize_bare(&j).map(|j| j.to_lowercase())
+            && !out.contains(&j)
+            && out.len() < max
+        {
+            out.push(j);
+        }
+    }
+    *list = out;
+}
+
+impl FavoriteRoom {
+    /// Oczyszczony wpis albo `None`, gdy adres jest błędny.
+    pub fn clean(mut self) -> Option<Self> {
+        self.room = crate::jid::normalize_bare(self.room.trim())
+            .ok()?
+            .to_lowercase();
+        if !self.room.contains('@') {
+            return None;
+        }
+        self.name = clean_text(&self.name, MAX_NAME);
+        self.nick = if self.nick.trim().is_empty() {
+            String::new()
+        } else {
+            clean_nick(&self.nick).unwrap_or_default()
+        };
+        Some(self)
+    }
 }
 
 /// Emotikony (strona „Emotikony”).
@@ -172,6 +330,11 @@ impl Default for Settings {
             emoticons: EmoticonSettings::default(),
             sounds: SoundSettings::default(),
             auto: AutoSettings::default(),
+            network: NetworkSettings::default(),
+            statuses: StatusSettings::default(),
+            notify: NotifySettings::default(),
+            marks: ContactMarks::default(),
+            favorite_rooms: Vec::new(),
             main_window: WindowGeometry::default(),
         }
     }
@@ -232,6 +395,48 @@ impl Settings {
         self.auto.away_minutes = self.auto.away_minutes.min(MAX_AUTO_MINUTES);
         self.auto.xa_minutes = self.auto.xa_minutes.min(MAX_AUTO_MINUTES);
         self.chat.recent_lines = self.chat.recent_lines.min(MAX_RECENT_LINES);
+        let p = &mut self.network.proxy;
+        p.host = p.host.trim().to_lowercase();
+        if p.host.len() > 255 || p.host.chars().any(|c| c.is_whitespace() || c.is_control()) {
+            p.host.clear();
+        }
+        p.login = clean_text(&p.login, 255);
+        if p.host.is_empty() || p.port == 0 {
+            p.kind = ProxyKind::None;
+        }
+        let certs = &mut self.network.trusted_certs;
+        certs.iter_mut().for_each(|c| *c = c.trim().to_uppercase());
+        certs.retain(|c| is_fingerprint(c));
+        certs.dedup();
+        certs.truncate(MAX_TRUSTED_CERTS);
+        let mut recent: Vec<String> = Vec::new();
+        for st in self.statuses.recent.drain(..) {
+            let st = clean_status(&st);
+            if !st.trim().is_empty() && !recent.contains(&st) && recent.len() < MAX_RECENT_STATUSES
+            {
+                recent.push(st);
+            }
+        }
+        self.statuses.recent = recent;
+        self.notify.seconds = self.notify.seconds.clamp(1, MAX_POPUP_SECONDS);
+        for list in [
+            &mut self.marks.vip,
+            &mut self.marks.always_visible,
+            &mut self.marks.notify_online,
+        ] {
+            clean_jid_list(list, MAX_MARKED);
+        }
+        let mut rooms: Vec<FavoriteRoom> = Vec::new();
+        for r in self
+            .favorite_rooms
+            .drain(..)
+            .filter_map(FavoriteRoom::clean)
+        {
+            if !rooms.iter().any(|x| x.room == r.room) && rooms.len() < MAX_FAVORITE_ROOMS {
+                rooms.push(r);
+            }
+        }
+        self.favorite_rooms = rooms;
         // Każdy klucz sortowania najwyżej raz.
         let mut keys = Vec::new();
         for k in self.sort.drain(..) {
@@ -275,6 +480,30 @@ pub fn clean_group_list(list: &mut Vec<String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn network_marks_statuses_and_rooms_are_cleaned() {
+        let fp = vec!["AB"; 32].join(":");
+        let mut s: Settings = serde_json::from_str(&format!(
+            r#"{{"network":{{"proxy":{{"kind":"socks5","host":" Proxy.Example ","port":0}},
+                 "trusted_certs":["{}","zle","{fp}"]}},
+                "statuses":{{"recent":["Na obiedzie","  ","Na obiedzie","x\u0007y"]}},
+                "notify":{{"seconds":0}},
+                "marks":{{"vip":["Ola@X.pl","ola@x.pl","zly@"]}},
+                "favorite_rooms":[{{"room":"Kawa@muc.x","nick":"  "}},{{"room":"bez-malpy"}},{{"room":"kawa@muc.x"}}]}}"#,
+            fp.to_lowercase()
+        ))
+        .unwrap();
+        s.sanitize();
+        assert_eq!(s.network.proxy.host, "proxy.example");
+        assert_eq!(s.network.proxy.kind, ProxyKind::None, "bez portu");
+        assert_eq!(s.network.trusted_certs, [fp]);
+        assert_eq!(s.statuses.recent, ["Na obiedzie", "xy"]);
+        assert_eq!(s.notify.seconds, 1);
+        assert_eq!(s.marks.vip, ["ola@x.pl"]);
+        assert_eq!(s.favorite_rooms.len(), 1);
+        assert_eq!(s.favorite_rooms[0].room, "kawa@muc.x");
+    }
 
     #[test]
     fn group_lists_and_sort_keys_are_cleaned() {

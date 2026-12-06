@@ -31,6 +31,7 @@ use tokio_xmpp::parsers::stream_features::StreamFeatures;
 use tokio_xmpp::xmlstream::{ReadError, StreamHeader, Timeouts, XmlStream, accept_stream};
 
 mod muc;
+mod services;
 
 type Stream = XmlStream<BufStream<TcpStream>, Element>;
 
@@ -46,6 +47,8 @@ struct Shared {
     sessions: HashMap<FullJid, SessionInfo>,
     /// Pokoje rozmów usługi `muc.<domena>`.
     rooms: HashMap<BareJid, muc::Room>,
+    /// Rejestracje w usługach (transportach) według nazwy użytkownika.
+    registrations: HashMap<String, Vec<String>>,
     tasks: Vec<AbortHandle>,
 }
 
@@ -341,6 +344,9 @@ fn error_reply(id: String, to: Jid, condition: DefinedCondition) -> Element {
 fn handle(shared: &Mutex<Shared>, me: &FullJid, el: Element) -> Option<Element> {
     if el.is("iq", ns::JABBER_CLIENT) {
         let iq = Iq::try_from(el).ok()?;
+        if let Some(reply) = services::iq(&mut lock(shared), me, &iq) {
+            return reply;
+        }
         if let Iq::Get { to: Some(to), .. } | Iq::Set { to: Some(to), .. } = &iq {
             let mut st = lock(shared);
             if muc::is_service(&st, to) {

@@ -122,6 +122,7 @@ pub fn connect(app: &AppHandle, account: AccountId) {
         priority: acc.priority,
         server,
         security,
+        network: crate::services::network(app),
     };
     // Łączenie przy stanie „Rozłączony” oznacza wejście do sieci – stan „Połączony”.
     let (own, status) = {
@@ -153,6 +154,7 @@ pub fn connect(app: &AppHandle, account: AccountId) {
     tauri::async_runtime::spawn(async move {
         while let Some(ev) = rx.recv().await {
             let closed = ev == hejka_xmpp::Event::Closed;
+            let online = matches!(ev, hejka_xmpp::Event::Online { .. });
             if let hejka_xmpp::Event::Message { from, .. } = &ev {
                 let fresh = !app
                     .state::<Net>()
@@ -181,6 +183,9 @@ pub fn connect(app: &AppHandle, account: AccountId) {
                 }
             }
             emit(&app, ui);
+            if online {
+                crate::services::account_online(&app, account);
+            }
             if closed {
                 break;
             }
@@ -259,8 +264,13 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
     for u in ui {
         let _ = match u {
             Ui::RosterChanged => app.emit("roster-changed", ()),
-            Ui::ContactOnline => {
+            Ui::ContactOnline { account, jid } => {
                 crate::addons::play(app, "contact_online");
+                crate::services::online_popup(app, account, &jid);
+                Ok(())
+            }
+            Ui::Service { account, event } => {
+                crate::services::emit(app, account, *event);
                 Ok(())
             }
             Ui::AccountsChanged => app.emit("accounts-changed", ()),
@@ -280,6 +290,9 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
                             (false, false) => "message_in",
                         },
                     );
+                    if !room {
+                        crate::services::message_popup(app, account, &jid, &line.body);
+                    }
                 }
                 let focus = app.state::<AppState>().settings().chat.focus_on_message;
                 if open || app.get_webview_window("chat").is_none() {
@@ -307,6 +320,7 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
             }
             Ui::AuthRequest { account, jid } => {
                 crate::addons::play(app, "auth_request");
+                crate::services::popup(app, "Prośba o autoryzację", &jid, None);
                 app.emit("auth-request", AuthPayload { account, jid })
             }
             Ui::Notice(text) => app.emit("notice", text),
@@ -448,6 +462,9 @@ pub fn roster_view(
         collapsed: &s.collapsed_groups,
         extra_groups: &s.extra_groups,
         filter: filter.as_deref(),
+        vip: &s.marks.vip,
+        always_visible: &s.marks.always_visible,
+        notify_online: &s.marks.notify_online,
     };
     net.model().roster.view(&opts)
 }
@@ -518,6 +535,7 @@ pub fn overview(state: State<'_, AppState>, net: State<'_, Net>) -> Overview {
 #[tauri::command]
 pub fn presence_set(app: AppHandle, availability: Availability, status: String) {
     let status = contact::clean_status(&status);
+    crate::services::remember_status(&app.state::<AppState>(), &status);
     let net = app.state::<Net>();
     net.model().own = (availability, status.clone());
     let ids = app.state::<AppState>().account_ids();
@@ -734,6 +752,7 @@ pub fn group_rename(
     net: State<'_, Net>,
     old: String,
     new: String,
+    merge: Option<bool>,
 ) -> Result<(), String> {
     let new = group_name(&new)?;
     if new == old {
@@ -742,13 +761,18 @@ pub fn group_rename(
     if old == STRANGERS || new == STRANGERS {
         return Err("Tej grupy nie można zmienić".into());
     }
-    if net.model().roster.groups().contains(&new) || state.settings().extra_groups.contains(&new) {
+    // Nazwa istniejącej grupy – scalenie tylko na wyraźne życzenie (okno pyta).
+    let exists =
+        net.model().roster.groups().contains(&new) || state.settings().extra_groups.contains(&new);
+    if exists && merge != Some(true) {
         return Err("Grupa o tej nazwie już istnieje.".into());
     }
     let members = net.model().roster.members(&old);
     for (account, c) in &members {
         let mut groups: Vec<String> = c.groups.iter().filter(|g| **g != old).cloned().collect();
-        groups.push(new.clone());
+        if !groups.contains(&new) {
+            groups.push(new.clone());
+        }
         net.send(
             *account,
             Command::UpdateContact {

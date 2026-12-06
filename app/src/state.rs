@@ -10,7 +10,8 @@ use hejka_core::account::{
 };
 use hejka_core::roster::SortKey;
 use hejka_core::settings::{
-    AutoSettings, ChatSettings, EmoticonSettings, Settings, SoundSettings, is_valid_addon_id,
+    AutoSettings, ChatSettings, ContactMarks, EmoticonSettings, FavoriteRoom, NetworkSettings,
+    NotifySettings, Settings, SoundSettings, StatusSettings, is_valid_addon_id,
 };
 use hejka_core::store::{Loaded, StoreError};
 use serde::{Deserialize, Serialize};
@@ -72,6 +73,11 @@ pub struct SettingsPatch {
     pub emoticons: Option<EmoticonSettings>,
     pub sounds: Option<SoundSettings>,
     pub auto: Option<AutoSettings>,
+    pub network: Option<NetworkSettings>,
+    pub statuses: Option<StatusSettings>,
+    pub notify: Option<NotifySettings>,
+    pub marks: Option<ContactMarks>,
+    pub favorite_rooms: Option<Vec<FavoriteRoom>>,
 }
 
 /// Informacje o programie dla okna „O programie” i nagłówka.
@@ -167,6 +173,21 @@ impl AppState {
         }
         if let Some(v) = patch.auto {
             next.auto = v;
+        }
+        if let Some(v) = patch.network {
+            next.network = v;
+        }
+        if let Some(v) = patch.statuses {
+            next.statuses = v;
+        }
+        if let Some(v) = patch.notify {
+            next.notify = v;
+        }
+        if let Some(v) = patch.marks {
+            next.marks = v;
+        }
+        if let Some(v) = patch.favorite_rooms {
+            next.favorite_rooms = v;
         }
         // Listy z okna – te same limity co dla pliku.
         next.sanitize();
@@ -340,6 +361,59 @@ impl AppState {
         Ok(())
     }
 
+    /// Zmiana ustawień funkcją (zapis jak w [`AppState::update_settings`]); bez zmiany – bez zapisu.
+    pub fn edit_settings(&self, f: impl FnOnce(&mut Settings)) -> Result<Settings, String> {
+        let mut st = self.lock();
+        let mut next = st.settings.clone();
+        f(&mut next);
+        next.sanitize();
+        if next == st.settings {
+            return Ok(next);
+        }
+        if st.locked.settings {
+            return Err(locked_msg(DataDir::SETTINGS));
+        }
+        st.data.save_settings(&next).map_err(|e| e.to_string())?;
+        st.settings = next.clone();
+        Ok(next)
+    }
+
+    /// Hasło pośrednika (proxy), jeśli zapamiętane.
+    pub fn proxy_password(&self) -> Option<Secret> {
+        self.lock().secrets.proxy_password().cloned()
+    }
+
+    pub fn has_proxy_password(&self) -> bool {
+        self.lock().secrets.proxy_password().is_some()
+    }
+
+    /// Zapisuje hasło pośrednika (puste usuwa).
+    pub fn set_proxy_password(&self, password: String) -> Result<(), String> {
+        let secret = Secret::new(password).map_err(|e| e.to_string())?;
+        self.edit_secrets(|s| s.set_proxy_password(secret))
+    }
+
+    /// Zapisuje nowe hasło konta, jeśli konto miało zapamiętane (po zmianie hasła na serwerze).
+    pub fn replace_saved_password(&self, id: AccountId, secret: Secret) -> Result<bool, String> {
+        if self.lock().secrets.password(id).is_none() {
+            return Ok(false);
+        }
+        self.edit_secrets(|s| s.set_password(id, secret))
+            .map(|_| true)
+    }
+
+    fn edit_secrets(&self, f: impl FnOnce(&mut Secrets)) -> Result<(), String> {
+        let mut st = self.lock();
+        if st.locked.secrets {
+            return Err(locked_msg(DataDir::SECRETS));
+        }
+        let mut secrets = st.secrets.clone();
+        f(&mut secrets);
+        st.data.save_secrets(&secrets).map_err(|e| e.to_string())?;
+        st.secrets = secrets;
+        Ok(())
+    }
+
     /// Dodaje komunikat dla użytkownika (z limitem liczby).
     pub fn push_notice(&self, text: String) {
         let mut st = self.lock();
@@ -431,6 +505,43 @@ mod tests {
         let again = AppState::load(DataDir::open(&root).unwrap());
         assert!(!again.settings().show_offline);
         assert!(serde_json::from_str::<SettingsPatch>(r#"{"nieznane":1}"#).is_err());
+    }
+
+    #[test]
+    fn proxy_password_and_password_replacement() {
+        let root = dir("proxy");
+        let st = AppState::load(DataDir::open(&root).unwrap());
+        st.set_proxy_password("pp".into()).unwrap();
+        let id = st
+            .add_account(draft("jan@example.org"), "stare".into())
+            .unwrap();
+        let none = st
+            .add_account(draft("ola@example.org"), String::new())
+            .unwrap();
+        let s = |p: &str| Secret::new(p.into()).unwrap();
+        assert!(st.replace_saved_password(AccountId(id), s("nowe")).unwrap());
+        assert!(
+            !st.replace_saved_password(AccountId(none), s("nowe"))
+                .unwrap()
+        );
+        let again = AppState::load(DataDir::open(&root).unwrap());
+        assert_eq!(again.proxy_password().unwrap().expose(), "pp");
+        let (_, pw) = again.account_with_password(AccountId(id)).unwrap();
+        assert_eq!(pw.unwrap().expose(), "nowe");
+        assert!(
+            again
+                .account_with_password(AccountId(none))
+                .unwrap()
+                .1
+                .is_none()
+        );
+        again.set_proxy_password(String::new()).unwrap();
+        assert!(!again.has_proxy_password());
+        // Zmiana ustawień funkcją przechodzi przez te same limity.
+        let s = again
+            .edit_settings(|s| s.statuses.recent = vec!["  ".into(), "Obiad".into()])
+            .unwrap();
+        assert_eq!(s.statuses.recent, ["Obiad"]);
     }
 
     #[test]

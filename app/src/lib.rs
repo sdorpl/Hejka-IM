@@ -7,6 +7,7 @@ mod commands;
 pub mod model;
 pub mod net;
 mod rooms;
+mod services;
 pub mod state;
 
 use std::path::PathBuf;
@@ -48,6 +49,7 @@ pub fn run() {
             let geometry = state.settings().main_window;
             app.manage(state);
             app.manage(net::Net::default());
+            app.manage(services::Services::default());
 
             if let Some(win) = app.get_webview_window("main") {
                 #[cfg(desktop)]
@@ -175,6 +177,21 @@ pub fn run() {
             addons::sound_test,
             addons::open_addons,
             auto::activity,
+            services::proxy_status,
+            services::proxy_password_set,
+            services::cert_pending,
+            services::cert_answer,
+            services::account_password_change,
+            services::service_query,
+            services::service_submit,
+            services::contact_query,
+            services::open_service,
+            services::service_target,
+            services::online_accounts,
+            services::contacts_find,
+            services::contact_tip,
+            services::popup_view,
+            services::popup_open,
         ])
         .run(tauri::generate_context!());
     if let Err(e) = result {

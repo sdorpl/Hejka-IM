@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Ulubione pokoje rozmów</title>
+  <link rel="stylesheet" href="main.css">
+  <link rel="stylesheet" href="room.css">
+  <link rel="stylesheet" href="services.css">
+  <script src="common.js" defer></script>
+  <script src="favorites.js" defer></script>
+</head>
+<body class="room-window">
+  <div id="notices" aria-live="polite"></div>
+  <p class="lead">Ulubione pokoje są w menu Kontakty → Pokoje rozmów. Pokoje z zaznaczonym wejściem po połączeniu
+    otwierają się same po zalogowaniu.</p>
+  <div class="panel grow"><div class="box"><ul id="rooms" class="list"></ul></div></div>
+  <fieldset id="edit" disabled>
+    <legend>Pokój</legend>
+    <label class="field">Nazwa wyświetlana:<input type="text" id="name" maxlength="256" placeholder="np. Kawiarnia" autocomplete="off"></label>
+    <label class="field">Adres pokoju:<input type="text" id="room" maxlength="3071" placeholder="pokoj@conference.serwer.pl" autocomplete="off"></label>
+    <label class="field">Pseudonim (pusty – nazwa konta):<input type="text" id="nick" maxlength="64" autocomplete="off"></label>
+    <label class="check"><input type="checkbox" id="autojoin"> Wchodź do pokoju po połączeniu</label>
+  </fieldset>
+  <footer>
+    <button type="button" class="button left" id="add">Dodaj</button>
+    <button type="button" class="button" id="remove" disabled>Usuń</button>
+    <button type="button" class="button" id="ok">OK</button>
+    <button type="button" class="button" id="cancel">Anuluj</button>
+  </footer>
+</body>
+</html>

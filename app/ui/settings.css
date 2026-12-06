@@ -53,3 +53,10 @@ input.small { width: 56px; padding: 2px 4px; font: inherit; color: var(--hk-fg);
 .pick-list.sounds li { display: flex; justify-content: space-between; align-items: center; padding: 2px 8px; }
 .pick-list.sounds .check { margin: 0; }
 .button.small { padding: 1px 8px; min-width: 0; }
+
+/* Skróty klawiaturowe i zaufane certyfikaty */
+table.keys { border-collapse: collapse; margin: 4px 0; }
+table.keys th { text-align: left; color: var(--hk-muted); font-weight: normal; padding: 8px 4px 2px; }
+table.keys td { padding: 1px 12px 1px 4px; }
+table.keys td:first-child { white-space: nowrap; color: var(--hk-accent); }
+.mono { font-family: monospace; font-size: 10px; overflow-wrap: anywhere; }

@@ -142,17 +142,64 @@ Wzory: okno główne `frmMain`, okno rozmowy `frmSend`, `frmSetState`, `frmAdd`,
 - ✖ Tryby archiwum SMS / Transfery / YouTube / Dropbox / Linki, „Kompaktuj”, drukowanie – usługi i funkcje,
   których program nie ma; zapis do TXT/HTML – razem z oknem wyboru pliku (etap 6, przy przesyłaniu plików).
 
-## Etap 3 – konto, nowa rozmowa, powiadomienia ☐
+## Etap 3 – konto, nowa rozmowa, powiadomienia ◐
 
 `frmNewConv`, `frmAdvAccount` (zasób, priorytet, serwer, port, SRV), zmiana hasła (XEP-0077), `frmSSLCert`,
 zapamiętane opisy, zasobnik i dymki (`frmTray`, `frmInfoAlert`, `frmShortInfo`, `frmTooltip`), `frmFindDialog`,
 ustawienia: Proxy, Bezpieczeństwo, Skróty klawiaturowe.
 
-## Etap 4 – usługi XMPP ☐
+- ✅ Nowa rozmowa – Kontakty → „Wyślij wiadomość do…” (od etapu 1); konto – zasób, priorytet, serwer, port, TLS
+  w edycji konta, bez serwera – rekord SRV (od etapu 1).
+- ✅ Certyfikaty (`hejka-xmpp::transport`, na podstawie AQQ-RS `tls_proxy.rs`): własny łącznik TLS (STARTTLS
+  i TLS bezpośrednio) z weryfikacją certyfikatami systemu; certyfikat odrzucony – okno „Weryfikacja certyfikatu”
+  (456×284: serwer, wystawiono dla, wystawca, ważność, numer seryjny, odcisk SHA-256, powód), „Mimo to połącz”
+  (w tej sesji), „Dodaj certyfikat do zaufanych” (ustawienia), „Anuluj”; zaufanie według odcisku certyfikatu.
+- ✅ Proxy: HTTP `CONNECT`, SOCKS 5 (z loginem, RFC 1928/1929), SOCKS 4a; limit czasu 20 s; hasło proxy
+  w `secrets.json`. Ustawienia → Proxy.
+- ✅ Zmiana hasła na serwerze (XEP-0077): Ustawienia → Konta → „Zmień hasło na serwerze…”; zapamiętane hasło
+  zmienia się po potwierdzeniu serwera.
+- ✅ Bezpieczeństwo: zaufane certyfikaty (Usuń, Wyczyść listę), zapamiętane opisy (archiwizacja, czyszczenie).
+  Skróty klawiaturowe – strona z listą skrótów okien.
+- ✅ Zapamiętane opisy (`frmSetState`): lista w oknie „Zmień opis”, „Automatycznie archiwizuj nowe opisy”, do 20.
+- ✅ Dymki (`frmInfoAlert`, 340×130): nowa wiadomość przy nieaktywnym oknie rozmów, prośba o autoryzację, kontakt
+  dostępny („Daj mi znać” – zawsze, pozostali – opcja); czas 1–60 s, kliknięcie otwiera rozmowę, dźwięk
+  „Okno powiadomienia”. Ustawienia → Powiadomienia.
+- ✅ Podpowiedź kontaktu (`frmTooltip`): warstwa po najechaniu – nazwa, adres, stan, opis, zasoby, autoryzacja.
+- ✅ Szukanie w rozmowie (`frmFindDialog`): `Ctrl+F`, `F3`/`Shift+F3`, całe wyrazy, wielkość liter, kierunek.
+- ☐ Zasobnik (`frmTray`) – wymaga funkcji `tray-icon` Tauri (nowe skrzynki `tray-icon`, `libappindicator`) –
+  decyzja użytkownika; `frmShortInfo` (krótka informacja) – razem z zasobnikiem.
+- ✖ Hasło profilu i blokada „Zabezpiecz”, skróty globalne całego systemu (`Ctrl+Shift+F1/L/F2/F12`) – kod
+  osobny dla każdego systemu; autologowanie – „Łącz przy starcie” w koncie (od etapu 1).
+
+## Etap 4 – usługi XMPP ◐
 
 `frmSearch` (XEP-0055), `frmServiceDisco` (XEP-0030), `frmChatEditor`, widok „Czaty”, `frmTransport`
 (XEP-0077/0100), wersja programu (XEP-0092), ostatnia aktywność (XEP-0012), autoryzacje, wiadomość do zasobu,
 „Daj mi znać”, VIP, zawsze widoczny, scalanie grup, `frmFindAction`.
+
+- ✅ Usługi w `hejka-xmpp::session::services`: zapytania i odpowiedzi tylko od adresata, limity (1000 pozycji,
+  500 właściwości, 500 wyników, 30 kolumn), formularze XEP-0004 i klasyczne. Program odpowiada na pytania
+  o wersję, ostatnią aktywność i możliwości (`disco#info`). Serwer testowy: usługi domeny `search.` (katalog)
+  i `gg.` (bramka z rejestracją), wersja serwera, zmiana hasła, ostatnia aktywność, przekazywanie IQ między
+  klientami.
+- ✅ Przeglądarka usług (`frmServiceDisco`, 657×424): adres, węzeł, lista usług, dane i właściwości, Cofnij/Dalej,
+  Odśwież, Rejestruj, Wyszukaj, Dołącz, Dodaj do listy, Wizytówka (Program → Zaawansowane).
+- ✅ Wyszukiwanie (`frmSearch`, 755×424): katalogi serwera, formularz, wyniki, Dodaj kontakt (Kontakty → Wyszukaj
+  kontakty…).
+- ✅ Transporty (`frmTransport`, 433×393): bramki serwera, formularz rejestracji, „Odłącz transport”
+  (Program → Zaawansowane → Transporty).
+- ✅ Wersja programu i ostatnia aktywność – menu kontaktu → Więcej; wynik w komunikacie.
+- ✅ Autoryzacje – menu kontaktu → Więcej (od etapu 1: poproś, wyślij, cofnij).
+- ✅ VIP, „Zawsze widoczny”, „Daj mi znać, gdy będzie dostępny” – menu kontaktu → Więcej.
+- ✅ Scalanie grup – zmiana nazwy grupy na istniejącą pyta o scalenie.
+- ◐ Ulubione pokoje zamiast widoku „Czaty” i edytora serwerów rozmów: okno „Ulubione pokoje rozmów” (393×431),
+  lista w menu Pokoje rozmów, wejście po połączeniu, „Dodaj do ulubionych…” w menu pokoju; listę pokoi serwera
+  pokazuje przeglądarka usług. Widok „Czaty” w oknie głównym – z kolejnym przeglądem okna głównego.
+- ◐ Centrum akcji (`frmFindAction`, `Ctrl+T` w oknie rozmów): tryb Kontakty; tryby Szukaj (wyszukiwarki)
+  i Wlepki – razem z otwieraniem adresów w przeglądarce (wtyczka `opener` – decyzja użytkownika, etap 7
+  „odnośniki”).
+- ☐ Wiadomość do własnego zasobu – wymaga obecności własnych zasobów (sesja pomija je od etapu 1); razem
+  z wieloma kontami (etap 7).
 
 ## Etap 5 – wygląd, emotikony, dźwięki, automatyka ✅
 

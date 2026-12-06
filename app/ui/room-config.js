@@ -7,7 +7,7 @@ const { invoke, listen, $, h, notice, ask, confirm } = Hejka;
 const appWindow = window.__TAURI__.window.getCurrentWindow();
 
 const AFF = [["owner", "Właściciele"], ["admin", "Administratorzy"], ["member", "Członkowie"], ["outcast", "Zbanowani"]];
-const view = { target: null, form: null, inputs: [], aff: {}, changes: [], picked: null, saving: false };
+const view = { target: null, form: null, reader: null, aff: {}, changes: [], picked: null, saving: false };
 const same = (p) => view.target && p.account === view.target.account && p.room === view.target.room;
 
 // ------------------------------------------------------------------ zakładki
@@ -19,58 +19,9 @@ document.querySelectorAll("#pages button").forEach((b) => b.addEventListener("cl
 
 // ------------------------------------------------------------------ formularz
 
-const truthy = (v) => v === "1" || v === "true";
-
-function fieldNode(f) {
-  const label = f.label || f.var;
-  let input;
-  let read;
-  switch (f.kind) {
-    case "fixed":
-      return h("p", { class: "fixed" }, f.values.join("\n"));
-    case "hidden":
-      return { node: null, read: () => f.values, field: f };
-    case "boolean":
-      input = h("input", { type: "checkbox", checked: truthy(f.values[0]) });
-      read = () => [input.checked ? "1" : "0"];
-      return { node: h("label", { class: "check" }, input, " ", h("span", { class: f.required ? "required" : null }, label),
-        f.desc ? h("span", { class: "desc" }, ` – ${f.desc}`) : null), read, field: f };
-    case "list-single":
-    case "list-multi": {
-      const multi = f.kind === "list-multi";
-      input = h("select", { multiple: multi, size: multi ? Math.min(6, Math.max(2, f.options.length)) : null },
-        f.options.map((o) => h("option", { value: o.value, selected: f.values.includes(o.value) }, o.label || o.value)));
-      read = () => [...input.selectedOptions].map((o) => o.value);
-      break;
-    }
-    case "text-multi":
-    case "jid-multi":
-      input = h("textarea", { rows: 3, maxlength: 65536 });
-      input.value = f.values.join("\n");
-      read = () => input.value.split("\n").map((s) => s.trim()).filter(Boolean);
-      break;
-    default:
-      input = h("input", { type: f.kind === "text-private" ? "password" : "text", maxlength: 4096, autocomplete: "off" });
-      input.value = f.values[0] || "";
-      read = () => (input.value ? [input.value] : []);
-  }
-  return { node: h("label", { class: "field" }, h("span", { class: f.required ? "required" : null }, label), input,
-    f.desc ? h("span", { class: "desc" }, f.desc) : null), read, field: f };
-}
-
 function renderForm(form) {
   view.form = form;
-  view.inputs = [];
-  const nodes = [];
-  if (form.instructions) nodes.push(h("p", { class: "instructions" }, form.instructions));
-  for (const f of form.fields) {
-    const r = fieldNode(f);
-    if (r instanceof Node) { nodes.push(r); continue; }
-    view.inputs.push(r);
-    if (r.node) nodes.push(r.node);
-  }
-  if (!form.fields.length) nodes.push(h("p", { class: "wait" }, "Pokój nie ma ustawień do zmiany."));
-  $("#form").replaceChildren(...nodes);
+  view.reader = HejkaForms.render($("#form"), form, "Pokój nie ma ustawień do zmiany.");
 }
 
 // ------------------------------------------------------------------ powiązania
@@ -122,7 +73,7 @@ $("#ok").addEventListener("click", async () => {
     }
     view.changes = [];
     if (!view.form) return appWindow.close();
-    const answer = view.inputs.filter((i) => i.field.var).map((i) => [i.field.var, i.read()]);
+    const answer = view.reader.read();
     view.saving = true;
     await invoke("room_config_submit", { account: t.account, room: t.room, answer });
   } catch (e) {

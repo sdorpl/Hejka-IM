@@ -1,0 +1,163 @@
+// Okno „Wyszukiwanie kontaktów” (wzór frmSearch, XEP-0055): katalogi konta (usługi serwera
+// z jabber:iq:search albo jeden katalog z przeglądarki usług), formularz katalogu (XEP-0004 albo
+// pola klasyczne), wyniki w tabeli, „Dodaj kontakt”. Dane z sieci – tylko textContent i value.
+"use strict";
+
+const { invoke, listen, $, h, notice, ask } = Hejka;
+const appWindow = window.__TAURI__.window.getCurrentWindow();
+const NS_SEARCH = "jabber:iq:search";
+
+const view = { account: null, directories: [], directory: null, legacy: false, reader: null, results: null, picked: -1, probing: new Set() };
+const status = (t) => { $("#status").textContent = t; };
+
+function renderDirectories() {
+  const sel = $("#directory");
+  sel.replaceChildren(...view.directories.map((d) => h("option", { value: d }, d)));
+  if (view.directory) sel.value = view.directory;
+}
+
+async function chooseDirectory(jid) {
+  view.directory = jid;
+  view.reader = null;
+  renderDirectories();
+  $("#form").replaceChildren(h("p", { class: "wait" }, "Pobieranie formularza…"));
+  try {
+    await invoke("service_query", { account: view.account, query: "search", jid, node: null });
+  } catch (e) {
+    notice(e);
+  }
+}
+
+function addDirectory(jid) {
+  if (view.directories.includes(jid)) return;
+  view.directories.push(jid);
+  renderDirectories();
+  if (!view.directory) chooseDirectory(jid);
+}
+
+function renderResults() {
+  const r = view.results;
+  if (!r) { $("#head").replaceChildren(); $("#rows").replaceChildren(); return; }
+  $("#head").replaceChildren(h("tr", {}, r.columns.map(([, label]) => h("th", {}, label))));
+  $("#rows").replaceChildren(...r.rows.map((row, i) => h("tr", {
+    class: i === view.picked ? "picked" : null,
+    onclick: () => { view.picked = i; renderResults(); },
+    ondblclick: () => { view.picked = i; addPicked(); },
+  }, row.map((cell) => h("td", {}, cell)))));
+  $("#add").disabled = view.picked < 0;
+}
+
+/** JID i pseudonim zaznaczonego wyniku. */
+function pickedContact() {
+  const r = view.results;
+  if (!r || view.picked < 0) return null;
+  const row = r.rows[view.picked];
+  const col = (names) => r.columns.findIndex(([v]) => names.includes(v.toLowerCase()));
+  const j = col(["jid"]);
+  const n = col(["nick", "nickname", "name", "first"]);
+  return { jid: j >= 0 ? row[j] : "", name: n >= 0 ? row[n] : "" };
+}
+
+async function addPicked() {
+  const c = pickedContact();
+  if (!c || !c.jid) return notice("Wynik nie ma identyfikatora.");
+  const v = await ask({ title: "Dodaj kontakt", fields: [
+    { name: "jid", label: "Identyfikator:", value: c.jid },
+    { name: "name", label: "Nazwa:", value: c.name },
+  ], validate: (v) => (v.jid.trim().includes("@") ? null : "Podaj identyfikator w postaci nazwa@serwer") });
+  if (!v) return;
+  try {
+    await invoke("contact_add", { account: view.account, jid: v.jid.trim(), name: v.name.trim() || null, group: null });
+    notice(`Dodano ${v.jid.trim()} – wysłano prośbę o autoryzację.`);
+  } catch (e) {
+    notice(e);
+  }
+}
+
+listen("service-event", (p) => {
+  if (p.account !== view.account) return;
+  switch (p.type) {
+    case "disco_items":
+      if (p.jid === view.domain) for (const it of p.items.slice(0, 100)) {
+        view.probing.add(it.jid);
+        invoke("service_query", { account: view.account, query: "disco_info", jid: it.jid, node: null }).catch(() => {});
+      }
+      break;
+    case "disco_info":
+      if (view.probing.has(p.jid) && p.features.includes(NS_SEARCH)) addDirectory(p.jid);
+      break;
+    case "search_form":
+      if (p.jid !== view.directory) return;
+      view.legacy = p.legacy;
+      view.reader = HejkaForms.render($("#form"), p.form, "Katalog nie ma pól wyszukiwania.");
+      status("");
+      break;
+    case "search_results":
+      if (p.jid !== view.directory) return;
+      view.results = { columns: p.columns, rows: p.rows };
+      view.picked = -1;
+      renderResults();
+      status(`Znaleziono: ${p.rows.length}`);
+      break;
+    case "failed":
+      if (p.jid === view.directory && (p.query === "search")) {
+        $("#form").replaceChildren(h("p", { class: "wait" }, "Wyszukiwanie w tym katalogu jest obecnie niedostępne."));
+        status(p.reason);
+      }
+      break;
+    default:
+  }
+});
+
+$("#form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  if (!view.reader) return;
+  status("Wyszukiwanie…");
+  try {
+    await invoke("service_submit", { account: view.account, query: "search", jid: view.directory,
+      answer: view.reader.read(), legacy: view.legacy });
+  } catch (e) {
+    status("");
+    notice(e);
+  }
+});
+$("#directory").addEventListener("change", () => chooseDirectory($("#directory").value));
+$("#clear").addEventListener("click", () => {
+  if (view.reader) view.reader.clear();
+  view.results = null;
+  view.picked = -1;
+  renderResults();
+  status("");
+});
+$("#add").addEventListener("click", addPicked);
+$("#account").addEventListener("change", () => start({ account: Number($("#account").value), jid: "" }));
+$("#close").addEventListener("click", () => appWindow.close());
+document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && !ev.target.closest("dialog")) appWindow.close(); });
+
+async function start(t) {
+  try {
+    const accounts = await invoke("online_accounts");
+    const sel = $("#account");
+    sel.replaceChildren(...accounts.map(([id, jid]) => h("option", { value: id }, jid)));
+    sel.hidden = accounts.length < 2;
+    if (!accounts.length) return status("Połącz się z serwerem.");
+    const acc = accounts.find(([id]) => t && id === t.account) || accounts[0];
+    sel.value = String(acc[0]);
+    view.account = acc[0];
+    view.directories = [];
+    view.directory = null;
+    view.results = null;
+    view.probing = new Set();
+    renderResults();
+    if (t && t.jid) return addDirectory(t.jid);
+    // Katalogi z usług serwera konta.
+    view.domain = acc[1].split("@")[1];
+    $("#form").replaceChildren(h("p", { class: "wait" }, "Szukanie katalogów na serwerze…"));
+    await invoke("service_query", { account: view.account, query: "disco_items", jid: view.domain, node: null });
+  } catch (e) {
+    notice(e);
+  }
+}
+
+listen("service-target", start);
+invoke("service_target", { window: "search" }).then(start).catch(notice);

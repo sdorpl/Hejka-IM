@@ -208,6 +208,28 @@ pub fn room_join(
     net.send(account, cmd)
 }
 
+/// Wejście do ulubionego pokoju po połączeniu (bez okna; błędy – komunikat).
+pub(crate) fn join_quietly(app: &AppHandle, account: AccountId, room: &str, nick: &str) {
+    let net = app.state::<Net>();
+    let (Ok(room), Ok(nick)) = (room_jid(room), self::nick(nick)) else {
+        let _ = app.emit(
+            "notice",
+            format!("Nie można wejść do pokoju {room}: błędny adres albo pseudonim"),
+        );
+        return;
+    };
+    lock(&net.rooms.joins).insert((account.0, room.clone()), false);
+    let cmd = Command::JoinRoom {
+        room,
+        nick,
+        password: None,
+        history: true,
+    };
+    if let Err(e) = net.send(account, cmd) {
+        let _ = app.emit("notice", e);
+    }
+}
+
 #[tauri::command]
 pub fn room_create(
     state: State<'_, AppState>,

@@ -86,8 +86,16 @@ pub struct Conversation {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Ui {
     RosterChanged,
-    /// Kontakt stał się dostępny (dźwięk).
-    ContactOnline,
+    /// Kontakt stał się dostępny (dźwięk, dymek).
+    ContactOnline {
+        account: u32,
+        jid: String,
+    },
+    /// Zdarzenie usług (certyfikat, zmiana hasła, zapytania usług) – obsługuje `services.rs`.
+    Service {
+        account: u32,
+        event: Box<Event>,
+    },
     AccountsChanged,
     /// Nowy wiersz w rozmowie; `open` – okno rozmów trzeba otworzyć.
     ChatLine {
@@ -422,7 +430,10 @@ impl Model {
                     if was == Availability::Unavailable
                         && self.roster.presence(account, &jid).0 != Availability::Unavailable
                     {
-                        ui.push(Ui::ContactOnline);
+                        ui.push(Ui::ContactOnline {
+                            account: account.0,
+                            jid: jid.clone(),
+                        });
                     }
                 }
             }
@@ -680,6 +691,36 @@ impl Model {
                 account: account.0,
                 incoming,
                 xml,
+            }),
+            Event::CertificateUntrusted(info) => {
+                // Powód zostaje widoczny przy koncie do następnej próby (jak odrzucone hasło).
+                self.conn.insert(
+                    account,
+                    ConnState::AuthFailed {
+                        reason: format!("Certyfikat serwera nie jest zaufany: {}", info.reason),
+                    },
+                );
+                ui.extend([
+                    Ui::AccountsChanged,
+                    Ui::Service {
+                        account: account.0,
+                        event: Box::new(Event::CertificateUntrusted(info)),
+                    },
+                ]);
+            }
+            ev @ (Event::PasswordChanged
+            | Event::SoftwareVersion { .. }
+            | Event::LastActivity { .. }
+            | Event::DiscoInfo { .. }
+            | Event::DiscoItems { .. }
+            | Event::SearchForm { .. }
+            | Event::SearchResults { .. }
+            | Event::RegistrationForm { .. }
+            | Event::Registered { .. }
+            | Event::Unregistered { .. }
+            | Event::QueryFailed { .. }) => ui.push(Ui::Service {
+                account: account.0,
+                event: Box::new(ev),
             }),
         }
         ui

@@ -143,6 +143,7 @@ async function roomMenu(x, y) {
     } },
     { label: "Konfiguracja pokoju…", disabled: !joined || !owner,
       action: () => invoke("open_room_config", { account: c.account, room: c.jid }).catch(notice) },
+    { label: "Dodaj do ulubionych…", action: () => invoke("open_service", { window: "favorites", target: { account: c.account, jid: c.jid } }).catch(notice) },
     null,
     joined ? { label: "Opuść pokój", action: () => closeTab(c) }
       : { label: "Dołącz ponownie", action: () => invoke("room_rejoin", { account: c.account, room: c.jid }).catch(notice) },

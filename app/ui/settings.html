@@ -18,10 +18,14 @@
         <button type="button" class="link" data-page="general">Ogólne</button>
         <button type="button" class="link" data-page="chat">Rozmowa</button>
         <button type="button" class="link" data-page="auto">Automatyka</button>
+        <button type="button" class="link" data-page="notify">Powiadomienia</button>
+        <button type="button" class="link" data-page="hotkeys">Skróty klawiaturowe</button>
       </div>
       <div class="category">
         <h2>Obsługa kont</h2>
         <button type="button" class="link" data-page="accounts">Konta</button>
+        <button type="button" class="link" data-page="proxy">Proxy</button>
+        <button type="button" class="link" data-page="security">Bezpieczeństwo</button>
       </div>
       <div class="category">
         <h2>Wygląd</h2>
@@ -67,6 +71,74 @@
         <label class="check">Po <input type="number" min="0" max="999" class="small" data-setting="auto.away_minutes"> min bez aktywności zmień stan na „Oddalony”</label>
         <label class="check">Po <input type="number" min="0" max="999" class="small" data-setting="auto.xa_minutes"> min bez aktywności zmień stan na „Nieobecny”</label>
         <p class="help">0 – wyłączone. Liczy się ruch myszy i klawisze w oknach programu; stan „Połączony” albo „Wolny” wraca przy pierwszej aktywności. Stanów ustawionych ręcznie (np. „Nie przeszkadzać”) program nie zmienia.</p>
+      </fieldset>
+    </section>
+
+    <section id="page-notify" class="page" hidden>
+      <h1>Powiadomienia</h1>
+      <fieldset>
+        <legend>Dymki</legend>
+        <label class="check"><input type="checkbox" data-setting="notify.popups"> Pokazuj dymki powiadomień w rogu ekranu</label>
+        <label class="check">Dymek znika po <input type="number" min="1" max="60" class="small" data-setting="notify.seconds"> s</label>
+        <label class="check"><input type="checkbox" data-setting="notify.on_message"> Nowa wiadomość, gdy okno rozmowy nie jest aktywne</label>
+        <label class="check"><input type="checkbox" data-setting="notify.on_online"> Kontakt jest dostępny (wszystkie kontakty)</label>
+        <p class="help">„Daj mi znać, gdy będzie dostępny” (menu kontaktu → Więcej) pokazuje dymek zawsze, jednorazowo. Prośby o autoryzację pokazują dymek, gdy dymki są włączone.</p>
+      </fieldset>
+    </section>
+
+    <section id="page-hotkeys" class="page" hidden>
+      <h1>Skróty klawiaturowe</h1>
+      <table class="keys">
+        <tr><th colspan="2">Lista kontaktów</th></tr>
+        <tr><td>Ctrl+F</td><td>Znajdź na liście</td></tr>
+        <tr><td>Enter</td><td>Rozmowa z zaznaczonym kontaktem</td></tr>
+        <tr><th colspan="2">Okno rozmów</th></tr>
+        <tr><td>Enter / Ctrl+Enter</td><td>Wyślij wiadomość (strona „Rozmowa”)</td></tr>
+        <tr><td>Ctrl+Tab, Ctrl+Shift+Tab</td><td>Następna / poprzednia zakładka</td></tr>
+        <tr><td>Ctrl+W</td><td>Zamknij zakładkę</td></tr>
+        <tr><td>Ctrl+F</td><td>Szukaj w rozmowie</td></tr>
+        <tr><td>F3, Shift+F3</td><td>Znajdź następny / poprzedni</td></tr>
+        <tr><td>Ctrl+T</td><td>Centrum akcji – otwórz rozmowę z kontaktem</td></tr>
+        <tr><th colspan="2">Archiwum</th></tr>
+        <tr><td>F2, F3</td><td>Szukaj, znajdź następny</td></tr>
+      </table>
+      <p class="help">Skróty działają w oknach programu. Skróty całego systemu (np. pokazanie listy z dowolnego programu) wymagają osobnej obsługi dla każdego systemu i na razie ich nie ma.</p>
+    </section>
+
+    <section id="page-proxy" class="page" hidden>
+      <h1>Proxy</h1>
+      <fieldset>
+        <legend>Serwer pośredniczący</legend>
+        <label class="check">Rodzaj <select data-setting="network.proxy.kind">
+          <option value="none">Bez serwera pośredniczącego</option>
+          <option value="http">HTTP (CONNECT)</option>
+          <option value="socks5">SOCKS 5</option>
+          <option value="socks4">SOCKS 4a</option>
+        </select></label>
+        <label class="check">Serwer <input type="text" maxlength="255" data-setting="network.proxy.host" data-text placeholder="proxy.example.org"></label>
+        <label class="check">Port <input type="number" min="0" max="65535" class="small" data-setting="network.proxy.port"></label>
+        <label class="check">Użytkownik <input type="text" maxlength="255" data-setting="network.proxy.login" data-text autocomplete="off"></label>
+        <label class="check">Hasło <input type="password" maxlength="256" id="proxy-password" autocomplete="off" placeholder="bez zmian"></label>
+        <p class="help" id="proxy-password-state"></p>
+        <p class="help">Połączenia kont idą przez serwer pośredniczący (także szyfrowane). Zmiana działa przy następnym połączeniu konta. Hasło jest zapisywane razem z hasłami kont.</p>
+      </fieldset>
+    </section>
+
+    <section id="page-security" class="page" hidden>
+      <h1>Bezpieczeństwo</h1>
+      <fieldset>
+        <legend>Zaufane certyfikaty serwerów</legend>
+        <ul id="cert-list" class="pick-list"></ul>
+        <p id="cert-empty" class="help">Brak – certyfikaty dodaje się w oknie „Weryfikacja certyfikatu” przyciskiem „Dodaj certyfikat do zaufanych”.</p>
+        <div class="row">
+          <button type="button" class="button" id="cert-remove">Usuń</button>
+          <button type="button" class="button" id="cert-clear">Wyczyść listę</button>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Zapamiętane opisy</legend>
+        <label class="check"><input type="checkbox" data-setting="statuses.remember"> Automatycznie archiwizuj nowe opisy</label>
+        <div class="row"><button type="button" class="button" id="statuses-clear">Wyczyść zapamiętane opisy</button></div>
       </fieldset>
     </section>
 
@@ -124,6 +196,7 @@
       <div class="row">
         <button type="button" class="button" data-acc="edit">Edycja</button>
         <button type="button" class="button" data-acc="password">Zmień hasło</button>
+        <button type="button" class="button" data-acc="server-password">Zmień hasło na serwerze…</button>
         <button type="button" class="button" data-acc="remove">Usuń</button>
       </div>
     </section>

@@ -1398,11 +1398,16 @@ dependencies = [
 name = "hejka-xmpp"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "futures",
  "hejka-core",
  "hejka-xmpp",
+ "ring",
+ "rustls-native-certs",
  "sasl",
+ "serde",
  "tokio",
+ "tokio-rustls",
  "tokio-xmpp",
 ]
 

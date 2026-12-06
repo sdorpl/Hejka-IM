@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Przeglądarka usług</title>
+  <link rel="stylesheet" href="main.css">
+  <link rel="stylesheet" href="room.css">
+  <link rel="stylesheet" href="services.css">
+  <script src="common.js" defer></script>
+  <script src="disco.js" defer></script>
+</head>
+<body class="room-window">
+  <div id="notices" aria-live="polite"></div>
+  <div class="toolbar">
+    <button type="button" class="button" id="back" disabled>Cofnij</button>
+    <button type="button" class="button" id="forward" disabled>Dalej</button>
+    <button type="button" class="button" id="refresh">Odśwież</button>
+    <span class="sep"></span>
+    <button type="button" class="button" id="register" disabled>Rejestruj</button>
+    <button type="button" class="button" id="search" disabled>Wyszukaj</button>
+    <button type="button" class="button" id="join" disabled>Dołącz</button>
+    <span class="sep"></span>
+    <button type="button" class="button" id="add" disabled>Dodaj do listy</button>
+    <button type="button" class="button" id="vcard" disabled>Wizytówka</button>
+  </div>
+  <form id="go" class="addr" novalidate>
+    <select id="account" hidden></select>
+    <label for="address">Adres:</label><input type="text" id="address" maxlength="3071" autocomplete="off">
+    <label for="node">Węzeł:</label><input type="text" id="node" maxlength="1024" autocomplete="off" class="short">
+    <button type="submit" class="button">Przeglądaj</button>
+  </form>
+  <div class="split">
+    <div class="panel" style="flex: 1">
+      <div class="box"><ul id="tree" class="list"></ul></div>
+    </div>
+    <div class="panel" style="width: 250px">
+      <span class="dim">Dane:</span>
+      <dl class="props">
+        <dt>JID:</dt><dd id="d-jid"></dd>
+        <dt>Nazwa:</dt><dd id="d-name"></dd>
+        <dt>Kategoria:</dt><dd id="d-category"></dd>
+        <dt>Typ:</dt><dd id="d-type"></dd>
+      </dl>
+      <span class="dim">Lista właściwości:</span>
+      <div class="box"><ul id="features" class="list"></ul></div>
+    </div>
+  </div>
+  <footer>
+    <span id="status" class="status left"></span>
+    <button type="button" class="button" id="close">Zamknij</button>
+  </footer>
+</body>
+</html>

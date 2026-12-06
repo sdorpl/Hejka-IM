@@ -111,3 +111,67 @@ decyzje własne, okno po oknie. Stan funkcji – `docs/PLAN.md`.
   (kopia od pokoju nie gra drugi raz).
 - Automatyka sprawdza bezczynność co 10 s; okna zgłaszają aktywność najwyżej co 5 s. Zmiana dotyczy wszystkich
   kont naraz (jak menu stanów) i tylko, gdy któreś konto jest połączone.
+
+## Sieć, certyfikaty, konto (wzór: `frmSSLCert`, `tsProxy`, `tsSecurity`, `tsHotKeys`)
+
+- Certyfikat, który nie przeszedł weryfikacji, kończy próbę połączenia bez ponawiania; konto pokazuje powód
+  („Certyfikat serwera nie jest zaufany: …”), a okno „Weryfikacja certyfikatu” (456×284) dane certyfikatu.
+  „Mimo to połącz” ufa odciskowi SHA-256 do końca działania programu, „Dodaj certyfikat do zaufanych” zapisuje go
+  w ustawieniach (`network.trusted_certs`, do 100); w obu przypadkach konto łączy się od nowa. Zaufanie dotyczy
+  dokładnie tego certyfikatu (odcisk), nie serwera. Listę czyści się w Ustawienia → Bezpieczeństwo.
+- Proxy (HTTP `CONNECT`, SOCKS 5 z loginem, SOCKS 4a) – jedno dla wszystkich kont, działa od następnego połączenia.
+  Hasło proxy jest w `secrets.json` (jak hasła kont), w oknie pole puste znaczy „bez zmian”.
+- Zmiana hasła na serwerze (XEP-0077): Ustawienia → Konta → „Zmień hasło na serwerze…” (dwa pola). Zapamiętane hasło
+  zmienia się dopiero po potwierdzeniu serwera; konto bez zapamiętanego hasła go nie dostaje. „Zmień hasło” zmienia
+  tylko hasło zapamiętane w programie.
+- Skróty klawiaturowe: strona z listą skrótów okien programu (bez zmiany przypisań). Skróty globalne
+  (`Ctrl+Shift+F1/L/F2/F12` z AQQ działały w całym systemie) wymagają kodu dla każdego systemu – pominięte.
+- Hasło profilu i blokada „Zabezpiecz” z `tsSecurity` – pominięte (patrz PLAN, etap 5).
+
+## Opisy, dymki, podpowiedź (wzór: `frmSetState`, `frmInfoAlert`, `frmTooltip`)
+
+- „Zmień opis”: lista zapamiętanych opisów (najnowszy pierwszy, do 20, „(wyczyść listę)”) i „Automatycznie
+  archiwizuj nowe opisy” (domyślnie włączone) – nowy niepusty opis trafia na początek listy.
+- Dymek powiadomienia (340×130, bez ramki, zawsze na wierzchu, prawy dolny róg ekranu głównego): nowa wiadomość, gdy
+  okno rozmów nie jest aktywne; prośba o autoryzację; kontakt dostępny – dla „Daj mi znać” zawsze (jednorazowo),
+  dla pozostałych gdy włączone (domyślnie nie). Przez 10 s po połączeniu konta dymków „dostępny” nie ma (napływ
+  stanów). Znika po czasie z ustawień (1–60 s, domyślnie 6), najechanie wstrzymuje znikanie, kliknięcie otwiera
+  rozmowę, nowy dymek zastępuje poprzedni; gra dźwięk „Okno powiadomienia”.
+- Podpowiedź kontaktu – warstwa w oknie listy po 0,7 s najechania (nazwa, identyfikator, stan, opis, zasoby
+  z opisami, autoryzacja). We wzorze osobne okno 313×120; warstwa nie wymaga pozycjonowania okna systemowego.
+- Zasobnik systemowy (`frmTray`) – czeka na decyzję o zależności (funkcja `tray-icon` Tauri dokłada skrzynki
+  `tray-icon` i `libappindicator`); do tego czasu zamknięcie okna listy kończy program jak dotąd.
+
+## Okno rozmów: szukanie i centrum akcji (wzór: `frmFindDialog`, `frmFindAction`)
+
+- Szukanie (`Ctrl+F`): warstwa u góry okna – tekst, „Tylko całe wyrazy”, „Uwzględnij wielkość liter”, kierunek
+  (domyślnie w górę – od najnowszych); `F3`/Enter – następny, `Shift+F3` – w przeciwną stronę. Znaleziony wiersz
+  jest obwiedziony, dopasowanie zaznaczone; brak – komunikat.
+- Centrum akcji (`Ctrl+T`): warstwa 385×348 z trybem „Kontakty” (dostępni pierwsi, potem nazwy; do 50), ↑/↓, Enter
+  otwiera rozmowę. Tryby „Szukaj” (wyszukiwarki w przeglądarce) i „Wlepki” – pominięte na razie (otwieranie adresów
+  wymaga wtyczki `opener`, decyzja o zależności).
+
+## Usługi XMPP (wzór: `frmServiceDisco`, `frmSearch`, `frmTransport`, `frmChatEditor`)
+
+- Przeglądarka usług (657×424): Program → Zaawansowane → Przeglądarka usług; na start serwer pierwszego połączonego
+  konta. Lista usług zamiast drzewa (jeden poziom; dwuklik przechodzi do usługi, Cofnij/Dalej). Właściwości usług
+  pobierane dla najwyżej 100 pozycji, na serwerze rozmów – wcale. „Dołącz” na serwerze rozmów proponuje
+  `pokoj-NNNN@serwer`.
+- Wyszukiwanie (755×424): Kontakty → Wyszukaj kontakty…; katalogi z usług serwera konta z `jabber:iq:search` albo
+  jeden z przeglądarki. Wyniki – kolumny z odpowiedzi; „Dodaj kontakt” (i dwuklik) bierze identyfikator i pseudonim.
+- Transporty (433×393): lista bramek serwera (tożsamość `gateway` z rejestracją) albo adres wpisany ręcznie →
+  formularz z serwera → wynik; „Odłącz transport” (`<remove/>`) przy istniejącej rejestracji. Bramki nie trafiają
+  same na listę kontaktów (robi to bramka prośbą o autoryzację).
+- Formularze XEP-0004 i klasyczne (pola `username`, `password`, `nick`, `first`, `last`, `email`…) – jeden kod okien
+  (`forms.js`) dla konfiguracji pokoju, wyszukiwania i transportów.
+- Wersja programu i ostatnia aktywność (menu kontaktu → Więcej): pytanie do najlepszego zasobu; niedostępny kontakt
+  – wersja: komunikat, aktywność: pytanie do adresu bez zasobu (serwer podaje czas od rozłączenia). Wynik w pasku
+  komunikatów listy. Program sam odpowiada na `jabber:iq:version` („Hejka IM”, wersja, system),
+  `jabber:iq:last` (0 – połączony) i `disco#info` (tożsamość `client/pc`, na Androidzie `client/phone`).
+- Ulubione pokoje (zamiast widoku „Czaty” i edytora serwerów rozmów): okno „Ulubione pokoje rozmów” (393×431 jak
+  edytor), lista w Kontakty → Pokoje rozmów, „Dodaj do ulubionych…” w menu pokoju, „Wchodź do pokoju po
+  połączeniu”. Przeglądanie pokoi serwerów rozmów robi przeglądarka usług.
+- Oznaczenia kontaktów (menu kontaktu → Więcej): VIP (pogrubiony, na górze grupy), „Zawsze widoczny” (także przy
+  ukrywaniu niedostępnych), „Daj mi znać, gdy będzie dostępny” (⏰ przy nazwie, jednorazowy dymek). Zapis
+  w ustawieniach według adresu (małe litery), wspólny dla kont.
+- Scalanie grup: zmiana nazwy grupy na nazwę istniejącej pyta „Scal grupy” i przenosi kontakty.

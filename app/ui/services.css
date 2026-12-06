@@ -1,0 +1,42 @@
+/* Okna usług: certyfikat, przeglądarka usług, wyszukiwanie, transporty, ulubione pokoje.
+   Wspólne klasy z room.css (ramka okna, pola, stopka). */
+
+.lead { margin: 0; color: var(--hk-muted); }
+dl.props { display: grid; grid-template-columns: max-content 1fr; gap: 2px 8px; margin: 0; }
+dl.props dt { color: var(--hk-muted); }
+dl.props dd { margin: 0; overflow-wrap: anywhere; }
+.mono { font-family: monospace; font-size: 11px; }
+.error-text { color: var(--hk-error); }
+.toolbar { display: flex; gap: 3px; flex-wrap: wrap; }
+.toolbar .button { padding-left: 7px; padding-right: 7px; }
+.toolbar .sep { width: 1px; background: var(--hk-card-border); margin: 0 2px; }
+.addr { display: flex; gap: 6px; align-items: center; }
+.addr input { flex: 1; min-width: 0; }
+.split { flex: 1; min-height: 0; display: flex; gap: 8px; }
+.panel { display: flex; flex-direction: column; gap: 4px; min-width: 0; min-height: 0; }
+.panel > .box { flex: 1; min-height: 0; overflow: auto; border: 1px solid var(--hk-card-border); background: var(--hk-card); }
+.list { margin: 0; padding: 0; list-style: none; }
+.list li { padding: 2px 6px; cursor: default; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.list li.picked { background: var(--hk-bg); outline: 1px dotted var(--hk-muted); }
+.list li.root { font-weight: bold; }
+.list li.child { padding-left: 18px; }
+.list li .dim, .dim { color: var(--hk-dim); }
+.status { color: var(--hk-dim); min-height: 1.2em; }
+table.results { border-collapse: collapse; width: 100%; }
+table.results th { position: sticky; top: 0; background: var(--hk-bg); text-align: left; font-weight: normal; color: var(--hk-muted); padding: 2px 6px; border-bottom: 1px solid var(--hk-card-border); }
+table.results td { padding: 2px 6px; white-space: nowrap; }
+table.results tr.picked td { background: var(--hk-bg); }
+.form { display: flex; flex-direction: column; gap: 6px; padding: 6px 8px; }
+.form .instructions, .form .fixed { color: var(--hk-muted); white-space: pre-wrap; margin: 0; }
+.form .desc { color: var(--hk-dim); font-size: 11px; }
+.form .required::after { content: " *"; color: var(--hk-error); }
+.form .wait { color: var(--hk-dim); }
+.form label.field { display: flex; flex-direction: column; gap: 2px; }
+
+/* Dymek powiadomienia */
+body.toast { margin: 0; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; cursor: pointer;
+  border: 1px solid var(--hk-card-border); background: var(--hk-card); height: 100vh; box-sizing: border-box; overflow: hidden; }
+.toast-head { display: flex; align-items: center; gap: 6px; }
+.toast-head b { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toast-head button { border: 0; background: none; color: var(--hk-muted); cursor: pointer; font-size: 14px; }
+#popup-text { color: var(--hk-muted); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow-wrap: anywhere; }

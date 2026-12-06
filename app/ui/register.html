@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Transporty</title>
+  <link rel="stylesheet" href="main.css">
+  <link rel="stylesheet" href="room.css">
+  <link rel="stylesheet" href="services.css">
+  <script src="common.js" defer></script>
+  <script src="forms.js" defer></script>
+  <script src="register.js" defer></script>
+</head>
+<body class="room-window">
+  <div id="notices" aria-live="polite"></div>
+  <select id="account" hidden></select>
+  <section id="page-list" class="panel grow">
+    <span class="dim">Transporty i bramki dostępne na serwerze:</span>
+    <div class="box"><ul id="gateways" class="list"></ul></div>
+    <div class="row"><input type="text" id="gateway" maxlength="3071" placeholder="adres bramki, np. gg.serwer.pl" autocomplete="off"></div>
+  </section>
+  <section id="page-form" class="panel grow" hidden>
+    <span class="dim" id="form-title">Rejestracja:</span>
+    <p id="registered" class="lead" hidden>Masz już konto w tej usłudze – możesz zmienić dane albo odłączyć transport.</p>
+    <div class="box"><form id="form" class="form" novalidate></form></div>
+  </section>
+  <section id="page-done" class="panel grow" hidden>
+    <p id="done-text" class="lead">Ukończono wykonywanie zadania.</p>
+  </section>
+  <footer>
+    <span id="status" class="status left"></span>
+    <button type="button" class="button" id="unregister" disabled>Odłącz transport</button>
+    <button type="button" class="button" id="back" disabled>&lt;&lt; Wstecz</button>
+    <button type="button" class="button" id="next">Dalej &gt;&gt;</button>
+    <button type="button" class="button" id="close">Anuluj</button>
+  </footer>
+</body>
+</html>

@@ -32,6 +32,7 @@ fn config(server: &TestServer, local: &str, password: &str) -> Config {
             port: server.addr().port(),
         },
         security: Security::PlainLocal,
+        network: Default::default(),
     }
 }
 

@@ -31,6 +31,7 @@ fn config(server: &TestServer, local: &str, password: &str) -> Config {
             port: server.addr().port(),
         },
         security: Security::PlainLocal,
+        network: Default::default(),
     }
 }
 
@@ -190,6 +191,7 @@ async fn unreachable_server_reports_retry_and_disconnect_stops() {
             port,
         },
         security: Security::PlainLocal,
+        network: Default::default(),
     };
     let (h, mut rx) = spawn(cfg).unwrap();
     let ev = wait_for(&mut rx, "Retrying", |e| matches!(e, Event::Retrying { .. })).await;

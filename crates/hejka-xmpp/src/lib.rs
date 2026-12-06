@@ -10,6 +10,7 @@ pub mod console;
 mod session;
 #[cfg(feature = "testserver")]
 pub mod testserver;
+mod transport;
 mod vcard;
 
 use std::fmt;
@@ -22,6 +23,8 @@ use hejka_core::jid;
 use hejka_core::room::{Affiliation, Form, Occupant};
 use hejka_core::vcard::VCard;
 use tokio::sync::mpsc;
+
+pub use transport::{CertInfo, Proxy, ProxyKind, is_fingerprint};
 
 /// Domyślny port XMPP klient–serwer.
 pub const DEFAULT_PORT: u16 = 5222;
@@ -57,6 +60,15 @@ pub struct Config {
     pub priority: i8,
     pub server: Server,
     pub security: Security,
+    pub network: Network,
+}
+
+/// Sieć: serwer pośredniczący i zaufane certyfikaty (wspólne dla kont).
+#[derive(Debug, Clone, Default)]
+pub struct Network {
+    pub proxy: Option<Proxy>,
+    /// Odciski SHA-256 certyfikatów przyjętych przez użytkownika mimo błędu weryfikacji.
+    pub trusted_certs: Vec<String>,
 }
 
 /// Błąd danych połączenia – tekst do pokazania użytkownikowi.
@@ -89,6 +101,16 @@ impl Config {
                 Err(_) => jid::normalize_domain(host.trim()).map_err(err)?,
             };
         }
+        if let Some(p) = &mut self.network.proxy {
+            if p.port == 0 {
+                return Err(ConfigError("Podaj port serwera pośredniczącego".into()));
+            }
+            p.host = match p.host.trim().trim_matches(['[', ']']).parse::<IpAddr>() {
+                Ok(ip) => ip.to_string(),
+                Err(_) => jid::normalize_domain(p.host.trim()).map_err(err)?,
+            };
+        }
+        self.network.trusted_certs.retain(|f| is_fingerprint(f));
         if self.security == Security::PlainLocal && !self.is_local_server() {
             return Err(ConfigError(
                 "Połączenie bez szyfrowania jest dozwolone tylko z serwerem na tym komputerze"
@@ -187,8 +209,61 @@ pub enum Command {
         jid: String,
         reason: String,
     },
+    /// Zmiana hasła konta na serwerze (XEP-0077).
+    ChangePassword { password: Secret },
+    /// Zapytanie usługi: wersja, ostatnia aktywność, przeglądarka usług, formularz wyszukiwania
+    /// albo rejestracji, wyrejestrowanie. `node` – tylko dla przeglądarki usług.
+    Query {
+        query: Query,
+        jid: String,
+        node: Option<String>,
+    },
+    /// Wysłanie formularza wyszukiwania ([`Query::Search`]) albo rejestracji ([`Query::Register`]);
+    /// `legacy` – starszy formularz bez `jabber:x:data`.
+    Submit {
+        query: Query,
+        jid: String,
+        answer: Vec<(String, Vec<String>)>,
+        legacy: bool,
+    },
     /// Zakończenie połączenia.
     Disconnect,
+}
+
+/// Rodzaj zapytania usługi.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Query {
+    Version,
+    LastActivity,
+    DiscoInfo,
+    DiscoItems,
+    Search,
+    Register,
+    Unregister,
+}
+
+/// Tożsamość usługi z przeglądarki usług (XEP-0030).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct Identity {
+    pub category: String,
+    pub kind: String,
+    pub name: String,
+}
+
+/// Pozycja przeglądarki usług.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct DiscoItem {
+    pub jid: String,
+    pub node: Option<String>,
+    pub name: String,
+}
+
+/// Wyniki wyszukiwania: kolumny (pole, nazwa) i wiersze w kolejności kolumn.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
+pub struct SearchResults {
+    pub columns: Vec<(String, String)>,
+    pub rows: Vec<Vec<String>>,
 }
 
 /// Zdarzenia połączenia.
@@ -200,6 +275,9 @@ pub enum Event {
     Retrying { reason: String, retry_in: Duration },
     /// Serwer odrzucił hasło albo nazwę – połączenie zakończone, bez ponawiania.
     AuthFailed { reason: String },
+    /// Certyfikat serwera nie przeszedł weryfikacji i nie jest zaufany – połączenie zakończone,
+    /// decyzja należy do użytkownika (okno certyfikatu).
+    CertificateUntrusted(Box<CertInfo>),
     /// Zalogowano; `jid` – pełny adres nadany przez serwer.
     Online { jid: String },
     /// Pełna lista kontaktów (po zalogowaniu).
@@ -298,6 +376,62 @@ pub enum Event {
         reason: String,
         password: Option<String>,
     },
+    /// Serwer zmienił hasło konta.
+    PasswordChanged,
+    /// Wersja programu kontaktu (XEP-0092).
+    SoftwareVersion {
+        jid: String,
+        name: String,
+        version: String,
+        os: String,
+    },
+    /// Ostatnia aktywność (XEP-0012): sekundy od aktywności (albo od rozłączenia) i opis.
+    LastActivity {
+        jid: String,
+        seconds: Option<u64>,
+        status: String,
+    },
+    /// Informacje o usłudze (XEP-0030).
+    DiscoInfo {
+        jid: String,
+        node: Option<String>,
+        identities: Vec<Identity>,
+        features: Vec<String>,
+    },
+    /// Pozycje usługi (XEP-0030).
+    DiscoItems {
+        jid: String,
+        node: Option<String>,
+        items: Vec<DiscoItem>,
+    },
+    /// Formularz wyszukiwania (XEP-0055).
+    SearchForm {
+        service: String,
+        form: Box<Form>,
+        legacy: bool,
+    },
+    /// Wyniki wyszukiwania.
+    SearchResults {
+        service: String,
+        results: Box<SearchResults>,
+    },
+    /// Formularz rejestracji w usłudze (XEP-0077); `registered` – konto już jest.
+    RegistrationForm {
+        service: String,
+        form: Box<Form>,
+        registered: bool,
+        legacy: bool,
+    },
+    /// Usługa przyjęła rejestrację.
+    Registered { service: String },
+    /// Usługa usunęła rejestrację.
+    Unregistered { service: String },
+    /// Zapytanie usługi się nie udało.
+    QueryFailed {
+        jid: String,
+        query: Query,
+        reason: String,
+    },
     /// Błąd, który nie kończy połączenia.
     Error(String),
     /// Połączenie zakończone (na polecenie albo po [`Event::AuthFailed`]).
@@ -340,6 +474,7 @@ mod tests {
             priority: 0,
             server,
             security,
+            network: Network::default(),
         }
     }
 

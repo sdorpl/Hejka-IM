@@ -318,6 +318,9 @@ impl fmt::Debug for Secret {
 pub struct Secrets {
     #[serde(default)]
     passwords: BTreeMap<AccountId, Secret>,
+    /// Hasło serwera pośredniczącego (proxy).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    proxy: Option<Secret>,
 }
 
 impl Secrets {
@@ -334,11 +337,27 @@ impl Secrets {
         }
     }
 
+    pub fn proxy_password(&self) -> Option<&Secret> {
+        self.proxy.as_ref().filter(|s| !s.is_empty())
+    }
+
+    /// Ustawia hasło pośrednika; puste usuwa.
+    pub fn set_proxy_password(&mut self, secret: Secret) {
+        self.proxy = (!secret.is_empty()).then_some(secret);
+    }
+
     /// Usuwa hasła kont, których nie ma na liście, i hasła niespełniające limitów.
     pub fn retain_accounts(&mut self, list: &AccountList) {
         self.passwords.retain(|id, s| {
             list.get(*id).is_some() && s.0.len() <= MAX_PASSWORD && !s.0.contains('\0')
         });
+        if self
+            .proxy
+            .as_ref()
+            .is_some_and(|s| s.0.len() > MAX_PASSWORD || s.0.contains('\0'))
+        {
+            self.proxy = None;
+        }
     }
 }
 

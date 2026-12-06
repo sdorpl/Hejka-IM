@@ -22,6 +22,7 @@ use tokio_xmpp::stanzastream::{Event as StreamEvent, StanzaStream, StreamEvent a
 
 mod blocking;
 mod muc;
+mod services;
 
 use crate::connect::{Link, Status};
 use crate::console;
@@ -44,6 +45,12 @@ enum Pending {
     Affiliations(BareJid, hejka_core::room::Affiliation),
     AffiliationSet(BareJid),
     Destroy(BareJid),
+    /// Zmiana hasła konta (XEP-0077).
+    PasswordChange,
+    /// Zapytanie usługi: rodzaj, adresat, węzeł przeglądarki usług.
+    Service(crate::Query, Jid, Option<String>),
+    /// Wysłany formularz wyszukiwania albo rejestracji.
+    Submit(crate::Query, Jid),
 }
 
 /// Najwięcej zapytań IQ czekających naraz (ochrona przed rozrostem przy cichym serwerze).
@@ -106,6 +113,10 @@ pub(crate) async fn run(
                 Status::Retrying { reason, retry_in } => s.emit(Event::Retrying { reason, retry_in }),
                 Status::AuthFailed(reason) => {
                     s.emit(Event::AuthFailed { reason });
+                    return s.close().await;
+                }
+                Status::Untrusted(info) => {
+                    s.emit(Event::CertificateUntrusted(info));
                     return s.close().await;
                 }
             },
@@ -172,12 +183,20 @@ pub(crate) async fn run(
                 }
                 Some(Command::DestroyRoom { room, reason }) => s.destroy_room(&room, &reason).await,
                 Some(Command::InviteToRoom { room, jid, reason }) => s.invite(&room, &jid, &reason).await,
+                Some(Command::ChangePassword { password }) if s.online => s.change_password(password).await,
+                Some(Command::Query { query, jid, node }) if s.online => s.query(query, &jid, node).await,
+                Some(Command::Submit { query, jid, answer, legacy }) if s.online => {
+                    s.submit(query, &jid, answer, legacy).await;
+                }
                 Some(
                     Command::RequestVCard { .. }
                     | Command::PublishVCard(_)
                     | Command::RequestBlocklist
                     | Command::SetBlocked { .. }
-                    | Command::JoinRoom { .. },
+                    | Command::JoinRoom { .. }
+                    | Command::ChangePassword { .. }
+                    | Command::Query { .. }
+                    | Command::Submit { .. },
                 ) => {
                     s.emit(Event::Error("Brak połączenia z serwerem".into()));
                 }
@@ -252,7 +271,7 @@ impl Session {
             (None, None) => true,
             (None, Some(f)) => f.to_bare() == self.me || f.as_str() == self.me.domain().as_str(),
             (Some(t), Some(f)) => t == f,
-            (Some(t), None) => t.to_bare() == self.me,
+            (Some(t), None) => t.to_bare() == self.me || t.as_str() == self.me.domain().as_str(),
         };
         if !ok {
             return None;
@@ -465,6 +484,9 @@ impl Session {
                     | Pending::AffiliationSet(_)
                     | Pending::Destroy(_)),
                 ) => self.room_iq_result(kind, payload),
+                Some(
+                    kind @ (Pending::PasswordChange | Pending::Service(..) | Pending::Submit(..)),
+                ) => self.service_result(kind, payload),
                 Some(Pending::Roster) => {
                     let list = match payload.map(Roster::try_from) {
                         None => Ok(Vec::new()),
@@ -519,6 +541,9 @@ impl Session {
                     | Pending::AffiliationSet(_)
                     | Pending::Destroy(_)),
                 ) => self.room_iq_error(kind, &error),
+                Some(
+                    kind @ (Pending::PasswordChange | Pending::Service(..) | Pending::Submit(..)),
+                ) => self.service_error(kind, &error),
                 Some(Pending::RosterSet) | None => {}
             },
             Iq::Set {
@@ -572,7 +597,7 @@ impl Session {
                         payload: None,
                     })
                     .await;
-                } else {
+                } else if !self.answer_query(from.clone(), &id, &payload).await {
                     self.reply_error(from, id, DefinedCondition::ServiceUnavailable)
                         .await;
                 }

@@ -1,0 +1,992 @@
+//! Etapy 3–4: sieć (pośrednik, certyfikaty – okno wzoru `frmSSLCert`, 456×284), zmiana hasła
+//! konta (XEP-0077), zapytania usług – wersja programu (XEP-0092), ostatnia aktywność
+//! (XEP-0012), przeglądarka usług (`frmServiceDisco`, 657×424), wyszukiwanie (`frmSearch`,
+//! 755×424), transporty (`frmTransport`, 433×393) – dymki powiadomień (`frmInfoAlert`, 340×130),
+//! zapamiętane opisy i ulubione pokoje (wejście po połączeniu). Argumenty komend to obce dane
+//! z okna – sprawdzane tutaj.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+use hejka_core::account::{AccountId, Secret};
+use hejka_core::contact::{self, Availability};
+use hejka_core::room::Form;
+use hejka_xmpp::{CertInfo, Command, DiscoItem, Event, Identity, Network, Proxy, ProxyKind, Query};
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
+
+use crate::net::{Net, account_id, bare_jid, lock};
+use crate::state::AppState;
+
+/// Okna usług i ich rozmiary (wzory).
+const WINDOWS: &[(&str, &str, (f64, f64))] = &[
+    ("cert", "Weryfikacja certyfikatu", (456.0, 284.0)),
+    ("disco", "Przeglądarka usług", (657.0, 424.0)),
+    ("search", "Wyszukiwanie kontaktów", (755.0, 424.0)),
+    ("register", "Transporty", (433.0, 393.0)),
+    ("favorites", "Ulubione pokoje rozmów", (393.0, 431.0)),
+];
+/// Dymek powiadomienia.
+const POPUP: (f64, f64) = (340.0, 130.0);
+/// Po połączeniu przez tyle czasu „kontakt dostępny” nie pokazuje dymków (napływ stanów).
+const QUIET_AFTER_LOGIN: Duration = Duration::from_secs(10);
+/// Najdłuższy tekst dymka (znaki).
+const MAX_POPUP_TEXT: usize = 200;
+/// Najdłuższy węzeł przeglądarki usług.
+const MAX_NODE: usize = 1024;
+
+/// Stan usług aplikacji.
+#[derive(Default)]
+pub struct Services {
+    /// Certyfikaty przyjęte „Mimo to połącz” – do końca działania programu.
+    session_trusted: Mutex<HashSet<String>>,
+    /// Certyfikat czekający na decyzję (okno certyfikatu).
+    cert: Mutex<Option<(AccountId, CertView)>>,
+    /// Nowe hasła czekające na potwierdzenie serwera.
+    new_password: Mutex<HashMap<AccountId, Secret>>,
+    /// Cel okien usług: okno → (konto, adres).
+    targets: Mutex<HashMap<String, Target>>,
+    /// Treść dymka.
+    popup: Mutex<Option<PopupView>>,
+    /// Chwila połączenia kont (wyciszenie dymków „dostępny”).
+    online_since: Mutex<HashMap<AccountId, Instant>>,
+}
+
+/// Dane certyfikatu dla okna.
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+pub struct CertView {
+    account: u32,
+    host: String,
+    subject: String,
+    issuer: String,
+    serial: String,
+    valid_from: String,
+    valid_to: String,
+    sha256: String,
+    reason: String,
+}
+
+impl CertView {
+    fn new(account: AccountId, c: CertInfo) -> Self {
+        Self {
+            account: account.0,
+            host: c.host,
+            subject: c.subject,
+            issuer: c.issuer,
+            serial: c.serial,
+            valid_from: c.valid_from,
+            valid_to: c.valid_to,
+            sha256: c.sha256,
+            reason: c.reason,
+        }
+    }
+}
+
+/// Cel okna usług.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Target {
+    pub account: Option<u32>,
+    pub jid: String,
+}
+
+/// Treść dymka.
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+pub struct PopupView {
+    title: String,
+    text: String,
+    seconds: u32,
+    /// Rozmowa do otwarcia kliknięciem.
+    account: Option<u32>,
+    jid: Option<String>,
+}
+
+/// Zdarzenie usług dla okien przeglądarki, wyszukiwania i transportów.
+#[derive(Clone, Debug, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+enum ServicePayload {
+    DiscoInfo {
+        account: u32,
+        jid: String,
+        node: Option<String>,
+        identities: Vec<Identity>,
+        features: Vec<String>,
+    },
+    DiscoItems {
+        account: u32,
+        jid: String,
+        node: Option<String>,
+        items: Vec<DiscoItem>,
+    },
+    SearchForm {
+        account: u32,
+        jid: String,
+        form: Box<Form>,
+        legacy: bool,
+    },
+    SearchResults {
+        account: u32,
+        jid: String,
+        columns: Vec<(String, String)>,
+        rows: Vec<Vec<String>>,
+    },
+    RegistrationForm {
+        account: u32,
+        jid: String,
+        form: Box<Form>,
+        registered: bool,
+        legacy: bool,
+    },
+    Registered {
+        account: u32,
+        jid: String,
+    },
+    Unregistered {
+        account: u32,
+        jid: String,
+    },
+    Failed {
+        account: u32,
+        jid: String,
+        query: Query,
+        reason: String,
+    },
+}
+
+// ---------------------------------------------------------------- sieć
+
+/// Ustawienia sieci dla połączenia: pośrednik z ustawień (hasło z `secrets.json`) i zaufane
+/// certyfikaty (zapisane i przyjęte w tej sesji).
+pub fn network(app: &AppHandle) -> Network {
+    let state = app.state::<AppState>();
+    let settings = state.settings().network;
+    let p = settings.proxy;
+    use hejka_core::settings::ProxyKind as K;
+    let kind = match p.kind {
+        K::None => None,
+        K::Http => Some(ProxyKind::Http),
+        K::Socks5 => Some(ProxyKind::Socks5),
+        K::Socks4 => Some(ProxyKind::Socks4),
+    };
+    let proxy = kind.map(|kind| Proxy {
+        kind,
+        host: p.host,
+        port: p.port,
+        login: p.login,
+        password: state.proxy_password().unwrap_or_default(),
+    });
+    let mut trusted = settings.trusted_certs;
+    trusted.extend(
+        lock(&app.state::<Services>().session_trusted)
+            .iter()
+            .cloned(),
+    );
+    Network {
+        proxy,
+        trusted_certs: trusted,
+    }
+}
+
+#[derive(Serialize)]
+pub struct ProxyStatus {
+    has_password: bool,
+}
+
+#[tauri::command]
+pub fn proxy_status(state: State<'_, AppState>) -> ProxyStatus {
+    ProxyStatus {
+        has_password: state.has_proxy_password(),
+    }
+}
+
+/// Hasło pośrednika (puste – usuwa).
+#[tauri::command]
+pub fn proxy_password_set(state: State<'_, AppState>, password: String) -> Result<(), String> {
+    if password.chars().count() > 256 {
+        return Err("Hasło jest za długie".into());
+    }
+    state.set_proxy_password(password)
+}
+
+// ---------------------------------------------------------------- certyfikat
+
+#[tauri::command]
+pub fn cert_pending(services: State<'_, Services>) -> Option<CertView> {
+    lock(&services.cert).as_ref().map(|(_, c)| c.clone())
+}
+
+/// Decyzja w oknie certyfikatu: `once` – zaufaj w tej sesji, `always` – dodaj do zaufanych,
+/// `cancel` – nie łącz. Po zaufaniu konto łączy się od nowa.
+#[tauri::command]
+pub fn cert_answer(app: AppHandle, action: String) -> Result<(), String> {
+    let services = app.state::<Services>();
+    let Some((account, cert)) = lock(&services.cert).take() else {
+        return Ok(());
+    };
+    if !hejka_core::settings::is_fingerprint(&cert.sha256) {
+        return Err("Nieprawidłowy odcisk certyfikatu".into());
+    }
+    match action.as_str() {
+        "once" => {
+            lock(&services.session_trusted).insert(cert.sha256);
+        }
+        "always" => {
+            app.state::<AppState>().edit_settings(|s| {
+                if !s.network.trusted_certs.contains(&cert.sha256) {
+                    s.network.trusted_certs.push(cert.sha256.clone());
+                }
+            })?;
+        }
+        "cancel" => return Ok(()),
+        _ => return Err("Nieznana decyzja".into()),
+    }
+    crate::net::connect(&app, account);
+    Ok(())
+}
+
+// ---------------------------------------------------------------- hasło konta
+
+/// Zmiana hasła konta na serwerze (XEP-0077). Zapamiętane hasło zmienia się po potwierdzeniu.
+#[tauri::command]
+pub fn account_password_change(
+    state: State<'_, AppState>,
+    net: State<'_, Net>,
+    services: State<'_, Services>,
+    account: u32,
+    password: String,
+) -> Result<(), String> {
+    let account = account_id(&state, account)?;
+    if password.is_empty() {
+        return Err("Podaj nowe hasło".into());
+    }
+    if password.chars().any(char::is_control) {
+        return Err("Hasło zawiera niedozwolone znaki".into());
+    }
+    let secret = Secret::new(password).map_err(|e| e.to_string())?;
+    net.send(
+        account,
+        Command::ChangePassword {
+            password: secret.clone(),
+        },
+    )?;
+    lock(&services.new_password).insert(account, secret);
+    Ok(())
+}
+
+// ---------------------------------------------------------------- zapytania
+
+fn service_jid(jid: &str) -> Result<String, String> {
+    let jid = jid.trim();
+    if jid.is_empty() {
+        return Err("Wprowadź adres serwera.".into());
+    }
+    // Sam serwer (usługa), adres bez zasobu albo pełny adres klienta (z zasobem).
+    let (bare, res) = match jid.split_once('/') {
+        Some((b, r)) => (b, Some(r)),
+        None => (jid, None),
+    };
+    let bare = if bare.contains('@') {
+        bare_jid(bare)?
+    } else {
+        hejka_core::jid::normalize_domain(bare).map_err(|e| e.to_string())?
+    };
+    match res {
+        Some(r) => {
+            hejka_core::jid::check_resource(r).map_err(|e| e.to_string())?;
+            Ok(format!("{bare}/{r}"))
+        }
+        None => Ok(bare),
+    }
+}
+
+fn clean_node(node: Option<String>) -> Result<Option<String>, String> {
+    match node.map(|n| n.trim().to_owned()).filter(|n| !n.is_empty()) {
+        Some(n) if n.chars().count() > MAX_NODE || n.chars().any(char::is_control) => {
+            Err("Nieprawidłowy węzeł".into())
+        }
+        n => Ok(n),
+    }
+}
+
+/// Zapytanie usługi z okna (przeglądarka, wyszukiwanie, transporty).
+#[tauri::command]
+pub fn service_query(
+    state: State<'_, AppState>,
+    net: State<'_, Net>,
+    account: u32,
+    query: Query,
+    jid: String,
+    node: Option<String>,
+) -> Result<(), String> {
+    let account = account_id(&state, account)?;
+    let node = match query {
+        Query::DiscoInfo | Query::DiscoItems => clean_node(node)?,
+        _ => None,
+    };
+    net.send(
+        account,
+        Command::Query {
+            query,
+            jid: service_jid(&jid)?,
+            node,
+        },
+    )
+}
+
+/// Odpowiedź formularza z okna: limity liczby pól, wartości i długości.
+fn check_answer(answer: &[(String, Vec<String>)]) -> Result<(), String> {
+    let bad = answer.len() > hejka_core::room::MAX_FIELDS
+        || answer.iter().any(|(var, values)| {
+            var.is_empty()
+                || var.len() > 256
+                || var.chars().any(char::is_control)
+                || values.len() > hejka_core::room::MAX_VALUES
+                || values
+                    .iter()
+                    .any(|v| v.chars().count() > hejka_core::room::MAX_FIELD_TEXT)
+        });
+    if bad {
+        Err("Nieprawidłowy formularz".into())
+    } else {
+        Ok(())
+    }
+}
+
+/// Wysłanie formularza wyszukiwania albo rejestracji.
+#[tauri::command]
+pub fn service_submit(
+    state: State<'_, AppState>,
+    net: State<'_, Net>,
+    account: u32,
+    query: Query,
+    jid: String,
+    answer: Vec<(String, Vec<String>)>,
+    legacy: bool,
+) -> Result<(), String> {
+    let account = account_id(&state, account)?;
+    if !matches!(query, Query::Search | Query::Register) {
+        return Err("Nieprawidłowe zapytanie".into());
+    }
+    check_answer(&answer)?;
+    net.send(
+        account,
+        Command::Submit {
+            query,
+            jid: service_jid(&jid)?,
+            answer,
+            legacy,
+        },
+    )
+}
+
+/// Wersja programu albo ostatnia aktywność kontaktu (menu kontaktu); wynik – komunikat.
+#[tauri::command]
+pub fn contact_query(
+    state: State<'_, AppState>,
+    net: State<'_, Net>,
+    account: u32,
+    jid: String,
+    query: Query,
+) -> Result<(), String> {
+    let account = account_id(&state, account)?;
+    let jid = bare_jid(&jid)?;
+    if !matches!(
+        net.model().conn.get(&account),
+        Some(crate::model::ConnState::Online { .. })
+    ) {
+        return Err("Połącz się z serwerem.".into());
+    }
+    let best = net
+        .model()
+        .roster
+        .resources(account, &jid)
+        .into_iter()
+        .next()
+        .map(|(r, _, _)| format!("{jid}/{r}"));
+    let target = match (query, best) {
+        (Query::Version, Some(full)) => full,
+        (Query::Version, None) => {
+            return Err(
+                "Kontakt jest niedostępny – wersję programu zna tylko połączony klient.".into(),
+            );
+        }
+        (Query::LastActivity, Some(full)) => full,
+        (Query::LastActivity, None) => jid,
+        _ => return Err("Nieprawidłowe zapytanie".into()),
+    };
+    net.send(
+        account,
+        Command::Query {
+            query,
+            jid: target,
+            node: None,
+        },
+    )
+}
+
+/// Czas w czytelnej postaci: „2 godz. 5 min”.
+fn duration_text(secs: u64) -> String {
+    let (d, h, m, s) = (secs / 86_400, secs / 3600 % 24, secs / 60 % 60, secs % 60);
+    let mut parts = Vec::new();
+    if d > 0 {
+        parts.push(format!("{d} dn."));
+    }
+    if h > 0 {
+        parts.push(format!("{h} godz."));
+    }
+    if m > 0 && d == 0 {
+        parts.push(format!("{m} min"));
+    }
+    if parts.is_empty() {
+        parts.push(format!("{s} s"));
+    }
+    parts.join(" ")
+}
+
+/// Tekst wyniku wersji albo aktywności (komunikat w oknie głównym).
+fn info_text(ev: &Event) -> Option<String> {
+    match ev {
+        Event::SoftwareVersion {
+            jid,
+            name,
+            version,
+            os,
+        } => Some(if name.is_empty() && version.is_empty() {
+            format!("Brak danych o wersji oprogramowania kontaktu {jid}.")
+        } else {
+            let os = if os.is_empty() {
+                String::new()
+            } else {
+                format!(", system: {os}")
+            };
+            format!("{jid} – program: {name} {version}{os}")
+        }),
+        Event::LastActivity {
+            jid,
+            seconds,
+            status,
+        } => {
+            let online = jid.contains('/');
+            let when = match (seconds, online) {
+                (Some(0), true) => "aktywny teraz".to_owned(),
+                (Some(s), true) => format!("bezczynny od {}", duration_text(*s)),
+                (Some(s), false) => format!("rozłączony {} temu", duration_text(*s)),
+                (None, _) => "brak danych".to_owned(),
+            };
+            let status = if status.is_empty() {
+                String::new()
+            } else {
+                format!(" („{status}”)")
+            };
+            Some(format!("Ostatnia aktywność {jid}: {when}{status}"))
+        }
+        _ => None,
+    }
+}
+
+// ---------------------------------------------------------------- okna
+
+fn open(app: &AppHandle, label: &str) -> Result<(), String> {
+    let (_, title, size) = WINDOWS
+        .iter()
+        .find(|(l, _, _)| *l == label)
+        .ok_or("Nieznane okno")?;
+    if let Some(w) = app.get_webview_window(label) {
+        let _ = w.show();
+        let _ = w.set_focus();
+        return Ok(());
+    }
+    WebviewWindowBuilder::new(app, label, WebviewUrl::App(format!("{label}.html").into()))
+        .title(*title)
+        .inner_size(size.0, size.1)
+        .min_inner_size(size.0.min(400.0), size.1.min(280.0))
+        .build()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+/// Okno usług z celem (konto, adres); otwarte okno dostaje nowy cel zdarzeniem.
+#[tauri::command]
+pub async fn open_service(
+    app: AppHandle,
+    window: String,
+    target: Option<Target>,
+) -> Result<(), String> {
+    if !matches!(
+        window.as_str(),
+        "disco" | "search" | "register" | "favorites"
+    ) {
+        return Err("Nieznane okno".into());
+    }
+    let target = target.unwrap_or_default();
+    lock(&app.state::<Services>().targets).insert(window.clone(), target.clone());
+    if app.get_webview_window(&window).is_some() {
+        let _ = app.emit_to(window.as_str(), "service-target", target);
+    }
+    open(&app, &window)
+}
+
+#[tauri::command]
+pub fn service_target(services: State<'_, Services>, window: String) -> Option<Target> {
+    lock(&services.targets).get(&window).cloned()
+}
+
+/// Konta połączone (id, adres) – wybór konta w oknach usług.
+#[tauri::command]
+pub fn online_accounts(state: State<'_, AppState>, net: State<'_, Net>) -> Vec<(u32, String)> {
+    let model = net.model();
+    state
+        .accounts()
+        .into_iter()
+        .filter(|a| {
+            matches!(
+                model.conn.get(&AccountId(a.id)),
+                Some(crate::model::ConnState::Online { .. })
+            )
+        })
+        .map(|a| (a.id, a.jid))
+        .collect()
+}
+
+// ---------------------------------------------------------------- podpowiedź kontaktu
+
+/// Dane podpowiedzi kontaktu (wzór `frmTooltip`).
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+pub struct ContactTip {
+    jid: String,
+    name: String,
+    subscription: contact::Subscription,
+    resources: Vec<(String, Availability, String)>,
+}
+
+#[tauri::command]
+pub fn contact_tip(
+    state: State<'_, AppState>,
+    net: State<'_, Net>,
+    account: u32,
+    jid: String,
+) -> Result<Option<ContactTip>, String> {
+    let account = account_id(&state, account)?;
+    let jid = bare_jid(&jid)?;
+    let model = net.model();
+    Ok(model.roster.get(account, &jid).map(|c| ContactTip {
+        name: model.roster.display_name(account, &jid),
+        subscription: c.subscription,
+        resources: model.roster.resources(account, &jid),
+        jid,
+    }))
+}
+
+// ---------------------------------------------------------------- centrum akcji
+
+/// Kontakt znaleziony w centrum akcji.
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+pub struct FoundContact {
+    account: u32,
+    jid: String,
+    name: String,
+    availability: Availability,
+    status: String,
+}
+
+/// Najwięcej wyników centrum akcji.
+const MAX_FOUND: usize = 50;
+
+/// Kontakty pasujące do tekstu (nazwa albo adres), dostępni pierwsi.
+#[tauri::command]
+pub fn contacts_find(net: State<'_, Net>, text: String) -> Vec<FoundContact> {
+    let text: String = text.chars().take(256).collect();
+    let opts = hejka_core::roster::ViewOptions {
+        show_offline: true,
+        sort: &[
+            hejka_core::roster::SortKey::Status,
+            hejka_core::roster::SortKey::Name,
+        ],
+        filter: Some(&text)
+            .filter(|t| !t.trim().is_empty())
+            .map(String::as_str),
+        ..Default::default()
+    };
+    let mut out: Vec<FoundContact> = Vec::new();
+    for g in net.model().roster.view(&opts) {
+        for c in g.contacts {
+            if !out.iter().any(|f| f.account == c.account && f.jid == c.jid) {
+                out.push(FoundContact {
+                    account: c.account,
+                    jid: c.jid,
+                    name: c.name,
+                    availability: c.availability,
+                    status: c.status,
+                });
+            }
+        }
+    }
+    out.sort_by(|a, b| {
+        hejka_core::roster::availability_rank(a.availability)
+            .cmp(&hejka_core::roster::availability_rank(b.availability))
+            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+    });
+    out.truncate(MAX_FOUND);
+    out
+}
+
+// ---------------------------------------------------------------- dymki
+
+/// Pokazuje dymek powiadomienia (gdy włączone) i gra dźwięk „notification”.
+pub fn popup(app: &AppHandle, title: &str, text: &str, chat: Option<(u32, String)>) {
+    let settings = app.state::<AppState>().settings().notify;
+    if !settings.popups {
+        return;
+    }
+    let view = PopupView {
+        title: contact::clean_text(title, 120),
+        text: contact::clean_text(text, MAX_POPUP_TEXT),
+        seconds: settings.seconds,
+        account: chat.as_ref().map(|c| c.0),
+        jid: chat.map(|c| c.1),
+    };
+    *lock(&app.state::<Services>().popup) = Some(view.clone());
+    crate::addons::play(app, "notification");
+    if app.get_webview_window("popup").is_some() {
+        let _ = app.emit_to("popup", "popup", view);
+        return;
+    }
+    let app = app.clone();
+    // Okno tworzone poza wywołaniem zdarzenia (pętla okien).
+    tauri::async_runtime::spawn(async move {
+        let mut b = WebviewWindowBuilder::new(&app, "popup", WebviewUrl::App("popup.html".into()))
+            .title("Powiadomienie")
+            .inner_size(POPUP.0, POPUP.1)
+            .resizable(false)
+            .focused(false);
+        #[cfg(desktop)]
+        {
+            b = b.decorations(false).always_on_top(true).skip_taskbar(true);
+            if let Ok(Some(m)) = app.primary_monitor() {
+                let scale = m.scale_factor();
+                let size = m.size().to_logical::<f64>(scale);
+                let pos = m.position().to_logical::<f64>(scale);
+                b = b.position(
+                    pos.x + size.width - POPUP.0 - 16.0,
+                    pos.y + size.height - POPUP.1 - 56.0,
+                );
+            }
+        }
+        if let Err(e) = b.build() {
+            let _ = app.emit("notice", format!("Nie można pokazać dymka: {e}"));
+        }
+    });
+}
+
+#[tauri::command]
+pub fn popup_view(services: State<'_, Services>) -> Option<PopupView> {
+    lock(&services.popup).clone()
+}
+
+/// Kliknięcie dymka: otwiera rozmowę.
+#[tauri::command]
+pub async fn popup_open(app: AppHandle) -> Result<(), String> {
+    let view = lock(&app.state::<Services>().popup).take();
+    if let Some(w) = app.get_webview_window("popup") {
+        let _ = w.close();
+    }
+    if let Some(PopupView {
+        account: Some(account),
+        jid: Some(jid),
+        ..
+    }) = view
+    {
+        return crate::net::chat_open(app, account, jid).await;
+    }
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+    Ok(())
+}
+
+/// Wiadomość przychodząca: dymek, gdy okno rozmów nie jest aktywne.
+pub fn message_popup(app: &AppHandle, account: u32, jid: &str, body: &str) {
+    let settings = app.state::<AppState>().settings().notify;
+    if !settings.on_message {
+        return;
+    }
+    let focused = app
+        .get_webview_window("chat")
+        .and_then(|w| w.is_focused().ok())
+        .unwrap_or(false);
+    if focused {
+        return;
+    }
+    let name = app
+        .state::<Net>()
+        .model()
+        .roster
+        .display_name(AccountId(account), jid);
+    popup(app, &name, body, Some((account, jid.to_owned())));
+}
+
+/// Kontakt dostępny: dymek dla „Daj mi znać” (jednorazowo) albo dla wszystkich (opcja),
+/// bez dymków tuż po połączeniu.
+pub fn online_popup(app: &AppHandle, account: u32, jid: &str) {
+    let state = app.state::<AppState>();
+    let key = jid.to_lowercase();
+    let marked = state.settings().marks.notify_online.contains(&key);
+    if marked {
+        let _ = state.edit_settings(|s| s.marks.notify_online.retain(|j| *j != key));
+        let _ = app.emit("roster-changed", ());
+    } else {
+        let quiet = lock(&app.state::<Services>().online_since)
+            .get(&AccountId(account))
+            .is_some_and(|t| t.elapsed() < QUIET_AFTER_LOGIN);
+        if quiet || !state.settings().notify.on_online {
+            return;
+        }
+    }
+    let net = app.state::<Net>();
+    let (name, status) = {
+        let model = net.model();
+        let name = model.roster.display_name(AccountId(account), jid);
+        let (a, s) = model.roster.presence(AccountId(account), jid);
+        (
+            name,
+            if s.is_empty() {
+                state_name(a).to_owned()
+            } else {
+                s
+            },
+        )
+    };
+    popup(
+        app,
+        &format!("{name} jest dostępny(-a)"),
+        &status,
+        Some((account, jid.to_owned())),
+    );
+}
+
+fn state_name(a: Availability) -> &'static str {
+    match a {
+        Availability::Available => "Połączony",
+        Availability::Chatty => "Wolny",
+        Availability::Away => "Oddalony",
+        Availability::ExtendedAway => "Nieobecny",
+        Availability::Busy => "Nie przeszkadzać",
+        Availability::Unavailable => "Rozłączony",
+    }
+}
+
+// ---------------------------------------------------------------- połączenie konta
+
+/// Konto połączone: wyciszenie dymków na chwilę i wejście do ulubionych pokoi.
+pub fn account_online(app: &AppHandle, account: AccountId) {
+    lock(&app.state::<Services>().online_since).insert(account, Instant::now());
+    let state = app.state::<AppState>();
+    let Some((acc, _)) = state.account_with_password(account) else {
+        return;
+    };
+    let local = acc.jid.split('@').next().unwrap_or("").to_owned();
+    for fav in state.settings().favorite_rooms {
+        if !fav.autojoin || app.state::<Net>().model().is_room(account, &fav.room) {
+            continue;
+        }
+        let nick = if fav.nick.is_empty() {
+            local.clone()
+        } else {
+            fav.nick
+        };
+        crate::rooms::join_quietly(app, account, &fav.room, &nick);
+    }
+}
+
+/// Opis ustawiony przez użytkownika trafia na listę zapamiętanych (gdy włączone).
+pub fn remember_status(state: &AppState, status: &str) {
+    let status = contact::clean_status(status);
+    if status.trim().is_empty() || !state.settings().statuses.remember {
+        return;
+    }
+    let _ = state.edit_settings(|s| {
+        s.statuses.recent.retain(|x| *x != status);
+        s.statuses.recent.insert(0, status);
+    });
+}
+
+// ---------------------------------------------------------------- zdarzenia
+
+/// Zdarzenie usług z modelu → okna.
+pub fn emit(app: &AppHandle, account: u32, ev: Event) {
+    let services = app.state::<Services>();
+    if let Some(text) = info_text(&ev) {
+        let _ = app.emit("notice", text);
+        return;
+    }
+    let payload = match ev {
+        Event::CertificateUntrusted(info) => {
+            *lock(&services.cert) =
+                Some((AccountId(account), CertView::new(AccountId(account), *info)));
+            if app.get_webview_window("cert").is_some() {
+                let _ = app.emit_to("cert", "cert-pending", ());
+            }
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                if let Err(e) = open(&app, "cert") {
+                    let _ = app.emit("notice", e);
+                }
+            });
+            return;
+        }
+        Event::PasswordChanged => {
+            let secret = lock(&services.new_password).remove(&AccountId(account));
+            let saved = secret
+                .map(|s| {
+                    app.state::<AppState>()
+                        .replace_saved_password(AccountId(account), s)
+                })
+                .transpose();
+            let text = match saved {
+                Ok(Some(true)) => "Hasło zostało zmienione na serwerze i zapamiętane.".to_owned(),
+                Ok(_) => "Hasło zostało zmienione na serwerze.".to_owned(),
+                Err(e) => format!(
+                    "Hasło zostało zmienione na serwerze, ale nie udało się go zapamiętać: {e}"
+                ),
+            };
+            let _ = app.emit("notice", text);
+            return;
+        }
+        Event::QueryFailed { jid, query, reason } => match query {
+            Query::Version | Query::LastActivity => {
+                let what = if query == Query::Version {
+                    "wersji programu"
+                } else {
+                    "ostatniej aktywności"
+                };
+                let _ = app.emit(
+                    "notice",
+                    format!("Nie udało się pobrać {what} {jid}: {reason}"),
+                );
+                return;
+            }
+            _ => ServicePayload::Failed {
+                account,
+                jid,
+                query,
+                reason,
+            },
+        },
+        Event::DiscoInfo {
+            jid,
+            node,
+            identities,
+            features,
+        } => ServicePayload::DiscoInfo {
+            account,
+            jid,
+            node,
+            identities,
+            features,
+        },
+        Event::DiscoItems { jid, node, items } => ServicePayload::DiscoItems {
+            account,
+            jid,
+            node,
+            items,
+        },
+        Event::SearchForm {
+            service,
+            form,
+            legacy,
+        } => ServicePayload::SearchForm {
+            account,
+            jid: service,
+            form,
+            legacy,
+        },
+        Event::SearchResults { service, results } => ServicePayload::SearchResults {
+            account,
+            jid: service,
+            columns: results.columns,
+            rows: results.rows,
+        },
+        Event::RegistrationForm {
+            service,
+            form,
+            registered,
+            legacy,
+        } => ServicePayload::RegistrationForm {
+            account,
+            jid: service,
+            form,
+            registered,
+            legacy,
+        },
+        Event::Registered { service } => ServicePayload::Registered {
+            account,
+            jid: service,
+        },
+        Event::Unregistered { service } => ServicePayload::Unregistered {
+            account,
+            jid: service,
+        },
+        _ => return,
+    };
+    let _ = app.emit("service-event", payload);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn service_addresses_are_checked() {
+        assert_eq!(service_jid(" Gg.Serwer.pl ").unwrap(), "gg.serwer.pl");
+        assert_eq!(service_jid("ola@x.pl/Dom").unwrap(), "ola@x.pl/Dom");
+        assert!(service_jid("").is_err());
+        assert!(service_jid("zły adres").is_err());
+        assert!(clean_node(Some("a\u{7}".into())).is_err());
+        assert_eq!(clean_node(Some("  ".into())).unwrap(), None);
+    }
+
+    #[test]
+    fn form_answers_are_limited() {
+        let ok = vec![("nick".to_owned(), vec!["ola".to_owned()])];
+        assert!(check_answer(&ok).is_ok());
+        assert!(check_answer(&[(String::new(), vec![])]).is_err());
+        assert!(check_answer(&[("a\nb".into(), vec![])]).is_err());
+        let long = "x".repeat(hejka_core::room::MAX_FIELD_TEXT + 1);
+        assert!(check_answer(&[("nick".into(), vec![long])]).is_err());
+        let many: Vec<_> = (0..=hejka_core::room::MAX_FIELDS)
+            .map(|i| (format!("f{i}"), vec![]))
+            .collect();
+        assert!(check_answer(&many).is_err());
+    }
+
+    #[test]
+    fn info_texts() {
+        let v = Event::SoftwareVersion {
+            jid: "ola@x/Dom".into(),
+            name: "Hejka IM".into(),
+            version: "0.1".into(),
+            os: "Linux".into(),
+        };
+        assert_eq!(
+            info_text(&v).unwrap(),
+            "ola@x/Dom – program: Hejka IM 0.1, system: Linux"
+        );
+        let last = |jid: &str, s| Event::LastActivity {
+            jid: jid.into(),
+            seconds: Some(s),
+            status: String::new(),
+        };
+        assert!(
+            info_text(&last("ola@x/Dom", 0))
+                .unwrap()
+                .ends_with("aktywny teraz")
+        );
+        assert!(
+            info_text(&last("ola@x", 7500))
+                .unwrap()
+                .ends_with("rozłączony 2 godz. 5 min temu")
+        );
+        assert_eq!(duration_text(90_000), "1 dn. 1 godz.");
+    }
+}

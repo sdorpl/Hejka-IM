@@ -84,6 +84,10 @@ pub struct ContactView {
     pub groups: Vec<String>,
     pub subscription: Subscription,
     pub pending_out: bool,
+    /// Oznaczenia: VIP, zawsze widoczny, „Daj mi znać”.
+    pub vip: bool,
+    pub always_visible: bool,
+    pub notify_online: bool,
 }
 
 /// Grupa w widoku listy: „Nazwa (dostępni/wszyscy)”.
@@ -108,6 +112,11 @@ pub struct ViewOptions<'a> {
     pub extra_groups: &'a [String],
     /// Tekst szukajki: pokazuje pasujących (także niedostępnych), ukrywa puste grupy.
     pub filter: Option<&'a str>,
+    /// Oznaczone kontakty (adresy małymi literami): VIP – na górze grupy, zawsze widoczni –
+    /// także przy ukrywaniu niedostępnych, „Daj mi znać”.
+    pub vip: &'a [String],
+    pub always_visible: &'a [String],
+    pub notify_online: &'a [String],
 }
 
 impl RosterModel {
@@ -138,6 +147,25 @@ impl RosterModel {
                 (a, s.to_owned())
             })
             .unwrap_or((Availability::Unavailable, String::new()))
+    }
+
+    /// Dostępne zasoby kontaktu (zasób, stan, opis), najlepszy stan pierwszy.
+    pub fn resources(&self, account: AccountId, jid: &str) -> Vec<(String, Availability, String)> {
+        let Some(i) = self.find(account, jid) else {
+            return Vec::new();
+        };
+        let mut v: Vec<(String, Availability, String)> = self.entries[i]
+            .resources
+            .iter()
+            .filter(|(_, (a, _))| *a != Availability::Unavailable)
+            .map(|(r, (a, s))| (r.clone(), *a, s.clone()))
+            .collect();
+        v.sort_by(|x, y| {
+            availability_rank(x.1)
+                .cmp(&availability_rank(y.1))
+                .then(x.0.cmp(&y.0))
+        });
+        v
     }
 
     /// Nazwa do wyświetlenia (nazwa z listy albo adres).
@@ -299,6 +327,10 @@ impl RosterModel {
                 e.display_name().to_lowercase().contains(f)
                     || e.contact.jid.to_lowercase().contains(f)
             });
+            let key = e.contact.jid.to_lowercase();
+            let vip = opts.vip.contains(&key);
+            let always = opts.always_visible.contains(&key);
+            let notify_online = opts.notify_online.contains(&key);
             for g in e.groups() {
                 ensure(g, &mut groups);
                 let Some(group) = groups.get_mut(g) else {
@@ -309,7 +341,7 @@ impl RosterModel {
                 let visible = if filter.is_some() {
                     matches
                 } else {
-                    online || opts.show_offline
+                    online || opts.show_offline || always
                 };
                 if visible {
                     group.contacts.push(ContactView {
@@ -321,6 +353,9 @@ impl RosterModel {
                         groups: e.contact.groups.clone(),
                         subscription: e.contact.subscription,
                         pending_out: e.contact.pending_out,
+                        vip,
+                        always_visible: always,
+                        notify_online,
                     });
                 }
             }
@@ -330,7 +365,8 @@ impl RosterModel {
             list.retain(|g| !g.contacts.is_empty());
         }
         for g in &mut list {
-            g.contacts.sort_by(|a, b| compare(a, b, opts.sort));
+            g.contacts
+                .sort_by(|a, b| b.vip.cmp(&a.vip).then_with(|| compare(a, b, opts.sort)));
         }
         let pos = |name: &str| opts.group_order.iter().position(|o| o == name);
         list.sort_by(|a, b| match (pos(&a.name), pos(&b.name)) {
@@ -403,6 +439,33 @@ mod tests {
     }
 
     #[test]
+    fn marks_vip_first_and_always_visible() {
+        let mut r = RosterModel::default();
+        r.replace(
+            A,
+            vec![
+                c("ala@x", None, &[]),
+                c("Zenon@x", None, &[]),
+                c("off@x", None, &[]),
+            ],
+        );
+        r.set_presence(A, "ala@x", "r", Availability::Available, "");
+        r.set_presence(A, "Zenon@x", "r", Availability::Available, "");
+        let vip = vec!["zenon@x".to_owned()];
+        let always = vec!["off@x".to_owned()];
+        let v = r.view(&ViewOptions {
+            show_offline: false,
+            sort: &[SortKey::Name],
+            vip: &vip,
+            always_visible: &always,
+            ..Default::default()
+        });
+        let jids: Vec<&str> = v[0].contacts.iter().map(|c| c.jid.as_str()).collect();
+        assert_eq!(jids, ["Zenon@x", "ala@x", "off@x"]);
+        assert!(v[0].contacts[2].always_visible);
+    }
+
+    #[test]
     fn best_resource_and_offline_status() {
         let mut r = RosterModel::default();
         r.replace(A, vec![c("ola@x", None, &[])]);
@@ -412,6 +475,16 @@ mod tests {
             r.presence(A, "ola@x"),
             (Availability::Available, "praca".into())
         );
+        let marked = vec!["ola@x".to_owned()];
+        let v = r.view(&ViewOptions {
+            show_offline: false,
+            sort: &[SortKey::Name],
+            vip: &marked,
+            ..Default::default()
+        });
+        assert!(v[0].contacts[0].vip);
+        let res: Vec<String> = r.resources(A, "ola@x").into_iter().map(|x| x.0).collect();
+        assert_eq!(res, ["Praca", "Dom"]);
         r.set_presence(A, "ola@x", "Praca", Availability::Unavailable, "");
         assert_eq!(r.presence(A, "ola@x"), (Availability::Away, "dom".into()));
         r.set_presence(A, "ola@x", "Dom", Availability::Unavailable, "Pa");

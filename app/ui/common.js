@@ -63,6 +63,7 @@ const Hejka = (() => {
         if (f.type === "select") {
           input = h("select", { name: f.name }, f.options.map(([v, label]) =>
             h("option", { value: v, selected: String(v) === String(f.value) }, label)));
+          if (f.onchange) input.addEventListener("change", () => f.onchange(input.value, input.form));
         } else if (f.type === "checkbox") {
           input = h("input", { name: f.name, type: "checkbox", checked: !!f.value });
           return h("label", { class: "check" }, input, " ", f.label);
@@ -129,6 +130,20 @@ const Hejka = (() => {
         const sub = build(it.sub);
         sub.classList.add("sub");
         const wrap = h("div", { class: "sub-wrap" }, btn, sub);
+        // Podmenu w lewo albo wyżej, gdy z prawej (u dołu) brakuje miejsca w oknie.
+        wrap.addEventListener("mouseenter", () => requestAnimationFrame(() => {
+          sub.classList.remove("left");
+          sub.style.top = "";
+          sub.style.left = "";
+          const w = wrap.getBoundingClientRect();
+          const r = sub.getBoundingClientRect();
+          if (w.right + r.width > innerWidth) {
+            // W lewo, a gdy i tam brak miejsca – przy prawej krawędzi okna (na menu).
+            if (w.left - r.width >= 0) sub.classList.add("left");
+            else sub.style.left = `${Math.max(-w.left, innerWidth - r.width - w.left - 2)}px`;
+          }
+          if (r.bottom > innerHeight) sub.style.top = `${Math.max(-w.top, r.top - w.top + innerHeight - r.bottom - 4)}px`;
+        }));
         return wrap;
       }
       btn.addEventListener("click", (ev) => { ev.stopPropagation(); closePopups(); if (it.action) it.action(); });

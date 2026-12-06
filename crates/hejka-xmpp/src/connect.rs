@@ -10,17 +10,18 @@ use std::time::Duration;
 
 use futures::future::BoxFuture;
 use sasl::common::Credentials;
+use std::collections::HashSet;
+use std::sync::{Arc, Mutex};
 use tokio::sync::{mpsc, oneshot};
-use tokio_xmpp::connect::{
-    DirectTlsServerConnector, DnsConfig, ServerConnector, StartTlsServerConnector,
-    TcpServerConnector,
-};
+
+use tokio_xmpp::connect::{DnsConfig, ServerConnector, TcpServerConnector};
 use tokio_xmpp::error::Error as XError;
 use tokio_xmpp::jid::{BareJid, Jid};
 use tokio_xmpp::parsers::ns;
 use tokio_xmpp::stanzastream::{Connection, StanzaStream};
 use tokio_xmpp::xmlstream::{StreamHeader, Timeouts};
 
+use crate::transport::{CertInfo, TlsServerConnector};
 use crate::{Config, ConfigError, Security, Server};
 
 /// Najdłuższa jedna próba (DNS, TCP, TLS, logowanie).
@@ -36,6 +37,7 @@ pub(crate) enum Status {
     Connecting,
     Retrying { reason: String, retry_in: Duration },
     AuthFailed(String),
+    Untrusted(Box<CertInfo>),
 }
 
 /// Strumień połączenia i kanał stanu prób.
@@ -72,18 +74,46 @@ pub(crate) fn stanza_stream(cfg: &Config) -> Result<Link, ConfigError> {
     let password = cfg.password.expose().to_owned();
     let (tx, rx) = mpsc::unbounded_channel();
     let jid = Jid::from(full);
+    let untrusted: Arc<Mutex<Option<CertInfo>>> = Arc::default();
+    let tls = |direct: bool| {
+        let target = match &cfg.server {
+            Server::Host { host, port } => (host.clone(), *port),
+            Server::Auto => (
+                domain.clone(),
+                if direct { 5223 } else { crate::DEFAULT_PORT },
+            ),
+        };
+        TlsServerConnector {
+            dns: dns(direct),
+            target,
+            direct,
+            proxy: cfg.network.proxy.clone(),
+            trusted: Arc::new(
+                cfg.network
+                    .trusted_certs
+                    .iter()
+                    .cloned()
+                    .collect::<HashSet<_>>(),
+            ),
+            untrusted: untrusted.clone(),
+        }
+    };
     let stream = match cfg.security {
-        Security::StartTls => {
-            let c = StartTlsServerConnector::from(dns(false));
-            StanzaStream::new(reconnector(c, jid, password, timeouts, tx), QUEUE_DEPTH)
-        }
-        Security::DirectTls => {
-            let c = DirectTlsServerConnector::from(dns(true));
-            StanzaStream::new(reconnector(c, jid, password, timeouts, tx), QUEUE_DEPTH)
-        }
+        Security::StartTls => StanzaStream::new(
+            reconnector(tls(false), jid, password, timeouts, tx, untrusted.clone()),
+            QUEUE_DEPTH,
+        ),
+        Security::DirectTls => StanzaStream::new(
+            reconnector(tls(true), jid, password, timeouts, tx, untrusted.clone()),
+            QUEUE_DEPTH,
+        ),
+        // Tylko serwer na tym komputerze – bez pośrednika.
         Security::PlainLocal => {
             let c = TcpServerConnector::from(dns(false));
-            StanzaStream::new(reconnector(c, jid, password, timeouts, tx), QUEUE_DEPTH)
+            StanzaStream::new(
+                reconnector(c, jid, password, timeouts, tx, untrusted.clone()),
+                QUEUE_DEPTH,
+            )
         }
     };
     Ok(Link { stream, status: rx })
@@ -97,13 +127,15 @@ fn reconnector<C: ServerConnector>(
     password: String,
     timeouts: Timeouts,
     status: mpsc::UnboundedSender<Status>,
+    untrusted: Arc<Mutex<Option<CertInfo>>>,
 ) -> Reconnector {
     Box::new(move |_location, slot| {
-        let (connector, jid, password, status) = (
+        let (connector, jid, password, status, untrusted) = (
             connector.clone(),
             jid.clone(),
             password.clone(),
             status.clone(),
+            untrusted.clone(),
         );
         tokio::spawn(async move {
             let mut delay = FIRST_DELAY;
@@ -121,7 +153,14 @@ fn reconnector<C: ServerConnector>(
                         let _ = status.send(Status::AuthFailed(describe_auth(&e)));
                         return; // `slot` porzucony – strumień się kończy
                     }
-                    Ok(Err(e)) => describe(&e),
+                    Ok(Err(e)) => {
+                        let cert = untrusted.lock().unwrap_or_else(|p| p.into_inner()).take();
+                        if let Some(info) = cert {
+                            let _ = status.send(Status::Untrusted(Box::new(info)));
+                            return; // decyzja użytkownika – bez ponawiania
+                        }
+                        describe(&e)
+                    }
                     Err(_) => "Serwer nie odpowiedział w wyznaczonym czasie".to_owned(),
                 };
                 if slot.is_closed() {

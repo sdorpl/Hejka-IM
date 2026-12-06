@@ -26,6 +26,7 @@ fn config(server: &TestServer, local: &str, password: &str) -> Config {
             port: server.addr().port(),
         },
         security: Security::PlainLocal,
+        network: Default::default(),
     }
 }
 
@@ -105,6 +106,7 @@ async fn two_accounts_roster_presence_and_chat() {
         collapsed: &settings.collapsed_groups,
         extra_groups: &settings.extra_groups,
         filter: None,
+        ..Default::default()
     };
     let view = model.roster.view(&opts);
     let znajomi = view

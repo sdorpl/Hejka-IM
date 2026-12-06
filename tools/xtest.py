@@ -2,6 +2,8 @@
 
 Użycie:
   xtest.py click X Y          klik lewym przyciskiem w punkcie ekranu
+  xtest.py rclick X Y         klik prawym przyciskiem (menu podręczne)
+  xtest.py move X Y           ruch myszy bez kliku (np. podpowiedź po najechaniu)
   xtest.py type TEKST         wpisuje tekst (ASCII, układ US)
   xtest.py key NAZWA          naciska klawisz o nazwie keysym, np. Return, Tab, Escape;
                               z modyfikatorem: ctrl+w, shift+Tab
@@ -61,11 +63,15 @@ def main(argv):
         sys.exit(__doc__)
     d = display()
     cmd = argv[1]
-    if cmd == "click" and len(argv) == 4:
+    if cmd in ("click", "rclick") and len(argv) == 4:
+        button = 1 if cmd == "click" else 3
         xt.XTestFakeMotionEvent(d, -1, int(argv[2]), int(argv[3]), 0)
         flush(d)
-        xt.XTestFakeButtonEvent(d, 1, 1, 0)
-        xt.XTestFakeButtonEvent(d, 1, 0, 0)
+        xt.XTestFakeButtonEvent(d, button, 1, 0)
+        xt.XTestFakeButtonEvent(d, button, 0, 0)
+        flush(d, 0.2)
+    elif cmd == "move" and len(argv) == 4:
+        xt.XTestFakeMotionEvent(d, -1, int(argv[2]), int(argv[3]), 0)
         flush(d, 0.2)
     elif cmd == "type" and len(argv) == 3:
         for ch in argv[2]:

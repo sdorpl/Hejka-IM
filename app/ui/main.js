@@ -131,11 +131,27 @@ async function setPresence(availability, status) {
 }
 
 async function changeStatus() {
+  const st = view.settings.statuses;
   const v = await ask({
     title: "Zmień opis",
-    fields: [{ name: "status", label: "Opis", type: "textarea", value: view.overview.status, max: 1024 }],
+    fields: [
+      { name: "recent", label: "Zapamiętane opisy", type: "select", value: "",
+        options: [["", st.recent.length ? "— wybierz —" : "— brak —"], ...st.recent.map((r) => [r, r.length > 60 ? `${r.slice(0, 60)}…` : r]),
+          ...(st.recent.length ? [["__clear__", "(wyczyść listę)"]] : [])],
+        onchange: (value, form) => { if (value && value !== "__clear__") form.elements.status.value = value; } },
+      { name: "status", label: "Opis", type: "textarea", value: view.overview.status, max: 1024 },
+      { name: "remember", label: "Automatycznie archiwizuj nowe opisy", type: "checkbox", value: st.remember },
+    ],
   });
   if (v === null) return;
+  const statuses = { remember: v.remember, recent: v.recent === "__clear__" ? [] : st.recent };
+  if (statuses.remember !== st.remember || v.recent === "__clear__") {
+    try {
+      view.settings = await invoke("settings_update", { patch: { statuses } });
+    } catch (e) {
+      err(e);
+    }
+  }
   const own = view.overview.own === "unavailable" ? "available" : view.overview.own;
   setPresence(own, v.status);
 }
@@ -182,16 +198,19 @@ function renderRoster() {
     const items = g.collapsed ? [] : g.contacts.map((c) => {
       const sel = view.selected && view.selected.account === c.account && view.selected.jid === c.jid;
       return h("div", {
-        class: `contact${sel ? " selected" : ""}`, tabindex: -1, title: c.jid,
+        class: `contact${sel ? " selected" : ""}${c.vip ? " vip" : ""}`, tabindex: -1,
         dataset: { account: c.account, jid: c.jid },
         onclick: () => select(c),
         ondblclick: () => openChat(c),
-        oncontextmenu: (ev) => { ev.preventDefault(); select(c); contactMenu(c, g, ev.clientX, ev.clientY); },
+        oncontextmenu: (ev) => { ev.preventDefault(); hideTip(); select(c); contactMenu(c, g, ev.clientX, ev.clientY); },
+        onmouseenter: (ev) => armTip(c, ev.currentTarget),
+        onmouseleave: hideTip,
       },
       h("span", { class: "status-dot", dataset: { status: c.availability } }),
       h("span", { class: "contact-text" },
         h("span", { class: "contact-name" }, c.name,
-          c.pending_out ? h("span", { class: "pending", title: "Czeka na autoryzację" }, " ?") : null),
+          c.pending_out ? h("span", { class: "pending", title: "Czeka na autoryzację" }, " ?") : null,
+          c.notify_online ? h("span", { class: "mark", title: "Daj mi znać, gdy będzie dostępny" }, " ⏰") : null),
         showDesc && c.status ? h("span", { class: "contact-status" }, withEmoticons(c.status, "descriptions")) : null));
     });
     if (!g.collapsed && !items.length) items.push(h("p", { class: "group-empty" }, "Brak kontaktów"));
@@ -254,6 +273,14 @@ function contactMenu(c, g, x, y) {
       { label: "Poproś ponownie o autoryzację", action: () => invoke("contact_request_auth", { account: c.account, jid: c.jid }).then(() => notice(`Wysłano prośbę o autoryzację do ${c.jid}`)).catch(err) },
       { label: "Wyślij autoryzację", action: () => invoke("auth_answer", { account: c.account, jid: c.jid, grant: true, addBack: false }).catch(err) },
       { label: "Cofnij autoryzację", action: () => invoke("auth_answer", { account: c.account, jid: c.jid, grant: false, addBack: false }).catch(err) },
+      null,
+      { label: "Wersja programu", action: () => invoke("contact_query", { account: c.account, jid: c.jid, query: "version" }).catch(err) },
+      { label: "Ostatnia aktywność", action: () => invoke("contact_query", { account: c.account, jid: c.jid, query: "last_activity" }).catch(err) },
+      null,
+      { label: "VIP", checked: c.vip, action: () => toggleMark("vip", c) },
+      { label: "Zawsze widoczny", checked: c.always_visible, action: () => toggleMark("always_visible", c) },
+      { label: "Daj mi znać, gdy będzie dostępny", checked: c.notify_online, disabled: c.availability !== "unavailable" && !c.notify_online,
+        action: () => toggleMark("notify_online", c) },
     ] },
     null,
     isBlocked(c)
@@ -262,6 +289,58 @@ function contactMenu(c, g, x, y) {
     { label: "Usuń", action: () => removeContact(c, g) },
   ].filter((i) => i !== undefined), x, y);
 }
+
+/** Oznaczenie kontaktu (VIP, zawsze widoczny, „Daj mi znać”) – w ustawieniach. */
+async function toggleMark(kind, c) {
+  const marks = { ...view.settings.marks };
+  const key = c.jid.toLowerCase();
+  const list = marks[kind].filter((j) => j !== key);
+  if (list.length === marks[kind].length) list.push(key);
+  marks[kind] = list;
+  try {
+    view.settings = await invoke("settings_update", { patch: { marks } });
+  } catch (e) {
+    err(e);
+  }
+  refreshRoster();
+}
+
+// ------------------------------------------------------------------ podpowiedź kontaktu (wzór frmTooltip)
+
+let tipTimer = null;
+function armTip(c, el) {
+  hideTip();
+  tipTimer = setTimeout(() => showTip(c, el), 700);
+}
+function hideTip() {
+  clearTimeout(tipTimer);
+  const t = $("#tip");
+  if (t) t.remove();
+}
+async function showTip(c, el) {
+  let info;
+  try {
+    info = await invoke("contact_tip", { account: c.account, jid: c.jid });
+  } catch {
+    return;
+  }
+  if (!info || !el.isConnected) return;
+  const SUB = { none: "Brak", to: "Do", from: "Od", both: "Obustronna" };
+  const tip = h("div", { id: "tip", class: "tooltip", role: "tooltip" },
+    h("b", {}, info.name),
+    h("div", { class: "dim" }, info.jid),
+    h("div", {}, `Stan: ${Hejka.stateName(c.availability)}`),
+    c.status ? h("div", { class: "tip-status" }, c.status) : null,
+    info.resources.length ? h("div", { class: "dim" }, "Zasoby:") : null,
+    info.resources.map(([res, a, st]) => h("div", { class: "tip-res" }, `${res} – ${Hejka.stateName(a)}${st ? `: ${st}` : ""}`)),
+    h("div", { class: "dim" }, `Autoryzacja: ${SUB[info.subscription] || info.subscription}`));
+  document.body.append(tip);
+  const r = el.getBoundingClientRect();
+  const w = tip.getBoundingClientRect();
+  tip.style.left = `${Math.max(2, Math.min(r.left + 24, innerWidth - w.width - 2))}px`;
+  tip.style.top = `${r.bottom + w.height + 2 > innerHeight ? Math.max(2, r.top - w.height - 2) : r.bottom + 2}px`;
+}
+document.getElementById("list").addEventListener("scroll", hideTip, { passive: true });
 
 function isBlocked(c) {
   const list = (view.overview.blocked || {})[c.account] || [];
@@ -346,15 +425,25 @@ function groupMenu(g, x, y) {
 }
 
 async function renameGroup(g) {
+  let merge = null;
   await ask({ title: "Zmiana nazwy", fields: [{ name: "name", label: "Nowa nazwa", value: g.name, max: 256 }],
     validate: async (v) => {
+      const name = v.name.trim();
+      // Nazwa innej istniejącej grupy – scalenie (pytanie po zamknięciu okna).
+      if (name !== g.name && view.overview.groups.includes(name)) {
+        merge = name;
+        return null;
+      }
       try {
-        await invoke("group_rename", { old: g.name, new: v.name });
+        await invoke("group_rename", { old: g.name, new: v.name, merge: false });
         return null;
       } catch (e) {
         return e;
       }
     } });
+  if (merge && await confirm("Scal grupy", `Grupa ${merge} już istnieje. Czy przenieść do niej kontakty z grupy ${g.name} i scalić grupy?`)) {
+    invoke("group_rename", { old: g.name, new: merge, merge: true }).catch(err);
+  }
 }
 
 async function removeGroup(g) {
@@ -610,6 +699,7 @@ document.querySelectorAll(".menu-title").forEach((title) => {
     if (!wasOpen) {
       menu.classList.add("open");
       menu.querySelector(".menu-items").hidden = false;
+      renderFavoriteRooms();
     }
   });
 });
@@ -620,6 +710,24 @@ document.querySelectorAll(".sub-menu > .has-sub").forEach((b) => b.addEventListe
   ev.stopPropagation();
   b.parentElement.classList.toggle("open");
 }));
+
+/** Ulubione pokoje w podmenu Pokoje rozmów (wejście – okno dołączania z adresem). */
+async function renderFavoriteRooms() {
+  const box = $("#favorite-rooms");
+  if (!box) return;
+  try {
+    view.settings = await invoke("settings_get");
+  } catch {
+    return;
+  }
+  box.replaceChildren(...view.settings.favorite_rooms.map((r) => h("button", { type: "button", role: "menuitem",
+    title: r.room, onclick: (ev) => {
+      ev.stopPropagation();
+      closeMenus();
+      invoke("open_room_join", { target: { account: null, room: r.room, password: "" } }).catch(err);
+    } }, r.name || r.room)));
+  box.hidden = !view.settings.favorite_rooms.length;
+}
 
 const actions = {
   "add-account": () => {
@@ -653,6 +761,10 @@ const actions = {
   "room-join": () => invoke("open_room_join", { target: null }).catch(err),
   "room-create": () => invoke("open_room_create").catch(err),
   console: () => invoke("open_console").catch(err),
+  disco: () => invoke("open_service", { window: "disco", target: null }).catch(err),
+  transports: () => invoke("open_service", { window: "register", target: null }).catch(err),
+  search: () => invoke("open_service", { window: "search", target: null }).catch(err),
+  favorites: () => invoke("open_service", { window: "favorites", target: null }).catch(err),
   addons: () => invoke("open_addons").catch(err),
   "install-addon": () => Hejka.pickPackage(),
   archive: () => invoke("open_archive", { account: null, jid: null }).catch(err),

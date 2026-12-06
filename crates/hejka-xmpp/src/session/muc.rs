@@ -177,6 +177,15 @@ pub(crate) fn form_of(df: DataForm) -> Form {
 
 /// Odpowiedź `submit` (pola i typy z formularza `form`).
 pub(crate) fn submit_of(form: Option<&Form>, answer: &[(String, Vec<String>)]) -> DataForm {
+    submit_typed(ROOMCONFIG, form, answer)
+}
+
+/// Odpowiedź `submit` z typem formularza `form_type`.
+pub(crate) fn submit_typed(
+    form_type: &str,
+    form: Option<&Form>,
+    answer: &[(String, Vec<String>)],
+) -> DataForm {
     let fields = answer
         .iter()
         .map(|(var, values)| {
@@ -188,7 +197,7 @@ pub(crate) fn submit_of(form: Option<&Form>, answer: &[(String, Vec<String>)]) -
             f
         })
         .collect();
-    DataForm::new(DataFormType::Submit, ROOMCONFIG, fields)
+    DataForm::new(DataFormType::Submit, form_type, fields)
 }
 
 /// Zapytanie IQ do pokoju (`set` albo `get`).

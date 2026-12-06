@@ -37,17 +37,20 @@ tools/screenshots.sh target/debug/hejka-im
 - `crates/hejka-core`: model danych, konta, kontakty, ustawienia, zapis atomowy plików.
 - `crates/hejka-theme`: dodatki – skórki, zestawy emotikon i dźwięków, paczki `.hjk` (odczyt ZIP z limitami,
   instalacja atomowa). Format dla autorów: `docs/DODATKI.md`, przykłady w `docs/przyklady/`.
-- `crates/hejka-xmpp`: połączenie Jabber/XMPP (`tokio-xmpp`) i serwer testowy.
+- `crates/hejka-xmpp`: połączenie Jabber/XMPP (`tokio-xmpp`; własny łącznik TLS z obsługą proxy HTTP/SOCKS
+  i zaufanych certyfikatów), usługi (przeglądarka usług, wyszukiwanie, transporty, zmiana hasła) i serwer
+  testowy.
 - `app`: aplikacja Tauri. `src/` – stan (`state.rs` ustawienia i konta, `model.rs` lista, połączenia i rozmowy),
   komendy (`commands.rs`, `net.rs`); `ui/` – okna w HTML/CSS/JS (lista `index.html`, rozmowy `chat.html`,
-  ustawienia `settings.html`, wspólne `common.js`).
+  ustawienia `settings.html`, wspólne `common.js` i formularze z serwera `forms.js`; okna usług – `disco`,
+  `search`, `register`, `favorites`, certyfikat `cert`, dymek `popup`).
 - `tools`: narzędzia pomocnicze (test okna, synchronizacja `AGENTS.md`, pakowanie dodatku
-  `pack-addon.py <katalog> <paczka.hjk>`).
+  `pack-addon.py <katalog> <paczka.hjk>`, drugi klient do testu okna `xmpp-peer.py` – tylko serwer testowy).
 
 ## Dane użytkownika
 
 Ustawienia i konta są w katalogu danych systemu (Linux: `~/.local/share/hejka-im/`). Pliki to `settings.json`,
-`accounts.json` i `secrets.json`. Ostatni zawiera hasła i jest czytelny tylko dla właściciela. Zmienna
+`accounts.json` i `secrets.json`. Ostatni zawiera hasła kont i proxy i jest czytelny tylko dla właściciela. Zmienna
 `HEJKA_DATA_DIR` (ścieżka bezwzględna) wskazuje inny katalog, co służy do testów. Dodatki leżą w `addons/`
 (`skins/`, `emoticons/`, `sounds/`). Paczkę `.hjk` instaluje się z menu Program → „Zainstaluj dodatek z pliku…”,
 upuszczając ją na okno albo podając przy uruchomieniu (`hejka-im paczka.hjk`). Uszkodzony plik jest odkładany

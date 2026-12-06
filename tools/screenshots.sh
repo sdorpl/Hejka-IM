@@ -322,5 +322,126 @@ shot 31-ustawienia-dzwieki
 $X key Escape
 sleep 1
 
+echo "Przeglądarka usług"
+wait_window "Hejka IM"
+click 30 12                      # menu Program
+click 60 111                     # „Zaawansowane”
+shot 32-menu-zaawansowane
+click 230 141                    # „Przeglądarka usług”
+wait_window "Przeglądarka usług"
+sleep 2
+shot 33-przegladarka-uslug
+$X key Escape
+sleep 1
+
+echo "Transporty"
+wait_window "Hejka IM"
+click 30 12
+click 60 111
+click 230 164                    # „Transporty”
+wait_window "Transporty"
+sleep 2
+shot 34-transporty
+click 200 330                    # pole adresu bramki
+$X type "gg.hejka.test"
+$X key Return
+sleep 2
+shot 35-transport-formularz
+$X key Escape
+sleep 1
+
+echo "Wyszukiwanie kontaktów"
+wait_window "Hejka IM"
+click 104 12                     # menu Kontakty
+shot 36-menu-kontakty
+click 130 323                    # „Wyszukaj kontakty…”
+wait_window "Wyszukiwanie kontaktów"
+sleep 2
+click 120 120                    # pole „Pseudonim”
+$X type "ol"
+$X key Return
+sleep 2
+shot 37-wyszukiwanie
+$X key Escape
+sleep 1
+
+echo "Drugi klient: wersja programu, podpowiedź, dymek"
+python3 -I "$root/tools/xmpp-peer.py" "$port" ola ola hejka.test --message jan@hejka.test "Czesc, tu ola" 12 --stay 40 \
+    >"$out/peer.log" 2>&1 &
+peer_pid=$!
+sleep 3
+wait_window "Hejka IM"
+$X move $((WX + 120)) $((WY + 124))   # najechanie na kontakt „ola” (pierwszy w grupie)
+sleep 2
+shot 38-podpowiedz
+$X rclick $((WX + 80)) $((WY + 124))
+sleep 0.5
+shot 39-menu-kontaktu
+$X move $((WX + 113)) $((WY + 306))   # „Więcej” – podmenu otwiera najechanie
+sleep 0.5
+shot 39b-menu-wiecej
+click 300 383                    # „Wersja programu” (drugi klient odpowiada „Peer 1.0”)
+sleep 2
+shot 39c-wersja-programu
+sleep 4                          # dymek po wiadomości od drugiego klienta
+locate "Powiadomienie" || fail "brak dymka powiadomienia"
+sleep 1
+shot 40-dymek
+wait "$peer_pid" 2>/dev/null || true
+
+echo "Szukanie w rozmowie i centrum akcji"
+wait_window "ola@hejka.test"
+click 200 120                    # fokus okna rozmów (wiadomości)
+$X key ctrl+f
+$X type "Czesc"
+$X key Return
+sleep 1
+shot 41-szukaj-w-rozmowie
+$X key Escape
+$X key ctrl+t
+$X type "ol"
+sleep 1
+shot 42-centrum-akcji
+$X key Escape
+$X key ctrl+w
+sleep 1
+
+echo "Ustawienia: powiadomienia, proxy, bezpieczeństwo"
+wait_window "Hejka IM"
+click 30 12
+click 60 65                      # „Ustawienia”
+wait_window "Ustawienia"
+shot 43-ustawienia-pulpit
+click 60 112                     # „Powiadomienia”
+shot 44-ustawienia-powiadomienia
+click 40 465                     # „◀ Pulpit”
+click 90 131                     # „Skróty klawiaturowe”
+shot 45-ustawienia-skroty
+click 40 465
+click 302 74                     # „Proxy”
+shot 46-ustawienia-proxy
+click 40 465
+click 330 93                     # „Bezpieczeństwo”
+shot 47-ustawienia-bezpieczenstwo
+$X key Escape
+sleep 1
+
+echo "Zapamiętane opisy"
+wait_window "Hejka IM"
+click 100 62                     # opis pod nazwą – „Zmień opis”
+sleep 0.5
+$X key Tab                       # z listy zapamiętanych do pola opisu
+$X type "Na obiedzie"
+$X key Tab
+$X key Tab
+$X key Return                    # „OK”
+sleep 1
+grep -q '"Na obiedzie"' "$HEJKA_DATA_DIR/settings.json" || fail "opis nie trafił na listę zapamiętanych"
+click 100 62
+sleep 0.5
+shot 48-zapamietane-opisy
+$X key Escape
+sleep 1
+
 
 echo "OK"

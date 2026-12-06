@@ -6,7 +6,7 @@ const { invoke, listen, $, h, notice, ask, confirm } = Hejka;
 const appWindow = window.__TAURI__.window.getCurrentWindow();
 
 const view = { settings: null, draft: null, accounts: [], picked: -1 };
-const PAGES = ["dashboard", "general", "chat", "auto", "skins", "emots", "sounds", "accounts"];
+const PAGES = ["dashboard", "general", "chat", "auto", "notify", "hotkeys", "skins", "emots", "sounds", "accounts", "proxy", "security"];
 
 function getPath(obj, path) {
   return path.split(".").reduce((o, k) => (o ? o[k] : undefined), obj);
@@ -34,6 +34,7 @@ async function load() {
     notice(e);
   }
   renderOptions();
+  renderSecurity();
   await Promise.all([loadAccounts(), loadAddons()]);
 }
 
@@ -49,7 +50,7 @@ function renderOptions() {
 document.querySelectorAll("[data-setting]").forEach((el) => {
   el.addEventListener("change", () => {
     if (el.type === "checkbox") return setPath(view.draft, el.dataset.setting, el.checked);
-    if (el.tagName === "SELECT") return setPath(view.draft, el.dataset.setting, el.value);
+    if (el.tagName === "SELECT" || "text" in el.dataset) return setPath(view.draft, el.dataset.setting, el.value.trim());
     const n = Math.round(Number(el.value));
     const v = Number.isFinite(n) ? Math.max(Number(el.min || 0), Math.min(Number(el.max || n), n)) : 0;
     el.value = v;
@@ -62,10 +63,18 @@ async function apply() {
   try {
     view.settings = await invoke("settings_update", {
       patch: { show_offline: d.show_offline, show_descriptions: d.show_descriptions, chat: d.chat,
-        auto: d.auto, emoticons: d.emoticons, sounds: d.sounds,
+        auto: d.auto, emoticons: d.emoticons, sounds: d.sounds, notify: d.notify, network: d.network,
+        statuses: d.statuses,
         skin: d.skin !== view.settings.skin ? d.skin : undefined },
     });
     view.draft = structuredClone(view.settings);
+    const pw = $("#proxy-password");
+    if (pw.value) {
+      await invoke("proxy_password_set", { password: pw.value });
+      pw.value = "";
+    }
+    renderOptions();
+    renderSecurity();
     return true;
   } catch (e) {
     notice(e);
@@ -262,7 +271,7 @@ async function editAccount(a) {
 async function changePassword(a) {
   if (!a) return;
   await ask({ title: "Zmień hasło",
-    text: `Hasło zapamiętane dla ${a.jid} (zmiana na serwerze – w kolejnym etapie).`,
+    text: `Hasło zapamiętane dla ${a.jid} w programie (bez zmiany na serwerze).`,
     fields: [{ name: "password", label: "Hasło", type: "password", max: 1024 }],
     validate: async (v) => {
       try {
@@ -275,6 +284,59 @@ async function changePassword(a) {
     } });
   await loadAccounts();
 }
+
+async function changeServerPassword(a) {
+  if (!a) return;
+  await ask({ title: "Zmień hasło na serwerze",
+    text: `Nowe hasło konta ${a.jid} zostanie ustawione na serwerze (konto musi być połączone). Zapamiętane hasło zmieni się po potwierdzeniu serwera.`,
+    fields: [{ name: "password", label: "Nowe hasło", type: "password", max: 1024 },
+      { name: "again", label: "Powtórz hasło", type: "password", max: 1024 }],
+    validate: async (v) => {
+      if (!v.password) return "Podaj nowe hasło";
+      if (v.password !== v.again) return "Hasła się różnią";
+      try {
+        await invoke("account_password_change", { account: a.id, password: v.password });
+        return null;
+      } catch (e) {
+        return e;
+      }
+    } });
+}
+
+// ------------------------------------------------------------------ bezpieczeństwo i proxy
+
+let certPicked = -1;
+async function renderSecurity() {
+  if (!view.draft) return;
+  const certs = view.draft.network.trusted_certs;
+  $("#cert-list").replaceChildren(...certs.map((c, i) => h("li", { class: i === certPicked ? "picked" : null,
+    onclick: () => { certPicked = i; renderSecurity(); } }, h("span", { class: "mono" }, c))));
+  $("#cert-empty").hidden = certs.length > 0;
+  $("#cert-remove").disabled = certPicked < 0;
+  $("#cert-clear").disabled = !certs.length;
+  try {
+    const p = await invoke("proxy_status");
+    $("#proxy-password-state").textContent = p.has_password ? "Hasło jest zapamiętane (puste pole – bez zmian)." : "Hasło nie jest zapamiętane.";
+  } catch (e) {
+    notice(e);
+  }
+}
+$("#cert-remove").addEventListener("click", () => {
+  if (certPicked < 0) return;
+  view.draft.network.trusted_certs.splice(certPicked, 1);
+  certPicked = -1;
+  renderSecurity();
+});
+$("#cert-clear").addEventListener("click", async () => {
+  if (!await confirm("Wyczyść listę", "Czy na pewno usunąć wszystkie zaufane certyfikaty? Zmiana działa po OK albo Zastosuj.")) return;
+  view.draft.network.trusted_certs = [];
+  certPicked = -1;
+  renderSecurity();
+});
+$("#statuses-clear").addEventListener("click", async () => {
+  if (!await confirm("Wyczyść opisy", "Czy na pewno usunąć zapamiętane opisy? Zmiana działa po OK albo Zastosuj.")) return;
+  view.draft.statuses.recent = [];
+});
 
 async function removeAccount(a) {
   if (!a) return;
@@ -295,6 +357,7 @@ document.addEventListener("click", async (ev) => {
     case "add": return addAccount();
     case "edit": return editAccount(a);
     case "password": return changePassword(a);
+    case "server-password": return changeServerPassword(a);
     case "remove": return removeAccount(a);
     case "up":
     case "down":

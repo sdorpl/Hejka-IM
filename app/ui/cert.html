@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Weryfikacja certyfikatu</title>
+  <link rel="stylesheet" href="main.css">
+  <link rel="stylesheet" href="room.css">
+  <link rel="stylesheet" href="services.css">
+  <script src="common.js" defer></script>
+  <script src="cert.js" defer></script>
+</head>
+<body class="room-window">
+  <div id="notices" aria-live="polite"></div>
+  <p class="lead">Nie można zweryfikować certyfikatu serwera. Połączenie może być podsłuchiwane – połącz się tylko,
+    jeśli wiesz, że ten certyfikat jest właściwy.</p>
+  <dl id="cert" class="props">
+    <dt>Serwer:</dt><dd id="c-host"></dd>
+    <dt>Wystawiono dla:</dt><dd id="c-subject"></dd>
+    <dt>Wystawca:</dt><dd id="c-issuer"></dd>
+    <dt>Ważny od:</dt><dd id="c-from"></dd>
+    <dt>Ważny do:</dt><dd id="c-to"></dd>
+    <dt>Numer seryjny:</dt><dd id="c-serial"></dd>
+    <dt>Odcisk SHA-256:</dt><dd id="c-sha" class="mono"></dd>
+    <dt>Powód:</dt><dd id="c-reason" class="error-text"></dd>
+  </dl>
+  <div class="grow"></div>
+  <footer>
+    <button type="button" class="button" id="once">Mimo to połącz</button>
+    <button type="button" class="button" id="always">Dodaj certyfikat do zaufanych</button>
+    <button type="button" class="button" id="cancel">Anuluj</button>
+  </footer>
+</body>
+</html>
