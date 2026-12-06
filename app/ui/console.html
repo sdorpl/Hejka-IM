@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Konsola XML</title>
+  <link rel="stylesheet" href="main.css">
+  <link rel="stylesheet" href="console.css">
+  <script src="common.js" defer></script>
+  <script src="console.js" defer></script>
+</head>
+<body class="console-window">
+  <div id="notices" aria-live="polite"></div>
+  <nav id="console-top">
+    <label>Konto <select id="account"></select></label>
+    <label class="check"><input type="checkbox" id="pause"> Wstrzymaj</label>
+    <span class="spacer"></span>
+    <button type="button" class="button" id="clear">Wyczyść</button>
+  </nav>
+  <main id="log" tabindex="0"></main>
+  <section id="console-send">
+    <textarea id="raw" maxlength="65536" spellcheck="false"
+              placeholder="&lt;message to=&quot;nazwa@serwer.pl&quot; type=&quot;chat&quot;&gt;&lt;body&gt;…&lt;/body&gt;&lt;/message&gt;"></textarea>
+    <button type="button" class="button" id="send" title="Ctrl+Enter">Wyślij</button>
+  </section>
+</body>
+</html>

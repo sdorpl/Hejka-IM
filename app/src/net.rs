@@ -25,6 +25,8 @@ pub struct Net {
     handles: Mutex<BTreeMap<AccountId, Handle>>,
     archive: Mutex<Option<Archive>>,
     archive_target: Mutex<Option<(u32, String)>>,
+    /// Okno konsoli XML jest otwarte.
+    console: std::sync::atomic::AtomicBool,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -140,6 +142,9 @@ pub fn connect(app: &AppHandle, account: AccountId) {
         availability: own,
         status,
     });
+    if net.console.load(std::sync::atomic::Ordering::Relaxed) {
+        handle.send(Command::SetConsole(true));
+    }
     lock(&net.handles).insert(account, handle);
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
@@ -293,6 +298,20 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
                 app.emit("auth-request", AuthPayload { account, jid })
             }
             Ui::Notice(text) => app.emit("notice", text),
+            Ui::Xml {
+                account,
+                incoming,
+                xml,
+            } => app.emit_to(
+                "console",
+                "console-xml",
+                XmlPayload {
+                    account,
+                    incoming,
+                    xml,
+                    time: now(),
+                },
+            ),
         };
     }
 }
@@ -309,6 +328,14 @@ struct ChatStatePayload {
     account: u32,
     jid: String,
     state: ChatState,
+}
+
+#[derive(Clone, Serialize)]
+struct XmlPayload {
+    account: u32,
+    incoming: bool,
+    xml: String,
+    time: i64,
 }
 
 #[derive(Clone, Serialize)]
@@ -1002,4 +1029,49 @@ mod tests {
         assert_eq!(domain_of("jan@hejka.test"), "hejka.test");
         assert_eq!(domain_of("bez-domeny"), "");
     }
+}
+
+// ---------------------------------------------------------------- konsola XML
+
+/// Konsola XML włączona albo wyłączona we wszystkich połączeniach.
+pub fn set_console(app: &AppHandle, on: bool) {
+    let net = app.state::<Net>();
+    net.console.store(on, std::sync::atomic::Ordering::Relaxed);
+    for h in lock(&net.handles).values() {
+        h.send(Command::SetConsole(on));
+    }
+}
+
+/// Okno konsoli XML.
+#[tauri::command]
+pub async fn open_console(app: AppHandle) -> Result<(), String> {
+    if let Some(w) = app.get_webview_window("console") {
+        let _ = w.show();
+        let _ = w.set_focus();
+        return Ok(());
+    }
+    WebviewWindowBuilder::new(&app, "console", WebviewUrl::App("console.html".into()))
+        .title("Konsola XML")
+        .inner_size(640.0, 480.0)
+        .min_inner_size(400.0, 300.0)
+        .build()
+        .map_err(|e| e.to_string())?;
+    set_console(&app, true);
+    Ok(())
+}
+
+/// Strofa wpisana w konsoli; poprawność sprawdza połączenie (błąd wraca jako komunikat).
+#[tauri::command]
+pub fn console_send(
+    state: State<'_, AppState>,
+    net: State<'_, Net>,
+    account: u32,
+    xml: String,
+) -> Result<(), String> {
+    let account = account_id(&state, account)?;
+    if xml.len() > hejka_xmpp::console::MAX_RAW {
+        return Err("Strofa jest za długa".into());
+    }
+    hejka_xmpp::console::parse_raw(&xml)?;
+    net.send(account, Command::SendRaw(xml))
 }

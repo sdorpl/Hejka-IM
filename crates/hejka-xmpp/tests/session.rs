@@ -428,3 +428,60 @@ async fn contacts_authorization_and_chat_states() {
         Event::Error("Nieprawidłowy identyfikator kontaktu".into())
     );
 }
+
+#[tokio::test]
+async fn console_shows_stanzas_and_sends_raw() {
+    let server = server().await;
+    let (jan, mut jan_rx) = login(&server, "jan", "tajne").await;
+    let (_ola, mut ola_rx) = login(&server, "ola", "haslo").await;
+    jan.send(Command::SetConsole(true));
+    jan.send(Command::SendMessage {
+        to: "ola@hejka.test".into(),
+        body: "przez konsolę".into(),
+    });
+    let Event::Xml { xml, .. } = wait_for(
+        &mut jan_rx,
+        "Xml out",
+        |e| matches!(e, Event::Xml { incoming: false, xml } if xml.contains("<message")),
+    )
+    .await
+    else {
+        unreachable!()
+    };
+    assert!(xml.contains("przez konsolę"));
+
+    jan.send(Command::SendRaw(
+        "<message to='ola@hejka.test' type='chat'><body>surowa</body></message>".into(),
+    ));
+    wait_for(
+        &mut ola_rx,
+        "surowa",
+        |e| matches!(e, Event::Message { body, .. } if body == "surowa"),
+    )
+    .await;
+    jan.send(Command::SendRaw("<stream:features/>".into()));
+    wait_for(&mut jan_rx, "błąd strofy", |e| {
+        matches!(e, Event::Error(_))
+    })
+    .await;
+
+    jan.send(Command::SetConsole(false));
+    jan.send(Command::SendMessage {
+        to: "ola@hejka.test".into(),
+        body: "bez konsoli".into(),
+    });
+    wait_for(
+        &mut ola_rx,
+        "bez konsoli",
+        |e| matches!(e, Event::Message { body, .. } if body == "bez konsoli"),
+    )
+    .await;
+    while let Ok(ev) = jan_rx.try_recv() {
+        if let Event::Xml { xml, .. } = ev {
+            assert!(
+                !xml.contains("bez konsoli"),
+                "konsola zamknięta, a strofa przyszła"
+            );
+        }
+    }
+}

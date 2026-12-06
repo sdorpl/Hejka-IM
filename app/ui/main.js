@@ -600,6 +600,11 @@ document.querySelectorAll(".menu-title").forEach((title) => {
 });
 document.addEventListener("click", closeMenus);
 document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") closeMenus(); });
+// Pozycja z podmenu nie zamyka menu (podmenu otwiera najechanie albo kliknięcie).
+document.querySelectorAll(".sub-menu > .has-sub").forEach((b) => b.addEventListener("click", (ev) => {
+  ev.stopPropagation();
+  b.parentElement.classList.toggle("open");
+}));
 
 const actions = {
   "add-account": () => {
@@ -624,6 +629,7 @@ const actions = {
   "add-contact": () => addContact(null, ""),
   "message-to": messageTo,
   sort: openSort,
+  console: () => invoke("open_console").catch(err),
   archive: () => invoke("open_archive", { account: null, jid: null }).catch(err),
   seek: () => openSeek($("#seek-input").value),
   "add-group": addGroup,

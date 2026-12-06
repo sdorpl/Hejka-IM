@@ -19,6 +19,7 @@ use tokio_xmpp::parsers::stanza_error::{DefinedCondition, ErrorType, StanzaError
 use tokio_xmpp::stanzastream::{Event as StreamEvent, StanzaStream, StreamEvent as Connectivity};
 
 use crate::connect::{Link, Status};
+use crate::console;
 use crate::{Command, Config, Event};
 
 /// Zapytanie IQ czekające na odpowiedź.
@@ -38,6 +39,8 @@ struct Session {
     online: bool,
     pending: HashMap<String, Pending>,
     next_id: u64,
+    /// Konsola XML otwarta: strofy w obie strony idą też jako [`Event::Xml`].
+    console: bool,
     ev: mpsc::UnboundedSender<Event>,
 }
 
@@ -62,6 +65,7 @@ pub(crate) async fn run(
         online: false,
         pending: HashMap::new(),
         next_id: 0,
+        console: false,
         ev,
     };
 
@@ -122,6 +126,12 @@ pub(crate) async fn run(
                 Some(Command::RequestAuthorization { jid }) => {
                     s.send_subscription(&jid, PresenceType::Subscribe).await;
                 }
+                Some(Command::SetConsole(on)) => s.console = on,
+                Some(Command::SendRaw(xml)) => match console::parse_raw(&xml) {
+                    Ok(stanza) if s.online => s.send(stanza).await,
+                    Ok(_) => s.emit(Event::Error("Brak połączenia z serwerem".into())),
+                    Err(e) => s.emit(Event::Error(e)),
+                },
                 Some(Command::Authorize { jid, grant }) => {
                     let kind = if grant { PresenceType::Subscribed } else { PresenceType::Unsubscribed };
                     s.send_subscription(&jid, kind).await;
@@ -137,7 +147,14 @@ impl Session {
     }
 
     async fn send(&self, stanza: impl Into<Stanza>) {
-        drop(self.stream.send(Box::new(stanza.into())).await);
+        let stanza = stanza.into();
+        if self.console {
+            self.emit(Event::Xml {
+                incoming: false,
+                xml: console::render(&stanza),
+            });
+        }
+        drop(self.stream.send(Box::new(stanza)).await);
     }
 
     fn new_id(&mut self) -> String {
@@ -304,6 +321,12 @@ impl Session {
     }
 
     async fn handle(&mut self, stanza: Stanza) {
+        if self.console {
+            self.emit(Event::Xml {
+                incoming: true,
+                xml: console::render(&stanza),
+            });
+        }
         match stanza {
             Stanza::Iq(iq) => self.handle_iq(iq).await,
             Stanza::Presence(p) => self.handle_presence(p),

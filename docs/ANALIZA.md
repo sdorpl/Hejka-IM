@@ -48,3 +48,12 @@ decyzje własne, okno po oknie. Stan funkcji – `docs/PLAN.md`.
 - Wyszukiwarka szuka w całym archiwum (treść i nadawca), najwyżej 1000 wyników od najnowszych; F2/F3 i Enter
   przechodzą między wynikami. „Usuń” usuwa wybrany dzień, a przy jednym dniu – całą rozmowę.
 - Rozmowa otwarta po raz pierwszy w sesji pokazuje ostatnie wiadomości z archiwum przygaszone (opcja w Rozmowie).
+
+## Konsola XML (wzór: `frmConsole`)
+
+- Pokazuje strofy po przetworzeniu przez parser (taki sam XML, bez nieistotnych odstępów), nie surowe bajty
+  strumienia; nagłówki strumienia i negocjacja (TLS, SASL) nie są widoczne – hasło logowania nie może do niej trafić.
+- Strofy idą do okna tylko, gdy konsola jest otwarta (przy zamkniętej – bez kosztu). Hasła w `<password>`
+  zastąpione gwiazdkami.
+- Wysyłanie: wybór konta, Ctrl+Enter albo „Wyślij”; strofa bez `xmlns` dostaje `jabber:client`. Błędna strofa –
+  komunikat, połączenie trwa.

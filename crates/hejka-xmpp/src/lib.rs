@@ -6,6 +6,7 @@
 //! (powód)”, a złe hasło kończy próby, żeby serwer nie zablokował konta.
 
 mod connect;
+pub mod console;
 mod session;
 #[cfg(feature = "testserver")]
 pub mod testserver;
@@ -134,6 +135,10 @@ pub enum Command {
     RequestAuthorization { jid: String },
     /// Odpowiedź na prośbę kontaktu albo cofnięcie autoryzacji: `grant` – kontakt widzi nasz stan.
     Authorize { jid: String, grant: bool },
+    /// Konsola XML otwarta albo zamknięta (strofy jako [`Event::Xml`]).
+    SetConsole(bool),
+    /// Strofa wpisana w konsoli (sprawdzana: [`console::parse_raw`]).
+    SendRaw(String),
     /// Zakończenie połączenia.
     Disconnect,
 }
@@ -180,6 +185,8 @@ pub enum Event {
     AuthorizationRequest { from: String },
     /// Kontakt cofnął albo odrzucił naszą autoryzację.
     AuthorizationRevoked { from: String },
+    /// Strofa wysłana albo odebrana – tylko przy otwartej konsoli, hasła zamaskowane.
+    Xml { incoming: bool, xml: String },
     /// Błąd, który nie kończy połączenia.
     Error(String),
     /// Połączenie zakończone (na polecenie albo po [`Event::AuthFailed`]).

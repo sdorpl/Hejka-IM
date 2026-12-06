@@ -69,6 +69,9 @@ pub fn run() {
             if window.label() == "chat" && matches!(event, WindowEvent::Destroyed) {
                 net::close_all_chats(window.app_handle());
             }
+            if window.label() == "console" && matches!(event, WindowEvent::Destroyed) {
+                net::set_console(window.app_handle(), false);
+            }
         })
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
@@ -101,6 +104,8 @@ pub fn run() {
             net::chat_read,
             net::chat_close,
             net::open_settings,
+            net::open_console,
+            net::console_send,
             archive::archive_peers,
             archive::archive_days,
             archive::archive_day,

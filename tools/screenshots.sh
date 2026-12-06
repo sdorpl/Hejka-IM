@@ -158,4 +158,20 @@ shot 09-menu-kontakty
 click 120 82                     # „Archiwum”
 wait_window "Historia"
 shot 10-archiwum
+$X key Escape                    # zamknięcie archiwum
+sleep 1
+
+echo "Konsola XML"
+wait_window "Hejka IM"
+click 30 12                      # menu Program
+click 60 82                      # „Zaawansowane” – podmenu
+shot 11-menu-zaawansowane
+click 230 82                     # „Konsola XML”
+wait_window "Konsola XML"
+$X type "<presence/>"
+$X key ctrl+Return
+sleep 1
+shot 12-konsola
+# Wysłana strofa w dzienniku konsoli = zrzut ma żółty tekst „do serwera” – sprawdzamy po kolorach.
+[ "$(convert "$out/12-konsola.png" -crop 300x200+0+30 -format %k info:)" -gt 10 ] || fail "pusta konsola"
 echo "OK"

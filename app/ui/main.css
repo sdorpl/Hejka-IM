@@ -107,6 +107,10 @@ button { font: inherit; color: inherit; }
 .popup button:hover:not(:disabled) { background: rgba(255, 214, 0, 0.12); }
 .popup button:disabled { color: var(--hk-dim); }
 .popup .has-sub::after { content: "▸"; float: right; margin-left: 12px; }
+.sub-menu { position: relative; display: flex; flex-direction: column; }
+.sub-menu .has-sub::after { content: "▸"; float: right; margin-left: 12px; }
+.menu-items.sub { display: none; top: -4px; left: 100%; }
+.sub-menu:hover > .menu-items.sub, .sub-menu.open > .menu-items.sub { display: flex; flex-direction: column; }
 .sub-wrap { position: relative; display: flex; flex-direction: column; }
 .popup.sub { position: absolute; left: 100%; top: -4px; display: none; max-height: 60vh; overflow-y: auto; }
 .sub-wrap:hover > .popup.sub { display: flex; }

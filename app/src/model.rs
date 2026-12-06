@@ -87,6 +87,12 @@ pub enum Ui {
         jid: String,
     },
     Notice(String),
+    /// Strofa dla konsoli XML (hasła zamaskowane przez `hejka-xmpp`).
+    Xml {
+        account: u32,
+        incoming: bool,
+        xml: String,
+    },
 }
 
 #[derive(Debug, Default)]
@@ -345,6 +351,11 @@ impl Model {
                 )));
             }
             Event::Error(text) => ui.push(Ui::Notice(text)),
+            Event::Xml { incoming, xml } => ui.push(Ui::Xml {
+                account: account.0,
+                incoming,
+                xml,
+            }),
         }
         ui
     }
