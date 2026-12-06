@@ -1,7 +1,7 @@
 // Okno rozmów z zakładkami. Treść wiadomości i nazwy – tylko textContent (Hejka.h).
 "use strict";
 
-const { invoke, listen, $, h, CHAT_STATES, notice, popup, ask, confirm, time } = Hejka;
+const { invoke, listen, $, h, CHAT_STATES, notice, popup, ask, confirm, time, withEmoticons, emoticonNode } = Hejka;
 const appWindow = window.__TAURI__.window.getCurrentWindow();
 
 const view = {
@@ -62,7 +62,7 @@ function lineNode(c, line) {
     h("div", { class: "msg-head" },
       h("span", { class: "msg-who" }, who),
       h("span", { class: "msg-time" }, time(line.time))),
-    h("div", { class: "msg-body" }, line.body));
+    h("div", { class: "msg-body" }, withEmoticons(line.body, "chat")));
 }
 
 // ------------------------------------------------------------------ pokój: temat, uczestnicy, menu
@@ -270,6 +270,10 @@ document.addEventListener("click", (ev) => {
     const r = b.getBoundingClientRect();
     roomMenu(r.left, r.top - 4 - 22 * 5);
   }
+  if (b.dataset.tool === "emots") {
+    ev.stopPropagation();
+    toggleEmoticonPicker();
+  }
   if (b.dataset.tool === "clear" && c) {
     $("#messages").replaceChildren();
     c.lines = [];
@@ -295,6 +299,55 @@ document.addEventListener("keydown", (ev) => {
     if (c) closeTab(c);
   }
 });
+
+// ------------------------------------------------------------------ wybór emotki
+// Warstwa „Wybierz emotkę…” na polu wpisywania (wzór: okno wyboru emotek 362×208): zakładka
+// na każdy włączony zestaw, kliknięcie wstawia pierwszy wyzwalacz i zamyka warstwę.
+
+let pickerSet = 0;
+async function toggleEmoticonPicker() {
+  const old = $("#emots");
+  if (old) return old.remove();
+  const e = await Hejka.emoticons();
+  if (!e.sets.length) return notice("Nie ma włączonych zestawów emotikon (Ustawienia → Emotikony).");
+  pickerSet = Math.min(pickerSet, e.sets.length - 1);
+  const grid = h("div", { class: "emots-grid" });
+  const tabs = h("div", { class: "emots-tabs" }, h("span", {}, "Zestawy:"),
+    e.sets.map((set, i) => h("button", { type: "button", class: i === pickerSet ? "active" : null,
+      onclick: (ev) => { ev.stopPropagation(); pickerSet = i; fill(); } }, set.name)));
+  function fill() {
+    tabs.querySelectorAll("button").forEach((b, i) => b.classList.toggle("active", i === pickerSet));
+    grid.replaceChildren(...e.sets[pickerSet].items.map((item) =>
+      h("button", { type: "button", title: item.codes.join("  "), onclick: () => insertCode(item.codes[0]) },
+        emoticonNode(item.codes[0], item))));
+  }
+  fill();
+  const layer = h("div", { id: "emots", role: "dialog", "aria-label": "Wybierz emotkę",
+    onclick: (ev) => ev.stopPropagation() }, tabs, grid);
+  const r = $("#input").getBoundingClientRect();
+  layer.style.left = "0px";
+  layer.style.width = `${innerWidth}px`;
+  layer.style.bottom = `${innerHeight - r.bottom}px`;
+  document.body.append(layer);
+}
+
+function insertCode(code) {
+  const input = $("#input");
+  const { selectionStart: a, selectionEnd: b, value } = input;
+  const before = value.slice(0, a);
+  const text = (before && !/\s$/.test(before) ? " " : "") + code + " ";
+  input.value = before + text + value.slice(b);
+  input.selectionStart = input.selectionEnd = a + text.length;
+  $("#emots")?.remove();
+  input.focus();
+}
+
+// Kliknięcie poza warstwą ją zamyka (nie to, które ją otwiera – obietnica w toggleEmoticonPicker
+// może się rozwiązać między nasłuchami tego samego kliknięcia).
+document.addEventListener("click", (ev) => {
+  if (!ev.target.closest("#emots, [data-tool=emots]")) $("#emots")?.remove();
+});
+document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") $("#emots")?.remove(); });
 
 // ------------------------------------------------------------------ zdarzenia rdzenia
 
@@ -358,15 +411,23 @@ listen("room-changed", async ({ account, room }) => {
   }
 });
 
+async function rerender() {
+  await Hejka.emoticons();
+  renderMessages();
+  renderStatus();
+}
+
 listen("settings-changed", async () => {
   try {
     view.settings = await invoke("settings_get");
   } catch (_) { /* bez zmian */ }
+  rerender();
 });
+listen("addons-changed", rerender);
 
 window.addEventListener("focus", () => {
   const c = current();
   if (c && c.unread) activate(key(c));
 });
 
-load().then(() => $("#input").focus());
+Hejka.emoticons().then(load).then(() => $("#input").focus());

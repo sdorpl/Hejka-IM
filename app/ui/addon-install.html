@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Instalator dodatków</title>
+  <link rel="stylesheet" href="main.css">
+  <link rel="stylesheet" href="addons.css">
+  <script src="common.js" defer></script>
+  <script src="addon-install.js" defer></script>
+</head>
+<body class="addons-window install-window">
+  <div id="notices" aria-live="polite"></div>
+  <header id="head">
+    <div class="kind" id="kind"></div>
+    <h1 id="name">Wczytywanie paczki…</h1>
+    <div id="version"></div>
+  </header>
+  <dl id="facts"></dl>
+  <section id="description"></section>
+  <p id="replace" class="warn" hidden></p>
+  <label class="check"><input type="checkbox" id="activate" checked> <span id="activate-label">Włącz po instalacji</span></label>
+  <p class="warn">Instaluj dodatki tylko ze znanych źródeł. Program sprawdza paczkę, ale nie ocenia jej treści.</p>
+  <footer id="bar">
+    <span class="spacer"></span>
+    <button type="button" class="button" id="install" disabled>Zainstaluj</button>
+    <button type="button" class="button" id="cancel">Anuluj</button>
+  </footer>
+</body>
+</html>

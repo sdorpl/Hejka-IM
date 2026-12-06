@@ -43,3 +43,13 @@ label.check { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
 .spacer { flex: 1; }
 input.small { width: 56px; padding: 2px 4px; font: inherit; color: var(--hk-fg); background: var(--hk-bg-deep);
   border: 1px solid var(--hk-card-border); border-radius: 2px; }
+
+.pick-list.addons { max-height: 220px; min-height: 120px; }
+.pick-list.addons li { display: flex; align-items: center; gap: 8px; padding: 4px 8px; }
+.pick-list.addons li.broken { color: var(--hk-error); }
+.addon-name { white-space: nowrap; }
+.addon-meta { color: var(--hk-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick-list.sounds { max-height: none; }
+.pick-list.sounds li { display: flex; justify-content: space-between; align-items: center; padding: 2px 8px; }
+.pick-list.sounds .check { margin: 0; }
+.button.small { padding: 1px 8px; min-width: 0; }

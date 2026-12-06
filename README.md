@@ -35,15 +35,20 @@ tools/screenshots.sh target/debug/hejka-im
 ## Budowa kodu
 
 - `crates/hejka-core`: model danych, konta, kontakty, ustawienia, zapis atomowy plików.
+- `crates/hejka-theme`: dodatki – skórki, zestawy emotikon i dźwięków, paczki `.hjk` (odczyt ZIP z limitami,
+  instalacja atomowa). Format dla autorów: `docs/DODATKI.md`, przykłady w `docs/przyklady/`.
 - `crates/hejka-xmpp`: połączenie Jabber/XMPP (`tokio-xmpp`) i serwer testowy.
 - `app`: aplikacja Tauri. `src/` – stan (`state.rs` ustawienia i konta, `model.rs` lista, połączenia i rozmowy),
   komendy (`commands.rs`, `net.rs`); `ui/` – okna w HTML/CSS/JS (lista `index.html`, rozmowy `chat.html`,
   ustawienia `settings.html`, wspólne `common.js`).
-- `tools`: narzędzia pomocnicze (test okna, synchronizacja `AGENTS.md`).
+- `tools`: narzędzia pomocnicze (test okna, synchronizacja `AGENTS.md`, pakowanie dodatku
+  `pack-addon.py <katalog> <paczka.hjk>`).
 
 ## Dane użytkownika
 
 Ustawienia i konta są w katalogu danych systemu (Linux: `~/.local/share/hejka-im/`). Pliki to `settings.json`,
 `accounts.json` i `secrets.json`. Ostatni zawiera hasła i jest czytelny tylko dla właściciela. Zmienna
-`HEJKA_DATA_DIR` (ścieżka bezwzględna) wskazuje inny katalog, co służy do testów. Uszkodzony plik jest odkładany
+`HEJKA_DATA_DIR` (ścieżka bezwzględna) wskazuje inny katalog, co służy do testów. Dodatki leżą w `addons/`
+(`skins/`, `emoticons/`, `sounds/`). Paczkę `.hjk` instaluje się z menu Program → „Zainstaluj dodatek z pliku…”,
+upuszczając ją na okno albo podając przy uruchomieniu (`hejka-im paczka.hjk`). Uszkodzony plik jest odkładany
 obok jako `*.uszkodzony-N`, a program startuje z wartościami domyślnymi.

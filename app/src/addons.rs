@@ -1,0 +1,452 @@
+//! Dodatki w aplikacji: skórki, emotikony, dźwięki, okno „Dodatki” i „Instalator dodatków”
+//! (wzór `frmInstallAddon`, 321×427) dla paczek `.hjk`. Paczka przychodzi z pliku podanego
+//! w wierszu poleceń, upuszczonego na okno albo wybranego w oknie (bajty w treści wywołania) –
+//! zawsze przez [`Package::read`] z limitami, a instalacja dopiero po potwierdzeniu.
+
+use std::collections::{BTreeMap, HashMap};
+use std::path::Path;
+use std::sync::Mutex;
+use std::time::Instant;
+
+use hejka_core::settings::is_valid_addon_id;
+use hejka_theme::library::Package;
+use hejka_theme::skin::Style;
+use hejka_theme::sounds;
+use hejka_theme::{AddonInfo, Kind, Library, MAX_PACKAGE_BYTES, PACKAGE_EXT};
+use serde::Serialize;
+use tauri::ipc::{InvokeBody, Request};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
+
+use crate::net::lock;
+use crate::state::{AppState, SettingsPatch};
+
+/// Dodatki: katalog i paczka czekająca na potwierdzenie w instalatorze.
+pub struct Addons {
+    pub lib: Library,
+    pending: Mutex<Option<Pending>>,
+    /// Ostatnie odtworzenie zdarzenia – ten sam dźwięk najwyżej co 2 s (np. wiele kontaktów
+    /// dostępnych naraz po połączeniu).
+    played: Mutex<HashMap<&'static str, Instant>>,
+}
+
+struct Pending {
+    file: String,
+    package: Package,
+}
+
+impl Addons {
+    pub fn new(lib: Library) -> Self {
+        lib.cleanup();
+        Self {
+            lib,
+            pending: Mutex::new(None),
+            played: Mutex::new(HashMap::new()),
+        }
+    }
+}
+
+/// Paczka w instalatorze.
+#[derive(Serialize)]
+pub struct PendingView {
+    file: String,
+    info: AddonInfo,
+    kind_label: &'static str,
+    files: usize,
+    bytes: usize,
+    /// Wersja już zainstalowanego dodatku o tym identyfikatorze (instalacja ją zastąpi).
+    replaces: Option<String>,
+}
+
+/// Nazwa pliku do pokazania: sama nazwa, bez znaków sterujących, do 128 znaków.
+fn display_name(name: &str) -> String {
+    let base = name.rsplit(['/', '\\']).next().unwrap_or(name);
+    base.chars().filter(|c| !c.is_control()).take(128).collect()
+}
+
+/// Czy ścieżka wygląda na paczkę dodatku.
+pub fn is_package_path(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case(PACKAGE_EXT))
+}
+
+/// Otwiera instalator dla paczki z bajtów. Błąd paczki – komunikat w oknie głównym.
+fn open_package(app: &AppHandle, file: &str, bytes: &[u8]) -> Result<(), String> {
+    let package = Package::read(bytes).map_err(|e| e.to_string())?;
+    *lock(&app.state::<Addons>().pending) = Some(Pending {
+        file: display_name(file),
+        package,
+    });
+    if let Some(w) = app.get_webview_window("addon-install") {
+        let _ = app.emit_to("addon-install", "addon-pending", ());
+        let _ = w.show();
+        let _ = w.set_focus();
+        return Ok(());
+    }
+    WebviewWindowBuilder::new(
+        app,
+        "addon-install",
+        WebviewUrl::App("addon-install.html".into()),
+    )
+    .title("Instalator dodatków")
+    .inner_size(321.0, 427.0)
+    .min_inner_size(321.0, 427.0)
+    .build()
+    .map(|_| ())
+    .map_err(|e| e.to_string())
+}
+
+/// Paczka z pliku na dysku (wiersz poleceń, upuszczenie na okno).
+pub fn open_package_file(app: &AppHandle, path: &Path) {
+    let name = path.to_string_lossy().into_owned();
+    let result = std::fs::metadata(path)
+        .map_err(|e| e.to_string())
+        .and_then(|m| {
+            if m.len() > MAX_PACKAGE_BYTES as u64 {
+                Err(format!(
+                    "paczka jest za duża (najwięcej {} MiB)",
+                    MAX_PACKAGE_BYTES / 1024 / 1024
+                ))
+            } else {
+                std::fs::read(path).map_err(|e| e.to_string())
+            }
+        })
+        .and_then(|bytes| open_package(app, &name, &bytes));
+    if let Err(e) = result {
+        let _ = app.emit("notice", format!("{}: {e}", display_name(&name)));
+    }
+}
+
+/// Paczka wybrana w oknie: bajty pliku w treści wywołania, nazwa w nagłówku `x-file-name`.
+#[tauri::command]
+pub fn addon_open_bytes(app: AppHandle, request: Request<'_>) -> Result<(), String> {
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err("Brak danych paczki".into());
+    };
+    if bytes.len() > MAX_PACKAGE_BYTES {
+        return Err(format!(
+            "Paczka jest za duża (najwięcej {} MiB)",
+            MAX_PACKAGE_BYTES / 1024 / 1024
+        ));
+    }
+    let name = request
+        .headers()
+        .get("x-file-name")
+        .and_then(|v| v.to_str().ok())
+        .map(percent_decode)
+        .unwrap_or_default();
+    open_package(&app, &name, bytes)
+}
+
+/// Odkodowanie `%XX` z nagłówka (nazwa pliku z `encodeURIComponent`); błędne – bez zmian.
+fn percent_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%'
+            && let Some(v) = s
+                .get(i + 1..i + 3)
+                .and_then(|h| u8::from_str_radix(h, 16).ok())
+        {
+            out.push(v);
+            i += 3;
+            continue;
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+#[tauri::command]
+pub fn addon_pending(addons: State<'_, Addons>) -> Option<PendingView> {
+    let pending = lock(&addons.pending);
+    let p = pending.as_ref()?;
+    let info = p.package.info();
+    let (files, bytes) = p.package.size();
+    let replaces = addons
+        .lib
+        .list(info.kind)
+        .into_iter()
+        .find(|a| a.id == info.id && !a.builtin)
+        .map(|a| a.version);
+    Some(PendingView {
+        file: p.file.clone(),
+        kind_label: info.kind.label(),
+        info,
+        files,
+        bytes,
+        replaces,
+    })
+}
+
+#[tauri::command]
+pub fn addon_cancel(addons: State<'_, Addons>) {
+    lock(&addons.pending).take();
+}
+
+/// Zamknięcie instalatora porzuca paczkę.
+pub fn cancel_pending(app: &AppHandle) {
+    lock(&app.state::<Addons>().pending).take();
+}
+
+/// Instaluje paczkę z instalatora; `activate` – od razu włącza dodatek.
+#[tauri::command]
+pub fn addon_install(app: AppHandle, activate: bool) -> Result<AddonInfo, String> {
+    let addons = app.state::<Addons>();
+    let pending = lock(&addons.pending)
+        .take()
+        .ok_or("Brak paczki do zainstalowania")?;
+    let info = match addons.lib.install(&pending.package) {
+        Ok(info) => info,
+        Err(e) => {
+            // Paczka zostaje w instalatorze (np. do ponowienia po zwolnieniu miejsca).
+            *lock(&addons.pending) = Some(pending);
+            return Err(e.into());
+        }
+    };
+    if activate {
+        let state = app.state::<AppState>();
+        let s = state.settings();
+        let patch = match info.kind {
+            Kind::Skin => SettingsPatch {
+                skin: Some(info.id.clone()),
+                ..Default::default()
+            },
+            Kind::Emoticons => {
+                let mut e = s.emoticons.clone();
+                e.sets.retain(|x| *x != info.id);
+                e.sets.insert(0, info.id.clone());
+                SettingsPatch {
+                    emoticons: Some(e),
+                    ..Default::default()
+                }
+            }
+            Kind::Sounds => {
+                let mut snd = s.sounds.clone();
+                snd.set = info.id.clone();
+                SettingsPatch {
+                    sounds: Some(snd),
+                    ..Default::default()
+                }
+            }
+        };
+        state.update_settings(patch)?;
+        let _ = app.emit("settings-changed", ());
+    }
+    changed(&app);
+    Ok(info)
+}
+
+fn changed(app: &AppHandle) {
+    let _ = app.emit("addons-changed", ());
+    let _ = app.emit("skin-changed", ());
+}
+
+#[tauri::command]
+pub fn addon_list(addons: State<'_, Addons>, kind: Kind) -> Vec<AddonInfo> {
+    addons.lib.list(kind)
+}
+
+/// Usuwa dodatek; gdy był używany – ustawienia wracają do wbudowanego.
+#[tauri::command]
+pub fn addon_remove(app: AppHandle, kind: Kind, id: String) -> Result<(), String> {
+    if !is_valid_addon_id(&id) {
+        return Err("Nieprawidłowy identyfikator dodatku".into());
+    }
+    app.state::<Addons>().lib.remove(kind, &id)?;
+    let state = app.state::<AppState>();
+    let s = state.settings();
+    let mut patch = SettingsPatch::default();
+    match kind {
+        Kind::Skin if s.skin == id => patch.skin = Some("standard".into()),
+        Kind::Emoticons if s.emoticons.sets.contains(&id) => {
+            let mut e = s.emoticons.clone();
+            e.sets.retain(|x| *x != id);
+            patch.emoticons = Some(e);
+        }
+        Kind::Sounds if s.sounds.set == id => {
+            let mut snd = s.sounds.clone();
+            snd.set = "standard".into();
+            patch.sounds = Some(snd);
+        }
+        _ => {}
+    }
+    state.update_settings(patch)?;
+    let _ = app.emit("settings-changed", ());
+    changed(&app);
+    Ok(())
+}
+
+/// Sprawdza, czy dodatki wybrane w ustawieniach istnieją (wywoływane przed zapisem z okna).
+pub fn check_patch(addons: &Addons, patch: &SettingsPatch) -> Result<(), String> {
+    if let Some(skin) = &patch.skin
+        && !addons.lib.exists(Kind::Skin, skin)
+    {
+        return Err(format!("Nie ma skórki „{skin}”"));
+    }
+    if let Some(e) = &patch.emoticons
+        && let Some(id) = e
+            .sets
+            .iter()
+            .find(|id| !addons.lib.exists(Kind::Emoticons, id))
+    {
+        return Err(format!("Nie ma zestawu emotikon „{id}”"));
+    }
+    if let Some(s) = &patch.sounds
+        && !addons.lib.exists(Kind::Sounds, &s.set)
+    {
+        return Err(format!("Nie ma zestawu dźwięków „{}”", s.set));
+    }
+    Ok(())
+}
+
+/// Skórka bieżąca dla okien; uszkodzona – wygląd domyślny i komunikat.
+#[tauri::command]
+pub fn skin_style(app: AppHandle) -> Style {
+    let id = app.state::<AppState>().settings().skin;
+    match app.state::<Addons>().lib.skin(&id) {
+        Ok(s) => s,
+        Err(e) => {
+            let _ = app.emit_to("main", "notice", format!("Skórka „{id}”: {e}"));
+            Style::default()
+        }
+    }
+}
+
+/// Zestaw emotikon dla okien.
+#[derive(Serialize)]
+pub struct EmoticonSet {
+    id: String,
+    name: String,
+    items: Vec<hejka_theme::emoticons::Emoticon>,
+}
+
+/// Emotikony: opcje i włączone zestawy w kolejności priorytetu (uszkodzone pomijane).
+#[derive(Serialize)]
+pub struct EmoticonsView {
+    in_chat: bool,
+    in_descriptions: bool,
+    strict: bool,
+    sets: Vec<EmoticonSet>,
+}
+
+#[tauri::command]
+pub fn emoticons_view(state: State<'_, AppState>, addons: State<'_, Addons>) -> EmoticonsView {
+    let e = state.settings().emoticons;
+    let names: BTreeMap<String, String> = addons
+        .lib
+        .list(Kind::Emoticons)
+        .into_iter()
+        .map(|a| (a.id, a.name))
+        .collect();
+    let sets = e
+        .sets
+        .iter()
+        .filter_map(|id| {
+            let items = addons.lib.emoticons(id).ok()?;
+            Some(EmoticonSet {
+                id: id.clone(),
+                name: names.get(id).cloned().unwrap_or_else(|| id.clone()),
+                items,
+            })
+        })
+        .collect();
+    EmoticonsView {
+        in_chat: e.in_chat,
+        in_descriptions: e.in_descriptions,
+        strict: e.strict,
+        sets,
+    }
+}
+
+/// Dźwięki dla okna głównego: pliki zestawu (brakujące zdarzenia – tony wbudowane).
+#[derive(Serialize)]
+pub struct SoundsView {
+    volume: u8,
+    files: BTreeMap<String, String>,
+    events: &'static [sounds::Event],
+}
+
+#[tauri::command]
+pub fn sounds_view(app: AppHandle) -> SoundsView {
+    let s = app.state::<AppState>().settings().sounds;
+    let files = match app.state::<Addons>().lib.sounds(&s.set) {
+        Ok(f) => f,
+        Err(e) => {
+            let _ = app.emit_to("main", "notice", format!("Dźwięki „{}”: {e}", s.set));
+            BTreeMap::new()
+        }
+    };
+    SoundsView {
+        volume: s.volume,
+        files,
+        events: sounds::EVENTS,
+    }
+}
+
+/// Odtwarza dźwięk zdarzenia w oknie głównym (gdy dźwięki są włączone i zdarzenie nie jest
+/// wyciszone).
+pub fn play(app: &AppHandle, event: &'static str) {
+    debug_assert!(sounds::is_event(event));
+    let s = app.state::<AppState>().settings().sounds;
+    if !s.enabled || s.muted.iter().any(|m| m == event) {
+        return;
+    }
+    let addons = app.state::<Addons>();
+    {
+        let mut played = lock(&addons.played);
+        let now = Instant::now();
+        if played
+            .get(event)
+            .is_some_and(|t| now.duration_since(*t).as_millis() < 2000)
+        {
+            return;
+        }
+        played.insert(event, now);
+    }
+    let _ = app.emit_to("main", "play-sound", event);
+}
+
+/// Odsłuch z ustawień (bez wyciszeń i odstępu).
+#[tauri::command]
+pub fn sound_test(app: AppHandle, event: String) -> Result<(), String> {
+    let e = sounds::EVENTS
+        .iter()
+        .find(|e| e.id == event)
+        .ok_or("Nieznane zdarzenie")?;
+    app.emit_to("main", "play-sound", e.id)
+        .map_err(|e| e.to_string())
+}
+
+/// Okno „Dodatki” (lista skórek, emotikon i dźwięków; instalacja z pliku, usuwanie).
+#[tauri::command]
+pub async fn open_addons(app: AppHandle) -> Result<(), String> {
+    if let Some(w) = app.get_webview_window("addons") {
+        let _ = w.show();
+        let _ = w.set_focus();
+        return Ok(());
+    }
+    WebviewWindowBuilder::new(&app, "addons", WebviewUrl::App("addons.html".into()))
+        .title("Dodatki")
+        .inner_size(520.0, 420.0)
+        .min_inner_size(420.0, 320.0)
+        .build()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_and_paths() {
+        assert_eq!(display_name("/home/a/Moja\u{7}.hjk"), "Moja.hjk");
+        assert_eq!(display_name("C:\\x\\b.hjk"), "b.hjk");
+        assert_eq!(percent_decode("Sk%C3%B3rka%20A.hjk"), "Skórka A.hjk");
+        assert_eq!(percent_decode("zle%zz"), "zle%zz");
+        assert!(is_package_path(Path::new("/tmp/a.HJK")));
+        assert!(!is_package_path(Path::new("/tmp/a.zip")));
+    }
+}

@@ -17,6 +17,7 @@
         <h2>Podstawowe ustawienia</h2>
         <button type="button" class="link" data-page="general">Ogólne</button>
         <button type="button" class="link" data-page="chat">Rozmowa</button>
+        <button type="button" class="link" data-page="auto">Automatyka</button>
       </div>
       <div class="category">
         <h2>Obsługa kont</h2>
@@ -24,7 +25,9 @@
       </div>
       <div class="category">
         <h2>Wygląd</h2>
-        <button type="button" class="link" disabled title="Etap 5 planu">Kompozycje</button>
+        <button type="button" class="link" data-page="skins">Skórki</button>
+        <button type="button" class="link" data-page="emots">Emotikony</button>
+        <button type="button" class="link" data-page="sounds">Dźwięki</button>
       </div>
     </section>
 
@@ -54,6 +57,58 @@
         <label class="check"><input type="checkbox" data-setting="chat.archive"> Zapisuj rozmowy w archiwum</label>
         <label class="check">Przy otwarciu rozmowy pokazuj ostatnie
           <input type="number" min="0" max="100" class="small" data-setting="chat.recent_lines"> wiadomości z archiwum</label>
+      </fieldset>
+    </section>
+
+    <section id="page-auto" class="page" hidden>
+      <h1>Automatyka</h1>
+      <fieldset>
+        <legend>Bezczynność</legend>
+        <label class="check">Po <input type="number" min="0" max="999" class="small" data-setting="auto.away_minutes"> min bez aktywności zmień stan na „Oddalony”</label>
+        <label class="check">Po <input type="number" min="0" max="999" class="small" data-setting="auto.xa_minutes"> min bez aktywności zmień stan na „Nieobecny”</label>
+        <p class="help">0 – wyłączone. Liczy się ruch myszy i klawisze w oknach programu; stan „Połączony” albo „Wolny” wraca przy pierwszej aktywności. Stanów ustawionych ręcznie (np. „Nie przeszkadzać”) program nie zmienia.</p>
+      </fieldset>
+    </section>
+
+    <section id="page-skins" class="page" hidden>
+      <h1>Skórki</h1>
+      <ul id="skin-list" class="pick-list addons"></ul>
+      <div class="row">
+        <button type="button" class="button" data-addon="install">Zainstaluj z pliku…</button>
+        <button type="button" class="button" data-addon="manage">Dodatki…</button>
+      </div>
+    </section>
+
+    <section id="page-emots" class="page" hidden>
+      <h1>Emotikony</h1>
+      <fieldset>
+        <legend>Wyświetlaj emotikony</legend>
+        <label class="check"><input type="checkbox" data-setting="emoticons.in_chat"> w trakcie rozmów</label>
+        <label class="check"><input type="checkbox" data-setting="emoticons.in_descriptions"> w opisach kontaktów na liście</label>
+        <label class="check"><input type="checkbox" data-setting="emoticons.strict"> Restrykcyjnie (bez emotek wewnątrz wyrażeń)</label>
+      </fieldset>
+      <fieldset>
+        <legend>Aktywne zestawy emotikon (wyżej – ważniejszy)</legend>
+        <ul id="emot-list" class="pick-list addons"></ul>
+        <div class="row">
+          <button type="button" class="button" data-emot="up" title="Wyżej">▲</button>
+          <button type="button" class="button" data-emot="down" title="Niżej">▼</button>
+          <button type="button" class="button" data-addon="install">Zainstaluj z pliku…</button>
+        </div>
+      </fieldset>
+    </section>
+
+    <section id="page-sounds" class="page" hidden>
+      <h1>Dźwięki</h1>
+      <fieldset>
+        <legend>Ogólne</legend>
+        <label class="check"><input type="checkbox" data-setting="sounds.enabled"> Odtwarzaj dźwięki</label>
+        <label class="check">Głośność <input type="range" min="0" max="100" data-setting="sounds.volume"></label>
+        <label class="check">Zestaw dźwięków <select id="sound-set" data-setting="sounds.set"></select></label>
+      </fieldset>
+      <fieldset>
+        <legend>Zdarzenia (odznaczone – bez dźwięku)</legend>
+        <ul id="sound-events" class="pick-list sounds"></ul>
       </fieldset>
     </section>
 

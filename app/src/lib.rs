@@ -1,6 +1,8 @@
 //! Hejka IM – aplikacja (Tauri 2). Wejście wspólne dla komputerów i Androida.
 
+mod addons;
 mod archive;
+mod auto;
 mod commands;
 pub mod model;
 pub mod net;
@@ -10,7 +12,7 @@ pub mod state;
 use std::path::PathBuf;
 
 use hejka_core::DataDir;
-use tauri::{Manager, PhysicalPosition, PhysicalSize, WindowEvent};
+use tauri::{DragDropEvent, Manager, PhysicalPosition, PhysicalSize, WindowEvent};
 
 use state::AppState;
 
@@ -39,7 +41,10 @@ pub fn run() {
         .setup(|app| {
             let path = data_dir_path(app)?;
             let data = DataDir::open(&path).map_err(|e| e.to_string())?;
+            let addons = addons::Addons::new(hejka_theme::Library::new(data.path("addons")));
             let state = AppState::load(data);
+            app.manage(addons);
+            app.manage(auto::Idle::default());
             let geometry = state.settings().main_window;
             app.manage(state);
             app.manage(net::Net::default());
@@ -60,6 +65,19 @@ pub fn run() {
                 let _ = win.show();
             }
             net::connect_on_start(app.handle());
+            auto::start(app.handle());
+            // Paczka dodatku podana przy uruchomieniu (np. otwarcie pliku .hjk).
+            for arg in std::env::args_os().skip(1) {
+                let path = PathBuf::from(arg);
+                if addons::is_package_path(&path) {
+                    // Okno instalatora – po starcie pętli zdarzeń (utworzone w `setup` zostaje puste).
+                    let app = app.handle().clone();
+                    tauri::async_runtime::spawn(async move {
+                        addons::open_package_file(&app, &path);
+                    });
+                    break;
+                }
+            }
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -69,6 +87,15 @@ pub fn run() {
             // Zamknięcie okna rozmów zamyka wszystkie zakładki (jak we wzorze).
             if window.label() == "chat" && matches!(event, WindowEvent::Destroyed) {
                 net::close_all_chats(window.app_handle());
+            }
+            // Paczka dodatku upuszczona na okno – instalator.
+            if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) = event
+                && let Some(path) = paths.iter().find(|p| addons::is_package_path(p))
+            {
+                addons::open_package_file(window.app_handle(), path);
+            }
+            if window.label() == "addon-install" && matches!(event, WindowEvent::Destroyed) {
+                addons::cancel_pending(window.app_handle());
             }
             if window.label() == "console" && matches!(event, WindowEvent::Destroyed) {
                 net::set_console(window.app_handle(), false);
@@ -136,6 +163,18 @@ pub fn run() {
             archive::archive_delete,
             archive::open_archive,
             archive::archive_take_target,
+            addons::addon_open_bytes,
+            addons::addon_pending,
+            addons::addon_cancel,
+            addons::addon_install,
+            addons::addon_list,
+            addons::addon_remove,
+            addons::skin_style,
+            addons::emoticons_view,
+            addons::sounds_view,
+            addons::sound_test,
+            addons::open_addons,
+            auto::activity,
         ])
         .run(tauri::generate_context!());
     if let Err(e) = result {

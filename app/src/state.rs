@@ -9,7 +9,9 @@ use hejka_core::account::{
     Account, AccountDraft, AccountId, AccountList, Secret, Secrets, TlsMode,
 };
 use hejka_core::roster::SortKey;
-use hejka_core::settings::{ChatSettings, Settings, is_valid_skin_name};
+use hejka_core::settings::{
+    AutoSettings, ChatSettings, EmoticonSettings, Settings, SoundSettings, is_valid_addon_id,
+};
 use hejka_core::store::{Loaded, StoreError};
 use serde::{Deserialize, Serialize};
 
@@ -67,6 +69,9 @@ pub struct SettingsPatch {
     pub collapsed_groups: Option<Vec<String>>,
     pub extra_groups: Option<Vec<String>>,
     pub chat: Option<ChatSettings>,
+    pub emoticons: Option<EmoticonSettings>,
+    pub sounds: Option<SoundSettings>,
+    pub auto: Option<AutoSettings>,
 }
 
 /// Informacje o programie dla okna „O programie” i nagłówka.
@@ -131,7 +136,7 @@ impl AppState {
             next.show_offline = v;
         }
         if let Some(skin) = patch.skin {
-            if !is_valid_skin_name(&skin) {
+            if !is_valid_addon_id(&skin) {
                 return Err("Nieprawidłowa nazwa skórki".into());
             }
             next.skin = skin;
@@ -153,6 +158,15 @@ impl AppState {
         }
         if let Some(v) = patch.chat {
             next.chat = v;
+        }
+        if let Some(v) = patch.emoticons {
+            next.emoticons = v;
+        }
+        if let Some(v) = patch.sounds {
+            next.sounds = v;
+        }
+        if let Some(v) = patch.auto {
+            next.auto = v;
         }
         // Listy z okna – te same limity co dla pliku.
         next.sanitize();

@@ -89,3 +89,25 @@ decyzje własne, okno po oknie. Stan funkcji – `docs/PLAN.md`.
   o potwierdzenie i opcjonalny powód.
 - Wyjście z pokoju, wyrzucenie, ban, zniszczenie pokoju i rozłączenie zostawiają zakładkę z komunikatem
   („Nie jesteś w tym pokoju”); „Pokój → Dołącz ponownie” wchodzi znowu z tym samym pseudonimem.
+
+## Dodatki, skórki, emotikony, dźwięki (wzór: `frmInstallAddon`, `tsEmots`, `frmGraphic`, `tsSounds`, `tsAuto`)
+
+- Paczka `.hjk` zastępuje `.aqq`, ale ma własny format (`addon.json`, `docs/DODATKI.md`), zgodności z paczkami
+  AQQ nie ma (decyzja 2026-12-06). Instalator pokazuje rodzaj, nazwę, wersję, autora, licencję, identyfikator,
+  plik, liczbę plików i rozmiar, opis oraz wersję, którą zastąpi; „Włącz po instalacji” domyślnie zaznaczone.
+  Enter instaluje, Esc anuluje; zamknięcie okna porzuca paczkę. Gdy zapis się nie uda, paczka zostaje
+  w instalatorze.
+- Okno instalatora otwierane z wiersza poleceń powstaje dopiero po starcie pętli zdarzeń – utworzone w trakcie
+  `setup` zostawało puste (WebKitGTK).
+- Skórka działa we wszystkich oknach naraz (zdarzenie `skin-changed`). Zmienne nakładane na `:root`, arkusz –
+  jako arkusz konstruowany, bo CSP okien (`style-src 'self'`) nie pozwala na `<style>`; obrazki tylko `data:`.
+- Emotki: wyzwalacze ze wszystkich włączonych zestawów, przy powtórce wygrywa zestaw wyżej; dopasowanie od
+  najdłuższego wyzwalacza wewnątrz słów, słowa wyglądające na adres (`http(s)://`, `www.`, `xmpp:`) bez zmian;
+  „Restrykcyjnie” – emotka tylko między odstępami albo znakami interpunkcji. Okno wyboru (wzór 362×208) jest
+  warstwą o wysokości 208 px nad polem wpisywania, na całą szerokość okna; zamyka je wybór, Esc, kliknięcie poza
+  nią i ponowne „Emotki”.
+- Dźwięki gra okno listy (zawsze otwarte). Domyślnie wyciszone „Wysłana wiadomość” i „Wysłana wiadomość
+  w pokoju”. Dla pokoju „przychodząca” to wiadomość innego uczestnika, „wysłana” – odtwarzana przy wysłaniu
+  (kopia od pokoju nie gra drugi raz).
+- Automatyka sprawdza bezczynność co 10 s; okna zgłaszają aktywność najwyżej co 5 s. Zmiana dotyczy wszystkich
+  kont naraz (jak menu stanów) i tylko, gdy któreś konto jest połączone.

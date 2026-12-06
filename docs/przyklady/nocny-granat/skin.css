@@ -1,0 +1,4 @@
+/* Przykładowy arkusz skórki: uzupełnia zmienne o własne reguły. Obrazki – tylko z katalogu
+   skórki, np. background: url(tlo.png); adresy z sieci i @import są odrzucane. */
+.group-head { letter-spacing: 0.02em; }
+.contact.selected { box-shadow: inset 3px 0 0 var(--hk-accent); }

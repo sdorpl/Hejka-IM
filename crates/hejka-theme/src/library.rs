@@ -1,0 +1,466 @@
+//! Katalog dodatków (`addons/` w katalogu danych): lista, instalacja z paczki `.hjk`,
+//! usuwanie i wczytywanie skórek, emotikon i dźwięków. Pliki z dysku są tak samo obce jak
+//! paczka – przy każdym wczytaniu przechodzą tę samą walidację.
+//!
+//! Instalacja jest atomowa: pliki trafiają do katalogu tymczasowego (z `fsync`), dodatek
+//! jest z niego wczytywany na próbę i dopiero wtedy katalog zastępuje poprzednią wersję
+//! przez `rename`. Uszkodzona paczka nie zmienia zainstalowanego dodatku.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+use serde::Serialize;
+
+use crate::emoticons::{self, Emoticon};
+use crate::skin::{self, Style};
+use crate::sounds;
+use crate::zip::{self, clean_path};
+use crate::{Error, Files, Kind, MANIFEST, MAX_MANIFEST_BYTES, MAX_PACKAGE_BYTES, Manifest};
+
+/// Przedrostek katalogów roboczych instalacji (pomijane na liście, sprzątane przy starcie).
+const WORK_PREFIX: &str = ".work-";
+
+/// Dodatek na liście (zainstalowany albo wbudowany) i w oknie instalatora.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct AddonInfo {
+    pub kind: Kind,
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    pub author: String,
+    pub description: String,
+    pub license: String,
+    /// Wbudowany – nie da się go usunąć.
+    pub builtin: bool,
+    /// Uszkodzony dodatek na dysku – komunikat; taki dodatek nie jest używany.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+impl AddonInfo {
+    fn from_manifest(m: &Manifest) -> Self {
+        Self {
+            kind: m.kind,
+            id: m.id.clone(),
+            name: m.name.clone(),
+            version: m.version.clone(),
+            author: m.author.clone(),
+            description: m.description.clone(),
+            license: m.license.clone(),
+            builtin: false,
+            error: None,
+        }
+    }
+
+    fn builtin(kind: Kind) -> Self {
+        Self {
+            kind,
+            id: "standard".into(),
+            name: "Standardowy".into(),
+            version: env!("CARGO_PKG_VERSION").into(),
+            author: "Hejka IM".into(),
+            description: match kind {
+                Kind::Skin => "Wygląd domyślny programu.".into(),
+                Kind::Emoticons => "Emotki ze znaków Unicode.".into(),
+                Kind::Sounds => "Krótkie tony syntezowane przez program.".into(),
+            },
+            license: "GPL-3.0-or-later".into(),
+            builtin: true,
+            error: None,
+        }
+    }
+}
+
+/// Wczytana i sprawdzona paczka `.hjk`.
+#[derive(Debug, Clone)]
+pub struct Package {
+    pub manifest: Manifest,
+    files: BTreeMap<String, Vec<u8>>,
+}
+
+impl Files for Package {
+    fn read(&self, path: &str, max: usize) -> Option<Vec<u8>> {
+        let path = clean_path(path)?;
+        self.files.get(&path).filter(|d| d.len() <= max).cloned()
+    }
+}
+
+impl Package {
+    /// Paczka z bajtów pliku `.hjk`. Opis może leżeć w korzeniu archiwum albo w jedynym
+    /// katalogu najwyższego poziomu (spakowany katalog dodatku).
+    pub fn read(bytes: &[u8]) -> Result<Self, Error> {
+        if bytes.len() > MAX_PACKAGE_BYTES {
+            return Err(Error::Package(format!(
+                "paczka jest za duża (najwięcej {} MiB)",
+                MAX_PACKAGE_BYTES / 1024 / 1024
+            )));
+        }
+        let entries = zip::read(bytes)?;
+        let mut files: BTreeMap<String, Vec<u8>> =
+            entries.into_iter().map(|e| (e.path, e.data)).collect();
+        if !files.contains_key(MANIFEST) {
+            let top: Vec<&str> = files
+                .keys()
+                .map(|p| p.split('/').next().unwrap_or(""))
+                .collect();
+            let first = top.first().copied().unwrap_or("").to_owned();
+            let prefix = format!("{first}/");
+            if !first.is_empty()
+                && files.keys().all(|p| p.starts_with(&prefix))
+                && files.contains_key(&format!("{prefix}{MANIFEST}"))
+            {
+                files = files
+                    .into_iter()
+                    .map(|(p, d)| (p[prefix.len()..].to_owned(), d))
+                    .collect();
+            }
+        }
+        let manifest = files
+            .get(MANIFEST)
+            .ok_or_else(|| Error::Package(format!("w paczce nie ma pliku {MANIFEST}")))
+            .and_then(|b| Manifest::parse(b))?;
+        let pkg = Self { manifest, files };
+        check(&pkg.manifest, &pkg)?;
+        Ok(pkg)
+    }
+
+    pub fn info(&self) -> AddonInfo {
+        AddonInfo::from_manifest(&self.manifest)
+    }
+
+    /// Liczba plików i ich łączny rozmiar.
+    pub fn size(&self) -> (usize, usize) {
+        (self.files.len(), self.files.values().map(Vec::len).sum())
+    }
+}
+
+/// Wczytuje dodatek na próbę – sprawdza część opisu zależną od rodzaju i wszystkie pliki.
+fn check(m: &Manifest, files: &dyn Files) -> Result<(), Error> {
+    match m.kind {
+        Kind::Skin => skin::load(m, files).map(|_| ()),
+        Kind::Emoticons => emoticons::load(m, files).map(|_| ()),
+        Kind::Sounds => sounds::load(m, files).map(|_| ()),
+    }
+}
+
+/// Pliki dodatku w katalogu na dysku; dowiązania symboliczne i pliki ponad limit pomijane.
+struct DirFiles(PathBuf);
+
+impl Files for DirFiles {
+    fn read(&self, path: &str, max: usize) -> Option<Vec<u8>> {
+        let path = self.0.join(clean_path(path)?);
+        let meta = fs::symlink_metadata(&path).ok()?;
+        if !meta.is_file() || meta.len() > max as u64 {
+            return None;
+        }
+        let data = fs::read(&path).ok()?;
+        (data.len() <= max).then_some(data)
+    }
+}
+
+/// Katalog dodatków.
+#[derive(Debug, Clone)]
+pub struct Library {
+    root: PathBuf,
+}
+
+fn io(e: std::io::Error, path: &Path) -> Error {
+    Error::Io(format!("{}: {e}", path.display()))
+}
+
+impl Library {
+    pub fn new(root: impl Into<PathBuf>) -> Self {
+        Self { root: root.into() }
+    }
+
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    fn kind_dir(&self, kind: Kind) -> PathBuf {
+        self.root.join(kind.dir())
+    }
+
+    /// Usuwa pozostałości przerwanych instalacji.
+    pub fn cleanup(&self) {
+        for kind in Kind::ALL {
+            let Ok(dir) = fs::read_dir(self.kind_dir(kind)) else {
+                continue;
+            };
+            for e in dir.flatten() {
+                if e.file_name().to_string_lossy().starts_with(WORK_PREFIX) {
+                    let _ = fs::remove_dir_all(e.path());
+                }
+            }
+        }
+    }
+
+    /// Opis zainstalowanego dodatku (sprawdzony, także jego pliki).
+    fn load_manifest(&self, kind: Kind, id: &str) -> Result<(Manifest, DirFiles), Error> {
+        if !crate::is_valid_id(id) {
+            return Err(Error::NotFound);
+        }
+        let dir = self.kind_dir(kind).join(id);
+        if !fs::symlink_metadata(&dir).is_ok_and(|m| m.is_dir()) {
+            return Err(Error::NotFound);
+        }
+        let files = DirFiles(dir);
+        let bytes = files
+            .read(MANIFEST, MAX_MANIFEST_BYTES)
+            .ok_or_else(|| Error::Package(format!("brak pliku {MANIFEST}")))?;
+        let m = Manifest::parse(&bytes)?;
+        if m.kind != kind || m.id != id {
+            return Err(Error::Package(
+                "rodzaj albo identyfikator w opisie nie zgadza się z katalogiem".into(),
+            ));
+        }
+        Ok((m, files))
+    }
+
+    /// Dodatki danego rodzaju: najpierw wbudowany, potem zainstalowane według nazwy.
+    pub fn list(&self, kind: Kind) -> Vec<AddonInfo> {
+        let mut out = Vec::new();
+        if let Ok(dir) = fs::read_dir(self.kind_dir(kind)) {
+            for e in dir.flatten().take(1000) {
+                let name = e.file_name().to_string_lossy().into_owned();
+                if !crate::is_valid_id(&name) || name == "standard" {
+                    continue;
+                }
+                let info = match self.load_manifest(kind, &name) {
+                    Ok((m, files)) => {
+                        let mut info = AddonInfo::from_manifest(&m);
+                        info.error = check(&m, &files).err().map(|e| e.to_string());
+                        info
+                    }
+                    Err(Error::NotFound) => continue,
+                    Err(e) => AddonInfo {
+                        kind,
+                        id: name.clone(),
+                        name,
+                        version: String::new(),
+                        author: String::new(),
+                        description: String::new(),
+                        license: String::new(),
+                        builtin: false,
+                        error: Some(e.to_string()),
+                    },
+                };
+                out.push(info);
+            }
+        }
+        out.sort_by_key(|a| a.name.to_lowercase());
+        out.insert(0, AddonInfo::builtin(kind));
+        out
+    }
+
+    /// Czy dodatek jest zainstalowany (albo wbudowany).
+    pub fn exists(&self, kind: Kind, id: &str) -> bool {
+        id == "standard" || self.load_manifest(kind, id).is_ok()
+    }
+
+    /// Instaluje paczkę (zastępuje poprzednią wersję dodatku o tym samym identyfikatorze).
+    pub fn install(&self, pkg: &Package) -> Result<AddonInfo, Error> {
+        let m = &pkg.manifest;
+        if m.id == "standard" {
+            return Err(Error::Package(
+                "identyfikator „standard” jest zarezerwowany dla dodatków wbudowanych".into(),
+            ));
+        }
+        let kind_dir = self.kind_dir(m.kind);
+        fs::create_dir_all(&kind_dir).map_err(|e| io(e, &kind_dir))?;
+        let stamp = format!(
+            "{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        );
+        let work = kind_dir.join(format!("{WORK_PREFIX}{}-{stamp}", m.id));
+        let result = self.install_into(pkg, &work, &kind_dir, &stamp);
+        if result.is_err() {
+            let _ = fs::remove_dir_all(&work);
+        }
+        result
+    }
+
+    fn install_into(
+        &self,
+        pkg: &Package,
+        work: &Path,
+        kind_dir: &Path,
+        stamp: &str,
+    ) -> Result<AddonInfo, Error> {
+        let m = &pkg.manifest;
+        fs::create_dir_all(work).map_err(|e| io(e, work))?;
+        for (rel, data) in &pkg.files {
+            let path = work.join(rel);
+            if let Some(parent) = path.parent() {
+                fs::create_dir_all(parent).map_err(|e| io(e, parent))?;
+            }
+            let mut f = fs::File::create(&path).map_err(|e| io(e, &path))?;
+            f.write_all(data).map_err(|e| io(e, &path))?;
+            f.sync_all().map_err(|e| io(e, &path))?;
+        }
+        // Próba wczytania z dysku – tak, jak dodatek będzie używany.
+        check(m, &DirFiles(work.to_path_buf()))?;
+        let target = kind_dir.join(&m.id);
+        let old = kind_dir.join(format!("{WORK_PREFIX}old-{}-{stamp}", m.id));
+        let had_old = target.exists();
+        if had_old {
+            fs::rename(&target, &old).map_err(|e| io(e, &target))?;
+        }
+        if let Err(e) = fs::rename(work, &target) {
+            if had_old {
+                let _ = fs::rename(&old, &target);
+            }
+            return Err(io(e, &target));
+        }
+        if had_old {
+            let _ = fs::remove_dir_all(&old);
+        }
+        if let Ok(d) = fs::File::open(kind_dir) {
+            let _ = d.sync_all();
+        }
+        Ok(AddonInfo::from_manifest(m))
+    }
+
+    /// Usuwa zainstalowany dodatek.
+    pub fn remove(&self, kind: Kind, id: &str) -> Result<(), Error> {
+        if id == "standard" {
+            return Err(Error::Package(
+                "dodatku wbudowanego nie można usunąć".into(),
+            ));
+        }
+        if !crate::is_valid_id(id) {
+            return Err(Error::NotFound);
+        }
+        let dir = self.kind_dir(kind).join(id);
+        if !fs::symlink_metadata(&dir).is_ok_and(|m| m.is_dir()) {
+            return Err(Error::NotFound);
+        }
+        // Najpierw zmiana nazwy (atomowo znika z listy), potem usunięcie plików.
+        let gone = self.kind_dir(kind).join(format!("{WORK_PREFIX}rm-{id}"));
+        let _ = fs::remove_dir_all(&gone);
+        fs::rename(&dir, &gone).map_err(|e| io(e, &dir))?;
+        let _ = fs::remove_dir_all(&gone);
+        Ok(())
+    }
+
+    /// Skórka do nałożenia; wbudowana – pusta.
+    pub fn skin(&self, id: &str) -> Result<Style, Error> {
+        if id == skin::BUILTIN {
+            return Ok(Style::default());
+        }
+        let (m, files) = self.load_manifest(Kind::Skin, id)?;
+        skin::load(&m, &files)
+    }
+
+    /// Zestaw emotikon.
+    pub fn emoticons(&self, id: &str) -> Result<Vec<Emoticon>, Error> {
+        if id == emoticons::BUILTIN {
+            return Ok(emoticons::builtin());
+        }
+        let (m, files) = self.load_manifest(Kind::Emoticons, id)?;
+        emoticons::load(&m, &files)
+    }
+
+    /// Zestaw dźwięków (zdarzenie → `data:`); wbudowany – pusty (tony syntezowane w oknie).
+    pub fn sounds(&self, id: &str) -> Result<BTreeMap<String, String>, Error> {
+        if id == sounds::BUILTIN {
+            return Ok(BTreeMap::new());
+        }
+        let (m, files) = self.load_manifest(Kind::Sounds, id)?;
+        sounds::load(&m, &files)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "hejka-theme-{name}-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        dir
+    }
+
+    const SKIN: &[u8] =
+        br##"{"format":1,"kind":"skin","id":"granat","name":"Granat","version":"1.0",
+        "skin":{"variables":{"--hk-bg":"#102030"},"stylesheet":"css/skin.css"}}"##;
+
+    fn skin_zip(css: &[u8]) -> Vec<u8> {
+        zip::write(
+            &[
+                ("granat/addon.json", SKIN),
+                ("granat/css/skin.css", css),
+                ("granat/css/tlo.png", b"PNG"),
+            ],
+            true,
+        )
+    }
+
+    #[test]
+    fn install_list_load_remove() {
+        let lib = Library::new(temp("cycle"));
+        let pkg = Package::read(&skin_zip(b"body{background:url(tlo.png)}")).unwrap();
+        assert_eq!(pkg.info().name, "Granat");
+        lib.install(&pkg).unwrap();
+        let list = lib.list(Kind::Skin);
+        assert_eq!(list.len(), 2);
+        assert!(list[0].builtin);
+        assert_eq!(list[1].id, "granat");
+        assert!(list[1].error.is_none());
+        let style = lib.skin("granat").unwrap();
+        assert!(style.css.contains("data:image/png"));
+        // Ponowna instalacja zastępuje poprzednią.
+        lib.install(&pkg).unwrap();
+        assert_eq!(lib.list(Kind::Skin).len(), 2);
+        lib.remove(Kind::Skin, "granat").unwrap();
+        assert_eq!(lib.list(Kind::Skin).len(), 1);
+        assert_eq!(lib.remove(Kind::Skin, "granat"), Err(Error::NotFound));
+        assert!(lib.remove(Kind::Skin, "standard").is_err());
+        let _ = fs::remove_dir_all(lib.root());
+    }
+
+    #[test]
+    fn bad_package_keeps_installed_version() {
+        let lib = Library::new(temp("keep"));
+        lib.install(&Package::read(&skin_zip(b"a{}")).unwrap())
+            .unwrap();
+        assert!(Package::read(&skin_zip(b"@import 'x';")).is_err());
+        assert!(lib.skin("granat").is_ok());
+        let _ = fs::remove_dir_all(lib.root());
+    }
+
+    #[test]
+    fn package_errors() {
+        assert!(Package::read(&zip::write(&[("x.txt", b"x")], false)).is_err());
+        let reserved = br#"{"format":1,"kind":"emoticons","id":"standard","name":"S","emoticons":[{"codes":[":)"],"text":"x"}]}"#;
+        let pkg = Package::read(&zip::write(&[("addon.json", reserved)], false)).unwrap();
+        assert!(Library::new(temp("reserved")).install(&pkg).is_err());
+    }
+
+    #[test]
+    fn broken_addon_on_disk_is_reported() {
+        let lib = Library::new(temp("broken"));
+        let dir = lib.root().join("skins/zepsuta");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("addon.json"), b"{").unwrap();
+        fs::create_dir_all(lib.root().join("skins/.work-x")).unwrap();
+        let list = lib.list(Kind::Skin);
+        assert_eq!(list.len(), 2);
+        assert!(list[1].error.is_some());
+        assert!(lib.skin("zepsuta").is_err());
+        assert!(lib.skin("../etc").is_err());
+        lib.cleanup();
+        assert!(!lib.root().join("skins/.work-x").exists());
+        let _ = fs::remove_dir_all(lib.root());
+    }
+}

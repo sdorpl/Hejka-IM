@@ -28,7 +28,8 @@ Oznaczenia: ✅ jest, ◐ częściowo, ☐ do zrobienia, ✖ pomijamy (powód w 
   JS w WebView, natywne `.so`/`.dll` z C ABI (bez Androida).
 - ✅ Zależności etapu 0 zatwierdzone 2026-12-06 („zacznij etap 0”, zestaw jak w AQQ-RS): `tauri` 2, `tauri-build`,
   `serde`, `serde_json`, `tokio`, `tokio-xmpp` 6, `xmpp-parsers`, `tokio-rustls`/`rustls-native-certs`/`ring`,
-  `sasl`, `base64`, `futures`, `chrono`, `tauri-plugin-notification`. Używane dziś: `tauri`, `serde`, `serde_json`.
+  `sasl`, `base64`, `futures`, `chrono`, `tauri-plugin-notification`. Poza listą: `flate2` (paczki `.hjk`, decyzja
+  użytkownika 2026-12-06).
 - ☐ Grafiki interfejsu: Standard „2.6-modern” zawiera grafiki AQQ, których nie wolno rozpowszechniać. Przed
   pierwszym wydaniem trzeba je zastąpić własnymi albo wolnymi (np. zestaw ikon na zgodnej licencji).
 - ☐ Gadu-Gadu: wersja protokołu (GG 11 / nowy protokół) i źródła opisu, decyzja przed etapem 9.
@@ -96,7 +97,7 @@ Wzory: okno główne `frmMain`, okno rozmowy `frmSend`, `frmSetState`, `frmAdd`,
 - ✅ Test okna `tools/screenshots.sh`: połączenie z serwerem testowym, lista, szukajka, rozmowa, ustawienia.
 - ✖ „Niewidoczny” w menu stanów – XMPP nie ma stanu niewidocznego bez list prywatności (XEP-0016/0126);
   wraca razem z prywatnością w etapie 2.
-- ✖ Strona „Wygląd/Kompozycje” – własny format skórek to etap 5 (pozycja na pulpicie wyszarzona).
+- ✅ Strona „Wygląd/Kompozycje” – w etapie 5 jako Skórki, Emotikony, Dźwięki.
 - ✖ Zmiana hasła na serwerze (XEP-0077) – etap 3 („Zmień hasło” zmienia na razie hasło zapamiętane).
 
 ## Etap 2 – archiwum, czaty MUC, wizytówka, prywatność, konsola ✅
@@ -153,11 +154,41 @@ ustawienia: Proxy, Bezpieczeństwo, Skróty klawiaturowe.
 (XEP-0077/0100), wersja programu (XEP-0092), ostatnia aktywność (XEP-0012), autoryzacje, wiadomość do zasobu,
 „Daj mi znać”, VIP, zawsze widoczny, scalanie grup, `frmFindAction`.
 
-## Etap 5 – wygląd, emotikony, dźwięki, automatyka ☐
+## Etap 5 – wygląd, emotikony, dźwięki, automatyka ✅
 
-- ☐ Własny format skórek (HTML/CSS + opis), udokumentowany dla autorów i z walidacją przy wczytywaniu. Domyślna
-  skórka według Standard „2.6-modern”.
-- ☐ Emotikony, dźwięki, automatyczny stan „zaraz wracam” / „niedostępny”, ukrywanie niedostępnych.
+- ✅ Dodatki i paczki `.hjk` (odpowiednik `.aqq`; `hejka-theme`, odczyt ZIP na podstawie AQQ-RS): archiwum ZIP
+  z opisem `addon.json` (rodzaje: skórka, emotikony, dźwięki), format dla autorów w `docs/DODATKI.md`,
+  przykłady w `docs/przyklady/`, pakowanie `tools/pack-addon.py`. Limity (paczka 32 MiB, 512 plików, plik 8 MiB,
+  razem 64 MiB – także po rozpakowaniu), ścieżki bez wyjścia poza katalog, bez nazw urządzeń Windows i powtórzeń
+  różniących się wielkością liter; ZIP64 i szyfrowanie – odmowa. Instalacja atomowa (katalog roboczy z `fsync`,
+  próbne wczytanie, `rename`; uszkodzona paczka nie rusza zainstalowanej wersji). Wejścia: Program → „Zainstaluj
+  dodatek z pliku…”, upuszczenie pliku na okno, `hejka-im paczka.hjk`. „Instalator dodatków” (321×427): opis
+  paczki, zastępowana wersja, „Włącz po instalacji”. Okno „Dodatki” (Program → Dodatki…): zakładki Skórki /
+  Emotikony / Dźwięki, opis, instalacja, usuwanie (używany dodatek → wbudowany). Nowa zależność `flate2`
+  (decyzja użytkownika 2026-12-06), `base64` z zatwierdzonej listy.
+- ✅ Własny format skórek: zmienne `--hk-*` i arkusz CSS (bez `@import`, `\` i adresów z sieci; obrazki z katalogu
+  skórki jako `data:`), nakładane w każdym oknie jako arkusz konstruowany (CSP okien bez zmian dla stylów).
+  Skórka wbudowana „Standardowy” = Standard „2.6-modern”. Ustawienia → Skórki; zmiana działa od razu we wszystkich
+  oknach. Uszkodzona skórka – komunikat i wygląd domyślny.
+- ✅ Emotikony: zestaw wbudowany ze znaków Unicode (bez grafik), zestawy z paczek (obrazki albo tekst), kilka
+  zestawów naraz z priorytetem; w rozmowach i opisach kontaktów na liście (opcje), „Restrykcyjnie”, adresy bez
+  zmian; zamiana tylko na węzły DOM. Okno wyboru – warstwa nad polem wpisywania (przycisk „Emotki”, zakładka na
+  zestaw, wstawia pierwszy wyzwalacz).
+- ✅ Dźwięki: 8 zdarzeń (pierwsza / przychodząca / wysłana wiadomość, w pokoju przychodząca / wysłana, kontakt
+  dostępny, prośba o autoryzację, okno powiadomienia – od etapu 3), włączanie, głośność, zestaw, wyciszanie
+  zdarzeń, „Graj”; zestaw wbudowany – tony syntezowane (Web Audio), zestawy z paczek – OGG/MP3/WAV. Ten sam
+  dźwięk najwyżej co 2 s (wiele kontaktów dostępnych po połączeniu).
+- ✅ Automatyka: po N min bez aktywności „Połączony”/„Wolny” → „Oddalony”, po M min → „Nieobecny” (domyślnie 5
+  i 15, 0 – wyłączone), powrót przy aktywności; stan zmieniony ręcznie w międzyczasie zostaje. Aktywność – ruch
+  myszy i klawisze w oknach programu (jak AQQ-RS; AQQ mierzył bezczynność w całym systemie – wymagałoby to
+  kodu dla każdego systemu osobno).
+- ✅ Ukrywanie niedostępnych – od etapu 1 (Kontakty → Pokaż niedostępnych, Ustawienia → Ogólne).
+- ✖ Autouzupełnianie emotek (`frmCompletion`), emotki tymczasowe z Gadu-Gadu, emotki w Centrum Powiadomień,
+  przezroczystość okien, czcionki, ekran powitalny, „Dostosuj kompozycję” (barwa/nasycenie) – poza zakresem
+  pierwszego wydania; zabezpieczenie hasłem przy bezczynności – razem z hasłem profilu (nie planowane).
+- ✖ Rejestracja typu pliku `.hjk` w systemie (dwuklik w menedżerze plików) – przy pakietach; gdy program już
+  działa, drugie uruchomienie z paczką otwiera drugą kopię (jedna kopia programu wymaga wtyczki
+  `single-instance` – decyzja przy pakietach).
 
 ## Etap 6 – pliki i obrazki ☐
 
@@ -171,8 +202,8 @@ Wiele kont naraz (od etapu 0 model ma zakładać wiele kont, żeby nie migrować
 
 ## Etap 8 – wtyczki i paczki dodatków ☐
 
-Model wtyczek według otwartej decyzji. Paczki dodatków (skórki, emotikony, wtyczki) z walidacją: limity rozmiaru
-i liczby plików, ścieżki bez wyjścia poza katalog. Okna: menedżer wtyczek, `frmInstallAddon`, `frmFix`. SDK dla
+Model wtyczek według otwartej decyzji. Paczki `.hjk` (etap 5) dostaną rodzaj „wtyczka” – walidacja i instalacja
+już są. Okna: menedżer wtyczek, `frmInstallAddon`, `frmFix`. SDK dla
 społeczności z przykładową wtyczką.
 
 ## Etap 9 – Gadu-Gadu ☐

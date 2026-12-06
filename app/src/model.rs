@@ -86,6 +86,8 @@ pub struct Conversation {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Ui {
     RosterChanged,
+    /// Kontakt stał się dostępny (dźwięk).
+    ContactOnline,
     AccountsChanged,
     /// Nowy wiersz w rozmowie; `open` – okno rozmów trzeba otworzyć.
     ChatLine {
@@ -411,11 +413,17 @@ impl Model {
                 availability,
                 status,
             } => {
+                let was = self.roster.presence(account, &jid).0;
                 if self
                     .roster
                     .set_presence(account, &jid, &resource, availability, &status)
                 {
                     ui.push(Ui::RosterChanged);
+                    if was == Availability::Unavailable
+                        && self.roster.presence(account, &jid).0 != Availability::Unavailable
+                    {
+                        ui.push(Ui::ContactOnline);
+                    }
                 }
             }
             Event::Message {

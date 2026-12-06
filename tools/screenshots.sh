@@ -78,7 +78,7 @@ wait_window() {
 }
 
 start_app() {
-    "$bin" >>"$out/app.log" 2>&1 &
+    "$bin" "$@" >>"$out/app.log" 2>&1 &
     pid=$!
     wait_window "Hejka IM"
 }
@@ -264,6 +264,63 @@ sleep 1
 xwininfo -root -tree | grep -q '"Konfiguracja pokoju' && fail "konfiguracja pokoju nie zapisana"
 wait_window "Pokój kawiarnia"
 shot 24-nowy-pokoj-otwarty
+
+echo "Dodatki: instalacja paczek .hjk z wiersza poleceń"
+python3 -I "$root/tools/pack-addon.py" "$root/docs/przyklady/emotki-kropki" "$out/emotki-kropki.hjk" >/dev/null
+python3 -I "$root/tools/pack-addon.py" "$root/docs/przyklady/nocny-granat" "$out/nocny-granat.hjk" >/dev/null
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+start_app "$out/emotki-kropki.hjk"
+wait_window "Instalator dodatków"
+shot 25-instalator
+click 160 230                    # fokus okna (opis)
+$X key Return                    # „Zainstaluj” – zestaw włączany od razu
+sleep 1
+[ -f "$HEJKA_DATA_DIR/addons/emoticons/emotki-kropki/addon.json" ] || fail "zestaw emotikon nie zainstalowany"
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+start_app "$out/nocny-granat.hjk"
+wait_window "Instalator dodatków"
+click 160 230
+$X key Return
+sleep 1
+[ -f "$HEJKA_DATA_DIR/addons/skins/nocny-granat/addon.json" ] || fail "skórka nie zainstalowana"
+grep -q '"skin": "nocny-granat"' "$HEJKA_DATA_DIR/settings.json" || fail "skórka nie włączona"
+wait_window "Hejka IM"
+shot 26-skorka
+
+echo "Emotki w rozmowie"
+click 150 200
+$X type "ola"
+sleep 0.5
+$X key Return
+wait_window "ola@hejka.test"
+$X type "Emotki :D xD <3"
+$X key Return
+sleep 1
+shot 27-emotki
+click 30 303                     # „Emotki” na pasku narzędzi
+sleep 2
+shot 28-wybor-emotki
+$X key Escape
+$X key ctrl+w
+sleep 1
+
+echo "Ustawienia dodatków"
+wait_window "Hejka IM"
+click 30 12
+click 60 65                      # „Ustawienia”
+wait_window "Ustawienia"
+click 562 55                     # „Skórki”
+shot 29-ustawienia-skorki
+click 40 465                     # „◀ Pulpit”
+click 575 74                     # „Emotikony”
+shot 30-ustawienia-emotikony
+click 40 465
+click 565 93                     # „Dźwięki”
+shot 31-ustawienia-dzwieki
+$X key Escape
+sleep 1
 
 
 echo "OK"

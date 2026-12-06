@@ -154,5 +154,144 @@ const Hejka = (() => {
     return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
   };
 
-  return { invoke, listen, $, h, STATES, stateName, CHAT_STATES, notice, ask, confirm, popup, closePopups, time };
+  // Błąd skryptu okna – komunikat zamiast cichej awarii (okno działa dalej).
+  window.addEventListener("error", (ev) => notice(`Błąd okna: ${ev.message}`));
+  window.addEventListener("unhandledrejection", (ev) => notice(`Błąd okna: ${ev.reason}`));
+
+  // ---------------------------------------------------------------- skórka
+  // Zmienne `--hk-*` na :root i arkusz konstruowany (CSP okien nie pozwala na <style>).
+  // Rdzeń sprawdził skórkę: nazwy i wartości zmiennych, arkusz bez @import i adresów z sieci.
+  let skinSheet = null;
+  let skinVars = [];
+  async function applySkin() {
+    let style;
+    try {
+      style = await invoke("skin_style");
+    } catch {
+      return;
+    }
+    const root = document.documentElement.style;
+    for (const name of skinVars) root.removeProperty(name);
+    skinVars = style.variables.map(([name]) => name);
+    for (const [name, value] of style.variables) root.setProperty(name, value);
+    if (!skinSheet) {
+      skinSheet = new CSSStyleSheet();
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, skinSheet];
+    }
+    try {
+      skinSheet.replaceSync(style.css);
+    } catch {
+      skinSheet.replaceSync("");
+    }
+  }
+  applySkin();
+  listen("skin-changed", applySkin);
+
+  // ---------------------------------------------------------------- aktywność (automatyka stanu)
+  let lastActivity = 0;
+  const activity = () => {
+    const now = Date.now();
+    if (now - lastActivity < 5000) return;
+    lastActivity = now;
+    invoke("activity").catch(() => {});
+  };
+  for (const ev of ["mousemove", "mousedown", "keydown", "wheel", "touchstart"]) {
+    window.addEventListener(ev, activity, { passive: true, capture: true });
+  }
+
+  // ---------------------------------------------------------------- emotikony
+  // Zestawy w kolejności priorytetu; wyzwalacz dopasowany od najdłuższego. Wynik to węzły DOM
+  // (tekst – węzły tekstowe, emotki – <img> z adresem data: albo <span> ze znakiem).
+  let emots = null;
+  let emotsLoading = null;
+  function loadEmoticons() {
+    emots = null;
+    emotsLoading = invoke("emoticons_view").then((v) => {
+      const map = new Map();
+      for (const set of v.sets) {
+        for (const item of set.items) {
+          for (const code of item.codes) if (!map.has(code)) map.set(code, item);
+        }
+      }
+      const codes = [...map.keys()].sort((a, b) => b.length - a.length);
+      emots = { ...v, map, codes };
+      return emots;
+    }).catch(() => (emots = { in_chat: false, in_descriptions: false, strict: false, sets: [], map: new Map(), codes: [] }));
+    return emotsLoading;
+  }
+  const emoticons = () => (emots ? Promise.resolve(emots) : emotsLoading || loadEmoticons());
+  listen("settings-changed", loadEmoticons);
+  listen("addons-changed", loadEmoticons);
+
+  function emoticonNode(code, item) {
+    return item.image
+      ? h("img", { class: "emoticon", src: item.image, alt: code, title: code })
+      : h("span", { class: "emoticon", title: code }, item.text);
+  }
+
+  const isUrl = (word) => /^(https?:\/\/|www\.|xmpp:)/i.test(word);
+  const boundary = (ch) => ch === undefined || /[\s.,!?;:)(\]"'«»„”-]/.test(ch);
+
+  /** Tekst z emotkami jako fragment DOM; `where` – "chat" albo "descriptions". */
+  function withEmoticons(text, where) {
+    const frag = document.createDocumentFragment();
+    const e = emots;
+    const on = e && (where === "chat" ? e.in_chat : e.in_descriptions) && e.codes.length;
+    if (!on) {
+      frag.append(text);
+      return frag;
+    }
+    let buf = "";
+    // Słowa (z odstępami); adresy zostają bez zmian.
+    for (const part of text.split(/(\s+)/)) {
+      if (!part || /^\s+$/.test(part) || isUrl(part)) {
+        buf += part;
+        continue;
+      }
+      let i = 0;
+      while (i < part.length) {
+        let hit = null;
+        for (const code of e.codes) {
+          if (!part.startsWith(code, i)) continue;
+          if (e.strict && !(boundary(part[i - 1]) && boundary(part[i + code.length]))) continue;
+          hit = code;
+          break;
+        }
+        if (hit) {
+          if (buf) { frag.append(buf); buf = ""; }
+          frag.append(emoticonNode(hit, e.map.get(hit)));
+          i += hit.length;
+        } else {
+          buf += part[i];
+          i += 1;
+        }
+      }
+    }
+    if (buf) frag.append(buf);
+    return frag;
+  }
+
+  // ---------------------------------------------------------------- paczki dodatków
+  /** Wybór pliku .hjk i otwarcie instalatora (bajty pliku w treści wywołania). */
+  function pickPackage() {
+    const input = h("input", { type: "file", accept: ".hjk", hidden: true });
+    input.addEventListener("change", async () => {
+      const file = input.files && input.files[0];
+      input.remove();
+      if (!file) return;
+      if (file.size > 32 * 1024 * 1024) return notice("Paczka jest za duża (najwięcej 32 MiB)");
+      try {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        await window.__TAURI__.core.invoke("addon_open_bytes", bytes,
+          { headers: { "x-file-name": encodeURIComponent(file.name) } });
+      } catch (e) {
+        notice(e);
+      }
+    });
+    document.body.append(input);
+    input.click();
+  }
+
+  return { invoke, listen, $, h, pickPackage, STATES, stateName, CHAT_STATES, notice, ask, confirm, popup, closePopups, time,
+    emoticons, withEmoticons, emoticonNode };
 })();

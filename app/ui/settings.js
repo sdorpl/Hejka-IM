@@ -6,7 +6,7 @@ const { invoke, listen, $, h, notice, ask, confirm } = Hejka;
 const appWindow = window.__TAURI__.window.getCurrentWindow();
 
 const view = { settings: null, draft: null, accounts: [], picked: -1 };
-const PAGES = ["dashboard", "general", "chat", "accounts"];
+const PAGES = ["dashboard", "general", "chat", "auto", "skins", "emots", "sounds", "accounts"];
 
 function getPath(obj, path) {
   return path.split(".").reduce((o, k) => (o ? o[k] : undefined), obj);
@@ -34,7 +34,7 @@ async function load() {
     notice(e);
   }
   renderOptions();
-  await loadAccounts();
+  await Promise.all([loadAccounts(), loadAddons()]);
 }
 
 function renderOptions() {
@@ -49,6 +49,7 @@ function renderOptions() {
 document.querySelectorAll("[data-setting]").forEach((el) => {
   el.addEventListener("change", () => {
     if (el.type === "checkbox") return setPath(view.draft, el.dataset.setting, el.checked);
+    if (el.tagName === "SELECT") return setPath(view.draft, el.dataset.setting, el.value);
     const n = Math.round(Number(el.value));
     const v = Number.isFinite(n) ? Math.max(Number(el.min || 0), Math.min(Number(el.max || n), n)) : 0;
     el.value = v;
@@ -60,7 +61,9 @@ async function apply() {
   const d = view.draft;
   try {
     view.settings = await invoke("settings_update", {
-      patch: { show_offline: d.show_offline, show_descriptions: d.show_descriptions, chat: d.chat },
+      patch: { show_offline: d.show_offline, show_descriptions: d.show_descriptions, chat: d.chat,
+        auto: d.auto, emoticons: d.emoticons, sounds: d.sounds,
+        skin: d.skin !== view.settings.skin ? d.skin : undefined },
     });
     view.draft = structuredClone(view.settings);
     return true;
@@ -80,6 +83,95 @@ document.addEventListener("click", async (ev) => {
   else appWindow.close();
 });
 $("#back").addEventListener("click", () => showPage("dashboard"));
+
+// ------------------------------------------------------------------ dodatki: skórki, emotikony, dźwięki
+
+const addons = { skin: [], emoticons: [], sounds: [], events: [], emotPicked: null };
+
+async function loadAddons() {
+  try {
+    const [skin, emoticons, sounds, sv] = await Promise.all([
+      invoke("addon_list", { kind: "skin" }), invoke("addon_list", { kind: "emoticons" }),
+      invoke("addon_list", { kind: "sounds" }), invoke("sounds_view")]);
+    Object.assign(addons, { skin, emoticons, sounds, events: sv.events });
+  } catch (e) {
+    notice(e);
+  }
+  renderAddons();
+}
+
+function addonLine(a) {
+  return [h("span", { class: "addon-name" }, a.name, a.version ? ` ${a.version}` : ""),
+    h("span", { class: "addon-meta" }, a.error || [a.author, a.description].filter(Boolean).join(" – "))];
+}
+
+function renderAddons() {
+  if (!view.draft) return;
+  const d = view.draft;
+  $("#skin-list").replaceChildren(...addons.skin.map((a) => h("li", {
+    class: [a.id === d.skin ? "picked" : "", a.error ? "broken" : ""].join(" ").trim() || null,
+    onclick: () => { if (!a.error) { d.skin = a.id; renderAddons(); } },
+  }, h("input", { type: "radio", name: "skin", checked: a.id === d.skin, disabled: !!a.error, tabindex: -1 }), addonLine(a))));
+
+  // Zestawy emotikon: włączone w kolejności priorytetu, potem pozostałe (usunięte z dysku – pomijane).
+  d.emoticons.sets = d.emoticons.sets.filter((id) => addons.emoticons.some((a) => a.id === id && !a.error));
+  const sets = d.emoticons.sets;
+  const ordered = [...sets.map((id) => addons.emoticons.find((a) => a.id === id)).filter(Boolean),
+    ...addons.emoticons.filter((a) => !sets.includes(a.id))];
+  $("#emot-list").replaceChildren(...ordered.map((a) => {
+    const box = h("input", { type: "checkbox", checked: sets.includes(a.id), disabled: !!a.error,
+      onclick: (ev) => ev.stopPropagation(),
+      onchange: () => {
+        if (box.checked) sets.push(a.id); else d.emoticons.sets = sets.filter((x) => x !== a.id);
+        renderAddons();
+      } });
+    return h("li", { class: [a.id === addons.emotPicked ? "picked" : "", a.error ? "broken" : ""].join(" ").trim() || null,
+      onclick: () => { addons.emotPicked = a.id; renderAddons(); } }, box, addonLine(a));
+  }));
+
+  $("#sound-set").replaceChildren(...addons.sounds.filter((a) => !a.error).map((a) =>
+    h("option", { value: a.id, selected: a.id === d.sounds.set }, a.name)));
+  $("#sound-events").replaceChildren(...addons.events.map((e) => {
+    const box = h("input", { type: "checkbox", checked: !d.sounds.muted.includes(e.id),
+      onchange: () => {
+        d.sounds.muted = d.sounds.muted.filter((x) => x !== e.id);
+        if (!box.checked) d.sounds.muted.push(e.id);
+      } });
+    return h("li", {}, h("label", { class: "check" }, box, e.label),
+      h("button", { type: "button", class: "button small", onclick: () => invoke("sound_test", { event: e.id }).catch(notice) }, "Graj"));
+  }));
+}
+
+document.addEventListener("click", (ev) => {
+  const a = ev.target.closest("[data-addon]");
+  if (a) {
+    if (a.dataset.addon === "install") Hejka.pickPackage();
+    else invoke("open_addons").catch(notice);
+    return;
+  }
+  const m = ev.target.closest("[data-emot]");
+  if (!m || !view.draft) return;
+  const sets = view.draft.emoticons.sets;
+  const i = sets.indexOf(addons.emotPicked);
+  const j = i + (m.dataset.emot === "up" ? -1 : 1);
+  if (i < 0 || j < 0 || j >= sets.length) return;
+  [sets[i], sets[j]] = [sets[j], sets[i]];
+  renderAddons();
+});
+
+listen("addons-changed", async () => {
+  // Zmiany z instalatora: ustawienia mogły się zmienić (włączony dodatek), szkic zostaje dla reszty.
+  try {
+    const fresh = await invoke("settings_get");
+    view.settings = fresh;
+    if (view.draft) {
+      view.draft.skin = fresh.skin;
+      view.draft.emoticons.sets = fresh.emoticons.sets;
+      view.draft.sounds.set = fresh.sounds.set;
+    }
+  } catch (_) { /* bez zmian */ }
+  loadAddons();
+});
 
 // ------------------------------------------------------------------ konta
 

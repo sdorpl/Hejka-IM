@@ -1366,6 +1366,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "hejka-core",
+ "hejka-theme",
  "hejka-xmpp",
  "serde",
  "serde_json",
@@ -1379,6 +1380,16 @@ name = "hejka-core"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "hejka-theme"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "flate2",
  "serde",
  "serde_json",
 ]

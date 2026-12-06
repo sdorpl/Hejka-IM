@@ -1,7 +1,7 @@
 // Okno listy kontaktów (wzór: okno główne programu-wzoru). Dane z sieci – tylko przez textContent (Hejka.h).
 "use strict";
 
-const { invoke, listen, $, h, STATES, stateName, notice, ask, confirm, popup } = Hejka;
+const { invoke, listen, $, h, STATES, stateName, notice, ask, confirm, popup, withEmoticons } = Hejka;
 const STRANGERS = "Spoza listy";
 
 const view = {
@@ -28,6 +28,7 @@ async function refreshAll() {
   } catch (e) {
     err(e);
   }
+  await Hejka.emoticons();
   await Promise.all([refreshOverview(), refreshRoster()]);
 }
 
@@ -191,7 +192,7 @@ function renderRoster() {
       h("span", { class: "contact-text" },
         h("span", { class: "contact-name" }, c.name,
           c.pending_out ? h("span", { class: "pending", title: "Czeka na autoryzację" }, " ?") : null),
-        showDesc && c.status ? h("span", { class: "contact-status" }, c.status) : null));
+        showDesc && c.status ? h("span", { class: "contact-status" }, withEmoticons(c.status, "descriptions")) : null));
     });
     if (!g.collapsed && !items.length) items.push(h("p", { class: "group-empty" }, "Brak kontaktów"));
     nodes.push(h("section", { class: "group" }, head, items));
@@ -652,6 +653,8 @@ const actions = {
   "room-join": () => invoke("open_room_join", { target: null }).catch(err),
   "room-create": () => invoke("open_room_create").catch(err),
   console: () => invoke("open_console").catch(err),
+  addons: () => invoke("open_addons").catch(err),
+  "install-addon": () => Hejka.pickPackage(),
   archive: () => invoke("open_archive", { account: null, jid: null }).catch(err),
   seek: () => openSeek($("#seek-input").value),
   "add-group": addGroup,
@@ -718,6 +721,63 @@ listen("room-invitation", async ({ account, room, from, reason, password }) => {
     invoke("open_room_join", { target: { account, room, password: password || "" } }).catch(err);
   }
 });
-listen("settings-changed", refreshAll);
+listen("settings-changed", () => { refreshAll(); loadSounds(); });
+listen("addons-changed", () => { refreshAll(); loadSounds(); });
+
+// ------------------------------------------------------------------ dźwięki
+// Pliki zestawu (adresy data: sprawdzone w rdzeniu) albo krótkie tony syntezowane.
+
+const TONES = {
+  message_first: [523, 659, 784],
+  message_in: [660, 880],
+  message_out: [880, 660],
+  room_in: [587, 740],
+  room_out: [740, 587],
+  contact_online: [784, 1047],
+  auth_request: [440, 440, 660],
+  notification: [698, 880],
+};
+const sounds = { view: null, ctx: null };
+
+async function loadSounds() {
+  sounds.view = await invoke("sounds_view").catch(() => null);
+}
+
+function tone(notes, volume) {
+  sounds.ctx = sounds.ctx || new AudioContext();
+  const ctx = sounds.ctx;
+  let t = ctx.currentTime + 0.01;
+  for (const f of notes) {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.value = f;
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(0.25 * volume, t + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.12);
+    t += 0.1;
+  }
+}
+
+listen("play-sound", (id) => {
+  const v = sounds.view;
+  if (!v) return;
+  const volume = Math.max(0, Math.min(100, v.volume)) / 100;
+  try {
+    if (v.files[id]) {
+      const a = new Audio(v.files[id]);
+      a.volume = volume;
+      a.play().catch(() => {});
+    } else if (TONES[id]) {
+      tone(TONES[id], volume);
+    }
+  } catch {
+    // Brak dźwięku nie przerywa pracy programu.
+  }
+});
+loadSounds();
 
 refreshAll();

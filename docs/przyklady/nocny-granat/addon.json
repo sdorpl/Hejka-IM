@@ -1,0 +1,25 @@
+{
+  "format": 1,
+  "kind": "skin",
+  "id": "nocny-granat",
+  "name": "Nocny granat",
+  "version": "1.0",
+  "author": "Hejka IM",
+  "description": "Przykładowa skórka: ciemnogranatowe tło i turkusowy akcent. Wzór dla autorów skórek.",
+  "license": "CC0-1.0",
+  "skin": {
+    "variables": {
+      "--hk-bg": "#0d1b2a",
+      "--hk-bg-deep": "#07111c",
+      "--hk-menubar-top": "#13283d",
+      "--hk-menubar-bot": "#0b1826",
+      "--hk-card": "#102236",
+      "--hk-card-border": "#2a4a66",
+      "--hk-group-top": "#16314b",
+      "--hk-group-bot": "#0f2236",
+      "--hk-accent": "#4fd1c5",
+      "--hk-accent-muted": "#38a89d"
+    },
+    "stylesheet": "skin.css"
+  }
+}

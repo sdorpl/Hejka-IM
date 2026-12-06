@@ -1,0 +1,14 @@
+[package]
+name = "hejka-theme"
+description = "Hejka IM – dodatki: skórki, emotikony, dźwięki i paczki .hjk"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+base64 = "0.22"
+flate2 = "1"

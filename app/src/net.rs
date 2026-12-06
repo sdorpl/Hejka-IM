@@ -259,6 +259,10 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
     for u in ui {
         let _ = match u {
             Ui::RosterChanged => app.emit("roster-changed", ()),
+            Ui::ContactOnline => {
+                crate::addons::play(app, "contact_online");
+                Ok(())
+            }
             Ui::AccountsChanged => app.emit("accounts-changed", ()),
             Ui::ChatLine {
                 account,
@@ -266,6 +270,17 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
                 line,
                 open,
             } => {
+                if !line.system && !line.history && line.incoming {
+                    let room = app.state::<Net>().model().is_room(AccountId(account), &jid);
+                    crate::addons::play(
+                        app,
+                        match (room, open) {
+                            (true, _) => "room_in",
+                            (false, true) => "message_first",
+                            (false, false) => "message_in",
+                        },
+                    );
+                }
                 let focus = app.state::<AppState>().settings().chat.focus_on_message;
                 if open || app.get_webview_window("chat").is_none() {
                     open_chat_window(app, focus && line.incoming);
@@ -291,6 +306,7 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
                 }
             }
             Ui::AuthRequest { account, jid } => {
+                crate::addons::play(app, "auth_request");
                 app.emit("auth-request", AuthPayload { account, jid })
             }
             Ui::Notice(text) => app.emit("notice", text),
@@ -952,6 +968,7 @@ pub fn chat_send(
                 body: clean,
             },
         )?;
+        crate::addons::play(&app, "room_out");
         return Ok(None);
     }
     net.send(
@@ -965,6 +982,7 @@ pub fn chat_send(
         .model()
         .push_line(account, &jid, false, clean, String::new(), now());
     archive_line(&app, account, &jid, Kind::Chat, &line);
+    crate::addons::play(&app, "message_out");
     Ok(Some(line))
 }
 

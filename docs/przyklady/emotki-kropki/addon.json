@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "kind": "emoticons",
+  "id": "emotki-kropki",
+  "name": "Kropki",
+  "version": "1.0",
+  "author": "Hejka IM",
+  "description": "Przykładowy zestaw emotikon: obrazek SVG i emotki tekstowe.",
+  "license": "CC0-1.0",
+  "emoticons": [
+    { "codes": ["(kropka)", "(k)"], "image": "kropka.svg" },
+    { "codes": ["(ok)"], "text": "👌" },
+    { "codes": ["(tak)"], "text": "✔️" }
+  ]
+}
