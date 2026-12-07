@@ -163,9 +163,9 @@ ikonami paska; AQQ7 – jasna, szklana ramka, grupy jako linie, inny pasek narz�
 
 | Obszar | Wzór | Hejka (stan 2026-12-07) |
 |---|---|---|
-| Struktura okna | szablony HTML kompozycji | stała, budowana w JS; skórka zmienia tylko CSS – świadomie (bez obcego HTML i skryptów) |
-| Skrypty | pełny JS, zapis plików | brak – świadomie |
-| Ramka okna | AlphaSkins | systemowa; ramek skórka nie zmienia (Android i tak ich nie ma) |
+| Struktura okna | szablony HTML kompozycji | stała, budowana w JS; skórka zmienia tylko CSS; plan (2026-12-07): szablony HTML skórki bez skryptów |
+| Skrypty | pełny JS, zapis plików | brak – świadomie (zdarzenia szablonów – atrybuty `data-hk-action`) |
+| Ramka okna | AlphaSkins | systemowa; plan (2026-12-07): własna ramka rysowana przez program, stylizowana CSS skórki (Android – bez ramki) |
 | Kolory programu | plik palety | zmienne `--hk-*` (17 w użyciu) |
 | Ikony | 310 PNG w kompozycji | kropki stanów i tekst w CSS, bez listy ikon do podmiany |
 | Emotki, dźwięki | część kompozycji | osobne paczki, kilka zestawów emotek naraz |
@@ -182,8 +182,61 @@ ikonami paska; AQQ7 – jasna, szklana ramka, grupy jako linie, inny pasek narz�
 `app/ui/` psuje skórki po cichu, a autor nie wie, czego wolno używać. Okna nie są też oznaczone jednolicie
 (`body` ma klasę okna tylko w części okien, 10 okien dzieli `room-window`, okno listy nie ma żadnej).
 
-Szablonów HTML i skryptów w skórkach nie wprowadzamy: kłóci się to z zasadą „dane z zewnątrz są obce”, a CSS
-(flex, grid, `order`, pseudo-elementy, `@media`) pokrywa większość tego, co wzór robił szablonami.
+Pierwotnie (2026-12-06) bez szablonów HTML i skryptów – CSS (flex, grid, `order`, pseudo-elementy, `@media`)
+pokrywa dużą część tego, co wzór robił szablonami. **Decyzja użytkownika 2026-12-07: szablony HTML w skórkach jak
+w AQQ** – pozwalają zmienić budowę części okna (kolejność i zagnieżdżenie elementów, dodatkowe opakowania), czego
+sam CSS nie da. Skrypty zostają poza skórkami – projekt niżej, § „Szablony HTML w skórkach”.
+
+### Szablony HTML w skórkach (projekt, 2026-12-07)
+
+**Jak było we wzorze.** Szablon to fragment HTML ze znacznikami `CC_*`, które program zamienia na dane (lista:
+`CC_NICKNAME`, `CC_STATUS`, `CC_JID`, `CC_AVATAR`, `CC_GROUPNAMEEX`, `CC_GROUPCOUNT`…; rozmowa: `CC_YOU`,
+`CC_TEXT`, `CC_TIME`, `CC_SMARTDATE`, `CC_SHOWTYPE`…; w Standard „2.6-modern” AQQ-RS ok. 60 różnych). Znaczniki
+bywają sklejone (`CC_TIMECC_MSGEDIT`). Zdarzenia szablon przekazuje skryptem w atrybucie: `onclick=
+"window.status='CC_SELECTED'"`, `ondblclick="…'CC_EXECUTE'"`, `'CC_GROUPCLICK'`, `'CC_EXECAVATAR'` – program
+nasłuchuje zmian `window.status`. Szkielet (`Body.htm`) ma kontenery, do których program wstawia fragmenty, i
+własny skrypt. Program nie sprawdzał treści – kompozycja miała pełny dostęp do okna.
+
+**Co bierzemy, co zmieniamy.**
+
+- Bierzemy: podział na szkielet i fragmenty, zestaw fragmentów (grupa, kontakt, kontakt zaznaczony, wiadomość
+  przychodząca / wychodząca / kolejna / w pokoju / stan / informacja / błąd / plik), podstawianie znaczników przez
+  program, szablon wbudowany, gdy skórka go nie ma.
+- Zmieniamy: znaczniki własne `{{nick}}`, `{{status-text}}`, `{{time}}`… (składnia jednoznaczna – bez problemu
+  sklejonych `CC_*`; nazwy wzoru nie trafiają do formatu); zdarzenia jako `data-hk-action="select|open|menu|
+  toggle-group|avatar|…"` zamiast skryptu – obejmuje wszystko, do czego wzór używał `onclick` w szablonach
+  Standard; bez skryptów w szkielecie (biblioteka skryptów kompozycji służyła m.in. opcjom kompozycji – w Hejce
+  robi to `skin.options`).
+- Dlaczego bez skryptów: okna Hejki mają most Tauri – skrypt skórki mógłby wysyłać wiadomości, czytać archiwum
+  i hasła z ustawień. CSP okien (`script-src 'self'`) i tak blokuje wstawki skryptów i `on*`, a `style-src 'self'`
+  – atrybut `style` (szablon stylizuje się klasami w arkuszu skórki).
+
+**Bezpieczeństwo i walidacja.** Szablon to dane obce:
+
+- dobrze zbudowany HTML (każdy znacznik zamknięty) z listy dozwolonych elementów (`div`, `span`, `p`, `b`, `i`,
+  `u`, `strong`, `em`, `small`, `br`, `img`, `ul`, `ol`, `li`, `header`, `footer`, `section`, `time`, `hk-slot`)
+  i atrybutów (`class`, `title`, `alt`, `data-*`, `data-hk-action`, `src` – tylko plik z paczki albo znacznik);
+  poza listą – odmowa (nie ciche usunięcie: autor ma wiedzieć);
+- `id` – tylko w przestrzeni skórki (`sk-…`), żeby nie kolidował z elementami programu;
+- znane znaczniki i akcje (spis w kontrakcie), wymagane znaczniki szablonu (wiadomość bez `{{text}}` – odmowa);
+- limity: 16 KiB na szablon, głębokość 32, 512 węzłów, 64 znaczniki;
+- parser własny w `hejka-theme` (ścisły podzbiór HTML – bez nowej zależności); wynik – drzewo (element,
+  atrybuty, tekst, znacznik), które okno zamienia na DOM przez `createElement` / `textContent`; wartości
+  znaczników to zawsze tekst (`{{` w treści wiadomości nie jest znacznikiem), a części HTML (ikona, awatar,
+  treść z odnośnikami i emotkami) wstawia program swoim kodem.
+
+**Odporność.** Szablon uszkodzony na dysku albo niepasujący do wersji kontraktu – szablon wbudowany i komunikat
+w „Dodatkach”; błąd przy budowie jednego elementu – ten element z szablonu wbudowanego. Okno nie zostaje puste.
+
+**Szkielety (etap 2 punktu).** Szkielet okna listy i rozmowy może zmienić układ, ale musi zawierać obowiązkowe
+miejsca `<hk-slot name="…">` (lista, karta konta, pasek widoków, pasek stanu; rozmowa: zakładki, wiadomości,
+pasek narzędzi, pole wpisywania, pasek stanu) – program wstawia w nie swoje elementy sterowane kodem (pole
+wpisywania, przewijanie, menu). Brak miejsca – odmowa instalacji.
+
+**Kod AQQ-RS.** `crates/aqq-theme/src/template.rs` (`Vars::text` / `html`, `render`, `leftover_markers`) – wzór
+podziału na wartości tekstowe i HTML programu oraz testu „żaden znacznik nie został”; `messages.rs` – wybór
+szablonu dla rodzaju wiadomości i scalanie kolejnych od jednej osoby. Własny kod AQQ-RS (MIT); składnię znaczników
+i budowę DOM piszemy od nowa, bo AQQ-RS składa napis HTML.
 
 ### Kontrakt skórek (projekt)
 
@@ -247,8 +300,18 @@ domyślne (ze zrzutu 27b).
   (`skin.recolor: false`, wzór – AQQ-RS `elements.rs` `disable_hue_controls`).
 - **Styl okna głównego**: Normalny i Kompaktowy – menu Program / Kontakty / Pomoc pod jednym przyciskiem
   z ikoną stanu, z zakładkami u góry (AQQ-RS `app/ui/app.js` `showCompactMenu`, `syncCompactIcon`; tam w pasku
-  tytułu, u nas w oknie, bo ramka jest systemowa). Na wąskich ekranach i Androidzie Kompaktowy może być domyślny.
-  Hybrydowy (przyciski w pasku tytułu skórki) – ✖, bez własnej ramki nie ma go gdzie umieścić.
+  tytułu, u nas w oknie, dopóki ramka jest systemowa). Na wąskich ekranach i Androidzie Kompaktowy może być
+  domyślny. Hybrydowy (przyciski w pasku tytułu) – razem z własną ramką okna.
+- **Własna ramka okna** (decyzja użytkownika 2026-12-07): okna bez ramki systemu, pasek tytułu z ikoną, tytułem
+  i przyciskami według rodzaju okna (jak `BorderStyle` / `BorderIcons` w DFM), przeciąganie i strefy zmiany
+  rozmiaru, przezroczystość i cień; rysuje program, skórka stylizuje części kontraktu (`skin.frame`). Wzór
+  działania – AQQ-RS `app/ui/skin.js`, `app/src/skin.rs` (`skinned_frame`, `sync_shadow`). Bez ramki systemu
+  nie wolno zostać z oknem nie do przesunięcia – błąd ramki = powrót do ramki systemu.
+- **Wygląd systemowy** (decyzja użytkownika 2026-12-07; wzór – „Surowy wygląd systemowy” AQQ-RS): skórkowanie
+  wyłączone – zostaje arkusz układu, barwy, czcionka i kontrolki systemu (`color-scheme`, kolory systemowe CSS,
+  `forced-colors`), ramka systemu, ikony stanów z wbudowanego zestawu SVG. Na Windows przezroczystość Fluent
+  (Mica, Acrylic, Mica Alt; Mica tylko Windows 11) – tylko przy wyglądzie systemowym, efekt niedostępny = okno
+  bez przezroczystości.
 - **Polecane zestawy**: `skin.suggests: { "emoticons": "<id>", "sounds": "<id>" }`. Gdy zestawy są zainstalowane,
   włączenie skórki pyta, czy włączyć też je – zastępuje „cały motyw jednym kliknięciem” z kompozycji wzoru bez
   łączenia paczek.
@@ -261,6 +324,72 @@ domyślne (ze zrzutu 27b).
 
 Każde nowe pole `addon.json` – walidacja w `hejka-theme` (nazwy, limity, pliki z paczki), test i opis
 w `DODATKI.md` w tym samym commicie; skórka z błędnym polem nie jest instalowana.
+
+### Ikony: zasób AQQ-RS i własny zestaw SVG (2026-12-07)
+
+**Co ma AQQ-RS.** Kompozycja Standard „2.6-modern” (`../AQQ-RS/System/Shared/Themes/Standard/`): `Icons/` – 215 PNG
+(209 × 16 px, 6 × 32 px) numerowanych jak we wzorze (`1_Online` … `200_BulletNone`, `Tool_*`, `GGNet_*`),
+`Icons/HD/` – 61 większych (stany i protokoły), `Icons/Other/` – 11 (serwisy społecznościowe), `Icons/Perks/` – 8
+(odznaki rankingu), `Graphics/` – 93 grafiki 32–64 px (pulpit i banery ustawień, logo, urządzenia, serwisy), części
+listy (`Contacts/grouptable`, `usertable`, `statusbar`, `toolbar`, `mainmenu`) – 24, przycisk menu kompaktowego
+(`Skin/CM/win7`, `win8`) – 8, emotki (`Smileys/Gadu` 153, `Mini` 41). Pozostałe kompozycje: AQQ7 – 340 plików
+graficznych, Sweet Dreams – 128, Black Magic – 125, ProStandard – 39. Wszystko to grafiki AQQ bez licencji
+(decyzja 2026-12-07) – do Hejki nie trafiają; służą tylko jako wzór znaczenia i miejsca ikony.
+
+Jedyne własne ikony AQQ-RS (MIT) to wektory 16×16 w `crates/aqq-theme/src/system.rs` (`icon_svg`, wygląd
+systemowy `__system`): 30 kształtów dla ok. 48 nazw – 7 stanów i połączony / rozłączony, dodaj, usuń, szukaj,
+ustawienia, osoba, dymek, informacja, telefon, głośnik wł. / wył., kłódka, ostrzeżenie, emotka, historia, pinezka,
+wyślij plik, wyślij obrazek, mikrofon, pauza, kopiuj, mów, wstecz i zapasowy kwadrat. Proste i płaskie, ale kolory
+wpisane na stałe, a jeden kształt służy kilku znaczeniom (usuń = gumka, „Nie przeszkadzać” = zablokuj = zamknij).
+Nadają się na punkt wyjścia (przeniesienie z dopiskiem „na podstawie AQQ-RS, MIT”), nie na gotowy zestaw.
+
+**Ikony wzoru według znaczenia i potrzeb Hejki** (liczby – ile rysujemy):
+
+| Grupa | Wzór (nazwy z `Icons/`) | Hejka |
+|---|---|---|
+| Stany | `1_Online`, `7_FreeForChat`, `3_Away`, `4_XA`, `5_DND`, `2_Offline`, `34_Connected`, `35_Disconnected` | 8: `online`, `chat`, `away`, `xa`, `dnd`, `offline`, `unknown`, `connecting`; `6_Invisible` ✖ jak stan |
+| Stan pisania (XEP-0085) | `25_Active`, `26_Composing`, `27_Paused`, `24_InActive`, `23_Gone` | 5 – pasek stanu rozmowy (dziś tekst) |
+| Pasek rozmowy | `9_Smileys`, `10_Eraser`, `30_History`, `14_Add`, `79_MultiChat`, `112_TabManager` | 6; `59_SendFile`, `38_SendImage` – z etapem 6; `105_VOIP`, `197_Speak` – etap 10 |
+| Menu i okna | `17_VCard`, `12_Settings`, `43_Console`, `77_Service`, `20_Transport`, `44_Logout`, `22_Close`, `8_Message`, `125_Star`, `16_Search`, `18_Block`, `19_Refresh`, `45_Pencil`, `11_Copy`, `15_Delete`, `98_Up`/`99_Down`, `60_Open`, `39_Save`, `167_Help`, `21_About`, `67_SettingsPlugins`, `124_PrivacyList` | ok. 25 |
+| Komunikaty | `56_Information`, `85_Exclamation`, `104_Attention`, `84_Wait`, `73_Secure`/`41_LockOn`, `126_Tick` | 6 – okna dialogowe, certyfikat, zadania |
+| Ramka i menu | `22_Close`, `55_CloseBorder`, `110`/`111`/`168_Bullet*`, `Skin/CM/*` | ok. 6 – z punktem „Własna ramka” (min, max, przywróć, zamknij, strzałka podmenu, przycisk menu) |
+| Widoki | `Tool_2_Contacts`, `Tool_4_MultiChat` | ✅ już własne (`app/ui/img/view-*.svg`, 32 px); `Tool_0_SMS`, `Tool_1_Wapster`, `Tool_3_XSearch`, `Tool_5_News` ✖ (martwe usługi) |
+| Pulpit Ustawień | `64`–`71_Settings*`, `Graphics/Settings_*` | ok. 10 kategorii w 32 px – z punktem „Standard 2.6-modern bliżej AQQ 3.0”; banery ✖ |
+| Protokoły | `0_Jabber`, `81_GG`/`GGNet_*`, `80_ICQ`, `82_AIM`, `83_MSN`, `87`–`93_Tlen*`, `134`–`187` (GTalk, FB, NK, Skype, WL), `HD_*` | znaki towarowe i martwe sieci – bez logo: znak XMPP własny, transport = ogólna „bramka” z literą sieci; GG – własny symbol w etapie 9 |
+| Pomijane ✖ | `Perks/*`, `100_Rank`, `Other/*`, `129`–`133` (serwisy), `159_Youtube`, `127_USB`, `72_Updates`, `107_UAC`, logo AQQ, `Graphics/Device*` | usługi i serwisy AQQ, których nie ma (§ „Pomijane” PLAN) |
+
+Razem ok. 65 ikon 16 px i 10 w 32 px.
+
+**Własny zestaw SVG – projekt.**
+
+- **Wykonalność**: ikony 16 px to kilka prostych kształtów (koło, kreska, prostokąt z zaokrągleniem), rysowane
+  ręcznie w kodzie SVG jak `view-*.svg`; 65 ikon to praca mechaniczna według tej tabeli – nadaje się na zlecenie
+  dla Gemini (`app/ui/`), z przeglądem na zrzucie. **Decyzja użytkownika 2026-12-07**: akcje i pulpit Ustawień
+  z gotowego zestawu **Phosphor Duotone** (MIT – zgodna z GPL-3.0; w repo tylko użyte pliki, licencja i źródło),
+  stany – własne, na wzór ikon stanów kompozycji Standard AQQ 3.0 (wzór kształtu i koloru, rysunek własny).
+  Phosphor jest jednobarwny (`currentColor`; Duotone – druga warstwa o 20% krycia), więc jako maska bierze kolor
+  ze skórki i działa z kolorystyką i `forced-colors`. Porównane i odrzucone: Papirus (GPL-3.0, ale kolory na
+  stałe), Remix Icon (własna licencja od 2026, status niejasny), kolorowe Fluent (wycofywane), Tabler / Lucide
+  (płaskie liniowe).
+- **Miejsce**: `app/ui/icons/<nazwa>.svg` (jedna ikona – jeden plik, nazwy z kontraktu skórek), wbudowane
+  w program. Rdzeń ustawia z nich domyślne `--hk-icon-*`, a `skin.icons` nadpisuje pojedyncze nazwy – skórka bez
+  ikon dostaje zestaw wbudowany zamiast kropek. Ten sam zestaw obsługuje wygląd systemowy.
+- **Styl**: siatka `viewBox="0 0 16 16"`, linia 1,5 px z zaokrąglonymi końcami, kształty wyrównane do pół
+  piksela; ostre przy 1× i 2×. Ikony akcji jednobarwne w `currentColor` (wstawiane jako `mask-image`, kolor
+  z `--hk-*` skórki) – działają na jasnych i ciemnych skórkach, z kolorystyką i w `forced-colors`. Stany –
+  kolorowe, a znaczenie niesie też kształt (dla osób nierozróżniających barw): dostępny – pełne koło, „Wolny” –
+  koło z punktem, „Oddalony” – zegar, „Nieobecny” – kreska, „Nie przeszkadzać” – minus na czerwonym, rozłączony –
+  szare koło, nieznany – znak zapytania. Kolorystyka skórki stanów nie zmienia. Wersje 32 px rysowane osobno
+  (więcej szczegółu, styl `view-*.svg`).
+- **Bezpieczeństwo**: zestaw wbudowany jest nasz. Ikony skórek to dane obce: na start `skin.icons` przyjmuje PNG
+  (jak dziś obrazki skórki); SVG – później, po walidacji w `hejka-theme` (do 16 KiB, korzeń `<svg>`, bez
+  `<script>`, `<foreignObject>`, atrybutów `on*` i odnośników poza plik). SVG jako obrazek (`url()` w CSS) i tak
+  nie wykonuje skryptów ani nie pobiera zasobów, ale walidacja nie polega na silniku okna.
+- **Test**: każda nazwa z kontraktu ma plik; każdy plik to poprawny SVG z `viewBox="0 0 16 16"` (32 px – osobna
+  lista), do 4 KiB, bez elementów zabronionych; strona „wszystkie ikony” w `tools/screenshots.sh` (1× i 2×, jasna
+  i ciemna skórka) do oceny przed commitem.
+- **Licencja**: grafika własna, GPL-3.0 jak repo, komentarz w pliku jak w `view-*.svg`; kształty przejęte
+  z `system.rs` AQQ-RS – z dopiskiem „na podstawie AQQ-RS (`crates/aqq-theme/src/system.rs`), MIT”.
 
 ## Wtyczki (wzór: host wtyczek, menedżer, `frmInstallAddon`, `frmFix`)
 

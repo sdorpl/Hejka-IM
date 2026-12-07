@@ -38,6 +38,14 @@ Oznaczenia: ✅ jest, ◐ częściowo, ☐ do zrobienia, ✖ pomijamy (powód w 
   rozpowszechniać – do Hejki nie trafiły. Skórka wbudowana rysuje wszystko w CSS (stany – kolorowe kropki,
   awatar – własny znak), ikona programu jest własna (`app/icons/src/make_icon.py`), emotki – znaki Unicode,
   dźwięki – tony syntezowane.
+- ✅ Ikony (2026-12-07): akcje (menu, pasek rozmowy, komunikaty) i pulpit Ustawień 32 px – **Phosphor Icons,
+  wersja Duotone** (MIT, https://github.com/phosphor-icons/core; do repo tylko użyte pliki SVG z licencją
+  i źródłem); stany – **własne**, rysowane na wzór ikon stanów kompozycji Standard AQQ 3.0 (kształt i kolor jako
+  wzór, bez kopiowania grafik AQQ). Odrzucone: Remix Icon (licencja niejasna od 2026), kolorowe Fluent
+  (wycofywane), Papirus (kolory wpisane na stałe – bez skórki i kolorystyki).
+- ✅ Szablony HTML w skórkach (2026-12-07; zmienia decyzję 2026-12-06): skórka może podać szablony części okien
+  jak kompozycje AQQ – własne znaczniki `{{…}}`, zdarzenia jako `data-hk-action`, bez skryptów, z walidacją
+  w `hejka-theme` (etap 5b, „Szablony HTML”). Format skórek nadal własny, bez zgodności z kompozycjami AQQ.
 - ☐ Gadu-Gadu: wersja protokołu (GG 11 / nowy protokół) i źródła opisu, decyzja przed etapem 9.
 
 ## Etap 0 – fundament ✅
@@ -271,14 +279,10 @@ ustawienia: Proxy, Bezpieczeństwo, Skróty klawiaturowe.
   działa, drugie uruchomienie z paczką otwiera drugą kopię (jedna kopia programu wymaga wtyczki
   `single-instance` – decyzja przy pakietach).
 
-## Etap 6 – pliki i obrazki ☐
-
-`frmTransfers`, `frmTransferAuth`, `frmDeliveryType` (HTTP File Upload XEP-0363, Jingle/SI), `frmPos`, awatary
-(`frmAvatar`, `frmProfileAvatar`, vCard/PEP).
 ## Etap 5b – skórki: kontrakt i funkcje kompozycji AQQ 3.0 ◐
 
 Porównanie z kompozycjami 3.0 i projekt – `docs/ANALIZA.md` § „Skórki a kompozycje AQQ 3.0” (2026-12-07). Format
-skórki zostaje: zmienne i CSS, bez szablonów HTML i skryptów. Kod AQQ-RS – tylko własny (bez części
+skórki: zmienne, CSS i – od decyzji 2026-12-07 – szablony HTML (bez skryptów). Kod AQQ-RS – tylko własny (bez części
 z dekompilacji), przeniesiony według zasad repo. Kolejność według zależności; każdy punkt = walidacja nowego pola
 w `hejka-theme`, test, opis w `docs/DODATKI.md`, zrzut okna.
 
@@ -287,10 +291,90 @@ w `hejka-theme`, test, opis w `docs/DODATKI.md`, zrzut okna.
   w `addon.json` (brak = 1, wyższa – odmowa), test „skórka wbudowana używa tylko kontraktu”, test okna „części
   kontraktu istnieją”, ostrzeżenie instalatora o częściach spoza kontraktu. Pierwszy, bo reszta dokłada do
   kontraktu.
+- ☐ **Szablony HTML** (decyzja użytkownika 2026-12-07 – zmienia ✖ z 2026-12-06; wzór: szablony kompozycji AQQ 3.0
+  – lista 8 plików, rozmowa 17 – ze znacznikami podstawianymi przez program; ANALIZA AQQ-RS § „Kompozycje:
+  podstawianie znaczników”; kod: AQQ-RS `crates/aqq-theme/src/template.rs` – podstawianie, `messages.rs` – wybór
+  szablonu dla rodzaju wiadomości i scalanie kolejnych). Projekt – `docs/ANALIZA.md` § „Szablony HTML w skórkach”.
+  - Skórka może podać szablony części okien: `skin.templates` w `addon.json` (nazwa → plik `.html` z paczki).
+    Brak szablonu – szablon wbudowany (te same pliki w programie są wzorem i częścią kontraktu).
+  - **Bez skryptów**: zdarzenia, które wzór przekazywał przez `onclick` (`window.status='CC_…'`), opisuje atrybut
+    `data-hk-action` (np. `select`, `open`, `menu`, `toggle-group`, `avatar`), obsługuje je program. CSP okien
+    (`script-src 'self'`, `style-src 'self'`) zostaje bez zmian – drugi bezpiecznik.
+  - **Własne znaczniki** `{{nazwa}}` (bez `CC_*` – nazwy wzoru nie wchodzą do formatu), wartości zawsze jako tekst
+    ze znakami ucieczki; części HTML (ikona stanu, awatar, treść z odnośnikami i emotkami) tworzy tylko program.
+  - **Walidacja w `hejka-theme`** przy instalacji i wczytaniu: dobrze zbudowany HTML z listy dozwolonych elementów
+    i atrybutów (bez `script`, `style`, `iframe`, `form`, `link`, `on*`, `style=`, `href`; `src` tylko z paczki
+    albo ze znacznika), znane znaczniki i akcje, wymagane znaczniki szablonu (np. `{{text}}` w wiadomości), limity
+    (16 KiB na szablon, głębokość 32, 512 węzłów). Błąd – odmowa instalacji z nazwą pliku i wiersza; uszkodzony
+    na dysku – szablon wbudowany i komunikat w „Dodatkach”, nie awaria okna.
+  - **Budowa DOM**: rdzeń przekazuje oknu sprawdzone drzewo szablonu (nie surowy HTML), okno tworzy węzły przez
+    `createElement` / `textContent` – bez `innerHTML` z obcych danych.
+  - Kolejność: (1) fragmenty – wiadomości rozmowy i pokoju (przychodząca, wychodząca, kolejna, stan, informacja,
+    błąd; plik – z etapem 6), archiwum, grupa i kontakt listy (zwykły i zaznaczony), karta konta, dymek,
+    podpowiedź; (2) szkielety okna listy i rozmowy z obowiązkowymi miejscami `<hk-slot name="…">` (lista,
+    pasek stanu, pole wpisywania…) – skórka zmienia układ okna, a elementy sterowane przez program zostają.
+  - Wersja kontraktu: szablony, znaczniki, akcje i miejsca w `app/ui/skin-contract.json`; skórka wzorcowa
+    dostaje przykład przebudowanej listy (np. grupy jako linie jak w AQQ7).
+  - Gotowe: testy walidacji (każdy zabroniony element i atrybut, limity, brak wymaganego znacznika, znaki
+    ucieczki w wartościach – także `{{` w treści wiadomości), test okna z szablonami skórki przykładowej i po
+    uszkodzeniu pliku, zrzuty, opis w `DODATKI.md` i `docs/ANALIZA.md`; Android – ten sam kod.
 - ☐ **Podgląd** w Ustawienia → Skórki: `skin.preview` (lista / rozmowa) z przełącznikiem, bez obrazka – podgląd
   na żywo. Wzór: AQQ-RS `app/src/settings.rs`, `app/ui/settings.js` (`th-preview`).
 - ☐ **Ikony**: `skin.icons` (najpierw stany, potem pasek rozmowy i menu) jako zmienne `--hk-icon-*` tworzone przez
-  rdzeń; bez ikony – kropka jak dziś.
+  rdzeń; bez ikony – kropka jak dziś. Analiza zasobu AQQ-RS i projekt zestawu – `docs/ANALIZA.md` § „Ikony: zasób
+  AQQ-RS i własny zestaw SVG” (2026-12-07).
+  - Zasób AQQ-RS: ok. 1260 plików graficznych w 5 kompozycjach (Standard: 215 ikon 16 px, 61 HD, 93 grafiki) – to
+    grafiki AQQ bez licencji, do Hejki nie trafiają. Własne (MIT) są tylko wektory 16×16 wyglądu systemowego
+    (`aqq-theme/src/system.rs` `icon_svg`, 30 kształtów) – punkt wyjścia, nie gotowy zestaw.
+  - Potrzeby Hejki: ok. 65 ikon 16 px (stany 8, stan pisania 5, pasek rozmowy 6, menu i okna ok. 25, komunikaty 6,
+    ramka ok. 6) i ok. 10 w 32 px (pulpit Ustawień); logo sieci, serwisy, odznaki i martwe usługi ✖.
+  - ☐ Zestaw wbudowany `app/ui/icons/` jako domyślne `--hk-icon-*`; `skin.icons` nadpisuje nazwy (decyzja
+    2026-12-07, „Otwarte decyzje”):
+    - **akcje i pulpit Ustawień** – Phosphor Duotone (MIT): wybrane pliki SVG skopiowane do `app/ui/icons/`
+      pod nazwami z kontraktu, `app/ui/icons/LICENSE-phosphor` (tekst MIT) i spis „nazwa Hejki → nazwa Phosphor”
+      w `app/ui/icons/README.md`; wstawiane jako maska (`mask-image`) w kolorze `--hk-*` skórki – warstwa tła
+      Duotone (20% krycia) zostaje półprzezroczystym odcieniem tego samego koloru; 32 px – ten sam plik, większy;
+    - **stany** – własne SVG (GPL-3.0) na wzór ikon stanów kompozycji Standard AQQ 3.0 (AQQ-RS
+      `System/Shared/Themes/Standard/Icons/` `1_Online`, `7_FreeForChat`, `3_Away`, `4_XA`, `5_DND`, `2_Offline`,
+      `34_Connected`, `35_Disconnected` i zrzuty `screenshots/aqq-orig/Standard/`): kolor i kształt jako wzór,
+      rysunek własny, bez kopiowania i obrysowywania pikseli; kolorowe, nie zmieniają się z kolorystyką;
+      siatka 16×16, ostre przy 1× i 2×.
+    Kolejność: stany → pasek rozmowy i stan pisania → menu i komunikaty → pulpit Ustawień; ramka – z punktem
+    „Własna ramka”. Dobór ikon Phosphor według tabeli w ANALIZIE może zrobić Gemini, stany – rysunek z przeglądem
+    na zrzucie obok wzoru.
+  - ☐ `skin.icons`: najpierw tylko PNG; SVG skórek – po walidacji w `hejka-theme` (bez skryptów i odnośników).
+  - Gotowe: test nazw i plików (każda nazwa kontraktu ma poprawny SVG, limity), strona wszystkich ikon w zrzutach
+    (1× / 2×, jasna i ciemna skórka), opis w `DODATKI.md`.
+- ☐ **Standard 2.6-modern bliżej AQQ 3.0** – aktualizacja skórki wbudowanej (`docs/przyklady/standard-2-6-modern/`)
+  według zrzutów kompozycji Standard AQQ 3.0.2.82 (AQQ-RS `screenshots/aqq-orig/Standard/`: `01`/`01b` lista,
+  `07`/`08` menu, `10` ustawienia, `40` rozmowa, `80` czaty, `84` pokój) zestawionych z `target/screenshots/`.
+  Tylko arkusz i własne grafiki – bez grafik i znaku wodnego AQQ; po kontrakcie, ikony – z punktem „Ikony”.
+  Różnice (2026-12-07):
+  - **tło okien**: płaski granat → granat z promienistym rozjaśnieniem od środka (gradient CSS); dolny pasek okna
+    ciemniejszy, z ikonami po bokach;
+  - **menu i pasek widoków**: tekst menu jasnoszary zamiast złotego; ikony widoków większe, wybrany widok –
+    ciemne wklęsłe pole z jasną ramką;
+  - **karta konta**: ciemny zaokrąglony pas z gradientem, nazwa pogrubiona biała, „Zasoby:” szare z podkreślonym
+    odnośnikiem;
+  - **nagłówki grup**: zaokrąglona „pigułka” z gradientem, przycisk −/+ w kwadracie po lewej, nazwa biała (nie
+    złota), licznik szary, kółko po prawej;
+  - **kontakty**: ikona stanu zamiast kropki, nazwa pogrubiona, opis pod nią mniejszy szary; zaznaczenie –
+    niebieski pas z gradientem na całą szerokość (awatar po prawej – z awatarami etapu 6);
+  - **menu podręczne**: ciemne, lekko przezroczyste, jasna ramka, ikony po lewej, cieńsze separatory;
+  - **rozmowa**: nagłówek wiadomości – awatar, pogrubiona biała nazwa, data „Dzisiaj, gg:mm:ss” niebieska po
+    prawej, treść w jaśniejszym pasie; w pokoju kolorowy pasek z lewej i nick w kolorze uczestnika, wzmianka
+    w przerywanej ramce;
+  - **zakładki i paski rozmowy**: karta aktywna jaśniejsza z ikoną stanu; pasek narzędzi – ikony z separatorami
+    zamiast napisów „Emotki / Gumka / Historia”; pasek stanu z ikoną po lewej i polami rozdzielonymi kreskami;
+  - **Ustawienia**: strona główna w dwóch kolumnach, sekcje z dużą ikoną, białym nagłówkiem z kreską pod nim
+    i szarymi odnośnikami (zamiast ramek ze złotymi tytułami); OK / Anuluj / Zastosuj większe, z ramką
+    i gradientem – tak wszystkie przyciski;
+  - **Czaty**: wiersz pokoju z ikoną, pogrubioną nazwą, liczbą osób i zieloną kropką.
+
+  Poza skórką (zachowanie – do etapów 2 i 4, nie tutaj): uczestnicy pokoju w grupach ról (Moderatorzy,
+  Uczestnicy, Goście) z ikonami, gwiazdka ulubionych przy pokoju w „Czatach”.
+  Gotowe: zrzuty `tools/screenshots.sh` obok wzoru bez różnic z listy, wariant dotykowy bez zmian,
+  `tests/examples.rs` zielony, opis w `DODATKI.md`.
 - ☐ **„Dostosuj wygląd”** (wzór `frmThemeOptions` 771×478; AQQ-RS `app/src/theme_options.rs`,
   `app/ui/theme_options.*`): przycisk „Dostosuj…” na stronie Skórki, zakładki „Ogólne” / „Aktywna skórka”, opcje
   programu `settings.appearance` (nagłówek konta, pasek stanu i lista zakładek rozmowy, efekty, animacje; awatary
@@ -305,15 +389,91 @@ w `hejka-theme`, test, opis w `docs/DODATKI.md`, zrzut okna.
   4096 px na bok i 4 Mpx, dekoder do 24 MiB; obcy albo uszkodzony plik – błąd, nie awaria). ☐ Kolory
   zmiennych i arkusza (`#rgb`…, `rgb()`), obrazki PNG arkusza przy tworzeniu `data:`, inne formaty obrazków bez
   zmian; ustawienie w `settings.appearance`, suwaki w „Dostosuj wygląd”; `skin.recolor: false` blokuje suwaki.
-- ☐ **Styl okna głównego** Normalny / Kompaktowy (menu w jednym przycisku z ikoną stanu; AQQ-RS `app/ui/app.js`
-  `showCompactMenu`). ✖ Hybrydowy – wymaga własnej ramki okna.
+- ☐ **Styl okna głównego i menu kompaktowe** (wzór: AQQ 3.0 `frmThemeOptions` „Styl okna głównego”, przycisk
+  menu kompaktowego w belce kompozycji Standard / ProStandard / AQQ7 – ANALIZA AQQ-RS § okno główne i § „Menu
+  kompaktowe i rozszerzony pasek tytułu”; kod: AQQ-RS `app/ui/app.js` `showCompactMenu`, `syncCompactIcon`).
+  - Opcja „Styl okna głównego” Normalny / Kompaktowy w „Dostosuj wygląd” → Ogólne (`settings.appearance`,
+    wartość spoza listy – domyślna; test). Na komputerze domyślnie Normalny, na Androidzie – Kompaktowy.
+  - **Kompaktowy**: pasek menu znika, jego miejsce zajmuje jeden rząd – po lewej przycisk menu z ikoną stanu
+    bieżącego konta (zmienia się razem ze stanem; napis „Menu” tylko przy szerokim przycisku), dalej przyciski
+    widoków (Kontakty, Czaty). Okno zyskuje wysokość jednego paska.
+  - **Menu kompaktowe**: łączy „Program”, „Kontakty” i „Pomoc” – zakładki u góry menu (jak Standard) albo
+    pozycje „Program” i podmenu „Kontakty” / „Pomoc” (jak ProStandard, AQQ7); wariant wybiera skórka
+    (`skin.compact_menu`: `tabs` | `submenus`, brak = `tabs`, inna wartość – odmowa instalacji). Pozycje z tych
+    samych list co pasek menu (jedno źródło, bez kopii); skróty klawiszowe działają dalej, `Alt` / `F10` na
+    komputerze otwiera menu kompaktowe.
+  - **Android**: Kompaktowy usuwa odstępstwo z etapu 5 („pasek menu zostaje na Androidzie”) – menu zostaje
+    dostępne jednym przyciskiem, a lista dostaje więcej miejsca. Menu na całą szerokość ekranu, większe pola
+    i zakładki pod palec, podmenu rozwijane w miejscu (nie obok), systemowe Wstecz zamyka podmenu, potem menu.
+    Normalny na telefonie zostaje do wyboru.
+  - Części kontraktu skórek: przycisk menu, menu kompaktowe, zakładki menu; skórka wzorcowa wystylowana według
+    belki Standard AQQ 3.0 (zrzuty AQQ-RS `screenshots/aqq-orig/Standard/01b`, `07`).
+  - Gotowe: test okna na komputerze i na emulatorze (oba warianty, przełączenie stylu bez restartu, zmiana stanu
+    zmienia ikonę przycisku), zrzuty, opis w `docs/ANALIZA.md` i `DODATKI.md`.
+  - **Hybrydowy** (po punkcie „Własna ramka okna”): pasek menu zostaje, a przycisk menu kompaktowego i przyciski
+    widoków są też w pasku tytułu ramki; bez własnej ramki (wyłączona, Android) Hybrydowy działa jak Normalny.
+    `HideAppIcon` wzoru – skórka chowa ikonę okna w pasku tytułu okna głównego arkuszem.
+- ☐ **Własna ramka okna** (decyzja użytkownika 2026-12-07 – zmienia ✖ z 2026-12-06; wzór: ramka AlphaSkins
+  w AQQ 3.0 – ANALIZA AQQ-RS § skórka okien, `EXBORDER`, przyciski ramki według `BorderStyle` / `BorderIcons`
+  z DFM; kod: AQQ-RS `app/ui/skin.js` – pasek tytułu, przeciąganie, strefy zmiany rozmiaru – oraz
+  `app/src/skin.rs` `skinned_frame`, `sync_shadow`, `platform::set_decorations`; AQQ-RS PLAN „Ramka okna ze
+  skórki”). Ramkę rysuje program w HTML/CSS – skórka ją tylko stylizuje (bez obrazów AlphaSkins i obcego HTML).
+  - Okna na komputerze bez ramki systemu (`decorations: false`); pasek tytułu z ikoną (okno główne i okna z ikoną
+    – ikona własnego stanu, rozmowa – stanu rozmówcy), tytułem i przyciskami według rodzaju okna jak w DFM
+    (okno główne – ✕; rozmowa, archiwum, konsola, szukanie – trzy przyciski; okna dialogowe – ✕ bez ikony;
+    dymki i podpowiedzi – bez ramki). Przeciąganie za pasek, dwuklik maksymalizuje, strefy zmiany rozmiaru na
+    krawędziach i w rogach (tylko okna o zmiennym rozmiarze), stan aktywny / nieaktywny.
+  - Przezroczystość i cień ramki (wzór: półprzezroczysta ramka AQQ7) – okno przezroczyste, cień w CSS, bez cienia
+    po maksymalizacji; ✖ przepuszczanie kliknięć przez cień (Tauri nie ma kształtu okna – jak w AQQ-RS).
+  - Skórka: `skin.frame` (`true` – skórka ma wystylowaną ramkę; brak – ramka systemowa), części kontraktu
+    (ramka, pasek tytułu, ikona, tytuł, przyciski min / max / zamknij, strefy rozmiaru) i stany
+    `data-hk-active`, `data-hk-maximized`; opcja „Własna ramka okien” w „Dostosuj wygląd” → Ogólne
+    (`settings.appearance`, domyślnie włączona, gdy skórka ją ma). Skórka wzorcowa – ramka wzorowana na belce
+    Standard AQQ 3.0 (ciemny gradient, przyciski w kwadratach, zrzuty AQQ-RS `screenshots/aqq-orig/Standard/`).
+  - Uprawnienia okna w `app/capabilities/` (przeciąganie, zmiana rozmiaru, minimalizacja, maksymalizacja,
+    ramka) – tylko dla okien programu; test, że okna wtyczek i podglądu ich nie dostają.
+  - Odporność: błąd ramki albo brak kompozytora (Linux bez przezroczystości) – ramka bez przezroczystości
+    i cienia, a gdy pasek tytułu się nie zbuduje – powrót do ramki systemu (okno zawsze da się przesunąć
+    i zamknąć). Przełączenie skórki lub opcji – bez restartu (`set_decorations` w działających oknach).
+  - Platformy: Linux (X11 i Wayland – przeciąganie przez `start_dragging`), Windows (zaokrąglenia i cień
+    systemu 11 – sprawdzić z przezroczystością); Android – bez zmian (okna to widoki, ramki nie ma).
+  - Gotowe: test okna – przeciąganie, zmiana rozmiaru, min / max / zamknij, przełączenie bez restartu, powrót do
+    ramki systemu; zrzuty z ramką i bez; opis w `docs/ANALIZA.md` i `DODATKI.md`.
+- ☐ **Wygląd systemowy – wyłączenie skórkowania** (wzór: AQQ-RS „Surowy wygląd systemowy” `__system` –
+  ANALIZA AQQ-RS § „Surowy wygląd systemowy i przezroczystość Fluent”; kod: AQQ-RS `crates/aqq-theme` `system`,
+  `app/src/platform.rs` `apply_fluent`, `app/tauri.windows.conf.json`). Odstępstwo od AQQ (tam bez kompozycji
+  nie było wyglądu) – dla osób, które wolą natywne okna, czytniki ekranu i duży kontrast.
+  - Opcja „Wygląd systemowy (bez skórki)” na stronie Ustawienia → Skórki (pierwsza pozycja listy) i w menu
+    Program; `settings.appearance` (osobno od wybranej skórki – po wyłączeniu wraca poprzednia). Zmiana od razu we
+    wszystkich oknach, bez restartu.
+  - Działanie: żadnego arkusza skórki ani palety `--hk-*` programu; zostaje tylko arkusz układu (położenie części
+    okien) i minimalny arkusz systemowy – barwy i czcionka systemu (`color-scheme: light dark`, kolory systemowe
+    CSS `Canvas`, `ButtonFace`, `Highlight`…), natywne kontrolki, jasny / ciemny motyw według systemu,
+    `forced-colors` (duży kontrast Windows) bez poprawek. Ramka okna zawsze systemowa (własna ramka, styl
+    Hybrydowy, kolorystyka, opcje skórki – nieczynne i wyszarzone). Ikony stanów – wbudowany zestaw SVG zamiast
+    ikon skórki. Warunek: arkusze okien rozdzielone na układ i wygląd (część kontraktu skórek).
+  - **Windows – Fluent**: wybór „Przezroczystość okien” Brak / Mica / Acrylic / Mica Alt (`settings.appearance`,
+    wartość spoza listy – Brak; test), tylko przy wyglądzie systemowym. Okna z przezroczystym tłem WebView2
+    i efektem systemu (`set_effects`), panele półprzezroczyste w CSS (`data-hk-fluent`). Mica i Mica Alt wymagają
+    Windows 11 – na Windows 10 pozycje wyłączone, a zapisana wartość działa jak Acrylic albo Brak; efekt, który
+    się nie ustawi – okno bez przezroczystości, bez błędu dla użytkownika. Na innych systemach opcji nie ma.
+  - Android: wygląd systemowy według jasnego / ciemnego motywu telefonu (kolory systemowe CSS), bez Fluent.
+  - Gotowe: testy ustawień (wartości spoza listy), test okna – przełączanie skórka ↔ systemowy we wszystkich
+    oknach, zrzuty jasny i ciemny na Linuksie; Fluent sprawdzony na Windows 11 (Mica, Acrylic, Mica Alt)
+    i Windows 10 (Acrylic); opis w `docs/ANALIZA.md`, `DODATKI.md` (co skórka traci przy wyglądzie systemowym)
+    i README (platformy).
 - ☐ **Polecane zestawy**: `skin.suggests` (emotki, dźwięki) – pytanie przy włączeniu skórki.
 - ☐ **Ekran powitalny** (opcjonalnie): `skin.splash` i opcja „Pokazuj ekran powitalny”. Wzór: AQQ-RS
   `app/src/theme_options.rs` (`SplashView`, `open_splash`).
-- ✖ Szablony HTML i skrypty w skórkach, własne ramki okien (AlphaSkins), zgodność z kompozycjami AQQ – decyzja
-  2026-12-06 i zasada „dane z zewnątrz są obce”; ramki obrazkowe dymków i poświata – `border-image` w arkuszu
+- ✖ Skrypty w skórkach (szablony HTML – tak, od 2026-12-07, punkt wyżej), ramki z obrazów AlphaSkins (ramkę
+  rysuje program, skórka – CSS), zgodność z kompozycjami AQQ – decyzja 2026-12-06 i zasada „dane z zewnątrz są
+  obce”; ramki obrazkowe dymków i poświata – `border-image` w arkuszu
   (przykład w skórce wzorcowej).
 
+## Etap 6 – pliki i obrazki ☐
+
+`frmTransfers`, `frmTransferAuth`, `frmDeliveryType` (HTTP File Upload XEP-0363, Jingle/SI), `frmPos`, awatary
+(`frmAvatar`, `frmProfileAvatar`, vCard/PEP).
 
 ## Etap 7 – wiele kont, import/eksport, odnośniki ✅
 
@@ -433,6 +593,8 @@ Jeden kod z komputerami; różnice okien w `app/src/platform.rs`, opis budowy i 
 - ✅ Układ pozostałych okien na wąskim ekranie (sprawdzone na emulatorze: konfiguracja pokoju z powiązaniami,
   wyszukiwanie, transporty, przeglądarka usług): panele jeden pod drugim, zawijana stopka, podmenu paska menu pod
   pozycją nadrzędną (obok wychodziło poza ekran).
+- ☐ Menu kompaktowe jako domyślny styl okna głównego na telefonie (zamiast paska menu) – etap 5b „Styl okna
+  głównego i menu kompaktowe”.
 - ✅ Eksport kontaktów do miejsc bez ścieżki: dokument `content://` z okna „Zapisz jako” zapisuje system
   (`writeContent` w `ConnectionPlugin.kt`; adres i rozmiar sprawdza rdzeń).
 - ◐ Sprawdzenie na prawdziwym telefonie i z serwerem z TLS (urzędy certyfikacji systemu) – 2026-12-07 z serwerem
