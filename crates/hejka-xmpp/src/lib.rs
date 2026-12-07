@@ -7,6 +7,7 @@
 
 mod connect;
 pub mod console;
+pub mod dns;
 mod session;
 #[cfg(feature = "testserver")]
 pub mod testserver;

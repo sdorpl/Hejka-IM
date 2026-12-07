@@ -276,6 +276,10 @@ decyzje własne, okno po oknie. Stan funkcji – `docs/PLAN.md`.
 - Działanie w tle: dopóki konto łączy się albo jest połączone, stałe ciche powiadomienie „Połączono” trzyma
   program przy życiu; przy pierwszym połączeniu system pyta o wyjątek od oszczędzania baterii, później przycisk
   w Ustawienia → Ogólne → „Działanie w tle” (stan odświeżany po powrocie do programu).
+- DNS: serwer konta bez podanego adresu szukany jak na komputerze – rekordy SRV (`_xmpp-client`, `_xmpps-client`)
+  przez serwery DNS systemu. Gdy program nie może ich odczytać (brak kontekstu Androida), łączy się z domeną konta
+  na porcie domyślnym (bez SRV), a przyczyna nieudanej próby mówi o tym i podpowiada adres serwera w ustawieniach
+  konta.
 - Dotyk: dotknięcie kontaktu otwiera rozmowę (na komputerze – zaznacza), przytrzymanie otwiera menu kontaktu;
   podwójne dotknięcie działa tam, gdzie na komputerze podwójne kliknięcie. Menu bez skrótów klawiszowych,
   w ustawieniach bez opcji zasobnika.

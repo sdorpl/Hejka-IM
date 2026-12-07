@@ -75,7 +75,8 @@ pub struct CertInfo {
 #[derive(Clone)]
 pub(crate) struct TlsServerConnector {
     pub dns: DnsConfig,
-    /// Cel dla serwera pośredniczącego (bez DNS SRV – nazwę rozwiązuje pośrednik).
+    /// Cel bez DNS SRV: dla serwera pośredniczącego (nazwę rozwiązuje pośrednik) i dla drogi
+    /// zapasowej, gdy DNS systemu jest niedostępny (`dns.rs`).
     pub target: (String, u16),
     pub direct: bool,
     pub proxy: Option<Proxy>,
@@ -108,7 +109,12 @@ impl TlsServerConnector {
                 ))
             })?
             .map_err(Error::Io),
-            None => self.dns.resolve().await,
+            None => match crate::dns::settled(crate::dns::PENDING_WAIT).await {
+                crate::dns::Mode::System => self.dns.resolve().await,
+                _ => crate::dns::connect_without_srv(&self.target.0, self.target.1)
+                    .await
+                    .map_err(Error::Io),
+            },
         }
     }
 

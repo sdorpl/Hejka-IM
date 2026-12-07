@@ -1610,6 +1610,7 @@ dependencies = [
  "hejka-core",
  "hejka-theme",
  "hejka-xmpp",
+ "ndk-context",
  "serde",
  "serde_json",
  "tauri",

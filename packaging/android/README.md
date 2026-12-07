@@ -15,6 +15,12 @@ Co w kodzie jest pod Androida:
 - `app/src/platform.rs`: okna jako widoki (niżej), usługa połączenia w tle, powiadomienia, wyjątek od
   oszczędzania baterii i `SSL_CERT_DIR=/system/etc/security/cacerts`, żeby TLS do serwera XMPP (rustls +
   `rustls-native-certs`) znał urzędy certyfikacji Androida. Zasobnik (`tray.rs`) na Androidzie nic nie robi.
+- DNS: `hickory-resolver` (rekordy SRV w `tokio-xmpp`) pyta system o serwery DNS przez kontekst Androida
+  z `ndk-context` (MIT OR Apache-2.0, <https://github.com/rust-windowing/android-ndk-rs>; zależność tylko dla
+  `target_os = "android"`). Tauri 2.11 / `tao` 0.35 go nie ustawia – robi to `platform::init_dns` przy starcie
+  (JavaVM i aktywność z `tao`, kontekst aplikacji przez `jni` z Tauri, raz na proces). W logcat
+  (`RustStdoutStderr`): „hejka: DNS systemu (SRV) dostępny” albo „…niedostępny (przyczyna) – połączenia bez
+  rekordów SRV” – wtedy połączenie idzie do domeny konta na port domyślny (`hejka_xmpp::dns`).
 - `packaging/android/*.kt` (kopiuje skrypt): `MainActivity` (odstęp od pasków i klawiatury, Wstecz, usługa,
   bateria), `ConnectionService` (usługa pierwszoplanowa), `ConnectionPlugin` (plugin `hejka-connection` wołany
   tylko z rdzenia); wpis usługi – `manifest-service.xml.in`.
@@ -149,7 +155,12 @@ printf '%s' '{"passwords": {"1": "jan"}}' \
 python3 -I tools/xmpp-peer.py 15299 ola ola hejka.test --message jan@hejka.test "Wiadomość" 20 --stay 60
 adb shell dumpsys activity services pl.hejka.im | grep isForeground          # usługa
 adb shell dumpsys activity processes pl.hejka.im | grep isFrozen             # proces w tle
+adb logcat -d | grep 'hejka: DNS'                                            # kontekst DNS (SRV)
 ```
+
+DNS (SRV) bez logowania na prawdziwe konto: konto z wymyślonym JID w domenie z rekordami SRV, która sama nie ma
+portów XMPP (np. `jix.im` → `xmpp.jix.im`), bez pola „Serwer” – odrzucenie hasła oznacza, że SRV odczytano,
+a TCP i TLS się udały.
 
 Emulator: AVD `medium_phone` (Android 16, x86_64) –
 `ANDROID_SDK_ROOT=~/Android/Sdk emulator -avd medium_phone -no-window -gpu swiftshader_indirect`, potem

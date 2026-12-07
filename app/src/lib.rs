@@ -86,6 +86,7 @@ pub fn run() {
             app.manage(links::Links::default());
             app.manage(platform::Views::default());
             platform::ask_notifications(app.handle());
+            platform::init_dns();
             app.manage(impexp::Tasks::default());
 
             if let Some(win) = app.get_webview_window("main") {

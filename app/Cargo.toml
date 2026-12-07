@@ -43,6 +43,12 @@ tauri-plugin-notification = "2"
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-single-instance = "2"
 
+# Kontekst Androida (JavaVM + Context) dla `hickory-resolver` – odczyt serwerów DNS systemu (rekordy SRV);
+# Tauri 2.11 / tao 0.35 go nie ustawia. MIT OR Apache-2.0, https://github.com/rust-windowing/android-ndk-rs
+# (decyzja użytkownika 2026-12-07).
+[target.'cfg(target_os = "android")'.dependencies]
+ndk-context = "0.1.1"
+
 [dev-dependencies]
 hejka-xmpp = { path = "../crates/hejka-xmpp", features = ["testserver"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }

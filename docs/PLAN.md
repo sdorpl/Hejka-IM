@@ -350,13 +350,17 @@ Jeden kod z komputerami; różnice okien w `app/src/platform.rs`, opis budowy i 
   wydanie 0.1.0): konto dodane w programie, ale **bez podanego serwera się nie łączy** (punkt niżej); z adresem IP
   w polu „Serwer” – STARTTLS z certyfikatem `jix.im` sprawdzonym na urzędach systemu Androida, lista, rozmowa,
   usługa pierwszoplanowa (proces niezamrożony w tle), powiadomienie o wiadomości z drugiego zasobu konta, gdy
-  program jest w tle – działa. Hasło tylko w `secrets.json` (0600), nie w logach ani logcat. Prawdziwy telefon –
-  jeszcze nie.
-- ☐ DNS na Androidzie: `hickory-resolver` czyta serwery DNS przez kontekst Androida (`ndk-context`), którego
-  Tauri 2.11 (`tao` 0.35) nie ustawia – odczyt SRV i nazw kończy się paniką, konto ponawia próby z „Błąd
-  wewnętrzny połączenia” (255be12; wcześniej rozłączało się bez słowa). Naprawa wymaga decyzji o zależności:
-  `ndk-context` wprost (ustawienie kontekstu przy starcie) albo Tauri ≥ 2.12 (`tao` ≥ 0.37 ustawia go sam)
-  razem z wtyczkami i gtk 0.19. Do tego czasu – adres serwera w ustawieniach konta.
+  program jest w tle – działa. Hasło tylko w `secrets.json` (0600), nie w logach ani logcat. Po naprawie DNS
+  (punkt niżej) emulator bez adresu serwera: konta z wymyślonym JID w `jix.im` (STARTTLS i TLS od początku)
+  dochodzą do odrzucenia hasła – rekordy SRV odczytane (sama domena `jix.im` nie ma portów XMPP). Prawdziwy
+  telefon – jeszcze nie.
+- ✅ DNS na Androidzie: `hickory-resolver` czyta serwery DNS przez kontekst Androida (`ndk-context`), którego
+  Tauri 2.11 (`tao` 0.35) nie ustawia (wcześniej panika, 255be12). Program ustawia go raz przy starcie
+  (`platform::init_dns`: JavaVM i aktywność z `tao`, globalna referencja do kontekstu aplikacji przez `jni`
+  z Tauri; `ndk-context` 0.1.1 – decyzja użytkownika 2026-12-07). Do ustawienia próba połączenia czeka do 5 s;
+  gdy się nie uda – droga zapasowa bez SRV (`hejka_xmpp::dns`: domena konta albo podany serwer, adres z funkcji
+  systemu `getaddrinfo`) i przyczyna z podpowiedzią w stanie konta. Hosty `localhost` w trybie bez szyfrowania –
+  jako 127.0.0.1, bez resolvera.
 
 ## Pomijane ✖
 

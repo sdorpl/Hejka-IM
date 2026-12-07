@@ -216,6 +216,114 @@ pub fn init_process() {
         // SAFETY: wywołane jako pierwsze w `run()`, zanim program uruchomi inne wątki.
         unsafe { std::env::set_var("SSL_CERT_DIR", "/system/etc/security/cacerts") };
     }
+    // Odczyt DNS systemu czeka na kontekst Androida ([`init_dns`]).
+    #[cfg(target_os = "android")]
+    hejka_xmpp::dns::set_mode(hejka_xmpp::dns::Mode::Pending);
+}
+
+/// Android: kontekst dla `hickory-resolver` (serwery DNS systemu → rekordy SRV) – w osobnym wątku,
+/// bo aktywność może jeszcze nie istnieć. Udane ustawienie włącza odczyt SRV; nieudane – drogę
+/// zapasową bez SRV (`hejka_xmpp::dns`) i wpis w logu. Na komputerach nic nie robi.
+pub fn init_dns() {
+    #[cfg(target_os = "android")]
+    std::thread::spawn(|| {
+        use hejka_xmpp::dns::{Mode, set_mode};
+        let mut last = String::new();
+        // Do ~10 s na utworzenie aktywności (tao zapisuje jej kontekst w `onActivityCreate`).
+        for _ in 0..50 {
+            match std::panic::catch_unwind(android_dns::init) {
+                Ok(Ok(())) => {
+                    set_mode(Mode::System);
+                    eprintln!("hejka: DNS systemu (SRV) dostępny");
+                    return;
+                }
+                Ok(Err(android_dns::Error::NoActivity)) => {
+                    last = "brak aktywności".to_owned();
+                }
+                Ok(Err(android_dns::Error::Failed(e))) => {
+                    last = e;
+                    break;
+                }
+                Err(_) => {
+                    last = "panika przy ustawianiu kontekstu".to_owned();
+                    break;
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
+        set_mode(Mode::Fallback);
+        eprintln!("hejka: DNS systemu niedostępny ({last}) – połączenia bez rekordów SRV");
+    });
+}
+
+/// Ustawienie kontekstu Androida (`ndk-context`) raz na proces: JavaVM i globalna referencja do
+/// kontekstu **aplikacji** (żyje tyle co proces – aktywność może zostać zamknięta, gdy usługa
+/// połączenia trzyma proces). JavaVM i aktywność daje `tao` (Tauri), JNI – jego `jni`; bez nowych
+/// zależności poza `ndk-context`.
+#[cfg(target_os = "android")]
+mod android_dns {
+    use std::sync::Mutex;
+
+    use tauri::tao::platform::android::prelude::{jni, main_android_context};
+
+    pub enum Error {
+        /// Aktywność jeszcze nie powstała – można spróbować później.
+        NoActivity,
+        Failed(String),
+    }
+
+    /// `true` – kontekst ustawiony (`initialize_android_context` panikuje przy drugim wywołaniu).
+    static DONE: Mutex<bool> = Mutex::new(false);
+
+    pub fn init() -> Result<(), Error> {
+        let mut done = DONE.lock().unwrap_or_else(|p| p.into_inner());
+        if *done {
+            return Ok(());
+        }
+        let ctx = main_android_context().ok_or(Error::NoActivity)?;
+        if ctx.java_vm.is_null() || ctx.context_jobject.is_null() {
+            return Err(Error::NoActivity);
+        }
+        let failed = |what: &str, e: jni::errors::Error| Error::Failed(format!("{what}: {e}"));
+        // SAFETY: wskaźnik JavaVM procesu z `tao` (ważny do końca procesu).
+        let vm = unsafe { jni::JavaVM::from_raw(ctx.java_vm.cast()) }
+            .map_err(|e| failed("JavaVM", e))?;
+        let mut env = vm
+            .attach_current_thread()
+            .map_err(|e| failed("wątek JNI", e))?;
+        // SAFETY: globalna referencja aktywności trzymana przez `tao`/`wry`; tylko pożyczona
+        // (`JObject` nie zwalnia referencji przy porzuceniu).
+        let activity = unsafe { jni::objects::JObject::from_raw(ctx.context_jobject.cast()) };
+        let app_ctx = env
+            .call_method(
+                &activity,
+                "getApplicationContext",
+                "()Landroid/content/Context;",
+                &[],
+            )
+            .and_then(|v| v.l());
+        let app_ctx = match app_ctx {
+            Ok(o) if !o.is_null() => o,
+            Ok(_) => return Err(Error::Failed("brak kontekstu aplikacji".to_owned())),
+            Err(e) => {
+                if env.exception_check().unwrap_or(false) {
+                    let _ = env.exception_clear();
+                }
+                return Err(failed("getApplicationContext", e));
+            }
+        };
+        let global = env
+            .new_global_ref(app_ctx)
+            .map_err(|e| failed("referencja kontekstu", e))?;
+        let raw = global.as_obj().as_raw();
+        // Referencja na cały czas życia procesu – `ndk-context` trzyma surowy wskaźnik.
+        std::mem::forget(global);
+        // SAFETY: ważne wskaźniki (JavaVM procesu, globalna referencja powyżej); jednokrotnie –
+        // pilnuje `DONE` pod blokadą; nikt inny w procesie go nie ustawia (tao 0.35 tego nie robi).
+        unsafe { ndk_context::initialize_android_context(ctx.java_vm, raw.cast()) };
+        *done = true;
+        Ok(())
+    }
 }
 
 /// Android: pytanie o zgodę na powiadomienia (Android 13+) przy starcie, gdy program jest na ekranie –

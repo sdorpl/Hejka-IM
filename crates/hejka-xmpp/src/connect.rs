@@ -108,9 +108,14 @@ pub(crate) fn stanza_stream(cfg: &Config) -> Result<Link, ConfigError> {
             reconnector(tls(true), jid, password, timeouts, tx, untrusted.clone()),
             QUEUE_DEPTH,
         ),
-        // Tylko serwer na tym komputerze – bez pośrednika.
+        // Tylko serwer na tym komputerze – bez pośrednika; `localhost` jako adres – bez resolvera (na Androidzie może być jeszcze niedostępny).
         Security::PlainLocal => {
-            let c = TcpServerConnector::from(dns(false));
+            let c = TcpServerConnector::from(match &cfg.server {
+                Server::Host { host, port } if host == "localhost" => {
+                    DnsConfig::addr(&format!("127.0.0.1:{port}"))
+                }
+                _ => dns(false),
+            });
             StanzaStream::new(
                 reconnector(c, jid, password, timeouts, tx, untrusted.clone()),
                 QUEUE_DEPTH,
@@ -167,7 +172,7 @@ fn reconnector<C: ServerConnector>(
                             let _ = status.send(Status::Untrusted(Box::new(info)));
                             return; // decyzja użytkownika – bez ponawiania
                         }
-                        describe(&e)
+                        with_dns_hint(describe(&e), crate::dns::mode())
                     }
                 };
                 if slot.is_closed() {
@@ -245,6 +250,17 @@ fn describe_auth(e: &tokio_xmpp::error::AuthError) -> String {
     }
 }
 
+/// Przy drodze zapasowej DNS (bez SRV) przyczyna mówi, skąd wziął się adres i co można zrobić.
+fn with_dns_hint(reason: String, mode: crate::dns::Mode) -> String {
+    if mode == crate::dns::Mode::System || reason.contains("SRV") {
+        return reason;
+    }
+    format!(
+        "{reason} (DNS systemu niedostępny – połączenie bez rekordów SRV; \
+         adres serwera można podać w ustawieniach konta)"
+    )
+}
+
 fn describe(e: &XError) -> String {
     match e {
         XError::Io(io) => match io.kind() {
@@ -260,6 +276,16 @@ fn describe(e: &XError) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fallback_reason_says_srv_was_skipped() {
+        use crate::dns::Mode;
+        let r = with_dns_hint("Serwer odrzucił połączenie".into(), Mode::Fallback);
+        assert!(r.starts_with("Serwer odrzucił połączenie (DNS"), "{r}");
+        assert_eq!(with_dns_hint("x".into(), Mode::System), "x");
+        let srv = "nie znaleziono adresu a.b (bez odczytu SRV)".to_owned();
+        assert_eq!(with_dns_hint(srv.clone(), Mode::Fallback), srv);
+    }
 
     #[tokio::test]
     async fn panic_in_attempt_becomes_retry_reason() {
