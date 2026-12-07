@@ -471,9 +471,39 @@ w `hejka-theme`, test, opis w `docs/DODATKI.md`, zrzut okna.
     22621, Acrylic od 17763), zapisany efekt, którego system nie ma – najbliższy słabszy (test), okna
     z przezroczystym tłem tylko na Windows (`tauri.windows.conf.json`, `transparent` w `platform::open`);
     kompilacja na Windows sprawdzona (`cargo xwin clippy`). ✅ Test okna – `tools/screenshots.sh` (zrzuty 80–84:
-    menu, jasny, Ustawienia → Skórki, ciemny – motyw z ustawień GTK, bez portalu pulpitu; powrót do skórki). ☐ Fluent na prawdziwym
-    Windows 11 i 10, ☐ ikony stanów z wbudowanego zestawu SVG (z punktem „Ikony”), ☐ wyszarzenie opcji skórki
-    (kolorystyka, styl okna, własna ramka) – z tymi punktami.
+    menu, jasny, Ustawienia → Skórki, ciemny – motyw z ustawień GTK, bez portalu pulpitu; powrót do skórki).
+    ◐ Fluent na prawdziwym Windows 11 – Mica i Acrylic, jasny i ciemny, przełączanie bez restartu działa (zrzuty
+    użytkownika 2026-12-07); ☐ Mica Alt, ☐ Windows 10. ☐ Ikony stanów z wbudowanego zestawu SVG (z punktem
+    „Ikony”), ☐ wyszarzenie opcji skórki (kolorystyka, styl okna, własna ramka) – z tymi punktami.
+- ☐ **Poprawki po teście na Windows 11** (zrzuty użytkownika 2026-12-07, wydanie 0.2.1, wygląd systemowy; usterki
+  widoczne niezależnie od wyglądu – etap w nawiasie):
+  - ☐ Fluent, jasny Acrylic: licznik grupy „(0/1)” w nagłówku „Kontakty” nieczytelny (`.group-count` w kolorze
+    `--hk-accent-muted` na szarym pasku `--hk-group-*`) – w `system.css` kolor licznika z `CanvasText`/`GrayText`;
+    przejrzeć zrzutem pozostałe barwy „przygaszone” na tle półprzezroczystym (jasny Acrylic i Mica).
+  - Bez poprawki (zachowanie systemu): okno nieaktywne traci Acrylic i dostaje jednolite tło, Mica przygasa –
+    tak robi Windows 11; opisać w `docs/ANALIZA.md` § wyglądu systemowego.
+  - ☐ (etap 1) Pasek kart okna rozmowy przy wielu kartach: ostatnia karta ucięta („n…”), karta aktywna może być
+    poza widokiem, a pasek przewija się tylko niewidocznym suwakiem (`#tab-strip` `scrollbar-width: none`). Karty
+    zwężają się do najmniejszej szerokości (`min-width: 0` na `.tab` i `.tab-name`, nazwa z wielokropkiem), aktywna
+    przewijana do widoku, kółko myszy przewija pasek; lista kart (`#tab-list`) zostaje. Zachowanie paska – sprawdzić
+    z § okna rozmowy w ANALIZIE AQQ-RS (wzór `frmSend`) przed zmianą.
+  - ☐ (etap 1) Własny JID na liście kontaktów („JA”) zawsze niedostępny, licznik grupy 0/1: obecność własnego
+    konta idzie tylko do `Event::OwnResource` (`hejka-xmpp` `session.rs`, gałąź `own`), `Event::Presence` dla
+    własnego JID nie powstaje. Kontakt z własnym JID pokazuje stan najlepszego połączenia konta (z bieżącym);
+    test na serwerze testowym.
+  - ☐ (etap 7) Rozmowa z „Hejka-Win (moje połączenie)”: każda wysłana wiadomość wraca jako przychodząca w tej
+    samej sekundzie (okno rozmowy i Historia: „Ja – elo” i „…/Hejka-Win – elo”), a „Zasoby: 1 połączenie”
+    wskazuje, że to może być bieżące połączenie, choć sesja pomija zasób równy związanemu (`self.resource`).
+    Sprawdzić konsolą XML na Windows (związany zasób a zasób z obecności, czy nie działała druga kopia programu
+    albo „duch” poprzedniej sesji); jeśli to własne połączenie – poprawić porównanie i nie pokazywać go w Zasobach.
+  - ☐ (etap 2) Historia: rozmówca w spisie i w nagłówkach wiadomości jako surowy JID z zasobem
+    („sdorpl@jix.im/Hejka-Win”), a w oknie rozmowy jako „Hejka-Win (moje połączenie)” – ta sama nazwa w obu
+    miejscach (nazwa z listy kontaktów albo opis połączenia, JID w podpowiedzi).
+  - ☐ (etap 2) Pokój z hasłem: dołączenie z listy pokoi kończy się paskiem błędu „Pokój wymaga hasła albo hasło jest
+    nieprawidłowe: A password is required to enter this room”. Przy `not-authorized` (osobny rodzaj błędu
+    w `Event::RoomError`, nie tekst) otworzyć okno „Dołącz do pokoju” z pokojem i pseudonimem, kursor w polu
+    hasła – w AQQ hasło wpisuje się w oknie dołączania (`TfrmChatJoin`: „Wpisz hasło, jeżeli jest wymagane”);
+    tekst serwera tylko w podpowiedzi. Test: serwer testowy (`testserver/muc.rs` zwraca już `NotAuthorized`).
 - ☐ **Polecane zestawy**: `skin.suggests` (emotki, dźwięki) – pytanie przy włączeniu skórki.
 - ☐ **Ekran powitalny** (opcjonalnie): `skin.splash` i opcja „Pokazuj ekran powitalny”. Wzór: AQQ-RS
   `app/src/theme_options.rs` (`SplashView`, `open_splash`).
