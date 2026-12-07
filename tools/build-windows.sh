@@ -1,7 +1,8 @@
 #!/bin/sh
 # Budowa dla Windows x86_64 na Linuksie (kompilacja skrośna, bez Windows i bez Visual Studio):
 #   1. wymagania: cel Rust x86_64-pc-windows-msvc, cargo-xwin (pobiera nagłówki i biblioteki MSVC/SDK
-#      do ~/.cache/cargo-xwin), clang-cl, lld-link, llvm-ar / llvm-lib (LLVM; katalog LLVM dokładany do PATH),
+#      do ~/.cache/cargo-xwin i sam dokłada clang-cl i lld-link), clang i llvm-ar z LLVM (katalog LLVM
+#      dokładany do PATH – llvm-ar bywa w /usr/bin tylko z numerem wersji),
 #   2. budowa wydania hejka-im.exe (WebView2Loader wkompilowany – jeden plik),
 #   3. archiwum target/dist/hejka-im-<wersja>-windows-x86_64.zip (program, LICENSE, CZYTAJ.txt).
 #
@@ -28,8 +29,7 @@ for d in /usr/lib/llvm-*/bin; do
 done
 export PATH
 need cargo-xwin "cargo install cargo-xwin --locked"
-need clang-cl "pakiet clang"
-need lld-link "pakiet lld"
+need clang "pakiet clang"
 need llvm-ar "pakiet llvm"
 need zip "pakiet zip"
 rustup target list --installed | grep -qx "$target" || rustup target add "$target"

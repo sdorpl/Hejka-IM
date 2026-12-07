@@ -28,8 +28,8 @@ Wynik w `target/dist/`: `hejka-im_<wersja>_amd64.deb`, archiwum `hejka-im-<wersj
 i `Hejka-IM_<wersja>_amd64.AppImage` (AppImage wymaga `tauri-cli`; przy pierwszej budowie pakowacz pobiera
 `linuxdeploy`). `--install` kopiuje program, wpis menu i ikonę do `~/.local` (bez sudo).
 
-Windows x86_64 – kompilacja skrośna na Linuksie: `tools/build-windows.sh` (`cargo-xwin`, LLVM: `clang-cl`,
-`lld-link`, `llvm-ar`); wynik `target/dist/hejka-im-<wersja>-windows-x86_64.zip` z jednym `hejka-im.exe` bez
+Windows x86_64 – kompilacja skrośna na Linuksie: `tools/build-windows.sh` (`cargo-xwin`, LLVM: `clang`,
+`llvm-ar`); wynik `target/dist/hejka-im-<wersja>-windows-x86_64.zip` z jednym `hejka-im.exe` bez
 instalatora (wymaga WebView2 Runtime, obecnego w Windows 10 i 11). Na Windows w wyglądzie systemowym okna mogą mieć
 przezroczystość Fluent (Mica, Acrylic, Mica Alt).
 

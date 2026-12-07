@@ -603,7 +603,10 @@ Jeden kod z komputerami; różnice okien w `app/src/platform.rs`, opis budowy i 
 - ◐ Wydanie 0.2.1 (2026-12-07, etap 5b – wygląd systemowy): jeden APK release dla ARM i x86 (`arm64-v8a`,
   `armeabi-v7a`, `x86_64`, `x86`), ten sam klucz, `versionCode` 2001; razem z nim Windows x86_64 (`.exe`
   w `.zip`, kompilacja skrośna `tools/build-windows.sh`) i AppImage x86_64. Na Androidzie wygląd systemowy idzie
-  za jasnym / ciemnym motywem telefonu (kolory systemowe CSS), bez Fluent.
+  za jasnym / ciemnym motywem telefonu (kolory systemowe CSS), bez Fluent. Zbudowane i sprawdzone narzędziami:
+  APK – `versionName` 0.2.1, cztery architektury, podpis zweryfikowany (`apksigner`; certyfikat SHA-256
+  `b04dbab1…36b04ea`); `.exe` – PE32+ x86-64 (GUI); AppImage i `.deb` – `tools/build-linux.sh` z testem okna.
+  Nieuruchomione na telefonie ani na Windows (Fluent – punkt etapu 5b).
 - ✅ Dotknięcie powiadomienia o wiadomości otwiera rozmowę: identyfikator powiadomienia wraca z intencji
   (`ConnectionPlugin.kt`) kanałem do rdzenia, który zna rozmowę tylko dla własnych powiadomień (32 ostatnie).
 - ✅ Układ pozostałych okien na wąskim ekranie (sprawdzone na emulatorze: konfiguracja pokoju z powiązaniami,
