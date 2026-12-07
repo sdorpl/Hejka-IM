@@ -1,0 +1,1585 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      const saved = localStorage.getItem("hejka-docs-scheme");
+      if (saved === "light" || saved === "dark") {
+        document.querySelector('meta[name="color-scheme"]').content = saved;
+      }
+    } catch {}
+  </script>
+  <title>Hejka IM – Dokumentacja dla twórców skórek i wtyczek</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: light-dark(#f6f8fb, #0b131e);
+      --bg-elevated: light-dark(#ffffff, #111c2b);
+      --bg-subtle: light-dark(#edf2f7, #162436);
+      --bg-code: light-dark(#f1f5f9, #080f18);
+      --border: light-dark(#d6e0eb, #22354d);
+      --border-strong: light-dark(#b7c7d8, #324b6b);
+      --fg: light-dark(#14202e, #e6edf5);
+      --fg-muted: light-dark(#495b6e, #9db0c4);
+      --fg-dim: light-dark(#6c7e90, #768a9e);
+      --accent: light-dark(#0f6cbd, #4fd1c5);
+      --accent-soft: light-dark(rgba(15, 108, 189, 0.10), rgba(79, 209, 197, 0.14));
+      --accent-fg: light-dark(#ffffff, #07131a);
+      --warn-bg: light-dark(#fff6e0, rgba(245, 158, 11, 0.12));
+      --warn-border: light-dark(#e5b64d, rgba(245, 158, 11, 0.4));
+      --danger-bg: light-dark(#fdecec, rgba(239, 68, 68, 0.12));
+      --danger-border: light-dark(#e58b8b, rgba(239, 68, 68, 0.4));
+      --ok-bg: light-dark(#e7f7ef, rgba(34, 197, 94, 0.12));
+      --ok-border: light-dark(#67c294, rgba(34, 197, 94, 0.4));
+      --shadow: light-dark(0 1px 3px rgba(15, 23, 42, 0.06), 0 2px 8px rgba(0, 0, 0, 0.35));
+      --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+      --font-mono: ui-monospace, "Cascadia Code", "JetBrains Mono", "Fira Code", Menlo, Consolas, monospace;
+      --radius: 10px;
+      --header-h: 58px;
+      --sidebar-w: 270px;
+    }
+
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) {
+      color-scheme: dark;
+    }
+    :root:has(> head > meta[name="color-scheme"][content="light"]) {
+      color-scheme: light;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      scroll-padding-top: calc(var(--header-h) + 20px);
+    }
+
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      font-size: 15px;
+      line-height: 1.65;
+      color: var(--fg);
+      background: var(--bg);
+    }
+
+    a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+    a:hover {
+      text-decoration: underline;
+    }
+
+    code, pre, kbd {
+      font-family: var(--font-mono);
+      font-size: 0.88em;
+    }
+
+    :not(pre) > code {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 0.12em 0.4em;
+      word-break: break-word;
+    }
+
+    kbd {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      border-bottom-width: 2px;
+      border-radius: 5px;
+      padding: 0.1em 0.4em;
+      font-size: 0.82em;
+    }
+
+    /* Header */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      height: var(--header-h);
+      background: var(--bg-elevated);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 0 20px;
+      box-shadow: var(--shadow);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 16px;
+      color: var(--fg);
+    }
+
+    .brand-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: var(--accent);
+      color: var(--accent-fg);
+      font-weight: 800;
+      font-size: 14px;
+    }
+
+    .brand-sub {
+      font-weight: 500;
+      color: var(--fg-muted);
+      font-size: 13px;
+      border-left: 1px solid var(--border);
+      padding-left: 10px;
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-elevated);
+      color: var(--fg);
+      font: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .btn:hover {
+      background: var(--bg-subtle);
+    }
+    .btn:focus-visible, a:focus-visible, input:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .menu-toggle {
+      display: none;
+    }
+
+    /* Layout */
+    .layout {
+      display: grid;
+      grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+      max-width: 1320px;
+      margin: 0 auto;
+      gap: 32px;
+      padding: 24px 24px 64px;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      position: sticky;
+      top: calc(var(--header-h) + 20px);
+      align-self: start;
+      max-height: calc(100dvh - var(--header-h) - 40px);
+      overflow-y: auto;
+      padding-right: 8px;
+    }
+
+    .toc {
+      scroll-target-group: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .toc-group {
+      margin-top: 14px;
+      margin-bottom: 4px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--fg-dim);
+      padding: 0 10px;
+    }
+    .toc-group:first-child {
+      margin-top: 0;
+    }
+
+    .toc a {
+      display: block;
+      padding: 5px 10px;
+      border-radius: 6px;
+      font-size: 13.5px;
+      color: var(--fg-muted);
+      border-left: 2px solid transparent;
+    }
+    .toc a:hover {
+      color: var(--fg);
+      background: var(--bg-subtle);
+      text-decoration: none;
+    }
+    .toc a:is(:target-current, .target-current) {
+      color: var(--accent);
+      background: var(--accent-soft);
+      border-left-color: var(--accent);
+      font-weight: 600;
+    }
+
+    /* Main content */
+    main {
+      min-width: 0;
+      max-width: 920px;
+    }
+
+    .hero {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px 30px;
+      box-shadow: var(--shadow);
+      margin-bottom: 28px;
+    }
+    .hero h1 {
+      margin: 0 0 10px;
+      font-size: clamp(1.6rem, 2.5vw, 2.1rem);
+      line-height: 1.2;
+    }
+    .hero p {
+      margin: 0 0 16px;
+      color: var(--fg-muted);
+    }
+
+    .pill-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      font-size: 12.5px;
+      font-weight: 500;
+    }
+
+    section {
+      margin-bottom: 44px;
+      scroll-margin-top: calc(var(--header-h) + 20px);
+    }
+    section:focus {
+      outline: none;
+    }
+
+    h2 {
+      font-size: 1.45rem;
+      margin: 0 0 14px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    h3 {
+      font-size: 1.12rem;
+      margin: 24px 0 10px;
+    }
+    h4 {
+      font-size: 0.98rem;
+      margin: 18px 0 8px;
+      color: var(--fg);
+    }
+
+    p {
+      margin: 0 0 12px;
+    }
+    ul, ol {
+      margin: 0 0 14px;
+      padding-left: 22px;
+    }
+    li {
+      margin-bottom: 5px;
+    }
+
+    /* Cards & Grids */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 14px;
+      margin: 16px 0;
+    }
+
+    .card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      box-shadow: var(--shadow);
+    }
+    .card h4 {
+      margin: 0 0 6px;
+    }
+    .card p:last-child {
+      margin-bottom: 0;
+    }
+
+    /* Callouts */
+    .callout {
+      border: 1px solid var(--border);
+      border-left-width: 4px;
+      border-radius: 8px;
+      padding: 12px 16px;
+      margin: 14px 0;
+      background: var(--bg-elevated);
+    }
+    .callout.info {
+      border-left-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .callout.warn {
+      border-left-color: var(--warn-border);
+      background: var(--warn-bg);
+    }
+    .callout.danger {
+      border-left-color: var(--danger-border);
+      background: var(--danger-bg);
+    }
+    .callout.ok {
+      border-left-color: var(--ok-border);
+      background: var(--ok-bg);
+    }
+    .callout-title {
+      font-weight: 700;
+      margin-bottom: 4px;
+      display: block;
+    }
+    .callout p:last-child {
+      margin-bottom: 0;
+    }
+
+    /* Code blocks */
+    .code-wrap {
+      position: relative;
+      margin: 12px 0 16px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--bg-code);
+      overflow: hidden;
+    }
+    .code-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 12px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-subtle);
+      font-size: 12px;
+      color: var(--fg-muted);
+      font-family: var(--font-mono);
+    }
+    .copy-btn {
+      border: 1px solid var(--border-strong);
+      background: var(--bg-elevated);
+      color: var(--fg);
+      border-radius: 6px;
+      padding: 2px 8px;
+      font-size: 11.5px;
+      cursor: pointer;
+    }
+    .copy-btn:hover {
+      background: var(--accent-soft);
+    }
+    pre {
+      margin: 0;
+      padding: 14px 16px;
+      overflow-x: auto;
+      line-height: 1.5;
+    }
+
+    /* Tables */
+    .table-wrap {
+      overflow-x: auto;
+      margin: 12px 0 18px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--bg-elevated);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+    }
+    th, td {
+      text-align: left;
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th {
+      background: var(--bg-subtle);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--bg-subtle);
+      white-space: nowrap;
+    }
+    .badge.req {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    /* Filter input */
+    .filter-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 12px 0;
+    }
+    .filter-input {
+      flex: 1;
+      min-width: 200px;
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-elevated);
+      color: var(--fg);
+      font: inherit;
+      font-size: 14px;
+    }
+    .filter-count {
+      font-size: 12.5px;
+      color: var(--fg-muted);
+      white-space: nowrap;
+    }
+
+    /* Accessible Tabs */
+    .tabs {
+      margin: 14px 0 18px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--bg-elevated);
+      overflow: hidden;
+    }
+    .tablist {
+      display: flex;
+      overflow-x: auto;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-subtle);
+      padding: 0 8px;
+      gap: 4px;
+    }
+    .tablist [role="tab"] {
+      position: relative;
+      flex: none;
+      border: none;
+      background: transparent;
+      color: var(--fg-muted);
+      font: inherit;
+      font-size: 13.5px;
+      font-weight: 500;
+      padding: 10px 14px;
+      cursor: pointer;
+    }
+    .tablist [role="tab"]:hover {
+      color: var(--fg);
+    }
+    .tablist [role="tab"][aria-selected="true"] {
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .tablist [role="tab"][aria-selected="true"]::after {
+      content: "";
+      position: absolute;
+      inset: auto 8px 0;
+      border-block-end: 3px solid var(--accent);
+    }
+    .tab-panel-inner {
+      padding: 14px 16px;
+    }
+    .tab-panel-inner > .code-wrap:first-child {
+      margin-top: 0;
+    }
+    .tab-panel-inner > .code-wrap:last-child {
+      margin-bottom: 0;
+    }
+
+    /* Template cards */
+    details.tpl-item {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--bg-elevated);
+      margin-bottom: 8px;
+    }
+    details.tpl-item summary {
+      padding: 10px 14px;
+      cursor: pointer;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    details.tpl-item summary:hover {
+      background: var(--bg-subtle);
+    }
+    .tpl-body {
+      padding: 0 14px 12px;
+      border-top: 1px solid var(--border);
+      font-size: 13.5px;
+    }
+    .tpl-body p {
+      margin-top: 10px;
+    }
+
+    @media (max-width: 900px) {
+      .layout {
+        grid-template-columns: 1fr;
+        padding: 16px 16px 48px;
+      }
+      .menu-toggle {
+        display: inline-flex;
+      }
+      .sidebar {
+        display: none;
+        position: fixed;
+        top: var(--header-h);
+        left: 0;
+        right: 0;
+        bottom: 0;
+        max-height: none;
+        background: var(--bg);
+        padding: 16px 20px;
+        z-index: 35;
+      }
+      .sidebar.open {
+        display: block;
+      }
+      .brand-sub {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <button type="button" class="btn menu-toggle" id="menu-toggle" aria-expanded="false" aria-controls="sidebar">
+        Spis treści
+      </button>
+      <span class="brand-badge" aria-hidden="true">H</span>
+      <span>Hejka IM</span>
+      <span class="brand-sub">Poradnik twórcy skórek, dodatków i wtyczek</span>
+    </div>
+    <div class="topbar-actions">
+      <button type="button" class="btn" id="theme-toggle" aria-label="Przełącz motyw jasny/ciemny">
+        <span id="theme-label">Motyw: system</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar" id="sidebar" aria-label="Spis treści">
+      <nav class="toc">
+        <div class="toc-group">Start i paczki .hjk</div>
+        <a href="#wprowadzenie">Rodzaje dodatków</a>
+        <a href="#paczki">Paczka .hjk i instalator</a>
+        <a href="#manifest">Plik addon.json</a>
+
+        <div class="toc-group">Skórki (skin)</div>
+        <a href="#skorki-budowa">Budowa skórki i CSS</a>
+        <a href="#zmienne">Zmienne CSS (--hk-*)</a>
+        <a href="#szablony">Szablony HTML i szkielety</a>
+        <a href="#kontrakt">Kontrakt skórek (v1)</a>
+
+        <div class="toc-group">Emotikony i dźwięki</div>
+        <a href="#emotikony">Zestawy emotikon</a>
+        <a href="#dzwieki">Zestawy dźwięków</a>
+
+        <div class="toc-group">Wtyczki – SDK (API 1)</div>
+        <a href="#wtyczki-arch">Jak działa wtyczka</a>
+        <a href="#wtyczki-manifest">Manifest wtyczki</a>
+        <a href="#wtyczki-uprawnienia">Uprawnienia</a>
+        <a href="#wtyczki-sdk">Obiekt hejka (SDK)</a>
+        <a href="#wtyczki-zdarzenia">Zdarzenia i stany</a>
+        <a href="#wtyczki-akcje">Akcje i limity</a>
+        <a href="#wtyczki-protokol">Protokół i cykl życia</a>
+        <a href="#przyklady">Gotowe przykłady</a>
+      </nav>
+    </aside>
+
+    <main>
+      <div class="hero">
+        <h1>Tworzenie skórek, dodatków i wtyczek dla Hejka IM</h1>
+        <p>
+          Kompletny przewodnik dla autorów: struktura katalogu, format manifestu <code>addon.json</code>,
+          pakowanie do paczek <code>.hjk</code>, instalacja w programie, kontrakt skórek (zmienne CSS,
+          klasy okien, szablony HTML) oraz SDK wtyczek (API&nbsp;1).
+        </p>
+        <div class="pill-row">
+          <span class="pill">Format manifestu: <code>format: 1</code></span>
+          <span class="pill">Paczki: <code>.hjk</code> (ZIP)</span>
+          <span class="pill">Kontrakt skórek: <code>v1</code></span>
+          <span class="pill">Wtyczki SDK: <code>API 1</code> (Linux, Windows, Android)</span>
+        </div>
+      </div>
+
+      <!-- 1. Wprowadzenie -->
+      <section id="wprowadzenie" tabindex="-1">
+        <h2>1. Rodzaje dodatków</h2>
+        <p>
+          Hejka IM obsługuje cztery rodzaje dodatków. Każdy dodatek to zwykły katalog z plikiem opisu
+          <code>addon.json</code> oraz zasobami (arkuszem CSS, szablonami HTML, obrazkami, plikami dźwiękowymi
+          lub skryptem JS).
+        </p>
+        <div class="grid-2">
+          <div class="card">
+            <h4><code>skin</code> – Skórka</h4>
+            <p>Zmienia kolory i czcionki przez zmienne <code>--hk-*</code>, dokładany arkusz <code>skin.css</code> oraz opcjonalne szablony HTML i szkielety okien.</p>
+          </div>
+          <div class="card">
+            <h4><code>emoticons</code> – Zestaw emotikon</h4>
+            <p>Mapuje skróty tekstowe (np. <code>:)</code>, <code>&lt;3</code>) na obrazki (PNG, GIF, JPEG, WebP, SVG) lub znaki Unicode.</p>
+          </div>
+          <div class="card">
+            <h4><code>sounds</code> – Zestaw dźwięków</h4>
+            <p>Podmienia dźwięki zdarzeń programu (wiadomości, pokoje, dostępność kontaktu, powiadomienia) plikami OGG, MP3 lub WAV.</p>
+          </div>
+          <div class="card">
+            <h4><code>plugin</code> – Wtyczka</h4>
+            <p>Skrypt JavaScript działający w izolowanym Web Workerze na każdej platformie (Linux, Windows, Android) z jawnym systemem uprawnień.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Paczka .hjk i instalator -->
+      <section id="paczki" tabindex="-1">
+        <h2>2. Paczka <code>.hjk</code>, pakowanie i instalator</h2>
+        <p>
+          Do rozpowszechniania dodatek pakuje się w plik <strong><code>.hjk</code></strong> — zwykłe archiwum ZIP
+          (odpowiednik paczek <code>.aqq</code>). Pliki dodatku mogą leżeć bezpośrednio w korzeniu archiwum
+          albo w jednym katalogu najwyższego poziomu.
+        </p>
+
+        <h3>Jak spakować dodatek</h3>
+        <p>Najprościej użyć skryptu z repozytorium (pomija pliki ukryte zaczynające się od kropki):</p>
+        <div class="code-wrap">
+          <div class="code-head">
+            <span>Pakowanie z wiersza poleceń</span>
+            <button type="button" class="copy-btn">Kopiuj</button>
+          </div>
+          <pre><code>python3 -I tools/pack-addon.py docs/przyklady/nocny-granat nocny-granat.hjk</code></pre>
+        </div>
+        <p>Możesz też użyć dowolnego programu do ZIP (np. <code>zip -r moj-dodatek.hjk .</code>) i zmienić rozszerzenie na <code>.hjk</code>.</p>
+
+        <h3>Jak działa instalator w Hejka IM</h3>
+        <ul>
+          <li><strong>Menu:</strong> <kbd>Program</kbd> → „Zainstaluj dodatek z pliku…”</li>
+          <li><strong>Ustawienia:</strong> <kbd>Ustawienia</kbd> → <kbd>Dodatki</kbd> (działa również w Flatpaku, AppImage i na Androidzie — używa systemowego okna wyboru plików).</li>
+          <li><strong>Przeciągnij i upuść:</strong> upuszczenie pliku <code>.hjk</code> na okno programu.</li>
+          <li><strong>Wiersz poleceń:</strong> uruchomienie <code>hejka-im paczka.hjk</code>.</li>
+        </ul>
+        <p>
+          Instalator sprawdza paczkę, pokazuje jej opis (a w przypadku wtyczki — listę wymaganych uprawnień)
+          i instaluje ją dopiero po potwierdzeniu przez użytkownika. Paczka o tym samym <code>id</code>
+          atomowo zastępuje poprzednią wersję. W przypadku skórki instalator wyłącza tryb wyglądu systemowego
+          i aktywuje nową skórkę.
+        </p>
+        <p>
+          Zainstalowane dodatki trafiają do katalogu danych użytkownika w podkatalogu <code>addons/</code>
+          (<code>skins/</code>, <code>emoticons/</code>, <code>sounds/</code>, <code>plugins/</code>).
+          Na Linuksie domyślnie jest to <code>~/.local/share/hejka-im/</code> (do testów możesz ustawić zmienną
+          środowiskową <code>HEJKA_DATA_DIR</code> na osobny katalog).
+        </p>
+
+        <div class="callout warn">
+          <span class="callout-title">Limity i wymagania paczki .hjk</span>
+          <ul>
+            <li>Rozmiar archiwum <code>.hjk</code>: do <strong>32 MiB</strong>; po rozpakowaniu: do <strong>512 plików</strong>, pojedynczy plik do <strong>8 MiB</strong>, całość do <strong>64 MiB</strong>.</li>
+            <li>Format ZIP: bez szyfrowania i bez ZIP64; metoda kompresji „bez kompresji” (Store) lub Deflate.</li>
+            <li>Ścieżki tylko względne: bez <code>..</code>, liter dysków, plików ukrytych (z kropką na początku), nazw urządzeń Windows (<code>con</code>, <code>nul</code>, <code>com1</code>…) oraz plików różniących się wyłącznie wielkością liter.</li>
+            <li>Dozwolone znaki w nazwach plików: litery, cyfry, <code>.</code>, <code>_</code>, <code>-</code> oraz spacja.</li>
+            <li>Paczka niespełniająca tych warunków lub odwołująca się do brakującego pliku zostanie odrzucona przez instalator z podaniem powodu.</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- 3. addon.json -->
+      <section id="manifest" tabindex="-1">
+        <h2>3. Wspólny opis w <code>addon.json</code></h2>
+        <p>Plik <code>addon.json</code> musi być zakodowany w UTF-8 i mieć rozmiar maksymalnie <strong>256 KiB</strong>.</p>
+
+        <div class="code-wrap">
+          <div class="code-head">
+            <span>addon.json – pola wspólne</span>
+            <button type="button" class="copy-btn">Kopiuj</button>
+          </div>
+          <pre><code>{
+  "format": 1,
+  "kind": "skin",
+  "id": "nocny-granat",
+  "name": "Nocny granat",
+  "version": "1.0",
+  "author": "Imię Nazwisko",
+  "description": "Krótki opis widoczny w instalatorze.",
+  "license": "CC-BY-4.0"
+}</code></pre>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Pole</th>
+                <th>Wymagane</th>
+                <th>Limit / dozwolone wartości</th>
+                <th>Opis</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>format</code></td>
+                <td><span class="badge req">tak</span></td>
+                <td><code>1</code></td>
+                <td>Wersja formatu manifestu.</td>
+              </tr>
+              <tr>
+                <td><code>kind</code></td>
+                <td><span class="badge req">tak</span></td>
+                <td><code>"skin"</code> | <code>"emoticons"</code> | <code>"sounds"</code> | <code>"plugin"</code></td>
+                <td>Rodzaj dodatku (określa nazwę sekcji szczegółowej).</td>
+              </tr>
+              <tr>
+                <td><code>id</code></td>
+                <td><span class="badge req">tak</span></td>
+                <td><code>a-z</code>, <code>0-9</code>, <code>-</code>, <code>_</code>, do 64 znaków</td>
+                <td>Unikalny identyfikator i nazwa katalogu. Wartość <code>standard</code> jest zarezerwowana.</td>
+              </tr>
+              <tr>
+                <td><code>name</code></td>
+                <td><span class="badge req">tak</span></td>
+                <td>do 64 znaków</td>
+                <td>Czytelna nazwa wyświetlana na liście dodatków i w instalatorze.</td>
+              </tr>
+              <tr>
+                <td><code>version</code></td>
+                <td><span class="badge">nie</span></td>
+                <td>do 32 znaków</td>
+                <td>Wersja dodatku, np. <code>"1.0"</code>.</td>
+              </tr>
+              <tr>
+                <td><code>author</code></td>
+                <td><span class="badge">nie</span></td>
+                <td>do 128 znaków</td>
+                <td>Autor dodatku.</td>
+              </tr>
+              <tr>
+                <td><code>description</code></td>
+                <td><span class="badge">nie</span></td>
+                <td>do 1024 znaków</td>
+                <td>Opis widoczny w oknie instalatora oraz menedżerze dodatków.</td>
+              </tr>
+              <tr>
+                <td><code>license</code></td>
+                <td><span class="badge">nie</span></td>
+                <td>do 64 znaków</td>
+                <td>Identyfikator licencji, np. <code>"CC-BY-4.0"</code>, <code>"MIT"</code>, <code>"GPL-3.0"</code>.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 4. Skórki -->
+      <section id="skorki-budowa" tabindex="-1">
+        <h2>4. Skórki (<code>"kind": "skin"</code>)</h2>
+        <p>
+          Skórka musi definiować co najmniej jedną z trzech rzeczy: <code>variables</code>, <code>stylesheet</code>
+          lub <code>templates</code>. Własną skórkę najwygodniej zacząć od skopiowania wbudowanego wzorca
+          <code>docs/przyklady/standard-2-6-modern/</code> i zmiany <code>id</code>.
+        </p>
+
+        <div class="code-wrap">
+          <div class="code-head">
+            <span>Sekcja "skin" w addon.json</span>
+            <button type="button" class="copy-btn">Kopiuj</button>
+          </div>
+          <pre><code>"skin": {
+  "contract": 1,
+  "variables": {
+    "--hk-bg": "#0d1b2a",
+    "--hk-accent": "#4fd1c5"
+  },
+  "stylesheet": "skin.css",
+  "templates": {
+    "group": "szablony/grupa.html",
+    "chat-body": "szablony/rozmowa.html"
+  }
+}</code></pre>
+        </div>
+
+        <h3>Zasady dla <code>variables</code> i <code>stylesheet</code></h3>
+        <ul>
+          <li><strong><code>variables</code></strong>: nazwy wyłącznie z przedrostkiem <code>--hk-…</code>. Wartość do 200 znaków, bez znaków <code>;</code>, <code>{</code>, <code>}</code>, <code>&lt;</code>, <code>&gt;</code>, <code>\</code>, <code>@</code> i bez <code>url(</code>.</li>
+          <li><strong><code>stylesheet</code></strong>: opcjonalny arkusz CSS (do <strong>256 KiB</strong>) dokładany do każdego okna. Komentarze <code>/* */</code> są usuwane.</li>
+          <li><strong>Obrazki w CSS</strong>: wyłącznie pliki z katalogu skórki, np. <code>background: url(obrazki/tlo.png)</code> (PNG, GIF, JPEG, WebP, SVG; pojedynczy plik do <strong>1 MiB</strong>, łącznie w skórce do <strong>4 MiB</strong>). Program automatycznie wstawia je do arkusza.</li>
+          <li><strong>Niedozwolone w CSS</strong>: <code>@import</code>, adresy sieciowe (<code>http://</code>, <code>https://</code>), ścieżki bezwzględne oraz znak <code>\</code>.</li>
+          <li><strong>Wygląd systemowy</strong>: gdy użytkownik włączy „Wygląd systemowy (bez skórki)”, na <code>&lt;html&gt;</code> pojawia się atrybut <code>[data-hk-appearance]</code>, a zmienne i arkusz skórki nie są ładowane.</li>
+        </ul>
+      </section>
+
+      <!-- 5. Zmienne CSS -->
+      <section id="zmienne" tabindex="-1">
+        <h2>5. Zmienne CSS (<code>--hk-*</code>)</h2>
+        <p>Wszystkie zmienne zdefiniowane w kontrakcie skórek (wersja 1). Kliknij nazwę zmiennej lub wpisz frazę, aby przefiltrować listę.</p>
+
+        <div class="filter-bar">
+          <input type="search" class="filter-input" id="var-filter" placeholder="Filtruj zmienne (np. accent, bg, scroll, xml)…" aria-label="Filtruj zmienne CSS">
+          <span class="filter-count" id="var-count">34 zmienne</span>
+        </div>
+
+        <div class="table-wrap">
+          <table id="var-table">
+            <thead>
+              <tr>
+                <th>Zmienna</th>
+                <th>Przeznaczenie</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><code>--hk-bg</code></td><td>Tło okien</td></tr>
+              <tr><td><code>--hk-bg-deep</code></td><td>Tło pól tekstowych i pasków</td></tr>
+              <tr><td><code>--hk-menubar-top</code></td><td>Pasek menu – góra gradientu</td></tr>
+              <tr><td><code>--hk-menubar-bot</code></td><td>Pasek menu – dół gradientu</td></tr>
+              <tr><td><code>--hk-card</code></td><td>Tło kart (ramek)</td></tr>
+              <tr><td><code>--hk-card-border</code></td><td>Obramowanie kart i ramek</td></tr>
+              <tr><td><code>--hk-group-top</code></td><td>Nagłówek grupy kontaktów – góra gradientu</td></tr>
+              <tr><td><code>--hk-group-bot</code></td><td>Nagłówek grupy kontaktów – dół gradientu</td></tr>
+              <tr><td><code>--hk-accent</code></td><td>Główny kolor wyróżnienia (akcent)</td></tr>
+              <tr><td><code>--hk-accent-muted</code></td><td>Przygaszony kolor wyróżnienia</td></tr>
+              <tr><td><code>--hk-fg</code></td><td>Podstawowy kolor tekstu</td></tr>
+              <tr><td><code>--hk-muted</code></td><td>Tekst drugorzędny</td></tr>
+              <tr><td><code>--hk-dim</code></td><td>Tekst przygaszony (np. podpowiedzi, czasy)</td></tr>
+              <tr><td><code>--hk-error</code></td><td>Kolor błędów i ostrzeżeń</td></tr>
+              <tr><td><code>--hk-online</code></td><td>Kropka stanu: dostępny</td></tr>
+              <tr><td><code>--hk-offline</code></td><td>Kropka stanu: niedostępny</td></tr>
+              <tr><td><code>--hk-chatty</code></td><td>Kropka stanu: chętny do rozmowy</td></tr>
+              <tr><td><code>--hk-away</code></td><td>Kropka stanu: zaraz wracam</td></tr>
+              <tr><td><code>--hk-xa</code></td><td>Kropka stanu: nieosiągalny</td></tr>
+              <tr><td><code>--hk-busy</code></td><td>Kropka stanu: nie przeszkadzać</td></tr>
+              <tr><td><code>--hk-font</code></td><td>Czcionka interfejsu (np. <code>12px/1.35 "Segoe UI", sans-serif</code>)</td></tr>
+              <tr><td><code>--hk-line</code></td><td>Linie oddzielające paski i sekcje</td></tr>
+              <tr><td><code>--hk-hover</code></td><td>Podświetlenie pozycji w menu</td></tr>
+              <tr><td><code>--hk-row-hover</code></td><td>Podświetlenie wiersza na liście</td></tr>
+              <tr><td><code>--hk-pick</code></td><td>Tło wybranej pozycji</td></tr>
+              <tr><td><code>--hk-shadow</code></td><td>Cień okienek i menu</td></tr>
+              <tr><td><code>--hk-backdrop</code></td><td>Tło przyciemniające pod oknem dialogowym</td></tr>
+              <tr><td><code>--hk-link</code></td><td>Kolor odnośników w tekście</td></tr>
+              <tr><td><code>--hk-notice-bg</code></td><td>Tło banera komunikatu (<code>.notice</code>)</td></tr>
+              <tr><td><code>--hk-avatar-fg</code></td><td>Znak awatara zastępczego</td></tr>
+              <tr><td><code>--hk-avatar-bg</code></td><td>Tło awatara zastępczego</td></tr>
+              <tr><td><code>--hk-scroll-thumb</code></td><td>Suwak paska przewijania</td></tr>
+              <tr><td><code>--hk-scroll-track</code></td><td>Tło (ścieżka) paska przewijania</td></tr>
+              <tr><td><code>--hk-console-bg</code></td><td>Tło konsoli XML</td></tr>
+              <tr><td><code>--hk-xml-in</code></td><td>Konsola XML – strofa przychodząca</td></tr>
+              <tr><td><code>--hk-xml-out</code></td><td>Konsola XML – strofa wychodząca</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 6. Szablony HTML -->
+      <section id="szablony" tabindex="-1">
+        <h2>6. Szablony HTML i szkielety okien</h2>
+        <p>
+          Pole <code>skin.templates</code> pozwala zmienić strukturę HTML fragmentów listy i rozmów oraz układ całych okien
+          (<code>list-body</code>, <code>chat-body</code>). Szablon, którego skórka nie poda, pochodzi z wbudowanych szablonów programu.
+        </p>
+
+        <div class="grid-2">
+          <div class="card">
+            <h4>Fragmenty</h4>
+            <p>
+              Program powiela je dla każdej pozycji (grupa, kontakt, wiadomość) i dokłada klasy części oraz stanów
+              (np. <code>contact</code>, <code>selected</code>, <code>msg</code>, <code>in</code>).
+            </p>
+          </div>
+          <div class="card">
+            <h4>Szkielety (<code>list-body</code>, <code>chat-body</code>)</h4>
+            <p>
+              Zmieniają układ całego okna. Każde miejsce <code>&lt;hk-slot name="…"&gt;</code> z kontraktu jest obowiązkowe.
+              Korzeń dostaje klasę <code>.skeleton</code>, a <code>&lt;html&gt;</code> atrybut <code>data-hk-skeleton</code>.
+            </p>
+          </div>
+        </div>
+
+        <div class="code-wrap">
+          <div class="code-head">
+            <span>Przykład: szablony/grupa.html</span>
+            <button type="button" class="copy-btn">Kopiuj</button>
+          </div>
+          <pre><code>&lt;div class="sk-linia"&gt;
+  &lt;span class="sk-kreska"&gt;&lt;/span&gt;
+  &lt;span class="group-name" data-hk-action="toggle-group"&gt;{{name}} {{count}}&lt;/span&gt;
+  &lt;span class="sk-kreska"&gt;&lt;/span&gt;
+&lt;/div&gt;</code></pre>
+        </div>
+
+        <h3>Znaczniki, miejsca i akcje</h3>
+        <ul>
+          <li><strong><code>{{znacznik}}</code></strong> – wstawiany zawsze jako bezpieczny tekst (nigdy jako HTML) w treści lub w atrybutach <code>class</code>, <code>title</code>, <code>alt</code>, <code>aria-label</code>, <code>data-*</code>.</li>
+          <li><strong><code>&lt;hk-slot name="…"&gt;&lt;/hk-slot&gt;</code></strong> – miejsca na elementy budowane przez program (ikona stanu, treść z emotkami i linkami, awatar, panele okna).</li>
+          <li><strong><code>data-hk-action="…"</code></strong> – obsługa kliknięć bez JavaScriptu (np. <code>toggle-group</code>, <code>open</code>, <code>menu</code>, <code>vcard</code>).</li>
+        </ul>
+
+        <div class="callout danger">
+          <span class="callout-title">Walidacja szablonów (odrzucenie przez instalator)</span>
+          <ul>
+            <li><strong>Dozwolone elementy:</strong> <code>div</code>, <code>span</code>, <code>p</code>, <code>b</code>, <code>i</code>, <code>u</code>, <code>s</code>, <code>strong</code>, <code>em</code>, <code>small</code>, <code>br</code>, <code>hr</code>, <code>img</code>, <code>ul</code>, <code>ol</code>, <code>li</code>, <code>header</code>, <code>footer</code>, <code>section</code>, <code>nav</code>, <code>aside</code>, <code>main</code>, <code>article</code>, <code>time</code>, <code>hk-slot</code>.</li>
+            <li><strong>Dozwolone atrybuty:</strong> <code>class</code>, <code>id</code> (wyłącznie <code>sk-…</code>), <code>title</code>, <code>alt</code>, <code>aria-label</code>, <code>aria-hidden</code>, <code>data-*</code>, <code>data-hk-action</code>, <code>src</code> w <code>&lt;img&gt;</code> (plik z paczki, wstawiany jako <code>data:</code>).</li>
+            <li><strong>Zakazane:</strong> <code>script</code>, <code>style</code>, <code>iframe</code>, <code>form</code>, <code>link</code>, <code>a</code>, atrybuty <code>on…</code>, <code>style</code>, <code>href</code>, obrazki spoza paczki, nieznane znaczniki/sloty/akcje.</li>
+            <li><strong>Składnia i limity:</strong> dokładnie jeden element główny, każdy element zamknięty (<code>&lt;br&gt;</code>, <code>&lt;hr&gt;</code>, <code>&lt;img&gt;</code> bez zamknięcia), atrybuty w cudzysłowach. Do <strong>16 KiB</strong> na szablon, maks. <strong>32 szablony</strong>, zagnieżdżenie <strong>32</strong>, <strong>512 węzłów</strong>, <strong>64 znaczniki</strong>.</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- 7. Kontrakt skórek -->
+      <section id="kontrakt" tabindex="-1">
+        <h2>7. Kontrakt skórek (wersja 1)</h2>
+        <p>
+          Źródłem kontraktu jest <code>app/ui/skin-contract.json</code>. Własne klasy i identyfikatory (np. w szablonach)
+          zaczynaj od <code>sk-</code> – wtedy nie kolidują z programem i nie wywołują ostrzeżeń instalatora.
+          Skórka z <code>"contract"</code> większym niż obsługiwany przez program zostanie odrzucona.
+        </p>
+
+        <h3>Okna (<code>&lt;html data-hk-window="…"&gt;</code>)</h3>
+        <p>Przykład selektora: <code>[data-hk-window="chat"] .msg { … }</code>. Dawne klasy na <code>&lt;body&gt;</code> działają do końca wersji 1 kontraktu.</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Okno</th>
+                <th><code>data-hk-window</code></th>
+                <th>Dawna klasa <code>body</code></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td>Okno główne – lista kontaktów i widok „Czaty”</td><td><code>list</code></td><td>–</td></tr>
+              <tr><td>Okno rozmów z zakładkami (rozmowy i pokoje)</td><td><code>chat</code></td><td><code>.chat-window</code></td></tr>
+              <tr><td>Ustawienia</td><td><code>settings</code></td><td><code>.settings-window</code></td></tr>
+              <tr><td>Historia (archiwum rozmów)</td><td><code>archive</code></td><td><code>.archive-window</code></td></tr>
+              <tr><td>Konsola XML</td><td><code>console</code></td><td><code>.console-window</code></td></tr>
+              <tr><td>Wizytówka</td><td><code>vcard</code></td><td><code>.vcard-window</code></td></tr>
+              <tr><td>Dodatki</td><td><code>addons</code></td><td><code>.addons-window</code></td></tr>
+              <tr><td>Instalacja dodatku</td><td><code>install</code></td><td><code>.install-window</code></td></tr>
+              <tr><td>Dymek powiadomienia</td><td><code>popup</code></td><td><code>.toast</code></td></tr>
+              <tr><td>Lista zablokowanych</td><td><code>blocked</code></td><td><code>.blocked-window</code></td></tr>
+              <tr><td>Przeglądarka usług / wyszukiwanie / certyfikat / rejestracja / zadania / import-eksport / pokoje</td><td><code>disco</code>, <code>search</code>, <code>cert</code>, <code>register</code>, <code>tasks</code>, <code>impexp</code>, <code>favorites</code>, <code>room-join</code>, <code>room-create</code>, <code>room-config</code></td><td><code>.room-window</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Części i stany</h3>
+        <ul>
+          <li><strong>Wszystkie okna:</strong> <code>.button</code>, <code>.card</code>, <code>.avatar</code>, <code>.status-dot</code> (stan w <code>data-status</code>), <code>.popup</code>, <code>.tooltip</code>, <code>.menu</code>, <code>.menu-title</code>, <code>.menu-items</code>, <code>.notice</code>, <code>#notices</code>, <code>.emoticon</code>, <code>.link</code>, <code>.skeleton</code>.</li>
+          <li><strong>Okno <code>list</code>:</strong> <code>#top</code>, <code>#menubar</code>, <code>#tabs</code>, <code>#me</code>, <code>.me-name</code>, <code>.me-state</code>, <code>.me-account</code>, <code>.me-resources</code>, <code>#list</code>, <code>#groups</code>, <code>.group</code>, <code>.group-head</code>, <code>.group-toggle</code>, <code>.group-name</code>, <code>.group-count</code>, <code>.group-empty</code>, <code>.contact</code>, <code>.contact-text</code>, <code>.contact-name</code>, <code>.contact-status</code>, <code>#seek</code>, <code>#rooms-view</code>, <code>.rv-list</code>, <code>#statusbar</code>, <code>.account-state</code>.</li>
+          <li><strong>Okno <code>chat</code>:</strong> <code>#room-head</code>, <code>#middle</code>, <code>#messages</code>, <code>.msg</code>, <code>.msg-head</code>, <code>.msg-who</code>, <code>.msg-time</code>, <code>.msg-body</code>, <code>#occupants</code>, <code>#occupants-head</code>, <code>#occupant-list</code>, <code>.occ-nick</code>, <code>#bottom</code>, <code>#tabs</code>, <code>#tab-strip</code>, <code>.tab</code>, <code>.tab-name</code>, <code>.tab-close</code>, <code>#tab-list</code>, <code>#input</code>, <code>#toolbar</code>, <code>#chatbar</code>, <code>#typing</code>, <code>#last-time</code>, <code>#emots</code>, <code>.emots-tabs</code>, <code>.emots-grid</code>, <code>#action-list</code>.</li>
+          <li><strong>Okno <code>archive</code>:</strong> <code>#peers</code>, <code>#days</code>, <code>#view-head</code>, <code>#messages</code>, <code>#archive-bar</code>, <code>.msg</code>, <code>.msg-head</code>, <code>.msg-who</code>, <code>.msg-peer</code>, <code>.msg-time</code>, <code>.msg-body</code>.</li>
+          <li><strong>Stany:</strong> <code>.selected</code>, <code>.active</code>, <code>.open</code>, <code>.picked</code>, <code>.checked</code>, <code>.unread</code>, <code>.vip</code>, <code>.placeholder</code>, <code>.in</code>, <code>.out</code>, <code>.system</code>, <code>.history</code>, <code>.next</code>, <code>.found</code>, <code>.mobile</code> (na <code>&lt;html&gt;</code>), <code>[data-status]</code> (<code>available</code>, <code>chatty</code>, <code>away</code>, <code>extended_away</code>, <code>busy</code>, <code>unavailable</code>, <code>connecting</code>), <code>[data-hk-window]</code>, <code>[data-hk-appearance]</code>, <code>[data-hk-skeleton]</code>, <code>.nick-1</code> … <code>.nick-24</code>.</li>
+        </ul>
+
+        <h3>Dostępne szablony (rozwiń szczegóły)</h3>
+        <details class="tpl-item">
+          <summary><span><code>list-body</code> — szkielet okna głównego (<code>list</code>)</span><span class="badge">szkielet</span></summary>
+          <div class="tpl-body">
+            <p><strong>Wymagane miejsca (<code>&lt;hk-slot&gt;</code>):</strong> <code>menu</code> (<code>#menubar</code>), <code>views</code> (<code>#tabs</code>), <code>account</code> (<code>#me</code>), <code>notices</code> (<code>#notices</code>), <code>auth</code> (<code>#auth-requests</code>), <code>list</code> (<code>#list</code>), <code>seek</code> (<code>#seek</code>), <code>rooms</code> (<code>#rooms-view</code>), <code>statusbar</code> (<code>#statusbar</code>).</p>
+          </div>
+        </details>
+        <details class="tpl-item">
+          <summary><span><code>group</code> — nagłówek grupy kontaktów</span><span class="badge">fragment</span></summary>
+          <div class="tpl-body">
+            <p>Program dokłada klasę <code>group-head</code>. <strong>Wymagane:</strong> <code>name</code>.</p>
+            <p><strong>Znaczniki:</strong> <code>{{name}}</code>, <code>{{online}}</code>, <code>{{total}}</code>, <code>{{count}}</code> (np. <code>(2/5)</code>), <code>{{switch}}</code> (<code>-</code> lub <code>+</code>).</p>
+            <p><strong>Akcje:</strong> <code>toggle-group</code>, <code>menu</code>.</p>
+          </div>
+        </details>
+        <details class="tpl-item">
+          <summary><span><code>contact</code> i <code>contact-selected</code> — wiersz kontaktu</span><span class="badge">fragment</span></summary>
+          <div class="tpl-body">
+            <p>Program dokłada klasy <code>contact</code>, <code>selected</code>, <code>vip</code> oraz atrybuty <code>data-account</code>, <code>data-jid</code>. <strong>Wymagane:</strong> <code>name</code>.</p>
+            <p><strong>Znaczniki:</strong> <code>{{name}}</code>, <code>{{jid}}</code>, <code>{{state}}</code>, <code>{{state-name}}</code> (po polsku), <code>{{status-text}}</code> (zwykły tekst).</p>
+            <p><strong>Miejsca:</strong> <code>state-icon</code>, <code>status</code> (opis z emotkami), <code>marks</code>, <code>avatar</code>.</p>
+            <p><strong>Akcje:</strong> <code>open</code>, <code>menu</code>, <code>vcard</code>, <code>avatar</code>.</p>
+          </div>
+        </details>
+        <details class="tpl-item">
+          <summary><span><code>chat-body</code> — szkielet okna rozmów (<code>chat</code>)</span><span class="badge">szkielet</span></summary>
+          <div class="tpl-body">
+            <p><strong>Wymagane miejsca (<code>&lt;hk-slot&gt;</code>):</strong> <code>notices</code> (<code>#notices</code>), <code>topic</code> (<code>#room-head</code>), <code>messages</code> (<code>#middle</code>), <code>tabs</code> (<code>#tabs</code>), <code>input</code> (<code>#input</code>), <code>toolbar</code> (<code>#toolbar</code>), <code>chatbar</code> (<code>#chatbar</code>).</p>
+          </div>
+        </details>
+        <details class="tpl-item">
+          <summary><span><code>message-in</code>, <code>message-out</code>, <code>message-in-next</code>, <code>message-out-next</code> — wiadomości 1:1</span><span class="badge">fragment</span></summary>
+          <div class="tpl-body">
+            <p>Program dokłada klasy <code>msg</code>, <code>in</code>/<code>out</code>, <code>history</code>, <code>found</code>, <code>next</code>. <strong>Wymagane:</strong> <code>text</code>.</p>
+            <p><strong>Znaczniki:</strong> <code>{{name}}</code>, <code>{{jid}}</code> (tylko pierwsza), <code>{{time}}</code>, <code>{{date}}</code>.</p>
+            <p><strong>Miejsca:</strong> <code>text</code>, oraz w pierwszej wiadomości: <code>state-icon</code>, <code>peer</code> (Historia), <code>avatar</code>.</p>
+          </div>
+        </details>
+        <details class="tpl-item">
+          <summary><span><code>room-message</code>, <code>room-message-next</code>, <code>message-info</code> — pokoje i komunikaty</span><span class="badge">fragment</span></summary>
+          <div class="tpl-body">
+            <p><strong>Wymagane:</strong> <code>text</code>.</p>
+            <p><strong>Znaczniki (pokój):</strong> <code>{{name}}</code>, <code>{{jid}}</code>, <code>{{time}}</code>, <code>{{date}}</code>, <code>{{nick-color}}</code> (<code>nick-1</code>…<code>nick-24</code>), <code>{{direction}}</code> (<code>in</code>/<code>out</code>).</p>
+            <p><strong>Miejsca:</strong> <code>text</code>, oraz w <code>room-message</code>: <code>state-icon</code>, <code>peer</code>, <code>avatar</code>. Dla <code>message-info</code> (klasy <code>msg</code>, <code>system</code>): <code>{{time}}</code>, <code>{{date}}</code> i slot <code>text</code>.</p>
+          </div>
+        </details>
+      </section>
+
+      <!-- 8. Emotikony -->
+      <section id="emotikony" tabindex="-1">
+        <h2>8. Zestawy emotikon (<code>"kind": "emoticons"</code>)</h2>
+        <p>
+          Każda emotka ma od <strong>1 do 10</strong> wyzwalaczy (1–16 znaków, bez odstępów) oraz <strong>albo</strong>
+          <code>image</code> (PNG, GIF, JPEG, WebP, SVG; plik do <strong>256 KiB</strong>, łącznie do <strong>8 MiB</strong>),
+          <strong>albo</strong> <code>text</code> (do 16 znaków, np. znak Unicode). Maksymalnie <strong>1000 emotek</strong> w zestawie.
+          Priorytet włączonych zestawów użytkownik ustala w <kbd>Ustawienia</kbd> → <kbd>Emotikony</kbd>.
+        </p>
+        <div class="code-wrap">
+          <div class="code-head">
+            <span>Przykład: docs/przyklady/emotki-kropki/addon.json</span>
+            <button type="button" class="copy-btn">Kopiuj</button>
+          </div>
+          <pre><code>{
+  "format": 1,
+  "kind": "emoticons",
+  "id": "emotki-kropki",
+  "name": "Kropki",
+  "version": "1.0",
+  "author": "Hejka IM",
+  "license": "CC0-1.0",
+  "emoticons": [
+    { "codes": ["(kropka)", "(k)"], "image": "kropka.svg" },
+    { "codes": ["(ok)"], "text": "👌" },
+    { "codes": ["(tak)"], "text": "✔️" }
+  ]
+}</code></pre>
+        </div>
+      </section>
+
+      <!-- 9. Dźwięki -->
+      <section id="dzwieki" tabindex="-1">
+        <h2>9. Zestawy dźwięków (<code>"kind": "sounds"</code>)</h2>
+        <p>
+          Obsługiwane formaty: <strong>OGG</strong>, <strong>MP3</strong> lub <strong>WAV</strong> (do <strong>2 MiB</strong> każdy).
+          Zestaw nie musi definiować wszystkich zdarzeń — brakujące odtwarza zestaw wbudowany.
+        </p>
+        <div class="code-wrap">
+          <div class="code-head">
+            <span>Sekcja "sounds" w addon.json</span>
+            <button type="button" class="copy-btn">Kopiuj</button>
+          </div>
+          <pre><code>"sounds": {
+  "message_first": "pierwsza.ogg",
+  "message_in": "wiadomosc.ogg",
+  "message_out": "wyslano.ogg",
+  "room_in": "pokoj_we.ogg",
+  "room_out": "pokoj_wy.ogg",
+  "contact_online": "dostepny.ogg",
+  "auth_request": "autoryzacja.ogg",
+  "notification": "powiadomienie.ogg"
+}</code></pre>
+        </div>
+      </section>
+
+      <!-- 10. Wtyczki: architektura -->
+      <section id="wtyczki-arch" tabindex="-1">
+        <h2>10. Wtyczki – jak działa środowisko (API 1)</h2>
+        <ul>
+          <li><strong>Izolacja (Web Worker):</strong> skrypt działa w osobnym wątku okna listy kontaktów — <strong>bez dostępu do DOM, plików lokalnych, sieci ani wewnętrznego stanu programu</strong>. Komunikacja odbywa się wyłącznie przez obiekt <code>hejka</code> (zdarzenia → akcje).</li>
+          <li><strong>Wieloplatformowość:</strong> ten sam skrypt JS działa na Linuksie, Windows i Androidzie.</li>
+          <li><strong>Deklaratywny interfejs:</strong> polecenia w menu i pola ustawień opisujesz w <code>addon.json</code>; rysuje je sam program (bez HTML/CSS ze strony wtyczki).</li>
+          <li><strong>Nadzór i bezpieczeństwo:</strong> program co kilka sekund wysyła <code>ping</code>. Brak odpowiedzi przez <strong>10 s</strong> na starcie lub <strong>8 s</strong> później oznacza zawieszenie i wyłączenie wtyczki. Przekroczenie limitu <strong>50 wiadomości/s</strong> lub rozmiaru <strong>64 KiB</strong> również zatrzymuje wtyczkę.</li>
+          <li><strong>Tryb awaryjny:</strong> <code>hejka-im --bez-wtyczek</code> uruchamia program bez ładowania wtyczek.</li>
+        </ul>
+      </section>
+
+      <!-- 11. Manifest wtyczki -->
+      <section id="wtyczki-manifest" tabindex="-1">
+        <h2>11. Manifest wtyczki (<code>"plugin"</code>)</h2>
+        <p>Sekcja <code>plugin</code> w <code>addon.json</code> nie może zawierać żadnych innych pól poza wymienionymi poniżej (inaczej paczka zostanie odrzucona).</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Pole</th>
+                <th>Opis i limity</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>api</code></td>
+                <td>Wymagane. Wersja API wtyczek — obecnie <code>1</code>.</td>
+              </tr>
+              <tr>
+                <td><code>script</code></td>
+                <td>Wymagane. Ścieżka do pliku <code>.js</code> w paczce (UTF-8, do <strong>512 KiB</strong>).</td>
+              </tr>
+              <tr>
+                <td><code>permissions</code></td>
+                <td>Tablica wymaganych uprawnień. Nieznane uprawnienie odrzuca paczkę.</td>
+              </tr>
+              <tr>
+                <td><code>commands</code></td>
+                <td>Do <strong>16</strong> poleceń: <code>{ id, label, place }</code>. <code>label</code> do 64 znaków; <code>place</code>: <code>"program"</code> (menu Program → Wtyczki), <code>"contact"</code> (menu kontaktu) lub <code>"chat"</code> (przycisk na pasku okna rozmów).</td>
+              </tr>
+              <tr>
+                <td><code>settings</code></td>
+                <td>Do <strong>32</strong> pól ustawień: <code>{ id, label, type, default, … }</code>. Typy: <code>"text"</code> (<code>max</code> domyślnie 200, maks. 2000), <code>"bool"</code>, <code>"number"</code> (liczby całkowite, <code>min</code>, <code>max</code>). Wartość <code>default</code> musi pasować do typu i limitów.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 12. Uprawnienia -->
+      <section id="wtyczki-uprawnienia" tabindex="-1">
+        <h2>12. Uprawnienia wtyczki</h2>
+        <p>
+          Instalator wyświetla uprawnienia przed instalacją; użytkownik może je później odebrać w Menedżerze wtyczek.
+          Akcja bez uprawnienia kończy się odrzuconą obietnicą (<code>Promise</code>), a zdarzenie bez uprawnienia nie jest dostarczane.
+          Bez żadnych uprawnień wtyczka nadal otrzymuje <code>start</code>, <code>command</code>, <code>settings</code> oraz może używać <code>hejka.log()</code>.
+        </p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Uprawnienie</th>
+                <th>Odblokowane zdarzenia / akcje</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><code>messages.read</code></td><td>Zdarzenia <code>message-in</code>, <code>message-out</code></td></tr>
+              <tr><td><code>messages.send</code></td><td>Akcja <code>send-message</code> (<code>hejka.sendMessage</code>)</td></tr>
+              <tr><td><code>contacts.read</code></td><td>Zdarzenie <code>contact-status</code></td></tr>
+              <tr><td><code>status.read</code></td><td>Zdarzenia <code>own-status</code>, <code>account-connected</code> oraz pole <code>own</code> w <code>start</code></td></tr>
+              <tr><td><code>status.write</code></td><td>Akcja <code>set-status</code> (<code>hejka.setStatus</code>)</td></tr>
+              <tr><td><code>notify</code></td><td>Akcja <code>notify</code> (<code>hejka.notify</code>)</td></tr>
+              <tr><td><code>chat.insert</code></td><td>Akcja <code>insert-text</code> (<code>hejka.insertText</code>)</td></tr>
+              <tr><td><code>storage</code></td><td>Akcje <code>storage-get</code>, <code>storage-set</code> (<code>hejka.storage</code>)</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 13. Obiekt hejka -->
+      <section id="wtyczki-sdk" tabindex="-1">
+        <h2>13. Obiekt <code>hejka</code> – referencja SDK</h2>
+        <div class="code-wrap">
+          <div class="code-head">
+            <span>API obiektu hejka w skrypcie wtyczki</span>
+            <button type="button" class="copy-btn">Kopiuj</button>
+          </div>
+          <pre><code>// Rejestracja obsługi zdarzeń (funkcja może być async)
+hejka.on(nazwaZdarzenia, (dane) =&gt; { /* ... */ });
+
+// Właściwości tylko do odczytu
+hejka.settings; // bieżące wartości pól ustawień (aktualizowane przed zdarzeniem "settings")
+hejka.plugin;   // { id, name, version, permissions } – zatwierdzone uprawnienia
+
+// Wywołanie dowolnej akcji (zwraca Promise)
+await hejka.call(nazwaAkcji, argumenty);
+
+// Metody pomocnicze (skróty nad hejka.call)
+await hejka.sendMessage(to, body, account?);
+await hejka.notify(text, title?);
+await hejka.setStatus(status?, description?);
+await hejka.insertText(account, jid, text);
+const val = await hejka.storage.get(key);   // string | null
+await hejka.storage.set(key, value);        // value: string | null (null usuwa klucz)
+await hejka.log(text);                      // wpis do dziennika programu i menedżera wtyczek</code></pre>
+        </div>
+      </section>
+
+      <!-- 14. Zdarzenia -->
+      <section id="wtyczki-zdarzenia" tabindex="-1">
+        <h2>14. Zdarzenia i kody stanów</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Zdarzenie</th>
+                <th>Dane przekazywane do callbacku</th>
+                <th>Uprawnienie</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><code>start</code></td><td><code>{ own?: { status, description } }</code> (<code>own</code> obecne przy <code>status.read</code>)</td><td>–</td></tr>
+              <tr><td><code>command</code></td><td><code>{ command, account, jid }</code> (<code>account</code> i <code>jid</code> to <code>null</code> dla miejsca <code>program</code>)</td><td>–</td></tr>
+              <tr><td><code>settings</code></td><td>Obiekt z bieżącymi wartościami wszystkich pól ustawień</td><td>–</td></tr>
+              <tr><td><code>message-in</code></td><td><code>{ account, from, body }</code> – przychodząca wiadomość w rozmowie 1:1</td><td><code>messages.read</code></td></tr>
+              <tr><td><code>message-out</code></td><td><code>{ account, to, body }</code> – wychodząca z okna lub z innej wtyczki</td><td><code>messages.read</code></td></tr>
+              <tr><td><code>contact-status</code></td><td><code>{ account, jid, status, description }</code></td><td><code>contacts.read</code></td></tr>
+              <tr><td><code>own-status</code></td><td><code>{ account, status, description }</code> (<code>account: null</code> dla wszystkich kont)</td><td><code>status.read</code></td></tr>
+              <tr><td><code>account-connected</code></td><td><code>{ account, jid }</code></td><td><code>status.read</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          <strong>Kody stanów:</strong> <code>available</code> (Połączony), <code>chatty</code> (Wolny),
+          <code>away</code> (Oddalony), <code>extended_away</code> (Nieobecny), <code>busy</code> (Zajęty),
+          <code>unavailable</code> (Rozłączony). Pole <code>account</code> to numer porządkowy konta w programie.
+        </p>
+      </section>
+
+      <!-- 15. Akcje i limity -->
+      <section id="wtyczki-akcje" tabindex="-1">
+        <h2>15. Akcje i limity wykonania</h2>
+        <p>
+          Akcje są ograniczone do <strong>20 jednoczesnych</strong> i <strong>5 na sekundę</strong> (częstsze kończą się błędem
+          „Za dużo akcji naraz”). Pojedyncza akcja powyżej <strong>16 KiB</strong> jest odrzucana.
+        </p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Akcja</th>
+                <th>Argumenty</th>
+                <th>Uprawnienie</th>
+                <th>Uwagi i limity</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><code>send-message</code></td><td><code>to</code>, <code>body</code>, <code>account?</code></td><td><code>messages.send</code></td><td>Tylko rozmowa 1:1 (nie pokój). Bez <code>account</code> używa pierwszego połączonego konta; trafia do okna i archiwum.</td></tr>
+              <tr><td><code>notify</code></td><td><code>text</code>, <code>title?</code></td><td><code>notify</code></td><td><code>text</code> do 400 znaków. Dymek z nazwą wtyczki (Android: powiadomienie systemu) zgodnie z ustawieniami.</td></tr>
+              <tr><td><code>set-status</code></td><td><code>status?</code>, <code>description?</code></td><td><code>status.write</code></td><td>Zmienia stan wszystkich kont (jak menu stanów).</td></tr>
+              <tr><td><code>insert-text</code></td><td><code>account</code>, <code>jid</code>, <code>text</code></td><td><code>chat.insert</code></td><td><code>text</code> do 2000 znaków. Otwiera rozmowę i dopisuje tekst w polu wpisywania bez wysyłania.</td></tr>
+              <tr><td><code>storage-get</code></td><td><code>key</code></td><td><code>storage</code></td><td>Klucz: litery, cyfry, <code>.</code>, <code>_</code>, <code>-</code>, do 64 znaków.</td></tr>
+              <tr><td><code>storage-set</code></td><td><code>key</code>, <code>value</code></td><td><code>storage</code></td><td><code>value</code>: tekst do <strong>16 KiB</strong> lub <code>null</code>. Łącznie do <strong>256 kluczy</strong> i <strong>64 KiB</strong> na wtyczkę.</td></tr>
+              <tr><td><code>log</code></td><td><code>text</code></td><td>–</td><td><code>text</code> do 300 znaków.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 16. Protokół i cykl życia -->
+      <section id="wtyczki-protokol" tabindex="-1">
+        <h2>16. Protokół wiadomości i cykl życia</h2>
+        <p>
+          Obiekt <code>hejka</code> to cienka warstwa nad komunikatami Workera (ten sam protokół obsłuży w przyszłości wykonawca WASM).
+          Każdy komunikat zawiera pole <code>api: 1</code>:
+        </p>
+        <ul>
+          <li><strong>Program → wtyczka:</strong> <code>{api, type: "start", plugin, settings, context}</code>, <code>{api, type: "event", name, data}</code>, <code>{api, type: "ping", n}</code>, <code>{api, type: "result", id, ok, value | error}</code>.</li>
+          <li><strong>Wtyczka → program:</strong> <code>{api, type: "pong", n}</code>, <code>{api, type: "action", id, name, args}</code>, <code>{api, type: "error", text}</code>.</li>
+        </ul>
+        <ol>
+          <li>Instalacja paczki (akceptacja uprawnień, opcjonalne włączenie od razu).</li>
+          <li>Start programu lub włączenie wtyczki: nowy Worker, wykonanie skryptu (rejestracja <code>hejka.on</code>), zdarzenie <code>start</code>.</li>
+          <li>Zdarzenia i akcje. Zmiana ustawień w menedżerze wysyła zdarzenie <code>settings</code> bez restartu Workera.</li>
+          <li>Wyłączenie, usunięcie, zmiana uprawnień lub aktualizacja: Worker jest zatrzymywany — stan w pamięci RAM ginie, więc trwałe dane przechowuj w <code>hejka.storage</code>.</li>
+        </ol>
+      </section>
+
+      <!-- 17. Przykłady -->
+      <section id="przyklady" tabindex="-1">
+        <h2>17. Gotowe przykłady z repozytorium</h2>
+        <p>Poniżej kompletny kod przykładowej wtyczki <code>docs/przyklady/autoodpowiedz/</code> oraz skórki <code>docs/przyklady/linie/</code>.</p>
+
+        <div class="tabs">
+          <div class="tablist" role="tablist" aria-label="Przykłady kodu">
+            <button type="button" role="tab" id="tab-auto-json" aria-selected="true">autoodpowiedz/addon.json</button>
+            <button type="button" role="tab" id="tab-auto-js" aria-selected="false">autoodpowiedz/plugin.js</button>
+            <button type="button" role="tab" id="tab-linie-msg" aria-selected="false">linie/szablony/wiadomosc.html</button>
+            <button type="button" role="tab" id="tab-linie-chat" aria-selected="false">linie/szablony/rozmowa.html</button>
+          </div>
+
+          <div role="tabpanel" aria-labelledby="tab-auto-json" tabindex="0">
+            <div class="tab-panel-inner">
+              <div class="code-wrap">
+                <div class="code-head"><span>docs/przyklady/autoodpowiedz/addon.json</span><button type="button" class="copy-btn">Kopiuj</button></div>
+                <pre><code>{
+  "format": 1,
+  "kind": "plugin",
+  "id": "autoodpowiedz",
+  "name": "Autoodpowiedź",
+  "version": "1.0",
+  "author": "Hejka IM",
+  "description": "Przykładowa wtyczka: gdy twój stan to „Nieobecny”, odpowiada rozmówcom ustawioną wiadomością.",
+  "license": "CC0-1.0",
+  "plugin": {
+    "api": 1,
+    "script": "plugin.js",
+    "permissions": ["messages.read", "messages.send", "status.read", "notify", "chat.insert", "storage"],
+    "commands": [
+      { "id": "licznik", "label": "Autoodpowiedź: licznik", "place": "program" },
+      { "id": "wyslij", "label": "Wyślij autoodpowiedź", "place": "contact" },
+      { "id": "wstaw", "label": "Autoodpowiedź", "place": "chat" }
+    ],
+    "settings": [
+      { "id": "tekst", "label": "Treść odpowiedzi", "type": "text", "max": 500,
+        "default": "Jestem teraz nieobecny – odpiszę, gdy wrócę. (autoodpowiedź)" },
+      { "id": "raz", "label": "Odpowiadaj każdemu rozmówcy tylko raz", "type": "bool", "default": true },
+      { "id": "oddalony", "label": "Odpowiadaj także w stanie „Oddalony”", "type": "bool", "default": false }
+    ]
+  }
+}</code></pre>
+              </div>
+            </div>
+          </div>
+
+          <div role="tabpanel" aria-labelledby="tab-auto-js" hidden="until-found">
+            <div class="tab-panel-inner">
+              <div class="code-wrap">
+                <div class="code-head"><span>docs/przyklady/autoodpowiedz/plugin.js</span><button type="button" class="copy-btn">Kopiuj</button></div>
+                <pre><code>"use strict";
+
+let status = "available";
+let count = 0;
+const replied = new Set();
+
+function away() {
+  return status === "extended_away" || (hejka.settings.oddalony && status === "away");
+}
+
+hejka.on("start", async (context) =&gt; {
+  if (context.own) status = context.own.status;
+  count = Number(await hejka.storage.get("licznik")) || 0;
+  hejka.log(`uruchomiona, wysłane odpowiedzi: ${count}`);
+});
+
+hejka.on("own-status", (s) =&gt; {
+  status = s.status;
+  if (!away()) replied.clear();
+});
+
+hejka.on("message-in", async (m) =&gt; {
+  if (!away()) return;
+  const key = `${m.account}|${m.from}`;
+  if (hejka.settings.raz &amp;&amp; replied.has(key)) return;
+  replied.add(key);
+  await hejka.sendMessage(m.from, hejka.settings.tekst, m.account);
+  count += 1;
+  await hejka.storage.set("licznik", String(count));
+});
+
+hejka.on("command", async (c) =&gt; {
+  if (c.command === "licznik") {
+    await hejka.notify(`Wysłane autoodpowiedzi: ${count}`);
+  } else if (c.command === "wyslij") {
+    await hejka.sendMessage(c.jid, hejka.settings.tekst, c.account);
+  } else if (c.command === "wstaw") {
+    await hejka.insertText(c.account, c.jid, hejka.settings.tekst);
+  }
+});</code></pre>
+              </div>
+            </div>
+          </div>
+
+          <div role="tabpanel" aria-labelledby="tab-linie-msg" hidden="until-found">
+            <div class="tab-panel-inner">
+              <div class="code-wrap">
+                <div class="code-head"><span>docs/przyklady/linie/szablony/wiadomosc.html</span><button type="button" class="copy-btn">Kopiuj</button></div>
+                <pre><code>&lt;div class="sk-dymek"&gt;
+  &lt;div class="msg-head"&gt;
+    &lt;hk-slot name="state-icon"&gt;&lt;/hk-slot&gt;
+    &lt;span class="msg-who"&gt;{{name}}&lt;/span&gt;
+    &lt;hk-slot name="peer"&gt;&lt;/hk-slot&gt;
+    &lt;span class="msg-time" title="{{date}}"&gt;{{time}}&lt;/span&gt;
+  &lt;/div&gt;
+  &lt;div class="msg-body"&gt;&lt;hk-slot name="text"&gt;&lt;/hk-slot&gt;&lt;/div&gt;
+&lt;/div&gt;</code></pre>
+              </div>
+            </div>
+          </div>
+
+          <div role="tabpanel" aria-labelledby="tab-linie-chat" hidden="until-found">
+            <div class="tab-panel-inner">
+              <div class="code-wrap">
+                <div class="code-head"><span>docs/przyklady/linie/szablony/rozmowa.html</span><button type="button" class="copy-btn">Kopiuj</button></div>
+                <pre><code>&lt;div class="sk-rozmowa"&gt;
+  &lt;hk-slot name="tabs"&gt;&lt;/hk-slot&gt;
+  &lt;hk-slot name="notices"&gt;&lt;/hk-slot&gt;
+  &lt;hk-slot name="topic"&gt;&lt;/hk-slot&gt;
+  &lt;hk-slot name="messages"&gt;&lt;/hk-slot&gt;
+  &lt;div class="sk-pisanie"&gt;
+    &lt;hk-slot name="toolbar"&gt;&lt;/hk-slot&gt;
+    &lt;hk-slot name="input"&gt;&lt;/hk-slot&gt;
+  &lt;/div&gt;
+  &lt;hk-slot name="chatbar"&gt;&lt;/hk-slot&gt;
+&lt;/div&gt;</code></pre>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    // Przełączanie motywu (system / jasny / ciemny)
+    const metaScheme = document.querySelector('meta[name="color-scheme"]');
+    const themeBtn = document.getElementById("theme-toggle");
+    const themeLabel = document.getElementById("theme-label");
+    const mql = window.matchMedia("(prefers-color-scheme: dark)");
+
+    function updateThemeLabel() {
+      const val = metaScheme.content;
+      if (val === "light") themeLabel.textContent = "Motyw: jasny";
+      else if (val === "dark") themeLabel.textContent = "Motyw: ciemny";
+      else themeLabel.textContent = "Motyw: system";
+    }
+
+    themeBtn.addEventListener("click", () => {
+      const current = metaScheme.content === "light" || metaScheme.content === "dark"
+        ? metaScheme.content
+        : (mql.matches ? "dark" : "light");
+      const target = current === "dark" ? "light" : "dark";
+      const system = mql.matches ? "dark" : "light";
+      if (target === system) {
+        try { localStorage.removeItem("hejka-docs-scheme"); } catch {}
+        metaScheme.content = "light dark";
+      } else {
+        try { localStorage.setItem("hejka-docs-scheme", target); } catch {}
+        metaScheme.content = target;
+      }
+      updateThemeLabel();
+    });
+    updateThemeLabel();
+
+    // Mobilny spis treści
+    const menuToggle = document.getElementById("menu-toggle");
+    const sidebar = document.getElementById("sidebar");
+    menuToggle.addEventListener("click", () => {
+      const open = sidebar.classList.toggle("open");
+      menuToggle.setAttribute("aria-expanded", String(open));
+    });
+    sidebar.addEventListener("click", (e) => {
+      if (e.target.tagName === "A" && sidebar.classList.contains("open")) {
+        sidebar.classList.remove("open");
+        menuToggle.setAttribute("aria-expanded", "false");
+      }
+    });
+
+    // Scrollspy (natywne scroll-target-group + fallback IntersectionObserver)
+    const navLinks = [...document.querySelectorAll(".toc a")];
+    if (CSS.supports("scroll-target-group: auto")) {
+      const syncAria = () => {
+        const current = document.querySelector(".toc a:target-current");
+        navLinks.forEach((a) => a.setAttribute("aria-current", a === current ? "true" : "false"));
+      };
+      syncAria();
+      document.addEventListener("scrollend", syncAria);
+    } else {
+      const sections = [...document.querySelectorAll("main section[id]")];
+      const obs = new IntersectionObserver((entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            const id = entry.target.id;
+            navLinks.forEach((a) => {
+              const active = a.getAttribute("href") === `#${id}`;
+              a.classList.toggle("target-current", active);
+              a.setAttribute("aria-current", String(active));
+            });
+          }
+        }
+      }, { rootMargin: "-25% 0px -65% 0px", threshold: 0 });
+      sections.forEach((s) => obs.observe(s));
+    }
+
+    // Filtrowanie tabeli zmiennych CSS
+    const varFilter = document.getElementById("var-filter");
+    const varRows = [...document.querySelectorAll("#var-table tbody tr")];
+    const varCount = document.getElementById("var-count");
+    varFilter.addEventListener("input", () => {
+      const q = varFilter.value.trim().toLowerCase();
+      let visible = 0;
+      for (const row of varRows) {
+        const match = !q || row.textContent.toLowerCase().includes(q);
+        row.hidden = !match;
+        if (match) visible++;
+      }
+      varCount.textContent = `${visible} z ${varRows.length}`;
+    });
+    varCount.textContent = `${varRows.length} zmiennych`;
+
+    // Zakładki przykładów
+    const tabList = document.querySelector('[role="tablist"]');
+    const tabs = [...tabList.querySelectorAll('[role="tab"]')];
+    const panels = [...document.querySelectorAll('[role="tabpanel"]')];
+
+    function activateTab(tab) {
+      const id = tab.id;
+      tabs.forEach((t) => t.setAttribute("aria-selected", String(t === tab)));
+      panels.forEach((p) => {
+        const active = p.getAttribute("aria-labelledby") === id;
+        if (active) {
+          p.removeAttribute("hidden");
+          p.setAttribute("tabindex", "0");
+        } else {
+          p.setAttribute("hidden", "until-found");
+          p.removeAttribute("tabindex");
+        }
+      });
+    }
+
+    tabs.forEach((tab, idx) => {
+      tab.addEventListener("click", () => activateTab(tab));
+      tab.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+          e.preventDefault();
+          const next = tabs[(idx + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length];
+          next.focus();
+          activateTab(next);
+        }
+      });
+    });
+
+    panels.forEach((panel) => {
+      panel.addEventListener("beforematch", () => {
+        const owner = document.getElementById(panel.getAttribute("aria-labelledby"));
+        if (owner) activateTab(owner);
+      });
+    });
+
+    // Kopiowanie bloków kodu
+    document.querySelectorAll(".copy-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const code = btn.closest(".code-wrap")?.querySelector("pre")?.textContent ?? "";
+        try {
+          await navigator.clipboard.writeText(code);
+          const orig = btn.textContent;
+          btn.textContent = "Skopiowano";
+          setTimeout(() => { btn.textContent = orig; }, 1400);
+        } catch {
+          btn.textContent = "Błąd";
+        }
+      });
+    });
+  </script>
+</body>
+</html>

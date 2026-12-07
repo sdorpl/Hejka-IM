@@ -1,0 +1,15 @@
+<!-- Wiadomość w pokoju (wzór: AQQ 7): kolorowy pasek po lewej, awatar, pseudonim i czas. -->
+<div class="sk-wiadomosc sk-pokoj {{nick-color}}">
+  <div class="sk-wiad-awatar">
+    <hk-slot name="avatar"></hk-slot>
+  </div>
+  <div class="sk-wiad-kolumna">
+    <div class="msg-head">
+      <hk-slot name="state-icon"></hk-slot>
+      <span class="msg-who" title="{{jid}}">{{name}}:</span>
+      <hk-slot name="peer"></hk-slot>
+      <span class="msg-time" title="{{date}}">{{time}}</span>
+    </div>
+    <div class="msg-body"><hk-slot name="text"></hk-slot></div>
+  </div>
+</div>

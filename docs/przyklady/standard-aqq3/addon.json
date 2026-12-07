@@ -1,0 +1,53 @@
+{
+  "format": 1,
+  "kind": "skin",
+  "id": "standard-aqq3",
+  "name": "Standard (AQQ 3)",
+  "version": "1.1",
+  "author": "Hejka IM (na podstawie AQQ 3.0.2.82)",
+  "description": "Rozbudowana skórka na wzór oryginalnej kompozycji Standard z AQQ 3.0.2.82: granatowe tło z promieniami, zaokrąglone nagłówki grup, zaznaczony kontakt z identyfikatorem, w oknie rozmów zakładki między historią a polem wpisywania, wiadomości z pełną datą i paskiem nadawcy oraz kolorowe paski uczestników w pokojach.",
+  "license": "MIT",
+  "skin": {
+    "contract": 1,
+    "variables": {
+      "--hk-bg": "#1e2336",
+      "--hk-bg-deep": "#11131d",
+      "--hk-menubar-top": "#272d40",
+      "--hk-menubar-bot": "#171b28",
+      "--hk-card": "#1a1f30",
+      "--hk-card-border": "#3e455d",
+      "--hk-group-top": "#2b3146",
+      "--hk-group-bot": "#171c2b",
+      "--hk-accent": "#ffd600",
+      "--hk-accent-muted": "#d4a017",
+      "--hk-fg": "#ffffff",
+      "--hk-muted": "#b8becf",
+      "--hk-dim": "#8e929f",
+      "--hk-line": "#2d3550",
+      "--hk-hover": "rgba(255, 214, 0, 0.08)",
+      "--hk-row-hover": "rgba(255, 214, 0, 0.08)",
+      "--hk-pick": "#2c344d",
+      "--hk-link": "#d4a017",
+      "--hk-avatar-bg": "#141826",
+      "--hk-avatar-fg": "#8e929f",
+      "--hk-scroll-thumb": "#4a5370",
+      "--hk-scroll-track": "#1a1d2d",
+      "--hk-font": "12px/1.3 \"Segoe UI\", Tahoma, \"DejaVu Sans\", sans-serif"
+    },
+    "stylesheet": "skin.css",
+    "templates": {
+      "list-body": "szablony/lista.html",
+      "group": "szablony/grupa.html",
+      "contact": "szablony/kontakt.html",
+      "contact-selected": "szablony/kontakt-zaznaczony.html",
+      "chat-body": "szablony/rozmowa.html",
+      "message-in": "szablony/wiadomosc.html",
+      "message-out": "szablony/wiadomosc.html",
+      "message-in-next": "szablony/kolejna.html",
+      "message-out-next": "szablony/kolejna.html",
+      "room-message": "szablony/pokoj.html",
+      "room-message-next": "szablony/pokoj-kolejna.html",
+      "message-info": "szablony/info.html"
+    }
+  }
+}

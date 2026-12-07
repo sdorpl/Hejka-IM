@@ -1,0 +1,500 @@
+/* Skórka „Standard (AQQ 3)” dla Hejka IM.
+   Na podstawie kompozycji Standard z AQQ 3.0.2.82 (zrzuty i układ okien) oraz AQQ-RS (MIT).
+   Części programu tylko z kontraktu skórek v1, klasy własne – z przedrostkiem sk-. */
+
+:root {
+  --sk-header: #11141e;
+  --sk-sel-top: #325f96;
+  --sk-sel-bot: #1f395e;
+  --sk-sel-border: #5584be;
+  --sk-hover: rgba(110, 165, 235, 0.10);
+  --sk-avatar-border: #3a4464;
+  --sk-in: rgba(18, 22, 36, 0.38);
+  --sk-in-head: rgba(14, 17, 29, 0.72);
+  --sk-out: rgba(28, 35, 56, 0.32);
+  --sk-out-head: rgba(21, 26, 42, 0.70);
+  --sk-other: rgba(20, 24, 38, 0.64);
+  --sk-line: #2a324b;
+  --sk-bar-top: #2b3248;
+  --sk-bar-bot: #181c2b;
+  --sk-bar-light: #4b546e;
+  --sk-foot-bot: #131724;
+  --sk-sunburst:
+    radial-gradient(circle at 50% 72%, rgba(36, 43, 66, 0.92) 0%, rgba(36, 43, 66, 0.45) 7%, transparent 18%),
+    radial-gradient(ellipse at 50% 64%, rgba(44, 53, 84, 0.32) 0%, rgba(16, 20, 33, 0.76) 86%),
+    repeating-conic-gradient(from 0deg at 50% 72%, rgba(255, 255, 255, 0.032) 0deg 7.5deg, transparent 7.5deg 15deg);
+  scrollbar-color: #4a5370 #1a1d2d;
+  scrollbar-width: thin;
+}
+
+.link { color: var(--hk-accent-muted); text-decoration: underline; overflow-wrap: anywhere; }
+.link:hover { color: var(--hk-accent); }
+
+/* ---------------------------------------------------------------- góra okna głównego */
+
+.sk-okno {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--hk-bg);
+}
+
+.sk-gora {
+  flex: none;
+  background: linear-gradient(180deg, #1b2030 0%, var(--sk-header) 100%);
+  border-bottom: 1px solid #0e111a;
+}
+
+#menubar {
+  background: linear-gradient(180deg, #262c3f 0%, #171b29 100%);
+  border-bottom: 1px solid #0e1018;
+}
+.menu-title {
+  font-size: 11.5px;
+  color: #dfe5f2;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+.menu-title:hover, .menu.open .menu-title,
+.menu-items button:hover:not(:disabled), .popup button:hover:not(:disabled) {
+  color: #ffffff;
+  background: linear-gradient(180deg, #3c4663 0%, #272e44 100%);
+}
+.menu-items, .popup { border-radius: 4px; }
+.menu-items button, .popup button { border-radius: 3px; }
+
+.sk-gora #tabs {
+  background: transparent;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+/* Karta „Ja” */
+#me.card {
+  gap: 8px;
+  margin: 4px 6px 5px;
+  padding: 5px 8px;
+  background: linear-gradient(180deg, #1b2032 0%, #121624 100%);
+  border: 1px solid #2c3348;
+  border-radius: 5px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+#me.card:hover { border-color: #465273; }
+#me .avatar {
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--sk-avatar-border);
+  border-radius: 4px;
+  background:
+    radial-gradient(circle at 50% 36%, #8e929f 0 22%, transparent 23%),
+    radial-gradient(ellipse at 50% 100%, #8e929f 0 44%, transparent 45%),
+    #141826;
+}
+.me-name { font-size: 12px; font-weight: 700; color: #ffffff; }
+.me-state { font-size: 10.5px; color: #8e96aa; }
+.me-account {
+  font-size: 10.5px;
+  margin-top: 2px;
+  padding-top: 2px;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+}
+.me-resources { color: #b4bdd1; }
+.me-resources:hover { color: var(--hk-accent); }
+
+/* ---------------------------------------------------------------- lista kontaktów */
+
+#list {
+  flex: 1;
+  min-height: 0;
+  padding: 2px 6px 6px;
+  background-color: #1c2235;
+  background-image: var(--sk-sunburst);
+}
+
+.group { margin-bottom: 2px; }
+.group-head.sk-grupa {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  margin: 4px 0 2px;
+  background: linear-gradient(180deg, #272e43 0%, #151927 100%);
+  border: 1px solid #0e111a;
+  border-radius: 5px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.11), 0 1px 2px rgba(0, 0, 0, 0.42);
+}
+.group-head.sk-grupa:hover { border-color: #36415e; }
+.sk-grupa .group-toggle {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  line-height: 11px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: #aeb6ca;
+  background: linear-gradient(180deg, #1b2030 0%, #101420 100%);
+  border: 1px solid #353e59;
+  border-radius: 3px;
+  cursor: pointer;
+}
+.sk-grupa .group-toggle:hover { color: #ffffff; border-color: var(--sk-sel-border); }
+.sk-grupa .group-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--hk-fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sk-grupa .group-count { flex: none; font-size: 10.5px; font-weight: 400; color: #8e96aa; }
+.sk-grupa-kolo {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 1px solid #2b334a;
+  background: radial-gradient(circle at 50% 50%, #2a3147 0 40%, #101420 48%);
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.6);
+  cursor: pointer;
+}
+.sk-grupa-kolo:hover { border-color: var(--sk-sel-border); }
+
+/* Kontakty */
+.contact.sk-kontakt {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 4px 8px;
+  margin: 1px 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  transition: background-color 0.1s ease, border-color 0.1s ease;
+}
+.contact.sk-kontakt:hover { background: var(--sk-hover); }
+.contact.selected.sk-kontakt,
+.contact.sk-kontakt-wybrany {
+  background: linear-gradient(180deg, rgba(48, 96, 152, 0.56) 0%, rgba(28, 56, 98, 0.34) 65%, rgba(18, 26, 46, 0.12) 100%);
+  border-color: rgba(92, 150, 218, 0.38);
+  box-shadow: inset 0 1px 0 rgba(145, 200, 255, 0.22);
+}
+.sk-kontakt .status-dot { flex: none; margin-top: 2px; }
+.sk-kontakt .contact-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.sk-kontakt .contact-name { font-weight: 700; font-size: 12px; color: var(--hk-fg); }
+.contact.vip .contact-name { color: var(--hk-accent); }
+.sk-kontakt .contact-status { font-size: 10.5px; color: #9aa2b8; }
+.sk-jid {
+  font-size: 10.5px;
+  font-style: italic;
+  color: #c2d0e6;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sk-kontakt .avatar {
+  width: 34px;
+  height: 34px;
+  border: 1px solid #354263;
+  border-radius: 3px;
+  opacity: 0.9;
+}
+
+.tooltip {
+  background: linear-gradient(180deg, #20263a 0%, #171b2b 100%);
+  border-radius: 5px;
+}
+
+#seek {
+  background: #131724;
+  border-top: 1px solid var(--sk-line);
+}
+#seek input {
+  background: #1a2033;
+  border-color: #36405c;
+  border-radius: 3px;
+}
+#seek input:focus {
+  border-color: #5b84bd;
+  outline: none;
+}
+
+/* ---------------------------------------------------------------- dolny pasek okna głównego */
+
+#statusbar {
+  min-height: 28px;
+  padding: 3px 6px;
+  background: linear-gradient(180deg, var(--hk-menubar-top) 0%, var(--sk-foot-bot) 100%);
+  border-top: 1px solid #2e354d;
+}
+.account-state { border: 1px solid transparent; border-radius: 3px; padding: 3px 5px; }
+.account-state:hover { background: rgba(255, 255, 255, 0.08); border-color: var(--sk-bar-light); }
+
+.button { border-radius: 4px; }
+.button:hover:not(:disabled) { color: #ffffff; border-color: var(--sk-sel-border); }
+
+/* ---------------------------------------------------------------- okno rozmów: układ AQQ 3 */
+
+.sk-rozmowa {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--hk-bg);
+}
+.sk-rozmowa #middle {
+  flex: 1;
+  min-height: 0;
+}
+
+#room-head {
+  background: linear-gradient(180deg, #1b2030 0%, #141825 100%);
+  color: #c2cadc;
+  border-bottom: 1px solid #0e111a;
+}
+#occupants {
+  background: #171c2b;
+  border-left: 1px solid #2b334c;
+}
+#occupant-list li { margin: 1px 2px; border-radius: 3px; }
+#occupant-list li:hover { background: var(--sk-hover); }
+
+#messages {
+  padding: 0;
+  background-color: #1c2235;
+  background-image: var(--sk-sunburst);
+}
+
+/* Wiadomości – półprzezroczyste pasy (prześwitują promienie) z wyraźnym nagłówkiem i pełną datą */
+.msg.sk-wiadomosc {
+  margin: 0;
+  padding: 0;
+  border-bottom: 1px solid rgba(56, 66, 98, 0.55);
+}
+.msg.in.sk-wiadomosc { background: var(--sk-in); }
+.msg.out.sk-wiadomosc { background: var(--sk-out); }
+
+.sk-wiadomosc .msg-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+}
+.msg.in.sk-wiadomosc .msg-head { background: var(--sk-in-head); }
+.msg.out.sk-wiadomosc .msg-head { background: var(--sk-out-head); }
+
+.sk-wiadomosc .avatar {
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--sk-avatar-border);
+  border-radius: 3px;
+}
+.sk-wiadomosc .msg-who {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.msg.in .msg-who { color: var(--hk-fg); }
+.msg.out .msg-who { color: var(--hk-muted); }
+.sk-wiadomosc .msg-time { flex: none; font-size: 10.5px; white-space: nowrap; color: #8e96aa; }
+.sk-wiadomosc .msg-body {
+  padding: 6px 9px 7px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--hk-fg);
+}
+
+/* Kolejne wiadomości tej samej osoby */
+.msg.next.sk-kolejna {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 9px;
+}
+.msg.next.sk-kolejna .msg-body {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+}
+.msg.next.sk-kolejna .msg-time {
+  flex: none;
+  font-size: 10px;
+  color: #8e96aa;
+}
+
+/* Komunikaty programu i pokoju */
+.msg.system,
+.msg.system.sk-info {
+  margin: 0;
+  background: var(--sk-other);
+  border-bottom: 1px solid var(--sk-line);
+  color: #a9b8d4;
+  font-style: normal;
+}
+.msg.system.sk-info {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 9px;
+}
+.msg.system .msg-body { color: #a9b8d4; }
+.msg.system .msg-body::before { content: none; }
+.msg.system .msg-time { flex: none; font-size: 10px; color: #8e96aa; }
+
+/* Dół okna rozmowy: zakładki nad polem wpisywania + pole + pasek narzędzi */
+.sk-dol {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  height: 132px;
+  border-top: 2px solid #2b3248;
+  background: #181c2b;
+}
+.sk-dol #tabs {
+  height: 26px;
+  padding: 3px 6px 0;
+  background: linear-gradient(180deg, #121520 0%, #0d1018 100%);
+  border-bottom: 1px solid #3c4560;
+}
+.sk-dol .tab {
+  width: auto;
+  max-width: 170px;
+  padding: 0 8px;
+  border-radius: 5px 5px 0 0;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  margin-right: 2px;
+  background: transparent;
+  color: #9aa2b8;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+.sk-dol .tab:hover:not(.active) { color: #ffffff; background: rgba(255, 255, 255, 0.05); }
+.sk-dol .tab.active {
+  background: linear-gradient(180deg, #2d354d 0%, #191e2e 100%);
+  border-color: #4f5978;
+  color: #ffffff;
+  margin-bottom: -1px;
+  padding-bottom: 1px;
+}
+.sk-dol #tab-list { width: 24px; color: #9aa2b8; }
+.sk-dol #tab-list:hover { color: #ffffff; }
+.sk-dol #input {
+  flex: 1;
+  min-height: 0;
+  padding: 6px 8px;
+  background: #191e2e;
+  color: var(--hk-fg);
+}
+
+#toolbar {
+  height: 24px;
+  padding: 2px 6px;
+  background: linear-gradient(180deg, var(--sk-bar-top) 0%, var(--sk-bar-bot) 100%);
+  border-top: 1px solid var(--sk-bar-light);
+  border-bottom: 1px solid #0e111a;
+}
+#toolbar button { border-radius: 3px; font-size: 11px; transition: background-color 0.12s ease, border-color 0.12s ease; }
+#toolbar button:hover { background: rgba(255, 255, 255, 0.08); border-color: var(--sk-bar-light); }
+#toolbar button:active { background: rgba(0, 0, 0, 0.28); border-color: var(--sk-sel-border); }
+
+#chatbar {
+  height: 21px;
+  padding: 0 8px;
+  background: linear-gradient(180deg, #23293c 0%, var(--sk-foot-bot) 100%);
+  border-top: 1px solid #353d56;
+  font-size: 11px;
+}
+#typing:empty { display: none; }
+
+.emots-tabs button.active, .emots-grid button:hover,
+#action-list li.picked {
+  background: linear-gradient(180deg, var(--sk-sel-top) 0%, var(--sk-sel-bot) 100%);
+}
+
+/* Kolorowe paski i pseudonimy w pokojach (nick-1 … nick-24) */
+.sk-pokoj { box-shadow: inset 4px 0 0 var(--sk-nick-color, var(--hk-accent-muted)); }
+.msg.sk-pokoj .msg-who { color: var(--sk-nick-color, var(--hk-fg)); }
+.nick-1 { --sk-nick-color: #d96b62; }
+.nick-2 { --sk-nick-color: #e08e45; }
+.nick-3 { --sk-nick-color: #c9bd42; }
+.nick-4 { --sk-nick-color: #9ec44d; }
+.nick-5 { --sk-nick-color: #58c47a; }
+.nick-6 { --sk-nick-color: #4cc2a8; }
+.nick-7 { --sk-nick-color: #4db8d1; }
+.nick-8 { --sk-nick-color: #5da0e0; }
+.nick-9 { --sk-nick-color: #7c8ee6; }
+.nick-10 { --sk-nick-color: #a67fe0; }
+.nick-11 { --sk-nick-color: #c87ad9; }
+.nick-12 { --sk-nick-color: #df74b4; }
+.nick-13 { --sk-nick-color: #e06c8e; }
+.nick-14 { --sk-nick-color: #c78b73; }
+.nick-15 { --sk-nick-color: #b59785; }
+.nick-16 { --sk-nick-color: #54bfb4; }
+.nick-17 { --sk-nick-color: #82ba59; }
+.nick-18 { --sk-nick-color: #eba44b; }
+.nick-19 { --sk-nick-color: #778ee8; }
+.nick-20 { --sk-nick-color: #9c7fe8; }
+.nick-21 { --sk-nick-color: #4db5c4; }
+.nick-22 { --sk-nick-color: #d96696; }
+.nick-23 { --sk-nick-color: #67bd71; }
+.nick-24 { --sk-nick-color: #c9a773; }
+
+/* ---------------------------------------------------------------- ekrany dotykowe (Android) */
+
+@media (pointer: coarse) {
+  .menu-title { font-size: 14px; padding: 8px 12px; }
+  .menu-items button, .popup button { padding: 10px 14px; }
+
+  #me.card { padding: 12px; border-radius: 10px; margin: 8px 10px 10px; gap: 10px; }
+  #me .avatar { width: 46px; height: 46px; border-radius: 8px; }
+  .me-name { font-size: 15.5px; }
+  .me-state { font-size: 12.5px; }
+  .me-account { font-size: 13px; white-space: normal; overflow-wrap: anywhere; padding-top: 4px; }
+
+  #list { padding: 2px 12px 10px; -webkit-overflow-scrolling: touch; }
+  .group-head.sk-grupa { padding: 10px 12px; min-height: 46px; border-radius: 8px; }
+  .sk-grupa .group-name { font-size: 14px; }
+  .sk-grupa .group-count { font-size: 12px; }
+  .contact.sk-kontakt { align-items: center; padding: 10px 12px; min-height: 56px; gap: 12px; border-radius: 8px; }
+  .sk-kontakt .status-dot { margin-top: 0; width: 13px; height: 13px; }
+  .sk-kontakt .contact-name { font-size: 15.5px; }
+  .sk-kontakt .contact-status { font-size: 12.5px; white-space: normal; }
+  .sk-jid { font-size: 12px; }
+
+  #statusbar { min-height: 54px; padding: 6px 12px; }
+  .account-state { padding: 10px 12px; border-radius: 10px; }
+
+  #messages { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; }
+  .msg.sk-wiadomosc {
+    max-width: 86%;
+    align-self: flex-start;
+    border: 1px solid var(--sk-line);
+    border-radius: 14px 14px 14px 4px;
+    overflow: hidden;
+  }
+  .msg.out.sk-wiadomosc {
+    align-self: flex-end;
+    background: #2e3652;
+    border-color: rgba(212, 160, 23, 0.45);
+    border-radius: 14px 14px 4px 14px;
+  }
+  .msg.system,
+  .msg.system .sk-info {
+    align-self: center;
+    max-width: 96%;
+    border-radius: 12px;
+  }
+  .sk-wiadomosc .msg-body { font-size: 15px; }
+  .sk-wiadomosc .msg-who { font-size: 13px; }
+  .sk-wiadomosc .msg-time { font-size: 11.5px; }
+
+  .sk-dol { height: 164px; }
+  .sk-dol #tabs { height: 36px; }
+  #toolbar button { padding: 0 12px; border-radius: 10px; }
+}

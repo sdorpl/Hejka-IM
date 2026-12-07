@@ -1,0 +1,11 @@
+<!-- Wiadomość w rozmowie (wzór: AQQ 3.0.2.82 Standard): pasek nagłówka z nazwą i pełną datą, treść poniżej. -->
+<div class="sk-wiadomosc">
+  <div class="msg-head">
+    <hk-slot name="avatar"></hk-slot>
+    <hk-slot name="state-icon"></hk-slot>
+    <span class="msg-who" title="{{jid}}">{{name}}</span>
+    <hk-slot name="peer"></hk-slot>
+    <span class="msg-time">{{date}}, {{time}}</span>
+  </div>
+  <div class="msg-body"><hk-slot name="text"></hk-slot></div>
+</div>

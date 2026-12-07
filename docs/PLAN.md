@@ -611,6 +611,20 @@ Model: wtyczki JS w Web Workerze (decyzja 2026-12-07). Opis zachowania i wynik s
   serwer testowy, zatrzymanie pętli bez końca, próba sieci, „Wykryto problem”).
 - ☐ Wykonawca WASM w rdzeniu (wtyczki protokołowe, np. inne sieci; ten sam protokół zdarzeń i akcji). Zależność
   (np. `wasmtime`/`wasmi`) – do decyzji użytkownika.
+  - ☐ **Host WASM w rdzeniu:** uruchamianie modułu `.wasm` z paczki `.hjk` w piaskownicy z limitami pamięci, rozmiaru
+    i czasu wykonania (przerywanie zawieszonej wtyczki, spójne z trybem awaryjnym i menedżerem wtyczek) na Linuxie,
+    Windowsie i Androidzie, z tym samym wersjonowanym protokołem zdarzeń i akcji w `app/src/plugins.rs`.
+  - ☐ **Kontrolowana sieć dla wtyczek (TCP/TLS):** uprawnienie sieciowe z listą dozwolonych hostów i portów w `addon.json`
+    (pokazywane przy instalacji); otwieranie, zamykanie i wymiana danych przez połączenia TCP/TLS zarządzane w rdzeniu
+    (limity równoczesnych gniazd, rozmiaru ramek i czasu bezczynności).
+  - ☐ **API wtyczek protokołowych** (wzór: agenci/sieci z SDK AQQ oraz model kont `hejka-core`):
+    - ☐ rejestracja rodzaju protokołu i deklaratywnych pól konta (identyfikator, hasło, serwer/port) w oknie dodawania
+      i edycji kont;
+    - ☐ cykl połączenia (`connect`, `disconnect`, zmiana własnego stanu/opisu, raportowanie stanu połączenia i błędów
+      do paska stanu i zasobnika);
+    - ☐ dostarczanie i synchronizacja listy kontaktów, grup oraz zmian stanów kontaktów z sieci zewnętrznej;
+    - ☐ dwukierunkowe wiadomości i stan pisania (wiadomości z okna rozmowy przekazywane do wtyczki, wiadomości
+      przychodzące dostarczane do okna rozmowy, archiwum i powiadomień) – baza m.in. pod protokół Gadu-Gadu jako wtyczkę.
 - ☐ Twardsza izolacja IPC: CSP bez `ipc:` (most `postMessage`, niedostępny w Workerze) – wymaga przerobienia komend
   przyjmujących surowe bajty (paczki, import kontaktów).
 - ☐ Android: sprawdzenie izolacji Workera w Chromium WebView (na komputerze – WebKitGTK – sprawdzone).
@@ -618,6 +632,31 @@ Model: wtyczki JS w Web Workerze (decyzja 2026-12-07). Opis zachowania i wynik s
   jak w instalatorze (przegląd 2026-12-07).
 - ✖ Okno mini-statusu (`frmMiniStatus`, wzór wołał w nim usługi wtyczek) i usługi wzoru dające wtyczce własne okna (formularze,
   HTML) – UI wtyczek jest deklaratywne.
+- ☐ Rozbudowa SDK wtyczek (`API 2+`, wzór: SDK AQQ w `../AQQ-RS/sdk/PluginAPI/PluginAPI.pas` i `../AQQ-RS/docs/ANALIZA-AQQ.md`,
+  z zachowaniem piaskownicy, deklaratywnego UI i działania na Androidzie):
+  - ☐ **Lista kontaktów i wizytówki** (wzór `RequestList`/`ReplyList`, `Buddy/Selected`, `Add`/`Delete`/`Update`,
+    `Add/Ban`, `GetVCard`, `SetOffline`): akcje `contacts-list`, `contact-get`, `contact-vcard` (`contacts.read`)
+    oraz `contact-add`, `contact-remove`, `contact-block` (`contacts.write`); zdarzenia `contact-added`,
+    `contact-removed`, `contact-selected`.
+  - ☐ **Wiadomości, pisanie i pokoje MUC** (wzór `PreSendMsg`, `AddLine`, `MsgComposing`, `Chat/Open`,
+    `Chat/Presence`): zdarzenia dla pokojów (`room-message-in`, `room-message-out`, `room-presence`), stanu pisania
+    (`typing`) i otwarcia rozmowy (`chat-opened`); hak modyfikacji/filtrowania tekstu wiadomości przed wysłaniem
+    i przed wyświetleniem (`messages.filter`, z limitem czasu i bez surowego HTML).
+  - ☐ **Karty i okno rozmowy** (wzór `Buddy/*Tab*`, `AQQ/Function/Tab*`, `LoadLastConv`): uprawnienia `tabs.read`
+    i `tabs.write`; zdarzenia `tab-opened`, `tab-closed`, `tab-activated` oraz akcje `tabs-list`, `tab-open`,
+    `tab-close`, `tab-focus`.
+  - ☐ **Wielo-kontowość i stany kierowane** (wzór `SetShowAndStatus`, `Connection/State`, `ForceStatus`): opcjonalne
+    pole `account` w `set-status` (zmiana stanu wybranego konta), status kierowany do pojedynczego JID oraz zdarzenie
+    rozłączenia/stanu połączenia konta (`account-disconnected`).
+  - ☐ **Rozszerzenia XMPP/IQ i wtyczki protokołowe** (wzór `SendXML`, `Interpret/XML`, `SendHook`, `SetAgent`):
+    wysyłanie i odbiór wybranych zapytań IQ (walidacja w `hejka-xmpp`) oraz warstwa transportów/sieci po wdrożeniu
+    wykonawcy WASM w rdzeniu.
+  - ☐ **Rozszerzenia deklaratywnego UI i pomocników** (wzór `EditPopUpMenuItem`, `ToolTip/AddItem`, `Plugin/PlaySound`,
+    `URLGet`/`URLPost`, `GetLangCode`): aktualizacja etykiety/widoczności poleceń (`command-update`), dopisywanie
+    wiersza tekstowego do podpowiedzi kontaktu, odtwarzanie dźwięku powiadomienia, język i wersja programu w `start`
+    oraz opcjonalny kontrolowany klient HTTP z listą dozwolonych hostów w `addon.json`.
+  - ✖ Funkcje SDK AQQ zależne od WinAPI/VCL (przezroczystość i chowanie okien za krawędź, manipulacja paskiem tytułu
+    i zasobnikiem, diody LED klawiatury) – nieprzenośne na Linux/Android i poza piaskownicą.
 
 ## Etap 9 – Gadu-Gadu ☐
 
