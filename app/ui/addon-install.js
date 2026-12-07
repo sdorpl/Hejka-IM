@@ -5,7 +5,8 @@
 const { invoke, listen, $, h, notice } = Hejka;
 const appWindow = window.__TAURI__.window.getCurrentWindow();
 
-const ACTIVATE = { skin: "Używaj tej skórki", emoticons: "Włącz ten zestaw emotikon", sounds: "Używaj tego zestawu dźwięków" };
+const ACTIVATE = { skin: "Używaj tej skórki", emoticons: "Włącz ten zestaw emotikon", sounds: "Używaj tego zestawu dźwięków",
+  plugin: "Włącz wtyczkę po instalacji" };
 
 const size = (n) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KiB` : `${(n / 1024 / 1024).toFixed(1)} MiB`);
 
@@ -28,6 +29,14 @@ async function load() {
   $("#replace").hidden = p.replaces === null || p.replaces === undefined;
   $("#replace").textContent = `Zastąpi zainstalowaną wersję${p.replaces ? ` ${p.replaces}` : ""}.`;
   $("#activate-label").textContent = ACTIVATE[a.kind];
+  // Wtyczka: uprawnienia z opisu – instalacja oznacza zgodę (można je potem odebrać w menedżerze).
+  const plugin = a.kind === "plugin";
+  $("#permissions-title").hidden = !plugin;
+  $("#permissions").hidden = !plugin || !p.permissions.length;
+  $("#permissions-title").textContent = p.permissions.length
+    ? "Uprawnienia wtyczki (instalacja oznacza zgodę):"
+    : "Wtyczka nie prosi o żadne uprawnienia.";
+  $("#permissions").replaceChildren(...p.permissions.map((x) => h("li", { title: x.id }, x.label)));
   $("#install").disabled = false;
   $("#install").focus();
 }

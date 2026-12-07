@@ -160,6 +160,18 @@ pub fn connect(app: &AppHandle, account: AccountId) {
         while let Some(ev) = rx.recv().await {
             let closed = ev == hejka_xmpp::Event::Closed;
             let online = matches!(ev, hejka_xmpp::Event::Online { .. });
+            match &ev {
+                hejka_xmpp::Event::Presence {
+                    jid,
+                    availability,
+                    status,
+                    ..
+                } => crate::plugins::contact_status(&app, account.0, jid, *availability, status),
+                hejka_xmpp::Event::Online { jid } => {
+                    crate::plugins::account_connected(&app, account.0, jid)
+                }
+                _ => {}
+            }
             if let hejka_xmpp::Event::Message { from, .. } = &ev {
                 let fresh = !app
                     .state::<Net>()
@@ -303,6 +315,7 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
                     );
                     if !room {
                         crate::services::message_popup(app, account, &jid, &line.body);
+                        crate::plugins::message_in(app, account, &jid, &line.body);
                     }
                 }
                 let focus = app.state::<AppState>().settings().chat.focus_on_message;
@@ -590,7 +603,7 @@ pub fn account_presence_set(
         Some(h) => {
             h.send(Command::SetPresence {
                 availability,
-                status,
+                status: status.clone(),
             });
         }
         None if availability != Availability::Unavailable => connect(&app, account),
@@ -598,6 +611,7 @@ pub fn account_presence_set(
     }
     crate::tray::refresh(&app);
     let _ = app.emit("accounts-changed", ());
+    crate::plugins::own_status(&app, Some(id), availability, &status);
     Ok(())
 }
 
@@ -628,6 +642,7 @@ pub fn presence_set(app: AppHandle, availability: Availability, status: String) 
     }
     crate::tray::refresh(&app);
     let _ = app.emit("accounts-changed", ());
+    crate::plugins::own_status(&app, None, availability, &status);
 }
 
 /// Autostan (Oddalony/Nieobecny po bezczynności i powrót): stan wspólny tylko dla połączonych kont
@@ -652,6 +667,7 @@ pub(crate) fn presence_set_auto(app: &AppHandle, availability: Availability, sta
     }
     crate::tray::refresh(app);
     let _ = app.emit("accounts-changed", ());
+    crate::plugins::own_status(app, None, availability, &status);
 }
 
 // ---------------------------------------------------------------- komendy: kontakty
@@ -1126,7 +1142,67 @@ pub fn chat_send(
         .push_line(account, &jid, false, clean, String::new(), now());
     archive_line(&app, account, &jid, Kind::Chat, &line);
     crate::addons::play(&app, "message_out");
+    crate::plugins::message_out(&app, account.0, &jid, &line.body, None);
     Ok(Some(line))
+}
+
+/// Wiadomość wysłana przez wtyczkę (akcja `send-message`, sprawdzona w `plugins.rs`): tylko
+/// rozmowa (nie pokój); wiersz trafia do okna rozmów i archiwum jak wysłany z okna, więc
+/// użytkownik widzi, co wtyczka napisała w jego imieniu.
+pub(crate) fn send_from_plugin(
+    app: &AppHandle,
+    plugin: &str,
+    account: u32,
+    jid: &str,
+    body: &str,
+) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let account = account_id(&state, account)?;
+    let jid = peer_jid(jid)?;
+    let (clean, truncated) = contact::clean_message(body);
+    if clean.trim().is_empty() {
+        return Err("Pusta wiadomość".into());
+    }
+    if truncated {
+        return Err("Wiadomość jest za długa".into());
+    }
+    let net = app.state::<Net>();
+    if net.model().is_room(account, &jid) || jid.contains('/') {
+        return Err("Wtyczka nie może pisać w pokojach rozmów".into());
+    }
+    net.send(
+        account,
+        Command::SendMessage {
+            to: jid.clone(),
+            body: clean.clone(),
+        },
+    )?;
+    let fresh = !net
+        .model()
+        .chats
+        .iter()
+        .any(|c| c.account == account.0 && c.jid == jid);
+    if fresh {
+        net.model().open_chat(account, &jid);
+        load_history(app, account, &jid);
+    }
+    let (line, _) = net
+        .model()
+        .push_line(account, &jid, false, clean, String::new(), now());
+    let open = fresh;
+    archive_line(app, account, &jid, Kind::Chat, &line);
+    let body = line.body.clone();
+    emit(
+        app,
+        vec![Ui::ChatLine {
+            account: account.0,
+            jid: jid.clone(),
+            line,
+            open,
+        }],
+    );
+    crate::plugins::message_out(app, account.0, &jid, &body, Some(plugin));
+    Ok(())
 }
 
 #[tauri::command]

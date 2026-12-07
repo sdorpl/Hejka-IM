@@ -24,8 +24,9 @@ Oznaczenia: ✅ jest, ◐ częściowo, ☐ do zrobienia, ✖ pomijamy (powód w 
 
 ## Otwarte decyzje (użytkownika)
 
-- ☐ Model wtyczek, rozstrzygany przed etapem 8. Kandydaci: WASM w piaskownicy (wszędzie, także Android), wtyczki
-  JS w WebView, natywne `.so`/`.dll` z C ABI (bez Androida).
+- ✅ Model wtyczek (2026-12-07): wtyczki JS w Web Workerze teraz, WASM później. API (zdarzenia, akcje,
+  uprawnienia, wersjonowany protokół wiadomości) jest niezależne od wykonawcy, żeby wykonawca WASM w rdzeniu
+  obsłużył te same wtyczki. Odrzucone: natywne `.so`/`.dll` z C ABI (bez Androida, bez piaskownicy).
 - ✅ Zależności etapu 0 zatwierdzone 2026-12-06 („zacznij etap 0”, zestaw jak w AQQ-RS): `tauri` 2, `tauri-build`,
   `serde`, `serde_json`, `tokio`, `tokio-xmpp` 6, `xmpp-parsers`, `tokio-rustls`/`rustls-native-certs`/`ring`,
   `sasl`, `base64`, `futures`, `chrono`, `tauri-plugin-notification`. Poza listą (decyzje użytkownika
@@ -302,11 +303,43 @@ Wiele kont naraz (od etapu 0 model ma zakładać wiele kont, żeby nie migrować
   „Wykonaj” wysyła zmiany po kolei i sprawdza potwierdzenia serwera. Przybliżenie: Android – eksport do miejsc
   bez ścieżki (dostawcy treści) jeszcze nieobsługiwany (komunikat).
 
-## Etap 8 – wtyczki i paczki dodatków ☐
+## Etap 8 – wtyczki i paczki dodatków ◐
 
-Model wtyczek według otwartej decyzji. Paczki `.hjk` (etap 5) dostaną rodzaj „wtyczka” – walidacja i instalacja
-już są. Okna: menedżer wtyczek, `frmInstallAddon`, `frmFix`. SDK dla
-społeczności z przykładową wtyczką.
+Model: wtyczki JS w Web Workerze (decyzja 2026-12-07). Opis zachowania i wynik sprawdzenia izolacji –
+`docs/ANALIZA.md` § „Wtyczki”, SDK – `docs/WTYCZKI.md`.
+
+- ✅ Paczki `.hjk` rodzaju `plugin` (`hejka-theme::plugin`): `api` (dziś 1), skrypt `.js` do 512 KiB w UTF-8,
+  uprawnienia (8: `messages.read`, `messages.send`, `contacts.read`, `status.read`, `status.write`, `notify`,
+  `chat.insert`, `storage`; nieznane – odmowa), do 16 poleceń (`program` / `contact` / `chat`), do 32 pól
+  ustawień (`text` / `bool` / `number` z zakresem i wartością domyślną); inne pola – odmowa. Uszkodzona wtyczka
+  na dysku – komunikat w menedżerze, nie jest uruchamiana.
+- ✅ Wykonanie: osobny Worker z `blob:` na wtyczkę w oknie listy (`app/ui/plugins.js`), CSP okna dziedziczone
+  (`worker-src blob:`), bez sieci, `eval` i mostu Tauri (sprawdzone doświadczalnie w WebKitGTK; adres IPC osiągalny,
+  ale bez klucza wywołań Tauri komendy się nie wykonują). Ping co 3 s, zawieszenie → `terminate()`
+  i wyłączenie z komunikatem; wyjątek w wtyczce – stan „błąd”, reszta działa; limity wiadomości (64 KiB, 50/s).
+- ✅ Zdarzenia (`message-in`, `message-out`, `contact-status`, `own-status`, `account-connected`, `command`,
+  `settings`, `start`) i akcje (`send-message`, `notify`, `set-status`, `insert-text`, `storage-get`/`-set`,
+  `log`); akcje sprawdza i wykonuje rdzeń (`app/src/plugins.rs`: wersja API, rozmiar 16 KiB, 20 naraz i 5/s,
+  argumenty, uprawnienie), zdarzenia z treścią idą tylko do wtyczek z uprawnieniem. Protokół wersjonowany
+  (`api: 1`).
+- ✅ UI deklaratywne: Program → Wtyczki (polecenia i „Menedżer wtyczek…”), pozycje na końcu menu kontaktu,
+  przyciski na pasku okna rozmów, pola ustawień na stronie wtyczki – rysowane przez program, tylko tekst.
+- ✅ Menedżer wtyczek: zakładka „Wtyczki” okna „Dodatki” (stan, włącz/wyłącz, uprawnienia do odebrania,
+  ustawienia, ostatni komunikat, usuwanie) i wtyczki w Ustawienia → Dodatki. Instalator (wzór `frmInstallAddon`)
+  pokazuje uprawnienia; instalacja = zgoda, „Włącz wtyczkę po instalacji”.
+- ✅ Tryb awaryjny (wzór `frmFix`): `--bez-wtyczek` i znacznik `plugins-start.json` po przerwanym starcie
+  wtyczek → „Wykryto problem” z wyłącz [zalecane] / usuń / pozostaw i „Zakończ program”.
+- ✅ SDK: `docs/WTYCZKI.md` (format, cykl życia, zdarzenia, akcje, uprawnienia, limity, protokół) i przykład
+  `docs/przyklady/autoodpowiedz/` (autoodpowiedź w stanie „Nieobecny”, polecenia we wszystkich miejscach,
+  ustawienia, `storage`); test przykładów i test okna (instalacja, menedżer, polecenia, autoodpowiedź przez
+  serwer testowy, zatrzymanie pętli bez końca, próba sieci, „Wykryto problem”).
+- ☐ Wykonawca WASM w rdzeniu (wtyczki protokołowe, np. inne sieci; ten sam protokół zdarzeń i akcji). Zależność
+  (np. `wasmtime`/`wasmi`) – do decyzji użytkownika.
+- ☐ Twardsza izolacja IPC: CSP bez `ipc:` (most `postMessage`, niedostępny w Workerze) – wymaga przerobienia komend
+  przyjmujących surowe bajty (paczki, import kontaktów).
+- ☐ Android: sprawdzenie izolacji Workera w Chromium WebView (na komputerze – WebKitGTK – sprawdzone).
+- ✖ Okno mini-statusu (`frmMiniStatus`, wzór wołał w nim usługi wtyczek) i usługi wzoru dające wtyczce własne okna (formularze,
+  HTML) – UI wtyczek jest deklaratywne.
 
 ## Etap 9 – Gadu-Gadu ☐
 

@@ -1,0 +1,350 @@
+// Host wtyczek w oknie listy (okno istnieje przez cały czas działania programu, także na Androidzie).
+// Każda wtyczka działa w osobnym Web Workerze z adresu blob: – bez DOM i bez mostu Tauri; Worker
+// z blob: dziedziczy CSP okna (bez sieci, bez eval). Wiadomości od wtyczki są obce: okno sprawdza
+// wersję API, rozmiar i częstotliwość, a akcje przekazuje do rdzenia (plugin_action), który
+// sprawdza uprawnienia i dopiero wykonuje. Zawieszona wtyczka (brak odpowiedzi na ping) jest
+// zatrzymywana (terminate) i wyłączana. Protokół – docs/WTYCZKI.md.
+"use strict";
+
+const HejkaPlugins = (() => {
+  const { invoke, listen, notice } = Hejka;
+  const API = 1;
+  const PING_EVERY = 3000; // ms między pingami
+  const PONG_TIMEOUT = 8000; // brak odpowiedzi tak długo – wtyczka zawieszona
+  const START_TIMEOUT = 10000; // pierwszy pong (koniec wykonania skryptu) najpóźniej po tym czasie
+  const MAX_MESSAGE = 64 * 1024; // największa wiadomość od wtyczki (JSON)
+  const MAX_PER_SECOND = 50; // więcej wiadomości na sekundę – zalew, wtyczka zatrzymana
+
+  /** @type {Map<string, any>} */
+  const workers = new Map();
+  let commands = [];
+  let safeShown = false;
+
+  // Kod wykonywany w Workerze przed skryptem wtyczki: obiekt `hejka` (zdarzenia i akcje) oraz
+  // usunięcie dostępu do sieci i zagnieżdżonych Workerów. To tylko druga warstwa – pierwszą jest
+  // CSP odziedziczone przez Worker z blob: (docs/ANALIZA.md, „Wtyczki”).
+  function prelude() {
+    "use strict";
+    const post = self.postMessage.bind(self);
+    const API = 1;
+    const blocked = ["fetch", "XMLHttpRequest", "WebSocket", "EventSource", "importScripts", "Worker",
+      "SharedWorker", "BroadcastChannel", "indexedDB", "caches", "WebTransport", "RTCPeerConnection",
+      "webkitRTCPeerConnection", "FileReaderSync", "Request", "Response", "Headers", "Notification",
+      "navigator"];
+    for (let o = self; o && o !== Object.prototype; o = Object.getPrototypeOf(o)) {
+      for (const name of blocked) {
+        try {
+          if (Object.prototype.hasOwnProperty.call(o, name)) delete o[name];
+        } catch (_) { /* nieusuwalne – zostaje zasłonięte niżej */ }
+      }
+    }
+    for (const name of blocked) {
+      try {
+        Object.defineProperty(self, name, { value: undefined, writable: false, configurable: false });
+      } catch (_) { /* już niedostępne */ }
+    }
+    const handlers = new Map();
+    const pending = new Map();
+    let seq = 0;
+    const settings = {};
+    const info = {};
+    function report(e) {
+      const text = e && e.stack ? `${e}\n${e.stack}` : String(e);
+      post({ api: API, type: "error", text: text.slice(0, 300) });
+    }
+    function emit(name, data) {
+      for (const fn of handlers.get(name) || []) {
+        try {
+          const r = fn(data);
+          if (r && typeof r.catch === "function") r.catch(report);
+        } catch (e) {
+          report(e);
+        }
+      }
+    }
+    function call(name, args) {
+      const id = ++seq;
+      return new Promise((resolve, reject) => {
+        pending.set(id, { resolve, reject });
+        post({ api: API, type: "action", id, name, args: args || {} });
+      });
+    }
+    const hejka = Object.freeze({
+      api: API,
+      settings,
+      plugin: info,
+      on(name, fn) {
+        if (typeof fn !== "function") throw new TypeError("hejka.on: druga wartość musi być funkcją");
+        if (!handlers.has(name)) handlers.set(name, []);
+        handlers.get(name).push(fn);
+      },
+      call,
+      sendMessage: (to, body, account) => call("send-message", { to, body, account }),
+      notify: (text, title) => call("notify", { text, title }),
+      setStatus: (status, description) => call("set-status", { status, description }),
+      insertText: (account, jid, text) => call("insert-text", { account, jid, text }),
+      storage: Object.freeze({
+        get: (key) => call("storage-get", { key }),
+        set: (key, value) => call("storage-set", { key, value }),
+      }),
+      log: (text) => call("log", { text: String(text) }),
+    });
+    Object.defineProperty(self, "hejka", { value: hejka, writable: false, configurable: false });
+    self.addEventListener("message", (ev) => {
+      const m = ev.data;
+      if (!m || m.api !== API) return;
+      if (m.type === "ping") return post({ api: API, type: "pong", n: m.n });
+      if (m.type === "result") {
+        const p = pending.get(m.id);
+        if (!p) return;
+        pending.delete(m.id);
+        return m.ok ? p.resolve(m.value) : p.reject(new Error(m.error));
+      }
+      if (m.type === "start") {
+        Object.assign(info, m.plugin);
+        Object.freeze(info);
+        Object.assign(settings, m.settings);
+        return emit("start", m.context || {});
+      }
+      if (m.type === "event") {
+        if (m.name === "settings") Object.assign(settings, m.data);
+        return emit(m.name, m.data);
+      }
+    });
+    self.addEventListener("unhandledrejection", (ev) => { ev.preventDefault(); report(ev.reason); });
+  }
+  const PRELUDE = `(${prelude.toString()})();\n`;
+  const PRELUDE_LINES = PRELUDE.split("\n").length - 1;
+
+  function report(id, state, message = "") {
+    invoke("plugin_report", { id, state, message: String(message).slice(0, 300) }).catch(() => {});
+  }
+
+  function stop(id, state, message) {
+    const w = workers.get(id);
+    if (!w) return;
+    workers.delete(id);
+    try {
+      w.worker.terminate();
+    } catch (_) { /* już zakończony */ }
+    URL.revokeObjectURL(w.url);
+    report(id, state, message);
+  }
+
+  function start(p) {
+    if (workers.has(p.id)) stop(p.id, "stopped");
+    const blob = new Blob([PRELUDE, p.source, "\n"], { type: "text/javascript" });
+    const url = URL.createObjectURL(blob);
+    let worker;
+    try {
+      worker = new Worker(url, { name: `wtyczka-${p.id}` });
+    } catch (e) {
+      URL.revokeObjectURL(url);
+      report(p.id, "error", `Nie można uruchomić wtyczki: ${e}`);
+      return;
+    }
+    const now = Date.now();
+    const w = { id: p.id, sig: p.sig, worker, url, ready: false, pingN: 0, waiting: null, last: now,
+      started: now, second: now, count: 0 };
+    workers.set(p.id, w);
+    worker.onmessage = (ev) => onMessage(w, ev.data);
+    worker.onmessageerror = () => fail(w, "Wiadomość od wtyczki nie dała się odczytać");
+    worker.onerror = (ev) => {
+      ev.preventDefault();
+      const line = ev.lineno ? ` (wiersz ${Math.max(1, ev.lineno - PRELUDE_LINES)})` : "";
+      fail(w, `${ev.message || "Błąd wtyczki"}${line}`);
+    };
+    report(p.id, "starting");
+    worker.postMessage({ api: API, type: "start", settings: p.settings, context: p.context,
+      plugin: { id: p.id, name: p.name, version: p.version, permissions: p.permissions } });
+    ping(w);
+  }
+
+  function ping(w) {
+    w.pingN += 1;
+    w.waiting = { n: w.pingN, at: Date.now() };
+    w.worker.postMessage({ api: API, type: "ping", n: w.pingN });
+  }
+
+  // Błąd wtyczki – zapisany w stanie; wtyczka działa dalej (wyjątek nie psuje okna ani innych).
+  function fail(w, text) {
+    if (workers.get(w.id) === w) report(w.id, "error", text);
+  }
+
+  function reply(w, id, ok, payload) {
+    if (typeof id !== "number" || workers.get(w.id) !== w) return;
+    w.worker.postMessage(ok ? { api: API, type: "result", id, ok: true, value: payload ?? null }
+      : { api: API, type: "result", id, ok: false, error: String(payload) });
+  }
+
+  async function onMessage(w, m) {
+    if (workers.get(w.id) !== w) return;
+    const now = Date.now();
+    if (now - w.second >= 1000) {
+      w.second = now;
+      w.count = 0;
+    }
+    w.count += 1;
+    if (w.count > MAX_PER_SECOND) return stop(w.id, "flood", "Za dużo wiadomości od wtyczki");
+    let size;
+    try {
+      size = JSON.stringify(m).length;
+    } catch (_) {
+      size = Infinity;
+    }
+    if (!(size <= MAX_MESSAGE)) return fail(w, "Wiadomość od wtyczki jest za duża – pominięta");
+    if (!m || typeof m !== "object" || m.api !== API) {
+      return fail(w, `Nieobsługiwana wersja API wiadomości (program zna wersję ${API})`);
+    }
+    if (m.type === "pong") {
+      if (w.waiting && m.n === w.waiting.n) {
+        w.waiting = null;
+        w.last = now;
+        if (!w.ready) {
+          w.ready = true;
+          report(w.id, "running");
+        }
+      }
+      return;
+    }
+    if (m.type === "error") return fail(w, typeof m.text === "string" ? m.text : "Błąd wtyczki");
+    if (m.type === "action") {
+      try {
+        const value = await invoke("plugin_action", { id: w.id,
+          request: { api: m.api, name: m.name, args: m.args ?? {} } });
+        reply(w, m.id, true, value);
+      } catch (e) {
+        reply(w, m.id, false, e);
+      }
+      return;
+    }
+    fail(w, "Nieznany rodzaj wiadomości od wtyczki");
+  }
+
+  // Kontrola zawieszenia: ping co kilka sekund; brak odpowiedzi – terminate() i wyłączenie.
+  setInterval(() => {
+    const now = Date.now();
+    for (const w of [...workers.values()]) {
+      const limit = w.ready ? PONG_TIMEOUT : START_TIMEOUT;
+      if (w.waiting && now - w.waiting.at > limit) {
+        stop(w.id, "hung", "Wtyczka przestała odpowiadać");
+      } else if (!w.waiting && now - w.last >= PING_EVERY) {
+        ping(w);
+      }
+    }
+  }, 1000);
+
+  // Uzgadnianie po kolei: zdarzenia „plugins-changed” w trakcie uzgadniania – jeszcze jeden przebieg
+  // (dwa równoległe przebiegi uruchomiłyby wtyczkę dwa razy).
+  let syncing = null;
+  let again = false;
+  function sync() {
+    if (syncing) {
+      again = true;
+      return syncing;
+    }
+    syncing = (async () => {
+      do {
+        again = false;
+        await syncOnce();
+      } while (again);
+    })().finally(() => { syncing = null; });
+    return syncing;
+  }
+
+  /** Uruchamia, zatrzymuje i uruchamia ponownie wtyczki według rdzenia. */
+  async function syncOnce() {
+    let host;
+    try {
+      host = await invoke("plugin_host_start");
+    } catch (e) {
+      notice(e);
+      return;
+    }
+    if (host.api !== API) return notice(`Host wtyczek: nieznana wersja API ${host.api}`);
+    if (host.safe && !safeShown) {
+      safeShown = true;
+      showSafe(host.safe);
+    }
+    const want = new Map(host.plugins.map((p) => [p.id, p]));
+    for (const [id, w] of [...workers]) {
+      if (!want.has(id) || want.get(id).sig !== w.sig) stop(id, "stopped");
+    }
+    for (const p of host.plugins) if (!workers.has(p.id)) start(p);
+    await loadCommands();
+  }
+
+  async function loadCommands() {
+    try {
+      commands = await invoke("plugin_ui");
+    } catch (_) {
+      commands = [];
+    }
+    renderProgramMenu();
+  }
+
+  function run(c, ctx = {}) {
+    invoke("plugin_command", { id: c.plugin, command: c.id, account: ctx.account ?? null, jid: ctx.jid ?? null })
+      .catch(notice);
+  }
+
+  /** Program → Wtyczki: polecenia wtyczek (miejsce „program”) i menedżer. */
+  function renderProgramMenu() {
+    const box = document.getElementById("plugin-commands");
+    if (!box) return;
+    const list = commands.filter((c) => c.place === "program");
+    box.replaceChildren(...list.map((c) => Hejka.h("button", { type: "button", role: "menuitem",
+      title: c.plugin_name, onclick: (ev) => {
+        ev.stopPropagation();
+        closeMenus();
+        run(c);
+      } }, c.label)));
+    box.hidden = !list.length;
+    const hr = document.getElementById("plugin-commands-hr");
+    if (hr) hr.hidden = !list.length;
+  }
+
+  /** Pozycje menu kontaktu od wtyczek (miejsce „contact”). */
+  function contactItems(contact) {
+    const list = commands.filter((c) => c.place === "contact");
+    if (!list.length) return [];
+    return [null, ...list.map((c) => ({ label: c.label, action: () => run(c, contact) }))];
+  }
+
+  // Tryb awaryjny (wzór okna „Wykryto problem”): argument – tylko komunikat; przerwane
+  // uruchomienie – okno wyboru: wyłącz / usuń / pozostaw wtyczki albo zakończ program.
+  function showSafe(safe) {
+    if (safe.reason === "argument") {
+      notice("Tryb awaryjny: wtyczki nie są uruchamiane (--bez-wtyczek).");
+      return;
+    }
+    const dlg = document.getElementById("fix-dialog");
+    if (!dlg) return;
+    document.getElementById("fix-plugins").textContent = safe.suspects.map((s) => s.name).join(", ");
+    dlg.showModal();
+  }
+
+  document.getElementById("fix-form")?.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const choice = ev.submitter?.value === "quit" ? "quit" : new FormData(ev.target).get("fix");
+    if (choice === "quit") return invoke("app_quit").catch(notice);
+    try {
+      await invoke("plugin_fix", { choice });
+      document.getElementById("fix-dialog").close();
+    } catch (e) {
+      notice(e);
+    }
+  });
+  document.getElementById("fix-dialog")?.addEventListener("cancel", (ev) => ev.preventDefault());
+
+  listen("plugin-event", ({ plugins, name, data }) => {
+    for (const id of plugins) {
+      const w = workers.get(id);
+      if (w) w.worker.postMessage({ api: API, type: "event", name, data });
+    }
+  });
+  listen("plugins-changed", sync);
+  sync();
+
+  return { contactItems, sync };
+})();

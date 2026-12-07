@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 
 use crate::emoticons::{self, Emoticon};
+use crate::plugin::{self, Permission, Plugin};
 use crate::skin::{self, Style};
 use crate::sounds;
 use crate::zip::{self, clean_path};
@@ -34,6 +35,9 @@ pub struct AddonInfo {
     pub license: String,
     /// Wbudowany – nie da się go usunąć.
     pub builtin: bool,
+    /// Uprawnienia, o które prosi wtyczka (inne rodzaje – pusto).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub permissions: Vec<Permission>,
     /// Uszkodzony dodatek na dysku – komunikat; taki dodatek nie jest używany.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -50,8 +54,23 @@ impl AddonInfo {
             description: m.description.clone(),
             license: m.license.clone(),
             builtin: false,
+            permissions: Vec::new(),
             error: None,
         }
+    }
+
+    /// Opis z wynikiem próbnego wczytania (błąd albo uprawnienia wtyczki).
+    fn checked(m: &Manifest, files: &dyn Files) -> Self {
+        let mut info = Self::from_manifest(m);
+        if m.kind == Kind::Plugin {
+            match plugin::load(m, files) {
+                Ok((p, _)) => info.permissions = p.permissions,
+                Err(e) => info.error = Some(e.to_string()),
+            }
+        } else {
+            info.error = check(m, files).err().map(|e| e.to_string());
+        }
+        info
     }
 
     fn builtin(kind: Kind) -> Self {
@@ -68,9 +87,11 @@ impl AddonInfo {
                     .into(),
                 Kind::Emoticons => "Emotki ze znaków Unicode.".into(),
                 Kind::Sounds => "Krótkie tony syntezowane przez program.".into(),
+                Kind::Plugin => String::new(),
             },
             license: "GPL-3.0-or-later".into(),
             builtin: true,
+            permissions: Vec::new(),
             error: None,
         }
     }
@@ -130,7 +151,7 @@ impl Package {
     }
 
     pub fn info(&self) -> AddonInfo {
-        AddonInfo::from_manifest(&self.manifest)
+        AddonInfo::checked(&self.manifest, self)
     }
 
     /// Liczba plików i ich łączny rozmiar.
@@ -145,6 +166,7 @@ fn check(m: &Manifest, files: &dyn Files) -> Result<(), Error> {
         Kind::Skin => skin::load(m, files).map(|_| ()),
         Kind::Emoticons => emoticons::load(m, files).map(|_| ()),
         Kind::Sounds => sounds::load(m, files).map(|_| ()),
+        Kind::Plugin => plugin::load(m, files).map(|_| ()),
     }
 }
 
@@ -228,15 +250,11 @@ impl Library {
         if let Ok(dir) = fs::read_dir(self.kind_dir(kind)) {
             for e in dir.flatten().take(1000) {
                 let name = e.file_name().to_string_lossy().into_owned();
-                if !crate::is_valid_id(&name) || name == "standard" {
+                if !crate::is_valid_id(&name) || (kind.has_builtin() && name == "standard") {
                     continue;
                 }
                 let info = match self.load_manifest(kind, &name) {
-                    Ok((m, files)) => {
-                        let mut info = AddonInfo::from_manifest(&m);
-                        info.error = check(&m, &files).err().map(|e| e.to_string());
-                        info
-                    }
+                    Ok((m, files)) => AddonInfo::checked(&m, &files),
                     Err(Error::NotFound) => continue,
                     Err(e) => AddonInfo {
                         kind,
@@ -247,6 +265,7 @@ impl Library {
                         description: String::new(),
                         license: String::new(),
                         builtin: false,
+                        permissions: Vec::new(),
                         error: Some(e.to_string()),
                     },
                 };
@@ -254,13 +273,15 @@ impl Library {
             }
         }
         out.sort_by_key(|a| a.name.to_lowercase());
-        out.insert(0, AddonInfo::builtin(kind));
+        if kind.has_builtin() {
+            out.insert(0, AddonInfo::builtin(kind));
+        }
         out
     }
 
     /// Czy dodatek jest zainstalowany (albo wbudowany).
     pub fn exists(&self, kind: Kind, id: &str) -> bool {
-        id == "standard" || self.load_manifest(kind, id).is_ok()
+        (kind.has_builtin() && id == "standard") || self.load_manifest(kind, id).is_ok()
     }
 
     /// Instaluje paczkę (zastępuje poprzednią wersję dodatku o tym samym identyfikatorze).
@@ -327,7 +348,7 @@ impl Library {
         if let Ok(d) = fs::File::open(kind_dir) {
             let _ = d.sync_all();
         }
-        Ok(AddonInfo::from_manifest(m))
+        Ok(AddonInfo::checked(m, &DirFiles(target)))
     }
 
     /// Usuwa zainstalowany dodatek.
@@ -368,6 +389,13 @@ impl Library {
         }
         let (m, files) = self.load_manifest(Kind::Emoticons, id)?;
         emoticons::load(&m, &files)
+    }
+
+    /// Wtyczka: opis, część wtyczki i skrypt (sprawdzone przy każdym wczytaniu).
+    pub fn plugin(&self, id: &str) -> Result<(Manifest, Plugin, String), Error> {
+        let (m, files) = self.load_manifest(Kind::Plugin, id)?;
+        let (p, source) = plugin::load(&m, &files)?;
+        Ok((m, p, source))
     }
 
     /// Zestaw dźwięków (zdarzenie → `data:`); wbudowany – pusty (tony syntezowane w oknie).
@@ -448,6 +476,38 @@ mod tests {
         let reserved = br#"{"format":1,"kind":"emoticons","id":"standard","name":"S","emoticons":[{"codes":[":)"],"text":"x"}]}"#;
         let pkg = Package::read(&zip::write(&[("addon.json", reserved)], false)).unwrap();
         assert!(Library::new(temp("reserved")).install(&pkg).is_err());
+    }
+
+    #[test]
+    fn plugin_install_and_list() {
+        let lib = Library::new(temp("plugin"));
+        assert!(lib.list(Kind::Plugin).is_empty());
+        assert!(!lib.exists(Kind::Plugin, "standard"));
+        let manifest = br#"{"format":1,"kind":"plugin","id":"licznik","name":"Licznik",
+            "plugin":{"api":1,"script":"plugin.js","permissions":["notify"]}}"#;
+        let pkg = Package::read(&zip::write(
+            &[
+                ("addon.json", manifest),
+                ("plugin.js", b"hejka.on('start', () => {});"),
+            ],
+            false,
+        ))
+        .unwrap();
+        assert_eq!(pkg.info().permissions, vec![Permission::Notify]);
+        lib.install(&pkg).unwrap();
+        let list = lib.list(Kind::Plugin);
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].permissions, vec![Permission::Notify]);
+        let (_, p, src) = lib.plugin("licznik").unwrap();
+        assert_eq!(p.api, plugin::API);
+        assert!(src.contains("hejka.on"));
+        // Skrypt podmieniony na dysku na niepoprawny – wtyczka uszkodzona, nie uruchamiana.
+        fs::write(lib.root().join("plugins/licznik/plugin.js"), b"\xff\xfe").unwrap();
+        assert!(lib.list(Kind::Plugin)[0].error.is_some());
+        assert!(lib.plugin("licznik").is_err());
+        // Bez skryptu paczka nie jest przyjmowana.
+        assert!(Package::read(&zip::write(&[("addon.json", manifest)], false)).is_err());
+        let _ = fs::remove_dir_all(lib.root());
     }
 
     #[test]

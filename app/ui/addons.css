@@ -29,3 +29,22 @@ body.install-window { gap: 8px; }
 #replace { color: var(--hk-accent-muted); }
 .install-window .check { display: flex; gap: 6px; align-items: center; }
 #bar .spacer { flex: 1; }
+
+/* Menedżer wtyczek (zakładka „Wtyczki”): strona wtyczki zamiast krótkiego opisu. */
+.plugin-kind #body { flex: 0 1 110px; }
+.plugin-kind #details { flex: 1; max-height: none; white-space: normal; display: flex; flex-direction: column; gap: 4px; }
+#details .error { color: var(--hk-error); }
+#details .meta { color: var(--hk-muted); }
+#details .desc { margin: 0; white-space: pre-wrap; }
+#details .section { margin-top: 4px; color: var(--hk-accent-muted); font-weight: bold; }
+#details .perms { margin: 0; padding: 0; list-style: none; }
+#details label.check { display: flex; gap: 6px; align-items: center; color: var(--hk-fg); }
+#details label.field { display: flex; flex-direction: column; gap: 2px; align-self: stretch; }
+#details form { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+#list li.empty { color: var(--hk-dim); }
+
+/* Instalator: uprawnienia wtyczki (instalacja = zgoda). */
+#permissions { margin: 0; padding: 6px 8px 6px 22px; background: var(--hk-card); border: 1px solid var(--hk-card-border); }
+#permissions-title { margin: 0; color: var(--hk-accent-muted); }
+.install-window #permissions { max-height: 92px; overflow-y: auto; font-size: 11px; padding: 4px 6px 4px 20px; }
+.install-window #description { min-height: 2.6em; }

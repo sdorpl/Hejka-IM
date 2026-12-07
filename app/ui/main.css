@@ -343,3 +343,9 @@ dialog input:focus { outline: 1px solid var(--hk-accent-muted); }
 .mobile .menu-items.sub, .mobile .popup.sub { position: static; min-width: 0; max-height: none; margin: 0 0 2px 14px;
   padding: 0; border: 0; border-left: 1px solid var(--hk-card-border); border-radius: 0; box-shadow: none; }
 .mobile .sub-menu .has-sub::after, .mobile .popup .has-sub::after { content: "▾"; }
+
+/* Wtyczki: polecenia w menu Program → Wtyczki; okno „Wykryto problem” (tryb awaryjny). */
+#plugin-commands:not([hidden]) { display: flex; flex-direction: column; }
+dialog.fix-dialog { max-width: 506px; }
+dialog .fix-name { margin: 0 0 10px; font-size: 16px; font-weight: bold; color: var(--hk-accent); overflow-wrap: anywhere; }
+dialog.fix-dialog .help { margin: -6px 0 8px 22px; font-size: 11px; color: var(--hk-dim); }

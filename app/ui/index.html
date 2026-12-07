@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="main.css">
   <script src="common.js" defer></script>
   <script src="main.js" defer></script>
+  <script src="plugins.js" defer></script>
 </head>
 <body>
   <header id="top">
@@ -25,6 +26,14 @@
               <hr>
               <button type="button" role="menuitem" data-action="disco">Przeglądarka usług</button>
               <button type="button" role="menuitem" data-action="transports">Transporty</button>
+            </div>
+          </div>
+          <div class="sub-menu">
+            <button type="button" role="menuitem" class="has-sub">Wtyczki</button>
+            <div class="menu-items sub" role="menu">
+              <div id="plugin-commands" hidden></div>
+              <hr id="plugin-commands-hr" hidden>
+              <button type="button" role="menuitem" data-action="plugins">Menedżer wtyczek…</button>
             </div>
           </div>
           <button type="button" role="menuitem" data-action="addons">Dodatki…</button>
@@ -138,6 +147,28 @@
       <p id="about-version"></p>
       <p>Komunikator Jabber/XMPP. Licencja GPL-3.0.</p>
       <div class="buttons"><button type="submit" class="button">Zamknij</button></div>
+    </form>
+  </dialog>
+
+  <!-- Tryb awaryjny po nieudanym uruchomieniu wtyczek (wzór okna „Wykryto problem”, 506×385). -->
+  <dialog id="fix-dialog" class="fix-dialog">
+    <form id="fix-form" method="dialog">
+      <h1>Wykryto problem</h1>
+      <p class="text">Ostatnie uruchomienie programu nie powiodło się podczas startu wtyczek. Program wskazał
+        jako przyczynę wtyczkę:</p>
+      <p id="fix-plugins" class="fix-name"></p>
+      <p class="text">Wybierz jedno z możliwych rozwiązań tego problemu.</p>
+      <label class="check"><input type="radio" name="fix" value="disable" checked> Wyłącz wtyczkę i kontynuuj
+        [zalecane]</label>
+      <p class="help">Wtyczka pozostanie wyłączona, dopóki nie włączysz jej ponownie w menedżerze wtyczek.</p>
+      <label class="check"><input type="radio" name="fix" value="remove"> Usuń wtyczkę i kontynuuj</label>
+      <p class="help">Wtyczka zostanie usunięta razem z jej ustawieniami i danymi.</p>
+      <label class="check"><input type="radio" name="fix" value="keep"> Pozostaw wtyczkę włączoną i kontynuuj</label>
+      <p class="help">Gdy problem był jednorazowy, wtyczka może zadziałać przy kolejnej próbie.</p>
+      <div class="buttons">
+        <button type="submit" class="button" value="continue">Kontynuuj</button>
+        <button type="submit" class="button" value="quit">Zakończ program</button>
+      </div>
     </form>
   </dialog>
 

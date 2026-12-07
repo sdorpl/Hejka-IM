@@ -124,6 +124,66 @@ decyzje własne, okno po oknie. Stan funkcji – `docs/PLAN.md`.
 - Automatyka sprawdza bezczynność co 10 s; okna zgłaszają aktywność najwyżej co 5 s. Zmiana dotyczy wszystkich
   kont naraz (jak menu stanów) i tylko, gdy któreś konto jest połączone.
 
+## Wtyczki (wzór: host wtyczek, menedżer, `frmInstallAddon`, `frmFix`)
+
+Wzór (ANALIZA AQQ-RS, „Wtyczki: zachowanie hosta”) ładował biblioteki DLL z dostępem do całego programu: zaczepy
+na powiadomienia (`HookEvent`), ok. 270 usług wołanych po nazwie (`CallService`), pozycje menu i przyciski paska
+tworzone przez wtyczkę, okno „Wykryto problem” po nieudanym starcie. Hejka bierze z tego zakres (zdarzenia,
+usługi-akcje, polecenia w menu i na pasku, menedżer, instalacja z paczki, tryb awaryjny), nie model: decyzja
+użytkownika 2026-12-07 – wtyczki JS w Web Workerze teraz, WASM później. SDK dla autorów – `docs/WTYCZKI.md`.
+
+- **Wykonanie.** Każda wtyczka to osobny Worker okna listy (okno istnieje przez cały czas, na Androidzie też),
+  tworzony z adresu `blob:` – skrypt hosta (obiekt `hejka`) i skrypt wtyczki w jednym blobie. CSP okien dostało
+  `worker-src blob:` (bez niego dla Workerów obowiązuje `script-src 'self'`, które wyklucza blob:). Worker z blob: **dziedziczy CSP okna**, więc
+  w wtyczce obowiązuje `default-src 'self' ipc: …; script-src 'self'` – bez `eval`, bez sieci i bez skryptów
+  z zewnątrz. Skrypt hosta dodatkowo usuwa przed kodem wtyczki `fetch`, `XMLHttpRequest`, `WebSocket`,
+  `EventSource`, `importScripts`, `Worker`, `BroadcastChannel`, `indexedDB`, `caches`, `navigator` i inne
+  (także z prototypów) – to druga warstwa, pierwszą jest CSP.
+- **Sprawdzenie izolacji (WebKitGTK, 2026-12-07, Linux/Xvfb).** Wtyczka próbna (poza repo) z serwerem HTTP na
+  127.0.0.1; dwa przebiegi: z usuwaniem globali i – żeby sprawdzić samo CSP – bez niego. Bez usuwania globali:
+  `fetch`, `XMLHttpRequest`, `importScripts`, `import()` (adres http i blob:) – odrzucone, `WebSocket`
+  i `EventSource` – `SecurityError`; serwer nie dostał ani jednego zapytania (także od Workera zagnieżdżonego,
+  który dziedziczy to samo CSP); `eval` i `new Function` – `EvalError` z CSP. Worker nie ma `window`,
+  `document`, `__TAURI_INTERNALS__` ani `webkit.messageHandlers` (most `postMessage`). **Dostępny pozostaje
+  adres IPC** `ipc://localhost` (CSP okna musi go dopuszczać, bo okno wywołuje nim komendy): zapytanie bez
+  nagłówka `Tauri-Invoke-Key` – odpowiedź 500 „missing Tauri-Invoke-Key header”, ze zgadniętym kluczem – Tauri
+  odrzuca je („__TAURI_INVOKE_KEY__ expected … but received …”) i komenda się nie wykonuje. Klucz jest losowy przy
+  każdym uruchomieniu i siedzi w domknięciu skryptu startowego okna, do którego Worker nie ma dostępu.
+  `fetch` na własne pliki programu (`tauri://localhost/…`) działa – to tylko odczyt plików interfejsu. Z usuwaniem
+  globali wszystkie te drogi są `undefined`, a `import()` (którego usunąć się nie da) blokuje CSP. Test okna
+  (`tools/screenshots.sh`) powtarza próbę sieci przy każdym przebiegu. Android (Chromium WebView) – nie
+  sprawdzone w oknie; tam okno i tak używa mostu `postMessage`, a Worker z blob: dziedziczy CSP tak samo.
+- **Możliwe wzmocnienie (nie zrobione).** Bez `ipc:` i `http://ipc.localhost` w CSP Tauri przechodzi na most
+  `postMessage`, niedostępny w Workerze – wtedy IPC byłoby zamknięte już na poziomie CSP. Most `postMessage` nie
+  przenosi jednak surowych bajtów (paczki dodatków i pliki importu kontaktów przychodzą jako bajty w treści
+  wywołania), więc wymagałoby to zmiany tych komend.
+- **Granica danych.** Wiadomości od wtyczki są obce: okno sprawdza wersję API (`api: 1`), rozmiar (do 64 KiB)
+  i częstotliwość (ponad 50 na sekundę – zatrzymanie i wyłączenie, „zalew wiadomości”); akcje przekazuje do rdzenia
+  (`plugin_action`), który sprawdza wersję, rozmiar (16 KiB), częstotliwość (20 naraz, 5 na sekundę), nazwę,
+  argumenty i **uprawnienie** i dopiero wtedy wykonuje. Zdarzenia z treścią rdzeń wysyła tylko wtyczkom
+  z uprawnieniem. Wiadomość wysłana przez wtyczkę trafia do okna rozmów i archiwum jak wysłana z okna (użytkownik
+  widzi, co wtyczka napisała); w pokojach wtyczka pisać nie może. Dymek wtyczki ma w tytule jej nazwę.
+- **Kontrola zawieszenia.** Ping co 3 s; pierwsza odpowiedź (= skrypt się wykonał) najpóźniej po 10 s, później
+  brak odpowiedzi przez 8 s – `terminate()`, wtyczka wyłączona na stałe z komunikatem („Wtyczka „…” przestała
+  odpowiadać i została wyłączona.”), powód widać w menedżerze. Pętla bez końca w Workerze nie blokuje okna ani
+  innych wtyczek. Wyjątek w obsłudze zdarzenia – stan „błąd” z komunikatem, wtyczka działa dalej.
+- **Tryb awaryjny (wzór `frmFix`, 506×385).** Wzór pokazywał „Wykryto problem”, gdy poprzedni start zawiesił się
+  na wczytywaniu wtyczki, z trzema rozwiązaniami (wyłącz [zalecane] / usuń / pozostaw) i „Wyłącz AQQ”. W Hejce
+  Worker nie zawiesza programu, więc sygnałem jest znacznik `plugins-start.json`: wtyczki uruchamiane, które
+  jeszcze nie odpowiedziały. Gdy przy starcie znacznik zostaje (program przerwany albo padł proces WebView, np. od
+  wtyczki zużywającej pamięć), wtyczki nie są uruchamiane, a okno listy pokazuje warstwę „Wykryto problem” z nazwą
+  podejrzanych wtyczek i tymi samymi trzema rozwiązaniami oraz „Zakończ program”. `hejka-im --bez-wtyczek` – start
+  bez wtyczek bez pytania (komunikat; menedżer pokazuje tryb awaryjny).
+- **Okna.** Menedżer wtyczek to zakładka „Wtyczki” okna „Dodatki” (Program → Wtyczki → „Menedżer wtyczek…”):
+  lista ze stanem (działa, wyłączona, błąd, zawieszona), na stronie wtyczki „Wtyczka włączona”, opis, ostatni
+  komunikat (`log`), uprawnienia z polami do odebrania, polecenia i pola ustawień z „Zapisz ustawienia” (rysuje
+  je program, tylko tekst). Ustawienia → Dodatki: wtyczki z polem „włączona”, „Ustawienia…” i „Usuń”. Instalator
+  pokazuje uprawnienia („instalacja oznacza zgodę”) i „Włącz wtyczkę po instalacji”. Polecenia: Program →
+  Wtyczki (nad „Menedżer wtyczek…”), koniec menu kontaktu, przyciski na końcu paska okna rozmów.
+- **Stan.** `plugins.json`: włączona, zatwierdzone uprawnienia, wartości ustawień, dane wtyczki (`storage`,
+  do 256 kluczy i 64 KiB), powód wyłączenia; zapis atomowy, uszkodzony plik odkładany na bok. Usunięcie wtyczki
+  usuwa jej zapis. Nowa wersja paczki zatwierdza uprawnienia z instalatora od nowa.
+
 ## Sieć, certyfikaty, konto (wzór: `frmSSLCert`, `tsProxy`, `tsSecurity`, `tsHotKeys`)
 
 - Certyfikat, który nie przeszedł weryfikacji, kończy próbę połączenia bez ponawiania; konto pokazuje powód

@@ -1,6 +1,7 @@
 # Dodatki Hejka IM – format dla autorów
 
-Hejka IM ma trzy rodzaje dodatków: **skórki**, **zestawy emotikon** i **zestawy dźwięków**. Dodatek to katalog
+Hejka IM ma cztery rodzaje dodatków: **skórki**, **zestawy emotikon**, **zestawy dźwięków** i **wtyczki**
+(skrypt z uprawnieniami – osobny opis w `docs/WTYCZKI.md`). Dodatek to katalog
 z plikiem `addon.json` i plikami, do których opis się odwołuje. Do rozpowszechniania pakuje się go w **paczkę
 `.hjk`**, czyli zwykłe archiwum ZIP (odpowiednik paczek `.aqq`). Pliki mogą leżeć w korzeniu archiwum albo
 w jednym katalogu najwyższego poziomu (spakowany katalog dodatku).
@@ -35,7 +36,7 @@ z katalogu robi `python3 -I tools/pack-addon.py <katalog> <paczka.hjk>` (albo do
 | Pole | Wymagane | Znaczenie |
 |---|---|---|
 | `format` | tak | wersja formatu – dziś `1` |
-| `kind` | tak | `skin`, `emoticons` albo `sounds` |
+| `kind` | tak | `skin`, `emoticons`, `sounds` albo `plugin` |
 | `id` | tak | identyfikator i nazwa katalogu: małe litery a–z, cyfry, `-`, `_`, do 64 znaków; `standard` jest zarezerwowany |
 | `name` | tak | nazwa, do 64 znaków |
 | `version`, `author`, `description`, `license` | nie | do 32, 128, 1024 i 64 znaków |

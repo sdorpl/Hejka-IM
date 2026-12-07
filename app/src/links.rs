@@ -33,6 +33,8 @@ pub struct Prefill {
     account: u32,
     jid: String,
     body: String,
+    /// Dopisać do tekstu w polu (wtyczka), zamiast wpisać tylko w puste pole (adres xmpp:).
+    append: bool,
 }
 
 #[derive(Clone, Serialize)]
@@ -65,6 +67,38 @@ pub fn handle_args(app: &AppHandle, args: impl IntoIterator<Item = OsString>) {
             });
         }
     }
+}
+
+/// Pierwsze połączone konto (dla akcji wtyczek bez podanego konta).
+pub(crate) fn first_online(app: &AppHandle) -> Option<AccountId> {
+    online_account(app)
+}
+
+/// Tekst od wtyczki (akcja `insert-text`) do pola wpisywania rozmowy – otwiera rozmowę, nie
+/// wysyła. Argumenty sprawdzone w `plugins.rs`; tu konto i adres jak w `chat_open`.
+pub(crate) fn insert_text(
+    app: &AppHandle,
+    account: u32,
+    jid: &str,
+    text: &str,
+) -> Result<(), String> {
+    let account = crate::net::account_id(&app.state::<AppState>(), account)?;
+    let jid = crate::net::bare_jid(jid)?;
+    let (body, _) = hejka_core::contact::clean_message(text);
+    *lock(&app.state::<Links>().prefill) = Some(Prefill {
+        account: account.0,
+        jid: jid.clone(),
+        body,
+        append: true,
+    });
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        if let Err(e) = crate::net::chat_open(app.clone(), account.0, jid).await {
+            notice(&app, e);
+        }
+        let _ = crate::platform::emit_to(&app, "chat", "chat-prefill", ());
+    });
+    Ok(())
 }
 
 /// Pierwsze połączone konto (kolejność kont z ustawień).
@@ -193,6 +227,7 @@ fn open(app: &AppHandle, text: &str) -> Result<(), OpenError> {
                 account: account.0,
                 jid: jid.clone(),
                 body,
+                append: false,
             });
             let app = app.clone();
             tauri::async_runtime::spawn(async move {

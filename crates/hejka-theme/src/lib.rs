@@ -1,5 +1,5 @@
-//! Hejka IM – dodatki: skórki (zmienne CSS i arkusz), zestawy emotikon, zestawy dźwięków
-//! oraz paczki dodatków `.hjk` (archiwum ZIP z opisem `addon.json`). Format jest opisany
+//! Hejka IM – dodatki: skórki (zmienne CSS i arkusz), zestawy emotikon, zestawy dźwięków,
+//! wtyczki (skrypt z uprawnieniami, `docs/WTYCZKI.md`) oraz paczki dodatków `.hjk` (archiwum ZIP z opisem `addon.json`). Format jest opisany
 //! dla autorów w `docs/DODATKI.md`.
 //!
 //! Wszystko, co przychodzi z paczki albo z katalogu dodatków, jest obce: opis, ścieżki,
@@ -8,6 +8,7 @@
 
 pub mod emoticons;
 pub mod library;
+pub mod plugin;
 pub mod skin;
 pub mod sounds;
 pub mod zip;
@@ -65,10 +66,11 @@ pub enum Kind {
     Skin,
     Emoticons,
     Sounds,
+    Plugin,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 3] = [Kind::Skin, Kind::Emoticons, Kind::Sounds];
+    pub const ALL: [Kind; 4] = [Kind::Skin, Kind::Emoticons, Kind::Sounds, Kind::Plugin];
 
     /// Katalog dodatków tego rodzaju w `addons/`.
     pub fn dir(self) -> &'static str {
@@ -76,6 +78,7 @@ impl Kind {
             Kind::Skin => "skins",
             Kind::Emoticons => "emoticons",
             Kind::Sounds => "sounds",
+            Kind::Plugin => "plugins",
         }
     }
 
@@ -85,12 +88,18 @@ impl Kind {
             Kind::Skin => "Skórka",
             Kind::Emoticons => "Emotikony",
             Kind::Sounds => "Dźwięki",
+            Kind::Plugin => "Wtyczka",
         }
+    }
+
+    /// Czy rodzaj ma dodatek wbudowany („standard”) – wtyczki go nie mają.
+    pub fn has_builtin(self) -> bool {
+        self != Kind::Plugin
     }
 }
 
 /// Opis dodatku (`addon.json`) po walidacji. Część zależna od rodzaju zostaje surowa
-/// i sprawdzają ją moduły [`skin`], [`emoticons`], [`sounds`].
+/// i sprawdzają ją moduły [`skin`], [`emoticons`], [`sounds`], [`plugin`].
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Manifest {
     pub kind: Kind,
@@ -181,7 +190,7 @@ impl Manifest {
         })
     }
 
-    /// Część opisu zależna od rodzaju (`skin`, `emoticons`, `sounds`).
+    /// Część opisu zależna od rodzaju (`skin`, `emoticons`, `sounds`, `plugin`).
     pub(crate) fn section(&self, name: &str) -> Option<&serde_json::Value> {
         self.body.get(name)
     }

@@ -346,6 +346,7 @@ function contactMenu(c, g, x, y) {
       ? { label: "Odblokuj", action: () => invoke("blocked_set", { account: c.account, jids: [c.jid], block: false }).catch(err) }
       : { label: "Zablokuj", action: () => blockContact(c) },
     { label: "Usuń", action: () => removeContact(c, g) },
+    ...(typeof HejkaPlugins === "object" ? HejkaPlugins.contactItems({ account: c.account, jid: c.jid }) : []),
   ].filter((i) => i !== undefined), x, y);
 }
 
@@ -853,7 +854,8 @@ const actions = {
   transports: () => invoke("open_service", { window: "register", target: null }).catch(err),
   search: () => invoke("open_service", { window: "search", target: null }).catch(err),
   favorites: () => invoke("open_service", { window: "favorites", target: null }).catch(err),
-  addons: () => invoke("open_addons").catch(err),
+  addons: () => invoke("open_addons", { kind: null }).catch(err),
+  plugins: () => invoke("open_addons", { kind: "plugin" }).catch(err),
   "install-addon": () => Hejka.pickPackage(),
   archive: () => invoke("open_archive", { account: null, jid: null }).catch(err),
   impexp: () => invoke("open_impexp").catch(err),

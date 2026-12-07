@@ -95,14 +95,15 @@ $("#back").addEventListener("click", () => showPage("dashboard"));
 
 // ------------------------------------------------------------------ dodatki: skórki, emotikony, dźwięki
 
-const addons = { skin: [], emoticons: [], sounds: [], events: [], emotPicked: null };
+const addons = { skin: [], emoticons: [], sounds: [], plugin: [], events: [], emotPicked: null };
 
 async function loadAddons() {
   try {
-    const [skin, emoticons, sounds, sv] = await Promise.all([
+    const [skin, emoticons, sounds, sv, pl] = await Promise.all([
       invoke("addon_list", { kind: "skin" }), invoke("addon_list", { kind: "emoticons" }),
-      invoke("addon_list", { kind: "sounds" }), invoke("sounds_view")]);
-    Object.assign(addons, { skin, emoticons, sounds, events: sv.events });
+      invoke("addon_list", { kind: "sounds" }), invoke("sounds_view"), invoke("plugin_list")]);
+    const plugin = pl.plugins.map((p) => ({ ...p.info, enabled: p.enabled }));
+    Object.assign(addons, { skin, emoticons, sounds, plugin, events: sv.events });
   } catch (e) {
     notice(e);
   }
@@ -114,14 +115,19 @@ function addonLine(a) {
     h("span", { class: "addon-meta" }, a.error || [a.author, a.description].filter(Boolean).join(" – "))];
 }
 
-const ADDON_KINDS = [["skin", "Skórki"], ["emoticons", "Emotikony"], ["sounds", "Dźwięki"]];
+const ADDON_KINDS = [["skin", "Skórki"], ["emoticons", "Emotikony"], ["sounds", "Dźwięki"], ["plugin", "Wtyczki"]];
 
 /** Strona „Dodatki”: wszystkie zainstalowane dodatki według rodzaju, z usuwaniem (bez osobnego okna). */
 function renderAllAddons() {
   $("#addon-all").replaceChildren(...ADDON_KINDS.flatMap(([kind, title]) => [
     h("li", { class: "kind" }, title),
+    ...(kind === "plugin" && !addons.plugin.length ? [h("li", { class: "addon-meta" }, "Brak wtyczek.")] : []),
     ...addons[kind].map((a) => h("li", { class: a.error ? "broken" : null },
+      kind === "plugin" ? h("input", { type: "checkbox", checked: a.enabled, disabled: !!a.error, title: "Włączona",
+        onchange: (ev) => invoke("plugin_set_enabled", { id: a.id, enabled: ev.target.checked }).catch(notice) }) : null,
       addonLine(a),
+      kind === "plugin" ? h("button", { type: "button", class: "button small",
+        onclick: () => invoke("open_addons", { kind: "plugin" }).catch(notice) }, "Ustawienia…") : null,
       a.builtin
         ? h("span", { class: "addon-meta builtin" }, "wbudowany")
         : h("button", { type: "button", class: "button small", onclick: () => removeAddon(kind, a) }, "Usuń"))),
@@ -204,6 +210,8 @@ listen("addons-changed", async () => {
   } catch (_) { /* bez zmian */ }
   loadAddons();
 });
+
+listen("plugins-changed", loadAddons);
 
 // ------------------------------------------------------------------ konta
 

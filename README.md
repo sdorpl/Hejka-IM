@@ -49,8 +49,11 @@ tools/screenshots.sh target/debug/hejka-im
 ## Budowa kodu
 
 - `crates/hejka-core`: model danych, konta, kontakty, ustawienia, zapis atomowy plików.
-- `crates/hejka-theme`: dodatki – skórki, zestawy emotikon i dźwięków, paczki `.hjk` (odczyt ZIP z limitami,
-  instalacja atomowa). Format dla autorów: `docs/DODATKI.md`, przykłady w `docs/przyklady/`.
+- `crates/hejka-theme`: dodatki – skórki, zestawy emotikon i dźwięków, wtyczki (opis i skrypt), paczki `.hjk`
+  (odczyt ZIP z limitami, instalacja atomowa). Format dla autorów: `docs/DODATKI.md`, wtyczki – `docs/WTYCZKI.md`,
+  przykłady w `docs/przyklady/`.
+- Wtyczki działają w Web Workerach okna listy (`app/ui/plugins.js`), akcje sprawdza i wykonuje rdzeń
+  (`app/src/plugins.rs`); `hejka-im --bez-wtyczek` uruchamia program bez wtyczek.
 - `crates/hejka-xmpp`: połączenie Jabber/XMPP (`tokio-xmpp`; własny łącznik TLS z obsługą proxy HTTP/SOCKS
   i zaufanych certyfikatów), usługi (przeglądarka usług, wyszukiwanie, transporty, zmiana hasła) i serwer
   testowy.
@@ -68,6 +71,6 @@ Ustawienia i konta są w katalogu danych systemu (Linux: `~/.local/share/hejka-i
 `accounts.json`, `notes.json` (wlepki centrum akcji) i `secrets.json`. Ostatni zawiera hasła kont i proxy i jest
 czytelny tylko dla właściciela. Zmienna `HEJKA_DATA_DIR` (ścieżka bezwzględna) wskazuje inny katalog, co służy
 do testów. Dodatki leżą w `addons/`
-(`skins/`, `emoticons/`, `sounds/`). Paczkę `.hjk` instaluje się z menu Program → „Zainstaluj dodatek z pliku…”,
+(`skins/`, `emoticons/`, `sounds/`, `plugins/`), stan wtyczek – w `plugins.json`. Paczkę `.hjk` instaluje się z menu Program → „Zainstaluj dodatek z pliku…”,
 upuszczając ją na okno albo podając przy uruchomieniu (`hejka-im paczka.hjk`). Uszkodzony plik jest odkładany
 obok jako `*.uszkodzony-N`, a program startuje z wartościami domyślnymi.

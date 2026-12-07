@@ -33,6 +33,7 @@ fn examples_install_and_load() {
         ("nocny-granat", Kind::Skin),
         ("standard-2-6-modern", Kind::Skin),
         ("emotki-kropki", Kind::Emoticons),
+        ("autoodpowiedz", Kind::Plugin),
     ] {
         let pkg = Package::read(&pack(&root.join(dir))).unwrap_or_else(|e| panic!("{dir}: {e}"));
         assert_eq!(pkg.manifest.kind, kind);
@@ -50,5 +51,9 @@ fn examples_install_and_load() {
             .unwrap()
             .starts_with("data:image/svg+xml;base64,")
     );
+    let (_, plugin, source) = lib.plugin("autoodpowiedz").unwrap();
+    assert_eq!(plugin.api, hejka_theme::plugin::API);
+    assert_eq!(plugin.commands.len(), 3);
+    assert!(source.contains("hejka.on(\"message-in\""));
     let _ = fs::remove_dir_all(lib.root());
 }

@@ -553,4 +553,138 @@ $X key Escape
 sleep 1
 wait "$peer_pid" 2>/dev/null || true
 
+echo "Wtyczki: instalacja, polecenia, autoodpowiedź, menedżer"
+python3 -I "$root/tools/pack-addon.py" "$root/docs/przyklady/autoodpowiedz" "$out/autoodpowiedz.hjk" >/dev/null
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+cat >"$HEJKA_DATA_DIR/accounts.json" <<JSON
+{"accounts": [{"id": 1, "jid": "jan@hejka.test", "resource": "Hejka", "priority": 0,
+  "host": "127.0.0.1", "port": $port, "auto_connect": true, "tls": "none"}]}
+JSON
+printf '{"passwords": {"1": "jan"}}' >"$HEJKA_DATA_DIR/secrets.json"
+chmod 600 "$HEJKA_DATA_DIR/secrets.json"
+start_app "$out/autoodpowiedz.hjk"
+wait_window "Instalator dodatków"
+shot 63-instalator-wtyczki
+click 160 120                    # fokus okna (opis)
+$X key Return                    # „Zainstaluj” – wtyczka od razu włączona
+sleep 1
+[ -f "$HEJKA_DATA_DIR/addons/plugins/autoodpowiedz/plugin.js" ] || fail "wtyczka nie zainstalowana"
+grep -q '"autoodpowiedz"' "$HEJKA_DATA_DIR/plugins.json" || fail "wtyczka nie zapisana w plugins.json"
+sleep 2
+grep -q 'wtyczka autoodpowiedz: uruchomiona' "$out/app.log" || fail "wtyczka nie uruchomiła się"
+wait_window "Hejka IM"
+click 30 12                      # menu Program
+$X move $((WX + 60)) $((WY + 134))   # „Wtyczki” – podmenu
+sleep 0.5
+shot 64-menu-wtyczki
+click 205 160                    # „Autoodpowiedź: licznik” – polecenie wtyczki, akcja „notify”
+sleep 3
+locate "Powiadomienie" || fail "brak dymka od wtyczki"
+shot 65-dymek-wtyczki
+wait_window "Hejka IM"
+click 25 55                      # menu stanów karty „Ja”
+click 60 158                     # „Nieobecny”
+sleep 1
+python3 -I "$root/tools/xmpp-peer.py" "$port" ola ola hejka.test --message jan@hejka.test "Hej, jesteś?" 3 --stay 12 \
+    >"$out/peer-plugin.log" 2>&1 &
+peer_pid=$!
+wait_window "ola@hejka.test"
+sleep 3
+grep -q 'odpiszę, gdy wrócę' "$HEJKA_DATA_DIR/archive/1/ola@hejka.test.jsonl" || fail "brak autoodpowiedzi w archiwum"
+shot 66-autoodpowiedz
+click 240 303                    # przycisk wtyczki „Autoodpowiedź” – akcja „insert-text”
+sleep 1
+shot 67-wstawiony-tekst
+$X key ctrl+a
+$X key BackSpace
+$X key ctrl+w
+sleep 1
+wait "$peer_pid" 2>/dev/null || true
+wait_window "Hejka IM"
+$X move $((WX + 120)) $((WY + 136))
+sleep 2
+$X rclick $((WX + 80)) $((WY + 136))   # menu kontaktu – pozycja wtyczki na końcu
+sleep 0.5
+shot 68-menu-kontaktu-wtyczka
+$X key Escape
+click 30 12
+$X move $((WX + 60)) $((WY + 134))
+sleep 0.5
+click 193 190                    # „Menedżer wtyczek…”
+wait_window "Dodatki"
+shot 69-menedzer-wtyczek
+$X key Escape
+sleep 1
+
+echo "Wtyczki: pętla bez końca zatrzymana, brak sieci w wtyczce, tryb awaryjny"
+mkdir -p "$out/petla" "$out/siec"
+cat >"$out/petla/addon.json" <<'JSON'
+{"format": 1, "kind": "plugin", "id": "petla", "name": "Pętla", "plugin": {"api": 1, "script": "plugin.js"}}
+JSON
+echo 'while (true) { /* zawieszenie */ }' >"$out/petla/plugin.js"
+cat >"$out/siec/addon.json" <<'JSON'
+{"format": 1, "kind": "plugin", "id": "siec", "name": "Sieć", "plugin": {"api": 1, "script": "plugin.js"}}
+JSON
+# Próba sieci z wtyczki (wszystkie drogi): nie może dotrzeć do serwera na 127.0.0.1.
+cat >"$out/siec/plugin.js" <<'JS'
+const u = "http://127.0.0.1:15388/";
+const tries = [
+  () => fetch(u + "fetch"),
+  () => { const x = new XMLHttpRequest(); x.open("GET", u + "xhr"); x.send(); },
+  () => new WebSocket("ws://127.0.0.1:15388/ws"),
+  () => importScripts(u + "import.js"),
+  () => import(u + "module.js"),
+  () => new Worker(URL.createObjectURL(new Blob(["fetch('" + u + "nested')"]))),
+];
+for (const t of tries) { try { const r = t(); if (r && r.catch) r.catch(() => {}); } catch (_) { /* zablokowane */ } }
+hejka.log("próba sieci zakończona");
+JS
+python3 -I "$root/tools/pack-addon.py" "$out/petla" "$out/petla.hjk" >/dev/null
+python3 -I "$root/tools/pack-addon.py" "$out/siec" "$out/siec.hjk" >/dev/null
+python3 -I -m http.server 15388 --bind 127.0.0.1 --directory "$out/siec" 2>"$out/siec-http.log" >/dev/null &
+http_pid=$!
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+start_app "$out/siec.hjk"
+wait_window "Instalator dodatków"
+click 160 120
+$X key Return
+sleep 4
+grep -q 'wtyczka siec: próba sieci zakończona' "$out/app.log" || fail "wtyczka próby sieci nie uruchomiła się"
+kill "$http_pid" 2>/dev/null || true
+if grep -q "GET" "$out/siec-http.log"; then fail "wtyczka dotarła do sieci: $(cat "$out/siec-http.log")"; fi
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+start_app "$out/petla.hjk"
+wait_window "Instalator dodatków"
+click 160 120
+$X key Return
+sleep 14                         # start bez odpowiedzi: po 10 s terminate() i wyłączenie
+python3 -I -c 'import json,sys; p=json.load(open(sys.argv[1]))["plugins"]; sys.exit(0 if not p["petla"]["enabled"] and p["autoodpowiedz"]["enabled"] else 1)' \
+    "$HEJKA_DATA_DIR/plugins.json" || fail "zawieszona wtyczka nie została wyłączona"
+wait_window "Hejka IM"
+shot 70-petla-wylaczona
+click 30 12
+$X move $((WX + 60)) $((WY + 134))
+sleep 0.5
+click 193 190                    # „Menedżer wtyczek…” – stan zawieszonej wtyczki
+wait_window "Dodatki"
+click 60 67                      # „Pętla” na liście
+sleep 0.5
+shot 71-menedzer-petla
+$X key Escape
+sleep 1
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+printf '{"starting": ["autoodpowiedz"]}' >"$HEJKA_DATA_DIR/plugins-start.json"
+start_app                        # poprzedni start wtyczek przerwany – okno „Wykryto problem”
+sleep 1
+shot 72-wykryto-problem
+click 95 497                     # „Kontynuuj” z „Wyłącz wtyczkę” (zalecane)
+sleep 1
+python3 -I -c 'import json,sys; p=json.load(open(sys.argv[1]))["plugins"]; sys.exit(0 if not p["autoodpowiedz"]["enabled"] else 1)' \
+    "$HEJKA_DATA_DIR/plugins.json" || fail "wtyczka z trybu awaryjnego nie została wyłączona"
+if [ -f "$HEJKA_DATA_DIR/plugins-start.json" ]; then fail "znacznik startu wtyczek nie został usunięty"; fi
+
 echo "OK"

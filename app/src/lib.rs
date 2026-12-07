@@ -9,6 +9,7 @@ mod links;
 pub mod model;
 pub mod net;
 mod platform;
+mod plugins;
 mod rooms;
 mod services;
 pub mod state;
@@ -77,6 +78,14 @@ pub fn run() {
             let path = data_dir_path(app)?;
             let data = DataDir::open(&path).map_err(|e| e.to_string())?;
             let addons = addons::Addons::new(hejka_theme::Library::new(data.path("addons")));
+            // Tryb awaryjny: `--bez-wtyczek` albo przerwane poprzednie uruchomienie wtyczek.
+            let safe_arg = std::env::args_os().any(|a| a == plugins::SAFE_MODE_ARG);
+            app.manage(plugins::Plugins::load(
+                addons.lib.clone(),
+                data.path("plugins.json"),
+                data.path("plugins-start.json"),
+                safe_arg,
+            ));
             let state = AppState::load(data);
             app.manage(addons);
             app.manage(auto::Idle::default());
@@ -219,6 +228,16 @@ pub fn run() {
             addons::sounds_view,
             addons::sound_test,
             addons::open_addons,
+            plugins::plugin_host_start,
+            plugins::plugin_report,
+            plugins::plugin_action,
+            plugins::plugin_command,
+            plugins::plugin_ui,
+            plugins::plugin_list,
+            plugins::plugin_set_enabled,
+            plugins::plugin_grant,
+            plugins::plugin_settings_set,
+            plugins::plugin_fix,
             auto::activity,
             services::proxy_status,
             services::proxy_password_set,

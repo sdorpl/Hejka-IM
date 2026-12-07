@@ -443,9 +443,28 @@ async function takePrefill() {
   await load();
   activate(`${p.account}|${p.jid}`);
   const input = $("#input");
-  if (!input.value.trim()) input.value = p.body;
+  // Wtyczka (insert-text) dopisuje do tekstu; adres xmpp: wpisuje tylko w puste pole.
+  if (p.append) input.value = input.value.trim() ? `${input.value.replace(/\s+$/, "")} ${p.body}` : p.body;
+  else if (!input.value.trim()) input.value = p.body;
   input.focus();
 }
 listen("chat-prefill", takePrefill);
+
+// Przyciski wtyczek na pasku narzędzi (polecenia z opisu wtyczki; napisy tylko jako tekst).
+async function loadPluginTools() {
+  let list = [];
+  try {
+    list = (await invoke("plugin_ui")).filter((c) => c.place === "chat");
+  } catch (_) { /* bez przycisków */ }
+  document.querySelectorAll("#toolbar .plugin-tool").forEach((b) => b.remove());
+  $("#toolbar").append(...list.map((c) => h("button", { type: "button", class: "plugin-tool", title: c.plugin_name,
+    onclick: () => {
+      const cur = current();
+      if (!cur) return;
+      invoke("plugin_command", { id: c.plugin, command: c.id, account: cur.account, jid: cur.jid }).catch(notice);
+    } }, c.label)));
+}
+listen("plugins-changed", loadPluginTools);
+loadPluginTools();
 
 Hejka.emoticons().then(load).then(() => { $("#input").focus(); takePrefill(); });

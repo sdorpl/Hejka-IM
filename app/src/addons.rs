@@ -55,6 +55,14 @@ pub struct PendingView {
     bytes: usize,
     /// Wersja już zainstalowanego dodatku o tym identyfikatorze (instalacja ją zastąpi).
     replaces: Option<String>,
+    /// Uprawnienia wtyczki (instalacja = zatwierdzenie).
+    permissions: Vec<PermissionLabel>,
+}
+
+#[derive(Serialize)]
+pub struct PermissionLabel {
+    id: &'static str,
+    label: &'static str,
 }
 
 /// Nazwa pliku do pokazania: sama nazwa, bez znaków sterujących, do 128 znaków.
@@ -169,6 +177,14 @@ pub fn addon_pending(addons: State<'_, Addons>) -> Option<PendingView> {
     Some(PendingView {
         file: p.file.clone(),
         kind_label: info.kind.label(),
+        permissions: info
+            .permissions
+            .iter()
+            .map(|p| PermissionLabel {
+                id: p.id(),
+                label: p.label(),
+            })
+            .collect(),
         info,
         files,
         bytes,
@@ -201,7 +217,12 @@ pub fn addon_install(app: AppHandle, activate: bool) -> Result<AddonInfo, String
             return Err(e.into());
         }
     };
-    if activate {
+    if info.kind == Kind::Plugin {
+        // Uprawnienia pokazane w instalatorze są zatwierdzone; „Włącz po instalacji” – włączona.
+        app.state::<crate::plugins::Plugins>()
+            .installed(&info, activate)?;
+        let _ = app.emit("plugins-changed", ());
+    } else if activate {
         let state = app.state::<AppState>();
         let s = state.settings();
         let patch = match info.kind {
@@ -226,6 +247,7 @@ pub fn addon_install(app: AppHandle, activate: bool) -> Result<AddonInfo, String
                     ..Default::default()
                 }
             }
+            Kind::Plugin => SettingsPatch::default(),
         };
         state.update_settings(patch)?;
         let _ = app.emit("settings-changed", ());
@@ -251,6 +273,10 @@ pub fn addon_remove(app: AppHandle, kind: Kind, id: String) -> Result<(), String
         return Err("Nieprawidłowy identyfikator dodatku".into());
     }
     app.state::<Addons>().lib.remove(kind, &id)?;
+    if kind == Kind::Plugin {
+        app.state::<crate::plugins::Plugins>().removed(&id)?;
+        let _ = app.emit("plugins-changed", ());
+    }
     let state = app.state::<AppState>();
     let s = state.settings();
     let mut patch = SettingsPatch::default();
@@ -415,15 +441,29 @@ pub fn sound_test(app: AppHandle, event: String) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-/// Okno „Dodatki” (lista skórek, emotikon i dźwięków; instalacja z pliku, usuwanie).
+/// Okno „Dodatki” (lista skórek, emotikon, dźwięków i wtyczek; instalacja z pliku, usuwanie);
+/// `kind` – zakładka do pokazania (np. menedżer wtyczek z menu Program → Wtyczki).
 #[tauri::command]
-pub async fn open_addons(app: AppHandle) -> Result<(), String> {
+pub async fn open_addons(app: AppHandle, kind: Option<Kind>) -> Result<(), String> {
+    let url = match kind {
+        Some(k) => format!(
+            "addons.html#{}",
+            serde_json::to_value(k)
+                .ok()
+                .and_then(|v| v.as_str().map(str::to_owned))
+                .unwrap_or_default()
+        ),
+        None => "addons.html".into(),
+    };
+    if let Some(k) = kind {
+        let _ = crate::platform::emit_to(&app, "addons", "addons-tab", k);
+    }
     crate::platform::open(
         &app,
         crate::platform::Win {
             label: "addons",
             title: "Dodatki",
-            url: "addons.html".into(),
+            url,
             size: (520.0, 420.0),
             min_size: (420.0, 320.0),
         },
