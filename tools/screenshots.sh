@@ -773,14 +773,16 @@ shot 89-skorki-podglad-rozmowa
 click 711 57                     # „Dostosuj…”
 wait_window "Dostosuj wygląd"
 shot 90-dostosuj-wyglad
-click 32 149                     # „Kompaktowy”
-click 543 99                     # suwak „Barwa” – w środku
+click 32 392                     # „Kompaktowy”
+click 597 324                    # suwak „Barwa” – w środku
+click 402 141                    # „Wyświetlaj przycisk z listą zakładek” – wyłączone
 sleep 0.5
 shot 91-dostosuj-zmiany
-click 477 408                    # „OK” – zapis i zamknięcie
+click 549 518                    # „OK” – zapis i zamknięcie
 sleep 1
 [ "$(look | cut -d' ' -f1)" = compact ] || fail "styl Kompaktowy nie zapisany: $(look)"
 [ "$(look | cut -d' ' -f2)" != 0 ] || fail "kolorystyka nie zapisana: $(look)"
+grep -q '"chat_tab_list": *false' "$HEJKA_DATA_DIR/settings.json" || fail "opcja okna rozmowy nie zapisana"
 wait_window "Ustawienia"
 $X key Escape
 sleep 1
@@ -797,7 +799,7 @@ sleep 0.5
 kill "$pid"
 wait "$pid" 2>/dev/null || true
 # Powrót do stylu Normalnego i kolorystyki domyślnej przed kolejnymi zrzutami.
-python3 -I -c 'import json,sys; p=sys.argv[1]; s=json.load(open(p)); s["appearance"].pop("main_style",None); s["appearance"].pop("colors",None); json.dump(s,open(p,"w"))' \
+python3 -I -c 'import json,sys; p=sys.argv[1]; s=json.load(open(p)); s["appearance"].pop("main_style",None); s["appearance"].pop("colors",None); s["appearance"].pop("options",None); json.dump(s,open(p,"w"))' \
     "$HEJKA_DATA_DIR/settings.json"
 start_app
 
@@ -811,7 +813,8 @@ shot 85-szablony-instalator
 click 160 230
 $X key Return
 waited=0
-until [ -f "$HEJKA_DATA_DIR/addons/skins/linie/szablony/lista.html" ]; do
+until [ -f "$HEJKA_DATA_DIR/addons/skins/linie/szablony/lista.html" ] \
+    && grep -q '"skin": "linie"' "$HEJKA_DATA_DIR/settings.json"; do
     waited=$((waited + 1))
     [ "$waited" -lt 10 ] || { shot 85b-szablony-blad; fail "skórka z szablonami nie zainstalowana"; }
     sleep 1

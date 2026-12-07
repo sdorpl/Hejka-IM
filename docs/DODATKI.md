@@ -226,7 +226,7 @@ usunięcie oznacza nową wersję, a stara nazwa działa jeszcze co najmniej prze
   `.account-state` (stan jednego konta w pasku), `.me-body` (treść karty konta ze szablonu account (w programie
   display: contents)), `.tip-status` (opis w podpowiedzi), `.tip-res` (połączenie (zasób) w podpowiedzi), `.rv-name`
   (nazwa pokoju w „Czatach”), `.rv-mark` (znaczek pokoju (hasło, obecność, stały)), `.rv-count` (liczba osób w
-  pokoju).
+  pokoju), `.contact-jid` (JID pod nazwą kontaktu).
 - Okno `chat`: `#room-head` (temat pokoju), `#middle` (wiadomości i uczestnicy), `#messages` (wiadomości), `.msg`
   (wiadomość), `.msg-head` (nagłówek wiadomości), `.msg-who` (nadawca), `.msg-time` (czas), `.msg-body` (treść),
   `#occupants` (uczestnicy pokoju), `#occupants-head` (nagłówek uczestników), `#occupant-list` (lista uczestników),
@@ -253,7 +253,14 @@ historii), `.next` (kolejna wiadomość tej samej osoby (do 5 minut)), `.mobile`
 działa), `.found` (wiadomość znaleziona (Historia)), `[data-hk-skeleton]` (okno ma szkielet ze skórki (na <html>)),
 `.nick-N` (kolor pseudonimu w pokoju: .nick-1 … .nick-24), `[data-hk-main-style]` (styl okna głównego (na <html>):
 normal, compact), `[data-hk-compact-menu]` (układ menu kompaktowego (na <html>): tabs, submenus), `[data-icon]` (ikona
-przed elementem (::before): nazwa z „Ikony”, obrazek w zmiennej --hk-icon-<nazwa>).
+przed elementem (::before): nazwa z „Ikony”, obrazek w zmiennej --hk-icon-<nazwa>), `[data-hk-opt-avatars]` (opcja
+awatarów na liście (na <html>): off, always, selected), `[data-hk-opt-empty-avatars]` (puste awatary (na <html>):
+show, hide), `[data-hk-opt-jid]` (JID na liście (na <html>): off, always, selected), `[data-hk-opt-header]` (karta
+konta nad listą (na <html>): on, off), `[data-hk-opt-contacts-button]` (przycisk „Kontakty” na pasku widoków (na
+<html>): on, off), `[data-hk-opt-chat-statusbar]` (pasek stanu okna rozmowy (na <html>): on, off),
+`[data-hk-opt-chat-tab-list]` (przycisk listy zakładek okna rozmowy (na <html>): on, off), `[data-hk-opt-effects]`
+(rozszerzone efekty wizualne – cienie, poświaty (na <html>): on, off), `[data-hk-opt-glow]` (podświetlanie kontrolek
+pod kursorem (na <html>): on, off), `[data-hk-opt-animations]` (animacje i przejścia (na <html>): on, off).
 
 **Zmienne:** `--hk-bg` (tło okien), `--hk-bg-deep` (tło pól i pasków), `--hk-menubar-top` (pasek menu – góra
 gradientu), `--hk-menubar-bot` (pasek menu – dół gradientu), `--hk-card` (tło kart), `--hk-card-border` (ramki),
@@ -281,18 +288,21 @@ przychodząca), `--hk-xml-out` (konsola – strofa wychodząca).
 - `contact` – fragment `list`: kontakt (wzór: Contacts/Item.htm); program dokłada klasy contact, selected, vip i
   atrybuty data-account, data-jid. Znaczniki: `{{name}}` (nazwa kontaktu), `{{jid}}` (identyfikator), `{{state}}`
   (stan: available, chatty, away, extended_away, busy, unavailable), `{{state-name}}` (nazwa stanu po polsku),
-  `{{status-text}}` (opis jako zwykły tekst). Miejsca: `state-icon` (ikona stanu (span.status-dot)), `status` (opis z
-  emotkami (span.contact-status) – brak, gdy pusty albo wyłączony), `marks` (znaczki: czeka na autoryzację, „daj
-  znać”), `avatar` (awatar (od etapu 6; do tego czasu puste)). Akcje: `open` (kliknięcie otwiera rozmowę), `menu`
+  `{{status-text}}` (opis jako zwykły tekst). Miejsca: `state-icon` (ikona stanu (span.status-dot)), `jid` (JID pod
+  nazwą (span.contact-jid) – brak, gdy równy nazwie; widoczność według opcji „Wyświetlaj identyfikator JID”), `status`
+  (opis z emotkami (span.contact-status) – brak, gdy pusty albo wyłączony), `marks` (znaczki: czeka na autoryzację,
+  „daj znać”), `avatar` (awatar (od etapu 6; do tego czasu puste)). Akcje: `open` (kliknięcie otwiera rozmowę), `menu`
   (kliknięcie otwiera menu kontaktu), `vcard` (kliknięcie otwiera wizytówkę), `avatar` (kliknięcie w awatar –
   wizytówka (jak vcard)). Wymagane: `name`.
 - `contact-selected` – fragment `list`: kontakt zaznaczony (wzór: Contacts/Selected.htm); brak – szablon contact.
   Znaczniki: `{{name}}` (nazwa kontaktu), `{{jid}}` (identyfikator), `{{state}}` (stan: available, chatty, away,
   extended_away, busy, unavailable), `{{state-name}}` (nazwa stanu po polsku), `{{status-text}}` (opis jako zwykły
-  tekst). Miejsca: `state-icon` (ikona stanu (span.status-dot)), `status` (opis z emotkami (span.contact-status) –
-  brak, gdy pusty albo wyłączony), `marks` (znaczki: czeka na autoryzację, „daj znać”), `avatar` (awatar (od etapu 6;
-  do tego czasu puste)). Akcje: `open` (kliknięcie otwiera rozmowę), `menu` (kliknięcie otwiera menu kontaktu),
-  `vcard` (kliknięcie otwiera wizytówkę), `avatar` (kliknięcie w awatar – wizytówka (jak vcard)). Wymagane: `name`.
+  tekst). Miejsca: `state-icon` (ikona stanu (span.status-dot)), `jid` (JID pod nazwą (span.contact-jid) – brak, gdy
+  równy nazwie; widoczność według opcji „Wyświetlaj identyfikator JID”), `status` (opis z emotkami
+  (span.contact-status) – brak, gdy pusty albo wyłączony), `marks` (znaczki: czeka na autoryzację, „daj znać”),
+  `avatar` (awatar (od etapu 6; do tego czasu puste)). Akcje: `open` (kliknięcie otwiera rozmowę), `menu` (kliknięcie
+  otwiera menu kontaktu), `vcard` (kliknięcie otwiera wizytówkę), `avatar` (kliknięcie w awatar – wizytówka (jak
+  vcard)). Wymagane: `name`.
 - `account` – fragment `list`: karta konta „Ja” nad listą (wzór: nagłówek Contacts/Body.htm); program dokłada klasę
   me-body; elementy karty to miejsca programu. Miejsca: `state-button` (przycisk stanu z ikoną (#me-state, otwiera
   menu stanu)), `name` (nazwa konta (#me-name)), `state-name` (nazwa stanu (#me-state-name)), `status` (opis –

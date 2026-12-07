@@ -428,27 +428,32 @@ w `hejka-theme`, test, opis w `docs/DODATKI.md`, zrzut okna.
   Uczestnicy, Goście) z ikonami, gwiazdka ulubionych przy pokoju w „Czatach”.
   Gotowe: zrzuty `tools/screenshots.sh` obok wzoru bez różnic z listy, wariant dotykowy bez zmian,
   `tests/examples.rs` zielony, opis w `DODATKI.md`.
-- ◐ **„Dostosuj wygląd”** (wzór `frmThemeOptions` 771×478; AQQ-RS `app/src/theme_options.rs`,
+- ✅ **„Dostosuj wygląd”** (wzór `frmThemeOptions` 771×478; AQQ-RS `app/src/theme_options.rs`,
   `app/ui/theme_options.*`): przycisk „Dostosuj…” na stronie Skórki, zakładki „Ogólne” / „Aktywna skórka”, opcje
   programu `settings.appearance` (nagłówek konta, pasek stanu i lista zakładek rozmowy, efekty, animacje; awatary
   i JID na liście – wartości domyślne z AQQ-RS `ContactsOptions`, działanie po awatarach z etapu 6), w oknach jako
   `data-hk-opt-*`.
   - Stan (2026-12-07): ✅ okno `appearance.html` (część kontraktu `appearance`): zakładki „Ogólne” (styl okna
     głównego) i „Aktywna skórka” (napis – czeka na „Opcje skórki”), kolorystyka z suwakami i „Przywróć domyślne
-    wartości”, OK / Anuluj / Zastosuj; przycisk „Dostosuj…” na stronie Skórki; zrzuty 90–91. ☐ Nagłówek konta,
-    pasek stanu i przycisk listy zakładek rozmowy, efekty, animacje, awatary i JID (`data-hk-opt-*`).
+    wartości”, OK / Anuluj / Zastosuj; przycisk „Dostosuj…” na stronie Skórki; zrzuty 90–91. ✅ (2026-12-08)
+    `settings.appearance.options` (odczyt tolerancyjny, domyślne jak wzór; test): „Lista kontaktów” – awatary
+    (zawsze / zaznaczony, bez pustych), JID (zawsze / zaznaczony; `span.contact-jid` w szablonie kontaktu, gdy
+    różny od nazwy), nagłówek z kontami, przycisk „Kontakty”; „Okno rozmowy” – pasek statusu, przycisk listy
+    zakładek; „Efekty wizualne” – rozszerzone efekty (cienie), podświetlanie kontrolek, animacja okien;
+    w oknach `data-hk-opt-*` (w kontrakcie), okno 771×540. Awatary – tylko zapis i atrybut do etapu 6.
 - ☐ **Opcje skórki**: `skin.options` (`bool` / `choice`, do 32, jak pola ustawień wtyczek), wartości
   w `settings.skin_options`, w oknach `data-hk-skin-*`; zakładka „Aktywna skórka”. Wzorcowa skórka dostaje
   przykład (np. położenie awatarów, tło okien).
-- ◐ **Kolorystyka** (barwa, nasycenie, jasność; „Przywróć domyślne wartości”). ✅ Przeliczanie w rdzeniu:
+- ✅ **Kolorystyka** (barwa, nasycenie, jasność; „Przywróć domyślne wartości”). ✅ Przeliczanie w rdzeniu:
   `hejka-theme::recolor` (`Recolor::rgb` – na podstawie AQQ-RS `shift_color_rgb`, `Recolor::png` – obrazki PNG
   skórki przez `png` 0.18; odcienie szarości, piksele przezroczyste, PNG szare i animowane bez zmian; do
   4096 px na bok i 4 Mpx, dekoder do 24 MiB; obcy albo uszkodzony plik – błąd, nie awaria). ✅ `Recolor::style`
   (2026-12-07): wartości zmiennych, wartości deklaracji arkusza (`#rgb[a]`, `#rrggbb[aa]`, `rgb()`/`rgba()`;
   selektory bez zmian), obrazki PNG `data:` w arkuszu i szablonach, inne formaty bez zmian; przeliczane przy
   `skin_style`; `settings.appearance.colors` (odczyt tolerancyjny, test), suwaki w „Dostosuj wygląd”,
-  `skin.recolor: false` i wygląd systemowy blokują suwaki (test). Zrzut 92. ☐ Pamięć podręczna przeliczonej
-  skórki (dziś przy każdym otwarciu okna – przy dużych obrazkach PNG zauważalne).
+  `skin.recolor: false` i wygląd systemowy blokują suwaki (test). Zrzut 92. ✅ Pamięć podręczna skórki dla okien
+  (2026-12-08): klucz skórka + wygląd systemowy + kolorystyka, czyszczona przy instalacji i usunięciu dodatku
+  (test) – okna otwierane później nie przeliczają obrazków od nowa.
 - ◐ **Styl okna głównego i menu kompaktowe** (wzór: AQQ 3.0 `frmThemeOptions` „Styl okna głównego”, przycisk
   menu kompaktowego w belce kompozycji Standard / ProStandard / AQQ7 – ANALIZA AQQ-RS § okno główne i § „Menu
   kompaktowe i rozszerzony pasek tytułu”; kod: AQQ-RS `app/ui/app.js` `showCompactMenu`, `syncCompactIcon`).

@@ -169,6 +169,85 @@ pub struct AppearanceSettings {
     /// Kolorystyka skórki (okno „Dostosuj wygląd”); nie działa przy wyglądzie systemowym
     /// i w skórce, która ją blokuje (`skin.recolor: false`).
     pub colors: SkinColors,
+    /// Pozostałe opcje okna „Dostosuj wygląd” (lista, okno rozmowy, efekty).
+    pub options: WindowOptions,
+}
+
+/// Opcje wyglądu okien (wzór: okno dostosowania wyglądu kompozycji AQQ 3.0 – „Lista kontaktów”, „Okno
+/// rozmowy”, „Efekty wizualne”; domyślne jak w świeżej instalacji wzoru, za AQQ-RS `ContactsOptions`
+/// i `ThemeOptions`). W oknach jako atrybuty `data-hk-opt-*`. Odczyt tolerancyjny: brak albo wartość
+/// nie-logiczna – domyślna.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "serde_json::Value")]
+pub struct WindowOptions {
+    /// „Wyświetlaj awatary” (działanie – z awatarami etapu 6).
+    pub avatars: bool,
+    /// Awatar tylko przy zaznaczonym kontakcie (inaczej – zawsze).
+    pub avatars_selected_only: bool,
+    /// „Nie wyświetlaj pustych awatarów”.
+    pub hide_empty_avatars: bool,
+    /// „Wyświetlaj identyfikator JID”.
+    pub jid: bool,
+    /// JID tylko przy zaznaczonym kontakcie (inaczej – zawsze).
+    pub jid_selected_only: bool,
+    /// „Wyświetlaj nagłówek z informacjami o kontach” – karta konta nad listą.
+    pub account_header: bool,
+    /// „Wyświetlaj przycisk »Kontakty«” na pasku widoków.
+    pub contacts_button: bool,
+    /// Okno rozmowy: „Wyświetlaj pasek statusu”.
+    pub chat_statusbar: bool,
+    /// Okno rozmowy: „Wyświetlaj przycisk z listą zakładek”.
+    pub chat_tab_list: bool,
+    /// „Rozszerzone efekty wizualne” – cienie i poświaty skórki.
+    pub effects: bool,
+    /// „Podświetlanie kontrolek” pod kursorem.
+    pub glow: bool,
+    /// „Animacja okien” – przejścia i animacje.
+    pub animations: bool,
+}
+
+impl Default for WindowOptions {
+    fn default() -> Self {
+        Self {
+            avatars: true,
+            avatars_selected_only: true,
+            hide_empty_avatars: false,
+            jid: true,
+            jid_selected_only: true,
+            account_header: true,
+            contacts_button: true,
+            chat_statusbar: true,
+            chat_tab_list: true,
+            effects: true,
+            glow: true,
+            animations: true,
+        }
+    }
+}
+
+impl From<serde_json::Value> for WindowOptions {
+    fn from(v: serde_json::Value) -> Self {
+        let d = Self::default();
+        let flag = |key: &str, default: bool| {
+            v.get(key)
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(default)
+        };
+        Self {
+            avatars: flag("avatars", d.avatars),
+            avatars_selected_only: flag("avatars_selected_only", d.avatars_selected_only),
+            hide_empty_avatars: flag("hide_empty_avatars", d.hide_empty_avatars),
+            jid: flag("jid", d.jid),
+            jid_selected_only: flag("jid_selected_only", d.jid_selected_only),
+            account_header: flag("account_header", d.account_header),
+            contacts_button: flag("contacts_button", d.contacts_button),
+            chat_statusbar: flag("chat_statusbar", d.chat_statusbar),
+            chat_tab_list: flag("chat_tab_list", d.chat_tab_list),
+            effects: flag("effects", d.effects),
+            glow: flag("glow", d.glow),
+            animations: flag("animations", d.animations),
+        }
+    }
 }
 
 /// Rodzaj serwera pośredniczącego (proxy).
@@ -900,16 +979,26 @@ mod tests {
         let s: Settings = serde_json::from_str("{}").unwrap();
         assert_eq!(s.appearance, AppearanceSettings::default());
         assert!(!s.appearance.system);
-        let back = serde_json::to_string(&AppearanceSettings {
+        let ap = AppearanceSettings {
             system: true,
             fluent: Fluent::Acrylic,
             main_style: MainStyle::Compact,
             colors: SkinColors::new(200, -30, 10),
-        })
-        .unwrap();
+            options: WindowOptions {
+                jid: false,
+                ..WindowOptions::default()
+            },
+        };
+        let back = serde_json::to_string(&ap).unwrap();
+        assert!(
+            back.starts_with(
+                r#"{"system":true,"fluent":"acrylic","main_style":"compact","colors":{"hue":200,"saturation":-30,"brightness":10},"options":{"#
+            ),
+            "{back}"
+        );
         assert_eq!(
-            back,
-            r#"{"system":true,"fluent":"acrylic","main_style":"compact","colors":{"hue":200,"saturation":-30,"brightness":10}}"#
+            serde_json::from_str::<AppearanceSettings>(&back).unwrap(),
+            ap
         );
         let again: AppearanceSettings = serde_json::from_str(&back).unwrap();
         assert_eq!(again.main_style, MainStyle::Compact);
@@ -943,6 +1032,18 @@ mod tests {
         assert!(s.appearance.colors.is_default());
         let s: Settings = serde_json::from_str(r#"{"appearance":{"colors":"x"}}"#).unwrap();
         assert!(s.appearance.colors.is_default());
+        // Opcje okien: brak – domyślne (jak wzór), wartość nie-logiczna – domyślna, reszta z pliku.
+        let s: Settings = serde_json::from_str(r#"{"appearance":{}}"#).unwrap();
+        assert_eq!(s.appearance.options, WindowOptions::default());
+        assert!(s.appearance.options.jid_selected_only && !s.appearance.options.hide_empty_avatars);
+        let s: Settings = serde_json::from_str(
+            r#"{"appearance":{"options":{"jid":false,"chat_statusbar":"nie","animations":0,"glow":false}}}"#,
+        )
+        .unwrap();
+        let o = s.appearance.options;
+        assert!(!o.jid && !o.glow && o.chat_statusbar && o.animations && o.account_header);
+        let s: Settings = serde_json::from_str(r#"{"appearance":{"options":[1,2]}}"#).unwrap();
+        assert_eq!(s.appearance.options, WindowOptions::default());
         let s: Settings =
             serde_json::from_str(r#"{"appearance":{"colors":{"hue":-30.4}}}"#).unwrap();
         assert_eq!(s.appearance.colors.hue, 330);

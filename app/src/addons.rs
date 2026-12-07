@@ -28,7 +28,13 @@ pub struct Addons {
     /// Ostatnie odtworzenie zdarzenia – ten sam dźwięk najwyżej co 2 s (np. wiele kontaktów
     /// dostępnych naraz po połączeniu).
     played: Mutex<HashMap<&'static str, Instant>>,
+    /// Skórka gotowa dla okien (po przeliczeniu kolorystyki) – każde okno pyta o nią przy otwarciu,
+    /// a przeliczenie dużych obrazków PNG trwa. Klucz: skórka, wygląd systemowy, kolorystyka;
+    /// instalacja i usunięcie dodatku czyszczą pamięć (`changed`).
+    styles: Mutex<Option<(StyleKey, Style, Vec<String>)>>,
 }
+
+type StyleKey = (String, bool, SkinColors);
 
 struct Pending {
     file: String,
@@ -42,7 +48,29 @@ impl Addons {
             lib,
             pending: Mutex::new(None),
             played: Mutex::new(HashMap::new()),
+            styles: Mutex::new(None),
         }
+    }
+
+    /// Skórka dla okien z pamięci albo wczytana i przeliczona (`build`) i zapamiętana.
+    fn cached_style(
+        &self,
+        key: StyleKey,
+        build: impl FnOnce() -> (Style, Vec<String>),
+    ) -> (Style, Vec<String>) {
+        let mut cache = lock(&self.styles);
+        if let Some((k, style, problems)) = cache.as_ref()
+            && *k == key
+        {
+            return (style.clone(), problems.clone());
+        }
+        let (style, problems) = build();
+        *cache = Some((key, style.clone(), problems.clone()));
+        (style, problems)
+    }
+
+    fn forget_styles(&self) {
+        *lock(&self.styles) = None;
     }
 }
 
@@ -264,6 +292,7 @@ pub fn addon_install(app: AppHandle, activate: bool) -> Result<AddonInfo, String
 }
 
 fn changed(app: &AppHandle) {
+    app.state::<Addons>().forget_styles();
     let _ = app.emit("addons-changed", ());
     let _ = app.emit("skin-changed", ());
 }
@@ -349,6 +378,8 @@ pub struct WindowStyle {
     colors: SkinColors,
     /// Błędy skórki (uszkodzona albo z uszkodzonym szablonem) – komunikaty w oknie listy.
     problems: Vec<String>,
+    /// Opcje okna „Dostosuj wygląd” (lista, okno rozmowy, efekty) – w oknach `data-hk-opt-*`.
+    options: hejka_core::settings::WindowOptions,
     /// Ikony: zestaw wbudowany, nazwy podane przez skórkę – z jej plików (także przy wyglądzie
     /// systemowym – wtedy tylko wbudowane).
     icons: Vec<hejka_theme::icons::Icon>,
@@ -376,14 +407,40 @@ pub fn skin_style(app: AppHandle) -> WindowStyle {
     let fluent_support = crate::platform::fluent_support();
     let fluent = crate::platform::effective_fluent(&settings.appearance, fluent_support);
     let system = settings.appearance.system;
-    // Problemy skórki idą w odpowiedzi (okno listy pokazuje je jako komunikaty): zdarzenie wysłane
-    // przy starcie przepadłoby, bo okno pyta o skórkę, zanim zacznie słuchać komunikatów.
+    let colors = settings.appearance.colors;
+    let addons = app.state::<Addons>();
+    let id = settings.skin;
+    let (style, problems) = addons.cached_style((id.clone(), system, colors), || {
+        load_window_style(&addons.lib, &id, system, colors)
+    });
+    WindowStyle {
+        system,
+        fluent,
+        fluent_support,
+        builtin_templates: hejka_theme::template::builtin(),
+        main_style: effective_main_style(settings.appearance.main_style),
+        colors,
+        problems,
+        icons: hejka_theme::icons::for_window(&style.icons),
+        options: settings.appearance.options,
+        style,
+    }
+}
+
+/// Skórka dla okien: wczytana (wygląd systemowy – bez skórki) i przeliczona według kolorystyki.
+/// Problemy skórki idą w odpowiedzi `skin_style` (okno listy pokazuje je jako komunikaty): zdarzenie
+/// wysłane przy starcie przepadłoby, bo okno pyta o skórkę, zanim zacznie słuchać komunikatów.
+fn load_window_style(
+    lib: &Library,
+    id: &str,
+    system: bool,
+    colors: SkinColors,
+) -> (Style, Vec<String>) {
     let mut problems = Vec::new();
     let style = if system {
         Style::default()
     } else {
-        let id = settings.skin;
-        match app.state::<Addons>().lib.skin(&id) {
+        match lib.skin(id) {
             Ok(s) => {
                 problems.extend(
                     s.template_errors
@@ -398,23 +455,12 @@ pub fn skin_style(app: AppHandle) -> WindowStyle {
             }
         }
     };
-    let colors = settings.appearance.colors;
     let style = if style.recolor && !colors.is_default() {
         Recolor::new(colors.hue, colors.saturation, colors.brightness).style(&style)
     } else {
         style
     };
-    WindowStyle {
-        system,
-        fluent,
-        fluent_support,
-        builtin_templates: hejka_theme::template::builtin(),
-        main_style: effective_main_style(settings.appearance.main_style),
-        colors,
-        problems,
-        icons: hejka_theme::icons::for_window(&style.icons),
-        style,
-    }
+    (style, problems)
 }
 
 /// Zrzut podglądu skórki dla strony Ustawienia → Skórki (`kind` – `list` albo `chat`) jako adres
@@ -452,7 +498,7 @@ pub async fn open_appearance(app: AppHandle) -> Result<(), String> {
             label: "appearance",
             title: "Dostosuj wygląd",
             url: "appearance.html".into(),
-            size: (700.0, 430.0),
+            size: (771.0, 540.0),
             min_size: (420.0, 360.0),
         },
         true,
@@ -623,6 +669,36 @@ mod tests {
         ] {
             assert!(check_preview_request(id, kind).is_err(), "{id} {kind}");
         }
+    }
+
+    #[test]
+    fn window_style_is_cached_until_key_changes_or_addons_change() {
+        let dir = std::env::temp_dir().join(format!("hejka-styles-{}", std::process::id()));
+        let addons = Addons::new(Library::new(&dir));
+        let calls = std::cell::Cell::new(0);
+        let build = || {
+            calls.set(calls.get() + 1);
+            (Style::default(), vec![format!("wywołanie {}", calls.get())])
+        };
+        let key = |hue| {
+            (
+                "standard".to_owned(),
+                false,
+                SkinColors {
+                    hue,
+                    ..SkinColors::default()
+                },
+            )
+        };
+        assert_eq!(addons.cached_style(key(0), build).1, ["wywołanie 1"]);
+        assert_eq!(addons.cached_style(key(0), build).1, ["wywołanie 1"]);
+        assert_eq!(calls.get(), 1);
+        addons.cached_style(key(40), build);
+        assert_eq!(calls.get(), 2);
+        addons.forget_styles();
+        addons.cached_style(key(40), build);
+        assert_eq!(calls.get(), 3);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

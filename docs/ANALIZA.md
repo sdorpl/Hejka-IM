@@ -397,9 +397,14 @@ w `DODATKI.md` w tym samym commicie; skórka z błędnym polem nie jest instalow
   głównego) i „Aktywna skórka” (na razie napis, że skórka nie ma własnych ustawień – miejsce na `skin.options`),
   z prawej „Kolorystyka stylizacji okien” (Barwa, Nasycenie, Jasność z wartościami, „Przywróć domyślne
   wartości”), OK / Anuluj / Zastosuj (OK i Zastosuj czynne po zmianie). Zapis przez `settings_update`
-  (`settings.appearance.main_style`, `.colors`; odczyt tolerancyjny – nieznany styl = według platformy, liczby
-  sprowadzane do zakresu, nie-liczby = 0), zmiana od razu we wszystkich oknach („skin-changed”). Pozostałe opcje
-  wzoru (awatary, JID, nagłówek konta, pasek stanu rozmowy, efekty) – z kolejnymi punktami PLAN.
+  (`settings.appearance.main_style`, `.colors`, `.options`; odczyt tolerancyjny – nieznany styl = według
+  platformy, liczby sprowadzane do zakresu, nie-liczby = 0, opcja nie-logiczna = domyślna), zmiana od razu we
+  wszystkich oknach („skin-changed”). Opcje wzoru (2026-12-08): „Lista kontaktów” (awatary i JID – zawsze albo
+  tylko zaznaczony, bez pustych awatarów, nagłówek z kontami, przycisk „Kontakty”), „Okno rozmowy” (pasek
+  statusu, przycisk listy zakładek), „Efekty wizualne” (rozszerzone efekty – u nas cienie, podświetlanie
+  kontrolek – wyróżnienie przycisków pasków pod kursorem, animacja okien – przejścia i animacje CSS); domyślne
+  jak świeża instalacja wzoru (awatar i JID tylko przy zaznaczonym). Pola podrzędne nieczynne przy wyłączonej
+  opcji nadrzędnej, jak we wzorze. JID pod nazwą tylko, gdy różni się od nazwy. Awatary działają od etapu 6.
 - **Styl okna głównego**: Normalny / Kompaktowy; na komputerze domyślnie Normalny (`main_style: "auto"`), na
   telefonie zawsze Kompaktowy – górnego paska menu „Program Kontakty Pomoc” tam nie ma (prośba użytkownika
   2026-12-07; arkusz chowa go od pierwszego wyświetlenia, „Normalny” w „Dostosuj wygląd” niewidoczny). Kompaktowy chowa pasek menu, a na początku paska widoków pokazuje przycisk

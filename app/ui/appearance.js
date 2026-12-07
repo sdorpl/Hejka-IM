@@ -25,7 +25,7 @@ async function load() {
   // „Według platformy” pokazujemy jako to, co działa teraz (Normalny na komputerze, Kompaktowy na Androidzie).
   const ap = settings.appearance;
   const mainStyle = ap.main_style === "auto" ? style.main_style : ap.main_style;
-  view.saved = { main_style: mainStyle, colors: { ...ap.colors } };
+  view.saved = { main_style: mainStyle, colors: { ...ap.colors }, options: { ...ap.options } };
   view.draft = structuredClone(view.saved);
   const off = style.system ? "Przy wyglądzie systemowym kolorystyka nie działa."
     : style.recolor === false ? "Aktywna skórka zablokowała możliwość zmiany kolorystyki." : "";
@@ -45,6 +45,18 @@ async function load() {
 function render() {
   const d = view.draft;
   document.querySelectorAll("input[name=main-style]").forEach((r) => { r.checked = r.value === d.main_style; });
+  const o = d.options;
+  document.querySelectorAll("input[data-opt]").forEach((c) => { c.checked = o[c.dataset.opt] === true; });
+  document.querySelectorAll("input[name=avatars-mode]").forEach((r) => {
+    r.checked = r.value === (o.avatars_selected_only ? "selected" : "always");
+  });
+  document.querySelectorAll("input[name=jid-mode]").forEach((r) => {
+    r.checked = r.value === (o.jid_selected_only ? "selected" : "always");
+  });
+  // Pola podrzędne czynne tylko przy włączonej opcji nadrzędnej (jak we wzorze).
+  document.querySelectorAll("[data-sub]").forEach((box) => {
+    box.querySelectorAll("input").forEach((i) => { i.disabled = !o[box.dataset.sub]; });
+  });
   for (const k of SLIDERS) {
     $(`#${k}`).value = d.colors[k];
     $(`#${k}-val`).textContent = d.colors[k];
@@ -54,6 +66,16 @@ function render() {
   $("#apply").disabled = !changed;
 }
 
+document.querySelectorAll("input[data-opt]").forEach((c) => c.addEventListener("change", () => {
+  if (c.dataset.opt in view.draft.options) view.draft.options[c.dataset.opt] = c.checked;
+  render();
+}));
+for (const [name, key] of [["avatars-mode", "avatars_selected_only"], ["jid-mode", "jid_selected_only"]]) {
+  document.querySelectorAll(`input[name=${name}]`).forEach((r) => r.addEventListener("change", () => {
+    if (r.checked) view.draft.options[key] = r.value === "selected";
+    render();
+  }));
+}
 document.querySelectorAll("input[name=main-style]").forEach((r) => r.addEventListener("change", () => {
   if (r.checked && (r.value === "normal" || r.value === "compact")) view.draft.main_style = r.value;
   render();
@@ -84,7 +106,7 @@ async function apply() {
     // Reszta wyglądu (wygląd systemowy, Fluent) – świeża z rdzenia, nie z chwili otwarcia okna.
     const fresh = await invoke("settings_get");
     await invoke("settings_update", { patch: { appearance: { ...fresh.appearance,
-      main_style: view.draft.main_style, colors: view.draft.colors } } });
+      main_style: view.draft.main_style, colors: view.draft.colors, options: view.draft.options } } });
     view.saved = structuredClone(view.draft);
     render();
     return true;

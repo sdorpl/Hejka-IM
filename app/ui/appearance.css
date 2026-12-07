@@ -12,7 +12,11 @@ body.appearance-window { display: flex; flex-direction: column; gap: 8px; paddin
 .appearance-window h2 { margin: 0 0 6px; font-size: inherit; font-weight: bold; color: var(--hk-fg); }
 .appearance-window .check { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
 .appearance-window .help { margin: 2px 0 0 22px; color: var(--hk-dim); }
-#colors { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding-top: 26px; }
+.appearance-window h2.gap { margin-top: 12px; }
+.appearance-window .sub { margin-left: 22px; }
+.appearance-window .sub .check { margin-top: 3px; }
+.appearance-window .check:has(input:disabled) { color: var(--hk-dim); }
+#colors { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; padding-top: 26px; }
 #colors .help { margin-left: 0; }
 .sliders { display: flex; flex-direction: column; gap: 6px; }
 .sliders label { display: grid; grid-template-columns: 80px 1fr 40px; align-items: center; gap: 6px; }

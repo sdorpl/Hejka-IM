@@ -298,6 +298,8 @@ function contactNode(c, g, showDesc) {
         c.notify_online ? h("span", { class: "mark", title: "Daj mi znać, gdy będzie dostępny" }, " ⏰") : null,
       ],
       status: showDesc && c.status ? h("span", { class: "contact-status" }, withEmoticons(c.status, "descriptions")) : null,
+      // JID pod nazwą (opcja „Wyświetlaj identyfikator JID” – zawsze albo przy zaznaczonym; arkusz), gdy różny od nazwy.
+      jid: c.name !== c.jid ? h("span", { class: "contact-jid" }, c.jid) : null,
     },
     cls: `contact${sel ? " selected" : ""}${c.vip ? " vip" : ""}`,
     data: { account: c.account, jid: c.jid },

@@ -13,7 +13,8 @@
      kompozycja” z lewej, kolorystyka z prawej, OK / Anuluj / Zastosuj. -->
 <body class="appearance-window">
   <div id="notices" aria-live="polite"></div>
-  <p id="intro">Dostosuj wygląd skórki według własnych potrzeb: wybierz styl okna głównego i kolorystykę okien.</p>
+  <p id="intro">Dostosuj wygląd skórki według własnych potrzeb. Możesz ukryć elementy, które ci przeszkadzają,
+    i włączyć te, z których korzystasz najczęściej.</p>
   <div id="columns">
     <section id="pages">
       <nav id="sheets" role="tablist">
@@ -21,7 +22,21 @@
         <button type="button" role="tab" data-sheet="skin">Aktywna skórka</button>
       </nav>
       <div id="sheet-general" class="sheet" role="tabpanel">
-        <h2>Styl okna głównego</h2>
+        <h2>Lista kontaktów</h2>
+        <label class="check"><input type="checkbox" data-opt="avatars"> Wyświetlaj awatary</label>
+        <div class="sub" data-sub="avatars">
+          <label class="check"><input type="radio" name="avatars-mode" value="always"> Zawsze</label>
+          <label class="check"><input type="radio" name="avatars-mode" value="selected"> Tylko dla zaznaczonego kontaktu</label>
+          <label class="check"><input type="checkbox" data-opt="hide_empty_avatars"> Nie wyświetlaj pustych awatarów</label>
+        </div>
+        <label class="check"><input type="checkbox" data-opt="jid"> Wyświetlaj identyfikator JID</label>
+        <div class="sub" data-sub="jid">
+          <label class="check"><input type="radio" name="jid-mode" value="always"> Zawsze</label>
+          <label class="check"><input type="radio" name="jid-mode" value="selected"> Tylko dla zaznaczonego kontaktu</label>
+        </div>
+        <label class="check"><input type="checkbox" data-opt="account_header"> Wyświetlaj nagłówek z informacjami o kontach</label>
+        <label class="check"><input type="checkbox" data-opt="contacts_button"> Wyświetlaj przycisk „Kontakty”</label>
+        <h2 class="gap">Styl okna głównego</h2>
         <label class="check desktop-only"><input type="radio" name="main-style" value="normal"> Normalny</label>
         <p class="help desktop-only">Pasek menu („Program”, „Kontakty”, „Pomoc”) i pod nim przyciski widoków.</p>
         <label class="check"><input type="radio" name="main-style" value="compact"> Kompaktowy</label>
@@ -34,7 +49,14 @@
       </div>
     </section>
     <section id="colors">
-      <h2>Kolorystyka stylizacji okien</h2>
+      <h2>Okno rozmowy</h2>
+      <label class="check"><input type="checkbox" data-opt="chat_statusbar"> Wyświetlaj pasek statusu</label>
+      <label class="check"><input type="checkbox" data-opt="chat_tab_list"> Wyświetlaj przycisk z listą zakładek</label>
+      <h2 class="gap">Efekty wizualne</h2>
+      <label class="check"><input type="checkbox" data-opt="effects"> Rozszerzone efekty wizualne</label>
+      <label class="check"><input type="checkbox" data-opt="glow"> Podświetlanie kontrolek</label>
+      <label class="check"><input type="checkbox" data-opt="animations"> Animacja okien</label>
+      <h2 class="gap">Kolorystyka stylizacji okien</h2>
       <div class="sliders">
         <label>Barwa <input id="hue" type="range" min="0" max="359" value="0"> <output id="hue-val">0</output></label>
         <label>Nasycenie <input id="saturation" type="range" min="-100" max="100" value="0"> <output id="saturation-val">0</output></label>

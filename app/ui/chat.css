@@ -146,3 +146,8 @@ img.emoticon { max-width: 48px; }
 /* Odnośniki w treści (otwierane w przeglądarce systemu) */
 .msg-body a.link { color: var(--hk-accent); text-decoration: underline; cursor: pointer; }
 .msg-body a.link:hover { color: var(--hk-fg); }
+
+/* Opcje „Dostosuj wygląd”: pasek stanu rozmowy, przycisk listy zakładek, podświetlanie przycisków. */
+html[data-hk-opt-chat-statusbar="off"] #chatbar { display: none; }
+html[data-hk-opt-chat-tab-list="off"] #tab-list { display: none; }
+html[data-hk-opt-glow="off"] #toolbar button:hover { border-color: transparent; }

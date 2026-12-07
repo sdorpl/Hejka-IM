@@ -159,7 +159,8 @@
       ".tip-res": "połączenie (zasób) w podpowiedzi",
       ".rv-name": "nazwa pokoju w „Czatach”",
       ".rv-mark": "znaczek pokoju (hasło, obecność, stały)",
-      ".rv-count": "liczba osób w pokoju"
+      ".rv-count": "liczba osób w pokoju",
+      ".contact-jid": "JID pod nazwą kontaktu"
     },
     "chat": {
       "#room-head": "temat pokoju",
@@ -235,7 +236,17 @@
     ".nick-N": "kolor pseudonimu w pokoju: .nick-1 … .nick-24",
     "[data-hk-main-style]": "styl okna głównego (na <html>): normal, compact",
     "[data-hk-compact-menu]": "układ menu kompaktowego (na <html>): tabs, submenus",
-    "[data-icon]": "ikona przed elementem (::before): nazwa z „Ikony”, obrazek w zmiennej --hk-icon-<nazwa>"
+    "[data-icon]": "ikona przed elementem (::before): nazwa z „Ikony”, obrazek w zmiennej --hk-icon-<nazwa>",
+    "[data-hk-opt-avatars]": "opcja awatarów na liście (na <html>): off, always, selected",
+    "[data-hk-opt-empty-avatars]": "puste awatary (na <html>): show, hide",
+    "[data-hk-opt-jid]": "JID na liście (na <html>): off, always, selected",
+    "[data-hk-opt-header]": "karta konta nad listą (na <html>): on, off",
+    "[data-hk-opt-contacts-button]": "przycisk „Kontakty” na pasku widoków (na <html>): on, off",
+    "[data-hk-opt-chat-statusbar]": "pasek stanu okna rozmowy (na <html>): on, off",
+    "[data-hk-opt-chat-tab-list]": "przycisk listy zakładek okna rozmowy (na <html>): on, off",
+    "[data-hk-opt-effects]": "rozszerzone efekty wizualne – cienie, poświaty (na <html>): on, off",
+    "[data-hk-opt-glow]": "podświetlanie kontrolek pod kursorem (na <html>): on, off",
+    "[data-hk-opt-animations]": "animacje i przejścia (na <html>): on, off"
   },
   "variables": {
     "--hk-bg": "tło okien",
@@ -322,6 +333,7 @@
       },
       "slots": {
         "state-icon": "ikona stanu (span.status-dot)",
+        "jid": "JID pod nazwą (span.contact-jid) – brak, gdy równy nazwie; widoczność według opcji „Wyświetlaj identyfikator JID”",
         "status": "opis z emotkami (span.contact-status) – brak, gdy pusty albo wyłączony",
         "marks": "znaczki: czeka na autoryzację, „daj znać”",
         "avatar": "awatar (od etapu 6; do tego czasu puste)"
@@ -348,6 +360,7 @@
       },
       "slots": {
         "state-icon": "ikona stanu (span.status-dot)",
+        "jid": "JID pod nazwą (span.contact-jid) – brak, gdy równy nazwie; widoczność według opcji „Wyświetlaj identyfikator JID”",
         "status": "opis z emotkami (span.contact-status) – brak, gdy pusty albo wyłączony",
         "marks": "znaczki: czeka na autoryzację, „daj znać”",
         "avatar": "awatar (od etapu 6; do tego czasu puste)"

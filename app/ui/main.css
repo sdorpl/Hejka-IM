@@ -358,6 +358,18 @@ dialog.servers-dialog { width: min(393px, calc(100vw - 24px)); }
 .contact-text { display: flex; flex-direction: column; min-width: 0; }
 .contact-name, .contact-status { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .contact-status { color: var(--hk-dim); font-size: 11px; }
+/* JID pod nazwą – według opcji „Wyświetlaj identyfikator JID” (zawsze / tylko zaznaczony). */
+.contact-jid { display: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--hk-dim); font-size: 11px; }
+html[data-hk-opt-jid="always"] .contact-jid, html[data-hk-opt-jid="selected"] .contact.selected .contact-jid { display: block; }
+
+/* Opcje „Dostosuj wygląd” (data-hk-opt-* na <html>). */
+html[data-hk-opt-header="off"] #me { display: none; }
+html[data-hk-opt-contacts-button="off"] #tabs [data-tab="contacts"] { display: none; }
+html[data-hk-opt-glow="off"] #tabs button:hover:not(.active) { border-color: transparent; background: none; }
+html[data-hk-opt-glow="off"] #tabs button:hover img { opacity: inherit; }
+html[data-hk-opt-effects="off"] *, html[data-hk-opt-effects="off"] *::before { box-shadow: none !important; text-shadow: none !important; }
+html[data-hk-opt-animations="off"] *, html[data-hk-opt-animations="off"] *::before, html[data-hk-opt-animations="off"] *::after {
+  animation: none !important; transition: none !important; }
 .pending { color: var(--hk-accent-muted); }
 
 /* Prośby o autoryzację */

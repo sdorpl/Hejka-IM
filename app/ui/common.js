@@ -313,6 +313,22 @@ const Hejka = (() => {
     // Styl okna głównego i układ menu kompaktowego (okno listy; arkusze i main.js czytają atrybuty).
     html.dataset.hkMainStyle = style.main_style === "compact" ? "compact" : "normal";
     html.dataset.hkCompactMenu = style.compact_menu === "submenus" ? "submenus" : "tabs";
+    // Opcje „Dostosuj wygląd” (lista, okno rozmowy, efekty) – arkusze programu i skórki czytają atrybuty.
+    const o = style.options || {};
+    const onOff = (v) => (v === false ? "off" : "on");
+    const mode = (on, selectedOnly) => (on === false ? "off" : selectedOnly === false ? "always" : "selected");
+    Object.assign(html.dataset, {
+      hkOptAvatars: mode(o.avatars, o.avatars_selected_only),
+      hkOptEmptyAvatars: o.hide_empty_avatars ? "hide" : "show",
+      hkOptJid: mode(o.jid, o.jid_selected_only),
+      hkOptHeader: onOff(o.account_header),
+      hkOptContactsButton: onOff(o.contacts_button),
+      hkOptChatStatusbar: onOff(o.chat_statusbar),
+      hkOptChatTabList: onOff(o.chat_tab_list),
+      hkOptEffects: onOff(o.effects),
+      hkOptGlow: onOff(o.glow),
+      hkOptAnimations: onOff(o.animations),
+    });
     try {
       localStorage.setItem("hk-appearance", JSON.stringify({ system, fluent: style.fluent,
         main_style: style.main_style }));
