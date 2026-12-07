@@ -1,0 +1,17 @@
+<!-- Szkielet okna głównego (list-body): menu i widoki w jednym pasku, szukajka nad listą, stan kont na dole.
+     Każde miejsce <hk-slot> z kontraktu musi wystąpić – program przenosi tu swoje elementy. -->
+<div class="sk-okno">
+  <header class="sk-pasek">
+    <hk-slot name="menu"></hk-slot>
+    <hk-slot name="views"></hk-slot>
+  </header>
+  <hk-slot name="account"></hk-slot>
+  <hk-slot name="notices"></hk-slot>
+  <hk-slot name="auth"></hk-slot>
+  <hk-slot name="seek"></hk-slot>
+  <hk-slot name="list"></hk-slot>
+  <hk-slot name="rooms"></hk-slot>
+  <footer class="sk-stopka">
+    <hk-slot name="statusbar"></hk-slot>
+  </footer>
+</div>

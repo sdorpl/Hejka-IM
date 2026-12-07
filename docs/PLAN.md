@@ -299,7 +299,7 @@ w `hejka-theme`, test, opis w `docs/DODATKI.md`, zrzut okna.
     w kontrakcie” i „`DODATKI.md` wymienia cały kontrakt”; ✅ ostrzeżenie instalatora o częściach spoza kontraktu
     (`AddonInfo.warnings`; przestrzeń skórki `sk-…` bez ostrzeżenia). ☐ Test okna „części kontraktu istnieją”
     (zbierane z DOM w `tools/screenshots.sh`).
-- ☐ **Szablony HTML** (decyzja użytkownika 2026-12-07 – zmienia ✖ z 2026-12-06; wzór: szablony kompozycji AQQ 3.0
+- ◐ **Szablony HTML** (decyzja użytkownika 2026-12-07 – zmienia ✖ z 2026-12-06; wzór: szablony kompozycji AQQ 3.0
   – lista 8 plików, rozmowa 17 – ze znacznikami podstawianymi przez program; ANALIZA AQQ-RS § „Kompozycje:
   podstawianie znaczników”; kod: AQQ-RS `crates/aqq-theme/src/template.rs` – podstawianie, `messages.rs` – wybór
   szablonu dla rodzaju wiadomości i scalanie kolejnych). Projekt – `docs/ANALIZA.md` § „Szablony HTML w skórkach”.
@@ -326,6 +326,25 @@ w `hejka-theme`, test, opis w `docs/DODATKI.md`, zrzut okna.
   - Gotowe: testy walidacji (każdy zabroniony element i atrybut, limity, brak wymaganego znacznika, znaki
     ucieczki w wartościach – także `{{` w treści wiadomości), test okna z szablonami skórki przykładowej i po
     uszkodzeniu pliku, zrzuty, opis w `DODATKI.md` i `docs/ANALIZA.md`; Android – ten sam kod.
+  - Stan (2026-12-07, wzór i kod: AQQ-RS `template.rs`, `messages.rs`, `system.rs`, kompozycja Standard
+    „2.6-modern” `Contacts/` i `Message/`): ✅ `hejka-theme::template` – własny parser ścisłego podzbioru HTML,
+    drzewo `{e,a,c}` / `{t}` / `{s}` zamiast napisu, znaczniki, miejsca i akcje z kontraktu, wymagane znaczniki
+    i miejsca (szkielet – wszystkie), `id` tylko `sk-…`, obrazki z paczki jako `data:` (wspólny limit z arkuszem),
+    limity 16 KiB / 32 szablony / 32 / 512 / 64; błąd z plikiem i wierszem; testy każdego zabronionego elementu
+    i atrybutu, limitów i wymagań. ✅ `skin.templates`: instalacja – błąd = odmowa; skórka na dysku – szablon
+    uszkodzony zastępuje wbudowany i komunikat w oknie głównym (`Style.template_errors`). ✅ Szablony wbudowane
+    `app/ui/templates/` (grupa, kontakt, wiadomość przychodząca / wychodząca / w pokoju, komunikat) – ten sam DOM
+    co wcześniej, wygląd domyślny bez zmian. ✅ Okna: `Hejka.fragment` (rezerwy kolejno, np. `contact-selected`
+    → `contact`; błąd budowy – szablon wbudowany), `data-hk-action` (toggle-group, menu, open, vcard, avatar),
+    lista kontaktów, okno rozmów i Historia z szablonów; scalanie kolejnych wiadomości (< 300 s, ten sam nadawca –
+    reguła AQQ-RS) tylko ze szablonem „-next” skórki; kolory pseudonimów `nick-1…24` (FNV-1a jak
+    `nick_color_index`); „Dzisiaj / Wczoraj” (`{{date}}`). ✅ Szkielety `list-body` i `chat-body`: elementy
+    programu przenoszone w miejsca (znacznik-komentarz w miejscu wyjścia – powrót przy zmianie skórki, puste
+    pojemniki `#top` / `#bottom` ukryte), `.skeleton`, `[data-hk-skeleton]`; błąd – układ programu i komunikat.
+    ✅ Skórka przykładowa `docs/przyklady/linie/` (11 szablonów) w `tests/examples.rs` i w `tools/screenshots.sh`
+    (zrzuty 85–87). ✅ Rozdział kontraktu w `DODATKI.md` generowany z JSON (`tools/skin-contract-doc.py`).
+    ☐ Fragmenty: karta konta, dymek powiadomienia, podpowiedź, wiersz pokoju w „Czatach”, uczestnik pokoju.
+    ☐ Test okna po uszkodzeniu szablonu na dysku. ☐ Android – zrzut na emulatorze (kod wspólny).
 - ☐ **Podgląd** w Ustawienia → Skórki: `skin.preview` (lista / rozmowa) z przełącznikiem, bez obrazka – podgląd
   na żywo. Wzór: AQQ-RS `app/src/settings.rs`, `app/ui/settings.js` (`th-preview`).
 - ☐ **Ikony**: `skin.icons` (najpierw stany, potem pasek rozmowy i menu) jako zmienne `--hk-icon-*` tworzone przez

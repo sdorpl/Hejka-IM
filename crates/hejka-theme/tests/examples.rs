@@ -6,17 +6,22 @@ use std::path::Path;
 use hejka_theme::library::Package;
 use hejka_theme::{Kind, Library, zip};
 
+fn collect(dir: &Path, prefix: &str, out: &mut Vec<(String, Vec<u8>)>) {
+    let mut entries: Vec<_> = fs::read_dir(dir).unwrap().flatten().collect();
+    entries.sort_by_key(|e| e.file_name());
+    for e in entries {
+        let name = format!("{prefix}{}", e.file_name().to_string_lossy());
+        if e.path().is_dir() {
+            collect(&e.path(), &format!("{name}/"), out);
+        } else {
+            out.push((name, fs::read(e.path()).unwrap()));
+        }
+    }
+}
+
 fn pack(dir: &Path) -> Vec<u8> {
-    let files: Vec<(String, Vec<u8>)> = fs::read_dir(dir)
-        .unwrap()
-        .flatten()
-        .map(|e| {
-            (
-                e.file_name().to_string_lossy().into_owned(),
-                fs::read(e.path()).unwrap(),
-            )
-        })
-        .collect();
+    let mut files = Vec::new();
+    collect(dir, "", &mut files);
     let refs: Vec<(&str, &[u8])> = files
         .iter()
         .map(|(n, d)| (n.as_str(), d.as_slice()))
@@ -32,6 +37,7 @@ fn examples_install_and_load() {
     for (dir, kind) in [
         ("nocny-granat", Kind::Skin),
         ("standard-2-6-modern", Kind::Skin),
+        ("linie", Kind::Skin),
         ("emotki-kropki", Kind::Emoticons),
         ("autoodpowiedz", Kind::Plugin),
     ] {
@@ -43,6 +49,13 @@ fn examples_install_and_load() {
     let standard = lib.skin("standard-2-6-modern").unwrap();
     assert!(standard.css.contains("@media (pointer: coarse)"));
     assert!(!standard.css.contains("/*"));
+    // Skórka z szablonami: wszystkie z opisu, części tylko z kontraktu, bez ostrzeżeń instalatora.
+    let linie = lib.skin("linie").unwrap();
+    assert_eq!(linie.templates.len(), 11);
+    assert!(linie.template_errors.is_empty());
+    assert_eq!(linie.outside_contract, Vec::<String>::new());
+    let pkg = Package::read(&pack(&root.join("linie"))).unwrap();
+    assert!(pkg.info().warnings.is_empty());
     let emots = lib.emoticons("emotki-kropki").unwrap();
     assert!(
         emots[0]

@@ -1,7 +1,7 @@
 // Okno listy kontaktów (wzór: okno główne programu-wzoru). Dane z sieci – tylko przez textContent (Hejka.h).
 "use strict";
 
-const { invoke, listen, $, h, STATES, stateName, notice, ask, confirm, popup, withEmoticons } = Hejka;
+const { invoke, listen, $, h, STATES, stateName, notice, ask, confirm, popup, withEmoticons, fragment } = Hejka;
 const STRANGERS = "Spoza listy";
 const MOBILE = document.documentElement.classList.contains("mobile");
 
@@ -29,7 +29,7 @@ async function refreshAll() {
   } catch (e) {
     err(e);
   }
-  await Hejka.emoticons();
+  await Promise.all([Hejka.emoticons(), Hejka.skinReady]);
   await Promise.all([refreshOverview(), refreshRoster()]);
 }
 
@@ -249,39 +249,69 @@ function renderRoster() {
   const showDesc = !view.settings || view.settings.show_descriptions;
   const nodes = [];
   for (const g of view.groups) {
-    const head = h("div", { class: "group-head", tabindex: -1,
-      onclick: () => toggleGroup(g),
-      oncontextmenu: (ev) => { ev.preventDefault(); groupMenu(g, ev.clientX, ev.clientY); } },
-    h("span", { class: "group-toggle", "aria-hidden": "true" }, g.collapsed ? "+" : "-"),
-    h("span", { class: "group-name" }, g.name),
-    h("span", { class: "group-count" }, `(${g.online}/${g.total})`));
-    const items = g.collapsed ? [] : g.contacts.map((c) => {
-      const sel = view.selected && view.selected.account === c.account && view.selected.jid === c.jid;
-      return h("div", {
-        class: `contact${sel ? " selected" : ""}${c.vip ? " vip" : ""}`, tabindex: -1,
-        dataset: { account: c.account, jid: c.jid },
-        // Telefon: dotknięcie otwiera rozmowę (podwójnego kliknięcia nie ma), przytrzymanie – menu.
-        onclick: () => (MOBILE ? openChat(c) : select(c)),
-        ondblclick: () => openChat(c),
-        oncontextmenu: (ev) => { ev.preventDefault(); hideTip(); select(c); contactMenu(c, g, ev.clientX, ev.clientY); },
-        onmouseenter: (ev) => { if (!MOBILE) armTip(c, ev.currentTarget); },
-        onmouseleave: hideTip,
+    // Nagłówek i kontakty ze szablonów skórki (wzór: Contacts/Group.htm, Item.htm, Selected.htm).
+    const head = fragment("group", {
+      values: { name: g.name, online: g.online, total: g.total, count: `(${g.online}/${g.total})`,
+        switch: g.collapsed ? "+" : "-" },
+      cls: "group-head",
+      on: {
+        click: () => toggleGroup(g),
+        contextmenu: (ev) => { ev.preventDefault(); groupMenu(g, ev.clientX, ev.clientY); },
       },
-      h("span", { class: "status-dot", dataset: { status: c.availability } }),
-      h("span", { class: "contact-text" },
-        h("span", { class: "contact-name" }, c.name,
-          c.pending_out ? h("span", { class: "pending", title: "Czeka na autoryzację" }, " ?") : null,
-          c.notify_online ? h("span", { class: "mark", title: "Daj mi znać, gdy będzie dostępny" }, " ⏰") : null),
-        showDesc && c.status ? h("span", { class: "contact-status" }, withEmoticons(c.status, "descriptions")) : null));
+      actions: {
+        "toggle-group": () => toggleGroup(g),
+        menu: (ev) => groupMenu(g, ev.clientX, ev.clientY),
+      },
     });
+    head.tabIndex = -1;
+    const items = g.collapsed ? [] : g.contacts.map((c) => contactNode(c, g, showDesc));
     if (!g.collapsed && !items.length) items.push(h("p", { class: "group-empty" }, "Brak kontaktów"));
     nodes.push(h("section", { class: "group" }, head, items));
   }
   box.replaceChildren(...nodes);
 }
 
+const isSelected = (c) => view.selected && view.selected.account === c.account && view.selected.jid === c.jid;
+
+function contactNode(c, g, showDesc) {
+  const sel = isSelected(c);
+  const vcard = () => invoke("open_vcard", { account: c.account, jid: c.jid }).catch(err);
+  const el = fragment(sel ? ["contact-selected", "contact"] : "contact", {
+    values: { name: c.name, jid: c.jid, state: c.availability, "state-name": stateName(c.availability),
+      "status-text": c.status || "" },
+    slots: {
+      "state-icon": h("span", { class: "status-dot", dataset: { status: c.availability } }),
+      marks: [
+        c.pending_out ? h("span", { class: "pending", title: "Czeka na autoryzację" }, " ?") : null,
+        c.notify_online ? h("span", { class: "mark", title: "Daj mi znać, gdy będzie dostępny" }, " ⏰") : null,
+      ],
+      status: showDesc && c.status ? h("span", { class: "contact-status" }, withEmoticons(c.status, "descriptions")) : null,
+    },
+    cls: `contact${sel ? " selected" : ""}${c.vip ? " vip" : ""}`,
+    data: { account: c.account, jid: c.jid },
+    on: {
+      // Telefon: dotknięcie otwiera rozmowę (podwójnego kliknięcia nie ma), przytrzymanie – menu.
+      click: () => (MOBILE ? openChat(c) : select(c)),
+      dblclick: () => openChat(c),
+      contextmenu: (ev) => { ev.preventDefault(); hideTip(); select(c); contactMenu(c, g, ev.clientX, ev.clientY); },
+      mouseenter: (ev) => { if (!MOBILE) armTip(c, ev.currentTarget); },
+      mouseleave: hideTip,
+    },
+    actions: {
+      open: () => openChat(c),
+      menu: (ev) => { hideTip(); select(c); contactMenu(c, g, ev.clientX, ev.clientY); },
+      vcard,
+      avatar: vcard,
+    },
+  });
+  el.tabIndex = -1;
+  return el;
+}
+
 function select(c) {
   view.selected = { account: c.account, jid: c.jid };
+  // Skórka z osobnym szablonem zaznaczonego kontaktu (wzór: Contacts/Selected.htm) – lista od nowa.
+  if (Hejka.hasTemplate("contact-selected")) renderRoster();
   document.querySelectorAll(".contact.selected").forEach((e) => e.classList.remove("selected"));
   const el = [...document.querySelectorAll(".contact")]
     .find((e) => Number(e.dataset.account) === c.account && e.dataset.jid === c.jid);
@@ -1074,5 +1104,13 @@ window.__hejkaBack = () => {
   if (!$("#seek").hidden) { closeSeek(); return true; }
   return false;
 };
+
+// Szkielet okna ze skórki (wzór: Contacts/Body.htm) – miejsca to elementy programu.
+Hejka.defineSkeleton("list-body", {
+  menu: $("#menubar"), views: $("#tabs"), account: $("#me"), notices: $("#notices"),
+  auth: $("#auth-requests"), list: $("#list"), seek: $("#seek"), rooms: $("#rooms-view"),
+  statusbar: $("#statusbar"),
+});
+Hejka.onTemplates(renderRoster);
 
 refreshAll();

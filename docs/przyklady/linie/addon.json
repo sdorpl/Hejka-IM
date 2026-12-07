@@ -1,0 +1,53 @@
+{
+  "format": 1,
+  "kind": "skin",
+  "id": "linie",
+  "name": "Linie",
+  "version": "1.0",
+  "author": "Hejka IM",
+  "description": "Przykład skórki z szablonami HTML: jasne okna, menu i widoki w jednym pasku, szukajka nad listą, grupy jako linie, zaznaczony kontakt z identyfikatorem, rozmowa w dymkach z zakładkami u góry i kolorami pseudonimów w pokojach.",
+  "license": "MIT",
+  "skin": {
+    "contract": 1,
+    "variables": {
+      "--hk-bg": "#eef3f8",
+      "--hk-bg-deep": "#ffffff",
+      "--hk-menubar-top": "#f7fafd",
+      "--hk-menubar-bot": "#e6edf5",
+      "--hk-card": "#ffffff",
+      "--hk-card-border": "#c5d3e2",
+      "--hk-group-top": "#eef3f8",
+      "--hk-group-bot": "#e6edf5",
+      "--hk-accent": "#1f6fb5",
+      "--hk-accent-muted": "#4a7fae",
+      "--hk-fg": "#1b2733",
+      "--hk-muted": "#4f5f70",
+      "--hk-dim": "#7c8a99",
+      "--hk-line": "#d5dfea",
+      "--hk-hover": "rgba(31, 111, 181, 0.10)",
+      "--hk-pick": "rgba(31, 111, 181, 0.16)",
+      "--hk-row-hover": "rgba(31, 111, 181, 0.06)",
+      "--hk-link": "#1f6fb5",
+      "--hk-notice-bg": "#fff4d6",
+      "--hk-avatar-bg": "#dde7f1",
+      "--hk-avatar-fg": "#4f5f70",
+      "--hk-scroll-thumb": "#b9c7d6",
+      "--hk-scroll-track": "#eef3f8",
+      "--hk-font": "12px/1.35 \"Segoe UI\", \"Noto Sans\", \"DejaVu Sans\", sans-serif"
+    },
+    "stylesheet": "skin.css",
+    "templates": {
+      "list-body": "szablony/lista.html",
+      "group": "szablony/grupa.html",
+      "contact": "szablony/kontakt.html",
+      "contact-selected": "szablony/kontakt-zaznaczony.html",
+      "chat-body": "szablony/rozmowa.html",
+      "message-in": "szablony/wiadomosc.html",
+      "message-out": "szablony/wiadomosc.html",
+      "message-in-next": "szablony/kolejna.html",
+      "message-out-next": "szablony/kolejna.html",
+      "room-message": "szablony/pokoj.html",
+      "room-message-next": "szablony/kolejna.html"
+    }
+  }
+}

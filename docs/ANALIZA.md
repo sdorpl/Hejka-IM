@@ -238,6 +238,34 @@ podziału na wartości tekstowe i HTML programu oraz testu „żaden znacznik ni
 szablonu dla rodzaju wiadomości i scalanie kolejnych od jednej osoby. Własny kod AQQ-RS (MIT); składnię znaczników
 i budowę DOM piszemy od nowa, bo AQQ-RS składa napis HTML.
 
+**Wdrożenie (2026-12-07).** Zgodnie z projektem, z różnicami wynikłymi przy kodzie:
+
+- **Nazwy szablonów** odpowiadają plikom kompozycji AQQ-RS: `list-body` (`Contacts/Body.htm`), `group`
+  (`Group.htm`), `contact` / `contact-selected` (`Item.htm` / `Selected.htm`), `chat-body` (`Message/body.htm`),
+  `message-in` / `message-out` (`in.htm` / `out.htm`), `message-in-next` / `message-out-next` (`groupin.htm` /
+  `groupout.htm`), `room-message` / `room-message-next` (`chat.htm` / `chatgroup.htm`), `message-info`
+  (`info.htm`); Historia używa szablonów wiadomości (jak `Archive/body.htm` wzoru, który wstawiał te same pliki).
+- **Program dokłada klasy części i stanów do elementu głównego** fragmentu (`contact`, `selected`, `msg`, `in`,
+  `next`…) – we wzorze wpisywał je autor kompozycji (`class="msg in"`), u nas program i skórka zawsze się na nie
+  zgadzają, a zaznaczanie i szukanie na liście działa bez zmian.
+- **Części budowane przez program to miejsca, nie znaczniki** – ikona stanu (`CC_SHOWTYPE`), opis z emotkami
+  (`CC_STATUS`), treść (`CC_TEXT`), awatar (`CC_AVATAR`), rozmówca w wynikach szukania. Miejsce bez treści znika
+  (np. opis kontaktu bez opisu).
+- **Zdarzenia** (`CC_SELECTED`, `CC_EXECUTE`, `CC_GROUPCLICK`, `CC_EXECAVATAR` w `onclick`) obsługuje program na
+  elemencie głównym jak w oknie bez szablonu; `data-hk-action` dodaje je wewnętrznym elementom (zatrzymuje
+  przekazanie kliknięcia, więc przełącznik grupy nie zwija jej dwa razy).
+- **Scalanie kolejnych wiadomości** według reguły AQQ-RS (`app/src/lib.rs`: ten sam kierunek, w pokoju ten sam
+  pseudonim, mniej niż 300 s) – tylko gdy skórka ma szablon „-next”; szablony wbudowane go nie mają, więc wygląd
+  domyślny jest bez zmian.
+- **Kolory pseudonimów** – zamiast palety z `Message/chat.xml` program daje klasę `nick-1 … nick-24` (indeks
+  FNV-1a z pseudonimu jak `nick_color_index` w AQQ-RS), kolory ustala arkusz skórki.
+- **Szkielet bez rysowania od nowa**: wzór ładował cały `Body.htm` z kontenerami (`#toolbar_header`,
+  `#list_content`, `#tools_header`) i wypełniał je skryptem. Hejka przenosi istniejące elementy okna w miejsca
+  szkieletu i zostawia w ich dawnym miejscu znacznik-komentarz – zmiana skórki bez restartu przywraca układ, a
+  pole wpisywania, lista i menu działają dalej (te same węzły, te same zdarzenia).
+- **Oznaczenie okna** – `<html data-hk-window>` wprost w pliku okna, nie z `common.js` (bez mignięcia przed
+  wczytaniem skórki).
+
 ### Wygląd systemowy (wdrożony 2026-12-07)
 
 - **Ustawienie**: `settings.appearance` = `{ "system": bool, "fluent": "none" | "mica" | "acrylic" | "mica-alt" }`,

@@ -179,9 +179,16 @@ fn collect_names(prelude: &str, out: &mut BTreeSet<String>) {
 /// Pomija klasy i identyfikatory przestrzeni skórki (`sk-…`) – te należą do szablonów skórki.
 pub fn outside_contract(css: &str) -> Vec<String> {
     let known = contract().selectors();
+    // Wzorce „-N” (np. `.nick-N`) obejmują nazwy z liczbą na końcu.
+    let numbered: Vec<&str> = known.iter().filter_map(|k| k.strip_suffix("-N")).collect();
+    let is_numbered = |s: &str| {
+        s.rsplit_once('-').is_some_and(|(head, n)| {
+            numbered.contains(&head) && !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())
+        })
+    };
     css_selectors(css)
         .into_iter()
-        .filter(|s| !known.contains(s) && !s[1..].starts_with("sk-"))
+        .filter(|s| !known.contains(s) && !s[1..].starts_with("sk-") && !is_numbered(s))
         .collect()
 }
 
@@ -298,8 +305,8 @@ mod tests {
     #[test]
     fn foreign_parts_are_reported_but_skin_namespace_is_not() {
         assert_eq!(
-            outside_contract(".contact, .moja-klasa, .sk-linia { }"),
-            [".moja-klasa"]
+            outside_contract(".contact, .moja-klasa, .sk-linia, .nick-7, .nick-x { }"),
+            [".moja-klasa", ".nick-x"]
         );
     }
 }

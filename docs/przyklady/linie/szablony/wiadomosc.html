@@ -1,0 +1,10 @@
+<!-- Wiadomość w dymku (przychodząca i wychodząca – ten sam plik; kierunek to klasa in / out). -->
+<div class="sk-dymek">
+  <div class="msg-head">
+    <hk-slot name="state-icon"></hk-slot>
+    <span class="msg-who">{{name}}</span>
+    <hk-slot name="peer"></hk-slot>
+    <span class="msg-time" title="{{date}}">{{time}}</span>
+  </div>
+  <div class="msg-body"><hk-slot name="text"></hk-slot></div>
+</div>

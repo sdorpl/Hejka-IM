@@ -218,6 +218,15 @@ const Hejka = (() => {
     const d = new Date(secs * 1000);
     return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
   };
+  /** „Dzisiaj”, „Wczoraj” albo dd.mm.rrrr (na podstawie AQQ-RS app/src/lib.rs `when`, MIT). */
+  const smartDate = (secs) => {
+    const d = new Date(secs * 1000);
+    const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+    const days = Math.round((day(new Date()) - day(d)) / 86400000);
+    if (days === 0) return "Dzisiaj";
+    if (days === 1) return "Wczoraj";
+    return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`;
+  };
 
   // Błąd skryptu okna – komunikat zamiast cichej awarii (okno działa dalej).
   window.addEventListener("error", (ev) => notice(`Błąd okna: ${ev.message}`));
@@ -245,13 +254,18 @@ const Hejka = (() => {
 
   let skinSheet = null;
   let skinVars = [];
+  let skinReadyResolve;
+  const skinReady = new Promise((r) => { skinReadyResolve = r; });
   async function applySkin() {
     let style;
     try {
       style = await invoke("skin_style");
     } catch {
+      skinReadyResolve();
       return;
     }
+    tpl.skin = style.templates || {};
+    tpl.builtin = style.builtin_templates || {};
     const system = style.system === true;
     setAppearance(system, style.fluent);
     try {
@@ -270,7 +284,131 @@ const Hejka = (() => {
     } catch {
       skinSheet.replaceSync("");
     }
+    applySkeleton();
+    skinReadyResolve();
+    for (const fn of templateListeners) {
+      try { fn(); } catch (e) { notice(`Błąd okna: ${e}`); }
+    }
   }
+
+  // ---------------------------------------------------------------- szablony skórki
+  // Rdzeń przysyła sprawdzone drzewa szablonów (hejka-theme::template): element {e, a, c}, tekst {t},
+  // miejsce {s}; kawałek tekstu to napis albo znacznik {m}. DOM powstaje tylko przez createElement,
+  // setAttribute i węzły tekstowe – wartości znaczników są zawsze tekstem. Wzór podziału na szkielet
+  // i fragmenty – kompozycje AQQ-RS (Contacts/Body.htm, Item.htm, Message/in.htm…), MIT.
+  const tpl = { skin: {}, builtin: {} };
+  const templateListeners = [];
+
+  function piecesText(pieces, values) {
+    return pieces.map((p) => (typeof p === "string" ? p : String(values[p.m] ?? ""))).join("");
+  }
+
+  function slotNodes(v) {
+    if (v === undefined || v === null || v === false) return [];
+    if (Array.isArray(v)) return v.flatMap(slotNodes);
+    return [v instanceof Node ? v : document.createTextNode(String(v))];
+  }
+
+  function buildTree(node, ctx) {
+    if (node.s !== undefined) return slotNodes(ctx.slots[node.s]);
+    if (node.t !== undefined) return [document.createTextNode(piecesText(node.t, ctx.values))];
+    const el = document.createElement(node.e);
+    for (const [name, pieces] of node.a || []) el.setAttribute(name, piecesText(pieces, ctx.values));
+    const action = el.getAttribute("data-hk-action");
+    if (action && ctx.actions[action]) {
+      el.addEventListener("click", (ev) => { ev.stopPropagation(); ctx.actions[action](ev); });
+    }
+    for (const child of node.c || []) el.append(...buildTree(child, ctx));
+    return [el];
+  }
+
+  /**
+   * Fragment ze szablonu: pierwsza nazwa z `names`, którą ma skórka albo program (rezerwy kolejno, np.
+   * ["contact-selected", "contact"]). Do elementu głównego program dokłada klasy `cls`, atrybuty `data`
+   * i zdarzenia `on`; `actions` obsługują `data-hk-action`. Błąd budowy – szablon wbudowany.
+   */
+  function fragment(names, { values = {}, slots = {}, cls = "", data = {}, on = {}, actions = {} } = {}) {
+    const ctx = { values, slots, actions };
+    const finish = (el) => {
+      if (cls) el.classList.add(...cls.split(" ").filter(Boolean));
+      Object.assign(el.dataset, data);
+      for (const [ev, fn] of Object.entries(on)) if (fn) el.addEventListener(ev, fn);
+      return el;
+    };
+    for (const name of [].concat(names)) {
+      const own = tpl.skin[name];
+      const base = tpl.builtin[name];
+      for (const tree of [own, base]) {
+        if (!tree) continue;
+        try {
+          const [el] = buildTree(tree, ctx);
+          return finish(el);
+        } catch (e) {
+          if (tree === own) console.warn(`szablon ${name}:`, e);
+        }
+      }
+    }
+    return finish(document.createElement("div"));
+  }
+
+  /** Czy skórka (nie program) ma szablon – np. kolejne wiadomości scalane tylko wtedy. */
+  const hasTemplate = (name) => Boolean(tpl.skin[name] || tpl.builtin[name]);
+
+  /** Wywoływane po każdej zmianie skórki (szablony mogły się zmienić – okno buduje listę od nowa). */
+  const onTemplates = (fn) => templateListeners.push(fn);
+
+  // Szkielet okna ze skórki: elementy programu (miejsca) przenoszone do szkieletu; w miejscu, z którego
+  // wyszły, zostaje znacznik-komentarz, dzięki któremu wracają, gdy skórka się zmieni.
+  let skeleton = null; // { name, slots: {nazwa: element}, marks: Map, root, hidden: [] }
+  function defineSkeleton(name, slots) {
+    const marks = new Map();
+    for (const el of Object.values(slots)) {
+      const mark = document.createComment("hk-slot");
+      el.before(mark);
+      marks.set(el, mark);
+    }
+    skeleton = { name, slots, marks, root: null, hidden: [] };
+    applySkeleton();
+  }
+
+  function revertSkeleton() {
+    if (!skeleton || !skeleton.root) return;
+    for (const [el, mark] of skeleton.marks) mark.after(el);
+    for (const el of skeleton.hidden) el.hidden = false;
+    skeleton.hidden = [];
+    skeleton.root.remove();
+    skeleton.root = null;
+    delete html.dataset.hkSkeleton;
+  }
+
+  function applySkeleton() {
+    if (!skeleton) return;
+    revertSkeleton();
+    const tree = tpl.skin[skeleton.name];
+    if (!tree) return;
+    try {
+      const [root] = buildTree(tree, { values: {}, slots: skeleton.slots, actions: {} });
+      root.classList.add("skeleton");
+      // Korzeń w miejscu pierwszego elementu programu na poziomie <body>.
+      let first = [...skeleton.marks.values()][0];
+      while (first.parentNode !== document.body) first = first.parentNode;
+      document.body.insertBefore(root, first);
+      skeleton.root = root;
+      // Pojemniki programu, z których wszystko wyjęto (np. #top, #bottom), znikają.
+      for (const mark of skeleton.marks.values()) {
+        const box = mark.parentNode;
+        if (box !== document.body && !box.hidden && !box.firstElementChild) {
+          box.hidden = true;
+          skeleton.hidden.push(box);
+        }
+      }
+      html.dataset.hkSkeleton = skeleton.name;
+    } catch (e) {
+      revertSkeleton();
+      notice(`Szkielet okna ze skórki nie zadziałał (${e}) – układ programu.`);
+    }
+  }
+
   applySkin();
   listen("skin-changed", applySkin);
 
@@ -422,5 +560,5 @@ const Hejka = (() => {
   }
 
   return { invoke, listen, $, h, pickPackage, STATES, stateName, CHAT_STATES, notice, ask, confirm, popup, closePopups, back, time,
-    emoticons, withEmoticons, emoticonNode };
+    smartDate, emoticons, withEmoticons, emoticonNode, skinReady, fragment, hasTemplate, onTemplates, defineSkeleton };
 })();

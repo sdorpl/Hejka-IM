@@ -15,7 +15,8 @@ zastępuje poprzednią wersję. Dodatki usuwa się w Ustawienia → Dodatki albo
 Przykłady: `docs/przyklady/nocny-granat/` (skórka – same zmienne), `docs/przyklady/standard-2-6-modern/`
 (skórka z pełnym arkuszem: kompozycja Standard „2.6-modern” z AQQ-RS na klasach okien Hejki, z wariantem
 dotykowym w `@media (pointer: coarse)`; to źródło wbudowanej skórki „Standardowy” – własną skórkę najwygodniej
-zacząć od kopii tego katalogu ze zmienionym identyfikatorem) i `docs/przyklady/emotki-kropki/` (emotikony). Paczkę
+zacząć od kopii tego katalogu ze zmienionym identyfikatorem), `docs/przyklady/linie/` (skórka z szablonami HTML:
+szkielety okna głównego i rozmów, grupy jako linie, dymki) i `docs/przyklady/emotki-kropki/` (emotikony). Paczkę
 z katalogu robi `python3 -I tools/pack-addon.py <katalog> <paczka.hjk>` (albo dowolny program do ZIP).
 
 ## Opis `addon.json`
@@ -68,28 +69,80 @@ Do tego część zależna od rodzaju (niżej). Plik w UTF-8, do 256 KiB.
   skórki: `background: url(obrazki/tlo.png)` (PNG, GIF, JPEG, WebP, SVG; do 1 MiB, razem do 4 MiB) – program
   wstawia je do arkusza. **Niedozwolone:** `@import`, adresy z sieci i bezwzględne, znak `\` (wpisz sam znak
   zamiast sekwencji ucieczki). Komentarze `/* */` są usuwane.
+- **`templates`** – opcjonalne szablony HTML części okien i szkielety okien: nazwa z kontraktu → plik `.html`
+  z paczki (opis niżej, „Szablony HTML”).
+- **`contract`** – wersja kontraktu skórek, według której skórka powstała (brak = 1; opis niżej).
 
-Skórka musi mieć zmienne albo arkusz. Wbudowana skórka „Standardowy” to wygląd domyślny.
+Skórka musi mieć zmienne, arkusz albo szablony. Wbudowana skórka „Standardowy” to wygląd domyślny.
 
 **Wygląd systemowy.** Użytkownik może wyłączyć skórki (Ustawienia → Skórki → „Wygląd systemowy (bez skórki)”
 albo Program → Wygląd systemowy). Wtedy ani zmienne, ani arkusz skórki nie trafiają do okien: barwy, czcionka
 i kontrolki są systemowe, jasne albo ciemne według systemu. Wybrana skórka zostaje zapamiętana i wraca po
 wyłączeniu wyglądu systemowego; zainstalowanie i włączenie skórki z instalatora też go wyłącza.
 
+### Szablony HTML
+
+Skórka może zmienić nie tylko kolory, ale i **budowę** części okien – jak szablony kompozycji AQQ (wzór: kompozycja
+Standard „2.6-modern” AQQ-RS – `Contacts/Body.htm`, `Item.htm`, `Group.htm`, `Message/in.htm`…). Szablony podaje
+`skin.templates` (nazwa z kontraktu → plik `.html` z paczki):
+
+```json
+"skin": {
+  "stylesheet": "skin.css",
+  "templates": { "group": "szablony/grupa.html", "chat-body": "szablony/rozmowa.html" }
+}
+```
+
+```html
+<!-- szablony/grupa.html – grupa jako linia z nazwą pośrodku -->
+<div class="sk-linia">
+  <span class="sk-kreska"></span>
+  <span class="group-name" data-hk-action="toggle-group">{{name}} {{count}}</span>
+  <span class="sk-kreska"></span>
+</div>
+```
+
+- **Dwa rodzaje.** *Fragmenty* (kontakt, grupa, wiadomość) program powiela dla każdej pozycji; do elementu
+  głównego dokłada klasy części i stanów (`contact`, `selected`, `msg`, `in`…), więc arkusz skórki i program
+  znajdą je zawsze. *Szkielety* (`list-body`, `chat-body`) zmieniają układ całego okna: każde miejsce
+  `<hk-slot name="…">` z kontraktu musi wystąpić – program przenosi w nie swoje elementy (listę, pole wpisywania,
+  paski), które działają jak zawsze. Korzeń szkieletu dostaje klasę `skeleton` (kolumna wypełniająca okno),
+  a `<html>` – atrybut `data-hk-skeleton`.
+- **Znaczniki** `{{nazwa}}` – w tekście i w atrybutach `class`, `title`, `alt`, `aria-label`, `data-*`. Program
+  wstawia zawsze **tekst** (znaki `<`, `&`, `{{` z wiadomości nie są HTML ani znacznikiem). Części, które
+  program buduje sam (ikona stanu, opis i treść z emotkami i odnośnikami, awatar), mają miejsca `<hk-slot>`.
+- **Akcje** zamiast skryptów: `data-hk-action="toggle-group"` itp. (spis przy szablonie). Kliknięcia, dwukliki
+  i menu elementu głównego obsługuje program jak w oknie bez szablonu.
+- **Szablony wbudowane** (`app/ui/templates/` w źródłach programu) są wzorem i rezerwą: szablon, którego skórka nie
+  podała, jest wbudowany. Szkieletów wbudowanych nie ma – układem domyślnym jest okno programu.
+- **Dozwolone:** elementy `div`, `span`, `p`, `b`, `i`, `u`, `s`, `strong`, `em`, `small`, `br`, `hr`, `img`, `ul`,
+  `ol`, `li`, `header`, `footer`, `section`, `nav`, `aside`, `main`, `article`, `time`, `hk-slot`; atrybuty
+  `class`, `id` (tylko `sk-…`), `title`, `alt`, `aria-label`, `aria-hidden`, `data-*`, `data-hk-action`, `src`
+  w `img` (plik z paczki, względem katalogu szablonu – program wstawia go jako `data:`). Każdy element zamknięty
+  (`<br>`, `<hr>`, `<img>` – bez zamknięcia), wartości atrybutów w cudzysłowie, w tekście `&amp;` i `&lt;`.
+  Dokładnie jeden element główny. Komentarze `<!-- -->` i odstępy między znacznikami są pomijane.
+- **Niedozwolone** (instalator odrzuca skórkę z nazwą pliku i wierszem): `script`, `style`, `iframe`, `form`,
+  `link`, `a` i inne elementy spoza listy, atrybuty `on…`, `style`, `href`, obrazki spoza paczki, nieznane
+  znaczniki, miejsca i akcje, brak wymaganego znacznika albo miejsca. Limity: 16 KiB na szablon, 32 szablony,
+  zagnieżdżenie 32, 512 węzłów, 64 znaczniki; obrazki szablonów liczą się do 4 MiB skórki.
+- **Odporność.** Szablon zainstalowanej skórki, który uszkodzi się na dysku, zastępuje wbudowany (komunikat
+  w oknie głównym); błąd przy budowie pojedynczej pozycji – ta pozycja z szablonu wbudowanego.
+
+<!-- kontrakt:początek -->
 ### Kontrakt skórek (wersja 1)
 
-Kontrakt to spis tego, czego skórka może używać: okna, części (klasy i identyfikatory), stany i zmienne.
-Źródłem jest plik programu `app/ui/skin-contract.json` (te same dane czyta program i testy); ten rozdział go
-streszcza. W obrębie wersji kontraktu program tylko dodaje części; zmiana nazwy albo usunięcie części oznacza
-nową wersję, a stara nazwa działa jeszcze co najmniej przez jedno wydanie.
+Kontrakt to spis tego, czego skórka może używać: okna, części (klasy i identyfikatory), stany, zmienne i szablony
+HTML. Źródłem jest plik programu `app/ui/skin-contract.json` (te same dane czytają program i testy); ten rozdział
+powstaje z niego (`tools/skin-contract-doc.py`). W obrębie wersji kontraktu program tylko dodaje; zmiana nazwy albo
+usunięcie oznacza nową wersję, a stara nazwa działa jeszcze co najmniej przez jedno wydanie.
 
-- **Wersja**: `"contract": 1` w części `skin` (brak = 1). Skórka z wyższą wersją jest odrzucana z komunikatem
-  „wymaga nowszej wersji programu”.
-- **Części spoza kontraktu** – instalator nie odrzuca skórki (CSS i tak pominie nieznane klasy), ale ostrzega, że
-  może przestać działać po aktualizacji programu. Własne klasy i identyfikatory skórki (np. w szablonach) zaczynaj
-  od `sk-` – nie są ostrzeżeniem i nie zderzą się z programem.
-- **Okno** rozpoznasz po atrybucie `<html data-hk-window="…">`, np. `[data-hk-window="chat"] .msg { … }`. Dawne
-  klasy `body` (w nawiasie) działają do końca wersji 1.
+- **Wersja**: `"contract": 1` w części `skin` (brak = 1). Skórka z wyższą wersją jest odrzucana z komunikatem „wymaga
+  nowszej wersji programu”.
+- **Części spoza kontraktu** – instalator nie odrzuca skórki (CSS i tak pominie nieznane klasy), ale ostrzega, że może
+  przestać działać po aktualizacji programu. Własne klasy i identyfikatory skórki (np. w szablonach) zaczynaj od `sk-`
+  – nie są ostrzeżeniem i nie zderzą się z programem.
+- **Okno** rozpoznasz po atrybucie `<html data-hk-window="…">`, np. `[data-hk-window="chat"] .msg { … }`. Dawne klasy
+  `body` (w ostatniej kolumnie) działają do końca wersji 1.
 
 | Okno | `data-hk-window` | Dawna klasa `body` |
 |---|---|---|
@@ -119,27 +172,28 @@ nową wersję, a stara nazwa działa jeszcze co najmniej przez jedno wydanie.
 - Wszystkie okna: `.button` (przycisk), `.card` (karta (ramka z tłem)), `.avatar` (awatar albo jego zastępstwo),
   `.status-dot` (ikona stanu; stan w atrybucie data-status), `.popup` (menu podręczne), `.tooltip` (podpowiedź),
   `.menu` (menu z paska menu), `.menu-title` (tytuł menu w pasku), `.menu-items` (lista pozycji menu), `.notice`
-  (komunikat w oknie), `#notices` (miejsce komunikatów), `.emoticon` (emotka w tekście), `.link` (odnośnik w tekście).
-- Okno główne (`list`): `#top` (góra okna: pasek menu, widoki, karta konta), `#menubar` (pasek menu), `#tabs` (pasek
-  widoków (Kontakty, Czaty)), `#me` (karta konta), `.me-name` (nazwa konta na karcie), `.me-state` (nazwa stanu na
-  karcie), `.me-account` (opis na karcie), `.me-resources` (odnośnik „Zasoby”), `#list` (lista kontaktów), `#groups`
-  (grupy listy), `.group` (grupa), `.group-head` (nagłówek grupy), `.group-toggle` (znak zwinięcia grupy),
-  `.group-name` (nazwa grupy), `.group-count` (licznik (dostępni/wszyscy)), `.group-empty` (napis „Brak kontaktów”),
-  `.contact` (kontakt), `.contact-text` (nazwa i opis kontaktu), `.contact-name` (nazwa kontaktu), `.contact-status`
-  (opis kontaktu), `#seek` (pole „Znajdź kontakt”), `#rooms-view` (widok „Czaty”), `.rv-list` (lista pokoi),
-  `#statusbar` (pasek stanu kont), `.account-state` (stan jednego konta w pasku).
-- Okno rozmów (`chat`): `#room-head` (temat pokoju), `#middle` (wiadomości i uczestnicy), `#messages` (wiadomości),
-  `.msg` (wiadomość), `.msg-head` (nagłówek wiadomości), `.msg-who` (nadawca), `.msg-time` (czas), `.msg-body`
-  (treść), `#occupants` (uczestnicy pokoju), `#occupants-head` (nagłówek uczestników), `#occupant-list` (lista
-  uczestników), `.occ-nick` (pseudonim uczestnika), `#bottom` (zakładki, pole wpisywania i pasek narzędzi), `#tabs`
-  (pasek zakładek), `#tab-strip` (zakładki), `.tab` (zakładka), `.tab-name` (nazwa zakładki), `.tab-close` (zamknięcie
+  (komunikat w oknie), `#notices` (miejsce komunikatów), `.emoticon` (emotka w tekście), `.link` (odnośnik w tekście),
+  `.skeleton` (korzeń szkieletu okna ze skórki (flex w kolumnie, wypełnia okno)).
+- Okno `list`: `#top` (góra okna: pasek menu, widoki, karta konta), `#menubar` (pasek menu), `#tabs` (pasek widoków
+  (Kontakty, Czaty)), `#me` (karta konta), `.me-name` (nazwa konta na karcie), `.me-state` (nazwa stanu na karcie),
+  `.me-account` (opis na karcie), `.me-resources` (odnośnik „Zasoby”), `#list` (lista kontaktów), `#groups` (grupy
+  listy), `.group` (grupa), `.group-head` (nagłówek grupy), `.group-toggle` (znak zwinięcia grupy), `.group-name`
+  (nazwa grupy), `.group-count` (licznik (dostępni/wszyscy)), `.group-empty` (napis „Brak kontaktów”), `.contact`
+  (kontakt), `.contact-text` (nazwa i opis kontaktu), `.contact-name` (nazwa kontaktu), `.contact-status` (opis
+  kontaktu), `#seek` (pole „Znajdź kontakt”), `#rooms-view` (widok „Czaty”), `.rv-list` (lista pokoi), `#statusbar`
+  (pasek stanu kont), `.account-state` (stan jednego konta w pasku).
+- Okno `chat`: `#room-head` (temat pokoju), `#middle` (wiadomości i uczestnicy), `#messages` (wiadomości), `.msg`
+  (wiadomość), `.msg-head` (nagłówek wiadomości), `.msg-who` (nadawca), `.msg-time` (czas), `.msg-body` (treść),
+  `#occupants` (uczestnicy pokoju), `#occupants-head` (nagłówek uczestników), `#occupant-list` (lista uczestników),
+  `.occ-nick` (pseudonim uczestnika), `#bottom` (zakładki, pole wpisywania i pasek narzędzi), `#tabs` (pasek
+  zakładek), `#tab-strip` (zakładki), `.tab` (zakładka), `.tab-name` (nazwa zakładki), `.tab-close` (zamknięcie
   zakładki), `#tab-list` (przycisk listy zakładek), `#input` (pole wpisywania), `#toolbar` (pasek narzędzi),
   `#chatbar` (pasek stanu rozmowy), `#typing` (stan pisania rozmówcy), `#last-time` (czas ostatniej wiadomości),
   `#emots` (wybór emotki), `.emots-tabs` (zestawy emotek), `.emots-grid` (emotki zestawu), `#action-list` (centrum
   akcji – lista).
-- Historia (`archive`): `#peers` (rozmówcy), `#days` (dni), `#view-head` (nagłówek dnia), `#messages` (wiadomości
-  dnia), `#archive-bar` (pasek wyszukiwania i przycisków), `.msg` (wiadomość), `.msg-head` (nagłówek wiadomości),
-  `.msg-who` (nadawca), `.msg-peer` (rozmówca (przy wynikach szukania)), `.msg-time` (czas), `.msg-body` (treść).
+- Okno `archive`: `#peers` (rozmówcy), `#days` (dni), `#view-head` (nagłówek dnia), `#messages` (wiadomości dnia),
+  `#archive-bar` (pasek wyszukiwania i przycisków), `.msg` (wiadomość), `.msg-head` (nagłówek wiadomości), `.msg-who`
+  (nadawca), `.msg-peer` (rozmówca (przy wynikach szukania)), `.msg-time` (czas), `.msg-body` (treść).
 
 **Stany:** `.selected` (pozycja zaznaczona (kontakt, wiersz)), `.active` (zakładka albo widok wybrany), `.open` (menu
 rozwinięte), `.picked` (pozycja wybrana w liście), `.checked` (pozycja menu zaznaczona), `.unread` (zakładka z
@@ -148,8 +202,84 @@ przychodząca), `.out` (wiadomość wychodząca), `.system` (komunikat programu 
 historii), `.next` (kolejna wiadomość tej samej osoby (do 5 minut)), `.mobile` (ekran dotykowy (na <html>)),
 `[data-status]` (stan: available, chatty, away, extended_away, busy, unavailable, connecting), `[data-hk-window]`
 (okno (na <html>), nazwy z „windows”), `[data-hk-appearance]` (wygląd systemowy (na <html>) – arkusz skórki wtedy nie
-działa), `.found` (wiadomość znaleziona (Historia)).
+działa), `.found` (wiadomość znaleziona (Historia)), `[data-hk-skeleton]` (okno ma szkielet ze skórki (na <html>)),
+`.nick-N` (kolor pseudonimu w pokoju: .nick-1 … .nick-24).
 
+**Zmienne:** `--hk-bg` (tło okien), `--hk-bg-deep` (tło pól i pasków), `--hk-menubar-top` (pasek menu – góra
+gradientu), `--hk-menubar-bot` (pasek menu – dół gradientu), `--hk-card` (tło kart), `--hk-card-border` (ramki),
+`--hk-group-top` (nagłówek grupy – góra gradientu), `--hk-group-bot` (nagłówek grupy – dół gradientu), `--hk-accent`
+(wyróżnienie), `--hk-accent-muted` (wyróżnienie przygaszone), `--hk-fg` (tekst), `--hk-muted` (tekst drugorzędny),
+`--hk-dim` (tekst przygaszony), `--hk-error` (błąd), `--hk-online` (stan dostępny), `--hk-offline` (stan niedostępny),
+`--hk-font` (czcionka), `--hk-line` (linie oddzielające paski), `--hk-hover` (wskazanie w menu), `--hk-row-hover`
+(wskazanie na liście), `--hk-pick` (pozycja wybrana), `--hk-shadow` (cień), `--hk-backdrop` (tło pod oknem
+dialogowym), `--hk-link` (odnośnik), `--hk-notice-bg` (tło komunikatu), `--hk-avatar-fg` (awatar zastępczy – znak),
+`--hk-avatar-bg` (awatar zastępczy – tło), `--hk-chatty` (stan chętny do rozmowy), `--hk-away` (stan zaraz wracam),
+`--hk-xa` (stan nieosiągalny), `--hk-busy` (stan nie przeszkadzać), `--hk-scroll-thumb` (pasek przewijania – suwak),
+`--hk-scroll-track` (pasek przewijania – tło), `--hk-console-bg` (tło konsoli XML), `--hk-xml-in` (konsola – strofa
+przychodząca), `--hk-xml-out` (konsola – strofa wychodząca).
+
+**Szablony** (opis działania – „Szablony HTML” wyżej):
+
+- `list-body` – szkielet okna `list`: szkielet okna głównego (wzór: Contacts/Body.htm); każde miejsce obowiązkowe.
+  Miejsca: `menu` (pasek menu (#menubar)), `views` (pasek widoków (#tabs)), `account` (karta konta (#me)), `notices`
+  (komunikaty (#notices)), `auth` (prośby o autoryzację (#auth-requests)), `list` (lista kontaktów (#list)), `seek`
+  (pole „Znajdź kontakt” (#seek)), `rooms` (widok „Czaty” (#rooms-view)), `statusbar` (pasek stanu kont (#statusbar)).
+- `group` – fragment `list`: nagłówek grupy (wzór: Contacts/Group.htm); program dokłada klasę group-head. Znaczniki:
+  `{{name}}` (nazwa grupy), `{{online}}` (dostępni), `{{total}}` (wszyscy), `{{count}}` („(dostępni/wszyscy)”),
+  `{{switch}}` („-” rozwinięta, „+” zwinięta). Akcje: `toggle-group` (kliknięcie zwija albo rozwija grupę), `menu`
+  (kliknięcie otwiera menu grupy). Wymagane: `name`.
+- `contact` – fragment `list`: kontakt (wzór: Contacts/Item.htm); program dokłada klasy contact, selected, vip i
+  atrybuty data-account, data-jid. Znaczniki: `{{name}}` (nazwa kontaktu), `{{jid}}` (identyfikator), `{{state}}`
+  (stan: available, chatty, away, extended_away, busy, unavailable), `{{state-name}}` (nazwa stanu po polsku),
+  `{{status-text}}` (opis jako zwykły tekst). Miejsca: `state-icon` (ikona stanu (span.status-dot)), `status` (opis z
+  emotkami (span.contact-status) – brak, gdy pusty albo wyłączony), `marks` (znaczki: czeka na autoryzację, „daj
+  znać”), `avatar` (awatar (od etapu 6; do tego czasu puste)). Akcje: `open` (kliknięcie otwiera rozmowę), `menu`
+  (kliknięcie otwiera menu kontaktu), `vcard` (kliknięcie otwiera wizytówkę), `avatar` (kliknięcie w awatar –
+  wizytówka (jak vcard)). Wymagane: `name`.
+- `contact-selected` – fragment `list`: kontakt zaznaczony (wzór: Contacts/Selected.htm); brak – szablon contact.
+  Znaczniki: `{{name}}` (nazwa kontaktu), `{{jid}}` (identyfikator), `{{state}}` (stan: available, chatty, away,
+  extended_away, busy, unavailable), `{{state-name}}` (nazwa stanu po polsku), `{{status-text}}` (opis jako zwykły
+  tekst). Miejsca: `state-icon` (ikona stanu (span.status-dot)), `status` (opis z emotkami (span.contact-status) –
+  brak, gdy pusty albo wyłączony), `marks` (znaczki: czeka na autoryzację, „daj znać”), `avatar` (awatar (od etapu 6;
+  do tego czasu puste)). Akcje: `open` (kliknięcie otwiera rozmowę), `menu` (kliknięcie otwiera menu kontaktu),
+  `vcard` (kliknięcie otwiera wizytówkę), `avatar` (kliknięcie w awatar – wizytówka (jak vcard)). Wymagane: `name`.
+- `chat-body` – szkielet okna `chat`: szkielet okna rozmów (wzór: Message/body.htm i układ okna rozmowy); każde
+  miejsce obowiązkowe. Miejsca: `notices` (komunikaty (#notices)), `topic` (temat pokoju (#room-head)), `messages`
+  (wiadomości i uczestnicy (#middle)), `tabs` (pasek zakładek (#tabs)), `input` (pole wpisywania (#input)), `toolbar`
+  (pasek narzędzi (#toolbar)), `chatbar` (pasek stanu rozmowy (#chatbar)).
+- `message-in` – fragment `chat`: wiadomość przychodząca (wzór: Message/in.htm); program dokłada klasy msg, in,
+  history, found. Znaczniki: `{{name}}` (nadawca (nazwa kontaktu, „Ja”)), `{{jid}}` (identyfikator nadawcy),
+  `{{time}}` (czas gg:mm:ss (w wynikach szukania Historii – z datą)), `{{date}}` („Dzisiaj”, „Wczoraj” albo
+  dd.mm.rrrr). Miejsca: `text` (treść z emotkami i odnośnikami (bez opakowania)), `state-icon` (ikona stanu nadawcy
+  (span.status-dot)), `peer` (rozmówca (span.msg-peer) – tylko w wynikach szukania Historii), `avatar` (awatar nadawcy
+  (od etapu 6; do tego czasu puste)). Wymagane: `text`.
+- `message-out` – fragment `chat`: wiadomość wychodząca (wzór: Message/out.htm); program dokłada klasy msg, out,
+  history, found. Znaczniki: `{{name}}` (nadawca (nazwa kontaktu, „Ja”)), `{{jid}}` (identyfikator nadawcy),
+  `{{time}}` (czas gg:mm:ss (w wynikach szukania Historii – z datą)), `{{date}}` („Dzisiaj”, „Wczoraj” albo
+  dd.mm.rrrr). Miejsca: `text` (treść z emotkami i odnośnikami (bez opakowania)), `state-icon` (ikona stanu nadawcy
+  (span.status-dot)), `peer` (rozmówca (span.msg-peer) – tylko w wynikach szukania Historii), `avatar` (awatar nadawcy
+  (od etapu 6; do tego czasu puste)). Wymagane: `text`.
+- `message-in-next` – fragment `chat`: kolejna przychodząca od tej samej osoby, do 5 minut (wzór:
+  Message/groupin.htm); brak – message-in; klasa next. Znaczniki: `{{time}}` (czas gg:mm:ss), `{{date}}` („Dzisiaj”,
+  „Wczoraj” albo dd.mm.rrrr). Miejsca: `text` (treść z emotkami i odnośnikami (bez opakowania)). Wymagane: `text`.
+- `message-out-next` – fragment `chat`: kolejna wychodząca, do 5 minut (wzór: Message/groupout.htm); brak –
+  message-out; klasa next. Znaczniki: `{{time}}` (czas gg:mm:ss), `{{date}}` („Dzisiaj”, „Wczoraj” albo dd.mm.rrrr).
+  Miejsca: `text` (treść z emotkami i odnośnikami (bez opakowania)). Wymagane: `text`.
+- `room-message` – fragment `chat`: wiadomość w pokoju (wzór: Message/chat.htm); brak – message-in / message-out.
+  Znaczniki: `{{name}}` (nadawca (nazwa kontaktu, „Ja”)), `{{jid}}` (identyfikator nadawcy), `{{time}}` (czas gg:mm:ss
+  (w wynikach szukania Historii – z datą)), `{{date}}` („Dzisiaj”, „Wczoraj” albo dd.mm.rrrr), `{{nick-color}}` (klasa
+  koloru pseudonimu: nick-1 … nick-24 (stała dla pseudonimu)), `{{direction}}` (in albo out). Miejsca: `text` (treść z
+  emotkami i odnośnikami (bez opakowania)), `state-icon` (ikona stanu nadawcy (span.status-dot)), `peer` (rozmówca
+  (span.msg-peer) – tylko w wynikach szukania Historii), `avatar` (awatar nadawcy (od etapu 6; do tego czasu puste)).
+  Wymagane: `text`.
+- `room-message-next` – fragment `chat`: kolejna w pokoju od tego samego pseudonimu, do 5 minut (wzór:
+  Message/chatgroup.htm); brak – room-message. Znaczniki: `{{time}}` (czas gg:mm:ss), `{{date}}` („Dzisiaj”, „Wczoraj”
+  albo dd.mm.rrrr), `{{nick-color}}` (klasa koloru pseudonimu: nick-1 … nick-24 (stała dla pseudonimu)),
+  `{{direction}}` (in albo out). Miejsca: `text` (treść z emotkami i odnośnikami (bez opakowania)). Wymagane: `text`.
+- `message-info` – fragment `chat`: komunikat programu albo pokoju (wzór: Message/info.htm); program dokłada klasy
+  msg, system. Znaczniki: `{{time}}` (czas gg:mm:ss), `{{date}}` („Dzisiaj”, „Wczoraj” albo dd.mm.rrrr). Miejsca:
+  `text` (treść komunikatu). Wymagane: `text`.
+<!-- kontrakt:koniec -->
 
 ## Zestaw emotikon (`"kind": "emoticons"`)
 

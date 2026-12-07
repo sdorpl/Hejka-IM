@@ -409,7 +409,7 @@ impl Library {
             return skin::builtin();
         }
         let (m, files) = self.load_manifest(Kind::Skin, id)?;
-        skin::load(&m, &files)
+        skin::load_installed(&m, &files)
     }
 
     /// Zestaw emotikon.

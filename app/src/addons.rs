@@ -340,6 +340,8 @@ pub struct WindowStyle {
     fluent: hejka_core::settings::Fluent,
     /// Co daje system – strona Skórki wyłącza pozycje, których nie ma.
     fluent_support: crate::platform::FluentSupport,
+    /// Szablony wbudowane – rezerwa dla szablonów skórki (`Style::templates`).
+    builtin_templates: &'static BTreeMap<String, hejka_theme::template::Node>,
 }
 
 /// Skórka bieżąca dla okien; uszkodzona – wygląd domyślny i komunikat.
@@ -354,7 +356,16 @@ pub fn skin_style(app: AppHandle) -> WindowStyle {
     } else {
         let id = settings.skin;
         match app.state::<Addons>().lib.skin(&id) {
-            Ok(s) => s,
+            Ok(s) => {
+                for e in &s.template_errors {
+                    let _ = app.emit_to(
+                        "main",
+                        "notice",
+                        format!("Skórka „{id}”: {e} – użyto szablonu wbudowanego"),
+                    );
+                }
+                s
+            }
             Err(e) => {
                 let _ = app.emit_to("main", "notice", format!("Skórka „{id}”: {e}"));
                 Style::default()
@@ -366,6 +377,7 @@ pub fn skin_style(app: AppHandle) -> WindowStyle {
         system,
         fluent,
         fluent_support,
+        builtin_templates: hejka_theme::template::builtin(),
     }
 }
 

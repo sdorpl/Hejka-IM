@@ -1,0 +1,10 @@
+<!-- Wiadomość w pokoju (wzór: Message/chat.htm). Program dokłada klasy msg, in albo out, history;
+     {{nick-color}} to nick-1 … nick-24, stały dla pseudonimu. -->
+<div class="{{nick-color}}">
+  <div class="msg-head">
+    <span class="msg-who">{{name}}</span>
+    <hk-slot name="peer"></hk-slot>
+    <span class="msg-time">{{time}}</span>
+  </div>
+  <div class="msg-body"><hk-slot name="text"></hk-slot></div>
+</div>

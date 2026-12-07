@@ -1,7 +1,8 @@
 // Okno rozmów z zakładkami. Treść wiadomości i nazwy – tylko textContent (Hejka.h).
 "use strict";
 
-const { invoke, listen, $, h, CHAT_STATES, notice, popup, ask, confirm, time, withEmoticons, emoticonNode } = Hejka;
+const { invoke, listen, $, h, CHAT_STATES, notice, popup, ask, confirm, time, smartDate, withEmoticons, emoticonNode,
+  fragment, hasTemplate } = Hejka;
 const appWindow = window.__TAURI__.window.getCurrentWindow();
 
 const view = {
@@ -17,7 +18,7 @@ const current = () => view.chats.find((c) => key(c) === view.active);
 
 async function load() {
   try {
-    const [chats, settings] = await Promise.all([invoke("chat_list"), invoke("settings_get")]);
+    const [chats, settings] = await Promise.all([invoke("chat_list"), invoke("settings_get"), Hejka.skinReady]);
     view.chats = chats;
     view.settings = settings;
   } catch (e) {
@@ -51,18 +52,55 @@ function renderTabs() {
   }));
 }
 
-function lineNode(c, line) {
-  if (line.system) {
-    return h("div", { class: "msg system" },
-      h("span", { class: "msg-time" }, time(line.time)), " ", h("span", { class: "msg-body" }, line.body));
+// Wiadomości ze szablonów skórki (wzór: Message/in.htm, out.htm, groupin.htm, groupout.htm, chat.htm,
+// chatgroup.htm, info.htm kompozycji AQQ-RS). Kolejna wiadomość tej samej osoby do 5 minut – szablon „-next”,
+// gdy skórka go ma (reguła z AQQ-RS app/src/lib.rs, MIT).
+const NEXT_WITHIN = 300;
+
+/** Klasa koloru pseudonimu nick-1 … nick-24 – na podstawie AQQ-RS (crates/aqq-theme/src/messages.rs
+ * `nick_color_index`, FNV-1a po bajtach UTF-8), MIT. */
+function nickColor(nick) {
+  let hash = 2166136261;
+  for (const b of new TextEncoder().encode(nick)) {
+    hash ^= b;
+    hash = Math.imul(hash, 16777619) >>> 0;
   }
+  return `nick-${(hash % 24) + 1}`;
+}
+
+const sender = (c, line) => (c.room ? line.resource || "?" : line.incoming ? "in" : "out");
+
+function isNext(c, line, prev) {
+  return Boolean(prev && !prev.system && !line.system && sender(c, prev) === sender(c, line)
+    && prev.incoming === line.incoming && Math.abs(line.time - prev.time) < NEXT_WITHIN);
+}
+
+function lineNode(c, line, prev) {
+  const values = { time: time(line.time), date: smartDate(line.time) };
+  if (line.system) {
+    return fragment("message-info", { values, slots: { text: line.body }, cls: "msg system" });
+  }
+  const dir = line.incoming ? "in" : "out";
   // W pokoju nadawcą jest pseudonim (także własny).
   const who = c.room ? line.resource || "?" : line.incoming ? c.name : "Ja";
-  return h("div", { class: `msg ${line.incoming ? "in" : "out"}${line.history ? " history" : ""}` },
-    h("div", { class: "msg-head" },
-      h("span", { class: "msg-who" }, who),
-      h("span", { class: "msg-time" }, time(line.time))),
-    h("div", { class: "msg-body" }, withEmoticons(line.body, "chat")));
+  const room = Boolean(c.room);
+  const names = room ? ["room-message", `message-${dir}`] : [`message-${dir}`];
+  const nextName = room ? "room-message-next" : `message-${dir}-next`;
+  const next = isNext(c, line, prev) && hasTemplate(nextName);
+  const occupant = room && line.incoming ? c.room.occupants[line.resource] : null;
+  const state = room ? occupant && occupant.availability : line.incoming ? c.availability : null;
+  Object.assign(values, {
+    name: who, jid: room ? `${c.jid}/${line.resource || ""}` : line.incoming ? c.jid : "",
+    direction: dir, "nick-color": room ? nickColor(who) : "",
+  });
+  return fragment(next ? [nextName, ...names] : names, {
+    values,
+    slots: {
+      text: withEmoticons(line.body, "chat"),
+      "state-icon": state ? h("span", { class: "status-dot", dataset: { status: state } }) : null,
+    },
+    cls: `msg ${dir}${line.history ? " history" : ""}${next ? " next" : ""}`,
+  });
 }
 
 // ------------------------------------------------------------------ pokój: temat, uczestnicy, menu
@@ -153,7 +191,7 @@ async function roomMenu(x, y) {
 function renderMessages() {
   const c = current();
   const box = $("#messages");
-  box.replaceChildren(...(c ? c.lines.map((l) => lineNode(c, l)) : []));
+  box.replaceChildren(...(c ? c.lines.map((l, i) => lineNode(c, l, c.lines[i - 1])) : []));
   box.scrollTop = box.scrollHeight;
 }
 
@@ -245,12 +283,13 @@ async function sendMessage() {
 
 function appendLine(c, line) {
   if (c.lines.some((l) => l.id === line.id)) return;
+  const prev = c.lines[c.lines.length - 1];
   c.lines.push(line);
   if (c.lines.length > 500) c.lines.shift();
   if (key(c) === view.active) {
     const box = $("#messages");
     const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
-    box.append(lineNode(c, line));
+    box.append(lineNode(c, line, prev));
     while (box.children.length > 500) box.firstElementChild.remove();
     if (atEnd || !line.incoming) box.scrollTop = box.scrollHeight;
     renderStatus();
@@ -466,5 +505,12 @@ async function loadPluginTools() {
 }
 listen("plugins-changed", loadPluginTools);
 loadPluginTools();
+
+// Szkielet okna ze skórki (wzór: Message/body.htm i układ okna rozmowy) – miejsca to elementy programu.
+Hejka.defineSkeleton("chat-body", {
+  notices: $("#notices"), topic: $("#room-head"), messages: $("#middle"), tabs: $("#tabs"),
+  input: $("#input"), toolbar: $("#toolbar"), chatbar: $("#chatbar"),
+});
+Hejka.onTemplates(renderMessages);
 
 Hejka.emoticons().then(load).then(() => { $("#input").focus(); takePrefill(); });

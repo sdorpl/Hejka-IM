@@ -13,6 +13,7 @@ pub mod plugin;
 pub mod recolor;
 pub mod skin;
 pub mod sounds;
+pub mod template;
 pub mod zip;
 
 use std::fmt;

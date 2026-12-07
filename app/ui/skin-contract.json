@@ -117,7 +117,8 @@
       ".notice": "komunikat w oknie",
       "#notices": "miejsce komunikatów",
       ".emoticon": "emotka w tekście",
-      ".link": "odnośnik w tekście"
+      ".link": "odnośnik w tekście",
+      ".skeleton": "korzeń szkieletu okna ze skórki (flex w kolumnie, wypełnia okno)"
     },
     "list": {
       "#top": "góra okna: pasek menu, widoki, karta konta",
@@ -208,7 +209,9 @@
     "[data-status]": "stan: available, chatty, away, extended_away, busy, unavailable, connecting",
     "[data-hk-window]": "okno (na <html>), nazwy z „windows”",
     "[data-hk-appearance]": "wygląd systemowy (na <html>) – arkusz skórki wtedy nie działa",
-    ".found": "wiadomość znaleziona (Historia)"
+    ".found": "wiadomość znaleziona (Historia)",
+    "[data-hk-skeleton]": "okno ma szkielet ze skórki (na <html>)",
+    ".nick-N": "kolor pseudonimu w pokoju: .nick-1 … .nick-24"
   },
   "variables": {
     "--hk-bg": "tło okien",
@@ -247,5 +250,224 @@
     "--hk-console-bg": "tło konsoli XML",
     "--hk-xml-in": "konsola – strofa przychodząca",
     "--hk-xml-out": "konsola – strofa wychodząca"
+  },
+  "templates": {
+    "list-body": {
+      "window": "list",
+      "skeleton": true,
+      "description": "szkielet okna głównego (wzór: Contacts/Body.htm); każde miejsce obowiązkowe",
+      "slots": {
+        "menu": "pasek menu (#menubar)",
+        "views": "pasek widoków (#tabs)",
+        "account": "karta konta (#me)",
+        "notices": "komunikaty (#notices)",
+        "auth": "prośby o autoryzację (#auth-requests)",
+        "list": "lista kontaktów (#list)",
+        "seek": "pole „Znajdź kontakt” (#seek)",
+        "rooms": "widok „Czaty” (#rooms-view)",
+        "statusbar": "pasek stanu kont (#statusbar)"
+      }
+    },
+    "group": {
+      "window": "list",
+      "description": "nagłówek grupy (wzór: Contacts/Group.htm); program dokłada klasę group-head",
+      "markers": {
+        "name": "nazwa grupy",
+        "online": "dostępni",
+        "total": "wszyscy",
+        "count": "„(dostępni/wszyscy)”",
+        "switch": "„-” rozwinięta, „+” zwinięta"
+      },
+      "actions": {
+        "toggle-group": "kliknięcie zwija albo rozwija grupę",
+        "menu": "kliknięcie otwiera menu grupy"
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "contact": {
+      "window": "list",
+      "description": "kontakt (wzór: Contacts/Item.htm); program dokłada klasy contact, selected, vip i atrybuty data-account, data-jid",
+      "markers": {
+        "name": "nazwa kontaktu",
+        "jid": "identyfikator",
+        "state": "stan: available, chatty, away, extended_away, busy, unavailable",
+        "state-name": "nazwa stanu po polsku",
+        "status-text": "opis jako zwykły tekst"
+      },
+      "slots": {
+        "state-icon": "ikona stanu (span.status-dot)",
+        "status": "opis z emotkami (span.contact-status) – brak, gdy pusty albo wyłączony",
+        "marks": "znaczki: czeka na autoryzację, „daj znać”",
+        "avatar": "awatar (od etapu 6; do tego czasu puste)"
+      },
+      "actions": {
+        "open": "kliknięcie otwiera rozmowę",
+        "menu": "kliknięcie otwiera menu kontaktu",
+        "vcard": "kliknięcie otwiera wizytówkę",
+        "avatar": "kliknięcie w awatar – wizytówka (jak vcard)"
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "contact-selected": {
+      "window": "list",
+      "description": "kontakt zaznaczony (wzór: Contacts/Selected.htm); brak – szablon contact",
+      "markers": {
+        "name": "nazwa kontaktu",
+        "jid": "identyfikator",
+        "state": "stan: available, chatty, away, extended_away, busy, unavailable",
+        "state-name": "nazwa stanu po polsku",
+        "status-text": "opis jako zwykły tekst"
+      },
+      "slots": {
+        "state-icon": "ikona stanu (span.status-dot)",
+        "status": "opis z emotkami (span.contact-status) – brak, gdy pusty albo wyłączony",
+        "marks": "znaczki: czeka na autoryzację, „daj znać”",
+        "avatar": "awatar (od etapu 6; do tego czasu puste)"
+      },
+      "actions": {
+        "open": "kliknięcie otwiera rozmowę",
+        "menu": "kliknięcie otwiera menu kontaktu",
+        "vcard": "kliknięcie otwiera wizytówkę",
+        "avatar": "kliknięcie w awatar – wizytówka (jak vcard)"
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "chat-body": {
+      "window": "chat",
+      "skeleton": true,
+      "description": "szkielet okna rozmów (wzór: Message/body.htm i układ okna rozmowy); każde miejsce obowiązkowe",
+      "slots": {
+        "notices": "komunikaty (#notices)",
+        "topic": "temat pokoju (#room-head)",
+        "messages": "wiadomości i uczestnicy (#middle)",
+        "tabs": "pasek zakładek (#tabs)",
+        "input": "pole wpisywania (#input)",
+        "toolbar": "pasek narzędzi (#toolbar)",
+        "chatbar": "pasek stanu rozmowy (#chatbar)"
+      }
+    },
+    "message-in": {
+      "window": "chat",
+      "description": "wiadomość przychodząca (wzór: Message/in.htm); program dokłada klasy msg, in, history, found",
+      "markers": {
+        "name": "nadawca (nazwa kontaktu, „Ja”)",
+        "jid": "identyfikator nadawcy",
+        "time": "czas gg:mm:ss (w wynikach szukania Historii – z datą)",
+        "date": "„Dzisiaj”, „Wczoraj” albo dd.mm.rrrr"
+      },
+      "slots": {
+        "text": "treść z emotkami i odnośnikami (bez opakowania)",
+        "state-icon": "ikona stanu nadawcy (span.status-dot)",
+        "peer": "rozmówca (span.msg-peer) – tylko w wynikach szukania Historii",
+        "avatar": "awatar nadawcy (od etapu 6; do tego czasu puste)"
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "message-out": {
+      "window": "chat",
+      "description": "wiadomość wychodząca (wzór: Message/out.htm); program dokłada klasy msg, out, history, found",
+      "markers": {
+        "name": "nadawca (nazwa kontaktu, „Ja”)",
+        "jid": "identyfikator nadawcy",
+        "time": "czas gg:mm:ss (w wynikach szukania Historii – z datą)",
+        "date": "„Dzisiaj”, „Wczoraj” albo dd.mm.rrrr"
+      },
+      "slots": {
+        "text": "treść z emotkami i odnośnikami (bez opakowania)",
+        "state-icon": "ikona stanu nadawcy (span.status-dot)",
+        "peer": "rozmówca (span.msg-peer) – tylko w wynikach szukania Historii",
+        "avatar": "awatar nadawcy (od etapu 6; do tego czasu puste)"
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "message-in-next": {
+      "window": "chat",
+      "description": "kolejna przychodząca od tej samej osoby, do 5 minut (wzór: Message/groupin.htm); brak – message-in; klasa next",
+      "markers": {
+        "time": "czas gg:mm:ss",
+        "date": "„Dzisiaj”, „Wczoraj” albo dd.mm.rrrr"
+      },
+      "slots": {
+        "text": "treść z emotkami i odnośnikami (bez opakowania)"
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "message-out-next": {
+      "window": "chat",
+      "description": "kolejna wychodząca, do 5 minut (wzór: Message/groupout.htm); brak – message-out; klasa next",
+      "markers": {
+        "time": "czas gg:mm:ss",
+        "date": "„Dzisiaj”, „Wczoraj” albo dd.mm.rrrr"
+      },
+      "slots": {
+        "text": "treść z emotkami i odnośnikami (bez opakowania)"
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "room-message": {
+      "window": "chat",
+      "description": "wiadomość w pokoju (wzór: Message/chat.htm); brak – message-in / message-out",
+      "markers": {
+        "name": "nadawca (nazwa kontaktu, „Ja”)",
+        "jid": "identyfikator nadawcy",
+        "time": "czas gg:mm:ss (w wynikach szukania Historii – z datą)",
+        "date": "„Dzisiaj”, „Wczoraj” albo dd.mm.rrrr",
+        "nick-color": "klasa koloru pseudonimu: nick-1 … nick-24 (stała dla pseudonimu)",
+        "direction": "in albo out"
+      },
+      "slots": {
+        "text": "treść z emotkami i odnośnikami (bez opakowania)",
+        "state-icon": "ikona stanu nadawcy (span.status-dot)",
+        "peer": "rozmówca (span.msg-peer) – tylko w wynikach szukania Historii",
+        "avatar": "awatar nadawcy (od etapu 6; do tego czasu puste)"
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "room-message-next": {
+      "window": "chat",
+      "description": "kolejna w pokoju od tego samego pseudonimu, do 5 minut (wzór: Message/chatgroup.htm); brak – room-message",
+      "markers": {
+        "time": "czas gg:mm:ss",
+        "date": "„Dzisiaj”, „Wczoraj” albo dd.mm.rrrr",
+        "nick-color": "klasa koloru pseudonimu: nick-1 … nick-24 (stała dla pseudonimu)",
+        "direction": "in albo out"
+      },
+      "slots": {
+        "text": "treść z emotkami i odnośnikami (bez opakowania)"
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "message-info": {
+      "window": "chat",
+      "description": "komunikat programu albo pokoju (wzór: Message/info.htm); program dokłada klasy msg, system",
+      "markers": {
+        "time": "czas gg:mm:ss",
+        "date": "„Dzisiaj”, „Wczoraj” albo dd.mm.rrrr"
+      },
+      "slots": {
+        "text": "treść komunikatu"
+      },
+      "required": [
+        "text"
+      ]
+    }
   }
 }

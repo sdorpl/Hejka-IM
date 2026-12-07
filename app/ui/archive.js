@@ -64,14 +64,16 @@ async function pickDay(d) {
   renderEntries();
 }
 
+// Wiadomość ze szablonu skórki (te same co w oknie rozmów – wzór: AQQ-RS Archive/body.htm i Message/*.htm).
 function entryNode(e, name, peerLabel, found) {
   const who = e.incoming ? (e.kind === "room" && e.sender ? e.sender : name) : "Ja";
-  return h("div", { class: `msg ${e.incoming ? "in" : "out"}${found ? " found" : ""}` },
-    h("div", { class: "msg-head" },
-      h("span", { class: "msg-who" }, who),
-      peerLabel ? h("span", { class: "msg-peer" }, peerLabel) : null,
-      h("span", { class: "msg-time" }, peerLabel ? `${fmtDate(e.time)} ${time(e.time)}` : time(e.time))),
-    h("div", { class: "msg-body" }, e.body));
+  const dir = e.incoming ? "in" : "out";
+  return Hejka.fragment(`message-${dir}`, {
+    values: { name: who, jid: "", time: peerLabel ? `${fmtDate(e.time)} ${time(e.time)}` : time(e.time),
+      date: Hejka.smartDate(e.time) },
+    slots: { text: e.body, peer: peerLabel ? h("span", { class: "msg-peer" }, peerLabel) : null },
+    cls: `msg ${dir}${found ? " found" : ""}`,
+  });
 }
 
 function renderEntries() {
@@ -171,7 +173,10 @@ async function selectTarget(t) {
 
 listen("archive-select", selectTarget);
 
+Hejka.onTemplates(renderEntries);
+
 (async () => {
+  await Hejka.skinReady;
   await loadPeers();
   const t = await invoke("archive_take_target").catch(() => null);
   if (t) selectTarget(t);

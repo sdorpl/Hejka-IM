@@ -1,0 +1,121 @@
+/* Skórka przykładowa „Linie” – arkusz do szablonów z katalogu szablony/.
+   Części programu tylko z kontraktu skórek (docs/DODATKI.md), własne klasy – z przedrostkiem sk-. */
+
+/* ---------------------------------------------------------------- okno główne */
+.sk-pasek {
+  display: flex;
+  align-items: center;
+  background: linear-gradient(180deg, var(--hk-menubar-top), var(--hk-menubar-bot));
+  border-bottom: 1px solid var(--hk-line);
+}
+.sk-pasek #menubar { flex: 1; background: none; border: 0; }
+.sk-pasek #tabs { height: 30px; padding: 2px 4px; background: none; border: 0; }
+.sk-pasek #tabs button { width: 30px; }
+.sk-pasek #tabs button img { width: 20px; height: 20px; }
+#me.card { margin: 6px; border-radius: 6px; background: var(--hk-card); }
+#seek { background: var(--hk-bg); border-bottom: 1px solid var(--hk-line); }
+.sk-stopka { flex: none; }
+#statusbar { background: var(--hk-bg); }
+
+/* Grupa jako linia: kreska – nazwa – licznik – kreska – przełącznik */
+.group-head.sk-linia {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 2px 2px;
+  padding: 0;
+  background: none;
+  border: 0;
+  cursor: default;
+}
+.sk-kreska { flex: 1; height: 1px; background: var(--hk-line); }
+.sk-linia .sk-kreska:first-child { flex: 0 0 10px; }
+.sk-linia .group-name { color: var(--hk-accent); font-weight: 600; }
+.sk-linia .group-count { color: var(--hk-dim); font-size: 11px; }
+.sk-linia .group-toggle {
+  width: 16px;
+  height: 16px;
+  line-height: 14px;
+  text-align: center;
+  border: 1px solid var(--hk-card-border);
+  border-radius: 3px;
+  color: var(--hk-muted);
+  cursor: pointer;
+}
+.sk-linia .group-toggle:hover { color: var(--hk-accent); border-color: var(--hk-accent); }
+
+/* Kontakt: tekst po lewej, ikona stanu po prawej */
+.contact.sk-kontakt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 8px;
+  border-radius: 5px;
+}
+.sk-kontakt .contact-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.sk-kontakt .contact-name { color: var(--hk-fg); }
+.sk-kontakt .contact-status { color: var(--hk-dim); font-size: 11px; }
+.sk-kontakt .status-dot { order: 2; }
+.contact.selected.sk-kontakt { background: var(--hk-pick); box-shadow: inset 3px 0 0 var(--hk-accent); }
+.sk-jid { color: var(--hk-muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------------------------------------------------------------- okno rozmów */
+.sk-rozmowa #tabs { height: 28px; background: var(--hk-bg); border-bottom: 1px solid var(--hk-line); }
+.sk-rozmowa .tab { border-radius: 6px 6px 0 0; margin-top: 3px; background: none; }
+.sk-rozmowa .tab.active { background: var(--hk-bg-deep); box-shadow: 0 -2px 0 var(--hk-accent) inset; }
+.sk-pisanie {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  height: 112px;
+  border-top: 1px solid var(--hk-line);
+}
+.sk-pisanie #toolbar { background: var(--hk-bg); border-bottom: 1px solid var(--hk-line); }
+
+/* Dymki: przychodzące po lewej, wychodzące po prawej, kolejne bez nagłówka */
+#messages { display: flex; flex-direction: column; gap: 4px; background: var(--hk-bg); }
+.msg.sk-dymek {
+  max-width: 82%;
+  margin: 0;
+  padding: 5px 9px;
+  border-radius: 10px 10px 10px 3px;
+  background: var(--hk-bg-deep);
+  border: 1px solid var(--hk-line);
+  align-self: flex-start;
+}
+.msg.out.sk-dymek {
+  align-self: flex-end;
+  border-radius: 10px 10px 3px 10px;
+  background: #dcebf8;
+  border-color: #bcd4ea;
+}
+.msg.next.sk-dymek { margin-top: -2px; display: flex; gap: 8px; align-items: baseline; }
+.msg.next .msg-time { flex: none; }
+.sk-dymek .msg-time { color: var(--hk-dim); font-size: 10px; }
+.msg.system { align-self: center; color: var(--hk-dim); font-size: 11px; }
+
+/* Kolory pseudonimów w pokojach (program przydziela nick-1 … nick-24 stale dla pseudonimu) */
+.nick-1 .msg-who { color: #c0392b; }
+.nick-2 .msg-who { color: #d35400; }
+.nick-3 .msg-who { color: #b7950b; }
+.nick-4 .msg-who { color: #7d9b0b; }
+.nick-5 .msg-who { color: #27ae60; }
+.nick-6 .msg-who { color: #16a085; }
+.nick-7 .msg-who { color: #0e8fa0; }
+.nick-8 .msg-who { color: #2471a3; }
+.nick-9 .msg-who { color: #1a5276; }
+.nick-10 .msg-who { color: #5b2c6f; }
+.nick-11 .msg-who { color: #8e44ad; }
+.nick-12 .msg-who { color: #a93290; }
+.nick-13 .msg-who { color: #c2185b; }
+.nick-14 .msg-who { color: #795548; }
+.nick-15 .msg-who { color: #6d4c41; }
+.nick-16 .msg-who { color: #00897b; }
+.nick-17 .msg-who { color: #558b2f; }
+.nick-18 .msg-who { color: #ef6c00; }
+.nick-19 .msg-who { color: #3949ab; }
+.nick-20 .msg-who { color: #5e35b1; }
+.nick-21 .msg-who { color: #00838f; }
+.nick-22 .msg-who { color: #ad1457; }
+.nick-23 .msg-who { color: #2e7d32; }
+.nick-24 .msg-who { color: #4e342e; }

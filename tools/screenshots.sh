@@ -755,4 +755,32 @@ appearance 0 || fail "wygląd systemowy nie wyłączony"
 shot 84-skorka-po-wylaczeniu
 unset XDG_CONFIG_HOME DBUS_SESSION_BUS_ADDRESS
 
+echo "Skórka z szablonami HTML (docs/przyklady/linie): szkielety okien, grupy jako linie, dymki"
+python3 -I "$root/tools/pack-addon.py" "$root/docs/przyklady/linie" "$out/linie.hjk" >/dev/null
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+start_app "$out/linie.hjk"
+wait_window "Instalator dodatków"
+shot 85-szablony-instalator
+click 160 230
+$X key Return
+sleep 1
+[ -f "$HEJKA_DATA_DIR/addons/skins/linie/szablony/lista.html" ] || fail "skórka z szablonami nie zainstalowana"
+grep -q '"skin": "linie"' "$HEJKA_DATA_DIR/settings.json" || fail "skórka z szablonami nie włączona"
+wait_window "Hejka IM"
+sleep 2
+shot 86-szablony-lista
+$X key ctrl+f                    # „Znajdź na liście” – szukajka nad listą (szkielet skórki)
+$X type "ola"
+sleep 0.5
+$X key Return
+wait_window "ola@hejka.test"
+$X type "Pierwsza"
+$X key Return
+sleep 0.5
+$X type "Kolejna - scalona z poprzednia"
+$X key Return
+sleep 1
+shot 87-szablony-rozmowa
+
 echo "OK"

@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::template::{self, Node};
 use crate::{Error, Files, Manifest, data_uri, mime, zip::clean_path};
 
 /// Identyfikator skórki wbudowanej (wygląd domyślny: Standard „2.6-modern”).
@@ -36,6 +37,11 @@ pub struct Style {
     pub variables: Vec<(String, String)>,
     /// Arkusz po zamianie obrazków na `data:`.
     pub css: String,
+    /// Szablony skórki po sprawdzeniu (nazwa z kontraktu → drzewo); brakujące – wbudowane.
+    pub templates: BTreeMap<String, Node>,
+    /// Szablony skórki uszkodzone na dysku – zastąpione wbudowanymi (komunikat dla użytkownika).
+    #[serde(skip)]
+    pub template_errors: Vec<String>,
     /// Klasy i identyfikatory arkusza spoza kontraktu (ostrzeżenie instalatora, nie błąd).
     #[serde(skip)]
     pub outside_contract: Vec<String>,
@@ -48,6 +54,9 @@ struct Section {
     variables: BTreeMap<String, String>,
     #[serde(default)]
     stylesheet: Option<String>,
+    /// Szablony HTML: nazwa z kontraktu → plik w paczce.
+    #[serde(default)]
+    templates: BTreeMap<String, String>,
     /// Wersja kontraktu skórek, według której skórka powstała (brak = 1).
     #[serde(default)]
     contract: Option<u32>,
@@ -90,8 +99,21 @@ pub fn builtin() -> Result<Style, Error> {
     load(&Manifest::parse(BUILTIN_MANIFEST)?, &BuiltinFiles)
 }
 
-/// Wczytuje skórkę z opisu i plików dodatku.
+/// Najwięcej szablonów w skórce.
+pub const MAX_TEMPLATES: usize = 32;
+
+/// Wczytuje skórkę z opisu i plików dodatku (instalacja: każdy błąd – odmowa).
 pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<Style, Error> {
+    load_with(m, files, true)
+}
+
+/// Wczytuje skórkę zainstalowaną: szablon uszkodzony na dysku nie psuje całej skórki – zostaje
+/// szablon wbudowany, a błąd trafia do `template_errors`.
+pub(crate) fn load_installed(m: &Manifest, files: &dyn Files) -> Result<Style, Error> {
+    load_with(m, files, false)
+}
+
+fn load_with(m: &Manifest, files: &dyn Files, strict: bool) -> Result<Style, Error> {
     let section: Section = serde_json::from_value(
         m.section("skin")
             .cloned()
@@ -127,6 +149,7 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<Style, Error> {
         }
         variables.push((name, value.trim().to_owned()));
     }
+    let mut images = 0usize;
     let css = match section.stylesheet {
         Some(path) => {
             let path = clean_path(&path)
@@ -137,23 +160,64 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<Style, Error> {
             let text = String::from_utf8(bytes)
                 .map_err(|_| Error::Package(format!("arkusz {path} nie jest w UTF-8")))?;
             let dir = path.rsplit_once('/').map(|(d, _)| d).unwrap_or("");
-            process_css(&text, dir, files)?
+            process_css(&text, dir, files, &mut images)?
         }
         None => String::new(),
     };
-    if variables.is_empty() && css.is_empty() {
-        return Err(Error::Package("skórka nie ma zmiennych ani arkusza".into()));
+    if section.templates.len() > MAX_TEMPLATES {
+        return Err(Error::Package(format!(
+            "za dużo szablonów (najwięcej {MAX_TEMPLATES})"
+        )));
+    }
+    let mut templates = BTreeMap::new();
+    let mut template_errors = Vec::new();
+    for (name, path) in &section.templates {
+        let Some(spec) = crate::contract::contract().templates.get(name) else {
+            return Err(Error::Package(format!(
+                "nieznany szablon „{name}” (spis szablonów – kontrakt skórek w DODATKI.md)"
+            )));
+        };
+        let result = clean_path(path)
+            .ok_or_else(|| Error::Package(format!("niedozwolona ścieżka szablonu {path}")))
+            .and_then(|path| {
+                let bytes = files.read(&path, template::MAX_BYTES).ok_or_else(|| {
+                    Error::Package(format!("brak szablonu {path} albo jest za duży"))
+                })?;
+                let text = String::from_utf8(bytes)
+                    .map_err(|_| Error::Package(format!("szablon {path} nie jest w UTF-8")))?;
+                let dir = path.rsplit_once('/').map(|(d, _)| d).unwrap_or("");
+                template::parse(&path, &text, spec, files, dir, &mut images)
+            });
+        match result {
+            Ok(tree) => {
+                templates.insert(name.clone(), tree);
+            }
+            Err(e) if strict => return Err(e),
+            Err(e) => template_errors.push(e.to_string()),
+        }
+    }
+    if variables.is_empty() && css.is_empty() && section.templates.is_empty() {
+        return Err(Error::Package(
+            "skórka nie ma zmiennych, arkusza ani szablonów".into(),
+        ));
     }
     let outside_contract = crate::contract::outside_contract(&css);
     Ok(Style {
         variables,
         css,
+        templates,
+        template_errors,
         outside_contract,
     })
 }
 
 /// Sprawdza arkusz i zamienia `url(obrazek)` na `data:`; `dir` – katalog arkusza w dodatku.
-fn process_css(css: &str, dir: &str, files: &dyn Files) -> Result<String, Error> {
+fn process_css(
+    css: &str,
+    dir: &str,
+    files: &dyn Files,
+    total: &mut usize,
+) -> Result<String, Error> {
     let stripped = strip_comments(css)?;
     let css = stripped.as_str();
     let lower = css.to_ascii_lowercase();
@@ -169,7 +233,6 @@ fn process_css(css: &str, dir: &str, files: &dyn Files) -> Result<String, Error>
         return Err(Error::Package("arkusz zawiera znak NUL".into()));
     }
     let mut out = String::with_capacity(css.len());
-    let mut total = 0usize;
     let mut rest = css;
     while let Some(at) = rest.to_ascii_lowercase().find("url(") {
         out.push_str(&rest[..at]);
@@ -185,7 +248,7 @@ fn process_css(css: &str, dir: &str, files: &dyn Files) -> Result<String, Error>
             if arg.len() > MAX_IMAGE * 2 {
                 return Err(Error::Package("za duży obrazek data: w arkuszu".into()));
             }
-            total += arg.len();
+            *total += arg.len();
             arg.to_owned()
         } else {
             let rel = if dir.is_empty() {
@@ -206,10 +269,10 @@ fn process_css(css: &str, dir: &str, files: &dyn Files) -> Result<String, Error>
             let data = files
                 .read(&path, MAX_IMAGE)
                 .ok_or_else(|| Error::Package(format!("brak obrazka {path} albo jest za duży")))?;
-            total += data.len();
+            *total += data.len();
             data_uri(mime, &data)
         };
-        if total > MAX_IMAGES_TOTAL {
+        if *total > MAX_IMAGES_TOTAL {
             return Err(Error::Package("za dużo obrazków w arkuszu".into()));
         }
         out.push_str("url(\"");
@@ -339,5 +402,55 @@ mod tests {
         let mut f = files();
         f.0.insert("skin.css", b".contact, .obca { color: red }".to_vec());
         assert_eq!(load(&m, &f).unwrap().outside_contract, [".obca"]);
+    }
+
+    #[test]
+    fn templates_are_checked_strictly_on_install_and_leniently_on_disk() {
+        let m = manifest(r#"{"templates":{"group":"t/grupa.html","contact":"t/kontakt.html"}}"#);
+        let mut f = files();
+        f.0.insert(
+            "t/grupa.html",
+            b"<div class=\"sk-linia\">{{name}}</div>".to_vec(),
+        );
+        f.0.insert(
+            "t/kontakt.html",
+            b"<div>{{name}}<script></script></div>".to_vec(),
+        );
+        let e = load(&m, &f).unwrap_err().to_string();
+        assert!(
+            e.contains("t/kontakt.html, wiersz 1: niedozwolony element <script>"),
+            "{e}"
+        );
+        let style = load_installed(&m, &f).unwrap();
+        assert!(style.templates.contains_key("group"));
+        assert!(!style.templates.contains_key("contact"));
+        assert_eq!(style.template_errors.len(), 1);
+        // Obrazek szablonu – z katalogu pliku szablonu.
+        f.0.insert(
+            "t/kontakt.html",
+            b"<div>{{name}}<img src=\"tlo.png\" alt=\"\"></div>".to_vec(),
+        );
+        f.0.insert("t/tlo.png", b"\x89PNG".to_vec());
+        let style = load(&m, &f).unwrap();
+        let json = serde_json::to_string(&style.templates["contact"]).unwrap();
+        assert!(json.contains("data:image/png;base64,"), "{json}");
+    }
+
+    #[test]
+    fn template_names_paths_and_counts() {
+        let e = load(&manifest(r#"{"templates":{"frmMain":"x.html"}}"#), &files()).unwrap_err();
+        assert!(e.to_string().contains("nieznany szablon"), "{e}");
+        let e = load(
+            &manifest(r#"{"templates":{"group":"../x.html"}}"#),
+            &files(),
+        )
+        .unwrap_err();
+        assert!(e.to_string().contains("ścieżka"), "{e}");
+        let e = load(
+            &manifest(r#"{"templates":{"group":"brak.html"}}"#),
+            &files(),
+        )
+        .unwrap_err();
+        assert!(e.to_string().contains("brak szablonu"), "{e}");
     }
 }
