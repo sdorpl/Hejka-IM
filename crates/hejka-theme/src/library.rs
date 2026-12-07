@@ -62,7 +62,10 @@ impl AddonInfo {
             version: env!("CARGO_PKG_VERSION").into(),
             author: "Hejka IM".into(),
             description: match kind {
-                Kind::Skin => "Wygląd domyślny programu.".into(),
+                Kind::Skin => "Wygląd domyślny programu: kompozycja Standard „2.6-modern” \
+                     (granatowe tło, złote akcenty, karty z gradientem; na ekranach dotykowych \
+                     dymki i większe pola)."
+                    .into(),
                 Kind::Emoticons => "Emotki ze znaków Unicode.".into(),
                 Kind::Sounds => "Krótkie tony syntezowane przez program.".into(),
             },
@@ -349,10 +352,10 @@ impl Library {
         Ok(())
     }
 
-    /// Skórka do nałożenia; wbudowana – pusta.
+    /// Skórka do nałożenia.
     pub fn skin(&self, id: &str) -> Result<Style, Error> {
         if id == skin::BUILTIN {
-            return Ok(Style::default());
+            return skin::builtin();
         }
         let (m, files) = self.load_manifest(Kind::Skin, id)?;
         skin::load(&m, &files)

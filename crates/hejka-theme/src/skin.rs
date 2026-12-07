@@ -11,8 +11,15 @@ use serde::{Deserialize, Serialize};
 
 use crate::{Error, Files, Manifest, data_uri, mime, zip::clean_path};
 
-/// Identyfikator skórki wbudowanej (wygląd domyślny, bez plików).
+/// Identyfikator skórki wbudowanej (wygląd domyślny: Standard „2.6-modern”).
 pub const BUILTIN: &str = "standard";
+
+/// Pliki skórki wbudowanej – te same co w przykładowej paczce `docs/przyklady/standard-2-6-modern/`
+/// (jedno źródło dla programu i dla autorów skórek).
+const BUILTIN_MANIFEST: &[u8] =
+    include_bytes!("../../../docs/przyklady/standard-2-6-modern/addon.json");
+const BUILTIN_CSS: &[u8] = include_bytes!("../../../docs/przyklady/standard-2-6-modern/skin.css");
+
 /// Największy arkusz.
 pub const MAX_CSS: usize = 256 * 1024;
 /// Najwięcej zmiennych i najdłuższa wartość.
@@ -62,6 +69,19 @@ pub fn is_valid_value(value: &str) -> bool {
         && !lower.contains("url(")
         && !lower.contains("image(")
         && !lower.contains("image-set(")
+}
+
+struct BuiltinFiles;
+
+impl Files for BuiltinFiles {
+    fn read(&self, path: &str, max: usize) -> Option<Vec<u8>> {
+        (path == "skin.css" && BUILTIN_CSS.len() <= max).then(|| BUILTIN_CSS.to_vec())
+    }
+}
+
+/// Skórka wbudowana, sprawdzana jak każda paczka (błąd – wygląd z samych arkuszy okien).
+pub fn builtin() -> Result<Style, Error> {
+    load(&Manifest::parse(BUILTIN_MANIFEST)?, &BuiltinFiles)
 }
 
 /// Wczytuje skórkę z opisu i plików dodatku.
@@ -257,6 +277,14 @@ mod tests {
             let m = manifest(&format!(r#"{{"stylesheet":"{css}"}}"#));
             assert!(load(&m, &files()).is_err(), "{css}");
         }
+    }
+
+    #[test]
+    fn builtin_is_standard_2_6_modern() {
+        let s = builtin().unwrap();
+        assert!(s.variables.iter().any(|(n, _)| n == "--hk-accent"));
+        assert!(s.css.contains("@media (pointer: coarse)"));
+        assert!(!s.css.contains("url("), "skórka wbudowana bez obrazków");
     }
 
     #[test]

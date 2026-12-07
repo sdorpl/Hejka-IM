@@ -110,6 +110,9 @@ decyzje własne, okno po oknie. Stan funkcji – `docs/PLAN.md`.
   `setup` zostawało puste (WebKitGTK).
 - Skórka działa we wszystkich oknach naraz (zdarzenie `skin-changed`). Zmienne nakładane na `:root`, arkusz –
   jako arkusz konstruowany, bo CSP okien (`style-src 'self'`) nie pozwala na `<style>`; obrazki tylko `data:`.
+  Skórka wbudowana „Standardowy” to Standard „2.6-modern” (pliki paczki z `docs/przyklady/` wkompilowane
+  w program, ta sama walidacja); arkusze okien (`app/ui/*.css`) są tylko podkładem, więc skórka z paczki
+  zastępuje Standard, a nie nakłada się na niego.
 - Emotki: wyzwalacze ze wszystkich włączonych zestawów, przy powtórce wygrywa zestaw wyżej; dopasowanie od
   najdłuższego wyzwalacza wewnątrz słów, słowa wyglądające na adres (`http(s)://`, `www.`, `xmpp:`) bez zmian;
   „Restrykcyjnie” – emotka tylko między odstępami albo znakami interpunkcji. Okno wyboru (wzór 362×208) jest

@@ -31,8 +31,10 @@ Oznaczenia: ✅ jest, ◐ częściowo, ☐ do zrobienia, ✖ pomijamy (powód w 
   `sasl`, `base64`, `futures`, `chrono`, `tauri-plugin-notification`. Poza listą (decyzje użytkownika
   2026-12-06): `flate2` (paczki `.hjk`), funkcja `tray-icon` Tauri (zasobnik), `tauri-plugin-opener` (adresy
   w przeglądarce).
-- ☐ Grafiki interfejsu: Standard „2.6-modern” zawiera grafiki AQQ, których nie wolno rozpowszechniać. Przed
-  pierwszym wydaniem trzeba je zastąpić własnymi albo wolnymi (np. zestaw ikon na zgodnej licencji).
+- ✅ Grafiki interfejsu (2026-12-07): Standard „2.6-modern” w AQQ-RS zawiera grafiki AQQ, których nie wolno
+  rozpowszechniać – do Hejki nie trafiły. Skórka wbudowana rysuje wszystko w CSS (stany – kolorowe kropki,
+  awatar – własny znak), ikona programu jest własna (`app/icons/src/make_icon.py`), emotki – znaki Unicode,
+  dźwięki – tony syntezowane.
 - ☐ Gadu-Gadu: wersja protokołu (GG 11 / nowy protokół) i źródła opisu, decyzja przed etapem 9.
 
 ## Etap 0 – fundament ✅
@@ -232,13 +234,14 @@ ustawienia: Proxy, Bezpieczeństwo, Skróty klawiaturowe.
   (decyzja użytkownika 2026-12-06), `base64` z zatwierdzonej listy.
 - ✅ Własny format skórek: zmienne `--hk-*` i arkusz CSS (bez `@import`, `\` i adresów z sieci; obrazki z katalogu
   skórki jako `data:`), nakładane w każdym oknie jako arkusz konstruowany (CSP okien bez zmian dla stylów).
-  Skórka wbudowana „Standardowy” = Standard „2.6-modern”. Ustawienia → Skórki; zmiana działa od razu we wszystkich
-  oknach. Uszkodzona skórka – komunikat i wygląd domyślny.
-- ✅ Skórka „Standard 2.6-modern” jako paczka (`docs/przyklady/standard-2-6-modern/`, MIT – arkusze kompozycji
-  z AQQ-RS przeniesione na klasy okien Hejki, bez grafik): gradienty karty „Ja”, grup, zaznaczenia, pasków;
-  wiadomości jako pasy na całą szerokość (przychodzące / wysłane / komunikaty), na ekranach dotykowych dymki
-  i większe pola. Odstępstwo od AQQ-RS: pasek menu zostaje na Androidzie (jedyna droga do poleceń).
-  Paczka: `python3 -I tools/pack-addon.py docs/przyklady/standard-2-6-modern standard-2-6-modern.hjk`.
+  Ustawienia → Skórki; zmiana działa od razu we wszystkich oknach. Uszkodzona skórka – komunikat i wygląd
+  domyślny.
+- ✅ Skórka wbudowana „Standardowy” = Standard „2.6-modern” (od 2026-12-07 domyślna, bez instalowania paczki;
+  `hejka-theme::skin::builtin`, sprawdzana jak każda paczka): arkusze kompozycji z AQQ-RS przeniesione na klasy
+  okien Hejki (MIT), bez grafik AQQ – gradienty karty „Ja”, grup, zaznaczenia, pasków; wiadomości jako pasy na
+  całą szerokość (przychodzące / wysłane / komunikaty), na ekranach dotykowych dymki i większe pola. Odstępstwo
+  od AQQ-RS: pasek menu zostaje na Androidzie (jedyna droga do poleceń). Źródło – przykładowa paczka
+  `docs/przyklady/standard-2-6-modern/` (wzór dla autorów; program wbudowuje jej pliki przy kompilacji).
 - ✅ Emotikony: zestaw wbudowany ze znaków Unicode (bez grafik), zestawy z paczek (obrazki albo tekst), kilka
   zestawów naraz z priorytetem; w rozmowach i opisach kontaktów na liście (opcje), „Restrykcyjnie”, adresy bez
   zmian; zamiana tylko na węzły DOM. Okno wyboru – warstwa nad polem wpisywania (przycisk „Emotki”, zakładka na
