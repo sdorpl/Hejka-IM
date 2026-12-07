@@ -265,6 +265,15 @@ i budowę DOM piszemy od nowa, bo AQQ-RS składa napis HTML.
   pole wpisywania, lista i menu działają dalej (te same węzły, te same zdarzenia).
 - **Oznaczenie okna** – `<html data-hk-window>` wprost w pliku okna, nie z `common.js` (bez mignięcia przed
   wczytaniem skórki).
+- **Fragmenty bez pliku we wzorze** (2026-12-07): karta konta `account` (nagłówek listy wzoru był częścią
+  `Body.htm`), podpowiedź `tooltip` (okno `frmTooltip` – we wzorze bez szablonu), wiersz pokoju `room`, uczestnik
+  `occupant`, dymek `toast` (`frmInfoAlert`). Karta konta składa się z elementów programu (przycisk stanu, nazwa,
+  stan, opis, „Zasoby”) jako miejsc – skórka zmienia ich układ, a zdarzenia zostają przy tych samych węzłach;
+  element główny dostaje `display: contents`, więc wygląd domyślny się nie zmienia. Dymek ma przycisk zamykania
+  jako miejsce obowiązkowe (dymek zawsze da się zamknąć).
+- **Błędy skórki przy starcie okna** – szablon uszkodzony na dysku i skórka, która się nie wczyta, wracają
+  w odpowiedzi `skin_style` (`problems`), a okno listy pokazuje je jako komunikaty; zdarzenie z rdzenia
+  przepadało, bo okno pyta o skórkę, zanim zacznie słuchać komunikatów.
 
 ### Wygląd systemowy (wdrożony 2026-12-07)
 

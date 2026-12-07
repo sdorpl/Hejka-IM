@@ -1,0 +1,10 @@
+<!-- Podpowiedź kontaktu na liście (wzór: okno podpowiedzi frmTooltip). Program dokłada id tip i klasę
+     tooltip; zasoby kontaktu to wiersze div.tip-res tworzone przez program. -->
+<div>
+  <b>{{name}}</b>
+  <div class="dim">{{jid}}</div>
+  <div>Stan: {{state-name}}</div>
+  <hk-slot name="status"></hk-slot>
+  <hk-slot name="resources"></hk-slot>
+  <div class="dim">Autoryzacja: {{subscription}}</div>
+</div>

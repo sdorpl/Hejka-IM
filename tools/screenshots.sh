@@ -810,8 +810,12 @@ wait_window "Instalator dodatków"
 shot 85-szablony-instalator
 click 160 230
 $X key Return
-sleep 1
-[ -f "$HEJKA_DATA_DIR/addons/skins/linie/szablony/lista.html" ] || fail "skórka z szablonami nie zainstalowana"
+waited=0
+until [ -f "$HEJKA_DATA_DIR/addons/skins/linie/szablony/lista.html" ]; do
+    waited=$((waited + 1))
+    [ "$waited" -lt 10 ] || { shot 85b-szablony-blad; fail "skórka z szablonami nie zainstalowana"; }
+    sleep 1
+done
 grep -q '"skin": "linie"' "$HEJKA_DATA_DIR/settings.json" || fail "skórka z szablonami nie włączona"
 wait_window "Hejka IM"
 sleep 2
@@ -828,5 +832,15 @@ $X type "Kolejna - scalona z poprzednia"
 $X key Return
 sleep 1
 shot 87-szablony-rozmowa
+
+echo "Uszkodzony szablon skórki na dysku: szablon wbudowany i komunikat, okno działa"
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+printf '<div><script>alert(1)</script>{{name}}</div>\n' >"$HEJKA_DATA_DIR/addons/skins/linie/szablony/grupa.html"
+start_app
+sleep 2
+shot 95-szablon-uszkodzony
+grep -q '"skin": "linie"' "$HEJKA_DATA_DIR/settings.json" || fail "uszkodzony szablon wyłączył skórkę"
+kill -0 "$pid" 2>/dev/null || fail "okno padło po uszkodzeniu szablonu"
 
 echo "OK"

@@ -264,6 +264,70 @@ mod tests {
         }
     }
 
+    /// Części kontraktu istnieją w oknach: każda klasa i identyfikator części okna występuje w jego pliku
+    /// HTML, skryptach, które ten plik wczytuje, albo w szablonach wbudowanych (`*` – w dowolnym pliku
+    /// okien). Zmiana nazwy części w oknie bez zmiany kontraktu = błąd testu. Sprawdzenie w źródłach,
+    /// nie w DOM, bo wiele części powstaje dopiero z danymi (kontakty, menu, dymki).
+    #[test]
+    fn contract_parts_exist_in_window_sources() {
+        let ui = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../app/ui");
+        let read = |p: &std::path::Path| std::fs::read_to_string(p).unwrap_or_default();
+        let mut templates = String::new();
+        for f in std::fs::read_dir(ui.join("templates")).unwrap().flatten() {
+            templates.push_str(&read(&f.path()));
+        }
+        let mut all = templates.clone();
+        for f in std::fs::read_dir(&ui).unwrap().flatten() {
+            let p = f.path();
+            if p.extension().is_some_and(|e| e == "html" || e == "js") {
+                all.push_str(&read(&p));
+            }
+        }
+        let c = contract();
+        let window_sources = |name: &str| -> String {
+            let w = &c.windows[name];
+            let html = read(&ui.join(&w.file));
+            let mut s = html.clone();
+            s.push_str(&templates);
+            for (at, _) in html.match_indices("<script src=\"") {
+                let rest = &html[at + 13..];
+                if let Some(end) = rest.find('"') {
+                    s.push_str(&read(&ui.join(&rest[..end])));
+                }
+            }
+            s
+        };
+        let is_name = |b: u8| b.is_ascii_alphanumeric() || b == b'-' || b == b'_';
+        let mut checked = 0;
+        for (window, parts) in &c.parts {
+            let src = if window == "*" {
+                all.clone()
+            } else {
+                window_sources(window)
+            };
+            for sel in parts.keys() {
+                let mut names = BTreeSet::new();
+                collect_names(sel, &mut names);
+                for n in names {
+                    let n = &n[1..];
+                    // `.nick-N` – nazwy składane w skrypcie („nick-” + liczba).
+                    let found = if let Some(head) = n.strip_suffix("-N") {
+                        src.contains(&format!("{head}-"))
+                    } else {
+                        src.match_indices(n).any(|(at, _)| {
+                            let before = at.checked_sub(1).map(|i| src.as_bytes()[i]);
+                            let after = src.as_bytes().get(at + n.len()).copied();
+                            !before.is_some_and(is_name) && !after.is_some_and(is_name)
+                        })
+                    };
+                    assert!(found, "okno {window}: brak części {sel} w źródłach okna");
+                    checked += 1;
+                }
+            }
+        }
+        assert!(checked > 50, "za mało sprawdzonych części: {checked}");
+    }
+
     #[test]
     fn authors_guide_lists_the_whole_contract() {
         let doc = include_str!("../../../docs/DODATKI.md");

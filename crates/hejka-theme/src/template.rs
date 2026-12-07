@@ -99,6 +99,23 @@ const BUILTIN: &[(&str, &str)] = &[
         "message-info",
         include_str!("../../../app/ui/templates/message-info.html"),
     ),
+    (
+        "account",
+        include_str!("../../../app/ui/templates/account.html"),
+    ),
+    (
+        "tooltip",
+        include_str!("../../../app/ui/templates/tooltip.html"),
+    ),
+    ("room", include_str!("../../../app/ui/templates/room.html")),
+    (
+        "occupant",
+        include_str!("../../../app/ui/templates/occupant.html"),
+    ),
+    (
+        "toast",
+        include_str!("../../../app/ui/templates/toast.html"),
+    ),
 ];
 
 /// Szablony wbudowane po sprawdzeniu (błędny – pomijany; pilnuje tego test).

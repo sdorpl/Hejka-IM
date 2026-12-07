@@ -126,13 +126,25 @@ function renderRoom() {
   const list = Object.values(room.occupants).sort((a, b) =>
     (ROLE_ORDER[a.role] ?? 3) - (ROLE_ORDER[b.role] ?? 3) || a.nick.localeCompare(b.nick, "pl"));
   $("#occupants-head").textContent = `Uczestnicy (${list.length})`;
-  $("#occupant-list").replaceChildren(...list.map((o) => h("li", {
-    class: [o.role, o.nick === room.nick ? "me" : ""].join(" "),
-    title: [o.nick, o.jid, AFF_NAMES[o.affiliation], ROLE_NAMES[o.role], o.status].filter(Boolean).join("\n"),
-    ondblclick: () => privateChat(c, o),
-    oncontextmenu: (ev) => { ev.preventDefault(); occupantMenu(c, o, ev.clientX, ev.clientY); },
-  }, h("span", { class: "status-dot", dataset: { status: o.availability } }),
-  h("span", { class: "occ-nick" }, o.nick))));
+  // Uczestnicy ze szablonu skórki `occupant`; klasy roli i „me” dokłada program.
+  $("#occupant-list").replaceChildren(...list.map((o) => {
+    const el = fragment("occupant", {
+      values: { nick: o.nick, jid: o.jid || "", role: o.role, "role-name": ROLE_NAMES[o.role] || "",
+        "affiliation-name": AFF_NAMES[o.affiliation] || "", state: o.availability, "status-text": o.status || "" },
+      slots: { "state-icon": h("span", { class: "status-dot", dataset: { status: o.availability } }) },
+      cls: [o.role, o.nick === room.nick ? "me" : ""].join(" "),
+      on: {
+        dblclick: () => privateChat(c, o),
+        contextmenu: (ev) => { ev.preventDefault(); occupantMenu(c, o, ev.clientX, ev.clientY); },
+      },
+      actions: {
+        open: () => privateChat(c, o),
+        menu: (ev) => occupantMenu(c, o, ev.clientX, ev.clientY),
+      },
+    });
+    if (!el.title) el.title = [o.nick, o.jid, AFF_NAMES[o.affiliation], ROLE_NAMES[o.role], o.status].filter(Boolean).join("\n");
+    return el;
+  }));
 }
 
 function privateChat(c, o) {
@@ -511,6 +523,9 @@ Hejka.defineSkeleton("chat-body", {
   notices: $("#notices"), topic: $("#room-head"), messages: $("#middle"), tabs: $("#tabs"),
   input: $("#input"), toolbar: $("#toolbar"), chatbar: $("#chatbar"),
 });
-Hejka.onTemplates(renderMessages);
+Hejka.onTemplates(() => {
+  renderMessages();
+  renderRoom();
+});
 
 Hejka.emoticons().then(load).then(() => { $("#input").focus(); takePrefill(); });

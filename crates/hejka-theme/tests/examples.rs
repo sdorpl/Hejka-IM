@@ -67,7 +67,7 @@ fn examples_install_and_load() {
     assert!(pkg_srebrna_7.info().warnings.is_empty());
     // Skórka z szablonami: wszystkie z opisu, części tylko z kontraktu, bez ostrzeżeń instalatora.
     let linie = lib.skin("linie").unwrap();
-    assert_eq!(linie.templates.len(), 11);
+    assert_eq!(linie.templates.len(), 12);
     assert!(linie.template_errors.is_empty());
     assert_eq!(linie.outside_contract, Vec::<String>::new());
     let pkg = Package::read(&pack(&root.join("linie"))).unwrap();

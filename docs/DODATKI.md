@@ -211,7 +211,10 @@ usunięcie oznacza nową wersję, a stara nazwa działa jeszcze co najmniej prze
   (licznik (dostępni/wszyscy)), `.group-empty` (napis „Brak kontaktów”), `.contact` (kontakt), `.contact-text` (nazwa
   i opis kontaktu), `.contact-name` (nazwa kontaktu), `.contact-status` (opis kontaktu), `#seek` (pole „Znajdź
   kontakt”), `#rooms-view` (widok „Czaty”), `.rv-list` (lista pokoi), `#statusbar` (pasek stanu kont),
-  `.account-state` (stan jednego konta w pasku).
+  `.account-state` (stan jednego konta w pasku), `.me-body` (treść karty konta ze szablonu account (w programie
+  display: contents)), `.tip-status` (opis w podpowiedzi), `.tip-res` (połączenie (zasób) w podpowiedzi), `.rv-name`
+  (nazwa pokoju w „Czatach”), `.rv-mark` (znaczek pokoju (hasło, obecność, stały)), `.rv-count` (liczba osób w
+  pokoju).
 - Okno `chat`: `#room-head` (temat pokoju), `#middle` (wiadomości i uczestnicy), `#messages` (wiadomości), `.msg`
   (wiadomość), `.msg-head` (nagłówek wiadomości), `.msg-who` (nadawca), `.msg-time` (czas), `.msg-body` (treść),
   `#occupants` (uczestnicy pokoju), `#occupants-head` (nagłówek uczestników), `#occupant-list` (lista uczestników),
@@ -224,6 +227,9 @@ usunięcie oznacza nową wersję, a stara nazwa działa jeszcze co najmniej prze
 - Okno `archive`: `#peers` (rozmówcy), `#days` (dni), `#view-head` (nagłówek dnia), `#messages` (wiadomości dnia),
   `#archive-bar` (pasek wyszukiwania i przycisków), `.msg` (wiadomość), `.msg-head` (nagłówek wiadomości), `.msg-who`
   (nadawca), `.msg-peer` (rozmówca (przy wynikach szukania)), `.msg-time` (czas), `.msg-body` (treść).
+- Okno `popup`: `.toast-body` (treść dymku ze szablonu toast (w programie display: contents)), `.toast-head` (nagłówek
+  dymku: ikona, tytuł, zamknij), `.toast-title` (tytuł dymku), `.toast-text` (treść dymku), `#popup-close` (przycisk
+  zamykania dymku).
 
 **Stany:** `.selected` (pozycja zaznaczona (kontakt, wiersz)), `.active` (zakładka albo widok wybrany), `.open` (menu
 rozwinięte), `.picked` (pozycja wybrana w liście), `.checked` (pozycja menu zaznaczona), `.unread` (zakładka z
@@ -274,6 +280,21 @@ przychodząca), `--hk-xml-out` (konsola – strofa wychodząca).
   brak, gdy pusty albo wyłączony), `marks` (znaczki: czeka na autoryzację, „daj znać”), `avatar` (awatar (od etapu 6;
   do tego czasu puste)). Akcje: `open` (kliknięcie otwiera rozmowę), `menu` (kliknięcie otwiera menu kontaktu),
   `vcard` (kliknięcie otwiera wizytówkę), `avatar` (kliknięcie w awatar – wizytówka (jak vcard)). Wymagane: `name`.
+- `account` – fragment `list`: karta konta „Ja” nad listą (wzór: nagłówek Contacts/Body.htm); program dokłada klasę
+  me-body; elementy karty to miejsca programu. Miejsca: `state-button` (przycisk stanu z ikoną (#me-state, otwiera
+  menu stanu)), `name` (nazwa konta (#me-name)), `state-name` (nazwa stanu (#me-state-name)), `status` (opis –
+  przycisk zmiany opisu (#me-status)), `resources` (odnośnik „Zasoby” (#me-resources)). Wymagane: `state-button`,
+  `name`, `status`.
+- `tooltip` – fragment `list`: podpowiedź kontaktu (wzór: frmTooltip); program dokłada id tip i klasę tooltip.
+  Znaczniki: `{{name}}` (nazwa kontaktu), `{{jid}}` (identyfikator), `{{state}}` (stan: available, chatty, away,
+  extended_away, busy, unavailable), `{{state-name}}` (nazwa stanu po polsku), `{{status-text}}` (opis jako zwykły
+  tekst), `{{subscription}}` (autoryzacja: Brak, Do, Od, Obustronna). Miejsca: `status` (opis (div.tip-status) – brak,
+  gdy pusty), `resources` (napis „Zasoby:” i wiersze div.tip-res – brak, gdy kontakt nie ma połączeń). Wymagane:
+  `name`.
+- `room` – fragment `list`: pokój w widoku „Czaty”; program dokłada klasę picked i atrybut data-jid; kliknięcie
+  zaznacza, dwuklik dołącza. Znaczniki: `{{name}}` (nazwa pokoju), `{{jid}}` (adres pokoju), `{{occupants}}` (liczba
+  osób albo „?”). Miejsca: `marks` (znaczki: hasło, „jesteś w pokoju”, stały / tymczasowy (span.rv-mark)). Akcje:
+  `join` (kliknięcie dołącza do pokoju). Wymagane: `name`.
 - `chat-body` – szkielet okna `chat`: szkielet okna rozmów (wzór: Message/body.htm i układ okna rozmowy); każde
   miejsce obowiązkowe. Miejsca: `notices` (komunikaty (#notices)), `topic` (temat pokoju (#room-head)), `messages`
   (wiadomości i uczestnicy (#middle)), `tabs` (pasek zakładek (#tabs)), `input` (pole wpisywania (#input)), `toolbar`
@@ -310,6 +331,16 @@ przychodząca), `--hk-xml-out` (konsola – strofa wychodząca).
 - `message-info` – fragment `chat`: komunikat programu albo pokoju (wzór: Message/info.htm); program dokłada klasy
   msg, system. Znaczniki: `{{time}}` (czas gg:mm:ss), `{{date}}` („Dzisiaj”, „Wczoraj” albo dd.mm.rrrr). Miejsca:
   `text` (treść komunikatu). Wymagane: `text`.
+- `occupant` – fragment `chat`: uczestnik pokoju; program dokłada klasy roli (moderator, participant, visitor) i me;
+  dwuklik – rozmowa prywatna. Znaczniki: `{{nick}}` (pseudonim), `{{jid}}` (identyfikator (gdy pokój go ujawnia)),
+  `{{role}}` (rola: moderator, participant, visitor), `{{role-name}}` (nazwa roli po polsku), `{{affiliation-name}}`
+  (przynależność po polsku), `{{state}}` (stan: available, chatty, away, extended_away, busy, unavailable),
+  `{{status-text}}` (opis jako zwykły tekst). Miejsca: `state-icon` (ikona stanu (span.status-dot)). Akcje: `open`
+  (kliknięcie otwiera rozmowę prywatną), `menu` (kliknięcie otwiera menu uczestnika). Wymagane: `nick`.
+- `toast` – fragment `popup`: dymek powiadomienia (wzór: frmInfoAlert); program dokłada klasę toast-body; kliknięcie w
+  dymek otwiera rozmowę. Znaczniki: `{{title}}` (tytuł (nadawca)), `{{text}}` (treść jako zwykły tekst). Miejsca:
+  `state-icon` (ikona (span.status-dot)), `close` (przycisk zamykania (#popup-close)). Wymagane: `title`, `text`,
+  `close`.
 <!-- kontrakt:koniec -->
 
 ## Zestaw emotikon (`"kind": "emoticons"`)

@@ -270,16 +270,24 @@
     const list = visibleRooms();
     $("#rv-rooms").replaceChildren(...list.map((r) => {
       const name = f.normalize ? normalizeName(roomName(r)) : roomName(r);
-      return h("li", {
-        class: view.picked === r.jid ? "picked" : null, title: r.jid,
-        onclick: () => pick(r.jid), ondblclick: () => join(r.jid),
-      },
-      h("span", { class: "rv-name" }, name),
-      r.password ? h("span", { class: "rv-mark", title: "Pokój chroniony hasłem" }, "🔒") : null,
-      joined.has(low(r.jid)) ? h("span", { class: "rv-mark dim", title: "Jesteś w tym pokoju" }, "●") : null,
-      h("span", { class: "rv-mark dim", title: r.persistent ? "Pokój stały" : "Pokój tymczasowy" },
-        r.persistent ? "stały" : "tymcz."),
-      h("span", { class: "rv-count", title: "Liczba osób" }, r.occupants == null ? "?" : String(r.occupants)));
+      // Ze szablonu skórki `room`; znaczki tworzy program.
+      const el = Hejka.fragment("room", {
+        values: { name, jid: r.jid, occupants: r.occupants == null ? "?" : String(r.occupants) },
+        slots: {
+          marks: [
+            r.password ? h("span", { class: "rv-mark", title: "Pokój chroniony hasłem" }, "🔒") : null,
+            joined.has(low(r.jid)) ? h("span", { class: "rv-mark dim", title: "Jesteś w tym pokoju" }, "●") : null,
+            h("span", { class: "rv-mark dim", title: r.persistent ? "Pokój stały" : "Pokój tymczasowy" },
+              r.persistent ? "stały" : "tymcz."),
+          ],
+        },
+        cls: view.picked === r.jid ? "picked" : "",
+        data: { jid: r.jid },
+        on: { click: () => pick(r.jid), dblclick: () => join(r.jid) },
+        actions: { join: () => join(r.jid) },
+      });
+      if (!el.title) el.title = r.jid;
+      return el;
     }));
     $("#rv-join").disabled = !!view.stage || !list.some((r) => r.jid === view.picked);
     $("#rv-create").disabled = !!view.stage || !view.service;
@@ -446,6 +454,9 @@
       notice(e);
     }
   });
+
+  // Zmiana skórki – wiersze pokoi od nowa ze szablonu `room`.
+  Hejka.onTemplates(() => { if (shown() && view.info) render(); });
 
   /** Dla main.js: menu „Czaty”, systemowe Wstecz. */
   window.HejkaRooms = { show, hide, shown };

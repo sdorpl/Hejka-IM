@@ -75,11 +75,21 @@ function connections(n) {
   return `${n} ${word}`;
 }
 
+// Karta konta „Ja” ze szablonu skórki `account`: przycisk stanu, nazwa, stan, opis i „Zasoby” to elementy
+// programu (miejsca) – przenoszone do szablonu, odwołania trzymane tutaj (skórka może któregoś nie użyć).
+const ME = {
+  "state-button": $("#me-state"), name: $("#me-name"), "state-name": $("#me-state-name"),
+  status: $("#me-status"), resources: $("#me-resources"),
+};
+function renderAccountCard() {
+  $("#me").replaceChildren(fragment("account", { slots: ME, cls: "me-body" }));
+}
+
 /** Zasoby własnych kont pod opisem na karcie „Ja” (tylko gdy któreś konto jest połączone). */
 function renderResources() {
   const online = view.overview.accounts.filter((a) => a.conn.state === "online");
   const n = online.reduce((sum, a) => sum + a.resources.length, 0);
-  const el = $("#me-resources");
+  const el = ME.resources;
   el.hidden = !online.length;
   el.textContent = n ? `Zasoby: ${connections(n)}` : "Brak zasobów.";
   el.classList.toggle("some", n > 0);
@@ -112,16 +122,16 @@ function connText(c) {
 
 function renderHeader() {
   const state = combinedState();
-  $("#me-state .status-dot").dataset.status = state;
+  ME["state-button"].querySelector(".status-dot").dataset.status = state;
   $("#compact-btn .status-dot").dataset.status = state;
   $("#compact-btn").title = `Menu – ${state === "connecting" ? "Łączenie…" : stateName(state)}`;
-  $("#me-state-name").textContent = state === "connecting" ? "Łączenie…" : stateName(state);
+  ME["state-name"].textContent = state === "connecting" ? "Łączenie…" : stateName(state);
   const first = view.accounts[0];
   const more = view.accounts.length - 1;
-  $("#me-name").textContent = first ? (more > 0 ? `${first.jid} (+${more})` : first.jid) : "Ja";
-  $("#me-name").title = view.accounts.map((a) => a.jid).join("\n");
-  $("#me-status").textContent = view.overview.status || "Wpisz opis…";
-  $("#me-status").classList.toggle("placeholder", !view.overview.status);
+  ME.name.textContent = first ? (more > 0 ? `${first.jid} (+${more})` : first.jid) : "Ja";
+  ME.name.title = view.accounts.map((a) => a.jid).join("\n");
+  ME.status.textContent = view.overview.status || "Wpisz opis…";
+  ME.status.classList.toggle("placeholder", !view.overview.status);
   $("#empty").hidden = view.accounts.length > 0;
   renderResources();
 
@@ -420,14 +430,19 @@ async function showTip(c, el) {
   }
   if (!info || !el.isConnected) return;
   const SUB = { none: "Brak", to: "Do", from: "Od", both: "Obustronna" };
-  const tip = h("div", { id: "tip", class: "tooltip", role: "tooltip" },
-    h("b", {}, info.name),
-    h("div", { class: "dim" }, info.jid),
-    h("div", {}, `Stan: ${Hejka.stateName(c.availability)}`),
-    c.status ? h("div", { class: "tip-status" }, c.status) : null,
-    info.resources.length ? h("div", { class: "dim" }, "Zasoby:") : null,
-    info.resources.map(([res, a, st]) => h("div", { class: "tip-res" }, `${res} – ${Hejka.stateName(a)}${st ? `: ${st}` : ""}`)),
-    h("div", { class: "dim" }, `Autoryzacja: ${SUB[info.subscription] || info.subscription}`));
+  // Ze szablonu skórki `tooltip` (wzór: frmTooltip); zasoby i opis tworzy program.
+  const tip = fragment("tooltip", {
+    values: { name: info.name, jid: info.jid, state: c.availability, "state-name": stateName(c.availability),
+      "status-text": c.status || "", subscription: SUB[info.subscription] || info.subscription },
+    slots: {
+      status: c.status ? h("div", { class: "tip-status" }, c.status) : null,
+      resources: info.resources.length ? [h("div", { class: "dim" }, "Zasoby:"),
+        ...info.resources.map(([res, a, st]) => h("div", { class: "tip-res" }, `${res} – ${stateName(a)}${st ? `: ${st}` : ""}`))] : null,
+    },
+    cls: "tooltip",
+  });
+  tip.id = "tip";
+  tip.setAttribute("role", "tooltip");
   document.body.append(tip);
   const r = el.getBoundingClientRect();
   const w = tip.getBoundingClientRect();
@@ -1224,6 +1239,9 @@ Hejka.defineSkeleton("list-body", {
   auth: $("#auth-requests"), list: $("#list"), seek: $("#seek"), rooms: $("#rooms-view"),
   statusbar: $("#statusbar"),
 });
-Hejka.onTemplates(renderRoster);
+Hejka.onTemplates(() => {
+  renderAccountCard();
+  renderRoster();
+});
 
 refreshAll();

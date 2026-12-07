@@ -153,7 +153,13 @@
       "#rooms-view": "widok „Czaty”",
       ".rv-list": "lista pokoi",
       "#statusbar": "pasek stanu kont",
-      ".account-state": "stan jednego konta w pasku"
+      ".account-state": "stan jednego konta w pasku",
+      ".me-body": "treść karty konta ze szablonu account (w programie display: contents)",
+      ".tip-status": "opis w podpowiedzi",
+      ".tip-res": "połączenie (zasób) w podpowiedzi",
+      ".rv-name": "nazwa pokoju w „Czatach”",
+      ".rv-mark": "znaczek pokoju (hasło, obecność, stały)",
+      ".rv-count": "liczba osób w pokoju"
     },
     "chat": {
       "#room-head": "temat pokoju",
@@ -197,6 +203,13 @@
       ".msg-peer": "rozmówca (przy wynikach szukania)",
       ".msg-time": "czas",
       ".msg-body": "treść"
+    },
+    "popup": {
+      ".toast-body": "treść dymku ze szablonu toast (w programie display: contents)",
+      ".toast-head": "nagłówek dymku: ikona, tytuł, zamknij",
+      ".toast-title": "tytuł dymku",
+      ".toast-text": "treść dymku",
+      "#popup-close": "przycisk zamykania dymku"
     }
   },
   "states": {
@@ -348,6 +361,59 @@
         "name"
       ]
     },
+    "account": {
+      "window": "list",
+      "description": "karta konta „Ja” nad listą (wzór: nagłówek Contacts/Body.htm); program dokłada klasę me-body; elementy karty to miejsca programu",
+      "slots": {
+        "state-button": "przycisk stanu z ikoną (#me-state, otwiera menu stanu)",
+        "name": "nazwa konta (#me-name)",
+        "state-name": "nazwa stanu (#me-state-name)",
+        "status": "opis – przycisk zmiany opisu (#me-status)",
+        "resources": "odnośnik „Zasoby” (#me-resources)"
+      },
+      "required": [
+        "state-button",
+        "name",
+        "status"
+      ]
+    },
+    "tooltip": {
+      "window": "list",
+      "description": "podpowiedź kontaktu (wzór: frmTooltip); program dokłada id tip i klasę tooltip",
+      "markers": {
+        "name": "nazwa kontaktu",
+        "jid": "identyfikator",
+        "state": "stan: available, chatty, away, extended_away, busy, unavailable",
+        "state-name": "nazwa stanu po polsku",
+        "status-text": "opis jako zwykły tekst",
+        "subscription": "autoryzacja: Brak, Do, Od, Obustronna"
+      },
+      "slots": {
+        "status": "opis (div.tip-status) – brak, gdy pusty",
+        "resources": "napis „Zasoby:” i wiersze div.tip-res – brak, gdy kontakt nie ma połączeń"
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "room": {
+      "window": "list",
+      "description": "pokój w widoku „Czaty”; program dokłada klasę picked i atrybut data-jid; kliknięcie zaznacza, dwuklik dołącza",
+      "markers": {
+        "name": "nazwa pokoju",
+        "jid": "adres pokoju",
+        "occupants": "liczba osób albo „?”"
+      },
+      "slots": {
+        "marks": "znaczki: hasło, „jesteś w pokoju”, stały / tymczasowy (span.rv-mark)"
+      },
+      "actions": {
+        "join": "kliknięcie dołącza do pokoju"
+      },
+      "required": [
+        "name"
+      ]
+    },
     "chat-body": {
       "window": "chat",
       "skeleton": true,
@@ -477,6 +543,46 @@
       },
       "required": [
         "text"
+      ]
+    },
+    "occupant": {
+      "window": "chat",
+      "description": "uczestnik pokoju; program dokłada klasy roli (moderator, participant, visitor) i me; dwuklik – rozmowa prywatna",
+      "markers": {
+        "nick": "pseudonim",
+        "jid": "identyfikator (gdy pokój go ujawnia)",
+        "role": "rola: moderator, participant, visitor",
+        "role-name": "nazwa roli po polsku",
+        "affiliation-name": "przynależność po polsku",
+        "state": "stan: available, chatty, away, extended_away, busy, unavailable",
+        "status-text": "opis jako zwykły tekst"
+      },
+      "slots": {
+        "state-icon": "ikona stanu (span.status-dot)"
+      },
+      "actions": {
+        "open": "kliknięcie otwiera rozmowę prywatną",
+        "menu": "kliknięcie otwiera menu uczestnika"
+      },
+      "required": [
+        "nick"
+      ]
+    },
+    "toast": {
+      "window": "popup",
+      "description": "dymek powiadomienia (wzór: frmInfoAlert); program dokłada klasę toast-body; kliknięcie w dymek otwiera rozmowę",
+      "markers": {
+        "title": "tytuł (nadawca)",
+        "text": "treść jako zwykły tekst"
+      },
+      "slots": {
+        "state-icon": "ikona (span.status-dot)",
+        "close": "przycisk zamykania (#popup-close)"
+      },
+      "required": [
+        "title",
+        "text",
+        "close"
       ]
     }
   }

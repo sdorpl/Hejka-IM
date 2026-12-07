@@ -164,6 +164,7 @@ button { font: inherit; color: inherit; }
 
 .state-button { padding: 0; cursor: pointer; position: relative; }
 .state-button .status-dot { position: absolute; right: -3px; bottom: -3px; width: 12px; height: 12px; }
+.me-body { display: contents; }
 .me-text { min-width: 0; flex: 1; }
 .me-state { color: var(--hk-muted); }
 .me-account { display: block; max-width: 100%; padding: 0; border: 0; background: none; text-align: left; }

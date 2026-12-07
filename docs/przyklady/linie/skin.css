@@ -119,3 +119,10 @@
 .nick-22 .msg-who { color: #ad1457; }
 .nick-23 .msg-who { color: #2e7d32; }
 .nick-24 .msg-who { color: #4e342e; }
+
+/* Karta konta ze szablonu (szablony/konto.html): tekst z lewej, przycisk stanu z prawej. */
+.sk-konto { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; }
+.sk-konto-tekst { flex: 1; min-width: 0; }
+.sk-kropka { color: var(--hk-dim); }
+.sk-konto-opis { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.sk-konto-opis .me-account { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

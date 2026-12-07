@@ -36,10 +36,11 @@ table.results tr.picked td { background: var(--hk-bg); }
 /* Dymek powiadomienia */
 body.toast { margin: 0; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; cursor: pointer;
   border: 1px solid var(--hk-card-border); background: var(--hk-card); height: 100vh; box-sizing: border-box; overflow: hidden; }
+.toast-body { display: contents; }
 .toast-head { display: flex; align-items: center; gap: 6px; }
 .toast-head b { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .toast-head button { border: 0; background: none; color: var(--hk-muted); cursor: pointer; font-size: 14px; }
-#popup-text { color: var(--hk-muted); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.toast-text { color: var(--hk-muted); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
 
 /* Import / Eksport kontaktów i Lista zadań */
 .tabs { display: flex; gap: 2px; }

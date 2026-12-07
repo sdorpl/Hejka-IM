@@ -5,7 +5,7 @@
   "name": "Linie",
   "version": "1.0",
   "author": "Hejka IM",
-  "description": "Przykład skórki z szablonami HTML: jasne okna, menu i widoki w jednym pasku, szukajka nad listą, grupy jako linie, zaznaczony kontakt z identyfikatorem, rozmowa w dymkach z zakładkami u góry i kolorami pseudonimów w pokojach.",
+  "description": "Przykład skórki z szablonami HTML: jasne okna, menu i widoki w jednym pasku, szukajka nad listą, karta konta w dwóch liniach, grupy jako linie, zaznaczony kontakt z identyfikatorem, rozmowa w dymkach z zakładkami u góry i kolorami pseudonimów w pokojach.",
   "license": "MIT",
   "skin": {
     "contract": 1,
@@ -38,6 +38,7 @@
     "stylesheet": "skin.css",
     "templates": {
       "list-body": "szablony/lista.html",
+      "account": "szablony/konto.html",
       "group": "szablony/grupa.html",
       "contact": "szablony/kontakt.html",
       "contact-selected": "szablony/kontakt-zaznaczony.html",

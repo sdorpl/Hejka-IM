@@ -265,6 +265,8 @@ const Hejka = (() => {
       skinReadyResolve();
       return;
     }
+    // Błędy skórki (szablon uszkodzony na dysku – zastąpiony wbudowanym) – komunikat w oknie listy.
+    if (html.dataset.hkWindow === "list") for (const p of style.problems || []) notice(p);
     tpl.skin = style.templates || {};
     tpl.builtin = style.builtin_templates || {};
     const system = style.system === true;

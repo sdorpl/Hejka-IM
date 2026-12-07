@@ -286,7 +286,7 @@ skórki: zmienne, CSS i – od decyzji 2026-12-07 – szablony HTML (bez skrypt�
 z dekompilacji), przeniesiony według zasad repo. Kolejność według zależności; każdy punkt = walidacja nowego pola
 w `hejka-theme`, test, opis w `docs/DODATKI.md`, zrzut okna.
 
-- ◐ **Kontrakt skórek**: `<html data-hk-window>` we wszystkich oknach (klasy `body` – aliasy do końca wersji 1),
+- ✅ **Kontrakt skórek**: `<html data-hk-window>` we wszystkich oknach (klasy `body` – aliasy do końca wersji 1),
   spis części, stanów i zmiennych `app/ui/skin-contract.json` → rozdział `DODATKI.md`, `skin.contract`
   w `addon.json` (brak = 1, wyższa – odmowa), test „skórka wbudowana używa tylko kontraktu”, test okna „części
   kontraktu istnieją”, ostrzeżenie instalatora o częściach spoza kontraktu. Pierwszy, bo reszta dokłada do
@@ -297,8 +297,10 @@ w `hejka-theme`, test, opis w `docs/DODATKI.md`, zrzut okna.
     ✅ test „skórki przykładowe używają tylko kontraktu” (selektory arkusza bez deklaracji, `@`-warunków
     i `[…]`; martwa reguła `.msg-info` usunięta ze skórki wbudowanej), test „każda zmienna arkuszy programu jest
     w kontrakcie” i „`DODATKI.md` wymienia cały kontrakt”; ✅ ostrzeżenie instalatora o częściach spoza kontraktu
-    (`AddonInfo.warnings`; przestrzeń skórki `sk-…` bez ostrzeżenia). ☐ Test okna „części kontraktu istnieją”
-    (zbierane z DOM w `tools/screenshots.sh`).
+    (`AddonInfo.warnings`; przestrzeń skórki `sk-…` bez ostrzeżenia). ✅ Test „części kontraktu istnieją”
+    (`contract_parts_exist_in_window_sources`): każda część okna jest w jego HTML, wczytywanych skryptach albo
+    szablonach wbudowanych. Odstępstwo od projektu – w źródłach, nie z DOM w `tools/screenshots.sh`: wiele
+    części powstaje dopiero z danymi (menu, dymki, pusta grupa), DOM dawałby fałszywe braki.
 - ◐ **Szablony HTML** (decyzja użytkownika 2026-12-07 – zmienia ✖ z 2026-12-06; wzór: szablony kompozycji AQQ 3.0
   – lista 8 plików, rozmowa 17 – ze znacznikami podstawianymi przez program; ANALIZA AQQ-RS § „Kompozycje:
   podstawianie znaczników”; kod: AQQ-RS `crates/aqq-theme/src/template.rs` – podstawianie, `messages.rs` – wybór
@@ -343,8 +345,12 @@ w `hejka-theme`, test, opis w `docs/DODATKI.md`, zrzut okna.
     pojemniki `#top` / `#bottom` ukryte), `.skeleton`, `[data-hk-skeleton]`; błąd – układ programu i komunikat.
     ✅ Skórka przykładowa `docs/przyklady/linie/` (11 szablonów) w `tests/examples.rs` i w `tools/screenshots.sh`
     (zrzuty 85–87). ✅ Rozdział kontraktu w `DODATKI.md` generowany z JSON (`tools/skin-contract-doc.py`).
-    ☐ Fragmenty: karta konta, dymek powiadomienia, podpowiedź, wiersz pokoju w „Czatach”, uczestnik pokoju.
-    ☐ Test okna po uszkodzeniu szablonu na dysku. ☐ Android – zrzut na emulatorze (kod wspólny).
+    ✅ Fragmenty (2026-12-07): karta konta `account` (elementy karty to miejsca programu – przenoszone, nie
+    kopiowane), podpowiedź `tooltip`, wiersz pokoju w „Czatach” `room`, uczestnik pokoju `occupant`, dymek
+    powiadomienia `toast` (okno `popup`); skórka `linie` dostała kartę konta w dwóch liniach. ✅ Test okna po
+    uszkodzeniu szablonu na dysku (zrzut 95: szablon wbudowany, skórka zostaje, komunikat w oknie listy –
+    błędy skórki idą teraz w odpowiedzi `skin_style`, bo zdarzenie przy starcie okna przepadało).
+    ☐ Android – zrzut na emulatorze (kod wspólny; wymaga budowy APK – poza trybem pracy bez pakietów).
 - ✅ **Podgląd** w Ustawienia → Skórki: `skin.preview` (lista / rozmowa) z przełącznikiem. Wzór: AQQ-RS
   `app/src/settings.rs`, `app/ui/settings.js` (`th-preview`).
   - Stan (2026-12-07, prośba użytkownika „widok zrzutów ekranu kompozycji jak w AQQ”): ✅ `skin.preview`

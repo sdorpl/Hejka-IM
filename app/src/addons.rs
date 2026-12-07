@@ -347,6 +347,8 @@ pub struct WindowStyle {
     main_style: MainStyle,
     /// Kolorystyka z ustawień (okno „Dostosuj wygląd”); działa, gdy `recolor` skórki pozwala.
     colors: SkinColors,
+    /// Błędy skórki (uszkodzona albo z uszkodzonym szablonem) – komunikaty w oknie listy.
+    problems: Vec<String>,
 }
 
 /// Styl okna głównego dla platformy: na komputerze według ustawienia („według platformy” – Normalny),
@@ -371,23 +373,24 @@ pub fn skin_style(app: AppHandle) -> WindowStyle {
     let fluent_support = crate::platform::fluent_support();
     let fluent = crate::platform::effective_fluent(&settings.appearance, fluent_support);
     let system = settings.appearance.system;
+    // Problemy skórki idą w odpowiedzi (okno listy pokazuje je jako komunikaty): zdarzenie wysłane
+    // przy starcie przepadłoby, bo okno pyta o skórkę, zanim zacznie słuchać komunikatów.
+    let mut problems = Vec::new();
     let style = if system {
         Style::default()
     } else {
         let id = settings.skin;
         match app.state::<Addons>().lib.skin(&id) {
             Ok(s) => {
-                for e in &s.template_errors {
-                    let _ = app.emit_to(
-                        "main",
-                        "notice",
-                        format!("Skórka „{id}”: {e} – użyto szablonu wbudowanego"),
-                    );
-                }
+                problems.extend(
+                    s.template_errors
+                        .iter()
+                        .map(|e| format!("Skórka „{id}”: {e} – użyto szablonu wbudowanego")),
+                );
                 s
             }
             Err(e) => {
-                let _ = app.emit_to("main", "notice", format!("Skórka „{id}”: {e}"));
+                problems.push(format!("Skórka „{id}”: {e}"));
                 Style::default()
             }
         }
@@ -406,6 +409,7 @@ pub fn skin_style(app: AppHandle) -> WindowStyle {
         builtin_templates: hejka_theme::template::builtin(),
         main_style: effective_main_style(settings.appearance.main_style),
         colors,
+        problems,
     }
 }
 
