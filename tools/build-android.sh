@@ -1,0 +1,158 @@
+#!/bin/sh
+# Budowa pakietu APK (albo AAB) dla Androida – Tauri 2 mobile.
+# Narzędzia, podpis wydania i ograniczenia: packaging/android/README.md.
+#
+# Wymagania (szukane też w domyślnych miejscach z README):
+#   - cargo-tauri 2 (`cargo tauri`)
+#   - JDK 17 lub 21 (JAVA_HOME albo ~/.local/jdk/jdk-21*)
+#   - Android SDK + NDK (ANDROID_HOME / NDK_HOME albo ~/Android/Sdk)
+#
+# Użycie:
+#   tools/build-android.sh                    # release, podpisany, jeśli jest klucz
+#   tools/build-android.sh --debug            # wydanie debugowe (klucz debug Gradle)
+#   tools/build-android.sh --aab              # AAB dla Google Play zamiast APK (release)
+#   tools/build-android.sh --target aarch64   # tylko wybrane architektury (można powtarzać;
+#                                             # aarch64, armv7, x86_64, i686; domyślnie trzy pierwsze)
+#   tools/build-android.sh --init-only        # tylko przygotuj app/gen/android
+#   tools/build-android.sh --reinit           # usuń app/gen/android i wygeneruj od nowa
+# Na podstawie AQQ-RS (tools/build-android.sh), MIT.
+set -eu
+
+cd "$(dirname "$0")/.."
+root="$(pwd)"
+mode="release" format="apk" init_only=0 reinit=0 targets=""
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --debug) mode="debug" ;;
+        --release) mode="release" ;;
+        --aab) format="aab" ;;
+        --init-only) init_only=1 ;;
+        --reinit) reinit=1 ;;
+        --target) shift; targets="$targets ${1:?brak nazwy architektury}" ;;
+        -h | --help) sed -n '2,18p' "$0"; exit 0 ;;
+        *) echo "Nieznana opcja: $1" >&2; exit 2 ;;
+    esac
+    shift
+done
+[ -n "$targets" ] || targets="aarch64 armv7 x86_64"
+if [ "$format" = "aab" ] && [ "$mode" = "debug" ]; then
+    echo "AAB tylko w wydaniu release (Google Play) – bez --debug" >&2
+    exit 2
+fi
+
+step() { printf '\n== %s\n' "$1"; }
+need() { command -v "$1" >/dev/null || { echo "Brak programu: $1 ($2)" >&2; exit 1; }; }
+
+step "1. Wymagania"
+need cargo "https://rustup.rs"
+need rustup "https://rustup.rs"
+cargo tauri --version >/dev/null 2>&1 || {
+    echo "Brak cargo-tauri (cargo install tauri-cli --version '^2' --locked)" >&2
+    exit 1
+}
+if [ -z "${JAVA_HOME:-}" ]; then
+    jdk="$(ls -1d "$HOME"/.local/jdk/jdk-21* "$HOME"/.local/jdk/jdk-17* 2>/dev/null | sort -V | tail -1 || true)"
+    [ -n "$jdk" ] && export JAVA_HOME="$jdk"
+fi
+[ -n "${JAVA_HOME:-}" ] && export PATH="$JAVA_HOME/bin:$PATH"
+need java "JDK 21 w ~/.local/jdk – packaging/android/README.md"
+if [ -z "${ANDROID_HOME:-}" ] && [ -d "$HOME/Android/Sdk" ]; then
+    export ANDROID_HOME="$HOME/Android/Sdk"
+fi
+[ -n "${ANDROID_HOME:-}" ] && [ -d "$ANDROID_HOME" ] || {
+    echo "Brak ANDROID_HOME (np. $HOME/Android/Sdk – packaging/android/README.md)" >&2
+    exit 1
+}
+if [ -z "${NDK_HOME:-}" ]; then
+    ndk="$(ls -1d "$ANDROID_HOME"/ndk/* 2>/dev/null | sort -V | tail -1 || true)"
+    [ -n "$ndk" ] && export NDK_HOME="$ndk"
+fi
+[ -n "${NDK_HOME:-}" ] && [ -d "$NDK_HOME" ] || {
+    echo "Brak NDK w $ANDROID_HOME/ndk – zainstaluj Android NDK" >&2
+    exit 1
+}
+echo "JAVA_HOME=$JAVA_HOME ANDROID_HOME=$ANDROID_HOME NDK_HOME=$NDK_HOME"
+
+step "2. Cele kompilacji Rusta"
+for t in $targets; do
+    case "$t" in
+        aarch64) rt=aarch64-linux-android ;;
+        armv7) rt=armv7-linux-androideabi ;;
+        x86_64) rt=x86_64-linux-android ;;
+        i686) rt=i686-linux-android ;;
+        *) echo "Nieznana architektura: $t" >&2; exit 2 ;;
+    esac
+    rustup target list --installed | grep -qx "$rt" || rustup target add "$rt"
+done
+
+step "3. Projekt Android (app/gen/android)"
+cd "$root/app"
+gen="gen/android"
+[ "$reinit" = 1 ] && rm -rf "$gen"
+[ -d "$gen" ] || cargo tauri android init --ci
+
+# Uprawnienia: sieć (XMPP) i powiadomienia o wiadomościach (Android 13+; zgodę pobiera
+# tauri-plugin-notification). Usługa połączenia w tle – etap „Android” w docs/PLAN.md.
+manifest="$gen/app/src/main/AndroidManifest.xml"
+for p in ACCESS_NETWORK_STATE POST_NOTIFICATIONS; do
+    if ! grep -q "android.permission.$p" "$manifest"; then
+        sed -i "s|^\( *\)<uses-permission android:name=\"android.permission.INTERNET\" />|&\n\1<uses-permission android:name=\"android.permission.$p\" />|" "$manifest"
+    fi
+done
+grep -q "android.permission.POST_NOTIFICATIONS" "$manifest" || {
+    echo "Nie udało się dopisać uprawnień do $manifest (zmieniony szablon Tauri?)" >&2
+    exit 1
+}
+
+# Ikona programu (app/icons/android – z app/icons/src/make_icon.py) zamiast domyślnej ikony Tauri.
+cp -rf "$root/app/icons/android/." "$gen/app/src/main/res/"
+
+# Podpis wydania: blok signingConfigs w app/build.gradle.kts (raz).
+gradle_app="$gen/app/build.gradle.kts"
+if ! grep -q "Hejka IM: podpis wydania" "$gradle_app"; then
+    sed -i "/^android {/r $root/packaging/android/signing.gradle.kts.in" "$gradle_app"
+    sed -i 's|^\( *\)getByName("release") {|&\n\1    signingConfigs.getByName("release").takeIf { it.storeFile != null }?.let { signingConfig = it }|' "$gradle_app"
+    grep -q "Hejka IM: podpis wydania" "$gradle_app" || {
+        echo "Nie udało się wstawić podpisu do $gradle_app" >&2
+        exit 1
+    }
+fi
+
+if [ "$init_only" = 1 ]; then
+    echo "Przygotowano projekt Android: $root/app/$gen"
+    exit 0
+fi
+
+step "4. Budowa $(echo "$format" | tr a-z A-Z) ($mode:$targets)"
+set --
+for t in $targets; do set -- "$@" --target "$t"; done
+[ "$mode" = "debug" ] && set -- "$@" --debug
+# versionCode liczy Tauri z wersji w tauri.conf.json: 1000000 × major + 1000 × minor + patch.
+cargo tauri android build "--$format" "$@"
+
+version="$(sed -n 's/^version = "\(.*\)"/\1/p' "$root/Cargo.toml" | head -1)"
+dist="$root/target/dist"
+mkdir -p "$dist"
+
+if [ "$format" = "aab" ]; then
+    found="$(find "$gen/app/build/outputs/bundle" -type f -name '*.aab' -path '*elease*' | sort | head -1 || true)"
+    [ -n "$found" ] || { echo "Nie znaleziono pliku AAB w $gen/app/build/outputs/bundle" >&2; exit 1; }
+    out="$dist/hejka-im_${version}_android_release.aab"
+    cp -f "$found" "$out"
+    echo "Gotowy pakiet AAB: $out"
+    exit 0
+fi
+
+found="$(find "$gen/app/build/outputs/apk" -type f -path "*/$mode/*.apk" | sort | head -1 || true)"
+[ -n "$found" ] || { echo "Nie znaleziono pliku APK ($mode) w $gen/app/build/outputs/apk" >&2; exit 1; }
+case "$found" in
+    *-unsigned.apk) suffix="_unsigned"; echo "Uwaga: APK bez podpisu – brak klucza wydania (packaging/android/README.md)" >&2 ;;
+    *) suffix="" ;;
+esac
+out="$dist/hejka-im_${version}_android_${mode}${suffix}.apk"
+cp -f "$found" "$out"
+if [ "$mode" = "release" ] && [ -z "$suffix" ]; then
+    cp -f "$found" "$root/Hejka-IM_${version}_android.apk"
+fi
+echo "Gotowy pakiet APK: $out"

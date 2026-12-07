@@ -128,7 +128,7 @@ kodowania; w pakiecie VizRS Gemini kodu nie pisze).
 <!-- tylko-claude -->
 ## Budowa i uruchamianie
 
-Stan narzędzi – `docs/PLAN.md` etap 0 (`build-linux.sh` i `build-android.sh` jeszcze nie istnieją).
+Stan narzędzi – `docs/PLAN.md` etap 0; Android – `packaging/android/README.md`.
 
 ```bash
 cargo build --release -p hejka-app           # target/release/hejka-im

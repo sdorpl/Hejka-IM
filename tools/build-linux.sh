@@ -1,0 +1,138 @@
+#!/bin/sh
+# Cały proces dla Linuksa od źródeł do działającego programu:
+#   1. wymagania systemu,
+#   2. bramka jakości (fmt, clippy, testy, AGENTS.md),
+#   3. budowa wydania (program i serwer testowy do testu okna),
+#   4. pakiety w target/dist/: hejka-im_<wersja>_amd64.deb, hejka-im-<wersja>-linux-x86_64.tar.gz
+#      i Hejka-IM_<wersja>_amd64.AppImage (pakowacz Tauri + linuxdeploy; kopia w katalogu głównym),
+#   5. test okna ze zrzutami (Xvfb, osobny katalog danych) – target/screenshots/,
+#   6. (--install) instalacja dla bieżącego użytkownika w ~/.local (bez sudo).
+#
+# Użycie: tools/build-linux.sh [--install] [--skip-gate] [--skip-test] [--no-appimage]
+# Na podstawie AQQ-RS (tools/build-linux.sh), MIT.
+set -eu
+
+cd "$(dirname "$0")/.."
+root="$(pwd)"
+install=0 gate=1 test=1 appimage=1
+for a in "$@"; do
+    case "$a" in
+        --install) install=1 ;;
+        --skip-gate) gate=0 ;;
+        --skip-test) test=0 ;;
+        --no-appimage) appimage=0 ;;
+        -h | --help) sed -n '2,12p' "$0"; exit 0 ;;
+        *) echo "Nieznana opcja: $a" >&2; exit 2 ;;
+    esac
+done
+
+step() { printf '\n== %s\n' "$1"; }
+need() { command -v "$1" >/dev/null || { echo "Brak programu: $1 ($2)" >&2; exit 1; }; }
+
+step "1. Wymagania"
+need cargo "https://rustup.rs"
+need pkg-config "apt install pkg-config"
+need dpkg-deb "apt install dpkg"
+pkg-config --exists webkit2gtk-4.1 libsoup-3.0 javascriptcoregtk-4.1 || {
+    echo "Brak bibliotek WebKitGTK – apt install libwebkit2gtk-4.1-dev libsoup-3.0-dev librsvg2-dev" >&2
+    exit 1
+}
+version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+conf_version="$(sed -n 's/^ *"version": "\(.*\)",/\1/p' app/tauri.conf.json | head -1)"
+[ "$version" = "$conf_version" ] || {
+    echo "Wersja w Cargo.toml ($version) różni się od app/tauri.conf.json ($conf_version)" >&2
+    exit 1
+}
+echo "Hejka IM $version, $(cargo --version)"
+
+if [ "$gate" = 1 ]; then
+    step "2. Bramka jakości"
+    cargo fmt --check
+    tools/sync-agents.sh --check
+    cargo clippy --all-targets -q -- -D warnings
+    cargo test -q 2>&1 | grep -E '^test result' |
+        awk '{ok += $4; bad += $6} END {print "testy: " ok " ok, " bad " błędów"; exit (bad > 0 || ok == 0)}'
+fi
+
+step "3. Budowa wydania"
+cargo build --release -q -p hejka-app
+cargo build --release -q -p hejka-xmpp --features testserver --bin hejka-xmpp-testserver
+bin="$root/target/release/hejka-im"
+ls -la "$bin"
+
+step "4. Pakiety"
+dist="$root/target/dist"
+pkg="$dist/hejka-im_${version}_amd64"
+rm -rf "$pkg" && mkdir -p "$pkg/DEBIAN" "$pkg/usr/bin" "$pkg/usr/share/applications" \
+    "$pkg/usr/share/icons/hicolor/512x512/apps" "$pkg/usr/share/icons/hicolor/128x128/apps" \
+    "$pkg/usr/share/icons/hicolor/32x32/apps" "$pkg/usr/share/doc/hejka-im"
+install -m 755 "$bin" "$pkg/usr/bin/hejka-im"
+install -m 644 packaging/linux/hejka-im.desktop "$pkg/usr/share/applications/hejka-im.desktop"
+install -m 644 app/icons/icon.png "$pkg/usr/share/icons/hicolor/512x512/apps/hejka-im.png"
+install -m 644 app/icons/128x128.png "$pkg/usr/share/icons/hicolor/128x128/apps/hejka-im.png"
+install -m 644 app/icons/32x32.png "$pkg/usr/share/icons/hicolor/32x32/apps/hejka-im.png"
+install -m 644 LICENSE "$pkg/usr/share/doc/hejka-im/copyright"
+size="$(du -sk "$pkg/usr" | cut -f1)"
+cat >"$pkg/DEBIAN/control" <<EOF
+Package: hejka-im
+Version: $version
+Section: net
+Priority: optional
+Architecture: amd64
+Installed-Size: $size
+Depends: libwebkit2gtk-4.1-0, libgtk-3-0 | libgtk-3-0t64
+Recommends: libayatana-appindicator3-1
+Suggests: xdg-utils
+Maintainer: sdorpl
+Description: Komunikator internetowy XMPP/Jabber
+ Hejka IM to komunikator wzorowany na zachowaniu klasycznych polskich
+ komunikatorów: lista kontaktów, rozmowy, pokoje rozmów, archiwum,
+ wiele kont naraz, skórki i dodatki (paczki .hjk).
+EOF
+command -v desktop-file-validate >/dev/null && desktop-file-validate packaging/linux/hejka-im.desktop
+dpkg-deb --root-owner-group --build "$pkg" >/dev/null
+tar -C "$pkg/usr" -czf "$dist/hejka-im-$version-linux-x86_64.tar.gz" bin share
+ls -la "$dist"/*.deb "$dist"/*.tar.gz
+
+if [ "$appimage" = 1 ]; then
+    # AppImage przez pakowacz Tauri (bundle w tauri.conf.json jest wyłączony – włączamy go tylko tutaj).
+    # linuxdeploy pobiera Tauri przy pierwszym użyciu do ~/.cache/tauri.
+    if cargo tauri --version >/dev/null 2>&1; then
+        (cd app && NO_STRIP=true cargo tauri build --bundles appimage \
+            --config '{"bundle":{"active":true,"targets":["appimage"],"category":"SocialNetworking"}}') \
+            >"$dist/appimage-build.log" 2>&1 || {
+            echo "BŁĄD: budowa AppImage – zob. $dist/appimage-build.log" >&2
+            tail -20 "$dist/appimage-build.log" >&2
+            exit 1
+        }
+        img="$(ls -t target/release/bundle/appimage/*.AppImage | head -1)"
+        name="Hejka-IM_${version}_amd64.AppImage"
+        install -m 755 "$img" "$dist/$name"
+        install -m 755 "$img" "$root/$name"
+        ls -la "$dist/$name"
+    else
+        echo "Pomijam AppImage: brak cargo-tauri (cargo install tauri-cli --version \"^2\" --locked)" >&2
+    fi
+fi
+
+if [ "$test" = 1 ]; then
+    step "5. Test okna i zrzuty ekranu"
+    if command -v xvfb-run >/dev/null && command -v import >/dev/null; then
+        tools/screenshots.sh "$bin"
+    else
+        echo "(brak xvfb-run lub ImageMagick – pomijam test okna)"
+    fi
+fi
+
+if [ "$install" = 1 ]; then
+    step "6. Instalacja dla użytkownika (~/.local)"
+    prefix="$HOME/.local"
+    install -D -m 755 "$bin" "$prefix/bin/hejka-im"
+    install -D -m 644 packaging/linux/hejka-im.desktop "$prefix/share/applications/hejka-im.desktop"
+    install -D -m 644 app/icons/icon.png "$prefix/share/icons/hicolor/512x512/apps/hejka-im.png"
+    command -v update-desktop-database >/dev/null && update-desktop-database "$prefix/share/applications" 2>/dev/null || true
+    echo "Zainstalowano: $prefix/bin/hejka-im (menu: Hejka IM)"
+    echo "Usunięcie: rm $prefix/bin/hejka-im $prefix/share/applications/hejka-im.desktop $prefix/share/icons/hicolor/512x512/apps/hejka-im.png"
+fi
+
+printf '\nGotowe. Uruchomienie: %s\n' "$bin"

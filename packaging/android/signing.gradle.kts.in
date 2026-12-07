@@ -1,0 +1,24 @@
+    // Hejka IM: podpis wydania (wstawia tools/build-android.sh, plik źródłowy:
+    // packaging/android/signing.gradle.kts.in; na podstawie AQQ-RS, MIT). Dane klucza – poza repo:
+    // plik właściwości (storeFile, storePassword, keyAlias, keyPassword) wskazany
+    // przez HEJKA_ANDROID_KEYSTORE_PROPERTIES, albo gen/android/keystore.properties,
+    // albo ~/.android/hejka-im-release.properties; każde pole można nadpisać
+    // zmiennymi HEJKA_ANDROID_KEYSTORE, HEJKA_ANDROID_KEYSTORE_PASSWORD,
+    // HEJKA_ANDROID_KEY_ALIAS, HEJKA_ANDROID_KEY_PASSWORD.
+    signingConfigs {
+        create("release") {
+            val releaseKeys = Properties().apply {
+                val f = listOfNotNull(
+                    System.getenv("HEJKA_ANDROID_KEYSTORE_PROPERTIES")?.let { file(it) },
+                    rootProject.file("keystore.properties"),
+                    file(System.getProperty("user.home") + "/.android/hejka-im-release.properties"),
+                ).firstOrNull { it.exists() }
+                f?.inputStream()?.use { load(it) }
+            }
+            fun keyValue(key: String, env: String): String? = System.getenv(env) ?: releaseKeys.getProperty(key)
+            keyValue("storeFile", "HEJKA_ANDROID_KEYSTORE")?.let { storeFile = file(it) }
+            storePassword = keyValue("storePassword", "HEJKA_ANDROID_KEYSTORE_PASSWORD")
+            keyAlias = keyValue("keyAlias", "HEJKA_ANDROID_KEY_ALIAS")
+            keyPassword = keyValue("keyPassword", "HEJKA_ANDROID_KEY_PASSWORD") ?: storePassword
+        }
+    }

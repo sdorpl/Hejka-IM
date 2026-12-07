@@ -408,12 +408,11 @@ pub(crate) fn open_chat_window(app: &AppHandle, focus: bool) {
         }
         return;
     }
-    let built = WebviewWindowBuilder::new(app, "chat", WebviewUrl::App("chat.html".into()))
+    let b = WebviewWindowBuilder::new(app, "chat", WebviewUrl::App("chat.html".into()))
         .title("Rozmowa")
         .inner_size(460.0, 336.0)
-        .min_inner_size(300.0, 200.0)
-        .focused(focus)
-        .build();
+        .min_inner_size(300.0, 200.0);
+    let built = crate::platform::focused(b, focus).build();
     if let Err(e) = built {
         let _ = app.emit("notice", format!("Nie można otworzyć okna rozmów: {e}"));
     }

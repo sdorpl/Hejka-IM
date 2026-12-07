@@ -35,7 +35,7 @@ Oznaczenia: ✅ jest, ◐ częściowo, ☐ do zrobienia, ✖ pomijamy (powód w 
   pierwszym wydaniem trzeba je zastąpić własnymi albo wolnymi (np. zestaw ikon na zgodnej licencji).
 - ☐ Gadu-Gadu: wersja protokołu (GG 11 / nowy protokół) i źródła opisu, decyzja przed etapem 9.
 
-## Etap 0 – fundament ◐
+## Etap 0 – fundament ✅
 
 - ✅ Workspace Cargo: `app` (`hejka-app`, Tauri 2, program `hejka-im`), `crates/hejka-core`, `crates/hejka-xmpp`.
   `hejka-theme` powstanie razem z pierwszym kodem, który go potrzebuje (etap 5).
@@ -63,7 +63,15 @@ Oznaczenia: ✅ jest, ◐ częściowo, ☐ do zrobienia, ✖ pomijamy (powód w 
   zasobu, lista, obecność, wiadomości, `inject` do testów granicy danych. Testy integracyjne
   `crates/hejka-xmpp/tests/session.rs`.
 - ✅ Połączenie w aplikacji (komendy, stan konta w oknie) – zrobione w etapie 1.
-- ☐ `tools/build-linux.sh` (bramka, wydanie, pakiety, test okna) i budowa na Androida.
+- ✅ `tools/build-linux.sh` (na podstawie AQQ-RS): wymagania, zgodność wersji `Cargo.toml` i `tauri.conf.json`,
+  bramka, wydanie, pakiety w `target/dist/` (`.deb`, `.tar.gz` z `bin`/`share`, AppImage przez pakowacz Tauri),
+  test okna, `--install` do `~/.local`. Wpis menu `packaging/linux/hejka-im.desktop` (bez przejmowania adresów
+  `xmpp:` – to robi Ustawienia → Powiązania).
+- ✅ `tools/build-android.sh` (APK/AAB, debug/release, wybór architektur, podpis wydania spoza repo):
+  `app/gen/android` generowany i poprawiany przez skrypt (uprawnienia `ACCESS_NETWORK_STATE`,
+  `POST_NOTIFICATIONS`, ikona z `app/icons/android`). `app/src/platform.rs` – wywołania okien tylko dla komputerów
+  i urzędy certyfikacji Androida dla TLS. Sprawdzone 2026-12-07 na emulatorze (Android 16, x86_64): program
+  startuje z listą kontaktów i oknem nowego konta. Opis: `packaging/android/README.md`.
 
 ## Etap 1 – rdzeń: lista kontaktów, rozmowa, stany ✅
 
@@ -308,7 +316,9 @@ Rozmowy głosowe i wideo (Jingle), Centrum Powiadomień (RSS/IMAP).
 ## Android ☐
 
 Od etapu 0 jeden kod: różnice okien w `app/src/platform.rs`, widoki w jednym WebView, usługa pierwszoplanowa dla
-połączenia w tle, powiadomienia. Wnioski z AQQ-RS w `../AQQ-RS/docs/PLAN.md` § Android i
+połączenia w tle, powiadomienia. Budowa APK działa od etapu 0; do zrobienia: okna programu jako widoki w jednym
+WebView, usługa połączenia w tle, odstęp od paska stanu systemu (Android 15+ rysuje program pod nim – menu
+zachodzi na pasek), eksport do dostawców treści. Wnioski z AQQ-RS w `../AQQ-RS/docs/PLAN.md` § Android i
 `../AQQ-RS/packaging/android/README.md`.
 
 ## Pomijane ✖

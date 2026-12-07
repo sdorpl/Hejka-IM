@@ -901,8 +901,8 @@ pub fn popup(app: &AppHandle, title: &str, text: &str, chat: Option<(u32, String
         let mut b = WebviewWindowBuilder::new(&app, "popup", WebviewUrl::App("popup.html".into()))
             .title("Powiadomienie")
             .inner_size(POPUP.0, POPUP.1)
-            .resizable(false)
-            .focused(false);
+            .resizable(false);
+        b = crate::platform::focused(b, false);
         #[cfg(desktop)]
         {
             b = b.decorations(false).always_on_top(true).skip_taskbar(true);

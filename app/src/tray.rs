@@ -3,6 +3,8 @@
 //! chowa okno listy. Zamknięcie okna listy chowa je do zasobnika, gdy tak ustawiono
 //! (Ustawienia → Ogólne). Brak zasobnika (np. pulpit bez obsługi ikon) – program działa jak
 //! bez niego.
+// Na Androidzie zasobnika nie ma – zostają tylko `create`/`refresh`/`hide_on_close`/`quit` bez działania.
+#![cfg_attr(mobile, allow(dead_code))]
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -121,9 +123,7 @@ fn menu_event(app: &AppHandle, id: &str) {
 
 fn show(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
-        let _ = w.show();
-        let _ = w.unminimize();
-        let _ = w.set_focus();
+        crate::platform::bring_to_front(&w);
     }
 }
 
@@ -145,9 +145,12 @@ pub fn refresh(app: &AppHandle) {
         return;
     }
     let own = app.state::<Net>().model().combined_own();
+    #[cfg(desktop)]
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
         let _ = tray.set_tooltip(Some(format!("Hejka IM – {}", state_name(own))));
     }
+    #[cfg(mobile)]
+    let _ = own;
 }
 
 /// Czy zamknięcie okna listy ma je schować do zasobnika (zamiast kończyć program).

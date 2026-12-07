@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Hejka IM
+GenericName=Komunikator
+Comment=Komunikator internetowy (XMPP/Jabber)
+Exec=hejka-im %U
+Icon=hejka-im
+Terminal=false
+Categories=Network;InstantMessaging;
+Keywords=XMPP;Jabber;komunikator;czat;
+StartupWMClass=hejka-im

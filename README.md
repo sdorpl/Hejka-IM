@@ -18,6 +18,19 @@ cargo test                             # testy rdzenia i aplikacji
 tools/screenshots.sh                   # test okna na Xvfb, zrzuty w target/screenshots/
 ```
 
+Pakiety dla Linuksa – całość od bramki do testu okna:
+
+```bash
+tools/build-linux.sh [--install] [--skip-gate] [--skip-test] [--no-appimage]
+```
+
+Wynik w `target/dist/`: `hejka-im_<wersja>_amd64.deb`, archiwum `hejka-im-<wersja>-linux-x86_64.tar.gz`
+i `Hejka-IM_<wersja>_amd64.AppImage` (AppImage wymaga `tauri-cli`; przy pierwszej budowie pakowacz pobiera
+`linuxdeploy`). `--install` kopiuje program, wpis menu i ikonę do `~/.local` (bez sudo).
+
+Android (APK, AAB) – `tools/build-android.sh [--debug] [--target aarch64]`; narzędzia, podpis i ograniczenia
+w `packaging/android/README.md`.
+
 Serwer testowy XMPP (bez TLS, tylko 127.0.0.1; domyślnie konta `jan`/`jan` i `ola`/`ola` w domenie
 `hejka.test`):
 
@@ -45,7 +58,8 @@ tools/screenshots.sh target/debug/hejka-im
   komendy (`commands.rs`, `net.rs`); `ui/` – okna w HTML/CSS/JS (lista `index.html`, rozmowy `chat.html`,
   ustawienia `settings.html`, wspólne `common.js` i formularze z serwera `forms.js`; okna usług – `disco`,
   `search`, `register`, `favorites`, certyfikat `cert`, dymek `popup`).
-- `tools`: narzędzia pomocnicze (test okna, synchronizacja `AGENTS.md`, pakowanie dodatku
+- `packaging`: wpis menu dla Linuksa i pliki budowy na Androida.
+- `tools`: budowa pakietów (`build-linux.sh`, `build-android.sh`) i narzędzia pomocnicze (test okna, synchronizacja `AGENTS.md`, pakowanie dodatku
   `pack-addon.py <katalog> <paczka.hjk>`, drugi klient do testu okna `xmpp-peer.py` – tylko serwer testowy).
 
 ## Dane użytkownika

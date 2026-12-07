@@ -8,6 +8,7 @@ mod impexp;
 mod links;
 pub mod model;
 pub mod net;
+mod platform;
 mod rooms;
 mod services;
 pub mod state;
@@ -16,7 +17,7 @@ mod tray;
 use std::path::PathBuf;
 
 use hejka_core::DataDir;
-use tauri::{DragDropEvent, Manager, PhysicalPosition, PhysicalSize, WindowEvent};
+use tauri::{DragDropEvent, Manager, WindowEvent};
 
 use state::AppState;
 
@@ -41,6 +42,8 @@ fn data_dir_path(app: &tauri::App) -> Result<PathBuf, String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    platform::init_process();
+    #[cfg_attr(mobile, allow(unused_mut))]
     let mut builder = tauri::Builder::default();
     // Jeden program na katalog danych: drugie uruchomienie przekazuje argumenty (adres xmpp:, paczka)
     // pierwszemu oknu. Z osobnym katalogiem danych (`HEJKA_DATA_DIR`, testy) – osobny program.
@@ -61,7 +64,6 @@ pub fn run() {
             let state = AppState::load(data);
             app.manage(addons);
             app.manage(auto::Idle::default());
-            let geometry = state.settings().main_window;
             app.manage(state);
             app.manage(net::Net::default());
             app.manage(services::Services::default());
@@ -71,6 +73,8 @@ pub fn run() {
             if let Some(win) = app.get_webview_window("main") {
                 #[cfg(desktop)]
                 {
+                    use tauri::{PhysicalPosition, PhysicalSize};
+                    let geometry = app.state::<AppState>().settings().main_window;
                     let scale = win.scale_factor().unwrap_or(1.0);
                     let size = PhysicalSize::new(
                         (f64::from(geometry.width) * scale).round() as u32,

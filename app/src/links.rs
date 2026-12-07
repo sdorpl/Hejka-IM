@@ -16,7 +16,8 @@ use crate::model::ConnState;
 use crate::net::{Net, lock};
 use crate::state::AppState;
 
-/// Schemat adresów obsługiwany przez program.
+/// Schemat adresów obsługiwany przez program (rejestracja w systemie – Windows, Linux).
+#[cfg(any(target_os = "windows", target_os = "linux"))]
 pub const SCHEME: &str = "xmpp";
 
 #[derive(Default)]
@@ -127,9 +128,7 @@ fn notice(app: &AppHandle, text: String) {
 
 fn show_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
-        let _ = w.show();
-        let _ = w.unminimize();
-        let _ = w.set_focus();
+        crate::platform::bring_to_front(&w);
     }
 }
 
@@ -270,13 +269,15 @@ pub fn associations_set(app: AppHandle, register: bool) -> Result<Associations, 
         }
         .map_err(|e| format!("Nie udało się zmienić powiązania: {e}"))?;
     }
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    {
+        Ok(associations(app))
+    }
     #[cfg(not(any(target_os = "windows", target_os = "linux")))]
     {
-        let _ = register;
-        return Err("Na tym systemie powiązanie ustawia instalator programu".into());
+        let _ = (app, register);
+        Err("Na tym systemie powiązanie ustawia instalator programu".into())
     }
-    #[allow(unreachable_code)]
-    Ok(associations(app))
 }
 
 #[cfg(test)]
