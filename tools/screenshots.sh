@@ -166,7 +166,7 @@ wait_window "Hejka IM"
 click 30 12                      # menu Program
 click 60 111                     # „Zaawansowane” – podmenu
 shot 11-menu-zaawansowane
-click 230 111                    # „Konsola XML”
+click 230 137                    # „Konsola XML” (podmenu pod pozycją – wąskie okno)
 wait_window "Konsola XML"
 $X type "<presence/>"
 $X key ctrl+Return
@@ -224,7 +224,7 @@ wait_window "Hejka IM"
 click 104 12                     # menu Kontakty
 click 130 111                    # „Pokoje rozmów” – podmenu
 shot 18-menu-pokoje
-click 300 111                    # „Dołącz do pokoju…”
+click 200 137                    # „Dołącz do pokoju…”
 wait_window "Dołącz do pokoju"
 click 130 50                     # pole „Nazwa pokoju”
 $X type "ogolny@muc.hejka.test"
@@ -243,7 +243,7 @@ echo "Nowy pokój"
 wait_window "Hejka IM"
 click 104 12
 click 130 111
-click 300 134                    # „Utwórz nowy pokój…”
+click 200 160                    # „Utwórz nowy pokój…”
 wait_window "Utwórz nowy pokój"
 click 130 98                     # „Identyfikator nowego pokoju”
 $X key ctrl+a
@@ -330,7 +330,7 @@ wait_window "Hejka IM"
 click 30 12                      # menu Program
 click 60 111                     # „Zaawansowane”
 shot 32-menu-zaawansowane
-click 230 141                    # „Przeglądarka usług”
+click 230 167                    # „Przeglądarka usług”
 wait_window "Przeglądarka usług"
 sleep 2
 shot 33-przegladarka-uslug
@@ -341,7 +341,7 @@ echo "Transporty"
 wait_window "Hejka IM"
 click 30 12
 click 60 111
-click 230 164                    # „Transporty”
+click 230 190                    # „Transporty”
 wait_window "Transporty"
 sleep 2
 shot 34-transporty

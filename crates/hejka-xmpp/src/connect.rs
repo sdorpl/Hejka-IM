@@ -8,6 +8,7 @@
 use std::borrow::Cow;
 use std::time::Duration;
 
+use futures::FutureExt;
 use futures::future::BoxFuture;
 use sasl::common::Credentials;
 use std::collections::HashSet;
@@ -143,17 +144,24 @@ fn reconnector<C: ServerConnector>(
                 if status.send(Status::Connecting).is_err() {
                     return; // sesja zakończona
                 }
-                let attempt = login(connector.clone(), jid.clone(), password.clone(), timeouts);
+                let attempt = guarded(login(
+                    connector.clone(),
+                    jid.clone(),
+                    password.clone(),
+                    timeouts,
+                ));
                 let reason = match tokio::time::timeout(ATTEMPT_TIMEOUT, attempt).await {
-                    Ok(Ok(conn)) => {
+                    Err(_) => "Serwer nie odpowiedział w wyznaczonym czasie".to_owned(),
+                    Ok(Err(panic)) => panic,
+                    Ok(Ok(Ok(conn))) => {
                         let _ = slot.send(conn);
                         return;
                     }
-                    Ok(Err(XError::Auth(e))) => {
+                    Ok(Ok(Err(XError::Auth(e)))) => {
                         let _ = status.send(Status::AuthFailed(describe_auth(&e)));
                         return; // `slot` porzucony – strumień się kończy
                     }
-                    Ok(Err(e)) => {
+                    Ok(Ok(Err(e))) => {
                         let cert = untrusted.lock().unwrap_or_else(|p| p.into_inner()).take();
                         if let Some(info) = cert {
                             let _ = status.send(Status::Untrusted(Box::new(info)));
@@ -161,7 +169,6 @@ fn reconnector<C: ServerConnector>(
                         }
                         describe(&e)
                     }
-                    Err(_) => "Serwer nie odpowiedział w wyznaczonym czasie".to_owned(),
                 };
                 if slot.is_closed() {
                     return; // strumień zamknięty w czasie próby
@@ -175,6 +182,23 @@ fn reconnector<C: ServerConnector>(
             }
         });
     })
+}
+
+/// Próba połączenia odporna na panikę w bibliotekach (DNS, TLS): panika staje się przyczyną
+/// ponowienia zamiast końca zadania – porzucony `slot` zabiłby cały strumień `tokio-xmpp`
+/// („Backend was unable to handle reconnect request”) bez słowa dla użytkownika.
+async fn guarded<T>(attempt: BoxFuture<'static, T>) -> Result<T, String> {
+    std::panic::AssertUnwindSafe(attempt)
+        .catch_unwind()
+        .await
+        .map_err(|panic| {
+            let what = panic
+                .downcast_ref::<&str>()
+                .map(|s| (*s).to_owned())
+                .or_else(|| panic.downcast_ref::<String>().cloned())
+                .unwrap_or_else(|| "nieznany".to_owned());
+            format!("Błąd wewnętrzny połączenia: {what}")
+        })
 }
 
 /// Połączenie, TLS i logowanie SASL – bez wiązania zasobu (robi je `StanzaStream`).
@@ -230,5 +254,25 @@ fn describe(e: &XError) -> String {
         },
         XError::Disconnected => "Serwer zamknął połączenie".to_owned(),
         other => format!("Błąd połączenia: {other}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn panic_in_attempt_becomes_retry_reason() {
+        let ok: BoxFuture<'static, u8> = Box::pin(async { 7 });
+        assert_eq!(guarded(ok).await, Ok(7));
+        let boom: BoxFuture<'static, u8> =
+            Box::pin(async { panic!("android context was not initialized") });
+        let reason = guarded(boom).await.unwrap_err();
+        assert!(
+            reason.contains("android context was not initialized"),
+            "{reason}"
+        );
+        let owned: BoxFuture<'static, u8> = Box::pin(async { panic!("{}", String::from("x")) });
+        assert!(guarded(owned).await.unwrap_err().ends_with(": x"));
     }
 }

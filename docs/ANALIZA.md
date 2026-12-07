@@ -22,6 +22,9 @@ decyzje własne, okno po oknie. Stan funkcji – `docs/PLAN.md`.
   (↑/↓, Enter, Esc, Backspace przy jednym znaku, F2, Delete na końcu tekstu).
 - **Sortowanie** – klucze: stan i nazwa (sieć – gdy będzie druga sieć, etap 9); kolejność grup z „Dodaj” (z grup
   istniejących) i „Usuń”.
+- **Podmenu paska menu** (Zaawansowane, Pokoje rozmów), które nie mieści się z prawej strony, otwiera się w lewo,
+  a w wąskim oknie listy – przy prawej krawędzi okna pod pozycją nadrzędną, nie na niej (kliknięcie otwierające
+  podmenu nie może wybrać jego pozycji).
 
 ## Okno rozmów (wzór: okno rozmowy `frmSend`)
 
@@ -125,6 +128,8 @@ decyzje własne, okno po oknie. Stan funkcji – `docs/PLAN.md`.
   „Mimo to połącz” ufa odciskowi SHA-256 do końca działania programu, „Dodaj certyfikat do zaufanych” zapisuje go
   w ustawieniach (`network.trusted_certs`, do 100); w obu przypadkach konto łączy się od nowa. Zaufanie dotyczy
   dokładnie tego certyfikatu (odcisk), nie serwera. Listę czyści się w Ustawienia → Bezpieczeństwo.
+- Błąd wewnętrzny biblioteki w czasie próby połączenia (panika, np. w odczycie DNS) jest zwykłą przyczyną
+  ponowienia („Błąd wewnętrzny połączenia: …” w podpowiedzi paska stanu) – nie kończy połączenia konta bez słowa.
 - Proxy (HTTP `CONNECT`, SOCKS 5 z loginem, SOCKS 4a) – jedno dla wszystkich kont, działa od następnego połączenia.
   Hasło proxy jest w `secrets.json` (jak hasła kont), w oknie pole puste znaczy „bez zmian”.
 - Zmiana hasła na serwerze (XEP-0077): Ustawienia → Konta → „Zmień hasło na serwerze…” (dwa pola). Zapamiętane hasło

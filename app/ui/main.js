@@ -771,7 +771,29 @@ document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") closeMen
 document.querySelectorAll(".sub-menu > .has-sub").forEach((b) => b.addEventListener("click", (ev) => {
   ev.stopPropagation();
   b.parentElement.classList.toggle("open");
+  placeSubMenu(b.parentElement);
 }));
+// Podmenu paska menu w granicach okna (wąskie okno listy): w lewo, a gdy i tam brak miejsca – przy
+// prawej krawędzi okna pod pozycją nadrzędną. Nie na niej: pozycja podmenu pod wskaźnikiem albo
+// palcem wykonałaby się tym samym kliknięciem, które otwiera podmenu.
+function placeSubMenu(wrap) {
+  requestAnimationFrame(() => {
+    const sub = wrap.querySelector(":scope > .menu-items.sub");
+    if (!sub) return;
+    sub.style.left = "";
+    sub.style.top = "";
+    const w = wrap.getBoundingClientRect();
+    const r = sub.getBoundingClientRect();
+    if (!r.width || w.right + r.width <= innerWidth) return;
+    if (w.left - r.width >= 0) {
+      sub.style.left = `${-r.width}px`;
+    } else {
+      sub.style.left = `${Math.max(-w.left, innerWidth - r.width - w.left - 2)}px`;
+      sub.style.top = `${w.height}px`;
+    }
+  });
+}
+document.querySelectorAll(".sub-menu").forEach((s) => s.addEventListener("mouseenter", () => placeSubMenu(s)));
 
 /** Ulubione pokoje w podmenu Pokoje rozmów (wejście – okno dołączania z adresem). */
 async function renderFavoriteRooms() {
