@@ -1,0 +1,251 @@
+{
+  "version": 1,
+  "about": "Kontrakt skórek Hejka IM: okna, części, stany i zmienne, których wolno używać w arkuszu skórki, oraz szablony HTML. W obrębie wersji tylko dodajemy; zmiana nazwy albo usunięcie części = nowa wersja. Opis dla autorów – docs/DODATKI.md.",
+  "windows": {
+    "list": {
+      "file": "index.html",
+      "alias": "",
+      "description": "okno główne – lista kontaktów i widok „Czaty”"
+    },
+    "chat": {
+      "file": "chat.html",
+      "alias": "chat-window",
+      "description": "okno rozmów z zakładkami (rozmowy i pokoje)"
+    },
+    "settings": {
+      "file": "settings.html",
+      "alias": "settings-window",
+      "description": "Ustawienia"
+    },
+    "archive": {
+      "file": "archive.html",
+      "alias": "archive-window",
+      "description": "Historia (archiwum rozmów)"
+    },
+    "console": {
+      "file": "console.html",
+      "alias": "console-window",
+      "description": "konsola XML"
+    },
+    "vcard": {
+      "file": "vcard.html",
+      "alias": "vcard-window",
+      "description": "wizytówka"
+    },
+    "addons": {
+      "file": "addons.html",
+      "alias": "addons-window",
+      "description": "Dodatki"
+    },
+    "install": {
+      "file": "addon-install.html",
+      "alias": "install-window",
+      "description": "instalacja dodatku"
+    },
+    "popup": {
+      "file": "popup.html",
+      "alias": "toast",
+      "description": "dymek powiadomienia"
+    },
+    "blocked": {
+      "file": "blocked.html",
+      "alias": "blocked-window",
+      "description": "lista zablokowanych"
+    },
+    "disco": {
+      "file": "disco.html",
+      "alias": "room-window",
+      "description": "przeglądarka usług"
+    },
+    "search": {
+      "file": "search.html",
+      "alias": "room-window",
+      "description": "wyszukiwanie kontaktów"
+    },
+    "cert": {
+      "file": "cert.html",
+      "alias": "room-window",
+      "description": "certyfikat serwera"
+    },
+    "register": {
+      "file": "register.html",
+      "alias": "room-window",
+      "description": "rejestracja w usłudze"
+    },
+    "tasks": {
+      "file": "tasks.html",
+      "alias": "room-window",
+      "description": "zadania (import, eksport)"
+    },
+    "impexp": {
+      "file": "impexp.html",
+      "alias": "room-window",
+      "description": "import i eksport kontaktów"
+    },
+    "favorites": {
+      "file": "favorites.html",
+      "alias": "room-window",
+      "description": "ulubione pokoje"
+    },
+    "room-join": {
+      "file": "room-join.html",
+      "alias": "room-window",
+      "description": "dołącz do pokoju"
+    },
+    "room-create": {
+      "file": "room-create.html",
+      "alias": "room-window",
+      "description": "utwórz pokój"
+    },
+    "room-config": {
+      "file": "room-config.html",
+      "alias": "room-window",
+      "description": "konfiguracja pokoju"
+    }
+  },
+  "parts": {
+    "*": {
+      ".button": "przycisk",
+      ".card": "karta (ramka z tłem)",
+      ".avatar": "awatar albo jego zastępstwo",
+      ".status-dot": "ikona stanu; stan w atrybucie data-status",
+      ".popup": "menu podręczne",
+      ".tooltip": "podpowiedź",
+      ".menu": "menu z paska menu",
+      ".menu-title": "tytuł menu w pasku",
+      ".menu-items": "lista pozycji menu",
+      ".notice": "komunikat w oknie",
+      "#notices": "miejsce komunikatów",
+      ".emoticon": "emotka w tekście",
+      ".link": "odnośnik w tekście"
+    },
+    "list": {
+      "#top": "góra okna: pasek menu, widoki, karta konta",
+      "#menubar": "pasek menu",
+      "#tabs": "pasek widoków (Kontakty, Czaty)",
+      "#me": "karta konta",
+      ".me-name": "nazwa konta na karcie",
+      ".me-state": "nazwa stanu na karcie",
+      ".me-account": "opis na karcie",
+      ".me-resources": "odnośnik „Zasoby”",
+      "#list": "lista kontaktów",
+      "#groups": "grupy listy",
+      ".group": "grupa",
+      ".group-head": "nagłówek grupy",
+      ".group-toggle": "znak zwinięcia grupy",
+      ".group-name": "nazwa grupy",
+      ".group-count": "licznik (dostępni/wszyscy)",
+      ".group-empty": "napis „Brak kontaktów”",
+      ".contact": "kontakt",
+      ".contact-text": "nazwa i opis kontaktu",
+      ".contact-name": "nazwa kontaktu",
+      ".contact-status": "opis kontaktu",
+      "#seek": "pole „Znajdź kontakt”",
+      "#rooms-view": "widok „Czaty”",
+      ".rv-list": "lista pokoi",
+      "#statusbar": "pasek stanu kont",
+      ".account-state": "stan jednego konta w pasku"
+    },
+    "chat": {
+      "#room-head": "temat pokoju",
+      "#middle": "wiadomości i uczestnicy",
+      "#messages": "wiadomości",
+      ".msg": "wiadomość",
+      ".msg-head": "nagłówek wiadomości",
+      ".msg-who": "nadawca",
+      ".msg-time": "czas",
+      ".msg-body": "treść",
+      "#occupants": "uczestnicy pokoju",
+      "#occupants-head": "nagłówek uczestników",
+      "#occupant-list": "lista uczestników",
+      ".occ-nick": "pseudonim uczestnika",
+      "#bottom": "zakładki, pole wpisywania i pasek narzędzi",
+      "#tabs": "pasek zakładek",
+      "#tab-strip": "zakładki",
+      ".tab": "zakładka",
+      ".tab-name": "nazwa zakładki",
+      ".tab-close": "zamknięcie zakładki",
+      "#tab-list": "przycisk listy zakładek",
+      "#input": "pole wpisywania",
+      "#toolbar": "pasek narzędzi",
+      "#chatbar": "pasek stanu rozmowy",
+      "#typing": "stan pisania rozmówcy",
+      "#last-time": "czas ostatniej wiadomości",
+      "#emots": "wybór emotki",
+      ".emots-tabs": "zestawy emotek",
+      ".emots-grid": "emotki zestawu",
+      "#action-list": "centrum akcji – lista"
+    },
+    "archive": {
+      "#peers": "rozmówcy",
+      "#days": "dni",
+      "#view-head": "nagłówek dnia",
+      "#messages": "wiadomości dnia",
+      "#archive-bar": "pasek wyszukiwania i przycisków",
+      ".msg": "wiadomość",
+      ".msg-head": "nagłówek wiadomości",
+      ".msg-who": "nadawca",
+      ".msg-peer": "rozmówca (przy wynikach szukania)",
+      ".msg-time": "czas",
+      ".msg-body": "treść"
+    }
+  },
+  "states": {
+    ".selected": "pozycja zaznaczona (kontakt, wiersz)",
+    ".active": "zakładka albo widok wybrany",
+    ".open": "menu rozwinięte",
+    ".picked": "pozycja wybrana w liście",
+    ".checked": "pozycja menu zaznaczona",
+    ".unread": "zakładka z nieprzeczytanymi",
+    ".vip": "kontakt ważny",
+    ".placeholder": "napis zastępczy (np. „Wpisz opis…”)",
+    ".in": "wiadomość przychodząca",
+    ".out": "wiadomość wychodząca",
+    ".system": "komunikat programu albo pokoju",
+    ".history": "wiadomość z historii",
+    ".next": "kolejna wiadomość tej samej osoby (do 5 minut)",
+    ".mobile": "ekran dotykowy (na <html>)",
+    "[data-status]": "stan: available, chatty, away, extended_away, busy, unavailable, connecting",
+    "[data-hk-window]": "okno (na <html>), nazwy z „windows”",
+    "[data-hk-appearance]": "wygląd systemowy (na <html>) – arkusz skórki wtedy nie działa",
+    ".found": "wiadomość znaleziona (Historia)"
+  },
+  "variables": {
+    "--hk-bg": "tło okien",
+    "--hk-bg-deep": "tło pól i pasków",
+    "--hk-menubar-top": "pasek menu – góra gradientu",
+    "--hk-menubar-bot": "pasek menu – dół gradientu",
+    "--hk-card": "tło kart",
+    "--hk-card-border": "ramki",
+    "--hk-group-top": "nagłówek grupy – góra gradientu",
+    "--hk-group-bot": "nagłówek grupy – dół gradientu",
+    "--hk-accent": "wyróżnienie",
+    "--hk-accent-muted": "wyróżnienie przygaszone",
+    "--hk-fg": "tekst",
+    "--hk-muted": "tekst drugorzędny",
+    "--hk-dim": "tekst przygaszony",
+    "--hk-error": "błąd",
+    "--hk-online": "stan dostępny",
+    "--hk-offline": "stan niedostępny",
+    "--hk-font": "czcionka",
+    "--hk-line": "linie oddzielające paski",
+    "--hk-hover": "wskazanie w menu",
+    "--hk-row-hover": "wskazanie na liście",
+    "--hk-pick": "pozycja wybrana",
+    "--hk-shadow": "cień",
+    "--hk-backdrop": "tło pod oknem dialogowym",
+    "--hk-link": "odnośnik",
+    "--hk-notice-bg": "tło komunikatu",
+    "--hk-avatar-fg": "awatar zastępczy – znak",
+    "--hk-avatar-bg": "awatar zastępczy – tło",
+    "--hk-chatty": "stan chętny do rozmowy",
+    "--hk-away": "stan zaraz wracam",
+    "--hk-xa": "stan nieosiągalny",
+    "--hk-busy": "stan nie przeszkadzać",
+    "--hk-scroll-thumb": "pasek przewijania – suwak",
+    "--hk-scroll-track": "pasek przewijania – tło",
+    "--hk-console-bg": "tło konsoli XML",
+    "--hk-xml-in": "konsola – strofa przychodząca",
+    "--hk-xml-out": "konsola – strofa wychodząca"
+  }
+}

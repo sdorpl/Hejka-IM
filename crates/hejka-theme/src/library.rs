@@ -38,6 +38,9 @@ pub struct AddonInfo {
     /// Uprawnienia, o które prosi wtyczka (inne rodzaje – pusto).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub permissions: Vec<Permission>,
+    /// Ostrzeżenia, które nie blokują instalacji (np. części skórki spoza kontraktu).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
     /// Uszkodzony dodatek na dysku – komunikat; taki dodatek nie jest używany.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -55,6 +58,7 @@ impl AddonInfo {
             license: m.license.clone(),
             builtin: false,
             permissions: Vec::new(),
+            warnings: Vec::new(),
             error: None,
         }
     }
@@ -65,6 +69,11 @@ impl AddonInfo {
         if m.kind == Kind::Plugin {
             match plugin::load(m, files) {
                 Ok((p, _)) => info.permissions = p.permissions,
+                Err(e) => info.error = Some(e.to_string()),
+            }
+        } else if m.kind == Kind::Skin {
+            match skin::load(m, files) {
+                Ok(style) => info.warnings = skin_warnings(&style),
                 Err(e) => info.error = Some(e.to_string()),
             }
         } else {
@@ -92,9 +101,29 @@ impl AddonInfo {
             license: "GPL-3.0-or-later".into(),
             builtin: true,
             permissions: Vec::new(),
+            warnings: Vec::new(),
             error: None,
         }
     }
+}
+
+/// Ostrzeżenia instalatora dla skórki.
+fn skin_warnings(style: &Style) -> Vec<String> {
+    let n = style.outside_contract.len();
+    if n == 0 {
+        return Vec::new();
+    }
+    let list: Vec<&str> = style
+        .outside_contract
+        .iter()
+        .take(8)
+        .map(String::as_str)
+        .collect();
+    vec![format!(
+        "Skórka używa części spoza kontraktu skórek ({n}: {}{}) – mogą przestać działać po aktualizacji programu.",
+        list.join(", "),
+        if n > list.len() { ", …" } else { "" }
+    )]
 }
 
 /// Wczytana i sprawdzona paczka `.hjk`.
@@ -266,6 +295,7 @@ impl Library {
                         license: String::new(),
                         builtin: false,
                         permissions: Vec::new(),
+                        warnings: Vec::new(),
                         error: Some(e.to_string()),
                     },
                 };

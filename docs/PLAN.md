@@ -286,11 +286,19 @@ skórki: zmienne, CSS i – od decyzji 2026-12-07 – szablony HTML (bez skrypt�
 z dekompilacji), przeniesiony według zasad repo. Kolejność według zależności; każdy punkt = walidacja nowego pola
 w `hejka-theme`, test, opis w `docs/DODATKI.md`, zrzut okna.
 
-- ☐ **Kontrakt skórek**: `<html data-hk-window>` we wszystkich oknach (klasy `body` – aliasy do końca wersji 1),
+- ◐ **Kontrakt skórek**: `<html data-hk-window>` we wszystkich oknach (klasy `body` – aliasy do końca wersji 1),
   spis części, stanów i zmiennych `app/ui/skin-contract.json` → rozdział `DODATKI.md`, `skin.contract`
   w `addon.json` (brak = 1, wyższa – odmowa), test „skórka wbudowana używa tylko kontraktu”, test okna „części
   kontraktu istnieją”, ostrzeżenie instalatora o częściach spoza kontraktu. Pierwszy, bo reszta dokłada do
   kontraktu.
+  - Stan (2026-12-07): ✅ `app/ui/skin-contract.json` (wersja 1: 20 okien, części, stany, 36 zmiennych) czytany
+    przez `hejka-theme::contract`; ✅ `<html data-hk-window>` wprost w plikach okien (bez mignięcia; test – każde
+    okno z kontraktu ma atrybut i dawną klasę); ✅ `skin.contract` (brak = 1, wyższa – odmowa, 0 – błąd; test);
+    ✅ test „skórki przykładowe używają tylko kontraktu” (selektory arkusza bez deklaracji, `@`-warunków
+    i `[…]`; martwa reguła `.msg-info` usunięta ze skórki wbudowanej), test „każda zmienna arkuszy programu jest
+    w kontrakcie” i „`DODATKI.md` wymienia cały kontrakt”; ✅ ostrzeżenie instalatora o częściach spoza kontraktu
+    (`AddonInfo.warnings`; przestrzeń skórki `sk-…` bez ostrzeżenia). ☐ Test okna „części kontraktu istnieją”
+    (zbierane z DOM w `tools/screenshots.sh`).
 - ☐ **Szablony HTML** (decyzja użytkownika 2026-12-07 – zmienia ✖ z 2026-12-06; wzór: szablony kompozycji AQQ 3.0
   – lista 8 plików, rozmowa 17 – ze znacznikami podstawianymi przez program; ANALIZA AQQ-RS § „Kompozycje:
   podstawianie znaczników”; kod: AQQ-RS `crates/aqq-theme/src/template.rs` – podstawianie, `messages.rs` – wybór

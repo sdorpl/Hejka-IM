@@ -28,6 +28,7 @@ async function load() {
   $("#description").textContent = a.description || "Autor nie dodał opisu.";
   $("#replace").hidden = p.replaces === null || p.replaces === undefined;
   $("#replace").textContent = `Zastąpi zainstalowaną wersję${p.replaces ? ` ${p.replaces}` : ""}.`;
+  $("#warnings").replaceChildren(...(a.warnings || []).map((w) => h("p", { class: "warn" }, w)));
   $("#activate-label").textContent = ACTIVATE[a.kind];
   // Wtyczka: uprawnienia z opisu – instalacja oznacza zgodę (można je potem odebrać w menedżerze).
   const plugin = a.kind === "plugin";

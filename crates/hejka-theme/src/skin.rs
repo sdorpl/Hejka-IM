@@ -36,6 +36,9 @@ pub struct Style {
     pub variables: Vec<(String, String)>,
     /// Arkusz po zamianie obrazków na `data:`.
     pub css: String,
+    /// Klasy i identyfikatory arkusza spoza kontraktu (ostrzeżenie instalatora, nie błąd).
+    #[serde(skip)]
+    pub outside_contract: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -45,6 +48,9 @@ struct Section {
     variables: BTreeMap<String, String>,
     #[serde(default)]
     stylesheet: Option<String>,
+    /// Wersja kontraktu skórek, według której skórka powstała (brak = 1).
+    #[serde(default)]
+    contract: Option<u32>,
 }
 
 /// Nazwa zmiennej: `--hk-` i małe litery, cyfry, `-` (do 48 znaków).
@@ -92,6 +98,16 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<Style, Error> {
             .ok_or_else(|| Error::Package("skórka bez części „skin”".into()))?,
     )
     .map_err(|e| Error::Package(format!("część „skin”: {e}")))?;
+    let contract = section.contract.unwrap_or(1);
+    if contract == 0 {
+        return Err(Error::Package("niedozwolona wersja kontraktu 0".into()));
+    }
+    if contract > crate::contract::VERSION {
+        return Err(Error::Package(format!(
+            "skórka wymaga nowszej wersji programu (kontrakt skórek {contract}, program obsługuje do {})",
+            crate::contract::VERSION
+        )));
+    }
     if section.variables.len() > MAX_VARIABLES {
         return Err(Error::Package(format!(
             "za dużo zmiennych (najwięcej {MAX_VARIABLES})"
@@ -128,7 +144,12 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<Style, Error> {
     if variables.is_empty() && css.is_empty() {
         return Err(Error::Package("skórka nie ma zmiennych ani arkusza".into()));
     }
-    Ok(Style { variables, css })
+    let outside_contract = crate::contract::outside_contract(&css);
+    Ok(Style {
+        variables,
+        css,
+        outside_contract,
+    })
 }
 
 /// Sprawdza arkusz i zamienia `url(obrazek)` na `data:`; `dir` – katalog arkusza w dodatku.
@@ -300,5 +321,23 @@ mod tests {
         }
         assert!(load(&manifest("{}"), &files()).is_err());
         assert!(load(&manifest(r#"{"inne":1}"#), &files()).is_err());
+    }
+
+    #[test]
+    fn contract_version_is_checked() {
+        let vars = r##""variables":{"--hk-bg":"#000"}"##;
+        assert!(load(&manifest(&format!("{{{vars}}}")), &files()).is_ok());
+        assert!(load(&manifest(&format!("{{{vars},\"contract\":1}}")), &files()).is_ok());
+        let e = load(&manifest(&format!("{{{vars},\"contract\":99}}")), &files()).unwrap_err();
+        assert!(e.to_string().contains("nowszej wersji programu"), "{e}");
+        assert!(load(&manifest(&format!("{{{vars},\"contract\":0}}")), &files()).is_err());
+    }
+
+    #[test]
+    fn parts_outside_contract_are_listed() {
+        let m = manifest(r#"{"stylesheet":"skin.css"}"#);
+        let mut f = files();
+        f.0.insert("skin.css", b".contact, .obca { color: red }".to_vec());
+        assert_eq!(load(&m, &f).unwrap().outside_contract, [".obca"]);
     }
 }
