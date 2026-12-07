@@ -124,6 +124,144 @@ decyzje własne, okno po oknie. Stan funkcji – `docs/PLAN.md`.
 - Automatyka sprawdza bezczynność co 10 s; okna zgłaszają aktywność najwyżej co 5 s. Zmiana dotyczy wszystkich
   kont naraz (jak menu stanów) i tylko, gdy któreś konto jest połączone.
 
+## Skórki a kompozycje AQQ 3.0 (wzór: kompozycje 3.0, `frmThemeOptions`, `frmGraphic`)
+
+Porównanie z 2026-12-07. Źródła: pliki czterech kompozycji 3.0.2.82 (`target/analysis/aqq3/inst/System/Shared/
+Themes/`: Standard 3.0.28, AQQ7, Black Magic, Sweet Dreams), ANALIZA AQQ-RS (§ „Kompozycje: podstawianie
+znaczników”, „Silverlight Features”, „Skórki okien”), zrzuty `AQQ-RS/screenshots/aqq-orig/` (Standard, AQQ7,
+ProStandard; 01, 27b, 27c, 40) i kod `hejka-theme` / `app/ui/common.js`. Plan wdrożenia – `docs/PLAN.md`,
+etap 5b.
+
+### Budowa kompozycji 3.0 (wzór)
+
+Kompozycja to katalog z czterema warstwami:
+
+- **Szablony HTML** okien (lista: 8 plików, rozmowa: 17, dodatki, centrum powiadomień, SMS, archiwum, okno emotek)
+  ze znacznikami podstawianymi przez program (nick, opis, czas, ikony, awatar). W 3.0 każdy szablon ma dwie wersje
+  (osobną dla starego IE).
+- **Skrypty i arkusze**: 59 plików w `Styles/`, skrypty kompozycji i wspólna biblioteka (`Utils/js`, ok. 150 KB)
+  wstrzykiwana przez program. Biblioteka pozwala kompozycji **dodać własne opcje** do zakładki „Aktywna
+  kompozycja” okna „Dostosuj wygląd” (Standard: tła okien, rozmiar i położenie awatarów na liście, w rozmowie,
+  archiwum i centrum powiadomień, animacje interfejsu z czasem trwania i krzywą) i zapisywać je w katalogu
+  ustawień kompozycji w profilu.
+- **Skórka okien** (AlphaSkins, `Skin/`): ramka okna z cieniem i przezroczystością, pasek tytułu z przyciskami
+  i menu kompaktowym, wszystkie kontrolki, poświata.
+- **Paleta i zasoby**: kolory części rysowanych przez program i menedżera zakładek, opis kompozycji, 310 ikon
+  numerowanych (stany, protokoły, pasek narzędzi, menu), 110 grafik (m.in. ikony 64 px pulpitu ustawień), emotki,
+  19 dźwięków, dymki (obraz dzielony na 9 części, marginesy, czcionka), ekran powitalny (obraz, dźwięk, położenie
+  i kolor tekstu), podgląd do ustawień (lista i rozmowa).
+
+Program dokłada funkcje niezależne od kompozycji („Dostosuj wygląd”, zrzut 27b): awatary i JID na liście (zawsze /
+tylko zaznaczonego, bez pustych awatarów), nagłówek z informacjami o kontach, przycisk „Kontakty”, **styl okna
+głównego** (Normalny / Kompaktowy / Hybrydowy), pasek stanu i przycisk listy zakładek okna rozmowy, rozszerzone
+efekty, podświetlanie kontrolek, animacja okien, **kolorystyka** (suwaki Barwa, Nasycenie, Jasność; kompozycja
+może ją zablokować). Ustawienia → Kompozycje: lista, nazwa, opis, podgląd z przełącznikiem lista/rozmowa.
+Zrzuty pokazują, że kompozycja zmienia **układ** okna, nie tylko kolory (Standard – granat z grafiką tła i dużymi
+ikonami paska; AQQ7 – jasna, szklana ramka, grupy jako linie, inny pasek narzędzi).
+
+### Porównanie z Hejką
+
+| Obszar | Wzór | Hejka (stan 2026-12-07) |
+|---|---|---|
+| Struktura okna | szablony HTML kompozycji | stała, budowana w JS; skórka zmienia tylko CSS – świadomie (bez obcego HTML i skryptów) |
+| Skrypty | pełny JS, zapis plików | brak – świadomie |
+| Ramka okna | AlphaSkins | systemowa; ramek skórka nie zmienia (Android i tak ich nie ma) |
+| Kolory programu | plik palety | zmienne `--hk-*` (17 w użyciu) |
+| Ikony | 310 PNG w kompozycji | kropki stanów i tekst w CSS, bez listy ikon do podmiany |
+| Emotki, dźwięki | część kompozycji | osobne paczki, kilka zestawów emotek naraz |
+| Opcje kompozycji | deklarowane skryptem | brak |
+| Kolorystyka | barwa, nasycenie, jasność | przeliczanie kolorów i PNG w rdzeniu (`hejka-theme::recolor`), bez ustawienia i suwaków |
+| Podgląd w ustawieniach | dwa obrazki | brak |
+| Ekran powitalny, dymki | pliki kompozycji | brak ekranu; dymki z CSS okien |
+| Bezpieczeństwo | pełny dostęp HTML/JS | walidacja, limity, bez sieci i skryptów |
+| Prostota dla autora | znaczniki, stary IE, narzędzie AlphaSkins | kopia przykładu, zmienne i CSS |
+
+**Główny brak: nie ma kontraktu.** We wzorze umową programu z kompozycją są nazwy znaczników i plików. W Hejce
+`DODATKI.md` opisuje tylko zmienne, a arkusz skórki (także wbudowanej – ok. 40 selektorów: `.contact`, `.msg`,
+`#toolbar`, `.group-head`, `.status-dot`…) opiera się na wewnętrznych klasach okien. Zmiana nazwy klasy w
+`app/ui/` psuje skórki po cichu, a autor nie wie, czego wolno używać. Okna nie są też oznaczone jednolicie
+(`body` ma klasę okna tylko w części okien, 10 okien dzieli `room-window`, okno listy nie ma żadnej).
+
+Szablonów HTML i skryptów w skórkach nie wprowadzamy: kłóci się to z zasadą „dane z zewnątrz są obce”, a CSS
+(flex, grid, `order`, pseudo-elementy, `@media`) pokrywa większość tego, co wzór robił szablonami.
+
+### Kontrakt skórek (projekt)
+
+- **Oznaczenie okna**: każde okno ma `<html data-hk-window="…">` (`list`, `chat`, `room`, `settings`, `archive`,
+  `console`, `vcard`, `addons`, `install`, `popup`, `disco`, `search`, `blocked`, `cert`, `register`, `tasks`,
+  `impexp`, `favorites`, `room-join`, `room-create`, `room-config`) – odpowiednik klasy okna, którą wzór dokładał do
+  `<html>` kompozycji. Ustawia je `common.js` z jednej tabeli; dzisiejsze klasy `body` zostają jako aliasy do
+  końca wersji 1 kontraktu.
+- **Części i stany**: spis publicznych klas i identyfikatorów (np. `.contact`, `.group-head`, `.msg` z odmianami
+  `.in`, `.out`, `.system`, `#toolbar`) oraz stanów jako klas albo atrybutów (`.selected`, `.active`, `.unread`,
+  `[data-status="online|chat|away|xa|dnd|offline"]`). Punktem wyjścia są selektory skórki wbudowanej. Spis jest
+  danymi w repo (`app/ui/skin-contract.json`: okno → części, stany, opis), z niego powstaje rozdział
+  `docs/DODATKI.md` – jedno źródło dla programu, testów i autorów.
+- **Wersja**: `skin.contract` w `addon.json` (brak = 1). Program obsługuje wersje od 1 do bieżącej; skórka
+  z wyższą wersją – odmowa z komunikatem „wymaga nowszej wersji programu”. W obrębie wersji tylko dodajemy;
+  zmiana nazwy albo usunięcie części = nowa wersja i alias starej nazwy w programie co najmniej przez jedno wydanie.
+- **Pilnowanie**: test w `hejka-theme` – arkusz skórki wbudowanej używa tylko selektorów z kontraktu; test okna –
+  każda część kontraktu istnieje w swoim oknie (zbierane przez `tools/screenshots.sh` z DOM, bo część elementów
+  tworzy JS). Instalator nie odrzuca skórki z nieznanymi klasami (CSS i tak je pominie), ale pokazuje ostrzeżenie
+  „skórka używa N części spoza kontraktu – może przestać działać po aktualizacji programu”.
+- **Zmienne** stają się częścią kontraktu: pełna lista z opisem i wartością domyślną w tym samym spisie (dziś
+  17 w użyciu, `DODATKI.md` wymienia 17 i „najważniejsze”).
+
+### Funkcje kompozycji 3.0 w Hejce (projekt)
+
+Kod AQQ-RS (MIT) przenosimy według zasad repo (nazwy bez AQQ, `Result`, walidacja, testy, nagłówek „na podstawie
+AQQ-RS (`ścieżka`), MIT”). Nie przenosimy części powstałych z dekompilacji – w `aqq-theme/src/contacts.rs`
+rysowanie listy ze znaczników (komentarze z adresami procedur); z tego pliku bierzemy tylko opcje i ich wartości
+domyślne (ze zrzutu 27b).
+
+- **Podgląd w Ustawienia → Skórki**: `skin.preview: { "list": "…png", "chat": "…png" }` (obrazki jak w arkuszu,
+  do 1 MiB), przełącznik „Podgląd: lista / rozmowa”. Wzór działania – AQQ-RS `app/src/settings.rs` (pola
+  `preview_list`/`preview_chat`) i `app/ui/settings.js` (`th-preview`, `th-preview-kind`). Skórka bez podglądu –
+  podgląd rysowany na żywo: małe okno listy z przykładowymi kontaktami w ramce z arkuszem skórki.
+- **Ikony**: `skin.icons` – mapa stałych nazw z kontraktu (stany: `online`, `chat`, `away`, `xa`, `dnd`,
+  `offline`, `unknown`; potem przyciski paska rozmowy i pozycje menu) na obrazki z paczki. Program wstawia je jako
+  zmienne `--hk-icon-<nazwa>: url(data:…)` (rdzeń, nie autor, tworzy `url(`), CSS okien rysuje ikonę, gdy zmienna
+  jest ustawiona, a kropkę, gdy nie.
+- **„Dostosuj wygląd”** (wzór `frmThemeOptions` 771×478; AQQ-RS `app/src/theme_options.rs`, `app/ui/
+  theme_options.html`/`.js`): okno z zakładkami „Ogólne” i „Aktywna skórka” oraz przyciskiem „Dostosuj…” na
+  stronie Skórki. „Ogólne” – opcje programu jako `settings.appearance` w `hejka-core` (struktura i walidacja jak
+  `ThemeOptions::sanitized`): awatary i JID na liście (zawsze / tylko zaznaczonego, bez pustych – wartości
+  domyślne z `ContactsOptions` AQQ-RS; działają, gdy będą awatary – etap 6), nagłówek konta, pasek stanu i przycisk
+  listy zakładek okna rozmów, efekty wizualne, animacje (wyłączone także przy `prefers-reduced-motion`),
+  kolorystyka. Program przekazuje opcje do okien jako atrybuty `<html data-hk-opt-…>`, więc skórka może na nie
+  reagować.
+- **Opcje skórki** (odpowiednik opcji deklarowanych przez kompozycję, bez skryptu): `skin.options` – do 32 pozycji
+  `{ "id", "label", "type": "bool" | "choice", "choices", "default" }` (jak pola ustawień wtyczek,
+  `hejka-theme::plugin`). Wartości w `settings.skin_options[<id skórki>]`, w oknie jako
+  `<html data-hk-skin-<id>="wartość">`; arkusz skórki pisze np. `[data-hk-skin-avatars="right"] .avatar {…}`.
+  Zakładka „Aktywna skórka” rysuje je sama (tylko tekst). Identyfikatory i wartości – `[a-z0-9-]`, do 32 znaków.
+- **Kolorystyka** (barwa 0–360, nasycenie i jasność −100–100, „Przywróć domyślne wartości”): rdzeń przelicza
+  kolory zmiennych `--hk-*` i kolory zapisane wprost w arkuszu (`#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb()`/`rgba()`)
+  funkcją `shift_color_rgb` z AQQ-RS (`crates/aqq-theme/src/skin.rs`; własny kod, odcienie szarości bez zmian, więc
+  tekst i maski zostają). Obrazki PNG skórki przelicza się piksel po pikselu (jak `Rgba::shifted` w AQQ-RS),
+  dekoderem `png` (decyzja użytkownika 2026-12-07; `hejka-theme::recolor`): paleta i 16 bitów rozwijane do
+  8 bitów RGB/RGBA, piksele w pełni przezroczyste i obrazki szare bez zmian, animowane PNG bez zmian (koder
+  zapisałby tylko pierwszą klatkę), limity 4096 px na bok, 4 Mpx i 24 MiB pamięci dekodera – sprawdzane
+  z nagłówka, przed przydziałem bufora. GIF, JPEG, WebP i SVG zostają bez zmian (SVG można by przeliczać jak
+  arkusz – kolory w tekście – jeśli skórki będą ich używać). Skórka może wyłączyć suwaki
+  (`skin.recolor: false`, wzór – AQQ-RS `elements.rs` `disable_hue_controls`).
+- **Styl okna głównego**: Normalny i Kompaktowy – menu Program / Kontakty / Pomoc pod jednym przyciskiem
+  z ikoną stanu, z zakładkami u góry (AQQ-RS `app/ui/app.js` `showCompactMenu`, `syncCompactIcon`; tam w pasku
+  tytułu, u nas w oknie, bo ramka jest systemowa). Na wąskich ekranach i Androidzie Kompaktowy może być domyślny.
+  Hybrydowy (przyciski w pasku tytułu skórki) – ✖, bez własnej ramki nie ma go gdzie umieścić.
+- **Polecane zestawy**: `skin.suggests: { "emoticons": "<id>", "sounds": "<id>" }`. Gdy zestawy są zainstalowane,
+  włączenie skórki pyta, czy włączyć też je – zastępuje „cały motyw jednym kliknięciem” z kompozycji wzoru bez
+  łączenia paczek.
+- **Ekran powitalny** (opcjonalnie): `skin.splash: { "image", "sound"?, "text": { "x", "y", "color", "size",
+  "bold" } }` i opcja „Pokazuj ekran powitalny”. Wzór działania – AQQ-RS `app/src/theme_options.rs`
+  (`SplashView`, `open_splash`, `splash_get`, `splash_close`; tam czytany z pliku INI kompozycji).
+- **Ramki obrazkowe** (dymki, przyciski, poświata): bez osobnego formatu – arkusz skórki ma `border-image`;
+  przykład w skórce wzorcowej. Sposób zapisu poświaty dzielonej na 9 części – AQQ-RS `crates/aqq-theme/src/
+  skin.rs` (`::before` z `border-image … fill`, `opacity` przy wskazaniu).
+
+Każde nowe pole `addon.json` – walidacja w `hejka-theme` (nazwy, limity, pliki z paczki), test i opis
+w `DODATKI.md` w tym samym commicie; skórka z błędnym polem nie jest instalowana.
+
 ## Wtyczki (wzór: host wtyczek, menedżer, `frmInstallAddon`, `frmFix`)
 
 Wzór (ANALIZA AQQ-RS, „Wtyczki: zachowanie hosta”) ładował biblioteki DLL z dostępem do całego programu: zaczepy

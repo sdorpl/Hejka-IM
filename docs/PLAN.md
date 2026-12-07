@@ -31,7 +31,9 @@ Oznaczenia: ✅ jest, ◐ częściowo, ☐ do zrobienia, ✖ pomijamy (powód w 
   `serde`, `serde_json`, `tokio`, `tokio-xmpp` 6, `xmpp-parsers`, `tokio-rustls`/`rustls-native-certs`/`ring`,
   `sasl`, `base64`, `futures`, `chrono`, `tauri-plugin-notification`. Poza listą (decyzje użytkownika
   2026-12-06): `flate2` (paczki `.hjk`), funkcja `tray-icon` Tauri (zasobnik), `tauri-plugin-opener` (adresy
-  w przeglądarce).
+  w przeglądarce); 2026-12-07: `png` 0.18 (MIT/Apache-2.0, bez funkcji domyślnych) – dekoder i koder PNG do
+  kolorystyki skórek; ta sama wersja była już w drzewie zależności przez Tauri (`tray-icon`), więc żadna nowa
+  skrzynka nie doszła.
 - ✅ Grafiki interfejsu (2026-12-07): Standard „2.6-modern” w AQQ-RS zawiera grafiki AQQ, których nie wolno
   rozpowszechniać – do Hejki nie trafiły. Skórka wbudowana rysuje wszystko w CSS (stany – kolorowe kropki,
   awatar – własny znak), ikona programu jest własna (`app/icons/src/make_icon.py`), emotki – znaki Unicode,
@@ -259,8 +261,8 @@ ustawienia: Proxy, Bezpieczeństwo, Skróty klawiaturowe.
   kodu dla każdego systemu osobno).
 - ✅ Ukrywanie niedostępnych – od etapu 1 (Kontakty → Pokaż niedostępnych, Ustawienia → Ogólne).
 - ✖ Autouzupełnianie emotek (`frmCompletion`), emotki tymczasowe z Gadu-Gadu, emotki w Centrum Powiadomień,
-  przezroczystość okien, czcionki, ekran powitalny, „Dostosuj kompozycję” (barwa/nasycenie) – poza zakresem
-  pierwszego wydania; zabezpieczenie hasłem przy bezczynności – razem z hasłem profilu (nie planowane).
+  przezroczystość okien, czcionki – poza zakresem pierwszego wydania; zabezpieczenie hasłem przy bezczynności –
+  razem z hasłem profilu (nie planowane). Ekran powitalny i „Dostosuj wygląd” (kolorystyka) – etap 5b.
 - ✖ Rejestracja typu pliku `.hjk` w systemie (dwuklik w menedżerze plików) – przy pakietach; gdy program już
   działa, drugie uruchomienie z paczką otwiera drugą kopię (jedna kopia programu wymaga wtyczki
   `single-instance` – decyzja przy pakietach).
@@ -269,6 +271,45 @@ ustawienia: Proxy, Bezpieczeństwo, Skróty klawiaturowe.
 
 `frmTransfers`, `frmTransferAuth`, `frmDeliveryType` (HTTP File Upload XEP-0363, Jingle/SI), `frmPos`, awatary
 (`frmAvatar`, `frmProfileAvatar`, vCard/PEP).
+## Etap 5b – skórki: kontrakt i funkcje kompozycji AQQ 3.0 ◐
+
+Porównanie z kompozycjami 3.0 i projekt – `docs/ANALIZA.md` § „Skórki a kompozycje AQQ 3.0” (2026-12-07). Format
+skórki zostaje: zmienne i CSS, bez szablonów HTML i skryptów. Kod AQQ-RS – tylko własny (bez części
+z dekompilacji), przeniesiony według zasad repo. Kolejność według zależności; każdy punkt = walidacja nowego pola
+w `hejka-theme`, test, opis w `docs/DODATKI.md`, zrzut okna.
+
+- ☐ **Kontrakt skórek**: `<html data-hk-window>` we wszystkich oknach (klasy `body` – aliasy do końca wersji 1),
+  spis części, stanów i zmiennych `app/ui/skin-contract.json` → rozdział `DODATKI.md`, `skin.contract`
+  w `addon.json` (brak = 1, wyższa – odmowa), test „skórka wbudowana używa tylko kontraktu”, test okna „części
+  kontraktu istnieją”, ostrzeżenie instalatora o częściach spoza kontraktu. Pierwszy, bo reszta dokłada do
+  kontraktu.
+- ☐ **Podgląd** w Ustawienia → Skórki: `skin.preview` (lista / rozmowa) z przełącznikiem, bez obrazka – podgląd
+  na żywo. Wzór: AQQ-RS `app/src/settings.rs`, `app/ui/settings.js` (`th-preview`).
+- ☐ **Ikony**: `skin.icons` (najpierw stany, potem pasek rozmowy i menu) jako zmienne `--hk-icon-*` tworzone przez
+  rdzeń; bez ikony – kropka jak dziś.
+- ☐ **„Dostosuj wygląd”** (wzór `frmThemeOptions` 771×478; AQQ-RS `app/src/theme_options.rs`,
+  `app/ui/theme_options.*`): przycisk „Dostosuj…” na stronie Skórki, zakładki „Ogólne” / „Aktywna skórka”, opcje
+  programu `settings.appearance` (nagłówek konta, pasek stanu i lista zakładek rozmowy, efekty, animacje; awatary
+  i JID na liście – wartości domyślne z AQQ-RS `ContactsOptions`, działanie po awatarach z etapu 6), w oknach jako
+  `data-hk-opt-*`.
+- ☐ **Opcje skórki**: `skin.options` (`bool` / `choice`, do 32, jak pola ustawień wtyczek), wartości
+  w `settings.skin_options`, w oknach `data-hk-skin-*`; zakładka „Aktywna skórka”. Wzorcowa skórka dostaje
+  przykład (np. położenie awatarów, tło okien).
+- ◐ **Kolorystyka** (barwa, nasycenie, jasność; „Przywróć domyślne wartości”). ✅ Przeliczanie w rdzeniu:
+  `hejka-theme::recolor` (`Recolor::rgb` – na podstawie AQQ-RS `shift_color_rgb`, `Recolor::png` – obrazki PNG
+  skórki przez `png` 0.18; odcienie szarości, piksele przezroczyste, PNG szare i animowane bez zmian; do
+  4096 px na bok i 4 Mpx, dekoder do 24 MiB; obcy albo uszkodzony plik – błąd, nie awaria). ☐ Kolory
+  zmiennych i arkusza (`#rgb`…, `rgb()`), obrazki PNG arkusza przy tworzeniu `data:`, inne formaty obrazków bez
+  zmian; ustawienie w `settings.appearance`, suwaki w „Dostosuj wygląd”; `skin.recolor: false` blokuje suwaki.
+- ☐ **Styl okna głównego** Normalny / Kompaktowy (menu w jednym przycisku z ikoną stanu; AQQ-RS `app/ui/app.js`
+  `showCompactMenu`). ✖ Hybrydowy – wymaga własnej ramki okna.
+- ☐ **Polecane zestawy**: `skin.suggests` (emotki, dźwięki) – pytanie przy włączeniu skórki.
+- ☐ **Ekran powitalny** (opcjonalnie): `skin.splash` i opcja „Pokazuj ekran powitalny”. Wzór: AQQ-RS
+  `app/src/theme_options.rs` (`SplashView`, `open_splash`).
+- ✖ Szablony HTML i skrypty w skórkach, własne ramki okien (AlphaSkins), zgodność z kompozycjami AQQ – decyzja
+  2026-12-06 i zasada „dane z zewnątrz są obce”; ramki obrazkowe dymków i poświata – `border-image` w arkuszu
+  (przykład w skórce wzorcowej).
+
 
 ## Etap 7 – wiele kont, import/eksport, odnośniki ✅
 

@@ -9,6 +9,7 @@
 pub mod emoticons;
 pub mod library;
 pub mod plugin;
+pub mod recolor;
 pub mod skin;
 pub mod sounds;
 pub mod zip;
