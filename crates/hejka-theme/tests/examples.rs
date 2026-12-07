@@ -37,7 +37,7 @@ fn examples_install_and_load() {
     for (dir, kind) in [
         ("nocny-granat", Kind::Skin),
         ("standard-2-6-modern", Kind::Skin),
-        ("standard-aqq3", Kind::Skin),
+        ("standard-0-3", Kind::Skin),
         ("srebrna-7", Kind::Skin),
         ("linie", Kind::Skin),
         ("emotki-kropki", Kind::Emoticons),
@@ -51,13 +51,13 @@ fn examples_install_and_load() {
     let standard = lib.skin("standard-2-6-modern").unwrap();
     assert!(standard.css.contains("@media (pointer: coarse)"));
     assert!(!standard.css.contains("/*"));
-    // Rozbudowana skórka na wzór AQQ 3 Standard: 12 szablonów, bez błędów i bez ostrzeżeń kontraktu.
-    let standard_aqq3 = lib.skin("standard-aqq3").unwrap();
-    assert_eq!(standard_aqq3.templates.len(), 12);
-    assert!(standard_aqq3.template_errors.is_empty());
-    assert_eq!(standard_aqq3.outside_contract, Vec::<String>::new());
-    let pkg_aqq3 = Package::read(&pack(&root.join("standard-aqq3"))).unwrap();
-    assert!(pkg_aqq3.info().warnings.is_empty());
+    // Rozbudowana skórka na wzór kompozycji Standard AQQ 3.0 („Standard 0.3”): 12 szablonów, bez błędów i bez ostrzeżeń kontraktu.
+    let standard_0_3 = lib.skin("standard-0-3").unwrap();
+    assert_eq!(standard_0_3.templates.len(), 12);
+    assert!(standard_0_3.template_errors.is_empty());
+    assert_eq!(standard_0_3.outside_contract, Vec::<String>::new());
+    let pkg_standard_0_3 = Package::read(&pack(&root.join("standard-0-3"))).unwrap();
+    assert!(pkg_standard_0_3.info().warnings.is_empty());
     // Jasna skórka w stylu Windows 7 (wzór: AQQ 7): 12 szablonów, bez błędów i bez ostrzeżeń kontraktu.
     let srebrna_7 = lib.skin("srebrna-7").unwrap();
     assert_eq!(srebrna_7.templates.len(), 12);
