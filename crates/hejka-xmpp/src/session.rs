@@ -59,6 +59,8 @@ const MAX_PENDING: usize = 256;
 struct Session {
     stream: StanzaStream,
     me: BareJid,
+    /// Zasób tego połączenia (po związaniu) – jego własnej obecności nie zgłaszamy.
+    resource: Option<String>,
     priority: i8,
     own: (Availability, String),
     online: bool,
@@ -90,6 +92,7 @@ pub(crate) async fn run(
     let mut s = Session {
         stream,
         me,
+        resource: None,
         priority: cfg.priority,
         own: (Availability::Available, String::new()),
         online: false,
@@ -125,6 +128,7 @@ pub(crate) async fn run(
                 Some(StreamEvent::Stream(Connectivity::Reset { bound_jid, .. })) => {
                     s.online = true;
                     s.pending.clear();
+                    s.resource = bound_jid.to_string().split_once('/').map(|(_, r)| r.to_owned());
                     s.emit(Event::Online { jid: bound_jid.to_string() });
                     s.request_roster().await;
                     s.rejoin_rooms().await;
@@ -637,8 +641,9 @@ impl Session {
         }
         let Some(from) = p.from else { return };
         let bare = from.to_bare();
-        if bare == self.me {
-            return; // własne zasoby – później
+        let own = bare == self.me;
+        if own && !matches!(p.type_, PresenceType::None | PresenceType::Unavailable) {
+            return; // autoryzacje od samego siebie nie mają sensu
         }
         let availability = match p.type_ {
             PresenceType::None => availability_of(p.show.as_ref()),
@@ -668,6 +673,17 @@ impl Session {
             .resource()
             .map(|r| contact::clean_text(r.as_str(), 256))
             .unwrap_or_default();
+        if own {
+            // Inne połączenie tego konta; własne (ten zasób) i obecność bez zasobu pomijamy.
+            if resource.is_empty() || self.resource.as_deref() == Some(resource.as_str()) {
+                return;
+            }
+            return self.emit(Event::OwnResource {
+                resource,
+                availability,
+                status,
+            });
+        }
         self.emit(Event::Presence {
             jid: bare.to_string(),
             resource,
@@ -684,8 +700,11 @@ impl Session {
             return; // czaty grupowe, nagłówki, błędy – później
         }
         let Some(from) = m.from.clone() else { return };
-        // Wiadomość prywatna od uczestnika pokoju – rozmowa z adresem „pokój/pseudonim”.
-        let peer = if self.rooms.contains_key(&from.to_bare()) && from.resource().is_some() {
+        // Wiadomość prywatna od uczestnika pokoju – rozmowa z adresem „pokój/pseudonim”; od innego
+        // połączenia własnego konta – z adresem „konto/zasób”.
+        let peer = if (self.rooms.contains_key(&from.to_bare()) || from.to_bare() == self.me)
+            && from.resource().is_some()
+        {
             from.to_string()
         } else {
             from.to_bare().to_string()

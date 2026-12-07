@@ -4,6 +4,8 @@ mod addons;
 mod archive;
 mod auto;
 mod commands;
+mod impexp;
+mod links;
 pub mod model;
 pub mod net;
 mod rooms;
@@ -39,8 +41,19 @@ fn data_dir_path(app: &tauri::App) -> Result<PathBuf, String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let result = tauri::Builder::default()
+    let mut builder = tauri::Builder::default();
+    // Jeden program na katalog danych: drugie uruchomienie przekazuje argumenty (adres xmpp:, paczka)
+    // pierwszemu oknu. Z osobnym katalogiem danych (`HEJKA_DATA_DIR`, testy) – osobny program.
+    #[cfg(desktop)]
+    if std::env::var_os(DATA_DIR_ENV).is_none_or(|d| d.is_empty()) {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            links::handle_args(app, argv.into_iter().skip(1).map(Into::into));
+        }));
+    }
+    let result = builder
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_deep_link::init())
         .setup(|app| {
             let path = data_dir_path(app)?;
             let data = DataDir::open(&path).map_err(|e| e.to_string())?;
@@ -52,6 +65,8 @@ pub fn run() {
             app.manage(state);
             app.manage(net::Net::default());
             app.manage(services::Services::default());
+            app.manage(links::Links::default());
+            app.manage(impexp::Tasks::default());
 
             if let Some(win) = app.get_webview_window("main") {
                 #[cfg(desktop)]
@@ -71,17 +86,19 @@ pub fn run() {
             tray::create(app.handle());
             net::connect_on_start(app.handle());
             auto::start(app.handle());
-            // Paczka dodatku podana przy uruchomieniu (np. otwarcie pliku .hjk).
-            for arg in std::env::args_os().skip(1) {
-                let path = PathBuf::from(arg);
-                if addons::is_package_path(&path) {
-                    // Okno instalatora – po starcie pętli zdarzeń (utworzone w `setup` zostaje puste).
-                    let app = app.handle().clone();
-                    tauri::async_runtime::spawn(async move {
-                        addons::open_package_file(&app, &path);
-                    });
-                    break;
-                }
+            // Paczka dodatku albo adres xmpp: podane przy uruchomieniu (otwarcie pliku, odnośnik).
+            links::handle_args(app.handle(), std::env::args_os().skip(1));
+            // Adresy xmpp: z systemu na Androidzie (intencja). Na komputerach schemat nie jest
+            // w konfiguracji wtyczki – adres przychodzi jako argument (pierwszego albo drugiego
+            // uruchomienia) i obsługuje go `links::handle_args`, więc nie jest otwierany dwa razy.
+            {
+                use tauri_plugin_deep_link::DeepLinkExt;
+                let handle = app.handle().clone();
+                app.deep_link().on_open_url(move |event| {
+                    for url in event.urls() {
+                        links::open_or_wait(&handle, url.as_str());
+                    }
+                });
             }
             Ok(())
         })
@@ -208,6 +225,19 @@ pub fn run() {
             services::notes_list,
             services::notes_save,
             tray::app_quit,
+            net::account_presence_set,
+            services::account_unregister,
+            links::uri_open,
+            links::chat_prefill_take,
+            links::associations,
+            links::associations_set,
+            impexp::open_impexp,
+            impexp::impexp_import_bytes,
+            impexp::impexp_copy,
+            impexp::impexp_cleanup,
+            impexp::impexp_export,
+            impexp::tasks_view,
+            impexp::tasks_run,
         ])
         .run(tauri::generate_context!());
     if let Err(e) = result {

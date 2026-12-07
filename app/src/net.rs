@@ -63,7 +63,7 @@ impl Net {
         f(ar)
     }
 
-    fn handle(&self, account: AccountId) -> Option<Handle> {
+    pub(crate) fn handle(&self, account: AccountId) -> Option<Handle> {
         lock(&self.handles).get(&account).cloned()
     }
 
@@ -127,10 +127,15 @@ pub fn connect(app: &AppHandle, account: AccountId) {
     // Łączenie przy stanie „Rozłączony” oznacza wejście do sieci – stan „Połączony”.
     let (own, status) = {
         let mut model = net.model();
-        if model.own.0 == Availability::Unavailable {
-            model.own.0 = Availability::Available;
+        let mut own = model.own_of(account);
+        if own.0 == Availability::Unavailable {
+            own.0 = Availability::Available;
+            match model.own_by.get_mut(&account) {
+                Some(o) => o.0 = Availability::Available,
+                None => model.own.0 = Availability::Available,
+            }
         }
-        model.own.clone()
+        own
     };
     // `spawn` z hejka-xmpp potrzebuje środowiska tokio – to samo, na którym działa Tauri.
     let rt = tauri::async_runtime::handle();
@@ -477,6 +482,20 @@ pub struct AccountStatus {
     id: u32,
     jid: String,
     conn: ConnState,
+    /// Stan i opis tego konta (wybrany dla niego albo wspólny).
+    own: Availability,
+    status: String,
+    /// Stan wybrany osobno dla tego konta (menu konta na pasku stanu).
+    custom: bool,
+    /// Inne połączenia tego konta (zasoby).
+    resources: Vec<OwnResource>,
+}
+
+#[derive(Serialize)]
+pub struct OwnResource {
+    resource: String,
+    availability: Availability,
+    status: String,
 }
 
 #[derive(Serialize)]
@@ -484,6 +503,8 @@ pub struct Overview {
     accounts: Vec<AccountStatus>,
     own: Availability,
     status: String,
+    /// Stan zbiorczy połączonych kont (karta „Ja”).
+    combined: Availability,
     groups: Vec<String>,
     auth_requests: Vec<AuthPayload>,
     /// Zablokowani według konta.
@@ -497,6 +518,22 @@ pub fn overview(state: State<'_, AppState>, net: State<'_, Net>) -> Overview {
         .accounts()
         .into_iter()
         .map(|a| AccountStatus {
+            own: model.own_of(AccountId(a.id)).0,
+            status: model.own_of(AccountId(a.id)).1,
+            custom: model.own_by.contains_key(&AccountId(a.id)),
+            resources: model
+                .own_resources
+                .get(&AccountId(a.id))
+                .map(|l| {
+                    l.iter()
+                        .map(|(r, (availability, status))| OwnResource {
+                            resource: r.clone(),
+                            availability: *availability,
+                            status: status.clone(),
+                        })
+                        .collect()
+                })
+                .unwrap_or_default(),
             conn: model
                 .conn
                 .get(&AccountId(a.id))
@@ -517,6 +554,7 @@ pub fn overview(state: State<'_, AppState>, net: State<'_, Net>) -> Overview {
         accounts,
         own: model.own.0,
         status: model.own.1.clone(),
+        combined: model.combined_own(),
         groups,
         blocked: model
             .blocked
@@ -534,13 +572,49 @@ pub fn overview(state: State<'_, AppState>, net: State<'_, Net>) -> Overview {
     }
 }
 
+/// Stan jednego konta (menu konta na pasku stanu): od teraz konto nie idzie za makrem stanów,
+/// dopóki makro nie zostanie użyte ponownie. „Rozłączony” rozłącza tylko to konto.
+#[tauri::command]
+pub fn account_presence_set(
+    app: AppHandle,
+    id: u32,
+    availability: Availability,
+    status: String,
+) -> Result<(), String> {
+    let account = account_id(&app.state::<AppState>(), id)?;
+    let status = contact::clean_status(&status);
+    crate::services::remember_status(&app.state::<AppState>(), &status);
+    let net = app.state::<Net>();
+    net.model()
+        .own_by
+        .insert(account, (availability, status.clone()));
+    match net.handle(account) {
+        Some(h) => {
+            h.send(Command::SetPresence {
+                availability,
+                status,
+            });
+        }
+        None if availability != Availability::Unavailable => connect(&app, account),
+        None => {}
+    }
+    crate::tray::refresh(&app);
+    let _ = app.emit("accounts-changed", ());
+    Ok(())
+}
+
 /// Stan własny dla wszystkich kont (jak makro stanów wzoru). „Rozłączony” rozłącza wszystkie.
 #[tauri::command]
 pub fn presence_set(app: AppHandle, availability: Availability, status: String) {
     let status = contact::clean_status(&status);
     crate::services::remember_status(&app.state::<AppState>(), &status);
     let net = app.state::<Net>();
-    net.model().own = (availability, status.clone());
+    {
+        let mut model = net.model();
+        model.own = (availability, status.clone());
+        // Makro stanów obejmuje wszystkie konta – także te z osobno wybranym stanem.
+        model.own_by.clear();
+    }
     let ids = app.state::<AppState>().account_ids();
     for id in ids {
         match net.handle(id) {
@@ -555,6 +629,30 @@ pub fn presence_set(app: AppHandle, availability: Availability, status: String) 
         }
     }
     crate::tray::refresh(&app);
+    let _ = app.emit("accounts-changed", ());
+}
+
+/// Autostan (Oddalony/Nieobecny po bezczynności i powrót): stan wspólny tylko dla połączonych kont
+/// bez stanu wybranego osobno – stanów ustawionych ręcznie nie zmienia, rozłączonych kont nie łączy.
+pub(crate) fn presence_set_auto(app: &AppHandle, availability: Availability, status: String) {
+    let ids = app.state::<AppState>().account_ids();
+    let net = app.state::<Net>();
+    let targets: Vec<AccountId> = {
+        let mut model = net.model();
+        model.own = (availability, status.clone());
+        ids.into_iter()
+            .filter(|id| !model.own_by.contains_key(id))
+            .collect()
+    };
+    for id in targets {
+        if let Some(h) = net.handle(id) {
+            h.send(Command::SetPresence {
+                availability,
+                status: status.clone(),
+            });
+        }
+    }
+    crate::tray::refresh(app);
     let _ = app.emit("accounts-changed", ());
 }
 
@@ -907,8 +1005,27 @@ pub struct ChatView {
 
 fn chat_view(model: &Model, c: &Conversation) -> ChatView {
     let account = AccountId(c.account);
-    let (availability, status) = model.roster.presence(account, &c.jid);
+    let (mut availability, mut status) = model.roster.presence(account, &c.jid);
+    // Inne połączenie własnego konta („konto/zasób”): stan i opis tego połączenia.
+    let own_bare = match model.conn.get(&account) {
+        Some(ConnState::Online { jid }) => jid.split('/').next(),
+        _ => None,
+    };
+    let own_resource = c
+        .jid
+        .split_once('/')
+        .filter(|(bare, _)| c.room.is_none() && Some(*bare) == own_bare)
+        .map(|(_, r)| r);
+    if let Some(r) = own_resource {
+        (availability, status) = model
+            .own_resources
+            .get(&account)
+            .and_then(|l| l.get(r))
+            .cloned()
+            .unwrap_or((Availability::Unavailable, String::new()));
+    }
     let name = match (&c.room, c.jid.split_once('/')) {
+        (None, Some((_, r))) if own_resource.is_some() => format!("{r} (moje połączenie)"),
         (Some(r), _) if !r.subject.is_empty() => {
             format!(
                 "{} ({})",

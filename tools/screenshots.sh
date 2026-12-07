@@ -448,6 +448,9 @@ click 40 465                     # „◀ Pulpit”
 click 90 131                     # „Skróty klawiaturowe”
 shot 45-ustawienia-skroty
 click 40 465
+click 70 150                     # „Powiązania” (bez klikania „Otwieraj…” – zmienia ustawienia systemu)
+shot 45b-ustawienia-powiazania
+click 40 465
 click 302 74                     # „Proxy”
 shot 46-ustawienia-proxy
 click 40 465
@@ -473,5 +476,81 @@ shot 48-zapamietane-opisy
 $X key Escape
 sleep 1
 
+
+echo "Wiele kont: stan osobno dla konta"
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+cat >"$HEJKA_DATA_DIR/accounts.json" <<JSON
+{"accounts": [{"id": 1, "jid": "jan@hejka.test", "resource": "Hejka", "priority": 0,
+  "host": "127.0.0.1", "port": $port, "auto_connect": true, "tls": "none"},
+ {"id": 2, "jid": "ola@hejka.test", "resource": "Hejka", "priority": 0,
+  "host": "127.0.0.1", "port": $port, "auto_connect": true, "tls": "none"}]}
+JSON
+printf '{"passwords": {"1": "jan", "2": "ola"}}' >"$HEJKA_DATA_DIR/secrets.json"
+chmod 600 "$HEJKA_DATA_DIR/secrets.json"
+start_app
+sleep 3
+shot 49-dwa-konta
+click 31 627                     # kropka drugiego konta na pasku stanu
+sleep 0.5
+shot 50-menu-konta
+$X move $((WX + 100)) $((WY + 569))   # „Stan tego konta” – podmenu otwiera najechanie
+sleep 0.5
+shot 51-stan-konta
+click 210 589                    # „Nie przeszkadzać”
+sleep 1
+shot 52-stan-konta-zmieniony
+$X move $((WX + 31)) $((WY + 627))
+sleep 2
+shot 53-podpowiedz-konta
+
+echo "Zasoby własnego konta"
+python3 -I "$root/tools/xmpp-peer.py" "$port" jan jan hejka.test --resource Telefon --status "W drodze" \
+    --message jan@hejka.test/Hejka "Z telefonu: xmpp:ola@hejka.test?message;body=Hej%20Ola" 8 --stay 30 >"$out/peer2.log" 2>&1 &
+peer_pid=$!
+sleep 3
+shot 54-zasoby
+click 100 78                     # „Zasoby: 1 połączenie”
+sleep 0.5
+shot 55-menu-zasobow
+click 100 124                    # „Telefon – Połączony (W drodze)”
+wait_window "Telefon (moje"
+sleep 7                          # wiadomość z drugiego połączenia
+shot 56-rozmowa-z-zasobem
+click 150 33                    # odnośnik xmpp: w wiadomości – rozmowa z ola, treść w polu wpisywania
+sleep 1
+shot 57-odnosnik-xmpp
+$X key ctrl+w
+$X key ctrl+w
+
+echo "Import i eksport kontaktów"
+wait_window "Hejka IM"
+click 104 12                     # menu Kontakty
+click 130 346                    # „Import i eksport…”
+wait_window "Import / Eksport"
+click 214 300                    # fokus okna (lista możliwości)
+shot 58-import-eksport
+$X key Down
+$X key Down                      # „Z innego mojego konta”
+$X key Return
+sleep 0.5
+shot 59-kopiuj-kontakty
+$X key Tab                       # z listy kont do „Dalej”
+$X key Return                    # plan w „Liście zadań”
+wait_window "Lista zadań"
+shot 60-lista-zadan
+$X key Escape
+wait_window "Import / Eksport"
+click 214 300
+$X key Right                     # zakładka „Eksport”
+$X key Down                      # „Do pliku CSV”
+sleep 0.5
+shot 61-eksport
+$X key Return                    # okno „Zapisz jako” systemu – bez zapisu (Esc)
+wait_window "Eksport kontaktów"
+shot 62-zapisz-jako
+$X key Escape
+sleep 1
+wait "$peer_pid" 2>/dev/null || true
 
 echo "OK"

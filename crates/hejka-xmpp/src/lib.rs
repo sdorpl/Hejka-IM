@@ -287,6 +287,12 @@ pub enum Event {
         jid: String,
         contact: Option<Contact>,
     },
+    /// Stan innego połączenia własnego konta (zasobu); `Unavailable` – połączenie się skończyło.
+    OwnResource {
+        resource: String,
+        availability: Availability,
+        status: String,
+    },
     /// Stan kontaktu (jednego zasobu).
     Presence {
         jid: String,

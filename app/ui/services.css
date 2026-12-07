@@ -40,3 +40,15 @@ body.toast { margin: 0; padding: 8px 10px; display: flex; flex-direction: column
 .toast-head b { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .toast-head button { border: 0; background: none; color: var(--hk-muted); cursor: pointer; font-size: 14px; }
 #popup-text { color: var(--hk-muted); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+
+/* Import / Eksport kontaktów i Lista zadań */
+.tabs { display: flex; gap: 2px; }
+.tabs button { padding: 3px 10px; border: 1px solid var(--hk-card-border); border-bottom: 0; background: var(--hk-bg); color: var(--hk-muted); cursor: pointer; }
+.tabs button.active { background: var(--hk-card); color: var(--hk-fg); }
+.list.options li { white-space: normal; padding: 4px 8px; }
+.list.tasks li.task { white-space: normal; padding: 3px 8px; min-height: 34px; border-bottom: 1px solid var(--hk-card-border); }
+.task-text { overflow-wrap: anywhere; }
+.task-state { font-size: 11px; color: var(--hk-muted); }
+.task-state.ok { color: var(--hk-online); }
+#progress { width: 100%; height: 14px; }
+.room-window footer .left { margin-right: auto; }

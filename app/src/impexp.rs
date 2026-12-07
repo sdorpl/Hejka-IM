@@ -1,0 +1,418 @@
+//! Import i eksport kontaktów (wzór `frmImpExp`, 428×373: zakładki Import / Eksport / Inne) oraz
+//! „Lista zadań” (wzór `frmTaskManager`, 418×321: plan zmian, postęp, Wykonaj / Zakończ; okno
+//! „Proszę czekać” wzoru `frmProgress` – pasek postępu tej listy). Zmiany listy kontaktów idą na
+//! serwer dopiero po „Wykonaj”; plik z kontaktami to dane z zewnątrz (`hejka-core::contacts_io`).
+
+use std::sync::Mutex;
+use std::time::Duration;
+
+use hejka_core::account::AccountId;
+use hejka_core::contacts_io::{self, Cleanup, Entry, Op, Parsed, Task};
+use hejka_xmpp::Command;
+use serde::Serialize;
+use tauri::ipc::{InvokeBody, Request};
+use tauri::{AppHandle, Emitter, Manager, State};
+
+use crate::model::STRANGERS;
+use crate::net::{Net, account_id, lock};
+use crate::state::AppState;
+
+/// Odstęp między zmianami wysyłanymi na serwer (żeby nie zalać serwera przy tysiącach kontaktów).
+const STEP: Duration = Duration::from_millis(40);
+/// Po wysłaniu wszystkiego – czas na potwierdzenia serwera (zmiany listy) przed sprawdzeniem.
+const SETTLE: Duration = Duration::from_secs(2);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TaskState {
+    /// Czeka na „Wykonaj”.
+    Pending,
+    /// Pominięta (bez zmiany).
+    Skipped,
+    /// Wysłana, czeka na potwierdzenie.
+    Sent,
+    Done,
+    /// Serwer nie potwierdził zmiany.
+    Failed,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct TaskView {
+    text: String,
+    state: TaskState,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct TasksView {
+    title: String,
+    account: String,
+    tasks: Vec<TaskView>,
+    /// Wykonane / wszystkie do wykonania.
+    done: usize,
+    total: usize,
+    running: bool,
+    finished: bool,
+}
+
+struct Plan {
+    account: AccountId,
+    account_jid: String,
+    title: String,
+    tasks: Vec<(Task, TaskState)>,
+    running: bool,
+    finished: bool,
+}
+
+#[derive(Default)]
+pub struct Tasks {
+    plan: Mutex<Option<Plan>>,
+}
+
+impl Plan {
+    fn view(&self) -> TasksView {
+        let total = self.tasks.iter().filter(|(t, _)| t.op.is_some()).count();
+        let done = self
+            .tasks
+            .iter()
+            .filter(|(_, s)| matches!(s, TaskState::Sent | TaskState::Done | TaskState::Failed))
+            .count();
+        TasksView {
+            title: self.title.clone(),
+            account: self.account_jid.clone(),
+            tasks: self
+                .tasks
+                .iter()
+                .map(|(t, s)| TaskView {
+                    text: t.text.clone(),
+                    state: *s,
+                })
+                .collect(),
+            done,
+            total,
+            running: self.running,
+            finished: self.finished,
+        }
+    }
+}
+
+fn account_jid(app: &AppHandle, account: AccountId) -> String {
+    app.state::<AppState>()
+        .accounts()
+        .into_iter()
+        .find(|a| a.id == account.0)
+        .map(|a| a.jid)
+        .unwrap_or_default()
+}
+
+/// Kontakty konta z listy na serwerze (bez „Spoza listy”).
+fn contacts(app: &AppHandle, account: AccountId) -> Vec<hejka_core::contact::Contact> {
+    app.state::<Net>()
+        .model()
+        .roster
+        .contacts(account)
+        .into_iter()
+        .filter(|c| !c.groups.iter().any(|g| g == STRANGERS))
+        .collect()
+}
+
+/// Lista zadań wymaga połączonego konta (zmiany idą na serwer).
+fn require_online(app: &AppHandle, account: AccountId) -> Result<(), String> {
+    if app.state::<Net>().handle(account).is_none() {
+        return Err("Połącz konto, żeby zmieniać jego listę kontaktów".into());
+    }
+    Ok(())
+}
+
+/// Nowy plan do „Listy zadań” (poprzedni, jeśli nie trwa, jest zastępowany).
+fn show_plan(
+    app: &AppHandle,
+    account: AccountId,
+    title: String,
+    tasks: Vec<Task>,
+) -> Result<(), String> {
+    let tasks: Vec<(Task, TaskState)> = tasks
+        .into_iter()
+        .map(|t| {
+            let s = if t.op.is_some() {
+                TaskState::Pending
+            } else {
+                TaskState::Skipped
+            };
+            (t, s)
+        })
+        .collect();
+    {
+        let tasks_state = app.state::<Tasks>();
+        let mut plan = lock(&tasks_state.plan);
+        if plan.as_ref().is_some_and(|p| p.running) {
+            return Err("Lista zadań jest właśnie wykonywana – poczekaj na koniec".into());
+        }
+        *plan = Some(Plan {
+            account,
+            account_jid: account_jid(app, account),
+            title,
+            tasks,
+            running: false,
+            finished: false,
+        });
+    }
+    let _ = app.emit_to("tasks", "tasks-changed", ());
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        if let Err(e) = crate::services::open_window(&app, "tasks") {
+            let _ = app.emit("notice", e);
+        }
+    });
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn open_impexp(app: AppHandle) -> Result<(), String> {
+    crate::services::open_window(&app, "impexp")
+}
+
+/// Import z pliku: bajty w treści wywołania, konto i nazwa pliku w nagłówkach
+/// (`x-account`, `x-file-name`; rodzaj według rozszerzenia – `.csv` albo JSON).
+#[tauri::command]
+pub fn impexp_import_bytes(app: AppHandle, request: Request<'_>) -> Result<(), String> {
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err("Brak danych pliku".into());
+    };
+    let header = |name: &str| {
+        request
+            .headers()
+            .get(name)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_owned)
+            .unwrap_or_default()
+    };
+    let account = header("x-account")
+        .parse::<u32>()
+        .map_err(|_| "Nie wybrano konta".to_owned())?;
+    let account = account_id(&app.state::<AppState>(), account)?;
+    require_online(&app, account)?;
+    let name = header("x-file-name").to_lowercase();
+    let Parsed { entries, skipped } = if name.ends_with(".csv") {
+        contacts_io::from_csv(bytes)
+    } else {
+        contacts_io::from_json(bytes)
+    }
+    .map_err(|e| e.to_string())?;
+    if entries.is_empty() {
+        return Err("W pliku nie ma poprawnych kontaktów".into());
+    }
+    let own = account_jid(&app, account);
+    let mut tasks = contacts_io::plan_import(&contacts(&app, account), &entries, &own);
+    if skipped > 0 {
+        tasks.push(Task {
+            text: format!("Pominięto {skipped} błędnych albo powtórzonych wpisów pliku"),
+            op: None,
+        });
+    }
+    show_plan(&app, account, "Import kontaktów z pliku".into(), tasks)
+}
+
+/// Kopiowanie listy kontaktów z jednego konta na drugie.
+#[tauri::command]
+pub fn impexp_copy(app: AppHandle, from: u32, to: u32) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let from = account_id(&state, from)?;
+    let to = account_id(&state, to)?;
+    if from == to {
+        return Err("Wybierz dwa różne konta".into());
+    }
+    require_online(&app, to)?;
+    let entries = contacts_io::entries_of(&contacts(&app, from));
+    if entries.is_empty() {
+        return Err(
+            "Lista kontaktów konta źródłowego jest pusta (połącz je, żeby ją pobrać)".into(),
+        );
+    }
+    let own = account_jid(&app, to);
+    let tasks = contacts_io::plan_import(&contacts(&app, to), &entries, &own);
+    show_plan(
+        &app,
+        to,
+        format!("Kopiowanie kontaktów z {}", account_jid(&app, from)),
+        tasks,
+    )
+}
+
+/// Porządki na liście konta („Inne”).
+#[tauri::command]
+pub fn impexp_cleanup(app: AppHandle, account: u32, what: Cleanup) -> Result<(), String> {
+    let account = account_id(&app.state::<AppState>(), account)?;
+    require_online(&app, account)?;
+    let tasks = contacts_io::plan_cleanup(&contacts(&app, account), what);
+    if tasks.is_empty() {
+        return Err("Nie ma kontaktów, których to dotyczy".into());
+    }
+    let title = match what {
+        Cleanup::RemoveUnauthorized => "Usuwanie kontaktów bez autoryzacji",
+        Cleanup::RequestAuthorization => "Prośby o autoryzację",
+    };
+    show_plan(&app, account, title.into(), tasks)
+}
+
+/// Eksport listy konta do pliku wybranego w oknie „Zapisz jako” (zapis atomowy).
+#[tauri::command]
+pub fn impexp_export(app: AppHandle, account: u32, csv: bool) -> Result<(), String> {
+    use tauri_plugin_dialog::DialogExt;
+    let account = account_id(&app.state::<AppState>(), account)?;
+    let entries = contacts_io::entries_of(&contacts(&app, account));
+    if entries.is_empty() {
+        return Err("Lista kontaktów konta jest pusta (połącz je, żeby ją pobrać)".into());
+    }
+    let jid = account_jid(&app, account);
+    let local = jid.split('@').next().unwrap_or("kontakty").to_owned();
+    let (body, ext, filter) = if csv {
+        (contacts_io::to_csv(&entries), "csv", "Plik CSV")
+    } else {
+        (
+            contacts_io::to_json(&jid, &entries),
+            "json",
+            "Kontakty Hejka IM",
+        )
+    };
+    let count = entries.len();
+    let handle = app.clone();
+    app.dialog()
+        .file()
+        .set_title("Eksport kontaktów")
+        .add_filter(filter, &[ext])
+        .set_file_name(format!("kontakty-{local}.{ext}"))
+        .save_file(move |path| {
+            let Some(path) = path else { return };
+            let text = match path.into_path() {
+                Ok(p) => match hejka_core::store::write_atomic(&p, body.as_bytes()) {
+                    Ok(()) => format!("Zapisano {count} kontaktów do {}", p.display()),
+                    Err(e) => format!("Nie udało się zapisać kontaktów: {e}"),
+                },
+                Err(_) => "Zapis do tego miejsca nie jest jeszcze obsługiwany".to_owned(),
+            };
+            let _ = handle.emit("notice", text);
+        });
+    Ok(())
+}
+
+#[tauri::command]
+pub fn tasks_view(tasks: State<'_, Tasks>) -> Option<TasksView> {
+    lock(&tasks.plan).as_ref().map(Plan::view)
+}
+
+/// „Wykonaj”: zmiany po kolei na serwer, potem sprawdzenie potwierdzeń na liście kontaktów.
+#[tauri::command]
+pub fn tasks_run(app: AppHandle) -> Result<(), String> {
+    let account = {
+        let tasks = app.state::<Tasks>();
+        let mut plan = lock(&tasks.plan);
+        let plan = plan.as_mut().ok_or("Lista zadań jest pusta")?;
+        if plan.running || plan.finished {
+            return Err("Ta lista zadań została już wykonana".into());
+        }
+        plan.running = true;
+        plan.account
+    };
+    require_online(&app, account).inspect_err(|_| {
+        if let Some(p) = lock(&app.state::<Tasks>().plan).as_mut() {
+            p.running = false;
+        }
+    })?;
+    let app = app.clone();
+    std::thread::spawn(move || run(&app, account));
+    Ok(())
+}
+
+fn command_of(op: &Op) -> Command {
+    match op.clone() {
+        Op::Add(Entry { jid, name, groups }) => Command::AddContact { jid, name, groups },
+        Op::Update(Entry { jid, name, groups }) => Command::UpdateContact { jid, name, groups },
+        Op::Remove { jid } => Command::RemoveContact { jid },
+        Op::Subscribe { jid } => Command::RequestAuthorization { jid },
+    }
+}
+
+fn run(app: &AppHandle, account: AccountId) {
+    let count = lock(&app.state::<Tasks>().plan)
+        .as_ref()
+        .map_or(0, |p| p.tasks.len());
+    for i in 0..count {
+        let op = {
+            let tasks = app.state::<Tasks>();
+            let mut plan = lock(&tasks.plan);
+            let Some(p) = plan.as_mut() else { return };
+            match p.tasks.get_mut(i) {
+                Some((t, s @ TaskState::Pending)) => {
+                    *s = TaskState::Sent;
+                    t.op.clone()
+                }
+                _ => None,
+            }
+        };
+        let Some(op) = op else { continue };
+        if app.state::<Net>().send(account, command_of(&op)).is_err()
+            && let Some(p) = lock(&app.state::<Tasks>().plan).as_mut()
+            && let Some((_, s)) = p.tasks.get_mut(i)
+        {
+            *s = TaskState::Failed;
+        }
+        let _ = app.emit_to("tasks", "tasks-changed", ());
+        std::thread::sleep(STEP);
+    }
+    std::thread::sleep(SETTLE);
+    // Potwierdzenia: kontakt jest (dodany, uzupełniony) albo go nie ma (usunięty) na liście.
+    let list = contacts(app, account);
+    if let Some(p) = lock(&app.state::<Tasks>().plan).as_mut() {
+        for (t, s) in &mut p.tasks {
+            if *s != TaskState::Sent {
+                continue;
+            }
+            let found = |jid: &str| list.iter().find(|c| c.jid == jid);
+            *s = match &t.op {
+                Some(Op::Add(e)) => found(&e.jid).map_or(TaskState::Failed, |_| TaskState::Done),
+                Some(Op::Update(e)) => found(&e.jid)
+                    .filter(|c| e.groups.iter().all(|g| c.groups.contains(g)))
+                    .map_or(TaskState::Failed, |_| TaskState::Done),
+                Some(Op::Remove { jid }) => {
+                    if found(jid).is_none() {
+                        TaskState::Done
+                    } else {
+                        TaskState::Failed
+                    }
+                }
+                Some(Op::Subscribe { .. }) => TaskState::Done,
+                None => TaskState::Skipped,
+            };
+        }
+        p.running = false;
+        p.finished = true;
+    }
+    let _ = app.emit_to("tasks", "tasks-changed", ());
+    let _ = app.emit("roster-changed", ());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ops_become_roster_commands() {
+        let e = Entry {
+            jid: "ola@hejka.test".into(),
+            name: None,
+            groups: vec!["A".into()],
+        };
+        assert!(matches!(
+            command_of(&Op::Add(e.clone())),
+            Command::AddContact { .. }
+        ));
+        assert!(matches!(
+            command_of(&Op::Update(e)),
+            Command::UpdateContact { .. }
+        ));
+        assert!(matches!(
+            command_of(&Op::Remove { jid: "x@y".into() }),
+            Command::RemoveContact { .. }
+        ));
+    }
+}

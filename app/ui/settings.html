@@ -20,6 +20,7 @@
         <button type="button" class="link" data-page="auto">Automatyka</button>
         <button type="button" class="link" data-page="notify">Powiadomienia</button>
         <button type="button" class="link" data-page="hotkeys">Skróty klawiaturowe</button>
+        <button type="button" class="link" data-page="links">Powiązania</button>
       </div>
       <div class="category">
         <h2>Obsługa kont</h2>
@@ -188,6 +189,22 @@
         <button type="button" class="button" data-addon="install">Zainstaluj z pliku…</button>
         <button type="button" class="button" data-page="addons">Dodatki…</button>
       </div>
+    </section>
+
+    <section id="page-links" class="page" hidden>
+      <h1>Powiązania</h1>
+      <fieldset>
+        <legend>Adresy xmpp:</legend>
+        <p id="assoc-state" class="help"></p>
+        <div class="row">
+          <button type="button" class="button" id="assoc-set">Otwieraj adresy xmpp: w Hejka IM</button>
+          <button type="button" class="button" id="assoc-unset">Usuń powiązanie</button>
+        </div>
+        <p class="help">Odnośnik <code>xmpp:</code> na stronie albo w innym programie otworzy rozmowę, okno wejścia do
+          pokoju, dodawanie kontaktu albo wizytówkę. Treść wiadomości z odnośnika trafia do pola wpisywania – program nigdy
+          nie wysyła jej sam. Odnośniki w rozmowach działają zawsze, bez powiązania. Na Androidzie powiązanie ustawia
+          instalacja programu.</p>
+      </fieldset>
     </section>
 
     <section id="page-addons" class="page" hidden>

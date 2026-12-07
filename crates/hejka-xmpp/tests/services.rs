@@ -304,6 +304,25 @@ async fn change_password() {
 }
 
 #[tokio::test]
+async fn account_removed_from_server() {
+    let server = server().await;
+    let (jan, mut rx) = login(&server, "jan", "tajne").await;
+    query(&jan, Query::Unregister, "hejka.test");
+    wait_for(
+        &mut rx,
+        "usunięto",
+        |e| matches!(e, Event::Unregistered { service } if service == "hejka.test"),
+    )
+    .await;
+    // Konta już nie ma – logowanie się nie udaje.
+    let (_h, mut again) = spawn(config(&server, "jan", "tajne")).unwrap();
+    wait_for(&mut again, "odmowa", |e| {
+        matches!(e, Event::AuthFailed { .. })
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn bad_address_is_reported() {
     let server = server().await;
     let (jan, mut rx) = login(&server, "jan", "tajne").await;

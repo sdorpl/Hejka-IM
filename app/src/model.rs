@@ -174,6 +174,10 @@ pub struct Model {
     pub conn: BTreeMap<AccountId, ConnState>,
     /// Wybrany stan własny (dla wszystkich kont) i opis.
     pub own: (Availability, String),
+    /// Stan i opis wybrane dla jednego konta (menu konta na pasku stanu); bez wpisu – `own`.
+    pub own_by: BTreeMap<AccountId, (Availability, String)>,
+    /// Inne połączenia (zasoby) własnych kont: zasób → stan i opis.
+    pub own_resources: BTreeMap<AccountId, BTreeMap<String, (Availability, String)>>,
     pub chats: Vec<Conversation>,
     pub auth_requests: VecDeque<(AccountId, String)>,
     /// Lista zablokowanych każdego konta (XEP-0191).
@@ -343,7 +347,26 @@ impl Model {
         }
     }
 
-    /// Stan wszystkich kont razem: najwyższy stan połączonych kont („makro” stanów).
+    /// Stan i opis konta: wybrany dla niego albo wspólny.
+    pub fn own_of(&self, account: AccountId) -> (Availability, String) {
+        self.own_by
+            .get(&account)
+            .cloned()
+            .unwrap_or_else(|| self.own.clone())
+    }
+
+    /// Stan zbiorczy (karta „Ja”, zasobnik): najbardziej dostępny stan połączonych kont,
+    /// „Rozłączony”, gdy żadne nie jest połączone.
+    pub fn combined_own(&self) -> Availability {
+        self.conn
+            .iter()
+            .filter(|(_, c)| matches!(c, ConnState::Online { .. }))
+            .map(|(id, _)| self.own_of(*id).0)
+            .min_by_key(|a| availability_rank(*a))
+            .unwrap_or(Availability::Unavailable)
+    }
+
+    /// Czy któreś konto jest połączone.
     pub fn any_online(&self) -> bool {
         self.conn
             .values()
@@ -355,6 +378,7 @@ impl Model {
         let mut ui = Vec::new();
         match ev {
             Event::Connecting => {
+                self.own_resources.remove(&account);
                 self.rooms_offline(account);
                 self.conn.insert(account, ConnState::Connecting);
                 self.roster.account_offline(account);
@@ -390,7 +414,21 @@ impl Model {
                 }
                 self.roster.account_offline(account);
                 self.rooms_offline(account);
+                self.own_resources.remove(&account);
                 ui.extend([Ui::AccountsChanged, Ui::RosterChanged]);
+            }
+            Event::OwnResource {
+                resource,
+                availability,
+                status,
+            } => {
+                let list = self.own_resources.entry(account).or_default();
+                if availability == Availability::Unavailable {
+                    list.remove(&resource);
+                } else if list.len() < MAX_OWN_RESOURCES || list.contains_key(&resource) {
+                    list.insert(resource, (availability, status));
+                }
+                ui.push(Ui::AccountsChanged);
             }
             Event::Roster(list) => {
                 // Nadawcy spoza listy zostają w swojej grupie, dopóki nie trafią na listę.
@@ -735,10 +773,66 @@ impl Model {
     }
 }
 
+/// Najwięcej innych połączeń jednego konta pamiętanych naraz (dane z sieci).
+const MAX_OWN_RESOURCES: usize = 32;
+
+/// Kolejność stanów od najbardziej dostępnego (stan zbiorczy wielu kont).
+fn availability_rank(a: Availability) -> u8 {
+    match a {
+        Availability::Chatty => 0,
+        Availability::Available => 1,
+        Availability::Away => 2,
+        Availability::ExtendedAway => 3,
+        Availability::Busy => 4,
+        Availability::Unavailable => 5,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn own_resources_are_tracked_and_limited() {
+        let mut m = Model::default();
+        let res = |r: &str, a| Event::OwnResource {
+            resource: r.into(),
+            availability: a,
+            status: String::new(),
+        };
+        m.apply(A, res("Telefon", Availability::Away), 0);
+        assert_eq!(m.own_resources[&A]["Telefon"].0, Availability::Away);
+        for i in 0..100 {
+            m.apply(A, res(&format!("r{i}"), Availability::Available), 0);
+        }
+        assert_eq!(m.own_resources[&A].len(), MAX_OWN_RESOURCES);
+        m.apply(A, res("Telefon", Availability::Unavailable), 0);
+        assert!(!m.own_resources[&A].contains_key("Telefon"));
+        m.apply(A, Event::Closed, 0);
+        assert!(!m.own_resources.contains_key(&A));
+    }
+
+    #[test]
+    fn per_account_state() {
+        let mut m = Model {
+            own: (Availability::Away, "wspólny".into()),
+            ..Default::default()
+        };
+        let online = |j: &str| ConnState::Online { jid: j.into() };
+        m.conn.insert(AccountId(1), online("a@x/r"));
+        m.conn.insert(AccountId(2), online("b@x/r"));
+        assert_eq!(m.combined_own(), Availability::Away);
+        m.own_by
+            .insert(AccountId(2), (Availability::Chatty, "drugie".into()));
+        assert_eq!(m.own_of(AccountId(1)).1, "wspólny");
+        assert_eq!(m.own_of(AccountId(2)).1, "drugie");
+        assert_eq!(m.combined_own(), Availability::Chatty);
+        m.conn.insert(AccountId(2), ConnState::Offline);
+        assert_eq!(m.combined_own(), Availability::Away);
+        m.conn.clear();
+        assert_eq!(m.combined_own(), Availability::Unavailable);
+    }
 
     const A: AccountId = AccountId(1);
 

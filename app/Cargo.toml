@@ -31,6 +31,15 @@ serde_json.workspace = true
 tauri = { version = "2", features = ["tray-icon"] }
 # otwieranie adresów w przeglądarce systemu (odnośniki, wyszukiwarki; decyzja użytkownika 2026-12-06)
 tauri-plugin-opener = "2"
+# okna „Zapisz jako”/„Otwórz” systemu (eksport kontaktów; decyzja użytkownika 2026-12-07)
+tauri-plugin-dialog = "2"
+# adresy xmpp: z systemu (Windows – rejestr, Linux – .desktop, Android – intencje; decyzja użytkownika 2026-12-07)
+tauri-plugin-deep-link = "2"
+
+# Drugie uruchomienie przekazuje adres xmpp:/paczkę do działającego okna (tylko komputery; decyzja
+# użytkownika 2026-12-07).
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-single-instance = "2"
 
 [dev-dependencies]
 hejka-xmpp = { path = "../crates/hejka-xmpp", features = ["testserver"] }

@@ -58,12 +58,45 @@ async function refreshRoster() {
 
 // ------------------------------------------------------------------ nagłówek i pasek stanu
 
-/** Stan łączny: wybrany stan, gdy któreś konto jest połączone; inaczej „Rozłączony”/„Łączę”. */
+/** Stan łączny: najbardziej dostępny stan połączonych kont; inaczej „Rozłączony”/„Łączę”. */
 function combinedState() {
   const conns = view.overview.accounts.map((a) => a.conn.state);
-  if (conns.includes("online")) return view.overview.own;
+  if (conns.includes("online")) return view.overview.combined;
   if (conns.includes("connecting") || conns.includes("retrying")) return "connecting";
   return "unavailable";
+}
+
+/** „1 połączenie”, „2 połączenia”, „5 połączeń”. */
+function connections(n) {
+  const tens = n % 100;
+  const word = n === 1 ? "połączenie"
+    : n % 10 >= 2 && n % 10 <= 4 && (tens < 12 || tens > 14) ? "połączenia" : "połączeń";
+  return `${n} ${word}`;
+}
+
+/** Zasoby własnych kont pod opisem na karcie „Ja” (tylko gdy któreś konto jest połączone). */
+function renderResources() {
+  const online = view.overview.accounts.filter((a) => a.conn.state === "online");
+  const n = online.reduce((sum, a) => sum + a.resources.length, 0);
+  const el = $("#me-resources");
+  el.hidden = !online.length;
+  el.textContent = n ? `Zasoby: ${connections(n)}` : "Brak zasobów.";
+  el.classList.toggle("some", n > 0);
+}
+
+/** Menu zasobów: konta z innymi połączeniami, wybór otwiera rozmowę z „konto/zasób”. */
+function resourcesMenu(x, y) {
+  const items = [];
+  for (const a of view.overview.accounts) {
+    if (a.conn.state !== "online" || !a.resources.length) continue;
+    if (items.length) items.push(null);
+    items.push({ label: a.jid, disabled: true });
+    for (const r of a.resources) {
+      items.push({ label: `${r.resource} – ${stateName(r.availability)}${r.status ? ` (${r.status.slice(0, 40)})` : ""}`,
+        action: () => invoke("chat_open", { account: a.id, jid: `${a.jid}/${r.resource}` }).catch(err) });
+    }
+  }
+  if (items.length) popup(items, x, y);
 }
 
 function connText(c) {
@@ -81,16 +114,21 @@ function renderHeader() {
   $("#me-state .status-dot").dataset.status = state;
   $("#me-state-name").textContent = state === "connecting" ? "Łączenie…" : stateName(state);
   const first = view.accounts[0];
-  $("#me-name").textContent = first ? first.jid : "Ja";
+  const more = view.accounts.length - 1;
+  $("#me-name").textContent = first ? (more > 0 ? `${first.jid} (+${more})` : first.jid) : "Ja";
+  $("#me-name").title = view.accounts.map((a) => a.jid).join("\n");
   $("#me-status").textContent = view.overview.status || "Wpisz opis…";
   $("#me-status").classList.toggle("placeholder", !view.overview.status);
   $("#empty").hidden = view.accounts.length > 0;
+  renderResources();
 
   const bar = $("#statusbar");
   bar.replaceChildren(...view.overview.accounts.map((a) => {
-    const s = a.conn.state === "online" ? view.overview.own
+    const s = a.conn.state === "online" ? a.own
       : a.conn.state === "connecting" || a.conn.state === "retrying" ? "connecting" : "unavailable";
-    return h("button", { type: "button", class: "account-state", title: `${a.jid}: ${connText(a.conn)}`,
+    const title = `${a.jid}: ${connText(a.conn)}${a.conn.state === "online" ? ` – ${stateName(a.own)}` : ""}`
+      + (a.status ? `\n${a.status}` : "");
+    return h("button", { type: "button", class: "account-state", title,
       onclick: (ev) => { ev.stopPropagation(); accountMenu(a, ev.clientX, ev.clientY); } },
     h("span", { class: "status-dot", dataset: { status: s } }));
   }));
@@ -105,6 +143,14 @@ function accountMenu(a, x, y) {
     null,
     { label: "Połącz", disabled: online, action: () => invoke("account_connect", { id: a.id, online: true }).catch(err) },
     { label: "Rozłącz", disabled: !online, action: () => invoke("account_connect", { id: a.id, online: false }).catch(err) },
+    null,
+    // Stan tylko tego konta; menu stanów karty „Ja” ustawia wszystkie konta naraz.
+    { label: "Stan tego konta", sub: STATES.map((s) => s && {
+      label: s[1],
+      checked: a.conn.state === "online" && a.own === s[0],
+      action: () => setAccountPresence(a, s[0], a.status),
+    }) },
+    { label: "Zmień opis tego konta…", action: () => changeStatus(a) },
     null,
     { label: "Ustawienia konta…", action: () => invoke("open_settings", { page: "accounts" }).catch(err) },
   ], x, y);
@@ -130,16 +176,26 @@ async function setPresence(availability, status) {
   refreshOverview();
 }
 
-async function changeStatus() {
+async function setAccountPresence(a, availability, status) {
+  try {
+    await invoke("account_presence_set", { id: a.id, availability, status });
+  } catch (e) {
+    err(e);
+  }
+  refreshOverview();
+}
+
+/** Zmiana opisu wszystkich kont albo – z `a` – jednego konta. */
+async function changeStatus(a) {
   const st = view.settings.statuses;
   const v = await ask({
-    title: "Zmień opis",
+    title: a ? `Zmień opis – ${a.jid}` : "Zmień opis",
     fields: [
       { name: "recent", label: "Zapamiętane opisy", type: "select", value: "",
         options: [["", st.recent.length ? "— wybierz —" : "— brak —"], ...st.recent.map((r) => [r, r.length > 60 ? `${r.slice(0, 60)}…` : r]),
           ...(st.recent.length ? [["__clear__", "(wyczyść listę)"]] : [])],
         onchange: (value, form) => { if (value && value !== "__clear__") form.elements.status.value = value; } },
-      { name: "status", label: "Opis", type: "textarea", value: view.overview.status, max: 1024 },
+      { name: "status", label: "Opis", type: "textarea", value: a ? a.status : view.overview.status, max: 1024 },
       { name: "remember", label: "Automatycznie archiwizuj nowe opisy", type: "checkbox", value: st.remember },
     ],
   });
@@ -152,8 +208,9 @@ async function changeStatus() {
       err(e);
     }
   }
-  const own = view.overview.own === "unavailable" ? "available" : view.overview.own;
-  setPresence(own, v.status);
+  const cur = a ? a.own : view.overview.own;
+  const own = cur === "unavailable" ? "available" : cur;
+  if (a) setAccountPresence(a, own, v.status); else setPresence(own, v.status);
 }
 
 // ------------------------------------------------------------------ prośby o autoryzację
@@ -494,7 +551,8 @@ function onlineAccounts() {
   return view.overview.accounts.filter((a) => a.conn.state === "online");
 }
 
-async function addContact(account, jid) {
+/** Dodawanie kontaktu; `preset` – nazwa i grupa z adresu xmpp:?roster. */
+async function addContact(account, jid, preset = {}) {
   const accounts = onlineAccounts();
   if (!accounts.length) return notice("Brak połączenia z serwerem");
   const v = await ask({
@@ -503,9 +561,11 @@ async function addContact(account, jid) {
       accounts.length > 1 ? { name: "account", label: "Konto", type: "select", value: account,
         options: accounts.map((a) => [a.id, a.jid]) } : null,
       { name: "jid", label: "Identyfikator", value: jid || "", placeholder: "nazwa@serwer.pl", max: 3071 },
-      { name: "name", label: "Nazwa (opcjonalnie)", max: 256 },
-      { name: "group", label: "Grupa", type: "select", value: "Kontakty",
-        options: [["Kontakty", "Kontakty"], ...groupChoices(["Kontakty"]).map((g) => [g, g])] },
+      { name: "name", label: "Nazwa (opcjonalnie)", max: 256, value: preset.name || "" },
+      { name: "group", label: "Grupa", type: "select", value: preset.group || "Kontakty",
+        options: [["Kontakty", "Kontakty"], ...groupChoices(["Kontakty"]).map((g) => [g, g]),
+          ...(preset.group && preset.group !== "Kontakty" && !groupChoices(["Kontakty"]).includes(preset.group)
+            ? [[preset.group, preset.group]] : [])] },
     ].filter(Boolean),
     ok: "Dodaj",
     validate: async (v) => {
@@ -747,7 +807,8 @@ const actions = {
     refreshRoster();
   },
   "state-menu": (el) => { const r = el.getBoundingClientRect(); stateMenu(r.left, r.bottom); },
-  "change-status": changeStatus,
+  "change-status": () => changeStatus(),
+  resources: (el) => { const r = el.getBoundingClientRect(); resourcesMenu(r.left, r.bottom); },
   "disconnect-all": () => setPresence("unavailable", view.overview.status),
   quit: () => invoke("app_quit").catch(err),
   "add-contact": () => addContact(null, ""),
@@ -769,6 +830,7 @@ const actions = {
   addons: () => invoke("open_addons").catch(err),
   "install-addon": () => Hejka.pickPackage(),
   archive: () => invoke("open_archive", { account: null, jid: null }).catch(err),
+  impexp: () => invoke("open_impexp").catch(err),
   seek: () => openSeek($("#seek-input").value),
   "add-group": addGroup,
   "collapse-all": async () => {
@@ -827,6 +889,8 @@ listen("accounts-changed", () => { refreshAll(); });
 listen("auth-request", refreshOverview);
 listen("blocklist-changed", refreshOverview);
 listen("notice", notice);
+// Adres xmpp:?roster / ?subscribe – okno dodawania kontaktu z wypełnionymi polami.
+listen("uri-add-contact", ({ jid, name, group }) => addContact(null, jid, { name, group }));
 // Menu zasobnika → „Zmień opis…”.
 listen("change-status", () => changeStatus());
 listen("room-invitation", async ({ account, room, from, reason, password }) => {

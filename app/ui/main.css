@@ -147,6 +147,8 @@ button { font: inherit; color: inherit; }
 .me-account { display: block; max-width: 100%; padding: 0; border: 0; background: none; text-align: left; }
 .me-account.placeholder { color: var(--hk-dim); font-style: italic; }
 .me-line { display: flex; align-items: center; gap: 6px; }
+.me-resources { display: block; padding: 0; border: 0; background: none; color: var(--hk-muted); font-size: 11px; text-align: left; cursor: pointer; }
+.me-resources.some { color: var(--hk-accent); text-decoration: underline; }
 .me-name { font-weight: bold; font-size: 13px; }
 .me-account {
   margin-top: 2px;

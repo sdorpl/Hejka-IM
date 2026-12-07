@@ -247,8 +247,15 @@ const Hejka = (() => {
   const isUrl = (word) => /^(https?:\/\/|www\.|xmpp:)/i.test(word);
   const boundary = (ch) => ch === undefined || /[\s.,!?;:)(\]"'«»„”-]/.test(ch);
 
-  /** Odnośnik otwierany w przeglądarce systemu (adres sprawdza też rdzeń: tylko http/https). */
+  /**
+   * Odnośnik: `xmpp:` otwiera program (rozmowa, pokój, kontakt), pozostałe – przeglądarka systemu
+   * (adres sprawdza też rdzeń: tylko http/https).
+   */
   function linkNode(word) {
+    if (/^xmpp:/i.test(word)) {
+      return h("a", { href: "#", class: "link xmpp", title: word,
+        onclick: (ev) => { ev.preventDefault(); invoke("uri_open", { uri: word }).catch(notice); } }, word);
+    }
     const url = /^www\./i.test(word) ? `http://${word}` : word;
     return h("a", { href: "#", class: "link", title: url,
       onclick: (ev) => { ev.preventDefault(); invoke("open_url", { url }).catch(notice); } }, word);
@@ -283,7 +290,7 @@ const Hejka = (() => {
       const lead = /^[(\["'«„]*/.exec(raw)[0];
       if (isUrl(raw.slice(lead.length))) {
         const [url, tail] = splitUrl(raw.slice(lead.length));
-        if (links && /^(https?:\/\/|www\.)\S/i.test(url)) {
+        if (links && /^(https?:\/\/|www\.|xmpp:)\S/i.test(url)) {
           frag.append(buf + lead, linkNode(url));
           buf = tail;
         } else {

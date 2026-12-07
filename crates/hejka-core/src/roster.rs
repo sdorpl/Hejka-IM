@@ -131,6 +131,15 @@ impl RosterModel {
         self.find(account, jid).map(|i| &self.entries[i].contact)
     }
 
+    /// Kontakty jednego konta (w kolejności listy).
+    pub fn contacts(&self, account: AccountId) -> Vec<Contact> {
+        self.entries
+            .iter()
+            .filter(|e| e.account == account)
+            .map(|e| e.contact.clone())
+            .collect()
+    }
+
     /// Konto, do którego należy kontakt (pierwsze, gdy jest na kilku).
     pub fn account_of(&self, jid: &str) -> Option<AccountId> {
         self.entries

@@ -2,6 +2,7 @@
 odpowiada na pytania o wersję programu, wysyła wiadomość po zadanym czasie i trzyma połączenie.
 
 Użycie: xmpp-peer.py PORT NAZWA HASŁO DOMENA [--message DO TEKST OPÓŹNIENIE] [--stay SEKUNDY]
+                     [--resource ZASÓB] [--status OPIS]
 Tylko do serwera testowego (hejka-xmpp-testserver) – bez szyfrowania, minimalny odczyt XML.
 """
 import base64
@@ -18,6 +19,8 @@ def main(argv):
     port, user, password, domain = int(argv[1]), argv[2], argv[3], argv[4]
     message = None
     stay = 30.0
+    resource = "Peer"
+    status = ""
     rest = argv[5:]
     while rest:
         if rest[0] == "--message" and len(rest) >= 4:
@@ -25,6 +28,12 @@ def main(argv):
             rest = rest[4:]
         elif rest[0] == "--stay" and len(rest) >= 2:
             stay = float(rest[1])
+            rest = rest[2:]
+        elif rest[0] == "--resource" and len(rest) >= 2:
+            resource = rest[1]
+            rest = rest[2:]
+        elif rest[0] == "--status" and len(rest) >= 2:
+            status = rest[1]
             rest = rest[2:]
         else:
             sys.exit(__doc__)
@@ -58,9 +67,9 @@ def main(argv):
     read_until(r"<success[^>]*/>|<success[^>]*>.*?</success>")
     send(header)
     read_until(r"</stream:features>")
-    send("<iq type='set' id='b1'><bind xmlns='urn:ietf:params:xml:ns:xmpp-bind'><resource>Peer</resource></bind></iq>")
+    send(f"<iq type='set' id='b1'><bind xmlns='urn:ietf:params:xml:ns:xmpp-bind'><resource>{escape(resource)}</resource></bind></iq>")
     read_until(r"<iq[^>]*id=['\"]b1['\"].*?</iq>")
-    send("<presence/>")
+    send(f"<presence><status>{escape(status)}</status></presence>" if status else "<presence/>")
     start = time.time()
     sent = False
     while time.time() - start < stay:

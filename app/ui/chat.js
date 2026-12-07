@@ -431,4 +431,21 @@ window.addEventListener("focus", () => {
   if (c && c.unread) activate(key(c));
 });
 
-Hejka.emoticons().then(load).then(() => $("#input").focus());
+/** Treść z adresu xmpp:?message – do pola wpisywania (nie wysyła), gdy pole jest puste. */
+async function takePrefill() {
+  let p = null;
+  try {
+    p = await invoke("chat_prefill_take");
+  } catch (_) {
+    return;
+  }
+  if (!p) return;
+  await load();
+  activate(`${p.account}|${p.jid}`);
+  const input = $("#input");
+  if (!input.value.trim()) input.value = p.body;
+  input.focus();
+}
+listen("chat-prefill", takePrefill);
+
+Hejka.emoticons().then(load).then(() => { $("#input").focus(); takePrefill(); });

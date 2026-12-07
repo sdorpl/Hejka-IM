@@ -144,15 +144,7 @@ pub fn refresh(app: &AppHandle) {
     if !TRAY.load(Ordering::Relaxed) {
         return;
     }
-    let own = {
-        let net = app.state::<Net>();
-        let model = net.model();
-        if model.any_online() {
-            model.own.0
-        } else {
-            Availability::Unavailable
-        }
-    };
+    let own = app.state::<Net>().model().combined_own();
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
         let _ = tray.set_tooltip(Some(format!("Hejka IM – {}", state_name(own))));
     }

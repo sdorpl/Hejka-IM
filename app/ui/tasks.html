@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Lista zadań</title>
+  <link rel="stylesheet" href="main.css">
+  <link rel="stylesheet" href="room.css">
+  <link rel="stylesheet" href="services.css">
+  <script src="common.js" defer></script>
+  <script src="tasks.js" defer></script>
+</head>
+<body class="room-window">
+  <div id="notices" aria-live="polite"></div>
+  <p class="lead" id="title"></p>
+  <progress id="progress" max="1" value="0"></progress>
+  <div class="panel grow"><div class="box"><ul id="tasks" class="list tasks"></ul></div></div>
+  <footer>
+    <span id="summary" class="status left"></span>
+    <button type="button" class="button" id="run">Wykonaj</button>
+    <button type="button" class="button" id="close">Zakończ</button>
+  </footer>
+</body>
+</html>

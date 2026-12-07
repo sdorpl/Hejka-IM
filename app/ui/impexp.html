@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Import / Eksport kontaktów</title>
+  <link rel="stylesheet" href="main.css">
+  <link rel="stylesheet" href="room.css">
+  <link rel="stylesheet" href="services.css">
+  <script src="common.js" defer></script>
+  <script src="impexp.js" defer></script>
+</head>
+<body class="room-window">
+  <div id="notices" aria-live="polite"></div>
+  <label class="field" id="account-row">Konto:<select id="account"></select></label>
+  <div id="tabs" class="tabs" role="tablist">
+    <button type="button" role="tab" data-tab="import">Import</button>
+    <button type="button" role="tab" data-tab="export">Eksport</button>
+    <button type="button" role="tab" data-tab="other">Inne</button>
+  </div>
+  <p class="lead" id="lead"></p>
+  <div class="panel grow"><div class="box"><ul id="options" class="list options"></ul></div></div>
+  <footer>
+    <button type="button" class="button" id="run"></button>
+    <button type="button" class="button" id="close">Zamknij</button>
+  </footer>
+</body>
+</html>

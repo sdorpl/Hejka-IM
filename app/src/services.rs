@@ -26,6 +26,8 @@ const WINDOWS: &[(&str, &str, (f64, f64))] = &[
     ("search", "Wyszukiwanie kontaktów", (755.0, 424.0)),
     ("register", "Transporty", (433.0, 393.0)),
     ("favorites", "Ulubione pokoje rozmów", (393.0, 431.0)),
+    ("impexp", "Import / Eksport kontaktów", (428.0, 373.0)),
+    ("tasks", "Lista zadań", (418.0, 321.0)),
 ];
 /// Dymek powiadomienia.
 const POPUP: (f64, f64) = (340.0, 130.0);
@@ -51,6 +53,8 @@ pub struct Services {
     popup: Mutex<Option<PopupView>>,
     /// Chwila połączenia kont (wyciszenie dymków „dostępny”).
     online_since: Mutex<HashMap<AccountId, Instant>>,
+    /// Konta czekające na potwierdzenie usunięcia z serwera.
+    removing: Mutex<HashSet<AccountId>>,
 }
 
 /// Dane certyfikatu dla okna.
@@ -273,6 +277,67 @@ pub fn account_password_change(
     Ok(())
 }
 
+/// Usunięcie konta z serwera (XEP-0077 `<remove/>` do serwera konta). Z programu konto znika
+/// dopiero po potwierdzeniu serwera; odmowa – komunikat, konto zostaje.
+#[tauri::command]
+pub fn account_unregister(
+    state: State<'_, AppState>,
+    net: State<'_, Net>,
+    services: State<'_, Services>,
+    account: u32,
+) -> Result<(), String> {
+    let account = account_id(&state, account)?;
+    let jid = state
+        .accounts()
+        .into_iter()
+        .find(|a| a.id == account.0)
+        .map(|a| a.jid)
+        .ok_or("Nie ma takiego konta")?;
+    if net.handle(account).is_none() {
+        return Err("Połącz konto, żeby usunąć je z serwera".into());
+    }
+    let domain = jid
+        .rsplit_once('@')
+        .map_or(jid.as_str(), |(_, d)| d)
+        .to_owned();
+    lock(&services.removing).insert(account);
+    net.send(
+        account,
+        Command::Query {
+            query: Query::Unregister,
+            jid: domain,
+            node: None,
+        },
+    )
+}
+
+/// Odpowiedź serwera na usunięcie konta; `true` – zdarzenie dotyczyło usuwania konta.
+fn unregister_answer(app: &AppHandle, account: u32, service: &str, error: Option<&str>) -> bool {
+    let id = AccountId(account);
+    let Some(jid) = app
+        .state::<AppState>()
+        .accounts()
+        .into_iter()
+        .find(|a| a.id == account)
+        .map(|a| a.jid)
+    else {
+        return false;
+    };
+    let own_server = jid.rsplit_once('@').is_some_and(|(_, d)| d == service);
+    if !own_server || !lock(&app.state::<Services>().removing).remove(&id) {
+        return false;
+    }
+    let text = match error {
+        Some(reason) => format!("Nie udało się usunąć konta {jid} z serwera: {reason}"),
+        None => match crate::commands::account_remove(app.clone(), account) {
+            Ok(()) => format!("Konto {jid} zostało usunięte z serwera i z programu."),
+            Err(e) => format!("Konto {jid} usunięto z serwera, ale nie z programu: {e}"),
+        },
+    };
+    let _ = app.emit("notice", text);
+    true
+}
+
 // ---------------------------------------------------------------- zapytania
 
 fn service_jid(jid: &str) -> Result<String, String> {
@@ -485,6 +550,11 @@ fn info_text(ev: &Event) -> Option<String> {
 }
 
 // ---------------------------------------------------------------- okna
+
+/// Okno z listy [`WINDOWS`] (inne moduły: import/eksport, lista zadań).
+pub(crate) fn open_window(app: &AppHandle, label: &str) -> Result<(), String> {
+    open(app, label)
+}
 
 fn open(app: &AppHandle, label: &str) -> Result<(), String> {
     let (_, title, size) = WINDOWS
@@ -955,6 +1025,7 @@ fn state_name(a: Availability) -> &'static str {
 /// Konto połączone: wyciszenie dymków na chwilę i wejście do ulubionych pokoi.
 pub fn account_online(app: &AppHandle, account: AccountId) {
     lock(&app.state::<Services>().online_since).insert(account, Instant::now());
+    crate::links::account_online(app);
     let state = app.state::<AppState>();
     let Some((acc, _)) = state.account_with_password(account) else {
         return;
@@ -1025,6 +1096,14 @@ pub fn emit(app: &AppHandle, account: u32, ev: Event) {
                 ),
             };
             let _ = app.emit("notice", text);
+            return;
+        }
+        Event::QueryFailed {
+            ref jid,
+            query: Query::Unregister,
+            ref reason,
+        } if unregister_answer(app, account, jid, Some(reason)) => return,
+        Event::Unregistered { ref service } if unregister_answer(app, account, service, None) => {
             return;
         }
         Event::QueryFailed { jid, query, reason } => match query {

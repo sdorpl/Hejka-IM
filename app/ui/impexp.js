@@ -1,0 +1,147 @@
+// Okno „Import / Eksport kontaktów” (wzór frmImpExp, 428×373): zakładki Import / Eksport / Inne,
+// lista możliwości i przycisk wykonania; zmiany listy kontaktów trafiają najpierw do „Listy zadań”.
+// We wzorze możliwości dokładały wtyczki – tu są wbudowane (punkt rozszerzeń na przyszłe wtyczki).
+"use strict";
+
+const { invoke, $, h, notice, ask } = Hejka;
+const appWindow = window.__TAURI__.window.getCurrentWindow();
+
+const TABS = {
+  import: {
+    lead: "Możliwe opcje importu kontaktów:", run: "Importuj",
+    options: [
+      { id: "json", label: "Z pliku Hejka IM (.json)", desc: "Plik z eksportu kontaktów tego programu" },
+      { id: "csv", label: "Z pliku CSV", desc: "Kolumny: jid, nazwa, grupy (rozdzielone średnikiem)" },
+      { id: "copy", label: "Z innego mojego konta", desc: "Kopiuje kontakty i grupy z wybranego konta" },
+    ],
+  },
+  export: {
+    lead: "Możliwe opcje eksportu kontaktów:", run: "Eksportuj",
+    options: [
+      { id: "json", label: "Do pliku Hejka IM (.json)", desc: "Pełna lista z nazwami i grupami – do importu" },
+      { id: "csv", label: "Do pliku CSV", desc: "Do arkusza kalkulacyjnego albo innego programu" },
+    ],
+  },
+  other: {
+    lead: "Możliwe inne opcje zarządzania kontaktami:", run: "Wykonaj",
+    options: [
+      { id: "remove_unauthorized", label: "Usuń kontakty bez autoryzacji",
+        desc: "Kontakty, które nie widzą Twojego stanu i których stanu nie widzisz" },
+      { id: "request_authorization", label: "Poproś ponownie o autoryzację",
+        desc: "Kontakty, których stanu nie widzisz" },
+    ],
+  },
+};
+
+const view = { tab: "import", picked: 0, accounts: [] };
+
+function render() {
+  const tab = TABS[view.tab];
+  document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === view.tab));
+  $("#lead").textContent = tab.lead;
+  $("#run").textContent = tab.run;
+  $("#options").replaceChildren(...tab.options.map((o, i) => h("li", {
+    class: i === view.picked ? "picked" : null,
+    onclick: () => { view.picked = i; render(); },
+    ondblclick: () => { view.picked = i; run(); },
+  }, h("b", {}, o.label), h("div", { class: "dim" }, o.desc))));
+}
+
+async function loadAccounts() {
+  try {
+    view.accounts = await invoke("accounts_list");
+  } catch (e) {
+    notice(e);
+  }
+  const sel = $("#account");
+  const before = sel.value;
+  sel.replaceChildren(...view.accounts.map((a) => h("option", { value: a.id, selected: String(a.id) === before }, a.jid)));
+  $("#account-row").hidden = view.accounts.length < 2;
+}
+
+const account = () => Number($("#account").value);
+
+/** Plik kontaktów: bajty w treści wywołania, konto i nazwa w nagłówkach. */
+function importFile(csv) {
+  const android = /Android/i.test(navigator.userAgent);
+  const input = h("input", { type: "file", accept: android ? null : csv ? ".csv,text/csv" : ".json,application/json", hidden: true });
+  input.addEventListener("change", async () => {
+    const file = input.files && input.files[0];
+    input.remove();
+    if (!file) return;
+    if (file.size > 4 * 1024 * 1024) return notice("Plik jest za duży (najwięcej 4 MiB)");
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const name = csv && !/\.csv$/i.test(file.name) ? `${file.name}.csv` : file.name;
+      await window.__TAURI__.core.invoke("impexp_import_bytes", bytes,
+        { headers: { "x-account": String(account()), "x-file-name": encodeURIComponent(name) } });
+    } catch (e) {
+      notice(e);
+    }
+  });
+  document.body.append(input);
+  input.click();
+}
+
+async function copyFrom() {
+  const others = view.accounts.filter((a) => a.id !== account());
+  if (!others.length) return notice("Do kopiowania potrzebne są co najmniej dwa konta.");
+  const v = await ask({
+    title: "Kopiuj kontakty",
+    text: `Kontakty trafią na konto ${view.accounts.find((a) => a.id === account()).jid}.`,
+    fields: [{ name: "from", label: "Z konta", type: "select", value: others[0].id, options: others.map((a) => [a.id, a.jid]) }],
+    ok: "Dalej",
+  });
+  if (v) await invoke("impexp_copy", { from: Number(v.from), to: account() });
+}
+
+async function run() {
+  if (!view.accounts.length) return notice("Najpierw dodaj konto Jabber.");
+  const o = TABS[view.tab].options[view.picked];
+  try {
+    if (view.tab === "import") {
+      if (o.id === "copy") await copyFrom(); else importFile(o.id === "csv");
+    } else if (view.tab === "export") {
+      await invoke("impexp_export", { account: account(), csv: o.id === "csv" });
+    } else {
+      await invoke("impexp_cleanup", { account: account(), what: o.id });
+    }
+  } catch (e) {
+    notice(e);
+  }
+}
+
+$("#tabs").addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-tab]");
+  if (!b) return;
+  view.tab = b.dataset.tab;
+  view.picked = 0;
+  render();
+});
+$("#run").addEventListener("click", run);
+$("#close").addEventListener("click", () => appWindow.close());
+// Klawiatura: ↑/↓ – wybór możliwości, ←/→ – zakładka, Enter – wykonanie, Esc – zamknięcie.
+const TAB_ORDER = Object.keys(TABS);
+document.addEventListener("keydown", (ev) => {
+  if (document.querySelector("dialog[open]")) return;
+  if (ev.key === "Escape") return appWindow.close();
+  if (ev.target.closest("select, input")) return;
+  const n = TABS[view.tab].options.length;
+  if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+    view.picked = (view.picked + (ev.key === "ArrowDown" ? 1 : -1) + n) % n;
+  } else if (ev.key === "ArrowLeft" || ev.key === "ArrowRight") {
+    const i = TAB_ORDER.indexOf(view.tab) + (ev.key === "ArrowRight" ? 1 : -1);
+    view.tab = TAB_ORDER[(i + TAB_ORDER.length) % TAB_ORDER.length];
+    view.picked = 0;
+  } else if (ev.key === "Enter") {
+    ev.preventDefault();
+    return run();
+  } else {
+    return;
+  }
+  ev.preventDefault();
+  render();
+});
+Hejka.listen("accounts-changed", loadAccounts);
+loadAccounts();
+render();

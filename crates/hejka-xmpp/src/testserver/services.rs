@@ -171,6 +171,12 @@ pub(super) fn iq(st: &mut Shared, me: &FullJid, iq: &Iq) -> Option<Option<Elemen
             return reply(q);
         }
         if set && payload.is("query", NS_REGISTER) {
+            // Usunięcie konta z serwera (XEP-0077 §3.2): konto i jego lista znikają.
+            if payload.get_child("remove", NS_REGISTER).is_some() {
+                st.users.remove(&user);
+                st.rosters.remove(&user);
+                return Some(Some(result(id, me, target, None)));
+            }
             let password = value(payload, "password").unwrap_or_default();
             if password.is_empty() || value(payload, "username").as_deref() != Some(&user) {
                 return Some(Some(error_from(id, me, to, DefinedCondition::BadRequest)));

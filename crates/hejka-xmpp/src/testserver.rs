@@ -630,7 +630,7 @@ fn deliver(shared: &Mutex<Shared>, to: &BareJid, el: Element) {
     }
 }
 
-/// Obecność `from` do dostępnych sesji kontaktów z jego listy.
+/// Obecność `from` do dostępnych sesji kontaktów z jego listy i do innych sesji tego samego konta.
 fn broadcast(shared: &Mutex<Shared>, from: &FullJid, p: Presence) {
     let st = lock(shared);
     let local = from.node().map(|l| l.as_str()).unwrap_or_default();
@@ -642,13 +642,15 @@ fn broadcast(shared: &Mutex<Shared>, from: &FullJid, p: Presence) {
     let mut p = p;
     p.from = Some(Jid::from(from.clone()));
     for (jid, s) in &st.sessions {
-        if s.presence.is_some() && contacts.contains(&jid.to_bare()) {
+        let own = jid != from && jid.to_bare() == from.to_bare();
+        if s.presence.is_some() && (own || contacts.contains(&jid.to_bare())) {
             let _ = s.tx.send(Element::from(p.clone()));
         }
     }
 }
 
-/// Obecności dostępnych kontaktów do sesji `to` (jak po sondowaniu przy wejściu do sieci).
+/// Obecności dostępnych kontaktów i innych sesji konta do sesji `to` (jak po sondowaniu przy
+/// wejściu do sieci).
 fn send_contacts_presence(shared: &Mutex<Shared>, to: &FullJid) {
     let st = lock(shared);
     let local = to.node().map(|l| l.as_str()).unwrap_or_default();
@@ -661,8 +663,9 @@ fn send_contacts_presence(shared: &Mutex<Shared>, to: &FullJid) {
         return;
     };
     for (jid, s) in &st.sessions {
+        let own = jid != to && jid.to_bare() == to.to_bare();
         if let Some(p) = &s.presence
-            && contacts.contains(&jid.to_bare())
+            && (own || contacts.contains(&jid.to_bare()))
         {
             let _ = target.tx.send(Element::from(p.clone()));
         }

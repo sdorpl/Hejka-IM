@@ -205,8 +205,7 @@ ustawienia: Proxy, Bezpieczeństwo, Skróty klawiaturowe.
   i wyślij, Usuń, Usuń wszystko; `notes.json`, do 100 po 4096 znaków); `Ctrl+T` – następny tryb, ←/→ przy pustym
   polu. Menu pola wpisywania: Wytnij, Kopiuj, Wklej, „Zapisz jako wlepkę”, „Znajdź w internecie”, „Wlepki…”.
   Przybliżenie: bez sortowania listy kontaktów (kolejność jak na liście).
-- ☐ Wiadomość do własnego zasobu – wymaga obecności własnych zasobów (sesja pomija je od etapu 1); razem
-  z wieloma kontami (etap 7).
+- ✅ Wiadomość do własnego zasobu – z menu zasobów na karcie „Ja” (etap 7).
 
 ## Etap 5 – wygląd, emotikony, dźwięki, automatyka ✅
 
@@ -252,13 +251,40 @@ ustawienia: Proxy, Bezpieczeństwo, Skróty klawiaturowe.
 `frmTransfers`, `frmTransferAuth`, `frmDeliveryType` (HTTP File Upload XEP-0363, Jingle/SI), `frmPos`, awatary
 (`frmAvatar`, `frmProfileAvatar`, vCard/PEP).
 
-## Etap 7 – wiele kont, import/eksport, odnośniki ☐
+## Etap 7 – wiele kont, import/eksport, odnośniki ✅
 
 - ✅ (z etapu 4) Odnośniki w rozmowie: adresy `http(s)://` i `www.` klikalne, otwierane w przeglądarce systemu
   (`tauri-plugin-opener`, tylko `http`/`https`, do 2048 znaków); końcowe znaki przestankowe poza odnośnikiem.
 
 Wiele kont naraz (od etapu 0 model ma zakładać wiele kont, żeby nie migrować jak w AQQ-RS), `frmImpExp`,
-`frmProgress`, `frmTaskManager`, powiązania `xmpp:`.
+`frmProgress`, `frmTaskManager`, powiązania `xmpp:`. Zależności zatwierdzone 2026-12-07: `tauri-plugin-dialog`,
+`tauri-plugin-single-instance`, `tauri-plugin-deep-link`.
+
+- ✅ Stan osobno dla konta: menu konta na pasku stanu – „Stan tego konta” ▸ i „Zmień opis tego konta…”; menu
+  stanów karty „Ja” zostaje makrem dla wszystkich kont (i znosi stany wybrane osobno); autostan zmienia tylko
+  połączone konta bez stanu wybranego osobno i nie łączy rozłączonych. Karta
+  „Ja” i zasobnik pokazują stan zbiorczy – najbardziej dostępny z połączonych kont; karta – „konto (+N)”.
+- ✅ Zasoby własnego konta (wzór `muResources`): inne połączenia kont (`hejka-xmpp` `Event::OwnResource`, do 32
+  na konto) – „Zasoby: N połączenia” / „Brak zasobów.” na karcie „Ja”, menu z kontami i zasobami, wybór otwiera
+  rozmowę z „konto/zasób”; wiadomości od innego połączenia konta – osobna zakładka „konto/zasób”. Serwer testowy
+  rozsyła obecność między połączeniami jednego konta.
+- ✅ Usunięcie konta z serwera (XEP-0077 `<remove/>`): Ustawienia → Konta → Usuń, opcja „także z serwera” z drugim
+  potwierdzeniem; z programu konto znika po potwierdzeniu serwera, odmowa – komunikat.
+- ✅ Adresy `xmpp:` (RFC 5122, akcje XEP-0147; `hejka-core::uri`, `app/src/links.rs`): odnośniki w rozmowie,
+  argument uruchomienia, drugie uruchomienie (`tauri-plugin-single-instance` – adres trafia do działającego
+  programu; z `HEJKA_DATA_DIR` osobny program), Android – intencja (`tauri-plugin-deep-link`). Rozmowa (treść
+  `?message;body=` do pola wpisywania, nigdy wysyłana sama), `?join` – okno wejścia do pokoju, `?roster` /
+  `?subscribe` – dodawanie kontaktu z nazwą i grupą, `?vcard`. Adres z uruchomienia czeka na połączenie konta.
+  Ustawienia → Powiązania: ustawienie i zdjęcie programu jako obsługi `xmpp:` (Windows, Linux – tylko na życzenie,
+  bo zmienia ustawienia systemu).
+- ✅ Import i eksport kontaktów (wzór `frmImpExp`, 428×373; Kontakty → „Import i eksport…”): konto, zakładki Import
+  (plik Hejka IM `.json`, plik CSV `jid,nazwa,grupy`, inne moje konto), Eksport (`.json`, CSV – okno „Zapisz jako”,
+  zapis atomowy) i Inne (usuń kontakty bez autoryzacji, poproś ponownie o autoryzację); format i plan zmian –
+  `hejka-core::contacts_io` (plik do 4 MB, do 10 000 kontaktów, CSV chroniony przed formułami arkusza). Zmiany
+  przed wykonaniem pokazuje „Lista zadań” (wzór `frmTaskManager` z paskiem postępu `frmProgress`, 418×321):
+  nowi – dodani z prośbą o autoryzację, znani – uzupełnieni o grupy i nazwę, reszta i własne konto pominięte;
+  „Wykonaj” wysyła zmiany po kolei i sprawdza potwierdzenia serwera. Przybliżenie: Android – eksport do miejsc
+  bez ścieżki (dostawcy treści) jeszcze nieobsługiwany (komunikat).
 
 ## Etap 8 – wtyczki i paczki dodatków ☐
 

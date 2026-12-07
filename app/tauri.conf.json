@@ -33,5 +33,10 @@
       "icons/icon.png",
       "icons/icon.ico"
     ]
+  },
+  "plugins": {
+    "deep-link": {
+      "mobile": [{ "scheme": ["xmpp"], "appLink": false }]
+    }
   }
 }

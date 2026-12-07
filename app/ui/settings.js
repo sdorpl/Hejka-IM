@@ -6,7 +6,7 @@ const { invoke, listen, $, h, notice, ask, confirm } = Hejka;
 const appWindow = window.__TAURI__.window.getCurrentWindow();
 
 const view = { settings: null, draft: null, accounts: [], picked: -1 };
-const PAGES = ["dashboard", "general", "chat", "auto", "notify", "hotkeys", "skins", "emots", "sounds", "accounts", "proxy", "security", "addons"];
+const PAGES = ["dashboard", "general", "chat", "auto", "notify", "hotkeys", "skins", "emots", "sounds", "accounts", "proxy", "security", "addons", "links"];
 
 function getPath(obj, path) {
   return path.split(".").reduce((o, k) => (o ? o[k] : undefined), obj);
@@ -363,9 +363,22 @@ $("#statuses-clear").addEventListener("click", async () => {
 
 async function removeAccount(a) {
   if (!a) return;
-  if (!await confirm("Usuń konto", `Czy na pewno usunąć konto ${a.jid} z programu?`)) return;
+  const v = await ask({
+    title: "Usuń konto",
+    text: `Czy na pewno usunąć konto ${a.jid} z programu?`,
+    fields: [{ name: "server", type: "checkbox", value: false,
+      label: "Usuń konto także z serwera (nieodwracalne; konto musi być połączone)" }],
+    ok: "Usuń",
+  });
+  if (v === null) return;
   try {
-    await invoke("account_remove", { id: a.id });
+    if (v.server) {
+      if (!await confirm("Usuń konto z serwera", `Konto ${a.jid} zniknie z serwera razem z listą kontaktów. Tego nie da się cofnąć. Kontynuować?`)) return;
+      await invoke("account_unregister", { account: a.id });
+      notice("Wysłano prośbę o usunięcie konta z serwera – konto zniknie z programu po potwierdzeniu.");
+    } else {
+      await invoke("account_remove", { id: a.id });
+    }
   } catch (e) {
     notice(e);
   }
@@ -399,8 +412,37 @@ document.addEventListener("click", async (ev) => {
 listen("settings-page", showPage);
 listen("accounts-changed", loadAccounts);
 
+// ------------------------------------------------------------------ powiązania xmpp:
+
+function renderAssociations(a) {
+  $("#assoc-state").textContent = !a.supported
+    ? "Na tym systemie powiązanie adresów ustawia instalacja programu."
+    : a.registered ? "Adresy xmpp: otwiera Hejka IM." : "Adresy xmpp: otwiera inny program albo żaden.";
+  $("#assoc-set").disabled = !a.supported || a.registered;
+  $("#assoc-unset").disabled = !a.supported || !a.registered;
+}
+
+async function loadAssociations() {
+  try {
+    renderAssociations(await invoke("associations"));
+  } catch (e) {
+    notice(e);
+  }
+}
+
+for (const [id, register] of [["#assoc-set", true], ["#assoc-unset", false]]) {
+  $(id).addEventListener("click", async () => {
+    try {
+      renderAssociations(await invoke("associations_set", { register }));
+    } catch (e) {
+      notice(e);
+    }
+  });
+}
+
 showPage(location.hash.slice(1) || "dashboard");
 load();
+loadAssociations();
 
 document.addEventListener("keydown", (ev) => {
   if (ev.key === "Escape" && !document.querySelector("dialog[open]")) appWindow.close();

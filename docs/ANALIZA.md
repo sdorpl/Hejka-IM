@@ -197,3 +197,59 @@ decyzje własne, okno po oknie. Stan funkcji – `docs/PLAN.md`.
   ukrywaniu niedostępnych), „Daj mi znać, gdy będzie dostępny” (⏰ przy nazwie, jednorazowy dymek). Zapis
   w ustawieniach według adresu (małe litery), wspólny dla kont.
 - Scalanie grup: zmiana nazwy grupy na nazwę istniejącej pyta „Scal grupy” i przenosi kontakty.
+
+## Wiele kont i zasoby (wzór: pasek stanu i karta konta `frmMain`, `muResources`, `frameAccounts`)
+
+- Menu stanów karty „Ja” działa jak makro wzoru – ustawia stan i opis wszystkich kont. Menu konta (kropka konta na
+  pasku stanu) ma „Stan tego konta” ▸ (sześć stanów) i „Zmień opis tego konta…”; konto ze stanem wybranym osobno
+  nie idzie za makrem, dopóki makro nie zostanie użyte ponownie. Autostan („Oddalony”/„Nieobecny” po
+  bezczynności i powrót) zmienia tylko połączone konta bez stanu wybranego osobno i nie łączy rozłączonych.
+  Podpowiedź kropki: konto, połączenie, stan i opis.
+- Stan zbiorczy (karta „Ja”, zasobnik): najbardziej dostępny stan połączonych kont – Wolny, Połączony, Oddalony,
+  Nieobecny, Nie przeszkadzać. Nazwa na karcie – pierwsze konto, przy kilku „konto (+N)”, podpowiedź – wszystkie.
+- Zasoby: pod opisem na karcie „Ja”, gdy któreś konto jest połączone – „Zasoby: N połączenie/połączenia/połączeń”
+  (odnośnik) albo „Brak zasobów.”. Menu: dla każdego konta z innymi połączeniami nagłówek z adresem konta, pod nim
+  zasoby „nazwa – stan (opis)”; wybór otwiera rozmowę z „konto/zasób”. We wzorze brak kontaktu tworzy kontakt
+  tymczasowy – tu rozmowa z pełnym adresem nie potrzebuje kontaktu na liście (nie trafia do „Spoza listy”).
+  Pamiętanych jest do 32 połączeń na konto; lista znika po rozłączeniu konta.
+- Usunięcie konta (Ustawienia → Konta → Usuń): okno z opcją „Usuń konto także z serwera”; zaznaczona – drugie
+  potwierdzenie („nie da się cofnąć”), konto musi być połączone, prośba `<remove/>` do serwera konta; z programu
+  konto znika dopiero po odpowiedzi serwera, odmowa – komunikat z powodem.
+
+## Adresy xmpp: i powiązania (wzór: Ustawienia → Powiązania)
+
+- Adres `xmpp:` (RFC 5122) z akcją XEP-0147: bez akcji i `?message` – rozmowa (z zasobem – z tym połączeniem);
+  `;body=` trafia do pola wpisywania, gdy jest puste – program nigdy nie wysyła treści z odnośnika sam. `?join` –
+  okno „Dołącz do pokoju” z adresem i hasłem, `?roster` – okno dodawania kontaktu z nazwą i grupą, `?subscribe` –
+  dodawanie kontaktu (wysyła prośbę o autoryzację), `?vcard` – wizytówka; nieznana akcja – rozmowa. Część
+  „authority” (`xmpp://konto@serwer/…`) jest pomijana – używane jest pierwsze połączone konto.
+- Granica danych: adres do 8192 znaków, `%XX` tylko jako poprawny UTF-8, bez znaków sterujących (w treści dozwolony
+  nowy wiersz), JID sprawdzany jak każdy inny (małe litery), nazwa i grupa do 256 znaków, najwyżej 16 parametrów.
+- Skąd: odnośnik w rozmowie (jak adresy WWW), argument uruchomienia, drugie uruchomienie programu (adres przechodzi
+  do działającego okna; z osobnym katalogiem danych `HEJKA_DATA_DIR` – osobny program), Android – intencja
+  systemu. Adres z uruchomienia, gdy konta jeszcze się łączą, czeka na połączenie pierwszego konta; bez kont
+  łączonych przy starcie – komunikat.
+- Ustawienia → Powiązania: stan („Adresy xmpp: otwiera Hejka IM” albo inny program), „Otwieraj adresy xmpp:
+  w Hejka IM” i „Usuń powiązanie” (Windows – rejestr użytkownika, Linux – plik `.desktop` i `xdg-mime`); tylko na
+  życzenie użytkownika. Na Androidzie powiązanie daje instalacja (intencja z konfiguracji).
+
+## Import i eksport kontaktów (wzór: `frmImpExp`, `frmTaskManager`, `frmProgress`)
+
+- We wzorze okno importu i eksportu jest puste, dopóki opcji nie dodadzą wtyczki (lista opcji z usług SDK);
+  tutaj opcje są wbudowane. Układ jak we wzorze: konto u góry, zakładki Import / Eksport / Inne, lista opcji
+  z opisem, przycisk działania i Zamknij; klawiatura – ↑/↓ opcja, ←/→ zakładka, Enter, Esc.
+- Import: plik programu (JSON `hejka-contacts` w wersji 1 – konto, kontakty z nazwą i grupami), CSV (kolumny `jid`,
+  `nazwa`, `grupy` rozdzielone średnikiem, pierwszy wiersz może być nagłówkiem, pola w cudzysłowach jak w RFC 4180)
+  albo inne konto z programu. Błędne adresy i powtórzenia są pomijane i liczone; plik do 4 MB, do 10 000
+  kontaktów, nazwa i grupy jak na liście kontaktów. Na Androidzie wybór pliku bez filtra rozszerzeń (system nie
+  zna typu `.json`/`.csv` u wielu dostawców).
+- Eksport: lista kontaktów konta (bez „Spoza listy”) do pliku wybranego w systemowym oknie „Zapisz jako”; zapis
+  atomowy, komunikat z liczbą kontaktów. W CSV pola zaczynające się od `=`, `+`, `-`, `@` dostają `'` (arkusz nie
+  potraktuje ich jak formuł).
+- Inne: „Usuń kontakty bez autoryzacji” (bez autoryzacji w żadną stronę i bez czekającej prośby), „Poproś ponownie
+  o autoryzację” (kontakty, których stanu nie widać).
+- Lista zadań: każda opcja najpierw buduje plan – pozycje „dodaj”, „uzupełnij” (dopisane grupy, nazwa tylko gdy jej
+  nie było), „usuń”, „poproś o autoryzację” i pominięte z powodem (bez zmian, własne konto). Nic nie trafia na
+  serwer przed „Wykonaj”; zmiany idą po kolei z odstępem, pasek postępu, potem sprawdzenie na liście kontaktów –
+  „Gotowe” albo „Bez potwierdzenia serwera”. Wymaga połączonego konta; nowy plan zastępuje poprzedni, chyba że ten
+  właśnie trwa.

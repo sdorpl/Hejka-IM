@@ -45,6 +45,16 @@ pub struct JoinTarget {
     password: String,
 }
 
+impl JoinTarget {
+    pub(crate) fn new(account: Option<u32>, room: String, password: String) -> Self {
+        Self {
+            account,
+            room,
+            password,
+        }
+    }
+}
+
 /// Adres pokoju: `nazwa@serwer`, bez zasobu, małymi literami (tak jak odsyła go pokój –
 /// nodeprep), żeby zakładka i życzenia wejścia pasowały do zdarzeń z sieci.
 fn room_jid(room: &str) -> Result<String, String> {

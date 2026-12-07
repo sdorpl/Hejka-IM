@@ -591,3 +591,54 @@ async fn blocklist_blocks_and_pushes_changes() {
     wait_for(&mut jan_rx, "lista", |e| matches!(e, Event::Blocklist(_))).await;
     drop(ola_rx.try_recv());
 }
+
+#[tokio::test]
+async fn own_resources_see_each_other_and_talk() {
+    let server = server().await;
+    let (_jan, mut jan_rx) = login(&server, "jan", "tajne").await;
+    let mut cfg = config(&server, "jan", "tajne");
+    cfg.resource = "Telefon".into();
+    let (phone, mut phone_rx) = spawn(cfg).unwrap();
+    wait_for(&mut phone_rx, "Online", |e| {
+        matches!(e, Event::Online { .. })
+    })
+    .await;
+
+    // Każde połączenie widzi drugie, ale nie samo siebie.
+    let ev = wait_for(
+        &mut jan_rx,
+        "OwnResource Telefon",
+        |e| matches!(e, Event::OwnResource { resource, .. } if resource == "Telefon"),
+    )
+    .await;
+    assert!(
+        matches!(ev, Event::OwnResource { availability, .. } if availability != Availability::Unavailable)
+    );
+    wait_for(
+        &mut phone_rx,
+        "OwnResource Test",
+        |e| matches!(e, Event::OwnResource { resource, .. } if resource == "Test"),
+    )
+    .await;
+
+    // Wiadomość między połączeniami – rozmowa z adresem „konto/zasób”.
+    phone.send(Command::SendMessage {
+        to: "jan@hejka.test/Test".into(),
+        body: "z telefonu".into(),
+    });
+    let ev = wait_for(&mut jan_rx, "Message", |e| {
+        matches!(e, Event::Message { .. })
+    })
+    .await;
+    assert!(
+        matches!(&ev, Event::Message { from, body, .. } if from == "jan@hejka.test/Telefon" && body == "z telefonu"),
+        "{ev:?}"
+    );
+
+    // Rozłączenie drugiego połączenia – zasób niedostępny.
+    phone.send(Command::Disconnect);
+    wait_for(&mut jan_rx, "OwnResource Telefon niedostępny", |e| {
+        matches!(e, Event::OwnResource { resource, availability: Availability::Unavailable, .. } if resource == "Telefon")
+    })
+    .await;
+}
