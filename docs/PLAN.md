@@ -76,7 +76,7 @@ Oznaczenia: ✅ jest, ◐ częściowo, ☐ do zrobienia, ✖ pomijamy (powód w 
   i urzędy certyfikacji Androida dla TLS. Sprawdzone 2026-12-07 na emulatorze (Android 16, x86_64): program
   startuje z listą kontaktów i oknem nowego konta. Opis: `packaging/android/README.md`.
 
-## Etap 1 – rdzeń: lista kontaktów, rozmowa, stany ✅
+## Etap 1 – rdzeń: lista kontaktów, rozmowa, stany ◐
 
 Wzory: okno główne `frmMain`, okno rozmowy `frmSend`, `frmSetState`, `frmAdd`, `frmAuth`, `frmSort`,
 `frmSeekOnList`, `frmGroupMessage`, `frmAbout`, `frmSettings`. Zachowanie i odstępstwa – `docs/ANALIZA.md`.
@@ -107,6 +107,8 @@ Wzory: okno główne `frmMain`, okno rozmowy `frmSend`, `frmSetState`, `frmAdd`,
   okno na wierzchu), Konta (dodaj, edycja – serwer, port, szyfrowanie, priorytet, zasób –, zapamiętane hasło,
   usuń, kolejność); OK / Anuluj / Zastosuj.
 - ✅ Test okna `tools/screenshots.sh`: połączenie z serwerem testowym, lista, szukajka, rozmowa, ustawienia.
+- ☐ Prawy przycisk na pustym miejscu listy otwiera menu przeglądarki (Wstecz / Dalej / Wczytaj ponownie) – do
+  zablokowania w oknach programu (znalezione 2026-12-07).
 - ✖ „Niewidoczny” w menu stanów – XMPP nie ma stanu niewidocznego bez list prywatności (XEP-0016/0126);
   wraca razem z prywatnością w etapie 2.
 - ✅ Strona „Wygląd/Kompozycje” – w etapie 5 jako Skórki, Emotikony, Dźwięki.
@@ -338,6 +340,8 @@ Model: wtyczki JS w Web Workerze (decyzja 2026-12-07). Opis zachowania i wynik s
 - ☐ Twardsza izolacja IPC: CSP bez `ipc:` (most `postMessage`, niedostępny w Workerze) – wymaga przerobienia komend
   przyjmujących surowe bajty (paczki, import kontaktów).
 - ☐ Android: sprawdzenie izolacji Workera w Chromium WebView (na komputerze – WebKitGTK – sprawdzone).
+- ☐ Menedżer wtyczek: wiersz „Autor / Licencja / Identyfikator / Stan” sklejony w jeden ciąg – rozbić na pola
+  jak w instalatorze (przegląd 2026-12-07).
 - ✖ Okno mini-statusu (`frmMiniStatus`, wzór wołał w nim usługi wtyczek) i usługi wzoru dające wtyczce własne okna (formularze,
   HTML) – UI wtyczek jest deklaratywne.
 
@@ -375,6 +379,10 @@ Jeden kod z komputerami; różnice okien w `app/src/platform.rs`, opis budowy i 
   (Android 16, x86_64) z serwerem testowym: połączenie, rozmowa w obie strony, Wstecz, powiadomienie w tle,
   proces niezamrożony w tle, wyjątek od oszczędzania baterii, ustawienia, archiwum, wizytówka, przeglądarka
   usług, import/eksport.
+- ◐ Wydanie 0.2.0 (2026-12-07, etap 8 – wtyczki): APK release tylko ARM (`arm64-v8a`, `armeabi-v7a`;
+  `tools/build-android.sh --target aarch64 --target armv7`), podpisany tym samym kluczem co 0.1.0, `versionCode`
+  2000. Zbudowane i sprawdzone narzędziami (wersja, podpis, architektury); nieuruchomione – emulator jest x86_64,
+  sprawdzenie na telefonie ARM razem z izolacją Workera (etap 8).
 - ✅ Dotknięcie powiadomienia o wiadomości otwiera rozmowę: identyfikator powiadomienia wraca z intencji
   (`ConnectionPlugin.kt`) kanałem do rdzenia, który zna rozmowę tylko dla własnych powiadomień (32 ostatnie).
 - ✅ Układ pozostałych okien na wąskim ekranie (sprawdzone na emulatorze: konfiguracja pokoju z powiązaniami,
