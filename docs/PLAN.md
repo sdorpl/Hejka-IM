@@ -340,7 +340,20 @@ Jeden kod z komputerami; różnice okien w `app/src/platform.rs`, opis budowy i 
 - ☐ Dotknięcie powiadomienia o wiadomości otwiera rozmowę (dziś – program).
 - ☐ Przegląd układu pozostałych okien na wąskim ekranie (konfiguracja pokoju, wyszukiwanie, transporty).
 - ☐ Eksport do miejsc bez ścieżki (dostawcy treści) – na razie komunikat.
-- ☐ Sprawdzenie na prawdziwym telefonie i z serwerem z TLS (urzędy certyfikacji systemu).
+- ◐ Sprawdzenie na prawdziwym telefonie i z serwerem z TLS (urzędy certyfikacji systemu) – 2026-12-07 z serwerem
+  jix.im (konto użytkownika, za jego zgodą). Komputer (Xvfb): STARTTLS (SRV → port 5222) i TLS od początku (SRV
+  `xmpps` → 443) z weryfikacją na certyfikatach systemu, lista kontaktów, opis i stan, rozmowa (do własnego
+  zasobu), konsola XML (bez haseł) – działa; poprawione obcięte podmenu paska menu (255be12). Emulator (Android 16,
+  wydanie 0.1.0): konto dodane w programie, ale **bez podanego serwera się nie łączy** (punkt niżej); z adresem IP
+  w polu „Serwer” – STARTTLS z certyfikatem `jix.im` sprawdzonym na urzędach systemu Androida, lista, rozmowa,
+  usługa pierwszoplanowa (proces niezamrożony w tle), powiadomienie o wiadomości z drugiego zasobu konta, gdy
+  program jest w tle – działa. Hasło tylko w `secrets.json` (0600), nie w logach ani logcat. Prawdziwy telefon –
+  jeszcze nie.
+- ☐ DNS na Androidzie: `hickory-resolver` czyta serwery DNS przez kontekst Androida (`ndk-context`), którego
+  Tauri 2.11 (`tao` 0.35) nie ustawia – odczyt SRV i nazw kończy się paniką, konto ponawia próby z „Błąd
+  wewnętrzny połączenia” (255be12; wcześniej rozłączało się bez słowa). Naprawa wymaga decyzji o zależności:
+  `ndk-context` wprost (ustawienie kontekstu przy starcie) albo Tauri ≥ 2.12 (`tao` ≥ 0.37 ustawia go sam)
+  razem z wtyczkami i gtk 0.19. Do tego czasu – adres serwera w ustawieniach konta.
 
 ## Pomijane ✖
 
