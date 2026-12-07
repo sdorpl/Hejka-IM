@@ -246,6 +246,31 @@ button { font: inherit; color: inherit; }
 #tabs button.active { border-color: var(--hk-card-border); background: linear-gradient(180deg, var(--hk-group-top), var(--hk-group-bot)); }
 .rv-off { display: none !important; }
 
+/* Styl Kompaktowy: bez paska menu; przycisk menu z ikoną stanu na początku paska widoków, menu kompaktowe
+   (zakładki „Program”, „Kontakty”, „Pomoc” albo „Program” i podmenu). */
+#tabs #compact-btn { display: none; margin-right: 6px; gap: 4px; }
+html[data-hk-main-style="compact"] #menubar { display: none; }
+html[data-hk-main-style="compact"] #tabs #compact-btn { display: flex; }
+#tabs #compact-btn { border-color: var(--hk-card-border); }
+#compact-btn .status-dot { width: 14px; height: 14px; }
+#compact-btn::after { content: "▾"; font-size: 10px; color: var(--hk-muted); }
+#compact-btn .compact-label { display: none; }
+#tabs #compact-btn:hover, #tabs #compact-btn.open { border-color: var(--hk-card-border);
+  background: linear-gradient(180deg, var(--hk-group-top), var(--hk-group-bot)); }
+#compact-menu { position: fixed; z-index: 15; top: 0; left: 0; min-width: 220px; max-width: calc(100vw - 4px);
+  max-height: calc(100vh - 50px); overflow-y: auto; }
+#compact-menu .compact-host { display: flex; flex-direction: column; }
+#compact-menu .compact-host > .menu-items { position: static; min-width: 0; padding: 0; border: 0; border-radius: 0;
+  background: none; box-shadow: none; }
+.compact-tabs { display: flex; gap: 2px; margin-bottom: 3px; border-bottom: 1px solid var(--hk-card-border); }
+.compact-tabs[hidden] { display: none; }
+.compact-tabs button { flex: 1; padding: 4px 8px; border: 0; border-radius: 3px 3px 0 0; background: none;
+  color: var(--hk-muted); text-align: center; white-space: nowrap; }
+.compact-tabs button:hover { background: var(--hk-hover); }
+.compact-tabs button.active { background: var(--hk-hover); color: var(--hk-accent); }
+.mobile #compact-menu { left: 0 !important; right: 0; min-width: 0; max-width: none; border-radius: 0; }
+.mobile .compact-tabs button { padding: 10px 8px; }
+
 /* Widok „Czaty”: pokoje z oznaczeniami i liczbą osób, wczytywanie nad listą, edycja serwerów */
 #rooms-view { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 6px; }
 .rv-top, .rv-bottom { display: flex; gap: 4px; align-items: center; flex: none; }
@@ -422,7 +447,7 @@ dialog input:focus { outline: 1px solid var(--hk-accent-muted); }
   padding: 0; border: 0; border-left: 1px solid var(--hk-card-border); border-radius: 0; box-shadow: none; }
 .mobile .sub-menu .has-sub::after, .mobile .popup .has-sub::after { content: "▾"; }
 
-/* Wtyczki: polecenia w menu Program → Wtyczki; okno „Wykryto problem” (tryb awaryjny). */
+/* Wtyczki: polecenia w menu Program; okno „Wykryto problem” (tryb awaryjny). */
 #plugin-commands:not([hidden]) { display: flex; flex-direction: column; }
 dialog.fix-dialog { max-width: 506px; }
 dialog .fix-name { margin: 0 0 10px; font-size: 16px; font-weight: bold; color: var(--hk-accent); overflow-wrap: anywhere; }

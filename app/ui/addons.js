@@ -11,7 +11,7 @@ const view = { kind: KINDS.includes(location.hash.slice(1)) ? location.hash.slic
 
 const STATES = { starting: "uruchamia się", running: "działa", error: "błąd", hung: "zawieszona – wyłączona",
   flood: "zalew wiadomości – wyłączona", stopped: "zatrzymana" };
-const PLACES = { program: "menu Program → Wtyczki", contact: "menu kontaktu", chat: "okno rozmów" };
+const PLACES = { program: "menu Program", contact: "menu kontaktu", chat: "okno rozmów" };
 
 async function load() {
   try {

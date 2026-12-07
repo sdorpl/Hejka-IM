@@ -14,8 +14,8 @@ w menu kontaktu i przyciskiem w oknie rozmów, z ustawieniami i własnymi danymi
   i programu**. Jedyną drogą do programu jest obiekt `hejka`: wtyczka dostaje **zdarzenia** i odpowiada
   **akcjami**. Każdą akcję sprawdza i wykonuje program, nie wtyczka.
 - Akcje i zdarzenia z treścią wymagają **uprawnień** zadeklarowanych w `addon.json`. Instalator pokazuje je przed
-  instalacją; instalacja oznacza zgodę. W menedżerze wtyczek (Program → Wtyczki → „Menedżer wtyczek…” albo okno
-  „Dodatki”, zakładka „Wtyczki”) użytkownik może je potem odebrać – akcja bez uprawnienia kończy się błędem
+  instalacją; instalacja oznacza zgodę. W menedżerze wtyczek (Program → „Dodatki…”, zakładka „Wtyczki”, albo Ustawienia
+  → Dodatki) użytkownik może je potem odebrać – akcja bez uprawnienia kończy się błędem
   (odrzucona obietnica), zdarzenie bez uprawnienia nie przychodzi.
 - Interfejs wtyczki jest **deklaratywny**: polecenia (pozycje menu, przyciski) i pola ustawień opisuje
   `addon.json`, a rysuje je program – tylko jako tekst. Wtyczka nie dostarcza HTML ani CSS.
@@ -59,7 +59,7 @@ w menu kontaktu i przyciskiem w oknie rozmów, z ustawieniami i własnymi danymi
 | `api` | wersja API – dziś `1`; wtyczka dla innej wersji nie jest instalowana |
 | `script` | plik `.js` w paczce, UTF-8, do 512 KiB |
 | `permissions` | uprawnienia (niżej); nieznane – paczka odrzucona |
-| `commands` | do 16 poleceń: `id` (jak identyfikator dodatku), `label` (do 64 znaków), `place`: `program` (menu Program → Wtyczki), `contact` (menu kontaktu), `chat` (przycisk na pasku okna rozmów) |
+| `commands` | do 16 poleceń: `id` (jak identyfikator dodatku), `label` (do 64 znaków), `place`: `program` (menu Program, nad „Dodatki…”), `contact` (menu kontaktu), `chat` (przycisk na pasku okna rozmów) |
 | `settings` | do 32 pól: `id`, `label`, `type`: `text` (`max` – długość, domyślnie 200, najwięcej 2000), `bool`, `number` (`min`, `max`, liczby całkowite); `default` musi pasować do pola |
 
 Innych pól w części `plugin` być nie może (paczka zostanie odrzucona).

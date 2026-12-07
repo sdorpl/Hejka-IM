@@ -153,7 +153,21 @@
 
     <section id="page-skins" class="page" hidden>
       <h1>Skórki</h1>
-      <ul id="skin-list" class="pick-list addons"></ul>
+      <!-- Wzór: strona „Kompozycje” Ustawień AQQ 3.0 – lista, z prawej zrzut wybranej skórki
+           z przełącznikiem „Rodzaj podglądu” (lista / rozmowa) i „Dostosuj…”. -->
+      <div class="skins">
+        <ul id="skin-list" class="pick-list addons"></ul>
+        <div class="skin-side">
+          <div class="row">
+            <button type="button" class="button" id="skin-preview-kind" title="Rodzaj podglądu">Podgląd: lista</button>
+            <button type="button" class="button" id="skin-customize" title="Styl okna głównego i kolorystyka skórki">Dostosuj…</button>
+          </div>
+          <div class="skin-preview">
+            <img id="skin-preview" alt="Podgląd skórki" hidden>
+            <p id="skin-nopreview" class="help">Skórka nie ma podglądu.</p>
+          </div>
+        </div>
+      </div>
       <fieldset id="fluent-box" hidden>
         <legend>Przezroczystość okien (wygląd systemowy)</legend>
         <select id="fluent">

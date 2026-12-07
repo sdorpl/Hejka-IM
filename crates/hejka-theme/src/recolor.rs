@@ -13,6 +13,8 @@
 use std::io::Cursor;
 
 use crate::Error;
+use crate::skin::Style;
+use crate::template::{Node, Piece};
 
 /// Najdłuższy bok przekolorowywanego obrazka (px).
 pub const MAX_SIDE: u32 = 4096;
@@ -209,6 +211,220 @@ fn shift_hsl(rgb: [u8; 3], hue_deg: i16, sat_pct: i16) -> [u8; 3] {
     [channel(h + 1.0 / 3.0), channel(h), channel(h - 1.0 / 3.0)]
 }
 
+// ------------------------------------------------------------------ cała skórka
+
+impl Recolor {
+    /// Przekolorowuje skórkę gotową dla okna: wartości zmiennych, wartości deklaracji arkusza
+    /// (selektory bez zmian – `#abc` może być identyfikatorem) i obrazki PNG `data:` w arkuszu
+    /// i w szablonach. Obrazek, który się nie przeliczy, zostaje bez zmian.
+    pub fn style(&self, style: &Style) -> Style {
+        let mut out = style.clone();
+        if self.is_identity() {
+            return out;
+        }
+        for (_, value) in &mut out.variables {
+            *value = self.css_value(value);
+        }
+        out.css = self.css(&style.css);
+        for tree in out.templates.values_mut() {
+            self.node(tree);
+        }
+        out
+    }
+
+    /// Arkusz: kawałki zakończone `{` (selektory, warunki `@`) bez zmian, deklaracje (zakończone
+    /// `;` albo `}`) – przekolorowana część po pierwszym `:`.
+    fn css(&self, css: &str) -> String {
+        let mut out = String::with_capacity(css.len());
+        let mut start = 0;
+        let mut paren = 0usize;
+        for (i, c) in css.char_indices() {
+            match c {
+                '(' => paren += 1,
+                ')' => paren = paren.saturating_sub(1),
+                // `;` w `url(data:…;base64,…)` nie kończy deklaracji.
+                '{' | '}' | ';' if paren == 0 => {
+                    let part = &css[start..i];
+                    if c == '{' {
+                        out.push_str(part);
+                    } else {
+                        match part.split_once(':') {
+                            Some((name, value)) => {
+                                out.push_str(name);
+                                out.push(':');
+                                out.push_str(&self.css_value(value));
+                            }
+                            None => out.push_str(part),
+                        }
+                    }
+                    out.push(c);
+                    start = i + 1;
+                }
+                _ => {}
+            }
+        }
+        out.push_str(&css[start..]);
+        out
+    }
+
+    /// Wartość CSS: kolory `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, `rgb()` / `rgba()` z liczbami
+    /// i obrazki `url("data:image/png;base64,…")`; reszta bez zmian.
+    fn css_value(&self, value: &str) -> String {
+        let mut out = String::with_capacity(value.len());
+        let mut rest = value;
+        while !rest.is_empty() {
+            let lower = rest.to_ascii_lowercase();
+            if lower.starts_with("url(") {
+                let end = rest.find(')').map_or(rest.len(), |e| e + 1);
+                out.push_str(&self.url(&rest[..end]));
+                rest = &rest[end..];
+            } else if let Some(len) = color_fn_len(&lower) {
+                out.push_str(&self.color_fn(&rest[..len]));
+                rest = &rest[len..];
+            } else if rest.starts_with('#') {
+                let digits = rest[1..].bytes().take_while(u8::is_ascii_hexdigit).count();
+                let boundary = rest[1 + digits..]
+                    .chars()
+                    .next()
+                    .is_none_or(|c| !(c.is_alphanumeric() || c == '-' || c == '_'));
+                if matches!(digits, 3 | 4 | 6 | 8) && boundary {
+                    out.push_str(&self.hex(&rest[1..1 + digits]));
+                } else {
+                    out.push_str(&rest[..1 + digits]);
+                }
+                rest = &rest[1 + digits..];
+            } else {
+                // Słowo naraz – `rgb(` w środku nazwy (np. `xrgb(`) nie jest kolorem; inny znak – sam.
+                let word = |c: char| c.is_alphanumeric() || c == '-' || c == '_';
+                let first = rest.chars().next().map_or(1, char::len_utf8);
+                let len = if rest.starts_with(word) {
+                    rest.char_indices()
+                        .find(|&(_, c)| !word(c))
+                        .map_or(rest.len(), |(i, _)| i)
+                } else {
+                    first
+                };
+                out.push_str(&rest[..len]);
+                rest = &rest[len..];
+            }
+        }
+        out
+    }
+
+    fn hex(&self, digits: &str) -> String {
+        let d: Vec<u8> = digits
+            .bytes()
+            .map(|b| (b as char).to_digit(16).unwrap_or(0) as u8)
+            .collect();
+        let (rgb, alpha) = match d.len() {
+            3 | 4 => (
+                [d[0] * 17, d[1] * 17, d[2] * 17],
+                d.get(3).map(|a| format!("{:02x}", a * 17)),
+            ),
+            _ => (
+                [d[0] * 16 + d[1], d[2] * 16 + d[3], d[4] * 16 + d[5]],
+                (d.len() == 8).then(|| format!("{:02x}", d[6] * 16 + d[7])),
+            ),
+        };
+        let [r, g, b] = self.rgb(rgb);
+        format!("#{r:02x}{g:02x}{b:02x}{}", alpha.unwrap_or_default())
+    }
+
+    /// `rgb(…)` / `rgba(…)` z trzema liczbami 0..255 (przecinki albo spacje, krycie po `,` lub `/`).
+    fn color_fn(&self, text: &str) -> String {
+        let open = text.find('(').unwrap_or(0);
+        let inner = &text[open + 1..text.len() - 1];
+        let (channels, alpha) = match inner.find('/') {
+            Some(at) => (&inner[..at], Some(inner[at..].trim())),
+            None => (inner, None),
+        };
+        let parts: Vec<&str> = channels
+            .split(|c: char| c == ',' || c.is_whitespace())
+            .filter(|p| !p.is_empty())
+            .collect();
+        let nums: Vec<u8> = parts
+            .iter()
+            .take(3)
+            .filter_map(|p| p.parse::<f64>().ok())
+            .filter(|f| (0.0..=255.0).contains(f))
+            .map(|f| f.round() as u8)
+            .collect();
+        if nums.len() != 3 || parts.len() > 4 {
+            return text.to_owned();
+        }
+        let [r, g, b] = self.rgb([nums[0], nums[1], nums[2]]);
+        let mut tail = String::new();
+        if let Some(a) = parts.get(3) {
+            tail = format!(", {a}");
+        }
+        if let Some(a) = alpha {
+            tail = format!(" {a}");
+        }
+        let comma = alpha.is_none();
+        let name = &text[..open];
+        if comma {
+            format!("{name}({r}, {g}, {b}{tail})")
+        } else {
+            format!("{name}({r} {g} {b}{tail})")
+        }
+    }
+
+    /// `url(…)` z obrazkiem PNG `data:` – przekolorowany; inne adresy bez zmian.
+    fn url(&self, text: &str) -> String {
+        let inner = text
+            .get(4..text.len().saturating_sub(1))
+            .unwrap_or("")
+            .trim()
+            .trim_matches(|c| c == '"' || c == '\'');
+        match self.data_png(inner) {
+            Some(uri) => format!("url(\"{uri}\")"),
+            None => text.to_owned(),
+        }
+    }
+
+    fn data_png(&self, uri: &str) -> Option<String> {
+        use base64::Engine;
+        let b64 = uri.strip_prefix("data:image/png;base64,")?;
+        let data = base64::engine::general_purpose::STANDARD.decode(b64).ok()?;
+        let png = self.png(&data).ok()?;
+        Some(crate::data_uri("image/png", &png))
+    }
+
+    fn node(&self, node: &mut Node) {
+        if let Node::Element { a, c, .. } = node {
+            for (name, pieces) in a.iter_mut() {
+                if name != "src" {
+                    continue;
+                }
+                for p in pieces.iter_mut() {
+                    if let Piece::Text(t) = p
+                        && let Some(uri) = self.data_png(t)
+                    {
+                        *t = uri;
+                    }
+                }
+            }
+            for child in c {
+                self.node(child);
+            }
+        }
+    }
+}
+
+/// Długość `rgb(…)` / `rgba(…)` na początku tekstu (małymi literami).
+fn color_fn_len(lower: &str) -> Option<usize> {
+    let open = if lower.starts_with("rgba(") {
+        5
+    } else if lower.starts_with("rgb(") {
+        4
+    } else {
+        return None;
+    };
+    let close = lower[open..].find(')')?;
+    // Zagnieżdżone funkcje (`var()`, `calc()`) – nie liczby, bez zmian.
+    (!lower[open..open + close].contains('(')).then_some(open + close + 1)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -230,6 +446,67 @@ mod tests {
         let info = r.next_frame(&mut buf).unwrap();
         buf.truncate(info.buffer_size());
         (info.color_type, buf)
+    }
+
+    #[test]
+    fn skorka_zmienne_arkusz_i_obrazki() {
+        let red = encode(1, 1, png::ColorType::Rgb, &[255, 0, 0]);
+        let uri = crate::data_uri("image/png", &red);
+        let style = Style {
+            variables: vec![
+                ("--hk-bg".into(), "#f00".into()),
+                ("--hk-accent".into(), "#FF0000cc".into()),
+                ("--hk-fg".into(), "#ffffff".into()),
+                ("--hk-font".into(), "12px \"Segoe UI\"".into()),
+            ],
+            css: format!(
+                "#bad, .x:hover {{ color: rgb(255, 0, 0); border: 1px solid rgba(255,0,0,0.5) }}\n\
+                 @media (pointer: coarse) {{ #fed {{ background: url(\"{uri}\") #f00 }} }}\n\
+                 a {{ color: rgb(var(--x)); b: #f00b; c: #ff00; d: #abcdefg; e: xrgb(1,2,3) }}"
+            ),
+            ..Style::default()
+        };
+        let r = Recolor::new(120, 0, 0);
+        let out = r.style(&style);
+        let vars: Vec<&str> = out.variables.iter().map(|(_, v)| v.as_str()).collect();
+        assert_eq!(
+            vars,
+            ["#00ff00", "#00ff00cc", "#ffffff", "12px \"Segoe UI\""]
+        );
+        // Selektory (`#bad`, `#fed`) bez zmian, deklaracje przekolorowane.
+        assert!(
+            out.css.starts_with(
+                "#bad, .x:hover { color: rgb(0, 255, 0); border: 1px solid rgba(0, 255, 0, 0.5) }"
+            ),
+            "{}",
+            out.css
+        );
+        assert!(out.css.contains(
+            "@media (pointer: coarse) { #fed { background: url(\"data:image/png;base64,"
+        ));
+        assert!(out.css.contains("\") #00ff00 }"), "{}", out.css);
+        assert!(!out.css.contains(&uri), "obrazek przekolorowany");
+        assert!(
+            out.css.contains(
+                "color: rgb(var(--x)); b: #00ff00bb; c: #00ffff00; d: #abcdefg; e: xrgb(1,2,3)"
+            ),
+            "{}",
+            out.css
+        );
+        // Bez zmian przy ustawieniu domyślnym.
+        assert_eq!(Recolor::default().style(&style), style);
+        // Obrazek uszkodzony – bez zmian, bez awarii.
+        let broken = Style {
+            css: "a { b: url(\"data:image/png;base64,AAAA\") }".into(),
+            ..Style::default()
+        };
+        assert_eq!(r.style(&broken).css, broken.css);
+        // Kolor w spacjach z kryciem po ukośniku.
+        let s2 = Style {
+            css: "a { color: rgb(255 0 0 / 50%) }".into(),
+            ..Style::default()
+        };
+        assert_eq!(r.style(&s2).css, "a { color: rgb(0 255 0 / 50%) }");
     }
 
     #[test]

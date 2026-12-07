@@ -44,6 +44,9 @@ pub struct AddonInfo {
     /// Uszkodzony dodatek na dysku – komunikat; taki dodatek nie jest używany.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// Skórka: rodzaje zrzutów podglądu w paczce (`list`, `chat`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub previews: Vec<String>,
 }
 
 impl AddonInfo {
@@ -60,6 +63,7 @@ impl AddonInfo {
             permissions: Vec::new(),
             warnings: Vec::new(),
             error: None,
+            previews: Vec::new(),
         }
     }
 
@@ -73,7 +77,10 @@ impl AddonInfo {
             }
         } else if m.kind == Kind::Skin {
             match skin::load(m, files) {
-                Ok(style) => info.warnings = skin_warnings(&style),
+                Ok(style) => {
+                    info.warnings = skin_warnings(&style);
+                    info.previews = style.previews.into_keys().collect();
+                }
                 Err(e) => info.error = Some(e.to_string()),
             }
         } else {
@@ -103,6 +110,7 @@ impl AddonInfo {
             permissions: Vec::new(),
             warnings: Vec::new(),
             error: None,
+            previews: Vec::new(),
         }
     }
 }
@@ -297,6 +305,7 @@ impl Library {
                         permissions: Vec::new(),
                         warnings: Vec::new(),
                         error: Some(e.to_string()),
+                        previews: Vec::new(),
                     },
                 };
                 out.push(info);
@@ -304,7 +313,13 @@ impl Library {
         }
         out.sort_by_key(|a| a.name.to_lowercase());
         if kind.has_builtin() {
-            out.insert(0, AddonInfo::builtin(kind));
+            let mut info = AddonInfo::builtin(kind);
+            if kind == Kind::Skin {
+                info.previews = skin::builtin()
+                    .map(|s| s.previews.into_keys().collect())
+                    .unwrap_or_default();
+            }
+            out.insert(0, info);
         }
         out
     }
@@ -410,6 +425,21 @@ impl Library {
         }
         let (m, files) = self.load_manifest(Kind::Skin, id)?;
         skin::load_installed(&m, &files)
+    }
+
+    /// Zrzut podglądu skórki (`kind` – `list` albo `chat`) jako adres `data:`; `None` – skórka
+    /// go nie ma. Plik sprawdzany przy każdym odczycie (sygnatura obrazka, limit rozmiaru).
+    pub fn skin_preview(&self, id: &str, kind: &str) -> Result<Option<String>, Error> {
+        if id == skin::BUILTIN {
+            return skin::builtin_preview(kind);
+        }
+        let (m, files) = self.load_manifest(Kind::Skin, id)?;
+        let style = skin::load_installed(&m, &files)?;
+        style
+            .previews
+            .get(kind)
+            .map(|path| skin::preview(&files, path))
+            .transpose()
     }
 
     /// Zestaw emotikon.

@@ -927,7 +927,7 @@ pub struct UiCommand {
     place: Place,
 }
 
-/// Polecenia włączonych wtyczek (menu Program → Wtyczki, menu kontaktu, pasek okna rozmów).
+/// Polecenia włączonych wtyczek (menu Program, menu kontaktu, pasek okna rozmów).
 #[tauri::command]
 pub fn plugin_ui(plugins: State<'_, Plugins>) -> Vec<UiCommand> {
     if plugins.safe_mode() {

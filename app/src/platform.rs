@@ -826,6 +826,7 @@ mod tests {
         let on = |fluent| AppearanceSettings {
             system: true,
             fluent,
+            ..AppearanceSettings::default()
         };
         let w11 = FluentSupport::from_build(22631);
         let w11_21h2 = FluentSupport::from_build(22000);
@@ -845,6 +846,7 @@ mod tests {
             let skin = AppearanceSettings {
                 system: false,
                 fluent: f,
+                ..AppearanceSettings::default()
             };
             assert_eq!(effective_fluent(&skin, w11), Fluent::None);
         }

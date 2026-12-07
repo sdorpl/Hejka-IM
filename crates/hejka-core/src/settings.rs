@@ -92,6 +92,70 @@ impl From<String> for Fluent {
     }
 }
 
+/// Styl okna głównego (wzór: „Styl okna głównego” w oknie dostosowania wyglądu AQQ 3.0).
+/// `Auto` – według platformy: na komputerze Normalny, na Androidzie Kompaktowy. Odczyt
+/// z pliku jest tolerancyjny: nieznana wartość to [`MainStyle::Auto`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase", from = "String")]
+pub enum MainStyle {
+    #[default]
+    Auto,
+    /// Pasek menu i pasek widoków.
+    Normal,
+    /// Bez paska menu: przycisk menu kompaktowego z ikoną stanu obok przycisków widoków.
+    Compact,
+}
+
+impl From<String> for MainStyle {
+    fn from(v: String) -> Self {
+        match v.as_str() {
+            "normal" => Self::Normal,
+            "compact" => Self::Compact,
+            _ => Self::Auto,
+        }
+    }
+}
+
+/// Kolorystyka skórki: barwa 0..359°, nasycenie i jasność −100..100 % (wzór: suwaki
+/// „Kolorystyka stylizacji okien”). Odczyt z pliku sprowadza wartości do zakresu, a wartość
+/// nie-liczbową zamienia na 0.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "serde_json::Value")]
+pub struct SkinColors {
+    pub hue: i16,
+    pub saturation: i16,
+    pub brightness: i16,
+}
+
+impl SkinColors {
+    /// Wartości sprowadzone do zakresu (barwa – modulo 360).
+    pub fn new(hue: i64, saturation: i64, brightness: i64) -> Self {
+        Self {
+            hue: hue.rem_euclid(360) as i16,
+            saturation: saturation.clamp(-100, 100) as i16,
+            brightness: brightness.clamp(-100, 100) as i16,
+        }
+    }
+
+    /// Kolorystyka domyślna – skórka bez zmian.
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+impl From<serde_json::Value> for SkinColors {
+    fn from(v: serde_json::Value) -> Self {
+        let num = |key: &str| {
+            v.get(key)
+                .and_then(serde_json::Value::as_f64)
+                .filter(|f| f.is_finite())
+                .unwrap_or(0.0)
+                .round() as i64 // poza zakresem i64 – nasycenie, potem `new` sprowadza do zakresu
+        };
+        Self::new(num("hue"), num("saturation"), num("brightness"))
+    }
+}
+
 /// Wygląd okien. `system` – skórkowanie wyłączone (barwy, czcionka i kontrolki systemu); wybrana
 /// skórka zostaje w [`Settings::skin`] i wraca po wyłączeniu.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -100,6 +164,11 @@ pub struct AppearanceSettings {
     pub system: bool,
     /// Działa tylko na Windows i tylko przy wyglądzie systemowym.
     pub fluent: Fluent,
+    /// Styl okna głównego (okno „Dostosuj wygląd”).
+    pub main_style: MainStyle,
+    /// Kolorystyka skórki (okno „Dostosuj wygląd”); nie działa przy wyglądzie systemowym
+    /// i w skórce, która ją blokuje (`skin.recolor: false`).
+    pub colors: SkinColors,
 }
 
 /// Rodzaj serwera pośredniczącego (proxy).
@@ -834,8 +903,48 @@ mod tests {
         let back = serde_json::to_string(&AppearanceSettings {
             system: true,
             fluent: Fluent::Acrylic,
+            main_style: MainStyle::Compact,
+            colors: SkinColors::new(200, -30, 10),
         })
         .unwrap();
-        assert_eq!(back, r#"{"system":true,"fluent":"acrylic"}"#);
+        assert_eq!(
+            back,
+            r#"{"system":true,"fluent":"acrylic","main_style":"compact","colors":{"hue":200,"saturation":-30,"brightness":10}}"#
+        );
+        let again: AppearanceSettings = serde_json::from_str(&back).unwrap();
+        assert_eq!(again.main_style, MainStyle::Compact);
+        assert_eq!(again.colors, SkinColors::new(200, -30, 10));
+    }
+
+    #[test]
+    fn main_style_and_colors_read_tolerantly() {
+        for (json, want) in [
+            (r#""normal""#, MainStyle::Normal),
+            (r#""compact""#, MainStyle::Compact),
+            (r#""auto""#, MainStyle::Auto),
+            (r#""hybrid""#, MainStyle::Auto),
+            (r#""Compact""#, MainStyle::Auto),
+        ] {
+            let s: Settings =
+                serde_json::from_str(&format!(r#"{{"appearance":{{"main_style":{json}}}}}"#))
+                    .unwrap();
+            assert_eq!(s.appearance.main_style, want, "{json}");
+        }
+        // Wartości spoza zakresu – do zakresu; nie-liczby i braki – 0; plik nie przepada.
+        let s: Settings = serde_json::from_str(
+            r#"{"appearance":{"colors":{"hue":725,"saturation":-400,"brightness":1e30}}}"#,
+        )
+        .unwrap();
+        assert_eq!(s.appearance.colors, SkinColors::new(5, -100, 100));
+        let s: Settings = serde_json::from_str(
+            r#"{"appearance":{"colors":{"hue":"czerwony","saturation":null,"x":1}}}"#,
+        )
+        .unwrap();
+        assert!(s.appearance.colors.is_default());
+        let s: Settings = serde_json::from_str(r#"{"appearance":{"colors":"x"}}"#).unwrap();
+        assert!(s.appearance.colors.is_default());
+        let s: Settings =
+            serde_json::from_str(r#"{"appearance":{"colors":{"hue":-30.4}}}"#).unwrap();
+        assert_eq!(s.appearance.colors.hue, 330);
     }
 }

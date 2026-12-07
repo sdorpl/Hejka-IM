@@ -29,14 +29,9 @@
               <button type="button" role="menuitem" data-action="transports">Transporty</button>
             </div>
           </div>
-          <div class="sub-menu">
-            <button type="button" role="menuitem" class="has-sub">Wtyczki</button>
-            <div class="menu-items sub" role="menu">
-              <div id="plugin-commands" hidden></div>
-              <hr id="plugin-commands-hr" hidden>
-              <button type="button" role="menuitem" data-action="plugins">Menedżer wtyczek…</button>
-            </div>
-          </div>
+          <!-- Polecenia wtyczek wprost w menu (wzór: AQQ 3.0 – wtyczki dodają pozycje do menu Program);
+               wtyczki, skórki, emotikony i dźwięki – jedno okno „Dodatki”. -->
+          <div id="plugin-commands" hidden></div>
           <button type="button" role="menuitem" data-action="addons">Dodatki…</button>
           <button type="button" role="menuitem" data-action="system-look">Wygląd systemowy</button>
           <button type="button" role="menuitem" data-action="install-addon">Zainstaluj dodatek z pliku…</button>
@@ -88,11 +83,21 @@
 
     <!-- Widoki okna głównego (wzór: pasek widoków pod menu – kontakty, czaty). -->
     <nav id="tabs" role="tablist" aria-label="Widok">
+      <!-- Styl Kompaktowy (wzór: przycisk menu kompaktowego w belce kompozycji AQQ 3.0): pasek menu znika,
+           przycisk z ikoną stanu otwiera menu łączące „Program”, „Kontakty” i „Pomoc”. -->
+      <button type="button" id="compact-btn" aria-haspopup="true" aria-controls="compact-menu" title="Menu"
+              aria-label="Menu"><span class="status-dot" data-status="unavailable" aria-hidden="true"></span><span
+              class="compact-label">Menu</span></button>
       <button type="button" role="tab" data-tab="contacts" class="active" aria-selected="true" title="Kontakty"
               aria-label="Kontakty"><img src="img/view-contacts.svg" alt=""></button>
       <button type="button" role="tab" data-tab="rooms" aria-selected="false" title="Czaty – pokoje rozmów"
               aria-label="Czaty"><img src="img/view-rooms.svg" alt=""></button>
     </nav>
+
+    <div id="compact-menu" class="menu-items" role="menu" aria-label="Menu" hidden>
+      <div class="compact-tabs" role="tablist"></div>
+      <div class="compact-host"></div>
+    </div>
 
     <section id="me" class="card">
       <button type="button" id="me-state" class="avatar state-button" title="Zmień stan" data-action="state-menu">

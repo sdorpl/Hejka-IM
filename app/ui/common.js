@@ -250,6 +250,7 @@ const Hejka = (() => {
   try {
     const saved = JSON.parse(localStorage.getItem("hk-appearance") || "null");
     if (saved) setAppearance(saved.system === true, saved.fluent);
+    if (saved && saved.main_style === "compact") html.dataset.hkMainStyle = "compact";
   } catch { /* brak zapisu – skórka */ }
 
   let skinSheet = null;
@@ -268,8 +269,12 @@ const Hejka = (() => {
     tpl.builtin = style.builtin_templates || {};
     const system = style.system === true;
     setAppearance(system, style.fluent);
+    // Styl okna głównego i układ menu kompaktowego (okno listy; arkusze i main.js czytają atrybuty).
+    html.dataset.hkMainStyle = style.main_style === "compact" ? "compact" : "normal";
+    html.dataset.hkCompactMenu = style.compact_menu === "submenus" ? "submenus" : "tabs";
     try {
-      localStorage.setItem("hk-appearance", JSON.stringify({ system, fluent: style.fluent }));
+      localStorage.setItem("hk-appearance", JSON.stringify({ system, fluent: style.fluent,
+        main_style: style.main_style }));
     } catch { /* bez zapamiętania */ }
     const root = document.documentElement.style;
     for (const name of skinVars) root.removeProperty(name);

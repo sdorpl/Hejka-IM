@@ -113,6 +113,8 @@ function connText(c) {
 function renderHeader() {
   const state = combinedState();
   $("#me-state .status-dot").dataset.status = state;
+  $("#compact-btn .status-dot").dataset.status = state;
+  $("#compact-btn").title = `Menu – ${state === "connecting" ? "Łączenie…" : stateName(state)}`;
   $("#me-state-name").textContent = state === "connecting" ? "Łączenie…" : stateName(state);
   const first = view.accounts[0];
   const more = view.accounts.length - 1;
@@ -783,7 +785,118 @@ function closeMenus() {
     m.classList.remove("open");
     m.querySelector(".menu-items").hidden = true;
   });
+  closeCompact();
 }
+
+// ------------------------------------------------------------------ menu kompaktowe
+// Styl Kompaktowy (wzór: menu kompaktowe kompozycji AQQ 3.0; AQQ-RS app/ui/app.js showCompactMenu, MIT):
+// pasek menu jest schowany, a przycisk z ikoną stanu otwiera menu łączące „Program”, „Kontakty”
+// i „Pomoc” – z zakładkami u góry albo (skin.compact_menu = „submenus”) z „Program” i podmenu reszty.
+// Jedno źródło pozycji: listy z paska menu są na czas otwarcia przenoszone do menu kompaktowego
+// i wracają na miejsce przy zamknięciu (te same przyciski, akcje i stan zaznaczenia).
+const compact = { open: false, moved: [], extra: [] };
+
+function compactMenus() {
+  return [...document.querySelectorAll("#menubar > .menu")].map((menu) => ({
+    menu, title: menu.querySelector(".menu-title").textContent, items: menu.querySelector(".menu-items"),
+  }));
+}
+
+function closeCompact() {
+  if (!compact.open) return;
+  compact.open = false;
+  for (const m of compact.moved) {
+    m.items.classList.remove("sub");
+    m.items.hidden = true;
+    m.menu.append(m.items);
+  }
+  for (const el of compact.extra) el.remove();
+  compact.moved = [];
+  compact.extra = [];
+  $("#compact-menu").hidden = true;
+  $("#compact-btn").classList.remove("open");
+  $("#compact-btn").setAttribute("aria-expanded", "false");
+}
+
+function openCompact() {
+  closeMenus();
+  const box = $("#compact-menu");
+  const tabs = box.querySelector(".compact-tabs");
+  const host = box.querySelector(".compact-host");
+  const menus = compactMenus();
+  if (!menus.length) return;
+  compact.open = true;
+  const take = (m, into) => {
+    if (!compact.moved.includes(m)) compact.moved.push(m);
+    m.items.hidden = false;
+    into.append(m.items);
+  };
+  host.replaceChildren();
+  if (document.documentElement.dataset.hkCompactMenu === "submenus") {
+    tabs.hidden = true;
+    tabs.replaceChildren();
+    const [first, ...rest] = menus;
+    take(first, host);
+    const hr = h("hr");
+    host.append(hr);
+    compact.extra.push(hr);
+    for (const m of rest) {
+      const head = h("button", { type: "button", role: "menuitem", class: "has-sub" }, m.title);
+      const wrap = h("div", { class: "sub-menu" }, head);
+      head.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        wrap.classList.toggle("open");
+        placeSubMenu(wrap);
+      });
+      wrap.addEventListener("mouseenter", () => placeSubMenu(wrap));
+      host.append(wrap);
+      compact.extra.push(wrap);
+      m.items.classList.add("sub");
+      take(m, wrap);
+    }
+  } else {
+    tabs.hidden = false;
+    const show = (i) => {
+      for (const m of compact.moved) { m.items.hidden = true; m.menu.append(m.items); }
+      compact.moved = [];
+      take(menus[i], host);
+      tabs.querySelectorAll("button").forEach((b, j) => {
+        b.classList.toggle("active", j === i);
+        b.setAttribute("aria-selected", String(j === i));
+      });
+    };
+    tabs.replaceChildren(...menus.map((m, i) => h("button", { type: "button", role: "tab",
+      onclick: (ev) => { ev.stopPropagation(); show(i); } }, m.title)));
+    show(0);
+  }
+  renderFavoriteRooms();
+  const btn = $("#compact-btn");
+  btn.classList.add("open");
+  btn.setAttribute("aria-expanded", "true");
+  box.hidden = false;
+  const r = btn.getBoundingClientRect();
+  box.style.left = `${Math.max(0, Math.min(r.left, innerWidth - box.offsetWidth))}px`;
+  box.style.top = `${r.bottom + 1}px`;
+}
+
+$("#compact-btn").addEventListener("click", (ev) => {
+  ev.stopPropagation();
+  if (compact.open) closeMenus(); else openCompact();
+});
+// Pusty obszar menu kompaktowego (zakładki, kreski) nie zamyka menu; pozycje – tak (obsługa akcji).
+$("#compact-menu").addEventListener("click", (ev) => {
+  if (!ev.target.closest("[data-action], [role=menuitem]:not(.has-sub)")) ev.stopPropagation();
+});
+// Komputer: Alt albo F10 otwiera menu kompaktowe (jak pasek menu w stylu Normalnym).
+document.addEventListener("keydown", (ev) => {
+  if (document.documentElement.dataset.hkMainStyle !== "compact") return;
+  if (ev.key === "F10" || (ev.key === "Alt" && !ev.ctrlKey && !ev.shiftKey && !ev.metaKey)) {
+    ev.preventDefault();
+    if (compact.open) closeMenus(); else openCompact();
+  }
+});
+// Zmiana skórki albo stylu w czasie, gdy menu jest otwarte – menu wraca na miejsce.
+Hejka.onTemplates(() => closeMenus());
 
 document.querySelectorAll(".menu-title").forEach((title) => {
   title.addEventListener("click", (ev) => {
@@ -888,7 +1001,6 @@ const actions = {
   favorites: () => invoke("open_service", { window: "favorites", target: null }).catch(err),
   "room-list": () => window.HejkaRooms.show(),
   addons: () => invoke("open_addons", { kind: null }).catch(err),
-  plugins: () => invoke("open_addons", { kind: "plugin" }).catch(err),
   "install-addon": () => Hejka.pickPackage(),
   archive: () => invoke("open_archive", { account: null, jid: null }).catch(err),
   impexp: () => invoke("open_impexp").catch(err),
@@ -1099,6 +1211,7 @@ window.__hejkaBack = () => {
     if (!handled) closeView(top.label);
     return true;
   }
+  if (compact.open || document.querySelector(".menu.open")) { closeMenus(); return true; }
   if (Hejka.back()) return true;
   if (window.HejkaRooms && window.HejkaRooms.shown()) { window.HejkaRooms.hide(); return true; }
   if (!$("#seek").hidden) { closeSeek(); return true; }

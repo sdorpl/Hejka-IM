@@ -8,8 +8,9 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::time::Instant;
 
-use hejka_core::settings::is_valid_addon_id;
+use hejka_core::settings::{MainStyle, SkinColors, is_valid_addon_id};
 use hejka_theme::library::Package;
+use hejka_theme::recolor::Recolor;
 use hejka_theme::skin::Style;
 use hejka_theme::sounds;
 use hejka_theme::{AddonInfo, Kind, Library, MAX_PACKAGE_BYTES, PACKAGE_EXT};
@@ -342,6 +343,19 @@ pub struct WindowStyle {
     fluent_support: crate::platform::FluentSupport,
     /// Szablony wbudowane – rezerwa dla szablonów skórki (`Style::templates`).
     builtin_templates: &'static BTreeMap<String, hejka_theme::template::Node>,
+    /// Styl okna głównego po rozstrzygnięciu „według platformy”: `normal` albo `compact`.
+    main_style: MainStyle,
+    /// Kolorystyka z ustawień (okno „Dostosuj wygląd”); działa, gdy `recolor` skórki pozwala.
+    colors: SkinColors,
+}
+
+/// Styl okna głównego dla platformy: na komputerze Normalny, na Androidzie Kompaktowy.
+pub fn effective_main_style(style: MainStyle) -> MainStyle {
+    match style {
+        MainStyle::Auto if cfg!(mobile) => MainStyle::Compact,
+        MainStyle::Auto => MainStyle::Normal,
+        other => other,
+    }
 }
 
 /// Skórka bieżąca dla okien; uszkodzona – wygląd domyślny i komunikat.
@@ -372,13 +386,64 @@ pub fn skin_style(app: AppHandle) -> WindowStyle {
             }
         }
     };
+    let colors = settings.appearance.colors;
+    let style = if style.recolor && !colors.is_default() {
+        Recolor::new(colors.hue, colors.saturation, colors.brightness).style(&style)
+    } else {
+        style
+    };
     WindowStyle {
         style,
         system,
         fluent,
         fluent_support,
         builtin_templates: hejka_theme::template::builtin(),
+        main_style: effective_main_style(settings.appearance.main_style),
+        colors,
     }
+}
+
+/// Zrzut podglądu skórki dla strony Ustawienia → Skórki (`kind` – `list` albo `chat`) jako adres
+/// `data:`; `None` – skórka go nie ma. Identyfikator i rodzaj sprawdzane tutaj, plik – w rdzeniu.
+#[tauri::command]
+pub fn skin_preview(
+    addons: State<'_, Addons>,
+    id: String,
+    kind: String,
+) -> Result<Option<String>, String> {
+    check_preview_request(&id, &kind)?;
+    addons
+        .lib
+        .skin_preview(&id, &kind)
+        .map_err(|e| format!("Podgląd skórki „{id}”: {e}"))
+}
+
+fn check_preview_request(id: &str, kind: &str) -> Result<(), String> {
+    if !is_valid_addon_id(id) {
+        return Err("Niedozwolony identyfikator skórki".into());
+    }
+    if !hejka_theme::skin::PREVIEW_KINDS.contains(&kind) {
+        return Err(format!("Nieznany rodzaj podglądu „{kind}”"));
+    }
+    Ok(())
+}
+
+/// Okno „Dostosuj wygląd” (wzór `frmThemeOptions` AQQ 3.0, 771×478; AQQ-RS
+/// `app/ui/theme_options.*`): styl okna głównego i kolorystyka skórki.
+#[tauri::command]
+pub async fn open_appearance(app: AppHandle) -> Result<(), String> {
+    crate::platform::open(
+        &app,
+        crate::platform::Win {
+            label: "appearance",
+            title: "Dostosuj wygląd",
+            url: "appearance.html".into(),
+            size: (700.0, 430.0),
+            min_size: (420.0, 360.0),
+        },
+        true,
+    )
+    .map(|_| ())
 }
 
 /// Zestaw emotikon dla okien.
@@ -487,7 +552,7 @@ pub fn sound_test(app: AppHandle, event: String) -> Result<(), String> {
 }
 
 /// Okno „Dodatki” (lista skórek, emotikon, dźwięków i wtyczek; instalacja z pliku, usuwanie);
-/// `kind` – zakładka do pokazania (np. menedżer wtyczek z menu Program → Wtyczki).
+/// `kind` – zakładka do pokazania (np. „Wtyczki” z odnośnika w Ustawieniach).
 #[tauri::command]
 pub async fn open_addons(app: AppHandle, kind: Option<Kind>) -> Result<(), String> {
     let url = match kind {
@@ -529,5 +594,35 @@ mod tests {
         assert_eq!(percent_decode("zle%zz"), "zle%zz");
         assert!(is_package_path(Path::new("/tmp/a.HJK")));
         assert!(!is_package_path(Path::new("/tmp/a.zip")));
+    }
+
+    #[test]
+    fn preview_request_is_checked() {
+        assert!(check_preview_request("standard", "list").is_ok());
+        assert!(check_preview_request("moja-skorka", "chat").is_ok());
+        for (id, kind) in [
+            ("../x", "list"),
+            ("", "list"),
+            ("standard", "okno"),
+            ("standard", "LIST"),
+            ("standard", ""),
+        ] {
+            assert!(check_preview_request(id, kind).is_err(), "{id} {kind}");
+        }
+    }
+
+    #[test]
+    fn main_style_by_platform() {
+        assert_eq!(effective_main_style(MainStyle::Normal), MainStyle::Normal);
+        assert_eq!(effective_main_style(MainStyle::Compact), MainStyle::Compact);
+        let auto = effective_main_style(MainStyle::Auto);
+        assert_eq!(
+            auto,
+            if cfg!(mobile) {
+                MainStyle::Compact
+            } else {
+                MainStyle::Normal
+            }
+        );
     }
 }

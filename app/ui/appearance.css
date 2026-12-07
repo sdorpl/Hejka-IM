@@ -1,0 +1,32 @@
+/* Okno „Dostosuj wygląd” (wzór frmThemeOptions): zakładki z lewej, kolorystyka z prawej, przyciski na dole. */
+
+body.appearance-window { display: flex; flex-direction: column; gap: 8px; padding: 10px; overflow: auto; }
+#intro { margin: 0; color: var(--hk-muted); }
+#columns { flex: 1; min-height: 0; display: flex; gap: 14px; }
+#pages { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+#sheets { display: flex; gap: 2px; }
+#sheets button { padding: 3px 10px; border: 1px solid var(--hk-card-border); border-bottom: 0; background: var(--hk-bg);
+  color: var(--hk-muted); }
+#sheets button.active { background: var(--hk-card); color: var(--hk-fg); }
+.sheet { flex: 1; padding: 8px 12px; background: var(--hk-card); border: 1px solid var(--hk-card-border); }
+.appearance-window h2 { margin: 0 0 6px; font-size: inherit; font-weight: bold; color: var(--hk-fg); }
+.appearance-window .check { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
+.appearance-window .help { margin: 2px 0 0 22px; color: var(--hk-dim); }
+#colors { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding-top: 26px; }
+#colors .help { margin-left: 0; }
+.sliders { display: flex; flex-direction: column; gap: 6px; }
+.sliders label { display: grid; grid-template-columns: 80px 1fr 40px; align-items: center; gap: 6px; }
+.sliders output { text-align: right; color: var(--hk-muted); }
+#colors > .button { align-self: flex-start; }
+#colors.off .sliders, #colors.off > .button { opacity: 0.5; }
+#bar { display: flex; justify-content: flex-end; gap: 6px; }
+#bar .button { min-width: 80px; }
+
+@media (max-width: 600px) {
+  #columns { flex-direction: column; }
+  #colors { padding-top: 0; }
+  .sliders label { grid-template-columns: 1fr 40px; }
+  .sliders input { grid-column: 1 / -1; grid-row: 2; }
+}
+.mobile #bar .button { min-height: 40px; }
+.mobile .sliders input { min-height: 36px; }

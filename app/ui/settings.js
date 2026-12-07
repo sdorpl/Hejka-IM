@@ -180,6 +180,7 @@ function renderAddons() {
   }, h("input", { type: "radio", name: "skin", checked: !system && a.id === d.skin, disabled: !!a.error, tabindex: -1 }),
   addonLine(a))));
   renderFluent();
+  renderSkinPreview();
 
   // Zestawy emotikon: włączone w kolejności priorytetu, potem pozostałe (usunięte z dysku – pomijane).
   d.emoticons.sets = d.emoticons.sets.filter((id) => addons.emoticons.some((a) => a.id === id && !a.error));
@@ -226,7 +227,62 @@ document.addEventListener("click", (ev) => {
   renderAddons();
 });
 
+// Podgląd skórki: zrzut z paczki (`skin.preview`, rdzeń sprawdza plik i zwraca adres data:);
+// wzór – strona „Kompozycje” AQQ 3.0 z przełącznikiem rodzaju podglądu. Wygląd systemowy – bez podglądu.
+const preview = { kind: "list", cache: new Map(), shown: "" };
+async function renderSkinPreview() {
+  const d = view.draft;
+  const img = $("#skin-preview");
+  const none = $("#skin-nopreview");
+  $("#skin-preview-kind").textContent = preview.kind === "list" ? "Podgląd: lista" : "Podgląd: rozmowa";
+  $("#skin-customize").disabled = d.appearance.system;
+  const skin = d.appearance.system ? null : addons.skin.find((a) => a.id === d.skin && !a.error);
+  const key = skin && (skin.previews || []).includes(preview.kind) ? `${skin.id}/${preview.kind}` : "";
+  if (key === preview.shown) return;
+  preview.shown = key;
+  let uri = null;
+  if (key) {
+    if (!preview.cache.has(key)) {
+      try {
+        preview.cache.set(key, await invoke("skin_preview", { id: skin.id, kind: preview.kind }));
+      } catch (e) {
+        preview.cache.set(key, null);
+        notice(e);
+      }
+    }
+    if (preview.shown !== key) return; // w międzyczasie wybrano inną skórkę
+    uri = preview.cache.get(key);
+  }
+  img.hidden = !uri;
+  if (uri) img.src = uri; else img.removeAttribute("src");
+  none.hidden = !!uri;
+  none.textContent = d.appearance.system ? "Wygląd systemowy nie ma podglądu." : "Skórka nie ma podglądu.";
+}
+$("#skin-preview-kind").addEventListener("click", () => {
+  preview.kind = preview.kind === "list" ? "chat" : "list";
+  renderSkinPreview();
+});
+$("#skin-customize").addEventListener("click", () => invoke("open_appearance").catch(notice));
+
+// Okno „Dostosuj wygląd” zapisuje styl okna głównego i kolorystykę – szkic przejmuje je, żeby
+// „Zastosuj” w Ustawieniach ich nie cofnął.
+listen("settings-changed", async () => {
+  try {
+    const fresh = await invoke("settings_get");
+    if (view.draft) {
+      view.draft.appearance.main_style = fresh.appearance.main_style;
+      view.draft.appearance.colors = fresh.appearance.colors;
+    }
+    if (view.settings) {
+      view.settings.appearance.main_style = fresh.appearance.main_style;
+      view.settings.appearance.colors = fresh.appearance.colors;
+    }
+  } catch (_) { /* bez zmian */ }
+});
+
 listen("addons-changed", async () => {
+  preview.cache.clear();
+  preview.shown = "";
   // Zmiany z instalatora: ustawienia mogły się zmienić (włączony dodatek), szkic zostaje dla reszty.
   try {
     const fresh = await invoke("settings_get");

@@ -374,6 +374,36 @@ domyślne (ze zrzutu 27b).
 Każde nowe pole `addon.json` – walidacja w `hejka-theme` (nazwy, limity, pliki z paczki), test i opis
 w `DODATKI.md` w tym samym commicie; skórka z błędnym polem nie jest instalowana.
 
+### Podgląd, „Dostosuj wygląd”, menu kompaktowe i kolorystyka (wdrożone 2026-12-07)
+
+- **Podgląd** (wzór: strona „Kompozycje” Ustawień AQQ 3.0 – „Rodzaj podglądu”; AQQ-RS `settings.js`
+  `th-preview`): strona Ustawienia → Skórki ma listę z lewej i z prawej zrzut wybranej (nie zapisanej jeszcze)
+  skórki 250×290 z przełącznikiem „Podgląd: lista / rozmowa” i przyciskiem „Dostosuj…”. Zrzuty to
+  `skin.preview` (`list`, `chat` → PNG, JPEG albo WebP z paczki, do 1 MiB, rodzaj po sygnaturze pliku); przy
+  instalacji sprawdzane, skórka na dysku – przy każdym odczycie (`Library::skin_preview`, komenda
+  `skin_preview` sprawdza identyfikator i rodzaj). Do okien zrzuty nie trafiają (nie obciążają `skin_style`).
+  Skórka wbudowana ma własne zrzuty okien Hejki (`docs/przyklady/standard-2-6-modern/podglad/`). Odstępstwo od
+  projektu: skórka bez zrzutów – napis „Skórka nie ma podglądu.” (jak AQQ-RS), bez podglądu na żywo.
+- **„Dostosuj wygląd”** (wzór `frmThemeOptions`): okno `appearance.html` – zakładki „Ogólne” (styl okna
+  głównego) i „Aktywna skórka” (na razie napis, że skórka nie ma własnych ustawień – miejsce na `skin.options`),
+  z prawej „Kolorystyka stylizacji okien” (Barwa, Nasycenie, Jasność z wartościami, „Przywróć domyślne
+  wartości”), OK / Anuluj / Zastosuj (OK i Zastosuj czynne po zmianie). Zapis przez `settings_update`
+  (`settings.appearance.main_style`, `.colors`; odczyt tolerancyjny – nieznany styl = według platformy, liczby
+  sprowadzane do zakresu, nie-liczby = 0), zmiana od razu we wszystkich oknach („skin-changed”). Pozostałe opcje
+  wzoru (awatary, JID, nagłówek konta, pasek stanu rozmowy, efekty) – z kolejnymi punktami PLAN.
+- **Styl okna głównego**: Normalny / Kompaktowy; domyślnie według platformy (komputer – Normalny, Android –
+  Kompaktowy; `main_style: "auto"`). Kompaktowy chowa pasek menu, a na początku paska widoków pokazuje przycisk
+  z ikoną stanu bieżącego konta (zmienia się razem ze stanem). Menu kompaktowe łączy „Program”, „Kontakty”
+  i „Pomoc”: zakładki u góry (Standard) albo „Program” i podmenu „Kontakty” / „Pomoc” (ProStandard, AQQ7) –
+  wybiera skórka (`skin.compact_menu`). Pozycje to te same listy co w pasku menu, przenoszone na czas otwarcia
+  (jedno źródło, akcje i zaznaczenia bez kopii); Alt / F10 otwiera menu, Esc i systemowe Wstecz zamykają. Na
+  telefonie menu na całą szerokość, zakładki pod palec, podmenu rozwijane w miejscu.
+- **Kolorystyka**: `Recolor::style` w `hejka-theme` przelicza gotową skórkę przy wysyłaniu do okna: wartości
+  zmiennych, wartości deklaracji arkusza (kawałki zakończone `{` – selektory i warunki `@` – bez zmian, bo `#abc`
+  może być identyfikatorem), `#rgb[a]`, `#rrggbb[aa]`, `rgb()`/`rgba()` z liczbami (z `var()`/`calc()` – bez
+  zmian), obrazki PNG `data:` w arkuszu i w szablonach (`src`); obrazek, który się nie przeliczy, zostaje.
+  Skórka z `recolor: false` i wygląd systemowy – suwaki wyłączone z wyjaśnieniem.
+
 ### Ikony: zasób AQQ-RS i własny zestaw SVG (2026-12-07)
 
 **Co ma AQQ-RS.** Kompozycja Standard „2.6-modern” (`../AQQ-RS/System/Shared/Themes/Standard/`): `Icons/` – 215 PNG
@@ -490,12 +520,14 @@ użytkownika 2026-12-07 – wtyczki JS w Web Workerze teraz, WASM później. SDK
   wtyczki zużywającej pamięć), wtyczki nie są uruchamiane, a okno listy pokazuje warstwę „Wykryto problem” z nazwą
   podejrzanych wtyczek i tymi samymi trzema rozwiązaniami oraz „Zakończ program”. `hejka-im --bez-wtyczek` – start
   bez wtyczek bez pytania (komunikat; menedżer pokazuje tryb awaryjny).
-- **Okna.** Menedżer wtyczek to zakładka „Wtyczki” okna „Dodatki” (Program → Wtyczki → „Menedżer wtyczek…”):
+- **Okna.** Menedżer wtyczek to zakładka „Wtyczki” okna „Dodatki” (Program → „Dodatki…”; do 2026-12-07 także
+  podmenu Program → Wtyczki → „Menedżer wtyczek…” – usunięte jako powtórzenie „Dodatków”, wzór AQQ 3.0 ma w menu
+  Program jedną pozycję „Dodatki dla AQQ”):
   lista ze stanem (działa, wyłączona, błąd, zawieszona), na stronie wtyczki „Wtyczka włączona”, opis, ostatni
   komunikat (`log`), uprawnienia z polami do odebrania, polecenia i pola ustawień z „Zapisz ustawienia” (rysuje
   je program, tylko tekst). Ustawienia → Dodatki: wtyczki z polem „włączona”, „Ustawienia…” i „Usuń”. Instalator
-  pokazuje uprawnienia („instalacja oznacza zgodę”) i „Włącz wtyczkę po instalacji”. Polecenia: Program →
-  Wtyczki (nad „Menedżer wtyczek…”), koniec menu kontaktu, przyciski na końcu paska okna rozmów.
+  pokazuje uprawnienia („instalacja oznacza zgodę”) i „Włącz wtyczkę po instalacji”. Polecenia: menu Program
+  wprost (nad „Dodatki…”, jak pozycje wtyczek w AQQ), koniec menu kontaktu, przyciski na końcu paska okna rozmów.
 - **Stan.** `plugins.json`: włączona, zatwierdzone uprawnienia, wartości ustawień, dane wtyczki (`storage`,
   do 256 kluczy i 64 KiB), powód wyłączenia; zapis atomowy, uszkodzony plik odkładany na bok. Usunięcie wtyczki
   usuwa jej zapis. Nowa wersja paczki zatwierdza uprawnienia z instalatora od nowa.

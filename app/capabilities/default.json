@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Okna programu (lista, rozmowy, ustawienia, archiwum, konsola XML, wizytówka, zablokowani, okna pokoi rozmów, dodatki, instalator dodatków, certyfikat, przeglądarka usług, wyszukiwanie, transporty, ulubione pokoje, dymek, import/eksport kontaktów, lista zadań): zdarzenia aplikacji, tytuł i zamknięcie własnego okna, sprawdzenie zgody na powiadomienia (skrypt wtyczki powiadomień przy starcie okna). Komendy aplikacji (hejka_app_lib) są dostępne bez osobnych uprawnień.",
+  "description": "Okna programu (lista, rozmowy, ustawienia, archiwum, konsola XML, wizytówka, zablokowani, okna pokoi rozmów, dodatki, dostosowanie wyglądu, instalator dodatków, certyfikat, przeglądarka usług, wyszukiwanie, transporty, ulubione pokoje, dymek, import/eksport kontaktów, lista zadań): zdarzenia aplikacji, tytuł i zamknięcie własnego okna, sprawdzenie zgody na powiadomienia (skrypt wtyczki powiadomień przy starcie okna). Komendy aplikacji (hejka_app_lib) są dostępne bez osobnych uprawnień.",
   "windows": [
     "main",
     "chat",
@@ -14,6 +14,7 @@
     "room-create",
     "room-config",
     "addons",
+    "appearance",
     "addon-install",
     "cert",
     "disco",

@@ -101,6 +101,11 @@
       "file": "room-config.html",
       "alias": "room-window",
       "description": "konfiguracja pokoju"
+    },
+    "appearance": {
+      "file": "appearance.html",
+      "alias": "appearance-window",
+      "description": "Dostosuj wygląd"
     }
   },
   "parts": {
@@ -124,6 +129,9 @@
       "#top": "góra okna: pasek menu, widoki, karta konta",
       "#menubar": "pasek menu",
       "#tabs": "pasek widoków (Kontakty, Czaty)",
+      "#compact-btn": "przycisk menu kompaktowego (ikona stanu; widoczny w stylu Kompaktowym)",
+      "#compact-menu": "menu kompaktowe (Program, Kontakty, Pomoc)",
+      ".compact-tabs": "zakładki menu kompaktowego",
       "#me": "karta konta",
       ".me-name": "nazwa konta na karcie",
       ".me-state": "nazwa stanu na karcie",
@@ -211,7 +219,9 @@
     "[data-hk-appearance]": "wygląd systemowy (na <html>) – arkusz skórki wtedy nie działa",
     ".found": "wiadomość znaleziona (Historia)",
     "[data-hk-skeleton]": "okno ma szkielet ze skórki (na <html>)",
-    ".nick-N": "kolor pseudonimu w pokoju: .nick-1 … .nick-24"
+    ".nick-N": "kolor pseudonimu w pokoju: .nick-1 … .nick-24",
+    "[data-hk-main-style]": "styl okna głównego (na <html>): normal, compact",
+    "[data-hk-compact-menu]": "układ menu kompaktowego (na <html>): tabs, submenus"
   },
   "variables": {
     "--hk-bg": "tło okien",

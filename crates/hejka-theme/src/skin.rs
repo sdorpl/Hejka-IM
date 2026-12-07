@@ -20,6 +20,10 @@ pub const BUILTIN: &str = "standard";
 const BUILTIN_MANIFEST: &[u8] =
     include_bytes!("../../../docs/przyklady/standard-2-6-modern/addon.json");
 const BUILTIN_CSS: &[u8] = include_bytes!("../../../docs/przyklady/standard-2-6-modern/skin.css");
+const BUILTIN_PREVIEW_LIST: &[u8] =
+    include_bytes!("../../../docs/przyklady/standard-2-6-modern/podglad/lista.png");
+const BUILTIN_PREVIEW_CHAT: &[u8] =
+    include_bytes!("../../../docs/przyklady/standard-2-6-modern/podglad/rozmowa.png");
 
 /// Największy arkusz.
 pub const MAX_CSS: usize = 256 * 1024;
@@ -45,6 +49,55 @@ pub struct Style {
     /// Klasy i identyfikatory arkusza spoza kontraktu (ostrzeżenie instalatora, nie błąd).
     #[serde(skip)]
     pub outside_contract: Vec<String>,
+    /// Skórka pozwala zmieniać kolorystykę (`skin.recolor`, brak = tak).
+    pub recolor: bool,
+    /// Układ menu kompaktowego (`skin.compact_menu`).
+    pub compact_menu: CompactMenu,
+    /// Zrzuty ekranu do podglądu w Ustawieniach: rodzaj (`list`, `chat`) → plik w paczce. Do okien
+    /// nie trafiają (podgląd czyta `Library::skin_preview`).
+    #[serde(skip)]
+    pub previews: BTreeMap<String, String>,
+}
+
+/// Układ menu kompaktowego (wzór: menu kompaktowe kompozycji AQQ 3.0 – z zakładkami „Program”,
+/// „Kontakty”, „Pomoc” jak Standard albo z podmenu „Kontakty” i „Pomoc” jak ProStandard, AQQ7).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CompactMenu {
+    #[default]
+    Tabs,
+    Submenus,
+}
+
+/// Rodzaje zrzutów podglądu skórki (lista kontaktów, okno rozmowy).
+pub const PREVIEW_KINDS: [&str; 2] = ["list", "chat"];
+/// Największy zrzut podglądu.
+pub const MAX_PREVIEW: usize = 1024 * 1024;
+
+/// Sprawdza, czy dane to obrazek PNG, JPEG albo WebP (po sygnaturze, nie po nazwie).
+fn preview_mime(data: &[u8]) -> Option<&'static str> {
+    if data.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some("image/png")
+    } else if data.starts_with(&[0xff, 0xd8, 0xff]) {
+        Some("image/jpeg")
+    } else if data.len() > 12 && &data[..4] == b"RIFF" && &data[8..12] == b"WEBP" {
+        Some("image/webp")
+    } else {
+        None
+    }
+}
+
+/// Zrzut podglądu jako adres `data:` (sprawdzony: sygnatura obrazka, limit rozmiaru).
+pub(crate) fn preview(files: &dyn Files, path: &str) -> Result<String, Error> {
+    let data = files
+        .read(path, MAX_PREVIEW)
+        .ok_or_else(|| Error::Package(format!("brak zrzutu podglądu {path} albo jest za duży")))?;
+    let mime = preview_mime(&data).ok_or_else(|| {
+        Error::Package(format!(
+            "zrzut podglądu {path} nie jest obrazkiem PNG, JPEG ani WebP"
+        ))
+    })?;
+    Ok(data_uri(mime, &data))
 }
 
 #[derive(Deserialize)]
@@ -60,6 +113,15 @@ struct Section {
     /// Wersja kontraktu skórek, według której skórka powstała (brak = 1).
     #[serde(default)]
     contract: Option<u32>,
+    /// Zrzuty ekranu do podglądu: `list` / `chat` → plik PNG, JPEG albo WebP z paczki.
+    #[serde(default)]
+    preview: BTreeMap<String, String>,
+    /// `false` – skórka blokuje zmianę kolorystyki.
+    #[serde(default)]
+    recolor: Option<bool>,
+    /// `tabs` (brak) albo `submenus`.
+    #[serde(default)]
+    compact_menu: Option<CompactMenu>,
 }
 
 /// Nazwa zmiennej: `--hk-` i małe litery, cyfry, `-` (do 48 znaków).
@@ -90,13 +152,29 @@ struct BuiltinFiles;
 
 impl Files for BuiltinFiles {
     fn read(&self, path: &str, max: usize) -> Option<Vec<u8>> {
-        (path == "skin.css" && BUILTIN_CSS.len() <= max).then(|| BUILTIN_CSS.to_vec())
+        let data = match path {
+            "skin.css" => BUILTIN_CSS,
+            "podglad/lista.png" => BUILTIN_PREVIEW_LIST,
+            "podglad/rozmowa.png" => BUILTIN_PREVIEW_CHAT,
+            _ => return None,
+        };
+        (data.len() <= max).then(|| data.to_vec())
     }
 }
 
 /// Skórka wbudowana, sprawdzana jak każda paczka (błąd – wygląd z samych arkuszy okien).
 pub fn builtin() -> Result<Style, Error> {
     load(&Manifest::parse(BUILTIN_MANIFEST)?, &BuiltinFiles)
+}
+
+/// Zrzut podglądu skórki wbudowanej (`kind` – `list` albo `chat`).
+pub fn builtin_preview(kind: &str) -> Result<Option<String>, Error> {
+    let style = builtin()?;
+    style
+        .previews
+        .get(kind)
+        .map(|path| preview(&BuiltinFiles, path))
+        .transpose()
 }
 
 /// Najwięcej szablonów w skórce.
@@ -196,6 +274,21 @@ fn load_with(m: &Manifest, files: &dyn Files, strict: bool) -> Result<Style, Err
             Err(e) => template_errors.push(e.to_string()),
         }
     }
+    let mut previews = BTreeMap::new();
+    for (kind, path) in section.preview {
+        if !PREVIEW_KINDS.contains(&kind.as_str()) {
+            return Err(Error::Package(format!(
+                "nieznany rodzaj podglądu „{kind}” (dozwolone: list, chat)"
+            )));
+        }
+        let path = clean_path(&path)
+            .ok_or_else(|| Error::Package(format!("niedozwolona ścieżka podglądu {path}")))?;
+        // Instalacja sprawdza plik; skórka na dysku – zrzut sprawdza dopiero odczyt podglądu.
+        if strict {
+            preview(files, &path)?;
+        }
+        previews.insert(kind, path);
+    }
     if variables.is_empty() && css.is_empty() && section.templates.is_empty() {
         return Err(Error::Package(
             "skórka nie ma zmiennych, arkusza ani szablonów".into(),
@@ -208,6 +301,9 @@ fn load_with(m: &Manifest, files: &dyn Files, strict: bool) -> Result<Style, Err
         templates,
         template_errors,
         outside_contract,
+        recolor: section.recolor.unwrap_or(true),
+        compact_menu: section.compact_menu.unwrap_or_default(),
+        previews,
     })
 }
 
@@ -361,6 +457,68 @@ mod tests {
             let m = manifest(&format!(r#"{{"stylesheet":"{css}"}}"#));
             assert!(load(&m, &files()).is_err(), "{css}");
         }
+    }
+
+    #[test]
+    fn previews_recolor_and_compact_menu() {
+        let vars = r##""variables":{"--hk-bg":"#000"}"##;
+        let mut f = files();
+        f.0.insert("p/lista.png", b"\x89PNG\r\n\x1a\nreszta".to_vec());
+        f.0.insert("p/rozmowa.jpg", vec![0xff, 0xd8, 0xff, 0xe0, 1, 2]);
+        f.0.insert("p/udaje.png", b"<svg onload=x>".to_vec());
+        f.0.insert("p/duzy.png", vec![0x89; MAX_PREVIEW + 1]);
+        let s = load(&manifest(&format!("{{{vars}}}")), &f).unwrap();
+        assert!(s.recolor);
+        assert_eq!(s.compact_menu, CompactMenu::Tabs);
+        assert!(s.previews.is_empty());
+
+        let m = manifest(&format!(
+            r#"{{{vars},"preview":{{"list":"p/lista.png","chat":"p/rozmowa.jpg"}},"recolor":false,"compact_menu":"submenus"}}"#
+        ));
+        let s = load(&m, &f).unwrap();
+        assert!(!s.recolor);
+        assert_eq!(s.compact_menu, CompactMenu::Submenus);
+        assert_eq!(s.previews.len(), 2);
+        assert!(
+            preview(&f, "p/lista.png")
+                .unwrap()
+                .starts_with("data:image/png;base64,")
+        );
+        assert!(
+            preview(&f, "p/rozmowa.jpg")
+                .unwrap()
+                .starts_with("data:image/jpeg;base64,")
+        );
+
+        // Zły rodzaj, ścieżka, plik nie-obrazek, za duży, brak – odmowa instalacji.
+        for bad in [
+            r#""preview":{"okno":"p/lista.png"}"#,
+            r#""preview":{"list":"../lista.png"}"#,
+            r#""preview":{"list":"p/udaje.png"}"#,
+            r#""preview":{"list":"p/duzy.png"}"#,
+            r#""preview":{"list":"p/brak.png"}"#,
+            r#""compact_menu":"wstazka""#,
+            r#""recolor":"tak""#,
+        ] {
+            let m = manifest(&format!("{{{vars},{bad}}}"));
+            assert!(load(&m, &f).is_err(), "{bad}");
+        }
+        // Skórka na dysku: zrzut sprawdza dopiero odczyt podglądu (skórka działa dalej).
+        let m = manifest(&format!(r#"{{{vars},"preview":{{"list":"p/udaje.png"}}}}"#));
+        let s = load_installed(&m, &f).unwrap();
+        assert!(preview(&f, &s.previews["list"]).is_err());
+    }
+
+    #[test]
+    fn builtin_has_previews() {
+        let s = builtin().unwrap();
+        assert_eq!(s.compact_menu, CompactMenu::Tabs);
+        assert!(s.recolor);
+        for kind in PREVIEW_KINDS {
+            let uri = builtin_preview(kind).unwrap().unwrap();
+            assert!(uri.starts_with("data:image/png;base64,"), "{kind}");
+        }
+        assert_eq!(builtin_preview("okno").unwrap(), None);
     }
 
     #[test]

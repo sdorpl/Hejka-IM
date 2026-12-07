@@ -288,7 +288,7 @@ const HejkaPlugins = (() => {
       .catch(notice);
   }
 
-  /** Program → Wtyczki: polecenia wtyczek (miejsce „program”) i menedżer. */
+  /** Menu Program: polecenia wtyczek (miejsce „program”) nad pozycją „Dodatki…”. */
   function renderProgramMenu() {
     const box = document.getElementById("plugin-commands");
     if (!box) return;
@@ -300,8 +300,6 @@ const HejkaPlugins = (() => {
         run(c);
       } }, c.label)));
     box.hidden = !list.length;
-    const hr = document.getElementById("plugin-commands-hr");
-    if (hr) hr.hidden = !list.length;
   }
 
   /** Pozycje menu kontaktu od wtyczek (miejsce „contact”). */

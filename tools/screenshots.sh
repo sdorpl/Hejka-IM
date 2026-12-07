@@ -604,11 +604,10 @@ grep -q '"autoodpowiedz"' "$HEJKA_DATA_DIR/plugins.json" || fail "wtyczka nie za
 sleep 2
 grep -q 'wtyczka autoodpowiedz: uruchomiona' "$out/app.log" || fail "wtyczka nie uruchomiła się"
 wait_window "Hejka IM"
-click 30 12                      # menu Program
-$X move $((WX + 60)) $((WY + 134))   # „Wtyczki” – podmenu
+click 30 12                      # menu Program – polecenie wtyczki nad „Dodatki…”
 sleep 0.5
 shot 64-menu-wtyczki
-click 205 160                    # „Autoodpowiedź: licznik” – polecenie wtyczki, akcja „notify”
+click 60 134                     # „Autoodpowiedź: licznik” – polecenie wtyczki, akcja „notify”
 sleep 3
 locate "Powiadomienie" || fail "brak dymka od wtyczki"
 shot 65-dymek-wtyczki
@@ -639,10 +638,9 @@ sleep 0.5
 shot 68-menu-kontaktu-wtyczka
 $X key Escape
 click 30 12
-$X move $((WX + 60)) $((WY + 134))
-sleep 0.5
-click 193 190                    # „Menedżer wtyczek…”
+click 60 157                     # „Dodatki…” (pod poleceniem wtyczki)
 wait_window "Dodatki"
+click 255 18                     # zakładka „Wtyczki” – menedżer wtyczek
 shot 69-menedzer-wtyczek
 $X key Escape
 sleep 1
@@ -696,10 +694,9 @@ python3 -I -c 'import json,sys; p=json.load(open(sys.argv[1]))["plugins"]; sys.e
 wait_window "Hejka IM"
 shot 70-petla-wylaczona
 click 30 12
-$X move $((WX + 60)) $((WY + 134))
-sleep 0.5
-click 193 190                    # „Menedżer wtyczek…” – stan zawieszonej wtyczki
+click 60 157                     # „Dodatki…” – stan zawieszonej wtyczki
 wait_window "Dodatki"
+click 255 18                     # zakładka „Wtyczki”
 click 60 67                      # „Pętla” na liście
 sleep 0.5
 shot 71-menedzer-petla
@@ -732,7 +729,7 @@ printf '[Settings]\ngtk-application-prefer-dark-theme=false\n' >"$XDG_CONFIG_HOM
 start_app
 click 30 12
 shot 80-menu-wyglad-systemowy
-click 60 180                     # „Wygląd systemowy” w menu Program
+click 60 157                     # „Wygląd systemowy” w menu Program
 sleep 1
 appearance 1 || fail "wygląd systemowy nie zapisany w settings.json"
 shot 81-systemowy-jasny
@@ -749,11 +746,60 @@ printf '[Settings]\ngtk-application-prefer-dark-theme=true\n' >"$XDG_CONFIG_HOME
 start_app
 shot 83-systemowy-ciemny
 click 30 12
-click 60 180                     # wyłączenie – wraca poprzednia skórka
+click 60 157                     # wyłączenie – wraca poprzednia skórka
 sleep 1
 appearance 0 || fail "wygląd systemowy nie wyłączony"
 shot 84-skorka-po-wylaczeniu
 unset XDG_CONFIG_HOME DBUS_SESSION_BUS_ADDRESS
+
+echo "Skórki: podgląd, „Dostosuj wygląd” – styl Kompaktowy i kolorystyka, menu kompaktowe"
+look() {
+    python3 -I -c 'import json,sys; a=json.load(open(sys.argv[1])).get("appearance",{}); print(a.get("main_style","auto"), a.get("colors",{}).get("hue",0))' \
+        "$HEJKA_DATA_DIR/settings.json"
+}
+wait_window "Hejka IM"
+click 30 12
+click 60 65                      # „Ustawienia”
+wait_window "Ustawienia"
+click 562 55                     # „Skórki” – włączona „Nocny granat” nie ma zrzutów
+sleep 1
+shot 88a-skorki-bez-podgladu
+click 200 85                     # „Standardowy” (tylko szkic – Esc niżej nie zapisuje) – zrzut listy
+sleep 1
+shot 88-skorki-podglad-lista
+click 584 57                     # „Podgląd: lista” → rozmowa
+sleep 1
+shot 89-skorki-podglad-rozmowa
+click 711 57                     # „Dostosuj…”
+wait_window "Dostosuj wygląd"
+shot 90-dostosuj-wyglad
+click 32 149                     # „Kompaktowy”
+click 543 99                     # suwak „Barwa” – w środku
+sleep 0.5
+shot 91-dostosuj-zmiany
+click 477 408                    # „OK” – zapis i zamknięcie
+sleep 1
+[ "$(look | cut -d' ' -f1)" = compact ] || fail "styl Kompaktowy nie zapisany: $(look)"
+[ "$(look | cut -d' ' -f2)" != 0 ] || fail "kolorystyka nie zapisana: $(look)"
+wait_window "Ustawienia"
+$X key Escape
+sleep 1
+wait_window "Hejka IM"
+shot 92-kompaktowy
+click 24 21                      # przycisk menu kompaktowego (ikona stanu)
+sleep 0.5
+shot 93-menu-kompaktowe
+click 115 53                     # zakładka „Kontakty”
+sleep 0.5
+shot 94-menu-kompaktowe-kontakty
+$X key Escape
+sleep 0.5
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+# Powrót do stylu Normalnego i kolorystyki domyślnej przed kolejnymi zrzutami.
+python3 -I -c 'import json,sys; p=sys.argv[1]; s=json.load(open(p)); s["appearance"].pop("main_style",None); s["appearance"].pop("colors",None); json.dump(s,open(p,"w"))' \
+    "$HEJKA_DATA_DIR/settings.json"
+start_app
 
 echo "Skórka z szablonami HTML (docs/przyklady/linie): szkielety okien, grupy jako linie, dymki"
 python3 -I "$root/tools/pack-addon.py" "$root/docs/przyklady/linie" "$out/linie.hjk" >/dev/null

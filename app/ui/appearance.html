@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="pl" data-hk-window="appearance">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Dostosuj wygląd</title>
+  <link rel="stylesheet" href="main.css">
+  <link rel="stylesheet" href="appearance.css">
+  <script src="common.js" defer></script>
+  <script src="appearance.js" defer></script>
+</head>
+<!-- Wzór: okno dostosowania wyglądu kompozycji AQQ 3.0 (frmThemeOptions): zakładki „Ogólne” i „Aktywna
+     kompozycja” z lewej, kolorystyka z prawej, OK / Anuluj / Zastosuj. -->
+<body class="appearance-window">
+  <div id="notices" aria-live="polite"></div>
+  <p id="intro">Dostosuj wygląd skórki według własnych potrzeb: wybierz styl okna głównego i kolorystykę okien.</p>
+  <div id="columns">
+    <section id="pages">
+      <nav id="sheets" role="tablist">
+        <button type="button" role="tab" class="active" data-sheet="general">Ogólne</button>
+        <button type="button" role="tab" data-sheet="skin">Aktywna skórka</button>
+      </nav>
+      <div id="sheet-general" class="sheet" role="tabpanel">
+        <h2>Styl okna głównego</h2>
+        <label class="check"><input type="radio" name="main-style" value="normal"> Normalny</label>
+        <p class="help">Pasek menu („Program”, „Kontakty”, „Pomoc”) i pod nim przyciski widoków.</p>
+        <label class="check"><input type="radio" name="main-style" value="compact"> Kompaktowy</label>
+        <p class="help">Bez paska menu: przycisk menu z ikoną stanu obok przycisków widoków – lista dostaje więcej
+          miejsca. Menu kompaktowe łączy „Program”, „Kontakty” i „Pomoc”.</p>
+      </div>
+      <div id="sheet-skin" class="sheet" role="tabpanel" hidden>
+        <p class="help" id="skin-name"></p>
+        <p class="help">Aktywna skórka nie udostępnia własnych ustawień.</p>
+      </div>
+    </section>
+    <section id="colors">
+      <h2>Kolorystyka stylizacji okien</h2>
+      <div class="sliders">
+        <label>Barwa <input id="hue" type="range" min="0" max="359" value="0"> <output id="hue-val">0</output></label>
+        <label>Nasycenie <input id="saturation" type="range" min="-100" max="100" value="0"> <output id="saturation-val">0</output></label>
+        <label>Jasność <input id="brightness" type="range" min="-100" max="100" value="0"> <output id="brightness-val">0</output></label>
+      </div>
+      <button type="button" class="button" id="defaults">Przywróć domyślne wartości</button>
+      <p class="help" id="colors-off" hidden></p>
+      <p class="help">Barwa przesuwa kolory skórki po kole barw, nasycenie i jasność zmieniają je w procentach.
+        Odcienie szarości (tekst, cienie) zostają bez zmian.</p>
+    </section>
+  </div>
+  <footer id="bar">
+    <button type="button" class="button" id="ok" disabled>OK</button>
+    <button type="button" class="button" id="cancel">Anuluj</button>
+    <button type="button" class="button" id="apply" disabled>Zastosuj</button>
+  </footer>
+</body>
+</html>

@@ -50,6 +50,9 @@ Do tego część zależna od rodzaju (niżej). Plik w UTF-8, do 256 KiB.
 "skin": {
   "variables": { "--hk-bg": "#0d1b2a", "--hk-accent": "#4fd1c5" },
   "stylesheet": "skin.css",
+  "preview": { "list": "podglad/lista.png", "chat": "podglad/rozmowa.png" },
+  "compact_menu": "tabs",
+  "recolor": true,
   "contract": 1
 }
 ```
@@ -71,6 +74,16 @@ Do tego część zależna od rodzaju (niżej). Plik w UTF-8, do 256 KiB.
   zamiast sekwencji ucieczki). Komentarze `/* */` są usuwane.
 - **`templates`** – opcjonalne szablony HTML części okien i szkielety okien: nazwa z kontraktu → plik `.html`
   z paczki (opis niżej, „Szablony HTML”).
+- **`preview`** – opcjonalne zrzuty ekranu do podglądu na stronie Ustawienia → Skórki (jak „Rodzaj podglądu”
+  w kompozycjach AQQ): `list` – okno listy kontaktów, `chat` – okno rozmowy; plik PNG, JPEG albo WebP z paczki,
+  do 1 MiB (rodzaj rozpoznawany po zawartości, nie po nazwie). Wygodny rozmiar – zrzut okna w skali 1:1 (np.
+  310×640 i 460×340); strona pokazuje go pomniejszonego do 250×290. Inny rodzaj niż `list` / `chat`, brak pliku
+  albo plik, który nie jest obrazkiem – odmowa instalacji.
+- **`compact_menu`** – układ menu kompaktowego (styl okna głównego „Kompaktowy”): `tabs` (brak) – zakładki
+  „Program”, „Kontakty”, „Pomoc” u góry menu; `submenus` – pozycje „Programu”, a „Kontakty” i „Pomoc” jako
+  podmenu. Inna wartość – odmowa instalacji.
+- **`recolor`** – `false` blokuje suwaki kolorystyki w oknie „Dostosuj wygląd” (np. skórka z grafikami, które
+  po przebarwieniu wyglądałyby źle); brak = `true`.
 - **`contract`** – wersja kontraktu skórek, według której skórka powstała (brak = 1; opis niżej).
 
 Skórka musi mieć zmienne, arkusz albo szablony. Wbudowana skórka „Standardowy” to wygląd domyślny.
@@ -79,6 +92,20 @@ Skórka musi mieć zmienne, arkusz albo szablony. Wbudowana skórka „Standardo
 albo Program → Wygląd systemowy). Wtedy ani zmienne, ani arkusz skórki nie trafiają do okien: barwy, czcionka
 i kontrolki są systemowe, jasne albo ciemne według systemu. Wybrana skórka zostaje zapamiętana i wraca po
 wyłączeniu wyglądu systemowego; zainstalowanie i włączenie skórki z instalatora też go wyłącza.
+
+**Dostosuj wygląd.** Przycisk „Dostosuj…” na stronie Skórki otwiera okno z dwiema opcjami, które działają
+z każdą skórką:
+
+- **Styl okna głównego** – *Normalny* (pasek menu i pasek widoków) albo *Kompaktowy* (pasek menu znika, na
+  początku paska widoków jest przycisk `#compact-btn` z ikoną stanu, który otwiera menu kompaktowe
+  `#compact-menu`; na `<html>` – `data-hk-main-style="normal|compact"` i `data-hk-compact-menu="tabs|submenus"`).
+  Domyślnie: na komputerze Normalny, na Androidzie Kompaktowy. Skórka stylizuje przycisk, menu i zakładki
+  `.compact-tabs` (napis `.compact-label` jest domyślnie ukryty – skórka może go pokazać).
+- **Kolorystyka** – barwa (0–359°), nasycenie i jasność (−100…100 %). Program przelicza kolory skórki przed
+  wysłaniem do okien: wartości zmiennych, wartości deklaracji arkusza (`#rgb`, `#rrggbb`, z kryciem, `rgb()` /
+  `rgba()` z liczbami; selektory bez zmian) i obrazki PNG z arkusza i szablonów. Odcienie szarości (tekst, cienie,
+  maski) zostają bez zmian, inne formaty obrazków i kolory nazwane (`red`) też. Skórka może to zablokować
+  (`recolor: false`); przy wyglądzie systemowym kolorystyka nie działa.
 
 ### Szablony HTML
 
@@ -166,6 +193,7 @@ usunięcie oznacza nową wersję, a stara nazwa działa jeszcze co najmniej prze
 | dołącz do pokoju | `room-join` | `.room-window` |
 | utwórz pokój | `room-create` | `.room-window` |
 | konfiguracja pokoju | `room-config` | `.room-window` |
+| Dostosuj wygląd | `appearance` | `.appearance-window` |
 
 **Części:**
 
@@ -175,13 +203,15 @@ usunięcie oznacza nową wersję, a stara nazwa działa jeszcze co najmniej prze
   (komunikat w oknie), `#notices` (miejsce komunikatów), `.emoticon` (emotka w tekście), `.link` (odnośnik w tekście),
   `.skeleton` (korzeń szkieletu okna ze skórki (flex w kolumnie, wypełnia okno)).
 - Okno `list`: `#top` (góra okna: pasek menu, widoki, karta konta), `#menubar` (pasek menu), `#tabs` (pasek widoków
-  (Kontakty, Czaty)), `#me` (karta konta), `.me-name` (nazwa konta na karcie), `.me-state` (nazwa stanu na karcie),
-  `.me-account` (opis na karcie), `.me-resources` (odnośnik „Zasoby”), `#list` (lista kontaktów), `#groups` (grupy
-  listy), `.group` (grupa), `.group-head` (nagłówek grupy), `.group-toggle` (znak zwinięcia grupy), `.group-name`
-  (nazwa grupy), `.group-count` (licznik (dostępni/wszyscy)), `.group-empty` (napis „Brak kontaktów”), `.contact`
-  (kontakt), `.contact-text` (nazwa i opis kontaktu), `.contact-name` (nazwa kontaktu), `.contact-status` (opis
-  kontaktu), `#seek` (pole „Znajdź kontakt”), `#rooms-view` (widok „Czaty”), `.rv-list` (lista pokoi), `#statusbar`
-  (pasek stanu kont), `.account-state` (stan jednego konta w pasku).
+  (Kontakty, Czaty)), `#compact-btn` (przycisk menu kompaktowego (ikona stanu; widoczny w stylu Kompaktowym)),
+  `#compact-menu` (menu kompaktowe (Program, Kontakty, Pomoc)), `.compact-tabs` (zakładki menu kompaktowego), `#me`
+  (karta konta), `.me-name` (nazwa konta na karcie), `.me-state` (nazwa stanu na karcie), `.me-account` (opis na
+  karcie), `.me-resources` (odnośnik „Zasoby”), `#list` (lista kontaktów), `#groups` (grupy listy), `.group` (grupa),
+  `.group-head` (nagłówek grupy), `.group-toggle` (znak zwinięcia grupy), `.group-name` (nazwa grupy), `.group-count`
+  (licznik (dostępni/wszyscy)), `.group-empty` (napis „Brak kontaktów”), `.contact` (kontakt), `.contact-text` (nazwa
+  i opis kontaktu), `.contact-name` (nazwa kontaktu), `.contact-status` (opis kontaktu), `#seek` (pole „Znajdź
+  kontakt”), `#rooms-view` (widok „Czaty”), `.rv-list` (lista pokoi), `#statusbar` (pasek stanu kont),
+  `.account-state` (stan jednego konta w pasku).
 - Okno `chat`: `#room-head` (temat pokoju), `#middle` (wiadomości i uczestnicy), `#messages` (wiadomości), `.msg`
   (wiadomość), `.msg-head` (nagłówek wiadomości), `.msg-who` (nadawca), `.msg-time` (czas), `.msg-body` (treść),
   `#occupants` (uczestnicy pokoju), `#occupants-head` (nagłówek uczestników), `#occupant-list` (lista uczestników),
@@ -203,7 +233,8 @@ historii), `.next` (kolejna wiadomość tej samej osoby (do 5 minut)), `.mobile`
 `[data-status]` (stan: available, chatty, away, extended_away, busy, unavailable, connecting), `[data-hk-window]`
 (okno (na <html>), nazwy z „windows”), `[data-hk-appearance]` (wygląd systemowy (na <html>) – arkusz skórki wtedy nie
 działa), `.found` (wiadomość znaleziona (Historia)), `[data-hk-skeleton]` (okno ma szkielet ze skórki (na <html>)),
-`.nick-N` (kolor pseudonimu w pokoju: .nick-1 … .nick-24).
+`.nick-N` (kolor pseudonimu w pokoju: .nick-1 … .nick-24), `[data-hk-main-style]` (styl okna głównego (na <html>):
+normal, compact), `[data-hk-compact-menu]` (układ menu kompaktowego (na <html>): tabs, submenus).
 
 **Zmienne:** `--hk-bg` (tło okien), `--hk-bg-deep` (tło pól i pasków), `--hk-menubar-top` (pasek menu – góra
 gradientu), `--hk-menubar-bot` (pasek menu – dół gradientu), `--hk-card` (tło kart), `--hk-card-border` (ramki),
