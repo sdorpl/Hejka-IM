@@ -10,7 +10,7 @@ body.archive-window { display: flex; flex-direction: column; }
 .peer-count { color: var(--hk-dim); }
 #view-head { padding: 4px 6px; color: var(--hk-accent); font-weight: bold; min-height: 22px; }
 #view-pane #messages { flex: 1; border: 1px solid var(--hk-card-border); }
-.msg.found .msg-body { background: rgba(255, 214, 0, 0.18); }
+.msg.found .msg-body { background: var(--hk-pick); }
 .msg-peer { color: var(--hk-muted); }
 #archive-bar { flex: none; display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 8px;
   background: var(--hk-bg-deep); border-top: 1px solid var(--hk-card-border); }

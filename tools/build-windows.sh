@@ -1,0 +1,69 @@
+#!/bin/sh
+# Budowa dla Windows x86_64 na Linuksie (kompilacja skrośna, bez Windows i bez Visual Studio):
+#   1. wymagania: cel Rust x86_64-pc-windows-msvc, cargo-xwin (pobiera nagłówki i biblioteki MSVC/SDK
+#      do ~/.cache/cargo-xwin), clang-cl, lld-link, llvm-ar / llvm-lib (LLVM; katalog LLVM dokładany do PATH),
+#   2. budowa wydania hejka-im.exe (WebView2Loader wkompilowany – jeden plik),
+#   3. archiwum target/dist/hejka-im-<wersja>-windows-x86_64.zip (program, LICENSE, CZYTAJ.txt).
+#
+# Bramki i testu okna tu nie ma (uruchom tools/build-linux.sh albo bramkę z CLAUDE.md przed wydaniem).
+# Program wymaga WebView2 Runtime (w Windows 10 i 11 jest od 2021 r.); instalatora na razie nie ma.
+#
+# Użycie: tools/build-windows.sh
+set -eu
+
+cd "$(dirname "$0")/.."
+root="$(pwd)"
+target=x86_64-pc-windows-msvc
+case "${1:-}" in
+    "") ;;
+    -h | --help) sed -n '2,11p' "$0"; exit 0 ;;
+    *) echo "Nieznana opcja: $1" >&2; exit 2 ;;
+esac
+
+need() { command -v "$1" >/dev/null || { echo "Brak programu: $1 ($2)" >&2; exit 1; }; }
+
+# llvm-ar i llvm-lib bywają tylko z numerem wersji w /usr/bin – katalog LLVM ma nazwy bez numeru.
+for d in /usr/lib/llvm-*/bin; do
+    [ -x "$d/llvm-ar" ] && PATH="$d:$PATH"
+done
+export PATH
+need cargo-xwin "cargo install cargo-xwin --locked"
+need clang-cl "pakiet clang"
+need lld-link "pakiet lld"
+need llvm-ar "pakiet llvm"
+need zip "pakiet zip"
+rustup target list --installed | grep -qx "$target" || rustup target add "$target"
+
+version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+dist="$root/target/dist"
+mkdir -p "$dist"
+
+echo "== Budowa hejka-im.exe $version ($target)"
+cargo xwin build --release --target "$target" -p hejka-app >"$dist/windows-build.log" 2>&1 || {
+    echo "BŁĄD: budowa – zob. $dist/windows-build.log" >&2
+    grep -E '^error' -A8 "$dist/windows-build.log" | head -40 >&2
+    exit 1
+}
+exe="$root/target/$target/release/hejka-im.exe"
+[ -f "$exe" ] || { echo "BŁĄD: brak $exe" >&2; exit 1; }
+
+echo "== Archiwum"
+stage="$(mktemp -d)"
+trap 'rm -rf "$stage"' EXIT
+dir="$stage/hejka-im-$version"
+mkdir -p "$dir"
+cp "$exe" "$dir/hejka-im.exe"
+cp LICENSE "$dir/LICENSE.txt"
+cat >"$dir/CZYTAJ.txt" <<EOF
+Hejka IM $version – Windows x86_64 (64-bit)
+
+Uruchom hejka-im.exe. Instalacja nie jest potrzebna; ustawienia i archiwum są w %APPDATA%\\pl.hejka.im.
+Program używa WebView2 Runtime (Microsoft Edge WebView2) – jest w Windows 10 i 11; gdyby go brakowało:
+https://developer.microsoft.com/microsoft-edge/webview2/
+
+Licencja: GPL-3.0 (LICENSE.txt).
+EOF
+zipfile="$dist/hejka-im-$version-windows-x86_64.zip"
+rm -f "$zipfile"
+(cd "$stage" && zip -qr9 "$zipfile" "hejka-im-$version")
+echo "Gotowe: $zipfile ($(du -h "$zipfile" | cut -f1))"

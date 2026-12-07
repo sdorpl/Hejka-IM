@@ -20,7 +20,27 @@
   --hk-online: #3fc24b;
   --hk-offline: #8e929f;
   --hk-font: 12px/1.3 "Segoe UI", Tahoma, "DejaVu Sans", sans-serif;
-  scrollbar-color: #4a5370 #1a1d2d;
+  /* Barwy części okien – dawniej wpisane w reguły; wygląd systemowy (system.css) je podmienia. */
+  --hk-line: #0e1018;
+  --hk-hover: rgba(255, 214, 0, 0.12);
+  --hk-pick: rgba(255, 214, 0, 0.18);
+  --hk-row-hover: rgba(255, 255, 255, 0.04);
+  --hk-shadow: rgba(0, 0, 0, 0.5);
+  --hk-backdrop: rgba(0, 0, 0, 0.55);
+  --hk-link: #8fb8ff;
+  --hk-notice-bg: #3a2a1a;
+  --hk-avatar-fg: #8e929f;
+  --hk-avatar-bg: #2b3146;
+  --hk-chatty: #6ee36b;
+  --hk-away: #f0b429;
+  --hk-xa: #d9822b;
+  --hk-busy: #e5484d;
+  --hk-scroll-thumb: #4a5370;
+  --hk-scroll-track: #1a1d2d;
+  --hk-console-bg: #0b0d14;
+  --hk-xml-in: #9fd3ff;
+  --hk-xml-out: #ffd98a;
+  scrollbar-color: var(--hk-scroll-thumb) var(--hk-scroll-track);
   scrollbar-width: thin;
 }
 
@@ -49,7 +69,7 @@ button { font: inherit; color: inherit; }
   min-height: 22px;
   padding: 2px 4px;
   background: linear-gradient(180deg, var(--hk-menubar-top), var(--hk-menubar-bot));
-  border-bottom: 1px solid #0e1018;
+  border-bottom: 1px solid var(--hk-line);
 }
 
 .menu { position: relative; }
@@ -62,7 +82,7 @@ button { font: inherit; color: inherit; }
   color: var(--hk-accent);
   cursor: default;
 }
-.menu-title:hover, .menu.open .menu-title { background: rgba(255, 214, 0, 0.12); }
+.menu-title:hover, .menu.open .menu-title { background: var(--hk-hover); }
 
 .menu-items {
   position: absolute;
@@ -74,7 +94,7 @@ button { font: inherit; color: inherit; }
   background: var(--hk-card);
   border: 1px solid var(--hk-card-border);
   border-radius: 3px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 4px 12px var(--hk-shadow);
 }
 .menu-items:not([hidden]) { display: flex; flex-direction: column; }
 .menu-items button {
@@ -83,7 +103,7 @@ button { font: inherit; color: inherit; }
   background: none;
   text-align: left;
 }
-.menu-items button:hover:not(:disabled) { background: rgba(255, 214, 0, 0.12); }
+.menu-items button:hover:not(:disabled) { background: var(--hk-hover); }
 .menu-items button:disabled { color: var(--hk-dim); }
 .menu-items button.checked::before, .popup button.checked::before { content: "✓ "; }
 .menu-items hr, .popup hr { width: 100%; margin: 3px 0; border: 0; border-top: 1px solid var(--hk-card-border); }
@@ -102,10 +122,10 @@ button { font: inherit; color: inherit; }
   background: var(--hk-card);
   border: 1px solid var(--hk-card-border);
   border-radius: 3px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 4px 12px var(--hk-shadow);
 }
 .popup button { padding: 4px 10px; border: 0; background: none; text-align: left; white-space: nowrap; }
-.popup button:hover:not(:disabled) { background: rgba(255, 214, 0, 0.12); }
+.popup button:hover:not(:disabled) { background: var(--hk-hover); }
 .popup button:disabled { color: var(--hk-dim); }
 .popup .has-sub::after { content: "▸"; float: right; margin-left: 12px; }
 .sub-menu { position: relative; display: flex; flex-direction: column; }
@@ -135,9 +155,9 @@ button { font: inherit; color: inherit; }
   border: 1px solid var(--hk-card-border);
   border-radius: 2px;
   background:
-    radial-gradient(circle at 50% 36%, #8e929f 0 22%, transparent 23%),
-    radial-gradient(ellipse at 50% 100%, #8e929f 0 44%, transparent 45%),
-    #2b3146;
+    radial-gradient(circle at 50% 36%, var(--hk-avatar-fg) 0 22%, transparent 23%),
+    radial-gradient(ellipse at 50% 100%, var(--hk-avatar-fg) 0 44%, transparent 45%),
+    var(--hk-avatar-bg);
 }
 
 .state-button { padding: 0; cursor: pointer; position: relative; }
@@ -169,10 +189,10 @@ button { font: inherit; color: inherit; }
   background: var(--hk-offline);
 }
 .status-dot[data-status="available"] { background: var(--hk-online); }
-.status-dot[data-status="chatty"] { background: #6ee36b; box-shadow: 0 0 3px #6ee36b; }
-.status-dot[data-status="away"] { background: #f0b429; }
-.status-dot[data-status="extended_away"] { background: #d9822b; }
-.status-dot[data-status="busy"] { background: #e5484d; }
+.status-dot[data-status="chatty"] { background: var(--hk-chatty); box-shadow: 0 0 3px var(--hk-chatty); }
+.status-dot[data-status="away"] { background: var(--hk-away); }
+.status-dot[data-status="extended_away"] { background: var(--hk-xa); }
+.status-dot[data-status="busy"] { background: var(--hk-busy); }
 .status-dot[data-status="connecting"] { background: var(--hk-accent); animation: hk-blink 1s steps(2) infinite; }
 @keyframes hk-blink { 50% { opacity: 0.3; } }
 
@@ -182,7 +202,7 @@ button { font: inherit; color: inherit; }
   margin: 0 6px 6px;
   padding: 6px 24px 6px 8px;
   position: relative;
-  background: #3a2a1a;
+  background: var(--hk-notice-bg);
   border: 1px solid var(--hk-accent-muted);
   border-radius: 3px;
   user-select: text;
@@ -205,7 +225,7 @@ button { font: inherit; color: inherit; }
   padding: 3px 6px;
   align-items: stretch;
   background: var(--hk-bg-deep);
-  border-bottom: 1px solid #0e1018;
+  border-bottom: 1px solid var(--hk-line);
 }
 #tabs button {
   width: 42px;
@@ -282,8 +302,8 @@ dialog.servers-dialog { width: min(393px, calc(100vw - 24px)); }
   border-radius: 3px;
 }
 .contact .status-dot { margin-top: 3px; }
-.contact:hover { background: rgba(255, 255, 255, 0.04); }
-.contact.selected { background: rgba(255, 214, 0, 0.12); border-color: var(--hk-accent-muted); }
+.contact:hover { background: var(--hk-row-hover); }
+.contact.selected { background: var(--hk-hover); border-color: var(--hk-accent-muted); }
 .contact-text { display: flex; flex-direction: column; min-width: 0; }
 .contact-name, .contact-status { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .contact-status { color: var(--hk-dim); font-size: 11px; }
@@ -325,7 +345,7 @@ dialog.servers-dialog { width: min(393px, calc(100vw - 24px)); }
   min-height: 24px;
   padding: 2px 8px;
   background: var(--hk-bg-deep);
-  border-top: 1px solid #0e1018;
+  border-top: 1px solid var(--hk-line);
   color: var(--hk-muted);
 }
 
@@ -347,7 +367,7 @@ dialog {
   border: 1px solid var(--hk-card-border);
   border-radius: 4px;
 }
-dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
+dialog::backdrop { background: var(--hk-backdrop); }
 dialog h1 { margin: 0 0 10px; font-size: 14px; color: var(--hk-accent); }
 dialog label { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
 dialog label.check { flex-direction: row; align-items: center; gap: 6px; }
@@ -355,7 +375,7 @@ dialog .text { margin: 0 0 8px; color: var(--hk-muted); overflow-wrap: anywhere;
 .pick-list { margin: 0 0 6px; padding: 0; list-style: none; min-height: 48px; max-height: 120px; overflow-y: auto;
   background: var(--hk-bg-deep); border: 1px solid var(--hk-card-border); }
 .pick-list li { padding: 2px 6px; }
-.pick-list li.picked { background: rgba(255, 214, 0, 0.18); }
+.pick-list li.picked { background: var(--hk-pick); }
 dialog input[type="text"], dialog input[type="password"], dialog textarea, dialog select {
   padding: 3px 5px;
   font: inherit;
@@ -374,7 +394,7 @@ dialog input:focus { outline: 1px solid var(--hk-accent-muted); }
 .contact .mark { color: var(--hk-muted); font-size: 10px; }
 #favorite-rooms button { display: block; width: 100%; }
 .tooltip { position: fixed; z-index: 50; max-width: 300px; padding: 6px 8px; display: flex; flex-direction: column; gap: 1px;
-  background: var(--hk-card); border: 1px solid var(--hk-card-border); box-shadow: 0 2px 8px rgba(0, 0, 0, .35); pointer-events: none; }
+  background: var(--hk-card); border: 1px solid var(--hk-card-border); box-shadow: 0 2px 8px var(--hk-shadow); pointer-events: none; }
 .tooltip .dim { color: var(--hk-dim); }
 .tooltip .tip-status, .tooltip .tip-res { overflow-wrap: anywhere; }
 

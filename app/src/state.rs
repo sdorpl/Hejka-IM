@@ -10,8 +10,8 @@ use hejka_core::account::{
 };
 use hejka_core::roster::SortKey;
 use hejka_core::settings::{
-    AutoSettings, ChatSettings, ContactMarks, EmoticonSettings, FavoriteRoom, NetworkSettings,
-    NotifySettings, Settings, SoundSettings, StatusSettings, is_valid_addon_id,
+    AppearanceSettings, AutoSettings, ChatSettings, ContactMarks, EmoticonSettings, FavoriteRoom,
+    NetworkSettings, NotifySettings, Settings, SoundSettings, StatusSettings, is_valid_addon_id,
 };
 use hejka_core::store::{Loaded, StoreError};
 use serde::{Deserialize, Serialize};
@@ -64,6 +64,7 @@ pub struct AccountView {
 pub struct SettingsPatch {
     pub show_offline: Option<bool>,
     pub skin: Option<String>,
+    pub appearance: Option<AppearanceSettings>,
     pub show_descriptions: Option<bool>,
     pub sort: Option<Vec<SortKey>>,
     pub group_order: Option<Vec<String>>,
@@ -147,6 +148,9 @@ impl AppState {
                 return Err("Nieprawidłowa nazwa skórki".into());
             }
             next.skin = skin;
+        }
+        if let Some(v) = patch.appearance {
+            next.appearance = v;
         }
         if let Some(v) = patch.show_descriptions {
             next.show_descriptions = v;

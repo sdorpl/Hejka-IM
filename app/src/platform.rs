@@ -11,6 +11,8 @@ use std::sync::Mutex;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewWindow};
 
+use hejka_core::settings::{AppearanceSettings, Fluent};
+
 use crate::model::ConnState;
 use crate::net::lock;
 
@@ -86,14 +88,21 @@ pub fn open(app: &AppHandle, win: Win<'_>, focus: bool) -> Result<bool, String> 
             }
             return Ok(true);
         }
-        tauri::WebviewWindowBuilder::new(app, win.label, tauri::WebviewUrl::App(win.url.into()))
-            .title(win.title)
-            .inner_size(win.size.0, win.size.1)
-            .min_inner_size(win.min_size.0, win.min_size.1)
-            .focused(focus)
-            .build()
-            .map(|_| false)
-            .map_err(|e| e.to_string())
+        let b = tauri::WebviewWindowBuilder::new(
+            app,
+            win.label,
+            tauri::WebviewUrl::App(win.url.into()),
+        )
+        .title(win.title)
+        .inner_size(win.size.0, win.size.1)
+        .min_inner_size(win.min_size.0, win.min_size.1)
+        .focused(focus);
+        // Windows: tło WebView może być przezroczyste (efekt Fluent za oknem); bez efektu – zwykłe.
+        #[cfg(target_os = "windows")]
+        let b = b.transparent(true);
+        let w = b.build().map_err(|e| e.to_string())?;
+        apply_fluent(&w, current_fluent(app));
+        Ok(false)
     }
     #[cfg(mobile)]
     {
@@ -672,9 +681,174 @@ pub async fn background_request(app: AppHandle) {
     let _ = app;
 }
 
+// ---------------------------------------------------------------- wygląd systemowy: przezroczystość Fluent
+
+/// Przezroczystość okien, którą daje system (tylko Windows; wzór – AQQ-RS `apply_fluent`, MIT).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct FluentSupport {
+    /// Windows 10 1809 (kompilacja 17763) i nowszy.
+    pub acrylic: bool,
+    /// Windows 11 (22000).
+    pub mica: bool,
+    /// Windows 11 22H2 (22621).
+    pub mica_alt: bool,
+}
+
+impl FluentSupport {
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+    pub fn from_build(build: u32) -> Self {
+        Self {
+            acrylic: build >= 17763,
+            mica: build >= 22000,
+            mica_alt: build >= 22621,
+        }
+    }
+}
+
+/// Numer kompilacji z wyniku `ver` („Microsoft Windows [Version 10.0.22631.4460]”); `None` – nie ma.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn parse_windows_build(ver: &str) -> Option<u32> {
+    let start = ver.find("Version ").map(|i| i + "Version ".len())?;
+    let version: String = ver[start..]
+        .chars()
+        .take_while(|c| c.is_ascii_digit() || *c == '.')
+        .collect();
+    version.split('.').nth(2)?.parse().ok()
+}
+
+/// Co potrafi system, na którym działa program (sprawdzane raz).
+pub fn fluent_support() -> FluentSupport {
+    #[cfg(target_os = "windows")]
+    {
+        static SUPPORT: std::sync::OnceLock<FluentSupport> = std::sync::OnceLock::new();
+        *SUPPORT.get_or_init(|| {
+            use std::os::windows::process::CommandExt;
+            // CREATE_NO_WINDOW – bez migającego okna konsoli.
+            let out = std::process::Command::new("cmd")
+                .args(["/C", "ver"])
+                .creation_flags(0x0800_0000)
+                .output();
+            let build = out
+                .ok()
+                .and_then(|o| parse_windows_build(&String::from_utf8_lossy(&o.stdout)))
+                .unwrap_or(0);
+            FluentSupport::from_build(build)
+        })
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        FluentSupport::default()
+    }
+}
+
+/// Efekt do nałożenia: tylko przy wyglądzie systemowym; czego system nie ma – najbliższy słabszy
+/// (Mica Alt → Mica → Acrylic) albo żaden.
+pub fn effective_fluent(a: &AppearanceSettings, sup: FluentSupport) -> Fluent {
+    if !a.system {
+        return Fluent::None;
+    }
+    let mut want = a.fluent;
+    if want == Fluent::MicaAlt && !sup.mica_alt {
+        want = Fluent::Mica;
+    }
+    if want == Fluent::Mica && !sup.mica {
+        want = Fluent::Acrylic;
+    }
+    if want == Fluent::Acrylic && !sup.acrylic {
+        want = Fluent::None;
+    }
+    want
+}
+
+/// Efekt według bieżących ustawień.
+pub fn current_fluent<R: Runtime>(app: &AppHandle<R>) -> Fluent {
+    let appearance = app.state::<crate::state::AppState>().settings().appearance;
+    effective_fluent(&appearance, fluent_support())
+}
+
+/// Nakłada efekt na okno; efekt, który się nie ustawi, zostawia okno bez przezroczystości.
+pub fn apply_fluent<R: Runtime>(w: &WebviewWindow<R>, mode: Fluent) {
+    #[cfg(target_os = "windows")]
+    {
+        use tauri::window::{Color, Effect, EffectsBuilder};
+        let effect = match mode {
+            Fluent::None => None,
+            Fluent::Mica => Some(Effect::Mica),
+            Fluent::Acrylic => Some(Effect::Acrylic),
+            Fluent::MicaAlt => Some(Effect::Tabbed),
+        };
+        let applied = effect.is_some_and(|ef| {
+            w.set_effects(EffectsBuilder::new().effect(ef).build())
+                .is_ok()
+                && w.set_background_color(Some(Color(0, 0, 0, 0))).is_ok()
+        });
+        if !applied {
+            let _ = w.set_effects(None);
+            let _ = w.set_background_color(None);
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = (w, mode);
+}
+
+/// Po zmianie ustawień wyglądu – we wszystkich otwartych oknach.
+pub fn apply_appearance<R: Runtime>(app: &AppHandle<R>) {
+    let mode = current_fluent(app);
+    for w in app.webview_windows().values() {
+        apply_fluent(w, mode);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn windows_build_is_read_from_ver() {
+        assert_eq!(
+            parse_windows_build("\r\nMicrosoft Windows [Version 10.0.22631.4460]\r\n"),
+            Some(22631)
+        );
+        assert_eq!(
+            parse_windows_build("Microsoft Windows [Version 10.0.19045.5131]"),
+            Some(19045)
+        );
+        assert_eq!(
+            parse_windows_build("Microsoft Windows [Wersja 10.0.19045]"),
+            None
+        );
+        assert_eq!(parse_windows_build("Version 10.0"), None);
+        assert_eq!(parse_windows_build(""), None);
+    }
+
+    #[test]
+    fn fluent_falls_back_to_what_the_system_has() {
+        let on = |fluent| AppearanceSettings {
+            system: true,
+            fluent,
+        };
+        let w11 = FluentSupport::from_build(22631);
+        let w11_21h2 = FluentSupport::from_build(22000);
+        let w10 = FluentSupport::from_build(19045);
+        let other = FluentSupport::default();
+        assert_eq!(effective_fluent(&on(Fluent::MicaAlt), w11), Fluent::MicaAlt);
+        assert_eq!(
+            effective_fluent(&on(Fluent::MicaAlt), w11_21h2),
+            Fluent::Mica
+        );
+        assert_eq!(effective_fluent(&on(Fluent::Mica), w10), Fluent::Acrylic);
+        assert_eq!(effective_fluent(&on(Fluent::MicaAlt), w10), Fluent::Acrylic);
+        assert_eq!(effective_fluent(&on(Fluent::Acrylic), w10), Fluent::Acrylic);
+        for f in [Fluent::Mica, Fluent::Acrylic, Fluent::MicaAlt, Fluent::None] {
+            assert_eq!(effective_fluent(&on(f), other), Fluent::None);
+            // Skórka włączona – nigdy przezroczystości.
+            let skin = AppearanceSettings {
+                system: false,
+                fluent: f,
+            };
+            assert_eq!(effective_fluent(&skin, w11), Fluent::None);
+        }
+    }
 
     #[test]
     fn view_stack_moves_known_views_up_and_drops_the_oldest() {

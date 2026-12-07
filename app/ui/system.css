@@ -1,0 +1,72 @@
+/* Wygląd systemowy (bez skórki): Ustawienia → Skórki → „Wygląd systemowy”. Wzór – „Surowy wygląd systemowy”
+   AQQ-RS. Okno dostaje <html data-hk-appearance="system"> (common.js), arkusz skórki jest pusty, a zmienne
+   `--hk-*` programu biorą kolory systemowe CSS – jasny albo ciemny motyw według systemu, duży kontrast
+   (`forced-colors`) bez poprawek. Układ okien zostaje z arkuszy programu, kontrolki są natywne. */
+
+:root[data-hk-appearance="system"] {
+  color-scheme: light dark;
+  --hk-bg: Canvas;
+  --hk-bg-deep: color-mix(in srgb, CanvasText 4%, Canvas);
+  --hk-menubar-top: color-mix(in srgb, CanvasText 4%, Canvas);
+  --hk-menubar-bot: color-mix(in srgb, CanvasText 4%, Canvas);
+  --hk-card: Canvas;
+  --hk-card-border: color-mix(in srgb, CanvasText 18%, Canvas);
+  --hk-group-top: color-mix(in srgb, CanvasText 7%, Canvas);
+  --hk-group-bot: color-mix(in srgb, CanvasText 7%, Canvas);
+  --hk-accent: CanvasText;
+  --hk-accent-muted: color-mix(in srgb, CanvasText 60%, Canvas);
+  --hk-fg: CanvasText;
+  --hk-muted: color-mix(in srgb, CanvasText 72%, Canvas);
+  --hk-dim: GrayText;
+  --hk-error: #d13438;
+  --hk-online: #2ea043;
+  --hk-offline: GrayText;
+  /* Krój systemu w rozmiarze programu – układ okien (i położenia w teście okna) bez zmian. */
+  --hk-font: 12px/1.3 system-ui, "Segoe UI", "Noto Sans", "DejaVu Sans", sans-serif;
+  --hk-line: color-mix(in srgb, CanvasText 14%, Canvas);
+  --hk-hover: color-mix(in srgb, CanvasText 8%, transparent);
+  --hk-pick: color-mix(in srgb, Highlight 40%, transparent);
+  --hk-row-hover: color-mix(in srgb, CanvasText 5%, transparent);
+  --hk-shadow: rgba(0, 0, 0, 0.25);
+  --hk-backdrop: rgba(0, 0, 0, 0.35);
+  --hk-link: LinkText;
+  --hk-notice-bg: color-mix(in srgb, #f0b429 16%, Canvas);
+  --hk-avatar-fg: GrayText;
+  --hk-avatar-bg: color-mix(in srgb, CanvasText 8%, Canvas);
+  --hk-console-bg: Field;
+  --hk-xml-in: LinkText;
+  --hk-xml-out: color-mix(in srgb, #d9822b 80%, CanvasText);
+  scrollbar-color: auto;
+  scrollbar-width: auto;
+}
+:root[data-hk-appearance="system"].mobile { --hk-font: 14px/1.35 system-ui, "Roboto", sans-serif; }
+
+/* Kontrolki natywne: przyciski, pola i listy rozwijane wracają do wyglądu systemu. */
+:root[data-hk-appearance="system"] :is(.button, input:not([type="checkbox"], [type="radio"]), select, textarea) {
+  appearance: auto;
+  color: revert !important;
+  background: revert !important;
+  border: revert !important;
+  border-radius: revert !important;
+  outline: revert;
+}
+:root[data-hk-appearance="system"] :is(input, select, textarea, button, .button) { font: inherit; }
+:root[data-hk-appearance="system"] .status-dot { border-color: color-mix(in srgb, CanvasText 35%, transparent); }
+
+/* Windows – przezroczystość Fluent (Mica, Acrylic, Mica Alt): efekt systemu za oknem, tła części okien
+   półprzezroczyste, żeby było go widać. Bez efektu (Linux, Android, Brak) atrybutu nie ma. */
+:root[data-hk-appearance="system"][data-hk-fluent] {
+  --hk-bg: transparent;
+  --hk-bg-deep: color-mix(in srgb, Canvas 35%, transparent);
+  --hk-menubar-top: transparent;
+  --hk-menubar-bot: transparent;
+  --hk-card: color-mix(in srgb, Canvas 55%, transparent);
+  --hk-group-top: color-mix(in srgb, CanvasText 6%, transparent);
+  --hk-group-bot: color-mix(in srgb, CanvasText 6%, transparent);
+  --hk-avatar-bg: color-mix(in srgb, CanvasText 8%, transparent);
+}
+:root[data-hk-appearance="system"][data-hk-fluent] :is(dialog, .popup, .menu-items, .tooltip) { background: Canvas; }
+
+@media (forced-colors: active) {
+  :root[data-hk-appearance="system"] { --hk-pick: Highlight; --hk-hover: Highlight; }
+}

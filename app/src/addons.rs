@@ -226,8 +226,13 @@ pub fn addon_install(app: AppHandle, activate: bool) -> Result<AddonInfo, String
         let state = app.state::<AppState>();
         let s = state.settings();
         let patch = match info.kind {
+            // Włączenie skórki z instalatora kończy wygląd systemowy.
             Kind::Skin => SettingsPatch {
                 skin: Some(info.id.clone()),
+                appearance: Some(hejka_core::settings::AppearanceSettings {
+                    system: false,
+                    ..s.appearance
+                }),
                 ..Default::default()
             },
             Kind::Emoticons => {
@@ -251,6 +256,7 @@ pub fn addon_install(app: AppHandle, activate: bool) -> Result<AddonInfo, String
         };
         state.update_settings(patch)?;
         let _ = app.emit("settings-changed", ());
+        crate::platform::apply_appearance(&app);
     }
     changed(&app);
     Ok(info)
@@ -323,16 +329,43 @@ pub fn check_patch(addons: &Addons, patch: &SettingsPatch) -> Result<(), String>
     Ok(())
 }
 
+/// Wygląd okien: skórka albo wygląd systemowy (bez zmiennych i arkusza skórki).
+#[derive(Serialize)]
+pub struct WindowStyle {
+    #[serde(flatten)]
+    style: Style,
+    /// Wygląd systemowy – okno przełącza się na arkusz systemowy (`system.css`).
+    system: bool,
+    /// Efekt Fluent nałożony na okna (`none` – brak; tylko Windows przy wyglądzie systemowym).
+    fluent: hejka_core::settings::Fluent,
+    /// Co daje system – strona Skórki wyłącza pozycje, których nie ma.
+    fluent_support: crate::platform::FluentSupport,
+}
+
 /// Skórka bieżąca dla okien; uszkodzona – wygląd domyślny i komunikat.
 #[tauri::command]
-pub fn skin_style(app: AppHandle) -> Style {
-    let id = app.state::<AppState>().settings().skin;
-    match app.state::<Addons>().lib.skin(&id) {
-        Ok(s) => s,
-        Err(e) => {
-            let _ = app.emit_to("main", "notice", format!("Skórka „{id}”: {e}"));
-            Style::default()
+pub fn skin_style(app: AppHandle) -> WindowStyle {
+    let settings = app.state::<AppState>().settings();
+    let fluent_support = crate::platform::fluent_support();
+    let fluent = crate::platform::effective_fluent(&settings.appearance, fluent_support);
+    let system = settings.appearance.system;
+    let style = if system {
+        Style::default()
+    } else {
+        let id = settings.skin;
+        match app.state::<Addons>().lib.skin(&id) {
+            Ok(s) => s,
+            Err(e) => {
+                let _ = app.emit_to("main", "notice", format!("Skórka „{id}”: {e}"));
+                Style::default()
+            }
         }
+    };
+    WindowStyle {
+        style,
+        system,
+        fluent,
+        fluent_support,
     }
 }
 

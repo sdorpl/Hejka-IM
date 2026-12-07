@@ -38,6 +38,8 @@ pub struct Settings {
     pub language: String,
     /// Identyfikator skórki (dodatek albo wbudowana „standard”).
     pub skin: String,
+    /// Wygląd systemowy (bez skórki) i przezroczystość okien Windows.
+    pub appearance: AppearanceSettings,
     /// Pokazywanie niedostępnych kontaktów na liście.
     pub show_offline: bool,
     /// Opisy kontaktów pod nazwą na liście.
@@ -65,6 +67,39 @@ pub struct Settings {
     /// Zamknięcie okna listy chowa je do zasobnika (domyślnie nie: nie każdy pulpit pokazuje ikony).
     pub hide_on_close: bool,
     pub main_window: WindowGeometry,
+}
+
+/// Przezroczystość okien Windows (efekt systemu za tłem okna) przy wyglądzie systemowym.
+/// Odczyt z pliku jest tolerancyjny: nieznana wartość to [`Fluent::None`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", from = "String")]
+pub enum Fluent {
+    #[default]
+    None,
+    Mica,
+    Acrylic,
+    MicaAlt,
+}
+
+impl From<String> for Fluent {
+    fn from(v: String) -> Self {
+        match v.as_str() {
+            "mica" => Self::Mica,
+            "acrylic" => Self::Acrylic,
+            "mica-alt" => Self::MicaAlt,
+            _ => Self::None,
+        }
+    }
+}
+
+/// Wygląd okien. `system` – skórkowanie wyłączone (barwy, czcionka i kontrolki systemu); wybrana
+/// skórka zostaje w [`Settings::skin`] i wraca po wyłączeniu.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AppearanceSettings {
+    pub system: bool,
+    /// Działa tylko na Windows i tylko przy wyglądzie systemowym.
+    pub fluent: Fluent,
 }
 
 /// Rodzaj serwera pośredniczącego (proxy).
@@ -453,6 +488,7 @@ impl Default for Settings {
         Self {
             language: "pl".into(),
             skin: "standard".into(),
+            appearance: AppearanceSettings::default(),
             show_offline: true,
             show_descriptions: true,
             sort: vec![SortKey::Status, SortKey::Name],
@@ -778,5 +814,28 @@ mod tests {
         ] {
             assert!(!is_valid_addon_id(bad), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn appearance_reads_tolerantly() {
+        let s: Settings =
+            serde_json::from_str(r#"{"appearance":{"system":true,"fluent":"mica-alt"}}"#).unwrap();
+        assert!(s.appearance.system);
+        assert_eq!(s.appearance.fluent, Fluent::MicaAlt);
+        // Wartość spoza listy nie psuje pliku – przezroczystości nie ma.
+        for bad in [r#""blur""#, r#""MICA""#, r#""""#] {
+            let json = format!(r#"{{"appearance":{{"fluent":{bad}}}}}"#);
+            let s: Settings = serde_json::from_str(&json).unwrap();
+            assert_eq!(s.appearance.fluent, Fluent::None, "{bad}");
+        }
+        let s: Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!(s.appearance, AppearanceSettings::default());
+        assert!(!s.appearance.system);
+        let back = serde_json::to_string(&AppearanceSettings {
+            system: true,
+            fluent: Fluent::Acrylic,
+        })
+        .unwrap();
+        assert_eq!(back, r#"{"system":true,"fluent":"acrylic"}"#);
     }
 }

@@ -64,7 +64,7 @@ async function apply() {
     view.settings = await invoke("settings_update", {
       patch: { show_offline: d.show_offline, show_descriptions: d.show_descriptions, chat: d.chat,
         auto: d.auto, emoticons: d.emoticons, sounds: d.sounds, notify: d.notify, network: d.network,
-        statuses: d.statuses, hide_on_close: d.hide_on_close,
+        statuses: d.statuses, hide_on_close: d.hide_on_close, appearance: d.appearance,
         skin: d.skin !== view.settings.skin ? d.skin : undefined },
     });
     view.draft = structuredClone(view.settings);
@@ -94,6 +94,26 @@ document.addEventListener("click", async (ev) => {
 $("#back").addEventListener("click", () => showPage("dashboard"));
 
 // ------------------------------------------------------------------ dodatki: skórki, emotikony, dźwięki
+
+/** Przezroczystość Fluent – tylko Windows (co daje system – z `skin_style`), czynna przy wyglądzie systemowym. */
+let fluentSupport = { acrylic: false, mica: false, mica_alt: false };
+invoke("skin_style").then((s) => { fluentSupport = s.fluent_support || fluentSupport; renderFluent(); }).catch(() => {});
+
+function renderFluent() {
+  const box = $("#fluent-box");
+  box.hidden = !fluentSupport.acrylic;
+  if (box.hidden || !view.draft) return;
+  const sel = $("#fluent");
+  const ok = { none: true, acrylic: fluentSupport.acrylic, mica: fluentSupport.mica, "mica-alt": fluentSupport.mica_alt };
+  for (const o of sel.options) o.disabled = !ok[o.value];
+  sel.value = view.draft.appearance.fluent;
+  sel.disabled = !view.draft.appearance.system;
+  $("#fluent-help").textContent = !view.draft.appearance.system ? "Tylko przy wyglądzie systemowym."
+    : !fluentSupport.mica ? "Mica i Mica Alt wymagają Windows 11 – zapisana wartość działa jak Acrylic." : "";
+}
+$("#fluent").addEventListener("change", (ev) => {
+  if (view.draft) view.draft.appearance.fluent = ev.target.value;
+});
 
 const addons = { skin: [], emoticons: [], sounds: [], plugin: [], events: [], emotPicked: null };
 
@@ -147,10 +167,19 @@ function renderAddons() {
   renderAllAddons();
   if (!view.draft) return;
   const d = view.draft;
-  $("#skin-list").replaceChildren(...addons.skin.map((a) => h("li", {
-    class: [a.id === d.skin ? "picked" : "", a.error ? "broken" : ""].join(" ").trim() || null,
-    onclick: () => { if (!a.error) { d.skin = a.id; renderAddons(); } },
-  }, h("input", { type: "radio", name: "skin", checked: a.id === d.skin, disabled: !!a.error, tabindex: -1 }), addonLine(a))));
+  // Pierwsza pozycja – wygląd systemowy (bez skórki); wybrana skórka zostaje zapamiętana pod spodem.
+  const system = d.appearance.system;
+  const systemItem = h("li", { class: system ? "picked" : null,
+    onclick: () => { d.appearance.system = true; renderAddons(); } },
+  h("input", { type: "radio", name: "skin", checked: system, tabindex: -1 }),
+  addonLine({ name: "Wygląd systemowy (bez skórki)",
+    description: "barwy, czcionka i kontrolki systemu, jasny lub ciemny motyw według systemu" }));
+  $("#skin-list").replaceChildren(systemItem, ...addons.skin.map((a) => h("li", {
+    class: [!system && a.id === d.skin ? "picked" : "", a.error ? "broken" : ""].join(" ").trim() || null,
+    onclick: () => { if (!a.error) { d.skin = a.id; d.appearance.system = false; renderAddons(); } },
+  }, h("input", { type: "radio", name: "skin", checked: !system && a.id === d.skin, disabled: !!a.error, tabindex: -1 }),
+  addonLine(a))));
+  renderFluent();
 
   // Zestawy emotikon: włączone w kolejności priorytetu, potem pozostałe (usunięte z dysku – pomijane).
   d.emoticons.sets = d.emoticons.sets.filter((id) => addons.emoticons.some((a) => a.id === id && !a.error));

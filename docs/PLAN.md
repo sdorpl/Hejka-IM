@@ -439,7 +439,7 @@ w `hejka-theme`, test, opis w `docs/DODATKI.md`, zrzut okna.
     systemu 11 – sprawdzić z przezroczystością); Android – bez zmian (okna to widoki, ramki nie ma).
   - Gotowe: test okna – przeciąganie, zmiana rozmiaru, min / max / zamknij, przełączenie bez restartu, powrót do
     ramki systemu; zrzuty z ramką i bez; opis w `docs/ANALIZA.md` i `DODATKI.md`.
-- ☐ **Wygląd systemowy – wyłączenie skórkowania** (wzór: AQQ-RS „Surowy wygląd systemowy” `__system` –
+- ◐ **Wygląd systemowy – wyłączenie skórkowania** (wzór: AQQ-RS „Surowy wygląd systemowy” `__system` –
   ANALIZA AQQ-RS § „Surowy wygląd systemowy i przezroczystość Fluent”; kod: AQQ-RS `crates/aqq-theme` `system`,
   `app/src/platform.rs` `apply_fluent`, `app/tauri.windows.conf.json`). Odstępstwo od AQQ (tam bez kompozycji
   nie było wyglądu) – dla osób, które wolą natywne okna, czytniki ekranu i duży kontrast.
@@ -462,6 +462,18 @@ w `hejka-theme`, test, opis w `docs/DODATKI.md`, zrzut okna.
     oknach, zrzuty jasny i ciemny na Linuksie; Fluent sprawdzony na Windows 11 (Mica, Acrylic, Mica Alt)
     i Windows 10 (Acrylic); opis w `docs/ANALIZA.md`, `DODATKI.md` (co skórka traci przy wyglądzie systemowym)
     i README (platformy).
+  - Stan (2026-12-07, wydanie 0.2.1): ✅ `settings.appearance` (`system`, `fluent`; nieznana wartość – Brak,
+    test w `hejka-core`), pozycja „Wygląd systemowy (bez skórki)” na stronie Skórki i w menu Program, zmiana bez
+    restartu we wszystkich oknach (`skin-changed`); włączenie skórki z instalatora kończy wygląd systemowy.
+    ✅ Arkusze okien: kolory wpisane w reguły przeniesione do zmiennych `--hk-*` (wygląd skórki wbudowanej bez
+    zmian); `app/ui/system.css` podmienia je na kolory systemowe CSS przy `<html data-hk-appearance="system">`,
+    kontrolki natywne, `forced-colors`. ✅ Fluent w kodzie: wersja Windows z `ver` (Mica od 22000, Mica Alt od
+    22621, Acrylic od 17763), zapisany efekt, którego system nie ma – najbliższy słabszy (test), okna
+    z przezroczystym tłem tylko na Windows (`tauri.windows.conf.json`, `transparent` w `platform::open`);
+    kompilacja na Windows sprawdzona (`cargo xwin clippy`). ✅ Test okna – `tools/screenshots.sh` (zrzuty 80–84:
+    menu, jasny, Ustawienia → Skórki, ciemny – motyw z ustawień GTK, bez portalu pulpitu; powrót do skórki). ☐ Fluent na prawdziwym
+    Windows 11 i 10, ☐ ikony stanów z wbudowanego zestawu SVG (z punktem „Ikony”), ☐ wyszarzenie opcji skórki
+    (kolorystyka, styl okna, własna ramka) – z tymi punktami.
 - ☐ **Polecane zestawy**: `skin.suggests` (emotki, dźwięki) – pytanie przy włączeniu skórki.
 - ☐ **Ekran powitalny** (opcjonalnie): `skin.splash` i opcja „Pokazuj ekran powitalny”. Wzór: AQQ-RS
   `app/src/theme_options.rs` (`SplashView`, `open_splash`).
@@ -588,6 +600,10 @@ Jeden kod z komputerami; różnice okien w `app/src/platform.rs`, opis budowy i 
   `tools/build-android.sh --target aarch64 --target armv7`), podpisany tym samym kluczem co 0.1.0, `versionCode`
   2000. Zbudowane i sprawdzone narzędziami (wersja, podpis, architektury); nieuruchomione – emulator jest x86_64,
   sprawdzenie na telefonie ARM razem z izolacją Workera (etap 8).
+- ◐ Wydanie 0.2.1 (2026-12-07, etap 5b – wygląd systemowy): jeden APK release dla ARM i x86 (`arm64-v8a`,
+  `armeabi-v7a`, `x86_64`, `x86`), ten sam klucz, `versionCode` 2001; razem z nim Windows x86_64 (`.exe`
+  w `.zip`, kompilacja skrośna `tools/build-windows.sh`) i AppImage x86_64. Na Androidzie wygląd systemowy idzie
+  za jasnym / ciemnym motywem telefonu (kolory systemowe CSS), bez Fluent.
 - ✅ Dotknięcie powiadomienia o wiadomości otwiera rozmowę: identyfikator powiadomienia wraca z intencji
   (`ConnectionPlugin.kt`) kanałem do rdzenia, który zna rozmowę tylko dla własnych powiadomień (32 ostatnie).
 - ✅ Układ pozostałych okien na wąskim ekranie (sprawdzone na emulatorze: konfiguracja pokoju z powiązaniami,

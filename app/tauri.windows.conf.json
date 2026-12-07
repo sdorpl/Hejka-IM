@@ -1,0 +1,16 @@
+{
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Hejka IM",
+        "width": 310,
+        "height": 640,
+        "minWidth": 200,
+        "minHeight": 300,
+        "visible": false,
+        "transparent": true
+      }
+    ]
+  }
+}

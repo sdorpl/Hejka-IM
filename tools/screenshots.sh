@@ -717,4 +717,42 @@ python3 -I -c 'import json,sys; p=json.load(open(sys.argv[1]))["plugins"]; sys.e
     "$HEJKA_DATA_DIR/plugins.json" || fail "wtyczka z trybu awaryjnego nie została wyłączona"
 if [ -f "$HEJKA_DATA_DIR/plugins-start.json" ]; then fail "znacznik startu wtyczek nie został usunięty"; fi
 
+echo "Wygląd systemowy (bez skórki): jasny, ciemny, powrót do skórki"
+appearance() {
+    python3 -I -c 'import json,sys; s=json.load(open(sys.argv[1])); sys.exit(0 if s.get("appearance",{}).get("system")==(sys.argv[2]=="1") else 1)' \
+        "$HEJKA_DATA_DIR/settings.json" "$1"
+}
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+# Motyw niezależnie od pulpitu, na którym uruchomiono test: bez portalu pulpitu (tao czyta z niego motyw
+# przez D-Bus) i z własnym ustawieniem GTK – najpierw jasny, potem ciemny.
+export XDG_CONFIG_HOME="$out/xdg-config" DBUS_SESSION_BUS_ADDRESS="unix:path=$out/brak-magistrali"
+mkdir -p "$XDG_CONFIG_HOME/gtk-3.0"
+printf '[Settings]\ngtk-application-prefer-dark-theme=false\n' >"$XDG_CONFIG_HOME/gtk-3.0/settings.ini"
+start_app
+click 30 12
+shot 80-menu-wyglad-systemowy
+click 60 180                     # „Wygląd systemowy” w menu Program
+sleep 1
+appearance 1 || fail "wygląd systemowy nie zapisany w settings.json"
+shot 81-systemowy-jasny
+click 30 12
+click 60 65                      # „Ustawienia” – okno otwarte już w wyglądzie systemowym
+wait_window "Ustawienia"
+click 562 55                     # „Skórki” – pierwsza pozycja „Wygląd systemowy (bez skórki)”
+shot 82-systemowy-ustawienia-skorki
+$X key Escape
+sleep 1
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+printf '[Settings]\ngtk-application-prefer-dark-theme=true\n' >"$XDG_CONFIG_HOME/gtk-3.0/settings.ini"
+start_app
+shot 83-systemowy-ciemny
+click 30 12
+click 60 180                     # wyłączenie – wraca poprzednia skórka
+sleep 1
+appearance 0 || fail "wygląd systemowy nie wyłączony"
+shot 84-skorka-po-wylaczeniu
+unset XDG_CONFIG_HOME DBUS_SESSION_BUS_ADDRESS
+
 echo "OK"

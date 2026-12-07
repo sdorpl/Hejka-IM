@@ -238,6 +238,27 @@ podziału na wartości tekstowe i HTML programu oraz testu „żaden znacznik ni
 szablonu dla rodzaju wiadomości i scalanie kolejnych od jednej osoby. Własny kod AQQ-RS (MIT); składnię znaczników
 i budowę DOM piszemy od nowa, bo AQQ-RS składa napis HTML.
 
+### Wygląd systemowy (wdrożony 2026-12-07)
+
+- **Ustawienie**: `settings.appearance` = `{ "system": bool, "fluent": "none" | "mica" | "acrylic" | "mica-alt" }`,
+  osobno od `skin` (po wyłączeniu wraca wybrana skórka). Odczyt tolerancyjny – nieznany efekt to `none`.
+- **Okna**: `skin_style` zwraca przy wyglądzie systemowym puste zmienne i pusty arkusz skórki oraz `system`,
+  `fluent` (efekt naprawdę nałożony) i `fluent_support`. `common.js` dokłada do każdego okna `system.css`
+  i ustawia `<html data-hk-appearance="system">` (oraz `data-hk-fluent`, gdy efekt jest); ostatni stan
+  w `localStorage`, żeby okno nie mignęło skórką. Arkusz systemowy podmienia zmienne `--hk-*` na kolory
+  systemowe CSS (`Canvas`, `CanvasText`, `GrayText`, `Highlight`, `LinkText`, `Field`, odcienie przez
+  `color-mix`), przywraca natywne kontrolki (`appearance: auto`, `revert`) i zostawia `forced-colors`
+  przeglądarce. Układ okien – bez zmian, z arkuszy programu; warunkiem było przeniesienie kolorów wpisanych
+  w reguły do zmiennych (`--hk-line`, `--hk-hover`, `--hk-pick`… – spis w `DODATKI.md`).
+- **Odstępstwo od wzoru AQQ-RS**: tam wygląd systemowy był osobną kompozycją z własnymi szablonami; tu to ten sam
+  HTML okien z innym zestawem zmiennych – mniej kodu i każde okno programu dostaje go od razu.
+- **Fluent (Windows)**: wersja systemu z `cmd /C ver` (bez nowej zależności, bez okna konsoli); Mica od kompilacji
+  22000, Mica Alt (`Effect::Tabbed`) od 22621, Acrylic od 17763. Zapisany efekt, którego system nie ma, przechodzi
+  w najbliższy słabszy (Mica Alt → Mica → Acrylic → brak). Okna na Windows są tworzone z przezroczystym tłem
+  (`tauri.windows.conf.json` dla okna głównego, `transparent` w `platform::open`); bez efektu tło WebView
+  wraca do domyślnego, a efekt, który się nie ustawi, zostawia okno bez przezroczystości.
+- **Android**: ten sam arkusz – kolory systemowe idą za jasnym / ciemnym motywem telefonu; opcji Fluent nie ma.
+
 ### Kontrakt skórek (projekt)
 
 - **Oznaczenie okna**: każde okno ma `<html data-hk-window="…">` (`list`, `chat`, `room`, `settings`, `archive`,

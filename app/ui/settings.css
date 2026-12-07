@@ -17,7 +17,7 @@ body.settings-window { display: flex; flex-direction: column; user-select: none;
   border-radius: 4px;
 }
 .category h2 { margin: 0 0 4px; font-size: 13px; color: var(--hk-accent); }
-.link { padding: 0; border: 0; background: none; color: #8fb8ff; text-align: left; cursor: pointer; }
+.link { padding: 0; border: 0; background: none; color: var(--hk-link); text-align: left; cursor: pointer; }
 .link:hover:not(:disabled) { text-decoration: underline; }
 .link:disabled { color: var(--hk-dim); cursor: default; }
 

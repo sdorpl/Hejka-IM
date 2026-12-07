@@ -57,12 +57,23 @@ Do tego część zależna od rodzaju (niżej). Plik w UTF-8, do 256 KiB.
   `--hk-card-border` (ramki), `--hk-group-top`/`--hk-group-bot` (nagłówki grup), `--hk-accent`,
   `--hk-accent-muted` (wyróżnienia), `--hk-fg`, `--hk-muted`, `--hk-dim` (tekst), `--hk-error`, `--hk-online`,
   `--hk-offline`, `--hk-font` (czcionka). Wartość bez `;`, `{`, `}`, `<`, `>`, `\`, `@` i bez `url(`, do 200 znaków.
+  Barwy części okien (od 0.2.1 – dawniej wpisane w reguły programu): `--hk-line` (linie oddzielające paski),
+  `--hk-hover`, `--hk-row-hover` (wskazanie w menu i na liście), `--hk-pick` (pozycja wybrana), `--hk-shadow`,
+  `--hk-backdrop` (cień, tło pod oknem dialogowym), `--hk-link`, `--hk-notice-bg` (tło komunikatu),
+  `--hk-avatar-fg`/`--hk-avatar-bg` (awatar zastępczy), `--hk-chatty`, `--hk-away`, `--hk-xa`, `--hk-busy`
+  (kropki stanów), `--hk-scroll-thumb`/`--hk-scroll-track` (paski przewijania), `--hk-console-bg`,
+  `--hk-xml-in`, `--hk-xml-out` (konsola XML).
 - **`stylesheet`** – opcjonalny arkusz CSS (do 256 KiB) dokładany do każdego okna. Obrazki tylko z katalogu
   skórki: `background: url(obrazki/tlo.png)` (PNG, GIF, JPEG, WebP, SVG; do 1 MiB, razem do 4 MiB) – program
   wstawia je do arkusza. **Niedozwolone:** `@import`, adresy z sieci i bezwzględne, znak `\` (wpisz sam znak
   zamiast sekwencji ucieczki). Komentarze `/* */` są usuwane.
 
 Skórka musi mieć zmienne albo arkusz. Wbudowana skórka „Standardowy” to wygląd domyślny.
+
+**Wygląd systemowy.** Użytkownik może wyłączyć skórki (Ustawienia → Skórki → „Wygląd systemowy (bez skórki)”
+albo Program → Wygląd systemowy). Wtedy ani zmienne, ani arkusz skórki nie trafiają do okien: barwy, czcionka
+i kontrolki są systemowe, jasne albo ciemne według systemu. Wybrana skórka zostaje zapamiętana i wraca po
+wyłączeniu wyglądu systemowego; zainstalowanie i włączenie skórki z instalatora też go wyłącza.
 
 ## Zestaw emotikon (`"kind": "emoticons"`)
 

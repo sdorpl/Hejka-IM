@@ -135,6 +135,8 @@ function renderHeader() {
   }));
   const toggle = document.querySelector('[data-action="toggle-offline"]');
   if (view.settings) toggle.classList.toggle("checked", view.settings.show_offline);
+  const look = document.querySelector('[data-action="system-look"]');
+  if (view.settings) look.classList.toggle("checked", view.settings.appearance.system);
 }
 
 function accountMenu(a, x, y) {
@@ -873,6 +875,15 @@ const actions = {
     refreshRoster();
   },
   refresh: refreshAll,
+  "system-look": async () => {
+    if (!view.settings) return;
+    const a = view.settings.appearance;
+    try {
+      view.settings = await invoke("settings_update", { patch: { appearance: { ...a, system: !a.system } } });
+    } catch (e) {
+      err(e);
+    }
+  },
   settings: () => invoke("open_settings", { page: null }).catch(err),
   about: async () => {
     try {

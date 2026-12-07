@@ -114,6 +114,7 @@ pub fn run() {
                         let _ = win.set_position(PhysicalPosition::new(x, y));
                     }
                 }
+                platform::apply_fluent(&win, platform::current_fluent(app.handle()));
                 let _ = win.show();
             }
             tray::create(app.handle());

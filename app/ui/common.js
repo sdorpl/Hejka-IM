@@ -226,6 +226,23 @@ const Hejka = (() => {
   // ---------------------------------------------------------------- skórka
   // Zmienne `--hk-*` na :root i arkusz konstruowany (CSP okien nie pozwala na <style>).
   // Rdzeń sprawdził skórkę: nazwy i wartości zmiennych, arkusz bez @import i adresów z sieci.
+  // Wygląd systemowy: arkusz system.css działa tylko przy <html data-hk-appearance="system">; ostatni stan
+  // zapamiętany w localStorage, żeby okno nie mignęło skórką przed odpowiedzią rdzenia.
+  const html = document.documentElement;
+  const systemLink = document.createElement("link");
+  systemLink.rel = "stylesheet";
+  systemLink.href = "system.css";
+  document.head.append(systemLink);
+  const FLUENT = ["mica", "acrylic", "mica-alt"];
+  function setAppearance(system, fluent) {
+    if (system) html.dataset.hkAppearance = "system"; else delete html.dataset.hkAppearance;
+    if (system && FLUENT.includes(fluent)) html.dataset.hkFluent = fluent; else delete html.dataset.hkFluent;
+  }
+  try {
+    const saved = JSON.parse(localStorage.getItem("hk-appearance") || "null");
+    if (saved) setAppearance(saved.system === true, saved.fluent);
+  } catch { /* brak zapisu – skórka */ }
+
   let skinSheet = null;
   let skinVars = [];
   async function applySkin() {
@@ -235,6 +252,11 @@ const Hejka = (() => {
     } catch {
       return;
     }
+    const system = style.system === true;
+    setAppearance(system, style.fluent);
+    try {
+      localStorage.setItem("hk-appearance", JSON.stringify({ system, fluent: style.fluent }));
+    } catch { /* bez zapamiętania */ }
     const root = document.documentElement.style;
     for (const name of skinVars) root.removeProperty(name);
     skinVars = style.variables.map(([name]) => name);

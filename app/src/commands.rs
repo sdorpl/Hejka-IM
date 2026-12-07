@@ -22,10 +22,11 @@ pub fn settings_get(state: State<'_, AppState>) -> Settings {
 #[tauri::command]
 pub fn settings_update(app: AppHandle, patch: SettingsPatch) -> Result<Settings, String> {
     crate::addons::check_patch(&app.state::<crate::addons::Addons>(), &patch)?;
-    let skin = patch.skin.is_some();
+    let skin = patch.skin.is_some() || patch.appearance.is_some();
     let settings = app.state::<AppState>().update_settings(patch)?;
     let _ = app.emit("settings-changed", ());
     if skin {
+        crate::platform::apply_appearance(&app);
         let _ = app.emit("skin-changed", ());
     }
     Ok(settings)
