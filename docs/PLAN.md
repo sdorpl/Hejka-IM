@@ -446,7 +446,11 @@ w `hejka-theme`, test, opis w `docs/DODATKI.md`, zrzut okna.
   - **Android**: Kompaktowy usuwa odstępstwo z etapu 5 („pasek menu zostaje na Androidzie”) – menu zostaje
     dostępne jednym przyciskiem, a lista dostaje więcej miejsca. Menu na całą szerokość ekranu, większe pola
     i zakładki pod palec, podmenu rozwijane w miejscu (nie obok), systemowe Wstecz zamyka podmenu, potem menu.
-    Normalny na telefonie zostaje do wyboru.
+  - ✅ **Telefon bez paska menu** (prośba użytkownika 2026-12-07 – zmienia „Normalny na telefonie zostaje do
+    wyboru”): w oknie listy kontaktów na Androidzie nie ma górnego paska menu „Program Kontakty Pomoc” – zawsze
+    styl Kompaktowy (także przy zapisanym „Normalny”, np. z importu ustawień; test), pasek ukryty arkuszem od
+    pierwszego wyświetlenia (bez mignięcia przed odczytem skórki), pozycji „Normalny” w „Dostosuj wygląd” na
+    telefonie nie ma.
   - Części kontraktu skórek: przycisk menu, menu kompaktowe, zakładki menu; skórka wzorcowa wystylowana według
     belki Standard AQQ 3.0 (zrzuty AQQ-RS `screenshots/aqq-orig/Standard/01b`, `07`).
   - Gotowe: test okna na komputerze i na emulatorze (oba warianty, przełączenie stylu bez restartu, zmiana stanu

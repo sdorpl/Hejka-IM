@@ -251,6 +251,9 @@ button { font: inherit; color: inherit; }
 #tabs #compact-btn { display: none; margin-right: 6px; gap: 4px; }
 html[data-hk-main-style="compact"] #menubar { display: none; }
 html[data-hk-main-style="compact"] #tabs #compact-btn { display: flex; }
+/* Telefon: pasek menu nigdy (także przed pierwszym odczytem skórki) – menu tylko przyciskiem kompaktowym. */
+.mobile #menubar { display: none; }
+.mobile #tabs #compact-btn { display: flex; }
 #tabs #compact-btn { border-color: var(--hk-card-border); }
 #compact-btn .status-dot { width: 14px; height: 14px; }
 #compact-btn::after { content: "▾"; font-size: 10px; color: var(--hk-muted); }

@@ -391,8 +391,9 @@ w `DODATKI.md` w tym samym commicie; skórka z błędnym polem nie jest instalow
   (`settings.appearance.main_style`, `.colors`; odczyt tolerancyjny – nieznany styl = według platformy, liczby
   sprowadzane do zakresu, nie-liczby = 0), zmiana od razu we wszystkich oknach („skin-changed”). Pozostałe opcje
   wzoru (awatary, JID, nagłówek konta, pasek stanu rozmowy, efekty) – z kolejnymi punktami PLAN.
-- **Styl okna głównego**: Normalny / Kompaktowy; domyślnie według platformy (komputer – Normalny, Android –
-  Kompaktowy; `main_style: "auto"`). Kompaktowy chowa pasek menu, a na początku paska widoków pokazuje przycisk
+- **Styl okna głównego**: Normalny / Kompaktowy; na komputerze domyślnie Normalny (`main_style: "auto"`), na
+  telefonie zawsze Kompaktowy – górnego paska menu „Program Kontakty Pomoc” tam nie ma (prośba użytkownika
+  2026-12-07; arkusz chowa go od pierwszego wyświetlenia, „Normalny” w „Dostosuj wygląd” niewidoczny). Kompaktowy chowa pasek menu, a na początku paska widoków pokazuje przycisk
   z ikoną stanu bieżącego konta (zmienia się razem ze stanem). Menu kompaktowe łączy „Program”, „Kontakty”
   i „Pomoc”: zakładki u góry (Standard) albo „Program” i podmenu „Kontakty” / „Pomoc” (ProStandard, AQQ7) –
   wybiera skórka (`skin.compact_menu`). Pozycje to te same listy co w pasku menu, przenoszone na czas otwarcia

@@ -349,10 +349,16 @@ pub struct WindowStyle {
     colors: SkinColors,
 }
 
-/// Styl okna głównego dla platformy: na komputerze Normalny, na Androidzie Kompaktowy.
+/// Styl okna głównego dla platformy: na komputerze według ustawienia („według platformy” – Normalny),
+/// na telefonie zawsze Kompaktowy – pasek menu „Program / Kontakty / Pomoc” zabiera tam za dużo miejsca
+/// (decyzja użytkownika 2026-12-07; zapisany „Normalny”, np. z importu ustawień, też daje Kompaktowy).
 pub fn effective_main_style(style: MainStyle) -> MainStyle {
+    main_style_for(style, cfg!(mobile))
+}
+
+fn main_style_for(style: MainStyle, mobile: bool) -> MainStyle {
     match style {
-        MainStyle::Auto if cfg!(mobile) => MainStyle::Compact,
+        _ if mobile => MainStyle::Compact,
         MainStyle::Auto => MainStyle::Normal,
         other => other,
     }
@@ -613,16 +619,15 @@ mod tests {
 
     #[test]
     fn main_style_by_platform() {
-        assert_eq!(effective_main_style(MainStyle::Normal), MainStyle::Normal);
-        assert_eq!(effective_main_style(MainStyle::Compact), MainStyle::Compact);
-        let auto = effective_main_style(MainStyle::Auto);
+        assert_eq!(main_style_for(MainStyle::Normal, false), MainStyle::Normal);
         assert_eq!(
-            auto,
-            if cfg!(mobile) {
-                MainStyle::Compact
-            } else {
-                MainStyle::Normal
-            }
+            main_style_for(MainStyle::Compact, false),
+            MainStyle::Compact
         );
+        assert_eq!(main_style_for(MainStyle::Auto, false), MainStyle::Normal);
+        // Telefon: pasek menu nigdy – każda wartość daje Kompaktowy.
+        for s in [MainStyle::Auto, MainStyle::Normal, MainStyle::Compact] {
+            assert_eq!(main_style_for(s, true), MainStyle::Compact);
+        }
     }
 }
