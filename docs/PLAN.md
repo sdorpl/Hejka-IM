@@ -226,6 +226,11 @@ ustawienia: Proxy, Bezpieczeństwo, Skróty klawiaturowe.
   skórki jako `data:`), nakładane w każdym oknie jako arkusz konstruowany (CSP okien bez zmian dla stylów).
   Skórka wbudowana „Standardowy” = Standard „2.6-modern”. Ustawienia → Skórki; zmiana działa od razu we wszystkich
   oknach. Uszkodzona skórka – komunikat i wygląd domyślny.
+- ✅ Skórka „Standard 2.6-modern” jako paczka (`docs/przyklady/standard-2-6-modern/`, MIT – arkusze kompozycji
+  z AQQ-RS przeniesione na klasy okien Hejki, bez grafik): gradienty karty „Ja”, grup, zaznaczenia, pasków;
+  wiadomości jako pasy na całą szerokość (przychodzące / wysłane / komunikaty), na ekranach dotykowych dymki
+  i większe pola. Odstępstwo od AQQ-RS: pasek menu zostaje na Androidzie (jedyna droga do poleceń).
+  Paczka: `python3 -I tools/pack-addon.py docs/przyklady/standard-2-6-modern standard-2-6-modern.hjk`.
 - ✅ Emotikony: zestaw wbudowany ze znaków Unicode (bez grafik), zestawy z paczek (obrazki albo tekst), kilka
   zestawów naraz z priorytetem; w rozmowach i opisach kontaktów na liście (opcje), „Restrykcyjnie”, adresy bez
   zmian; zamiana tylko na węzły DOM. Okno wyboru – warstwa nad polem wpisywania (przycisk „Emotki”, zakładka na

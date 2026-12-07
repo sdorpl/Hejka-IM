@@ -11,7 +11,9 @@ także w programie z Flatpaka, AppImage i na Androidzie: plik wybiera się w okn
 Instalator pokazuje opis paczki i instaluje ją dopiero po potwierdzeniu. Paczka o tym samym identyfikatorze
 zastępuje poprzednią wersję. Dodatki usuwa się w Ustawienia → Dodatki albo w oknie Program → „Dodatki…”.
 
-Przykłady: `docs/przyklady/nocny-granat/` (skórka) i `docs/przyklady/emotki-kropki/` (emotikony). Paczkę
+Przykłady: `docs/przyklady/nocny-granat/` (skórka – same zmienne), `docs/przyklady/standard-2-6-modern/`
+(skórka z pełnym arkuszem: kompozycja Standard „2.6-modern” z AQQ-RS na klasach okien Hejki, z wariantem
+dotykowym w `@media (pointer: coarse)`) i `docs/przyklady/emotki-kropki/` (emotikony). Paczkę
 z katalogu robi `python3 -I tools/pack-addon.py <katalog> <paczka.hjk>` (albo dowolny program do ZIP).
 
 ## Opis `addon.json`

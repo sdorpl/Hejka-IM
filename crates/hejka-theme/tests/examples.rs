@@ -31,6 +31,7 @@ fn examples_install_and_load() {
         Library::new(std::env::temp_dir().join(format!("hejka-examples-{}", std::process::id())));
     for (dir, kind) in [
         ("nocny-granat", Kind::Skin),
+        ("standard-2-6-modern", Kind::Skin),
         ("emotki-kropki", Kind::Emoticons),
     ] {
         let pkg = Package::read(&pack(&root.join(dir))).unwrap_or_else(|e| panic!("{dir}: {e}"));
@@ -38,6 +39,9 @@ fn examples_install_and_load() {
         lib.install(&pkg).unwrap();
     }
     assert!(!lib.skin("nocny-granat").unwrap().variables.is_empty());
+    let standard = lib.skin("standard-2-6-modern").unwrap();
+    assert!(standard.css.contains("@media (pointer: coarse)"));
+    assert!(!standard.css.contains("/*"));
     let emots = lib.emoticons("emotki-kropki").unwrap();
     assert!(
         emots[0]
