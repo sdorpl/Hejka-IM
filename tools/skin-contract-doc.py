@@ -82,6 +82,14 @@ def render(c):
         if t.get("required"):
             parts.append("Wymagane: " + ", ".join(f"`{r}`" for r in t["required"]) + ".")
         out += wrap(" ".join(parts), "  ")
+    out.append("")
+    out += wrap("**Ikony** (zmienna `--hk-icon-<nazwa>` z obrazkiem, atrybut `data-icon=\"<nazwa>\"` – ikona "
+                "w `::before`; zestaw wbudowany – `app/ui/icons/`, podmiana – `skin.icons`):")
+    out.append("")
+    states = {k: v["description"] for k, v in c["icons"].items() if v["kind"] == "state"}
+    actions = {k: v["description"] for k, v in c["icons"].items() if v["kind"] == "action"}
+    out += wrap(f"- Stany (kolorowe, obrazek): {listing(states)}.", "  ")
+    out += wrap(f"- Akcje (maska w kolorze tekstu; ikona skórki – obrazek): {listing(actions)}.", "  ")
     return "\n".join(out) + "\n"
 
 

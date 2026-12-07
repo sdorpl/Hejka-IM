@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+  <!-- Hejka IM (GPL-3.0): ikona stanu „Nieobecny”. Grafika własna; kolor i znaczek na wzór ikon stanów
+       kompozycji Standard AQQ 3.0 (bez kopiowania rysunku). -->
+  <defs><radialGradient id="b" cx="0.38" cy="0.32" r="0.75"><stop offset="0" stop-color="#fff2a8"/><stop offset="1" stop-color="#e8a400"/></radialGradient></defs>
+  <circle cx="7.5" cy="8.5" r="6.5" fill="url(#b)" stroke="#8a5c00" stroke-width="1"/>
+  <ellipse cx="6.2" cy="5.5" rx="3.4" ry="1.9" fill="#fff" opacity="0.55"/>
+  <path d="M2.5 15.5h7.5a2.2 2.2 0 0 0 .2-4.4 2.9 2.9 0 0 0-5.4-.8 2.3 2.3 0 0 0-2.3 5.2z" fill="#bfe6ff" stroke="#2b78b8" stroke-width="0.8" stroke-linejoin="round"/>
+  <circle cx="12.6" cy="3.4" r="3" fill="#fff" stroke="#555" stroke-width="0.8"/>
+  <path d="M12.6 1.8v1.7l1.1.7" fill="none" stroke="#333" stroke-width="0.8" stroke-linecap="round"/>
+</svg>

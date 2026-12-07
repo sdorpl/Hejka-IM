@@ -211,6 +211,9 @@ function renderStatus() {
   const c = current();
   const typing = c && c.typing && view.settings && view.settings.chat.show_typing ? CHAT_STATES[c.typing] : "";
   $("#typing").textContent = typing || "";
+  // Ikona stanu pisania (typing-active, typing-composing…), bez stanu – bez ikony.
+  if (typing) $("#typing").dataset.icon = `typing-${c.typing}`;
+  else delete $("#typing").dataset.icon;
   const last = c && c.lines.length ? c.lines[c.lines.length - 1] : null;
   $("#last-time").textContent = last ? time(last.time) : "";
   const title = c ? c.room ? `Pokój ${c.jid}` : [c.name, c.jid, c.status].filter(Boolean).join(" - ") : "Rozmowa";

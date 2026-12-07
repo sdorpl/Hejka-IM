@@ -17,6 +17,9 @@ body.settings-window { display: flex; flex-direction: column; user-select: none;
   border-radius: 4px;
 }
 .category h2 { margin: 0 0 4px; font-size: 13px; color: var(--hk-accent); }
+/* Duża ikona kategorii pulpitu w kolumnie z lewej (wzór: pulpit Ustawień AQQ 3.0; ten sam plik co 16 px). */
+.category:has(h2[data-icon]) { position: relative; padding-left: 52px; }
+.category h2[data-icon]::before { position: absolute; left: 10px; top: 10px; width: 32px; height: 32px; margin: 0; }
 .link { padding: 0; border: 0; background: none; color: var(--hk-link); text-align: left; cursor: pointer; }
 .link:hover:not(:disabled) { text-decoration: underline; }
 .link:disabled { color: var(--hk-dim); cursor: default; }

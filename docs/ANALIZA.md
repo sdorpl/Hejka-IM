@@ -480,6 +480,23 @@ Razem ok. 65 ikon 16 px i 10 w 32 px.
 - **Licencja**: grafika własna, GPL-3.0 jak repo, komentarz w pliku jak w `view-*.svg`; kształty przejęte
   z `system.rs` AQQ-RS – z dopiskiem „na podstawie AQQ-RS (`crates/aqq-theme/src/system.rs`), MIT”.
 
+**Wdrożenie (2026-12-08).** Zgodnie z projektem, z ustaleniami przy kodzie:
+
+- **Rysowanie**: jedna reguła na nazwę, tworzona w `common.js` z odpowiedzi `skin_style` – element z atrybutem
+  `data-icon` ma ikonę w `::before` (bez dodatkowych znaczników w HTML, menu i przyciski dostają ją jednym
+  atrybutem). Akcje wbudowane to maska (`mask-image`) z tłem `currentColor` – kolor z tekstu skórki, także przy
+  kolorystyce i wyglądzie systemowym; stany i ikony skórki – obrazek. Arkusz ikon leży przed arkuszem skórki, więc
+  skórka może zmienić rozmiar albo miejsce ikony.
+- **Stany**: kula w kolorze stanu ze znaczkiem jak we wzorze (Połączony – żółta, Wolny – zielona z dymkiem,
+  Oddalony – chmurka, Nieobecny – chmurka i zegar, Nie przeszkadzać – czerwona z minusem, Rozłączony – szara,
+  nieznany – znak zapytania, łączenie – zielony pierścień); znak firmowy ze środka kul wzoru pominięty. Kropka
+  stanu ma teraz 16 px (ikona), bez ikon – dawna kropka w kolorze.
+- **Menu**: kolumna ikon z lewej, pozycje bez ikony wyrównane do tekstu (jak menu AQQ), skrót klawiszowy
+  i strzałka podmenu dosunięte do prawej.
+- **Pulpit Ustawień**: duża ikona kategorii w lewej kolumnie (jak pulpit AQQ 3.0); trzy kategorie Hejki zamiast
+  dziesięciu stron wzoru.
+- **Ikony skórek SVG** – od razu z PNG, bo walidacja (`icons::check_svg`) powstała dla zestawu wbudowanego.
+
 ## Wtyczki (wzór: host wtyczek, menedżer, `frmInstallAddon`, `frmFix`)
 
 Wzór (ANALIZA AQQ-RS, „Wtyczki: zachowanie hosta”) ładował biblioteki DLL z dostępem do całego programu: zaczepy

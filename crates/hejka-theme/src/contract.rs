@@ -51,6 +51,24 @@ pub struct TemplateSpec {
     pub required: Vec<String>,
 }
 
+/// Rodzaj ikony: stan (kolorowy obrazek) albo akcja (maska w kolorze tekstu).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum IconKind {
+    State,
+    #[default]
+    Action,
+}
+
+/// Ikona programu (`--hk-icon-<nazwa>`).
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct IconSpec {
+    #[serde(default)]
+    pub kind: IconKind,
+    #[serde(default)]
+    pub description: String,
+}
+
 /// Kontrakt skórek.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct Contract {
@@ -68,6 +86,9 @@ pub struct Contract {
     pub variables: BTreeMap<String, String>,
     #[serde(default)]
     pub templates: BTreeMap<String, TemplateSpec>,
+    /// Ikony: nazwa → rodzaj i opis (zmienne `--hk-icon-<nazwa>`, `skin.icons`).
+    #[serde(default)]
+    pub icons: BTreeMap<String, IconSpec>,
 }
 
 impl Contract {
@@ -343,7 +364,8 @@ mod tests {
             )
             .chain(c.states.keys().map(|k| format!("`{k}`")))
             .chain(c.variables.keys().map(|k| format!("`{k}`")))
-            .chain(c.templates.keys().map(|k| format!("`{k}`")));
+            .chain(c.templates.keys().map(|k| format!("`{k}`")))
+            .chain(c.icons.keys().map(|k| format!("`{k}`")));
         for n in names {
             assert!(doc.contains(&n), "docs/DODATKI.md nie wymienia {n}");
         }

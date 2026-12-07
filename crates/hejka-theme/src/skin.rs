@@ -57,6 +57,11 @@ pub struct Style {
     /// nie trafiają (podgląd czyta `Library::skin_preview`).
     #[serde(skip)]
     pub previews: BTreeMap<String, String>,
+    /// Ikony skórki (`skin.icons`): nazwa z kontraktu → obrazek PNG jako `data:`; brakujące – wbudowane.
+    /// Kolorystyka ich nie zmienia (jak ikon wbudowanych). Do okna idą razem z wbudowanymi
+    /// (`icons::for_window`).
+    #[serde(skip)]
+    pub icons: BTreeMap<String, String>,
 }
 
 /// Układ menu kompaktowego (wzór: menu kompaktowe kompozycji AQQ 3.0 – z zakładkami „Program”,
@@ -122,6 +127,9 @@ struct Section {
     /// `tabs` (brak) albo `submenus`.
     #[serde(default)]
     compact_menu: Option<CompactMenu>,
+    /// Ikony: nazwa z kontraktu → plik PNG z paczki.
+    #[serde(default)]
+    icons: BTreeMap<String, String>,
 }
 
 /// Nazwa zmiennej: `--hk-` i małe litery, cyfry, `-` (do 48 znaków).
@@ -289,9 +297,42 @@ fn load_with(m: &Manifest, files: &dyn Files, strict: bool) -> Result<Style, Err
         }
         previews.insert(kind, path);
     }
-    if variables.is_empty() && css.is_empty() && section.templates.is_empty() {
+    let mut icons = BTreeMap::new();
+    for (name, path) in &section.icons {
+        if !crate::contract::contract().icons.contains_key(name) {
+            return Err(Error::Package(format!(
+                "nieznana ikona „{name}” (spis ikon – kontrakt skórek w DODATKI.md)"
+            )));
+        }
+        let path = clean_path(path)
+            .ok_or_else(|| Error::Package(format!("niedozwolona ścieżka ikony {path}")))?;
+        let data = files
+            .read(&path, crate::icons::MAX_SKIN_ICON)
+            .ok_or_else(|| Error::Package(format!("brak ikony {path} albo jest za duża")))?;
+        // PNG po sygnaturze albo SVG sprawdzony jak ikony wbudowane (bez skryptów, odnośników, zdarzeń).
+        let mime = if data.starts_with(b"\x89PNG\r\n\x1a\n") {
+            "image/png"
+        } else {
+            let text = std::str::from_utf8(&data)
+                .ok()
+                .map(|t| t.strip_prefix('\u{feff}').unwrap_or(t))
+                .filter(|t| t.trim_start().starts_with("<svg"))
+                .ok_or_else(|| {
+                    Error::Package(format!("ikona {path} nie jest obrazkiem PNG ani SVG"))
+                })?;
+            crate::icons::check_svg_max(&path, text, crate::icons::MAX_SKIN_SVG)
+                .map_err(|e| Error::Package(format!("ikona {e}")))?;
+            "image/svg+xml"
+        };
+        images += data.len();
+        if images > MAX_IMAGES_TOTAL {
+            return Err(Error::Package("obrazki skórki są za duże".into()));
+        }
+        icons.insert(name.clone(), data_uri(mime, &data));
+    }
+    if variables.is_empty() && css.is_empty() && section.templates.is_empty() && icons.is_empty() {
         return Err(Error::Package(
-            "skórka nie ma zmiennych, arkusza ani szablonów".into(),
+            "skórka nie ma zmiennych, arkusza, szablonów ani ikon".into(),
         ));
     }
     let outside_contract = crate::contract::outside_contract(&css);
@@ -304,6 +345,7 @@ fn load_with(m: &Manifest, files: &dyn Files, strict: bool) -> Result<Style, Err
         recolor: section.recolor.unwrap_or(true),
         compact_menu: section.compact_menu.unwrap_or_default(),
         previews,
+        icons,
     })
 }
 
@@ -507,6 +549,38 @@ mod tests {
         let m = manifest(&format!(r#"{{{vars},"preview":{{"list":"p/udaje.png"}}}}"#));
         let s = load_installed(&m, &f).unwrap();
         assert!(preview(&f, &s.previews["list"]).is_err());
+    }
+
+    #[test]
+    fn skin_icons_png_from_the_contract_only() {
+        let mut f = files();
+        f.0.insert("i/ust.png", b"\x89PNG\r\n\x1a\nikona".to_vec());
+        f.0.insert("i/udaje.png", b"<svg onload=x>".to_vec());
+        f.0.insert("i/duza.png", vec![0x89; crate::icons::MAX_SKIN_ICON + 1]);
+        f.0.insert(
+            "i/ust.svg",
+            br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M0 0h16"/></svg>"#
+                .to_vec(),
+        );
+        f.0.insert(
+            "i/zla.svg",
+            br#"<svg viewBox="0 0 16 16" onload="alert(1)"><path/></svg>"#.to_vec(),
+        );
+        // Same ikony wystarczą na skórkę.
+        let s = load(&manifest(r#"{"icons":{"settings":"i/ust.png"}}"#), &f).unwrap();
+        assert!(s.icons["settings"].starts_with("data:image/png;base64,"));
+        let s = load(&manifest(r#"{"icons":{"settings":"i/ust.svg"}}"#), &f).unwrap();
+        assert!(s.icons["settings"].starts_with("data:image/svg+xml;base64,"));
+        for bad in [
+            r#"{"icons":{"nie-ma-takiej":"i/ust.png"}}"#,
+            r#"{"icons":{"settings":"../ust.png"}}"#,
+            r#"{"icons":{"settings":"i/udaje.png"}}"#,
+            r#"{"icons":{"settings":"i/duza.png"}}"#,
+            r#"{"icons":{"settings":"i/brak.png"}}"#,
+            r#"{"icons":{"settings":"i/zla.svg"}}"#,
+        ] {
+            assert!(load(&manifest(bad), &f).is_err(), "{bad}");
+        }
     }
 
     #[test]

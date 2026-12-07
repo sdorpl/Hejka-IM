@@ -85,7 +85,7 @@ const Hejka = (() => {
   function notice(text) {
     const box = $("#notices");
     if (!box) return;
-    const item = h("div", { class: "notice" }, String(text),
+    const item = h("div", { class: "notice", "data-icon": "notice-info" }, String(text),
       h("button", { type: "button", title: "Zamknij", onclick: () => item.remove() }, "×"));
     box.append(item);
     while (box.children.length > 5) box.firstElementChild.remove();
@@ -255,6 +255,45 @@ const Hejka = (() => {
 
   let skinSheet = null;
   let skinVars = [];
+  let iconSheet = null;
+  let iconVars = [];
+  /** Stan (`data-status`) → ikona stanu z kontraktu. */
+  const STATE_ICONS = {
+    available: "state-available", chatty: "state-chatty", away: "state-away",
+    extended_away: "state-extended-away", busy: "state-busy", unavailable: "state-unavailable",
+    unknown: "state-unknown", connecting: "state-connecting",
+  };
+  const ICON_NAME = /^[a-z0-9-]{1,48}$/;
+  const ICON_URL = /^data:image\/(png|svg\+xml);base64,[A-Za-z0-9+/=]+$/;
+
+  // Ikony (wbudowane albo ze skórki; rdzeń sprawdził pliki): zmienne --hk-icon-<nazwa> i reguły –
+  // element z atrybutem data-icon dostaje ikonę w ::before (akcje – maska w kolorze tekstu,
+  // stany i ikony skórki – obrazek), kropka stanu – ikonę stanu. Nazwa i adres jeszcze raz
+  // sprawdzane, bo trafiają do tekstu arkusza.
+  function applyIcons(icons) {
+    const root = document.documentElement.style;
+    for (const name of iconVars) root.removeProperty(name);
+    iconVars = [];
+    const rules = [];
+    const have = new Set();
+    for (const i of icons) {
+      if (!ICON_NAME.test(i.name) || !ICON_URL.test(i.url)) continue;
+      const v = `--hk-icon-${i.name}`;
+      root.setProperty(v, `url("${i.url}")`);
+      iconVars.push(v);
+      have.add(i.name);
+      const sel = `[data-icon="${i.name}"]::before`;
+      rules.push(i.mask
+        ? `${sel} { background-color: currentColor; -webkit-mask-image: var(${v}); mask-image: var(${v}); }`
+        : `${sel} { background-image: var(${v}); }`);
+    }
+    for (const [status, name] of Object.entries(STATE_ICONS)) {
+      if (!have.has(name)) continue;
+      rules.push(`.status-dot[data-status="${status}"] { background: var(--hk-icon-${name}) center / contain no-repeat; `
+        + "border: 0; border-radius: 0; box-shadow: none; }");
+    }
+    iconSheet.replaceSync(rules.join("\n"));
+  }
   let skinReadyResolve;
   const skinReady = new Promise((r) => { skinReadyResolve = r; });
   async function applySkin() {
@@ -283,9 +322,12 @@ const Hejka = (() => {
     skinVars = style.variables.map(([name]) => name);
     for (const [name, value] of style.variables) root.setProperty(name, value);
     if (!skinSheet) {
+      // Ikony przed arkuszem skórki – skórka może nadpisać ich reguły.
+      iconSheet = new CSSStyleSheet();
       skinSheet = new CSSStyleSheet();
-      document.adoptedStyleSheets = [...document.adoptedStyleSheets, skinSheet];
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, iconSheet, skinSheet];
     }
+    applyIcons(style.icons || []);
     try {
       skinSheet.replaceSync(style.css);
     } catch {

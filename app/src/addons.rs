@@ -349,6 +349,9 @@ pub struct WindowStyle {
     colors: SkinColors,
     /// Błędy skórki (uszkodzona albo z uszkodzonym szablonem) – komunikaty w oknie listy.
     problems: Vec<String>,
+    /// Ikony: zestaw wbudowany, nazwy podane przez skórkę – z jej plików (także przy wyglądzie
+    /// systemowym – wtedy tylko wbudowane).
+    icons: Vec<hejka_theme::icons::Icon>,
 }
 
 /// Styl okna głównego dla platformy: na komputerze według ustawienia („według platformy” – Normalny),
@@ -402,7 +405,6 @@ pub fn skin_style(app: AppHandle) -> WindowStyle {
         style
     };
     WindowStyle {
-        style,
         system,
         fluent,
         fluent_support,
@@ -410,6 +412,8 @@ pub fn skin_style(app: AppHandle) -> WindowStyle {
         main_style: effective_main_style(settings.appearance.main_style),
         colors,
         problems,
+        icons: hejka_theme::icons::for_window(&style.icons),
+        style,
     }
 }
 

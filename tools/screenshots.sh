@@ -341,13 +341,13 @@ wait_window "Hejka IM"
 click 30 12
 click 60 65                      # „Ustawienia”
 wait_window "Ustawienia"
-click 562 55                     # „Skórki”
+click 602 55                     # „Skórki”
 shot 29-ustawienia-skorki
 click 40 465                     # „◀ Pulpit”
-click 575 74                     # „Emotikony”
+click 615 74                     # „Emotikony”
 shot 30-ustawienia-emotikony
 click 40 465
-click 565 93                     # „Dźwięki”
+click 605 93                     # „Dźwięki”
 shot 31-ustawienia-dzwieki
 click 40 465
 click 600 112                    # „Dodatki – instalacja i usuwanie”
@@ -472,13 +472,13 @@ click 30 12
 click 60 65                      # „Ustawienia”
 wait_window "Ustawienia"
 shot 43-ustawienia-pulpit
-click 60 112                     # „Powiadomienia”
+click 100 112                     # „Powiadomienia”
 shot 44-ustawienia-powiadomienia
 click 40 465                     # „◀ Pulpit”
-click 90 131                     # „Skróty klawiaturowe”
+click 130 131                     # „Skróty klawiaturowe”
 shot 45-ustawienia-skroty
 click 40 465
-click 70 150                     # „Powiązania” (bez klikania „Otwieraj…” – zmienia ustawienia systemu)
+click 110 150                     # „Powiązania” (bez klikania „Otwieraj…” – zmienia ustawienia systemu)
 shot 45b-ustawienia-powiazania
 click 40 465
 click 302 74                     # „Proxy”
@@ -622,7 +622,7 @@ wait_window "ola@hejka.test"
 sleep 3
 grep -q 'odpiszę, gdy wrócę' "$HEJKA_DATA_DIR/archive/1/ola@hejka.test.jsonl" || fail "brak autoodpowiedzi w archiwum"
 shot 66-autoodpowiedz
-click 240 303                    # przycisk wtyczki „Autoodpowiedź” – akcja „insert-text”
+click 310 303                    # przycisk wtyczki „Autoodpowiedź” – akcja „insert-text”
 sleep 1
 shot 67-wstawiony-tekst
 $X key ctrl+a
@@ -736,7 +736,7 @@ shot 81-systemowy-jasny
 click 30 12
 click 60 65                      # „Ustawienia” – okno otwarte już w wyglądzie systemowym
 wait_window "Ustawienia"
-click 562 55                     # „Skórki” – pierwsza pozycja „Wygląd systemowy (bez skórki)”
+click 602 55                     # „Skórki” – pierwsza pozycja „Wygląd systemowy (bez skórki)”
 shot 82-systemowy-ustawienia-skorki
 $X key Escape
 sleep 1
@@ -761,7 +761,7 @@ wait_window "Hejka IM"
 click 30 12
 click 60 65                      # „Ustawienia”
 wait_window "Ustawienia"
-click 562 55                     # „Skórki” – włączona „Nocny granat” nie ma zrzutów
+click 602 55                     # „Skórki” – włączona „Nocny granat” nie ma zrzutów
 sleep 1
 shot 88a-skorki-bez-podgladu
 click 200 85                     # „Standardowy” (tylko szkic – Esc niżej nie zapisuje) – zrzut listy

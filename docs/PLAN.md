@@ -361,7 +361,7 @@ w `hejka-theme`, test, opis w `docs/DODATKI.md`, zrzut okna.
     podglądu.” jak w AQQ-RS (prościej, a autorzy dostają zrzuty z `tools/skin-previews.sh`). ✅ Zrzuty dla skórek
     przykładowych (`linie`, `nocny-granat`, `srebrna-7`, `standard-0-3`) z `tools/skin-previews.sh` (Xvfb, serwer
     testowy, ten sam układ co skórka wbudowana; test w `tests/examples.rs`).
-- ☐ **Ikony**: `skin.icons` (najpierw stany, potem pasek rozmowy i menu) jako zmienne `--hk-icon-*` tworzone przez
+- ◐ **Ikony**: `skin.icons` (najpierw stany, potem pasek rozmowy i menu) jako zmienne `--hk-icon-*` tworzone przez
   rdzeń; bez ikony – kropka jak dziś. Analiza zasobu AQQ-RS i projekt zestawu – `docs/ANALIZA.md` § „Ikony: zasób
   AQQ-RS i własny zestaw SVG” (2026-12-07).
   - Zasób AQQ-RS: ok. 1260 plików graficznych w 5 kompozycjach (Standard: 215 ikon 16 px, 61 HD, 93 grafiki) – to
@@ -386,6 +386,18 @@ w `hejka-theme`, test, opis w `docs/DODATKI.md`, zrzut okna.
   - ☐ `skin.icons`: najpierw tylko PNG; SVG skórek – po walidacji w `hejka-theme` (bez skryptów i odnośników).
   - Gotowe: test nazw i plików (każda nazwa kontraktu ma poprawny SVG, limity), strona wszystkich ikon w zrzutach
     (1× / 2×, jasna i ciemna skórka), opis w `DODATKI.md`.
+  - Stan (2026-12-08): ✅ zestaw wbudowany `app/ui/icons/` – 52 ikony z kontraktu (`icons`: 8 stanów własnych,
+    44 akcje Phosphor Duotone 2.1.1 bez zmian, `LICENSE-phosphor`, spis w `README.md`); `hejka-theme::icons`
+    (sprawdzenie SVG: korzeń, kwadratowy `viewBox`, bez skryptów, stylów, obcych treści, odnośników i `on*`,
+    4 KiB; testy), `WindowStyle.icons` → `--hk-icon-<nazwa>` i reguły z `common.js`: `[data-icon]::before`
+    (akcje – maska w kolorze tekstu, stany i ikony skórki – obrazek), kropki stanu → ikony stanów (także przy
+    wyglądzie systemowym); kolorystyka ikon nie zmienia. ✅ Użycie: stany wszędzie (lista, karta, menu
+    kompaktowe, zakładki, uczestnicy, dymek), pasek narzędzi rozmowy, stan pisania w pasku rozmowy, menu
+    Program / Kontakty / Pomoc (kolumna ikon), komunikaty, pulpit Ustawień (32 px w lewej kolumnie).
+    ✅ `skin.icons`: PNG do 64 KiB i – od razu, bo walidacja jest – SVG do 16 KiB (te same zakazy); nieznana
+    nazwa, inny rodzaj, zły SVG – odmowa (test). ✅ Arkusz wszystkich ikon `tools/icon-sheet.py` (1× / 2×, jasne
+    i ciemne tło; zrzut 96), opis w `DODATKI.md`, rozdział kontraktu z ikonami. ☐ Ikony ramki (min / max /
+    zamknij, przycisk menu) – z punktem „Własna ramka”; ☐ ikony w menu podręcznych kontaktu i grupy.
 - ☐ **Standard 2.6-modern bliżej AQQ 3.0** – aktualizacja skórki wbudowanej (`docs/przyklady/standard-2-6-modern/`)
   według zrzutów kompozycji Standard AQQ 3.0.2.82 (AQQ-RS `screenshots/aqq-orig/Standard/`: `01`/`01b` lista,
   `07`/`08` menu, `10` ustawienia, `40` rozmowa, `80` czaty, `84` pokój) zestawionych z `target/screenshots/`.

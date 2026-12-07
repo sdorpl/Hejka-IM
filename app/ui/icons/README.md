@@ -1,0 +1,62 @@
+# Ikony wbudowane Hejka IM
+
+Domyślny zestaw ikon programu (zmienne `--hk-icon-<nazwa>`, nazwy z kontraktu skórek `app/ui/skin-contract.json`,
+opis dla autorów – `docs/DODATKI.md`). Skórka może podmienić pojedyncze ikony (`skin.icons`).
+
+## Stany – grafika własna (GPL-3.0)
+
+`state-*.svg` – rysunek własny Hejka IM na wzór koloru i znaczka ikon stanów kompozycji Standard AQQ 3.0
+(kula w kolorze stanu, znaczek: dymek, chmurka, zegar, minus, znak zapytania); bez kopiowania rysunku wzoru.
+
+## Akcje – Phosphor Icons, odmiana Duotone (MIT)
+
+Źródło: <https://phosphoricons.com>, pakiet npm `@phosphor-icons/core` 2.1.1 (`assets/duotone/`), licencja MIT –
+`LICENSE-phosphor`. Pliki bez zmian, tylko pod nazwami Hejki. Wstawiane jako maska (`mask-image`) w kolorze tekstu,
+więc biorą barwę ze skórki; warstwa tła Duotone (krycie 20%) daje jaśniejszy odcień tego samego koloru.
+
+| Hejka | Phosphor | Znaczenie |
+|---|---|---|
+| `emoticons` | `smiley` | Emotki (pasek rozmowy) |
+| `eraser` | `eraser` | Gumka – wyczyść okno rozmowy |
+| `history` | `clock-counter-clockwise` | Historia rozmów |
+| `contact-add` | `user-plus` | Dodaj do listy kontaktów |
+| `rooms` | `users-three` | Pokoje rozmów, widok „Czaty” |
+| `tab-list` | `tabs` | Lista zakładek okna rozmów |
+| `typing-active` | `chat-circle` | Rozmówca aktywny w rozmowie |
+| `typing-composing` | `chat-circle-dots` | Rozmówca pisze |
+| `typing-paused` | `pause-circle` | Rozmówca przestał pisać |
+| `typing-inactive` | `moon` | Rozmówca nieaktywny |
+| `typing-gone` | `door-open` | Rozmówca zamknął rozmowę |
+| `vcard` | `identification-card` | Wizytówka |
+| `settings` | `gear` | Ustawienia |
+| `console` | `terminal-window` | Konsola XML |
+| `services` | `compass` | Przeglądarka usług |
+| `transport` | `arrows-left-right` | Transporty (bramki do innych sieci) |
+| `disconnect` | `plugs` | Rozłącz |
+| `quit` | `power` | Zakończ program |
+| `close` | `x` | Zamknij |
+| `message` | `chat-text` | Wiadomość, rozmowa |
+| `favorite` | `star` | Ulubione |
+| `search` | `magnifying-glass` | Szukaj |
+| `block` | `prohibit` | Zablokuj |
+| `refresh` | `arrows-clockwise` | Odśwież |
+| `edit` | `pencil-simple` | Zmień, edytuj |
+| `copy` | `copy` | Kopiuj |
+| `delete` | `trash` | Usuń |
+| `up` | `arrow-up` | W górę |
+| `down` | `arrow-down` | W dół |
+| `open` | `folder-open` | Otwórz |
+| `save` | `floppy-disk` | Zapisz |
+| `help` | `question` | Pomoc |
+| `about` | `info` | O programie |
+| `addons` | `puzzle-piece` | Dodatki i wtyczki |
+| `privacy` | `shield-check` | Prywatność, lista zablokowanych |
+| `notice-info` | `info` | Komunikat: informacja |
+| `notice-warning` | `warning` | Komunikat: ostrzeżenie |
+| `notice-error` | `warning-circle` | Komunikat: błąd |
+| `notice-wait` | `hourglass` | Komunikat: trwa działanie |
+| `notice-secure` | `lock-simple` | Komunikat: połączenie szyfrowane, certyfikat |
+| `notice-ok` | `check-circle` | Komunikat: gotowe |
+| `settings-basic` | `sliders-horizontal` | Ustawienia: podstawowe (32 px) |
+| `settings-accounts` | `users` | Ustawienia: obsługa kont (32 px) |
+| `settings-look` | `palette` | Ustawienia: wygląd (32 px) |

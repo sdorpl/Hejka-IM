@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+  <!-- Hejka IM (GPL-3.0): ikona stanu „Łączenie”. Grafika własna; kolor i znaczek na wzór ikon stanów
+       kompozycji Standard AQQ 3.0 (bez kopiowania rysunku). -->
+  <defs><radialGradient id="g" cx="0.5" cy="0.5" r="0.5"><stop offset="0.45" stop-color="#7be05a" stop-opacity="0"/><stop offset="0.7" stop-color="#5fd63b" stop-opacity="0.9"/><stop offset="1" stop-color="#5fd63b" stop-opacity="0"/></radialGradient></defs>
+  <circle cx="8" cy="8" r="7.5" fill="url(#g)"/>
+  <circle cx="8" cy="8" r="4" fill="none" stroke="#2f9a1e" stroke-width="1.6"/>
+  <circle cx="8" cy="8" r="1.6" fill="#7be05a"/>
+</svg>

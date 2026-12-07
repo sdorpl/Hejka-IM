@@ -17,6 +17,7 @@ cargo build --release -p hejka-app     # program: target/release/hejka-im
 cargo test                             # testy rdzenia i aplikacji
 tools/screenshots.sh                   # test okna na Xvfb, zrzuty w target/screenshots/
 tools/skin-previews.sh                 # zrzuty podglądu skórek (docs/przyklady/*/podglad/)
+python3 -I tools/icon-sheet.py         # arkusz ikon wbudowanych do oceny (target/screenshots/ikony.html)
 ```
 
 Pakiety dla Linuksa – całość od bramki do testu okna:

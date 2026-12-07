@@ -110,6 +110,11 @@ button { font: inherit; color: inherit; }
 .menu-items button.checked::before, .popup button.checked::before { content: "✓ "; }
 .menu-items hr, .popup hr { width: 100%; margin: 3px 0; border: 0; border-top: 1px solid var(--hk-card-border); }
 .menu-items button { white-space: nowrap; }
+/* Kolumna ikon z lewej (wzór: menu AQQ z ikonami); pozycje bez ikony wyrównane do tekstu. */
+.menu-items button[role="menuitem"] { position: relative; display: flex; align-items: center; padding-left: 30px; }
+.menu-items button[role="menuitem"] .key, .menu-items button[role="menuitem"].has-sub::after { float: none; margin-left: auto; padding-left: 16px; }
+.menu-items button[role="menuitem"][data-icon]::before { position: absolute; left: 8px; top: 50%; margin-top: -8px; }
+.menu-items button[role="menuitem"].checked::before { position: absolute; left: 12px; }
 .menu-items .key { float: right; margin-left: 16px; color: var(--hk-dim); }
 .bold { font-weight: bold; }
 
@@ -163,7 +168,7 @@ button { font: inherit; color: inherit; }
 }
 
 .state-button { padding: 0; cursor: pointer; position: relative; }
-.state-button .status-dot { position: absolute; right: -3px; bottom: -3px; width: 12px; height: 12px; }
+.state-button .status-dot { position: absolute; right: -4px; bottom: -4px; width: 16px; height: 16px; }
 .me-body { display: contents; }
 .me-text { min-width: 0; flex: 1; }
 .me-state { color: var(--hk-muted); }
@@ -181,12 +186,27 @@ button { font: inherit; color: inherit; }
   white-space: nowrap;
 }
 
-/* Stan: kropka w kolorze stanu */
+/* Ikona przed elementem z atrybutem data-icon (obrazek albo maska – reguły z common.js według ikon
+   wbudowanych i ikon skórki, app/ui/icons/). */
+[data-icon]::before {
+  content: "";
+  display: inline-block;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-right: 4px;
+  vertical-align: -3px;
+  background: center / contain no-repeat;
+  -webkit-mask: center / contain no-repeat;
+  mask: center / contain no-repeat;
+}
+
+/* Stan: ikona stanu (reguły z common.js); bez ikon – kropka w kolorze stanu */
 .status-dot {
   display: inline-block;
   flex: none;
-  width: 10px;
-  height: 10px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
   border: 1px solid rgba(0, 0, 0, 0.5);
   background: var(--hk-offline);
@@ -256,7 +276,7 @@ html[data-hk-main-style="compact"] #tabs #compact-btn { display: flex; }
 .mobile #menubar { display: none; }
 .mobile #tabs #compact-btn { display: flex; }
 #tabs #compact-btn { border-color: var(--hk-card-border); }
-#compact-btn .status-dot { width: 14px; height: 14px; }
+#compact-btn .status-dot { width: 16px; height: 16px; }
 #compact-btn::after { content: "▾"; font-size: 10px; color: var(--hk-muted); }
 #compact-btn .compact-label { display: none; }
 #tabs #compact-btn:hover, #tabs #compact-btn.open { border-color: var(--hk-card-border);
@@ -332,7 +352,7 @@ dialog.servers-dialog { width: min(393px, calc(100vw - 24px)); }
   border: 1px solid transparent;
   border-radius: 3px;
 }
-.contact .status-dot { margin-top: 3px; }
+.contact .status-dot { margin-top: 0; }
 .contact:hover { background: var(--hk-row-hover); }
 .contact.selected { background: var(--hk-hover); border-color: var(--hk-accent-muted); }
 .contact-text { display: flex; flex-direction: column; min-width: 0; }

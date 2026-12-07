@@ -234,7 +234,8 @@
     "[data-hk-skeleton]": "okno ma szkielet ze skórki (na <html>)",
     ".nick-N": "kolor pseudonimu w pokoju: .nick-1 … .nick-24",
     "[data-hk-main-style]": "styl okna głównego (na <html>): normal, compact",
-    "[data-hk-compact-menu]": "układ menu kompaktowego (na <html>): tabs, submenus"
+    "[data-hk-compact-menu]": "układ menu kompaktowego (na <html>): tabs, submenus",
+    "[data-icon]": "ikona przed elementem (::before): nazwa z „Ikony”, obrazek w zmiennej --hk-icon-<nazwa>"
   },
   "variables": {
     "--hk-bg": "tło okien",
@@ -584,6 +585,216 @@
         "text",
         "close"
       ]
+    }
+  },
+  "icons": {
+    "state-available": {
+      "kind": "state",
+      "description": "stan „Połączony”"
+    },
+    "state-chatty": {
+      "kind": "state",
+      "description": "stan „Wolny”"
+    },
+    "state-away": {
+      "kind": "state",
+      "description": "stan „Oddalony”"
+    },
+    "state-extended-away": {
+      "kind": "state",
+      "description": "stan „Nieobecny”"
+    },
+    "state-busy": {
+      "kind": "state",
+      "description": "stan „Nie przeszkadzać”"
+    },
+    "state-unavailable": {
+      "kind": "state",
+      "description": "stan „Rozłączony”"
+    },
+    "state-unknown": {
+      "kind": "state",
+      "description": "stan nieznany (np. kontakt bez autoryzacji)"
+    },
+    "state-connecting": {
+      "kind": "state",
+      "description": "łączenie"
+    },
+    "emoticons": {
+      "kind": "action",
+      "description": "Emotki (pasek rozmowy)"
+    },
+    "eraser": {
+      "kind": "action",
+      "description": "Gumka – wyczyść okno rozmowy"
+    },
+    "history": {
+      "kind": "action",
+      "description": "Historia rozmów"
+    },
+    "contact-add": {
+      "kind": "action",
+      "description": "Dodaj do listy kontaktów"
+    },
+    "rooms": {
+      "kind": "action",
+      "description": "Pokoje rozmów, widok „Czaty”"
+    },
+    "tab-list": {
+      "kind": "action",
+      "description": "Lista zakładek okna rozmów"
+    },
+    "typing-active": {
+      "kind": "action",
+      "description": "Rozmówca aktywny w rozmowie"
+    },
+    "typing-composing": {
+      "kind": "action",
+      "description": "Rozmówca pisze"
+    },
+    "typing-paused": {
+      "kind": "action",
+      "description": "Rozmówca przestał pisać"
+    },
+    "typing-inactive": {
+      "kind": "action",
+      "description": "Rozmówca nieaktywny"
+    },
+    "typing-gone": {
+      "kind": "action",
+      "description": "Rozmówca zamknął rozmowę"
+    },
+    "vcard": {
+      "kind": "action",
+      "description": "Wizytówka"
+    },
+    "settings": {
+      "kind": "action",
+      "description": "Ustawienia"
+    },
+    "console": {
+      "kind": "action",
+      "description": "Konsola XML"
+    },
+    "services": {
+      "kind": "action",
+      "description": "Przeglądarka usług"
+    },
+    "transport": {
+      "kind": "action",
+      "description": "Transporty (bramki do innych sieci)"
+    },
+    "disconnect": {
+      "kind": "action",
+      "description": "Rozłącz"
+    },
+    "quit": {
+      "kind": "action",
+      "description": "Zakończ program"
+    },
+    "close": {
+      "kind": "action",
+      "description": "Zamknij"
+    },
+    "message": {
+      "kind": "action",
+      "description": "Wiadomość, rozmowa"
+    },
+    "favorite": {
+      "kind": "action",
+      "description": "Ulubione"
+    },
+    "search": {
+      "kind": "action",
+      "description": "Szukaj"
+    },
+    "block": {
+      "kind": "action",
+      "description": "Zablokuj"
+    },
+    "refresh": {
+      "kind": "action",
+      "description": "Odśwież"
+    },
+    "edit": {
+      "kind": "action",
+      "description": "Zmień, edytuj"
+    },
+    "copy": {
+      "kind": "action",
+      "description": "Kopiuj"
+    },
+    "delete": {
+      "kind": "action",
+      "description": "Usuń"
+    },
+    "up": {
+      "kind": "action",
+      "description": "W górę"
+    },
+    "down": {
+      "kind": "action",
+      "description": "W dół"
+    },
+    "open": {
+      "kind": "action",
+      "description": "Otwórz"
+    },
+    "save": {
+      "kind": "action",
+      "description": "Zapisz"
+    },
+    "help": {
+      "kind": "action",
+      "description": "Pomoc"
+    },
+    "about": {
+      "kind": "action",
+      "description": "O programie"
+    },
+    "addons": {
+      "kind": "action",
+      "description": "Dodatki i wtyczki"
+    },
+    "privacy": {
+      "kind": "action",
+      "description": "Prywatność, lista zablokowanych"
+    },
+    "notice-info": {
+      "kind": "action",
+      "description": "Komunikat: informacja"
+    },
+    "notice-warning": {
+      "kind": "action",
+      "description": "Komunikat: ostrzeżenie"
+    },
+    "notice-error": {
+      "kind": "action",
+      "description": "Komunikat: błąd"
+    },
+    "notice-wait": {
+      "kind": "action",
+      "description": "Komunikat: trwa działanie"
+    },
+    "notice-secure": {
+      "kind": "action",
+      "description": "Komunikat: połączenie szyfrowane, certyfikat"
+    },
+    "notice-ok": {
+      "kind": "action",
+      "description": "Komunikat: gotowe"
+    },
+    "settings-basic": {
+      "kind": "action",
+      "description": "Ustawienia: podstawowe (32 px)"
+    },
+    "settings-accounts": {
+      "kind": "action",
+      "description": "Ustawienia: obsługa kont (32 px)"
+    },
+    "settings-look": {
+      "kind": "action",
+      "description": "Ustawienia: wygląd (32 px)"
     }
   }
 }

@@ -51,6 +51,7 @@ Do tego część zależna od rodzaju (niżej). Plik w UTF-8, do 256 KiB.
   "variables": { "--hk-bg": "#0d1b2a", "--hk-accent": "#4fd1c5" },
   "stylesheet": "skin.css",
   "preview": { "list": "podglad/lista.png", "chat": "podglad/rozmowa.png" },
+  "icons": { "state-available": "ikony/dostepny.png", "settings": "ikony/ustawienia.png" },
   "compact_menu": "tabs",
   "recolor": true,
   "contract": 1
@@ -81,6 +82,15 @@ Do tego część zależna od rodzaju (niżej). Plik w UTF-8, do 256 KiB.
   albo plik, który nie jest obrazkiem – odmowa instalacji. Zrzuty w tym samym układzie co skórki wbudowanej robi
   `tools/skin-previews.sh -b <program> <katalog skórki>` (Linux, Xvfb, serwer testowy – zapisuje
   `podglad/lista.png` i `podglad/rozmowa.png` w katalogu skórki).
+- **`icons`** – własne ikony skórki: nazwa ze spisu „Ikony” (kontrakt niżej) → plik PNG (do 64 KiB) albo SVG
+  (do 16 KiB) z paczki, rozpoznawany po zawartości; wspólny limit obrazków skórki. SVG: korzeń `<svg>`
+  z kwadratowym `viewBox`, bez `<script>`, `<style>`, `<foreignObject>`, `<image>`, `<use>`, odnośników (`href`)
+  i atrybutów `on…`. Ikona skórki zastępuje wbudowaną i jest rysowana
+  w swoich kolorach (wbudowane ikony akcji to maska w kolorze tekstu); kolorystyka jej nie zmienia. Wygodny
+  rozmiar PNG: 16×16 albo 32×32 (wyraźna przy powiększeniu 2×). Nieznana nazwa, plik spoza paczki, inny
+  rodzaj albo SVG z zabronionymi częściami – odmowa instalacji. Wszystkie ikony wbudowane na jednej stronie
+  (do porównania) – `python3 -I tools/icon-sheet.py`. W arkuszu ikonę dostaniesz też przez `var(--hk-icon-<nazwa>)`, a element z atrybutem
+  `data-icon` ma ją w `::before` (np. `[data-icon="settings"]::before { width: 20px; height: 20px }`).
 - **`compact_menu`** – układ menu kompaktowego (styl okna głównego „Kompaktowy”): `tabs` (brak) – zakładki
   „Program”, „Kontakty”, „Pomoc” u góry menu; `submenus` – pozycje „Programu”, a „Kontakty” i „Pomoc” jako
   podmenu. Inna wartość – odmowa instalacji.
@@ -242,7 +252,8 @@ historii), `.next` (kolejna wiadomość tej samej osoby (do 5 minut)), `.mobile`
 (okno (na <html>), nazwy z „windows”), `[data-hk-appearance]` (wygląd systemowy (na <html>) – arkusz skórki wtedy nie
 działa), `.found` (wiadomość znaleziona (Historia)), `[data-hk-skeleton]` (okno ma szkielet ze skórki (na <html>)),
 `.nick-N` (kolor pseudonimu w pokoju: .nick-1 … .nick-24), `[data-hk-main-style]` (styl okna głównego (na <html>):
-normal, compact), `[data-hk-compact-menu]` (układ menu kompaktowego (na <html>): tabs, submenus).
+normal, compact), `[data-hk-compact-menu]` (układ menu kompaktowego (na <html>): tabs, submenus), `[data-icon]` (ikona
+przed elementem (::before): nazwa z „Ikony”, obrazek w zmiennej --hk-icon-<nazwa>).
 
 **Zmienne:** `--hk-bg` (tło okien), `--hk-bg-deep` (tło pól i pasków), `--hk-menubar-top` (pasek menu – góra
 gradientu), `--hk-menubar-bot` (pasek menu – dół gradientu), `--hk-card` (tło kart), `--hk-card-border` (ramki),
@@ -343,6 +354,27 @@ przychodząca), `--hk-xml-out` (konsola – strofa wychodząca).
   dymek otwiera rozmowę. Znaczniki: `{{title}}` (tytuł (nadawca)), `{{text}}` (treść jako zwykły tekst). Miejsca:
   `state-icon` (ikona (span.status-dot)), `close` (przycisk zamykania (#popup-close)). Wymagane: `title`, `text`,
   `close`.
+
+**Ikony** (zmienna `--hk-icon-<nazwa>` z obrazkiem, atrybut `data-icon="<nazwa>"` – ikona w `::before`; zestaw
+wbudowany – `app/ui/icons/`, podmiana – `skin.icons`):
+
+- Stany (kolorowe, obrazek): `state-available` (stan „Połączony”), `state-chatty` (stan „Wolny”), `state-away` (stan
+  „Oddalony”), `state-extended-away` (stan „Nieobecny”), `state-busy` (stan „Nie przeszkadzać”), `state-unavailable`
+  (stan „Rozłączony”), `state-unknown` (stan nieznany (np. kontakt bez autoryzacji)), `state-connecting` (łączenie).
+- Akcje (maska w kolorze tekstu; ikona skórki – obrazek): `emoticons` (Emotki (pasek rozmowy)), `eraser` (Gumka –
+  wyczyść okno rozmowy), `history` (Historia rozmów), `contact-add` (Dodaj do listy kontaktów), `rooms` (Pokoje
+  rozmów, widok „Czaty”), `tab-list` (Lista zakładek okna rozmów), `typing-active` (Rozmówca aktywny w rozmowie),
+  `typing-composing` (Rozmówca pisze), `typing-paused` (Rozmówca przestał pisać), `typing-inactive` (Rozmówca
+  nieaktywny), `typing-gone` (Rozmówca zamknął rozmowę), `vcard` (Wizytówka), `settings` (Ustawienia), `console`
+  (Konsola XML), `services` (Przeglądarka usług), `transport` (Transporty (bramki do innych sieci)), `disconnect`
+  (Rozłącz), `quit` (Zakończ program), `close` (Zamknij), `message` (Wiadomość, rozmowa), `favorite` (Ulubione),
+  `search` (Szukaj), `block` (Zablokuj), `refresh` (Odśwież), `edit` (Zmień, edytuj), `copy` (Kopiuj), `delete`
+  (Usuń), `up` (W górę), `down` (W dół), `open` (Otwórz), `save` (Zapisz), `help` (Pomoc), `about` (O programie),
+  `addons` (Dodatki i wtyczki), `privacy` (Prywatność, lista zablokowanych), `notice-info` (Komunikat: informacja),
+  `notice-warning` (Komunikat: ostrzeżenie), `notice-error` (Komunikat: błąd), `notice-wait` (Komunikat: trwa
+  działanie), `notice-secure` (Komunikat: połączenie szyfrowane, certyfikat), `notice-ok` (Komunikat: gotowe),
+  `settings-basic` (Ustawienia: podstawowe (32 px)), `settings-accounts` (Ustawienia: obsługa kont (32 px)),
+  `settings-look` (Ustawienia: wygląd (32 px)).
 <!-- kontrakt:koniec -->
 
 ## Zestaw emotikon (`"kind": "emoticons"`)

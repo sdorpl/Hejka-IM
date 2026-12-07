@@ -8,6 +8,7 @@
 
 pub mod contract;
 pub mod emoticons;
+pub mod icons;
 pub mod library;
 pub mod plugin;
 pub mod recolor;

@@ -16,67 +16,67 @@
       <div class="menu">
         <button type="button" class="menu-title" aria-haspopup="true">Program</button>
         <div class="menu-items" role="menu" hidden>
-          <button type="button" role="menuitem" data-action="my-vcard" class="bold">Moja wizytówka</button>
+          <button type="button" role="menuitem" data-action="my-vcard" data-icon="vcard" class="bold">Moja wizytówka</button>
           <hr>
-          <button type="button" role="menuitem" data-action="settings">Ustawienia</button>
+          <button type="button" role="menuitem" data-action="settings" data-icon="settings">Ustawienia</button>
           <button type="button" role="menuitem" data-action="add-account">Dodaj konto…</button>
           <div class="sub-menu">
             <button type="button" role="menuitem" class="has-sub">Zaawansowane</button>
             <div class="menu-items sub" role="menu">
-              <button type="button" role="menuitem" data-action="console">Konsola XML</button>
+              <button type="button" role="menuitem" data-action="console" data-icon="console">Konsola XML</button>
               <hr>
-              <button type="button" role="menuitem" data-action="disco">Przeglądarka usług</button>
-              <button type="button" role="menuitem" data-action="transports">Transporty</button>
+              <button type="button" role="menuitem" data-action="disco" data-icon="services">Przeglądarka usług</button>
+              <button type="button" role="menuitem" data-action="transports" data-icon="transport">Transporty</button>
             </div>
           </div>
           <!-- Polecenia wtyczek wprost w menu (wzór: AQQ 3.0 – wtyczki dodają pozycje do menu Program);
                wtyczki, skórki, emotikony i dźwięki – jedno okno „Dodatki”. -->
           <div id="plugin-commands" hidden></div>
-          <button type="button" role="menuitem" data-action="addons">Dodatki…</button>
+          <button type="button" role="menuitem" data-action="addons" data-icon="addons">Dodatki…</button>
           <button type="button" role="menuitem" data-action="system-look">Wygląd systemowy</button>
-          <button type="button" role="menuitem" data-action="install-addon">Zainstaluj dodatek z pliku…</button>
+          <button type="button" role="menuitem" data-action="install-addon" data-icon="open">Zainstaluj dodatek z pliku…</button>
           <hr>
-          <button type="button" role="menuitem" data-action="disconnect-all">Wyloguj</button>
-          <button type="button" role="menuitem" data-action="quit">Zakończ</button>
+          <button type="button" role="menuitem" data-action="disconnect-all" data-icon="disconnect">Wyloguj</button>
+          <button type="button" role="menuitem" data-action="quit" data-icon="quit">Zakończ</button>
         </div>
       </div>
       <div class="menu">
         <button type="button" class="menu-title" aria-haspopup="true">Kontakty</button>
         <div class="menu-items" role="menu" hidden>
-          <button type="button" role="menuitem" data-action="add-contact" class="bold">Dodaj kontakt…</button>
-          <button type="button" role="menuitem" data-action="message-to">Wyślij wiadomość do…</button>
+          <button type="button" role="menuitem" data-action="add-contact" data-icon="contact-add" class="bold">Dodaj kontakt…</button>
+          <button type="button" role="menuitem" data-action="message-to" data-icon="message">Wyślij wiadomość do…</button>
           <hr>
-          <button type="button" role="menuitem" data-action="archive">Archiwum</button>
+          <button type="button" role="menuitem" data-action="archive" data-icon="history">Archiwum</button>
           <div class="sub-menu">
-            <button type="button" role="menuitem" class="has-sub">Pokoje rozmów</button>
+            <button type="button" role="menuitem" class="has-sub" data-icon="rooms">Pokoje rozmów</button>
             <div class="menu-items sub" role="menu">
-              <button type="button" role="menuitem" data-action="room-join">Dołącz do pokoju…</button>
+              <button type="button" role="menuitem" data-action="room-join" data-icon="rooms">Dołącz do pokoju…</button>
               <button type="button" role="menuitem" data-action="room-create">Utwórz nowy pokój…</button>
               <button type="button" role="menuitem" data-action="room-list">Czaty – lista pokoi</button>
               <hr>
               <div id="favorite-rooms"></div>
-              <button type="button" role="menuitem" data-action="favorites">Ulubione pokoje…</button>
+              <button type="button" role="menuitem" data-action="favorites" data-icon="favorite">Ulubione pokoje…</button>
             </div>
           </div>
           <hr>
           <button type="button" role="menuitem" data-action="sort">Sortowanie…</button>
-          <button type="button" role="menuitem" data-action="seek">Znajdź na liście<span class="key">Ctrl+F</span></button>
+          <button type="button" role="menuitem" data-action="seek" data-icon="search">Znajdź na liście<span class="key">Ctrl+F</span></button>
           <button type="button" role="menuitem" data-action="toggle-offline">Pokaż niedostępnych</button>
           <hr>
-          <button type="button" role="menuitem" data-action="blocked">Lista zablokowanych</button>
+          <button type="button" role="menuitem" data-action="blocked" data-icon="privacy">Lista zablokowanych</button>
           <hr>
           <button type="button" role="menuitem" data-action="add-group">Dodaj grupę…</button>
           <button type="button" role="menuitem" data-action="collapse-all">Zwiń/rozwiń grupy</button>
-          <button type="button" role="menuitem" data-action="refresh">Odśwież</button>
+          <button type="button" role="menuitem" data-action="refresh" data-icon="refresh">Odśwież</button>
           <hr>
-          <button type="button" role="menuitem" data-action="search">Wyszukaj kontakty…</button>
+          <button type="button" role="menuitem" data-action="search" data-icon="search">Wyszukaj kontakty…</button>
           <button type="button" role="menuitem" data-action="impexp">Import i eksport…</button>
         </div>
       </div>
       <div class="menu">
         <button type="button" class="menu-title" aria-haspopup="true">Pomoc</button>
         <div class="menu-items" role="menu" hidden>
-          <button type="button" role="menuitem" data-action="about">O programie</button>
+          <button type="button" role="menuitem" data-action="about" data-icon="about">O programie</button>
         </div>
       </div>
     </nav>
