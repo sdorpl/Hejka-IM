@@ -9,3 +9,5 @@
 # zrzuty (tylko target/screenshots/), wyniki graphify
 /screenshots/
 /graphify-out/
+# kopie robocze agentów Claude Code (git worktree)
+/.claude/worktrees/
