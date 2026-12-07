@@ -404,6 +404,9 @@ pub enum Event {
         node: Option<String>,
         identities: Vec<Identity>,
         features: Vec<String>,
+        /// Dane rozszerzone (XEP-0128): pole formularza → pierwsza wartość, np.
+        /// `muc#roominfo_occupants` (liczba osób w pokoju).
+        extended: Vec<(String, String)>,
     },
     /// Pozycje usługi (XEP-0030).
     DiscoItems {

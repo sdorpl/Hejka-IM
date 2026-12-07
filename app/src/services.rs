@@ -118,6 +118,7 @@ enum ServicePayload {
         node: Option<String>,
         identities: Vec<Identity>,
         features: Vec<String>,
+        extended: Vec<(String, String)>,
     },
     DiscoItems {
         account: u32,
@@ -1133,12 +1134,14 @@ pub fn emit(app: &AppHandle, account: u32, ev: Event) {
             node,
             identities,
             features,
+            extended,
         } => ServicePayload::DiscoInfo {
             account,
             jid,
             node,
             identities,
             features,
+            extended,
         },
         Event::DiscoItems { jid, node, items } => ServicePayload::DiscoItems {
             account,

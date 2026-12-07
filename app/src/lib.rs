@@ -10,6 +10,7 @@ pub mod model;
 pub mod net;
 mod platform;
 mod plugins;
+mod room_list;
 mod rooms;
 mod services;
 pub mod state;
@@ -193,6 +194,11 @@ pub fn run() {
             net::open_blocked,
             rooms::open_room_join,
             rooms::room_join_target,
+            rooms::room_create_target,
+            room_list::room_list_info,
+            room_list::room_filter_set,
+            room_list::chat_servers_get,
+            room_list::chat_servers_save,
             rooms::open_room_create,
             rooms::open_room_config,
             rooms::room_config_target,

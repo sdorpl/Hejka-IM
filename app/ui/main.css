@@ -197,6 +197,62 @@ button { font: inherit; color: inherit; }
   color: var(--hk-accent);
 }
 
+/* Pasek widoków (Kontakty, Czaty) – wzór: pasek widoków pod menu */
+#tabs {
+  display: flex;
+  gap: 4px;
+  height: 42px;
+  padding: 3px 6px;
+  align-items: stretch;
+  background: var(--hk-bg-deep);
+  border-bottom: 1px solid #0e1018;
+}
+#tabs button {
+  width: 42px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  cursor: pointer;
+}
+#tabs button img { width: 30px; height: 30px; opacity: 0.8; }
+#tabs button:hover { border-color: var(--hk-card-border); }
+#tabs button:hover img, #tabs button.active img { opacity: 1; }
+#tabs button.active { border-color: var(--hk-card-border); background: linear-gradient(180deg, var(--hk-group-top), var(--hk-group-bot)); }
+.rv-off { display: none !important; }
+
+/* Widok „Czaty”: pokoje z oznaczeniami i liczbą osób, wczytywanie nad listą, edycja serwerów */
+#rooms-view { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 6px; }
+.rv-top, .rv-bottom { display: flex; gap: 4px; align-items: center; flex: none; }
+.rv-top .button { padding: 2px 8px; }
+#rv-source { flex: 1; min-width: 0; font: inherit; color: var(--hk-fg); background: var(--hk-card);
+  border: 1px solid var(--hk-card-border); padding: 2px 4px; }
+.rv-connect { flex: 1; color: var(--hk-muted); }
+.rv-middle { flex: 1; min-height: 0; position: relative; display: flex; }
+.rv-list { flex: 1; margin: 0; padding: 0; list-style: none; overflow: auto; border: 1px solid var(--hk-card-border);
+  background: var(--hk-card); }
+.rv-list:focus { outline: none; }
+.rv-list li { display: flex; gap: 6px; align-items: baseline; padding: 3px 6px; cursor: default; white-space: nowrap; }
+.rv-list li.picked { background: var(--hk-bg); outline: 1px dotted var(--hk-muted); }
+.rv-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.rv-mark { font-size: 11px; }
+.rv-count { min-width: 2.5em; text-align: right; color: var(--hk-muted); }
+.rv-count::before { content: "👤 "; font-size: 10px; }
+.dim { color: var(--hk-dim); }
+.rv-wait { position: absolute; left: 16px; right: 16px; top: 40%; display: flex; flex-direction: column; gap: 4px;
+  padding: 8px; background: var(--hk-card); border: 1px solid var(--hk-card-border); color: var(--hk-muted); }
+.rv-wait progress { width: 100%; }
+.rv-status { flex: 1; color: var(--hk-dim); }
+dialog.servers-dialog { width: min(393px, calc(100vw - 24px)); }
+.servers-dialog fieldset { border: 0; padding: 0; margin: 0; }
+.servers-list { height: 110px; max-height: none; }
+.servers-list li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.servers-dialog .buttons .left { margin-right: auto; }
+.mobile .rv-list li { min-height: 40px; align-items: center; }
+
 /* Lista */
 #list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 6px 6px; }
 

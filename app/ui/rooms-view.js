@@ -1,0 +1,452 @@
+// Widok „Czaty” okna głównego (wzór: pnMultiChat): pokoje usługi rozmów serwera połączonego konta
+// albo serwera z edycji serwerów rozmów, filtr pokoi, dołączanie i tworzenie. Widok zastępuje kartę
+// konta i listę kontaktów; „Kontakty” na pasku widoków albo „◀” wraca do listy.
+// Odkrywanie: disco#info serwera (sam może być usługą pokoi) → disco#items serwera → disco#info pozycji
+// (usługa pokoi) → disco#items usługi → disco#info pokoi (stały, hasło, liczba osób – XEP-0128).
+// Dane z sieci – tylko textContent. Na podstawie AQQ-RS (app/ui/chats.js, app/ui/chat_editor.js), MIT.
+"use strict";
+
+(() => {
+  const { invoke, listen, $, h, notice, popup } = Hejka;
+
+  const NS_MUC = "http://jabber.org/protocol/muc";
+  /** Najwięcej jednoczesnych zapytań disco#info (serwery ograniczają liczbę zapytań). */
+  const IN_FLIGHT = 10;
+  /** Części okna głównego chowane na czas widoku „Czaty”. */
+  const CONTACT_PARTS = ["#me", "#auth-requests", "#list", "#seek"];
+
+  const view = {
+    info: null, // { sources, filter, own, joined }
+    source: null, // { label, host, account, remote }
+    service: "", // znaleziona usługa pokoi
+    rooms: [], // { jid, name, persistent, password, occupants }
+    picked: null,
+    stage: "", // "service" | "rooms" | ""
+    queue: [], // adresy czekające na disco#info
+    pending: new Set(), // wysłane, bez odpowiedzi
+    total: 0,
+    run: 0, // numer wczytywania
+  };
+  const low = (j) => String(j || "").toLowerCase();
+  const shown = () => !$("#rooms-view").hidden;
+
+  function status(text) { $("#rv-status").textContent = text; }
+
+  // ---------------------------------------------------------------- przełączanie widoku
+
+  function setTab(name) {
+    document.querySelectorAll("#tabs [data-tab]").forEach((b) => {
+      const on = b.dataset.tab === name;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-selected", String(on));
+    });
+  }
+
+  async function show() {
+    if (!shown()) {
+      CONTACT_PARTS.forEach((s) => $(s).classList.add("rv-off"));
+      $("#rooms-view").hidden = false;
+      setTab("rooms");
+    }
+    try {
+      await loadSources(true);
+    } catch (e) {
+      notice(e);
+    }
+    $("#rv-rooms").focus();
+  }
+
+  function hide() {
+    if (!shown()) return;
+    $("#rooms-view").hidden = true;
+    CONTACT_PARTS.forEach((s) => $(s).classList.remove("rv-off"));
+    setTab("contacts");
+    stop();
+    $("#list").focus();
+  }
+
+  // ---------------------------------------------------------------- serwery
+
+  async function loadSources(browseNow) {
+    const prev = view.source ? `${view.source.account}|${view.source.host}|${view.source.label}` : null;
+    view.info = await invoke("room_list_info");
+    const sel = $("#rv-source");
+    sel.replaceChildren(...view.info.sources.map((s, i) => h("option", { value: i, title: s.host }, s.label)));
+    const i = view.info.sources.findIndex((s) => `${s.account}|${s.host}|${s.label}` === prev);
+    if (i >= 0) sel.value = String(i);
+    const online = view.info.sources.length > 0;
+    sel.hidden = !online;
+    $("#rv-connect").hidden = online;
+    if (!online) {
+      stop();
+      view.rooms = [];
+      view.service = "";
+      view.source = null;
+      status("");
+      render();
+      return;
+    }
+    if (browseNow || i < 0) browse();
+  }
+
+  function query(q, jid) {
+    return invoke("service_query", { account: view.source.account, query: q, jid, node: null });
+  }
+
+  /** Wczytanie pokoi wybranego serwera: najpierw usługa pokoi, potem pokoje. */
+  async function browse() {
+    view.source = view.info.sources[Number($("#rv-source").value) || 0];
+    view.run += 1;
+    view.service = "";
+    view.rooms = [];
+    view.picked = null;
+    view.queue = [];
+    view.pending = new Set();
+    view.total = 0;
+    view.stage = "service";
+    status("");
+    render();
+    setWait(0);
+    try {
+      await query("disco_info", view.source.host);
+    } catch (e) {
+      stop();
+      notice(e);
+    }
+  }
+
+  function setWait(pct) {
+    $("#rv-wait").hidden = false;
+    $("#rv-progress").value = pct;
+    $("#rv-join").disabled = true;
+    $("#rv-create").disabled = true;
+  }
+
+  function stop() {
+    view.stage = "";
+    view.queue = [];
+    view.pending = new Set();
+    $("#rv-wait").hidden = true;
+    render();
+  }
+
+  function progress() {
+    if (view.total) setWait(Math.round(((view.total - view.queue.length - view.pending.size) * 100) / view.total));
+  }
+
+  /** Kolejka disco#info – najwyżej IN_FLIGHT naraz. */
+  function pump() {
+    while (view.queue.length && view.pending.size < IN_FLIGHT) {
+      const jid = view.queue.shift();
+      view.pending.add(low(jid));
+      const run = view.run;
+      query("disco_info", jid).catch(() => { if (run === view.run) answered(jid); });
+    }
+  }
+
+  function answered(jid) {
+    view.pending.delete(low(jid));
+    pump();
+    progress();
+    if (view.queue.length || view.pending.size) return;
+    if (view.stage === "service" && !view.service) noService();
+    else if (view.stage === "rooms") stop();
+  }
+
+  function noService() {
+    stop();
+    notice(view.source.remote
+      ? "Wybrany serwer nie ma usługi pokoi rozmów (konferencji)."
+      : "Serwer konta nie ma usługi pokoi rozmów.");
+  }
+
+  function serviceFound(jid) {
+    view.service = jid;
+    view.stage = "rooms";
+    view.queue = [];
+    view.pending = new Set();
+    view.total = 0;
+    query("disco_items", jid).catch((e) => { stop(); notice(e); });
+  }
+
+  /** Usługa pokoi: tożsamość „conference”; na serwerze konta też możliwość MUC (nie bramka). */
+  function isRoomService(p) {
+    const ids = p.identities || [];
+    const f = p.features || [];
+    if (ids.some((i) => i.category === "conference")) return true;
+    return !view.source.remote && f.includes(NS_MUC) && !f.includes("jabber:iq:gateway")
+      && !ids.some((i) => i.category === "gateway");
+  }
+
+  listen("service-event", (p) => {
+    if (!view.stage || !view.source || p.account !== view.source.account || p.node) return;
+    const jid = low(p.jid);
+    if (p.type === "disco_info") {
+      if (view.stage === "service") {
+        if (jid === low(view.source.host) && !view.pending.has(jid)) {
+          // Odpowiedź samego serwera: usługa pokoi albo pytamy o jego usługi.
+          if (isRoomService(p)) return serviceFound(p.jid);
+          query("disco_items", view.source.host).catch((e) => { stop(); notice(e); });
+          return;
+        }
+        if (!view.pending.has(jid)) return;
+        if (!view.service && isRoomService(p)) return serviceFound(p.jid);
+        answered(p.jid);
+        return;
+      }
+      if (!view.pending.has(jid)) return;
+      const r = view.rooms.find((x) => low(x.jid) === jid);
+      if (r) {
+        const f = p.features || [];
+        r.persistent = f.includes("muc_persistent");
+        r.password = f.includes("muc_passwordprotected");
+        const occ = (p.extended || []).find(([k]) => k === "muc#roominfo_occupants");
+        if (occ && occ[1] !== "") r.occupants = Math.max(0, Number(occ[1]) || 0);
+        const id = (p.identities || [])[0];
+        if (id && id.name && !r.name) r.name = id.name;
+        render();
+      }
+      answered(p.jid);
+    } else if (p.type === "disco_items") {
+      if (view.stage === "service" && jid === low(view.source.host)) {
+        view.queue = p.items.filter((i) => !i.node).map((i) => i.jid);
+        view.total = view.queue.length;
+        if (!view.total) return noService();
+        pump();
+      } else if (view.stage === "rooms" && jid === low(view.service)) {
+        view.rooms = p.items.filter((i) => i.jid.includes("@")).map((i) => ({
+          jid: i.jid, name: i.name, persistent: false, password: false, occupants: null,
+        }));
+        view.queue = view.rooms.map((r) => r.jid);
+        view.total = view.queue.length;
+        status(`Pokoi: ${view.rooms.length}`);
+        render();
+        if (!view.total) return stop();
+        pump();
+      }
+    } else if (p.type === "failed" && (p.query === "disco_items" || p.query === "disco_info")) {
+      if (view.stage === "service" && jid === low(view.source.host) && !view.pending.has(jid)) {
+        stop();
+        notice(view.source.remote
+          ? `Nie udało się połączyć z serwerem ${view.source.host}, by pobrać listę pokoi rozmów (${p.reason}).`
+          : `Nie udało się pobrać listy usług serwera (${p.reason}).`);
+      } else if (view.stage === "rooms" && p.query === "disco_items" && jid === low(view.service)) {
+        stop();
+        notice(`Nie udało się pobrać listy pokoi (${p.reason}).`);
+      } else if (view.pending.has(jid)) {
+        answered(p.jid);
+      }
+    }
+  });
+
+  // ---------------------------------------------------------------- lista pokoi
+
+  /** Czytelniejsza nazwa: podkreślenia jako spacje, wielka pierwsza litera. */
+  function normalizeName(n) {
+    const t = n.replace(/_+/g, " ").trim();
+    return t ? t[0].toLocaleUpperCase("pl") + t.slice(1) : t;
+  }
+
+  const roomName = (r) => r.name || r.jid.split("@")[0];
+
+  function visibleRooms() {
+    const f = view.info ? view.info.filter : { all: true };
+    const own = new Set((view.info ? view.info.own : []).map(low));
+    return view.rooms
+      .filter((r) => {
+        if (f.all) return true;
+        if (f.own && !own.has(low(r.jid))) return false;
+        if (f.persistent && !r.persistent) return false;
+        if (f.temporary && r.persistent) return false;
+        if (f.no_empty && !(r.occupants > 0)) return false;
+        return true;
+      })
+      .sort((a, b) => (b.occupants || 0) - (a.occupants || 0) || roomName(a).localeCompare(roomName(b), "pl"));
+  }
+
+  function render() {
+    const f = view.info ? view.info.filter : {};
+    const joined = new Set((view.info ? view.info.joined : []).map(low));
+    const list = visibleRooms();
+    $("#rv-rooms").replaceChildren(...list.map((r) => {
+      const name = f.normalize ? normalizeName(roomName(r)) : roomName(r);
+      return h("li", {
+        class: view.picked === r.jid ? "picked" : null, title: r.jid,
+        onclick: () => pick(r.jid), ondblclick: () => join(r.jid),
+      },
+      h("span", { class: "rv-name" }, name),
+      r.password ? h("span", { class: "rv-mark", title: "Pokój chroniony hasłem" }, "🔒") : null,
+      joined.has(low(r.jid)) ? h("span", { class: "rv-mark dim", title: "Jesteś w tym pokoju" }, "●") : null,
+      h("span", { class: "rv-mark dim", title: r.persistent ? "Pokój stały" : "Pokój tymczasowy" },
+        r.persistent ? "stały" : "tymcz."),
+      h("span", { class: "rv-count", title: "Liczba osób" }, r.occupants == null ? "?" : String(r.occupants)));
+    }));
+    $("#rv-join").disabled = !!view.stage || !list.some((r) => r.jid === view.picked);
+    $("#rv-create").disabled = !!view.stage || !view.service;
+  }
+
+  function pick(jid) {
+    view.picked = jid;
+    render();
+    // Ekran dotykowy: dotknięcie pokoju dołącza do niego (jak dotknięcie kontaktu).
+    if (window.matchMedia("(pointer: coarse)").matches) join(jid);
+  }
+
+  function join(jid) {
+    if (!jid || !view.source) return;
+    invoke("open_room_join", { target: { account: view.source.account, room: jid, password: "" } }).catch(notice);
+  }
+
+  // ---------------------------------------------------------------- ustawienia (filtr)
+
+  async function setFilter(action) {
+    try {
+      view.info.filter = await invoke("room_filter_set", { action });
+      render();
+    } catch (e) {
+      notice(e);
+    }
+  }
+
+  $("#rv-settings").addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    if (!view.info) return;
+    const f = view.info.filter;
+    const r = ev.currentTarget.getBoundingClientRect();
+    popup([
+      { label: "Filtr pokoi", sub: [
+        { label: "Wszystkie pokoje", checked: f.all, action: () => setFilter("all") },
+        null,
+        { label: "Własne", checked: f.own, action: () => setFilter("own") },
+        null,
+        { label: "Stałe", checked: f.persistent, action: () => setFilter("persistent") },
+        { label: "Tymczasowe", checked: f.temporary, action: () => setFilter("temporary") },
+        null,
+        { label: "Nie pokazuj pustych", checked: f.no_empty, action: () => setFilter("no_empty") },
+      ] },
+      { label: "Normalizuj nazwy", checked: f.normalize, action: () => setFilter("normalize") },
+      null,
+      { label: "Edycja serwerów rozmów…", action: openEditor },
+    ], r.left, r.bottom + 2);
+  });
+
+  // ---------------------------------------------------------------- edycja serwerów
+
+  const editor = { servers: [], picked: -1 };
+
+  function renderServers() {
+    $("#servers").replaceChildren(...editor.servers.map((s, i) => h("li", {
+      class: i === editor.picked ? "picked" : null, onclick: () => pickServer(i) },
+    h("b", {}, s.name || "(bez nazwy)"), h("span", { class: "dim" }, ` – ${s.host || "?"}`),
+    h("span", { class: "dim" }, ` (${s.account || "dowolne konto"})`))));
+    $("#server-remove").disabled = editor.picked < 0;
+    $("#server-edit").disabled = editor.picked < 0;
+  }
+
+  function pickServer(i) {
+    editor.picked = i;
+    const s = editor.servers[i] || { name: "", host: "", account: "" };
+    $("#server-name").value = s.name;
+    $("#server-host").value = s.host;
+    $("#server-account").value = s.account;
+    renderServers();
+  }
+
+  async function openEditor() {
+    try {
+      const v = await invoke("chat_servers_get");
+      editor.servers = v.servers.map((s) => ({ ...s }));
+      $("#server-account").replaceChildren(h("option", { value: "" }, "Dowolne konto (domyślnie)"),
+        ...v.accounts.map((a) => h("option", { value: a }, a)));
+      pickServer(editor.servers.length ? 0 : -1);
+      $("#servers-dialog").showModal();
+    } catch (e) {
+      notice(e);
+    }
+  }
+
+  for (const [id, key] of [["#server-name", "name"], ["#server-host", "host"], ["#server-account", "account"]]) {
+    $(id).addEventListener(id === "#server-account" ? "change" : "input", () => {
+      if (editor.picked < 0) return;
+      editor.servers[editor.picked][key] = $(id).value;
+      renderServers();
+    });
+  }
+  $("#server-add").addEventListener("click", () => {
+    editor.servers.push({ name: "Serwer rozmów", host: "", account: "" });
+    pickServer(editor.servers.length - 1);
+    $("#server-host").focus();
+  });
+  $("#server-remove").addEventListener("click", () => {
+    if (editor.picked < 0) return;
+    editor.servers.splice(editor.picked, 1);
+    pickServer(Math.min(editor.picked, editor.servers.length - 1));
+  });
+  $("#servers-cancel").addEventListener("click", () => $("#servers-dialog").close());
+  $("#servers-form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    try {
+      await invoke("chat_servers_save", { servers: editor.servers });
+      $("#servers-dialog").close();
+    } catch (e) {
+      // Błąd: [indeks, komunikat] – zaznaczony zostaje błędny serwer.
+      if (Array.isArray(e)) {
+        if (e[0] < editor.servers.length) pickServer(e[0]);
+        notice(e[1]);
+      } else {
+        notice(e);
+      }
+    }
+  });
+
+  // ---------------------------------------------------------------- przyciski i zdarzenia
+
+  document.querySelectorAll("#tabs [data-tab]").forEach((b) => b.addEventListener("click", () => {
+    if (b.dataset.tab === "rooms") show();
+    else hide();
+  }));
+  $("#rv-back").addEventListener("click", hide);
+  $("#rv-source").addEventListener("change", browse);
+  $("#rv-refresh").addEventListener("click", async () => {
+    try {
+      await loadSources(false);
+      if (view.info.sources.length) browse();
+      else notice("Połącz się z serwerem.");
+    } catch (e) {
+      notice(e);
+    }
+  });
+  $("#rv-join").addEventListener("click", () => join(view.picked));
+  $("#rv-create").addEventListener("click", () => {
+    if (view.service) {
+      invoke("open_room_create", { target: { account: view.source.account, server: view.service } }).catch(notice);
+    }
+  });
+  $("#rv-rooms").addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") join(view.picked);
+    else if (ev.key === "Backspace") hide();
+  });
+  // Faza przechwytywania: Escape zamyka najpierw menu i okno dialogowe, dopiero potem widok.
+  window.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape" && shown() && !document.querySelector("dialog[open], .popup.root, .menu.open")) hide();
+  }, true);
+
+  listen("chat-servers-changed", () => { if (shown()) loadSources(true).catch(notice); });
+  // Połączenie konta zmienia listę serwerów – wczytujemy ponownie tylko przy zmianie tej listy.
+  listen("accounts-changed", async () => {
+    if (!shown() || !view.info) return;
+    try {
+      const info = await invoke("room_list_info");
+      view.info.own = info.own;
+      view.info.joined = info.joined;
+      view.info.filter = info.filter;
+      if (JSON.stringify(info.sources) !== JSON.stringify(view.info.sources)) await loadSources(false);
+      else render();
+    } catch (e) {
+      notice(e);
+    }
+  });
+
+  /** Dla main.js: menu „Czaty”, systemowe Wstecz. */
+  window.HejkaRooms = { show, hide, shown };
+})();

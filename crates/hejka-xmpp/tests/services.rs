@@ -334,3 +334,58 @@ async fn bad_address_is_reported() {
     })
     .await;
 }
+
+#[tokio::test]
+async fn room_service_lists_rooms_with_room_info() {
+    let server = server().await;
+    server.add_room("ogolny", "Ogólny");
+    let (jan, mut rx) = login(&server, "jan", "tajne").await;
+
+    query(&jan, Query::DiscoInfo, "muc.hejka.test");
+    let ev = wait_for(
+        &mut rx,
+        "usługa pokoi",
+        |e| matches!(e, Event::DiscoInfo { jid, .. } if jid == "muc.hejka.test"),
+    )
+    .await;
+    let Event::DiscoInfo {
+        identities,
+        features,
+        ..
+    } = ev
+    else {
+        unreachable!()
+    };
+    assert_eq!(identities[0].category, "conference");
+    assert!(
+        features
+            .iter()
+            .any(|f| f == "http://jabber.org/protocol/muc")
+    );
+
+    query(&jan, Query::DiscoItems, "muc.hejka.test");
+    let ev = wait_for(&mut rx, "pokoje", |e| matches!(e, Event::DiscoItems { .. })).await;
+    let Event::DiscoItems { items, .. } = ev else {
+        unreachable!()
+    };
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].jid, "ogolny@muc.hejka.test");
+    assert_eq!(items[0].name, "Ogólny");
+
+    query(&jan, Query::DiscoInfo, "ogolny@muc.hejka.test");
+    let ev = wait_for(
+        &mut rx,
+        "dane pokoju",
+        |e| matches!(e, Event::DiscoInfo { jid, .. } if jid == "ogolny@muc.hejka.test"),
+    )
+    .await;
+    let Event::DiscoInfo {
+        features, extended, ..
+    } = ev
+    else {
+        unreachable!()
+    };
+    assert!(features.iter().any(|f| f == "muc_persistent"));
+    assert!(features.iter().any(|f| f == "muc_unsecured"));
+    assert!(extended.contains(&("muc#roominfo_occupants".into(), "0".into())));
+}

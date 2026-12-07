@@ -1,13 +1,14 @@
 //! Usługa pokoi rozmów serwera testowego (`muc.<domena>`, XEP-0045 w zakresie potrzebnym
 //! klientowi): wejście (z hasłem, zakazem, zajętym pseudonimem), nowy pokój zablokowany do
 //! konfiguracji, wyjście, zmiana pseudonimu, wiadomości z historią, temat, wiadomości prywatne,
-//! zaproszenia, formularz konfiguracji, przynależności i zniszczenie pokoju.
+//! zaproszenia, formularz konfiguracji, przynależności i zniszczenie pokoju; odkrywanie usługi
+//! i pokoi (XEP-0030, dane pokoju XEP-0128: stały, z hasłem, liczba osób).
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
 
 use tokio_xmpp::jid::{BareJid, FullJid, Jid};
 use tokio_xmpp::minidom::Element;
-use tokio_xmpp::minidom::rxml::xml_ncname;
+use tokio_xmpp::minidom::rxml::{self, xml_ncname};
 use tokio_xmpp::parsers::data_forms::{DataForm, DataFormType, Field, FieldType};
 use tokio_xmpp::parsers::iq::Iq;
 use tokio_xmpp::parsers::message::{Lang, Message, MessageType};
@@ -21,6 +22,8 @@ use super::Shared;
 const NS_USER: &str = "http://jabber.org/protocol/muc#user";
 const NS_OWNER: &str = "http://jabber.org/protocol/muc#owner";
 const NS_ADMIN: &str = "http://jabber.org/protocol/muc#admin";
+const NS_DISCO_INFO: &str = "http://jabber.org/protocol/disco#info";
+const NS_DISCO_ITEMS: &str = "http://jabber.org/protocol/disco#items";
 const HISTORY: usize = 50;
 
 struct Occupant {
@@ -32,6 +35,8 @@ struct Occupant {
 pub(super) struct Room {
     /// Pokój czeka na konfigurację właściciela (nikt inny nie wejdzie).
     locked: bool,
+    /// Pokój stały (z `add_room`); utworzony przez klienta – tymczasowy.
+    persistent: bool,
     subject: String,
     subject_by: String,
     password: Option<String>,
@@ -64,6 +69,7 @@ pub(super) fn add_room(st: &mut Shared, node: &str, name: &str) {
         jid,
         Room {
             name: name.to_owned(),
+            persistent: true,
             ..Default::default()
         },
     );
@@ -478,7 +484,7 @@ fn config_form(room: &Room) -> DataForm {
                 "muc#roomconfig_persistentroom",
                 FieldType::Boolean,
                 "Pokój stały",
-                "0".into(),
+                if room.persistent { "1" } else { "0" }.into(),
             ),
             field(
                 "muc#roomconfig_passwordprotectedroom",
@@ -519,6 +525,92 @@ fn refuse(st: &Shared, me: &FullJid, room_jid: &BareJid, id: String, c: DefinedC
     send(st, me, iq.into());
 }
 
+fn disco_el(name: &str, attrs: &[(&str, &str)]) -> Element {
+    let mut e = Element::builder(name, NS_DISCO_INFO).build();
+    for (k, v) in attrs {
+        if let Ok(k) = rxml::NcName::try_from(*k) {
+            e.set_attr(rxml::Namespace::NONE, k, (*v).to_owned());
+        }
+    }
+    e
+}
+
+/// Odkrywanie usługi pokoi (`muc.<domena>`: tożsamość, lista otwartych pokoi) i pokoju
+/// (nazwa, stały/tymczasowy, hasło, liczba osób); `None` – nie zapytanie disco albo brak pokoju.
+fn disco(st: &Shared, jid: &BareJid, payload: &Element) -> Option<Element> {
+    let info = payload.is("query", NS_DISCO_INFO);
+    if !info && !payload.is("query", NS_DISCO_ITEMS) || payload.attr("node").is_some() {
+        return None;
+    }
+    if jid.node().is_none() {
+        if info {
+            let q = Element::builder("query", NS_DISCO_INFO)
+                .append(disco_el(
+                    "identity",
+                    &[
+                        ("category", "conference"),
+                        ("type", "text"),
+                        ("name", "Pokoje rozmów"),
+                    ],
+                ))
+                .append(disco_el("feature", &[("var", ns::MUC)]))
+                .append(disco_el("feature", &[("var", NS_DISCO_INFO)]))
+                .append(disco_el("feature", &[("var", NS_DISCO_ITEMS)]))
+                .build();
+            return Some(q);
+        }
+        let mut q = Element::builder("query", NS_DISCO_ITEMS).build();
+        for (room_jid, room) in st.rooms.iter().filter(|(_, r)| !r.locked) {
+            q.append_child(
+                Element::builder("item", NS_DISCO_ITEMS)
+                    .attr(xml_ncname!("jid").into(), room_jid.to_string())
+                    .attr(xml_ncname!("name").into(), room.name.clone())
+                    .build(),
+            );
+        }
+        return Some(q);
+    }
+    let room = st.rooms.get(jid).filter(|r| !r.locked)?;
+    if !info {
+        return Some(Element::builder("query", NS_DISCO_ITEMS).build());
+    }
+    let mut q = Element::builder("query", NS_DISCO_INFO)
+        .append(disco_el(
+            "identity",
+            &[
+                ("category", "conference"),
+                ("type", "text"),
+                ("name", &room.name),
+            ],
+        ))
+        .append(disco_el("feature", &[("var", ns::MUC)]))
+        .build();
+    for f in [
+        if room.persistent {
+            "muc_persistent"
+        } else {
+            "muc_temporary"
+        },
+        if room.password.is_some() {
+            "muc_passwordprotected"
+        } else {
+            "muc_unsecured"
+        },
+    ] {
+        q.append_child(disco_el("feature", &[("var", f)]));
+    }
+    let form = DataForm::new(
+        DataFormType::Result_,
+        "http://jabber.org/protocol/muc#roominfo",
+        vec![
+            Field::new("muc#roominfo_occupants", FieldType::TextSingle)
+                .with_value(&room.occupants.len().to_string()),
+        ],
+    );
+    q.append_child(form.into());
+    Some(q)
+}
+
 pub(super) fn iq(st: &mut Shared, me: &FullJid, iq: Iq) {
     let (set, to, id, payload) = match iq {
         Iq::Get {
@@ -536,6 +628,9 @@ pub(super) fn iq(st: &mut Shared, me: &FullJid, iq: Iq) {
         _ => return,
     };
     let room_jid = to.to_bare();
+    if !set && let Some(answer) = disco(st, &room_jid, &payload) {
+        return reply(st, me, &room_jid, id, Some(answer));
+    }
     let Some(room) = st.rooms.get_mut(&room_jid) else {
         return refuse(st, me, &room_jid, id, DefinedCondition::ItemNotFound);
     };
@@ -593,6 +688,9 @@ pub(super) fn iq(st: &mut Shared, me: &FullJid, iq: Iq) {
                 let v = f.values.first().cloned().unwrap_or_default();
                 match f.var.as_deref() {
                     Some("muc#roomconfig_roomname") => room.name = v,
+                    Some("muc#roomconfig_persistentroom") => {
+                        room.persistent = matches!(v.as_str(), "1" | "true")
+                    }
                     Some("muc#roomconfig_roomsecret") => {
                         room.password = (!v.is_empty()).then_some(v)
                     }

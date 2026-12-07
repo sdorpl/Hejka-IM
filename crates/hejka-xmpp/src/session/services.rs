@@ -30,6 +30,8 @@ pub const MAX_ITEMS: usize = 1000;
 pub const MAX_FEATURES: usize = 500;
 pub const MAX_ROWS: usize = 500;
 pub const MAX_COLUMNS: usize = 30;
+/// Najwięcej pól danych rozszerzonych `disco#info` (XEP-0128).
+pub const MAX_EXTENDED: usize = 100;
 const MAX_TEXT: usize = 1024;
 
 /// Pola formularza bez `jabber:x:data` (starsze wyszukiwanie i rejestracja) – nazwy dla okna.
@@ -55,6 +57,25 @@ const LEGACY_FIELDS: &[(&str, &str)] = &[
 
 fn text(s: &str) -> String {
     clean_text(s, MAX_TEXT)
+}
+
+/// Dane rozszerzone `disco#info` (XEP-0128): pola formularzy wyników jako (pole, pierwsza
+/// wartość), bez pustych nazw, najwyżej [`MAX_EXTENDED`].
+fn extended_info(q: &Element) -> Vec<(String, String)> {
+    q.children()
+        .filter(|x| x.is("x", NS_DATA) && x.attr("type") == Some("result"))
+        .flat_map(|x| x.children().filter(|f| f.name() == "field"))
+        .filter_map(|f| {
+            let var = text(f.attr("var")?);
+            let value = f
+                .children()
+                .find(|v| v.name() == "value")
+                .map(|v| text(&v.text()))
+                .unwrap_or_default();
+            (!var.is_empty()).then_some((var, value))
+        })
+        .take(MAX_EXTENDED)
+        .collect()
 }
 
 /// Opis błędu IQ dla użytkownika.
@@ -350,6 +371,7 @@ impl Session {
                             .filter(|f| !f.is_empty())
                             .take(MAX_FEATURES)
                             .collect(),
+                        extended: extended_info(&q),
                     },
                     Query::DiscoItems => Event::DiscoItems {
                         jid: jid_s,

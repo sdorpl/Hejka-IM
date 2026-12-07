@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="main.css">
   <script src="common.js" defer></script>
   <script src="main.js" defer></script>
+  <script src="rooms-view.js" defer></script>
   <script src="plugins.js" defer></script>
 </head>
 <body>
@@ -55,6 +56,7 @@
             <div class="menu-items sub" role="menu">
               <button type="button" role="menuitem" data-action="room-join">Dołącz do pokoju…</button>
               <button type="button" role="menuitem" data-action="room-create">Utwórz nowy pokój…</button>
+              <button type="button" role="menuitem" data-action="room-list">Czaty – lista pokoi</button>
               <hr>
               <div id="favorite-rooms"></div>
               <button type="button" role="menuitem" data-action="favorites">Ulubione pokoje…</button>
@@ -81,6 +83,14 @@
           <button type="button" role="menuitem" data-action="about">O programie</button>
         </div>
       </div>
+    </nav>
+
+    <!-- Widoki okna głównego (wzór: pasek widoków pod menu – kontakty, czaty). -->
+    <nav id="tabs" role="tablist" aria-label="Widok">
+      <button type="button" role="tab" data-tab="contacts" class="active" aria-selected="true" title="Kontakty"
+              aria-label="Kontakty"><img src="img/view-contacts.svg" alt=""></button>
+      <button type="button" role="tab" data-tab="rooms" aria-selected="false" title="Czaty – pokoje rozmów"
+              aria-label="Czaty"><img src="img/view-rooms.svg" alt=""></button>
     </nav>
 
     <section id="me" class="card">
@@ -115,7 +125,53 @@
     <input id="seek-input" type="text" maxlength="255" placeholder="Znajdź kontakt" autocomplete="off">
   </div>
 
+  <!-- Widok „Czaty” (wzór pnMultiChat): Wstecz, ustawienia, serwer | pokoje | Dołącz, Utwórz, Odśwież. -->
+  <section id="rooms-view" hidden>
+    <div class="rv-top">
+      <button type="button" class="button" id="rv-back" title="Wstecz – lista kontaktów">◀</button>
+      <button type="button" class="button" id="rv-settings" title="Ustawienia listy pokoi">⚙ ▾</button>
+      <select id="rv-source" title="Pokoje rozmów na:" aria-label="Pokoje rozmów na"></select>
+      <span id="rv-connect" class="rv-connect" hidden>Połącz się z serwerem Jabber</span>
+    </div>
+    <div class="rv-middle">
+      <ul id="rv-rooms" class="rv-list" tabindex="0"></ul>
+      <div id="rv-wait" class="rv-wait" hidden>
+        <div>Wczytywanie pokoi rozmów…</div>
+        <progress id="rv-progress" max="100" value="0"></progress>
+      </div>
+    </div>
+    <div class="rv-bottom">
+      <span id="rv-status" class="rv-status"></span>
+      <button type="button" class="button" id="rv-join" disabled>Dołącz</button>
+      <button type="button" class="button" id="rv-create" disabled>Utwórz</button>
+      <button type="button" class="button" id="rv-refresh">Odśwież</button>
+    </div>
+  </section>
+
   <footer id="statusbar"></footer>
+
+  <!-- Edycja serwerów rozmów (wzór frmChatEditor, 393×431). -->
+  <dialog id="servers-dialog" class="servers-dialog">
+    <form id="servers-form" method="dialog" novalidate>
+      <h1>Edycja serwerów rozmów</h1>
+      <p class="text">Serwer każdego połączonego konta jest na liście zawsze. Tutaj dodasz inne serwery, na których
+        chcesz przeglądać pokoje rozmów.</p>
+      <ul id="servers" class="pick-list servers-list"></ul>
+      <fieldset id="server-edit" disabled>
+        <label>Nazwa wyświetlana:<input type="text" id="server-name" maxlength="64"
+          placeholder="np. Serwer znajomego" autocomplete="off"></label>
+        <label>Serwer (host):<input type="text" id="server-host" maxlength="255"
+          placeholder="np. jabber.example.org" autocomplete="off"></label>
+        <label>Preferowane konto:<select id="server-account"></select></label>
+      </fieldset>
+      <div class="buttons">
+        <button type="button" class="button left" id="server-add">Dodaj</button>
+        <button type="button" class="button" id="server-remove" disabled>Usuń</button>
+        <button type="submit" class="button" value="ok">OK</button>
+        <button type="button" class="button" id="servers-cancel">Anuluj</button>
+      </div>
+    </form>
+  </dialog>
 
   <section id="views" hidden>
     <header id="view-bar">

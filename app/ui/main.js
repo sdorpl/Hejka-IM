@@ -854,6 +854,7 @@ const actions = {
   transports: () => invoke("open_service", { window: "register", target: null }).catch(err),
   search: () => invoke("open_service", { window: "search", target: null }).catch(err),
   favorites: () => invoke("open_service", { window: "favorites", target: null }).catch(err),
+  "room-list": () => window.HejkaRooms.show(),
   addons: () => invoke("open_addons", { kind: null }).catch(err),
   plugins: () => invoke("open_addons", { kind: "plugin" }).catch(err),
   "install-addon": () => Hejka.pickPackage(),
@@ -1058,6 +1059,7 @@ window.__hejkaBack = () => {
     return true;
   }
   if (Hejka.back()) return true;
+  if (window.HejkaRooms && window.HejkaRooms.shown()) { window.HejkaRooms.hide(); return true; }
   if (!$("#seek").hidden) { closeSeek(); return true; }
   return false;
 };

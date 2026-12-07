@@ -265,6 +265,36 @@ xwininfo -root -tree | grep -q '"Konfiguracja pokoju' && fail "konfiguracja poko
 wait_window "Pokój kawiarnia"
 shot 24-nowy-pokoj-otwarty
 
+echo "Czaty – lista pokoi"
+locate "Pokój kawiarnia"
+click 200 260                    # pole wpisywania okna rozmów
+$X key ctrl+w                    # wyjście z pokoju (okno rozmów zasłania listę kontaktów)
+sleep 1
+wait_window "Hejka IM"
+click 73 48                      # „Czaty” – druga ikona na pasku widoków
+click 288 78                     # zamknięcie dwóch komunikatów z poprzednich kroków (wizytówka, konfiguracja)
+click 288 78
+sleep 2                          # odkrywanie usługi pokoi i danych pokoi
+shot 24a-czaty
+click 55 86                      # „⚙ ▾” – ustawienia listy pokoi
+$X move $((WX + 60)) $((WY + 112)) # „Filtr pokoi” – podmenu otwiera się po najechaniu
+sleep 0.5
+shot 24b-czaty-filtr
+$X key Escape
+sleep 0.5
+click 55 86
+click 80 169                     # „Edycja serwerów rozmów…”
+shot 24c-serwery-rozmow
+click 50 502                     # „Dodaj” – fokus w polu „Serwer (host)”
+$X type "muc.hejka.test"
+shot 24d-serwer-dodany
+$X key Return                    # OK – zapis listy
+sleep 1
+grep -q '"host": "muc.hejka.test"' "$HEJKA_DATA_DIR/settings.json" || fail "serwer rozmów nie zapisany"
+click 18 86                      # „◀” – powrót do listy kontaktów
+sleep 0.5
+shot 24e-powrot-do-kontaktow
+
 echo "Dodatki: instalacja paczek .hjk z wiersza poleceń"
 python3 -I "$root/tools/pack-addon.py" "$root/docs/przyklady/emotki-kropki" "$out/emotki-kropki.hjk" >/dev/null
 python3 -I "$root/tools/pack-addon.py" "$root/docs/przyklady/nocny-granat" "$out/nocny-granat.hjk" >/dev/null
@@ -374,10 +404,10 @@ python3 -I "$root/tools/xmpp-peer.py" "$port" ola ola hejka.test --message jan@h
 peer_pid=$!
 sleep 3
 wait_window "Hejka IM"
-$X move $((WX + 120)) $((WY + 124))   # najechanie na kontakt „ola” (pierwszy w grupie)
+$X move $((WX + 120)) $((WY + 166))   # najechanie na kontakt „ola” (pierwszy w grupie)
 sleep 2
 shot 38-podpowiedz
-$X rclick $((WX + 80)) $((WY + 124))
+$X rclick $((WX + 80)) $((WY + 166))
 sleep 0.5
 shot 39-menu-kontaktu
 $X move $((WX + 113)) $((WY + 306))   # „Więcej” – podmenu otwiera najechanie
@@ -461,7 +491,7 @@ sleep 1
 
 echo "Zapamiętane opisy"
 wait_window "Hejka IM"
-click 100 62                     # opis pod nazwą – „Zmień opis”
+click 100 104                    # opis pod nazwą – „Zmień opis”
 sleep 0.5
 $X key Tab                       # z listy zapamiętanych do pola opisu
 $X type "Na obiedzie"
@@ -470,7 +500,7 @@ $X key Tab
 $X key Return                    # „OK”
 sleep 1
 grep -q '"Na obiedzie"' "$HEJKA_DATA_DIR/settings.json" || fail "opis nie trafił na listę zapamiętanych"
-click 100 62
+click 100 104
 sleep 0.5
 shot 48-zapamietane-opisy
 $X key Escape
@@ -510,10 +540,10 @@ python3 -I "$root/tools/xmpp-peer.py" "$port" jan jan hejka.test --resource Tele
 peer_pid=$!
 sleep 3
 shot 54-zasoby
-click 100 78                     # „Zasoby: 1 połączenie”
+click 100 120                    # „Zasoby: 1 połączenie”
 sleep 0.5
 shot 55-menu-zasobow
-click 100 124                    # „Telefon – Połączony (W drodze)”
+click 100 166                    # „Telefon – Połączony (W drodze)”
 wait_window "Telefon (moje"
 sleep 7                          # wiadomość z drugiego połączenia
 shot 56-rozmowa-z-zasobem
@@ -583,8 +613,8 @@ sleep 3
 locate "Powiadomienie" || fail "brak dymka od wtyczki"
 shot 65-dymek-wtyczki
 wait_window "Hejka IM"
-click 25 55                      # menu stanów karty „Ja”
-click 60 158                     # „Nieobecny”
+click 25 97                      # menu stanów karty „Ja”
+click 60 200                     # „Nieobecny”
 sleep 1
 python3 -I "$root/tools/xmpp-peer.py" "$port" ola ola hejka.test --message jan@hejka.test "Hej, jesteś?" 3 --stay 12 \
     >"$out/peer-plugin.log" 2>&1 &
@@ -602,9 +632,9 @@ $X key ctrl+w
 sleep 1
 wait "$peer_pid" 2>/dev/null || true
 wait_window "Hejka IM"
-$X move $((WX + 120)) $((WY + 136))
+$X move $((WX + 120)) $((WY + 178))
 sleep 2
-$X rclick $((WX + 80)) $((WY + 136))   # menu kontaktu – pozycja wtyczki na końcu
+$X rclick $((WX + 80)) $((WY + 178))   # menu kontaktu – pozycja wtyczki na końcu
 sleep 0.5
 shot 68-menu-kontaktu-wtyczka
 $X key Escape

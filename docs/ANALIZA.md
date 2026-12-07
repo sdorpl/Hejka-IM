@@ -396,9 +396,30 @@ użytkownika 2026-12-07 – wtyczki JS w Web Workerze teraz, WASM później. SDK
   – wersja: komunikat, aktywność: pytanie do adresu bez zasobu (serwer podaje czas od rozłączenia). Wynik w pasku
   komunikatów listy. Program sam odpowiada na `jabber:iq:version` („Hejka IM”, wersja, system),
   `jabber:iq:last` (0 – połączony) i `disco#info` (tożsamość `client/pc`, na Androidzie `client/phone`).
-- Ulubione pokoje (zamiast widoku „Czaty” i edytora serwerów rozmów): okno „Ulubione pokoje rozmów” (393×431 jak
-  edytor), lista w Kontakty → Pokoje rozmów, „Dodaj do ulubionych…” w menu pokoju, „Wchodź do pokoju po
-  połączeniu”. Przeglądanie pokoi serwerów rozmów robi przeglądarka usług.
+- Ulubione pokoje: okno „Ulubione pokoje rozmów” (393×431 jak edytor serwerów), lista w Kontakty → Pokoje rozmów,
+  „Dodaj do ulubionych…” w menu pokoju, „Wchodź do pokoju po połączeniu”.
+- Lista pokoi rozmów (wzór: widok „Czaty” okna głównego `pnMultiChat` i „Edycja serwerów czatowych” `frmChatEditor`):
+  widok okna głównego. Pod menu pasek widoków z ikonami (własne grafiki SVG `app/ui/img/view-*.svg`: osoba –
+  Kontakty, grupa osób – Czaty; nazwa w podpowiedzi); „Czaty” (też Kontakty → Pokoje rozmów → „Czaty – lista pokoi”) zastępuje kartę konta i listę kontaktów,
+  powrót: „Kontakty”, „◀”, Escape, Backspace na liście, systemowe Wstecz na Androidzie. U góry „◀”, „⚙ ▾”
+  (ustawienia) i serwer („Pokoje rozmów na:”; bez połączenia „Połącz się z serwerem Jabber”), w środku pokoje (nazwa – pusta: część adresu przed
+  `@`; 🔒 – hasło, ● – jesteśmy w pokoju, „stały”/„tymcz.”, liczba osób), w czasie wczytywania „Wczytywanie pokoi
+  rozmów…” z paskiem postępu, na dole Dołącz (też dwuklik, Enter, na ekranie dotykowym dotknięcie), Utwórz (okno
+  tworzenia z kontem i serwerem pokoi), Odśwież. Serwery: każde połączone konto (usługa z MUC, bez bramek), potem
+  serwery z edycji – przez preferowane konto, gdy połączone, inaczej przez pierwsze połączone; dla nich usługą jest
+  pozycja z tożsamością `conference` (albo sam serwer, gdy to usługa pokoi). Dane pokoju z `disco#info`:
+  `muc_persistent`, `muc_passwordprotected`, `muc#roominfo_occupants` (XEP-0128); zapytań najwyżej 10 naraz.
+  Menu ustawień: Filtr pokoi (Wszystkie pokoje | Własne | Stałe, Tymczasowe | Nie pokazuj pustych), Normalizuj nazwy
+  | Edycja serwerów rozmów…; „Wszystkie” zdejmuje resztę, „Stałe” i „Tymczasowe” wykluczają się, bez żadnego
+  warunku wracają „Wszystkie”; filtr w ustawieniach (`room_list.filter`). Edycja serwerów – okno dialogowe w oknie
+  głównym (lista, Nazwa wyświetlana, Serwer (host), Preferowane konto: „Dowolne konto (domyślnie)” albo konto; Dodaj,
+  Usuń, OK, Anuluj); zmiana pola od razu zmienia zaznaczony serwer, OK z pustą nazwą albo serwerem zaznacza ten
+  wpis: „Uzupełnij brakujące pola lub usuń zaznaczony serwer z listy.”; lista w `room_list.servers` (do 100).
+  Przybliżenia jak w AQQ-RS: „Własne” – pokoje, w których mamy przynależność właściciela albo administratora (z pokoi,
+  do których weszliśmy); kolejność – liczba osób malejąco, potem nazwa; „Normalizuj nazwy” – wielka pierwsza litera
+  i podkreślenia jako spacje. Domyślna lista serwerów – „jix.im (domyślny)” (jak we wzorze jeden serwer publiczny;
+  bez zapisanej listy w ustawieniach, zapisana pusta zostaje pusta). Bez pozycji „Pomoc”. Serwer testowy odpowiada na disco usługi pokoi
+  (`muc.<domena>`: pokoje bez blokady konfiguracji) i pokoju (stały/tymczasowy, hasło, liczba osób).
 - Oznaczenia kontaktów (menu kontaktu → Więcej): VIP (pogrubiony, na górze grupy), „Zawsze widoczny” (także przy
   ukrywaniu niedostępnych), „Daj mi znać, gdy będzie dostępny” (⏰ przy nazwie, jednorazowy dymek). Zapis
   w ustawieniach według adresu (małe litery), wspólny dla kont.

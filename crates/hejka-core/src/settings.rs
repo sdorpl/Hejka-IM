@@ -25,6 +25,9 @@ pub const MAX_RECENT_STATUSES: usize = 20;
 pub const MAX_TRUSTED_CERTS: usize = 100;
 pub const MAX_MARKED: usize = 1000;
 pub const MAX_FAVORITE_ROOMS: usize = 100;
+/// Najwięcej serwerów rozmów listy pokoi i najdłuższa nazwa serwera (znaki).
+pub const MAX_CHAT_SERVERS: usize = 100;
+pub const MAX_CHAT_SERVER_NAME: usize = 64;
 /// Najdłuższy czas wyświetlania dymka (sekundy).
 pub const MAX_POPUP_SECONDS: u32 = 60;
 
@@ -57,6 +60,8 @@ pub struct Settings {
     pub marks: ContactMarks,
     /// Ulubione pokoje rozmów (widok „Czaty”).
     pub favorite_rooms: Vec<FavoriteRoom>,
+    /// Lista pokoi rozmów: serwery spoza kont i filtr.
+    pub room_list: RoomListSettings,
     /// Zamknięcie okna listy chowa je do zasobnika (domyślnie nie: nie każdy pulpit pokazuje ikony).
     pub hide_on_close: bool,
     pub main_window: WindowGeometry,
@@ -205,6 +210,132 @@ impl FavoriteRoom {
     }
 }
 
+/// Serwer rozmów spoza kont (okno „Edycja serwerów rozmów”, wzór `frmChatEditor`).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ChatServer {
+    /// Nazwa na liście serwerów.
+    pub name: String,
+    /// Serwer (domena), na którym szukamy usługi pokoi.
+    pub host: String,
+    /// Preferowane konto (adres bez zasobu, małe litery); puste – dowolne połączone.
+    pub account: String,
+}
+
+impl ChatServer {
+    /// Domyślna lista serwerów (wzór też miał jeden publiczny serwer rozmów na start): jix.im.
+    pub fn defaults() -> Vec<Self> {
+        vec![Self {
+            name: "jix.im (domyślny)".into(),
+            host: "jix.im".into(),
+            account: String::new(),
+        }]
+    }
+
+    /// Oczyszczony wpis albo `None`, gdy nazwa jest pusta albo serwer lub konto są błędne.
+    pub fn clean(mut self) -> Option<Self> {
+        self.name = clean_text(&self.name, MAX_CHAT_SERVER_NAME);
+        self.host = crate::jid::normalize_domain(self.host.trim()).ok()?;
+        self.account = match self.account.trim() {
+            "" => String::new(),
+            a => crate::jid::normalize_bare(a).ok()?.to_lowercase(),
+        };
+        (!self.name.is_empty()).then_some(self)
+    }
+}
+
+/// Filtr listy pokoi (menu ustawień listy): „Wszystkie” albo połączenie pozostałych warunków;
+/// „Stałe” i „Tymczasowe” wykluczają się. `normalize` – czytelniejsze nazwy pokoi.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RoomFilter {
+    pub all: bool,
+    /// Pokoje, których jesteśmy właścicielem albo administratorem.
+    pub own: bool,
+    pub persistent: bool,
+    pub temporary: bool,
+    pub no_empty: bool,
+    pub normalize: bool,
+}
+
+impl Default for RoomFilter {
+    fn default() -> Self {
+        Self {
+            all: true,
+            own: false,
+            persistent: false,
+            temporary: false,
+            no_empty: false,
+            normalize: false,
+        }
+    }
+}
+
+impl RoomFilter {
+    /// Pozycja menu filtra: `all` zdejmuje pozostałe warunki, `persistent`/`temporary`
+    /// wykluczają się, pozostałe się przełączają; bez żadnego warunku – wszystkie pokoje.
+    pub fn apply(&mut self, action: &str) -> Result<(), String> {
+        match action {
+            "all" => {
+                *self = Self {
+                    normalize: self.normalize,
+                    ..Self::default()
+                }
+            }
+            "own" => self.own = !self.own,
+            "no_empty" => self.no_empty = !self.no_empty,
+            "persistent" => {
+                self.persistent = !self.persistent;
+                self.temporary = false;
+            }
+            "temporary" => {
+                self.temporary = !self.temporary;
+                self.persistent = false;
+            }
+            "normalize" => self.normalize = !self.normalize,
+            _ => return Err("Nieznany filtr pokoi".into()),
+        }
+        if action != "all" && action != "normalize" {
+            self.all = false;
+        }
+        self.sanitize();
+        Ok(())
+    }
+
+    fn sanitize(&mut self) {
+        if self.persistent && self.temporary {
+            self.temporary = false;
+        }
+        if self.all {
+            *self = Self {
+                normalize: self.normalize,
+                ..Self::default()
+            };
+        }
+        if !(self.own || self.persistent || self.temporary || self.no_empty) {
+            self.all = true;
+        }
+    }
+}
+
+/// Lista pokoi rozmów.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RoomListSettings {
+    /// Serwery spoza kont; bez zapisanej listy – [`ChatServer::defaults`] (zapisana pusta zostaje pusta).
+    pub servers: Vec<ChatServer>,
+    pub filter: RoomFilter,
+}
+
+impl Default for RoomListSettings {
+    fn default() -> Self {
+        Self {
+            servers: ChatServer::defaults(),
+            filter: RoomFilter::default(),
+        }
+    }
+}
+
 /// Emotikony (strona „Emotikony”).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -337,6 +468,7 @@ impl Default for Settings {
             notify: NotifySettings::default(),
             marks: ContactMarks::default(),
             favorite_rooms: Vec::new(),
+            room_list: RoomListSettings::default(),
             hide_on_close: false,
             main_window: WindowGeometry::default(),
         }
@@ -440,6 +572,19 @@ impl Settings {
             }
         }
         self.favorite_rooms = rooms;
+        let mut servers: Vec<ChatServer> = Vec::new();
+        for c in self
+            .room_list
+            .servers
+            .drain(..)
+            .filter_map(ChatServer::clean)
+        {
+            if servers.len() < MAX_CHAT_SERVERS {
+                servers.push(c);
+            }
+        }
+        self.room_list.servers = servers;
+        self.room_list.filter.sanitize();
         // Każdy klucz sortowania najwyżej raz.
         let mut keys = Vec::new();
         for k in self.sort.drain(..) {
@@ -546,6 +691,51 @@ mod tests {
         let s: Settings = serde_json::from_str(r#"{"show_offline":false,"cos_nowego":1}"#).unwrap();
         assert!(!s.show_offline);
         assert_eq!(s.skin, "standard");
+    }
+
+    #[test]
+    fn room_filter_and_chat_servers() {
+        let mut f = RoomFilter::default();
+        f.apply("persistent").unwrap();
+        assert!(!f.all && f.persistent);
+        f.apply("temporary").unwrap();
+        assert!(f.temporary && !f.persistent);
+        f.apply("temporary").unwrap();
+        assert!(f.all, "bez warunku – wszystkie pokoje");
+        f.apply("no_empty").unwrap();
+        f.apply("normalize").unwrap();
+        assert!(!f.all && f.no_empty && f.normalize);
+        f.apply("all").unwrap();
+        assert!(f.all && !f.no_empty && f.normalize);
+        assert!(f.apply("cokolwiek").is_err());
+
+        let mut s: Settings = serde_json::from_str(
+            r#"{"room_list":{"servers":[
+                {"name":"Znajomy","host":"Konf.Example.ORG"},
+                {"name":"","host":"a.pl"},
+                {"name":"Zły","host":"a b.pl"},
+                {"name":"Konto","host":"b.pl","account":"Ja@B.pl"},
+                {"name":"Złe konto","host":"b.pl","account":"@@"}],
+                "filter":{"all":true,"persistent":true,"temporary":true}}}"#,
+        )
+        .unwrap();
+        s.sanitize();
+        let hosts: Vec<_> = s
+            .room_list
+            .servers
+            .iter()
+            .map(|c| c.host.as_str())
+            .collect();
+        assert_eq!(hosts, ["konf.example.org", "b.pl"]);
+        assert_eq!(s.room_list.servers[1].account, "ja@b.pl");
+        assert_eq!(s.room_list.filter, RoomFilter::default());
+
+        // Bez zapisanej listy – serwer domyślny; zapisana pusta lista zostaje pusta.
+        let s: Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!(s.room_list.servers, ChatServer::defaults());
+        assert_eq!(s.room_list.servers[0].host, "jix.im");
+        let s: Settings = serde_json::from_str(r#"{"room_list":{"servers":[]}}"#).unwrap();
+        assert!(s.room_list.servers.is_empty());
     }
 
     #[test]

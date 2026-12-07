@@ -28,6 +28,7 @@ const MAX_ROOM_PASSWORD: usize = 256;
 pub struct RoomWishes {
     joins: Mutex<HashMap<(u32, String), bool>>,
     join_target: Mutex<Option<JoinTarget>>,
+    create_target: Mutex<Option<CreateTarget>>,
     config_target: Mutex<Option<RoomRef>>,
 }
 
@@ -43,6 +44,13 @@ pub struct JoinTarget {
     account: Option<u32>,
     room: String,
     password: String,
+}
+
+/// Wypełnienie okna tworzenia pokoju (konto i serwer pokoi z listy pokoi rozmów).
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CreateTarget {
+    account: u32,
+    server: String,
 }
 
 impl JoinTarget {
@@ -118,12 +126,24 @@ pub async fn open_room_join(app: AppHandle, target: Option<JoinTarget>) -> Resul
 }
 
 #[tauri::command]
+pub fn room_create_target(net: State<'_, Net>) -> Option<CreateTarget> {
+    lock(&net.rooms.create_target).take()
+}
+
+#[tauri::command]
 pub fn room_join_target(net: State<'_, Net>) -> Option<JoinTarget> {
     lock(&net.rooms.join_target).take()
 }
 
 #[tauri::command]
-pub async fn open_room_create(app: AppHandle) -> Result<(), String> {
+pub async fn open_room_create(app: AppHandle, target: Option<CreateTarget>) -> Result<(), String> {
+    if let Some(t) = &target {
+        hejka_core::jid::normalize_domain(t.server.trim()).map_err(|e| e.to_string())?;
+    }
+    *lock(&app.state::<Net>().rooms.create_target) = target.clone();
+    if let Some(t) = target {
+        let _ = crate::platform::emit_to(&app, "room-create", "create-target", t);
+    }
     open_window(
         &app,
         "room-create",
