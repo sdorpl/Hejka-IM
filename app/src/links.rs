@@ -199,7 +199,7 @@ fn open(app: &AppHandle, text: &str) -> Result<(), OpenError> {
                 if let Err(e) = crate::net::chat_open(app.clone(), account.0, jid).await {
                     notice(&app, e);
                 }
-                let _ = app.emit_to("chat", "chat-prefill", ());
+                let _ = crate::platform::emit_to(&app, "chat", "chat-prefill", ());
             });
         }
     }

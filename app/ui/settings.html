@@ -43,7 +43,13 @@
         <legend>Lista kontaktów</legend>
         <label class="check"><input type="checkbox" data-setting="show_descriptions"> Pokazuj opisy kontaktów</label>
         <label class="check"><input type="checkbox" data-setting="show_offline"> Pokazuj kontakty niedostępne</label>
-        <label class="check"><input type="checkbox" data-setting="hide_on_close"> Zamknięcie okna listy chowa je do zasobnika (program działa dalej)</label>
+        <label class="check desktop-only"><input type="checkbox" data-setting="hide_on_close"> Zamknięcie okna listy chowa je do zasobnika (program działa dalej)</label>
+      </fieldset>
+      <fieldset id="background" hidden>
+        <legend>Działanie w tle</legend>
+        <p id="background-state" class="help"></p>
+        <p class="help">Połączenie trzyma powiadomienie „Połączono”. Bez wyjątku od oszczędzania baterii system po kilkunastu minutach bez ekranu odcina programowi sieć i wiadomości przestają docierać.</p>
+        <button type="button" class="button" id="background-request">Wyłącz oszczędzanie baterii dla Hejka IM…</button>
       </fieldset>
     </section>
 

@@ -12,9 +12,12 @@ Co w kodzie jest pod Androida:
   tylko na komputerach.
 - `app/src/lib.rs`: `#[cfg_attr(mobile, tauri::mobile_entry_point)] pub fn run()`; katalog danych – prywatny
   katalog aplikacji (`app_data_dir`).
-- `app/src/platform.rs`: wywołania okien istniejące tylko na komputerach (minimalizacja, skupienie nowego okna)
-  i `SSL_CERT_DIR=/system/etc/security/cacerts`, żeby TLS do serwera XMPP (rustls + `rustls-native-certs`) znał
-  urzędy certyfikacji Androida. Zasobnik (`tray.rs`) na Androidzie nic nie robi.
+- `app/src/platform.rs`: okna jako widoki (niżej), usługa połączenia w tle, powiadomienia, wyjątek od
+  oszczędzania baterii i `SSL_CERT_DIR=/system/etc/security/cacerts`, żeby TLS do serwera XMPP (rustls +
+  `rustls-native-certs`) znał urzędy certyfikacji Androida. Zasobnik (`tray.rs`) na Androidzie nic nie robi.
+- `packaging/android/*.kt` (kopiuje skrypt): `MainActivity` (odstęp od pasków i klawiatury, Wstecz, usługa,
+  bateria), `ConnectionService` (usługa pierwszoplanowa), `ConnectionPlugin` (plugin `hejka-connection` wołany
+  tylko z rdzenia); wpis usługi – `manifest-service.xml.in`.
 - `app/tauri.conf.json`: adresy `xmpp:` jako intencja (`tauri-plugin-deep-link`, `mobile`).
 - Rdzeń (`hejka-core`, `hejka-theme`, `hejka-xmpp`) kompiluje się na Androida bez zmian.
 
@@ -70,8 +73,10 @@ kopiuje go do `target/dist/hejka-im_<wersja>_android_<tryb>.apk` (release podpis
 `Hejka-IM_<wersja>_android.apk` w katalogu głównym – w `.gitignore`). `--target` można powtarzać; APK
 „universal” zawiera biblioteki wszystkich wybranych architektur.
 
-Manifest (dopisuje skrypt): `INTERNET` (szablon), `ACCESS_NETWORK_STATE`, `POST_NOTIFICATIONS` (Android 13+).
-Ikona – `app/icons/android/` (z `app/icons/src/make_icon.py`). Identyfikator `pl.hejka.im`, nazwa i wersja –
+Manifest (dopisuje skrypt): `INTERNET` (szablon), `ACCESS_NETWORK_STATE`, `POST_NOTIFICATIONS` (Android 13+),
+`FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` i usługa
+`ConnectionService`. Ikony – `app/icons/android/` (z `app/icons/src/make_icon.py`; mała ikona powiadomień
+`drawable-*/ic_stat_hejka.png` – `make_icon.py --status app/icons/android`). Identyfikator `pl.hejka.im`, nazwa i wersja –
 z `app/tauri.conf.json` (`versionCode` liczy Tauri: 1000000 × major + 1000 × minor + patch).
 
 Sprawdzenie:
@@ -91,7 +96,9 @@ Klucz i hasła są **poza repo**. Skrypt wstawia do `app/gen/android/app/build.g
 `HEJKA_ANDROID_KEYSTORE_PASSWORD`, `HEJKA_ANDROID_KEY_ALIAS`, `HEJKA_ANDROID_KEY_PASSWORD`. Bez klucza Gradle
 zostawia `app-universal-release-unsigned.apk` (skrypt kopiuje go z dopiskiem `_unsigned`).
 
-Nowy klucz (**zrób kopię zapasową** – bez niego nie da się wydać aktualizacji tej samej aplikacji):
+Klucz utworzony na tej maszynie 2026-12-07: `~/.android/hejka-im-release.jks` (PKCS12, RSA 4096, alias
+`hejka-im`, ważny 10000 dni), hasło losowe w `~/.android/hejka-im-release.properties` (oba 0600). **Zrób kopię
+zapasową** – bez tego klucza nie da się wydać aktualizacji tej samej aplikacji. Nowy klucz:
 
 ```sh
 keytool -genkeypair -v -keystore ~/.android/hejka-im-release.jks -storetype PKCS12 \
@@ -107,12 +114,50 @@ chmod 600 ~/.android/hejka-im-release.*
 
 `storeFile` – ścieżka bezwzględna (bez `~`).
 
-## Ograniczenia (do etapu „Android” w `docs/PLAN.md`)
+## Widoki zamiast okien
 
-- **Wiele okien** – Tauri 2 na Androidzie ma jedną aktywność z jednym WebView; okna programu (rozmowa,
-  ustawienia, usługi) trzeba otworzyć jako widoki w nim (wzór: stos widoków w AQQ-RS).
-- **Połączenie w tle** – bez usługi pierwszoplanowej Android usypia proces po zejściu z ekranu (wzór:
-  `ConnectionService` w AQQ-RS).
-- **Zasobnik systemowy** – brak; zamiast niego powiadomienia.
+Tauri 2 na Androidzie ma jedną aktywność z jednym WebView. Rdzeń otwiera okna przez `platform::open` – na
+telefonie wysyła do okna głównego zdarzenie `view-open`, a `main.js` („Widoki”) kładzie stronę okna w ramce
+`<iframe>` na stosie (do 8; najstarszy wypada). Strona w ramce korzysta z API Tauri okna głównego (`common.js`,
+początek): `getCurrentWindow().close()` zamyka widok, `setTitle()` zmienia tytuł paska, nasłuchy zdarzeń giną
+razem z ramką. Zdarzenia do okien rdzeń wysyła przez `platform::emit_to` – na telefonie do okna głównego, gdy widok
+jest otwarty. Zamknięcie widoku wraca do rdzenia komendą `view_closed` (sprzątanie jak po zamknięciu okna).
+Systemowe Wstecz woła `window.__hejkaBack()` (`MainActivity.kt`).
+
+## Połączenie w tle i powiadomienia
+
+Android zamraża program po zejściu z ekranu. Dopóki któreś konto łączy się albo jest połączone, działa usługa
+pierwszoplanowa `ConnectionService` (typ `specialUse`, kanał „Połączenie w tle” o najniższej ważności). Włącza ją
+rdzeń (`net.rs` → `platform::set_background_connection` → plugin `hejka-connection`), nie okno – JS programu w tle
+nie działa. Android 12+ nie pozwala uruchomić usługi z tła: próba w `onStop` (chwilę po zejściu z ekranu system
+jeszcze pozwala) i w `onResume`. Wyjątek od oszczędzania baterii (Doze): systemowe pytanie raz, przy pierwszym
+starcie usługi, potem przycisk w Ustawienia → Ogólne → „Działanie w tle” (komendy `background_status`,
+`background_request` → plugin; JS nie ma dostępu do pluginu).
+
+Zgoda na powiadomienia (Android 13+) – pytanie przy pierwszym starcie. Dymki idą jako powiadomienia systemu;
+wiadomość do widoku rozmowy na wierzchu też powiadamia, gdy program jest w tle (`app_visible` z `main.js`).
+
+Sprawdzenie na emulatorze (wersja debug; dane w `/data/data/pl.hejka.im/`):
+
+```sh
+target/release/hejka-xmpp-testserver --port 15299 &
+adb reverse tcp:15299 tcp:15299
+printf '%s' '{"accounts": [{"id": 1, "jid": "jan@hejka.test", "resource": "Telefon", "priority": 0, "host": "127.0.0.1", "port": 15299, "auto_connect": true, "tls": "none"}]}' \
+  | adb shell "run-as pl.hejka.im sh -c 'cat > /data/data/pl.hejka.im/accounts.json'"
+printf '%s' '{"passwords": {"1": "jan"}}' \
+  | adb shell "run-as pl.hejka.im sh -c 'cat > /data/data/pl.hejka.im/secrets.json && chmod 600 /data/data/pl.hejka.im/secrets.json'"
+python3 -I tools/xmpp-peer.py 15299 ola ola hejka.test --message jan@hejka.test "Wiadomość" 20 --stay 60
+adb shell dumpsys activity services pl.hejka.im | grep isForeground          # usługa
+adb shell dumpsys activity processes pl.hejka.im | grep isFrozen             # proces w tle
+```
+
+Emulator: AVD `medium_phone` (Android 16, x86_64) –
+`ANDROID_SDK_ROOT=~/Android/Sdk emulator -avd medium_phone -no-window -gpu swiftshader_indirect`, potem
+`tools/build-android.sh --debug --target x86_64`, `adb install -r …`, `adb exec-out screencap -p > zrzut.png`.
+
+## Ograniczenia
+
+- **Zasobnik systemowy** – brak; zamiast niego powiadomienia i usługa połączenia.
+- **Dotknięcie powiadomienia** otwiera program, nie rozmowę.
 - **Eksport kontaktów** do miejsc bez ścieżki (dostawcy treści) – jeszcze nieobsługiwany (komunikat).
 - **Powiązanie adresów `xmpp:`** daje instalacja (intencja z konfiguracji), nie strona Ustawienia → Powiązania.

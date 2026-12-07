@@ -14,7 +14,9 @@ use hejka_core::contact::{self, Availability};
 use hejka_core::room::Form;
 use hejka_xmpp::{CertInfo, Command, DiscoItem, Event, Identity, Network, Proxy, ProxyKind, Query};
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, State};
+#[cfg(desktop)]
+use tauri::{WebviewUrl, WebviewWindowBuilder};
 
 use crate::net::{Net, account_id, bare_jid, lock};
 use crate::state::AppState;
@@ -30,6 +32,7 @@ const WINDOWS: &[(&str, &str, (f64, f64))] = &[
     ("tasks", "Lista zadań", (418.0, 321.0)),
 ];
 /// Dymek powiadomienia.
+#[cfg(desktop)]
 const POPUP: (f64, f64) = (340.0, 130.0);
 /// Po połączeniu przez tyle czasu „kontakt dostępny” nie pokazuje dymków (napływ stanów).
 const QUIET_AFTER_LOGIN: Duration = Duration::from_secs(10);
@@ -561,18 +564,14 @@ fn open(app: &AppHandle, label: &str) -> Result<(), String> {
         .iter()
         .find(|(l, _, _)| *l == label)
         .ok_or("Nieznane okno")?;
-    if let Some(w) = app.get_webview_window(label) {
-        let _ = w.show();
-        let _ = w.set_focus();
-        return Ok(());
-    }
-    WebviewWindowBuilder::new(app, label, WebviewUrl::App(format!("{label}.html").into()))
-        .title(*title)
-        .inner_size(size.0, size.1)
-        .min_inner_size(size.0.min(400.0), size.1.min(280.0))
-        .build()
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+    let win = crate::platform::Win {
+        label,
+        title,
+        url: format!("{label}.html"),
+        size: *size,
+        min_size: (size.0.min(400.0), size.1.min(280.0)),
+    };
+    crate::platform::open(app, win, true).map(|_| ())
 }
 
 /// Okno usług z celem (konto, adres); otwarte okno dostaje nowy cel zdarzeniem.
@@ -590,9 +589,7 @@ pub async fn open_service(
     }
     let target = target.unwrap_or_default();
     lock(&app.state::<Services>().targets).insert(window.clone(), target.clone());
-    if app.get_webview_window(&window).is_some() {
-        let _ = app.emit_to(window.as_str(), "service-target", target);
-    }
+    let _ = crate::platform::emit_to(&app, &window, "service-target", target);
     open(&app, &window)
 }
 
@@ -891,6 +888,16 @@ pub fn popup(app: &AppHandle, title: &str, text: &str, chat: Option<(u32, String
     };
     *lock(&app.state::<Services>().popup) = Some(view.clone());
     crate::addons::play(app, "notification");
+    // Android: zamiast dymka – powiadomienie systemu (dotknięcie otwiera program).
+    #[cfg(mobile)]
+    crate::platform::notify(app, &view.title, &view.text);
+    #[cfg(desktop)]
+    popup_window(app, view);
+}
+
+/// Dymek w rogu ekranu (tylko komputery).
+#[cfg(desktop)]
+fn popup_window(app: &AppHandle, view: PopupView) {
     if app.get_webview_window("popup").is_some() {
         let _ = app.emit_to("popup", "popup", view);
         return;
@@ -901,20 +908,19 @@ pub fn popup(app: &AppHandle, title: &str, text: &str, chat: Option<(u32, String
         let mut b = WebviewWindowBuilder::new(&app, "popup", WebviewUrl::App("popup.html".into()))
             .title("Powiadomienie")
             .inner_size(POPUP.0, POPUP.1)
-            .resizable(false);
-        b = crate::platform::focused(b, false);
-        #[cfg(desktop)]
-        {
-            b = b.decorations(false).always_on_top(true).skip_taskbar(true);
-            if let Ok(Some(m)) = app.primary_monitor() {
-                let scale = m.scale_factor();
-                let size = m.size().to_logical::<f64>(scale);
-                let pos = m.position().to_logical::<f64>(scale);
-                b = b.position(
-                    pos.x + size.width - POPUP.0 - 16.0,
-                    pos.y + size.height - POPUP.1 - 56.0,
-                );
-            }
+            .resizable(false)
+            .focused(false)
+            .decorations(false)
+            .always_on_top(true)
+            .skip_taskbar(true);
+        if let Ok(Some(m)) = app.primary_monitor() {
+            let scale = m.scale_factor();
+            let size = m.size().to_logical::<f64>(scale);
+            let pos = m.position().to_logical::<f64>(scale);
+            b = b.position(
+                pos.x + size.width - POPUP.0 - 16.0,
+                pos.y + size.height - POPUP.1 - 56.0,
+            );
         }
         if let Err(e) = b.build() {
             let _ = app.emit("notice", format!("Nie można pokazać dymka: {e}"));
@@ -931,9 +937,7 @@ pub fn popup_view(services: State<'_, Services>) -> Option<PopupView> {
 #[tauri::command]
 pub async fn popup_open(app: AppHandle) -> Result<(), String> {
     let view = lock(&app.state::<Services>().popup).take();
-    if let Some(w) = app.get_webview_window("popup") {
-        let _ = w.close();
-    }
+    crate::platform::close(&app, "popup");
     if let Some(PopupView {
         account: Some(account),
         jid: Some(jid),
@@ -955,10 +959,7 @@ pub fn message_popup(app: &AppHandle, account: u32, jid: &str, body: &str) {
     if !settings.on_message {
         return;
     }
-    let focused = app
-        .get_webview_window("chat")
-        .and_then(|w| w.is_focused().ok())
-        .unwrap_or(false);
+    let focused = crate::platform::is_focused(app, "chat");
     if focused {
         return;
     }
@@ -1069,9 +1070,7 @@ pub fn emit(app: &AppHandle, account: u32, ev: Event) {
         Event::CertificateUntrusted(info) => {
             *lock(&services.cert) =
                 Some((AccountId(account), CertView::new(AccountId(account), *info)));
-            if app.get_webview_window("cert").is_some() {
-                let _ = app.emit_to("cert", "cert-pending", ());
-            }
+            let _ = crate::platform::emit_to(app, "cert", "cert-pending", ());
             let app = app.clone();
             tauri::async_runtime::spawn(async move {
                 if let Err(e) = open(&app, "cert") {

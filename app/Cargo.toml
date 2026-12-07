@@ -35,6 +35,8 @@ tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2"
 # adresy xmpp: z systemu (Windows – rejestr, Linux – .desktop, Android – intencje; decyzja użytkownika 2026-12-07)
 tauri-plugin-deep-link = "2"
+# powiadomienia systemu (Android – zamiast dymków; zatwierdzone z zależnościami etapu 0, 2026-12-06)
+tauri-plugin-notification = "2"
 
 # Drugie uruchomienie przekazuje adres xmpp:/paczkę do działającego okna (tylko komputery; decyzja
 # użytkownika 2026-12-07).

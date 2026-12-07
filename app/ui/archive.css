@@ -17,3 +17,11 @@ body.archive-window { display: flex; flex-direction: column; }
 #seek { width: 220px; padding: 3px 5px; font: inherit; color: var(--hk-fg); background: var(--hk-card);
   border: 1px solid var(--hk-card-border); border-radius: 2px; }
 .spacer { flex: 1; }
+
+/* Telefon: rozmówcy i daty nad podglądem, pasek w dwóch rzędach */
+.mobile #panes { flex-direction: column; }
+.mobile #peers-pane { width: auto; height: 20%; }
+.mobile #days-pane { width: auto; height: 14%; }
+.mobile #archive-bar { flex-wrap: wrap; height: auto; padding: 6px 8px; }
+.mobile #seek { flex: 1 1 100%; width: auto; }
+.mobile .spacer { display: none; }

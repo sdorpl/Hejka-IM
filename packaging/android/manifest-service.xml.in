@@ -1,0 +1,9 @@
+        <!-- Hejka IM: usługa pierwszoplanowa – połączenie XMPP w tle (packaging/android/ConnectionService.kt) -->
+        <service
+            android:name=".ConnectionService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Utrzymywanie połączenia komunikatora XMPP, żeby wiadomości docierały, gdy aplikacja jest w tle" />
+        </service>

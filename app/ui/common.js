@@ -2,6 +2,43 @@
 // Dane z rdzenia (nazwy, opisy, treść wiadomości) pochodzą z sieci – tylko textContent.
 "use strict";
 
+// Android: okna programu są widokami – ramkami w oknie głównym (main.js, „Widoki”). Strona w ramce
+// korzysta z API Tauri okna głównego; „własne okno” to widok: close() zamyka widok (Wstecz do
+// poprzedniego), setTitle() zmienia tytuł paska widoku. Nasłuchy zdarzeń giną razem z ramką.
+// Na podstawie AQQ-RS (app/ui/skin.js), MIT.
+(() => {
+  let parentApi = null;
+  try {
+    if (window.parent !== window && window.parent.__TAURI__ && window.frameElement?.dataset.view) {
+      parentApi = window.parent.__TAURI__;
+    }
+  } catch {
+    return; // ramka z innego źródła – bez dostępu do okna głównego
+  }
+  if (!parentApi) return;
+  const label = window.frameElement.dataset.view;
+  const tell = (msg) => window.parent.postMessage({ hejkaView: label, ...msg }, location.origin);
+  const view = Object.create(parentApi.window.getCurrentWindow());
+  view.label = label;
+  view.close = () => (tell({ close: true }), Promise.resolve());
+  view.setTitle = (t) => (tell({ title: String(t).slice(0, 80) }), Promise.resolve());
+  const unlisten = [];
+  const listen = async (name, fn, opts) => {
+    const u = await parentApi.event.listen(name, fn, opts);
+    unlisten.push(u);
+    return u;
+  };
+  window.addEventListener("pagehide", () => unlisten.splice(0).forEach((u) => { try { u(); } catch {} }));
+  window.__TAURI__ = Object.assign({}, parentApi, {
+    window: Object.assign({}, parentApi.window, { getCurrentWindow: () => view }),
+    event: Object.assign({}, parentApi.event, { listen }),
+  });
+  try { window.__TAURI_INTERNALS__ = window.parent.__TAURI_INTERNALS__; } catch {}
+})();
+
+/** Ekran dotykowy telefonu (Android) – układ jednego okna z widokami. */
+if (/Android/i.test(navigator.userAgent)) document.documentElement.classList.add("mobile");
+
 const Hejka = (() => {
   const invoke = (cmd, args) => window.__TAURI__.core.invoke(cmd, args);
   const listen = (name, fn) => window.__TAURI__.event.listen(name, (ev) => fn(ev.payload));
@@ -162,6 +199,19 @@ const Hejka = (() => {
   document.addEventListener("click", closePopups);
   document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") closePopups(); });
   window.addEventListener("blur", closePopups);
+
+  /** Wstecz (Android): zamyka menu, okno dialogowe albo warstwę strony; `false` – nie było czego. */
+  function back() {
+    const layer = document.querySelector(".popup.root, .menu.open, dialog[open]");
+    if (!layer) return false;
+    if (layer.matches("dialog")) layer.close();
+    else if (layer.matches(".menu")) {
+      layer.classList.remove("open");
+      const items = layer.querySelector(".menu-items");
+      if (items) items.hidden = true;
+    } else closePopups();
+    return true;
+  }
 
   const pad = (n) => String(n).padStart(2, "0");
   const time = (secs) => {
@@ -349,6 +399,6 @@ const Hejka = (() => {
     input.click();
   }
 
-  return { invoke, listen, $, h, pickPackage, STATES, stateName, CHAT_STATES, notice, ask, confirm, popup, closePopups, time,
+  return { invoke, listen, $, h, pickPackage, STATES, stateName, CHAT_STATES, notice, ask, confirm, popup, closePopups, back, time,
     emoticons, withEmoticons, emoticonNode };
 })();

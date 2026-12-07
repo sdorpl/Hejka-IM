@@ -11,7 +11,7 @@ use hejka_core::contact;
 use hejka_core::room::{self, Affiliation, Form};
 use hejka_xmpp::Command;
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::model::Ui;
 use crate::net::{Net, account_id, bare_jid, lock, open_chat_window};
@@ -97,18 +97,14 @@ fn new_room(name: &str, server: &str) -> Result<String, String> {
 }
 
 fn open_window(app: &AppHandle, label: &str, title: &str, size: (f64, f64)) -> Result<(), String> {
-    if let Some(w) = app.get_webview_window(label) {
-        let _ = w.show();
-        let _ = w.set_focus();
-        return Ok(());
-    }
-    WebviewWindowBuilder::new(app, label, WebviewUrl::App(format!("{label}.html").into()))
-        .title(title)
-        .inner_size(size.0, size.1)
-        .min_inner_size(size.0, size.1)
-        .build()
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+    let win = crate::platform::Win {
+        label,
+        title,
+        url: format!("{label}.html"),
+        size,
+        min_size: size,
+    };
+    crate::platform::open(app, win, true).map(|_| ())
 }
 
 // ---------------------------------------------------------------- okna
@@ -117,9 +113,7 @@ fn open_window(app: &AppHandle, label: &str, title: &str, size: (f64, f64)) -> R
 pub async fn open_room_join(app: AppHandle, target: Option<JoinTarget>) -> Result<(), String> {
     let target = target.unwrap_or_default();
     *lock(&app.state::<Net>().rooms.join_target) = Some(target.clone());
-    if app.get_webview_window("room-join").is_some() {
-        let _ = app.emit_to("room-join", "join-target", target);
-    }
+    let _ = crate::platform::emit_to(&app, "room-join", "join-target", target);
     open_window(&app, "room-join", "Dołącz do pokoju rozmów", (265.0, 273.0))
 }
 
@@ -146,9 +140,7 @@ pub async fn open_room_config(app: AppHandle, account: u32, room: String) -> Res
         room: room_jid(&room)?,
     };
     *lock(&app.state::<Net>().rooms.config_target) = Some(target.clone());
-    if app.get_webview_window("room-config").is_some() {
-        let _ = app.emit_to("room-config", "room-config-target", target);
-    }
+    let _ = crate::platform::emit_to(&app, "room-config", "room-config-target", target);
     open_window(&app, "room-config", "Konfiguracja pokoju", (433.0, 535.0))
 }
 
@@ -479,7 +471,8 @@ pub(crate) fn emit(app: &AppHandle, u: Ui) -> tauri::Result<()> {
             account,
             room,
             form,
-        } => app.emit_to(
+        } => crate::platform::emit_to(
+            app,
             "room-config",
             "room-config",
             ConfigPayload {
@@ -490,7 +483,8 @@ pub(crate) fn emit(app: &AppHandle, u: Ui) -> tauri::Result<()> {
         ),
         Ui::RoomConfigSaved { account, room } => {
             let _ = app.emit("notice", "Konfiguracja pokoju została zapisana.");
-            app.emit_to(
+            crate::platform::emit_to(
+                app,
                 "room-config",
                 "room-config-saved",
                 RoomRef { account, room },
@@ -501,7 +495,8 @@ pub(crate) fn emit(app: &AppHandle, u: Ui) -> tauri::Result<()> {
             room,
             affiliation,
             jids,
-        } => app.emit_to(
+        } => crate::platform::emit_to(
+            app,
             "room-config",
             "room-affiliations",
             AffiliationsPayload {

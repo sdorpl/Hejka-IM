@@ -11,7 +11,7 @@ use hejka_core::contact::{self, Availability, ChatState};
 use hejka_core::roster::{DEFAULT_GROUP, GroupView, ViewOptions};
 use hejka_xmpp::{Command, Config, Handle, Security, Server};
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use hejka_core::archive::{Archive, Kind, Message};
 
@@ -280,6 +280,15 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
             }
             Ui::AccountsChanged => {
                 crate::tray::refresh(app);
+                let keep = app.state::<Net>().model().conn.values().any(|c| {
+                    matches!(
+                        c,
+                        ConnState::Connecting
+                            | ConnState::Retrying { .. }
+                            | ConnState::Online { .. }
+                    )
+                });
+                crate::platform::set_background_connection(app, keep);
                 app.emit("accounts-changed", ())
             }
             Ui::ChatLine {
@@ -303,7 +312,7 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
                     }
                 }
                 let focus = app.state::<AppState>().settings().chat.focus_on_message;
-                if open || app.get_webview_window("chat").is_none() {
+                if open || !crate::platform::is_open(app, "chat") {
                     open_chat_window(app, focus && line.incoming);
                 }
                 app.emit("chat-line", ChatLinePayload { account, jid, line })
@@ -333,11 +342,11 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
             }
             Ui::Notice(text) => app.emit("notice", text),
             Ui::VCard { account, jid, card } => {
-                app.emit_to("vcard", "vcard", VCardPayload { account, jid, card })
+                crate::platform::emit_to(app, "vcard", "vcard", VCardPayload { account, jid, card })
             }
             Ui::VCardSaved { account } => {
                 let _ = app.emit("notice", "Wizytówka została zapisana na serwerze.");
-                app.emit_to("vcard", "vcard-saved", account)
+                crate::platform::emit_to(app, "vcard", "vcard-saved", account)
             }
             Ui::BlocklistChanged { account } => app.emit("blocklist-changed", account),
             u @ (Ui::RoomJoined { .. }
@@ -350,7 +359,8 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
                 account,
                 incoming,
                 xml,
-            } => app.emit_to(
+            } => crate::platform::emit_to(
+                app,
                 "console",
                 "console-xml",
                 XmlPayload {
@@ -401,19 +411,14 @@ struct AuthPayload {
 
 /// Okno rozmów (jedno, z zakładkami), domyślnie 460×336 jak we wzorze.
 pub(crate) fn open_chat_window(app: &AppHandle, focus: bool) {
-    if let Some(w) = app.get_webview_window("chat") {
-        let _ = w.show();
-        if focus {
-            let _ = w.set_focus();
-        }
-        return;
-    }
-    let b = WebviewWindowBuilder::new(app, "chat", WebviewUrl::App("chat.html".into()))
-        .title("Rozmowa")
-        .inner_size(460.0, 336.0)
-        .min_inner_size(300.0, 200.0);
-    let built = crate::platform::focused(b, focus).build();
-    if let Err(e) = built {
+    let win = crate::platform::Win {
+        label: "chat",
+        title: "Rozmowa",
+        url: "chat.html".into(),
+        size: (460.0, 336.0),
+        min_size: (300.0, 200.0),
+    };
+    if let Err(e) = crate::platform::open(app, win, focus) {
         let _ = app.emit("notice", format!("Nie można otworzyć okna rozmów: {e}"));
     }
 }
@@ -1206,25 +1211,24 @@ pub fn close_all_chats(app: &AppHandle) {
 /// Okno ustawień (791×490 jak we wzorze).
 #[tauri::command]
 pub async fn open_settings(app: AppHandle, page: Option<String>) -> Result<(), String> {
-    if let Some(w) = app.get_webview_window("settings") {
-        let _ = w.show();
-        let _ = w.set_focus();
-        if let Some(p) = page.as_deref().and_then(settings_page) {
-            let _ = app.emit("settings-page", p);
-        }
-        return Ok(());
-    }
-    let url = match page.as_deref().and_then(settings_page) {
+    let page = page.as_deref().and_then(settings_page);
+    let url = match page {
         Some(p) => format!("settings.html#{p}"),
         None => "settings.html".to_owned(),
     };
-    WebviewWindowBuilder::new(&app, "settings", WebviewUrl::App(url.into()))
-        .title("Ustawienia")
-        .inner_size(791.0, 490.0)
-        .min_inner_size(600.0, 400.0)
-        .build()
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+    let win = crate::platform::Win {
+        label: "settings",
+        title: "Ustawienia",
+        url,
+        size: (791.0, 490.0),
+        min_size: (600.0, 400.0),
+    };
+    if crate::platform::open(&app, win, true)?
+        && let Some(p) = page
+    {
+        let _ = app.emit("settings-page", p);
+    }
+    Ok(())
 }
 
 /// Nazwa strony ustawień z okna: tylko litery, cyfry i „-”, do 32 znaków.
@@ -1287,18 +1291,16 @@ pub fn set_console(app: &AppHandle, on: bool) {
 /// Okno konsoli XML.
 #[tauri::command]
 pub async fn open_console(app: AppHandle) -> Result<(), String> {
-    if let Some(w) = app.get_webview_window("console") {
-        let _ = w.show();
-        let _ = w.set_focus();
-        return Ok(());
+    let win = crate::platform::Win {
+        label: "console",
+        title: "Konsola XML",
+        url: "console.html".into(),
+        size: (640.0, 480.0),
+        min_size: (400.0, 300.0),
+    };
+    if !crate::platform::open(&app, win, true)? {
+        set_console(&app, true);
     }
-    WebviewWindowBuilder::new(&app, "console", WebviewUrl::App("console.html".into()))
-        .title("Konsola XML")
-        .inner_size(640.0, 480.0)
-        .min_inner_size(400.0, 300.0)
-        .build()
-        .map_err(|e| e.to_string())?;
-    set_console(&app, true);
     Ok(())
 }
 
@@ -1338,19 +1340,15 @@ pub async fn open_vcard(app: AppHandle, account: u32, jid: Option<String>) -> Re
         jid,
     };
     *lock(&app.state::<Net>().vcard_target) = Some(target.clone());
-    if let Some(w) = app.get_webview_window("vcard") {
-        let _ = w.show();
-        let _ = w.set_focus();
-        let _ = app.emit_to("vcard", "vcard-target", target);
-        return Ok(());
-    }
-    WebviewWindowBuilder::new(&app, "vcard", WebviewUrl::App("vcard.html".into()))
-        .title("Wizytówka")
-        .inner_size(678.0, 430.0)
-        .min_inner_size(560.0, 390.0)
-        .build()
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+    let _ = crate::platform::emit_to(&app, "vcard", "vcard-target", target);
+    let win = crate::platform::Win {
+        label: "vcard",
+        title: "Wizytówka",
+        url: "vcard.html".into(),
+        size: (678.0, 430.0),
+        min_size: (560.0, 390.0),
+    };
+    crate::platform::open(&app, win, true).map(|_| ())
 }
 
 #[tauri::command]
@@ -1434,18 +1432,14 @@ pub fn blocked_set(
 /// Okno „Lista zablokowanych kontaktów” (393×306 jak we wzorze).
 #[tauri::command]
 pub async fn open_blocked(app: AppHandle) -> Result<(), String> {
-    if let Some(w) = app.get_webview_window("blocked") {
-        let _ = w.show();
-        let _ = w.set_focus();
-        return Ok(());
-    }
-    WebviewWindowBuilder::new(&app, "blocked", WebviewUrl::App("blocked.html".into()))
-        .title("Lista zablokowanych kontaktów")
-        .inner_size(393.0, 306.0)
-        .min_inner_size(330.0, 240.0)
-        .build()
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+    let win = crate::platform::Win {
+        label: "blocked",
+        title: "Lista zablokowanych kontaktów",
+        url: "blocked.html".into(),
+        size: (393.0, 306.0),
+        min_size: (330.0, 240.0),
+    };
+    crate::platform::open(&app, win, true).map(|_| ())
 }
 
 #[cfg(test)]

@@ -253,3 +253,21 @@ decyzje własne, okno po oknie. Stan funkcji – `docs/PLAN.md`.
   serwer przed „Wykonaj”; zmiany idą po kolei z odstępem, pasek postępu, potem sprawdzenie na liście kontaktów –
   „Gotowe” albo „Bez potwierdzenia serwera”. Wymaga połączonego konta; nowy plan zastępuje poprzedni, chyba że ten
   właśnie trwa.
+
+## Android (własne – wzór nie miał wersji na telefon)
+
+- Jedno okno: okna programu otwierają się jako widoki na całym ekranie, nad listą kontaktów, z paskiem tytułu
+  (tytuł okna) i strzałką Wstecz; widok otwarty z innego (np. wizytówka z ustawień) przykrywa go, Wstecz wraca
+  do poprzedniego bez utraty wpisanych zmian; ponowne otwarcie okna, które już jest na stosie, przenosi je na
+  wierzch. „Zamknij”/„OK”/„Anuluj” w oknie zamykają widok. Zamknięcie widoku rozmowy zamyka zakładki jak
+  zamknięcie okna rozmów na komputerze.
+- Wstecz systemu: najpierw menu, okno dialogowe albo podmenu, potem widok; na liście bez warstw program schodzi
+  do tła (nie kończy się – połączenie trwa).
+- Wiadomość przychodząca: rozmowy nie wypycha na wierzch (opcja „Nowa wiadomość pokazuje okno rozmowy na wierzchu”
+  dotyczy otwartego widoku); dymki – jako powiadomienia systemu z tytułem i treścią dymka.
+- Działanie w tle: dopóki konto łączy się albo jest połączone, stałe ciche powiadomienie „Połączono” trzyma
+  program przy życiu; przy pierwszym połączeniu system pyta o wyjątek od oszczędzania baterii, później przycisk
+  w Ustawienia → Ogólne → „Działanie w tle” (stan odświeżany po powrocie do programu).
+- Dotyk: dotknięcie kontaktu otwiera rozmowę (na komputerze – zaznacza), przytrzymanie otwiera menu kontaktu;
+  podwójne dotknięcie działa tam, gdzie na komputerze podwójne kliknięcie. Menu bez skrótów klawiszowych,
+  w ustawieniach bez opcji zasobnika.

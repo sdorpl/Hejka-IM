@@ -156,7 +156,7 @@ fn show_plan(
             finished: false,
         });
     }
-    let _ = app.emit_to("tasks", "tasks-changed", ());
+    let _ = crate::platform::emit_to(app, "tasks", "tasks-changed", ());
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         if let Err(e) = crate::services::open_window(&app, "tasks") {
@@ -356,7 +356,7 @@ fn run(app: &AppHandle, account: AccountId) {
         {
             *s = TaskState::Failed;
         }
-        let _ = app.emit_to("tasks", "tasks-changed", ());
+        let _ = crate::platform::emit_to(app, "tasks", "tasks-changed", ());
         std::thread::sleep(STEP);
     }
     std::thread::sleep(SETTLE);
@@ -387,7 +387,7 @@ fn run(app: &AppHandle, account: AccountId) {
         p.running = false;
         p.finished = true;
     }
-    let _ = app.emit_to("tasks", "tasks-changed", ());
+    let _ = crate::platform::emit_to(app, "tasks", "tasks-changed", ());
     let _ = app.emit("roster-changed", ());
 }
 

@@ -5,7 +5,7 @@ use chrono::Local;
 use hejka_core::account::AccountId;
 use hejka_core::archive::{self, Entry, Hit, Kind};
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::net::Net;
 use crate::state::AppState;
@@ -173,24 +173,25 @@ pub async fn open_archive(
         }
         _ => None,
     };
-    if let Some(w) = app.get_webview_window("archive") {
-        let _ = w.show();
-        let _ = w.set_focus();
+    if crate::platform::is_open(&app, "archive") {
         if let Some((account, jid)) = target {
             let _ = app.emit("archive-select", ArchiveTarget { account, jid });
         }
-        return Ok(());
-    }
-    // Nowe okno odbierze rozmówcę po załadowaniu (`archive_take_target`).
-    if let Some((account, jid)) = target {
+    } else if let Some((account, jid)) = target {
+        // Nowe okno odbierze rozmówcę po załadowaniu (`archive_take_target`).
         app.state::<Net>().set_archive_target(account, jid);
     }
-    WebviewWindowBuilder::new(&app, "archive", WebviewUrl::App("archive.html".into()))
-        .title("Historia")
-        .inner_size(895.0, 523.0)
-        .min_inner_size(780.0, 500.0)
-        .build()
-        .map_err(|e| e.to_string())?;
+    crate::platform::open(
+        &app,
+        crate::platform::Win {
+            label: "archive",
+            title: "Historia",
+            url: "archive.html".into(),
+            size: (895.0, 523.0),
+            min_size: (780.0, 500.0),
+        },
+        true,
+    )?;
     Ok(())
 }
 

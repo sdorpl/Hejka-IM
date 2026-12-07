@@ -3,6 +3,7 @@
 
 const { invoke, listen, $, h, STATES, stateName, notice, ask, confirm, popup, withEmoticons } = Hejka;
 const STRANGERS = "Spoza listy";
+const MOBILE = document.documentElement.classList.contains("mobile");
 
 const view = {
   settings: null,
@@ -257,10 +258,11 @@ function renderRoster() {
       return h("div", {
         class: `contact${sel ? " selected" : ""}${c.vip ? " vip" : ""}`, tabindex: -1,
         dataset: { account: c.account, jid: c.jid },
-        onclick: () => select(c),
+        // Telefon: dotknięcie otwiera rozmowę (podwójnego kliknięcia nie ma), przytrzymanie – menu.
+        onclick: () => (MOBILE ? openChat(c) : select(c)),
         ondblclick: () => openChat(c),
         oncontextmenu: (ev) => { ev.preventDefault(); hideTip(); select(c); contactMenu(c, g, ev.clientX, ev.clientY); },
-        onmouseenter: (ev) => armTip(c, ev.currentTarget),
+        onmouseenter: (ev) => { if (!MOBILE) armTip(c, ev.currentTarget); },
         onmouseleave: hideTip,
       },
       h("span", { class: "status-dot", dataset: { status: c.availability } }),
@@ -958,5 +960,80 @@ listen("play-sound", (id) => {
   }
 });
 loadSounds();
+
+// ------------------------------------------------------------------ widoki (Android)
+// Okna programu na telefonie: ramki na stosie nad listą kontaktów (rdzeń – platform.rs). Widok
+// otwarty z innego przykrywa go, Wstecz odsłania poprzedni w stanie, w jakim był. Na podstawie
+// AQQ-RS (app/ui/app.js, „mobileViews”), MIT.
+
+const views = [];
+
+function revealViews() {
+  const top = views[views.length - 1];
+  views.forEach((v) => { v.frame.hidden = v !== top; });
+  $("#views").hidden = !top;
+  if (top) $("#view-title").textContent = top.title;
+}
+
+function closeView(label) {
+  const i = views.findIndex((v) => v.label === label);
+  if (i < 0) return;
+  const [v] = views.splice(i, 1);
+  v.frame.remove();
+  invoke("view_closed", { label }).catch(() => {});
+  revealViews();
+}
+
+listen("view-open", ({ label, title, url }) => {
+  let v = views.find((x) => x.label === label);
+  if (v) {
+    views.splice(views.indexOf(v), 1);
+    views.push(v);
+  } else if (typeof url === "string" && /^[a-z-]+\.html(#[a-z0-9-]*)?$/.test(url)) {
+    const frame = h("iframe", { class: "view-frame", title, dataset: { view: label } });
+    frame.src = url;
+    $("#view-frames").append(frame);
+    views.push(v = { label, title, frame });
+  } else {
+    return;
+  }
+  closeMenus();
+  revealViews();
+});
+listen("view-close", closeView);
+
+window.addEventListener("message", (ev) => {
+  const d = ev.data;
+  if (ev.origin !== location.origin || !d || typeof d.hejkaView !== "string") return;
+  const v = views.find((x) => x.label === d.hejkaView && x.frame.contentWindow === ev.source);
+  if (!v) return;
+  if (d.close) closeView(v.label);
+  else if (typeof d.title === "string" && d.title) {
+    v.title = d.title;
+    revealViews();
+  }
+});
+
+$("#view-back").addEventListener("click", () => window.__hejkaBack());
+// Program w tle: wiadomość do widoku rozmowy na wierzchu też daje powiadomienie systemu.
+if (MOBILE) {
+  document.addEventListener("visibilitychange", () => {
+    invoke("app_visible", { visible: !document.hidden }).catch(() => {});
+  });
+}
+
+/** Systemowe Wstecz (MainActivity.kt): `false` – nic do zamknięcia, program schodzi do tła. */
+window.__hejkaBack = () => {
+  const top = views[views.length - 1];
+  if (top) {
+    let handled = false;
+    try { handled = !!top.frame.contentWindow.Hejka?.back(); } catch {}
+    if (!handled) closeView(top.label);
+    return true;
+  }
+  if (Hejka.back()) return true;
+  if (!$("#seek").hidden) { closeSeek(); return true; }
+  return false;
+};
 
 refreshAll();

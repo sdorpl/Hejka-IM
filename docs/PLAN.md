@@ -313,13 +313,34 @@ Drugi protokół w rdzeniu (konto GG, lista, stany, wiadomości), według decyzj
 
 Rozmowy głosowe i wideo (Jingle), Centrum Powiadomień (RSS/IMAP).
 
-## Android ☐
+## Android ◐
 
-Od etapu 0 jeden kod: różnice okien w `app/src/platform.rs`, widoki w jednym WebView, usługa pierwszoplanowa dla
-połączenia w tle, powiadomienia. Budowa APK działa od etapu 0; do zrobienia: okna programu jako widoki w jednym
-WebView, usługa połączenia w tle, odstęp od paska stanu systemu (Android 15+ rysuje program pod nim – menu
-zachodzi na pasek), eksport do dostawców treści. Wnioski z AQQ-RS w `../AQQ-RS/docs/PLAN.md` § Android i
-`../AQQ-RS/packaging/android/README.md`.
+Jeden kod z komputerami; różnice okien w `app/src/platform.rs`, opis budowy i działania –
+`packaging/android/README.md`. Wnioski z AQQ-RS (`../AQQ-RS/docs/PLAN.md` § Android) przeniesione na Hejkę.
+
+- ✅ Widoki zamiast okien: rdzeń otwiera, szuka i zamyka okna przez `platform` (`open`, `is_open`, `emit_to`,
+  `close`); na telefonie okno to ramka na stosie widoków w oknie głównym (do 8, `main.js` „Widoki”) z paskiem
+  tytułu i Wstecz. Widok otwarty z innego przykrywa go, Wstecz odsłania poprzedni w stanie, w jakim był; strona
+  w ramce korzysta z API okna głównego (`common.js`) – `close()` zamyka widok, `setTitle()` zmienia tytuł paska.
+  Rozmowa po wiadomości przychodzącej nie zasłania bieżącego widoku (czeka na liście).
+- ✅ Systemowe Wstecz: menu, okno dialogowe, widok, a na liście bez warstw – program schodzi do tła.
+- ✅ Odstęp od pasków systemu i klawiatury ekranowej (Android 15+ rysuje program pod paskami).
+- ✅ Połączenie w tle: usługa pierwszoplanowa `ConnectionService` (typ `specialUse`, ciche stałe powiadomienie
+  „Połączono”), włączana przez rdzeń, dopóki któreś konto łączy się albo jest połączone; pytanie o wyjątek od
+  oszczędzania baterii raz, potem Ustawienia → Ogólne → „Działanie w tle”.
+- ✅ Powiadomienia: dymki na telefonie jako powiadomienia systemu (`tauri-plugin-notification`, jednobarwna mała
+  ikona `ic_stat_hejka`); zgoda – pytanie przy pierwszym starcie; wiadomość do widoku rozmowy na wierzchu też
+  powiadamia, gdy program jest w tle.
+- ✅ Dotyk: dotknięcie kontaktu otwiera rozmowę, przytrzymanie – menu; większe pola menu i listy; bez skrótów
+  klawiszowych w menu i opcji tylko dla komputerów (zasobnik); archiwum w jednej kolumnie.
+- ✅ Wydanie testowe 0.1.0 (APK release podpisany kluczem spoza repo) – sprawdzone 2026-12-07 na emulatorze
+  (Android 16, x86_64) z serwerem testowym: połączenie, rozmowa w obie strony, Wstecz, powiadomienie w tle,
+  proces niezamrożony w tle, wyjątek od oszczędzania baterii, ustawienia, archiwum, wizytówka, przeglądarka
+  usług, import/eksport.
+- ☐ Dotknięcie powiadomienia o wiadomości otwiera rozmowę (dziś – program).
+- ☐ Przegląd układu pozostałych okien na wąskim ekranie (konfiguracja pokoju, wyszukiwanie, transporty).
+- ☐ Eksport do miejsc bez ścieżki (dostawcy treści) – na razie komunikat.
+- ☐ Sprawdzenie na prawdziwym telefonie i z serwerem z TLS (urzędy certyfikacji systemu).
 
 ## Pomijane ✖
 

@@ -15,7 +15,7 @@ use hejka_theme::sounds;
 use hejka_theme::{AddonInfo, Kind, Library, MAX_PACKAGE_BYTES, PACKAGE_EXT};
 use serde::Serialize;
 use tauri::ipc::{InvokeBody, Request};
-use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::net::lock;
 use crate::state::{AppState, SettingsPatch};
@@ -76,23 +76,19 @@ fn open_package(app: &AppHandle, file: &str, bytes: &[u8]) -> Result<(), String>
         file: display_name(file),
         package,
     });
-    if let Some(w) = app.get_webview_window("addon-install") {
-        let _ = app.emit_to("addon-install", "addon-pending", ());
-        let _ = w.show();
-        let _ = w.set_focus();
-        return Ok(());
-    }
-    WebviewWindowBuilder::new(
+    let _ = crate::platform::emit_to(app, "addon-install", "addon-pending", ());
+    crate::platform::open(
         app,
-        "addon-install",
-        WebviewUrl::App("addon-install.html".into()),
+        crate::platform::Win {
+            label: "addon-install",
+            title: "Instalator dodatków",
+            url: "addon-install.html".into(),
+            size: (321.0, 427.0),
+            min_size: (321.0, 427.0),
+        },
+        true,
     )
-    .title("Instalator dodatków")
-    .inner_size(321.0, 427.0)
-    .min_inner_size(321.0, 427.0)
-    .build()
     .map(|_| ())
-    .map_err(|e| e.to_string())
 }
 
 /// Paczka z pliku na dysku (wiersz poleceń, upuszczenie na okno).
@@ -422,18 +418,18 @@ pub fn sound_test(app: AppHandle, event: String) -> Result<(), String> {
 /// Okno „Dodatki” (lista skórek, emotikon i dźwięków; instalacja z pliku, usuwanie).
 #[tauri::command]
 pub async fn open_addons(app: AppHandle) -> Result<(), String> {
-    if let Some(w) = app.get_webview_window("addons") {
-        let _ = w.show();
-        let _ = w.set_focus();
-        return Ok(());
-    }
-    WebviewWindowBuilder::new(&app, "addons", WebviewUrl::App("addons.html".into()))
-        .title("Dodatki")
-        .inner_size(520.0, 420.0)
-        .min_inner_size(420.0, 320.0)
-        .build()
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+    crate::platform::open(
+        &app,
+        crate::platform::Win {
+            label: "addons",
+            title: "Dodatki",
+            url: "addons.html".into(),
+            size: (520.0, 420.0),
+            min_size: (420.0, 320.0),
+        },
+        true,
+    )
+    .map(|_| ())
 }
 
 #[cfg(test)]

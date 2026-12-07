@@ -440,9 +440,23 @@ for (const [id, register] of [["#assoc-set", true], ["#assoc-unset", false]]) {
   });
 }
 
+// Działanie w tle (Android): wyjątek od oszczędzania baterii; stan odświeżany po powrocie do programu.
+async function loadBackground() {
+  const b = await invoke("background_status").catch(() => null);
+  $("#background").hidden = !b?.supported;
+  if (!b?.supported) return;
+  $("#background-state").textContent = b.unrestricted
+    ? "System nie usypia programu – wiadomości docierają także przy wyłączonym ekranie."
+    : "System może uśpić program przy wyłączonym ekranie (oszczędzanie baterii).";
+  $("#background-request").disabled = b.unrestricted;
+}
+$("#background-request").addEventListener("click", () => invoke("background_request").catch(notice));
+document.addEventListener("visibilitychange", () => { if (!document.hidden) loadBackground(); });
+
 showPage(location.hash.slice(1) || "dashboard");
 load();
 loadAssociations();
+loadBackground();
 
 document.addEventListener("keydown", (ev) => {
   if (ev.key === "Escape" && !document.querySelector("dialog[open]")) appWindow.close();

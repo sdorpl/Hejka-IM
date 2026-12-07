@@ -40,6 +40,17 @@ fn data_dir_path(app: &tauri::App) -> Result<PathBuf, String> {
     dir.map_err(|e| e.to_string())
 }
 
+/// Okno (na Androidzie – widok) zamknięte: sprzątanie po nim.
+pub(crate) fn window_closed(app: &tauri::AppHandle, label: &str) {
+    match label {
+        // Zamknięcie okna rozmów zamyka wszystkie zakładki (jak we wzorze).
+        "chat" => net::close_all_chats(app),
+        "addon-install" => addons::cancel_pending(app),
+        "console" => net::set_console(app, false),
+        _ => {}
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     platform::init_process();
@@ -53,10 +64,15 @@ pub fn run() {
             links::handle_args(app, argv.into_iter().skip(1).map(Into::into));
         }));
     }
+    #[cfg(target_os = "android")]
+    {
+        builder = builder.plugin(platform::connection_plugin());
+    }
     let result = builder
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_deep_link::init())
+        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             let path = data_dir_path(app)?;
             let data = DataDir::open(&path).map_err(|e| e.to_string())?;
@@ -68,6 +84,8 @@ pub fn run() {
             app.manage(net::Net::default());
             app.manage(services::Services::default());
             app.manage(links::Links::default());
+            app.manage(platform::Views::default());
+            platform::ask_notifications(app.handle());
             app.manage(impexp::Tasks::default());
 
             if let Some(win) = app.get_webview_window("main") {
@@ -117,21 +135,14 @@ pub fn run() {
                     let _ = window.hide();
                 }
             }
-            // Zamknięcie okna rozmów zamyka wszystkie zakładki (jak we wzorze).
-            if window.label() == "chat" && matches!(event, WindowEvent::Destroyed) {
-                net::close_all_chats(window.app_handle());
+            if matches!(event, WindowEvent::Destroyed) {
+                window_closed(window.app_handle(), window.label());
             }
             // Paczka dodatku upuszczona na okno – instalator.
             if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) = event
                 && let Some(path) = paths.iter().find(|p| addons::is_package_path(p))
             {
                 addons::open_package_file(window.app_handle(), path);
-            }
-            if window.label() == "addon-install" && matches!(event, WindowEvent::Destroyed) {
-                addons::cancel_pending(window.app_handle());
-            }
-            if window.label() == "console" && matches!(event, WindowEvent::Destroyed) {
-                net::set_console(window.app_handle(), false);
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -229,6 +240,10 @@ pub fn run() {
             services::notes_list,
             services::notes_save,
             tray::app_quit,
+            platform::view_closed,
+            platform::app_visible,
+            platform::background_status,
+            platform::background_request,
             net::account_presence_set,
             services::account_unregister,
             links::uri_open,

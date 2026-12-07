@@ -92,10 +92,12 @@ gen="gen/android"
 [ "$reinit" = 1 ] && rm -rf "$gen"
 [ -d "$gen" ] || cargo tauri android init --ci
 
-# Uprawnienia: sieć (XMPP) i powiadomienia o wiadomościach (Android 13+; zgodę pobiera
-# tauri-plugin-notification). Usługa połączenia w tle – etap „Android” w docs/PLAN.md.
+# Uprawnienia: sieć (XMPP), powiadomienia (Android 13+; zgodę pobiera tauri-plugin-notification),
+# usługa pierwszoplanowa utrzymująca połączenie w tle (typ specialUse od Androida 14) i pytanie
+# o wyjątek od oszczędzania baterii.
 manifest="$gen/app/src/main/AndroidManifest.xml"
-for p in ACCESS_NETWORK_STATE POST_NOTIFICATIONS; do
+for p in ACCESS_NETWORK_STATE POST_NOTIFICATIONS FOREGROUND_SERVICE FOREGROUND_SERVICE_SPECIAL_USE \
+         REQUEST_IGNORE_BATTERY_OPTIMIZATIONS; do
     if ! grep -q "android.permission.$p" "$manifest"; then
         sed -i "s|^\( *\)<uses-permission android:name=\"android.permission.INTERNET\" />|&\n\1<uses-permission android:name=\"android.permission.$p\" />|" "$manifest"
     fi
@@ -105,8 +107,25 @@ grep -q "android.permission.POST_NOTIFICATIONS" "$manifest" || {
     exit 1
 }
 
-# Ikona programu (app/icons/android – z app/icons/src/make_icon.py) zamiast domyślnej ikony Tauri.
+# Ikona programu i mała ikona powiadomień (app/icons/android – z app/icons/src/make_icon.py).
 cp -rf "$root/app/icons/android/." "$gen/app/src/main/res/"
+
+# Aktywność (paski systemu, Wstecz, bateria), usługa połączenia w tle i plugin, przez który włącza ją
+# rdzeń w Ruście (packaging/android/*.kt).
+src_dir="$gen/app/src/main/java/pl/hejka/im"
+for f in MainActivity ConnectionService ConnectionPlugin; do
+    cp -f "$root/packaging/android/$f.kt" "$src_dir/$f.kt"
+done
+if ! grep -q "Hejka IM: usługa pierwszoplanowa" "$manifest"; then
+    # wpis <service> tuż przed </application>
+    awk -v f="$root/packaging/android/manifest-service.xml.in" \
+        '/^ *<\/application>/ { while ((getline l < f) > 0) print l } { print }' \
+        "$manifest" >"$manifest.tmp" && mv "$manifest.tmp" "$manifest"
+    grep -q "Hejka IM: usługa pierwszoplanowa" "$manifest" || {
+        echo "Nie udało się dopisać usługi do $manifest" >&2
+        exit 1
+    }
+fi
 
 # Podpis wydania: blok signingConfigs w app/build.gradle.kts (raz).
 gradle_app="$gen/app/build.gradle.kts"
