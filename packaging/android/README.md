@@ -22,8 +22,9 @@ Co w kodzie jest pod Androida:
   (`RustStdoutStderr`): „hejka: DNS systemu (SRV) dostępny” albo „…niedostępny (przyczyna) – połączenia bez
   rekordów SRV” – wtedy połączenie idzie do domeny konta na port domyślny (`hejka_xmpp::dns`).
 - `packaging/android/*.kt` (kopiuje skrypt): `MainActivity` (odstęp od pasków i klawiatury, Wstecz, usługa,
-  bateria), `ConnectionService` (usługa pierwszoplanowa), `ConnectionPlugin` (plugin `hejka-connection` wołany
-  tylko z rdzenia); wpis usługi – `manifest-service.xml.in`.
+  bateria), `ConnectionService` (usługa pierwszoplanowa, treść powiadomienia ze stanem kont), `ConnectionPlugin`
+  (plugin `hejka-connection` wołany tylko z rdzenia: usługa, bateria, zapis do dokumentu `content://`, kanał
+  dotknięć powiadomień); wpis usługi – `manifest-service.xml.in`.
 - `app/tauri.conf.json`: adresy `xmpp:` jako intencja (`tauri-plugin-deep-link`, `mobile`).
 - Rdzeń (`hejka-core`, `hejka-theme`, `hejka-xmpp`) kompiluje się na Androida bez zmian.
 
@@ -140,8 +141,15 @@ jeszcze pozwala) i w `onResume`. Wyjątek od oszczędzania baterii (Doze): syste
 starcie usługi, potem przycisk w Ustawienia → Ogólne → „Działanie w tle” (komendy `background_status`,
 `background_request` → plugin; JS nie ma dostępu do pluginu).
 
+Treść stałego powiadomienia usługi liczy rdzeń ze stanu kont (`platform::background_text`: „Łączenie…”,
+„Brak połączenia – ponawianie próby”, „Połączono…”, „Połączono 1 z 2 kont, 1 ponawia próbę”) i wysyła razem
+z poleceniem `setConnected`; działająca usługa podmienia powiadomienie od razu.
+
 Zgoda na powiadomienia (Android 13+) – pytanie przy pierwszym starcie. Dymki idą jako powiadomienia systemu;
 wiadomość do widoku rozmowy na wierzchu też powiadamia, gdy program jest w tle (`app_visible` z `main.js`).
+Dotknięcie powiadomienia o wiadomości: wtyczka powiadomień Tauri wznawia aktywność z intencją
+(`NotificationId`), `ConnectionPlugin` przekazuje identyfikator kanałem do rdzenia, a ten otwiera rozmowę
+zapamiętaną dla tego powiadomienia (tylko własne, 32 ostatnie).
 
 Sprawdzenie na emulatorze (wersja debug; dane w `/data/data/pl.hejka.im/`):
 
@@ -155,7 +163,9 @@ printf '%s' '{"passwords": {"1": "jan"}}' \
 python3 -I tools/xmpp-peer.py 15299 ola ola hejka.test --message jan@hejka.test "Wiadomość" 20 --stay 60
 adb shell dumpsys activity services pl.hejka.im | grep isForeground          # usługa
 adb shell dumpsys activity processes pl.hejka.im | grep isFrozen             # proces w tle
+adb shell dumpsys notification --noredact | grep android.text=               # treść powiadomień
 adb logcat -d | grep 'hejka: DNS'                                            # kontekst DNS (SRV)
+adb shell pm clear pl.hejka.im                                               # usunięcie danych testowych
 ```
 
 DNS (SRV) bez logowania na prawdziwe konto: konto z wymyślonym JID w domenie z rekordami SRV, która sama nie ma
@@ -169,6 +179,6 @@ Emulator: AVD `medium_phone` (Android 16, x86_64) –
 ## Ograniczenia
 
 - **Zasobnik systemowy** – brak; zamiast niego powiadomienia i usługa połączenia.
-- **Dotknięcie powiadomienia** otwiera program, nie rozmowę.
-- **Eksport kontaktów** do miejsc bez ścieżki (dostawcy treści) – jeszcze nieobsługiwany (komunikat).
+- **Dotknięcie powiadomienia** sprzed ponownego uruchomienia programu (proces zamknięty przez system) otwiera
+  tylko program – rozmowy z poprzedniego procesu rdzeń nie zna.
 - **Powiązanie adresów `xmpp:`** daje instalacja (intencja z konfiguracji), nie strona Ustawienia → Powiązania.

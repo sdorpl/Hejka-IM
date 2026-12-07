@@ -777,6 +777,8 @@ document.querySelectorAll(".sub-menu > .has-sub").forEach((b) => b.addEventListe
 // prawej krawędzi okna pod pozycją nadrzędną. Nie na niej: pozycja podmenu pod wskaźnikiem albo
 // palcem wykonałaby się tym samym kliknięciem, które otwiera podmenu.
 function placeSubMenu(wrap) {
+  // Telefon: podmenu w miejscu (main.css, „.mobile .menu-items.sub”).
+  if (document.documentElement.classList.contains("mobile")) return;
   requestAnimationFrame(() => {
     const sub = wrap.querySelector(":scope > .menu-items.sub");
     if (!sub) return;

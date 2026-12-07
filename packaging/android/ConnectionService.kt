@@ -18,7 +18,8 @@ import androidx.core.content.ContextCompat
 /**
  * Usługa pierwszoplanowa Hejka IM: dopóki konto jest połączone (albo łączy się ponownie), trzyma proces
  * aplikacji przy życiu po wyjściu do pulpitu, żeby połączenie XMPP rdzenia w Ruście nie zostało uśpione
- * razem z aktywnością. Sama nie łączy się z siecią – tylko pokazuje stałe powiadomienie „Połączono”.
+ * razem z aktywnością. Sama nie łączy się z siecią – tylko pokazuje stałe powiadomienie ze stanem kont
+ * („Łączenie…”, „Brak połączenia – ponawianie próby”, „Połączono…”).
  * Włącza ją i wyłącza [MainActivity] na polecenie rdzenia ([ConnectionPlugin], stan połączenia kont w `net.rs`).
  */
 class ConnectionService : Service() {
@@ -49,9 +50,61 @@ class ConnectionService : Service() {
       }
     }
 
+    /** Bez treści z rdzenia – zanim pierwszy stan kont dotrze. */
+    private const val DEFAULT_TEXT = "Łączenie…"
+    /** Najdłuższa treść powiadomienia (dłuższą skraca). */
+    private const val MAX_TEXT = 120
+
+    @Volatile private var status = DEFAULT_TEXT
+
+    /**
+     * Treść stałego powiadomienia według stanu kont (rdzeń, `platform::background_text`); gdy usługa
+     * działa – od razu podmienia powiadomienie.
+     */
+    fun setStatus(context: Context, text: String) {
+      val clean = text.filter { !it.isISOControl() }.trim().take(MAX_TEXT)
+      if (clean.isEmpty() || clean == status) return
+      status = clean
+      if (running) {
+        try {
+          val app = context.applicationContext
+          app.getSystemService(NotificationManager::class.java)
+            .notify(NOTIFICATION_ID, buildNotification(app))
+        } catch (e: Exception) {
+          // Bez zgody na powiadomienia albo usługa właśnie się kończy – zostaje poprzednia treść.
+        }
+      }
+    }
+
     fun stop(context: Context) {
       if (starting) return
       context.stopService(Intent(context, ConnectionService::class.java))
+    }
+
+    private fun buildNotification(context: Context): Notification {
+      val nm = context.getSystemService(NotificationManager::class.java)
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm.getNotificationChannel(CHANNEL_ID) == null) {
+        val channel = NotificationChannel(CHANNEL_ID, "Połączenie w tle", NotificationManager.IMPORTANCE_MIN)
+        channel.description = "Stałe powiadomienie, dzięki któremu Hejka IM pozostaje połączona po wyjściu z aplikacji"
+        channel.setShowBadge(false)
+        nm.createNotificationChannel(channel)
+      }
+      val open = Intent(context, MainActivity::class.java)
+        .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+      val pending = PendingIntent.getActivity(
+        context, 0, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+      )
+      return NotificationCompat.Builder(context, CHANNEL_ID)
+        .setSmallIcon(R.drawable.ic_stat_hejka)
+        .setContentTitle("Hejka IM")
+        .setContentText(status)
+        .setContentIntent(pending)
+        .setOngoing(true)
+        .setShowWhen(false)
+        .setPriority(NotificationCompat.PRIORITY_MIN)
+        .setCategory(NotificationCompat.CATEGORY_SERVICE)
+        .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+        .build()
     }
   }
 
@@ -64,7 +117,7 @@ class ConnectionService : Service() {
       0
     }
     try {
-      ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(), type)
+      ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(this), type)
       running = true
     } catch (e: Exception) {
       // Android 12+ nie pozwala uruchomić usługi pierwszoplanowej z tła – bez niej aplikacja działa dalej,
@@ -87,29 +140,5 @@ class ConnectionService : Service() {
     super.onDestroy()
   }
 
-  private fun buildNotification(): Notification {
-    val nm = getSystemService(NotificationManager::class.java)
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm.getNotificationChannel(CHANNEL_ID) == null) {
-      val channel = NotificationChannel(CHANNEL_ID, "Połączenie w tle", NotificationManager.IMPORTANCE_MIN)
-      channel.description = "Stałe powiadomienie, dzięki któremu Hejka IM pozostaje połączona po wyjściu z aplikacji"
-      channel.setShowBadge(false)
-      nm.createNotificationChannel(channel)
-    }
-    val open = Intent(this, MainActivity::class.java)
-      .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-    val pending = PendingIntent.getActivity(
-      this, 0, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-    )
-    return NotificationCompat.Builder(this, CHANNEL_ID)
-      .setSmallIcon(R.drawable.ic_stat_hejka)
-      .setContentTitle("Hejka IM")
-      .setContentText("Połączono – rozmowy docierają także w tle")
-      .setContentIntent(pending)
-      .setOngoing(true)
-      .setShowWhen(false)
-      .setPriority(NotificationCompat.PRIORITY_MIN)
-      .setCategory(NotificationCompat.CATEGORY_SERVICE)
-      .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-      .build()
-  }
+
 }

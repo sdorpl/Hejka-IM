@@ -339,3 +339,7 @@ dialog input:focus { outline: 1px solid var(--hk-accent-muted); }
 .mobile .contact { min-height: 40px; }
 .mobile .desktop-only { display: none !important; }
 .mobile .key { display: none; }
+/* Telefon: podmenu pod pozycją nadrzędną (wcięte), nie obok – na wąskim ekranie wychodziło poza krawędź. */
+.mobile .menu-items.sub, .mobile .popup.sub { position: static; min-width: 0; max-height: none; margin: 0 0 2px 14px;
+  padding: 0; border: 0; border-left: 1px solid var(--hk-card-border); border-radius: 0; box-shadow: none; }
+.mobile .sub-menu .has-sub::after, .mobile .popup .has-sub::after { content: "▾"; }

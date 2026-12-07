@@ -884,15 +884,18 @@ pub fn popup(app: &AppHandle, title: &str, text: &str, chat: Option<(u32, String
         text: contact::clean_text(text, MAX_POPUP_TEXT),
         seconds: settings.seconds,
         account: chat.as_ref().map(|c| c.0),
-        jid: chat.map(|c| c.1),
+        jid: chat.clone().map(|c| c.1),
     };
     *lock(&app.state::<Services>().popup) = Some(view.clone());
     crate::addons::play(app, "notification");
-    // Android: zamiast dymka – powiadomienie systemu (dotknięcie otwiera program).
+    // Android: zamiast dymka – powiadomienie systemu (dotknięcie otwiera rozmowę).
     #[cfg(mobile)]
-    crate::platform::notify(app, &view.title, &view.text);
+    crate::platform::notify(app, &view.title, &view.text, chat);
     #[cfg(desktop)]
-    popup_window(app, view);
+    {
+        let _ = chat;
+        popup_window(app, view);
+    }
 }
 
 /// Dymek w rogu ekranu (tylko komputery).

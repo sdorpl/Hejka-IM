@@ -283,16 +283,55 @@ pub fn impexp_export(app: AppHandle, account: u32, csv: bool) -> Result<(), Stri
         .set_file_name(format!("kontakty-{local}.{ext}"))
         .save_file(move |path| {
             let Some(path) = path else { return };
-            let text = match path.into_path() {
-                Ok(p) => match hejka_core::store::write_atomic(&p, body.as_bytes()) {
-                    Ok(()) => format!("Zapisano {count} kontaktów do {}", p.display()),
-                    Err(e) => format!("Nie udało się zapisać kontaktów: {e}"),
-                },
-                Err(_) => "Zapis do tego miejsca nie jest jeszcze obsługiwany".to_owned(),
-            };
-            let _ = handle.emit("notice", text);
+            // Zapis poza wątkiem okna dialogowego – na Androidzie czeka na Kotlina.
+            std::thread::spawn(move || {
+                let text = match save_target(path) {
+                    Some(Target::Path(p)) => {
+                        match hejka_core::store::write_atomic(&p, body.as_bytes()) {
+                            Ok(()) => format!("Zapisano {count} kontaktów do {}", p.display()),
+                            Err(e) => format!("Nie udało się zapisać kontaktów: {e}"),
+                        }
+                    }
+                    Some(Target::Content(uri)) => {
+                        match crate::platform::write_content_uri(&handle, &uri, &body) {
+                            Ok(()) => format!("Zapisano {count} kontaktów"),
+                            Err(e) => format!("Nie udało się zapisać kontaktów: {e}"),
+                        }
+                    }
+                    None => "Zapis do tego miejsca nie jest obsługiwany".to_owned(),
+                };
+                let _ = handle.emit("notice", text);
+            });
         });
     Ok(())
+}
+
+/// Miejsce zapisu wybrane w oknie „Zapisz jako”.
+#[derive(Debug, PartialEq, Eq)]
+enum Target {
+    /// Zwykła ścieżka (komputer, `file://`).
+    Path(std::path::PathBuf),
+    /// Android: dokument dostawcy treści (`content://`, np. Pobrane, dysk w chmurze) – zapis przez
+    /// system (`platform::write_content_uri`).
+    Content(String),
+}
+
+/// Granica danych okna systemu: ścieżka albo adres `content://` (do 2048 znaków); inne adresy –
+/// `None`.
+fn save_target(path: tauri_plugin_dialog::FilePath) -> Option<Target> {
+    use tauri_plugin_dialog::FilePath;
+    match path {
+        FilePath::Path(p) => Some(Target::Path(p)),
+        FilePath::Url(u) if u.scheme() == "file" => {
+            FilePath::Url(u).into_path().ok().map(Target::Path)
+        }
+        FilePath::Url(u)
+            if u.scheme() == "content" && u.host_str().is_some() && u.as_str().len() <= 2048 =>
+        {
+            Some(Target::Content(u.as_str().to_owned()))
+        }
+        FilePath::Url(_) => None,
+    }
 }
 
 #[tauri::command]
@@ -394,6 +433,27 @@ fn run(app: &AppHandle, account: AccountId) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn save_target_accepts_paths_and_content_documents_only() {
+        use std::str::FromStr;
+        use tauri_plugin_dialog::FilePath;
+        let fp = |s: &str| FilePath::from_str(s).unwrap();
+        assert_eq!(
+            save_target(fp("/tmp/k.json")),
+            Some(Target::Path("/tmp/k.json".into()))
+        );
+        assert_eq!(
+            save_target(fp("file:///tmp/k.json")),
+            Some(Target::Path("/tmp/k.json".into()))
+        );
+        let doc = "content://com.android.providers.downloads.documents/document/12";
+        assert_eq!(save_target(fp(doc)), Some(Target::Content(doc.into())));
+        assert_eq!(save_target(fp("https://example.com/k.json")), None);
+        assert_eq!(save_target(fp("content:///bez-dostawcy")), None);
+        let long = format!("content://a.b/{}", "x".repeat(2100));
+        assert_eq!(save_target(fp(&long)), None);
+    }
 
     #[test]
     fn ops_become_roster_commands() {

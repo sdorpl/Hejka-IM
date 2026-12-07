@@ -272,14 +272,22 @@ decyzje własne, okno po oknie. Stan funkcji – `docs/PLAN.md`.
 - Wstecz systemu: najpierw menu, okno dialogowe albo podmenu, potem widok; na liście bez warstw program schodzi
   do tła (nie kończy się – połączenie trwa).
 - Wiadomość przychodząca: rozmowy nie wypycha na wierzch (opcja „Nowa wiadomość pokazuje okno rozmowy na wierzchu”
-  dotyczy otwartego widoku); dymki – jako powiadomienia systemu z tytułem i treścią dymka.
-- Działanie w tle: dopóki konto łączy się albo jest połączone, stałe ciche powiadomienie „Połączono” trzyma
-  program przy życiu; przy pierwszym połączeniu system pyta o wyjątek od oszczędzania baterii, później przycisk
-  w Ustawienia → Ogólne → „Działanie w tle” (stan odświeżany po powrocie do programu).
+  dotyczy otwartego widoku); dymki – jako powiadomienia systemu z tytułem i treścią dymka. Dotknięcie
+  powiadomienia o wiadomości otwiera rozmowę z nadawcą (jak kliknięcie dymka); powiadomienie sprzed ponownego
+  uruchomienia programu otwiera tylko program.
+- Działanie w tle: dopóki konto łączy się, jest połączone albo czeka na ponowienie, stałe ciche powiadomienie trzyma
+  program przy życiu i mówi, w jakim stanie są konta: „Łączenie…”, „Brak połączenia – ponawianie próby”,
+  „Połączono – rozmowy docierają także w tle”, przy kilku kontach „Połączono 2 konta – …” albo „Połączono 1 z 2
+  kont, 1 ponawia próbę” / „…, 1 łączy się”; przy pierwszym połączeniu system pyta o wyjątek od oszczędzania
+  baterii, później przycisk w Ustawienia → Ogólne → „Działanie w tle” (stan odświeżany po powrocie do programu).
 - DNS: serwer konta bez podanego adresu szukany jak na komputerze – rekordy SRV (`_xmpp-client`, `_xmpps-client`)
   przez serwery DNS systemu. Gdy program nie może ich odczytać (brak kontekstu Androida), łączy się z domeną konta
   na porcie domyślnym (bez SRV), a przyczyna nieudanej próby mówi o tym i podpowiada adres serwera w ustawieniach
   konta.
+- Eksport kontaktów: okno „Zapisz jako” Androida daje dokument dostawcy treści (Pobrane, dysk w chmurze) – zapis
+  przez system, komunikat z liczbą kontaktów jak na komputerze.
+- Wąski ekran: podmenu paska menu rozwija się pod pozycją nadrzędną (wcięte), nie obok; okna z dwoma panelami
+  (wyszukiwanie kontaktów, przeglądarka usług) mają panele jeden pod drugim, przyciski stopki się zawijają.
 - Dotyk: dotknięcie kontaktu otwiera rozmowę (na komputerze – zaznacza), przytrzymanie otwiera menu kontaktu;
   podwójne dotknięcie działa tam, gdzie na komputerze podwójne kliknięcie. Menu bez skrótów klawiszowych,
   w ustawieniach bez opcji zasobnika.

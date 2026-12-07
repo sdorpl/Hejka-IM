@@ -31,9 +31,10 @@ class MainActivity : TauriActivity() {
     @Volatile var connectionWanted = false
       private set
 
-    fun setConnectionWanted(activity: Activity, wanted: Boolean) {
+    fun setConnectionWanted(activity: Activity, wanted: Boolean, text: String?) {
       if (wanted != connectionWanted) Log.i(TAG, "połączenie w tle: $wanted")
       connectionWanted = wanted
+      if (!text.isNullOrBlank()) ConnectionService.setStatus(activity, text)
       activity.runOnUiThread { (activity as? MainActivity)?.syncService() }
     }
   }

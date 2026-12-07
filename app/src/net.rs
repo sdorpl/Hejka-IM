@@ -280,15 +280,9 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
             }
             Ui::AccountsChanged => {
                 crate::tray::refresh(app);
-                let keep = app.state::<Net>().model().conn.values().any(|c| {
-                    matches!(
-                        c,
-                        ConnState::Connecting
-                            | ConnState::Retrying { .. }
-                            | ConnState::Online { .. }
-                    )
-                });
-                crate::platform::set_background_connection(app, keep);
+                let status =
+                    crate::platform::background_text(app.state::<Net>().model().conn.values());
+                crate::platform::set_background_connection(app, status);
                 app.emit("accounts-changed", ())
             }
             Ui::ChatLine {

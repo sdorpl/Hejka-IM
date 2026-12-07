@@ -329,8 +329,10 @@ Jeden kod z komputerami; różnice okien w `app/src/platform.rs`, opis budowy i 
 - ✅ Systemowe Wstecz: menu, okno dialogowe, widok, a na liście bez warstw – program schodzi do tła.
 - ✅ Odstęp od pasków systemu i klawiatury ekranowej (Android 15+ rysuje program pod paskami).
 - ✅ Połączenie w tle: usługa pierwszoplanowa `ConnectionService` (typ `specialUse`, ciche stałe powiadomienie
-  „Połączono”), włączana przez rdzeń, dopóki któreś konto łączy się albo jest połączone; pytanie o wyjątek od
-  oszczędzania baterii raz, potem Ustawienia → Ogólne → „Działanie w tle”.
+  ze stanem kont – „Łączenie…”, „Brak połączenia – ponawianie próby”, „Połączono…”, „Połączono 1 z 2 kont,
+  1 ponawia próbę”; treść liczy rdzeń, `platform::background_text`), włączana przez rdzeń, dopóki któreś konto
+  łączy się albo jest połączone; pytanie o wyjątek od oszczędzania baterii raz, potem Ustawienia → Ogólne →
+  „Działanie w tle”.
 - ✅ Powiadomienia: dymki na telefonie jako powiadomienia systemu (`tauri-plugin-notification`, jednobarwna mała
   ikona `ic_stat_hejka`); zgoda – pytanie przy pierwszym starcie; wiadomość do widoku rozmowy na wierzchu też
   powiadamia, gdy program jest w tle.
@@ -340,9 +342,13 @@ Jeden kod z komputerami; różnice okien w `app/src/platform.rs`, opis budowy i 
   (Android 16, x86_64) z serwerem testowym: połączenie, rozmowa w obie strony, Wstecz, powiadomienie w tle,
   proces niezamrożony w tle, wyjątek od oszczędzania baterii, ustawienia, archiwum, wizytówka, przeglądarka
   usług, import/eksport.
-- ☐ Dotknięcie powiadomienia o wiadomości otwiera rozmowę (dziś – program).
-- ☐ Przegląd układu pozostałych okien na wąskim ekranie (konfiguracja pokoju, wyszukiwanie, transporty).
-- ☐ Eksport do miejsc bez ścieżki (dostawcy treści) – na razie komunikat.
+- ✅ Dotknięcie powiadomienia o wiadomości otwiera rozmowę: identyfikator powiadomienia wraca z intencji
+  (`ConnectionPlugin.kt`) kanałem do rdzenia, który zna rozmowę tylko dla własnych powiadomień (32 ostatnie).
+- ✅ Układ pozostałych okien na wąskim ekranie (sprawdzone na emulatorze: konfiguracja pokoju z powiązaniami,
+  wyszukiwanie, transporty, przeglądarka usług): panele jeden pod drugim, zawijana stopka, podmenu paska menu pod
+  pozycją nadrzędną (obok wychodziło poza ekran).
+- ✅ Eksport kontaktów do miejsc bez ścieżki: dokument `content://` z okna „Zapisz jako” zapisuje system
+  (`writeContent` w `ConnectionPlugin.kt`; adres i rozmiar sprawdza rdzeń).
 - ◐ Sprawdzenie na prawdziwym telefonie i z serwerem z TLS (urzędy certyfikacji systemu) – 2026-12-07 z serwerem
   jix.im (konto użytkownika, za jego zgodą). Komputer (Xvfb): STARTTLS (SRV → port 5222) i TLS od początku (SRV
   `xmpps` → 443) z weryfikacją na certyfikatach systemu, lista kontaktów, opis i stan, rozmowa (do własnego

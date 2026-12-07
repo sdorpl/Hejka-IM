@@ -11,6 +11,7 @@ use std::sync::Mutex;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewWindow};
 
+use crate::model::ConnState;
 use crate::net::lock;
 
 /// Okno programu do otwarcia.
@@ -347,16 +348,77 @@ pub fn ask_notifications(app: &AppHandle) {
     let _ = app;
 }
 
-/// Powiadomienie systemu (Android – zamiast dymków); tylko ze zgodą użytkownika ([`ask_notifications`]).
+/// Rozmowy powiadomień systemu: identyfikator powiadomienia → (konto, JID) – dotknięcie
+/// powiadomienia otwiera rozmowę ([`notification_tapped`]). Najwyżej [`MAX_TAPS`] ostatnich.
+#[derive(Default)]
+struct Taps {
+    next: i32,
+    chats: std::collections::VecDeque<(i32, (u32, String))>,
+}
+
 #[cfg_attr(desktop, allow(dead_code))]
-pub fn notify(app: &AppHandle, title: &str, body: &str) {
+const MAX_TAPS: usize = 32;
+/// Pierwszy identyfikator powiadomienia o wiadomości (1 – stałe powiadomienie usługi połączenia).
+#[cfg_attr(desktop, allow(dead_code))]
+const FIRST_TAP_ID: i32 = 1000;
+
+static TAPS: Mutex<Taps> = Mutex::new(Taps {
+    next: 0,
+    chats: std::collections::VecDeque::new(),
+});
+
+#[cfg_attr(desktop, allow(dead_code))]
+impl Taps {
+    /// Nowy identyfikator powiadomienia, zapamiętany z rozmową (gdy jest).
+    fn add(&mut self, chat: Option<(u32, String)>) -> i32 {
+        if self.next < FIRST_TAP_ID || self.next == i32::MAX {
+            self.next = FIRST_TAP_ID;
+        }
+        let id = self.next;
+        self.next += 1;
+        if let Some(chat) = chat {
+            self.chats.push_back((id, chat));
+            while self.chats.len() > MAX_TAPS {
+                self.chats.pop_front();
+            }
+        }
+        id
+    }
+
+    /// Rozmowa dotkniętego powiadomienia (jednorazowo); nieznany identyfikator – `None`.
+    fn take(&mut self, id: i32) -> Option<(u32, String)> {
+        let i = self.chats.iter().position(|(k, _)| *k == id)?;
+        self.chats.remove(i).map(|(_, chat)| chat)
+    }
+}
+
+/// Dotknięte powiadomienie o wiadomości (Android, `ConnectionPlugin.kt`): otwiera jego rozmowę.
+/// Identyfikator z systemu sprawdzany na liście własnych powiadomień – obcy niczego nie otwiera.
+#[cfg_attr(desktop, allow(dead_code))]
+fn notification_tapped(app: &AppHandle, id: i32) {
+    let Some((account, jid)) = lock(&TAPS).take(id) else {
+        return;
+    };
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        if let Err(e) = crate::net::chat_open(app.clone(), account, jid).await {
+            let _ = app.emit("notice", e);
+        }
+    });
+}
+
+/// Powiadomienie systemu (Android – zamiast dymków); tylko ze zgodą użytkownika ([`ask_notifications`]).
+/// `chat` – rozmowa otwierana dotknięciem powiadomienia.
+#[cfg_attr(desktop, allow(dead_code))]
+pub fn notify(app: &AppHandle, title: &str, body: &str, chat: Option<(u32, String)>) {
     use tauri_plugin_notification::{NotificationExt, PermissionState};
     let n = app.notification();
     if !matches!(n.permission_state(), Ok(PermissionState::Granted)) {
         return;
     }
+    let id = lock(&TAPS).add(chat);
     #[cfg_attr(not(target_os = "android"), allow(unused_mut))]
-    let mut b = n.builder().title(title).body(body);
+    let mut b = n.builder().id(id).title(title).body(body);
     // Jednobarwna sylwetka dymku (`app/icons/android/drawable-*/ic_stat_hejka.png`) – pasek stanu
     // maluje małą ikonę jednym kolorem, kolorowa ikona programu byłaby białym kwadratem.
     #[cfg(target_os = "android")]
@@ -373,24 +435,44 @@ pub fn notify(app: &AppHandle, title: &str, body: &str) {
 /// (`app/src/platform.rs`, `android_service`), MIT.
 #[cfg(target_os = "android")]
 mod android {
-    use std::sync::atomic::{AtomicU8, Ordering};
+    use std::sync::Mutex;
 
+    use tauri::ipc::{Channel, InvokeResponseBody};
     use tauri::plugin::{Builder, PluginHandle, TauriPlugin};
     use tauri::{AppHandle, Manager, Wry};
 
     pub struct Connection {
         handle: PluginHandle<Wry>,
-        /// Ostatnio wysłany stan: 0 – bez usługi, 1 – z usługą, 2 – jeszcze nic.
-        last: AtomicU8,
+        /// Ostatnio wysłany stan (`None` wewnątrz – bez usługi); `None` – jeszcze nic.
+        last: Mutex<Option<Option<String>>>,
     }
 
     pub fn init() -> TauriPlugin<Wry> {
         Builder::new("hejka-connection")
             .setup(|app, api| {
                 let handle = api.register_android_plugin("pl.hejka.im", "ConnectionPlugin")?;
+                // Dotknięcie powiadomienia o wiadomości: Kotlin przysyła jego identyfikator.
+                let tap_app = app.clone();
+                let handler: Channel<serde_json::Value> = Channel::new(move |body| {
+                    #[derive(serde::Deserialize)]
+                    struct Tap {
+                        id: i32,
+                    }
+                    if let InvokeResponseBody::Json(json) = body
+                        && json.len() <= 256
+                        && let Ok(tap) = serde_json::from_str::<Tap>(&json)
+                    {
+                        super::notification_tapped(&tap_app, tap.id);
+                    }
+                    Ok(())
+                });
+                let _ = handle.run_mobile_plugin::<serde_json::Value>(
+                    "setTapHandler",
+                    serde_json::json!({ "handler": handler }),
+                );
                 app.manage(Connection {
                     handle,
-                    last: AtomicU8::new(2),
+                    last: Mutex::new(None),
                 });
                 Ok(())
             })
@@ -401,19 +483,26 @@ mod android {
         app.try_state::<Connection>().map(|c| c.handle.clone())
     }
 
-    pub fn set(app: &AppHandle, keep: bool) {
+    pub fn set(app: &AppHandle, status: Option<String>) {
         let Some(c) = app.try_state::<Connection>() else {
             return;
         };
-        if c.last.swap(u8::from(keep), Ordering::SeqCst) == u8::from(keep) {
-            return;
+        {
+            let mut last = crate::net::lock(&c.last);
+            if last.as_ref() == Some(&status) {
+                return;
+            }
+            *last = Some(status.clone());
         }
         let handle = c.handle.clone();
         // Wywołanie czeka na Kotlina – poza wątkiem sieci i bez blokady stanu.
         std::thread::spawn(move || {
             let _ = handle.run_mobile_plugin::<serde_json::Value>(
                 "setConnected",
-                serde_json::json!({ "connected": keep }),
+                serde_json::json!({
+                    "connected": status.is_some(),
+                    "text": status.unwrap_or_default(),
+                }),
             );
         });
     }
@@ -430,11 +519,52 @@ mod android {
             .map(|b| b.unrestricted)
     }
 
+    pub fn write_content(app: &AppHandle, uri: &str, text: &str) -> Result<(), String> {
+        plugin(app)
+            .ok_or_else(|| "brak wtyczki systemu".to_owned())?
+            .run_mobile_plugin::<serde_json::Value>(
+                "writeContent",
+                serde_json::json!({ "uri": uri, "text": text }),
+            )
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+
     pub fn battery_request(app: &AppHandle) {
         if let Some(p) = plugin(app) {
             let _ = p.run_mobile_plugin::<serde_json::Value>("batteryRequest", ());
         }
     }
+}
+
+/// Android: zapis tekstu do dokumentu dostawcy treści (`content://` z okna „Zapisz jako”) przez
+/// system (`ConnectionPlugin.kt`, `writeContent`). Na komputerach – błąd (tam okno daje ścieżkę).
+pub fn write_content_uri(app: &AppHandle, uri: &str, text: &str) -> Result<(), String> {
+    check_content_write(uri, text)?;
+    #[cfg(target_os = "android")]
+    {
+        android::write_content(app, uri, text)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Err("zapis do tego miejsca nie jest obsługiwany".to_owned())
+    }
+}
+
+/// Najwięcej danych zapisywanych przez dostawcę treści (eksport kontaktów).
+const MAX_CONTENT_WRITE: usize = 8 * 1024 * 1024;
+
+/// Granica danych zapisu przez dostawcę treści: tylko `content://` z dostawcą, rozsądne rozmiary.
+fn check_content_write(uri: &str, text: &str) -> Result<(), String> {
+    let provider = uri.strip_prefix("content://").unwrap_or("");
+    if provider.is_empty() || provider.starts_with('/') || uri.len() > 2048 {
+        return Err("nieprawidłowe miejsce zapisu".to_owned());
+    }
+    if text.len() > MAX_CONTENT_WRITE {
+        return Err("za dużo danych".to_owned());
+    }
+    Ok(())
 }
 
 /// Plugin usługi połączenia w tle (tylko Android).
@@ -443,13 +573,64 @@ pub fn connection_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
     android::init()
 }
 
+/// Treść stałego powiadomienia usługi połączenia według stanu kont; `None` – żadne konto nie łączy
+/// się, nie jest połączone ani nie czeka na ponowienie (usługa niepotrzebna).
+pub fn background_text<'a>(states: impl IntoIterator<Item = &'a ConnState>) -> Option<String> {
+    let (mut online, mut connecting, mut retrying) = (0usize, 0usize, 0usize);
+    for s in states {
+        match s {
+            ConnState::Online { .. } => online += 1,
+            ConnState::Connecting => connecting += 1,
+            ConnState::Retrying { .. } => retrying += 1,
+            ConnState::Offline | ConnState::AuthFailed { .. } => {}
+        }
+    }
+    let total = online + connecting + retrying;
+    if total == 0 {
+        return None;
+    }
+    Some(match (online, retrying) {
+        (o, _) if o == total && total == 1 => {
+            "Połączono – rozmowy docierają także w tle".to_owned()
+        }
+        (o, _) if o == total => format!(
+            "Połączono {o} {} – rozmowy docierają także w tle",
+            accounts(o)
+        ),
+        // Krótko – zwinięte powiadomienie mieści ok. 40 znaków.
+        (o, r) if o > 0 => {
+            let rest = total - o;
+            let verb = match (r > 0, few(rest)) {
+                (true, true) => "ponawiają próbę",
+                (true, false) => "ponawia próbę",
+                (false, true) => "łączą się",
+                (false, false) => "łączy się",
+            };
+            format!("Połączono {o} z {total} kont, {rest} {verb}")
+        }
+        (_, 0) => "Łączenie…".to_owned(),
+        _ => "Brak połączenia – ponawianie próby".to_owned(),
+    })
+}
+
+/// Liczebnik z formą „kilka” (2–4, 22–24…, bez 12–14): „2 konta łączą się”, ale „5 kont łączy się”.
+fn few(n: usize) -> bool {
+    (2..=4).contains(&(n % 10)) && !(12..=14).contains(&(n % 100))
+}
+
+/// „konto” w liczbie mnogiej po liczebniku (2 konta, 5 kont, 22 konta).
+fn accounts(n: usize) -> &'static str {
+    if few(n) { "konta" } else { "kont" }
+}
+
 /// Android: utrzymuj program w tle, dopóki któreś konto łączy się, jest połączone albo czeka na
-/// ponowienie. Na komputerach nic nie robi.
-pub fn set_background_connection(app: &AppHandle, keep: bool) {
+/// ponowienie (`status` – treść stałego powiadomienia, [`background_text`]). Na komputerach nic nie
+/// robi.
+pub fn set_background_connection(app: &AppHandle, status: Option<String>) {
     #[cfg(target_os = "android")]
-    android::set(app, keep);
+    android::set(app, status);
     #[cfg(not(target_os = "android"))]
-    let _ = (app, keep);
+    let _ = (app, status);
 }
 
 #[derive(Serialize)]
@@ -510,5 +691,82 @@ mod tests {
         assert!(!v.contains("chat"));
         assert!(v.remove("settings"));
         assert!(!v.remove("settings"));
+    }
+
+    #[test]
+    fn content_write_checks_target_and_size() {
+        assert!(check_content_write("content://a.b/document/1", "a").is_ok());
+        assert!(check_content_write("file:///tmp/x", "a").is_err());
+        assert!(check_content_write("content:///x", "a").is_err());
+        let long = format!("content://a/{}", "x".repeat(2048));
+        assert!(check_content_write(&long, "a").is_err());
+        let big = "x".repeat(MAX_CONTENT_WRITE + 1);
+        assert_eq!(
+            check_content_write("content://a/b", &big).unwrap_err(),
+            "za dużo danych"
+        );
+    }
+
+    #[test]
+    fn notification_ids_map_to_chats_once() {
+        let mut t = Taps::default();
+        let a = t.add(Some((1, "ola@hejka.test".into())));
+        let b = t.add(None);
+        assert!(a >= FIRST_TAP_ID && b == a + 1);
+        assert_eq!(t.take(b), None);
+        assert_eq!(t.take(-5), None);
+        assert_eq!(t.take(a), Some((1, "ola@hejka.test".into())));
+        assert_eq!(t.take(a), None);
+        for i in 0..MAX_TAPS + 3 {
+            t.add(Some((1, format!("k{i}@x"))));
+        }
+        assert_eq!(t.chats.len(), MAX_TAPS);
+        t.next = i32::MAX;
+        assert_eq!(t.add(None), FIRST_TAP_ID);
+    }
+
+    #[test]
+    fn background_text_follows_account_states() {
+        let online = ConnState::Online {
+            jid: "a@b/c".into(),
+        };
+        let retry = ConnState::Retrying {
+            reason: "x".into(),
+            seconds: 4,
+        };
+        let t = |s: &[&ConnState]| background_text(s.iter().copied());
+        assert_eq!(t(&[]), None);
+        assert_eq!(
+            t(&[
+                &ConnState::Offline,
+                &ConnState::AuthFailed { reason: "x".into() }
+            ]),
+            None
+        );
+        assert_eq!(
+            t(&[&online]).unwrap(),
+            "Połączono – rozmowy docierają także w tle"
+        );
+        assert!(
+            t(&[&online, &online])
+                .unwrap()
+                .starts_with("Połączono 2 konta –")
+        );
+        assert_eq!(t(&[&ConnState::Connecting]).unwrap(), "Łączenie…");
+        assert_eq!(
+            t(&[&retry, &ConnState::Connecting]).unwrap(),
+            "Brak połączenia – ponawianie próby"
+        );
+        assert_eq!(
+            t(&[&online, &ConnState::Connecting]).unwrap(),
+            "Połączono 1 z 2 kont, 1 łączy się"
+        );
+        assert_eq!(
+            t(&[&online, &retry, &retry, &ConnState::Offline]).unwrap(),
+            "Połączono 1 z 3 kont, 2 ponawiają próbę"
+        );
+        assert_eq!(accounts(5), "kont");
+        assert_eq!(accounts(12), "kont");
+        assert_eq!(accounts(22), "konta");
     }
 }
