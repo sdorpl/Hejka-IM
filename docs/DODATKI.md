@@ -78,7 +78,9 @@ Do tego część zależna od rodzaju (niżej). Plik w UTF-8, do 256 KiB.
   w kompozycjach AQQ): `list` – okno listy kontaktów, `chat` – okno rozmowy; plik PNG, JPEG albo WebP z paczki,
   do 1 MiB (rodzaj rozpoznawany po zawartości, nie po nazwie). Wygodny rozmiar – zrzut okna w skali 1:1 (np.
   310×640 i 460×340); strona pokazuje go pomniejszonego do 250×290. Inny rodzaj niż `list` / `chat`, brak pliku
-  albo plik, który nie jest obrazkiem – odmowa instalacji.
+  albo plik, który nie jest obrazkiem – odmowa instalacji. Zrzuty w tym samym układzie co skórki wbudowanej robi
+  `tools/skin-previews.sh -b <program> <katalog skórki>` (Linux, Xvfb, serwer testowy – zapisuje
+  `podglad/lista.png` i `podglad/rozmowa.png` w katalogu skórki).
 - **`compact_menu`** – układ menu kompaktowego (styl okna głównego „Kompaktowy”): `tabs` (brak) – zakładki
   „Program”, „Kontakty”, „Pomoc” u góry menu; `submenus` – pozycje „Programu”, a „Kontakty” i „Pomoc” jako
   podmenu. Inna wartość – odmowa instalacji.

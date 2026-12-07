@@ -36,6 +36,7 @@
       "--hk-font": "12px/1.35 \"Segoe UI\", \"Noto Sans\", \"DejaVu Sans\", sans-serif"
     },
     "stylesheet": "skin.css",
+    "preview": { "list": "podglad/lista.png", "chat": "podglad/rozmowa.png" },
     "templates": {
       "list-body": "szablony/lista.html",
       "account": "szablony/konto.html",

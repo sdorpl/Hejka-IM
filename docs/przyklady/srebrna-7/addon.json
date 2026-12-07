@@ -48,6 +48,7 @@
       "--hk-font": "12px/1.3 \"Segoe UI\", Tahoma, \"DejaVu Sans\", sans-serif"
     },
     "stylesheet": "skin.css",
+    "preview": { "list": "podglad/lista.png", "chat": "podglad/rozmowa.png" },
     "templates": {
       "list-body": "szablony/lista.html",
       "group": "szablony/grupa.html",

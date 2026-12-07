@@ -358,8 +358,9 @@ w `hejka-theme`, test, opis w `docs/DODATKI.md`, zrzut okna.
     dysku – sprawdzenie przy odczycie; testy), `Library::skin_preview` i komenda `skin_preview` (test granicy),
     strona Skórki: lista z lewej, zrzut z prawej, „Podgląd: lista / rozmowa”, „Dostosuj…”; skórka wbudowana ma
     własne zrzuty okien Hejki. Zrzuty 88–89. ✖ Podgląd na żywo dla skórki bez zrzutów – napis „Skórka nie ma
-    podglądu.” jak w AQQ-RS (prościej, a autorzy dostają zrzuty z `tools/screenshots.sh`). ☐ Zrzuty dla skórek
-    przykładowych (`linie`, `nocny-granat`, `srebrna-7`, `standard-0-3`).
+    podglądu.” jak w AQQ-RS (prościej, a autorzy dostają zrzuty z `tools/skin-previews.sh`). ✅ Zrzuty dla skórek
+    przykładowych (`linie`, `nocny-granat`, `srebrna-7`, `standard-0-3`) z `tools/skin-previews.sh` (Xvfb, serwer
+    testowy, ten sam układ co skórka wbudowana; test w `tests/examples.rs`).
 - ☐ **Ikony**: `skin.icons` (najpierw stany, potem pasek rozmowy i menu) jako zmienne `--hk-icon-*` tworzone przez
   rdzeń; bez ikony – kropka jak dziś. Analiza zasobu AQQ-RS i projekt zestawu – `docs/ANALIZA.md` § „Ikony: zasób
   AQQ-RS i własny zestaw SVG” (2026-12-07).

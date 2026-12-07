@@ -72,6 +72,16 @@ fn examples_install_and_load() {
     assert_eq!(linie.outside_contract, Vec::<String>::new());
     let pkg = Package::read(&pack(&root.join("linie"))).unwrap();
     assert!(pkg.info().warnings.is_empty());
+    // Każda skórka przykładowa ma zrzuty podglądu (tools/skin-previews.sh).
+    for id in ["linie", "nocny-granat", "srebrna-7", "standard-0-3"] {
+        for kind in ["list", "chat"] {
+            let shot = lib.skin_preview(id, kind).unwrap();
+            assert!(
+                shot.is_some_and(|s| s.starts_with("data:image/png;base64,")),
+                "{id}: brak podglądu {kind}"
+            );
+        }
+    }
     let emots = lib.emoticons("emotki-kropki").unwrap();
     assert!(
         emots[0]

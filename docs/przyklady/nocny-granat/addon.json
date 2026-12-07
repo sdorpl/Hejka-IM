@@ -20,6 +20,7 @@
       "--hk-accent": "#4fd1c5",
       "--hk-accent-muted": "#38a89d"
     },
-    "stylesheet": "skin.css"
+    "stylesheet": "skin.css",
+    "preview": { "list": "podglad/lista.png", "chat": "podglad/rozmowa.png" }
   }
 }
