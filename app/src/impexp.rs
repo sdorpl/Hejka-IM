@@ -10,7 +10,7 @@ use hejka_core::account::AccountId;
 use hejka_core::contacts_io::{self, Cleanup, Entry, Op, Parsed, Task};
 use hejka_xmpp::Command;
 use serde::Serialize;
-use tauri::ipc::{InvokeBody, Request};
+use tauri::ipc::Request;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::model::STRANGERS;
@@ -175,9 +175,7 @@ pub async fn open_impexp(app: AppHandle) -> Result<(), String> {
 /// (`x-account`, `x-file-name`; rodzaj według rozszerzenia – `.csv` albo JSON).
 #[tauri::command]
 pub fn impexp_import_bytes(app: AppHandle, request: Request<'_>) -> Result<(), String> {
-    let InvokeBody::Raw(bytes) = request.body() else {
-        return Err("Brak danych pliku".into());
-    };
+    let bytes = crate::platform::invoke_bytes(request.body(), contacts_io::MAX_FILE + 1)?;
     let header = |name: &str| {
         request
             .headers()
@@ -193,9 +191,9 @@ pub fn impexp_import_bytes(app: AppHandle, request: Request<'_>) -> Result<(), S
     require_online(&app, account)?;
     let name = header("x-file-name").to_lowercase();
     let Parsed { entries, skipped } = if name.ends_with(".csv") {
-        contacts_io::from_csv(bytes)
+        contacts_io::from_csv(&bytes)
     } else {
-        contacts_io::from_json(bytes)
+        contacts_io::from_json(&bytes)
     }
     .map_err(|e| e.to_string())?;
     if entries.is_empty() {

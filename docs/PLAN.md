@@ -850,6 +850,11 @@ Jeden kod z komputerami; różnice okien w `app/src/platform.rs`, opis budowy i 
   APK – `versionName` 0.2.1, cztery architektury, podpis zweryfikowany (`apksigner`; certyfikat SHA-256
   `b04dbab1…36b04ea`); `.exe` – PE32+ x86-64 (GUI); AppImage i `.deb` – `tools/build-linux.sh` z testem okna.
   Nieuruchomione na telefonie ani na Windows (Fluent – punkt etapu 5b).
+- ✅ Pliki z okna na Androidzie (2026-12-08, sprawdzone na emulatorze z wydaniem 0.3.0): IPC Tauri na Androidzie
+  przesyła bajty jako tablicę JSON, nie surową treść – wysyłka pliku, awatar, paczka dodatku i import kontaktów
+  z pliku kończyły się błędem „Oczekiwano zawartości pliku”. Wspólne przyjęcie obu postaci z limitem i walidacją
+  (`platform::invoke_bytes`). Wąski ekran: zawijana stopka „Formy doręczenia” i pasek edytora awatara, przybornik nad
+  podglądem, karta obrazka w granicach dymka.
 - ◐ Wydanie 0.3.0 (2026-12-08, etap 5b – własna ramka okien, styl hybrydowy, skórka Standard 1.1; etap 6 – pliki
   przez HTTP File Upload, transfery, awatary): APK release dla ARM i x86 (`arm64-v8a`, `armeabi-v7a`, `x86_64`,
   `x86`), ten sam klucz (certyfikat SHA-256 `b04dbab1…36b04ea`, `apksigner`), `versionCode` 3000; Windows x86_64

@@ -74,3 +74,14 @@ body.profile-avatar-window { height: 100vh; margin: 0; padding: 8px; box-sizing:
 #profile-list .profile-jid { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .profile-side { flex: none; width: 96px; display: flex; flex-direction: column; gap: 6px; }
 .profile-side .spacer { flex: 1; }
+
+/* Wąski ekran (telefon): stopki i pasek edytora się zawijają, przybornik nad podglądem. */
+html.mobile #delivery-bar, html.mobile #avatar-top, html.mobile #avatar-bar { flex-wrap: wrap; }
+html.mobile #delivery-bar .button { min-width: 0; }
+html.mobile .avatar-scale input[type="range"] { width: 140px; }
+html.mobile #avatar-main { flex-direction: column; }
+html.mobile #effects { width: auto; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 10px;
+  border-right: 0; border-bottom: 2px groove var(--hk-card-border); }
+html.mobile #effects b { flex-basis: 100%; margin-top: 2px; }
+html.mobile #effects .slider { margin-left: 0; }
+html.mobile #stage { min-height: 240px; }

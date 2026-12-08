@@ -366,6 +366,50 @@ pub fn bring_to_front<R: Runtime>(w: &WebviewWindow<R>) {
     let _ = w.set_focus();
 }
 
+/// Bajty z treści wywołania okna (`invoke(cmd, Uint8Array, { headers })`). Na komputerze przychodzą jako
+/// surowa treść; na Androidzie IPC idzie przez `postMessage` i bajty docierają jako tablica liczb JSON
+/// (albo obiekt „indeks → bajt”) – każda wartość spoza 0–255 to błąd, nie obcięcie.
+pub fn invoke_bytes(
+    body: &tauri::ipc::InvokeBody,
+    max: usize,
+) -> Result<std::borrow::Cow<'_, [u8]>, String> {
+    use std::borrow::Cow;
+    use tauri::ipc::InvokeBody;
+    let byte = |v: &serde_json::Value| v.as_u64().and_then(|n| u8::try_from(n).ok());
+    let bytes: Cow<'_, [u8]> = match body {
+        InvokeBody::Raw(data) => Cow::Borrowed(data.as_slice()),
+        InvokeBody::Json(serde_json::Value::Array(items)) => {
+            if items.len() > max {
+                return Err("Plik jest za duży".into());
+            }
+            Cow::Owned(
+                items
+                    .iter()
+                    .map(byte)
+                    .collect::<Option<Vec<u8>>>()
+                    .ok_or("Uszkodzone dane pliku")?,
+            )
+        }
+        InvokeBody::Json(serde_json::Value::Object(map)) if !map.is_empty() => {
+            if map.len() > max {
+                return Err("Plik jest za duży".into());
+            }
+            let mut out = vec![0u8; map.len()];
+            for (k, v) in map {
+                let i: usize = k.parse().map_err(|_| "Uszkodzone dane pliku")?;
+                *out.get_mut(i).ok_or("Uszkodzone dane pliku")? =
+                    byte(v).ok_or("Uszkodzone dane pliku")?;
+            }
+            Cow::Owned(out)
+        }
+        _ => return Err("Oczekiwano zawartości pliku".into()),
+    };
+    if bytes.len() > max {
+        return Err("Plik jest za duży".into());
+    }
+    Ok(bytes)
+}
+
 /// Przygotowanie procesu – na samym początku `run()`, zanim powstaną inne wątki.
 ///
 /// Android nie ma `/etc/ssl`: `rustls-native-certs` (TLS do serwera XMPP) czyta wtedy urzędy
@@ -953,6 +997,26 @@ pub fn apply_appearance<R: Runtime>(app: &AppHandle<R>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn invoke_bytes_raw_and_android_json() {
+        use serde_json::json;
+        use tauri::ipc::InvokeBody;
+        let raw = InvokeBody::Raw(vec![1, 2, 255]);
+        assert_eq!(&*invoke_bytes(&raw, 10).unwrap(), &[1, 2, 255]);
+        let arr = InvokeBody::Json(json!([137, 80, 78, 71]));
+        assert_eq!(&*invoke_bytes(&arr, 10).unwrap(), &[137, 80, 78, 71]);
+        let obj = InvokeBody::Json(json!({"1": 2, "0": 1}));
+        assert_eq!(&*invoke_bytes(&obj, 10).unwrap(), &[1, 2]);
+        // Wartości spoza bajtu, dziury w indeksach, za dużo danych, inna treść – błąd.
+        assert!(invoke_bytes(&InvokeBody::Json(json!([1, 256])), 10).is_err());
+        assert!(invoke_bytes(&InvokeBody::Json(json!([1, -1])), 10).is_err());
+        assert!(invoke_bytes(&InvokeBody::Json(json!({"0": 1, "2": 3})), 10).is_err());
+        assert!(invoke_bytes(&InvokeBody::Json(json!([1, 2, 3])), 2).is_err());
+        assert!(invoke_bytes(&InvokeBody::Raw(vec![0; 3]), 2).is_err());
+        assert!(invoke_bytes(&InvokeBody::Json(json!("tekst")), 10).is_err());
+        assert!(invoke_bytes(&InvokeBody::Json(json!({})), 10).is_err());
+    }
 
     /// Uprawnienia ramki (przeciąganie, zmiana rozmiaru, min / max) mają tylko okna programu z ramką –
     /// nie dymek ani ekran powitalny; okna spoza programu (np. podglądu, wtyczek) nie są na liście.

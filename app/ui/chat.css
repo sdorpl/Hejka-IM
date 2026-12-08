@@ -156,7 +156,7 @@ html[data-hk-opt-glow="off"] #toolbar button:hover { border-color: transparent; 
 
 /* Wiadomość-odnośnik do pliku: karta z nazwą, „Pobierz” i podglądem obrazka. */
 .attachment { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 4px; padding: 4px 6px;
-  max-width: 340px; border: 1px solid var(--hk-card-border); border-radius: 3px; background: var(--hk-card); }
-.attachment-image { display: block; flex-basis: 100%; max-width: 320px; max-height: 240px; object-fit: contain; }
+  box-sizing: border-box; max-width: min(340px, 100%); border: 1px solid var(--hk-card-border); border-radius: 3px; background: var(--hk-card); }
+.attachment-image { display: block; flex-basis: 100%; max-width: 100%; max-height: 240px; object-fit: contain; }
 .attachment-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .attachment-get { padding: 1px 8px; }

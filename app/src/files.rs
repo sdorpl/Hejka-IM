@@ -479,16 +479,14 @@ fn send_link(app: &AppHandle, t: &Transfer, url: &str) {
 /// okna „Forma doręczenia”. Za duży – odmowa.
 #[tauri::command]
 pub fn file_stage(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<Staged, String> {
-    let tauri::ipc::InvokeBody::Raw(data) = request.body() else {
-        return Err("Oczekiwano zawartości pliku".into());
-    };
+    let data = crate::platform::invoke_bytes(request.body(), MAX_SEND as usize)?;
     let name = request
         .headers()
         .get("x-name")
         .and_then(|v| v.to_str().ok())
         .map(http::percent_decode)
         .unwrap_or_default();
-    stage_bytes(&app, &name, data)
+    stage_bytes(&app, &name, &data)
 }
 
 fn stage_bytes(app: &AppHandle, name: &str, data: &[u8]) -> Result<Staged, String> {
@@ -961,16 +959,14 @@ pub fn avatar_image(app: AppHandle, hash: String) -> Result<String, String> {
 /// Ustawia własny awatar konta (bajty z okna „Awatar”: PNG albo JPEG do 100 KB).
 #[tauri::command]
 pub fn avatar_set(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<(), String> {
-    let tauri::ipc::InvokeBody::Raw(data) = request.body() else {
-        return Err("Oczekiwano obrazka".into());
-    };
+    let data = crate::platform::invoke_bytes(request.body(), MAX_OWN_AVATAR)?;
     let header = |n: &str| -> Option<u32> { request.headers().get(n)?.to_str().ok()?.parse().ok() };
     let account = header("x-account").ok_or("Brak konta")?;
     let (w, h) = (
         header("x-width").unwrap_or(0),
         header("x-height").unwrap_or(0),
     );
-    set_avatar(&app, account, data.clone(), w, h)
+    set_avatar(&app, account, data.into_owned(), w, h)
 }
 
 fn set_avatar(app: &AppHandle, account: u32, data: Vec<u8>, w: u32, h: u32) -> Result<(), String> {

@@ -15,7 +15,7 @@ use hejka_theme::skin::Style;
 use hejka_theme::sounds;
 use hejka_theme::{AddonInfo, Kind, Library, MAX_PACKAGE_BYTES, PACKAGE_EXT};
 use serde::Serialize;
-use tauri::ipc::{InvokeBody, Request};
+use tauri::ipc::Request;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::net::lock;
@@ -152,9 +152,7 @@ pub fn open_package_file(app: &AppHandle, path: &Path) {
 /// Paczka wybrana w oknie: bajty pliku w treści wywołania, nazwa w nagłówku `x-file-name`.
 #[tauri::command]
 pub fn addon_open_bytes(app: AppHandle, request: Request<'_>) -> Result<(), String> {
-    let InvokeBody::Raw(bytes) = request.body() else {
-        return Err("Brak danych paczki".into());
-    };
+    let bytes = crate::platform::invoke_bytes(request.body(), MAX_PACKAGE_BYTES + 1)?;
     if bytes.len() > MAX_PACKAGE_BYTES {
         return Err(format!(
             "Paczka jest za duża (najwięcej {} MiB)",
@@ -167,7 +165,7 @@ pub fn addon_open_bytes(app: AppHandle, request: Request<'_>) -> Result<(), Stri
         .and_then(|v| v.to_str().ok())
         .map(percent_decode)
         .unwrap_or_default();
-    open_package(&app, &name, bytes)
+    open_package(&app, &name, &bytes)
 }
 
 /// Odkodowanie `%XX` z nagłówka (nazwa pliku z `encodeURIComponent`); błędne – bez zmian.
