@@ -159,6 +159,14 @@ async fn create_configure_talk_and_destroy() {
         matches!(e, Event::RoomJoined { created: false, .. })
     })
     .await;
+    // Uczestnicy obecni przed nami przychodzą po `RoomJoined` (serwer wysyła ich przed kodem
+    // 110, okno poznaje pokój dopiero z `RoomJoined`).
+    wait_for(
+        &mut ola_rx,
+        "Occupant Jan po wejściu",
+        |e| matches!(e, Event::Occupant { occupant, removed: false, .. } if occupant.nick == "Jan"),
+    )
+    .await;
     wait_for(
         &mut jan_rx,
         "Occupant Ola",

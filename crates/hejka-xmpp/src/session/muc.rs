@@ -44,6 +44,9 @@ pub(super) struct Room {
     form: Option<Form>,
     /// Liczba uczestników (limit [`MAX_OCCUPANTS`]).
     occupants: usize,
+    /// Uczestnicy zgłoszeni przed naszą obecnością (kod 110): serwer wysyła ich pierwszych
+    /// (XEP-0045 §7.2.3), a okno poznaje pokój dopiero z [`Event::RoomJoined`].
+    early: Vec<Event>,
 }
 
 /// Odczytany element `<x xmlns='…muc#user'>`.
@@ -286,6 +289,7 @@ impl Session {
             joined: false,
             form: None,
             occupants: 0,
+            early: Vec::new(),
         });
         entry.nick = nick;
         if password.is_some() {
@@ -301,6 +305,7 @@ impl Session {
             if let Some(r) = self.rooms.get_mut(&room) {
                 r.joined = false;
                 r.occupants = 0;
+                r.early.clear();
             }
             self.send_join(&room, false).await;
         }
@@ -627,11 +632,15 @@ impl Session {
                 }
                 if !r.joined && !removed {
                     r.joined = true;
+                    let early = std::mem::take(&mut r.early);
                     self.emit(Event::RoomJoined {
                         room: room_s.clone(),
                         nick: nick.clone(),
                         created: codes.contains(&201),
                     });
+                    for e in early {
+                        self.emit(e);
+                    }
                 }
             }
         }
@@ -658,10 +667,10 @@ impl Session {
         let (jid, affiliation, role) = user
             .map(|u| (u.jid, u.affiliation, u.role))
             .unwrap_or_default();
-        self.emit(Event::Occupant {
+        let event = Event::Occupant {
             room: room_s,
             occupant: Occupant {
-                nick,
+                nick: nick.clone(),
                 jid,
                 affiliation,
                 role,
@@ -670,7 +679,18 @@ impl Session {
             },
             removed,
             new_nick,
-        });
+        };
+        // Przed wejściem – do bufora (ostatni stan osoby), wyślemy go po `RoomJoined`.
+        if let Some(r) = self.rooms.get_mut(&room).filter(|r| !r.joined) {
+            r.early.retain(
+                |e| !matches!(e, Event::Occupant { occupant, .. } if occupant.nick == nick),
+            );
+            if !removed {
+                r.early.push(event);
+            }
+            return true;
+        }
+        self.emit(event);
         true
     }
 
