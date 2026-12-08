@@ -9,7 +9,7 @@ out=${1:-target/dist/gg-$ver.hjk}
 cargo build --release -p hejka-gg --lib --target wasm32-unknown-unknown
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
-cp crates/hejka-gg/addon/addon.json "$stage/"
+cp -R crates/hejka-gg/addon/. "$stage/"   # opis i ikony stanów
 cp "${CARGO_TARGET_DIR:-target}/wasm32-unknown-unknown/release/hejka_gg.wasm" "$stage/gg.wasm"
 mkdir -p "$(dirname "$out")"
 python3 -I tools/pack-addon.py "$stage" "$out"

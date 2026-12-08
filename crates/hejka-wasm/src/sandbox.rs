@@ -22,7 +22,7 @@ pub struct Limits {
     pub module: usize,
     /// Największa pamięć modułu (bajty).
     pub memory: usize,
-    /// Paliwo na jedno wywołanie (mniej więcej liczba instrukcji).
+    /// Paliwo na jedno wywołanie (mniej więcej liczba instrukcji; ~3,5 mln na 1 ms w wydaniu).
     pub fuel: u64,
     /// Najwięcej wiadomości wtyczki w odpowiedzi na jedną wiadomość programu.
     pub actions: usize,
@@ -37,8 +37,11 @@ impl Default for Limits {
         Self {
             module: 8 * 1024 * 1024,
             memory: 64 * 1024 * 1024,
-            fuel: 500_000_000,
-            actions: 4096,
+            // Ok. 1,5 s pracy – wyłapuje pętlę bez końca, a mieści listę 10 000 kontaktów GG
+            // (3000 kontaktów z opisami to ok. 0,43 mld).
+            fuel: 5_000_000_000,
+            // Stany całej listy kontaktów mogą przyjść w jednym zdarzeniu.
+            actions: 16_384,
             action_size: 2 * 1024 * 1024,
             message_size: 2 * 1024 * 1024,
         }

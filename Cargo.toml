@@ -14,3 +14,14 @@ serde_json = "1"
 
 [profile.release]
 strip = true
+
+# Interpreter wtyczek WASM w kompilacji testowej bez optymalizacji jest kilkadziesiąt razy
+# wolniejszy – testy dużych kont GG trwałyby minuty.
+[profile.dev.package."wasmi"]
+opt-level = 3
+[profile.dev.package."wasmi_core"]
+opt-level = 3
+[profile.dev.package."wasmi_ir"]
+opt-level = 3
+[profile.dev.package."wasmi_collections"]
+opt-level = 3

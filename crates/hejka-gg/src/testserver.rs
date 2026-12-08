@@ -27,6 +27,9 @@ pub struct TestServer {
     pub uin: u32,
     pub password: String,
     pub contacts: Vec<TestContact>,
+    /// Drobne pakiety wysyłane jednym zapisem po zalogowaniu (prawdziwy serwer wysyła ich
+    /// dużo naraz – test wydajności dekodera).
+    pub burst: usize,
 }
 
 impl Default for TestServer {
@@ -50,6 +53,7 @@ impl Default for TestServer {
                     description: String::new(),
                 },
             ],
+            burst: 0,
         }
     }
 }
@@ -142,6 +146,9 @@ async fn client(mut sock: TcpStream, server: Arc<TestServer>, seen: Arc<Mutex<Se
                         seen.lock().unwrap_or_else(|e| e.into_inner()).logins += 1;
                         println!("zalogowano {}", server.uin);
                         reply = encode(packet::LOGIN110_OK, &[]);
+                        for _ in 0..server.burst {
+                            reply.extend(encode(packet::PONG, &[]));
+                        }
                     } else {
                         let _ = sock.write_all(&encode(packet::LOGIN_FAILED, &[])).await;
                         return;
@@ -149,11 +156,12 @@ async fn client(mut sock: TcpStream, server: Arc<TestServer>, seen: Arc<Mutex<Se
                 }
                 packet::USERLIST100_REQUEST => reply = userlist(&server),
                 packet::NOTIFY105_LAST | packet::NOTIFY105_LIST_EMPTY => {
-                    let mut body = Vec::new();
-                    for c in &server.contacts {
-                        body.extend(status_record(c));
+                    // Stany porcjami po 400 – jak serwer GG (cała lista w jednym pakiecie
+                    // przekroczyłaby jego największy rozmiar).
+                    for part in server.contacts.chunks(400) {
+                        let body: Vec<u8> = part.iter().flat_map(status_record).collect();
+                        reply.extend(encode(packet::NOTIFY_REPLY80, &body));
                     }
-                    reply = encode(packet::NOTIFY_REPLY80, &body);
                 }
                 packet::NEW_STATUS80 => {
                     if p.body.len() >= 12 {

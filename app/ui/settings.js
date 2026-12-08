@@ -373,6 +373,8 @@ function protocolFields(p, a) {
     { name: "host", label: "Serwer (puste – domyślny sieci)", value: a && a.host ? a.host : "", max: 253 },
     { name: "port", label: "Port", value: a && a.port ? String(a.port) : "", max: 5 },
     { name: "auto_connect", label: "Łącz przy starcie", type: "checkbox", value: a ? a.auto_connect : true },
+    // Strony sieci (wzór: rejestracja i przypomnienie hasła w ustawieniach konta GG).
+    ...Hejka.protocolLinkFields(p, a ? ["password", "account"] : ["register", "password"]),
   ].filter(Boolean);
 }
 

@@ -286,6 +286,7 @@ pub fn run() {
             plugins::plugin_ui,
             plugins::plugin_list,
             protocols::protocol_list,
+            protocols::protocol_link_open,
             plugins::plugin_set_enabled,
             plugins::plugin_grant,
             plugins::plugin_settings_set,

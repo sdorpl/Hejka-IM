@@ -846,6 +846,11 @@ $X key Tab
 $X type "1234"
 $X key Tab
 $X type "tajne"
+# Bez „Łącz przy starcie”: domyślny serwer sieci to prawdziwy hub GG – test łączy się tylko
+# z serwerem testowym, wpisanym niżej.
+$X key Tab
+$X key space
+$X key shift+Tab
 sleep 0.3
 shot 74-nowe-konto-gg
 $X key Return
@@ -855,12 +860,34 @@ grep -q '"protocol": "gg"' "$HEJKA_DATA_DIR/accounts.json" || fail "konto GG bez
 # Domyślnie łączy z serwerem sieci – w teście serwer lokalny (pole „Serwer” w Ustawieniach → Konta).
 kill "$pid"
 wait "$pid" 2>/dev/null || true
-python3 -I -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); a=d["accounts"][0]; a["host"]="127.0.0.1"; a["port"]=int(sys.argv[2]); json.dump(d,open(p,"w"))' \
+grep -q '"auto_connect": false' "$HEJKA_DATA_DIR/accounts.json" || fail "konto GG z łączeniem przy starcie"
+python3 -I -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); a=d["accounts"][0]; a["host"]="127.0.0.1"; a["port"]=int(sys.argv[2]); a["auto_connect"]=True; json.dump(d,open(p,"w"))' \
     "$HEJKA_DATA_DIR/accounts.json" "$gg_port"
 start_app
 sleep 4
 shot 75-lista-gg
 grep -q 'zalogowano 1234' "$out/gg-server.log" || fail "brak logowania na serwerze GG"
+click 16 622                     # słoneczko GG na pasku stanu – od razu stany sieci GG
+sleep 0.5
+shot 75a-menu-stanow-gg
+$X key Escape
+sleep 0.3
+click 30 12
+click 60 88                      # „Dodaj konto…” – sieć GG z odnośnikami do stron sieci
+sleep 0.5
+$X key shift+Tab
+$X key Down                      # „GG”
+$X key Tab
+$X key Tab                       # hasło
+$X key Tab                       # „Łącz przy starcie”
+$X key Tab                       # „Załóż nowe konto GG…” – okno rejestracji (strony nie otwieramy)
+$X key Return
+sleep 0.5
+locate "Hejka IM"
+shot 75b-rejestracja-gg
+$X key Escape
+sleep 0.3
+grep -q 'gadu-gadu.pl' "$out/app.log" && fail "test okna łączył się z prawdziwą siecią GG"
 click 150 200                    # lista (fokus)
 $X type "bot"
 sleep 0.5

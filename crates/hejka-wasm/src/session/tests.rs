@@ -224,3 +224,47 @@ fn ids_and_bad_modules() {
     c.module = Arc::new(b"\0asm\x01\0\0\0".to_vec());
     assert!(matches!(spawn(c), Err(PluginError::Load(_))));
 }
+
+/// Duże konto jak na prawdziwym serwerze: tysiące kontaktów z opisami i wiele drobnych
+/// pakietów jednym zapisem – wtyczka mieści się w limicie pracy i liczbie akcji na zdarzenie
+/// (6000 stanów naraz – więcej niż dawny limit 4096 akcji).
+#[tokio::test(flavor = "multi_thread")]
+async fn large_account_fits_the_fuel_limit() {
+    use hejka_gg::testserver::TestContact;
+    let contacts = (0..6000)
+        .map(|i| TestContact {
+            uin: 100_000 + i,
+            name: format!("Kontakt numer {i} – Zażółć gęślą jaźń"),
+            group: format!("Grupa {}", i % 20),
+            status: 0x02,
+            description: "Opis stanu, trochę dłuższy, żeby było co czytać ".repeat(4),
+        })
+        .collect();
+    let server = TestServer {
+        contacts,
+        burst: 5000,
+        ..TestServer::default()
+    };
+    let (port, _) = start("127.0.0.1:0", server).await.unwrap();
+    let (_handle, mut rx) = spawn(config(Some(("127.0.0.1".into(), port)), "tajne")).unwrap();
+    let mut roster = 0;
+    let mut presences = 0;
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(60);
+    while presences < 6000 {
+        let ev = tokio::time::timeout_at(deadline, rx.recv())
+            .await
+            .expect("lista i stany w 60 s")
+            .expect("kanał otwarty");
+        match ev {
+            Event::Roster(list) => roster = list.len(),
+            Event::Presence { .. } => presences += 1,
+            Event::Error(e)
+            | Event::Retrying { reason: e, .. }
+            | Event::AuthFailed { reason: e } => {
+                panic!("błąd sesji: {e}")
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(roster, 6000);
+}

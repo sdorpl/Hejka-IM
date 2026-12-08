@@ -59,13 +59,23 @@ async function refreshRoster() {
 
 // ------------------------------------------------------------------ nagłówek i pasek stanu
 
-/** Stan łączny: najbardziej dostępny stan połączonych kont; inaczej „Rozłączony”/„Łączę”. */
-function combinedState() {
-  const conns = view.overview.accounts.map((a) => a.conn.state);
-  if (conns.includes("online")) return view.overview.combined;
+/** Kolejność stanów od najbardziej dostępnego (stan łączny kilku kont). */
+const STATE_RANK = ["chatty", "available", "away", "extended_away", "busy"];
+
+/** Stan łączny kont `list`: najbardziej dostępny stan połączonych; inaczej „Rozłączony”/„Łączę”. */
+function combinedState(list = view.overview.accounts) {
+  const conns = list.map((a) => a.conn.state);
+  if (conns.includes("online")) {
+    if (list === view.overview.accounts) return view.overview.combined;
+    const own = list.filter((a) => a.conn.state === "online").map((a) => a.own);
+    return STATE_RANK.find((s) => own.includes(s)) || "available";
+  }
   if (conns.includes("connecting") || conns.includes("retrying")) return "connecting";
   return "unavailable";
 }
+
+/** Konta Jabber (karta „Ja”); konta sieci z wtyczek (np. GG) mają tylko ikonę na pasku stanu. */
+const jabberAccounts = (list) => list.filter((a) => !a.protocol);
 
 /** „1 połączenie”, „2 połączenia”, „5 połączeń”. */
 function connections(n) {
@@ -122,16 +132,21 @@ function connText(c) {
 }
 
 function renderHeader() {
-  const state = combinedState();
+  const all = combinedState();
+  // Karta „Ja” – tylko konta Jabber (wzór: sieć GG nie ma karty, tylko ikonę i menu na pasku
+  // stanu). Same konta sieci z wtyczek – bez karty.
+  const jabber = jabberAccounts(view.accounts);
+  const state = jabber.length ? combinedState(jabberAccounts(view.overview.accounts)) : all;
+  $("#me").hidden = !jabber.length && view.accounts.length > 0;
   ME["state-button"].querySelector(".status-dot").dataset.status = state;
-  $("#compact-btn .status-dot").dataset.status = state;
-  Hejka.setFrameIcon(state); // ikona okna w pasku tytułu własnej ramki
-  $("#compact-btn").title = `Menu – ${state === "connecting" ? "Łączenie…" : stateName(state)}`;
+  $("#compact-btn .status-dot").dataset.status = all;
+  Hejka.setFrameIcon(all); // ikona okna w pasku tytułu własnej ramki
+  $("#compact-btn").title = `Menu – ${all === "connecting" ? "Łączenie…" : stateName(all)}`;
   ME["state-name"].textContent = state === "connecting" ? "Łączenie…" : stateName(state);
-  const first = view.accounts[0];
-  const more = view.accounts.length - 1;
+  const first = jabber[0];
+  const more = jabber.length - 1;
   ME.name.textContent = first ? (more > 0 ? `${first.jid} (+${more})` : first.jid) : "Ja";
-  ME.name.title = view.accounts.map((a) => a.jid).join("\n");
+  ME.name.title = jabber.map((a) => a.jid).join("\n");
   // Awatar pierwszego konta w przycisku stanu karty „Ja” (bez awatara – znak zastępczy skórki).
   const btn = ME["state-button"];
   if (btn.dataset.avatarJid !== (first ? first.jid : "")) {
@@ -147,11 +162,14 @@ function renderHeader() {
   bar.replaceChildren(...view.overview.accounts.map((a) => {
     const s = a.conn.state === "online" ? a.own
       : a.conn.state === "connecting" || a.conn.state === "retrying" ? "connecting" : "unavailable";
-    const title = `${a.jid}: ${connText(a.conn)}${a.conn.state === "online" ? ` – ${stateName(a.own)}` : ""}`
+    const p = Hejka.protocolOf(a.jid);
+    const who = p ? `${p.name} ${a.jid.split("@")[0]}` : a.jid;
+    const title = `${who}: ${connText(a.conn)}${a.conn.state === "online" ? ` – ${stateName(a.own)}` : ""}`
       + (a.status ? `\n${a.status}` : "");
-    return h("button", { type: "button", class: "account-state", title,
-      onclick: (ev) => { ev.stopPropagation(); accountMenu(a, ev.clientX, ev.clientY); } },
-    h("span", { class: "status-dot", dataset: { status: s } }));
+    // Konto sieci z wtyczki: ikona sieci (np. słoneczko GG) w kolorze stanu i od razu wybór stanu.
+    return h("button", { type: "button", class: `account-state${p ? " net" : ""}`, title,
+      onclick: (ev) => { ev.stopPropagation(); (p ? netMenu : accountMenu)(a, ev.clientX, ev.clientY); } },
+    Hejka.stateDot(s, a.jid));
   }));
   const toggle = document.querySelector('[data-action="toggle-offline"]');
   if (view.settings) toggle.classList.toggle("checked", view.settings.show_offline);
@@ -176,6 +194,28 @@ function accountMenu(a, x, y) {
     { label: "Zmień opis tego konta…", icon: "edit", action: () => changeStatus(a) },
     { label: "Zmień awatar…", action: () => invoke("open_avatar_editor", { account: a.id }).catch(err) },
     null,
+    { label: "Ustawienia konta…", icon: "settings-accounts", action: () => invoke("open_settings", { page: "accounts" }).catch(err) },
+  ], x, y);
+}
+
+/** Menu ikony sieci z wtyczki na pasku stanu (wzór: ikona sieci GG – od razu stany tej sieci). */
+function netMenu(a, x, y) {
+  const p = Hejka.protocolOf(a.jid);
+  const online = a.conn.state === "online" || a.conn.state === "connecting" || a.conn.state === "retrying";
+  const states = STATES.map((s) => s && {
+    label: s[1],
+    checked: s[0] === "unavailable" ? !online : a.conn.state === "online" && a.own === s[0],
+    action: () => setAccountPresence(a, s[0], a.status),
+  });
+  const links = (p && p.links) || [];
+  popup([
+    { label: `${p ? p.name : ""} ${a.jid.split("@")[0]}`.trim(), disabled: true },
+    null,
+    ...states,
+    null,
+    { label: "Zmień opis…", icon: "edit", action: () => changeStatus(a) },
+    ...(links.includes("account") ? [{ label: "Moje konto na stronie sieci…",
+      action: () => invoke("protocol_link_open", { id: p.id, kind: "account" }).catch(err) }] : []),
     { label: "Ustawienia konta…", icon: "settings-accounts", action: () => invoke("open_settings", { page: "accounts" }).catch(err) },
   ], x, y);
 }
@@ -301,7 +341,7 @@ function contactNode(c, g, showDesc) {
     values: { name: c.name, jid: c.jid, state: c.availability, "state-name": stateName(c.availability),
       "status-text": c.status || "" },
     slots: {
-      "state-icon": h("span", { class: "status-dot", dataset: { status: c.availability } }),
+      "state-icon": Hejka.stateDot(c.availability, c.jid),
       marks: [
         c.pending_out ? h("span", { class: "pending", title: "Czeka na autoryzację" }, " ?") : null,
         c.notify_online ? h("span", { class: "mark", title: "Daj mi znać, gdy będzie dostępny" }, " ⏰") : null,
@@ -1103,6 +1143,14 @@ function accountNetChanged() {
   jid.placeholder = p ? "" : "nazwa@serwer.pl";
   jid.maxLength = p ? p.login.max : 3071;
   $("#account-resource-row").hidden = !!p;
+  // Strony sieci (wzór: rejestracja i przypomnienie hasła w oknie konta GG).
+  const links = p ? Hejka.protocolLinkFields(p, ["register", "password"]) : [];
+  $("#account-links").hidden = !links.length;
+  $("#account-links").replaceChildren(...links.map((l) => h("button", { type: "button", class: "link-button",
+    onclick: () => {
+      if (l.kind === "register") $("#account-dialog").close();
+      l.onclick();
+    } }, l.label)));
 }
 $("#account-form [name=net]").addEventListener("change", accountNetChanged);
 

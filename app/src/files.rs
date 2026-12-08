@@ -189,11 +189,16 @@ fn options(app: &AppHandle, account: u32) -> Options {
 /// Katalog odebranych plików (wzór: „Folder odebranych”): Pobrane/Hejka IM, a gdy go nie ma
 /// (Android) – katalog danych programu.
 fn incoming_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    // Telefon: najpierw katalog programu – stamtąd plik przechodzi do systemowych Pobranych.
     #[cfg(desktop)]
-    let base = app.path().download_dir().ok().map(|d| d.join("Hejka IM"));
+    let dir = app
+        .path()
+        .download_dir()
+        .ok()
+        .map(|d| d.join("Hejka IM"))
+        .unwrap_or_else(|| app.state::<AppState>().data_path("Odebrane"));
     #[cfg(mobile)]
-    let base: Option<PathBuf> = None;
-    let dir = base.unwrap_or_else(|| app.state::<AppState>().data_path("Odebrane"));
+    let dir = app.state::<AppState>().data_path("Odebrane");
     std::fs::create_dir_all(&dir)
         .map_err(|e| format!("Nie można utworzyć folderu odebranych: {e}"))?;
     Ok(dir)

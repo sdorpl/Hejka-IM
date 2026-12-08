@@ -336,6 +336,23 @@ impl Plugins {
             .collect()
     }
 
+    /// Ikony stanów sieci wtyczki jako adresy `data:` (stan → adres); uszkodzone – brak ikon.
+    pub fn protocol_icons(&self, id: &str) -> BTreeMap<String, String> {
+        use base64::Engine;
+        let b64 = base64::engine::general_purpose::STANDARD;
+        self.lib
+            .plugin_icons(id)
+            .map(|icons| {
+                icons
+                    .into_iter()
+                    .map(|(state, (mime, bytes))| {
+                        (state, format!("data:{mime};base64,{}", b64.encode(bytes)))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
     /// Dane do uruchomienia sesji konta sieci z wtyczki (sprawdzone przy każdym połączeniu).
     pub fn protocol_start(&self, id: &str) -> Result<ProtocolStart, String> {
         if self.safe_mode() {

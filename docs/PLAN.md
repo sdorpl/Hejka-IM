@@ -93,7 +93,7 @@ Oznaczenia: ✅ jest, ◐ częściowo, ☐ do zrobienia, ✖ pomijamy (powód w 
   i urzędy certyfikacji Androida dla TLS. Sprawdzone 2026-12-07 na emulatorze (Android 16, x86_64): program
   startuje z listą kontaktów i oknem nowego konta. Opis: `packaging/android/README.md`.
 
-## Etap 1 – rdzeń: lista kontaktów, rozmowa, stany ◐
+## Etap 1 – rdzeń: lista kontaktów, rozmowa, stany ✅
 
 Wzory: okno główne `frmMain`, okno rozmowy `frmSend`, `frmSetState`, `frmAdd`, `frmAuth`, `frmSort`,
 `frmSeekOnList`, `frmGroupMessage`, `frmAbout`, `frmSettings`. Zachowanie i odstępstwa – `docs/ANALIZA.md`.
@@ -129,7 +129,7 @@ Wzory: okno główne `frmMain`, okno rozmowy `frmSend`, `frmSetState`, `frmAdd`,
 - ✖ „Niewidoczny” w menu stanów – XMPP nie ma stanu niewidocznego bez list prywatności (XEP-0016/0126);
   wraca razem z prywatnością w etapie 2.
 - ✅ Strona „Wygląd/Kompozycje” – w etapie 5 jako Skórki, Emotikony, Dźwięki.
-- ✖ Zmiana hasła na serwerze (XEP-0077) – etap 3 („Zmień hasło” zmienia na razie hasło zapamiętane).
+- ✅ Zmiana hasła na serwerze (XEP-0077) – zrealizowana w etapie 3.
 
 ## Etap 2 – archiwum, czaty MUC, wizytówka, prywatność, konsola ✅
 
@@ -767,8 +767,8 @@ Model: wtyczki JS w Web Workerze (decyzja 2026-12-07). Opis zachowania i wynik s
 - ◐ Wykonawca WASM w rdzeniu – wtyczki protokołowe (inne sieci), `crates/hejka-wasm` na `wasmi` (decyzja
   2026-12-08). Opis ABI, zdarzeń i akcji – `docs/WTYCZKI.md` § „Wtyczki protokołowe (WASM)”.
   - ✅ **Host WASM:** moduł `.wasm` z paczki `.hjk` (`plugin.module`, tylko binarny, do 8 MiB) w piaskownicy `wasmi`:
-    pamięć do 64 MiB, paliwo na każde zdarzenie (zawieszenie = przerwanie i stan „błąd” w menedżerze), do 4096
-    akcji i 2 MiB na wiadomość; jedyny import – `hejka.send`. Tryb awaryjny i wyłączenie wtyczki rozłączają jej
+    pamięć do 64 MiB, paliwo na każde zdarzenie (5 mld, ok. 1,5 s; zawieszenie = przerwanie i stan „błąd”
+    w menedżerze), do 16 384 akcji i 2 MiB na wiadomość; jedyny import – `hejka.send`. Tryb awaryjny i wyłączenie wtyczki rozłączają jej
     konta. Linux sprawdzony; Windows i Android – ten sam kod (czysty Rust), ☐ sprawdzenie na urządzeniu.
   - ✅ **Kontrolowana sieć (TCP/TLS):** uprawnienie `network` razem z listą `protocol.network` (host dokładny albo
     `*.domena`, port, `plain` dla połączeń bez TLS) w `addon.json`, pokazywaną w instalatorze i menedżerze;
@@ -783,6 +783,8 @@ Model: wtyczki JS w Web Workerze (decyzja 2026-12-07). Opis zachowania i wynik s
       login/hasło – w pasku stanu, zasobniku i komunikatach jak dla XMPP);
     - ✅ lista kontaktów z grupami i stany kontaktów z sieci; dwukierunkowe wiadomości i stan pisania (okno
       rozmowy, archiwum, powiadomienia działają bez zmian);
+    - ✅ ikony stanów sieci (`protocol.icons`, PNG/SVG sprawdzane przez rdzeń) i strony sieci (`protocol.links`:
+      rejestracja, przypomnienie hasła, konto – adres tylko z opisu wtyczki);
     - ☐ edycja listy na serwerze sieci (dodawanie, usuwanie, zmiana nazwy i grup) – dziś komunikat „ta funkcja nie
       jest jeszcze dostępna”; ☐ pola ustawień wtyczki protokołowej i jej polecenia.
 - ☐ Twardsza izolacja IPC: CSP bez `ipc:` (most `postMessage`, niedostępny w Workerze) – wymaga przerobienia komend
@@ -920,6 +922,16 @@ i z serwerem testowym (`hejka-gg-testserver`). Opis – `docs/ANALIZA.md` § „
   o pisaniu. ☐ Wiadomości wysłane z innego programu na tym samym numerze (dziś tylko potwierdzane).
 - ✅ Konto w oknie „Nowe konto” / Ustawienia → Konta (odstępstwo od wzoru: w AQQ konto GG jest w ustawieniach
   wtyczki – Hejka ma jedno okno kont dla wszystkich sieci i bezpieczny magazyn haseł).
+- ✅ Ikony stanów GG – własne słoneczka w kolorach stanów (`crates/hejka-gg/addon/icons/`, rysowane od zera, bez
+  grafik GG i AQQ), przy kontaktach GG, w kartach okna rozmów i na pasku stanu.
+- ✅ Pasek stanu: słoneczko konta GG w kolorze stanu, kliknięcie – od razu stany GG, „Zmień opis…”, strona konta,
+  ustawienia (wzór: ikona sieci GG na pasku AQQ). Karta „Ja” nad listą – tylko konta Jabber; samo konto GG karty
+  nie ma.
+- ✅ Strony gg.pl (wzór: okna rejestracji i przypomnienia hasła wtyczki GG): okno „Rejestracja w sieci GG”
+  (strona rejestracji, potem nowy numer i hasło – konto dodane), „Nie pamiętam hasła…” i „Moje konto na stronie
+  sieci…”. Odstępstwo: wzór pokazywał strony `login.gg.pl` w okienku programu – Hejka otwiera je w przeglądarce
+  systemu (bez osadzonej przeglądarki; rejestracja wymaga potwierdzenia telefonem na stronie sieci). Adresy
+  z opisu dodatku – ☐ sprawdzić, czy strony nadal działają (bez łączenia się z gg.pl w testach).
 - ☐ Sprawdzenie na prawdziwym serwerze GG – numerem testowym od użytkownika.
 - ☐ Edycja listy kontaktów na serwerze GG, prośby o dodanie (autoryzacja), blokowanie.
 - ☐ Konferencje GG, katalog publiczny (wyszukiwanie), awatary GG, pliki i obrazki w wiadomościach, aktywne sesje

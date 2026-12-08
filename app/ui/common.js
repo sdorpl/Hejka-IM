@@ -97,6 +97,10 @@ const Hejka = (() => {
       const err = h("p", { class: "error", role: "alert" });
       const inputs = fields.map((f) => {
         let input;
+        // Odnośnik (np. strona sieci) – przycisk bez wysyłania formularza.
+        if (f.type === "link") {
+          return h("button", { type: "button", class: "link-button", onclick: f.onclick }, f.label);
+        }
         if (f.type === "select") {
           input = h("select", { name: f.name }, f.options.map(([v, label]) =>
             h("option", { value: v, selected: String(v) === String(f.value) }, label)));
@@ -115,7 +119,8 @@ const Hejka = (() => {
         return h("label", {}, f.label, input);
       });
       const form = h("form", { method: "dialog", novalidate: true },
-        h("h1", {}, title), text ? h("p", { class: "text" }, text) : null, inputs, err,
+        h("h1", {}, title), (Array.isArray(text) ? text : text ? [text] : []).map((t) => h("p", { class: "text" }, t)),
+        inputs, err,
         h("div", { class: "buttons" },
           h("button", { type: "submit", class: "button", value: "ok" }, ok),
           cancel ? h("button", { type: "button", class: "button", onclick: () => finish(null) }, cancel) : null));
@@ -832,7 +837,109 @@ const Hejka = (() => {
     });
   });
 
+  // ------------------------------------------------------------------ sieci z wtyczek (np. GG)
+  // Kontakt sieci z wtyczki ma adres `identyfikator@domena`, gdzie domena sieci nie ma kropki
+  // (np. `777@gg`). Kropka stanu takiego kontaktu dostaje atrybut data-net, a arkusz sieci –
+  // ikonę stanu tej sieci z paczki wtyczki (rdzeń sprawdził obrazki; tu jeszcze raz nazwa i adres,
+  // bo trafiają do tekstu arkusza). Arkusz sieci jest ostatni – wygrywa z ikonami skórki.
+  const NET_DOMAIN = /^[a-z0-9-]{1,32}$/;
+  const NET_STATE = /^[a-z_]{1,24}$/;
+  let protocols = [];
+  let netSheet = null;
+  /** Domena sieci z wtyczki dla adresu (bez kropki) albo "" – adres Jabber. */
+  function netOf(jid) {
+    const bare = String(jid || "").split("/")[0];
+    const at = bare.lastIndexOf("@");
+    const domain = at >= 0 ? bare.slice(at + 1) : "";
+    return NET_DOMAIN.test(domain) ? domain : "";
+  }
+  /** Opis sieci z wtyczki (z `protocol_list`) dla adresu albo null. */
+  function protocolOf(jid) {
+    const d = netOf(jid);
+    return (d && protocols.find((p) => p.domain === d)) || null;
+  }
+  /** Kropka stanu kontaktu `jid` – z ikoną sieci, gdy to kontakt sieci z wtyczki. */
+  function stateDot(status, jid, attrs = {}) {
+    const net = netOf(jid);
+    return h("span", { ...attrs, class: "status-dot", dataset: net ? { status, net } : { status } });
+  }
+  async function loadProtocols() {
+    try {
+      protocols = await invoke("protocol_list");
+    } catch {
+      protocols = [];
+    }
+    const rules = [];
+    for (const p of protocols) {
+      if (!NET_DOMAIN.test(p.domain)) continue;
+      for (const [state, url] of Object.entries(p.icons || {})) {
+        if (!NET_STATE.test(state) || !ICON_URL.test(url)) continue;
+        rules.push(`.status-dot[data-net="${p.domain}"][data-status="${state}"] { background: url("${url}") `
+          + "center / contain no-repeat; border: 0; border-radius: 0; box-shadow: none; }");
+      }
+    }
+    if (!netSheet) {
+      netSheet = new CSSStyleSheet();
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, netSheet];
+    }
+    netSheet.replaceSync(rules.join("\n"));
+    return protocols;
+  }
+  const protocolsReady = loadProtocols();
+
+  /** Otwiera w przeglądarce stronę sieci z opisu wtyczki (`register`, `password`, `account`). */
+  function protocolLink(p, kind) {
+    invoke("protocol_link_open", { id: p.id, kind }).catch(notice);
+  }
+
+  /** Odnośniki do stron sieci w oknach konta (tylko strony, które wtyczka podała). */
+  function protocolLinkFields(p, kinds) {
+    const labels = { register: `Załóż nowe konto ${p.name}…`, password: "Nie pamiętam hasła…",
+      account: "Moje konto na stronie sieci…" };
+    return kinds.filter((k) => (p.links || []).includes(k))
+      .map((k) => ({ type: "link", kind: k, label: labels[k], onclick: () => (k === "register" ? registerAccount(p) : protocolLink(p, k)) }));
+  }
+
+  /** Rejestracja w sieci z wtyczki (wzór: okno rejestracji wtyczki sieci GG). Konto zakłada się na
+   *  stronie sieci (dane i potwierdzenie telefonem – nie da się tego zrobić w programie); potem
+   *  numer i hasło trafiają do Hejki. Zwraca identyfikator dodanego konta albo null. */
+  async function registerAccount(p) {
+    let id = null;
+    // „Numer GG” → „numer GG” (tylko pierwsza litera – skróty w etykiecie zostają).
+    const what = p.login.label.charAt(0).toLowerCase() + p.login.label.slice(1);
+    const v = await ask({
+      title: `Rejestracja w sieci ${p.name}`,
+      text: [
+        `1. Otwórz stronę rejestracji ${p.name} – zakładasz tam konto i potwierdzasz je zgodnie ze wskazówkami sieci.`,
+        `2. Wpisz poniżej otrzymany ${what} i hasło – Hejka doda konto.`,
+      ],
+      fields: [
+        { type: "link", label: `Otwórz stronę rejestracji ${p.name}`, onclick: () => protocolLink(p, "register") },
+        { name: "jid", label: `Nowy ${what}`, max: p.login.max },
+        { name: "password", label: "Hasło", type: "password", max: 1024 },
+        { name: "auto_connect", label: "Łącz przy starcie", type: "checkbox", value: true },
+      ],
+      ok: "Dodaj konto",
+      validate: async (f) => {
+        if (!f.password) return "Podaj hasło";
+        try {
+          id = await invoke("account_add", { account: { jid: f.jid, protocol: p.id, auto_connect: f.auto_connect },
+            password: f.password });
+          if (f.auto_connect) invoke("account_connect", { id, online: true }).catch(notice);
+          return null;
+        } catch (e) {
+          return e;
+        }
+      },
+    });
+    return v ? id : null;
+  }
+  listen("plugins-changed", loadProtocols);
+  listen("addons-changed", loadProtocols);
+
   return { setFrameIcon, invoke, listen, $, h, pickPackage, STATES, stateName, CHAT_STATES, notice, ask, confirm, popup, closePopups, back, time,
     smartDate, emoticons, withEmoticons, emoticonNode, skinReady, fragment, hasTemplate, onTemplates, defineSkeleton,
-    avatarNode, fillAvatar, onAvatars };
+    avatarNode, fillAvatar, onAvatars, netOf, protocolOf, stateDot, loadProtocols, protocolsReady,
+    protocolLink, protocolLinkFields, registerAccount,
+    protocols: () => protocols };
 })();

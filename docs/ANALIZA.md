@@ -659,7 +659,10 @@ wykonawcę WASM w rdzeniu (`crates/hejka-wasm`, `wasmi`; decyzja w PLAN, „Otwa
   wejściowe → lista akcji, bez wejścia-wyjścia). Gniazda, TLS, proxy i weryfikację certyfikatów robi rdzeń
   (`hejka-xmpp::stream`, ta sama droga co XMPP), liczniki czasu – też rdzeń. Rdzeń pozwala łączyć się tylko
   z adresami z `addon.json` (`protocol.network`): dla GG `appmsg.gadu-gadu.pl:80` bez TLS (hub) i
-  `*.gadu-gadu.pl` na portach 443 i 8074 z TLS. Odebrane w menedżerze uprawnienie `network` = brak połączeń.
+  `*.gadu-gadu.pl` na portach 443, 8074 i 8443 z TLS (hub odpowiadał 2026-12-08 adresem
+  `ggproxy-secure-old-20.gadu-gadu.pl:8443` – port 8443 dodany w wersji 1.1 dodatku). Duże konto (test prawdziwego konta 2026-12-08): pierwszy limit
+  paliwa (0,5 mld ≈ 0,13 s) przerywał wtyczkę przy liście kontaktów – odczyt listy w jednym przejściu i limit
+  5 mld na zdarzenie (wersja 1.3 dodatku); test 6000 kontaktów z opisami (`large_account_fits_the_fuel_limit`). Odebrane w menedżerze uprawnienie `network` = brak połączeń.
 - **Połączenie.** Hub (`/appsvc/appmsg_ver11.asp?tls=1&fmnumber=…`) zwraca adres serwera; połączenie TLS, pakiet
   powitania z ziarnem, logowanie (pakiet protobuf, skrót SHA-1 hasła i ziarna), lista kontaktów (XML GG100
   spakowany zlib, do 4 MiB po rozpakowaniu, 10 000 kontaktów i 1000 grup), zgłoszenie listy do powiadomień o stanach, ping co
@@ -678,6 +681,20 @@ wykonawcę WASM w rdzeniu (`crates/hejka-wasm`, `wasmi`; decyzja w PLAN, „Otwa
   zwykły, a gdy go brak, HTML zamieniony na tekst (znaczniki usunięte, encje rozwinięte). Wiadomości wysłane
   z innego programu na tym samym numerze są tylko potwierdzane (☐ pokazanie w rozmowie). Stan pisania – w obie
   strony.
+- **Ikony i pasek stanu.** Wzór miał ikony stanów GG (słoneczko w kolorze stanu) przy kontaktach i ikonę sieci
+  GG na pasku stanu z menu stanów; konto GG nie miało karty nad listą. Hejka: dodatek podaje własne ikony
+  (`protocol.icons`; słoneczka rysowane od zera, bez grafik GG i AQQ), okna przypisują je kontaktom po domenie
+  adresu (`…@gg`, atrybut `data-net` kropki stanu, arkusz ikon sieci ładowany z `protocol_list`). Na pasku stanu
+  konto GG ma słoneczko; kliknięcie – od razu stany GG (z „Rozłączony”), „Zmień opis…”, strona konta, ustawienia.
+  Karta „Ja” pokazuje tylko konta Jabber (stan łączny, awatar, nazwa, zasoby); gdy są wyłącznie konta sieci
+  z wtyczek – karty nie ma.
+- **Strony gg.pl.** Wzór miał okna rejestracji (`frmRegister`) i przypomnienia hasła (`frmPassReminder`)
+  z osadzonymi stronami `login.gg.pl/register` i `…/przypomnij-haslo-gg`. Rejestracja GG wymaga dziś danych
+  i potwierdzenia telefonem na stronie sieci, więc Hejka nie rejestruje sama: okno „Rejestracja w sieci GG”
+  otwiera stronę rejestracji w przeglądarce systemu, a potem przyjmuje nowy numer i hasło i dodaje konto.
+  „Nie pamiętam hasła…” (okno nowego konta, edycja konta) i „Moje konto na stronie sieci…” (menu słoneczka,
+  edycja konta) – też w przeglądarce. Adresy są w opisie dodatku (`protocol.links`); okno podaje rdzeniowi
+  tylko rodzaj strony.
 - **Brakuje** (☐ w PLAN): edycja listy na serwerze, autoryzacje, konferencje, katalog, awatary GG, pliki.
   Polecenia, których wtyczka nie obsługuje, kończą się komunikatem „ta funkcja nie jest jeszcze dostępna”.
 

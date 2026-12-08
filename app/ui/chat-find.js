@@ -121,7 +121,7 @@ async function refreshActions() {
 function actionItem(x) {
   if (x.kind === "contact") {
     const c = x.c;
-    return [h("span", { class: "status-dot", dataset: { status: c.availability } }), " ", c.name,
+    return [Hejka.stateDot(c.availability, c.jid), " ", c.name,
       c.name !== c.jid ? h("span", { class: "dim" }, ` – ${c.jid}`) : null];
   }
   if (x.kind === "engine") return [h("b", {}, x.e.name), h("span", { class: "dim" }, ` – ${x.e.description}`)];

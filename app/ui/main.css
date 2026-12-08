@@ -535,5 +535,21 @@ dialog input:focus { outline: 1px solid var(--hk-accent-muted); }
 /* Wtyczki: polecenia w menu Program; okno „Wykryto problem” (tryb awaryjny). */
 #plugin-commands:not([hidden]) { display: flex; flex-direction: column; }
 dialog.fix-dialog { max-width: 506px; }
+/* Odnośnik w oknie (np. strony sieci GG: rejestracja, przypomnienie hasła) – przycisk wyglądający
+   jak odnośnik, nie wysyła formularza. */
+.link-button {
+  display: block;
+  margin: 2px 0 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--hk-accent);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.link-button:hover, .link-button:focus-visible { color: var(--hk-fg); }
+#account-links { display: flex; flex-wrap: wrap; gap: 0 14px; }
 dialog .fix-name { margin: 0 0 10px; font-size: 16px; font-weight: bold; color: var(--hk-accent); overflow-wrap: anywhere; }
 dialog.fix-dialog .help { margin: -6px 0 8px 22px; font-size: 11px; color: var(--hk-dim); }

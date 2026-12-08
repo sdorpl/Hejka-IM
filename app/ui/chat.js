@@ -48,7 +48,7 @@ function renderTabs() {
       onclick: () => activate(k),
       onauxclick: (ev) => { if (ev.button === 1) closeTab(c); },
     },
-    h("span", { class: "status-dot", dataset: { status: tabStatus(c) } }),
+    Hejka.stateDot(tabStatus(c), c.jid),
     h("span", { class: "tab-name" }, c.unread ? `${c.name} (${c.unread})` : c.name),
     h("button", { type: "button", class: "tab-close", title: "Zamknij",
       onclick: (ev) => { ev.stopPropagation(); closeTab(c); } }, "×"));
@@ -111,7 +111,7 @@ function lineNode(c, line, prev) {
     values,
     slots: {
       text: [withEmoticons(line.body, "chat"), attachmentNode(c, line)],
-      "state-icon": state ? h("span", { class: "status-dot", dataset: { status: state } }) : null,
+      "state-icon": state ? Hejka.stateDot(state, room ? "" : line.incoming ? c.jid : view.ownJids[c.account] || "") : null,
       // Awatar nadawcy (tylko skórki z miejscem „avatar” w szablonie); w pokoju – bez awatara.
       avatar: Hejka.avatarNode(room ? "" : line.incoming ? c.jid : view.ownJids[c.account] || "", "avatar msg-avatar"),
     },

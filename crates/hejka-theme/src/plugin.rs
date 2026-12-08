@@ -6,6 +6,8 @@
 //! są w aplikacji (`app/src/plugins.rs`); ten moduł nie zależy od sposobu wykonania, żeby ten
 //! sam opis posłużył później wykonawcy WASM.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -173,6 +175,23 @@ impl Field {
 pub const MAX_NETWORK: usize = 16;
 /// Największy moduł WASM wtyczki.
 pub const MAX_MODULE: usize = 8 * 1024 * 1024;
+/// Największa ikona stanu sieci (SVG albo PNG).
+pub const MAX_ICON: usize = 64 * 1024;
+/// Najdłuższy adres strony sieci (`protocol.links`).
+pub const MAX_LINK: usize = 300;
+/// Stany, dla których sieć może mieć własną ikonę (nazwy stanów programu i „connecting”).
+pub const ICON_STATES: [&str; 8] = [
+    "available",
+    "chatty",
+    "away",
+    "extended_away",
+    "busy",
+    "invisible",
+    "unavailable",
+    "connecting",
+];
+/// Strony sieci, które program umie otworzyć: rejestracja, przypomnienie hasła, konto.
+pub const LINK_KINDS: [&str; 3] = ["register", "password", "account"];
 
 /// Identyfikator konta w sieci wtyczki (pole „login” w oknie konta).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -218,6 +237,10 @@ pub struct Protocol {
     pub domain: String,
     pub login: Login,
     pub network: Vec<Target>,
+    /// Ikony stanów: stan ([`ICON_STATES`]) → plik w paczce (`.svg` / `.png`).
+    pub icons: BTreeMap<String, String>,
+    /// Strony sieci: rodzaj ([`LINK_KINDS`]) → adres `https://`.
+    pub links: BTreeMap<String, String>,
 }
 
 impl Protocol {
@@ -301,6 +324,10 @@ struct RawProtocol {
     login: RawLogin,
     #[serde(default)]
     network: Vec<RawTarget>,
+    #[serde(default)]
+    icons: BTreeMap<String, String>,
+    #[serde(default)]
+    links: BTreeMap<String, String>,
 }
 
 #[derive(Deserialize)]
@@ -517,6 +544,11 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
         commands,
         settings,
     };
+    if let Some(p) = &plugin.protocol {
+        for path in p.icons.values() {
+            icon(files, path)?;
+        }
+    }
     if let Some(module) = &plugin.module {
         // Sam moduł wczytuje `load_module`; tu tylko sprawdzenie, że jest w paczce.
         files
@@ -555,6 +587,92 @@ pub(crate) fn load_module(m: &Manifest, files: &dyn Files) -> Result<(Plugin, Ve
     Ok((p, bytes))
 }
 
+/// Ikona stanu sieci z paczki: typ MIME i bajty (PNG albo SVG w UTF-8, do [`MAX_ICON`]).
+fn icon(files: &dyn Files, path: &str) -> Result<(&'static str, Vec<u8>), Error> {
+    let bytes = files
+        .read(path, MAX_ICON)
+        .ok_or_else(|| bad(format!("brak ikony {path} albo ma ponad 64 KiB")))?;
+    if path.ends_with(".png") && bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return Ok(("image/png", bytes));
+    }
+    // SVG trafia do okien tylko jako obrazek (adres data: w arkuszu) – skrypty w nim się nie
+    // wykonują; mimo to plik ze skryptem albo odwołaniem na zewnątrz jest odrzucany.
+    if path.ends_with(".svg") {
+        let text = std::str::from_utf8(&bytes)
+            .map_err(|_| bad(format!("ikona {path} nie jest w UTF-8")))?;
+        // Przestrzenie nazw SVG to adresy, ale nic z nich nie jest pobierane.
+        let lower = text
+            .to_ascii_lowercase()
+            .replace("http://www.w3.org/2000/svg", "")
+            .replace("http://www.w3.org/1999/xlink", "");
+        let ok = lower.contains("<svg")
+            && ![
+                "<script",
+                "javascript:",
+                "<foreignobject",
+                "http:",
+                "https:",
+                "<!entity",
+            ]
+            .iter()
+            .any(|x| lower.contains(x))
+            && local_refs_only(&lower);
+        if ok {
+            return Ok(("image/svg+xml", bytes));
+        }
+    }
+    Err(bad(format!(
+        "ikona {path}: tylko PNG albo SVG bez skryptów i odwołań do innych plików"
+    )))
+}
+
+/// Wszystkie odwołania `href` w SVG wskazują na elementy tego samego pliku (`#id`).
+fn local_refs_only(svg: &str) -> bool {
+    svg.match_indices("href").all(|(i, _)| {
+        let rest = svg[i + 4..].trim_start();
+        let Some(rest) = rest.strip_prefix('=') else {
+            return true; // słowo „href” poza atrybutem
+        };
+        let rest = rest.trim_start();
+        let rest = rest.strip_prefix(['"', '\'']).unwrap_or(rest);
+        rest.starts_with('#')
+    })
+}
+
+/// Ikony stanów sieci wtyczki: stan → (typ MIME, bajty).
+pub(crate) fn load_icons(
+    m: &Manifest,
+    files: &dyn Files,
+) -> Result<BTreeMap<String, (&'static str, Vec<u8>)>, Error> {
+    let (p, _) = load(m, files)?;
+    let mut out = BTreeMap::new();
+    if let Some(proto) = p.protocol {
+        for (state, path) in proto.icons {
+            out.insert(state, icon(files, &path)?);
+        }
+    }
+    Ok(out)
+}
+
+/// Adres strony sieci: tylko `https://` z nazwą domeny, bez danych logowania i znaków,
+/// które mogłyby wyjść poza adres.
+fn link(raw: &str) -> Option<String> {
+    let url = raw.trim();
+    let rest = url.strip_prefix("https://")?;
+    let host = rest.split(['/', '?', '#']).next()?;
+    let labels: Vec<&str> = host.split('.').collect();
+    let ok = url.len() <= MAX_LINK
+        && labels.len() >= 2
+        && labels.iter().all(|l| is_dns_label(l))
+        && !labels
+            .last()
+            .is_some_and(|l| l.bytes().all(|b| b.is_ascii_digit()))
+        && url.bytes().all(|b| {
+            b.is_ascii_graphic() && !matches!(b, b'"' | b'\'' | b'<' | b'>' | b'\\' | b'`')
+        });
+    ok.then(|| url.to_owned())
+}
+
 fn is_dns_label(l: &str) -> bool {
     !l.is_empty()
         && l.len() <= 63
@@ -569,9 +687,9 @@ fn protocol(raw: RawProtocol) -> Result<Protocol, Error> {
     if name.is_empty() {
         return Err(bad("protocol: brak nazwy sieci"));
     }
-    if !is_dns_label(&raw.domain) || raw.domain.len() > 32 {
+    if !is_dns_label(&raw.domain) || raw.domain.len() > 32 || raw.domain == "localhost" {
         return Err(bad(
-            "protocol.domain: małe litery, cyfry i „-”, bez kropki, do 32 znaków",
+            "protocol.domain: małe litery, cyfry i „-”, bez kropki, do 32 znaków (nie „localhost”)",
         ));
     }
     let max = raw.login.max.unwrap_or(64);
@@ -611,18 +729,45 @@ fn protocol(raw: RawProtocol) -> Result<Protocol, Error> {
             plain: t.plain,
         });
     }
+    let mut icons = BTreeMap::new();
+    for (state, path) in raw.icons {
+        if !ICON_STATES.contains(&state.as_str()) {
+            return Err(bad(format!("protocol.icons: nieznany stan „{state}”")));
+        }
+        let path = clean_path(&path)
+            .filter(|p| p.ends_with(".svg") || p.ends_with(".png"))
+            .ok_or_else(|| {
+                bad(format!(
+                    "protocol.icons.{state}: plik .svg albo .png w paczce"
+                ))
+            })?;
+        icons.insert(state, path);
+    }
+    let mut links = BTreeMap::new();
+    for (kind, url) in raw.links {
+        if !LINK_KINDS.contains(&kind.as_str()) {
+            return Err(bad(format!("protocol.links: nieznana strona „{kind}”")));
+        }
+        let url = link(&url).ok_or_else(|| {
+            bad(format!(
+                "protocol.links.{kind}: adres https:// z nazwą domeny, do {MAX_LINK} znaków"
+            ))
+        })?;
+        links.insert(kind, url);
+    }
     Ok(Protocol {
         name,
         domain: raw.domain,
         login,
         network,
+        icons,
+        links,
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::BTreeMap;
 
     struct Mem(BTreeMap<String, Vec<u8>>);
     impl Files for Mem {
@@ -760,11 +905,86 @@ mod tests {
     #[test]
     fn bundled_gg_addon_is_valid() {
         let m = Manifest::parse(include_bytes!("../../hejka-gg/addon/addon.json")).unwrap();
-        let (p, _) = load(&m, &wasm_files()).unwrap();
+        let mut files = wasm_files();
+        macro_rules! icon {
+            ($name:literal) => {
+                files.0.insert(
+                    concat!("icons/", $name, ".svg").to_owned(),
+                    include_bytes!(concat!("../../hejka-gg/addon/icons/", $name, ".svg")).to_vec(),
+                );
+            };
+        }
+        icon!("available");
+        icon!("chatty");
+        icon!("away");
+        icon!("busy");
+        icon!("invisible");
+        icon!("unavailable");
+        icon!("connecting");
+        let (p, _) = load(&m, &files).unwrap();
         assert_eq!(p.permissions, vec![Permission::Network]);
         let proto = p.protocol.unwrap();
         assert_eq!((proto.name.as_str(), proto.domain.as_str()), ("GG", "gg"));
-        assert_eq!(proto.network.len(), 3);
+        assert_eq!(proto.network.len(), 4);
+        assert_eq!(proto.icons.len(), ICON_STATES.len());
+        assert_eq!(proto.links.len(), LINK_KINDS.len());
+        let icons = load_icons(&m, &files).unwrap();
+        assert_eq!(icons["extended_away"].0, "image/svg+xml");
+    }
+
+    #[test]
+    fn protocol_icons_and_links_are_checked() {
+        let with = |extra: &str, icon: &[u8]| {
+            let m = manifest(&format!(
+                r#"{{"api":1,"module":"gg.wasm","protocol":{{"name":"N","domain":"n",
+                    "login":{{"label":"L"}}{extra}}}}}"#
+            ));
+            let mut files = wasm_files();
+            files.0.insert("i.svg".into(), icon.to_vec());
+            files.0.insert("i.png".into(), icon.to_vec());
+            load(&m, &files).map(|(p, _)| p.protocol.unwrap())
+        };
+        let svg = br##"<svg xmlns="http://www.w3.org/2000/svg"><use href="#a"/></svg>"##;
+        let p = with(
+            r#","icons":{"available":"i.svg"},"links":{"register":"https://login.example.pl/r?x=1"}"#,
+            svg,
+        )
+        .unwrap();
+        assert_eq!(p.icons["available"], "i.svg");
+        assert_eq!(p.links["register"], "https://login.example.pl/r?x=1");
+        let png = b"\x89PNG\r\n\x1a\nreszta";
+        assert!(with(r#","icons":{"busy":"i.png"}"#, png).is_ok());
+        for (extra, icon) in [
+            (r#","icons":{"zly":"i.svg"}"#, &svg[..]),
+            (r#","icons":{"available":"i.gif"}"#, svg),
+            (r#","icons":{"available":"brak.svg"}"#, svg),
+            (r#","icons":{"available":"i.png"}"#, svg),
+            (
+                r#","icons":{"available":"i.svg"}"#,
+                b"<svg><script>x()</script></svg>",
+            ),
+            (
+                r#","icons":{"available":"i.svg"}"#,
+                br#"<svg><image href="https://x.pl/a.png"/></svg>"#,
+            ),
+            (
+                r#","icons":{"available":"i.svg"}"#,
+                br#"<svg><use xlink:href='a.svg#b'/></svg>"#,
+            ),
+            (r#","icons":{"available":"i.svg"}"#, b"nie obrazek"),
+            (r#","links":{"zly":"https://a.pl/"}"#, svg),
+            (r#","links":{"register":"http://a.pl/"}"#, svg),
+            (r#","links":{"register":"https://10.0.0.1/"}"#, svg),
+            (r#","links":{"register":"https://localhost/"}"#, svg),
+            (r#","links":{"register":"https://a.pl/x\"onclick"}"#, svg),
+            (r#","links":{"register":"https://a.pl/ x"}"#, svg),
+        ] {
+            assert!(with(extra, icon).is_err(), "{extra}");
+        }
+        let localhost = manifest(
+            r#"{"api":1,"module":"gg.wasm","protocol":{"name":"N","domain":"localhost","login":{"label":"L"}}}"#,
+        );
+        assert!(load(&localhost, &wasm_files()).is_err());
     }
 
     #[test]

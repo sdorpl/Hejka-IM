@@ -168,6 +168,8 @@ i powiadomienia działają jak dla kont Jabber.
     "name": "GG",
     "domain": "gg",
     "login": { "label": "Numer GG", "digits": true, "max": 10 },
+    "icons": { "available": "icons/available.svg", "unavailable": "icons/unavailable.svg" },
+    "links": { "register": "https://login.gg.pl/register/", "password": "https://login.gg.pl/przypomnij-haslo-gg/" },
     "network": [
       { "host": "appmsg.gadu-gadu.pl", "port": 80, "plain": true },
       { "host": "*.gadu-gadu.pl", "port": 443 }
@@ -183,6 +185,15 @@ i powiadomienia działają jak dla kont Jabber.
 - `protocol.network` – jedyne adresy, z którymi wtyczka może się łączyć (do 16): nazwa DNS (bez adresów IP),
   dokładna albo `*.domena` (co najmniej dwie etykiety po `*.`), port, `plain: true` – połączenie bez TLS. Lista
   wymaga uprawnienia `network` i odwrotnie; instalator i menedżer ją pokazują. Odebrane uprawnienie = brak sieci.
+- `protocol.icons` – własne ikony stanów sieci (stan → plik w paczce): `available`, `chatty`, `away`,
+  `extended_away`, `busy`, `invisible`, `unavailable`, `connecting`. PNG albo SVG do 64 KiB; SVG bez skryptów,
+  `foreignObject`, encji i odwołań do innych plików (`href` tylko `#id`). Program pokazuje je przy kontaktach
+  sieci (adresy `…@domena`), w kartach okna rozmów i na pasku stanu przy koncie tej sieci; stan bez ikony –
+  ikona stanu ze skórki.
+- `protocol.links` – strony sieci: `register` (rejestracja – okno „Rejestracja w sieci …” i odnośnik w oknie
+  nowego konta), `password` (przypomnienie hasła), `account` (konto na stronie sieci – menu ikony sieci na pasku
+  stanu i edycja konta). Tylko `https://` z nazwą domeny, do 300 znaków. Okno prosi rdzeń o rodzaj strony,
+  a adres bierze rdzeń z opisu – innego adresu przez to nie otworzy.
 - Wtyczka WASM może prosić tylko o `network` i nie ma poleceń (`commands`).
 
 ### ABI modułu
@@ -194,8 +205,8 @@ z tym samym protokołem co wtyczki JS: program → wtyczka `{api: 1, type: "star
 program `{api: 1, type: "action", name, args}`. Wtyczka działa tylko w odpowiedzi na wiadomość – czekanie
 (na dane, na czas) to akcje gniazd i zegarów.
 
-Limity na jedno zdarzenie: paliwo `wasmi` (pętla bez końca = przerwanie), pamięć do 64 MiB, do 4096 akcji, do
-2 MiB na wiadomość; do 4 gniazd i 16 zegarów na konto. Przekroczenie, pułapka WebAssembly albo zły JSON – koniec
+Limity na jedno zdarzenie: paliwo `wasmi` – 5 mld jednostek, ok. 1,5 s pracy (pętla bez końca = przerwanie),
+pamięć do 64 MiB, do 16 384 akcji (stany całej listy kontaktów naraz), do 2 MiB na wiadomość; do 4 gniazd i 16 zegarów na konto. Przekroczenie, pułapka WebAssembly albo zły JSON – koniec
 sesji konta z komunikatem i stan „błąd” w menedżerze.
 
 ### Zdarzenia (program → wtyczka)

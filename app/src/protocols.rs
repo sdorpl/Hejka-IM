@@ -6,6 +6,7 @@
 //! (`--bez-wtyczek`). Adresy z opisu wtyczki są dozwolone tylko z zatwierdzonym uprawnieniem
 //! `network`; serwer wpisany przez użytkownika w koncie – zawsze.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use hejka_core::account::{Account, AccountDraft, Secret};
@@ -28,6 +29,10 @@ pub struct ProtocolView {
     pub login: Login,
     /// Wtyczka włączona (konto wyłączonej wtyczki się nie połączy).
     pub enabled: bool,
+    /// Ikony stanów sieci: stan → adres `data:` (sprawdzony obrazek z paczki).
+    pub icons: BTreeMap<String, String>,
+    /// Strony sieci, które program umie otworzyć (`register`, `password`, `account`).
+    pub links: Vec<String>,
 }
 
 /// Sieci zainstalowanych wtyczek protokołowych (okno konta: „Sieć”).
@@ -37,6 +42,8 @@ pub fn protocol_list(plugins: State<'_, Plugins>) -> Vec<ProtocolView> {
         .protocols()
         .into_iter()
         .map(|(id, enabled, p)| ProtocolView {
+            icons: plugins.protocol_icons(&id),
+            links: p.links.into_keys().collect(),
             id,
             name: p.name,
             domain: p.domain,
@@ -44,6 +51,31 @@ pub fn protocol_list(plugins: State<'_, Plugins>) -> Vec<ProtocolView> {
             enabled,
         })
         .collect()
+}
+
+/// Otwiera w przeglądarce stronę sieci z opisu wtyczki (rejestracja, przypomnienie hasła,
+/// konto). Adres bierze rdzeń z opisu – okno podaje tylko rodzaj strony.
+#[tauri::command]
+pub fn protocol_link_open(
+    app: AppHandle,
+    plugins: State<'_, Plugins>,
+    id: String,
+    kind: String,
+) -> Result<(), String> {
+    let url = link_of(&plugins.protocols(), &id, &kind)?;
+    crate::services::open_url(app, url)
+}
+
+/// Adres strony `kind` sieci wtyczki `id`.
+fn link_of(protocols: &[(String, bool, Protocol)], id: &str, kind: &str) -> Result<String, String> {
+    let (_, _, p) = protocols
+        .iter()
+        .find(|(pid, _, _)| pid == id)
+        .ok_or("Nie ma zainstalowanej wtyczki tej sieci")?;
+    p.links
+        .get(kind)
+        .cloned()
+        .ok_or_else(|| format!("Sieć {} nie podaje tej strony", p.name))
 }
 
 /// Szkic konta z okna: dla sieci z wtyczki pole `jid` to identyfikator w tej sieci
@@ -133,5 +165,39 @@ pub fn spawn(app: &AppHandle, acc: &Account, password: Secret) -> Result<(Handle
             plugins.set_runtime(&id, RunState::Error, &e.to_string());
             Err(format!("Wtyczka „{name}”: {e}"))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn gg() -> (String, bool, Protocol) {
+        let p = Protocol {
+            name: "GG".into(),
+            domain: "gg".into(),
+            login: Login {
+                label: "Numer GG".into(),
+                digits: true,
+                max: 10,
+            },
+            network: Vec::new(),
+            icons: BTreeMap::new(),
+            links: BTreeMap::from([("register".into(), "https://login.gg.pl/register/".into())]),
+        };
+        ("gg".into(), true, p)
+    }
+
+    /// Okno podaje rodzaj strony, adres bierze rdzeń z opisu wtyczki – innego nie otworzy.
+    #[test]
+    fn links_come_only_from_the_plugin() {
+        let list = [gg()];
+        assert_eq!(
+            link_of(&list, "gg", "register").unwrap(),
+            "https://login.gg.pl/register/"
+        );
+        assert!(link_of(&list, "gg", "password").is_err());
+        assert!(link_of(&list, "gg", "https://zly.example/").is_err());
+        assert!(link_of(&list, "inna", "register").is_err());
     }
 }

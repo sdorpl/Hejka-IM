@@ -30,7 +30,8 @@ pub fn unescape(s: &str) -> String {
     while let Some(i) = rest.find('&') {
         out.push_str(&rest[..i]);
         rest = &rest[i..];
-        let Some(end) = rest[..rest.len().min(12)].find(';') else {
+        // Szukanie w bajtach – cięcie tekstu w połowie znaku UTF-8 kończyło się paniką.
+        let Some(end) = rest.bytes().take(12).position(|b| b == b';') else {
             out.push('&');
             rest = &rest[1..];
             continue;
@@ -112,6 +113,9 @@ mod tests {
         assert_eq!(from_html("<p>raz</p><p>dwa</p>"), "raz\ndwa\n");
         assert_eq!(from_html("ucięty <span"), "ucięty ");
         assert_eq!(unescape("a & b &bogus; &#xZZ;"), "a & b &bogus; &#xZZ;");
+        // Znaki wielobajtowe tuż po „&” – bez paniki.
+        assert_eq!(unescape("&zażółć gęślą;"), "&zażółć gęślą;");
+        assert_eq!(unescape("&ąąąąąą&amp;"), "&ąąąąąą&");
     }
 
     #[test]
