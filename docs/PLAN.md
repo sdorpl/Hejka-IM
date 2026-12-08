@@ -859,7 +859,13 @@ Jeden kod z komputerami; różnice okien w `app/src/platform.rs`, opis budowy i 
   przez HTTP File Upload, transfery, awatary): APK release dla ARM i x86 (`arm64-v8a`, `armeabi-v7a`, `x86_64`,
   `x86`), ten sam klucz (certyfikat SHA-256 `b04dbab1…36b04ea`, `apksigner`), `versionCode` 3000; Windows x86_64
   (`.exe` PE32+ GUI w `.zip`); AppImage, `.deb` i `.tar.gz` – `tools/build-linux.sh` z bramką i testem okna
-  (także wysyłka obrazka, transfery i awatar). Nieuruchomione na telefonie ani na Windows.
+  (także wysyłka obrazka, transfery i awatar). Sprawdzone na emulatorze (Android 16, x86_64) – wysyłka pliku
+  i awatar nie działały (poprawka niżej, w 0.3.1).
+- ◐ Wydanie 0.3.1 (2026-12-08, poprawka plików z okna na Androidzie i układu na wąskim ekranie): APK release dla ARM
+  i x86, ten sam klucz (`b04dbab1…36b04ea`), `versionCode` 3001; Windows x86_64 (`.exe` PE32+ GUI w `.zip`);
+  AppImage, `.deb` i `.tar.gz` z bramką i testem okna. Sprawdzone na emulatorze: aktualizacja z 0.3.0 bez utraty
+  danych, wysyłka obrazka z podglądem; wcześniej (APK x86_64 z tą poprawką) forma doręczenia, odbiór i pobieranie,
+  transfery, edytor awatara, awatar na liście i w wizytówce. Nieuruchomione na telefonie ARM ani na Windows.
 - ✅ Dotknięcie powiadomienia o wiadomości otwiera rozmowę: identyfikator powiadomienia wraca z intencji
   (`ConnectionPlugin.kt`) kanałem do rdzenia, który zna rozmowę tylko dla własnych powiadomień (32 ostatnie).
 - ✅ Układ pozostałych okien na wąskim ekranie (sprawdzone na emulatorze: konfiguracja pokoju z powiązaniami,
