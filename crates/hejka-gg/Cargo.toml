@@ -1,0 +1,29 @@
+[package]
+name = "hejka-gg"
+description = "Hejka IM – wtyczka protokołowa Gadu-Gadu (GG 11), moduł WASM"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+# cdylib – moduł .wasm wtyczki (tools/build-gg.sh); rlib – testy natywne i użycie w testach rdzenia.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# Tylko skrzynki już zatwierdzone w projekcie (serde_json, base64, flate2 – jak w hejka-theme).
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+base64 = "0.22"
+flate2 = "1"
+tokio = { version = "1", optional = true, features = ["rt-multi-thread", "macros", "net", "io-util", "signal"] }
+
+[features]
+# Serwer GG do testów i pokazów (src/testserver.rs, program hejka-gg-testserver).
+testserver = ["dep:tokio"]
+
+[[bin]]
+name = "hejka-gg-testserver"
+path = "src/bin/testserver.rs"
+required-features = ["testserver"]

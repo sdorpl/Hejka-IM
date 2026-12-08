@@ -148,3 +148,86 @@ starcie albo 8 s później – wtyczka zawieszona.
 3. Zdarzenia i akcje. Zmiana ustawień w menedżerze – zdarzenie `settings` (bez ponownego uruchomienia).
 4. Wyłączenie, usunięcie, zmiana uprawnień albo nowa wersja – Worker jest zatrzymywany (i uruchamiany od nowa, gdy
    wtyczka nadal jest włączona). Stan w pamięci wtyczki ginie – trwałe dane trzymaj w `storage`.
+
+## Wtyczki protokołowe (WASM)
+
+Wtyczka protokołowa dodaje do Hejki **inną sieć** (np. GG – `crates/hejka-gg`, paczka z `tools/build-gg.sh`).
+To moduł WebAssembly (`.wasm`) uruchamiany w rdzeniu przez interpreter `wasmi` – na Linuxie, Windowsie
+i Androidzie tak samo. Konto tej sieci użytkownik dodaje w oknie „Nowe konto” (wybór „Sieć”) albo w Ustawienia →
+Konta; dla każdego połączonego konta rdzeń uruchamia osobną instancję modułu. Kontakty, rozmowy, archiwum
+i powiadomienia działają jak dla kont Jabber.
+
+### Opis w `addon.json`
+
+```json
+"plugin": {
+  "api": 1,
+  "module": "gg.wasm",
+  "permissions": ["network"],
+  "protocol": {
+    "name": "GG",
+    "domain": "gg",
+    "login": { "label": "Numer GG", "digits": true, "max": 10 },
+    "network": [
+      { "host": "appmsg.gadu-gadu.pl", "port": 80, "plain": true },
+      { "host": "*.gadu-gadu.pl", "port": 443 }
+    ]
+  }
+}
+```
+
+- `module` zamiast `script` (jedno z dwóch); plik binarny WebAssembly do 8 MiB.
+- `protocol.name` – nazwa sieci w oknach; `domain` – część identyfikatora konta i kontaktów (`login@domain`,
+  jedna etykieta DNS bez kropek, do 32 znaków); `login` – etykieta pola, `digits` (tylko cyfry, zera na początku
+  pomijane), `max` – najdłuższy login.
+- `protocol.network` – jedyne adresy, z którymi wtyczka może się łączyć (do 16): nazwa DNS (bez adresów IP),
+  dokładna albo `*.domena` (co najmniej dwie etykiety po `*.`), port, `plain: true` – połączenie bez TLS. Lista
+  wymaga uprawnienia `network` i odwrotnie; instalator i menedżer ją pokazują. Odebrane uprawnienie = brak sieci.
+- Wtyczka WASM może prosić tylko o `network` i nie ma poleceń (`commands`).
+
+### ABI modułu
+
+Moduł eksportuje `memory`, `hejka_alloc(len: i32) -> i32` (bufor na wiadomość od programu) i
+`hejka_message(ptr: i32, len: i32)` (wiadomość gotowa w buforze). Jedyny import: `hejka.send(ptr: i32, len: i32)`
+– wysłanie wiadomości do programu (wolno wołać wiele razy w trakcie `hejka_message`). Wiadomości to JSON w UTF-8
+z tym samym protokołem co wtyczki JS: program → wtyczka `{api: 1, type: "start" | "event", …}`, wtyczka →
+program `{api: 1, type: "action", name, args}`. Wtyczka działa tylko w odpowiedzi na wiadomość – czekanie
+(na dane, na czas) to akcje gniazd i zegarów.
+
+Limity na jedno zdarzenie: paliwo `wasmi` (pętla bez końca = przerwanie), pamięć do 64 MiB, do 4096 akcji, do
+2 MiB na wiadomość; do 4 gniazd i 16 zegarów na konto. Przekroczenie, pułapka WebAssembly albo zły JSON – koniec
+sesji konta z komunikatem i stan „błąd” w menedżerze.
+
+### Zdarzenia (program → wtyczka)
+
+| Nazwa | Dane | Kiedy |
+|---|---|---|
+| `start` (typ `start`) | `plugin {id, name, version}`, `settings` | uruchomienie instancji |
+| `connect` | `login`, `password`, `status`, `description`, `server` (`{host, port}` albo `null` – domyślny sieci) | połączenie konta |
+| `set-status` | `status` (`available`, `chatty`, `away`, `extended_away`, `busy`), `description` | zmiana własnego stanu |
+| `send-message` | `to` (login kontaktu), `body` (tekst) | wiadomość z okna rozmowy |
+| `chat-state` | `to`, `state` (`composing`, `paused`, `active`…) | stan pisania |
+| `disconnect` | – | rozłączenie konta (potem instancja jest zamykana) |
+| `socket-open` | `socket` | gniazdo połączone (TLS gotowe) |
+| `socket-data` | `socket`, `data` (base64) | dane z gniazda (do 64 KiB naraz) |
+| `socket-closed` | `socket`, `error` (tekst albo `null`) | gniazdo zamknięte albo błąd połączenia |
+| `timer` | `timer` | minął czas zegara |
+
+### Akcje (wtyczka → program)
+
+| Nazwa | Argumenty | Działanie |
+|---|---|---|
+| `socket-open` | `socket` (własny numer), `host`, `port`, `tls` | połączenie – tylko z adresem z `protocol.network` (serwer wpisany w koncie: z TLS albo na tym komputerze) |
+| `socket-send` | `socket`, `data` (base64) | wysłanie danych |
+| `socket-close` | `socket` | zamknięcie |
+| `timer-set` / `timer-clear` | `timer`, `ms` | zegar jednorazowy (ustawienie zastępuje poprzedni o tym numerze) |
+| `connection` | `state`: `connecting`, `online`, `retrying` (`reason`, `retry_in` w s), `auth-failed` (`reason`), `closed` | stan konta w pasku stanu i zasobniku |
+| `roster` | `contacts`: `[{id, name, groups}]` | cała lista kontaktów (zastępuje poprzednią) |
+| `presence` | `id`, `status` (jak w `set-status` albo `unavailable`), `description` | stan kontaktu |
+| `message` | `from`, `body` (tekst) | wiadomość do okna rozmowy, archiwum i powiadomień |
+| `chat-state` | `from`, `state` | kontakt pisze / przestał |
+| `error` | `text` | komunikat dla użytkownika |
+| `log` | `text` | ostatni komunikat w menedżerze |
+
+Certyfikat serwera, który nie przeszedł weryfikacji, kończy połączenie oknem „Weryfikacja certyfikatu” jak dla
+XMPP. Hasło konta trafia do wtyczki tylko w `connect` i nie jest zapisywane w logach.

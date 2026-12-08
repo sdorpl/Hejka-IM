@@ -211,7 +211,7 @@ impl ServerConnector for TlsServerConnector {
 /// Weryfikator: najpierw weryfikacja z certyfikatami systemu, przy błędzie – lista zaufanych
 /// odcisków; certyfikat spoza listy jest zapamiętywany dla okna certyfikatu.
 #[derive(Debug)]
-struct CertVerifier {
+pub(crate) struct CertVerifier {
     host: String,
     inner: Arc<WebPkiServerVerifier>,
     trusted: Arc<HashSet<String>>,
@@ -219,7 +219,7 @@ struct CertVerifier {
 }
 
 impl CertVerifier {
-    fn new(
+    pub(crate) fn new(
         host: String,
         trusted: Arc<HashSet<String>>,
         untrusted: Arc<Mutex<Option<CertInfo>>>,

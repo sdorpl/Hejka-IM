@@ -22,7 +22,7 @@ async function load() {
   $("#name").textContent = a.name;
   $("#version").textContent = a.version ? `wersja ${a.version}` : "";
   $("#facts").replaceChildren(...[
-    ["Autor", a.author], ["Licencja", a.license], ["Identyfikator", a.id], ["Plik", p.file],
+    ["Sieć", a.protocol], ["Autor", a.author], ["Licencja", a.license], ["Identyfikator", a.id], ["Plik", p.file],
     ["Zawartość", `${p.files} ${p.files === 1 ? "plik" : "plików"}, ${size(p.bytes)}`],
   ].filter(([, v]) => v).flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]));
   $("#description").textContent = a.description || "Autor nie dodał opisu.";
@@ -37,7 +37,9 @@ async function load() {
   $("#permissions-title").textContent = p.permissions.length
     ? "Uprawnienia wtyczki (instalacja oznacza zgodę):"
     : "Wtyczka nie prosi o żadne uprawnienia.";
-  $("#permissions").replaceChildren(...p.permissions.map((x) => h("li", { title: x.id }, x.label)));
+  // Wtyczka sieci: lista serwerów, z którymi może się łączyć (uprawnienie „network”).
+  $("#permissions").replaceChildren(...p.permissions.map((x) => h("li", { title: x.id }, x.label,
+    x.id === "network" && (a.network || []).length ? `: ${a.network.join(", ")}` : "")));
   $("#install").disabled = false;
   $("#install").focus();
 }

@@ -10,6 +10,7 @@ pub mod console;
 pub mod dns;
 pub mod http;
 mod session;
+pub mod stream;
 #[cfg(feature = "testserver")]
 pub mod testserver;
 mod transport;
@@ -516,6 +517,13 @@ pub struct Handle {
 }
 
 impl Handle {
+    /// Uchwyt z kanałem poleceń dla połączenia, które obsługuje kto inny niż ta skrzynka
+    /// (wtyczka protokołowa w `hejka-wasm`) – aplikacja steruje nim tak samo jak kontem XMPP.
+    pub fn channel() -> (Self, mpsc::UnboundedReceiver<Command>) {
+        let (tx, rx) = mpsc::unbounded_channel();
+        (Self { tx }, rx)
+    }
+
     /// Wysyła polecenie; `false`, gdy połączenie już się zakończyło.
     pub fn send(&self, cmd: Command) -> bool {
         self.tx.send(cmd).is_ok()

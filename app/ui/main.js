@@ -87,7 +87,8 @@ function renderAccountCard() {
 
 /** Zasoby własnych kont pod opisem na karcie „Ja” (tylko gdy któreś konto jest połączone). */
 function renderResources() {
-  const online = view.overview.accounts.filter((a) => a.conn.state === "online");
+  // Zasoby to pojęcie XMPP – konta sieci z wtyczek (np. GG) ich nie mają.
+  const online = view.overview.accounts.filter((a) => a.conn.state === "online" && !a.protocol);
   const n = online.reduce((sum, a) => sum + a.resources.length, 0);
   const el = ME.resources;
   el.hidden = !online.length;
@@ -989,9 +990,20 @@ async function renderFavoriteRooms() {
 }
 
 const actions = {
-  "add-account": () => {
+  "add-account": async () => {
     $("#account-form").reset();
     $("#account-error").textContent = "";
+    // Sieci z wtyczek protokołowych (np. GG) – wybór „Sieć”, gdy jakaś jest włączona.
+    try {
+      accountNets = (await invoke("protocol_list")).filter((p) => p.enabled);
+    } catch (e) {
+      accountNets = [];
+    }
+    const net = $("#account-form [name=net]");
+    net.replaceChildren(h("option", { value: "" }, "Jabber (XMPP)"),
+      ...accountNets.map((p) => h("option", { value: p.id }, p.name)));
+    $("#account-net-row").hidden = !accountNets.length;
+    accountNetChanged();
     $("#account-dialog").showModal();
     $("#account-form [name=jid]").focus();
   },
@@ -1078,10 +1090,28 @@ document.addEventListener("click", (ev) => {
   if (fn) fn(el);
 });
 
+/** Sieci z wtyczek w oknie „Nowe konto” (opis z `protocol_list`). */
+let accountNets = [];
+const accountNet = () => accountNets.find((p) => p.id === $("#account-form [name=net]").value);
+
+/** Pola okna „Nowe konto” według wybranej sieci (sieć z wtyczki: login zamiast adresu, bez zasobu). */
+function accountNetChanged() {
+  const p = accountNet();
+  const jid = $("#account-form [name=jid]");
+  $("#account-title").textContent = `Nowe konto ${p ? p.name : "Jabber"}`;
+  $("#account-jid-label").textContent = p ? p.login.label : "Identyfikator";
+  jid.placeholder = p ? "" : "nazwa@serwer.pl";
+  jid.maxLength = p ? p.login.max : 3071;
+  $("#account-resource-row").hidden = !!p;
+}
+$("#account-form [name=net]").addEventListener("change", accountNetChanged);
+
 $("#account-form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const f = ev.target.elements;
-  const account = { jid: f.jid.value, resource: f.resource.value, auto_connect: f.auto_connect.checked };
+  const p = accountNet();
+  const account = p ? { jid: f.jid.value, protocol: p.id, auto_connect: f.auto_connect.checked }
+    : { jid: f.jid.value, resource: f.resource.value, auto_connect: f.auto_connect.checked };
   try {
     const id = await invoke("account_add", { account, password: f.password.value });
     f.password.value = "";

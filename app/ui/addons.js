@@ -97,6 +97,9 @@ function renderPlugin(a, p) {
         h("input", { type: "checkbox", "data-perm": perm.id, checked: perm.granted, onchange: () => grant(a) }),
         perm.label))))
       : h("div", { class: "meta" }, "Wtyczka nie prosi o żadne uprawnienia."),
+    a.protocol ? h("div", { class: "section" }, `Sieć ${a.protocol}`) : "",
+    a.protocol ? h("div", { class: "meta" }, "Konto tej sieci dodasz w Ustawieniach → Konta.") : "",
+    (a.network || []).length ? h("div", { class: "meta" }, `Serwery: ${a.network.join(", ")}`) : "",
     p.commands.length ? h("div", { class: "section" }, "Polecenia") : "",
     p.commands.length ? h("div", { class: "meta" }, p.commands.map((c) => `${c.label} (${PLACES[c.place]})`)
       .join(", ")) : "",

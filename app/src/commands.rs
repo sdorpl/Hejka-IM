@@ -39,12 +39,9 @@ pub fn accounts_list(state: State<'_, AppState>) -> Vec<AccountView> {
 }
 
 #[tauri::command]
-pub fn account_add(
-    state: State<'_, AppState>,
-    account: AccountDraft,
-    password: String,
-) -> Result<u32, String> {
-    state.add_account(account, password)
+pub fn account_add(app: AppHandle, account: AccountDraft, password: String) -> Result<u32, String> {
+    let account = crate::protocols::prepare_draft(&app, account)?;
+    app.state::<AppState>().add_account(account, password)
 }
 
 /// Zmiana konta. Połączone konto jest rozłączane – nowe dane obowiązują od kolejnego połączenia.
@@ -55,6 +52,7 @@ pub fn account_update(
     account: AccountDraft,
     password: Option<String>,
 ) -> Result<(), String> {
+    let account = crate::protocols::prepare_draft(&app, account)?;
     app.state::<AppState>()
         .update_account(id, account, password)?;
     net::disconnect(&app, AccountId(id));

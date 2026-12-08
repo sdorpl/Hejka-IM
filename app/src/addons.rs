@@ -310,6 +310,7 @@ pub fn addon_remove(app: AppHandle, kind: Kind, id: String) -> Result<(), String
     app.state::<Addons>().lib.remove(kind, &id)?;
     if kind == Kind::Plugin {
         app.state::<crate::plugins::Plugins>().removed(&id)?;
+        crate::net::disconnect_protocol(&app, &id);
         let _ = app.emit("plugins-changed", ());
     }
     let state = app.state::<AppState>();
@@ -906,6 +907,8 @@ mod tests {
             license: String::new(),
             builtin: false,
             permissions: Vec::new(),
+            protocol: None,
+            network: Vec::new(),
             warnings: Vec::new(),
             error: error.map(Into::into),
             previews: Vec::new(),

@@ -1,0 +1,24 @@
+[package]
+name = "hejka-wasm"
+description = "Hejka IM – wykonawca wtyczek WASM (wtyczki protokołowe: gniazda, zegary, sesja konta)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+hejka-core = { path = "../hejka-core" }
+hejka-xmpp = { path = "../hejka-xmpp" }
+base64 = "0.22"
+serde_json.workspace = true
+tokio = { version = "1", features = ["rt", "macros", "sync", "time", "net", "io-util"] }
+# Interpreter WASM (MIT/Apache-2.0, https://github.com/wasmi-labs/wasmi; decyzja użytkownika
+# 2026-12-08) – bez JIT, działa na Linuksie, Windows i Androidzie. Bez formatu tekstowego WAT.
+wasmi = { version = "2", default-features = false, features = ["std", "stable", "validate", "auto-dispatch"] }
+
+[dev-dependencies]
+# Testy: moduły próbne w formacie tekstowym WAT; wtyczka GG uruchamiana natywnie.
+wasmi = { version = "2", features = ["wat"] }
+hejka-gg = { path = "../hejka-gg", features = ["testserver"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "net", "io-util"] }

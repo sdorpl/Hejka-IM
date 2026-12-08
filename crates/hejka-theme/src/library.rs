@@ -38,6 +38,12 @@ pub struct AddonInfo {
     /// Uprawnienia, o które prosi wtyczka (inne rodzaje – pusto).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub permissions: Vec<Permission>,
+    /// Wtyczka protokołowa: nazwa sieci.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub protocol: Option<String>,
+    /// Wtyczka protokołowa: adresy, z którymi może się łączyć (opis dla użytkownika).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub network: Vec<String>,
     /// Ostrzeżenia, które nie blokują instalacji (np. części skórki spoza kontraktu).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<String>,
@@ -64,6 +70,8 @@ impl AddonInfo {
             license: m.license.clone(),
             builtin: false,
             permissions: Vec::new(),
+            protocol: None,
+            network: Vec::new(),
             warnings: Vec::new(),
             error: None,
             previews: Vec::new(),
@@ -76,7 +84,13 @@ impl AddonInfo {
         let mut info = Self::from_manifest(m);
         if m.kind == Kind::Plugin {
             match plugin::load(m, files) {
-                Ok((p, _)) => info.permissions = p.permissions,
+                Ok((p, _)) => {
+                    info.permissions = p.permissions;
+                    if let Some(proto) = p.protocol {
+                        info.network = proto.network.iter().map(|t| t.label()).collect();
+                        info.protocol = Some(proto.name);
+                    }
+                }
                 Err(e) => info.error = Some(e.to_string()),
             }
         } else if m.kind == Kind::Skin {
@@ -113,6 +127,8 @@ impl AddonInfo {
             license: "GPL-3.0-or-later".into(),
             builtin: true,
             permissions: Vec::new(),
+            protocol: None,
+            network: Vec::new(),
             warnings: Vec::new(),
             error: None,
             previews: Vec::new(),
@@ -309,6 +325,8 @@ impl Library {
                         license: String::new(),
                         builtin: false,
                         permissions: Vec::new(),
+                        protocol: None,
+                        network: Vec::new(),
                         warnings: Vec::new(),
                         error: Some(e.to_string()),
                         previews: Vec::new(),
@@ -476,6 +494,13 @@ impl Library {
         let (m, files) = self.load_manifest(Kind::Plugin, id)?;
         let (p, source) = plugin::load(&m, &files)?;
         Ok((m, p, source))
+    }
+
+    /// Wtyczka WASM: opis, część wtyczki i bajty modułu.
+    pub fn plugin_module(&self, id: &str) -> Result<(Manifest, Plugin, Vec<u8>), Error> {
+        let (m, files) = self.load_manifest(Kind::Plugin, id)?;
+        let (p, module) = plugin::load_module(&m, &files)?;
+        Ok((m, p, module))
     }
 
     /// Zestaw dźwięków (zdarzenie → `data:`); wbudowany – pusty (tony syntezowane w oknie).

@@ -57,6 +57,8 @@ fi
 step "3. Budowa wydania"
 cargo build --release -q -p hejka-app
 cargo build --release -q -p hejka-xmpp --features testserver --bin hejka-xmpp-testserver
+cargo build --release -q -p hejka-gg --features testserver --bin hejka-gg-testserver
+tools/build-gg.sh "$root/target/release/gg.hjk" >/dev/null   # dodatek sieci GG do testu okna
 bin="$root/target/release/hejka-im"
 ls -la "$bin"
 

@@ -632,6 +632,40 @@ użytkownika 2026-12-07 – wtyczki JS w Web Workerze teraz, WASM później. SDK
   do 256 kluczy i 64 KiB), powód wyłączenia; zapis atomowy, uszkodzony plik odkładany na bok. Usunięcie wtyczki
   usuwa jej zapis. Nowa wersja paczki zatwierdza uprawnienia z instalatora od nowa.
 
+## Sieć GG – dodatek z wtyczką WASM (wzór: wtyczka sieci GG z AQQ 3.0, `GGNet.dll`)
+
+AQQ 3.0 obsługiwało GG wbudowaną wtyczką `GGNet.dll` (`System/Shared/Plugins64/`): protokół GG 11, program
+przedstawiał się jako „Gadu-Gadu Client build 11.0.26.8983”, konto GG zakładało się w ustawieniach wtyczki,
+a kontakty GG trafiały na wspólną listę obok kontaktów Jabber. Hejka odwzorowuje to dodatkiem „Sieć GG” (paczka
+`.hjk` z `tools/build-gg.sh`): protokół w `crates/hejka-gg`, skompilowany do `gg.wasm` i uruchamiany przez
+wykonawcę WASM w rdzeniu (`crates/hejka-wasm`, `wasmi`; decyzja w PLAN, „Otwarte decyzje”).
+
+- **Podział pracy.** Wtyczka nie ma dostępu do sieci ani plików: robi tylko protokół (`Client::handle` – zdarzenie
+  wejściowe → lista akcji, bez wejścia-wyjścia). Gniazda, TLS, proxy i weryfikację certyfikatów robi rdzeń
+  (`hejka-xmpp::stream`, ta sama droga co XMPP), liczniki czasu – też rdzeń. Rdzeń pozwala łączyć się tylko
+  z adresami z `addon.json` (`protocol.network`): dla GG `appmsg.gadu-gadu.pl:80` bez TLS (hub) i
+  `*.gadu-gadu.pl` na portach 443 i 8074 z TLS. Odebrane w menedżerze uprawnienie `network` = brak połączeń.
+- **Połączenie.** Hub (`/appsvc/appmsg_ver11.asp?tls=1&fmnumber=…`) zwraca adres serwera; połączenie TLS, pakiet
+  powitania z ziarnem, logowanie (pakiet protobuf, skrót SHA-1 hasła i ziarna), lista kontaktów (XML GG100
+  spakowany zlib, do 4 MiB po rozpakowaniu, 10 000 kontaktów i 1000 grup), zgłoszenie listy do powiadomień o stanach, ping co
+  60 s. Bez odpowiedzi serwera w 30 s – ponowienie po 5, 10, 30, 60, 120, 300 s; zły numer albo hasło – koniec
+  bez ponawiania („Zły login lub hasło” jak dla XMPP). Pakiet ponad 1 MiB – zerwanie połączenia. Wpisany w koncie
+  serwer (Ustawienia → Konta, „Serwer”) pomija hub; dozwolony tylko z TLS albo na tym komputerze (serwer testowy).
+- **Konto.** Odstępstwo od wzoru: konto GG dodaje się w oknie „Nowe konto” (wybór „Sieć”, gdy włączona jest
+  wtyczka sieci) i w Ustawienia → Konta, nie w ustawieniach wtyczki – Hejka ma jedno okno kont dla wszystkich
+  sieci i magazyn haseł. Konto zapisane jak konto Jabber: identyfikator `numer@gg` i `protocol: "gg"`, hasło
+  w `secrets.json`. Numer sprawdza rdzeń według opisu sieci (`login`: tylko cyfry, do 10 znaków, zera na początku pomijane, sam ciąg zer – odmowa). Konto wtyczki usuniętej albo wyłączonej się nie łączy („wtyczka sieci … jest wyłączona”).
+- **Stany.** GG ma mniej stanów niż Jabber: „Oddalony” i „Nieobecny” Hejki → „Zaraz wracam” GG, „Nie przeszkadzać”
+  → „Nie przeszkadzać”, „Poszukuję rozmowy” – wprost; opis do 255 bajtów (przycinany na granicy znaku).
+  „Niewidoczny” – ☐ (Hejka nie ma jeszcze tego stanu). Z sieci: „Zaraz wracam”
+  → „Oddalony”.
+- **Wiadomości.** Wysyłane jako HTML GG (tekst ze znakami ucieczki) z tekstem zwykłym; przychodzące – tekst
+  zwykły, a gdy go brak, HTML zamieniony na tekst (znaczniki usunięte, encje rozwinięte). Wiadomości wysłane
+  z innego programu na tym samym numerze są tylko potwierdzane (☐ pokazanie w rozmowie). Stan pisania – w obie
+  strony.
+- **Brakuje** (☐ w PLAN): edycja listy na serwerze, autoryzacje, konferencje, katalog, awatary GG, pliki.
+  Polecenia, których wtyczka nie obsługuje, kończą się komunikatem „ta funkcja nie jest jeszcze dostępna”.
+
 ## Sieć, certyfikaty, konto (wzór: `frmSSLCert`, `tsProxy`, `tsSecurity`, `tsHotKeys`)
 
 - Certyfikat, który nie przeszedł weryfikacji, kończy próbę połączenia bez ponawiania; konto pokazuje powód

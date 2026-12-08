@@ -18,6 +18,11 @@ out="$root/target/screenshots"
 [ -x "$bin" ] || { echo "Brak $bin – najpierw cargo build --release -p hejka-app" >&2; exit 1; }
 server_bin="$(dirname "$bin")/hejka-xmpp-testserver"
 [ -x "$server_bin" ] || { echo "Brak $server_bin – cargo build -p hejka-xmpp --features testserver" >&2; exit 1; }
+# Sieć GG: serwer testowy (numer 1234, hasło „tajne”) i paczka dodatku z tools/build-gg.sh.
+gg_server_bin="$(dirname "$bin")/hejka-gg-testserver"
+gg_pkg="$(dirname "$bin")/gg.hjk"
+[ -x "$gg_server_bin" ] || { echo "Brak $gg_server_bin – cargo build -p hejka-gg --features testserver" >&2; exit 1; }
+[ -f "$gg_pkg" ] || { echo "Brak $gg_pkg – tools/build-gg.sh $gg_pkg" >&2; exit 1; }
 
 if [ -z "${HEJKA_SCREENSHOTS_INNER:-}" ]; then
     mkdir -p "$out"
@@ -101,7 +106,8 @@ start_app() {
 }
 
 server_pid=""
-trap 'kill "$pid" "$server_pid" 2>/dev/null || true' EXIT
+gg_pid=""
+trap 'kill "$pid" "$server_pid" "$gg_pid" 2>/dev/null || true' EXIT
 start_app
 
 echo "Lista bez konta"
@@ -810,6 +816,71 @@ sleep 1
 python3 -I -c 'import json,sys; p=json.load(open(sys.argv[1]))["plugins"]; sys.exit(0 if not p["autoodpowiedz"]["enabled"] else 1)' \
     "$HEJKA_DATA_DIR/plugins.json" || fail "wtyczka z trybu awaryjnego nie została wyłączona"
 if [ -f "$HEJKA_DATA_DIR/plugins-start.json" ]; then fail "znacznik startu wtyczek nie został usunięty"; fi
+
+echo "Sieć GG: instalacja dodatku, nowe konto, lista kontaktów, rozmowa"
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+gg_port=18074
+"$gg_server_bin" "127.0.0.1:$gg_port" >"$out/gg-server.log" 2>&1 &
+gg_pid=$!
+# Dalsze części testu korzystają z kont Jabber – kopia, przywracana na końcu tej części.
+cp "$HEJKA_DATA_DIR/accounts.json" "$out/accounts-przed-gg.json"
+cp "$HEJKA_DATA_DIR/secrets.json" "$out/secrets-przed-gg.json"
+printf '{"accounts": []}' >"$HEJKA_DATA_DIR/accounts.json"
+printf '{"passwords": {}}' >"$HEJKA_DATA_DIR/secrets.json"
+chmod 600 "$HEJKA_DATA_DIR/secrets.json"
+start_app "$gg_pkg"
+wait_window "Instalator dodatków"
+shot 73-instalator-gg
+click 160 120
+$X key Return                    # „Zainstaluj” – wtyczka sieci od razu włączona
+sleep 1
+[ -f "$HEJKA_DATA_DIR/addons/plugins/gg/gg.wasm" ] || fail "dodatek GG nie zainstalowany"
+wait_window "Hejka IM"
+click 30 12
+click 60 88                      # „Dodaj konto…” – z wtyczką sieci okno ma wybór „Sieć”
+sleep 0.5
+$X key shift+Tab                 # z pola numeru do „Sieć”
+$X key Down                      # „GG”
+$X key Tab
+$X type "1234"
+$X key Tab
+$X type "tajne"
+sleep 0.3
+shot 74-nowe-konto-gg
+$X key Return
+sleep 1
+grep -q '"jid": "1234@gg"' "$HEJKA_DATA_DIR/accounts.json" || fail "konto GG nie zapisane w accounts.json"
+grep -q '"protocol": "gg"' "$HEJKA_DATA_DIR/accounts.json" || fail "konto GG bez sieci w accounts.json"
+# Domyślnie łączy z serwerem sieci – w teście serwer lokalny (pole „Serwer” w Ustawieniach → Konta).
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+python3 -I -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); a=d["accounts"][0]; a["host"]="127.0.0.1"; a["port"]=int(sys.argv[2]); json.dump(d,open(p,"w"))' \
+    "$HEJKA_DATA_DIR/accounts.json" "$gg_port"
+start_app
+sleep 4
+shot 75-lista-gg
+grep -q 'zalogowano 1234' "$out/gg-server.log" || fail "brak logowania na serwerze GG"
+click 150 200                    # lista (fokus)
+$X type "bot"
+sleep 0.5
+$X key Return
+wait_window "Bot Echo"
+$X type "Czesc GG"
+$X key Return
+sleep 3
+grep -q 'Echo: Czesc GG' "$HEJKA_DATA_DIR/archive/"*/777@gg.jsonl || fail "brak odpowiedzi z sieci GG w archiwum"
+shot 76-rozmowa-gg
+$X key ctrl+w
+wait_window "Hejka IM"
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+kill "$gg_pid" 2>/dev/null || true
+gg_pid=""
+mv "$out/accounts-przed-gg.json" "$HEJKA_DATA_DIR/accounts.json"
+mv "$out/secrets-przed-gg.json" "$HEJKA_DATA_DIR/secrets.json"
+chmod 600 "$HEJKA_DATA_DIR/secrets.json"
+start_app
 
 echo "Wygląd systemowy (bez skórki): jasny, ciemny, powrót do skórki"
 appearance() {

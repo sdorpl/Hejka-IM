@@ -99,31 +99,6 @@ pub fn connect(app: &AppHandle, account: AccountId) {
             ))],
         );
     };
-    let server = match (&acc.host, acc.port) {
-        (Some(host), port) => Server::Host {
-            host: host.clone(),
-            port: port.unwrap_or(hejka_xmpp::DEFAULT_PORT),
-        },
-        (None, Some(port)) => Server::Host {
-            host: domain_of(&acc.jid),
-            port,
-        },
-        (None, None) => Server::Auto,
-    };
-    let security = match acc.tls {
-        TlsMode::StartTls => Security::StartTls,
-        TlsMode::Direct => Security::DirectTls,
-        TlsMode::None => Security::PlainLocal,
-    };
-    let cfg = Config {
-        jid: acc.jid.clone(),
-        password,
-        resource: acc.resource,
-        priority: acc.priority,
-        server,
-        security,
-        network: crate::services::network(app),
-    };
     // Łączenie przy stanie „Rozłączony” oznacza wejście do sieci – stan „Połączony”.
     let (own, status) = {
         let mut model = net.model();
@@ -137,11 +112,40 @@ pub fn connect(app: &AppHandle, account: AccountId) {
         }
         own
     };
-    // `spawn` z hejka-xmpp potrzebuje środowiska tokio – to samo, na którym działa Tauri.
-    let rt = tauri::async_runtime::handle();
-    let spawned = {
-        let _enter = rt.inner().enter();
-        hejka_xmpp::spawn(cfg)
+    let spawned = match &acc.protocol {
+        // Sieć z wtyczki protokołowej (np. GG) – sesja w wykonawcy wtyczek.
+        Some(_) => crate::protocols::spawn(app, &acc, password),
+        None => {
+            let server = match (&acc.host, acc.port) {
+                (Some(host), port) => Server::Host {
+                    host: host.clone(),
+                    port: port.unwrap_or(hejka_xmpp::DEFAULT_PORT),
+                },
+                (None, Some(port)) => Server::Host {
+                    host: domain_of(&acc.jid),
+                    port,
+                },
+                (None, None) => Server::Auto,
+            };
+            let security = match acc.tls {
+                TlsMode::StartTls => Security::StartTls,
+                TlsMode::Direct => Security::DirectTls,
+                TlsMode::None => Security::PlainLocal,
+            };
+            let cfg = Config {
+                jid: acc.jid.clone(),
+                password,
+                resource: acc.resource,
+                priority: acc.priority,
+                server,
+                security,
+                network: crate::services::network(app),
+            };
+            // `spawn` z hejka-xmpp potrzebuje środowiska tokio – to samo, na którym działa Tauri.
+            let rt = tauri::async_runtime::handle();
+            let _enter = rt.inner().enter();
+            hejka_xmpp::spawn(cfg).map_err(|e| e.to_string())
+        }
     };
     let (handle, mut rx) = match spawned {
         Ok(x) => x,
@@ -278,6 +282,20 @@ pub fn connect_on_start(app: &AppHandle) {
 pub fn disconnect(app: &AppHandle, account: AccountId) {
     if let Some(h) = app.state::<Net>().handle(account) {
         h.send(Command::Disconnect);
+    }
+}
+
+/// Rozłącza konta sieci z wtyczki `plugin` (wyłączona, usunięta, zmienione uprawnienia –
+/// nowe zasady obowiązują od kolejnego połączenia).
+pub fn disconnect_protocol(app: &AppHandle, plugin: &str) {
+    let state = app.state::<AppState>();
+    for id in state.account_ids() {
+        if state
+            .account_with_password(id)
+            .is_some_and(|(a, _)| a.protocol.as_deref() == Some(plugin))
+        {
+            disconnect(app, id);
+        }
     }
 }
 
@@ -510,6 +528,9 @@ pub struct AccountStatus {
     custom: bool,
     /// Inne połączenia tego konta (zasoby).
     resources: Vec<OwnResource>,
+    /// Sieć z wtyczki (np. „gg”); brak – konto Jabber.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    protocol: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -562,6 +583,7 @@ pub fn overview(state: State<'_, AppState>, net: State<'_, Net>) -> Overview {
                 .unwrap_or_default(),
             id: a.id,
             jid: a.jid,
+            protocol: a.protocol,
         })
         .collect();
     let mut groups = model.roster.groups();

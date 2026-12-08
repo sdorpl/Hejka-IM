@@ -51,6 +51,11 @@ pub struct Account {
     pub auto_connect: bool,
     #[serde(default)]
     pub tls: TlsMode,
+    /// Sieć z wtyczki protokołowej (identyfikator wtyczki, np. `gg`); brak – Jabber/XMPP.
+    /// Adres konta ma wtedy postać `identyfikator@domena-sieci`, a `host`/`port` – serwer
+    /// podany ręcznie zamiast domyślnego wtyczki.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub protocol: Option<String>,
 }
 
 fn default_resource() -> String {
@@ -78,6 +83,8 @@ pub struct AccountDraft {
     pub auto_connect: bool,
     #[serde(default)]
     pub tls: TlsMode,
+    #[serde(default)]
+    pub protocol: Option<String>,
 }
 
 /// Błąd operacji na kontach – tekst do pokazania użytkownikowi.
@@ -90,6 +97,7 @@ pub enum AccountError {
     BadPort,
     PlainNotLocal,
     BadPassword(&'static str),
+    BadProtocol,
 }
 
 impl fmt::Display for AccountError {
@@ -104,6 +112,7 @@ impl fmt::Display for AccountError {
                 "Połączenie bez szyfrowania jest dozwolone tylko z serwerem na tym komputerze",
             ),
             Self::BadPassword(why) => f.write_str(why),
+            Self::BadProtocol => f.write_str("Nieznana sieć konta"),
         }
     }
 }
@@ -139,7 +148,13 @@ impl AccountDraft {
                 || h.parse::<std::net::Ipv4Addr>()
                     .is_ok_and(|ip| ip.is_loopback())
         });
-        if self.tls == TlsMode::None && !local {
+        let protocol = match self.protocol.as_deref().map(str::trim) {
+            None | Some("") => None,
+            Some(p) if crate::settings::is_valid_addon_id(p) => Some(p.to_owned()),
+            Some(_) => return Err(AccountError::BadProtocol),
+        };
+        // Szyfrowanie konta sieci z wtyczki ustala wtyczka (serwer lokalny – bez TLS).
+        if protocol.is_none() && self.tls == TlsMode::None && !local {
             return Err(AccountError::PlainNotLocal);
         }
         Ok(Account {
@@ -151,6 +166,7 @@ impl AccountDraft {
             port: self.port,
             auto_connect: self.auto_connect,
             tls: self.tls,
+            protocol,
         })
     }
 }
@@ -165,6 +181,7 @@ impl Account {
             port: self.port,
             auto_connect: self.auto_connect,
             tls: self.tls,
+            protocol: self.protocol.clone(),
         }
     }
 
@@ -371,6 +388,37 @@ mod tests {
             auto_connect: true,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn protocol_accounts() {
+        let mut list = AccountList::default();
+        let gg = AccountDraft {
+            jid: "12345@gg".into(),
+            protocol: Some("gg".into()),
+            host: Some("127.0.0.1".into()),
+            port: Some(18074),
+            ..Default::default()
+        };
+        let id = list.add(&gg).unwrap();
+        let acc = list.get(id).unwrap();
+        assert_eq!(acc.protocol.as_deref(), Some("gg"));
+        assert_eq!(acc.draft().protocol.as_deref(), Some("gg"));
+        // Zapis i odczyt; konto XMPP nie ma pola w pliku.
+        let json = serde_json::to_string(&list).unwrap();
+        let back: AccountList = serde_json::from_str(&json).unwrap();
+        assert_eq!(back, list);
+        list.add(&draft("jan@example.org")).unwrap();
+        assert!(
+            !serde_json::to_string(&list.accounts()[1])
+                .unwrap()
+                .contains("protocol")
+        );
+        let bad = AccountDraft {
+            protocol: Some("../gg".into()),
+            ..gg
+        };
+        assert_eq!(list.add(&bad), Err(AccountError::BadProtocol));
     }
 
     #[test]

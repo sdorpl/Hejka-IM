@@ -328,7 +328,7 @@ listen("plugins-changed", loadAddons);
 
 async function loadAccounts() {
   try {
-    view.accounts = await invoke("accounts_list");
+    [view.accounts, view.protocols] = await Promise.all([invoke("accounts_list"), invoke("protocol_list")]);
   } catch (e) {
     notice(e);
   }
@@ -347,12 +347,52 @@ function renderAccounts() {
     onclick: () => { view.picked = i; renderAccounts(); },
     ondblclick: () => editAccount(a),
   },
-  h("span", {}, `${a.jid}/${a.resource}`),
+  h("span", {}, accountLabel(a)),
   h("span", { class: "account-flags" },
     [a.auto_connect ? "łącz przy starcie" : "", a.has_password ? "" : "bez hasła"].filter(Boolean).join(", ")))));
 }
 
 const picked = () => view.accounts[view.picked];
+
+/** Sieć konta z wtyczki (opis z `protocol_list`); `undefined` – konto Jabber. */
+const protocolOf = (id) => (view.protocols || []).find((p) => p.id === id);
+
+/** Konto na liście: Jabber – adres z zasobem, sieć z wtyczki – „GG: 12345”. */
+function accountLabel(a) {
+  if (!a.protocol) return `${a.jid}/${a.resource}`;
+  const p = protocolOf(a.protocol);
+  return `${p ? p.name : a.protocol}: ${a.jid.split("@")[0]}${p && !p.enabled ? " (wtyczka wyłączona)" : ""}`;
+}
+
+/** Pola konta sieci z wtyczki (wzór: konto GG w ustawieniach wtyczki sieci GG AQQ). */
+function protocolFields(p, a) {
+  return [
+    { name: "jid", label: p.login.label, value: a ? a.jid.split("@")[0] : "", max: p.login.max },
+    a ? null : { name: "password", label: "Hasło", type: "password", max: 1024 },
+    { name: "host", label: "Serwer (puste – domyślny sieci)", value: a && a.host ? a.host : "", max: 253 },
+    { name: "port", label: "Port", value: a && a.port ? String(a.port) : "", max: 5 },
+    { name: "auto_connect", label: "Łącz przy starcie", type: "checkbox", value: a ? a.auto_connect : true },
+  ].filter(Boolean);
+}
+
+/** Pola formularza konta sieci z wtyczki → AccountDraft (identyfikator sprawdza rdzeń). */
+function protocolDraftOf(p, v) {
+  let port = null;
+  if (v.port.trim()) {
+    port = Number(v.port);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) throw "Port musi być liczbą od 1 do 65535";
+  }
+  return { jid: v.jid, protocol: p.id, host: v.host.trim() || null, port, auto_connect: v.auto_connect };
+}
+
+/** Szkic z zapisanego konta (np. przy zmianie hasła) – bez zmian danych. */
+function draftFromAccount(a) {
+  if (a.protocol) {
+    return { jid: a.jid, protocol: a.protocol, host: a.host || null, port: a.port || null,
+      auto_connect: a.auto_connect };
+  }
+  return draftOf({ ...a, priority: String(a.priority), host: a.host || "", port: a.port ? String(a.port) : "" });
+}
 
 function accountFields(a) {
   return [
@@ -382,6 +422,17 @@ function draftOf(v) {
 }
 
 async function addAccount() {
+  // Sieci z wtyczek protokołowych (np. GG) – najpierw wybór sieci.
+  const nets = (view.protocols || []).filter((p) => p.enabled);
+  let proto = null;
+  if (nets.length) {
+    const pick = await ask({ title: "Nowe konto", ok: "Dalej",
+      fields: [{ name: "net", label: "Sieć", type: "select", value: "",
+        options: [["", "Jabber (XMPP)"], ...nets.map((p) => [p.id, p.name])] }] });
+    if (!pick) return;
+    proto = protocolOf(pick.net) || null;
+  }
+  if (proto) return addProtocolAccount(proto);
   await ask({ title: "Nowe konto Jabber", fields: accountFields(null), ok: "Dodaj",
     validate: async (v) => {
       try {
@@ -395,13 +446,30 @@ async function addAccount() {
   await loadAccounts();
 }
 
+async function addProtocolAccount(p) {
+  await ask({ title: `Nowe konto ${p.name}`, fields: protocolFields(p, null), ok: "Dodaj",
+    validate: async (v) => {
+      try {
+        const id = await invoke("account_add", { account: protocolDraftOf(p, v), password: v.password });
+        if (v.auto_connect) invoke("account_connect", { id, online: true }).catch(notice);
+        return null;
+      } catch (e) {
+        return e;
+      }
+    } });
+  await loadAccounts();
+}
+
 async function editAccount(a) {
   if (!a) return;
-  await ask({ title: "Edycja konta", fields: accountFields(a),
+  const p = a.protocol && protocolOf(a.protocol);
+  if (a.protocol && !p) return notice(`Konto sieci „${a.protocol}” – wtyczka tej sieci nie jest zainstalowana.`);
+  await ask({ title: "Edycja konta", fields: p ? protocolFields(p, a) : accountFields(a),
     text: "Zmiany obowiązują od następnego połączenia (połączone konto zostanie rozłączone).",
     validate: async (v) => {
       try {
-        await invoke("account_update", { id: a.id, account: draftOf(v), password: null });
+        await invoke("account_update", { id: a.id, account: p ? protocolDraftOf(p, v) : draftOf(v),
+          password: null });
         return null;
       } catch (e) {
         return e;
@@ -417,8 +485,7 @@ async function changePassword(a) {
     fields: [{ name: "password", label: "Hasło", type: "password", max: 1024 }],
     validate: async (v) => {
       try {
-        await invoke("account_update", { id: a.id, account: draftOf({ ...a, priority: String(a.priority),
-          host: a.host || "", port: a.port ? String(a.port) : "" }), password: v.password });
+        await invoke("account_update", { id: a.id, account: draftFromAccount(a), password: v.password });
         return null;
       } catch (e) {
         return e;
@@ -429,6 +496,7 @@ async function changePassword(a) {
 
 async function changeServerPassword(a) {
   if (!a) return;
+  if (a.protocol) return notice("Zmiana hasła na serwerze tej sieci nie jest jeszcze dostępna.");
   await ask({ title: "Zmień hasło na serwerze",
     text: `Nowe hasło konta ${a.jid} zostanie ustawione na serwerze (konto musi być połączone). Zapamiętane hasło zmieni się po potwierdzeniu serwera.`,
     fields: [{ name: "password", label: "Nowe hasło", type: "password", max: 1024 },

@@ -49,10 +49,13 @@ pub enum Permission {
     /// Akcje `storage-get` i `storage-set` (własne dane wtyczki).
     #[serde(rename = "storage")]
     Storage,
+    /// Wtyczka protokołowa: połączenia z adresami z opisu (`protocol.network`).
+    #[serde(rename = "network")]
+    Network,
 }
 
 impl Permission {
-    pub const ALL: [Permission; 8] = [
+    pub const ALL: [Permission; 9] = [
         Permission::MessagesRead,
         Permission::MessagesSend,
         Permission::ContactsRead,
@@ -61,6 +64,7 @@ impl Permission {
         Permission::Notify,
         Permission::ChatInsert,
         Permission::Storage,
+        Permission::Network,
     ];
 
     /// Nazwa w opisie (`addon.json`).
@@ -74,6 +78,7 @@ impl Permission {
             Permission::Notify => "notify",
             Permission::ChatInsert => "chat.insert",
             Permission::Storage => "storage",
+            Permission::Network => "network",
         }
     }
 
@@ -88,6 +93,7 @@ impl Permission {
             Permission::Notify => "Pokazywanie powiadomień",
             Permission::ChatInsert => "Wpisywanie tekstu w pole rozmowy",
             Permission::Storage => "Zapisywanie własnych danych",
+            Permission::Network => "Połączenia z serwerami sieci (adresy niżej)",
         }
     }
 }
@@ -163,11 +169,99 @@ impl Field {
     }
 }
 
+/// Najwięcej adresów sieci wtyczki protokołowej.
+pub const MAX_NETWORK: usize = 16;
+/// Największy moduł WASM wtyczki.
+pub const MAX_MODULE: usize = 8 * 1024 * 1024;
+
+/// Identyfikator konta w sieci wtyczki (pole „login” w oknie konta).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Login {
+    /// Podpis pola, np. „Numer GG”.
+    pub label: String,
+    /// Tylko cyfry (numer).
+    pub digits: bool,
+    /// Najdłuższy identyfikator (znaki).
+    pub max: usize,
+}
+
+/// Adres, z którym wtyczka może się łączyć: host (albo `*.domena` – poddomeny) i port.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Target {
+    pub host: String,
+    pub port: u16,
+    /// Dozwolone połączenie bez szyfrowania.
+    pub plain: bool,
+}
+
+impl Target {
+    /// Opis dla użytkownika (instalator, menedżer wtyczek).
+    pub fn label(&self) -> String {
+        let host = match self.host.strip_prefix("*.") {
+            Some(d) => format!("serwery *.{d}"),
+            None => self.host.clone(),
+        };
+        if self.plain {
+            format!("{host}, port {} (bez szyfrowania)", self.port)
+        } else {
+            format!("{host}, port {}", self.port)
+        }
+    }
+}
+
+/// Sieć obsługiwana przez wtyczkę protokołową (moduł WASM).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Protocol {
+    /// Nazwa sieci w oknach, np. „GG”.
+    pub name: String,
+    /// Domena adresów: kontakt `12345@gg`. Bez kropki – nie myli się z serwerami XMPP.
+    pub domain: String,
+    pub login: Login,
+    pub network: Vec<Target>,
+}
+
+impl Protocol {
+    /// Sprawdza identyfikator konta wpisany przez użytkownika; zwraca go oczyszczonego.
+    pub fn check_login(&self, login: &str) -> Result<String, String> {
+        let l = login.trim();
+        if l.is_empty() {
+            return Err(format!("Podaj: {}", self.login.label));
+        }
+        if l.chars().count() > self.login.max {
+            return Err(format!(
+                "{}: najwyżej {} znaków",
+                self.login.label, self.login.max
+            ));
+        }
+        let ok = if self.login.digits {
+            l.bytes().all(|b| b.is_ascii_digit()) && l.bytes().any(|b| b != b'0')
+        } else {
+            l.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+        };
+        if !ok {
+            return Err(if self.login.digits {
+                format!("{}: tylko cyfry", self.login.label)
+            } else {
+                format!("{}: tylko litery, cyfry i znaki . _ -", self.login.label)
+            });
+        }
+        Ok(l.trim_start_matches(|c| self.login.digits && c == '0')
+            .to_owned())
+    }
+}
+
 /// Część opisu wtyczki po walidacji.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Plugin {
     pub api: u32,
+    /// Skrypt JS (wtyczka w Workerze); pusty dla wtyczki WASM.
     pub script: String,
+    /// Moduł WASM (wtyczka protokołowa, wykonawca w rdzeniu).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub module: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub protocol: Option<Protocol>,
     pub permissions: Vec<Permission>,
     pub commands: Vec<Command>,
     pub settings: Vec<Field>,
@@ -182,9 +276,43 @@ impl Plugin {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct RawLogin {
+    label: String,
+    #[serde(default)]
+    digits: bool,
+    #[serde(default)]
+    max: Option<usize>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawTarget {
+    host: String,
+    port: u16,
+    #[serde(default)]
+    plain: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawProtocol {
+    name: String,
+    domain: String,
+    login: RawLogin,
+    #[serde(default)]
+    network: Vec<RawTarget>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct RawPlugin {
     api: u32,
-    script: String,
+    #[serde(default)]
+    script: Option<String>,
+    #[serde(default)]
+    module: Option<String>,
+    #[serde(default)]
+    protocol: Option<RawProtocol>,
     #[serde(default)]
     permissions: Vec<String>,
     #[serde(default)]
@@ -293,9 +421,35 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
             raw.api
         )));
     }
-    let script = clean_path(&raw.script)
-        .filter(|p| p.to_ascii_lowercase().ends_with(".js"))
-        .ok_or_else(|| bad("skrypt wtyczki musi być plikiem .js w paczce"))?;
+    let wasm = match (&raw.script, &raw.module) {
+        (Some(_), None) => false,
+        (None, Some(_)) => true,
+        _ => {
+            return Err(bad(
+                "wtyczka ma albo skrypt „script” (.js), albo moduł „module” (.wasm)",
+            ));
+        }
+    };
+    let script = match &raw.script {
+        Some(s) => clean_path(s)
+            .filter(|p| p.to_ascii_lowercase().ends_with(".js"))
+            .ok_or_else(|| bad("skrypt wtyczki musi być plikiem .js w paczce"))?,
+        None => String::new(),
+    };
+    let module = match &raw.module {
+        Some(m) => Some(
+            clean_path(m)
+                .filter(|p| p.to_ascii_lowercase().ends_with(".wasm"))
+                .ok_or_else(|| bad("moduł wtyczki musi być plikiem .wasm w paczce"))?,
+        ),
+        None => None,
+    };
+    let protocol = match (wasm, raw.protocol) {
+        (true, Some(p)) => Some(protocol(p)?),
+        (true, None) => return Err(bad("wtyczka WASM musi opisać sieć („protocol”)")),
+        (false, Some(_)) => return Err(bad("„protocol” – tylko dla wtyczki WASM („module”)")),
+        (false, None) => None,
+    };
     let mut permissions = Vec::new();
     for p in &raw.permissions {
         let perm = Permission::ALL
@@ -307,6 +461,25 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
         }
     }
     permissions.sort();
+    if let Some(p) = &protocol {
+        if permissions.iter().any(|x| *x != Permission::Network) {
+            return Err(bad(
+                "wtyczka protokołowa może prosić tylko o uprawnienie „network”",
+            ));
+        }
+        if p.network.is_empty() != !permissions.contains(&Permission::Network) {
+            return Err(bad(
+                "uprawnienie „network” i adresy „protocol.network” muszą występować razem",
+            ));
+        }
+        if !raw.commands.is_empty() {
+            return Err(bad("wtyczka protokołowa nie ma poleceń („commands”)"));
+        }
+    } else if permissions.contains(&Permission::Network) {
+        return Err(bad(
+            "uprawnienie „network” – tylko dla wtyczki protokołowej",
+        ));
+    }
     if raw.commands.len() > MAX_COMMANDS {
         return Err(bad(format!("najwięcej {MAX_COMMANDS} poleceń")));
     }
@@ -335,6 +508,27 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
         }
         settings.push(f);
     }
+    let plugin = Plugin {
+        api: raw.api,
+        script: script.clone(),
+        module,
+        protocol,
+        permissions,
+        commands,
+        settings,
+    };
+    if let Some(module) = &plugin.module {
+        // Sam moduł wczytuje `load_module`; tu tylko sprawdzenie, że jest w paczce.
+        files
+            .read(module, MAX_MODULE)
+            .filter(|b| b.starts_with(b"\0asm"))
+            .ok_or_else(|| {
+                bad(format!(
+                    "brak modułu {module}, nie jest WASM albo ma ponad 8 MiB"
+                ))
+            })?;
+        return Ok((plugin, String::new()));
+    }
     let bytes = files.read(&script, MAX_SCRIPT).ok_or_else(|| {
         bad(format!(
             "brak skryptu {script} albo jest większy niż 512 KiB"
@@ -345,16 +539,84 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
     if source.contains('\0') {
         return Err(bad(format!("skrypt {script} zawiera znak NUL")));
     }
-    Ok((
-        Plugin {
-            api: raw.api,
-            script,
-            permissions,
-            commands,
-            settings,
-        },
-        source,
-    ))
+    Ok((plugin, source))
+}
+
+/// Wtyczka WASM: opis i bajty modułu.
+pub(crate) fn load_module(m: &Manifest, files: &dyn Files) -> Result<(Plugin, Vec<u8>), Error> {
+    let (p, _) = load(m, files)?;
+    let module = p
+        .module
+        .clone()
+        .ok_or_else(|| bad("to nie jest wtyczka WASM"))?;
+    let bytes = files
+        .read(&module, MAX_MODULE)
+        .ok_or_else(|| bad(format!("brak modułu {module}")))?;
+    Ok((p, bytes))
+}
+
+fn is_dns_label(l: &str) -> bool {
+    !l.is_empty()
+        && l.len() <= 63
+        && !l.starts_with('-')
+        && !l.ends_with('-')
+        && l.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+fn protocol(raw: RawProtocol) -> Result<Protocol, Error> {
+    let name = clean_text(&raw.name, 32, false);
+    if name.is_empty() {
+        return Err(bad("protocol: brak nazwy sieci"));
+    }
+    if !is_dns_label(&raw.domain) || raw.domain.len() > 32 {
+        return Err(bad(
+            "protocol.domain: małe litery, cyfry i „-”, bez kropki, do 32 znaków",
+        ));
+    }
+    let max = raw.login.max.unwrap_or(64);
+    if !(1..=64).contains(&max) {
+        return Err(bad("protocol.login.max: od 1 do 64"));
+    }
+    let login = Login {
+        label: label(&raw.login.label, "protocol.login")?,
+        digits: raw.login.digits,
+        max,
+    };
+    if raw.network.len() > MAX_NETWORK {
+        return Err(bad(format!(
+            "protocol.network: najwięcej {MAX_NETWORK} adresów"
+        )));
+    }
+    let mut network = Vec::new();
+    for t in raw.network {
+        let host = t.host.trim().to_ascii_lowercase();
+        let name = host.strip_prefix("*.").unwrap_or(&host);
+        let labels: Vec<&str> = name.split('.').collect();
+        let ok = host.len() <= 253
+            && labels.len() >= 2
+            && labels.iter().all(|l| is_dns_label(l))
+            && !labels
+                .last()
+                .is_some_and(|l| l.bytes().all(|b| b.is_ascii_digit()));
+        if !ok || t.port == 0 {
+            return Err(bad(format!(
+                "protocol.network: zły adres „{}:{}” (nazwa domeny, bez adresów IP)",
+                t.host, t.port
+            )));
+        }
+        network.push(Target {
+            host,
+            port: t.port,
+            plain: t.plain,
+        });
+    }
+    Ok(Protocol {
+        name,
+        domain: raw.domain,
+        login,
+        network,
+    })
 }
 
 #[cfg(test)]
@@ -422,7 +684,7 @@ mod tests {
             (r#"{"api":1,"script":"plugin.txt"}"#, "skrypt"),
             (r#"{"api":1,"script":"brak.js"}"#, "brak"),
             (
-                r#"{"api":1,"script":"plugin.js","permissions":["network"]}"#,
+                r#"{"api":1,"script":"plugin.js","permissions":["files"]}"#,
                 "nieznane",
             ),
             (
@@ -455,5 +717,110 @@ mod tests {
         assert!(load(&m, &files(&vec![b' '; MAX_SCRIPT + 1])).is_err());
         let none = Manifest::parse(br#"{"format":1,"kind":"plugin","id":"p","name":"P"}"#).unwrap();
         assert!(load(&none, &ok_files).is_err());
+    }
+
+    const GG: &str = r#"{"api":1,"module":"gg.wasm","permissions":["network"],
+        "protocol":{"name":"GG","domain":"gg","login":{"label":"Numer GG","digits":true,"max":10},
+        "network":[{"host":"appmsg.gadu-gadu.pl","port":80,"plain":true},
+                   {"host":"*.Gadu-Gadu.pl","port":443}]}}"#;
+
+    fn wasm_files() -> Mem {
+        Mem(BTreeMap::from([(
+            "gg.wasm".to_owned(),
+            b"\0asm\x01\0\0\0".to_vec(),
+        )]))
+    }
+
+    #[test]
+    fn protocol_plugin() {
+        let m = manifest(GG);
+        let (p, src) = load(&m, &wasm_files()).unwrap();
+        assert!(src.is_empty() && p.script.is_empty());
+        assert_eq!(p.module.as_deref(), Some("gg.wasm"));
+        let proto = p.protocol.as_ref().unwrap();
+        assert_eq!((proto.name.as_str(), proto.domain.as_str()), ("GG", "gg"));
+        assert_eq!(proto.network[1].host, "*.gadu-gadu.pl");
+        assert!(proto.network[0].label().contains("bez szyfrowania"));
+        assert_eq!(proto.check_login(" 0012345 "), Ok("12345".into()));
+        assert!(proto.check_login("12a").is_err());
+        assert!(proto.check_login("000").is_err());
+        assert!(proto.check_login("12345678901").is_err());
+        let (_, bytes) = load_module(&m, &wasm_files()).unwrap();
+        assert!(bytes.starts_with(b"\0asm"));
+        // Moduł nie-WASM albo brak modułu.
+        let txt = Mem(BTreeMap::from([(
+            "gg.wasm".to_owned(),
+            b"(module)".to_vec(),
+        )]));
+        assert!(load(&m, &txt).is_err());
+        assert!(load(&m, &files(b"1;")).is_err());
+    }
+
+    /// Opis dołączonego dodatku sieci GG (`tools/build-gg.sh`) przechodzi walidację.
+    #[test]
+    fn bundled_gg_addon_is_valid() {
+        let m = Manifest::parse(include_bytes!("../../hejka-gg/addon/addon.json")).unwrap();
+        let (p, _) = load(&m, &wasm_files()).unwrap();
+        assert_eq!(p.permissions, vec![Permission::Network]);
+        let proto = p.protocol.unwrap();
+        assert_eq!((proto.name.as_str(), proto.domain.as_str()), ("GG", "gg"));
+        assert_eq!(proto.network.len(), 3);
+    }
+
+    #[test]
+    fn broken_protocol_plugins_are_rejected() {
+        let wasm = wasm_files();
+        let proto = r#""protocol":{"name":"N","domain":"n","login":{"label":"L"}}"#;
+        for (plugin, why) in [
+            (
+                r#"{"api":1,"script":"plugin.js","module":"gg.wasm"}"#.to_owned(),
+                "albo",
+            ),
+            (r#"{"api":1,"module":"gg.wasm"}"#.to_owned(), "protocol"),
+            (format!(r#"{{"api":1,"script":"plugin.js",{proto}}}"#), "tylko dla wtyczki WASM"),
+            (
+                format!(r#"{{"api":1,"module":"gg.wasm","permissions":["notify"],{proto}}}"#),
+                "tylko o uprawnienie",
+            ),
+            (
+                format!(r#"{{"api":1,"module":"gg.wasm","permissions":["network"],{proto}}}"#),
+                "razem",
+            ),
+            (
+                format!(
+                    r#"{{"api":1,"module":"gg.wasm","commands":[{{"id":"a","label":"A","place":"program"}}],{proto}}}"#
+                ),
+                "poleceń",
+            ),
+            (
+                r#"{"api":1,"module":"gg.wasm","protocol":{"name":"N","domain":"g.g","login":{"label":"L"}}}"#.to_owned(),
+                "domain",
+            ),
+            (
+                r#"{"api":1,"module":"gg.wasm","permissions":["network"],"protocol":{"name":"N","domain":"n","login":{"label":"L"},"network":[{"host":"10.0.0.1","port":80}]}}"#.to_owned(),
+                "zły adres",
+            ),
+            (
+                r#"{"api":1,"module":"gg.wasm","permissions":["network"],"protocol":{"name":"N","domain":"n","login":{"label":"L"},"network":[{"host":"*.pl","port":80}]}}"#.to_owned(),
+                "zły adres",
+            ),
+            (
+                r#"{"api":1,"module":"gg.exe",
+                "protocol":{"name":"N","domain":"n","login":{"label":"L"}}}"#.to_owned(),
+                ".wasm",
+            ),
+            (
+                r#"{"api":1,"script":"plugin.js","permissions":["network"]}"#.to_owned(),
+                "protokołowej",
+            ),
+        ] {
+            let files: &dyn Files = if plugin.contains("plugin.js") && !plugin.contains("module") {
+                &files(b"1;")
+            } else {
+                &wasm
+            };
+            let e = load(&manifest(&plugin), files).unwrap_err().to_string();
+            assert!(e.contains(why), "{plugin}: {e}");
+        }
     }
 }

@@ -23,7 +23,7 @@ use std::time::Instant;
 use hejka_core::contact::{self, Availability};
 use hejka_core::settings::is_valid_addon_id;
 use hejka_core::store::{self, StoreError};
-use hejka_theme::plugin::{API, Permission, Place, Plugin};
+use hejka_theme::plugin::{API, Permission, Place, Plugin, Protocol};
 use hejka_theme::{AddonInfo, Kind, Library};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -169,6 +169,15 @@ impl Bucket {
     }
 }
 
+/// Dane startu sesji wtyczki protokołowej.
+pub struct ProtocolStart {
+    pub protocol: Protocol,
+    pub granted: Vec<Permission>,
+    pub version: String,
+    pub module: Vec<u8>,
+    pub settings: serde_json::Map<String, Value>,
+}
+
 /// Wtyczki w programie.
 pub struct Plugins {
     lib: Library,
@@ -310,6 +319,53 @@ impl Plugins {
         *store = next;
         lock(&self.runtime).remove(id);
         Ok(())
+    }
+
+    /// Wtyczki protokołowe: (identyfikator, włączona, opis sieci). Uszkodzone – pomijane.
+    pub fn protocols(&self) -> Vec<(String, bool, Protocol)> {
+        let store = lock(&self.store);
+        self.lib
+            .list(Kind::Plugin)
+            .into_iter()
+            .filter(|i| i.protocol.is_some() && i.error.is_none())
+            .filter_map(|i| {
+                let (_, p, _) = self.lib.plugin(&i.id).ok()?;
+                let enabled = store.plugins.get(&i.id).is_some_and(|r| r.enabled);
+                Some((i.id, enabled, p.protocol?))
+            })
+            .collect()
+    }
+
+    /// Dane do uruchomienia sesji konta sieci z wtyczki (sprawdzone przy każdym połączeniu).
+    pub fn protocol_start(&self, id: &str) -> Result<ProtocolStart, String> {
+        if self.safe_mode() {
+            return Err("Program działa bez wtyczek (tryb awaryjny)".into());
+        }
+        let r = self
+            .record(id)
+            .filter(|r| r.enabled)
+            .ok_or("Wtyczka tej sieci jest wyłączona albo nie jest zainstalowana")?;
+        let (m, p, module) = self.lib.plugin_module(id).map_err(|e| e.to_string())?;
+        let settings = Self::values(&p, &r);
+        let protocol = p.protocol.ok_or("To nie jest wtyczka protokołowa")?;
+        Ok(ProtocolStart {
+            protocol,
+            granted: r.granted,
+            version: m.version,
+            module,
+            settings,
+        })
+    }
+
+    /// Stan działania wtyczki dla menedżera (wtyczki protokołowe – zgłasza rdzeń).
+    pub fn set_runtime(&self, id: &str, state: RunState, message: &str) {
+        lock(&self.runtime).insert(
+            id.to_owned(),
+            Runtime {
+                state,
+                message: contact::clean_text(message, MAX_MESSAGE),
+            },
+        );
     }
 
     /// Wartości ustawień wtyczki: zapisane i pasujące do pola albo domyślne.
@@ -698,6 +754,10 @@ pub fn plugin_host_start(app: AppHandle) -> HostStart {
                 continue;
             }
         };
+        // Wtyczki protokołowe (WASM) działają w rdzeniu, nie w oknie.
+        if p.protocol.is_some() {
+            continue;
+        }
         let granted: Vec<Permission> = r
             .granted
             .iter()
@@ -1054,6 +1114,7 @@ pub fn plugin_set_enabled(app: AppHandle, id: String, enabled: bool) -> Result<(
     })?;
     if !enabled {
         lock(&plugins.runtime).remove(&id);
+        crate::net::disconnect_protocol(&app, &id);
     }
     changed(&app);
     Ok(())
@@ -1083,6 +1144,7 @@ pub fn plugin_grant(app: AppHandle, id: String, granted: Vec<String>) -> Result<
     }
     list.sort();
     plugins.edit(&id, |r| r.granted = list)?;
+    crate::net::disconnect_protocol(&app, &id);
     changed(&app);
     Ok(())
 }
@@ -1156,6 +1218,7 @@ pub fn plugin_fix(app: AppHandle, choice: FixChoice) -> Result<(), String> {
                     Err(e) => return Err(e.to_string()),
                 }
                 plugins.removed(&s.id)?;
+                crate::net::disconnect_protocol(&app, &s.id);
             }
             FixChoice::Keep => {}
         }

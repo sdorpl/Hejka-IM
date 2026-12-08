@@ -55,6 +55,9 @@ pub struct AccountView {
     pub port: Option<u16>,
     pub auto_connect: bool,
     pub tls: TlsMode,
+    /// Sieć z wtyczki (identyfikator wtyczki); brak – Jabber/XMPP.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub protocol: Option<String>,
     pub has_password: bool,
 }
 
@@ -325,6 +328,7 @@ impl AppState {
                 port: a.port,
                 auto_connect: a.auto_connect,
                 tls: a.tls,
+                protocol: a.protocol.clone(),
                 has_password: st.secrets.password(a.id).is_some(),
             })
             .collect()

@@ -46,7 +46,12 @@ Oznaczenia: ✅ jest, ◐ częściowo, ☐ do zrobienia, ✖ pomijamy (powód w 
 - ✅ Szablony HTML w skórkach (2026-12-07; zmienia decyzję 2026-12-06): skórka może podać szablony części okien
   jak kompozycje AQQ – własne znaczniki `{{…}}`, zdarzenia jako `data-hk-action`, bez skryptów, z walidacją
   w `hejka-theme` (etap 5b, „Szablony HTML”). Format skórek nadal własny, bez zgodności z kompozycjami AQQ.
-- ☐ Gadu-Gadu: wersja protokołu (GG 11 / nowy protokół) i źródła opisu, decyzja przed etapem 9.
+- ✅ Gadu-Gadu (2026-12-08): **dodatek**, nie protokół w rdzeniu; wzór – wtyczka sieci GG wbudowana w AQQ 3.0
+  (`GGNet.dll`, protokół GG 11, przedstawia się jako „Gadu-Gadu Client build 11.0.26.8983”). Gotowej implementacji
+  GG w Ruście nie ma (skrzynka `gadu` to coś innego, libgadu – C na LGPL-2.1), więc protokół jest napisany od nowa
+  (`crates/hejka-gg`), z libgadu tylko jako opisem formatu pakietów (do czytania, kod nieprzenoszony). Wykonawca
+  – **WASM w rdzeniu na `wasmi`** (wariant A; zależność zatwierdzona 2026-12-08: czysty Rust, interpreter, działa
+  na Androidzie; `wasmtime` odrzucony – JIT, cięższy i bez gwarancji na Androidzie).
 
 ## Etap 0 – fundament ✅
 
@@ -756,22 +761,27 @@ Model: wtyczki JS w Web Workerze (decyzja 2026-12-07). Opis zachowania i wynik s
   `docs/przyklady/autoodpowiedz/` (autoodpowiedź w stanie „Nieobecny”, polecenia we wszystkich miejscach,
   ustawienia, `storage`); test przykładów i test okna (instalacja, menedżer, polecenia, autoodpowiedź przez
   serwer testowy, zatrzymanie pętli bez końca, próba sieci, „Wykryto problem”).
-- ☐ Wykonawca WASM w rdzeniu (wtyczki protokołowe, np. inne sieci; ten sam protokół zdarzeń i akcji). Zależność
-  (np. `wasmtime`/`wasmi`) – do decyzji użytkownika.
-  - ☐ **Host WASM w rdzeniu:** uruchamianie modułu `.wasm` z paczki `.hjk` w piaskownicy z limitami pamięci, rozmiaru
-    i czasu wykonania (przerywanie zawieszonej wtyczki, spójne z trybem awaryjnym i menedżerem wtyczek) na Linuxie,
-    Windowsie i Androidzie, z tym samym wersjonowanym protokołem zdarzeń i akcji w `app/src/plugins.rs`.
-  - ☐ **Kontrolowana sieć dla wtyczek (TCP/TLS):** uprawnienie sieciowe z listą dozwolonych hostów i portów w `addon.json`
-    (pokazywane przy instalacji); otwieranie, zamykanie i wymiana danych przez połączenia TCP/TLS zarządzane w rdzeniu
-    (limity równoczesnych gniazd, rozmiaru ramek i czasu bezczynności).
-  - ☐ **API wtyczek protokołowych** (wzór: agenci/sieci z SDK AQQ oraz model kont `hejka-core`):
-    - ☐ rejestracja rodzaju protokołu i deklaratywnych pól konta (identyfikator, hasło, serwer/port) w oknie dodawania
-      i edycji kont;
-    - ☐ cykl połączenia (`connect`, `disconnect`, zmiana własnego stanu/opisu, raportowanie stanu połączenia i błędów
-      do paska stanu i zasobnika);
-    - ☐ dostarczanie i synchronizacja listy kontaktów, grup oraz zmian stanów kontaktów z sieci zewnętrznej;
-    - ☐ dwukierunkowe wiadomości i stan pisania (wiadomości z okna rozmowy przekazywane do wtyczki, wiadomości
-      przychodzące dostarczane do okna rozmowy, archiwum i powiadomień) – baza m.in. pod protokół Gadu-Gadu jako wtyczkę.
+- ◐ Wykonawca WASM w rdzeniu – wtyczki protokołowe (inne sieci), `crates/hejka-wasm` na `wasmi` (decyzja
+  2026-12-08). Opis ABI, zdarzeń i akcji – `docs/WTYCZKI.md` § „Wtyczki protokołowe (WASM)”.
+  - ✅ **Host WASM:** moduł `.wasm` z paczki `.hjk` (`plugin.module`, tylko binarny, do 8 MiB) w piaskownicy `wasmi`:
+    pamięć do 64 MiB, paliwo na każde zdarzenie (zawieszenie = przerwanie i stan „błąd” w menedżerze), do 4096
+    akcji i 2 MiB na wiadomość; jedyny import – `hejka.send`. Tryb awaryjny i wyłączenie wtyczki rozłączają jej
+    konta. Linux sprawdzony; Windows i Android – ten sam kod (czysty Rust), ☐ sprawdzenie na urządzeniu.
+  - ✅ **Kontrolowana sieć (TCP/TLS):** uprawnienie `network` razem z listą `protocol.network` (host dokładny albo
+    `*.domena`, port, `plain` dla połączeń bez TLS) w `addon.json`, pokazywaną w instalatorze i menedżerze;
+    gniazda otwiera rdzeń (`hejka-xmpp::stream`: proxy z ustawień, weryfikacja certyfikatów, limit 30 s), do 4
+    gniazd i 16 liczników czasu na konto. Serwer wpisany w koncie – tylko z TLS albo na tym komputerze.
+    Odebrane uprawnienie = brak sieci.
+  - ◐ **API wtyczek protokołowych:**
+    - ✅ rodzaj sieci (`protocol`: nazwa, domena kont, etykieta i zasady loginu) – wybór „Sieć” w oknie „Nowe
+      konto” i w Ustawienia → Konta, pola: login, hasło, serwer i port (puste – domyślne sieci), łączenie przy
+      starcie; konto zapisane jak konto Jabber (`login@domena`, `protocol`), hasło w magazynie haseł;
+    - ✅ cykl połączenia (`connect`, `disconnect`, `set-status` z opisem; stan połączenia, ponawianie i zły
+      login/hasło – w pasku stanu, zasobniku i komunikatach jak dla XMPP);
+    - ✅ lista kontaktów z grupami i stany kontaktów z sieci; dwukierunkowe wiadomości i stan pisania (okno
+      rozmowy, archiwum, powiadomienia działają bez zmian);
+    - ☐ edycja listy na serwerze sieci (dodawanie, usuwanie, zmiana nazwy i grup) – dziś komunikat „ta funkcja nie
+      jest jeszcze dostępna”; ☐ pola ustawień wtyczki protokołowej i jej polecenia.
 - ☐ Twardsza izolacja IPC: CSP bez `ipc:` (most `postMessage`, niedostępny w Workerze) – wymaga przerobienia komend
   przyjmujących surowe bajty (paczki, import kontaktów).
 - ☐ Android: sprawdzenie izolacji Workera w Chromium WebView (na komputerze – WebKitGTK – sprawdzone).
@@ -805,9 +815,26 @@ Model: wtyczki JS w Web Workerze (decyzja 2026-12-07). Opis zachowania i wynik s
   - ✖ Funkcje SDK AQQ zależne od WinAPI/VCL (przezroczystość i chowanie okien za krawędź, manipulacja paskiem tytułu
     i zasobnikiem, diody LED klawiatury) – nieprzenośne na Linux/Android i poza piaskownicą.
 
-## Etap 9 – Gadu-Gadu ☐
+## Etap 9 – Gadu-Gadu ◐
 
-Drugi protokół w rdzeniu (konto GG, lista, stany, wiadomości), według decyzji o wersji protokołu.
+Dodatek „Sieć GG” (`crates/hejka-gg` → `gg.wasm`, paczka z `tools/build-gg.sh`), wzór – wtyczka sieci GG
+z AQQ 3.0 (`GGNet.dll`, GG 11). Protokół bez wejścia-wyjścia (`Client::handle`), testowany bez sieci
+i z serwerem testowym (`hejka-gg-testserver`). Opis – `docs/ANALIZA.md` § „Sieć GG”.
+
+- ✅ Połączenie: zapytanie do huba (`appmsg.gadu-gadu.pl`, adres serwera), TLS do serwera, logowanie GG 11
+  (skrót SHA-1 hasła z ziarnem), ping co minutę, ponawianie po zerwaniu (5 s → 5 min), zły numer albo hasło –
+  bez ponawiania, komunikat jak dla XMPP. Serwer wpisany w koncie zastępuje hub.
+- ✅ Lista kontaktów z serwera (format GG100, spakowany zlib; z limitami) z grupami i nazwami.
+- ✅ Stany i opisy w obie strony (dostępny, zaraz wracam, nie przeszkadzać, poszukuję rozmowy, niedostępny);
+  „Oddalony” i „Nieobecny” Hejki → „Zaraz wracam” GG. ☐ „Niewidoczny”.
+- ✅ Wiadomości w obie strony (tekst ↔ HTML GG ze znakami ucieczki), potwierdzenia serwera, powiadomienia
+  o pisaniu. ☐ Wiadomości wysłane z innego programu na tym samym numerze (dziś tylko potwierdzane).
+- ✅ Konto w oknie „Nowe konto” / Ustawienia → Konta (odstępstwo od wzoru: w AQQ konto GG jest w ustawieniach
+  wtyczki – Hejka ma jedno okno kont dla wszystkich sieci i bezpieczny magazyn haseł).
+- ☐ Sprawdzenie na prawdziwym serwerze GG – numerem testowym od użytkownika.
+- ☐ Edycja listy kontaktów na serwerze GG, prośby o dodanie (autoryzacja), blokowanie.
+- ☐ Konferencje GG, katalog publiczny (wyszukiwanie), awatary GG, pliki i obrazki w wiadomościach, aktywne sesje
+  (wylogowanie innych), wiadomości od nieznajomych, zmiana hasła.
 
 ## Etap 10 – multimedia (opcjonalnie) ☐
 

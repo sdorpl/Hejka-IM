@@ -11,6 +11,7 @@ pub mod model;
 pub mod net;
 mod platform;
 mod plugins;
+mod protocols;
 mod room_list;
 mod rooms;
 mod services;
@@ -283,6 +284,7 @@ pub fn run() {
             plugins::plugin_command,
             plugins::plugin_ui,
             plugins::plugin_list,
+            protocols::protocol_list,
             plugins::plugin_set_enabled,
             plugins::plugin_grant,
             plugins::plugin_settings_set,

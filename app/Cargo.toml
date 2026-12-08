@@ -24,6 +24,8 @@ tauri-build = { version = "2", features = [] }
 hejka-core = { path = "../crates/hejka-core" }
 hejka-theme = { path = "../crates/hejka-theme" }
 hejka-xmpp = { path = "../crates/hejka-xmpp" }
+# wykonawca wtyczek WASM (wtyczki protokołowe, np. Gadu-Gadu)
+hejka-wasm = { path = "../crates/hejka-wasm" }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 serde.workspace = true
 serde_json.workspace = true

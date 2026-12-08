@@ -1,7 +1,7 @@
 # Hejka IM
 
 Komunikator Jabber/XMPP w Ruście, wzorowany na AQQ 3.0. Funkcje są odwzorowane 1:1 w zachowaniu, wygląd ma własne
-grafiki. Działa na Linuksie, Windows i Androidzie (Tauri 2). Gadu-Gadu jest planowane po osiągnięciu pełnego XMPP.
+grafiki. Działa na Linuksie, Windows i Androidzie (Tauri 2). Sieć Gadu-Gadu – jako dodatek (wtyczka WebAssembly, protokół GG 11).
 Licencja: GPL-3.0-or-later (`LICENSE`).
 
 Stan prac i kolejność etapów: `docs/PLAN.md`; ustalenia o zachowaniu okien: `docs/ANALIZA.md`.
@@ -35,6 +35,10 @@ Windows x86_64 – kompilacja skrośna na Linuksie: `tools/build-windows.sh` (`c
 instalatora (wymaga WebView2 Runtime, obecnego w Windows 10 i 11). Na Windows w wyglądzie systemowym okna mogą mieć
 przezroczystość Fluent (Mica, Acrylic, Mica Alt).
 
+Dodatek „Sieć GG” (wtyczka WASM, `crates/hejka-gg`) – `tools/build-gg.sh [paczka.hjk]` (domyślnie
+`target/dist/gg-<wersja>.hjk`; wymaga `rustup target add wasm32-unknown-unknown`). Paczkę instaluje się jak
+każdy dodatek (otwarcie pliku `.hjk` albo „Dodatki…”), konto GG – w oknie „Nowe konto”, „Sieć: GG”.
+
 Android (APK, AAB) – `tools/build-android.sh [--debug] [--target aarch64]`; narzędzia, podpis i ograniczenia
 w `packaging/android/README.md`.
 
@@ -45,11 +49,17 @@ Serwer testowy XMPP (bez TLS, tylko 127.0.0.1; domyślnie konta `jan`/`jan` i `o
 cargo run -p hejka-xmpp --features testserver --bin hejka-xmpp-testserver -- [--port 15222]
 ```
 
+Serwer testowy GG (bez TLS, tylko 127.0.0.1; numer `1234`, hasło `tajne`, kontakty 555 i 777 – „Bot Echo”
+odpowiada na wiadomości): `cargo run -p hejka-gg --features testserver --bin hejka-gg-testserver -- [adres:port]`
+(domyślnie `127.0.0.1:18074`); w koncie GG wpisz go jako serwer i port.
+
 Test okna wymaga `xvfb-run`, `xwininfo`, ImageMagick i `libXtst`. Działa na osobnym katalogu danych i łączy się
-z serwerem testowym (program `hejka-xmpp-testserver` musi leżeć obok `hejka-im`), np. na wersji debug:
+z serwerami testowymi (obok `hejka-im` muszą leżeć `hejka-xmpp-testserver`, `hejka-gg-testserver` i paczka
+`gg.hjk`), np. na wersji debug:
 
 ```bash
 cargo build -p hejka-app && cargo build -p hejka-xmpp --features testserver --bin hejka-xmpp-testserver
+cargo build -p hejka-gg --features testserver --bin hejka-gg-testserver && tools/build-gg.sh target/debug/gg.hjk
 tools/screenshots.sh target/debug/hejka-im
 ```
 
@@ -61,6 +71,10 @@ tools/screenshots.sh target/debug/hejka-im
   przykłady w `docs/przyklady/`.
 - Wtyczki działają w Web Workerach okna listy (`app/ui/plugins.js`), akcje sprawdza i wykonuje rdzeń
   (`app/src/plugins.rs`); `hejka-im --bez-wtyczek` uruchamia program bez wtyczek.
+- `crates/hejka-wasm`: wykonawca wtyczek protokołowych WASM (`wasmi`, limity pamięci i czasu) i sesja konta
+  innej sieci – gniazda TCP/TLS tylko do adresów z opisu wtyczki (`docs/WTYCZKI.md` § „Wtyczki protokołowe”).
+- `crates/hejka-gg`: protokół GG 11 bez wejścia-wyjścia, kompilowany do `gg.wasm` (dodatek „Sieć GG”), i serwer
+  testowy GG.
 - `crates/hejka-xmpp`: połączenie Jabber/XMPP (`tokio-xmpp`; własny łącznik TLS z obsługą proxy HTTP/SOCKS
   i zaufanych certyfikatów), usługi (przeglądarka usług, wyszukiwanie, transporty, zmiana hasła) i serwer
   testowy.
@@ -69,7 +83,7 @@ tools/screenshots.sh target/debug/hejka-im
   ustawienia `settings.html`, wspólne `common.js` i formularze z serwera `forms.js`; okna usług – `disco`,
   `search`, `register`, `favorites`, certyfikat `cert`, dymek `popup`).
 - `packaging`: wpis menu dla Linuksa i pliki budowy na Androida.
-- `tools`: budowa pakietów (`build-linux.sh`, `build-android.sh`) i narzędzia pomocnicze (test okna, synchronizacja `AGENTS.md`, pakowanie dodatku
+- `tools`: budowa pakietów (`build-linux.sh`, `build-android.sh`, dodatek GG `build-gg.sh`) i narzędzia pomocnicze (test okna, synchronizacja `AGENTS.md`, pakowanie dodatku
   `pack-addon.py <katalog> <paczka.hjk>`, drugi klient do testu okna `xmpp-peer.py` – tylko serwer testowy).
 
 ## Dane użytkownika

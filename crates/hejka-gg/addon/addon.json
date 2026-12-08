@@ -1,0 +1,25 @@
+{
+  "format": 1,
+  "kind": "plugin",
+  "id": "gg",
+  "name": "Sieć GG",
+  "version": "1.0",
+  "author": "Hejka IM",
+  "description": "Obsługa sieci Gadu-Gadu (protokół GG 11): logowanie numerem GG, lista kontaktów z serwera, stany z opisami, rozmowy i powiadomienia o pisaniu. Konto GG dodasz w Ustawieniach → Konta (Sieć: GG).",
+  "license": "GPL-3.0-or-later",
+  "plugin": {
+    "api": 1,
+    "module": "gg.wasm",
+    "permissions": ["network"],
+    "protocol": {
+      "name": "GG",
+      "domain": "gg",
+      "login": { "label": "Numer GG", "digits": true, "max": 10 },
+      "network": [
+        { "host": "appmsg.gadu-gadu.pl", "port": 80, "plain": true },
+        { "host": "*.gadu-gadu.pl", "port": 443 },
+        { "host": "*.gadu-gadu.pl", "port": 8074 }
+      ]
+    }
+  }
+}
