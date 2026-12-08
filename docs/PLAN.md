@@ -52,6 +52,8 @@ Oznaczenia: ✅ jest, ◐ częściowo, ☐ do zrobienia, ✖ pomijamy (powód w 
   (`crates/hejka-gg`), z libgadu tylko jako opisem formatu pakietów (do czytania, kod nieprzenoszony). Wykonawca
   – **WASM w rdzeniu na `wasmi`** (wariant A; zależność zatwierdzona 2026-12-08: czysty Rust, interpreter, działa
   na Androidzie; `wasmtime` odrzucony – JIT, cięższy i bez gwarancji na Androidzie).
+- ☐ XMPP ponad AQQ (etap 8b, części B–E): czy wchodzą do zakresu (odstępstwo od 1:1 z opcją wyłączenia), zależność
+  dla szyfrowania OMEMO i sposób powiadomień push na Androidzie.
 
 ## Etap 0 – fundament ✅
 
@@ -814,6 +816,91 @@ Model: wtyczki JS w Web Workerze (decyzja 2026-12-07). Opis zachowania i wynik s
     oraz opcjonalny kontrolowany klient HTTP z listą dozwolonych hostów w `addon.json`.
   - ✖ Funkcje SDK AQQ zależne od WinAPI/VCL (przezroczystość i chowanie okien za krawędź, manipulacja paskiem tytułu
     i zasobnikiem, diody LED klawiatury) – nieprzenośne na Linux/Android i poza piaskownicą.
+
+## Etap 8b – XMPP: zgodność z AQQ 3.0 i współczesne rozszerzenia ☐
+
+Przegląd 2026-12-08. Porównano kod `hejka-xmpp` z przestrzeniami nazw XML zapisanymi w `AQQ.exe` 3.0
+(`target/analysis/aqq3/ns.txt`, `RAPORT-AQQ3.md` § 2.5) i ze współczesnymi klientami (zestawy zgodności XEP-0479,
+Conversations, Gajim, Dino, Monal). Sama przestrzeń nazw w `AQQ.exe` nie dowodzi pełnej obsługi, więc przed
+każdą pozycją z części A trzeba sprawdzić zachowanie AQQ w REA albo w `.lng` i opisać je w `docs/ANALIZA.md`.
+
+Klasyczne XMPP z AQQ jest już pokryte (etapy 0–4 i 6): lista, autoryzacje, obecność, usługi (0030, 0115, 0004,
+0128), pokoje (0045, 0249), wizytówka i awatary (0054, 0153, 0084), rejestracja i transporty (0077, 0100),
+wyszukiwanie (0055), wersja, ostatnia aktywność, odpowiedź na ping (0092, 0012, 0199), stany pisania (0085),
+odnośnik do pliku (0066). Ponad AQQ 3.0: HTTP File Upload (0363 – nie ma go w `AQQ.exe` 3.0), lista
+zablokowanych (0191 zamiast list prywatności), TLS bezpośrednio (0368), weryfikacja certyfikatów i proxy.
+
+### A. Braki względem AQQ 3.0 (zasada 1:1)
+
+- ✅ **Kopie wiadomości z innych zasobów (carbons, XEP-0280 + XEP-0297; 2026-12-08, na podstawie AQQ-RS):**
+  włączenie po zalogowaniu (serwer bez tej usługi – bez komunikatu), kopie przyjmowane tylko od własnego JID bez
+  zasobu (podszyta kopia odrzucana w całości – test). Kopia wysłanej wiadomości trafia do rozmowy i archiwum jako
+  wysłana, bez otwierania okna rozmów; kopia odebranej – jak zwykła wiadomość. Stany pisania i prośby o uwagę
+  z kopii są pomijane. Serwer testowy wysyła kopie (`enable`).
+- ☐ **Opóźnione wiadomości w rozmowach (XEP-0203, dawne `jabber:x:delay`):** dziś czas z `delay` jest czytany
+  tylko w pokojach, a wiadomość odebrana po powrocie do sieci dostaje czas odbioru. Czas z `delay` przyjmowany
+  w rozsądnym zakresie (nie z przyszłości).
+- ☐ **Potwierdzenia doręczenia (XEP-0184):** prośba przy wysyłaniu do zasobu, który je obsługuje, odpowiedź na
+  prośbę (z wyjątkiem kontaktów spoza listy – do ustalenia według AQQ), znacznik doręczenia w oknie rozmowy.
+- ☐ **Komendy Ad-Hoc (XEP-0050, okno wzorowane na `frmAdHoc`, 703×347):** lista komend usługi albo kontaktu,
+  formularz XEP-0004 krok po kroku, Wykonaj/Dalej/Wstecz/Anuluj; wejście z przeglądarki usług i menu kontaktu.
+  Potrzebne także do administrowania serwerem i do bramek (np. Slidge).
+- ✅ **Proszenie o uwagę (XEP-0224, `urn:xmpp:attention:0`; 2026-12-08, na podstawie AQQ-RS):** przycisk
+  „Poproś kontakt o uwagę” na pasku rozmowy (wzór `tbAttention`; nie w pokojach), wysyłanie jak wzór – wiadomość
+  `chat` z samym `<attention/>`; odbiór z `chat`, `normal` i `headline`, tylko od kontaktów z listy. Odebrana:
+  komunikat „Prosi o Twoją uwagę.” w rozmowie, dźwięk „Rozmówca prosi o uwagę”, dymek, trzęsienie treści okna
+  rozmów i miganie na pasku zadań. Opcja „Pozwalaj innym na proszenie o moją uwagę” (Ustawienia → Rozmowa,
+  domyślnie włączona) działa w obie strony. Limit: jedna prośba na 10 s z rozmówcą w każdą stronę (odstępstwo –
+  wzór limitu nie miał; chroni przed zalewem dźwięków). Możliwość ogłaszana w `disco#info`.
+- ☐ **Czas kontaktu (XEP-0202, `urn:xmpp:time`):** odpowiedź programu i zapytanie z menu kontaktu → Więcej.
+- ☐ **Wersjonowanie listy kontaktów (XEP-0237):** zapamiętana wersja listy per konto, przy zmianie tylko różnice.
+- ☐ **Pseudonim i odtwarzany utwór (XEP-0172, XEP-0118, PEP):** pseudonim z obecności i z PEP jako nazwa
+  podpowiadana przy dodawaniu kontaktu; utwór – do ustalenia według AQQ (opis czy osobne pole).
+- ☐ **CAPTCHA przy rejestracji (XEP-0158 + XEP-0231 `urn:xmpp:bob`):** obrazek w formularzu rejestracji konta
+  i transportu; nowe błędy rejestracji z AQQ 3.0 (CAPTCHA, za słabe hasło).
+- ☐ Bezpośrednie przesyłanie plików (SI XEP-0096, XEP-0065, IBB XEP-0047) – w etapie 6.
+- ✖ Listy prywatności (XEP-0016) – wycofywane z serwerów, zastąpione listą zablokowanych (etap 2).
+- ✖ Kompresja strumienia (XEP-0138) – niebezpieczna razem z TLS (ataki CRIME/BREACH), serwery ją wyłączają.
+- ✖ Logowanie bez SASL (`jabber:iq:auth`, XEP-0078), `jabber:iq:agents` – przestarzałe.
+- ✖ Własne rozszerzenia AQQ (`aqq.eu/protocol/rtt`, `aqq.eu/protocol/sivoip`) – działały tylko między klientami
+  AQQ; tekst w czasie rzeczywistym i rozmowy głosowe – według standardów (XEP-0301, Jingle w etapie 10).
+
+### B. Niezawodność połączenia (ponad AQQ; najwięcej zyskuje Android)
+
+- ☐ **Ping do serwera (XEP-0199):** okresowo przy ciszy na łączu, brak odpowiedzi w limicie czasu = zerwane
+  połączenie i ponowienie (dziś program tylko odpowiada na ping).
+- ☐ **Stream Management (XEP-0198):** potwierdzanie strof i wznowienie sesji po chwilowym zerwaniu, ponowne
+  wysłanie niepotwierdzonych wiadomości; bez tego wiadomości mogą zginąć przy zmianie sieci w telefonie.
+- ☐ **Client State Indication (XEP-0352):** stan „w tle” na Androidzie i przy schowanym oknie – mniej ruchu
+  i baterii.
+- ☐ **Sprawdzanie obecności w pokojach (XEP-0410):** wykrycie, że serwer pokoju nas usunął, i ponowne wejście.
+- ☐ Powiadomienia push (XEP-0357) na Androidzie – do decyzji (wymaga usługi push; zależność od Google albo
+  UnifiedPush).
+
+### C. Wiele urządzeń (ponad AQQ)
+
+- ☐ **Archiwum na serwerze (MAM, XEP-0313) ze stałymi identyfikatorami (XEP-0359):** pobranie brakującej
+  historii po zalogowaniu do archiwum lokalnego (bez dubli – po identyfikatorze), historia pokojów z MAM zamiast
+  `maxstanzas`.
+- ☐ **Zakładki pokojów na serwerze (XEP-0402, zgodnie wstecz XEP-0048):** ulubione pokoje synchronizowane między
+  urządzeniami zamiast tylko lokalnego zapisu.
+
+### D. Współczesne wiadomości (ponad AQQ – odstępstwo do opisania w `docs/ANALIZA.md`)
+
+- ☐ Poprawianie ostatniej wiadomości (XEP-0308), znaczniki „przeczytane” (XEP-0333), odpowiedzi z cytatem
+  (XEP-0461), reakcje (XEP-0444), wycofanie wiadomości (XEP-0424). Każde – z opcją wyłączenia, żeby domyślne
+  zachowanie zostało jak w AQQ.
+
+### E. Bezpieczeństwo (ponad AQQ)
+
+- ☐ **Szyfrowanie OMEMO (XEP-0384)** – wymaga nowej zależności (np. `vodozemac` albo implementacja Signal
+  Protocol na licencji zgodnej z GPL-3.0); decyzja użytkownika w „Otwarte decyzje”.
+- ☐ Logowanie: SCRAM z wiązaniem kanału (`-PLUS`), SASL2 + Bind2 (XEP-0388, XEP-0386) i szybkie ponowne logowanie
+  (FAST, XEP-0484) – dziś SCRAM-SHA-1/256 i PLAIN z biblioteki `sasl`.
+
+Kolejność: A (zgodność 1:1, najpierw carbons i opóźnione wiadomości), B, C, D, E. Każda pozycja to nowa strofa,
+więc w tym samym commicie walidacja na granicy danych, test na serwerze testowym (`testserver`) i wpis w
+`FEATURES` (`session/services.rs`), gdy program ogłasza możliwość.
 
 ## Etap 9 – Gadu-Gadu ◐
 

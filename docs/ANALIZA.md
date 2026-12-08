@@ -35,6 +35,14 @@ decyzje własne, okno po oknie. Stan funkcji – `docs/PLAN.md`.
 - Rozmowa przechowuje w pamięci ostatnie 500 wierszy, otwartych rozmów jest najwyżej 64 (ponad limit zamykana
   jest najstarsza bez nieprzeczytanych). Archiwum – etap 2.
 - Pasek narzędzi na razie: Gumka (czyści okno). Pozostałe przyciski wzoru przychodzą z funkcjami (etapy 2–6).
+- Kopie wiadomości z innych połączeń konta (carbons, XEP-0280; 2026-12-08): wiadomość wysłana z innego urządzenia
+  pojawia się w rozmowie jako wysłana i trafia do archiwum, ale okna rozmów nie otwiera (okno otwierają tylko
+  wiadomości przychodzące). Kopię przyjmujemy wyłącznie od adresu własnego konta bez zasobu.
+- Prośba o uwagę (XEP-0224; wzór: przycisk `tbAttention` paska rozmowy i opcja w ustawieniach rozmowy, której
+  opis we wzorze mówi o trzęsącym się oknie, dźwięku i dymku oraz o tym, że wyłączenie blokuje też wysyłanie). WebView nie może przesunąć okna na każdym
+  systemie (Wayland, Android), więc trzęsie się treść okna (CSS, bez animacji przy „ogranicz ruch”), a okno miga
+  na pasku zadań. Prośby tylko od kontaktów z listy i najwyżej jedna na 10 s z rozmówcą w każdą stronę – własne
+  zabezpieczenie przed zalewem; wzór nie miał limitu.
 - Pasek kart (2026-12-08, po teście na Windows 11): przy wielu kartach karty zwężają się do 56 px (nazwa
   z wielokropkiem), aktywna jest przewijana do widoku, kółko myszy przewija pasek w poziomie (wzór miał strzałki
   przewijania – tu pasek bez suwaka i kółko); lista kart z lewej zostaje.

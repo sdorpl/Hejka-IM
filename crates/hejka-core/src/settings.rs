@@ -675,6 +675,8 @@ pub struct ChatSettings {
     pub archive: bool,
     /// Ile ostatnich wiadomości z archiwum pokazać przy otwarciu rozmowy (0 – żadnej).
     pub recent_lines: u32,
+    /// Prośby o uwagę (XEP-0224) w obie strony: wyłączone – nie przyjmujemy ich i sami nie wysyłamy.
+    pub allow_attention: bool,
 }
 
 /// Transfery plików (wzór: okno „Transfery plików” – „Zawsze usuwaj przy zamykaniu okna”).
@@ -708,6 +710,7 @@ impl Default for ChatSettings {
             focus_on_message: false,
             archive: true,
             recent_lines: 10,
+            allow_attention: true,
         }
     }
 }

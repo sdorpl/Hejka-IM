@@ -22,6 +22,11 @@ pub const MAX_LINES: usize = 500;
 pub const MAX_CHATS: usize = 64;
 /// Najwięcej czekających próśb o autoryzację.
 pub const MAX_AUTH_REQUESTS: usize = 64;
+/// Najmniejszy odstęp (s) między prośbami o uwagę z jednym rozmówcą – w każdą stronę.
+pub const ATTENTION_INTERVAL: i64 = 10;
+/// Komunikaty w rozmowie (wzór: tekst AQQ „Prosi o Twoją uwagę.”).
+pub const ATTENTION_IN: &str = "Prosi o Twoją uwagę.";
+pub const ATTENTION_OUT: &str = "Wysłano prośbę o uwagę.";
 
 /// Stan połączenia konta.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
@@ -114,6 +119,11 @@ pub enum Ui {
         jid: String,
         state: ChatState,
     },
+    /// Rozmówca prosi o uwagę (dźwięk, dymek, trzęsienie okna rozmów).
+    Attention {
+        account: u32,
+        jid: String,
+    },
     AuthRequest {
         account: u32,
         jid: String,
@@ -194,6 +204,8 @@ pub struct Model {
     pub auth_requests: VecDeque<(AccountId, String)>,
     /// Lista zablokowanych każdego konta (XEP-0191).
     pub blocked: BTreeMap<AccountId, BTreeSet<String>>,
+    /// Czas ostatniej prośby o uwagę (przyjętej albo wysłanej) z rozmówcą – limit częstotliwości.
+    attention_at: BTreeMap<(AccountId, String, bool), i64>,
     next_line: u64,
 }
 
@@ -273,6 +285,60 @@ impl Model {
     pub fn close_chat(&mut self, account: AccountId, jid: &str) {
         if let Some(i) = self.chat_index(account, jid) {
             self.chats.remove(i);
+        }
+    }
+
+    /// Limit próśb o uwagę: `true` i zapamiętany czas, gdy od poprzedniej w tę samą stronę
+    /// (`incoming`) minęło co najmniej [`ATTENTION_INTERVAL`].
+    pub fn attention_allowed(
+        &mut self,
+        account: AccountId,
+        jid: &str,
+        incoming: bool,
+        now: i64,
+    ) -> bool {
+        self.attention_at
+            .retain(|_, t| now.saturating_sub(*t) < ATTENTION_INTERVAL);
+        let key = (account, jid.to_owned(), incoming);
+        if self.attention_at.contains_key(&key) {
+            return false;
+        }
+        self.attention_at.insert(key, now);
+        true
+    }
+
+    /// Komunikat o prośbie o uwagę w rozmowie (otwiera ją w razie potrzeby).
+    pub fn attention_line(
+        &mut self,
+        account: AccountId,
+        jid: &str,
+        incoming: bool,
+        now: i64,
+    ) -> Ui {
+        let was_open = self.chat_index(account, jid).is_some();
+        let i = self.open_chat(account, jid);
+        let text = if incoming {
+            ATTENTION_IN
+        } else {
+            ATTENTION_OUT
+        };
+        let line = self.append(
+            i,
+            ChatLine {
+                id: 0,
+                time: now,
+                incoming: true,
+                body: text.into(),
+                resource: String::new(),
+                history: false,
+                system: true,
+            },
+        );
+        Ui::ChatLine {
+            account: account.0,
+            jid: jid.to_owned(),
+            line,
+            open: incoming && !was_open,
         }
     }
 
@@ -537,6 +603,34 @@ impl Model {
                     ui.push(Ui::Notice(
                         "Otrzymana wiadomość była za długa i została skrócona".into(),
                     ));
+                }
+            }
+            Event::MessageSent { to, body } => {
+                // Kopia z innego połączenia: wiersz wysłany, bez otwierania okna rozmów.
+                if self.own_full(account) == Some(to.as_str()) {
+                    return ui;
+                }
+                let (line, _) = self.push_line(account, &to, false, body, String::new(), now);
+                ui.push(Ui::ChatLine {
+                    account: account.0,
+                    jid: to,
+                    line,
+                    open: false,
+                });
+            }
+            Event::Attention { from } => {
+                // Tylko od kontaktów z listy (nie od obcych i nie z pokojów) i nie częściej niż
+                // co ATTENTION_INTERVAL – prośba trzęsie oknem i gra dźwięk.
+                let known = self
+                    .roster
+                    .get(account, &from)
+                    .is_some_and(|c| !c.groups.iter().any(|g| g == STRANGERS));
+                if known && self.attention_allowed(account, &from, true, now) {
+                    ui.push(self.attention_line(account, &from, true, now));
+                    ui.push(Ui::Attention {
+                        account: account.0,
+                        jid: from,
+                    });
                 }
             }
             Event::ChatState { from, state, .. } => {
@@ -1019,6 +1113,68 @@ mod tests {
             }
         );
         assert!(!m.any_online());
+    }
+
+    #[test]
+    fn carbon_copies_are_outgoing_lines_without_opening_the_window() {
+        let mut m = Model::default();
+        m.apply(
+            A,
+            Event::Online {
+                jid: "a@x/Dom".into(),
+            },
+            0,
+        );
+        let ui = m.apply(
+            A,
+            Event::MessageSent {
+                to: "ola@x".into(),
+                body: "z telefonu".into(),
+            },
+            5,
+        );
+        let Ui::ChatLine { open, line, .. } = &ui[0] else {
+            panic!("{ui:?}")
+        };
+        assert!(!*open && !line.incoming && line.body == "z telefonu");
+        assert_eq!(m.chats[0].unread, 0);
+        // Kopia do bieżącego połączenia – wiadomość jest już w rozmowie.
+        let ui = m.apply(
+            A,
+            Event::MessageSent {
+                to: "a@x/Dom".into(),
+                body: "x".into(),
+            },
+            6,
+        );
+        assert!(ui.is_empty());
+    }
+
+    #[test]
+    fn attention_only_from_contacts_and_rate_limited() {
+        let mut m = Model::default();
+        m.apply(A, Event::Roster(vec![contact("ola@x")]), 0);
+        let att = |jid: &str| Event::Attention { from: jid.into() };
+        // Obcy (spoza listy) – pomijany, rozmowa się nie otwiera.
+        assert!(m.apply(A, att("obcy@x"), 0).is_empty());
+        assert!(m.chats.is_empty());
+        let ui = m.apply(A, att("ola@x"), 100);
+        assert!(matches!(&ui[0], Ui::ChatLine { open: true, line, .. }
+            if line.system && line.body == ATTENTION_IN));
+        assert!(matches!(&ui[1], Ui::Attention { jid, .. } if jid == "ola@x"));
+        // Druga prośba przed upływem limitu – pomijana; po nim – przyjęta.
+        assert!(
+            m.apply(A, att("ola@x"), 100 + ATTENTION_INTERVAL - 1)
+                .is_empty()
+        );
+        assert_eq!(m.apply(A, att("ola@x"), 100 + ATTENTION_INTERVAL).len(), 2);
+        // Limit wysyłania jest osobny od limitu odbierania.
+        assert!(m.attention_allowed(A, "ola@x", false, 200));
+        assert!(!m.attention_allowed(A, "ola@x", false, 201));
+        let Ui::ChatLine { line, open, .. } = m.attention_line(A, "ola@x", false, 201) else {
+            panic!()
+        };
+        assert!(line.system && line.body == ATTENTION_OUT && !open);
     }
 
     #[test]

@@ -42,6 +42,10 @@ pub const EVENTS: &[Event] = &[
         label: "Wysłana wiadomość w pokoju rozmów",
     },
     Event {
+        id: "attention",
+        label: "Rozmówca prosi o uwagę",
+    },
+    Event {
         id: "contact_online",
         label: "Kontakt jest dostępny",
     },

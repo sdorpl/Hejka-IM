@@ -257,6 +257,10 @@ function renderRoom() {
   $("#room-head").hidden = !room;
   $("#occupants").hidden = !room;
   document.querySelector("[data-tool=room]").hidden = !room;
+  // Prośba o uwagę (XEP-0224) – tylko rozmowa z kontaktem; wyłączona w ustawieniach – nieaktywna.
+  const att = document.querySelector("[data-tool=attention]");
+  att.hidden = !c || !!room || c.jid.includes("/");
+  att.disabled = !!view.settings && view.settings.chat.allow_attention === false;
   if (!room) return;
   $("#room-head").textContent = room.joined
     ? room.subject ? `Temat: ${room.subject}` : "Brak tematu"
@@ -457,6 +461,11 @@ document.addEventListener("click", (ev) => {
   if (!b) return;
   const c = current();
   if (b.dataset.tool === "file" && c) $("#file-pick").click();
+  if (b.dataset.tool === "attention" && c) {
+    invoke("chat_attention", { account: c.account, jid: c.jid })
+      .then((line) => appendLine(c, line))
+      .catch(notice);
+  }
   if (b.dataset.tool === "history" && c) {
     invoke("open_archive", { account: c.account, jid: c.jid }).catch(notice);
   }
@@ -571,6 +580,16 @@ listen("chat-state", ({ account, jid, state }) => {
   if (key(c) === view.active) renderStatus();
 });
 
+// Rozmówca prosi o uwagę: zakładka na wierzch i krótkie trzęsienie okna.
+listen("chat-attention", async ({ account, jid }) => {
+  if (!view.chats.some((x) => x.account === account && x.jid === jid)) await load();
+  activate(`${account}|${jid}`);
+  document.body.classList.remove("shake");
+  void document.body.offsetWidth; // ponowne uruchomienie animacji
+  document.body.classList.add("shake");
+  setTimeout(() => document.body.classList.remove("shake"), 700);
+});
+
 listen("chat-focus", async ({ account, jid }) => {
   await load();
   activate(`${account}|${jid}`);
@@ -616,6 +635,7 @@ listen("settings-changed", async () => {
   try {
     view.settings = await invoke("settings_get");
   } catch (_) { /* bez zmian */ }
+  renderRoom();
   rerender();
 });
 listen("addons-changed", rerender);

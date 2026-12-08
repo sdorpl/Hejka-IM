@@ -450,7 +450,7 @@ wbudowany – `app/ui/icons/`, podmiana – `skin.icons`):
   „Oddalony”), `state-extended-away` (stan „Nieobecny”), `state-busy` (stan „Nie przeszkadzać”), `state-unavailable`
   (stan „Rozłączony”), `state-unknown` (stan nieznany (np. kontakt bez autoryzacji)), `state-connecting` (łączenie).
 - Akcje (maska w kolorze tekstu; ikona skórki – obrazek): `emoticons` (Emotki (pasek rozmowy)), `eraser` (Gumka –
-  wyczyść okno rozmowy), `history` (Historia rozmów), `contact-add` (Dodaj do listy kontaktów), `rooms` (Pokoje
+  wyczyść okno rozmowy), `attention` (Poproś kontakt o uwagę), `history` (Historia rozmów), `contact-add` (Dodaj do listy kontaktów), `rooms` (Pokoje
   rozmów, widok „Czaty”), `frame-minimize` (Ramka okna: minimalizuj), `frame-maximize` (Ramka okna: maksymalizuj),
   `frame-restore` (Ramka okna: przywróć (okno zmaksymalizowane)), `tab-list` (Lista zakładek okna rozmów),
   `typing-active` (Rozmówca aktywny w rozmowie), `typing-composing` (Rozmówca pisze), `typing-paused` (Rozmówca
@@ -487,7 +487,7 @@ emotek. W oknie wyboru wstawiany jest pierwszy wyzwalacz. Zestawów może być w
 ```
 
 Pliki OGG, MP3 albo WAV, do 2 MiB każdy. Zdarzenia: `message_first` (pierwsza wiadomość w rozmowie),
-`message_in`, `message_out`, `room_in`, `room_out` (pokoje rozmów), `contact_online`, `auth_request`,
+`message_in`, `message_out`, `room_in`, `room_out` (pokoje rozmów), `attention` (rozmówca prosi o uwagę), `contact_online`, `auth_request`,
 `notification`, `transfer` (nowy transfer pliku), `transfer_end` (zakończony transfer). Zestaw nie musi mieć wszystkich – brakujące gra zestaw wbudowany.
 
 ## Ograniczenia paczki

@@ -160,3 +160,12 @@ html[data-hk-opt-glow="off"] #toolbar button:hover { border-color: transparent; 
 .attachment-image { display: block; flex-basis: 100%; max-width: 100%; max-height: 240px; object-fit: contain; }
 .attachment-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .attachment-get { padding: 1px 8px; }
+
+/* Prośba o uwagę (XEP-0224): okno nie może się przesunąć w WebView, więc trzęsie się jego treść. */
+@keyframes hk-shake {
+  0%, 100% { transform: translateX(0); }
+  15%, 55% { transform: translateX(-6px); }
+  35%, 75% { transform: translateX(6px); }
+}
+body.shake { animation: hk-shake 0.6s ease-in-out; }
+@media (prefers-reduced-motion: reduce) { body.shake { animation: none; } }

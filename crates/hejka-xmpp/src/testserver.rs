@@ -20,8 +20,10 @@ use tokio_xmpp::jid::{BareJid, FullJid, Jid};
 use tokio_xmpp::minidom::Element;
 use tokio_xmpp::parsers::bind::{BindFeature, BindQuery, BindResponse};
 use tokio_xmpp::parsers::blocking::{Block, BlocklistResult, Unblock};
+use tokio_xmpp::parsers::carbons::{Received, Sent};
+use tokio_xmpp::parsers::forwarding::Forwarded;
 use tokio_xmpp::parsers::iq::Iq;
-use tokio_xmpp::parsers::message::Message;
+use tokio_xmpp::parsers::message::{Message, MessageType};
 use tokio_xmpp::parsers::ns;
 use tokio_xmpp::parsers::presence::{Presence, Type as PresenceType};
 use tokio_xmpp::parsers::roster::{Group, Item, Roster, Subscription};
@@ -66,6 +68,8 @@ struct SessionInfo {
     tx: mpsc::UnboundedSender<Element>,
     /// Ostatnia obecność „dostępny” (z adresem nadawcy), gdy sesja jest dostępna.
     presence: Option<Presence>,
+    /// Sesja włączyła kopie wiadomości (XEP-0280).
+    carbons: bool,
 }
 
 /// Uruchomiony serwer. Zatrzymuje się przy usunięciu obiektu.
@@ -282,9 +286,14 @@ async fn serve(tcp: TcpStream, shared: Arc<Mutex<Shared>>) -> io::Result<()> {
         break full;
     };
     let (tx, mut rx) = mpsc::unbounded_channel();
-    lock(&shared)
-        .sessions
-        .insert(me.clone(), SessionInfo { tx, presence: None });
+    lock(&shared).sessions.insert(
+        me.clone(),
+        SessionInfo {
+            tx,
+            presence: None,
+            carbons: false,
+        },
+    );
 
     let result = loop {
         tokio::select! {
@@ -454,6 +463,7 @@ fn handle(shared: &Mutex<Shared>, me: &FullJid, el: Element) -> Option<Element> 
         {
             return None;
         }
+        let chat = m.type_ == MessageType::Chat;
         for (jid, s) in &st.sessions {
             let hit = match to.try_as_full() {
                 Ok(full) => jid == full,
@@ -461,10 +471,35 @@ fn handle(shared: &Mutex<Shared>, me: &FullJid, el: Element) -> Option<Element> 
             };
             if hit {
                 let _ = s.tx.send(Element::from(m.clone()));
+            } else if chat && s.carbons && jid != me {
+                // Kopie (XEP-0280): wysłana – innym sesjom nadawcy, odebrana – innym sesjom
+                // adresata (wiadomość na pełny adres). Od adresu konta bez zasobu.
+                if jid.to_bare() == me.to_bare() {
+                    let _ = s.tx.send(carbon(jid, true, &m));
+                } else if jid.to_bare() == to.to_bare() {
+                    let _ = s.tx.send(carbon(jid, false, &m));
+                }
             }
         }
     }
     None
+}
+
+/// Kopia wiadomości `m` dla sesji `to` (XEP-0280): `sent` – wysłana, inaczej odebrana.
+fn carbon(to: &FullJid, sent: bool, m: &Message) -> Element {
+    let forwarded = Forwarded {
+        delay: None,
+        message: m.clone(),
+    };
+    let mut copy = Message::new(Some(Jid::from(to.clone())));
+    copy.type_ = MessageType::Chat;
+    copy.from = Some(Jid::from(to.to_bare()));
+    if sent {
+        copy.payloads.push(Element::from(Sent { forwarded }));
+    } else {
+        copy.payloads.push(Element::from(Received { forwarded }));
+    }
+    Element::from(copy)
 }
 
 fn handle_iq(shared: &Mutex<Shared>, me: &FullJid, iq: Iq) -> Option<Element> {
@@ -572,6 +607,19 @@ fn handle_iq(shared: &Mutex<Shared>, me: &FullJid, iq: Iq) -> Option<Element> {
         _ => {}
     }
     match iq {
+        Iq::Set {
+            to, id, payload, ..
+        } if to_server(&to) && payload.is("enable", ns::CARBONS) => {
+            if let Some(s) = lock(shared).sessions.get_mut(me) {
+                s.carbons = true;
+            }
+            Some(Element::from(Iq::Result {
+                from: None,
+                to: Some(me.clone().into()),
+                id,
+                payload: None,
+            }))
+        }
         Iq::Get {
             to, id, payload, ..
         } if to_server(&to) => {

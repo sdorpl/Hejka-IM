@@ -316,6 +316,16 @@ pub fn is_focused(app: &AppHandle, label: &str) -> bool {
     }
 }
 
+/// Zwraca uwagę na okno (miganie na pasku zadań); na Androidzie – nic (dźwięk i dymek wystarczą).
+pub fn request_attention(app: &AppHandle, label: &str) {
+    #[cfg(desktop)]
+    if let Some(w) = app.get_webview_window(label) {
+        let _ = w.request_user_attention(Some(tauri::UserAttentionType::Critical));
+    }
+    #[cfg(mobile)]
+    let _ = (app, label);
+}
+
 /// Zdarzenie do okna o etykiecie `label` (na Androidzie – do okna głównego, gdy widok jest otwarty).
 pub fn emit_to<S: Serialize + Clone>(
     app: &AppHandle,

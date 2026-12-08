@@ -1153,6 +1153,7 @@ const TONES = {
   message_out: [880, 660],
   room_in: [587, 740],
   room_out: [740, 587],
+  attention: [988, 784, 988, 784],
   contact_online: [784, 1047],
   auth_request: [440, 440, 660],
   notification: [698, 880],

@@ -145,6 +145,8 @@ pub enum Command {
     SendMessage { to: String, body: String },
     /// Stan pisania dla rozmówcy (XEP-0085).
     SendChatState { to: String, state: ChatState },
+    /// Prośba o uwagę rozmówcy (XEP-0224; jak wzór – wiadomość `chat` bez treści).
+    SendAttention { to: String },
     /// Dodanie kontaktu do listy na serwerze i prośba o autoryzację.
     AddContact {
         jid: String,
@@ -337,6 +339,11 @@ pub enum Event {
         body: String,
         truncated: bool,
     },
+    /// Wiadomość wysłana z innego połączenia własnego konta – kopia od serwera (carbons,
+    /// XEP-0280). `to` jak `from` w [`Event::Message`]: kontakt bez zasobu albo „pokój/pseudonim”.
+    MessageSent { to: String, body: String },
+    /// Rozmówca prosi o uwagę (XEP-0224).
+    Attention { from: String },
     /// Rozmówca pisze, przerwał pisanie, zamknął rozmowę…
     ChatState {
         from: String,

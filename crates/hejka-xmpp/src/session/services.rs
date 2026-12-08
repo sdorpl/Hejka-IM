@@ -201,6 +201,7 @@ pub(crate) const FEATURES: &[&str] = &[
     NS_LAST,
     "urn:xmpp:ping",
     "http://jabber.org/protocol/chatstates",
+    "urn:xmpp:attention:0",
     "http://jabber.org/protocol/muc",
     "jabber:x:conference",
     "vcard-temp",

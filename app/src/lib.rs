@@ -196,6 +196,7 @@ pub fn run() {
             net::chat_list,
             net::chat_send,
             net::chat_typing,
+            net::chat_attention,
             net::chat_read,
             net::chat_close,
             net::open_settings,

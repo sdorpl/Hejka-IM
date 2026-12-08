@@ -9,6 +9,8 @@ use tokio::sync::mpsc;
 use tokio_xmpp::Stanza;
 use tokio_xmpp::jid::{BareJid, Jid};
 use tokio_xmpp::minidom::Element;
+use tokio_xmpp::parsers::attention::Attention;
+use tokio_xmpp::parsers::carbons::{Enable as CarbonsEnable, Received, Sent};
 use tokio_xmpp::parsers::chatstates::ChatState as XChatState;
 use tokio_xmpp::parsers::iq::Iq;
 use tokio_xmpp::parsers::message::{Lang, Message, MessageType};
@@ -165,6 +167,7 @@ pub(crate) async fn run(
                     s.resource = bound_jid.to_string().split_once('/').map(|(_, r)| r.to_owned());
                     s.emit(Event::Online { jid: bound_jid.to_string() });
                     s.request_roster().await;
+                    s.enable_carbons().await;
                     s.files_online().await;
                     s.rejoin_rooms().await;
                 }
@@ -189,6 +192,7 @@ pub(crate) async fn run(
                 }
                 Some(Command::SendMessage { to, body }) => s.send_message(&to, &body).await,
                 Some(Command::SendChatState { to, state }) => s.send_chat_state(&to, state).await,
+                Some(Command::SendAttention { to }) => s.send_attention(&to).await,
                 Some(Command::AddContact { jid, name, groups }) => {
                     if s.roster_set(&jid, name.as_deref(), &groups, false).await {
                         s.send_subscription(&jid, PresenceType::Subscribe).await;
@@ -438,6 +442,24 @@ impl Session {
             ChatState::Gone => XChatState::Gone,
         };
         self.send(Message::chat(to).with_payload(state)).await;
+    }
+
+    /// Prośba o uwagę (XEP-0224). Jak wzór: wiadomość `chat` z samym `<attention/>`.
+    async fn send_attention(&self, to: &str) {
+        let Ok(to) = to.trim().parse::<Jid>() else {
+            return self.emit(Event::Error("Nieprawidłowy adres odbiorcy".into()));
+        };
+        if !self.online {
+            return self.emit(Event::Error("Brak połączenia z serwerem".into()));
+        }
+        self.send(Message::chat(to).with_payload(Attention)).await;
+    }
+
+    /// Kopie wiadomości między połączeniami konta (XEP-0280). Odpowiedzi nie śledzimy: serwer bez
+    /// tej usługi odpowie błędem, a program działa dalej bez kopii.
+    async fn enable_carbons(&mut self) {
+        let id = self.new_id();
+        self.send(Iq::from_set(id, CarbonsEnable)).await;
     }
 
     /// Zapis kontaktu na liście serwera (`remove` – usunięcie). `false`, gdy polecenie odrzucono.
@@ -783,22 +805,26 @@ impl Session {
     }
 
     fn handle_message(&mut self, m: Message) {
+        if let Some((sent, inner)) = self.carbon_of(&m) {
+            return self.carbon_in(sent, inner);
+        }
         if self.room_message_in(&m) || self.pep_message_in(&m) {
             return;
         }
-        if !matches!(m.type_, MessageType::Chat | MessageType::Normal) {
-            return; // czaty grupowe, nagłówki, błędy – później
+        if !matches!(
+            m.type_,
+            MessageType::Chat | MessageType::Normal | MessageType::Headline
+        ) {
+            return; // czaty grupowe i błędy – w pokojach
         }
         let Some(from) = m.from.clone() else { return };
-        // Wiadomość prywatna od uczestnika pokoju – rozmowa z adresem „pokój/pseudonim”; od innego
-        // połączenia własnego konta – z adresem „konto/zasób”.
-        let peer = if (self.rooms.contains_key(&from.to_bare()) || from.to_bare() == self.me)
-            && from.resource().is_some()
-        {
-            from.to_string()
-        } else {
-            from.to_bare().to_string()
-        };
+        let peer = self.peer_of(&from);
+        if m.payloads.iter().any(|p| p.is("attention", ns::ATTENTION)) {
+            self.emit(Event::Attention { from: peer.clone() });
+        }
+        if m.type_ == MessageType::Headline {
+            return; // nagłówki (np. ogłoszenia serwera) – później
+        }
         let resource = from
             .resource()
             .map(|r| contact::clean_text(r.as_str(), 256))
@@ -822,13 +848,10 @@ impl Session {
                 state,
             });
         }
-        let Some((_, body)) = m.get_best_body(vec!["pl", ""]) else {
+        let Some(body) = message_body(&m) else {
             return;
         };
-        let (body, truncated) = contact::clean_message(body);
-        if body.trim().is_empty() {
-            return;
-        }
+        let (body, truncated) = body;
         self.emit(Event::Message {
             from: peer,
             resource,
@@ -836,6 +859,88 @@ impl Session {
             truncated,
         });
     }
+
+    /// Adres rozmowy dla rozmówcy `jid`: wiadomość prywatna z pokoju – „pokój/pseudonim”, inne
+    /// połączenie własnego konta – „konto/zasób”, pozostali – adres bez zasobu.
+    fn peer_of(&self, jid: &Jid) -> String {
+        if (self.rooms.contains_key(&jid.to_bare()) || jid.to_bare() == self.me)
+            && jid.resource().is_some()
+        {
+            jid.to_string()
+        } else {
+            jid.to_bare().to_string()
+        }
+    }
+
+    /// Kopia wiadomości od serwera (XEP-0280): `(wysłana, wiadomość w środku)`. Kopię przyjmujemy
+    /// tylko od własnego konta bez zasobu (albo bez nadawcy – od serwera); inaczej ktoś obcy
+    /// mógłby podsunąć „wysłaną przez nas” wiadomość (XEP-0280 §11).
+    fn carbon_of(&self, m: &Message) -> Option<(bool, Message)> {
+        let trusted = match &m.from {
+            None => true,
+            Some(f) => f.resource().is_none() && f.to_bare() == self.me,
+        };
+        for p in &m.payloads {
+            let sent = if p.is("sent", ns::CARBONS) {
+                true
+            } else if p.is("received", ns::CARBONS) {
+                false
+            } else {
+                continue;
+            };
+            if !trusted {
+                return None; // podszyta kopia – pomijamy całą wiadomość
+            }
+            let inner = if sent {
+                Sent::try_from(p.clone()).ok()?.forwarded.message
+            } else {
+                Received::try_from(p.clone()).ok()?.forwarded.message
+            };
+            return Some((sent, inner));
+        }
+        None
+    }
+
+    /// Kopia z innego połączenia konta: wysłana – [`Event::MessageSent`], odebrana – zwykła
+    /// wiadomość. Stany pisania i prośby o uwagę z kopii pomijamy (dotyczą tamtego połączenia).
+    fn carbon_in(&mut self, sent: bool, m: Message) {
+        if !matches!(m.type_, MessageType::Chat | MessageType::Normal) {
+            return;
+        }
+        let peer = if sent { m.to.as_ref() } else { m.from.as_ref() };
+        let Some(peer) = peer.cloned() else { return };
+        // Wiadomość z innego połączenia do tego – dociera sama, bez kopii.
+        if peer.to_bare() == self.me
+            && peer.resource().map(|r| r.as_str()) == self.resource.as_deref()
+        {
+            return;
+        }
+        let Some((body, truncated)) = message_body(&m) else {
+            return;
+        };
+        let to = self.peer_of(&peer);
+        if sent {
+            self.emit(Event::MessageSent { to, body });
+        } else {
+            let resource = peer
+                .resource()
+                .map(|r| contact::clean_text(r.as_str(), 256))
+                .unwrap_or_default();
+            self.emit(Event::Message {
+                from: to,
+                resource,
+                body,
+                truncated,
+            });
+        }
+    }
+}
+
+/// Treść wiadomości po oczyszczeniu (`None` – brak albo pusta) i znacznik przycięcia.
+fn message_body(m: &Message) -> Option<(String, bool)> {
+    let (_, body) = m.get_best_body(vec!["pl", ""])?;
+    let (body, truncated) = contact::clean_message(body);
+    (!body.trim().is_empty()).then_some((body, truncated))
 }
 
 fn show_of(a: Availability) -> Option<Show> {

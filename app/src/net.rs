@@ -176,7 +176,16 @@ pub fn connect(app: &AppHandle, account: AccountId) {
                 }
                 _ => {}
             }
-            if let hejka_xmpp::Event::Message { from, .. } = &ev {
+            // Prośby o uwagę wyłączone – nie przyjmujemy ich (wzór: opcja działa w obie strony).
+            if matches!(ev, hejka_xmpp::Event::Attention { .. })
+                && !app.state::<AppState>().settings().chat.allow_attention
+            {
+                continue;
+            }
+            if let hejka_xmpp::Event::Message { from, .. }
+            | hejka_xmpp::Event::MessageSent { to: from, .. }
+            | hejka_xmpp::Event::Attention { from } = &ev
+            {
                 let fresh = !app
                     .state::<Net>()
                     .model()
@@ -346,7 +355,8 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
                     }
                 }
                 let focus = app.state::<AppState>().settings().chat.focus_on_message;
-                if open || !crate::platform::is_open(app, "chat") {
+                // Wiersz wysłany (np. kopia z innego połączenia) okno otwiera tylko z `open`.
+                if open || (line.incoming && !crate::platform::is_open(app, "chat")) {
                     open_chat_window(app, focus && line.incoming);
                 }
                 app.emit("chat-line", ChatLinePayload { account, jid, line })
@@ -368,6 +378,30 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
                 } else {
                     Ok(())
                 }
+            }
+            Ui::Attention { account, jid } => {
+                crate::addons::play(app, "attention");
+                let name = app
+                    .state::<Net>()
+                    .model()
+                    .roster
+                    .display_name(AccountId(account), &jid);
+                crate::services::popup(
+                    app,
+                    &name,
+                    crate::model::ATTENTION_IN,
+                    Some((account, jid.clone())),
+                );
+                if !crate::platform::is_open(app, "chat") {
+                    open_chat_window(app, false);
+                }
+                crate::platform::request_attention(app, "chat");
+                crate::platform::emit_to(
+                    app,
+                    "chat",
+                    "chat-attention",
+                    AuthPayload { account, jid },
+                )
             }
             Ui::AuthRequest { account, jid } => {
                 crate::addons::play(app, "auth_request");
@@ -1227,7 +1261,8 @@ pub(crate) fn send_from_plugin(
     let (line, _) = net
         .model()
         .push_line(account, &jid, false, clean, String::new(), now());
-    let open = fresh;
+    // Okno rozmów pokazuje, co wtyczka napisała w imieniu użytkownika.
+    let open = true;
     archive_line(app, account, &jid, Kind::Chat, &line);
     let body = line.body.clone();
     emit(
@@ -1241,6 +1276,36 @@ pub(crate) fn send_from_plugin(
     );
     crate::plugins::message_out(app, account.0, &jid, &body, Some(plugin));
     Ok(())
+}
+
+/// Prośba o uwagę rozmówcy (XEP-0224): tylko rozmowa z kontaktem (nie pokój), gdy opcja jest
+/// włączona, nie częściej niż co [`crate::model::ATTENTION_INTERVAL`]. Zwraca komunikat do rozmowy.
+#[tauri::command]
+pub fn chat_attention(
+    state: State<'_, AppState>,
+    net: State<'_, Net>,
+    account: u32,
+    jid: String,
+) -> Result<ChatLine, String> {
+    if !state.settings().chat.allow_attention {
+        return Err("Proszenie o uwagę jest wyłączone w ustawieniach (Rozmowa).".into());
+    }
+    let account = account_id(&state, account)?;
+    let jid = peer_jid(&jid)?;
+    if jid.contains('/') || net.model().is_room(account, &jid) {
+        return Err("O uwagę można prosić tylko kontakt, nie pokój rozmów.".into());
+    }
+    if !net.model().attention_allowed(account, &jid, false, now()) {
+        return Err(format!(
+            "O uwagę można prosić najwyżej raz na {} s.",
+            crate::model::ATTENTION_INTERVAL
+        ));
+    }
+    net.send(account, Command::SendAttention { to: jid.clone() })?;
+    match net.model().attention_line(account, &jid, false, now()) {
+        Ui::ChatLine { line, .. } => Ok(line),
+        _ => Err("Brak rozmowy".into()),
+    }
 }
 
 #[tauri::command]

@@ -657,3 +657,122 @@ async fn own_resources_see_each_other_and_talk() {
     })
     .await;
 }
+
+#[tokio::test]
+async fn carbons_copy_messages_between_own_connections() {
+    let server = server().await;
+    let (_jan, mut jan_rx) = login(&server, "jan", "tajne").await;
+    wait_for(&mut jan_rx, "Roster", |e| matches!(e, Event::Roster(_))).await;
+    let mut cfg = config(&server, "jan", "tajne");
+    cfg.resource = "Telefon".into();
+    let (phone, mut phone_rx) = spawn(cfg).unwrap();
+    wait_for(&mut phone_rx, "Roster", |e| matches!(e, Event::Roster(_))).await;
+    let (ola, mut ola_rx) = login(&server, "ola", "haslo").await;
+    wait_for(&mut ola_rx, "Roster", |e| matches!(e, Event::Roster(_))).await;
+    // Włączenie kopii idzie zaraz po prośbie o listę – dajmy serwerowi chwilę.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+
+    // Wysłana z telefonu – kopia na komputerze jako wysłana.
+    phone.send(Command::SendMessage {
+        to: "ola@hejka.test".into(),
+        body: "z telefonu".into(),
+    });
+    let ev = wait_for(&mut jan_rx, "MessageSent", |e| {
+        matches!(e, Event::MessageSent { .. })
+    })
+    .await;
+    assert_eq!(
+        ev,
+        Event::MessageSent {
+            to: "ola@hejka.test".into(),
+            body: "z telefonu".into()
+        }
+    );
+    wait_for(
+        &mut ola_rx,
+        "Message",
+        |e| matches!(e, Event::Message { body, .. } if body == "z telefonu"),
+    )
+    .await;
+
+    // Odebrana przez telefon – kopia na komputerze jako przychodząca od Oli.
+    ola.send(Command::SendMessage {
+        to: "jan@hejka.test/Telefon".into(),
+        body: "do telefonu".into(),
+    });
+    let ev = wait_for(&mut jan_rx, "Message (kopia)", |e| {
+        matches!(e, Event::Message { .. })
+    })
+    .await;
+    assert!(
+        matches!(&ev, Event::Message { from, body, .. }
+            if from == "ola@hejka.test" && body == "do telefonu"),
+        "{ev:?}"
+    );
+
+    // Podszyta kopia (od kontaktu, nie od własnego konta) – pomijana w całości.
+    let spoof: Element = "<message xmlns='jabber:client' from='ola@hejka.test/Dom' type='chat'>\
+         <sent xmlns='urn:xmpp:carbons:2'><forwarded xmlns='urn:xmpp:forward:0'>\
+         <message xmlns='jabber:client' from='jan@hejka.test/Inny' to='ewa@hejka.test' type='chat'>\
+         <body>podróbka</body></message></forwarded></sent></message>"
+        .parse()
+        .unwrap();
+    server.inject("jan", spoof);
+    let check: Element = "<message xmlns='jabber:client' from='ola@hejka.test/Dom' type='chat'>\
+         <body>kontrola</body></message>"
+        .parse()
+        .unwrap();
+    server.inject("jan", check);
+    let ev = wait_for(&mut jan_rx, "kontrola", |e| {
+        matches!(e, Event::MessageSent { .. })
+            || matches!(e, Event::Message { body, .. } if body == "podróbka" || body == "kontrola")
+    })
+    .await;
+    assert!(
+        matches!(&ev, Event::Message { body, .. } if body == "kontrola"),
+        "{ev:?}"
+    );
+}
+
+#[tokio::test]
+async fn attention_is_sent_and_received() {
+    let server = server().await;
+    let (_jan, mut jan_rx) = login(&server, "jan", "tajne").await;
+    let (ola, _ola_rx) = login(&server, "ola", "haslo").await;
+    ola.send(Command::SendAttention {
+        to: "jan@hejka.test".into(),
+    });
+    let ev = wait_for(&mut jan_rx, "Attention", |e| {
+        matches!(e, Event::Attention { .. })
+    })
+    .await;
+    assert_eq!(
+        ev,
+        Event::Attention {
+            from: "ola@hejka.test".into()
+        }
+    );
+    // Prośba w nagłówku (`headline`, jak w XEP-0224) – sama prośba, treść nagłówka nie jest wiadomością.
+    let msg: Element = "<message xmlns='jabber:client' from='ola@hejka.test/Dom' type='headline'>\
+         <attention xmlns='urn:xmpp:attention:0'/><body>hej</body></message>"
+        .parse()
+        .unwrap();
+    server.inject("jan", msg);
+    wait_for(&mut jan_rx, "Attention (headline)", |e| {
+        matches!(e, Event::Attention { .. })
+    })
+    .await;
+    let check: Element = "<message xmlns='jabber:client' from='ola@hejka.test/Dom' type='chat'>\
+         <body>kontrola</body></message>"
+        .parse()
+        .unwrap();
+    server.inject("jan", check);
+    let ev = wait_for(&mut jan_rx, "Message", |e| {
+        matches!(e, Event::Message { .. })
+    })
+    .await;
+    assert!(
+        matches!(&ev, Event::Message { body, .. } if body == "kontrola"),
+        "{ev:?}"
+    );
+}

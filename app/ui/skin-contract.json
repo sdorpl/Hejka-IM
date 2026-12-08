@@ -695,6 +695,10 @@
       "kind": "action",
       "description": "Historia rozmów"
     },
+    "attention": {
+      "kind": "action",
+      "description": "Poproś kontakt o uwagę (pasek rozmowy)"
+    },
     "contact-add": {
       "kind": "action",
       "description": "Dodaj do listy kontaktów"

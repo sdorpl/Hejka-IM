@@ -67,6 +67,10 @@ const BUILTIN: &[(&str, &str)] = &[
         include_str!("../../../app/ui/icons/emoticons.svg"),
     ),
     ("eraser", include_str!("../../../app/ui/icons/eraser.svg")),
+    (
+        "attention",
+        include_str!("../../../app/ui/icons/attention.svg"),
+    ),
     ("history", include_str!("../../../app/ui/icons/history.svg")),
     (
         "contact-add",

@@ -22,6 +22,7 @@ więc biorą barwę ze skórki; warstwa tła Duotone (krycie 20%) daje jaśniejs
 | `emoticons` | `smiley` | Emotki (pasek rozmowy) |
 | `eraser` | `eraser` | Gumka – wyczyść okno rozmowy |
 | `history` | `clock-counter-clockwise` | Historia rozmów |
+| `attention` | `bell-ringing` | Poproś kontakt o uwagę (XEP-0224) |
 | `contact-add` | `user-plus` | Dodaj do listy kontaktów |
 | `rooms` | `users-three` | Pokoje rozmów, widok „Czaty” |
 | `tab-list` | `tabs` | Lista zakładek okna rozmów |
