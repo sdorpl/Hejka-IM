@@ -73,6 +73,9 @@ Licencja: **GPL-3.0** (`LICENSE`). Język pracy z użytkownikiem, dokumentacji, 
   (`hejka-xmpp` `testserver`), nie na prawdziwym koncie.
 - **Zobacz wynik:** przy pracy nad oknem zrzut ekranu (`tools/screenshots.sh`, PNG w `target/screenshots/`) obejrzany
   przed commitem.
+- **Zrzutami testujemy tylko to, co właśnie wprowadziliśmy** – zmienione okno albo funkcję (jej scenariusz
+  w `tools/screenshots.sh`), nie całą aplikację przy każdej zmianie. Pełny przebieg – tylko na prośbę użytkownika
+  albo przy zmianie wspólnej dla wielu okien (ramka, skórki, `common.js`, `main.css`).
 
 ### Dokumentacja
 
@@ -146,7 +149,8 @@ tools/sync-agents.sh --check                 # AGENTS.md = wyciąg z CLAUDE.md
 ```
 
 Przy zmianie okna (`app/ui/`, komendy Tauri, kompozycje, skórki) także test w oknie: `tools/screenshots.sh`
-(Xvfb + XTest `tools/xtest.py`, zrzuty w `target/screenshots/`) albo całość `tools/build-linux.sh`.
+(Xvfb + XTest `tools/xtest.py`, zrzuty w `target/screenshots/`) – tylko scenariusz zmienionego okna albo funkcji
+(zob. „Zrzutami testujemy tylko to, co właśnie wprowadziliśmy”); całość `tools/build-linux.sh` – przed wydaniem.
 
 ## Commity
 

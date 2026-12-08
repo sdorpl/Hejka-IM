@@ -53,6 +53,9 @@ Licencja: **GPL-3.0** (`LICENSE`). Język pracy z użytkownikiem, dokumentacji, 
   (`hejka-xmpp` `testserver`), nie na prawdziwym koncie.
 - **Zobacz wynik:** przy pracy nad oknem zrzut ekranu (`tools/screenshots.sh`, PNG w `target/screenshots/`) obejrzany
   przed commitem.
+- **Zrzutami testujemy tylko to, co właśnie wprowadziliśmy** – zmienione okno albo funkcję (jej scenariusz
+  w `tools/screenshots.sh`), nie całą aplikację przy każdej zmianie. Pełny przebieg – tylko na prośbę użytkownika
+  albo przy zmianie wspólnej dla wielu okien (ramka, skórki, `common.js`, `main.css`).
 
 ### Dokumentacja
 
