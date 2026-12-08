@@ -125,6 +125,7 @@ async fn login_roster_presence_and_messages() {
     jan.send(Command::SendMessage {
         to: "ola@hejka.test".into(),
         body: "Hejka!".into(),
+        id: None,
     });
     let ev = wait_for(&mut ola_rx, "wiadomość", |e| {
         matches!(e, Event::Message { .. })
@@ -217,6 +218,7 @@ async fn commands_are_validated() {
     jan.send(Command::SendMessage {
         to: "nie jid@@".into(),
         body: "x".into(),
+        id: None,
     });
     assert_eq!(
         wait_for(&mut rx, "Error", |e| matches!(e, Event::Error(_))).await,
@@ -225,6 +227,7 @@ async fn commands_are_validated() {
     jan.send(Command::SendMessage {
         to: "ola@hejka.test".into(),
         body: " \n ".into(),
+        id: None,
     });
     assert_eq!(
         wait_for(&mut rx, "Error", |e| matches!(e, Event::Error(_))).await,
@@ -233,6 +236,7 @@ async fn commands_are_validated() {
     jan.send(Command::SendMessage {
         to: "ola@hejka.test".into(),
         body: "x".repeat(MAX_MESSAGE + 1),
+        id: None,
     });
     assert_eq!(
         wait_for(&mut rx, "Error", |e| matches!(e, Event::Error(_))).await,
@@ -383,6 +387,7 @@ async fn contacts_authorization_and_chat_states() {
     jan.send(Command::SendMessage {
         to: "ewa@hejka.test".into(),
         body: "Cześć".into(),
+        id: None,
     });
     let ev = wait_for(&mut ewa_rx, "ChatState active", |e| {
         matches!(e, Event::ChatState { .. })
@@ -446,6 +451,7 @@ async fn console_shows_stanzas_and_sends_raw() {
     jan.send(Command::SendMessage {
         to: "ola@hejka.test".into(),
         body: "przez konsolę".into(),
+        id: None,
     });
     let Event::Xml { xml, .. } = wait_for(
         &mut jan_rx,
@@ -477,6 +483,7 @@ async fn console_shows_stanzas_and_sends_raw() {
     jan.send(Command::SendMessage {
         to: "ola@hejka.test".into(),
         body: "bez konsoli".into(),
+        id: None,
     });
     wait_for(
         &mut ola_rx,
@@ -560,6 +567,7 @@ async fn blocklist_blocks_and_pushes_changes() {
     ola.send(Command::SendMessage {
         to: "jan@hejka.test".into(),
         body: "zablokowana".into(),
+        id: None,
     });
     jan.send(Command::SetBlocked {
         jids: vec!["ola@hejka.test".into()],
@@ -574,6 +582,7 @@ async fn blocklist_blocks_and_pushes_changes() {
     ola.send(Command::SendMessage {
         to: "jan@hejka.test".into(),
         body: "po odblokowaniu".into(),
+        id: None,
     });
     let Event::Message { body, .. } = wait_for(&mut jan_rx, "wiadomość", |e| {
         matches!(e, Event::Message { .. })
@@ -641,6 +650,7 @@ async fn own_resources_see_each_other_and_talk() {
     phone.send(Command::SendMessage {
         to: "jan@hejka.test/Test".into(),
         body: "z telefonu".into(),
+        id: None,
     });
     let ev = wait_for(&mut jan_rx, "Message", |e| {
         matches!(e, Event::Message { .. })
@@ -677,6 +687,7 @@ async fn carbons_copy_messages_between_own_connections() {
     phone.send(Command::SendMessage {
         to: "ola@hejka.test".into(),
         body: "z telefonu".into(),
+        id: None,
     });
     let ev = wait_for(&mut jan_rx, "MessageSent", |e| {
         matches!(e, Event::MessageSent { .. })
@@ -700,6 +711,7 @@ async fn carbons_copy_messages_between_own_connections() {
     ola.send(Command::SendMessage {
         to: "jan@hejka.test/Telefon".into(),
         body: "do telefonu".into(),
+        id: None,
     });
     let ev = wait_for(&mut jan_rx, "Message (kopia)", |e| {
         matches!(e, Event::Message { .. })
@@ -828,4 +840,68 @@ async fn delayed_messages_keep_sent_time_and_entity_time_is_answered() {
     assert_eq!(jid, "ola@hejka.test/Test");
     assert!((utc - chrono::Utc::now().timestamp()).abs() < 60);
     assert!(offset.abs() <= 14 * 3600);
+}
+
+#[tokio::test]
+async fn delivery_receipts_only_for_contacts() {
+    let server = server().await;
+    let (jan, mut jan_rx) = login(&server, "jan", "tajne").await;
+    wait_for(&mut jan_rx, "Roster", |e| matches!(e, Event::Roster(_))).await;
+    let (_ola, mut ola_rx) = login(&server, "ola", "haslo").await;
+    wait_for(&mut ola_rx, "Roster", |e| matches!(e, Event::Roster(_))).await;
+
+    // Wiadomość z prośbą o potwierdzenie – Ola (kontakt) potwierdza.
+    jan.send(Command::SendMessage {
+        to: "ola@hejka.test".into(),
+        body: "potwierdź".into(),
+        id: Some("m-1".into()),
+    });
+    let ev = wait_for(&mut jan_rx, "Delivered", |e| {
+        matches!(e, Event::Delivered { .. })
+    })
+    .await;
+    assert_eq!(
+        ev,
+        Event::Delivered {
+            from: "ola@hejka.test".into(),
+            id: "m-1".into()
+        }
+    );
+
+    // Obcy prosi o potwierdzenie – bez odpowiedzi (potwierdzenie zdradza obecność).
+    jan.send(Command::SetConsole(true));
+    let ask = |from: &str, id: &str| -> Element {
+        format!(
+            "<message xmlns='jabber:client' from='{from}' id='{id}' type='chat'><body>?</body>\
+             <request xmlns='urn:xmpp:receipts'/></message>"
+        )
+        .parse()
+        .unwrap()
+    };
+    server.inject("jan", ask("obcy@obcy.test/X", "r-obcy"));
+    server.inject("jan", ask("ola@hejka.test/Dom", "r-ola"));
+    let ev = wait_for(
+        &mut jan_rx,
+        "potwierdzenie wysłane",
+        |e| matches!(e, Event::Xml { incoming: false, xml } if xml.contains("urn:xmpp:receipts")),
+    )
+    .await;
+    let Event::Xml { xml, .. } = ev else {
+        unreachable!()
+    };
+    assert!(xml.contains("r-ola") && !xml.contains("r-obcy"), "{xml}");
+
+    // Nieprawidłowy identyfikator od aplikacji – wiadomość idzie bez prośby.
+    jan.send(Command::SendMessage {
+        to: "ola@hejka.test".into(),
+        body: "bez".into(),
+        id: Some("zły id!".into()),
+    });
+    let ev = wait_for(
+        &mut jan_rx,
+        "wysłana bez prośby",
+        |e| matches!(e, Event::Xml { incoming: false, xml } if xml.contains("bez")),
+    )
+    .await;
+    assert!(matches!(ev, Event::Xml { ref xml, .. } if !xml.contains("urn:xmpp:receipts")));
 }

@@ -379,6 +379,12 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
                     Ok(())
                 }
             }
+            Ui::Delivered { account, jid, line } => crate::platform::emit_to(
+                app,
+                "chat",
+                "chat-delivered",
+                DeliveredPayload { account, jid, line },
+            ),
             Ui::Attention { account, jid } => {
                 crate::addons::play(app, "attention");
                 let name = app
@@ -470,6 +476,13 @@ struct XmlPayload {
     incoming: bool,
     xml: String,
     time: i64,
+}
+
+#[derive(Clone, Serialize)]
+struct DeliveredPayload {
+    account: u32,
+    jid: String,
+    line: u64,
 }
 
 #[derive(Clone, Serialize)]
@@ -1038,6 +1051,7 @@ pub fn group_message(
                 Command::SendMessage {
                     to: jid.clone(),
                     body: body.clone(),
+                    id: None,
                 },
             )
             .is_ok()
@@ -1051,6 +1065,7 @@ pub fn group_message(
                     resource: String::new(),
                     history: false,
                     system: false,
+                    ..Default::default()
                 };
                 archive_line(&app, account, &jid, Kind::Chat, &line);
             }
@@ -1202,16 +1217,19 @@ pub fn chat_send(
         crate::addons::play(&app, "room_out");
         return Ok(None);
     }
+    let stanza = net.model().new_stanza_id();
     net.send(
         account,
         Command::SendMessage {
             to: jid.clone(),
             body: clean.clone(),
+            id: Some(stanza.clone()),
         },
     )?;
     let (line, _) = net
         .model()
         .push_line(account, &jid, false, clean, String::new(), now());
+    net.model().set_stanza(account, &jid, line.id, stanza);
     archive_line(&app, account, &jid, Kind::Chat, &line);
     crate::addons::play(&app, "message_out");
     crate::plugins::message_out(&app, account.0, &jid, &line.body, None);
@@ -1242,11 +1260,13 @@ pub(crate) fn send_from_plugin(
     if net.model().is_room(account, &jid) || jid.contains('/') {
         return Err("Wtyczka nie może pisać w pokojach rozmów".into());
     }
+    let stanza = net.model().new_stanza_id();
     net.send(
         account,
         Command::SendMessage {
             to: jid.clone(),
             body: clean.clone(),
+            id: Some(stanza.clone()),
         },
     )?;
     let fresh = !net
@@ -1261,6 +1281,7 @@ pub(crate) fn send_from_plugin(
     let (line, _) = net
         .model()
         .push_line(account, &jid, false, clean, String::new(), now());
+    net.model().set_stanza(account, &jid, line.id, stanza);
     // Okno rozmów pokazuje, co wtyczka napisała w imieniu użytkownika.
     let open = true;
     archive_line(app, account, &jid, Kind::Chat, &line);

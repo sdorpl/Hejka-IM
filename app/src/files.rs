@@ -454,6 +454,7 @@ fn send_link(app: &AppHandle, t: &Transfer, url: &str) {
         Some(Delivery::Url) => Command::SendMessage {
             to: t.jid.clone(),
             body: url.to_owned(),
+            id: None,
         },
         _ => Command::SendAttachment {
             to: t.jid.clone(),

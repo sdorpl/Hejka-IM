@@ -286,7 +286,7 @@ impl Session {
                 "set-status",
                 json!({ "status": availability, "description": status }),
             ),
-            Command::SendMessage { to, body } => {
+            Command::SendMessage { to, body, .. } => {
                 let Some(id) = self.local(&to) else {
                     return self.emit(Event::Error(format!("Nieprawidłowy adres: {to}")));
                 };

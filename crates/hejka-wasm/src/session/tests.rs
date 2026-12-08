@@ -120,6 +120,7 @@ async fn gg_session_end_to_end() {
     handle.send(Command::SendMessage {
         to: "777@gg".into(),
         body: "Hej <3".into(),
+        id: None,
     });
     let typing = until(&mut rx, |e| matches!(e, Event::ChatState { .. })).await;
     assert!(
@@ -143,6 +144,7 @@ async fn gg_session_end_to_end() {
     handle.send(Command::SendMessage {
         to: "ktos@example.org".into(),
         body: "x".into(),
+        id: None,
     });
     assert!(matches!(
         until(&mut rx, |e| matches!(e, Event::Error(_))).await,

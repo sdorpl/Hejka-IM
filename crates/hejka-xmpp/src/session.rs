@@ -1,7 +1,7 @@
 //! Pętla sesji: polecenia aplikacji, stanzy z serwera i wyniki prób połączenia.
 //! Każda stanza z sieci jest sprawdzana tutaj, zanim trafi do aplikacji jako [`Event`].
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use futures::StreamExt;
 use hejka_core::contact::{self, Availability, ChatState, Contact, Subscription};
@@ -17,6 +17,7 @@ use tokio_xmpp::parsers::iq::Iq;
 use tokio_xmpp::parsers::message::{Lang, Message, MessageType};
 use tokio_xmpp::parsers::ns;
 use tokio_xmpp::parsers::presence::{Presence, Priority, Show, Type as PresenceType};
+use tokio_xmpp::parsers::receipts::{Received as ReceiptReceived, Request as ReceiptRequest};
 use tokio_xmpp::parsers::roster::Group;
 use tokio_xmpp::parsers::roster::{Ask, Item, Roster, Subscription as XSubscription};
 use tokio_xmpp::parsers::stanza_error::{DefinedCondition, ErrorType, StanzaError};
@@ -99,6 +100,9 @@ struct Session {
     presence_sent: std::sync::atomic::AtomicBool,
     /// Szczeliny `http` (bez TLS) – tylko z serwerem testowym na adresie lokalnym.
     allow_local_http: bool,
+    /// Kontakty, które widzą naszą obecność (subskrypcja „from” albo „both”) – tylko im
+    /// potwierdzamy doręczenie (XEP-0184 §8: potwierdzenie zdradza obecność).
+    subscribers: HashSet<BareJid>,
     ev: mpsc::UnboundedSender<Event>,
 }
 
@@ -137,6 +141,7 @@ pub(crate) async fn run(
         ),
         presence_sent: std::sync::atomic::AtomicBool::new(false),
         allow_local_http: cfg.security == crate::Security::PlainLocal,
+        subscribers: HashSet::new(),
         ev,
     };
 
@@ -191,7 +196,9 @@ pub(crate) async fn run(
                         s.room_presence().await;
                     }
                 }
-                Some(Command::SendMessage { to, body }) => s.send_message(&to, &body).await,
+                Some(Command::SendMessage { to, body, id }) => {
+                    s.send_message(&to, &body, id).await
+                }
                 Some(Command::SendChatState { to, state }) => s.send_chat_state(&to, state).await,
                 Some(Command::SendAttention { to }) => s.send_attention(&to).await,
                 Some(Command::AddContact { jid, name, groups }) => {
@@ -389,7 +396,7 @@ impl Session {
         self.send(p).await;
     }
 
-    async fn send_message(&self, to: &str, body: &str) {
+    async fn send_message(&self, to: &str, body: &str, id: Option<String>) {
         let Ok(to) = to.trim().parse::<Jid>() else {
             return self.emit(Event::Error("Nieprawidłowy adres odbiorcy".into()));
         };
@@ -405,9 +412,13 @@ impl Session {
                 "Brak połączenia – wiadomość nie została wysłana".into(),
             ));
         }
-        let msg = Message::chat(to)
+        let mut msg = Message::chat(to)
             .with_body(Lang(String::new()), body)
             .with_payload(XChatState::Active);
+        if let Some(id) = id.filter(|i| crate::valid_message_id(i)) {
+            msg.id = Some(tokio_xmpp::parsers::message::Id(id));
+            msg.payloads.push(ReceiptRequest.into());
+        }
         self.send(msg).await;
     }
 
@@ -529,7 +540,7 @@ impl Session {
         match stanza {
             Stanza::Iq(iq) => self.handle_iq(iq).await,
             Stanza::Presence(p) => self.handle_presence(p),
-            Stanza::Message(m) => self.handle_message(m),
+            Stanza::Message(m) => self.handle_message(m).await,
         }
     }
 
@@ -568,7 +579,15 @@ impl Session {
                 Some(Pending::Roster) => {
                     let list = match payload.map(Roster::try_from) {
                         None => Ok(Vec::new()),
-                        Some(Ok(roster)) => Ok(contacts_of(roster.items)),
+                        Some(Ok(roster)) => {
+                            self.subscribers = roster
+                                .items
+                                .iter()
+                                .filter(|i| sees_presence(&i.subscription))
+                                .map(|i| i.jid.clone())
+                                .collect();
+                            Ok(contacts_of(roster.items))
+                        }
                         Some(Err(_)) => Err(()),
                     };
                     match list {
@@ -701,8 +720,13 @@ impl Session {
         }
     }
 
-    fn apply_roster_push(&self, items: Vec<Item>) {
+    fn apply_roster_push(&mut self, items: Vec<Item>) {
         for item in items {
+            if sees_presence(&item.subscription) {
+                self.subscribers.insert(item.jid.clone());
+            } else {
+                self.subscribers.remove(&item.jid);
+            }
             let jid = item.jid.to_string();
             if item.subscription == XSubscription::Remove {
                 self.emit(Event::RosterChanged { jid, contact: None });
@@ -805,7 +829,7 @@ impl Session {
         });
     }
 
-    fn handle_message(&mut self, m: Message) {
+    async fn handle_message(&mut self, m: Message) {
         if let Some((sent, inner)) = self.carbon_of(&m) {
             return self.carbon_in(sent, inner);
         }
@@ -825,6 +849,20 @@ impl Session {
         }
         if m.type_ == MessageType::Headline {
             return; // nagłówki (np. ogłoszenia serwera) – później
+        }
+        if let Some(r) = m
+            .payloads
+            .iter()
+            .find_map(|p| ReceiptReceived::try_from(p.clone()).ok())
+            .filter(|r| crate::valid_message_id(&r.id))
+        {
+            self.emit(Event::Delivered {
+                from: peer.clone(),
+                id: r.id,
+            });
+        }
+        if let Some(reply) = self.receipt_for(&m, &from) {
+            self.send(reply).await;
         }
         let resource = from
             .resource()
@@ -860,6 +898,25 @@ impl Session {
             truncated,
             sent: sent_time(&m),
         });
+    }
+
+    /// Potwierdzenie doręczenia (XEP-0184), gdy nadawca o nie prosi: tylko wiadomości z treścią,
+    /// od kontaktów widzących naszą obecność albo od innych połączeń własnego konta.
+    fn receipt_for(&self, m: &Message, from: &Jid) -> Option<Message> {
+        let id = m.id.as_ref()?.0.clone();
+        let asked = m.payloads.iter().any(|p| p.is("request", ns::RECEIPTS));
+        let bare = from.to_bare();
+        if !asked
+            || m.bodies.is_empty()
+            || !(bare == self.me || self.subscribers.contains(&bare))
+            || id.len() > 256
+        {
+            return None;
+        }
+        Some(
+            Message::new_with_type(MessageType::Chat, Some(from.clone()))
+                .with_payload(ReceiptReceived { id }),
+        )
     }
 
     /// Adres rozmowy dla rozmówcy `jid`: wiadomość prywatna z pokoju – „pokój/pseudonim”, inne
@@ -962,6 +1019,11 @@ fn message_body(m: &Message) -> Option<(String, bool)> {
     let (_, body) = m.get_best_body(vec!["pl", ""])?;
     let (body, truncated) = contact::clean_message(body);
     (!body.trim().is_empty()).then_some((body, truncated))
+}
+
+/// Subskrypcja, przy której kontakt widzi naszą obecność.
+fn sees_presence(s: &XSubscription) -> bool {
+    matches!(s, XSubscription::From | XSubscription::Both)
 }
 
 fn show_of(a: Availability) -> Option<Show> {

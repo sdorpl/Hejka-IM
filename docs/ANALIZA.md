@@ -41,6 +41,9 @@ decyzje własne, okno po oknie. Stan funkcji – `docs/PLAN.md`.
 - Rozmowa przechowuje w pamięci ostatnie 500 wierszy, otwartych rozmów jest najwyżej 64 (ponad limit zamykana
   jest najstarsza bez nieprzeczytanych). Archiwum – etap 2.
 - Pasek narzędzi na razie: Gumka (czyści okno). Pozostałe przyciski wzoru przychodzą z funkcjami (etapy 2–6).
+- Potwierdzenia doręczenia (XEP-0184; 2026-12-08): wysłana wiadomość z potwierdzeniem dostaje znacznik „✓” przy
+  czasie (klasa `.delivered`, skórka może go zmienić). Potwierdzamy tylko kontaktom, które i tak widzą naszą
+  obecność; wiadomość od obcego zostaje bez potwierdzenia.
 - Wiadomości doręczone z opóźnieniem (XEP-0203; 2026-12-08) mają w rozmowie czas wysłania, nie odbioru –
   jak wiadomości z historii pokoju. Czas spoza rozsądnego zakresu (przyszłość, ponad rok wstecz) zastępuje
   czas odbioru.

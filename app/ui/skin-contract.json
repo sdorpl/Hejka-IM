@@ -272,6 +272,7 @@
     ".out": "wiadomość wychodząca",
     ".system": "komunikat programu albo pokoju",
     ".history": "wiadomość z historii",
+    ".delivered": "wiadomość wysłana, której doręczenie potwierdził rozmówca (XEP-0184)",
     ".next": "kolejna wiadomość tej samej osoby (do 5 minut)",
     ".mobile": "ekran dotykowy (na <html>)",
     "[data-status]": "stan: available, chatty, away, extended_away, busy, unavailable, connecting",
@@ -513,7 +514,7 @@
     },
     "message-out": {
       "window": "chat",
-      "description": "wiadomość wychodząca (wzór: Message/out.htm); program dokłada klasy msg, out, history, found",
+      "description": "wiadomość wychodząca (wzór: Message/out.htm); program dokłada klasy msg, out, history, found, delivered",
       "markers": {
         "name": "nadawca (nazwa kontaktu, „Ja”)",
         "jid": "identyfikator nadawcy",

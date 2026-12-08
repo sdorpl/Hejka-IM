@@ -115,7 +115,7 @@ function lineNode(c, line, prev) {
       // Awatar nadawcy (tylko skórki z miejscem „avatar” w szablonie); w pokoju – bez awatara.
       avatar: Hejka.avatarNode(room ? "" : line.incoming ? c.jid : view.ownJids[c.account] || "", "avatar msg-avatar"),
     },
-    cls: `msg ${dir}${line.history ? " history" : ""}${next ? " next" : ""}`,
+    cls: `msg ${dir}${line.history ? " history" : ""}${next ? " next" : ""}${line.delivered ? " delivered" : ""}`,
   });
 }
 
@@ -574,6 +574,15 @@ listen("chat-line", async ({ account, jid, line }) => {
     renderTabs();
     renderStatus();
   }
+});
+
+// Rozmówca potwierdził doręczenie wysłanej wiadomości (XEP-0184) – klasa „delivered” wiersza.
+listen("chat-delivered", ({ account, jid, line }) => {
+  const c = view.chats.find((x) => x.account === account && x.jid === jid);
+  const l = c && c.lines.find((x) => x.id === line);
+  if (!l) return;
+  l.delivered = true;
+  if (key(c) === view.active) renderMessages();
 });
 
 listen("chat-state", ({ account, jid, state }) => {

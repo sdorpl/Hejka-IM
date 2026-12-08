@@ -214,6 +214,7 @@ async fn create_configure_talk_and_destroy() {
     ola.send(Command::SendMessage {
         to: format!("{ROOM}/Jan"),
         body: "psst".into(),
+        id: None,
     });
     wait_for(&mut jan_rx, "prywatna", |e| {
         matches!(e, Event::Message { from, body, .. } if *from == format!("{ROOM}/Ola") && body == "psst")

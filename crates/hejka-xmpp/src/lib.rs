@@ -141,8 +141,15 @@ pub enum Command {
         availability: Availability,
         status: String,
     },
-    /// Wiadomość do kontaktu (adres bez zasobu albo pełny), ze stanem rozmowy „aktywny”.
-    SendMessage { to: String, body: String },
+    /// Wiadomość do kontaktu (adres bez zasobu albo pełny), ze stanem rozmowy „aktywny”. `id` –
+    /// identyfikator strofy nadany przez aplikację; z nim wiadomość prosi o potwierdzenie doręczenia
+    /// (XEP-0184), które wraca jako [`Event::Delivered`]. Identyfikator spoza [`valid_message_id`]
+    /// jest pomijany.
+    SendMessage {
+        to: String,
+        body: String,
+        id: Option<String>,
+    },
     /// Stan pisania dla rozmówcy (XEP-0085).
     SendChatState { to: String, state: ChatState },
     /// Prośba o uwagę rozmówcy (XEP-0224; jak wzór – wiadomość `chat` bez treści).
@@ -348,6 +355,8 @@ pub enum Event {
     MessageSent { to: String, body: String },
     /// Rozmówca prosi o uwagę (XEP-0224).
     Attention { from: String },
+    /// Rozmówca potwierdził doręczenie wiadomości o identyfikatorze `id` (XEP-0184).
+    Delivered { from: String, id: String },
     /// Rozmówca pisze, przerwał pisanie, zamknął rozmowę…
     ChatState {
         from: String,
@@ -554,8 +563,24 @@ pub fn spawn(cfg: Config) -> Result<(Handle, mpsc::UnboundedReceiver<Event>), Co
     Ok((Handle { tx: cmd_tx }, ev_rx))
 }
 
+/// Identyfikator wiadomości nadawany przez aplikację: 1–64 znaki `A-Z a-z 0-9 - _ .`.
+pub fn valid_message_id(id: &str) -> bool {
+    (1..=64).contains(&id.len())
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn message_ids_are_checked() {
+        assert!(super::valid_message_id("hk1a2b-3.x_y"));
+        for bad in ["", "zły id", "a<b", &"x".repeat(65)] {
+            assert!(!super::valid_message_id(bad), "{bad}");
+        }
+    }
+
     use super::*;
 
     fn cfg(server: Server, security: Security) -> Config {

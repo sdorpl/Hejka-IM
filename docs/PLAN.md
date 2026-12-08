@@ -845,8 +845,12 @@ zablokowanych (0191 zamiast list prywatności), TLS bezpośrednio (0368), weryfi
   powrocie do sieci) dostaje w rozmowie i archiwum czas wysłania z `delay`, także kopia z innego połączenia.
   Znacznik z przyszłości (ponad 5 min) albo sprzed roku jest pomijany – zostaje czas odbioru; czas wysłania nie
   bywa późniejszy niż odbiór.
-- ☐ **Potwierdzenia doręczenia (XEP-0184):** prośba przy wysyłaniu do zasobu, który je obsługuje, odpowiedź na
-  prośbę (z wyjątkiem kontaktów spoza listy – do ustalenia według AQQ), znacznik doręczenia w oknie rozmowy.
+- ✅ **Potwierdzenia doręczenia (XEP-0184; 2026-12-08):** wiadomość z okna rozmowy i od wtyczki ma identyfikator
+  nadany przez aplikację i prośbę `<request/>` (jak wzór); potwierdzenie `<received/>` oznacza wiersz klasą
+  `.delivered` (wbudowany wygląd: „✓” przy czasie; wzór – znacznik doręczenia `SysDeliveryImg`). Program
+  potwierdza tylko kontaktom widzącym naszą obecność (subskrypcja „from”/„both”) i własnym połączeniom –
+  potwierdzenie zdradza obecność (XEP-0184 §8); obcy i pokoje – bez odpowiedzi. Rozszerzenie AQQ
+  `urn:xmpp:receipts:erase` ✖ – własne, działało tylko między klientami AQQ.
 - ☐ **Komendy Ad-Hoc (XEP-0050, okno wzorowane na `frmAdHoc`, 703×347):** lista komend usługi albo kontaktu,
   formularz XEP-0004 krok po kroku, Wykonaj/Dalej/Wstecz/Anuluj; wejście z przeglądarki usług i menu kontaktu.
   Potrzebne także do administrowania serwerem i do bramek (np. Slidge).

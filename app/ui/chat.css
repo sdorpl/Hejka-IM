@@ -47,6 +47,8 @@ body.chat-window { display: flex; flex-direction: column; }
 .msg-who { font-weight: bold; color: var(--hk-accent); }
 .msg.out .msg-who { color: var(--hk-link); }
 .msg-time { color: var(--hk-dim); font-size: 11px; }
+/* Wiadomość doręczona (XEP-0184; wzór: znacznik doręczenia przy wiadomości wysłanej). */
+.msg.out.delivered .msg-time::after { content: " ✓"; }
 .msg-body { white-space: pre-wrap; overflow-wrap: anywhere; }
 .msg.history { opacity: 0.6; }
 .msg-info { color: var(--hk-dim); font-style: italic; margin: 0 0 6px; }

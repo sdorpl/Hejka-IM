@@ -119,6 +119,7 @@ async fn two_accounts_roster_presence_and_chat() {
     ola.send(Command::SendMessage {
         to: "jan@hejka.test".into(),
         body: "Cześć <b>".into(),
+        id: None,
     });
     pump_until(&mut model, &mut rx, &mut ui, "wiadomość od Oli", |m| {
         m.chats

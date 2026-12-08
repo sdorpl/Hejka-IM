@@ -48,7 +48,7 @@ pub enum ConnState {
 }
 
 /// Jeden wiersz rozmowy.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct ChatLine {
     pub id: u64,
     /// Czas w sekundach od 1970 (UTC); okno pokazuje czas lokalny.
@@ -62,6 +62,12 @@ pub struct ChatLine {
     /// Komunikat programu w rozmowie (temat, wyjście z pokoju…), nie wiadomość.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub system: bool,
+    /// Identyfikator wysłanej strofy – do potwierdzenia doręczenia (XEP-0184).
+    #[serde(skip)]
+    pub stanza: Option<String>,
+    /// Rozmówca potwierdził doręczenie (klasa `.delivered` wiersza).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub delivered: bool,
 }
 
 /// Stan pokoju rozmów (zakładka pokoju w oknie rozmów).
@@ -118,6 +124,12 @@ pub enum Ui {
         account: u32,
         jid: String,
         state: ChatState,
+    },
+    /// Rozmówca potwierdził doręczenie wiersza `line` (XEP-0184).
+    Delivered {
+        account: u32,
+        jid: String,
+        line: u64,
     },
     /// Rozmówca prosi o uwagę (dźwięk, dymek, trzęsienie okna rozmów).
     Attention {
@@ -206,6 +218,9 @@ pub struct Model {
     pub blocked: BTreeMap<AccountId, BTreeSet<String>>,
     /// Czas ostatniej prośby o uwagę (przyjętej albo wysłanej) z rozmówcą – limit częstotliwości.
     attention_at: BTreeMap<(AccountId, String, bool), i64>,
+    /// Identyfikatory wysyłanych wiadomości: przedrostek tego uruchomienia i licznik.
+    stanza_prefix: String,
+    stanza_seq: u64,
     next_line: u64,
 }
 
@@ -272,6 +287,7 @@ impl Model {
                 resource: String::new(),
                 history: false,
                 system: true,
+                ..Default::default()
             },
         );
         Some(Ui::ChatLine {
@@ -332,6 +348,7 @@ impl Model {
                 resource: String::new(),
                 history: false,
                 system: true,
+                ..Default::default()
             },
         );
         Ui::ChatLine {
@@ -339,6 +356,28 @@ impl Model {
             jid: jid.to_owned(),
             line,
             open: incoming && !was_open,
+        }
+    }
+
+    /// Nowy identyfikator wysyłanej wiadomości (do potwierdzenia doręczenia, XEP-0184).
+    pub fn new_stanza_id(&mut self) -> String {
+        if self.stanza_prefix.is_empty() {
+            let nanos = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or_default();
+            self.stanza_prefix = format!("hk{:x}", nanos & 0xffff_ffff_ffff);
+        }
+        self.stanza_seq += 1;
+        format!("{}-{}", self.stanza_prefix, self.stanza_seq)
+    }
+
+    /// Zapamiętuje identyfikator strofy wysłanego wiersza `line`.
+    pub fn set_stanza(&mut self, account: AccountId, jid: &str, line: u64, stanza: String) {
+        if let Some(i) = self.chat_index(account, jid)
+            && let Some(l) = self.chats[i].lines.iter_mut().rev().find(|l| l.id == line)
+        {
+            l.stanza = Some(stanza);
         }
     }
 
@@ -378,6 +417,7 @@ impl Model {
             resource,
             history: false,
             system: false,
+            ..Default::default()
         };
         let chat = &mut self.chats[i];
         if chat.lines.len() >= MAX_LINES {
@@ -410,6 +450,7 @@ impl Model {
                 resource: String::new(),
                 history: true,
                 system: false,
+                ..Default::default()
             };
             self.chats[i].lines.push_back(line);
         }
@@ -621,6 +662,24 @@ impl Model {
                     open: false,
                 });
             }
+            Event::Delivered { from, id } => {
+                // Potwierdzenie tylko dla naszej, wysłanej i jeszcze niepotwierdzonej wiadomości.
+                if let Some(i) = self.chat_index(account, &from)
+                    && let Some(l) = self.chats[i]
+                        .lines
+                        .iter_mut()
+                        .rev()
+                        .find(|l| !l.incoming && l.stanza.as_deref() == Some(id.as_str()))
+                    && !l.delivered
+                {
+                    l.delivered = true;
+                    ui.push(Ui::Delivered {
+                        account: account.0,
+                        jid: from,
+                        line: l.id,
+                    });
+                }
+            }
             Event::Attention { from } => {
                 // Tylko od kontaktów z listy (nie od obcych i nie z pokojów) i nie częściej niż
                 // co ATTENTION_INTERVAL – prośba trzęsie oknem i gra dźwięk.
@@ -796,6 +855,7 @@ impl Model {
                         resource: nick,
                         history: time.is_some(),
                         system: false,
+                        ..Default::default()
                     },
                 );
                 if !own && time.is_none() {
@@ -1153,6 +1213,35 @@ mod tests {
             6,
         );
         assert!(ui.is_empty());
+    }
+
+    #[test]
+    fn delivery_marks_only_own_sent_lines() {
+        let mut m = Model::default();
+        let (line, _) = m.push_line(A, "ola@x", false, "hej".into(), String::new(), 1);
+        let id = m.new_stanza_id();
+        assert_ne!(id, m.new_stanza_id());
+        assert!(hejka_xmpp::valid_message_id(&id));
+        m.set_stanza(A, "ola@x", line.id, id.clone());
+        let delivered = |from: &str, id: &str| Event::Delivered {
+            from: from.into(),
+            id: id.into(),
+        };
+        // Nieznany identyfikator albo inny rozmówca – nic.
+        assert!(m.apply(A, delivered("ola@x", "inny"), 2).is_empty());
+        assert!(m.apply(A, delivered("obcy@x", &id), 2).is_empty());
+        let ui = m.apply(A, delivered("ola@x", &id), 2);
+        assert_eq!(
+            ui,
+            [Ui::Delivered {
+                account: A.0,
+                jid: "ola@x".into(),
+                line: line.id
+            }]
+        );
+        assert!(m.chats[0].lines[0].delivered);
+        // Drugie potwierdzenie – bez zmian.
+        assert!(m.apply(A, delivered("ola@x", &id), 3).is_empty());
     }
 
     #[test]

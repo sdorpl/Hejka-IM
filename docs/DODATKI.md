@@ -321,7 +321,7 @@ usunięcie oznacza nową wersję, a stara nazwa działa jeszcze co najmniej prze
 rozwinięte), `.picked` (pozycja wybrana w liście), `.checked` (pozycja menu zaznaczona), `.unread` (zakładka z
 nieprzeczytanymi), `.some` („Zasoby” na karcie konta, gdy są inne połączenia (odnośnik)), `.vip` (kontakt ważny),
 `.placeholder` (napis zastępczy (np. „Wpisz opis…”)), `.in` (wiadomość przychodząca), `.out` (wiadomość wychodząca),
-`.system` (komunikat programu albo pokoju), `.history` (wiadomość z historii), `.next` (kolejna wiadomość tej samej
+`.system` (komunikat programu albo pokoju), `.history` (wiadomość z historii), `.delivered` (wysłana i potwierdzona przez rozmówcę), `.next` (kolejna wiadomość tej samej
 osoby (do 5 minut)), `.mobile` (ekran dotykowy (na <html>)), `[data-status]` (stan: available, chatty, away,
 extended_away, busy, unavailable, connecting), `[data-hk-window]` (okno (na <html>), nazwy z „windows”),
 `[data-hk-appearance]` (wygląd systemowy (na <html>) – arkusz skórki wtedy nie działa), `.found` (wiadomość znaleziona
