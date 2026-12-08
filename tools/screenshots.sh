@@ -410,10 +410,10 @@ shot 38-podpowiedz
 $X rclick $((WX + 80)) $((WY + 166))
 sleep 0.5
 shot 39-menu-kontaktu
-$X move $((WX + 113)) $((WY + 306))   # „Więcej” – podmenu otwiera najechanie
+$X move $((WX + 113)) $((WY + 349))   # „Więcej” – podmenu otwiera najechanie
 sleep 0.5
 shot 39b-menu-wiecej
-click 300 383                    # „Wersja programu” (drugi klient odpowiada „Peer 1.0”)
+click 300 425                    # „Wersja programu” (drugi klient odpowiada „Peer 1.0”)
 sleep 2
 shot 39c-wersja-programu
 sleep 4                          # dymek po wiadomości od drugiego klienta

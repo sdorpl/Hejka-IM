@@ -334,7 +334,7 @@
       ] },
       { label: "Normalizuj nazwy", checked: f.normalize, action: () => setFilter("normalize") },
       null,
-      { label: "Edycja serwerów rozmów…", action: openEditor },
+      { label: "Edycja serwerów rozmów…", icon: "services", action: openEditor },
     ], r.left, r.bottom + 2);
   });
 

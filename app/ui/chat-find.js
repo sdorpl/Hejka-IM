@@ -208,10 +208,10 @@ async function deleteNote(all) {
 function noteMenu(x, y) {
   if (action.mode !== 2 || !action.list.length) return;
   Hejka.popup([
-    { label: "Wklej", bold: true, action: () => runAction(action.picked) },
+    { label: "Wklej", icon: "open", bold: true, action: () => runAction(action.picked) },
     { label: "Wklej i wyślij", action: () => runAction(action.picked, true) },
     null,
-    { label: "Usuń", action: () => deleteNote(false) },
+    { label: "Usuń", icon: "delete", action: () => deleteNote(false) },
     { label: "Usuń wszystko", action: () => deleteNote(true) },
   ], x, y);
 }
@@ -293,11 +293,11 @@ $("#input").addEventListener("contextmenu", (ev) => {
   const edit = (cmd) => () => { input.focus(); document.execCommand(cmd); };
   Hejka.popup([
     { label: "Wytnij", disabled: !sel, action: edit("cut") },
-    { label: "Kopiuj", disabled: !sel, action: edit("copy") },
+    { label: "Kopiuj", icon: "copy", disabled: !sel, action: edit("copy") },
     { label: "Wklej", action: () => navigator.clipboard.readText()
       .then((t) => { input.focus(); pasteText(t, false); }).catch(() => {}) },
     null,
-    { label: "Zapisz jako wlepkę", disabled: !text, action: () => addNote(text) },
+    { label: "Zapisz jako wlepkę", icon: "save", disabled: !text, action: () => addNote(text) },
     { label: "Znajdź w internecie", disabled: !text, action: () => openActions(1, text) },
     { label: "Wlepki…", action: () => openActions(2) },
   ], ev.clientX, ev.clientY);

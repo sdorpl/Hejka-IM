@@ -156,8 +156,8 @@ function accountMenu(a, x, y) {
   popup([
     { label: a.jid, disabled: true },
     null,
-    { label: "Połącz", disabled: online, action: () => invoke("account_connect", { id: a.id, online: true }).catch(err) },
-    { label: "Rozłącz", disabled: !online, action: () => invoke("account_connect", { id: a.id, online: false }).catch(err) },
+    { label: "Połącz", icon: "refresh", disabled: online, action: () => invoke("account_connect", { id: a.id, online: true }).catch(err) },
+    { label: "Rozłącz", icon: "disconnect", disabled: !online, action: () => invoke("account_connect", { id: a.id, online: false }).catch(err) },
     null,
     // Stan tylko tego konta; menu stanów karty „Ja” ustawia wszystkie konta naraz.
     { label: "Stan tego konta", sub: STATES.map((s) => s && {
@@ -165,9 +165,9 @@ function accountMenu(a, x, y) {
       checked: a.conn.state === "online" && a.own === s[0],
       action: () => setAccountPresence(a, s[0], a.status),
     }) },
-    { label: "Zmień opis tego konta…", action: () => changeStatus(a) },
+    { label: "Zmień opis tego konta…", icon: "edit", action: () => changeStatus(a) },
     null,
-    { label: "Ustawienia konta…", action: () => invoke("open_settings", { page: "accounts" }).catch(err) },
+    { label: "Ustawienia konta…", icon: "settings-accounts", action: () => invoke("open_settings", { page: "accounts" }).catch(err) },
   ], x, y);
 }
 
@@ -361,15 +361,15 @@ function contactMenu(c, g, x, y) {
     ...groupChoices(own).map((name) => ({ label: name, action: () => moveContact(c, g, name, move) })),
   ];
   popup([
-    { label: "Wiadomość", bold: true, action: () => openChat(c) },
+    { label: "Wiadomość", icon: "message", bold: true, action: () => openChat(c) },
     null,
-    { label: "Archiwum", action: () => invoke("open_archive", { account: c.account, jid: c.jid }).catch(err) },
-    { label: "Wizytówka", action: () => invoke("open_vcard", { account: c.account, jid: c.jid }).catch(err) },
-    stranger ? { label: "Dodaj do listy kontaktów…", action: () => addContact(c.account, c.jid) } : undefined,
-    { label: "Zmień nazwę…", disabled: stranger, action: () => renameContact(c) },
+    { label: "Archiwum", icon: "history", action: () => invoke("open_archive", { account: c.account, jid: c.jid }).catch(err) },
+    { label: "Wizytówka", icon: "vcard", action: () => invoke("open_vcard", { account: c.account, jid: c.jid }).catch(err) },
+    stranger ? { label: "Dodaj do listy kontaktów…", icon: "contact-add", action: () => addContact(c.account, c.jid) } : undefined,
+    { label: "Zmień nazwę…", icon: "edit", disabled: stranger, action: () => renameContact(c) },
     { label: "Przenieś do", disabled: stranger, sub: target("Przenieś do", true) },
     { label: "Skopiuj do", disabled: stranger, sub: target("Skopiuj do", false) },
-    { label: "Kopiuj", sub: [
+    { label: "Kopiuj", icon: "copy", sub: [
       { label: "Identyfikator", action: () => copy(c.jid) },
       { label: "Opis", disabled: !c.status, action: () => copy(c.status) },
       { label: "Pseudonim", action: () => copy(c.name) },
@@ -389,9 +389,9 @@ function contactMenu(c, g, x, y) {
     ] },
     null,
     isBlocked(c)
-      ? { label: "Odblokuj", action: () => invoke("blocked_set", { account: c.account, jids: [c.jid], block: false }).catch(err) }
-      : { label: "Zablokuj", action: () => blockContact(c) },
-    { label: "Usuń", action: () => removeContact(c, g) },
+      ? { label: "Odblokuj", icon: "block", action: () => invoke("blocked_set", { account: c.account, jids: [c.jid], block: false }).catch(err) }
+      : { label: "Zablokuj", icon: "block", action: () => blockContact(c) },
+    { label: "Usuń", icon: "delete", action: () => removeContact(c, g) },
     ...(typeof HejkaPlugins === "object" ? HejkaPlugins.contactItems({ account: c.account, jid: c.jid }) : []),
   ].filter((i) => i !== undefined), x, y);
 }
@@ -524,14 +524,14 @@ async function removeContact(c, g) {
 function groupMenu(g, x, y) {
   const special = g.name === STRANGERS;
   popup([
-    { label: "Wyślij wiadomość grupie…", bold: true, disabled: !g.total, action: () => groupMessage([g.name]) },
+    { label: "Wyślij wiadomość grupie…", icon: "message", bold: true, disabled: !g.total, action: () => groupMessage([g.name]) },
     null,
-    { label: "Zmień nazwę grupy…", disabled: special || g.name === "Kontakty", action: () => renameGroup(g) },
+    { label: "Zmień nazwę grupy…", icon: "edit", disabled: special || g.name === "Kontakty", action: () => renameGroup(g) },
     { label: "Sortowanie…", action: openSort },
     null,
     { label: "Dodaj grupę…", action: addGroup },
     null,
-    { label: "Usuń", disabled: g.name === "Kontakty", action: () => removeGroup(g) },
+    { label: "Usuń", icon: "delete", disabled: g.name === "Kontakty", action: () => removeGroup(g) },
   ], x, y);
 }
 

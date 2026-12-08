@@ -503,7 +503,9 @@ Razem ok. 65 ikon 16 px i 10 w 32 px.
   nieznany – znak zapytania, łączenie – zielony pierścień); znak firmowy ze środka kul wzoru pominięty. Kropka
   stanu ma teraz 16 px (ikona), bez ikon – dawna kropka w kolorze.
 - **Menu**: kolumna ikon z lewej, pozycje bez ikony wyrównane do tekstu (jak menu AQQ), skrót klawiszowy
-  i strzałka podmenu dosunięte do prawej.
+  i strzałka podmenu dosunięte do prawej. Menu podręczne (kontakt, grupa, konto, uczestnik, pokój, wlepki, pole
+  wpisywania) – ta sama kolumna; ikony przy najczęstszych poleceniach (Wiadomość, Archiwum, Wizytówka, Zmień
+  nazwę, Kopiuj, Zablokuj, Usuń…), pozycja zaznaczana ma tam „✓” zamiast ikony (2026-12-08).
 - **Pulpit Ustawień**: duża ikona kategorii w lewej kolumnie (jak pulpit AQQ 3.0); trzy kategorie Hejki zamiast
   dziesięciu stron wzoru.
 - **Ikony skórek SVG** – od razu z PNG, bo walidacja (`icons::check_svg`) powstała dla zestawu wbudowanego.

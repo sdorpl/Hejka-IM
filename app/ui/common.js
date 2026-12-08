@@ -160,7 +160,9 @@ const Hejka = (() => {
     closePopups();
     const build = (list) => h("div", { class: "popup", role: "menu" }, list.map((it) => {
       if (!it) return h("hr");
+      // Ikona z zestawu (it.icon – nazwa z kontraktu); pozycja zaznaczana ma w tym miejscu „✓”.
       const btn = h("button", { type: "button", role: "menuitem", disabled: it.disabled,
+        "data-icon": it.icon && !("checked" in it) ? it.icon : null,
         class: [it.bold ? "bold" : "", it.sub ? "has-sub" : "", it.checked ? "checked" : ""].join(" ").trim() || null },
         it.label);
       if (it.sub) {

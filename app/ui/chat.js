@@ -158,8 +158,8 @@ function occupantMenu(c, o, x, y) {
   const setAff = (affiliation) => invoke("room_affiliation_set",
     { account: c.account, room: c.jid, jid: o.jid, affiliation }).catch(notice);
   popup([
-    { label: "Wiadomość prywatna", bold: true, disabled: o.nick === c.room.nick, action: () => privateChat(c, o) },
-    { label: "Kopiuj pseudonim", action: () => navigator.clipboard.writeText(o.nick).catch(() => {}) },
+    { label: "Wiadomość prywatna", icon: "message", bold: true, disabled: o.nick === c.room.nick, action: () => privateChat(c, o) },
+    { label: "Kopiuj pseudonim", icon: "copy", action: () => navigator.clipboard.writeText(o.nick).catch(() => {}) },
     o.jid ? { label: "Kopiuj identyfikator", action: () => navigator.clipboard.writeText(o.jid).catch(() => {}) } : undefined,
     admin && o.jid ? null : undefined,
     admin && o.jid ? { label: "Przynależność", sub: [
@@ -181,7 +181,7 @@ async function roomMenu(x, y) {
   const owner = me && me.affiliation === "owner";
   const joined = c.room.joined;
   popup([
-    { label: "Zmień temat…", disabled: !joined, action: async () => {
+    { label: "Zmień temat…", icon: "edit", disabled: !joined, action: async () => {
       const v = await ask({ title: "Temat pokoju", fields: [{ name: "subject", label: "Temat:", value: c.room.subject, max: 1024 }] });
       if (v) invoke("room_subject", { account: c.account, room: c.jid, subject: v.subject }).catch(notice);
     } },
@@ -191,11 +191,11 @@ async function roomMenu(x, y) {
         { name: "reason", label: "Wiadomość:", value: "" }] });
       if (v) invoke("room_invite", { account: c.account, room: c.jid, jid: v.jid, reason: v.reason }).catch(notice);
     } },
-    { label: "Konfiguracja pokoju…", disabled: !joined || !owner,
+    { label: "Konfiguracja pokoju…", icon: "settings", disabled: !joined || !owner,
       action: () => invoke("open_room_config", { account: c.account, room: c.jid }).catch(notice) },
-    { label: "Dodaj do ulubionych…", action: () => invoke("open_service", { window: "favorites", target: { account: c.account, jid: c.jid } }).catch(notice) },
+    { label: "Dodaj do ulubionych…", icon: "favorite", action: () => invoke("open_service", { window: "favorites", target: { account: c.account, jid: c.jid } }).catch(notice) },
     null,
-    joined ? { label: "Opuść pokój", action: () => closeTab(c) }
+    joined ? { label: "Opuść pokój", icon: "quit", action: () => closeTab(c) }
       : { label: "Dołącz ponownie", action: () => invoke("room_rejoin", { account: c.account, room: c.jid }).catch(notice) },
   ], x, y);
 }

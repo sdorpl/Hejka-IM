@@ -369,7 +369,7 @@ w `hejka-theme`, test, opis w `docs/DODATKI.md`, zrzut okna.
     (`aqq-theme/src/system.rs` `icon_svg`, 30 kształtów) – punkt wyjścia, nie gotowy zestaw.
   - Potrzeby Hejki: ok. 65 ikon 16 px (stany 8, stan pisania 5, pasek rozmowy 6, menu i okna ok. 25, komunikaty 6,
     ramka ok. 6) i ok. 10 w 32 px (pulpit Ustawień); logo sieci, serwisy, odznaki i martwe usługi ✖.
-  - ☐ Zestaw wbudowany `app/ui/icons/` jako domyślne `--hk-icon-*`; `skin.icons` nadpisuje nazwy (decyzja
+  - ✅ Zestaw wbudowany `app/ui/icons/` jako domyślne `--hk-icon-*`; `skin.icons` nadpisuje nazwy (decyzja
     2026-12-07, „Otwarte decyzje”):
     - **akcje i pulpit Ustawień** – Phosphor Duotone (MIT): wybrane pliki SVG skopiowane do `app/ui/icons/`
       pod nazwami z kontraktu, `app/ui/icons/LICENSE-phosphor` (tekst MIT) i spis „nazwa Hejki → nazwa Phosphor”
@@ -383,7 +383,7 @@ w `hejka-theme`, test, opis w `docs/DODATKI.md`, zrzut okna.
     Kolejność: stany → pasek rozmowy i stan pisania → menu i komunikaty → pulpit Ustawień; ramka – z punktem
     „Własna ramka”. Dobór ikon Phosphor według tabeli w ANALIZIE może zrobić Gemini, stany – rysunek z przeglądem
     na zrzucie obok wzoru.
-  - ☐ `skin.icons`: najpierw tylko PNG; SVG skórek – po walidacji w `hejka-theme` (bez skryptów i odnośników).
+  - ✅ `skin.icons`: najpierw tylko PNG; SVG skórek – po walidacji w `hejka-theme` (bez skryptów i odnośników).
   - Gotowe: test nazw i plików (każda nazwa kontraktu ma poprawny SVG, limity), strona wszystkich ikon w zrzutach
     (1× / 2×, jasna i ciemna skórka), opis w `DODATKI.md`.
   - Stan (2026-12-08): ✅ zestaw wbudowany `app/ui/icons/` – 52 ikony z kontraktu (`icons`: 8 stanów własnych,
@@ -397,7 +397,9 @@ w `hejka-theme`, test, opis w `docs/DODATKI.md`, zrzut okna.
     ✅ `skin.icons`: PNG do 64 KiB i – od razu, bo walidacja jest – SVG do 16 KiB (te same zakazy); nieznana
     nazwa, inny rodzaj, zły SVG – odmowa (test). ✅ Arkusz wszystkich ikon `tools/icon-sheet.py` (1× / 2×, jasne
     i ciemne tło; zrzut 96), opis w `DODATKI.md`, rozdział kontraktu z ikonami. ☐ Ikony ramki (min / max /
-    zamknij, przycisk menu) – z punktem „Własna ramka”; ☐ ikony w menu podręcznych kontaktu i grupy.
+    zamknij, przycisk menu) – z punktem „Własna ramka”; ✅ ikony w menu podręcznych (kontakt, grupa, konto,
+    uczestnik i pokój, wlepki, pole wpisywania – pole `icon` pozycji `Hejka.popup`, ta sama kolumna co w menu;
+    zrzuty 39–39b).
 - ☐ **Standard 2.6-modern bliżej AQQ 3.0** – aktualizacja skórki wbudowanej (`docs/przyklady/standard-2-6-modern/`)
   według zrzutów kompozycji Standard AQQ 3.0.2.82 (AQQ-RS `screenshots/aqq-orig/Standard/`: `01`/`01b` lista,
   `07`/`08` menu, `10` ustawienia, `40` rozmowa, `80` czaty, `84` pokój) zestawionych z `target/screenshots/`.
