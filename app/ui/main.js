@@ -5,6 +5,15 @@ const { invoke, listen, $, h, STATES, stateName, notice, ask, confirm, popup, wi
 const STRANGERS = "Spoza listy";
 const MOBILE = document.documentElement.classList.contains("mobile");
 
+// Pasek przewijania nakładkowy (nie zajmuje miejsca – WebKitGTK) – lista dostaje własny (main.css).
+if (!MOBILE) {
+  const probe = h("div"); // styl przez CSSOM – CSP (style-src 'self') nie wpuszcza atrybutu style
+  Object.assign(probe.style, { position: "absolute", top: "-999px", width: "50px", height: "50px", overflowY: "scroll" });
+  document.body.append(probe);
+  if (probe.offsetWidth === probe.clientWidth) document.documentElement.classList.add("overlay-scrollbars");
+  probe.remove();
+}
+
 const view = {
   settings: null,
   accounts: [],
@@ -30,6 +39,7 @@ async function refreshAll() {
     err(e);
   }
   await Promise.all([Hejka.emoticons(), Hejka.skinReady]);
+  contactNodes.clear(); // ustawienia (opcje wyglądu, emotikony) mogły się zmienić – wiersze od nowa
   await Promise.all([refreshOverview(), refreshRoster()]);
 }
 
@@ -305,10 +315,16 @@ async function answerAuth(r, grant) {
 
 // ------------------------------------------------------------------ lista kontaktów
 
+// Wiersze kontaktów z poprzedniego rysowania: klucz konto+adres+grupa → { sig, el }. Zmiana stanu jednego
+// kontaktu (strumień obecności przy dużej liście) nie buduje od nowa setek wierszy – niezmienione wracają
+// na miejsce, więc przewijanie nie klatkuje. Zmiana skórki albo ustawień czyści pamięć.
+const contactNodes = new Map();
+
 function renderRoster() {
   const box = $("#groups");
   const showDesc = !view.settings || view.settings.show_descriptions;
   const nodes = [];
+  const used = new Map();
   for (const g of view.groups) {
     // Nagłówek i kontakty ze szablonów skórki (wzór: Contacts/Group.htm, Item.htm, Selected.htm).
     const head = fragment("group", {
@@ -325,11 +341,21 @@ function renderRoster() {
       },
     });
     head.tabIndex = -1;
-    const items = g.collapsed ? [] : g.contacts.map((c) => contactNode(c, g, showDesc));
+    const items = g.collapsed ? [] : g.contacts.map((c) => {
+      const key = JSON.stringify([c.account, c.jid, g.name]);
+      // Podpis – wszystko, z czego powstaje wiersz (dane kontaktu, zaznaczenie, opisy).
+      const sig = JSON.stringify([c, isSelected(c), showDesc]);
+      const old = contactNodes.get(key);
+      const el = old && old.sig === sig && !used.has(key) ? old.el : contactNode(c, g, showDesc);
+      used.set(key, { sig, el });
+      return el;
+    });
     if (!g.collapsed && !items.length) items.push(h("p", { class: "group-empty" }, "Brak kontaktów"));
     nodes.push(h("section", { class: "group" }, head, items));
   }
   box.replaceChildren(...nodes);
+  contactNodes.clear();
+  used.forEach((v, k) => contactNodes.set(k, v));
 }
 
 const isSelected = (c) => view.selected && view.selected.account === c.account && view.selected.jid === c.jid;
@@ -1345,6 +1371,7 @@ listen("quit-request", quitApp);
 
 Hejka.onTemplates(() => {
   renderAccountCard();
+  contactNodes.clear();
   renderRoster();
 });
 

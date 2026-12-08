@@ -22,6 +22,12 @@ decyzje własne, okno po oknie. Stan funkcji – `docs/PLAN.md`.
   (↑/↓, Enter, Esc, Backspace przy jednym znaku, F2, Delete na końcu tekstu).
 - **Sortowanie** – klucze: stan i nazwa (sieć – gdy będzie druga sieć, etap 9); kolejność grup z „Dodaj” (z grup
   istniejących) i „Usuń”.
+- **Duża lista** (2026-12-08, setki kontaktów): zmiana stanu kontaktu nie buduje od nowa wszystkich wierszy –
+  wiersz z niezmienionymi danymi, zaznaczeniem i opcją opisów wraca na miejsce (zmiana skórki albo ustawień –
+  lista od nowa); wiersze poza widokiem nie są układane ani rysowane (`content-visibility: auto`).
+- **Pasek przewijania listy.** WebKitGTK (Linux) rysuje pasek nakładkowy na treści – zasłaniał licznik
+  i przycisk grupy. Gdy pasek nie zajmuje miejsca (próba przy starcie, poza telefonem), lista dostaje własny
+  pasek 8 px w kolorach skórki, obok treści.
 - **Podmenu paska menu** (Zaawansowane, Pokoje rozmów), które nie mieści się z prawej strony, otwiera się w lewo,
   a w wąskim oknie listy – przy prawej krawędzi okna pod pozycją nadrzędną, nie na niej (kliknięcie otwierające
   podmenu nie może wybrać jego pozycji).
