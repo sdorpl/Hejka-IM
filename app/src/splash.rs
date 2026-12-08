@@ -98,9 +98,18 @@ pub fn splash_ready(app: AppHandle, width: f64, height: f64) -> Result<(), Strin
     let win = app
         .get_webview_window(LABEL)
         .ok_or("Brak okna ekranu powitalnego")?;
-    let _ = win.set_size(tauri::LogicalSize::new(w, h));
-    let _ = win.center();
-    win.show().map_err(|e| e.to_string())
+    #[cfg(desktop)]
+    {
+        let _ = win.set_size(tauri::LogicalSize::new(w, h));
+        let _ = win.center();
+        win.show().map_err(|e| e.to_string())
+    }
+    // Na telefonie ekranu powitalnego nie ma (`open_on_start`), okna też.
+    #[cfg(mobile)]
+    {
+        let _ = (win, w, h);
+        Ok(())
+    }
 }
 
 #[tauri::command]
