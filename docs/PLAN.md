@@ -851,9 +851,12 @@ zablokowanych (0191 zamiast list prywatności), TLS bezpośrednio (0368), weryfi
   potwierdza tylko kontaktom widzącym naszą obecność (subskrypcja „from”/„both”) i własnym połączeniom –
   potwierdzenie zdradza obecność (XEP-0184 §8); obcy i pokoje – bez odpowiedzi. Rozszerzenie AQQ
   `urn:xmpp:receipts:erase` ✖ – własne, działało tylko między klientami AQQ.
-- ☐ **Komendy Ad-Hoc (XEP-0050, okno wzorowane na `frmAdHoc`, 703×347):** lista komend usługi albo kontaktu,
-  formularz XEP-0004 krok po kroku, Wykonaj/Dalej/Wstecz/Anuluj; wejście z przeglądarki usług i menu kontaktu.
-  Potrzebne także do administrowania serwerem i do bramek (np. Slidge).
+- ✅ **Komendy Ad-Hoc (XEP-0050, okno wzorowane na `frmAdHoc`, 703×347; 2026-12-08):** Program → Zaawansowane →
+  Komendy Ad-Hoc (serwer konta), „Komendy” w przeglądarce usług (usługa z `commands`) i menu kontaktu → Więcej
+  (najlepszy zasób). Lista komend z `disco#items` węzła `commands`, formularz XEP-0004 krok po kroku: „Wykonaj”
+  wysyła akcję domyślną usługi, „<< Wstecz” – gdy usługa pozwala, „Anuluj” przerywa sesję i zamyka okno; uwagi
+  (`info`/`warn`/`error`) nad formularzem. Potrzebne także do administrowania serwerem i do bramek (np. Slidge).
+  Sam program komend nie udostępnia.
 - ✅ **Proszenie o uwagę (XEP-0224, `urn:xmpp:attention:0`; 2026-12-08, na podstawie AQQ-RS):** przycisk
   „Poproś kontakt o uwagę” na pasku rozmowy (wzór `tbAttention`; nie w pokojach), wysyłanie jak wzór – wiadomość
   `chat` z samym `<attention/>`; odbiór z `chat`, `normal` i `headline`, tylko od kontaktów z listy. Odebrana:

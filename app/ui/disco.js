@@ -12,6 +12,7 @@ const NS = {
   search: "jabber:iq:search",
   muc: "http://jabber.org/protocol/muc",
   vcard: "vcard-temp",
+  commands: "http://jabber.org/protocol/commands",
 };
 const view = {
   account: null,
@@ -79,6 +80,7 @@ function details() {
   const rootMuc = rootInfo && rootInfo.features.includes(NS.muc);
   $("#register").disabled = !has(NS.register);
   $("#search").disabled = !has(NS.search);
+  $("#commands").disabled = !has(NS.commands);
   $("#join").disabled = !(has(NS.muc) || rootMuc);
   $("#vcard").disabled = !has(NS.vcard) || !e || !e.jid.includes("@");
   $("#add").disabled = !e;
@@ -168,6 +170,10 @@ $("#register").addEventListener("click", () => {
 $("#search").addEventListener("click", () => {
   const e = pickedEntry();
   if (e) invoke("open_service", { window: "search", target: { account: view.account, jid: e.jid } }).catch(notice);
+});
+$("#commands").addEventListener("click", () => {
+  const e = pickedEntry();
+  if (e) invoke("open_service", { window: "adhoc", target: { account: view.account, jid: e.jid } }).catch(notice);
 });
 $("#join").addEventListener("click", () => {
   const e = pickedEntry();

@@ -20,6 +20,9 @@ const NS_REGISTER: &str = "jabber:iq:register";
 const NS_SEARCH: &str = "jabber:iq:search";
 const NS_DATA: &str = "jabber:x:data";
 const NS_LAST: &str = "jabber:iq:last";
+const NS_COMMANDS: &str = "http://jabber.org/protocol/commands";
+/// Komenda Ad-Hoc serwera testowego: ustawienie wiadomości dnia (formularz w jednym kroku).
+const MOTD_NODE: &str = "motd";
 
 fn el(name: &str, ns: &str, text: &str) -> Element {
     Element::builder(name, ns).append(text.to_owned()).build()
@@ -85,6 +88,54 @@ fn value(query: &Element, var: &str) -> Option<String> {
     query.children().find(|c| c.name() == var).map(|c| c.text())
 }
 
+/// Krok komendy Ad-Hoc „wiadomość dnia”: wykonanie daje formularz, wysłanie – zapis i uwagę,
+/// anulowanie – stan `canceled`.
+fn command(st: &mut Shared, c: &Element) -> Result<Element, DefinedCondition> {
+    if c.attr("node") != Some(MOTD_NODE) {
+        return Err(DefinedCondition::ItemNotFound);
+    }
+    let reply = |status: &str, session: &str| {
+        Element::builder("command", NS_COMMANDS)
+            .attr(xml_ncname!("node").into(), MOTD_NODE)
+            .attr(xml_ncname!("sessionid").into(), session)
+            .attr(xml_ncname!("status").into(), status)
+    };
+    match (c.attr("action").unwrap_or("execute"), c.attr("sessionid")) {
+        ("execute", None) => {
+            st.next_command += 1;
+            let session = format!("s{}", st.next_command);
+            let x = Element::builder("x", NS_DATA)
+                .attr(xml_ncname!("type").into(), "form")
+                .append(el("title", NS_DATA, "Wiadomość dnia"))
+                .append(el("instructions", NS_DATA, "Podaj treść wiadomości dnia."))
+                .append(field("motd", "text-multi", "Treść", &st.motd))
+                .build();
+            let actions = Element::builder("actions", NS_COMMANDS)
+                .attr(xml_ncname!("execute").into(), "complete")
+                .append(Element::builder("complete", NS_COMMANDS).build())
+                .build();
+            Ok(reply("executing", &session)
+                .append(actions)
+                .append(x)
+                .build())
+        }
+        ("cancel", Some(session)) => Ok(reply("canceled", session).build()),
+        ("complete" | "execute", Some(session)) => {
+            let x = c
+                .get_child("x", NS_DATA)
+                .ok_or(DefinedCondition::BadRequest)?;
+            st.motd = value(&Element::builder("q", "").append(x.clone()).build(), "motd")
+                .unwrap_or_default();
+            let note = Element::builder("note", NS_COMMANDS)
+                .attr(xml_ncname!("type").into(), "info")
+                .append("Zapisano wiadomość dnia.")
+                .build();
+            Ok(reply("completed", session).append(note).build())
+        }
+        _ => Err(DefinedCondition::BadRequest),
+    }
+}
+
 /// Obsługa IQ przez usługi; `None` – nie dotyczy usług. Odpowiedzi do innych sesji
 /// wysyłane od razu, do nadawcy – w wyniku.
 pub(super) fn iq(st: &mut Shared, me: &FullJid, iq: &Iq) -> Option<Option<Element>> {
@@ -142,6 +193,25 @@ pub(super) fn iq(st: &mut Shared, me: &FullJid, iq: &Iq) -> Option<Option<Elemen
     let (search, gg) = (format!("search.{domain}"), format!("gg.{domain}"));
     let reply = |payload: Element| Some(Some(result(id.clone(), me, target, Some(payload))));
     if target == domain {
+        if !set && payload.is("query", NS_ITEMS) && payload.attr("node") == Some(NS_COMMANDS) {
+            let q = Element::builder("query", NS_ITEMS)
+                .attr(xml_ncname!("node").into(), NS_COMMANDS)
+                .append(
+                    Element::builder("item", NS_ITEMS)
+                        .attr(xml_ncname!("jid").into(), domain.clone())
+                        .attr(xml_ncname!("node").into(), MOTD_NODE)
+                        .attr(xml_ncname!("name").into(), "Wiadomość dnia")
+                        .build(),
+                )
+                .build();
+            return reply(q);
+        }
+        if set && payload.is("command", NS_COMMANDS) {
+            return Some(Some(match command(st, payload) {
+                Ok(c) => result(id, me, target, Some(c)),
+                Err(e) => error_from(id, me, to, e),
+            }));
+        }
         if !set && payload.is("query", NS_ITEMS) {
             let mut q = Element::builder("query", NS_ITEMS).build();
             for (jid, name) in [
@@ -166,6 +236,7 @@ pub(super) fn iq(st: &mut Shared, me: &FullJid, iq: &Iq) -> Option<Option<Elemen
                 .append(feature(NS_ITEMS))
                 .append(feature(NS_VERSION))
                 .append(feature(NS_REGISTER))
+                .append(feature(NS_COMMANDS))
                 .build();
             return reply(q);
         }

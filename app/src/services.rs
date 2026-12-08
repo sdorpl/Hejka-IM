@@ -12,7 +12,10 @@ use std::time::{Duration, Instant};
 use hejka_core::account::{AccountId, Secret};
 use hejka_core::contact::{self, Availability};
 use hejka_core::room::Form;
-use hejka_xmpp::{CertInfo, Command, DiscoItem, Event, Identity, Network, Proxy, ProxyKind, Query};
+use hejka_xmpp::{
+    AdHocAction, AdHocNote, AdHocStatus, CertInfo, Command, DiscoItem, Event, Identity, Network,
+    Proxy, ProxyKind, Query,
+};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
 #[cfg(desktop)]
@@ -28,6 +31,7 @@ const WINDOWS: &[(&str, &str, (f64, f64))] = &[
     ("search", "Wyszukiwanie kontaktów", (755.0, 424.0)),
     ("register", "Transporty", (433.0, 393.0)),
     ("favorites", "Ulubione pokoje rozmów", (393.0, 431.0)),
+    ("adhoc", "Komendy Ad-Hoc", (703.0, 347.0)),
     ("impexp", "Import / Eksport kontaktów", (428.0, 373.0)),
     ("tasks", "Lista zadań", (418.0, 321.0)),
 ];
@@ -157,6 +161,23 @@ enum ServicePayload {
         account: u32,
         jid: String,
         query: Query,
+        reason: String,
+    },
+    AdHoc {
+        account: u32,
+        jid: String,
+        node: String,
+        session: Option<String>,
+        status: AdHocStatus,
+        actions: Vec<AdHocAction>,
+        default: Option<AdHocAction>,
+        notes: Vec<AdHocNote>,
+        form: Option<Box<Form>>,
+    },
+    AdHocFailed {
+        account: u32,
+        jid: String,
+        node: String,
         reason: String,
     },
 }
@@ -448,6 +469,94 @@ pub fn service_submit(
     )
 }
 
+/// Najdłuższy identyfikator sesji komendy Ad-Hoc.
+const MAX_ADHOC_SESSION: usize = 256;
+
+/// Węzeł i sesja komendy Ad-Hoc z okna; poza wykonaniem potrzebna jest sesja.
+fn check_adhoc(
+    node: String,
+    session: Option<String>,
+    action: AdHocAction,
+) -> Result<(String, Option<String>), String> {
+    let node = clean_node(Some(node))?.ok_or("Nieprawidłowa komenda")?;
+    let session = session.filter(|s| !s.is_empty());
+    let bad = match &session {
+        Some(s) => s.len() > MAX_ADHOC_SESSION || s.chars().any(char::is_control),
+        None => action != AdHocAction::Execute,
+    };
+    if bad {
+        return Err("Nieprawidłowa sesja komendy".into());
+    }
+    Ok((node, session))
+}
+
+/// Krok komendy Ad-Hoc z okna (XEP-0050): wykonanie, kolejny krok z formularzem, anulowanie.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub fn adhoc_run(
+    state: State<'_, AppState>,
+    net: State<'_, Net>,
+    account: u32,
+    jid: String,
+    node: String,
+    session: Option<String>,
+    action: AdHocAction,
+    answer: Option<Vec<(String, Vec<String>)>>,
+) -> Result<(), String> {
+    let account = account_id(&state, account)?;
+    let (node, session) = check_adhoc(node, session, action)?;
+    if let Some(answer) = &answer {
+        check_answer(answer)?;
+    }
+    net.send(
+        account,
+        Command::AdHoc {
+            jid: service_jid(&jid)?,
+            node,
+            session,
+            action,
+            answer,
+        },
+    )
+}
+
+/// Pełny adres najlepszego zasobu kontaktu (`None` – niedostępny); błąd bez połączenia.
+fn best_resource(net: &Net, account: AccountId, jid: &str) -> Result<Option<String>, String> {
+    let model = net.model();
+    if !matches!(
+        model.conn.get(&account),
+        Some(crate::model::ConnState::Online { .. })
+    ) {
+        return Err("Połącz się z serwerem.".into());
+    }
+    Ok(model
+        .roster
+        .resources(account, jid)
+        .into_iter()
+        .next()
+        .map(|(r, _, _)| format!("{jid}/{r}")))
+}
+
+/// Komendy Ad-Hoc programu kontaktu (menu kontaktu): okno komend najlepszego zasobu.
+#[tauri::command]
+pub async fn contact_adhoc(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    net: State<'_, Net>,
+    account: u32,
+    jid: String,
+) -> Result<(), String> {
+    let id = account_id(&state, account)?;
+    let jid = bare_jid(&jid)?;
+    let full = best_resource(&net, id, &jid)?
+        .ok_or("Kontakt jest niedostępny – komendy ma tylko połączony klient.")?;
+    let target = Target {
+        account: Some(account),
+        jid: full,
+    };
+    open_service(app, "adhoc".into(), Some(target)).await
+}
+
 /// Wersja programu albo ostatnia aktywność kontaktu (menu kontaktu); wynik – komunikat.
 #[tauri::command]
 pub fn contact_query(
@@ -459,19 +568,7 @@ pub fn contact_query(
 ) -> Result<(), String> {
     let account = account_id(&state, account)?;
     let jid = bare_jid(&jid)?;
-    if !matches!(
-        net.model().conn.get(&account),
-        Some(crate::model::ConnState::Online { .. })
-    ) {
-        return Err("Połącz się z serwerem.".into());
-    }
-    let best = net
-        .model()
-        .roster
-        .resources(account, &jid)
-        .into_iter()
-        .next()
-        .map(|(r, _, _)| format!("{jid}/{r}"));
+    let best = best_resource(&net, account, &jid)?;
     let target = match (query, best) {
         (Query::Version, Some(full)) => full,
         (Query::Version, None) => {
@@ -614,7 +711,7 @@ pub async fn open_service(
 ) -> Result<(), String> {
     if !matches!(
         window.as_str(),
-        "disco" | "search" | "register" | "favorites"
+        "disco" | "search" | "register" | "favorites" | "adhoc"
     ) {
         return Err("Nieznane okno".into());
     }
@@ -1215,6 +1312,32 @@ pub fn emit(app: &AppHandle, account: u32, ev: Event) {
             account,
             jid: service,
         },
+        Event::AdHoc {
+            jid,
+            node,
+            session,
+            status,
+            actions,
+            default,
+            notes,
+            form,
+        } => ServicePayload::AdHoc {
+            account,
+            jid,
+            node,
+            session,
+            status,
+            actions,
+            default,
+            notes,
+            form,
+        },
+        Event::AdHocFailed { jid, node, reason } => ServicePayload::AdHocFailed {
+            account,
+            jid,
+            node,
+            reason,
+        },
         _ => return,
     };
     let _ = app.emit("service-event", payload);
@@ -1232,6 +1355,17 @@ mod tests {
         assert!(service_jid("zły adres").is_err());
         assert!(clean_node(Some("a\u{7}".into())).is_err());
         assert_eq!(clean_node(Some("  ".into())).unwrap(), None);
+    }
+
+    #[test]
+    fn adhoc_steps_are_checked() {
+        let ok = check_adhoc(" motd ".into(), None, AdHocAction::Execute).unwrap();
+        assert_eq!(ok, ("motd".to_owned(), None));
+        assert!(check_adhoc(" ".into(), None, AdHocAction::Execute).is_err());
+        assert!(check_adhoc("n".into(), None, AdHocAction::Complete).is_err());
+        assert!(check_adhoc("n".into(), Some("s\n".into()), AdHocAction::Next).is_err());
+        assert!(check_adhoc("n".into(), Some("s".repeat(300)), AdHocAction::Next).is_err());
+        assert!(check_adhoc("n".into(), Some("s1".into()), AdHocAction::Cancel).is_ok());
     }
 
     #[test]

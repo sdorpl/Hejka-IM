@@ -54,6 +54,9 @@ struct Shared {
     rooms: HashMap<BareJid, muc::Room>,
     /// Rejestracje w usługach (transportach) według nazwy użytkownika.
     registrations: HashMap<String, Vec<String>>,
+    /// Komenda Ad-Hoc „wiadomość dnia”: treść i licznik sesji.
+    motd: String,
+    next_command: u64,
     /// Węzły PEP (awatary).
     pep: files::Pep,
     /// Pliki przyjęte przez serwer HTTP usługi wysyłania.

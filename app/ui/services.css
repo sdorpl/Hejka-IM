@@ -59,3 +59,11 @@ body.toast { margin: 0; padding: 8px 10px; display: flex; flex-direction: column
 .mobile .split { flex-direction: column; }
 .mobile .split > .panel { width: auto !important; flex: 1 1 0 !important; }
 .mobile .room-window footer { flex-wrap: wrap; }
+
+/* Komendy Ad-Hoc: lista komend 289 px, uwagi nad formularzem (wzór: pole instrukcji 73 px). */
+.adhoc-list { width: 289px; flex: none; }
+.box.notes { flex: none; height: 73px; padding: 4px 8px; }
+.box.notes p { margin: 0 0 2px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.box.notes .warn { color: var(--hk-muted); font-weight: bold; }
+.box.notes .error { color: var(--hk-error); }
+.box.notes .wait { color: var(--hk-dim); }

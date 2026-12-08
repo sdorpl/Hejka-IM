@@ -25,7 +25,7 @@ wizytowka|Wizytówka: zapis i pobranie z serwera
 zablokowani|Lista zablokowanych
 pokoje|Pokoje rozmów: dołączanie, nowy pokój, lista pokoi
 dodatki|Dodatki: instalacja paczek .hjk, emotki, ustawienia dodatków
-uslugi|Usługi XMPP: przeglądarka usług, transporty, wyszukiwanie kontaktów
+uslugi|Usługi XMPP: przeglądarka usług, transporty, komendy Ad-Hoc, wyszukiwanie kontaktów
 drugi-klient|Drugi klient: wersja, podpowiedź, dymek, szukanie w rozmowie, centrum akcji
 ustawienia|Ustawienia: powiadomienia, proxy, bezpieczeństwo; zapamiętane opisy
 konta|Wiele kont, zasoby własnego konta, import i eksport kontaktów
@@ -443,7 +443,7 @@ $X key Escape
 sleep 1
 }
 
-# Usługi XMPP: przeglądarka usług, transporty, wyszukiwanie kontaktów
+# Usługi XMPP: przeglądarka usług, transporty, komendy Ad-Hoc, wyszukiwanie kontaktów
 sc_uslugi() {
 echo "Przeglądarka usług"
 wait_window "Hejka IM"
@@ -470,6 +470,25 @@ $X type "gg.hejka.test"
 $X key Return
 sleep 2
 shot 35-transport-formularz
+$X key Escape
+sleep 1
+
+echo "Komendy Ad-Hoc"
+wait_window "Hejka IM"
+click 30 12
+click 60 111
+click 230 213                    # „Komendy Ad-Hoc”
+wait_window "Komendy Ad-Hoc"
+sleep 2
+click 100 40                     # pierwsza komenda serwera („Wiadomość dnia”)
+click 600 330                    # „Wykonaj” – formularz komendy
+sleep 2
+shot 35a-adhoc-formularz
+click 500 160                    # pole „Treść”
+$X type "Witajcie"
+click 600 330                    # „Wykonaj” – wynik
+sleep 2
+shot 35b-adhoc-wynik
 $X key Escape
 sleep 1
 

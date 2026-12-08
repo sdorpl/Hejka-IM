@@ -778,8 +778,17 @@ wykonawcę WASM w rdzeniu (`crates/hejka-wasm`, `wasmi`; decyzja w PLAN, „Otwa
 - Transporty (433×393): lista bramek serwera (tożsamość `gateway` z rejestracją) albo adres wpisany ręcznie →
   formularz z serwera → wynik; „Odłącz transport” (`<remove/>`) przy istniejącej rejestracji. Bramki nie trafiają
   same na listę kontaktów (robi to bramka prośbą o autoryzację).
+- Komendy Ad-Hoc (703×347, XEP-0050; wzór `frmAdHoc`): po lewej lista komend (nazwa, węzeł w podpowiedzi), po
+  prawej pole uwag (73 px; puste – „Brak dodatkowej informacji.”) i formularz kroku, w stopce „<< Wstecz” (tylko
+  gdy usługa podaje akcję `prev`), „Wykonaj”, „Anuluj”. Pusta lista albo błąd listy – „Serwer nie posiada obsługi
+  komend Ad-Hoc.”; koniec sesji – „Polecenie zostało wykonane.” (gdy usługa nie przysłała uwag). „Wykonaj” bez
+  sesji uruchamia zaznaczoną komendę (trwająca sesja innej komendy jest anulowana), w sesji wysyła akcję domyślną
+  (`execute` z `<actions/>`), inaczej `complete`, `next` albo `execute`. Formularz wyniku (`result`) – do odczytu.
+  Odstępstwo: wzór miał tylko komendy serwera konta; Hejka także usługi z przeglądarki i klienta kontaktu.
+  Limity: najwyżej 200 komend, 20 uwag po 2000 znaków, węzeł do 1024, sesja do 256 znaków; odpowiedzi ze
+  stanem i formularzem tylko od adresata zapytania. Serwer testowy: komenda „Wiadomość dnia” (`motd`).
 - Formularze XEP-0004 i klasyczne (pola `username`, `password`, `nick`, `first`, `last`, `email`…) – jeden kod okien
-  (`forms.js`) dla konfiguracji pokoju, wyszukiwania i transportów.
+  (`forms.js`) dla konfiguracji pokoju, wyszukiwania, transportów i komend Ad-Hoc.
 - Wersja programu i ostatnia aktywność (menu kontaktu → Więcej): pytanie do najlepszego zasobu; niedostępny kontakt
   – wersja: komunikat, aktywność: pytanie do adresu bez zasobu (serwer podaje czas od rozłączenia). Wynik w pasku
   komunikatów listy. Program sam odpowiada na `jabber:iq:version` („Hejka IM”, wersja, system),

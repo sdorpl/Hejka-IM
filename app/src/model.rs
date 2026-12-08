@@ -959,6 +959,8 @@ impl Model {
             | Event::RegistrationForm { .. }
             | Event::Registered { .. }
             | Event::Unregistered { .. }
+            | Event::AdHoc { .. }
+            | Event::AdHocFailed { .. }
             | Event::QueryFailed { .. }) => ui.push(Ui::Service {
                 account: account.0,
                 event: Box::new(ev),

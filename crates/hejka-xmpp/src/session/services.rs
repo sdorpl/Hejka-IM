@@ -225,7 +225,13 @@ impl Session {
         }
     }
 
-    async fn iq_to(&mut self, set: bool, to: Option<Jid>, kind: Pending, payload: Element) {
+    pub(super) async fn iq_to(
+        &mut self,
+        set: bool,
+        to: Option<Jid>,
+        kind: Pending,
+        payload: Element,
+    ) {
         let id = self.track(kind, to.clone());
         let iq = if set {
             Iq::Set {

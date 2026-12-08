@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="pl" data-hk-window="adhoc">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Komendy Ad-Hoc</title>
+  <link rel="stylesheet" href="main.css">
+  <link rel="stylesheet" href="room.css">
+  <link rel="stylesheet" href="services.css">
+  <script src="common.js" defer></script>
+  <script src="forms.js" defer></script>
+  <script src="adhoc.js" defer></script>
+</head>
+<body class="room-window">
+  <div id="notices" aria-live="polite"></div>
+  <div class="split">
+    <section class="panel adhoc-list">
+      <span class="dim" id="target">Komendy:</span>
+      <div class="box"><ul id="commands" class="list"></ul></div>
+    </section>
+    <section class="panel grow">
+      <div class="box notes" id="notes"><p class="wait">Brak dodatkowej informacji.</p></div>
+      <div class="box form-box"><form id="form" class="form" novalidate></form></div>
+    </section>
+  </div>
+  <footer>
+    <span id="status" class="status left"></span>
+    <button type="button" class="button" id="prev" hidden>&lt;&lt; Wstecz</button>
+    <button type="button" class="button" id="run" disabled>Wykonaj</button>
+    <button type="button" class="button" id="close">Anuluj</button>
+  </footer>
+</body>
+</html>

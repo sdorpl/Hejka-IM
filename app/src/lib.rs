@@ -299,6 +299,8 @@ pub fn run() {
             services::account_password_change,
             services::service_query,
             services::service_submit,
+            services::adhoc_run,
+            services::contact_adhoc,
             services::contact_query,
             services::open_service,
             services::service_target,

@@ -1,11 +1,13 @@
 //! Usługi z serwerem testowym: wersja i aktywność innego klienta, przeglądarka usług,
-//! wyszukiwanie, rejestracja w transporcie, zmiana hasła i odmowy.
+//! wyszukiwanie, rejestracja w transporcie, zmiana hasła, komendy Ad-Hoc i odmowy.
 
 use std::time::Duration;
 
 use hejka_core::account::Secret;
 use hejka_xmpp::testserver::TestServer;
-use hejka_xmpp::{Command, Config, Event, Handle, Query, Security, Server, spawn};
+use hejka_xmpp::{
+    AdHocAction, AdHocStatus, Command, Config, Event, Handle, Query, Security, Server, spawn,
+};
 use tokio::sync::mpsc::UnboundedReceiver;
 
 const WAIT: Duration = Duration::from_secs(10);
@@ -393,4 +395,82 @@ async fn room_service_lists_rooms_with_room_info() {
     assert!(features.iter().any(|f| f == "muc_persistent"));
     assert!(features.iter().any(|f| f == "muc_unsecured"));
     assert!(extended.contains(&("muc#roominfo_occupants".into(), "0".into())));
+}
+
+#[tokio::test]
+async fn adhoc_command_lists_executes_and_completes() {
+    let server = server().await;
+    let (jan, mut rx) = login(&server, "jan", "tajne").await;
+    jan.send(Command::Query {
+        query: Query::DiscoItems,
+        jid: "hejka.test".into(),
+        node: Some("http://jabber.org/protocol/commands".into()),
+    });
+    let ev = wait_for(&mut rx, "lista komend", |e| {
+        matches!(e, Event::DiscoItems { .. })
+    })
+    .await;
+    let Event::DiscoItems { items, .. } = ev else {
+        unreachable!()
+    };
+    assert_eq!(items[0].node.as_deref(), Some("motd"));
+
+    let run = |session: Option<String>, action, answer| Command::AdHoc {
+        jid: "hejka.test".into(),
+        node: "motd".into(),
+        session,
+        action,
+        answer,
+    };
+    jan.send(run(None, AdHocAction::Execute, None));
+    let ev = wait_for(&mut rx, "formularz", |e| matches!(e, Event::AdHoc { .. })).await;
+    let Event::AdHoc {
+        session,
+        status,
+        default,
+        form,
+        ..
+    } = ev
+    else {
+        unreachable!()
+    };
+    assert_eq!(status, AdHocStatus::Executing);
+    assert_eq!(default, Some(AdHocAction::Complete));
+    assert_eq!(form.unwrap().fields[0].var, "motd");
+
+    jan.send(run(
+        session.clone(),
+        AdHocAction::Complete,
+        Some(vec![("motd".into(), vec!["Witajcie".into()])]),
+    ));
+    let ev = wait_for(&mut rx, "wynik", |e| matches!(e, Event::AdHoc { .. })).await;
+    let Event::AdHoc { status, notes, .. } = ev else {
+        unreachable!()
+    };
+    assert_eq!(status, AdHocStatus::Completed);
+    assert_eq!(notes[0].text, "Zapisano wiadomość dnia.");
+
+    // Nieznana komenda – błąd z adresem i węzłem.
+    jan.send(Command::AdHoc {
+        jid: "hejka.test".into(),
+        node: "brak".into(),
+        session: None,
+        action: AdHocAction::Execute,
+        answer: None,
+    });
+    let ev = wait_for(&mut rx, "błąd", |e| {
+        matches!(e, Event::AdHocFailed { .. })
+    })
+    .await;
+    assert!(matches!(ev, Event::AdHocFailed { ref node, .. } if node == "brak"));
+    // Nieprawidłowy węzeł nie wychodzi na sieć.
+    jan.send(Command::AdHoc {
+        jid: "hejka.test".into(),
+        node: " ".into(),
+        session: None,
+        action: AdHocAction::Execute,
+        answer: None,
+    });
+    let ev = wait_for(&mut rx, "odmowa", |e| matches!(e, Event::Error(_))).await;
+    assert_eq!(ev, Event::Error("Nieprawidłowa komenda".into()));
 }

@@ -238,6 +238,15 @@ pub enum Command {
         answer: Vec<(String, Vec<String>)>,
         legacy: bool,
     },
+    /// Komenda Ad-Hoc (XEP-0050): wykonanie (`session` puste) albo kolejny krok sesji;
+    /// `answer` – wypełniony formularz poprzedniego kroku.
+    AdHoc {
+        jid: String,
+        node: String,
+        session: Option<String>,
+        action: AdHocAction,
+        answer: Option<Vec<(String, Vec<String>)>>,
+    },
     /// Pobranie awatara kontaktu o skrócie `hash` (z [`Event::AvatarHint`]): `pep` – z PEP
     /// (XEP-0084), inaczej z wizytówki (XEP-0153).
     FetchAvatar {
@@ -282,6 +291,33 @@ pub enum Query {
     Search,
     Register,
     Unregister,
+}
+
+/// Akcja komendy Ad-Hoc (XEP-0050).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AdHocAction {
+    Execute,
+    Next,
+    Prev,
+    Complete,
+    Cancel,
+}
+
+/// Stan sesji komendy Ad-Hoc.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AdHocStatus {
+    Executing,
+    Completed,
+    Canceled,
+}
+
+/// Uwaga z odpowiedzi komendy: `kind` – `info`, `warn` albo `error`.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct AdHocNote {
+    pub kind: String,
+    pub text: String,
 }
 
 /// Tożsamość usługi z przeglądarki usług (XEP-0030).
@@ -498,6 +534,24 @@ pub enum Event {
     QueryFailed {
         jid: String,
         query: Query,
+        reason: String,
+    },
+    /// Odpowiedź komendy Ad-Hoc: stan sesji, dozwolone akcje (poza wykonaniem i anulowaniem),
+    /// akcja domyślna, uwagi i formularz kolejnego kroku albo wyniku.
+    AdHoc {
+        jid: String,
+        node: String,
+        session: Option<String>,
+        status: AdHocStatus,
+        actions: Vec<AdHocAction>,
+        default: Option<AdHocAction>,
+        notes: Vec<AdHocNote>,
+        form: Option<Box<Form>>,
+    },
+    /// Komenda Ad-Hoc się nie udała.
+    AdHocFailed {
+        jid: String,
+        node: String,
         reason: String,
     },
     /// Kontakt (albo własne konto) ogłosił awatar o skrócie `hash` (`None` – brak awatara);

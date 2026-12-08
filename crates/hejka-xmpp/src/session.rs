@@ -24,6 +24,7 @@ use tokio_xmpp::parsers::stanza_error::{DefinedCondition, ErrorType, StanzaError
 use tokio_xmpp::parsers::vcard::VCardQuery;
 use tokio_xmpp::stanzastream::{Event as StreamEvent, StanzaStream, StreamEvent as Connectivity};
 
+mod adhoc;
 mod blocking;
 mod files;
 mod muc;
@@ -68,6 +69,8 @@ enum Pending {
     UploadInfo(Jid),
     /// Szczelina na plik (identyfikator transferu aplikacji).
     UploadSlot(String),
+    /// Krok komendy Ad-Hoc: adresat i węzeł.
+    AdHoc(Jid, String),
 }
 
 /// Najwięcej zapytań IQ czekających naraz (ochrona przed rozrostem przy cichym serwerze).
@@ -103,6 +106,8 @@ struct Session {
     /// Kontakty, które widzą naszą obecność (subskrypcja „from” albo „both”) – tylko im
     /// potwierdzamy doręczenie (XEP-0184 §8: potwierdzenie zdradza obecność).
     subscribers: HashSet<BareJid>,
+    /// Formularze trwających komend Ad-Hoc – typy pól przy wysyłaniu kolejnego kroku.
+    adhoc_forms: adhoc::Forms,
     ev: mpsc::UnboundedSender<Event>,
 }
 
@@ -142,6 +147,7 @@ pub(crate) async fn run(
         presence_sent: std::sync::atomic::AtomicBool::new(false),
         allow_local_http: cfg.security == crate::Security::PlainLocal,
         subscribers: HashSet::new(),
+        adhoc_forms: adhoc::Forms::new(),
         ev,
     };
 
@@ -236,6 +242,9 @@ pub(crate) async fn run(
                 Some(Command::InviteToRoom { room, jid, reason }) => s.invite(&room, &jid, &reason).await,
                 Some(Command::ChangePassword { password }) if s.online => s.change_password(password).await,
                 Some(Command::Query { query, jid, node }) if s.online => s.query(query, &jid, node).await,
+                Some(Command::AdHoc { jid, node, session, action, answer }) if s.online => {
+                    s.adhoc(&jid, &node, session, action, answer).await;
+                }
                 Some(Command::FetchAvatar { jid, hash, pep }) if s.online => {
                     s.fetch_avatar(&jid, &hash, pep).await
                 }
@@ -260,6 +269,7 @@ pub(crate) async fn run(
                     | Command::JoinRoom { .. }
                     | Command::ChangePassword { .. }
                     | Command::Query { .. }
+                    | Command::AdHoc { .. }
                     | Command::Submit { .. },
                 ) => {
                     s.emit(Event::Error("Brak połączenia z serwerem".into()));
@@ -576,6 +586,7 @@ impl Session {
                 Some(
                     kind @ (Pending::PasswordChange | Pending::Service(..) | Pending::Submit(..)),
                 ) => self.service_result(kind, payload),
+                Some(Pending::AdHoc(jid, node)) => self.adhoc_result(jid, node, payload),
                 Some(Pending::Roster) => {
                     let list = match payload.map(Roster::try_from) {
                         None => Ok(Vec::new()),
@@ -650,6 +661,7 @@ impl Session {
                 Some(
                     kind @ (Pending::PasswordChange | Pending::Service(..) | Pending::Submit(..)),
                 ) => self.service_error(kind, &error),
+                Some(Pending::AdHoc(jid, node)) => self.adhoc_error(jid, node, &error),
                 Some(
                     kind @ (Pending::OwnPhoto
                     | Pending::AvatarVCard(_)
