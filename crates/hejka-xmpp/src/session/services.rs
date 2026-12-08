@@ -12,6 +12,7 @@ use tokio_xmpp::minidom::rxml::{Namespace, xml_ncname};
 use tokio_xmpp::parsers::data_forms::DataForm;
 use tokio_xmpp::parsers::iq::Iq;
 use tokio_xmpp::parsers::stanza_error::{DefinedCondition, StanzaError};
+use tokio_xmpp::parsers::time::TimeResult;
 
 use super::muc::{form_of, submit_typed};
 use super::{Pending, Session};
@@ -20,6 +21,7 @@ use crate::{DiscoItem, Event, Identity, Query, SearchResults};
 pub(crate) const NS_REGISTER: &str = "jabber:iq:register";
 pub(crate) const NS_VERSION: &str = "jabber:iq:version";
 pub(crate) const NS_LAST: &str = "jabber:iq:last";
+pub(crate) const NS_TIME: &str = "urn:xmpp:time";
 pub(crate) const NS_SEARCH: &str = "jabber:iq:search";
 pub(crate) const NS_DISCO_INFO: &str = "http://jabber.org/protocol/disco#info";
 pub(crate) const NS_DISCO_ITEMS: &str = "http://jabber.org/protocol/disco#items";
@@ -199,6 +201,7 @@ pub(crate) const FEATURES: &[&str] = &[
     NS_DISCO_INFO,
     NS_VERSION,
     NS_LAST,
+    NS_TIME,
     "urn:xmpp:ping",
     "http://jabber.org/protocol/chatstates",
     "urn:xmpp:attention:0",
@@ -265,6 +268,7 @@ impl Session {
         let (set, payload) = match kind {
             Query::Version => (false, query(NS_VERSION)),
             Query::LastActivity => (false, query(NS_LAST)),
+            Query::Time => (false, Element::builder("time", NS_TIME).build()),
             Query::DiscoInfo | Query::DiscoItems => {
                 let ns = if kind == Query::DiscoInfo {
                     NS_DISCO_INFO
@@ -359,6 +363,19 @@ impl Session {
                             os: get("os").unwrap_or_default(),
                         }
                     }
+                    Query::Time => match TimeResult::try_from(q.clone()) {
+                        Ok(t) => Event::EntityTime {
+                            jid: jid_s,
+                            utc: t.utc.timestamp(),
+                            // Strefy na Ziemi mieszczą się w ±14 h; inne – jako UTC.
+                            offset: Some(t.tz_offset.local_minus_utc())
+                                .filter(|o| o.abs() <= 14 * 3600)
+                                .unwrap_or(0),
+                        },
+                        Err(_) => {
+                            Event::Error(format!("{jid_s}: nieprawidłowa odpowiedź z czasem"))
+                        }
+                    },
                     Query::LastActivity => Event::LastActivity {
                         jid: jid_s,
                         seconds: q.attr("seconds").and_then(|s| s.parse::<u64>().ok()),
@@ -468,6 +485,12 @@ impl Session {
                 .append(Element::builder("version", NS_VERSION).append(env!("CARGO_PKG_VERSION")))
                 .append(Element::builder("os", NS_VERSION).append(os_name()))
                 .build()
+        } else if payload.is("time", NS_TIME) {
+            let now = chrono::Local::now();
+            Element::from(TimeResult {
+                tz_offset: *now.offset(),
+                utc: now.with_timezone(&chrono::Utc),
+            })
         } else if payload.is("query", NS_LAST) {
             // Program jest połączony – „aktywny teraz” (bezczynność zna tylko aplikacja).
             Element::builder("query", NS_LAST)

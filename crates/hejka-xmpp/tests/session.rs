@@ -136,7 +136,8 @@ async fn login_roster_presence_and_messages() {
             from: "jan@hejka.test".into(),
             resource: "Test".into(),
             body: "Hejka!".into(),
-            truncated: false
+            truncated: false,
+            sent: None
         }
     );
 
@@ -775,4 +776,56 @@ async fn attention_is_sent_and_received() {
         matches!(&ev, Event::Message { body, .. } if body == "kontrola"),
         "{ev:?}"
     );
+}
+
+#[tokio::test]
+async fn delayed_messages_keep_sent_time_and_entity_time_is_answered() {
+    let server = server().await;
+    let (jan, mut jan_rx) = login(&server, "jan", "tajne").await;
+    let (_ola, mut ola_rx) = login(&server, "ola", "haslo").await;
+    wait_for(&mut ola_rx, "Roster", |e| matches!(e, Event::Roster(_))).await;
+
+    // Wiadomość z opóźnieniem (XEP-0203): czas wysłania z `delay`.
+    let delayed = |stamp: &str, body: &str| -> Element {
+        format!(
+            "<message xmlns='jabber:client' from='ola@hejka.test/Dom' type='chat'><body>{body}</body>\
+             <delay xmlns='urn:xmpp:delay' from='hejka.test' stamp='{stamp}'/></message>"
+        )
+        .parse()
+        .unwrap()
+    };
+    let stamp = chrono::Utc::now() - chrono::Duration::hours(3);
+    server.inject(
+        "jan",
+        delayed(&stamp.format("%Y-%m-%dT%H:%M:%SZ").to_string(), "stara"),
+    );
+    let ev = wait_for(&mut jan_rx, "stara", |e| matches!(e, Event::Message { .. })).await;
+    assert!(
+        matches!(ev, Event::Message { sent: Some(t), ref body, .. } if t == stamp.timestamp() && body == "stara"),
+        "{ev:?}"
+    );
+    // Znacznik z przyszłości – pomijany (czas odbioru).
+    server.inject("jan", delayed("2999-01-01T00:00:00Z", "z przyszłości"));
+    let ev = wait_for(&mut jan_rx, "z przyszłości", |e| {
+        matches!(e, Event::Message { .. })
+    })
+    .await;
+    assert!(matches!(ev, Event::Message { sent: None, .. }), "{ev:?}");
+
+    // Czas u kontaktu (XEP-0202): odpowiada połączony klient.
+    jan.send(Command::Query {
+        query: hejka_xmpp::Query::Time,
+        jid: "ola@hejka.test/Test".into(),
+        node: None,
+    });
+    let ev = wait_for(&mut jan_rx, "EntityTime", |e| {
+        matches!(e, Event::EntityTime { .. } | Event::QueryFailed { .. })
+    })
+    .await;
+    let Event::EntityTime { jid, utc, offset } = ev else {
+        panic!("{ev:?}")
+    };
+    assert_eq!(jid, "ola@hejka.test/Test");
+    assert!((utc - chrono::Utc::now().timestamp()).abs() < 60);
+    assert!(offset.abs() <= 14 * 3600);
 }

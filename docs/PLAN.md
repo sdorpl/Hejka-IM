@@ -841,9 +841,10 @@ zablokowanych (0191 zamiast list prywatności), TLS bezpośrednio (0368), weryfi
   zasobu (podszyta kopia odrzucana w całości – test). Kopia wysłanej wiadomości trafia do rozmowy i archiwum jako
   wysłana, bez otwierania okna rozmów; kopia odebranej – jak zwykła wiadomość. Stany pisania i prośby o uwagę
   z kopii są pomijane. Serwer testowy wysyła kopie (`enable`).
-- ☐ **Opóźnione wiadomości w rozmowach (XEP-0203, dawne `jabber:x:delay`):** dziś czas z `delay` jest czytany
-  tylko w pokojach, a wiadomość odebrana po powrocie do sieci dostaje czas odbioru. Czas z `delay` przyjmowany
-  w rozsądnym zakresie (nie z przyszłości).
+- ✅ **Opóźnione wiadomości w rozmowach (XEP-0203; 2026-12-08):** wiadomość doręczona z opóźnieniem (np. po
+  powrocie do sieci) dostaje w rozmowie i archiwum czas wysłania z `delay`, także kopia z innego połączenia.
+  Znacznik z przyszłości (ponad 5 min) albo sprzed roku jest pomijany – zostaje czas odbioru; czas wysłania nie
+  bywa późniejszy niż odbiór.
 - ☐ **Potwierdzenia doręczenia (XEP-0184):** prośba przy wysyłaniu do zasobu, który je obsługuje, odpowiedź na
   prośbę (z wyjątkiem kontaktów spoza listy – do ustalenia według AQQ), znacznik doręczenia w oknie rozmowy.
 - ☐ **Komendy Ad-Hoc (XEP-0050, okno wzorowane na `frmAdHoc`, 703×347):** lista komend usługi albo kontaktu,
@@ -856,7 +857,9 @@ zablokowanych (0191 zamiast list prywatności), TLS bezpośrednio (0368), weryfi
   rozmów i miganie na pasku zadań. Opcja „Pozwalaj innym na proszenie o moją uwagę” (Ustawienia → Rozmowa,
   domyślnie włączona) działa w obie strony. Limit: jedna prośba na 10 s z rozmówcą w każdą stronę (odstępstwo –
   wzór limitu nie miał; chroni przed zalewem dźwięków). Możliwość ogłaszana w `disco#info`.
-- ☐ **Czas kontaktu (XEP-0202, `urn:xmpp:time`):** odpowiedź programu i zapytanie z menu kontaktu → Więcej.
+- ✅ **Czas kontaktu (XEP-0202, `urn:xmpp:time`; 2026-12-08):** program odpowiada czasem UTC i strefą
+  systemu; menu kontaktu → Więcej → „Czas u kontaktu” pyta najbardziej dostępny zasób i pokazuje komunikat
+  z czasem, strefą i różnicą względem naszego zegara. Strefa spoza ±14 h – jako UTC.
 - ☐ **Wersjonowanie listy kontaktów (XEP-0237):** zapamiętana wersja listy per konto, przy zmianie tylko różnice.
 - ☐ **Pseudonim i odtwarzany utwór (XEP-0172, XEP-0118, PEP):** pseudonim z obecności i z PEP jako nazwa
   podpowiadana przy dodawaniu kontaktu; utwór – do ustalenia według AQQ (opis czy osobne pole).

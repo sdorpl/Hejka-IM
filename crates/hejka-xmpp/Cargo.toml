@@ -19,6 +19,8 @@ required-features = ["testserver"]
 [dependencies]
 hejka-core = { path = "../hejka-core" }
 base64 = "0.22"
+# czas kontaktu (XEP-0202) i znaczniki czasu – ta sama wersja co w hejka-core
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 futures = "0.3"
 ring = "0.17"
 rustls-native-certs = "0.8"

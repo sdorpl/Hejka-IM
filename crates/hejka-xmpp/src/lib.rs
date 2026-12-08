@@ -268,6 +268,8 @@ pub struct AvatarImage {
 pub enum Query {
     Version,
     LastActivity,
+    /// Czas u kontaktu (XEP-0202).
+    Time,
     DiscoInfo,
     DiscoItems,
     Search,
@@ -332,12 +334,14 @@ pub enum Event {
         availability: Availability,
         status: String,
     },
-    /// Wiadomość od kontaktu. `truncated` – treść przycięto do limitu.
+    /// Wiadomość od kontaktu. `truncated` – treść przycięto do limitu. `sent` – czas wysłania
+    /// (sekundy od 1970, UTC) z wiadomości doręczonej z opóźnieniem (XEP-0203), gdy jest wiarygodny.
     Message {
         from: String,
         resource: String,
         body: String,
         truncated: bool,
+        sent: Option<i64>,
     },
     /// Wiadomość wysłana z innego połączenia własnego konta – kopia od serwera (carbons,
     /// XEP-0280). `to` jak `from` w [`Event::Message`]: kontakt bez zasobu albo „pokój/pseudonim”.
@@ -435,6 +439,8 @@ pub enum Event {
         version: String,
         os: String,
     },
+    /// Czas u kontaktu (XEP-0202): czas UTC (sekundy od 1970) i przesunięcie strefy w sekundach.
+    EntityTime { jid: String, utc: i64, offset: i32 },
     /// Ostatnia aktywność (XEP-0012): sekundy od aktywności (albo od rozłączenia) i opis.
     LastActivity {
         jid: String,

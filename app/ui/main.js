@@ -458,6 +458,7 @@ function contactMenu(c, g, x, y) {
       null,
       { label: "Wersja programu", action: () => invoke("contact_query", { account: c.account, jid: c.jid, query: "version" }).catch(err) },
       { label: "Ostatnia aktywność", action: () => invoke("contact_query", { account: c.account, jid: c.jid, query: "last_activity" }).catch(err) },
+      { label: "Czas u kontaktu", action: () => invoke("contact_query", { account: c.account, jid: c.jid, query: "time" }).catch(err) },
       null,
       { label: "VIP", checked: c.vip, action: () => toggleMark("vip", c) },
       { label: "Zawsze widoczny", checked: c.always_visible, action: () => toggleMark("always_visible", c) },

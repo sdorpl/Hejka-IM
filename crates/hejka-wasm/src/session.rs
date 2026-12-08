@@ -557,6 +557,7 @@ impl Session {
                     resource: self.cfg.plugin.clone(),
                     body,
                     truncated,
+                    sent: None,
                 });
             }
             "chat-state" => {

@@ -479,6 +479,10 @@ pub fn contact_query(
                 "Kontakt jest niedostępny – wersję programu zna tylko połączony klient.".into(),
             );
         }
+        (Query::Time, Some(full)) => full,
+        (Query::Time, None) => {
+            return Err("Kontakt jest niedostępny – czas zna tylko połączony klient.".into());
+        }
         (Query::LastActivity, Some(full)) => full,
         (Query::LastActivity, None) => jid,
         _ => return Err("Nieprawidłowe zapytanie".into()),
@@ -510,6 +514,31 @@ fn duration_text(secs: u64) -> String {
         parts.push(format!("{s} s"));
     }
     parts.join(" ")
+}
+
+/// Czas u kontaktu: „ola@x/Dom – czas: 14:05:09 (UTC+02:00), różnica z Twoim zegarem: 3 s”.
+fn entity_time_text(jid: &str, utc: i64, offset: i32) -> String {
+    use chrono::{FixedOffset, TimeZone};
+    let tz = FixedOffset::east_opt(offset).unwrap_or_else(|| FixedOffset::east_opt(0).unwrap());
+    let Some(local) = tz.timestamp_opt(utc, 0).single() else {
+        return format!("{jid}: nieprawidłowy czas");
+    };
+    let (sign, abs) = if offset < 0 {
+        ('-', -offset)
+    } else {
+        ('+', offset)
+    };
+    let zone = format!("UTC{sign}{:02}:{:02}", abs / 3600, abs / 60 % 60);
+    let skew = (utc - chrono::Utc::now().timestamp()).unsigned_abs();
+    let skew = if skew < 2 {
+        String::new()
+    } else {
+        format!(", różnica z Twoim zegarem: {}", duration_text(skew))
+    };
+    format!(
+        "{jid} – czas: {} ({zone}){skew}",
+        local.format("%Y-%m-%d %H:%M:%S")
+    )
 }
 
 /// Tekst wyniku wersji albo aktywności (komunikat w oknie głównym).
@@ -549,6 +578,7 @@ fn info_text(ev: &Event) -> Option<String> {
             };
             Some(format!("Ostatnia aktywność {jid}: {when}{status}"))
         }
+        Event::EntityTime { jid, utc, offset } => Some(entity_time_text(jid, *utc, *offset)),
         _ => None,
     }
 }
@@ -1110,11 +1140,11 @@ pub fn emit(app: &AppHandle, account: u32, ev: Event) {
             return;
         }
         Event::QueryFailed { jid, query, reason } => match query {
-            Query::Version | Query::LastActivity => {
-                let what = if query == Query::Version {
-                    "wersji programu"
-                } else {
-                    "ostatniej aktywności"
+            Query::Version | Query::LastActivity | Query::Time => {
+                let what = match query {
+                    Query::Version => "wersji programu",
+                    Query::Time => "czasu",
+                    _ => "ostatniej aktywności",
                 };
                 let _ = app.emit(
                     "notice",

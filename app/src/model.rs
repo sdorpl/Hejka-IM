@@ -575,6 +575,7 @@ impl Model {
                 resource,
                 body,
                 truncated,
+                sent,
             } => {
                 // Wiadomość wysłana do własnego, bieżącego połączenia wraca od niego samego – jest już
                 // w rozmowie jako wysłana, drugi raz (jako przychodząca) jej nie pokazujemy.
@@ -592,7 +593,9 @@ impl Model {
                     self.roster.upsert(account, c);
                     ui.push(Ui::RosterChanged);
                 }
-                let (line, open) = self.push_line(account, &from, true, body, resource, now);
+                // Wiadomość doręczona z opóźnieniem (XEP-0203) – z czasem wysłania, nie odbioru.
+                let time = sent.map_or(now, |t| t.min(now));
+                let (line, open) = self.push_line(account, &from, true, body, resource, time);
                 ui.push(Ui::ChatLine {
                     account: account.0,
                     jid: from,
@@ -888,6 +891,7 @@ impl Model {
             ev @ (Event::PasswordChanged
             | Event::SoftwareVersion { .. }
             | Event::LastActivity { .. }
+            | Event::EntityTime { .. }
             | Event::DiscoInfo { .. }
             | Event::DiscoItems { .. }
             | Event::SearchForm { .. }
@@ -976,6 +980,7 @@ mod tests {
                 resource: "Win".into(),
                 body: "elo".into(),
                 truncated: false,
+                sent: None,
             },
             0,
         );
@@ -1186,6 +1191,7 @@ mod tests {
             resource: "Dom".into(),
             body: "Hej".into(),
             truncated: false,
+            sent: None,
         };
         let ui = m.apply(A, ev, 100);
         let Ui::ChatLine { open, line, .. } = &ui[0] else {
@@ -1196,12 +1202,26 @@ mod tests {
         m.mark_read(A, "ola@x");
         assert_eq!(m.chats[0].unread, 0);
 
+        // Wiadomość z opóźnieniem – czas wysłania (nie późniejszy niż odbiór).
+        let delayed = |sent| Event::Message {
+            from: "ola@x".into(),
+            resource: "Dom".into(),
+            body: "stara".into(),
+            truncated: false,
+            sent: Some(sent),
+        };
+        let ui = m.apply(A, delayed(40), 100);
+        assert!(matches!(&ui[0], Ui::ChatLine { line, .. } if line.time == 40));
+        let ui = m.apply(A, delayed(500), 100);
+        assert!(matches!(&ui[0], Ui::ChatLine { line, .. } if line.time == 100));
+
         // Nieznany nadawca: grupa „Spoza listy”, zostaje po odświeżeniu listy z serwera.
         let ev = Event::Message {
             from: "obcy@y".into(),
             resource: String::new(),
             body: "?".into(),
             truncated: true,
+            sent: None,
         };
         let ui = m.apply(A, ev, 1);
         assert!(ui.contains(&Ui::RosterChanged));
@@ -1432,6 +1452,7 @@ mod tests {
                 resource: String::new(),
                 body: "psst".into(),
                 truncated: false,
+                sent: None,
             },
             10,
         );

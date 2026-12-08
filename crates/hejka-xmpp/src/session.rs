@@ -12,6 +12,7 @@ use tokio_xmpp::minidom::Element;
 use tokio_xmpp::parsers::attention::Attention;
 use tokio_xmpp::parsers::carbons::{Enable as CarbonsEnable, Received, Sent};
 use tokio_xmpp::parsers::chatstates::ChatState as XChatState;
+use tokio_xmpp::parsers::delay::Delay;
 use tokio_xmpp::parsers::iq::Iq;
 use tokio_xmpp::parsers::message::{Lang, Message, MessageType};
 use tokio_xmpp::parsers::ns;
@@ -857,6 +858,7 @@ impl Session {
             resource,
             body,
             truncated,
+            sent: sent_time(&m),
         });
     }
 
@@ -931,10 +933,29 @@ impl Session {
                 resource,
                 body,
                 truncated,
+                sent: sent_time(&m),
             });
         }
     }
 }
+
+/// Czas wysłania wiadomości doręczonej z opóźnieniem (XEP-0203). Znacznik jest obcą daną: czas
+/// z przyszłości (ponad [`MAX_CLOCK_SKEW`] s) albo sprzed 1 roku pomijamy – wiadomość dostaje
+/// wtedy czas odbioru.
+pub(crate) fn sent_time(m: &Message) -> Option<i64> {
+    let stamp = m
+        .payloads
+        .iter()
+        .find_map(|p| Delay::try_from(p.clone()).ok())?
+        .stamp
+        .0
+        .timestamp();
+    let now = chrono::Utc::now().timestamp();
+    (stamp <= now + MAX_CLOCK_SKEW && stamp >= now - 365 * 86_400).then_some(stamp)
+}
+
+/// Dopuszczalne wyprzedzenie zegara nadawcy (s).
+pub(crate) const MAX_CLOCK_SKEW: i64 = 300;
 
 /// Treść wiadomości po oczyszczeniu (`None` – brak albo pusta) i znacznik przycięcia.
 fn message_body(m: &Message) -> Option<(String, bool)> {
