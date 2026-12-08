@@ -2,9 +2,16 @@
 package pl.hejka.im
 
 import android.app.Activity
+import android.app.DownloadManager
+import android.content.ActivityNotFoundException
+import android.content.ContentValues
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
 import android.os.SystemClock
+import android.provider.MediaStore
+import android.webkit.MimeTypeMap
 import android.webkit.WebView
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
@@ -13,6 +20,8 @@ import app.tauri.plugin.Channel
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+import androidx.core.content.FileProvider
+import java.io.File
 
 @InvokeArg
 class ConnectedArgs {
@@ -29,6 +38,10 @@ class ConnectedArgs {
  *  - `batteryStatus` / `batteryRequest` – wyjątek od oszczędzania baterii (Ustawienia → Ogólne).
  *  - `writeContent` – zapis tekstu (UTF-8) do dokumentu `content://` wybranego w oknie „Zapisz jako” (eksport
  *    kontaktów); rdzeń sprawdza adres i rozmiar, tu – tylko schemat.
+ *  - `publishDownload` – odebrany plik z katalogu danych programu do systemowych Pobranych („Download/Hejka IM”,
+ *    MediaStore, Android 10+ bez uprawnień); zwraca adres `content://`, na starszych – pusty (plik zostaje).
+ *  - `openFile` – odebrany plik w programie systemu (`content://` z Pobranych albo plik programu przez kopię
+ *    w `cache` i FileProvider); `openDownloads` – systemowe Pobrane („Folder odebranych”).
  *  - `setTapHandler` – kanał rdzenia dla dotknięć powiadomień o wiadomościach: identyfikator powiadomienia
  *    (`NotificationId` w intencji wtyczki powiadomień Tauri) wraca do rdzenia, który otwiera rozmowę.
  */
@@ -36,6 +49,13 @@ class ConnectedArgs {
 class WriteContentArgs {
   var uri: String = ""
   var text: String = ""
+}
+
+@InvokeArg
+class FileArgs {
+  /** Ścieżka pliku w katalogu danych programu albo adres `content://` (tylko `openFile`). */
+  var target: String = ""
+  var name: String = ""
 }
 
 @InvokeArg
@@ -115,6 +135,101 @@ class ConnectionPlugin(private val activity: Activity) : Plugin(activity) {
       invoke.resolve()
     } catch (e: Exception) {
       invoke.reject(e.message ?: e.toString())
+    }
+  }
+
+  /** Plik programu: tylko wewnątrz katalogu danych (rdzeń podaje własne ścieżki – druga linia obrony). */
+  private fun ownFile(path: String): File? {
+    val base = File(activity.applicationInfo.dataDir).canonicalPath + File.separator
+    val f = File(path)
+    return if (f.isFile && f.canonicalPath.startsWith(base)) f else null
+  }
+
+  private fun mimeOf(name: String): String =
+    MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase())
+      ?: "application/octet-stream"
+
+  @Command
+  fun publishDownload(invoke: Invoke) {
+    val args = invoke.parseArgs(FileArgs::class.java)
+    val src = ownFile(args.target)
+    if (src == null) {
+      invoke.reject("nie ma takiego pliku")
+      return
+    }
+    val ret = JSObject()
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+      ret.put("uri", "") // Android 7–9: Pobrane wymagają uprawnienia – plik zostaje w programie
+      invoke.resolve(ret)
+      return
+    }
+    val resolver = activity.contentResolver
+    val values = ContentValues().apply {
+      put(MediaStore.MediaColumns.DISPLAY_NAME, args.name.ifEmpty { src.name })
+      put(MediaStore.MediaColumns.MIME_TYPE, mimeOf(args.name.ifEmpty { src.name }))
+      put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Hejka IM")
+      put(MediaStore.MediaColumns.IS_PENDING, 1)
+    }
+    val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+    if (uri == null) {
+      invoke.reject("system nie utworzył pliku w Pobranych")
+      return
+    }
+    try {
+      val out = resolver.openOutputStream(uri, "w") ?: throw IllegalStateException("brak strumienia zapisu")
+      out.use { o -> src.inputStream().use { it.copyTo(o) } }
+      values.clear()
+      values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+      resolver.update(uri, values, null, null)
+      src.delete()
+      ret.put("uri", uri.toString())
+      invoke.resolve(ret)
+    } catch (e: Exception) {
+      resolver.delete(uri, null, null)
+      invoke.reject(e.message ?: e.toString())
+    }
+  }
+
+  @Command
+  fun openFile(invoke: Invoke) {
+    val args = invoke.parseArgs(FileArgs::class.java)
+    try {
+      val uri: Uri
+      val mime: String
+      if (args.target.startsWith("content://")) {
+        uri = Uri.parse(args.target)
+        mime = activity.contentResolver.getType(uri) ?: mimeOf(args.name)
+      } else {
+        val src = ownFile(args.target)
+        if (src == null) {
+          invoke.reject("nie ma takiego pliku")
+          return
+        }
+        // Katalog danych nie jest udostępniany – kopia w cache (ścieżka „cache-path” FileProvidera).
+        val dir = File(activity.cacheDir, "open").apply { mkdirs() }
+        val copy = File(dir, src.name)
+        src.copyTo(copy, overwrite = true)
+        uri = FileProvider.getUriForFile(activity, activity.packageName + ".fileprovider", copy)
+        mime = mimeOf(src.name)
+      }
+      val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+      activity.startActivity(intent)
+      invoke.resolve()
+    } catch (e: ActivityNotFoundException) {
+      invoke.reject("brak programu, który otworzy ten plik")
+    } catch (e: Exception) {
+      invoke.reject(e.message ?: e.toString())
+    }
+  }
+
+  @Command
+  fun openDownloads(invoke: Invoke) {
+    try {
+      activity.startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+      invoke.resolve()
+    } catch (e: ActivityNotFoundException) {
+      invoke.reject("brak programu do przeglądania Pobranych")
     }
   }
 

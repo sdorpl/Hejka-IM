@@ -605,8 +605,15 @@ użytkownika 2026-12-07 – wtyczki JS w Web Workerze teraz, WASM później. SDK
   każdym uruchomieniu i siedzi w domknięciu skryptu startowego okna, do którego Worker nie ma dostępu.
   `fetch` na własne pliki programu (`tauri://localhost/…`) działa – to tylko odczyt plików interfejsu. Z usuwaniem
   globali wszystkie te drogi są `undefined`, a `import()` (którego usunąć się nie da) blokuje CSP. Test okna
-  (`tools/screenshots.sh`) powtarza próbę sieci przy każdym przebiegu. Android (Chromium WebView) – nie
-  sprawdzone w oknie; tam okno i tak używa mostu `postMessage`, a Worker z blob: dziedziczy CSP tak samo.
+  (`tools/screenshots.sh`) powtarza próbę sieci przy każdym przebiegu.
+- **Sprawdzenie izolacji (Android, Chromium WebView, 2026-12-08, telefon Xiaomi arm64, Android 15).** Kopia
+  debug obok wydania, próby przez DevTools WebView, serwer HTTP przekierowany na telefon (`adb reverse`).
+  Wtyczka (z usuwaniem globali): wszystkie drogi z listy wyżej `undefined`, `eval` / `new Function` – `EvalError`,
+  `import()` z http, blob: i `http://ipc.localhost` – odrzucone. Worker z blob: bez usuwania globali (samo CSP):
+  `fetch`, `XMLHttpRequest`, `WebSocket`, `importScripts`, `import()`, Worker zagnieżdżony – odrzucone; serwer
+  nie dostał żadnego zapytania. Jak na komputerze **dostępny pozostaje adres IPC** (`http://ipc.localhost`):
+  bez klucza – 500 „missing Tauri-Invoke-Key header”, z nagłówkami Tauri zapytanie nie przechodzi sprawdzenia
+  wstępnego CORS. Ściślej niż na komputerze: `fetch` na własne pliki programu też odrzucony.
 - **Możliwe wzmocnienie (nie zrobione).** Bez `ipc:` i `http://ipc.localhost` w CSP Tauri przechodzi na most
   `postMessage`, niedostępny w Workerze – wtedy IPC byłoby zamknięte już na poziomie CSP. Most `postMessage` nie
   przenosi jednak surowych bajtów (paczki dodatków i pliki importu kontaktów przychodzą jako bajty w treści
@@ -856,9 +863,19 @@ Zestawienie formularzy i tekstów (`TFRMTRANSFERS.dfm`, `TFRMDELIVERYTYPE.dfm`, 
   przekierowania do 3, bez przejścia z `https` na `http`, limity czasu i rozmiaru, proxy z ustawień. Adresy
   lokalne i prywatne (pętla, sieci prywatne, link-local) są zablokowane – wyjątek tylko dla kont bez TLS (serwer
   testowy). Postęp do okna co 250 ms; przerwanie zatrzymuje przesyłanie i usuwa plik `.part`.
+  TLS ogłasza ALPN `http/1.1` (2026-12-08): serwery dzielące port 443 między XMPP przez TLS i HTTPS (np.
+  `xmpp.jix.im`, SRV `xmpps` → 443) rozdzielają połączenia po ALPN – bez niego `PUT` trafiał do serwera XMPP
+  i kończył się „Connection reset by peer” (sprawdzone `openssl s_client` z ALPN i bez).
 - **Odbiór.** Wiadomość będąca samym odnośnikiem `http(s)` dostaje kartę: nazwa z adresu, „Pobierz” (do folderu
   odebranych, wolna nazwa, plik `.part` → zmiana nazwy po pobraniu) i podgląd obrazka (rozszerzenie obrazka;
   rodzaj sprawdzany po treści, do 8 MB, pamięć ostatnich 24 podglądów). Odnośnik pozostaje zwykłym odnośnikiem.
+- **Odbiór na Androidzie** (2026-12-08): pobrany plik przechodzi z katalogu danych programu do systemowych
+  Pobranych, `Download/Hejka IM` (MediaStore, Android 10+ bez uprawnień; `ConnectionPlugin.kt`
+  `publishDownload`), transfer zapamiętuje adres `content://` (rdzeń sprawdza go – `platform::check_content_uri`).
+  „Uruchom” – `ACTION_VIEW` z prawem odczytu (system pyta, czym otworzyć), „Folder odebranych” i „Otwórz
+  lokalizację pliku” – systemowe Pobrane (`DownloadManager.ACTION_VIEW_DOWNLOADS`). Android 7–9: plik zostaje
+  w programie (Pobrane wymagałyby uprawnienia), otwierany przez kopię w `cache` i FileProvider. Wcześniej
+  `open_path` wtyczki opener dawał systemowi gołą ścieżkę katalogu programu – żaden program jej nie otworzył.
 - **Okno „Transfery plików”** jak wzór: lista bez nagłówków, pod nią „Folder odebranych”, „Usuń zakończone ▾”
   (menu: „Zawsze usuwaj przy zamykaniu okna” – zapisane w ustawieniach), „Zamknij”, wiersz stanu z liczbą
   aktywnych transferów. Lista do 200 pozycji, w pamięci programu (wzór też nie zapamiętywał listy).

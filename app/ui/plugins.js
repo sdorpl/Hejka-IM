@@ -49,7 +49,10 @@ const HejkaPlugins = (() => {
     const settings = {};
     const info = {};
     function report(e) {
-      const text = e && e.stack ? `${e}\n${e.stack}` : String(e);
+      // V8 (Android, Windows) zaczyna `stack` od „Error: komunikat”, WebKit – od ramek; bez dublowania.
+      const head = String(e);
+      const stack = e && typeof e.stack === "string" ? e.stack : "";
+      const text = !stack ? head : stack.startsWith(head) ? stack : `${head}\n${stack}`;
       post({ api: API, type: "error", text: text.slice(0, 300) });
     }
     function emit(name, data) {

@@ -23,8 +23,9 @@ Co w kodzie jest pod Androida:
   rekordów SRV” – wtedy połączenie idzie do domeny konta na port domyślny (`hejka_xmpp::dns`).
 - `packaging/android/*.kt` (kopiuje skrypt): `MainActivity` (odstęp od pasków i klawiatury, Wstecz, usługa,
   bateria), `ConnectionService` (usługa pierwszoplanowa, treść powiadomienia ze stanem kont), `ConnectionPlugin`
-  (plugin `hejka-connection` wołany tylko z rdzenia: usługa, bateria, zapis do dokumentu `content://`, kanał
-  dotknięć powiadomień); wpis usługi – `manifest-service.xml.in`.
+  (plugin `hejka-connection` wołany tylko z rdzenia: usługa, bateria, zapis do dokumentu `content://`, odebrane
+  pliki do Pobranych `Download/Hejka IM` i ich otwieranie, kanał dotknięć powiadomień); wpis usługi –
+  `manifest-service.xml.in`.
 - `app/tauri.conf.json`: adresy `xmpp:` jako intencja (`tauri-plugin-deep-link`, `mobile`).
 - Rdzeń (`hejka-core`, `hejka-theme`, `hejka-xmpp`) kompiluje się na Androida bez zmian.
 

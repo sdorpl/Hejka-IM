@@ -776,10 +776,30 @@ pub fn file_download(app: AppHandle, account: u32, jid: String, url: String) -> 
         lock(&files.cancels).remove(&id);
         match res {
             Ok(f) => {
+                // Android: plik z katalogu programu do systemowych Pobranych (tam go widać i otworzy go
+                // inny program); nieudane przeniesienie zostawia plik w programie.
+                let name = lock(&files.transfers)
+                    .iter()
+                    .find(|t| t.id == id)
+                    .map(|t| t.name.clone())
+                    .unwrap_or_default();
+                let path = dest.to_string_lossy().into_owned();
+                let handle = app.clone();
+                let published = tauri::async_runtime::spawn_blocking(move || {
+                    crate::platform::publish_download(&handle, &path, &name)
+                })
+                .await
+                .unwrap_or_else(|e| Err(e.to_string()));
+                if let Err(e) = &published {
+                    eprintln!("Hejka IM: pliku nie przeniesiono do Pobranych: {e}");
+                }
                 files.update(id, |t| {
                     t.state = TransferState::Finished;
                     t.size = f.size;
                     t.done = f.size;
+                    if let Ok(Some(uri)) = &published {
+                        t.path = Some(uri.clone());
+                    }
                 });
                 crate::addons::play(&app, "transfer_end");
                 changed(&app);
@@ -825,7 +845,8 @@ pub fn transfers_clear_done(app: AppHandle) {
     changed(&app);
 }
 
-fn finished_path(files: &Files, id: u64) -> Result<PathBuf, String> {
+/// Odebrany plik: ścieżka na dysku albo (Android) adres `content://` pliku w Pobranych, i jego nazwa.
+fn finished_target(files: &Files, id: u64) -> Result<(String, String), String> {
     let list = lock(&files.transfers);
     let t = list
         .iter()
@@ -834,28 +855,37 @@ fn finished_path(files: &Files, id: u64) -> Result<PathBuf, String> {
     if !(t.incoming && t.state == TransferState::Finished) {
         return Err("Plik nie jest jeszcze odebrany".into());
     }
-    let p = PathBuf::from(t.path.clone().unwrap_or_default());
-    if !p.is_file() {
+    let target = t.path.clone().unwrap_or_default();
+    if !target.starts_with("content://") && !Path::new(&target).is_file() {
         return Err("Plik nie istnieje. Prawdopodobnie został już usunięty.".into());
     }
-    Ok(p)
+    Ok((target, t.name.clone()))
 }
 
 /// Otwiera odebrany plik programem systemu (wzór: „Uruchom”).
 #[tauri::command]
 pub fn transfer_open(app: AppHandle, id: u64) -> Result<(), String> {
-    use tauri_plugin_opener::OpenerExt;
-    let p = finished_path(&app.state::<Files>(), id)?;
-    app.opener()
-        .open_path(p.to_string_lossy(), None::<&str>)
-        .map_err(|e| format!("Nie można otworzyć pliku: {e}"))
+    let (target, name) = finished_target(&app.state::<Files>(), id)?;
+    #[cfg(target_os = "android")]
+    {
+        crate::platform::open_received(&app, &target, &name)
+            .map_err(|e| format!("Nie można otworzyć pliku: {e}"))
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        use tauri_plugin_opener::OpenerExt;
+        let _ = name;
+        app.opener()
+            .open_path(target, None::<&str>)
+            .map_err(|e| format!("Nie można otworzyć pliku: {e}"))
+    }
 }
 
 /// Pokazuje odebrany plik w folderze (wzór: „Otwórz lokalizację pliku”).
 #[tauri::command]
 pub fn transfer_reveal(app: AppHandle, id: u64) -> Result<(), String> {
-    let p = finished_path(&app.state::<Files>(), id)?;
-    reveal(&app, &p)
+    let (target, _) = finished_target(&app.state::<Files>(), id)?;
+    reveal(&app, Path::new(&target))
 }
 
 #[cfg(desktop)]
@@ -866,19 +896,30 @@ fn reveal(app: &AppHandle, p: &Path) -> Result<(), String> {
         .map_err(|e| format!("Nie można otworzyć folderu: {e}"))
 }
 
+/// Android: pliku w folderze pokazać się nie da – systemowe Pobrane, gdzie leżą odebrane pliki.
 #[cfg(mobile)]
-fn reveal(_app: &AppHandle, _p: &Path) -> Result<(), String> {
-    Err("Na tym urządzeniu nie można pokazać pliku w folderze".into())
+fn reveal(app: &AppHandle, _p: &Path) -> Result<(), String> {
+    open_incoming(app)
 }
 
 /// Otwiera folder odebranych (wzór: „Folder odebranych”).
 #[tauri::command]
 pub fn incoming_folder_open(app: AppHandle) -> Result<(), String> {
+    open_incoming(&app)
+}
+
+#[cfg(desktop)]
+fn open_incoming(app: &AppHandle) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
-    let dir = incoming_dir(&app)?;
+    let dir = incoming_dir(app)?;
     app.opener()
         .open_path(dir.to_string_lossy(), None::<&str>)
         .map_err(|e| format!("Nie można otworzyć folderu: {e}"))
+}
+
+#[cfg(mobile)]
+fn open_incoming(app: &AppHandle) -> Result<(), String> {
+    crate::platform::open_downloads(app).map_err(|e| format!("Nie można otworzyć Pobranych: {e}"))
 }
 
 /// Okno „Transfery plików” (wzór `frmTransfers`, 434×563, najmniej 450×200).

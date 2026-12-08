@@ -243,11 +243,13 @@ fn tls_config() -> Result<Arc<ClientConfig>, String> {
     if roots.is_empty() {
         return Err("Brak certyfikatów systemu".into());
     }
-    Ok(Arc::new(
-        ClientConfig::builder()
-            .with_root_certificates(roots)
-            .with_no_client_auth(),
-    ))
+    let mut config = ClientConfig::builder()
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    // ALPN: serwery dzielące port 443 między XMPP przez TLS i HTTPS (np. jix.im) rozpoznają HTTP po ALPN –
+    // bez niego żądanie trafia do serwera XMPP, który zrywa połączenie.
+    config.alpn_protocols = vec![b"http/1.1".to_vec()];
+    Ok(Arc::new(config))
 }
 
 async fn open(url: &Url, opts: &Options) -> Result<Pin<Box<dyn Stream>>, String> {
@@ -644,6 +646,14 @@ pub async fn download(
 mod tests {
     use super::*;
     use tokio::net::TcpListener;
+
+    #[test]
+    fn https_offers_alpn_http11() {
+        // Bez certyfikatów systemu (rzadkie środowisko testowe) nie ma czego sprawdzać.
+        if let Ok(c) = tls_config() {
+            assert_eq!(c.alpn_protocols, vec![b"http/1.1".to_vec()]);
+        }
+    }
 
     #[test]
     fn urls_are_parsed_strictly() {
