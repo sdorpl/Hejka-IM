@@ -211,6 +211,11 @@ pub fn connect(app: &AppHandle, account: AccountId) {
     });
 }
 
+/// Wysłany wiersz rozmowy (nie pokoju) do archiwum – np. odnośnik do wysłanego pliku.
+pub(crate) fn archive_outgoing(app: &AppHandle, account: AccountId, jid: &str, line: &ChatLine) {
+    archive_line(app, account, jid, Kind::Chat, line);
+}
+
 /// Zapis wiersza rozmowy w archiwum (gdy włączone). Błąd zapisu – komunikat, rozmowa trwa dalej.
 fn archive_line(app: &AppHandle, account: AccountId, jid: &str, kind: Kind, line: &ChatLine) {
     let state = app.state::<AppState>();
@@ -288,6 +293,10 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
             }
             Ui::Service { account, event } => {
                 crate::services::emit(app, account, *event);
+                Ok(())
+            }
+            Ui::Files { account, event } => {
+                crate::files::on_event(app, account, *event);
                 Ok(())
             }
             Ui::AccountsChanged => {
@@ -446,7 +455,7 @@ pub(crate) fn bare_jid(jid: &str) -> Result<String, String> {
 }
 
 /// Rozmówca: adres bez zasobu albo uczestnik pokoju „pokój/pseudonim” (wiadomość prywatna).
-fn peer_jid(jid: &str) -> Result<String, String> {
+pub(crate) fn peer_jid(jid: &str) -> Result<String, String> {
     match jid.trim().split_once('/') {
         None => bare_jid(jid),
         Some((bare, nick)) => {

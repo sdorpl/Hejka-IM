@@ -13,6 +13,7 @@ set -eu
 cd "$(dirname "$0")/.."
 root="$(pwd)"
 bin="${1:-$root/target/release/hejka-im}"
+case "$bin" in /*) ;; *) bin="$root/$bin" ;; esac  # część testu startuje program z innego katalogu
 out="$root/target/screenshots"
 [ -x "$bin" ] || { echo "Brak $bin – najpierw cargo build --release -p hejka-app" >&2; exit 1; }
 server_bin="$(dirname "$bin")/hejka-xmpp-testserver"
@@ -36,6 +37,9 @@ printf '{"appearance": {"system_frame": true}}' >"$HEJKA_DATA_DIR/settings.json"
 
 fail() {
     echo "BŁĄD: $*" >&2
+    # Stan ekranu w chwili błędu: zrzut całości i lista okien.
+    import -window root "$out/zz-blad-ekran.png" 2>/dev/null || true
+    xwininfo -root -tree 2>/dev/null | grep '"' | grep -v 'has no name' >&2 || true
     [ -f "$out/app.log" ] && cat "$out/app.log" >&2
     exit 1
 }
@@ -79,6 +83,15 @@ wait_window() {
         sleep 1
     done
     sleep 2
+}
+
+# Wybiera plik w oknie wyboru plików systemu (GTK): pierwszy wiersz listy katalogu domowego. Wpisywanie
+# ścieżki zawodzi – GTK uzupełnia nazwy w trakcie pisania i potrafi ją zepsuć.
+pick_first_file() {
+    wait_window "Wybór plik"
+    click 300 89                 # pierwszy wiersz listy plików
+    $X key Return                # „Otwórz”
+    sleep 1
 }
 
 start_app() {
@@ -587,6 +600,86 @@ $X key Escape
 sleep 1
 wait "$peer_pid" 2>/dev/null || true
 
+echo "Pliki i awatary: wysyłka obrazka (HTTP File Upload), transfery, własny awatar (PEP i vCard)"
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+# Osobny katalog domowy z jednym obrazkiem: okno wyboru plików zaczyna w nim (i nie pokazuje plików
+# użytkownika), pobrane pliki trafiają tam. Tylko do następnego uruchomienia programu.
+fake_home="$out/dom"
+mkdir -p "$fake_home"
+convert -size 320x200 gradient:'#f0a030'-'#6040c0' -fill white -draw "circle 160 100 160 40" "$fake_home/a.png"
+# Okno wyboru plików GTK: start w bieżącym katalogu (zamiast pustych „Ostatnio używanych”) i stały rozmiar –
+# ustawienia GLib z pliku w tym katalogu domowym, nie z ustawień użytkownika.
+mkdir -p "$fake_home/.config/glib-2.0/settings"
+cat >"$fake_home/.config/glib-2.0/settings/keyfile" <<'INI'
+[org/gtk/settings/file-chooser]
+startup-mode='cwd'
+window-size=(750, 545)
+INI
+real_home="$HOME"
+cd "$fake_home"
+export HOME="$fake_home" GSETTINGS_BACKEND=keyfile
+start_app
+export HOME="$real_home"
+unset GSETTINGS_BACKEND
+cd "$root"
+sleep 3
+click 30 12
+click 60 131                     # „Transfery plików”
+wait_window "Transfery plików"
+shot 62a-transfery-puste
+$X key Escape
+wait_window "Hejka IM"
+click 150 300                    # lista (fokus)
+$X type "ola"
+sleep 0.5
+$X key Return
+wait_window "ola@hejka.test"
+click 208 303                    # „Wyślij plik” na pasku narzędzi rozmowy (pasek z napisami – skórka z wcześniejszych kroków)
+pick_first_file                  # okno wyboru plików systemu: a.png
+wait_window "Forma doręczenia"
+shot 62b-forma-doreczenia
+click 120 360                    # „Obrazek”
+sleep 4
+locate "ola@hejka.test"
+shot 62c-obrazek-wyslany         # odnośnik z podglądem; drugie konto (ola) dostaje go w osobnej zakładce
+click 200 260                    # fokus okna rozmów (pole wpisywania)
+$X key ctrl+w
+sleep 0.5
+$X key ctrl+w
+sleep 1
+wait_window "Hejka IM"
+click 30 12
+click 60 131                     # „Transfery plików” – wysyłka zakończona
+wait_window "Transfery plików"
+shot 62d-transfery
+$X key Escape
+wait_window "Hejka IM"
+click 30 12
+click 60 154                     # „Dostosuj swoje awatary…”
+wait_window "Dostosuj swoje awatary"
+shot 62e-awatary
+click 375 24                     # „Zmień” – edytor awatara pierwszego konta
+wait_window "Awatar"
+click 60 20                      # „Wgraj zdjęcie…”
+pick_first_file
+wait_window "Awatar"
+click 182 20                     # „Przybornik”
+sleep 1
+shot 62f-edytor-awatara
+click 60 541                     # „Ustaw jako awatar”
+sleep 3
+wait_window "Dostosuj swoje awatary"
+shot 62g-awatar-ustawiony
+click 375 300                    # „Zamknij”
+wait_window "Hejka IM"
+grep -q '"jan@hejka.test"' "$HEJKA_DATA_DIR/avatars/index.json" || fail "awatar nie zapisany w avatars/index.json"
+click 150 300
+$X type "jan"                    # kontakt jan na liście konta ola – awatar przez PEP
+sleep 1
+shot 62h-lista-z-awatarami
+$X key Escape
+
 echo "Wtyczki: instalacja, polecenia, autoodpowiedź, menedżer"
 python3 -I "$root/tools/pack-addon.py" "$root/docs/przyklady/autoodpowiedz" "$out/autoodpowiedz.hjk" >/dev/null
 kill "$pid"
@@ -611,7 +704,7 @@ wait_window "Hejka IM"
 click 30 12                      # menu Program – polecenie wtyczki nad „Dodatki…”
 sleep 0.5
 shot 64-menu-wtyczki
-click 60 134                     # „Autoodpowiedź: licznik” – polecenie wtyczki, akcja „notify”
+click 60 180                     # „Autoodpowiedź: licznik” – polecenie wtyczki, akcja „notify”
 sleep 3
 locate "Powiadomienie" || fail "brak dymka od wtyczki"
 shot 65-dymek-wtyczki
@@ -626,7 +719,7 @@ wait_window "ola@hejka.test"
 sleep 3
 grep -q 'odpiszę, gdy wrócę' "$HEJKA_DATA_DIR/archive/1/ola@hejka.test.jsonl" || fail "brak autoodpowiedzi w archiwum"
 shot 66-autoodpowiedz
-click 310 303                    # przycisk wtyczki „Autoodpowiedź” – akcja „insert-text”
+click 405 303                    # przycisk wtyczki „Autoodpowiedź” (za „Wyślij plik”) – akcja „insert-text”
 sleep 1
 shot 67-wstawiony-tekst
 $X key ctrl+a
@@ -642,7 +735,7 @@ sleep 0.5
 shot 68-menu-kontaktu-wtyczka
 $X key Escape
 click 30 12
-click 60 157                     # „Dodatki…” (pod poleceniem wtyczki)
+click 60 203                     # „Dodatki…” (pod poleceniem wtyczki)
 wait_window "Dodatki"
 click 255 18                     # zakładka „Wtyczki” – menedżer wtyczek
 shot 69-menedzer-wtyczek
@@ -698,7 +791,7 @@ python3 -I -c 'import json,sys; p=json.load(open(sys.argv[1]))["plugins"]; sys.e
 wait_window "Hejka IM"
 shot 70-petla-wylaczona
 click 30 12
-click 60 157                     # „Dodatki…” – stan zawieszonej wtyczki
+click 60 203                     # „Dodatki…” – stan zawieszonej wtyczki
 wait_window "Dodatki"
 click 255 18                     # zakładka „Wtyczki”
 click 60 67                      # „Pętla” na liście
@@ -733,7 +826,7 @@ printf '[Settings]\ngtk-application-prefer-dark-theme=false\n' >"$XDG_CONFIG_HOM
 start_app
 click 30 12
 shot 80-menu-wyglad-systemowy
-click 60 157                     # „Wygląd systemowy” w menu Program
+click 60 203                     # „Wygląd systemowy” w menu Program
 sleep 1
 appearance 1 || fail "wygląd systemowy nie zapisany w settings.json"
 shot 81-systemowy-jasny
@@ -750,7 +843,7 @@ printf '[Settings]\ngtk-application-prefer-dark-theme=true\n' >"$XDG_CONFIG_HOME
 start_app
 shot 83-systemowy-ciemny
 click 30 12
-click 60 157                     # wyłączenie – wraca poprzednia skórka
+click 60 203                     # wyłączenie – wraca poprzednia skórka
 sleep 1
 appearance 0 || fail "wygląd systemowy nie wyłączony"
 shot 84-skorka-po-wylaczeniu
@@ -958,7 +1051,7 @@ $X key Escape
 wait_window "Hejka IM"
 # Wygląd systemowy (menu Program) – ramka zawsze systemowa: bez restartu okno traci pasek tytułu i maleje.
 click 30 39
-click 60 184                     # „Wygląd systemowy”
+click 60 230                     # „Wygląd systemowy”
 sleep 2
 locate "Hejka IM"
 [ "$(height)" -eq $((framed_h - 28)) ] || fail "ramka systemu nie wróciła bez restartu ($framed_h → $(height))"

@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="pl" data-hk-window="transfers">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Transfery plików</title>
+  <link rel="stylesheet" href="main.css">
+  <link rel="stylesheet" href="transfers.css">
+  <script src="common.js" defer></script>
+  <script src="transfers.js" defer></script>
+</head>
+<body class="transfers-window">
+  <div id="notices" aria-live="polite"></div>
+  <ul id="transfers" class="transfer-list" tabindex="0"></ul>
+  <footer id="transfer-bar">
+    <button type="button" class="button" id="incoming-folder" data-icon="open">Folder odebranych</button>
+    <span class="spacer"></span>
+    <span class="split">
+      <button type="button" class="button" id="clear-done" data-icon="delete">Usuń zakończone</button>
+      <button type="button" class="button split-arrow" id="clear-menu" title="Więcej">▾</button>
+    </span>
+    <button type="button" class="button" id="close">Zamknij</button>
+  </footer>
+  <div id="transfer-status" class="status-line">Brak aktywnych transferów.</div>
+</body>
+</html>

@@ -40,7 +40,7 @@
 if (/Android/i.test(navigator.userAgent)) document.documentElement.classList.add("mobile");
 
 const Hejka = (() => {
-  const invoke = (cmd, args) => window.__TAURI__.core.invoke(cmd, args);
+  const invoke = (cmd, args, opts) => window.__TAURI__.core.invoke(cmd, args, opts);
   const listen = (name, fn) => window.__TAURI__.event.listen(name, (ev) => fn(ev.payload));
   const $ = (sel, root = document) => root.querySelector(sel);
 
@@ -781,6 +781,58 @@ const Hejka = (() => {
     input.click();
   }
 
+  // ---------------------------------------------------------------- awatary
+  // Przypisanie „adres → skrót” z programu i obrazki (adresy data:) w pamięci okna; zmiana –
+  // zdarzenie „avatars-changed”, po którym okna odświeżają swoje awatary (onAvatars).
+  const avatars = { map: null, images: new Map(), loading: null, subs: new Set() };
+
+  function loadAvatars() {
+    if (!avatars.loading) {
+      avatars.loading = invoke("avatars_map")
+        .then((m) => { avatars.map = m || {}; })
+        .catch(() => { avatars.map = {}; });
+    }
+    return avatars.loading;
+  }
+
+  /** Awatar adresu `jid` jako element z obrazkiem w tle; bez awatara – klasa „empty” (znak skórki). */
+  function avatarNode(jid, cls) {
+    const el = h("span", { class: `${cls || ""} avatar-img empty`.trim(), "aria-hidden": "true" });
+    fillAvatar(el, jid);
+    return el;
+  }
+
+  async function fillAvatar(el, jid) {
+    el.dataset.avatarJid = jid || "";
+    await loadAvatars();
+    if (el.dataset.avatarJid !== (jid || "")) return; // w międzyczasie inny adres
+    const hash = avatars.map[jid] || null;
+    if (!hash) {
+      el.classList.add("empty");
+      el.style.backgroundImage = "";
+      return;
+    }
+    let url = avatars.images.get(hash);
+    if (!url) {
+      url = await invoke("avatar_image", { hash }).catch(() => null);
+      if (url) avatars.images.set(hash, url);
+    }
+    el.classList.toggle("empty", !url);
+    el.style.backgroundImage = url ? `url("${url}")` : "";
+  }
+
+  function onAvatars(f) { avatars.subs.add(f); }
+
+  listen("avatars-changed", () => {
+    avatars.loading = null;
+    // Elementy z awatarem (data-avatar-jid) odświeżane same; onAvatars – dla okien, które chcą więcej.
+    loadAvatars().then(() => {
+      document.querySelectorAll("[data-avatar-jid]").forEach((el) => fillAvatar(el, el.dataset.avatarJid));
+      avatars.subs.forEach((f) => f());
+    });
+  });
+
   return { setFrameIcon, invoke, listen, $, h, pickPackage, STATES, stateName, CHAT_STATES, notice, ask, confirm, popup, closePopups, back, time,
-    smartDate, emoticons, withEmoticons, emoticonNode, skinReady, fragment, hasTemplate, onTemplates, defineSkeleton };
+    smartDate, emoticons, withEmoticons, emoticonNode, skinReady, fragment, hasTemplate, onTemplates, defineSkeleton,
+    avatarNode, fillAvatar, onAvatars };
 })();

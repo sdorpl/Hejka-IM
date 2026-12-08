@@ -55,6 +55,8 @@ pub struct Settings {
     /// Grupy dodane bez kontaktów (serwer XMPP pustych grup nie przechowuje).
     pub extra_groups: Vec<String>,
     pub chat: ChatSettings,
+    /// Transfery plików i obrazki z odnośników (etap 6).
+    pub transfers: TransferSettings,
     pub emoticons: EmoticonSettings,
     pub sounds: SoundSettings,
     pub auto: AutoSettings,
@@ -675,6 +677,25 @@ pub struct ChatSettings {
     pub recent_lines: u32,
 }
 
+/// Transfery plików (wzór: okno „Transfery plików” – „Zawsze usuwaj przy zamykaniu okna”).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TransferSettings {
+    /// Zamknięcie okna transferów usuwa z listy zakończone.
+    pub auto_clear: bool,
+    /// Obrazki z odnośników w rozmowie pokazywane od razu (pobierane z serwera nadawcy).
+    pub image_previews: bool,
+}
+
+impl Default for TransferSettings {
+    fn default() -> Self {
+        Self {
+            auto_clear: false,
+            image_previews: true,
+        }
+    }
+}
+
 /// Najwięcej wiadomości z archiwum przy otwarciu rozmowy.
 pub const MAX_RECENT_LINES: u32 = 100;
 
@@ -714,6 +735,7 @@ impl Default for Settings {
             collapsed_groups: Vec::new(),
             extra_groups: Vec::new(),
             chat: ChatSettings::default(),
+            transfers: TransferSettings::default(),
             emoticons: EmoticonSettings::default(),
             sounds: SoundSettings::default(),
             auto: AutoSettings::default(),

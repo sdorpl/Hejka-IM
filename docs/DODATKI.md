@@ -261,6 +261,10 @@ usunięcie oznacza nową wersję, a stara nazwa działa jeszcze co najmniej prze
 | utwórz pokój | `room-create` | `.room-window` |
 | konfiguracja pokoju | `room-config` | `.room-window` |
 | Dostosuj wygląd | `appearance` | `.appearance-window` |
+| Transfery plików | `transfers` | `.transfers-window` |
+| forma doręczenia wysyłanych plików | `delivery` | `.delivery-window` |
+| edytor własnego awatara | `avatar` | `.avatar-window` |
+| własne awatary kont | `profile-avatar` | `.profile-avatar-window` |
 
 **Części:**
 
@@ -274,7 +278,8 @@ usunięcie oznacza nową wersję, a stara nazwa działa jeszcze co najmniej prze
   programu w pasku tytułu (styl Hybrydowy okna głównego: menu kompaktowe, widoki)), `#titlebar-buttons` (przyciski
   ramki), `#titlebar-min` (przycisk „Minimalizuj”), `#titlebar-max` (przycisk „Maksymalizuj” / „Przywróć”),
   `#titlebar-close` (przycisk „Zamknij”), `.resize-edge` (strefa zmiany rozmiaru na krawędzi albo w rogu (data-dir:
-  North, SouthEast…)).
+  North, SouthEast…)), `.avatar-img` (element z awatarem jako obrazkiem tła (klasa empty – bez awatara, znak
+  zastępczy)).
 - Okno `list`: `#top` (góra okna: pasek menu, widoki, karta konta), `#menubar` (pasek menu), `#tabs` (pasek widoków
   (Kontakty, Czaty)), `#compact-btn` (przycisk menu kompaktowego (ikona stanu; widoczny w stylu Kompaktowym)),
   `#compact-menu` (menu kompaktowe (Program, Kontakty, Pomoc)), `.compact-tabs` (zakładki menu kompaktowego), `#me`
@@ -287,7 +292,8 @@ usunięcie oznacza nową wersję, a stara nazwa działa jeszcze co najmniej prze
   `.account-state` (stan jednego konta w pasku), `.me-body` (treść karty konta ze szablonu account (w programie
   display: contents)), `.tip-status` (opis w podpowiedzi), `.tip-res` (połączenie (zasób) w podpowiedzi), `.rv-name`
   (nazwa pokoju w „Czatach”), `.rv-mark` (znaczek pokoju (hasło, obecność, stały)), `.rv-count` (liczba osób w
-  pokoju), `.contact-jid` (JID pod nazwą kontaktu).
+  pokoju), `.contact-jid` (JID pod nazwą kontaktu), `.contact-avatar` (awatar kontaktu na liście (też .avatar; klasa
+  empty – bez awatara)).
 - Okno `chat`: `#room-head` (temat pokoju), `#middle` (wiadomości i uczestnicy), `#messages` (wiadomości), `.msg`
   (wiadomość), `.msg-head` (nagłówek wiadomości), `.msg-who` (nadawca), `.msg-time` (czas), `.msg-body` (treść),
   `#occupants` (uczestnicy pokoju), `#occupants-head` (nagłówek uczestników), `#occupant-list` (lista uczestników),
@@ -296,7 +302,8 @@ usunięcie oznacza nową wersję, a stara nazwa działa jeszcze co najmniej prze
   zakładki), `#tab-list` (przycisk listy zakładek), `#input` (pole wpisywania), `#toolbar` (pasek narzędzi),
   `#chatbar` (pasek stanu rozmowy), `#typing` (stan pisania rozmówcy), `#last-time` (czas ostatniej wiadomości),
   `#emots` (wybór emotki), `.emots-tabs` (zestawy emotek), `.emots-grid` (emotki zestawu), `#action-list` (centrum
-  akcji – lista).
+  akcji – lista), `.attachment` (karta pod wiadomością-odnośnikiem do pliku (nazwa, „Pobierz”, podgląd obrazka)),
+  `.attachment-image` (podgląd obrazka z odnośnika).
 - Okno `archive`: `#peers` (rozmówcy), `#days` (dni), `#view-head` (nagłówek dnia), `#messages` (wiadomości dnia),
   `#archive-bar` (pasek wyszukiwania i przycisków), `.msg` (wiadomość), `.msg-head` (nagłówek wiadomości), `.msg-who`
   (nadawca), `.msg-peer` (rozmówca (przy wynikach szukania)), `.msg-time` (czas), `.msg-body` (treść).
@@ -305,6 +312,10 @@ usunięcie oznacza nową wersję, a stara nazwa działa jeszcze co najmniej prze
   zamykania dymku).
 - Okno `settings`: `.dashboard` (pulpit Ustawień (strona startowa z kategoriami)), `.category` (kategoria pulpitu:
   nagłówek h2 z ikoną i odnośniki do stron).
+- Okno `transfers`: `.transfer` (transfer na liście; atrybut data-state: negotiation, active, finished, aborted,
+  failure; klasa picked – zaznaczony), `.transfer-icon` (ikona kierunku albo rodzaju pliku), `.transfer-name` (nazwa
+  pliku), `.transfer-state` (stan transferu), `.transfer-info` (rozmówca, rozmiar i prędkość), `#transfer-bar` (pasek
+  przycisków pod listą).
 
 **Stany:** `.selected` (pozycja zaznaczona (kontakt, wiersz)), `.active` (zakładka albo widok wybrany), `.open` (menu
 rozwinięte), `.picked` (pozycja wybrana w liście), `.checked` (pozycja menu zaznaczona), `.unread` (zakładka z
@@ -358,18 +369,18 @@ przychodząca), `--hk-xml-out` (konsola – strofa wychodząca).
   `{{status-text}}` (opis jako zwykły tekst). Miejsca: `state-icon` (ikona stanu (span.status-dot)), `jid` (JID pod
   nazwą (span.contact-jid) – brak, gdy równy nazwie; widoczność według opcji „Wyświetlaj identyfikator JID”), `status`
   (opis z emotkami (span.contact-status) – brak, gdy pusty albo wyłączony), `marks` (znaczki: czeka na autoryzację,
-  „daj znać”), `avatar` (awatar (od etapu 6; do tego czasu puste)). Akcje: `open` (kliknięcie otwiera rozmowę), `menu`
-  (kliknięcie otwiera menu kontaktu), `vcard` (kliknięcie otwiera wizytówkę), `avatar` (kliknięcie w awatar –
-  wizytówka (jak vcard)). Wymagane: `name`.
+  „daj znać”), `avatar` (awatar kontaktu (span.avatar.contact-avatar; klasa empty – bez awatara)). Akcje: `open`
+  (kliknięcie otwiera rozmowę), `menu` (kliknięcie otwiera menu kontaktu), `vcard` (kliknięcie otwiera wizytówkę),
+  `avatar` (kliknięcie w awatar – wizytówka (jak vcard)). Wymagane: `name`.
 - `contact-selected` – fragment `list`: kontakt zaznaczony (wzór: Contacts/Selected.htm); brak – szablon contact.
   Znaczniki: `{{name}}` (nazwa kontaktu), `{{jid}}` (identyfikator), `{{state}}` (stan: available, chatty, away,
   extended_away, busy, unavailable), `{{state-name}}` (nazwa stanu po polsku), `{{status-text}}` (opis jako zwykły
   tekst). Miejsca: `state-icon` (ikona stanu (span.status-dot)), `jid` (JID pod nazwą (span.contact-jid) – brak, gdy
   równy nazwie; widoczność według opcji „Wyświetlaj identyfikator JID”), `status` (opis z emotkami
   (span.contact-status) – brak, gdy pusty albo wyłączony), `marks` (znaczki: czeka na autoryzację, „daj znać”),
-  `avatar` (awatar (od etapu 6; do tego czasu puste)). Akcje: `open` (kliknięcie otwiera rozmowę), `menu` (kliknięcie
-  otwiera menu kontaktu), `vcard` (kliknięcie otwiera wizytówkę), `avatar` (kliknięcie w awatar – wizytówka (jak
-  vcard)). Wymagane: `name`.
+  `avatar` (awatar kontaktu (span.avatar.contact-avatar; klasa empty – bez awatara)). Akcje: `open` (kliknięcie
+  otwiera rozmowę), `menu` (kliknięcie otwiera menu kontaktu), `vcard` (kliknięcie otwiera wizytówkę), `avatar`
+  (kliknięcie w awatar – wizytówka (jak vcard)). Wymagane: `name`.
 - `account` – fragment `list`: karta konta „Ja” nad listą (wzór: nagłówek Contacts/Body.htm); program dokłada klasę
   me-body; elementy karty to miejsca programu. Miejsca: `state-button` (przycisk stanu z ikoną (#me-state, otwiera
   menu stanu)), `name` (nazwa konta (#me-name)), `state-name` (nazwa stanu (#me-state-name)), `status` (opis –
@@ -394,13 +405,13 @@ przychodząca), `--hk-xml-out` (konsola – strofa wychodząca).
   `{{time}}` (czas gg:mm:ss (w wynikach szukania Historii – z datą)), `{{date}}` („Dzisiaj”, „Wczoraj” albo
   dd.mm.rrrr). Miejsca: `text` (treść z emotkami i odnośnikami (bez opakowania)), `state-icon` (ikona stanu nadawcy
   (span.status-dot)), `peer` (rozmówca (span.msg-peer) – tylko w wynikach szukania Historii), `avatar` (awatar nadawcy
-  (od etapu 6; do tego czasu puste)). Wymagane: `text`.
+  (span.avatar.msg-avatar; klasa empty – bez awatara)). Wymagane: `text`.
 - `message-out` – fragment `chat`: wiadomość wychodząca (wzór: Message/out.htm); program dokłada klasy msg, out,
   history, found. Znaczniki: `{{name}}` (nadawca (nazwa kontaktu, „Ja”)), `{{jid}}` (identyfikator nadawcy),
   `{{time}}` (czas gg:mm:ss (w wynikach szukania Historii – z datą)), `{{date}}` („Dzisiaj”, „Wczoraj” albo
   dd.mm.rrrr). Miejsca: `text` (treść z emotkami i odnośnikami (bez opakowania)), `state-icon` (ikona stanu nadawcy
   (span.status-dot)), `peer` (rozmówca (span.msg-peer) – tylko w wynikach szukania Historii), `avatar` (awatar nadawcy
-  (od etapu 6; do tego czasu puste)). Wymagane: `text`.
+  (span.avatar.msg-avatar; klasa empty – bez awatara)). Wymagane: `text`.
 - `message-in-next` – fragment `chat`: kolejna przychodząca od tej samej osoby, do 5 minut (wzór:
   Message/groupin.htm); brak – message-in; klasa next. Znaczniki: `{{time}}` (czas gg:mm:ss), `{{date}}` („Dzisiaj”,
   „Wczoraj” albo dd.mm.rrrr). Miejsca: `text` (treść z emotkami i odnośnikami (bez opakowania)). Wymagane: `text`.
@@ -412,8 +423,8 @@ przychodząca), `--hk-xml-out` (konsola – strofa wychodząca).
   (w wynikach szukania Historii – z datą)), `{{date}}` („Dzisiaj”, „Wczoraj” albo dd.mm.rrrr), `{{nick-color}}` (klasa
   koloru pseudonimu: nick-1 … nick-24 (stała dla pseudonimu)), `{{direction}}` (in albo out). Miejsca: `text` (treść z
   emotkami i odnośnikami (bez opakowania)), `state-icon` (ikona stanu nadawcy (span.status-dot)), `peer` (rozmówca
-  (span.msg-peer) – tylko w wynikach szukania Historii), `avatar` (awatar nadawcy (od etapu 6; do tego czasu puste)).
-  Wymagane: `text`.
+  (span.msg-peer) – tylko w wynikach szukania Historii), `avatar` (awatar nadawcy (span.avatar.msg-avatar; klasa empty
+  – bez awatara)). Wymagane: `text`.
 - `room-message-next` – fragment `chat`: kolejna w pokoju od tego samego pseudonimu, do 5 minut (wzór:
   Message/chatgroup.htm); brak – room-message. Znaczniki: `{{time}}` (czas gg:mm:ss), `{{date}}` („Dzisiaj”, „Wczoraj”
   albo dd.mm.rrrr), `{{nick-color}}` (klasa koloru pseudonimu: nick-1 … nick-24 (stała dla pseudonimu)),
@@ -477,7 +488,7 @@ emotek. W oknie wyboru wstawiany jest pierwszy wyzwalacz. Zestawów może być w
 
 Pliki OGG, MP3 albo WAV, do 2 MiB każdy. Zdarzenia: `message_first` (pierwsza wiadomość w rozmowie),
 `message_in`, `message_out`, `room_in`, `room_out` (pokoje rozmów), `contact_online`, `auth_request`,
-`notification`. Zestaw nie musi mieć wszystkich – brakujące gra zestaw wbudowany.
+`notification`, `transfer` (nowy transfer pliku), `transfer_end` (zakończony transfer). Zestaw nie musi mieć wszystkich – brakujące gra zestaw wbudowany.
 
 ## Ograniczenia paczki
 

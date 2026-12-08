@@ -796,6 +796,39 @@ użytkownika 2026-12-07 – wtyczki JS w Web Workerze teraz, WASM później. SDK
   „Gotowe” albo „Bez potwierdzenia serwera”. Wymaga połączonego konta; nowy plan zastępuje poprzedni, chyba że ten
   właśnie trwa.
 
+## Pliki i awatary (wzór: `frmTransfers`, `frmDeliveryType`, `frmAvatar`, `frmProfileAvatar`)
+
+Zestawienie formularzy i tekstów (`TFRMTRANSFERS.dfm`, `TFRMDELIVERYTYPE.dfm`, `TFRMAVATAR.dfm`,
+`TFRMPROFILEAVATAR.dfm`, `Const.lng`) – stany transferu „Negocjacja”, „W trakcie”, „Zakończono”, „Przerwano”,
+„Błąd połączenia”; limit awatara 100 KB; limit plików upuszczonych naraz – 10.
+
+- **Wysyłanie.** Plik trafia do programu jako bajty (wybór w oknie, schowek – działa też na Androidzie) albo jako
+  ścieżka (upuszczenie na okno rozmów); program kopiuje go do katalogu tymczasowego (`transfers/` w danych, czyszczony przy
+  starcie) i czeka na formę doręczenia. Są wśród plików obrazki – okno „Forma doręczenia” (jeden wybór dla
+  wszystkich; obrazek większy niż 8 MB – tylko Plik/URL, napis „Zbyt duży rozmiar – wysyłka tylko w formie pliku
+  lub jako URL”), same pliki – od razu jako „Plik”. Wysyłka: przydział miejsca z usługi serwera (XEP-0363),
+  `PUT`, potem wiadomość. „Obrazek” i „Plik” wysyłają odnośnik w treści z `jabber:x:oob` (jak Conversations
+  i Gajim – inne programy pokazują podgląd), „URL” – sam odnośnik tekstem. Wysłana wiadomość trafia do archiwum
+  jak zwykła.
+- **Klient HTTP** (`hejka-xmpp::http`): `http` i `https` (rustls, certyfikaty systemu jak połączenie XMPP),
+  przekierowania do 3, bez przejścia z `https` na `http`, limity czasu i rozmiaru, proxy z ustawień. Adresy
+  lokalne i prywatne (pętla, sieci prywatne, link-local) są zablokowane – wyjątek tylko dla kont bez TLS (serwer
+  testowy). Postęp do okna co 250 ms; przerwanie zatrzymuje przesyłanie i usuwa plik `.part`.
+- **Odbiór.** Wiadomość będąca samym odnośnikiem `http(s)` dostaje kartę: nazwa z adresu, „Pobierz” (do folderu
+  odebranych, wolna nazwa, plik `.part` → zmiana nazwy po pobraniu) i podgląd obrazka (rozszerzenie obrazka;
+  rodzaj sprawdzany po treści, do 8 MB, pamięć ostatnich 24 podglądów). Odnośnik pozostaje zwykłym odnośnikiem.
+- **Okno „Transfery plików”** jak wzór: lista bez nagłówków, pod nią „Folder odebranych”, „Usuń zakończone ▾”
+  (menu: „Zawsze usuwaj przy zamykaniu okna” – zapisane w ustawieniach), „Zamknij”, wiersz stanu z liczbą
+  aktywnych transferów. Lista do 200 pozycji, w pamięci programu (wzór też nie zapamiętywał listy).
+- **Awatary.** Kontakt ogłasza skrót w obecności (`vcard-temp:x:update`) albo przez PEP (`urn:xmpp:avatar:metadata`);
+  nowy skrót – pobranie z PEP (`urn:xmpp:avatar:data`) albo z wizytówki, sprawdzenie SHA-1 i rodzaju obrazka, zapis
+  `avatars/<skrót>` i przypisanie w `avatars/index.json` (zapis atomowy). Przyjmowane tylko od kontaktów z listy
+  i własnych kont (obcy nie zapełnią dysku). Własny awatar: PEP (dane, potem metadane z wymiarami) i wizytówka
+  `PHOTO`, skrót w każdej następnej obecności; „Usuń” publikuje puste metadane i wizytówkę bez zdjęcia.
+- **Edytor awatara**: obszar w ramce (kwadrat na środku podglądu) staje się awatarem 96×96 (XEP-0153 zaleca
+  32–96 px); efekty liczone na pikselach (bez `ctx.filter`, którego WebKitGTK nie wszędzie ma); JPG z jakością
+  obniżaną do zmieszczenia w 100 KB, znak ✔/✖ przy rozmiarze jak wzór.
+
 ## Android (własne – wzór nie miał wersji na telefon)
 
 - Jedno okno: okna programu otwierają się jako widoki na całym ekranie, nad listą kontaktów, z paskiem tytułu

@@ -91,6 +91,11 @@ pub enum Ui {
         account: u32,
         jid: String,
     },
+    /// Zdarzenie awatarów i wysyłania plików – obsługuje `files.rs`.
+    Files {
+        account: u32,
+        event: Box<Event>,
+    },
     /// Zdarzenie usług (certyfikat, zmiana hasła, zapytania usług) – obsługuje `services.rs`.
     Service {
         account: u32,
@@ -797,6 +802,16 @@ impl Model {
             | Event::Registered { .. }
             | Event::Unregistered { .. }
             | Event::QueryFailed { .. }) => ui.push(Ui::Service {
+                account: account.0,
+                event: Box::new(ev),
+            }),
+            // Awatary i wysyłanie plików – `files.rs`.
+            ev @ (Event::AvatarHint { .. }
+            | Event::Avatar { .. }
+            | Event::AvatarPublished
+            | Event::UploadService { .. }
+            | Event::UploadSlot { .. }
+            | Event::UploadFailed { .. }) => ui.push(Ui::Files {
                 account: account.0,
                 event: Box::new(ev),
             }),

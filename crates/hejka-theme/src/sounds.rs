@@ -53,6 +53,14 @@ pub const EVENTS: &[Event] = &[
         id: "notification",
         label: "Okno powiadomienia",
     },
+    Event {
+        id: "transfer",
+        label: "Nowy transfer pliku",
+    },
+    Event {
+        id: "transfer_end",
+        label: "Zakończony transfer pliku",
+    },
 ];
 
 /// Czy `id` to znane zdarzenie.

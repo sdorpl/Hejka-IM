@@ -131,6 +131,12 @@ function renderHeader() {
   const more = view.accounts.length - 1;
   ME.name.textContent = first ? (more > 0 ? `${first.jid} (+${more})` : first.jid) : "Ja";
   ME.name.title = view.accounts.map((a) => a.jid).join("\n");
+  // Awatar pierwszego konta w przycisku stanu karty „Ja” (bez awatara – znak zastępczy skórki).
+  const btn = ME["state-button"];
+  if (btn.dataset.avatarJid !== (first ? first.jid : "")) {
+    btn.classList.add("avatar-img");
+    Hejka.fillAvatar(btn, first ? first.jid : "");
+  }
   ME.status.textContent = view.overview.status || "Wpisz opis…";
   ME.status.classList.toggle("placeholder", !view.overview.status);
   $("#empty").hidden = view.accounts.length > 0;
@@ -167,6 +173,7 @@ function accountMenu(a, x, y) {
       action: () => setAccountPresence(a, s[0], a.status),
     }) },
     { label: "Zmień opis tego konta…", icon: "edit", action: () => changeStatus(a) },
+    { label: "Zmień awatar…", action: () => invoke("open_avatar_editor", { account: a.id }).catch(err) },
     null,
     { label: "Ustawienia konta…", icon: "settings-accounts", action: () => invoke("open_settings", { page: "accounts" }).catch(err) },
   ], x, y);
@@ -301,6 +308,8 @@ function contactNode(c, g, showDesc) {
       status: showDesc && c.status ? h("span", { class: "contact-status" }, withEmoticons(c.status, "descriptions")) : null,
       // JID pod nazwą (opcja „Wyświetlaj identyfikator JID” – zawsze albo przy zaznaczonym; arkusz), gdy różny od nazwy.
       jid: c.name !== c.jid ? h("span", { class: "contact-jid" }, c.jid) : null,
+      // Awatar (XEP-0153/0084) – widoczność według opcji „Pokazuj awatary” (arkusz, data-hk-opt-avatars).
+      avatar: Hejka.avatarNode(c.jid, "avatar contact-avatar"),
     },
     cls: `contact${sel ? " selected" : ""}${c.vip ? " vip" : ""}`,
     data: { account: c.account, jid: c.jid },
@@ -1000,7 +1009,7 @@ const actions = {
   "change-status": () => changeStatus(),
   resources: (el) => { const r = el.getBoundingClientRect(); resourcesMenu(r.left, r.bottom); },
   "disconnect-all": () => setPresence("unavailable", view.overview.status),
-  quit: () => invoke("app_quit").catch(err),
+  quit: quitApp,
   "add-contact": () => addContact(null, ""),
   "message-to": messageTo,
   sort: openSort,
@@ -1018,6 +1027,8 @@ const actions = {
   search: () => invoke("open_service", { window: "search", target: null }).catch(err),
   favorites: () => invoke("open_service", { window: "favorites", target: null }).catch(err),
   "room-list": () => window.HejkaRooms.show(),
+  transfers: () => invoke("open_transfers").catch(err),
+  "profile-avatars": () => invoke("open_profile_avatars").catch(err),
   addons: () => invoke("open_addons", { kind: null }).catch(err),
   "install-addon": () => Hejka.pickPackage(),
   archive: () => invoke("open_archive", { account: null, jid: null }).catch(err),
@@ -1115,6 +1126,8 @@ const TONES = {
   contact_online: [784, 1047],
   auth_request: [440, 440, 660],
   notification: [698, 880],
+  transfer: [523, 523],
+  transfer_end: [523, 784, 1047],
 };
 const sounds = { view: null, ctx: null };
 
@@ -1242,6 +1255,15 @@ Hejka.defineSkeleton("list-body", {
   auth: $("#auth-requests"), list: $("#list"), seek: $("#seek"), rooms: $("#rooms-view"),
   statusbar: $("#statusbar"),
 });
+/** Zakończenie programu; przy trwających transferach – pytanie (wzór: ExitWithTransfers). */
+async function quitApp() {
+  const n = await invoke("transfers_active").catch(() => 0);
+  if (n > 0 && !(await confirm("Transfery plików",
+    "Masz aktywne transfery plików. Czy mimo tego chcesz wyłączyć program i je przerwać?"))) return;
+  invoke("app_quit").catch(err);
+}
+listen("quit-request", quitApp);
+
 Hejka.onTemplates(() => {
   renderAccountCard();
   renderRoster();

@@ -185,7 +185,16 @@ fn os_name() -> &'static str {
     }
 }
 
-/// Możliwości programu (odpowiedź disco#info).
+/// Rodzaj klienta w tożsamości disco (`phone` na Androidzie).
+pub(crate) fn client_type() -> &'static str {
+    if os_name() == "Android" {
+        "phone"
+    } else {
+        "pc"
+    }
+}
+
+/// Możliwości programu (odpowiedź disco#info i skrót XEP-0115).
 pub(crate) const FEATURES: &[&str] = &[
     NS_DISCO_INFO,
     NS_VERSION,
@@ -195,6 +204,9 @@ pub(crate) const FEATURES: &[&str] = &[
     "http://jabber.org/protocol/muc",
     "jabber:x:conference",
     "vcard-temp",
+    "http://jabber.org/protocol/caps",
+    "urn:xmpp:avatar:metadata+notify",
+    "jabber:x:oob",
 ];
 
 impl Session {
@@ -460,22 +472,22 @@ impl Session {
             Element::builder("query", NS_LAST)
                 .attr(xml_ncname!("seconds").into(), "0")
                 .build()
-        } else if payload.is("query", NS_DISCO_INFO) && payload.attr("node").is_none() {
+        } else if payload.is("query", NS_DISCO_INFO)
+            && payload
+                .attr("node")
+                .is_none_or(|n| n == format!("{}#{}", super::files::CAPS_NODE, self.caps_ver))
+        {
             let mut q = Element::builder("query", NS_DISCO_INFO)
                 .append(
                     Element::builder("identity", NS_DISCO_INFO)
                         .attr(xml_ncname!("category").into(), "client")
-                        .attr(
-                            xml_ncname!("type").into(),
-                            if os_name() == "Android" {
-                                "phone"
-                            } else {
-                                "pc"
-                            },
-                        )
+                        .attr(xml_ncname!("type").into(), client_type())
                         .attr(xml_ncname!("name").into(), "Hejka IM"),
                 )
                 .build();
+            if let Some(n) = payload.attr("node") {
+                q.set_attr(Namespace::NONE, xml_ncname!("node").into(), n.to_owned());
+            }
             for f in FEATURES {
                 q.append_child(
                     Element::builder("feature", NS_DISCO_INFO)

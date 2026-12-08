@@ -1,0 +1,1070 @@
+//! Pliki i obrazki (etap 6): awatary kontaktów i własne (XEP-0153 / XEP-0084), wysyłanie plików przez
+//! usługę serwera (HTTP File Upload, XEP-0363), pobieranie plików z odnośników i okno „Transfery
+//! plików” (wzór `frmTransfers`). Opis – `docs/ANALIZA.md` § „Pliki i awatary”.
+//!
+//! Granice danych: plik od okna (bajty, nazwa w nagłówku) – limit rozmiaru i oczyszczona nazwa;
+//! odnośnik od rozmówcy – `hejka_xmpp::http` (tylko http/https, bez sieci lokalnej, limity); awatar –
+//! rodzaj po treści i limit (`hejka_core::media`); identyfikatory transferów – liczby z tej tablicy.
+
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Instant;
+
+use hejka_core::account::{AccountId, TlsMode};
+use hejka_core::media::{self, AvatarStore};
+use hejka_xmpp::http::{self, Cancel, Options};
+use hejka_xmpp::{AvatarImage, Command, Event};
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager, State};
+
+use crate::net::{Net, lock, now};
+use crate::state::AppState;
+
+/// Największy własny awatar (wzór `frmAvatar`: „Wielkość pliku (max 100KB)”).
+pub const MAX_OWN_AVATAR: usize = 100 * 1024;
+/// Największy plik wysyłany z okna (twardy limit; serwer zwykle ma niższy).
+pub const MAX_SEND: u64 = 100 * 1024 * 1024;
+/// Największy plik pobierany z odnośnika.
+pub const MAX_DOWNLOAD: u64 = 1024 * 1024 * 1024;
+/// Największy obrazek pokazywany w rozmowie (podgląd z odnośnika).
+pub const MAX_PREVIEW: usize = 8 * 1024 * 1024;
+/// Najwięcej plików wysyłanych naraz (wzór: `FileTransferDropLimit` – 10).
+pub const MAX_BATCH: usize = 10;
+/// Najwięcej transferów na liście okna.
+const MAX_TRANSFERS: usize = 200;
+/// Podglądy obrazków trzymane w pamięci.
+const MAX_PREVIEWS: usize = 24;
+
+/// Stan transferu (wzór: `Const.lng` – Negocjacja, W trakcie, Zakończono, Przerwano, Błąd połączenia).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TransferState {
+    Negotiation,
+    Active,
+    Finished,
+    Aborted,
+    Failure,
+}
+
+impl TransferState {
+    fn done(self) -> bool {
+        matches!(self, Self::Finished | Self::Aborted | Self::Failure)
+    }
+}
+
+/// Sposób wysłania (wzór `frmDeliveryType`: Obrazek, Plik, URL).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Delivery {
+    /// Obrazek w rozmowie (odnośnik z `jabber:x:oob` – rozmówca widzi obrazek).
+    Image,
+    /// Plik (odnośnik z `jabber:x:oob`).
+    File,
+    /// Sam adres jako zwykły tekst.
+    Url,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Transfer {
+    pub id: u64,
+    pub incoming: bool,
+    pub account: u32,
+    pub jid: String,
+    pub name: String,
+    pub size: u64,
+    pub done: u64,
+    pub state: TransferState,
+    pub error: String,
+    /// Plik na dysku (odebrany albo wysyłany).
+    pub path: Option<String>,
+    pub url: Option<String>,
+    pub started: i64,
+    /// Bajty na sekundę (średnio od początku).
+    pub speed: u64,
+    #[serde(skip)]
+    delivery: Option<Delivery>,
+    #[serde(skip)]
+    clock: Option<Instant>,
+    /// Plik tymczasowy do usunięcia po wysłaniu.
+    #[serde(skip)]
+    temp: bool,
+}
+
+/// Plik przekazany przez okno, czekający na wybór formy doręczenia.
+#[derive(Clone, Debug, Serialize)]
+pub struct Staged {
+    pub id: u64,
+    pub name: String,
+    pub size: u64,
+    /// Rodzaj obrazka (po treści) – okno „Forma doręczenia” pokazuje podgląd.
+    pub image: Option<media::ImageKind>,
+    /// Plik większy niż limit serwera albo obrazka – tylko „Plik” i „URL” (wzór `SendPicErrorLimit`).
+    pub too_big: bool,
+    #[serde(skip)]
+    path: PathBuf,
+}
+
+#[derive(Default)]
+pub struct Files {
+    avatars: Mutex<Option<AvatarStore>>,
+    fetching: Mutex<HashSet<String>>,
+    /// Usługa wysyłania plików każdego konta: limit rozmiaru (jeśli podany).
+    upload: Mutex<BTreeMap<u32, Option<u64>>>,
+    transfers: Mutex<VecDeque<Transfer>>,
+    cancels: Mutex<HashMap<u64, Cancel>>,
+    staged: Mutex<HashMap<u64, Staged>>,
+    previews: Mutex<VecDeque<(String, String)>>,
+    next: AtomicU64,
+    /// Cel okna „Forma doręczenia”: konto, rozmówca, pliki.
+    delivery: Mutex<Option<DeliveryTarget>>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct DeliveryTarget {
+    pub account: u32,
+    pub jid: String,
+    pub files: Vec<Staged>,
+}
+
+impl Files {
+    fn next_id(&self) -> u64 {
+        self.next.fetch_add(1, Ordering::Relaxed) + 1
+    }
+
+    fn with_avatars<R>(&self, app: &AppHandle, f: impl FnOnce(&mut AvatarStore) -> R) -> Option<R> {
+        let mut g = lock(&self.avatars);
+        if g.is_none() {
+            let root = app.state::<AppState>().data_path("");
+            match AvatarStore::open(&root) {
+                Ok(s) => *g = Some(s),
+                Err(e) => {
+                    let _ = app.emit("notice", format!("Pamięć awatarów niedostępna: {e}"));
+                    return None;
+                }
+            }
+        }
+        g.as_mut().map(f)
+    }
+
+    fn update(&self, id: u64, f: impl FnOnce(&mut Transfer)) -> Option<Transfer> {
+        let mut list = lock(&self.transfers);
+        let t = list.iter_mut().find(|t| t.id == id)?;
+        f(t);
+        Some(t.clone())
+    }
+
+    fn push(&self, t: Transfer) {
+        let mut list = lock(&self.transfers);
+        while list.len() >= MAX_TRANSFERS {
+            match list.iter().position(|t| t.state.done()) {
+                Some(i) => {
+                    list.remove(i);
+                }
+                None => break,
+            }
+        }
+        list.push_back(t);
+    }
+}
+
+fn changed(app: &AppHandle) {
+    let _ = app.emit("transfers-changed", ());
+}
+
+/// Ustawienia połączenia HTTP konta: pośrednik jak dla XMPP; adresy lokalne tylko dla konta bez
+/// szyfrowania (serwer testowy na 127.0.0.1 – `Security::PlainLocal`).
+fn options(app: &AppHandle, account: u32) -> Options {
+    let state = app.state::<AppState>();
+    let local = state
+        .account_with_password(AccountId(account))
+        .is_some_and(|(a, _)| a.tls == TlsMode::None);
+    Options {
+        proxy: crate::services::network(app).proxy,
+        allow_local: local,
+    }
+}
+
+/// Katalog odebranych plików (wzór: „Folder odebranych”): Pobrane/Hejka IM, a gdy go nie ma
+/// (Android) – katalog danych programu.
+fn incoming_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    #[cfg(desktop)]
+    let base = app.path().download_dir().ok().map(|d| d.join("Hejka IM"));
+    #[cfg(mobile)]
+    let base: Option<PathBuf> = None;
+    let dir = base.unwrap_or_else(|| app.state::<AppState>().data_path("Odebrane"));
+    std::fs::create_dir_all(&dir)
+        .map_err(|e| format!("Nie można utworzyć folderu odebranych: {e}"))?;
+    Ok(dir)
+}
+
+fn temp_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    let dir = app.state::<AppState>().data_path("transfers");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Błąd zapisu: {e}"))?;
+    Ok(dir)
+}
+
+/// Usuwa pliki tymczasowe po poprzednim uruchomieniu (wysyłki przerwane zamknięciem programu).
+pub fn clean_temp(app: &AppHandle) {
+    if let Ok(dir) = temp_dir(app)
+        && let Ok(rd) = std::fs::read_dir(dir)
+    {
+        for e in rd.flatten() {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
+}
+
+/// Rodzaj zawartości dla serwera: obrazek po treści, inne po rozszerzeniu (tylko kilka znanych).
+fn content_type(name: &str, image: Option<media::ImageKind>) -> &'static str {
+    if let Some(k) = image {
+        return k.mime();
+    }
+    let ext = name
+        .rsplit_once('.')
+        .map(|(_, e)| e.to_ascii_lowercase())
+        .unwrap_or_default();
+    match ext.as_str() {
+        "txt" => "text/plain",
+        "pdf" => "application/pdf",
+        "zip" => "application/zip",
+        "mp3" => "audio/mpeg",
+        "ogg" | "oga" => "audio/ogg",
+        "mp4" => "video/mp4",
+        "webm" => "video/webm",
+        _ => "application/octet-stream",
+    }
+}
+
+// ---------------------------------------------------------------- zdarzenia połączenia
+
+/// Zdarzenia awatarów i wysyłania plików z połączenia konta.
+pub fn on_event(app: &AppHandle, account: u32, ev: Event) {
+    let files = app.state::<Files>();
+    match ev {
+        Event::AvatarHint { jid, hash, pep } => {
+            if !known(app, account, &jid) {
+                return;
+            }
+            match hash {
+                None => {
+                    if files
+                        .with_avatars(app, |s| s.assign(&jid, None))
+                        .and_then(Result::ok)
+                        == Some(true)
+                    {
+                        let _ = app.emit("avatars-changed", ());
+                    }
+                }
+                Some(h) => {
+                    let have = files.with_avatars(app, |s| s.has(&h)).unwrap_or(false);
+                    if have {
+                        if files
+                            .with_avatars(app, |s| s.assign(&jid, Some(&h)))
+                            .and_then(Result::ok)
+                            == Some(true)
+                        {
+                            let _ = app.emit("avatars-changed", ());
+                        }
+                    } else if lock(&files.fetching).insert(h.clone()) {
+                        let _ = app.state::<Net>().send(
+                            AccountId(account),
+                            Command::FetchAvatar { jid, hash: h, pep },
+                        );
+                    }
+                }
+            }
+        }
+        Event::Avatar { jid, hash, data } => {
+            lock(&files.fetching).remove(&hash);
+            if !known(app, account, &jid) {
+                return;
+            }
+            let res = files.with_avatars(app, |s| {
+                s.put(&hash, &data)?;
+                s.assign(&jid, Some(&hash)).map_err(|e| e.to_string())
+            });
+            match res {
+                Some(Ok(_)) => {
+                    let _ = app.emit("avatars-changed", ());
+                }
+                Some(Err(e)) => {
+                    let _ = app.emit("notice", format!("Nie zapisano awatara: {e}"));
+                }
+                None => {}
+            }
+        }
+        Event::AvatarPublished => {
+            let _ = app.emit("notice", "Awatar ustawiony prawidłowo.");
+            let _ = app.emit("avatars-changed", ());
+        }
+        Event::UploadService { max_size, .. } => {
+            lock(&files.upload).insert(account, max_size);
+        }
+        Event::UploadSlot {
+            id,
+            put,
+            get,
+            headers,
+        } => {
+            let Some(id) = id.strip_prefix('t').and_then(|n| n.parse::<u64>().ok()) else {
+                return;
+            };
+            upload(app, id, put, get, headers);
+        }
+        Event::UploadFailed { id, reason } => {
+            let Some(id) = id.strip_prefix('t').and_then(|n| n.parse::<u64>().ok()) else {
+                return;
+            };
+            fail(app, id, &reason);
+        }
+        _ => {}
+    }
+}
+
+/// Awatar przyjmujemy tylko od kontaktów z listy i od własnych kont (obcy nie zapełnią dysku).
+fn known(app: &AppHandle, account: u32, jid: &str) -> bool {
+    let own = app
+        .state::<AppState>()
+        .account_with_password(AccountId(account))
+        .is_some_and(|(a, _)| a.jid == jid);
+    own || app
+        .state::<Net>()
+        .model()
+        .roster
+        .get(AccountId(account), jid)
+        .is_some()
+}
+
+fn fail(app: &AppHandle, id: u64, reason: &str) {
+    let files = app.state::<Files>();
+    lock(&files.cancels).remove(&id);
+    let t = files.update(id, |t| {
+        t.state = TransferState::Failure;
+        t.error = reason.to_owned();
+    });
+    if let Some(t) = t {
+        cleanup(&t);
+        let _ = app.emit("notice", format!("{}: {reason}", t.name));
+    }
+    changed(app);
+}
+
+fn cleanup(t: &Transfer) {
+    if t.temp
+        && let Some(p) = &t.path
+    {
+        let _ = std::fs::remove_file(p);
+    }
+}
+
+/// Wysłanie pliku na adres szczeliny, potem wiadomość z odnośnikiem.
+fn upload(app: &AppHandle, id: u64, put: String, get: String, headers: Vec<(String, String)>) {
+    let files = app.state::<Files>();
+    let Some(t) = files.update(id, |t| {
+        t.state = TransferState::Active;
+        t.url = Some(get.clone());
+        t.clock = Some(Instant::now());
+    }) else {
+        return;
+    };
+    changed(app);
+    let cancel = lock(&files.cancels).entry(id).or_default().clone();
+    let opts = options(app, t.account);
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let path = PathBuf::from(t.path.clone().unwrap_or_default());
+        let last = Mutex::new(Instant::now());
+        let progress = |n: u64| progress(&app, id, n, &last);
+        let ct = content_type(
+            &t.name,
+            media::sniff(
+                &std::fs::read(&path)
+                    .map(|d| d[..d.len().min(16)].to_vec())
+                    .unwrap_or_default(),
+            ),
+        );
+        let res =
+            http::put_file(&put, &headers, &path, t.size, ct, &opts, &cancel, &progress).await;
+        let files = app.state::<Files>();
+        lock(&files.cancels).remove(&id);
+        match res {
+            Ok(()) => {
+                let t = files.update(id, |t| {
+                    t.state = TransferState::Finished;
+                    t.done = t.size;
+                });
+                if let Some(t) = t {
+                    cleanup(&t);
+                    send_link(&app, &t, &get);
+                }
+                changed(&app);
+            }
+            Err(e) if cancel.is_cancelled() => {
+                let t = files.update(id, |t| {
+                    t.state = TransferState::Aborted;
+                    t.error = e;
+                });
+                if let Some(t) = t {
+                    cleanup(&t);
+                }
+                changed(&app);
+            }
+            Err(e) => fail(&app, id, &e),
+        }
+    });
+}
+
+/// Postęp – zdarzenie do okien najwyżej co 250 ms.
+fn progress(app: &AppHandle, id: u64, n: u64, last: &Mutex<Instant>) {
+    let files = app.state::<Files>();
+    files.update(id, |t| {
+        t.done = n;
+        if let Some(c) = t.clock {
+            let secs = c.elapsed().as_secs_f64();
+            if secs > 0.2 {
+                t.speed = (n as f64 / secs) as u64;
+            }
+        }
+    });
+    let mut l = lock(last);
+    if l.elapsed().as_millis() >= 250 {
+        *l = Instant::now();
+        changed(app);
+    }
+}
+
+/// Wiadomość z odnośnikiem po wysłaniu (Obrazek/Plik – z `jabber:x:oob`, URL – sam tekst) i wiersz
+/// w rozmowie i archiwum jak przy zwykłej wiadomości.
+fn send_link(app: &AppHandle, t: &Transfer, url: &str) {
+    let net = app.state::<Net>();
+    let account = AccountId(t.account);
+    let room = net.model().is_room(account, &t.jid);
+    let cmd = match t.delivery {
+        Some(Delivery::Url) if room => Command::SendRoomMessage {
+            room: t.jid.clone(),
+            body: url.to_owned(),
+        },
+        Some(Delivery::Url) => Command::SendMessage {
+            to: t.jid.clone(),
+            body: url.to_owned(),
+        },
+        _ => Command::SendAttachment {
+            to: t.jid.clone(),
+            url: url.to_owned(),
+            room,
+        },
+    };
+    if let Err(e) = net.send(account, cmd) {
+        let _ = app.emit("notice", e);
+        return;
+    }
+    if !room {
+        let (line, _) =
+            net.model()
+                .push_line(account, &t.jid, false, url.to_owned(), String::new(), now());
+        crate::net::archive_outgoing(app, account, &t.jid, &line);
+        let _ = app.emit(
+            "chat-line",
+            serde_json::json!({ "account": t.account, "jid": t.jid, "line": line }),
+        );
+    }
+    crate::addons::play(app, "message_out");
+}
+
+// ---------------------------------------------------------------- komendy: wysyłanie
+
+/// Plik z okna (surowe bajty; nazwa w nagłówku `x-name`, zakodowana jak w adresie). Zwraca opis do
+/// okna „Forma doręczenia”. Za duży – odmowa.
+#[tauri::command]
+pub fn file_stage(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<Staged, String> {
+    let tauri::ipc::InvokeBody::Raw(data) = request.body() else {
+        return Err("Oczekiwano zawartości pliku".into());
+    };
+    let name = request
+        .headers()
+        .get("x-name")
+        .and_then(|v| v.to_str().ok())
+        .map(http::percent_decode)
+        .unwrap_or_default();
+    stage_bytes(&app, &name, data)
+}
+
+fn stage_bytes(app: &AppHandle, name: &str, data: &[u8]) -> Result<Staged, String> {
+    let size = data.len() as u64;
+    if size == 0 {
+        return Err("Plik jest pusty".into());
+    }
+    if size > MAX_SEND {
+        return Err(format!(
+            "Plik jest za duży (limit {})",
+            media::human_size(MAX_SEND)
+        ));
+    }
+    let files = app.state::<Files>();
+    {
+        let staged = lock(&files.staged);
+        if staged.len() >= MAX_BATCH * 4 {
+            return Err("Za dużo plików czeka na wysłanie".into());
+        }
+    }
+    let id = files.next_id();
+    let path = temp_dir(app)?.join(format!("wysylka-{id}"));
+    hejka_core::store::write_atomic(&path, data).map_err(|e| e.to_string())?;
+    let image = media::sniff(data);
+    let staged = Staged {
+        id,
+        name: media::safe_file_name(name),
+        size,
+        image,
+        too_big: image.is_some() && data.len() > MAX_PREVIEW,
+        path,
+    };
+    lock(&files.staged).insert(id, staged.clone());
+    Ok(staged)
+}
+
+/// Pliki upuszczone na okno rozmów (ścieżki od systemu): do wysłania, okno dostaje ich opis
+/// (`files-dropped`) i otwiera „Formę doręczenia” dla bieżącej rozmowy. Ponad limit – odrzucone
+/// (wzór `FileTransferDropLimit`).
+pub fn dropped(app: &AppHandle, paths: &[PathBuf]) {
+    let mut out = Vec::new();
+    for p in paths.iter().filter(|p| p.is_file()) {
+        if out.len() >= MAX_BATCH {
+            let _ = app.emit(
+                "notice",
+                "Limit jednorazowo wysyłanych plików wynosi 10. Reszta plików została odrzucona.",
+            );
+            break;
+        }
+        let name = p
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let read = std::fs::metadata(p)
+            .map_err(|e| e.to_string())
+            .and_then(|m| {
+                if m.len() > MAX_SEND {
+                    Err(format!(
+                        "Plik jest za duży (limit {})",
+                        media::human_size(MAX_SEND)
+                    ))
+                } else {
+                    std::fs::read(p).map_err(|e| e.to_string())
+                }
+            });
+        match read.and_then(|d| stage_bytes(app, &name, &d)) {
+            Ok(s) => out.push(s),
+            Err(e) => {
+                let _ = app.emit("notice", format!("{name}: {e}"));
+            }
+        }
+    }
+    if !out.is_empty() {
+        let _ = app.emit_to("chat", "files-dropped", out);
+    }
+}
+
+/// Zamknięcie okna transferów: „Zawsze usuwaj przy zamykaniu okna” czyści zakończone.
+pub fn transfers_closed(app: &AppHandle) {
+    if app.state::<AppState>().settings().transfers.auto_clear {
+        lock(&app.state::<Files>().transfers).retain(|t| !t.state.done());
+    }
+}
+
+/// Podgląd pliku czekającego na wysłanie (okno „Forma doręczenia”) – tylko obrazki, jako `data:`.
+#[tauri::command]
+pub fn file_staged_preview(files: State<'_, Files>, id: u64) -> Result<String, String> {
+    let s = lock(&files.staged)
+        .get(&id)
+        .cloned()
+        .ok_or("Nie ma takiego pliku")?;
+    let kind = s.image.ok_or("To nie jest obrazek")?;
+    if s.size as usize > MAX_PREVIEW {
+        return Err("Obrazek jest za duży na podgląd".into());
+    }
+    let data = std::fs::read(&s.path).map_err(|e| e.to_string())?;
+    Ok(data_url(kind, &data))
+}
+
+fn data_url(kind: media::ImageKind, data: &[u8]) -> String {
+    hejka_theme::data_uri(kind.mime(), data)
+}
+
+/// Porzuca pliki czekające na wysłanie (Anuluj w „Formie doręczenia”).
+#[tauri::command]
+pub fn file_unstage(files: State<'_, Files>, ids: Vec<u64>) {
+    let mut staged = lock(&files.staged);
+    for id in ids.iter().take(MAX_BATCH * 4) {
+        if let Some(s) = staged.remove(id) {
+            let _ = std::fs::remove_file(s.path);
+        }
+    }
+}
+
+/// Wysyła plik czekający na wysłanie do rozmówcy (albo pokoju) wybraną formą.
+#[tauri::command]
+pub fn file_send(
+    app: AppHandle,
+    account: u32,
+    jid: String,
+    id: u64,
+    delivery: Delivery,
+) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let account_id = crate::net::account_id(&state, account)?;
+    let jid = crate::net::peer_jid(&jid)?;
+    let files = app.state::<Files>();
+    let staged = lock(&files.staged)
+        .remove(&id)
+        .ok_or("Nie ma takiego pliku")?;
+    let max = lock(&files.upload).get(&account).copied();
+    let Some(max) = max else {
+        let _ = std::fs::remove_file(&staged.path);
+        return Err("Serwer tego konta nie udostępnia wysyłania plików (HTTP File Upload).".into());
+    };
+    if max.is_some_and(|m| staged.size > m) {
+        let _ = std::fs::remove_file(&staged.path);
+        return Err(format!(
+            "Plik jest za duży – serwer przyjmuje do {}",
+            media::human_size(max.unwrap_or_default())
+        ));
+    }
+    let t = Transfer {
+        id,
+        incoming: false,
+        account,
+        jid: jid.clone(),
+        name: staged.name.clone(),
+        size: staged.size,
+        done: 0,
+        state: TransferState::Negotiation,
+        error: String::new(),
+        path: Some(staged.path.to_string_lossy().into_owned()),
+        url: None,
+        started: now(),
+        speed: 0,
+        delivery: Some(delivery),
+        clock: None,
+        temp: true,
+    };
+    files.push(t);
+    changed(&app);
+    let res = app.state::<Net>().send(
+        account_id,
+        Command::RequestUploadSlot {
+            id: format!("t{id}"),
+            name: staged.name.clone(),
+            size: staged.size,
+            content_type: content_type(&staged.name, staged.image).into(),
+        },
+    );
+    if let Err(e) = res {
+        fail(&app, id, &e);
+        return Err(e);
+    }
+    Ok(())
+}
+
+/// Czy konto może wysyłać pliki (usługa serwera znaleziona) i limit rozmiaru.
+#[derive(Serialize)]
+pub struct UploadInfo {
+    pub available: bool,
+    pub max_size: Option<u64>,
+}
+
+#[tauri::command]
+pub fn file_upload_info(files: State<'_, Files>, account: u32) -> UploadInfo {
+    match lock(&files.upload).get(&account) {
+        Some(max) => UploadInfo {
+            available: true,
+            max_size: *max,
+        },
+        None => UploadInfo {
+            available: false,
+            max_size: None,
+        },
+    }
+}
+
+/// Okno „Forma doręczenia” dla plików czekających na wysłanie (wzór `frmDeliveryType`, 541×379).
+#[tauri::command]
+pub async fn open_delivery(
+    app: AppHandle,
+    account: u32,
+    jid: String,
+    ids: Vec<u64>,
+) -> Result<(), String> {
+    let jid = crate::net::peer_jid(&jid)?;
+    let files = app.state::<Files>();
+    let list: Vec<Staged> = {
+        let staged = lock(&files.staged);
+        ids.iter()
+            .take(MAX_BATCH)
+            .filter_map(|i| staged.get(i).cloned())
+            .collect()
+    };
+    if list.is_empty() {
+        return Err("Nie ma plików do wysłania".into());
+    }
+    *lock(&files.delivery) = Some(DeliveryTarget {
+        account,
+        jid,
+        files: list,
+    });
+    let win = crate::platform::Win {
+        label: "delivery",
+        title: "Forma doręczenia",
+        url: "delivery.html".into(),
+        size: (541.0, 379.0),
+        min_size: (541.0, 379.0),
+    };
+    crate::platform::open(&app, win, true)?;
+    let _ = app.emit_to("delivery", "delivery-target", ());
+    Ok(())
+}
+
+#[tauri::command]
+pub fn delivery_target(files: State<'_, Files>) -> Option<DeliveryTarget> {
+    lock(&files.delivery).clone()
+}
+
+// ---------------------------------------------------------------- komendy: pobieranie i lista
+
+/// Pobiera plik z odnośnika w rozmowie do folderu odebranych.
+#[tauri::command]
+pub fn file_download(app: AppHandle, account: u32, jid: String, url: String) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    crate::net::account_id(&state, account)?;
+    let jid = crate::net::peer_jid(&jid)?;
+    let parsed = http::Url::parse(&url)?;
+    let dir = incoming_dir(&app)?;
+    let name = media::safe_file_name(&parsed.file_name());
+    let dest = media::free_path(&dir, &name);
+    let files = app.state::<Files>();
+    let id = files.next_id();
+    files.push(Transfer {
+        id,
+        incoming: true,
+        account,
+        jid,
+        name: dest
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or(name),
+        size: 0,
+        done: 0,
+        state: TransferState::Active,
+        error: String::new(),
+        path: Some(dest.to_string_lossy().into_owned()),
+        url: Some(url.clone()),
+        started: now(),
+        speed: 0,
+        delivery: None,
+        clock: Some(Instant::now()),
+        temp: false,
+    });
+    let cancel = lock(&files.cancels).entry(id).or_default().clone();
+    changed(&app);
+    crate::addons::play(&app, "transfer");
+    let opts = options(&app, account);
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let last = Mutex::new(Instant::now());
+        let progress = |n: u64| progress(&app, id, n, &last);
+        let res = http::download(&url, &dest, MAX_DOWNLOAD, &opts, &cancel, &progress).await;
+        let files = app.state::<Files>();
+        lock(&files.cancels).remove(&id);
+        match res {
+            Ok(f) => {
+                files.update(id, |t| {
+                    t.state = TransferState::Finished;
+                    t.size = f.size;
+                    t.done = f.size;
+                });
+                crate::addons::play(&app, "transfer_end");
+                changed(&app);
+            }
+            Err(e) if cancel.is_cancelled() => {
+                files.update(id, |t| {
+                    t.state = TransferState::Aborted;
+                    t.error = e;
+                });
+                changed(&app);
+            }
+            Err(e) => fail(&app, id, &e),
+        }
+    });
+    Ok(())
+}
+
+#[tauri::command]
+pub fn transfers_list(files: State<'_, Files>) -> Vec<Transfer> {
+    lock(&files.transfers).iter().cloned().collect()
+}
+
+/// Przerywa trwający transfer albo usuwa zakończony z listy (wzór: „Usuń”).
+#[tauri::command]
+pub fn transfer_remove(app: AppHandle, id: u64) {
+    let files = app.state::<Files>();
+    if let Some(c) = lock(&files.cancels).get(&id) {
+        c.cancel();
+        return;
+    }
+    let mut list = lock(&files.transfers);
+    if let Some(i) = list.iter().position(|t| t.id == id && t.state.done()) {
+        list.remove(i);
+    }
+    drop(list);
+    changed(&app);
+}
+
+/// Usuwa z listy zakończone transfery (wzór: „Usuń zakończone”).
+#[tauri::command]
+pub fn transfers_clear_done(app: AppHandle) {
+    lock(&app.state::<Files>().transfers).retain(|t| !t.state.done());
+    changed(&app);
+}
+
+fn finished_path(files: &Files, id: u64) -> Result<PathBuf, String> {
+    let list = lock(&files.transfers);
+    let t = list
+        .iter()
+        .find(|t| t.id == id)
+        .ok_or("Nie ma takiego transferu")?;
+    if !(t.incoming && t.state == TransferState::Finished) {
+        return Err("Plik nie jest jeszcze odebrany".into());
+    }
+    let p = PathBuf::from(t.path.clone().unwrap_or_default());
+    if !p.is_file() {
+        return Err("Plik nie istnieje. Prawdopodobnie został już usunięty.".into());
+    }
+    Ok(p)
+}
+
+/// Otwiera odebrany plik programem systemu (wzór: „Uruchom”).
+#[tauri::command]
+pub fn transfer_open(app: AppHandle, id: u64) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    let p = finished_path(&app.state::<Files>(), id)?;
+    app.opener()
+        .open_path(p.to_string_lossy(), None::<&str>)
+        .map_err(|e| format!("Nie można otworzyć pliku: {e}"))
+}
+
+/// Pokazuje odebrany plik w folderze (wzór: „Otwórz lokalizację pliku”).
+#[tauri::command]
+pub fn transfer_reveal(app: AppHandle, id: u64) -> Result<(), String> {
+    let p = finished_path(&app.state::<Files>(), id)?;
+    reveal(&app, &p)
+}
+
+#[cfg(desktop)]
+fn reveal(app: &AppHandle, p: &Path) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    app.opener()
+        .reveal_item_in_dir(p)
+        .map_err(|e| format!("Nie można otworzyć folderu: {e}"))
+}
+
+#[cfg(mobile)]
+fn reveal(_app: &AppHandle, _p: &Path) -> Result<(), String> {
+    Err("Na tym urządzeniu nie można pokazać pliku w folderze".into())
+}
+
+/// Otwiera folder odebranych (wzór: „Folder odebranych”).
+#[tauri::command]
+pub fn incoming_folder_open(app: AppHandle) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    let dir = incoming_dir(&app)?;
+    app.opener()
+        .open_path(dir.to_string_lossy(), None::<&str>)
+        .map_err(|e| format!("Nie można otworzyć folderu: {e}"))
+}
+
+/// Okno „Transfery plików” (wzór `frmTransfers`, 434×563, najmniej 450×200).
+#[tauri::command]
+pub async fn open_transfers(app: AppHandle) -> Result<(), String> {
+    let win = crate::platform::Win {
+        label: "transfers",
+        title: "Transfery plików",
+        url: "transfers.html".into(),
+        size: (450.0, 563.0),
+        min_size: (450.0, 200.0),
+    };
+    crate::platform::open(&app, win, true).map(|_| ())
+}
+
+/// Czy są trwające transfery (pytanie przy wyjściu – wzór `ExitWithTransfers`).
+pub fn active_transfers(app: &AppHandle) -> usize {
+    lock(&app.state::<Files>().transfers)
+        .iter()
+        .filter(|t| !t.state.done())
+        .count()
+}
+
+/// Liczba trwających transferów (pytanie przy zamykaniu programu).
+#[tauri::command]
+pub fn transfers_active(app: AppHandle) -> usize {
+    active_transfers(&app)
+}
+
+/// Przerywa wszystkie transfery (wyjście z programu).
+pub fn cancel_all(app: &AppHandle) {
+    for c in lock(&app.state::<Files>().cancels).values() {
+        c.cancel();
+    }
+}
+
+// ---------------------------------------------------------------- komendy: obrazki i awatary
+
+/// Obrazek z odnośnika w rozmowie (podgląd) jako `data:` – tylko obrazki (po treści), do limitu.
+#[tauri::command]
+pub async fn image_preview(app: AppHandle, account: u32, url: String) -> Result<String, String> {
+    let files = app.state::<Files>();
+    if let Some((_, d)) = lock(&files.previews).iter().find(|(u, _)| *u == url) {
+        return Ok(d.clone());
+    }
+    let opts = options(&app, account);
+    let (data, _) = http::fetch(&url, MAX_PREVIEW, &opts).await?;
+    let kind = media::sniff(&data).ok_or("To nie jest obrazek")?;
+    let d = data_url(kind, &data);
+    let mut p = lock(&files.previews);
+    if p.len() >= MAX_PREVIEWS {
+        p.pop_front();
+    }
+    p.push_back((url, d.clone()));
+    Ok(d)
+}
+
+/// Przypisanie adresów do skrótów awatarów (lista kontaktów, rozmowa, wizytówka).
+#[tauri::command]
+pub fn avatars_map(app: AppHandle) -> BTreeMap<String, String> {
+    let files = app.state::<Files>();
+    files
+        .with_avatars(&app, |s| s.index().clone())
+        .unwrap_or_default()
+}
+
+/// Obrazek awatara o skrócie jako `data:`.
+#[tauri::command]
+pub fn avatar_image(app: AppHandle, hash: String) -> Result<String, String> {
+    let files = app.state::<Files>();
+    files
+        .with_avatars(&app, |s| s.get(&hash))
+        .flatten()
+        .map(|(k, d)| data_url(k, &d))
+        .ok_or_else(|| "Brak awatara".into())
+}
+
+/// Ustawia własny awatar konta (bajty z okna „Awatar”: PNG albo JPEG do 100 KB).
+#[tauri::command]
+pub fn avatar_set(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<(), String> {
+    let tauri::ipc::InvokeBody::Raw(data) = request.body() else {
+        return Err("Oczekiwano obrazka".into());
+    };
+    let header = |n: &str| -> Option<u32> { request.headers().get(n)?.to_str().ok()?.parse().ok() };
+    let account = header("x-account").ok_or("Brak konta")?;
+    let (w, h) = (
+        header("x-width").unwrap_or(0),
+        header("x-height").unwrap_or(0),
+    );
+    set_avatar(&app, account, data.clone(), w, h)
+}
+
+fn set_avatar(app: &AppHandle, account: u32, data: Vec<u8>, w: u32, h: u32) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let id = crate::net::account_id(&state, account)?;
+    if data.len() > MAX_OWN_AVATAR {
+        return Err(format!(
+            "Awatar jest za duży ({}, limit {})",
+            media::human_size(data.len() as u64),
+            media::human_size(MAX_OWN_AVATAR as u64)
+        ));
+    }
+    if media::check_avatar(&data).is_none() {
+        return Err("Wybrany plik nie jest obrazkiem lub jest uszkodzony.".into());
+    }
+    let dim = |v: u32| {
+        u16::try_from(v)
+            .ok()
+            .filter(|v| (1..=4096).contains(v))
+            .unwrap_or(0)
+    };
+    app.state::<Net>().send(
+        id,
+        Command::PublishAvatar(Some(AvatarImage {
+            data,
+            width: dim(w),
+            height: dim(h),
+        })),
+    )
+}
+
+/// Usuwa własny awatar konta.
+#[tauri::command]
+pub fn avatar_remove(app: AppHandle, account: u32) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let id = crate::net::account_id(&state, account)?;
+    app.state::<Net>().send(id, Command::PublishAvatar(None))
+}
+
+/// Okno „Dostosuj swoje awatary” (wzór `frmProfileAvatar`, 431×319).
+#[tauri::command]
+pub async fn open_profile_avatars(app: AppHandle) -> Result<(), String> {
+    let win = crate::platform::Win {
+        label: "profile-avatar",
+        title: "Dostosuj swoje awatary",
+        url: "profile-avatar.html".into(),
+        size: (431.0, 319.0),
+        min_size: (431.0, 319.0),
+    };
+    crate::platform::open(&app, win, true).map(|_| ())
+}
+
+/// Okno „Awatar – Dostosuj…” dla konta (wzór `frmAvatar`, 745×568).
+#[tauri::command]
+pub async fn open_avatar_editor(app: AppHandle, account: u32) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    crate::net::account_id(&state, account)?;
+    let win = crate::platform::Win {
+        label: "avatar",
+        title: "Awatar – Dostosuj…",
+        url: format!("avatar.html#{account}"),
+        size: (745.0, 568.0),
+        min_size: (745.0, 568.0),
+    };
+    crate::platform::open(&app, win, true).map(|_| ())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn content_types_are_from_a_fixed_list() {
+        assert_eq!(content_type("a.PDF", None), "application/pdf");
+        assert_eq!(
+            content_type("a.png", Some(media::ImageKind::Png)),
+            "image/png"
+        );
+        assert_eq!(content_type("a.exe", None), "application/octet-stream");
+        assert_eq!(
+            content_type("bez-rozszerzenia", None),
+            "application/octet-stream"
+        );
+        // Rozszerzenie nie przesądza o obrazku – decyduje treść.
+        assert_eq!(content_type("a.png", None), "application/octet-stream");
+    }
+
+    #[test]
+    fn transfer_states_finish() {
+        assert!(
+            TransferState::Finished.done()
+                && TransferState::Aborted.done()
+                && TransferState::Failure.done()
+        );
+        assert!(!TransferState::Active.done() && !TransferState::Negotiation.done());
+    }
+}

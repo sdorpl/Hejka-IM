@@ -19,3 +19,5 @@ fieldset { margin: 0; padding: 6px 10px; border: 1px solid var(--hk-card-border)
 legend { color: var(--hk-accent-muted); }
 #vcard-bar { flex: none; display: flex; align-items: center; gap: 6px; height: 46px; padding: 0 10px;
   background: var(--hk-bg-deep); border-top: 1px solid var(--hk-card-border); }
+#photo-box { display: flex; align-items: flex-end; gap: 10px; margin-bottom: 8px; }
+#photo { width: 96px; height: 96px; }

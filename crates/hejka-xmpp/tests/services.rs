@@ -161,7 +161,12 @@ async fn service_discovery_and_server_version() {
     let jids: Vec<&str> = items.iter().map(|i| i.jid.as_str()).collect();
     assert_eq!(
         jids,
-        ["muc.hejka.test", "search.hejka.test", "gg.hejka.test"]
+        [
+            "muc.hejka.test",
+            "search.hejka.test",
+            "gg.hejka.test",
+            "upload.hejka.test"
+        ]
     );
 
     query(&jan, Query::DiscoInfo, "gg.hejka.test");

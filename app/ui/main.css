@@ -168,6 +168,8 @@ button { font: inherit; color: inherit; }
     var(--hk-avatar-bg);
 }
 
+/* Obrazek awatara (common.js avatarNode/fillAvatar) zamiast znaku zastępczego. */
+.avatar-img:not(.empty) { background-size: cover; background-position: center; background-repeat: no-repeat; }
 .state-button { padding: 0; cursor: pointer; position: relative; }
 .state-button .status-dot { position: absolute; right: -4px; bottom: -4px; width: 16px; height: 16px; }
 .me-body { display: contents; }
@@ -403,6 +405,11 @@ dialog.servers-dialog { width: min(393px, calc(100vw - 24px)); }
 /* JID pod nazwą – według opcji „Wyświetlaj identyfikator JID” (zawsze / tylko zaznaczony). */
 .contact-jid { display: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--hk-dim); font-size: 11px; }
 html[data-hk-opt-jid="always"] .contact-jid, html[data-hk-opt-jid="selected"] .contact.selected .contact-jid { display: block; }
+/* Awatar kontaktu – według opcji „Pokazuj awatary” (zawsze / tylko zaznaczony / wcale) i „Ukryj puste awatary”. */
+.contact-avatar { width: 32px; height: 32px; margin-left: auto; }
+html[data-hk-opt-avatars="off"] .contact-avatar,
+html[data-hk-opt-avatars="selected"] .contact:not(.selected) .contact-avatar,
+html[data-hk-opt-empty-avatars="hide"] .contact-avatar.empty { display: none; }
 
 /* Opcje „Dostosuj wygląd” (data-hk-opt-* na <html>). */
 html[data-hk-opt-header="off"] #me { display: none; }

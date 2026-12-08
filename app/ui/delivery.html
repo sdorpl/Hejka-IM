@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="pl" data-hk-window="delivery">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Forma doręczenia</title>
+  <link rel="stylesheet" href="main.css">
+  <link rel="stylesheet" href="transfers.css">
+  <script src="common.js" defer></script>
+  <script src="delivery.js" defer></script>
+</head>
+<body class="delivery-window">
+  <div id="notices" aria-live="polite"></div>
+  <div id="delivery-warn" hidden>Zbyt duży rozmiar – wysyłka tylko w formie pliku lub jako URL</div>
+  <div id="delivery-preview"><img id="delivery-image" alt=""></div>
+  <div id="delivery-file">
+    <span id="delivery-icon" aria-hidden="true">📄</span>
+    <span class="delivery-text">
+      <span id="delivery-name"></span>
+      <span id="delivery-info"></span>
+    </span>
+    <button type="button" class="button" id="delivery-prev" title="Poprzedni plik">◀</button>
+    <button type="button" class="button" id="delivery-next" title="Następny plik">▶</button>
+  </div>
+  <footer id="delivery-bar">
+    <span>Wyślij jako:</span>
+    <button type="button" class="button" id="as-image">Obrazek</button>
+    <button type="button" class="button" id="as-file">Plik</button>
+    <button type="button" class="button" id="as-url">URL</button>
+    <span class="spacer"></span>
+    <button type="button" class="button" id="delivery-cancel">Anuluj</button>
+  </footer>
+</body>
+</html>

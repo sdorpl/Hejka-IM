@@ -654,10 +654,41 @@ w `hejka-theme`, test, opis w `docs/DODATKI.md`, zrzut okna.
   obce”; ramki obrazkowe dymków i poświata – `border-image` w arkuszu
   (przykład w skórce wzorcowej).
 
-## Etap 6 – pliki i obrazki ☐
+## Etap 6 – pliki i obrazki ◐
 
 `frmTransfers`, `frmTransferAuth`, `frmDeliveryType` (HTTP File Upload XEP-0363, Jingle/SI), `frmPos`, awatary
-(`frmAvatar`, `frmProfileAvatar`, vCard/PEP).
+(`frmAvatar`, `frmProfileAvatar`, vCard/PEP). Opis zachowania – `docs/ANALIZA.md` § „Pliki i awatary”. Bez nowych
+zależności: własny klient HTTP/1.1 (`hejka-xmpp::http`, tokio + rustls), SHA-1 z `ring`.
+
+- ✅ Wysyłanie plików przez serwer (HTTP File Upload, XEP-0363): usługa szukana w `disco#items` domeny konta (limit
+  rozmiaru z formularza), przydział miejsca, `PUT` z nagłówkami przydziału (tylko `Authorization`, `Cookie`,
+  `Expires`), wiadomość z adresem w treści i `jabber:x:oob` (XEP-0066). Okno rozmowy: „Wyślij plik” na pasku
+  narzędzi, wklejony obrazek, pliki upuszczone na okno (do 10 naraz – wzór `FileTransferDropLimit`, do 100 MB).
+- ✅ Forma doręczenia (`frmDeliveryType`, 541×379) przy obrazkach: podgląd, poprzedni/następny plik, „Wyślij jako:”
+  Obrazek (odnośnik z podglądem) / Plik / URL (sam adres tekstem) / Anuluj; obrazek ponad limit – tylko Plik i URL.
+- ✅ Odbiór: wiadomość będąca samym odnośnikiem `http(s)` – karta z nazwą pliku i „Pobierz” (do folderu odebranych:
+  Pobrane/Hejka IM, na telefonie katalog danych/Odebrane; do 1 GB, wolna nazwa), obrazki z podglądem (do 8 MB,
+  rodzaj po treści; opcja `transfers.image_previews`, domyślnie włączona – bez strony w Ustawieniach).
+- ✅ Transfery plików (`frmTransfers`, 450×563, Program → „Transfery plików”): lista z kierunkiem, stanem
+  (Negocjacja, W trakcie, Zakończono, Przerwano, Błąd połączenia), postępem i prędkością; menu pozycji (Uruchom,
+  Otwórz lokalizację pliku, Przerwij albo Usuń), „Folder odebranych”, „Usuń zakończone ▾” z „Zawsze usuwaj przy
+  zamykaniu okna”, „Zamknij”, wiersz stanu. Dźwięki „Nowy transfer pliku” i „Zakończony transfer pliku”. Zakończenie
+  programu z trwającymi transferami pyta o ich przerwanie (wzór `ExitWithTransfers`).
+- ✅ Awatary kontaktów: skrót z obecności (XEP-0153) i powiadomienia PEP (XEP-0084, `+notify` w możliwościach
+  XEP-0115), pobranie z PEP albo wizytówki, pamięć `avatars/` (plik na skrót, sprawdzony SHA-1, do 256 KB, PNG, JPEG,
+  GIF, WebP) – tylko dla kontaktów z listy i własnych kont. Widać je na liście (opcje „Dostosuj wygląd”: zawsze,
+  tylko zaznaczony, wcale; ukrywanie pustych), na karcie „Ja”, w wizytówce i w szablonach skórek (miejsce `avatar`).
+- ✅ Własny awatar: „Dostosuj swoje awatary” (`frmProfileAvatar`, 431×319, Program menu; Zmień/Usuń/Zamknij) i edytor
+  (`frmAvatar`, 745×568; menu konta → „Zmień awatar…”, wizytówka): wczytanie zdjęcia, przesuwanie, skala, Wycentruj,
+  Przybornik (Brak, Sepia, Manualna korekta: jasność, kontrast, nasycenie; rotacja), JPG/PNG 96×96 do 100 KB; zapis
+  do PEP (dane i metadane) i do wizytówki (`PHOTO`), skrót w obecności.
+  Przybliżenia: bez „Moje obrazy”, „Auto korekta”, „Naświetlenie”, „Zapisz plik jako…”, ramki przed zapisem
+  i „Ustaw jako awatar oryginalny plik”.
+- ☐ Bezpośrednie przesyłanie plików (Jingle XEP-0234, SI XEP-0096) i okno zgody `frmTransferAuth` – później;
+  HTTP File Upload obsługuje każdy współczesny serwer.
+- ✖ Przechwytywanie ekranu (`frmPos`): WebView nie ma przenośnego dostępu do ekranu (Wayland, Android) – zamiast
+  tego wklejanie obrazka ze schowka.
+- ✖ Wysyłka przez chmurę (Dropbox, OneDrive w `frmDeliveryType`) – usługi zewnętrzne z kontami użytkownika.
 
 ## Etap 7 – wiele kont, import/eksport, odnośniki ✅
 

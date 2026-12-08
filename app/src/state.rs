@@ -71,6 +71,7 @@ pub struct SettingsPatch {
     pub collapsed_groups: Option<Vec<String>>,
     pub extra_groups: Option<Vec<String>>,
     pub chat: Option<ChatSettings>,
+    pub transfers: Option<hejka_core::settings::TransferSettings>,
     pub emoticons: Option<EmoticonSettings>,
     pub sounds: Option<SoundSettings>,
     pub auto: Option<AutoSettings>,
@@ -175,6 +176,9 @@ impl AppState {
         }
         if let Some(v) = patch.chat {
             next.chat = v;
+        }
+        if let Some(v) = patch.transfers {
+            next.transfers = v;
         }
         if let Some(v) = patch.emoticons {
             next.emoticons = v;

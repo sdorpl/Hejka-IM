@@ -180,6 +180,45 @@ pub(crate) fn to_element(v: &VCard, previous: Option<&Element>) -> Element {
     el
 }
 
+/// Zdjęcie z wizytówki (`PHOTO/BINVAL`, Base64) – surowe bajty, jeśli to obrazek w limicie
+/// awatara (rodzaj po treści, nie po `TYPE`); `PHOTO/EXTVAL` (adres) pomijamy.
+pub(crate) fn photo(el: &Element) -> Option<Vec<u8>> {
+    use base64::Engine;
+    let bin = el.get_child("PHOTO", NS)?.get_child("BINVAL", NS)?;
+    let text = bin.text();
+    if text.len() > hejka_core::media::MAX_AVATAR * 2 {
+        return None;
+    }
+    let clean: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+    let data = base64::engine::general_purpose::STANDARD
+        .decode(clean)
+        .ok()?;
+    hejka_core::media::check_avatar(&data).map(|_| data)
+}
+
+/// Własna wizytówka z nowym zdjęciem (`None` – bez zdjęcia); pozostałe elementy bez zmian.
+pub(crate) fn with_photo(previous: Option<&Element>, photo: Option<(&str, &[u8])>) -> Element {
+    use base64::Engine;
+    let mut el = Element::builder("vCard", NS).build();
+    if let Some(prev) = previous {
+        for child in prev.children() {
+            if !(child.ns() == NS && child.name() == "PHOTO") {
+                el.append_child(child.clone());
+            }
+        }
+    }
+    if let Some((mime, data)) = photo {
+        let mut p = Element::builder("PHOTO", NS).build();
+        p.append_child(leaf("TYPE", mime));
+        p.append_child(leaf(
+            "BINVAL",
+            &base64::engine::general_purpose::STANDARD.encode(data),
+        ));
+        el.append_child(p);
+    }
+    el
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

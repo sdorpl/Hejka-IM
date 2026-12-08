@@ -25,7 +25,7 @@ fn el(name: &str, ns: &str, text: &str) -> Element {
     Element::builder(name, ns).append(text.to_owned()).build()
 }
 
-fn result(id: String, to: &FullJid, from: &str, payload: Option<Element>) -> Element {
+pub(super) fn result(id: String, to: &FullJid, from: &str, payload: Option<Element>) -> Element {
     Element::from(Iq::Result {
         from: from.parse::<Jid>().ok(),
         to: Some(to.clone().into()),
@@ -35,7 +35,12 @@ fn result(id: String, to: &FullJid, from: &str, payload: Option<Element>) -> Ele
 }
 
 /// Błąd od adresata `from` (klient przyjmuje odpowiedź tylko od adresata).
-fn error_from(id: String, to: &FullJid, from: &Jid, condition: DefinedCondition) -> Element {
+pub(super) fn error_from(
+    id: String,
+    to: &FullJid,
+    from: &Jid,
+    condition: DefinedCondition,
+) -> Element {
     Element::from(Iq::Error {
         from: Some(from.clone()),
         to: Some(to.clone().into()),
@@ -45,7 +50,7 @@ fn error_from(id: String, to: &FullJid, from: &Jid, condition: DefinedCondition)
     })
 }
 
-fn identity(category: &str, kind: &str, name: &str) -> Element {
+pub(super) fn identity(category: &str, kind: &str, name: &str) -> Element {
     Element::builder("identity", NS_INFO)
         .attr(xml_ncname!("category").into(), category)
         .attr(xml_ncname!("type").into(), kind)
@@ -53,7 +58,7 @@ fn identity(category: &str, kind: &str, name: &str) -> Element {
         .build()
 }
 
-fn feature(var: &str) -> Element {
+pub(super) fn feature(var: &str) -> Element {
     Element::builder("feature", NS_INFO)
         .attr(xml_ncname!("var").into(), var)
         .build()
@@ -143,6 +148,7 @@ pub(super) fn iq(st: &mut Shared, me: &FullJid, iq: &Iq) -> Option<Option<Elemen
                 (format!("muc.{domain}"), "Pokoje rozmów"),
                 (search.clone(), "Katalog użytkowników"),
                 (gg.clone(), "Transport Gadu-Gadu"),
+                (format!("upload.{domain}"), "Wysyłanie plików"),
             ] {
                 q.append_child(
                     Element::builder("item", NS_ITEMS)

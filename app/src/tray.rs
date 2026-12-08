@@ -111,6 +111,11 @@ fn menu_event(app: &AppHandle, id: &str) {
             show(app);
             let _ = app.emit_to("main", "change-status", ());
         }
+        // Aktywne transfery – pytanie w oknie listy (wzór `ExitWithTransfers`).
+        "quit" if crate::files::active_transfers(app) > 0 => {
+            show(app);
+            let _ = app.emit_to("main", "quit-request", ());
+        }
         "quit" => quit(app),
         _ => {
             if let Some((_, a, _)) = STATES.iter().find(|(sid, _, _)| *sid == id) {
@@ -163,6 +168,7 @@ pub fn hide_on_close(app: &AppHandle) -> bool {
 /// Zakończenie programu (menu zasobnika, Program → Zakończ): zapamiętuje okno listy i wychodzi.
 pub fn quit(app: &AppHandle) {
     QUITTING.store(true, Ordering::Relaxed);
+    crate::files::cancel_all(app);
     if let Some(w) = app.get_webview_window("main") {
         crate::remember_main_window(&w.as_ref().window());
     }

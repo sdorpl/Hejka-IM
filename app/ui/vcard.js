@@ -50,6 +50,9 @@ async function show(target) {
   $("#account").value = String(target.account);
   $("#jid").value = target.jid || accountJid(target.account);
   appWindow.setTitle(`Wizytówka - ${$("#jid").value}`).catch(() => {});
+  // Awatar z pamięci awatarów programu (XEP-0153/0084); własny – „Zmień awatar…” otwiera edytor.
+  $("#photo-change").hidden = readonly;
+  Hejka.fillAvatar($("#photo"), $("#jid").value);
   fill({});
   request();
 }
@@ -82,6 +85,8 @@ document.querySelectorAll("[data-tab]").forEach((t) => t.addEventListener("click
 
 $("#account").addEventListener("change", () => show({ account: Number($("#account").value), jid: null }));
 $("#grab").addEventListener("click", request);
+$("#photo-change").addEventListener("click", () =>
+  invoke("open_avatar_editor", { account: view.target.account }).catch(notice));
 $("#cancel").addEventListener("click", () => appWindow.close());
 $("#ok").addEventListener("click", async () => {
   if (!own()) return appWindow.close();

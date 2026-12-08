@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="pl" data-hk-window="avatar">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Awatar – Dostosuj…</title>
+  <link rel="stylesheet" href="main.css">
+  <link rel="stylesheet" href="transfers.css">
+  <script src="common.js" defer></script>
+  <script src="avatar.js" defer></script>
+</head>
+<!-- Edytor awatara (wzór układu: frmAvatar – przyciski u góry, efekty z lewej, podgląd, zapis na dole). -->
+<body class="avatar-window">
+  <div id="notices" aria-live="polite"></div>
+  <header id="avatar-top">
+    <button type="button" class="button" id="load">Wgraj zdjęcie…</button>
+    <button type="button" class="button" id="tools" aria-pressed="false">Przybornik</button>
+    <button type="button" class="button" id="center">Wycentruj</button>
+    <span class="spacer"></span>
+    <label class="avatar-scale"><input type="checkbox" id="scale-on" checked> Skalowanie
+      <input type="range" id="scale" min="0" max="100" value="50"></label>
+    <input type="file" id="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
+  </header>
+  <main id="avatar-main">
+    <aside id="effects" hidden>
+      <b>Efekty graficzne</b>
+      <label><input type="radio" name="effect" value="none" checked> Brak</label>
+      <label><input type="radio" name="effect" value="sepia"> Sepia</label>
+      <label><input type="radio" name="effect" value="manual"> Manualna korekta</label>
+      <label class="slider">Jasność <input type="range" id="bright" min="0" max="512" value="255"></label>
+      <label class="slider">Kontrast <input type="range" id="contrast" min="-100" max="100" value="0"></label>
+      <label class="slider">Nasycenie <input type="range" id="saturation" min="0" max="512" value="255"></label>
+      <b>Rotacja</b>
+      <input type="range" id="rotate" min="0" max="360" value="0">
+      <span id="rotate-label">0°</span>
+    </aside>
+    <div id="stage">
+      <canvas id="preview"></canvas>
+      <p id="stage-hint">Wgraj zdjęcie, przesuń je myszą i dobierz skalę – awatarem będzie obszar w ramce.</p>
+    </div>
+  </main>
+  <footer id="avatar-bar">
+    <button type="button" class="button" id="save" disabled>Ustaw jako awatar</button>
+    <span class="formats">
+      <label><input type="radio" name="format" value="image/jpeg"> JPG</label>
+      <label><input type="radio" name="format" value="image/png" checked> PNG</label>
+    </span>
+    <span id="size-ok" aria-hidden="true"></span>
+    <span>Wielkość pliku (max 100KB), obecna: <b id="size">0 KB</b></span>
+    <span class="spacer"></span>
+    <button type="button" class="button" id="cancel">Anuluj</button>
+  </footer>
+</body>
+</html>

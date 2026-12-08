@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="pl" data-hk-window="profile-avatar">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Dostosuj swoje awatary</title>
+  <link rel="stylesheet" href="main.css">
+  <link rel="stylesheet" href="transfers.css">
+  <script src="common.js" defer></script>
+  <script src="profile-avatar.js" defer></script>
+</head>
+<!-- Własne awatary kont (wzór układu: frmProfileAvatar – lista kont, Zmień/Usuń/Zamknij z prawej). -->
+<body class="profile-avatar-window">
+  <div id="notices" aria-live="polite"></div>
+  <main id="profile-body">
+    <ul id="profile-list" role="listbox" aria-label="Konta"></ul>
+    <div class="profile-side">
+      <button type="button" class="button" id="change">Zmień</button>
+      <button type="button" class="button" id="remove">Usuń</button>
+      <span class="spacer"></span>
+      <button type="button" class="button" id="close">Zamknij</button>
+    </div>
+  </main>
+</body>
+</html>

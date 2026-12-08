@@ -106,6 +106,26 @@
       "file": "appearance.html",
       "alias": "appearance-window",
       "description": "Dostosuj wygląd"
+    },
+    "transfers": {
+      "file": "transfers.html",
+      "alias": "transfers-window",
+      "description": "Transfery plików"
+    },
+    "delivery": {
+      "file": "delivery.html",
+      "alias": "delivery-window",
+      "description": "forma doręczenia wysyłanych plików"
+    },
+    "avatar": {
+      "file": "avatar.html",
+      "alias": "avatar-window",
+      "description": "edytor własnego awatara"
+    },
+    "profile-avatar": {
+      "file": "profile-avatar.html",
+      "alias": "profile-avatar-window",
+      "description": "własne awatary kont"
     }
   },
   "parts": {
@@ -132,7 +152,8 @@
       "#titlebar-min": "przycisk „Minimalizuj”",
       "#titlebar-max": "przycisk „Maksymalizuj” / „Przywróć”",
       "#titlebar-close": "przycisk „Zamknij”",
-      ".resize-edge": "strefa zmiany rozmiaru na krawędzi albo w rogu (data-dir: North, SouthEast…)"
+      ".resize-edge": "strefa zmiany rozmiaru na krawędzi albo w rogu (data-dir: North, SouthEast…)",
+      ".avatar-img": "element z awatarem jako obrazkiem tła (klasa empty – bez awatara, znak zastępczy)"
     },
     "list": {
       "#top": "góra okna: pasek menu, widoki, karta konta",
@@ -169,7 +190,8 @@
       ".rv-name": "nazwa pokoju w „Czatach”",
       ".rv-mark": "znaczek pokoju (hasło, obecność, stały)",
       ".rv-count": "liczba osób w pokoju",
-      ".contact-jid": "JID pod nazwą kontaktu"
+      ".contact-jid": "JID pod nazwą kontaktu",
+      ".contact-avatar": "awatar kontaktu na liście (też .avatar; klasa empty – bez awatara)"
     },
     "chat": {
       "#room-head": "temat pokoju",
@@ -199,7 +221,9 @@
       "#emots": "wybór emotki",
       ".emots-tabs": "zestawy emotek",
       ".emots-grid": "emotki zestawu",
-      "#action-list": "centrum akcji – lista"
+      "#action-list": "centrum akcji – lista",
+      ".attachment": "karta pod wiadomością-odnośnikiem do pliku (nazwa, „Pobierz”, podgląd obrazka)",
+      ".attachment-image": "podgląd obrazka z odnośnika"
     },
     "archive": {
       "#peers": "rozmówcy",
@@ -224,6 +248,14 @@
     "settings": {
       ".dashboard": "pulpit Ustawień (strona startowa z kategoriami)",
       ".category": "kategoria pulpitu: nagłówek h2 z ikoną i odnośniki do stron"
+    },
+    "transfers": {
+      ".transfer": "transfer na liście; atrybut data-state: negotiation, active, finished, aborted, failure; klasa picked – zaznaczony",
+      ".transfer-icon": "ikona kierunku albo rodzaju pliku",
+      ".transfer-name": "nazwa pliku",
+      ".transfer-state": "stan transferu",
+      ".transfer-info": "rozmówca, rozmiar i prędkość",
+      "#transfer-bar": "pasek przycisków pod listą"
     }
   },
   "states": {
@@ -354,7 +386,7 @@
         "jid": "JID pod nazwą (span.contact-jid) – brak, gdy równy nazwie; widoczność według opcji „Wyświetlaj identyfikator JID”",
         "status": "opis z emotkami (span.contact-status) – brak, gdy pusty albo wyłączony",
         "marks": "znaczki: czeka na autoryzację, „daj znać”",
-        "avatar": "awatar (od etapu 6; do tego czasu puste)"
+        "avatar": "awatar kontaktu (span.avatar.contact-avatar; klasa empty – bez awatara)"
       },
       "actions": {
         "open": "kliknięcie otwiera rozmowę",
@@ -381,7 +413,7 @@
         "jid": "JID pod nazwą (span.contact-jid) – brak, gdy równy nazwie; widoczność według opcji „Wyświetlaj identyfikator JID”",
         "status": "opis z emotkami (span.contact-status) – brak, gdy pusty albo wyłączony",
         "marks": "znaczki: czeka na autoryzację, „daj znać”",
-        "avatar": "awatar (od etapu 6; do tego czasu puste)"
+        "avatar": "awatar kontaktu (span.avatar.contact-avatar; klasa empty – bez awatara)"
       },
       "actions": {
         "open": "kliknięcie otwiera rozmowę",
@@ -473,7 +505,7 @@
         "text": "treść z emotkami i odnośnikami (bez opakowania)",
         "state-icon": "ikona stanu nadawcy (span.status-dot)",
         "peer": "rozmówca (span.msg-peer) – tylko w wynikach szukania Historii",
-        "avatar": "awatar nadawcy (od etapu 6; do tego czasu puste)"
+        "avatar": "awatar nadawcy (span.avatar.msg-avatar; klasa empty – bez awatara)"
       },
       "required": [
         "text"
@@ -492,7 +524,7 @@
         "text": "treść z emotkami i odnośnikami (bez opakowania)",
         "state-icon": "ikona stanu nadawcy (span.status-dot)",
         "peer": "rozmówca (span.msg-peer) – tylko w wynikach szukania Historii",
-        "avatar": "awatar nadawcy (od etapu 6; do tego czasu puste)"
+        "avatar": "awatar nadawcy (span.avatar.msg-avatar; klasa empty – bez awatara)"
       },
       "required": [
         "text"
@@ -541,7 +573,7 @@
         "text": "treść z emotkami i odnośnikami (bez opakowania)",
         "state-icon": "ikona stanu nadawcy (span.status-dot)",
         "peer": "rozmówca (span.msg-peer) – tylko w wynikach szukania Historii",
-        "avatar": "awatar nadawcy (od etapu 6; do tego czasu puste)"
+        "avatar": "awatar nadawcy (span.avatar.msg-avatar; klasa empty – bez awatara)"
       },
       "required": [
         "text"

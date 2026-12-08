@@ -4,6 +4,7 @@ mod addons;
 mod archive;
 mod auto;
 mod commands;
+mod files;
 mod impexp;
 mod links;
 pub mod model;
@@ -50,6 +51,7 @@ pub(crate) fn window_closed(app: &tauri::AppHandle, label: &str) {
         "chat" => net::close_all_chats(app),
         "addon-install" => addons::cancel_pending(app),
         "console" => net::set_console(app, false),
+        "transfers" => files::transfers_closed(app),
         _ => {}
     }
 }
@@ -99,6 +101,8 @@ pub fn run() {
             platform::ask_notifications(app.handle());
             platform::init_dns();
             app.manage(impexp::Tasks::default());
+            app.manage(files::Files::default());
+            files::clean_temp(app.handle());
 
             if let Some(win) = app.get_webview_window("main") {
                 #[cfg(desktop)]
@@ -154,11 +158,13 @@ pub fn run() {
             if matches!(event, WindowEvent::Destroyed) {
                 window_closed(window.app_handle(), window.label());
             }
-            // Paczka dodatku upuszczona na okno – instalator.
-            if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) = event
-                && let Some(path) = paths.iter().find(|p| addons::is_package_path(p))
-            {
-                addons::open_package_file(window.app_handle(), path);
+            // Paczka dodatku upuszczona na okno – instalator; inne pliki na okno rozmów – wysyłka.
+            if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) = event {
+                if let Some(path) = paths.iter().find(|p| addons::is_package_path(p)) {
+                    addons::open_package_file(window.app_handle(), path);
+                } else if window.label() == "chat" {
+                    files::dropped(window.app_handle(), paths);
+                }
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -198,6 +204,29 @@ pub fn run() {
             net::blocked_set,
             net::open_blocked,
             platform::frame_failed,
+            files::file_stage,
+            files::file_staged_preview,
+            files::file_unstage,
+            files::file_send,
+            files::file_upload_info,
+            files::open_delivery,
+            files::delivery_target,
+            files::file_download,
+            files::transfers_list,
+            files::transfers_active,
+            files::transfer_remove,
+            files::transfers_clear_done,
+            files::transfer_open,
+            files::transfer_reveal,
+            files::incoming_folder_open,
+            files::open_transfers,
+            files::image_preview,
+            files::avatars_map,
+            files::avatar_image,
+            files::avatar_set,
+            files::avatar_remove,
+            files::open_profile_avatars,
+            files::open_avatar_editor,
             rooms::open_room_join,
             rooms::room_join_target,
             rooms::room_create_target,

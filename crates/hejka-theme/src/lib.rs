@@ -218,8 +218,8 @@ pub(crate) fn mime(path: &str) -> Option<&'static str> {
     })
 }
 
-/// Adres `data:` dla pliku.
-pub(crate) fn data_uri(mime: &str, data: &[u8]) -> String {
+/// Adres `data:` z treścią w Base64 (także obrazki programu: awatary, podglądy).
+pub fn data_uri(mime: &str, data: &[u8]) -> String {
     use base64::Engine;
     format!(
         "data:{mime};base64,{}",

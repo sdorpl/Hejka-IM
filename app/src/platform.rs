@@ -69,7 +69,8 @@ pub fn frame_of(label: &str) -> Frame {
             maximizable: false,
         },
         "appearance" | "addon-install" | "vcard" | "blocked" | "room-join" | "room-create"
-        | "room-config" | "cert" | "register" | "favorites" | "impexp" | "tasks" => Frame::DIALOG,
+        | "room-config" | "cert" | "register" | "favorites" | "impexp" | "tasks" | "delivery"
+        | "avatar" | "profile-avatar" => Frame::DIALOG,
         _ => Frame::SIZEABLE,
     }
 }

@@ -8,6 +8,7 @@
 mod connect;
 pub mod console;
 pub mod dns;
+pub mod http;
 mod session;
 #[cfg(feature = "testserver")]
 pub mod testserver;
@@ -227,8 +228,35 @@ pub enum Command {
         answer: Vec<(String, Vec<String>)>,
         legacy: bool,
     },
+    /// Pobranie awatara kontaktu o skrócie `hash` (z [`Event::AvatarHint`]): `pep` – z PEP
+    /// (XEP-0084), inaczej z wizytówki (XEP-0153).
+    FetchAvatar {
+        jid: String,
+        hash: String,
+        pep: bool,
+    },
+    /// Ustawienie własnego awatara (PEP i wizytówka); `None` – usunięcie.
+    PublishAvatar(Option<AvatarImage>),
+    /// Prośba o miejsce na plik w usłudze wysyłania serwera (XEP-0363); `id` – identyfikator
+    /// transferu w aplikacji, wraca w [`Event::UploadSlot`] albo [`Event::UploadFailed`].
+    RequestUploadSlot {
+        id: String,
+        name: String,
+        size: u64,
+        content_type: String,
+    },
+    /// Wiadomość z odnośnikiem do pliku (treść = adres i `jabber:x:oob`, XEP-0066); `room` – do pokoju.
+    SendAttachment { to: String, url: String, room: bool },
     /// Zakończenie połączenia.
     Disconnect,
+}
+
+/// Obrazek własnego awatara (sprawdzany przed wysłaniem: rodzaj i limit).
+#[derive(Debug, Clone)]
+pub struct AvatarImage {
+    pub data: Vec<u8>,
+    pub width: u16,
+    pub height: u16,
 }
 
 /// Rodzaj zapytania usługi.
@@ -449,6 +477,32 @@ pub enum Event {
         query: Query,
         reason: String,
     },
+    /// Kontakt (albo własne konto) ogłosił awatar o skrócie `hash` (`None` – brak awatara);
+    /// `pep` – z PEP. Aplikacja pobiera obrazek ([`Command::FetchAvatar`]), jeśli go nie ma.
+    AvatarHint {
+        jid: String,
+        hash: Option<String>,
+        pep: bool,
+    },
+    /// Obrazek awatara (sprawdzony; `hash` – SHA-1 policzony z bajtów).
+    Avatar {
+        jid: String,
+        hash: String,
+        data: Vec<u8>,
+    },
+    /// Serwer zapisał własny awatar.
+    AvatarPublished,
+    /// Serwer konta ma usługę wysyłania plików (`max_size` – limit w bajtach, jeśli podany).
+    UploadService { jid: String, max_size: Option<u64> },
+    /// Miejsce na plik: `put` – adres wysłania z nagłówkami, `get` – adres dla rozmówcy.
+    UploadSlot {
+        id: String,
+        put: String,
+        get: String,
+        headers: Vec<(String, String)>,
+    },
+    /// Nie dostaliśmy miejsca na plik.
+    UploadFailed { id: String, reason: String },
     /// Błąd, który nie kończy połączenia.
     Error(String),
     /// Połączenie zakończone (na polecenie albo po [`Event::AuthFailed`]).

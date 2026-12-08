@@ -30,8 +30,11 @@ use tokio_xmpp::parsers::stanza_error::{DefinedCondition, ErrorType, StanzaError
 use tokio_xmpp::parsers::stream_features::StreamFeatures;
 use tokio_xmpp::xmlstream::{ReadError, StreamHeader, Timeouts, XmlStream, accept_stream};
 
+mod files;
 mod muc;
 mod services;
+
+pub use files::UPLOAD_MAX;
 
 type Stream = XmlStream<BufStream<TcpStream>, Element>;
 
@@ -49,6 +52,13 @@ struct Shared {
     rooms: HashMap<BareJid, muc::Room>,
     /// Rejestracje w usługach (transportach) według nazwy użytkownika.
     registrations: HashMap<String, Vec<String>>,
+    /// Węzły PEP (awatary).
+    pep: files::Pep,
+    /// Pliki przyjęte przez serwer HTTP usługi wysyłania.
+    uploads: files::Uploads,
+    /// Adres serwera HTTP usługi wysyłania.
+    http_base: String,
+    upload_seq: u64,
     tasks: Vec<AbortHandle>,
 }
 
@@ -88,6 +98,14 @@ impl TestServer {
             domain: domain.to_owned(),
             ..Default::default()
         }));
+        let uploads = files::Uploads::default();
+        let (http_base, http_task) = files::start_http(uploads.clone()).await?;
+        {
+            let mut st = lock(&shared);
+            st.uploads = uploads;
+            st.http_base = http_base;
+            st.tasks.push(http_task);
+        }
         let accept_shared = shared.clone();
         let task = tokio::spawn(async move {
             while let Ok((tcp, _)) = listener.accept().await {
@@ -155,6 +173,13 @@ impl TestServer {
             }
         }
         n
+    }
+
+    /// Pliki przyjęte przez usługę wysyłania (ścieżka adresu → treść) – do testów.
+    pub fn uploaded(&self) -> Vec<(String, Vec<u8>)> {
+        let st = lock(&self.shared);
+        let files = st.uploads.lock().unwrap_or_else(|e| e.into_inner());
+        files.iter().map(|(k, v)| (k.clone(), v.clone())).collect()
     }
 
     /// Liczba zalogowanych sesji konta `local`.
@@ -344,6 +369,9 @@ fn error_reply(id: String, to: Jid, condition: DefinedCondition) -> Element {
 fn handle(shared: &Mutex<Shared>, me: &FullJid, el: Element) -> Option<Element> {
     if el.is("iq", ns::JABBER_CLIENT) {
         let iq = Iq::try_from(el).ok()?;
+        if let Some(reply) = files::iq(&mut lock(shared), me, &iq) {
+            return reply;
+        }
         if let Some(reply) = services::iq(&mut lock(shared), me, &iq) {
             return reply;
         }

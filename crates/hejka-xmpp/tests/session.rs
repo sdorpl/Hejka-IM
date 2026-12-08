@@ -149,12 +149,11 @@ async fn login_roster_presence_and_messages() {
     let ev = wait_for(
         &mut jan_rx,
         "wyjście Oli",
-        |e| matches!(e, Event::Presence { jid, .. } if jid == "ola@hejka.test"),
+        // Wcześniej może dojść druga obecność „dostępna” – ze skrótem awatara (XEP-0153).
+        |e| matches!(e, Event::Presence { jid, availability: Availability::Unavailable, .. } if jid == "ola@hejka.test"),
     )
     .await;
-    assert!(
-        matches!(ev, Event::Presence { availability: Availability::Unavailable, ref status, .. } if status == "Pa")
-    );
+    assert!(matches!(ev, Event::Presence { ref status, .. } if status == "Pa"));
 
     jan.send(Command::Disconnect);
     wait_for(&mut jan_rx, "Closed", |e| *e == Event::Closed).await;

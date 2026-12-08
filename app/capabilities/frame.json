@@ -23,7 +23,11 @@
     "register",
     "favorites",
     "impexp",
-    "tasks"
+    "tasks",
+    "transfers",
+    "delivery",
+    "avatar",
+    "profile-avatar"
   ],
   "permissions": [
     "core:window:allow-start-dragging",

@@ -21,6 +21,7 @@ use tokio_xmpp::parsers::vcard::VCardQuery;
 use tokio_xmpp::stanzastream::{Event as StreamEvent, StanzaStream, StreamEvent as Connectivity};
 
 mod blocking;
+mod files;
 mod muc;
 mod services;
 
@@ -51,6 +52,18 @@ enum Pending {
     Service(crate::Query, Jid, Option<String>),
     /// Wysłany formularz wyszukiwania albo rejestracji.
     Submit(crate::Query, Jid),
+    /// Własna wizytówka pobrana po zalogowaniu – skrót awatara (XEP-0153).
+    OwnPhoto,
+    /// Awatar kontaktu z wizytówki albo z PEP.
+    AvatarVCard(BareJid),
+    AvatarPep(BareJid),
+    /// Kolejny krok publikacji własnego awatara.
+    AvatarPublish(files::Publish),
+    /// Szukanie usługi wysyłania plików: usługi serwera, opis jednej z nich.
+    UploadItems,
+    UploadInfo(Jid),
+    /// Szczelina na plik (identyfikator transferu aplikacji).
+    UploadSlot(String),
 }
 
 /// Najwięcej zapytań IQ czekających naraz (ochrona przed rozrostem przy cichym serwerze).
@@ -73,6 +86,16 @@ struct Session {
     console: bool,
     /// Pokoje, do których wchodzimy albo weszliśmy.
     rooms: HashMap<BareJid, muc::Room>,
+    /// Skrót własnego awatara: `None` – jeszcze nie wiadomo, `Some(None)` – brak awatara.
+    own_photo: Option<Option<String>>,
+    /// Usługa wysyłania plików serwera konta (XEP-0363).
+    upload: Option<files::UploadService>,
+    /// Skrót możliwości programu (XEP-0115).
+    caps_ver: String,
+    /// Obecność już wysłana w tym połączeniu (zmiana awatara wysyła ją ponownie).
+    presence_sent: std::sync::atomic::AtomicBool,
+    /// Szczeliny `http` (bez TLS) – tylko z serwerem testowym na adresie lokalnym.
+    allow_local_http: bool,
     ev: mpsc::UnboundedSender<Event>,
 }
 
@@ -101,6 +124,16 @@ pub(crate) async fn run(
         next_id: 0,
         console: false,
         rooms: HashMap::new(),
+        own_photo: None,
+        upload: None,
+        caps_ver: files::caps_ver(
+            "client",
+            services::client_type(),
+            "Hejka IM",
+            services::FEATURES,
+        ),
+        presence_sent: std::sync::atomic::AtomicBool::new(false),
+        allow_local_http: cfg.security == crate::Security::PlainLocal,
         ev,
     };
 
@@ -128,9 +161,11 @@ pub(crate) async fn run(
                 Some(StreamEvent::Stream(Connectivity::Reset { bound_jid, .. })) => {
                     s.online = true;
                     s.pending.clear();
+                    s.presence_sent.store(false, std::sync::atomic::Ordering::Relaxed);
                     s.resource = bound_jid.to_string().split_once('/').map(|(_, r)| r.to_owned());
                     s.emit(Event::Online { jid: bound_jid.to_string() });
                     s.request_roster().await;
+                    s.files_online().await;
                     s.rejoin_rooms().await;
                 }
                 Some(StreamEvent::Stream(Connectivity::Suspended)) => {
@@ -189,6 +224,19 @@ pub(crate) async fn run(
                 Some(Command::InviteToRoom { room, jid, reason }) => s.invite(&room, &jid, &reason).await,
                 Some(Command::ChangePassword { password }) if s.online => s.change_password(password).await,
                 Some(Command::Query { query, jid, node }) if s.online => s.query(query, &jid, node).await,
+                Some(Command::FetchAvatar { jid, hash, pep }) if s.online => {
+                    s.fetch_avatar(&jid, &hash, pep).await
+                }
+                Some(Command::PublishAvatar(image)) if s.online => s.publish_avatar(image).await,
+                Some(Command::RequestUploadSlot { id, name, size, content_type }) if s.online => {
+                    s.request_upload_slot(id, &name, size, &content_type).await
+                }
+                Some(Command::RequestUploadSlot { id, .. }) => s.emit(Event::UploadFailed {
+                    id,
+                    reason: "Brak połączenia z serwerem".into(),
+                }),
+                Some(Command::SendAttachment { to, url, room }) => s.send_attachment(&to, &url, room).await,
+                Some(Command::FetchAvatar { .. } | Command::PublishAvatar(_)) => {}
                 Some(Command::Submit { query, jid, answer, legacy }) if s.online => {
                     s.submit(query, &jid, answer, legacy).await;
                 }
@@ -330,6 +378,9 @@ impl Session {
             p.statuses.insert(Lang(String::new()), status.clone());
         }
         p.priority = Priority(self.priority);
+        p.payloads = self.presence_extras();
+        self.presence_sent
+            .store(true, std::sync::atomic::Ordering::Relaxed);
         self.send(p).await;
     }
 
@@ -507,6 +558,15 @@ impl Session {
                     self.send_presence().await;
                     self.request_blocklist(true).await;
                 }
+                Some(
+                    kind @ (Pending::OwnPhoto
+                    | Pending::AvatarVCard(_)
+                    | Pending::AvatarPep(_)
+                    | Pending::AvatarPublish(_)
+                    | Pending::UploadItems
+                    | Pending::UploadInfo(_)
+                    | Pending::UploadSlot(_)),
+                ) => self.files_result(kind, payload).await,
                 Some(Pending::RosterSet) | None => {}
             },
             Iq::Error {
@@ -548,6 +608,15 @@ impl Session {
                 Some(
                     kind @ (Pending::PasswordChange | Pending::Service(..) | Pending::Submit(..)),
                 ) => self.service_error(kind, &error),
+                Some(
+                    kind @ (Pending::OwnPhoto
+                    | Pending::AvatarVCard(_)
+                    | Pending::AvatarPep(_)
+                    | Pending::AvatarPublish(_)
+                    | Pending::UploadItems
+                    | Pending::UploadInfo(_)
+                    | Pending::UploadSlot(_)),
+                ) => self.files_error(kind, &error).await,
                 Some(Pending::RosterSet) | None => {}
             },
             Iq::Set {
@@ -645,6 +714,16 @@ impl Session {
         if own && !matches!(p.type_, PresenceType::None | PresenceType::Unavailable) {
             return; // autoryzacje od samego siebie nie mają sensu
         }
+        if !own
+            && p.type_ == PresenceType::None
+            && let Some(hash) = files::presence_photo(&p.payloads)
+        {
+            self.emit(Event::AvatarHint {
+                jid: bare.to_string(),
+                hash,
+                pep: false,
+            });
+        }
         let availability = match p.type_ {
             PresenceType::None => availability_of(p.show.as_ref()),
             PresenceType::Unavailable => Availability::Unavailable,
@@ -704,7 +783,7 @@ impl Session {
     }
 
     fn handle_message(&mut self, m: Message) {
-        if self.room_message_in(&m) {
+        if self.room_message_in(&m) || self.pep_message_in(&m) {
             return;
         }
         if !matches!(m.type_, MessageType::Chat | MessageType::Normal) {

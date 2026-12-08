@@ -88,8 +88,8 @@ body.chat-window { display: flex; flex-direction: column; }
   user-select: text;
 }
 
-#toolbar { display: flex; gap: 2px; height: 23px; padding: 1px 4px; background: var(--hk-bg); }
-#toolbar button { padding: 0 8px; border: 1px solid transparent; border-radius: 2px; background: none; }
+#toolbar { display: flex; gap: 2px; height: 23px; padding: 1px 4px; overflow: hidden; background: var(--hk-bg); }
+#toolbar button { flex: none; white-space: nowrap; padding: 0 8px; border: 1px solid transparent; border-radius: 2px; background: none; }
 #toolbar button:hover { border-color: var(--hk-card-border); }
 
 #chatbar {
@@ -153,3 +153,10 @@ img.emoticon { max-width: 48px; }
 html[data-hk-opt-chat-statusbar="off"] #chatbar { display: none; }
 html[data-hk-opt-chat-tab-list="off"] #tab-list { display: none; }
 html[data-hk-opt-glow="off"] #toolbar button:hover { border-color: transparent; }
+
+/* Wiadomość-odnośnik do pliku: karta z nazwą, „Pobierz” i podglądem obrazka. */
+.attachment { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 4px; padding: 4px 6px;
+  max-width: 340px; border: 1px solid var(--hk-card-border); border-radius: 3px; background: var(--hk-card); }
+.attachment-image { display: block; flex-basis: 100%; max-width: 320px; max-height: 240px; object-fit: contain; }
+.attachment-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.attachment-get { padding: 1px 8px; }

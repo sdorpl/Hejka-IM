@@ -11,6 +11,7 @@ const view = {
   settings: null,
   typingSent: null, // stan pisania wysłany w aktywnej rozmowie
   typingTimer: 0,
+  ownJids: {}, // konto → własny JID (awatar w wiadomościach wychodzących)
 };
 
 const key = (c) => `${c.account}|${c.jid}`;
@@ -18,9 +19,11 @@ const current = () => view.chats.find((c) => key(c) === view.active);
 
 async function load() {
   try {
-    const [chats, settings] = await Promise.all([invoke("chat_list"), invoke("settings_get"), Hejka.skinReady]);
+    const [chats, settings, accounts] = await Promise.all([invoke("chat_list"), invoke("settings_get"),
+      invoke("accounts_list"), Hejka.skinReady]);
     view.chats = chats;
     view.settings = settings;
+    view.ownJids = Object.fromEntries(accounts.map((a) => [a.id, a.jid]));
   } catch (e) {
     notice(e);
   }
@@ -107,12 +110,136 @@ function lineNode(c, line, prev) {
   return fragment(next ? [nextName, ...names] : names, {
     values,
     slots: {
-      text: withEmoticons(line.body, "chat"),
+      text: [withEmoticons(line.body, "chat"), attachmentNode(c, line)],
       "state-icon": state ? h("span", { class: "status-dot", dataset: { status: state } }) : null,
+      // Awatar nadawcy (tylko skórki z miejscem „avatar” w szablonie); w pokoju – bez awatara.
+      avatar: Hejka.avatarNode(room ? "" : line.incoming ? c.jid : view.ownJids[c.account] || "", "avatar msg-avatar"),
     },
     cls: `msg ${dir}${line.history ? " history" : ""}${next ? " next" : ""}`,
   });
 }
+
+// ------------------------------------------------------------------ pliki: odnośnik jako załącznik
+
+/** Wiadomość będąca samym odnośnikiem http(s) (wysyłka plików XEP-0363/0066 – adres w treści). */
+const LONE_URL = /^https?:\/\/[^\s<>"]{1,2040}$/i;
+const IMAGE_EXT = /\.(png|jpe?g|gif|webp)$/i;
+
+function urlFileName(url) {
+  try {
+    const path = new URL(url).pathname;
+    const last = decodeURIComponent(path.slice(path.lastIndexOf("/") + 1));
+    return last || url;
+  } catch {
+    return url;
+  }
+}
+
+/** Karta pod wiadomością-odnośnikiem: nazwa pliku, „Pobierz” i (dla obrazków, gdy opcja włączona) podgląd. */
+function attachmentNode(c, line) {
+  const url = (line.body || "").trim();
+  if (!LONE_URL.test(url)) return null;
+  let path = "";
+  try {
+    path = new URL(url).pathname;
+  } catch {
+    return null;
+  }
+  const name = urlFileName(url);
+  const card = h("div", { class: "attachment" },
+    h("span", { class: "attachment-name", title: url }, name),
+    h("button", { type: "button", class: "button attachment-get", title: "Pobierz do folderu odebranych",
+      onclick: () => invoke("file_download", { account: c.account, jid: c.jid, url }).catch(notice) }, "Pobierz"));
+  const previews = !view.settings || !view.settings.transfers || view.settings.transfers.image_previews !== false;
+  if (previews && IMAGE_EXT.test(path)) {
+    const img = h("img", { class: "attachment-image", alt: name, hidden: true });
+    card.prepend(img);
+    invoke("image_preview", { account: c.account, url })
+      .then((src) => {
+        const box = $("#messages");
+        const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+        img.onload = () => { if (atEnd) box.scrollTop = box.scrollHeight; };
+        img.src = src;
+        img.hidden = false;
+      })
+      .catch(() => {});
+  }
+  return card;
+}
+
+// ------------------------------------------------------------------ pliki: wysyłanie
+
+/** Limit plików wysyłanych naraz (wzór FileTransferDropLimit). */
+const MAX_BATCH = 10;
+
+/** Po przygotowaniu plików: są obrazki – okno „Forma doręczenia”; same pliki – wysyłka od razu. */
+async function deliver(c, staged) {
+  if (!staged.length) return;
+  if (staged.some((f) => f.image)) {
+    return invoke("open_delivery", { account: c.account, jid: c.jid, ids: staged.map((f) => f.id) }).catch(notice);
+  }
+  for (const f of staged) {
+    try {
+      await invoke("file_send", { account: c.account, jid: c.jid, id: f.id, delivery: "file" });
+    } catch (e) {
+      notice(e);
+      invoke("file_unstage", { ids: staged.map((x) => x.id) }).catch(() => {});
+      return;
+    }
+  }
+}
+
+/** Pliki z wyboru albo schowka (bajty z okna – działa też na Androidzie). */
+async function sendFiles(list) {
+  const c = current();
+  if (!c || !list.length) return;
+  const info = await invoke("file_upload_info", { account: c.account }).catch(() => null);
+  if (!info || !info.available) return notice("Serwer tego konta nie udostępnia wysyłania plików (HTTP File Upload).");
+  let files = [...list];
+  if (files.length > MAX_BATCH) {
+    notice("Limit jednorazowo wysyłanych plików wynosi 10. Reszta plików została odrzucona.");
+    files = files.slice(0, MAX_BATCH);
+  }
+  const staged = [];
+  for (const f of files) {
+    if (info.max_size && f.size > info.max_size) {
+      notice(`${f.name}: plik jest za duży – serwer przyjmuje do ${Math.floor(info.max_size / 1024)} KB`);
+      continue;
+    }
+    try {
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      const name = f.name || (f.type === "image/png" ? "obrazek.png" : "plik");
+      staged.push(await invoke("file_stage", bytes, { headers: { "x-name": encodeURIComponent(name) } }));
+    } catch (e) {
+      notice(`${f.name}: ${e}`);
+    }
+  }
+  deliver(c, staged);
+}
+
+$("#file-pick").addEventListener("change", () => {
+  const list = $("#file-pick").files;
+  sendFiles(list ? [...list] : []);
+  $("#file-pick").value = "";
+});
+
+// Wklejony obrazek (np. zrzut ekranu ze schowka) – zamiast przechwytywania ekranu (docs/PLAN.md, etap 6).
+$("#input").addEventListener("paste", (ev) => {
+  const files = [...(ev.clipboardData ? ev.clipboardData.files : [])];
+  if (!files.length) return;
+  ev.preventDefault();
+  sendFiles(files);
+});
+
+// Pliki upuszczone na okno – przygotowane przez program (ścieżki od systemu).
+listen("files-dropped", (staged) => {
+  const c = current();
+  if (!c) {
+    invoke("file_unstage", { ids: staged.map((f) => f.id) }).catch(() => {});
+    return notice("Otwórz rozmowę, aby wysłać pliki.");
+  }
+  deliver(c, staged);
+});
 
 // ------------------------------------------------------------------ pokój: temat, uczestnicy, menu
 
@@ -329,6 +456,7 @@ document.addEventListener("click", (ev) => {
   const b = ev.target.closest("[data-tool]");
   if (!b) return;
   const c = current();
+  if (b.dataset.tool === "file" && c) $("#file-pick").click();
   if (b.dataset.tool === "history" && c) {
     invoke("open_archive", { account: c.account, jid: c.jid }).catch(notice);
   }
