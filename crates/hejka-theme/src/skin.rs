@@ -62,6 +62,9 @@ pub struct Style {
     /// (`icons::for_window`).
     #[serde(skip)]
     pub icons: BTreeMap<String, String>,
+    /// Opcje skórki (`skin.options`) – pola zakładki „Aktywna skórka” w „Dostosuj wygląd”.
+    #[serde(rename = "skin_options")]
+    pub options: Vec<crate::skin_options::SkinOption>,
 }
 
 /// Układ menu kompaktowego (wzór: menu kompaktowe kompozycji AQQ 3.0 – z zakładkami „Program”,
@@ -130,6 +133,9 @@ struct Section {
     /// Ikony: nazwa z kontraktu → plik PNG z paczki.
     #[serde(default)]
     icons: BTreeMap<String, String>,
+    /// Opcje skórki (włącz / wyłącz albo wybór).
+    #[serde(default)]
+    options: Vec<crate::skin_options::RawOption>,
 }
 
 /// Nazwa zmiennej: `--hk-` i małe litery, cyfry, `-` (do 48 znaków).
@@ -335,6 +341,7 @@ fn load_with(m: &Manifest, files: &dyn Files, strict: bool) -> Result<Style, Err
             "skórka nie ma zmiennych, arkusza, szablonów ani ikon".into(),
         ));
     }
+    let options = crate::skin_options::parse(section.options)?;
     let outside_contract = crate::contract::outside_contract(&css);
     Ok(Style {
         variables,
@@ -346,6 +353,7 @@ fn load_with(m: &Manifest, files: &dyn Files, strict: bool) -> Result<Style, Err
         compact_menu: section.compact_menu.unwrap_or_default(),
         previews,
         icons,
+        options,
     })
 }
 

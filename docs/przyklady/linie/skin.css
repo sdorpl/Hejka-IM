@@ -1,6 +1,9 @@
 /* Skórka przykładowa „Linie” – arkusz do szablonów z katalogu szablony/.
    Części programu tylko z kontraktu skórek (docs/DODATKI.md), własne klasy – z przedrostkiem sk-. */
 
+/* Jasna skórka – kontrolki systemowe (pola wyboru, listy) też jasne. */
+:root { color-scheme: light; }
+
 /* ---------------------------------------------------------------- okno główne */
 .sk-pasek {
   display: flex;
@@ -126,3 +129,10 @@
 .sk-kropka { color: var(--hk-dim); }
 .sk-konto-opis { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .sk-konto-opis .me-account { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Opcje skórki (addon.json → skin.options): program daje atrybuty data-hk-skin-<id> na <html>. */
+[data-hk-skin-tlo="rozjasnione"] #messages,
+[data-hk-skin-tlo="rozjasnione"] #list {
+  background: radial-gradient(ellipse 120% 60% at 50% 0, #ffffff 0, var(--hk-bg) 70%);
+}
+[data-hk-skin-dymki-z-lewej="on"] .msg.out.sk-dymek { align-self: flex-start; border-radius: 10px 10px 10px 3px; }

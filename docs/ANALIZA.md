@@ -344,8 +344,14 @@ domyślne (ze zrzutu 27b).
 - **Opcje skórki** (odpowiednik opcji deklarowanych przez kompozycję, bez skryptu): `skin.options` – do 32 pozycji
   `{ "id", "label", "type": "bool" | "choice", "choices", "default" }` (jak pola ustawień wtyczek,
   `hejka-theme::plugin`). Wartości w `settings.skin_options[<id skórki>]`, w oknie jako
-  `<html data-hk-skin-<id>="wartość">`; arkusz skórki pisze np. `[data-hk-skin-avatars="right"] .avatar {…}`.
-  Zakładka „Aktywna skórka” rysuje je sama (tylko tekst). Identyfikatory i wartości – `[a-z0-9-]`, do 32 znaków.
+  `<html data-hk-skin-<id>="on|off|wybór">`; arkusz skórki pisze np. `[data-hk-skin-tlo="rozjasnione"] #list {…}`.
+  Zakładka „Aktywna skórka” rysuje je sama (tylko tekst). Identyfikatory i wartości – `[a-z0-9-]`, od litery, do 32
+  znaków. Wdrożone 2026-12-08 (`hejka-theme::skin_options`): wybór 2–16 pozycji, `default` sprawdzany przy
+  instalacji (brak – `false` / pierwsza pozycja). Zapis osobną komendą `skin_options_set` (sprawdza wartości
+  z opisem włączonej skórki; `settings_update` pola `skin_options` nie przyjmuje), wartości innych skórek zostają
+  (do 64 skórek). Wartość zapisana, której skórka nie zna, przy wysyłaniu do okien wraca do domyślnej. Przy
+  wyglądzie systemowym zakładka pokazuje napis, że skórka nie ma ustawień. Przykład – „Linie” (tło okien płaskie
+  / rozjaśnione u góry, wszystkie dymki po lewej); zrzuty 97b–97e.
 - **Kolorystyka** (barwa 0–360, nasycenie i jasność −100–100, „Przywróć domyślne wartości”): rdzeń przelicza
   kolory zmiennych `--hk-*` i kolory zapisane wprost w arkuszu (`#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb()`/`rgba()`)
   funkcją `shift_color_rgb` z AQQ-RS (`crates/aqq-theme/src/skin.rs`; własny kod, odcienie szarości bez zmian, więc
@@ -394,7 +400,7 @@ w `DODATKI.md` w tym samym commicie; skórka z błędnym polem nie jest instalow
   Skórka wbudowana ma własne zrzuty okien Hejki (`docs/przyklady/standard-2-6-modern/podglad/`). Odstępstwo od
   projektu: skórka bez zrzutów – napis „Skórka nie ma podglądu.” (jak AQQ-RS), bez podglądu na żywo.
 - **„Dostosuj wygląd”** (wzór `frmThemeOptions`): okno `appearance.html` – zakładki „Ogólne” (styl okna
-  głównego) i „Aktywna skórka” (na razie napis, że skórka nie ma własnych ustawień – miejsce na `skin.options`),
+  głównego) i „Aktywna skórka” (pola z `skin.options` albo napis, że skórka nie ma własnych ustawień),
   z prawej „Kolorystyka stylizacji okien” (Barwa, Nasycenie, Jasność z wartościami, „Przywróć domyślne
   wartości”), OK / Anuluj / Zastosuj (OK i Zastosuj czynne po zmianie). Zapis przez `settings_update`
   (`settings.appearance.main_style`, `.colors`, `.options`; odczyt tolerancyjny – nieznany styl = według

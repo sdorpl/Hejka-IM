@@ -836,6 +836,42 @@ $X key Return
 sleep 1
 shot 87-szablony-rozmowa
 
+echo "Opcje skórki (skin.options skórki „Linie”): zakładka „Aktywna skórka”, zapis, atrybuty w oknach"
+$X key ctrl+w
+wait_window "Hejka IM"
+click 30 14                      # „Program” (pasek skórki „Linie”)
+click 60 65                      # „Ustawienia”
+wait_window "Ustawienia"
+click 602 55                     # „Skórki”
+sleep 1
+click 711 57                     # „Dostosuj…”
+wait_window "Dostosuj wygląd"
+click 127 61                     # zakładka „Aktywna skórka”
+sleep 0.5
+shot 97b-opcje-skorki
+$X key Tab                       # lista „Tło okien” (pierwsze pole zakładki)
+$X key Down                      # → „Rozjaśnione u góry”
+click 30 150                     # „Wszystkie dymki po lewej stronie”
+sleep 0.5
+shot 97c-opcje-skorki-zmiany
+click 549 518                    # „OK”
+sleep 1
+python3 -I -c 'import json,sys; v=json.load(open(sys.argv[1])).get("skin_options",{}).get("linie",{}); sys.exit(0 if v=={"tlo":"rozjasnione","dymki-z-lewej":True} else 1)' \
+    "$HEJKA_DATA_DIR/settings.json" || fail "opcje skórki nie zapisane: $(grep -A4 skin_options "$HEJKA_DATA_DIR/settings.json")"
+wait_window "Ustawienia"
+$X move $((WX + 400)) $((WY + 300))   # fokus idzie za kursorem (Xvfb bez menedżera okien)
+$X key Escape
+sleep 1
+wait_window "Hejka IM"
+sleep 1
+shot 97d-opcje-skorki-lista
+# Fokus klawiatury zniknął razem z zamkniętym oknem ustawień (Xvfb bez menedżera okien) – dwuklik.
+$X click $((WX + 100)) $((WY + 140)); $X click $((WX + 100)) $((WY + 140))
+wait_window "ola@hejka.test"
+sleep 1
+shot 97e-opcje-skorki-rozmowa
+$X key ctrl+w
+
 echo "Uszkodzony szablon skórki na dysku: szablon wbudowany i komunikat, okno działa"
 kill "$pid"
 wait "$pid" 2>/dev/null || true

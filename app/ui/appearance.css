@@ -14,10 +14,12 @@ body.appearance-window { display: flex; flex-direction: column; gap: 8px; paddin
 .appearance-window .help { margin: 2px 0 0 22px; color: var(--hk-dim); }
 .appearance-window h2.gap { margin-top: 12px; }
 .appearance-window .sub { margin-left: 22px; }
+.appearance-window .choice { display: flex; gap: 6px; align-items: center; justify-content: space-between; margin-top: 6px; }
 .appearance-window .sub .check { margin-top: 3px; }
 .appearance-window .check:has(input:disabled) { color: var(--hk-dim); }
 #colors { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; padding-top: 26px; }
-#colors .help { margin-left: 0; }
+#colors .help, #sheet-skin > .help { margin-left: 0; }
+#sheet-skin > .help:first-child { margin-bottom: 8px; }
 .sliders { display: flex; flex-direction: column; gap: 6px; }
 .sliders label { display: grid; grid-template-columns: 80px 1fr 40px; align-items: center; gap: 6px; }
 .sliders output { text-align: right; color: var(--hk-muted); }

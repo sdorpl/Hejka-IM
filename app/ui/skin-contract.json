@@ -246,7 +246,8 @@
     "[data-hk-opt-chat-tab-list]": "przycisk listy zakładek okna rozmowy (na <html>): on, off",
     "[data-hk-opt-effects]": "rozszerzone efekty wizualne – cienie, poświaty (na <html>): on, off",
     "[data-hk-opt-glow]": "podświetlanie kontrolek pod kursorem (na <html>): on, off",
-    "[data-hk-opt-animations]": "animacje i przejścia (na <html>): on, off"
+    "[data-hk-opt-animations]": "animacje i przejścia (na <html>): on, off",
+    "[data-hk-skin-*]": "opcje skórki ze skin.options (na <html>): data-hk-skin-<id>=\"on|off|<wybór>\""
   },
   "variables": {
     "--hk-bg": "tło okien",

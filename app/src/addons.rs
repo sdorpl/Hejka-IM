@@ -8,7 +8,7 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::time::Instant;
 
-use hejka_core::settings::{MainStyle, SkinColors, is_valid_addon_id};
+use hejka_core::settings::{MainStyle, SkinColors, SkinOptionValues, is_valid_addon_id};
 use hejka_theme::library::Package;
 use hejka_theme::recolor::Recolor;
 use hejka_theme::skin::Style;
@@ -356,7 +356,56 @@ pub fn check_patch(addons: &Addons, patch: &SettingsPatch) -> Result<(), String>
     {
         return Err(format!("Nie ma zestawu dźwięków „{}”", s.set));
     }
+    // Opcje skórki zapisuje tylko `skin_options_set` – sprawdza je z opisem skórki.
+    if patch.skin_options.is_some() {
+        return Err("Opcje skórki zmienia okno „Dostosuj wygląd”".into());
+    }
     Ok(())
+}
+
+/// Zapis opcji bieżącej skórki z zakładki „Aktywna skórka” okna „Dostosuj wygląd”. Każda wartość
+/// sprawdzana z opisem skórki (`skin.options`); wartości innych skórek zostają.
+#[tauri::command]
+pub fn skin_options_set(
+    app: AppHandle,
+    values: BTreeMap<String, serde_json::Value>,
+) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let settings = state.settings();
+    if settings.appearance.system {
+        return Err("Przy wyglądzie systemowym skórka nie działa".into());
+    }
+    let id = settings.skin.clone();
+    let style = app
+        .state::<Addons>()
+        .lib
+        .skin(&id)
+        .map_err(|e| format!("Skórka „{id}”: {e}"))?;
+    let all = merge_skin_options(&settings.skin_options, &id, &style.options, &values)?;
+    state.update_settings(SettingsPatch {
+        skin_options: Some(all),
+        ..SettingsPatch::default()
+    })?;
+    let _ = app.emit("settings-changed", ());
+    let _ = app.emit("skin-changed", ());
+    Ok(())
+}
+
+/// Wartości opcji skórki `id` po sprawdzeniu wstawione do zapisanych (brak wartości – wpis usunięty).
+fn merge_skin_options(
+    saved: &SkinOptionValues,
+    id: &str,
+    options: &[hejka_theme::skin_options::SkinOption],
+    values: &BTreeMap<String, serde_json::Value>,
+) -> Result<SkinOptionValues, String> {
+    let clean = hejka_theme::skin_options::check_values(options, values)?;
+    let mut all = saved.clone();
+    if clean.is_empty() {
+        all.0.remove(id);
+    } else {
+        all.0.insert(id.to_owned(), clean);
+    }
+    Ok(all)
 }
 
 /// Wygląd okien: skórka albo wygląd systemowy (bez zmiennych i arkusza skórki).
@@ -378,6 +427,8 @@ pub struct WindowStyle {
     colors: SkinColors,
     /// Błędy skórki (uszkodzona albo z uszkodzonym szablonem) – komunikaty w oknie listy.
     problems: Vec<String>,
+    /// Opcje skórki dla okien: identyfikator → `on` / `off` / wybór (`data-hk-skin-<id>`).
+    skin_values: BTreeMap<String, String>,
     /// Opcje okna „Dostosuj wygląd” (lista, okno rozmowy, efekty) – w oknach `data-hk-opt-*`.
     options: hejka_core::settings::WindowOptions,
     /// Ikony: zestaw wbudowany, nazwy podane przez skórkę – z jej plików (także przy wyglądzie
@@ -423,6 +474,10 @@ pub fn skin_style(app: AppHandle) -> WindowStyle {
         problems,
         icons: hejka_theme::icons::for_window(&style.icons),
         options: settings.appearance.options,
+        skin_values: hejka_theme::skin_options::resolve_all(
+            &style.options,
+            settings.skin_options.0.get(&id),
+        ),
         style,
     }
 }
@@ -669,6 +724,22 @@ mod tests {
         ] {
             assert!(check_preview_request(id, kind).is_err(), "{id} {kind}");
         }
+    }
+
+    #[test]
+    fn skin_options_are_checked_against_the_skin_and_kept_per_skin() {
+        let style = hejka_theme::skin::Style::default();
+        assert!(style.options.is_empty());
+        let mut saved = SkinOptionValues::default();
+        saved.0.insert(
+            "inna".into(),
+            BTreeMap::from([("x".to_owned(), serde_json::Value::Bool(true))]),
+        );
+        // Skórka bez opcji – każda wartość odrzucona, puste – wpis usunięty, inne skórki zostają.
+        let v = BTreeMap::from([("tlo".to_owned(), serde_json::Value::from("plaskie"))]);
+        assert!(merge_skin_options(&saved, "standard", &style.options, &v).is_err());
+        let all = merge_skin_options(&saved, "standard", &[], &BTreeMap::new()).unwrap();
+        assert!(all.0.contains_key("inna") && !all.0.contains_key("standard"));
     }
 
     #[test]

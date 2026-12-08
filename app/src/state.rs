@@ -80,6 +80,8 @@ pub struct SettingsPatch {
     pub marks: Option<ContactMarks>,
     pub favorite_rooms: Option<Vec<FavoriteRoom>>,
     pub hide_on_close: Option<bool>,
+    /// Wartości opcji skórek (całość; komenda `skin_options_set` sprawdza je ze skórką).
+    pub skin_options: Option<hejka_core::settings::SkinOptionValues>,
 }
 
 /// Informacje o programie dla okna „O programie” i nagłówka.
@@ -151,6 +153,9 @@ impl AppState {
         }
         if let Some(v) = patch.appearance {
             next.appearance = v;
+        }
+        if let Some(v) = patch.skin_options {
+            next.skin_options = v;
         }
         if let Some(v) = patch.show_descriptions {
             next.show_descriptions = v;

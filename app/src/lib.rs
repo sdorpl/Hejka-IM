@@ -236,6 +236,7 @@ pub fn run() {
             addons::sound_test,
             addons::open_addons,
             addons::skin_preview,
+            addons::skin_options_set,
             addons::open_appearance,
             plugins::plugin_host_start,
             plugins::plugin_report,

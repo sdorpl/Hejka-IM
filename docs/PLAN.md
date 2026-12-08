@@ -441,9 +441,9 @@ w `hejka-theme`, test, opis w `docs/DODATKI.md`, zrzut okna.
     różny od nazwy), nagłówek z kontami, przycisk „Kontakty”; „Okno rozmowy” – pasek statusu, przycisk listy
     zakładek; „Efekty wizualne” – rozszerzone efekty (cienie), podświetlanie kontrolek, animacja okien;
     w oknach `data-hk-opt-*` (w kontrakcie), okno 771×540. Awatary – tylko zapis i atrybut do etapu 6.
-- ☐ **Opcje skórki**: `skin.options` (`bool` / `choice`, do 32, jak pola ustawień wtyczek), wartości
-  w `settings.skin_options`, w oknach `data-hk-skin-*`; zakładka „Aktywna skórka”. Wzorcowa skórka dostaje
-  przykład (np. położenie awatarów, tło okien).
+- ✅ **Opcje skórki**: `skin.options` (`bool` / `choice`, do 32, jak pola ustawień wtyczek), wartości
+  w `settings.skin_options` (komenda `skin_options_set` z walidacją), w oknach `data-hk-skin-*`; zakładka
+  „Aktywna skórka”. Przykład – skórka „Linie” (tło okien, dymki po lewej); zrzuty 97b–97e.
 - ✅ **Kolorystyka** (barwa, nasycenie, jasność; „Przywróć domyślne wartości”). ✅ Przeliczanie w rdzeniu:
   `hejka-theme::recolor` (`Recolor::rgb` – na podstawie AQQ-RS `shift_color_rgb`, `Recolor::png` – obrazki PNG
   skórki przez `png` 0.18; odcienie szarości, piksele przezroczyste, PNG szare i animowane bez zmian; do

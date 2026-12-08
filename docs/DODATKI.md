@@ -96,6 +96,28 @@ Do tego część zależna od rodzaju (niżej). Plik w UTF-8, do 256 KiB.
   podmenu. Inna wartość – odmowa instalacji.
 - **`recolor`** – `false` blokuje suwaki kolorystyki w oknie „Dostosuj wygląd” (np. skórka z grafikami, które
   po przebarwieniu wyglądałyby źle); brak = `true`.
+- **`options`** – własne ustawienia skórki (do 32), które użytkownik zmienia w oknie „Dostosuj wygląd” na
+  zakładce „Aktywna skórka”. Każde: `id` (małe litery, cyfry i `-`, od litery, do 32 znaków), `label` (napis,
+  do 80 znaków), `type` – `bool` (pole „włącz / wyłącz”, `default`: `true` / `false`) albo `choice` (lista,
+  `choices`: 2–16 pozycji `{ "id", "label" }`, `default`: identyfikator pozycji; brak = pierwsza). W oknach
+  program daje na `<html>` atrybut `data-hk-skin-<id>` o wartości `on` / `off` albo identyfikatora wyboru –
+  arkusz skórki go czyta:
+
+  ```json
+  "options": [
+    { "id": "tlo", "label": "Tło okien", "type": "choice", "default": "plaskie",
+      "choices": [ { "id": "plaskie", "label": "Płaskie" }, { "id": "rozjasnione", "label": "Rozjaśnione u góry" } ] },
+    { "id": "dymki-z-lewej", "label": "Wszystkie dymki po lewej stronie", "type": "bool", "default": false }
+  ]
+  ```
+  ```css
+  [data-hk-skin-tlo="rozjasnione"] #messages { background: radial-gradient(…); }
+  [data-hk-skin-dymki-z-lewej="on"] .msg.out { align-self: flex-start; }
+  ```
+
+  Wartości są zapamiętywane osobno dla każdej skórki (po aktualizacji skórki zostają; wartość, której nowa
+  wersja nie zna, wraca do domyślnej). Powtórzony `id`, nieznany `type`, zły `default` albo pusta lista wyboru –
+  odmowa instalacji. Przy wyglądzie systemowym opcje skórki nie działają. Przykład – skórka „Linie”.
 - **`contract`** – wersja kontraktu skórek, według której skórka powstała (brak = 1; opis niżej).
 
 Skórka musi mieć zmienne, arkusz albo szablony. Wbudowana skórka „Standardowy” to wygląd domyślny.
@@ -260,7 +282,8 @@ konta nad listą (na <html>): on, off), `[data-hk-opt-contacts-button]` (przycis
 <html>): on, off), `[data-hk-opt-chat-statusbar]` (pasek stanu okna rozmowy (na <html>): on, off),
 `[data-hk-opt-chat-tab-list]` (przycisk listy zakładek okna rozmowy (na <html>): on, off), `[data-hk-opt-effects]`
 (rozszerzone efekty wizualne – cienie, poświaty (na <html>): on, off), `[data-hk-opt-glow]` (podświetlanie kontrolek
-pod kursorem (na <html>): on, off), `[data-hk-opt-animations]` (animacje i przejścia (na <html>): on, off).
+pod kursorem (na <html>): on, off), `[data-hk-opt-animations]` (animacje i przejścia (na <html>): on, off),
+`[data-hk-skin-*]` (opcje skórki ze skin.options (na <html>): data-hk-skin-<id>="on|off|<wybór>").
 
 **Zmienne:** `--hk-bg` (tło okien), `--hk-bg-deep` (tło pól i pasków), `--hk-menubar-top` (pasek menu – góra
 gradientu), `--hk-menubar-bot` (pasek menu – dół gradientu), `--hk-card` (tło kart), `--hk-card-border` (ramki),

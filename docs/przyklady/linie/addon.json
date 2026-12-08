@@ -36,6 +36,11 @@
       "--hk-font": "12px/1.35 \"Segoe UI\", \"Noto Sans\", \"DejaVu Sans\", sans-serif"
     },
     "stylesheet": "skin.css",
+    "options": [
+      { "id": "tlo", "label": "Tło okien", "type": "choice", "default": "plaskie",
+        "choices": [ { "id": "plaskie", "label": "Płaskie" }, { "id": "rozjasnione", "label": "Rozjaśnione u góry" } ] },
+      { "id": "dymki-z-lewej", "label": "Wszystkie dymki po lewej stronie", "type": "bool", "default": false }
+    ],
     "preview": { "list": "podglad/lista.png", "chat": "podglad/rozmowa.png" },
     "templates": {
       "list-body": "szablony/lista.html",

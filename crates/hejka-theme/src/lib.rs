@@ -13,6 +13,7 @@ pub mod library;
 pub mod plugin;
 pub mod recolor;
 pub mod skin;
+pub mod skin_options;
 pub mod sounds;
 pub mod template;
 pub mod zip;

@@ -3,7 +3,7 @@
 // i rozsyła „skin-changed” – okna przeliczają skórkę bez restartu).
 "use strict";
 
-const { invoke, listen, $, notice } = Hejka;
+const { invoke, listen, $, h, notice } = Hejka;
 const appWindow = window.__TAURI__.window.getCurrentWindow();
 const SLIDERS = ["hue", "saturation", "brightness"];
 const view = { saved: null, draft: null };
@@ -25,7 +25,14 @@ async function load() {
   // „Według platformy” pokazujemy jako to, co działa teraz (Normalny na komputerze, Kompaktowy na Androidzie).
   const ap = settings.appearance;
   const mainStyle = ap.main_style === "auto" ? style.main_style : ap.main_style;
-  view.saved = { main_style: mainStyle, colors: { ...ap.colors }, options: { ...ap.options } };
+  // Opcje skórki: wartości jak w oknach (on/off/wybór) → zapis jako true/false albo wybór.
+  view.skinOptions = style.system ? [] : style.skin_options || [];
+  const skin = {};
+  for (const o of view.skinOptions) {
+    const v = (style.skin_values || {})[o.id] ?? o.default;
+    skin[o.id] = o.type === "bool" ? v === "on" : v;
+  }
+  view.saved = { main_style: mainStyle, colors: { ...ap.colors }, options: { ...ap.options }, skin };
   view.draft = structuredClone(view.saved);
   const off = style.system ? "Przy wyglądzie systemowym kolorystyka nie działa."
     : style.recolor === false ? "Aktywna skórka zablokowała możliwość zmiany kolorystyki." : "";
@@ -39,12 +46,37 @@ async function load() {
     $("#skin-name").textContent = style.system ? "Wygląd systemowy (bez skórki)."
       : skin ? `Skórka: ${skin.name}${skin.version ? ` ${skin.version}` : ""}` : "";
   } catch (_) { /* bez nazwy */ }
+  buildSkinOptions();
   render();
+}
+
+/** Pola zakładki „Aktywna skórka” z opisu skórki: włącz / wyłącz albo lista wyboru. */
+function buildSkinOptions() {
+  const box = $("#skin-options");
+  box.replaceChildren(...view.skinOptions.map((o) => {
+    if (o.type === "bool") {
+      const input = h("input", { type: "checkbox", "data-skin-opt": o.id });
+      input.addEventListener("change", () => { view.draft.skin[o.id] = input.checked; render(); });
+      return h("label", { class: "check" }, input, ` ${o.label}`);
+    }
+    const select = h("select", { "data-skin-opt": o.id },
+      o.choices.map(([id, label]) => h("option", { value: id }, label)));
+    select.addEventListener("change", () => {
+      if (o.choices.some(([id]) => id === select.value)) view.draft.skin[o.id] = select.value;
+      render();
+    });
+    return h("label", { class: "choice" }, `${o.label} `, select);
+  }));
+  $("#skin-options-none").hidden = view.skinOptions.length > 0;
 }
 
 function render() {
   const d = view.draft;
   document.querySelectorAll("input[name=main-style]").forEach((r) => { r.checked = r.value === d.main_style; });
+  document.querySelectorAll("[data-skin-opt]").forEach((el) => {
+    const v = d.skin[el.dataset.skinOpt];
+    if (el.type === "checkbox") el.checked = v === true; else el.value = v;
+  });
   const o = d.options;
   document.querySelectorAll("input[data-opt]").forEach((c) => { c.checked = o[c.dataset.opt] === true; });
   document.querySelectorAll("input[name=avatars-mode]").forEach((r) => {
@@ -107,6 +139,9 @@ async function apply() {
     const fresh = await invoke("settings_get");
     await invoke("settings_update", { patch: { appearance: { ...fresh.appearance,
       main_style: view.draft.main_style, colors: view.draft.colors, options: view.draft.options } } });
+    if (JSON.stringify(view.draft.skin) !== JSON.stringify(view.saved.skin)) {
+      await invoke("skin_options_set", { values: view.draft.skin });
+    }
     view.saved = structuredClone(view.draft);
     render();
     return true;

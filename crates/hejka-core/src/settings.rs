@@ -2,6 +2,8 @@
 //! wartość przechodzi przez [`Settings::sanitize`]: wartości spoza zakresu wracają do domyślnych
 //! albo są przycinane. Nieznane pola są pomijane (zgodność z nowszymi wersjami).
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::contact::{MAX_NAME, clean_status, clean_text};
@@ -67,6 +69,56 @@ pub struct Settings {
     /// Zamknięcie okna listy chowa je do zasobnika (domyślnie nie: nie każdy pulpit pokazuje ikony).
     pub hide_on_close: bool,
     pub main_window: WindowGeometry,
+    /// Opcje skórek (zakładka „Aktywna skórka” okna „Dostosuj wygląd”), osobno dla każdej skórki.
+    pub skin_options: SkinOptionValues,
+}
+
+/// Najwięcej skórek z zapisanymi opcjami i opcji jednej skórki.
+pub const MAX_SKINS_WITH_OPTIONS: usize = 64;
+pub const MAX_SKIN_OPTIONS: usize = 32;
+
+/// Wartości opcji skórek: skórka → opcja → `true` / `false` albo identyfikator wyboru. Czy wartość
+/// pasuje do opcji, sprawdza skórka (`hejka-theme`); tutaj – tylko kształt. Odczyt tolerancyjny: zły
+/// kształt, nazwa albo wartość – pomijane.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "serde_json::Value")]
+pub struct SkinOptionValues(pub BTreeMap<String, BTreeMap<String, serde_json::Value>>);
+
+/// Identyfikator opcji albo wyboru skórki (jak w `hejka-theme`): małe litery, cyfry, `-`, od litery.
+fn is_skin_option_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 32
+        && id.as_bytes()[0].is_ascii_lowercase()
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+impl From<serde_json::Value> for SkinOptionValues {
+    fn from(v: serde_json::Value) -> Self {
+        let mut out = BTreeMap::new();
+        let Some(skins) = v.as_object() else {
+            return Self(out);
+        };
+        for (skin, opts) in skins.iter().take(MAX_SKINS_WITH_OPTIONS) {
+            let Some(opts) = opts.as_object().filter(|_| is_valid_addon_id(skin)) else {
+                continue;
+            };
+            let values: BTreeMap<_, _> = opts
+                .iter()
+                .filter(|(id, v)| {
+                    is_skin_option_id(id)
+                        && (v.is_boolean() || v.as_str().is_some_and(is_skin_option_id))
+                })
+                .take(MAX_SKIN_OPTIONS)
+                .map(|(id, v)| (id.clone(), v.clone()))
+                .collect();
+            if !values.is_empty() {
+                out.insert(skin.clone(), values);
+            }
+        }
+        Self(out)
+    }
 }
 
 /// Przezroczystość okien Windows (efekt systemu za tłem okna) przy wyglądzie systemowym.
@@ -655,6 +707,7 @@ impl Default for Settings {
             room_list: RoomListSettings::default(),
             hide_on_close: false,
             main_window: WindowGeometry::default(),
+            skin_options: SkinOptionValues::default(),
         }
     }
 }
@@ -1044,6 +1097,18 @@ mod tests {
         assert!(!o.jid && !o.glow && o.chat_statusbar && o.animations && o.account_header);
         let s: Settings = serde_json::from_str(r#"{"appearance":{"options":[1,2]}}"#).unwrap();
         assert_eq!(s.appearance.options, WindowOptions::default());
+        // Opcje skórek: tylko poprawne nazwy i wartości (logiczne albo identyfikator wyboru).
+        let s: Settings = serde_json::from_str(
+            r#"{"skin_options":{"linie":{"tlo":"plaskie","cienie":false,"Zla":true,"x":"<b>","n":5},
+                "Zla Skorka":{"a":true},"pusta":{},"nocny-granat":[1]}}"#,
+        )
+        .unwrap();
+        let o = &s.skin_options.0;
+        assert_eq!(o.len(), 1);
+        assert_eq!(o["linie"].len(), 2);
+        assert_eq!(o["linie"]["tlo"], "plaskie");
+        let s: Settings = serde_json::from_str(r#"{"skin_options":"x"}"#).unwrap();
+        assert!(s.skin_options.0.is_empty());
         let s: Settings =
             serde_json::from_str(r#"{"appearance":{"colors":{"hue":-30.4}}}"#).unwrap();
         assert_eq!(s.appearance.colors.hue, 330);
