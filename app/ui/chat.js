@@ -230,6 +230,7 @@ function renderStatus() {
   const title = c ? c.room ? `Pokój ${c.jid}` : [c.name, c.jid, c.status].filter(Boolean).join(" - ") : "Rozmowa";
   document.title = title;
   appWindow.setTitle(title).catch(() => {});
+  Hejka.setFrameIcon(c ? tabStatus(c) : null); // własna ramka: ikona stanu rozmówcy
 }
 
 function activate(k) {

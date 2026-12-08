@@ -329,6 +329,28 @@ Przy ramce systemu każde okno dostaje styl z DFM wzoru (`BorderStyle`, `BorderI
 Rozmiar stały = rozmiar okna programu (zwykle z DFM; „Dostosuj wygląd” 771×540 zamiast 478 – więcej opcji).
 Ikona okna przy `bsDialog` zostaje – ramka systemu jej nie chowa (krok 2, własna ramka).
 
+### Własna ramka okien (kroki 2–3, 2026-12-08)
+
+Wzór: ramka AlphaSkins w AQQ 3.0 (belka Standard – ciemny gradient, przyciski w kwadratach). U nas ramkę rysuje
+program w HTML/CSS, skórka ją tylko stylizuje (`skin.frame: true`, części `#titlebar…`, `.resize-edge`).
+
+- **Kiedy**: komputer, skórka z `frame`, bez wyglądu systemowego i bez `appearance.system_frame`
+  (`addons::custom_frame`). Dymek powiadomienia i ekran startowy – zawsze bez ramki (jak `bsNone`).
+- **Okno**: `decorations: false`, okno większe o 2×28 px (obramowanie 1 px i pasek 26 px), żeby treść miała
+  rozmiar jak przy ramce systemu; zapamiętany rozmiar okna głównego – bez tego dodatku. Przełączenie skórki,
+  opcji albo wyglądu systemowego – `platform::sync_frames` zmienia dekoracje i rozmiar działających okien.
+- **Pasek tytułu**: ikona stanu (okno główne – własny, rozmowa – rozmówcy; okna `bsDialog` – bez ikony), tytuł
+  śledzący `document.title`, przyciski według `frame_of` (krok 1). Przeciąganie za pasek, dwuklik
+  maksymalizuje, strefy zmiany rozmiaru tylko w oknach o zmiennym rozmiarze. Stany na `<html>`:
+  `data-hk-frame`, `data-hk-active`, `data-hk-maximized`.
+- **Styl Hybrydowy** okna głównego: pasek widoków (z przyciskiem menu kompaktowego) przechodzi do paska tytułu,
+  pasek menu zostaje. Bez własnej ramki – Normalny.
+- **Odporność**: wyjątek przy budowie paska → komenda `frame_failed` → okno wraca do ramki systemu (zawsze da się
+  je przesunąć i zamknąć). Uprawnienia ramki (`app/capabilities/frame.json`) – tylko okna programu.
+- **Cień i przezroczystość**: Windows – cień i zaokrąglenia systemu (`set_shadow`). Linux – bez przezroczystości
+  i cienia w CSS: WebKitGTK ustala przezroczystość przy tworzeniu okna, a bez kompozytora tło jest czarne.
+  Przepuszczanie kliknięć przez cień – ✖ (Tauri nie ma kształtu okna).
+
 ### Kontrakt skórek (projekt)
 
 - **Oznaczenie okna**: każde okno ma `<html data-hk-window="…">` (`list`, `chat`, `room`, `settings`, `archive`,

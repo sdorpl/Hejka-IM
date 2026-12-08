@@ -1,42 +1,139 @@
 /* Skórka „Standard 2.6-modern” dla Hejka IM.
    Na podstawie AQQ-RS (System/Shared/Themes/Standard/Contacts/*.htm, Message/body.htm), MIT –
-   kolory, gradienty, odstępy i wariant dotykowy przeniesione na klasy okien Hejki. Bez grafik:
-   kompozycja w AQQ-RS rysuje wszystko w CSS. Kolory główne – zmienne w addon.json. */
+   kolory, gradienty, odstępy i wariant dotykowy przeniesione na klasy okien Hejki. Od wersji 1.1 bliżej
+   wyglądu kompozycji Standard AQQ 3.0.2.82 (zrzuty AQQ-RS screenshots/aqq-orig/Standard/ – tylko jako
+   wzór; bez grafik i znaku wodnego AQQ). Wszystko rysowane w CSS. Kolory główne – zmienne w addon.json. */
 
 :root {
   --std-header: #11141e;
   --std-sel-top: #37405c;
   --std-sel-bot: #283047;
   --std-sel-border: #5a6589;
-  --std-hover: rgba(255, 214, 0, 0.08);
+  --std-blue-top: #2f5f96;
+  --std-blue-bot: #1b3b66;
+  --std-blue-border: #4677b3;
+  --std-date: #5aa9ff;
+  --std-hover: rgba(255, 255, 255, 0.06);
   --std-avatar-border: #444f75;
-  --std-in: #181c2a;
-  --std-out: #252b40;
-  --std-other: #202537;
-  --std-line: #2d3550;
-  --std-bar-top: #2f364c;
-  --std-bar-bot: #1c2030;
+  --std-in: transparent;
+  --std-out: transparent;
+  --std-other: rgba(0, 0, 0, 0.18);
+  --std-line: rgba(255, 255, 255, 0.06);
+  --std-strip: rgba(255, 255, 255, 0.045);
+  --std-bar-top: #2a3044;
+  --std-bar-bot: #161a27;
   --std-bar-light: #51576b;
-  --std-foot-bot: #161a26;
-  scrollbar-color: #4a5370 #1a1d2d;
+  --std-foot-bot: #0e1018;
+  --std-menu-text: #c9cdd8;
+  --std-pill-top: #353c56;
+  --std-pill-bot: #1a1e2d;
+  --std-pill-border: #454d6a;
+  --std-button-top: #3b4259;
+  --std-button-bot: #222738;
+  --std-button-border: #5a6178;
+  scrollbar-color: #4a5370 #151827;
   scrollbar-width: thin;
 }
 
-a { color: var(--hk-accent-muted); text-decoration: underline; overflow-wrap: anywhere; }
-a:hover { color: var(--hk-accent); }
+/* Tło okien: granat z promienistym rozjaśnieniem od środka (wzór: tło kompozycji Standard 3.0). */
+body {
+  background:
+    radial-gradient(ellipse 70% 55% at 50% 52%, #2c3352 0%, rgba(44, 51, 82, 0) 100%),
+    linear-gradient(180deg, #1c2135 0%, #151929 100%) fixed;
+}
+
+a { color: var(--hk-muted); text-decoration: underline; overflow-wrap: anywhere; }
+a:hover { color: #ffffff; }
+.link { color: var(--hk-muted); }
+.link:hover { color: #ffffff; }
+
+/* ---------------------------------------------------------------- własna ramka okna (skin.frame)
+   Wzór: belka kompozycji Standard AQQ 3.0 – ciemny gradient, tytuł jasny, przyciski w kwadratach. */
+
+html[data-hk-frame] { border-color: #3a4058; }
+html[data-hk-frame][data-hk-active="false"] { border-color: #2a2f40; }
+#titlebar {
+  background: linear-gradient(180deg, #23283a 0%, #11141e 100%);
+  border-bottom-color: #2a2f42;
+  color: #e8eaf0;
+  font-size: 12px;
+}
+html[data-hk-active="false"] #titlebar { color: var(--hk-dim); }
+#titlebar-title { font-weight: normal; }
+#titlebar-buttons { align-self: center; gap: 3px; padding-right: 4px; }
+#titlebar-buttons button {
+  width: 19px;
+  height: 18px;
+  border: 1px solid #535a72;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #2d3347 0%, #161a27 100%);
+  color: #d8dbe4;
+}
+#titlebar-buttons button::before { width: 11px; height: 11px; }
+#titlebar-buttons button:hover { border-color: #8a92ad; background: linear-gradient(180deg, #3b4259 0%, #1d2232 100%); color: #ffffff; }
+#titlebar-close:hover { border-color: #e06666; }
 
 /* ---------------------------------------------------------------- pasek menu i menu */
 
 #top { background: var(--std-header); }
 
-.menu-title { font-size: 11px; transition: background-color 0.12s ease, color 0.12s ease; }
-.menu-title:hover, .menu.open .menu-title,
-.menu-items button:hover:not(:disabled), .popup button:hover:not(:disabled) {
+.menu-title { font-size: 11px; color: var(--std-menu-text); transition: background-color 0.12s ease, color 0.12s ease; }
+.menu-title:hover, .menu.open .menu-title {
   color: #ffffff;
   background: linear-gradient(180deg, #3c445e 0%, #2a3045 100%);
 }
-.menu-items, .popup { border-radius: 4px; }
-.menu-items button, .popup button { border-radius: 3px; }
+
+/* Menu i menu podręczne: ciemne, lekko przezroczyste, jasna ramka, ikony po lewej, cienkie separatory. */
+.menu-items, .popup {
+  background: rgba(16, 19, 29, 0.94);
+  border: 1px solid #6a7290;
+  border-radius: 3px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+}
+.menu-items button, .popup button { border-radius: 2px; color: #e8eaf0; }
+.menu-items button:hover:not(:disabled), .popup button:hover:not(:disabled) {
+  color: #ffffff;
+  background: linear-gradient(180deg, var(--std-blue-top) 0%, var(--std-blue-bot) 100%);
+}
+.menu-items hr, .popup hr { margin: 2px 6px; border: 0; border-top: 1px solid rgba(255, 255, 255, 0.1); }
+
+/* Pasek widoków (Kontakty, Czaty): większe ikony, wybrany widok – ciemne wklęsłe pole z jasną ramką. */
+[data-hk-window="list"] #tabs { padding: 3px 6px; gap: 6px; background: var(--std-header); }
+[data-hk-window="list"] #tabs button {
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: none;
+}
+[data-hk-window="list"] #tabs button img { width: 32px; height: 32px; }
+[data-hk-window="list"] #tabs button:hover { border-color: #3e455d; }
+[data-hk-window="list"] #tabs button.active {
+  background: #0a0c13;
+  border-color: #7a829c;
+  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.85);
+}
+
+/* Styl Kompaktowy: przycisk menu w belce jak w kompozycji Standard 3.0 (kwadrat z ikoną stanu). */
+#compact-btn {
+  border: 1px solid #4a5270;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #2c3247 0%, #141826 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  color: var(--std-menu-text);
+}
+#compact-btn:hover, #compact-btn[aria-expanded="true"] { border-color: #7a829c; color: #ffffff; }
+#compact-menu {
+  background: rgba(16, 19, 29, 0.96);
+  border: 1px solid #6a7290;
+  border-radius: 3px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+}
+.compact-tabs { background: var(--std-header); border-bottom: 1px solid #3e455d; }
+.compact-tabs button { color: var(--std-menu-text); border-radius: 3px 3px 0 0; }
+.compact-tabs button.active {
+  color: #ffffff;
+  background: linear-gradient(180deg, var(--std-pill-top) 0%, var(--std-pill-bot) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
 
 /* ---------------------------------------------------------------- karta „Ja” (wzór: karta użytkownika) */
 
@@ -44,8 +141,9 @@ a:hover { color: var(--hk-accent); }
   gap: 8px;
   margin: 4px 4px 5px;
   padding: 6px 8px;
-  background: linear-gradient(180deg, #20263a 0%, #171b2b 100%);
-  border-radius: 5px;
+  background: linear-gradient(180deg, #181c2b 0%, #0d1018 100%);
+  border: 1px solid #2c3247;
+  border-radius: 6px;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 #me.card:hover { border-color: var(--std-sel-border); }
@@ -59,8 +157,10 @@ a:hover { color: var(--hk-accent); }
     radial-gradient(ellipse at 50% 100%, #8e929f 0 44%, transparent 45%),
     #141826;
 }
-.me-name { font-size: 12px; }
-.me-state { font-size: 10px; }
+.me-name { font-size: 12px; font-weight: 700; color: #ffffff; }
+.me-state { font-size: 10px; color: var(--hk-dim); }
+.me-resources { color: var(--hk-dim); }
+.me-resources.some { color: var(--hk-muted); text-decoration: underline; }
 .me-account {
   font-size: 10px;
   margin-top: 3px;
@@ -70,38 +170,100 @@ a:hover { color: var(--hk-accent); }
 
 /* ---------------------------------------------------------------- lista kontaktów */
 
-#list { padding: 0 4px 4px; background: var(--hk-bg); }
+#list { padding: 0 4px 4px; background: transparent; }
 
+/* Nagłówek grupy: zaokrąglona „pigułka” z gradientem, −/+ w kwadracie, nazwa biała, licznik szary,
+   kółko po prawej. */
 .group { margin-bottom: 0; }
 .group-head {
   gap: 6px;
-  padding: 4px 7px;
+  padding: 3px 6px 3px 4px;
   margin: 4px 0 2px;
-  border-radius: 4px;
+  background: linear-gradient(180deg, var(--std-pill-top) 0%, var(--std-pill-bot) 100%);
+  border: 1px solid var(--std-pill-border);
+  border-radius: 11px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
 }
-.group-head:hover { border-color: var(--std-sel-border); }
-.group-name { font-size: 11px; color: var(--hk-accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.group-count { flex: none; font-size: 10px; font-weight: 600; }
+.group-head:hover { border-color: #6a7290; }
+.group-head::after {
+  content: "";
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border: 1px solid #6a7290;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #4a5370 0%, #161a28 100%);
+}
+.group-toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 13px;
+  height: 13px;
+  border: 1px solid #6a7290;
+  border-radius: 3px;
+  background: #11141e;
+  color: #ffffff;
+  font-size: 11px;
+  line-height: 1;
+}
+.group-name { font-size: 12px; color: #ffffff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.group-count { flex: none; font-size: 10px; font-weight: normal; color: var(--hk-dim); }
 
+/* Kontakty: ikona stanu, nazwa pogrubiona, opis pod nią mniejszy szary; zaznaczenie – niebieski pas
+   z gradientem na całą szerokość. */
 .contact {
   gap: 7px;
-  padding: 4px 6px;
+  padding: 3px 6px;
   margin: 1px 0;
-  border-radius: 4px;
+  border-radius: 0;
   transition: background-color 0.1s ease;
 }
 .contact:hover { background: var(--std-hover); }
 .contact.selected {
-  background: linear-gradient(180deg, var(--std-sel-top) 0%, var(--std-sel-bot) 100%);
-  border-color: var(--std-sel-border);
+  margin-inline: -4px;
+  padding-inline: 10px;
+  background: linear-gradient(180deg, var(--std-blue-top) 0%, var(--std-blue-bot) 100%);
+  border-color: var(--std-blue-border) transparent;
 }
-.contact-name { font-weight: 700; font-size: 12px; }
+.contact-name { font-weight: 700; font-size: 12px; color: #ffffff; }
 .contact.vip .contact-name { color: var(--hk-accent); }
-.contact-status { font-size: 10px; color: var(--hk-muted); }
+.contact-status { font-size: 10px; color: var(--hk-dim); }
+.contact.selected .contact-status, .contact.selected .contact-jid { color: #d0dcf0; }
 
 .tooltip {
-  background: linear-gradient(180deg, #20263a 0%, #171b2b 100%);
-  border-radius: 5px;
+  background: rgba(16, 19, 29, 0.96);
+  border: 1px solid #6a7290;
+  border-radius: 3px;
+}
+
+/* ---------------------------------------------------------------- Czaty (lista pokoi) */
+
+.rv-list li { gap: 6px; align-items: center; border-bottom: 1px solid var(--std-line); }
+.rv-list li::before {
+  content: "";
+  flex: none;
+  width: 16px;
+  height: 16px;
+  background: var(--hk-accent-muted);
+  -webkit-mask: var(--hk-icon-rooms) center / contain no-repeat;
+  mask: var(--hk-icon-rooms) center / contain no-repeat;
+}
+.rv-list li.picked {
+  background: linear-gradient(180deg, var(--std-blue-top) 0%, var(--std-blue-bot) 100%);
+}
+.rv-name { font-weight: 700; color: #ffffff; }
+.rv-count { color: #ffffff; font-weight: 700; }
+.rv-count::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 6px;
+  vertical-align: 1px;
+  border-radius: 50%;
+  background: #6cc04a;
 }
 
 /* ---------------------------------------------------------------- dolny pasek (wzór: pasek narzędzi listy) */
@@ -109,72 +271,145 @@ a:hover { color: var(--hk-accent); }
 #statusbar {
   min-height: 28px;
   padding: 3px 6px;
-  background: linear-gradient(180deg, var(--hk-menubar-top) 0%, var(--std-foot-bot) 100%);
-  border-top: 1px solid var(--hk-card-border);
+  background: linear-gradient(180deg, #1a1e2c 0%, var(--std-foot-bot) 100%);
+  border-top: 1px solid #2c3247;
 }
 .account-state { border: 1px solid transparent; border-radius: 3px; padding: 3px 5px; }
 .account-state:hover { background: rgba(255, 255, 255, 0.08); border-color: var(--std-bar-light); }
 
-/* ---------------------------------------------------------------- przyciski */
+/* ---------------------------------------------------------------- przyciski (wszystkie: ramka i gradient) */
 
-.button { border-radius: 4px; }
-.button:hover:not(:disabled) { color: #ffffff; border-color: var(--std-sel-border); }
+.button {
+  min-height: 24px;
+  padding: 3px 14px;
+  color: #ffffff;
+  background: linear-gradient(180deg, var(--std-button-top) 0%, var(--std-button-bot) 100%);
+  border: 1px solid var(--std-button-border);
+  border-radius: 3px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+.button:hover:not(:disabled) { border-color: #8a92ad; }
+.button:active:not(:disabled) { background: linear-gradient(180deg, var(--std-button-bot) 0%, var(--std-button-top) 100%); }
+.button:disabled { color: var(--hk-dim); }
+
+/* ---------------------------------------------------------------- Ustawienia: pulpit w dwóch kolumnach */
+
+.dashboard { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 28px; align-content: start; }
+.category { background: none; border: 0; box-shadow: none; padding: 4px 6px; }
+.category h2 {
+  align-self: stretch;
+  color: #ffffff;
+  padding-bottom: 4px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid #4a5370;
+}
+.category .link { color: var(--hk-muted); }
+.category .link:hover { color: #ffffff; text-decoration: underline; }
 
 /* ---------------------------------------------------------------- okno rozmów i archiwum: wiadomości */
 
-#messages { padding: 0; background: var(--hk-bg); }
-.msg { margin: 0; padding: 5px 7px; border-bottom: 1px solid var(--std-line); }
+#messages { padding: 0; background: transparent; }
+.msg { margin: 0; padding: 5px 8px 6px; border-bottom: 1px solid var(--std-line); }
 .msg.in { background: var(--std-in); }
 .msg.out { background: var(--std-out); }
-.msg-head { justify-content: space-between; margin-bottom: 2px; }
-.msg-who { min-width: 0; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.msg.in .msg-who { color: var(--hk-fg); }
-.msg.out .msg-who { color: var(--hk-muted); }
-.msg-time { flex: none; font-size: 10px; white-space: nowrap; }
-.msg.in .msg-time { color: var(--hk-muted); }
-.msg.out .msg-time { color: var(--hk-dim); }
-.msg-body { font-size: 12px; line-height: 1.45; color: var(--hk-fg); }
+.msg-head { justify-content: space-between; margin-bottom: 3px; }
+.msg-who, .msg.in .msg-who, .msg.out .msg-who { min-width: 0; font-size: 13px; font-weight: 700; color: #ffffff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msg-time { flex: none; font-size: 11px; color: var(--std-date); white-space: nowrap; }
+.msg-body {
+  padding: 4px 6px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--hk-fg);
+  background: var(--std-strip);
+  border-radius: 2px;
+}
+.msg.next .msg-body { margin-top: 0; }
+
+/* Pokój: kolorowy pasek z lewej i pseudonim w kolorze uczestnika (własna paleta, 24 barwy). */
+.msg[class*="nick-"] { border-left: 3px solid var(--std-nick, transparent); }
+.msg[class*="nick-"] .msg-who, .msg.in[class*="nick-"] .msg-who { color: var(--std-nick, #ffffff); }
+.nick-1 { --std-nick: #e0675c; }
+.nick-2 { --std-nick: #e58a3f; }
+.nick-3 { --std-nick: #d9b43c; }
+.nick-4 { --std-nick: #a8c94a; }
+.nick-5 { --std-nick: #6cc04a; }
+.nick-6 { --std-nick: #4cc07c; }
+.nick-7 { --std-nick: #3fc2b0; }
+.nick-8 { --std-nick: #44b4d9; }
+.nick-9 { --std-nick: #4f92e6; }
+.nick-10 { --std-nick: #6b7ce8; }
+.nick-11 { --std-nick: #8f6fe6; }
+.nick-12 { --std-nick: #b46ad9; }
+.nick-13 { --std-nick: #d466c0; }
+.nick-14 { --std-nick: #e0669a; }
+.nick-15 { --std-nick: #f08a80; }
+.nick-16 { --std-nick: #f3ad6f; }
+.nick-17 { --std-nick: #e9d06e; }
+.nick-18 { --std-nick: #c2dd78; }
+.nick-19 { --std-nick: #8fd97a; }
+.nick-20 { --std-nick: #7ad6a6; }
+.nick-21 { --std-nick: #72d6cf; }
+.nick-22 { --std-nick: #7ac6ea; }
+.nick-23 { --std-nick: #8fb0f0; }
+.nick-24 { --std-nick: #b49cf0; }
 
 /* Komunikaty programu i pokoju (wzór: wiadomość „inna” – zmiana stanu, informacja) */
 .msg.system {
   margin: 0;
-  padding: 5px 7px;
+  padding: 5px 8px;
   background: var(--std-other);
   border-bottom: 1px solid var(--std-line);
   color: var(--hk-accent-muted);
   font-style: normal;
 }
-.msg.system .msg-body { color: var(--hk-accent-muted); }
+.msg.system .msg-body { padding: 0; background: none; color: var(--hk-accent-muted); }
 .msg.system .msg-body::before { content: none; }
 .msg.system .msg-time { color: var(--hk-accent-muted); }
 
 #room-head { background: var(--std-other); color: var(--hk-accent-muted); }
-#occupants { background: var(--hk-card); }
+#occupants { background: rgba(0, 0, 0, 0.2); }
 #occupant-list li { margin: 1px 2px; border-radius: 3px; }
 #occupant-list li:hover { background: var(--std-hover); }
 
-/* Zakładki, pasek narzędzi i pasek stanu rozmowy */
-.tab { transition: background-color 0.12s ease; }
+/* Zakładki: aktywna jaśniejsza z ikoną stanu (ikona – program). */
+[data-hk-window="chat"] #tabs { background: #0e1018; }
+.tab { color: var(--hk-muted); transition: background-color 0.12s ease; }
 .tab:hover:not(.active) { color: #ffffff; }
-.tab.active { background: linear-gradient(180deg, var(--std-sel-top) 0%, var(--std-sel-bot) 100%); }
+.tab.active {
+  color: #ffffff;
+  background: linear-gradient(180deg, #3f4864 0%, #262c40 100%);
+  border-radius: 4px 4px 0 0;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
 
+/* Pasek narzędzi: same ikony rozdzielone kreskami (napisy zostają w podpowiedziach). */
 #toolbar {
+  gap: 0;
   background: linear-gradient(180deg, var(--std-bar-top) 0%, var(--std-bar-bot) 100%);
   border-top: 1px solid var(--std-bar-light);
   border-bottom: 1px solid #323643;
 }
-#toolbar button { border-radius: 4px; transition: background-color 0.12s ease, border-color 0.12s ease; }
+#toolbar button {
+  font-size: 0;
+  padding: 3px 7px;
+  border-radius: 3px;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+#toolbar button::before { margin-right: 0; }
+#toolbar button + button { box-shadow: -1px 0 0 rgba(255, 255, 255, 0.09); }
 #toolbar button:hover { background: rgba(255, 255, 255, 0.08); border-color: var(--std-bar-light); }
 #toolbar button:active { background: rgba(0, 0, 0, 0.28); border-color: var(--hk-accent-muted); }
 
+/* Pasek stanu rozmowy: ikona stanu pisania z lewej, pola rozdzielone kreskami. */
 #chatbar {
-  background: linear-gradient(180deg, var(--hk-menubar-top) 0%, var(--std-foot-bot) 100%);
-  border-top: 1px solid var(--hk-card-border);
+  background: linear-gradient(180deg, #1a1e2c 0%, var(--std-foot-bot) 100%);
+  border-top: 1px solid #2c3247;
 }
+#chatbar > * + * { padding-left: 8px; border-left: 1px solid #3e455d; }
 
 .emots-tabs button.active, .emots-grid button:hover,
 #action-list li.picked {
-  background: linear-gradient(180deg, var(--std-sel-top) 0%, var(--std-sel-bot) 100%);
+  background: linear-gradient(180deg, var(--std-blue-top) 0%, var(--std-blue-bot) 100%);
 }
 
 /* ---------------------------------------------------------------- ekrany dotykowe (Android)

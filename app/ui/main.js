@@ -124,6 +124,7 @@ function renderHeader() {
   const state = combinedState();
   ME["state-button"].querySelector(".status-dot").dataset.status = state;
   $("#compact-btn .status-dot").dataset.status = state;
+  Hejka.setFrameIcon(state); // ikona okna w pasku tytułu własnej ramki
   $("#compact-btn").title = `Menu – ${state === "connecting" ? "Łączenie…" : stateName(state)}`;
   ME["state-name"].textContent = state === "connecting" ? "Łączenie…" : stateName(state);
   const first = view.accounts[0];

@@ -115,6 +115,8 @@ pub fn run() {
                         let _ = win.set_position(PhysicalPosition::new(x, y));
                     }
                 }
+                // Własna ramka skórki: bez ramki systemu, okno większe o pasek tytułu.
+                platform::sync_frames(app.handle());
                 platform::apply_fluent(&win, platform::current_fluent(app.handle()));
                 let _ = win.show();
             }
@@ -195,6 +197,7 @@ pub fn run() {
             net::blocked_list,
             net::blocked_set,
             net::open_blocked,
+            platform::frame_failed,
             rooms::open_room_join,
             rooms::room_join_target,
             rooms::room_create_target,
@@ -314,10 +317,12 @@ pub(crate) fn remember_main_window(window: &tauri::Window) {
             return;
         };
         let logical = size.to_logical::<f64>(scale);
+        // Rozmiar treści – bez własnej ramki (przy starcie okno znów rośnie o ramkę).
+        let (ew, eh) = crate::platform::frame_extra();
         let state = window.state::<AppState>();
         if let Err(e) = state.save_main_window(
-            logical.width.round() as u32,
-            logical.height.round() as u32,
+            (logical.width - ew).max(1.0).round() as u32,
+            (logical.height - eh).max(1.0).round() as u32,
             pos.x,
             pos.y,
         ) {

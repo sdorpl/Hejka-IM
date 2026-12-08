@@ -42,6 +42,9 @@
         <label class="check"><input type="radio" name="main-style" value="compact"> Kompaktowy</label>
         <p class="help">Bez paska menu: przycisk menu z ikoną stanu obok przycisków widoków – lista dostaje więcej
           miejsca. Menu kompaktowe łączy „Program”, „Kontakty” i „Pomoc”.</p>
+        <label class="check desktop-only"><input type="radio" name="main-style" value="hybrid"> Hybrydowy</label>
+        <p class="help desktop-only">Pasek menu zostaje, a przycisk menu i widoki są też w pasku tytułu (z własną
+          ramką okien).</p>
       </div>
       <div id="sheet-skin" class="sheet" role="tabpanel" hidden>
         <p class="help" id="skin-name"></p>
@@ -58,6 +61,7 @@
       <label class="check"><input type="checkbox" data-opt="effects"> Rozszerzone efekty wizualne</label>
       <label class="check"><input type="checkbox" data-opt="glow"> Podświetlanie kontrolek</label>
       <label class="check"><input type="checkbox" data-opt="animations"> Animacja okien</label>
+      <label class="check desktop-only"><input type="checkbox" id="custom-frame"> Własna ramka okien</label>
       <h2 class="gap">Kolorystyka stylizacji okien</h2>
       <div class="sliders">
         <label>Barwa <input id="hue" type="range" min="0" max="359" value="0"> <output id="hue-val">0</output></label>

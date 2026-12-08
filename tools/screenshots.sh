@@ -29,6 +29,10 @@ export GDK_BACKEND=x11 WEBKIT_DISABLE_COMPOSITING_MODE=1 LIBGL_ALWAYS_SOFTWARE=1
 X="python3 -I $root/tools/xtest.py"
 export HEJKA_DATA_DIR="$out/data"
 rm -rf "$HEJKA_DATA_DIR"
+# Scenariusz klika we współrzędne treści okna – do części „Własna ramka” okna mają ramkę systemu (skórka
+# wbudowana ma własną: pasek tytułu przesunąłby treść).
+mkdir -p "$HEJKA_DATA_DIR"
+printf '{"appearance": {"system_frame": true}}' >"$HEJKA_DATA_DIR/settings.json"
 
 fail() {
     echo "BŁĄD: $*" >&2
@@ -774,7 +778,7 @@ click 711 57                     # „Dostosuj…”
 wait_window "Dostosuj wygląd"
 shot 90-dostosuj-wyglad
 click 32 392                     # „Kompaktowy”
-click 597 324                    # suwak „Barwa” – w środku
+click 597 353                    # suwak „Barwa” – w środku
 click 402 141                    # „Wyświetlaj przycisk z listą zakładek” – wyłączone
 sleep 0.5
 shot 91-dostosuj-zmiany
@@ -880,6 +884,20 @@ sleep 1
 shot 97e-opcje-skorki-rozmowa
 $X key ctrl+w
 
+echo "Menu kompaktowe w wariancie podmenu (skin.compact_menu „submenus” skórki „Linie”)"
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+python3 -I -c 'import json,sys; p=sys.argv[1]; s=json.load(open(p)); s.setdefault("appearance",{})["main_style"]="compact"; json.dump(s,open(p,"w"))' \
+    "$HEJKA_DATA_DIR/settings.json"
+start_app
+sleep 2
+click 20 14                      # przycisk menu kompaktowego (ikona stanu)
+sleep 0.5
+shot 97f-menu-kompaktowe-podmenu
+$X key Escape
+python3 -I -c 'import json,sys; p=sys.argv[1]; s=json.load(open(p)); s["appearance"].pop("main_style",None); json.dump(s,open(p,"w"))' \
+    "$HEJKA_DATA_DIR/settings.json"
+
 echo "Uszkodzony szablon skórki na dysku: szablon wbudowany i komunikat, okno działa"
 kill "$pid"
 wait "$pid" 2>/dev/null || true
@@ -910,5 +928,40 @@ echo "  zrzut: $out/98-ekran-powitalny.png"
 sleep 4
 locate "Ekran powitalny" && fail "ekran powitalny nie zamknął się sam"
 wait_window "Hejka IM"
+
+echo "Własna ramka okien (skin.frame skórki wbudowanej): pasek tytułu, przyciski według wzoru, powrót do ramki systemu"
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+python3 -I -c 'import json,sys; p=sys.argv[1]; s=json.load(open(p)); s["show_splash"]=False; s["skin"]="standard"; s.setdefault("appearance",{})["system_frame"]=False; json.dump(s,open(p,"w"))' \
+    "$HEJKA_DATA_DIR/settings.json"
+start_app
+sleep 2
+height() { xwininfo -id "$WID" | awk '/Height:/ {print $2}'; }
+framed_h="$(height)"
+shot 99a-ramka-lista
+# Treść jest niżej o pasek tytułu (26 px) i obramowanie (1 px).
+click 150 227                    # lista (fokus)
+$X type "ola"
+sleep 0.5
+$X key Return
+wait_window "ola@hejka.test"
+shot 99b-ramka-rozmowa
+# Maksymalizacji i przeciągania Xvfb bez menedżera okien nie wykona – tylko zrzuty przycisków.
+$X key ctrl+w
+wait_window "Hejka IM"
+click 105 39                     # menu Kontakty (pasek menu pod paskiem tytułu: +27 px, +1 px)
+click 131 138                    # „Pokoje rozmów” – podmenu
+click 201 164                    # „Dołącz do pokoju…”
+wait_window "Dołącz do pokoju"
+shot 99d-ramka-okno-dialogowe
+$X key Escape
+wait_window "Hejka IM"
+# Wygląd systemowy (menu Program) – ramka zawsze systemowa: bez restartu okno traci pasek tytułu i maleje.
+click 30 39
+click 60 184                     # „Wygląd systemowy”
+sleep 2
+locate "Hejka IM"
+[ "$(height)" -eq $((framed_h - 28)) ] || fail "ramka systemu nie wróciła bez restartu ($framed_h → $(height))"
+shot 99e-ramka-systemowa
 
 echo "OK"

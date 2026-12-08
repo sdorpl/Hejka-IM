@@ -293,6 +293,7 @@ pub fn addon_install(app: AppHandle, activate: bool) -> Result<AddonInfo, String
 
 fn changed(app: &AppHandle) {
     app.state::<Addons>().forget_styles();
+    crate::platform::sync_frames(app);
     let _ = app.emit("addons-changed", ());
     let _ = app.emit("skin-changed", ());
 }
@@ -529,26 +530,53 @@ pub struct WindowStyle {
     /// Ikony: zestaw wbudowany, nazwy podane przez skórkę – z jej plików (także przy wyglądzie
     /// systemowym – wtedy tylko wbudowane).
     icons: Vec<hejka_theme::icons::Icon>,
+    /// Własna ramka tego okna (pasek tytułu rysuje okno): przyciski i zmiana rozmiaru według wzoru;
+    /// `None` – ramka systemu (skórka bez ramki, opcja wyłączona, wygląd systemowy, Android).
+    frame: Option<crate::platform::Frame>,
 }
 
 /// Styl okna głównego dla platformy: na komputerze według ustawienia („według platformy” – Normalny),
 /// na telefonie zawsze Kompaktowy – pasek menu „Program / Kontakty / Pomoc” zabiera tam za dużo miejsca
 /// (decyzja użytkownika 2026-12-07; zapisany „Normalny”, np. z importu ustawień, też daje Kompaktowy).
-pub fn effective_main_style(style: MainStyle) -> MainStyle {
-    main_style_for(style, cfg!(mobile))
+/// Hybrydowy działa tylko z własną ramką (przyciski w pasku tytułu); bez niej – Normalny.
+pub fn effective_main_style(style: MainStyle, frame: bool) -> MainStyle {
+    main_style_for(style, cfg!(mobile), frame)
 }
 
-fn main_style_for(style: MainStyle, mobile: bool) -> MainStyle {
+fn main_style_for(style: MainStyle, mobile: bool, frame: bool) -> MainStyle {
     match style {
         _ if mobile => MainStyle::Compact,
         MainStyle::Auto => MainStyle::Normal,
+        MainStyle::Hybrid if !frame => MainStyle::Normal,
         other => other,
     }
 }
 
+/// Okna mają własną ramkę: komputer, skórka z `skin.frame`, opcja „Własna ramka okien” włączona,
+/// bez wyglądu systemowego (tam ramka zawsze systemowa).
+pub fn custom_frame(app: &AppHandle) -> bool {
+    if cfg!(mobile) {
+        return false;
+    }
+    let settings = app.state::<AppState>().settings();
+    let ap = settings.appearance;
+    if ap.system || ap.system_frame {
+        return false;
+    }
+    let addons = app.state::<Addons>();
+    let id = settings.skin;
+    let (style, _) = addons.cached_style((id.clone(), ap.system, ap.colors), || {
+        load_window_style(&addons.lib, &id, ap.system, ap.colors)
+    });
+    style.frame
+}
+
 /// Skórka bieżąca dla okien; uszkodzona – wygląd domyślny i komunikat.
 #[tauri::command]
-pub fn skin_style(app: AppHandle) -> WindowStyle {
+pub fn skin_style(app: AppHandle, window: tauri::WebviewWindow) -> WindowStyle {
+    let framed = custom_frame(&app);
+    let frame = (framed && crate::platform::has_frame(window.label()))
+        .then(|| crate::platform::frame_of(window.label()));
     let settings = app.state::<AppState>().settings();
     let fluent_support = crate::platform::fluent_support();
     let fluent = crate::platform::effective_fluent(&settings.appearance, fluent_support);
@@ -564,7 +592,8 @@ pub fn skin_style(app: AppHandle) -> WindowStyle {
         fluent,
         fluent_support,
         builtin_templates: hejka_theme::template::builtin(),
-        main_style: effective_main_style(settings.appearance.main_style),
+        main_style: effective_main_style(settings.appearance.main_style, framed),
+        frame,
         colors,
         problems,
         icons: hejka_theme::icons::for_window(&style.icons),
@@ -943,15 +972,37 @@ mod tests {
 
     #[test]
     fn main_style_by_platform() {
-        assert_eq!(main_style_for(MainStyle::Normal, false), MainStyle::Normal);
-        assert_eq!(
-            main_style_for(MainStyle::Compact, false),
-            MainStyle::Compact
-        );
-        assert_eq!(main_style_for(MainStyle::Auto, false), MainStyle::Normal);
-        // Telefon: pasek menu nigdy – każda wartość daje Kompaktowy.
-        for s in [MainStyle::Auto, MainStyle::Normal, MainStyle::Compact] {
-            assert_eq!(main_style_for(s, true), MainStyle::Compact);
+        for frame in [false, true] {
+            assert_eq!(
+                main_style_for(MainStyle::Normal, false, frame),
+                MainStyle::Normal
+            );
+            assert_eq!(
+                main_style_for(MainStyle::Compact, false, frame),
+                MainStyle::Compact
+            );
+            assert_eq!(
+                main_style_for(MainStyle::Auto, false, frame),
+                MainStyle::Normal
+            );
+            // Telefon: pasek menu nigdy – każda wartość daje Kompaktowy.
+            for s in [
+                MainStyle::Auto,
+                MainStyle::Normal,
+                MainStyle::Compact,
+                MainStyle::Hybrid,
+            ] {
+                assert_eq!(main_style_for(s, true, frame), MainStyle::Compact);
+            }
         }
+        // Hybrydowy – tylko z własną ramką.
+        assert_eq!(
+            main_style_for(MainStyle::Hybrid, false, true),
+            MainStyle::Hybrid
+        );
+        assert_eq!(
+            main_style_for(MainStyle::Hybrid, false, false),
+            MainStyle::Normal
+        );
     }
 }

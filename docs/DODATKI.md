@@ -13,10 +13,10 @@ Instalator pokazuje opis paczki i instaluje ją dopiero po potwierdzeniu. Paczka
 zastępuje poprzednią wersję. Dodatki usuwa się w Ustawienia → Dodatki albo w oknie Program → „Dodatki…”.
 
 Przykłady: `docs/przyklady/nocny-granat/` (skórka – same zmienne), `docs/przyklady/standard-2-6-modern/`
-(skórka z pełnym arkuszem: kompozycja Standard „2.6-modern” z AQQ-RS na klasach okien Hejki, z wariantem
-dotykowym w `@media (pointer: coarse)`; to źródło wbudowanej skórki „Standardowy” – własną skórkę najwygodniej
+(skórka z pełnym arkuszem: kompozycja Standard „2.6-modern” z AQQ-RS na klasach okien Hejki, od wersji 1.1
+zbliżona do kompozycji Standard AQQ 3.0, z wariantem dotykowym w `@media (pointer: coarse)`; to źródło wbudowanej skórki „Standardowy” – własną skórkę najwygodniej
 zacząć od kopii tego katalogu ze zmienionym identyfikatorem), `docs/przyklady/linie/` (skórka z szablonami HTML:
-szkielety okna głównego i rozmów, grupy jako linie, dymki) i `docs/przyklady/emotki-kropki/` (emotikony). Paczkę
+szkielety okna głównego i rozmów, grupy jako linie, dymki, menu kompaktowe w wariancie `submenus`) i `docs/przyklady/emotki-kropki/` (emotikony). Paczkę
 z katalogu robi `python3 -I tools/pack-addon.py <katalog> <paczka.hjk>` (albo dowolny program do ZIP).
 
 ## Opis `addon.json`
@@ -94,6 +94,16 @@ Do tego część zależna od rodzaju (niżej). Plik w UTF-8, do 256 KiB.
 - **`compact_menu`** – układ menu kompaktowego (styl okna głównego „Kompaktowy”): `tabs` (brak) – zakładki
   „Program”, „Kontakty”, „Pomoc” u góry menu; `submenus` – pozycje „Programu”, a „Kontakty” i „Pomoc” jako
   podmenu. Inna wartość – odmowa instalacji.
+- **`frame`** – `true`: skórka rysuje **własną ramkę okien** (tylko komputer; na Androidzie okna nie mają
+  ramki). Program wyłącza ramkę systemu i dokłada do okna pasek tytułu `#titlebar` (26 px: ikona
+  `#titlebar-icon` – stan kontaktu w oknie głównym i rozmowy, tytuł `#titlebar-title`, miejsce na narzędzia
+  `#titlebar-tools`, przyciski `#titlebar-buttons` z `#titlebar-min`, `#titlebar-max`, `#titlebar-close`) i
+  krawędzie `.resize-edge[data-dir=…]` do zmiany rozmiaru; okno rośnie o pasek i obramowanie 1 px. Przyciski
+  wynikają z rodzaju okna (wzór: style ramek formularzy – okno dialogowe ma tylko ✕). Na `<html>`:
+  `data-hk-frame` (styl ramki), `data-hk-active` (okno aktywne), `data-hk-maximized`. Ikony przycisków:
+  `frame-minimize`, `frame-maximize`, `frame-restore`, `close`. Brak = ramka systemu. Inna wartość niż
+  `true`/`false` – odmowa instalacji. Użytkownik może ramkę wyłączyć („Własna ramka okien” w „Dostosuj wygląd”);
+  przy wyglądzie systemowym zawsze jest ramka systemu.
 - **`recolor`** – `false` blokuje suwaki kolorystyki w oknie „Dostosuj wygląd” (np. skórka z grafikami, które
   po przebarwieniu wyglądałyby źle); brak = `true`.
 - **`options`** – własne ustawienia skórki (do 32), które użytkownik zmienia w oknie „Dostosuj wygląd” na
@@ -146,14 +156,18 @@ albo Program → Wygląd systemowy). Wtedy ani zmienne, ani arkusz skórki nie t
 i kontrolki są systemowe, jasne albo ciemne według systemu. Wybrana skórka zostaje zapamiętana i wraca po
 wyłączeniu wyglądu systemowego; zainstalowanie i włączenie skórki z instalatora też go wyłącza.
 
-**Dostosuj wygląd.** Przycisk „Dostosuj…” na stronie Skórki otwiera okno z dwiema opcjami, które działają
-z każdą skórką:
+**Dostosuj wygląd.** Przycisk „Dostosuj…” na stronie Skórki otwiera okno z opcjami, które działają
+z każdą skórką (własna ramka – tylko ze skórką, która ją ma):
 
 - **Styl okna głównego** – *Normalny* (pasek menu i pasek widoków) albo *Kompaktowy* (pasek menu znika, na
   początku paska widoków jest przycisk `#compact-btn` z ikoną stanu, który otwiera menu kompaktowe
   `#compact-menu`; na `<html>` – `data-hk-main-style="normal|compact"` i `data-hk-compact-menu="tabs|submenus"`).
   Domyślnie: na komputerze Normalny, na Androidzie Kompaktowy. Skórka stylizuje przycisk, menu i zakładki
-  `.compact-tabs` (napis `.compact-label` jest domyślnie ukryty – skórka może go pokazać).
+  `.compact-tabs` (napis `.compact-label` jest domyślnie ukryty – skórka może go pokazać). Trzeci styl,
+  *Hybrydowy* (`hybrid`), działa tylko z własną ramką: pasek widoków `#tabs` przechodzi do paska tytułu
+  (`#titlebar-tools`), a pasek menu zostaje; bez własnej ramki program używa stylu Normalnego.
+- **Własna ramka okien** – włącza albo wyłącza ramkę skórki (`frame`); bez niej okna mają ramkę systemu.
+  Zmiana działa od razu, bez ponownego uruchomienia.
 - **Kolorystyka** – barwa (0–359°), nasycenie i jasność (−100…100 %). Program przelicza kolory skórki przed
   wysłaniem do okien: wartości zmiennych, wartości deklaracji arkusza (`#rgb`, `#rrggbb`, z kryciem, `rgb()` /
   `rgba()` z liczbami; selektory bez zmian) i obrazki PNG z arkusza i szablonów. Odcienie szarości (tekst, cienie,
@@ -254,7 +268,13 @@ usunięcie oznacza nową wersję, a stara nazwa działa jeszcze co najmniej prze
   `.status-dot` (ikona stanu; stan w atrybucie data-status), `.popup` (menu podręczne), `.tooltip` (podpowiedź),
   `.menu` (menu z paska menu), `.menu-title` (tytuł menu w pasku), `.menu-items` (lista pozycji menu), `.notice`
   (komunikat w oknie), `#notices` (miejsce komunikatów), `.emoticon` (emotka w tekście), `.link` (odnośnik w tekście),
-  `.skeleton` (korzeń szkieletu okna ze skórki (flex w kolumnie, wypełnia okno)).
+  `.skeleton` (korzeń szkieletu okna ze skórki (flex w kolumnie, wypełnia okno)), `#titlebar` (pasek tytułu własnej
+  ramki (skin.frame; rysuje program, wysokość stała – 26 px)), `#titlebar-icon` (ikona okna w pasku tytułu (ikona
+  stanu – okno główne: własny, rozmowa: rozmówcy)), `#titlebar-title` (tytuł okna), `#titlebar-tools` (przyciski
+  programu w pasku tytułu (styl Hybrydowy okna głównego: menu kompaktowe, widoki)), `#titlebar-buttons` (przyciski
+  ramki), `#titlebar-min` (przycisk „Minimalizuj”), `#titlebar-max` (przycisk „Maksymalizuj” / „Przywróć”),
+  `#titlebar-close` (przycisk „Zamknij”), `.resize-edge` (strefa zmiany rozmiaru na krawędzi albo w rogu (data-dir:
+  North, SouthEast…)).
 - Okno `list`: `#top` (góra okna: pasek menu, widoki, karta konta), `#menubar` (pasek menu), `#tabs` (pasek widoków
   (Kontakty, Czaty)), `#compact-btn` (przycisk menu kompaktowego (ikona stanu; widoczny w stylu Kompaktowym)),
   `#compact-menu` (menu kompaktowe (Program, Kontakty, Pomoc)), `.compact-tabs` (zakładki menu kompaktowego), `#me`
@@ -283,26 +303,31 @@ usunięcie oznacza nową wersję, a stara nazwa działa jeszcze co najmniej prze
 - Okno `popup`: `.toast-body` (treść dymku ze szablonu toast (w programie display: contents)), `.toast-head` (nagłówek
   dymku: ikona, tytuł, zamknij), `.toast-title` (tytuł dymku), `.toast-text` (treść dymku), `#popup-close` (przycisk
   zamykania dymku).
+- Okno `settings`: `.dashboard` (pulpit Ustawień (strona startowa z kategoriami)), `.category` (kategoria pulpitu:
+  nagłówek h2 z ikoną i odnośniki do stron).
 
 **Stany:** `.selected` (pozycja zaznaczona (kontakt, wiersz)), `.active` (zakładka albo widok wybrany), `.open` (menu
 rozwinięte), `.picked` (pozycja wybrana w liście), `.checked` (pozycja menu zaznaczona), `.unread` (zakładka z
-nieprzeczytanymi), `.vip` (kontakt ważny), `.placeholder` (napis zastępczy (np. „Wpisz opis…”)), `.in` (wiadomość
-przychodząca), `.out` (wiadomość wychodząca), `.system` (komunikat programu albo pokoju), `.history` (wiadomość z
-historii), `.next` (kolejna wiadomość tej samej osoby (do 5 minut)), `.mobile` (ekran dotykowy (na <html>)),
-`[data-status]` (stan: available, chatty, away, extended_away, busy, unavailable, connecting), `[data-hk-window]`
-(okno (na <html>), nazwy z „windows”), `[data-hk-appearance]` (wygląd systemowy (na <html>) – arkusz skórki wtedy nie
-działa), `.found` (wiadomość znaleziona (Historia)), `[data-hk-skeleton]` (okno ma szkielet ze skórki (na <html>)),
-`.nick-N` (kolor pseudonimu w pokoju: .nick-1 … .nick-24), `[data-hk-main-style]` (styl okna głównego (na <html>):
-normal, compact), `[data-hk-compact-menu]` (układ menu kompaktowego (na <html>): tabs, submenus), `[data-icon]` (ikona
-przed elementem (::before): nazwa z „Ikony”, obrazek w zmiennej --hk-icon-<nazwa>), `[data-hk-opt-avatars]` (opcja
-awatarów na liście (na <html>): off, always, selected), `[data-hk-opt-empty-avatars]` (puste awatary (na <html>):
-show, hide), `[data-hk-opt-jid]` (JID na liście (na <html>): off, always, selected), `[data-hk-opt-header]` (karta
-konta nad listą (na <html>): on, off), `[data-hk-opt-contacts-button]` (przycisk „Kontakty” na pasku widoków (na
-<html>): on, off), `[data-hk-opt-chat-statusbar]` (pasek stanu okna rozmowy (na <html>): on, off),
-`[data-hk-opt-chat-tab-list]` (przycisk listy zakładek okna rozmowy (na <html>): on, off), `[data-hk-opt-effects]`
-(rozszerzone efekty wizualne – cienie, poświaty (na <html>): on, off), `[data-hk-opt-glow]` (podświetlanie kontrolek
-pod kursorem (na <html>): on, off), `[data-hk-opt-animations]` (animacje i przejścia (na <html>): on, off),
-`[data-hk-skin-*]` (opcje skórki ze skin.options (na <html>): data-hk-skin-<id>="on|off|<wybór>").
+nieprzeczytanymi), `.some` („Zasoby” na karcie konta, gdy są inne połączenia (odnośnik)), `.vip` (kontakt ważny),
+`.placeholder` (napis zastępczy (np. „Wpisz opis…”)), `.in` (wiadomość przychodząca), `.out` (wiadomość wychodząca),
+`.system` (komunikat programu albo pokoju), `.history` (wiadomość z historii), `.next` (kolejna wiadomość tej samej
+osoby (do 5 minut)), `.mobile` (ekran dotykowy (na <html>)), `[data-status]` (stan: available, chatty, away,
+extended_away, busy, unavailable, connecting), `[data-hk-window]` (okno (na <html>), nazwy z „windows”),
+`[data-hk-appearance]` (wygląd systemowy (na <html>) – arkusz skórki wtedy nie działa), `.found` (wiadomość znaleziona
+(Historia)), `[data-hk-skeleton]` (okno ma szkielet ze skórki (na <html>)), `[data-hk-frame]` (okno ma własną ramkę
+skórki (na <html>)), `[data-hk-active]` (okno aktywne: true, false (na <html>, przy własnej ramce)),
+`[data-hk-maximized]` (okno zmaksymalizowane (na <html>, przy własnej ramce)), `.nick-N` (kolor pseudonimu w pokoju:
+.nick-1 … .nick-24), `[data-hk-main-style]` (styl okna głównego (na <html>): normal, compact),
+`[data-hk-compact-menu]` (układ menu kompaktowego (na <html>): tabs, submenus), `[data-icon]` (ikona przed elementem
+(::before): nazwa z „Ikony”, obrazek w zmiennej --hk-icon-<nazwa>), `[data-hk-opt-avatars]` (opcja awatarów na liście
+(na <html>): off, always, selected), `[data-hk-opt-empty-avatars]` (puste awatary (na <html>): show, hide),
+`[data-hk-opt-jid]` (JID na liście (na <html>): off, always, selected), `[data-hk-opt-header]` (karta konta nad listą
+(na <html>): on, off), `[data-hk-opt-contacts-button]` (przycisk „Kontakty” na pasku widoków (na <html>): on, off),
+`[data-hk-opt-chat-statusbar]` (pasek stanu okna rozmowy (na <html>): on, off), `[data-hk-opt-chat-tab-list]`
+(przycisk listy zakładek okna rozmowy (na <html>): on, off), `[data-hk-opt-effects]` (rozszerzone efekty wizualne –
+cienie, poświaty (na <html>): on, off), `[data-hk-opt-glow]` (podświetlanie kontrolek pod kursorem (na <html>): on,
+off), `[data-hk-opt-animations]` (animacje i przejścia (na <html>): on, off), `[data-hk-skin-*]` (opcje skórki ze
+skin.options (na <html>): data-hk-skin-<id>="on|off|<wybór>").
 
 **Zmienne:** `--hk-bg` (tło okien), `--hk-bg-deep` (tło pól i pasków), `--hk-menubar-top` (pasek menu – góra
 gradientu), `--hk-menubar-bot` (pasek menu – dół gradientu), `--hk-card` (tło kart), `--hk-card-border` (ramki),
@@ -415,18 +440,19 @@ wbudowany – `app/ui/icons/`, podmiana – `skin.icons`):
   (stan „Rozłączony”), `state-unknown` (stan nieznany (np. kontakt bez autoryzacji)), `state-connecting` (łączenie).
 - Akcje (maska w kolorze tekstu; ikona skórki – obrazek): `emoticons` (Emotki (pasek rozmowy)), `eraser` (Gumka –
   wyczyść okno rozmowy), `history` (Historia rozmów), `contact-add` (Dodaj do listy kontaktów), `rooms` (Pokoje
-  rozmów, widok „Czaty”), `tab-list` (Lista zakładek okna rozmów), `typing-active` (Rozmówca aktywny w rozmowie),
-  `typing-composing` (Rozmówca pisze), `typing-paused` (Rozmówca przestał pisać), `typing-inactive` (Rozmówca
-  nieaktywny), `typing-gone` (Rozmówca zamknął rozmowę), `vcard` (Wizytówka), `settings` (Ustawienia), `console`
-  (Konsola XML), `services` (Przeglądarka usług), `transport` (Transporty (bramki do innych sieci)), `disconnect`
-  (Rozłącz), `quit` (Zakończ program), `close` (Zamknij), `message` (Wiadomość, rozmowa), `favorite` (Ulubione),
-  `search` (Szukaj), `block` (Zablokuj), `refresh` (Odśwież), `edit` (Zmień, edytuj), `copy` (Kopiuj), `delete`
-  (Usuń), `up` (W górę), `down` (W dół), `open` (Otwórz), `save` (Zapisz), `help` (Pomoc), `about` (O programie),
-  `addons` (Dodatki i wtyczki), `privacy` (Prywatność, lista zablokowanych), `notice-info` (Komunikat: informacja),
-  `notice-warning` (Komunikat: ostrzeżenie), `notice-error` (Komunikat: błąd), `notice-wait` (Komunikat: trwa
-  działanie), `notice-secure` (Komunikat: połączenie szyfrowane, certyfikat), `notice-ok` (Komunikat: gotowe),
-  `settings-basic` (Ustawienia: podstawowe (32 px)), `settings-accounts` (Ustawienia: obsługa kont (32 px)),
-  `settings-look` (Ustawienia: wygląd (32 px)).
+  rozmów, widok „Czaty”), `frame-minimize` (Ramka okna: minimalizuj), `frame-maximize` (Ramka okna: maksymalizuj),
+  `frame-restore` (Ramka okna: przywróć (okno zmaksymalizowane)), `tab-list` (Lista zakładek okna rozmów),
+  `typing-active` (Rozmówca aktywny w rozmowie), `typing-composing` (Rozmówca pisze), `typing-paused` (Rozmówca
+  przestał pisać), `typing-inactive` (Rozmówca nieaktywny), `typing-gone` (Rozmówca zamknął rozmowę), `vcard`
+  (Wizytówka), `settings` (Ustawienia), `console` (Konsola XML), `services` (Przeglądarka usług), `transport`
+  (Transporty (bramki do innych sieci)), `disconnect` (Rozłącz), `quit` (Zakończ program), `close` (Zamknij),
+  `message` (Wiadomość, rozmowa), `favorite` (Ulubione), `search` (Szukaj), `block` (Zablokuj), `refresh` (Odśwież),
+  `edit` (Zmień, edytuj), `copy` (Kopiuj), `delete` (Usuń), `up` (W górę), `down` (W dół), `open` (Otwórz), `save`
+  (Zapisz), `help` (Pomoc), `about` (O programie), `addons` (Dodatki i wtyczki), `privacy` (Prywatność, lista
+  zablokowanych), `notice-info` (Komunikat: informacja), `notice-warning` (Komunikat: ostrzeżenie), `notice-error`
+  (Komunikat: błąd), `notice-wait` (Komunikat: trwa działanie), `notice-secure` (Komunikat: połączenie szyfrowane,
+  certyfikat), `notice-ok` (Komunikat: gotowe), `settings-basic` (Ustawienia: podstawowe (32 px)), `settings-accounts`
+  (Ustawienia: obsługa kont (32 px)), `settings-look` (Ustawienia: wygląd (32 px)).
 <!-- kontrakt:koniec -->
 
 ## Zestaw emotikon (`"kind": "emoticons"`)

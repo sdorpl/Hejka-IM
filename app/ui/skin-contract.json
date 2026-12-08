@@ -123,7 +123,16 @@
       "#notices": "miejsce komunikatów",
       ".emoticon": "emotka w tekście",
       ".link": "odnośnik w tekście",
-      ".skeleton": "korzeń szkieletu okna ze skórki (flex w kolumnie, wypełnia okno)"
+      ".skeleton": "korzeń szkieletu okna ze skórki (flex w kolumnie, wypełnia okno)",
+      "#titlebar": "pasek tytułu własnej ramki (skin.frame; rysuje program, wysokość stała – 26 px)",
+      "#titlebar-icon": "ikona okna w pasku tytułu (ikona stanu – okno główne: własny, rozmowa: rozmówcy)",
+      "#titlebar-title": "tytuł okna",
+      "#titlebar-tools": "przyciski programu w pasku tytułu (styl Hybrydowy okna głównego: menu kompaktowe, widoki)",
+      "#titlebar-buttons": "przyciski ramki",
+      "#titlebar-min": "przycisk „Minimalizuj”",
+      "#titlebar-max": "przycisk „Maksymalizuj” / „Przywróć”",
+      "#titlebar-close": "przycisk „Zamknij”",
+      ".resize-edge": "strefa zmiany rozmiaru na krawędzi albo w rogu (data-dir: North, SouthEast…)"
     },
     "list": {
       "#top": "góra okna: pasek menu, widoki, karta konta",
@@ -211,6 +220,10 @@
       ".toast-title": "tytuł dymku",
       ".toast-text": "treść dymku",
       "#popup-close": "przycisk zamykania dymku"
+    },
+    "settings": {
+      ".dashboard": "pulpit Ustawień (strona startowa z kategoriami)",
+      ".category": "kategoria pulpitu: nagłówek h2 z ikoną i odnośniki do stron"
     }
   },
   "states": {
@@ -220,6 +233,7 @@
     ".picked": "pozycja wybrana w liście",
     ".checked": "pozycja menu zaznaczona",
     ".unread": "zakładka z nieprzeczytanymi",
+    ".some": "„Zasoby” na karcie konta, gdy są inne połączenia (odnośnik)",
     ".vip": "kontakt ważny",
     ".placeholder": "napis zastępczy (np. „Wpisz opis…”)",
     ".in": "wiadomość przychodząca",
@@ -233,6 +247,9 @@
     "[data-hk-appearance]": "wygląd systemowy (na <html>) – arkusz skórki wtedy nie działa",
     ".found": "wiadomość znaleziona (Historia)",
     "[data-hk-skeleton]": "okno ma szkielet ze skórki (na <html>)",
+    "[data-hk-frame]": "okno ma własną ramkę skórki (na <html>)",
+    "[data-hk-active]": "okno aktywne: true, false (na <html>, przy własnej ramce)",
+    "[data-hk-maximized]": "okno zmaksymalizowane (na <html>, przy własnej ramce)",
     ".nick-N": "kolor pseudonimu w pokoju: .nick-1 … .nick-24",
     "[data-hk-main-style]": "styl okna głównego (na <html>): normal, compact",
     "[data-hk-compact-menu]": "układ menu kompaktowego (na <html>): tabs, submenus",
@@ -653,6 +670,18 @@
     "rooms": {
       "kind": "action",
       "description": "Pokoje rozmów, widok „Czaty”"
+    },
+    "frame-minimize": {
+      "kind": "action",
+      "description": "Ramka okna: minimalizuj"
+    },
+    "frame-maximize": {
+      "kind": "action",
+      "description": "Ramka okna: maksymalizuj"
+    },
+    "frame-restore": {
+      "kind": "action",
+      "description": "Ramka okna: przywróć (okno zmaksymalizowane)"
     },
     "tab-list": {
       "kind": "action",

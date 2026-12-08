@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" fill="currentColor">
+  <!-- Hejka IM (GPL-3.0): przycisk ramki „Przywróć”. Grafika własna. -->
+  <path d="M5 2h8a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-1v-1.5h.5V5h-7v.5H5V3a1 1 0 0 1 1-1z"/>
+  <path d="M3 6h7v7H3z" opacity="0.2"/>
+  <path d="M3 5h7a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm0 2.5V13h7V7.5z"/>
+</svg>

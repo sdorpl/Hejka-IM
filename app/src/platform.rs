@@ -30,7 +30,7 @@ pub struct Win<'a> {
 
 /// Styl ramki okna jak w DFM wzoru (`BorderStyle`, `BorderIcons`): zmiana rozmiaru i przyciski paska
 /// tytułu. Zamknięcie (✕) mają wszystkie okna.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub struct Frame {
     pub resizable: bool,
     pub minimizable: bool,
@@ -71,6 +71,91 @@ pub fn frame_of(label: &str) -> Frame {
         "appearance" | "addon-install" | "vcard" | "blocked" | "room-join" | "room-create"
         | "room-config" | "cert" | "register" | "favorites" | "impexp" | "tasks" => Frame::DIALOG,
         _ => Frame::SIZEABLE,
+    }
+}
+
+/// Okna bez ramki w ogóle (dymek – `bsNone` wzoru, ekran powitalny): własnej ramki nie dostają.
+pub fn has_frame(label: &str) -> bool {
+    !matches!(label, "popup" | "splash")
+}
+
+/// O tyle okno z własną ramką jest większe od treści (px logiczne): obramowanie 1 px z każdej strony
+/// i pasek tytułu 26 px (`common.js`, `main.css`).
+pub const FRAME_EXTRA: (f64, f64) = (2.0, 28.0);
+
+/// Okna mają teraz własną ramkę (stan po ostatnim [`sync_frames`]).
+static FRAMED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn framed() -> bool {
+    FRAMED.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// O ile okna są teraz większe od treści (własna ramka) – zapis rozmiaru okna listy.
+#[cfg_attr(mobile, allow(dead_code))]
+pub fn frame_extra() -> (f64, f64) {
+    if framed() { FRAME_EXTRA } else { (0.0, 0.0) }
+}
+
+/// Ramka okien według skórki i ustawień – we wszystkich otwartych oknach, bez restartu: ramka systemu
+/// znika albo wraca, a okno rośnie albo maleje o [`FRAME_EXTRA`], żeby treść miała ten sam rozmiar.
+/// Okna odświeżą pasek tytułu po zdarzeniu `skin-changed`.
+pub fn sync_frames(app: &AppHandle) {
+    #[cfg(desktop)]
+    {
+        use std::sync::atomic::Ordering;
+        let want = crate::addons::custom_frame(app);
+        let was = FRAMED.swap(want, Ordering::Relaxed);
+        for (label, w) in app.webview_windows() {
+            if !has_frame(&label) {
+                continue;
+            }
+            set_frame(&w, want);
+            if was != want {
+                grow(&w, &label, if want { 1.0 } else { -1.0 });
+            }
+        }
+    }
+    #[cfg(mobile)]
+    let _ = app;
+}
+
+/// Okno nie zbudowało paska tytułu – wraca do ramki systemu (zawsze da się je przesunąć i zamknąć).
+#[tauri::command]
+pub fn frame_failed(window: WebviewWindow) {
+    #[cfg(desktop)]
+    set_frame(&window, false);
+    #[cfg(mobile)]
+    let _ = window;
+}
+
+/// Ramka systemu albo własna (bez dekoracji; na Windows – cień i zaokrąglenia systemu 11).
+#[cfg(desktop)]
+fn set_frame(w: &WebviewWindow, custom: bool) {
+    let _ = w.set_decorations(!custom);
+    #[cfg(target_os = "windows")]
+    let _ = w.set_shadow(custom);
+}
+
+/// Zmienia rozmiar okna o ramkę (`sign` = 1 dodaje, −1 odejmuje); okno o stałym rozmiarze dostaje też
+/// nowy najmniejszy i największy rozmiar.
+#[cfg(desktop)]
+fn grow(w: &WebviewWindow, label: &str, sign: f64) {
+    use tauri::LogicalSize;
+    let scale = w.scale_factor().unwrap_or(1.0);
+    let Ok(size) = w.inner_size() else { return };
+    let size = size.to_logical::<f64>(scale);
+    let new = LogicalSize::new(
+        (size.width + sign * FRAME_EXTRA.0).max(100.0),
+        (size.height + sign * FRAME_EXTRA.1).max(100.0),
+    );
+    if !frame_of(label).resizable {
+        let _ = w.set_min_size(None::<LogicalSize<f64>>);
+        let _ = w.set_max_size(None::<LogicalSize<f64>>);
+        let _ = w.set_size(new);
+        let _ = w.set_min_size(Some(new));
+        let _ = w.set_max_size(Some(new));
+    } else {
+        let _ = w.set_size(new);
     }
 }
 
@@ -141,14 +226,20 @@ pub fn open(app: &AppHandle, win: Win<'_>, focus: bool) -> Result<bool, String> 
         } else {
             win.size
         };
+        // Własna ramka: treść ma ten sam rozmiar co przy ramce systemu.
+        let custom = framed() && has_frame(win.label);
+        let extra = if custom { FRAME_EXTRA } else { (0.0, 0.0) };
+        let size = (win.size.0 + extra.0, win.size.1 + extra.1);
+        let min = (min.0 + extra.0, min.1 + extra.1);
         let b = tauri::WebviewWindowBuilder::new(
             app,
             win.label,
             tauri::WebviewUrl::App(win.url.into()),
         )
         .title(win.title)
-        .inner_size(win.size.0, win.size.1)
+        .inner_size(size.0, size.1)
         .min_inner_size(min.0, min.1)
+        .decorations(!custom)
         .resizable(frame.resizable)
         .minimizable(frame.minimizable)
         .maximizable(frame.maximizable)
@@ -157,6 +248,9 @@ pub fn open(app: &AppHandle, win: Win<'_>, focus: bool) -> Result<bool, String> 
         #[cfg(target_os = "windows")]
         let b = b.transparent(true);
         let w = b.build().map_err(|e| e.to_string())?;
+        if custom {
+            set_frame(&w, true);
+        }
         apply_fluent(&w, current_fluent(app));
         Ok(false)
     }
@@ -858,6 +952,45 @@ pub fn apply_appearance<R: Runtime>(app: &AppHandle<R>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Uprawnienia ramki (przeciąganie, zmiana rozmiaru, min / max) mają tylko okna programu z ramką –
+    /// nie dymek ani ekran powitalny; okna spoza programu (np. podglądu, wtyczek) nie są na liście.
+    #[test]
+    fn frame_permissions_only_for_program_windows() {
+        let caps: serde_json::Value =
+            serde_json::from_str(include_str!("../capabilities/frame.json")).unwrap();
+        let all: serde_json::Value =
+            serde_json::from_str(include_str!("../capabilities/default.json")).unwrap();
+        let labels = |v: &serde_json::Value| -> Vec<String> {
+            v["windows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|w| w.as_str().unwrap().to_owned())
+                .collect()
+        };
+        let program = labels(&all);
+        let framed = labels(&caps);
+        for l in &framed {
+            assert!(program.contains(l), "{l} spoza okien programu");
+            assert!(has_frame(l), "{l} nie ma ramki");
+        }
+        for l in &program {
+            assert_eq!(framed.contains(l), has_frame(l), "{l}");
+        }
+        let perms: Vec<&str> = caps["permissions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p.as_str().unwrap())
+            .collect();
+        assert!(perms.iter().all(|p| p.starts_with("core:window:allow-")));
+        assert!(
+            !perms
+                .iter()
+                .any(|p| p.contains("set-decorations") || p.contains("destroy"))
+        );
+    }
 
     #[test]
     fn window_frames_follow_the_pattern() {

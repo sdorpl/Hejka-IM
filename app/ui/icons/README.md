@@ -5,6 +5,9 @@ opis dla autorów – `docs/DODATKI.md`). Skórka może podmienić pojedyncze ik
 
 ## Stany – grafika własna (GPL-3.0)
 
+`frame-minimize.svg`, `frame-maximize.svg`, `frame-restore.svg` – przyciski własnej ramki okna, rysunek własny
+Hejka IM (GPL-3.0), maska jak ikony akcji; „Zamknij” ramki to `close` (Phosphor).
+
 `state-*.svg` – rysunek własny Hejka IM na wzór koloru i znaczka ikon stanów kompozycji Standard AQQ 3.0
 (kula w kolorze stanu, znaczek: dymek, chmurka, zegar, minus, znak zapytania); bez kopiowania rysunku wzoru.
 

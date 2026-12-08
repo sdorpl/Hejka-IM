@@ -32,7 +32,13 @@ async function load() {
     const v = (style.skin_values || {})[o.id] ?? o.default;
     skin[o.id] = o.type === "bool" ? v === "on" : v;
   }
-  view.saved = { main_style: mainStyle, colors: { ...ap.colors }, options: { ...ap.options }, skin };
+  view.saved = { main_style: mainStyle, colors: { ...ap.colors }, options: { ...ap.options }, skin,
+    frame: ap.system_frame !== true };
+  // Własna ramka: tylko skórka, która ją ma, i bez wyglądu systemowego (tam ramka zawsze systemowa).
+  const frameOff = style.system ? "Przy wyglądzie systemowym ramka okien jest zawsze systemowa."
+    : style.skin_frame !== true ? "Aktywna skórka nie ma własnej ramki okien." : "";
+  $("#custom-frame").disabled = !!frameOff;
+  $("#custom-frame").parentElement.title = frameOff;
   view.draft = structuredClone(view.saved);
   const off = style.system ? "Przy wyglądzie systemowym kolorystyka nie działa."
     : style.recolor === false ? "Aktywna skórka zablokowała możliwość zmiany kolorystyki." : "";
@@ -75,6 +81,7 @@ function buildSkinOptions() {
 function render() {
   const d = view.draft;
   document.querySelectorAll("input[name=main-style]").forEach((r) => { r.checked = r.value === d.main_style; });
+  $("#custom-frame").checked = d.frame;
   document.querySelectorAll("[data-skin-opt]").forEach((el) => {
     const v = d.skin[el.dataset.skinOpt];
     if (el.type === "checkbox") el.checked = v === true; else el.value = v;
@@ -111,9 +118,10 @@ for (const [name, key] of [["avatars-mode", "avatars_selected_only"], ["jid-mode
   }));
 }
 document.querySelectorAll("input[name=main-style]").forEach((r) => r.addEventListener("change", () => {
-  if (r.checked && (r.value === "normal" || r.value === "compact")) view.draft.main_style = r.value;
+  if (r.checked && ["normal", "compact", "hybrid"].includes(r.value)) view.draft.main_style = r.value;
   render();
 }));
+$("#custom-frame").addEventListener("change", () => { view.draft.frame = $("#custom-frame").checked; render(); });
 for (const k of SLIDERS) {
   const el = $(`#${k}`);
   el.addEventListener("input", () => {
@@ -140,7 +148,8 @@ async function apply() {
     // Reszta wyglądu (wygląd systemowy, Fluent) – świeża z rdzenia, nie z chwili otwarcia okna.
     const fresh = await invoke("settings_get");
     await invoke("settings_update", { patch: { appearance: { ...fresh.appearance,
-      main_style: view.draft.main_style, colors: view.draft.colors, options: view.draft.options } } });
+      main_style: view.draft.main_style, colors: view.draft.colors, options: view.draft.options,
+      system_frame: !view.draft.frame } } });
     if (JSON.stringify(view.draft.skin) !== JSON.stringify(view.saved.skin)) {
       await invoke("skin_options_set", { values: view.draft.skin });
     }

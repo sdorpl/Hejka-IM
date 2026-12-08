@@ -83,6 +83,9 @@ pub struct Style {
     pub recolor: bool,
     /// Układ menu kompaktowego (`skin.compact_menu`).
     pub compact_menu: CompactMenu,
+    /// Skórka ma wystylowaną własną ramkę okien (`skin.frame`, brak = ramka systemu).
+    #[serde(rename = "skin_frame")]
+    pub frame: bool,
     /// Zrzuty ekranu do podglądu w Ustawieniach: rodzaj (`list`, `chat`) → plik w paczce. Do okien
     /// nie trafiają (podgląd czyta `Library::skin_preview`).
     #[serde(skip)]
@@ -171,6 +174,9 @@ struct Section {
     /// `tabs` (brak) albo `submenus`.
     #[serde(default)]
     compact_menu: Option<CompactMenu>,
+    /// `true` – skórka stylizuje własną ramkę okien (pasek tytułu rysuje program).
+    #[serde(default)]
+    frame: Option<bool>,
     /// Ikony: nazwa z kontraktu → plik PNG z paczki.
     #[serde(default)]
     icons: BTreeMap<String, String>,
@@ -403,6 +409,7 @@ fn load_with(m: &Manifest, files: &dyn Files, strict: bool) -> Result<Style, Err
         outside_contract,
         recolor: section.recolor.unwrap_or(true),
         compact_menu: section.compact_menu.unwrap_or_default(),
+        frame: section.frame.unwrap_or(false),
         previews,
         icons,
         options,
@@ -597,13 +604,15 @@ mod tests {
         let s = load(&manifest(&format!("{{{vars}}}")), &f).unwrap();
         assert!(s.recolor);
         assert_eq!(s.compact_menu, CompactMenu::Tabs);
+        assert!(!s.frame);
         assert!(s.previews.is_empty());
 
         let m = manifest(&format!(
-            r#"{{{vars},"preview":{{"list":"p/lista.png","chat":"p/rozmowa.jpg"}},"recolor":false,"compact_menu":"submenus"}}"#
+            r#"{{{vars},"preview":{{"list":"p/lista.png","chat":"p/rozmowa.jpg"}},"recolor":false,"compact_menu":"submenus","frame":true}}"#
         ));
         let s = load(&m, &f).unwrap();
         assert!(!s.recolor);
+        assert!(s.frame);
         assert_eq!(s.compact_menu, CompactMenu::Submenus);
         assert_eq!(s.previews.len(), 2);
         assert!(
@@ -626,6 +635,7 @@ mod tests {
             r#""preview":{"list":"p/brak.png"}"#,
             r#""compact_menu":"wstazka""#,
             r#""recolor":"tak""#,
+            r#""frame":"tak""#,
         ] {
             let m = manifest(&format!("{{{vars},{bad}}}"));
             assert!(load(&m, &f).is_err(), "{bad}");

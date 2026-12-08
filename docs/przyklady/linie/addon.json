@@ -9,6 +9,7 @@
   "license": "MIT",
   "skin": {
     "contract": 1,
+    "compact_menu": "submenus",
     "variables": {
       "--hk-bg": "#eef3f8",
       "--hk-bg-deep": "#ffffff",

@@ -74,6 +74,18 @@ const BUILTIN: &[(&str, &str)] = &[
     ),
     ("rooms", include_str!("../../../app/ui/icons/rooms.svg")),
     (
+        "frame-minimize",
+        include_str!("../../../app/ui/icons/frame-minimize.svg"),
+    ),
+    (
+        "frame-maximize",
+        include_str!("../../../app/ui/icons/frame-maximize.svg"),
+    ),
+    (
+        "frame-restore",
+        include_str!("../../../app/ui/icons/frame-restore.svg"),
+    ),
+    (
         "tab-list",
         include_str!("../../../app/ui/icons/tab-list.svg"),
     ),

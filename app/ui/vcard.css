@@ -2,7 +2,7 @@
 
 body.vcard-window { display: flex; flex-direction: column; user-select: none; }
 #tabs { flex: none; display: flex; align-items: center; gap: 2px; padding: 6px 8px 0; background: var(--hk-bg-deep); }
-#tabs .tab { flex: none; white-space: nowrap; padding: 4px 12px; border: 1px solid var(--hk-card-border); border-bottom: 0; border-radius: 3px 3px 0 0;
+#tabs .tab { flex: none; width: auto; white-space: nowrap; padding: 4px 12px; border: 1px solid var(--hk-card-border); border-bottom: 0; border-radius: 3px 3px 0 0;
   background: var(--hk-group-bot); color: var(--hk-muted); }
 #tabs .tab.active { background: var(--hk-card); color: var(--hk-fg); }
 #tabs select { font: inherit; color: var(--hk-fg); background: var(--hk-card); border: 1px solid var(--hk-card-border); }

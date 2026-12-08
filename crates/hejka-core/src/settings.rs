@@ -159,6 +159,9 @@ pub enum MainStyle {
     Normal,
     /// Bez paska menu: przycisk menu kompaktowego z ikoną stanu obok przycisków widoków.
     Compact,
+    /// Pasek menu zostaje, a przycisk menu kompaktowego i przyciski widoków są też w pasku tytułu
+    /// własnej ramki; bez własnej ramki – jak [`MainStyle::Normal`].
+    Hybrid,
 }
 
 impl From<String> for MainStyle {
@@ -166,6 +169,7 @@ impl From<String> for MainStyle {
         match v.as_str() {
             "normal" => Self::Normal,
             "compact" => Self::Compact,
+            "hybrid" => Self::Hybrid,
             _ => Self::Auto,
         }
     }
@@ -226,6 +230,17 @@ pub struct AppearanceSettings {
     pub colors: SkinColors,
     /// Pozostałe opcje okna „Dostosuj wygląd” (lista, okno rozmowy, efekty).
     pub options: WindowOptions,
+    /// „Własna ramka okien” wyłączona – okna z ramką systemu, choć skórka ma własną (`skin.frame`).
+    /// Domyślnie (`false`) ramka skórki, gdy skórka ją ma. Nie-logiczna wartość – domyślna.
+    #[serde(deserialize_with = "bool_or_default")]
+    pub system_frame: bool,
+}
+
+/// Wartość logiczna z pliku; inna – `false` (plik ustawień nie przepada).
+fn bool_or_default<'de, D: serde::Deserializer<'de>>(d: D) -> Result<bool, D::Error> {
+    Ok(serde_json::Value::deserialize(d)?
+        .as_bool()
+        .unwrap_or(false))
 }
 
 /// Opcje wyglądu okien (wzór: okno dostosowania wyglądu kompozycji AQQ 3.0 – „Lista kontaktów”, „Okno
@@ -1045,6 +1060,7 @@ mod tests {
                 jid: false,
                 ..WindowOptions::default()
             },
+            system_frame: true,
         };
         let back = serde_json::to_string(&ap).unwrap();
         assert!(
@@ -1060,6 +1076,19 @@ mod tests {
         let again: AppearanceSettings = serde_json::from_str(&back).unwrap();
         assert_eq!(again.main_style, MainStyle::Compact);
         assert_eq!(again.colors, SkinColors::new(200, -30, 10));
+        assert!(again.system_frame);
+        // Ramka: brak – ramka skórki, wartość nie-logiczna – też, plik nie przepada.
+        for (json, want) in [
+            ("true", true),
+            ("false", false),
+            (r#""tak""#, false),
+            ("1", false),
+        ] {
+            let s: Settings =
+                serde_json::from_str(&format!(r#"{{"appearance":{{"system_frame":{json}}}}}"#))
+                    .unwrap();
+            assert_eq!(s.appearance.system_frame, want, "{json}");
+        }
     }
 
     #[test]
@@ -1068,7 +1097,8 @@ mod tests {
             (r#""normal""#, MainStyle::Normal),
             (r#""compact""#, MainStyle::Compact),
             (r#""auto""#, MainStyle::Auto),
-            (r#""hybrid""#, MainStyle::Auto),
+            (r#""hybrid""#, MainStyle::Hybrid),
+            (r#""hybryda""#, MainStyle::Auto),
             (r#""Compact""#, MainStyle::Auto),
         ] {
             let s: Settings =

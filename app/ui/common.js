@@ -314,6 +314,7 @@ const Hejka = (() => {
     setAppearance(system, style.fluent);
     // Styl okna głównego i układ menu kompaktowego (okno listy; arkusze i main.js czytają atrybuty).
     html.dataset.hkMainStyle = style.main_style === "compact" ? "compact" : "normal";
+    // (hybrid – niżej, po ramce)
     html.dataset.hkCompactMenu = style.compact_menu === "submenus" ? "submenus" : "tabs";
     // Opcje skórki (skin.options) – data-hk-skin-<id>="on|off|<wybór>"; nazwy i wartości sprawdził rdzeń,
     // tu jeszcze raz (trafiają do nazwy atrybutu).
@@ -358,10 +359,146 @@ const Hejka = (() => {
       skinSheet.replaceSync("");
     }
     applySkeleton();
+    // Styl Hybrydowy rdzeń daje tylko z własną ramką (przyciski w pasku tytułu).
+    if (style.main_style === "hybrid") html.dataset.hkMainStyle = "hybrid";
+    applyFrame(style.frame || null);
     skinReadyResolve();
     for (const fn of templateListeners) {
       try { fn(); } catch (e) { notice(`Błąd okna: ${e}`); }
     }
+  }
+
+  // ---------------------------------------------------------------- własna ramka okna
+  // Skórka z `skin.frame` (i opcja „Własna ramka okien”): rdzeń zdejmuje ramkę systemu, a okno rysuje pasek
+  // tytułu – ikona, tytuł, przyciski według wzoru okna (rdzeń: `platform::frame_of`), strefy zmiany rozmiaru.
+  // Wzór: ramka kompozycji AQQ 3.0; kod na podstawie AQQ-RS (app/ui/skin.js – pasek, przeciąganie, strefy), MIT.
+  // Przeciąganie i dwuklik (maksymalizacja) – `data-tauri-drag-region`; uprawnienia – app/capabilities/frame.json.
+  const frame = { key: null, unlisten: [], icon: null, tabsMark: null };
+  // Tytuł paska idzie za tytułem okna: setTitle() okien zmienia też <title>.
+  try {
+    const W = window.__TAURI__.window.Window;
+    const setTitle = W && W.prototype.setTitle;
+    if (setTitle) {
+      W.prototype.setTitle = function (t) {
+        document.title = String(t);
+        return setTitle.call(this, t);
+      };
+    }
+  } catch { /* bez paska tytułu nic nie tracimy */ }
+
+  function frameTitle() {
+    const t = document.getElementById("titlebar-title");
+    if (t) t.textContent = document.title;
+  }
+  new MutationObserver(frameTitle).observe(document.head, { subtree: true, childList: true, characterData: true });
+
+  /** Ikona okna w pasku tytułu: stan (`data-status`) – okno główne własny, rozmowa rozmówcy. */
+  function setFrameIcon(status) {
+    frame.icon = typeof status === "string" && status ? status : null;
+    const el = document.getElementById("titlebar-icon");
+    if (!el) return;
+    el.hidden = !frame.icon;
+    if (frame.icon) el.dataset.status = frame.icon;
+  }
+
+  function frameButton(id, label, icon, run) {
+    const b = h("button", { type: "button", id, title: label, "aria-label": label, "data-icon": icon });
+    b.addEventListener("mousedown", (e) => e.stopPropagation());
+    b.addEventListener("click", (e) => { e.stopPropagation(); run(); });
+    return b;
+  }
+
+  async function frameMaximized(win) {
+    let m = false;
+    try { m = await win.isMaximized(); } catch { /* bez stanu */ }
+    if (m) html.dataset.hkMaximized = ""; else delete html.dataset.hkMaximized;
+    const max = document.getElementById("titlebar-max");
+    if (max) {
+      max.dataset.icon = m ? "frame-restore" : "frame-maximize";
+      max.title = m ? "Przywróć" : "Maksymalizuj";
+    }
+  }
+
+  /** Przyciski widoków okna głównego w pasku tytułu (styl Hybrydowy) albo z powrotem na miejscu. */
+  function frameTools() {
+    const tabs = document.getElementById("tabs");
+    const tools = document.getElementById("titlebar-tools");
+    if (html.dataset.hkWindow !== "list" || !tabs) return;
+    if (tools && html.dataset.hkMainStyle === "hybrid") {
+      if (tabs.parentNode === tools) return;
+      frame.tabsMark = document.createComment("hk-tabs");
+      tabs.before(frame.tabsMark);
+      tools.append(tabs);
+    } else if (frame.tabsMark) {
+      frame.tabsMark.replaceWith(tabs);
+      frame.tabsMark = null;
+    }
+  }
+
+  function applyFrame(f) {
+    try {
+      buildFrame(f);
+    } catch (e) {
+      // Pasek się nie zbudował – bez niego okna nie dałoby się przesunąć: ramka systemu.
+      document.getElementById("titlebar")?.remove();
+      for (const a of ["hkFrame", "hkActive", "hkMaximized"]) delete html.dataset[a];
+      invoke("frame_failed").catch(() => {});
+      notice(`Ramka skórki: ${e}`);
+    }
+  }
+
+  function buildFrame(f) {
+    const key = f ? JSON.stringify(f) : "";
+    if (key === frame.key) return frameTools();
+    // Przebudowa: najpierw przyciski widoków wracają na miejsce, potem stary pasek znika.
+    if (frame.tabsMark) {
+      frame.tabsMark.replaceWith(document.getElementById("tabs"));
+      frame.tabsMark = null;
+    }
+    document.getElementById("titlebar")?.remove();
+    document.querySelectorAll(".resize-edge").forEach((e) => e.remove());
+    frame.unlisten.splice(0).forEach((u) => { try { u(); } catch { /* okno zamknięte */ } });
+    frame.key = key;
+    for (const a of ["hkFrame", "hkActive", "hkMaximized"]) delete html.dataset[a];
+    if (!f) return;
+    let win;
+    try {
+      win = window.__TAURI__.window.getCurrentWindow();
+    } catch {
+      return; // bez okna – bez paska (rdzeń przywróci ramkę systemu przy następnej zmianie)
+    }
+    html.dataset.hkFrame = "";
+    html.dataset.hkActive = String(document.hasFocus());
+    // Okna dialogowe wzoru (bsDialog) – bez ikony.
+    const withIcon = f.resizable || f.minimizable;
+    const buttons = [];
+    if (f.minimizable) buttons.push(frameButton("titlebar-min", "Minimalizuj", "frame-minimize", () => win.minimize()));
+    if (f.maximizable) buttons.push(frameButton("titlebar-max", "Maksymalizuj", "frame-maximize", () => win.toggleMaximize()));
+    buttons.push(frameButton("titlebar-close", "Zamknij", "close", () => win.close()));
+    const bar = h("div", { id: "titlebar", "data-tauri-drag-region": true },
+      withIcon ? h("span", { id: "titlebar-icon", class: "status-dot", hidden: true, "data-tauri-drag-region": true }) : null,
+      h("span", { id: "titlebar-title", "data-tauri-drag-region": true }),
+      h("div", { id: "titlebar-tools" }),
+      h("div", { id: "titlebar-buttons" }, buttons));
+    document.body.prepend(bar);
+    frameTitle();
+    setFrameIcon(frame.icon);
+    if (f.resizable) {
+      for (const dir of ["North", "South", "West", "East", "NorthWest", "NorthEast", "SouthWest", "SouthEast"]) {
+        const z = h("div", { class: "resize-edge", "data-dir": dir });
+        z.addEventListener("mousedown", (e) => {
+          if (e.button !== 0) return;
+          e.preventDefault();
+          win.startResizeDragging(dir).catch(() => {});
+        });
+        document.body.append(z);
+      }
+    }
+    frameTools();
+    frameMaximized(win);
+    win.onResized(() => frameMaximized(win)).then((u) => frame.unlisten.push(u)).catch(() => {});
+    win.onFocusChanged((ev) => { html.dataset.hkActive = String(ev.payload === true); })
+      .then((u) => frame.unlisten.push(u)).catch(() => {});
   }
 
   // ---------------------------------------------------------------- szablony skórki
@@ -644,6 +781,6 @@ const Hejka = (() => {
     input.click();
   }
 
-  return { invoke, listen, $, h, pickPackage, STATES, stateName, CHAT_STATES, notice, ask, confirm, popup, closePopups, back, time,
+  return { setFrameIcon, invoke, listen, $, h, pickPackage, STATES, stateName, CHAT_STATES, notice, ask, confirm, popup, closePopups, back, time,
     smartDate, emoticons, withEmoticons, emoticonNode, skinReady, fragment, hasTemplate, onTemplates, defineSkeleton };
 })();

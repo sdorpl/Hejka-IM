@@ -27,6 +27,7 @@ pub fn settings_update(app: AppHandle, patch: SettingsPatch) -> Result<Settings,
     let _ = app.emit("settings-changed", ());
     if skin {
         crate::platform::apply_appearance(&app);
+        crate::platform::sync_frames(&app);
         let _ = app.emit("skin-changed", ());
     }
     Ok(settings)

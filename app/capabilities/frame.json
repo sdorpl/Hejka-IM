@@ -1,0 +1,36 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "frame",
+  "description": "Własna ramka okien programu (skin.frame): przeciąganie za pasek tytułu, zmiana rozmiaru na krawędziach, minimalizacja, maksymalizacja. Tylko okna programu z ramką – bez dymku i ekranu powitalnego.",
+  "platforms": ["linux", "windows", "macOS"],
+  "windows": [
+    "main",
+    "chat",
+    "settings",
+    "archive",
+    "console",
+    "vcard",
+    "blocked",
+    "room-join",
+    "room-create",
+    "room-config",
+    "addons",
+    "appearance",
+    "addon-install",
+    "cert",
+    "disco",
+    "search",
+    "register",
+    "favorites",
+    "impexp",
+    "tasks"
+  ],
+  "permissions": [
+    "core:window:allow-start-dragging",
+    "core:window:allow-start-resize-dragging",
+    "core:window:allow-internal-toggle-maximize",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-is-maximized"
+  ]
+}

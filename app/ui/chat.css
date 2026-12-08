@@ -62,7 +62,7 @@ body.chat-window { display: flex; flex-direction: column; }
   gap: 5px;
   flex: 0 1 auto;
   min-width: 56px;
-  max-width: 160px;
+  max-width: 200px;
   padding: 0 6px;
   border: 0;
   border-right: 1px solid var(--hk-card-border);
