@@ -25,6 +25,11 @@ decyzje własne, okno po oknie. Stan funkcji – `docs/PLAN.md`.
 - **Duża lista** (2026-12-08, setki kontaktów): zmiana stanu kontaktu nie buduje od nowa wszystkich wierszy –
   wiersz z niezmienionymi danymi, zaznaczeniem i opcją opisów wraca na miejsce (zmiana skórki albo ustawień –
   lista od nowa); wiersze poza widokiem nie są układane ani rysowane (`content-visibility: auto`).
+  Zmiany z rdzenia (obecności) odświeżają listę najwyżej co 250 ms – pierwsza po ciszy od razu, kolejne zebrane
+  w jedno; działania użytkownika (szukajka, sortowanie, oznaczenia) – bez czekania. Sekcje grup zostają w drzewie,
+  a wiersze są uzgadniane w miejscu: nowy, zmieniony albo przesunięty wiersz to jedna–dwie operacje, nie podmiana
+  całej listy. Pomiar (2000 kontaktów, 500 dostępnych, Xvfb): przy ~50 zmianach stanu na sekundę proces okna
+  zajmował cały rdzeń, a menu otwierało się po 1–2 s; po zmianie – ok. 20% rdzenia (przy ~5/s ok. 10%).
 - **Pasek przewijania listy.** WebKitGTK (Linux) rysuje pasek nakładkowy na treści – zasłaniał licznik
   i przycisk grupy. Gdy pasek nie zajmuje miejsca (próba przy starcie, poza telefonem), lista dostaje własny
   pasek 8 px w kolorach skórki, obok treści.

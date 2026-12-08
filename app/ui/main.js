@@ -39,7 +39,7 @@ async function refreshAll() {
     err(e);
   }
   await Promise.all([Hejka.emoticons(), Hejka.skinReady]);
-  contactNodes.clear(); // ustawienia (opcje wyglądu, emotikony) mogły się zmienić – wiersze od nowa
+  resetRosterNodes(); // ustawienia (opcje wyglądu, emotikony) mogły się zmienić – wiersze od nowa
   await Promise.all([refreshOverview(), refreshRoster()]);
 }
 
@@ -59,12 +59,29 @@ async function refreshRoster() {
   rosterPending = true;
   await new Promise((r) => requestAnimationFrame(r));
   rosterPending = false;
+  rosterLast = performance.now();
   try {
     view.groups = await invoke("roster_view", { filter: view.filter || null });
   } catch (e) {
     err(e);
   }
   renderRoster();
+}
+
+// Zmiany z rdzenia (obecności, lista) – najwyżej jedno odświeżenie na ROSTER_INTERVAL ms. Przy dużej liście
+// strumień obecności (dziesiątki na sekundę) odświeżany co klatkę zajmował cały rdzeń procesu okna.
+// Pierwsza zmiana po ciszy – od razu; kolejne w odstępie zbierane w jedno odświeżenie na jego końcu.
+// Działania użytkownika (szukajka, sortowanie, oznaczenia) wołają refreshRoster wprost – bez czekania.
+const ROSTER_INTERVAL = 250;
+let rosterLast = -Infinity;
+let rosterTimer = 0;
+function rosterChanged() {
+  if (rosterTimer) return;
+  const wait = Math.max(0, rosterLast + ROSTER_INTERVAL - performance.now());
+  rosterTimer = setTimeout(() => {
+    rosterTimer = 0;
+    refreshRoster();
+  }, wait);
 }
 
 // ------------------------------------------------------------------ nagłówek i pasek stanu
@@ -317,30 +334,80 @@ async function answerAuth(r, grant) {
 
 // Wiersze kontaktów z poprzedniego rysowania: klucz konto+adres+grupa → { sig, el }. Zmiana stanu jednego
 // kontaktu (strumień obecności przy dużej liście) nie buduje od nowa setek wierszy – niezmienione wracają
-// na miejsce, więc przewijanie nie klatkuje. Zmiana skórki albo ustawień czyści pamięć.
+// na miejsce, więc przewijanie nie klatkuje. Zmiana skórki albo ustawień czyści pamięć (resetRosterNodes).
 const contactNodes = new Map();
+// Sekcje grup: nazwa → { section, head, sig, ref, empty }. Sekcje zostają w drzewie między rysowaniami,
+// a ich dzieci są uzgadniane w miejscu (syncChildren) – zmiana jednego kontaktu to kilka operacji na drzewie,
+// nie podmiana całej listy (WebKit przeliczał wtedy styl i układ wszystkich wierszy).
+const groupNodes = new Map();
+
+function resetRosterNodes() {
+  contactNodes.clear();
+  groupNodes.clear();
+}
+
+/**
+ * Ustawia dzieci `parent` na `want` (te same elementy, w tej kolejności) najmniejszą liczbą przesunięć
+ * w typowych przypadkach: nowy albo zmieniony wiersz, wiersz przesunięty w górę albo w dół.
+ */
+function syncChildren(parent, want) {
+  const keep = new Set(want);
+  for (const n of [...parent.children]) if (!keep.has(n)) n.remove();
+  let cur = parent.firstElementChild;
+  for (const w of want) {
+    if (cur === w) {
+      cur = cur.nextElementSibling;
+      continue;
+    }
+    // Bieżący element przesunął się niżej (np. kontakt przeszedł do mniej dostępnego stanu): wyjęty teraz,
+    // wróci na swoje miejsce dalej – zamiast przesuwać w górę wszystkie elementy między.
+    if (cur && cur.nextElementSibling === w) {
+      const moved = cur;
+      cur = w.nextElementSibling;
+      moved.remove();
+      continue;
+    }
+    parent.insertBefore(w, cur);
+  }
+}
+
+/** Nagłówek grupy; obsługa zdarzeń czyta grupę z `ref.g` – aktualnej przy każdym rysowaniu. */
+function groupHead(ref) {
+  const g = ref.g;
+  // Nagłówek ze szablonu skórki (wzór: Contacts/Group.htm).
+  const head = fragment("group", {
+    values: { name: g.name, online: g.online, total: g.total, count: `(${g.online}/${g.total})`,
+      switch: g.collapsed ? "+" : "-" },
+    cls: "group-head",
+    on: {
+      click: () => toggleGroup(ref.g),
+      contextmenu: (ev) => { ev.preventDefault(); groupMenu(ref.g, ev.clientX, ev.clientY); },
+    },
+    actions: {
+      "toggle-group": () => toggleGroup(ref.g),
+      menu: (ev) => groupMenu(ref.g, ev.clientX, ev.clientY),
+    },
+  });
+  head.tabIndex = -1;
+  return head;
+}
 
 function renderRoster() {
   const box = $("#groups");
   const showDesc = !view.settings || view.settings.show_descriptions;
-  const nodes = [];
+  const sections = [];
   const used = new Map();
+  const usedGroups = new Map();
   for (const g of view.groups) {
-    // Nagłówek i kontakty ze szablonów skórki (wzór: Contacts/Group.htm, Item.htm, Selected.htm).
-    const head = fragment("group", {
-      values: { name: g.name, online: g.online, total: g.total, count: `(${g.online}/${g.total})`,
-        switch: g.collapsed ? "+" : "-" },
-      cls: "group-head",
-      on: {
-        click: () => toggleGroup(g),
-        contextmenu: (ev) => { ev.preventDefault(); groupMenu(g, ev.clientX, ev.clientY); },
-      },
-      actions: {
-        "toggle-group": () => toggleGroup(g),
-        menu: (ev) => groupMenu(g, ev.clientX, ev.clientY),
-      },
-    });
-    head.tabIndex = -1;
+    let gn = groupNodes.get(g.name);
+    if (!gn || usedGroups.has(g.name)) gn = { section: h("section", { class: "group" }), ref: { g } };
+    gn.ref.g = g;
+    const headSig = JSON.stringify([g.name, g.online, g.total, g.collapsed]);
+    if (gn.sig !== headSig) {
+      gn.head = groupHead(gn.ref);
+      gn.sig = headSig;
+    }
+    // Kontakty ze szablonów skórki (wzór: Contacts/Item.htm, Selected.htm).
     const items = g.collapsed ? [] : g.contacts.map((c) => {
       const key = JSON.stringify([c.account, c.jid, g.name]);
       // Podpis – wszystko, z czego powstaje wiersz (dane kontaktu, zaznaczenie, opisy).
@@ -350,12 +417,19 @@ function renderRoster() {
       used.set(key, { sig, el });
       return el;
     });
-    if (!g.collapsed && !items.length) items.push(h("p", { class: "group-empty" }, "Brak kontaktów"));
-    nodes.push(h("section", { class: "group" }, head, items));
+    if (!g.collapsed && !items.length) {
+      gn.empty ||= h("p", { class: "group-empty" }, "Brak kontaktów");
+      items.push(gn.empty);
+    }
+    syncChildren(gn.section, [gn.head, ...items]);
+    usedGroups.set(g.name, gn);
+    sections.push(gn.section);
   }
-  box.replaceChildren(...nodes);
+  syncChildren(box, sections);
   contactNodes.clear();
   used.forEach((v, k) => contactNodes.set(k, v));
+  groupNodes.clear();
+  usedGroups.forEach((v, k) => groupNodes.set(k, v));
 }
 
 const isSelected = (c) => view.selected && view.selected.account === c.account && view.selected.jid === c.jid;
@@ -1202,7 +1276,7 @@ $("#account-form").addEventListener("submit", async (ev) => {
 
 // ------------------------------------------------------------------ zdarzenia rdzenia
 
-listen("roster-changed", refreshRoster);
+listen("roster-changed", rosterChanged);
 listen("accounts-changed", () => { refreshAll(); });
 listen("auth-request", refreshOverview);
 listen("blocklist-changed", refreshOverview);
@@ -1374,7 +1448,7 @@ listen("quit-request", quitApp);
 
 Hejka.onTemplates(() => {
   renderAccountCard();
-  contactNodes.clear();
+  resetRosterNodes();
   renderRoster();
 });
 
