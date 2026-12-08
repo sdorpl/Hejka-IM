@@ -1131,6 +1131,12 @@ Jeden kod z komputerami; różnice okien w `app/src/platform.rs`, opis budowy i 
   AppImage, `.deb` i `.tar.gz` z bramką i testem okna. Sprawdzone na emulatorze: aktualizacja z 0.3.0 bez utraty
   danych, wysyłka obrazka z podglądem; wcześniej (APK x86_64 z tą poprawką) forma doręczenia, odbiór i pobieranie,
   transfery, edytor awatara, awatar na liście i w wizytówce. Nieuruchomione na telefonie ARM ani na Windows.
+- ◐ Wydanie 0.4.0 (2026-12-08; sieć GG jako dodatek WASM, etap 8b – kopie wiadomości, prośba o uwagę, opóźnione
+  wiadomości, czas kontaktu, potwierdzenia doręczenia, komendy Ad-Hoc – skórki z szablonami HTML i własna ramka
+  okien): AppImage, `.deb` i `.tar.gz` (Linux x86_64) oraz jeden APK release dla `arm64-v8a`, `armeabi-v7a`,
+  `x86_64` i `x86`, ten sam klucz (`b04dbab1…36b04ea`), `versionCode` 4000. Szybka budowa na prośbę użytkownika –
+  bez bramki i testu okna w tym przebiegu (bramka zielona na tym samym kodzie przed scaleniem `xmpp-8b`).
+  Nieuruchomione na telefonie ani na emulatorze.
 - ✅ Dotknięcie powiadomienia o wiadomości otwiera rozmowę: identyfikator powiadomienia wraca z intencji
   (`ConnectionPlugin.kt`) kanałem do rdzenia, który zna rozmowę tylko dla własnych powiadomień (32 ostatnie).
 - ✅ Układ pozostałych okien na wąskim ekranie (sprawdzone na emulatorze: konfiguracja pokoju z powiązaniami,
