@@ -734,6 +734,45 @@ mod android {
             .map_err(|e| e.to_string())
     }
 
+    #[derive(serde::Deserialize)]
+    struct Published {
+        uri: String,
+    }
+
+    fn call(
+        app: &AppHandle,
+        cmd: &str,
+        target: &str,
+        name: &str,
+    ) -> Result<serde_json::Value, String> {
+        plugin(app)
+            .ok_or_else(|| "brak wtyczki systemu".to_owned())?
+            .run_mobile_plugin::<serde_json::Value>(
+                cmd,
+                serde_json::json!({ "target": target, "name": name }),
+            )
+            .map_err(|e| e.to_string())
+    }
+
+    pub fn publish_download(app: &AppHandle, path: &str, name: &str) -> Result<String, String> {
+        let v = call(app, "publishDownload", path, name)?;
+        serde_json::from_value::<Published>(v)
+            .map(|p| p.uri)
+            .map_err(|e| e.to_string())
+    }
+
+    pub fn open_file(app: &AppHandle, target: &str, name: &str) -> Result<(), String> {
+        call(app, "openFile", target, name).map(|_| ())
+    }
+
+    pub fn open_downloads(app: &AppHandle) -> Result<(), String> {
+        plugin(app)
+            .ok_or_else(|| "brak wtyczki systemu".to_owned())?
+            .run_mobile_plugin::<serde_json::Value>("openDownloads", ())
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+
     pub fn battery_request(app: &AppHandle) {
         if let Some(p) = plugin(app) {
             let _ = p.run_mobile_plugin::<serde_json::Value>("batteryRequest", ());
@@ -754,6 +793,54 @@ pub fn write_content_uri(app: &AppHandle, uri: &str, text: &str) -> Result<(), S
         let _ = app;
         Err("zapis do tego miejsca nie jest obsługiwany".to_owned())
     }
+}
+
+/// Android: odebrany plik do systemowych Pobranych (`ConnectionPlugin.kt`, `publishDownload`). Zwraca adres
+/// `content://` pliku w Pobranych albo `None`, gdy plik zostaje w katalogu programu (Android 7–9, inne systemy).
+pub fn publish_download(app: &AppHandle, path: &str, name: &str) -> Result<Option<String>, String> {
+    #[cfg(target_os = "android")]
+    {
+        let uri = android::publish_download(app, path, name)?;
+        if uri.is_empty() {
+            return Ok(None);
+        }
+        check_content_uri(&uri)?;
+        Ok(Some(uri))
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, path, name);
+        Ok(None)
+    }
+}
+
+/// Android: odebrany plik (ścieżka programu albo `content://` z [`publish_download`]) w programie systemu.
+#[cfg(target_os = "android")]
+pub fn open_received(app: &AppHandle, target: &str, name: &str) -> Result<(), String> {
+    if target.starts_with("content://") {
+        check_content_uri(target)?;
+    }
+    android::open_file(app, target, name)
+}
+
+/// Android: systemowe Pobrane („Folder odebranych”, „Otwórz lokalizację pliku”).
+#[cfg(target_os = "android")]
+pub fn open_downloads(app: &AppHandle) -> Result<(), String> {
+    android::open_downloads(app)
+}
+
+/// Granica danych: adres pliku od systemu – `content://` z dostawcą, bez znaków sterujących, rozsądnej długości.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+fn check_content_uri(uri: &str) -> Result<(), String> {
+    let provider = uri.strip_prefix("content://").unwrap_or("");
+    if provider.is_empty()
+        || provider.starts_with('/')
+        || uri.len() > 2048
+        || uri.chars().any(char::is_control)
+    {
+        return Err("nieprawidłowy adres pliku od systemu".to_owned());
+    }
+    Ok(())
 }
 
 /// Najwięcej danych zapisywanych przez dostawcę treści (eksport kontaktów).
@@ -1166,6 +1253,16 @@ mod tests {
             check_content_write("content://a/b", &big).unwrap_err(),
             "za dużo danych"
         );
+    }
+
+    #[test]
+    fn content_uri_from_system_is_checked() {
+        assert!(check_content_uri("content://media/external/downloads/12").is_ok());
+        assert!(check_content_uri("file:///data/x").is_err());
+        assert!(check_content_uri("content:///x").is_err());
+        assert!(check_content_uri("content://").is_err());
+        assert!(check_content_uri("content://a/b\n").is_err());
+        assert!(check_content_uri(&format!("content://a/{}", "x".repeat(2048))).is_err());
     }
 
     #[test]

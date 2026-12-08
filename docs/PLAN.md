@@ -667,7 +667,8 @@ zależności: własny klient HTTP/1.1 (`hejka-xmpp::http`, tokio + rustls), SHA-
 - ✅ Forma doręczenia (`frmDeliveryType`, 541×379) przy obrazkach: podgląd, poprzedni/następny plik, „Wyślij jako:”
   Obrazek (odnośnik z podglądem) / Plik / URL (sam adres tekstem) / Anuluj; obrazek ponad limit – tylko Plik i URL.
 - ✅ Odbiór: wiadomość będąca samym odnośnikiem `http(s)` – karta z nazwą pliku i „Pobierz” (do folderu odebranych:
-  Pobrane/Hejka IM, na telefonie katalog danych/Odebrane; do 1 GB, wolna nazwa), obrazki z podglądem (do 8 MB,
+  Pobrane/Hejka IM, na telefonie – systemowe Pobrane/Hejka IM, Android 7–9 – katalog danych/Odebrane; do 1 GB,
+  wolna nazwa), obrazki z podglądem (do 8 MB,
   rodzaj po treści; opcja `transfers.image_previews`, domyślnie włączona – bez strony w Ustawieniach).
 - ✅ Transfery plików (`frmTransfers`, 450×563, Program → „Transfery plików”): lista z kierunkiem, stanem
   (Negocjacja, W trakcie, Zakończono, Przerwano, Błąd połączenia), postępem i prędkością; menu pozycji (Uruchom,
@@ -774,7 +775,8 @@ Model: wtyczki JS w Web Workerze (decyzja 2026-12-07). Opis zachowania i wynik s
       przychodzące dostarczane do okna rozmowy, archiwum i powiadomień) – baza m.in. pod protokół Gadu-Gadu jako wtyczkę.
 - ☐ Twardsza izolacja IPC: CSP bez `ipc:` (most `postMessage`, niedostępny w Workerze) – wymaga przerobienia komend
   przyjmujących surowe bajty (paczki, import kontaktów).
-- ☐ Android: sprawdzenie izolacji Workera w Chromium WebView (na komputerze – WebKitGTK – sprawdzone).
+- ✅ Android: izolacja Workera w Chromium WebView sprawdzona na telefonie (2026-12-08; wynik – `docs/ANALIZA.md`
+  „Sprawdzenie izolacji (Android…)”); na komputerze (WebKitGTK) – wcześniej.
 - ☐ Menedżer wtyczek: wiersz „Autor / Licencja / Identyfikator / Stan” sklejony w jeden ciąg – rozbić na pola
   jak w instalatorze (przegląd 2026-12-07).
 - ✖ Okno mini-statusu (`frmMiniStatus`, wzór wołał w nim usługi wtyczek) i usługi wzoru dające wtyczce własne okna (formularze,
@@ -871,7 +873,7 @@ Jeden kod z komputerami; różnice okien w `app/src/platform.rs`, opis budowy i 
 - ✅ Układ pozostałych okien na wąskim ekranie (sprawdzone na emulatorze: konfiguracja pokoju z powiązaniami,
   wyszukiwanie, transporty, przeglądarka usług): panele jeden pod drugim, zawijana stopka, podmenu paska menu pod
   pozycją nadrzędną (obok wychodziło poza ekran).
-- ☐ Menu kompaktowe jako domyślny styl okna głównego na telefonie (zamiast paska menu) – etap 5b „Styl okna
+- ✅ Menu kompaktowe jako domyślny styl okna głównego na telefonie (zamiast paska menu) – etap 5b „Styl okna
   głównego i menu kompaktowe”.
 - ✅ Eksport kontaktów do miejsc bez ścieżki: dokument `content://` z okna „Zapisz jako” zapisuje system
   (`writeContent` w `ConnectionPlugin.kt`; adres i rozmiar sprawdza rdzeń).
@@ -885,7 +887,27 @@ Jeden kod z komputerami; różnice okien w `app/src/platform.rs`, opis budowy i 
   program jest w tle – działa. Hasło tylko w `secrets.json` (0600), nie w logach ani logcat. Po naprawie DNS
   (punkt niżej) emulator bez adresu serwera: konta z wymyślonym JID w `jix.im` (STARTTLS i TLS od początku)
   dochodzą do odrzucenia hasła – rekordy SRV odczytane (sama domena `jix.im` nie ma portów XMPP). Prawdziwy
-  telefon – jeszcze nie.
+  telefon (2026-12-08, Xiaomi 23013PC75G, Android 15, arm64; kopia debug `pl.hejka.im.test` obok wydania
+  użytkownika, serwer testowy przez `adb reverse`): połączenie, lista, stan i opis kontaktu, rozmowa w obie
+  strony (polskie znaki, emoji), powiadomienie o wiadomości na wierzchu i w tle, usługa pierwszoplanowa, proces
+  niezamrożony w tle (> 1 min), dotknięcie powiadomienia otwiera rozmowę, systemowe Wstecz (widok → lista →
+  tło), przytrzymanie kontaktu – menu, menu kompaktowe, wygląd systemowy jasny i ciemny przełączany na żywo
+  z motywem telefonu, okna na wąskim ekranie (Ustawienia, Skórki, Dodatki, Wtyczki, Transfery, Wizytówka) –
+  działa. Z kontem użytkownika (jix.im, za jego zgodą, zasób „Test”): STARTTLS z certyfikatem sprawdzonym na
+  urzędach Androida, wysyłka obrazka przez HTTP File Upload, podgląd, „Pobierz” do Pobranych, „Uruchom”
+  i „Folder odebranych” (wybór programu systemu) – działa po poprawkach niżej.
+- ✅ Poprawki po teście na telefonie (2026-12-08): klient HTTP z ALPN `http/1.1` (wysyłka na serwery z XMPP i HTTPS
+  na porcie 443 – wszystkie systemy); odebrane pliki w systemowych Pobranych, „Uruchom” i „Folder odebranych”
+  przez system (wcześniej nie działały); bez dublowania komunikatu błędu wtyczki (V8 zaczyna `stack` od
+  komunikatu); napis „Wygląd systemowy nie ma podglądu.” na stronie Skórki; na telefonie tytuł rozmowy bez
+  powtórzonego JID (gdy nick to sam JID – odstępstwo od „nick - JID - opis” wzoru: wąski pasek widoku) i bez
+  napisu o upuszczaniu paczek w oknie Dodatków.
+- ☐ Konflikt zasobu: drugie połączenie z tym samym zasobem (np. kopia testowa obok wydania) – oba programy
+  wyrzucają się nawzajem bez końca, okno pokazuje tylko „Łączenie…”. Wzór rozwiązania – AQQ-RS `aqq-xmpp`
+  (`conflict` w błędzie strumienia: komunikat „Konflikt zasobów…” i koniec bez ponawiania); w Hejce przyczyna
+  ginie w ponawianiu strumienia `tokio-xmpp` (`session.rs`, `connect.rs`).
+- ☐ Wtyczka, która rzuca wyjątek od razu przy starcie (poza obsługą zdarzeń), zostaje w stanie „działa” bez
+  komunikatu – błąd najwyższego poziomu skryptu Workera nie trafia do `report`.
 - ✅ DNS na Androidzie: `hickory-resolver` czyta serwery DNS przez kontekst Androida (`ndk-context`), którego
   Tauri 2.11 (`tao` 0.35) nie ustawia (wcześniej panika, 255be12). Program ustawia go raz przy starcie
   (`platform::init_dns`: JavaVM i aktywność z `tao`, globalna referencja do kontekstu aplikacji przez `jni`

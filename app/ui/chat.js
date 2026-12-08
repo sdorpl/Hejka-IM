@@ -354,7 +354,10 @@ function renderStatus() {
   else delete $("#typing").dataset.icon;
   const last = c && c.lines.length ? c.lines[c.lines.length - 1] : null;
   $("#last-time").textContent = last ? time(last.time) : "";
-  const title = c ? c.room ? `Pokój ${c.jid}` : [c.name, c.jid, c.status].filter(Boolean).join(" - ") : "Rozmowa";
+  // Wzór: „nick - JID - opis”. Na telefonie pasek widoku jest wąski – bez nicku, gdy to sam JID.
+  const mobile = document.documentElement.classList.contains("mobile");
+  const nick = c && mobile && c.name === c.jid ? "" : c && c.name;
+  const title = c ? c.room ? `Pokój ${c.jid}` : [nick, c.jid, c.status].filter(Boolean).join(" - ") : "Rozmowa";
   document.title = title;
   appWindow.setTitle(title).catch(() => {});
   Hejka.setFrameIcon(c ? tabStatus(c) : null); // własna ramka: ikona stanu rozmówcy

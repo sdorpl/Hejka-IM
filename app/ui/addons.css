@@ -14,6 +14,8 @@ body.addons-window { display: flex; flex-direction: column; padding: 8px; gap: 6
 #details .title { color: var(--hk-fg); font-weight: bold; }
 #bar { display: flex; align-items: center; gap: 6px; }
 #bar .hint { flex: 1; color: var(--hk-dim); }
+/* Telefon: nie ma czego upuszczać na okno – zostaje sam przycisk instalacji z pliku. */
+.mobile #bar .hint { visibility: hidden; }
 
 /* Instalator dodatków (wzór okna 321×427): opis paczki, „Włącz po instalacji”, Zainstaluj/Anuluj. */
 body.install-window { gap: 8px; }

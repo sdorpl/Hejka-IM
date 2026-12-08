@@ -262,6 +262,8 @@ async function renderSkinPreview() {
   const none = $("#skin-nopreview");
   $("#skin-preview-kind").textContent = preview.kind === "list" ? "Podgląd: lista" : "Podgląd: rozmowa";
   $("#skin-customize").disabled = d.appearance.system;
+  // Napis przed wczesnym wyjściem niżej: przy wyglądzie systemowym klucz jest pusty, jak na starcie strony.
+  none.textContent = d.appearance.system ? "Wygląd systemowy nie ma podglądu." : "Skórka nie ma podglądu.";
   const skin = d.appearance.system ? null : addons.skin.find((a) => a.id === d.skin && !a.error);
   const key = skin && (skin.previews || []).includes(preview.kind) ? `${skin.id}/${preview.kind}` : "";
   if (key === preview.shown) return;
@@ -282,7 +284,6 @@ async function renderSkinPreview() {
   img.hidden = !uri;
   if (uri) img.src = uri; else img.removeAttribute("src");
   none.hidden = !!uri;
-  none.textContent = d.appearance.system ? "Wygląd systemowy nie ma podglądu." : "Skórka nie ma podglądu.";
 }
 $("#skin-preview-kind").addEventListener("click", () => {
   preview.kind = preview.kind === "list" ? "chat" : "list";
