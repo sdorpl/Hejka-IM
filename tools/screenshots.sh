@@ -6,13 +6,51 @@
 # Część druga łączy się z serwerem testowym (hejka-xmpp-testserver z tego samego katalogu co
 # program, konta jan/jan i ola/ola) i sprawdza listę kontaktów, okno rozmów i ustawienia.
 #
-# Użycie: tools/screenshots.sh [ścieżka do hejka-im]   (domyślnie target/release/hejka-im)
+# Użycie: tools/screenshots.sh [ścieżka do hejka-im] [scenariusz…]
+#   bez scenariuszy – pełny przebieg (wszystkie po kolei); z nazwami – wspólny początek (serwer testowy,
+#   połączone konto), wskazane scenariusze i te, których wymagają; program domyślnie
+#   target/release/hejka-im. Testujemy zrzutami tylko to, co właśnie zmieniliśmy (CLAUDE.md).
+# tools/screenshots.sh --list – lista scenariuszy.
 # Wymaga: xvfb-run, xwininfo, ImageMagick (import, convert), python3, libXtst.
 set -eu
 
 cd "$(dirname "$0")/.."
 root="$(pwd)"
-bin="${1:-$root/target/release/hejka-im}"
+# Scenariusze w kolejności przebiegu: klucz i opis (tools/screenshots.sh --list).
+scenarios='konto|Pierwsze uruchomienie: lista bez konta, menu Program, dodanie konta (hasło tylko w secrets.json)
+polaczenie|Połączenie z serwerem testowym (wspólny początek pozostałych scenariuszy)
+rozmowa|Lista, szukajka, rozmowa, ustawienia, archiwum
+konsola|Konsola XML
+wizytowka|Wizytówka: zapis i pobranie z serwera
+zablokowani|Lista zablokowanych
+pokoje|Pokoje rozmów: dołączanie, nowy pokój, lista pokoi
+dodatki|Dodatki: instalacja paczek .hjk, emotki, ustawienia dodatków
+uslugi|Usługi XMPP: przeglądarka usług, transporty, wyszukiwanie kontaktów
+drugi-klient|Drugi klient: wersja, podpowiedź, dymek, szukanie w rozmowie, centrum akcji
+ustawienia|Ustawienia: powiadomienia, proxy, bezpieczeństwo; zapamiętane opisy
+konta|Wiele kont, zasoby własnego konta, import i eksport kontaktów
+pliki|Pliki i awatary
+wtyczki|Wtyczki: instalacja, polecenia, autoodpowiedź, menedżer, pętla, tryb awaryjny
+gg|Sieć GG
+wyglad|Wygląd systemowy, skórki, „Dostosuj wygląd”
+linie|Skórka z szablonami HTML „Linie”: opcje, menu, uszkodzony szablon, ekran powitalny
+ramka|Własna ramka okien'
+keys="$(echo "$scenarios" | cut -d'|' -f1)"
+bin="$root/target/release/hejka-im"
+only=""
+for a in "$@"; do
+    case "$a" in
+        --list)
+            echo "$scenarios" | awk -F'|' '{ printf "  %-14s %s\n", $1, $2 }'
+            exit 0
+            ;;
+        */* | *hejka-im*) bin="$a" ;;
+        *)
+            echo "$keys" | grep -qx "$a" || { echo "Nieznany scenariusz: $a (tools/screenshots.sh --list)" >&2; exit 1; }
+            only="$only $a"
+            ;;
+    esac
+done
 case "$bin" in /*) ;; *) bin="$root/$bin" ;; esac  # część testu startuje program z innego katalogu
 out="$root/target/screenshots"
 [ -x "$bin" ] || { echo "Brak $bin – najpierw cargo build --release -p hejka-app" >&2; exit 1; }
@@ -28,7 +66,8 @@ if [ -z "${HEJKA_SCREENSHOTS_INNER:-}" ]; then
     mkdir -p "$out"
     rm -f "$out"/*.png
     export HEJKA_SCREENSHOTS_INNER=1
-    exec xvfb-run -a -s "-screen 0 800x700x24" "$0" "$bin"
+    # shellcheck disable=SC2086 # nazwy scenariuszy bez spacji (sprawdzone wyżej)
+    exec xvfb-run -a -s "-screen 0 800x700x24" "$0" "$bin" $only
 fi
 
 export GDK_BACKEND=x11 WEBKIT_DISABLE_COMPOSITING_MODE=1 LIBGL_ALWAYS_SOFTWARE=1 NO_AT_BRIDGE=1
@@ -108,6 +147,10 @@ start_app() {
 server_pid=""
 gg_pid=""
 trap 'kill "$pid" "$server_pid" "$gg_pid" 2>/dev/null || true' EXIT
+
+
+# Pierwsze uruchomienie: lista bez konta, menu Program, dodanie konta (hasło tylko w secrets.json)
+sc_konto() {
 start_app
 
 echo "Lista bez konta"
@@ -133,7 +176,10 @@ grep -q 'haslo-testowe' "$HEJKA_DATA_DIR/accounts.json" && fail "hasło w accoun
 grep -q 'haslo-testowe' "$HEJKA_DATA_DIR/secrets.json" || fail "hasło nie zapisane w secrets.json"
 kill "$pid"
 wait "$pid" 2>/dev/null || true
+}
 
+# Połączenie z serwerem testowym (wspólny początek pozostałych scenariuszy)
+sc_polaczenie() {
 echo "Połączenie z serwerem testowym"
 port=15299
 "$server_bin" --port "$port" >"$out/server.log" 2>&1 &
@@ -147,7 +193,10 @@ chmod 600 "$HEJKA_DATA_DIR/secrets.json"
 start_app
 sleep 2
 shot 05-lista-polaczona
+}
 
+# Lista, szukajka, rozmowa, ustawienia, archiwum
+sc_rozmowa() {
 echo "Rozmowa"
 click 150 200                    # lista (fokus)
 $X type "ola"                    # szukajka: filtr i zaznaczenie
@@ -183,7 +232,10 @@ wait_window "Historia"
 shot 10-archiwum
 $X key Escape                    # zamknięcie archiwum
 sleep 1
+}
 
+# Konsola XML
+sc_konsola() {
 echo "Konsola XML"
 wait_window "Hejka IM"
 click 30 12                      # menu Program
@@ -199,7 +251,10 @@ shot 12-konsola
 [ "$(convert "$out/12-konsola.png" -crop 300x200+0+30 -format %k info:)" -gt 10 ] || fail "pusta konsola"
 $X key Escape                    # zamknięcie konsoli
 sleep 1
+}
 
+# Wizytówka: zapis i pobranie z serwera
+sc_wizytowka() {
 echo "Wizytówka"
 wait_window "Hejka IM"
 click 30 12                      # menu Program
@@ -219,7 +274,10 @@ sleep 1
 shot 14-wizytowka-zapisana
 $X key Escape
 sleep 1
+}
 
+# Lista zablokowanych
+sc_zablokowani() {
 echo "Zablokowani"
 wait_window "Hejka IM"
 click 104 12                     # menu Kontakty
@@ -241,7 +299,10 @@ wait_window "Lista zablokowanych"
 shot 17-zablokowani-zapisani
 $X key Escape
 sleep 1
+}
 
+# Pokoje rozmów: dołączanie, nowy pokój, lista pokoi
+sc_pokoje() {
 echo "Pokoje rozmów"
 wait_window "Hejka IM"
 click 104 12                     # menu Kontakty
@@ -317,7 +378,10 @@ grep -q '"host": "muc.hejka.test"' "$HEJKA_DATA_DIR/settings.json" || fail "serw
 click 18 86                      # „◀” – powrót do listy kontaktów
 sleep 0.5
 shot 24e-powrot-do-kontaktow
+}
 
+# Dodatki: instalacja paczek .hjk, emotki, ustawienia dodatków
+sc_dodatki() {
 echo "Dodatki: instalacja paczek .hjk z wiersza poleceń"
 python3 -I "$root/tools/pack-addon.py" "$root/docs/przyklady/emotki-kropki" "$out/emotki-kropki.hjk" >/dev/null
 python3 -I "$root/tools/pack-addon.py" "$root/docs/przyklady/nocny-granat" "$out/nocny-granat.hjk" >/dev/null
@@ -377,7 +441,10 @@ click 600 112                    # „Dodatki – instalacja i usuwanie”
 shot 31b-ustawienia-dodatki
 $X key Escape
 sleep 1
+}
 
+# Usługi XMPP: przeglądarka usług, transporty, wyszukiwanie kontaktów
+sc_uslugi() {
 echo "Przeglądarka usług"
 wait_window "Hejka IM"
 click 30 12                      # menu Program
@@ -420,7 +487,10 @@ sleep 2
 shot 37-wyszukiwanie
 $X key Escape
 sleep 1
+}
 
+# Drugi klient: wersja, podpowiedź, dymek, szukanie w rozmowie, centrum akcji
+sc_drugi_klient() {
 echo "Drugi klient: wersja programu, podpowiedź, dymek"
 python3 -I "$root/tools/xmpp-peer.py" "$port" ola ola hejka.test --message jan@hejka.test "Czesc, tu ola: https://example.org/hejka." 12 --stay 40 \
     >"$out/peer.log" 2>&1 &
@@ -488,7 +558,10 @@ $X key ctrl+a
 $X key BackSpace
 $X key ctrl+w
 sleep 1
+}
 
+# Ustawienia: powiadomienia, proxy, bezpieczeństwo; zapamiętane opisy
+sc_ustawienia() {
 echo "Ustawienia: powiadomienia, proxy, bezpieczeństwo"
 wait_window "Hejka IM"
 click 30 12
@@ -528,8 +601,10 @@ sleep 0.5
 shot 48-zapamietane-opisy
 $X key Escape
 sleep 1
+}
 
-
+# Wiele kont, zasoby własnego konta, import i eksport kontaktów
+sc_konta() {
 echo "Wiele kont: stan osobno dla konta"
 kill "$pid"
 wait "$pid" 2>/dev/null || true
@@ -605,7 +680,10 @@ shot 62-zapisz-jako
 $X key Escape
 sleep 1
 wait "$peer_pid" 2>/dev/null || true
+}
 
+# Pliki i awatary
+sc_pliki() {
 echo "Pliki i awatary: wysyłka obrazka (HTTP File Upload), transfery, własny awatar (PEP i vCard)"
 kill "$pid"
 wait "$pid" 2>/dev/null || true
@@ -685,7 +763,10 @@ $X type "jan"                    # kontakt jan na liście konta ola – awatar p
 sleep 1
 shot 62h-lista-z-awatarami
 $X key Escape
+}
 
+# Wtyczki: instalacja, polecenia, autoodpowiedź, menedżer, pętla, tryb awaryjny
+sc_wtyczki() {
 echo "Wtyczki: instalacja, polecenia, autoodpowiedź, menedżer"
 python3 -I "$root/tools/pack-addon.py" "$root/docs/przyklady/autoodpowiedz" "$out/autoodpowiedz.hjk" >/dev/null
 kill "$pid"
@@ -816,7 +897,10 @@ sleep 1
 python3 -I -c 'import json,sys; p=json.load(open(sys.argv[1]))["plugins"]; sys.exit(0 if not p["autoodpowiedz"]["enabled"] else 1)' \
     "$HEJKA_DATA_DIR/plugins.json" || fail "wtyczka z trybu awaryjnego nie została wyłączona"
 if [ -f "$HEJKA_DATA_DIR/plugins-start.json" ]; then fail "znacznik startu wtyczek nie został usunięty"; fi
+}
 
+# Sieć GG
+sc_gg() {
 echo "Sieć GG: instalacja dodatku, nowe konto, lista kontaktów, rozmowa"
 kill "$pid"
 wait "$pid" 2>/dev/null || true
@@ -908,7 +992,10 @@ mv "$out/accounts-przed-gg.json" "$HEJKA_DATA_DIR/accounts.json"
 mv "$out/secrets-przed-gg.json" "$HEJKA_DATA_DIR/secrets.json"
 chmod 600 "$HEJKA_DATA_DIR/secrets.json"
 start_app
+}
 
+# Wygląd systemowy, skórki, „Dostosuj wygląd”
+sc_wyglad() {
 echo "Wygląd systemowy (bez skórki): jasny, ciemny, powrót do skórki"
 appearance() {
     python3 -I -c 'import json,sys; s=json.load(open(sys.argv[1])); sys.exit(0 if s.get("appearance",{}).get("system")==(sys.argv[2]=="1") else 1)' \
@@ -997,7 +1084,10 @@ wait "$pid" 2>/dev/null || true
 python3 -I -c 'import json,sys; p=sys.argv[1]; s=json.load(open(p)); s["appearance"].pop("main_style",None); s["appearance"].pop("colors",None); s["appearance"].pop("options",None); json.dump(s,open(p,"w"))' \
     "$HEJKA_DATA_DIR/settings.json"
 start_app
+}
 
+# Skórka z szablonami HTML „Linie”: opcje, menu, uszkodzony szablon, ekran powitalny
+sc_linie() {
 echo "Skórka z szablonami HTML (docs/przyklady/linie): szkielety okien, grupy jako linie, dymki"
 python3 -I "$root/tools/pack-addon.py" "$root/docs/przyklady/linie" "$out/linie.hjk" >/dev/null
 kill "$pid"
@@ -1119,7 +1209,10 @@ echo "  zrzut: $out/98-ekran-powitalny.png"
 sleep 4
 locate "Ekran powitalny" && fail "ekran powitalny nie zamknął się sam"
 wait_window "Hejka IM"
+}
 
+# Własna ramka okien
+sc_ramka() {
 echo "Własna ramka okien (skin.frame skórki wbudowanej): pasek tytułu, przyciski według wzoru, powrót do ramki systemu"
 kill "$pid"
 wait "$pid" 2>/dev/null || true
@@ -1154,5 +1247,28 @@ sleep 2
 locate "Hejka IM"
 [ "$(height)" -eq $((framed_h - 28)) ] || fail "ramka systemu nie wróciła bez restartu ($framed_h → $(height))"
 shot 99e-ramka-systemowa
+}
 
-echo "OK"
+# Scenariusze, które muszą przebiec wcześniej (paczki, skórki, stan danych); „polaczenie” – zawsze,
+# gdy wybrano coś poza „konto”.
+needs() {
+    case "$1" in
+        wyglad | linie) echo dodatki ;;
+    esac
+}
+plan=""
+if [ -z "$only" ]; then
+    plan="$keys"
+else
+    want=" $only "
+    for k in $only; do want="$want $(needs "$k") "; done
+    for k in $only; do [ "$k" = konto ] || { want="$want polaczenie "; break; }; done
+    for k in $keys; do
+        case "$want" in *" $k "*) plan="$plan $k" ;; esac
+    done
+fi
+for k in $plan; do
+    "sc_$(echo "$k" | tr - _)"
+done
+
+echo "OK –$(echo " $plan" | tr -s ' ')"
