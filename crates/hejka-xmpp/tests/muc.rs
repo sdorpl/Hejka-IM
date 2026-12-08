@@ -137,13 +137,15 @@ async fn create_configure_talk_and_destroy() {
 
     // Hasło: bez – odmowa, z hasłem – wejście; Jan widzi Olę.
     join(&ola, ROOM, "Ola", None);
-    let Event::RoomError { text, .. } = wait_for(&mut ola_rx, "RoomError", |e| {
-        matches!(e, Event::RoomError { .. })
-    })
-    .await
+    let Event::RoomPasswordRequired { room, nick, text } =
+        wait_for(&mut ola_rx, "RoomPasswordRequired", |e| {
+            matches!(e, Event::RoomPasswordRequired { .. })
+        })
+        .await
     else {
         unreachable!()
     };
+    assert_eq!((room.as_str(), nick.as_str()), (ROOM, "Ola"));
     assert!(text.contains("hasła"), "{text}");
     join(&ola, ROOM, "Jan", Some("kawa"));
     let Event::RoomError { text, .. } = wait_for(&mut ola_rx, "RoomError", |e| {

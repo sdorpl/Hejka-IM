@@ -575,15 +575,30 @@ impl Session {
         }
         let room_s = room.to_string();
         if p.type_ == PresenceType::Error {
-            let text = p
+            let error = p
                 .payloads
                 .iter()
-                .find_map(|e| StanzaError::try_from(e.clone()).ok())
-                .map(|e| error_text(&e))
+                .find_map(|e| StanzaError::try_from(e.clone()).ok());
+            let text = error
+                .as_ref()
+                .map(error_text)
                 .unwrap_or_else(|| "Pokój odmówił".into());
             // Odmowa wejścia: zapominamy pokój, w którym jeszcze nas nie było.
-            if self.rooms.get(&room).is_some_and(|r| !r.joined) {
+            if let Some(r) = self.rooms.get(&room).filter(|r| !r.joined) {
+                let nick = r.nick.clone();
                 self.rooms.remove(&room);
+                // Brak hasła albo złe hasło – okno pyta o nie (osobne zdarzenie, nie tekst błędu).
+                if error
+                    .as_ref()
+                    .is_some_and(|e| e.defined_condition == DefinedCondition::NotAuthorized)
+                {
+                    self.emit(Event::RoomPasswordRequired {
+                        room: room_s,
+                        nick,
+                        text,
+                    });
+                    return true;
+                }
             }
             self.emit(Event::RoomError { room: room_s, text });
             return true;

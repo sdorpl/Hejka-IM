@@ -92,9 +92,11 @@ async fn login_roster_presence_and_messages() {
         availability: Availability::Away,
         status: "Na kawie".into(),
     });
-    let ev = wait_for(&mut jan_rx, "obecność Oli", |e| {
-        matches!(e, Event::Presence { .. })
-    })
+    let ev = wait_for(
+        &mut jan_rx,
+        "obecność Oli",
+        |e| matches!(e, Event::Presence { jid, .. } if jid == "ola@hejka.test"),
+    )
     .await;
     assert_eq!(
         ev,
@@ -105,9 +107,11 @@ async fn login_roster_presence_and_messages() {
             status: "Na kawie".into(),
         }
     );
-    let ev = wait_for(&mut ola_rx, "obecność Jana", |e| {
-        matches!(e, Event::Presence { .. })
-    })
+    let ev = wait_for(
+        &mut ola_rx,
+        "obecność Jana",
+        |e| matches!(e, Event::Presence { jid, .. } if jid == "jan@hejka.test"),
+    )
     .await;
     assert!(matches!(
         ev,
@@ -142,9 +146,11 @@ async fn login_roster_presence_and_messages() {
         status: "Pa".into(),
     });
     wait_for(&mut ola_rx, "Closed", |e| *e == Event::Closed).await;
-    let ev = wait_for(&mut jan_rx, "wyjście Oli", |e| {
-        matches!(e, Event::Presence { .. })
-    })
+    let ev = wait_for(
+        &mut jan_rx,
+        "wyjście Oli",
+        |e| matches!(e, Event::Presence { jid, .. } if jid == "ola@hejka.test"),
+    )
     .await;
     assert!(
         matches!(ev, Event::Presence { availability: Availability::Unavailable, ref status, .. } if status == "Pa")
@@ -602,6 +608,16 @@ async fn own_resources_see_each_other_and_talk() {
     wait_for(&mut phone_rx, "Online", |e| {
         matches!(e, Event::Online { .. })
     })
+    .await;
+
+    // Własny JID na liście kontaktów: obecność każdego połączenia konta, także bieżącego.
+    let own_presence = |r: &'static str| move |e: &Event| matches!(e, Event::Presence { jid, resource, .. } if jid == "jan@hejka.test" && resource == r);
+    wait_for(&mut jan_rx, "Presence jan/Telefon", own_presence("Telefon")).await;
+    wait_for(
+        &mut phone_rx,
+        "Presence jan/Telefon (bieżące)",
+        own_presence("Telefon"),
+    )
     .await;
 
     // Każde połączenie widzi drugie, ale nie samo siebie.

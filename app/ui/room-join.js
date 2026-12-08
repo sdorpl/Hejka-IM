@@ -13,7 +13,16 @@ function apply(t) {
   if (!t) return;
   if (t.room) $("#room").value = t.room;
   if (t.password) $("#password").value = t.password;
+  if (t.nick) $("#nick").value = t.nick;
   if (t.account != null) $("#account").value = String(t.account);
+  // Po odmowie z braku hasła (wzór: hasło wpisuje się w oknie dołączania) – kursor w polu hasła,
+  // tekst serwera tylko w podpowiedzi.
+  $("#password").title = t.hint || "";
+  if (t.hint) {
+    $("#password").select();
+    $("#password").focus();
+    return;
+  }
   ($("#room").value ? $("#nick") : $("#room")).focus();
 }
 

@@ -7,6 +7,7 @@ use hejka_core::archive::{self, Entry, Hit, Kind};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
+use crate::model::Model;
 use crate::net::Net;
 use crate::state::AppState;
 
@@ -28,6 +29,14 @@ pub struct HitView {
     jid: String,
     name: String,
     entry: Entry,
+}
+
+/// Nazwa rozmówcy jak w oknie rozmowy (`net::peer_name`); pokój – nazwa z listy albo JID.
+fn peer_label(model: &Model, id: AccountId, own: &str, jid: &str, kind: Kind) -> String {
+    match kind {
+        Kind::Room => model.roster.display_name(id, jid),
+        Kind::Chat => crate::net::peer_name(model, id, Some(own), jid),
+    }
 }
 
 fn account(state: &AppState, id: u32) -> Result<AccountId, String> {
@@ -69,7 +78,7 @@ pub fn archive_peers(
             out.push(PeerView {
                 account: view.id,
                 account_jid: view.jid.clone(),
-                name: model.roster.display_name(id, &p.jid),
+                name: peer_label(&model, id, &view.jid, &p.jid, p.kind),
                 jid: p.jid,
                 kind: p.kind,
                 count: p.count,
@@ -122,15 +131,25 @@ pub fn archive_search(
         Some(a) => vec![self::account(&state, a)?],
         None => state.account_ids(),
     };
+    let jids: Vec<(AccountId, String)> = state
+        .accounts()
+        .into_iter()
+        .map(|a| (AccountId(a.id), a.jid))
+        .collect();
     let mut out = Vec::new();
     for id in ids {
+        let own = jids
+            .iter()
+            .find(|(a, _)| *a == id)
+            .map(|(_, j)| j.as_str())
+            .unwrap_or_default();
         let hits: Vec<Hit> = net
             .archive(&state, |ar| ar.search(id, &query, jid))
             .map_err(|e| e.to_string())?;
         let model = net.model();
         out.extend(hits.into_iter().map(|h| HitView {
             account: id.0,
-            name: model.roster.display_name(id, &h.jid),
+            name: peer_label(&model, id, own, &h.jid, h.entry.kind),
             jid: h.jid,
             entry: h.entry,
         }));

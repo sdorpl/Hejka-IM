@@ -361,7 +361,8 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
             | Ui::RoomConfig { .. }
             | Ui::RoomConfigSaved { .. }
             | Ui::RoomAffiliations { .. }
-            | Ui::RoomInvitation { .. }) => crate::rooms::emit(app, u),
+            | Ui::RoomInvitation { .. }
+            | Ui::RoomPassword { .. }) => crate::rooms::emit(app, u),
             Ui::Xml {
                 account,
                 incoming,
@@ -1017,6 +1018,17 @@ pub struct ChatView {
     room: Option<crate::model::RoomState>,
 }
 
+/// Nazwa rozmówcy (nie pokoju) – ta sama w oknie rozmowy i w Historii: inne połączenie własnego
+/// konta „zasób (moje połączenie)”, wiadomość prywatna z pokoju „pseudonim (pokój)”, kontakt – nazwa
+/// z listy albo JID. `own_bare` – własny JID konta.
+pub fn peer_name(model: &Model, account: AccountId, own_bare: Option<&str>, jid: &str) -> String {
+    match jid.split_once('/') {
+        Some((bare, r)) if Some(bare) == own_bare => format!("{r} (moje połączenie)"),
+        Some((room, nick)) => format!("{nick} ({})", room.split('@').next().unwrap_or(room)),
+        None => model.roster.display_name(account, jid),
+    }
+}
+
 fn chat_view(model: &Model, c: &Conversation) -> ChatView {
     let account = AccountId(c.account);
     let (mut availability, mut status) = model.roster.presence(account, &c.jid);
@@ -1039,7 +1051,7 @@ fn chat_view(model: &Model, c: &Conversation) -> ChatView {
             .unwrap_or((Availability::Unavailable, String::new()));
     }
     let name = match (&c.room, c.jid.split_once('/')) {
-        (None, Some((_, r))) if own_resource.is_some() => format!("{r} (moje połączenie)"),
+        (None, _) => peer_name(model, account, own_bare, &c.jid),
         (Some(r), _) if !r.subject.is_empty() => {
             format!(
                 "{} ({})",
@@ -1048,11 +1060,6 @@ fn chat_view(model: &Model, c: &Conversation) -> ChatView {
             )
         }
         (Some(_), _) => c.jid.split('@').next().unwrap_or(&c.jid).to_owned(),
-        // Wiadomość prywatna z pokoju: „pseudonim (pokój)”.
-        (None, Some((room, nick))) => {
-            format!("{nick} ({})", room.split('@').next().unwrap_or(room))
-        }
-        (None, None) => model.roster.display_name(account, &c.jid),
     };
     ChatView {
         account: c.account,

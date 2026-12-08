@@ -38,12 +38,28 @@ pub struct RoomRef {
     room: String,
 }
 
-/// Wypełnienie okna dołączania (np. z zaproszenia).
+/// Wypełnienie okna dołączania (np. z zaproszenia). `nick` i `hint` – po odmowie z braku hasła:
+/// pseudonim z próby i opis błędu do podpowiedzi pola hasła (kursor w tym polu).
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
 pub struct JoinTarget {
     account: Option<u32>,
     room: String,
     password: String,
+    nick: String,
+    hint: String,
+}
+
+/// Najdłuższy opis błędu w podpowiedzi okna dołączania.
+const MAX_HINT: usize = 512;
+
+impl JoinTarget {
+    /// Pola okna z limitami (dane mogą przyjść z okna albo z serwera).
+    fn clamp(mut self) -> Self {
+        self.nick = self.nick.chars().take(room::MAX_NICK).collect();
+        self.hint = self.hint.chars().take(MAX_HINT).collect();
+        self
+    }
 }
 
 /// Wypełnienie okna tworzenia pokoju (konto i serwer pokoi z listy pokoi rozmów).
@@ -59,6 +75,7 @@ impl JoinTarget {
             account,
             room,
             password,
+            ..Default::default()
         }
     }
 }
@@ -119,7 +136,7 @@ fn open_window(app: &AppHandle, label: &str, title: &str, size: (f64, f64)) -> R
 
 #[tauri::command]
 pub async fn open_room_join(app: AppHandle, target: Option<JoinTarget>) -> Result<(), String> {
-    let target = target.unwrap_or_default();
+    let target = target.unwrap_or_default().clamp();
     *lock(&app.state::<Net>().rooms.join_target) = Some(target.clone());
     let _ = crate::platform::emit_to(&app, "room-join", "join-target", target);
     open_window(&app, "room-join", "Dołącz do pokoju rozmów", (265.0, 273.0))
@@ -543,6 +560,27 @@ pub(crate) fn emit(app: &AppHandle, u: Ui) -> tauri::Result<()> {
                 password,
             },
         ),
+        Ui::RoomPassword {
+            account,
+            room,
+            nick,
+            text,
+        } => {
+            let target = JoinTarget {
+                account: Some(account),
+                room,
+                nick,
+                hint: text,
+                ..Default::default()
+            };
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                if let Err(e) = open_room_join(app.clone(), Some(target)).await {
+                    let _ = app.emit("notice", e);
+                }
+            });
+            Ok(())
+        }
         _ => Ok(()),
     }
 }
@@ -550,6 +588,21 @@ pub(crate) fn emit(app: &AppHandle, u: Ui) -> tauri::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn join_target_is_clamped() {
+        let t = JoinTarget {
+            nick: "n".repeat(500),
+            hint: "h".repeat(5000),
+            ..Default::default()
+        }
+        .clamp();
+        assert_eq!(t.nick.chars().count(), room::MAX_NICK);
+        assert_eq!(t.hint.chars().count(), MAX_HINT);
+        // Z okna przychodzi bez nowych pól – wartości domyślne.
+        let t: JoinTarget = serde_json::from_str(r#"{"room":"a@b"}"#).unwrap();
+        assert_eq!((t.room.as_str(), t.nick.as_str()), ("a@b", ""));
+    }
 
     #[test]
     fn room_arguments_are_checked() {

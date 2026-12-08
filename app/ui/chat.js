@@ -50,7 +50,18 @@ function renderTabs() {
     h("button", { type: "button", class: "tab-close", title: "Zamknij",
       onclick: (ev) => { ev.stopPropagation(); closeTab(c); } }, "×"));
   }));
+  // Przy wielu kartach (zwężonych do najmniejszej szerokości) aktywna ma być widoczna.
+  const active = $("#tab-strip .tab.active");
+  if (active) active.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
+
+// Pasek kart bez widocznego suwaka – kółko myszy przewija go w poziomie.
+$("#tab-strip").addEventListener("wheel", (ev) => {
+  const strip = ev.currentTarget;
+  if (strip.scrollWidth <= strip.clientWidth || ev.deltaX) return;
+  ev.preventDefault();
+  strip.scrollLeft += ev.deltaY;
+}, { passive: false });
 
 // Wiadomości ze szablonów skórki (wzór: Message/in.htm, out.htm, groupin.htm, groupout.htm, chat.htm,
 // chatgroup.htm, info.htm kompozycji AQQ-RS). Kolejna wiadomość tej samej osoby do 5 minut – szablon „-next”,

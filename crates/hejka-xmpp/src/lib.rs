@@ -352,6 +352,13 @@ pub enum Event {
     RoomLeft { room: String, reason: String },
     /// Pokój odmówił (wejścia, wiadomości, zmiany) – tekst dla okna.
     RoomError { room: String, text: String },
+    /// Wejście do pokoju odrzucone z braku hasła albo przez złe hasło (`not-authorized`): `nick` –
+    /// pseudonim, z którym próbowaliśmy, `text` – opis błędu z tekstem serwera.
+    RoomPasswordRequired {
+        room: String,
+        nick: String,
+        text: String,
+    },
     /// Wiadomość w pokoju; `nick` pusty – od samego pokoju; `time` – z serwera (historia).
     RoomMessage {
         room: String,

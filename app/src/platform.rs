@@ -28,6 +28,52 @@ pub struct Win<'a> {
     pub min_size: (f64, f64),
 }
 
+/// Styl ramki okna jak w DFM wzoru (`BorderStyle`, `BorderIcons`): zmiana rozmiaru i przyciski paska
+/// tytułu. Zamknięcie (✕) mają wszystkie okna.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Frame {
+    pub resizable: bool,
+    pub minimizable: bool,
+    pub maximizable: bool,
+}
+
+impl Frame {
+    /// `bsSizeable` z trzema przyciskami – też okna bez wzoru (np. wtyczek).
+    const SIZEABLE: Frame = Frame {
+        resizable: true,
+        minimizable: true,
+        maximizable: true,
+    };
+    /// `bsDialog` albo `bsSingle` z samym `biSystemMenu`: ✕, rozmiar stały.
+    const DIALOG: Frame = Frame {
+        resizable: false,
+        minimizable: false,
+        maximizable: false,
+    };
+}
+
+/// Ramka okna według etykiety. Wzór (DFM AQQ 3.0, `target/analysis/aqq3/dfm/`): okno główne
+/// (`frmMain`) – `[biSystemMenu]`, rozmiar zmienny; ustawienia i przeglądarka usług (`bsSingle`,
+/// `[biSystemMenu, biMinimize]`) – minimalizuj i ✕; Dostosuj wygląd i instalator dodatków (`bsSingle`,
+/// `[biSystemMenu]`) oraz okna `bsDialog` – ✕, rozmiar stały. Opis – `docs/ANALIZA.md` § „Ramka okien”.
+pub fn frame_of(label: &str) -> Frame {
+    match label {
+        "main" => Frame {
+            resizable: true,
+            minimizable: false,
+            maximizable: false,
+        },
+        "settings" | "disco" => Frame {
+            resizable: false,
+            minimizable: true,
+            maximizable: false,
+        },
+        "appearance" | "addon-install" | "vcard" | "blocked" | "room-join" | "room-create"
+        | "room-config" | "cert" | "register" | "favorites" | "impexp" | "tasks" => Frame::DIALOG,
+        _ => Frame::SIZEABLE,
+    }
+}
+
 /// Otwarte widoki (Android): etykiety od najstarszego do wierzchniego.
 #[derive(Default)]
 pub struct Views {
@@ -88,6 +134,13 @@ pub fn open(app: &AppHandle, win: Win<'_>, focus: bool) -> Result<bool, String> 
             }
             return Ok(true);
         }
+        let frame = frame_of(win.label);
+        // Rozmiar stały = rozmiar okna (najmniejszy nie ma znaczenia).
+        let min = if frame.resizable {
+            win.min_size
+        } else {
+            win.size
+        };
         let b = tauri::WebviewWindowBuilder::new(
             app,
             win.label,
@@ -95,7 +148,10 @@ pub fn open(app: &AppHandle, win: Win<'_>, focus: bool) -> Result<bool, String> 
         )
         .title(win.title)
         .inner_size(win.size.0, win.size.1)
-        .min_inner_size(win.min_size.0, win.min_size.1)
+        .min_inner_size(min.0, min.1)
+        .resizable(frame.resizable)
+        .minimizable(frame.minimizable)
+        .maximizable(frame.maximizable)
         .focused(focus);
         // Windows: tło WebView może być przezroczyste (efekt Fluent za oknem); bez efektu – zwykłe.
         #[cfg(target_os = "windows")]
@@ -802,6 +858,37 @@ pub fn apply_appearance<R: Runtime>(app: &AppHandle<R>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn window_frames_follow_the_pattern() {
+        let f = |l| {
+            let f = frame_of(l);
+            (f.resizable, f.minimizable, f.maximizable)
+        };
+        assert_eq!(f("main"), (true, false, false));
+        for l in ["chat", "archive", "console", "search", "addons", "plugin-x"] {
+            assert_eq!(f(l), (true, true, true), "{l}");
+        }
+        for l in ["settings", "disco"] {
+            assert_eq!(f(l), (false, true, false), "{l}");
+        }
+        for l in [
+            "appearance",
+            "addon-install",
+            "vcard",
+            "blocked",
+            "room-join",
+            "room-create",
+            "room-config",
+            "cert",
+            "register",
+            "favorites",
+            "impexp",
+            "tasks",
+        ] {
+            assert_eq!(f(l), (false, false, false), "{l}");
+        }
+    }
 
     #[test]
     fn windows_build_is_read_from_ver() {

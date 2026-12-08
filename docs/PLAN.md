@@ -117,8 +117,8 @@ Wzory: okno główne `frmMain`, okno rozmowy `frmSend`, `frmSetState`, `frmAdd`,
   okno na wierzchu), Konta (dodaj, edycja – serwer, port, szyfrowanie, priorytet, zasób –, zapamiętane hasło,
   usuń, kolejność); OK / Anuluj / Zastosuj.
 - ✅ Test okna `tools/screenshots.sh`: połączenie z serwerem testowym, lista, szukajka, rozmowa, ustawienia.
-- ☐ Prawy przycisk na pustym miejscu listy otwiera menu przeglądarki (Wstecz / Dalej / Wczytaj ponownie) – do
-  zablokowania w oknach programu (znalezione 2026-12-07).
+- ✅ Prawy przycisk na pustym miejscu listy otwierał menu przeglądarki (Wstecz / Dalej / Wczytaj ponownie) –
+  zablokowane we wszystkich oknach (2026-12-08, `common.js`; zostaje w polach do pisania i przy zaznaczeniu).
 - ✖ „Niewidoczny” w menu stanów – XMPP nie ma stanu niewidocznego bez list prywatności (XEP-0016/0126);
   wraca razem z prywatnością w etapie 2.
 - ✅ Strona „Wygląd/Kompozycje” – w etapie 5 jako Skórki, Emotikony, Dźwięki.
@@ -504,7 +504,7 @@ w `hejka-theme`, test, opis w `docs/DODATKI.md`, zrzut okna.
   dymek powiadomienia (`services.rs`, jak `bsNone` wzoru). Brak części ramki w kontrakcie, opcji i uprawnień okna.
   Kolejność: krok 1 (niżej) przy ramce systemu, potem własna ramka, na końcu przezroczystość i cień – kroki 2–3
   dotykają `skin-contract.json`, `settings.*` i `appearance.*`, więc po zamknięciu bieżących zmian w skórkach.
-  - ☐ **Krok 1 – styl ramki jak w DFM przy ramce systemu** (wzór: ANALIZA AQQ-RS § „Przyciski i ikona na pasku
+  - ✅ **Krok 1 – styl ramki jak w DFM przy ramce systemu** (wzór: ANALIZA AQQ-RS § „Przyciski i ikona na pasku
     tytułu”). Dziś każde okno ma zmienny rozmiar i przyciski min / max – rozbieżność z AQQ niezależna od własnej
     ramki. `Win` w `platform.rs` dostaje styl ramki (zmienny rozmiar / stały / okno dialogowe) i przyciski,
     `platform::open` ustawia `resizable`, `minimizable`, `maximizable`: okno główne – ✕, rozmiar zmienny;
@@ -516,6 +516,10 @@ w `hejka-theme`, test, opis w `docs/DODATKI.md`, zrzut okna.
     bez wzoru w AQQ (Dodatki, instalator dodatków) – według podobieństwa, z powodem w ANALIZIE.
     Rozmiar stały = rozmiar z DFM (sprawdzić, czy treść się mieści, zrzuty). Ten sam opis stylu posłuży
     krokowi 2 (przyciski paska tytułu). Test: tabela okien → flagi; tabela w `docs/ANALIZA.md`.
+    Stan (2026-12-08): ✅ `platform::frame_of` (test tabeli), `resizable` / `minimizable` / `maximizable`
+    w `platform::open`, okno główne w `tauri.conf.json`; Dodatki – `frmAddons` (domyślne), instalator –
+    `frmInstallAddon` (`bsSingle`, ✕), ulubione – `frmChatEditor` (`bsDialog`); zrzuty – treść mieści się
+    (poprawione zawijanie zakładek wizytówki).
   - Krok 2 – okna na komputerze bez ramki systemu (`decorations: false`); pasek tytułu z ikoną (okno główne
     i okna z ikoną – ikona własnego stanu, rozmowa – stanu rozmówcy), tytułem i przyciskami według rodzaju okna jak w DFM
     (okno główne – ✕; rozmowa, archiwum, konsola, szukanie – trzy przyciski; okna dialogowe – ✕ bez ikony;
@@ -571,33 +575,38 @@ w `hejka-theme`, test, opis w `docs/DODATKI.md`, zrzut okna.
     kompilacja na Windows sprawdzona (`cargo xwin clippy`). ✅ Test okna – `tools/screenshots.sh` (zrzuty 80–84:
     menu, jasny, Ustawienia → Skórki, ciemny – motyw z ustawień GTK, bez portalu pulpitu; powrót do skórki).
     ◐ Fluent na prawdziwym Windows 11 – Mica i Acrylic, jasny i ciemny, przełączanie bez restartu działa (zrzuty
-    użytkownika 2026-12-07); ☐ Mica Alt, ☐ Windows 10. ☐ Ikony stanów z wbudowanego zestawu SVG (z punktem
-    „Ikony”), ☐ wyszarzenie opcji skórki (kolorystyka, styl okna, własna ramka) – z tymi punktami.
-- ☐ **Poprawki po teście na Windows 11** (zrzuty użytkownika 2026-12-07, wydanie 0.2.1, wygląd systemowy; usterki
+    użytkownika 2026-12-07); ☐ Mica Alt, ☐ Windows 10 – do sprawdzenia przez użytkownika (tu nie ma Windows).
+    ✅ Ikony stanów z wbudowanego zestawu SVG (punkt „Ikony”, 2026-12-08). ✅ Wyszarzenie opcji skórki:
+    kolorystyka (wcześniej), zakładka „Aktywna skórka” z napisem (2026-12-08); własna ramka – z jej punktem.
+- ✅ **Poprawki po teście na Windows 11** (2026-12-08; zrzuty użytkownika 2026-12-07, wydanie 0.2.1, wygląd systemowy; usterki
   widoczne niezależnie od wyglądu – etap w nawiasie):
-  - ☐ Fluent, jasny Acrylic: licznik grupy „(0/1)” w nagłówku „Kontakty” nieczytelny (`.group-count` w kolorze
+  - ✅ Fluent, jasny Acrylic: licznik grupy „(0/1)” w nagłówku „Kontakty” nieczytelny (`.group-count` w kolorze
     `--hk-accent-muted` na szarym pasku `--hk-group-*`) – w `system.css` kolor licznika z `CanvasText`/`GrayText`;
     przejrzeć zrzutem pozostałe barwy „przygaszone” na tle półprzezroczystym (jasny Acrylic i Mica).
+    Zrobione: przy `data-hk-fluent` `--hk-accent-muted` = `CanvasText`, `--hk-muted` / `--hk-dim` – przygaszenie
+    przezroczystością zamiast mieszania z `Canvas`; do obejrzenia na Windows przy następnym teście.
   - Bez poprawki (zachowanie systemu): okno nieaktywne traci Acrylic i dostaje jednolite tło, Mica przygasa –
-    tak robi Windows 11; opisać w `docs/ANALIZA.md` § wyglądu systemowego.
-  - ☐ (etap 1) Pasek kart okna rozmowy przy wielu kartach: ostatnia karta ucięta („n…”), karta aktywna może być
+    tak robi Windows 11; opisane w `docs/ANALIZA.md` § wyglądu systemowego.
+  - ✅ (etap 1) Pasek kart okna rozmowy przy wielu kartach: ostatnia karta ucięta („n…”), karta aktywna może być
     poza widokiem, a pasek przewija się tylko niewidocznym suwakiem (`#tab-strip` `scrollbar-width: none`). Karty
     zwężają się do najmniejszej szerokości (`min-width: 0` na `.tab` i `.tab-name`, nazwa z wielokropkiem), aktywna
     przewijana do widoku, kółko myszy przewija pasek; lista kart (`#tab-list`) zostaje. Zachowanie paska – sprawdzić
     z § okna rozmowy w ANALIZIE AQQ-RS (wzór `frmSend`) przed zmianą.
-  - ☐ (etap 1) Własny JID na liście kontaktów („JA”) zawsze niedostępny, licznik grupy 0/1: obecność własnego
+  - ✅ (etap 1) Własny JID na liście kontaktów („JA”) zawsze niedostępny, licznik grupy 0/1: obecność własnego
     konta idzie tylko do `Event::OwnResource` (`hejka-xmpp` `session.rs`, gałąź `own`), `Event::Presence` dla
     własnego JID nie powstaje. Kontakt z własnym JID pokazuje stan najlepszego połączenia konta (z bieżącym);
     test na serwerze testowym.
-  - ☐ (etap 7) Rozmowa z „Hejka-Win (moje połączenie)”: każda wysłana wiadomość wraca jako przychodząca w tej
+  - ✅ (etap 7) Rozmowa z „Hejka-Win (moje połączenie)”: każda wysłana wiadomość wraca jako przychodząca w tej
     samej sekundzie (okno rozmowy i Historia: „Ja – elo” i „…/Hejka-Win – elo”), a „Zasoby: 1 połączenie”
     wskazuje, że to może być bieżące połączenie, choć sesja pomija zasób równy związanemu (`self.resource`).
     Sprawdzić konsolą XML na Windows (związany zasób a zasób z obecności, czy nie działała druga kopia programu
     albo „duch” poprzedniej sesji); jeśli to własne połączenie – poprawić porównanie i nie pokazywać go w Zasobach.
-  - ☐ (etap 2) Historia: rozmówca w spisie i w nagłówkach wiadomości jako surowy JID z zasobem
+    Zrobione bez konsoli z Windows: drugi bezpiecznik w modelu – zasób równy bieżącemu (z `Online`) nie trafia do
+    Zasobów, a wiadomość od własnego pełnego JID (wysłana do samego siebie) nie wraca jako przychodząca (test).
+  - ✅ (etap 2) Historia: rozmówca w spisie i w nagłówkach wiadomości jako surowy JID z zasobem
     („sdorpl@jix.im/Hejka-Win”), a w oknie rozmowy jako „Hejka-Win (moje połączenie)” – ta sama nazwa w obu
     miejscach (nazwa z listy kontaktów albo opis połączenia, JID w podpowiedzi).
-  - ☐ (etap 2) Pokój z hasłem: dołączenie z listy pokoi kończy się paskiem błędu „Pokój wymaga hasła albo hasło jest
+  - ✅ (etap 2) Pokój z hasłem: dołączenie z listy pokoi kończy się paskiem błędu „Pokój wymaga hasła albo hasło jest
     nieprawidłowe: A password is required to enter this room”. Przy `not-authorized` (osobny rodzaj błędu
     w `Event::RoomError`, nie tekst) otworzyć okno „Dołącz do pokoju” z pokojem i pseudonimem, kursor w polu
     hasła – w AQQ hasło wpisuje się w oknie dołączania (`TfrmChatJoin`: „Wpisz hasło, jeżeli jest wymagane”);

@@ -60,6 +60,8 @@ body.chat-window { display: flex; flex-direction: column; }
   display: flex;
   align-items: center;
   gap: 5px;
+  flex: 0 1 auto;
+  min-width: 56px;
   max-width: 160px;
   padding: 0 6px;
   border: 0;
@@ -69,7 +71,7 @@ body.chat-window { display: flex; flex-direction: column; }
 }
 .tab.active { background: var(--hk-card); color: var(--hk-fg); }
 .tab.unread .tab-name { color: var(--hk-accent); font-weight: bold; }
-.tab-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tab-close { padding: 0 2px; border: 0; background: none; color: var(--hk-dim); }
 .tab-close:hover { color: var(--hk-error); }
 

@@ -64,6 +64,11 @@
   --hk-group-top: color-mix(in srgb, CanvasText 6%, transparent);
   --hk-group-bot: color-mix(in srgb, CanvasText 6%, transparent);
   --hk-avatar-bg: color-mix(in srgb, CanvasText 8%, transparent);
+  /* Barwy „przygaszone” (mieszane z Canvas) na tle półprzezroczystym tracą kontrast (jasny Acrylic: licznik
+     grupy szary na szarym) – tekst w pełnym kolorze systemu, przygaszenie tylko przezroczystością. */
+  --hk-accent-muted: CanvasText;
+  --hk-muted: color-mix(in srgb, CanvasText 85%, transparent);
+  --hk-dim: color-mix(in srgb, CanvasText 70%, transparent);
 }
 :root[data-hk-appearance="system"][data-hk-fluent] :is(dialog, .popup, .menu-items, .tooltip) { background: Canvas; }
 

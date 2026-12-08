@@ -35,6 +35,11 @@ decyzje własne, okno po oknie. Stan funkcji – `docs/PLAN.md`.
 - Rozmowa przechowuje w pamięci ostatnie 500 wierszy, otwartych rozmów jest najwyżej 64 (ponad limit zamykana
   jest najstarsza bez nieprzeczytanych). Archiwum – etap 2.
 - Pasek narzędzi na razie: Gumka (czyści okno). Pozostałe przyciski wzoru przychodzą z funkcjami (etapy 2–6).
+- Pasek kart (2026-12-08, po teście na Windows 11): przy wielu kartach karty zwężają się do 56 px (nazwa
+  z wielokropkiem), aktywna jest przewijana do widoku, kółko myszy przewija pasek w poziomie (wzór miał strzałki
+  przewijania – tu pasek bez suwaka i kółko); lista kart z lewej zostaje.
+- Prawy przycisk poza menu programu nie otwiera menu WebView (Wstecz / Dalej / Wczytaj ponownie) – we wszystkich
+  oknach (`common.js`); zostaje w polach do pisania i przy zaznaczonym tekście.
 
 ## Ustawienia (wzór: `frmSettings`)
 
@@ -92,6 +97,11 @@ decyzje własne, okno po oknie. Stan funkcji – `docs/PLAN.md`.
   o potwierdzenie i opcjonalny powód.
 - Wyjście z pokoju, wyrzucenie, ban, zniszczenie pokoju i rozłączenie zostawiają zakładkę z komunikatem
   („Nie jesteś w tym pokoju”); „Pokój → Dołącz ponownie” wchodzi znowu z tym samym pseudonimem.
+- Pokój z hasłem (2026-12-08): odmowa `not-authorized` przy wejściu to osobne zdarzenie (nie tekst błędu) –
+  otwiera się „Dołącz do pokoju” z pokojem, kontem i pseudonimem, kursor w polu hasła, tekst serwera tylko
+  w podpowiedzi pola (wzór: hasło wpisuje się w oknie dołączania, `frmChatJoin`).
+- Uczestnicy: serwer wysyła obecności osób w pokoju przed naszą (kod 110) – sesja trzyma je do wejścia i podaje
+  oknu zaraz po nim (wcześniej lista pokazywała tylko nas).
 
 ## Dodatki, skórki, emotikony, dźwięki (wzór: `frmInstallAddon`, `tsEmots`, `frmGraphic`, `tsSounds`, `tsAuto`)
 
@@ -295,6 +305,29 @@ i budowę DOM piszemy od nowa, bo AQQ-RS składa napis HTML.
   (`tauri.windows.conf.json` dla okna głównego, `transparent` w `platform::open`); bez efektu tło WebView
   wraca do domyślnego, a efekt, który się nie ustawi, zostawia okno bez przezroczystości.
 - **Android**: ten sam arkusz – kolory systemowe idą za jasnym / ciemnym motywem telefonu; opcji Fluent nie ma.
+- **Fluent – barwy przygaszone** (po teście na Windows 11): mieszanie z `Canvas` na tle półprzezroczystym dawało
+  szary tekst na szarym pasku (licznik grupy w jasnym Acrylicu) – przy efekcie tekst ma pełny kolor systemu,
+  a przygaszenie robi przezroczystość. Okno nieaktywne traci Acrylic i dostaje jednolite tło, Mica przygasa –
+  tak działa Windows 11, bez poprawki.
+- **Opcje skórki** przy wyglądzie systemowym: kolorystyka wyłączona (suwaki i „Przywróć…”), zakładka „Aktywna
+  skórka” – napis „Przy wyglądzie systemowym opcje skórki nie działają.”.
+
+### Ramka okien (krok 1, 2026-12-08)
+
+Przy ramce systemu każde okno dostaje styl z DFM wzoru (`BorderStyle`, `BorderIcons`, AQQ 3.0
+`target/analysis/aqq3/dfm/`) – `platform::frame_of`, test tabeli:
+
+| Okno | Wzór | Rozmiar | Przyciski |
+|---|---|---|---|
+| lista kontaktów (`main`) | `frmMain` `[biSystemMenu]` | zmienny | ✕ |
+| rozmowa, Historia, konsola, wyszukiwanie, Dodatki | `frmSend`, `frmArch`, `frmConsole`, `frmSearch`, `frmAddons` – domyślne | zmienny | min, max, ✕ |
+| Ustawienia, przeglądarka usług | `bsSingle` `[biSystemMenu, biMinimize]` | stały | min, ✕ |
+| Dostosuj wygląd, instalator dodatków | `bsSingle` `[biSystemMenu]` | stały | ✕ |
+| wizytówka, zablokowani, pokoje (dołącz, nowy, konfiguracja), certyfikat, transporty, ulubione pokoje, import/eksport, lista zadań | `bsDialog` | stały | ✕ |
+| okna bez wzoru (np. wtyczek) | – | zmienny | min, max, ✕ |
+
+Rozmiar stały = rozmiar okna programu (zwykle z DFM; „Dostosuj wygląd” 771×540 zamiast 478 – więcej opcji).
+Ikona okna przy `bsDialog` zostaje – ramka systemu jej nie chowa (krok 2, własna ramka).
 
 ### Kontrakt skórek (projekt)
 
@@ -694,6 +727,11 @@ użytkownika 2026-12-07 – wtyczki JS w Web Workerze teraz, WASM później. SDK
   zasoby „nazwa – stan (opis)”; wybór otwiera rozmowę z „konto/zasób”. We wzorze brak kontaktu tworzy kontakt
   tymczasowy – tu rozmowa z pełnym adresem nie potrzebuje kontaktu na liście (nie trafia do „Spoza listy”).
   Pamiętanych jest do 32 połączeń na konto; lista znika po rozłączeniu konta.
+- Własny JID na liście kontaktów (2026-12-08) ma stan najlepszego połączenia konta, także bieżącego – serwer
+  odsyła obecność do wszystkich zasobów razem z nadawcą (RFC 6121 §4.4.2), sesja podaje ją jak obecność
+  kontaktu. Bieżące połączenie nigdy nie trafia do „Zasobów”, a wiadomość wysłana do samego siebie (do
+  bieżącego zasobu) nie wraca jako przychodząca. „zasób (moje połączenie)” – ta sama nazwa w oknie rozmowy
+  i w Historii (wspólna funkcja nazwy rozmówcy; wiadomość prywatna z pokoju – „pseudonim (pokój)”).
 - Usunięcie konta (Ustawienia → Konta → Usuń): okno z opcją „Usuń konto także z serwera”; zaznaczona – drugie
   potwierdzenie („nie da się cofnąć”), konto musi być połączone, prośba `<remove/>` do serwera konta; z programu
   konto znika dopiero po odpowiedzi serwera, odmowa – komunikat z powodem.

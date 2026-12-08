@@ -160,6 +160,13 @@ pub enum Ui {
         reason: String,
         password: Option<String>,
     },
+    /// Pokój chce hasła (brak albo złe) – okno dołączania z pokojem i pseudonimem.
+    RoomPassword {
+        account: u32,
+        room: String,
+        nick: String,
+        text: String,
+    },
     /// Strofa dla konsoli XML (hasła zamaskowane przez `hejka-xmpp`).
     Xml {
         account: u32,
@@ -348,6 +355,21 @@ impl Model {
     }
 
     /// Stan i opis konta: wybrany dla niego albo wspólny.
+    /// Własny pełny JID (`konto/zasób`) połączonego konta.
+    fn own_full(&self, account: AccountId) -> Option<&str> {
+        match self.conn.get(&account) {
+            Some(ConnState::Online { jid }) => Some(jid.as_str()),
+            _ => None,
+        }
+    }
+
+    /// `resource` to zasób bieżącego połączenia konta.
+    fn is_own_full(&self, account: AccountId, resource: &str) -> bool {
+        self.own_full(account)
+            .and_then(|j| j.split_once('/'))
+            .is_some_and(|(_, r)| r == resource)
+    }
+
     pub fn own_of(&self, account: AccountId) -> (Availability, String) {
         self.own_by
             .get(&account)
@@ -422,8 +444,10 @@ impl Model {
                 availability,
                 status,
             } => {
+                // Bieżące połączenie nie jest „innym połączeniem” (drugi bezpiecznik obok sesji).
+                let current = self.is_own_full(account, &resource);
                 let list = self.own_resources.entry(account).or_default();
-                if availability == Availability::Unavailable {
+                if availability == Availability::Unavailable || current {
                     list.remove(&resource);
                 } else if list.len() < MAX_OWN_RESOURCES || list.contains_key(&resource) {
                     list.insert(resource, (availability, status));
@@ -481,6 +505,11 @@ impl Model {
                 body,
                 truncated,
             } => {
+                // Wiadomość wysłana do własnego, bieżącego połączenia wraca od niego samego – jest już
+                // w rozmowie jako wysłana, drugi raz (jako przychodząca) jej nie pokazujemy.
+                if self.own_full(account) == Some(from.as_str()) {
+                    return ui;
+                }
                 if !from.contains('/') && self.roster.get(account, &from).is_none() {
                     let c = Contact::new(
                         from.clone(),
@@ -624,6 +653,17 @@ impl Model {
                 ui.push(Ui::RoomChanged {
                     account: account.0,
                     room,
+                });
+            }
+            Event::RoomPasswordRequired { room, nick, text } => {
+                if self.is_room(account, &room) {
+                    ui.extend(self.system_line(account, &room, text.clone(), now));
+                }
+                ui.push(Ui::RoomPassword {
+                    account: account.0,
+                    room,
+                    nick,
+                    text,
                 });
             }
             Event::RoomError { room, text } => {
@@ -809,6 +849,28 @@ mod tests {
         assert_eq!(m.own_resources[&A].len(), MAX_OWN_RESOURCES);
         m.apply(A, res("Telefon", Availability::Unavailable), 0);
         assert!(!m.own_resources[&A].contains_key("Telefon"));
+        // Bieżące połączenie nie trafia do „innych połączeń”, a wiadomość do niego samego nie wraca
+        // jako przychodząca.
+        m.apply(
+            A,
+            Event::Online {
+                jid: "ja@x/Win".into(),
+            },
+            0,
+        );
+        m.apply(A, res("Win", Availability::Available), 0);
+        assert!(!m.own_resources[&A].contains_key("Win"));
+        let echo = m.apply(
+            A,
+            Event::Message {
+                from: "ja@x/Win".into(),
+                resource: "Win".into(),
+                body: "elo".into(),
+                truncated: false,
+            },
+            0,
+        );
+        assert!(echo.is_empty());
         m.apply(A, Event::Closed, 0);
         assert!(!m.own_resources.contains_key(&A));
     }
@@ -1178,6 +1240,19 @@ mod tests {
             9,
         );
         assert!(matches!(&ui[0], Ui::Notice(t) if t.contains("inny@muc.x")));
+        // Pokój chce hasła – okno dołączania z pokojem i pseudonimem, nie pasek błędu.
+        let ui = m.apply(
+            A,
+            Event::RoomPasswordRequired {
+                room: "tajny@muc.x".into(),
+                nick: "Jan".into(),
+                text: "Pokój wymaga hasła".into(),
+            },
+            9,
+        );
+        assert!(
+            matches!(&ui[..], [Ui::RoomPassword { room, nick, .. }] if room == "tajny@muc.x" && nick == "Jan")
+        );
         // Wiadomość prywatna z pokoju nie trafia do listy kontaktów.
         m.apply(
             A,

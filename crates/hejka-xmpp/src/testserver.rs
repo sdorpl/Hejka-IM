@@ -642,7 +642,8 @@ fn broadcast(shared: &Mutex<Shared>, from: &FullJid, p: Presence) {
     let mut p = p;
     p.from = Some(Jid::from(from.clone()));
     for (jid, s) in &st.sessions {
-        let own = jid != from && jid.to_bare() == from.to_bare();
+        // Zasoby konta – razem z nadawcą (RFC 6121 §4.4.2).
+        let own = jid.to_bare() == from.to_bare();
         if s.presence.is_some() && (own || contacts.contains(&jid.to_bare())) {
             let _ = s.tx.send(Element::from(p.clone()));
         }

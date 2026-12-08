@@ -47,6 +47,8 @@ async function load() {
       : skin ? `Skórka: ${skin.name}${skin.version ? ` ${skin.version}` : ""}` : "";
   } catch (_) { /* bez nazwy */ }
   buildSkinOptions();
+  $("#skin-options-none").textContent = style.system ? "Przy wyglądzie systemowym opcje skórki nie działają."
+    : "Aktywna skórka nie udostępnia własnych ustawień.";
   render();
 }
 

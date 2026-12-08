@@ -609,6 +609,18 @@ const Hejka = (() => {
     return frag;
   }
 
+  // ---------------------------------------------------------------- menu przeglądarki
+  // Prawy przycisk poza menu programu otwierał menu WebView (Wstecz / Dalej / Wczytaj ponownie) – w oknach
+  // programu go nie ma. Zostaje w polach do pisania i przy zaznaczonym tekście (kopiowanie, wklejanie).
+  document.addEventListener("contextmenu", (ev) => {
+    if (ev.defaultPrevented) return;
+    const t = ev.target instanceof Element ? ev.target : null;
+    if (t && t.closest("input, textarea, [contenteditable]:not([contenteditable=false])")) return;
+    const sel = window.getSelection();
+    if (sel && !sel.isCollapsed && String(sel).trim()) return;
+    ev.preventDefault();
+  });
+
   // ---------------------------------------------------------------- paczki dodatków
   /** Wybór pliku .hjk i otwarcie instalatora (bajty pliku w treści wywołania). */
   function pickPackage() {

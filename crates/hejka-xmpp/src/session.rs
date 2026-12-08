@@ -674,15 +674,26 @@ impl Session {
             .map(|r| contact::clean_text(r.as_str(), 256))
             .unwrap_or_default();
         if own {
-            // Inne połączenie tego konta; własne (ten zasób) i obecność bez zasobu pomijamy.
-            if resource.is_empty() || self.resource.as_deref() == Some(resource.as_str()) {
+            if resource.is_empty() {
                 return;
             }
-            return self.emit(Event::OwnResource {
-                resource,
+            // Własny JID na liście kontaktów pokazuje najlepsze połączenie konta – także bieżące
+            // (serwer odsyła obecność do wszystkich zasobów, razem z nadawcą – RFC 6121 §4.4.2).
+            self.emit(Event::Presence {
+                jid: bare.to_string(),
+                resource: resource.clone(),
                 availability,
-                status,
+                status: status.clone(),
             });
+            // Inne połączenie tego konta (bieżące nie jest „innym”).
+            if self.resource.as_deref() != Some(resource.as_str()) {
+                self.emit(Event::OwnResource {
+                    resource,
+                    availability,
+                    status,
+                });
+            }
+            return;
         }
         self.emit(Event::Presence {
             jid: bare.to_string(),
