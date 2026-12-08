@@ -80,6 +80,7 @@ pub struct SettingsPatch {
     pub marks: Option<ContactMarks>,
     pub favorite_rooms: Option<Vec<FavoriteRoom>>,
     pub hide_on_close: Option<bool>,
+    pub show_splash: Option<bool>,
     /// Wartości opcji skórek (całość; komenda `skin_options_set` sprawdza je ze skórką).
     pub skin_options: Option<hejka_core::settings::SkinOptionValues>,
 }
@@ -201,6 +202,9 @@ impl AppState {
         }
         if let Some(v) = patch.hide_on_close {
             next.hide_on_close = v;
+        }
+        if let Some(v) = patch.show_splash {
+            next.show_splash = v;
         }
         // Listy z okna – te same limity co dla pliku.
         next.sanitize();

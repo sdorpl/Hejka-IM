@@ -890,4 +890,25 @@ shot 95-szablon-uszkodzony
 grep -q '"skin": "linie"' "$HEJKA_DATA_DIR/settings.json" || fail "uszkodzony szablon wyłączył skórkę"
 kill -0 "$pid" 2>/dev/null || fail "okno padło po uszkodzeniu szablonu"
 
+echo "Ekran powitalny skórki (skin.splash „Linie”): przy starcie, zamyka się sam"
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+python3 -I -c 'import json,sys; p=sys.argv[1]; s=json.load(open(p)); s["show_splash"]=True; json.dump(s,open(p,"w"))' \
+    "$HEJKA_DATA_DIR/settings.json"
+"$bin" >>"$out/app.log" 2>&1 &
+pid=$!
+# Okno istnieje ukryte do wczytania obrazka i znika po 2,2 s – zrzut zaraz po pokazaniu.
+waited=0
+until locate "Ekran powitalny" && xwininfo -id "$WID" | grep -q IsViewable; do
+    waited=$((waited + 1))
+    [ "$waited" -lt 100 ] || fail "nie ma ekranu powitalnego"
+    sleep 0.1
+done
+sleep 0.5
+import -window "$WID" "$out/98-ekran-powitalny.png" || fail "zrzut ekranu powitalnego"
+echo "  zrzut: $out/98-ekran-powitalny.png"
+sleep 4
+locate "Ekran powitalny" && fail "ekran powitalny nie zamknął się sam"
+wait_window "Hejka IM"
+
 echo "OK"

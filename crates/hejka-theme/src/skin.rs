@@ -98,6 +98,9 @@ pub struct Style {
     /// Polecane zestawy emotikon i dźwięków (`skin.suggests`) – do okien nie trafiają.
     #[serde(skip)]
     pub suggests: Suggests,
+    /// Ekran powitalny (`skin.splash`) – obrazek czyta `Library::skin_splash`.
+    #[serde(skip)]
+    pub splash: Option<crate::splash::Splash>,
 }
 
 /// Układ menu kompaktowego (wzór: menu kompaktowe kompozycji AQQ 3.0 – z zakładkami „Program”,
@@ -130,12 +133,17 @@ fn preview_mime(data: &[u8]) -> Option<&'static str> {
 
 /// Zrzut podglądu jako adres `data:` (sprawdzony: sygnatura obrazka, limit rozmiaru).
 pub(crate) fn preview(files: &dyn Files, path: &str) -> Result<String, Error> {
+    picture(files, path, "zrzut podglądu")
+}
+
+/// Obrazek z paczki (PNG, JPEG, WebP do `MAX_PREVIEW`) jako adres `data:`; `what` – do komunikatu.
+pub(crate) fn picture(files: &dyn Files, path: &str, what: &str) -> Result<String, Error> {
     let data = files
         .read(path, MAX_PREVIEW)
-        .ok_or_else(|| Error::Package(format!("brak zrzutu podglądu {path} albo jest za duży")))?;
+        .ok_or_else(|| Error::Package(format!("brak pliku ({what}) {path} albo jest za duży")))?;
     let mime = preview_mime(&data).ok_or_else(|| {
         Error::Package(format!(
-            "zrzut podglądu {path} nie jest obrazkiem PNG, JPEG ani WebP"
+            "{what} {path} nie jest obrazkiem PNG, JPEG ani WebP"
         ))
     })?;
     Ok(data_uri(mime, &data))
@@ -172,6 +180,9 @@ struct Section {
     /// Polecane zestawy emotikon i dźwięków.
     #[serde(default)]
     suggests: Suggests,
+    /// Ekran powitalny: obrazek i napis wersji.
+    #[serde(default)]
+    splash: Option<crate::splash::RawSplash>,
 }
 
 /// Nazwa zmiennej: `--hk-` i małe litery, cyfry, `-` (do 48 znaków).
@@ -379,6 +390,10 @@ fn load_with(m: &Manifest, files: &dyn Files, strict: bool) -> Result<Style, Err
     }
     let options = crate::skin_options::parse(section.options)?;
     let suggests = section.suggests.check()?;
+    let splash = section
+        .splash
+        .map(|raw| crate::splash::parse(raw, files, strict))
+        .transpose()?;
     let outside_contract = crate::contract::outside_contract(&css);
     Ok(Style {
         variables,
@@ -392,6 +407,7 @@ fn load_with(m: &Manifest, files: &dyn Files, strict: bool) -> Result<Style, Err
         icons,
         options,
         suggests,
+        splash,
     })
 }
 

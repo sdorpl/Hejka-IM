@@ -68,6 +68,9 @@ pub struct Settings {
     pub room_list: RoomListSettings,
     /// Zamknięcie okna listy chowa je do zasobnika (domyślnie nie: nie każdy pulpit pokazuje ikony).
     pub hide_on_close: bool,
+    /// „Pokazuj ekran powitalny” – przy starcie obrazek skórki (`skin.splash`), jeśli go ma; domyślnie
+    /// nie (jak AQQ-RS).
+    pub show_splash: bool,
     pub main_window: WindowGeometry,
     /// Opcje skórek (zakładka „Aktywna skórka” okna „Dostosuj wygląd”), osobno dla każdej skórki.
     pub skin_options: SkinOptionValues,
@@ -706,6 +709,7 @@ impl Default for Settings {
             favorite_rooms: Vec::new(),
             room_list: RoomListSettings::default(),
             hide_on_close: false,
+            show_splash: false,
             main_window: WindowGeometry::default(),
             skin_options: SkinOptionValues::default(),
         }

@@ -601,8 +601,13 @@ w `hejka-theme`, test, opis w `docs/DODATKI.md`, zrzut okna.
 - ✅ **Polecane zestawy**: `skin.suggests` (emotki, dźwięki) – pytanie przy włączeniu skórki (strona Skórki –
   w szkicu ustawień; instalator – komendy `skin_suggests` / `skin_suggests_apply`, rdzeń sprawdza, że zestaw jest
   zainstalowany, sprawny i nie włączony; test). Przykład – „Linie” poleca „Kropki”; zrzut 85a.
-- ☐ **Ekran powitalny** (opcjonalnie): `skin.splash` i opcja „Pokazuj ekran powitalny”. Wzór: AQQ-RS
-  `app/src/theme_options.rs` (`SplashView`, `open_splash`).
+- ✅ **Ekran powitalny** (opcjonalnie): `skin.splash` i opcja „Pokazuj ekran powitalny”. Wzór: AQQ-RS
+  `app/src/theme_options.rs` (`SplashView`, `open_splash`). `hejka-theme::splash` (obrazek PNG / JPEG / WebP do
+  1 MiB, napis: położenie 0–2000, kolor `#rgb`/`#rrggbb`, 8–24 pt; testy), `Library::skin_splash`, okno
+  `splash` (`app/src/splash.rs`: ukryte do wczytania obrazka, `splash_ready` z rozmiarem w granicach – test,
+  zamknięcie po 2,2 s / kliknięciu / klawiszu), opcja w Ustawienia → Ogólne (domyślnie wyłączona, tylko
+  komputer). Przykład – „Linie”; zrzut 98. Odstępstwo: bez dźwięku powitania (wzór miał opcjonalny dźwięk
+  kompozycji) – ☐ jeśli użytkownik zechce.
 - ✖ Skrypty w skórkach (szablony HTML – tak, od 2026-12-07, punkt wyżej), ramki z obrazów AlphaSkins (ramkę
   rysuje program, skórka – CSS), zgodność z kompozycjami AQQ – decyzja 2026-12-06 i zasada „dane z zewnątrz są
   obce”; ramki obrazkowe dymków i poświata – `border-image` w arkuszu

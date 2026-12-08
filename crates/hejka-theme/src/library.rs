@@ -449,6 +449,19 @@ impl Library {
             .transpose()
     }
 
+    /// Ekran powitalny skórki (`None` – skórka go nie ma; wbudowana – nie ma).
+    pub fn skin_splash(&self, id: &str) -> Result<Option<crate::splash::SplashView>, Error> {
+        if id == skin::BUILTIN {
+            return Ok(None);
+        }
+        let (m, files) = self.load_manifest(Kind::Skin, id)?;
+        let style = skin::load_installed(&m, &files)?;
+        style
+            .splash
+            .map(|s| crate::splash::view(&s, &files))
+            .transpose()
+    }
+
     /// Zestaw emotikon.
     pub fn emoticons(&self, id: &str) -> Result<Vec<Emoticon>, Error> {
         if id == emoticons::BUILTIN {

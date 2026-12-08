@@ -36,6 +36,8 @@
       "--hk-font": "12px/1.35 \"Segoe UI\", \"Noto Sans\", \"DejaVu Sans\", sans-serif"
     },
     "stylesheet": "skin.css",
+    "splash": { "image": "powitanie/powitanie.png",
+      "text": { "x": 154, "y": 198, "color": "#4f5f70", "size": 9 } },
     "suggests": { "emoticons": "emotki-kropki" },
     "options": [
       { "id": "tlo", "label": "Tło okien", "type": "choice", "default": "plaskie",

@@ -13,6 +13,7 @@ mod plugins;
 mod room_list;
 mod rooms;
 mod services;
+mod splash;
 pub mod state;
 mod tray;
 
@@ -117,6 +118,7 @@ pub fn run() {
                 platform::apply_fluent(&win, platform::current_fluent(app.handle()));
                 let _ = win.show();
             }
+            splash::open_on_start(app.handle());
             tray::create(app.handle());
             net::connect_on_start(app.handle());
             auto::start(app.handle());
@@ -239,6 +241,9 @@ pub fn run() {
             addons::skin_options_set,
             addons::skin_suggests,
             addons::skin_suggests_apply,
+            splash::splash_get,
+            splash::splash_ready,
+            splash::splash_close,
             addons::open_appearance,
             plugins::plugin_host_start,
             plugins::plugin_report,

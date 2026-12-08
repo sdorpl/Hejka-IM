@@ -383,7 +383,10 @@ domyślne (ze zrzutu 27b).
   zmiana trafia do szkicu (zapis z OK / Zastosuj), w instalatorze – od razu po instalacji ze „Używaj tej skórki”.
 - **Ekran powitalny** (opcjonalnie): `skin.splash: { "image", "sound"?, "text": { "x", "y", "color", "size",
   "bold" } }` i opcja „Pokazuj ekran powitalny”. Wzór działania – AQQ-RS `app/src/theme_options.rs`
-  (`SplashView`, `open_splash`, `splash_get`, `splash_close`; tam czytany z pliku INI kompozycji).
+  (`SplashView`, `open_splash`, `splash_get`, `splash_close`; tam czytany z pliku INI kompozycji). Wdrożone
+  2026-12-08: format JSON w `skin.splash` zamiast INI, bez dźwięku; okno bez ramki, na wierzchu, bez paska
+  zadań, ukryte, dopóki obrazek się nie wczyta (rozmiar okna = obrazek, najwyżej 800×600 z zachowaniem
+  proporcji, napis skalowany razem z nim); nie pokazuje się przy wyglądzie systemowym ani na telefonie.
 - **Ramki obrazkowe** (dymki, przyciski, poświata): bez osobnego formatu – arkusz skórki ma `border-image`;
   przykład w skórce wzorcowej. Sposób zapisu poświaty dzielonej na 9 części – AQQ-RS `crates/aqq-theme/src/
   skin.rs` (`::before` z `border-image … fill`, `opacity` przy wskazaniu).

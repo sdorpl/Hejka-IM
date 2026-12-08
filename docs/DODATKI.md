@@ -124,6 +124,19 @@ Do tego część zależna od rodzaju (niżej). Plik w UTF-8, do 256 KiB.
   czy włączyć go też (emotikony – na początek listy zestawów, dźwięki – jako zestaw). Zestawów, których nie ma,
   program nie pobiera i o nie nie pyta. Zły identyfikator albo inne pole – odmowa instalacji. Przykład – skórka
   „Linie” poleca emotki „Kropki”.
+- **`splash`** – ekran powitalny przy starcie programu (jak ekran powitalny kompozycji AQQ), pokazywany, gdy
+  użytkownik włączy Ustawienia → Ogólne → „Pokazuj ekran powitalny” (domyślnie wyłączone; tylko komputer):
+
+  ```json
+  "splash": { "image": "powitanie/powitanie.png",
+              "text": { "x": 154, "y": 198, "color": "#4f5f70", "size": 9, "bold": false } }
+  ```
+
+  `image` – obrazek PNG, JPEG albo WebP z paczki (do 1 MiB); okno ma jego rozmiar (większy niż 800×600 –
+  pomniejszony). `text` (opcjonalne) – napis „Hejka IM <wersja>”: położenie w pikselach obrazka (`x`, `y`,
+  0–2000, domyślnie 12), kolor `#rgb` / `#rrggbb` (domyślnie czarny), rozmiar 8–24 pt (domyślnie 10), `bold`.
+  Ekran zamyka się po 2,2 s, kliknięciem albo klawiszem. Zły obrazek, ścieżka spoza paczki, wartość poza
+  zakresem albo inne pole – odmowa instalacji. Przykład – skórka „Linie”.
 - **`contract`** – wersja kontraktu skórek, według której skórka powstała (brak = 1; opis niżej).
 
 Skórka musi mieć zmienne, arkusz albo szablony. Wbudowana skórka „Standardowy” to wygląd domyślny.

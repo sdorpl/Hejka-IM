@@ -15,6 +15,7 @@ pub mod recolor;
 pub mod skin;
 pub mod skin_options;
 pub mod sounds;
+pub mod splash;
 pub mod template;
 pub mod zip;
 
