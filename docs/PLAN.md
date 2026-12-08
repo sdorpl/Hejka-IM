@@ -350,7 +350,8 @@ w `hejka-theme`, test, opis w `docs/DODATKI.md`, zrzut okna.
     powiadomienia `toast` (okno `popup`); skórka `linie` dostała kartę konta w dwóch liniach. ✅ Test okna po
     uszkodzeniu szablonu na dysku (zrzut 95: szablon wbudowany, skórka zostaje, komunikat w oknie listy –
     błędy skórki idą teraz w odpowiedzi `skin_style`, bo zdarzenie przy starcie okna przepadało).
-    ☐ Android – zrzut na emulatorze (kod wspólny; wymaga budowy APK – poza trybem pracy bez pakietów).
+    ✅ Android – emulator (2026-12-08, APK release 0.2.1, Android 16 x86_64): karta konta, lista, rozmowa
+    w dymkach i menu kontaktu z szablonów; zrzuty w `target/screenshots/android/`.
 - ✅ **Podgląd** w Ustawienia → Skórki: `skin.preview` (lista / rozmowa) z przełącznikiem. Wzór: AQQ-RS
   `app/src/settings.rs`, `app/ui/settings.js` (`th-preview`).
   - Stan (2026-12-07, prośba użytkownika „widok zrzutów ekranu kompozycji jak w AQQ”): ✅ `skin.preview`
@@ -486,7 +487,10 @@ w `hejka-theme`, test, opis w `docs/DODATKI.md`, zrzut okna.
     inna wartość – odmowa, test), `<html data-hk-main-style>` / `data-hk-compact-menu`, przycisk `#compact-btn`
     z ikoną stanu w pasku widoków, `#compact-menu` z zakładkami albo podmenu – te same listy co pasek menu
     (przenoszone na czas otwarcia), Alt / F10, Esc i systemowe Wstecz, przełączenie bez restartu; części
-    w kontrakcie. Zrzuty 92–94 (komputer). ☐ Test na emulatorze Androida, ☐ skórka wzorcowa wystylowana według
+    w kontrakcie. Zrzuty 92–94 (komputer). ✅ Test na emulatorze Androida (2026-12-08: bez paska menu,
+    menu kompaktowe z zakładkami i ikonami, „Normalny” ukryty w „Dostosuj wygląd”; tam na wąskim ekranie
+    przyciski OK / Anuluj / Zastosuj zasłaniały suwaki – kolumny w naturalnej wysokości, pasek przycisków
+    przyklejony do dołu z tłem), ☐ skórka wzorcowa wystylowana według
     belki Standard AQQ 3.0, ☐ zrzut wariantu `submenus` (skórka przykładowa).
   - **Hybrydowy** (po punkcie „Własna ramka okna”): pasek menu zostaje, a przycisk menu kompaktowego i przyciski
     widoków są też w pasku tytułu ramki; bez własnej ramki (wyłączona, Android) Hybrydowy działa jak Normalny.

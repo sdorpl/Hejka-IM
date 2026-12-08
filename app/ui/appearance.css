@@ -29,7 +29,11 @@ body.appearance-window { display: flex; flex-direction: column; gap: 8px; paddin
 #bar .button { min-width: 80px; }
 
 @media (max-width: 600px) {
-  #columns { flex-direction: column; }
+  /* Wąski ekran: kolumny jedna pod drugą w naturalnej wysokości (okno się przewija), przyciski
+     przyklejone do dołu z tłem – nie zasłaniają suwaków. */
+  #columns { flex: none; flex-direction: column; }
+  #bar { position: sticky; bottom: -10px; margin: 0 -10px -10px; padding: 8px 10px;
+    background: var(--hk-bg); border-top: 1px solid var(--hk-line); }
   #colors { padding-top: 0; }
   .sliders label { grid-template-columns: 1fr 40px; }
   .sliders input { grid-column: 1 / -1; grid-row: 2; }
