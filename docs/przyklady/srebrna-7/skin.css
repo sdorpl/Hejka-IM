@@ -193,6 +193,21 @@
   background: linear-gradient(90deg, #a6b7d4 0%, #dce4f2 100%);
   cursor: pointer;
 }
+.sk-grupa-vis {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  margin-left: 2px;
+  border: 1px solid #a6b7d4;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #ffffff 0%, #dce4f2 100%);
+  cursor: pointer;
+}
+.sk-grupa-vis:hover { border-color: var(--sk-group-fg); }
+.online-only .sk-grupa-vis {
+  border-color: #3b8a2e;
+  background: radial-gradient(circle at 40% 35%, #d4f7c2 0%, #5cc046 60%, #2f8a22 100%);
+}
 
 /* Kontakty */
 .contact.sk-kontakt {
@@ -559,6 +574,7 @@
   .group-head.sk-grupa { padding: 8px 6px; min-height: 44px; }
   .sk-grupa .group-name { font-size: 14px; }
   .sk-grupa .group-count { font-size: 12px; }
+  .sk-grupa-vis { width: 18px; height: 18px; }
   .contact.sk-kontakt { align-items: center; padding: 10px 12px; min-height: 54px; gap: 12px; border-radius: 8px; }
   .sk-kontakt .status-dot { margin-top: 0; width: 13px; height: 13px; }
   .sk-kontakt .contact-name { font-size: 15.5px; }

@@ -173,7 +173,8 @@ html[data-hk-active="false"] #titlebar { color: var(--hk-dim); }
 #list { padding: 0 4px 4px; background: transparent; }
 
 /* Nagłówek grupy: zaokrąglona „pigułka” z gradientem, −/+ w kwadracie, nazwa biała, licznik szary,
-   kółko po prawej. */
+   kółko po prawej – przełącznik „Pokaż/Ukryj kontakty rozłączone” (szare – wszystkie, zielone – tylko
+   dostępne). */
 .group { margin-bottom: 0; }
 .group-head {
   gap: 6px;
@@ -185,14 +186,16 @@ html[data-hk-active="false"] #titlebar { color: var(--hk-dim); }
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
 }
 .group-head:hover { border-color: #6a7290; }
-.group-head::after {
-  content: "";
-  flex: none;
+.group-vis {
   width: 9px;
   height: 9px;
   border: 1px solid #6a7290;
-  border-radius: 50%;
   background: radial-gradient(circle at 40% 35%, #4a5370 0%, #161a28 100%);
+}
+.group-vis:hover { border-color: #b8becf; }
+.online-only .group-vis {
+  border-color: #3f8f3a;
+  background: radial-gradient(circle at 40% 35%, #b6f29a 0%, #3fae2f 55%, #1d6418 100%);
 }
 .group-toggle {
   flex: none;
@@ -431,6 +434,7 @@ html[data-hk-active="false"] #titlebar { color: var(--hk-dim); }
   .group-head { padding: 10px 12px; min-height: 46px; border-radius: 8px; }
   .group-name { font-size: 14px; }
   .group-count { font-size: 12px; }
+  .group-vis { width: 18px; height: 18px; }
   .contact { align-items: center; padding: 10px 12px; min-height: 56px; gap: 12px; border-radius: 8px; }
   .contact .status-dot { margin-top: 0; width: 13px; height: 13px; }
   .contact-name { font-size: 15.5px; }

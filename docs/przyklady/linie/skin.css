@@ -46,6 +46,17 @@
   cursor: pointer;
 }
 .sk-linia .group-toggle:hover { color: var(--hk-accent); border-color: var(--hk-accent); }
+.sk-linia-vis {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--hk-dim);
+  border-radius: 50%;
+  cursor: pointer;
+}
+.sk-linia-vis:hover { border-color: var(--hk-accent); }
+.online-only .sk-linia-vis { border-color: #3fae2f; background: #3fae2f; }
+.mobile .sk-linia-vis { width: 16px; height: 16px; }
 
 /* Kontakt: tekst po lewej, ikona stanu po prawej */
 .contact.sk-kontakt {

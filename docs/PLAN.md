@@ -281,7 +281,9 @@ ustawienia: Proxy, Bezpieczeństwo, Skróty klawiaturowe.
   i 15, 0 – wyłączone), powrót przy aktywności; stan zmieniony ręcznie w międzyczasie zostaje. Aktywność – ruch
   myszy i klawisze w oknach programu (jak AQQ-RS; AQQ mierzył bezczynność w całym systemie – wymagałoby to
   kodu dla każdego systemu osobno).
-- ✅ Ukrywanie niedostępnych – od etapu 1 (Kontakty → Pokaż niedostępnych, Ustawienia → Ogólne).
+- ✅ Ukrywanie niedostępnych – od etapu 1 (Kontakty → Pokaż niedostępnych, Ustawienia → Ogólne); 2026-12-08 –
+  także osobno dla każdej grupy, jak w AQQ: kropka po prawej stronie nagłówka grupy („Pokaż/Ukryj kontakty
+  rozłączone”, wzór `CC_GROUPVIS`) i pozycja w menu grupy.
 - ✖ Autouzupełnianie emotek (`frmCompletion`), emotki tymczasowe z Gadu-Gadu, emotki w Centrum Powiadomień,
   przezroczystość okien, czcionki – poza zakresem pierwszego wydania; zabezpieczenie hasłem przy bezczynności –
   razem z hasłem profilu (nie planowane). Ekran powitalny i „Dostosuj wygląd” (kolorystyka) – etap 5b.

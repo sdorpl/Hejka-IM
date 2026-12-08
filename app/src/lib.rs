@@ -189,6 +189,7 @@ pub fn run() {
             net::auth_answer,
             net::group_add,
             net::group_collapse,
+            net::group_online_only,
             net::group_rename,
             net::group_remove,
             net::group_message,

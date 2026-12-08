@@ -554,6 +554,7 @@ pub fn roster_view(
         sort: &s.sort,
         group_order: &s.group_order,
         collapsed: &s.collapsed_groups,
+        online_groups: &s.online_groups,
         extra_groups: &s.extra_groups,
         filter: filter.as_deref(),
         vip: &s.marks.vip,
@@ -890,6 +891,7 @@ fn settings_lists_rename(state: &AppState, old: &str, new: Option<&str>) -> Resu
         .update_settings(SettingsPatch {
             group_order: Some(map(s.group_order)),
             collapsed_groups: Some(map(s.collapsed_groups)),
+            online_groups: Some(map(s.online_groups)),
             extra_groups: Some(map(s.extra_groups)),
             ..Default::default()
         })
@@ -933,6 +935,29 @@ pub fn group_collapse(
     }
     state.update_settings(SettingsPatch {
         collapsed_groups: Some(list),
+        ..Default::default()
+    })?;
+    let _ = app.emit("roster-changed", ());
+    Ok(())
+}
+
+/// Przełącznik w nagłówku grupy „Pokaż/Ukryj kontakty rozłączone” (wzór: `CC_EXECVIS`): `online_only` –
+/// w grupie tylko dostępne kontakty. Zapamiętany w ustawieniach (`online_groups`).
+#[tauri::command]
+pub fn group_online_only(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    name: String,
+    online_only: bool,
+) -> Result<(), String> {
+    let name = group_name(&name)?;
+    let mut list = state.settings().online_groups;
+    list.retain(|g| *g != name);
+    if online_only {
+        list.push(name);
+    }
+    state.update_settings(SettingsPatch {
+        online_groups: Some(list),
         ..Default::default()
     })?;
     let _ = app.emit("roster-changed", ());

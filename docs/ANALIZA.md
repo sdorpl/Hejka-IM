@@ -22,6 +22,15 @@ decyzje własne, okno po oknie. Stan funkcji – `docs/PLAN.md`.
   (↑/↓, Enter, Esc, Backspace przy jednym znaku, F2, Delete na końcu tekstu).
 - **Sortowanie** – klucze: stan i nazwa (sieć – gdy będzie druga sieć, etap 9); kolejność grup z „Dodaj” (z grup
   istniejących) i „Usuń”.
+- **Ukrywanie niedostępnych w grupie** (2026-12-08, wzór `CC_GROUPVIS`/`CC_EXECVIS`, opis w ANALIZIE AQQ-RS):
+  kropka po prawej stronie nagłówka grupy – szara: w grupie wszystkie kontakty, zielona: tylko dostępne, kontakty
+  „zawsze widoczne” i wyniki szukajki zostają, licznik `(dostępni/wszyscy)` bez zmian. Wybór zapamiętany
+  w ustawieniach (`online_groups`, jak zwinięte grupy; zmiana nazwy i usunięcie grupy go poprawiają). Szablon
+  skórki: akcja `toggle-offline`, klasy `.group-vis` (kropka) i `.online-only` (na nagłówku); kropkę mają
+  wszystkie przykładowe skórki (w Standard 0.3 kółko na końcu nagłówka otwierało menu grupy – teraz przełącza,
+  menu zostaje pod prawym przyciskiem). Ponad wzór: ta sama pozycja z zaznaczeniem
+  w menu grupy („Ukryj kontakty rozłączone”) – dla skórek, których szablon nie ma kropki – i zostaje ogólna opcja
+  „Pokaż niedostępnych” (AQQ jej nie miał; wyłączona ukrywa niedostępnych we wszystkich grupach).
 - **Duża lista** (2026-12-08, setki kontaktów): zmiana stanu kontaktu nie buduje od nowa wszystkich wierszy –
   wiersz z niezmienionymi danymi, zaznaczeniem i opcją opisów wraca na miejsce (zmiana skórki albo ustawień –
   lista od nowa); wiersze poza widokiem nie są układane ani rysowane (`content-visibility: auto`).

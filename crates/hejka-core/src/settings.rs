@@ -52,6 +52,9 @@ pub struct Settings {
     pub group_order: Vec<String>,
     /// Zwinięte grupy.
     pub collapsed_groups: Vec<String>,
+    /// Grupy, w których widać tylko dostępne kontakty – przełącznik w nagłówku grupy (wzór: `CC_GROUPVIS`,
+    /// „Pokaż/Ukryj kontakty rozłączone”); kontakty „zawsze widoczne” zostają.
+    pub online_groups: Vec<String>,
     /// Grupy dodane bez kontaktów (serwer XMPP pustych grup nie przechowuje).
     pub extra_groups: Vec<String>,
     pub chat: ChatSettings,
@@ -736,6 +739,7 @@ impl Default for Settings {
             sort: vec![SortKey::Status, SortKey::Name],
             group_order: Vec::new(),
             collapsed_groups: Vec::new(),
+            online_groups: Vec::new(),
             extra_groups: Vec::new(),
             chat: ChatSettings::default(),
             transfers: TransferSettings::default(),
@@ -877,6 +881,7 @@ impl Settings {
         for list in [
             &mut self.group_order,
             &mut self.collapsed_groups,
+            &mut self.online_groups,
             &mut self.extra_groups,
         ] {
             clean_group_list(list);
@@ -944,9 +949,14 @@ mod tests {
         assert_eq!(s.sort, [SortKey::Name, SortKey::Status]);
         assert_eq!(s.group_order, ["A", "B"]);
         let many: Vec<String> = (0..1000).map(|i| format!("g{i}")).collect();
-        s.collapsed_groups = many;
+        s.collapsed_groups = many.clone();
+        s.online_groups = many;
         s.sanitize();
         assert_eq!(s.collapsed_groups.len(), MAX_GROUP_LIST);
+        assert_eq!(s.online_groups.len(), MAX_GROUP_LIST);
+        s.online_groups = vec!["A".into(), "A".into(), " ".into(), "B\u{7}".into()];
+        s.sanitize();
+        assert_eq!(s.online_groups, ["A", "B"]);
     }
 
     #[test]

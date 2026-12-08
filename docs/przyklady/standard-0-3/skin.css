@@ -160,6 +160,10 @@
   cursor: pointer;
 }
 .sk-grupa-kolo:hover { border-color: var(--sk-sel-border); }
+.online-only .sk-grupa-kolo {
+  border-color: #2f6e27;
+  background: radial-gradient(circle at 40% 35%, #b6f29a 0%, #3fae2f 55%, #1d6418 100%);
+}
 
 /* Kontakty */
 .contact.sk-kontakt {

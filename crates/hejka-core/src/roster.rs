@@ -97,6 +97,8 @@ pub struct GroupView {
     pub online: usize,
     pub total: usize,
     pub collapsed: bool,
+    /// Tylko dostępne kontakty (przełącznik w nagłówku grupy); licznik się nie zmienia.
+    pub online_only: bool,
     pub contacts: Vec<ContactView>,
 }
 
@@ -108,6 +110,8 @@ pub struct ViewOptions<'a> {
     /// Grupy na szczycie listy, w tej kolejności.
     pub group_order: &'a [String],
     pub collapsed: &'a [String],
+    /// Grupy, w których widać tylko dostępne kontakty (i „zawsze widocznych”).
+    pub online_groups: &'a [String],
     /// Grupy bez kontaktów dodane przez użytkownika (serwer XMPP ich nie przechowuje).
     pub extra_groups: &'a [String],
     /// Tekst szukajki: pokazuje pasujących (także niedostępnych), ukrywa puste grupy.
@@ -323,6 +327,7 @@ impl RosterModel {
                 online: 0,
                 total: 0,
                 collapsed: opts.collapsed.iter().any(|c| c == name),
+                online_only: opts.online_groups.iter().any(|c| c == name),
                 contacts: Vec::new(),
             });
         };
@@ -350,7 +355,7 @@ impl RosterModel {
                 let visible = if filter.is_some() {
                     matches
                 } else {
-                    online || opts.show_offline || always
+                    online || always || (opts.show_offline && !group.online_only)
                 };
                 if visible {
                     group.contacts.push(ContactView {
@@ -555,6 +560,37 @@ mod tests {
         let v = r.view(&o);
         assert_eq!(v.len(), 1);
         assert_eq!(v[0].contacts[0].jid, "k@y");
+    }
+
+    #[test]
+    fn group_shows_only_available() {
+        let mut r = RosterModel::default();
+        r.replace(
+            A,
+            vec![
+                c("on@x", None, &["G", "H"]),
+                c("off@x", None, &["G", "H"]),
+                c("pin@x", None, &["G"]),
+            ],
+        );
+        r.set_presence(A, "on@x", "r", Availability::Away, "");
+        let online = ["G".to_string()];
+        let pinned = ["pin@x".to_string()];
+        let mut o = opts(&[SortKey::Name]);
+        o.online_groups = &online;
+        o.always_visible = &pinned;
+        let v = r.view(&o);
+        let jids = |g: &GroupView| g.contacts.iter().map(|c| c.jid.clone()).collect::<Vec<_>>();
+        // G – tylko dostępni i „zawsze widoczni”; licznik bez zmian. H – wszyscy.
+        assert!(v[0].online_only && !v[1].online_only);
+        assert_eq!(jids(&v[0]), ["on@x", "pin@x"]);
+        assert_eq!((v[0].online, v[0].total), (1, 3));
+        assert_eq!(jids(&v[1]), ["off@x", "on@x"]);
+        // Szukajka pokazuje każdego pasującego, także w grupie „tylko dostępni”.
+        o.filter = Some("off");
+        let v = r.view(&o);
+        assert_eq!(v.len(), 2);
+        assert_eq!(jids(&v[0]), ["off@x"]);
     }
 
     #[test]

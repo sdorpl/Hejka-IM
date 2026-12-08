@@ -1,7 +1,9 @@
-<!-- Nagłówek grupy listy kontaktów (wzór: Contacts/Group.htm). Program dokłada klasę group-head,
-     kliknięcie zwija grupę, prawy przycisk – menu grupy. -->
+<!-- Nagłówek grupy listy kontaktów (wzór: Contacts/Group.htm). Program dokłada klasę group-head (a w grupie
+     z samymi dostępnymi – online-only), kliknięcie zwija grupę, prawy przycisk – menu grupy, kropka po prawej
+     pokazuje albo ukrywa niedostępne kontakty grupy (wzór: CC_GROUPVIS). -->
 <div>
   <span class="group-toggle" aria-hidden="true">{{switch}}</span>
   <span class="group-name">{{name}}</span>
   <span class="group-count">{{count}}</span>
+  <span class="group-vis" data-hk-action="toggle-offline" title="Pokaż/Ukryj kontakty rozłączone"></span>
 </div>

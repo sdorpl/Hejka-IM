@@ -392,6 +392,17 @@ html.overlay-scrollbars #list::-webkit-scrollbar-thumb:hover { background: var(-
 }
 .group-name { flex: 1; }
 .group-count { font-weight: normal; color: var(--hk-accent-muted); }
+/* Kropka „Pokaż/Ukryj kontakty rozłączone”: szara – w grupie wszystkie kontakty, zielona – tylko dostępne. */
+.group-vis {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border: 1px solid var(--hk-card-border);
+  border-radius: 50%;
+  background: var(--hk-group-bot);
+  cursor: pointer;
+}
+.online-only .group-vis { border-color: #2f7d32; background: radial-gradient(circle at 40% 35%, #8ee07a 0%, #2e9b33 100%); }
 .group-empty { margin: 8px; color: var(--hk-dim); }
 .group { margin-bottom: 4px; }
 .group-head { cursor: default; }
@@ -537,6 +548,7 @@ dialog input:focus { outline: 1px solid var(--hk-accent-muted); }
 .mobile .menu-title { padding: 8px 12px; }
 .mobile .menu-items button, .mobile .popup button { padding-top: 10px; padding-bottom: 10px; }
 .mobile .contact { min-height: 40px; }
+.mobile .group-vis { width: 18px; height: 18px; }
 .mobile .desktop-only { display: none !important; }
 .mobile .key { display: none; }
 /* Telefon: podmenu pod pozycją nadrzędną (wcięte), nie obok – na wąskim ekranie wychodziło poza krawędź. */

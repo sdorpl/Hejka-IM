@@ -3,7 +3,7 @@
   "kind": "skin",
   "id": "linie",
   "name": "Linie",
-  "version": "1.0",
+  "version": "1.1",
   "author": "Hejka IM",
   "description": "Przykład skórki z szablonami HTML: jasne okna, menu i widoki w jednym pasku, szukajka nad listą, karta konta w dwóch liniach, grupy jako linie, zaznaczony kontakt z identyfikatorem, rozmowa w dymkach z zakładkami u góry i kolorami pseudonimów w pokojach.",
   "license": "MIT",

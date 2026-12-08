@@ -378,13 +378,14 @@ function groupHead(ref) {
   const head = fragment("group", {
     values: { name: g.name, online: g.online, total: g.total, count: `(${g.online}/${g.total})`,
       switch: g.collapsed ? "+" : "-" },
-    cls: "group-head",
+    cls: g.online_only ? "group-head online-only" : "group-head",
     on: {
       click: () => toggleGroup(ref.g),
       contextmenu: (ev) => { ev.preventDefault(); groupMenu(ref.g, ev.clientX, ev.clientY); },
     },
     actions: {
       "toggle-group": () => toggleGroup(ref.g),
+      "toggle-offline": () => toggleGroupOffline(ref.g),
       menu: (ev) => groupMenu(ref.g, ev.clientX, ev.clientY),
     },
   });
@@ -402,7 +403,7 @@ function renderRoster() {
     let gn = groupNodes.get(g.name);
     if (!gn || usedGroups.has(g.name)) gn = { section: h("section", { class: "group" }), ref: { g } };
     gn.ref.g = g;
-    const headSig = JSON.stringify([g.name, g.online, g.total, g.collapsed]);
+    const headSig = JSON.stringify([g.name, g.online, g.total, g.collapsed, g.online_only]);
     if (gn.sig !== headSig) {
       gn.head = groupHead(gn.ref);
       gn.sig = headSig;
@@ -494,6 +495,15 @@ function openChat(c) {
 async function toggleGroup(g) {
   try {
     await invoke("group_collapse", { name: g.name, collapsed: !g.collapsed });
+  } catch (e) {
+    err(e);
+  }
+}
+
+/** Kropka w nagłówku grupy: w grupie tylko dostępne kontakty albo wszystkie (wzór: CC_EXECVIS). */
+async function toggleGroupOffline(g) {
+  try {
+    await invoke("group_online_only", { name: g.name, onlineOnly: !g.online_only });
   } catch (e) {
     err(e);
   }
@@ -681,6 +691,7 @@ function groupMenu(g, x, y) {
     null,
     { label: "Zmień nazwę grupy…", icon: "edit", disabled: special || g.name === "Kontakty", action: () => renameGroup(g) },
     { label: "Sortowanie…", action: openSort },
+    { label: "Ukryj kontakty rozłączone", checked: g.online_only, action: () => toggleGroupOffline(g) },
     null,
     { label: "Dodaj grupę…", action: addGroup },
     null,

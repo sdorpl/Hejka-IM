@@ -72,6 +72,7 @@ pub struct SettingsPatch {
     pub sort: Option<Vec<SortKey>>,
     pub group_order: Option<Vec<String>>,
     pub collapsed_groups: Option<Vec<String>>,
+    pub online_groups: Option<Vec<String>>,
     pub extra_groups: Option<Vec<String>>,
     pub chat: Option<ChatSettings>,
     pub transfers: Option<hejka_core::settings::TransferSettings>,
@@ -173,6 +174,9 @@ impl AppState {
         }
         if let Some(v) = patch.collapsed_groups {
             next.collapsed_groups = v;
+        }
+        if let Some(v) = patch.online_groups {
+            next.online_groups = v;
         }
         if let Some(v) = patch.extra_groups {
             next.extra_groups = v;
@@ -672,11 +676,13 @@ mod tests {
         let patch = SettingsPatch {
             sort: Some(vec![SortKey::Name, SortKey::Name]),
             collapsed_groups: Some(vec!["A".into(), "A".into(), " ".into()]),
+            online_groups: Some(vec!["B".into(), "B".into(), "".into()]),
             ..Default::default()
         };
         let s = st.update_settings(patch).unwrap();
         assert_eq!(s.sort, [SortKey::Name]);
         assert_eq!(s.collapsed_groups, ["A"]);
+        assert_eq!(s.online_groups, ["B"]);
     }
 
     #[test]

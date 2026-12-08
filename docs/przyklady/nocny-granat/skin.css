@@ -1,4 +1,7 @@
 /* Przykładowy arkusz skórki: uzupełnia zmienne o własne reguły. Obrazki – tylko z katalogu
    skórki, np. background: url(tlo.png); adresy z sieci i @import są odrzucane. */
 .group-head { letter-spacing: 0.02em; }
+/* Kropka „Pokaż/Ukryj kontakty rozłączone” (szablon wbudowany): zielona, gdy w grupie tylko dostępni. */
+.group-vis { border-color: var(--hk-muted); background: transparent; }
+.online-only .group-vis { border-color: #3fae2f; background: #3fae2f; }
 .contact.selected { box-shadow: inset 3px 0 0 var(--hk-accent); }
