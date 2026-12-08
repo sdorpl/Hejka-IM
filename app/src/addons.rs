@@ -391,6 +391,101 @@ pub fn skin_options_set(
     Ok(())
 }
 
+/// Polecany zestaw skórki, który można włączyć.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SuggestedSet {
+    kind: Kind,
+    id: String,
+    name: String,
+}
+
+/// Polecane zestawy skórki zainstalowane, sprawne i jeszcze nie włączone (emotikony – nie pierwsze
+/// na liście, dźwięki – inny zestaw).
+fn suggested_sets(
+    suggests: &hejka_theme::skin::Suggests,
+    emoticons: &[AddonInfo],
+    sounds: &[AddonInfo],
+    settings: &hejka_core::settings::Settings,
+) -> Vec<SuggestedSet> {
+    let find = |list: &[AddonInfo], id: &Option<String>| {
+        id.as_ref()
+            .and_then(|id| list.iter().find(|a| a.id == *id && a.error.is_none()))
+            .map(|a| SuggestedSet {
+                kind: a.kind,
+                id: a.id.clone(),
+                name: a.name.clone(),
+            })
+    };
+    let mut out = Vec::new();
+    if let Some(e) = find(emoticons, &suggests.emoticons)
+        && settings.emoticons.sets.first() != Some(&e.id)
+    {
+        out.push(e);
+    }
+    if let Some(snd) = find(sounds, &suggests.sounds)
+        && settings.sounds.set != snd.id
+    {
+        out.push(snd);
+    }
+    out
+}
+
+/// Ustawienia po włączeniu zestawów: emotikony na początek listy, dźwięki jako zestaw.
+fn apply_sets(settings: &hejka_core::settings::Settings, sets: &[SuggestedSet]) -> SettingsPatch {
+    let mut patch = SettingsPatch::default();
+    for set in sets {
+        match set.kind {
+            Kind::Emoticons => {
+                let mut e = settings.emoticons.clone();
+                e.sets.retain(|x| *x != set.id);
+                e.sets.insert(0, set.id.clone());
+                patch.emoticons = Some(e);
+            }
+            Kind::Sounds => {
+                let mut snd = settings.sounds.clone();
+                snd.set = set.id.clone();
+                patch.sounds = Some(snd);
+            }
+            Kind::Skin | Kind::Plugin => {}
+        }
+    }
+    patch
+}
+
+fn skin_suggestions(app: &AppHandle, id: &str) -> Result<Vec<SuggestedSet>, String> {
+    if !is_valid_addon_id(id) {
+        return Err("Nieprawidłowy identyfikator skórki".into());
+    }
+    let lib = &app.state::<Addons>().lib;
+    let style = lib.skin(id).map_err(|e| format!("Skórka „{id}”: {e}"))?;
+    Ok(suggested_sets(
+        &style.suggests,
+        &lib.list(Kind::Emoticons),
+        &lib.list(Kind::Sounds),
+        &app.state::<AppState>().settings(),
+    ))
+}
+
+/// Polecane zestawy skórki `id` do pytania „Włączyć też…?” (instalator po włączeniu skórki).
+#[tauri::command]
+pub fn skin_suggests(app: AppHandle, id: String) -> Result<Vec<SuggestedSet>, String> {
+    skin_suggestions(&app, &id)
+}
+
+/// Włącza polecane zestawy skórki `id` (te, które są zainstalowane i jeszcze nie włączone).
+#[tauri::command]
+pub fn skin_suggests_apply(app: AppHandle, id: String) -> Result<(), String> {
+    let sets = skin_suggestions(&app, &id)?;
+    if sets.is_empty() {
+        return Ok(());
+    }
+    let state = app.state::<AppState>();
+    state.update_settings(apply_sets(&state.settings(), &sets))?;
+    let _ = app.emit("settings-changed", ());
+    changed(&app);
+    Ok(())
+}
+
 /// Wartości opcji skórki `id` po sprawdzeniu wstawione do zapisanych (brak wartości – wpis usunięty).
 fn merge_skin_options(
     saved: &SkinOptionValues,
@@ -770,6 +865,80 @@ mod tests {
         addons.cached_style(key(40), build);
         assert_eq!(calls.get(), 3);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn suggested_sets_only_installed_working_and_not_active() {
+        let info = |kind, id: &str, error: Option<&str>| AddonInfo {
+            kind,
+            id: id.into(),
+            name: format!("Zestaw {id}"),
+            version: String::new(),
+            author: String::new(),
+            description: String::new(),
+            license: String::new(),
+            builtin: false,
+            permissions: Vec::new(),
+            warnings: Vec::new(),
+            error: error.map(Into::into),
+            previews: Vec::new(),
+            suggests: Default::default(),
+        };
+        let emoticons = [
+            info(Kind::Emoticons, "standard", None),
+            info(Kind::Emoticons, "kropki", None),
+            info(Kind::Emoticons, "zepsute", Some("uszkodzony")),
+        ];
+        let sounds = [info(Kind::Sounds, "dzwonki", None)];
+        let settings = hejka_core::settings::Settings::default();
+        let s = |e: Option<&str>, snd: Option<&str>| hejka_theme::skin::Suggests {
+            emoticons: e.map(Into::into),
+            sounds: snd.map(Into::into),
+        };
+
+        let sets = suggested_sets(
+            &s(Some("kropki"), Some("dzwonki")),
+            &emoticons,
+            &sounds,
+            &settings,
+        );
+        assert_eq!(
+            sets.iter()
+                .map(|x| (x.kind, x.id.as_str()))
+                .collect::<Vec<_>>(),
+            [(Kind::Emoticons, "kropki"), (Kind::Sounds, "dzwonki")]
+        );
+        // Niezainstalowany albo uszkodzony – nie ma pytania.
+        assert!(
+            suggested_sets(
+                &s(Some("brak"), Some("zepsute")),
+                &emoticons,
+                &sounds,
+                &settings
+            )
+            .is_empty()
+        );
+        assert!(
+            suggested_sets(&s(Some("zepsute"), None), &emoticons, &sounds, &settings).is_empty()
+        );
+
+        // Po włączeniu: emotki na początku listy (bez powtórzeń), dźwięki – zestaw; potem nic do pytania.
+        let mut after = settings.clone();
+        after.emoticons.sets = vec!["standard".into(), "kropki".into()];
+        let patch = apply_sets(&after, &sets);
+        after.emoticons = patch.emoticons.unwrap();
+        after.sounds = patch.sounds.unwrap();
+        assert_eq!(after.emoticons.sets, ["kropki", "standard"]);
+        assert_eq!(after.sounds.set, "dzwonki");
+        assert!(
+            suggested_sets(
+                &s(Some("kropki"), Some("dzwonki")),
+                &emoticons,
+                &sounds,
+                &after
+            )
+            .is_empty()
+        );
     }
 
     #[test]

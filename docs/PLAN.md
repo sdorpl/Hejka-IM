@@ -598,7 +598,9 @@ w `hejka-theme`, test, opis w `docs/DODATKI.md`, zrzut okna.
     w `Event::RoomError`, nie tekst) otworzyć okno „Dołącz do pokoju” z pokojem i pseudonimem, kursor w polu
     hasła – w AQQ hasło wpisuje się w oknie dołączania (`TfrmChatJoin`: „Wpisz hasło, jeżeli jest wymagane”);
     tekst serwera tylko w podpowiedzi. Test: serwer testowy (`testserver/muc.rs` zwraca już `NotAuthorized`).
-- ☐ **Polecane zestawy**: `skin.suggests` (emotki, dźwięki) – pytanie przy włączeniu skórki.
+- ✅ **Polecane zestawy**: `skin.suggests` (emotki, dźwięki) – pytanie przy włączeniu skórki (strona Skórki –
+  w szkicu ustawień; instalator – komendy `skin_suggests` / `skin_suggests_apply`, rdzeń sprawdza, że zestaw jest
+  zainstalowany, sprawny i nie włączony; test). Przykład – „Linie” poleca „Kropki”; zrzut 85a.
 - ☐ **Ekran powitalny** (opcjonalnie): `skin.splash` i opcja „Pokazuj ekran powitalny”. Wzór: AQQ-RS
   `app/src/theme_options.rs` (`SplashView`, `open_splash`).
 - ✖ Skrypty w skórkach (szablony HTML – tak, od 2026-12-07, punkt wyżej), ramki z obrazów AlphaSkins (ramkę

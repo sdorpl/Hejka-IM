@@ -176,7 +176,14 @@ function renderAddons() {
     description: "barwy, czcionka i kontrolki systemu, jasny lub ciemny motyw według systemu" }));
   $("#skin-list").replaceChildren(systemItem, ...addons.skin.map((a) => h("li", {
     class: [!system && a.id === d.skin ? "picked" : "", a.error ? "broken" : ""].join(" ").trim() || null,
-    onclick: () => { if (!a.error) { d.skin = a.id; d.appearance.system = false; renderAddons(); } },
+    onclick: () => {
+      if (a.error) return;
+      const changed = d.skin !== a.id || d.appearance.system;
+      d.skin = a.id;
+      d.appearance.system = false;
+      renderAddons();
+      if (changed) offerSuggested(a);
+    },
   }, h("input", { type: "radio", name: "skin", checked: !system && a.id === d.skin, disabled: !!a.error, tabindex: -1 }),
   addonLine(a))));
   renderFluent();
@@ -226,6 +233,25 @@ document.addEventListener("click", (ev) => {
   [sets[i], sets[j]] = [sets[j], sets[i]];
   renderAddons();
 });
+
+/** Polecane zestawy skórki (`skin.suggests`): zainstalowane i jeszcze nie wybrane – pytanie, czy
+ * włączyć je razem ze skórką (zmiana w szkicu, zapis z OK / Zastosuj). */
+async function offerSuggested(skin) {
+  const d = view.draft;
+  const want = skin.suggests || {};
+  const pick = (list, id) => id && list.find((x) => x.id === id && !x.error);
+  const emot = pick(addons.emoticons, want.emoticons);
+  const snd = pick(addons.sounds, want.sounds);
+  const sets = [
+    emot && d.emoticons.sets[0] !== emot.id ? `emotikony „${emot.name}”` : null,
+    snd && d.sounds.set !== snd.id ? `dźwięki „${snd.name}”` : null,
+  ].filter(Boolean);
+  if (!sets.length) return;
+  if (!await confirm("Polecane zestawy", `Skórka „${skin.name}” poleca ${sets.join(" i ")}. Czy włączyć je też?`)) return;
+  if (emot) d.emoticons.sets = [emot.id, ...d.emoticons.sets.filter((x) => x !== emot.id)];
+  if (snd) d.sounds.set = snd.id;
+  renderAddons();
+}
 
 // Podgląd skórki: zrzut z paczki (`skin.preview`, rdzeń sprawdza plik i zwraca adres data:);
 // wzór – strona „Kompozycje” AQQ 3.0 z przełącznikiem rodzaju podglądu. Wygląd systemowy – bez podglądu.

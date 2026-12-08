@@ -118,6 +118,12 @@ Do tego część zależna od rodzaju (niżej). Plik w UTF-8, do 256 KiB.
   Wartości są zapamiętywane osobno dla każdej skórki (po aktualizacji skórki zostają; wartość, której nowa
   wersja nie zna, wraca do domyślnej). Powtórzony `id`, nieznany `type`, zły `default` albo pusta lista wyboru –
   odmowa instalacji. Przy wyglądzie systemowym opcje skórki nie działają. Przykład – skórka „Linie”.
+- **`suggests`** – polecane zestawy, które pasują do skórki: `{ "emoticons": "<id>", "sounds": "<id>" }`
+  (identyfikatory dodatków, oba pola opcjonalne). Gdy użytkownik włącza skórkę (Ustawienia → Skórki albo
+  instalator z „Używaj tej skórki”), a polecany zestaw jest zainstalowany i jeszcze nie używany, program pyta,
+  czy włączyć go też (emotikony – na początek listy zestawów, dźwięki – jako zestaw). Zestawów, których nie ma,
+  program nie pobiera i o nie nie pyta. Zły identyfikator albo inne pole – odmowa instalacji. Przykład – skórka
+  „Linie” poleca emotki „Kropki”.
 - **`contract`** – wersja kontraktu skórek, według której skórka powstała (brak = 1; opis niżej).
 
 Skórka musi mieć zmienne, arkusz albo szablony. Wbudowana skórka „Standardowy” to wygląd domyślny.

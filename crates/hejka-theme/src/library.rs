@@ -47,6 +47,9 @@ pub struct AddonInfo {
     /// Skórka: rodzaje zrzutów podglądu w paczce (`list`, `chat`).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub previews: Vec<String>,
+    /// Skórka: polecane zestawy emotikon i dźwięków (`skin.suggests`).
+    #[serde(skip_serializing_if = "skin::Suggests::is_empty")]
+    pub suggests: skin::Suggests,
 }
 
 impl AddonInfo {
@@ -64,6 +67,7 @@ impl AddonInfo {
             warnings: Vec::new(),
             error: None,
             previews: Vec::new(),
+            suggests: skin::Suggests::default(),
         }
     }
 
@@ -80,6 +84,7 @@ impl AddonInfo {
                 Ok(style) => {
                     info.warnings = skin_warnings(&style);
                     info.previews = style.previews.into_keys().collect();
+                    info.suggests = style.suggests;
                 }
                 Err(e) => info.error = Some(e.to_string()),
             }
@@ -111,6 +116,7 @@ impl AddonInfo {
             warnings: Vec::new(),
             error: None,
             previews: Vec::new(),
+            suggests: skin::Suggests::default(),
         }
     }
 }
@@ -306,6 +312,7 @@ impl Library {
                         warnings: Vec::new(),
                         error: Some(e.to_string()),
                         previews: Vec::new(),
+                        suggests: skin::Suggests::default(),
                     },
                 };
                 out.push(info);

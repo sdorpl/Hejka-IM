@@ -2,7 +2,7 @@
 // Dane z paczki – tylko textContent (Hejka.h).
 "use strict";
 
-const { invoke, listen, $, h, notice } = Hejka;
+const { invoke, listen, $, h, notice, confirm } = Hejka;
 const appWindow = window.__TAURI__.window.getCurrentWindow();
 
 const ACTIVATE = { skin: "Używaj tej skórki", emoticons: "Włącz ten zestaw emotikon", sounds: "Używaj tego zestawu dźwięków",
@@ -45,13 +45,29 @@ async function load() {
 $("#install").addEventListener("click", async () => {
   $("#install").disabled = true;
   try {
-    await invoke("addon_install", { activate: $("#activate").checked });
+    const activate = $("#activate").checked;
+    const info = await invoke("addon_install", { activate });
+    if (activate && info.kind === "skin") await offerSuggested(info);
     appWindow.close();
   } catch (e) {
     notice(e);
     load();
   }
 });
+/** Polecane zestawy włączonej skórki – pytanie; nieudane – komunikat, skórka zostaje. */
+async function offerSuggested(info) {
+  try {
+    const sets = await invoke("skin_suggests", { id: info.id });
+    if (!sets.length) return;
+    const names = sets.map((x) => (x.kind === "emoticons" ? `emotikony „${x.name}”` : `dźwięki „${x.name}”`));
+    if (await confirm("Polecane zestawy", `Skórka „${info.name}” poleca ${names.join(" i ")}. Czy włączyć je też?`)) {
+      await invoke("skin_suggests_apply", { id: info.id });
+    }
+  } catch (e) {
+    notice(e);
+  }
+}
+
 $("#cancel").addEventListener("click", () => { invoke("addon_cancel").catch(() => {}); appWindow.close(); });
 document.addEventListener("keydown", (ev) => {
   if (ev.key === "Escape") $("#cancel").click();

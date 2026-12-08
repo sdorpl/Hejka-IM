@@ -34,6 +34,36 @@ const MAX_VALUE: usize = 200;
 pub const MAX_IMAGE: usize = 1024 * 1024;
 pub const MAX_IMAGES_TOTAL: usize = 4 * 1024 * 1024;
 
+/// Polecane zestawy (`skin.suggests`): identyfikatory dodatków emotikon i dźwięków, które pasują do
+/// skórki. Program pyta o ich włączenie razem ze skórką, jeśli są zainstalowane (zamiast łączenia
+/// paczek – kompozycje wzoru miały emotki i dźwięki w środku).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Suggests {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub emoticons: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sounds: Option<String>,
+}
+
+impl Suggests {
+    pub fn is_empty(&self) -> bool {
+        self.emoticons.is_none() && self.sounds.is_none()
+    }
+
+    fn check(self) -> Result<Self, Error> {
+        for id in [&self.emoticons, &self.sounds].into_iter().flatten() {
+            if !crate::is_valid_id(id) {
+                return Err(Error::Package(format!(
+                    "polecany zestaw: zły identyfikator „{}”",
+                    crate::clean_text(id, 64, false)
+                )));
+            }
+        }
+        Ok(self)
+    }
+}
+
 /// Skórka gotowa dla okna.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct Style {
@@ -65,6 +95,9 @@ pub struct Style {
     /// Opcje skórki (`skin.options`) – pola zakładki „Aktywna skórka” w „Dostosuj wygląd”.
     #[serde(rename = "skin_options")]
     pub options: Vec<crate::skin_options::SkinOption>,
+    /// Polecane zestawy emotikon i dźwięków (`skin.suggests`) – do okien nie trafiają.
+    #[serde(skip)]
+    pub suggests: Suggests,
 }
 
 /// Układ menu kompaktowego (wzór: menu kompaktowe kompozycji AQQ 3.0 – z zakładkami „Program”,
@@ -136,6 +169,9 @@ struct Section {
     /// Opcje skórki (włącz / wyłącz albo wybór).
     #[serde(default)]
     options: Vec<crate::skin_options::RawOption>,
+    /// Polecane zestawy emotikon i dźwięków.
+    #[serde(default)]
+    suggests: Suggests,
 }
 
 /// Nazwa zmiennej: `--hk-` i małe litery, cyfry, `-` (do 48 znaków).
@@ -342,6 +378,7 @@ fn load_with(m: &Manifest, files: &dyn Files, strict: bool) -> Result<Style, Err
         ));
     }
     let options = crate::skin_options::parse(section.options)?;
+    let suggests = section.suggests.check()?;
     let outside_contract = crate::contract::outside_contract(&css);
     Ok(Style {
         variables,
@@ -354,6 +391,7 @@ fn load_with(m: &Manifest, files: &dyn Files, strict: bool) -> Result<Style, Err
         previews,
         icons,
         options,
+        suggests,
     })
 }
 
@@ -506,6 +544,29 @@ mod tests {
         ] {
             let m = manifest(&format!(r#"{{"stylesheet":"{css}"}}"#));
             assert!(load(&m, &files()).is_err(), "{css}");
+        }
+    }
+
+    #[test]
+    fn suggests() {
+        let vars = r##""variables":{"--hk-bg":"#000"}"##;
+        let s = load(&manifest(&format!("{{{vars}}}")), &files()).unwrap();
+        assert!(s.suggests.is_empty());
+        let m = manifest(&format!(
+            r#"{{{vars},"suggests":{{"emoticons":"kropki","sounds":"dzwonki-2"}}}}"#
+        ));
+        let s = load(&m, &files()).unwrap();
+        assert_eq!(s.suggests.emoticons.as_deref(), Some("kropki"));
+        assert_eq!(s.suggests.sounds.as_deref(), Some("dzwonki-2"));
+        // Zły identyfikator, nieznany rodzaj, nie-napis – odmowa instalacji.
+        for bad in [
+            r#""suggests":{"emoticons":"../x"}"#,
+            r#""suggests":{"emoticons":"Duze"}"#,
+            r#""suggests":{"plugin":"x"}"#,
+            r#""suggests":{"sounds":1}"#,
+        ] {
+            let m = manifest(&format!("{{{vars},{bad}}}"));
+            assert!(load(&m, &files()).is_err(), "{bad}");
         }
     }
 

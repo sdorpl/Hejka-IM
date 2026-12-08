@@ -378,7 +378,9 @@ domyślne (ze zrzutu 27b).
   bez przezroczystości.
 - **Polecane zestawy**: `skin.suggests: { "emoticons": "<id>", "sounds": "<id>" }`. Gdy zestawy są zainstalowane,
   włączenie skórki pyta, czy włączyć też je – zastępuje „cały motyw jednym kliknięciem” z kompozycji wzoru bez
-  łączenia paczek.
+  łączenia paczek. Wdrożone 2026-12-08: pytanie tylko o zestawy zainstalowane, sprawne i jeszcze nie używane (emotikony –
+  nie pierwsze na liście); „Tak” stawia emotikony na początku listy, dźwięki – jako zestaw. Na stronie Skórki
+  zmiana trafia do szkicu (zapis z OK / Zastosuj), w instalatorze – od razu po instalacji ze „Używaj tej skórki”.
 - **Ekran powitalny** (opcjonalnie): `skin.splash: { "image", "sound"?, "text": { "x", "y", "color", "size",
   "bold" } }` i opcja „Pokazuj ekran powitalny”. Wzór działania – AQQ-RS `app/src/theme_options.rs`
   (`SplashView`, `open_splash`, `splash_get`, `splash_close`; tam czytany z pliku INI kompozycji).

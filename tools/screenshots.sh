@@ -807,11 +807,17 @@ echo "Skórka z szablonami HTML (docs/przyklady/linie): szkielety okien, grupy j
 python3 -I "$root/tools/pack-addon.py" "$root/docs/przyklady/linie" "$out/linie.hjk" >/dev/null
 kill "$pid"
 wait "$pid" 2>/dev/null || true
+# Polecany zestaw skórki (skin.suggests – „Kropki”): zainstalowany, ale nie pierwszy – instalator pyta.
+python3 -I -c 'import json,sys; p=sys.argv[1]; s=json.load(open(p)); s.setdefault("emoticons",{})["sets"]=["standard"]; json.dump(s,open(p,"w"))' \
+    "$HEJKA_DATA_DIR/settings.json"
 start_app "$out/linie.hjk"
 wait_window "Instalator dodatków"
 shot 85-szablony-instalator
 click 160 230
 $X key Return
+sleep 2
+shot 85a-polecane-zestawy
+$X key Return                    # „Tak” – pole OK okna pytania ma fokus
 waited=0
 until [ -f "$HEJKA_DATA_DIR/addons/skins/linie/szablony/lista.html" ] \
     && grep -q '"skin": "linie"' "$HEJKA_DATA_DIR/settings.json"; do
@@ -820,6 +826,8 @@ until [ -f "$HEJKA_DATA_DIR/addons/skins/linie/szablony/lista.html" ] \
     sleep 1
 done
 grep -q '"skin": "linie"' "$HEJKA_DATA_DIR/settings.json" || fail "skórka z szablonami nie włączona"
+python3 -I -c 'import json,sys; s=json.load(open(sys.argv[1])); sys.exit(0 if s["emoticons"]["sets"][:1]==["emotki-kropki"] else 1)' \
+    "$HEJKA_DATA_DIR/settings.json" || fail "polecany zestaw emotikon nie włączony"
 wait_window "Hejka IM"
 sleep 2
 shot 86-szablony-lista

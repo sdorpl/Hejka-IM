@@ -237,6 +237,8 @@ pub fn run() {
             addons::open_addons,
             addons::skin_preview,
             addons::skin_options_set,
+            addons::skin_suggests,
+            addons::skin_suggests_apply,
             addons::open_appearance,
             plugins::plugin_host_start,
             plugins::plugin_report,
