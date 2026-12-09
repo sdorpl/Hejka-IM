@@ -1310,6 +1310,11 @@ Jeden kod z komputerami; różnice okien w `app/src/platform.rs`, opis budowy i 
   jeden APK release dla `arm64-v8a`, `armeabi-v7a`, `x86_64` i `x86`, ten sam klucz (`b04dbab1…36b04ea`),
   `versionCode` 5000. Nieuruchomione na telefonie ani na emulatorze; przezroczystości i cienia nie sprawdzono
   z kompozytorem okien.
+- ◐ Wydanie 0.5.1 (2026-12-09; etap 11 – „Wczytaj ostatnią rozmowę”, sortowanie trybu Kontakty w Centrum akcji):
+  AppImage, `.deb` i `.tar.gz` (Linux x86_64) z bramką jakości (377 testów ok) i zrzutami scenariusza
+  `powiadomienia`, archiwum `.zip` z `hejka-im.exe` (Windows x86_64, kompilacja skrośna) oraz jeden APK
+  release dla `arm64-v8a`, `armeabi-v7a`, `x86_64` i `x86`, ten sam klucz (`b04dbab1…36b04ea`), `versionCode` 5001.
+  Nieuruchomione na telefonie, emulatorze ani na Windows.
 - ✅ Dotknięcie powiadomienia o wiadomości otwiera rozmowę: identyfikator powiadomienia wraca z intencji
   (`ConnectionPlugin.kt`) kanałem do rdzenia, który zna rozmowę tylko dla własnych powiadomień (32 ostatnie).
 - ✅ Układ pozostałych okien na wąskim ekranie (sprawdzone na emulatorze: konfiguracja pokoju z powiązaniami,
