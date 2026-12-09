@@ -667,6 +667,14 @@ recent = {"accounts": {"1": [
      "fresh": True},
     {"jid": "ewa@hejka.test", "time": now - 90000, "outgoing": True, "preview": "Do jutra!"}]}}
 json.dump(recent, open(f"{d}/recent.json", "w"), ensure_ascii=False)
+events = {"items": [
+    {"id": 1, "account": 1, "kind": "auth", "jid": "nowy@hejka.test", "text": "Prośba o autoryzację – Nowy",
+     "time": now - 30},
+    {"id": 2, "account": 1, "kind": "file-done", "jid": "ola@hejka.test", "text": "Odebrano plik zdjecie.jpg",
+     "time": now - 7200, "read": True},
+    {"id": 3, "account": 1, "kind": "error", "jid": "", "text": "Odrzucono logowanie: złe hasło",
+     "time": now - 200000, "read": True}], "next_id": 3}
+json.dump(events, open(f"{d}/events.json", "w"), ensure_ascii=False)
 PY
 start_app
 sleep 3

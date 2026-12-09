@@ -462,14 +462,17 @@ wychodząca).
   osób albo „?”). Miejsca: `marks` (znaczki: hasło, „jesteś w pokoju”, stały / tymczasowy (span.rv-mark)). Akcje:
   `join` (kliknięcie dołącza do pokoju). Wymagane: `name`.
 - `event` – fragment `list`: wiersz widoku „Powiadomienia” (ponad wzór, etap 11): ostatnia rozmowa z kontaktem albo w
-  pokoju; program dokłada klasy event-row, event-<rodzaj> (chat, room, private), unread (nieprzeczytane albo nowe w
-  pokoju), out (ostatnia wiadomość nasza), room (pokój), picked (zaznaczony) i atrybuty data-account, data-jid;
-  kliknięcie i Enter otwierają rozmowę, prawy przycisk – menu. Znaczniki: `{{name}}` (nazwa kontaktu albo pokoju),
+  pokoju albo inne zdarzenie; program dokłada klasy event-row, event-<rodzaj> (rozmowy: chat, room, private;
+  zdarzenia: auth, auth-revoked, file-done, invite, online, error), event (inne zdarzenie), unread (nieprzeczytane
+  albo nowe w pokoju), out (ostatnia wiadomość nasza), room (pokój, zaproszenie), picked (zaznaczony) i atrybuty
+  data-account, data-jid, data-key; kliknięcie i Enter wykonują (otwierają rozmowę, okno dołączania, transfery…),
+  prawy przycisk – menu. Znaczniki: `{{name}}` (nazwa kontaktu albo pokoju (błąd połączenia – adres konta)),
   `{{when}}` (czas ostatniej wiadomości: dziś „gg:mm”, wczoraj „wczoraj”, starsze – data), `{{text}}` (początek
-  ostatniej wiadomości („Ja: …” dla wysłanej)), `{{kind}}` (rodzaj wiersza: chat, room, private), `{{unread}}` (liczba
-  nieprzeczytanych (pusta – brak)). Miejsca: `icon` (ikona: stan kontaktu (span.status-dot) albo pokój (span.ev-icon z
-  data-icon)), `account` (nazwa konta (span.ev-account) – tylko przy kilku kontach), `count` (licznik nieprzeczytanych
-  (span.unread-count) albo znak „nowe” pokoju (span.unread-count.fresh)). Akcje: `open` (otwiera rozmowę), `menu`
+  ostatniej wiadomości („Ja: …” dla wysłanej) albo opis zdarzenia), `{{kind}}` (rodzaj wiersza (jak w klasie
+  event-<rodzaj>)), `{{unread}}` (liczba nieprzeczytanych (pusta – brak)). Miejsca: `icon` (ikona: stan kontaktu
+  (span.status-dot), pokój albo rodzaj zdarzenia (span.ev-icon z data-icon)), `account` (nazwa konta (span.ev-account)
+  – tylko przy kilku kontach), `count` (licznik nieprzeczytanych (span.unread-count) albo znak „nowe” pokoju
+  (span.unread-count.fresh); zdarzenia – brak). Akcje: `open` (wykonuje (otwiera rozmowę albo zdarzenie)), `menu`
   (otwiera menu wiersza). Wymagane: `name`.
 - `chat-body` – szkielet okna `chat`: szkielet okna rozmów (wzór: Message/body.htm i układ okna rozmowy); każde
   miejsce obowiązkowe. Miejsca: `notices` (komunikaty (#notices)), `topic` (temat pokoju (#room-head)), `messages`

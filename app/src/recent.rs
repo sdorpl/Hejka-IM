@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use hejka_core::account::AccountId;
 use hejka_core::contact::Availability;
+use hejka_core::events::{self, EventKind, Events};
 use hejka_core::recent::{self, Recent, RecentKind};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -48,10 +49,26 @@ pub fn init(app: &AppHandle) {
             Recent::default()
         }
     };
+    let events = match Events::load(&state.data_path(events::FILE), &known, now()) {
+        Ok(l) => {
+            if let Some(aside) = &l.quarantined {
+                state.push_notice(format!(
+                    "Lista zdarzeń była uszkodzona (odłożono ją jako {}).",
+                    aside.display()
+                ));
+            }
+            l.value
+        }
+        Err(e) => {
+            state.push_notice(format!("Nie można wczytać listy zdarzeń: {e}"));
+            Events::default()
+        }
+    };
     {
         let net = app.state::<Net>();
         let mut m = net.model();
         m.recent = loaded;
+        m.events = events;
         m.recent_bodies = settings.chat.archive;
         m.recent_dirty = !settings.chat.remember_unread && existed;
     }
@@ -83,22 +100,30 @@ fn rebuild_from_archive(app: &AppHandle, accounts: &[AccountId]) {
     touch(app);
 }
 
-/// Zapis listy, gdy się zmieniła.
+/// Zapis list (ostatnie rozmowy, zdarzenia), gdy się zmieniły.
 pub fn save(app: &AppHandle) {
     let _guard = SAVING.lock().unwrap_or_else(|p| p.into_inner());
-    let snapshot = {
+    let (recent, events) = {
         let net = app.state::<Net>();
         let mut m = net.model();
-        if !m.recent_dirty {
-            return;
-        }
+        let recent = m.recent_dirty.then(|| m.recent.clone());
+        let events = m.events_dirty.then(|| m.events.clone());
         m.recent_dirty = false;
-        m.recent.clone()
+        m.events_dirty = false;
+        (recent, events)
     };
     let state = app.state::<AppState>();
-    if let Err(e) = snapshot.save(&state.data_path(recent::FILE)) {
+    if let Some(r) = recent
+        && let Err(e) = r.save(&state.data_path(recent::FILE))
+    {
         app.state::<Net>().model().recent_dirty = true;
         eprintln!("Hejka IM: nie zapisano listy ostatnich rozmów: {e}");
+    }
+    if let Some(ev) = events
+        && let Err(e) = ev.save(&state.data_path(events::FILE))
+    {
+        app.state::<Net>().model().events_dirty = true;
+        eprintln!("Hejka IM: nie zapisano listy zdarzeń: {e}");
     }
 }
 
@@ -110,7 +135,7 @@ pub fn touch(app: &AppHandle) {
         (
             m.recent_generation(),
             m.recent.total_unread(None),
-            m.recent.unread_conversations(),
+            m.recent.unread_conversations() + m.events.unread(),
         )
     };
     if EMITTED.swap(generation, Ordering::Relaxed) == generation {
@@ -204,7 +229,7 @@ pub fn unread_summary(net: State<'_, Net>) -> UnreadSummary {
     let m = net.model();
     UnreadSummary {
         messages: m.recent.total_unread(None),
-        events: m.recent.unread_conversations(),
+        events: m.recent.unread_conversations() + m.events.unread(),
     }
 }
 
@@ -246,8 +271,111 @@ pub fn recent_remove(app: AppHandle, account: u32, jid: String) -> Result<(), St
 /// „Usuń wszystko z widoku” – nieprzeczytane zostają.
 #[tauri::command]
 pub fn recent_clear(app: AppHandle) {
-    app.state::<Net>().model().clear_recent();
+    {
+        let net = app.state::<Net>();
+        let mut m = net.model();
+        m.clear_recent();
+        m.edit_events(|e| e.clear_read());
+    }
     touch(&app);
+}
+
+// ---------------------------------------------------------------- inne zdarzenia
+
+#[derive(Serialize)]
+pub struct EventView {
+    id: u64,
+    account: u32,
+    /// Nazwa konta (tylko przy wielu kontach).
+    account_name: Option<String>,
+    kind: EventKind,
+    jid: String,
+    /// Nazwa kontaktu albo pokoju; błąd konta – adres konta.
+    name: String,
+    text: String,
+    time: i64,
+    read: bool,
+}
+
+/// Inne zdarzenia widoku „Powiadomienia”, od najnowszego (hasło zaproszenia nie trafia do okna).
+#[tauri::command]
+pub fn events_list(state: State<'_, AppState>, net: State<'_, Net>) -> Vec<EventView> {
+    let accounts = state.accounts();
+    let many = accounts.len() > 1;
+    let m = net.model();
+    m.events
+        .items()
+        .iter()
+        .filter_map(|e| {
+            let acc = accounts.iter().find(|x| x.id == e.account)?;
+            let name = match e.kind {
+                EventKind::Error => acc.jid.clone(),
+                EventKind::Invite => e.jid.split('@').next().unwrap_or(&e.jid).to_owned(),
+                _ => m.roster.display_name(AccountId(e.account), &e.jid),
+            };
+            Some(EventView {
+                id: e.id,
+                account: e.account,
+                account_name: many.then(|| acc.jid.clone()),
+                kind: e.kind,
+                jid: e.jid.clone(),
+                name,
+                text: e.text.clone(),
+                time: e.time,
+                read: e.read,
+            })
+        })
+        .collect()
+}
+
+#[tauri::command]
+pub fn event_mark_read(app: AppHandle, id: u64) {
+    app.state::<Net>().model().edit_events(|e| e.mark_read(id));
+    touch(&app);
+}
+
+/// „Usuń z widoku”.
+#[tauri::command]
+pub fn event_remove(app: AppHandle, id: u64) {
+    app.state::<Net>().model().edit_events(|e| e.remove(id));
+    touch(&app);
+}
+
+/// Wykonuje zdarzenie (przeczytane): rozmowa, dołączanie do pokoju z zaproszenia, transfery,
+/// ustawienia kont. Prośba o autoryzację – pasek nad listą kontaktów (okno samo wraca do listy).
+#[tauri::command]
+pub async fn event_open(app: AppHandle, id: u64) -> Result<(), String> {
+    let entry = {
+        let net = app.state::<Net>();
+        let mut m = net.model();
+        let entry = m
+            .events
+            .get(id)
+            .cloned()
+            .ok_or("Nie ma takiego zdarzenia.")?;
+        m.edit_events(|e| e.mark_read(id));
+        entry
+    };
+    touch(&app);
+    match entry.kind {
+        EventKind::Auth => Ok(()),
+        EventKind::AuthRevoked | EventKind::Online => {
+            crate::net::chat_open(app, entry.account, entry.jid).await
+        }
+        EventKind::Invite => {
+            crate::rooms::open_room_join(
+                app,
+                Some(crate::rooms::JoinTarget::new(
+                    Some(entry.account),
+                    entry.jid,
+                    entry.password.unwrap_or_default(),
+                )),
+            )
+            .await
+        }
+        EventKind::FileDone => crate::files::open_transfers(app).await,
+        EventKind::Error => crate::net::open_settings(app, Some("accounts".to_owned())).await,
+    }
 }
 
 #[derive(Serialize)]

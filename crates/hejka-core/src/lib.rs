@@ -5,6 +5,7 @@ pub mod account;
 pub mod archive;
 pub mod contact;
 pub mod contacts_io;
+pub mod events;
 pub mod jid;
 pub mod media;
 pub mod recent;

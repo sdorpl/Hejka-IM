@@ -810,6 +810,21 @@ pub fn file_download(app: AppHandle, account: u32, jid: String, url: String) -> 
                 });
                 crate::addons::play(&app, "transfer_end");
                 changed(&app);
+                if let Some((peer, file)) = lock(&files.transfers)
+                    .iter()
+                    .find(|t| t.id == id)
+                    .map(|t| (t.jid.clone(), t.name.clone()))
+                {
+                    app.state::<Net>().model().add_event(
+                        AccountId(account),
+                        hejka_core::events::EventKind::FileDone,
+                        &peer,
+                        &format!("Odebrano plik {file}"),
+                        None,
+                        now(),
+                    );
+                    crate::recent::touch(&app);
+                }
             }
             Err(e) if cancel.is_cancelled() => {
                 files.update(id, |t| {

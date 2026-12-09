@@ -1,5 +1,6 @@
 // Widok „Powiadomienia” okna głównego (ponad AQQ – etap 11, część C; nazwa jak widok powiadomień AQQ):
-// ostatnie rozmowy (z kontaktami i w pokojach) z liczbą nieprzeczytanych, nieprzeczytane na górze.
+// ostatnie rozmowy (z kontaktami i w pokojach) z liczbą nieprzeczytanych i inne zdarzenia (autoryzacja,
+// zaproszenie, odebrany plik, „Daj mi znać”, błąd połączenia); nieprzeczytane na górze.
 // Widok zastępuje kartę konta i listę kontaktów, jak „Czaty”; „Kontakty” na pasku widoków albo Escape wraca.
 // Wiersze ze szablonu skórki `event`; dane z sieci – tylko textContent.
 "use strict";
@@ -11,12 +12,12 @@
   const CONTACT_PARTS = ["#me", "#auth-requests", "#list", "#seek"];
 
   const view = {
-    rows: [], // RecentView z recent_list
+    rows: [], // RecentView z recent_list (event: false) i EventView z events_list (event: true)
     unreadOnly: false,
     picked: null, // klucz "konto|jid"
     loading: 0,
   };
-  const key = (r) => `${r.account}|${r.jid}`;
+  const key = (r) => (r.event ? `e${r.id}` : `${r.account}|${r.jid}`);
   const shown = () => !$("#events-view").hidden;
 
   // ---------------------------------------------------------------- przełączanie widoku
@@ -54,19 +55,30 @@
 
   async function load() {
     const run = ++view.loading;
-    let rows;
+    let chats, events;
     try {
-      rows = await invoke("recent_list");
+      [chats, events] = await Promise.all([invoke("recent_list"), invoke("events_list")]);
     } catch (e) {
       notice(e);
       return;
     }
     if (run !== view.loading) return;
-    view.rows = Array.isArray(rows) ? rows : [];
+    const rows = [
+      ...(Array.isArray(chats) ? chats : []).map((r) => ({ ...r, event: false })),
+      ...(Array.isArray(events) ? events : []).map((r) => ({ ...r, event: true })),
+    ];
+    // Nieprzeczytane na górze, potem od najnowszego (rozmowy przychodzą już w tym porządku).
+    rows.sort((a, b) => Number(unread(b)) - Number(unread(a)) || b.time - a.time);
+    view.rows = rows;
     render();
   }
 
-  const unread = (r) => r.unread > 0 || r.fresh;
+  const unread = (r) => (r.event ? !r.read : r.unread > 0 || r.fresh);
+
+  /** Ikona rodzaju zdarzenia (nazwa z „Ikony” kontraktu). */
+  const EVENT_ICONS = {
+    auth: "contact-add", "auth-revoked": "block", "file-done": "save", invite: "rooms", error: "notice-error",
+  };
 
   function visible() {
     return view.unreadOnly ? view.rows.filter(unread) : view.rows;
@@ -86,6 +98,12 @@
   }
 
   function icon(r) {
+    if (r.event && r.kind === "online") {
+      return h("span", { class: "status-dot", "data-status": "available", "aria-hidden": "true" });
+    }
+    if (r.event) {
+      return h("span", { class: "ev-icon", "data-icon": EVENT_ICONS[r.kind] || "notice-info", "aria-hidden": "true" });
+    }
     if (r.kind === "room") return h("span", { class: "ev-icon", "data-icon": "rooms", "aria-hidden": "true" });
     return h("span", { class: "status-dot", "data-status": r.availability || "unavailable", "aria-hidden": "true" });
   }
@@ -100,24 +118,26 @@
       return;
     }
     box.replaceChildren(...list.map((r) => {
-      const text = r.preview ? (r.outgoing ? `Ja: ${r.preview}` : r.preview) : "";
-      const count = r.unread > 0
+      const text = r.event ? r.text : r.preview ? (r.outgoing ? `Ja: ${r.preview}` : r.preview) : "";
+      const count = r.event ? null : r.unread > 0
         ? h("span", { class: "unread-count", title: "Nieprzeczytane" }, r.unread > 999 ? "999+" : String(r.unread))
         : r.fresh ? h("span", { class: "unread-count fresh", title: "Nowe wiadomości" }, "•") : null;
       const cls = ["event-row", `event-${r.kind}`];
       if (unread(r)) cls.push("unread");
       if (r.outgoing) cls.push("out");
-      if (r.kind === "room") cls.push("room");
+      if (r.kind === "room" || r.kind === "invite") cls.push("room");
+      if (r.event) cls.push("event");
       if (view.picked === key(r)) cls.push("picked");
       const el = Hejka.fragment("event", {
-        values: { name: r.name, when: when(r.time), text, kind: r.kind, unread: r.unread ? String(r.unread) : "" },
+        values: { name: r.name, when: when(r.time), text, kind: r.kind,
+          unread: !r.event && r.unread ? String(r.unread) : "" },
         slots: {
           icon: icon(r),
           account: r.account_name ? h("span", { class: "ev-account" }, r.account_name) : null,
           count,
         },
         cls: cls.join(" "),
-        data: { account: String(r.account), jid: r.jid },
+        data: { account: String(r.account), jid: r.jid, key: key(r) },
         on: {
           click: () => { pick(r); open(r); },
           contextmenu: (ev) => { ev.preventDefault(); pick(r); menu(r, ev.clientX, ev.clientY); },
@@ -127,7 +147,7 @@
           menu: (ev) => { pick(r); const b = ev.currentTarget.getBoundingClientRect(); menu(r, b.left, b.bottom); },
         },
       });
-      if (!el.title) el.title = r.jid;
+      if (!el.title && r.jid) el.title = r.jid;
       return el;
     }));
     const cur = box.querySelector(".picked");
@@ -137,7 +157,7 @@
   function pick(r) {
     view.picked = key(r);
     box().querySelectorAll(".event-row").forEach((el) =>
-      el.classList.toggle("picked", `${el.dataset.account}|${el.dataset.jid}` === view.picked));
+      el.classList.toggle("picked", el.dataset.key === view.picked));
   }
   const box = () => $("#ev-list");
   const current = () => visible().find((r) => key(r) === view.picked);
@@ -146,19 +166,33 @@
 
   function open(r) {
     if (!r) return;
-    invoke("recent_open", { account: r.account, jid: r.jid, room: r.kind === "room" }).catch(notice);
+    if (!r.event) {
+      invoke("recent_open", { account: r.account, jid: r.jid, room: r.kind === "room" }).catch(notice);
+      return;
+    }
+    // Prośba o autoryzację – pasek nad listą kontaktów.
+    if (r.kind === "auth") hide();
+    invoke("event_open", { id: r.id }).catch(notice);
   }
 
-  const markRead = (r) => invoke("unread_mark_read", { account: r.account, jid: r.jid }).catch(notice);
-  const remove = (r) => invoke("recent_remove", { account: r.account, jid: r.jid }).catch(notice);
+  const markRead = (r) => (r.event
+    ? invoke("event_mark_read", { id: r.id })
+    : invoke("unread_mark_read", { account: r.account, jid: r.jid })).catch(notice);
+  const remove = (r) => (r.event
+    ? invoke("event_remove", { id: r.id })
+    : invoke("recent_remove", { account: r.account, jid: r.jid })).catch(notice);
+
+  /** Pokazuje zdarzeniom wizytówkę i historię tylko przy kontakcie. */
+  const isContact = (r) => !r.event ? r.kind !== "room" : ["auth", "auth-revoked", "online", "file-done"].includes(r.kind);
 
   function menu(r, x, y) {
     popup([
-      { label: "Otwórz", icon: r.kind === "room" ? "rooms" : "message", bold: true, action: () => open(r) },
+      { label: "Otwórz", icon: r.event ? undefined : r.kind === "room" ? "rooms" : "message", bold: true,
+        action: () => open(r) },
       { label: "Oznacz jako przeczytane", disabled: !unread(r), action: () => markRead(r) },
-      { label: "Historia", icon: "history", action: () =>
+      r.event && !isContact(r) ? undefined : { label: "Historia", icon: "history", action: () =>
         invoke("open_archive", { account: r.account, jid: r.jid }).catch(notice) },
-      r.kind === "room" ? undefined : { label: "Wizytówka", icon: "vcard", action: () =>
+      !isContact(r) ? undefined : { label: "Wizytówka", icon: "vcard", action: () =>
         invoke("open_vcard", { account: r.account, jid: r.jid }).catch(notice) },
       { label: "Usuń z widoku", icon: "delete", action: () => remove(r) },
       null,

@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use hejka_core::account::AccountId;
 use hejka_core::contact::{Availability, ChatState, Contact, Subscription};
+use hejka_core::events::{EventKind, Events};
 use hejka_core::recent::{Bump, Note, Recent, RecentKind};
 use hejka_core::room::{Form, Occupant};
 use hejka_core::roster::{NowPlaying, RosterModel};
@@ -302,6 +303,9 @@ pub struct Model {
     pub recent_bodies: bool,
     /// Ostatnio zamknięte zakładki, od najnowszej.
     pub closed_tabs: VecDeque<ClosedTab>,
+    /// Inne zdarzenia widoku „Powiadomienia” (etap 11); zapis – `recent.rs`, gdy `events_dirty`.
+    pub events: Events,
+    pub events_dirty: bool,
 }
 
 impl Model {
@@ -463,6 +467,43 @@ impl Model {
         self.recent_gen
     }
 
+    fn events_changed(&mut self, changed: bool) {
+        if changed {
+            self.events_dirty = true;
+            self.recent_gen += 1;
+        }
+    }
+
+    /// Nowe zdarzenie widoku „Powiadomienia” (zły adres – pominięte).
+    pub fn add_event(
+        &mut self,
+        account: AccountId,
+        kind: EventKind,
+        jid: &str,
+        text: &str,
+        password: Option<&str>,
+        now: i64,
+    ) {
+        let added = self
+            .events
+            .add(account, kind, jid, text, password, now)
+            .is_some();
+        self.events_changed(added);
+    }
+
+    /// Zdarzenie obsłużone gdzie indziej (autoryzacja z paska, połączone konto).
+    pub fn event_handled(&mut self, account: AccountId, kind: EventKind, jid: &str) {
+        let changed = self.events.mark_read_where(account, kind, jid);
+        self.events_changed(changed);
+    }
+
+    /// Zmiana listy zdarzeń z komendy okna (przeczytane, usunięte).
+    pub fn edit_events(&mut self, f: impl FnOnce(&mut Events) -> bool) -> bool {
+        let changed = f(&mut self.events);
+        self.events_changed(changed);
+        changed
+    }
+
     /// „Usuń z widoku” albo rozmowa usunięta z Historii.
     pub fn remove_recent(&mut self, account: AccountId, jid: &str) {
         let changed = self.recent.remove(account, jid);
@@ -508,6 +549,8 @@ impl Model {
         }
         let changed = self.recent.mark_all_read(account);
         self.recent_changed(changed);
+        let changed = self.events.mark_all_read(account);
+        self.events_changed(changed);
     }
 
     /// Limit próśb o uwagę: `true` i zapamiętany czas, gdy od poprzedniej w tę samą stronę
@@ -772,6 +815,8 @@ impl Model {
         self.closed_tabs.retain(|t| t.account != account.0);
         let changed = self.recent.remove_account(account);
         self.recent_changed(changed);
+        let changed = self.events.remove_account(account);
+        self.events_changed(changed);
     }
 
     /// Zakładka oglądana (aktywna w aktywnym oknie): rozmowa przeczytana.
@@ -952,9 +997,11 @@ impl Model {
                         reason: reason.clone(),
                     },
                 );
+                self.add_event(account, EventKind::Error, "", &reason, None, now);
                 ui.extend([Ui::AccountsChanged, Ui::Notice(reason)]);
             }
             Event::Online { jid } => {
+                self.event_handled(account, EventKind::Error, "");
                 self.conn.insert(account, ConnState::Online { jid });
                 ui.push(Ui::AccountsChanged);
             }
@@ -1204,6 +1251,13 @@ impl Model {
                     }
                     self.auth_requests
                         .push_back((account, from.clone(), nick.clone()));
+                    let who = nick.as_deref().unwrap_or("");
+                    let text = if who.is_empty() {
+                        "Prośba o autoryzację".to_owned()
+                    } else {
+                        format!("Prośba o autoryzację – {who}")
+                    };
+                    self.add_event(account, EventKind::Auth, &from, &text, None, now);
                     ui.push(Ui::AuthRequest {
                         account: account.0,
                         jid: from,
@@ -1223,6 +1277,14 @@ impl Model {
                 }
             }
             Event::AuthorizationRevoked { from } => {
+                self.add_event(
+                    account,
+                    EventKind::AuthRevoked,
+                    &from,
+                    "Odrzucono albo cofnięto autoryzację",
+                    None,
+                    now,
+                );
                 let name = self.roster.display_name(account, &from);
                 ui.push(Ui::Notice(format!(
                     "{name} odrzucił(a) albo cofnął(-ęła) autoryzację"
@@ -1465,13 +1527,29 @@ impl Model {
                 from,
                 reason,
                 password,
-            } => ui.push(Ui::RoomInvitation {
-                account: account.0,
-                room,
-                from,
-                reason,
-                password,
-            }),
+            } => {
+                let who = self.roster.display_name(account, &from);
+                let text = if reason.is_empty() {
+                    format!("Zaproszenie od {who}")
+                } else {
+                    format!("Zaproszenie od {who}: {reason}")
+                };
+                self.add_event(
+                    account,
+                    EventKind::Invite,
+                    &room,
+                    &text,
+                    password.as_deref(),
+                    now,
+                );
+                ui.push(Ui::RoomInvitation {
+                    account: account.0,
+                    room,
+                    from,
+                    reason,
+                    password,
+                })
+            }
             Event::Xml { incoming, xml } => ui.push(Ui::Xml {
                 account: account.0,
                 incoming,
@@ -1527,6 +1605,7 @@ impl Model {
     /// Usuwa odpowiedzianą prośbę o autoryzację; zwraca pseudonim z prośby (`None` – bez
     /// pseudonimu albo prośby nie było).
     pub fn take_auth_request(&mut self, account: AccountId, jid: &str) -> Option<String> {
+        self.event_handled(account, EventKind::Auth, jid);
         let i = self
             .auth_requests
             .iter()
@@ -2455,5 +2534,63 @@ mod tests {
         m.apply(A, incoming("ola@x", "a"), 1);
         m.forget_account(A);
         assert!(m.closed_tabs.is_empty() && m.recent.is_empty());
+    }
+
+    #[test]
+    fn events_for_auth_invites_and_login_errors() {
+        use hejka_core::events::EventKind;
+        let mut m = Model::default();
+        let ev = Event::AuthorizationRequest {
+            from: "ola@x".into(),
+            nick: Some("Olka".into()),
+        };
+        m.apply(A, ev.clone(), 10);
+        // Druga taka sama prośba – bez nowego zdarzenia.
+        m.apply(A, ev, 11);
+        assert_eq!(m.events.unread(), 1);
+        assert!(m.events.items()[0].text.contains("Olka"));
+        assert!(m.events_dirty);
+        // Odpowiedź z paska – zdarzenie przeczytane.
+        m.take_auth_request(A, "ola@x");
+        assert_eq!(m.events.unread(), 0);
+        m.apply(
+            A,
+            Event::RoomInvitation {
+                room: "kawa@conference.x".into(),
+                from: "ewa@x".into(),
+                reason: "chodź".into(),
+                password: Some("tajne".into()),
+            },
+            12,
+        );
+        let e = &m.events.items()[0];
+        assert_eq!(
+            (e.kind, e.jid.as_str()),
+            (EventKind::Invite, "kawa@conference.x")
+        );
+        assert_eq!(e.password.as_deref(), Some("tajne"));
+        assert!(e.text.contains("chodź"));
+        m.apply(
+            A,
+            Event::AuthFailed {
+                reason: "Złe hasło".into(),
+            },
+            13,
+        );
+        assert_eq!(m.events.items()[0].kind, EventKind::Error);
+        assert_eq!(m.events.unread(), 2);
+        // Konto połączone – błąd przeczytany; „wszystkie przeczytane” obejmuje zdarzenia.
+        m.apply(
+            A,
+            Event::Online {
+                jid: "jan@x/a".into(),
+            },
+            14,
+        );
+        assert_eq!(m.events.unread(), 1);
+        m.mark_all_read(None);
+        assert_eq!(m.events.unread(), 0);
+        m.forget_account(A);
+        assert!(m.events.items().is_empty());
     }
 }

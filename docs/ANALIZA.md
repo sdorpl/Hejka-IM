@@ -1053,6 +1053,15 @@ Androidzie) wraca.
 - Klik albo Enter otwiera rozmowę (pokój – ponowne wejście z zapamiętanym pseudonimem), ↑/↓/Home/End wybór,
   Delete – „Usuń z widoku” (archiwum zostaje). Menu: Otwórz, Oznacz jako przeczytane, Historia, Wizytówka (nie dla
   pokoju), Usuń z widoku | Oznacz wszystkie jako przeczytane, Usuń wszystko z widoku (nieprzeczytane zostają).
+- **Inne zdarzenia** (`events.json` w katalogu danych, `hejka-core::events`; do 200, starsze niż 30 dni
+  wypadają, zapis atomowy razem z listą rozmów): prośba o autoryzację (pasek nad listą zostaje; odpowiedź z paska
+  albo z menu kontaktu oznacza zdarzenie jako przeczytane, klik wraca do listy z paskiem), odrzucenie albo cofnięcie
+  autoryzacji (klik – rozmowa), odebrany plik (klik – transfery), zaproszenie do pokoju (klik – okno dołączania
+  z hasłem z zaproszenia; hasło nie trafia do okna listy), „Daj mi znać” (kontakt dostępny; klik – rozmowa), błąd
+  logowania konta (klik – Ustawienia → Konta; połączenie konta oznacza go jako przeczytany). To samo nieprzeczytane
+  zdarzenie się nie powtarza. Ikony: `contact-add`, `block`, `save`, `rooms`, kula stanu, `notice-error`.
+  Bez „pliku przychodzącego” – pliki przychodzą jako odnośniki w wiadomości (rozmowa w widoku); bez „wiadomości
+  od nieznajomego” – program nie ma jeszcze blokowania nieznajomych (wiadomość i tak jest rozmową w widoku).
 - Skórki: szablon wiersza `event`; w szkielecie okna głównego miejsce `events` jest nieobowiązkowe – skórka bez
   niego dostaje widok za widokiem „Czaty” (pierwsze miejsce nieobowiązkowe kontraktu, pole `optional`).
 

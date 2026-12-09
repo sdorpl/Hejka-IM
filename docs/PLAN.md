@@ -1143,8 +1143,8 @@ więc **ponad AQQ** – odstępstwo do opisania w `docs/ANALIZA.md`, z opcją wy
   bez czytania całych plików), zapis atomowy z opóźnieniem (kilka sekund, natychmiast przy zamknięciu programu).
   Brak albo uszkodzenie indeksu – odbudowa z końców plików archiwum w tle. Bez zapisu rozmów w archiwum indeks
   trzyma tylko JID i czas, bez treści. „Usuń” w Historii (całość rozmówcy) i usunięcie konta usuwają też wpis.
-- ◐ **Widok „Powiadomienia” – centrum powiadomień** (2026-12-09: rozmowy, przełącznik, menu, klawisze, licznik
-  na ikonie; brak – inne zdarzenia) (decyzja 2026-12-08) na pasku widoków okna głównego, obok
+- ✅ **Widok „Powiadomienia” – centrum powiadomień** (2026-12-09; inne zdarzenia bez „pliku przychodzącego”
+  i „wiadomości od nieznajomego” – zob. `docs/ANALIZA.md`) (decyzja 2026-12-08) na pasku widoków okna głównego, obok
   Kontaktów i Czatów. Nazwa jak widok powiadomień AQQ (`TfrmMain.lng` 0143); źródła Centrum Powiadomień z etapu
   10 (RSS/IMAP) trafią później do tego samego widoku. Ikona widoku ma **licznik nieodczytanych zdarzeń**.
   Rozmowa z nowymi wiadomościami liczy się jako jedno zdarzenie (liczba wiadomości stoi przy jej wierszu), więc

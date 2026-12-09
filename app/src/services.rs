@@ -1123,6 +1123,14 @@ pub fn online_popup(app: &AppHandle, account: u32, jid: &str) {
     let marked = state.settings().marks.notify_online.contains(&key);
     if marked {
         let _ = state.edit_settings(|s| s.marks.notify_online.retain(|j| *j != key));
+        app.state::<Net>().model().add_event(
+            AccountId(account),
+            hejka_core::events::EventKind::Online,
+            jid,
+            "Kontakt jest już dostępny („Daj mi znać”)",
+            None,
+            crate::net::now(),
+        );
         let _ = app.emit("roster-changed", ());
     } else {
         let quiet = lock(&app.state::<Services>().online_since)
