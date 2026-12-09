@@ -1,0 +1,618 @@
+/* Skórka „Różana” dla Hejka IM – na wzór kompozycji Sweet Dreams (AQQ 3.0, „dla niej”): róż i fiolet.
+   Powstała z arkusza i szablonów skórki „Srebrna 7” przez przebarwienie srebrzystych błękitów na róż, a granatu
+   na śliwkowy fiolet; kolory wzoru (#ffbce6, #ff67be, #c6569c, #622467, #8a0b53, #fff8fc) – z plików kompozycji,
+   tylko jako wzór, bez grafik AQQ. Części programu tylko z kontraktu skórek v1, klasy własne – z przedrostkiem sk-. */
+
+:root {
+  color-scheme: light;
+  --sk-win-top: #fef5fa;
+  --sk-win-mid: #fae1f0;
+  --sk-win-bot: #f6d2e7;
+  --sk-border: #e3b1ce;
+  --sk-border-strong: #d78fb9;
+  --sk-hover-top: #ffedf8;
+  --sk-hover-bot: #ffe0f2;
+  --sk-hover-border: #ffb4e0;
+  --sk-sel-top: #fedbef;
+  --sk-sel-bot: #ffbee4;
+  --sk-sel-border: #e26ab0;
+  --sk-group-fg: #a415a4;
+  --sk-nick-in: #cc0077;
+  --sk-nick-out: #8c248c;
+  --sk-system-fg: #930093;
+  --sk-line-soft: #f8e2ef;
+  scrollbar-color: #dfa9c9 #fbebf4;
+  scrollbar-width: thin;
+}
+
+.link { color: #cc0077; text-decoration: none; overflow-wrap: anywhere; }
+.link:hover { color: #cc0077; text-decoration: underline; }
+
+/* ---------------------------------------------------------------- góra okna głównego */
+
+.sk-okno {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: #ffffff;
+  color: var(--hk-fg);
+}
+
+.sk-gora {
+  flex: none;
+  background: linear-gradient(180deg, #fae6f2 0%, #f7d7ea 100%);
+  border-bottom: 1px solid var(--sk-border);
+}
+
+#menubar {
+  background: linear-gradient(180deg, var(--sk-win-top) 0%, var(--sk-win-mid) 52%, var(--sk-win-bot) 100%);
+  border-bottom: 1px solid var(--sk-border);
+}
+.menu-title {
+  font-size: 11.5px;
+  color: #4d1d4d;
+  border: 1px solid transparent;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+.menu-title:hover, .menu.open .menu-title {
+  color: #000000;
+  border-color: var(--sk-sel-border);
+  background: linear-gradient(180deg, var(--sk-hover-top) 0%, var(--sk-sel-bot) 100%);
+}
+.menu-items, .popup {
+  background: #fbf4f8;
+  border: 1px solid #c787ac;
+  border-radius: 3px;
+  box-shadow: 0 3px 10px rgba(83, 12, 83, 0.22);
+}
+.menu-items button, .popup button {
+  color: #3b113b;
+  border: 1px solid transparent;
+  border-radius: 2px;
+}
+.menu-items button:hover:not(:disabled), .popup button:hover:not(:disabled) {
+  color: #000000;
+  border-color: var(--sk-hover-border);
+  background: linear-gradient(180deg, var(--sk-hover-top) 0%, var(--sk-hover-bot) 100%);
+}
+
+/* Pasek widoków (Kontakty / Czaty) */
+.sk-gora #tabs {
+  height: 40px;
+  padding: 4px 6px;
+  gap: 4px;
+  background: linear-gradient(180deg, #fae6f2 0%, #f7d7ea 100%);
+  border-bottom: 1px solid #ebbdd8;
+}
+.sk-gora #tabs button {
+  width: 34px;
+  border-radius: 3px;
+  border: 1px solid #e1abca;
+  background: linear-gradient(180deg, #fef7fb 0%, #f9e0ef 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+.sk-gora #tabs button img { width: 22px; height: 22px; opacity: 0.9; }
+.sk-gora #tabs button:hover {
+  border-color: var(--sk-sel-border);
+  background: linear-gradient(180deg, var(--sk-hover-top) 0%, #ffd2ec 100%);
+}
+.sk-gora #tabs button.active {
+  border-color: var(--sk-sel-border);
+  background: linear-gradient(180deg, var(--sk-sel-top) 0%, var(--sk-sel-bot) 100%);
+  box-shadow: inset 0 1px 2px rgba(130, 0, 130, 0.14);
+}
+
+/* Karta „Ja” */
+#me.card {
+  gap: 8px;
+  margin: 5px 6px 6px;
+  padding: 5px 7px;
+  background: linear-gradient(180deg, #ffffff 0%, #fdf1f8 100%);
+  border: 1px solid var(--sk-border);
+  border-radius: 4px;
+  box-shadow: inset 0 1px 0 #ffffff, 0 1px 2px rgba(83, 12, 83, 0.06);
+}
+#me.card:hover { border-color: var(--sk-sel-border); }
+#me .avatar {
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--sk-border);
+  border-radius: 2px;
+  background:
+    radial-gradient(circle at 50% 36%, #cb8bb0 0 22%, transparent 23%),
+    radial-gradient(ellipse at 50% 100%, #cb8bb0 0 44%, transparent 45%),
+    #fae6f2;
+}
+.me-name { font-size: 12px; font-weight: 600; color: #4b635b; }
+.me-state { font-size: 10.5px; color: #a04f7e; }
+.me-account {
+  font-size: 10.5px;
+  color: #8b486f;
+  margin-top: 2px;
+  padding-top: 2px;
+  border-top: 1px solid #f9e3f0;
+}
+.me-resources { color: #cc0077; }
+.me-resources:hover { color: #a415a4; }
+
+/* ---------------------------------------------------------------- lista kontaktów */
+
+#list {
+  flex: 1;
+  min-height: 0;
+  padding: 3px 5px 6px;
+  background: linear-gradient(180deg, #fdeaf5 0px, #ffffff 28px);
+}
+
+.group { margin-bottom: 2px; }
+.group-head.sk-grupa {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+  margin: 4px 0 2px;
+  background: none;
+  border: 0;
+  border-radius: 2px;
+}
+.group-head.sk-grupa:hover { background: rgba(255, 224, 242, 0.45); }
+.sk-grupa .group-toggle {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  line-height: 11px;
+  text-align: center;
+  font-size: 10px;
+  font-weight: 700;
+  color: #994676;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.sk-grupa .group-name {
+  flex: none;
+  max-width: 72%;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--sk-group-fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sk-grupa .group-count {
+  flex: none;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--sk-group-fg);
+}
+.sk-grupa-linia {
+  flex: 1;
+  min-width: 12px;
+  height: 1px;
+  margin-left: 4px;
+  background: linear-gradient(90deg, #e199c3 0%, #f7d7ea 100%);
+  cursor: pointer;
+}
+.sk-grupa-vis {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  margin-left: 2px;
+  border: 1px solid #e199c3;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #ffffff 0%, #f7d7ea 100%);
+  cursor: pointer;
+}
+.sk-grupa-vis:hover { border-color: var(--sk-group-fg); }
+.online-only .sk-grupa-vis {
+  border-color: #3b8a2e;
+  background: radial-gradient(circle at 40% 35%, #d4f7c2 0%, #5cc046 60%, #2f8a22 100%);
+}
+
+/* Kontakty */
+.contact.sk-kontakt {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 3px 6px;
+  margin: 1px 0;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  transition: background-color 0.08s ease, border-color 0.08s ease;
+}
+.contact.sk-kontakt:hover {
+  background: linear-gradient(180deg, var(--sk-hover-top) 0%, var(--sk-hover-bot) 100%);
+  border-color: var(--sk-hover-border);
+}
+.contact.selected.sk-kontakt,
+.contact.sk-kontakt-wybrany {
+  background: linear-gradient(180deg, var(--sk-sel-top) 0%, var(--sk-sel-bot) 100%);
+  border-color: var(--sk-sel-border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72);
+}
+.sk-kontakt .status-dot { flex: none; margin-top: 3px; }
+.sk-kontakt .contact-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.sk-kontakt .contact-name { font-weight: 400; font-size: 12px; color: #000000; }
+.contact.selected .contact-name { font-weight: 600; }
+.contact.vip .contact-name { color: #ff803a; }
+.contact.vip:hover .contact-name { color: #e04e00; }
+.sk-kontakt .contact-status { font-size: 10.5px; color: #a04f7e; }
+.contact.selected .contact-status { color: #873d87; }
+.sk-jid {
+  font-size: 10px;
+  color: #303030;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sk-kontakt .avatar { display: none; }
+.contact.selected.sk-kontakt .avatar,
+.contact.sk-kontakt-wybrany .avatar {
+  display: block;
+  width: 34px;
+  height: 34px;
+  border: 1px solid #e18bbd;
+  border-radius: 2px;
+  background:
+    radial-gradient(circle at 50% 36%, #cb8bb0 0 22%, transparent 23%),
+    radial-gradient(ellipse at 50% 100%, #cb8bb0 0 44%, transparent 45%),
+    #fae6f2;
+}
+
+.tooltip {
+  background: linear-gradient(180deg, #ffffff 0%, #f9e0ef 100%);
+  border: 1px solid #945885;
+  border-radius: 3px;
+  color: #3b113b;
+  box-shadow: 0 2px 8px rgba(83, 12, 83, 0.20);
+}
+
+#seek {
+  background: #fdebf5;
+  border-top: 1px solid var(--sk-border);
+}
+#seek input {
+  background: #ffffff;
+  color: #3b113b;
+  border: 1px solid var(--sk-border);
+  border-radius: 2px;
+}
+#seek input:focus {
+  border-color: var(--sk-sel-border);
+  outline: none;
+}
+
+/* ---------------------------------------------------------------- dolny pasek okna głównego */
+
+#statusbar {
+  min-height: 28px;
+  padding: 3px 6px;
+  background: linear-gradient(180deg, var(--sk-win-top) 0%, var(--sk-win-mid) 52%, var(--sk-win-bot) 100%);
+  border-top: 1px solid var(--sk-border);
+}
+.account-state {
+  border: 1px solid transparent;
+  border-radius: 3px;
+  padding: 3px 5px;
+  color: #3b113b;
+}
+.account-state:hover {
+  background: linear-gradient(180deg, var(--sk-hover-top) 0%, var(--sk-hover-bot) 100%);
+  border-color: var(--sk-sel-border);
+}
+
+.button {
+  background: linear-gradient(180deg, #fef7fb 0%, #f9e0ef 100%);
+  border: 1px solid #d78fb9;
+  border-radius: 3px;
+  color: #3b113b;
+}
+.button:hover:not(:disabled) {
+  color: #000000;
+  border-color: #cc2185;
+  background: linear-gradient(180deg, var(--sk-hover-top) 0%, #ffcae9 100%);
+}
+
+/* ---------------------------------------------------------------- okno rozmów: układ wzoru */
+
+.sk-rozmowa {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: #ffffff;
+  color: #000000;
+}
+.sk-rozmowa #middle {
+  flex: 1;
+  min-height: 0;
+}
+
+#room-head {
+  background: linear-gradient(180deg, #fef5fa 0%, #fbe3f1 100%);
+  color: var(--sk-group-fg);
+  border-bottom: 1px solid var(--sk-border);
+}
+#occupants {
+  background: #fef5fa;
+  border-left: 1px solid var(--sk-border);
+}
+#occupants-head {
+  background: linear-gradient(180deg, #fef5fa 0%, #fae1f0 100%);
+  color: var(--sk-group-fg);
+  border-bottom: 1px solid var(--sk-border);
+}
+#occupant-list li { margin: 1px 2px; border-radius: 2px; color: #3b113b; }
+#occupant-list li:hover { background: var(--sk-hover-bot); }
+
+#messages {
+  padding: 0;
+  background: linear-gradient(180deg, #fdeaf5 0px, #ffffff 30px);
+}
+
+/* Wiadomości – awatar po lewej, obok nick z dwukropkiem, czas po prawej i treść */
+.msg.sk-wiadomosc {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+  padding: 7px 10px 8px;
+  border-bottom: 1px solid var(--sk-line-soft);
+  background: transparent;
+}
+.sk-wiad-awatar { flex: none; padding-top: 1px; }
+.sk-wiad-awatar .avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 2px;
+  border: 1px solid #ed50ac;
+  background:
+    radial-gradient(circle at 50% 36%, #cb8bb0 0 22%, transparent 23%),
+    radial-gradient(ellipse at 50% 100%, #cb8bb0 0 44%, transparent 45%),
+    #fae6f2;
+}
+.msg.out.sk-wiadomosc .sk-wiad-awatar .avatar { border-color: #d78fb9; }
+
+.sk-wiad-kolumna { flex: 1; min-width: 0; }
+.sk-wiad-kolumna .msg-head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-bottom: 2px;
+}
+.sk-wiad-kolumna .msg-who {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.msg.in .msg-who { color: var(--sk-nick-in); }
+.msg.out .msg-who { color: var(--sk-nick-out); }
+.sk-wiad-kolumna .msg-time {
+  flex: none;
+  font-size: 10.5px;
+  color: #8b486f;
+  white-space: nowrap;
+}
+.sk-wiad-kolumna .msg-body {
+  font-size: 12px;
+  line-height: 1.45;
+  color: #000000;
+}
+
+/* Kolejne wiadomości tej samej osoby */
+.msg.next.sk-kolejna {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 3px 10px 4px 54px;
+}
+.msg.next.sk-kolejna .msg-body {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  color: #000000;
+}
+.msg.next.sk-kolejna .msg-time {
+  flex: none;
+  font-size: 10.5px;
+  color: #8b486f;
+}
+
+/* Komunikaty programu i pokoju */
+.msg.system,
+.msg.system.sk-info {
+  margin: 0;
+  background: #fef2f9;
+  border-bottom: 1px solid #f7d7ea;
+  color: var(--sk-system-fg);
+  font-style: normal;
+}
+.msg.system.sk-info {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 10px;
+}
+.msg.system .msg-body { color: var(--sk-system-fg); font-weight: 600; }
+.msg.system .msg-body::before { content: none; }
+.msg.system .msg-time { flex: none; font-size: 10.5px; color: #8b486f; }
+
+/* Dół okna rozmowy: zakładki nad polem wpisywania + pole + pasek narzędzi */
+.sk-dol {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  height: 132px;
+  border-top: 2px solid #eec3dc;
+  background: #ffffff;
+}
+.sk-dol #tabs {
+  height: 26px;
+  padding: 3px 6px 0;
+  background: linear-gradient(180deg, #fae3f0 0%, #f3cfe4 100%);
+  border-bottom: 1px solid #dc9cc1;
+}
+.sk-dol .tab {
+  width: auto;
+  max-width: 170px;
+  padding: 0 8px;
+  border-radius: 3px 3px 0 0;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  margin-right: 2px;
+  background: rgba(255, 255, 255, 0.45);
+  color: #6b316b;
+  transition: background-color 0.1s ease, color 0.1s ease;
+}
+.sk-dol .tab:hover:not(.active) {
+  color: #000000;
+  background: rgba(255, 255, 255, 0.78);
+  border-color: #e3adcc;
+}
+.sk-dol .tab.active {
+  background: #ffffff;
+  border-color: #dc9cc1;
+  color: #000000;
+  font-weight: 600;
+  margin-bottom: -1px;
+  padding-bottom: 1px;
+}
+.sk-dol #tab-list { width: 24px; color: #873d87; }
+.sk-dol #tab-list:hover { color: #000000; }
+.sk-dol #input {
+  flex: 1;
+  min-height: 0;
+  padding: 6px 8px;
+  background: #ffffff;
+  color: #000000;
+}
+
+#toolbar {
+  height: 24px;
+  padding: 2px 6px;
+  background: linear-gradient(180deg, #fdf5fa 0%, #f9e0ef 52%, #f5d1e6 100%);
+  border-top: 1px solid #eac0d9;
+  border-bottom: 1px solid var(--sk-border);
+}
+#toolbar button {
+  color: #4d1d4d;
+  border-radius: 3px;
+  font-size: 11px;
+  transition: background-color 0.1s ease, border-color 0.1s ease;
+}
+#toolbar button:hover {
+  background: linear-gradient(180deg, var(--sk-hover-top) 0%, var(--sk-hover-bot) 100%);
+  border-color: var(--sk-sel-border);
+}
+#toolbar button:active {
+  background: var(--sk-sel-bot);
+  border-color: var(--sk-sel-border);
+}
+
+#chatbar {
+  height: 21px;
+  padding: 0 8px;
+  background: linear-gradient(180deg, #fdebf5 0%, #f5d6e8 100%);
+  border-top: 1px solid var(--sk-border);
+  color: #763976;
+  font-size: 11px;
+}
+#typing:empty { display: none; }
+
+.emots-tabs button.active, .emots-grid button:hover,
+#action-list li.picked {
+  background: linear-gradient(180deg, var(--sk-sel-top) 0%, var(--sk-sel-bot) 100%);
+  color: #000000;
+}
+
+/* Kolorowe paski i pseudonimy w pokojach (nick-1 … nick-24) */
+.sk-pokoj { box-shadow: inset 3px 0 0 var(--sk-nick-color, #cc0077); }
+.msg.sk-pokoj .msg-who { color: var(--sk-nick-color, #cc0077); }
+.nick-1 { --sk-nick-color: #c93b32; }
+.nick-2 { --sk-nick-color: #c96a1b; }
+.nick-3 { --sk-nick-color: #9e8f14; }
+.nick-4 { --sk-nick-color: #6b961b; }
+.nick-5 { --sk-nick-color: #248f48; }
+.nick-6 { --sk-nick-color: #1b8c74; }
+.nick-7 { --sk-nick-color: #b30068; }
+.nick-8 { --sk-nick-color: #df0283; }
+.nick-9 { --sk-nick-color: #d9278f; }
+.nick-10 { --sk-nick-color: #d92990; }
+.nick-11 { --sk-nick-color: #993db0; }
+.nick-12 { --sk-nick-color: #ba3680; }
+.nick-13 { --sk-nick-color: #bf345c; }
+.nick-14 { --sk-nick-color: #9c5a3e; }
+.nick-15 { --sk-nick-color: #826554; }
+.nick-16 { --sk-nick-color: #1f8a7f; }
+.nick-17 { --sk-nick-color: #508727; }
+.nick-18 { --sk-nick-color: #c27319; }
+.nick-19 { --sk-nick-color: #dc248f; }
+.nick-20 { --sk-nick-color: #d92b90; }
+.nick-21 { --sk-nick-color: #af11af; }
+.nick-22 { --sk-nick-color: #b53369; }
+.nick-23 { --sk-nick-color: #368a40; }
+.nick-24 { --sk-nick-color: #96743c; }
+
+/* ---------------------------------------------------------------- ekrany dotykowe (Android) */
+
+@media (pointer: coarse) {
+  .menu-title { font-size: 14px; padding: 8px 12px; }
+  .menu-items button, .popup button { padding: 10px 14px; }
+
+  #me.card { padding: 12px; border-radius: 10px; margin: 8px 10px 10px; gap: 10px; }
+  #me .avatar { width: 46px; height: 46px; border-radius: 6px; }
+  .me-name { font-size: 15.5px; }
+  .me-state { font-size: 12.5px; }
+  .me-account { font-size: 13px; white-space: normal; overflow-wrap: anywhere; padding-top: 4px; }
+
+  #list { padding: 4px 12px 10px; -webkit-overflow-scrolling: touch; }
+  .group-head.sk-grupa { padding: 8px 6px; min-height: 44px; }
+  .sk-grupa .group-name { font-size: 14px; }
+  .sk-grupa .group-count { font-size: 12px; }
+  .sk-grupa-vis { width: 18px; height: 18px; }
+  .contact.sk-kontakt { align-items: center; padding: 10px 12px; min-height: 54px; gap: 12px; border-radius: 8px; }
+  .sk-kontakt .status-dot { margin-top: 0; width: 13px; height: 13px; }
+  .sk-kontakt .contact-name { font-size: 15.5px; }
+  .sk-kontakt .contact-status { font-size: 12.5px; white-space: normal; }
+  .sk-jid { font-size: 12px; }
+
+  #statusbar { min-height: 54px; padding: 6px 12px; }
+  .account-state { padding: 10px 12px; border-radius: 8px; }
+
+  #messages { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; }
+  .msg.sk-wiadomosc {
+    max-width: 86%;
+    align-self: flex-start;
+    background: #ffffff;
+    border: 1px solid #eec3dc;
+    border-radius: 12px 12px 12px 4px;
+    padding: 8px 10px;
+  }
+  .msg.out.sk-wiadomosc {
+    align-self: flex-end;
+    background: #ffe3f3;
+    border-color: #ff94d2;
+    border-radius: 12px 12px 4px 12px;
+  }
+  .msg.next.sk-kolejna { padding: 7px 10px; }
+  .msg.system,
+  .msg.system.sk-info {
+    align-self: center;
+    max-width: 96%;
+    border-radius: 10px;
+  }
+  .sk-wiad-awatar { display: none; }
+  .sk-wiad-kolumna .msg-body { font-size: 15px; }
+  .sk-wiad-kolumna .msg-who { font-size: 13px; }
+  .sk-wiad-kolumna .msg-time { font-size: 11.5px; }
+
+  .sk-dol { height: 164px; }
+  .sk-dol #tabs { height: 36px; }
+  #toolbar button { padding: 0 12px; border-radius: 6px; }
+}

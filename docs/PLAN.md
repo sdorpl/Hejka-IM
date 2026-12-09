@@ -269,6 +269,15 @@ ustawienia: Proxy, Bezpieczeństwo, Skróty klawiaturowe.
   całą szerokość (przychodzące / wysłane / komunikaty), na ekranach dotykowych dymki i większe pola. Odstępstwo
   od AQQ-RS: pasek menu zostaje na Androidzie (jedyna droga do poleceń). Źródło – przykładowa paczka
   `docs/przyklady/standard-2-6-modern/` (wzór dla autorów; program wbudowuje jej pliki przy kompilacji).
+- ✅ **Wszystkie skórki w programie** (2026-12-08): przykładowe skórki z `docs/przyklady/` są wbudowane obok
+  „Standardowego” (`hejka-theme` `build.rs` → `bundled`, bez kopiowania do katalogu danych; sprawdzane przy
+  użyciu jak paczka, test – każda skórka przykładowa wbudowana, poprawna, z podglądami). Nie da się ich usunąć;
+  paczka o tym samym identyfikatorze zastępuje wbudowaną w tej samej albo nowszej wersji, starsza – odmowa
+  instalacji (kopia sprzed wbudowania zostaje na dysku, nieużywana). Nowe skórki na wzór kompozycji AQQ, których
+  brakowało – własny CSS i własne nazwy, bez grafik AQQ (jak „Srebrna 7”): **Neonowa** (wzór Black Magic AQQ 3.0:
+  czerń i neonowy błękit), **Różana** (wzór Sweet Dreams AQQ 3.0: róż i fiolet, na szablonach „Srebrnej 7”),
+  **Grafitowa** (wzór ProStandard AQQ 2.6: grafit i żółć). Kompozycje AQQ 3.0 mają teraz odpowiedniki wszystkie
+  (Standard – „Standardowy” i „Standard 0.3”, AQQ7 – „Srebrna 7”).
 - ✅ Emotikony: zestaw wbudowany ze znaków Unicode (bez grafik), zestawy z paczek (obrazki albo tekst), kilka
   zestawów naraz z priorytetem; w rozmowach i opisach kontaktów na liście (opcje), „Restrykcyjnie”, adresy bez
   zmian; zamiana tylko na węzły DOM. Okno wyboru – warstwa nad polem wpisywania (przycisk „Emotki”, zakładka na

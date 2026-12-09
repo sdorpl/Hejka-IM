@@ -157,6 +157,20 @@ decyzje własne, okno po oknie. Stan funkcji – `docs/PLAN.md`.
   Skórka wbudowana „Standardowy” to Standard „2.6-modern” (pliki paczki z `docs/przyklady/` wkompilowane
   w program, ta sama walidacja); arkusze okien (`app/ui/*.css`) są tylko podkładem, więc skórka z paczki
   zastępuje Standard, a nie nakłada się na niego.
+- Wbudowane są też wszystkie pozostałe skórki przykładowe (2026-12-08; `build.rs` w `hejka-theme` dołącza pliki
+  z `docs/przyklady/`, moduł `bundled`). Są tylko do odczytu – nie trafiają do katalogu danych, więc
+  aktualizacja programu aktualizuje je bez ruszania danych użytkownika. Zainstalowana paczka o tym samym
+  identyfikatorze wygrywa w tej samej albo nowszej wersji (ta sama – żeby autor mógł poprawiać skórkę bez
+  przebudowy programu, np. przy `tools/skin-previews.sh`); starsza jest pomijana, a jej instalacja – odrzucana
+  z komunikatem. Usunąć da się tylko taką kopię – wbudowana wraca, wybór skórki zostaje.
+- Skórki na wzór kompozycji AQQ bez odpowiednika (2026-12-08): Black Magic i Sweet Dreams z AQQ 3.0 oraz
+  ProStandard z AQQ 2.6 (`AQQ-RS/themes/aqq-2.6/`). Z kompozycji wzięte tylko kolory (pliki `Contacts/*.htm`,
+  `Message/*`, zrzuty `Preview/`): Black Magic – czerń `#0a0a0b`/`#111111`, błękit `#128ccb`/`#64caff`;
+  Sweet Dreams – róż `#ffbce6`/`#ff67be`/`#c6569c`, fiolet `#622467`/`#8a0b53`, tło `#fff8fc`; ProStandard –
+  grafit `#202020`/`#353535`, żółć `#ffd600`/`#d4a017`. Skórki „Neonowa” i „Grafitowa” to arkusz „Standard
+  2.6-modern” przebarwiony w HSL (granaty → czerń albo grafit; złoto → błękit w „Neonowej”), „Różana” –
+  arkusz i szablony „Srebrnej 7” (jasna kompozycja jak Sweet Dreams) z błękitami → róż, granatem → śliwka.
+  Kolory stanów i pseudonimów bez zmian. Bez grafik AQQ (tła z żarówką, serca, logo) – sam CSS.
 - Emotki: wyzwalacze ze wszystkich włączonych zestawów, przy powtórce wygrywa zestaw wyżej; dopasowanie od
   najdłuższego wyzwalacza wewnątrz słów, słowa wyglądające na adres (`http(s)://`, `www.`, `xmpp:`) bez zmian;
   „Restrykcyjnie” – emotka tylko między odstępami albo znakami interpunkcji. Okno wyboru (wzór 362×208) jest

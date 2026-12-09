@@ -317,7 +317,10 @@ pub fn addon_remove(app: AppHandle, kind: Kind, id: String) -> Result<(), String
     let s = state.settings();
     let mut patch = SettingsPatch::default();
     match kind {
-        Kind::Skin if s.skin == id => patch.skin = Some("standard".into()),
+        // Usunięta nowsza kopia skórki wbudowanej – zostaje wbudowana, wybór bez zmian.
+        Kind::Skin if s.skin == id && !app.state::<Addons>().lib.exists(Kind::Skin, &id) => {
+            patch.skin = Some("standard".into())
+        }
         Kind::Emoticons if s.emoticons.sets.contains(&id) => {
             let mut e = s.emoticons.clone();
             e.sets.retain(|x| *x != id);

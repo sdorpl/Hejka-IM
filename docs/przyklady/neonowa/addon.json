@@ -1,0 +1,35 @@
+{
+  "format": 1,
+  "kind": "skin",
+  "id": "neonowa",
+  "name": "Neonowa",
+  "version": "1.0",
+  "author": "Hejka IM (na wzór kompozycji Black Magic)",
+  "description": "Czarna kompozycja z neonowym błękitem (na wzór kompozycji Black Magic, „dla niego”): głęboka czerń tła i kart, błękitne nazwy grup, akcenty i zaznaczenie, białe nazwy kontaktów; na ekranach dotykowych – dymki i większe pola.",
+  "license": "MIT",
+  "skin": {
+    "variables": {
+      "--hk-bg": "#0d0e10",
+      "--hk-bg-deep": "#070709",
+      "--hk-menubar-top": "#141517",
+      "--hk-menubar-bot": "#0a0a0b",
+      "--hk-card": "#111214",
+      "--hk-card-border": "#282b2e",
+      "--hk-group-top": "#1c1f22",
+      "--hk-group-bot": "#141719",
+      "--hk-accent": "#64caff",
+      "--hk-accent-muted": "#128ccb",
+      "--hk-fg": "#ffffff",
+      "--hk-muted": "#a6cee1",
+      "--hk-dim": "#75a3b8",
+      "--hk-font": "12px/1.3 \"Segoe UI\", Tahoma, \"DejaVu Sans\", sans-serif"
+    },
+    "stylesheet": "skin.css",
+    "preview": {
+      "list": "podglad/lista.png",
+      "chat": "podglad/rozmowa.png"
+    },
+    "compact_menu": "tabs",
+    "frame": true
+  }
+}

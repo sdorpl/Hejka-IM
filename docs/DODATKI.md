@@ -16,7 +16,9 @@ Przykłady: `docs/przyklady/nocny-granat/` (skórka – same zmienne), `docs/prz
 (skórka z pełnym arkuszem: kompozycja Standard „2.6-modern” z AQQ-RS na klasach okien Hejki, od wersji 1.1
 zbliżona do kompozycji Standard AQQ 3.0, z wariantem dotykowym w `@media (pointer: coarse)`; to źródło wbudowanej skórki „Standardowy” – własną skórkę najwygodniej
 zacząć od kopii tego katalogu ze zmienionym identyfikatorem), `docs/przyklady/linie/` (skórka z szablonami HTML:
-szkielety okna głównego i rozmów, grupy jako linie, dymki, menu kompaktowe w wariancie `submenus`) i `docs/przyklady/emotki-kropki/` (emotikony). Paczkę
+szkielety okna głównego i rozmów, grupy jako linie, dymki, menu kompaktowe w wariancie `submenus`) i `docs/przyklady/emotki-kropki/` (emotikony).
+Wszystkie skórki z `docs/przyklady/` są wbudowane w program (także `srebrna-7`, `standard-0-3`, `neonowa`,
+`rozana`, `grafitowa`); paczka o tym samym identyfikatorze zastępuje wbudowaną w tej samej albo nowszej wersji. Paczkę
 z katalogu robi `python3 -I tools/pack-addon.py <katalog> <paczka.hjk>` (albo dowolny program do ZIP).
 
 ## Opis `addon.json`

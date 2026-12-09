@@ -6,6 +6,7 @@
 //! arkusze, obrazki i dźwięki przechodzą walidację z limitami, a do okien trafiają tylko
 //! dane już sprawdzone (obrazki i dźwięki jako adresy `data:`, bez dostępu do sieci).
 
+pub mod bundled;
 pub mod contract;
 pub mod emoticons;
 pub mod icons;

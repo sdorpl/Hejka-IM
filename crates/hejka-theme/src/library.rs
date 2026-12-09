@@ -18,7 +18,9 @@ use crate::plugin::{self, Permission, Plugin};
 use crate::skin::{self, Style};
 use crate::sounds;
 use crate::zip::{self, clean_path};
-use crate::{Error, Files, Kind, MANIFEST, MAX_MANIFEST_BYTES, MAX_PACKAGE_BYTES, Manifest};
+use crate::{
+    Error, Files, Kind, MANIFEST, MAX_MANIFEST_BYTES, MAX_PACKAGE_BYTES, Manifest, bundled,
+};
 
 /// Przedrostek katalogów roboczych instalacji (pomijane na liście, sprzątane przy starcie).
 const WORK_PREFIX: &str = ".work-";
@@ -312,6 +314,13 @@ impl Library {
                 if !crate::is_valid_id(&name) || (kind.has_builtin() && name == "standard") {
                     continue;
                 }
+                // Kopia skórki wbudowanej – na liście tylko w tej samej albo nowszej wersji (inaczej wbudowana).
+                if kind == Kind::Skin
+                    && bundled::contains(&name)
+                    && self.installed_override(&name).is_none()
+                {
+                    continue;
+                }
                 let info = match self.load_manifest(kind, &name) {
                     Ok((m, files)) => AddonInfo::checked(&m, &files),
                     Err(Error::NotFound) => continue,
@@ -336,6 +345,27 @@ impl Library {
                 out.push(info);
             }
         }
+        if kind == Kind::Skin {
+            for id in bundled::ids() {
+                if self.installed_override(id).is_some() {
+                    continue;
+                }
+                let mut info = match bundled::skin(id) {
+                    Some(Ok((m, files))) => AddonInfo::checked(&m, &files),
+                    Some(Err(e)) => {
+                        let mut info = AddonInfo::builtin(kind);
+                        info.id = id.to_owned();
+                        info.name = id.to_owned();
+                        info.description = String::new();
+                        info.error = Some(e.to_string());
+                        info
+                    }
+                    None => continue,
+                };
+                info.builtin = true;
+                out.push(info);
+            }
+        }
         out.sort_by_key(|a| a.name.to_lowercase());
         if kind.has_builtin() {
             let mut info = AddonInfo::builtin(kind);
@@ -351,7 +381,31 @@ impl Library {
 
     /// Czy dodatek jest zainstalowany (albo wbudowany).
     pub fn exists(&self, kind: Kind, id: &str) -> bool {
-        (kind.has_builtin() && id == "standard") || self.load_manifest(kind, id).is_ok()
+        (kind.has_builtin() && id == "standard")
+            || (kind == Kind::Skin && bundled::contains(id))
+            || self.load_manifest(kind, id).is_ok()
+    }
+
+    /// Zainstalowana kopia skórki wbudowanej `id` w tej samej albo nowszej wersji (wtedy jej używamy).
+    fn installed_override(&self, id: &str) -> Option<(Manifest, DirFiles)> {
+        let (m, files) = self.load_manifest(Kind::Skin, id).ok()?;
+        let builtin = bundled::version(id)?;
+        (!bundled::is_newer(&builtin, &m.version)).then_some((m, files))
+    }
+
+    /// Opis i pliki skórki do użycia: nowsza zainstalowana kopia, wbudowana albo zainstalowana.
+    fn skin_source(&self, id: &str) -> Result<(Manifest, Box<dyn Files>), Error> {
+        if bundled::contains(id) {
+            if let Some((m, files)) = self.installed_override(id) {
+                return Ok((m, Box::new(files)));
+            }
+            if let Some(found) = bundled::skin(id) {
+                let (m, files) = found?;
+                return Ok((m, Box::new(files)));
+            }
+        }
+        let (m, files) = self.load_manifest(Kind::Skin, id)?;
+        Ok((m, Box::new(files)))
     }
 
     /// Instaluje paczkę (zastępuje poprzednią wersję dodatku o tym samym identyfikatorze).
@@ -361,6 +415,15 @@ impl Library {
             return Err(Error::Package(
                 "identyfikator „standard” jest zarezerwowany dla dodatków wbudowanych".into(),
             ));
+        }
+        if m.kind == Kind::Skin
+            && let Some(builtin) = bundled::version(&m.id)
+            && bundled::is_newer(&builtin, &m.version)
+        {
+            return Err(Error::Package(format!(
+                "skórka „{}” jest wbudowana w program w nowszej wersji {builtin}",
+                m.name
+            )));
         }
         let kind_dir = self.kind_dir(m.kind);
         fs::create_dir_all(&kind_dir).map_err(|e| io(e, &kind_dir))?;
@@ -433,6 +496,9 @@ impl Library {
         }
         let dir = self.kind_dir(kind).join(id);
         if !fs::symlink_metadata(&dir).is_ok_and(|m| m.is_dir()) {
+            if kind == Kind::Skin && bundled::contains(id) {
+                return Err(Error::Package("skórki wbudowanej nie można usunąć".into()));
+            }
             return Err(Error::NotFound);
         }
         // Najpierw zmiana nazwy (atomowo znika z listy), potem usunięcie plików.
@@ -448,8 +514,8 @@ impl Library {
         if id == skin::BUILTIN {
             return skin::builtin();
         }
-        let (m, files) = self.load_manifest(Kind::Skin, id)?;
-        skin::load_installed(&m, &files)
+        let (m, files) = self.skin_source(id)?;
+        skin::load_installed(&m, files.as_ref())
     }
 
     /// Zrzut podglądu skórki (`kind` – `list` albo `chat`) jako adres `data:`; `None` – skórka
@@ -458,12 +524,12 @@ impl Library {
         if id == skin::BUILTIN {
             return skin::builtin_preview(kind);
         }
-        let (m, files) = self.load_manifest(Kind::Skin, id)?;
-        let style = skin::load_installed(&m, &files)?;
+        let (m, files) = self.skin_source(id)?;
+        let style = skin::load_installed(&m, files.as_ref())?;
         style
             .previews
             .get(kind)
-            .map(|path| skin::preview(&files, path))
+            .map(|path| skin::preview(files.as_ref(), path))
             .transpose()
     }
 
@@ -472,11 +538,11 @@ impl Library {
         if id == skin::BUILTIN {
             return Ok(None);
         }
-        let (m, files) = self.load_manifest(Kind::Skin, id)?;
-        let style = skin::load_installed(&m, &files)?;
+        let (m, files) = self.skin_source(id)?;
+        let style = skin::load_installed(&m, files.as_ref())?;
         style
             .splash
-            .map(|s| crate::splash::view(&s, &files))
+            .map(|s| crate::splash::view(&s, files.as_ref()))
             .transpose()
     }
 
@@ -557,21 +623,84 @@ mod tests {
         let lib = Library::new(temp("cycle"));
         let pkg = Package::read(&skin_zip(b"body{background:url(tlo.png)}")).unwrap();
         assert_eq!(pkg.info().name, "Granat");
+        let builtin = 1 + bundled::ids().count();
         lib.install(&pkg).unwrap();
         let list = lib.list(Kind::Skin);
-        assert_eq!(list.len(), 2);
-        assert!(list[0].builtin);
-        assert_eq!(list[1].id, "granat");
-        assert!(list[1].error.is_none());
+        assert_eq!(list.len(), builtin + 1);
+        assert!(list[0].builtin && list[0].id == "standard");
+        let granat = list.iter().find(|a| a.id == "granat").unwrap();
+        assert!(!granat.builtin && granat.error.is_none());
         let style = lib.skin("granat").unwrap();
         assert!(style.css.contains("data:image/png"));
         // Ponowna instalacja zastępuje poprzednią.
         lib.install(&pkg).unwrap();
-        assert_eq!(lib.list(Kind::Skin).len(), 2);
+        assert_eq!(lib.list(Kind::Skin).len(), builtin + 1);
         lib.remove(Kind::Skin, "granat").unwrap();
-        assert_eq!(lib.list(Kind::Skin).len(), 1);
+        assert_eq!(lib.list(Kind::Skin).len(), builtin);
         assert_eq!(lib.remove(Kind::Skin, "granat"), Err(Error::NotFound));
         assert!(lib.remove(Kind::Skin, "standard").is_err());
+        let _ = fs::remove_dir_all(lib.root());
+    }
+
+    fn copy_of_bundled(id: &str, version: &str, css: &[u8]) -> Package {
+        let manifest = format!(
+            r##"{{"format":1,"kind":"skin","id":"{id}","name":"Kopia","version":"{version}",
+            "skin":{{"variables":{{"--hk-bg":"#102030"}},"stylesheet":"skin.css"}}}}"##
+        );
+        Package::read(&zip::write(
+            &[("addon.json", manifest.as_bytes()), ("skin.css", css)],
+            false,
+        ))
+        .unwrap()
+    }
+
+    #[test]
+    fn bundled_skins_are_listed_and_replaced_only_by_same_or_newer() {
+        let lib = Library::new(temp("bundled"));
+        let id = "linie";
+        assert!(bundled::contains(id));
+        let version = bundled::version(id).unwrap();
+        let entry = |lib: &Library| {
+            lib.list(Kind::Skin)
+                .into_iter()
+                .find(|a| a.id == id)
+                .unwrap()
+        };
+        // Wbudowana: na liście, działa, nie da się jej usunąć.
+        let info = entry(&lib);
+        assert!(info.builtin && info.error.is_none() && info.version == version);
+        assert!(lib.exists(Kind::Skin, id));
+        assert!(lib.skin(id).unwrap().css.contains("sk-linia"));
+        assert!(lib.skin_preview(id, "list").unwrap().is_some());
+        assert!(lib.remove(Kind::Skin, id).is_err());
+        // Starsza kopia – odmowa instalacji.
+        assert!(
+            lib.install(&copy_of_bundled(id, "0.1", b".kopia{}"))
+                .is_err()
+        );
+        // Ta sama wersja – kopia zastępuje wbudowaną; usunięcie przywraca wbudowaną.
+        lib.install(&copy_of_bundled(id, &version, b".kopia{}"))
+            .unwrap();
+        let info = entry(&lib);
+        assert!(!info.builtin && info.name == "Kopia");
+        assert!(lib.skin(id).unwrap().css.contains(".kopia"));
+        assert_eq!(
+            lib.list(Kind::Skin).iter().filter(|a| a.id == id).count(),
+            1
+        );
+        lib.remove(Kind::Skin, id).unwrap();
+        assert!(entry(&lib).builtin && lib.exists(Kind::Skin, id));
+        assert!(lib.skin(id).unwrap().css.contains("sk-linia"));
+        // Starsza kopia na dysku (np. sprzed wbudowania) – pomijana.
+        let dir = lib.root().join(Kind::Skin.dir()).join(id);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(
+            dir.join(MANIFEST),
+            br##"{"format":1,"kind":"skin","id":"linie","name":"Stara","version":"0.1","skin":{"variables":{"--hk-bg":"#000000"}}}"##,
+        )
+        .unwrap();
+        assert!(entry(&lib).builtin);
+        assert!(lib.skin(id).unwrap().css.contains("sk-linia"));
         let _ = fs::remove_dir_all(lib.root());
     }
 
@@ -633,8 +762,14 @@ mod tests {
         fs::write(dir.join("addon.json"), b"{").unwrap();
         fs::create_dir_all(lib.root().join("skins/.work-x")).unwrap();
         let list = lib.list(Kind::Skin);
-        assert_eq!(list.len(), 2);
-        assert!(list[1].error.is_some());
+        assert_eq!(list.len(), 2 + bundled::ids().count());
+        assert!(
+            list.iter()
+                .find(|a| a.id == "zepsuta")
+                .unwrap()
+                .error
+                .is_some()
+        );
         assert!(lib.skin("zepsuta").is_err());
         assert!(lib.skin("../etc").is_err());
         lib.cleanup();
