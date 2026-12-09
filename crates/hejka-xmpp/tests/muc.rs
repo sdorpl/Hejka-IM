@@ -33,6 +33,7 @@ fn config(server: &TestServer, local: &str, password: &str) -> Config {
         },
         security: Security::PlainLocal,
         network: Default::default(),
+        roster: None,
     }
 }
 
@@ -359,4 +360,36 @@ async fn history_invitation_nick_change_and_leave() {
     })
     .await;
     assert!(matches!(ev, Event::Error(_)), "{ev:?}");
+}
+
+#[tokio::test]
+async fn forgotten_occupant_rejoins_after_self_ping() {
+    let server = server().await;
+    let mut cfg = config(&server, "jan", "tajne");
+    // Krótka cisza na łączu – sprawdzenie obecności w pokoju po 5 s ciszy w pokoju.
+    cfg.network.keepalive = Some(Duration::from_secs(1));
+    let (jan, mut jan_rx) = spawn(cfg).unwrap();
+    wait_for(&mut jan_rx, "Roster", |e| matches!(e, Event::Roster(_))).await;
+    join(&jan, "ogolny@muc.hejka.test", "Jan", None);
+    wait_for(&mut jan_rx, "wejście", |e| {
+        matches!(e, Event::RoomJoined { .. })
+    })
+    .await;
+    assert_eq!(server.occupants("ogolny"), 1);
+
+    // Usługa pokojów zapomina Jana bez słowa – ping do własnego adresu to wykrywa.
+    assert_eq!(server.forget_occupants("ogolny", "jan"), 1);
+    let ev = tokio::time::timeout(Duration::from_secs(15), async {
+        loop {
+            match jan_rx.recv().await {
+                Some(ev @ Event::RoomJoined { .. }) => return ev,
+                Some(_) => {}
+                None => panic!("kanał zamknięty"),
+            }
+        }
+    })
+    .await
+    .expect("brak ponownego wejścia do pokoju");
+    assert!(matches!(ev, Event::RoomJoined { nick, .. } if nick == "Jan"));
+    assert_eq!(server.occupants("ogolny"), 1);
 }

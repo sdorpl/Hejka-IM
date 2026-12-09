@@ -791,6 +791,149 @@ wykonawcę WASM w rdzeniu (`crates/hejka-wasm`, `wasmi`; decyzja w PLAN, „Otwa
   (`Ctrl+Shift+F1/L/F2/F12` z AQQ działały w całym systemie) wymagają kodu dla każdego systemu – pominięte.
 - Hasło profilu i blokada „Zabezpiecz” z `tsSecurity` – pominięte (patrz PLAN, etap 5).
 
+### Niezawodność połączenia (ponad AQQ – etap 8b, część B, 2026-12-09)
+
+AQQ 3.0 tylko odpowiadał na ping serwera; zerwane łącze (zwłaszcza w telefonie) wychodziło na jaw po długim czasie,
+a wiadomości wysłane w tej chwili mogły zginąć. Hejka – ponad wzór, bez nowych okien i opcji:
+
+- Ping przy ciszy (XEP-0199): po 90 s bez danych od serwera program sprawdza połączenie – prośbą o potwierdzenie
+  Stream Management albo pingiem; brak odpowiedzi w 30 s = połączenie zerwane i łączenie od nowa (wcześniej
+  domyślne 5 + 5 min biblioteki).
+- Stream Management (XEP-0198), gdy serwer go ogłasza: po chwilowym zerwaniu sesja wznawia się bez utraty stanu –
+  lista kontaktów i pokoje zostają, konto na pasku pokazuje tylko „Łączenie…”, wiadomości wysłane w tym czasie
+  idą z kolejki, a serwer dosyła te, które czekały u niego. Gdy wznowienie się nie uda (sesja wygasła), program
+  łączy się od nowa i wysyła jeszcze raz wiadomości, których serwer nie potwierdził (odbiorca może dostać
+  wiadomość dwa razy – cena braku zgubionych). Obejście błędu `tokio-xmpp` 6.0: odpowiedź `<failed/>` bez
+  atrybutu `h` (dozwolona w XEP-0198, serwery tak odpowiadają po wygaśnięciu sesji) biblioteka odrzucała
+  i w kółko próbowała wznowić nieistniejącą sesję – podsłuch strumienia (`hejka-xmpp/src/tap.rs`) dopisuje `h='0'`.
+- Client State Indication (XEP-0352), gdy serwer ją ogłasza: okno główne schowane (zasobnik, zwinięcie) albo
+  program w tle na telefonie = stan „nieaktywny” – serwer wstrzymuje mniej ważne strofy (obecności, stany
+  pisania), co oszczędza transfer i baterię; powrót na ekran = „aktywny”. Stan przetrwa ponowne połączenie.
+  `tokio-xmpp` nie wysyła nonz poza Stream Management – wstawia je podsłuch strumienia, zawsze między strofami.
+- Konflikt zasobów (z testu na telefonie, wzór rozwiązania – AQQ-RS): gdy serwer kończy połączenie, bo inne
+  połączenie konta użyło tego samego zasobu, konto pokazuje „Konflikt zasobów: inne urządzenie połączyło się
+  z tym samym zasobem. Zmień nazwę zasobu w ustawieniach konta.” i nie łączy się od nowa (wcześniej oba programy
+  wyrzucały się nawzajem bez końca, a okno pokazywało tylko „Łączenie…”).
+- Sprawdzanie obecności w pokojach (XEP-0410): po 7,5 min ciszy w pokoju program pinguje własny adres w pokoju;
+  odpowiedź „nie ma cię” (np. usługa pokojów się zrestartowała) = ponowne wejście z tym samym pseudonimem, bez
+  historii; serwer bez pingu do uczestników albo chwilowo nieosiągalny – bez zmian.
+
+### Archiwum na serwerze (ponad AQQ – etap 8b, część C, 2026-12-09)
+
+Wzór nie pobierał historii z serwera – archiwum było tylko lokalne. Hejka uzupełnia je z archiwum serwera
+(XEP-0313), żeby rozmowy z innego urządzenia albo z czasu bez połączenia trafiły do archiwum programu.
+
+- Kiedy: po każdym połączeniu konta (nie po wznowieniu sesji – wznowienie niczego nie gubi), tylko gdy
+  „Zapisuj rozmowy w archiwum” jest włączone. Pierwszy raz – wiadomości z ostatnich 14 dni, potem od punktu ostatniej
+  synchronizacji (identyfikator ostatniej pobranej wiadomości, `server-archive.json` w katalogu konta archiwum).
+  Serwer nie zna punktu (wyczyszczone archiwum) – od daty, jak za pierwszym razem.
+- Ile: strony po 100, najwyżej 20 stron na połączenie; co zostanie, pobierze następna synchronizacja.
+- Co: tylko rozmowy (`chat`, `normal`) z treścią; wynik przyjmujemy tylko od własnego serwera (nadawca – własny
+  identyfikator bez zasobu albo brak) i tylko z identyfikatorem naszego zapytania.
+- Bez dubli: każda wiadomość w archiwum ma stały identyfikator serwera (`stanza-id` – tylko nadany przez własny
+  serwer, XEP-0359) i nadawcy (`origin-id`, wysyłany przy każdej naszej wiadomości). Wiadomość o znanym
+  identyfikatorze się nie zapisuje; stary wpis bez identyfikatorów jest tą samą wiadomością, gdy ma ten sam kierunek
+  i treść, a czas różni się najwyżej o 5 minut.
+- Okien to nie zmienia: pobrane wiadomości trafiają tylko do archiwum, na swoje miejsce w czasie (rozmowa pokazuje
+  je przy następnym otwarciu i w przeglądarce archiwum), bez dźwięku i powiadomień.
+
+### Zakładki pokojów na serwerze (ponad AQQ – etap 8b, część C, 2026-12-09)
+
+Wzór trzymał ulubione pokoje tylko lokalnie. Hejka zapisuje je też jako zakładki na serwerze konta (XEP-0402, węzeł
+PEP `urn:xmpp:bookmarks:1`, prywatny; serwer bez niego – XEP-0048 w schowku prywatnym), więc inne programy
+i urządzenia konta widzą te same pokoje, a zmiany z nich trafiają do Hejki.
+
+- Ulubione pokoje są wspólne dla wszystkich kont (wejście po połączeniu – na każdym, jak dotąd), więc zakładki
+  każdego konta odpowiadają całej liście.
+- Po połączeniu – scalanie trójstronne: przy wpisie pamiętamy konta, z których serwerem był zgodny. Pokój z serwera,
+  którego nie ma tutaj – dopisany (z „Wchodź do pokoju po połączeniu” – od razu wejście); zgodny wcześniej, a zmieniony na
+  serwerze – zmiana z serwera; dodany albo zmieniony tutaj – na serwer; zgodny wcześniej, a na serwerze go nie ma –
+  usunięty na innym urządzeniu, znika i tutaj (i z serwerów pozostałych kont).
+- Zapis w oknie „Ulubione”: zmienione i nowe wpisy – na serwery połączonych kont; usunięte – z serwerów, na których
+  były; konto rozłączone usunie zakładkę przy następnym połączeniu (do tego czasu pokój nie wraca z serwera).
+- Z serwera przyjmujemy tylko listę od własnego konta, najwyżej 200 pozycji, adres z częścią lokalną, nazwę
+  i pseudonim oczyszczone; hasło pokoju i rozszerzenia z cudzych programów przy zapisie zostają.
+
+### Współczesne wiadomości (ponad AQQ – etap 8b, część D, 2026-12-09)
+
+Wzór znał tylko zwykłe wiadomości (i potwierdzenie doręczenia). Hejka obsługuje pięć rozszerzeń, każde
+włączane osobno w Ustawienia → Rozmowy → „Współczesne wiadomości”; **domyślnie wszystkie są wyłączone**, więc
+program zachowuje się jak wzór. Program ogłasza rozmówcom (możliwości klienta, XEP-0115) tylko włączone.
+
+- **Przeczytane (XEP-0333):** nasze wiadomości proszą o znacznik; rozmówca, który przeczytał, oznacza wiadomość
+  i wcześniejsze – „✓✓” przy czasie (klasa `.displayed`). Znacznik wysyłamy, gdy rozmowa jest na wierzchu i okno ma
+  fokus, raz dla ostatniej przychodzącej wiadomości, która o niego prosi.
+- **Poprawka (XEP-0308):** tylko ostatniej wysłanej wiadomości – strzałka w górę w pustym polu albo „Popraw” w menu
+  wiadomości; nad polem pasek „Poprawiasz wiadomość” (× albo Esc – anulowanie). Poprawiona wiadomość ma dopisek
+  „(poprawiona)”. Poprawka od rozmówcy zmienia jego wiadomość (tylko w tym samym kierunku).
+- **Odpowiedź (XEP-0461):** „Odpowiedz” w menu wiadomości – nad polem „Odpowiedź na: …”. Wysyłana z cytatem
+  zastępczym (`> …`, XEP-0428) dla programów bez odpowiedzi; przychodząca – cytat bez treści zastępczej nad
+  wiadomością, kliknięcie przewija do cytowanej.
+- **Reakcje (XEP-0444):** „Reakcja ▸” w menu (👍 ❤️ 😂 😮 😢 🙏) albo kliknięcie istniejącej pod wiadomością; ta sama
+  drugi raz – wycofana. Reakcje nie trafiają do archiwum. Z sieci: do 20 na wiadomość, krótkie, bez znaków
+  sterujących.
+- **Wycofanie (XEP-0424):** „Wycofaj…” w menu własnej wiadomości, z pytaniem; zamiast treści „Wiadomość wycofana”,
+  w archiwum wpis bez treści. Programy bez XEP-0424 dostają treść zastępczą.
+- Wyłączone rozszerzenie: poprawka i wycofanie od rozmówcy przychodzą jak zwykła wiadomość (z jego treścią
+  zastępczą), reakcje i znaczniki są pomijane, odpowiedź pokazuje pełną treść z cytatem.
+- Tylko rozmowy z kontaktem – w pokojach rozszerzenia jeszcze nie działają; wiadomości z historii (archiwum) nie
+  mają menu tych rozszerzeń.
+
+### Wersjonowanie listy kontaktów (etap 8b, część A, 2026-12-09)
+
+AQQ 3.0 obsługiwał wersjonowanie listy (XEP-0237): przy połączeniu podaje serwerowi wersję zapamiętanej listy, a serwer
+odsyła tylko zmiany. Hejka robi to samo, gdy serwer ogłasza tę możliwość: lista z wersją leży w `roster/<konto>.json`;
+odpowiedź „bez zmian” – lista z pliku (także kto widzi naszą obecność, do potwierdzeń doręczenia); każda zmiana
+listy od serwera zapisuje nową wersję. Plik to obce dane – inny właściciel, pusta wersja albo błędny adres i plik
+jest pomijany (serwer przyśle całą listę). Zmiana danych konta albo jego usunięcie kasuje plik.
+
+### Pseudonim i słuchany utwór kontaktu (etap 8b, część A, 2026-12-09)
+
+AQQ 3.0 ogłasza pseudonim (XEP-0172) i utwór (XEP-0118, `tune+notify`). Teksty wzoru (`Const.lng`):
+`TuneContactCaption=słucha`, `TuneContactGameCaption=gra w`, `TuneTitle=Tytuł`, `TuneLength=Czas trwania`,
+a w Ustawieniach – „Informuj znajomych o aktualnie słuchanym utworze muzycznym” i „Auto-Tune”. Wniosek: utwór
+kontaktu to **osobna informacja**, nie opis – na liście „słucha …”, w podpowiedzi tytuł i czas trwania. Hejka:
+
+- **Utwór** z powiadomień PEP (`http://jabber.org/protocol/tune`): na liście w miejscu opisu „słucha Wykonawca –
+  Tytuł”, tylko gdy kontakt nie ma opisu (opis wpisany ręcznie ważniejszy); w podpowiedzi zawsze – „Słucha:”,
+  „Źródło:” (album) i „Czas trwania: m:ss”. Pusty `<tune/>` albo rozłączenie kontaktu – utwór znika. Pola
+  oczyszczone i przycięte do 128 znaków, czas trwania tylko 1–65535 s. Własnego utworu program nie publikuje
+  (wzór czytał odtwarzacze Windows – w AQQ-RS ✖); „gra w” (gry) – też nie.
+- **Pseudonim** z prośby o autoryzację (`<nick/>` w `subscribe`): w ramce prośby „Pseudonim (adres) prosi
+  o autoryzację”, w dymku tak samo; „Autoryzuj” dodaje kontakt w zamian z pseudonimem jako nazwą. Pseudonim z PEP
+  (`http://jabber.org/protocol/nick`) – nazwa kontaktu na liście, gdy lista z serwera nazwy nie podaje (nazwa
+  nadana przez użytkownika ma pierwszeństwo). Oczyszczony, do 64 znaków; powiadomienie z pełnego adresu (nie PEP)
+  – pomijane. Pseudonim i utwór tylko dla kontaktów z listy (obcy – pomijani).
+
+### Rejestracja nowego konta i CAPTCHA (etap 8b, część A, 2026-12-09)
+
+Wzór: kreator kont (`TfrmNewAccount.lng`: „Chcę założyć nowe konto Jabber” / „Chcę dodać już istniejące konto”,
+serwer, login, hasło dwukrotnie) i komunikaty z `Const.lng` – `UserNameConflict`, `ErrorRegisterUnsupported`,
+`ErrorRegisterForbidden` (źle przepisana CAPTCHA, nowe w 3.0), `ErrorRegisterPassTooWeak` (nowe w 3.0),
+`JabberAccountWebReg` (rejestracja przez stronę WWW). Hejka:
+
+- **Gdzie:** Ustawienia → Konta → „Dodaj nowe konto” – pierwszy krok to wybór („Mam już konto Jabber”, „Chcę założyć
+  nowe konto Jabber”, sieci z wtyczek); w oknie „Nowe konto” okna głównego – odnośnik „Załóż nowe konto Jabber…”.
+- **Przebieg:** okno „Nowe konto Jabber – rejestracja” (serwer, szyfrowanie, adres serwera i port – jak przy koncie)
+  → połączenie bez logowania (XEP-0077 §3.1, ten sam TLS, proxy i zaufane certyfikaty co konta) → formularz serwera
+  „Nowe konto na <serwer>” (pola z serwera, nie stałe login/hasło – serwer może chcieć więcej; hasło raz, bo pola
+  podaje serwer) → po sukcesie konto dodane do programu (hasło do sekretów), „Połącz po założeniu konta” domyślnie
+  włączone. Formularz i wysłanie idą tym samym połączeniem (obrazek jest ważny tylko w nim); zamknięcie okna kończy
+  połączenie.
+- **CAPTCHA (XEP-0158):** obrazek z pola formularza (XEP-0221 `media`) – tylko z danymi dołączonymi do odpowiedzi
+  (XEP-0231 `cid:`); adresów WWW obrazka program nie pobiera (obcy serwer poznałby adres użytkownika). Rodzaj
+  PNG/JPEG/GIF/WebP, do 64 KiB, base64 sprawdzony i zakodowany na nowo. Formularz CAPTCHA odsyłany z jego typem
+  (`urn:xmpp:captcha`) i ukrytymi polami (wyzwanie). „Nowy obrazek” pobiera formularz jeszcze raz; po źle
+  przepisanym obrazku nowy przychodzi sam. To samo w oknie „Transporty” (formularz bramki z obrazkiem; po błędzie –
+  ponowne pobranie formularza).
+- **Błędy** (warunek XMPP → komunikat wzoru): `conflict` – „Wybierz inny login…”; `not-acceptable` z tekstem
+  o haśle – „Wprowadzone hasło jest zbyt słabe.”; `not-allowed`/`bad-request` przy CAPTCHA – „Podana CAPTCHA
+  została przepisana z błędem…”; inne `not-acceptable` – „Serwer odrzucił login bądź hasło…”; `resource-constraint`
+  – „zbyt wiele kont zbyt szybko”; `forbidden`, `not-allowed`, `service-unavailable` – „Serwer posiada wyłączony moduł
+  rejestracji…”. Tekst serwera – w nawiasie (oczyszczony, do 300 znaków).
+- **Odstępstwa:** bez „konta AQQ” (serwer wzoru nie istnieje); niezaufany certyfikat serwera przy rejestracji –
+  komunikat z odciskiem zamiast okna certyfikatu.
+
 ## Opisy, dymki, podpowiedź (wzór: `frmSetState`, `frmInfoAlert`, `frmTooltip`)
 
 - „Zmień opis”: lista zapamiętanych opisów (najnowszy pierwszy, do 20, „(wyczyść listę)”) i „Automatycznie

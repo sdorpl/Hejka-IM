@@ -213,6 +213,7 @@ pub fn network(app: &AppHandle) -> Network {
     Network {
         proxy,
         trusted_certs: trusted,
+        keepalive: None,
     }
 }
 
@@ -424,7 +425,7 @@ pub fn service_query(
 }
 
 /// Odpowiedź formularza z okna: limity liczby pól, wartości i długości.
-fn check_answer(answer: &[(String, Vec<String>)]) -> Result<(), String> {
+pub(crate) fn check_answer(answer: &[(String, Vec<String>)]) -> Result<(), String> {
     let bad = answer.len() > hejka_core::room::MAX_FIELDS
         || answer.iter().any(|(var, values)| {
             var.is_empty()

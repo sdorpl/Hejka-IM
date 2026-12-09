@@ -32,6 +32,7 @@ fn config(server: &TestServer, local: &str, password: &str) -> Config {
         },
         security: Security::PlainLocal,
         network: Default::default(),
+        roster: None,
     }
 }
 
@@ -291,6 +292,51 @@ async fn transport_registration() {
     .await;
     let (_, registered, _) = form(&jan, &mut rx).await;
     assert!(!registered);
+}
+
+#[tokio::test]
+async fn transport_registration_with_captcha() {
+    let server = server().await;
+    server.require_captcha(true);
+    let (jan, mut rx) = login(&server, "jan", "tajne").await;
+    let (f, _, legacy) = form(&jan, &mut rx).await;
+    assert!(!legacy);
+    // FORM_TYPE poza polami; wyzwanie ukryte, obrazek przy polu „ocr”.
+    let vars: Vec<&str> = f.fields.iter().map(|x| x.var.as_str()).collect();
+    assert_eq!(vars, ["challenge", "username", "password", "ocr"]);
+    let ocr = f.fields.iter().find(|x| x.var == "ocr").unwrap();
+    assert_eq!(
+        ocr.media.as_ref().map(|m| m.mime.as_str()),
+        Some("image/png")
+    );
+
+    let submit = |ocr: &str| Command::Submit {
+        query: Query::Register,
+        jid: "gg.hejka.test".into(),
+        answer: vec![
+            ("challenge".into(), vec!["c1".into()]),
+            ("username".into(), vec!["12345".into()]),
+            ("password".into(), vec!["gg".into()]),
+            ("ocr".into(), vec![ocr.into()]),
+        ],
+        legacy: false,
+    };
+    // Źle przepisany obrazek – komunikat jak we wzorze.
+    jan.send(submit("zle"));
+    let ev = wait_for(&mut rx, "odmowa", |e| {
+        matches!(e, Event::QueryFailed { .. })
+    })
+    .await;
+    let Event::QueryFailed { reason, .. } = ev else {
+        unreachable!()
+    };
+    assert!(reason.contains("CAPTCHA"), "{reason}");
+    // Odesłany typ formularza (urn:xmpp:captcha) i dobra odpowiedź – rejestracja.
+    jan.send(submit(hejka_xmpp::testserver::CAPTCHA_ANSWER));
+    wait_for(&mut rx, "zarejestrowano", |e| {
+        matches!(e, Event::Registered { .. })
+    })
+    .await;
 }
 
 #[tokio::test]

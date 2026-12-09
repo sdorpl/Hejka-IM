@@ -52,8 +52,10 @@ Oznaczenia: ✅ jest, ◐ częściowo, ☐ do zrobienia, ✖ pomijamy (powód w 
   (`crates/hejka-gg`), z libgadu tylko jako opisem formatu pakietów (do czytania, kod nieprzenoszony). Wykonawca
   – **WASM w rdzeniu na `wasmi`** (wariant A; zależność zatwierdzona 2026-12-08: czysty Rust, interpreter, działa
   na Androidzie; `wasmtime` odrzucony – JIT, cięższy i bez gwarancji na Androidzie).
-- ☐ XMPP ponad AQQ (etap 8b, części B–E): czy wchodzą do zakresu (odstępstwo od 1:1 z opcją wyłączenia), zależność
-  dla szyfrowania OMEMO i sposób powiadomień push na Androidzie.
+- ◐ XMPP ponad AQQ (etap 8b, części B–E): zakres przyjęty 2026-12-08 (rozszerzenia wiadomości z części D – każde
+  z opcją wyłączenia, domyślnie wyłączone); powiadomienia na Androidzie rozstrzygnięte 2026-12-09 (UnifiedPush,
+  zapasowo FCM, bez push – usługa w tle; bramka serwera, a bez niej publiczna; zależności zatwierdzone – opis
+  w części B); otwarte: zależność dla szyfrowania OMEMO.
 - ✅ Nieprzeczytane i ostatnie rozmowy (etap 11, 2026-12-08): zamknięcie zakładki oglądanej choć raz =
   przeczytane, zamkniętej bez oglądania – nie; widok „Powiadomienia” na pasku widoków (centrum powiadomień)
   z licznikiem nieodczytanych zdarzeń; na Androidzie widok startowy – Powiadomienia.
@@ -858,7 +860,7 @@ Model: wtyczki JS w Web Workerze (decyzja 2026-12-07). Opis zachowania i wynik s
   - ✖ Funkcje SDK AQQ zależne od WinAPI/VCL (przezroczystość i chowanie okien za krawędź, manipulacja paskiem tytułu
     i zasobnikiem, diody LED klawiatury) – nieprzenośne na Linux/Android i poza piaskownicą.
 
-## Etap 8b – XMPP: zgodność z AQQ 3.0 i współczesne rozszerzenia ☐
+## Etap 8b – XMPP: zgodność z AQQ 3.0 i współczesne rozszerzenia ◐
 
 Przegląd 2026-12-08. Porównano kod `hejka-xmpp` z przestrzeniami nazw XML zapisanymi w `AQQ.exe` 3.0
 (`target/analysis/aqq3/ns.txt`, `RAPORT-AQQ3.md` § 2.5) i ze współczesnymi klientami (zestawy zgodności XEP-0479,
@@ -871,7 +873,7 @@ wyszukiwanie (0055), wersja, ostatnia aktywność, odpowiedź na ping (0092, 001
 odnośnik do pliku (0066). Ponad AQQ 3.0: HTTP File Upload (0363 – nie ma go w `AQQ.exe` 3.0), lista
 zablokowanych (0191 zamiast list prywatności), TLS bezpośrednio (0368), weryfikacja certyfikatów i proxy.
 
-### A. Braki względem AQQ 3.0 (zasada 1:1)
+### A. Braki względem AQQ 3.0 (zasada 1:1) ✅
 
 - ✅ **Kopie wiadomości z innych zasobów (carbons, XEP-0280 + XEP-0297; 2026-12-08, na podstawie AQQ-RS):**
   włączenie po zalogowaniu (serwer bez tej usługi – bez komunikatu), kopie przyjmowane tylko od własnego JID bez
@@ -904,11 +906,23 @@ zablokowanych (0191 zamiast list prywatności), TLS bezpośrednio (0368), weryfi
 - ✅ **Czas kontaktu (XEP-0202, `urn:xmpp:time`; 2026-12-08):** program odpowiada czasem UTC i strefą
   systemu; menu kontaktu → Więcej → „Czas u kontaktu” pyta najbardziej dostępny zasób i pokazuje komunikat
   z czasem, strefą i różnicą względem naszego zegara. Strefa spoza ±14 h – jako UTC.
-- ☐ **Wersjonowanie listy kontaktów (XEP-0237):** zapamiętana wersja listy per konto, przy zmianie tylko różnice.
-- ☐ **Pseudonim i odtwarzany utwór (XEP-0172, XEP-0118, PEP):** pseudonim z obecności i z PEP jako nazwa
-  podpowiadana przy dodawaniu kontaktu; utwór – do ustalenia według AQQ (opis czy osobne pole).
-- ☐ **CAPTCHA przy rejestracji (XEP-0158 + XEP-0231 `urn:xmpp:bob`):** obrazek w formularzu rejestracji konta
-  i transportu; nowe błędy rejestracji z AQQ 3.0 (CAPTCHA, za słabe hasło).
+- ✅ **Wersjonowanie listy kontaktów (XEP-0237; 2026-12-09):** zapamiętana wersja listy per konto, przy zmianie tylko
+  różnice. Lista z wersją w `roster/<konto>.json` (zapis atomowy, prywatny; przy odczycie sprawdzane konto, wersja,
+  adresy i limit), podawana sesji przy połączeniu; „bez zmian” od serwera – lista z pliku, zmiany – nowa wersja do
+  pliku. Zmiana albo usunięcie konta kasuje plik.
+- ✅ **Pseudonim i słuchany utwór (XEP-0172, XEP-0118, PEP; 2026-12-09):** pseudonim z prośby o autoryzację –
+  w ramce prośby i nazwą kontaktu dodanego w zamian; pseudonim z PEP – nazwa kontaktu bez nazwy na liście. Utwór
+  (wzór: osobna informacja „słucha …”) – na liście w miejscu opisu, gdy opisu brak, w podpowiedzi tytuł, źródło
+  i czas trwania. Tylko odbiór: publikowanie własnego utworu (wzór: odtwarzacze Windows, „Auto-Tune”) ✖.
+  Opis – `docs/ANALIZA.md`.
+- ✅ **Rejestracja nowego konta i CAPTCHA (XEP-0077, XEP-0158, XEP-0231 `urn:xmpp:bob`; 2026-12-09):** „Chcę
+  założyć nowe konto Jabber” (wzór: kreator kont) – w Ustawieniach → Konta → „Dodaj nowe konto” i w oknie „Nowe
+  konto” („Załóż nowe konto Jabber…”): serwer i szyfrowanie → formularz serwera tym samym połączeniem, bez
+  logowania → konto dodane (hasło w sekretach) i połączone. Obrazek do przepisania w formularzu konta i transportu
+  (tylko dane BoB, adresów WWW program nie pobiera), „Nowy obrazek”, po błędzie nowy obrazek sam. Błędy rejestracji
+  z AQQ 3.0: zajęty login, za słabe hasło, źle przepisana CAPTCHA, wyłączona rejestracja, zbyt wiele kont; strona
+  WWW rejestracji, gdy serwer ją podaje. Niezaufany certyfikat – tylko komunikat z odciskiem (okna certyfikatu przy
+  rejestracji brak). Opis – `docs/ANALIZA.md`.
 - ☐ Bezpośrednie przesyłanie plików (SI XEP-0096, XEP-0065, IBB XEP-0047) – w etapie 6.
 - ✖ Listy prywatności (XEP-0016) – wycofywane z serwerów, zastąpione listą zablokowanych (etap 2).
 - ✖ Kompresja strumienia (XEP-0138) – niebezpieczna razem z TLS (ataki CRIME/BREACH), serwery ją wyłączają.
@@ -916,31 +930,67 @@ zablokowanych (0191 zamiast list prywatności), TLS bezpośrednio (0368), weryfi
 - ✖ Własne rozszerzenia AQQ (`aqq.eu/protocol/rtt`, `aqq.eu/protocol/sivoip`) – działały tylko między klientami
   AQQ; tekst w czasie rzeczywistym i rozmowy głosowe – według standardów (XEP-0301, Jingle w etapie 10).
 
-### B. Niezawodność połączenia (ponad AQQ; najwięcej zyskuje Android)
+### B. Niezawodność połączenia (ponad AQQ; najwięcej zyskuje Android) ◐
 
-- ☐ **Ping do serwera (XEP-0199):** okresowo przy ciszy na łączu, brak odpowiedzi w limicie czasu = zerwane
-  połączenie i ponowienie (dziś program tylko odpowiada na ping).
-- ☐ **Stream Management (XEP-0198):** potwierdzanie strof i wznowienie sesji po chwilowym zerwaniu, ponowne
-  wysłanie niepotwierdzonych wiadomości; bez tego wiadomości mogą zginąć przy zmianie sieci w telefonie.
-- ☐ **Client State Indication (XEP-0352):** stan „w tle” na Androidzie i przy schowanym oknie – mniej ruchu
-  i baterii.
-- ☐ **Sprawdzanie obecności w pokojach (XEP-0410):** wykrycie, że serwer pokoju nas usunął, i ponowne wejście.
-- ☐ Powiadomienia push (XEP-0357) na Androidzie – do decyzji (wymaga usługi push; zależność od Google albo
-  UnifiedPush).
+Opis – `docs/ANALIZA.md` § „Niezawodność połączenia”. Bez nowych zależności; obecność w AQQ-RS – tylko konflikt
+zasobów (przeniesiony), reszta – własna.
+
+- ✅ **Ping do serwera (XEP-0199; 2026-12-09):** sprawdzenie po 90 s ciszy (`connect.rs`, `KEEPALIVE`), brak odpowiedzi
+  w 30 s = zerwane połączenie i ponowienie (wcześniej 5 + 5 min domyślne w `tokio-xmpp`). Test z „zamrożonym”
+  łączem serwera testowego.
+- ✅ **Stream Management (XEP-0198; 2026-12-09):** wznawianie sesji robi `tokio-xmpp`; program: zdarzenia
+  `Suspended`/`Resumed` (lista i pokoje zostają, wiadomości idą do kolejki), ponowne wysłanie niepotwierdzonych
+  wiadomości po nieudanym wznowieniu, obejście błędu biblioteki z `<failed/>` bez `h` (podsłuch `tap.rs`). Serwer
+  testowy: SM z wznawianiem, zerwanie i zamrożenie łącza.
+- ✅ **Client State Indication (XEP-0352; 2026-12-09):** okno schowane / program w tle (`visibilitychange` →
+  `app_visible`) → `Command::SetInactive`; nonzy wstawia podsłuch strumienia między strofami (`tokio-xmpp` ich nie
+  wysyła). Stan przetrwa ponowne połączenie.
+- ✅ **Sprawdzanie obecności w pokojach (XEP-0410; 2026-12-09):** ping własnego adresu w pokoju po 5 okresach ciszy
+  (7,5 min), „nie ma cię” → ponowne wejście. Test z pokojem, który „zapomina” uczestnika.
+- ✅ **Konflikt zasobów (z listy Androida; 2026-12-09, na podstawie AQQ-RS):** błąd strumienia `conflict` rozpoznany
+  w podsłuchu strumienia – komunikat jak w AQQ-RS i koniec prób.
+- ☐ **Powiadomienia na Androidzie w tle (push XEP-0357 i usługa w tle)** – wszystkie decyzje podjęte 2026-12-09,
+  gotowe do pracy.
+  - **Tryb – osobno dla każdego konta, wybierany sam i pokazywany użytkownikowi** (pierwszy, który zadziała):
+    1. **UnifiedPush** (sposób główny; otwarty standard, bez Google, zgodny z GPL i F-Droid) – gdy telefon ma
+       dystrybutor (np. ntfy);
+    2. **Google FCM** (sposób zapasowy, osobny wariant pakietu) – gdy jest bramka serwera, a telefon ma usługi
+       Google;
+    3. **stałe połączenie w usłudze pierwszoplanowej Androida** (stałe powiadomienie w pasku) – gdy push nie
+       zadziała: serwer nie ogłasza `urn:xmpp:push:0`, telefon nie ma dystrybutora ani Google, albo dla FCM brak
+       bramki serwera.
+  - **Bramka push (XEP-0357 „app server”):** bramka serwera XMPP konta, gdy ją ogłasza; gdy nie – bramka publiczna
+    (wybór przy pracy, zmiana w ustawieniach). Bramka publiczna obsłuży tylko UnifiedPush – FCM dostarcza wyłącznie
+    bramce z kluczem projektu Firebase programu (własna bramka – osobna decyzja, na razie nie).
+  - **Zależności (zatwierdzone):** `org.unifiedpush.android:connector` (Apache-2.0) i
+    `com.google.firebase:firebase-messaging` (Apache-2.0, ciągnie zamknięte usługi Google Play – tylko wariant
+    pakietu z FCM; pakiet bez Google zostaje, np. dla F-Droid). Licencja i źródło – w commicie z zależnością.
+  - **Praca:** włączanie i wyłączanie push na serwerze (XEP-0357 `enable`/`disable`, formularz opcji bramki), odbiór
+    powiadomienia → wznowienie połączenia i pobranie wiadomości (MAM, część C), usługa pierwszoplanowa z trybem
+    na koncie, warianty pakietu Androida (z FCM i bez), serwer testowy z bramką push, test na telefonie.
 
 ### C. Wiele urządzeń (ponad AQQ)
 
-- ☐ **Archiwum na serwerze (MAM, XEP-0313) ze stałymi identyfikatorami (XEP-0359):** pobranie brakującej
+- ◐ **Archiwum na serwerze (MAM, XEP-0313) ze stałymi identyfikatorami (XEP-0359):** pobranie brakującej
   historii po zalogowaniu do archiwum lokalnego (bez dubli – po identyfikatorze), historia pokojów z MAM zamiast
-  `maxstanzas`.
-- ☐ **Zakładki pokojów na serwerze (XEP-0402, zgodnie wstecz XEP-0048):** ulubione pokoje synchronizowane między
-  urządzeniami zamiast tylko lokalnego zapisu.
+  `maxstanzas`. ✅ rozmowy: po połączeniu (archiwum programu włączone) pobranie od punktu ostatniej synchronizacji
+  (pierwszy raz – 14 dni), stronami po 100, do 2000; `stanza-id` (tylko nadany przez własny serwer) i `origin-id`
+  w archiwum, dwa razy ta sama wiadomość się nie zapisuje. ☐ historia pokojów z MAM; ☐ pobrane wiadomości jako
+  nieprzeczytane (zależność widoku „Powiadomienia”).
+- ✅ **Zakładki pokojów na serwerze (XEP-0402, zgodnie wstecz XEP-0048):** ulubione pokoje synchronizowane między
+  urządzeniami zamiast tylko lokalnego zapisu. Po połączeniu lista z serwera scalana z ulubionymi (trójstronnie:
+  dodane tutaj → na serwer, usunięte na innym urządzeniu → usunięte tutaj), zmiany z innych urządzeń na bieżąco
+  (powiadomienia PEP), zmiany z okna „Ulubione” – na serwery połączonych kont, usunięcia przy rozłączonym koncie
+  czekają do jego połączenia; serwer bez XEP-0402 – schowek prywatny XEP-0048.
 
 ### D. Współczesne wiadomości (ponad AQQ – odstępstwo do opisania w `docs/ANALIZA.md`)
 
-- ☐ Poprawianie ostatniej wiadomości (XEP-0308), znaczniki „przeczytane” (XEP-0333), odpowiedzi z cytatem
+- ✅ Poprawianie ostatniej wiadomości (XEP-0308), znaczniki „przeczytane” (XEP-0333), odpowiedzi z cytatem
   (XEP-0461), reakcje (XEP-0444), wycofanie wiadomości (XEP-0424). Każde – z opcją wyłączenia, żeby domyślne
-  zachowanie zostało jak w AQQ.
+  zachowanie zostało jak w AQQ. Ustawienia → Rozmowy → „Współczesne wiadomości” (domyślnie wszystko wyłączone);
+  menu wiadomości (prawy przycisk), strzałka w górę – poprawka, pasek odpowiedzi/poprawki nad polem; poprawka
+  i wycofanie zmieniają też archiwum. Tylko rozmowy z kontaktem (☐ pokoje); własny znacznik z innego urządzenia
+  (XEP-0490) – ☐. Scenariusz zrzutów `wiadomosci`.
 
 ### E. Bezpieczeństwo (ponad AQQ)
 
@@ -1212,10 +1262,9 @@ Jeden kod z komputerami; różnice okien w `app/src/platform.rs`, opis budowy i 
   komunikatu); napis „Wygląd systemowy nie ma podglądu.” na stronie Skórki; na telefonie tytuł rozmowy bez
   powtórzonego JID (gdy nick to sam JID – odstępstwo od „nick - JID - opis” wzoru: wąski pasek widoku) i bez
   napisu o upuszczaniu paczek w oknie Dodatków.
-- ☐ Konflikt zasobu: drugie połączenie z tym samym zasobem (np. kopia testowa obok wydania) – oba programy
-  wyrzucają się nawzajem bez końca, okno pokazuje tylko „Łączenie…”. Wzór rozwiązania – AQQ-RS `aqq-xmpp`
-  (`conflict` w błędzie strumienia: komunikat „Konflikt zasobów…” i koniec bez ponawiania); w Hejce przyczyna
-  ginie w ponawianiu strumienia `tokio-xmpp` (`session.rs`, `connect.rs`).
+- ✅ Konflikt zasobu (2026-12-09, etap 8b B): drugie połączenie z tym samym zasobem – pierwsze kończy się komunikatem
+  „Konflikt zasobów…” (wzór – AQQ-RS) zamiast wzajemnego wyrzucania bez końca; błąd strumienia rozpoznaje podsłuch
+  strumienia (`hejka-xmpp/src/tap.rs`), bo `tokio-xmpp` go nie przekazuje.
 - ☐ Wtyczka, która rzuca wyjątek od razu przy starcie (poza obsługą zdarzeń), zostaje w stanie „działa” bez
   komunikatu – błąd najwyższego poziomu skryptu Workera nie trafia do `report`.
 - ✅ DNS na Androidzie: `hickory-resolver` czyta serwery DNS przez kontekst Androida (`ndk-context`), którego

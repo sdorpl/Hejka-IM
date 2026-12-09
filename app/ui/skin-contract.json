@@ -182,6 +182,7 @@
       ".contact-text": "nazwa i opis kontaktu",
       ".contact-name": "nazwa kontaktu",
       ".contact-status": "opis kontaktu",
+      ".contact-tune": "słuchany utwór w miejscu opisu (span.contact-status.contact-tune, XEP-0118)",
       "#seek": "pole „Znajdź kontakt”",
       "#rooms-view": "widok „Czaty”",
       ".rv-list": "lista pokoi",
@@ -189,6 +190,9 @@
       ".account-state": "stan jednego konta w pasku",
       ".me-body": "treść karty konta ze szablonu account (w programie display: contents)",
       ".tip-status": "opis w podpowiedzi",
+      ".tip-tune": "słuchany utwór w podpowiedzi (tytuł, źródło, czas trwania)",
+      ".register-dialog": "okno „Nowe konto na <serwer>” – formularz rejestracji konta z serwera",
+      "img.captcha": "obrazek do przepisania (CAPTCHA) w formularzach z serwera (także okno „Transporty”)",
       ".tip-res": "połączenie (zasób) w podpowiedzi",
       ".rv-name": "nazwa pokoju w „Czatach”",
       ".rv-mark": "znaczek pokoju (hasło, obecność, stały)",
@@ -276,6 +280,11 @@
     ".system": "komunikat programu albo pokoju",
     ".history": "wiadomość z historii",
     ".delivered": "wiadomość wysłana, której doręczenie potwierdził rozmówca (XEP-0184)",
+    ".displayed": "wiadomość wysłana, którą rozmówca przeczytał (XEP-0333; gdy włączone)",
+    ".edited": "wiadomość poprawiona przez nadawcę (XEP-0308; gdy włączone)",
+    ".retracted": "wiadomość wycofana przez nadawcę (XEP-0424; zamiast treści span.msg-retracted)",
+    ".msg-quote": "cytat wiadomości, na którą odpowiada wiadomość (XEP-0461) – na początku miejsca text",
+    ".msg-reactions": "reakcje pod treścią (XEP-0444; przyciski, własne – klasa mine) – na końcu miejsca text",
     ".next": "kolejna wiadomość tej samej osoby (do 5 minut)",
     ".mobile": "ekran dotykowy (na <html>)",
     "[data-status]": "stan: available, chatty, away, extended_away, busy, unavailable, connecting",
@@ -394,7 +403,7 @@
       "slots": {
         "state-icon": "ikona stanu (span.status-dot)",
         "jid": "JID pod nazwą (span.contact-jid) – brak, gdy równy nazwie; widoczność według opcji „Wyświetlaj identyfikator JID”",
-        "status": "opis z emotkami (span.contact-status) – brak, gdy pusty albo wyłączony",
+        "status": "opis z emotkami (span.contact-status) albo, bez opisu, słuchany utwór (span.contact-status.contact-tune) – brak, gdy pusty albo wyłączony",
         "marks": "znaczki: czeka na autoryzację, „daj znać”",
         "avatar": "awatar kontaktu (span.avatar.contact-avatar; klasa empty – bez awatara)"
       },
@@ -421,7 +430,7 @@
       "slots": {
         "state-icon": "ikona stanu (span.status-dot)",
         "jid": "JID pod nazwą (span.contact-jid) – brak, gdy równy nazwie; widoczność według opcji „Wyświetlaj identyfikator JID”",
-        "status": "opis z emotkami (span.contact-status) – brak, gdy pusty albo wyłączony",
+        "status": "opis z emotkami (span.contact-status) albo, bez opisu, słuchany utwór (span.contact-status.contact-tune) – brak, gdy pusty albo wyłączony",
         "marks": "znaczki: czeka na autoryzację, „daj znać”",
         "avatar": "awatar kontaktu (span.avatar.contact-avatar; klasa empty – bez awatara)"
       },
@@ -463,7 +472,7 @@
         "subscription": "autoryzacja: Brak, Do, Od, Obustronna"
       },
       "slots": {
-        "status": "opis (div.tip-status) – brak, gdy pusty",
+        "status": "opis (div.tip-status) i słuchany utwór (div.tip-tune) – brak, gdy puste",
         "resources": "napis „Zasoby:” i wiersze div.tip-res – brak, gdy kontakt nie ma połączeń"
       },
       "required": [
@@ -504,7 +513,7 @@
     },
     "message-in": {
       "window": "chat",
-      "description": "wiadomość przychodząca (wzór: Message/in.htm); program dokłada klasy msg, in, history, found",
+      "description": "wiadomość przychodząca (wzór: Message/in.htm); program dokłada klasy msg, in, history, found, edited, retracted",
       "markers": {
         "name": "nadawca (nazwa kontaktu, „Ja”)",
         "jid": "identyfikator nadawcy",
@@ -523,7 +532,7 @@
     },
     "message-out": {
       "window": "chat",
-      "description": "wiadomość wychodząca (wzór: Message/out.htm); program dokłada klasy msg, out, history, found, delivered",
+      "description": "wiadomość wychodząca (wzór: Message/out.htm); program dokłada klasy msg, out, history, found, delivered, displayed, edited, retracted",
       "markers": {
         "name": "nadawca (nazwa kontaktu, „Ja”)",
         "jid": "identyfikator nadawcy",

@@ -16,7 +16,7 @@ use tokio_xmpp::parsers::time::TimeResult;
 
 use super::muc::{form_of, submit_typed};
 use super::{Pending, Session};
-use crate::{DiscoItem, Event, Identity, Query, SearchResults};
+use crate::{DiscoItem, Event, Identity, Query, SearchResults, captcha};
 
 pub(crate) const NS_REGISTER: &str = "jabber:iq:register";
 pub(crate) const NS_VERSION: &str = "jabber:iq:version";
@@ -113,7 +113,9 @@ pub(crate) fn error_text(e: &StanzaError) -> String {
 
 /// Formularz rejestracji albo wyszukiwania z `<query>`: `jabber:x:data` albo starsze pola.
 /// Zwraca formularz i `true`, gdy starszy.
-fn query_form(query: &Element) -> (Form, bool) {
+/// Formularz z odpowiedzi: pola, `true` – starsze pola bez `jabber:x:data`, typ formularza
+/// (`FORM_TYPE`, odsyłany przy CAPTCHA).
+pub(crate) fn query_form(query: &Element) -> (Form, bool, Option<String>) {
     let instructions = query
         .get_child("instructions", query.ns().as_str())
         .map(|i| i.text())
@@ -126,7 +128,8 @@ fn query_form(query: &Element) -> (Form, bool) {
         if form.instructions.is_empty() {
             form.instructions = clean_text(&instructions, hejka_core::room::MAX_FIELD_TEXT);
         }
-        return (form, false);
+        captcha::attach_media(x, &[query], &mut form);
+        return (form, false, captcha::form_type(x));
     }
     let mut fields = Vec::new();
     for (var, label) in LEGACY_FIELDS {
@@ -143,6 +146,7 @@ fn query_form(query: &Element) -> (Form, bool) {
                 required: false,
                 values: vec![el.text()],
                 options: Vec::new(),
+                media: None,
             });
         }
     }
@@ -154,11 +158,12 @@ fn query_form(query: &Element) -> (Form, bool) {
         }
         .clean(),
         true,
+        None,
     )
 }
 
 /// Odpowiedź starszym formularzem: pola znane ze specyfikacji, pierwsza wartość.
-fn legacy_query(ns: &str, answer: &[(String, Vec<String>)]) -> Element {
+pub(crate) fn legacy_query(ns: &str, answer: &[(String, Vec<String>)]) -> Element {
     let mut q = Element::builder("query", ns).build();
     for (var, values) in answer {
         if LEGACY_FIELDS.iter().any(|(v, _)| v == var) {
@@ -205,12 +210,17 @@ pub(crate) const FEATURES: &[&str] = &[
     "urn:xmpp:ping",
     "http://jabber.org/protocol/chatstates",
     "urn:xmpp:attention:0",
+    "urn:xmpp:sid:0",
     "urn:xmpp:receipts",
     "http://jabber.org/protocol/muc",
     "jabber:x:conference",
     "vcard-temp",
     "http://jabber.org/protocol/caps",
     "urn:xmpp:avatar:metadata+notify",
+    "urn:xmpp:bookmarks:1+notify",
+    "http://jabber.org/protocol/nick",
+    "http://jabber.org/protocol/nick+notify",
+    "http://jabber.org/protocol/tune+notify",
     "jabber:x:oob",
 ];
 
@@ -341,8 +351,16 @@ impl Session {
         let payload = if legacy {
             legacy_query(ns, &answer)
         } else {
+            // Formularz CAPTCHA odsyłamy z jego typem (XEP-0158 §5), inne – z przestrzenią zapytania.
+            let form_type = match kind {
+                Query::Register => self
+                    .register_forms
+                    .get(&to.to_string())
+                    .and_then(|(t, _)| t.clone()),
+                _ => None,
+            };
             let mut q = query(ns);
-            q.append_child(submit_typed(ns, None, &answer).into());
+            q.append_child(submit_typed(form_type.as_deref().unwrap_or(ns), None, &answer).into());
             q
         };
         let pending = Pending::Submit(kind, to.clone());
@@ -428,7 +446,14 @@ impl Session {
                             .collect(),
                     },
                     Query::Search | Query::Register => {
-                        let (form, legacy) = query_form(&q);
+                        let (form, legacy, form_type) = query_form(&q);
+                        if kind == Query::Register {
+                            if self.register_forms.len() >= 32 {
+                                self.register_forms.clear();
+                            }
+                            self.register_forms
+                                .insert(jid_s.clone(), (form_type, captcha::has_captcha(&form)));
+                        }
                         if kind == Query::Search {
                             Event::SearchForm {
                                 service: jid_s,
@@ -468,6 +493,17 @@ impl Session {
                 "Serwer nie zmienił hasła – {}",
                 error_text(error)
             ))),
+            Pending::Submit(Query::Register, jid) => {
+                let captcha = self
+                    .register_forms
+                    .get(&jid.to_string())
+                    .is_some_and(|(_, c)| *c);
+                self.emit(Event::QueryFailed {
+                    jid: jid.to_string(),
+                    query: Query::Register,
+                    reason: captcha::register_error(error, captcha),
+                })
+            }
             Pending::Service(query, jid, _) | Pending::Submit(query, jid) => {
                 self.emit(Event::QueryFailed {
                     jid: jid.to_string(),
@@ -519,10 +555,10 @@ impl Session {
             if let Some(n) = payload.attr("node") {
                 q.set_attr(Namespace::NONE, xml_ncname!("node").into(), n.to_owned());
             }
-            for f in FEATURES {
+            for f in self.features() {
                 q.append_child(
                     Element::builder("feature", NS_DISCO_INFO)
-                        .attr(xml_ncname!("var").into(), *f)
+                        .attr(xml_ncname!("var").into(), f)
                         .build(),
                 );
             }
@@ -640,7 +676,7 @@ mod tests {
             "<query xmlns='jabber:iq:search'><instructions>Podaj dane</instructions>\
              <first/><nick>x</nick><cos/></query>",
         );
-        let (form, legacy) = query_form(&q);
+        let (form, legacy, _) = query_form(&q);
         assert!(legacy);
         assert_eq!(form.instructions, "Podaj dane");
         let vars: Vec<&str> = form.fields.iter().map(|f| f.var.as_str()).collect();

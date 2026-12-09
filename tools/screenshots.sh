@@ -27,6 +27,9 @@ pokoje|Pokoje rozmów: dołączanie, nowy pokój, lista pokoi
 dodatki|Dodatki: instalacja paczek .hjk, emotki, ustawienia dodatków
 uslugi|Usługi XMPP: przeglądarka usług, transporty, komendy Ad-Hoc, wyszukiwanie kontaktów
 drugi-klient|Drugi klient: wersja, podpowiedź, dymek, szukanie w rozmowie, centrum akcji
+wiadomosci|Współczesne wiadomości: przeczytane, poprawka, odpowiedź, reakcje, wycofanie
+profil|Pseudonim i słuchany utwór kontaktu (PEP), prośba o autoryzację z pseudonimem
+rejestracja|Rejestracja nowego konta Jabber z obrazkiem do przepisania (CAPTCHA)
 ustawienia|Ustawienia: powiadomienia, proxy, bezpieczeństwo; zapamiętane opisy
 konta|Wiele kont, zasoby własnego konta, import i eksport kontaktów
 pliki|Pliki i awatary
@@ -577,6 +580,128 @@ $X key ctrl+a
 $X key BackSpace
 $X key ctrl+w
 sleep 1
+}
+
+# Współczesne wiadomości (etap 8b D): włączone w ustawieniach, drugi klient wysyła wiadomość z prośbą
+# o znacznik, poprawkę, odpowiedź z cytatem i reakcję, a na wiadomość Jana odpowiada „przeczytane”.
+sc_wiadomosci() {
+echo "Współczesne wiadomości"
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+python3 -I - "$HEJKA_DATA_DIR/settings.json" <<'PY'
+import json, sys
+p = sys.argv[1]
+s = json.load(open(p))
+s.setdefault("chat", {}).update(read_markers=True, corrections=True, replies=True, reactions=True, retraction=True)
+json.dump(s, open(p, "w"))
+PY
+start_app
+sleep 2
+M="<message to='jan@hejka.test' type='chat'"
+python3 -I "$root/tools/xmpp-peer.py" "$port" ola ola hejka.test --displayed --stay 45 \
+    --stanza 3 "$M id='p1'><body>Czesc! Jak leci?</body><markable xmlns='urn:xmpp:chat-markers:0'/></message>" \
+    --stanza 4 "$M id='p2'><body>Wysle zdjecie</body></message>" \
+    --stanza 5 "$M id='p3'><body>Wysle zdjecie jutro</body><replace xmlns='urn:xmpp:message-correct:0' id='p2'/></message>" \
+    --stanza 6 "$M id='p4'><body>&gt; Czesc! Jak leci?
+Halo?</body><reply xmlns='urn:xmpp:reply:0' id='p1'/><fallback xmlns='urn:xmpp:fallback:0' for='urn:xmpp:reply:0'><body start='0' end='19'/></fallback></message>" \
+    --stanza 7 "$M><reactions xmlns='urn:xmpp:reactions:0' id='p1'><reaction>👍</reaction></reactions></message>" \
+    >"$out/peer-wiadomosci.log" 2>&1 &
+peer_pid=$!
+wait_window "ola@hejka.test"
+sleep 6
+shot 43-wiadomosci-przychodzace
+click 200 290                    # pole wpisywania
+$X type "Dobrze, dzieki"
+$X key Return
+sleep 2                          # drugi klient odpowiada „przeczytane”
+shot 44-przeczytane
+$X key Up                        # poprawka ostatniej wysłanej
+sleep 0.5
+$X type " i tobie"
+shot 45-poprawka-pasek
+$X key Return
+sleep 1
+grep -q '"edited":true' "$HEJKA_DATA_DIR/archive/1/ola@hejka.test.jsonl" || fail "poprawka nie trafiła do archiwum"
+shot 46-poprawiona
+$X rclick $((WX + 100)) $((WY + 176))   # menu własnej wiadomości
+sleep 0.5
+shot 47-menu-wiadomosci
+click 140 235                    # „Wycofaj…”
+sleep 1
+shot 48-wycofaj-pytanie
+$X key Return
+sleep 1
+grep -q '"retracted":true' "$HEJKA_DATA_DIR/archive/1/ola@hejka.test.jsonl" || fail "wycofanie nie trafiło do archiwum"
+shot 49-wycofana
+wait "$peer_pid" 2>/dev/null || true
+}
+
+# Pseudonim (XEP-0172) i utwór (XEP-0118) kontaktu; prośba o autoryzację z pseudonimem
+sc_profil() {
+echo "Pseudonim i słuchany utwór"
+P="<iq type='set' id='pub1'><pubsub xmlns='http://jabber.org/protocol/pubsub'><publish node='http://jabber.org/protocol"
+python3 -I "$root/tools/xmpp-peer.py" "$port" ola ola hejka.test --stay 25 \
+    --stanza 2 "$P/nick'><item id='current'><nick xmlns='http://jabber.org/protocol/nick'>Olka</nick></item></publish></pubsub></iq>" \
+    --stanza 3 "$P/tune'><item id='current'><tune xmlns='http://jabber.org/protocol/tune'><artist>Yes</artist><title>Roundabout</title><source>Fragile</source><length>510</length></tune></item></publish></pubsub></iq>" \
+    --stanza 4 "<presence to='jan@hejka.test' type='subscribe'><nick xmlns='http://jabber.org/protocol/nick'>Olka</nick></presence>" \
+    >"$out/peer-profil.log" 2>&1 &
+peer_pid=$!
+wait_window "Hejka IM"
+sleep 7
+shot 50-profil-lista
+$X move $((WX + 80)) $((WY + 252))    # najechanie na kontakt (pod ramką prośby o autoryzację)
+sleep 2
+shot 51-profil-podpowiedz
+$X move $((WX + 300)) $((WY + 20))
+wait "$peer_pid" 2>/dev/null || true
+}
+
+# Rejestracja nowego konta Jabber na drugim serwerze testowym, z obrazkiem do przepisania
+sc_rejestracja() {
+echo "Rejestracja nowego konta"
+port2=15298
+"$server_bin" --port "$port2" --captcha >"$out/server2.log" 2>&1 &
+server2_pid=$!
+sleep 1
+wait_window "Hejka IM"
+click 30 12
+click 60 88                      # „Dodaj konto…” w menu Program
+sleep 0.5
+shot 60-rejestracja-dodaj-konto
+click 108 393                    # „Załóż nowe konto Jabber…”
+sleep 0.5
+$X type "hejka.test"
+$X key Tab
+$X key Down                      # szyfrowanie: „Bez szyfrowania” (serwer na tym komputerze)
+$X key Down
+$X key Tab
+$X type "127.0.0.1"
+$X key Tab
+$X type "$port2"
+sleep 0.3
+shot 61-rejestracja-serwer
+$X key Return
+sleep 2
+shot 62-rejestracja-formularz
+$X type "ewa"
+$X key Tab
+$X type "dlugiehaslo"
+$X key Tab
+$X type "zle"
+$X key Return
+sleep 2
+shot 63-rejestracja-zla-captcha
+$X type "ewa"
+$X key Tab
+$X type "dlugiehaslo"
+$X key Tab
+$X type "hejka"
+$X key Return
+sleep 3
+grep -q '"ewa@hejka.test"' "$HEJKA_DATA_DIR/accounts.json" || fail "nowe konto nie trafiło do accounts.json"
+grep -q 'dlugiehaslo' "$HEJKA_DATA_DIR/accounts.json" && fail "hasło w accounts.json"
+shot 64-rejestracja-konto-dodane
+kill "$server2_pid" 2>/dev/null || true
 }
 
 # Ustawienia: powiadomienia, proxy, bezpieczeństwo; zapamiętane opisy

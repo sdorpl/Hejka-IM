@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use hejka_core::account::AccountId;
 use hejka_core::contact::{Availability, ChatState, Contact, Subscription};
 use hejka_core::room::{Form, Occupant};
-use hejka_core::roster::RosterModel;
+use hejka_core::roster::{NowPlaying, RosterModel};
 use hejka_xmpp::Event;
 use serde::Serialize;
 
@@ -68,7 +68,46 @@ pub struct ChatLine {
     /// Rozmówca potwierdził doręczenie (klasa `.delivered` wiersza).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub delivered: bool,
+    /// Stałe identyfikatory wiadomości (XEP-0359) – do archiwum, rozpoznania kopii z MAM.
+    #[serde(skip)]
+    pub ids: hejka_xmpp::MessageIds,
+    /// Rozmówca przeczytał (XEP-0333; klasa `.displayed`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub displayed: bool,
+    /// Nadawca prosi o znacznik „przeczytane”.
+    #[serde(skip)]
+    pub markable: bool,
+    /// Treść poprawiona przez nadawcę (XEP-0308; klasa `.edited`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub edited: bool,
+    /// Wiadomość wycofana przez nadawcę (XEP-0424; klasa `.retracted`, bez treści).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub retracted: bool,
+    /// Odpowiedź na inną wiadomość (XEP-0461).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reply: Option<Quote>,
+    /// Reakcje rozmówcy i własne (XEP-0444).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub their_reactions: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub my_reactions: Vec<String>,
 }
+
+/// Cytat odpowiedzi: wiadomość, na którą odpowiedziano.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Quote {
+    /// Wiersz w rozmowie (0 – spoza okna, np. starsza niż historia).
+    pub line: u64,
+    pub incoming: bool,
+    /// Początek treści (do [`QUOTE_LEN`] znaków); pusty – wiadomości nie ma w rozmowie.
+    pub text: String,
+}
+
+/// Najdłuższy pokazywany cytat odpowiedzi (znaki).
+pub const QUOTE_LEN: usize = 120;
+
+/// Najwięcej wierszy przeglądanych przy znaczniku „przeczytane”.
+const MAX_DISPLAYED_SCAN: usize = 500;
 
 /// Stan pokoju rozmów (zakładka pokoju w oknie rozmów).
 #[derive(Clone, Debug, Default, Serialize)]
@@ -91,6 +130,9 @@ pub struct Conversation {
     pub typing: Option<ChatState>,
     /// Zakładka pokoju; `None` – rozmowa z kontaktem.
     pub room: Option<RoomState>,
+    /// Ostatnia wiadomość, dla której wysłaliśmy „przeczytane” (XEP-0333).
+    #[serde(skip)]
+    pub displayed_sent: String,
 }
 
 /// Zdarzenia dla okien.
@@ -131,6 +173,12 @@ pub enum Ui {
         jid: String,
         line: u64,
     },
+    /// Zmieniony wiersz rozmowy (przeczytany, poprawiony, wycofany, reakcje).
+    LineChanged {
+        account: u32,
+        jid: String,
+        line: ChatLine,
+    },
     /// Rozmówca prosi o uwagę (dźwięk, dymek, trzęsienie okna rozmów).
     Attention {
         account: u32,
@@ -139,6 +187,7 @@ pub enum Ui {
     AuthRequest {
         account: u32,
         jid: String,
+        nick: Option<String>,
     },
     Notice(String),
     /// Wizytówka (`jid` `None` – własna konta).
@@ -213,7 +262,8 @@ pub struct Model {
     /// Inne połączenia (zasoby) własnych kont: zasób → stan i opis.
     pub own_resources: BTreeMap<AccountId, BTreeMap<String, (Availability, String)>>,
     pub chats: Vec<Conversation>,
-    pub auth_requests: VecDeque<(AccountId, String)>,
+    /// Prośby o autoryzację: konto, adres, pseudonim podany w prośbie (XEP-0172).
+    pub auth_requests: VecDeque<(AccountId, String, Option<String>)>,
     /// Lista zablokowanych każdego konta (XEP-0191).
     pub blocked: BTreeMap<AccountId, BTreeSet<String>>,
     /// Czas ostatniej prośby o uwagę (przyjętej albo wysłanej) z rozmówcą – limit częstotliwości.
@@ -222,6 +272,9 @@ pub struct Model {
     stanza_prefix: String,
     stanza_seq: u64,
     next_line: u64,
+    /// Konta z zerwanym połączeniem, których sesja czeka na wznowienie (XEP-0198): lista
+    /// kontaktów zostaje, wiadomości idą do kolejki.
+    pub suspended: BTreeSet<AccountId>,
 }
 
 impl Model {
@@ -247,6 +300,7 @@ impl Model {
             unread: 0,
             typing: None,
             room: None,
+            displayed_sent: String::new(),
         });
         self.chats.len() - 1
     }
@@ -377,8 +431,183 @@ impl Model {
         if let Some(i) = self.chat_index(account, jid)
             && let Some(l) = self.chats[i].lines.iter_mut().rev().find(|l| l.id == line)
         {
+            // Identyfikator strofy jest też stałym identyfikatorem nadawcy (`origin-id`).
+            l.ids.mid.clone_from(&stanza);
             l.stanza = Some(stanza);
         }
+    }
+
+    /// Stałe identyfikatory wiadomości w wierszu rozmowy i w jego kopii dla okna.
+    fn set_ids(
+        &mut self,
+        account: AccountId,
+        jid: &str,
+        line: &mut ChatLine,
+        ids: hejka_xmpp::MessageIds,
+    ) {
+        if let Some(i) = self.chat_index(account, jid)
+            && let Some(l) = self.chats[i]
+                .lines
+                .iter_mut()
+                .rev()
+                .find(|l| l.id == line.id)
+        {
+            l.ids.clone_from(&ids);
+        }
+        line.ids = ids;
+    }
+
+    /// Cytat i prośba o znacznik w nowym wierszu (i w jego kopii dla okna).
+    fn set_extra(
+        &mut self,
+        account: AccountId,
+        jid: &str,
+        line: &mut ChatLine,
+        extra: &hejka_xmpp::MessageExtra,
+    ) {
+        let reply = (!extra.reply_to.is_empty()).then(|| self.quote(account, jid, &extra.reply_to));
+        if let Some(i) = self.chat_index(account, jid)
+            && let Some(l) = self.chats[i]
+                .lines
+                .iter_mut()
+                .rev()
+                .find(|l| l.id == line.id)
+        {
+            l.markable = extra.markable;
+            l.reply.clone_from(&reply);
+        }
+        line.markable = extra.markable;
+        line.reply = reply;
+    }
+
+    /// Cytat wiadomości o identyfikatorze `mid` (pusty tekst – nie ma jej w rozmowie).
+    pub fn quote(&self, account: AccountId, jid: &str, mid: &str) -> Quote {
+        self.chat_index(account, jid)
+            .and_then(|i| {
+                self.chats[i]
+                    .lines
+                    .iter()
+                    .rev()
+                    .find(|l| !l.system && l.ids.mid == mid)
+            })
+            .map(|l| Quote {
+                line: l.id,
+                incoming: l.incoming,
+                text: l.body.chars().take(QUOTE_LEN).collect(),
+            })
+            .unwrap_or_default()
+    }
+
+    /// Wiersz rozmowy (kopia).
+    pub fn line(&self, account: AccountId, jid: &str, id: u64) -> Option<ChatLine> {
+        let i = self.chat_index(account, jid)?;
+        self.chats[i].lines.iter().find(|l| l.id == id).cloned()
+    }
+
+    /// Ostatni własny wiersz rozmowy (do poprawki).
+    pub fn last_outgoing(&self, account: AccountId, jid: &str) -> Option<ChatLine> {
+        let i = self.chat_index(account, jid)?;
+        self.chats[i]
+            .lines
+            .iter()
+            .rev()
+            .find(|l| !l.incoming && !l.system && !l.history)
+            .cloned()
+    }
+
+    /// Zmiana wiersza o identyfikatorze nadawcy `mid` (albo – własnego – identyfikatorze strofy)
+    /// w kierunku `incoming`; zdarzenie dla okna.
+    pub fn change_line(
+        &mut self,
+        account: AccountId,
+        jid: &str,
+        incoming: bool,
+        mid: &str,
+        f: impl FnOnce(&mut ChatLine),
+    ) -> Option<Ui> {
+        if mid.is_empty() {
+            return None;
+        }
+        let i = self.chat_index(account, jid)?;
+        let l = self.chats[i].lines.iter_mut().rev().find(|l| {
+            !l.system
+                && !l.retracted
+                && l.incoming == incoming
+                && (l.ids.mid == mid || l.stanza.as_deref() == Some(mid))
+        })?;
+        f(l);
+        Some(Ui::LineChanged {
+            account: account.0,
+            jid: jid.to_owned(),
+            line: l.clone(),
+        })
+    }
+
+    /// Wiersz o identyfikatorze `line` zmieniony w programie (własna poprawka, reakcja…).
+    pub fn change_line_by_id(
+        &mut self,
+        account: AccountId,
+        jid: &str,
+        line: u64,
+        f: impl FnOnce(&mut ChatLine),
+    ) -> Option<Ui> {
+        let i = self.chat_index(account, jid)?;
+        let l = self.chats[i].lines.iter_mut().find(|l| l.id == line)?;
+        f(l);
+        Some(Ui::LineChanged {
+            account: account.0,
+            jid: jid.to_owned(),
+            line: l.clone(),
+        })
+    }
+
+    /// Rozmówca przeczytał wiadomość `id` – ona i wcześniejsze własne są przeczytane.
+    fn mark_displayed(&mut self, account: AccountId, jid: &str, id: &str) -> Vec<Ui> {
+        let Some(i) = self.chat_index(account, jid) else {
+            return Vec::new();
+        };
+        let lines = &mut self.chats[i].lines;
+        let Some(p) = lines
+            .iter()
+            .rposition(|l| !l.incoming && (l.ids.mid == id || l.stanza.as_deref() == Some(id)))
+        else {
+            return Vec::new();
+        };
+        let mut ui = Vec::new();
+        for l in lines.range_mut(..=p).rev().take(MAX_DISPLAYED_SCAN) {
+            if l.incoming || l.system {
+                continue;
+            }
+            if l.displayed {
+                break;
+            }
+            l.displayed = true;
+            ui.push(Ui::LineChanged {
+                account: account.0,
+                jid: jid.to_owned(),
+                line: l.clone(),
+            });
+        }
+        ui
+    }
+
+    /// Identyfikator ostatniej przeczytanej wiadomości z prośbą o znacznik, jeśli jeszcze nie
+    /// wysłaliśmy dla niej „przeczytane”.
+    pub fn displayed_target(&mut self, account: AccountId, jid: &str) -> Option<String> {
+        let i = self.chat_index(account, jid)?;
+        let c = &mut self.chats[i];
+        let mid = c
+            .lines
+            .iter()
+            .rev()
+            .find(|l| l.incoming && !l.history && !l.system)
+            .filter(|l| l.markable && !l.ids.mid.is_empty())
+            .map(|l| l.ids.mid.clone())?;
+        if c.displayed_sent == mid {
+            return None;
+        }
+        c.displayed_sent.clone_from(&mid);
+        Some(mid)
     }
 
     /// Usuwa wszystko, co dotyczy usuniętego konta.
@@ -386,7 +615,7 @@ impl Model {
         self.roster.remove_account(account);
         self.conn.remove(&account);
         self.chats.retain(|c| c.account != account.0);
-        self.auth_requests.retain(|(a, _)| *a != account);
+        self.auth_requests.retain(|(a, ..)| *a != account);
         self.blocked.remove(&account);
     }
 
@@ -512,6 +741,7 @@ impl Model {
         let mut ui = Vec::new();
         match ev {
             Event::Connecting => {
+                self.suspended.remove(&account);
                 self.own_resources.remove(&account);
                 self.rooms_offline(account);
                 self.conn.insert(account, ConnState::Connecting);
@@ -541,7 +771,25 @@ impl Model {
                 self.conn.insert(account, ConnState::Online { jid });
                 ui.push(Ui::AccountsChanged);
             }
+            // Zerwane łącze z sesją do wznowienia: tylko „łączenie” – lista i pokoje zostają.
+            // Archiwum serwera trafia wprost do archiwum programu (`net`), nie do okien.
+            // Zakładki pokojów – do ustawień (`bookmarks`), nie do okien.
+            Event::ArchivedMessage { .. }
+            | Event::ArchiveSynced { .. }
+            | Event::Bookmarks { .. }
+            | Event::RosterCache(_) => {}
+            Event::Suspended => {
+                self.suspended.insert(account);
+                self.conn.insert(account, ConnState::Connecting);
+                ui.push(Ui::AccountsChanged);
+            }
+            Event::Resumed { jid } => {
+                self.suspended.remove(&account);
+                self.conn.insert(account, ConnState::Online { jid });
+                ui.push(Ui::AccountsChanged);
+            }
             Event::Closed => {
+                self.suspended.remove(&account);
                 // Odrzucone hasło zostaje widoczne do następnej próby.
                 if !matches!(self.conn.get(&account), Some(ConnState::AuthFailed { .. })) {
                     self.conn.insert(account, ConnState::Offline);
@@ -617,6 +865,8 @@ impl Model {
                 body,
                 truncated,
                 sent,
+                ids,
+                extra,
             } => {
                 // Wiadomość wysłana do własnego, bieżącego połączenia wraca od niego samego – jest już
                 // w rozmowie jako wysłana, drugi raz (jako przychodząca) jej nie pokazujemy.
@@ -636,7 +886,9 @@ impl Model {
                 }
                 // Wiadomość doręczona z opóźnieniem (XEP-0203) – z czasem wysłania, nie odbioru.
                 let time = sent.map_or(now, |t| t.min(now));
-                let (line, open) = self.push_line(account, &from, true, body, resource, time);
+                let (mut line, open) = self.push_line(account, &from, true, body, resource, time);
+                self.set_ids(account, &from, &mut line, ids);
+                self.set_extra(account, &from, &mut line, &extra);
                 ui.push(Ui::ChatLine {
                     account: account.0,
                     jid: from,
@@ -649,12 +901,19 @@ impl Model {
                     ));
                 }
             }
-            Event::MessageSent { to, body } => {
+            Event::MessageSent {
+                to,
+                body,
+                ids,
+                extra,
+            } => {
                 // Kopia z innego połączenia: wiersz wysłany, bez otwierania okna rozmów.
                 if self.own_full(account) == Some(to.as_str()) {
                     return ui;
                 }
-                let (line, _) = self.push_line(account, &to, false, body, String::new(), now);
+                let (mut line, _) = self.push_line(account, &to, false, body, String::new(), now);
+                self.set_ids(account, &to, &mut line, ids);
+                self.set_extra(account, &to, &mut line, &extra);
                 ui.push(Ui::ChatLine {
                     account: account.0,
                     jid: to,
@@ -679,6 +938,48 @@ impl Model {
                         line: l.id,
                     });
                 }
+            }
+            Event::Displayed { from, id } => {
+                ui.extend(self.mark_displayed(account, &from, &id));
+            }
+            Event::Corrected {
+                peer,
+                incoming,
+                replaces,
+                body,
+            } => {
+                let changed = self.change_line(account, &peer, incoming, &replaces, |l| {
+                    l.body = body;
+                    l.edited = true;
+                });
+                ui.extend(changed);
+            }
+            Event::Retracted { peer, incoming, id } => {
+                let changed = self.change_line(account, &peer, incoming, &id, |l| {
+                    l.body.clear();
+                    l.retracted = true;
+                    l.their_reactions.clear();
+                    l.my_reactions.clear();
+                });
+                ui.extend(changed);
+            }
+            Event::Reacted {
+                peer,
+                incoming,
+                id,
+                reactions,
+            } => {
+                // Reakcja może dotyczyć wiadomości w obu kierunkach.
+                let changed = [true, false].into_iter().find_map(|dir| {
+                    self.change_line(account, &peer, dir, &id, |l| {
+                        if incoming {
+                            l.their_reactions.clone_from(&reactions);
+                        } else {
+                            l.my_reactions.clone_from(&reactions);
+                        }
+                    })
+                });
+                ui.extend(changed);
             }
             Event::Attention { from } => {
                 // Tylko od kontaktów z listy (nie od obcych i nie z pokojów) i nie częściej niż
@@ -705,17 +1006,33 @@ impl Model {
                     });
                 }
             }
-            Event::AuthorizationRequest { from } => {
-                let key = (account, from.clone());
-                if !self.auth_requests.contains(&key) {
+            Event::AuthorizationRequest { from, nick } => {
+                if !self
+                    .auth_requests
+                    .iter()
+                    .any(|(a, j, _)| *a == account && *j == from)
+                {
                     if self.auth_requests.len() >= MAX_AUTH_REQUESTS {
                         self.auth_requests.pop_front();
                     }
-                    self.auth_requests.push_back(key);
+                    self.auth_requests
+                        .push_back((account, from.clone(), nick.clone()));
                     ui.push(Ui::AuthRequest {
                         account: account.0,
                         jid: from,
+                        nick,
                     });
+                }
+            }
+            Event::Nick { jid, nick } => {
+                if self.roster.set_nick(account, &jid, nick) {
+                    ui.push(Ui::RosterChanged);
+                }
+            }
+            Event::Tune { jid, tune } => {
+                let tune = tune.map(|t| NowPlaying::new(&t.artist, &t.title, &t.source, t.length));
+                if self.roster.set_tune(account, &jid, tune) {
+                    ui.push(Ui::RosterChanged);
                 }
             }
             Event::AuthorizationRevoked { from } => {
@@ -979,12 +1296,14 @@ impl Model {
         ui
     }
 
-    /// Usuwa odpowiedzianą prośbę o autoryzację.
-    pub fn take_auth_request(&mut self, account: AccountId, jid: &str) -> bool {
-        let before = self.auth_requests.len();
-        self.auth_requests
-            .retain(|(a, j)| !(*a == account && j == jid));
-        before != self.auth_requests.len()
+    /// Usuwa odpowiedzianą prośbę o autoryzację; zwraca pseudonim z prośby (`None` – bez
+    /// pseudonimu albo prośby nie było).
+    pub fn take_auth_request(&mut self, account: AccountId, jid: &str) -> Option<String> {
+        let i = self
+            .auth_requests
+            .iter()
+            .position(|(a, j, _)| *a == account && j == jid)?;
+        self.auth_requests.remove(i).and_then(|(.., nick)| nick)
     }
 }
 
@@ -1038,6 +1357,8 @@ mod tests {
         let echo = m.apply(
             A,
             Event::Message {
+                extra: Default::default(),
+                ids: Default::default(),
                 from: "ja@x/Win".into(),
                 resource: "Win".into(),
                 body: "elo".into(),
@@ -1183,6 +1504,43 @@ mod tests {
     }
 
     #[test]
+    fn suspended_session_keeps_roster_until_resumed_or_reset() {
+        let mut m = Model::default();
+        m.apply(
+            A,
+            Event::Online {
+                jid: "a@b/c".into(),
+            },
+            0,
+        );
+        // Zerwane łącze z sesją do wznowienia: „łączenie”, ale bez czyszczenia listy.
+        assert_eq!(m.apply(A, Event::Suspended, 0), [Ui::AccountsChanged]);
+        assert_eq!(m.conn[&A], ConnState::Connecting);
+        assert!(m.suspended.contains(&A));
+        m.apply(
+            A,
+            Event::Resumed {
+                jid: "a@b/c".into(),
+            },
+            0,
+        );
+        assert_eq!(
+            m.conn[&A],
+            ConnState::Online {
+                jid: "a@b/c".into()
+            }
+        );
+        assert!(m.suspended.is_empty());
+        // Nieudane wznowienie – zwykłe łączenie od nowa.
+        m.apply(A, Event::Suspended, 0);
+        assert_eq!(
+            m.apply(A, Event::Connecting, 0),
+            [Ui::AccountsChanged, Ui::RosterChanged]
+        );
+        assert!(m.suspended.is_empty());
+    }
+
+    #[test]
     fn carbon_copies_are_outgoing_lines_without_opening_the_window() {
         let mut m = Model::default();
         m.apply(
@@ -1195,6 +1553,11 @@ mod tests {
         let ui = m.apply(
             A,
             Event::MessageSent {
+                extra: Default::default(),
+                ids: hejka_xmpp::MessageIds {
+                    sid: "arch-1".into(),
+                    mid: "o-1".into(),
+                },
                 to: "ola@x".into(),
                 body: "z telefonu".into(),
             },
@@ -1204,17 +1567,137 @@ mod tests {
             panic!("{ui:?}")
         };
         assert!(!*open && !line.incoming && line.body == "z telefonu");
+        // Identyfikatory trafiają do wiersza dla okna (i archiwum) i do rozmowy.
+        assert_eq!(
+            (line.ids.sid.as_str(), line.ids.mid.as_str()),
+            ("arch-1", "o-1")
+        );
+        assert_eq!(m.chats[0].lines[0].ids, line.ids);
         assert_eq!(m.chats[0].unread, 0);
         // Kopia do bieżącego połączenia – wiadomość jest już w rozmowie.
         let ui = m.apply(
             A,
             Event::MessageSent {
+                extra: Default::default(),
+                ids: Default::default(),
                 to: "a@x/Dom".into(),
                 body: "x".into(),
             },
             6,
         );
         assert!(ui.is_empty());
+    }
+
+    #[test]
+    fn modern_message_events_change_lines() {
+        let mut m = Model::default();
+        let (a, _) = m.push_line(A, "ola@x", false, "pierwsza".into(), String::new(), 1);
+        m.set_stanza(A, "ola@x", a.id, "s1".into());
+        let (b, _) = m.push_line(A, "ola@x", false, "druga".into(), String::new(), 2);
+        m.set_stanza(A, "ola@x", b.id, "s2".into());
+        // Odpowiedź rozmówcy na pierwszą – z cytatem i prośbą o znacznik.
+        let ui = m.apply(
+            A,
+            Event::Message {
+                from: "ola@x".into(),
+                resource: String::new(),
+                body: "też".into(),
+                truncated: false,
+                sent: None,
+                ids: hejka_xmpp::MessageIds {
+                    sid: String::new(),
+                    mid: "o1".into(),
+                },
+                extra: hejka_xmpp::MessageExtra {
+                    markable: true,
+                    reply_to: "s1".into(),
+                },
+            },
+            3,
+        );
+        let Some(Ui::ChatLine { line: reply, .. }) =
+            ui.iter().find(|u| matches!(u, Ui::ChatLine { .. }))
+        else {
+            panic!("{ui:?}")
+        };
+        let q = reply.reply.as_ref().unwrap();
+        assert_eq!(
+            (q.line, q.incoming, q.text.as_str()),
+            (a.id, false, "pierwsza")
+        );
+        // Przeczytana druga – obie własne oznaczone, każda raz.
+        let ui = m.apply(
+            A,
+            Event::Displayed {
+                from: "ola@x".into(),
+                id: "s2".into(),
+            },
+            4,
+        );
+        assert_eq!(ui.len(), 2);
+        let again = m.apply(
+            A,
+            Event::Displayed {
+                from: "ola@x".into(),
+                id: "s1".into(),
+            },
+            4,
+        );
+        assert!(again.is_empty());
+        // Znacznik do wysłania – raz dla ostatniej przychodzącej.
+        assert_eq!(m.displayed_target(A, "ola@x").as_deref(), Some("o1"));
+        assert_eq!(m.displayed_target(A, "ola@x"), None);
+        // Poprawka i reakcja rozmówcy; poprawka w złym kierunku – nic.
+        let ui = m.apply(
+            A,
+            Event::Corrected {
+                peer: "ola@x".into(),
+                incoming: true,
+                replaces: "o1".into(),
+                body: "też!".into(),
+            },
+            5,
+        );
+        assert!(
+            matches!(&ui[0], Ui::LineChanged { line, .. } if line.body == "też!" && line.edited)
+        );
+        let none = m.apply(
+            A,
+            Event::Corrected {
+                peer: "ola@x".into(),
+                incoming: false,
+                replaces: "o1".into(),
+                body: "x".into(),
+            },
+            5,
+        );
+        assert!(none.is_empty());
+        let ui = m.apply(
+            A,
+            Event::Reacted {
+                peer: "ola@x".into(),
+                incoming: true,
+                id: "s1".into(),
+                reactions: vec!["👍".into()],
+            },
+            6,
+        );
+        assert!(
+            matches!(&ui[0], Ui::LineChanged { line, .. } if line.id == a.id && line.their_reactions == ["👍"])
+        );
+        // Wycofanie: bez treści i reakcji.
+        let ui = m.apply(
+            A,
+            Event::Retracted {
+                peer: "ola@x".into(),
+                incoming: false,
+                id: "s1".into(),
+            },
+            7,
+        );
+        assert!(matches!(&ui[0], Ui::LineChanged { line, .. }
+            if line.retracted && line.body.is_empty() && line.their_reactions.is_empty()));
+        assert_eq!(m.last_outgoing(A, "ola@x").map(|l| l.id), Some(b.id));
     }
 
     #[test]
@@ -1225,6 +1708,7 @@ mod tests {
         assert_ne!(id, m.new_stanza_id());
         assert!(hejka_xmpp::valid_message_id(&id));
         m.set_stanza(A, "ola@x", line.id, id.clone());
+        assert_eq!(m.chats[0].lines[0].ids.mid, id);
         let delivered = |from: &str, id: &str| Event::Delivered {
             from: from.into(),
             id: id.into(),
@@ -1278,6 +1762,8 @@ mod tests {
         let mut m = Model::default();
         m.apply(A, Event::Roster(vec![contact("ola@x")]), 0);
         let ev = Event::Message {
+            extra: Default::default(),
+            ids: Default::default(),
             from: "ola@x".into(),
             resource: "Dom".into(),
             body: "Hej".into(),
@@ -1295,6 +1781,8 @@ mod tests {
 
         // Wiadomość z opóźnieniem – czas wysłania (nie późniejszy niż odbiór).
         let delayed = |sent| Event::Message {
+            extra: Default::default(),
+            ids: Default::default(),
             from: "ola@x".into(),
             resource: "Dom".into(),
             body: "stara".into(),
@@ -1308,6 +1796,8 @@ mod tests {
 
         // Nieznany nadawca: grupa „Spoza listy”, zostaje po odświeżeniu listy z serwera.
         let ev = Event::Message {
+            extra: Default::default(),
+            ids: Default::default(),
             from: "obcy@y".into(),
             resource: String::new(),
             body: "?".into(),
@@ -1356,16 +1846,21 @@ mod tests {
     #[test]
     fn authorization_requests_are_deduplicated_and_limited() {
         let mut m = Model::default();
-        let req = |j: &str| Event::AuthorizationRequest { from: j.into() };
+        let req = |j: &str| Event::AuthorizationRequest {
+            from: j.into(),
+            nick: Some("Ola".into()),
+        };
         assert_eq!(m.apply(A, req("ola@x"), 0).len(), 1);
         assert!(m.apply(A, req("ola@x"), 0).is_empty());
         for i in 0..100 {
             m.apply(A, req(&format!("u{i}@x")), 0);
         }
         assert_eq!(m.auth_requests.len(), MAX_AUTH_REQUESTS);
-        let (a, j) = m.auth_requests.back().cloned().unwrap();
-        assert!(m.take_auth_request(a, &j));
-        assert!(!m.take_auth_request(a, &j));
+        let (a, j, nick) = m.auth_requests.back().cloned().unwrap();
+        assert_eq!(nick.as_deref(), Some("Ola"));
+        assert_eq!(m.take_auth_request(a, &j).as_deref(), Some("Ola"));
+        assert_eq!(m.take_auth_request(a, &j), None);
+        assert!(!m.auth_requests.iter().any(|(_, x, _)| *x == j));
     }
 
     #[test]
@@ -1539,6 +2034,8 @@ mod tests {
         m.apply(
             A,
             Event::Message {
+                extra: Default::default(),
+                ids: Default::default(),
                 from: format!("{room}/Ola"),
                 resource: String::new(),
                 body: "psst".into(),

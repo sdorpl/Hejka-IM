@@ -23,7 +23,18 @@ pub fn settings_get(state: State<'_, AppState>) -> Settings {
 pub fn settings_update(app: AppHandle, patch: SettingsPatch) -> Result<Settings, String> {
     crate::addons::check_patch(&app.state::<crate::addons::Addons>(), &patch)?;
     let skin = patch.skin.is_some() || patch.appearance.is_some();
-    let settings = app.state::<AppState>().update_settings(patch)?;
+    let chat = patch.chat.is_some();
+    let favorites = patch
+        .favorite_rooms
+        .is_some()
+        .then(|| app.state::<AppState>().settings().favorite_rooms);
+    let mut settings = app.state::<AppState>().update_settings(patch)?;
+    if let Some(old) = favorites {
+        settings = crate::bookmarks::favorites_edited(&app, &old)?;
+    }
+    if chat {
+        net::apply_extras(&app);
+    }
     let _ = app.emit("settings-changed", ());
     if skin {
         crate::platform::apply_appearance(&app);
@@ -56,6 +67,11 @@ pub fn account_update(
     app.state::<AppState>()
         .update_account(id, account, password)?;
     net::disconnect(&app, AccountId(id));
+    // Inne konto albo serwer – zapamiętana lista kontaktów nieaktualna.
+    let _ = std::fs::remove_file(net::roster_cache_path(
+        &app.state::<AppState>(),
+        AccountId(id),
+    ));
     let _ = app.emit("accounts-changed", ());
     Ok(())
 }
@@ -71,6 +87,10 @@ pub fn account_move(app: AppHandle, id: u32, up: bool) -> Result<bool, String> {
 pub fn account_remove(app: AppHandle, id: u32) -> Result<(), String> {
     app.state::<AppState>().remove_account(id)?;
     net::disconnect(&app, AccountId(id));
+    let _ = std::fs::remove_file(net::roster_cache_path(
+        &app.state::<AppState>(),
+        AccountId(id),
+    ));
     app.state::<net::Net>()
         .model()
         .forget_account(AccountId(id));

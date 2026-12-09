@@ -313,26 +313,19 @@ pub(super) fn iq(st: &mut Shared, me: &FullJid, iq: &Iq) -> Option<Option<Elemen
             return reply(q);
         }
         if !set && payload.is("query", NS_REGISTER) {
-            let mut q = Element::builder("query", NS_REGISTER)
-                .append(el(
-                    "instructions",
-                    NS_REGISTER,
-                    "Podaj numer i hasło Gadu-Gadu.",
-                ))
-                .build();
+            let mut q =
+                super::register::form("Podaj numer i hasło Gadu-Gadu.", "Numer GG", st.captcha);
             if registered {
                 q.append_child(Element::builder("registered", NS_REGISTER).build());
             }
-            let x = Element::builder("x", NS_DATA)
-                .attr(xml_ncname!("type").into(), "form")
-                .append(field("FORM_TYPE", "hidden", "", NS_REGISTER))
-                .append(field("username", "text-single", "Numer GG", ""))
-                .append(field("password", "text-private", "Hasło", ""))
-                .build();
-            q.append_child(x);
             return reply(q);
         }
         if set && payload.is("query", NS_REGISTER) {
+            if payload.get_child("remove", NS_REGISTER).is_none()
+                && let Err(c) = super::register::check_captcha(payload, st.captcha)
+            {
+                return Some(Some(error_from(id, me, to, c)));
+            }
             let list = st.registrations.entry(user).or_default();
             if payload.get_child("remove", NS_REGISTER).is_some() {
                 list.retain(|s| *s != gg);

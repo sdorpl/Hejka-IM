@@ -1,6 +1,6 @@
 //! Serwer XMPP do testów i pokazów (bez TLS, tylko 127.0.0.1).
 //!
-//! Użycie: hejka-xmpp-testserver [--port N] [--domain D] [--user nazwa:hasło]... [--contact nazwa:jid[:Grupa]]...
+//! Użycie: hejka-xmpp-testserver [--port N] [--domain D] [--user nazwa:hasło]... [--contact nazwa:jid[:Grupa]]... [--captcha]
 //!        [--room nazwa:Tytuł]...
 //! Bez `--user`: konta `jan`/`jan` i `ola`/`ola` (domena `hejka.test`), wzajemnie na listach.
 //! Bez `--room`: stały pokój `ogolny@muc.<domena>` („Ogólny”).
@@ -23,10 +23,13 @@ async fn run() -> Result<(), String> {
     let mut users: Vec<(String, String)> = Vec::new();
     let mut contacts: Vec<(String, String, Option<String>)> = Vec::new();
     let mut rooms: Vec<(String, String)> = Vec::new();
+    let mut captcha = false;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         let mut value = || args.next().ok_or(format!("brak wartości dla {arg}"));
         match arg.as_str() {
+            // Rejestracja konta i w bramce GG z obrazkiem do przepisania (odpowiedź „hejka”).
+            "--captcha" => captcha = true,
             "--port" => port = value()?.parse().map_err(|_| "zły port".to_owned())?,
             "--domain" => domain = value()?,
             "--user" => {
@@ -81,6 +84,7 @@ async fn run() -> Result<(), String> {
     for (n, t) in &rooms {
         server.add_room(n, t);
     }
+    server.require_captcha(captcha);
     println!("Serwer testowy XMPP: {} (domena {domain})", server.addr());
     tokio::signal::ctrl_c().await.map_err(|e| e.to_string())?;
     Ok(())

@@ -13,7 +13,7 @@ use hejka_xmpp::{Command, Config, Handle, Security, Server};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use hejka_core::archive::{Archive, Kind, Message};
+use hejka_core::archive::{Amend, Archive, Kind, KnownIds, Message};
 
 use crate::model::{ChatLine, ConnState, Conversation, Model, STRANGERS, Ui};
 use crate::state::{AppState, SettingsPatch};
@@ -25,6 +25,9 @@ pub struct Net {
     handles: Mutex<BTreeMap<AccountId, Handle>>,
     archive: Mutex<Option<Archive>>,
     archive_target: Mutex<Option<(u32, String)>>,
+    /// Na czas synchronizacji z archiwum serwera: identyfikatory wiadomości zapisanych w rozmowach
+    /// (wczytane raz na rozmówcę, uzupełniane przy każdym zapisie).
+    synced: Mutex<BTreeMap<(AccountId, String), KnownIds>>,
     vcard_target: Mutex<Option<VCardTarget>>,
     /// Okno konsoli XML jest otwarte.
     console: std::sync::atomic::AtomicBool,
@@ -44,6 +47,13 @@ pub(crate) fn now() -> i64 {
 }
 
 impl Net {
+    /// Program w tle albo na wierzchu – stan dla serwerów wszystkich kont (CSI, XEP-0352).
+    pub(crate) fn set_inactive(&self, inactive: bool) {
+        for h in lock(&self.handles).values() {
+            h.send(Command::SetInactive(inactive));
+        }
+    }
+
     pub fn model(&self) -> MutexGuard<'_, Model> {
         lock(&self.model)
     }
@@ -63,21 +73,35 @@ impl Net {
         f(ar)
     }
 
+    /// Konta z połączeniem (także w trakcie łączenia).
+    pub(crate) fn accounts(&self) -> Vec<AccountId> {
+        lock(&self.handles).keys().copied().collect()
+    }
+
     pub(crate) fn handle(&self, account: AccountId) -> Option<Handle> {
         lock(&self.handles).get(&account).cloned()
     }
 
     /// Polecenie dla połączenia konta; błąd, gdy konto nie jest połączone.
     pub(crate) fn send(&self, account: AccountId, cmd: Command) -> Result<(), String> {
-        let online = matches!(
-            self.model().conn.get(&account),
-            Some(ConnState::Online { .. })
-        );
+        // Sesja czekająca na wznowienie (XEP-0198) przyjmuje polecenia do kolejki.
+        let online = {
+            let m = self.model();
+            matches!(m.conn.get(&account), Some(ConnState::Online { .. }))
+                || m.suspended.contains(&account)
+        };
         match self.handle(account) {
             Some(h) if online && h.send(cmd) => Ok(()),
             _ => Err("Brak połączenia z serwerem".into()),
         }
     }
+}
+
+/// Zapamiętana lista kontaktów konta z wersją (XEP-0237).
+pub(crate) fn roster_cache_path(state: &AppState, account: AccountId) -> std::path::PathBuf {
+    state
+        .data_path("roster")
+        .join(format!("{}.json", account.0))
 }
 
 /// Łączy konto z wybranym stanem własnym. Bez zapamiętanego hasła – komunikat.
@@ -140,6 +164,10 @@ pub fn connect(app: &AppHandle, account: AccountId) {
                 server,
                 security,
                 network: crate::services::network(app),
+                roster: hejka_xmpp::RosterCache::load(
+                    &roster_cache_path(&state, account),
+                    &acc.jid.to_lowercase(),
+                ),
             };
             // `spawn` z hejka-xmpp potrzebuje środowiska tokio – to samo, na którym działa Tauri.
             let rt = tauri::async_runtime::handle();
@@ -158,6 +186,12 @@ pub fn connect(app: &AppHandle, account: AccountId) {
     if net.console.load(std::sync::atomic::Ordering::Relaxed) {
         handle.send(Command::SetConsole(true));
     }
+    if crate::platform::in_background() {
+        handle.send(Command::SetInactive(true));
+    }
+    handle.send(Command::SetExtras(extras_of(
+        &app.state::<AppState>().settings().chat,
+    )));
     lock(&net.handles).insert(account, handle);
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
@@ -173,6 +207,33 @@ pub fn connect(app: &AppHandle, account: AccountId) {
                 } => crate::plugins::contact_status(&app, account.0, jid, *availability, status),
                 hejka_xmpp::Event::Online { jid } => {
                     crate::plugins::account_connected(&app, account.0, jid)
+                }
+                hejka_xmpp::Event::ArchivedMessage { .. } => {
+                    archive_synced(&app, account, &ev);
+                    continue;
+                }
+                hejka_xmpp::Event::ArchiveSynced { last, ok } => {
+                    archive_sync_done(&app, account, last.as_deref(), *ok);
+                    continue;
+                }
+                hejka_xmpp::Event::Corrected {
+                    peer,
+                    incoming,
+                    replaces,
+                    body,
+                } => archive_amend(&app, account, peer, *incoming, replaces, Amend::Edit(body)),
+                hejka_xmpp::Event::Retracted { peer, incoming, id } => {
+                    archive_amend(&app, account, peer, *incoming, id, Amend::Retract)
+                }
+                hejka_xmpp::Event::RosterCache(cache) => {
+                    let path = roster_cache_path(&app.state::<AppState>(), account);
+                    // Błąd zapisu nie przeszkadza: następnym razem serwer przyśle całą listę.
+                    let _ = cache.save(&path);
+                    continue;
+                }
+                hejka_xmpp::Event::Bookmarks { rooms } => {
+                    crate::bookmarks::server_list(&app, account, rooms);
+                    continue;
                 }
                 _ => {}
             }
@@ -215,6 +276,7 @@ pub fn connect(app: &AppHandle, account: AccountId) {
             emit(&app, ui);
             if online {
                 crate::services::account_online(&app, account);
+                sync_server_archive(&app, account);
             }
             if closed {
                 break;
@@ -242,13 +304,145 @@ fn archive_line(app: &AppHandle, account: AccountId, jid: &str, kind: Kind, line
             sender: &line.resource,
             body: &line.body,
             time: line.time,
+            sid: &line.ids.sid,
+            mid: &line.ids.mid,
         };
-        ar.append(account, jid, msg)
+        let res = ar.append(account, jid, msg);
+        if res.is_ok()
+            && let Some(k) = lock(&app.state::<Net>().synced).get_mut(&(account, jid.to_owned()))
+        {
+            k.add(&msg);
+        }
+        res
     });
     if let Err(e) = res {
         let _ = app.emit("notice", format!("Nie zapisano wiadomości w archiwum: {e}"));
     }
 }
+
+/// Poprawka albo wycofanie wiadomości w archiwum (gdy włączone).
+fn archive_amend(
+    app: &AppHandle,
+    account: AccountId,
+    jid: &str,
+    incoming: bool,
+    mid: &str,
+    change: Amend<'_>,
+) {
+    let state = app.state::<AppState>();
+    if !state.settings().chat.archive {
+        return;
+    }
+    let res = app
+        .state::<Net>()
+        .archive(&state, |ar| ar.amend(account, jid, incoming, mid, change));
+    if let Err(e) = res {
+        let _ = app.emit(
+            "notice",
+            format!("Nie zmieniono wiadomości w archiwum: {e}"),
+        );
+    }
+}
+
+/// Włączone rozszerzenia wiadomości z ustawień rozmowy.
+pub(crate) fn extras_of(c: &hejka_core::settings::ChatSettings) -> hejka_xmpp::Extras {
+    hejka_xmpp::Extras {
+        markers: c.read_markers,
+        corrections: c.corrections,
+        replies: c.replies,
+        reactions: c.reactions,
+        retraction: c.retraction,
+    }
+}
+
+/// Po zmianie ustawień: rozszerzenia wiadomości dla wszystkich połączeń.
+pub(crate) fn apply_extras(app: &AppHandle) {
+    let ex = extras_of(&app.state::<AppState>().settings().chat);
+    let net = app.state::<Net>();
+    for a in net.accounts() {
+        if let Some(h) = net.handle(a) {
+            h.send(Command::SetExtras(ex));
+        }
+    }
+}
+
+/// Wiadomość z archiwum serwera (XEP-0313): do archiwum programu, jeśli jej tam jeszcze nie ma.
+/// Okna rozmów nie zmienia – rozmowa pokaże ją przy następnym otwarciu, na swoim miejscu w czasie.
+fn archive_synced(app: &AppHandle, account: AccountId, ev: &hejka_xmpp::Event) {
+    let hejka_xmpp::Event::ArchivedMessage {
+        peer,
+        incoming,
+        resource,
+        body,
+        time,
+        ids,
+    } = ev
+    else {
+        return;
+    };
+    let state = app.state::<AppState>();
+    if !state.settings().chat.archive {
+        return;
+    }
+    let net = app.state::<Net>();
+    let res = net.archive(&state, |ar| -> Result<(), hejka_core::store::StoreError> {
+        let msg = Message {
+            kind: Kind::Chat,
+            incoming: *incoming,
+            sender: resource,
+            body,
+            time: *time,
+            sid: &ids.sid,
+            mid: &ids.mid,
+        };
+        let mut synced = lock(&net.synced);
+        let known = match synced.entry((account, peer.clone())) {
+            std::collections::btree_map::Entry::Occupied(e) => e.into_mut(),
+            std::collections::btree_map::Entry::Vacant(e) => e.insert(ar.known_ids(account, peer)?),
+        };
+        if known.has(&msg) {
+            return Ok(());
+        }
+        ar.append(account, peer, msg)?;
+        known.add(&msg);
+        Ok(())
+    });
+    if let Err(e) = res {
+        let _ = app.emit("notice", format!("Nie zapisano wiadomości w archiwum: {e}"));
+    }
+}
+
+/// Koniec synchronizacji z archiwum serwera: punkt dla następnej, pamięć identyfikatorów – zwolniona.
+fn archive_sync_done(app: &AppHandle, account: AccountId, last: Option<&str>, ok: bool) {
+    let net = app.state::<Net>();
+    lock(&net.synced).retain(|(a, _), _| *a != account);
+    let state = app.state::<AppState>();
+    if let (true, Some(last)) = (ok, last)
+        && state.settings().chat.archive
+        && let Err(e) = net.archive(&state, |ar| ar.set_sync_point(account, last))
+    {
+        let _ = app.emit(
+            "notice",
+            format!("Nie zapisano stanu archiwum serwera: {e}"),
+        );
+    }
+}
+
+/// Po połączeniu: pobranie z archiwum serwera wiadomości od ostatniej synchronizacji (gdy archiwum
+/// programu jest włączone – bez niego nie ma ich gdzie zapisać).
+fn sync_server_archive(app: &AppHandle, account: AccountId) {
+    let state = app.state::<AppState>();
+    if !state.settings().chat.archive {
+        return;
+    }
+    let net = app.state::<Net>();
+    let after = net.archive(&state, |ar| ar.sync_point(account));
+    lock(&net.synced).retain(|(a, _), _| *a != account);
+    let _ = net.send(account, Command::SyncArchive { after });
+}
+
+/// Wiadomość wycofana przez nadawcę – w historii z archiwum.
+const RETRACTED: &str = "(wiadomość wycofana)";
 
 /// Ostatnie wiadomości z archiwum do świeżo otwartej rozmowy.
 fn load_history(app: &AppHandle, account: AccountId, jid: &str) {
@@ -263,7 +457,14 @@ fn load_history(app: &AppHandle, account: AccountId, jid: &str) {
         .unwrap_or_default();
     let lines = recent
         .into_iter()
-        .map(|e| (e.time, e.incoming, e.body))
+        .map(|e| {
+            let body = if e.retracted {
+                RETRACTED.to_owned()
+            } else {
+                e.body
+            };
+            (e.time, e.incoming, body)
+        })
         .collect();
     app.state::<Net>().model().add_history(account, jid, lines);
 }
@@ -385,6 +586,12 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
                 "chat-delivered",
                 DeliveredPayload { account, jid, line },
             ),
+            Ui::LineChanged { account, jid, line } => crate::platform::emit_to(
+                app,
+                "chat",
+                "chat-line-changed",
+                LinePayload { account, jid, line },
+            ),
             Ui::Attention { account, jid } => {
                 crate::addons::play(app, "attention");
                 let name = app
@@ -409,10 +616,14 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
                     AuthPayload { account, jid },
                 )
             }
-            Ui::AuthRequest { account, jid } => {
+            Ui::AuthRequest { account, jid, nick } => {
                 crate::addons::play(app, "auth_request");
-                crate::services::popup(app, "Prośba o autoryzację", &jid, None);
-                app.emit("auth-request", AuthPayload { account, jid })
+                let who = match &nick {
+                    Some(n) => format!("{n} ({jid})"),
+                    None => jid.clone(),
+                };
+                crate::services::popup(app, "Prośba o autoryzację", &who, None);
+                app.emit("auth-request", AuthRequestPayload { account, jid, nick })
             }
             Ui::Notice(text) => app.emit("notice", text),
             Ui::VCard { account, jid, card } => {
@@ -479,6 +690,13 @@ struct XmlPayload {
 }
 
 #[derive(Clone, Serialize)]
+struct LinePayload {
+    account: u32,
+    jid: String,
+    line: ChatLine,
+}
+
+#[derive(Clone, Serialize)]
 struct DeliveredPayload {
     account: u32,
     jid: String,
@@ -489,6 +707,14 @@ struct DeliveredPayload {
 struct AuthPayload {
     account: u32,
     jid: String,
+}
+
+/// Prośba o autoryzację; `nick` – pseudonim podany w prośbie.
+#[derive(Clone, Serialize)]
+struct AuthRequestPayload {
+    account: u32,
+    jid: String,
+    nick: Option<String>,
 }
 
 /// Okno rozmów (jedno, z zakładkami), domyślnie 460×336 jak we wzorze.
@@ -596,7 +822,7 @@ pub struct Overview {
     /// Stan zbiorczy połączonych kont (karta „Ja”).
     combined: Availability,
     groups: Vec<String>,
-    auth_requests: Vec<AuthPayload>,
+    auth_requests: Vec<AuthRequestPayload>,
     /// Zablokowani według konta.
     blocked: BTreeMap<u32, Vec<String>>,
 }
@@ -655,9 +881,10 @@ pub fn overview(state: State<'_, AppState>, net: State<'_, Net>) -> Overview {
         auth_requests: model
             .auth_requests
             .iter()
-            .map(|(a, j)| AuthPayload {
+            .map(|(a, j, n)| AuthRequestPayload {
                 account: a.0,
                 jid: j.clone(),
+                nick: n.clone(),
             })
             .collect(),
     }
@@ -858,13 +1085,14 @@ pub fn auth_answer(
             grant,
         },
     )?;
-    net.model().take_auth_request(account, &jid);
+    // Pseudonim z prośby (XEP-0172) – nazwa kontaktu dodawanego w zamian.
+    let nick = net.model().take_auth_request(account, &jid);
     if grant && add_back && net.model().roster.get(account, &jid).is_none() {
         net.send(
             account,
             Command::AddContact {
                 jid,
-                name: None,
+                name: nick,
                 groups: Vec::new(),
             },
         )?;
@@ -1218,6 +1446,7 @@ pub fn chat_send(
     account: u32,
     jid: String,
     body: String,
+    reply: Option<u64>,
 ) -> Result<Option<ChatLine>, String> {
     let state = app.state::<AppState>();
     let account = account_id(&state, account)?;
@@ -1243,18 +1472,43 @@ pub fn chat_send(
         return Ok(None);
     }
     let stanza = net.model().new_stanza_id();
-    net.send(
-        account,
-        Command::SendMessage {
+    // Odpowiedź (XEP-0461) – tylko na wiadomość z identyfikatorem, gdy odpowiedzi są włączone.
+    let target = reply
+        .filter(|_| state.settings().chat.replies)
+        .and_then(|id| net.model().line(account, &jid, id))
+        .filter(|l| !l.system && !l.retracted && !l.ids.mid.is_empty());
+    let cmd = match &target {
+        Some(t) => Command::SendExtra {
+            to: jid.clone(),
+            id: Some(stanza.clone()),
+            kind: hejka_xmpp::Outgoing::Reply {
+                body: clean.clone(),
+                reply_to: t.ids.mid.clone(),
+                quote: t.body.clone(),
+            },
+        },
+        None => Command::SendMessage {
             to: jid.clone(),
             body: clean.clone(),
             id: Some(stanza.clone()),
         },
-    )?;
-    let (line, _) = net
+    };
+    net.send(account, cmd)?;
+    let (mut line, _) = net
         .model()
         .push_line(account, &jid, false, clean, String::new(), now());
+    line.ids.mid.clone_from(&stanza);
     net.model().set_stanza(account, &jid, line.id, stanza);
+    if let Some(t) = target {
+        let quote = crate::model::Quote {
+            line: t.id,
+            incoming: t.incoming,
+            text: t.body.chars().take(crate::model::QUOTE_LEN).collect(),
+        };
+        net.model()
+            .change_line_by_id(account, &jid, line.id, |l| l.reply = Some(quote.clone()));
+        line.reply = Some(quote);
+    }
     archive_line(&app, account, &jid, Kind::Chat, &line);
     crate::addons::play(&app, "message_out");
     crate::plugins::message_out(&app, account.0, &jid, &line.body, None);
@@ -1303,9 +1557,10 @@ pub(crate) fn send_from_plugin(
         net.model().open_chat(account, &jid);
         load_history(app, account, &jid);
     }
-    let (line, _) = net
+    let (mut line, _) = net
         .model()
         .push_line(account, &jid, false, clean, String::new(), now());
+    line.ids.mid.clone_from(&stanza);
     net.model().set_stanza(account, &jid, line.id, stanza);
     // Okno rozmów pokazuje, co wtyczka napisała w imieniu użytkownika.
     let open = true;
@@ -1377,8 +1632,190 @@ pub fn chat_typing(
 }
 
 #[tauri::command]
-pub fn chat_read(net: State<'_, Net>, account: u32, jid: String) {
-    net.model().mark_read(AccountId(account), &jid);
+pub fn chat_read(state: State<'_, AppState>, net: State<'_, Net>, account: u32, jid: String) {
+    let account = AccountId(account);
+    net.model().mark_read(account, &jid);
+    // Znacznik „przeczytane” (XEP-0333) – dla ostatniej wiadomości, która o niego prosi.
+    if state.settings().chat.read_markers && !net.model().is_room(account, &jid) {
+        let target = net.model().displayed_target(account, &jid);
+        if let Some(target) = target {
+            let _ = net.send(
+                account,
+                Command::SendExtra {
+                    to: jid,
+                    id: None,
+                    kind: hejka_xmpp::Outgoing::Displayed { target },
+                },
+            );
+        }
+    }
+}
+
+/// Własny wiersz rozmowy (nie pokoju) do zmiany: wysłany z tego programu, z identyfikatorem.
+fn own_line(net: &Net, account: AccountId, jid: &str, line: u64) -> Result<ChatLine, String> {
+    if net.model().is_room(account, jid) {
+        return Err("W pokojach rozmów to niedostępne".into());
+    }
+    net.model()
+        .line(account, jid, line)
+        .filter(|l| !l.incoming && !l.system && !l.history && !l.retracted && !l.ids.mid.is_empty())
+        .ok_or_else(|| "Nie można zmienić tej wiadomości".to_owned())
+}
+
+/// Poprawka ostatniej wysłanej wiadomości (XEP-0308).
+#[tauri::command]
+pub fn chat_correct(
+    app: AppHandle,
+    account: u32,
+    jid: String,
+    line: u64,
+    body: String,
+) -> Result<ChatLine, String> {
+    let state = app.state::<AppState>();
+    if !state.settings().chat.corrections {
+        return Err("Poprawianie wiadomości jest wyłączone w ustawieniach".into());
+    }
+    let account = account_id(&state, account)?;
+    let jid = peer_jid(&jid)?;
+    let net = app.state::<Net>();
+    let target = own_line(&net, account, &jid, line)?;
+    if net.model().last_outgoing(account, &jid).map(|l| l.id) != Some(line) {
+        return Err("Poprawić można tylko ostatnią wysłaną wiadomość".into());
+    }
+    let (clean, truncated) = contact::clean_message(&body);
+    if clean.trim().is_empty() || truncated {
+        return Err("Pusta albo za długa wiadomość".into());
+    }
+    // Bez zmian – nic do wysłania.
+    if clean == target.body {
+        return Ok(target);
+    }
+    let stanza = net.model().new_stanza_id();
+    net.send(
+        account,
+        Command::SendExtra {
+            to: jid.clone(),
+            id: Some(stanza),
+            kind: hejka_xmpp::Outgoing::Correction {
+                body: clean.clone(),
+                replaces: target.ids.mid.clone(),
+            },
+        },
+    )?;
+    archive_amend(
+        &app,
+        account,
+        &jid,
+        false,
+        &target.ids.mid,
+        Amend::Edit(&clean),
+    );
+    changed_line(&app, account, &jid, line, |l| {
+        l.body = clean;
+        l.edited = true;
+    })
+}
+
+/// Wycofanie własnej wiadomości (XEP-0424).
+#[tauri::command]
+pub fn chat_retract(
+    app: AppHandle,
+    account: u32,
+    jid: String,
+    line: u64,
+) -> Result<ChatLine, String> {
+    let state = app.state::<AppState>();
+    if !state.settings().chat.retraction {
+        return Err("Wycofywanie wiadomości jest wyłączone w ustawieniach".into());
+    }
+    let account = account_id(&state, account)?;
+    let jid = peer_jid(&jid)?;
+    let net = app.state::<Net>();
+    let target = own_line(&net, account, &jid, line)?;
+    let stanza = net.model().new_stanza_id();
+    net.send(
+        account,
+        Command::SendExtra {
+            to: jid.clone(),
+            id: Some(stanza),
+            kind: hejka_xmpp::Outgoing::Retraction {
+                target: target.ids.mid.clone(),
+            },
+        },
+    )?;
+    archive_amend(&app, account, &jid, false, &target.ids.mid, Amend::Retract);
+    changed_line(&app, account, &jid, line, |l| {
+        l.body.clear();
+        l.retracted = true;
+        l.their_reactions.clear();
+        l.my_reactions.clear();
+    })
+}
+
+/// Własna reakcja na wiadomość (XEP-0444): ta sama drugi raz – wycofana.
+#[tauri::command]
+pub fn chat_react(
+    app: AppHandle,
+    account: u32,
+    jid: String,
+    line: u64,
+    reaction: String,
+) -> Result<ChatLine, String> {
+    let state = app.state::<AppState>();
+    if !state.settings().chat.reactions {
+        return Err("Reakcje są wyłączone w ustawieniach".into());
+    }
+    let account = account_id(&state, account)?;
+    let jid = peer_jid(&jid)?;
+    let reaction = hejka_xmpp::clean_reaction(&reaction).ok_or("Nieprawidłowa reakcja")?;
+    let net = app.state::<Net>();
+    if net.model().is_room(account, &jid) {
+        return Err("W pokojach rozmów to niedostępne".into());
+    }
+    let target = net
+        .model()
+        .line(account, &jid, line)
+        .filter(|l| !l.system && !l.retracted && !l.ids.mid.is_empty())
+        .ok_or("Nie można zareagować na tę wiadomość")?;
+    let mut mine = target.my_reactions.clone();
+    if let Some(p) = mine.iter().position(|r| *r == reaction) {
+        mine.remove(p);
+    } else if mine.len() < hejka_xmpp::MAX_REACTIONS {
+        mine.push(reaction);
+    }
+    net.send(
+        account,
+        Command::SendExtra {
+            to: jid.clone(),
+            id: None,
+            kind: hejka_xmpp::Outgoing::Reactions {
+                target: target.ids.mid.clone(),
+                reactions: mine.clone(),
+            },
+        },
+    )?;
+    changed_line(&app, account, &jid, line, |l| l.my_reactions = mine)
+}
+
+/// Zmiana wiersza w modelu i w oknie rozmów.
+fn changed_line(
+    app: &AppHandle,
+    account: AccountId,
+    jid: &str,
+    line: u64,
+    f: impl FnOnce(&mut ChatLine),
+) -> Result<ChatLine, String> {
+    let ui = app
+        .state::<Net>()
+        .model()
+        .change_line_by_id(account, jid, line, f)
+        .ok_or("Wiadomości nie ma już w rozmowie")?;
+    let Ui::LineChanged { line, .. } = &ui else {
+        unreachable!("change_line_by_id zwraca LineChanged")
+    };
+    let line = line.clone();
+    emit(app, vec![ui]);
+    Ok(line)
 }
 
 #[tauri::command]

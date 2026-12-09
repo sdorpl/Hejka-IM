@@ -22,13 +22,19 @@ use tokio_xmpp::parsers::roster::Group;
 use tokio_xmpp::parsers::roster::{Ask, Item, Roster, Subscription as XSubscription};
 use tokio_xmpp::parsers::stanza_error::{DefinedCondition, ErrorType, StanzaError};
 use tokio_xmpp::parsers::vcard::VCardQuery;
-use tokio_xmpp::stanzastream::{Event as StreamEvent, StanzaStream, StreamEvent as Connectivity};
+use tokio_xmpp::stanzastream::{
+    Event as StreamEvent, StanzaStage, StanzaStream, StreamEvent as Connectivity,
+};
 
 mod adhoc;
 mod blocking;
+mod bookmarks;
+pub(crate) mod extras;
 mod files;
-mod muc;
-mod services;
+mod mam;
+pub(crate) mod muc;
+pub(crate) mod profile;
+pub(crate) mod services;
 
 use crate::connect::{Link, Status};
 use crate::console;
@@ -71,6 +77,13 @@ enum Pending {
     UploadSlot(String),
     /// Krok komendy Ad-Hoc: adresat i węzeł.
     AdHoc(Jid, String),
+    /// Sprawdzenie obecności w pokoju (XEP-0410).
+    SelfPing(BareJid),
+    /// Strona archiwum serwera (XEP-0313).
+    Mam,
+    /// Pobranie zakładek pokojów (XEP-0402 albo XEP-0048) i ich zmiana.
+    Bookmarks(bookmarks::Store),
+    BookmarkSet,
 }
 
 /// Najwięcej zapytań IQ czekających naraz (ochrona przed rozrostem przy cichym serwerze).
@@ -108,8 +121,38 @@ struct Session {
     subscribers: HashSet<BareJid>,
     /// Formularze trwających komend Ad-Hoc – typy pól przy wysyłaniu kolejnego kroku.
     adhoc_forms: adhoc::Forms,
+    /// Podsłuch strumienia: CSI (XEP-0352).
+    tap: std::sync::Arc<crate::tap::TapShared>,
+    /// Serwer ogłasza CSI (XEP-0352).
+    csi: bool,
+    /// Serwer ogłasza Stream Management (XEP-0198) – sesję da się wznowić po zerwaniu.
+    sm: bool,
+    /// Połączenie zerwane, sesja czeka na wznowienie (XEP-0198); wiadomości czekają w kolejce.
+    suspended: bool,
+    /// Pełny adres po związaniu zasobu (do [`Event::Resumed`]).
+    bound: String,
+    /// Wysłane wiadomości czekające na potwierdzenie serwera (XEP-0198) – po nieudanym wznowieniu
+    /// sesji wysyłane ponownie.
+    outbox: std::collections::VecDeque<(Message, tokio_xmpp::stanzastream::StanzaToken)>,
+    /// Trwająca synchronizacja z archiwum serwera (XEP-0313).
+    mam: Option<mam::Sync>,
+    /// Lista kontaktów z wersją (XEP-0237): z konfiguracji, potem od serwera.
+    roster_cache: Option<crate::RosterCache>,
+    /// Serwer obsługuje wersjonowanie listy; `roster_ver_sent` – zapytanie podało wersję.
+    roster_ver: bool,
+    roster_ver_sent: bool,
+    /// Ostatni formularz rejestracji każdej usługi: typ formularza do odesłania (CAPTCHA,
+    /// XEP-0158) i czy miał obrazek – do komunikatu błędu.
+    register_forms: HashMap<String, (Option<String>, bool)>,
+    /// Zakładki pokojów z serwera (po pobraniu).
+    bookmarks: Option<bookmarks::Bookmarks>,
+    /// Włączone rozszerzenia wiadomości (część D).
+    extras: crate::Extras,
     ev: mpsc::UnboundedSender<Event>,
 }
+
+/// Najwięcej wiadomości czekających na potwierdzenie serwera.
+const MAX_OUTBOX: usize = 200;
 
 pub(crate) async fn run(
     link: Link,
@@ -117,7 +160,16 @@ pub(crate) async fn run(
     mut cmds: mpsc::UnboundedReceiver<Command>,
     ev: mpsc::UnboundedSender<Event>,
 ) {
-    let Link { stream, mut status } = link;
+    let Link {
+        stream,
+        mut status,
+        tap,
+    } = link;
+    let own = cfg
+        .jid
+        .parse::<BareJid>()
+        .map(|j| j.to_string())
+        .unwrap_or_default();
     let Ok(me) = cfg.jid.parse::<BareJid>() else {
         let _ = ev.send(Event::Error("Nieprawidłowy identyfikator konta".into()));
         let _ = ev.send(Event::Closed);
@@ -148,17 +200,44 @@ pub(crate) async fn run(
         allow_local_http: cfg.security == crate::Security::PlainLocal,
         subscribers: HashSet::new(),
         adhoc_forms: adhoc::Forms::new(),
+        tap,
+        csi: false,
+        sm: false,
+        suspended: false,
+        bound: String::new(),
+        outbox: Default::default(),
+        mam: None,
+        bookmarks: None,
+        extras: crate::Extras::default(),
+        roster_cache: cfg.roster.clone().filter(|c| c.account == own),
+        roster_ver: false,
+        roster_ver_sent: false,
+        register_forms: HashMap::new(),
         ev,
     };
 
+    // Co okres ciszy – sprawdzanie obecności w pokojach (XEP-0410) po 5 takich okresach.
+    let keepalive = cfg.network.keepalive.unwrap_or(crate::connect::KEEPALIVE);
+    let mut tick = tokio::time::interval(keepalive);
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
         tokio::select! {
             // Najpierw stan prób: odrzucenie hasła ma dotrzeć przed końcem strumienia.
             biased;
             Some(st) = status.recv() => match st {
+                // Wznawianie sesji (XEP-0198) – lista i pokoje zostają, okno pokazuje tylko łączenie.
+                Status::Connecting if s.suspended => s.emit(Event::Suspended),
                 Status::Connecting => {
                     s.online = false;
                     s.emit(Event::Connecting);
+                }
+                Status::Conflict => {
+                    s.emit(Event::AuthFailed {
+                        reason: "Konflikt zasobów: inne urządzenie połączyło się z tym samym \
+                                 zasobem. Zmień nazwę zasobu w ustawieniach konta."
+                            .into(),
+                    });
+                    return s.close().await;
                 }
                 Status::Retrying { reason, retry_in } => s.emit(Event::Retrying { reason, retry_in }),
                 Status::AuthFailed(reason) => {
@@ -172,22 +251,53 @@ pub(crate) async fn run(
             },
             item = s.stream.next() => match item {
                 None => return s.close().await,
-                Some(StreamEvent::Stream(Connectivity::Reset { bound_jid, .. })) => {
+                Some(StreamEvent::Stream(Connectivity::Reset { bound_jid, features })) => {
+                    if s.suspended {
+                        // Sesji nie wznowiono – stan kontaktów i pokojów od nowa.
+                        s.emit(Event::Connecting);
+                    }
+                    let resend = s.unacked();
+                    s.suspended = false;
+                    s.sm = features.stream_management.is_some();
+                    s.csi = features.others.iter().any(|f| f.is("csi", ns::CSI));
+                    s.roster_ver = features
+                        .others
+                        .iter()
+                        .any(|f| f.is("ver", "urn:xmpp:features:rosterver"));
+                    s.tap.arm(s.csi);
                     s.online = true;
+                    s.bound = bound_jid.to_string();
                     s.pending.clear();
+                    s.mam = None;
+                    s.bookmarks = None;
                     s.presence_sent.store(false, std::sync::atomic::Ordering::Relaxed);
                     s.resource = bound_jid.to_string().split_once('/').map(|(_, r)| r.to_owned());
                     s.emit(Event::Online { jid: bound_jid.to_string() });
                     s.request_roster().await;
+                    s.fetch_bookmarks().await;
                     s.enable_carbons().await;
                     s.files_online().await;
                     s.rejoin_rooms().await;
+                    s.resend(resend).await;
                 }
                 Some(StreamEvent::Stream(Connectivity::Suspended)) => {
                     s.online = false;
-                    s.emit(Event::Connecting);
+                    s.tap.arm(false);
+                    if s.sm {
+                        s.suspended = true;
+                        s.emit(Event::Suspended);
+                    } else {
+                        s.emit(Event::Connecting);
+                    }
                 }
-                Some(StreamEvent::Stream(Connectivity::Resumed)) => s.online = true,
+                Some(StreamEvent::Stream(Connectivity::Resumed)) => {
+                    s.online = true;
+                    s.suspended = false;
+                    s.tap.arm(s.csi);
+                    s.outbox.retain(|(_, t)| t.state() < StanzaStage::Acked);
+                    s.emit(Event::Resumed { jid: s.bound.clone() });
+                    s.csi_nudge().await;
+                }
                 Some(StreamEvent::Stanza(stanza)) => s.handle(stanza).await,
             },
             cmd = cmds.recv() => match cmd {
@@ -205,6 +315,8 @@ pub(crate) async fn run(
                 Some(Command::SendMessage { to, body, id }) => {
                     s.send_message(&to, &body, id).await
                 }
+                Some(Command::SendExtra { to, id, kind }) => s.send_extra(&to, id, kind).await,
+                Some(Command::SetExtras(ex)) => s.set_extras(ex).await,
                 Some(Command::SendChatState { to, state }) => s.send_chat_state(&to, state).await,
                 Some(Command::SendAttention { to }) => s.send_attention(&to).await,
                 Some(Command::AddContact { jid, name, groups }) => {
@@ -222,6 +334,13 @@ pub(crate) async fn run(
                     s.send_subscription(&jid, PresenceType::Subscribe).await;
                 }
                 Some(Command::SetConsole(on)) => s.console = on,
+                Some(Command::SyncArchive { after }) => s.sync_archive(after).await,
+                Some(Command::SetBookmark(b)) => s.set_bookmark(b).await,
+                Some(Command::RemoveBookmark { room }) => s.remove_bookmark(&room).await,
+                Some(Command::SetInactive(inactive)) => {
+                    s.tap.set_inactive(inactive);
+                    s.csi_nudge().await;
+                }
                 Some(Command::RequestVCard { jid }) if s.online => s.request_vcard(jid.as_deref()).await,
                 Some(Command::PublishVCard(card)) if s.online => s.publish_vcard(*card).await,
                 Some(Command::RequestBlocklist) if s.online => s.request_blocklist(false).await,
@@ -284,6 +403,7 @@ pub(crate) async fn run(
                     s.send_subscription(&jid, kind).await;
                 }
             },
+            _ = tick.tick() => s.room_self_ping(keepalive * 5).await,
         }
     }
 }
@@ -385,8 +505,16 @@ impl Session {
 
     async fn request_roster(&mut self) {
         let id = self.track(Pending::Roster, None);
+        // Wersjonowanie (XEP-0237): zapamiętana wersja albo pusta – „nie mam listy”.
+        let ver = self.roster_ver.then(|| {
+            self.roster_cache
+                .as_ref()
+                .map(|c| c.ver.clone())
+                .unwrap_or_default()
+        });
+        self.roster_ver_sent = ver.as_ref().is_some_and(|v| !v.is_empty());
         let query = Roster {
-            ver: None,
+            ver,
             items: Vec::new(),
         };
         self.send(Iq::from_get(id, query)).await;
@@ -406,7 +534,7 @@ impl Session {
         self.send(p).await;
     }
 
-    async fn send_message(&self, to: &str, body: &str, id: Option<String>) {
+    async fn send_message(&mut self, to: &str, body: &str, id: Option<String>) {
         let Ok(to) = to.trim().parse::<Jid>() else {
             return self.emit(Event::Error("Nieprawidłowy adres odbiorcy".into()));
         };
@@ -417,7 +545,7 @@ impl Session {
         if truncated {
             return self.emit(Event::Error("Wiadomość jest za długa".into()));
         }
-        if !self.online {
+        if !self.online && !self.suspended {
             return self.emit(Event::Error(
                 "Brak połączenia – wiadomość nie została wysłana".into(),
             ));
@@ -426,10 +554,63 @@ impl Session {
             .with_body(Lang(String::new()), body)
             .with_payload(XChatState::Active);
         if let Some(id) = id.filter(|i| crate::valid_message_id(i)) {
-            msg.id = Some(tokio_xmpp::parsers::message::Id(id));
+            msg.id = Some(tokio_xmpp::parsers::message::Id(id.clone()));
             msg.payloads.push(ReceiptRequest.into());
+            // Stały identyfikator nadawcy (XEP-0359) – po nim archiwum rozpozna wiadomość z MAM.
+            msg.payloads
+                .push(tokio_xmpp::parsers::stanza_id::OriginId { id }.into());
         }
-        self.send(msg).await;
+        if self.extras.markers {
+            msg.payloads
+                .push(Element::builder("markable", extras::NS_MARKERS).build());
+        }
+        self.send_tracked(msg).await;
+    }
+
+    /// Wiadomość z treścią: przy Stream Management zapamiętana do potwierdzenia przez serwer.
+    async fn send_tracked(&mut self, msg: Message) {
+        if self.console {
+            self.emit(Event::Xml {
+                incoming: false,
+                xml: console::render(&Stanza::Message(msg.clone())),
+            });
+        }
+        let token = self.stream.send(Box::new(msg.clone().into())).await;
+        if self.sm {
+            self.outbox.retain(|(_, t)| t.state() < StanzaStage::Acked);
+            if self.outbox.len() >= MAX_OUTBOX {
+                self.outbox.pop_front();
+            }
+            self.outbox.push_back((msg, token));
+        }
+    }
+
+    /// Wiadomości, których serwer nie potwierdził przed utratą sesji (XEP-0198). Bez Stream
+    /// Management nie wiadomo, co doszło – wtedy nic (wysłane jeszcze z kolejki biblioteka wyśle sama).
+    fn unacked(&mut self) -> Vec<Message> {
+        let sm = self.sm;
+        self.outbox
+            .drain(..)
+            .filter(|(_, t)| sm && t.state() == StanzaStage::Sent)
+            .map(|(m, _)| m)
+            .collect()
+    }
+
+    /// Ponowne wysłanie wiadomości po nowej sesji (po liście kontaktów i obecności).
+    async fn resend(&mut self, messages: Vec<Message>) {
+        for m in messages {
+            self.send_tracked(m).await;
+        }
+    }
+
+    /// Wymusza zapis na łączu, żeby podsłuch wysłał zmieniony stan CSI (nonzy idą tylko między
+    /// strofami) – ping do własnego serwera, odpowiedź bez znaczenia.
+    async fn csi_nudge(&mut self) {
+        if self.online && self.csi {
+            let id = self.new_id();
+            self.send(Iq::from_get(id, tokio_xmpp::parsers::ping::Ping))
+                .await;
+        }
     }
 
     /// Sprawdza adres kontaktu z polecenia (bez zasobu) i stan połączenia.
@@ -547,6 +728,19 @@ impl Session {
                 xml: console::render(&stanza),
             });
         }
+        let from = match &stanza {
+            Stanza::Iq(iq) => match iq {
+                Iq::Get { from, .. }
+                | Iq::Set { from, .. }
+                | Iq::Result { from, .. }
+                | Iq::Error { from, .. } => from.clone(),
+            },
+            Stanza::Presence(p) => p.from.clone(),
+            Stanza::Message(m) => m.from.clone(),
+        };
+        if let Some(from) = &from {
+            self.room_seen(from);
+        }
         match stanza {
             Stanza::Iq(iq) => self.handle_iq(iq).await,
             Stanza::Presence(p) => self.handle_presence(p),
@@ -587,8 +781,31 @@ impl Session {
                     kind @ (Pending::PasswordChange | Pending::Service(..) | Pending::Submit(..)),
                 ) => self.service_result(kind, payload),
                 Some(Pending::AdHoc(jid, node)) => self.adhoc_result(jid, node, payload),
+                Some(Pending::SelfPing(room)) => self.self_ping_result(room, None).await,
+                Some(Pending::Mam) => self.mam_result(payload).await,
+                Some(Pending::Bookmarks(store)) => self.bookmarks_result(store, payload).await,
+                Some(Pending::BookmarkSet) => {}
                 Some(Pending::Roster) => {
                     let list = match payload.map(Roster::try_from) {
+                        // Pusta odpowiedź na zapytanie z wersją – lista bez zmian (XEP-0237).
+                        None if self.roster_ver_sent && self.roster_cache.is_some() => {
+                            let contacts = self
+                                .roster_cache
+                                .as_ref()
+                                .map(|c| c.contacts.clone())
+                                .unwrap_or_default();
+                            self.subscribers = contacts
+                                .iter()
+                                .filter(|c| {
+                                    matches!(
+                                        c.subscription,
+                                        Subscription::From | Subscription::Both
+                                    )
+                                })
+                                .filter_map(|c| c.jid.parse::<BareJid>().ok())
+                                .collect();
+                            Ok(contacts)
+                        }
                         None => Ok(Vec::new()),
                         Some(Ok(roster)) => {
                             self.subscribers = roster
@@ -597,7 +814,10 @@ impl Session {
                                 .filter(|i| sees_presence(&i.subscription))
                                 .map(|i| i.jid.clone())
                                 .collect();
-                            Ok(contacts_of(roster.items))
+                            let ver = roster.ver.clone();
+                            let contacts = contacts_of(roster.items);
+                            self.remember_roster(ver, Some(contacts.clone()), None);
+                            Ok(contacts)
                         }
                         Some(Err(_)) => Err(()),
                     };
@@ -662,6 +882,11 @@ impl Session {
                     kind @ (Pending::PasswordChange | Pending::Service(..) | Pending::Submit(..)),
                 ) => self.service_error(kind, &error),
                 Some(Pending::AdHoc(jid, node)) => self.adhoc_error(jid, node, &error),
+                Some(Pending::SelfPing(room)) => self.self_ping_result(room, Some(&error)).await,
+                Some(Pending::Mam) => self.mam_error(&error).await,
+                Some(Pending::Bookmarks(store)) => self.bookmarks_error(store, &error).await,
+                // Serwer nie przyjął zmiany – przy następnym połączeniu lista z serwera ją pokaże.
+                Some(Pending::BookmarkSet) => {}
                 Some(
                     kind @ (Pending::OwnPhoto
                     | Pending::AvatarVCard(_)
@@ -681,6 +906,8 @@ impl Session {
                 if own && payload.is("query", ns::ROSTER) {
                     match Roster::try_from(payload) {
                         Ok(roster) if roster.items.len() == 1 => {
+                            let ver = roster.ver.clone();
+                            self.remember_roster(ver, None, Some(&roster.items[0]));
                             self.apply_roster_push(roster.items);
                             self.send(Iq::Result {
                                 from: None,
@@ -730,6 +957,49 @@ impl Session {
                 }
             }
         }
+    }
+
+    /// Nowa wersja listy (XEP-0237): cała lista (`full`) albo zmiana jednego wpisu (`push`) do
+    /// zapamiętanej. Bez wersji od serwera – zapamiętana lista przestaje obowiązywać.
+    fn remember_roster(
+        &mut self,
+        ver: Option<String>,
+        full: Option<Vec<Contact>>,
+        push: Option<&Item>,
+    ) {
+        if !self.roster_ver {
+            return;
+        }
+        let Some(ver) = ver.filter(|v| hejka_core::roster_cache::valid_ver(v)) else {
+            if full.is_some() {
+                self.roster_cache = None;
+            }
+            return;
+        };
+        let cache = match (full, push) {
+            (Some(contacts), _) => crate::RosterCache {
+                account: self.me.to_string(),
+                ver,
+                contacts,
+            },
+            (None, Some(item)) => {
+                let Some(mut c) = self.roster_cache.take() else {
+                    return;
+                };
+                let jid = item.jid.to_string();
+                c.contacts.retain(|x| x.jid != jid);
+                if let Some(contact) = contact_of(item.clone())
+                    && c.contacts.len() < contact::MAX_CONTACTS
+                {
+                    c.contacts.push(contact);
+                }
+                c.ver = ver;
+                c
+            }
+            (None, None) => return,
+        };
+        self.roster_cache = Some(cache.clone());
+        self.emit(Event::RosterCache(cache));
     }
 
     fn apply_roster_push(&mut self, items: Vec<Item>) {
@@ -789,6 +1059,7 @@ impl Session {
             PresenceType::Subscribe => {
                 return self.emit(Event::AuthorizationRequest {
                     from: bare.to_string(),
+                    nick: profile::presence_nick(&p.payloads),
                 });
             }
             PresenceType::Unsubscribed => {
@@ -842,10 +1113,17 @@ impl Session {
     }
 
     async fn handle_message(&mut self, m: Message) {
+        if self.mam_message_in(&m) {
+            return;
+        }
         if let Some((sent, inner)) = self.carbon_of(&m) {
             return self.carbon_in(sent, inner);
         }
-        if self.room_message_in(&m) || self.pep_message_in(&m) {
+        if self.room_message_in(&m)
+            || self.bookmarks_message_in(&m)
+            || self.pep_message_in(&m)
+            || self.profile_message_in(&m)
+        {
             return;
         }
         if !matches!(
@@ -899,16 +1177,21 @@ impl Session {
                 state,
             });
         }
-        let Some(body) = message_body(&m) else {
+        if self.special_in(&m, &peer, true) {
+            return;
+        }
+        let (extra, body) = extras::extra_of(&m, &self.extras);
+        let Some((body, truncated)) = body else {
             return;
         };
-        let (body, truncated) = body;
         self.emit(Event::Message {
             from: peer,
             resource,
             body,
             truncated,
             sent: sent_time(&m),
+            ids: mam::ids_of(&m, &self.me),
+            extra,
         });
     }
 
@@ -986,12 +1269,22 @@ impl Session {
         {
             return;
         }
-        let Some((body, truncated)) = message_body(&m) else {
+        let to = self.peer_of(&peer);
+        if self.special_in(&m, &to, !sent) {
+            return;
+        }
+        let (extra, body) = extras::extra_of(&m, &self.extras);
+        let Some((body, truncated)) = body else {
             return;
         };
-        let to = self.peer_of(&peer);
+        let ids = mam::ids_of(&m, &self.me);
         if sent {
-            self.emit(Event::MessageSent { to, body });
+            self.emit(Event::MessageSent {
+                to,
+                body,
+                ids,
+                extra,
+            });
         } else {
             let resource = peer
                 .resource()
@@ -1003,6 +1296,8 @@ impl Session {
                 body,
                 truncated,
                 sent: sent_time(&m),
+                ids,
+                extra,
             });
         }
     }
@@ -1027,7 +1322,7 @@ pub(crate) fn sent_time(m: &Message) -> Option<i64> {
 pub(crate) const MAX_CLOCK_SKEW: i64 = 300;
 
 /// Treść wiadomości po oczyszczeniu (`None` – brak albo pusta) i znacznik przycięcia.
-fn message_body(m: &Message) -> Option<(String, bool)> {
+pub(super) fn message_body(m: &Message) -> Option<(String, bool)> {
     let (_, body) = m.get_best_body(vec!["pl", ""])?;
     let (body, truncated) = contact::clean_message(body);
     (!body.trim().is_empty()).then_some((body, truncated))

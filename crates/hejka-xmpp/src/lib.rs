@@ -5,12 +5,15 @@
 //! w nieskończoność bez informacji o przyczynie. Tu użytkownik widzi „łączę”, „ponawiam za N s
 //! (powód)”, a złe hasło kończy próby, żeby serwer nie zablokował konta.
 
+mod captcha;
 mod connect;
 pub mod console;
 pub mod dns;
 pub mod http;
+pub mod register;
 mod session;
 pub mod stream;
+mod tap;
 #[cfg(feature = "testserver")]
 pub mod testserver;
 mod transport;
@@ -27,6 +30,10 @@ use hejka_core::room::{Affiliation, Form, Occupant};
 use hejka_core::vcard::VCard;
 use tokio::sync::mpsc;
 
+pub use hejka_core::roster_cache::RosterCache;
+pub use register::{Registered, Registration, RegistrationFailure, RegistrationForm};
+pub use session::extras::{MAX_REACTIONS, clean_reaction, clean_reactions};
+pub use session::profile::{MAX_NICK, MAX_TUNE_FIELD};
 pub use transport::{CertInfo, Proxy, ProxyKind, is_fingerprint};
 
 /// Domyślny port XMPP klient–serwer.
@@ -64,6 +71,8 @@ pub struct Config {
     pub server: Server,
     pub security: Security,
     pub network: Network,
+    /// Zapamiętana lista kontaktów z wersją (XEP-0237) – z ostatniego [`Event::RosterCache`].
+    pub roster: Option<RosterCache>,
 }
 
 /// Sieć: serwer pośredniczący i zaufane certyfikaty (wspólne dla kont).
@@ -72,6 +81,9 @@ pub struct Network {
     pub proxy: Option<Proxy>,
     /// Odciski SHA-256 certyfikatów przyjętych przez użytkownika mimo błędu weryfikacji.
     pub trusted_certs: Vec<String>,
+    /// Cisza na łączu, po której program sprawdza połączenie (ping albo prośba o potwierdzenie
+    /// XEP-0198); `None` – domyślne 90 s. Krótsze wartości – w testach.
+    pub keepalive: Option<Duration>,
 }
 
 /// Błąd danych połączenia – tekst do pokazania użytkownikowi.
@@ -114,6 +126,9 @@ impl Config {
             };
         }
         self.network.trusted_certs.retain(|f| is_fingerprint(f));
+        if let Some(k) = &mut self.network.keepalive {
+            *k = (*k).clamp(Duration::from_secs(1), Duration::from_secs(600));
+        }
         if self.security == Security::PlainLocal && !self.is_local_server() {
             return Err(ConfigError(
                 "Połączenie bez szyfrowania jest dozwolone tylko z serwerem na tym komputerze"
@@ -150,6 +165,15 @@ pub enum Command {
         body: String,
         id: Option<String>,
     },
+    /// Wiadomość rozszerzona (część D etapu 8b): odpowiedź, poprawka, wycofanie, reakcje,
+    /// znacznik „przeczytane”. `id` – identyfikator nowej strofy (odpowiedź, poprawka).
+    SendExtra {
+        to: String,
+        id: Option<String>,
+        kind: Outgoing,
+    },
+    /// Włączone rozszerzenia wiadomości (ogłaszane rozmówcom w możliwościach klienta).
+    SetExtras(Extras),
     /// Stan pisania dla rozmówcy (XEP-0085).
     SendChatState { to: String, state: ChatState },
     /// Prośba o uwagę rozmówcy (XEP-0224; jak wzór – wiadomość `chat` bez treści).
@@ -174,6 +198,18 @@ pub enum Command {
     Authorize { jid: String, grant: bool },
     /// Konsola XML otwarta albo zamknięta (strofy jako [`Event::Xml`]).
     SetConsole(bool),
+    /// Pobranie wiadomości z archiwum serwera (MAM, XEP-0313) od punktu `after` (z
+    /// [`Event::ArchiveSynced`]); `None` – z ostatnich dni. Wiadomości przychodzą jako
+    /// [`Event::ArchivedMessage`].
+    SyncArchive { after: Option<String> },
+    /// Zapis zakładki pokoju na serwerze (XEP-0402, na starszych serwerach XEP-0048); po
+    /// pobraniu zakładek – bez tego nic nie robi.
+    SetBookmark(Bookmark),
+    /// Usunięcie zakładki pokoju `room` z serwera.
+    RemoveBookmark { room: String },
+    /// Program w tle (`true`: okno schowane, telefon w tle) albo na wierzchu – stan dla serwera
+    /// (Client State Indication, XEP-0352): w tle serwer wstrzymuje mniej ważne strofy.
+    SetInactive(bool),
     /// Strofa wpisana w konsoli (sprawdzana: [`console::parse_raw`]).
     SendRaw(String),
     /// Pobranie wizytówki; `None` – własnej.
@@ -270,6 +306,94 @@ pub enum Command {
     Disconnect,
 }
 
+/// Zakładka pokoju na serwerze (XEP-0402, wstecz XEP-0048) – ulubiony pokój wspólny dla
+/// urządzeń konta.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Bookmark {
+    /// Adres pokoju (`pokoj@usluga`, małymi literami).
+    pub room: String,
+    /// Nazwa na liście (pusta – adres).
+    pub name: String,
+    /// Pseudonim (pusty – domyślny konta).
+    pub nick: String,
+    /// Wejście po połączeniu.
+    pub autojoin: bool,
+}
+
+/// Rozszerzenia wiadomości ponad wzór (część D etapu 8b) – każde osobno, domyślnie wyłączone
+/// (zachowanie jak we wzorze: poprawka, reakcja czy wycofanie przychodzą jak zwykła wiadomość
+/// z treścią zastępczą, jeśli nadawca ją dołączył).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Extras {
+    /// Znaczniki „przeczytane” (XEP-0333).
+    pub markers: bool,
+    /// Poprawianie wiadomości (XEP-0308).
+    pub corrections: bool,
+    /// Odpowiedzi z cytatem (XEP-0461).
+    pub replies: bool,
+    /// Reakcje (XEP-0444).
+    pub reactions: bool,
+    /// Wycofywanie wiadomości (XEP-0424).
+    pub retraction: bool,
+}
+
+/// Słuchany utwór kontaktu (XEP-0118); pola oczyszczone i przycięte, wykonawca albo tytuł
+/// niepusty.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
+pub struct Tune {
+    pub artist: String,
+    pub title: String,
+    /// Album albo inne źródło.
+    pub source: String,
+    /// Czas trwania w sekundach.
+    pub length: Option<u16>,
+}
+
+/// Dodatkowe dane wiadomości z treścią.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MessageExtra {
+    /// Nadawca prosi o znacznik „przeczytane” (XEP-0333).
+    pub markable: bool,
+    /// Odpowiedź na wiadomość o tym identyfikatorze (XEP-0461); puste – zwykła wiadomość.
+    /// Cytat zastępczy jest wtedy usunięty z treści.
+    pub reply_to: String,
+}
+
+/// Wiadomość rozszerzona do wysłania ([`Command::SendExtra`]). Identyfikatory wiadomości to
+/// `mid` z [`MessageIds`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Outgoing {
+    /// Odpowiedź na wiadomość `reply_to`; `quote` – fragment cytowany w treści zastępczej.
+    Reply {
+        body: String,
+        reply_to: String,
+        quote: String,
+    },
+    /// Nowa treść wiadomości `replaces`.
+    Correction { body: String, replaces: String },
+    /// Wycofanie wiadomości.
+    Retraction { target: String },
+    /// Cały zestaw własnych reakcji na wiadomość (pusty – wycofanie reakcji).
+    Reactions {
+        target: String,
+        reactions: Vec<String>,
+    },
+    /// Przeczytane do wiadomości `target` włącznie.
+    Displayed { target: String },
+}
+
+/// Najwięcej zakładek pokojów przyjmowanych z serwera.
+pub const MAX_BOOKMARKS: usize = 200;
+
+/// Stałe identyfikatory wiadomości (XEP-0359), puste – brak: `sid` – nadany przez serwer
+/// konta (`stanza-id`, w archiwum serwera – identyfikator archiwum), `mid` – nadawcy
+/// (`origin-id` albo `id` strofy). Po nich archiwum rozpoznaje wiadomość pobraną drugi raz.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MessageIds {
+    pub sid: String,
+    pub mid: String,
+}
+
 /// Obrazek własnego awatara (sprawdzany przed wysłaniem: rodzaj i limit).
 #[derive(Debug, Clone)]
 pub struct AvatarImage {
@@ -357,8 +481,17 @@ pub enum Event {
     CertificateUntrusted(Box<CertInfo>),
     /// Zalogowano; `jid` – pełny adres nadany przez serwer.
     Online { jid: String },
+    /// Połączenie zerwane, ale sesję da się wznowić (Stream Management, XEP-0198): lista
+    /// kontaktów i pokoje zostają, wiadomości czekają w kolejce. Po nieudanym wznowieniu
+    /// przychodzi [`Event::Connecting`] i nowe [`Event::Online`].
+    Suspended,
+    /// Sesję wznowiono bez utraty stanu; `jid` – pełny adres jak w [`Event::Online`].
+    Resumed { jid: String },
     /// Pełna lista kontaktów (po zalogowaniu).
     Roster(Vec<Contact>),
+    /// Nowa wersja listy kontaktów (XEP-0237): cała lista do zapamiętania i podania w
+    /// [`Config::roster`] przy następnym połączeniu.
+    RosterCache(RosterCache),
     /// Zmiana jednego wpisu listy przysłana przez serwer; `None` – kontakt usunięty.
     RosterChanged {
         jid: String,
@@ -385,10 +518,58 @@ pub enum Event {
         body: String,
         truncated: bool,
         sent: Option<i64>,
+        ids: MessageIds,
+        extra: MessageExtra,
     },
     /// Wiadomość wysłana z innego połączenia własnego konta – kopia od serwera (carbons,
     /// XEP-0280). `to` jak `from` w [`Event::Message`]: kontakt bez zasobu albo „pokój/pseudonim”.
-    MessageSent { to: String, body: String },
+    MessageSent {
+        to: String,
+        body: String,
+        ids: MessageIds,
+        extra: MessageExtra,
+    },
+    /// Rozmówca przeczytał wiadomość `id` i wcześniejsze (XEP-0333; tylko z włączonymi
+    /// znacznikami, [`Extras::markers`]).
+    Displayed { from: String, id: String },
+    /// Poprawiona wiadomość `replaces` (XEP-0308, [`Extras::corrections`]); `incoming` – od
+    /// rozmówcy, inaczej z innego połączenia własnego konta. `peer` jak `from` w [`Event::Message`].
+    Corrected {
+        peer: String,
+        incoming: bool,
+        replaces: String,
+        body: String,
+    },
+    /// Wycofana wiadomość `id` (XEP-0424, [`Extras::retraction`]).
+    Retracted {
+        peer: String,
+        incoming: bool,
+        id: String,
+    },
+    /// Reakcje nadawcy na wiadomość `id` – cały jego zestaw, pusty – wycofane (XEP-0444,
+    /// [`Extras::reactions`]).
+    Reacted {
+        peer: String,
+        incoming: bool,
+        id: String,
+        reactions: Vec<String>,
+    },
+    /// Wiadomość z archiwum serwera (MAM, XEP-0313) – aplikacja dopisuje ją do archiwum, jeśli
+    /// jej tam nie ma (po `ids`). `peer` jak `from` w [`Event::Message`]; `time` – czas wysłania.
+    ArchivedMessage {
+        peer: String,
+        incoming: bool,
+        resource: String,
+        body: String,
+        time: i64,
+        ids: MessageIds,
+    },
+    /// Koniec synchronizacji z archiwum serwera: `last` – punkt dla następnej (identyfikator
+    /// archiwum); `ok` – `false`, gdy serwer nie ma archiwum albo odmówił.
+    ArchiveSynced { last: Option<String>, ok: bool },
+    /// Zakładki pokojów na serwerze – cała lista, po pobraniu i po każdej zmianie (także
+    /// z innego urządzenia).
+    Bookmarks { rooms: Vec<Bookmark> },
     /// Rozmówca prosi o uwagę (XEP-0224).
     Attention { from: String },
     /// Rozmówca potwierdził doręczenie wiadomości o identyfikatorze `id` (XEP-0184).
@@ -399,8 +580,13 @@ pub enum Event {
         resource: String,
         state: ChatState,
     },
-    /// Kontakt prosi o autoryzację (zgodę na widzenie naszego stanu).
-    AuthorizationRequest { from: String },
+    /// Kontakt prosi o autoryzację (zgodę na widzenie naszego stanu); `nick` – pseudonim
+    /// podany w prośbie (XEP-0172), podpowiedź nazwy przy dodawaniu.
+    AuthorizationRequest { from: String, nick: Option<String> },
+    /// Pseudonim kontaktu opublikowany w PEP (XEP-0172); `None` – wycofany.
+    Nick { jid: String, nick: Option<String> },
+    /// Utwór, którego słucha kontakt (XEP-0118, PEP); `None` – przestał słuchać.
+    Tune { jid: String, tune: Option<Tune> },
     /// Kontakt cofnął albo odrzucił naszą autoryzację.
     AuthorizationRevoked { from: String },
     /// Strofa wysłana albo odebrana – tylko przy otwartej konsoli, hasła zamaskowane.
@@ -646,6 +832,7 @@ mod tests {
             server,
             security,
             network: Network::default(),
+            roster: None,
         }
     }
 

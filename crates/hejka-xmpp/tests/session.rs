@@ -5,7 +5,9 @@ use std::time::Duration;
 use hejka_core::account::Secret;
 use hejka_core::contact::{Availability, ChatState, MAX_MESSAGE, Subscription};
 use hejka_xmpp::testserver::TestServer;
-use hejka_xmpp::{Command, Config, Event, Handle, Security, Server, spawn};
+use hejka_xmpp::{
+    Bookmark, Command, Config, Event, Extras, Handle, Outgoing, Security, Server, spawn,
+};
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio_xmpp::minidom::Element;
 
@@ -32,6 +34,7 @@ fn config(server: &TestServer, local: &str, password: &str) -> Config {
         },
         security: Security::PlainLocal,
         network: Default::default(),
+        roster: None,
     }
 }
 
@@ -131,6 +134,11 @@ async fn login_roster_presence_and_messages() {
         matches!(e, Event::Message { .. })
     })
     .await;
+    let Event::Message { ids, .. } = &ev else {
+        unreachable!()
+    };
+    // Serwer nadał stały identyfikator dla adresata (XEP-0359).
+    assert!(ids.sid.starts_with("arch-"), "{ids:?}");
     assert_eq!(
         ev,
         Event::Message {
@@ -138,7 +146,9 @@ async fn login_roster_presence_and_messages() {
             resource: "Test".into(),
             body: "Hejka!".into(),
             truncated: false,
-            sent: None
+            sent: None,
+            ids: ids.clone(),
+            extra: Default::default(),
         }
     );
 
@@ -199,6 +209,7 @@ async fn unreachable_server_reports_retry_and_disconnect_stops() {
         },
         security: Security::PlainLocal,
         network: Default::default(),
+        roster: None,
     };
     let (h, mut rx) = spawn(cfg).unwrap();
     let ev = wait_for(&mut rx, "Retrying", |e| matches!(e, Event::Retrying { .. })).await;
@@ -352,7 +363,8 @@ async fn contacts_authorization_and_chat_states() {
     assert_eq!(
         ev,
         Event::AuthorizationRequest {
-            from: "jan@hejka.test".into()
+            from: "jan@hejka.test".into(),
+            nick: None,
         }
     );
 
@@ -693,12 +705,12 @@ async fn carbons_copy_messages_between_own_connections() {
         matches!(e, Event::MessageSent { .. })
     })
     .await;
+    let Event::MessageSent { to, body, .. } = ev else {
+        unreachable!()
+    };
     assert_eq!(
-        ev,
-        Event::MessageSent {
-            to: "ola@hejka.test".into(),
-            body: "z telefonu".into()
-        }
+        (to.as_str(), body.as_str()),
+        ("ola@hejka.test", "z telefonu")
     );
     wait_for(
         &mut ola_rx,
@@ -904,4 +916,723 @@ async fn delivery_receipts_only_for_contacts() {
     )
     .await;
     assert!(matches!(ev, Event::Xml { ref xml, .. } if !xml.contains("urn:xmpp:receipts")));
+}
+
+/// Czeka, aż warunek na serwerze testowym będzie spełniony.
+async fn until(what: &str, f: impl Fn() -> bool) {
+    let fut = async {
+        while !f() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    tokio::time::timeout(WAIT, fut)
+        .await
+        .unwrap_or_else(|_| panic!("brak: {what}"));
+}
+
+fn message(to: &str, body: &str, id: &str) -> Command {
+    Command::SendMessage {
+        to: to.into(),
+        body: body.into(),
+        id: Some(id.into()),
+    }
+}
+
+#[tokio::test]
+async fn stream_management_resumes_session_with_queued_messages() {
+    let server = server().await;
+    let (jan, mut jan_rx) = login(&server, "jan", "tajne").await;
+    let (ola, mut ola_rx) = login(&server, "ola", "haslo").await;
+    wait_for(
+        &mut jan_rx,
+        "stan Oli",
+        |e| matches!(e, Event::Presence { jid, .. } if jid == "ola@hejka.test"),
+    )
+    .await;
+
+    // Sieć Jana znika – sesja czeka na wznowienie; okno nie traci listy.
+    assert_eq!(server.cut("jan", true), 1);
+    wait_for(&mut jan_rx, "Suspended", |e| *e == Event::Suspended).await;
+    // W tym czasie Ola pisze, a Jan wysyła z kolejki.
+    ola.send(message("jan@hejka.test", "Jesteś?", "o1"));
+    jan.send(message("ola@hejka.test", "Wracam", "j1"));
+    let Event::Resumed { jid } = wait_for(&mut jan_rx, "Resumed", |e| {
+        matches!(
+            e,
+            Event::Resumed { .. } | Event::Online { .. } | Event::Roster(_)
+        )
+    })
+    .await
+    else {
+        panic!("sesja nie została wznowiona");
+    };
+    assert_eq!(jid, "jan@hejka.test/Test");
+    wait_for(
+        &mut jan_rx,
+        "wiadomość z kolejki serwera",
+        |e| matches!(e, Event::Message { body, .. } if body == "Jesteś?"),
+    )
+    .await;
+    wait_for(
+        &mut ola_rx,
+        "wiadomość z kolejki klienta",
+        |e| matches!(e, Event::Message { body, .. } if body == "Wracam"),
+    )
+    .await;
+    // Wznowiona sesja to ta sama sesja na serwerze.
+    assert_eq!(server.sessions_of("jan"), 1);
+}
+
+#[tokio::test]
+async fn silent_link_is_detected_and_unacked_messages_are_resent() {
+    let server = server().await;
+    let mut cfg = config(&server, "jan", "tajne");
+    cfg.network.keepalive = Some(Duration::from_secs(1));
+    let (jan, mut jan_rx) = spawn(cfg).unwrap();
+    wait_for(&mut jan_rx, "Online", |e| matches!(e, Event::Online { .. })).await;
+    wait_for(&mut jan_rx, "Roster", |e| matches!(e, Event::Roster(_))).await;
+    let (_ola, mut ola_rx) = login(&server, "ola", "haslo").await;
+
+    // Łącze milknie (np. telefon zmienił sieć): wiadomość nie dochodzi, ping zostaje bez odpowiedzi.
+    assert_eq!(server.freeze("jan"), 1);
+    jan.send(message("ola@hejka.test", "Nie zginę", "j7"));
+    wait_for(&mut jan_rx, "zerwanie wykryte", |e| *e == Event::Suspended).await;
+    // Serwer zakończył milczącą sesję – wznowienie się nie udaje, nowa sesja wysyła wiadomość
+    // jeszcze raz.
+    wait_for(&mut jan_rx, "nowa sesja", |e| {
+        matches!(e, Event::Online { .. })
+    })
+    .await;
+    wait_for(
+        &mut ola_rx,
+        "wiadomość wysłana ponownie",
+        |e| matches!(e, Event::Message { body, .. } if body == "Nie zginę"),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn client_state_indication_follows_background() {
+    let server = server().await;
+    let (jan, mut jan_rx) = login(&server, "jan", "tajne").await;
+    wait_for(&mut jan_rx, "Roster", |e| matches!(e, Event::Roster(_))).await;
+    assert_eq!(server.inactive("jan"), [false]);
+    jan.send(Command::SetInactive(true));
+    until("CSI w tle", || server.inactive("jan") == [true]).await;
+    jan.send(Command::SetInactive(false));
+    until("CSI na wierzchu", || server.inactive("jan") == [false]).await;
+    // Stan „w tle” przetrwa nowe połączenie (serwer go nie pamięta).
+    jan.send(Command::SetInactive(true));
+    until("CSI w tle", || server.inactive("jan") == [true]).await;
+    server.cut("jan", false);
+    wait_for(&mut jan_rx, "nowa sesja", |e| {
+        matches!(e, Event::Online { .. })
+    })
+    .await;
+    until("CSI po ponownym połączeniu", || {
+        server.inactive("jan") == [true]
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn resource_conflict_stops_reconnecting() {
+    let server = server().await;
+    server.set_replace_resource(true);
+    let (_first, mut first_rx) = login(&server, "jan", "tajne").await;
+    // Drugi program z tym samym zasobem wyrzuca pierwszy; pierwszy nie łączy się od nowa.
+    let (_second, mut second_rx) = login(&server, "jan", "tajne").await;
+    let Event::AuthFailed { reason } = wait_for(&mut first_rx, "konflikt", |e| {
+        matches!(e, Event::AuthFailed { .. })
+    })
+    .await
+    else {
+        unreachable!()
+    };
+    assert!(reason.starts_with("Konflikt zasobów"), "{reason}");
+    wait_for(&mut first_rx, "Closed", |e| *e == Event::Closed).await;
+    // Drugi zostaje w sieci.
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    while let Ok(ev) = second_rx.try_recv() {
+        assert!(
+            !matches!(ev, Event::Connecting | Event::Suspended | Event::Closed),
+            "{ev:?}"
+        );
+    }
+    assert_eq!(server.sessions_of("jan"), 1);
+}
+
+#[tokio::test]
+async fn server_archive_fills_gaps_by_stable_ids() {
+    let server = server().await;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64;
+    // Z innego urządzenia, gdy program był wyłączony – i stara wiadomość spoza 14 dni.
+    server.archive(
+        "jan",
+        "jan@hejka.test/Telefon",
+        "ola@hejka.test",
+        "z telefonu",
+        now - 60,
+    );
+    server.archive(
+        "jan",
+        "ola@hejka.test/Dom",
+        "jan@hejka.test",
+        "stara",
+        now - 30 * 86_400,
+    );
+    let (jan, mut jan_rx) = login(&server, "jan", "tajne").await;
+    let (ola, _ola_rx) = login(&server, "ola", "haslo").await;
+    ola.send(message("jan@hejka.test", "na żywo", "o1"));
+    let Event::Message { ids: live, .. } = wait_for(
+        &mut jan_rx,
+        "na żywo",
+        |e| matches!(e, Event::Message { body, .. } if body == "na żywo"),
+    )
+    .await
+    else {
+        unreachable!()
+    };
+    assert_eq!(live.mid, "o1");
+
+    jan.send(Command::SyncArchive { after: None });
+    let mut got = Vec::new();
+    let last = loop {
+        match wait_for(&mut jan_rx, "archiwum", |e| {
+            matches!(
+                e,
+                Event::ArchivedMessage { .. } | Event::ArchiveSynced { .. }
+            )
+        })
+        .await
+        {
+            Event::ArchivedMessage {
+                peer,
+                incoming,
+                body,
+                ids,
+                ..
+            } => got.push((peer, incoming, body, ids)),
+            Event::ArchiveSynced { last, ok } => {
+                assert!(ok);
+                break last;
+            }
+            _ => unreachable!(),
+        }
+    };
+    assert_eq!(got.len(), 2, "{got:?}");
+    assert_eq!(
+        (got[0].0.as_str(), got[0].1, got[0].2.as_str()),
+        ("ola@hejka.test", false, "z telefonu")
+    );
+    // Ta sama wiadomość co na żywo – ten sam identyfikator serwera i nadawcy.
+    assert_eq!((got[1].1, &got[1].3), (true, &live));
+    assert_eq!(last.as_deref(), Some(live.sid.as_str()));
+
+    // Od zapamiętanego punktu – nic nowego; nieznany punkt – od daty.
+    jan.send(Command::SyncArchive {
+        after: last.clone(),
+    });
+    let ev = wait_for(&mut jan_rx, "koniec", |e| {
+        matches!(
+            e,
+            Event::ArchivedMessage { .. } | Event::ArchiveSynced { .. }
+        )
+    })
+    .await;
+    assert_eq!(ev, Event::ArchiveSynced { last, ok: true });
+    jan.send(Command::SyncArchive {
+        after: Some("nieznany".into()),
+    });
+    wait_for(
+        &mut jan_rx,
+        "od daty",
+        |e| matches!(e, Event::ArchivedMessage { body, .. } if body == "z telefonu"),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn server_archive_is_paged_and_foreign_results_are_ignored() {
+    let server = server().await;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64;
+    for i in 0..150 {
+        server.archive(
+            "jan",
+            "ola@hejka.test/Dom",
+            "jan@hejka.test",
+            &format!("w{i}"),
+            now - 3600 + i,
+        );
+    }
+    let (jan, mut jan_rx) = login(&server, "jan", "tajne").await;
+    // Podszyty „wynik archiwum” od obcego – pomijany.
+    let fake: Element = "<message xmlns='jabber:client' from='ola@hejka.test/Dom'>\
+        <result xmlns='urn:xmpp:mam:2' queryid='hk1' id='x'><forwarded xmlns='urn:xmpp:forward:0'>\
+        <message xmlns='jabber:client' type='chat' from='ola@hejka.test' to='jan@hejka.test'>\
+        <body>podróbka</body></message></forwarded></result></message>"
+        .parse()
+        .unwrap();
+    jan.send(Command::SyncArchive { after: None });
+    server.inject("jan", fake);
+    let mut n = 0;
+    loop {
+        match wait_for(&mut jan_rx, "archiwum", |e| {
+            matches!(
+                e,
+                Event::ArchivedMessage { .. } | Event::ArchiveSynced { .. }
+            )
+        })
+        .await
+        {
+            Event::ArchivedMessage { body, .. } => {
+                assert_ne!(body, "podróbka");
+                n += 1;
+            }
+            Event::ArchiveSynced { .. } => break,
+            _ => unreachable!(),
+        }
+    }
+    assert_eq!(n, 150);
+}
+
+fn bookmark(room: &str, name: &str, nick: &str, autojoin: bool) -> Bookmark {
+    Bookmark {
+        room: room.into(),
+        name: name.into(),
+        nick: nick.into(),
+        autojoin,
+    }
+}
+
+async fn bookmarks(rx: &mut UnboundedReceiver<Event>, what: &str) -> Vec<Bookmark> {
+    match wait_for(rx, what, |e| matches!(e, Event::Bookmarks { .. })).await {
+        Event::Bookmarks { rooms } => rooms,
+        _ => unreachable!(),
+    }
+}
+
+#[tokio::test]
+async fn room_bookmarks_sync_between_devices() {
+    let server = server().await;
+    // Zapisana wcześniej na telefonie – przychodzi po zalogowaniu.
+    server.add_bookmark("jan", "kawa@muc.hejka.test", "Kawa", true);
+    let (jan, mut rx) = login(&server, "jan", "tajne").await;
+    let got = bookmarks(&mut rx, "zakładki po zalogowaniu").await;
+    assert_eq!(got, [bookmark("kawa@muc.hejka.test", "Kawa", "", true)]);
+
+    // Zapis z programu: serwer potwierdza powiadomieniem z pełną listą.
+    jan.send(Command::SetBookmark(bookmark(
+        "Herbata@MUC.hejka.test",
+        " Herbata ",
+        "Janek",
+        false,
+    )));
+    let got = bookmarks(&mut rx, "po zapisie").await;
+    assert_eq!(got.len(), 2);
+    assert!(got.contains(&bookmark(
+        "herbata@muc.hejka.test",
+        "Herbata",
+        "Janek",
+        false
+    )));
+    // Błędne wpisy nie trafiają na serwer.
+    jan.send(Command::SetBookmark(bookmark("bez-malpy", "", "", true)));
+    jan.send(Command::SetBookmark(bookmark(
+        "x@muc.hejka.test",
+        "",
+        "\u{0}\u{1}",
+        true,
+    )));
+
+    // Zmiana z innego urządzenia.
+    server.add_bookmark("jan", "sok@muc.hejka.test", "Sok", false);
+    let got = bookmarks(&mut rx, "z innego urządzenia").await;
+    assert_eq!(got.len(), 3);
+
+    jan.send(Command::RemoveBookmark {
+        room: "kawa@muc.hejka.test".into(),
+    });
+    let got = bookmarks(&mut rx, "po usunięciu").await;
+    assert_eq!(got.len(), 2);
+    assert!(!got.iter().any(|b| b.room == "kawa@muc.hejka.test"));
+    let mut rooms = server.bookmarks("jan");
+    rooms.sort();
+    assert_eq!(rooms, ["herbata@muc.hejka.test", "sok@muc.hejka.test"]);
+}
+
+#[tokio::test]
+async fn room_bookmarks_fall_back_to_private_storage() {
+    let server = server().await;
+    server.disable_bookmarks2();
+    let (jan, mut rx) = login(&server, "jan", "tajne").await;
+    assert!(bookmarks(&mut rx, "pusta lista").await.is_empty());
+    jan.send(Command::SetBookmark(bookmark(
+        "kawa@muc.hejka.test",
+        "Kawa",
+        "",
+        true,
+    )));
+    let got = bookmarks(&mut rx, "po zapisie").await;
+    assert_eq!(got, [bookmark("kawa@muc.hejka.test", "Kawa", "", true)]);
+    until("zapis w schowku", || {
+        server.bookmarks("jan") == ["kawa@muc.hejka.test"]
+    })
+    .await;
+    // Następne połączenie czyta zakładki ze schowku.
+    jan.send(Command::Disconnect);
+    wait_for(&mut rx, "rozłączenie", |e| *e == Event::Closed).await;
+    let (_jan, mut rx) = login(&server, "jan", "tajne").await;
+    let got = bookmarks(&mut rx, "po ponownym zalogowaniu").await;
+    assert_eq!(got, [bookmark("kawa@muc.hejka.test", "Kawa", "", true)]);
+}
+
+fn send_extra(to: &str, id: Option<&str>, kind: Outgoing) -> Command {
+    Command::SendExtra {
+        to: to.into(),
+        id: id.map(Into::into),
+        kind,
+    }
+}
+
+#[tokio::test]
+async fn modern_message_extensions_when_enabled() {
+    let server = server().await;
+    let all = Extras {
+        markers: true,
+        corrections: true,
+        replies: true,
+        reactions: true,
+        retraction: true,
+    };
+    let (jan, mut jan_rx) = login(&server, "jan", "tajne").await;
+    let (ola, mut ola_rx) = login(&server, "ola", "haslo").await;
+    jan.send(Command::SetExtras(all));
+    ola.send(Command::SetExtras(all));
+    ola.send(message("jan@hejka.test", "pierwsza", "m1"));
+    let Event::Message { extra, .. } = wait_for(
+        &mut jan_rx,
+        "pierwsza",
+        |e| matches!(e, Event::Message { body, .. } if body == "pierwsza"),
+    )
+    .await
+    else {
+        unreachable!()
+    };
+    assert!(
+        extra.markable,
+        "z włączonymi znacznikami wiadomość prosi o „przeczytane”"
+    );
+
+    jan.send(extra_cmd_displayed());
+    let ev = wait_for(&mut ola_rx, "przeczytane", |e| {
+        matches!(e, Event::Displayed { .. })
+    })
+    .await;
+    assert_eq!(
+        ev,
+        Event::Displayed {
+            from: "jan@hejka.test".into(),
+            id: "m1".into()
+        }
+    );
+
+    ola.send(send_extra(
+        "jan@hejka.test",
+        Some("m2"),
+        Outgoing::Correction {
+            body: "pierwsza!".into(),
+            replaces: "m1".into(),
+        },
+    ));
+    let ev = wait_for(&mut jan_rx, "poprawka", |e| {
+        matches!(e, Event::Corrected { .. })
+    })
+    .await;
+    assert_eq!(
+        ev,
+        Event::Corrected {
+            peer: "ola@hejka.test".into(),
+            incoming: true,
+            replaces: "m1".into(),
+            body: "pierwsza!".into()
+        }
+    );
+
+    jan.send(send_extra(
+        "ola@hejka.test",
+        Some("j1"),
+        Outgoing::Reply {
+            body: "też tak myślę".into(),
+            reply_to: "m1".into(),
+            quote: "pierwsza!".into(),
+        },
+    ));
+    let Event::Message { body, extra, .. } = wait_for(&mut ola_rx, "odpowiedź", |e| {
+        matches!(e, Event::Message { .. })
+    })
+    .await
+    else {
+        unreachable!()
+    };
+    assert_eq!(
+        (body.as_str(), extra.reply_to.as_str()),
+        ("też tak myślę", "m1")
+    );
+
+    jan.send(send_extra(
+        "ola@hejka.test",
+        None,
+        Outgoing::Reactions {
+            target: "m1".into(),
+            reactions: vec!["👍".into(), "👍".into()],
+        },
+    ));
+    let ev = wait_for(&mut ola_rx, "reakcja", |e| {
+        matches!(e, Event::Reacted { .. })
+    })
+    .await;
+    assert_eq!(
+        ev,
+        Event::Reacted {
+            peer: "jan@hejka.test".into(),
+            incoming: true,
+            id: "m1".into(),
+            reactions: vec!["👍".into()]
+        }
+    );
+
+    ola.send(send_extra(
+        "jan@hejka.test",
+        Some("m3"),
+        Outgoing::Retraction {
+            target: "m1".into(),
+        },
+    ));
+    let ev = wait_for(&mut jan_rx, "wycofanie", |e| {
+        matches!(e, Event::Retracted { .. })
+    })
+    .await;
+    assert_eq!(
+        ev,
+        Event::Retracted {
+            peer: "ola@hejka.test".into(),
+            incoming: true,
+            id: "m1".into()
+        }
+    );
+}
+
+fn extra_cmd_displayed() -> Command {
+    send_extra(
+        "ola@hejka.test",
+        None,
+        Outgoing::Displayed {
+            target: "m1".into(),
+        },
+    )
+}
+
+#[tokio::test]
+async fn modern_messages_fall_back_to_plain_text_when_disabled() {
+    let server = server().await;
+    let (_jan, mut jan_rx) = login(&server, "jan", "tajne").await;
+    let (ola, _ola_rx) = login(&server, "ola", "haslo").await;
+    // Nadawca ma włączone, odbiorca – nie (domyślnie, jak we wzorze).
+    ola.send(Command::SetExtras(Extras {
+        corrections: true,
+        retraction: true,
+        ..Default::default()
+    }));
+    ola.send(send_extra(
+        "jan@hejka.test",
+        Some("m2"),
+        Outgoing::Correction {
+            body: "poprawione".into(),
+            replaces: "m1".into(),
+        },
+    ));
+    wait_for(
+        &mut jan_rx,
+        "poprawka jako wiadomość",
+        |e| matches!(e, Event::Message { body, .. } if body == "poprawione"),
+    )
+    .await;
+    ola.send(send_extra(
+        "jan@hejka.test",
+        Some("m3"),
+        Outgoing::Retraction {
+            target: "m1".into(),
+        },
+    ));
+    wait_for(
+        &mut jan_rx,
+        "treść zastępcza wycofania",
+        |e| matches!(e, Event::Message { body, .. } if body.starts_with("Nadawca wycofał")),
+    )
+    .await;
+    // Wysyłka wyłączonego rozszerzenia nic nie robi.
+    ola.send(send_extra(
+        "jan@hejka.test",
+        None,
+        Outgoing::Reactions {
+            target: "m1".into(),
+            reactions: vec!["👍".into()],
+        },
+    ));
+    ola.send(message("jan@hejka.test", "koniec", "m4"));
+    let ev = wait_for(&mut jan_rx, "koniec", |e| {
+        matches!(e, Event::Message { .. } | Event::Reacted { .. })
+    })
+    .await;
+    assert!(matches!(ev, Event::Message { body, .. } if body == "koniec"));
+}
+
+#[tokio::test]
+async fn roster_versioning_sends_only_changes() {
+    let server = server().await;
+    let (jan, mut rx) = login(&server, "jan", "tajne").await;
+    let Event::RosterCache(cache) = wait_for(&mut rx, "wersja listy", |e| {
+        matches!(e, Event::RosterCache(_))
+    })
+    .await
+    else {
+        unreachable!()
+    };
+    assert_eq!(
+        (cache.account.as_str(), cache.contacts.len()),
+        ("jan@hejka.test", 1)
+    );
+    assert_eq!(server.roster_full_sends(), 1);
+    jan.send(Command::Disconnect);
+    wait_for(&mut rx, "rozłączenie", |e| *e == Event::Closed).await;
+
+    // Ponowne połączenie z zapamiętaną listą: serwer odpowiada „bez zmian”, lista – z pamięci.
+    let mut cfg = config(&server, "jan", "tajne");
+    cfg.roster = Some(cache.clone());
+    let (jan, mut rx) = spawn(cfg).unwrap();
+    let Event::Roster(list) = wait_for(&mut rx, "lista", |e| matches!(e, Event::Roster(_))).await
+    else {
+        unreachable!()
+    };
+    assert_eq!(list, cache.contacts);
+    assert_eq!(
+        server.roster_full_sends(),
+        1,
+        "bez zmian – bez pełnej listy"
+    );
+
+    // Zmiana na serwerze przychodzi jako różnica z nową wersją.
+    jan.send(Command::AddContact {
+        jid: "ewa@hejka.test".into(),
+        name: Some("Ewa".into()),
+        groups: vec![],
+    });
+    let Event::RosterCache(next) = wait_for(&mut rx, "nowa wersja", |e| {
+        matches!(e, Event::RosterCache(_))
+    })
+    .await
+    else {
+        unreachable!()
+    };
+    assert_ne!(next.ver, cache.ver);
+    assert_eq!(next.contacts.len(), 2);
+
+    // Lista innego konta nie jest używana – serwer przysyła całą.
+    let mut cfg = config(&server, "ola", "haslo");
+    cfg.roster = Some(next);
+    let (_ola, mut rx) = spawn(cfg).unwrap();
+    wait_for(&mut rx, "lista Oli", |e| matches!(e, Event::Roster(_))).await;
+    assert_eq!(server.roster_full_sends(), 2);
+}
+
+#[tokio::test]
+async fn nick_and_tune_from_presence_and_pep() {
+    let server = server().await;
+    let (_jan, mut rx) = login(&server, "jan", "tajne").await;
+    wait_for(&mut rx, "Roster", |e| matches!(e, Event::Roster(_))).await;
+    let inject = |xml: String| {
+        server.inject("jan", xml.parse::<Element>().unwrap());
+    };
+
+    // Prośba o autoryzację z pseudonimem (XEP-0172 §4.2) – oczyszczonym.
+    inject(
+        "<presence xmlns='jabber:client' from='ola@hejka.test' type='subscribe'>\
+         <nick xmlns='http://jabber.org/protocol/nick'>Ola\u{85}K</nick></presence>"
+            .into(),
+    );
+    let ev = wait_for(&mut rx, "AuthorizationRequest", |e| {
+        matches!(e, Event::AuthorizationRequest { .. })
+    })
+    .await;
+    assert_eq!(
+        ev,
+        Event::AuthorizationRequest {
+            from: "ola@hejka.test".into(),
+            nick: Some("Ola K".into()),
+        }
+    );
+
+    let pep = |from: &str, node: &str, item: &str| {
+        format!(
+            "<message xmlns='jabber:client' from='{from}'>\
+             <event xmlns='http://jabber.org/protocol/pubsub#event'>\
+             <items node='http://jabber.org/protocol/{node}'>{item}</items></event></message>"
+        )
+    };
+    // Powiadomienie z pełnego adresu (nie PEP) – pominięte; kolejne przechodzi.
+    inject(pep(
+        "ewa@hejka.test/Dom",
+        "nick",
+        "<item><nick xmlns='http://jabber.org/protocol/nick'>Podróbka</nick></item>",
+    ));
+    inject(pep(
+        "ewa@hejka.test",
+        "nick",
+        "<item><nick xmlns='http://jabber.org/protocol/nick'>Ewunia</nick></item>",
+    ));
+    let ev = wait_for(&mut rx, "Nick", |e| matches!(e, Event::Nick { .. })).await;
+    assert_eq!(
+        ev,
+        Event::Nick {
+            jid: "ewa@hejka.test".into(),
+            nick: Some("Ewunia".into()),
+        }
+    );
+
+    inject(pep(
+        "ewa@hejka.test",
+        "tune",
+        "<item><tune xmlns='http://jabber.org/protocol/tune'>\
+         <artist>Yes</artist><title>Roundabout</title><length>510</length></tune></item>",
+    ));
+    let ev = wait_for(&mut rx, "Tune", |e| matches!(e, Event::Tune { .. })).await;
+    let Event::Tune { jid, tune: Some(t) } = ev else {
+        panic!("{ev:?}")
+    };
+    assert_eq!(jid, "ewa@hejka.test");
+    assert_eq!(
+        (t.artist.as_str(), t.title.as_str(), t.length),
+        ("Yes", "Roundabout", Some(510))
+    );
+    // Pusty utwór – koniec słuchania.
+    inject(pep(
+        "ewa@hejka.test",
+        "tune",
+        "<item><tune xmlns='http://jabber.org/protocol/tune'/></item>",
+    ));
+    let ev = wait_for(&mut rx, "Tune", |e| matches!(e, Event::Tune { .. })).await;
+    assert_eq!(
+        ev,
+        Event::Tune {
+            jid: "ewa@hejka.test".into(),
+            tune: None,
+        }
+    );
 }

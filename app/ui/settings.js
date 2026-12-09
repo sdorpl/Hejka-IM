@@ -428,16 +428,19 @@ function draftOf(v) {
 }
 
 async function addAccount() {
-  // Sieci z wtyczek protokołowych (np. GG) – najpierw wybór sieci.
+  // Najpierw wybór (wzór: kreator kont – „Chcę założyć nowe konto Jabber” albo „dodać już istniejące”),
+  // także sieci z wtyczek protokołowych (np. GG).
   const nets = (view.protocols || []).filter((p) => p.enabled);
-  let proto = null;
-  if (nets.length) {
-    const pick = await ask({ title: "Nowe konto", ok: "Dalej",
-      fields: [{ name: "net", label: "Sieć", type: "select", value: "",
-        options: [["", "Jabber (XMPP)"], ...nets.map((p) => [p.id, p.name])] }] });
-    if (!pick) return;
-    proto = protocolOf(pick.net) || null;
+  const pick = await ask({ title: "Nowe konto", ok: "Dalej",
+    fields: [{ name: "net", label: "Konto", type: "select", value: "",
+      options: [["", "Mam już konto Jabber (XMPP)"], ["#register", "Chcę założyć nowe konto Jabber"],
+        ...nets.map((p) => [p.id, p.name])] }] });
+  if (!pick) return;
+  if (pick.net === "#register") {
+    if (await HejkaForms.registerAccount() !== null) await loadAccounts();
+    return;
   }
+  const proto = protocolOf(pick.net) || null;
   if (proto) return addProtocolAccount(proto);
   await ask({ title: "Nowe konto Jabber", fields: accountFields(null), ok: "Dodaj",
     validate: async (v) => {

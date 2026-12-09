@@ -348,10 +348,19 @@ pub fn is_open(app: &AppHandle, label: &str) -> bool {
 /// Program na ekranie (Android: `visibilitychange` okna głównego, [`app_visible`]).
 static VISIBLE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
-/// Okno główne widoczne albo schowane (Android – program zszedł do tła).
+/// Okno główne widoczne albo schowane (Android – program zszedł do tła; komputer – okno
+/// zwinięte albo schowane do zasobnika). W tle serwery dostają stan „nieaktywny” (CSI, XEP-0352).
 #[tauri::command]
-pub fn app_visible(visible: bool) {
-    VISIBLE.store(visible, std::sync::atomic::Ordering::Relaxed);
+pub fn app_visible(app: AppHandle, visible: bool) {
+    let was = VISIBLE.swap(visible, std::sync::atomic::Ordering::Relaxed);
+    if was != visible {
+        app.state::<crate::net::Net>().set_inactive(!visible);
+    }
+}
+
+/// Program w tle (okno główne schowane).
+pub fn in_background() -> bool {
+    !VISIBLE.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// Czy okno ma skupienie (na Androidzie – widok na wierzchu, gdy program jest na ekranie).

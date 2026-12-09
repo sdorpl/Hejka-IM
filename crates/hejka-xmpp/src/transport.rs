@@ -20,6 +20,8 @@ use tokio::net::TcpStream;
 use tokio_rustls::TlsConnector;
 use tokio_rustls::client::TlsStream;
 use tokio_xmpp::connect::{DnsConfig, ServerConnector};
+
+use crate::tap::{Tap, TapShared};
 use tokio_xmpp::error::{Error, ProtocolError};
 use tokio_xmpp::jid::Jid;
 use tokio_xmpp::parsers::starttls::{self, Request};
@@ -83,6 +85,8 @@ pub(crate) struct TlsServerConnector {
     pub trusted: Arc<HashSet<String>>,
     /// Ostatni odrzucony certyfikat (ustawia weryfikator, odbiera łącznik ponawiający).
     pub untrusted: Arc<Mutex<Option<CertInfo>>>,
+    /// Podsłuch strumienia (CSI, konflikt zasobów).
+    pub tap: Arc<TapShared>,
 }
 
 impl std::fmt::Debug for TlsServerConnector {
@@ -156,7 +160,7 @@ impl TlsServerConnector {
 }
 
 impl ServerConnector for TlsServerConnector {
-    type Stream = BufStream<TlsStream<TcpStream>>;
+    type Stream = BufStream<Tap<TlsStream<TcpStream>>>;
 
     async fn connect(
         &self,
@@ -201,9 +205,40 @@ impl ServerConnector for TlsServerConnector {
             tcp = stream.into_inner().into_inner();
         }
         let (tls, binding) = self.tls(domain, tcp).await?;
+        let tls = Tap::new(tls, self.tap.clone());
         Ok((
             initiate_stream(BufStream::new(tls), ns, header(), timeouts).await?,
             binding,
+        ))
+    }
+}
+
+/// Łącznik bez szyfrowania – tylko z serwerem na tym komputerze (testy); z podsłuchem jak TLS.
+#[derive(Clone, Debug)]
+pub(crate) struct PlainServerConnector {
+    pub dns: DnsConfig,
+    pub tap: Arc<TapShared>,
+}
+
+impl ServerConnector for PlainServerConnector {
+    type Stream = BufStream<Tap<TcpStream>>;
+
+    async fn connect(
+        &self,
+        jid: &Jid,
+        ns: &'static str,
+        timeouts: Timeouts,
+    ) -> Result<(PendingFeaturesRecv<Self::Stream>, ChannelBinding), Error> {
+        let tcp = self.dns.resolve().await?;
+        let header = StreamHeader {
+            to: Some(Cow::Owned(jid.domain().as_str().to_owned())),
+            from: None,
+            id: None,
+        };
+        let io = BufStream::new(Tap::new(tcp, self.tap.clone()));
+        Ok((
+            initiate_stream(io, ns, header, timeouts).await?,
+            ChannelBinding::None,
         ))
     }
 }

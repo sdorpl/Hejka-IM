@@ -12,6 +12,7 @@ const view = {
   typingSent: null, // stan pisania wysłany w aktywnej rozmowie
   typingTimer: 0,
   ownJids: {}, // konto → własny JID (awatar w wiadomościach wychodzących)
+  compose: null, // odpowiedź albo poprawka: { mode: "reply" | "edit", line: id }
 };
 
 const key = (c) => `${c.account}|${c.jid}`;
@@ -107,16 +108,125 @@ function lineNode(c, line, prev) {
     name: who, jid: room ? `${c.jid}/${line.resource || ""}` : line.incoming ? c.jid : "",
     direction: dir, "nick-color": room ? nickColor(who) : "",
   });
+  const text = line.retracted
+    ? [h("span", { class: "msg-retracted" }, "Wiadomość wycofana")]
+    : [quoteNode(c, line), withEmoticons(line.body, "chat"), attachmentNode(c, line), reactionsNode(c, line)];
   return fragment(next ? [nextName, ...names] : names, {
     values,
+    data: { line: String(line.id) },
+    on: { contextmenu: room ? null : (ev) => lineMenu(c, line, ev) },
     slots: {
-      text: [withEmoticons(line.body, "chat"), attachmentNode(c, line)],
+      text,
       "state-icon": state ? Hejka.stateDot(state, room ? "" : line.incoming ? c.jid : view.ownJids[c.account] || "") : null,
       // Awatar nadawcy (tylko skórki z miejscem „avatar” w szablonie); w pokoju – bez awatara.
       avatar: Hejka.avatarNode(room ? "" : line.incoming ? c.jid : view.ownJids[c.account] || "", "avatar msg-avatar"),
     },
-    cls: `msg ${dir}${line.history ? " history" : ""}${next ? " next" : ""}${line.delivered ? " delivered" : ""}`,
+    cls: `msg ${dir}${line.history ? " history" : ""}${next ? " next" : ""}${line.delivered ? " delivered" : ""}`
+      + `${line.displayed ? " displayed" : ""}${line.edited ? " edited" : ""}${line.retracted ? " retracted" : ""}`,
   });
+}
+
+// ------------------------------------------------------------------ współczesne wiadomości (ponad wzór)
+// Odpowiedzi, poprawki, wycofanie, reakcje – tylko rozmowy z kontaktem, każde włączane w Ustawieniach.
+
+const REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
+const chatOpt = (name) => Boolean(view.settings && view.settings.chat[name]);
+
+/** Cytat wiadomości, na którą odpowiada wiersz (kliknięcie przewija do niej). */
+function quoteNode(c, line) {
+  const q = line.reply;
+  if (!q) return null;
+  const who = q.incoming ? c.name : "Ja";
+  const text = q.text || "wiadomość spoza okna rozmowy";
+  return h("div", {
+    class: "msg-quote", title: `${who}: ${text}`,
+    onclick: () => {
+      const el = q.line && $(`#messages [data-line="${q.line}"]`);
+      if (el) el.scrollIntoView({ block: "center" });
+    },
+  }, `${who}: ${text}`);
+}
+
+/** Reakcje pod wiadomością: rozmówcy i własne (własne – zaznaczone; kliknięcie wycofuje). */
+function reactionsNode(c, line) {
+  const all = [...(line.their_reactions || []), ...(line.my_reactions || [])];
+  if (!all.length) return null;
+  const counts = new Map();
+  for (const r of all) counts.set(r, (counts.get(r) || 0) + 1);
+  const mine = new Set(line.my_reactions || []);
+  return h("div", { class: "msg-reactions" }, [...counts].map(([r, n]) => h("button", {
+    type: "button", class: mine.has(r) ? "mine" : "", disabled: !chatOpt("reactions") || line.history,
+    title: mine.has(r) ? "Wycofaj reakcję" : "Dodaj reakcję",
+    onclick: () => react(c, line, r),
+  }, n > 1 ? `${r} ${n}` : r)));
+}
+
+function react(c, line, reaction) {
+  invoke("chat_react", { account: c.account, jid: c.jid, line: line.id, reaction }).catch(notice);
+}
+
+/** Ostatni własny wiersz bieżącej sesji (do poprawki). */
+function lastOwn(c) {
+  for (let i = c.lines.length - 1; i >= 0; i -= 1) {
+    const l = c.lines[i];
+    if (!l.incoming && !l.system && !l.history) return l.retracted ? null : l;
+  }
+  return null;
+}
+
+function lineMenu(c, line, ev) {
+  if (line.system) return;
+  ev.preventDefault();
+  const live = !line.history && !line.retracted;
+  const own = !line.incoming && live;
+  const items = [
+    chatOpt("replies") && live ? { label: "Odpowiedz", icon: "message", action: () => startCompose(c, line, "reply") } : undefined,
+    chatOpt("corrections") && own && lastOwn(c) === line
+      ? { label: "Popraw", icon: "edit", action: () => startCompose(c, line, "edit") } : undefined,
+    chatOpt("retraction") && own ? { label: "Wycofaj…", action: async () => {
+      if (await confirm("Wycofaj wiadomość", "Wycofać tę wiadomość? Rozmówca z programem, który to obsługuje, przestanie ją widzieć.")) {
+        invoke("chat_retract", { account: c.account, jid: c.jid, line: line.id }).catch(notice);
+      }
+    } } : undefined,
+    chatOpt("reactions") && live ? { label: "Reakcja", sub: REACTIONS.map((r) => ({
+      label: r, checked: (line.my_reactions || []).includes(r), action: () => react(c, line, r),
+    })) } : undefined,
+  ].filter(Boolean);
+  if (!line.retracted) {
+    if (items.length) items.push(null);
+    items.push({ label: "Kopiuj treść", icon: "copy", action: () => navigator.clipboard.writeText(line.body).catch(() => {}) });
+  }
+  popup(items, ev.clientX, ev.clientY);
+}
+
+/** Odpowiedź albo poprawka: pasek nad polem wpisywania. */
+function startCompose(c, line, mode) {
+  view.compose = { mode, line: line.id };
+  const excerpt = line.body.length > 80 ? `${line.body.slice(0, 80)}…` : line.body;
+  $("#compose-text").textContent = mode === "edit" ? "Poprawiasz wiadomość" : `Odpowiedź na: ${excerpt}`;
+  $("#compose-note").hidden = false;
+  if (mode === "edit") $("#input").value = line.body;
+  $("#input").focus();
+}
+
+function cancelCompose() {
+  if (view.compose && view.compose.mode === "edit") $("#input").value = "";
+  view.compose = null;
+  $("#compose-note").hidden = true;
+}
+$("#compose-cancel").addEventListener("click", () => { cancelCompose(); $("#input").focus(); });
+
+/** Zmieniony wiersz (przeczytany, poprawiony, wycofany, reakcje) – bez przewijania okna. */
+function replaceLine(c, line) {
+  const i = c.lines.findIndex((l) => l.id === line.id);
+  if (i < 0) return;
+  c.lines[i] = { ...c.lines[i], ...line };
+  if (key(c) !== view.active) return;
+  const box = $("#messages");
+  const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+  const top = box.scrollTop;
+  renderMessages();
+  if (!atEnd) box.scrollTop = top;
 }
 
 // ------------------------------------------------------------------ pliki: odnośnik jako załącznik
@@ -368,7 +478,10 @@ function renderStatus() {
 }
 
 function activate(k) {
-  if (view.active !== k) stopTyping();
+  if (view.active !== k) {
+    stopTyping();
+    if (view.compose) cancelCompose();
+  }
   view.active = k;
   const c = current();
   if (c && c.unread) {
@@ -416,6 +529,19 @@ $("#input").addEventListener("input", () => {
 });
 
 $("#input").addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape" && view.compose) {
+    ev.preventDefault();
+    return cancelCompose();
+  }
+  // Strzałka w górę w pustym polu – poprawka ostatniej wysłanej wiadomości (gdy włączone).
+  if (ev.key === "ArrowUp" && !$("#input").value && chatOpt("corrections")) {
+    const c = current();
+    const own = c && !c.room && lastOwn(c);
+    if (own) {
+      ev.preventDefault();
+      return startCompose(c, own, "edit");
+    }
+  }
   if (ev.key !== "Enter" || ev.isComposing) return;
   const onEnter = !view.settings || view.settings.chat.send_on_enter;
   // Enter wysyła, Shift+Enter – nowy wiersz; przy wyłączonej opcji wysyła Ctrl+Enter.
@@ -431,10 +557,18 @@ async function sendMessage() {
   const body = input.value;
   if (!c || !body.trim()) return;
   clearTimeout(view.typingTimer);
+  const compose = view.compose;
   try {
-    const line = await invoke("chat_send", { account: c.account, jid: c.jid, body });
+    if (compose && compose.mode === "edit") {
+      const line = await invoke("chat_correct", { account: c.account, jid: c.jid, line: compose.line, body });
+      cancelCompose();
+      return replaceLine(c, line);
+    }
+    const reply = compose && compose.mode === "reply" ? compose.line : null;
+    const line = await invoke("chat_send", { account: c.account, jid: c.jid, body, reply });
     view.typingSent = "active";
     input.value = "";
+    if (compose) cancelCompose();
     // W pokoju wiersz przychodzi z kopią wiadomości odesłaną przez pokój.
     if (line) appendLine(c, line);
   } catch (e) {
@@ -574,6 +708,12 @@ listen("chat-line", async ({ account, jid, line }) => {
     renderTabs();
     renderStatus();
   }
+});
+
+// Wiersz zmieniony: przeczytany (XEP-0333), poprawiony, wycofany, reakcje.
+listen("chat-line-changed", ({ account, jid, line }) => {
+  const c = view.chats.find((x) => x.account === account && x.jid === jid);
+  if (c) replaceLine(c, line);
 });
 
 // Rozmówca potwierdził doręczenie wysłanej wiadomości (XEP-0184) – klasa „delivered” wiersza.
