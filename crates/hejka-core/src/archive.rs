@@ -57,6 +57,21 @@ pub struct Entry {
     /// Identyfikator nadawcy (`origin-id` albo `id` strofy); puste – brak.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub mid: String,
+    /// Treść poprawiona przez nadawcę (XEP-0308).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub edited: bool,
+    /// Wiadomość wycofana przez nadawcę (XEP-0424) – bez treści.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub retracted: bool,
+}
+
+/// Zmiana zapisanej wiadomości.
+#[derive(Clone, Copy, Debug)]
+pub enum Amend<'a> {
+    /// Nowa treść (poprawka).
+    Edit(&'a str),
+    /// Wycofanie – treść usunięta.
+    Retract,
 }
 
 /// Wiadomość do zapisania.
@@ -241,6 +256,8 @@ impl Archive {
             body,
             sid: clean_id(sid),
             mid: clean_id(mid),
+            edited: false,
+            retracted: false,
         };
         let mut line = serde_json::to_vec(&entry).map_err(|e| StoreError::Corrupt {
             path: path.clone(),
@@ -308,6 +325,68 @@ impl Archive {
         let mut all = read_entries(&self.peer_file(account, jid))?;
         all.sort_by_key(|e| e.time);
         Ok(all)
+    }
+
+    /// Zmiana wiadomości o identyfikatorze nadawcy `mid` w kierunku `incoming` (poprawka albo
+    /// wycofanie). Plik jest przepisywany atomowo; wiersze, których nie da się odczytać, zostają
+    /// bez zmian. `false` – takiej wiadomości nie ma.
+    pub fn amend(
+        &mut self,
+        account: AccountId,
+        jid: &str,
+        incoming: bool,
+        mid: &str,
+        change: Amend<'_>,
+    ) -> Result<bool, StoreError> {
+        if !valid_id(mid) {
+            return Ok(false);
+        }
+        let path = self.peer_file(account, jid);
+        let raw = match fs::read(&path) {
+            Ok(r) => r,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(false),
+            Err(e) => return Err(io_err(&path, e)),
+        };
+        if raw.len() as u64 > MAX_PEER_FILE {
+            return Err(StoreError::TooLarge {
+                path,
+                size: raw.len() as u64,
+            });
+        }
+        let mut out = Vec::with_capacity(raw.len() + 64);
+        let mut found = false;
+        for line in raw.split_inclusive(|b| *b == b'\n') {
+            let entry = (line.len() <= MAX_LINE)
+                .then(|| serde_json::from_slice::<Entry>(line).ok())
+                .flatten()
+                .filter(|e| e.incoming == incoming && e.mid == mid);
+            let Some(mut e) = entry else {
+                out.extend_from_slice(line);
+                continue;
+            };
+            found = true;
+            match change {
+                Amend::Edit(body) => {
+                    let (body, _) = contact::clean_message(body);
+                    e.body = body;
+                    e.edited = true;
+                }
+                Amend::Retract => {
+                    e.body.clear();
+                    e.retracted = true;
+                }
+            }
+            let mut new = serde_json::to_vec(&e).map_err(|err| StoreError::Corrupt {
+                path: path.clone(),
+                reason: err.to_string(),
+            })?;
+            new.push(b'\n');
+            out.extend_from_slice(&new);
+        }
+        if found {
+            store::write_atomic(&path, &out)?;
+        }
+        Ok(found)
     }
 
     /// Identyfikatory wiadomości zapisanych w rozmowie.
@@ -620,6 +699,35 @@ mod tests {
         assert!(known.contains("inny", "o1"));
         assert!(!known.contains("arch-3", "o2"));
         assert!(!known.contains("", ""));
+        // Poprawka i wycofanie: tylko wiadomość o tym `mid` i kierunku; uszkodzony wiersz zostaje.
+        let file = dir
+            .join("archive/1")
+            .join(format!("{}.jsonl", file_key("ola@x")));
+        let mut raw = std::fs::read(&file).unwrap();
+        raw.extend_from_slice(b"{zepsuty\n");
+        std::fs::write(&file, &raw).unwrap();
+        assert!(
+            ar.amend(A, "ola@x", true, "o1", Amend::Edit("na żywo!"))
+                .unwrap()
+        );
+        assert!(!ar.amend(A, "ola@x", false, "o1", Amend::Retract).unwrap());
+        assert!(!ar.amend(A, "ola@x", true, "brak", Amend::Retract).unwrap());
+        let all = ar.messages(A, "ola@x").unwrap();
+        let e = all.iter().find(|e| e.mid == "o1").unwrap();
+        assert!(e.edited && e.body == "na żywo!");
+        assert!(
+            std::fs::read_to_string(&file)
+                .unwrap()
+                .contains("{zepsuty\n")
+        );
+        assert!(ar.amend(A, "ola@x", true, "o1", Amend::Retract).unwrap());
+        let e = ar
+            .messages(A, "ola@x")
+            .unwrap()
+            .into_iter()
+            .find(|e| e.mid == "o1")
+            .unwrap();
+        assert!(e.retracted && e.body.is_empty());
         // Stary wpis bez identyfikatorów: ta sama treść i kierunek w oknie czasu – dubel.
         ar.append(A, "ola@x", msg(Kind::Chat, true, "", "stara", 1000))
             .unwrap();

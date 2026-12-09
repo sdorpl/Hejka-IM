@@ -713,6 +713,14 @@ pub struct ChatSettings {
     pub recent_lines: u32,
     /// Prośby o uwagę (XEP-0224) w obie strony: wyłączone – nie przyjmujemy ich i sami nie wysyłamy.
     pub allow_attention: bool,
+    /// Rozszerzenia ponad wzór (domyślnie wyłączone – zachowanie jak we wzorze): znaczniki
+    /// „przeczytane” (XEP-0333), poprawianie (XEP-0308), odpowiedzi z cytatem (XEP-0461),
+    /// reakcje (XEP-0444), wycofywanie (XEP-0424).
+    pub read_markers: bool,
+    pub corrections: bool,
+    pub replies: bool,
+    pub reactions: bool,
+    pub retraction: bool,
 }
 
 /// Transfery plików (wzór: okno „Transfery plików” – „Zawsze usuwaj przy zamykaniu okna”).
@@ -747,6 +755,11 @@ impl Default for ChatSettings {
             archive: true,
             recent_lines: 10,
             allow_attention: true,
+            read_markers: false,
+            corrections: false,
+            replies: false,
+            reactions: false,
+            retraction: false,
         }
     }
 }

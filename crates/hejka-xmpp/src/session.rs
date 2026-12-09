@@ -29,6 +29,7 @@ use tokio_xmpp::stanzastream::{
 mod adhoc;
 mod blocking;
 mod bookmarks;
+pub(crate) mod extras;
 mod files;
 mod mam;
 mod muc;
@@ -136,6 +137,8 @@ struct Session {
     mam: Option<mam::Sync>,
     /// Zakładki pokojów z serwera (po pobraniu).
     bookmarks: Option<bookmarks::Bookmarks>,
+    /// Włączone rozszerzenia wiadomości (część D).
+    extras: crate::Extras,
     ev: mpsc::UnboundedSender<Event>,
 }
 
@@ -191,6 +194,7 @@ pub(crate) async fn run(
         outbox: Default::default(),
         mam: None,
         bookmarks: None,
+        extras: crate::Extras::default(),
         ev,
     };
 
@@ -289,6 +293,8 @@ pub(crate) async fn run(
                 Some(Command::SendMessage { to, body, id }) => {
                     s.send_message(&to, &body, id).await
                 }
+                Some(Command::SendExtra { to, id, kind }) => s.send_extra(&to, id, kind).await,
+                Some(Command::SetExtras(ex)) => s.set_extras(ex).await,
                 Some(Command::SendChatState { to, state }) => s.send_chat_state(&to, state).await,
                 Some(Command::SendAttention { to }) => s.send_attention(&to).await,
                 Some(Command::AddContact { jid, name, groups }) => {
@@ -523,6 +529,10 @@ impl Session {
             // Stały identyfikator nadawcy (XEP-0359) – po nim archiwum rozpozna wiadomość z MAM.
             msg.payloads
                 .push(tokio_xmpp::parsers::stanza_id::OriginId { id }.into());
+        }
+        if self.extras.markers {
+            msg.payloads
+                .push(Element::builder("markable", extras::NS_MARKERS).build());
         }
         self.send_tracked(msg).await;
     }
@@ -1065,10 +1075,13 @@ impl Session {
                 state,
             });
         }
-        let Some(body) = message_body(&m) else {
+        if self.special_in(&m, &peer, true) {
+            return;
+        }
+        let (extra, body) = extras::extra_of(&m, &self.extras);
+        let Some((body, truncated)) = body else {
             return;
         };
-        let (body, truncated) = body;
         self.emit(Event::Message {
             from: peer,
             resource,
@@ -1076,6 +1089,7 @@ impl Session {
             truncated,
             sent: sent_time(&m),
             ids: mam::ids_of(&m, &self.me),
+            extra,
         });
     }
 
@@ -1153,13 +1167,22 @@ impl Session {
         {
             return;
         }
-        let Some((body, truncated)) = message_body(&m) else {
+        let to = self.peer_of(&peer);
+        if self.special_in(&m, &to, !sent) {
+            return;
+        }
+        let (extra, body) = extras::extra_of(&m, &self.extras);
+        let Some((body, truncated)) = body else {
             return;
         };
-        let to = self.peer_of(&peer);
         let ids = mam::ids_of(&m, &self.me);
         if sent {
-            self.emit(Event::MessageSent { to, body, ids });
+            self.emit(Event::MessageSent {
+                to,
+                body,
+                ids,
+                extra,
+            });
         } else {
             let resource = peer
                 .resource()
@@ -1172,6 +1195,7 @@ impl Session {
                 truncated,
                 sent: sent_time(&m),
                 ids,
+                extra,
             });
         }
     }

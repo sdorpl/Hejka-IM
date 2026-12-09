@@ -356,26 +356,30 @@ rozwinięte), `.picked` (pozycja wybrana w liście), `.checked` (pozycja menu za
 nieprzeczytanymi), `.some` („Zasoby” na karcie konta, gdy są inne połączenia (odnośnik)), `.vip` (kontakt ważny),
 `.placeholder` (napis zastępczy (np. „Wpisz opis…”)), `.in` (wiadomość przychodząca), `.out` (wiadomość wychodząca),
 `.system` (komunikat programu albo pokoju), `.history` (wiadomość z historii), `.delivered` (wiadomość wysłana, której
-doręczenie potwierdził rozmówca (XEP-0184)), `.next` (kolejna wiadomość tej samej osoby (do 5 minut)), `.mobile`
-(ekran dotykowy (na <html>)), `[data-status]` (stan: available, chatty, away, extended_away, busy, unavailable,
-connecting), `[data-hk-window]` (okno (na <html>), nazwy z „windows”), `[data-hk-appearance]` (wygląd systemowy (na
-<html>) – arkusz skórki wtedy nie działa), `.found` (wiadomość znaleziona (Historia)), `[data-hk-skeleton]` (okno ma
-szkielet ze skórki (na <html>)), `[data-hk-frame]` (okno ma własną ramkę skórki (na <html>)), `[data-hk-active]` (okno
-aktywne: true, false (na <html>, przy własnej ramce)), `[data-hk-maximized]` (okno zmaksymalizowane (na <html>, przy
-własnej ramce)), `[data-hk-transparent]` (ramka przezroczysta: tło <html> przezroczyste (na <html>,
-skin.frame_transparent przy własnej ramce)), `[data-hk-shadow]` (okno z cieniem ramki (na <html>, skin.frame_shadow);
---hk-sh – margines cienia w px (0 po maksymalizacji)), `[data-hk-avatar]` (kształt awatarów (na <html>): square,
-circle (skin.avatar)), `.nick-N` (kolor pseudonimu w pokoju: .nick-1 … .nick-24), `[data-hk-main-style]` (styl okna
-głównego (na <html>): normal, compact), `[data-hk-compact-menu]` (układ menu kompaktowego (na <html>): tabs,
-submenus), `[data-icon]` (ikona przed elementem (::before): nazwa z „Ikony”, obrazek w zmiennej --hk-icon-<nazwa>),
-`[data-hk-opt-avatars]` (opcja awatarów na liście (na <html>): off, always, selected), `[data-hk-opt-empty-avatars]`
-(puste awatary (na <html>): show, hide), `[data-hk-opt-jid]` (JID na liście (na <html>): off, always, selected),
-`[data-hk-opt-header]` (karta konta nad listą (na <html>): on, off), `[data-hk-opt-contacts-button]` (przycisk
-„Kontakty” na pasku widoków (na <html>): on, off), `[data-hk-opt-chat-statusbar]` (pasek stanu okna rozmowy (na
-<html>): on, off), `[data-hk-opt-chat-tab-list]` (przycisk listy zakładek okna rozmowy (na <html>): on, off),
-`[data-hk-opt-effects]` (rozszerzone efekty wizualne – cienie, poświaty (na <html>): on, off), `[data-hk-opt-glow]`
-(podświetlanie kontrolek pod kursorem (na <html>): on, off), `[data-hk-opt-animations]` (animacje i przejścia (na
-<html>): on, off), `[data-hk-skin-*]` (opcje skórki ze skin.options (na <html>): data-hk-skin-<id>="on|off|<wybór>").
+doręczenie potwierdził rozmówca (XEP-0184)), `.displayed` (wiadomość wysłana, którą rozmówca przeczytał (XEP-0333; gdy
+włączone)), `.edited` (wiadomość poprawiona przez nadawcę (XEP-0308; gdy włączone)), `.retracted` (wiadomość wycofana
+przez nadawcę (XEP-0424; zamiast treści span.msg-retracted)), `.msg-quote` (cytat wiadomości, na którą odpowiada
+wiadomość (XEP-0461) – na początku miejsca text), `.msg-reactions` (reakcje pod treścią (XEP-0444; przyciski, własne –
+klasa mine) – na końcu miejsca text), `.next` (kolejna wiadomość tej samej osoby (do 5 minut)), `.mobile` (ekran
+dotykowy (na <html>)), `[data-status]` (stan: available, chatty, away, extended_away, busy, unavailable, connecting),
+`[data-hk-window]` (okno (na <html>), nazwy z „windows”), `[data-hk-appearance]` (wygląd systemowy (na <html>) –
+arkusz skórki wtedy nie działa), `.found` (wiadomość znaleziona (Historia)), `[data-hk-skeleton]` (okno ma szkielet ze
+skórki (na <html>)), `[data-hk-frame]` (okno ma własną ramkę skórki (na <html>)), `[data-hk-active]` (okno aktywne:
+true, false (na <html>, przy własnej ramce)), `[data-hk-maximized]` (okno zmaksymalizowane (na <html>, przy własnej
+ramce)), `[data-hk-transparent]` (ramka przezroczysta: tło <html> przezroczyste (na <html>, skin.frame_transparent
+przy własnej ramce)), `[data-hk-shadow]` (okno z cieniem ramki (na <html>, skin.frame_shadow); --hk-sh – margines
+cienia w px (0 po maksymalizacji)), `[data-hk-avatar]` (kształt awatarów (na <html>): square, circle (skin.avatar)),
+`.nick-N` (kolor pseudonimu w pokoju: .nick-1 … .nick-24), `[data-hk-main-style]` (styl okna głównego (na <html>):
+normal, compact), `[data-hk-compact-menu]` (układ menu kompaktowego (na <html>): tabs, submenus), `[data-icon]` (ikona
+przed elementem (::before): nazwa z „Ikony”, obrazek w zmiennej --hk-icon-<nazwa>), `[data-hk-opt-avatars]` (opcja
+awatarów na liście (na <html>): off, always, selected), `[data-hk-opt-empty-avatars]` (puste awatary (na <html>):
+show, hide), `[data-hk-opt-jid]` (JID na liście (na <html>): off, always, selected), `[data-hk-opt-header]` (karta
+konta nad listą (na <html>): on, off), `[data-hk-opt-contacts-button]` (przycisk „Kontakty” na pasku widoków (na
+<html>): on, off), `[data-hk-opt-chat-statusbar]` (pasek stanu okna rozmowy (na <html>): on, off),
+`[data-hk-opt-chat-tab-list]` (przycisk listy zakładek okna rozmowy (na <html>): on, off), `[data-hk-opt-effects]`
+(rozszerzone efekty wizualne – cienie, poświaty (na <html>): on, off), `[data-hk-opt-glow]` (podświetlanie kontrolek
+pod kursorem (na <html>): on, off), `[data-hk-opt-animations]` (animacje i przejścia (na <html>): on, off),
+`[data-hk-skin-*]` (opcje skórki ze skin.options (na <html>): data-hk-skin-<id>="on|off|<wybór>").
 
 **Zmienne:** `--hk-sh` (margines cienia ramki w px (ustawia program, skórka tylko czyta; 0 bez cienia i po
 maksymalizacji)), `--hk-frame-shadow` (cień ramki ze skin.frame_shadow (ustawia program, skórka tylko czyta)),
@@ -442,17 +446,17 @@ przychodząca), `--hk-xml-out` (konsola – strofa wychodząca).
   (wiadomości i uczestnicy (#middle)), `tabs` (pasek zakładek (#tabs)), `input` (pole wpisywania (#input)), `toolbar`
   (pasek narzędzi (#toolbar)), `chatbar` (pasek stanu rozmowy (#chatbar)).
 - `message-in` – fragment `chat`: wiadomość przychodząca (wzór: Message/in.htm); program dokłada klasy msg, in,
-  history, found. Znaczniki: `{{name}}` (nadawca (nazwa kontaktu, „Ja”)), `{{jid}}` (identyfikator nadawcy),
-  `{{time}}` (czas gg:mm:ss (w wynikach szukania Historii – z datą)), `{{date}}` („Dzisiaj”, „Wczoraj” albo
-  dd.mm.rrrr). Miejsca: `text` (treść z emotkami i odnośnikami (bez opakowania)), `state-icon` (ikona stanu nadawcy
-  (span.status-dot)), `peer` (rozmówca (span.msg-peer) – tylko w wynikach szukania Historii), `avatar` (awatar nadawcy
-  (span.avatar.msg-avatar; klasa empty – bez awatara)). Wymagane: `text`.
-- `message-out` – fragment `chat`: wiadomość wychodząca (wzór: Message/out.htm); program dokłada klasy msg, out,
-  history, found, delivered. Znaczniki: `{{name}}` (nadawca (nazwa kontaktu, „Ja”)), `{{jid}}` (identyfikator
+  history, found, edited, retracted. Znaczniki: `{{name}}` (nadawca (nazwa kontaktu, „Ja”)), `{{jid}}` (identyfikator
   nadawcy), `{{time}}` (czas gg:mm:ss (w wynikach szukania Historii – z datą)), `{{date}}` („Dzisiaj”, „Wczoraj” albo
   dd.mm.rrrr). Miejsca: `text` (treść z emotkami i odnośnikami (bez opakowania)), `state-icon` (ikona stanu nadawcy
   (span.status-dot)), `peer` (rozmówca (span.msg-peer) – tylko w wynikach szukania Historii), `avatar` (awatar nadawcy
   (span.avatar.msg-avatar; klasa empty – bez awatara)). Wymagane: `text`.
+- `message-out` – fragment `chat`: wiadomość wychodząca (wzór: Message/out.htm); program dokłada klasy msg, out,
+  history, found, delivered, displayed, edited, retracted. Znaczniki: `{{name}}` (nadawca (nazwa kontaktu, „Ja”)),
+  `{{jid}}` (identyfikator nadawcy), `{{time}}` (czas gg:mm:ss (w wynikach szukania Historii – z datą)), `{{date}}`
+  („Dzisiaj”, „Wczoraj” albo dd.mm.rrrr). Miejsca: `text` (treść z emotkami i odnośnikami (bez opakowania)),
+  `state-icon` (ikona stanu nadawcy (span.status-dot)), `peer` (rozmówca (span.msg-peer) – tylko w wynikach szukania
+  Historii), `avatar` (awatar nadawcy (span.avatar.msg-avatar; klasa empty – bez awatara)). Wymagane: `text`.
 - `message-in-next` – fragment `chat`: kolejna przychodząca od tej samej osoby, do 5 minut (wzór:
   Message/groupin.htm); brak – message-in; klasa next. Znaczniki: `{{time}}` (czas gg:mm:ss), `{{date}}` („Dzisiaj”,
   „Wczoraj” albo dd.mm.rrrr). Miejsca: `text` (treść z emotkami i odnośnikami (bez opakowania)). Wymagane: `text`.

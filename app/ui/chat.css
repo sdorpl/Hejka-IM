@@ -49,6 +49,47 @@ body.chat-window { display: flex; flex-direction: column; }
 .msg-time { color: var(--hk-dim); font-size: 11px; }
 /* Wiadomość doręczona (XEP-0184; wzór: znacznik doręczenia przy wiadomości wysłanej). */
 .msg.out.delivered .msg-time::after { content: " ✓"; }
+/* Przeczytana (XEP-0333) – po doręczeniu, więc reguła ją zastępuje. */
+.msg.out.displayed .msg-time::after { content: " ✓✓"; }
+/* Współczesne wiadomości (ponad wzór): poprawiona, wycofana, cytat odpowiedzi, reakcje. */
+.msg.edited:not(.retracted) .msg-body::after { content: " (poprawiona)"; color: var(--hk-dim); font-size: 11px; }
+.msg-retracted { color: var(--hk-dim); font-style: italic; }
+.msg-quote {
+  display: block;
+  margin: 0 0 2px;
+  padding-left: 6px;
+  border-left: 3px solid var(--hk-accent);
+  color: var(--hk-dim);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.msg-reactions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; white-space: normal; }
+.msg-reactions button {
+  padding: 0 5px;
+  border: 1px solid var(--hk-card-border);
+  border-radius: 9px;
+  background: var(--hk-card);
+  font-size: 12px;
+}
+.msg-reactions button.mine { border-color: var(--hk-accent); }
+#compose-note {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 1px 6px;
+  background: var(--hk-bg);
+  color: var(--hk-muted);
+  font-size: 11px;
+  border-bottom: 1px solid var(--hk-card-border);
+}
+#compose-note[hidden] { display: none; }
+#compose-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#compose-cancel { padding: 0 4px; border: 0; background: none; color: var(--hk-dim); }
+#compose-cancel:hover { color: var(--hk-error); }
 .msg-body { white-space: pre-wrap; overflow-wrap: anywhere; }
 .msg.history { opacity: 0.6; }
 .msg-info { color: var(--hk-dim); font-style: italic; margin: 0 0 6px; }

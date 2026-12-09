@@ -854,6 +854,31 @@ i urządzenia konta widzą te same pokoje, a zmiany z nich trafiają do Hejki.
 - Z serwera przyjmujemy tylko listę od własnego konta, najwyżej 200 pozycji, adres z częścią lokalną, nazwę
   i pseudonim oczyszczone; hasło pokoju i rozszerzenia z cudzych programów przy zapisie zostają.
 
+### Współczesne wiadomości (ponad AQQ – etap 8b, część D, 2026-12-09)
+
+Wzór znał tylko zwykłe wiadomości (i potwierdzenie doręczenia). Hejka obsługuje pięć rozszerzeń, każde
+włączane osobno w Ustawienia → Rozmowy → „Współczesne wiadomości”; **domyślnie wszystkie są wyłączone**, więc
+program zachowuje się jak wzór. Program ogłasza rozmówcom (możliwości klienta, XEP-0115) tylko włączone.
+
+- **Przeczytane (XEP-0333):** nasze wiadomości proszą o znacznik; rozmówca, który przeczytał, oznacza wiadomość
+  i wcześniejsze – „✓✓” przy czasie (klasa `.displayed`). Znacznik wysyłamy, gdy rozmowa jest na wierzchu i okno ma
+  fokus, raz dla ostatniej przychodzącej wiadomości, która o niego prosi.
+- **Poprawka (XEP-0308):** tylko ostatniej wysłanej wiadomości – strzałka w górę w pustym polu albo „Popraw” w menu
+  wiadomości; nad polem pasek „Poprawiasz wiadomość” (× albo Esc – anulowanie). Poprawiona wiadomość ma dopisek
+  „(poprawiona)”. Poprawka od rozmówcy zmienia jego wiadomość (tylko w tym samym kierunku).
+- **Odpowiedź (XEP-0461):** „Odpowiedz” w menu wiadomości – nad polem „Odpowiedź na: …”. Wysyłana z cytatem
+  zastępczym (`> …`, XEP-0428) dla programów bez odpowiedzi; przychodząca – cytat bez treści zastępczej nad
+  wiadomością, kliknięcie przewija do cytowanej.
+- **Reakcje (XEP-0444):** „Reakcja ▸” w menu (👍 ❤️ 😂 😮 😢 🙏) albo kliknięcie istniejącej pod wiadomością; ta sama
+  drugi raz – wycofana. Reakcje nie trafiają do archiwum. Z sieci: do 20 na wiadomość, krótkie, bez znaków
+  sterujących.
+- **Wycofanie (XEP-0424):** „Wycofaj…” w menu własnej wiadomości, z pytaniem; zamiast treści „Wiadomość wycofana”,
+  w archiwum wpis bez treści. Programy bez XEP-0424 dostają treść zastępczą.
+- Wyłączone rozszerzenie: poprawka i wycofanie od rozmówcy przychodzą jak zwykła wiadomość (z jego treścią
+  zastępczą), reakcje i znaczniki są pomijane, odpowiedź pokazuje pełną treść z cytatem.
+- Tylko rozmowy z kontaktem – w pokojach rozszerzenia jeszcze nie działają; wiadomości z historii (archiwum) nie
+  mają menu tych rozszerzeń.
+
 ## Opisy, dymki, podpowiedź (wzór: `frmSetState`, `frmInfoAlert`, `frmTooltip`)
 
 - „Zmień opis”: lista zapamiętanych opisów (najnowszy pierwszy, do 20, „(wyczyść listę)”) i „Automatycznie

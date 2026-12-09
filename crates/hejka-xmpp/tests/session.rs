@@ -5,7 +5,9 @@ use std::time::Duration;
 use hejka_core::account::Secret;
 use hejka_core::contact::{Availability, ChatState, MAX_MESSAGE, Subscription};
 use hejka_xmpp::testserver::TestServer;
-use hejka_xmpp::{Bookmark, Command, Config, Event, Handle, Security, Server, spawn};
+use hejka_xmpp::{
+    Bookmark, Command, Config, Event, Extras, Handle, Outgoing, Security, Server, spawn,
+};
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio_xmpp::minidom::Element;
 
@@ -145,6 +147,7 @@ async fn login_roster_presence_and_messages() {
             truncated: false,
             sent: None,
             ids: ids.clone(),
+            extra: Default::default(),
         }
     );
 
@@ -1285,4 +1288,205 @@ async fn room_bookmarks_fall_back_to_private_storage() {
     let (_jan, mut rx) = login(&server, "jan", "tajne").await;
     let got = bookmarks(&mut rx, "po ponownym zalogowaniu").await;
     assert_eq!(got, [bookmark("kawa@muc.hejka.test", "Kawa", "", true)]);
+}
+
+fn send_extra(to: &str, id: Option<&str>, kind: Outgoing) -> Command {
+    Command::SendExtra {
+        to: to.into(),
+        id: id.map(Into::into),
+        kind,
+    }
+}
+
+#[tokio::test]
+async fn modern_message_extensions_when_enabled() {
+    let server = server().await;
+    let all = Extras {
+        markers: true,
+        corrections: true,
+        replies: true,
+        reactions: true,
+        retraction: true,
+    };
+    let (jan, mut jan_rx) = login(&server, "jan", "tajne").await;
+    let (ola, mut ola_rx) = login(&server, "ola", "haslo").await;
+    jan.send(Command::SetExtras(all));
+    ola.send(Command::SetExtras(all));
+    ola.send(message("jan@hejka.test", "pierwsza", "m1"));
+    let Event::Message { extra, .. } = wait_for(
+        &mut jan_rx,
+        "pierwsza",
+        |e| matches!(e, Event::Message { body, .. } if body == "pierwsza"),
+    )
+    .await
+    else {
+        unreachable!()
+    };
+    assert!(
+        extra.markable,
+        "z włączonymi znacznikami wiadomość prosi o „przeczytane”"
+    );
+
+    jan.send(extra_cmd_displayed());
+    let ev = wait_for(&mut ola_rx, "przeczytane", |e| {
+        matches!(e, Event::Displayed { .. })
+    })
+    .await;
+    assert_eq!(
+        ev,
+        Event::Displayed {
+            from: "jan@hejka.test".into(),
+            id: "m1".into()
+        }
+    );
+
+    ola.send(send_extra(
+        "jan@hejka.test",
+        Some("m2"),
+        Outgoing::Correction {
+            body: "pierwsza!".into(),
+            replaces: "m1".into(),
+        },
+    ));
+    let ev = wait_for(&mut jan_rx, "poprawka", |e| {
+        matches!(e, Event::Corrected { .. })
+    })
+    .await;
+    assert_eq!(
+        ev,
+        Event::Corrected {
+            peer: "ola@hejka.test".into(),
+            incoming: true,
+            replaces: "m1".into(),
+            body: "pierwsza!".into()
+        }
+    );
+
+    jan.send(send_extra(
+        "ola@hejka.test",
+        Some("j1"),
+        Outgoing::Reply {
+            body: "też tak myślę".into(),
+            reply_to: "m1".into(),
+            quote: "pierwsza!".into(),
+        },
+    ));
+    let Event::Message { body, extra, .. } = wait_for(&mut ola_rx, "odpowiedź", |e| {
+        matches!(e, Event::Message { .. })
+    })
+    .await
+    else {
+        unreachable!()
+    };
+    assert_eq!(
+        (body.as_str(), extra.reply_to.as_str()),
+        ("też tak myślę", "m1")
+    );
+
+    jan.send(send_extra(
+        "ola@hejka.test",
+        None,
+        Outgoing::Reactions {
+            target: "m1".into(),
+            reactions: vec!["👍".into(), "👍".into()],
+        },
+    ));
+    let ev = wait_for(&mut ola_rx, "reakcja", |e| {
+        matches!(e, Event::Reacted { .. })
+    })
+    .await;
+    assert_eq!(
+        ev,
+        Event::Reacted {
+            peer: "jan@hejka.test".into(),
+            incoming: true,
+            id: "m1".into(),
+            reactions: vec!["👍".into()]
+        }
+    );
+
+    ola.send(send_extra(
+        "jan@hejka.test",
+        Some("m3"),
+        Outgoing::Retraction {
+            target: "m1".into(),
+        },
+    ));
+    let ev = wait_for(&mut jan_rx, "wycofanie", |e| {
+        matches!(e, Event::Retracted { .. })
+    })
+    .await;
+    assert_eq!(
+        ev,
+        Event::Retracted {
+            peer: "ola@hejka.test".into(),
+            incoming: true,
+            id: "m1".into()
+        }
+    );
+}
+
+fn extra_cmd_displayed() -> Command {
+    send_extra(
+        "ola@hejka.test",
+        None,
+        Outgoing::Displayed {
+            target: "m1".into(),
+        },
+    )
+}
+
+#[tokio::test]
+async fn modern_messages_fall_back_to_plain_text_when_disabled() {
+    let server = server().await;
+    let (_jan, mut jan_rx) = login(&server, "jan", "tajne").await;
+    let (ola, _ola_rx) = login(&server, "ola", "haslo").await;
+    // Nadawca ma włączone, odbiorca – nie (domyślnie, jak we wzorze).
+    ola.send(Command::SetExtras(Extras {
+        corrections: true,
+        retraction: true,
+        ..Default::default()
+    }));
+    ola.send(send_extra(
+        "jan@hejka.test",
+        Some("m2"),
+        Outgoing::Correction {
+            body: "poprawione".into(),
+            replaces: "m1".into(),
+        },
+    ));
+    wait_for(
+        &mut jan_rx,
+        "poprawka jako wiadomość",
+        |e| matches!(e, Event::Message { body, .. } if body == "poprawione"),
+    )
+    .await;
+    ola.send(send_extra(
+        "jan@hejka.test",
+        Some("m3"),
+        Outgoing::Retraction {
+            target: "m1".into(),
+        },
+    ));
+    wait_for(
+        &mut jan_rx,
+        "treść zastępcza wycofania",
+        |e| matches!(e, Event::Message { body, .. } if body.starts_with("Nadawca wycofał")),
+    )
+    .await;
+    // Wysyłka wyłączonego rozszerzenia nic nie robi.
+    ola.send(send_extra(
+        "jan@hejka.test",
+        None,
+        Outgoing::Reactions {
+            target: "m1".into(),
+            reactions: vec!["👍".into()],
+        },
+    ));
+    ola.send(message("jan@hejka.test", "koniec", "m4"));
+    let ev = wait_for(&mut jan_rx, "koniec", |e| {
+        matches!(e, Event::Message { .. } | Event::Reacted { .. })
+    })
+    .await;
+    assert!(matches!(ev, Event::Message { body, .. } if body == "koniec"));
 }

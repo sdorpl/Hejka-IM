@@ -2,7 +2,9 @@
 odpowiada na pytania o wersję programu, wysyła wiadomość po zadanym czasie i trzyma połączenie.
 
 Użycie: xmpp-peer.py PORT NAZWA HASŁO DOMENA [--message DO TEKST OPÓŹNIENIE] [--stay SEKUNDY]
-                     [--resource ZASÓB] [--status OPIS]
+                     [--resource ZASÓB] [--status OPIS] [--stanza OPÓŹNIENIE XML]… [--displayed]
+--stanza wysyła gotową strofę po zadanym czasie (można powtarzać); --displayed odpowiada na każdą
+wiadomość z treścią znacznikiem „przeczytane” (XEP-0333).
 Tylko do serwera testowego (hejka-xmpp-testserver) – bez szyfrowania, minimalny odczyt XML.
 """
 import base64
@@ -21,6 +23,8 @@ def main(argv):
     stay = 30.0
     resource = "Peer"
     status = ""
+    stanzas = []
+    displayed = False
     rest = argv[5:]
     while rest:
         if rest[0] == "--message" and len(rest) >= 4:
@@ -35,6 +39,12 @@ def main(argv):
         elif rest[0] == "--status" and len(rest) >= 2:
             status = rest[1]
             rest = rest[2:]
+        elif rest[0] == "--stanza" and len(rest) >= 3:
+            stanzas.append((float(rest[1]), rest[2]))
+            rest = rest[3:]
+        elif rest[0] == "--displayed":
+            displayed = True
+            rest = rest[1:]
         else:
             sys.exit(__doc__)
     s = socket.create_connection(("127.0.0.1", port), timeout=10)
@@ -76,6 +86,8 @@ def main(argv):
         if message and not sent and time.time() - start >= message[2]:
             send(f"<message to={quoteattr(message[0])} type='chat'><body>{escape(message[1])}</body></message>")
             sent = True
+        while stanzas and time.time() - start >= stanzas[0][0]:
+            send(stanzas.pop(0)[1])
         try:
             s.settimeout(0.2)
             data = s.recv(65536)
@@ -92,6 +104,16 @@ def main(argv):
                 frm = re.search(r"from=['\"]([^'\"]+)['\"]", attrs).group(1)
                 send(f"<iq type='result' id={quoteattr(iq_id)} to={quoteattr(frm)}><query xmlns='jabber:iq:version'>"
                      "<name>Peer</name><version>1.0</version><os>Test</os></query></iq>")
+        # Znacznik „przeczytane” dla wiadomości z treścią (XEP-0333).
+        for m in re.finditer(r"<message\b([^>]*)>(.*?)</message>", buf, re.S):
+            attrs, body = m.group(1), m.group(2)
+            mid = re.search(r"\bid=['\"]([^'\"]+)['\"]", attrs)
+            frm = re.search(r"from=['\"]([^'\"]+)['\"]", attrs)
+            if displayed and mid and frm and "<body" in body:
+                send(f"<message to={quoteattr(frm.group(1))} type='chat'><displayed xmlns='urn:xmpp:chat-markers:0' "
+                     f"id={quoteattr(mid.group(1))}/></message>")
+        if "</message>" in buf:
+            buf = re.sub(r".*</message>", "", buf, flags=re.S)
         buf = re.sub(r".*</iq>", "", buf, flags=re.S) if "</iq>" in buf else buf[-65536:]
     send("</stream:stream>")
     s.close()

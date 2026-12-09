@@ -521,10 +521,10 @@ impl Session {
             if let Some(n) = payload.attr("node") {
                 q.set_attr(Namespace::NONE, xml_ncname!("node").into(), n.to_owned());
             }
-            for f in FEATURES {
+            for f in self.features() {
                 q.append_child(
                     Element::builder("feature", NS_DISCO_INFO)
-                        .attr(xml_ncname!("var").into(), *f)
+                        .attr(xml_ncname!("var").into(), f)
                         .build(),
                 );
             }

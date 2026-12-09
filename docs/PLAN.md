@@ -954,9 +954,12 @@ zasobów (przeniesiony), reszta – własna.
 
 ### D. Współczesne wiadomości (ponad AQQ – odstępstwo do opisania w `docs/ANALIZA.md`)
 
-- ☐ Poprawianie ostatniej wiadomości (XEP-0308), znaczniki „przeczytane” (XEP-0333), odpowiedzi z cytatem
+- ✅ Poprawianie ostatniej wiadomości (XEP-0308), znaczniki „przeczytane” (XEP-0333), odpowiedzi z cytatem
   (XEP-0461), reakcje (XEP-0444), wycofanie wiadomości (XEP-0424). Każde – z opcją wyłączenia, żeby domyślne
-  zachowanie zostało jak w AQQ.
+  zachowanie zostało jak w AQQ. Ustawienia → Rozmowy → „Współczesne wiadomości” (domyślnie wszystko wyłączone);
+  menu wiadomości (prawy przycisk), strzałka w górę – poprawka, pasek odpowiedzi/poprawki nad polem; poprawka
+  i wycofanie zmieniają też archiwum. Tylko rozmowy z kontaktem (☐ pokoje); własny znacznik z innego urządzenia
+  (XEP-0490) – ☐. Scenariusz zrzutów `wiadomosci`.
 
 ### E. Bezpieczeństwo (ponad AQQ)
 

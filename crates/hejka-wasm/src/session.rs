@@ -559,6 +559,7 @@ impl Session {
                     truncated,
                     sent: None,
                     ids: Default::default(),
+                    extra: Default::default(),
                 });
             }
             "chat-state" => {

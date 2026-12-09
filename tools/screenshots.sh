@@ -27,6 +27,7 @@ pokoje|Pokoje rozmów: dołączanie, nowy pokój, lista pokoi
 dodatki|Dodatki: instalacja paczek .hjk, emotki, ustawienia dodatków
 uslugi|Usługi XMPP: przeglądarka usług, transporty, komendy Ad-Hoc, wyszukiwanie kontaktów
 drugi-klient|Drugi klient: wersja, podpowiedź, dymek, szukanie w rozmowie, centrum akcji
+wiadomosci|Współczesne wiadomości: przeczytane, poprawka, odpowiedź, reakcje, wycofanie
 ustawienia|Ustawienia: powiadomienia, proxy, bezpieczeństwo; zapamiętane opisy
 konta|Wiele kont, zasoby własnego konta, import i eksport kontaktów
 pliki|Pliki i awatary
@@ -577,6 +578,60 @@ $X key ctrl+a
 $X key BackSpace
 $X key ctrl+w
 sleep 1
+}
+
+# Współczesne wiadomości (etap 8b D): włączone w ustawieniach, drugi klient wysyła wiadomość z prośbą
+# o znacznik, poprawkę, odpowiedź z cytatem i reakcję, a na wiadomość Jana odpowiada „przeczytane”.
+sc_wiadomosci() {
+echo "Współczesne wiadomości"
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+python3 -I - "$HEJKA_DATA_DIR/settings.json" <<'PY'
+import json, sys
+p = sys.argv[1]
+s = json.load(open(p))
+s.setdefault("chat", {}).update(read_markers=True, corrections=True, replies=True, reactions=True, retraction=True)
+json.dump(s, open(p, "w"))
+PY
+start_app
+sleep 2
+M="<message to='jan@hejka.test' type='chat'"
+python3 -I "$root/tools/xmpp-peer.py" "$port" ola ola hejka.test --displayed --stay 45 \
+    --stanza 3 "$M id='p1'><body>Czesc! Jak leci?</body><markable xmlns='urn:xmpp:chat-markers:0'/></message>" \
+    --stanza 4 "$M id='p2'><body>Wysle zdjecie</body></message>" \
+    --stanza 5 "$M id='p3'><body>Wysle zdjecie jutro</body><replace xmlns='urn:xmpp:message-correct:0' id='p2'/></message>" \
+    --stanza 6 "$M id='p4'><body>&gt; Czesc! Jak leci?
+Halo?</body><reply xmlns='urn:xmpp:reply:0' id='p1'/><fallback xmlns='urn:xmpp:fallback:0' for='urn:xmpp:reply:0'><body start='0' end='19'/></fallback></message>" \
+    --stanza 7 "$M><reactions xmlns='urn:xmpp:reactions:0' id='p1'><reaction>👍</reaction></reactions></message>" \
+    >"$out/peer-wiadomosci.log" 2>&1 &
+peer_pid=$!
+wait_window "ola@hejka.test"
+sleep 6
+shot 43-wiadomosci-przychodzace
+click 200 290                    # pole wpisywania
+$X type "Dobrze, dzieki"
+$X key Return
+sleep 2                          # drugi klient odpowiada „przeczytane”
+shot 44-przeczytane
+$X key Up                        # poprawka ostatniej wysłanej
+sleep 0.5
+$X type " i tobie"
+shot 45-poprawka-pasek
+$X key Return
+sleep 1
+grep -q '"edited":true' "$HEJKA_DATA_DIR/archive/1/ola@hejka.test.jsonl" || fail "poprawka nie trafiła do archiwum"
+shot 46-poprawiona
+$X rclick $((WX + 100)) $((WY + 176))   # menu własnej wiadomości
+sleep 0.5
+shot 47-menu-wiadomosci
+click 140 235                    # „Wycofaj…”
+sleep 1
+shot 48-wycofaj-pytanie
+$X key Return
+sleep 1
+grep -q '"retracted":true' "$HEJKA_DATA_DIR/archive/1/ola@hejka.test.jsonl" || fail "wycofanie nie trafiło do archiwum"
+shot 49-wycofana
+wait "$peer_pid" 2>/dev/null || true
 }
 
 # Ustawienia: powiadomienia, proxy, bezpieczeństwo; zapamiętane opisy

@@ -23,6 +23,7 @@ pub fn settings_get(state: State<'_, AppState>) -> Settings {
 pub fn settings_update(app: AppHandle, patch: SettingsPatch) -> Result<Settings, String> {
     crate::addons::check_patch(&app.state::<crate::addons::Addons>(), &patch)?;
     let skin = patch.skin.is_some() || patch.appearance.is_some();
+    let chat = patch.chat.is_some();
     let favorites = patch
         .favorite_rooms
         .is_some()
@@ -30,6 +31,9 @@ pub fn settings_update(app: AppHandle, patch: SettingsPatch) -> Result<Settings,
     let mut settings = app.state::<AppState>().update_settings(patch)?;
     if let Some(old) = favorites {
         settings = crate::bookmarks::favorites_edited(&app, &old)?;
+    }
+    if chat {
+        net::apply_extras(&app);
     }
     let _ = app.emit("settings-changed", ());
     if skin {

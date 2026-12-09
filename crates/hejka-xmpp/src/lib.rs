@@ -28,6 +28,7 @@ use hejka_core::room::{Affiliation, Form, Occupant};
 use hejka_core::vcard::VCard;
 use tokio::sync::mpsc;
 
+pub use session::extras::{MAX_REACTIONS, clean_reaction, clean_reactions};
 pub use transport::{CertInfo, Proxy, ProxyKind, is_fingerprint};
 
 /// Domyślny port XMPP klient–serwer.
@@ -157,6 +158,15 @@ pub enum Command {
         body: String,
         id: Option<String>,
     },
+    /// Wiadomość rozszerzona (część D etapu 8b): odpowiedź, poprawka, wycofanie, reakcje,
+    /// znacznik „przeczytane”. `id` – identyfikator nowej strofy (odpowiedź, poprawka).
+    SendExtra {
+        to: String,
+        id: Option<String>,
+        kind: Outgoing,
+    },
+    /// Włączone rozszerzenia wiadomości (ogłaszane rozmówcom w możliwościach klienta).
+    SetExtras(Extras),
     /// Stan pisania dla rozmówcy (XEP-0085).
     SendChatState { to: String, state: ChatState },
     /// Prośba o uwagę rozmówcy (XEP-0224; jak wzór – wiadomość `chat` bez treści).
@@ -303,6 +313,56 @@ pub struct Bookmark {
     pub autojoin: bool,
 }
 
+/// Rozszerzenia wiadomości ponad wzór (część D etapu 8b) – każde osobno, domyślnie wyłączone
+/// (zachowanie jak we wzorze: poprawka, reakcja czy wycofanie przychodzą jak zwykła wiadomość
+/// z treścią zastępczą, jeśli nadawca ją dołączył).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Extras {
+    /// Znaczniki „przeczytane” (XEP-0333).
+    pub markers: bool,
+    /// Poprawianie wiadomości (XEP-0308).
+    pub corrections: bool,
+    /// Odpowiedzi z cytatem (XEP-0461).
+    pub replies: bool,
+    /// Reakcje (XEP-0444).
+    pub reactions: bool,
+    /// Wycofywanie wiadomości (XEP-0424).
+    pub retraction: bool,
+}
+
+/// Dodatkowe dane wiadomości z treścią.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MessageExtra {
+    /// Nadawca prosi o znacznik „przeczytane” (XEP-0333).
+    pub markable: bool,
+    /// Odpowiedź na wiadomość o tym identyfikatorze (XEP-0461); puste – zwykła wiadomość.
+    /// Cytat zastępczy jest wtedy usunięty z treści.
+    pub reply_to: String,
+}
+
+/// Wiadomość rozszerzona do wysłania ([`Command::SendExtra`]). Identyfikatory wiadomości to
+/// `mid` z [`MessageIds`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Outgoing {
+    /// Odpowiedź na wiadomość `reply_to`; `quote` – fragment cytowany w treści zastępczej.
+    Reply {
+        body: String,
+        reply_to: String,
+        quote: String,
+    },
+    /// Nowa treść wiadomości `replaces`.
+    Correction { body: String, replaces: String },
+    /// Wycofanie wiadomości.
+    Retraction { target: String },
+    /// Cały zestaw własnych reakcji na wiadomość (pusty – wycofanie reakcji).
+    Reactions {
+        target: String,
+        reactions: Vec<String>,
+    },
+    /// Przeczytane do wiadomości `target` włącznie.
+    Displayed { target: String },
+}
+
 /// Najwięcej zakładek pokojów przyjmowanych z serwera.
 pub const MAX_BOOKMARKS: usize = 200;
 
@@ -437,6 +497,7 @@ pub enum Event {
         truncated: bool,
         sent: Option<i64>,
         ids: MessageIds,
+        extra: MessageExtra,
     },
     /// Wiadomość wysłana z innego połączenia własnego konta – kopia od serwera (carbons,
     /// XEP-0280). `to` jak `from` w [`Event::Message`]: kontakt bez zasobu albo „pokój/pseudonim”.
@@ -444,6 +505,32 @@ pub enum Event {
         to: String,
         body: String,
         ids: MessageIds,
+        extra: MessageExtra,
+    },
+    /// Rozmówca przeczytał wiadomość `id` i wcześniejsze (XEP-0333; tylko z włączonymi
+    /// znacznikami, [`Extras::markers`]).
+    Displayed { from: String, id: String },
+    /// Poprawiona wiadomość `replaces` (XEP-0308, [`Extras::corrections`]); `incoming` – od
+    /// rozmówcy, inaczej z innego połączenia własnego konta. `peer` jak `from` w [`Event::Message`].
+    Corrected {
+        peer: String,
+        incoming: bool,
+        replaces: String,
+        body: String,
+    },
+    /// Wycofana wiadomość `id` (XEP-0424, [`Extras::retraction`]).
+    Retracted {
+        peer: String,
+        incoming: bool,
+        id: String,
+    },
+    /// Reakcje nadawcy na wiadomość `id` – cały jego zestaw, pusty – wycofane (XEP-0444,
+    /// [`Extras::reactions`]).
+    Reacted {
+        peer: String,
+        incoming: bool,
+        id: String,
+        reactions: Vec<String>,
     },
     /// Wiadomość z archiwum serwera (MAM, XEP-0313) – aplikacja dopisuje ją do archiwum, jeśli
     /// jej tam nie ma (po `ids`). `peer` jak `from` w [`Event::Message`]; `time` – czas wysłania.
