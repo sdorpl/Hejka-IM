@@ -47,7 +47,8 @@ pub(crate) struct UploadService {
     pub max_size: Option<u64>,
 }
 
-pub(crate) fn sha1_hex(data: &[u8]) -> String {
+/// Skrót SHA-1 (szesnastkowo) – identyfikator obrazka awatara (XEP-0084, XEP-0153).
+pub fn sha1_hex(data: &[u8]) -> String {
     let d = ring::digest::digest(&ring::digest::SHA1_FOR_LEGACY_USE_ONLY, data);
     d.as_ref().iter().map(|b| format!("{b:02x}")).collect()
 }

@@ -32,7 +32,7 @@ pub fn availability_rank(a: Availability) -> u8 {
         Availability::Away => 2,
         Availability::Busy => 3,
         Availability::ExtendedAway => 4,
-        Availability::Unavailable => 5,
+        Availability::Invisible | Availability::Unavailable => 5,
     }
 }
 

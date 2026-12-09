@@ -1,18 +1,20 @@
-//! Sesja z prawdziwym modułem wtyczki GG (budowanym do WASM na potrzeby testu) i serwerem
-//! testowym GG z `hejka-gg`.
+//! Sesja z prawdziwym modułem WASM – przykładową wtyczką „Przekaźnik” (`crates/hejka-net-demo`,
+//! budowana do WASM na potrzeby testu) – i serwerem testowym w tym pliku: serwer wysyła
+//! wtyczce akcje wierszami JSON i widzi każde zdarzenie programu, więc testy sprawdzają
+//! całe API 1 i 2 po stronie hosta bez kodu żadnej prawdziwej sieci.
 
 use std::path::PathBuf;
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
-use hejka_gg::packet::status as st;
-use hejka_gg::testserver::{TestServer, start};
+use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::net::TcpListener;
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::*;
 
-/// Moduł `hejka_gg.wasm` – budowany raz, w osobnym katalogu (bez blokady głównego `target`).
-fn gg_module() -> Arc<Vec<u8>> {
+/// Moduł `hejka_net_demo.wasm` – budowany raz, w osobnym katalogu (bez blokady głównego `target`).
+fn demo_module() -> Arc<Vec<u8>> {
     static MODULE: OnceLock<Arc<Vec<u8>>> = OnceLock::new();
     MODULE
         .get_or_init(|| {
@@ -21,35 +23,122 @@ fn gg_module() -> Arc<Vec<u8>> {
             let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
             let status = std::process::Command::new(cargo)
                 .current_dir(&root)
-                .args(["build", "-q", "-p", "hejka-gg", "--release"])
+                .args(["build", "-q", "-p", "hejka-net-demo", "--release"])
                 .args(["--target", "wasm32-unknown-unknown", "--target-dir"])
                 .arg(&target)
                 .status()
                 .expect("cargo");
             assert!(
                 status.success(),
-                "budowa hejka-gg do WASM (potrzebny cel: rustup target add wasm32-unknown-unknown)"
+                "budowa hejka-net-demo do WASM (potrzebny cel: rustup target add wasm32-unknown-unknown)"
             );
-            let path = target.join("wasm32-unknown-unknown/release/hejka_gg.wasm");
-            Arc::new(std::fs::read(path).expect("hejka_gg.wasm"))
+            let path = target.join("wasm32-unknown-unknown/release/hejka_net_demo.wasm");
+            Arc::new(std::fs::read(path).expect("hejka_net_demo.wasm"))
         })
         .clone()
 }
 
-fn config(server: Option<(String, u16)>, password: &str) -> Config {
+/// Usługi programu w teście: zapisane powiadomienia i dane wtyczki w pamięci.
+#[derive(Default)]
+struct TestHost {
+    notes: Mutex<Vec<(String, String)>>,
+    data: Mutex<HashMap<String, String>>,
+}
+
+impl PluginHost for TestHost {
+    fn notify(&self, title: &str, text: &str) -> Result<(), String> {
+        self.notes
+            .lock()
+            .unwrap()
+            .push((title.to_owned(), text.to_owned()));
+        Ok(())
+    }
+    fn storage_get(&self, key: &str) -> Result<Option<String>, String> {
+        Ok(self.data.lock().unwrap().get(key).cloned())
+    }
+    fn storage_set(&self, key: &str, value: Option<String>) -> Result<(), String> {
+        let mut d = self.data.lock().unwrap();
+        match value {
+            Some(v) => d.insert(key.to_owned(), v),
+            None => d.remove(key),
+        };
+        Ok(())
+    }
+}
+
+fn config(api: u64, server: Option<(String, u16)>) -> Config {
     Config {
-        plugin: "gg".into(),
-        name: "GG".into(),
+        plugin: "demo".into(),
+        name: "Przekaźnik".into(),
         version: "1.0".into(),
-        module: gg_module(),
-        domain: "gg".into(),
-        login: "1234".into(),
-        password: Secret::new(password.into()).unwrap(),
+        module: demo_module(),
+        domain: "demo".into(),
+        login: "ja".into(),
+        password: Secret::new("tajne".into()).unwrap(),
         server,
         allow: Vec::new(),
         network: Network::default(),
         settings: json!({}),
         limits: Limits::default(),
+        api,
+        http: Vec::new(),
+        host: None,
+    }
+}
+
+/// Serwer testowy: wiersze od wtyczki (zdarzenia programu) i nadajnik wierszy do wtyczki.
+struct Peer {
+    lines: UnboundedReceiver<Value>,
+    out: mpsc::UnboundedSender<Value>,
+}
+
+impl Peer {
+    async fn start() -> (u16, tokio::sync::oneshot::Receiver<Peer>) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (ready, peer) = tokio::sync::oneshot::channel();
+        tokio::spawn(async move {
+            let (sock, _) = listener.accept().await.unwrap();
+            let (rd, mut wr) = sock.into_split();
+            let (in_tx, lines) = mpsc::unbounded_channel();
+            let (out, mut out_rx) = mpsc::unbounded_channel::<Value>();
+            let _ = ready.send(Peer { lines, out });
+            tokio::spawn(async move {
+                while let Some(v) = out_rx.recv().await {
+                    let mut t = v.to_string();
+                    t.push('\n');
+                    if wr.write_all(t.as_bytes()).await.is_err() {
+                        return;
+                    }
+                }
+            });
+            let mut rd = BufReader::new(rd).lines();
+            while let Ok(Some(l)) = rd.next_line().await {
+                if let Ok(v) = serde_json::from_str::<Value>(&l) {
+                    let _ = in_tx.send(v);
+                }
+            }
+        });
+        (port, peer)
+    }
+
+    fn act(&self, name: &str, args: Value) {
+        self.out
+            .send(json!({ "action": name, "args": args }))
+            .unwrap();
+    }
+
+    /// Następne zdarzenie programu o tej nazwie (inne pomija).
+    async fn event(&mut self, name: &str) -> Value {
+        loop {
+            let v = tokio::time::timeout(Duration::from_secs(10), self.lines.recv())
+                .await
+                .unwrap_or_else(|_| panic!("zdarzenie „{name}” w 10 s"))
+                .expect("połączenie");
+            if v["event"] == name {
+                return v["data"].clone();
+            }
+        }
     }
 }
 
@@ -70,76 +159,94 @@ async fn until(rx: &mut UnboundedReceiver<Event>, f: impl Fn(&Event) -> bool) ->
     }
 }
 
-/// Serwer dostaje pakiety niezależnie od zdarzeń sesji – czekamy na stan (do 5 s).
-async fn wait_status(seen: &std::sync::Mutex<hejka_gg::testserver::Seen>, want: (u32, String)) {
-    for _ in 0..100 {
-        if seen.lock().unwrap().status.as_ref() == Some(&want) {
-            return;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-    panic!(
-        "serwer nie dostał stanu {want:?}: {:?}",
-        seen.lock().unwrap().status
-    );
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn gg_session_end_to_end() {
-    let (port, seen) = start("127.0.0.1:0", TestServer::default()).await.unwrap();
-    let (handle, mut rx) = spawn(config(Some(("127.0.0.1".into(), port)), "tajne")).unwrap();
-    handle.send(Command::SetPresence {
-        availability: Availability::Busy,
-        status: "na zebraniu".into(),
-    });
+/// Sesja połączona z serwerem testowym (po `connect` i „online”).
+async fn online(mut cfg: Config) -> (Handle, UnboundedReceiver<Event>, Peer) {
+    let (port, peer) = Peer::start().await;
+    cfg.server = Some(("127.0.0.1".into(), port));
+    let (handle, mut rx) = spawn(cfg).unwrap();
     assert_eq!(next(&mut rx).await, Event::Connecting);
+    let mut peer = peer.await.unwrap();
+    let c = peer.event("connect").await;
+    assert_eq!(
+        (c["login"].as_str(), c["password"].as_str()),
+        (Some("ja"), Some("tajne"))
+    );
+    peer.act("connection", json!({ "state": "online" }));
     assert_eq!(
         until(&mut rx, |e| matches!(e, Event::Online { .. })).await,
         Event::Online {
-            jid: "1234@gg".into()
+            jid: "ja@demo".into()
         }
+    );
+    (handle, rx, peer)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn api1_session_end_to_end() {
+    let (handle, mut rx, mut peer) = online(config(1, None)).await;
+    peer.act(
+        "roster",
+        json!({ "contacts": [
+            { "id": "ala", "name": "Ala <b>", "groups": ["Znajomi", "Znajomi"] },
+            { "id": "zły@adres" },
+            { "id": "ala", "name": "powtórka" },
+        ] }),
     );
     let Event::Roster(list) = until(&mut rx, |e| matches!(e, Event::Roster(_))).await else {
         unreachable!()
     };
-    assert_eq!(list.len(), 2);
-    assert_eq!(list[0].jid, "555@gg");
-    assert_eq!(list[0].name.as_deref(), Some("Ala Testowa"));
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].jid, "ala@demo");
     assert_eq!(list[0].groups, vec!["Znajomi".to_owned()]);
-    let p = until(
-        &mut rx,
-        |e| matches!(e, Event::Presence { jid, .. } if jid == "555@gg"),
-    )
-    .await;
+    peer.act(
+        "presence",
+        json!({ "id": "ala", "status": "busy", "description": "na zebraniu" }),
+    );
     assert!(matches!(
-        p,
-        Event::Presence { availability: Availability::Available, ref status, .. } if status == "Na GG!"
+        until(&mut rx, |e| matches!(e, Event::Presence { .. })).await,
+        Event::Presence { availability: Availability::Busy, ref status, .. } if status == "na zebraniu"
     ));
-
-    // Wiadomość: serwer odpisuje „echo” i pokazuje pisanie.
     handle.send(Command::SendMessage {
-        to: "777@gg".into(),
-        body: "Hej <3".into(),
+        to: "ala@demo/zasob".into(),
+        body: "Hej".into(),
         id: None,
     });
-    let typing = until(&mut rx, |e| matches!(e, Event::ChatState { .. })).await;
-    assert!(
-        matches!(typing, Event::ChatState { ref from, state: ChatState::Composing, .. } if from == "777@gg")
+    let m = peer.event("send-message").await;
+    assert_eq!(
+        (m["to"].as_str(), m["body"].as_str()),
+        (Some("ala"), Some("Hej"))
     );
-    let msg = until(&mut rx, |e| matches!(e, Event::Message { .. })).await;
-    assert!(
-        matches!(msg, Event::Message { ref from, ref body, .. } if from == "777@gg" && body == "Echo: Hej <3")
+    // API 1: akcje API 2 (tu – zmiana jednego kontaktu) są pomijane, a funkcje list – komunikat.
+    peer.act("roster-update", json!({ "id": "bob" }));
+    peer.act(
+        "message",
+        json!({ "from": "ala", "body": "Odp", "time": 1_000_000_000 }),
     );
-    {
-        let s = seen.lock().unwrap();
-        assert_eq!(s.messages, vec![(777, "Hej <3".to_owned())]);
-        // Stan z logowania (zajęty z opisem) – w pakiecie logowania; zmiana stanu potem:
-        assert_eq!(s.logins, 1);
-    }
+    let m = until(&mut rx, |e| {
+        matches!(e, Event::Message { .. } | Event::RosterChanged { .. })
+    })
+    .await;
+    assert!(
+        matches!(m, Event::Message { ref body, sent: None, .. } if body == "Odp"),
+        "{m:?}"
+    );
+    handle.send(Command::AddContact {
+        jid: "bob@demo".into(),
+        name: None,
+        groups: Vec::new(),
+    });
+    assert!(matches!(
+        until(&mut rx, |e| matches!(e, Event::Error(_))).await,
+        Event::Error(t) if t.contains("nie jest jeszcze dostępna")
+    ));
     handle.send(Command::SetPresence {
-        availability: Availability::Away,
+        availability: Availability::Invisible,
         status: String::new(),
     });
+    assert!(matches!(
+        until(&mut rx, |e| matches!(e, Event::Error(_))).await,
+        Event::Error(t) if t.contains("Niewidoczny")
+    ));
     // Adres spoza sieci – błąd, sesja trwa.
     handle.send(Command::SendMessage {
         to: "ktos@example.org".into(),
@@ -150,27 +257,209 @@ async fn gg_session_end_to_end() {
         until(&mut rx, |e| matches!(e, Event::Error(_))).await,
         Event::Error(t) if t.contains("example.org")
     ));
-    wait_status(&seen, (st::BUSY, String::new())).await;
     handle.send(Command::Disconnect);
     until(&mut rx, |e| *e == Event::Closed).await;
-    wait_status(&seen, (st::NOT_AVAIL, String::new())).await;
+    peer.event("disconnect").await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn wrong_password_ends_session() {
-    let (port, _) = start("127.0.0.1:0", TestServer::default()).await.unwrap();
-    let (_handle, mut rx) = spawn(config(Some(("127.0.0.1".into(), port)), "złe")).unwrap();
+async fn api2_program_to_plugin() {
+    let (handle, mut rx, mut peer) = online(config(2, None)).await;
+    handle.send(Command::AddContact {
+        jid: "bob@demo".into(),
+        name: Some("Bob".into()),
+        groups: vec!["Praca".into()],
+    });
+    let d = peer.event("contact-add").await;
+    assert_eq!(
+        (d["id"].as_str(), d["name"].as_str()),
+        (Some("bob"), Some("Bob"))
+    );
+    assert_eq!(d["groups"], json!(["Praca"]));
+    handle.send(Command::UpdateContact {
+        jid: "bob@demo".into(),
+        name: None,
+        groups: Vec::new(),
+    });
+    assert_eq!(peer.event("contact-update").await["id"], "bob");
+    handle.send(Command::SetBlocked {
+        jids: vec!["bob@demo".into(), "x@example.org".into(), "eve@demo".into()],
+        block: true,
+    });
+    assert_eq!(
+        peer.event("contact-block").await,
+        json!({ "id": "bob", "block": true })
+    );
+    assert_eq!(peer.event("contact-block").await["id"], "eve");
+    handle.send(Command::RemoveContact {
+        jid: "bob@demo".into(),
+    });
+    assert_eq!(peer.event("contact-remove").await["id"], "bob");
+    handle.send(Command::Authorize {
+        jid: "eve@demo".into(),
+        grant: false,
+    });
+    assert_eq!(
+        peer.event("auth-reply").await,
+        json!({ "id": "eve", "grant": false })
+    );
+    handle.send(Command::RequestAuthorization {
+        jid: "eve@demo".into(),
+    });
+    assert_eq!(peer.event("auth-request").await["id"], "eve");
+    handle.send(Command::SetPresence {
+        availability: Availability::Invisible,
+        status: "cicho".into(),
+    });
+    assert_eq!(
+        peer.event("set-status").await,
+        json!({ "status": "invisible", "description": "cicho" })
+    );
+    handle.send(Command::FetchAvatar {
+        jid: "eve@demo".into(),
+        hash: "ab".repeat(20),
+        pep: false,
+    });
+    assert_eq!(peer.event("avatar-get").await["id"], "eve");
+    handle.send(Command::RequestBlocklist);
+    peer.event("blocklist-get").await;
+    // Polecenie i ustawienia – inne nazwy zdarzeń z programu nie przechodzą.
+    handle.send(Command::Plugin {
+        name: "socket-data".into(),
+        data: json!({}),
+    });
+    handle.send(Command::Plugin {
+        name: "command".into(),
+        data: json!({ "command": "katalog" }),
+    });
+    assert_eq!(peer.event("command").await["command"], "katalog");
+    // Zła nazwa nie dotarła przed poleceniem.
+    assert!(peer.lines.try_recv().is_err());
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn api2_plugin_to_program() {
+    let host = Arc::new(TestHost::default());
+    let mut cfg = config(2, None);
+    cfg.host = Some(host.clone());
+    let (handle, mut rx, mut peer) = online(cfg).await;
+    peer.act(
+        "roster-update",
+        json!({ "id": "ala", "name": "Ala", "groups": ["Rodzina"] }),
+    );
+    match until(&mut rx, |e| matches!(e, Event::RosterChanged { .. })).await {
+        Event::RosterChanged {
+            jid,
+            contact: Some(c),
+        } => assert_eq!(
+            (jid.as_str(), c.groups),
+            ("ala@demo", vec!["Rodzina".to_owned()])
+        ),
+        e => panic!("{e:?}"),
+    }
+    peer.act("roster-remove", json!({ "id": "ala" }));
+    assert_eq!(
+        until(&mut rx, |e| matches!(e, Event::RosterChanged { .. })).await,
+        Event::RosterChanged {
+            jid: "ala@demo".into(),
+            contact: None
+        }
+    );
+    peer.act(
+        "auth-request",
+        json!({ "from": "eve", "nick": "  Ewa\u{0} " }),
+    );
+    assert_eq!(
+        until(&mut rx, |e| matches!(e, Event::AuthorizationRequest { .. })).await,
+        Event::AuthorizationRequest {
+            from: "eve@demo".into(),
+            nick: Some("Ewa".into())
+        }
+    );
+    // Wiadomość z innego urządzenia, zaległa z czasem i z czasem spoza zakresu.
+    peer.act(
+        "message",
+        json!({ "sent": true, "to": "eve", "body": "Z telefonu" }),
+    );
     assert!(matches!(
-        until(&mut rx, |e| matches!(e, Event::AuthFailed { .. })).await,
-        Event::AuthFailed { .. }
+        until(&mut rx, |e| matches!(e, Event::MessageSent { .. })).await,
+        Event::MessageSent { ref to, ref body, .. } if to == "eve@demo" && body == "Z telefonu"
     ));
-    assert_eq!(next(&mut rx).await, Event::Closed);
+    peer.act(
+        "message",
+        json!({ "from": "eve", "body": "Zaległa", "time": 1_700_000_000 }),
+    );
+    assert!(matches!(
+        until(&mut rx, |e| matches!(e, Event::Message { .. })).await,
+        Event::Message {
+            sent: Some(1_700_000_000),
+            ..
+        }
+    ));
+    peer.act(
+        "message",
+        json!({ "from": "eve", "body": "Z przyszłości", "time": 9_999_999_999i64 }),
+    );
+    assert!(matches!(
+        until(&mut rx, |e| matches!(e, Event::Message { .. })).await,
+        Event::Message { sent: None, .. }
+    ));
+    peer.act("blocklist", json!({ "ids": ["eve", "zły@x"] }));
+    assert_eq!(
+        until(&mut rx, |e| matches!(e, Event::Blocklist(_))).await,
+        Event::Blocklist(vec!["eve@demo".into()])
+    );
+    // Awatar: obrazek sprawdzony, skrót liczony przez program; nie-obrazek – odrzucony.
+    peer.act(
+        "avatar",
+        json!({ "id": "eve", "data": B64.encode("nie obrazek") }),
+    );
+    let png = b"\x89PNG\r\n\x1a\nreszta".to_vec();
+    peer.act("avatar", json!({ "id": "eve", "data": B64.encode(&png) }));
+    assert_eq!(
+        until(&mut rx, |e| matches!(e, Event::Avatar { .. })).await,
+        Event::Avatar {
+            jid: "eve@demo".into(),
+            hash: hejka_xmpp::sha1_hex(&png),
+            data: png
+        }
+    );
+    peer.act(
+        "avatar-hint",
+        json!({ "id": "eve", "hash": "AB".repeat(20) }),
+    );
+    assert!(matches!(
+        until(&mut rx, |e| matches!(e, Event::AvatarHint { .. })).await,
+        Event::AvatarHint { hash: Some(h), .. } if h == "ab".repeat(20)
+    ));
+    // Usługi programu: powiadomienie (drugie zaraz po pierwszym – pominięte) i dane wtyczki.
+    peer.act("notify", json!({ "title": "T", "text": "Treść" }));
+    peer.act("notify", json!({ "text": "Za szybko" }));
+    peer.act("storage-set", json!({ "key": "wersja", "value": "7" }));
+    peer.act("storage-get", json!({ "key": "wersja" }));
+    assert_eq!(
+        peer.event("storage").await,
+        json!({ "key": "wersja", "value": "7" })
+    );
+    assert_eq!(
+        *host.notes.lock().unwrap(),
+        vec![("T".to_owned(), "Treść".to_owned())]
+    );
+    // HTTP: host spoza listy – odmowa bez odpowiedzi; złe pole – też.
+    peer.act(
+        "http-get",
+        json!({ "request": 1, "url": "https://example.org/a" }),
+    );
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn sockets_outside_allow_list_are_refused() {
-    // Bez serwera w koncie wtyczka pyta hub GG – a ten nie jest na (pustej) liście.
-    let (handle, mut rx) = spawn(config(None, "tajne")).unwrap();
+    // Bez serwera w koncie wtyczka łączy się z domyślnym serwerem – spoza (pustej) listy.
+    let (handle, mut rx) = spawn(config(2, None)).unwrap();
     let e = until(&mut rx, |e| matches!(e, Event::Retrying { .. })).await;
     assert!(
         matches!(&e, Event::Retrying { reason, .. } if reason.contains("spoza listy")),
@@ -182,7 +471,7 @@ async fn sockets_outside_allow_list_are_refused() {
 
 #[test]
 fn allow_list_rules() {
-    let mut c = config(Some(("localhost".into(), 1)), "x");
+    let mut c = config(1, Some(("localhost".into(), 1)));
     c.allow = vec![
         Allow {
             host: "appmsg.gadu-gadu.pl".into(),
@@ -219,54 +508,45 @@ fn allow_list_rules() {
 }
 
 #[test]
-fn ids_and_bad_modules() {
+fn ids_versions_and_bad_modules() {
     assert!(valid_id("12345") && valid_id("a.b-c_d"));
     assert!(!valid_id("") && !valid_id("a@b") && !valid_id("a/b") && !valid_id(&"1".repeat(65)));
-    let mut c = config(None, "x");
+    let mut c = config(1, None);
     c.module = Arc::new(b"\0asm\x01\0\0\0".to_vec());
     assert!(matches!(spawn(c), Err(PluginError::Load(_))));
+    for api in [0, 3] {
+        assert!(matches!(spawn(config(api, None)), Err(PluginError::Load(e)) if e.contains("API")));
+    }
 }
 
-/// Duże konto jak na prawdziwym serwerze: tysiące kontaktów z opisami i wiele drobnych
-/// pakietów jednym zapisem – wtyczka mieści się w limicie pracy i liczbie akcji na zdarzenie
-/// (6000 stanów naraz – więcej niż dawny limit 4096 akcji).
-#[tokio::test(flavor = "multi_thread")]
-async fn large_account_fits_the_fuel_limit() {
-    use hejka_gg::testserver::TestContact;
-    let contacts = (0..6000)
-        .map(|i| TestContact {
-            uin: 100_000 + i,
-            name: format!("Kontakt numer {i} – Zażółć gęślą jaźń"),
-            group: format!("Grupa {}", i % 20),
-            status: 0x02,
-            description: "Opis stanu, trochę dłuższy, żeby było co czytać ".repeat(4),
-        })
-        .collect();
-    let server = TestServer {
-        contacts,
-        burst: 5000,
-        ..TestServer::default()
-    };
-    let (port, _) = start("127.0.0.1:0", server).await.unwrap();
-    let (_handle, mut rx) = spawn(config(Some(("127.0.0.1".into(), port)), "tajne")).unwrap();
-    let mut roster = 0;
-    let mut presences = 0;
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(60);
-    while presences < 6000 {
-        let ev = tokio::time::timeout_at(deadline, rx.recv())
-            .await
-            .expect("lista i stany w 60 s")
-            .expect("kanał otwarty");
-        match ev {
-            Event::Roster(list) => roster = list.len(),
-            Event::Presence { .. } => presences += 1,
-            Event::Error(e)
-            | Event::Retrying { reason: e, .. }
-            | Event::AuthFailed { reason: e } => {
-                panic!("błąd sesji: {e}")
-            }
-            _ => {}
-        }
+#[test]
+fn http_addresses() {
+    assert_eq!(
+        https_host("https://Avatars.GG.pl:443/a?b").as_deref(),
+        Ok("avatars.gg.pl")
+    );
+    for bad in [
+        "http://a.pl/",
+        "https://user@a.pl/",
+        "https://10.0.0.1/",
+        "https://[::1]/",
+        "https://localhost/",
+        "https://a pl/",
+    ] {
+        assert!(https_host(bad).is_err(), "{bad}");
     }
-    assert_eq!(roster, 6000);
+    assert!(host_matches("*.gg.pl", "avatars.gg.pl"));
+    assert!(!host_matches("*.gg.pl", "gg.pl") && !host_matches("*.gg.pl", "evilgg.pl"));
+    assert!(host_matches("gg.pl", "gg.pl") && !host_matches("gg.pl", "a.gg.pl"));
+}
+
+#[test]
+fn sent_times() {
+    assert_eq!(sent_time(&json!({})), Ok(None));
+    assert_eq!(
+        sent_time(&json!({ "time": 1_700_000_000 })),
+        Ok(Some(1_700_000_000))
+    );
+    assert_eq!(sent_time(&json!({ "time": 5 })), Ok(None));
+    assert!(sent_time(&json!({ "time": "x" })).is_err());
 }

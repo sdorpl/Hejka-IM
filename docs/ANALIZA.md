@@ -751,14 +751,29 @@ użytkownika 2026-12-07 – wtyczki JS w Web Workerze teraz, WASM później. SDK
   (`PreSendMsg`, `AddLine`) – wymaga synchronicznego czekania rdzenia na Worker z limitem czasu i decyzji, co
   zrobić, gdy wtyczka nie zdąży; zostaje w planie. Surowe strofy (`SendXML`, `Interpret/XML`, `SendHook`) – jak
   wyżej, do zaprojektowania z listą dozwolonych zapytań w `hejka-xmpp`.
+- **API 2 wtyczek protokołowych (WASM, 2026-12-09).** Ten sam model co dla JS: wersja z opisu, moduł dostaje
+  wiadomości w swojej wersji, API 1 bez zmian. Zdarzenia z okien programu idą do sesji konta jako polecenia
+  połączenia (`hejka-xmpp::Command` – te same co dla XMPP, więc lista, menu kontaktu, prośby o dodanie
+  i blokowanie nie mają osobnego kodu dla innych sieci); polecenia i ustawienia wtyczki – `Command::Plugin`
+  (sesja przepuszcza tylko `command` i `settings`). Akcje wtyczki zamieniają się w zdarzenia połączenia
+  (`RosterChanged`, `AuthorizationRequest`, `MessageSent`, `Message` z czasem, `Avatar`, `Blocklist`).
+  Powiadomienia i dane wtyczki potrzebują programu – sesja woła je przez `PluginHost` (program sprawdza
+  uprawnienia i limity jak dla JS); `http-get` robi sama sesja klientem rdzenia (tylko `https://` do hostów
+  `plugin.http`, bez przekierowań i adresów lokalnych, do 1 MiB, 4 naraz; odpowiedź w base64, bo awatary to bajty).
+  Odpowiedzi programu (`storage`) trafiają do kolejki i do modułu po obsłudze bieżących akcji – bez wywołań
+  zagnieżdżonych w module. Czas wiadomości zaległej – tylko z zakresu od 2000 r. do „teraz + 5 min”.
+  „Niewidoczny” (wzór: stan GG) – nowy stan własny `Availability::Invisible`, dostępny tylko w menu konta sieci
+  z `protocol.invisible`; menu stanów wszystkich kont go nie ma, a konto Jabber odrzuca go komunikatem (bez list
+  prywatności XMPP nie ma stanu niewidocznego – wysłanie zwykłej obecności zdradziłoby użytkownika).
 
 ## Sieć GG – dodatek z wtyczką WASM (wzór: wtyczka sieci GG z AQQ 3.0, `GGNet.dll`)
 
 AQQ 3.0 obsługiwało GG wbudowaną wtyczką `GGNet.dll` (`System/Shared/Plugins64/`): protokół GG 11, program
 przedstawiał się jako „Gadu-Gadu Client build 11.0.26.8983”, konto GG zakładało się w ustawieniach wtyczki,
 a kontakty GG trafiały na wspólną listę obok kontaktów Jabber. Hejka odwzorowuje to dodatkiem „Sieć GG” (paczka
-`.hjk` z `tools/build-gg.sh`): protokół w `crates/hejka-gg`, skompilowany do `gg.wasm` i uruchamiany przez
-wykonawcę WASM w rdzeniu (`crates/hejka-wasm`, `wasmi`; decyzja w PLAN, „Otwarte decyzje”).
+`.hjk`): protokół w osobnym repozytorium `Hejka-GG` (od 2026-12-09; wcześniej `crates/hejka-gg`), skompilowany
+do `gg.wasm` i uruchamiany przez wykonawcę WASM w rdzeniu (`crates/hejka-wasm`, `wasmi`; decyzja w PLAN,
+„Otwarte decyzje”). Repozytorium programu buduje paczkę do testu okna przez `tools/build-gg.sh`.
 
 - **Podział pracy.** Wtyczka nie ma dostępu do sieci ani plików: robi tylko protokół (`Client::handle` – zdarzenie
   wejściowe → lista akcji, bez wejścia-wyjścia). Gniazda, TLS, proxy i weryfikację certyfikatów robi rdzeń

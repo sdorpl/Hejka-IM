@@ -1650,14 +1650,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "hejka-gg"
+name = "hejka-net-demo"
 version = "0.5.1"
 dependencies = [
  "base64 0.22.1",
- "flate2",
- "serde",
  "serde_json",
- "tokio",
 ]
 
 [[package]]
@@ -1677,7 +1674,6 @@ version = "0.5.1"
 dependencies = [
  "base64 0.22.1",
  "hejka-core",
- "hejka-gg",
  "hejka-xmpp",
  "serde_json",
  "tokio",
@@ -1697,6 +1693,7 @@ dependencies = [
  "rustls-native-certs",
  "sasl",
  "serde",
+ "serde_json",
  "tokio",
  "tokio-rustls",
  "tokio-xmpp",

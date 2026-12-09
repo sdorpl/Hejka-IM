@@ -190,6 +190,10 @@ pub struct ProtocolStart {
     pub version: String,
     pub module: Vec<u8>,
     pub settings: serde_json::Map<String, Value>,
+    /// Wersja API modułu (1 albo 2).
+    pub api: u32,
+    /// Hosty `http-get` (puste bez zatwierdzonego uprawnienia `http`).
+    pub http: Vec<String>,
 }
 
 /// Wtyczki w programie.
@@ -502,12 +506,19 @@ impl Plugins {
         let (m, p, module) = self.lib.plugin_module(id).map_err(|e| e.to_string())?;
         let settings = Self::values(&p, &r);
         let protocol = p.protocol.ok_or("To nie jest wtyczka protokołowa")?;
+        let http = if r.granted.contains(&Permission::Http) {
+            p.http
+        } else {
+            Vec::new()
+        };
         Ok(ProtocolStart {
             protocol,
             granted: r.granted,
             version: m.version,
             module,
             settings,
+            api: p.api,
+            http,
         })
     }
 
@@ -932,6 +943,73 @@ pub fn parse_action(granted: &[Permission], request: &Value) -> Result<Action, S
         ));
     }
     Ok(action)
+}
+
+/// Usługi programu dla wtyczki protokołowej API 2 (`hejka-wasm` [`PluginHost`]): powiadomienie
+/// i dane wtyczki – z tymi samymi uprawnieniami i limitami co dla wtyczek JS.
+///
+/// [`PluginHost`]: hejka_wasm::PluginHost
+pub struct ProtocolHost {
+    pub app: AppHandle,
+    pub id: String,
+    pub granted: Vec<Permission>,
+}
+
+impl ProtocolHost {
+    fn need(&self, p: Permission) -> Result<(), String> {
+        if self.granted.contains(&p) {
+            Ok(())
+        } else {
+            Err(format!("brak uprawnienia „{}”", p.id()))
+        }
+    }
+}
+
+impl hejka_wasm::PluginHost for ProtocolHost {
+    fn notify(&self, title: &str, text: &str) -> Result<(), String> {
+        self.need(Permission::Notify)?;
+        let plugins = self.app.state::<Plugins>();
+        let name = plugins
+            .lib
+            .plugin(&self.id)
+            .map(|(m, _, _)| m.name)
+            .unwrap_or_else(|_| self.id.clone());
+        let text = if title.trim().is_empty() {
+            text.to_owned()
+        } else {
+            format!("{title}\n{text}")
+        };
+        crate::services::popup(&self.app, &format!("Wtyczka „{name}”"), &text, None);
+        Ok(())
+    }
+
+    fn storage_get(&self, key: &str) -> Result<Option<String>, String> {
+        self.need(Permission::Storage)?;
+        if !valid_key(key) {
+            return Err("zły klucz".into());
+        }
+        Ok(self
+            .app
+            .state::<Plugins>()
+            .record(&self.id)
+            .and_then(|r| r.data.get(key).cloned()))
+    }
+
+    fn storage_set(&self, key: &str, value: Option<String>) -> Result<(), String> {
+        self.need(Permission::Storage)?;
+        if !valid_key(key) {
+            return Err("zły klucz".into());
+        }
+        if value.as_ref().is_some_and(|v| v.len() > MAX_VALUE) {
+            return Err(format!(
+                "wartość jest za długa (najwięcej {} KiB)",
+                MAX_VALUE / 1024
+            ));
+        }
+        self.app.state::<Plugins>().edit(&self.id, |r| {
+            storage_set(&mut r.data, key.to_owned(), value)
+        })?
+    }
 }
 
 /// Zapis klucza w danych wtyczki z limitami.
@@ -1756,6 +1834,34 @@ pub fn plugin_command(
     } else {
         None
     };
+    // Wtyczka protokołowa (API 2): polecenie idzie do sesji jej kont w rdzeniu.
+    if let Some(proto) = &p.protocol {
+        let data = match (&jid, account) {
+            (Some(j), Some(a)) => {
+                let local = j
+                    .strip_suffix(&format!("@{}", proto.domain))
+                    .ok_or_else(|| {
+                        format!("To polecenie dotyczy kontaktów sieci {}", proto.name)
+                    })?;
+                json!({ "command": command, "contact": local, "account": a })
+            }
+            _ => json!({ "command": command }),
+        };
+        let target = account.map(AccountId);
+        if crate::net::protocol_send(
+            &app,
+            &id,
+            target,
+            &hejka_xmpp::Command::Plugin {
+                name: "command".into(),
+                data,
+            },
+        ) == 0
+        {
+            return Err(format!("Konto sieci {} nie jest połączone", proto.name));
+        }
+        return Ok(());
+    }
     let _ = app.emit_to(
         "main",
         "plugin-event",
@@ -1972,15 +2078,30 @@ pub fn plugin_settings_set(
         r.clone()
     })?;
     if r.enabled && !plugins.safe_mode() {
-        let _ = app.emit_to(
-            "main",
-            "plugin-event",
-            EventPayload {
-                plugins: vec![id],
-                name: "settings",
-                data: Value::Object(Plugins::values(&p, &r)),
-            },
-        );
+        let data = Value::Object(Plugins::values(&p, &r));
+        if p.protocol.is_some() {
+            if p.api >= 2 {
+                crate::net::protocol_send(
+                    &app,
+                    &id,
+                    None,
+                    &hejka_xmpp::Command::Plugin {
+                        name: "settings".into(),
+                        data,
+                    },
+                );
+            }
+        } else {
+            let _ = app.emit_to(
+                "main",
+                "plugin-event",
+                EventPayload {
+                    plugins: vec![id],
+                    name: "settings",
+                    data,
+                },
+            );
+        }
     }
     let _ = app.emit("plugins-state", ());
     Ok(())

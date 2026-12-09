@@ -33,6 +33,7 @@ use tokio::sync::mpsc;
 pub use hejka_core::roster_cache::RosterCache;
 pub use register::{Registered, Registration, RegistrationFailure, RegistrationForm};
 pub use session::extras::{MAX_REACTIONS, clean_reaction, clean_reactions};
+pub use session::files::sha1_hex;
 pub use session::profile::{MAX_NICK, MAX_TUNE_FIELD};
 pub use transport::{CertInfo, Proxy, ProxyKind, is_fingerprint};
 
@@ -309,6 +310,12 @@ pub enum Command {
     },
     /// Wiadomość z odnośnikiem do pliku (treść = adres i `jabber:x:oob`, XEP-0066); `room` – do pokoju.
     SendAttachment { to: String, url: String, room: bool },
+    /// Zdarzenie dla wtyczki protokołowej konta (API 2: polecenie wtyczki, nowe ustawienia) –
+    /// nazwa i dane jak w protokole wtyczek; połączenie XMPP je pomija.
+    Plugin {
+        name: String,
+        data: serde_json::Value,
+    },
     /// Zakończenie połączenia.
     Disconnect,
 }

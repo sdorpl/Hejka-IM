@@ -229,7 +229,10 @@ function accountMenu(a, x, y) {
 function netMenu(a, x, y) {
   const p = Hejka.protocolOf(a.jid);
   const online = a.conn.state === "online" || a.conn.state === "connecting" || a.conn.state === "retrying";
-  const states = STATES.map((s) => s && {
+  // Sieć ze stanem „Niewidoczny” (wzór: menu stanów GG) – przed „Rozłączony”.
+  const list = p && p.invisible
+    ? [...STATES.slice(0, -1), ["invisible", "Niewidoczny"], ...STATES.slice(-1)] : STATES;
+  const states = list.map((s) => s && {
     label: s[1],
     checked: s[0] === "unavailable" ? !online : a.conn.state === "online" && a.own === s[0],
     action: () => setAccountPresence(a, s[0], a.status),

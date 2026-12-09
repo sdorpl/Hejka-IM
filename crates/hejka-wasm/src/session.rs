@@ -7,8 +7,14 @@
 //! (`network` w `addon.json`) albo do serwera wpisanego przez użytkownika w koncie; bez
 //! szyfrowania – tylko tam, gdzie opis na to pozwala, albo do serwera na tym komputerze.
 //! Identyfikatory kontaktów, nazwy, opisy i treści są sprawdzane i przycinane.
+//!
+//! Wersje protokołu: moduł dostaje wiadomości w wersji ze swojego opisu (`plugin.api`).
+//! API 1 – połączenie, cała lista, stany, wiadomości i pisanie. API 2 dodaje zdarzenia zmian
+//! listy z okien programu, prośby o dodanie, blokowanie, „Niewidoczny”, polecenia i ustawienia
+//! oraz akcje zmian jednego kontaktu, wiadomości z innych urządzeń i zaległe, awatary,
+//! powiadomienia, dane wtyczki ([`PluginHost`]) i pobieranie przez HTTPS (`http-get`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -25,16 +31,40 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 
-use crate::sandbox::{API, Instance, Limits, PluginError};
+use crate::sandbox::{API, Instance, Limits, MIN_API, PluginError};
 
 /// Najwięcej gniazd jednej sesji naraz.
 pub const MAX_SOCKETS: usize = 4;
 /// Najwięcej zegarów jednej sesji.
 pub const MAX_TIMERS: usize = 16;
+/// Najwięcej pobrań HTTP jednej sesji naraz (API 2).
+pub const MAX_HTTP: usize = 4;
+/// Domyślny i największy rozmiar odpowiedzi `http-get` (bajty).
+pub const HTTP_DEFAULT: usize = 256 * 1024;
+pub const HTTP_MAX: usize = 1024 * 1024;
 /// Kawałek danych z gniazda przekazywany wtyczce.
 const READ_CHUNK: usize = 64 * 1024;
 /// Najdłuższy tekst komunikatu wtyczki (błąd, powód rozłączenia).
 const MAX_REASON: usize = 300;
+/// Najdłuższy tytuł i treść powiadomienia wtyczki (znaki).
+const MAX_NOTIFY_TITLE: usize = 120;
+const MAX_NOTIFY_TEXT: usize = 400;
+/// Najkrótsza przerwa między powiadomieniami wtyczki.
+const NOTIFY_GAP: Duration = Duration::from_secs(1);
+/// Najdłuższy klucz danych wtyczki (sprawdza go też program).
+const MAX_STORAGE_KEY: usize = 64;
+/// Czas wiadomości zaległej: nie starszy niż 2000-01-01 i nie z przyszłości (z zapasem 5 min).
+const MIN_TIME: i64 = 946_684_800;
+const FUTURE_SLACK: i64 = 300;
+
+/// Usługi programu dla wtyczki protokołowej API 2, których nie da się zrobić w samej sesji:
+/// powiadomienie w oknie programu i trwałe dane wtyczki. Program sprawdza uprawnienia
+/// (`notify`, `storage`) i limity; `Err` – tekst do dziennika.
+pub trait PluginHost: Send + Sync {
+    fn notify(&self, title: &str, text: &str) -> Result<(), String>;
+    fn storage_get(&self, key: &str) -> Result<Option<String>, String>;
+    fn storage_set(&self, key: &str, value: Option<String>) -> Result<(), String>;
+}
 
 /// Dozwolony cel połączenia: host (dokładnie albo `*.domena` – poddomeny) i port.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -79,6 +109,13 @@ pub struct Config {
     /// Wartości pól ustawień wtyczki.
     pub settings: Value,
     pub limits: Limits,
+    /// Wersja API modułu z opisu wtyczki (1 albo 2).
+    pub api: u64,
+    /// Hosty dla `http-get` (`plugin.http`: nazwa dokładna albo `*.domena`); puste – bez HTTP
+    /// (także gdy uprawnienie `http` odebrano).
+    pub http: Vec<String>,
+    /// Usługi programu (API 2); `None` – powiadomienia i dane wtyczki niedostępne.
+    pub host: Option<Arc<dyn PluginHost>>,
 }
 
 impl std::fmt::Debug for Config {
@@ -87,6 +124,7 @@ impl std::fmt::Debug for Config {
             .field("plugin", &self.plugin)
             .field("login", &self.login)
             .field("server", &self.server)
+            .field("api", &self.api)
             .finish_non_exhaustive()
     }
 }
@@ -136,6 +174,8 @@ enum SocketEvent {
     Data(u32, Vec<u8>),
     Closed(u32, Option<String>),
     Untrusted(u32, Box<hejka_xmpp::CertInfo>),
+    /// Wynik `http-get`: identyfikator prośby i treść z rodzajem albo błąd.
+    Http(u32, Result<(Vec<u8>, Option<String>), String>),
 }
 
 struct Socket {
@@ -150,6 +190,11 @@ struct Session {
     sockets: HashMap<u32, Socket>,
     sock_tx: mpsc::Sender<SocketEvent>,
     timers: HashMap<u32, Instant>,
+    /// Pobrania HTTP w toku (identyfikatory próśb).
+    http: Vec<u32>,
+    /// Odpowiedzi programu na akcje (dane wtyczki) – oddawane po obsłudze bieżących akcji.
+    queue: VecDeque<Value>,
+    last_notify: Option<Instant>,
     closed: bool,
 }
 
@@ -158,15 +203,17 @@ pub type Events = mpsc::UnboundedReceiver<Event>;
 
 /// Uruchamia sesję na bieżącym środowisku tokio. Błąd – moduł się nie wczytał.
 pub fn spawn(cfg: Config) -> Result<(Handle, Events), PluginError> {
+    if !(MIN_API..=API).contains(&cfg.api) {
+        return Err(PluginError::Load(format!(
+            "wtyczka wymaga API w wersji {}, program zna wersje {MIN_API}–{API}",
+            cfg.api
+        )));
+    }
     let instance = Instance::new(&cfg.module, cfg.limits)?;
     let (handle, cmd_rx) = Handle::channel();
     let (ev_tx, ev_rx) = mpsc::unbounded_channel();
     tokio::spawn(run(cfg, instance, cmd_rx, ev_tx));
     Ok((handle, ev_rx))
-}
-
-fn event(name: &str, data: Value) -> Value {
-    json!({ "api": API, "type": "event", "name": name, "data": data })
 }
 
 async fn run(
@@ -183,15 +230,19 @@ async fn run(
         sockets: HashMap::new(),
         sock_tx,
         timers: HashMap::new(),
+        http: Vec::new(),
+        queue: VecDeque::new(),
+        last_notify: None,
         closed: false,
     };
     let start = json!({
-        "api": API, "type": "start",
+        "api": s.cfg.api, "type": "start",
         "plugin": { "id": s.cfg.plugin, "name": s.cfg.name, "version": s.cfg.version },
         "settings": s.cfg.settings,
+        "host": { "api": API },
     });
     s.deliver(start);
-    let connect = event(
+    let connect = s.event(
         "connect",
         json!({
             "login": s.cfg.login,
@@ -224,7 +275,8 @@ async fn run(
             () = sleep => {
                 if let Some((id, _)) = next_timer {
                     s.timers.remove(&id);
-                    s.deliver(event("timer", json!({ "timer": id })));
+                    let ev = s.event("timer", json!({ "timer": id }));
+                    s.deliver(ev);
                 }
             }
         }
@@ -237,6 +289,15 @@ async fn run(
 impl Session {
     fn emit(&self, ev: Event) {
         let _ = self.events.send(ev);
+    }
+
+    /// Wiadomość programu w wersji API modułu.
+    fn event(&self, name: &str, data: Value) -> Value {
+        json!({ "api": self.cfg.api, "type": "event", "name": name, "data": data })
+    }
+
+    fn v2(&self) -> bool {
+        self.cfg.api >= 2
     }
 
     fn jid(&self, id: &str) -> String {
@@ -258,39 +319,73 @@ impl Session {
     }
 
     fn deliver(&mut self, msg: Value) {
-        if self.closed {
-            return;
-        }
-        match self.instance.deliver(&msg) {
-            Ok(actions) => {
-                for a in actions {
-                    self.action(a);
-                    if self.closed {
-                        return;
+        self.queue.push_back(msg);
+        while let Some(msg) = self.queue.pop_front() {
+            if self.closed {
+                self.queue.clear();
+                return;
+            }
+            match self.instance.deliver(&msg) {
+                Ok(actions) => {
+                    for a in actions {
+                        self.action(a);
+                        if self.closed {
+                            self.queue.clear();
+                            return;
+                        }
                     }
                 }
-            }
-            Err(e) => {
-                self.emit(Event::Error(format!("Wtyczka „{}”: {e}", self.cfg.name)));
-                self.finish();
+                Err(e) => {
+                    self.emit(Event::Error(format!("Wtyczka „{}”: {e}", self.cfg.name)));
+                    self.queue.clear();
+                    return self.finish();
+                }
             }
         }
     }
 
+    /// Funkcja sieci, której wtyczka API 1 nie ma.
+    fn unsupported(&self) {
+        self.emit(Event::Error(format!(
+            "Konto sieci {}: ta funkcja nie jest jeszcze dostępna",
+            self.cfg.name
+        )));
+    }
+
+    /// Adres kontaktu z polecenia → identyfikator dla wtyczki (z komunikatem przy złym adresie).
+    fn target(&self, jid: &str) -> Option<String> {
+        let id = self.local(jid).map(str::to_owned);
+        if id.is_none() {
+            self.emit(Event::Error(format!(
+                "Nieprawidłowy adres: {}",
+                contact::clean_text(jid, 80)
+            )));
+        }
+        id
+    }
+
     fn command(&mut self, cmd: Command) {
+        let v2 = self.v2();
         let msg = match cmd {
+            Command::SetPresence {
+                availability: Availability::Invisible,
+                ..
+            } if !v2 => {
+                return self.emit(Event::Error(format!(
+                    "Sieć {} nie ma stanu „Niewidoczny”",
+                    self.cfg.name
+                )));
+            }
             Command::SetPresence {
                 availability,
                 status,
-            } => event(
+            } => self.event(
                 "set-status",
                 json!({ "status": availability, "description": status }),
             ),
             Command::SendMessage { to, body, .. } => {
-                let Some(id) = self.local(&to) else {
-                    return self.emit(Event::Error(format!("Nieprawidłowy adres: {to}")));
-                };
-                event("send-message", json!({ "to": id, "body": body }))
+                let Some(id) = self.target(&to) else { return };
+                self.event("send-message", json!({ "to": id, "body": body }))
             }
             Command::SendChatState { to, state } => {
                 let Some(id) = self.local(&to) else { return };
@@ -299,22 +394,71 @@ impl Session {
                 } else {
                     "paused"
                 };
-                event("chat-state", json!({ "to": id, "state": state }))
+                self.event("chat-state", json!({ "to": id, "state": state }))
             }
             Command::Disconnect => {
-                self.deliver(event("disconnect", json!({})));
+                let ev = self.event("disconnect", json!({}));
+                self.deliver(ev);
                 // Wtyczka powinna odpowiedzieć „closed”; jeśli nie – kończymy sami.
                 return self.finish();
+            }
+            Command::AddContact { jid, name, groups } if v2 => {
+                let Some(id) = self.target(&jid) else { return };
+                self.event(
+                    "contact-add",
+                    json!({ "id": id, "name": name, "groups": groups }),
+                )
+            }
+            Command::UpdateContact { jid, name, groups } if v2 => {
+                let Some(id) = self.target(&jid) else { return };
+                self.event(
+                    "contact-update",
+                    json!({ "id": id, "name": name, "groups": groups }),
+                )
+            }
+            Command::RemoveContact { jid } if v2 => {
+                let Some(id) = self.target(&jid) else { return };
+                self.event("contact-remove", json!({ "id": id }))
+            }
+            Command::SetBlocked { jids, block } if v2 => {
+                for jid in jids {
+                    if let Some(id) = self.target(&jid) {
+                        let ev = self.event("contact-block", json!({ "id": id, "block": block }));
+                        self.deliver(ev);
+                    }
+                }
+                return;
+            }
+            Command::Authorize { jid, grant } if v2 => {
+                let Some(id) = self.target(&jid) else { return };
+                self.event("auth-reply", json!({ "id": id, "grant": grant }))
+            }
+            Command::RequestAuthorization { jid } if v2 => {
+                let Some(id) = self.target(&jid) else { return };
+                self.event("auth-request", json!({ "id": id }))
+            }
+            Command::RequestBlocklist if v2 => self.event("blocklist-get", json!({})),
+            Command::FetchAvatar { jid, hash, .. } if v2 => {
+                let Some(id) = self.local(&jid).map(str::to_owned) else {
+                    return;
+                };
+                self.event("avatar-get", json!({ "id": id, "hash": hash }))
+            }
+            // Polecenie wtyczki i nowe wartości ustawień – tylko te dwa zdarzenia z programu.
+            Command::Plugin { name, data }
+                if v2 && matches!(name.as_str(), "command" | "settings") =>
+            {
+                self.event(&name, data)
             }
             Command::AddContact { .. }
             | Command::UpdateContact { .. }
             | Command::RemoveContact { .. }
             | Command::RequestAuthorization { .. }
             | Command::Authorize { .. }
-            | Command::JoinRoom { .. }
+            | Command::SetBlocked { .. } => return self.unsupported(),
+            Command::JoinRoom { .. }
             | Command::PublishVCard(_)
             | Command::ChangePassword { .. }
-            | Command::SetBlocked { .. }
             | Command::PublishAvatar(_)
             | Command::RequestUploadSlot { .. }
             | Command::SendAttachment { .. } => {
@@ -324,10 +468,7 @@ impl Session {
                         reason: "Ta sieć nie obsługuje wysyłania plików".into(),
                     });
                 }
-                return self.emit(Event::Error(format!(
-                    "Konto sieci {}: ta funkcja nie jest jeszcze dostępna",
-                    self.cfg.name
-                )));
+                return self.unsupported();
             }
             // Zapytania i funkcje XMPP, o które program prosi sam (konsola, wizytówki, usługi) –
             // w tej sieci ich nie ma.
@@ -338,21 +479,35 @@ impl Session {
 
     fn socket_event(&mut self, ev: SocketEvent) {
         let msg = match ev {
-            SocketEvent::Open(id) => event("socket-open", json!({ "socket": id })),
-            SocketEvent::Data(id, data) => event(
+            SocketEvent::Open(id) => self.event("socket-open", json!({ "socket": id })),
+            SocketEvent::Data(id, data) => self.event(
                 "socket-data",
                 json!({ "socket": id, "data": B64.encode(data) }),
             ),
             SocketEvent::Closed(id, err) => {
                 self.sockets.remove(&id);
-                event("socket-closed", json!({ "socket": id, "error": err }))
+                self.event("socket-closed", json!({ "socket": id, "error": err }))
+            }
+            SocketEvent::Http(id, result) => {
+                self.http.retain(|r| *r != id);
+                match result {
+                    Ok((data, kind)) => self.event(
+                        "http-response",
+                        json!({ "request": id, "ok": true, "type": kind, "data": B64.encode(data) }),
+                    ),
+                    Err(e) => self.event(
+                        "http-response",
+                        json!({ "request": id, "ok": false, "error": contact::clean_text(&e, MAX_REASON) }),
+                    ),
+                }
             }
             SocketEvent::Untrusted(id, info) => {
                 // Jak przy koncie XMPP: okno certyfikatu, połączenie kończy się bez ponawiania;
                 // po zaufaniu użytkownik łączy się ponownie.
                 self.sockets.remove(&id);
                 self.emit(Event::CertificateUntrusted(info));
-                self.deliver(event("disconnect", json!({})));
+                let ev = self.event("disconnect", json!({}));
+                self.deliver(ev);
                 return self.finish();
             }
         };
@@ -433,7 +588,11 @@ impl Session {
     }
 
     fn action(&mut self, a: Value) {
-        if a.get("api").and_then(Value::as_u64) != Some(API)
+        // Moduł API 2 może jeszcze wysyłać akcje w wersji 1 (te same nazwy i pola).
+        if !a
+            .get("api")
+            .and_then(Value::as_u64)
+            .is_some_and(|v| (MIN_API..=self.cfg.api).contains(&v))
             || a.get("type").and_then(Value::as_str) != Some("action")
         {
             return;
@@ -504,26 +663,13 @@ impl Session {
                     .ok_or("brak „contacts”")?;
                 let mut contacts: Vec<Contact> = Vec::new();
                 for c in list.iter().take(MAX_CONTACTS) {
-                    let Some(id) = c.get("id").and_then(Value::as_str).filter(|i| valid_id(i))
-                    else {
+                    let Some(c) = self.contact_of(c) else {
                         continue;
                     };
-                    let jid = self.jid(id);
-                    if contacts.iter().any(|x| x.jid == jid) {
+                    if contacts.iter().any(|x| x.jid == c.jid) {
                         continue;
                     }
-                    let groups = c
-                        .get("groups")
-                        .and_then(Value::as_array)
-                        .map(|g| {
-                            g.iter()
-                                .filter_map(Value::as_str)
-                                .map(str::to_owned)
-                                .collect::<Vec<_>>()
-                        })
-                        .unwrap_or_default();
-                    let name = c.get("name").and_then(Value::as_str);
-                    contacts.push(Contact::new(jid, name, groups, Subscription::Both, false));
+                    contacts.push(c);
                 }
                 self.emit(Event::Roster(contacts));
             }
@@ -543,7 +689,6 @@ impl Session {
                 });
             }
             "message" => {
-                let id = str_id(args, "from")?;
                 let body = args
                     .get("body")
                     .and_then(Value::as_str)
@@ -552,12 +697,25 @@ impl Session {
                 if body.trim().is_empty() {
                     return Ok(());
                 }
+                // API 2: wiadomość wysłana z innego programu na tym samym koncie.
+                if self.v2() && args.get("sent").and_then(Value::as_bool) == Some(true) {
+                    let id = str_id(args, "to")?;
+                    self.emit(Event::MessageSent {
+                        to: self.jid(id),
+                        body,
+                        ids: Default::default(),
+                        extra: Default::default(),
+                    });
+                    return Ok(());
+                }
+                let id = str_id(args, "from")?;
+                let sent = if self.v2() { sent_time(args)? } else { None };
                 self.emit(Event::Message {
                     from: self.jid(id),
                     resource: self.cfg.plugin.clone(),
                     body,
                     truncated,
-                    sent: None,
+                    sent,
                     ids: Default::default(),
                     extra: Default::default(),
                 });
@@ -582,8 +740,214 @@ impl Session {
                 }
             }
             "log" => eprintln!("wtyczka {}: {}", self.cfg.plugin, reason(args, "text")),
+            other if self.v2() => return self.action_v2(other, args),
             other => return Err(format!("nieznana akcja „{other}”")),
         }
+        Ok(())
+    }
+
+    /// Kontakt z akcji wtyczki (`id`, `name`, `groups`); zły identyfikator – `None`.
+    fn contact_of(&self, c: &Value) -> Option<Contact> {
+        let id = c
+            .get("id")
+            .and_then(Value::as_str)
+            .filter(|i| valid_id(i))?;
+        let groups = c
+            .get("groups")
+            .and_then(Value::as_array)
+            .map(|g| {
+                g.iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_owned)
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        let name = c.get("name").and_then(Value::as_str);
+        Some(Contact::new(
+            self.jid(id),
+            name,
+            groups,
+            Subscription::Both,
+            false,
+        ))
+    }
+
+    /// Akcje API 2.
+    fn action_v2(&mut self, name: &str, args: &Value) -> Result<(), String> {
+        match name {
+            "roster-update" => {
+                let c = self.contact_of(args).ok_or("zły „id”")?;
+                self.emit(Event::RosterChanged {
+                    jid: c.jid.clone(),
+                    contact: Some(c),
+                });
+            }
+            "roster-remove" => {
+                let id = str_id(args, "id")?;
+                self.emit(Event::RosterChanged {
+                    jid: self.jid(id),
+                    contact: None,
+                });
+            }
+            "auth-request" => {
+                let id = str_id(args, "from")?;
+                let nick = args
+                    .get("nick")
+                    .and_then(Value::as_str)
+                    .map(|n| contact::clean_text(n, contact::MAX_NAME))
+                    .filter(|n| !n.is_empty());
+                self.emit(Event::AuthorizationRequest {
+                    from: self.jid(id),
+                    nick,
+                });
+            }
+            "auth-revoked" => {
+                let id = str_id(args, "from")?;
+                self.emit(Event::AuthorizationRevoked { from: self.jid(id) });
+            }
+            "blocklist" => {
+                let ids = args
+                    .get("ids")
+                    .and_then(Value::as_array)
+                    .ok_or("brak „ids”")?;
+                let jids: Vec<String> = ids
+                    .iter()
+                    .take(MAX_CONTACTS)
+                    .filter_map(Value::as_str)
+                    .filter(|i| valid_id(i))
+                    .map(|i| self.jid(i))
+                    .collect();
+                self.emit(Event::Blocklist(jids));
+            }
+            "avatar-hint" => {
+                let id = str_id(args, "id")?;
+                let hash = match args.get("hash") {
+                    None | Some(Value::Null) => None,
+                    Some(Value::String(h)) if is_sha1(h) => Some(h.to_ascii_lowercase()),
+                    Some(_) => return Err("zły „hash” (SHA-1, 40 znaków szesnastkowych)".into()),
+                };
+                self.emit(Event::AvatarHint {
+                    jid: self.jid(id),
+                    hash,
+                    pep: false,
+                });
+            }
+            "avatar" => {
+                let id = str_id(args, "id")?;
+                let jid = self.jid(id);
+                match args.get("data") {
+                    None | Some(Value::Null) => self.emit(Event::AvatarHint {
+                        jid,
+                        hash: None,
+                        pep: false,
+                    }),
+                    Some(Value::String(d)) => {
+                        if d.len() > hejka_core::media::MAX_AVATAR * 4 / 3 + 4 {
+                            return Err("awatar jest za duży".into());
+                        }
+                        let data = B64.decode(d).map_err(|_| "zły „data” (base64)")?;
+                        if hejka_core::media::check_avatar(&data).is_none() {
+                            return Err(
+                                "awatar nie jest obrazkiem PNG, JPEG, GIF ani WebP w limicie"
+                                    .into(),
+                            );
+                        }
+                        self.emit(Event::Avatar {
+                            jid,
+                            hash: hejka_xmpp::sha1_hex(&data),
+                            data,
+                        });
+                    }
+                    Some(_) => return Err("zły „data”".into()),
+                }
+            }
+            "notify" => {
+                let host = self.cfg.host.clone().ok_or("powiadomienia niedostępne")?;
+                let now = Instant::now();
+                if self.last_notify.is_some_and(|t| now < t + NOTIFY_GAP) {
+                    return Err("zbyt częste powiadomienia".into());
+                }
+                let title = args
+                    .get("title")
+                    .and_then(Value::as_str)
+                    .map(|t| contact::clean_text(t, MAX_NOTIFY_TITLE))
+                    .unwrap_or_default();
+                let text = args
+                    .get("text")
+                    .and_then(Value::as_str)
+                    .map(|t| contact::clean_text(t, MAX_NOTIFY_TEXT))
+                    .filter(|t| !t.is_empty())
+                    .ok_or("brak „text”")?;
+                self.last_notify = Some(now);
+                host.notify(&title, &text)?;
+            }
+            "storage-get" | "storage-set" => {
+                let host = self.cfg.host.clone().ok_or("dane wtyczki niedostępne")?;
+                let key = args
+                    .get("key")
+                    .and_then(Value::as_str)
+                    .filter(|k| !k.is_empty() && k.len() <= MAX_STORAGE_KEY)
+                    .ok_or("zły „key”")?;
+                if name == "storage-set" {
+                    let value = match args.get("value") {
+                        None | Some(Value::Null) => None,
+                        Some(Value::String(v)) => Some(v.clone()),
+                        Some(_) => return Err("wartość musi być tekstem albo null".into()),
+                    };
+                    host.storage_set(key, value)?;
+                } else {
+                    let value = host.storage_get(key)?;
+                    let ev = self.event("storage", json!({ "key": key, "value": value }));
+                    self.queue.push_back(ev);
+                }
+            }
+            "http-get" => self.http_get(args)?,
+            other => return Err(format!("nieznana akcja „{other}”")),
+        }
+        Ok(())
+    }
+
+    /// `http-get`: tylko `https://` do hostów z `plugin.http`, bez przekierowań i adresów
+    /// lokalnych; odpowiedź przychodzi później jako `http-response` z tym samym `request`.
+    fn http_get(&mut self, args: &Value) -> Result<(), String> {
+        let id = u32_arg(args, "request").ok_or("brak „request”")?;
+        let url = args
+            .get("url")
+            .and_then(Value::as_str)
+            .filter(|u| u.len() <= hejka_xmpp::http::MAX_URL)
+            .ok_or("zły „url”")?;
+        let max = match args.get("max") {
+            None | Some(Value::Null) => HTTP_DEFAULT,
+            Some(v) => v
+                .as_u64()
+                .filter(|n| (1..=HTTP_MAX as u64).contains(n))
+                .ok_or_else(|| format!("„max”: od 1 do {HTTP_MAX} bajtów"))?
+                as usize,
+        };
+        let host = https_host(url)?;
+        if !self.cfg.http.iter().any(|p| host_matches(p, &host)) {
+            return Err(format!("serwer „{host}” nie jest na liście „http” wtyczki"));
+        }
+        if self.http.contains(&id) {
+            return Err(format!("prośba {id} już trwa"));
+        }
+        if self.http.len() >= MAX_HTTP {
+            return Err(format!("najwięcej {MAX_HTTP} pobrań naraz"));
+        }
+        self.http.push(id);
+        let tx = self.sock_tx.clone();
+        let url = url.to_owned();
+        let opts = hejka_xmpp::http::Options {
+            proxy: self.cfg.network.proxy.clone(),
+            allow_local: false,
+            no_redirects: true,
+        };
+        tokio::spawn(async move {
+            let r = hejka_xmpp::http::fetch(&url, max, &opts)
+                .await
+                .map(|(data, f)| (data, f.content_type));
+            let _ = tx.send(SocketEvent::Http(id, r)).await;
+        });
         Ok(())
     }
 
@@ -632,6 +996,60 @@ fn availability(d: &Value) -> Result<Availability, String> {
         .cloned()
         .and_then(|s| serde_json::from_value(s).ok())
         .ok_or_else(|| "zły „status”".into())
+}
+
+/// Czas wysłania wiadomości zaległej (`time`, sekundy od 1970 UTC); `None` – bez czasu.
+fn sent_time(d: &Value) -> Result<Option<i64>, String> {
+    match d.get("time") {
+        None | Some(Value::Null) => Ok(None),
+        Some(v) => {
+            let t = v.as_i64().ok_or("zły „time”")?;
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_secs() as i64);
+            // Czas spoza rozsądnego zakresu – wiadomość bez czasu (jak bieżąca).
+            Ok((MIN_TIME..=now + FUTURE_SLACK).contains(&t).then_some(t))
+        }
+    }
+}
+
+fn is_sha1(h: &str) -> bool {
+    h.len() == 40 && h.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// Host z adresu `https://host[:port]/…` (małymi literami); inny schemat, dane logowania
+/// w adresie albo zły host – błąd.
+fn https_host(url: &str) -> Result<String, String> {
+    let rest = url
+        .strip_prefix("https://")
+        .ok_or("tylko adresy https://")?;
+    let auth = rest.split(['/', '?', '#']).next().unwrap_or("");
+    if auth.contains('@') || auth.contains('[') {
+        return Err("zły host w adresie".into());
+    }
+    let host = auth.split(':').next().unwrap_or("").to_ascii_lowercase();
+    let ok = !host.is_empty()
+        && host.len() <= 253
+        && host.contains('.')
+        && host.parse::<std::net::IpAddr>().is_err()
+        && host
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-'));
+    if ok {
+        Ok(host)
+    } else {
+        Err("zły host w adresie".into())
+    }
+}
+
+/// Host pasuje do wzoru `plugin.http`: nazwa dokładna albo `*.domena` (tylko poddomeny).
+fn host_matches(pattern: &str, host: &str) -> bool {
+    match pattern.strip_prefix("*.") {
+        Some(d) => host
+            .strip_suffix(d)
+            .is_some_and(|rest| rest.len() > 1 && rest.ends_with('.')),
+        None => host == pattern,
+    }
 }
 
 fn reason(d: &Value, key: &str) -> String {

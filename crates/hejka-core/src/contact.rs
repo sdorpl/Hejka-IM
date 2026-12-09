@@ -23,6 +23,10 @@ pub enum Availability {
     Away,
     ExtendedAway,
     Busy,
+    /// Niewidoczny – połączony, ale kontakty widzą nas jako rozłączonych. Tylko własny stan i tylko
+    /// w sieciach z wtyczek, które go mają (`protocol.invisible`, API 2); XMPP nie ma go bez list
+    /// prywatności (zob. `docs/PLAN.md`, etap 1).
+    Invisible,
     #[default]
     Unavailable,
 }

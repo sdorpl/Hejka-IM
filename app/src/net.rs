@@ -574,6 +574,31 @@ pub fn disconnect_protocol(app: &AppHandle, plugin: &str) {
     }
 }
 
+/// Polecenie dla sesji kont sieci z wtyczki `plugin` (wszystkich albo jednego – `account`);
+/// zwraca liczbę sesji, które je dostały (konta połączone albo łączące się).
+pub fn protocol_send(
+    app: &AppHandle,
+    plugin: &str,
+    account: Option<AccountId>,
+    cmd: &Command,
+) -> usize {
+    let state = app.state::<AppState>();
+    let net = app.state::<Net>();
+    let mut sent = 0;
+    for id in state.account_ids() {
+        if account.is_some_and(|a| a != id) {
+            continue;
+        }
+        let ours = state
+            .account_with_password(id)
+            .is_some_and(|(a, _)| a.protocol.as_deref() == Some(plugin));
+        if ours && net.handle(id).is_some_and(|h| h.send(cmd.clone())) {
+            sent += 1;
+        }
+    }
+    sent
+}
+
 /// Zdarzenia modelu → zdarzenia Tauri dla okien.
 fn emit(app: &AppHandle, ui: Vec<Ui>) {
     for u in ui {
@@ -990,6 +1015,9 @@ pub fn account_presence_set(
     status: String,
 ) -> Result<(), String> {
     let account = account_id(&app.state::<AppState>(), id)?;
+    if availability == Availability::Invisible && !crate::protocols::has_invisible(&app, account) {
+        return Err("Ta sieć nie ma stanu „Niewidoczny”".into());
+    }
     let status = contact::clean_status(&status);
     crate::services::remember_status(&app.state::<AppState>(), &status);
     let net = app.state::<Net>();
@@ -1015,6 +1043,14 @@ pub fn account_presence_set(
 /// Stan własny dla wszystkich kont (jak makro stanów wzoru). „Rozłączony” rozłącza wszystkie.
 #[tauri::command]
 pub fn presence_set(app: AppHandle, availability: Availability, status: String) {
+    // „Niewidoczny” to stan jednego konta sieci z wtyczki (menu konta), nie wszystkich kont.
+    if availability == Availability::Invisible {
+        let _ = app.emit(
+            "notice",
+            "Stan „Niewidoczny” wybierz w menu konta tej sieci.",
+        );
+        return;
+    }
     let status = contact::clean_status(&status);
     crate::services::remember_status(&app.state::<AppState>(), &status);
     let net = app.state::<Net>();

@@ -18,7 +18,7 @@ tokio = { version = "1", features = ["rt", "macros", "sync", "time", "net", "io-
 wasmi = { version = "2", default-features = false, features = ["std", "stable", "validate", "auto-dispatch"] }
 
 [dev-dependencies]
-# Testy: moduły próbne w formacie tekstowym WAT; wtyczka GG uruchamiana natywnie.
+# Testy: moduły próbne w formacie tekstowym WAT; sesja – z przykładową wtyczką
+# `hejka-net-demo` budowaną do WASM w trakcie testu.
 wasmi = { version = "2", features = ["wat"] }
-hejka-gg = { path = "../hejka-gg", features = ["testserver"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "net", "io-util"] }

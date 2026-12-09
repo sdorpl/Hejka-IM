@@ -30,7 +30,7 @@ mod adhoc;
 mod blocking;
 mod bookmarks;
 pub(crate) mod extras;
-mod files;
+pub(crate) mod files;
 mod mam;
 pub(crate) mod muc;
 pub(crate) mod profile;
@@ -305,6 +305,13 @@ pub(crate) async fn run(
                 Some(Command::SetPresence { availability: Availability::Unavailable, status }) => {
                     return s.quit(status).await;
                 }
+                Some(Command::SetPresence { availability: Availability::Invisible, .. })
+                | Some(Command::DirectedPresence { availability: Availability::Invisible, .. }) => {
+                    // Program nie proponuje tego stanu kontom Jabber; obca prośba nie może
+                    // zdradzić obecności stanem „Połączony”.
+                    s.emit(Event::Error("Konto Jabber nie ma stanu „Niewidoczny”".into()));
+                }
+                Some(Command::Plugin { .. }) => {}
                 Some(Command::SetPresence { availability, status }) => {
                     s.own = (availability, contact::clean_status(&status));
                     if s.online {
@@ -1364,7 +1371,7 @@ fn show_of(a: Availability) -> Option<Show> {
         Availability::Away => Some(Show::Away),
         Availability::ExtendedAway => Some(Show::Xa),
         Availability::Busy => Some(Show::Dnd),
-        Availability::Available | Availability::Unavailable => None,
+        Availability::Available | Availability::Invisible | Availability::Unavailable => None,
     }
 }
 

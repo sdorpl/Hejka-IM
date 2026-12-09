@@ -32,6 +32,10 @@ const STATES: &[(&str, Availability, &str)] = &[
 ];
 
 fn state_name(a: Availability) -> &'static str {
+    // „Niewidoczny” – tylko stan jednego konta sieci z wtyczki, nie ma go w menu zasobnika.
+    if a == Availability::Invisible {
+        return "Niewidoczny";
+    }
     STATES
         .iter()
         .find(|(_, s, _)| *s == a)

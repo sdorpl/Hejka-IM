@@ -12,8 +12,10 @@ use wasmi::{
     StoreLimits, StoreLimitsBuilder, TypedFunc,
 };
 
-/// Wersja protokołu wiadomości wtyczek (ta sama co dla wtyczek JS).
-pub const API: u64 = 1;
+/// Najnowsza wersja protokołu wiadomości wtyczek protokołowych.
+pub const API: u64 = 2;
+/// Najstarsza obsługiwana wersja (moduły API 1 działają bez zmian).
+pub const MIN_API: u64 = 1;
 
 /// Limity piaskownicy.
 #[derive(Debug, Clone, Copy)]

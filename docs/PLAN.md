@@ -49,7 +49,7 @@ Oznaczenia: ✅ jest, ◐ częściowo, ☐ do zrobienia, ✖ pomijamy (powód w 
 - ✅ Gadu-Gadu (2026-12-08): **dodatek**, nie protokół w rdzeniu; wzór – wtyczka sieci GG wbudowana w AQQ 3.0
   (`GGNet.dll`, protokół GG 11, przedstawia się jako „Gadu-Gadu Client build 11.0.26.8983”). Gotowej implementacji
   GG w Ruście nie ma (skrzynka `gadu` to coś innego, libgadu – C na LGPL-2.1), więc protokół jest napisany od nowa
-  (`crates/hejka-gg`), z libgadu tylko jako opisem formatu pakietów (do czytania, kod nieprzenoszony). Wykonawca
+  (od 2026-12-09 w osobnym repozytorium `Hejka-GG`, wcześniej `crates/hejka-gg`), z libgadu tylko jako opisem formatu pakietów (do czytania, kod nieprzenoszony). Wykonawca
   – **WASM w rdzeniu na `wasmi`** (wariant A; zależność zatwierdzona 2026-12-08: czysty Rust, interpreter, działa
   na Androidzie; `wasmtime` odrzucony – JIT, cięższy i bez gwarancji na Androidzie).
 - ◐ XMPP ponad AQQ (etap 8b, części B–E): zakres przyjęty 2026-12-08 (rozszerzenia wiadomości z części D – każde
@@ -826,9 +826,18 @@ Model: wtyczki JS w Web Workerze (decyzja 2026-12-07). Opis zachowania i wynik s
       rozmowy, archiwum, powiadomienia działają bez zmian);
     - ✅ ikony stanów sieci (`protocol.icons`, PNG/SVG sprawdzane przez rdzeń) i strony sieci (`protocol.links`:
       rejestracja, przypomnienie hasła, konto – adres tylko z opisu wtyczki);
-    - ☐ edycja listy na serwerze sieci (dodawanie, usuwanie, zmiana nazwy i grup) – dziś komunikat „ta funkcja nie
-      jest jeszcze dostępna”; ☐ pola ustawień wtyczki protokołowej i jej polecenia – oba w API 2 wtyczek
-      protokołowych (etap 9, „Przepisanie dodatku GG na API 2”).
+    - ✅ **API 2 wtyczek protokołowych** (2026-12-09; opis – `docs/WTYCZKI.md`): host obsługuje moduły API 1 i 2
+      (wiadomości w wersji z opisu; API 1 bez zmian – zmiany listy z okien kończą się komunikatem „ta funkcja nie
+      jest jeszcze dostępna”). Program → wtyczka: zmiany listy z okien (`contact-add`, `-update`, `-remove`,
+      `-block`), `auth-reply`, `auth-request`, `blocklist-get`, `avatar-get`, `set-status` z `invisible`,
+      `command` i `settings` (polecenia i ustawienia wtyczki protokołowej – do sesji jej kont, `Command::Plugin`),
+      odpowiedzi `storage` i `http-response`. Wtyczka → program: `roster-update`, `roster-remove`,
+      `auth-request`, `auth-revoked`, `blocklist`, `message` z `time` (zaległa) albo `sent` (z innego programu
+      na tym koncie), `avatar-hint` i `avatar` (obrazek sprawdzany, skrót liczy program), `notify` (najwyżej
+      1/s), `storage-get`/`-set` i `http-get` (uprawnienia `notify`, `storage`, `http`; te same limity co dla
+      wtyczek JS). Stan „Niewidoczny” (`Availability::Invisible`, `protocol.invisible`) – tylko w menu konta
+      sieci, która go ma; konto Jabber go odrzuca. Przykład i test hosta – wtyczka „Przekaźnik”
+      (`crates/hejka-net-demo`, testy `hejka-wasm` `session/tests.rs`).
 - ☐ Twardsza izolacja IPC: CSP bez `ipc:` (most `postMessage`, niedostępny w Workerze) – wymaga przerobienia komend
   przyjmujących surowe bajty (paczki, import kontaktów).
 - ✅ Android: izolacja Workera w Chromium WebView sprawdzona na telefonie (2026-12-08; wynik – `docs/ANALIZA.md`
@@ -1010,9 +1019,12 @@ więc w tym samym commicie walidacja na granicy danych, test na serwerze testowy
 
 ## Etap 9 – Gadu-Gadu ◐
 
-Dodatek „Sieć GG” (`crates/hejka-gg` → `gg.wasm`, paczka z `tools/build-gg.sh`), wzór – wtyczka sieci GG
-z AQQ 3.0 (`GGNet.dll`, GG 11). Protokół bez wejścia-wyjścia (`Client::handle`), testowany bez sieci
-i z serwerem testowym (`hejka-gg-testserver`). Opis – `docs/ANALIZA.md` § „Sieć GG”.
+Dodatek „Sieć GG” – **osobne repozytorium `Hejka-GG`** (obok tego; wydzielone 2026-12-09 z `crates/hejka-gg`
+z historią zmian; `gg.wasm` i paczka z jego `tools/build.sh`, tu – `tools/build-gg.sh`), wzór – wtyczka sieci GG
+z AQQ 3.0 (`GGNet.dll`, GG 11). Protokół bez wejścia-wyjścia (`Client::handle`), testowany bez sieci,
+z serwerem testowym (`hejka-gg-testserver`) i w wykonawcy wtyczek programu (`tests/host.rs` repozytorium GG,
+rdzeń z `../Hejka-IM`). Scenariusz okna „gg” – gdy jest paczka z `tools/build-gg.sh`. Opis – `docs/ANALIZA.md`
+§ „Sieć GG”.
 
 - ✅ Połączenie: zapytanie do huba (`appmsg.gadu-gadu.pl`, adres serwera), TLS do serwera, logowanie GG 11
   (skrót SHA-1 hasła z ziarnem), ping co minutę, ponawianie po zerwaniu (5 s → 5 min), zły numer albo hasło –
@@ -1041,16 +1053,16 @@ i z serwerem testowym (`hejka-gg-testserver`). Opis – `docs/ANALIZA.md` § „
 
 ### Przepisanie dodatku GG na API 2 ☐ (zlecenie użytkownika 2026-12-09)
 
-Dziś wtyczki protokołowe (WASM) mają tylko `"api": 1` (`hejka-wasm` `sandbox::API`, `hejka-gg` `abi::API`,
-`hejka-theme::plugin` `PROTOCOL_API`), a API 1 wtyczek protokołowych zna tylko połączenie, całą listę kontaktów,
-stany, wiadomości i stan pisania. Braki z listy wyżej (edycja listy, prośby o dodanie, blokowanie, „Niewidoczny”,
+Do 2026-12-09 wtyczki protokołowe (WASM) miały tylko `"api": 1` (`hejka-wasm` `sandbox::API`, `hejka-gg`
+`abi::API`, `hejka-theme::plugin` `PROTOCOL_API`), a API 1 wtyczek protokołowych zna tylko połączenie, całą listę
+kontaktów, stany, wiadomości i stan pisania. Braki z listy wyżej (edycja listy, prośby o dodanie, blokowanie, „Niewidoczny”,
 wiadomości z innego programu, awatary, katalog) wymagają nowych zdarzeń i akcji – dodajemy je jako **API 2 wtyczek
 protokołowych** i przepisujemy na nie dodatek GG. Kolejność:
 
-1. ☐ **Host WASM obsługuje API 1 i 2** (`crates/hejka-wasm`, `hejka-theme::plugin`): wersja z `addon.json`
+1. ✅ **Host WASM obsługuje API 1 i 2** (`crates/hejka-wasm`, `hejka-theme::plugin`): wersja z `addon.json`
    modułu, wiadomości do modułu w jego wersji (jak dla wtyczek JS), API 1 bez zmian (starsze paczki GG działają);
    nowe zdarzenia i akcje – tylko dla `"api": 2`. Testy obu wersji.
-2. ☐ **Protokół wtyczek protokołowych API 2** (opis – `docs/WTYCZKI.md` § „Wtyczki protokołowe (WASM)”, witryna
+2. ✅ **Protokół wtyczek protokołowych API 2** (szczegóły – etap 8, „API wtyczek protokołowych”) (opis – `docs/WTYCZKI.md` § „Wtyczki protokołowe (WASM)”, witryna
    `docs/sdk.html`); każda nowa akcja z limitami sprawdzanymi w rdzeniu i testem:
    - program → wtyczka: zmiany listy z okien programu (`contact-add`, `contact-remove`, `contact-update` – nazwa
      i grupy, `contact-block`), odpowiedź na prośbę o dodanie (`auth-reply`), `set-status` z `invisible`,
@@ -1238,11 +1250,119 @@ okna) i na Androidzie (emulator albo telefon, kopia `pl.hejka.im.test`).
   edytor awatara (podgląd), powiadomienia w programie, uczestnicy pokoju, Centrum akcji, okna wtyczek; obrazek
   dowolnych proporcji przycinany do środka (`object-fit: cover`), nigdy rozciągany. Wspólna klasa i zmienna CSS
   w kontrakcie skórek zamiast stylów w każdym oknie; skórka bez ustawienia – kwadrat.
-- ☐ **Android – przebudowane menu:** menu kompaktowe dopasowane do telefonu zamiast przeniesionego paska menu –
-  arkusz od dołu ekranu (bottom sheet) albo pełny widok z sekcjami (Stan i opis, Kontakty, Rozmowy, Konta,
-  Ustawienia, Pomoc), duże pola pod palec, ikony przy każdej pozycji, najczęstsze polecenia na wierzchu (nowa
-  rozmowa, dodaj kontakt, szukaj, stan), rzadsze w podmenu rozwijanym w miejscu; menu kontaktu (przytrzymanie) –
-  też jako arkusz od dołu. Projekt układu do akceptacji użytkownika przed implementacją (zrzuty z emulatora).
+- ☐ **Android – przebudowane menu:** przeniesione do etapu 13 (B, C) – razem z gestami i resztą interfejsu
+  dotykowego.
+
+## Etap 13 – telefon: interfejs dotykowy, menu kompaktowe i gesty ☐
+
+Zlecenie użytkownika 2026-12-09: lepsze doświadczenie na telefonie – nowocześniejsze menu kompaktowe na wzór
+AQQ-RS i gesty. Ponad AQQ (AQQ nie miał wersji na telefon) – odstępstwa opisane w `docs/ANALIZA.md` § Android.
+Zasada: **każdy gest ma widoczny odpowiednik** (przycisk albo pozycja menu) – gest przyspiesza, niczego nie
+ukrywa; na komputerze bez zmian (gesty tylko przy `pointer: coarse` / klasie `mobile`). Bez nowych zależności
+(zdarzenia wskaźnika w WebView); wibracja – patrz F.
+
+**Wzór z AQQ-RS** (czytanie, nie kopiowanie zdekompilowanego): pasek okna głównego na telefonie
+(`app/ui/skin.js` `buildMobileBar`, `app/ui/app.css` `#mobile-home-bar`) – po lewej przycisk menu kompaktowego
+z ikoną stanu, napisem i strzałką `▾`, po prawej przyciski widoków i Ustawienia; menu kompaktowe
+(`app/ui/app.js` `showCompactMenu`) na całą szerokość, zakładki Program / Kontakty / Pomoc albo podmenu
+(`hide_tabs_in_compact_menu`), pozycje ≥ 44 px, bez skrótów klawiszowych, zaokrąglone pola w wyglądzie
+systemowym; przytrzymanie 500 ms = menu kontekstowe (`bridge.js`). Hejka ma dziś to samo w uboższej postaci
+(`index.html` `#tabs` / `#compact-menu`, `main.js` „menu kompaktowe” – listy z paska menu przenoszone na czas
+otwarcia) – etap to rozwija, nie zastępuje: jedno źródło pozycji i oba warianty skórki (`skin.compact_menu`) zostają.
+
+### A. Wspólna obsługa dotyku (`common.js`, fundament B–E) ☐
+
+- ☐ Moduł gestów w `common.js` (jeden dla okna głównego i widoków w ramkach): na zdarzeniach `pointer*` –
+  **przytrzymanie** (500 ms jak AQQ-RS, ruch > 10 px albo przewinięcie anuluje, po wyzwoleniu bez `click`),
+  **przesunięcie poziome** z progiem (≥ 40 px i przewaga nad ruchem pionowym, inaczej oddaje przewijanie listy),
+  **przeciągnięcie pionowe** arkusza; `touch-action` ustawiane per element, nie globalnie. Dziś przytrzymanie
+  idzie przez systemowe `contextmenu` WebView – przejście na własne usuwa zaznaczanie tekstu i lupę przy
+  przytrzymaniu kontaktu i daje ten sam czas na wszystkich telefonach.
+- ☐ Strefy krawędzi (≈ 24 px z lewej i prawej) zostawione systemowemu gestowi Wstecz Androida – gesty programu
+  zaczynają się dalej od krawędzi.
+- ☐ Odpowiedź wizualna: podświetlenie przy dotknięciu, element podąża za palcem przy przesunięciu, sprężynowy
+  powrót przy anulowaniu; animacje skracane do zera przy `prefers-reduced-motion`.
+- ☐ Ustawienia → Ogólne (tylko telefon): „Gesty przesuwania” wł./wył. (`settings.touch.swipes`, nieznana
+  wartość – domyślna; test odczytu). Przytrzymanie działa zawsze.
+
+### B. Menu kompaktowe – arkusz od dołu (rozwinięcie wzoru AQQ-RS) ☐
+
+- ☐ **Pasek górny jak AQQ-RS:** przycisk menu = ikona stanu + nazwa/stan bieżącego konta (zamiast „Menu”) + `▾`,
+  po prawej przyciski widoków z plakietką nieprzeczytanych i lupa (etap 12 „Wyszukiwarka”); pola ≥ 48 px.
+- ☐ **Arkusz od dołu** zamiast menu rozwijanego spod przycisku: przyciemnione tło, uchwyt u góry, wysokość do
+  ~85 % ekranu z przewijaniem, zamknięcie – dotknięcie tła, przeciągnięcie w dół, Wstecz (najpierw rozwinięte
+  podmenu, potem arkusz – jak dziś).
+- ☐ **Nagłówek arkusza – „Ja”:** awatar, nazwa, opis; rząd przycisków stanu (Dostępny, Pogadam, Zaraz wracam,
+  Nieobecny, Zajęty, Niewidoczny, Rozłączony) – zmiana stanu jednym dotknięciem; „Zmień opis…”; przy wielu
+  kontach – przełącznik konta, którego dotyczy stan (polecenie „wszystkie konta” jak w menu stanu).
+- ☐ **Szybkie polecenia** (siatka 4 ikon pod nagłówkiem): Nowa rozmowa, Dodaj kontakt, Szukaj, Dołącz do pokoju –
+  te same akcje (`data-action`) co w pasku menu.
+- ☐ **Reszta pozycji** z list paska menu (jedno źródło, bez kopii): wariant `tabs` – zakładki segmentowe
+  Program / Kontakty / Pomoc; wariant `submenus` – sekcje rozwijane w miejscu (akordeon) z animacją wysokości.
+  Ikona przy każdej pozycji (zestaw ikon skórki), znaczniki zaznaczenia po prawej, wyłączone pozycje wyszarzone.
+- ☐ Kontrakt skórek: klasy arkusza (tło, uchwyt, nagłówek, siatka szybkich poleceń, zakładki segmentowe, sekcja)
+  w `crates/hejka-theme` i dokumencie kontraktu (`tools/skin-contract-doc.py`); wystylowane w skórce wbudowanej,
+  wyglądzie systemowym (jasny / ciemny) i przykładowych; skórka bez nowych klas – czytelny wygląd domyślny.
+- ☐ Komputer bez zmian: styl Kompaktowy na komputerze nadal otwiera menu spod przycisku.
+
+### C. Arkusze akcji zamiast menu kontekstowych ☐
+
+- ☐ Na telefonie każde menu kontekstowe (`common.js` menu – kontakt, grupa, pokój, uczestnik, wiadomość,
+  transfer, zdarzenie w „Powiadomieniach”) otwiera się jako arkusz od dołu z nagłówkiem obiektu (awatar,
+  nazwa, stan / treść wiadomości skrócona), te same pozycje i podmenu rozwijane w miejscu. Jedna zmiana
+  w kodzie menu, nie w każdym oknie.
+- ☐ Okna dialogowe (`<dialog>`: pytania, nowe konto, opis) – na telefonie przyklejone do dołu ekranu nad
+  klawiaturą, przyciski na pełną szerokość.
+
+### D. Gesty ☐
+
+- ☐ **Lista kontaktów / Czaty / Powiadomienia – przesunięcie w bok po obszarze listy** przełącza widok
+  (kolejność jak przyciski widoków), z animacją przesuwania.
+- ☐ **Wiersz kontaktu:** przesunięcie w prawo – „Odpowiedz/Napisz” (otwiera rozmowę z fokusem w polu pisania),
+  w lewo – wizytówka; ikona akcji odsłaniana spod wiersza. Wiersz w trybie zaznaczania (etap 12 „Zbiorowe
+  zarządzanie”) – bez przesuwania.
+- ☐ **Widok „Powiadomienia”:** przesunięcie wiersza w bok – oznacz jako przeczytane / usuń zdarzenie
+  (odpowiedniki z menu wiersza; cofnięcie z paska „Cofnij” przez kilka sekund).
+- ☐ **Rozmowa – przesunięcie wiadomości w prawo:** odpowiedź z cytatem (polecenie „Odpowiedz” z etapu 8b D);
+  przytrzymanie wiadomości – arkusz akcji (C) z reakcjami w pierwszym rzędzie.
+- ☐ **Rozmowa – szczypanie** zmienia wielkość czcionki wiadomości (zapis w ustawieniach okna rozmowy,
+  zakres 80–160 %, test granic).
+- ☐ **Przeciągnięcie w dół na liście kontaktów** (u góry listy): przy rozłączonych kontach – „Połącz”, przy
+  połączonych – odświeżenie listy i awatarów; wskaźnik jak w systemie. Do potwierdzenia przy projekcie układu
+  (może przeszkadzać przy przewijaniu długich list).
+- ☐ **Stos widoków:** przejście widoku animowane (wsunięcie z prawej, wysunięcie przy Wstecz); systemowy gest
+  Wstecz z podglądem (Android 14+, `enableOnBackInvokedCallback`) – sprawdzić, czy Tauri/WebView go przepuszcza;
+  własnego gestu „przesuń od krawędzi = Wstecz” nie dodajemy (konflikt z systemowym).
+
+### E. Układ pod kciuk ☐
+
+- ☐ Opcja (tylko telefon) „Pasek widoków na dole ekranu” – przyciski widoków i menu w dolnym pasku nawigacji,
+  pasek „Ja” na górze; domyślna wartość – decyzja przy akceptacji projektu (wzór AQQ-RS ma pasek u góry).
+- ☐ Pole pisania w rozmowie: przycisk Wyślij ≥ 48 px, emotki i załącznik w jednym rzędzie, pasek nad
+  klawiaturą (jest) – sprawdzić z wysoką klawiaturą i trybem dzielonego ekranu.
+- ☐ Pola dotyku ≥ 48 dp w całym programie (przegląd okien z etapu „Układ pozostałych okien”), czytelność przy
+  dużej czcionce systemu (skala 130 %) – bez uciętych napisów.
+
+### F. Do decyzji użytkownika
+
+- ☐ Wibracja przy przytrzymaniu i przy przekroczeniu progu przesunięcia: `navigator.vibrate` w WebView wymaga
+  uprawnienia `VIBRATE` w manifeście (bez nowego crate'a) – zgoda na uprawnienie; bez niej – tylko sygnał
+  wizualny.
+- ☐ Projekt układu arkusza menu i paska (B, E) do akceptacji przed implementacją – zrzuty z emulatora w jasnym
+  i ciemnym wyglądzie systemowym oraz w skórce Standard.
+
+### G. Testy i kolejność ☐
+
+- Kolejność: A → B (po akceptacji projektu) → C → D (lista, rozmowa, Powiadomienia, stos widoków) → E;
+  etap 12 „Wyszukiwarka” i „Zbiorowe zarządzanie” (tryb zaznaczania) – przed D, bo dzielą przytrzymanie i pasek.
+- Każda część – osobny commit; ustawienia (`settings.touch`, wielkość czcionki rozmowy) – granica danych z testem.
+- Zrzuty: nowy scenariusz `telefon` w `tools/screenshots.sh` – okno w trybie telefonu na komputerze (klasa
+  `mobile` wymuszana zmienną środowiskową w buildzie testowym, wąskie okno), arkusz menu, arkusz kontaktu,
+  przełączanie widoków; gesty sterowane zdarzeniami wskaźnika przez CDP na emulatorze i telefonie (kopia
+  `pl.hejka.im.test`, jak dotąd).
+- Gotowe: emulator (Android 16) i telefon ARM – menu, arkusze, każdy gest i jego odpowiednik w menu, Wstecz na
+  każdej warstwie, wyłączone gesty, `prefers-reduced-motion`; komputer – bez zmian zachowania (scenariusze
+  `rozmowa` i `wyglad`). Opis w `docs/ANALIZA.md` § Android, kontrakt skórek w `DODATKI.md`.
 
 ## Android ◐
 

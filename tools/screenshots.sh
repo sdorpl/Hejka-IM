@@ -61,11 +61,15 @@ out="$root/target/screenshots"
 [ -x "$bin" ] || { echo "Brak $bin – najpierw cargo build --release -p hejka-app" >&2; exit 1; }
 server_bin="$(dirname "$bin")/hejka-xmpp-testserver"
 [ -x "$server_bin" ] || { echo "Brak $server_bin – cargo build -p hejka-xmpp --features testserver" >&2; exit 1; }
-# Sieć GG: serwer testowy (numer 1234, hasło „tajne”) i paczka dodatku z tools/build-gg.sh.
+# Sieć GG (dodatek z osobnego repozytorium ../Hejka-GG): serwer testowy (numer 1234, hasło
+# „tajne”) i paczka dodatku – oba z tools/build-gg.sh. Bez nich scenariusz GG jest pomijany.
 gg_server_bin="$(dirname "$bin")/hejka-gg-testserver"
 gg_pkg="$(dirname "$bin")/gg.hjk"
-[ -x "$gg_server_bin" ] || { echo "Brak $gg_server_bin – cargo build -p hejka-gg --features testserver" >&2; exit 1; }
-[ -f "$gg_pkg" ] || { echo "Brak $gg_pkg – tools/build-gg.sh $gg_pkg" >&2; exit 1; }
+gg_ready=1
+if [ ! -x "$gg_server_bin" ] || [ ! -f "$gg_pkg" ]; then
+    gg_ready=""
+    echo "Uwaga: brak $gg_server_bin albo $gg_pkg – scenariusz „gg” pominięty (tools/build-gg.sh $gg_pkg)" >&2
+fi
 
 if [ -z "${HEJKA_SCREENSHOTS_INNER:-}" ]; then
     mkdir -p "$out"
@@ -1202,6 +1206,7 @@ start_app
 
 # Sieć GG
 sc_gg() {
+[ -n "$gg_ready" ] || { echo "Sieć GG: pominięto (brak dodatku z ../Hejka-GG)"; return 0; }
 echo "Sieć GG: instalacja dodatku, nowe konto, lista kontaktów, rozmowa"
 kill "$pid"
 wait "$pid" 2>/dev/null || true

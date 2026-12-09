@@ -72,7 +72,9 @@ const Hejka = (() => {
     null,
     ["unavailable", "Rozłączony"],
   ];
-  const stateName = (s) => (STATES.find((x) => x && x[0] === s) || [s, "Rozłączony"])[1];
+  // „Niewidoczny” – tylko w menu konta sieci z wtyczki, która go ma (`protocol.invisible`).
+  const stateName = (s) => s === "invisible" ? "Niewidoczny"
+    : (STATES.find((x) => x && x[0] === s) || [s, "Rozłączony"])[1];
 
   const CHAT_STATES = {
     active: "Aktywny",
@@ -268,6 +270,7 @@ const Hejka = (() => {
   const STATE_ICONS = {
     available: "state-available", chatty: "state-chatty", away: "state-away",
     extended_away: "state-extended-away", busy: "state-busy", unavailable: "state-unavailable",
+    invisible: "state-unavailable",
     unknown: "state-unknown", connecting: "state-connecting", unread: "state-unread",
   };
   const ICON_NAME = /^[a-z0-9-]{1,48}$/;

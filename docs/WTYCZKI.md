@@ -22,7 +22,8 @@ Paczka: `python3 -I tools/pack-addon.py docs/przyklady/autoodpowiedz autoodpowie
 
 Program obsługuje wtyczki API 1 i 2. Wtyczka API 1 działa bez zmian (może też wołać nowe akcje, które nie
 wymagają nowych uprawnień); uprawnienia API 2 (`contacts.write`, `rooms.read`, `tabs.read`, `tabs.write`,
-`sound`, `http`) może zadeklarować tylko wtyczka z `"api": 2`. Wtyczki protokołowe (WASM) mają `"api": 1`.
+`sound`, `http`) może zadeklarować tylko wtyczka z `"api": 2`. Wtyczki protokołowe (WASM) też mają wersje 1
+i 2 – z własnym zestawem zdarzeń i akcji (niżej, „Wtyczki protokołowe (WASM)”).
 
 ## Jak działa wtyczka
 
@@ -214,23 +215,36 @@ starcie albo 8 s później – wtyczka zawieszona.
 
 ## Wtyczki protokołowe (WASM)
 
-Wtyczka protokołowa dodaje do Hejki **inną sieć** (np. GG – `crates/hejka-gg`, paczka z `tools/build-gg.sh`).
-To moduł WebAssembly (`.wasm`) uruchamiany w rdzeniu przez interpreter `wasmi` – na Linuxie, Windowsie
+Wtyczka protokołowa dodaje do Hejki **inną sieć** (np. GG – dodatek „Sieć GG” z osobnego repozytorium
+`Hejka-GG`, paczka z jego `tools/build.sh`; w tym repozytorium `tools/build-gg.sh` buduje go z katalogu
+`../Hejka-GG`). Najmniejszy działający przykład – wtyczka „Przekaźnik” (`crates/hejka-net-demo`, Rust): przekazuje
+zdarzenia programu do serwera wierszami JSON, a wiersze serwera – programowi jako akcje (na niej testuje się
+host). To moduł WebAssembly (`.wasm`) uruchamiany w rdzeniu przez interpreter `wasmi` – na Linuxie, Windowsie
 i Androidzie tak samo. Konto tej sieci użytkownik dodaje w oknie „Nowe konto” (wybór „Sieć”) albo w Ustawienia →
 Konta; dla każdego połączonego konta rdzeń uruchamia osobną instancję modułu. Kontakty, rozmowy, archiwum
 i powiadomienia działają jak dla kont Jabber.
+
+**Wersje:** wtyczka podaje `"api": 1` albo `2`; program rozmawia z modułem w tej wersji (`api` w każdej
+wiadomości). API 1 – połączenie, cała lista kontaktów, stany, wiadomości i pisanie (moduły API 1 działają bez
+zmian). API 2 dodaje edycję listy z okien programu, prośby o dodanie, blokowanie, stan „Niewidoczny”,
+wiadomości wysłane z innego programu na tym samym koncie i zaległe (z czasem), awatary, polecenia i ustawienia
+wtyczki, powiadomienia, dane wtyczki i pobieranie przez HTTPS. Bez API 2 zmiany listy z okien programu kończą się
+komunikatem „ta funkcja nie jest jeszcze dostępna”.
 
 ### Opis w `addon.json`
 
 ```json
 "plugin": {
-  "api": 1,
+  "api": 2,
   "module": "gg.wasm",
-  "permissions": ["network"],
+  "permissions": ["network", "storage"],
+  "commands": [{ "id": "katalog", "label": "Szukaj w katalogu GG…", "place": "program" }],
+  "settings": [{ "id": "friends", "label": "Stan widoczny tylko dla znajomych", "type": "bool" }],
   "protocol": {
     "name": "GG",
     "domain": "gg",
     "login": { "label": "Numer GG", "digits": true, "max": 10 },
+    "invisible": true,
     "icons": { "available": "icons/available.svg", "unavailable": "icons/unavailable.svg" },
     "links": { "register": "https://login.gg.pl/register/", "password": "https://login.gg.pl/przypomnij-haslo-gg/" },
     "network": [
@@ -257,51 +271,82 @@ i powiadomienia działają jak dla kont Jabber.
   nowego konta), `password` (przypomnienie hasła), `account` (konto na stronie sieci – menu ikony sieci na pasku
   stanu i edycja konta). Tylko `https://` z nazwą domeny, do 300 znaków. Okno prosi rdzeń o rodzaj strony,
   a adres bierze rdzeń z opisu – innego adresu przez to nie otworzy.
-- Wtyczka WASM może prosić tylko o `network` i nie ma poleceń (`commands`).
+- `protocol.invisible` (API 2) – sieć ma stan „Niewidoczny”: program dodaje go do menu stanów konta tej sieci
+  (ikona sieci na pasku stanu). Stan dotyczy jednego konta – menu stanów wszystkich kont go nie ma, a autostan
+  (Oddalony po bezczynności) nie zmienia konta ze stanem wybranym osobno.
+- Uprawnienia: API 1 – tylko `network`; API 2 – także `notify`, `storage` i `http` (z listą `plugin.http`, jak
+  dla wtyczek JS). Polecenia (`commands`) – tylko API 2; pola ustawień (`settings`) – obie wersje.
 
 ### ABI modułu
 
 Moduł eksportuje `memory`, `hejka_alloc(len: i32) -> i32` (bufor na wiadomość od programu) i
 `hejka_message(ptr: i32, len: i32)` (wiadomość gotowa w buforze). Jedyny import: `hejka.send(ptr: i32, len: i32)`
 – wysłanie wiadomości do programu (wolno wołać wiele razy w trakcie `hejka_message`). Wiadomości to JSON w UTF-8
-z tym samym protokołem co wtyczki JS: program → wtyczka `{api: 1, type: "start" | "event", …}`, wtyczka →
-program `{api: 1, type: "action", name, args}`. Wtyczka działa tylko w odpowiedzi na wiadomość – czekanie
-(na dane, na czas) to akcje gniazd i zegarów.
+w tej samej postaci co dla wtyczek JS: program → wtyczka `{api, type: "start" | "event", …}`, wtyczka →
+program `{api, type: "action", name, args}` (`api` – wersja z opisu; moduł API 2 może wysyłać akcje także jako
+`api: 1`). Wtyczka działa tylko w odpowiedzi na wiadomość – czekanie (na dane, na czas, na odpowiedź HTTP)
+to akcje i późniejsze zdarzenia.
 
 Limity na jedno zdarzenie: paliwo `wasmi` – 5 mld jednostek, ok. 1,5 s pracy (pętla bez końca = przerwanie),
-pamięć do 64 MiB, do 16 384 akcji (stany całej listy kontaktów naraz), do 2 MiB na wiadomość; do 4 gniazd i 16 zegarów na konto. Przekroczenie, pułapka WebAssembly albo zły JSON – koniec
-sesji konta z komunikatem i stan „błąd” w menedżerze.
+pamięć do 64 MiB, do 16 384 akcji (stany całej listy kontaktów naraz), do 2 MiB na wiadomość; do 4 gniazd,
+16 zegarów i 4 pobrań HTTP na konto. Przekroczenie, pułapka WebAssembly albo zły JSON – koniec sesji konta
+z komunikatem i stan „błąd” w menedżerze. Zła akcja (pole, wartość, brak uprawnienia) nie kończy sesji – trafia
+do dziennika programu.
 
 ### Zdarzenia (program → wtyczka)
 
-| Nazwa | Dane | Kiedy |
-|---|---|---|
-| `start` (typ `start`) | `plugin {id, name, version}`, `settings` | uruchomienie instancji |
-| `connect` | `login`, `password`, `status`, `description`, `server` (`{host, port}` albo `null` – domyślny sieci) | połączenie konta |
-| `set-status` | `status` (`available`, `chatty`, `away`, `extended_away`, `busy`), `description` | zmiana własnego stanu |
-| `send-message` | `to` (login kontaktu), `body` (tekst) | wiadomość z okna rozmowy |
-| `chat-state` | `to`, `state` (`composing`, `paused`, `active`…) | stan pisania |
-| `disconnect` | – | rozłączenie konta (potem instancja jest zamykana) |
-| `socket-open` | `socket` | gniazdo połączone (TLS gotowe) |
-| `socket-data` | `socket`, `data` (base64) | dane z gniazda (do 64 KiB naraz) |
-| `socket-closed` | `socket`, `error` (tekst albo `null`) | gniazdo zamknięte albo błąd połączenia |
-| `timer` | `timer` | minął czas zegara |
+| Nazwa | API | Dane | Kiedy |
+|---|---|---|---|
+| `start` (typ `start`) | 1 | `plugin {id, name, version}`, `settings`, `host {api}` (najnowsza wersja programu) | uruchomienie instancji |
+| `connect` | 1 | `login`, `password`, `status`, `description`, `server` (`{host, port}` albo `null` – domyślny sieci) | połączenie konta |
+| `set-status` | 1 | `status` (`available`, `chatty`, `away`, `extended_away`, `busy`; API 2 także `invisible`), `description` | zmiana własnego stanu |
+| `send-message` | 1 | `to` (login kontaktu), `body` (tekst) | wiadomość z okna rozmowy |
+| `chat-state` | 1 | `to`, `state` (`composing`, `paused`) | stan pisania |
+| `disconnect` | 1 | – | rozłączenie konta (potem instancja jest zamykana) |
+| `socket-open` | 1 | `socket` | gniazdo połączone (TLS gotowe) |
+| `socket-data` | 1 | `socket`, `data` (base64) | dane z gniazda (do 64 KiB naraz) |
+| `socket-closed` | 1 | `socket`, `error` (tekst albo `null`) | gniazdo zamknięte albo błąd połączenia |
+| `timer` | 1 | `timer` | minął czas zegara |
+| `contact-add` | 2 | `id`, `name` (albo `null`), `groups` | dodanie kontaktu w oknie programu |
+| `contact-update` | 2 | `id`, `name`, `groups` | zmiana nazwy albo grup kontaktu |
+| `contact-remove` | 2 | `id` | usunięcie kontaktu z listy |
+| `contact-block` | 2 | `id`, `block` (`true` – zablokuj, `false` – odblokuj) | blokowanie z menu kontaktu |
+| `auth-reply` | 2 | `id`, `grant` | odpowiedź użytkownika na prośbę o dodanie (`auth-request` wtyczki) albo cofnięcie zgody |
+| `auth-request` | 2 | `id` | ponowna prośba o zgodę kontaktu |
+| `blocklist-get` | 2 | – | program prosi o listę zablokowanych (odpowiedź – akcja `blocklist`) |
+| `avatar-get` | 2 | `id`, `hash` | program nie ma obrazka o tym skrócie (z `avatar-hint`) – odpowiedź `avatar` |
+| `command` | 2 | `command`; z menu kontaktu i okna rozmowy także `contact` (login), `account` | polecenie wtyczki (do kont tej sieci: z menu Program – do wszystkich połączonych, z kontaktu – do jego konta) |
+| `settings` | 2 | wartości pól | użytkownik zmienił ustawienia wtyczki |
+| `storage` | 2 | `key`, `value` (tekst albo `null`) | odpowiedź na `storage-get` |
+| `http-response` | 2 | `request`, `ok`; przy `ok` – `type` (Content-Type albo `null`), `data` (base64); inaczej `error` | odpowiedź na `http-get` |
 
 ### Akcje (wtyczka → program)
 
-| Nazwa | Argumenty | Działanie |
-|---|---|---|
-| `socket-open` | `socket` (własny numer), `host`, `port`, `tls` | połączenie – tylko z adresem z `protocol.network` (serwer wpisany w koncie: z TLS albo na tym komputerze) |
-| `socket-send` | `socket`, `data` (base64) | wysłanie danych |
-| `socket-close` | `socket` | zamknięcie |
-| `timer-set` / `timer-clear` | `timer`, `ms` | zegar jednorazowy (ustawienie zastępuje poprzedni o tym numerze) |
-| `connection` | `state`: `connecting`, `online`, `retrying` (`reason`, `retry_in` w s), `auth-failed` (`reason`), `closed` | stan konta w pasku stanu i zasobniku |
-| `roster` | `contacts`: `[{id, name, groups}]` | cała lista kontaktów (zastępuje poprzednią) |
-| `presence` | `id`, `status` (jak w `set-status` albo `unavailable`), `description` | stan kontaktu |
-| `message` | `from`, `body` (tekst) | wiadomość do okna rozmowy, archiwum i powiadomień |
-| `chat-state` | `from`, `state` | kontakt pisze / przestał |
-| `error` | `text` | komunikat dla użytkownika |
-| `log` | `text` | ostatni komunikat w menedżerze |
+| Nazwa | API | Argumenty | Działanie |
+|---|---|---|---|
+| `socket-open` | 1 | `socket` (własny numer), `host`, `port`, `tls` | połączenie – tylko z adresem z `protocol.network` (serwer wpisany w koncie: z TLS albo na tym komputerze) |
+| `socket-send` | 1 | `socket`, `data` (base64) | wysłanie danych |
+| `socket-close` | 1 | `socket` | zamknięcie |
+| `timer-set` / `timer-clear` | 1 | `timer`, `ms` | zegar jednorazowy (ustawienie zastępuje poprzedni o tym numerze) |
+| `connection` | 1 | `state`: `connecting`, `online`, `retrying` (`reason`, `retry_in` w s), `auth-failed` (`reason`), `closed` | stan konta w pasku stanu i zasobniku |
+| `roster` | 1 | `contacts`: `[{id, name, groups}]` | cała lista kontaktów (zastępuje poprzednią) |
+| `presence` | 1 | `id`, `status` (jak w `set-status` albo `unavailable`), `description` | stan kontaktu |
+| `message` | 1 | `from`, `body` (tekst); API 2: `time` (sekundy od 1970 UTC – wiadomość zaległa) albo `sent: true` z `to` zamiast `from` | wiadomość do okna rozmowy, archiwum i powiadomień; `sent` – wysłana z innego programu na tym koncie (w oknie i archiwum jako własna) |
+| `chat-state` | 1 | `from`, `state` | kontakt pisze / przestał |
+| `error` | 1 | `text` | komunikat dla użytkownika |
+| `log` | 1 | `text` | wpis w dzienniku programu |
+| `roster-update` | 2 | `id`, `name`, `groups` | dodany albo zmieniony jeden kontakt (bez wysyłania całej listy) |
+| `roster-remove` | 2 | `id` | kontakt usunięty z listy |
+| `auth-request` | 2 | `from`, `nick` (podpowiedź nazwy, może nie być) | prośba o dodanie – to samo okno co dla Jabbera; odpowiedź – zdarzenie `auth-reply` |
+| `auth-revoked` | 2 | `from` | kontakt cofnął zgodę |
+| `blocklist` | 2 | `ids` | lista zablokowanych (cała) |
+| `avatar-hint` | 2 | `id`, `hash` (SHA-1, 40 znaków szesnastkowych, albo `null` – bez awatara) | kontakt ma awatar o tym skrócie; program poprosi o obrazek (`avatar-get`), jeśli go nie ma |
+| `avatar` | 2 | `id`, `data` (base64 albo `null`) | obrazek awatara: PNG, JPEG, GIF albo WebP do 256 KiB – sprawdza i skrót liczy program |
+| `notify` | 2 | `title`, `text` | powiadomienie (uprawnienie `notify`; najwyżej jedno na sekundę) |
+| `storage-get` / `storage-set` | 2 | `key`; `value` (tekst albo `null` – usunięcie) | dane wtyczki (uprawnienie `storage`, te same limity co dla wtyczek JS); odczyt – zdarzenie `storage` |
+| `http-get` | 2 | `request` (własny numer), `url`, `max` (bajty, domyślnie 256 KiB, do 1 MiB) | pobranie `https://` z hostów `plugin.http` (uprawnienie `http`), bez przekierowań i adresów lokalnych; wynik – zdarzenie `http-response` |
 
 Certyfikat serwera, który nie przeszedł weryfikacji, kończy połączenie oknem „Weryfikacja certyfikatu” jak dla
-XMPP. Hasło konta trafia do wtyczki tylko w `connect` i nie jest zapisywane w logach.
+XMPP. Hasło konta trafia do wtyczki tylko w `connect` i nie jest zapisywane w logach. Identyfikatory kontaktów
+(`id`, `from`, `to`) to litery, cyfry, `.`, `_` i `-` (do 64 znaków); nazwy, grupy, opisy i treści program
+oczyszcza i przycina, a czas wiadomości spoza rozsądnego zakresu (przed 2000 rokiem albo z przyszłości) pomija.

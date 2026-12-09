@@ -18,8 +18,18 @@ pub const API: u32 = 2;
 /// Najstarsza obsługiwana wersja API: wtyczki dla niej działają bez zmian (API 2 tylko dodaje
 /// zdarzenia, akcje i uprawnienia).
 pub const MIN_API: u32 = 1;
-/// Wersja API wtyczek protokołowych (WASM) – protokół wiadomości modułu.
-pub const PROTOCOL_API: u32 = 1;
+/// Wersja API wtyczek protokołowych (WASM) – protokół wiadomości modułu. API 1 – połączenie,
+/// cała lista, stany, wiadomości i pisanie; API 2 dodaje edycję listy, prośby o dodanie,
+/// blokowanie, „Niewidoczny”, wiadomości z innych urządzeń, awatary, polecenia, powiadomienia,
+/// dane wtyczki i klienta HTTP (`docs/WTYCZKI.md`, „Wtyczki protokołowe (WASM)”).
+pub const PROTOCOL_API: u32 = 2;
+/// Uprawnienia, o które może prosić wtyczka protokołowa API 2 (API 1 – tylko `network`).
+pub const PROTOCOL_PERMISSIONS: [Permission; 4] = [
+    Permission::Network,
+    Permission::Notify,
+    Permission::Storage,
+    Permission::Http,
+];
 /// Najwięcej hostów klienta HTTP wtyczki (`plugin.http`).
 pub const MAX_HTTP_HOSTS: usize = 16;
 /// Największy skrypt wtyczki.
@@ -297,6 +307,8 @@ pub struct Protocol {
     pub icons: BTreeMap<String, String>,
     /// Strony sieci: rodzaj ([`LINK_KINDS`]) → adres `https://`.
     pub links: BTreeMap<String, String>,
+    /// Sieć ma stan „Niewidoczny” (API 2) – program proponuje go w menu konta tej sieci.
+    pub invisible: bool,
 }
 
 impl Protocol {
@@ -405,6 +417,8 @@ struct RawProtocol {
     icons: BTreeMap<String, String>,
     #[serde(default)]
     links: BTreeMap<String, String>,
+    #[serde(default)]
+    invisible: bool,
 }
 
 #[derive(Deserialize)]
@@ -574,9 +588,9 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
         }
     }
     permissions.sort();
-    if protocol.is_some() && raw.api != PROTOCOL_API {
+    if protocol.is_some() && !(MIN_API..=PROTOCOL_API).contains(&raw.api) {
         return Err(bad(format!(
-            "wtyczka protokołowa (WASM) używa API w wersji {PROTOCOL_API}"
+            "wtyczka protokołowa (WASM) używa API w wersji {MIN_API}–{PROTOCOL_API}"
         )));
     }
     if raw.http.len() > MAX_HTTP_HOSTS {
@@ -599,18 +613,32 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
         ));
     }
     if let Some(p) = &protocol {
-        if permissions.iter().any(|x| *x != Permission::Network) {
+        if raw.api < 2 && permissions.iter().any(|x| *x != Permission::Network) {
             return Err(bad(
-                "wtyczka protokołowa może prosić tylko o uprawnienie „network”",
+                "wtyczka protokołowa API 1 może prosić tylko o uprawnienie „network”",
             ));
+        }
+        if let Some(x) = permissions
+            .iter()
+            .find(|x| !PROTOCOL_PERMISSIONS.contains(x))
+        {
+            return Err(bad(format!(
+                "wtyczka protokołowa nie może prosić o uprawnienie „{}”",
+                x.id()
+            )));
+        }
+        if p.invisible && raw.api < 2 {
+            return Err(bad("protocol.invisible wymaga API w wersji 2"));
         }
         if p.network.is_empty() != !permissions.contains(&Permission::Network) {
             return Err(bad(
                 "uprawnienie „network” i adresy „protocol.network” muszą występować razem",
             ));
         }
-        if !raw.commands.is_empty() {
-            return Err(bad("wtyczka protokołowa nie ma poleceń („commands”)"));
+        if raw.api < 2 && !raw.commands.is_empty() {
+            return Err(bad(
+                "polecenia („commands”) wtyczki protokołowej wymagają API 2",
+            ));
         }
     } else if permissions.contains(&Permission::Network) {
         return Err(bad(
@@ -882,6 +910,7 @@ fn protocol(raw: RawProtocol) -> Result<Protocol, Error> {
         network,
         icons,
         links,
+        invisible: raw.invisible,
     })
 }
 
@@ -1066,35 +1095,35 @@ mod tests {
         assert!(load(&m, &files(b"1;")).is_err());
     }
 
-    /// Opis dołączonego dodatku sieci GG (`tools/build-gg.sh`) przechodzi walidację.
+    /// Wtyczka protokołowa API 2: polecenia, „Niewidoczny” i uprawnienia ponad `network`.
     #[test]
-    fn bundled_gg_addon_is_valid() {
-        let m = Manifest::parse(include_bytes!("../../hejka-gg/addon/addon.json")).unwrap();
-        let mut files = wasm_files();
-        macro_rules! icon {
-            ($name:literal) => {
-                files.0.insert(
-                    concat!("icons/", $name, ".svg").to_owned(),
-                    include_bytes!(concat!("../../hejka-gg/addon/icons/", $name, ".svg")).to_vec(),
-                );
-            };
-        }
-        icon!("available");
-        icon!("chatty");
-        icon!("away");
-        icon!("busy");
-        icon!("invisible");
-        icon!("unavailable");
-        icon!("connecting");
-        let (p, _) = load(&m, &files).unwrap();
-        assert_eq!(p.permissions, vec![Permission::Network]);
-        let proto = p.protocol.unwrap();
-        assert_eq!((proto.name.as_str(), proto.domain.as_str()), ("GG", "gg"));
-        assert_eq!(proto.network.len(), 4);
-        assert_eq!(proto.icons.len(), ICON_STATES.len());
-        assert_eq!(proto.links.len(), LINK_KINDS.len());
-        let icons = load_icons(&m, &files).unwrap();
-        assert_eq!(icons["extended_away"].0, "image/svg+xml");
+    fn protocol_plugin_api2() {
+        let m = manifest(
+            r#"{"api":2,"module":"gg.wasm","permissions":["network","notify","storage","http"],
+            "http":["*.example.pl"],
+            "commands":[{"id":"katalog","label":"Szukaj w katalogu…","place":"program"}],
+            "settings":[{"id":"friends","label":"Stan tylko dla znajomych","type":"bool"}],
+            "protocol":{"name":"N","domain":"n","login":{"label":"L"},"invisible":true,
+                "network":[{"host":"*.example.pl","port":443}]}}"#,
+        );
+        let (p, _) = load(&m, &wasm_files()).unwrap();
+        assert_eq!(p.api, 2);
+        assert!(p.protocol.as_ref().unwrap().invisible);
+        assert_eq!(p.commands.len(), 1);
+        assert_eq!(p.permissions.len(), 4);
+        assert!(p.http_allowed("avatars.example.pl"));
+        // API 1 – bez „Niewidocznego”.
+        let old = manifest(
+            r#"{"api":1,"module":"gg.wasm","protocol":{"name":"N","domain":"n","login":{"label":"L"}}}"#,
+        );
+        assert!(
+            !load(&old, &wasm_files())
+                .unwrap()
+                .0
+                .protocol
+                .unwrap()
+                .invisible
+        );
     }
 
     #[test]
@@ -1162,7 +1191,14 @@ mod tests {
                 "albo",
             ),
             (r#"{"api":1,"module":"gg.wasm"}"#.to_owned(), "protocol"),
-            (format!(r#"{{"api":2,"module":"gg.wasm",{proto}}}"#), "WASM"),
+            (
+                format!(r#"{{"api":2,"module":"gg.wasm","permissions":["contacts.read"],{proto}}}"#),
+                "nie może prosić",
+            ),
+            (
+                r#"{"api":1,"module":"gg.wasm","protocol":{"name":"N","domain":"n","login":{"label":"L"},"invisible":true}}"#.to_owned(),
+                "invisible",
+            ),
             (format!(r#"{{"api":1,"script":"plugin.js",{proto}}}"#), "tylko dla wtyczki WASM"),
             (
                 format!(r#"{{"api":1,"module":"gg.wasm","permissions":["notify"],{proto}}}"#),
@@ -1176,7 +1212,7 @@ mod tests {
                 format!(
                     r#"{{"api":1,"module":"gg.wasm","commands":[{{"id":"a","label":"A","place":"program"}}],{proto}}}"#
                 ),
-                "poleceń",
+                "wymagają API 2",
             ),
             (
                 r#"{"api":1,"module":"gg.wasm","protocol":{"name":"N","domain":"g.g","login":{"label":"L"}}}"#.to_owned(),

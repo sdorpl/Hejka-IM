@@ -1679,7 +1679,8 @@ fn availability_rank(a: Availability) -> u8 {
         Availability::Away => 2,
         Availability::ExtendedAway => 3,
         Availability::Busy => 4,
-        Availability::Unavailable => 5,
+        Availability::Invisible => 5,
+        Availability::Unavailable => 6,
     }
 }
 

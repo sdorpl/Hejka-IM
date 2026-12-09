@@ -33,6 +33,8 @@ pub struct ProtocolView {
     pub icons: BTreeMap<String, String>,
     /// Strony sieci, które program umie otworzyć (`register`, `password`, `account`).
     pub links: Vec<String>,
+    /// Sieć ma stan „Niewidoczny” (menu konta).
+    pub invisible: bool,
 }
 
 /// Sieci zainstalowanych wtyczek protokołowych (okno konta: „Sieć”).
@@ -44,6 +46,7 @@ pub fn protocol_list(plugins: State<'_, Plugins>) -> Vec<ProtocolView> {
         .map(|(id, enabled, p)| ProtocolView {
             icons: plugins.protocol_icons(&id),
             links: p.links.into_keys().collect(),
+            invisible: p.invisible,
             id,
             name: p.name,
             domain: p.domain,
@@ -51,6 +54,21 @@ pub fn protocol_list(plugins: State<'_, Plugins>) -> Vec<ProtocolView> {
             enabled,
         })
         .collect()
+}
+
+/// Konto sieci z wtyczki, która ma stan „Niewidoczny” (`protocol.invisible`, API 2).
+pub fn has_invisible(app: &AppHandle, account: hejka_core::account::AccountId) -> bool {
+    let Some(plugin) = app
+        .state::<crate::state::AppState>()
+        .account_with_password(account)
+        .and_then(|(a, _)| a.protocol)
+    else {
+        return false;
+    };
+    app.state::<Plugins>()
+        .protocols()
+        .into_iter()
+        .any(|(id, _, p)| id == plugin && p.invisible)
 }
 
 /// Otwiera w przeglądarce stronę sieci z opisu wtyczki (rejestracja, przypomnienie hasła,
@@ -136,6 +154,11 @@ pub fn spawn(app: &AppHandle, acc: &Account, password: Secret) -> Result<(Handle
     } else {
         Vec::new()
     };
+    let host: Arc<dyn hejka_wasm::PluginHost> = Arc::new(crate::plugins::ProtocolHost {
+        app: app.clone(),
+        id: id.clone(),
+        granted: start.granted.clone(),
+    });
     let cfg = hejka_wasm::Config {
         plugin: id.clone(),
         name: name.clone(),
@@ -153,6 +176,9 @@ pub fn spawn(app: &AppHandle, acc: &Account, password: Secret) -> Result<(Handle
         network: crate::services::network(app),
         settings: serde_json::Value::Object(start.settings),
         limits: Limits::default(),
+        api: u64::from(start.api),
+        http: start.http,
+        host: Some(host),
     };
     let rt = tauri::async_runtime::handle();
     let _enter = rt.inner().enter();
@@ -184,6 +210,7 @@ mod tests {
             network: Vec::new(),
             icons: BTreeMap::new(),
             links: BTreeMap::from([("register".into(), "https://login.gg.pl/register/".into())]),
+            invisible: true,
         };
         ("gg".into(), true, p)
     }

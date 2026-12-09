@@ -1203,6 +1203,7 @@ fn state_name(a: Availability) -> &'static str {
         Availability::Away => "Oddalony",
         Availability::ExtendedAway => "Nieobecny",
         Availability::Busy => "Nie przeszkadzać",
+        Availability::Invisible => "Niewidoczny",
         Availability::Unavailable => "Rozłączony",
     }
 }
