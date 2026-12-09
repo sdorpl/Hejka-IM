@@ -1,0 +1,9 @@
+<!-- Nagłówek grupy (wzór: kompozycja Black Magic, Contacts/Group.htm): szaro-czarny pasek, błękitny trójkąt
+     zwinięcia, błękitna nazwa z licznikiem, świecąca kropka po prawej – pokazuje albo ukrywa niedostępne
+     kontakty grupy. -->
+<div class="sk-grupa">
+  <span class="group-toggle" data-sk-switch="{{switch}}" data-hk-action="toggle-group" title="Zwiń albo rozwiń">{{switch}}</span>
+  <span class="group-name" data-hk-action="toggle-group">{{name}} {{count}}</span>
+  <span class="sk-grupa-puste" data-hk-action="menu" title="Menu grupy"></span>
+  <span class="group-vis sk-grupa-vis" data-hk-action="toggle-offline" title="Pokaż/Ukryj kontakty rozłączone"></span>
+</div>

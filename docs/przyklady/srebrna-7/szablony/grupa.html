@@ -1,9 +1,8 @@
-<!-- Nagłówek grupy (wzór: AQQ 7): strzałka zwinięcia, granatowa nazwa, licznik, linia do prawej i kropka –
-     pokazuje albo ukrywa niedostępne kontakty grupy (zielona – tylko dostępne). -->
+<!-- Nagłówek grupy (wzór: AQQ 7, Contacts/Group.htm): trójkąt zwinięcia, granatowa nazwa z licznikiem,
+     cienka linia do prawej krawędzi; kropka na końcu pokazuje albo ukrywa niedostępne kontakty grupy. -->
 <div class="sk-grupa">
-  <span class="group-toggle" data-hk-action="toggle-group" title="Zwiń albo rozwiń">{{switch}}</span>
-  <span class="group-name" data-hk-action="toggle-group">{{name}}</span>
-  <span class="group-count" data-hk-action="toggle-group">{{count}}</span>
+  <span class="group-toggle" data-sk-switch="{{switch}}" data-hk-action="toggle-group" title="Zwiń albo rozwiń">{{switch}}</span>
+  <span class="group-name" data-hk-action="toggle-group">{{name}} {{count}}</span>
   <span class="sk-grupa-linia" data-hk-action="menu" title="Menu grupy"></span>
   <span class="group-vis sk-grupa-vis" data-hk-action="toggle-offline" title="Pokaż/Ukryj kontakty rozłączone"></span>
 </div>

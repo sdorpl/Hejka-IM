@@ -1,15 +1,11 @@
-<!-- Wiadomość w rozmowie (wzór: Sweet Dreams): awatar w ramce po lewej, obok nadawca z dwukropkiem, czas po prawej i treść. -->
+<!-- Wiadomość (wzór: kompozycja Sweet Dreams, Message/in.htm): jasny różowy pas; data z czasem pogrubione
+     po prawej, nadawca z dwukropkiem, pod spodem treść. -->
 <div class="sk-wiadomosc">
-  <div class="sk-wiad-awatar">
-    <hk-slot name="avatar"></hk-slot>
+  <div class="msg-head">
+    <hk-slot name="state-icon"></hk-slot>
+    <span class="msg-who" title="{{jid}}">{{name}}:</span>
+    <hk-slot name="peer"></hk-slot>
+    <span class="msg-time" title="{{date}}">{{date}}, {{time}}</span>
   </div>
-  <div class="sk-wiad-kolumna">
-    <div class="msg-head">
-      <hk-slot name="state-icon"></hk-slot>
-      <span class="msg-who" title="{{jid}}">{{name}}:</span>
-      <hk-slot name="peer"></hk-slot>
-      <span class="msg-time" title="{{date}}">{{time}}</span>
-    </div>
-    <div class="msg-body"><hk-slot name="text"></hk-slot></div>
-  </div>
+  <div class="msg-body"><hk-slot name="text"></hk-slot></div>
 </div>

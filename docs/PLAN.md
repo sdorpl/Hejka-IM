@@ -278,6 +278,11 @@ ustawienia: Proxy, Bezpieczeństwo, Skróty klawiaturowe.
   czerń i neonowy błękit), **Różana** (wzór Sweet Dreams AQQ 3.0: róż i fiolet, na szablonach „Srebrnej 7”),
   **Grafitowa** (wzór ProStandard AQQ 2.6: grafit i żółć). Kompozycje AQQ 3.0 mają teraz odpowiedniki wszystkie
   (Standard – „Standardowy” i „Standard 0.3”, AQQ7 – „Srebrna 7”).
+- ✅ **Skórki na wzór AQQ 2.0** (2026-12-09): „Srebrna 7”, „Standard 0.3”, „Grafitowa”, „Neonowa” i „Różana”
+  przepisane od nowa według zrzutów oryginalnego AQQ (AQQ-RS `screenshots/aqq-orig/`) i podglądów kompozycji –
+  własna ramka okien (szkło Windows 7 w „Srebrnej 7”), układ pasków, grup, zaznaczenia i wiadomości jak we
+  wzorze, zastępczy awatar z sylwetką; opis w `docs/ANALIZA.md`. Odstępstwa: bez grafik AQQ (tła, logo, ikony
+  stanów z logo), bez przezroczystości ramki (okno Tauri jest prostokątne i nieprzezroczyste).
 - ✅ Emotikony: zestaw wbudowany ze znaków Unicode (bez grafik), zestawy z paczek (obrazki albo tekst), kilka
   zestawów naraz z priorytetem; w rozmowach i opisach kontaktów na liście (opcje), „Restrykcyjnie”, adresy bez
   zmian; zamiana tylko na węzły DOM. Okno wyboru – warstwa nad polem wpisywania (przycisk „Emotki”, zakładka na

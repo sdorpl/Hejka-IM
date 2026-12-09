@@ -1,5 +1,8 @@
-<!-- Kolejna wiadomość tego samego nadawcy (do 5 minut): wyrównana do treści powyżej, czas po prawej. -->
+<!-- Kolejna wiadomość tej samej osoby (do 5 minut; wzór: Message/groupin.htm): pod treścią poprzedniej,
+     czas po prawej. -->
 <div class="sk-wiadomosc sk-kolejna">
-  <div class="msg-body"><hk-slot name="text"></hk-slot></div>
-  <span class="msg-time" title="{{date}}">{{time}}</span>
+  <div class="sk-wiad-tresc">
+    <div class="msg-body"><hk-slot name="text"></hk-slot></div>
+    <span class="msg-time" title="{{date}}">{{time}}</span>
+  </div>
 </div>

@@ -1,0 +1,13 @@
+<!-- Wiadomość (wzór: kompozycja ProStandard AQQ 2.6, Message/in.htm): ciemny blok; w nagłówku awatar,
+     pogrubiony nadawca, „:: identyfikator”, data z czasem po prawej, pod spodem treść. -->
+<div class="sk-wiadomosc">
+  <div class="msg-head">
+    <hk-slot name="avatar"></hk-slot>
+    <hk-slot name="state-icon"></hk-slot>
+    <span class="msg-who" title="{{jid}}">{{name}}</span>
+    <span class="sk-jid-msg" data-sk-jid="{{jid}}">:: {{jid}}</span>
+    <hk-slot name="peer"></hk-slot>
+    <span class="msg-time" title="{{date}}">{{date}} :: {{time}}</span>
+  </div>
+  <div class="msg-body"><hk-slot name="text"></hk-slot></div>
+</div>

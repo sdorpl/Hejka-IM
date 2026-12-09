@@ -1,8 +1,10 @@
-<!-- Nagłówek grupy (wzór: Standard AQQ 3): przełącznik [-]/[+], nazwa, licznik i kółko – pokazuje albo ukrywa
-     niedostępne kontakty grupy (zielone – tylko dostępne). Menu grupy – prawy przycisk. -->
+<!-- Nagłówek grupy (wzór: kompozycja Standard AQQ 3.0, Contacts/Group.htm): zaokrąglony ciemny pasek
+     w ramce, przycisk [–]/[+] w kwadracie, nazwa, licznik po prawej i kulka – pokazuje albo ukrywa
+     niedostępne kontakty grupy. -->
 <div class="sk-grupa">
-  <span class="group-toggle" data-hk-action="toggle-group" title="Zwiń albo rozwiń">{{switch}}</span>
-  <span class="group-name">{{name}}</span>
-  <span class="group-count">{{count}}</span>
-  <span class="group-vis sk-grupa-kolo" data-hk-action="toggle-offline" title="Pokaż/Ukryj kontakty rozłączone"></span>
+  <span class="group-toggle" data-sk-switch="{{switch}}" data-hk-action="toggle-group" title="Zwiń albo rozwiń">{{switch}}</span>
+  <span class="group-name" data-hk-action="toggle-group">{{name}}</span>
+  <span class="sk-grupa-puste" data-hk-action="menu" title="Menu grupy"></span>
+  <span class="group-count" data-hk-action="toggle-group">{{count}}</span>
+  <span class="group-vis sk-grupa-vis" data-hk-action="toggle-offline" title="Pokaż/Ukryj kontakty rozłączone"></span>
 </div>

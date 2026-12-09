@@ -163,14 +163,35 @@ decyzje własne, okno po oknie. Stan funkcji – `docs/PLAN.md`.
   identyfikatorze wygrywa w tej samej albo nowszej wersji (ta sama – żeby autor mógł poprawiać skórkę bez
   przebudowy programu, np. przy `tools/skin-previews.sh`); starsza jest pomijana, a jej instalacja – odrzucana
   z komunikatem. Usunąć da się tylko taką kopię – wbudowana wraca, wybór skórki zostaje.
-- Skórki na wzór kompozycji AQQ bez odpowiednika (2026-12-08): Black Magic i Sweet Dreams z AQQ 3.0 oraz
-  ProStandard z AQQ 2.6 (`AQQ-RS/themes/aqq-2.6/`). Z kompozycji wzięte tylko kolory (pliki `Contacts/*.htm`,
-  `Message/*`, zrzuty `Preview/`): Black Magic – czerń `#0a0a0b`/`#111111`, błękit `#128ccb`/`#64caff`;
-  Sweet Dreams – róż `#ffbce6`/`#ff67be`/`#c6569c`, fiolet `#622467`/`#8a0b53`, tło `#fff8fc`; ProStandard –
-  grafit `#202020`/`#353535`, żółć `#ffd600`/`#d4a017`. Skórki „Neonowa” i „Grafitowa” to arkusz „Standard
-  2.6-modern” przebarwiony w HSL (granaty → czerń albo grafit; złoto → błękit w „Neonowej”), „Różana” –
-  arkusz i szablony „Srebrnej 7” (jasna kompozycja jak Sweet Dreams) z błękitami → róż, granatem → śliwka.
-  Kolory stanów i pseudonimów bez zmian. Bez grafik AQQ (tła z żarówką, serca, logo) – sam CSS.
+- Skórki na wzór kompozycji AQQ (wersje 2.0, 2026-12-09) – przepisane od nowa, żeby oddawały układ i obramowania
+  wzoru, nie tylko kolory. Wzór: zrzuty oryginalnego AQQ 3.0.2.82 w AQQ-RS (`screenshots/aqq-orig/AQQ7/`,
+  `Standard/`, `ProStandard/`), a dla Black Magic i Sweet Dreams (bez zrzutów okien) – podglądy `Preview/CL.png`,
+  `CW.png` i pliki kompozycji (`Contacts/Body.htm`, `Message/body.htm`, gradienty z obrazków pasków). Wszystkie
+  mają własną ramkę (`frame`) i szablony; bez grafik AQQ (tła z żarówką, serca, logo, ikony stanów z logo) –
+  sam CSS, a w „Srebrnej 7” własne ikony stanów SVG (kwadraciki z połyskiem jak w AQQ 7).
+  - „Srebrna 7” (AQQ 7): szklana ramka Windows 7 (tafla 6 px, ciemny tytuł w jasnej poświacie, jasna i ciemna
+    linia wokół treści), pasek kwadratowych przycisków w ramkach `#a1a9b4`, karta konta w jasnej ramce, grupy –
+    trójkąt, nazwa `#1e329b` i linia `#8793c0` do prawej, zaznaczenie `#dfecf9`→`#c1dbfc` w ramce `#7da2ce`
+    z identyfikatorem i awatarem, wiadomości na tle `#f1f5fa`→`#fcfcfd` z awatarem w ramce, nadawcą `#0066d3`
+    i czasem przy treści, pasek stanu z przegródkami.
+  - „Standard 0.3” (Standard AQQ 3.0): wąska prawie czarna ramka z jasną linią, belka z przyciskami
+    w kwadratach, karta profilu i grupy jako zaokrąglone paski w czarnej ramce (gradient `#272c3b`→czerń,
+    przycisk [–], licznik, kulka), tło `#252b40` z promieniami (`repeating-conic-gradient`), zaznaczenie –
+    pas `#0f2d49` z krawędziami `#16456f` i identyfikatorem kursywą, wiadomości w blokach `#0f121a`
+    z nagłówkiem (awatar, nadawca, „Dzisiaj, czas”).
+  - „Grafitowa” (ProStandard): układ jak Standard 0.3 w grafitach bez promieni, żółte (`#ffd600`/`#d4a017`)
+    nazwy grup, profil i czas, kontakty oddzielone linią `#2d2d2d`, nagłówek wiadomości „Nadawca :: jid”
+    i „Dzisiaj :: czas” z ikoną stanu zamiast awatara.
+  - „Neonowa” (Black Magic): czarna ramka z połyskiem, menu `#aaaaaa`, wskazane – `#64ebff` z podkreśleniem,
+    pasek widoków z polami 39×42 świecącymi na niebiesko, lista na czerni w ramce `#353333`, grupy – pasek
+    `#4f4f4f`→`#010101` z błękitnym trójkątem i nazwą, kontakty z kreską `#323232`, wiadomości z ciemnym paskiem
+    nagłówka (przychodzące `#64caff`, wysłane `#128ccb`).
+  - „Różana” (Sweet Dreams): fioletowa ramka i menu jako zakładki wersalikami, różowy pasek z okrągłymi
+    przyciskami, lista `#ffbce6` w białej ramce, grupy z kreskami `#ffd1ee`/`#ff80c9`, śliwkowe nazwy `#8a0b53`
+    i pochylone opisy `#a6437b`, malinowe zaznaczenie, wiadomości na półprzezroczystych pasach na `#ff77c4`,
+    komunikaty na `#d94e9e`, fioletowy pasek narzędzi i stanu.
+  Paczki poprzednich wersji (1.x) zostały zapisane poza repozytorium; zainstalowana starsza paczka jest pomijana
+  (skórka wbudowana jest nowsza).
 - Emotki: wyzwalacze ze wszystkich włączonych zestawów, przy powtórce wygrywa zestaw wyżej; dopasowanie od
   najdłuższego wyzwalacza wewnątrz słów, słowa wyglądające na adres (`http(s)://`, `www.`, `xmpp:`) bez zmian;
   „Restrykcyjnie” – emotka tylko między odstępami albo znakami interpunkcji. Okno wyboru (wzór 362×208) jest

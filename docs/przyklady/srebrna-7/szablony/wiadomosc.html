@@ -1,4 +1,5 @@
-<!-- Wiadomość w rozmowie (wzór: AQQ 7): awatar w ramce po lewej, obok nadawca z dwukropkiem, czas po prawej i treść. -->
+<!-- Wiadomość w rozmowie (wzór: AQQ 7, Message/in.htm): awatar w ramce po lewej; nad treścią nadawca
+     z dwukropkiem, czas po prawej przy treści. -->
 <div class="sk-wiadomosc">
   <div class="sk-wiad-awatar">
     <hk-slot name="avatar"></hk-slot>
@@ -8,8 +9,10 @@
       <hk-slot name="state-icon"></hk-slot>
       <span class="msg-who" title="{{jid}}">{{name}}:</span>
       <hk-slot name="peer"></hk-slot>
+    </div>
+    <div class="sk-wiad-tresc">
+      <div class="msg-body"><hk-slot name="text"></hk-slot></div>
       <span class="msg-time" title="{{date}}">{{time}}</span>
     </div>
-    <div class="msg-body"><hk-slot name="text"></hk-slot></div>
   </div>
 </div>

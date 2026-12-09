@@ -1,11 +1,12 @@
-<!-- Wiadomość w pokoju (wzór: AQQ 3.0.2.82 Standard): kolorowy pasek po lewej i kolor pseudonimu. -->
+<!-- Wiadomość w pokoju (wzór: Message/chat.htm): jak w rozmowie, pseudonim w kolorze osoby i pasek
+     tego koloru po lewej. -->
 <div class="sk-wiadomosc sk-pokoj {{nick-color}}">
   <div class="msg-head">
     <hk-slot name="avatar"></hk-slot>
     <hk-slot name="state-icon"></hk-slot>
     <span class="msg-who" title="{{jid}}">{{name}}</span>
     <hk-slot name="peer"></hk-slot>
-    <span class="msg-time">{{date}}, {{time}}</span>
+    <span class="msg-time" title="{{date}}">{{date}}, {{time}}</span>
   </div>
   <div class="msg-body"><hk-slot name="text"></hk-slot></div>
 </div>
