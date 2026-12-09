@@ -1171,6 +1171,13 @@ Jeden kod z komputerami; różnice okien w `app/src/platform.rs`, opis budowy i 
   `x86_64` i `x86`, ten sam klucz (`b04dbab1…36b04ea`), `versionCode` 4000. Szybka budowa na prośbę użytkownika –
   bez bramki i testu okna w tym przebiegu (bramka zielona na tym samym kodzie przed scaleniem `xmpp-8b`).
   Nieuruchomione na telefonie ani na emulatorze.
+- ◐ Wydanie 0.5.0 (2026-12-09; wszystkie skórki przykładowe wbudowane, skórki na wzór AQQ przepisane jako 2.0,
+  przezroczysta ramka, cień okna, awatary 1:1 albo okrągłe, zestawy ikon i dźwięków skórek, szybsze duże listy
+  kontaktów, przełącznik rozłączonych w grupie): AppImage, `.deb` i `.tar.gz` (Linux x86_64) z bramką i testem
+  okna (scenariusz `wtyczki` przeszedł za drugim razem – niestabilny czas odpowiedzi rozmówcy testowego) oraz
+  jeden APK release dla `arm64-v8a`, `armeabi-v7a`, `x86_64` i `x86`, ten sam klucz (`b04dbab1…36b04ea`),
+  `versionCode` 5000. Nieuruchomione na telefonie ani na emulatorze; przezroczystości i cienia nie sprawdzono
+  z kompozytorem okien.
 - ✅ Dotknięcie powiadomienia o wiadomości otwiera rozmowę: identyfikator powiadomienia wraca z intencji
   (`ConnectionPlugin.kt`) kanałem do rdzenia, który zna rozmowę tylko dla własnych powiadomień (32 ostatnie).
 - ✅ Układ pozostałych okien na wąskim ekranie (sprawdzone na emulatorze: konfiguracja pokoju z powiązaniami,
