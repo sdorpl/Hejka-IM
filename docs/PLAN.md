@@ -55,7 +55,8 @@ Oznaczenia: ✅ jest, ◐ częściowo, ☐ do zrobienia, ✖ pomijamy (powód w 
 - ◐ XMPP ponad AQQ (etap 8b, części B–E): zakres przyjęty 2026-12-08 (rozszerzenia wiadomości z części D – każde
   z opcją wyłączenia, domyślnie wyłączone); powiadomienia na Androidzie – wariant
   wybrany 2026-12-09 (UnifiedPush, zapasowo FCM, bez push – usługa w tle; opis w części B); zależności push zatwierdzone
-  2026-12-09; otwarte: zależność dla szyfrowania OMEMO i bramka push.
+  2026-12-09; bramka push – serwera, a bez niej
+  publiczna (2026-12-09); otwarte: zależność dla szyfrowania OMEMO.
 - ✅ Nieprzeczytane i ostatnie rozmowy (etap 11, 2026-12-08): zamknięcie zakładki oglądanej choć raz =
   przeczytane, zamkniętej bez oglądania – nie; widok „Powiadomienia” na pasku widoków (centrum powiadomień)
   z licznikiem nieodczytanych zdarzeń; na Androidzie widok startowy – Powiadomienia.
@@ -962,7 +963,11 @@ zasobów (przeniesiony), reszta – własna.
     Apache-2.0) i Firebase Cloud Messaging (`com.google.firebase:firebase-messaging`, Apache-2.0, ale ciągnie
     zamknięte usługi Google Play – tylko w wariancie pakietu z FCM). Licencja i źródło – w tym samym commicie co
     zależność.
-  - Do ustalenia: kto utrzymuje bramkę push (XEP-0357 „app server”), potrzebną obu usługom.
+  - Bramka push (XEP-0357 „app server”; decyzja 2026-12-09): gdy serwer XMPP konta ma własną bramkę (ogłasza ją
+    w usługach) – bramka serwera; gdy nie – bramka publiczna. Uwaga: FCM dostarcza tylko do programu z kluczem jego
+    projektu Firebase, więc bramka publiczna obejmie UnifiedPush; dla FCM bez bramki serwera – tryb usługi w tle
+    (albo własna bramka – osobna decyzja). Którą bramkę publiczną – do wybrania przy pracy, z możliwością zmiany
+    w ustawieniach.
 
 ### C. Wiele urządzeń (ponad AQQ)
 
