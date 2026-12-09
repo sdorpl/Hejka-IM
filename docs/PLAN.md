@@ -282,7 +282,13 @@ ustawienia: Proxy, Bezpieczeństwo, Skróty klawiaturowe.
   przepisane od nowa według zrzutów oryginalnego AQQ (AQQ-RS `screenshots/aqq-orig/`) i podglądów kompozycji –
   własna ramka okien (szkło Windows 7 w „Srebrnej 7”), układ pasków, grup, zaznaczenia i wiadomości jak we
   wzorze, zastępczy awatar z sylwetką; opis w `docs/ANALIZA.md`. Odstępstwa: bez grafik AQQ (tła, logo, ikony
-  stanów z logo), bez przezroczystości ramki (okno Tauri jest prostokątne i nieprzezroczyste).
+  stanów z logo).
+- ✅ **Przezroczysta ramka i kształt awatarów** (2026-12-09): `skin.frame_transparent` – tło `<html>` przezroczyste,
+  szkło i zaokrąglenia skórka rysuje na `#frame-bg` (wzór: AQQ-RS, `#sk-frame-bg`; „Srebrna 7” – szkło Windows 7
+  z zaokrąglonymi rogami); okna komputera mają przezroczyste tło WebView od utworzenia (Linux – wymaga
+  kompozytora). `skin.avatar` – `square` albo `circle`; awatar zawsze 1:1 (rozmiar z `width`), „Różana” – koło.
+  Poprawka: klasa pustej listy `.empty` nie rozciąga już awatara bez obrazka. Odstępstwa: bez cienia za oknem
+  (marginesu cienia jak FORMOFFSET – rozmiar okien zostaje jak przy ramce bez cienia).
 - ✅ Emotikony: zestaw wbudowany ze znaków Unicode (bez grafik), zestawy z paczek (obrazki albo tekst), kilka
   zestawów naraz z priorytetem; w rozmowach i opisach kontaktów na liście (opcje), „Restrykcyjnie”, adresy bez
   zmian; zamiana tylko na węzły DOM. Okno wyboru – warstwa nad polem wpisywania (przycisk „Emotki”, zakładka na

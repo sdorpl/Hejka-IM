@@ -19,6 +19,7 @@
         "minHeight": 300,
         "minimizable": false,
         "maximizable": false,
+        "transparent": true,
         "visible": false
       }
     ],

@@ -106,6 +106,17 @@ Do tego część zależna od rodzaju (niżej). Plik w UTF-8, do 256 KiB.
   `frame-minimize`, `frame-maximize`, `frame-restore`, `close`. Brak = ramka systemu. Inna wartość niż
   `true`/`false` – odmowa instalacji. Użytkownik może ramkę wyłączyć („Własna ramka okien” w „Dostosuj wygląd”);
   przy wyglądzie systemowym zawsze jest ramka systemu.
+- **`frame_transparent`** – `true` (tylko z `frame: true`): ramka **częściowo przezroczysta**. Tło `<html>`
+  staje się przezroczyste (`data-hk-transparent`), więc wszystko poza `<body>` – obramowanie, odstępy `<html>`
+  (np. `html[data-hk-frame] { padding: 26px 6px 6px }`) i pasek tytułu, jeśli skórka nada mu kolor z
+  przezroczystością – pokazuje to, co za oknem. Szkło, cień i zaokrąglone rogi skórka rysuje na `#frame-bg`
+  (element na całe okno, pod treścią, np. `#frame-bg { background: rgba(160, 190, 220, .55);
+  border-radius: 8px 8px 0 0 }`); okno zmaksymalizowane – `html[data-hk-maximized]`. Na Linuksie przezroczystość
+  wymaga kompozytora okien (bez niego przezroczyste miejsca są czarne). Inna wartość niż `true`/`false` albo
+  `true` bez `frame` – odmowa instalacji.
+- **`avatar`** – kształt awatarów: `square` (brak) albo `circle` (koło, `data-hk-avatar="circle"`). Awatar ma
+  zawsze proporcje **1:1**: rozmiar wyznacza `width`, wysokość program liczy sam (`aspect-ratio`), obrazek
+  wypełnia kwadrat (przycięty, wyśrodkowany). Inna wartość – odmowa instalacji.
 - **`recolor`** – `false` blokuje suwaki kolorystyki w oknie „Dostosuj wygląd” (np. skórka z grafikami, które
   po przebarwieniu wyglądałyby źle); brak = `true`.
 - **`options`** – własne ustawienia skórki (do 32), które użytkownik zmienia w oknie „Dostosuj wygląd” na
@@ -280,7 +291,8 @@ usunięcie oznacza nową wersję, a stara nazwa działa jeszcze co najmniej prze
   programu w pasku tytułu (styl Hybrydowy okna głównego: menu kompaktowe, widoki)), `#titlebar-buttons` (przyciski
   ramki), `#titlebar-min` (przycisk „Minimalizuj”), `#titlebar-max` (przycisk „Maksymalizuj” / „Przywróć”),
   `#titlebar-close` (przycisk „Zamknij”), `.resize-edge` (strefa zmiany rozmiaru na krawędzi albo w rogu (data-dir:
-  North, SouthEast…)), `.avatar-img` (element z awatarem jako obrazkiem tła (klasa empty – bez awatara, znak
+  North, SouthEast…)), `#frame-bg` (tło ramki pod treścią okna (skin.frame; przy skin.frame_transparent – miejsce na
+  szkło, zaokrąglenia)), `.avatar-img` (element z awatarem jako obrazkiem tła (klasa empty – bez awatara, znak
   zastępczy)).
 - Okno `list`: `#top` (góra okna: pasek menu, widoki, karta konta), `#menubar` (pasek menu), `#tabs` (pasek widoków
   (Kontakty, Czaty)), `#compact-btn` (przycisk menu kompaktowego (ikona stanu; widoczny w stylu Kompaktowym)),
@@ -331,7 +343,9 @@ connecting), `[data-hk-window]` (okno (na <html>), nazwy z „windows”), `[dat
 <html>) – arkusz skórki wtedy nie działa), `.found` (wiadomość znaleziona (Historia)), `[data-hk-skeleton]` (okno ma
 szkielet ze skórki (na <html>)), `[data-hk-frame]` (okno ma własną ramkę skórki (na <html>)), `[data-hk-active]` (okno
 aktywne: true, false (na <html>, przy własnej ramce)), `[data-hk-maximized]` (okno zmaksymalizowane (na <html>, przy
-własnej ramce)), `.nick-N` (kolor pseudonimu w pokoju: .nick-1 … .nick-24), `[data-hk-main-style]` (styl okna głównego
+własnej ramce)), `[data-hk-transparent]` (ramka przezroczysta: tło <html> przezroczyste (na <html>,
+skin.frame_transparent przy własnej ramce)), `[data-hk-avatar]` (kształt awatarów (na <html>): square, circle
+(skin.avatar)), `.nick-N` (kolor pseudonimu w pokoju: .nick-1 … .nick-24), `[data-hk-main-style]` (styl okna głównego
 (na <html>): normal, compact), `[data-hk-compact-menu]` (układ menu kompaktowego (na <html>): tabs, submenus),
 `[data-icon]` (ikona przed elementem (::before): nazwa z „Ikony”, obrazek w zmiennej --hk-icon-<nazwa>),
 `[data-hk-opt-avatars]` (opcja awatarów na liście (na <html>): off, always, selected), `[data-hk-opt-empty-avatars]`

@@ -245,8 +245,10 @@ pub fn open(app: &AppHandle, win: Win<'_>, focus: bool) -> Result<bool, String> 
         .minimizable(frame.minimizable)
         .maximizable(frame.maximizable)
         .focused(focus);
-        // Windows: tło WebView może być przezroczyste (efekt Fluent za oknem); bez efektu – zwykłe.
-        #[cfg(target_os = "windows")]
+        // Tło WebView może być przezroczyste: efekt Fluent za oknem (Windows) i przezroczysta ramka
+        // skórki (`skin.frame_transparent`). Przezroczystości nie da się włączyć po utworzeniu okna, więc
+        // ma ją każde okno; nieprzezroczyste tło `<html>` daje zwykłe okno. Na podstawie AQQ-RS
+        // (`app/src/platform.rs`, `apply_builder`), MIT.
         let b = b.transparent(true);
         let w = b.build().map_err(|e| e.to_string())?;
         if custom {

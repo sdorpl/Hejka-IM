@@ -321,6 +321,8 @@ const Hejka = (() => {
     html.dataset.hkMainStyle = style.main_style === "compact" ? "compact" : "normal";
     // (hybrid – niżej, po ramce)
     html.dataset.hkCompactMenu = style.compact_menu === "submenus" ? "submenus" : "tabs";
+    // Kształt awatarów (skin.avatar): kwadrat albo koło, zawsze 1:1 (main.css).
+    html.dataset.hkAvatar = style.skin_avatar === "circle" ? "circle" : "square";
     // Opcje skórki (skin.options) – data-hk-skin-<id>="on|off|<wybór>"; nazwy i wartości sprawdził rdzeń,
     // tu jeszcze raz (trafiają do nazwy atrybutu).
     for (const a of [...html.attributes]) if (a.name.startsWith("data-hk-skin-")) html.removeAttribute(a.name);
@@ -367,6 +369,9 @@ const Hejka = (() => {
     // Styl Hybrydowy rdzeń daje tylko z własną ramką (przyciski w pasku tytułu).
     if (style.main_style === "hybrid") html.dataset.hkMainStyle = "hybrid";
     applyFrame(style.frame || null);
+    // Przezroczysta ramka (skin.frame_transparent) – tylko przy własnej ramce tego okna.
+    if (style.frame && style.skin_frame_transparent === true && html.dataset.hkFrame !== undefined) html.dataset.hkTransparent = "";
+    else delete html.dataset.hkTransparent;
     skinReadyResolve();
     for (const fn of templateListeners) {
       try { fn(); } catch (e) { notice(`Błąd okna: ${e}`); }
@@ -446,7 +451,8 @@ const Hejka = (() => {
     } catch (e) {
       // Pasek się nie zbudował – bez niego okna nie dałoby się przesunąć: ramka systemu.
       document.getElementById("titlebar")?.remove();
-      for (const a of ["hkFrame", "hkActive", "hkMaximized"]) delete html.dataset[a];
+      document.getElementById("frame-bg")?.remove();
+      for (const a of ["hkFrame", "hkActive", "hkMaximized", "hkTransparent"]) delete html.dataset[a];
       invoke("frame_failed").catch(() => {});
       notice(`Ramka skórki: ${e}`);
     }
@@ -461,6 +467,7 @@ const Hejka = (() => {
       frame.tabsMark = null;
     }
     document.getElementById("titlebar")?.remove();
+    document.getElementById("frame-bg")?.remove();
     document.querySelectorAll(".resize-edge").forEach((e) => e.remove());
     frame.unlisten.splice(0).forEach((u) => { try { u(); } catch { /* okno zamknięte */ } });
     frame.key = key;
@@ -486,6 +493,8 @@ const Hejka = (() => {
       h("div", { id: "titlebar-tools" }),
       h("div", { id: "titlebar-buttons" }, buttons));
     document.body.prepend(bar);
+    // Tło ramki pod treścią (skórka z przezroczystą ramką rysuje na nim szkło, zaokrąglenia; wzór: AQQ-RS).
+    document.body.prepend(h("div", { id: "frame-bg", "aria-hidden": "true" }));
     frameTitle();
     setFrameIcon(frame.icon);
     if (f.resizable) {

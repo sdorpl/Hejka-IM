@@ -168,6 +168,12 @@ button { font: inherit; color: inherit; }
     var(--hk-avatar-bg);
 }
 
+/* Awatar ma zawsze proporcje 1:1: rozmiar wyznacza szerokość, wysokość wynika z niej (skórka nie
+   rozciągnie go w pionie ani w flex). skin.avatar = circle – koło (data-hk-avatar na <html>). */
+.avatar { display: inline-block; align-self: center; height: auto !important; min-height: 0 !important;
+  aspect-ratio: 1 / 1 !important; }
+html[data-hk-avatar="circle"] .avatar { border-radius: 50% !important; }
+
 /* Obrazek awatara (common.js avatarNode/fillAvatar) zamiast znaku zastępczego. */
 .avatar-img:not(.empty) { background-size: cover; background-position: center; background-repeat: no-repeat; }
 .state-button { padding: 0; cursor: pointer; position: relative; }
@@ -309,6 +315,12 @@ html[data-hk-main-style="hybrid"] #tabs #compact-btn { display: flex; }
    rysuje program (common.js), skórka je stylizuje. Okno jest o tyle większe od treści (platform.rs). */
 html[data-hk-frame] { box-sizing: border-box; padding-top: 26px; border: 1px solid var(--hk-card-border); }
 html[data-hk-frame][data-hk-maximized] { border-color: transparent; }
+/* Przezroczysta ramka (skin.frame_transparent): tło <html> nie przechodzi na płótno (CSS 2.1 §14.2 –
+   obrazek tła, choćby przezroczysty, zatrzymuje przejęcie tła z <body>), więc poza <body> okno jest
+   przezroczyste; ramkę rysuje skórka na #frame-bg (pod treścią). Na podstawie AQQ-RS
+   (app/src/skin.rs, #sk-frame-bg), MIT. Linux: przezroczystość wymaga kompozytora okien. */
+html[data-hk-transparent] { background: transparent linear-gradient(transparent, transparent) !important; border-color: transparent; }
+#frame-bg { position: fixed; inset: 0; z-index: -1; pointer-events: none; }
 #titlebar {
   position: fixed; z-index: 1000; top: 1px; left: 1px; right: 1px; height: 26px;
   display: flex; align-items: center; gap: 6px; padding-left: 6px;
@@ -469,7 +481,8 @@ html[data-hk-opt-animations="off"] *, html[data-hk-opt-animations="off"] *::befo
 }
 .account-state { padding: 2px; border: 0; background: none; cursor: pointer; }
 
-.empty { padding: 24px 12px; text-align: center; color: var(--hk-muted); }
+/* Pusta lista – nie awatar bez obrazka (ta sama klasa: avatar-img empty). */
+.empty:not(.avatar) { padding: 24px 12px; text-align: center; color: var(--hk-muted); }
 
 /* Pasek stanu */
 #statusbar {

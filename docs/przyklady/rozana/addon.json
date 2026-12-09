@@ -50,6 +50,7 @@
     },
     "compact_menu": "tabs",
     "frame": true,
+    "avatar": "circle",
     "templates": {
       "list-body": "szablony/lista.html",
       "group": "szablony/grupa.html",

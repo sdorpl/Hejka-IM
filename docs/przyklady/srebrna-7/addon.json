@@ -67,6 +67,7 @@
       "message-info": "szablony/info.html"
     },
     "frame": true,
+    "frame_transparent": true,
     "icons": {
       "state-available": "ikony/stan-available.svg",
       "state-chatty": "ikony/stan-chatty.svg",

@@ -169,7 +169,8 @@ decyzje własne, okno po oknie. Stan funkcji – `docs/PLAN.md`.
   `CW.png` i pliki kompozycji (`Contacts/Body.htm`, `Message/body.htm`, gradienty z obrazków pasków). Wszystkie
   mają własną ramkę (`frame`) i szablony; bez grafik AQQ (tła z żarówką, serca, logo, ikony stanów z logo) –
   sam CSS, a w „Srebrnej 7” własne ikony stanów SVG (kwadraciki z połyskiem jak w AQQ 7).
-  - „Srebrna 7” (AQQ 7): szklana ramka Windows 7 (tafla 6 px, ciemny tytuł w jasnej poświacie, jasna i ciemna
+  - „Srebrna 7” (AQQ 7): szklana, przezroczysta ramka Windows 7 z zaokrąglonymi górnymi rogami
+    (`frame_transparent`, tafla na `#frame-bg`; tafla 6 px, ciemny tytuł w jasnej poświacie, jasna i ciemna
     linia wokół treści), pasek kwadratowych przycisków w ramkach `#a1a9b4`, karta konta w jasnej ramce, grupy –
     trójkąt, nazwa `#1e329b` i linia `#8793c0` do prawej, zaznaczenie `#dfecf9`→`#c1dbfc` w ramce `#7da2ce`
     z identyfikatorem i awatarem, wiadomości na tle `#f1f5fa`→`#fcfcfd` z awatarem w ramce, nadawcą `#0066d3`
@@ -186,7 +187,7 @@ decyzje własne, okno po oknie. Stan funkcji – `docs/PLAN.md`.
     pasek widoków z polami 39×42 świecącymi na niebiesko, lista na czerni w ramce `#353333`, grupy – pasek
     `#4f4f4f`→`#010101` z błękitnym trójkątem i nazwą, kontakty z kreską `#323232`, wiadomości z ciemnym paskiem
     nagłówka (przychodzące `#64caff`, wysłane `#128ccb`).
-  - „Różana” (Sweet Dreams): fioletowa ramka i menu jako zakładki wersalikami, różowy pasek z okrągłymi
+  - „Różana” (Sweet Dreams): okrągłe awatary (`avatar: circle`), fioletowa ramka i menu jako zakładki wersalikami, różowy pasek z okrągłymi
     przyciskami, lista `#ffbce6` w białej ramce, grupy z kreskami `#ffd1ee`/`#ff80c9`, śliwkowe nazwy `#8a0b53`
     i pochylone opisy `#a6437b`, malinowe zaznaczenie, wiadomości na półprzezroczystych pasach na `#ff77c4`,
     komunikaty na `#d94e9e`, fioletowy pasek narzędzi i stanu.
@@ -416,8 +417,12 @@ program w HTML/CSS, skórka ją tylko stylizuje (`skin.frame: true`, części `#
   pasek menu zostaje. Bez własnej ramki – Normalny.
 - **Odporność**: wyjątek przy budowie paska → komenda `frame_failed` → okno wraca do ramki systemu (zawsze da się
   je przesunąć i zamknąć). Uprawnienia ramki (`app/capabilities/frame.json`) – tylko okna programu.
-- **Cień i przezroczystość**: Windows – cień i zaokrąglenia systemu (`set_shadow`). Linux – bez przezroczystości
-  i cienia w CSS: WebKitGTK ustala przezroczystość przy tworzeniu okna, a bez kompozytora tło jest czarne.
+- **Cień i przezroczystość**: Windows – cień i zaokrąglenia systemu (`set_shadow`). Przezroczystość ramki –
+  z wyboru skórki (`skin.frame_transparent`, 2026-12-09): WebKitGTK i WebView2 ustalają przezroczystość przy
+  tworzeniu okna, więc każde okno komputera powstaje z przezroczystym tłem (jak w AQQ-RS `apply_builder`),
+  a nieprzezroczyste tło `<html>` daje zwykłe okno. Przy `frame_transparent` tło `<html>` znika (przezroczysty
+  obrazek tła zatrzymuje przejęcie tła `<body>`, CSS 2.1 §14.2), widać `<body>` i `#frame-bg` (szkło skórki).
+  Linux bez kompozytora – przezroczyste miejsca czarne. Cienia w CSS (margines wokół okna) nie ma.
   Przepuszczanie kliknięć przez cień – ✖ (Tauri nie ma kształtu okna).
 
 ### Kontrakt skórek (projekt)

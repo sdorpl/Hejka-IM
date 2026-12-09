@@ -153,6 +153,7 @@
       "#titlebar-max": "przycisk „Maksymalizuj” / „Przywróć”",
       "#titlebar-close": "przycisk „Zamknij”",
       ".resize-edge": "strefa zmiany rozmiaru na krawędzi albo w rogu (data-dir: North, SouthEast…)",
+      "#frame-bg": "tło ramki pod treścią okna (skin.frame; przy skin.frame_transparent – miejsce na szkło, zaokrąglenia)",
       ".avatar-img": "element z awatarem jako obrazkiem tła (klasa empty – bez awatara, znak zastępczy)"
     },
     "list": {
@@ -285,6 +286,8 @@
     "[data-hk-frame]": "okno ma własną ramkę skórki (na <html>)",
     "[data-hk-active]": "okno aktywne: true, false (na <html>, przy własnej ramce)",
     "[data-hk-maximized]": "okno zmaksymalizowane (na <html>, przy własnej ramce)",
+    "[data-hk-transparent]": "ramka przezroczysta: tło <html> przezroczyste (na <html>, skin.frame_transparent przy własnej ramce)",
+    "[data-hk-avatar]": "kształt awatarów (na <html>): square, circle (skin.avatar)",
     ".nick-N": "kolor pseudonimu w pokoju: .nick-1 … .nick-24",
     "[data-hk-main-style]": "styl okna głównego (na <html>): normal, compact",
     "[data-hk-compact-menu]": "układ menu kompaktowego (na <html>): tabs, submenus",

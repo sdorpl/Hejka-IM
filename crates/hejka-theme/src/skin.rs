@@ -86,6 +86,13 @@ pub struct Style {
     /// Skórka ma wystylowaną własną ramkę okien (`skin.frame`, brak = ramka systemu).
     #[serde(rename = "skin_frame")]
     pub frame: bool,
+    /// Ramka częściowo przezroczysta (`skin.frame_transparent`, tylko z `frame`): tło `<html>` znika,
+    /// pod treścią rysuje się `#frame-bg` – skórka nadaje mu kolor z przezroczystością, zaokrąglenia.
+    #[serde(rename = "skin_frame_transparent")]
+    pub frame_transparent: bool,
+    /// Kształt awatarów (`skin.avatar`): kwadrat (brak) albo koło; proporcje zawsze 1:1.
+    #[serde(rename = "skin_avatar")]
+    pub avatar: AvatarShape,
     /// Zrzuty ekranu do podglądu w Ustawieniach: rodzaj (`list`, `chat`) → plik w paczce. Do okien
     /// nie trafiają (podgląd czyta `Library::skin_preview`).
     #[serde(skip)]
@@ -114,6 +121,15 @@ pub enum CompactMenu {
     #[default]
     Tabs,
     Submenus,
+}
+
+/// Kształt awatarów skórki – zawsze 1:1; koło przycina obrazek do okręgu.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AvatarShape {
+    #[default]
+    Square,
+    Circle,
 }
 
 /// Rodzaje zrzutów podglądu skórki (lista kontaktów, okno rozmowy).
@@ -177,6 +193,12 @@ struct Section {
     /// `true` – skórka stylizuje własną ramkę okien (pasek tytułu rysuje program).
     #[serde(default)]
     frame: Option<bool>,
+    /// `true` – ramka częściowo przezroczysta (wymaga `frame`).
+    #[serde(default)]
+    frame_transparent: Option<bool>,
+    /// `square` (brak) albo `circle`.
+    #[serde(default)]
+    avatar: Option<AvatarShape>,
     /// Ikony: nazwa z kontraktu → plik PNG z paczki.
     #[serde(default)]
     icons: BTreeMap<String, String>,
@@ -394,6 +416,13 @@ fn load_with(m: &Manifest, files: &dyn Files, strict: bool) -> Result<Style, Err
             "skórka nie ma zmiennych, arkusza, szablonów ani ikon".into(),
         ));
     }
+    let frame = section.frame.unwrap_or(false);
+    let frame_transparent = section.frame_transparent.unwrap_or(false);
+    if frame_transparent && !frame {
+        return Err(Error::Package(
+            "„frame_transparent” działa tylko z własną ramką („frame”: true)".into(),
+        ));
+    }
     let options = crate::skin_options::parse(section.options)?;
     let suggests = section.suggests.check()?;
     let splash = section
@@ -409,7 +438,9 @@ fn load_with(m: &Manifest, files: &dyn Files, strict: bool) -> Result<Style, Err
         outside_contract,
         recolor: section.recolor.unwrap_or(true),
         compact_menu: section.compact_menu.unwrap_or_default(),
-        frame: section.frame.unwrap_or(false),
+        frame,
+        frame_transparent,
+        avatar: section.avatar.unwrap_or_default(),
         previews,
         icons,
         options,
@@ -605,14 +636,18 @@ mod tests {
         assert!(s.recolor);
         assert_eq!(s.compact_menu, CompactMenu::Tabs);
         assert!(!s.frame);
+        assert!(!s.frame_transparent);
+        assert_eq!(s.avatar, AvatarShape::Square);
         assert!(s.previews.is_empty());
 
         let m = manifest(&format!(
-            r#"{{{vars},"preview":{{"list":"p/lista.png","chat":"p/rozmowa.jpg"}},"recolor":false,"compact_menu":"submenus","frame":true}}"#
+            r#"{{{vars},"preview":{{"list":"p/lista.png","chat":"p/rozmowa.jpg"}},"recolor":false,"compact_menu":"submenus","frame":true,"frame_transparent":true,"avatar":"circle"}}"#
         ));
         let s = load(&m, &f).unwrap();
         assert!(!s.recolor);
         assert!(s.frame);
+        assert!(s.frame_transparent);
+        assert_eq!(s.avatar, AvatarShape::Circle);
         assert_eq!(s.compact_menu, CompactMenu::Submenus);
         assert_eq!(s.previews.len(), 2);
         assert!(
@@ -636,6 +671,11 @@ mod tests {
             r#""compact_menu":"wstazka""#,
             r#""recolor":"tak""#,
             r#""frame":"tak""#,
+            r#""frame_transparent":1"#,
+            r#""frame_transparent":true"#,
+            r#""frame":false,"frame_transparent":true"#,
+            r#""avatar":"owal""#,
+            r#""avatar":true"#,
         ] {
             let m = manifest(&format!("{{{vars},{bad}}}"));
             assert!(load(&m, &f).is_err(), "{bad}");

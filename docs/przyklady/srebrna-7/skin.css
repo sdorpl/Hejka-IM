@@ -67,6 +67,24 @@ html[data-hk-frame][data-hk-active="false"] {
   background: linear-gradient(180deg, #e2e8ee 0, #d3dbe3 40px, #cbd4dd 100%);
 }
 html[data-hk-frame][data-hk-maximized] { padding: 26px 0 0; }
+/* Szkło przezroczyste (skin.frame_transparent): tafla na #frame-bg, przez nią widać to, co za oknem;
+   górne rogi zaokrąglone jak w Windows 7. Tło <html> wyżej zostaje na wypadek okna bez przezroczystości. */
+#frame-bg {
+  border: 1px solid var(--sk-glass-edge);
+  border-radius: 7px 7px 0 0;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.5) 0, rgba(255, 255, 255, 0) 13px),
+    linear-gradient(180deg,
+      color-mix(in srgb, var(--sk-glass-top) 80%, transparent) 0,
+      color-mix(in srgb, var(--sk-glass-mid) 70%, transparent) 40px,
+      color-mix(in srgb, var(--sk-glass-bot) 76%, transparent) 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45);
+}
+html[data-hk-active="false"] #frame-bg {
+  border-color: #6d7782;
+  background: linear-gradient(180deg, rgba(226, 232, 238, 0.82) 0, rgba(211, 219, 227, 0.76) 40px, rgba(203, 212, 221, 0.76) 100%);
+}
+html[data-hk-maximized] #frame-bg { border-width: 0; border-radius: 0; }
 html[data-hk-frame] body {
   box-sizing: border-box;
   border: 1px solid var(--sk-glass-inner);
