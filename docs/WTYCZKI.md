@@ -4,9 +4,25 @@ Wtyczka to dodatek rodzaju `plugin`: skrypt JavaScript z opisem w `addon.json`, 
 w paczkę `.hjk` (format paczki i wspólne pola opisu – `docs/DODATKI.md`). Wtyczka działa na każdej platformie
 programu (Linux, Windows, Android) i nie zależy od systemu.
 
-Przykład: `docs/przyklady/autoodpowiedz/` – autoodpowiedź w stanie „Nieobecny”, z poleceniem w menu Program,
-w menu kontaktu i przyciskiem w oknie rozmów, z ustawieniami i własnymi danymi. Paczka:
-`python3 -I tools/pack-addon.py docs/przyklady/autoodpowiedz autoodpowiedz.hjk`.
+Przykłady:
+
+- `docs/przyklady/autoodpowiedz/` (API 1) – autoodpowiedź w stanie „Nieobecny”, z poleceniem w menu Program,
+  w menu kontaktu i przyciskiem w oknie rozmów, z ustawieniami i własnymi danymi;
+- `docs/przyklady/statystyki/` (API 2) – liczy wiadomości z rozmówcami, pokazuje licznik w podpowiedzi
+  kontaktu, zmienia napis swojego polecenia, otwiera rozmowę w tle i zamyka kartę, odtwarza dźwięk.
+
+Paczka: `python3 -I tools/pack-addon.py docs/przyklady/autoodpowiedz autoodpowiedz.hjk`.
+
+## Wersje API
+
+| Wersja | Co dodaje |
+|---|---|
+| 1 | zdarzenia wiadomości, stanów i poleceń; akcje wysyłania, powiadomień, stanu, wstawiania tekstu, danych wtyczki |
+| 2 | lista kontaktów i wizytówki, dodawanie/usuwanie/blokowanie kontaktów, pokoje i stan pisania, karty okna rozmów, stan jednego konta i stan kierowany, rozłączenie konta, zmiana poleceń, dopisek w podpowiedzi kontaktu, dźwięki, kontrolowany klient HTTP, wersja i język programu w `start` |
+
+Program obsługuje wtyczki API 1 i 2. Wtyczka API 1 działa bez zmian (może też wołać nowe akcje, które nie
+wymagają nowych uprawnień); uprawnienia API 2 (`contacts.write`, `rooms.read`, `tabs.read`, `tabs.write`,
+`sound`, `http`) może zadeklarować tylko wtyczka z `"api": 2`. Wtyczki protokołowe (WASM) mają `"api": 1`.
 
 ## Jak działa wtyczka
 
@@ -56,11 +72,12 @@ w menu kontaktu i przyciskiem w oknie rozmów, z ustawieniami i własnymi danymi
 
 | Pole `plugin` | Znaczenie |
 |---|---|
-| `api` | wersja API – dziś `1`; wtyczka dla innej wersji nie jest instalowana |
+| `api` | wersja API – `1` albo `2`; wtyczka dla innej wersji nie jest instalowana |
 | `script` | plik `.js` w paczce, UTF-8, do 512 KiB |
 | `permissions` | uprawnienia (niżej); nieznane – paczka odrzucona |
 | `commands` | do 16 poleceń: `id` (jak identyfikator dodatku), `label` (do 64 znaków), `place`: `program` (menu Program, nad „Dodatki…”), `contact` (menu kontaktu), `chat` (przycisk na pasku okna rozmów) |
 | `settings` | do 32 pól: `id`, `label`, `type`: `text` (`max` – długość, domyślnie 200, najwięcej 2000), `bool`, `number` (`min`, `max`, liczby całkowite); `default` musi pasować do pola |
+| `http` | API 2: do 16 hostów, z których wtyczka może pobierać (`http-get`) – nazwa dokładna albo `*.domena`, bez adresów IP i portów; tylko razem z uprawnieniem `http` (i odwrotnie); instalator i menedżer pokazują listę |
 
 Innych pól w części `plugin` być nie może (paczka zostanie odrzucona).
 
@@ -76,9 +93,18 @@ Innych pól w części `plugin` być nie może (paczka zostanie odrzucona).
 | `notify` | akcja `notify` |
 | `chat.insert` | akcja `insert-text` |
 | `storage` | akcje `storage-get`, `storage-set` |
+| `contacts.read` (API 2 – więcej) | także zdarzenia `contact-added`, `contact-removed`, `contact-selected`; akcje `contacts-list`, `contact-get`, `contact-vcard`, `contact-tooltip` |
+| `messages.read` (API 2 – więcej) | także zdarzenie `typing` |
+| `status.read` (API 2 – więcej) | także zdarzenie `account-disconnected` |
+| `contacts.write` (API 2) | akcje `contact-add`, `contact-remove`, `contact-block` |
+| `rooms.read` (API 2) | zdarzenia `room-message-in`, `room-message-out`, `room-presence` |
+| `tabs.read` (API 2) | zdarzenia `tab-opened`, `tab-closed`, `tab-activated`; akcja `tabs-list` |
+| `tabs.write` (API 2) | akcje `tab-open`, `tab-close`, `tab-focus` |
+| `sound` (API 2) | akcja `play-sound` |
+| `http` (API 2) | akcja `http-get` – tylko hosty z listy `http` |
 
-Bez uprawnień wtyczka dostaje `start`, `command` (kliknięcie jej polecenia) i `settings`, i może pisać do dziennika
-(`log`).
+Bez uprawnień wtyczka dostaje `start`, `command` (kliknięcie jej polecenia) i `settings`, może pisać do dziennika
+(`log`) i zmieniać swoje polecenia (`command-update`).
 
 ## Obiekt `hejka`
 
@@ -89,18 +115,31 @@ hejka.plugin                          // { id, name, version, permissions } – 
 hejka.call(akcja, argumenty)          // dowolna akcja → Promise (wynik albo błąd z opisem)
 hejka.sendMessage(do, treść, konto?)  // = call("send-message", { to, body, account })
 hejka.notify(tekst, tytuł?)           // = call("notify", { text, title })
-hejka.setStatus(stan?, opis?)         // = call("set-status", { status, description })
+hejka.setStatus(stan?, opis?, opcje?) // = call("set-status", { status, description, account, to }) – opcje API 2
 hejka.insertText(konto, jid, tekst)   // = call("insert-text", { account, jid, text })
 hejka.storage.get(klucz)              // = call("storage-get", { key }) → tekst albo null
 hejka.storage.set(klucz, wartość)     // = call("storage-set", { key, value }); null usuwa
 hejka.log(tekst)                      // = call("log", { text }) – dziennik programu i menedżer wtyczek
+// API 2
+hejka.contacts.list(konto?)           // = call("contacts-list", { account }) → [kontakt]
+hejka.contacts.get(konto, jid)        // = call("contact-get", …) → kontakt albo null
+hejka.contacts.vcard(konto, jid)      // = call("contact-vcard", …) → wizytówka (czeka do 15 s)
+hejka.contacts.add(konto, jid, nazwa?, grupa?) / .remove(konto, jid) / .block(konto, jid, blokuj = true)
+hejka.contacts.setTooltip(konto, jid, tekst | null)  // = call("contact-tooltip", …)
+hejka.tabs.list() / .open(konto, jid) / .close(konto, jid) / .focus(konto, jid)
+hejka.updateCommand(polecenie, { label?, hidden? })  // = call("command-update", …)
+hejka.playSound(dźwięk)               // = call("play-sound", { sound })
+hejka.http.get(adres, max?)           // = call("http-get", { url, max }) → { url, type, body }
 ```
+
+Kontakt (`contacts-list`, `contact-get`): `{ account, jid, name, groups, status, description, subscription }`
+(`subscription`: `none`, `to`, `from`, `both`).
 
 ### Zdarzenia
 
 | Zdarzenie | Dane | Uprawnienie |
 |---|---|---|
-| `start` | `{ own?: { status, description } }` (`own` – z `status.read`) | – |
+| `start` | `{ app: { name, version, language, platform, api }, own?: { status, description } }` (`app` – API 2; `own` – z `status.read`) | – |
 | `command` | `{ command, account, jid }` (`account`, `jid` – `null` dla miejsca `program`) | – |
 | `settings` | wartości wszystkich pól | – |
 | `message-in` | `{ account, from, body }` – wiadomość w rozmowie (nie w pokoju) | `messages.read` |
@@ -108,6 +147,16 @@ hejka.log(tekst)                      // = call("log", { text }) – dziennik pr
 | `contact-status` | `{ account, jid, status, description }` | `contacts.read` |
 | `own-status` | `{ account, status, description }` (`account` – `null` dla wszystkich kont) | `status.read` |
 | `account-connected` | `{ account, jid }` | `status.read` |
+| `account-disconnected` (API 2) | `{ account, reason }` – połączone konto straciło połączenie (rozłączenie, ponawianie, zły login; `reason` może być pusty) | `status.read` |
+| `typing` (API 2) | `{ account, jid, state }` – `composing`, `paused`, `active`, `inactive`, `gone` | `messages.read` |
+| `contact-added` (API 2) | `{ account, jid, name, groups }` – nowy kontakt na liście (także z innego urządzenia) | `contacts.read` |
+| `contact-removed` (API 2) | `{ account, jid }` | `contacts.read` |
+| `contact-selected` (API 2) | `{ account, jid }` – kontakt zaznaczony na liście | `contacts.read` |
+| `room-message-in` (API 2) | `{ account, room, nick, body }` – wiadomość w pokoju (bez historii z serwera) | `rooms.read` |
+| `room-message-out` (API 2) | `{ account, room, body }` – własna wiadomość w pokoju | `rooms.read` |
+| `room-presence` (API 2) | `{ account, room, nick, jid, status, description, left, new_nick }` – uczestnik wszedł, zmienił stan albo wyszedł (`jid` – gdy pokój go ujawnia) | `rooms.read` |
+| `tab-opened` / `tab-closed` (API 2) | `{ account, jid, room }` – karta okna rozmów otwarta / zamknięta | `tabs.read` |
+| `tab-activated` (API 2) | `{ account, jid, room }` – wybrana karta | `tabs.read` |
 
 Stany: `available` (Połączony), `chatty` (Wolny), `away` (Oddalony), `extended_away` (Nieobecny), `busy` (Zajęty),
 `unavailable` (Rozłączony). `account` to numer konta w programie.
@@ -118,19 +167,33 @@ Stany: `available` (Połączony), `chatty` (Wolny), `away` (Oddalony), `extended
 |---|---|---|---|
 | `send-message` | `to`, `body`, `account?` | `messages.send` | tylko rozmowa (nie pokój); bez `account` – pierwsze połączone konto; wiadomość widać w oknie rozmów i archiwum |
 | `notify` | `text` (do 400 znaków), `title?` | `notify` | dymek z nazwą wtyczki (Android – powiadomienie systemu); wg ustawień powiadomień |
-| `set-status` | `status?`, `description?` | `status.write` | wszystkie konta, jak menu stanów |
+| `set-status` | `status?`, `description?`, `account?`, `to?` | `status.write` | bez `account` – wszystkie konta, jak menu stanów; z `account` (API 2) – tylko to konto, jak menu konta na pasku stanu; z `to` (API 2, wymaga `account`) – stan kierowany do jednego adresu (tylko konta Jabber; trwa do następnej zmiany stanu) |
 | `insert-text` | `account`, `jid`, `text` (do 2000 znaków) | `chat.insert` | otwiera rozmowę i dopisuje tekst w polu; nie wysyła |
 | `storage-get` | `key` | `storage` | klucz: litery, cyfry, `.`, `_`, `-`, do 64 znaków |
 | `storage-set` | `key`, `value` (tekst do 16 KiB albo `null`) | `storage` | razem do 256 kluczy i 64 KiB; dane znikają z wtyczką |
 | `log` | `text` (do 300 znaków) | – | |
+| `contacts-list` (API 2) | `account?` | `contacts.read` | kontakty wszystkich kont albo jednego, do 5000 |
+| `contact-get` (API 2) | `account`, `jid` | `contacts.read` | kontakt albo `null` |
+| `contact-vcard` (API 2) | `account`, `jid` | `contacts.read` | wizytówka z serwera (pola jak w oknie wizytówki); do 15 s, najwyżej 64 zapytania naraz; tylko konta Jabber |
+| `contact-tooltip` (API 2) | `account`, `jid`, `text` (do 200 znaków albo `null` – usuwa) | `contacts.read` | wiersz wtyczki w podpowiedzi kontaktu na liście (tylko tekst, z nazwą wtyczki); do 1000 dopisków na wtyczkę; znika z wtyczką |
+| `contact-add` (API 2) | `account`, `jid`, `name?`, `group?` | `contacts.write` | dodanie na serwerze i prośba o autoryzację, jak „Dodaj kontakt” |
+| `contact-remove` (API 2) | `account`, `jid` | `contacts.write` | usunięcie z listy na serwerze |
+| `contact-block` (API 2) | `account`, `jid`, `block?` (domyślnie `true`) | `contacts.write` | zablokowanie / odblokowanie (XEP-0191; tylko konta Jabber) |
+| `tabs-list` (API 2) | – | `tabs.read` | `[{ account, jid, room, name, unread }]` |
+| `tab-open` (API 2) | `account`, `jid` | `tabs.write` | karta rozmowy z kontaktem bez wybierania jej (okno rozmów otwiera się w tle); pokój – tylko gdy jego karta już jest |
+| `tab-focus` (API 2) | `account`, `jid` | `tabs.write` | jak `tab-open`, ale karta wybrana, a okno na wierzchu |
+| `tab-close` (API 2) | `account`, `jid` | `tabs.write` | zamknięcie karty jak w oknie (z pokoju – wyjście) |
+| `command-update` (API 2) | `command`, `label?` (do 64 znaków), `hidden?` | – | zmiana napisu albo ukrycie własnego polecenia z opisu; znika po ponownym uruchomieniu wtyczki |
+| `play-sound` (API 2) | `sound`: `message_first`, `message_in`, `message_out`, `room_in`, `room_out`, `attention`, `contact_online`, `auth_request`, `notification`, `transfer`, `transfer_end` | `sound` | dźwięk zestawu wybranego przez użytkownika, wg ustawień dźwięków (wyciszenia, odstęp 2 s) |
+| `http-get` (API 2) | `url` (`https://`, host z listy `http`), `max?` (bajty, domyślnie 64 KiB, najwięcej 256 KiB) | `http` | pobranie przez rdzeń (pośrednik z ustawień, weryfikacja certyfikatu, bez adresów lokalnych, przekierowanie = błąd, odpowiedź inna niż 2xx = błąd); wynik `{ url, type, body }` (tekst UTF-8) |
 
 Akcje są ograniczone do 20 naraz i 5 na sekundę – częstsze kończą się błędem „Za dużo akcji naraz”. Akcja ponad
 16 KiB jest odrzucana.
 
-## Protokół wiadomości (API 1)
+## Protokół wiadomości (API 1 i 2)
 
 Obiekt `hejka` to cienka warstwa nad wiadomościami Workera; ten sam protokół obsłuży w przyszłości wykonawca WASM.
-Każda wiadomość ma pole `api: 1` – inna wersja jest odrzucana.
+Każda wiadomość ma pole `api` (program wysyła `2`, przyjmuje `1` i `2`) – inna wersja jest odrzucana.
 
 - Program → wtyczka: `{api, type: "start", plugin, settings, context}`, `{api, type: "event", name, data}`,
   `{api, type: "ping", n}`, `{api, type: "result", id, ok, value | error}`.

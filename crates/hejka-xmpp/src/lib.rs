@@ -156,6 +156,13 @@ pub enum Command {
         availability: Availability,
         status: String,
     },
+    /// Stan kierowany do jednego adresu (RFC 6121 §4.6): kontakt widzi ten stan zamiast wspólnego,
+    /// do następnej zmiany stanu konta. `Unavailable` – kontakt widzi nas jako rozłączonych.
+    DirectedPresence {
+        to: String,
+        availability: Availability,
+        status: String,
+    },
     /// Wiadomość do kontaktu (adres bez zasobu albo pełny), ze stanem rozmowy „aktywny”. `id` –
     /// identyfikator strofy nadany przez aplikację; z nim wiadomość prosi o potwierdzenie doręczenia
     /// (XEP-0184), które wraca jako [`Event::Delivered`]. Identyfikator spoza [`valid_message_id`]

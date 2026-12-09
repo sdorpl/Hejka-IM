@@ -693,7 +693,7 @@ użytkownika 2026-12-07 – wtyczki JS w Web Workerze teraz, WASM później. SDK
   `postMessage`, niedostępny w Workerze – wtedy IPC byłoby zamknięte już na poziomie CSP. Most `postMessage` nie
   przenosi jednak surowych bajtów (paczki dodatków i pliki importu kontaktów przychodzą jako bajty w treści
   wywołania), więc wymagałoby to zmiany tych komend.
-- **Granica danych.** Wiadomości od wtyczki są obce: okno sprawdza wersję API (`api: 1`), rozmiar (do 64 KiB)
+- **Granica danych.** Wiadomości od wtyczki są obce: okno sprawdza wersję API (`api` 1 albo 2), rozmiar (do 64 KiB)
   i częstotliwość (ponad 50 na sekundę – zatrzymanie i wyłączenie, „zalew wiadomości”); akcje przekazuje do rdzenia
   (`plugin_action`), który sprawdza wersję, rozmiar (16 KiB), częstotliwość (20 naraz, 5 na sekundę), nazwę,
   argumenty i **uprawnienie** i dopiero wtedy wykonuje. Zdarzenia z treścią rdzeń wysyła tylko wtyczkom
@@ -721,6 +721,36 @@ użytkownika 2026-12-07 – wtyczki JS w Web Workerze teraz, WASM później. SDK
 - **Stan.** `plugins.json`: włączona, zatwierdzone uprawnienia, wartości ustawień, dane wtyczki (`storage`,
   do 256 kluczy i 64 KiB), powód wyłączenia; zapis atomowy, uszkodzony plik odkładany na bok. Usunięcie wtyczki
   usuwa jej zapis. Nowa wersja paczki zatwierdza uprawnienia z instalatora od nowa.
+- **API 2 (2026-12-09; wzór – SDK wzoru, `PluginAPI.pas` w AQQ-RS).** Rozbudowa zakresu bez zmiany modelu:
+  program obsługuje wtyczki API 1 i 2 (API 2 tylko dodaje), uprawnienia nowej wersji może zadeklarować tylko opis
+  z `"api": 2`, wtyczki protokołowe zostają przy API 1. Odpowiedniki usług wzoru:
+  lista i wizytówki kontaktów (`RequestList`/`ReplyList`, `GetVCard` → `contacts-list`, `contact-get`,
+  `contact-vcard`), dodawanie, usuwanie i blokowanie (`Add`/`Delete`/`Add/Ban` → `contact-add`, `contact-remove`,
+  `contact-block`, uprawnienie `contacts.write`), zaznaczony kontakt (`Buddy/Selected` → `contact-selected`),
+  pokoje (`rooms.read`: `room-message-in`/`-out`, `room-presence`), pisanie (`MsgComposing` → `typing`), karty
+  (`Buddy/*Tab*`, `Function/Tab*` → `tab-opened`/`-closed`/`-activated`, `tabs-list`, `tab-open`/`-close`/`-focus`;
+  osobne `chat-opened` z planu pokrywa `tab-opened` – karta okna rozmów to otwarta rozmowa), stan jednego konta
+  i stan kierowany (`SetShowAndStatus` z kontem i adresem → `set-status` z `account`/`to`; w `hejka-xmpp` nowe
+  polecenie `DirectedPresence`), stan połączenia (`Connection/State` → `account-disconnected`), zmiana pozycji
+  menu (`EditPopUpMenuItem` → `command-update`: napis i ukrycie, tylko własnych poleceń z opisu), wiersz
+  podpowiedzi (`ToolTip/AddItem` → `contact-tooltip`, tylko tekst z nazwą wtyczki), dźwięk (`Plugin/PlaySound` →
+  `play-sound`: tylko dźwięki zdarzeń programu z zestawu użytkownika, nie pliki wtyczki), wersja i język programu
+  (`GetLangCode` → `start.app`), pobieranie (`URLGet` → `http-get`).
+- **Klient HTTP wtyczki.** Wzór pozwalał wtyczce pobrać dowolny adres; tu – tylko `https` do hostów z listy
+  `plugin.http` w opisie (pokazywanej w instalatorze i menedżerze), przez klienta rdzenia (`hejka-xmpp::http`:
+  pośrednik z ustawień, weryfikacja certyfikatu, adresy lokalne zablokowane) z wyłączonymi przekierowaniami – host
+  sprawdzony przed pobraniem nie zmienia się po drodze. Odpowiedź do 256 KiB jako tekst. `URLPost` – pominięte
+  (wtyczka nie wysyła danych na zewnątrz; do decyzji, gdy będzie potrzebne).
+- **Granice API 2.** Wizytówka: odpowiedź serwera albo błąd po 15 s, najwyżej 64 zapytania naraz. Dopiski
+  w podpowiedziach i zmiany poleceń żyją tylko z uruchomioną wtyczką (start, wyłączenie, usunięcie – czyszczone),
+  do 1000 dopisków na wtyczkę po 200 znaków. `tab-open` nie otwiera pokoju (wejście do pokoju to osobna decyzja
+  użytkownika) ani rozmowy prywatnej w pokoju; `tab-close` w pokoju = wyjście z pokoju, jak w oknie. Stan
+  kierowany i blokowanie – tylko konta Jabber. `contact-selected` z okna listy z opóźnieniem 300 ms (strzałki nie
+  zalewają wtyczek), `tab-activated` tylko dla karty, która jest w rdzeniu.
+- **Pominięte w API 2.** Hak zmiany/filtrowania treści wiadomości przed wysłaniem i przed pokazaniem
+  (`PreSendMsg`, `AddLine`) – wymaga synchronicznego czekania rdzenia na Worker z limitem czasu i decyzji, co
+  zrobić, gdy wtyczka nie zdąży; zostaje w planie. Surowe strofy (`SendXML`, `Interpret/XML`, `SendHook`) – jak
+  wyżej, do zaprojektowania z listą dozwolonych zapytań w `hejka-xmpp`.
 
 ## Sieć GG – dodatek z wtyczką WASM (wzór: wtyczka sieci GG z AQQ 3.0, `GGNet.dll`)
 

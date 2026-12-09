@@ -18,12 +18,15 @@ use std::collections::{BTreeMap, HashMap};
 use std::hash::{Hash, Hasher};
 use std::path::PathBuf;
 use std::sync::Mutex;
+use std::sync::mpsc;
+use std::time::Duration;
 use std::time::Instant;
 
+use hejka_core::account::AccountId;
 use hejka_core::contact::{self, Availability};
 use hejka_core::settings::is_valid_addon_id;
 use hejka_core::store::{self, StoreError};
-use hejka_theme::plugin::{API, Permission, Place, Plugin, Protocol};
+use hejka_theme::plugin::{API, MIN_API, Permission, Place, Plugin, Protocol};
 use hejka_theme::{AddonInfo, Kind, Library};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -47,6 +50,17 @@ const BURST: f64 = 20.0;
 const PER_SECOND: f64 = 5.0;
 /// Najdłuższy komunikat o stanie wtyczki.
 const MAX_MESSAGE: usize = 300;
+/// API 2: dopisek wtyczki w podpowiedzi kontaktu (znaki) i najwięcej dopisków jednej wtyczki.
+const MAX_TIP: usize = 200;
+const MAX_TIPS: usize = 1000;
+/// API 2: najwięcej kontaktów w `contacts-list`.
+const MAX_CONTACTS: usize = 5000;
+/// API 2: czekanie na wizytówkę i najwięcej czekających zapytań naraz (wszystkie wtyczki).
+const VCARD_WAIT: Duration = Duration::from_secs(15);
+const MAX_VCARD_WAITERS: usize = 64;
+/// API 2: klient HTTP – domyślna i największa odpowiedź.
+const HTTP_DEFAULT: usize = 64 * 1024;
+const HTTP_MAX: usize = 256 * 1024;
 
 // ---------------------------------------------------------------- stan na dysku
 
@@ -190,6 +204,31 @@ pub struct Plugins {
     runtime: Mutex<BTreeMap<String, Runtime>>,
     buckets: Mutex<HashMap<String, Bucket>>,
     marker: Mutex<Marker>,
+    /// API 2: zmiany poleceń w trakcie działania (`command-update`): (wtyczka, polecenie) → zmiana.
+    overrides: Mutex<HashMap<(String, String), CommandOverride>>,
+    /// API 2: dopiski w podpowiedziach kontaktów: (konto, adres) → wtyczka → tekst.
+    tips: Mutex<HashMap<(u32, String), BTreeMap<String, String>>>,
+    /// API 2: karty okna rozmów znane wtyczkom: (konto, adres) → pokój.
+    tabs: Mutex<BTreeMap<(u32, String), bool>>,
+    /// API 2: wtyczki czekające na wizytówkę: (konto, adres) → odbiorcy.
+    vcards: Mutex<HashMap<(u32, String), Vec<VCardWaiter>>>,
+}
+
+/// Wtyczka czekająca na wizytówkę: od kiedy i kanał odpowiedzi.
+type VCardWaiter = (Instant, mpsc::Sender<hejka_core::vcard::VCard>);
+
+/// Zmiana polecenia wtyczki w trakcie działania (znika z wtyczką).
+#[derive(Clone, Debug, Default, PartialEq)]
+struct CommandOverride {
+    label: Option<String>,
+    hidden: bool,
+}
+
+/// Dopisek wtyczki w podpowiedzi kontaktu.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct TipLine {
+    pub plugin: String,
+    pub text: String,
 }
 
 impl Plugins {
@@ -246,6 +285,10 @@ impl Plugins {
             runtime: Mutex::new(BTreeMap::new()),
             buckets: Mutex::new(HashMap::new()),
             marker: Mutex::new(Marker::default()),
+            overrides: Mutex::new(HashMap::new()),
+            tips: Mutex::new(HashMap::new()),
+            tabs: Mutex::new(BTreeMap::new()),
+            vcards: Mutex::new(HashMap::new()),
         }
     }
 
@@ -299,6 +342,99 @@ impl Plugins {
             .collect()
     }
 
+    /// Zmiany poleceń i dopiski wtyczki giną razem z jej uruchomieniem (start, wyłączenie,
+    /// usunięcie). Zwraca, czy coś usunięto (okna trzeba odświeżyć).
+    fn clear_runtime_ui(&self, id: &str) -> bool {
+        let mut changed = false;
+        lock(&self.overrides).retain(|(p, _), _| {
+            let keep = p != id;
+            changed |= !keep;
+            keep
+        });
+        lock(&self.tips).retain(|_, by| {
+            changed |= by.remove(id).is_some();
+            !by.is_empty()
+        });
+        changed
+    }
+
+    /// Dopiski wtyczek w podpowiedzi kontaktu (nazwa wtyczki, tekst) – tylko włączonych.
+    pub fn tips_for(&self, account: u32, jid: &str) -> Vec<TipLine> {
+        let by = lock(&self.tips)
+            .get(&(account, jid.to_owned()))
+            .cloned()
+            .unwrap_or_default();
+        by.into_iter()
+            .filter(|(id, _)| self.record(id).is_some_and(|r| r.enabled) && !self.safe_mode())
+            .map(|(id, text)| TipLine {
+                plugin: self.lib.plugin(&id).map(|(m, _, _)| m.name).unwrap_or(id),
+                text,
+            })
+            .collect()
+    }
+
+    /// Ustawia albo usuwa (`None`) dopisek wtyczki w podpowiedzi kontaktu.
+    fn set_tip(
+        &self,
+        id: &str,
+        account: u32,
+        jid: String,
+        text: Option<String>,
+    ) -> Result<(), String> {
+        let mut tips = lock(&self.tips);
+        match text {
+            None => {
+                if let Some(by) = tips.get_mut(&(account, jid.clone())) {
+                    by.remove(id);
+                    if by.is_empty() {
+                        tips.remove(&(account, jid));
+                    }
+                }
+            }
+            Some(t) => {
+                let key = (account, jid);
+                let mine = tips.values().filter(|by| by.contains_key(id)).count();
+                let has = tips.get(&key).is_some_and(|by| by.contains_key(id));
+                if !has && mine >= MAX_TIPS {
+                    return Err(format!("najwięcej {MAX_TIPS} dopisków w podpowiedziach"));
+                }
+                tips.entry(key).or_default().insert(id.to_owned(), t);
+            }
+        }
+        Ok(())
+    }
+
+    /// Wizytówka przyszła z serwera – oddaje ją czekającym wtyczkom.
+    pub fn vcard_arrived(&self, account: u32, jid: &str, card: &hejka_core::vcard::VCard) {
+        if let Some(waiters) = lock(&self.vcards).remove(&(account, jid.to_owned())) {
+            for (_, w) in waiters {
+                let _ = w.send(card.clone());
+            }
+        }
+    }
+
+    fn wait_vcard(
+        &self,
+        account: u32,
+        jid: &str,
+    ) -> Result<mpsc::Receiver<hejka_core::vcard::VCard>, String> {
+        let mut map = lock(&self.vcards);
+        // Odbiorcy po czasie oczekiwania – precz (już nie czekają).
+        let now = Instant::now();
+        for list in map.values_mut() {
+            list.retain(|(at, _)| now.saturating_duration_since(*at) <= VCARD_WAIT);
+        }
+        map.retain(|_, l| !l.is_empty());
+        if map.values().map(Vec::len).sum::<usize>() >= MAX_VCARD_WAITERS {
+            return Err("za dużo zapytań o wizytówki naraz".into());
+        }
+        let (tx, rx) = mpsc::channel();
+        map.entry((account, jid.to_owned()))
+            .or_default()
+            .push((now, tx));
+        Ok(rx)
+    }
+
     /// Po instalacji: uprawnienia zadeklarowane zatwierdzone, `enable` – włączona.
     pub fn installed(&self, info: &AddonInfo, enable: bool) -> Result<(), String> {
         self.edit(&info.id, |r| {
@@ -318,6 +454,7 @@ impl Plugins {
         self.save(&next)?;
         *store = next;
         lock(&self.runtime).remove(id);
+        self.clear_runtime_ui(id);
         Ok(())
     }
 
@@ -418,6 +555,10 @@ pub enum Action {
     SetStatus {
         status: Option<Availability>,
         description: Option<String>,
+        /// API 2: tylko to konto.
+        account: Option<u32>,
+        /// API 2: stan kierowany do jednego adresu (wymaga `account`).
+        to: Option<String>,
     },
     InsertText {
         account: u32,
@@ -434,6 +575,65 @@ pub enum Action {
     Log {
         text: String,
     },
+    // ---- API 2
+    ContactsList {
+        account: Option<u32>,
+    },
+    ContactGet {
+        account: u32,
+        jid: String,
+    },
+    ContactVCard {
+        account: u32,
+        jid: String,
+    },
+    ContactAdd {
+        account: u32,
+        jid: String,
+        name: Option<String>,
+        group: Option<String>,
+    },
+    ContactRemove {
+        account: u32,
+        jid: String,
+    },
+    ContactBlock {
+        account: u32,
+        jid: String,
+        block: bool,
+    },
+    ContactTooltip {
+        account: u32,
+        jid: String,
+        text: Option<String>,
+    },
+    TabsList,
+    Tab {
+        kind: TabAction,
+        account: u32,
+        jid: String,
+    },
+    CommandUpdate {
+        command: String,
+        label: Option<String>,
+        hidden: Option<bool>,
+    },
+    PlaySound {
+        sound: &'static str,
+    },
+    HttpGet {
+        url: String,
+        host: String,
+        max: usize,
+    },
+}
+
+/// Akcja na karcie okna rozmów (API 2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TabAction {
+    Open,
+    Close,
+    Focus,
 }
 
 impl Action {
@@ -445,7 +645,18 @@ impl Action {
             Action::SetStatus { .. } => Permission::StatusWrite,
             Action::InsertText { .. } => Permission::ChatInsert,
             Action::StorageGet { .. } | Action::StorageSet { .. } => Permission::Storage,
-            Action::Log { .. } => return None,
+            Action::ContactsList { .. }
+            | Action::ContactGet { .. }
+            | Action::ContactVCard { .. }
+            | Action::ContactTooltip { .. } => Permission::ContactsRead,
+            Action::ContactAdd { .. }
+            | Action::ContactRemove { .. }
+            | Action::ContactBlock { .. } => Permission::ContactsWrite,
+            Action::TabsList => Permission::TabsRead,
+            Action::Tab { .. } => Permission::TabsWrite,
+            Action::PlaySound { .. } => Permission::Sound,
+            Action::HttpGet { .. } => Permission::Http,
+            Action::Log { .. } | Action::CommandUpdate { .. } => return None,
         })
     }
 }
@@ -484,6 +695,42 @@ fn account_arg(args: &Value) -> Result<Option<u32>, String> {
     }
 }
 
+fn required_account(args: &Value) -> Result<u32, String> {
+    account_arg(args)?.ok_or_else(|| "brak argumentu „account”".into())
+}
+
+/// Adres kontaktu (bez zasobu) z argumentu.
+fn bare_arg(args: &Value, key: &str) -> Result<String, String> {
+    let raw = text_arg(args, key, 3071, true)?.unwrap_or_default();
+    crate::net::bare_jid(&raw).map_err(|e| format!("„{key}”: {e}"))
+}
+
+/// Adres rozmówcy (także „pokój/pseudonim” i pokój) z argumentu.
+fn peer_arg(args: &Value, key: &str) -> Result<String, String> {
+    let raw = text_arg(args, key, 3071, true)?.unwrap_or_default();
+    crate::net::peer_jid(&raw).map_err(|e| format!("„{key}”: {e}"))
+}
+
+fn bool_arg(args: &Value, key: &str) -> Result<Option<bool>, String> {
+    match args.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Bool(b)) => Ok(Some(*b)),
+        Some(_) => Err(format!("„{key}” musi być true albo false")),
+    }
+}
+
+/// Adres dla klienta HTTP wtyczki: tylko `https`, host do sprawdzenia z listą `plugin.http`.
+fn http_url(raw: &str) -> Result<(String, String), String> {
+    let url = hejka_xmpp::http::Url::parse(raw).map_err(|e| format!("„url”: {e}"))?;
+    if !url.https {
+        return Err("„url”: tylko adresy https://".into());
+    }
+    if url.host.parse::<std::net::IpAddr>().is_ok() || url.host.starts_with('[') {
+        return Err("„url”: nazwa serwera, nie adres IP".into());
+    }
+    Ok((url.to_string(), url.host.to_ascii_lowercase()))
+}
+
 /// Sprawdza akcję wtyczki: wersja API, rozmiar, nazwa, argumenty i uprawnienie.
 pub fn parse_action(granted: &[Permission], request: &Value) -> Result<Action, String> {
     let size = serde_json::to_vec(request)
@@ -497,9 +744,9 @@ pub fn parse_action(granted: &[Permission], request: &Value) -> Result<Action, S
     }
     let req: Request =
         serde_json::from_value(request.clone()).map_err(|e| format!("zła akcja: {e}"))?;
-    if req.api != API {
+    if !(MIN_API..=API).contains(&req.api) {
         return Err(format!(
-            "nieobsługiwana wersja API {} (program zna wersję {API})",
+            "nieobsługiwana wersja API {} (program zna wersje {MIN_API}–{API})",
             req.api
         ));
     }
@@ -529,9 +776,19 @@ pub fn parse_action(granted: &[Permission], request: &Value) -> Result<Action, S
             if status.is_none() && description.is_none() {
                 return Err("podaj „status” albo „description”".into());
             }
+            let account = account_arg(a)?;
+            let to = match a.get("to") {
+                None | Some(Value::Null) => None,
+                Some(_) => Some(peer_arg(a, "to")?),
+            };
+            if to.is_some() && account.is_none() {
+                return Err("stan kierowany („to”) wymaga argumentu „account”".into());
+            }
             Action::SetStatus {
                 status,
                 description,
+                account,
+                to,
             }
         }
         "insert-text" => Action::InsertText {
@@ -568,6 +825,96 @@ pub fn parse_action(granted: &[Permission], request: &Value) -> Result<Action, S
                 MAX_MESSAGE,
             ),
         },
+        "contacts-list" => Action::ContactsList {
+            account: account_arg(a)?,
+        },
+        "contact-get" | "contact-vcard" | "contact-remove" => {
+            let account = required_account(a)?;
+            let jid = bare_arg(a, "jid")?;
+            match req.name.as_str() {
+                "contact-get" => Action::ContactGet { account, jid },
+                "contact-vcard" => Action::ContactVCard { account, jid },
+                _ => Action::ContactRemove { account, jid },
+            }
+        }
+        "contact-add" => Action::ContactAdd {
+            account: required_account(a)?,
+            jid: bare_arg(a, "jid")?,
+            name: text_arg(a, "name", contact::MAX_NAME, false)?
+                .map(|n| contact::clean_text(&n, contact::MAX_NAME))
+                .filter(|n| !n.is_empty()),
+            group: text_arg(a, "group", contact::MAX_NAME, false)?,
+        },
+        "contact-block" => Action::ContactBlock {
+            account: required_account(a)?,
+            jid: bare_arg(a, "jid")?,
+            block: bool_arg(a, "block")?.unwrap_or(true),
+        },
+        "contact-tooltip" => Action::ContactTooltip {
+            account: required_account(a)?,
+            jid: bare_arg(a, "jid")?,
+            text: text_arg(a, "text", MAX_TIP, false)?
+                .map(|t| contact::clean_text(&t, MAX_TIP))
+                .filter(|t| !t.is_empty()),
+        },
+        "tabs-list" => Action::TabsList,
+        "tab-open" | "tab-close" | "tab-focus" => Action::Tab {
+            kind: match req.name.as_str() {
+                "tab-open" => TabAction::Open,
+                "tab-close" => TabAction::Close,
+                _ => TabAction::Focus,
+            },
+            account: required_account(a)?,
+            jid: peer_arg(a, "jid")?,
+        },
+        "command-update" => {
+            let command = text_arg(a, "command", 64, true)?.unwrap_or_default();
+            if !is_valid_addon_id(&command) {
+                return Err("„command”: identyfikator polecenia z opisu wtyczki".into());
+            }
+            let label = match text_arg(a, "label", 64, false)? {
+                None => None,
+                Some(l) => {
+                    let l = contact::clean_text(&l, 64);
+                    if l.trim().is_empty() {
+                        return Err("„label” nie może być pusty".into());
+                    }
+                    Some(l)
+                }
+            };
+            let hidden = bool_arg(a, "hidden")?;
+            if label.is_none() && hidden.is_none() {
+                return Err("podaj „label” albo „hidden”".into());
+            }
+            Action::CommandUpdate {
+                command,
+                label,
+                hidden,
+            }
+        }
+        "play-sound" => {
+            let name = text_arg(a, "sound", 40, true)?.unwrap_or_default();
+            let sound = hejka_theme::sounds::EVENTS
+                .iter()
+                .find(|e| e.id == name)
+                .map(|e| e.id)
+                .ok_or_else(|| format!("nieznany dźwięk „{}”", contact::clean_text(&name, 40)))?;
+            Action::PlaySound { sound }
+        }
+        "http-get" => {
+            let (url, host) = http_url(
+                &text_arg(a, "url", hejka_xmpp::http::MAX_URL, true)?.unwrap_or_default(),
+            )?;
+            let max = match a.get("max") {
+                None | Some(Value::Null) => HTTP_DEFAULT,
+                Some(v) => v
+                    .as_u64()
+                    .filter(|n| (1..=HTTP_MAX as u64).contains(n))
+                    .ok_or_else(|| format!("„max”: od 1 do {HTTP_MAX} bajtów"))?
+                    as usize,
+            };
+            Action::HttpGet { url, host, max }
+        }
         other => {
             return Err(format!(
                 "nieznana akcja „{}”",
@@ -718,6 +1065,184 @@ fn changed(app: &AppHandle) {
     let _ = app.emit("plugins-changed", ());
 }
 
+/// Zmieniły się tylko polecenia albo dopiski wtyczek – okna odświeżają menu i przyciski.
+fn ui_changed(app: &AppHandle) {
+    let _ = app.emit("plugins-ui-changed", ());
+}
+
+// ---------------------------------------------------------------- zdarzenia API 2
+
+/// Kontakt dodany do listy na serwerze (także z innego urządzenia).
+pub fn contact_added(app: &AppHandle, account: u32, c: &contact::Contact) {
+    dispatch(
+        app,
+        "contact-added",
+        Some(Permission::ContactsRead),
+        json!({ "account": account, "jid": c.jid, "name": c.name, "groups": c.groups }),
+        None,
+    );
+}
+
+/// Kontakt usunięty z listy na serwerze.
+pub fn contact_removed(app: &AppHandle, account: u32, jid: &str) {
+    dispatch(
+        app,
+        "contact-removed",
+        Some(Permission::ContactsRead),
+        json!({ "account": account, "jid": jid }),
+        None,
+    );
+}
+
+/// Rozmówca pisze, przerwał, zamknął rozmowę (stan rozmowy XEP-0085).
+pub fn typing(app: &AppHandle, account: u32, jid: &str, state: contact::ChatState) {
+    dispatch(
+        app,
+        "typing",
+        Some(Permission::MessagesRead),
+        json!({ "account": account, "jid": jid, "state": state }),
+        None,
+    );
+}
+
+/// Wiadomość w pokoju: od innych (`incoming`) albo własna (echo pokoju).
+pub fn room_message(
+    app: &AppHandle,
+    account: u32,
+    room: &str,
+    nick: &str,
+    body: &str,
+    incoming: bool,
+) {
+    let (name, data) = if incoming {
+        (
+            "room-message-in",
+            json!({ "account": account, "room": room, "nick": nick, "body": body }),
+        )
+    } else {
+        (
+            "room-message-out",
+            json!({ "account": account, "room": room, "body": body }),
+        )
+    };
+    dispatch(app, name, Some(Permission::RoomsRead), data, None);
+}
+
+/// Uczestnik pokoju wszedł, zmienił stan albo wyszedł (`left`).
+pub fn room_presence(
+    app: &AppHandle,
+    account: u32,
+    room: &str,
+    occupant: &hejka_core::room::Occupant,
+    left: bool,
+    new_nick: Option<&str>,
+) {
+    dispatch(
+        app,
+        "room-presence",
+        Some(Permission::RoomsRead),
+        json!({
+            "account": account, "room": room, "nick": occupant.nick, "jid": occupant.jid,
+            "status": if left { Availability::Unavailable } else { occupant.availability },
+            "description": occupant.status, "left": left, "new_nick": new_nick,
+        }),
+        None,
+    );
+}
+
+/// Konto straciło połączenie (rozłączenie, ponawianie, zły login).
+pub fn account_disconnected(app: &AppHandle, account: u32, reason: &str) {
+    dispatch(
+        app,
+        "account-disconnected",
+        Some(Permission::StatusRead),
+        json!({ "account": account, "reason": contact::clean_text(reason, MAX_MESSAGE) }),
+        None,
+    );
+}
+
+/// Porównuje karty okna rozmów z tymi, które znają wtyczki: zdarzenia `tab-opened` i
+/// `tab-closed`. Wołane po każdej zmianie rozmów (zdarzenie połączenia, komendy okna).
+pub fn tabs_sync(app: &AppHandle) {
+    let Some(plugins) = app.try_state::<Plugins>() else {
+        return;
+    };
+    let now: BTreeMap<(u32, String), bool> = app
+        .state::<Net>()
+        .model()
+        .chats
+        .iter()
+        .map(|c| ((c.account, c.jid.clone()), c.room.is_some()))
+        .collect();
+    let (opened, closed) = {
+        let mut known = lock(&plugins.tabs);
+        if *known == now {
+            return;
+        }
+        let opened: Vec<_> = now
+            .iter()
+            .filter(|(k, _)| !known.contains_key(*k))
+            .map(|(k, r)| (k.clone(), *r))
+            .collect();
+        let closed: Vec<_> = known
+            .iter()
+            .filter(|(k, _)| !now.contains_key(*k))
+            .map(|(k, r)| (k.clone(), *r))
+            .collect();
+        *known = now;
+        (opened, closed)
+    };
+    for (name, list) in [("tab-closed", closed), ("tab-opened", opened)] {
+        for ((account, jid), room) in list {
+            dispatch(
+                app,
+                name,
+                Some(Permission::TabsRead),
+                json!({ "account": account, "jid": jid, "room": room }),
+                None,
+            );
+        }
+    }
+}
+
+/// Okno listy: zaznaczono kontakt (wzór `Buddy/Selected`).
+#[tauri::command]
+pub fn plugin_contact_selected(app: AppHandle, account: u32, jid: String) -> Result<(), String> {
+    checked_account(&app, account)?;
+    let jid = crate::net::bare_jid(&jid)?;
+    dispatch(
+        &app,
+        "contact-selected",
+        Some(Permission::ContactsRead),
+        json!({ "account": account, "jid": jid }),
+        None,
+    );
+    Ok(())
+}
+
+/// Okno rozmów: wybrano kartę. Tylko karta, która jest otwarta.
+#[tauri::command]
+pub fn plugin_tab_activated(app: AppHandle, account: u32, jid: String) -> Result<(), String> {
+    let open = app
+        .state::<Net>()
+        .model()
+        .chats
+        .iter()
+        .find(|c| c.account == account && c.jid == jid)
+        .map(|c| c.room.is_some());
+    let Some(room) = open else {
+        return Err("Nie ma takiej karty".into());
+    };
+    dispatch(
+        &app,
+        "tab-activated",
+        Some(Permission::TabsRead),
+        json!({ "account": account, "jid": jid, "room": room }),
+        None,
+    );
+    Ok(())
+}
+
 // ---------------------------------------------------------------- komendy
 
 /// Wtyczka do uruchomienia w oknie listy.
@@ -783,11 +1308,16 @@ pub fn plugin_host_start(app: AppHandle) -> HostStart {
             .collect();
         let mut h = std::collections::hash_map::DefaultHasher::new();
         source.hash(&mut h);
-        let context = if granted.contains(&Permission::StatusRead) {
-            json!({ "own": { "status": own.0, "description": own.1 } })
-        } else {
-            json!({})
-        };
+        let mut context = json!({ "app": {
+            "name": app.package_info().name,
+            "version": app.package_info().version.to_string(),
+            "language": "pl",
+            "platform": std::env::consts::OS,
+            "api": API,
+        } });
+        if granted.contains(&Permission::StatusRead) {
+            context["own"] = json!({ "status": own.0, "description": own.1 });
+        }
         out.push(StartPlugin {
             sig: format!("{}|{:?}|{:x}", m.version, granted, h.finish()),
             settings: Plugins::values(&p, r),
@@ -849,6 +1379,13 @@ pub fn plugin_report(
         })?;
         let _ = app.emit("notice", &text);
         changed(&app);
+    }
+    if matches!(
+        state,
+        RunState::Starting | RunState::Hung | RunState::Flood | RunState::Stopped
+    ) && plugins.clear_runtime_ui(&id)
+    {
+        ui_changed(&app);
     }
     if state == RunState::Error && !message.is_empty() {
         eprintln!("Hejka IM: wtyczka {id}: {message}");
@@ -915,6 +1452,8 @@ async fn execute(app: &AppHandle, id: &str, action: Action) -> Result<Value, Str
         Action::SetStatus {
             status,
             description,
+            account: None,
+            ..
         } => {
             let own = app.state::<Net>().model().own.clone();
             crate::net::presence_set(
@@ -922,6 +1461,43 @@ async fn execute(app: &AppHandle, id: &str, action: Action) -> Result<Value, Str
                 status.unwrap_or(own.0),
                 description.unwrap_or(own.1),
             );
+            Ok(Value::Null)
+        }
+        Action::SetStatus {
+            status,
+            description,
+            account: Some(account),
+            to,
+        } => {
+            let acc = checked_account(app, account)?;
+            let net = app.state::<Net>();
+            let own = {
+                let m = net.model();
+                m.own_by.get(&acc).cloned().unwrap_or_else(|| m.own.clone())
+            };
+            let availability = status.unwrap_or(own.0);
+            let description = description.unwrap_or(own.1);
+            match to {
+                None => crate::net::account_presence_set(
+                    app.clone(),
+                    account,
+                    availability,
+                    description,
+                ),
+                Some(to) => {
+                    if is_protocol_account(app, acc) {
+                        return Err("stan kierowany – tylko dla kont Jabber".into());
+                    }
+                    app.state::<Net>().send(
+                        acc,
+                        hejka_xmpp::Command::DirectedPresence {
+                            to,
+                            availability,
+                            status: description,
+                        },
+                    )
+                }
+            }?;
             Ok(Value::Null)
         }
         Action::InsertText { account, jid, text } => {
@@ -945,7 +1521,199 @@ async fn execute(app: &AppHandle, id: &str, action: Action) -> Result<Value, Str
             }
             Ok(Value::Null)
         }
+        Action::ContactsList { account } => {
+            let ids: Vec<AccountId> = match account {
+                Some(a) => vec![checked_account(app, a)?],
+                None => app.state::<AppState>().account_ids(),
+            };
+            let net = app.state::<Net>();
+            let model = net.model();
+            let mut out = Vec::new();
+            for acc in ids {
+                for c in model.roster.contacts(acc) {
+                    if out.len() >= MAX_CONTACTS {
+                        break;
+                    }
+                    out.push(contact_json(&model, acc, &c));
+                }
+            }
+            Ok(Value::Array(out))
+        }
+        Action::ContactGet { account, jid } => {
+            let acc = checked_account(app, account)?;
+            let net = app.state::<Net>();
+            let model = net.model();
+            Ok(model
+                .roster
+                .get(acc, &jid)
+                .map(|c| contact_json(&model, acc, c))
+                .unwrap_or(Value::Null))
+        }
+        Action::ContactVCard { account, jid } => {
+            let acc = checked_account(app, account)?;
+            if is_protocol_account(app, acc) {
+                return Err("wizytówki – tylko dla kont Jabber".into());
+            }
+            let rx = plugins.wait_vcard(account, &jid)?;
+            app.state::<Net>().send(
+                acc,
+                hejka_xmpp::Command::RequestVCard {
+                    jid: Some(jid.clone()),
+                },
+            )?;
+            let card = tauri::async_runtime::spawn_blocking(move || rx.recv_timeout(VCARD_WAIT))
+                .await
+                .map_err(|e| e.to_string())?
+                .map_err(|_| "serwer nie przysłał wizytówki".to_owned())?;
+            serde_json::to_value(card).map_err(|e| e.to_string())
+        }
+        Action::ContactAdd {
+            account,
+            jid,
+            name,
+            group,
+        } => {
+            let acc = checked_account(app, account)?;
+            let groups = match group {
+                Some(g) => vec![crate::net::group_name(&g)?],
+                None => Vec::new(),
+            }
+            .into_iter()
+            .filter(|g| g != hejka_core::roster::DEFAULT_GROUP)
+            .collect();
+            app.state::<Net>()
+                .send(acc, hejka_xmpp::Command::AddContact { jid, name, groups })?;
+            Ok(Value::Null)
+        }
+        Action::ContactRemove { account, jid } => {
+            crate::net::contact_remove(app.state::<AppState>(), app.state::<Net>(), account, jid)?;
+            Ok(Value::Null)
+        }
+        Action::ContactBlock {
+            account,
+            jid,
+            block,
+        } => {
+            let acc = checked_account(app, account)?;
+            if is_protocol_account(app, acc) {
+                return Err("blokowanie – tylko dla kont Jabber".into());
+            }
+            app.state::<Net>().send(
+                acc,
+                hejka_xmpp::Command::SetBlocked {
+                    jids: vec![jid],
+                    block,
+                },
+            )?;
+            Ok(Value::Null)
+        }
+        Action::ContactTooltip { account, jid, text } => {
+            checked_account(app, account)?;
+            plugins.set_tip(id, account, jid, text)?;
+            Ok(Value::Null)
+        }
+        Action::TabsList => {
+            let net = app.state::<Net>();
+            let model = net.model();
+            Ok(Value::Array(
+                model
+                    .chats
+                    .iter()
+                    .map(|c| {
+                        let own = None;
+                        json!({
+                            "account": c.account,
+                            "jid": c.jid,
+                            "room": c.room.is_some(),
+                            "name": crate::net::peer_name(&model, AccountId(c.account), own, &c.jid),
+                            "unread": c.unread,
+                        })
+                    })
+                    .collect(),
+            ))
+        }
+        Action::Tab { kind, account, jid } => {
+            let acc = checked_account(app, account)?;
+            match kind {
+                TabAction::Open => crate::net::open_tab(app, acc, &jid, false)?,
+                TabAction::Focus => crate::net::open_tab(app, acc, &jid, true)?,
+                TabAction::Close => crate::net::close_tab(app, acc, &jid)?,
+            }
+            Ok(Value::Null)
+        }
+        Action::CommandUpdate {
+            command,
+            label,
+            hidden,
+        } => {
+            let (_, p, _) = plugins.lib.plugin(id).map_err(|e| e.to_string())?;
+            if !p.commands.iter().any(|c| c.id == command) {
+                return Err("wtyczka nie ma takiego polecenia w opisie".into());
+            }
+            {
+                let mut o = lock(&plugins.overrides);
+                let e = o.entry((id.to_owned(), command)).or_default();
+                if label.is_some() {
+                    e.label = label;
+                }
+                if let Some(h) = hidden {
+                    e.hidden = h;
+                }
+            }
+            ui_changed(app);
+            Ok(Value::Null)
+        }
+        Action::PlaySound { sound } => {
+            crate::addons::play(app, sound);
+            Ok(Value::Null)
+        }
+        Action::HttpGet { url, host, max } => {
+            let (_, p, _) = plugins.lib.plugin(id).map_err(|e| e.to_string())?;
+            if !p.http_allowed(&host) {
+                return Err(format!(
+                    "serwer „{}” nie jest na liście „http” wtyczki",
+                    contact::clean_text(&host, 80)
+                ));
+            }
+            let opts = hejka_xmpp::http::Options {
+                proxy: crate::services::network(app).proxy,
+                allow_local: false,
+                no_redirects: true,
+            };
+            let (data, f) = hejka_xmpp::http::fetch(&url, max, &opts).await?;
+            Ok(json!({
+                "url": f.url,
+                "type": f.content_type,
+                "body": String::from_utf8_lossy(&data),
+            }))
+        }
     }
+}
+
+/// Numer konta z akcji wtyczki – musi istnieć w programie.
+fn checked_account(app: &AppHandle, account: u32) -> Result<AccountId, String> {
+    crate::net::account_id(&app.state::<AppState>(), account)
+}
+
+/// Konto sieci z wtyczki protokołowej (nie Jabber).
+fn is_protocol_account(app: &AppHandle, account: AccountId) -> bool {
+    app.state::<AppState>()
+        .account_with_password(account)
+        .is_some_and(|(a, _)| a.protocol.is_some())
+}
+
+/// Kontakt dla wtyczki: adres, nazwa, grupy, stan, opis, autoryzacja.
+fn contact_json(model: &crate::model::Model, account: AccountId, c: &contact::Contact) -> Value {
+    let (status, description) = model.roster.presence(account, &c.jid);
+    json!({
+        "account": account.0,
+        "jid": c.jid,
+        "name": model.roster.display_name(account, &c.jid),
+        "groups": c.groups,
+        "status": status,
+        "description": description,
+        "subscription": c.subscription,
+    })
 }
 
 /// Polecenie wtyczki kliknięte w menu albo na pasku okna rozmów.
@@ -970,6 +1738,12 @@ pub fn plugin_command(
         .iter()
         .find(|c| c.id == command)
         .ok_or("Wtyczka nie ma takiego polecenia")?;
+    if lock(&plugins.overrides)
+        .get(&(id.clone(), command.clone()))
+        .is_some_and(|o| o.hidden)
+    {
+        return Err("To polecenie wtyczki jest teraz ukryte".into());
+    }
     let jid = match (cmd.place, jid) {
         (Place::Program, _) => None,
         (_, Some(j)) => Some(crate::net::bare_jid(&j)?),
@@ -1016,16 +1790,23 @@ pub fn plugin_ui(plugins: State<'_, Plugins>) -> Vec<UiCommand> {
         .filter(|(_, r)| r.enabled)
         .map(|(id, _)| id.clone())
         .collect();
+    let overrides = lock(&plugins.overrides).clone();
     let mut out = Vec::new();
     for id in enabled {
         if let Ok((m, p, _)) = plugins.lib.plugin(&id) {
-            out.extend(p.commands.into_iter().map(|c| UiCommand {
-                plugin: id.clone(),
-                plugin_name: m.name.clone(),
-                id: c.id,
-                label: c.label,
-                place: c.place,
-            }));
+            for c in p.commands {
+                let o = overrides.get(&(id.clone(), c.id.clone()));
+                if o.is_some_and(|o| o.hidden) {
+                    continue;
+                }
+                out.push(UiCommand {
+                    plugin: id.clone(),
+                    plugin_name: m.name.clone(),
+                    label: o.and_then(|o| o.label.clone()).unwrap_or(c.label),
+                    id: c.id,
+                    place: c.place,
+                });
+            }
         }
     }
     out
@@ -1131,6 +1912,7 @@ pub fn plugin_set_enabled(app: AppHandle, id: String, enabled: bool) -> Result<(
     })?;
     if !enabled {
         lock(&plugins.runtime).remove(&id);
+        plugins.clear_runtime_ui(&id);
         crate::net::disconnect_protocol(&app, &id);
     }
     changed(&app);
@@ -1310,7 +2092,8 @@ mod tests {
     fn bad_actions_are_rejected() {
         let all = &Permission::ALL;
         for bad in [
-            json!({ "api": 2, "name": "log", "args": { "text": "x" } }),
+            json!({ "api": 3, "name": "log", "args": { "text": "x" } }),
+            json!({ "api": 0, "name": "log", "args": { "text": "x" } }),
             json!({ "api": 1, "name": "eval", "args": {} }),
             json!({ "api": 1, "name": "log", "args": { "text": "x" }, "extra": 1 }),
             json!({ "api": 1, "name": "log", "args": [1] }),
@@ -1339,6 +2122,262 @@ mod tests {
             json!({ "text": "x", "pad": "y".repeat(MAX_ACTION_BYTES) }),
         );
         assert!(parse_action(all, &huge).unwrap_err().contains("za duża"));
+    }
+
+    #[test]
+    fn api2_actions_need_permissions() {
+        let none: &[Permission] = &[];
+        for (name, args, perm) in [
+            ("contacts-list", json!({}), Permission::ContactsRead),
+            (
+                "contact-get",
+                json!({ "account": 1, "jid": "Ola@Hejka.test" }),
+                Permission::ContactsRead,
+            ),
+            (
+                "contact-vcard",
+                json!({ "account": 1, "jid": "ola@hejka.test" }),
+                Permission::ContactsRead,
+            ),
+            (
+                "contact-tooltip",
+                json!({ "account": 1, "jid": "ola@hejka.test", "text": "x" }),
+                Permission::ContactsRead,
+            ),
+            (
+                "contact-add",
+                json!({ "account": 1, "jid": "ola@hejka.test", "name": "Ola", "group": "Praca" }),
+                Permission::ContactsWrite,
+            ),
+            (
+                "contact-remove",
+                json!({ "account": 1, "jid": "ola@hejka.test" }),
+                Permission::ContactsWrite,
+            ),
+            (
+                "contact-block",
+                json!({ "account": 1, "jid": "spam@x.pl", "block": false }),
+                Permission::ContactsWrite,
+            ),
+            ("tabs-list", json!({}), Permission::TabsRead),
+            (
+                "tab-open",
+                json!({ "account": 1, "jid": "ola@hejka.test" }),
+                Permission::TabsWrite,
+            ),
+            (
+                "tab-close",
+                json!({ "account": 1, "jid": "pokoj@muc.hejka.test/Ola" }),
+                Permission::TabsWrite,
+            ),
+            (
+                "play-sound",
+                json!({ "sound": "attention" }),
+                Permission::Sound,
+            ),
+            (
+                "http-get",
+                json!({ "url": "https://api.example.com/v1?q=1" }),
+                Permission::Http,
+            ),
+        ] {
+            let r = req(name, args.clone());
+            let e = parse_action(none, &r).unwrap_err();
+            assert!(e.contains(perm.id()), "{name}: {e}");
+            assert!(parse_action(&[perm], &r).is_ok(), "{name}");
+            // API 1 też może wołać nowe akcje (uprawnienia nowej wersji ma tylko wtyczka API 2).
+            let mut r1 = r.clone();
+            r1["api"] = json!(1);
+            assert!(parse_action(&[perm], &r1).is_ok(), "{name} (api 1)");
+        }
+        // Bez uprawnień: zmiana polecenia.
+        assert_eq!(
+            parse_action(
+                none,
+                &req(
+                    "command-update",
+                    json!({ "command": "licznik", "label": " Licznik\u{7}: 3 ", "hidden": false })
+                )
+            )
+            .unwrap(),
+            Action::CommandUpdate {
+                command: "licznik".into(),
+                label: Some("Licznik : 3".into()),
+                hidden: Some(false),
+            }
+        );
+        // Adres kontaktu sprawdzony jak w oknach (domena małymi literami).
+        assert_eq!(
+            parse_action(
+                &[Permission::ContactsRead],
+                &req(
+                    "contact-get",
+                    json!({ "account": 2, "jid": "Ola@Hejka.Test" })
+                )
+            )
+            .unwrap(),
+            Action::ContactGet {
+                account: 2,
+                jid: "Ola@hejka.test".into()
+            }
+        );
+        // Stan jednego konta i stan kierowany.
+        assert_eq!(
+            parse_action(
+                &[Permission::StatusWrite],
+                &req(
+                    "set-status",
+                    json!({ "status": "busy", "account": 1, "to": "ola@hejka.test" })
+                )
+            )
+            .unwrap(),
+            Action::SetStatus {
+                status: Some(Availability::Busy),
+                description: None,
+                account: Some(1),
+                to: Some("ola@hejka.test".into()),
+            }
+        );
+    }
+
+    #[test]
+    fn bad_api2_actions_are_rejected() {
+        let all = &Permission::ALL;
+        for bad in [
+            req("contact-get", json!({ "jid": "ola@hejka.test" })),
+            req("contact-get", json!({ "account": 1, "jid": "zły adres" })),
+            req("contact-get", json!({ "account": 1 })),
+            req(
+                "contact-add",
+                json!({ "account": 1, "jid": "a@b", "name": "x".repeat(300) }),
+            ),
+            req(
+                "contact-block",
+                json!({ "account": 1, "jid": "a@b", "block": "tak" }),
+            ),
+            req(
+                "contact-tooltip",
+                json!({ "account": 1, "jid": "a@b", "text": "x".repeat(MAX_TIP + 1) }),
+            ),
+            req("tab-open", json!({ "account": 1 })),
+            req(
+                "set-status",
+                json!({ "status": "away", "to": "ola@hejka.test" }),
+            ),
+            req(
+                "set-status",
+                json!({ "status": "away", "account": 1, "to": "" }),
+            ),
+            req("command-update", json!({ "command": "../x", "label": "A" })),
+            req("command-update", json!({ "command": "a" })),
+            req("command-update", json!({ "command": "a", "label": "  " })),
+            req("command-update", json!({ "command": "a", "hidden": 1 })),
+            req("play-sound", json!({ "sound": "../../dzwiek.ogg" })),
+            req("play-sound", json!({})),
+            req("http-get", json!({ "url": "http://api.example.com/" })),
+            req("http-get", json!({ "url": "https://127.0.0.1/" })),
+            req("http-get", json!({ "url": "https://[::1]/" })),
+            req(
+                "http-get",
+                json!({ "url": "https://user:pass@api.example.com/" }),
+            ),
+            req("http-get", json!({ "url": "file:///etc/passwd" })),
+            req(
+                "http-get",
+                json!({ "url": "https://api.example.com/", "max": 0 }),
+            ),
+            req(
+                "http-get",
+                json!({ "url": "https://api.example.com/", "max": HTTP_MAX + 1 }),
+            ),
+        ] {
+            assert!(parse_action(all, &bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn command_overrides_and_tips_live_with_the_plugin() {
+        let dir = temp("ui");
+        let p = Plugins::load(
+            Library::new(dir.join("addons")),
+            dir.join("plugins.json"),
+            dir.join("m.json"),
+            false,
+        );
+        p.edit("a", |r| r.enabled = true).unwrap();
+        lock(&p.overrides).insert(
+            ("a".into(), "licznik".into()),
+            CommandOverride {
+                label: Some("Licznik: 3".into()),
+                hidden: false,
+            },
+        );
+        p.set_tip(
+            "a",
+            1,
+            "ola@hejka.test".into(),
+            Some("Wiadomości: 3".into()),
+        )
+        .unwrap();
+        p.set_tip(
+            "b",
+            1,
+            "ola@hejka.test".into(),
+            Some("od wyłączonej".into()),
+        )
+        .unwrap();
+        // Tylko dopiski włączonych wtyczek.
+        let tips = p.tips_for(1, "ola@hejka.test");
+        assert_eq!(tips.len(), 1);
+        assert_eq!(tips[0].text, "Wiadomości: 3");
+        assert!(p.tips_for(2, "ola@hejka.test").is_empty());
+        // Usunięcie dopisku i limit liczby dopisków jednej wtyczki.
+        p.set_tip("a", 1, "ola@hejka.test".into(), None).unwrap();
+        assert!(p.tips_for(1, "ola@hejka.test").is_empty());
+        for i in 0..MAX_TIPS {
+            p.set_tip("a", 1, format!("u{i}@x.pl"), Some("x".into()))
+                .unwrap();
+        }
+        assert!(
+            p.set_tip("a", 1, "nowy@x.pl".into(), Some("x".into()))
+                .is_err()
+        );
+        assert!(
+            p.set_tip("a", 1, "u0@x.pl".into(), Some("y".into()))
+                .is_ok()
+        );
+        // Nowy start wtyczki – zmiany poleceń i dopiski znikają.
+        assert!(p.clear_runtime_ui("a"));
+        assert!(lock(&p.overrides).is_empty());
+        assert!(p.tips_for(1, "u0@x.pl").is_empty());
+        assert!(!p.clear_runtime_ui("a"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn vcard_waiters_get_the_card_and_are_limited() {
+        let dir = temp("vcard");
+        let p = Plugins::load(
+            Library::new(dir.join("addons")),
+            dir.join("plugins.json"),
+            dir.join("m.json"),
+            false,
+        );
+        let rx = p.wait_vcard(1, "ola@hejka.test").unwrap();
+        let card = hejka_core::vcard::VCard {
+            full_name: "Ola".into(),
+            ..Default::default()
+        };
+        p.vcard_arrived(1, "ola@hejka.test", &card);
+        assert_eq!(
+            rx.recv_timeout(Duration::from_secs(1)).unwrap().full_name,
+            "Ola"
+        );
+        let _keep: Vec<_> = (0..MAX_VCARD_WAITERS)
+            .map(|i| p.wait_vcard(1, &format!("u{i}@x.pl")).unwrap())
+            .collect();
+        assert!(p.wait_vcard(1, "nowy@x.pl").is_err());
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

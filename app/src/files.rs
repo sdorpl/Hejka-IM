@@ -183,6 +183,7 @@ fn options(app: &AppHandle, account: u32) -> Options {
     Options {
         proxy: crate::services::network(app).proxy,
         allow_local: local,
+        no_redirects: false,
     }
 }
 

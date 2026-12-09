@@ -176,6 +176,9 @@ pub struct Options {
     pub proxy: Option<Proxy>,
     /// Tylko serwer testowy i adresy wpisane przez użytkownika w ustawieniach.
     pub allow_local: bool,
+    /// Przekierowanie kończy pobieranie błędem (wtyczki: host sprawdzony przed pobraniem nie może
+    /// się zmienić po drodze).
+    pub no_redirects: bool,
 }
 
 /// Przerwanie trwającego transferu (przycisk „Usuń” w oknie transferów, zamknięcie programu).
@@ -557,6 +560,12 @@ async fn get_into(
         let mut r = BufReader::new(stream);
         let head = read_head(&mut r).await?;
         if matches!(head.status, 301 | 302 | 303 | 307 | 308) {
+            if opts.no_redirects {
+                return Err(format!(
+                    "Serwer przekierowuje pod inny adres (HTTP {}) – niedozwolone",
+                    head.status
+                ));
+            }
             let loc = head.get("location").ok_or("Przekierowanie bez adresu")?;
             let next = if loc.starts_with('/') {
                 Url {
@@ -761,6 +770,7 @@ mod tests {
         Options {
             proxy: None,
             allow_local: true,
+            no_redirects: false,
         }
     }
 
@@ -878,6 +888,20 @@ mod tests {
         let (data, f) = fetch(&base, 10, &local()).await.unwrap();
         assert_eq!(data, b"ok");
         assert!(f.url.ends_with("/x"));
+        // Wtyczka: przekierowanie to błąd (host sprawdzony przed pobraniem).
+        let (base, _h3) =
+            server(format!("HTTP/1.1 302 Found\r\nLocation: {target}/x\r\n\r\n").into_bytes())
+                .await;
+        let strict = Options {
+            no_redirects: true,
+            ..local()
+        };
+        assert!(
+            fetch(&base, 10, &strict)
+                .await
+                .unwrap_err()
+                .contains("przekierowuje")
+        );
         // Odnośnik od rozmówcy do sieci lokalnej – bez połączenia.
         assert!(
             fetch("http://127.0.0.1:1/", 10, &Options::default())

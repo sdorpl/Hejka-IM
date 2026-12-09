@@ -312,6 +312,9 @@ pub(crate) async fn run(
                         s.room_presence().await;
                     }
                 }
+                Some(Command::DirectedPresence { to, availability, status }) => {
+                    s.send_directed_presence(&to, availability, &status).await
+                }
                 Some(Command::SendMessage { to, body, id }) => {
                     s.send_message(&to, &body, id).await
                 }
@@ -532,6 +535,28 @@ impl Session {
         self.presence_sent
             .store(true, std::sync::atomic::Ordering::Relaxed);
         self.send(p).await;
+    }
+
+    /// Stan kierowany do jednego adresu (bez priorytetu – nie zmienia rozsyłania wiadomości).
+    async fn send_directed_presence(&self, to: &str, availability: Availability, status: &str) {
+        let Ok(to) = to.trim().parse::<Jid>() else {
+            return self.emit(Event::Error("Nieprawidłowy adres odbiorcy stanu".into()));
+        };
+        if !self.online {
+            return;
+        }
+        let mut p = if availability == Availability::Unavailable {
+            Presence::new(PresenceType::Unavailable)
+        } else {
+            let mut p = Presence::new(PresenceType::None);
+            p.show = show_of(availability);
+            p
+        };
+        let status = contact::clean_status(status);
+        if !status.is_empty() {
+            p.statuses.insert(Lang(String::new()), status);
+        }
+        self.send(p.with_to(to)).await;
     }
 
     async fn send_message(&mut self, to: &str, body: &str, id: Option<String>) {

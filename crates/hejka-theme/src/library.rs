@@ -46,6 +46,9 @@ pub struct AddonInfo {
     /// Wtyczka protokołowa: adresy, z którymi może się łączyć (opis dla użytkownika).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub network: Vec<String>,
+    /// Wtyczka z uprawnieniem `http`: hosty, z których może pobierać (`https`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub http: Vec<String>,
     /// Ostrzeżenia, które nie blokują instalacji (np. części skórki spoza kontraktu).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<String>,
@@ -74,6 +77,7 @@ impl AddonInfo {
             permissions: Vec::new(),
             protocol: None,
             network: Vec::new(),
+            http: Vec::new(),
             warnings: Vec::new(),
             error: None,
             previews: Vec::new(),
@@ -88,6 +92,7 @@ impl AddonInfo {
             match plugin::load(m, files) {
                 Ok((p, _)) => {
                     info.permissions = p.permissions;
+                    info.http = p.http;
                     if let Some(proto) = p.protocol {
                         info.network = proto.network.iter().map(|t| t.label()).collect();
                         info.protocol = Some(proto.name);
@@ -131,6 +136,7 @@ impl AddonInfo {
             permissions: Vec::new(),
             protocol: None,
             network: Vec::new(),
+            http: Vec::new(),
             warnings: Vec::new(),
             error: None,
             previews: Vec::new(),
@@ -336,6 +342,7 @@ impl Library {
                         permissions: Vec::new(),
                         protocol: None,
                         network: Vec::new(),
+                        http: Vec::new(),
                         warnings: Vec::new(),
                         error: Some(e.to_string()),
                         previews: Vec::new(),
@@ -769,7 +776,7 @@ mod tests {
         assert_eq!(list.len(), 1);
         assert_eq!(list[0].permissions, vec![Permission::Notify]);
         let (_, p, src) = lib.plugin("licznik").unwrap();
-        assert_eq!(p.api, plugin::API);
+        assert_eq!(p.api, plugin::MIN_API);
         assert!(src.contains("hejka.on"));
         // Skrypt podmieniony na dysku na niepoprawny – wtyczka uszkodzona, nie uruchamiana.
         fs::write(lib.root().join("plugins/licznik/plugin.js"), b"\xff\xfe").unwrap();

@@ -305,6 +305,8 @@ pub fn run() {
             plugins::plugin_grant,
             plugins::plugin_settings_set,
             plugins::plugin_fix,
+            plugins::plugin_contact_selected,
+            plugins::plugin_tab_activated,
             auto::activity,
             services::proxy_status,
             services::proxy_password_set,

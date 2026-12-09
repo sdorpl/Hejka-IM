@@ -763,16 +763,21 @@ fn handle(shared: &Mutex<Shared>, me: &FullJid, el: Element) -> Option<Element> 
             }
         }
         if let Some(to) = p.to.clone() {
-            // Autoryzacje: do sesji adresata, od adresu bez zasobu. Obecność kierowana – pomijana.
-            if matches!(
-                p.type_,
+            // Autoryzacje: do sesji adresata, od adresu bez zasobu. Obecność kierowana (RFC 6121
+            // §4.6) – do sesji adresata, od pełnego adresu nadawcy.
+            match p.type_ {
                 PresenceType::Subscribe
-                    | PresenceType::Subscribed
-                    | PresenceType::Unsubscribe
-                    | PresenceType::Unsubscribed
-            ) {
-                p.from = Some(Jid::from(me.to_bare()));
-                deliver(shared, &to.to_bare(), Element::from(p));
+                | PresenceType::Subscribed
+                | PresenceType::Unsubscribe
+                | PresenceType::Unsubscribed => {
+                    p.from = Some(Jid::from(me.to_bare()));
+                    deliver(shared, &to.to_bare(), Element::from(p));
+                }
+                PresenceType::None | PresenceType::Unavailable => {
+                    p.from = Some(Jid::from(me.clone()));
+                    deliver(shared, &to.to_bare(), Element::from(p));
+                }
+                _ => {}
             }
             return None;
         }

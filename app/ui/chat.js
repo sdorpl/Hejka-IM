@@ -482,8 +482,11 @@ function activate(k) {
     stopTyping();
     if (view.compose) cancelCompose();
   }
+  const changed = view.active !== k;
   view.active = k;
   const c = current();
+  // Wtyczki z uprawnieniem tabs.read dostają „tab-activated” (rdzeń sprawdza, że karta jest).
+  if (c && changed) invoke("plugin_tab_activated", { account: c.account, jid: c.jid }).catch(() => {});
   if (c && c.unread) {
     c.unread = 0;
     invoke("chat_read", { account: c.account, jid: c.jid }).catch(() => {});
@@ -742,6 +745,19 @@ listen("chat-attention", async ({ account, jid }) => {
   setTimeout(() => document.body.classList.remove("shake"), 700);
 });
 
+// Karty zmienione przez wtyczkę (API 2): nowa karta bez wybierania, zamknięta karta.
+listen("chat-tabs-changed", load);
+listen("chat-tab-closed", ({ account, jid }) => {
+  const c = view.chats.find((x) => x.account === account && x.jid === jid);
+  if (!c) return;
+  if (key(c) === view.active) stopTyping();
+  const i = view.chats.indexOf(c);
+  view.chats.splice(i, 1);
+  if (!view.chats.length) return appWindow.close();
+  if (key(c) === view.active) view.active = key(view.chats[Math.min(i, view.chats.length - 1)]);
+  render();
+});
+
 listen("chat-focus", async ({ account, jid }) => {
   await load();
   activate(`${account}|${jid}`);
@@ -831,6 +847,7 @@ async function loadPluginTools() {
     } }, c.label)));
 }
 listen("plugins-changed", loadPluginTools);
+listen("plugins-ui-changed", loadPluginTools);
 loadPluginTools();
 
 // Szkielet okna ze skórki (wzór: Message/body.htm i układ okna rozmowy) – miejsca to elementy programu.

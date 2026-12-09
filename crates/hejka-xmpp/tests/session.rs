@@ -760,6 +760,52 @@ async fn carbons_copy_messages_between_own_connections() {
 }
 
 #[tokio::test]
+async fn directed_presence_reaches_one_contact() {
+    let server = server().await;
+    let (_jan, mut jan_rx) = login(&server, "jan", "tajne").await;
+    let (ola, _ola_rx) = login(&server, "ola", "haslo").await;
+    ola.send(Command::DirectedPresence {
+        to: "jan@hejka.test".into(),
+        availability: Availability::Busy,
+        status: "Tylko dla Jana\u{7}".into(),
+    });
+    let ev = wait_for(&mut jan_rx, "stan kierowany", |e| {
+        matches!(
+            e,
+            Event::Presence {
+                availability: Availability::Busy,
+                ..
+            }
+        )
+    })
+    .await;
+    assert_eq!(
+        ev,
+        Event::Presence {
+            jid: "ola@hejka.test".into(),
+            resource: "Test".into(),
+            availability: Availability::Busy,
+            status: "Tylko dla Jana".into(),
+        }
+    );
+    ola.send(Command::DirectedPresence {
+        to: "jan@hejka.test".into(),
+        availability: Availability::Unavailable,
+        status: String::new(),
+    });
+    wait_for(&mut jan_rx, "rozłączony dla Jana", |e| {
+        matches!(
+            e,
+            Event::Presence {
+                availability: Availability::Unavailable,
+                ..
+            }
+        )
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn attention_is_sent_and_received() {
     let server = server().await;
     let (_jan, mut jan_rx) = login(&server, "jan", "tajne").await;

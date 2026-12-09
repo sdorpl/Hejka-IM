@@ -39,7 +39,8 @@ async function load() {
     : "Wtyczka nie prosi o żadne uprawnienia.";
   // Wtyczka sieci: lista serwerów, z którymi może się łączyć (uprawnienie „network”).
   $("#permissions").replaceChildren(...p.permissions.map((x) => h("li", { title: x.id }, x.label,
-    x.id === "network" && (a.network || []).length ? `: ${a.network.join(", ")}` : "")));
+    x.id === "network" && (a.network || []).length ? `: ${a.network.join(", ")}` : "",
+    x.id === "http" && (a.http || []).length ? `: ${a.http.join(", ")}` : "")));
   $("#install").disabled = false;
   $("#install").focus();
 }

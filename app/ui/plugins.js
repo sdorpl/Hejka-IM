@@ -8,7 +8,7 @@
 
 const HejkaPlugins = (() => {
   const { invoke, listen, notice } = Hejka;
-  const API = 1;
+  const API = 2;
   const PING_EVERY = 3000; // ms między pingami
   const PONG_TIMEOUT = 8000; // brak odpowiedzi tak długo – wtyczka zawieszona
   const START_TIMEOUT = 10000; // pierwszy pong (koniec wykonania skryptu) najpóźniej po tym czasie
@@ -26,7 +26,7 @@ const HejkaPlugins = (() => {
   function prelude() {
     "use strict";
     const post = self.postMessage.bind(self);
-    const API = 1;
+    const API = 2;
     const blocked = ["fetch", "XMLHttpRequest", "WebSocket", "EventSource", "importScripts", "Worker",
       "SharedWorker", "BroadcastChannel", "indexedDB", "caches", "WebTransport", "RTCPeerConnection",
       "webkitRTCPeerConnection", "FileReaderSync", "Request", "Response", "Headers", "Notification",
@@ -84,13 +84,36 @@ const HejkaPlugins = (() => {
       call,
       sendMessage: (to, body, account) => call("send-message", { to, body, account }),
       notify: (text, title) => call("notify", { text, title }),
-      setStatus: (status, description) => call("set-status", { status, description }),
+      // API 2: `opts.account` – tylko to konto, `opts.to` – stan kierowany do jednego adresu.
+      setStatus: (status, description, opts) => call("set-status", { status, description,
+        account: opts && opts.account, to: opts && opts.to }),
       insertText: (account, jid, text) => call("insert-text", { account, jid, text }),
       storage: Object.freeze({
         get: (key) => call("storage-get", { key }),
         set: (key, value) => call("storage-set", { key, value }),
       }),
       log: (text) => call("log", { text: String(text) }),
+      // API 2
+      contacts: Object.freeze({
+        list: (account) => call("contacts-list", { account }),
+        get: (account, jid) => call("contact-get", { account, jid }),
+        vcard: (account, jid) => call("contact-vcard", { account, jid }),
+        add: (account, jid, name, group) => call("contact-add", { account, jid, name, group }),
+        remove: (account, jid) => call("contact-remove", { account, jid }),
+        block: (account, jid, block = true) => call("contact-block", { account, jid, block }),
+        setTooltip: (account, jid, text) => call("contact-tooltip", { account, jid, text }),
+      }),
+      tabs: Object.freeze({
+        list: () => call("tabs-list", {}),
+        open: (account, jid) => call("tab-open", { account, jid }),
+        close: (account, jid) => call("tab-close", { account, jid }),
+        focus: (account, jid) => call("tab-focus", { account, jid }),
+      }),
+      updateCommand: (command, change) => call("command-update", Object.assign({}, change, { command })),
+      playSound: (sound) => call("play-sound", { sound }),
+      http: Object.freeze({
+        get: (url, max) => call("http-get", { url, max }),
+      }),
     });
     Object.defineProperty(self, "hejka", { value: hejka, writable: false, configurable: false });
     self.addEventListener("message", (ev) => {
@@ -345,6 +368,7 @@ const HejkaPlugins = (() => {
     }
   });
   listen("plugins-changed", sync);
+  listen("plugins-ui-changed", loadCommands);
   sync();
 
   return { contactItems, sync };

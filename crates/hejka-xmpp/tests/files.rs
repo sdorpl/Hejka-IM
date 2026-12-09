@@ -247,6 +247,7 @@ async fn file_upload_slot_put_and_link() {
     let opts = Options {
         proxy: None,
         allow_local: true,
+        no_redirects: false,
     };
     http::put_file(
         &put,

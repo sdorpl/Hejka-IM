@@ -834,29 +834,31 @@ Model: wtyczki JS w Web Workerze (decyzja 2026-12-07). Opis zachowania i wynik s
   jak w instalatorze (przegląd 2026-12-07).
 - ✖ Okno mini-statusu (`frmMiniStatus`, wzór wołał w nim usługi wtyczek) i usługi wzoru dające wtyczce własne okna (formularze,
   HTML) – UI wtyczek jest deklaratywne.
-- ☐ Rozbudowa SDK wtyczek (`API 2+`, wzór: SDK AQQ w `../AQQ-RS/sdk/PluginAPI/PluginAPI.pas` i `../AQQ-RS/docs/ANALIZA-AQQ.md`,
-  z zachowaniem piaskownicy, deklaratywnego UI i działania na Androidzie):
-  - ☐ **Lista kontaktów i wizytówki** (wzór `RequestList`/`ReplyList`, `Buddy/Selected`, `Add`/`Delete`/`Update`,
-    `Add/Ban`, `GetVCard`, `SetOffline`): akcje `contacts-list`, `contact-get`, `contact-vcard` (`contacts.read`)
-    oraz `contact-add`, `contact-remove`, `contact-block` (`contacts.write`); zdarzenia `contact-added`,
-    `contact-removed`, `contact-selected`.
-  - ☐ **Wiadomości, pisanie i pokoje MUC** (wzór `PreSendMsg`, `AddLine`, `MsgComposing`, `Chat/Open`,
-    `Chat/Presence`): zdarzenia dla pokojów (`room-message-in`, `room-message-out`, `room-presence`), stanu pisania
-    (`typing`) i otwarcia rozmowy (`chat-opened`); hak modyfikacji/filtrowania tekstu wiadomości przed wysłaniem
-    i przed wyświetleniem (`messages.filter`, z limitem czasu i bez surowego HTML).
-  - ☐ **Karty i okno rozmowy** (wzór `Buddy/*Tab*`, `AQQ/Function/Tab*`, `LoadLastConv`): uprawnienia `tabs.read`
-    i `tabs.write`; zdarzenia `tab-opened`, `tab-closed`, `tab-activated` oraz akcje `tabs-list`, `tab-open`,
-    `tab-close`, `tab-focus`.
-  - ☐ **Wielo-kontowość i stany kierowane** (wzór `SetShowAndStatus`, `Connection/State`, `ForceStatus`): opcjonalne
-    pole `account` w `set-status` (zmiana stanu wybranego konta), status kierowany do pojedynczego JID oraz zdarzenie
-    rozłączenia/stanu połączenia konta (`account-disconnected`).
+- ◐ Rozbudowa SDK wtyczek (**API 2**, 2026-12-09; wzór: SDK AQQ w `../AQQ-RS/sdk/PluginAPI/PluginAPI.pas`
+  i `../AQQ-RS/docs/ANALIZA-AQQ.md`, z zachowaniem piaskownicy, deklaratywnego UI i działania na Androidzie).
+  Program obsługuje API 1 i 2; nowe uprawnienia (`contacts.write`, `rooms.read`, `tabs.read`, `tabs.write`,
+  `sound`, `http`) – tylko z `"api": 2`; wtyczki WASM – API 1. Opis – `docs/WTYCZKI.md`, ustalenia –
+  `docs/ANALIZA.md` „API 2”, przykład `docs/przyklady/statystyki/`, test okna `wtyczki-api2`:
+  - ✅ **Lista kontaktów i wizytówki:** akcje `contacts-list`, `contact-get`, `contact-vcard` (`contacts.read`; wizytówka
+    – czekanie na serwer do 15 s) oraz `contact-add`, `contact-remove`, `contact-block` (`contacts.write`); zdarzenia
+    `contact-added`, `contact-removed`, `contact-selected`.
+  - ◐ **Wiadomości, pisanie i pokoje MUC:** ✅ zdarzenia `room-message-in`, `room-message-out`, `room-presence`
+    (`rooms.read`) i `typing` (`messages.read`); `chat-opened` – pokrywa je `tab-opened`. ☐ Hak
+    modyfikacji/filtrowania tekstu przed wysłaniem i przed wyświetleniem (`messages.filter`, wzór `PreSendMsg`,
+    `AddLine`) – wymaga synchronicznego czekania rdzenia na wtyczkę z limitem czasu (do zaprojektowania).
+  - ✅ **Karty i okno rozmowy:** zdarzenia `tab-opened`, `tab-closed`, `tab-activated`, akcja `tabs-list`
+    (`tabs.read`), akcje `tab-open` (w tle), `tab-focus`, `tab-close` (`tabs.write`). `LoadLastConv` – ✖ (historię
+    karty wczytuje program).
+  - ✅ **Wielo-kontowość i stany kierowane:** `set-status` z `account` (jak menu konta) i `to` (stan kierowany,
+    `hejka-xmpp` `Command::DirectedPresence`, tylko konta Jabber); zdarzenie `account-disconnected` (`status.read`).
   - ☐ **Rozszerzenia XMPP/IQ i wtyczki protokołowe** (wzór `SendXML`, `Interpret/XML`, `SendHook`, `SetAgent`):
     wysyłanie i odbiór wybranych zapytań IQ (walidacja w `hejka-xmpp`) oraz warstwa transportów/sieci po wdrożeniu
     wykonawcy WASM w rdzeniu.
-  - ☐ **Rozszerzenia deklaratywnego UI i pomocników** (wzór `EditPopUpMenuItem`, `ToolTip/AddItem`, `Plugin/PlaySound`,
-    `URLGet`/`URLPost`, `GetLangCode`): aktualizacja etykiety/widoczności poleceń (`command-update`), dopisywanie
-    wiersza tekstowego do podpowiedzi kontaktu, odtwarzanie dźwięku powiadomienia, język i wersja programu w `start`
-    oraz opcjonalny kontrolowany klient HTTP z listą dozwolonych hostów w `addon.json`.
+  - ✅ **Rozszerzenia deklaratywnego UI i pomocników:** `command-update` (napis, ukrycie własnych poleceń),
+    `contact-tooltip` (wiersz tekstu w podpowiedzi kontaktu), `play-sound` (dźwięki zdarzeń programu, uprawnienie
+    `sound`), `start.app` (nazwa, wersja, język, system, API), `http-get` (uprawnienie `http`, tylko `https`
+    do hostów z `plugin.http`, bez przekierowań, do 256 KiB). `URLPost` – ☐ (wysyłanie danych na zewnątrz – do
+    decyzji użytkownika, gdy będzie potrzebne).
   - ✖ Funkcje SDK AQQ zależne od WinAPI/VCL (przezroczystość i chowanie okien za krawędź, manipulacja paskiem tytułu
     i zasobnikiem, diody LED klawiatury) – nieprzenośne na Linux/Android i poza piaskownicą.
 

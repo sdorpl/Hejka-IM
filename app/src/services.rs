@@ -753,10 +753,13 @@ pub struct ContactTip {
     name: String,
     subscription: contact::Subscription,
     resources: Vec<(String, Availability, String)>,
+    /// Dopiski wtyczek: nazwa wtyczki i tekst (w oknie tylko jako tekst).
+    plugins: Vec<crate::plugins::TipLine>,
 }
 
 #[tauri::command]
 pub fn contact_tip(
+    app: AppHandle,
     state: State<'_, AppState>,
     net: State<'_, Net>,
     account: u32,
@@ -765,12 +768,21 @@ pub fn contact_tip(
     let account = account_id(&state, account)?;
     let jid = bare_jid(&jid)?;
     let model = net.model();
+    let plugins = app_plugins_tips(&app, account.0, &jid);
     Ok(model.roster.get(account, &jid).map(|c| ContactTip {
         name: model.roster.display_name(account, &jid),
         subscription: c.subscription,
         resources: model.roster.resources(account, &jid),
+        plugins,
         jid,
     }))
+}
+
+/// Dopiski wtyczek (API 2, `contact-tooltip`) w podpowiedzi kontaktu.
+fn app_plugins_tips(app: &AppHandle, account: u32, jid: &str) -> Vec<crate::plugins::TipLine> {
+    app.try_state::<crate::plugins::Plugins>()
+        .map(|p| p.tips_for(account, jid))
+        .unwrap_or_default()
 }
 
 // ---------------------------------------------------------------- centrum akcji

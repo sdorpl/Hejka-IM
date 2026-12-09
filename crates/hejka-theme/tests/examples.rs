@@ -42,6 +42,7 @@ fn examples_install_and_load() {
         ("linie", Kind::Skin),
         ("emotki-kropki", Kind::Emoticons),
         ("autoodpowiedz", Kind::Plugin),
+        ("statystyki", Kind::Plugin),
     ] {
         let pkg = Package::read(&pack(&root.join(dir))).unwrap_or_else(|e| panic!("{dir}: {e}"));
         assert_eq!(pkg.manifest.kind, kind);
@@ -90,9 +91,18 @@ fn examples_install_and_load() {
             .unwrap()
             .starts_with("data:image/svg+xml;base64,")
     );
+    // Przykład API 1 działa bez zmian obok przykładu API 2.
     let (_, plugin, source) = lib.plugin("autoodpowiedz").unwrap();
-    assert_eq!(plugin.api, hejka_theme::plugin::API);
+    assert_eq!(plugin.api, hejka_theme::plugin::MIN_API);
     assert_eq!(plugin.commands.len(), 3);
     assert!(source.contains("hejka.on(\"message-in\""));
+    let (_, plugin, source) = lib.plugin("statystyki").unwrap();
+    assert_eq!(plugin.api, hejka_theme::plugin::API);
+    assert!(
+        plugin
+            .permissions
+            .contains(&hejka_theme::plugin::Permission::TabsWrite)
+    );
+    assert!(source.contains("hejka.tabs.open("));
     let _ = fs::remove_dir_all(lib.root());
 }

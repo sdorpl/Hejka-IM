@@ -488,8 +488,16 @@ function contactNode(c, g, showDesc) {
   return el;
 }
 
+let selectedTimer = 0;
 function select(c) {
+  const changed = !isSelected(c);
   view.selected = { account: c.account, jid: c.jid };
+  // Wtyczki (API 2, contacts.read): „contact-selected”, po chwili – nie przy każdym kroku strzałką.
+  if (changed) {
+    clearTimeout(selectedTimer);
+    selectedTimer = setTimeout(() => invoke("plugin_contact_selected", { account: c.account, jid: c.jid })
+      .catch(() => {}), 300);
+  }
   // Skórka z osobnym szablonem zaznaczonego kontaktu (wzór: Contacts/Selected.htm) – lista od nowa.
   if (Hejka.hasTemplate("contact-selected")) renderRoster();
   document.querySelectorAll(".contact.selected").forEach((e) => e.classList.remove("selected"));
@@ -615,8 +623,10 @@ async function showTip(c, el) {
       "status-text": c.status || "", subscription: SUB[info.subscription] || info.subscription },
     slots: {
       status: [c.status ? h("div", { class: "tip-status" }, c.status) : null, tuneTip(c.tune)],
-      resources: info.resources.length ? [h("div", { class: "dim" }, "Zasoby:"),
-        ...info.resources.map(([res, a, st]) => h("div", { class: "tip-res" }, `${res} – ${stateName(a)}${st ? `: ${st}` : ""}`))] : null,
+      resources: [...(info.resources.length ? [h("div", { class: "dim" }, "Zasoby:"),
+        ...info.resources.map(([res, a, st]) => h("div", { class: "tip-res" }, `${res} – ${stateName(a)}${st ? `: ${st}` : ""}`))] : []),
+        // Dopiski wtyczek (API 2) – tylko tekst, z nazwą wtyczki w podpowiedzi.
+        ...(info.plugins || []).map((p) => h("div", { class: "tip-plugin", title: p.plugin }, p.text))],
     },
     cls: "tooltip",
   });

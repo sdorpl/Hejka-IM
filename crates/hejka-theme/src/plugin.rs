@@ -14,7 +14,14 @@ use serde_json::Value;
 use crate::{Error, Files, Manifest, clean_text, is_valid_id, zip::clean_path};
 
 /// Wersja API wtyczek (zdarzenia, akcje, wiadomości), którą program rozumie.
-pub const API: u32 = 1;
+pub const API: u32 = 2;
+/// Najstarsza obsługiwana wersja API: wtyczki dla niej działają bez zmian (API 2 tylko dodaje
+/// zdarzenia, akcje i uprawnienia).
+pub const MIN_API: u32 = 1;
+/// Wersja API wtyczek protokołowych (WASM) – protokół wiadomości modułu.
+pub const PROTOCOL_API: u32 = 1;
+/// Najwięcej hostów klienta HTTP wtyczki (`plugin.http`).
+pub const MAX_HTTP_HOSTS: usize = 16;
 /// Największy skrypt wtyczki.
 pub const MAX_SCRIPT: usize = 512 * 1024;
 /// Najwięcej poleceń i pól ustawień jednej wtyczki.
@@ -54,10 +61,28 @@ pub enum Permission {
     /// Wtyczka protokołowa: połączenia z adresami z opisu (`protocol.network`).
     #[serde(rename = "network")]
     Network,
+    /// API 2: akcje `contact-add`, `contact-remove`, `contact-block` (lista na serwerze).
+    #[serde(rename = "contacts.write")]
+    ContactsWrite,
+    /// API 2: zdarzenia pokojów (`room-message-in`, `room-message-out`, `room-presence`).
+    #[serde(rename = "rooms.read")]
+    RoomsRead,
+    /// API 2: zdarzenia kart okna rozmów i akcja `tabs-list`.
+    #[serde(rename = "tabs.read")]
+    TabsRead,
+    /// API 2: akcje `tab-open`, `tab-close`, `tab-focus`.
+    #[serde(rename = "tabs.write")]
+    TabsWrite,
+    /// API 2: akcja `play-sound` (dźwięki zdarzeń programu).
+    #[serde(rename = "sound")]
+    Sound,
+    /// API 2: akcja `http-get` – tylko adresy `https://` z hostów `plugin.http`.
+    #[serde(rename = "http")]
+    Http,
 }
 
 impl Permission {
-    pub const ALL: [Permission; 9] = [
+    pub const ALL: [Permission; 15] = [
         Permission::MessagesRead,
         Permission::MessagesSend,
         Permission::ContactsRead,
@@ -67,7 +92,26 @@ impl Permission {
         Permission::ChatInsert,
         Permission::Storage,
         Permission::Network,
+        Permission::ContactsWrite,
+        Permission::RoomsRead,
+        Permission::TabsRead,
+        Permission::TabsWrite,
+        Permission::Sound,
+        Permission::Http,
     ];
+
+    /// Najniższa wersja API, w której wtyczka może prosić o to uprawnienie.
+    pub fn since(self) -> u32 {
+        match self {
+            Permission::ContactsWrite
+            | Permission::RoomsRead
+            | Permission::TabsRead
+            | Permission::TabsWrite
+            | Permission::Sound
+            | Permission::Http => 2,
+            _ => 1,
+        }
+    }
 
     /// Nazwa w opisie (`addon.json`).
     pub fn id(self) -> &'static str {
@@ -81,6 +125,12 @@ impl Permission {
             Permission::ChatInsert => "chat.insert",
             Permission::Storage => "storage",
             Permission::Network => "network",
+            Permission::ContactsWrite => "contacts.write",
+            Permission::RoomsRead => "rooms.read",
+            Permission::TabsRead => "tabs.read",
+            Permission::TabsWrite => "tabs.write",
+            Permission::Sound => "sound",
+            Permission::Http => "http",
         }
     }
 
@@ -96,6 +146,12 @@ impl Permission {
             Permission::ChatInsert => "Wpisywanie tekstu w pole rozmowy",
             Permission::Storage => "Zapisywanie własnych danych",
             Permission::Network => "Połączenia z serwerami sieci (adresy niżej)",
+            Permission::ContactsWrite => "Dodawanie, usuwanie i blokowanie kontaktów",
+            Permission::RoomsRead => "Czytanie wiadomości i uczestników pokojów rozmów",
+            Permission::TabsRead => "Otwarte rozmowy (karty okna rozmów)",
+            Permission::TabsWrite => "Otwieranie, zamykanie i wybieranie kart rozmów",
+            Permission::Sound => "Odtwarzanie dźwięków programu",
+            Permission::Http => "Pobieranie stron z wybranych serwerów (adresy niżej)",
         }
     }
 }
@@ -288,9 +344,30 @@ pub struct Plugin {
     pub permissions: Vec<Permission>,
     pub commands: Vec<Command>,
     pub settings: Vec<Field>,
+    /// Hosty klienta HTTP (`plugin.http`, API 2): nazwa dokładna albo `*.domena`; tylko `https`.
+    pub http: Vec<String>,
+}
+
+/// Host pasuje do wzorca z opisu: dokładny albo `*.domena` (poddomeny, nie sama domena).
+pub fn host_matches(pattern: &str, host: &str) -> bool {
+    let host = host.to_ascii_lowercase();
+    match pattern.strip_prefix("*.") {
+        Some(d) => {
+            host.len() > d.len() + 1
+                && host.ends_with(d)
+                && host[..host.len() - d.len()].ends_with('.')
+        }
+        None => host == pattern,
+    }
 }
 
 impl Plugin {
+    /// Czy klient HTTP wtyczki może pobrać z tego hosta.
+    pub fn http_allowed(&self, host: &str) -> bool {
+        self.permissions.contains(&Permission::Http)
+            && self.http.iter().any(|p| host_matches(p, host))
+    }
+
     /// Pole ustawień o identyfikatorze.
     pub fn field(&self, id: &str) -> Option<&Field> {
         self.settings.iter().find(|f| f.id == id)
@@ -346,6 +423,8 @@ struct RawPlugin {
     commands: Vec<RawCommand>,
     #[serde(default)]
     settings: Vec<RawField>,
+    #[serde(default)]
+    http: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -442,9 +521,9 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
         .ok_or_else(|| bad("brak części „plugin” w opisie"))?;
     let raw: RawPlugin =
         serde_json::from_value(section.clone()).map_err(|e| bad(format!("plugin: {e}")))?;
-    if raw.api != API {
+    if !(MIN_API..=API).contains(&raw.api) {
         return Err(bad(format!(
-            "wtyczka wymaga API w wersji {}, program zna wersję {API}",
+            "wtyczka wymaga API w wersji {}, program zna wersje {MIN_API}–{API}",
             raw.api
         )));
     }
@@ -483,11 +562,42 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
             .into_iter()
             .find(|x| x.id() == p)
             .ok_or_else(|| bad(format!("nieznane uprawnienie „{p}”")))?;
+        if perm.since() > raw.api {
+            return Err(bad(format!(
+                "uprawnienie „{p}” wymaga API w wersji {} (opis podaje {})",
+                perm.since(),
+                raw.api
+            )));
+        }
         if !permissions.contains(&perm) {
             permissions.push(perm);
         }
     }
     permissions.sort();
+    if protocol.is_some() && raw.api != PROTOCOL_API {
+        return Err(bad(format!(
+            "wtyczka protokołowa (WASM) używa API w wersji {PROTOCOL_API}"
+        )));
+    }
+    if raw.http.len() > MAX_HTTP_HOSTS {
+        return Err(bad(format!("http: najwięcej {MAX_HTTP_HOSTS} hostów")));
+    }
+    let mut http = Vec::new();
+    for h in &raw.http {
+        let host = dns_pattern(h).ok_or_else(|| {
+            bad(format!(
+                "http: zły host „{h}” (nazwa domeny albo *.domena, bez adresów IP i portu)"
+            ))
+        })?;
+        if !http.contains(&host) {
+            http.push(host);
+        }
+    }
+    if http.is_empty() != !permissions.contains(&Permission::Http) {
+        return Err(bad(
+            "uprawnienie „http” i lista hostów „http” muszą występować razem",
+        ));
+    }
     if let Some(p) = &protocol {
         if permissions.iter().any(|x| *x != Permission::Network) {
             return Err(bad(
@@ -543,6 +653,7 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
         permissions,
         commands,
         settings,
+        http,
     };
     if let Some(p) = &plugin.protocol {
         for path in p.icons.values() {
@@ -682,6 +793,21 @@ fn is_dns_label(l: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
+/// Nazwa hosta z opisu: dokładna albo `*.domena` (co najmniej dwie etykiety po `*.`), małymi
+/// literami, bez adresów IP i portu.
+fn dns_pattern(raw: &str) -> Option<String> {
+    let host = raw.trim().to_ascii_lowercase();
+    let name = host.strip_prefix("*.").unwrap_or(&host);
+    let labels: Vec<&str> = name.split('.').collect();
+    let ok = host.len() <= 253
+        && labels.len() >= 2
+        && labels.iter().all(|l| is_dns_label(l))
+        && !labels
+            .last()
+            .is_some_and(|l| l.bytes().all(|b| b.is_ascii_digit()));
+    ok.then_some(host)
+}
+
 fn protocol(raw: RawProtocol) -> Result<Protocol, Error> {
     let name = clean_text(&raw.name, 32, false);
     if name.is_empty() {
@@ -708,21 +834,15 @@ fn protocol(raw: RawProtocol) -> Result<Protocol, Error> {
     }
     let mut network = Vec::new();
     for t in raw.network {
-        let host = t.host.trim().to_ascii_lowercase();
-        let name = host.strip_prefix("*.").unwrap_or(&host);
-        let labels: Vec<&str> = name.split('.').collect();
-        let ok = host.len() <= 253
-            && labels.len() >= 2
-            && labels.iter().all(|l| is_dns_label(l))
-            && !labels
-                .last()
-                .is_some_and(|l| l.bytes().all(|b| b.is_ascii_digit()));
-        if !ok || t.port == 0 {
-            return Err(bad(format!(
-                "protocol.network: zły adres „{}:{}” (nazwa domeny, bez adresów IP)",
-                t.host, t.port
-            )));
-        }
+        let host = match dns_pattern(&t.host) {
+            Some(h) if t.port != 0 => h,
+            _ => {
+                return Err(bad(format!(
+                    "protocol.network: zły adres „{}:{}” (nazwa domeny, bez adresów IP)",
+                    t.host, t.port
+                )));
+            }
+        };
         network.push(Target {
             host,
             port: t.port,
@@ -821,10 +941,55 @@ mod tests {
     }
 
     #[test]
+    fn api2_plugin_with_http_hosts() {
+        let m = manifest(
+            r#"{"api":2,"script":"plugin.js","permissions":["http","tabs.read","contacts.write","sound"],
+            "http":["API.Example.com","*.example.org","api.example.com"]}"#,
+        );
+        let (p, _) = load(&m, &files(b"1;")).unwrap();
+        assert_eq!(p.api, 2);
+        assert_eq!(p.http, ["api.example.com", "*.example.org"]);
+        assert!(p.http_allowed("api.example.com"));
+        assert!(p.http_allowed("cdn.Example.org"));
+        assert!(!p.http_allowed("example.org"));
+        assert!(!p.http_allowed("evilexample.org"));
+        assert!(!p.http_allowed("example.com"));
+        // API 1 nadal działa (bez nowych uprawnień).
+        let m = manifest(r#"{"api":1,"script":"plugin.js","permissions":["contacts.read"]}"#);
+        assert_eq!(load(&m, &files(b"1;")).unwrap().0.api, 1);
+        assert!(Permission::ALL.iter().all(|p| p.since() <= API));
+    }
+
+    #[test]
     fn broken_plugins_are_rejected() {
         let ok_files = files(b"1;");
         for (plugin, why) in [
-            (r#"{"api":2,"script":"plugin.js"}"#, "API"),
+            (r#"{"api":3,"script":"plugin.js"}"#, "API"),
+            (r#"{"api":0,"script":"plugin.js"}"#, "API"),
+            (
+                r#"{"api":1,"script":"plugin.js","permissions":["tabs.read"]}"#,
+                "wymaga API",
+            ),
+            (
+                r#"{"api":2,"script":"plugin.js","permissions":["http"]}"#,
+                "muszą występować razem",
+            ),
+            (
+                r#"{"api":2,"script":"plugin.js","http":["api.example.com"]}"#,
+                "muszą występować razem",
+            ),
+            (
+                r#"{"api":2,"script":"plugin.js","permissions":["http"],"http":["10.0.0.1"]}"#,
+                "zły host",
+            ),
+            (
+                r#"{"api":2,"script":"plugin.js","permissions":["http"],"http":["*.pl"]}"#,
+                "zły host",
+            ),
+            (
+                r#"{"api":2,"script":"plugin.js","permissions":["http"],"http":["a.example.com:8080"]}"#,
+                "zły host",
+            ),
             (r#"{"api":1,"script":"../plugin.js"}"#, "skrypt"),
             (r#"{"api":1,"script":"plugin.txt"}"#, "skrypt"),
             (r#"{"api":1,"script":"brak.js"}"#, "brak"),
@@ -997,6 +1162,7 @@ mod tests {
                 "albo",
             ),
             (r#"{"api":1,"module":"gg.wasm"}"#.to_owned(), "protocol"),
+            (format!(r#"{{"api":2,"module":"gg.wasm",{proto}}}"#), "WASM"),
             (format!(r#"{{"api":1,"script":"plugin.js",{proto}}}"#), "tylko dla wtyczki WASM"),
             (
                 format!(r#"{{"api":1,"module":"gg.wasm","permissions":["notify"],{proto}}}"#),

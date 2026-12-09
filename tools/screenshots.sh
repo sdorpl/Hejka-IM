@@ -34,6 +34,7 @@ ustawienia|Ustawienia: powiadomienia, proxy, bezpieczeństwo; zapamiętane opisy
 konta|Wiele kont, zasoby własnego konta, import i eksport kontaktów
 pliki|Pliki i awatary
 wtyczki|Wtyczki: instalacja, polecenia, autoodpowiedź, menedżer, pętla, tryb awaryjny
+wtyczki-api2|Wtyczki API 2: lista kontaktów, karty rozmów, dopisek w podpowiedzi, zmiana polecenia
 gg|Sieć GG
 wyglad|Wygląd systemowy, skórki, „Dostosuj wygląd”
 linie|Skórka z szablonami HTML „Linie”: opcje, menu, uszkodzony szablon, ekran powitalny
@@ -950,7 +951,7 @@ wait_window "ola@hejka.test"
 sleep 3
 grep -q 'odpiszę, gdy wrócę' "$HEJKA_DATA_DIR/archive/1/ola@hejka.test.jsonl" || fail "brak autoodpowiedzi w archiwum"
 shot 66-autoodpowiedz
-click 405 303                    # przycisk wtyczki „Autoodpowiedź” (za „Wyślij plik”) – akcja „insert-text”
+click 210 305                    # przycisk wtyczki „Autoodpowiedź” (za ikonami paska) – akcja „insert-text”
 sleep 1
 shot 67-wstawiony-tekst
 $X key ctrl+a
@@ -1041,6 +1042,70 @@ sleep 1
 python3 -I -c 'import json,sys; p=json.load(open(sys.argv[1]))["plugins"]; sys.exit(0 if not p["autoodpowiedz"]["enabled"] else 1)' \
     "$HEJKA_DATA_DIR/plugins.json" || fail "wtyczka z trybu awaryjnego nie została wyłączona"
 if [ -f "$HEJKA_DATA_DIR/plugins-start.json" ]; then fail "znacznik startu wtyczek nie został usunięty"; fi
+}
+
+# Wtyczki API 2 (przykład docs/przyklady/statystyki): lista kontaktów, karty rozmów, dopisek
+# w podpowiedzi kontaktu, zmiana napisu polecenia, zaznaczony kontakt
+sc_wtyczki_api2() {
+echo "Wtyczki API 2: instalacja, zdarzenia kart i wiadomości, dopisek w podpowiedzi, zmiana polecenia"
+python3 -I "$root/tools/pack-addon.py" "$root/docs/przyklady/statystyki" "$out/statystyki.hjk" >/dev/null
+# app.log narasta między przebiegami – sprawdzamy tylko wiersze tego scenariusza.
+from=$(($(wc -l <"$out/app.log" 2>/dev/null || echo 0) + 1))
+logged() { tail -n "+$from" "$out/app.log" | grep -q "wtyczka statystyki: $1"; }
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+start_app "$out/statystyki.hjk"
+wait_window "Instalator dodatków"
+shot 74a-instalator-api2
+click 160 120                    # fokus okna (opis)
+$X key Return                    # „Zainstaluj” – wtyczka od razu włączona
+sleep 3
+logged 'uruchomiona: .*API 2' || fail "wtyczka API 2 nie uruchomiła się"
+python3 -I "$root/tools/xmpp-peer.py" "$port" ola ola hejka.test --message jan@hejka.test "Hej, liczysz?" 3 --stay 12 \
+    >"$out/peer-api2.log" 2>&1 &
+peer_pid=$!
+wait_window "ola@hejka.test"
+sleep 3
+logged 'karta otwarta: ola@hejka.test' || fail "brak zdarzenia tab-opened"
+logged 'wiadomości z ola@hejka.test: 1' || fail "brak licznika wiadomości"
+shot 74b-api2-rozmowa
+click 210 305                    # przycisk wtyczki „Zamknij kartę” – akcja „tab-close”
+sleep 2
+logged 'karta zamknięta: ola@hejka.test' || fail "brak zdarzenia tab-closed"
+if locate "ola@hejka.test"; then fail "karta nie została zamknięta przez wtyczkę"; fi
+wait "$peer_pid" 2>/dev/null || true
+wait_window "Hejka IM"
+click 30 12                      # menu Program – napis polecenia zmieniony przez „command-update”
+sleep 0.5
+shot 74c-api2-menu-zmienione
+click 60 180                     # „Statystyki rozmów (1 w tej sesji)” – „notify” i „contacts-list”
+sleep 3
+logged 'podsumowanie, kontaktów na liście: [1-9]' || fail "contacts-list pusta"
+locate "Powiadomienie" || fail "brak dymka podsumowania"
+shot 74d-api2-dymek
+wait_window "Hejka IM"
+$X click $((WX + 120)) $((WY + 178))  # zaznaczenie kontaktu – „contact-selected”
+$X move $((WX + 125)) $((WY + 180))
+sleep 2
+logged 'zaznaczony kontakt: ola@hejka.test' || fail "brak zdarzenia contact-selected"
+locate "Hejka IM"
+shot 74e-api2-podpowiedz        # podpowiedź kontaktu z dopiskiem wtyczki
+$X rclick $((WX + 80)) $((WY + 178))   # menu kontaktu – „Otwórz rozmowę w tle” na końcu
+sleep 0.5
+shot 74f-api2-menu-kontaktu
+click 170 437                    # „Otwórz rozmowę w tle” – akcja „tab-open”
+wait_window "ola@hejka.test"
+[ "$(tail -n "+$from" "$out/app.log" | grep -c 'wtyczka statystyki: karta otwarta: ola@hejka.test')" -eq 2 ] \
+    || fail "tab-open nie otworzył karty"
+shot 74g-api2-karta-w-tle
+$X key ctrl+w
+sleep 1
+# Dalsze scenariusze klikają w menu Program bez poleceń wtyczek – wtyczka wyłączona.
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+python3 -I -c 'import json,sys; f=sys.argv[1]; d=json.load(open(f)); d["plugins"]["statystyki"]["enabled"]=False; json.dump(d, open(f,"w"))' \
+    "$HEJKA_DATA_DIR/plugins.json"
+start_app
 }
 
 # Sieć GG

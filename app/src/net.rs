@@ -198,6 +198,7 @@ pub fn connect(app: &AppHandle, account: AccountId) {
         while let Some(ev) = rx.recv().await {
             let closed = ev == hejka_xmpp::Event::Closed;
             let online = matches!(ev, hejka_xmpp::Event::Online { .. });
+            plugin_events(&app, account, &ev);
             match &ev {
                 hejka_xmpp::Event::Presence {
                     jid,
@@ -274,6 +275,7 @@ pub fn connect(app: &AppHandle, account: AccountId) {
                 }
             }
             emit(&app, ui);
+            crate::plugins::tabs_sync(&app);
             if online {
                 crate::services::account_online(&app, account);
                 sync_server_archive(&app, account);
@@ -284,6 +286,63 @@ pub fn connect(app: &AppHandle, account: AccountId) {
         }
         lock(&app.state::<Net>().handles).remove(&account);
     });
+}
+
+/// Zdarzenia połączenia dla wtyczek (API 2), sprawdzane przed zmianą modelu: dodanie i usunięcie
+/// kontaktu, utrata połączenia, uczestnicy pokojów, stan pisania, wizytówki dla `contact-vcard`.
+fn plugin_events(app: &AppHandle, account: AccountId, ev: &hejka_xmpp::Event) {
+    use hejka_xmpp::Event as E;
+    let net = app.state::<Net>();
+    match ev {
+        E::RosterChanged { jid, contact } => {
+            let known = net
+                .model()
+                .roster
+                .get(account, jid)
+                .is_some_and(|c| !c.groups.iter().any(|g| g == STRANGERS));
+            match contact {
+                Some(c) if !known => crate::plugins::contact_added(app, account.0, c),
+                None if known => crate::plugins::contact_removed(app, account.0, jid),
+                _ => {}
+            }
+        }
+        E::Closed | E::Connecting | E::Retrying { .. } | E::AuthFailed { .. } => {
+            let was_online = matches!(
+                net.model().conn.get(&account),
+                Some(ConnState::Online { .. })
+            );
+            if was_online {
+                let reason = match ev {
+                    E::Retrying { reason, .. } | E::AuthFailed { reason } => reason.as_str(),
+                    _ => "",
+                };
+                crate::plugins::account_disconnected(app, account.0, reason);
+            }
+        }
+        E::Occupant {
+            room,
+            occupant,
+            removed,
+            new_nick,
+        } => crate::plugins::room_presence(
+            app,
+            account.0,
+            room,
+            occupant,
+            *removed,
+            new_nick.as_deref(),
+        ),
+        E::ChatState { from, state, .. } => crate::plugins::typing(app, account.0, from, *state),
+        E::VCard {
+            jid: Some(jid),
+            card,
+        } => {
+            if let Some(p) = app.try_state::<crate::plugins::Plugins>() {
+                p.vcard_arrived(account.0, jid, card);
+            }
+        }
+        _ => {}
+    }
 }
 
 /// Wysłany wiersz rozmowy (nie pokoju) do archiwum – np. odnośnik do wysłanego pliku.
@@ -555,6 +614,19 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
                         crate::plugins::message_in(app, account, &jid, &line.body);
                     }
                 }
+                if !line.system
+                    && !line.history
+                    && app.state::<Net>().model().is_room(AccountId(account), &jid)
+                {
+                    crate::plugins::room_message(
+                        app,
+                        account,
+                        &jid,
+                        &line.resource,
+                        &line.body,
+                        line.incoming,
+                    );
+                }
                 let focus = app.state::<AppState>().settings().chat.focus_on_message;
                 // Wiersz wysłany (np. kopia z innego połączenia) okno otwiera tylko z `open`.
                 if open || (line.incoming && !crate::platform::is_open(app, "chat")) {
@@ -757,7 +829,7 @@ pub(crate) fn peer_jid(jid: &str) -> Result<String, String> {
     }
 }
 
-fn group_name(name: &str) -> Result<String, String> {
+pub(crate) fn group_name(name: &str) -> Result<String, String> {
     let name = contact::clean_text(name, contact::MAX_NAME);
     if name.is_empty() {
         return Err("Podaj nazwę grupy".into());
@@ -1431,6 +1503,72 @@ pub async fn chat_open(app: AppHandle, account: u32, jid: String) -> Result<(), 
             jid,
         },
     );
+    crate::plugins::tabs_sync(&app);
+    Ok(())
+}
+
+/// Karta rozmowy na prośbę wtyczki (API 2, `tab-open` / `tab-focus`): rozmowę z kontaktem
+/// otwiera, pokój – tylko gdy jego karta już jest. `focus` – karta wybrana i okno na wierzchu.
+pub(crate) fn open_tab(
+    app: &AppHandle,
+    account: AccountId,
+    jid: &str,
+    focus: bool,
+) -> Result<(), String> {
+    let net = app.state::<Net>();
+    let exists = net
+        .model()
+        .chats
+        .iter()
+        .any(|c| c.account == account.0 && c.jid == jid);
+    if !exists {
+        let bare = jid.split('/').next().unwrap_or(jid);
+        if net.model().is_room(account, bare) {
+            return Err("Rozmowę prywatną w pokoju otwiera okno pokoju".into());
+        }
+        if jid.contains('/') {
+            return Err("Kartę otworzysz dla kontaktu (adres bez zasobu)".into());
+        }
+        net.model().open_chat(account, jid);
+        load_history(app, account, jid);
+    }
+    open_chat_window(app, focus);
+    if focus {
+        let _ = app.emit(
+            "chat-focus",
+            AuthPayload {
+                account: account.0,
+                jid: jid.to_owned(),
+            },
+        );
+    } else {
+        let _ = crate::platform::emit_to(app, "chat", "chat-tabs-changed", ());
+    }
+    crate::plugins::tabs_sync(app);
+    Ok(())
+}
+
+/// Zamyka kartę na prośbę wtyczki (API 2, `tab-close`) – jak zamknięcie w oknie.
+pub(crate) fn close_tab(app: &AppHandle, account: AccountId, jid: &str) -> Result<(), String> {
+    let exists = app
+        .state::<Net>()
+        .model()
+        .chats
+        .iter()
+        .any(|c| c.account == account.0 && c.jid == jid);
+    if !exists {
+        return Err("Nie ma takiej karty".into());
+    }
+    close_chat_tab(app, account, jid);
+    let _ = crate::platform::emit_to(
+        app,
+        "chat",
+        "chat-tab-closed",
+        AuthPayload {
+            account: account.0,
+            jid: jid.to_owned(),
+        },
+    );
     Ok(())
 }
 
@@ -1576,6 +1714,7 @@ pub(crate) fn send_from_plugin(
         }],
     );
     crate::plugins::message_out(app, account.0, &jid, &body, Some(plugin));
+    crate::plugins::tabs_sync(app);
     Ok(())
 }
 
@@ -1819,23 +1958,31 @@ fn changed_line(
 }
 
 #[tauri::command]
-pub fn chat_close(state: State<'_, AppState>, net: State<'_, Net>, account: u32, jid: String) {
-    let id = AccountId(account);
-    if net.model().is_room(id, &jid) {
-        let _ = net.send(id, Command::LeaveRoom { room: jid.clone() });
-        net.model().close_chat(id, &jid);
-        return;
-    }
-    if state.settings().chat.send_typing {
+pub fn chat_close(app: AppHandle, account: u32, jid: String) {
+    close_chat_tab(&app, AccountId(account), &jid);
+}
+
+/// Zamknięcie karty: wyjście z pokoju albo „zamknął rozmowę” dla rozmówcy.
+fn close_chat_tab(app: &AppHandle, id: AccountId, jid: &str) {
+    let net = app.state::<Net>();
+    if net.model().is_room(id, jid) {
+        let _ = net.send(
+            id,
+            Command::LeaveRoom {
+                room: jid.to_owned(),
+            },
+        );
+    } else if app.state::<AppState>().settings().chat.send_typing {
         let _ = net.send(
             id,
             Command::SendChatState {
-                to: jid.clone(),
+                to: jid.to_owned(),
                 state: ChatState::Gone,
             },
         );
     }
-    net.model().close_chat(id, &jid);
+    net.model().close_chat(id, jid);
+    crate::plugins::tabs_sync(app);
 }
 
 /// Zamyka wszystkie rozmowy (zamknięte okno rozmów); rozmówcy dostają „zamknął rozmowę”.
@@ -1862,6 +2009,7 @@ pub fn close_all_chats(app: &AppHandle) {
         }
         net.model().close_chat(AccountId(account), &jid);
     }
+    crate::plugins::tabs_sync(app);
 }
 
 /// Okno ustawień (791×490 jak we wzorze).
