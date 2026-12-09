@@ -623,9 +623,11 @@ async function sendMessage() {
   const c = current();
   const input = $("#input");
   const body = input.value;
-  if (!c || !body.trim()) return;
+  // Filtry wtyczek mogą chwilę potrwać – drugi Enter w tym czasie nie wysyła drugi raz.
+  if (!c || !body.trim() || view.sending) return;
   clearTimeout(view.typingTimer);
   const compose = view.compose;
+  view.sending = true;
   try {
     if (compose && compose.mode === "edit") {
       const line = await invoke("chat_correct", { account: c.account, jid: c.jid, line: compose.line, body });
@@ -635,12 +637,14 @@ async function sendMessage() {
     const reply = compose && compose.mode === "reply" ? compose.line : null;
     const line = await invoke("chat_send", { account: c.account, jid: c.jid, body, reply });
     view.typingSent = "active";
-    input.value = "";
+    if (input.value === body) input.value = "";
     if (compose) cancelCompose();
     // W pokoju wiersz przychodzi z kopią wiadomości odesłaną przez pokój.
     if (line) appendLine(c, line);
   } catch (e) {
     notice(e);
+  } finally {
+    view.sending = false;
   }
 }
 

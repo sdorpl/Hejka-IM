@@ -862,10 +862,12 @@ Model: wtyczki JS w Web Workerze (decyzja 2026-12-07). Opis zachowania i wynik s
   - ✅ **Lista kontaktów i wizytówki:** akcje `contacts-list`, `contact-get`, `contact-vcard` (`contacts.read`; wizytówka
     – czekanie na serwer do 15 s) oraz `contact-add`, `contact-remove`, `contact-block` (`contacts.write`); zdarzenia
     `contact-added`, `contact-removed`, `contact-selected`.
-  - ◐ **Wiadomości, pisanie i pokoje MUC:** ✅ zdarzenia `room-message-in`, `room-message-out`, `room-presence`
-    (`rooms.read`) i `typing` (`messages.read`); `chat-opened` – pokrywa je `tab-opened`. ☐ Hak
-    modyfikacji/filtrowania tekstu przed wysłaniem i przed wyświetleniem (`messages.filter`, wzór `PreSendMsg`,
-    `AddLine`) – wymaga synchronicznego czekania rdzenia na wtyczkę z limitem czasu (do zaprojektowania).
+  - ✅ **Wiadomości, pisanie i pokoje MUC:** ✅ zdarzenia `room-message-in`, `room-message-out`, `room-presence`
+    (`rooms.read`) i `typing` (`messages.read`); `chat-opened` – pokrywa je `tab-opened`. ✅ Filtry wiadomości
+    (2026-12-09; uprawnienie `messages.filter`, wzór `PreSendMsg`, `AddLine`): `hejka.filter("send" | "display")`
+    – zmiana treści przed wysłaniem (także zatrzymanie) i przed wyświetleniem (archiwum – oryginał); rdzeń czeka
+    na każdą wtyczkę do 0,5 s, trzy spóźnienia z rzędu wyłączają jej filtry. Przykład `docs/przyklady/skroty/`,
+    test okna `wtyczki-filtr`.
   - ✅ **Karty i okno rozmowy:** zdarzenia `tab-opened`, `tab-closed`, `tab-activated`, akcja `tabs-list`
     (`tabs.read`), akcje `tab-open` (w tle), `tab-focus`, `tab-close` (`tabs.write`). `LoadLastConv` – ✖ (historię
     karty wczytuje program).

@@ -3,8 +3,10 @@ odpowiada na pytania o wersję programu, wysyła wiadomość po zadanym czasie i
 
 Użycie: xmpp-peer.py PORT NAZWA HASŁO DOMENA [--message DO TEKST OPÓŹNIENIE] [--stay SEKUNDY]
                      [--resource ZASÓB] [--status OPIS] [--stanza OPÓŹNIENIE XML]… [--displayed]
+                     [--print-bodies]
 --stanza wysyła gotową strofę po zadanym czasie (można powtarzać); --displayed odpowiada na każdą
-wiadomość z treścią znacznikiem „przeczytane” (XEP-0333).
+wiadomość z treścią znacznikiem „przeczytane” (XEP-0333); --print-bodies wypisuje treść każdej
+otrzymanej wiadomości („treść: …”).
 Tylko do serwera testowego (hejka-xmpp-testserver) – bez szyfrowania, minimalny odczyt XML.
 """
 import base64
@@ -25,6 +27,7 @@ def main(argv):
     status = ""
     stanzas = []
     displayed = False
+    print_bodies = False
     rest = argv[5:]
     while rest:
         if rest[0] == "--message" and len(rest) >= 4:
@@ -42,6 +45,9 @@ def main(argv):
         elif rest[0] == "--stanza" and len(rest) >= 3:
             stanzas.append((float(rest[1]), rest[2]))
             rest = rest[3:]
+        elif rest[0] == "--print-bodies":
+            print_bodies = True
+            rest = rest[1:]
         elif rest[0] == "--displayed":
             displayed = True
             rest = rest[1:]
@@ -109,6 +115,9 @@ def main(argv):
             attrs, body = m.group(1), m.group(2)
             mid = re.search(r"\bid=['\"]([^'\"]+)['\"]", attrs)
             frm = re.search(r"from=['\"]([^'\"]+)['\"]", attrs)
+            got = re.search(r"<body>(.*?)</body>", body, re.S)
+            if print_bodies and got:
+                print(f"treść: {got.group(1)}", flush=True)
             if displayed and mid and frm and "<body" in body:
                 send(f"<message to={quoteattr(frm.group(1))} type='chat'><displayed xmlns='urn:xmpp:chat-markers:0' "
                      f"id={quoteattr(mid.group(1))}/></message>")

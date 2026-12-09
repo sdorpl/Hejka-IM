@@ -65,6 +65,12 @@ const HTTP_MAX: usize = 256 * 1024;
 /// jej domyślny typ.
 const HTTP_POST_MAX: usize = 12 * 1024;
 const POST_TYPE: &str = "text/plain; charset=utf-8";
+/// API 2: czekanie rdzenia na filtr jednej wtyczki i liczba spóźnień z rzędu, po której filtr
+/// wtyczki jest wyłączany (do jej ponownego uruchomienia).
+const FILTER_WAIT: Duration = Duration::from_millis(500);
+const FILTER_MISSES: u8 = 3;
+/// Najwięcej filtrów czekających naraz (wszystkie wtyczki).
+const MAX_FILTER_WAITERS: usize = 256;
 
 // ---------------------------------------------------------------- stan na dysku
 
@@ -222,6 +228,46 @@ pub struct Plugins {
     tabs: Mutex<BTreeMap<(u32, String), bool>>,
     /// API 2: wtyczki czekające na wizytówkę: (konto, adres) → odbiorcy.
     vcards: Mutex<HashMap<(u32, String), Vec<VCardWaiter>>>,
+    /// API 2: filtry wiadomości zgłoszone przez uruchomione wtyczki: wtyczka → etapy i liczba
+    /// spóźnień z rzędu.
+    filters: Mutex<BTreeMap<String, FilterReg>>,
+    /// API 2: filtry czekające na odpowiedź wtyczki: numer → (wtyczka, kanał odpowiedzi).
+    filter_waiters: Mutex<HashMap<u64, (String, mpsc::SyncSender<FilterReply>)>>,
+    filter_seq: std::sync::atomic::AtomicU64,
+}
+
+/// Etap filtra wiadomości (API 2, uprawnienie `messages.filter`; wzór `PreSendMsg`, `AddLine`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Phase {
+    /// Wiadomość pisana w oknie rozmów, przed wysłaniem (może ją zmienić albo zatrzymać).
+    Send,
+    /// Wiadomość przychodząca, przed pokazaniem (tylko zmiana treści; archiwum – oryginał).
+    Display,
+}
+
+/// Filtry jednej wtyczki.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct FilterReg {
+    send: bool,
+    display: bool,
+    misses: u8,
+}
+
+impl FilterReg {
+    fn has(&self, phase: Phase) -> bool {
+        match phase {
+            Phase::Send => self.send,
+            Phase::Display => self.display,
+        }
+    }
+}
+
+/// Odpowiedź filtra: nowa treść (`None` – bez zmian) albo zatrzymanie wysłania.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FilterReply {
+    pub body: Option<String>,
+    pub cancel: bool,
 }
 
 /// Wtyczka czekająca na wizytówkę: od kiedy i kanał odpowiedzi.
@@ -299,6 +345,9 @@ impl Plugins {
             tips: Mutex::new(HashMap::new()),
             tabs: Mutex::new(BTreeMap::new()),
             vcards: Mutex::new(HashMap::new()),
+            filters: Mutex::new(BTreeMap::new()),
+            filter_waiters: Mutex::new(HashMap::new()),
+            filter_seq: std::sync::atomic::AtomicU64::new(1),
         }
     }
 
@@ -365,7 +414,76 @@ impl Plugins {
             changed |= by.remove(id).is_some();
             !by.is_empty()
         });
+        // Filtry zgłasza skrypt przy każdym uruchomieniu; czekające kończą się bez zmian.
+        lock(&self.filters).remove(id);
+        lock(&self.filter_waiters).retain(|_, (p, _)| p != id);
         changed
+    }
+
+    /// Wtyczki z filtrem etapu `phase` (włączone, z uprawnieniem), po kolei według identyfikatora.
+    fn filter_chain(&self, phase: Phase) -> Vec<String> {
+        let regs = lock(&self.filters).clone();
+        if regs.is_empty() {
+            return Vec::new();
+        }
+        self.recipients(Some(Permission::MessagesFilter), None)
+            .into_iter()
+            .filter(|id| regs.get(id).is_some_and(|r| r.has(phase)))
+            .collect()
+    }
+
+    /// Zgłoszenie filtra przez wtyczkę (akcja `filter-register`).
+    fn register_filter(&self, id: &str, phase: Phase) {
+        let mut regs = lock(&self.filters);
+        let r = regs.entry(id.to_owned()).or_default();
+        match phase {
+            Phase::Send => r.send = true,
+            Phase::Display => r.display = true,
+        }
+    }
+
+    /// Nowe czekanie na filtr wtyczki `id`; `None` – za dużo czekających.
+    fn filter_wait(&self, id: &str) -> Option<(u64, mpsc::Receiver<FilterReply>)> {
+        let mut w = lock(&self.filter_waiters);
+        if w.len() >= MAX_FILTER_WAITERS {
+            return None;
+        }
+        let n = self
+            .filter_seq
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let (tx, rx) = mpsc::sync_channel(1);
+        w.insert(n, (id.to_owned(), tx));
+        Some((n, rx))
+    }
+
+    /// Odpowiedź filtra – tylko od wtyczki, do której poszło zapytanie.
+    fn filter_answer(&self, id: &str, request: u64, reply: FilterReply) -> bool {
+        let mut w = lock(&self.filter_waiters);
+        if w.get(&request).is_none_or(|(p, _)| p != id) {
+            return false;
+        }
+        w.remove(&request)
+            .is_some_and(|(_, tx)| tx.try_send(reply).is_ok())
+    }
+
+    /// Wynik czekania na filtr wtyczki: spóźnienia z rzędu; po [`FILTER_MISSES`] filtr wtyczki
+    /// jest wyłączany (zwraca `true`).
+    fn filter_result(&self, id: &str, request: u64, late: bool) -> bool {
+        lock(&self.filter_waiters).remove(&request);
+        let mut regs = lock(&self.filters);
+        let Some(r) = regs.get_mut(id) else {
+            return false;
+        };
+        if !late {
+            r.misses = 0;
+            return false;
+        }
+        r.misses += 1;
+        if r.misses >= FILTER_MISSES {
+            regs.remove(id);
+            return true;
+        }
+        false
     }
 
     /// Dopiski wtyczek w podpowiedzi kontaktu (nazwa wtyczki, tekst) – tylko włączonych.
@@ -644,6 +762,10 @@ pub enum Action {
         host: String,
         max: usize,
     },
+    /// API 2: zgłoszenie filtra wiadomości (`hejka.filter`).
+    FilterRegister {
+        phase: Phase,
+    },
     /// API 2: `http-post` (uprawnienie `http` – decyzja użytkownika 2026-12-09).
     HttpPost {
         url: String,
@@ -682,6 +804,7 @@ impl Action {
             Action::Tab { .. } => Permission::TabsWrite,
             Action::PlaySound { .. } => Permission::Sound,
             Action::HttpGet { .. } | Action::HttpPost { .. } => Permission::Http,
+            Action::FilterRegister { .. } => Permission::MessagesFilter,
             Action::Log { .. } | Action::CommandUpdate { .. } => return None,
         })
     }
@@ -927,6 +1050,13 @@ pub fn parse_action(granted: &[Permission], request: &Value) -> Result<Action, S
                 .ok_or_else(|| format!("nieznany dźwięk „{}”", contact::clean_text(&name, 40)))?;
             Action::PlaySound { sound }
         }
+        "filter-register" => Action::FilterRegister {
+            phase: match text_arg(a, "phase", 16, true)?.as_deref() {
+                Some("send") => Phase::Send,
+                Some("display") => Phase::Display,
+                _ => return Err("„phase”: „send” albo „display”".into()),
+            },
+        },
         "http-get" | "http-post" => {
             let (url, host) = http_url(
                 &text_arg(a, "url", hejka_xmpp::http::MAX_URL, true)?.unwrap_or_default(),
@@ -1277,6 +1407,125 @@ pub fn account_disconnected(app: &AppHandle, account: u32, reason: &str) {
         json!({ "account": account, "reason": contact::clean_text(reason, MAX_MESSAGE) }),
         None,
     );
+}
+
+// ---------------------------------------------------------------- filtry wiadomości (API 2)
+
+#[derive(Clone, Serialize)]
+struct FilterPayload {
+    plugin: String,
+    request: u64,
+    phase: Phase,
+    data: Value,
+}
+
+/// Wynik filtrów: treść po zmianach albo nazwa wtyczki, która zatrzymała wysłanie.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Filtered {
+    Body(String),
+    Cancelled(String),
+}
+
+/// Odpowiedź filtra wtyczki zastosowana do treści: zmiana sprawdzona jak tekst z okna (pusta albo
+/// za długa – bez zmian), zatrzymanie – tylko przed wysłaniem.
+pub fn apply_filter(phase: Phase, body: &str, reply: &FilterReply) -> Option<String> {
+    if reply.cancel && phase == Phase::Send {
+        return None;
+    }
+    let Some(new) = &reply.body else {
+        return Some(body.to_owned());
+    };
+    let (clean, truncated) = contact::clean_message(new);
+    if truncated || clean.trim().is_empty() {
+        return Some(body.to_owned());
+    }
+    Some(clean)
+}
+
+/// Filtry wiadomości wtyczek (uprawnienie `messages.filter`): treść idzie po kolei przez wtyczki,
+/// które zgłosiły filtr etapu `phase`; na każdą rdzeń czeka najwyżej [`FILTER_WAIT`] – spóźniona
+/// odpowiedź znaczy „bez zmian”. Bez zgłoszonych filtrów – od razu, bez czekania.
+pub async fn filter(app: &AppHandle, phase: Phase, info: Value, body: String) -> Filtered {
+    let Some(plugins) = app.try_state::<Plugins>() else {
+        return Filtered::Body(body);
+    };
+    let mut body = body;
+    for id in plugins.filter_chain(phase) {
+        let Some((request, rx)) = plugins.filter_wait(&id) else {
+            break;
+        };
+        let mut data = info.clone();
+        data["body"] = Value::String(body.clone());
+        let payload = FilterPayload {
+            plugin: id.clone(),
+            request,
+            phase,
+            data,
+        };
+        if app.emit_to("main", "plugin-filter", payload).is_err() {
+            plugins.filter_result(&id, request, false);
+            continue;
+        }
+        let reply = tauri::async_runtime::spawn_blocking(move || rx.recv_timeout(FILTER_WAIT))
+            .await
+            .ok()
+            .and_then(Result::ok);
+        let late = reply.is_none();
+        if plugins.filter_result(&id, request, late) {
+            let name = plugins
+                .lib
+                .plugin(&id)
+                .map(|(m, _, _)| m.name)
+                .unwrap_or_else(|_| id.clone());
+            let text = format!(
+                "Filtr wiadomości wtyczki „{name}” nie odpowiadał na czas i został wyłączony do jej ponownego uruchomienia."
+            );
+            if let Some(rt) = lock(&plugins.runtime).get_mut(&id) {
+                rt.message = text.clone();
+            }
+            let _ = app.emit("notice", &text);
+            let _ = app.emit("plugins-state", ());
+        }
+        let Some(reply) = reply else {
+            continue;
+        };
+        match apply_filter(phase, &body, &reply) {
+            Some(b) => body = b,
+            None => {
+                let name = plugins
+                    .lib
+                    .plugin(&id)
+                    .map(|(m, _, _)| m.name)
+                    .unwrap_or(id);
+                return Filtered::Cancelled(name);
+            }
+        }
+    }
+    Filtered::Body(body)
+}
+
+/// Okno listy: odpowiedź filtra wtyczki `id` na zapytanie `request`.
+#[tauri::command]
+pub fn plugin_filter_reply(
+    app: AppHandle,
+    id: String,
+    request: u64,
+    body: Option<String>,
+    cancel: bool,
+) -> Result<(), String> {
+    if !is_valid_addon_id(&id) {
+        return Err("Nieprawidłowy identyfikator wtyczki".into());
+    }
+    if body
+        .as_ref()
+        .is_some_and(|b| b.len() > 2 * contact::MAX_MESSAGE)
+    {
+        return Err("Treść filtra jest za długa".into());
+    }
+    // Spóźniona odpowiedź (filtr już skończył czekać) – bez błędu, nic się nie dzieje.
+    app.state::<Plugins>()
+        .filter_answer(&id, request, FilterReply { body, cancel });
+    Ok(())
 }
 
 /// Porównuje karty okna rozmów z tymi, które znają wtyczki: zdarzenia `tab-opened` i
@@ -1783,6 +2032,10 @@ async fn execute(app: &AppHandle, id: &str, action: Action) -> Result<Value, Str
         }
         Action::PlaySound { sound } => {
             crate::addons::play(app, sound);
+            Ok(Value::Null)
+        }
+        Action::FilterRegister { phase } => {
+            plugins.register_filter(id, phase);
             Ok(Value::Null)
         }
         Action::HttpGet { url, host, max } => {
@@ -2385,6 +2638,11 @@ mod tests {
                 json!({ "url": "https://api.example.com/v1", "body": "{}", "type": "application/json" }),
                 Permission::Http,
             ),
+            (
+                "filter-register",
+                json!({ "phase": "display" }),
+                Permission::MessagesFilter,
+            ),
         ] {
             let r = req(name, args.clone());
             let e = parse_action(none, &r).unwrap_err();
@@ -2510,6 +2768,8 @@ mod tests {
                 json!({ "url": "https://api.example.com/", "max": HTTP_MAX + 1 }),
             ),
             req("http-post", json!({ "url": "http://api.example.com/" })),
+            req("filter-register", json!({ "phase": "receive" })),
+            req("filter-register", json!({})),
             req(
                 "http-post",
                 json!({ "url": "https://api.example.com/", "body": 1 }),
@@ -2584,6 +2844,94 @@ mod tests {
         assert!(p.tips_for(1, "u0@x.pl").is_empty());
         assert!(!p.clear_runtime_ui("a"));
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn message_filters_chain_answers_and_misses() {
+        let dir = temp("filter");
+        let p = Plugins::load(
+            Library::new(dir.join("addons")),
+            dir.join("plugins.json"),
+            dir.join("m.json"),
+            false,
+        );
+        for id in ["b", "a", "c"] {
+            p.edit(id, |r| {
+                r.enabled = true;
+                r.granted = vec![Permission::MessagesFilter];
+            })
+            .unwrap();
+        }
+        // „c” bez uprawnienia (odebrane), „d” wyłączona – ich filtrów nie ma w łańcuchu.
+        p.edit("c", |r| r.granted.clear()).unwrap();
+        assert!(p.filter_chain(Phase::Send).is_empty());
+        p.register_filter("b", Phase::Send);
+        p.register_filter("a", Phase::Send);
+        p.register_filter("a", Phase::Display);
+        p.register_filter("c", Phase::Send);
+        p.register_filter("d", Phase::Send);
+        assert_eq!(p.filter_chain(Phase::Send), ["a", "b"]);
+        assert_eq!(p.filter_chain(Phase::Display), ["a"]);
+        // Odpowiedź tylko od wtyczki, do której poszło zapytanie, i tylko raz.
+        let (n, rx) = p.filter_wait("a").unwrap();
+        let reply = FilterReply {
+            body: Some("x".into()),
+            cancel: false,
+        };
+        assert!(!p.filter_answer("b", n, reply.clone()));
+        assert!(p.filter_answer("a", n, reply.clone()));
+        assert!(!p.filter_answer("a", n, reply.clone()));
+        assert_eq!(rx.recv().unwrap(), reply);
+        assert!(!p.filter_result("a", n, false));
+        // Trzy spóźnienia z rzędu wyłączają filtr wtyczki; odpowiedź w czasie zeruje licznik.
+        assert!(!p.filter_result("b", 0, true));
+        assert!(!p.filter_result("b", 0, false));
+        assert!(!p.filter_result("b", 0, true));
+        assert!(!p.filter_result("b", 0, true));
+        assert!(p.filter_result("b", 0, true));
+        assert_eq!(p.filter_chain(Phase::Send), ["a"]);
+        // Limit czekających.
+        let waits: Vec<_> = (0..MAX_FILTER_WAITERS)
+            .map(|_| p.filter_wait("a").unwrap())
+            .collect();
+        assert!(p.filter_wait("a").is_none());
+        // Nowy start wtyczki – filtry i jej czekające zapytania znikają.
+        p.clear_runtime_ui("a");
+        assert!(p.filter_chain(Phase::Send).is_empty());
+        assert!(lock(&p.filter_waiters).is_empty());
+        assert!(waits[0].1.recv().is_err());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn filter_reply_is_checked_like_typed_text() {
+        let r = |body: Option<&str>, cancel| FilterReply {
+            body: body.map(str::to_owned),
+            cancel,
+        };
+        assert_eq!(
+            apply_filter(Phase::Send, "a", &r(None, false)),
+            Some("a".into())
+        );
+        assert_eq!(
+            apply_filter(Phase::Send, "a", &r(Some("b\u{7}c"), false)),
+            Some("bc".into())
+        );
+        assert_eq!(apply_filter(Phase::Send, "a", &r(None, true)), None);
+        // Przed wyświetleniem nie da się zatrzymać wiadomości ani jej wyczyścić.
+        assert_eq!(
+            apply_filter(Phase::Display, "a", &r(Some("b"), true)),
+            Some("b".into())
+        );
+        assert_eq!(
+            apply_filter(Phase::Display, "a", &r(Some("  "), false)),
+            Some("a".into())
+        );
+        let long = "x".repeat(contact::MAX_MESSAGE + 1);
+        assert_eq!(
+            apply_filter(Phase::Send, "a", &r(Some(&long), false)),
+            Some("a".into())
+        );
     }
 
     #[test]

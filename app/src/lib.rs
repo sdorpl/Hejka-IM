@@ -300,6 +300,7 @@ pub fn run() {
             plugins::plugin_host_start,
             plugins::plugin_report,
             plugins::plugin_action,
+            plugins::plugin_filter_reply,
             plugins::plugin_command,
             plugins::plugin_ui,
             plugins::plugin_list,

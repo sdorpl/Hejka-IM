@@ -43,6 +43,7 @@ fn examples_install_and_load() {
         ("emotki-kropki", Kind::Emoticons),
         ("autoodpowiedz", Kind::Plugin),
         ("statystyki", Kind::Plugin),
+        ("skroty", Kind::Plugin),
     ] {
         let pkg = Package::read(&pack(&root.join(dir))).unwrap_or_else(|e| panic!("{dir}: {e}"));
         assert_eq!(pkg.manifest.kind, kind);

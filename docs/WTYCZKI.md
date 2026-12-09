@@ -9,7 +9,9 @@ Przykłady:
 - `docs/przyklady/autoodpowiedz/` (API 1) – autoodpowiedź w stanie „Nieobecny”, z poleceniem w menu Program,
   w menu kontaktu i przyciskiem w oknie rozmów, z ustawieniami i własnymi danymi;
 - `docs/przyklady/statystyki/` (API 2) – liczy wiadomości z rozmówcami, pokazuje licznik w podpowiedzi
-  kontaktu, zmienia napis swojego polecenia, otwiera rozmowę w tle i zamyka kartę, odtwarza dźwięk.
+  kontaktu, zmienia napis swojego polecenia, otwiera rozmowę w tle i zamyka kartę, odtwarza dźwięk;
+- `docs/przyklady/skroty/` (API 2) – filtry wiadomości: rozwija skróty przed wysłaniem i w wiadomościach
+  przychodzących, nie wysyła wiadomości zaczętej od „//”.
 
 Paczka: `python3 -I tools/pack-addon.py docs/przyklady/autoodpowiedz autoodpowiedz.hjk`.
 
@@ -18,11 +20,11 @@ Paczka: `python3 -I tools/pack-addon.py docs/przyklady/autoodpowiedz autoodpowie
 | Wersja | Co dodaje |
 |---|---|
 | 1 | zdarzenia wiadomości, stanów i poleceń; akcje wysyłania, powiadomień, stanu, wstawiania tekstu, danych wtyczki |
-| 2 | lista kontaktów i wizytówki, dodawanie/usuwanie/blokowanie kontaktów, pokoje i stan pisania, karty okna rozmów, stan jednego konta i stan kierowany, rozłączenie konta, zmiana poleceń, dopisek w podpowiedzi kontaktu, dźwięki, kontrolowany klient HTTP, wersja i język programu w `start` |
+| 2 | lista kontaktów i wizytówki, dodawanie/usuwanie/blokowanie kontaktów, pokoje i stan pisania, karty okna rozmów, stan jednego konta i stan kierowany, rozłączenie konta, zmiana poleceń, dopisek w podpowiedzi kontaktu, dźwięki, kontrolowany klient HTTP (pobieranie i wysyłanie), filtry wiadomości, wersja i język programu w `start` |
 
 Program obsługuje wtyczki API 1 i 2. Wtyczka API 1 działa bez zmian (może też wołać nowe akcje, które nie
 wymagają nowych uprawnień); uprawnienia API 2 (`contacts.write`, `rooms.read`, `tabs.read`, `tabs.write`,
-`sound`, `http`) może zadeklarować tylko wtyczka z `"api": 2`. Wtyczki protokołowe (WASM) też mają wersje 1
+`sound`, `http`, `messages.filter`) może zadeklarować tylko wtyczka z `"api": 2`. Wtyczki protokołowe (WASM) też mają wersje 1
 i 2 – z własnym zestawem zdarzeń i akcji (niżej, „Wtyczki protokołowe (WASM)”).
 
 ## Jak działa wtyczka
@@ -102,6 +104,7 @@ Innych pól w części `plugin` być nie może (paczka zostanie odrzucona).
 | `tabs.read` (API 2) | zdarzenia `tab-opened`, `tab-closed`, `tab-activated`; akcja `tabs-list` |
 | `tabs.write` (API 2) | akcje `tab-open`, `tab-close`, `tab-focus` |
 | `sound` (API 2) | akcja `play-sound` |
+| `messages.filter` (API 2) | filtry wiadomości `hejka.filter` (akcja `filter-register`) – zmiana treści przed wysłaniem i przed wyświetleniem, zatrzymanie wysłania |
 | `http` (API 2) | akcje `http-get` i `http-post` – tylko hosty z listy `http`; jedno uprawnienie na pobieranie i wysyłanie (decyzja 2026-12-09), instalator pokazuje je jako „Pobieranie i wysyłanie danych” |
 
 Bez uprawnień wtyczka dostaje `start`, `command` (kliknięcie jej polecenia) i `settings`, może pisać do dziennika
@@ -132,6 +135,7 @@ hejka.updateCommand(polecenie, { label?, hidden? })  // = call("command-update",
 hejka.playSound(dźwięk)               // = call("play-sound", { sound })
 hejka.http.get(adres, max?)           // = call("http-get", { url, max }) → { url, type, body }
 hejka.http.post(adres, treść, typ?, max?) // = call("http-post", { url, body, type, max }) → { url, type, body }
+hejka.filter("send" | "display", (wiadomość) => …)  // filtr wiadomości (niżej, „Filtry wiadomości”)
 ```
 
 Kontakt (`contacts-list`, `contact-get`): `{ account, jid, name, groups, status, description, subscription }`
@@ -190,8 +194,38 @@ Stany: `available` (Połączony), `chatty` (Wolny), `away` (Oddalony), `extended
 | `http-get` (API 2) | `url` (`https://`, host z listy `http`), `max?` (bajty, domyślnie 64 KiB, najwięcej 256 KiB) | `http` | pobranie przez rdzeń (pośrednik z ustawień, weryfikacja certyfikatu, bez adresów lokalnych, przekierowanie = błąd, odpowiedź inna niż 2xx = błąd); wynik `{ url, type, body }` (tekst UTF-8) |
 | `http-post` (API 2) | `url` jak w `http-get`, `body?` (tekst, do 12 KiB), `type?` (`typ/podtyp`, opcjonalnie `; charset=…`; domyślnie `text/plain; charset=utf-8`), `max?` jak w `http-get` | `http` | wysłanie treści żądaniem `POST` (wzór `URLPost`) – zasady jak w `http-get`; wynik `{ url, type, body }` |
 
+| `filter-register` (API 2) | `phase`: `send` albo `display` | `messages.filter` | zgłoszenie filtra etapu (woła je `hejka.filter` przy pierwszym filtrze etapu); ważne do zatrzymania wtyczki |
+
 Akcje są ograniczone do 20 naraz i 5 na sekundę – częstsze kończą się błędem „Za dużo akcji naraz”. Akcja ponad
 16 KiB jest odrzucana.
+
+### Filtry wiadomości (API 2)
+
+Wzór: `PreSendMsg` i `AddLine` z SDK programu-wzoru. Wtyczka z uprawnieniem `messages.filter` rejestruje funkcję:
+
+```js
+hejka.filter("send", (m) => …)     // wiadomość pisana w oknie rozmów, przed wysłaniem
+hejka.filter("display", (m) => …)  // wiadomość przychodząca, przed pokazaniem
+```
+
+`m` – `{ account, jid, room, body }` (dla `display` w pokoju także `nick`). Funkcja (może być `async`) zwraca:
+
+- tekst – nowa treść (sprawdzana jak wpisana w oknie: bez znaków sterujących; pusta albo za długa – bez zmian);
+- `false` – tylko w `send`: wiadomość nie zostaje wysłana, tekst zostaje w polu pisania, okno pokazuje
+  „Wtyczka „…” zatrzymała wysłanie wiadomości”;
+- cokolwiek innego – bez zmian.
+
+Zasady:
+
+- Kilka wtyczek z filtrem – po kolei (według identyfikatora), każda dostaje treść po poprzedniej; kilka filtrów
+  jednej wtyczki – w kolejności rejestracji. Wyjątek w filtrze – zgłoszony w menedżerze, treść bez zmian.
+- Program czeka na każdą wtyczkę najwyżej **0,5 s**; spóźniona odpowiedź znaczy „bez zmian”. Trzy spóźnienia
+  z rzędu wyłączają filtry wtyczki do jej ponownego uruchomienia (komunikat w programie i menedżerze).
+- `send` – tylko wiadomości pisane w oknie rozmów (rozmowa i pokój); wiadomości wysyłane przez wtyczki
+  (`send-message`) i automatyczne odpowiedzi programu nie przechodzą przez filtry.
+- `display` – wiadomości przychodzące na bieżąco (rozmowa i pokój), bez historii z serwera i komunikatów programu.
+  Zmieniona treść trafia do okna, powiadomień i zdarzeń wtyczek (`message-in`, `room-message-in`); **archiwum
+  zapisuje oryginał**, więc historia wczytana z archiwum pokazuje treść bez zmian.
 
 ## Protokół wiadomości (API 1 i 2)
 
@@ -199,9 +233,10 @@ Obiekt `hejka` to cienka warstwa nad wiadomościami Workera; ten sam protokół 
 Każda wiadomość ma pole `api` (program wysyła `2`, przyjmuje `1` i `2`) – inna wersja jest odrzucana.
 
 - Program → wtyczka: `{api, type: "start", plugin, settings, context}`, `{api, type: "event", name, data}`,
-  `{api, type: "ping", n}`, `{api, type: "result", id, ok, value | error}`.
+  `{api, type: "ping", n}`, `{api, type: "result", id, ok, value | error}`, `{api, type: "filter", request,
+  phase, data}` (API 2).
 - Wtyczka → program: `{api, type: "pong", n}`, `{api, type: "action", id, name, args}`,
-  `{api, type: "error", text}`.
+  `{api, type: "error", text}`, `{api, type: "filter-result", request, body, cancel}` (API 2).
 
 Pierwsza odpowiedź na `ping` oznacza, że skrypt się wykonał (wtyczka „działa”); brak odpowiedzi przez 10 s po
 starcie albo 8 s później – wtyczka zawieszona.

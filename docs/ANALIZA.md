@@ -754,10 +754,18 @@ użytkownika 2026-12-07 – wtyczki JS w Web Workerze teraz, WASM później. SDK
   użytkownika) ani rozmowy prywatnej w pokoju; `tab-close` w pokoju = wyjście z pokoju, jak w oknie. Stan
   kierowany i blokowanie – tylko konta Jabber. `contact-selected` z okna listy z opóźnieniem 300 ms (strzałki nie
   zalewają wtyczek), `tab-activated` tylko dla karty, która jest w rdzeniu.
-- **Pominięte w API 2.** Hak zmiany/filtrowania treści wiadomości przed wysłaniem i przed pokazaniem
-  (`PreSendMsg`, `AddLine`) – wymaga synchronicznego czekania rdzenia na Worker z limitem czasu i decyzji, co
-  zrobić, gdy wtyczka nie zdąży; zostaje w planie. Surowe strofy (`SendXML`, `Interpret/XML`, `SendHook`) – jak
-  wyżej, do zaprojektowania z listą dozwolonych zapytań w `hejka-xmpp`.
+- **Filtry wiadomości (2026-12-09; wzór `PreSendMsg`, `AddLine`).** We wzorze wtyczka dostawała wiadomość
+  synchronicznie w wątku programu. Tu wtyczka działa w Workerze, więc rdzeń czeka asynchronicznie: zgłasza
+  zapytanie oknu listy (`plugin-filter`), Worker woła filtry i odsyła wynik (`plugin_filter_reply`), na każdą
+  wtyczkę najwyżej 0,5 s. Decyzje: spóźnienie = „bez zmian” (wiadomość nie ginie i nie czeka bez końca); trzy
+  spóźnienia z rzędu wyłączają filtry wtyczki do jej ponownego uruchomienia; wynik sprawdzany jak tekst z okna
+  (pusty albo za długi – bez zmian); zatrzymać można tylko wysłanie (okno zostawia tekst w polu i pokazuje, która
+  wtyczka zatrzymała), wyświetlanie – tylko zmienić. Filtr przed wyświetleniem działa w pętli zdarzeń konta po
+  zapisie do archiwum – kolejność wiadomości zostaje, archiwum ma oryginał (jak we wzorze `AddLine` zmieniał
+  wiersz okna, nie archiwum). Bez zgłoszonych filtrów nic nie czeka. Okno rozmów nie wysyła drugi raz, gdy
+  Enter przyjdzie w trakcie filtrowania.
+- **Pominięte w API 2.** Surowe strofy (`SendXML`, `Interpret/XML`, `SendHook`) – do zaprojektowania z listą
+  dozwolonych zapytań w `hejka-xmpp`.
 - **API 2 wtyczek protokołowych (WASM, 2026-12-09).** Ten sam model co dla JS: wersja z opisu, moduł dostaje
   wiadomości w swojej wersji, API 1 bez zmian. Zdarzenia z okien programu idą do sesji konta jako polecenia
   połączenia (`hejka-xmpp::Command` – te same co dla XMPP, więc lista, menu kontaktu, prośby o dodanie

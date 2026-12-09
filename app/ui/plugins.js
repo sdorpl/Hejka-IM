@@ -44,6 +44,7 @@ const HejkaPlugins = (() => {
       } catch (_) { /* już niedostępne */ }
     }
     const handlers = new Map();
+    const filters = { send: [], display: [] };
     const pending = new Map();
     let seq = 0;
     const settings = {};
@@ -64,6 +65,24 @@ const HejkaPlugins = (() => {
           report(e);
         }
       }
+    }
+    // Filtry jednego etapu po kolei; wyjątek w filtrze – zgłoszony, treść bez zmian.
+    async function runFilters(m) {
+      let body = m.data && typeof m.data.body === "string" ? m.data.body : "";
+      let cancel = false;
+      for (const fn of filters[m.phase] || []) {
+        try {
+          const r = await fn(Object.freeze(Object.assign({}, m.data, { body })));
+          if (typeof r === "string") body = r;
+          else if (r === false && m.phase === "send") {
+            cancel = true;
+            break;
+          }
+        } catch (e) {
+          report(e);
+        }
+      }
+      post({ api: API, type: "filter-result", request: m.request, body, cancel });
     }
     function call(name, args) {
       const id = ++seq;
@@ -111,6 +130,15 @@ const HejkaPlugins = (() => {
       }),
       updateCommand: (command, change) => call("command-update", Object.assign({}, change, { command })),
       playSound: (sound) => call("play-sound", { sound }),
+      // API 2 (uprawnienie messages.filter): fn(wiadomość) → nowa treść (tekst), false – zatrzymaj
+      // wysłanie (tylko "send"), cokolwiek innego – bez zmian. Rdzeń czeka najwyżej 0,5 s.
+      filter(phase, fn) {
+        if (!(phase in filters)) throw new TypeError('hejka.filter: etap "send" albo "display"');
+        if (typeof fn !== "function") throw new TypeError("hejka.filter: druga wartość musi być funkcją");
+        filters[phase].push(fn);
+        if (filters[phase].length === 1) return call("filter-register", { phase });
+        return Promise.resolve(null);
+      },
       http: Object.freeze({
         get: (url, max) => call("http-get", { url, max }),
         post: (url, body, type, max) => call("http-post", { url, body, type, max }),
@@ -133,6 +161,7 @@ const HejkaPlugins = (() => {
         Object.assign(settings, m.settings);
         return emit("start", m.context || {});
       }
+      if (m.type === "filter") return runFilters(m);
       if (m.type === "event") {
         if (m.name === "settings") Object.assign(settings, m.data);
         return emit(m.name, m.data);
@@ -235,6 +264,12 @@ const HejkaPlugins = (() => {
       return;
     }
     if (m.type === "error") return fail(w, typeof m.text === "string" ? m.text : "Błąd wtyczki");
+    if (m.type === "filter-result") {
+      if (typeof m.request !== "number" || !Number.isSafeInteger(m.request)) return fail(w, "Zły wynik filtra");
+      invoke("plugin_filter_reply", { id: w.id, request: m.request,
+        body: typeof m.body === "string" ? m.body : null, cancel: m.cancel === true }).catch(() => {});
+      return;
+    }
     if (m.type === "action") {
       try {
         const value = await invoke("plugin_action", { id: w.id,
@@ -367,6 +402,12 @@ const HejkaPlugins = (() => {
       const w = workers.get(id);
       if (w) w.worker.postMessage({ api: API, type: "event", name, data });
     }
+  });
+  // Filtr wiadomości (API 2): rdzeń czeka na odpowiedź; brak Workera – od razu „bez zmian”.
+  listen("plugin-filter", ({ plugin, request, phase, data }) => {
+    const w = workers.get(plugin);
+    if (w) w.worker.postMessage({ api: API, type: "filter", request, phase, data });
+    else invoke("plugin_filter_reply", { id: plugin, request, body: null, cancel: false }).catch(() => {});
   });
   listen("plugins-changed", sync);
   listen("plugins-ui-changed", loadCommands);

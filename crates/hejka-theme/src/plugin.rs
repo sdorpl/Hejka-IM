@@ -89,10 +89,13 @@ pub enum Permission {
     /// API 2: akcje `http-get` i `http-post` – tylko adresy `https://` z hostów `plugin.http`.
     #[serde(rename = "http")]
     Http,
+    /// API 2: filtry treści wiadomości przed wysłaniem i przed wyświetleniem (`hejka.filter`).
+    #[serde(rename = "messages.filter")]
+    MessagesFilter,
 }
 
 impl Permission {
-    pub const ALL: [Permission; 15] = [
+    pub const ALL: [Permission; 16] = [
         Permission::MessagesRead,
         Permission::MessagesSend,
         Permission::ContactsRead,
@@ -108,6 +111,7 @@ impl Permission {
         Permission::TabsWrite,
         Permission::Sound,
         Permission::Http,
+        Permission::MessagesFilter,
     ];
 
     /// Najniższa wersja API, w której wtyczka może prosić o to uprawnienie.
@@ -118,7 +122,8 @@ impl Permission {
             | Permission::TabsRead
             | Permission::TabsWrite
             | Permission::Sound
-            | Permission::Http => 2,
+            | Permission::Http
+            | Permission::MessagesFilter => 2,
             _ => 1,
         }
     }
@@ -141,6 +146,7 @@ impl Permission {
             Permission::TabsWrite => "tabs.write",
             Permission::Sound => "sound",
             Permission::Http => "http",
+            Permission::MessagesFilter => "messages.filter",
         }
     }
 
@@ -162,6 +168,9 @@ impl Permission {
             Permission::TabsWrite => "Otwieranie, zamykanie i wybieranie kart rozmów",
             Permission::Sound => "Odtwarzanie dźwięków programu",
             Permission::Http => "Pobieranie i wysyłanie danych na wybrane serwery (adresy niżej)",
+            Permission::MessagesFilter => {
+                "Zmienianie treści wiadomości przed wysłaniem i wyświetleniem"
+            }
         }
     }
 }

@@ -36,6 +36,7 @@ konta|Wiele kont, zasoby własnego konta, import i eksport kontaktów
 pliki|Pliki i awatary
 wtyczki|Wtyczki: instalacja, polecenia, autoodpowiedź, menedżer, pętla, tryb awaryjny
 wtyczki-api2|Wtyczki API 2: lista kontaktów, karty rozmów, dopisek w podpowiedzi, zmiana polecenia
+wtyczki-filtr|Wtyczki API 2: filtry wiadomości przed wysłaniem i przed wyświetleniem (przykład „Skróty”)
 gg|Sieć GG
 wyglad|Wygląd systemowy, skórki, „Dostosuj wygląd”
 linie|Skórka z szablonami HTML „Linie”: opcje, menu, uszkodzony szablon, ekran powitalny
@@ -1200,6 +1201,60 @@ sleep 1
 kill "$pid"
 wait "$pid" 2>/dev/null || true
 python3 -I -c 'import json,sys; f=sys.argv[1]; d=json.load(open(f)); d["plugins"]["statystyki"]["enabled"]=False; json.dump(d, open(f,"w"))' \
+    "$HEJKA_DATA_DIR/plugins.json"
+start_app
+}
+
+# Filtry wiadomości (API 2, przykład docs/przyklady/skroty): rozwinięcie skrótu w wiadomości
+# przychodzącej (archiwum – oryginał), przed wysłaniem (rozmówca dostaje rozwinięcie) i zatrzymanie
+# wiadomości zaczętej od „//” (tekst zostaje w polu, nic nie wychodzi).
+sc_wtyczki_filtr() {
+echo "Wtyczki API 2: filtry wiadomości"
+python3 -I "$root/tools/pack-addon.py" "$root/docs/przyklady/skroty" "$out/skroty.hjk" >/dev/null
+from=$(($(wc -l <"$out/app.log" 2>/dev/null || echo 0) + 1))
+logged() { tail -n "+$from" "$out/app.log" | grep -q "wtyczka skroty: $1"; }
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+start_app "$out/skroty.hjk"
+wait_window "Instalator dodatków"
+shot 75a-instalator-filtr
+click 160 120
+$X key Return                    # „Zainstaluj” – wtyczka od razu włączona
+sleep 3
+logged 'uruchomiona, skrótów: 3' || fail "wtyczka z filtrami nie uruchomiła się"
+python3 -I "$root/tools/xmpp-peer.py" "$port" ola ola hejka.test --message jan@hejka.test "zw, pzdr" 2 --stay 30 \
+    --print-bodies >"$out/peer-filtr.log" 2>&1 &
+peer_pid=$!
+wait_window "ola@hejka.test"
+sleep 2
+logged 'rozwinięto wiadomość od ola@hejka.test' || fail "filtr przed wyświetleniem nie zadziałał"
+shot 75b-filtr-przychodzaca     # „zaraz wracam, pozdrawiam” w oknie
+grep -q '"zw, pzdr"' "$HEJKA_DATA_DIR/archive/1/ola@hejka.test.jsonl" || fail "archiwum nie ma oryginału"
+click 200 245                    # pole pisania
+$X type "nwm"
+$X key Return
+sleep 2
+grep -q 'treść: nie wiem$' "$out/peer-filtr.log" || fail "rozmówca nie dostał rozwiniętej wiadomości"
+logged 'rozwinięto przed wysłaniem do ola@hejka.test' || fail "filtr przed wysłaniem nie zadziałał"
+$X type "//notatka"
+$X key Return
+sleep 2
+logged 'zatrzymano wiadomość do ola@hejka.test' || fail "filtr nie zatrzymał wiadomości"
+locate "ola@hejka.test"
+shot 75c-filtr-zatrzymana       # komunikat „Wtyczka „Skróty” zatrzymała wysłanie”, tekst w polu
+grep -q 'notatka' "$out/peer-filtr.log" && fail "zatrzymana wiadomość doszła do rozmówcy"
+grep -q 'notatka' "$HEJKA_DATA_DIR/archive/1/ola@hejka.test.jsonl" && fail "zatrzymana wiadomość w archiwum"
+$X key Escape                    # komunikat
+sleep 0.5
+$X key ctrl+a
+$X key BackSpace
+$X key ctrl+w
+sleep 1
+kill "$peer_pid" 2>/dev/null || true
+wait "$peer_pid" 2>/dev/null || true
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+python3 -I -c 'import json,sys; f=sys.argv[1]; d=json.load(open(f)); d["plugins"]["skroty"]["enabled"]=False; json.dump(d, open(f,"w"))' \
     "$HEJKA_DATA_DIR/plugins.json"
 start_app
 }

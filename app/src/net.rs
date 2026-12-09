@@ -275,6 +275,7 @@ pub fn connect(app: &AppHandle, account: AccountId) {
                     archive_line(&app, account, jid, kind, line);
                 }
             }
+            let ui = filter_display(&app, account, ui).await;
             emit(&app, ui);
             crate::plugins::tabs_sync(&app);
             crate::recent::touch(&app);
@@ -597,6 +598,36 @@ pub fn protocol_send(
         }
     }
     sent
+}
+
+/// Filtry wtyczek przed wyświetleniem (API 2): treść przychodzących wierszy rozmów i pokojów
+/// (bez historii i komunikatów programu) po zmianach wtyczek trafia do okna, powiadomień i modelu;
+/// archiwum ma już oryginał. Bez filtrów – bez czekania.
+async fn filter_display(app: &AppHandle, account: AccountId, mut ui: Vec<Ui>) -> Vec<Ui> {
+    for u in &mut ui {
+        let Ui::ChatLine { jid, line, .. } = u else {
+            continue;
+        };
+        if !line.incoming || line.system || line.history || line.body.is_empty() {
+            continue;
+        }
+        let room = app.state::<Net>().model().is_room(account, jid);
+        let info = serde_json::json!({
+            "account": account.0, "jid": jid, "room": room,
+            "nick": if room { Some(line.resource.as_str()) } else { None },
+        });
+        let body = line.body.clone();
+        if let crate::plugins::Filtered::Body(new) =
+            crate::plugins::filter(app, crate::plugins::Phase::Display, info, body).await
+            && new != line.body
+        {
+            app.state::<Net>()
+                .model()
+                .change_line_by_id(account, jid, line.id, |l| l.body.clone_from(&new));
+            line.body = new;
+        }
+    }
+    ui
 }
 
 /// Zdarzenia modelu → zdarzenia Tauri dla okien.
@@ -1640,15 +1671,14 @@ pub fn chat_list(net: State<'_, Net>) -> Vec<ChatView> {
 }
 
 #[tauri::command]
-pub fn chat_send(
+pub async fn chat_send(
     app: AppHandle,
     account: u32,
     jid: String,
     body: String,
     reply: Option<u64>,
 ) -> Result<Option<ChatLine>, String> {
-    let state = app.state::<AppState>();
-    let account = account_id(&state, account)?;
+    let account = account_id(&app.state::<AppState>(), account)?;
     let jid = peer_jid(&jid)?;
     let (clean, truncated) = contact::clean_message(&body);
     if clean.trim().is_empty() {
@@ -1657,6 +1687,17 @@ pub fn chat_send(
     if truncated {
         return Err("Wiadomość jest za długa".into());
     }
+    // Filtry wtyczek przed wysłaniem (API 2): zmiana treści albo zatrzymanie – tekst zostaje
+    // wtedy w polu pisania razem z komunikatem.
+    let room = app.state::<Net>().model().is_room(account, &jid);
+    let info = serde_json::json!({ "account": account.0, "jid": jid, "room": room });
+    let clean = match crate::plugins::filter(&app, crate::plugins::Phase::Send, info, clean).await {
+        crate::plugins::Filtered::Body(b) => b,
+        crate::plugins::Filtered::Cancelled(name) => {
+            return Err(format!("Wtyczka „{name}” zatrzymała wysłanie wiadomości"));
+        }
+    };
+    let state = app.state::<AppState>();
     let net = app.state::<Net>();
     // Pokój odsyła wiadomość wszystkim, także nadawcy – wiersz powstaje z tej kopii.
     if net.model().is_room(account, &jid) {
