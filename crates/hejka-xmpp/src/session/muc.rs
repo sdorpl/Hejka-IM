@@ -176,6 +176,7 @@ pub(crate) fn form_of(df: DataForm) -> Form {
                         value: o.value,
                     })
                     .collect(),
+                media: None,
             })
             .collect(),
     }

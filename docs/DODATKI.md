@@ -326,9 +326,11 @@ usunięcie oznacza nową wersję, a stara nazwa działa jeszcze co najmniej prze
   `#seek` (pole „Znajdź kontakt”), `#rooms-view` (widok „Czaty”), `.rv-list` (lista pokoi), `#statusbar` (pasek stanu
   kont), `.account-state` (stan jednego konta w pasku), `.me-body` (treść karty konta ze szablonu account (w programie
   display: contents)), `.tip-status` (opis w podpowiedzi), `.tip-tune` (słuchany utwór w podpowiedzi (tytuł, źródło,
-  czas trwania)), `.tip-res` (połączenie (zasób) w podpowiedzi), `.rv-name` (nazwa pokoju w „Czatach”), `.rv-mark`
-  (znaczek pokoju (hasło, obecność, stały)), `.rv-count` (liczba osób w pokoju), `.contact-jid` (JID pod nazwą
-  kontaktu), `.contact-avatar` (awatar kontaktu na liście (też .avatar; klasa empty – bez awatara)).
+  czas trwania)), `.register-dialog` (okno „Nowe konto na <serwer>” – formularz rejestracji konta z serwera),
+  `img.captcha` (obrazek do przepisania (CAPTCHA) w formularzach z serwera (także okno „Transporty”)), `.tip-res`
+  (połączenie (zasób) w podpowiedzi), `.rv-name` (nazwa pokoju w „Czatach”), `.rv-mark` (znaczek pokoju (hasło,
+  obecność, stały)), `.rv-count` (liczba osób w pokoju), `.contact-jid` (JID pod nazwą kontaktu), `.contact-avatar`
+  (awatar kontaktu na liście (też .avatar; klasa empty – bez awatara)).
 - Okno `chat`: `#room-head` (temat pokoju), `#middle` (wiadomości i uczestnicy), `#messages` (wiadomości), `.msg`
   (wiadomość), `.msg-head` (nagłówek wiadomości), `.msg-who` (nadawca), `.msg-time` (czas), `.msg-body` (treść),
   `#occupants` (uczestnicy pokoju), `#occupants-head` (nagłówek uczestników), `#occupant-list` (lista uczestników),

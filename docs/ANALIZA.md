@@ -905,6 +905,35 @@ kontaktu to **osobna informacja**, nie opis – na liście „słucha …”, w 
   nadana przez użytkownika ma pierwszeństwo). Oczyszczony, do 64 znaków; powiadomienie z pełnego adresu (nie PEP)
   – pomijane. Pseudonim i utwór tylko dla kontaktów z listy (obcy – pomijani).
 
+### Rejestracja nowego konta i CAPTCHA (etap 8b, część A, 2026-12-09)
+
+Wzór: kreator kont (`TfrmNewAccount.lng`: „Chcę założyć nowe konto Jabber” / „Chcę dodać już istniejące konto”,
+serwer, login, hasło dwukrotnie) i komunikaty z `Const.lng` – `UserNameConflict`, `ErrorRegisterUnsupported`,
+`ErrorRegisterForbidden` (źle przepisana CAPTCHA, nowe w 3.0), `ErrorRegisterPassTooWeak` (nowe w 3.0),
+`JabberAccountWebReg` (rejestracja przez stronę WWW). Hejka:
+
+- **Gdzie:** Ustawienia → Konta → „Dodaj nowe konto” – pierwszy krok to wybór („Mam już konto Jabber”, „Chcę założyć
+  nowe konto Jabber”, sieci z wtyczek); w oknie „Nowe konto” okna głównego – odnośnik „Załóż nowe konto Jabber…”.
+- **Przebieg:** okno „Nowe konto Jabber – rejestracja” (serwer, szyfrowanie, adres serwera i port – jak przy koncie)
+  → połączenie bez logowania (XEP-0077 §3.1, ten sam TLS, proxy i zaufane certyfikaty co konta) → formularz serwera
+  „Nowe konto na <serwer>” (pola z serwera, nie stałe login/hasło – serwer może chcieć więcej; hasło raz, bo pola
+  podaje serwer) → po sukcesie konto dodane do programu (hasło do sekretów), „Połącz po założeniu konta” domyślnie
+  włączone. Formularz i wysłanie idą tym samym połączeniem (obrazek jest ważny tylko w nim); zamknięcie okna kończy
+  połączenie.
+- **CAPTCHA (XEP-0158):** obrazek z pola formularza (XEP-0221 `media`) – tylko z danymi dołączonymi do odpowiedzi
+  (XEP-0231 `cid:`); adresów WWW obrazka program nie pobiera (obcy serwer poznałby adres użytkownika). Rodzaj
+  PNG/JPEG/GIF/WebP, do 64 KiB, base64 sprawdzony i zakodowany na nowo. Formularz CAPTCHA odsyłany z jego typem
+  (`urn:xmpp:captcha`) i ukrytymi polami (wyzwanie). „Nowy obrazek” pobiera formularz jeszcze raz; po źle
+  przepisanym obrazku nowy przychodzi sam. To samo w oknie „Transporty” (formularz bramki z obrazkiem; po błędzie –
+  ponowne pobranie formularza).
+- **Błędy** (warunek XMPP → komunikat wzoru): `conflict` – „Wybierz inny login…”; `not-acceptable` z tekstem
+  o haśle – „Wprowadzone hasło jest zbyt słabe.”; `not-allowed`/`bad-request` przy CAPTCHA – „Podana CAPTCHA
+  została przepisana z błędem…”; inne `not-acceptable` – „Serwer odrzucił login bądź hasło…”; `resource-constraint`
+  – „zbyt wiele kont zbyt szybko”; `forbidden`, `not-allowed`, `service-unavailable` – „Serwer posiada wyłączony moduł
+  rejestracji…”. Tekst serwera – w nawiasie (oczyszczony, do 300 znaków).
+- **Odstępstwa:** bez „konta AQQ” (serwer wzoru nie istnieje); niezaufany certyfikat serwera przy rejestracji –
+  komunikat z odciskiem zamiast okna certyfikatu.
+
 ## Opisy, dymki, podpowiedź (wzór: `frmSetState`, `frmInfoAlert`, `frmTooltip`)
 
 - „Zmień opis”: lista zapamiętanych opisów (najnowszy pierwszy, do 20, „(wyczyść listę)”) i „Automatycznie

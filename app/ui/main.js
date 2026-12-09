@@ -1272,7 +1272,11 @@ function accountNetChanged() {
   jid.maxLength = p ? p.login.max : 3071;
   $("#account-resource-row").hidden = !!p;
   // Strony sieci (wzór: rejestracja i przypomnienie hasła w oknie konta GG).
-  const links = p ? Hejka.protocolLinkFields(p, ["register", "password"]) : [];
+  // Jabber: założenie nowego konta na serwerze (wzór: „Chcę założyć nowe konto Jabber”).
+  const links = p ? Hejka.protocolLinkFields(p, ["register", "password"])
+    : [{ kind: "register", label: "Załóż nowe konto Jabber…", onclick: async () => {
+      if (await HejkaForms.registerAccount() !== null) await refreshAll();
+    } }];
   $("#account-links").hidden = !links.length;
   $("#account-links").replaceChildren(...links.map((l) => h("button", { type: "button", class: "link-button",
     onclick: () => {

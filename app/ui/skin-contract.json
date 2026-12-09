@@ -191,6 +191,8 @@
       ".me-body": "treść karty konta ze szablonu account (w programie display: contents)",
       ".tip-status": "opis w podpowiedzi",
       ".tip-tune": "słuchany utwór w podpowiedzi (tytuł, źródło, czas trwania)",
+      ".register-dialog": "okno „Nowe konto na <serwer>” – formularz rejestracji konta z serwera",
+      "img.captcha": "obrazek do przepisania (CAPTCHA) w formularzach z serwera (także okno „Transporty”)",
       ".tip-res": "połączenie (zasób) w podpowiedzi",
       ".rv-name": "nazwa pokoju w „Czatach”",
       ".rv-mark": "znaczek pokoju (hasło, obecność, stały)",

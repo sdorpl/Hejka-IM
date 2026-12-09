@@ -5,10 +5,12 @@
 //! w nieskończoność bez informacji o przyczynie. Tu użytkownik widzi „łączę”, „ponawiam za N s
 //! (powód)”, a złe hasło kończy próby, żeby serwer nie zablokował konta.
 
+mod captcha;
 mod connect;
 pub mod console;
 pub mod dns;
 pub mod http;
+pub mod register;
 mod session;
 pub mod stream;
 mod tap;
@@ -29,6 +31,7 @@ use hejka_core::vcard::VCard;
 use tokio::sync::mpsc;
 
 pub use hejka_core::roster_cache::RosterCache;
+pub use register::{Registered, Registration, RegistrationFailure, RegistrationForm};
 pub use session::extras::{MAX_REACTIONS, clean_reaction, clean_reactions};
 pub use session::profile::{MAX_NICK, MAX_TUNE_FIELD};
 pub use transport::{CertInfo, Proxy, ProxyKind, is_fingerprint};

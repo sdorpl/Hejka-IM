@@ -32,9 +32,9 @@ mod bookmarks;
 pub(crate) mod extras;
 mod files;
 mod mam;
-mod muc;
+pub(crate) mod muc;
 pub(crate) mod profile;
-mod services;
+pub(crate) mod services;
 
 use crate::connect::{Link, Status};
 use crate::console;
@@ -141,6 +141,9 @@ struct Session {
     /// Serwer obsługuje wersjonowanie listy; `roster_ver_sent` – zapytanie podało wersję.
     roster_ver: bool,
     roster_ver_sent: bool,
+    /// Ostatni formularz rejestracji każdej usługi: typ formularza do odesłania (CAPTCHA,
+    /// XEP-0158) i czy miał obrazek – do komunikatu błędu.
+    register_forms: HashMap<String, (Option<String>, bool)>,
     /// Zakładki pokojów z serwera (po pobraniu).
     bookmarks: Option<bookmarks::Bookmarks>,
     /// Włączone rozszerzenia wiadomości (część D).
@@ -209,6 +212,7 @@ pub(crate) async fn run(
         roster_cache: cfg.roster.clone().filter(|c| c.account == own),
         roster_ver: false,
         roster_ver_sent: false,
+        register_forms: HashMap::new(),
         ev,
     };
 

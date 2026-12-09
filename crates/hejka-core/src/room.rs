@@ -133,6 +133,32 @@ pub struct FieldOption {
     pub value: String,
 }
 
+/// Najdłuższy obrazek pola (CAPTCHA, XEP-0158) po zdekodowaniu.
+pub const MAX_MEDIA_BYTES: usize = 64 * 1024;
+/// Rodzaje obrazków pola, które pokazuje okno.
+pub const MEDIA_TYPES: &[&str] = &["image/png", "image/jpeg", "image/gif", "image/webp"];
+
+/// Obrazek pola formularza (XEP-0221, dane z XEP-0231): rodzaj i treść w base64.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FieldMedia {
+    pub mime: String,
+    pub data: String,
+}
+
+impl FieldMedia {
+    /// Obrazek nadający się do pokazania: znany rodzaj, base64 bez obcych znaków, rozmiar
+    /// w limicie (`data` – po ponownym zakodowaniu przez wywołującego).
+    pub fn is_valid(&self) -> bool {
+        MEDIA_TYPES.contains(&self.mime.as_str())
+            && !self.data.is_empty()
+            && self.data.len() <= MAX_MEDIA_BYTES.div_ceil(3) * 4
+            && self
+                .data
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='))
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FormField {
     pub var: String,
@@ -142,6 +168,9 @@ pub struct FormField {
     pub required: bool,
     pub values: Vec<String>,
     pub options: Vec<FieldOption>,
+    /// Obrazek do przepisania (CAPTCHA); tylko poprawny ([`FieldMedia::is_valid`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub media: Option<FieldMedia>,
 }
 
 /// Formularz z serwera (konfiguracja pokoju).
@@ -188,6 +217,7 @@ impl FormField {
                 value: text(&o.value),
             })
             .collect();
+        self.media = self.media.filter(FieldMedia::is_valid);
         Some(self)
     }
 }
@@ -245,6 +275,28 @@ mod tests {
             required: false,
             values: Vec::new(),
             options: Vec::new(),
+            media: None,
+        }
+    }
+
+    #[test]
+    fn field_media_is_checked() {
+        let media = |mime: &str, data: &str| FieldMedia {
+            mime: mime.into(),
+            data: data.into(),
+        };
+        let mut f = field("ocr", FieldKind::TextSingle);
+        f.media = Some(media("image/png", "iVBORw0KGgo="));
+        assert!(f.clone().clean().unwrap().media.is_some());
+        for bad in [
+            media("text/html", "PGI+"),
+            media("image/svg+xml", "PHN2Zz4="),
+            media("image/png", ""),
+            media("image/png", "ab\"cd"),
+            media("image/png", &"A".repeat(MAX_MEDIA_BYTES / 3 * 4 + 8)),
+        ] {
+            f.media = Some(bad);
+            assert_eq!(f.clone().clean().unwrap().media, None);
         }
     }
 

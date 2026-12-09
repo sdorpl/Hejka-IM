@@ -29,6 +29,7 @@ uslugi|Usługi XMPP: przeglądarka usług, transporty, komendy Ad-Hoc, wyszukiwa
 drugi-klient|Drugi klient: wersja, podpowiedź, dymek, szukanie w rozmowie, centrum akcji
 wiadomosci|Współczesne wiadomości: przeczytane, poprawka, odpowiedź, reakcje, wycofanie
 profil|Pseudonim i słuchany utwór kontaktu (PEP), prośba o autoryzację z pseudonimem
+rejestracja|Rejestracja nowego konta Jabber z obrazkiem do przepisania (CAPTCHA)
 ustawienia|Ustawienia: powiadomienia, proxy, bezpieczeństwo; zapamiętane opisy
 konta|Wiele kont, zasoby własnego konta, import i eksport kontaktów
 pliki|Pliki i awatary
@@ -653,6 +654,54 @@ sleep 2
 shot 51-profil-podpowiedz
 $X move $((WX + 300)) $((WY + 20))
 wait "$peer_pid" 2>/dev/null || true
+}
+
+# Rejestracja nowego konta Jabber na drugim serwerze testowym, z obrazkiem do przepisania
+sc_rejestracja() {
+echo "Rejestracja nowego konta"
+port2=15298
+"$server_bin" --port "$port2" --captcha >"$out/server2.log" 2>&1 &
+server2_pid=$!
+sleep 1
+wait_window "Hejka IM"
+click 30 12
+click 60 88                      # „Dodaj konto…” w menu Program
+sleep 0.5
+shot 60-rejestracja-dodaj-konto
+click 108 393                    # „Załóż nowe konto Jabber…”
+sleep 0.5
+$X type "hejka.test"
+$X key Tab
+$X key Down                      # szyfrowanie: „Bez szyfrowania” (serwer na tym komputerze)
+$X key Down
+$X key Tab
+$X type "127.0.0.1"
+$X key Tab
+$X type "$port2"
+sleep 0.3
+shot 61-rejestracja-serwer
+$X key Return
+sleep 2
+shot 62-rejestracja-formularz
+$X type "ewa"
+$X key Tab
+$X type "dlugiehaslo"
+$X key Tab
+$X type "zle"
+$X key Return
+sleep 2
+shot 63-rejestracja-zla-captcha
+$X type "ewa"
+$X key Tab
+$X type "dlugiehaslo"
+$X key Tab
+$X type "hejka"
+$X key Return
+sleep 3
+grep -q '"ewa@hejka.test"' "$HEJKA_DATA_DIR/accounts.json" || fail "nowe konto nie trafiło do accounts.json"
+grep -q 'dlugiehaslo' "$HEJKA_DATA_DIR/accounts.json" && fail "hasło w accounts.json"
+shot 64-rejestracja-konto-dodane
+kill "$server2_pid" 2>/dev/null || true
 }
 
 # Ustawienia: powiadomienia, proxy, bezpieczeństwo; zapamiętane opisy

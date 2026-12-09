@@ -79,12 +79,6 @@ pub(crate) fn stanza_stream(cfg: &Config) -> Result<Link, ConfigError> {
     let full = bare
         .with_resource_str(&cfg.resource)
         .map_err(|e| ConfigError(format!("Nieprawidłowy zasób: {e}")))?;
-    let domain = bare.domain().as_str().to_owned();
-    let dns = |srv_xmpps: bool| match &cfg.server {
-        Server::Auto if srv_xmpps => DnsConfig::srv_xmpps(&domain),
-        Server::Auto => DnsConfig::srv_default_client(&domain),
-        Server::Host { host, port } => DnsConfig::no_srv(host, *port),
-    };
     let keepalive = cfg.network.keepalive.unwrap_or(KEEPALIVE);
     let timeouts = Timeouts {
         read_timeout: keepalive,
@@ -95,30 +89,7 @@ pub(crate) fn stanza_stream(cfg: &Config) -> Result<Link, ConfigError> {
     let (tx, rx) = mpsc::unbounded_channel();
     let jid = Jid::from(full);
     let untrusted: Arc<Mutex<Option<CertInfo>>> = Arc::default();
-    let tls = |direct: bool| {
-        let target = match &cfg.server {
-            Server::Host { host, port } => (host.clone(), *port),
-            Server::Auto => (
-                domain.clone(),
-                if direct { 5223 } else { crate::DEFAULT_PORT },
-            ),
-        };
-        TlsServerConnector {
-            dns: dns(direct),
-            target,
-            direct,
-            proxy: cfg.network.proxy.clone(),
-            trusted: Arc::new(
-                cfg.network
-                    .trusted_certs
-                    .iter()
-                    .cloned()
-                    .collect::<HashSet<_>>(),
-            ),
-            untrusted: untrusted.clone(),
-            tap: tap.clone(),
-        }
-    };
+    let tls = |direct: bool| tls_connector(cfg, direct, &untrusted, &tap);
     let stream = match cfg.security {
         Security::StartTls => StanzaStream::new(
             reconnector(
@@ -146,15 +117,7 @@ pub(crate) fn stanza_stream(cfg: &Config) -> Result<Link, ConfigError> {
         ),
         // Tylko serwer na tym komputerze – bez pośrednika; `localhost` jako adres – bez resolvera (na Androidzie może być jeszcze niedostępny).
         Security::PlainLocal => {
-            let c = PlainServerConnector {
-                dns: match &cfg.server {
-                    Server::Host { host, port } if host == "localhost" => {
-                        DnsConfig::addr(&format!("127.0.0.1:{port}"))
-                    }
-                    _ => dns(false),
-                },
-                tap: tap.clone(),
-            };
+            let c = plain_connector(cfg, &tap);
             StanzaStream::new(
                 reconnector(
                     c,
@@ -174,6 +137,126 @@ pub(crate) fn stanza_stream(cfg: &Config) -> Result<Link, ConfigError> {
         status: rx,
         tap,
     })
+}
+
+fn dns_of(cfg: &Config, srv_xmpps: bool) -> DnsConfig {
+    let domain = cfg.jid.rsplit('@').next().unwrap_or_default();
+    match &cfg.server {
+        Server::Auto if srv_xmpps => DnsConfig::srv_xmpps(domain),
+        Server::Auto => DnsConfig::srv_default_client(domain),
+        Server::Host { host, port } => DnsConfig::no_srv(host, *port),
+    }
+}
+
+/// Łącznik TLS konfiguracji `cfg` (po walidacji): STARTTLS albo od razu TLS (`direct`).
+fn tls_connector(
+    cfg: &Config,
+    direct: bool,
+    untrusted: &Arc<Mutex<Option<CertInfo>>>,
+    tap: &Arc<TapShared>,
+) -> TlsServerConnector {
+    let domain = cfg.jid.rsplit('@').next().unwrap_or_default().to_owned();
+    let target = match &cfg.server {
+        Server::Host { host, port } => (host.clone(), *port),
+        Server::Auto => (domain, if direct { 5223 } else { crate::DEFAULT_PORT }),
+    };
+    TlsServerConnector {
+        dns: dns_of(cfg, direct),
+        target,
+        direct,
+        proxy: cfg.network.proxy.clone(),
+        trusted: Arc::new(
+            cfg.network
+                .trusted_certs
+                .iter()
+                .cloned()
+                .collect::<HashSet<_>>(),
+        ),
+        untrusted: untrusted.clone(),
+        tap: tap.clone(),
+    }
+}
+
+/// Łącznik bez szyfrowania (tylko serwer na tym komputerze); `localhost` jako adres – bez
+/// resolvera (na Androidzie może być jeszcze niedostępny).
+fn plain_connector(cfg: &Config, tap: &Arc<TapShared>) -> PlainServerConnector {
+    PlainServerConnector {
+        dns: match &cfg.server {
+            Server::Host { host, port } if host == "localhost" => {
+                DnsConfig::addr(&format!("127.0.0.1:{port}"))
+            }
+            _ => dns_of(cfg, false),
+        },
+        tap: tap.clone(),
+    }
+}
+
+/// Strumień bez logowania (rejestracja konta): elementy jako drzewa XML.
+pub(crate) type RawStream = tokio_xmpp::xmlstream::XmlStream<
+    Box<dyn tokio_xmpp::connect::AsyncReadAndWrite + Send + 'static>,
+    tokio_xmpp::minidom::Element,
+>;
+
+async fn open_with<C: ServerConnector>(
+    c: C,
+    jid: &Jid,
+    timeouts: Timeouts,
+) -> Result<
+    (
+        tokio_xmpp::parsers::stream_features::StreamFeatures,
+        RawStream,
+    ),
+    XError,
+> {
+    let (stream, _) = c.connect(jid, ns::JABBER_CLIENT, timeouts).await?;
+    let (features, stream) = stream.recv_features().await?;
+    Ok((features, stream.box_stream()))
+}
+
+/// Otwiera szyfrowany strumień do serwera konfiguracji `cfg` (po walidacji) bez logowania –
+/// do rejestracji nowego konta. Błąd – tekst dla użytkownika.
+pub(crate) async fn open_unauthenticated(
+    cfg: &Config,
+    timeouts: Timeouts,
+) -> Result<
+    (
+        tokio_xmpp::parsers::stream_features::StreamFeatures,
+        RawStream,
+    ),
+    String,
+> {
+    let jid: Jid = cfg
+        .jid
+        .parse::<BareJid>()
+        .map_err(|e| format!("Nieprawidłowy serwer: {e}"))?
+        .into();
+    let untrusted: Arc<Mutex<Option<CertInfo>>> = Arc::default();
+    let tap = Arc::new(TapShared::default());
+    let attempt = async {
+        match cfg.security {
+            Security::StartTls => {
+                open_with(tls_connector(cfg, false, &untrusted, &tap), &jid, timeouts).await
+            }
+            Security::DirectTls => {
+                open_with(tls_connector(cfg, true, &untrusted, &tap), &jid, timeouts).await
+            }
+            Security::PlainLocal => open_with(plain_connector(cfg, &tap), &jid, timeouts).await,
+        }
+    };
+    match tokio::time::timeout(ATTEMPT_TIMEOUT, attempt).await {
+        Ok(Ok(x)) => Ok(x),
+        Ok(Err(e)) => {
+            let cert = untrusted.lock().unwrap_or_else(|p| p.into_inner()).take();
+            Err(match cert {
+                Some(c) => format!(
+                    "Certyfikat serwera nie jest zaufany ({}). Odcisk SHA-256: {}",
+                    c.reason, c.sha256
+                ),
+                None => format!("Nie udało się połączyć z serwerem: {}", describe(&e)),
+            })
+        }
+        Err(_) => Err("Nie udało się połączyć z serwerem: brak odpowiedzi".into()),
+    }
 }
 
 type Reconnector = Box<dyn FnMut(Option<String>, oneshot::Sender<Connection>) + Send + 'static>;

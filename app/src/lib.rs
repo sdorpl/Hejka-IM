@@ -13,6 +13,7 @@ pub mod net;
 mod platform;
 mod plugins;
 mod protocols;
+mod register;
 mod room_list;
 mod rooms;
 mod services;
@@ -98,6 +99,7 @@ pub fn run() {
             app.manage(state);
             app.manage(net::Net::default());
             app.manage(services::Services::default());
+            app.manage(register::Registrations::default());
             app.manage(links::Links::default());
             app.manage(platform::Views::default());
             platform::ask_notifications(app.handle());
@@ -174,6 +176,10 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
+            register::account_register_open,
+            register::account_register_refresh,
+            register::account_register_submit,
+            register::account_register_close,
             commands::settings_get,
             commands::settings_update,
             commands::accounts_list,

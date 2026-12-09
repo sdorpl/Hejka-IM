@@ -18,6 +18,7 @@ use tokio::sync::mpsc;
 use tokio::task::AbortHandle;
 use tokio_xmpp::jid::{BareJid, FullJid, Jid};
 use tokio_xmpp::minidom::Element;
+use tokio_xmpp::minidom::rxml::xml_ncname;
 use tokio_xmpp::parsers::bind::{BindFeature, BindQuery, BindResponse};
 use tokio_xmpp::parsers::blocking::{Block, BlocklistResult, Unblock};
 use tokio_xmpp::parsers::carbons::{Received, Sent};
@@ -38,7 +39,10 @@ mod bookmarks;
 mod files;
 mod mam;
 mod muc;
+mod register;
 mod services;
+
+pub use register::CAPTCHA_ANSWER;
 
 pub use files::UPLOAD_MAX;
 
@@ -58,6 +62,8 @@ struct Shared {
     rooms: HashMap<BareJid, muc::Room>,
     /// Rejestracje w usługach (transportach) według nazwy użytkownika.
     registrations: HashMap<String, Vec<String>>,
+    /// Rejestracja konta i bramki GG wymaga przepisania obrazka (XEP-0158).
+    captcha: bool,
     /// Komenda Ad-Hoc „wiadomość dnia”: treść i licznik sesji.
     motd: String,
     next_command: u64,
@@ -252,6 +258,17 @@ impl TestServer {
         mam::add(&mut lock(&self.shared), owner, from, to, body, time)
     }
 
+    /// Rejestracja nowego konta i w bramce GG z obrazkiem do przepisania (odpowiedź
+    /// [`CAPTCHA_ANSWER`]).
+    pub fn require_captcha(&self, on: bool) {
+        lock(&self.shared).captcha = on;
+    }
+
+    /// Czy konto `local` istnieje (np. po rejestracji).
+    pub fn has_user(&self, local: &str) -> bool {
+        lock(&self.shared).users.contains_key(local)
+    }
+
     /// Serwer bez zakładek XEP-0402 (tylko XEP-0048 w prywatnym schowku).
     pub fn disable_bookmarks2(&self) {
         lock(&self.shared).bookmarks.no_pep = true;
@@ -375,11 +392,21 @@ async fn serve(tcp: TcpStream, shared: Arc<Mutex<Shared>>) -> io::Result<()> {
     let s = s.send_header(header(&domain, "s1")).await?;
     let mut features = StreamFeatures::default();
     features.sasl_mechanisms.insert("PLAIN".to_owned());
+    features
+        .others
+        .push(Element::builder("register", "http://jabber.org/features/iq-register").build());
     let mut s: Stream = s.send_features(&features).await?;
     let local = loop {
         let Some(el) = next_element(&mut s).await else {
             return Ok(());
         };
+        // Rejestracja nowego konta przed logowaniem (XEP-0077 §3.1).
+        if el.is("iq", ns::JABBER_CLIENT) {
+            if let Some(reply) = register_before_login(&shared, &el) {
+                s.send(&reply).await?;
+            }
+            continue;
+        }
         if !el.is("auth", ns::SASL) {
             continue;
         }
@@ -594,6 +621,49 @@ fn is_stanza(el: &Element) -> bool {
 }
 
 /// `\0nazwa\0hasło` (opcjonalny authzid przed pierwszym zerem).
+/// Zapytanie rejestracji przed logowaniem: formularz albo założenie konta.
+fn register_before_login(shared: &Mutex<Shared>, iq: &Element) -> Option<Element> {
+    let id = iq.attr("id")?.to_owned();
+    let query = iq.get_child("query", register::NS_REGISTER)?;
+    let reply = |kind: &str| {
+        Element::builder("iq", ns::JABBER_CLIENT)
+            .attr(xml_ncname!("type").into(), kind)
+            .attr(xml_ncname!("id").into(), id.clone())
+            .build()
+    };
+    let mut st = lock(shared);
+    match iq.attr("type") {
+        Some("get") => {
+            let mut r = reply("result");
+            r.append_child(register::form(
+                "Wybierz nazwę użytkownika i hasło.",
+                "Nazwa użytkownika",
+                st.captcha,
+            ));
+            Some(r)
+        }
+        Some("set") => {
+            match register::new_account(query, st.captcha, |u| st.users.contains_key(u)) {
+                Ok((user, password)) => {
+                    st.users.insert(user, password);
+                    Some(reply("result"))
+                }
+                Err((condition, text)) => {
+                    let mut r = reply("error");
+                    r.append_child(Element::from(StanzaError::new(
+                        ErrorType::Modify,
+                        condition,
+                        "en",
+                        text,
+                    )));
+                    Some(r)
+                }
+            }
+        }
+        _ => None,
+    }
+}
+
 fn check_plain(shared: &Mutex<Shared>, data: &[u8]) -> Option<String> {
     let text = std::str::from_utf8(data).ok()?;
     let mut parts = text.split('\0');

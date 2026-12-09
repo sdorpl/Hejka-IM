@@ -71,6 +71,8 @@ listen("service-event", (p) => {
       view.registered = p.registered;
       $("#registered").hidden = !p.registered;
       view.reader = HejkaForms.render($("#form"), p.form, "Usługa nie wymaga danych – wystarczy zarejestrować.");
+      // Obrazek do przepisania (CAPTCHA) – jednorazowy; po błędzie trzeba pobrać nowy.
+      view.captcha = p.form.fields.some((f) => f.media);
       show("form");
       break;
     case "registered":
@@ -89,6 +91,7 @@ listen("service-event", (p) => {
         $("#form").replaceChildren(h("p", { class: "wait" }, `Usługa nie przyjmuje rejestracji: ${p.reason}`));
       } else {
         notice(`Serwer odmówił: ${p.reason}`);
+        if (p.query === "register" && view.captcha) openForm(view.gateway);
       }
       break;
     default:

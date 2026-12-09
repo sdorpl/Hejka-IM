@@ -913,8 +913,14 @@ zablokowanych (0191 zamiast list prywatności), TLS bezpośrednio (0368), weryfi
   (wzór: osobna informacja „słucha …”) – na liście w miejscu opisu, gdy opisu brak, w podpowiedzi tytuł, źródło
   i czas trwania. Tylko odbiór: publikowanie własnego utworu (wzór: odtwarzacze Windows, „Auto-Tune”) ✖.
   Opis – `docs/ANALIZA.md`.
-- ☐ **CAPTCHA przy rejestracji (XEP-0158 + XEP-0231 `urn:xmpp:bob`):** obrazek w formularzu rejestracji konta
-  i transportu; nowe błędy rejestracji z AQQ 3.0 (CAPTCHA, za słabe hasło).
+- ✅ **Rejestracja nowego konta i CAPTCHA (XEP-0077, XEP-0158, XEP-0231 `urn:xmpp:bob`; 2026-12-09):** „Chcę
+  założyć nowe konto Jabber” (wzór: kreator kont) – w Ustawieniach → Konta → „Dodaj nowe konto” i w oknie „Nowe
+  konto” („Załóż nowe konto Jabber…”): serwer i szyfrowanie → formularz serwera tym samym połączeniem, bez
+  logowania → konto dodane (hasło w sekretach) i połączone. Obrazek do przepisania w formularzu konta i transportu
+  (tylko dane BoB, adresów WWW program nie pobiera), „Nowy obrazek”, po błędzie nowy obrazek sam. Błędy rejestracji
+  z AQQ 3.0: zajęty login, za słabe hasło, źle przepisana CAPTCHA, wyłączona rejestracja, zbyt wiele kont; strona
+  WWW rejestracji, gdy serwer ją podaje. Niezaufany certyfikat – tylko komunikat z odciskiem (okna certyfikatu przy
+  rejestracji brak). Opis – `docs/ANALIZA.md`.
 - ☐ Bezpośrednie przesyłanie plików (SI XEP-0096, XEP-0065, IBB XEP-0047) – w etapie 6.
 - ✖ Listy prywatności (XEP-0016) – wycofywane z serwerów, zastąpione listą zablokowanych (etap 2).
 - ✖ Kompresja strumienia (XEP-0138) – niebezpieczna razem z TLS (ataki CRIME/BREACH), serwery ją wyłączają.
