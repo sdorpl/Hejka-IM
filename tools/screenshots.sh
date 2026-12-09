@@ -28,6 +28,7 @@ dodatki|Dodatki: instalacja paczek .hjk, emotki, ustawienia dodatków
 uslugi|Usługi XMPP: przeglądarka usług, transporty, komendy Ad-Hoc, wyszukiwanie kontaktów
 drugi-klient|Drugi klient: wersja, podpowiedź, dymek, szukanie w rozmowie, centrum akcji
 wiadomosci|Współczesne wiadomości: przeczytane, poprawka, odpowiedź, reakcje, wycofanie
+profil|Pseudonim i słuchany utwór kontaktu (PEP), prośba o autoryzację z pseudonimem
 ustawienia|Ustawienia: powiadomienia, proxy, bezpieczeństwo; zapamiętane opisy
 konta|Wiele kont, zasoby własnego konta, import i eksport kontaktów
 pliki|Pliki i awatary
@@ -631,6 +632,26 @@ $X key Return
 sleep 1
 grep -q '"retracted":true' "$HEJKA_DATA_DIR/archive/1/ola@hejka.test.jsonl" || fail "wycofanie nie trafiło do archiwum"
 shot 49-wycofana
+wait "$peer_pid" 2>/dev/null || true
+}
+
+# Pseudonim (XEP-0172) i utwór (XEP-0118) kontaktu; prośba o autoryzację z pseudonimem
+sc_profil() {
+echo "Pseudonim i słuchany utwór"
+P="<iq type='set' id='pub1'><pubsub xmlns='http://jabber.org/protocol/pubsub'><publish node='http://jabber.org/protocol"
+python3 -I "$root/tools/xmpp-peer.py" "$port" ola ola hejka.test --stay 25 \
+    --stanza 2 "$P/nick'><item id='current'><nick xmlns='http://jabber.org/protocol/nick'>Olka</nick></item></publish></pubsub></iq>" \
+    --stanza 3 "$P/tune'><item id='current'><tune xmlns='http://jabber.org/protocol/tune'><artist>Yes</artist><title>Roundabout</title><source>Fragile</source><length>510</length></tune></item></publish></pubsub></iq>" \
+    --stanza 4 "<presence to='jan@hejka.test' type='subscribe'><nick xmlns='http://jabber.org/protocol/nick'>Olka</nick></presence>" \
+    >"$out/peer-profil.log" 2>&1 &
+peer_pid=$!
+wait_window "Hejka IM"
+sleep 7
+shot 50-profil-lista
+$X move $((WX + 80)) $((WY + 252))    # najechanie na kontakt (pod ramką prośby o autoryzację)
+sleep 2
+shot 51-profil-podpowiedz
+$X move $((WX + 300)) $((WY + 20))
 wait "$peer_pid" 2>/dev/null || true
 }
 

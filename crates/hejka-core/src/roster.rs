@@ -36,12 +36,42 @@ pub fn availability_rank(a: Availability) -> u8 {
     }
 }
 
+/// Utwór, którego słucha kontakt (XEP-0118) – do listy („słucha …”) i dymka.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct NowPlaying {
+    /// „Wykonawca – tytuł” (albo jedno z nich).
+    pub title: String,
+    /// Album albo inne źródło; puste – brak.
+    pub source: String,
+    /// Czas trwania w sekundach.
+    pub length: Option<u16>,
+}
+
+impl NowPlaying {
+    pub fn new(artist: &str, title: &str, source: &str, length: Option<u16>) -> Self {
+        let title = match (artist.is_empty(), title.is_empty()) {
+            (false, false) => format!("{artist} – {title}"),
+            (false, true) => artist.to_owned(),
+            _ => title.to_owned(),
+        };
+        Self {
+            title,
+            source: source.to_owned(),
+            length,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 struct Entry {
     account: AccountId,
     contact: Contact,
     /// Zasób → (stan, opis).
     resources: BTreeMap<String, (Availability, String)>,
+    /// Pseudonim opublikowany przez kontakt (XEP-0172) – nazwa, gdy lista jej nie podaje.
+    nick: Option<String>,
+    /// Słuchany utwór; znika, gdy kontakt się rozłącza.
+    tune: Option<NowPlaying>,
 }
 
 impl Entry {
@@ -55,7 +85,11 @@ impl Entry {
     }
 
     fn display_name(&self) -> &str {
-        self.contact.name.as_deref().unwrap_or(&self.contact.jid)
+        self.contact
+            .name
+            .as_deref()
+            .or(self.nick.as_deref())
+            .unwrap_or(&self.contact.jid)
     }
 
     fn groups(&self) -> Vec<&str> {
@@ -88,6 +122,8 @@ pub struct ContactView {
     pub vip: bool,
     pub always_visible: bool,
     pub notify_online: bool,
+    /// Słuchany utwór (XEP-0118).
+    pub tune: Option<NowPlaying>,
 }
 
 /// Grupa w widoku listy: „Nazwa (dostępni/wszyscy)”.
@@ -229,15 +265,14 @@ impl RosterModel {
             if self.find(account, &c.jid).is_some() {
                 continue;
             }
-            let resources = old
-                .iter()
-                .find(|o| o.contact.jid == c.jid)
-                .map(|o| o.resources.clone())
-                .unwrap_or_default();
+            let prev = old.iter().find(|o| o.contact.jid == c.jid);
+            let resources = prev.map(|o| o.resources.clone()).unwrap_or_default();
             self.entries.push(Entry {
                 account,
                 contact: c,
                 resources,
+                nick: prev.and_then(|o| o.nick.clone()),
+                tune: prev.and_then(|o| o.tune.clone()),
             });
         }
     }
@@ -254,6 +289,8 @@ impl RosterModel {
                         account,
                         contact,
                         resources,
+                        nick: None,
+                        tune: None,
                     });
                 }
             }
@@ -280,11 +317,13 @@ impl RosterModel {
         let Some(i) = self.find(account, jid) else {
             return false;
         };
-        let res = &mut self.entries[i].resources;
+        let entry = &mut self.entries[i];
+        let res = &mut entry.resources;
         if availability == Availability::Unavailable {
             // Ostatni zasób zostawia opis wyjścia („niedostępny” z opisem).
             if res.len() <= 1 {
                 res.clear();
+                entry.tune = None;
                 if !status.is_empty() {
                     res.insert(resource.to_owned(), (availability, status.to_owned()));
                 }
@@ -305,7 +344,37 @@ impl RosterModel {
     pub fn account_offline(&mut self, account: AccountId) {
         for e in self.entries.iter_mut().filter(|e| e.account == account) {
             e.resources.clear();
+            e.tune = None;
         }
+    }
+
+    /// Pseudonim kontaktu z listy (XEP-0172); `true` – zmienił się. Kontakty spoza listy –
+    /// pomijane.
+    pub fn set_nick(&mut self, account: AccountId, jid: &str, nick: Option<String>) -> bool {
+        let Some(i) = self.find(account, jid) else {
+            return false;
+        };
+        std::mem::replace(&mut self.entries[i].nick, nick) != self.entries[i].nick
+    }
+
+    /// Pseudonim kontaktu (bez nazwy z listy).
+    pub fn nick(&self, account: AccountId, jid: &str) -> Option<&str> {
+        self.find(account, jid)
+            .and_then(|i| self.entries[i].nick.as_deref())
+    }
+
+    /// Słuchany utwór kontaktu z listy (XEP-0118); `true` – zmienił się.
+    pub fn set_tune(&mut self, account: AccountId, jid: &str, tune: Option<NowPlaying>) -> bool {
+        let Some(i) = self.find(account, jid) else {
+            return false;
+        };
+        std::mem::replace(&mut self.entries[i].tune, tune) != self.entries[i].tune
+    }
+
+    /// Słuchany utwór kontaktu.
+    pub fn tune(&self, account: AccountId, jid: &str) -> Option<&NowPlaying> {
+        self.find(account, jid)
+            .and_then(|i| self.entries[i].tune.as_ref())
     }
 
     /// Konto usunięte: znikają jego kontakty.
@@ -370,6 +439,7 @@ impl RosterModel {
                         vip,
                         always_visible: always,
                         notify_online,
+                        tune: e.tune.clone(),
                     });
                 }
             }
@@ -610,5 +680,34 @@ mod tests {
         r.replace(B, vec![c("k@y", None, &[])]);
         r.remove_account(B);
         assert!(r.view(&opts(&[])).is_empty());
+    }
+
+    #[test]
+    fn nick_names_unnamed_contacts_and_tune_ends_with_presence() {
+        let mut r = RosterModel::default();
+        r.replace(A, vec![c("ola@x", None, &[]), c("ewa@x", Some("Ewa"), &[])]);
+        assert!(r.set_nick(A, "ola@x", Some("Olka".into())));
+        assert!(!r.set_nick(A, "ola@x", Some("Olka".into())));
+        assert!(r.set_nick(A, "ewa@x", Some("Ewunia".into())));
+        // Spoza listy – pomijany.
+        assert!(!r.set_nick(A, "obcy@x", Some("X".into())));
+        assert_eq!(r.display_name(A, "ola@x"), "Olka");
+        // Nazwa z listy ma pierwszeństwo przed pseudonimem.
+        assert_eq!(r.display_name(A, "ewa@x"), "Ewa");
+        // Pseudonim przetrwa nową listę z serwera.
+        r.replace(A, vec![c("ola@x", None, &[])]);
+        assert_eq!(r.nick(A, "ola@x"), Some("Olka"));
+
+        r.set_presence(A, "ola@x", "Dom", Availability::Available, "");
+        let tune = NowPlaying::new("Yes", "Roundabout", "", Some(510));
+        assert_eq!(tune.title, "Yes – Roundabout");
+        assert_eq!(NowPlaying::new("", "Cisza", "", None).title, "Cisza");
+        assert!(r.set_tune(A, "ola@x", Some(tune.clone())));
+        assert_eq!(r.view(&opts(&[]))[0].contacts[0].tune, Some(tune));
+        r.set_presence(A, "ola@x", "Dom", Availability::Unavailable, "");
+        assert_eq!(r.tune(A, "ola@x"), None);
+        r.set_tune(A, "ola@x", Some(NowPlaying::new("A", "B", "", None)));
+        r.account_offline(A);
+        assert_eq!(r.tune(A, "ola@x"), None);
     }
 }

@@ -30,6 +30,7 @@ use tokio::sync::mpsc;
 
 pub use hejka_core::roster_cache::RosterCache;
 pub use session::extras::{MAX_REACTIONS, clean_reaction, clean_reactions};
+pub use session::profile::{MAX_NICK, MAX_TUNE_FIELD};
 pub use transport::{CertInfo, Proxy, ProxyKind, is_fingerprint};
 
 /// Domyślny port XMPP klient–serwer.
@@ -333,6 +334,18 @@ pub struct Extras {
     pub retraction: bool,
 }
 
+/// Słuchany utwór kontaktu (XEP-0118); pola oczyszczone i przycięte, wykonawca albo tytuł
+/// niepusty.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
+pub struct Tune {
+    pub artist: String,
+    pub title: String,
+    /// Album albo inne źródło.
+    pub source: String,
+    /// Czas trwania w sekundach.
+    pub length: Option<u16>,
+}
+
 /// Dodatkowe dane wiadomości z treścią.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct MessageExtra {
@@ -564,8 +577,13 @@ pub enum Event {
         resource: String,
         state: ChatState,
     },
-    /// Kontakt prosi o autoryzację (zgodę na widzenie naszego stanu).
-    AuthorizationRequest { from: String },
+    /// Kontakt prosi o autoryzację (zgodę na widzenie naszego stanu); `nick` – pseudonim
+    /// podany w prośbie (XEP-0172), podpowiedź nazwy przy dodawaniu.
+    AuthorizationRequest { from: String, nick: Option<String> },
+    /// Pseudonim kontaktu opublikowany w PEP (XEP-0172); `None` – wycofany.
+    Nick { jid: String, nick: Option<String> },
+    /// Utwór, którego słucha kontakt (XEP-0118, PEP); `None` – przestał słuchać.
+    Tune { jid: String, tune: Option<Tune> },
     /// Kontakt cofnął albo odrzucił naszą autoryzację.
     AuthorizationRevoked { from: String },
     /// Strofa wysłana albo odebrana – tylko przy otwartej konsoli, hasła zamaskowane.

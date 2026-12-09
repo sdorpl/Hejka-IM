@@ -363,7 +363,8 @@ async fn contacts_authorization_and_chat_states() {
     assert_eq!(
         ev,
         Event::AuthorizationRequest {
-            from: "jan@hejka.test".into()
+            from: "jan@hejka.test".into(),
+            nick: None,
         }
     );
 
@@ -1549,4 +1550,89 @@ async fn roster_versioning_sends_only_changes() {
     let (_ola, mut rx) = spawn(cfg).unwrap();
     wait_for(&mut rx, "lista Oli", |e| matches!(e, Event::Roster(_))).await;
     assert_eq!(server.roster_full_sends(), 2);
+}
+
+#[tokio::test]
+async fn nick_and_tune_from_presence_and_pep() {
+    let server = server().await;
+    let (_jan, mut rx) = login(&server, "jan", "tajne").await;
+    wait_for(&mut rx, "Roster", |e| matches!(e, Event::Roster(_))).await;
+    let inject = |xml: String| {
+        server.inject("jan", xml.parse::<Element>().unwrap());
+    };
+
+    // Prośba o autoryzację z pseudonimem (XEP-0172 §4.2) – oczyszczonym.
+    inject(
+        "<presence xmlns='jabber:client' from='ola@hejka.test' type='subscribe'>\
+         <nick xmlns='http://jabber.org/protocol/nick'>Ola\u{85}K</nick></presence>"
+            .into(),
+    );
+    let ev = wait_for(&mut rx, "AuthorizationRequest", |e| {
+        matches!(e, Event::AuthorizationRequest { .. })
+    })
+    .await;
+    assert_eq!(
+        ev,
+        Event::AuthorizationRequest {
+            from: "ola@hejka.test".into(),
+            nick: Some("Ola K".into()),
+        }
+    );
+
+    let pep = |from: &str, node: &str, item: &str| {
+        format!(
+            "<message xmlns='jabber:client' from='{from}'>\
+             <event xmlns='http://jabber.org/protocol/pubsub#event'>\
+             <items node='http://jabber.org/protocol/{node}'>{item}</items></event></message>"
+        )
+    };
+    // Powiadomienie z pełnego adresu (nie PEP) – pominięte; kolejne przechodzi.
+    inject(pep(
+        "ewa@hejka.test/Dom",
+        "nick",
+        "<item><nick xmlns='http://jabber.org/protocol/nick'>Podróbka</nick></item>",
+    ));
+    inject(pep(
+        "ewa@hejka.test",
+        "nick",
+        "<item><nick xmlns='http://jabber.org/protocol/nick'>Ewunia</nick></item>",
+    ));
+    let ev = wait_for(&mut rx, "Nick", |e| matches!(e, Event::Nick { .. })).await;
+    assert_eq!(
+        ev,
+        Event::Nick {
+            jid: "ewa@hejka.test".into(),
+            nick: Some("Ewunia".into()),
+        }
+    );
+
+    inject(pep(
+        "ewa@hejka.test",
+        "tune",
+        "<item><tune xmlns='http://jabber.org/protocol/tune'>\
+         <artist>Yes</artist><title>Roundabout</title><length>510</length></tune></item>",
+    ));
+    let ev = wait_for(&mut rx, "Tune", |e| matches!(e, Event::Tune { .. })).await;
+    let Event::Tune { jid, tune: Some(t) } = ev else {
+        panic!("{ev:?}")
+    };
+    assert_eq!(jid, "ewa@hejka.test");
+    assert_eq!(
+        (t.artist.as_str(), t.title.as_str(), t.length),
+        ("Yes", "Roundabout", Some(510))
+    );
+    // Pusty utwór – koniec słuchania.
+    inject(pep(
+        "ewa@hejka.test",
+        "tune",
+        "<item><tune xmlns='http://jabber.org/protocol/tune'/></item>",
+    ));
+    let ev = wait_for(&mut rx, "Tune", |e| matches!(e, Event::Tune { .. })).await;
+    assert_eq!(
+        ev,
+        Event::Tune {
+            jid: "ewa@hejka.test".into(),
+            tune: None,
+        }
+    );
 }

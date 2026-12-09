@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use hejka_core::account::AccountId;
 use hejka_core::contact::{Availability, ChatState, Contact, Subscription};
 use hejka_core::room::{Form, Occupant};
-use hejka_core::roster::RosterModel;
+use hejka_core::roster::{NowPlaying, RosterModel};
 use hejka_xmpp::Event;
 use serde::Serialize;
 
@@ -187,6 +187,7 @@ pub enum Ui {
     AuthRequest {
         account: u32,
         jid: String,
+        nick: Option<String>,
     },
     Notice(String),
     /// Wizytówka (`jid` `None` – własna konta).
@@ -261,7 +262,8 @@ pub struct Model {
     /// Inne połączenia (zasoby) własnych kont: zasób → stan i opis.
     pub own_resources: BTreeMap<AccountId, BTreeMap<String, (Availability, String)>>,
     pub chats: Vec<Conversation>,
-    pub auth_requests: VecDeque<(AccountId, String)>,
+    /// Prośby o autoryzację: konto, adres, pseudonim podany w prośbie (XEP-0172).
+    pub auth_requests: VecDeque<(AccountId, String, Option<String>)>,
     /// Lista zablokowanych każdego konta (XEP-0191).
     pub blocked: BTreeMap<AccountId, BTreeSet<String>>,
     /// Czas ostatniej prośby o uwagę (przyjętej albo wysłanej) z rozmówcą – limit częstotliwości.
@@ -613,7 +615,7 @@ impl Model {
         self.roster.remove_account(account);
         self.conn.remove(&account);
         self.chats.retain(|c| c.account != account.0);
-        self.auth_requests.retain(|(a, _)| *a != account);
+        self.auth_requests.retain(|(a, ..)| *a != account);
         self.blocked.remove(&account);
     }
 
@@ -1004,17 +1006,33 @@ impl Model {
                     });
                 }
             }
-            Event::AuthorizationRequest { from } => {
-                let key = (account, from.clone());
-                if !self.auth_requests.contains(&key) {
+            Event::AuthorizationRequest { from, nick } => {
+                if !self
+                    .auth_requests
+                    .iter()
+                    .any(|(a, j, _)| *a == account && *j == from)
+                {
                     if self.auth_requests.len() >= MAX_AUTH_REQUESTS {
                         self.auth_requests.pop_front();
                     }
-                    self.auth_requests.push_back(key);
+                    self.auth_requests
+                        .push_back((account, from.clone(), nick.clone()));
                     ui.push(Ui::AuthRequest {
                         account: account.0,
                         jid: from,
+                        nick,
                     });
+                }
+            }
+            Event::Nick { jid, nick } => {
+                if self.roster.set_nick(account, &jid, nick) {
+                    ui.push(Ui::RosterChanged);
+                }
+            }
+            Event::Tune { jid, tune } => {
+                let tune = tune.map(|t| NowPlaying::new(&t.artist, &t.title, &t.source, t.length));
+                if self.roster.set_tune(account, &jid, tune) {
+                    ui.push(Ui::RosterChanged);
                 }
             }
             Event::AuthorizationRevoked { from } => {
@@ -1278,12 +1296,14 @@ impl Model {
         ui
     }
 
-    /// Usuwa odpowiedzianą prośbę o autoryzację.
-    pub fn take_auth_request(&mut self, account: AccountId, jid: &str) -> bool {
-        let before = self.auth_requests.len();
-        self.auth_requests
-            .retain(|(a, j)| !(*a == account && j == jid));
-        before != self.auth_requests.len()
+    /// Usuwa odpowiedzianą prośbę o autoryzację; zwraca pseudonim z prośby (`None` – bez
+    /// pseudonimu albo prośby nie było).
+    pub fn take_auth_request(&mut self, account: AccountId, jid: &str) -> Option<String> {
+        let i = self
+            .auth_requests
+            .iter()
+            .position(|(a, j, _)| *a == account && j == jid)?;
+        self.auth_requests.remove(i).and_then(|(.., nick)| nick)
     }
 }
 
@@ -1826,16 +1846,21 @@ mod tests {
     #[test]
     fn authorization_requests_are_deduplicated_and_limited() {
         let mut m = Model::default();
-        let req = |j: &str| Event::AuthorizationRequest { from: j.into() };
+        let req = |j: &str| Event::AuthorizationRequest {
+            from: j.into(),
+            nick: Some("Ola".into()),
+        };
         assert_eq!(m.apply(A, req("ola@x"), 0).len(), 1);
         assert!(m.apply(A, req("ola@x"), 0).is_empty());
         for i in 0..100 {
             m.apply(A, req(&format!("u{i}@x")), 0);
         }
         assert_eq!(m.auth_requests.len(), MAX_AUTH_REQUESTS);
-        let (a, j) = m.auth_requests.back().cloned().unwrap();
-        assert!(m.take_auth_request(a, &j));
-        assert!(!m.take_auth_request(a, &j));
+        let (a, j, nick) = m.auth_requests.back().cloned().unwrap();
+        assert_eq!(nick.as_deref(), Some("Ola"));
+        assert_eq!(m.take_auth_request(a, &j).as_deref(), Some("Ola"));
+        assert_eq!(m.take_auth_request(a, &j), None);
+        assert!(!m.auth_requests.iter().any(|(_, x, _)| *x == j));
     }
 
     #[test]

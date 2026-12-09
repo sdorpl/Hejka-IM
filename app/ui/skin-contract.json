@@ -182,6 +182,7 @@
       ".contact-text": "nazwa i opis kontaktu",
       ".contact-name": "nazwa kontaktu",
       ".contact-status": "opis kontaktu",
+      ".contact-tune": "słuchany utwór w miejscu opisu (span.contact-status.contact-tune, XEP-0118)",
       "#seek": "pole „Znajdź kontakt”",
       "#rooms-view": "widok „Czaty”",
       ".rv-list": "lista pokoi",
@@ -189,6 +190,7 @@
       ".account-state": "stan jednego konta w pasku",
       ".me-body": "treść karty konta ze szablonu account (w programie display: contents)",
       ".tip-status": "opis w podpowiedzi",
+      ".tip-tune": "słuchany utwór w podpowiedzi (tytuł, źródło, czas trwania)",
       ".tip-res": "połączenie (zasób) w podpowiedzi",
       ".rv-name": "nazwa pokoju w „Czatach”",
       ".rv-mark": "znaczek pokoju (hasło, obecność, stały)",
@@ -399,7 +401,7 @@
       "slots": {
         "state-icon": "ikona stanu (span.status-dot)",
         "jid": "JID pod nazwą (span.contact-jid) – brak, gdy równy nazwie; widoczność według opcji „Wyświetlaj identyfikator JID”",
-        "status": "opis z emotkami (span.contact-status) – brak, gdy pusty albo wyłączony",
+        "status": "opis z emotkami (span.contact-status) albo, bez opisu, słuchany utwór (span.contact-status.contact-tune) – brak, gdy pusty albo wyłączony",
         "marks": "znaczki: czeka na autoryzację, „daj znać”",
         "avatar": "awatar kontaktu (span.avatar.contact-avatar; klasa empty – bez awatara)"
       },
@@ -426,7 +428,7 @@
       "slots": {
         "state-icon": "ikona stanu (span.status-dot)",
         "jid": "JID pod nazwą (span.contact-jid) – brak, gdy równy nazwie; widoczność według opcji „Wyświetlaj identyfikator JID”",
-        "status": "opis z emotkami (span.contact-status) – brak, gdy pusty albo wyłączony",
+        "status": "opis z emotkami (span.contact-status) albo, bez opisu, słuchany utwór (span.contact-status.contact-tune) – brak, gdy pusty albo wyłączony",
         "marks": "znaczki: czeka na autoryzację, „daj znać”",
         "avatar": "awatar kontaktu (span.avatar.contact-avatar; klasa empty – bez awatara)"
       },
@@ -468,7 +470,7 @@
         "subscription": "autoryzacja: Brak, Do, Od, Obustronna"
       },
       "slots": {
-        "status": "opis (div.tip-status) – brak, gdy pusty",
+        "status": "opis (div.tip-status) i słuchany utwór (div.tip-tune) – brak, gdy puste",
         "resources": "napis „Zasoby:” i wiersze div.tip-res – brak, gdy kontakt nie ma połączeń"
       },
       "required": [

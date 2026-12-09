@@ -322,12 +322,13 @@ usunięcie oznacza nową wersję, a stara nazwa działa jeszcze co najmniej prze
   (licznik (dostępni/wszyscy)), `.group-vis` (kropka „Pokaż/Ukryj kontakty rozłączone” (akcja toggle-offline)),
   `.online-only` (grupa z samymi dostępnymi kontaktami (na .group-head)), `.group-empty` (napis „Brak kontaktów”),
   `.contact` (kontakt), `.contact-text` (nazwa i opis kontaktu), `.contact-name` (nazwa kontaktu), `.contact-status`
-  (opis kontaktu), `#seek` (pole „Znajdź kontakt”), `#rooms-view` (widok „Czaty”), `.rv-list` (lista pokoi),
-  `#statusbar` (pasek stanu kont), `.account-state` (stan jednego konta w pasku), `.me-body` (treść karty konta ze
-  szablonu account (w programie display: contents)), `.tip-status` (opis w podpowiedzi), `.tip-res` (połączenie
-  (zasób) w podpowiedzi), `.rv-name` (nazwa pokoju w „Czatach”), `.rv-mark` (znaczek pokoju (hasło, obecność, stały)),
-  `.rv-count` (liczba osób w pokoju), `.contact-jid` (JID pod nazwą kontaktu), `.contact-avatar` (awatar kontaktu na
-  liście (też .avatar; klasa empty – bez awatara)).
+  (opis kontaktu), `.contact-tune` (słuchany utwór w miejscu opisu (span.contact-status.contact-tune, XEP-0118)),
+  `#seek` (pole „Znajdź kontakt”), `#rooms-view` (widok „Czaty”), `.rv-list` (lista pokoi), `#statusbar` (pasek stanu
+  kont), `.account-state` (stan jednego konta w pasku), `.me-body` (treść karty konta ze szablonu account (w programie
+  display: contents)), `.tip-status` (opis w podpowiedzi), `.tip-tune` (słuchany utwór w podpowiedzi (tytuł, źródło,
+  czas trwania)), `.tip-res` (połączenie (zasób) w podpowiedzi), `.rv-name` (nazwa pokoju w „Czatach”), `.rv-mark`
+  (znaczek pokoju (hasło, obecność, stały)), `.rv-count` (liczba osób w pokoju), `.contact-jid` (JID pod nazwą
+  kontaktu), `.contact-avatar` (awatar kontaktu na liście (też .avatar; klasa empty – bez awatara)).
 - Okno `chat`: `#room-head` (temat pokoju), `#middle` (wiadomości i uczestnicy), `#messages` (wiadomości), `.msg`
   (wiadomość), `.msg-head` (nagłówek wiadomości), `.msg-who` (nadawca), `.msg-time` (czas), `.msg-body` (treść),
   `#occupants` (uczestnicy pokoju), `#occupants-head` (nagłówek uczestników), `#occupant-list` (lista uczestników),
@@ -413,19 +414,21 @@ przychodząca), `--hk-xml-out` (konsola – strofa wychodząca).
   (stan: available, chatty, away, extended_away, busy, unavailable), `{{state-name}}` (nazwa stanu po polsku),
   `{{status-text}}` (opis jako zwykły tekst). Miejsca: `state-icon` (ikona stanu (span.status-dot)), `jid` (JID pod
   nazwą (span.contact-jid) – brak, gdy równy nazwie; widoczność według opcji „Wyświetlaj identyfikator JID”), `status`
-  (opis z emotkami (span.contact-status) – brak, gdy pusty albo wyłączony), `marks` (znaczki: czeka na autoryzację,
-  „daj znać”), `avatar` (awatar kontaktu (span.avatar.contact-avatar; klasa empty – bez awatara)). Akcje: `open`
-  (kliknięcie otwiera rozmowę), `menu` (kliknięcie otwiera menu kontaktu), `vcard` (kliknięcie otwiera wizytówkę),
-  `avatar` (kliknięcie w awatar – wizytówka (jak vcard)). Wymagane: `name`.
+  (opis z emotkami (span.contact-status) albo, bez opisu, słuchany utwór (span.contact-status.contact-tune) – brak,
+  gdy pusty albo wyłączony), `marks` (znaczki: czeka na autoryzację, „daj znać”), `avatar` (awatar kontaktu
+  (span.avatar.contact-avatar; klasa empty – bez awatara)). Akcje: `open` (kliknięcie otwiera rozmowę), `menu`
+  (kliknięcie otwiera menu kontaktu), `vcard` (kliknięcie otwiera wizytówkę), `avatar` (kliknięcie w awatar –
+  wizytówka (jak vcard)). Wymagane: `name`.
 - `contact-selected` – fragment `list`: kontakt zaznaczony (wzór: Contacts/Selected.htm); brak – szablon contact.
   Znaczniki: `{{name}}` (nazwa kontaktu), `{{jid}}` (identyfikator), `{{state}}` (stan: available, chatty, away,
   extended_away, busy, unavailable), `{{state-name}}` (nazwa stanu po polsku), `{{status-text}}` (opis jako zwykły
   tekst). Miejsca: `state-icon` (ikona stanu (span.status-dot)), `jid` (JID pod nazwą (span.contact-jid) – brak, gdy
   równy nazwie; widoczność według opcji „Wyświetlaj identyfikator JID”), `status` (opis z emotkami
-  (span.contact-status) – brak, gdy pusty albo wyłączony), `marks` (znaczki: czeka na autoryzację, „daj znać”),
-  `avatar` (awatar kontaktu (span.avatar.contact-avatar; klasa empty – bez awatara)). Akcje: `open` (kliknięcie
-  otwiera rozmowę), `menu` (kliknięcie otwiera menu kontaktu), `vcard` (kliknięcie otwiera wizytówkę), `avatar`
-  (kliknięcie w awatar – wizytówka (jak vcard)). Wymagane: `name`.
+  (span.contact-status) albo, bez opisu, słuchany utwór (span.contact-status.contact-tune) – brak, gdy pusty albo
+  wyłączony), `marks` (znaczki: czeka na autoryzację, „daj znać”), `avatar` (awatar kontaktu
+  (span.avatar.contact-avatar; klasa empty – bez awatara)). Akcje: `open` (kliknięcie otwiera rozmowę), `menu`
+  (kliknięcie otwiera menu kontaktu), `vcard` (kliknięcie otwiera wizytówkę), `avatar` (kliknięcie w awatar –
+  wizytówka (jak vcard)). Wymagane: `name`.
 - `account` – fragment `list`: karta konta „Ja” nad listą (wzór: nagłówek Contacts/Body.htm); program dokłada klasę
   me-body; elementy karty to miejsca programu. Miejsca: `state-button` (przycisk stanu z ikoną (#me-state, otwiera
   menu stanu)), `name` (nazwa konta (#me-name)), `state-name` (nazwa stanu (#me-state-name)), `status` (opis –
@@ -434,9 +437,9 @@ przychodząca), `--hk-xml-out` (konsola – strofa wychodząca).
 - `tooltip` – fragment `list`: podpowiedź kontaktu (wzór: frmTooltip); program dokłada id tip i klasę tooltip.
   Znaczniki: `{{name}}` (nazwa kontaktu), `{{jid}}` (identyfikator), `{{state}}` (stan: available, chatty, away,
   extended_away, busy, unavailable), `{{state-name}}` (nazwa stanu po polsku), `{{status-text}}` (opis jako zwykły
-  tekst), `{{subscription}}` (autoryzacja: Brak, Do, Od, Obustronna). Miejsca: `status` (opis (div.tip-status) – brak,
-  gdy pusty), `resources` (napis „Zasoby:” i wiersze div.tip-res – brak, gdy kontakt nie ma połączeń). Wymagane:
-  `name`.
+  tekst), `{{subscription}}` (autoryzacja: Brak, Do, Od, Obustronna). Miejsca: `status` (opis (div.tip-status) i
+  słuchany utwór (div.tip-tune) – brak, gdy puste), `resources` (napis „Zasoby:” i wiersze div.tip-res – brak, gdy
+  kontakt nie ma połączeń). Wymagane: `name`.
 - `room` – fragment `list`: pokój w widoku „Czaty”; program dokłada klasę picked i atrybut data-jid; kliknięcie
   zaznacza, dwuklik dołącza. Znaczniki: `{{name}}` (nazwa pokoju), `{{jid}}` (adres pokoju), `{{occupants}}` (liczba
   osób albo „?”). Miejsca: `marks` (znaczki: hasło, „jesteś w pokoju”, stały / tymczasowy (span.rv-mark)). Akcje:

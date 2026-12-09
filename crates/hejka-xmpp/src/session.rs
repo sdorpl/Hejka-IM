@@ -33,6 +33,7 @@ pub(crate) mod extras;
 mod files;
 mod mam;
 mod muc;
+pub(crate) mod profile;
 mod services;
 
 use crate::connect::{Link, Status};
@@ -1054,6 +1055,7 @@ impl Session {
             PresenceType::Subscribe => {
                 return self.emit(Event::AuthorizationRequest {
                     from: bare.to_string(),
+                    nick: profile::presence_nick(&p.payloads),
                 });
             }
             PresenceType::Unsubscribed => {
@@ -1113,7 +1115,11 @@ impl Session {
         if let Some((sent, inner)) = self.carbon_of(&m) {
             return self.carbon_in(sent, inner);
         }
-        if self.room_message_in(&m) || self.bookmarks_message_in(&m) || self.pep_message_in(&m) {
+        if self.room_message_in(&m)
+            || self.bookmarks_message_in(&m)
+            || self.pep_message_in(&m)
+            || self.profile_message_in(&m)
+        {
             return;
         }
         if !matches!(

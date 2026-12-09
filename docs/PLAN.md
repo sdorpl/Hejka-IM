@@ -908,8 +908,11 @@ zablokowanych (0191 zamiast list prywatności), TLS bezpośrednio (0368), weryfi
   różnice. Lista z wersją w `roster/<konto>.json` (zapis atomowy, prywatny; przy odczycie sprawdzane konto, wersja,
   adresy i limit), podawana sesji przy połączeniu; „bez zmian” od serwera – lista z pliku, zmiany – nowa wersja do
   pliku. Zmiana albo usunięcie konta kasuje plik.
-- ☐ **Pseudonim i odtwarzany utwór (XEP-0172, XEP-0118, PEP):** pseudonim z obecności i z PEP jako nazwa
-  podpowiadana przy dodawaniu kontaktu; utwór – do ustalenia według AQQ (opis czy osobne pole).
+- ✅ **Pseudonim i słuchany utwór (XEP-0172, XEP-0118, PEP; 2026-12-09):** pseudonim z prośby o autoryzację –
+  w ramce prośby i nazwą kontaktu dodanego w zamian; pseudonim z PEP – nazwa kontaktu bez nazwy na liście. Utwór
+  (wzór: osobna informacja „słucha …”) – na liście w miejscu opisu, gdy opisu brak, w podpowiedzi tytuł, źródło
+  i czas trwania. Tylko odbiór: publikowanie własnego utworu (wzór: odtwarzacze Windows, „Auto-Tune”) ✖.
+  Opis – `docs/ANALIZA.md`.
 - ☐ **CAPTCHA przy rejestracji (XEP-0158 + XEP-0231 `urn:xmpp:bob`):** obrazek w formularzu rejestracji konta
   i transportu; nowe błędy rejestracji z AQQ 3.0 (CAPTCHA, za słabe hasło).
 - ☐ Bezpośrednie przesyłanie plików (SI XEP-0096, XEP-0065, IBB XEP-0047) – w etapie 6.

@@ -314,7 +314,8 @@ function accountJid(id) {
 function renderAuthRequests() {
   const box = $("#auth-requests");
   box.replaceChildren(...view.overview.auth_requests.map((r) => h("div", { class: "auth-request" },
-    h("p", {}, h("b", {}, r.jid), " prosi o autoryzację",
+    // Pseudonim z prośby (XEP-0172) – zostanie nazwą kontaktu dodanego w zamian.
+    h("p", {}, r.nick ? [h("b", {}, r.nick), ` (${r.jid})`] : h("b", {}, r.jid), " prosi o autoryzację",
       view.accounts.length > 1 ? ` (konto ${accountJid(r.account)})` : ""),
     h("div", { class: "row" },
       h("button", { type: "button", class: "button", onclick: () => answerAuth(r, true) }, "Autoryzuj"),
@@ -435,6 +436,16 @@ function renderRoster() {
 
 const isSelected = (c) => view.selected && view.selected.account === c.account && view.selected.jid === c.jid;
 
+/** Utwór w dymku kontaktu: tytuł, źródło, czas trwania (wzór: „Tytuł”, „Czas trwania”). */
+function tuneTip(t) {
+  if (!t) return null;
+  const len = t.length ? `${Math.floor(t.length / 60)}:${String(t.length % 60).padStart(2, "0")}` : "";
+  return h("div", { class: "tip-tune" },
+    h("div", {}, `Słucha: ${t.title}`),
+    t.source ? h("div", { class: "dim" }, `Źródło: ${t.source}`) : null,
+    len ? h("div", { class: "dim" }, `Czas trwania: ${len}`) : null);
+}
+
 function contactNode(c, g, showDesc) {
   const sel = isSelected(c);
   const vcard = () => invoke("open_vcard", { account: c.account, jid: c.jid }).catch(err);
@@ -447,7 +458,10 @@ function contactNode(c, g, showDesc) {
         c.pending_out ? h("span", { class: "pending", title: "Czeka na autoryzację" }, " ?") : null,
         c.notify_online ? h("span", { class: "mark", title: "Daj mi znać, gdy będzie dostępny" }, " ⏰") : null,
       ],
-      status: showDesc && c.status ? h("span", { class: "contact-status" }, withEmoticons(c.status, "descriptions")) : null,
+      // Słuchany utwór (XEP-0118, wzór: „słucha …”) – w miejscu opisu, gdy opisu brak.
+      status: !showDesc ? null
+        : c.status ? h("span", { class: "contact-status" }, withEmoticons(c.status, "descriptions"))
+        : c.tune ? h("span", { class: "contact-status contact-tune" }, `słucha ${c.tune.title}`) : null,
       // JID pod nazwą (opcja „Wyświetlaj identyfikator JID” – zawsze albo przy zaznaczonym; arkusz), gdy różny od nazwy.
       jid: c.name !== c.jid ? h("span", { class: "contact-jid" }, c.jid) : null,
       // Awatar (XEP-0153/0084) – widoczność według opcji „Pokazuj awatary” (arkusz, data-hk-opt-avatars).
@@ -600,7 +614,7 @@ async function showTip(c, el) {
     values: { name: info.name, jid: info.jid, state: c.availability, "state-name": stateName(c.availability),
       "status-text": c.status || "", subscription: SUB[info.subscription] || info.subscription },
     slots: {
-      status: c.status ? h("div", { class: "tip-status" }, c.status) : null,
+      status: [c.status ? h("div", { class: "tip-status" }, c.status) : null, tuneTip(c.tune)],
       resources: info.resources.length ? [h("div", { class: "dim" }, "Zasoby:"),
         ...info.resources.map(([res, a, st]) => h("div", { class: "tip-res" }, `${res} – ${stateName(a)}${st ? `: ${st}` : ""}`))] : null,
     },

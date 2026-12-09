@@ -616,10 +616,14 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
                     AuthPayload { account, jid },
                 )
             }
-            Ui::AuthRequest { account, jid } => {
+            Ui::AuthRequest { account, jid, nick } => {
                 crate::addons::play(app, "auth_request");
-                crate::services::popup(app, "Prośba o autoryzację", &jid, None);
-                app.emit("auth-request", AuthPayload { account, jid })
+                let who = match &nick {
+                    Some(n) => format!("{n} ({jid})"),
+                    None => jid.clone(),
+                };
+                crate::services::popup(app, "Prośba o autoryzację", &who, None);
+                app.emit("auth-request", AuthRequestPayload { account, jid, nick })
             }
             Ui::Notice(text) => app.emit("notice", text),
             Ui::VCard { account, jid, card } => {
@@ -703,6 +707,14 @@ struct DeliveredPayload {
 struct AuthPayload {
     account: u32,
     jid: String,
+}
+
+/// Prośba o autoryzację; `nick` – pseudonim podany w prośbie.
+#[derive(Clone, Serialize)]
+struct AuthRequestPayload {
+    account: u32,
+    jid: String,
+    nick: Option<String>,
 }
 
 /// Okno rozmów (jedno, z zakładkami), domyślnie 460×336 jak we wzorze.
@@ -810,7 +822,7 @@ pub struct Overview {
     /// Stan zbiorczy połączonych kont (karta „Ja”).
     combined: Availability,
     groups: Vec<String>,
-    auth_requests: Vec<AuthPayload>,
+    auth_requests: Vec<AuthRequestPayload>,
     /// Zablokowani według konta.
     blocked: BTreeMap<u32, Vec<String>>,
 }
@@ -869,9 +881,10 @@ pub fn overview(state: State<'_, AppState>, net: State<'_, Net>) -> Overview {
         auth_requests: model
             .auth_requests
             .iter()
-            .map(|(a, j)| AuthPayload {
+            .map(|(a, j, n)| AuthRequestPayload {
                 account: a.0,
                 jid: j.clone(),
+                nick: n.clone(),
             })
             .collect(),
     }
@@ -1072,13 +1085,14 @@ pub fn auth_answer(
             grant,
         },
     )?;
-    net.model().take_auth_request(account, &jid);
+    // Pseudonim z prośby (XEP-0172) – nazwa kontaktu dodawanego w zamian.
+    let nick = net.model().take_auth_request(account, &jid);
     if grant && add_back && net.model().roster.get(account, &jid).is_none() {
         net.send(
             account,
             Command::AddContact {
                 jid,
-                name: None,
+                name: nick,
                 groups: Vec::new(),
             },
         )?;

@@ -887,6 +887,24 @@ odpowiedź „bez zmian” – lista z pliku (także kto widzi naszą obecność
 listy od serwera zapisuje nową wersję. Plik to obce dane – inny właściciel, pusta wersja albo błędny adres i plik
 jest pomijany (serwer przyśle całą listę). Zmiana danych konta albo jego usunięcie kasuje plik.
 
+### Pseudonim i słuchany utwór kontaktu (etap 8b, część A, 2026-12-09)
+
+AQQ 3.0 ogłasza pseudonim (XEP-0172) i utwór (XEP-0118, `tune+notify`). Teksty wzoru (`Const.lng`):
+`TuneContactCaption=słucha`, `TuneContactGameCaption=gra w`, `TuneTitle=Tytuł`, `TuneLength=Czas trwania`,
+a w Ustawieniach – „Informuj znajomych o aktualnie słuchanym utworze muzycznym” i „Auto-Tune”. Wniosek: utwór
+kontaktu to **osobna informacja**, nie opis – na liście „słucha …”, w podpowiedzi tytuł i czas trwania. Hejka:
+
+- **Utwór** z powiadomień PEP (`http://jabber.org/protocol/tune`): na liście w miejscu opisu „słucha Wykonawca –
+  Tytuł”, tylko gdy kontakt nie ma opisu (opis wpisany ręcznie ważniejszy); w podpowiedzi zawsze – „Słucha:”,
+  „Źródło:” (album) i „Czas trwania: m:ss”. Pusty `<tune/>` albo rozłączenie kontaktu – utwór znika. Pola
+  oczyszczone i przycięte do 128 znaków, czas trwania tylko 1–65535 s. Własnego utworu program nie publikuje
+  (wzór czytał odtwarzacze Windows – w AQQ-RS ✖); „gra w” (gry) – też nie.
+- **Pseudonim** z prośby o autoryzację (`<nick/>` w `subscribe`): w ramce prośby „Pseudonim (adres) prosi
+  o autoryzację”, w dymku tak samo; „Autoryzuj” dodaje kontakt w zamian z pseudonimem jako nazwą. Pseudonim z PEP
+  (`http://jabber.org/protocol/nick`) – nazwa kontaktu na liście, gdy lista z serwera nazwy nie podaje (nazwa
+  nadana przez użytkownika ma pierwszeństwo). Oczyszczony, do 64 znaków; powiadomienie z pełnego adresu (nie PEP)
+  – pomijane. Pseudonim i utwór tylko dla kontaktów z listy (obcy – pomijani).
+
 ## Opisy, dymki, podpowiedź (wzór: `frmSetState`, `frmInfoAlert`, `frmTooltip`)
 
 - „Zmień opis”: lista zapamiętanych opisów (najnowszy pierwszy, do 20, „(wyczyść listę)”) i „Automatycznie
