@@ -91,8 +91,8 @@ Sprawdzenie:
 
 ```sh
 BT=$(ls -d ~/Android/Sdk/build-tools/* | sort -V | tail -1)
-$BT/aapt dump badging target/dist/hejka-im_0.4.0_android_debug.apk | head -5
-adb install -r target/dist/hejka-im_0.4.0_android_debug.apk   # urządzenie z debugowaniem USB albo emulator
+$BT/aapt dump badging target/dist/hejka-im_0.5.0_android_debug.apk | head -5
+adb install -r target/dist/hejka-im_0.5.0_android_debug.apk   # urządzenie z debugowaniem USB albo emulator
 ```
 
 ## Podpis wydania
