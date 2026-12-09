@@ -940,9 +940,12 @@ zasobów (przeniesiony), reszta – własna.
 
 ### C. Wiele urządzeń (ponad AQQ)
 
-- ☐ **Archiwum na serwerze (MAM, XEP-0313) ze stałymi identyfikatorami (XEP-0359):** pobranie brakującej
+- ◐ **Archiwum na serwerze (MAM, XEP-0313) ze stałymi identyfikatorami (XEP-0359):** pobranie brakującej
   historii po zalogowaniu do archiwum lokalnego (bez dubli – po identyfikatorze), historia pokojów z MAM zamiast
-  `maxstanzas`.
+  `maxstanzas`. ✅ rozmowy: po połączeniu (archiwum programu włączone) pobranie od punktu ostatniej synchronizacji
+  (pierwszy raz – 14 dni), stronami po 100, do 2000; `stanza-id` (tylko nadany przez własny serwer) i `origin-id`
+  w archiwum, dwa razy ta sama wiadomość się nie zapisuje. ☐ historia pokojów z MAM; ☐ pobrane wiadomości jako
+  nieprzeczytane (zależność widoku „Powiadomienia”).
 - ☐ **Zakładki pokojów na serwerze (XEP-0402, zgodnie wstecz XEP-0048):** ulubione pokoje synchronizowane między
   urządzeniami zamiast tylko lokalnego zapisu.
 

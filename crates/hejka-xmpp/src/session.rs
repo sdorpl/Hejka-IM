@@ -29,6 +29,7 @@ use tokio_xmpp::stanzastream::{
 mod adhoc;
 mod blocking;
 mod files;
+mod mam;
 mod muc;
 mod services;
 
@@ -75,6 +76,8 @@ enum Pending {
     AdHoc(Jid, String),
     /// Sprawdzenie obecności w pokoju (XEP-0410).
     SelfPing(BareJid),
+    /// Strona archiwum serwera (XEP-0313).
+    Mam,
 }
 
 /// Najwięcej zapytań IQ czekających naraz (ochrona przed rozrostem przy cichym serwerze).
@@ -125,6 +128,8 @@ struct Session {
     /// Wysłane wiadomości czekające na potwierdzenie serwera (XEP-0198) – po nieudanym wznowieniu
     /// sesji wysyłane ponownie.
     outbox: std::collections::VecDeque<(Message, tokio_xmpp::stanzastream::StanzaToken)>,
+    /// Trwająca synchronizacja z archiwum serwera (XEP-0313).
+    mam: Option<mam::Sync>,
     ev: mpsc::UnboundedSender<Event>,
 }
 
@@ -178,6 +183,7 @@ pub(crate) async fn run(
         suspended: false,
         bound: String::new(),
         outbox: Default::default(),
+        mam: None,
         ev,
     };
 
@@ -229,6 +235,7 @@ pub(crate) async fn run(
                     s.online = true;
                     s.bound = bound_jid.to_string();
                     s.pending.clear();
+                    s.mam = None;
                     s.presence_sent.store(false, std::sync::atomic::Ordering::Relaxed);
                     s.resource = bound_jid.to_string().split_once('/').map(|(_, r)| r.to_owned());
                     s.emit(Event::Online { jid: bound_jid.to_string() });
@@ -290,6 +297,7 @@ pub(crate) async fn run(
                     s.send_subscription(&jid, PresenceType::Subscribe).await;
                 }
                 Some(Command::SetConsole(on)) => s.console = on,
+                Some(Command::SyncArchive { after }) => s.sync_archive(after).await,
                 Some(Command::SetInactive(inactive)) => {
                     s.tap.set_inactive(inactive);
                     s.csi_nudge().await;
@@ -499,8 +507,11 @@ impl Session {
             .with_body(Lang(String::new()), body)
             .with_payload(XChatState::Active);
         if let Some(id) = id.filter(|i| crate::valid_message_id(i)) {
-            msg.id = Some(tokio_xmpp::parsers::message::Id(id));
+            msg.id = Some(tokio_xmpp::parsers::message::Id(id.clone()));
             msg.payloads.push(ReceiptRequest.into());
+            // Stały identyfikator nadawcy (XEP-0359) – po nim archiwum rozpozna wiadomość z MAM.
+            msg.payloads
+                .push(tokio_xmpp::parsers::stanza_id::OriginId { id }.into());
         }
         self.send_tracked(msg).await;
     }
@@ -720,6 +731,7 @@ impl Session {
                 ) => self.service_result(kind, payload),
                 Some(Pending::AdHoc(jid, node)) => self.adhoc_result(jid, node, payload),
                 Some(Pending::SelfPing(room)) => self.self_ping_result(room, None).await,
+                Some(Pending::Mam) => self.mam_result(payload).await,
                 Some(Pending::Roster) => {
                     let list = match payload.map(Roster::try_from) {
                         None => Ok(Vec::new()),
@@ -796,6 +808,7 @@ impl Session {
                 ) => self.service_error(kind, &error),
                 Some(Pending::AdHoc(jid, node)) => self.adhoc_error(jid, node, &error),
                 Some(Pending::SelfPing(room)) => self.self_ping_result(room, Some(&error)).await,
+                Some(Pending::Mam) => self.mam_error(&error).await,
                 Some(
                     kind @ (Pending::OwnPhoto
                     | Pending::AvatarVCard(_)
@@ -976,6 +989,9 @@ impl Session {
     }
 
     async fn handle_message(&mut self, m: Message) {
+        if self.mam_message_in(&m) {
+            return;
+        }
         if let Some((sent, inner)) = self.carbon_of(&m) {
             return self.carbon_in(sent, inner);
         }
@@ -1043,6 +1059,7 @@ impl Session {
             body,
             truncated,
             sent: sent_time(&m),
+            ids: mam::ids_of(&m, &self.me),
         });
     }
 
@@ -1124,8 +1141,9 @@ impl Session {
             return;
         };
         let to = self.peer_of(&peer);
+        let ids = mam::ids_of(&m, &self.me);
         if sent {
-            self.emit(Event::MessageSent { to, body });
+            self.emit(Event::MessageSent { to, body, ids });
         } else {
             let resource = peer
                 .resource()
@@ -1137,6 +1155,7 @@ impl Session {
                 body,
                 truncated,
                 sent: sent_time(&m),
+                ids,
             });
         }
     }
@@ -1161,7 +1180,7 @@ pub(crate) fn sent_time(m: &Message) -> Option<i64> {
 pub(crate) const MAX_CLOCK_SKEW: i64 = 300;
 
 /// Treść wiadomości po oczyszczeniu (`None` – brak albo pusta) i znacznik przycięcia.
-fn message_body(m: &Message) -> Option<(String, bool)> {
+pub(super) fn message_body(m: &Message) -> Option<(String, bool)> {
     let (_, body) = m.get_best_body(vec!["pl", ""])?;
     let (body, truncated) = contact::clean_message(body);
     (!body.trim().is_empty()).then_some((body, truncated))

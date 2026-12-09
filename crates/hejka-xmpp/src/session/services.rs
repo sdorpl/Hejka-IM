@@ -205,6 +205,7 @@ pub(crate) const FEATURES: &[&str] = &[
     "urn:xmpp:ping",
     "http://jabber.org/protocol/chatstates",
     "urn:xmpp:attention:0",
+    "urn:xmpp:sid:0",
     "urn:xmpp:receipts",
     "http://jabber.org/protocol/muc",
     "jabber:x:conference",

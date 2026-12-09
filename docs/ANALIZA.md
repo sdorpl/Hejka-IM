@@ -818,6 +818,25 @@ a wiadomości wysłane w tej chwili mogły zginąć. Hejka – ponad wzór, bez 
   odpowiedź „nie ma cię” (np. usługa pokojów się zrestartowała) = ponowne wejście z tym samym pseudonimem, bez
   historii; serwer bez pingu do uczestników albo chwilowo nieosiągalny – bez zmian.
 
+### Archiwum na serwerze (ponad AQQ – etap 8b, część C, 2026-12-09)
+
+Wzór nie pobierał historii z serwera – archiwum było tylko lokalne. Hejka uzupełnia je z archiwum serwera
+(XEP-0313), żeby rozmowy z innego urządzenia albo z czasu bez połączenia trafiły do archiwum programu.
+
+- Kiedy: po każdym połączeniu konta (nie po wznowieniu sesji – wznowienie niczego nie gubi), tylko gdy
+  „Zapisuj rozmowy w archiwum” jest włączone. Pierwszy raz – wiadomości z ostatnich 14 dni, potem od punktu ostatniej
+  synchronizacji (identyfikator ostatniej pobranej wiadomości, `server-archive.json` w katalogu konta archiwum).
+  Serwer nie zna punktu (wyczyszczone archiwum) – od daty, jak za pierwszym razem.
+- Ile: strony po 100, najwyżej 20 stron na połączenie; co zostanie, pobierze następna synchronizacja.
+- Co: tylko rozmowy (`chat`, `normal`) z treścią; wynik przyjmujemy tylko od własnego serwera (nadawca – własny
+  identyfikator bez zasobu albo brak) i tylko z identyfikatorem naszego zapytania.
+- Bez dubli: każda wiadomość w archiwum ma stały identyfikator serwera (`stanza-id` – tylko nadany przez własny
+  serwer, XEP-0359) i nadawcy (`origin-id`, wysyłany przy każdej naszej wiadomości). Wiadomość o znanym
+  identyfikatorze się nie zapisuje; stary wpis bez identyfikatorów jest tą samą wiadomością, gdy ma ten sam kierunek
+  i treść, a czas różni się najwyżej o 5 minut.
+- Okien to nie zmienia: pobrane wiadomości trafiają tylko do archiwum, na swoje miejsce w czasie (rozmowa pokazuje
+  je przy następnym otwarciu i w przeglądarce archiwum), bez dźwięku i powiadomień.
+
 ## Opisy, dymki, podpowiedź (wzór: `frmSetState`, `frmInfoAlert`, `frmTooltip`)
 
 - „Zmień opis”: lista zapamiętanych opisów (najnowszy pierwszy, do 20, „(wyczyść listę)”) i „Automatycznie

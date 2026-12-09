@@ -50,6 +50,13 @@ pub struct Entry {
     #[serde(default)]
     pub sender: String,
     pub body: String,
+    /// Stały identyfikator nadany przez serwer konta (XEP-0359 `stanza-id`, w archiwum serwera –
+    /// identyfikator archiwum); puste – brak.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub sid: String,
+    /// Identyfikator nadawcy (`origin-id` albo `id` strofy); puste – brak.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub mid: String,
 }
 
 /// Wiadomość do zapisania.
@@ -62,6 +69,78 @@ pub struct Message<'a> {
     pub body: &'a str,
     /// Czas uniksowy (UTC, sekundy).
     pub time: i64,
+    /// Stałe identyfikatory (jak w [`Entry`]); nieprawidłowe są pomijane.
+    pub sid: &'a str,
+    pub mid: &'a str,
+}
+
+/// Najdłuższy stały identyfikator wiadomości.
+pub const MAX_ID: usize = 128;
+
+/// Stały identyfikator z sieci: 1–[`MAX_ID`] znaków drukowalnych ASCII bez spacji.
+pub fn valid_id(id: &str) -> bool {
+    (1..=MAX_ID).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_graphic())
+}
+
+fn clean_id(id: &str) -> String {
+    if valid_id(id) {
+        id.to_owned()
+    } else {
+        String::new()
+    }
+}
+
+/// Identyfikatory wiadomości już zapisanych w rozmowie – do pomijania dubli z archiwum serwera.
+#[derive(Clone, Debug, Default)]
+pub struct KnownIds {
+    pub sids: std::collections::HashSet<String>,
+    pub mids: std::collections::HashSet<String>,
+    /// Wpisy bez identyfikatorów (zapisane przed ich wprowadzeniem): kierunek i treść → czasy.
+    plain: std::collections::HashMap<(bool, String), Vec<i64>>,
+}
+
+/// Wpis bez identyfikatorów uznajemy za tę samą wiadomość z archiwum serwera, gdy ma ten sam
+/// kierunek i treść, a czas różni się najwyżej o tyle sekund (czas odbioru a czas serwera).
+const PLAIN_WINDOW: i64 = 300;
+
+impl KnownIds {
+    /// Wiadomość o tych identyfikatorach już jest (`sid` albo `mid` – w tym samym kierunku nie
+    /// sprawdzamy: `mid` nadaje nadawca, a nadawca to zawsze ta sama strona).
+    pub fn contains(&self, sid: &str, mid: &str) -> bool {
+        (!sid.is_empty() && self.sids.contains(sid)) || (!mid.is_empty() && self.mids.contains(mid))
+    }
+
+    pub fn insert(&mut self, sid: &str, mid: &str) {
+        if valid_id(sid) {
+            self.sids.insert(sid.to_owned());
+        }
+        if valid_id(mid) {
+            self.mids.insert(mid.to_owned());
+        }
+    }
+
+    /// Wiadomość już jest w rozmowie: po identyfikatorach, a wśród starych wpisów bez nich – po
+    /// kierunku, treści i czasie.
+    pub fn has(&self, m: &Message) -> bool {
+        self.contains(m.sid, m.mid)
+            || self
+                .plain
+                .get(&(m.incoming, m.body.to_owned()))
+                .is_some_and(|t| t.iter().any(|t| (t - m.time).abs() <= PLAIN_WINDOW))
+    }
+
+    /// Zapamiętanie zapisanej wiadomości (kolejne kopie z archiwum serwera będą pominięte).
+    pub fn add(&mut self, m: &Message) {
+        let (sid, mid) = (clean_id(m.sid), clean_id(m.mid));
+        if sid.is_empty() && mid.is_empty() {
+            self.plain
+                .entry((m.incoming, m.body.to_owned()))
+                .or_default()
+                .push(m.time);
+        } else {
+            self.insert(&sid, &mid);
+        }
+    }
 }
 
 /// Rozmówca w archiwum.
@@ -78,6 +157,12 @@ pub struct PeerSummary {
 pub struct Hit {
     pub jid: String,
     pub entry: Entry,
+}
+
+/// Punkt synchronizacji z archiwum serwera (plik `server-archive.json` konta).
+#[derive(Serialize, Deserialize)]
+struct SyncPoint {
+    last: String,
 }
 
 /// Archiwum wszystkich kont w katalogu `root`.
@@ -136,6 +221,8 @@ impl Archive {
             sender,
             body,
             time,
+            sid,
+            mid,
         } = msg;
         let path = self.peer_file(account, jid);
         let dir = self.account_dir(account);
@@ -152,6 +239,8 @@ impl Archive {
             kind,
             sender: contact::clean_text(sender, contact::MAX_NAME),
             body,
+            sid: clean_id(sid),
+            mid: clean_id(mid),
         };
         let mut line = serde_json::to_vec(&entry).map_err(|e| StoreError::Corrupt {
             path: path.clone(),
@@ -213,8 +302,57 @@ impl Archive {
     }
 
     /// Wszystkie wpisy rozmowy.
+    /// Wpisy rozmowy według czasu (wiadomości z archiwum serwera dopisane później stają na swoim
+    /// miejscu; przy równym czasie – w kolejności zapisu).
     pub fn messages(&self, account: AccountId, jid: &str) -> Result<Vec<Entry>, StoreError> {
-        read_entries(&self.peer_file(account, jid))
+        let mut all = read_entries(&self.peer_file(account, jid))?;
+        all.sort_by_key(|e| e.time);
+        Ok(all)
+    }
+
+    /// Identyfikatory wiadomości zapisanych w rozmowie.
+    pub fn known_ids(&self, account: AccountId, jid: &str) -> Result<KnownIds, StoreError> {
+        let mut known = KnownIds::default();
+        for e in read_entries(&self.peer_file(account, jid))? {
+            known.add(&Message {
+                kind: e.kind,
+                incoming: e.incoming,
+                sender: &e.sender,
+                body: &e.body,
+                time: e.time,
+                sid: &e.sid,
+                mid: &e.mid,
+            });
+        }
+        Ok(known)
+    }
+
+    fn sync_file(&self, account: AccountId) -> PathBuf {
+        self.account_dir(account).join("server-archive.json")
+    }
+
+    /// Punkt synchronizacji z archiwum serwera (identyfikator ostatniej pobranej wiadomości).
+    pub fn sync_point(&self, account: AccountId) -> Option<String> {
+        store::load_json::<SyncPoint>(&self.sync_file(account))
+            .ok()
+            .flatten()
+            .map(|p| p.last)
+            .filter(|l| valid_id(l))
+    }
+
+    /// Zapisuje punkt synchronizacji (atomowo); nieprawidłowy identyfikator – bez zmian.
+    pub fn set_sync_point(&self, account: AccountId, last: &str) -> Result<(), StoreError> {
+        if !valid_id(last) {
+            return Ok(());
+        }
+        let dir = self.account_dir(account);
+        fs::create_dir_all(&dir).map_err(|e| io_err(&dir, e))?;
+        store::save_json(
+            &self.sync_file(account),
+            &SyncPoint {
+                last: last.to_owned(),
+            },
+        )
     }
 
     /// Ostatnie `n` wpisów rozmowy (do pokazania w oknie rozmowy).
@@ -455,7 +593,63 @@ mod tests {
             sender,
             body,
             time,
+            sid: "",
+            mid: "",
         }
+    }
+
+    #[test]
+    fn server_archive_ids_order_and_sync_point() {
+        let dir = test_dir("archive-ids");
+        let mut ar = Archive::new(dir.join("archive"));
+        let mut m = msg(Kind::Chat, true, "", "na żywo", 200);
+        m.sid = "arch-2";
+        m.mid = "o1";
+        ar.append(A, "ola@x", m).unwrap();
+        // Starsza wiadomość pobrana później z archiwum serwera – na swoim miejscu.
+        let mut m = msg(Kind::Chat, false, "", "z telefonu", 100);
+        m.sid = "arch-1";
+        m.mid = "zły id";
+        ar.append(A, "ola@x", m).unwrap();
+        let all = ar.messages(A, "ola@x").unwrap();
+        assert_eq!(all[0].body, "z telefonu");
+        assert_eq!((all[0].sid.as_str(), all[0].mid.as_str()), ("arch-1", ""));
+        let known = ar.known_ids(A, "ola@x").unwrap();
+        assert!(known.contains("arch-2", ""));
+        assert!(known.contains("", "o1"));
+        assert!(known.contains("inny", "o1"));
+        assert!(!known.contains("arch-3", "o2"));
+        assert!(!known.contains("", ""));
+        // Stary wpis bez identyfikatorów: ta sama treść i kierunek w oknie czasu – dubel.
+        ar.append(A, "ola@x", msg(Kind::Chat, true, "", "stara", 1000))
+            .unwrap();
+        let mut known = ar.known_ids(A, "ola@x").unwrap();
+        let mut m = msg(Kind::Chat, true, "", "stara", 1100);
+        m.sid = "arch-9";
+        assert!(known.has(&m));
+        m.incoming = false;
+        assert!(!known.has(&m));
+        m.incoming = true;
+        m.time = 2000;
+        assert!(!known.has(&m));
+        known.add(&m);
+        assert!(!known.has(&msg(Kind::Chat, false, "", "?", 0)));
+        let mut again = msg(Kind::Chat, false, "", "inna treść", 5);
+        again.sid = "arch-9";
+        assert!(known.has(&again));
+        // Punkt synchronizacji: zapis, odczyt, nieprawidłowy – bez zmian.
+        assert_eq!(ar.sync_point(A), None);
+        ar.set_sync_point(A, "arch-2").unwrap();
+        ar.set_sync_point(A, "zły id").unwrap();
+        assert_eq!(ar.sync_point(A).as_deref(), Some("arch-2"));
+        // Stary wpis bez identyfikatorów nadal się czyta.
+        let file = dir.join("archive/1/old.jsonl");
+        std::fs::write(
+            &file,
+            "{\"id\":1,\"time\":5,\"incoming\":true,\"body\":\"x\"}\n",
+        )
+        .unwrap();
+        assert_eq!(read_entries(&file).unwrap()[0].sid, "");
     }
 
     #[test]

@@ -68,6 +68,9 @@ pub struct ChatLine {
     /// Rozmówca potwierdził doręczenie (klasa `.delivered` wiersza).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub delivered: bool,
+    /// Stałe identyfikatory wiadomości (XEP-0359) – do archiwum, rozpoznania kopii z MAM.
+    #[serde(skip)]
+    pub ids: hejka_xmpp::MessageIds,
 }
 
 /// Stan pokoju rozmów (zakładka pokoju w oknie rozmów).
@@ -380,8 +383,30 @@ impl Model {
         if let Some(i) = self.chat_index(account, jid)
             && let Some(l) = self.chats[i].lines.iter_mut().rev().find(|l| l.id == line)
         {
+            // Identyfikator strofy jest też stałym identyfikatorem nadawcy (`origin-id`).
+            l.ids.mid.clone_from(&stanza);
             l.stanza = Some(stanza);
         }
+    }
+
+    /// Stałe identyfikatory wiadomości w wierszu rozmowy i w jego kopii dla okna.
+    fn set_ids(
+        &mut self,
+        account: AccountId,
+        jid: &str,
+        line: &mut ChatLine,
+        ids: hejka_xmpp::MessageIds,
+    ) {
+        if let Some(i) = self.chat_index(account, jid)
+            && let Some(l) = self.chats[i]
+                .lines
+                .iter_mut()
+                .rev()
+                .find(|l| l.id == line.id)
+        {
+            l.ids.clone_from(&ids);
+        }
+        line.ids = ids;
     }
 
     /// Usuwa wszystko, co dotyczy usuniętego konta.
@@ -546,6 +571,8 @@ impl Model {
                 ui.push(Ui::AccountsChanged);
             }
             // Zerwane łącze z sesją do wznowienia: tylko „łączenie” – lista i pokoje zostają.
+            // Archiwum serwera trafia wprost do archiwum programu (`net`), nie do okien.
+            Event::ArchivedMessage { .. } | Event::ArchiveSynced { .. } => {}
             Event::Suspended => {
                 self.suspended.insert(account);
                 self.conn.insert(account, ConnState::Connecting);
@@ -633,6 +660,7 @@ impl Model {
                 body,
                 truncated,
                 sent,
+                ids,
             } => {
                 // Wiadomość wysłana do własnego, bieżącego połączenia wraca od niego samego – jest już
                 // w rozmowie jako wysłana, drugi raz (jako przychodząca) jej nie pokazujemy.
@@ -652,7 +680,8 @@ impl Model {
                 }
                 // Wiadomość doręczona z opóźnieniem (XEP-0203) – z czasem wysłania, nie odbioru.
                 let time = sent.map_or(now, |t| t.min(now));
-                let (line, open) = self.push_line(account, &from, true, body, resource, time);
+                let (mut line, open) = self.push_line(account, &from, true, body, resource, time);
+                self.set_ids(account, &from, &mut line, ids);
                 ui.push(Ui::ChatLine {
                     account: account.0,
                     jid: from,
@@ -665,12 +694,13 @@ impl Model {
                     ));
                 }
             }
-            Event::MessageSent { to, body } => {
+            Event::MessageSent { to, body, ids } => {
                 // Kopia z innego połączenia: wiersz wysłany, bez otwierania okna rozmów.
                 if self.own_full(account) == Some(to.as_str()) {
                     return ui;
                 }
-                let (line, _) = self.push_line(account, &to, false, body, String::new(), now);
+                let (mut line, _) = self.push_line(account, &to, false, body, String::new(), now);
+                self.set_ids(account, &to, &mut line, ids);
                 ui.push(Ui::ChatLine {
                     account: account.0,
                     jid: to,
@@ -1054,6 +1084,7 @@ mod tests {
         let echo = m.apply(
             A,
             Event::Message {
+                ids: Default::default(),
                 from: "ja@x/Win".into(),
                 resource: "Win".into(),
                 body: "elo".into(),
@@ -1248,6 +1279,10 @@ mod tests {
         let ui = m.apply(
             A,
             Event::MessageSent {
+                ids: hejka_xmpp::MessageIds {
+                    sid: "arch-1".into(),
+                    mid: "o-1".into(),
+                },
                 to: "ola@x".into(),
                 body: "z telefonu".into(),
             },
@@ -1257,11 +1292,18 @@ mod tests {
             panic!("{ui:?}")
         };
         assert!(!*open && !line.incoming && line.body == "z telefonu");
+        // Identyfikatory trafiają do wiersza dla okna (i archiwum) i do rozmowy.
+        assert_eq!(
+            (line.ids.sid.as_str(), line.ids.mid.as_str()),
+            ("arch-1", "o-1")
+        );
+        assert_eq!(m.chats[0].lines[0].ids, line.ids);
         assert_eq!(m.chats[0].unread, 0);
         // Kopia do bieżącego połączenia – wiadomość jest już w rozmowie.
         let ui = m.apply(
             A,
             Event::MessageSent {
+                ids: Default::default(),
                 to: "a@x/Dom".into(),
                 body: "x".into(),
             },
@@ -1278,6 +1320,7 @@ mod tests {
         assert_ne!(id, m.new_stanza_id());
         assert!(hejka_xmpp::valid_message_id(&id));
         m.set_stanza(A, "ola@x", line.id, id.clone());
+        assert_eq!(m.chats[0].lines[0].ids.mid, id);
         let delivered = |from: &str, id: &str| Event::Delivered {
             from: from.into(),
             id: id.into(),
@@ -1331,6 +1374,7 @@ mod tests {
         let mut m = Model::default();
         m.apply(A, Event::Roster(vec![contact("ola@x")]), 0);
         let ev = Event::Message {
+            ids: Default::default(),
             from: "ola@x".into(),
             resource: "Dom".into(),
             body: "Hej".into(),
@@ -1348,6 +1392,7 @@ mod tests {
 
         // Wiadomość z opóźnieniem – czas wysłania (nie późniejszy niż odbiór).
         let delayed = |sent| Event::Message {
+            ids: Default::default(),
             from: "ola@x".into(),
             resource: "Dom".into(),
             body: "stara".into(),
@@ -1361,6 +1406,7 @@ mod tests {
 
         // Nieznany nadawca: grupa „Spoza listy”, zostaje po odświeżeniu listy z serwera.
         let ev = Event::Message {
+            ids: Default::default(),
             from: "obcy@y".into(),
             resource: String::new(),
             body: "?".into(),
@@ -1592,6 +1638,7 @@ mod tests {
         m.apply(
             A,
             Event::Message {
+                ids: Default::default(),
                 from: format!("{room}/Ola"),
                 resource: String::new(),
                 body: "psst".into(),

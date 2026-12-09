@@ -181,6 +181,10 @@ pub enum Command {
     Authorize { jid: String, grant: bool },
     /// Konsola XML otwarta albo zamknięta (strofy jako [`Event::Xml`]).
     SetConsole(bool),
+    /// Pobranie wiadomości z archiwum serwera (MAM, XEP-0313) od punktu `after` (z
+    /// [`Event::ArchiveSynced`]); `None` – z ostatnich dni. Wiadomości przychodzą jako
+    /// [`Event::ArchivedMessage`].
+    SyncArchive { after: Option<String> },
     /// Program w tle (`true`: okno schowane, telefon w tle) albo na wierzchu – stan dla serwera
     /// (Client State Indication, XEP-0352): w tle serwer wstrzymuje mniej ważne strofy.
     SetInactive(bool),
@@ -278,6 +282,15 @@ pub enum Command {
     SendAttachment { to: String, url: String, room: bool },
     /// Zakończenie połączenia.
     Disconnect,
+}
+
+/// Stałe identyfikatory wiadomości (XEP-0359), puste – brak: `sid` – nadany przez serwer
+/// konta (`stanza-id`, w archiwum serwera – identyfikator archiwum), `mid` – nadawcy
+/// (`origin-id` albo `id` strofy). Po nich archiwum rozpoznaje wiadomość pobraną drugi raz.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MessageIds {
+    pub sid: String,
+    pub mid: String,
 }
 
 /// Obrazek własnego awatara (sprawdzany przed wysłaniem: rodzaj i limit).
@@ -401,10 +414,28 @@ pub enum Event {
         body: String,
         truncated: bool,
         sent: Option<i64>,
+        ids: MessageIds,
     },
     /// Wiadomość wysłana z innego połączenia własnego konta – kopia od serwera (carbons,
     /// XEP-0280). `to` jak `from` w [`Event::Message`]: kontakt bez zasobu albo „pokój/pseudonim”.
-    MessageSent { to: String, body: String },
+    MessageSent {
+        to: String,
+        body: String,
+        ids: MessageIds,
+    },
+    /// Wiadomość z archiwum serwera (MAM, XEP-0313) – aplikacja dopisuje ją do archiwum, jeśli
+    /// jej tam nie ma (po `ids`). `peer` jak `from` w [`Event::Message`]; `time` – czas wysłania.
+    ArchivedMessage {
+        peer: String,
+        incoming: bool,
+        resource: String,
+        body: String,
+        time: i64,
+        ids: MessageIds,
+    },
+    /// Koniec synchronizacji z archiwum serwera: `last` – punkt dla następnej (identyfikator
+    /// archiwum); `ok` – `false`, gdy serwer nie ma archiwum albo odmówił.
+    ArchiveSynced { last: Option<String>, ok: bool },
     /// Rozmówca prosi o uwagę (XEP-0224).
     Attention { from: String },
     /// Rozmówca potwierdził doręczenie wiadomości o identyfikatorze `id` (XEP-0184).

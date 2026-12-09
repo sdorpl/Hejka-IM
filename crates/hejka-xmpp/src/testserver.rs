@@ -35,6 +35,7 @@ use tokio_xmpp::parsers::stream_features::StreamFeatures;
 use tokio_xmpp::xmlstream::{ReadError, StreamHeader, Timeouts, XmlStream, accept_stream};
 
 mod files;
+mod mam;
 mod muc;
 mod services;
 
@@ -73,6 +74,9 @@ struct Shared {
     /// serwery); domyślnie – nowy zasób z przyrostkiem.
     replace_resource: bool,
     next_sm: u64,
+    /// Archiwa wiadomości (XEP-0313) według nazwy użytkownika: identyfikator, czas, wiadomość.
+    archives: HashMap<String, Vec<(String, i64, Message)>>,
+    next_archive: u64,
 }
 
 /// Sesja czekająca na wznowienie.
@@ -231,6 +235,12 @@ impl TestServer {
             .ok()
             .and_then(|r| st.rooms.get(&r).map(|r| r.occupants()))
             .unwrap_or(0)
+    }
+
+    /// Dopisuje wiadomość do archiwum konta `owner` (jak wysłaną z innego urządzenia, gdy
+    /// program był wyłączony); `time` – sekundy od 1970. Zwraca identyfikator archiwum.
+    pub fn archive(&self, owner: &str, from: &str, to: &str, body: &str, time: i64) -> String {
+        mam::add(&mut lock(&self.shared), owner, from, to, body, time)
     }
 
     /// Wysyła element do wszystkich sesji konta `local`. Zwraca liczbę sesji.
@@ -631,6 +641,9 @@ fn handle(shared: &Mutex<Shared>, me: &FullJid, el: Element) -> Option<Element> 
                 return None;
             }
         }
+        if let Some(reply) = mam::iq(shared, me, &iq) {
+            return reply;
+        }
         if let Some(reply) = files::iq(&mut lock(shared), me, &iq) {
             return reply;
         }
@@ -698,6 +711,15 @@ fn handle(shared: &Mutex<Shared>, me: &FullJid, el: Element) -> Option<Element> 
             }
         }
         m.from = Some(Jid::from(me.clone()));
+        // Archiwa obu stron (XEP-0313) i `stanza-id` dla adresata (XEP-0359).
+        let sid = mam::record(&mut lock(shared), &m);
+        if let Some((sid, by)) = &sid {
+            m.payloads
+                .push(Element::from(tokio_xmpp::parsers::stanza_id::StanzaId {
+                    id: sid.clone(),
+                    by: Jid::from(by.clone()),
+                }));
+        }
         let st = lock(shared);
         // Adresat zablokował nadawcę – wiadomość przepada.
         let target = to.node().map(|n| n.as_str().to_owned()).unwrap_or_default();

@@ -131,6 +131,11 @@ async fn login_roster_presence_and_messages() {
         matches!(e, Event::Message { .. })
     })
     .await;
+    let Event::Message { ids, .. } = &ev else {
+        unreachable!()
+    };
+    // Serwer nadał stały identyfikator dla adresata (XEP-0359).
+    assert!(ids.sid.starts_with("arch-"), "{ids:?}");
     assert_eq!(
         ev,
         Event::Message {
@@ -138,7 +143,8 @@ async fn login_roster_presence_and_messages() {
             resource: "Test".into(),
             body: "Hejka!".into(),
             truncated: false,
-            sent: None
+            sent: None,
+            ids: ids.clone(),
         }
     );
 
@@ -693,12 +699,12 @@ async fn carbons_copy_messages_between_own_connections() {
         matches!(e, Event::MessageSent { .. })
     })
     .await;
+    let Event::MessageSent { to, body, .. } = ev else {
+        unreachable!()
+    };
     assert_eq!(
-        ev,
-        Event::MessageSent {
-            to: "ola@hejka.test".into(),
-            body: "z telefonu".into()
-        }
+        (to.as_str(), body.as_str()),
+        ("ola@hejka.test", "z telefonu")
     );
     wait_for(
         &mut ola_rx,
@@ -1048,4 +1054,144 @@ async fn resource_conflict_stops_reconnecting() {
         );
     }
     assert_eq!(server.sessions_of("jan"), 1);
+}
+
+#[tokio::test]
+async fn server_archive_fills_gaps_by_stable_ids() {
+    let server = server().await;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64;
+    // Z innego urządzenia, gdy program był wyłączony – i stara wiadomość spoza 14 dni.
+    server.archive(
+        "jan",
+        "jan@hejka.test/Telefon",
+        "ola@hejka.test",
+        "z telefonu",
+        now - 60,
+    );
+    server.archive(
+        "jan",
+        "ola@hejka.test/Dom",
+        "jan@hejka.test",
+        "stara",
+        now - 30 * 86_400,
+    );
+    let (jan, mut jan_rx) = login(&server, "jan", "tajne").await;
+    let (ola, _ola_rx) = login(&server, "ola", "haslo").await;
+    ola.send(message("jan@hejka.test", "na żywo", "o1"));
+    let Event::Message { ids: live, .. } = wait_for(
+        &mut jan_rx,
+        "na żywo",
+        |e| matches!(e, Event::Message { body, .. } if body == "na żywo"),
+    )
+    .await
+    else {
+        unreachable!()
+    };
+    assert_eq!(live.mid, "o1");
+
+    jan.send(Command::SyncArchive { after: None });
+    let mut got = Vec::new();
+    let last = loop {
+        match wait_for(&mut jan_rx, "archiwum", |e| {
+            matches!(
+                e,
+                Event::ArchivedMessage { .. } | Event::ArchiveSynced { .. }
+            )
+        })
+        .await
+        {
+            Event::ArchivedMessage {
+                peer,
+                incoming,
+                body,
+                ids,
+                ..
+            } => got.push((peer, incoming, body, ids)),
+            Event::ArchiveSynced { last, ok } => {
+                assert!(ok);
+                break last;
+            }
+            _ => unreachable!(),
+        }
+    };
+    assert_eq!(got.len(), 2, "{got:?}");
+    assert_eq!(
+        (got[0].0.as_str(), got[0].1, got[0].2.as_str()),
+        ("ola@hejka.test", false, "z telefonu")
+    );
+    // Ta sama wiadomość co na żywo – ten sam identyfikator serwera i nadawcy.
+    assert_eq!((got[1].1, &got[1].3), (true, &live));
+    assert_eq!(last.as_deref(), Some(live.sid.as_str()));
+
+    // Od zapamiętanego punktu – nic nowego; nieznany punkt – od daty.
+    jan.send(Command::SyncArchive {
+        after: last.clone(),
+    });
+    let ev = wait_for(&mut jan_rx, "koniec", |e| {
+        matches!(
+            e,
+            Event::ArchivedMessage { .. } | Event::ArchiveSynced { .. }
+        )
+    })
+    .await;
+    assert_eq!(ev, Event::ArchiveSynced { last, ok: true });
+    jan.send(Command::SyncArchive {
+        after: Some("nieznany".into()),
+    });
+    wait_for(
+        &mut jan_rx,
+        "od daty",
+        |e| matches!(e, Event::ArchivedMessage { body, .. } if body == "z telefonu"),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn server_archive_is_paged_and_foreign_results_are_ignored() {
+    let server = server().await;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64;
+    for i in 0..150 {
+        server.archive(
+            "jan",
+            "ola@hejka.test/Dom",
+            "jan@hejka.test",
+            &format!("w{i}"),
+            now - 3600 + i,
+        );
+    }
+    let (jan, mut jan_rx) = login(&server, "jan", "tajne").await;
+    // Podszyty „wynik archiwum” od obcego – pomijany.
+    let fake: Element = "<message xmlns='jabber:client' from='ola@hejka.test/Dom'>\
+        <result xmlns='urn:xmpp:mam:2' queryid='hk1' id='x'><forwarded xmlns='urn:xmpp:forward:0'>\
+        <message xmlns='jabber:client' type='chat' from='ola@hejka.test' to='jan@hejka.test'>\
+        <body>podróbka</body></message></forwarded></result></message>"
+        .parse()
+        .unwrap();
+    jan.send(Command::SyncArchive { after: None });
+    server.inject("jan", fake);
+    let mut n = 0;
+    loop {
+        match wait_for(&mut jan_rx, "archiwum", |e| {
+            matches!(
+                e,
+                Event::ArchivedMessage { .. } | Event::ArchiveSynced { .. }
+            )
+        })
+        .await
+        {
+            Event::ArchivedMessage { body, .. } => {
+                assert_ne!(body, "podróbka");
+                n += 1;
+            }
+            Event::ArchiveSynced { .. } => break,
+            _ => unreachable!(),
+        }
+    }
+    assert_eq!(n, 150);
 }

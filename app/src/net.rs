@@ -13,7 +13,7 @@ use hejka_xmpp::{Command, Config, Handle, Security, Server};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use hejka_core::archive::{Archive, Kind, Message};
+use hejka_core::archive::{Archive, Kind, KnownIds, Message};
 
 use crate::model::{ChatLine, ConnState, Conversation, Model, STRANGERS, Ui};
 use crate::state::{AppState, SettingsPatch};
@@ -25,6 +25,9 @@ pub struct Net {
     handles: Mutex<BTreeMap<AccountId, Handle>>,
     archive: Mutex<Option<Archive>>,
     archive_target: Mutex<Option<(u32, String)>>,
+    /// Na czas synchronizacji z archiwum serwera: identyfikatory wiadomości zapisanych w rozmowach
+    /// (wczytane raz na rozmówcę, uzupełniane przy każdym zapisie).
+    synced: Mutex<BTreeMap<(AccountId, String), KnownIds>>,
     vcard_target: Mutex<Option<VCardTarget>>,
     /// Okno konsoli XML jest otwarte.
     console: std::sync::atomic::AtomicBool,
@@ -186,6 +189,14 @@ pub fn connect(app: &AppHandle, account: AccountId) {
                 hejka_xmpp::Event::Online { jid } => {
                     crate::plugins::account_connected(&app, account.0, jid)
                 }
+                hejka_xmpp::Event::ArchivedMessage { .. } => {
+                    archive_synced(&app, account, &ev);
+                    continue;
+                }
+                hejka_xmpp::Event::ArchiveSynced { last, ok } => {
+                    archive_sync_done(&app, account, last.as_deref(), *ok);
+                    continue;
+                }
                 _ => {}
             }
             // Prośby o uwagę wyłączone – nie przyjmujemy ich (wzór: opcja działa w obie strony).
@@ -227,6 +238,7 @@ pub fn connect(app: &AppHandle, account: AccountId) {
             emit(&app, ui);
             if online {
                 crate::services::account_online(&app, account);
+                sync_server_archive(&app, account);
             }
             if closed {
                 break;
@@ -254,12 +266,95 @@ fn archive_line(app: &AppHandle, account: AccountId, jid: &str, kind: Kind, line
             sender: &line.resource,
             body: &line.body,
             time: line.time,
+            sid: &line.ids.sid,
+            mid: &line.ids.mid,
         };
-        ar.append(account, jid, msg)
+        let res = ar.append(account, jid, msg);
+        if res.is_ok()
+            && let Some(k) = lock(&app.state::<Net>().synced).get_mut(&(account, jid.to_owned()))
+        {
+            k.add(&msg);
+        }
+        res
     });
     if let Err(e) = res {
         let _ = app.emit("notice", format!("Nie zapisano wiadomości w archiwum: {e}"));
     }
+}
+
+/// Wiadomość z archiwum serwera (XEP-0313): do archiwum programu, jeśli jej tam jeszcze nie ma.
+/// Okna rozmów nie zmienia – rozmowa pokaże ją przy następnym otwarciu, na swoim miejscu w czasie.
+fn archive_synced(app: &AppHandle, account: AccountId, ev: &hejka_xmpp::Event) {
+    let hejka_xmpp::Event::ArchivedMessage {
+        peer,
+        incoming,
+        resource,
+        body,
+        time,
+        ids,
+    } = ev
+    else {
+        return;
+    };
+    let state = app.state::<AppState>();
+    if !state.settings().chat.archive {
+        return;
+    }
+    let net = app.state::<Net>();
+    let res = net.archive(&state, |ar| -> Result<(), hejka_core::store::StoreError> {
+        let msg = Message {
+            kind: Kind::Chat,
+            incoming: *incoming,
+            sender: resource,
+            body,
+            time: *time,
+            sid: &ids.sid,
+            mid: &ids.mid,
+        };
+        let mut synced = lock(&net.synced);
+        let known = match synced.entry((account, peer.clone())) {
+            std::collections::btree_map::Entry::Occupied(e) => e.into_mut(),
+            std::collections::btree_map::Entry::Vacant(e) => e.insert(ar.known_ids(account, peer)?),
+        };
+        if known.has(&msg) {
+            return Ok(());
+        }
+        ar.append(account, peer, msg)?;
+        known.add(&msg);
+        Ok(())
+    });
+    if let Err(e) = res {
+        let _ = app.emit("notice", format!("Nie zapisano wiadomości w archiwum: {e}"));
+    }
+}
+
+/// Koniec synchronizacji z archiwum serwera: punkt dla następnej, pamięć identyfikatorów – zwolniona.
+fn archive_sync_done(app: &AppHandle, account: AccountId, last: Option<&str>, ok: bool) {
+    let net = app.state::<Net>();
+    lock(&net.synced).retain(|(a, _), _| *a != account);
+    let state = app.state::<AppState>();
+    if let (true, Some(last)) = (ok, last)
+        && state.settings().chat.archive
+        && let Err(e) = net.archive(&state, |ar| ar.set_sync_point(account, last))
+    {
+        let _ = app.emit(
+            "notice",
+            format!("Nie zapisano stanu archiwum serwera: {e}"),
+        );
+    }
+}
+
+/// Po połączeniu: pobranie z archiwum serwera wiadomości od ostatniej synchronizacji (gdy archiwum
+/// programu jest włączone – bez niego nie ma ich gdzie zapisać).
+fn sync_server_archive(app: &AppHandle, account: AccountId) {
+    let state = app.state::<AppState>();
+    if !state.settings().chat.archive {
+        return;
+    }
+    let net = app.state::<Net>();
+    let after = net.archive(&state, |ar| ar.sync_point(account));
+    lock(&net.synced).retain(|(a, _), _| *a != account);
+    let _ = net.send(account, Command::SyncArchive { after });
 }
 
 /// Ostatnie wiadomości z archiwum do świeżo otwartej rozmowy.
@@ -1263,9 +1358,10 @@ pub fn chat_send(
             id: Some(stanza.clone()),
         },
     )?;
-    let (line, _) = net
+    let (mut line, _) = net
         .model()
         .push_line(account, &jid, false, clean, String::new(), now());
+    line.ids.mid.clone_from(&stanza);
     net.model().set_stanza(account, &jid, line.id, stanza);
     archive_line(&app, account, &jid, Kind::Chat, &line);
     crate::addons::play(&app, "message_out");
@@ -1315,9 +1411,10 @@ pub(crate) fn send_from_plugin(
         net.model().open_chat(account, &jid);
         load_history(app, account, &jid);
     }
-    let (line, _) = net
+    let (mut line, _) = net
         .model()
         .push_line(account, &jid, false, clean, String::new(), now());
+    line.ids.mid.clone_from(&stanza);
     net.model().set_stanza(account, &jid, line.id, stanza);
     // Okno rozmów pokazuje, co wtyczka napisała w imieniu użytkownika.
     let open = true;
