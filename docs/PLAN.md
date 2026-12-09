@@ -53,8 +53,9 @@ Oznaczenia: ✅ jest, ◐ częściowo, ☐ do zrobienia, ✖ pomijamy (powód w 
   – **WASM w rdzeniu na `wasmi`** (wariant A; zależność zatwierdzona 2026-12-08: czysty Rust, interpreter, działa
   na Androidzie; `wasmtime` odrzucony – JIT, cięższy i bez gwarancji na Androidzie).
 - ◐ XMPP ponad AQQ (etap 8b, części B–E): zakres przyjęty 2026-12-08 (rozszerzenia wiadomości z części D – każde
-  z opcją wyłączenia, domyślnie wyłączone); otwarte: zależność dla szyfrowania OMEMO i sposób powiadomień push na
-  Androidzie (usługa Google albo UnifiedPush).
+  z opcją wyłączenia, domyślnie wyłączone); powiadomienia na Androidzie – wariant
+  wybrany 2026-12-09 (UnifiedPush, zapasowo FCM, bez push – usługa w tle; opis w części B); otwarte: zależność dla
+  szyfrowania OMEMO, zależności push i bramka push.
 - ✅ Nieprzeczytane i ostatnie rozmowy (etap 11, 2026-12-08): zamknięcie zakładki oglądanej choć raz =
   przeczytane, zamkniętej bez oglądania – nie; widok „Powiadomienia” na pasku widoków (centrum powiadomień)
   z licznikiem nieodczytanych zdarzeń; na Androidzie widok startowy – Powiadomienia.
@@ -948,8 +949,17 @@ zasobów (przeniesiony), reszta – własna.
   (7,5 min), „nie ma cię” → ponowne wejście. Test z pokojem, który „zapomina” uczestnika.
 - ✅ **Konflikt zasobów (z listy Androida; 2026-12-09, na podstawie AQQ-RS):** błąd strumienia `conflict` rozpoznany
   w podsłuchu strumienia – komunikat jak w AQQ-RS i koniec prób.
-- ☐ Powiadomienia push (XEP-0357) na Androidzie – do decyzji (wymaga usługi push; zależność od Google albo
-  UnifiedPush).
+- ☐ **Powiadomienia na Androidzie, gdy program jest w tle (push XEP-0357 i usługa w tle).** Wariant wybrany
+  2026-12-09:
+  - **UnifiedPush** – sposób główny (otwarty standard, bez Google; zgodny z GPL i F-Droid); użytkownik ma na
+    telefonie dystrybutor (np. ntfy).
+  - **Google FCM** – sposób zapasowy, w osobnym wariancie pakietu (biblioteki Firebase są zamknięte – pakiet bez
+    nich, np. dla F-Droid, zostaje).
+  - **Stałe połączenie w usłudze pierwszoplanowej Androida** (stałe powiadomienie w pasku) – gdy push nie zadziała:
+    serwer XMPP nie ogłasza `urn:xmpp:push:0` albo telefon nie ma dystrybutora UnifiedPush ani usług Google.
+  - Tryb wybierany sam, osobno dla każdego konta, i pokazywany użytkownikowi.
+  - Do ustalenia przed pracą: zgoda na nowe zależności (Firebase, ewentualnie biblioteka UnifiedPush) i kto
+    utrzymuje bramkę push (XEP-0357 „app server”), potrzebną obu usługom.
 
 ### C. Wiele urządzeń (ponad AQQ)
 
