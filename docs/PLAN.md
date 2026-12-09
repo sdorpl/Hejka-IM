@@ -1162,6 +1162,48 @@ więc **ponad AQQ** – odstępstwo do opisania w `docs/ANALIZA.md`, z opcją wy
 „Powiadomienia” na pasku widoków – centrum powiadomień z licznikiem nieodczytanych zdarzeń (część C);
 (3) widok startowy na Androidzie – Powiadomienia.
 
+## Etap 12 – poprawki interfejsu ☐
+
+Zgłoszone przez użytkownika 2026-12-09. Każda pozycja – osobny commit, test w oknie (scenariusz zrzutów zmienionego
+okna) i na Androidzie (emulator albo telefon, kopia `pl.hejka.im.test`).
+
+- ☐ **Menu kontekstowe i podmenu – działanie i wygląd:** wspólny kod menu (`common.js`) – podmenu otwierane
+  po najechaniu z opóźnieniem i „korytarzem” do podmenu (nie zamyka się przy ukośnym ruchu myszy), klawiatura
+  (←/→ wchodzi i wychodzi z podmenu, ↑/↓, Enter, Esc, litera skrótu), podmenu i menu zawsze w granicach ekranu
+  (odwrócenie w lewo/w górę), jedno otwarte menu naraz, zamknięcie po kliknięciu poza menu i po utracie fokusu
+  okna; wygląd – odstępy, separatory, wyłączone pozycje, ikony i znaczniki zaznaczenia w jednej kolumnie,
+  strzałka podmenu; skórki – te same klasy w kontrakcie (`menu`), poprawione w skórce wbudowanej i przykładowych.
+- ☐ **Wyszukiwarka na liście kontaktów – łatwy dostęp i naprawa na Androidzie.** Błąd: polecenie „Szukaj”
+  z menu otwiera szukajkę z pustym tekstem, a `applyFilter` przy pustym polu od razu ją zamyka
+  (`app/ui/main.js`, „szukajka”) – na komputerze otwiera się ją zwykle wpisaniem litery, na telefonie nie ma
+  innej drogi. Naprawa: puste pole nie zamyka szukajki (zamyka Esc, Wstecz, przycisk ✕, Backspace na pustym
+  polu – jak dziś na komputerze). Dostęp: ikona lupy na pasku widoków (zawsze widoczna, na telefonie także
+  w menu kompaktowym), na Androidzie systemowe Wstecz zamyka szukajkę, klawiatura ekranowa otwiera się sama;
+  szukanie po nazwie, JID i opisie, bez wielkości liter i polskich znaków.
+- ☐ **Kontakty GG w osobnej grupie:** opcja (Ustawienia → Lista kontaktów albo ustawienia konta GG) „Pokaż
+  kontakty sieci GG w osobnej grupie” – grupa o nazwie sieci (albo konta, gdy kont GG jest kilka) zamiast grup
+  z listy GG; ogólnie dla każdej sieci z dodatku (rodzaj sieci z `protocol`), nie tylko GG. Grupy na serwerze
+  GG bez zmian (to tylko widok).
+- ☐ **Zbiorowe zarządzanie kontaktami:** zaznaczanie wielu kontaktów – Ctrl+klik, Shift+klik (zakres),
+  Ctrl+A w grupie; na telefonie tryb zaznaczania po przytrzymaniu (pole wyboru przy kontaktach, licznik
+  i polecenia na pasku, Wstecz wychodzi z trybu). Polecenia dla zaznaczonych: Usuń (jedno potwierdzenie
+  z liczbą), Przenieś do grupy / Kopiuj do grupy, Usuń z grupy, Zablokuj / Odblokuj, cofnij i nadaj
+  autoryzację, wyślij wiadomość do wielu (wzór: AQQ „Wyślij do grupy”, jeśli jest – sprawdzić w ANALIZIE),
+  eksport zaznaczonych. Zmiany listy na serwerze – jedną strofą `iq` na kontakt, z kolejką i podsumowaniem
+  błędów; kontakty różnych kont i sieci – każde konto osobno (sieci z dodatku – gdy API wtyczek protokołowych
+  dostanie edycję listy, etap 8). Granica danych: komenda Tauri z listą (limit liczby kontaktów, JID
+  walidowane), test modelu i na serwerze testowym.
+- ☐ **Kształt awatara wymuszony globalnie:** ustawienie skórki `skin.avatar` (`square` – kwadrat 1:1, `circle` –
+  koło) obowiązuje we wszystkich miejscach – lista kontaktów, karta „Ja”, okno rozmowy i wiadomości, wizytówka,
+  edytor awatara (podgląd), powiadomienia w programie, uczestnicy pokoju, Centrum akcji, okna wtyczek; obrazek
+  dowolnych proporcji przycinany do środka (`object-fit: cover`), nigdy rozciągany. Wspólna klasa i zmienna CSS
+  w kontrakcie skórek zamiast stylów w każdym oknie; skórka bez ustawienia – kwadrat.
+- ☐ **Android – przebudowane menu:** menu kompaktowe dopasowane do telefonu zamiast przeniesionego paska menu –
+  arkusz od dołu ekranu (bottom sheet) albo pełny widok z sekcjami (Stan i opis, Kontakty, Rozmowy, Konta,
+  Ustawienia, Pomoc), duże pola pod palec, ikony przy każdej pozycji, najczęstsze polecenia na wierzchu (nowa
+  rozmowa, dodaj kontakt, szukaj, stan), rzadsze w podmenu rozwijanym w miejscu; menu kontaktu (przytrzymanie) –
+  też jako arkusz od dołu. Projekt układu do akceptacji użytkownika przed implementacją (zrzuty z emulatora).
+
 ## Android ◐
 
 Jeden kod z komputerami; różnice okien w `app/src/platform.rs`, opis budowy i działania –
