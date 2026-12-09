@@ -314,25 +314,30 @@ usunięcie oznacza nową wersję, a stara nazwa działa jeszcze co najmniej prze
   szkło, zaokrąglenia)), `.avatar-img` (element z awatarem jako obrazkiem tła (klasa empty – bez awatara, znak
   zastępczy)).
 - Okno `list`: `#top` (góra okna: pasek menu, widoki, karta konta), `#menubar` (pasek menu), `#tabs` (pasek widoków
-  (Kontakty, Czaty)), `#compact-btn` (przycisk menu kompaktowego (ikona stanu; widoczny w stylu Kompaktowym)),
-  `#compact-menu` (menu kompaktowe (Program, Kontakty, Pomoc)), `.compact-tabs` (zakładki menu kompaktowego), `#me`
-  (karta konta), `.me-name` (nazwa konta na karcie), `.me-state` (nazwa stanu na karcie), `.me-account` (opis na
-  karcie), `.me-resources` (odnośnik „Zasoby”), `#list` (lista kontaktów), `#groups` (grupy listy), `.group` (grupa),
-  `.group-head` (nagłówek grupy), `.group-toggle` (znak zwinięcia grupy), `.group-name` (nazwa grupy), `.group-count`
-  (licznik (dostępni/wszyscy)), `.group-vis` (kropka „Pokaż/Ukryj kontakty rozłączone” (akcja toggle-offline)),
-  `.online-only` (grupa z samymi dostępnymi kontaktami (na .group-head)), `.group-empty` (napis „Brak kontaktów”),
-  `.contact` (kontakt), `.contact-text` (nazwa i opis kontaktu), `.contact-name` (nazwa kontaktu), `.contact-status`
-  (opis kontaktu), `.contact-tune` (słuchany utwór w miejscu opisu (span.contact-status.contact-tune, XEP-0118)),
-  `#seek` (pole „Znajdź kontakt”), `#rooms-view` (widok „Czaty”), `.rv-list` (lista pokoi), `#statusbar` (pasek stanu
-  kont), `.account-state` (stan jednego konta w pasku), `.me-body` (treść karty konta ze szablonu account (w programie
-  display: contents)), `.tip-status` (opis w podpowiedzi), `.tip-tune` (słuchany utwór w podpowiedzi (tytuł, źródło,
-  czas trwania)), `.register-dialog` (okno „Nowe konto na <serwer>” – formularz rejestracji konta z serwera),
-  `img.captcha` (obrazek do przepisania (CAPTCHA) w formularzach z serwera (także okno „Transporty”)), `.tip-res`
-  (połączenie (zasób) w podpowiedzi), `.rv-name` (nazwa pokoju w „Czatach”), `.rv-mark` (znaczek pokoju (hasło,
-  obecność, stały)), `.rv-count` (liczba osób w pokoju), `.contact-jid` (JID pod nazwą kontaktu), `.contact-avatar`
-  (awatar kontaktu na liście (też .avatar; klasa empty – bez awatara)), `.unread-count` (licznik nieprzeczytanych przy
-  kontakcie), `.unread-mark` (znak nieprzeczytanej wiadomości w miejscu ikony stanu (też .status-dot,
-  data-status="unread")), `.group-unread` (suma nieprzeczytanych w nagłówku grupy).
+  (Kontakty, Czaty, Powiadomienia)), `#compact-btn` (przycisk menu kompaktowego (ikona stanu; widoczny w stylu
+  Kompaktowym)), `#compact-menu` (menu kompaktowe (Program, Kontakty, Pomoc)), `.compact-tabs` (zakładki menu
+  kompaktowego), `#me` (karta konta), `.me-name` (nazwa konta na karcie), `.me-state` (nazwa stanu na karcie),
+  `.me-account` (opis na karcie), `.me-resources` (odnośnik „Zasoby”), `#list` (lista kontaktów), `#groups` (grupy
+  listy), `.group` (grupa), `.group-head` (nagłówek grupy), `.group-toggle` (znak zwinięcia grupy), `.group-name`
+  (nazwa grupy), `.group-count` (licznik (dostępni/wszyscy)), `.group-vis` (kropka „Pokaż/Ukryj kontakty rozłączone”
+  (akcja toggle-offline)), `.online-only` (grupa z samymi dostępnymi kontaktami (na .group-head)), `.group-empty`
+  (napis „Brak kontaktów”), `.contact` (kontakt), `.contact-text` (nazwa i opis kontaktu), `.contact-name` (nazwa
+  kontaktu), `.contact-status` (opis kontaktu), `.contact-tune` (słuchany utwór w miejscu opisu
+  (span.contact-status.contact-tune, XEP-0118)), `#seek` (pole „Znajdź kontakt”), `#rooms-view` (widok „Czaty”),
+  `.rv-list` (lista pokoi), `#statusbar` (pasek stanu kont), `.account-state` (stan jednego konta w pasku), `.me-body`
+  (treść karty konta ze szablonu account (w programie display: contents)), `.tip-status` (opis w podpowiedzi),
+  `.tip-tune` (słuchany utwór w podpowiedzi (tytuł, źródło, czas trwania)), `.register-dialog` (okno „Nowe konto na
+  <serwer>” – formularz rejestracji konta z serwera), `img.captcha` (obrazek do przepisania (CAPTCHA) w formularzach z
+  serwera (także okno „Transporty”)), `.tip-res` (połączenie (zasób) w podpowiedzi), `.rv-name` (nazwa pokoju w
+  „Czatach”), `.rv-mark` (znaczek pokoju (hasło, obecność, stały)), `.rv-count` (liczba osób w pokoju), `.contact-jid`
+  (JID pod nazwą kontaktu), `.contact-avatar` (awatar kontaktu na liście (też .avatar; klasa empty – bez awatara)),
+  `.unread-count` (licznik nieprzeczytanych przy kontakcie), `.unread-mark` (znak nieprzeczytanej wiadomości w miejscu
+  ikony stanu (też .status-dot, data-status="unread")), `.group-unread` (suma nieprzeczytanych w nagłówku grupy),
+  `#events-view` (widok „Powiadomienia” (ostatnie rozmowy; etap 11)), `.ev-filter` (przełącznik „Wszystkie /
+  Nieprzeczytane” (przyciski z klasą active)), `.ev-list` (lista wierszy widoku „Powiadomienia”), `.ev-name` (nazwa w
+  wierszu), `.ev-time` (czas w wierszu), `.ev-preview` (początek ostatniej wiadomości), `.ev-account` (nazwa konta
+  przy wierszu (kilka kont)), `.ev-icon` (ikona pokoju w wierszu (data-icon)), `.ev-empty` (napis „Brak powiadomień”),
+  `.view-badge` (licznik nieodczytanych zdarzeń na przycisku widoku „Powiadomienia”).
 - Okno `chat`: `#room-head` (temat pokoju), `#middle` (wiadomości i uczestnicy), `#messages` (wiadomości), `.msg`
   (wiadomość), `.msg-head` (nagłówek wiadomości), `.msg-who` (nadawca), `.msg-time` (czas), `.msg-body` (treść),
   `#occupants` (uczestnicy pokoju), `#occupants-head` (nagłówek uczestników), `#occupant-list` (lista uczestników),
@@ -406,10 +411,12 @@ wychodząca).
 
 **Szablony** (opis działania – „Szablony HTML” wyżej):
 
-- `list-body` – szkielet okna `list`: szkielet okna głównego (wzór: Contacts/Body.htm); każde miejsce obowiązkowe.
-  Miejsca: `menu` (pasek menu (#menubar)), `views` (pasek widoków (#tabs)), `account` (karta konta (#me)), `notices`
-  (komunikaty (#notices)), `auth` (prośby o autoryzację (#auth-requests)), `list` (lista kontaktów (#list)), `seek`
-  (pole „Znajdź kontakt” (#seek)), `rooms` (widok „Czaty” (#rooms-view)), `statusbar` (pasek stanu kont (#statusbar)).
+- `list-body` – szkielet okna `list`: szkielet okna głównego (wzór: Contacts/Body.htm); każde miejsce obowiązkowe poza
+  „optional” (bez niego program wstawia element za wskazanym miejscem). Miejsca: `menu` (pasek menu (#menubar)),
+  `views` (pasek widoków (#tabs)), `account` (karta konta (#me)), `notices` (komunikaty (#notices)), `auth` (prośby o
+  autoryzację (#auth-requests)), `list` (lista kontaktów (#list)), `seek` (pole „Znajdź kontakt” (#seek)), `rooms`
+  (widok „Czaty” (#rooms-view)), `events` (widok „Powiadomienia” (#events-view; nieobowiązkowe – brak: program wstawia
+  go za widokiem „Czaty”)), `statusbar` (pasek stanu kont (#statusbar)). Nieobowiązkowe: `events`.
 - `group` – fragment `list`: nagłówek grupy (wzór: Contacts/Group.htm); program dokłada klasę group-head, a w grupie z
   samymi dostępnymi kontaktami – także online-only, a z nieprzeczytanymi – unread. Znaczniki: `{{name}}` (nazwa
   grupy), `{{online}}` (dostępni), `{{total}}` (wszyscy), `{{count}}` („(dostępni/wszyscy)”), `{{switch}}` („-”
@@ -454,6 +461,16 @@ wychodząca).
   zaznacza, dwuklik dołącza. Znaczniki: `{{name}}` (nazwa pokoju), `{{jid}}` (adres pokoju), `{{occupants}}` (liczba
   osób albo „?”). Miejsca: `marks` (znaczki: hasło, „jesteś w pokoju”, stały / tymczasowy (span.rv-mark)). Akcje:
   `join` (kliknięcie dołącza do pokoju). Wymagane: `name`.
+- `event` – fragment `list`: wiersz widoku „Powiadomienia” (ponad wzór, etap 11): ostatnia rozmowa z kontaktem albo w
+  pokoju; program dokłada klasy event-row, event-<rodzaj> (chat, room, private), unread (nieprzeczytane albo nowe w
+  pokoju), out (ostatnia wiadomość nasza), room (pokój), picked (zaznaczony) i atrybuty data-account, data-jid;
+  kliknięcie i Enter otwierają rozmowę, prawy przycisk – menu. Znaczniki: `{{name}}` (nazwa kontaktu albo pokoju),
+  `{{when}}` (czas ostatniej wiadomości: dziś „gg:mm”, wczoraj „wczoraj”, starsze – data), `{{text}}` (początek
+  ostatniej wiadomości („Ja: …” dla wysłanej)), `{{kind}}` (rodzaj wiersza: chat, room, private), `{{unread}}` (liczba
+  nieprzeczytanych (pusta – brak)). Miejsca: `icon` (ikona: stan kontaktu (span.status-dot) albo pokój (span.ev-icon z
+  data-icon)), `account` (nazwa konta (span.ev-account) – tylko przy kilku kontach), `count` (licznik nieprzeczytanych
+  (span.unread-count) albo znak „nowe” pokoju (span.unread-count.fresh)). Akcje: `open` (otwiera rozmowę), `menu`
+  (otwiera menu wiersza). Wymagane: `name`.
 - `chat-body` – szkielet okna `chat`: szkielet okna rozmów (wzór: Message/body.htm i układ okna rozmowy); każde
   miejsce obowiązkowe. Miejsca: `notices` (komunikaty (#notices)), `topic` (temat pokoju (#room-head)), `messages`
   (wiadomości i uczestnicy (#middle)), `tabs` (pasek zakładek (#tabs)), `input` (pole wpisywania (#input)), `toolbar`

@@ -81,6 +81,8 @@ def render(c):
             parts.append("Akcje: " + listing(t["actions"]) + ".")
         if t.get("required"):
             parts.append("Wymagane: " + ", ".join(f"`{r}`" for r in t["required"]) + ".")
+        if t.get("optional"):
+            parts.append("Nieobowiązkowe: " + ", ".join(f"`{r}`" for r in t["optional"]) + ".")
         out += wrap(" ".join(parts), "  ")
     out.append("")
     out += wrap("**Ikony** (zmienna `--hk-icon-<nazwa>` z obrazkiem, atrybut `data-icon=\"<nazwa>\"` – ikona "

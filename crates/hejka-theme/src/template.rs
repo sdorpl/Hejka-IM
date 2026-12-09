@@ -109,6 +109,10 @@ const BUILTIN: &[(&str, &str)] = &[
     ),
     ("room", include_str!("../../../app/ui/templates/room.html")),
     (
+        "event",
+        include_str!("../../../app/ui/templates/event.html"),
+    ),
+    (
         "occupant",
         include_str!("../../../app/ui/templates/occupant.html"),
     ),
@@ -183,7 +187,10 @@ pub(crate) fn parse(
         }
     };
     let required: Vec<&String> = if spec.skeleton {
-        spec.slots.keys().collect()
+        spec.slots
+            .keys()
+            .filter(|k| !spec.optional.contains(k))
+            .collect()
     } else {
         spec.required.iter().collect()
     };
@@ -732,6 +739,21 @@ mod tests {
         assert!(
             err("chat-body", &format!("<main>{missing}</main>"))
                 .contains("<hk-slot name=\"toolbar\">")
+        );
+        // Szkielet okna głównego bez nieobowiązkowego miejsca `events` (skórki sprzed etapu 11) – dobry;
+        // bez obowiązkowego `rooms` – odrzucony.
+        let slots = |skip: &str| -> String {
+            spec("list-body")
+                .slots
+                .keys()
+                .filter(|s| s.as_str() != skip)
+                .map(|s| format!("<hk-slot name=\"{s}\"></hk-slot>"))
+                .collect()
+        };
+        assert!(check("list-body", &format!("<div>{}</div>", slots("events"))).is_ok());
+        assert!(
+            err("list-body", &format!("<div>{}</div>", slots("rooms")))
+                .contains("<hk-slot name=\"rooms\">")
         );
     }
 

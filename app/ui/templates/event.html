@@ -1,0 +1,14 @@
+<!-- Wiersz widoku „Powiadomienia”: rozmowa (kontakt, pokój, wiadomość prywatna) albo inne zdarzenie.
+     Program dokłada klasy event-row, unread, picked, out (ostatnia wiadomość nasza), room, event-<rodzaj>
+     i atrybuty data-account, data-jid; kliknięcie albo Enter wykonuje, prawy przycisk – menu. -->
+<li>
+  <hk-slot name="icon"></hk-slot>
+  <span class="ev-text">
+    <span class="ev-head">
+      <span class="ev-name">{{name}}</span>
+      <hk-slot name="account"></hk-slot>
+      <span class="ev-time">{{when}}</span>
+    </span>
+    <span class="ev-line"><span class="ev-preview">{{text}}</span><hk-slot name="count"></hk-slot></span>
+  </span>
+</li>

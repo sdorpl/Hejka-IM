@@ -159,7 +159,7 @@
     "list": {
       "#top": "góra okna: pasek menu, widoki, karta konta",
       "#menubar": "pasek menu",
-      "#tabs": "pasek widoków (Kontakty, Czaty)",
+      "#tabs": "pasek widoków (Kontakty, Czaty, Powiadomienia)",
       "#compact-btn": "przycisk menu kompaktowego (ikona stanu; widoczny w stylu Kompaktowym)",
       "#compact-menu": "menu kompaktowe (Program, Kontakty, Pomoc)",
       ".compact-tabs": "zakładki menu kompaktowego",
@@ -201,7 +201,17 @@
       ".contact-avatar": "awatar kontaktu na liście (też .avatar; klasa empty – bez awatara)",
       ".unread-count": "licznik nieprzeczytanych przy kontakcie",
       ".unread-mark": "znak nieprzeczytanej wiadomości w miejscu ikony stanu (też .status-dot, data-status=\"unread\")",
-      ".group-unread": "suma nieprzeczytanych w nagłówku grupy"
+      ".group-unread": "suma nieprzeczytanych w nagłówku grupy",
+      "#events-view": "widok „Powiadomienia” (ostatnie rozmowy; etap 11)",
+      ".ev-filter": "przełącznik „Wszystkie / Nieprzeczytane” (przyciski z klasą active)",
+      ".ev-list": "lista wierszy widoku „Powiadomienia”",
+      ".ev-name": "nazwa w wierszu",
+      ".ev-time": "czas w wierszu",
+      ".ev-preview": "początek ostatniej wiadomości",
+      ".ev-account": "nazwa konta przy wierszu (kilka kont)",
+      ".ev-icon": "ikona pokoju w wierszu (data-icon)",
+      ".ev-empty": "napis „Brak powiadomień”",
+      ".view-badge": "licznik nieodczytanych zdarzeń na przycisku widoku „Powiadomienia”"
     },
     "chat": {
       "#room-head": "temat pokoju",
@@ -363,7 +373,7 @@
     "list-body": {
       "window": "list",
       "skeleton": true,
-      "description": "szkielet okna głównego (wzór: Contacts/Body.htm); każde miejsce obowiązkowe",
+      "description": "szkielet okna głównego (wzór: Contacts/Body.htm); każde miejsce obowiązkowe poza „optional” (bez niego program wstawia element za wskazanym miejscem)",
       "slots": {
         "menu": "pasek menu (#menubar)",
         "views": "pasek widoków (#tabs)",
@@ -373,8 +383,12 @@
         "list": "lista kontaktów (#list)",
         "seek": "pole „Znajdź kontakt” (#seek)",
         "rooms": "widok „Czaty” (#rooms-view)",
+        "events": "widok „Powiadomienia” (#events-view; nieobowiązkowe – brak: program wstawia go za widokiem „Czaty”)",
         "statusbar": "pasek stanu kont (#statusbar)"
-      }
+      },
+      "optional": [
+        "events"
+      ]
     },
     "group": {
       "window": "list",
@@ -500,6 +514,29 @@
       },
       "actions": {
         "join": "kliknięcie dołącza do pokoju"
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "event": {
+      "window": "list",
+      "description": "wiersz widoku „Powiadomienia” (ponad wzór, etap 11): ostatnia rozmowa z kontaktem albo w pokoju; program dokłada klasy event-row, event-<rodzaj> (chat, room, private), unread (nieprzeczytane albo nowe w pokoju), out (ostatnia wiadomość nasza), room (pokój), picked (zaznaczony) i atrybuty data-account, data-jid; kliknięcie i Enter otwierają rozmowę, prawy przycisk – menu",
+      "markers": {
+        "name": "nazwa kontaktu albo pokoju",
+        "when": "czas ostatniej wiadomości: dziś „gg:mm”, wczoraj „wczoraj”, starsze – data",
+        "text": "początek ostatniej wiadomości („Ja: …” dla wysłanej)",
+        "kind": "rodzaj wiersza: chat, room, private",
+        "unread": "liczba nieprzeczytanych (pusta – brak)"
+      },
+      "slots": {
+        "icon": "ikona: stan kontaktu (span.status-dot) albo pokój (span.ev-icon z data-icon)",
+        "account": "nazwa konta (span.ev-account) – tylko przy kilku kontach",
+        "count": "licznik nieprzeczytanych (span.unread-count) albo znak „nowe” pokoju (span.unread-count.fresh)"
+      },
+      "actions": {
+        "open": "otwiera rozmowę",
+        "menu": "otwiera menu wiersza"
       },
       "required": [
         "name"

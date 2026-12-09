@@ -601,14 +601,15 @@ const Hejka = (() => {
   // Szkielet okna ze skórki: elementy programu (miejsca) przenoszone do szkieletu; w miejscu, z którego
   // wyszły, zostaje znacznik-komentarz, dzięki któremu wracają, gdy skórka się zmieni.
   let skeleton = null; // { name, slots: {nazwa: element}, marks: Map, root, hidden: [] }
-  function defineSkeleton(name, slots) {
+  /** `fallback` – miejsca nieobowiązkowe: {miejsce: miejsce, za którym program je wstawia, gdy skórka go nie ma}. */
+  function defineSkeleton(name, slots, fallback = {}) {
     const marks = new Map();
     for (const el of Object.values(slots)) {
       const mark = document.createComment("hk-slot");
       el.before(mark);
       marks.set(el, mark);
     }
-    skeleton = { name, slots, marks, root: null, hidden: [] };
+    skeleton = { name, slots, fallback, marks, root: null, hidden: [] };
     applySkeleton();
   }
 
@@ -635,6 +636,12 @@ const Hejka = (() => {
       while (first.parentNode !== document.body) first = first.parentNode;
       document.body.insertBefore(root, first);
       skeleton.root = root;
+      // Miejsce nieobowiązkowe, którego skórka nie ma (element został przy znaczniku) – za wskazanym.
+      for (const [slot, after] of Object.entries(skeleton.fallback)) {
+        const el = skeleton.slots[slot];
+        const anchor = skeleton.slots[after];
+        if (el && anchor && el.previousSibling === skeleton.marks.get(el) && root.contains(anchor)) anchor.after(el);
+      }
       // Pojemniki programu, z których wszystko wyjęto (np. #top, #bottom), znikają.
       for (const mark of skeleton.marks.values()) {
         const box = mark.parentNode;

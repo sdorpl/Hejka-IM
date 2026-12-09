@@ -1132,7 +1132,7 @@ więc **ponad AQQ** – odstępstwo do opisania w `docs/ANALIZA.md`, z opcją wy
   licznik z rdzenia zamiast własnych 32 wiadomości). Dźwięk i dymek bez zmian (jak dziś przy nowej wiadomości).
 - ✅ **Pokoje:** licznik tylko wiadomości z wzmianką pseudonimu albo do mnie (prywatnych); pozostałe – sam znak
   „nowe” bez liczby, żeby ruchliwy pokój nie zalewał licznika (jak Gajim, Conversations).
-- ◐ **Polecenia:** (2026-12-09: menu kontaktu i Kontakty; widok Powiadomienia – z nim) menu kontaktu i widoku Powiadomienia „Oznacz jako przeczytane”, Kontakty → „Oznacz wszystkie jako
+- ✅ **Polecenia:** menu kontaktu i widoku Powiadomienia „Oznacz jako przeczytane”, Kontakty → „Oznacz wszystkie jako
   przeczytane”.
 
 ### C. Widok „Powiadomienia”: ostatnie rozmowy i zdarzenia (ponad AQQ)
@@ -1143,7 +1143,8 @@ więc **ponad AQQ** – odstępstwo do opisania w `docs/ANALIZA.md`, z opcją wy
   bez czytania całych plików), zapis atomowy z opóźnieniem (kilka sekund, natychmiast przy zamknięciu programu).
   Brak albo uszkodzenie indeksu – odbudowa z końców plików archiwum w tle. Bez zapisu rozmów w archiwum indeks
   trzyma tylko JID i czas, bez treści. „Usuń” w Historii (całość rozmówcy) i usunięcie konta usuwają też wpis.
-- ☐ **Widok „Powiadomienia” – centrum powiadomień** (decyzja 2026-12-08) na pasku widoków okna głównego, obok
+- ◐ **Widok „Powiadomienia” – centrum powiadomień** (2026-12-09: rozmowy, przełącznik, menu, klawisze, licznik
+  na ikonie; brak – inne zdarzenia) (decyzja 2026-12-08) na pasku widoków okna głównego, obok
   Kontaktów i Czatów. Nazwa jak widok powiadomień AQQ (`TfrmMain.lng` 0143); źródła Centrum Powiadomień z etapu
   10 (RSS/IMAP) trafią później do tego samego widoku. Ikona widoku ma **licznik nieodczytanych zdarzeń**.
   Rozmowa z nowymi wiadomościami liczy się jako jedno zdarzenie (liczba wiadomości stoi przy jej wierszu), więc
@@ -1163,14 +1164,14 @@ więc **ponad AQQ** – odstępstwo do opisania w `docs/ANALIZA.md`, z opcją wy
     przeczytane, Usuń wszystko z widoku (napisy jak w AQQ – `TfrmMain.lng` 0138/0140).
   - Wiele kont – wspólna lista z nazwą konta przy wierszu, gdy kont jest więcej niż jedno. Konta GG (dodatek) –
     tak samo, przez wspólny model rozmów i zdarzeń; wtyczki – w przyszłości punkt rozszerzeń „dodaj zdarzenie”.
-- ☐ **Skórki:** nowa część kontraktu `events` (`app/ui/skin-contract.json`, szablon wiersza rozmowy i zdarzenia,
+- ✅ **Skórki:** (2026-12-09: szablon `event`, miejsce szkieletu `events` nieobowiązkowe – skórki bez niego
+  dostają widok za „Czatami”) nowa część kontraktu `events` (`app/ui/skin-contract.json`, szablon wiersza rozmowy i zdarzenia,
   klasy `.unread`, `.room`, `.out`, `.event-<rodzaj>`, licznik na ikonie widoku), wystylowana w skórce wbudowanej
   i przykładowych; dokumentacja kontraktu (`tools/skin-contract-doc.py`).
 - ☐ **Android:** opcja „Widok po uruchomieniu: Kontakty / Powiadomienia”, domyślnie Powiadomienia (decyzja
   2026-12-08; na komputerach domyślnie Kontakty, jak AQQ – odstępstwo do opisania w `docs/ANALIZA.md`); stuknięcie
   w powiadomienie systemowe otwiera rozmowę albo zdarzenie, Wstecz wraca do widoku Powiadomienia.
-- ◐ **Ustawienia → Rozmowa:** (2026-12-09: dwie pierwsze opcje pamięci i liczba rozmów; „Pokazuj widok” – z
-  widokiem) „Pamiętaj nieprzeczytane po zamknięciu programu” (domyślnie włączone), „Pokazuj
+- ◐ **Ustawienia → Rozmowa:** (2026-12-09: trzy opcje; brak – rodzaje zdarzeń w Ustawienia → Powiadomienia)
   widok Powiadomienia” (domyślnie włączone), „Liczba ostatnich rozmów” (10–200, domyślnie 50); Ustawienia →
   Powiadomienia: które rodzaje zdarzeń trafiają do widoku i do licznika.
 

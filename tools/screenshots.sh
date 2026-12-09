@@ -660,14 +660,25 @@ rows = [(now - 600, False, "Odezwij się, jak wrócisz"), (now - 120, True, "Jes
 with open(path, "a") as f:
     for i, (t, inc, body) in enumerate(rows, last + 1):
         f.write(json.dumps({"id": i, "time": t, "incoming": inc, "body": body}, ensure_ascii=False) + "\n")
-recent = {"accounts": {"1": [{"jid": "ola@hejka.test", "time": now - 60, "preview": "Mam pytanie o jutro",
-    "unread": 2, "unread_first": now - 120, "unread_last": now - 60}]}}
+recent = {"accounts": {"1": [
+    {"jid": "ola@hejka.test", "time": now - 60, "preview": "Mam pytanie o jutro",
+     "unread": 2, "unread_first": now - 120, "unread_last": now - 60},
+    {"jid": "kawa@conference.hejka.test", "kind": "room", "time": now - 300, "preview": "ewa: kto idzie?",
+     "fresh": True},
+    {"jid": "ewa@hejka.test", "time": now - 90000, "outgoing": True, "preview": "Do jutra!"}]}}
 json.dump(recent, open(f"{d}/recent.json", "w"), ensure_ascii=False)
 PY
 start_app
 sleep 3
 shot 50-nieprzeczytane-lista
 locate "Hejka IM (2)" || fail "tytuł okna listy bez liczby nieprzeczytanych"
+click 117 43                     # widok „Powiadomienia”
+shot 50-widok-powiadomienia
+$X rclick $((WX + 150)) $((WY + 125))   # menu wiersza
+sleep 0.5
+shot 50-widok-powiadomienia-menu
+$X key Escape
+click 20 43                      # z powrotem Kontakty
 click 150 200                    # lista (fokus)
 $X type "ola"
 sleep 0.5

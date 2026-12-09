@@ -1035,8 +1035,26 @@ tam przy otwartej zakładce. Trwałe nieprzeczytane są **ponad AQQ** (z opcją 
   wszystkie”) dopisuje, otwarcie rozmowy usuwa, usunięcie konta czyści. Wejścia: menu zasobnika (podmenu),
   menu listy zakładek okna rozmów, Kontakty → „Ostatnio zamknięte zakładki…”. Pokój – ponowne dołączenie
   z zapamiętanym pseudonimem.
-- Ustawienia → Rozmowa: „Pamiętaj nieprzeczytane…” (włączone), „Pamiętaj N ostatnich rozmów” (10–200,
-  domyślnie 50 – długość listy widoku „Powiadomienia”).
+- Ustawienia → Rozmowa: „Pamiętaj nieprzeczytane…” (włączone), „Pokazuj widok „Powiadomienia”” (włączone),
+  „Pamiętaj N ostatnich rozmów” (10–200, domyślnie 50 – długość listy widoku „Powiadomienia”).
+
+### Widok „Powiadomienia” (etap 11, część C, 2026-12-09)
+
+Ponad AQQ (nazwa jak widok powiadomień AQQ). Trzeci przycisk paska widoków okna głównego (dzwonek) z czerwonym
+licznikiem nieodczytanych zdarzeń – rozmowa z nowymi wiadomościami to jedno zdarzenie, pokój z samym znakiem
+„nowe” też. Widok zastępuje kartę konta i listę kontaktów jak „Czaty”; „Kontakty” albo Escape (Wstecz na
+Androidzie) wraca.
+
+- U góry przełącznik „Wszystkie / Nieprzeczytane”; niżej ostatnie rozmowy ze wszystkich kont: nieprzeczytane na
+  górze, potem od najnowszej, do liczby z ustawień (nieprzeczytane zawsze). Wiersz: ikona stanu kontaktu albo
+  pokoju, nazwa, nazwa konta (przy kilku kontach), czas (dziś „gg:mm”, wczoraj „wczoraj”, starsze – data),
+  początek ostatniej wiadomości („Ja: …” dla wysłanej), licznik albo kropka „nowe” pokoju; nieprzeczytane
+  pogrubione.
+- Klik albo Enter otwiera rozmowę (pokój – ponowne wejście z zapamiętanym pseudonimem), ↑/↓/Home/End wybór,
+  Delete – „Usuń z widoku” (archiwum zostaje). Menu: Otwórz, Oznacz jako przeczytane, Historia, Wizytówka (nie dla
+  pokoju), Usuń z widoku | Oznacz wszystkie jako przeczytane, Usuń wszystko z widoku (nieprzeczytane zostają).
+- Skórki: szablon wiersza `event`; w szkielecie okna głównego miejsce `events` jest nieobowiązkowe – skórka bez
+  niego dostaje widok za widokiem „Czaty” (pierwsze miejsce nieobowiązkowe kontraktu, pole `optional`).
 
 ## Usługi XMPP (wzór: `frmServiceDisco`, `frmSearch`, `frmTransport`, `frmChatEditor`)
 

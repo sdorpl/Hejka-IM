@@ -34,7 +34,7 @@ pub struct TemplateSpec {
     pub window: String,
     #[serde(default)]
     pub description: String,
-    /// Szkielet okna – wszystkie miejsca (`slots`) są obowiązkowe.
+    /// Szkielet okna – wszystkie miejsca (`slots`) poza `optional` są obowiązkowe.
     #[serde(default)]
     pub skeleton: bool,
     /// Znaczniki `{{nazwa}}` (wartości tekstowe).
@@ -49,6 +49,9 @@ pub struct TemplateSpec {
     /// Znaczniki albo miejsca, bez których szablon jest odrzucany.
     #[serde(default)]
     pub required: Vec<String>,
+    /// Szkielet okna: miejsca nieobowiązkowe (bez nich program wstawia element w swoje miejsce).
+    #[serde(default)]
+    pub optional: Vec<String>,
 }
 
 /// Rodzaj ikony: stan (kolorowy obrazek) albo akcja (maska w kolorze tekstu).

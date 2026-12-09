@@ -1517,6 +1517,7 @@ window.__hejkaBack = () => {
   if (compact.open || document.querySelector(".menu.open")) { closeMenus(); return true; }
   if (Hejka.back()) return true;
   if (window.HejkaRooms && window.HejkaRooms.shown()) { window.HejkaRooms.hide(); return true; }
+  if (window.HejkaEvents && window.HejkaEvents.shown()) { window.HejkaEvents.hide(); return true; }
   if (!$("#seek").hidden) { closeSeek(); return true; }
   return false;
 };
@@ -1525,8 +1526,8 @@ window.__hejkaBack = () => {
 Hejka.defineSkeleton("list-body", {
   menu: $("#menubar"), views: $("#tabs"), account: $("#me"), notices: $("#notices"),
   auth: $("#auth-requests"), list: $("#list"), seek: $("#seek"), rooms: $("#rooms-view"),
-  statusbar: $("#statusbar"),
-});
+  events: $("#events-view"), statusbar: $("#statusbar"),
+}, { events: "rooms" });
 /** Zakończenie programu; przy trwających transferach – pytanie (wzór: ExitWithTransfers). */
 async function quitApp() {
   const n = await invoke("transfers_active").catch(() => 0);

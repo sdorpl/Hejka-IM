@@ -378,6 +378,37 @@ html[data-hk-maximized] .resize-edge { display: none; }
 .resize-edge[data-dir="SouthWest"] { bottom: 0; left: 0; width: 8px; height: 8px; cursor: sw-resize; }
 .resize-edge[data-dir="SouthEast"] { bottom: 0; right: 0; width: 8px; height: 8px; cursor: se-resize; }
 
+/* Widok „Powiadomienia” (etap 11): przełącznik, wiersze ostatnich rozmów; licznik na przycisku widoku */
+#tabs button[data-tab="events"] { position: relative; }
+.view-badge { position: absolute; right: 0; top: 1px; min-width: 14px; padding: 0 3px; border-radius: 7px;
+  background: var(--hk-unread); color: #fff; font-size: 10px; line-height: 14px; text-align: center; }
+#titlebar-tools .view-badge { top: -2px; right: -3px; }
+#events-view { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 6px; }
+.ev-filter { display: flex; gap: 4px; flex: none; }
+.ev-filter .button { flex: 1; padding: 2px 8px; }
+.ev-filter .button.active { font-weight: bold; border-color: var(--hk-accent); }
+.ev-list { flex: 1; min-height: 0; margin: 0; padding: 0; list-style: none; overflow: auto;
+  border: 1px solid var(--hk-card-border); background: var(--hk-card); }
+.ev-list:focus { outline: none; }
+.ev-list .event-row { display: flex; gap: 6px; align-items: flex-start; padding: 4px 6px; cursor: default;
+  border-bottom: 1px solid var(--hk-card-border); }
+.ev-list .event-row:hover { background: var(--hk-bg); }
+.ev-list .event-row.picked { background: var(--hk-bg); outline: 1px dotted var(--hk-muted); outline-offset: -1px; }
+.event-row > .status-dot, .event-row > .ev-icon { margin-top: 3px; }
+.ev-icon::before { margin: 0; }
+.ev-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.ev-head, .ev-line { display: flex; gap: 6px; align-items: baseline; min-width: 0; }
+.ev-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.event-row.unread .ev-name, .event-row.unread .ev-preview { font-weight: bold; }
+.ev-account { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--hk-dim); font-size: 0.85em; }
+.ev-time { flex: none; color: var(--hk-muted); font-size: 0.85em; }
+.ev-preview { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--hk-muted); font-size: 0.9em; }
+.event-row.unread .ev-preview { color: var(--hk-fg); }
+.unread-count.fresh { min-width: 8px; padding: 0 3px; }
+.ev-empty { padding: 16px 8px; text-align: center; color: var(--hk-muted); }
+
 /* Widok „Czaty”: pokoje z oznaczeniami i liczbą osób, wczytywanie nad listą, edycja serwerów */
 #rooms-view { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 6px; }
 .rv-top, .rv-bottom { display: flex; gap: 4px; align-items: center; flex: none; }

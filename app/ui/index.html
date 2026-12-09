@@ -9,6 +9,7 @@
   <script src="forms.js" defer></script>
   <script src="main.js" defer></script>
   <script src="rooms-view.js" defer></script>
+  <script src="events-view.js" defer></script>
   <script src="plugins.js" defer></script>
 </head>
 <body>
@@ -89,7 +90,7 @@
       </div>
     </nav>
 
-    <!-- Widoki okna głównego (wzór: pasek widoków pod menu – kontakty, czaty). -->
+    <!-- Widoki okna głównego (wzór: pasek widoków pod menu – kontakty, czaty; powiadomienia – ponad wzór). -->
     <nav id="tabs" role="tablist" aria-label="Widok">
       <!-- Styl Kompaktowy (wzór: przycisk menu kompaktowego w belce kompozycji AQQ 3.0): pasek menu znika,
            przycisk z ikoną stanu otwiera menu łączące „Program”, „Kontakty” i „Pomoc”. -->
@@ -100,6 +101,9 @@
               aria-label="Kontakty"><img src="icons/view-contacts.svg" alt="" data-hk-icon="view-contacts"></button>
       <button type="button" role="tab" data-tab="rooms" aria-selected="false" title="Czaty – pokoje rozmów"
               aria-label="Czaty"><img src="icons/view-rooms.svg" alt="" data-hk-icon="view-rooms"></button>
+      <button type="button" role="tab" data-tab="events" aria-selected="false" title="Powiadomienia"
+              aria-label="Powiadomienia"><img src="icons/view-notifications.svg" alt=""
+              data-hk-icon="view-notifications"><span class="view-badge" hidden></span></button>
     </nav>
 
     <div id="compact-menu" class="menu-items" role="menu" aria-label="Menu" hidden>
@@ -160,6 +164,15 @@
       <button type="button" class="button" id="rv-create" disabled>Utwórz</button>
       <button type="button" class="button" id="rv-refresh">Odśwież</button>
     </div>
+  </section>
+
+  <!-- Widok „Powiadomienia” (ponad AQQ – etap 11): ostatnie rozmowy, nieprzeczytane na górze. -->
+  <section id="events-view" hidden>
+    <div id="ev-filter" class="ev-filter" role="group" aria-label="Pokaż">
+      <button type="button" class="button active" data-filter="all" aria-pressed="true">Wszystkie</button>
+      <button type="button" class="button" data-filter="unread" aria-pressed="false">Nieprzeczytane</button>
+    </div>
+    <ul id="ev-list" class="ev-list" tabindex="0" aria-label="Powiadomienia"></ul>
   </section>
 
   <footer id="statusbar"></footer>

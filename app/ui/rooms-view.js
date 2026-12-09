@@ -56,13 +56,16 @@
     $("#rv-rooms").focus();
   }
 
-  function hide() {
+  /** Chowa widok; `next` – widok, na który przechodzimy (inny niż Kontakty sam pokazuje swoje części). */
+  function hide(next = "contacts") {
     if (!shown()) return;
     $("#rooms-view").hidden = true;
-    CONTACT_PARTS.forEach((s) => $(s).classList.remove("rv-off"));
-    setTab("contacts");
     stop();
-    $("#list").focus();
+    if (next === "contacts") {
+      CONTACT_PARTS.forEach((s) => $(s).classList.remove("rv-off"));
+      setTab("contacts");
+      $("#list").focus();
+    }
   }
 
   // ---------------------------------------------------------------- serwery
@@ -411,9 +414,9 @@
 
   document.querySelectorAll("#tabs [data-tab]").forEach((b) => b.addEventListener("click", () => {
     if (b.dataset.tab === "rooms") show();
-    else hide();
+    else hide(b.dataset.tab);
   }));
-  $("#rv-back").addEventListener("click", hide);
+  $("#rv-back").addEventListener("click", () => hide());
   $("#rv-source").addEventListener("change", browse);
   $("#rv-refresh").addEventListener("click", async () => {
     try {
