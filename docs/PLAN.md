@@ -801,7 +801,9 @@ Model: wtyczki JS w Web Workerze (decyzja 2026-12-07). Opis zachowania i wynik s
   wtyczek → „Wykryto problem” z wyłącz [zalecane] / usuń / pozostaw i „Zakończ program”.
 - ✅ SDK: `docs/WTYCZKI.md` (format, cykl życia, zdarzenia, akcje, uprawnienia, limity, protokół) i przykład
   `docs/przyklady/autoodpowiedz/` (autoodpowiedź w stanie „Nieobecny”, polecenia we wszystkich miejscach,
-  ustawienia, `storage`); test przykładów i test okna (instalacja, menedżer, polecenia, autoodpowiedź przez
+  ustawienia, `storage`); witryna `docs/sdk.html` (2026-12-09; generowana z `docs/WTYCZKI.md` przez
+  `tools/sdk-site.py`, `--check` – czy aktualna: indeks wszystkich zdarzeń i akcji JS i WASM z filtrem, pełny kod
+  przykładów); test przykładów i test okna (instalacja, menedżer, polecenia, autoodpowiedź przez
   serwer testowy, zatrzymanie pętli bez końca, próba sieci, „Wykryto problem”).
 - ◐ Wykonawca WASM w rdzeniu – wtyczki protokołowe (inne sieci), `crates/hejka-wasm` na `wasmi` (decyzja
   2026-12-08). Opis ABI, zdarzeń i akcji – `docs/WTYCZKI.md` § „Wtyczki protokołowe (WASM)”.
@@ -825,7 +827,8 @@ Model: wtyczki JS w Web Workerze (decyzja 2026-12-07). Opis zachowania i wynik s
     - ✅ ikony stanów sieci (`protocol.icons`, PNG/SVG sprawdzane przez rdzeń) i strony sieci (`protocol.links`:
       rejestracja, przypomnienie hasła, konto – adres tylko z opisu wtyczki);
     - ☐ edycja listy na serwerze sieci (dodawanie, usuwanie, zmiana nazwy i grup) – dziś komunikat „ta funkcja nie
-      jest jeszcze dostępna”; ☐ pola ustawień wtyczki protokołowej i jej polecenia.
+      jest jeszcze dostępna”; ☐ pola ustawień wtyczki protokołowej i jej polecenia – oba w API 2 wtyczek
+      protokołowych (etap 9, „Przepisanie dodatku GG na API 2”).
 - ☐ Twardsza izolacja IPC: CSP bez `ipc:` (most `postMessage`, niedostępny w Workerze) – wymaga przerobienia komend
   przyjmujących surowe bajty (paczki, import kontaktów).
 - ✅ Android: izolacja Workera w Chromium WebView sprawdzona na telefonie (2026-12-08; wynik – `docs/ANALIZA.md`
@@ -1035,6 +1038,38 @@ i z serwerem testowym (`hejka-gg-testserver`). Opis – `docs/ANALIZA.md` § „
 - ☐ Edycja listy kontaktów na serwerze GG, prośby o dodanie (autoryzacja), blokowanie.
 - ☐ Konferencje GG, katalog publiczny (wyszukiwanie), awatary GG, pliki i obrazki w wiadomościach, aktywne sesje
   (wylogowanie innych), wiadomości od nieznajomych, zmiana hasła.
+
+### Przepisanie dodatku GG na API 2 ☐ (zlecenie użytkownika 2026-12-09)
+
+Dziś wtyczki protokołowe (WASM) mają tylko `"api": 1` (`hejka-wasm` `sandbox::API`, `hejka-gg` `abi::API`,
+`hejka-theme::plugin` `PROTOCOL_API`), a API 1 wtyczek protokołowych zna tylko połączenie, całą listę kontaktów,
+stany, wiadomości i stan pisania. Braki z listy wyżej (edycja listy, prośby o dodanie, blokowanie, „Niewidoczny”,
+wiadomości z innego programu, awatary, katalog) wymagają nowych zdarzeń i akcji – dodajemy je jako **API 2 wtyczek
+protokołowych** i przepisujemy na nie dodatek GG. Kolejność:
+
+1. ☐ **Host WASM obsługuje API 1 i 2** (`crates/hejka-wasm`, `hejka-theme::plugin`): wersja z `addon.json`
+   modułu, wiadomości do modułu w jego wersji (jak dla wtyczek JS), API 1 bez zmian (starsze paczki GG działają);
+   nowe zdarzenia i akcje – tylko dla `"api": 2`. Testy obu wersji.
+2. ☐ **Protokół wtyczek protokołowych API 2** (opis – `docs/WTYCZKI.md` § „Wtyczki protokołowe (WASM)”, witryna
+   `docs/sdk.html`); każda nowa akcja z limitami sprawdzanymi w rdzeniu i testem:
+   - program → wtyczka: zmiany listy z okien programu (`contact-add`, `contact-remove`, `contact-update` – nazwa
+     i grupy, `contact-block`), odpowiedź na prośbę o dodanie (`auth-reply`), `set-status` z `invisible`,
+     `settings` i `command` (pola ustawień i polecenia wtyczki protokołowej – dziś ☐ w etapie 8);
+   - wtyczka → program: zmiana jednego kontaktu bez wysyłania całej listy (`roster-update`, `roster-remove`),
+     prośba o dodanie (`auth-request` – to samo okno co dla Jabbera), `message` z `sent` (wiadomość wysłana
+     z innego programu na tym samym koncie – do okna rozmowy i archiwum jako własna) i `time` (wiadomości
+     zaległe), `avatar` (obrazek sprawdzany przez rdzeń: format, rozmiar), wspólne akcje API 2, które mają sens
+     w rdzeniu (`notify`, `storage-get`/`-set`, `log`; `http-get` z listą hostów – awatary i katalog przez HTTPS).
+3. ☐ **Dodatek GG na API 2** (`crates/hejka-gg`): `abi.rs` i `addon/addon.json` na `"api": 2`, wersja dodatku 2.0;
+   dotychczasowe funkcje bez zmian zachowania (testy `hejka-gg` i scenariusz okna GG – zielone przed dalszymi
+   krokami).
+4. ☐ **Nowe funkcje GG na API 2**, każda z obsługą w `hejka-gg-testserver` i testem: edycja listy kontaktów na
+   serwerze (dodawanie, usuwanie, nazwa, grupy), prośby o dodanie i blokowanie, „Niewidoczny”, wiadomości wysłane
+   z innego programu na tym samym numerze, wiadomości zaległe z czasem; potem awatary i katalog publiczny (HTTP).
+   Format pakietów – jak dotąd z opisu libgadu (do czytania, kod nieprzenoszony).
+5. ☐ **Dokumentacja i sprawdzenie:** `docs/WTYCZKI.md` (tabele API 2 WASM), `docs/ANALIZA.md` § „Sieć GG”, stan
+   punktów wyżej w tym etapie; test okna GG (lista, prośba o dodanie, niewidoczny); sprawdzenie na prawdziwym
+   serwerze GG – nadal tylko numerem testowym od użytkownika.
 
 ## Etap 10 – multimedia (opcjonalnie) ☐
 

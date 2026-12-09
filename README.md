@@ -68,7 +68,8 @@ tools/screenshots.sh target/debug/hejka-im
 - `crates/hejka-core`: model danych, konta, kontakty, ustawienia, zapis atomowy plików.
 - `crates/hejka-theme`: dodatki – skórki, zestawy emotikon i dźwięków, wtyczki (opis i skrypt), paczki `.hjk`
   (odczyt ZIP z limitami, instalacja atomowa). Format dla autorów: `docs/DODATKI.md`, wtyczki – `docs/WTYCZKI.md`,
-  przykłady w `docs/przyklady/`.
+  przykłady w `docs/przyklady/`; strony HTML: `docs/index.html` (poradnik) i `docs/sdk.html` (SDK wtyczek,
+  generowana z `docs/WTYCZKI.md`: `python3 -I tools/sdk-site.py`, `--check` – czy aktualna).
 - Wtyczki działają w Web Workerach okna listy (`app/ui/plugins.js`), akcje sprawdza i wykonuje rdzeń
   (`app/src/plugins.rs`); `hejka-im --bez-wtyczek` uruchamia program bez wtyczek.
 - `crates/hejka-wasm`: wykonawca wtyczek protokołowych WASM (`wasmi`, limity pamięci i czasu) i sesja konta
