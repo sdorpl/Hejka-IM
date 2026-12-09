@@ -12,7 +12,10 @@
 //! API 1 – połączenie, cała lista, stany, wiadomości i pisanie. API 2 dodaje zdarzenia zmian
 //! listy z okien programu, prośby o dodanie, blokowanie, „Niewidoczny”, polecenia i ustawienia
 //! oraz akcje zmian jednego kontaktu, wiadomości z innych urządzeń i zaległe, awatary,
-//! powiadomienia, dane wtyczki ([`PluginHost`]) i pobieranie przez HTTPS (`http-get`).
+//! powiadomienia, dane wtyczki ([`PluginHost`]), pobieranie przez HTTPS (`http-get`; zwykłe
+//! HTTP – tylko z hostów oznaczonych w opisie jako `plain`) i katalog sieci ([`directory`]).
+
+mod directory;
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
@@ -114,6 +117,12 @@ pub struct Config {
     /// Hosty dla `http-get` (`plugin.http`: nazwa dokładna albo `*.domena`); puste – bez HTTP
     /// (także gdy uprawnienie `http` odebrano).
     pub http: Vec<String>,
+    /// Hosty z `http`, z których wolno pobierać także bez szyfrowania (`http://`; w opisie
+    /// `{"host": …, "plain": true}`, tylko wtyczki protokołowe).
+    pub http_plain: Vec<String>,
+    /// Katalog sieci (`protocol.directory`, API 2): etykieta identyfikatora w formularzu
+    /// i wynikach; `None` – sieć bez katalogu.
+    pub directory: Option<String>,
     /// Usługi programu (API 2); `None` – powiadomienia i dane wtyczki niedostępne.
     pub host: Option<Arc<dyn PluginHost>>,
 }
@@ -196,6 +205,11 @@ struct Session {
     queue: VecDeque<Value>,
     last_notify: Option<Instant>,
     closed: bool,
+    /// Wersje awatarów z `avatar-hint` (klucz pamięci awatarów → wersja) – dla `avatar-get`.
+    avatar_versions: HashMap<String, String>,
+    /// Trwające wyszukiwanie w katalogu (0 – żadne) i licznik numerów.
+    search: u32,
+    search_seq: u32,
 }
 
 /// Kanał zdarzeń sesji (jak z `hejka_xmpp::spawn`).
@@ -234,6 +248,9 @@ async fn run(
         queue: VecDeque::new(),
         last_notify: None,
         closed: false,
+        avatar_versions: HashMap::new(),
+        search: 0,
+        search_seq: 0,
     };
     let start = json!({
         "api": s.cfg.api, "type": "start",
@@ -442,7 +459,11 @@ impl Session {
                 let Some(id) = self.local(&jid).map(str::to_owned) else {
                     return;
                 };
-                self.event("avatar-get", json!({ "id": id, "hash": hash }))
+                let version = self.avatar_versions.get(&hash);
+                self.event(
+                    "avatar-get",
+                    json!({ "id": id, "hash": hash, "version": version }),
+                )
             }
             // Polecenie wtyczki i nowe wartości ustawień – tylko te dwa zdarzenia z programu.
             Command::Plugin { name, data }
@@ -469,6 +490,21 @@ impl Session {
                     });
                 }
                 return self.unsupported();
+            }
+            // Katalog sieci – jedyna „usługa” wtyczki (okno wyszukiwania).
+            Command::Query { query, jid, .. } if self.is_directory(&jid) => {
+                return self.directory_query(query);
+            }
+            Command::Submit {
+                query: hejka_xmpp::Query::Search,
+                jid,
+                answer,
+                ..
+            } if self.is_directory(&jid) => {
+                let Some(ev) = self.directory_search(&answer) else {
+                    return;
+                };
+                ev
             }
             // Zapytania i funkcje XMPP, o które program prosi sam (konsola, wizytówki, usługi) –
             // w tej sieci ich nie ma.
@@ -821,13 +857,23 @@ impl Session {
             }
             "avatar-hint" => {
                 let id = str_id(args, "id")?;
-                let hash = match args.get("hash") {
-                    None | Some(Value::Null) => None,
-                    Some(Value::String(h)) if is_sha1(h) => Some(h.to_ascii_lowercase()),
-                    Some(_) => return Err("zły „hash” (SHA-1, 40 znaków szesnastkowych)".into()),
+                let jid = self.jid(id);
+                // Sieć bez skrótów obrazków (GG) podaje wersję awatara – klucz pamięci awatarów
+                // liczy rdzeń z adresu i wersji, więc obrazek pobiera się tylko po zmianie wersji.
+                let hash = match (args.get("hash"), version_arg(args)?) {
+                    (_, Some(v)) => {
+                        let key = avatar_key(&jid, &v);
+                        if self.avatar_versions.len() < MAX_CONTACTS {
+                            self.avatar_versions.insert(key.clone(), v);
+                        }
+                        Some(key)
+                    }
+                    (None | Some(Value::Null), None) => None,
+                    (Some(Value::String(h)), None) if is_sha1(h) => Some(h.to_ascii_lowercase()),
+                    _ => return Err("zły „hash” (SHA-1, 40 znaków szesnastkowych)".into()),
                 };
                 self.emit(Event::AvatarHint {
-                    jid: self.jid(id),
+                    jid,
                     hash,
                     pep: false,
                 });
@@ -852,11 +898,11 @@ impl Session {
                                     .into(),
                             );
                         }
-                        self.emit(Event::Avatar {
-                            jid,
-                            hash: hejka_xmpp::sha1_hex(&data),
-                            data,
-                        });
+                        let hash = match version_arg(args)? {
+                            Some(v) => avatar_key(&jid, &v),
+                            None => hejka_xmpp::sha1_hex(&data),
+                        };
+                        self.emit(Event::Avatar { jid, hash, data });
                     }
                     Some(_) => return Err("zły „data”".into()),
                 }
@@ -902,13 +948,15 @@ impl Session {
                 }
             }
             "http-get" => self.http_get(args)?,
+            "directory-result" => self.directory_result(args)?,
             other => return Err(format!("nieznana akcja „{other}”")),
         }
         Ok(())
     }
 
-    /// `http-get`: tylko `https://` do hostów z `plugin.http`, bez przekierowań i adresów
-    /// lokalnych; odpowiedź przychodzi później jako `http-response` z tym samym `request`.
+    /// `http-get`: `https://` do hostów z `plugin.http` (`http://` – tylko z hostów `plain`, bez
+    /// podanego portu), bez przekierowań i adresów lokalnych; odpowiedź przychodzi później jako
+    /// `http-response` z tym samym `request`.
     fn http_get(&mut self, args: &Value) -> Result<(), String> {
         let id = u32_arg(args, "request").ok_or("brak „request”")?;
         let url = args
@@ -924,9 +972,14 @@ impl Session {
                 .ok_or_else(|| format!("„max”: od 1 do {HTTP_MAX} bajtów"))?
                 as usize,
         };
-        let host = https_host(url)?;
+        let (host, plain) = url_host(url)?;
         if !self.cfg.http.iter().any(|p| host_matches(p, &host)) {
             return Err(format!("serwer „{host}” nie jest na liście „http” wtyczki"));
+        }
+        if plain && !self.cfg.http_plain.iter().any(|p| host_matches(p, &host)) {
+            return Err(format!(
+                "z serwera „{host}” tylko przez https:// (bez „plain” w opisie wtyczki)"
+            ));
         }
         if self.http.contains(&id) {
             return Err(format!("prośba {id} już trwa"));
@@ -984,6 +1037,31 @@ fn u32_arg(d: &Value, key: &str) -> Option<u32> {
         .and_then(|v| u32::try_from(v).ok())
 }
 
+/// Najdłuższa wersja awatara (`avatar-hint`, `avatar`).
+pub const MAX_AVATAR_VERSION: usize = 64;
+
+/// Wersja awatara z akcji: tekst ASCII bez znaków sterujących, do [`MAX_AVATAR_VERSION`].
+fn version_arg(d: &Value) -> Result<Option<String>, String> {
+    match d.get("version") {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(v))
+            if !v.is_empty()
+                && v.len() <= MAX_AVATAR_VERSION
+                && v.bytes().all(|b| b.is_ascii_graphic()) =>
+        {
+            Ok(Some(v.clone()))
+        }
+        Some(_) => Err(format!(
+            "zła „version” (do {MAX_AVATAR_VERSION} znaków ASCII bez spacji)"
+        )),
+    }
+}
+
+/// Klucz pamięci awatarów dla wersji awatara kontaktu sieci bez skrótów obrazków.
+fn avatar_key(jid: &str, version: &str) -> String {
+    hejka_xmpp::sha1_hex(format!("hejka-avatar-version\0{jid}\0{version}").as_bytes())
+}
+
 fn str_id<'a>(d: &'a Value, key: &str) -> Result<&'a str, String> {
     d.get(key)
         .and_then(Value::as_str)
@@ -1019,12 +1097,17 @@ fn is_sha1(h: &str) -> bool {
 
 /// Host z adresu `https://host[:port]/…` (małymi literami); inny schemat, dane logowania
 /// w adresie albo zły host – błąd.
-fn https_host(url: &str) -> Result<String, String> {
-    let rest = url
-        .strip_prefix("https://")
-        .ok_or("tylko adresy https://")?;
+/// Host adresu pobrania i czy to zwykłe HTTP (wtedy bez portu – tylko 80).
+fn url_host(url: &str) -> Result<(String, bool), String> {
+    let (rest, plain) = if let Some(r) = url.strip_prefix("https://") {
+        (r, false)
+    } else if let Some(r) = url.strip_prefix("http://") {
+        (r, true)
+    } else {
+        return Err("tylko adresy https:// (albo http:// z hostów „plain”)".into());
+    };
     let auth = rest.split(['/', '?', '#']).next().unwrap_or("");
-    if auth.contains('@') || auth.contains('[') {
+    if auth.contains('@') || auth.contains('[') || (plain && auth.contains(':')) {
         return Err("zły host w adresie".into());
     }
     let host = auth.split(':').next().unwrap_or("").to_ascii_lowercase();
@@ -1036,7 +1119,7 @@ fn https_host(url: &str) -> Result<String, String> {
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-'));
     if ok {
-        Ok(host)
+        Ok((host, plain))
     } else {
         Err("zły host w adresie".into())
     }

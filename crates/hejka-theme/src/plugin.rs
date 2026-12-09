@@ -309,6 +309,8 @@ pub struct Protocol {
     pub links: BTreeMap<String, String>,
     /// Sieć ma stan „Niewidoczny” (API 2) – program proponuje go w menu konta tej sieci.
     pub invisible: bool,
+    /// Sieć ma katalog osób (API 2) – okno „Wyszukiwanie kontaktów” szuka w nim przez wtyczkę.
+    pub directory: bool,
 }
 
 impl Protocol {
@@ -358,6 +360,10 @@ pub struct Plugin {
     pub settings: Vec<Field>,
     /// Hosty klienta HTTP (`plugin.http`, API 2): nazwa dokładna albo `*.domena`; tylko `https`.
     pub http: Vec<String>,
+    /// Hosty z [`Plugin::http`], z których wtyczka protokołowa może pobierać także bez
+    /// szyfrowania (`http://`, wpis `{"host": …, "plain": true}`) – instalator to pokazuje.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub http_plain: Vec<String>,
 }
 
 /// Host pasuje do wzorca z opisu: dokładny albo `*.domena` (poddomeny, nie sama domena).
@@ -419,6 +425,8 @@ struct RawProtocol {
     links: BTreeMap<String, String>,
     #[serde(default)]
     invisible: bool,
+    #[serde(default)]
+    directory: bool,
 }
 
 #[derive(Deserialize)]
@@ -438,7 +446,23 @@ struct RawPlugin {
     #[serde(default)]
     settings: Vec<RawField>,
     #[serde(default)]
-    http: Vec<String>,
+    http: Vec<RawHttp>,
+}
+
+/// Wpis `plugin.http`: sam host albo host z `plain` (także `http://`).
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum RawHttp {
+    Host(String),
+    Entry(RawHttpEntry),
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawHttpEntry {
+    host: String,
+    #[serde(default)]
+    plain: bool,
 }
 
 #[derive(Deserialize)]
@@ -597,12 +621,27 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
         return Err(bad(format!("http: najwięcej {MAX_HTTP_HOSTS} hostów")));
     }
     let mut http = Vec::new();
-    for h in &raw.http {
+    let mut http_plain = Vec::new();
+    for entry in &raw.http {
+        let (h, plain) = match entry {
+            RawHttp::Host(h) => (h, false),
+            RawHttp::Entry(e) => (&e.host, e.plain),
+        };
         let host = dns_pattern(h).ok_or_else(|| {
             bad(format!(
                 "http: zły host „{h}” (nazwa domeny albo *.domena, bez adresów IP i portu)"
             ))
         })?;
+        if plain {
+            if protocol.is_none() {
+                return Err(bad(format!(
+                    "http: „plain” (pobieranie bez szyfrowania) – tylko wtyczki protokołowe; host „{h}”"
+                )));
+            }
+            if !http_plain.contains(&host) {
+                http_plain.push(host.clone());
+            }
+        }
         if !http.contains(&host) {
             http.push(host);
         }
@@ -629,6 +668,9 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
         }
         if p.invisible && raw.api < 2 {
             return Err(bad("protocol.invisible wymaga API w wersji 2"));
+        }
+        if p.directory && raw.api < 2 {
+            return Err(bad("protocol.directory wymaga API w wersji 2"));
         }
         if p.network.is_empty() != !permissions.contains(&Permission::Network) {
             return Err(bad(
@@ -682,6 +724,7 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
         commands,
         settings,
         http,
+        http_plain,
     };
     if let Some(p) = &plugin.protocol {
         for path in p.icons.values() {
@@ -911,6 +954,7 @@ fn protocol(raw: RawProtocol) -> Result<Protocol, Error> {
         icons,
         links,
         invisible: raw.invisible,
+        directory: raw.directory,
     })
 }
 
@@ -1019,6 +1063,14 @@ mod tests {
                 r#"{"api":2,"script":"plugin.js","permissions":["http"],"http":["a.example.com:8080"]}"#,
                 "zły host",
             ),
+            (
+                r#"{"api":2,"script":"plugin.js","permissions":["http"],"http":[{"host":"a.example.com","plain":true}]}"#,
+                "tylko wtyczki protokołowe",
+            ),
+            (
+                r#"{"api":2,"script":"plugin.js","permissions":["http"],"http":[{"host":"a.example.com","tls":false}]}"#,
+                "",
+            ),
             (r#"{"api":1,"script":"../plugin.js"}"#, "skrypt"),
             (r#"{"api":1,"script":"plugin.txt"}"#, "skrypt"),
             (r#"{"api":1,"script":"brak.js"}"#, "brak"),
@@ -1100,10 +1152,10 @@ mod tests {
     fn protocol_plugin_api2() {
         let m = manifest(
             r#"{"api":2,"module":"gg.wasm","permissions":["network","notify","storage","http"],
-            "http":["*.example.pl"],
+            "http":["*.example.pl",{"host":"Avatars.Example.org","plain":true},{"host":"a.example.org"}],
             "commands":[{"id":"katalog","label":"Szukaj w katalogu…","place":"program"}],
             "settings":[{"id":"friends","label":"Stan tylko dla znajomych","type":"bool"}],
-            "protocol":{"name":"N","domain":"n","login":{"label":"L"},"invisible":true,
+            "protocol":{"name":"N","domain":"n","login":{"label":"L"},"invisible":true,"directory":true,
                 "network":[{"host":"*.example.pl","port":443}]}}"#,
         );
         let (p, _) = load(&m, &wasm_files()).unwrap();
@@ -1112,6 +1164,12 @@ mod tests {
         assert_eq!(p.commands.len(), 1);
         assert_eq!(p.permissions.len(), 4);
         assert!(p.http_allowed("avatars.example.pl"));
+        assert_eq!(
+            p.http,
+            ["*.example.pl", "avatars.example.org", "a.example.org"]
+        );
+        assert_eq!(p.http_plain, ["avatars.example.org"]);
+        assert!(p.protocol.as_ref().unwrap().directory);
         // API 1 – bez „Niewidocznego”.
         let old = manifest(
             r#"{"api":1,"module":"gg.wasm","protocol":{"name":"N","domain":"n","login":{"label":"L"}}}"#,
@@ -1198,6 +1256,10 @@ mod tests {
             (
                 r#"{"api":1,"module":"gg.wasm","protocol":{"name":"N","domain":"n","login":{"label":"L"},"invisible":true}}"#.to_owned(),
                 "invisible",
+            ),
+            (
+                r#"{"api":1,"module":"gg.wasm","protocol":{"name":"N","domain":"n","login":{"label":"L"},"directory":true}}"#.to_owned(),
+                "directory",
             ),
             (format!(r#"{{"api":1,"script":"plugin.js",{proto}}}"#), "tylko dla wtyczki WASM"),
             (

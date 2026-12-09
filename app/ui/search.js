@@ -1,9 +1,11 @@
 // Okno „Wyszukiwanie kontaktów” (wzór frmSearch, XEP-0055): katalogi konta (usługi serwera
 // z jabber:iq:search albo jeden katalog z przeglądarki usług), formularz katalogu (XEP-0004 albo
-// pola klasyczne), wyniki w tabeli, „Dodaj kontakt”. Dane z sieci – tylko textContent i value.
+// pola klasyczne), wyniki w tabeli, „Dodaj kontakt”. Konto sieci z wtyczki z katalogiem
+// (`protocol.directory`) – rdzeń podaje jedną usługę pod domeną sieci, reszta bez zmian.
+// Dane z sieci – tylko textContent i value.
 "use strict";
 
-const { invoke, listen, $, h, notice, ask } = Hejka;
+const { invoke, listen, $, h, notice, ask, netOf } = Hejka;
 const appWindow = window.__TAURI__.window.getCurrentWindow();
 const NS_SEARCH = "jabber:iq:search";
 
@@ -68,7 +70,8 @@ async function addPicked() {
   if (!v) return;
   try {
     await invoke("contact_add", { account: view.account, jid: v.jid.trim(), name: v.name.trim() || null, group: null });
-    notice(`Dodano ${v.jid.trim()} – wysłano prośbę o autoryzację.`);
+    // Sieć z wtyczki (np. GG) nie musi mieć próśb o dodanie.
+    notice(netOf(v.jid.trim()) ? `Dodano ${v.jid.trim()}.` : `Dodano ${v.jid.trim()} – wysłano prośbę o autoryzację.`);
   } catch (e) {
     notice(e);
   }

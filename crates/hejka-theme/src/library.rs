@@ -46,7 +46,8 @@ pub struct AddonInfo {
     /// Wtyczka protokołowa: adresy, z którymi może się łączyć (opis dla użytkownika).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub network: Vec<String>,
-    /// Wtyczka z uprawnieniem `http`: hosty, z których może pobierać (`https`).
+    /// Wtyczka z uprawnieniem `http`: hosty, z których może pobierać (`https`; host z `plain`
+    /// opisany dopiskiem o pobieraniu bez szyfrowania).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub http: Vec<String>,
     /// Ostrzeżenia, które nie blokują instalacji (np. części skórki spoza kontraktu).
@@ -92,7 +93,18 @@ impl AddonInfo {
             match plugin::load(m, files) {
                 Ok((p, _)) => {
                     info.permissions = p.permissions;
-                    info.http = p.http;
+                    // Host z „plain” – opis mówi wprost o pobieraniu bez szyfrowania.
+                    info.http = p
+                        .http
+                        .into_iter()
+                        .map(|h| {
+                            if p.http_plain.contains(&h) {
+                                format!("{h} (także bez szyfrowania – http)")
+                            } else {
+                                h
+                            }
+                        })
+                        .collect();
                     if let Some(proto) = p.protocol {
                         info.network = proto.network.iter().map(|t| t.label()).collect();
                         info.protocol = Some(proto.name);

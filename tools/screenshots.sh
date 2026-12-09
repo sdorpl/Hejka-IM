@@ -1280,6 +1280,8 @@ shot 75b-rejestracja-gg
 $X key Escape
 sleep 0.3
 grep -q 'gadu-gadu.pl' "$out/app.log" && fail "test okna łączył się z prawdziwą siecią GG"
+# Serwer testowy nie zgłasza awatarów (pobieranie szłoby do prawdziwego avatars.gg.pl).
+grep -qE 'avatars\.gg\.pl|Awatar GG' "$out/app.log" && fail "test okna pobierał awatar z sieci GG"
 click 150 200                    # lista (fokus)
 $X type "bot"
 sleep 0.5
@@ -1292,6 +1294,19 @@ grep -q 'Echo: Czesc GG' "$HEJKA_DATA_DIR/archive/"*/777@gg.jsonl || fail "brak 
 shot 76-rozmowa-gg
 $X key ctrl+w
 wait_window "Hejka IM"
+# Katalog publiczny GG w oknie „Wyszukiwanie kontaktów” (protocol.directory – usługa „gg”).
+click 104 12                     # menu Kontakty
+click 130 323                    # „Wyszukaj kontakty…”
+wait_window "Wyszukiwanie kontaktów"
+sleep 2
+click 143 114                    # pole „Numer GG”
+$X type "555"
+$X key Return
+sleep 2
+grep -q '^katalog' "$out/gg-server.log" || fail "serwer GG nie dostał zapytania katalogu"
+shot 77-katalog-gg
+$X key Escape
+sleep 1
 kill "$pid"
 wait "$pid" 2>/dev/null || true
 kill "$gg_pid" 2>/dev/null || true

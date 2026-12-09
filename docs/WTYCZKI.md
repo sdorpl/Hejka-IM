@@ -78,7 +78,7 @@ i 2 – z własnym zestawem zdarzeń i akcji (niżej, „Wtyczki protokołowe (W
 | `permissions` | uprawnienia (niżej); nieznane – paczka odrzucona |
 | `commands` | do 16 poleceń: `id` (jak identyfikator dodatku), `label` (do 64 znaków), `place`: `program` (menu Program, nad „Dodatki…”), `contact` (menu kontaktu), `chat` (przycisk na pasku okna rozmów) |
 | `settings` | do 32 pól: `id`, `label`, `type`: `text` (`max` – długość, domyślnie 200, najwięcej 2000), `bool`, `number` (`min`, `max`, liczby całkowite); `default` musi pasować do pola |
-| `http` | API 2: do 16 hostów, z których wtyczka może pobierać (`http-get`) – nazwa dokładna albo `*.domena`, bez adresów IP i portów; tylko razem z uprawnieniem `http` (i odwrotnie); instalator i menedżer pokazują listę |
+| `http` | API 2: do 16 hostów, z których wtyczka może pobierać (`http-get`) – nazwa dokładna albo `*.domena`, bez adresów IP i portów; tylko razem z uprawnieniem `http` (i odwrotnie); instalator i menedżer pokazują listę. Wtyczka protokołowa może podać wpis `{ "host": …, "plain": true }` – z tego hosta wolno pobierać także bez szyfrowania (`http://`, tylko port 80), np. gdy serwer sieci nie ma HTTPS; instalator dopisuje to przy hoście |
 
 Innych pól w części `plugin` być nie może (paczka zostanie odrzucona).
 
@@ -227,8 +227,9 @@ i powiadomienia działają jak dla kont Jabber.
 **Wersje:** wtyczka podaje `"api": 1` albo `2`; program rozmawia z modułem w tej wersji (`api` w każdej
 wiadomości). API 1 – połączenie, cała lista kontaktów, stany, wiadomości i pisanie (moduły API 1 działają bez
 zmian). API 2 dodaje edycję listy z okien programu, prośby o dodanie, blokowanie, stan „Niewidoczny”,
-wiadomości wysłane z innego programu na tym samym koncie i zaległe (z czasem), awatary, polecenia i ustawienia
-wtyczki, powiadomienia, dane wtyczki i pobieranie przez HTTPS. Bez API 2 zmiany listy z okien programu kończą się
+wiadomości wysłane z innego programu na tym samym koncie i zaległe (z czasem), awatary (ze skrótem albo z wersją),
+katalog osób w oknie wyszukiwania, polecenia i ustawienia wtyczki, powiadomienia, dane wtyczki i pobieranie przez
+HTTPS (z hostów oznaczonych `plain` – także HTTP). Bez API 2 zmiany listy z okien programu kończą się
 komunikatem „ta funkcja nie jest jeszcze dostępna”.
 
 ### Opis w `addon.json`
@@ -237,14 +238,16 @@ komunikatem „ta funkcja nie jest jeszcze dostępna”.
 "plugin": {
   "api": 2,
   "module": "gg.wasm",
-  "permissions": ["network", "storage"],
-  "commands": [{ "id": "katalog", "label": "Szukaj w katalogu GG…", "place": "program" }],
+  "permissions": ["network", "storage", "http"],
+  "http": [{ "host": "avatars.gg.pl", "plain": true }],
+  "commands": [{ "id": "ustawienia", "label": "Opcje sieci GG…", "place": "program" }],
   "settings": [{ "id": "friends", "label": "Stan widoczny tylko dla znajomych", "type": "bool" }],
   "protocol": {
     "name": "GG",
     "domain": "gg",
     "login": { "label": "Numer GG", "digits": true, "max": 10 },
     "invisible": true,
+    "directory": true,
     "icons": { "available": "icons/available.svg", "unavailable": "icons/unavailable.svg" },
     "links": { "register": "https://login.gg.pl/register/", "password": "https://login.gg.pl/przypomnij-haslo-gg/" },
     "network": [
@@ -274,8 +277,13 @@ komunikatem „ta funkcja nie jest jeszcze dostępna”.
 - `protocol.invisible` (API 2) – sieć ma stan „Niewidoczny”: program dodaje go do menu stanów konta tej sieci
   (ikona sieci na pasku stanu). Stan dotyczy jednego konta – menu stanów wszystkich kont go nie ma, a autostan
   (Oddalony po bezczynności) nie zmienia konta ze stanem wybranym osobno.
+- `protocol.directory` (API 2) – sieć ma katalog osób: okno „Wyszukiwanie kontaktów” pokazuje dla kont tej sieci
+  jedną usługę (adres – domena sieci) z formularzem rdzenia (identyfikator z etykietą `login.label`, imię,
+  nazwisko, pseudonim, miejscowość, rok urodzenia albo przedział, płeć, tylko dostępni). Formularz sprawdza rdzeń
+  (co najmniej jedno pole, do 64 znaków, rok `1980` albo `1980 1985`) i wysyła zdarzenie `directory-search`;
+  wyniki (`directory-result`) trafiają do tabeli okna z „Dodaj kontakt”.
 - Uprawnienia: API 1 – tylko `network`; API 2 – także `notify`, `storage` i `http` (z listą `plugin.http`, jak
-  dla wtyczek JS). Polecenia (`commands`) – tylko API 2; pola ustawień (`settings`) – obie wersje.
+  dla wtyczek JS, także z wpisami `plain`). Polecenia (`commands`) – tylko API 2; pola ustawień (`settings`) – obie wersje.
 
 ### ABI modułu
 
@@ -314,7 +322,8 @@ do dziennika programu.
 | `auth-reply` | 2 | `id`, `grant` | odpowiedź użytkownika na prośbę o dodanie (`auth-request` wtyczki) albo cofnięcie zgody |
 | `auth-request` | 2 | `id` | ponowna prośba o zgodę kontaktu |
 | `blocklist-get` | 2 | – | program prosi o listę zablokowanych (odpowiedź – akcja `blocklist`) |
-| `avatar-get` | 2 | `id`, `hash` | program nie ma obrazka o tym skrócie (z `avatar-hint`) – odpowiedź `avatar` |
+| `avatar-get` | 2 | `id`, `hash`, `version` (gdy podpowiedź miała wersję, inaczej `null`) | program nie ma obrazka z `avatar-hint` – odpowiedź `avatar` |
+| `directory-search` | 2 | `request`, `id`, `first`, `last`, `nick`, `city`, `birth` (tekst albo `null`), `gender` (`female`, `male` albo `null`), `active` | wyszukiwanie w katalogu sieci (`protocol.directory`); jedno naraz – nowe zastępuje poprzednie |
 | `command` | 2 | `command`; z menu kontaktu i okna rozmowy także `contact` (login), `account` | polecenie wtyczki (do kont tej sieci: z menu Program – do wszystkich połączonych, z kontaktu – do jego konta) |
 | `settings` | 2 | wartości pól | użytkownik zmienił ustawienia wtyczki |
 | `storage` | 2 | `key`, `value` (tekst albo `null`) | odpowiedź na `storage-get` |
@@ -340,11 +349,12 @@ do dziennika programu.
 | `auth-request` | 2 | `from`, `nick` (podpowiedź nazwy, może nie być) | prośba o dodanie – to samo okno co dla Jabbera; odpowiedź – zdarzenie `auth-reply` |
 | `auth-revoked` | 2 | `from` | kontakt cofnął zgodę |
 | `blocklist` | 2 | `ids` | lista zablokowanych (cała) |
-| `avatar-hint` | 2 | `id`, `hash` (SHA-1, 40 znaków szesnastkowych, albo `null` – bez awatara) | kontakt ma awatar o tym skrócie; program poprosi o obrazek (`avatar-get`), jeśli go nie ma |
-| `avatar` | 2 | `id`, `data` (base64 albo `null`) | obrazek awatara: PNG, JPEG, GIF albo WebP do 256 KiB – sprawdza i skrót liczy program |
+| `avatar-hint` | 2 | `id`, `hash` (SHA-1, 40 znaków szesnastkowych, albo `null` – bez awatara) albo `version` (do 64 znaków ASCII bez spacji, np. czas zmiany) | kontakt ma awatar o tym skrócie albo w tej wersji; program poprosi o obrazek (`avatar-get`), jeśli go nie ma – przy wersji pamięta obrazek pod nią, więc prosi tylko po jej zmianie |
+| `avatar` | 2 | `id`, `data` (base64 albo `null`), `version` (ta z `avatar-hint`, gdy sieć podaje wersje) | obrazek awatara: PNG, JPEG, GIF albo WebP do 256 KiB – sprawdza i skrót (albo klucz wersji) liczy program |
+| `directory-result` | 2 | `request` (z `directory-search`), `items` (do 100: `id`, `nick`, `first`, `last`, `city`, `birth`, `status` – wszystkie poza `id` mogą nie być) albo `error` (tekst) | wyniki katalogu do okna wyszukiwania; odpowiedź na inne niż trwające wyszukiwanie – odrzucona |
 | `notify` | 2 | `title`, `text` | powiadomienie (uprawnienie `notify`; najwyżej jedno na sekundę) |
 | `storage-get` / `storage-set` | 2 | `key`; `value` (tekst albo `null` – usunięcie) | dane wtyczki (uprawnienie `storage`, te same limity co dla wtyczek JS); odczyt – zdarzenie `storage` |
-| `http-get` | 2 | `request` (własny numer), `url`, `max` (bajty, domyślnie 256 KiB, do 1 MiB) | pobranie `https://` z hostów `plugin.http` (uprawnienie `http`), bez przekierowań i adresów lokalnych; wynik – zdarzenie `http-response` |
+| `http-get` | 2 | `request` (własny numer), `url`, `max` (bajty, domyślnie 256 KiB, do 1 MiB) | pobranie `https://` z hostów `plugin.http` (uprawnienie `http`; `http://` – tylko z hostów `plain`, bez portu), bez przekierowań i adresów lokalnych; wynik – zdarzenie `http-response` |
 
 Certyfikat serwera, który nie przeszedł weryfikacji, kończy połączenie oknem „Weryfikacja certyfikatu” jak dla
 XMPP. Hasło konta trafia do wtyczki tylko w `connect` i nie jest zapisywane w logach. Identyfikatory kontaktów

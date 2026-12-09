@@ -82,6 +82,8 @@ fn config(api: u64, server: Option<(String, u16)>) -> Config {
         limits: Limits::default(),
         api,
         http: Vec::new(),
+        http_plain: Vec::new(),
+        directory: None,
         host: None,
     }
 }
@@ -423,7 +425,7 @@ async fn api2_plugin_to_program() {
         Event::Avatar {
             jid: "eve@demo".into(),
             hash: hejka_xmpp::sha1_hex(&png),
-            data: png
+            data: png.clone()
         }
     );
     peer.act(
@@ -434,6 +436,41 @@ async fn api2_plugin_to_program() {
         until(&mut rx, |e| matches!(e, Event::AvatarHint { .. })).await,
         Event::AvatarHint { hash: Some(h), .. } if h == "ab".repeat(20)
     ));
+    // Wersja awatara (sieć bez skrótów obrazków): klucz z adresu i wersji, ten sam przy
+    // obrazku – program pobiera tylko po zmianie wersji. Zła wersja – odrzucona.
+    peer.act("avatar-hint", json!({ "id": "eve", "version": "z ła" }));
+    peer.act(
+        "avatar-hint",
+        json!({ "id": "eve", "version": "1700000000" }),
+    );
+    let key = avatar_key("eve@demo", "1700000000");
+    assert_ne!(key, avatar_key("eve@demo", "1700000001"));
+    assert_eq!(
+        until(&mut rx, |e| matches!(e, Event::AvatarHint { .. })).await,
+        Event::AvatarHint {
+            jid: "eve@demo".into(),
+            hash: Some(key.clone()),
+            pep: false
+        }
+    );
+    handle.send(Command::FetchAvatar {
+        jid: "eve@demo".into(),
+        hash: key.clone(),
+        pep: false,
+    });
+    assert_eq!(peer.event("avatar-get").await["version"], "1700000000");
+    peer.act(
+        "avatar",
+        json!({ "id": "eve", "data": B64.encode(&png), "version": "1700000000" }),
+    );
+    assert_eq!(
+        until(&mut rx, |e| matches!(e, Event::Avatar { .. })).await,
+        Event::Avatar {
+            jid: "eve@demo".into(),
+            hash: key,
+            data: png.clone()
+        }
+    );
     // Usługi programu: powiadomienie (drugie zaraz po pierwszym – pominięte) i dane wtyczki.
     peer.act("notify", json!({ "title": "T", "text": "Treść" }));
     peer.act("notify", json!({ "text": "Za szybko" }));
@@ -454,6 +491,107 @@ async fn api2_plugin_to_program() {
     );
     handle.send(Command::Disconnect);
     until(&mut rx, |e| *e == Event::Closed).await;
+}
+
+/// Katalog sieci: okno wyszukiwania widzi jedną usługę pod domeną, formularz rdzenia, wyniki
+/// wtyczki; zły formularz i nieaktualna odpowiedź nie trafiają do okna jako wyniki.
+#[tokio::test(flavor = "multi_thread")]
+async fn api2_directory() {
+    let mut cfg = config(2, None);
+    cfg.directory = Some("Numer".into());
+    let (handle, mut rx, mut peer) = online(cfg).await;
+    let query = |query, jid: &str| Command::Query {
+        query,
+        jid: jid.into(),
+        node: None,
+    };
+    handle.send(query(hejka_xmpp::Query::DiscoItems, "demo"));
+    match until(&mut rx, |e| matches!(e, Event::DiscoItems { .. })).await {
+        Event::DiscoItems { jid, items, .. } => {
+            assert_eq!((jid.as_str(), items.len()), ("demo", 1));
+            assert_eq!(items[0].jid, "demo");
+        }
+        e => panic!("{e:?}"),
+    }
+    handle.send(query(hejka_xmpp::Query::DiscoInfo, "demo"));
+    match until(&mut rx, |e| matches!(e, Event::DiscoInfo { .. })).await {
+        Event::DiscoInfo { features, .. } => assert_eq!(features, ["jabber:iq:search"]),
+        e => panic!("{e:?}"),
+    }
+    handle.send(query(hejka_xmpp::Query::Search, "DEMO"));
+    match until(&mut rx, |e| matches!(e, Event::SearchForm { .. })).await {
+        Event::SearchForm { service, form, .. } => {
+            assert_eq!(service, "demo");
+            assert_eq!(form.fields[0].label, "Numer");
+        }
+        e => panic!("{e:?}"),
+    }
+    // Inna usługa w tej sieci – brak.
+    handle.send(query(hejka_xmpp::Query::Search, "inny.example.org"));
+    let submit = |answer: Vec<(&str, &str)>| Command::Submit {
+        query: hejka_xmpp::Query::Search,
+        jid: "demo".into(),
+        answer: answer
+            .into_iter()
+            .map(|(k, v)| (k.to_owned(), vec![v.to_owned()]))
+            .collect(),
+        legacy: false,
+    };
+    // Bez kryteriów – komunikat i pusta tabela, wtyczka nic nie dostaje.
+    handle.send(submit(vec![("active", "1")]));
+    assert!(matches!(
+        until(&mut rx, |e| matches!(e, Event::Error(_))).await,
+        Event::Error(t) if t.contains("co najmniej")
+    ));
+    assert!(matches!(
+        next(&mut rx).await,
+        Event::SearchResults { results, .. } if results.rows.is_empty()
+    ));
+    handle.send(submit(vec![("city", "Wzdów"), ("gender", "female")]));
+    let d = peer.event("directory-search").await;
+    assert_eq!(
+        (
+            d["city"].as_str(),
+            d["gender"].as_str(),
+            d["active"].as_bool()
+        ),
+        (Some("Wzdów"), Some("female"), Some(false))
+    );
+    let req = d["request"].as_u64().unwrap();
+    // Odpowiedź na inne wyszukiwanie – pominięta.
+    peer.act(
+        "directory-result",
+        json!({ "request": req + 5, "items": [] }),
+    );
+    peer.act(
+        "directory-result",
+        json!({ "request": req, "items": [{ "id": "555", "nick": "Ala", "status": "busy" }] }),
+    );
+    match until(&mut rx, |e| matches!(e, Event::SearchResults { .. })).await {
+        Event::SearchResults { service, results } => {
+            assert_eq!(service, "demo");
+            assert_eq!(results.rows.len(), 1, "{results:?}");
+            assert_eq!(results.rows[0][0], "555@demo");
+            assert_eq!(results.rows[0][6], "Nie przeszkadzać");
+        }
+        e => panic!("{e:?}"),
+    }
+    // Błąd katalogu – komunikat i pusta tabela.
+    handle.send(submit(vec![("nick", "Ala")]));
+    let req = peer.event("directory-search").await["request"].clone();
+    peer.act(
+        "directory-result",
+        json!({ "request": req, "error": "katalog nie odpowiada" }),
+    );
+    assert!(matches!(
+        until(&mut rx, |e| matches!(e, Event::Error(_))).await,
+        Event::Error(t) if t.contains("nie odpowiada")
+    ));
+    assert!(matches!(
+        until(&mut rx, |e| matches!(e, Event::SearchResults { .. })).await,
+        Event::SearchResults { results, .. } if results.rows.is_empty()
+    ));
+    handle.send(Command::Disconnect);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -522,18 +660,24 @@ fn ids_versions_and_bad_modules() {
 #[test]
 fn http_addresses() {
     assert_eq!(
-        https_host("https://Avatars.GG.pl:443/a?b").as_deref(),
-        Ok("avatars.gg.pl")
+        url_host("https://Avatars.GG.pl:443/a?b"),
+        Ok(("avatars.gg.pl".into(), false))
+    );
+    assert_eq!(
+        url_host("http://avatars.gg.pl/555/s,big"),
+        Ok(("avatars.gg.pl".into(), true))
     );
     for bad in [
-        "http://a.pl/",
+        "ftp://a.pl/",
+        "http://a.pl:8080/",
         "https://user@a.pl/",
         "https://10.0.0.1/",
+        "http://10.0.0.1/",
         "https://[::1]/",
         "https://localhost/",
         "https://a pl/",
     ] {
-        assert!(https_host(bad).is_err(), "{bad}");
+        assert!(url_host(bad).is_err(), "{bad}");
     }
     assert!(host_matches("*.gg.pl", "avatars.gg.pl"));
     assert!(!host_matches("*.gg.pl", "gg.pl") && !host_matches("*.gg.pl", "evilgg.pl"));

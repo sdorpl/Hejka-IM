@@ -837,7 +837,14 @@ Model: wtyczki JS w Web Workerze (decyzja 2026-12-07). Opis zachowania i wynik s
       1/s), `storage-get`/`-set` i `http-get` (uprawnienia `notify`, `storage`, `http`; te same limity co dla
       wtyczek JS). Stan „Niewidoczny” (`Availability::Invisible`, `protocol.invisible`) – tylko w menu konta
       sieci, która go ma; konto Jabber go odrzuca. Przykład i test hosta – wtyczka „Przekaźnik”
-      (`crates/hejka-net-demo`, testy `hejka-wasm` `session/tests.rs`).
+      (`crates/hejka-net-demo`, testy `hejka-wasm` `session/tests.rs`). Uzupełnienia dla GG (2026-12-09, decyzje
+      użytkownika): **katalog sieci** (`protocol.directory`; okno „Wyszukiwanie kontaktów” bez zmian – sesja wtyczki
+      podaje jedną usługę pod domeną sieci, formularz rdzenia, zdarzenie `directory-search` i akcja
+      `directory-result`, `hejka-wasm` `session/directory.rs`); **wersje awatarów** (`avatar-hint`/`avatar`
+      z `version` – klucz pamięci awatarów z adresu i wersji, obrazek pobierany tylko po zmianie, bez danych
+      wtyczki); **zwykłe HTTP z hostów `plain`** (`plugin.http` `{"host", "plain": true}` – tylko wtyczki
+      protokołowe, port 80, instalator pokazuje dopisek; decyzja: HTTPS, zapasowo HTTP – serwer awatarów GG
+      w oficjalnych klientach działał po HTTP).
 - ☐ Twardsza izolacja IPC: CSP bez `ipc:` (most `postMessage`, niedostępny w Workerze) – wymaga przerobienia komend
   przyjmujących surowe bajty (paczki, import kontaktów).
 - ✅ Android: izolacja Workera w Chromium WebView sprawdzona na telefonie (2026-12-08; wynik – `docs/ANALIZA.md`
@@ -1052,10 +1059,16 @@ rdzeń z `../Hejka-IM`). Scenariusz okna „gg” – gdy jest paczka z `tools/b
 - ✅ Edycja listy kontaktów na serwerze GG (dodawanie, usuwanie, nazwa, grupy) i blokowanie z listą zablokowanych
   (dodatek 2.0). ✖ Prośby o dodanie – sieć GG ich nie ma (kontakt dodaje się bez zgody drugiej strony; polecenie
   autoryzacji kończy się komunikatem).
-- ☐ Konferencje GG, katalog publiczny (wyszukiwanie), awatary GG, pliki i obrazki w wiadomościach, aktywne sesje
-  (wylogowanie innych), wiadomości od nieznajomych, zmiana hasła.
+- ◐ Katalog publiczny (dodatek 2.1): okno „Wyszukiwanie kontaktów” dla konta GG, pakiety sesji `PUBDIR50` (CP1250;
+  API HTTP nowego GG wymaga OAuth z kluczami oficjalnego klienta – odrzucone, decyzja użytkownika). Działa
+  z serwerem testowym (scenariusz „gg”); ☐ czy serwery GG 11 jeszcze obsługują `PUBDIR50` – numerem testowym.
+- ◐ Awatary kontaktów GG (dodatek 2.1): wersja z pakietu `USER_DATA` (atrybut `avatar`), obrazek
+  z `avatars.gg.pl/<numer>/s,big` (https, po błędzie http), pobierany tylko po zmianie wersji; ☐ sprawdzenie
+  formatu atrybutu i adresu numerem testowym.
+- ☐ Konferencje GG, pliki i obrazki w wiadomościach, aktywne sesje (wylogowanie innych), wiadomości od
+  nieznajomych, zmiana hasła, własny awatar (wymaga OAuth).
 
-### Przepisanie dodatku GG na API 2 ◐ (zlecenie użytkownika 2026-12-09)
+### Przepisanie dodatku GG na API 2 ✅ (zlecenie użytkownika 2026-12-09; sprawdzenie w sieci GG – ☐ numerem testowym)
 
 Do 2026-12-09 wtyczki protokołowe (WASM) miały tylko `"api": 1` (`hejka-wasm` `sandbox::API`, `hejka-gg`
 `abi::API`, `hejka-theme::plugin` `PROTOCOL_API`), a API 1 wtyczek protokołowych zna tylko połączenie, całą listę
@@ -1079,16 +1092,17 @@ protokołowych** i przepisujemy na nie dodatek GG. Kolejność:
 3. ✅ **Dodatek GG na API 2** (repozytorium `Hejka-GG`): `abi.rs` i `addon/addon.json` na `"api": 2`, wersja dodatku 2.0;
    dotychczasowe funkcje bez zmian zachowania (testy `hejka-gg` i scenariusz okna GG – zielone przed dalszymi
    krokami).
-4. ◐ **Nowe funkcje GG na API 2**, każda z obsługą w `hejka-gg-testserver` i testem: ✅ edycja listy kontaktów na
+4. ✅ **Nowe funkcje GG na API 2**, każda z obsługą w `hejka-gg-testserver` i testem: edycja listy kontaktów na
    serwerze (dodawanie, usuwanie, nazwa, grupy), blokowanie, „Niewidoczny”, wiadomości wysłane z innego programu na
    tym samym numerze, wiadomości zaległe z czasem (testy klienta i `api2_list_blocking_invisible_and_own_messages`
-   w wykonawcy wtyczek); ✖ prośby o dodanie (GG ich nie ma); ☐ awatary i katalog publiczny (HTTP – wymagają
-   sprawdzenia usług sieci GG numerem testowym).
+   w wykonawcy wtyczek); katalog publiczny (`PUBDIR50`) i awatary (`USER_DATA`, `avatars.gg.pl`) – dodatek 2.1,
+   test `api2_directory_and_avatar_hints`; ✖ prośby o dodanie (GG ich nie ma). Działanie katalogu i awatarów
+   w prawdziwej sieci GG – ☐ numerem testowym (punkt 5).
    Format pakietów – jak dotąd z opisu libgadu (do czytania, kod nieprzenoszony).
 5. ◐ **Dokumentacja i sprawdzenie:** ✅ `docs/WTYCZKI.md` (tabele API 2 WASM), `docs/ANALIZA.md` § „Sieć GG”, stan
    punktów wyżej w tym etapie; ✅ test okna GG (scenariusz „gg”: lista, menu stanów z „Niewidoczny” – stan
-   dochodzi do serwera, rozmowa); ☐ sprawdzenie na prawdziwym serwerze GG – nadal tylko numerem testowym od
-   użytkownika.
+   dochodzi do serwera, rozmowa, katalog w oknie wyszukiwania); ☐ sprawdzenie na prawdziwym serwerze GG – nadal
+   tylko numerem testowym od użytkownika (także katalog i awatary).
 
 ## Etap 10 – multimedia (opcjonalnie) ☐
 

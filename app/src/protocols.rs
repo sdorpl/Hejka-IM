@@ -135,6 +135,8 @@ pub fn spawn(app: &AppHandle, acc: &Account, password: Secret) -> Result<(Handle
         name,
         domain,
         network,
+        login: login_field,
+        directory,
         ..
     } = start.protocol;
     let login = acc
@@ -178,6 +180,8 @@ pub fn spawn(app: &AppHandle, acc: &Account, password: Secret) -> Result<(Handle
         limits: Limits::default(),
         api: u64::from(start.api),
         http: start.http,
+        http_plain: start.http_plain,
+        directory: directory.then_some(login_field.label),
         host: Some(host),
     };
     let rt = tauri::async_runtime::handle();
@@ -211,6 +215,7 @@ mod tests {
             icons: BTreeMap::new(),
             links: BTreeMap::from([("register".into(), "https://login.gg.pl/register/".into())]),
             invisible: true,
+            directory: false,
         };
         ("gg".into(), true, p)
     }

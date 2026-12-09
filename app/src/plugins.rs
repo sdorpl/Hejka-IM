@@ -194,6 +194,8 @@ pub struct ProtocolStart {
     pub api: u32,
     /// Hosty `http-get` (puste bez zatwierdzonego uprawnienia `http`).
     pub http: Vec<String>,
+    /// Hosty z `http`, z których wolno też `http://` (`plain` w opisie).
+    pub http_plain: Vec<String>,
 }
 
 /// Wtyczki w programie.
@@ -506,10 +508,10 @@ impl Plugins {
         let (m, p, module) = self.lib.plugin_module(id).map_err(|e| e.to_string())?;
         let settings = Self::values(&p, &r);
         let protocol = p.protocol.ok_or("To nie jest wtyczka protokołowa")?;
-        let http = if r.granted.contains(&Permission::Http) {
-            p.http
+        let (http, http_plain) = if r.granted.contains(&Permission::Http) {
+            (p.http, p.http_plain)
         } else {
-            Vec::new()
+            (Vec::new(), Vec::new())
         };
         Ok(ProtocolStart {
             protocol,
@@ -519,6 +521,7 @@ impl Plugins {
             settings,
             api: p.api,
             http,
+            http_plain,
         })
     }
 

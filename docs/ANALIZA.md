@@ -765,6 +765,13 @@ użytkownika 2026-12-07 – wtyczki JS w Web Workerze teraz, WASM później. SDK
   „Niewidoczny” (wzór: stan GG) – nowy stan własny `Availability::Invisible`, dostępny tylko w menu konta sieci
   z `protocol.invisible`; menu stanów wszystkich kont go nie ma, a konto Jabber odrzuca go komunikatem (bez list
   prywatności XMPP nie ma stanu niewidocznego – wysłanie zwykłej obecności zdradziłoby użytkownika).
+  Katalog sieci (`protocol.directory`): okno „Wyszukiwanie kontaktów” zna tylko usługi XMPP, więc sesja wtyczki
+  odpowiada na zapytania przeglądarki usług dla adresu domeny sieci jedną usługą wyszukiwania, formularzem rdzenia
+  (stałe pola – wtyczka nie dostarcza formularza, więc nie wstrzyknie do okna niczego poza wynikami) i tabelą
+  wyników; okno nie ma osobnego kodu dla innych sieci. Wersje awatarów: sieć bez skrótów obrazków (GG) podaje
+  wersję, a sesja zamienia ją na klucz pamięci awatarów (SHA-1 z adresu i wersji) – pamięć awatarów programu
+  rozpoznaje obrazek po kluczu jak po skrócie, więc nie trzeba osobnego spisu wersji ani danych wtyczki (te mają
+  limit 64 KiB). Zwykłe HTTP – tylko z hostów `plain` wtyczki protokołowej, port 80, bez adresów lokalnych.
 
 ## Sieć GG – dodatek z wtyczką WASM (wzór: wtyczka sieci GG z AQQ 3.0, `GGNet.dll`)
 
@@ -828,7 +835,21 @@ do `gg.wasm` i uruchamiany przez wykonawcę WASM w rdzeniu (`crates/hejka-wasm`,
   „Nie pamiętam hasła…” (okno nowego konta, edycja konta) i „Moje konto na stronie sieci…” (menu słoneczka,
   edycja konta) – też w przeglądarce. Adresy są w opisie dodatku (`protocol.links`); okno podaje rdzeniowi
   tylko rodzaj strony.
-- **Brakuje** (☐ w PLAN): konferencje, katalog, awatary GG, pliki.
+- **Katalog publiczny (dodatek 2.1).** Wzór miał okno katalogu wtyczki GG (`TfrmCatalog`); nowe GG szukało przez
+  API HTTP `api.gadu-gadu.pl` z OAuth (klucze oficjalnego klienta – Hejka ich nie używa). Hejka: pakiety sesji
+  `PUBDIR50` (opis libgadu; pary „nazwa\0wartość\0” w CP1250, osoby rozdzielone pustym polem, do 100 wyników)
+  w zwykłym oknie „Wyszukiwanie kontaktów” – dla konta GG okno widzi jedną usługę „gg” z formularzem rdzenia
+  (numer, imię, nazwisko, pseudonim, miejscowość, rok urodzenia albo przedział, płeć, tylko dostępni); wyniki
+  z numerem, pseudonimem, imieniem, miejscowością, rokiem i stanem, „Dodaj kontakt”. Brak odpowiedzi w 15 s albo
+  zerwane połączenie – komunikat. Czy serwery GG 11 jeszcze odpowiadają na `PUBDIR50` – niesprawdzone.
+- **Awatary (dodatek 2.1).** Wzór i Pidgin: obrazek z `avatars.gg.pl/<numer>/s,big` przez HTTP, wersja (czas
+  zmiany) – z danych kontaktu; wzór miał też `api.gadu-gadu.pl/avatars/` z OAuth. Hejka: atrybut `avatar`
+  z pakietu `USER_DATA` (klient zgłasza cechę „avatar” przy logowaniu) → `avatar-hint` z wersją; program pamięta
+  obrazek pod kluczem z adresu i wersji, więc pobiera go tylko po zmianie. Pobranie: najpierw `https://`, po
+  błędzie `http://` (host `plain` w opisie dodatku – decyzja użytkownika), do 4 naraz, do 256 KiB; odpowiedź,
+  która nie jest obrazkiem – kontakt bez awatara. Format atrybutu niesprawdzony w sieci GG. Serwer testowy
+  domyślnie nie zgłasza awatarów, żeby test okna nie łączył się z `avatars.gg.pl`.
+- **Brakuje** (☐ w PLAN): konferencje, pliki, własny awatar (wymaga OAuth).
   Polecenia, których wtyczka nie obsługuje, kończą się komunikatem „ta funkcja nie jest jeszcze dostępna”.
 
 ## Sieć, certyfikaty, konto (wzór: `frmSSLCert`, `tsProxy`, `tsSecurity`, `tsHotKeys`)
