@@ -1153,6 +1153,12 @@ pub fn apply_appearance<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
+/// Liczba nieprzeczytanych dla systemu: plakietka powiadomienia na Androidzie (etap 11 D);
+/// na komputerach – zasobnik i tytuł okna listy (`tray.rs`, `main.js`).
+pub fn set_unread_badge(app: &AppHandle, messages: u32, events: usize) {
+    let _ = (app, messages, events);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

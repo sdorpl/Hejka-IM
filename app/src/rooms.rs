@@ -269,6 +269,25 @@ pub(crate) fn join_quietly(app: &AppHandle, account: AccountId, room: &str, nick
     }
 }
 
+/// Wejście do pokoju z listy ostatnich rozmów (albo ostatnio zamkniętej zakładki).
+pub(crate) fn join_with_nick(
+    app: &AppHandle,
+    account: AccountId,
+    room: &str,
+    nick: &str,
+) -> Result<(), String> {
+    let net = app.state::<Net>();
+    let room = room_jid(room)?;
+    let cmd = Command::JoinRoom {
+        room: room.clone(),
+        nick: self::nick(nick)?,
+        password: None,
+        history: true,
+    };
+    lock(&net.rooms.joins).insert((account.0, room), false);
+    net.send(account, cmd)
+}
+
 #[tauri::command]
 pub fn room_create(
     state: State<'_, AppState>,

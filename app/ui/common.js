@@ -268,7 +268,7 @@ const Hejka = (() => {
   const STATE_ICONS = {
     available: "state-available", chatty: "state-chatty", away: "state-away",
     extended_away: "state-extended-away", busy: "state-busy", unavailable: "state-unavailable",
-    unknown: "state-unknown", connecting: "state-connecting",
+    unknown: "state-unknown", connecting: "state-connecting", unread: "state-unread",
   };
   const ICON_NAME = /^[a-z0-9-]{1,48}$/;
   const ICON_URL = /^data:image\/(png|svg\+xml);base64,[A-Za-z0-9+/=]+$/;

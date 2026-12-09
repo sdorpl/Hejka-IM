@@ -330,7 +330,9 @@ usunięcie oznacza nową wersję, a stara nazwa działa jeszcze co najmniej prze
   `img.captcha` (obrazek do przepisania (CAPTCHA) w formularzach z serwera (także okno „Transporty”)), `.tip-res`
   (połączenie (zasób) w podpowiedzi), `.rv-name` (nazwa pokoju w „Czatach”), `.rv-mark` (znaczek pokoju (hasło,
   obecność, stały)), `.rv-count` (liczba osób w pokoju), `.contact-jid` (JID pod nazwą kontaktu), `.contact-avatar`
-  (awatar kontaktu na liście (też .avatar; klasa empty – bez awatara)).
+  (awatar kontaktu na liście (też .avatar; klasa empty – bez awatara)), `.unread-count` (licznik nieprzeczytanych przy
+  kontakcie), `.unread-mark` (znak nieprzeczytanej wiadomości w miejscu ikony stanu (też .status-dot,
+  data-status="unread")), `.group-unread` (suma nieprzeczytanych w nagłówku grupy).
 - Okno `chat`: `#room-head` (temat pokoju), `#middle` (wiadomości i uczestnicy), `#messages` (wiadomości), `.msg`
   (wiadomość), `.msg-head` (nagłówek wiadomości), `.msg-who` (nadawca), `.msg-time` (czas), `.msg-body` (treść),
   `#occupants` (uczestnicy pokoju), `#occupants-head` (nagłówek uczestników), `#occupant-list` (lista uczestników),
@@ -340,7 +342,8 @@ usunięcie oznacza nową wersję, a stara nazwa działa jeszcze co najmniej prze
   `#chatbar` (pasek stanu rozmowy), `#typing` (stan pisania rozmówcy), `#last-time` (czas ostatniej wiadomości),
   `#emots` (wybór emotki), `.emots-tabs` (zestawy emotek), `.emots-grid` (emotki zestawu), `#action-list` (centrum
   akcji – lista), `.attachment` (karta pod wiadomością-odnośnikiem do pliku (nazwa, „Pobierz”, podgląd obrazka)),
-  `.attachment-image` (podgląd obrazka z odnośnika).
+  `.attachment-image` (podgląd obrazka z odnośnika), `.new-messages` (kreska „Nowe wiadomości” przed pierwszą
+  nieprzeczytaną wiadomością).
 - Okno `archive`: `#peers` (rozmówcy), `#days` (dni), `#view-head` (nagłówek dnia), `#messages` (wiadomości dnia),
   `#archive-bar` (pasek wyszukiwania i przycisków), `.msg` (wiadomość), `.msg-head` (nagłówek wiadomości), `.msg-who`
   (nadawca), `.msg-peer` (rozmówca (przy wynikach szukania)), `.msg-time` (czas), `.msg-body` (treść).
@@ -355,49 +358,51 @@ usunięcie oznacza nową wersję, a stara nazwa działa jeszcze co najmniej prze
   przycisków pod listą).
 
 **Stany:** `.selected` (pozycja zaznaczona (kontakt, wiersz)), `.active` (zakładka albo widok wybrany), `.open` (menu
-rozwinięte), `.picked` (pozycja wybrana w liście), `.checked` (pozycja menu zaznaczona), `.unread` (zakładka z
-nieprzeczytanymi), `.some` („Zasoby” na karcie konta, gdy są inne połączenia (odnośnik)), `.vip` (kontakt ważny),
-`.placeholder` (napis zastępczy (np. „Wpisz opis…”)), `.in` (wiadomość przychodząca), `.out` (wiadomość wychodząca),
-`.system` (komunikat programu albo pokoju), `.history` (wiadomość z historii), `.delivered` (wiadomość wysłana, której
-doręczenie potwierdził rozmówca (XEP-0184)), `.displayed` (wiadomość wysłana, którą rozmówca przeczytał (XEP-0333; gdy
-włączone)), `.edited` (wiadomość poprawiona przez nadawcę (XEP-0308; gdy włączone)), `.retracted` (wiadomość wycofana
-przez nadawcę (XEP-0424; zamiast treści span.msg-retracted)), `.msg-quote` (cytat wiadomości, na którą odpowiada
-wiadomość (XEP-0461) – na początku miejsca text), `.msg-reactions` (reakcje pod treścią (XEP-0444; przyciski, własne –
-klasa mine) – na końcu miejsca text), `.next` (kolejna wiadomość tej samej osoby (do 5 minut)), `.mobile` (ekran
-dotykowy (na <html>)), `[data-status]` (stan: available, chatty, away, extended_away, busy, unavailable, connecting),
-`[data-hk-window]` (okno (na <html>), nazwy z „windows”), `[data-hk-appearance]` (wygląd systemowy (na <html>) –
-arkusz skórki wtedy nie działa), `.found` (wiadomość znaleziona (Historia)), `[data-hk-skeleton]` (okno ma szkielet ze
-skórki (na <html>)), `[data-hk-frame]` (okno ma własną ramkę skórki (na <html>)), `[data-hk-active]` (okno aktywne:
-true, false (na <html>, przy własnej ramce)), `[data-hk-maximized]` (okno zmaksymalizowane (na <html>, przy własnej
-ramce)), `[data-hk-transparent]` (ramka przezroczysta: tło <html> przezroczyste (na <html>, skin.frame_transparent
-przy własnej ramce)), `[data-hk-shadow]` (okno z cieniem ramki (na <html>, skin.frame_shadow); --hk-sh – margines
-cienia w px (0 po maksymalizacji)), `[data-hk-avatar]` (kształt awatarów (na <html>): square, circle (skin.avatar)),
-`.nick-N` (kolor pseudonimu w pokoju: .nick-1 … .nick-24), `[data-hk-main-style]` (styl okna głównego (na <html>):
-normal, compact), `[data-hk-compact-menu]` (układ menu kompaktowego (na <html>): tabs, submenus), `[data-icon]` (ikona
-przed elementem (::before): nazwa z „Ikony”, obrazek w zmiennej --hk-icon-<nazwa>), `[data-hk-opt-avatars]` (opcja
-awatarów na liście (na <html>): off, always, selected), `[data-hk-opt-empty-avatars]` (puste awatary (na <html>):
-show, hide), `[data-hk-opt-jid]` (JID na liście (na <html>): off, always, selected), `[data-hk-opt-header]` (karta
-konta nad listą (na <html>): on, off), `[data-hk-opt-contacts-button]` (przycisk „Kontakty” na pasku widoków (na
-<html>): on, off), `[data-hk-opt-chat-statusbar]` (pasek stanu okna rozmowy (na <html>): on, off),
-`[data-hk-opt-chat-tab-list]` (przycisk listy zakładek okna rozmowy (na <html>): on, off), `[data-hk-opt-effects]`
-(rozszerzone efekty wizualne – cienie, poświaty (na <html>): on, off), `[data-hk-opt-glow]` (podświetlanie kontrolek
-pod kursorem (na <html>): on, off), `[data-hk-opt-animations]` (animacje i przejścia (na <html>): on, off),
-`[data-hk-skin-*]` (opcje skórki ze skin.options (na <html>): data-hk-skin-<id>="on|off|<wybór>").
+rozwinięte), `.picked` (pozycja wybrana w liście), `.checked` (pozycja menu zaznaczona), `.unread` (zakładka, kontakt
+albo nagłówek grupy z nieprzeczytanymi), `.some` („Zasoby” na karcie konta, gdy są inne połączenia (odnośnik)), `.vip`
+(kontakt ważny), `.placeholder` (napis zastępczy (np. „Wpisz opis…”)), `.in` (wiadomość przychodząca), `.out`
+(wiadomość wychodząca), `.system` (komunikat programu albo pokoju), `.history` (wiadomość z historii), `.delivered`
+(wiadomość wysłana, której doręczenie potwierdził rozmówca (XEP-0184)), `.displayed` (wiadomość wysłana, którą
+rozmówca przeczytał (XEP-0333; gdy włączone)), `.edited` (wiadomość poprawiona przez nadawcę (XEP-0308; gdy
+włączone)), `.retracted` (wiadomość wycofana przez nadawcę (XEP-0424; zamiast treści span.msg-retracted)),
+`.msg-quote` (cytat wiadomości, na którą odpowiada wiadomość (XEP-0461) – na początku miejsca text), `.msg-reactions`
+(reakcje pod treścią (XEP-0444; przyciski, własne – klasa mine) – na końcu miejsca text), `.next` (kolejna wiadomość
+tej samej osoby (do 5 minut)), `.mobile` (ekran dotykowy (na <html>)), `[data-status]` (stan: available, chatty, away,
+extended_away, busy, unavailable, connecting), `[data-hk-window]` (okno (na <html>), nazwy z „windows”),
+`[data-hk-appearance]` (wygląd systemowy (na <html>) – arkusz skórki wtedy nie działa), `.found` (wiadomość znaleziona
+(Historia)), `[data-hk-skeleton]` (okno ma szkielet ze skórki (na <html>)), `[data-hk-frame]` (okno ma własną ramkę
+skórki (na <html>)), `[data-hk-active]` (okno aktywne: true, false (na <html>, przy własnej ramce)),
+`[data-hk-maximized]` (okno zmaksymalizowane (na <html>, przy własnej ramce)), `[data-hk-transparent]` (ramka
+przezroczysta: tło <html> przezroczyste (na <html>, skin.frame_transparent przy własnej ramce)), `[data-hk-shadow]`
+(okno z cieniem ramki (na <html>, skin.frame_shadow); --hk-sh – margines cienia w px (0 po maksymalizacji)),
+`[data-hk-avatar]` (kształt awatarów (na <html>): square, circle (skin.avatar)), `.nick-N` (kolor pseudonimu w pokoju:
+.nick-1 … .nick-24), `[data-hk-main-style]` (styl okna głównego (na <html>): normal, compact),
+`[data-hk-compact-menu]` (układ menu kompaktowego (na <html>): tabs, submenus), `[data-icon]` (ikona przed elementem
+(::before): nazwa z „Ikony”, obrazek w zmiennej --hk-icon-<nazwa>), `[data-hk-opt-avatars]` (opcja awatarów na liście
+(na <html>): off, always, selected), `[data-hk-opt-empty-avatars]` (puste awatary (na <html>): show, hide),
+`[data-hk-opt-jid]` (JID na liście (na <html>): off, always, selected), `[data-hk-opt-header]` (karta konta nad listą
+(na <html>): on, off), `[data-hk-opt-contacts-button]` (przycisk „Kontakty” na pasku widoków (na <html>): on, off),
+`[data-hk-opt-chat-statusbar]` (pasek stanu okna rozmowy (na <html>): on, off), `[data-hk-opt-chat-tab-list]`
+(przycisk listy zakładek okna rozmowy (na <html>): on, off), `[data-hk-opt-effects]` (rozszerzone efekty wizualne –
+cienie, poświaty (na <html>): on, off), `[data-hk-opt-glow]` (podświetlanie kontrolek pod kursorem (na <html>): on,
+off), `[data-hk-opt-animations]` (animacje i przejścia (na <html>): on, off), `[data-hk-skin-*]` (opcje skórki ze
+skin.options (na <html>): data-hk-skin-<id>="on|off|<wybór>").
 
 **Zmienne:** `--hk-sh` (margines cienia ramki w px (ustawia program, skórka tylko czyta; 0 bez cienia i po
 maksymalizacji)), `--hk-frame-shadow` (cień ramki ze skin.frame_shadow (ustawia program, skórka tylko czyta)),
 `--hk-bg` (tło okien), `--hk-bg-deep` (tło pól i pasków), `--hk-menubar-top` (pasek menu – góra gradientu),
 `--hk-menubar-bot` (pasek menu – dół gradientu), `--hk-card` (tło kart), `--hk-card-border` (ramki), `--hk-group-top`
 (nagłówek grupy – góra gradientu), `--hk-group-bot` (nagłówek grupy – dół gradientu), `--hk-accent` (wyróżnienie),
-`--hk-accent-muted` (wyróżnienie przygaszone), `--hk-fg` (tekst), `--hk-muted` (tekst drugorzędny), `--hk-dim` (tekst
-przygaszony), `--hk-error` (błąd), `--hk-online` (stan dostępny), `--hk-offline` (stan niedostępny), `--hk-font`
-(czcionka), `--hk-line` (linie oddzielające paski), `--hk-hover` (wskazanie w menu), `--hk-row-hover` (wskazanie na
-liście), `--hk-pick` (pozycja wybrana), `--hk-shadow` (cień), `--hk-backdrop` (tło pod oknem dialogowym), `--hk-link`
-(odnośnik), `--hk-notice-bg` (tło komunikatu), `--hk-avatar-fg` (awatar zastępczy – znak), `--hk-avatar-bg` (awatar
-zastępczy – tło), `--hk-chatty` (stan chętny do rozmowy), `--hk-away` (stan zaraz wracam), `--hk-xa` (stan
-nieosiągalny), `--hk-busy` (stan nie przeszkadzać), `--hk-scroll-thumb` (pasek przewijania – suwak),
-`--hk-scroll-track` (pasek przewijania – tło), `--hk-console-bg` (tło konsoli XML), `--hk-xml-in` (konsola – strofa
-przychodząca), `--hk-xml-out` (konsola – strofa wychodząca).
+`--hk-accent-muted` (wyróżnienie przygaszone), `--hk-unread` (znak i licznik nieprzeczytanych (tło; napis biały)),
+`--hk-fg` (tekst), `--hk-muted` (tekst drugorzędny), `--hk-dim` (tekst przygaszony), `--hk-error` (błąd),
+`--hk-online` (stan dostępny), `--hk-offline` (stan niedostępny), `--hk-font` (czcionka), `--hk-line` (linie
+oddzielające paski), `--hk-hover` (wskazanie w menu), `--hk-row-hover` (wskazanie na liście), `--hk-pick` (pozycja
+wybrana), `--hk-shadow` (cień), `--hk-backdrop` (tło pod oknem dialogowym), `--hk-link` (odnośnik), `--hk-notice-bg`
+(tło komunikatu), `--hk-avatar-fg` (awatar zastępczy – znak), `--hk-avatar-bg` (awatar zastępczy – tło), `--hk-chatty`
+(stan chętny do rozmowy), `--hk-away` (stan zaraz wracam), `--hk-xa` (stan nieosiągalny), `--hk-busy` (stan nie
+przeszkadzać), `--hk-scroll-thumb` (pasek przewijania – suwak), `--hk-scroll-track` (pasek przewijania – tło),
+`--hk-console-bg` (tło konsoli XML), `--hk-xml-in` (konsola – strofa przychodząca), `--hk-xml-out` (konsola – strofa
+wychodząca).
 
 **Szablony** (opis działania – „Szablony HTML” wyżej):
 
@@ -406,21 +411,24 @@ przychodząca), `--hk-xml-out` (konsola – strofa wychodząca).
   (komunikaty (#notices)), `auth` (prośby o autoryzację (#auth-requests)), `list` (lista kontaktów (#list)), `seek`
   (pole „Znajdź kontakt” (#seek)), `rooms` (widok „Czaty” (#rooms-view)), `statusbar` (pasek stanu kont (#statusbar)).
 - `group` – fragment `list`: nagłówek grupy (wzór: Contacts/Group.htm); program dokłada klasę group-head, a w grupie z
-  samymi dostępnymi kontaktami – także online-only. Znaczniki: `{{name}}` (nazwa grupy), `{{online}}` (dostępni),
-  `{{total}}` (wszyscy), `{{count}}` („(dostępni/wszyscy)”), `{{switch}}` („-” rozwinięta, „+” zwinięta). Akcje:
+  samymi dostępnymi kontaktami – także online-only, a z nieprzeczytanymi – unread. Znaczniki: `{{name}}` (nazwa
+  grupy), `{{online}}` (dostępni), `{{total}}` (wszyscy), `{{count}}` („(dostępni/wszyscy)”), `{{switch}}` („-”
+  rozwinięta, „+” zwinięta), `{{unread}}` (suma nieprzeczytanych kontaktów grupy (pusta – brak)). Akcje:
   `toggle-group` (kliknięcie zwija albo rozwija grupę), `toggle-offline` (kliknięcie pokazuje albo ukrywa niedostępne
   kontakty grupy (wzór: CC_GROUPVIS, „Pokaż/Ukryj kontakty rozłączone”)), `menu` (kliknięcie otwiera menu grupy).
   Wymagane: `name`.
-- `contact` – fragment `list`: kontakt (wzór: Contacts/Item.htm); program dokłada klasy contact, selected, vip i
-  atrybuty data-account, data-jid. Znaczniki: `{{name}}` (nazwa kontaktu), `{{jid}}` (identyfikator), `{{state}}`
+- `contact` – fragment `list`: kontakt (wzór: Contacts/Item.htm); program dokłada klasy contact, selected, vip, unread
+  i atrybuty data-account, data-jid. Znaczniki: `{{name}}` (nazwa kontaktu), `{{jid}}` (identyfikator), `{{state}}`
   (stan: available, chatty, away, extended_away, busy, unavailable), `{{state-name}}` (nazwa stanu po polsku),
-  `{{status-text}}` (opis jako zwykły tekst). Miejsca: `state-icon` (ikona stanu (span.status-dot)), `jid` (JID pod
-  nazwą (span.contact-jid) – brak, gdy równy nazwie; widoczność według opcji „Wyświetlaj identyfikator JID”), `status`
-  (opis z emotkami (span.contact-status) albo, bez opisu, słuchany utwór (span.contact-status.contact-tune) – brak,
-  gdy pusty albo wyłączony), `marks` (znaczki: czeka na autoryzację, „daj znać”), `avatar` (awatar kontaktu
-  (span.avatar.contact-avatar; klasa empty – bez awatara)). Akcje: `open` (kliknięcie otwiera rozmowę), `menu`
-  (kliknięcie otwiera menu kontaktu), `vcard` (kliknięcie otwiera wizytówkę), `avatar` (kliknięcie w awatar –
-  wizytówka (jak vcard)). Wymagane: `name`.
+  `{{status-text}}` (opis jako zwykły tekst), `{{unread}}` (liczba nieprzeczytanych wiadomości od kontaktu (pusta –
+  brak; etap 11)). Miejsca: `state-icon` (ikona stanu (span.status-dot)), `jid` (JID pod nazwą (span.contact-jid) –
+  brak, gdy równy nazwie; widoczność według opcji „Wyświetlaj identyfikator JID”), `status` (opis z emotkami
+  (span.contact-status) albo, bez opisu, słuchany utwór (span.contact-status.contact-tune) – brak, gdy pusty albo
+  wyłączony), `marks` (znaczki: czeka na autoryzację, „daj znać”), `avatar` (awatar kontaktu
+  (span.avatar.contact-avatar; klasa empty – bez awatara)), `unread` (licznik nieprzeczytanych (span.unread-count) –
+  brak, gdy nie ma; ikona stanu zamienia się wtedy w znak nieprzeczytanej (span.status-dot.unread-mark,
+  data-status="unread")). Akcje: `open` (kliknięcie otwiera rozmowę), `menu` (kliknięcie otwiera menu kontaktu),
+  `vcard` (kliknięcie otwiera wizytówkę), `avatar` (kliknięcie w awatar – wizytówka (jak vcard)). Wymagane: `name`.
 - `contact-selected` – fragment `list`: kontakt zaznaczony (wzór: Contacts/Selected.htm); brak – szablon contact.
   Znaczniki: `{{name}}` (nazwa kontaktu), `{{jid}}` (identyfikator), `{{state}}` (stan: available, chatty, away,
   extended_away, busy, unavailable), `{{state-name}}` (nazwa stanu po polsku), `{{status-text}}` (opis jako zwykły
@@ -499,8 +507,10 @@ wbudowany – `app/ui/icons/`, podmiana – `skin.icons`):
 - Stany (kolorowe, obrazek): `state-available` (stan „Połączony”), `state-chatty` (stan „Wolny”), `state-away` (stan
   „Oddalony”), `state-extended-away` (stan „Nieobecny”), `state-busy` (stan „Nie przeszkadzać”), `state-unavailable`
   (stan „Rozłączony”), `state-unknown` (stan nieznany (np. kontakt bez autoryzacji)), `state-connecting` (łączenie),
-  `view-contacts` (pasek widoków: „Kontakty” (32 px, w swoich kolorach)), `view-rooms` (pasek widoków: „Czaty” –
-  pokoje rozmów (32 px, w swoich kolorach)).
+  `state-unread` (znak nieprzeczytanej wiadomości w miejscu ikony stanu kontaktu (etap 11)), `view-contacts` (pasek
+  widoków: „Kontakty” (32 px, w swoich kolorach)), `view-rooms` (pasek widoków: „Czaty” – pokoje rozmów (32 px, w
+  swoich kolorach)), `view-notifications` (pasek widoków: „Powiadomienia” – ostatnie rozmowy i zdarzenia (32 px, w
+  swoich kolorach)).
 - Akcje (maska w kolorze tekstu; ikona skórki – obrazek): `emoticons` (Emotki (pasek rozmowy)), `eraser` (Gumka –
   wyczyść okno rozmowy), `history` (Historia rozmów), `attention` (Poproś kontakt o uwagę (pasek rozmowy)),
   `contact-add` (Dodaj do listy kontaktów), `rooms` (Pokoje rozmów, widok „Czaty”), `frame-minimize` (Ramka okna:

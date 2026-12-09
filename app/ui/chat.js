@@ -28,7 +28,12 @@ async function load() {
   } catch (e) {
     notice(e);
   }
-  if (!current() && view.chats.length) view.active = key(view.chats[view.chats.length - 1]);
+  if (!current() && view.chats.length) {
+    const k = key(view.chats[view.chats.length - 1]);
+    // Okno na wierzchu – zakładka oglądana (przeczytana); otwarte w tle – tylko wybrana.
+    if (document.hasFocus()) return activate(k);
+    view.active = k;
+  }
   render();
 }
 
@@ -45,7 +50,7 @@ function renderTabs() {
   $("#tab-strip").replaceChildren(...view.chats.map((c) => {
     const k = key(c);
     return h("div", {
-      class: `tab${k === view.active ? " active" : ""}${c.unread ? " unread" : ""}`, role: "tab", title: c.jid,
+      class: `tab${k === view.active ? " active" : ""}${c.unread || c.fresh ? " unread" : ""}`, role: "tab", title: c.jid,
       onclick: () => activate(k),
       onauxclick: (ev) => { if (ev.button === 1) closeTab(c); },
     },
@@ -452,11 +457,38 @@ async function roomMenu(x, y) {
   ], x, y);
 }
 
+/** Kreska „Nowe wiadomości” przed pierwszą nieprzeczytaną (etap 11). */
+const newMessagesNode = () => h("div", { class: "new-messages", role: "separator" }, h("span", {}, "Nowe wiadomości"));
+
 function renderMessages() {
   const c = current();
   const box = $("#messages");
-  box.replaceChildren(...(c ? c.lines.map((l, i) => lineNode(c, l, c.lines[i - 1])) : []));
-  box.scrollTop = box.scrollHeight;
+  const nodes = [];
+  if (c) {
+    c.lines.forEach((l, i) => {
+      if (c.first_unread && l.id === c.first_unread && i > 0) nodes.push(newMessagesNode());
+      nodes.push(lineNode(c, l, c.lines[i - 1]));
+    });
+  }
+  box.replaceChildren(...nodes);
+  const mark = box.querySelector(".new-messages");
+  // Z nieprzeczytanymi – od kreski (jeśli się mieści), inaczej na koniec.
+  if (mark && box.scrollHeight - mark.offsetTop > box.clientHeight) box.scrollTop = mark.offsetTop - 8;
+  else box.scrollTop = box.scrollHeight;
+}
+
+/** Wiadomość w pokoju wspomina pseudonim (cały wyraz) – jak `model::mentions` w rdzeniu. */
+function mentions(body, nick) {
+  const n = (nick || "").trim().toLowerCase();
+  if (!n) return false;
+  const b = body.toLowerCase();
+  const word = /[\p{L}\p{N}_]/u;
+  for (let i = b.indexOf(n); i >= 0; i = b.indexOf(n, i + 1)) {
+    const before = [...b.slice(0, i)].pop();
+    const after = [...b.slice(i + n.length)][0];
+    if (!(before && word.test(before)) && !(after && word.test(after))) return true;
+  }
+  return false;
 }
 
 function renderStatus() {
@@ -483,12 +515,19 @@ function activate(k) {
     if (view.compose) cancelCompose();
   }
   const changed = view.active !== k;
+  // Kreska „Nowe wiadomości” znika z zakładki, którą opuszczamy (była oglądana).
+  const left = changed && current();
+  if (left) left.first_unread = 0;
   view.active = k;
   const c = current();
   // Wtyczki z uprawnieniem tabs.read dostają „tab-activated” (rdzeń sprawdza, że karta jest).
   if (c && changed) invoke("plugin_tab_activated", { account: c.account, jid: c.jid }).catch(() => {});
-  if (c && c.unread) {
+  // Oglądana zakładka = przeczytana (także pokój z samym znakiem „nowe”); rdzeń zapamiętuje, że była
+  // oglądana – jej zamknięcie oznacza rozmowę jako przeczytaną.
+  if (c && (!c.seen || c.unread || c.fresh)) {
+    c.seen = true;
     c.unread = 0;
+    c.fresh = false;
     invoke("chat_read", { account: c.account, jid: c.jid }).catch(() => {});
   }
   render();
@@ -624,11 +663,23 @@ document.addEventListener("click", (ev) => {
   }
 });
 
-$("#tab-list").addEventListener("click", (ev) => {
+$("#tab-list").addEventListener("click", async (ev) => {
   ev.stopPropagation();
   const r = ev.currentTarget.getBoundingClientRect();
-  popup(view.chats.map((c) => ({ label: c.name, checked: key(c) === view.active, action: () => activate(key(c)) })),
-    r.left, r.top - 4 - 22 * view.chats.length);
+  let closed = [];
+  try {
+    closed = await invoke("closed_tabs_list");
+  } catch (_) { /* bez listy */ }
+  // Wzór: panel zasobnika „Ostatnio zamknięte zakładki” – tu w menu listy zakładek.
+  const items = [
+    ...view.chats.map((c) => ({ label: c.name, checked: key(c) === view.active, action: () => activate(key(c)) })),
+    null,
+    { label: "Ostatnio zamknięte zakładki", disabled: !closed.length, sub: closed.map((t) => ({
+      label: t.room ? `${t.name} (pokój)` : t.name,
+      action: () => invoke("recent_open", { account: t.account, jid: t.jid, room: t.room }).catch(notice),
+    })) },
+  ];
+  popup(items, r.left, r.top - 4 - 22 * items.length);
 });
 
 document.addEventListener("keydown", (ev) => {
@@ -707,7 +758,12 @@ listen("chat-line", async ({ account, jid, line }) => {
   if (line.incoming) {
     c.typing = null;
     if (key(c) === view.active && document.hasFocus()) invoke("chat_read", { account, jid }).catch(() => {});
-    else c.unread += 1;
+    else {
+      if (!c.first_unread && !line.history) c.first_unread = line.id;
+      // Pokój: licznik tylko ze wzmianką pseudonimu, reszta – sam znak „nowe”.
+      if (!c.room || mentions(line.body, c.room.nick)) c.unread += 1;
+      else c.fresh = true;
+    }
     renderTabs();
     renderStatus();
   }
@@ -810,7 +866,7 @@ listen("addons-changed", rerender);
 
 window.addEventListener("focus", () => {
   const c = current();
-  if (c && c.unread) activate(key(c));
+  if (c && (c.unread || c.fresh || !c.seen)) activate(key(c));
 });
 
 /** Treść z adresu xmpp:?message – do pola wpisywania (nie wysyła), gdy pole jest puste. */

@@ -214,3 +214,19 @@ html[data-hk-opt-glow="off"] #toolbar button:hover { border-color: transparent; 
 }
 body.shake { animation: hk-shake 0.6s ease-in-out; }
 @media (prefers-reduced-motion: reduce) { body.shake { animation: none; } }
+
+/* Kreska „Nowe wiadomości” przed pierwszą nieprzeczytaną (etap 11). */
+.new-messages {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 4px;
+  color: var(--hk-unread, #d92d20);
+  font-size: 0.85em;
+  font-weight: bold;
+}
+.new-messages::before, .new-messages::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid currentColor;
+}

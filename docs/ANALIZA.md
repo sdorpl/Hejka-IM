@@ -1003,6 +1003,41 @@ serwer, login, hasło dwukrotnie) i komunikaty z `Const.lng` – `UserNameConfli
   w przeglądarce systemu; rdzeń przepuszcza tylko `http`/`https` do 2048 znaków bez odstępów i znaków sterujących.
   `xmpp:` – zwykły tekst (powiązania – etap 7).
 
+## Nieprzeczytane i ostatnio zamknięte zakładki (etap 11, części A–B, 2026-12-09)
+
+Wzór AQQ 3.0 ma tylko panel zasobnika „Ostatnio zamknięte zakładki” (`frmTray`); licznik nieprzeczytanych żyje
+tam przy otwartej zakładce. Trwałe nieprzeczytane są **ponad AQQ** (z opcją wyłączenia).
+
+- **Indeks `recent.json`** (katalog danych, `hejka-core::recent`): na konto do 200 ostatnich rozmów (JID, rodzaj –
+  rozmowa, pokój, wiadomość prywatna z pokoju –, czas, kierunek, początek ostatniej wiadomości do 120 znaków bez
+  znaków sterujących, licznik nieprzeczytanych do 9999, znak „nowe” pokoju, czas pierwszej i ostatniej
+  nieprzeczytanej). Razem najwyżej 1000 rozmówców z nieprzeczytanymi; przy nadmiarze wypada najstarszy
+  przeczytany wpis. Przy odczycie: JID walidowany, nieznane konto pominięte, liczniki przycięte. Zapis atomowy
+  co 3 s po zmianie i od razu przy wyjściu albo zamknięciu okna głównego. Brak albo uszkodzenie pliku (odłożony
+  obok, komunikat) – odbudowa w tle z końców plików archiwum (ostatnie 64 KiB pliku rozmówcy), bez liczników.
+  Bez zapisu rozmów w archiwum indeks nie trzyma treści.
+- **Przeczytane:** zakładka oglądana w aktywnym oknie; wysłanie odpowiedzi; kopia własnej wiadomości z innego
+  urządzenia; zamknięcie zakładki oglądanej choć raz; „Oznacz jako przeczytane” (menu kontaktu) i Kontakty →
+  „Oznacz przeczytane (wszystkie)”. Zamknięcie okna rozmów, programu, „Zamknij wszystkie” i wyparcie zakładki
+  ponad 64 – licznik zostaje. Opcja „Pamiętaj nieprzeczytane wiadomości po zamknięciu programu” wyłączona –
+  liczniki zerowane przy starcie.
+- **Pokoje:** licznik liczy tylko wiadomości z pseudonimem (całe słowo, bez wielkości liter); pozostałe dają sam
+  znak „nowe” (zakładka wyróżniona, bez liczby). Wiadomość prywatna z pokoju liczy się jak rozmowa.
+- **Gdzie widać:** kontakt na liście – koperta (`state-unread`) zamiast ikony stanu i czerwony licznik
+  (`--hk-unread`); niedostępny kontakt z nieprzeczytanymi zostaje na liście mimo „Pokaż niedostępnych”; nagłówek
+  grupy – suma; tytuł okna listy „Hejka IM (N)”; podpowiedź zasobnika z liczbą nieprzeczytanych (odmiana:
+  1 / 2–4 / 5+) i czerwona kropka na ikonie. Kontrakt skórek: znacznik i slot `unread` (kontakt), znacznik `unread`
+  (grupa), części `.unread-count`, `.unread-mark`, `.group-unread`, `.new-messages`.
+- **Otwarcie rozmowy z nieprzeczytanymi:** okno dostaje z archiwum tyle wierszy, ile nieprzeczytanych (najwyżej
+  500), nie mniej niż „ostatnie N”; przed pierwszą nieprzeczytaną kreska „Nowe wiadomości”, okno przewija się do
+  niej. Kreska znika po przejściu do innej zakładki.
+- **Ostatnio zamknięte zakładki:** do 10, od najnowszej, bez powtórzeń; zamknięcie zakładki (także „Zamknij
+  wszystkie”) dopisuje, otwarcie rozmowy usuwa, usunięcie konta czyści. Wejścia: menu zasobnika (podmenu),
+  menu listy zakładek okna rozmów, Kontakty → „Ostatnio zamknięte zakładki…”. Pokój – ponowne dołączenie
+  z zapamiętanym pseudonimem.
+- Ustawienia → Rozmowa: „Pamiętaj nieprzeczytane…” (włączone), „Pamiętaj N ostatnich rozmów” (10–200,
+  domyślnie 50 – długość listy widoku „Powiadomienia”).
+
 ## Usługi XMPP (wzór: `frmServiceDisco`, `frmSearch`, `frmTransport`, `frmChatEditor`)
 
 - Przeglądarka usług (657×424): Program → Zaawansowane → Przeglądarka usług; na start serwer pierwszego połączonego

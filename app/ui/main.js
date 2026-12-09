@@ -378,8 +378,8 @@ function groupHead(ref) {
   // Nagłówek ze szablonu skórki (wzór: Contacts/Group.htm).
   const head = fragment("group", {
     values: { name: g.name, online: g.online, total: g.total, count: `(${g.online}/${g.total})`,
-      switch: g.collapsed ? "+" : "-" },
-    cls: g.online_only ? "group-head online-only" : "group-head",
+      switch: g.collapsed ? "+" : "-", unread: g.unread ? String(g.unread) : "" },
+    cls: `group-head${g.online_only ? " online-only" : ""}${g.unread ? " unread" : ""}`,
     on: {
       click: () => toggleGroup(ref.g),
       contextmenu: (ev) => { ev.preventDefault(); groupMenu(ref.g, ev.clientX, ev.clientY); },
@@ -404,7 +404,7 @@ function renderRoster() {
     let gn = groupNodes.get(g.name);
     if (!gn || usedGroups.has(g.name)) gn = { section: h("section", { class: "group" }), ref: { g } };
     gn.ref.g = g;
-    const headSig = JSON.stringify([g.name, g.online, g.total, g.collapsed, g.online_only]);
+    const headSig = JSON.stringify([g.name, g.online, g.total, g.collapsed, g.online_only, g.unread]);
     if (gn.sig !== headSig) {
       gn.head = groupHead(gn.ref);
       gn.sig = headSig;
@@ -451,9 +451,11 @@ function contactNode(c, g, showDesc) {
   const vcard = () => invoke("open_vcard", { account: c.account, jid: c.jid }).catch(err);
   const el = fragment(sel ? ["contact-selected", "contact"] : "contact", {
     values: { name: c.name, jid: c.jid, state: c.availability, "state-name": stateName(c.availability),
-      "status-text": c.status || "" },
+      "status-text": c.status || "", unread: c.unread ? String(c.unread) : "" },
     slots: {
-      "state-icon": Hejka.stateDot(c.availability, c.jid),
+      // Nieprzeczytane (etap 11): znak wiadomości zamiast ikony stanu i licznik.
+      "state-icon": c.unread ? unreadMark(c.unread) : Hejka.stateDot(c.availability, c.jid),
+      unread: c.unread ? h("span", { class: "unread-count", title: unreadText(c.unread) }, String(c.unread)) : null,
       marks: [
         c.pending_out ? h("span", { class: "pending", title: "Czeka na autoryzację" }, " ?") : null,
         c.notify_online ? h("span", { class: "mark", title: "Daj mi znać, gdy będzie dostępny" }, " ⏰") : null,
@@ -467,7 +469,7 @@ function contactNode(c, g, showDesc) {
       // Awatar (XEP-0153/0084) – widoczność według opcji „Pokazuj awatary” (arkusz, data-hk-opt-avatars).
       avatar: Hejka.avatarNode(c.jid, "avatar contact-avatar"),
     },
-    cls: `contact${sel ? " selected" : ""}${c.vip ? " vip" : ""}`,
+    cls: `contact${sel ? " selected" : ""}${c.vip ? " vip" : ""}${c.unread ? " unread" : ""}`,
     data: { account: c.account, jid: c.jid },
     on: {
       // Telefon: dotknięcie otwiera rozmowę (podwójnego kliknięcia nie ma), przytrzymanie – menu.
@@ -486,6 +488,37 @@ function contactNode(c, g, showDesc) {
   });
   el.tabIndex = -1;
   return el;
+}
+
+/** „1 nieprzeczytana wiadomość”, „3 nieprzeczytane wiadomości”, „5 nieprzeczytanych wiadomości”. */
+function unreadText(n) {
+  const tens = n % 100;
+  if (n === 1) return "1 nieprzeczytana wiadomość";
+  if (n % 10 >= 2 && n % 10 <= 4 && (tens < 12 || tens > 14)) return `${n} nieprzeczytane wiadomości`;
+  return `${n} nieprzeczytanych wiadomości`;
+}
+
+/** Znak nieprzeczytanej wiadomości w miejscu ikony stanu (ikona skórki „unread”, bez niej – koperta). */
+function unreadMark(n) {
+  return h("span", { class: "status-dot unread-mark", dataset: { status: "unread" }, title: unreadText(n),
+    "aria-label": unreadText(n) });
+}
+
+/** Tytuł okna listy z liczbą nieprzeczytanych („Hejka IM (3)”). */
+let unreadTitle = null;
+async function refreshUnread() {
+  let sum;
+  try {
+    sum = await invoke("unread_summary");
+  } catch {
+    return;
+  }
+  const title = sum.messages ? `Hejka IM (${sum.messages})` : "Hejka IM";
+  if (title !== unreadTitle) {
+    unreadTitle = title;
+    window.__TAURI__.window.getCurrentWindow().setTitle(title).catch(() => { document.title = title; });
+  }
+  document.dispatchEvent(new CustomEvent("hejka-unread", { detail: sum }));
 }
 
 let selectedTimer = 0;
@@ -545,6 +578,7 @@ function contactMenu(c, g, x, y) {
   ];
   popup([
     { label: "Wiadomość", icon: "message", bold: true, action: () => openChat(c) },
+    c.unread ? { label: "Oznacz jako przeczytane", action: () => invoke("unread_mark_read", { account: c.account, jid: c.jid }).catch(err) } : undefined,
     null,
     { label: "Archiwum", icon: "history", action: () => invoke("open_archive", { account: c.account, jid: c.jid }).catch(err) },
     { label: "Wizytówka", icon: "vcard", action: () => invoke("open_vcard", { account: c.account, jid: c.jid }).catch(err) },
@@ -1222,6 +1256,21 @@ const actions = {
   addons: () => invoke("open_addons", { kind: null }).catch(err),
   "install-addon": () => Hejka.pickPackage(),
   archive: () => invoke("open_archive", { account: null, jid: null }).catch(err),
+  "mark-all-read": () => invoke("unread_mark_all_read", { account: null }).catch(err),
+  // Wzór: panel zasobnika „Ostatnio zamknięte zakładki”; tu (i w menu kompaktowym na Androidzie) – menu.
+  "closed-tabs": async (el) => {
+    let list = [];
+    try {
+      list = await invoke("closed_tabs_list");
+    } catch (e) {
+      return err(e);
+    }
+    if (!list.length) return notice("Nie ma ostatnio zamkniętych zakładek.");
+    const r = el.getBoundingClientRect();
+    popup(list.map((t) => ({ label: t.room ? `${t.name} (pokój)` : t.name,
+      action: () => invoke("recent_open", { account: t.account, jid: t.jid, room: t.room }).catch(err) })),
+    r.left, r.bottom);
+  },
   impexp: () => invoke("open_impexp").catch(err),
   seek: () => openSeek($("#seek-input").value),
   "add-group": addGroup,
@@ -1316,6 +1365,8 @@ $("#account-form").addEventListener("submit", async (ev) => {
 // ------------------------------------------------------------------ zdarzenia rdzenia
 
 listen("roster-changed", rosterChanged);
+listen("recent-changed", () => { rosterChanged(); refreshUnread(); });
+refreshUnread();
 listen("accounts-changed", () => { refreshAll(); });
 listen("auth-request", refreshOverview);
 listen("blocklist-changed", refreshOverview);

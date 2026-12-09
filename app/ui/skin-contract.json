@@ -198,7 +198,10 @@
       ".rv-mark": "znaczek pokoju (hasło, obecność, stały)",
       ".rv-count": "liczba osób w pokoju",
       ".contact-jid": "JID pod nazwą kontaktu",
-      ".contact-avatar": "awatar kontaktu na liście (też .avatar; klasa empty – bez awatara)"
+      ".contact-avatar": "awatar kontaktu na liście (też .avatar; klasa empty – bez awatara)",
+      ".unread-count": "licznik nieprzeczytanych przy kontakcie",
+      ".unread-mark": "znak nieprzeczytanej wiadomości w miejscu ikony stanu (też .status-dot, data-status=\"unread\")",
+      ".group-unread": "suma nieprzeczytanych w nagłówku grupy"
     },
     "chat": {
       "#room-head": "temat pokoju",
@@ -230,7 +233,8 @@
       ".emots-grid": "emotki zestawu",
       "#action-list": "centrum akcji – lista",
       ".attachment": "karta pod wiadomością-odnośnikiem do pliku (nazwa, „Pobierz”, podgląd obrazka)",
-      ".attachment-image": "podgląd obrazka z odnośnika"
+      ".attachment-image": "podgląd obrazka z odnośnika",
+      ".new-messages": "kreska „Nowe wiadomości” przed pierwszą nieprzeczytaną wiadomością"
     },
     "archive": {
       "#peers": "rozmówcy",
@@ -271,7 +275,7 @@
     ".open": "menu rozwinięte",
     ".picked": "pozycja wybrana w liście",
     ".checked": "pozycja menu zaznaczona",
-    ".unread": "zakładka z nieprzeczytanymi",
+    ".unread": "zakładka, kontakt albo nagłówek grupy z nieprzeczytanymi",
     ".some": "„Zasoby” na karcie konta, gdy są inne połączenia (odnośnik)",
     ".vip": "kontakt ważny",
     ".placeholder": "napis zastępczy (np. „Wpisz opis…”)",
@@ -327,6 +331,7 @@
     "--hk-group-bot": "nagłówek grupy – dół gradientu",
     "--hk-accent": "wyróżnienie",
     "--hk-accent-muted": "wyróżnienie przygaszone",
+    "--hk-unread": "znak i licznik nieprzeczytanych (tło; napis biały)",
     "--hk-fg": "tekst",
     "--hk-muted": "tekst drugorzędny",
     "--hk-dim": "tekst przygaszony",
@@ -373,13 +378,14 @@
     },
     "group": {
       "window": "list",
-      "description": "nagłówek grupy (wzór: Contacts/Group.htm); program dokłada klasę group-head, a w grupie z samymi dostępnymi kontaktami – także online-only",
+      "description": "nagłówek grupy (wzór: Contacts/Group.htm); program dokłada klasę group-head, a w grupie z samymi dostępnymi kontaktami – także online-only, a z nieprzeczytanymi – unread",
       "markers": {
         "name": "nazwa grupy",
         "online": "dostępni",
         "total": "wszyscy",
         "count": "„(dostępni/wszyscy)”",
-        "switch": "„-” rozwinięta, „+” zwinięta"
+        "switch": "„-” rozwinięta, „+” zwinięta",
+        "unread": "suma nieprzeczytanych kontaktów grupy (pusta – brak)"
       },
       "actions": {
         "toggle-group": "kliknięcie zwija albo rozwija grupę",
@@ -392,20 +398,22 @@
     },
     "contact": {
       "window": "list",
-      "description": "kontakt (wzór: Contacts/Item.htm); program dokłada klasy contact, selected, vip i atrybuty data-account, data-jid",
+      "description": "kontakt (wzór: Contacts/Item.htm); program dokłada klasy contact, selected, vip, unread i atrybuty data-account, data-jid",
       "markers": {
         "name": "nazwa kontaktu",
         "jid": "identyfikator",
         "state": "stan: available, chatty, away, extended_away, busy, unavailable",
         "state-name": "nazwa stanu po polsku",
-        "status-text": "opis jako zwykły tekst"
+        "status-text": "opis jako zwykły tekst",
+        "unread": "liczba nieprzeczytanych wiadomości od kontaktu (pusta – brak; etap 11)"
       },
       "slots": {
         "state-icon": "ikona stanu (span.status-dot)",
         "jid": "JID pod nazwą (span.contact-jid) – brak, gdy równy nazwie; widoczność według opcji „Wyświetlaj identyfikator JID”",
         "status": "opis z emotkami (span.contact-status) albo, bez opisu, słuchany utwór (span.contact-status.contact-tune) – brak, gdy pusty albo wyłączony",
         "marks": "znaczki: czeka na autoryzację, „daj znać”",
-        "avatar": "awatar kontaktu (span.avatar.contact-avatar; klasa empty – bez awatara)"
+        "avatar": "awatar kontaktu (span.avatar.contact-avatar; klasa empty – bez awatara)",
+        "unread": "licznik nieprzeczytanych (span.unread-count) – brak, gdy nie ma; ikona stanu zamienia się wtedy w znak nieprzeczytanej (span.status-dot.unread-mark, data-status=\"unread\")"
       },
       "actions": {
         "open": "kliknięcie otwiera rozmowę",
@@ -702,6 +710,10 @@
       "kind": "state",
       "description": "łączenie"
     },
+    "state-unread": {
+      "kind": "state",
+      "description": "znak nieprzeczytanej wiadomości w miejscu ikony stanu kontaktu (etap 11)"
+    },
     "view-contacts": {
       "kind": "state",
       "description": "pasek widoków: „Kontakty” (32 px, w swoich kolorach)"
@@ -709,6 +721,10 @@
     "view-rooms": {
       "kind": "state",
       "description": "pasek widoków: „Czaty” – pokoje rozmów (32 px, w swoich kolorach)"
+    },
+    "view-notifications": {
+      "kind": "state",
+      "description": "pasek widoków: „Powiadomienia” – ostatnie rozmowy i zdarzenia (32 px, w swoich kolorach)"
     },
     "emoticons": {
       "kind": "action",

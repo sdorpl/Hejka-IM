@@ -124,6 +124,8 @@ pub struct ContactView {
     pub notify_online: bool,
     /// Słuchany utwór (XEP-0118).
     pub tune: Option<NowPlaying>,
+    /// Nieprzeczytane wiadomości od kontaktu (etap 11).
+    pub unread: u32,
 }
 
 /// Grupa w widoku listy: „Nazwa (dostępni/wszyscy)”.
@@ -136,6 +138,8 @@ pub struct GroupView {
     /// Tylko dostępne kontakty (przełącznik w nagłówku grupy); licznik się nie zmienia.
     pub online_only: bool,
     pub contacts: Vec<ContactView>,
+    /// Suma nieprzeczytanych kontaktów grupy (nagłówek).
+    pub unread: u32,
 }
 
 /// Ustawienia widoku listy.
@@ -157,6 +161,8 @@ pub struct ViewOptions<'a> {
     pub vip: &'a [String],
     pub always_visible: &'a [String],
     pub notify_online: &'a [String],
+    /// Nieprzeczytane według (konto, adres) – znak na liście, suma w nagłówku grupy.
+    pub unread: Option<&'a BTreeMap<(u32, String), u32>>,
 }
 
 impl RosterModel {
@@ -398,6 +404,7 @@ impl RosterModel {
                 collapsed: opts.collapsed.iter().any(|c| c == name),
                 online_only: opts.online_groups.iter().any(|c| c == name),
                 contacts: Vec::new(),
+                unread: 0,
             });
         };
         for g in opts.extra_groups {
@@ -421,10 +428,17 @@ impl RosterModel {
                 };
                 group.total += 1;
                 group.online += usize::from(online);
+                let unread = opts
+                    .unread
+                    .and_then(|u| u.get(&(e.account.0, e.contact.jid.clone())))
+                    .copied()
+                    .unwrap_or(0);
+                group.unread = group.unread.saturating_add(unread);
+                // Kontakt z nieprzeczytanymi jest widoczny także rozłączony.
                 let visible = if filter.is_some() {
                     matches
                 } else {
-                    online || always || (opts.show_offline && !group.online_only)
+                    online || always || unread > 0 || (opts.show_offline && !group.online_only)
                 };
                 if visible {
                     group.contacts.push(ContactView {
@@ -440,6 +454,7 @@ impl RosterModel {
                         always_visible: always,
                         notify_online,
                         tune: e.tune.clone(),
+                        unread,
                     });
                 }
             }
@@ -496,6 +511,29 @@ mod tests {
             sort,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn unread_marks_contacts_and_sums_groups() {
+        let mut r = RosterModel::default();
+        r.replace(
+            A,
+            vec![c("ola@x", None, &["Praca"]), c("jan@x", None, &["Praca"])],
+        );
+        let mut unread = BTreeMap::new();
+        unread.insert((A.0, "ola@x".to_owned()), 3);
+        // Rozłączona „ola” z nieprzeczytanymi jest widoczna mimo ukrywania rozłączonych.
+        let v = r.view(&ViewOptions {
+            show_offline: false,
+            unread: Some(&unread),
+            ..Default::default()
+        });
+        assert_eq!(v[0].unread, 3);
+        assert_eq!(v[0].contacts.len(), 1);
+        assert_eq!(
+            (v[0].contacts[0].jid.as_str(), v[0].contacts[0].unread),
+            ("ola@x", 3)
+        );
     }
 
     #[test]

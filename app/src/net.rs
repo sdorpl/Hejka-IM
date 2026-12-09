@@ -257,6 +257,7 @@ pub fn connect(app: &AppHandle, account: AccountId) {
                 if fresh {
                     app.state::<Net>().model().open_chat(account, from);
                     load_history(&app, account, from);
+                    crate::tray::refresh_closed(&app);
                 }
             }
             let ui = app.state::<Net>().model().apply(account, ev, now());
@@ -276,6 +277,7 @@ pub fn connect(app: &AppHandle, account: AccountId) {
             }
             emit(&app, ui);
             crate::plugins::tabs_sync(&app);
+            crate::recent::touch(&app);
             if online {
                 crate::services::account_online(&app, account);
                 sync_server_archive(&app, account);
@@ -506,7 +508,11 @@ const RETRACTED: &str = "(wiadomość wycofana)";
 /// Ostatnie wiadomości z archiwum do świeżo otwartej rozmowy.
 fn load_history(app: &AppHandle, account: AccountId, jid: &str) {
     let state = app.state::<AppState>();
-    let n = state.settings().chat.recent_lines as usize;
+    // Wszystkie nieprzeczytane (do limitu wierszy rozmowy), nie tylko „ostatnie N”.
+    let unread = app.state::<Net>().model().recent.unread(account, jid) as usize;
+    let n = (state.settings().chat.recent_lines as usize)
+        .max(unread)
+        .min(crate::model::MAX_LINES);
     if n == 0 {
         return;
     }
@@ -858,8 +864,20 @@ pub fn roster_view(
         vip: &s.marks.vip,
         always_visible: &s.marks.always_visible,
         notify_online: &s.marks.notify_online,
+        unread: None,
     };
-    net.model().roster.view(&opts)
+    let model = net.model();
+    let unread: BTreeMap<(u32, String), u32> = model
+        .recent
+        .all()
+        .into_iter()
+        .filter(|(_, e)| e.unread > 0)
+        .map(|(a, e)| ((a.0, e.jid.clone()), e.unread))
+        .collect();
+    model.roster.view(&ViewOptions {
+        unread: Some(&unread),
+        ..opts
+    })
 }
 
 #[derive(Serialize)]
@@ -1418,6 +1436,10 @@ pub struct ChatView {
     availability: Availability,
     status: String,
     unread: usize,
+    /// Pokój z nowymi wiadomościami bez wzmianki (sam znak, bez liczby).
+    fresh: bool,
+    /// Pierwszy nieprzeczytany wiersz – kreska „Nowe wiadomości” (0 – brak).
+    first_unread: u64,
     typing: Option<ChatState>,
     lines: Vec<ChatLine>,
     room: Option<crate::model::RoomState>,
@@ -1473,6 +1495,8 @@ fn chat_view(model: &Model, c: &Conversation) -> ChatView {
         availability,
         status,
         unread: c.unread,
+        fresh: model.recent.get(account, &c.jid).is_some_and(|e| e.fresh),
+        first_unread: c.first_unread,
         typing: c.typing,
         lines: c.lines.iter().cloned().collect(),
         room: c.room.clone(),
@@ -1504,6 +1528,7 @@ pub async fn chat_open(app: AppHandle, account: u32, jid: String) -> Result<(), 
         },
     );
     crate::plugins::tabs_sync(&app);
+    crate::tray::refresh_closed(&app);
     Ok(())
 }
 
@@ -1771,9 +1796,12 @@ pub fn chat_typing(
 }
 
 #[tauri::command]
-pub fn chat_read(state: State<'_, AppState>, net: State<'_, Net>, account: u32, jid: String) {
+pub fn chat_read(app: AppHandle, account: u32, jid: String) {
+    let state = app.state::<AppState>();
+    let net = app.state::<Net>();
     let account = AccountId(account);
     net.model().mark_read(account, &jid);
+    crate::recent::touch(&app);
     // Znacznik „przeczytane” (XEP-0333) – dla ostatniej wiadomości, która o niego prosi.
     if state.settings().chat.read_markers && !net.model().is_room(account, &jid) {
         let target = net.model().displayed_target(account, &jid);
@@ -1983,6 +2011,8 @@ fn close_chat_tab(app: &AppHandle, id: AccountId, jid: &str) {
     }
     net.model().close_chat(id, jid);
     crate::plugins::tabs_sync(app);
+    crate::recent::touch(app);
+    crate::tray::refresh_closed(app);
 }
 
 /// Zamyka wszystkie rozmowy (zamknięte okno rozmów); rozmówcy dostają „zamknął rozmowę”.
@@ -2007,9 +2037,12 @@ pub fn close_all_chats(app: &AppHandle) {
                 },
             );
         }
-        net.model().close_chat(AccountId(account), &jid);
+        // Zamknięte okno rozmów nie zeruje nieprzeczytanych.
+        net.model().drop_chat(AccountId(account), &jid);
     }
     crate::plugins::tabs_sync(app);
+    crate::recent::touch(app);
+    crate::tray::refresh_closed(app);
 }
 
 /// Okno ustawień (791×490 jak we wzorze).

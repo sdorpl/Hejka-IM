@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+  <!-- Hejka IM (GPL-3.0): znak nieprzeczytanej wiadomości (w miejscu ikony stanu) – koperta. Grafika własna. -->
+  <defs><linearGradient id="e" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff8d6"/><stop offset="1" stop-color="#f3c94a"/></linearGradient></defs>
+  <rect x="1.5" y="3.5" width="13" height="9" rx="1.2" fill="url(#e)" stroke="#8a5c00" stroke-width="1"/>
+  <path d="M2 4.2l6 4.6 6-4.6" fill="none" stroke="#8a5c00" stroke-width="1" stroke-linejoin="round"/>
+</svg>

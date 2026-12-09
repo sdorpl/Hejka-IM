@@ -318,6 +318,35 @@ impl Archive {
         Ok(out)
     }
 
+    /// Ostatni wpis każdej rozmowy konta – z końca pliku (do [`TAIL_BYTES`]), bez czytania
+    /// całości; do odbudowy listy ostatnich rozmów. Plik bez poprawnego wpisu w końcówce jest
+    /// pomijany.
+    pub fn tails(&self, account: AccountId) -> Result<Vec<(String, Entry)>, StoreError> {
+        let dir = self.account_dir(account);
+        let Ok(items) = fs::read_dir(&dir) else {
+            return Ok(Vec::new());
+        };
+        let index = self.load_index(account);
+        let mut out = Vec::new();
+        for item in items.flatten().take(MAX_PEERS) {
+            let path = item.path();
+            if path.extension().and_then(|s| s.to_str()) != Some("jsonl") {
+                continue;
+            }
+            let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
+                continue;
+            };
+            if let Some(e) = read_tail(&path)? {
+                out.push((
+                    index.get(stem).cloned().unwrap_or_else(|| stem.to_owned()),
+                    e,
+                ));
+            }
+        }
+        out.sort_by(|a, b| b.1.time.cmp(&a.1.time).then(a.0.cmp(&b.0)));
+        Ok(out)
+    }
+
     /// Wszystkie wpisy rozmowy.
     /// Wpisy rozmowy według czasu (wiadomości z archiwum serwera dopisane później stają na swoim
     /// miejscu; przy równym czasie – w kolejności zapisu).
@@ -575,6 +604,42 @@ pub fn is_day(s: &str) -> bool {
 }
 
 /// Wczytuje wpisy pliku: brak pliku – pusto; za duży – błąd; uszkodzone wiersze są pomijane.
+/// Ile bajtów z końca pliku czyta [`Archive::tails`].
+pub const TAIL_BYTES: u64 = 64 * 1024;
+
+/// Najnowszy (wg czasu) poprawny wpis z końcówki pliku.
+fn read_tail(path: &Path) -> Result<Option<Entry>, StoreError> {
+    use std::io::{Seek, SeekFrom};
+    let mut file = match File::open(path) {
+        Ok(f) => f,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(io_err(path, e)),
+    };
+    let size = file.metadata().map_err(|e| io_err(path, e))?.len();
+    let start = size.saturating_sub(TAIL_BYTES);
+    file.seek(SeekFrom::Start(start))
+        .map_err(|e| io_err(path, e))?;
+    let mut buf = Vec::new();
+    file.take(TAIL_BYTES)
+        .read_to_end(&mut buf)
+        .map_err(|e| io_err(path, e))?;
+    let mut lines = buf.split(|b| *b == b'\n');
+    if start > 0 {
+        // Pierwszy kawałek to zwykle koniec przeciętego wiersza.
+        lines.next();
+    }
+    let best = lines
+        .filter_map(|l| serde_json::from_slice::<Entry>(l).ok())
+        .filter(|e| e.body.len() <= MAX_MESSAGE)
+        .max_by_key(|e| e.time)
+        .map(|mut e| {
+            e.body = contact::clean_message(&e.body).0;
+            e.sender = contact::clean_text(&e.sender, contact::MAX_NAME);
+            e
+        });
+    Ok(best)
+}
+
 fn read_entries(path: &Path) -> Result<Vec<Entry>, StoreError> {
     let file = match File::open(path) {
         Ok(f) => f,

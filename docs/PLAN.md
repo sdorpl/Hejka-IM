@@ -1075,7 +1075,7 @@ protokołowych** i przepisujemy na nie dodatek GG. Kolejność:
 
 Rozmowy głosowe i wideo (Jingle), Centrum Powiadomień (RSS/IMAP).
 
-## Etap 11 – nieprzeczytane i ostatnie rozmowy ☐
+## Etap 11 – nieprzeczytane i ostatnie rozmowy ◐
 
 Plan 2026-12-08. Cel: nieprzeczytane wiadomości nie giną po zamknięciu okna rozmów albo programu, a ostatnie
 rozmowy (z kontaktami i w pokojach) da się otworzyć z jednej listy – na komputerze i na Androidzie.
@@ -1096,7 +1096,8 @@ więc **ponad AQQ** – odstępstwo do opisania w `docs/ANALIZA.md`, z opcją wy
 
 ### A. Z AQQ 3.0 (zasada 1:1)
 
-- ☐ **Ostatnio zamknięte zakładki:** w modelu do 10 pozycji (konto, JID, rodzaj – rozmowa albo pokój), od
+- ◐ **Ostatnio zamknięte zakładki:** (2026-12-09: model, menu zasobnika, menu listy zakładek i Kontakty →
+  „Ostatnio zamknięte zakładki…”; brak – menu kompaktowe Androida, część D) w modelu do 10 pozycji (konto, JID, rodzaj – rozmowa albo pokój), od
   najnowszej, bez powtórzeń; zamknięcie zakładki dopisuje, otwarcie rozmowy usuwa. Wejścia: menu zasobnika
   „Ostatnio zamknięte zakładki ▸” (zasobnik Hejki to menu systemowe, nie panel `frmTray`), menu listy zakładek
   okna rozmów, menu kompaktowe na Androidzie. Pokój otwiera się przez ponowne dołączenie z zapamiętanym
@@ -1112,31 +1113,31 @@ więc **ponad AQQ** – odstępstwo do opisania w `docs/ANALIZA.md`, z opcją wy
 
 ### B. Trwałe nieprzeczytane (ponad AQQ)
 
-- ☐ **Model:** dla każdej pary (konto, JID): liczba nieprzeczytanych, czas pierwszej i ostatniej z nich. Zapis
-  w katalogu danych (`unread.json`, zapis atomowy), odczyt przy starcie; limity: do 1000 rozmówców, licznik do
+- ✅ **Model:** dla każdej pary (konto, JID): liczba nieprzeczytanych, czas pierwszej i ostatniej z nich. Zapis
+  w katalogu danych (wspólnie z indeksem z części C – `recent.json`, zapis atomowy), odczyt przy starcie; limity: do 1000 rozmówców, licznik do
   9999, JID walidowany, nieznane konto – pomijane. Uszkodzony plik nie jest nadpisywany: odkładany obok,
   program startuje z pustą listą i komunikatem.
-- ☐ **Kiedy wiadomość jest przeczytana:** aktywna zakładka w aktywnym oknie (jak dziś `mark_read`); wysłanie
+- ✅ **Kiedy wiadomość jest przeczytana:** aktywna zakładka w aktywnym oknie (jak dziś `mark_read`); wysłanie
   odpowiedzi; kopia własnej wiadomości z innego urządzenia (carbons) – rozmowa przeczytana gdzie indziej.
   Zamknięcie okna rozmów albo programu i wyparcie zakładki ponad limit 64 **nie** zeruje licznika. Zamknięcie
   zakładki (decyzja 2026-12-08): oglądanej choć raz – przeczytane (jak AQQ); zamkniętej bez oglądania (np.
   „Zamknij wszystkie”, zamknięcie z listy zakładek) – licznik zostaje.
-- ☐ **Otwarcie rozmowy z nieprzeczytanymi:** okno rozmowy dostaje z archiwum wszystkie nieprzeczytane wiadomości
+- ✅ **Otwarcie rozmowy z nieprzeczytanymi:** okno rozmowy dostaje z archiwum wszystkie nieprzeczytane wiadomości
   (najwyżej 500 – `MAX_LINES`), nie tylko „ostatnie N wiadomości”, z kreską „Nowe wiadomości” przed pierwszą
   nieprzeczytaną (część kontraktu skórek: klasa i pozycja szablonu). Bez zapisu rozmów w archiwum treść żyje
   tylko w pamięci – po ponownym uruchomieniu zostaje sam licznik.
-- ☐ **Gdzie widać:** kontakt na liście – znak nieprzeczytanej wiadomości zamiast ikony stanu (i licznik),
+- ◐ **Gdzie widać:** (2026-12-09: lista, grupy, tytuł, zasobnik; brak – suma na karcie konta, plakietka Androida) kontakt na liście – znak nieprzeczytanej wiadomości zamiast ikony stanu (i licznik),
   grupa – suma w nagłówku; karta konta – suma; podpowiedź zasobnika („Hejka IM – Połączony – 3 nieprzeczytane”)
   i ikona zasobnika ze znakiem; tytuł okna listy; plakietka powiadomienia na Androidzie (usługa w tle bierze
   licznik z rdzenia zamiast własnych 32 wiadomości). Dźwięk i dymek bez zmian (jak dziś przy nowej wiadomości).
-- ☐ **Pokoje:** licznik tylko wiadomości z wzmianką pseudonimu albo do mnie (prywatnych); pozostałe – sam znak
+- ✅ **Pokoje:** licznik tylko wiadomości z wzmianką pseudonimu albo do mnie (prywatnych); pozostałe – sam znak
   „nowe” bez liczby, żeby ruchliwy pokój nie zalewał licznika (jak Gajim, Conversations).
-- ☐ **Polecenia:** menu kontaktu i widoku Powiadomienia „Oznacz jako przeczytane”, Kontakty → „Oznacz wszystkie jako
+- ◐ **Polecenia:** (2026-12-09: menu kontaktu i Kontakty; widok Powiadomienia – z nim) menu kontaktu i widoku Powiadomienia „Oznacz jako przeczytane”, Kontakty → „Oznacz wszystkie jako
   przeczytane”.
 
 ### C. Widok „Powiadomienia”: ostatnie rozmowy i zdarzenia (ponad AQQ)
 
-- ☐ **Indeks w `hejka-core`** (`recent`, obok `archive`): na konto lista do 200 rozmów – JID, rodzaj (kontakt,
+- ✅ **Indeks w `hejka-core`** (`recent`, obok `archive`): na konto lista do 200 rozmów – JID, rodzaj (kontakt,
   pokój, wiadomość prywatna w pokoju), czas, kierunek i początek ostatniej wiadomości (do 120 znaków, bez znaków
   sterujących), liczba nieprzeczytanych z części B. Aktualizowany przy każdej wiadomości (`append` archiwum –
   bez czytania całych plików), zapis atomowy z opóźnieniem (kilka sekund, natychmiast przy zamknięciu programu).
@@ -1168,7 +1169,8 @@ więc **ponad AQQ** – odstępstwo do opisania w `docs/ANALIZA.md`, z opcją wy
 - ☐ **Android:** opcja „Widok po uruchomieniu: Kontakty / Powiadomienia”, domyślnie Powiadomienia (decyzja
   2026-12-08; na komputerach domyślnie Kontakty, jak AQQ – odstępstwo do opisania w `docs/ANALIZA.md`); stuknięcie
   w powiadomienie systemowe otwiera rozmowę albo zdarzenie, Wstecz wraca do widoku Powiadomienia.
-- ☐ **Ustawienia → Rozmowa:** „Pamiętaj nieprzeczytane po zamknięciu programu” (domyślnie włączone), „Pokazuj
+- ◐ **Ustawienia → Rozmowa:** (2026-12-09: dwie pierwsze opcje pamięci i liczba rozmów; „Pokazuj widok” – z
+  widokiem) „Pamiętaj nieprzeczytane po zamknięciu programu” (domyślnie włączone), „Pokazuj
   widok Powiadomienia” (domyślnie włączone), „Liczba ostatnich rozmów” (10–200, domyślnie 50); Ustawienia →
   Powiadomienia: które rodzaje zdarzeń trafiają do widoku i do licznika.
 

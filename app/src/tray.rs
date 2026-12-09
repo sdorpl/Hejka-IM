@@ -63,6 +63,9 @@ fn build(app: &AppHandle) -> tauri::Result<()> {
         .map(|i| i as &dyn tauri::menu::IsMenuItem<tauri::Wry>)
         .collect();
     let state_menu = Submenu::with_items(app, "Stan", true, &state_refs)?;
+    // Wzór: panel zasobnika „Ostatnio zamknięte zakładki” – zasobnik Hejki to menu systemu.
+    let closed = Submenu::with_id(app, "closed", "Ostatnio zamknięte zakładki", false)?;
+    app.manage(ClosedMenu(closed.clone()));
     let menu = Menu::with_items(
         app,
         &[
@@ -76,6 +79,8 @@ fn build(app: &AppHandle) -> tauri::Result<()> {
             &PredefinedMenuItem::separator(app)?,
             &state_menu,
             &MenuItem::with_id(app, "status", "Zmień opis…", true, None::<&str>)?,
+            &PredefinedMenuItem::separator(app)?,
+            &closed,
             &PredefinedMenuItem::separator(app)?,
             &MenuItem::with_id(app, "quit", "Zakończ", true, None::<&str>)?,
         ],
@@ -101,7 +106,40 @@ fn build(app: &AppHandle) -> tauri::Result<()> {
     builder.build(app)?;
     TRAY.store(true, Ordering::Relaxed);
     refresh(app);
+    refresh_closed(app);
     Ok(())
+}
+
+/// Podmenu „Ostatnio zamknięte zakładki”.
+#[cfg(desktop)]
+struct ClosedMenu(tauri::menu::Submenu<tauri::Wry>);
+
+/// Odświeża podmenu ostatnio zamkniętych zakładek (pozycje `closed-<n>`).
+pub fn refresh_closed(app: &AppHandle) {
+    if !TRAY.load(Ordering::Relaxed) {
+        return;
+    }
+    #[cfg(desktop)]
+    {
+        use tauri::menu::MenuItem;
+        let Some(menu) = app.try_state::<ClosedMenu>() else {
+            return;
+        };
+        let names = crate::recent::closed_names(app);
+        if let Ok(items) = menu.0.items() {
+            for i in items {
+                let _ = menu.0.remove(&i);
+            }
+        }
+        for (n, name) in names.iter().enumerate() {
+            if let Ok(item) =
+                MenuItem::with_id(app, format!("closed-{n}"), name, true, None::<&str>)
+            {
+                let _ = menu.0.append(&item);
+            }
+        }
+        let _ = menu.0.set_enabled(!names.is_empty());
+    }
 }
 
 fn menu_event(app: &AppHandle, id: &str) {
@@ -117,6 +155,14 @@ fn menu_event(app: &AppHandle, id: &str) {
             let _ = app.emit_to("main", "quit-request", ());
         }
         "quit" => quit(app),
+        _ if id.starts_with("closed-") => {
+            if let Some(n) = id
+                .strip_prefix("closed-")
+                .and_then(|n| n.parse::<usize>().ok())
+            {
+                crate::recent::open_closed(app, n);
+            }
+        }
         _ => {
             if let Some((_, a, _)) = STATES.iter().find(|(sid, _, _)| *sid == id) {
                 let status = app.state::<Net>().model().own.1.clone();
@@ -144,18 +190,69 @@ fn toggle(app: &AppHandle) {
     }
 }
 
-/// Podpowiedź ikony: stan własny („Hejka IM – Połączony”).
+/// Podpowiedź ikony: stan własny i nieprzeczytane („Hejka IM – Połączony – 3 nieprzeczytane”);
+/// z nieprzeczytanymi ikona ma znak (kropkę).
 pub fn refresh(app: &AppHandle) {
     if !TRAY.load(Ordering::Relaxed) {
         return;
     }
-    let own = app.state::<Net>().model().combined_own();
+    let (own, unread) = {
+        let net = app.state::<Net>();
+        let m = net.model();
+        (m.combined_own(), m.recent.total_unread(None))
+    };
     #[cfg(desktop)]
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
-        let _ = tray.set_tooltip(Some(format!("Hejka IM – {}", state_name(own))));
+        let _ = tray.set_tooltip(Some(tooltip(own, unread)));
+        let marked = unread > 0;
+        if MARKED.swap(marked, Ordering::Relaxed) != marked
+            && let Some(icon) = app.default_window_icon()
+        {
+            let image = if marked {
+                marked_icon(icon)
+            } else {
+                icon.clone().to_owned()
+            };
+            let _ = tray.set_icon(Some(image));
+        }
     }
     #[cfg(mobile)]
-    let _ = own;
+    let _ = (own, unread);
+}
+
+/// Ikona zasobnika ma znak nieprzeczytanych.
+static MARKED: AtomicBool = AtomicBool::new(false);
+
+fn tooltip(own: Availability, unread: u32) -> String {
+    let base = format!("Hejka IM – {}", state_name(own));
+    match unread {
+        0 => base,
+        1 => format!("{base} – 1 nieprzeczytana"),
+        n if (2..=4).contains(&(n % 10)) && !(12..=14).contains(&(n % 100)) => {
+            format!("{base} – {n} nieprzeczytane")
+        }
+        n => format!("{base} – {n} nieprzeczytanych"),
+    }
+}
+
+/// Ikona programu z czerwoną kropką w prawym górnym rogu (znak nieprzeczytanych).
+fn marked_icon(icon: &tauri::image::Image<'_>) -> tauri::image::Image<'static> {
+    let (w, h) = (icon.width(), icon.height());
+    let mut rgba = icon.rgba().to_vec();
+    let r = (w.min(h) as f32) * 0.22;
+    let (cx, cy) = (w as f32 - r - 1.0, r + 1.0);
+    for y in 0..h {
+        for x in 0..w {
+            let d = ((x as f32 + 0.5 - cx).powi(2) + (y as f32 + 0.5 - cy).powi(2)).sqrt();
+            let i = ((y * w + x) * 4) as usize;
+            if d <= r {
+                rgba[i..i + 4].copy_from_slice(&[0xd9, 0x2d, 0x20, 0xff]);
+            } else if d <= r + 1.2 {
+                rgba[i..i + 4].copy_from_slice(&[0xff, 0xff, 0xff, 0xff]);
+            }
+        }
+    }
+    tauri::image::Image::new_owned(rgba, w, h)
 }
 
 /// Czy zamknięcie okna listy ma je schować do zasobnika (zamiast kończyć program).
@@ -169,6 +266,7 @@ pub fn hide_on_close(app: &AppHandle) -> bool {
 pub fn quit(app: &AppHandle) {
     QUITTING.store(true, Ordering::Relaxed);
     crate::files::cancel_all(app);
+    crate::recent::save(app);
     if let Some(w) = app.get_webview_window("main") {
         crate::remember_main_window(&w.as_ref().window());
     }
@@ -188,5 +286,17 @@ mod tests {
     fn state_names() {
         assert_eq!(state_name(Availability::Busy), "Nie przeszkadzać");
         assert_eq!(STATES.len(), 6);
+        let t = |n| tooltip(Availability::Available, n);
+        assert_eq!(t(0), "Hejka IM – Połączony");
+        assert_eq!(t(1), "Hejka IM – Połączony – 1 nieprzeczytana");
+        assert_eq!(t(3), "Hejka IM – Połączony – 3 nieprzeczytane");
+        assert_eq!(t(12), "Hejka IM – Połączony – 12 nieprzeczytanych");
+        assert_eq!(t(22), "Hejka IM – Połączony – 22 nieprzeczytane");
+        let icon = tauri::image::Image::new_owned(vec![0; 16 * 16 * 4], 16, 16);
+        let marked = marked_icon(&icon);
+        assert_eq!(
+            &marked.rgba()[(2 * 16 + 13) * 4..(2 * 16 + 13) * 4 + 4],
+            &[0xd9, 0x2d, 0x20, 0xff]
+        );
     }
 }

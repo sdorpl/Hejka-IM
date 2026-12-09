@@ -34,6 +34,7 @@ pub fn settings_update(app: AppHandle, patch: SettingsPatch) -> Result<Settings,
     }
     if chat {
         net::apply_extras(&app);
+        crate::recent::settings_changed(&app);
     }
     let _ = app.emit("settings-changed", ());
     if skin {

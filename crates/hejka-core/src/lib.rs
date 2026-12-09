@@ -7,6 +7,7 @@ pub mod contact;
 pub mod contacts_io;
 pub mod jid;
 pub mod media;
+pub mod recent;
 pub mod room;
 pub mod roster;
 pub mod roster_cache;

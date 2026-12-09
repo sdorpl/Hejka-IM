@@ -83,6 +83,13 @@
         <label class="check">Przy otwarciu rozmowy pokazuj ostatnie
           <input type="number" min="0" max="100" class="small" data-setting="chat.recent_lines"> wiadomości z archiwum</label>
       </fieldset>
+      <fieldset>
+        <legend>Nieprzeczytane i ostatnie rozmowy</legend>
+        <label class="check"><input type="checkbox" data-setting="chat.remember_unread"> Pamiętaj nieprzeczytane wiadomości po zamknięciu programu</label>
+        <label class="check">Pamiętaj
+          <input type="number" min="10" max="200" class="small" data-setting="chat.recent_chats"> ostatnich rozmów</label>
+        <p class="help">Nieprzeczytaną rozmowę oznacza koperta na liście kontaktów i licznik w tytule okna i w ikonie zasobnika. Rozmowa staje się przeczytana, gdy ją obejrzysz, odpowiesz (także z innego urządzenia) albo wybierzesz „Oznacz jako przeczytane”.</p>
+      </fieldset>
     </section>
 
     <section id="page-auto" class="page" hidden>

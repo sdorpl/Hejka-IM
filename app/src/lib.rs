@@ -13,6 +13,7 @@ pub mod net;
 mod platform;
 mod plugins;
 mod protocols;
+mod recent;
 mod register;
 mod room_list;
 mod rooms;
@@ -132,6 +133,7 @@ pub fn run() {
                 let _ = win.show();
             }
             splash::open_on_start(app.handle());
+            recent::init(app.handle());
             tray::create(app.handle());
             net::connect_on_start(app.handle());
             auto::start(app.handle());
@@ -156,6 +158,7 @@ pub fn run() {
                 && let WindowEvent::CloseRequested { api, .. } = event
             {
                 remember_main_window(window);
+                recent::save(window.app_handle());
                 // Z zasobnikiem (gdy tak ustawiono) – okno chowa się, program działa dalej.
                 if tray::hide_on_close(window.app_handle()) {
                     api.prevent_close();
@@ -331,6 +334,14 @@ pub fn run() {
             services::notes_list,
             services::notes_save,
             tray::app_quit,
+            recent::recent_list,
+            recent::unread_summary,
+            recent::unread_mark_read,
+            recent::unread_mark_all_read,
+            recent::recent_remove,
+            recent::recent_clear,
+            recent::closed_tabs_list,
+            recent::recent_open,
             platform::view_closed,
             platform::app_visible,
             platform::background_status,

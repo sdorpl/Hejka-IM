@@ -15,6 +15,9 @@ własny Hejka IM (GPL-3.0), w swoich kolorach (32 px; wcześniej `app/ui/img/`).
 `state-*.svg` – rysunek własny Hejka IM na wzór koloru i znaczka ikon stanów kompozycji Standard AQQ 3.0
 (kula w kolorze stanu, znaczek: dymek, chmurka, zegar, minus, znak zapytania); bez kopiowania rysunku wzoru.
 
+`state-unread.svg` (koperta – nieprzeczytana wiadomość zamiast ikony stanu kontaktu) i `view-notifications.svg`
+(dzwonek z dymkiem – widok „Powiadomienia”) – rysunek własny Hejka IM (GPL-3.0).
+
 ## Akcje – Phosphor Icons, odmiana Duotone (MIT)
 
 Źródło: <https://phosphoricons.com>, pakiet npm `@phosphor-icons/core` 2.1.1 (`assets/duotone/`), licencja MIT –

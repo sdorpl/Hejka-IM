@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use hejka_core::account::AccountId;
 use hejka_core::contact::{Availability, ChatState, Contact, Subscription};
+use hejka_core::recent::{Bump, Note, Recent, RecentKind};
 use hejka_core::room::{Form, Occupant};
 use hejka_core::roster::{NowPlaying, RosterModel};
 use hejka_xmpp::Event;
@@ -20,6 +21,8 @@ pub const STRANGERS: &str = "Spoza listy";
 pub const MAX_LINES: usize = 500;
 /// Najwięcej otwartych rozmów.
 pub const MAX_CHATS: usize = 64;
+/// Najwięcej ostatnio zamkniętych zakładek (wzór: panel zasobnika AQQ, 10 pozycji).
+pub const MAX_CLOSED_TABS: usize = 10;
 /// Najwięcej czekających próśb o autoryzację.
 pub const MAX_AUTH_REQUESTS: usize = 64;
 /// Najmniejszy odstęp (s) między prośbami o uwagę z jednym rozmówcą – w każdą stronę.
@@ -133,6 +136,21 @@ pub struct Conversation {
     /// Ostatnia wiadomość, dla której wysłaliśmy „przeczytane” (XEP-0333).
     #[serde(skip)]
     pub displayed_sent: String,
+    /// Zakładka była choć raz oglądana – jej zamknięcie oznacza rozmowę jako przeczytaną.
+    #[serde(skip)]
+    pub viewed: bool,
+    /// Pierwszy nieprzeczytany wiersz (kreska „Nowe wiadomości”); 0 – brak.
+    pub first_unread: u64,
+}
+
+/// Ostatnio zamknięta zakładka (menu zasobnika i okna rozmów).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ClosedTab {
+    pub account: u32,
+    pub jid: String,
+    /// Pokój – ponowne wejście z zapamiętanym pseudonimem.
+    pub room: bool,
+    pub nick: String,
 }
 
 /// Zdarzenia dla okien.
@@ -275,6 +293,15 @@ pub struct Model {
     /// Konta z zerwanym połączeniem, których sesja czeka na wznowienie (XEP-0198): lista
     /// kontaktów zostaje, wiadomości idą do kolejki.
     pub suspended: BTreeSet<AccountId>,
+    /// Ostatnie rozmowy i trwałe nieprzeczytane (etap 11); zapis – `net.rs`, gdy `recent_dirty`.
+    pub recent: Recent,
+    pub recent_dirty: bool,
+    /// Wersja listy (rośnie przy każdej zmianie) – do odświeżania okien.
+    recent_gen: u64,
+    /// Początki wiadomości na liście ostatnich rozmów (wyłączony zapis rozmów – sam adres i czas).
+    pub recent_bodies: bool,
+    /// Ostatnio zamknięte zakładki, od najnowszej.
+    pub closed_tabs: VecDeque<ClosedTab>,
 }
 
 impl Model {
@@ -290,17 +317,22 @@ impl Model {
             return i;
         }
         if self.chats.len() >= MAX_CHATS {
+            // Wyparta zakładka nie zeruje licznika – zostaje on na liście ostatnich rozmów.
             let victim = self.chats.iter().position(|c| c.unread == 0).unwrap_or(0);
             self.chats.remove(victim);
         }
+        self.closed_tabs
+            .retain(|t| !(t.account == account.0 && t.jid == jid));
         self.chats.push(Conversation {
             account: account.0,
             jid: jid.to_owned(),
             lines: VecDeque::new(),
-            unread: 0,
+            unread: self.recent.unread(account, jid) as usize,
             typing: None,
             room: None,
             displayed_sent: String::new(),
+            viewed: false,
+            first_unread: 0,
         });
         self.chats.len() - 1
     }
@@ -352,10 +384,130 @@ impl Model {
         })
     }
 
+    /// Zamknięcie zakładki przez użytkownika: oglądana choć raz – rozmowa przeczytana (jak AQQ),
+    /// zamknięta bez oglądania – licznik zostaje. Trafia na listę ostatnio zamkniętych.
     pub fn close_chat(&mut self, account: AccountId, jid: &str) {
-        if let Some(i) = self.chat_index(account, jid) {
-            self.chats.remove(i);
+        let Some(i) = self.chat_index(account, jid) else {
+            return;
+        };
+        let c = self.chats.remove(i);
+        if c.viewed {
+            self.read_recent(account, jid);
         }
+        self.remember_closed(&c);
+    }
+
+    /// Zamknięcie zakładki bez oglądania jej (okno rozmów zamknięte, „Zamknij wszystkie”):
+    /// licznik zostaje.
+    pub fn drop_chat(&mut self, account: AccountId, jid: &str) {
+        if let Some(i) = self.chat_index(account, jid) {
+            let c = self.chats.remove(i);
+            self.remember_closed(&c);
+        }
+    }
+
+    fn remember_closed(&mut self, c: &Conversation) {
+        self.closed_tabs
+            .retain(|t| !(t.account == c.account && t.jid == c.jid));
+        self.closed_tabs.push_front(ClosedTab {
+            account: c.account,
+            jid: c.jid.clone(),
+            room: c.room.is_some(),
+            nick: c.room.as_ref().map(|r| r.nick.clone()).unwrap_or_default(),
+        });
+        self.closed_tabs.truncate(MAX_CLOSED_TABS);
+    }
+
+    /// Wpis listy ostatnich rozmów (nowa wiadomość).
+    #[allow(clippy::too_many_arguments)]
+    fn note_recent(
+        &mut self,
+        account: AccountId,
+        jid: &str,
+        kind: RecentKind,
+        time: i64,
+        outgoing: bool,
+        body: &str,
+        sender: &str,
+        bump: Bump,
+    ) {
+        let bodies = self.recent_bodies;
+        let changed = self.recent.note(
+            account,
+            jid,
+            Note {
+                kind,
+                time,
+                outgoing,
+                body: bodies.then_some(body),
+                sender,
+                bump,
+            },
+        );
+        self.recent_changed(changed);
+    }
+
+    fn recent_changed(&mut self, changed: bool) {
+        if changed {
+            self.recent_dirty = true;
+            self.recent_gen += 1;
+        }
+    }
+
+    /// Lista zmieniona z zewnątrz (odbudowa z archiwum).
+    pub fn touch_recent(&mut self) {
+        self.recent_changed(true);
+    }
+
+    pub fn recent_generation(&self) -> u64 {
+        self.recent_gen
+    }
+
+    /// „Usuń z widoku” albo rozmowa usunięta z Historii.
+    pub fn remove_recent(&mut self, account: AccountId, jid: &str) {
+        let changed = self.recent.remove(account, jid);
+        self.recent_changed(changed);
+    }
+
+    /// „Usuń wszystko z widoku” (nieprzeczytane zostają).
+    pub fn clear_recent(&mut self) {
+        let changed = self.recent.clear_read();
+        self.recent_changed(changed);
+    }
+
+    fn read_recent(&mut self, account: AccountId, jid: &str) {
+        let changed = self.recent.mark_read(account, jid);
+        self.recent_changed(changed);
+    }
+
+    /// Rodzaj rozmowy z adresem `jid` (z zasobem przy pokoju – wiadomość prywatna).
+    fn recent_kind(&self, account: AccountId, jid: &str) -> RecentKind {
+        match jid.split_once('/') {
+            _ if self.is_room(account, jid) => RecentKind::Room,
+            Some((bare, _)) if self.is_room(account, bare) => RecentKind::Private,
+            _ => RecentKind::Chat,
+        }
+    }
+
+    /// Rozmowa przeczytana na życzenie (menu „Oznacz jako przeczytane”) – także bez zakładki.
+    pub fn mark_read_everywhere(&mut self, account: AccountId, jid: &str) {
+        if let Some(i) = self.chat_index(account, jid) {
+            self.chats[i].unread = 0;
+            self.chats[i].first_unread = 0;
+        }
+        self.read_recent(account, jid);
+    }
+
+    /// Wszystkie rozmowy przeczytane (`account` – tylko jednego konta).
+    pub fn mark_all_read(&mut self, account: Option<AccountId>) {
+        for c in &mut self.chats {
+            if account.is_none_or(|a| a.0 == c.account) {
+                c.unread = 0;
+                c.first_unread = 0;
+            }
+        }
+        let changed = self.recent.mark_all_read(account);
+        self.recent_changed(changed);
     }
 
     /// Limit próśb o uwagę: `true` i zapamiętany czas, gdy od poprzedniej w tę samą stronę
@@ -617,12 +769,18 @@ impl Model {
         self.chats.retain(|c| c.account != account.0);
         self.auth_requests.retain(|(a, ..)| *a != account);
         self.blocked.remove(&account);
+        self.closed_tabs.retain(|t| t.account != account.0);
+        let changed = self.recent.remove_account(account);
+        self.recent_changed(changed);
     }
 
+    /// Zakładka oglądana (aktywna w aktywnym oknie): rozmowa przeczytana.
     pub fn mark_read(&mut self, account: AccountId, jid: &str) {
         if let Some(i) = self.chat_index(account, jid) {
             self.chats[i].unread = 0;
+            self.chats[i].viewed = true;
         }
+        self.read_recent(account, jid);
     }
 
     /// Dopisuje wiersz do rozmowy (otwiera ją w razie potrzeby).
@@ -637,6 +795,14 @@ impl Model {
     ) -> (ChatLine, bool) {
         let was_open = self.chat_index(account, jid).is_some();
         let i = self.open_chat(account, jid);
+        let kind = self.recent_kind(account, jid);
+        if incoming {
+            self.note_recent(account, jid, kind, time, false, &body, "", Bump::Count);
+        } else {
+            // Odpowiedź (także z innego urządzenia – kopia) = rozmowa przeczytana.
+            self.note_recent(account, jid, kind, time, true, &body, "", Bump::None);
+            self.read_recent(account, jid);
+        }
         self.next_line += 1;
         let line = ChatLine {
             id: self.next_line,
@@ -656,6 +822,12 @@ impl Model {
         if incoming {
             chat.unread += 1;
             chat.typing = None;
+            if chat.first_unread == 0 {
+                chat.first_unread = line.id;
+            }
+        } else {
+            chat.unread = 0;
+            chat.first_unread = 0;
         }
         (line, !was_open)
     }
@@ -682,6 +854,21 @@ impl Model {
                 ..Default::default()
             };
             self.chats[i].lines.push_back(line);
+        }
+        // Kreska „Nowe wiadomości” przed pierwszą nieprzeczytaną (ostatnie przychodzące z archiwum).
+        let unread = self.recent.unread(account, jid) as usize;
+        let chat = &mut self.chats[i];
+        if unread > 0 && chat.first_unread == 0 {
+            let mut left = unread;
+            for l in chat.lines.iter().rev() {
+                if l.incoming {
+                    chat.first_unread = l.id;
+                    left -= 1;
+                    if left == 0 {
+                        break;
+                    }
+                }
+            }
         }
     }
 
@@ -1175,8 +1362,49 @@ impl Model {
                         ..Default::default()
                     },
                 );
-                if !own && time.is_none() {
-                    self.chats[i].unread += 1;
+                let room_nick = self.chats[i]
+                    .room
+                    .as_ref()
+                    .map(|r| r.nick.clone())
+                    .unwrap_or_default();
+                if time.is_none() {
+                    let (body, sender) = (line.body.clone(), line.resource.clone());
+                    if own {
+                        self.note_recent(
+                            account,
+                            &room,
+                            RecentKind::Room,
+                            line.time,
+                            true,
+                            &body,
+                            "",
+                            Bump::None,
+                        );
+                        self.read_recent(account, &room);
+                        self.chats[i].unread = 0;
+                        self.chats[i].first_unread = 0;
+                    } else {
+                        // Licznik tylko ze wzmianką pseudonimu; reszta – sam znak „nowe”.
+                        let mention = mentions(&body, &room_nick);
+                        let bump = if mention { Bump::Count } else { Bump::Mark };
+                        self.note_recent(
+                            account,
+                            &room,
+                            RecentKind::Room,
+                            line.time,
+                            false,
+                            &body,
+                            &sender,
+                            bump,
+                        );
+                        let chat = &mut self.chats[i];
+                        if mention {
+                            chat.unread += 1;
+                        }
+                        if chat.first_unread == 0 {
+                            chat.first_unread = line.id;
+                        }
+                    }
                 }
                 ui.push(Ui::ChatLine {
                     account: account.0,
@@ -1305,6 +1533,19 @@ impl Model {
             .position(|(a, j, _)| *a == account && j == jid)?;
         self.auth_requests.remove(i).and_then(|(.., nick)| nick)
     }
+}
+
+/// Wiadomość w pokoju wspomina pseudonim (cały wyraz, bez względu na wielkość liter).
+pub fn mentions(body: &str, nick: &str) -> bool {
+    let nick = nick.trim().to_lowercase();
+    if nick.is_empty() {
+        return false;
+    }
+    let body = body.to_lowercase();
+    let word = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_');
+    body.match_indices(&nick).any(|(i, m)| {
+        !word(body[..i].chars().next_back()) && !word(body[i + m.len()..].chars().next())
+    })
 }
 
 /// Najwięcej innych połączeń jednego konta pamiętanych naraz (dane z sieci).
@@ -1947,7 +2188,14 @@ mod tests {
             4,
         );
         let c = &m.chats[0];
-        assert_eq!(c.unread, 1);
+        // Pokój: bez wzmianki – sam znak „nowe”, bez licznika (etap 11).
+        assert_eq!(c.unread, 0);
+        assert!(
+            m.recent
+                .get(A, room)
+                .is_some_and(|e| e.fresh && e.unread == 0)
+        );
+        assert_eq!(c.first_unread, c.lines[2].id);
         assert!(c.lines[0].history && c.lines[0].incoming);
         assert!(!c.lines[1].incoming);
         assert_eq!(c.lines[2].resource, "Ola");
@@ -2046,5 +2294,166 @@ mod tests {
         );
         assert!(m.roster.get(A, &format!("{room}/Ola")).is_none());
         assert!(m.chats.iter().any(|c| c.jid == format!("{room}/Ola")));
+    }
+
+    fn incoming(from: &str, body: &str) -> Event {
+        Event::Message {
+            extra: Default::default(),
+            ids: Default::default(),
+            from: from.into(),
+            resource: String::new(),
+            body: body.into(),
+            truncated: false,
+            sent: None,
+        }
+    }
+
+    #[test]
+    fn unread_survives_window_and_eviction_but_not_viewed_close() {
+        let mut m = Model {
+            recent_bodies: true,
+            ..Default::default()
+        };
+        m.apply(A, incoming("ola@x", "raz"), 10);
+        m.apply(A, incoming("ola@x", "dwa"), 11);
+        assert_eq!(m.recent.unread(A, "ola@x"), 2);
+        assert_eq!(m.chats[0].first_unread, m.chats[0].lines[0].id);
+        assert!(m.recent_dirty);
+        // Okno rozmów zamknięte – licznik zostaje, zakładka na liście zamkniętych.
+        m.drop_chat(A, "ola@x");
+        assert_eq!(m.recent.unread(A, "ola@x"), 2);
+        assert_eq!(m.closed_tabs[0].jid, "ola@x");
+        // Ponowne otwarcie: licznik z listy, zakładka znika z zamkniętych.
+        m.open_chat(A, "ola@x");
+        assert_eq!(m.chats[0].unread, 2);
+        assert!(m.closed_tabs.is_empty());
+        // Zamknięcie bez oglądania – licznik zostaje.
+        m.close_chat(A, "ola@x");
+        assert_eq!(m.recent.unread(A, "ola@x"), 2);
+        // Oglądana, potem nowa wiadomość, potem zamknięcie – przeczytane (jak AQQ).
+        m.open_chat(A, "ola@x");
+        m.mark_read(A, "ola@x");
+        assert_eq!(m.recent.unread(A, "ola@x"), 0);
+        m.apply(A, incoming("ola@x", "trzy"), 12);
+        m.close_chat(A, "ola@x");
+        assert_eq!(m.recent.unread(A, "ola@x"), 0);
+        // Wyparcie ponad limit zakładek nie zeruje licznika.
+        m.apply(A, incoming("jan@x", "hej"), 13);
+        // (wszystkie zakładki z nieprzeczytanymi – wypada najstarsza, „jan”)
+        for i in 0..MAX_CHATS {
+            m.apply(A, incoming(&format!("p{i}@x"), "x"), 14);
+        }
+        assert!(!m.chats.iter().any(|c| c.jid == "jan@x"));
+        assert_eq!(m.recent.unread(A, "jan@x"), 1);
+        assert_eq!(m.recent.get(A, "jan@x").unwrap().preview, "hej");
+    }
+
+    #[test]
+    fn reply_and_carbon_copy_mark_read() {
+        let mut m = Model::default();
+        m.apply(A, incoming("ola@x", "pytanie"), 1);
+        m.push_line(A, "ola@x", false, "odpowiedź".into(), String::new(), 2);
+        assert_eq!(m.recent.unread(A, "ola@x"), 0);
+        assert_eq!(m.chats[0].unread, 0);
+        let e = m.recent.get(A, "ola@x").unwrap();
+        assert!(
+            e.outgoing && e.preview.is_empty(),
+            "bez zapisu rozmów – bez treści"
+        );
+        m.apply(A, incoming("ola@x", "znowu"), 3);
+        m.apply(
+            A,
+            Event::MessageSent {
+                extra: Default::default(),
+                ids: Default::default(),
+                to: "ola@x".into(),
+                body: "z telefonu".into(),
+            },
+            4,
+        );
+        assert_eq!(m.recent.unread(A, "ola@x"), 0);
+        m.apply(A, incoming("ola@x", "a"), 5);
+        m.apply(A, incoming("jan@x", "b"), 5);
+        m.mark_all_read(None);
+        assert_eq!(m.recent.total_unread(None), 0);
+        assert!(m.chats.iter().all(|c| c.unread == 0));
+    }
+
+    #[test]
+    fn room_mentions_count_and_others_only_mark() {
+        let room = "kawa@muc.x";
+        let mut m = Model::default();
+        m.apply(
+            A,
+            Event::RoomJoined {
+                room: room.into(),
+                nick: "Jan".into(),
+                created: false,
+            },
+            1,
+        );
+        let msg = |nick: &str, body: &str| Event::RoomMessage {
+            room: room.into(),
+            nick: nick.into(),
+            body: body.into(),
+            time: None,
+            truncated: false,
+        };
+        m.apply(A, msg("Ola", "ruch"), 2);
+        m.apply(A, msg("Ola", "Janek, kawa?"), 3);
+        m.apply(A, msg("Ola", "jan: kawa?"), 4);
+        let e = m.recent.get(A, room).unwrap();
+        assert_eq!((e.unread, e.fresh), (1, true));
+        assert_eq!(m.chats[0].unread, 1);
+        // Własna wiadomość w pokoju – przeczytane.
+        m.apply(A, msg("Jan", "idę"), 5);
+        assert!(!m.recent.get(A, room).unwrap().is_unread());
+        // Zamknięcie pokoju – na liście zamkniętych z pseudonimem.
+        m.drop_chat(A, room);
+        assert!(m.closed_tabs[0].room && m.closed_tabs[0].nick == "Jan");
+        assert!(mentions("Hej @Jan!", "jan"));
+        assert!(!mentions("Janek", "Jan"));
+        assert!(!mentions("cokolwiek", ""));
+    }
+
+    #[test]
+    fn unread_persists_in_a_new_model_with_history_divider() {
+        let mut m = Model::default();
+        m.apply(A, incoming("ola@x", "a"), 1);
+        m.apply(A, incoming("ola@x", "b"), 2);
+        let saved = m.recent.clone();
+        // „Ponowne uruchomienie”: nowy model z listą z pliku.
+        let mut m = Model {
+            recent: saved,
+            ..Default::default()
+        };
+        m.open_chat(A, "ola@x");
+        assert_eq!(m.chats[0].unread, 2);
+        m.add_history(
+            A,
+            "ola@x",
+            vec![
+                (0, false, "moja".into()),
+                (1, true, "a".into()),
+                (2, true, "b".into()),
+            ],
+        );
+        let c = &m.chats[0];
+        assert_eq!(c.first_unread, c.lines[1].id);
+    }
+
+    #[test]
+    fn closed_tabs_are_limited_and_forgotten_with_account() {
+        let mut m = Model::default();
+        for i in 0..(MAX_CLOSED_TABS + 3) {
+            let j = format!("p{i}@x");
+            m.open_chat(A, &j);
+            m.close_chat(A, &j);
+        }
+        assert_eq!(m.closed_tabs.len(), MAX_CLOSED_TABS);
+        assert_eq!(m.closed_tabs[0].jid, format!("p{}@x", MAX_CLOSED_TABS + 2));
+        m.apply(A, incoming("ola@x", "a"), 1);
+        m.forget_account(A);
+        assert!(m.closed_tabs.is_empty() && m.recent.is_empty());
     }
 }

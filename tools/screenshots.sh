@@ -28,6 +28,7 @@ dodatki|Dodatki: instalacja paczek .hjk, emotki, ustawienia dodatków
 uslugi|Usługi XMPP: przeglądarka usług, transporty, komendy Ad-Hoc, wyszukiwanie kontaktów
 drugi-klient|Drugi klient: wersja, podpowiedź, dymek, szukanie w rozmowie, centrum akcji
 wiadomosci|Współczesne wiadomości: przeczytane, poprawka, odpowiedź, reakcje, wycofanie
+powiadomienia|Nieprzeczytane po ponownym uruchomieniu, kreska „Nowe wiadomości”, ostatnio zamknięte, widok „Powiadomienia”
 profil|Pseudonim i słuchany utwór kontaktu (PEP), prośba o autoryzację z pseudonimem
 rejestracja|Rejestracja nowego konta Jabber z obrazkiem do przepisania (CAPTCHA)
 ustawienia|Ustawienia: powiadomienia, proxy, bezpieczeństwo; zapamiętane opisy
@@ -635,6 +636,57 @@ sleep 1
 grep -q '"retracted":true' "$HEJKA_DATA_DIR/archive/1/ola@hejka.test.jsonl" || fail "wycofanie nie trafiło do archiwum"
 shot 49-wycofana
 wait "$peer_pid" 2>/dev/null || true
+}
+
+# Nieprzeczytane (etap 11): licznik z pliku po ponownym uruchomieniu, znak na liście, kreska „Nowe
+# wiadomości”, zamknięcie oglądanej zakładki = przeczytane, ostatnio zamknięte zakładki.
+sc_powiadomienia() {
+echo "Nieprzeczytane i ostatnie rozmowy"
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+# Stan „po ponownym uruchomieniu”: dwie nieprzeczytane od oli w archiwum i na liście ostatnich rozmów.
+now="$(date +%s)"
+mkdir -p "$HEJKA_DATA_DIR/archive/1"
+python3 -I - "$HEJKA_DATA_DIR" "$now" <<'PY'
+import json, sys
+d, now = sys.argv[1], int(sys.argv[2])
+path = f"{d}/archive/1/ola@hejka.test.jsonl"
+try:
+    last = max(json.loads(l)["id"] for l in open(path) if l.strip())
+except (OSError, ValueError):
+    last = 0
+rows = [(now - 600, False, "Odezwij się, jak wrócisz"), (now - 120, True, "Jestem! Masz chwilę?"),
+        (now - 60, True, "Mam pytanie o jutro")]
+with open(path, "a") as f:
+    for i, (t, inc, body) in enumerate(rows, last + 1):
+        f.write(json.dumps({"id": i, "time": t, "incoming": inc, "body": body}, ensure_ascii=False) + "\n")
+recent = {"accounts": {"1": [{"jid": "ola@hejka.test", "time": now - 60, "preview": "Mam pytanie o jutro",
+    "unread": 2, "unread_first": now - 120, "unread_last": now - 60}]}}
+json.dump(recent, open(f"{d}/recent.json", "w"), ensure_ascii=False)
+PY
+start_app
+sleep 3
+shot 50-nieprzeczytane-lista
+locate "Hejka IM (2)" || fail "tytuł okna listy bez liczby nieprzeczytanych"
+click 150 200                    # lista (fokus)
+$X type "ola"
+sleep 0.5
+$X key Return                    # rozmowa – z nieprzeczytanymi z archiwum i kreską
+wait_window "ola@hejka.test"
+shot 51-kreska-nowe-wiadomosci
+$X key ctrl+w                    # oglądana zakładka zamknięta – rozmowa przeczytana
+sleep 5                          # zapis listy (co 3 s)
+python3 -I - "$HEJKA_DATA_DIR/recent.json" <<'PY' || fail "zamknięcie oglądanej zakładki nie oznaczyło rozmowy jako przeczytanej"
+import json, sys
+e = json.load(open(sys.argv[1]))["accounts"]["1"][0]
+sys.exit(0 if e["unread"] == 0 else 1)
+PY
+wait_window "Hejka IM"
+locate "Hejka IM (" && fail "tytuł okna listy nadal z liczbą nieprzeczytanych"
+locate "Hejka IM"
+shot 52-przeczytane-lista
+click 104 12                     # menu Kontakty
+shot 53-menu-kontakty-nieprzeczytane
 }
 
 # Pseudonim (XEP-0172) i utwór (XEP-0118) kontaktu; prośba o autoryzację z pseudonimem

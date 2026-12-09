@@ -13,6 +13,7 @@
   --hk-group-bot: #1e2334;
   --hk-accent: #ffd600;
   --hk-accent-muted: #d4a017;
+  --hk-unread: #d92d20;
   --hk-fg: #ffffff;
   --hk-muted: #b8becf;
   --hk-dim: #8e929f;
@@ -227,6 +228,23 @@ html[data-hk-avatar="circle"] .avatar { border-radius: 50% !important; }
 .status-dot[data-status="busy"] { background: var(--hk-busy); }
 .status-dot[data-status="connecting"] { background: var(--hk-accent); animation: hk-blink 1s steps(2) infinite; }
 @keyframes hk-blink { 50% { opacity: 0.3; } }
+/* Nieprzeczytane (etap 11): znak w miejscu ikony stanu (bez ikony skórki – prostokąt „koperty”),
+   licznik przy kontakcie i suma w nagłówku grupy. */
+.status-dot[data-status="unread"] { border-radius: 2px; height: 11px; margin-top: 2px; background: var(--hk-unread); }
+.contact.unread .contact-name { font-weight: bold; }
+.unread-count, .group-unread:not(:empty) {
+  flex: none;
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--hk-unread);
+  color: #fff;
+  font-size: 0.8em;
+  line-height: 16px;
+  text-align: center;
+}
+.group-unread:empty { display: none; }
+.group-unread { margin-left: 4px; }
 
 /* Komunikaty */
 #notices:empty { display: none; }

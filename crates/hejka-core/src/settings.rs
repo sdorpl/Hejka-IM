@@ -721,7 +721,17 @@ pub struct ChatSettings {
     pub replies: bool,
     pub reactions: bool,
     pub retraction: bool,
+    /// Etap 11 (ponad wzór): nieprzeczytane pamiętane po zamknięciu programu.
+    pub remember_unread: bool,
+    /// Widok „Powiadomienia” (ostatnie rozmowy i zdarzenia) na pasku widoków.
+    pub notifications_view: bool,
+    /// Ile ostatnich rozmów pokazuje widok „Powiadomienia” ([`MIN_RECENT_CHATS`]–[`MAX_RECENT_CHATS`]).
+    pub recent_chats: u32,
 }
+
+/// Zakres liczby ostatnich rozmów w widoku „Powiadomienia”.
+pub const MIN_RECENT_CHATS: u32 = 10;
+pub const MAX_RECENT_CHATS: u32 = 200;
 
 /// Transfery plików (wzór: okno „Transfery plików” – „Zawsze usuwaj przy zamykaniu okna”).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -760,6 +770,9 @@ impl Default for ChatSettings {
             replies: false,
             reactions: false,
             retraction: false,
+            remember_unread: true,
+            notifications_view: true,
+            recent_chats: 50,
         }
     }
 }
@@ -862,6 +875,10 @@ impl Settings {
         self.auto.away_minutes = self.auto.away_minutes.min(MAX_AUTO_MINUTES);
         self.auto.xa_minutes = self.auto.xa_minutes.min(MAX_AUTO_MINUTES);
         self.chat.recent_lines = self.chat.recent_lines.min(MAX_RECENT_LINES);
+        self.chat.recent_chats = self
+            .chat
+            .recent_chats
+            .clamp(MIN_RECENT_CHATS, MAX_RECENT_CHATS);
         let p = &mut self.network.proxy;
         p.host = p.host.trim().to_lowercase();
         if p.host.len() > 255 || p.host.chars().any(|c| c.is_whitespace() || c.is_control()) {
@@ -1123,6 +1140,21 @@ mod tests {
         assert_eq!(s.main_window.height, MAIN_HEIGHT.1);
         assert_eq!((s.main_window.x, s.main_window.y), (None, None));
         assert!(!Settings::default().clone().sanitize());
+    }
+
+    #[test]
+    fn recent_chats_are_limited() {
+        let mut s = Settings::default();
+        assert_eq!(s.chat.recent_chats, 50);
+        s.chat.recent_chats = 5;
+        assert!(s.sanitize());
+        assert_eq!(s.chat.recent_chats, MIN_RECENT_CHATS);
+        s.chat.recent_chats = 100_000;
+        s.sanitize();
+        assert_eq!(s.chat.recent_chats, MAX_RECENT_CHATS);
+        // Stary plik ustawień bez nowych pól – wartości domyślne.
+        let old: Settings = serde_json::from_str(r#"{"chat":{"archive":false}}"#).unwrap();
+        assert!(old.chat.remember_unread && old.chat.notifications_view);
     }
 
     #[test]

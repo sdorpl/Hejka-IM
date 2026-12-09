@@ -162,12 +162,13 @@ pub fn archive_search(
 /// Usuwa rozmowę (`day` – tylko ten dzień).
 #[tauri::command]
 pub fn archive_delete(
-    state: State<'_, AppState>,
-    net: State<'_, Net>,
+    app: AppHandle,
     account: u32,
     jid: String,
     day: Option<String>,
 ) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let net = app.state::<Net>();
     let id = self::account(&state, account)?;
     let jid = peer(&jid)?;
     let day = day.as_deref().map(self::day).transpose()?;
@@ -175,7 +176,13 @@ pub fn archive_delete(
         Some(d) => ar.delete_day(id, jid, d, &Local),
         None => ar.delete_peer(id, jid),
     })
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?;
+    // Cała rozmowa usunięta – znika też z listy ostatnich rozmów.
+    if day.is_none() {
+        net.model().remove_recent(id, jid);
+        crate::recent::touch(&app);
+    }
+    Ok(())
 }
 
 /// Okno „Historia” (895×523, najmniej 780×500 – jak we wzorze); z rozmówcą – od razu jego archiwum.
