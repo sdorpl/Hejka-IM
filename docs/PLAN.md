@@ -54,8 +54,8 @@ Oznaczenia: ✅ jest, ◐ częściowo, ☐ do zrobienia, ✖ pomijamy (powód w 
   na Androidzie; `wasmtime` odrzucony – JIT, cięższy i bez gwarancji na Androidzie).
 - ◐ XMPP ponad AQQ (etap 8b, części B–E): zakres przyjęty 2026-12-08 (rozszerzenia wiadomości z części D – każde
   z opcją wyłączenia, domyślnie wyłączone); powiadomienia na Androidzie – wariant
-  wybrany 2026-12-09 (UnifiedPush, zapasowo FCM, bez push – usługa w tle; opis w części B); otwarte: zależność dla
-  szyfrowania OMEMO, zależności push i bramka push.
+  wybrany 2026-12-09 (UnifiedPush, zapasowo FCM, bez push – usługa w tle; opis w części B); zależności push zatwierdzone
+  2026-12-09; otwarte: zależność dla szyfrowania OMEMO i bramka push.
 - ✅ Nieprzeczytane i ostatnie rozmowy (etap 11, 2026-12-08): zamknięcie zakładki oglądanej choć raz =
   przeczytane, zamkniętej bez oglądania – nie; widok „Powiadomienia” na pasku widoków (centrum powiadomień)
   z licznikiem nieodczytanych zdarzeń; na Androidzie widok startowy – Powiadomienia.
@@ -958,8 +958,11 @@ zasobów (przeniesiony), reszta – własna.
   - **Stałe połączenie w usłudze pierwszoplanowej Androida** (stałe powiadomienie w pasku) – gdy push nie zadziała:
     serwer XMPP nie ogłasza `urn:xmpp:push:0` albo telefon nie ma dystrybutora UnifiedPush ani usług Google.
   - Tryb wybierany sam, osobno dla każdego konta, i pokazywany użytkownikowi.
-  - Do ustalenia przed pracą: zgoda na nowe zależności (Firebase, ewentualnie biblioteka UnifiedPush) i kto
-    utrzymuje bramkę push (XEP-0357 „app server”), potrzebną obu usługom.
+  - Zależności zatwierdzone 2026-12-09: biblioteka UnifiedPush dla Androida (`org.unifiedpush.android:connector`,
+    Apache-2.0) i Firebase Cloud Messaging (`com.google.firebase:firebase-messaging`, Apache-2.0, ale ciągnie
+    zamknięte usługi Google Play – tylko w wariancie pakietu z FCM). Licencja i źródło – w tym samym commicie co
+    zależność.
+  - Do ustalenia: kto utrzymuje bramkę push (XEP-0357 „app server”), potrzebną obu usługom.
 
 ### C. Wiele urządzeń (ponad AQQ)
 
