@@ -1795,6 +1795,38 @@ pub fn chat_typing(
     Ok(())
 }
 
+/// „Wczytaj ostatnią rozmowę” (wzór: menu podglądu rozmowy): poprzednia rozmowa z archiwum –
+/// wiadomości bez przerwy ≥ 30 minut – nad najstarszym wierszem zakładki. Wynik – liczba wierszy
+/// (0 – w archiwum nie ma wcześniejszej rozmowy). Pokój – bez polecenia (jak wzór).
+#[tauri::command]
+pub fn chat_load_previous(app: AppHandle, account: u32, jid: String) -> Result<usize, String> {
+    let state = app.state::<AppState>();
+    let account = account_id(&state, account)?;
+    let jid = peer_jid(&jid)?;
+    let net = app.state::<Net>();
+    let before = net
+        .model()
+        .oldest_line_time(account, &jid)
+        .ok_or("Ta zakładka nie ma archiwum rozmów.")?;
+    let entries = net
+        .archive(&state, |ar| {
+            ar.conversation_before(account, &jid, before, crate::model::MAX_LINES)
+        })
+        .map_err(|e| e.to_string())?;
+    let lines = entries
+        .into_iter()
+        .map(|e| {
+            let body = if e.retracted {
+                RETRACTED.to_owned()
+            } else {
+                e.body
+            };
+            (e.time, e.incoming, body)
+        })
+        .collect();
+    Ok(net.model().prepend_history(account, &jid, lines))
+}
+
 #[tauri::command]
 pub fn chat_read(app: AppHandle, account: u32, jid: String) {
     let state = app.state::<AppState>();

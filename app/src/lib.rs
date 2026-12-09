@@ -212,6 +212,7 @@ pub fn run() {
             net::chat_typing,
             net::chat_attention,
             net::chat_read,
+            net::chat_load_previous,
             net::chat_correct,
             net::chat_retract,
             net::chat_react,

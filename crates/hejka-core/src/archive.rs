@@ -475,6 +475,24 @@ impl Archive {
         Ok(all.split_off(skip))
     }
 
+    /// „Wczytaj ostatnią rozmowę”: ostatnia rozmowa przed czasem `before` (bez – ostatnia w ogóle),
+    /// najwyżej `max` wpisów; zob. [`last_conversation`].
+    pub fn conversation_before(
+        &self,
+        account: AccountId,
+        jid: &str,
+        before: Option<i64>,
+        max: usize,
+    ) -> Result<Vec<Entry>, StoreError> {
+        let all = self.messages(account, jid)?;
+        let end = match before {
+            Some(t) => all.partition_point(|e| e.time < t),
+            None => all.len(),
+        };
+        let run = last_conversation(&all[..end]);
+        Ok(run[run.len().saturating_sub(max)..].to_vec())
+    }
+
     /// Dni rozmowy (`RRRR-MM-DD` w strefie `tz`), od najnowszego.
     pub fn days<Tz: TimeZone>(
         &self,
@@ -716,6 +734,23 @@ pub fn file_key(raw: &str) -> String {
     }
 }
 
+/// Przerwa (sekundy), od której zaczyna się nowa rozmowa – jak wzór: 30 minut między wiadomościami.
+pub const CONVERSATION_GAP: i64 = 30 * 60;
+
+/// Ostatnia rozmowa z wpisów (od najstarszego): końcowy ciąg bez przerwy ≥ [`CONVERSATION_GAP`].
+pub fn last_conversation(entries: &[Entry]) -> &[Entry] {
+    let mut start = entries.len();
+    while start > 0 {
+        if start < entries.len()
+            && entries[start].time - entries[start - 1].time >= CONVERSATION_GAP
+        {
+            break;
+        }
+        start -= 1;
+    }
+    &entries[start..]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -740,6 +775,37 @@ mod tests {
             sid: "",
             mid: "",
         }
+    }
+
+    #[test]
+    fn previous_conversations_split_on_half_hour_gap() {
+        let dir = test_dir("archive-conversations");
+        let mut ar = Archive::new(dir.join("archive"));
+        // Dwie rozmowy: 0–1700 s (przerwy < 30 min) i 5000–5100 s.
+        for (t, body) in [(0, "a"), (900, "b"), (1700, "c"), (5000, "d"), (5100, "e")] {
+            ar.append(A, "ola@x", msg(Kind::Chat, t % 2 == 0, "", body, t))
+                .unwrap();
+        }
+        let bodies = |v: Vec<Entry>| v.into_iter().map(|e| e.body).collect::<Vec<_>>();
+        let last = ar.conversation_before(A, "ola@x", None, 100).unwrap();
+        assert_eq!(bodies(last), ["d", "e"]);
+        let prev = ar.conversation_before(A, "ola@x", Some(5000), 100).unwrap();
+        assert_eq!(bodies(prev), ["a", "b", "c"]);
+        // Limit wierszy – najnowsze z rozmowy; przed pierwszą – nic.
+        let prev = ar.conversation_before(A, "ola@x", Some(5000), 2).unwrap();
+        assert_eq!(bodies(prev), ["b", "c"]);
+        assert!(
+            ar.conversation_before(A, "ola@x", Some(0), 100)
+                .unwrap()
+                .is_empty()
+        );
+        assert!(
+            ar.conversation_before(A, "ewa@x", None, 100)
+                .unwrap()
+                .is_empty()
+        );
+        // Pusta lista – pusta rozmowa.
+        assert_eq!(last_conversation(&[]).len(), 0);
     }
 
     #[test]

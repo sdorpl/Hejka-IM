@@ -917,6 +917,47 @@ impl Model {
         }
     }
 
+    /// Czas najstarszego wiersza zakładki rozmowy (nie pokoju) – granica dla „Wczytaj ostatnią
+    /// rozmowę”; `Some(None)` – zakładka bez wierszy, `None` – brak zakładki albo pokój.
+    pub fn oldest_line_time(&self, account: AccountId, jid: &str) -> Option<Option<i64>> {
+        let c = &self.chats[self.chat_index(account, jid)?];
+        if c.room.is_some() {
+            return None;
+        }
+        Some(c.lines.iter().filter(|l| !l.system).map(|l| l.time).min())
+    }
+
+    /// „Wczytaj ostatnią rozmowę”: wiersze z archiwum (od najstarszego) przed bieżącymi, do
+    /// [`MAX_LINES`] w zakładce. Wynik – liczba dołożonych.
+    pub fn prepend_history(
+        &mut self,
+        account: AccountId,
+        jid: &str,
+        lines: Vec<(i64, bool, String)>,
+    ) -> usize {
+        let Some(i) = self.chat_index(account, jid) else {
+            return 0;
+        };
+        let room = MAX_LINES.saturating_sub(self.chats[i].lines.len());
+        let skip = lines.len().saturating_sub(room);
+        let mut added = 0;
+        for (time, incoming, body) in lines.into_iter().skip(skip).rev() {
+            self.next_line += 1;
+            self.chats[i].lines.push_front(ChatLine {
+                id: self.next_line,
+                time,
+                incoming,
+                body,
+                resource: String::new(),
+                history: true,
+                system: false,
+                ..Default::default()
+            });
+            added += 1;
+        }
+        added
+    }
+
     /// Konto bez połączenia: pokoje bez uczestników (zakładki zostają).
     fn rooms_offline(&mut self, account: AccountId) {
         for c in self.chats.iter_mut().filter(|c| c.account == account.0) {
@@ -2534,6 +2575,30 @@ mod tests {
         m.apply(A, incoming("ola@x", "a"), 1);
         m.forget_account(A);
         assert!(m.closed_tabs.is_empty() && m.recent.is_empty());
+    }
+
+    #[test]
+    fn previous_conversation_goes_before_lines_within_limit() {
+        let mut m = Model::default();
+        m.open_chat(A, "ola@x");
+        assert_eq!(m.oldest_line_time(A, "ola@x"), Some(None));
+        m.apply(A, incoming("ola@x", "teraz"), 100);
+        assert_eq!(m.oldest_line_time(A, "ola@x"), Some(Some(100)));
+        let old = vec![(10, true, "a".to_owned()), (20, false, "b".to_owned())];
+        assert_eq!(m.prepend_history(A, "ola@x", old), 2);
+        let c = &m.chats[0];
+        let bodies: Vec<&str> = c.lines.iter().map(|l| l.body.as_str()).collect();
+        assert_eq!(bodies, ["a", "b", "teraz"]);
+        assert!(c.lines[0].history && c.lines[0].id > c.lines[2].id);
+        // Pełna zakładka – dokłada tylko do limitu (najnowsze z rozmowy).
+        let many: Vec<_> = (0..MAX_LINES as i64)
+            .map(|t| (t, true, t.to_string()))
+            .collect();
+        assert_eq!(m.prepend_history(A, "ola@x", many), MAX_LINES - 3);
+        assert_eq!(m.chats[0].lines.len(), MAX_LINES);
+        assert_eq!(m.chats[0].lines[0].body, "3");
+        // Bez zakładki – bez polecenia.
+        assert_eq!(m.oldest_line_time(A, "nie@x"), None);
     }
 
     #[test]

@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use hejka_core::account::{AccountId, Secret};
 use hejka_core::contact::{self, Availability};
 use hejka_core::room::Form;
+use hejka_core::settings::ContactSort;
 use hejka_xmpp::{
     AdHocAction, AdHocNote, AdHocStatus, CertInfo, Command, DiscoItem, Event, Identity, Network,
     Proxy, ProxyKind, Query,
@@ -802,7 +803,11 @@ const MAX_FOUND: usize = 50;
 
 /// Kontakty pasujące do tekstu (nazwa albo adres), dostępni pierwsi.
 #[tauri::command]
-pub fn contacts_find(net: State<'_, Net>, text: String) -> Vec<FoundContact> {
+pub fn contacts_find(
+    state: State<'_, AppState>,
+    net: State<'_, Net>,
+    text: String,
+) -> Vec<FoundContact> {
     let text: String = text.chars().take(256).collect();
     let opts = hejka_core::roster::ViewOptions {
         show_offline: true,
@@ -829,13 +834,42 @@ pub fn contacts_find(net: State<'_, Net>, text: String) -> Vec<FoundContact> {
             }
         }
     }
-    out.sort_by(|a, b| {
-        hejka_core::roster::availability_rank(a.availability)
-            .cmp(&hejka_core::roster::availability_rank(b.availability))
-            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
-    });
+    sort_found(&mut out, &net.model(), state.settings().chat.contact_sort);
     out.truncate(MAX_FOUND);
     out
+}
+
+/// Sortowanie centrum akcji: „Stan” – dostępni pierwsi; „Ostatnie rozmowy” – otwarte zakładki,
+/// potem lista ostatnich rozmów (etap 11), reszta alfabetycznie; pozostałe – alfabetycznie.
+fn sort_found(out: &mut [FoundContact], m: &crate::model::Model, sort: ContactSort) {
+    let name =
+        |a: &FoundContact, b: &FoundContact| a.name.to_lowercase().cmp(&b.name.to_lowercase());
+    match sort {
+        ContactSort::Status => out.sort_by(|a, b| {
+            hejka_core::roster::availability_rank(a.availability)
+                .cmp(&hejka_core::roster::availability_rank(b.availability))
+                .then_with(|| name(a, b))
+        }),
+        ContactSort::Recent => {
+            // Klucz: 0 – otwarta zakładka (od najnowszej), 1 – czas ostatniej rozmowy, 2 – reszta.
+            let rank = |f: &FoundContact| -> (u8, i64) {
+                let a = AccountId(f.account);
+                if let Some(i) = m
+                    .chats
+                    .iter()
+                    .rposition(|c| c.account == f.account && c.jid == f.jid)
+                {
+                    return (0, -(i as i64));
+                }
+                match m.recent.get(a, &f.jid) {
+                    Some(e) => (1, -e.time),
+                    None => (2, 0),
+                }
+            };
+            out.sort_by(|a, b| rank(a).cmp(&rank(b)).then_with(|| name(a, b)));
+        }
+        ContactSort::Name | ContactSort::Network | ContactSort::Favorites => out.sort_by(name),
+    }
 }
 
 // ---------------------------------------------------------------- adresy i wlepki
@@ -1367,6 +1401,45 @@ pub fn emit(app: &AppHandle, account: u32, ev: Event) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn action_centre_sorts_by_state_name_and_recent_chats() {
+        use hejka_core::recent::{Bump, Note, RecentKind};
+        let f = |jid: &str, name: &str, availability| FoundContact {
+            account: 1,
+            jid: jid.into(),
+            name: name.into(),
+            availability,
+            status: String::new(),
+        };
+        let mut list = vec![
+            f("a@x", "Adam", Availability::Unavailable),
+            f("b@x", "Bea", Availability::Available),
+            f("c@x", "Cezary", Availability::Unavailable),
+            f("d@x", "Dorota", Availability::Unavailable),
+        ];
+        let mut m = crate::model::Model::default();
+        let names = |l: &[FoundContact]| l.iter().map(|c| c.name.clone()).collect::<Vec<_>>();
+        sort_found(&mut list, &m, ContactSort::Status);
+        assert_eq!(names(&list), ["Bea", "Adam", "Cezary", "Dorota"]);
+        sort_found(&mut list, &m, ContactSort::Name);
+        assert_eq!(names(&list), ["Adam", "Bea", "Cezary", "Dorota"]);
+        // Otwarta zakładka pierwsza, potem ostatnie rozmowy od najnowszej, reszta alfabetycznie.
+        m.open_chat(AccountId(1), "d@x");
+        for (jid, time) in [("a@x", 10), ("c@x", 20)] {
+            let note = Note {
+                kind: RecentKind::Chat,
+                time,
+                outgoing: true,
+                body: Some("x"),
+                sender: "",
+                bump: Bump::None,
+            };
+            m.recent.note(AccountId(1), jid, note);
+        }
+        sort_found(&mut list, &m, ContactSort::Recent);
+        assert_eq!(names(&list), ["Dorota", "Cezary", "Adam", "Bea"]);
+    }
 
     #[test]
     fn service_addresses_are_checked() {

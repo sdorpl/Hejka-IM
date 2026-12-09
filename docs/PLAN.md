@@ -243,7 +243,7 @@ ustawienia: Proxy, Bezpieczeństwo, Skróty klawiaturowe.
   Wikipedia, YouTube, Allegro, Ceneo; pusty tekst – strona główna), F3 Wlepki (Enter wkleja; menu Wklej, Wklej
   i wyślij, Usuń, Usuń wszystko; `notes.json`, do 100 po 4096 znaków); `Ctrl+T` – następny tryb, ←/→ przy pustym
   polu. Menu pola wpisywania: Wytnij, Kopiuj, Wklej, „Zapisz jako wlepkę”, „Znajdź w internecie”, „Wlepki…”.
-  Przybliżenie: bez sortowania listy kontaktów (kolejność jak na liście).
+  Sortowanie trybu Kontakty (menu „Sortowanie:”) – etap 11.
 - ✅ Wiadomość do własnego zasobu – z menu zasobów na karcie „Ja” (etap 7).
 
 ## Etap 5 – wygląd, emotikony, dźwięki, automatyka ✅
@@ -1102,11 +1102,11 @@ więc **ponad AQQ** – odstępstwo do opisania w `docs/ANALIZA.md`, z opcją wy
   „Ostatnio zamknięte zakładki ▸” (zasobnik Hejki to menu systemowe, nie panel `frmTray`), menu listy zakładek
   okna rozmów, menu kompaktowe na Androidzie. Pokój otwiera się przez ponowne dołączenie z zapamiętanym
   pseudonimem.
-- ☐ **Centrum akcji – sortowanie trybu Kontakty:** menu „Sortowanie:” Alfabetyczne, Stan, Ostatnie rozmowy
+- ✅ **Centrum akcji – sortowanie trybu Kontakty:** (2026-12-09; domyślnie „Stan”, jak dotąd) menu „Sortowanie:” Alfabetyczne, Stan, Ostatnie rozmowy
   (wybór zapamiętany w ustawieniach). Usuwa przybliżenie z etapu 4 („bez sortowania listy kontaktów”). „Ostatnie
   rozmowy” – według listy z części C, a bez niej (opcja wyłączona) – otwarte i ostatnio zamknięte zakładki, jak
   w AQQ-RS. „Sieć” i „Ulubione” – jak w AQQ-RS (alfabetycznie), dopóki nie będzie statystyk rozmów.
-- ☐ **„Wczytaj ostatnią rozmowę”** w menu podglądu rozmowy: dokłada nad bieżącymi wierszami poprzednią rozmowę
+- ✅ **„Wczytaj ostatnią rozmowę”** (2026-12-09; ustalenia – `docs/ANALIZA.md`) w menu podglądu rozmowy: dokłada nad bieżącymi wierszami poprzednią rozmowę
   z archiwum. Przed implementacją ustalić w REA (`aLoadLastConvExecute`, projekt 2.6, jeśli tam jest), co AQQ
   uważa za „rozmowę” (ostatni dzień archiwum czy ciąg wiadomości bez dłuższej przerwy) i ile wierszy dokłada;
   wynik do `docs/ANALIZA.md`.

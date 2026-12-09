@@ -94,14 +94,16 @@ function openFind() {
 
 const MODES = ["Kontakty", "Szukaj", "Wlepki"];
 const MAX_NOTES = 100;
-const action = { mode: 0, list: [], picked: 0, engines: null, notes: null };
+const action = { mode: 0, list: [], picked: 0, engines: null, notes: null, chat: null };
 const $$ = (sel) => [...document.querySelectorAll(sel)];
 
 async function refreshActions() {
   const text = $("#action-text")?.value ?? "";
   try {
     if (action.mode === 0) {
-      action.list = (await invoke("contacts_find", { text })).map((c) => ({ kind: "contact", c }));
+      const [found, settings] = await Promise.all([invoke("contacts_find", { text }), invoke("settings_get")]);
+      action.list = found.map((c) => ({ kind: "contact", c }));
+      action.chat = settings.chat;
     } else if (action.mode === 1) {
       action.engines ??= await invoke("web_engines");
       action.list = action.engines.map((e, i) => ({ kind: "engine", i, e }));
@@ -155,7 +157,8 @@ function renderActions() {
       ev.preventDefault();
       action.picked = i;
       renderActions();
-      noteMenu(ev.clientX, ev.clientY);
+      if (action.mode === 0) sortMenu(ev.clientX, ev.clientY);
+      else noteMenu(ev.clientX, ev.clientY);
     },
   }, ...actionItem(x))));
   box.children[action.picked]?.scrollIntoView({ block: "nearest" });
@@ -203,6 +206,28 @@ async function deleteNote(all) {
   await saveNotes(all ? [] : action.notes.filter((_, i) => i !== x.i));
   refreshActions();
   $("#action-text")?.focus();
+}
+
+/** Sortowanie trybu Kontakty (wzór: menu „Sortowanie:” centrum akcji); wybór w ustawieniach. */
+const SORTS = [["name", "Alfabetyczne"], ["status", "Stan"], ["network", "Sieć"], ["recent", "Ostatnie rozmowy"],
+  ["favorites", "Ulubione"]];
+
+function sortMenu(x, y) {
+  const chat = action.chat;
+  if (!chat) return;
+  const cur = chat.contact_sort;
+  Hejka.popup([
+    { label: "Sortowanie:", disabled: true },
+    null,
+    ...SORTS.map(([id, label]) => ({ label, checked: cur === id, action: async () => {
+      try {
+        await invoke("settings_update", { patch: { chat: { ...chat, contact_sort: id } } });
+      } catch (e) {
+        return notice(e);
+      }
+      refreshActions();
+    } })),
+  ], x, y);
 }
 
 function noteMenu(x, y) {

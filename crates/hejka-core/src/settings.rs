@@ -155,6 +155,32 @@ impl From<String> for Fluent {
     }
 }
 
+/// Sortowanie trybu Kontakty centrum akcji (wzór: menu „Sortowanie:” centrum akcji). „Sieć”
+/// i „Ulubione” – na razie alfabetycznie (jedna sieć, bez statystyk rozmów). Odczyt z pliku jest
+/// tolerancyjny: nieznana wartość to [`ContactSort::Status`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase", from = "String")]
+pub enum ContactSort {
+    Name,
+    #[default]
+    Status,
+    Network,
+    Recent,
+    Favorites,
+}
+
+impl From<String> for ContactSort {
+    fn from(v: String) -> Self {
+        match v.as_str() {
+            "name" => Self::Name,
+            "network" => Self::Network,
+            "recent" => Self::Recent,
+            "favorites" => Self::Favorites,
+            _ => Self::Status,
+        }
+    }
+}
+
 /// Styl okna głównego (wzór: „Styl okna głównego” w oknie dostosowania wyglądu AQQ 3.0).
 /// `Auto` – według platformy: na komputerze Normalny, na Androidzie Kompaktowy. Odczyt
 /// z pliku jest tolerancyjny: nieznana wartość to [`MainStyle::Auto`].
@@ -727,6 +753,8 @@ pub struct ChatSettings {
     pub notifications_view: bool,
     /// Ile ostatnich rozmów pokazuje widok „Powiadomienia” ([`MIN_RECENT_CHATS`]–[`MAX_RECENT_CHATS`]).
     pub recent_chats: u32,
+    /// Sortowanie trybu Kontakty centrum akcji.
+    pub contact_sort: ContactSort,
 }
 
 /// Zakres liczby ostatnich rozmów w widoku „Powiadomienia”.
@@ -773,6 +801,7 @@ impl Default for ChatSettings {
             remember_unread: true,
             notifications_view: true,
             recent_chats: 50,
+            contact_sort: ContactSort::Status,
         }
     }
 }
@@ -1155,6 +1184,12 @@ mod tests {
         // Stary plik ustawień bez nowych pól – wartości domyślne.
         let old: Settings = serde_json::from_str(r#"{"chat":{"archive":false}}"#).unwrap();
         assert!(old.chat.remember_unread && old.chat.notifications_view);
+        assert_eq!(old.chat.contact_sort, ContactSort::Status);
+        let odd: Settings = serde_json::from_str(r#"{"chat":{"contact_sort":"x"}}"#).unwrap();
+        assert_eq!(odd.chat.contact_sort, ContactSort::Status);
+        let recent: Settings =
+            serde_json::from_str(r#"{"chat":{"contact_sort":"recent"}}"#).unwrap();
+        assert_eq!(recent.chat.contact_sort, ContactSort::Recent);
     }
 
     #[test]

@@ -655,8 +655,10 @@ try:
     last = max(json.loads(l)["id"] for l in open(path) if l.strip())
 except (OSError, ValueError):
     last = 0
-rows = [(now - 600, False, "Odezwij się, jak wrócisz"), (now - 120, True, "Jestem! Masz chwilę?"),
-        (now - 60, True, "Mam pytanie o jutro")]
+# Starsza rozmowa (przedwczoraj, 12 wiadomości co minutę) – „Wczytaj ostatnią rozmowę” dokłada jej początek.
+rows = [(now - 172800 + 60 * k, k % 2 == 0, f"Przedwczoraj {k + 1}") for k in range(12)]
+rows += [(now - 600, False, "Odezwij się, jak wrócisz"), (now - 120, True, "Jestem! Masz chwilę?"),
+         (now - 60, True, "Mam pytanie o jutro")]
 with open(path, "a") as f:
     for i, (t, inc, body) in enumerate(rows, last + 1):
         f.write(json.dumps({"id": i, "time": t, "incoming": inc, "body": body}, ensure_ascii=False) + "\n")
@@ -693,6 +695,19 @@ sleep 0.5
 $X key Return                    # rozmowa – z nieprzeczytanymi z archiwum i kreską
 wait_window "ola@hejka.test"
 shot 51-kreska-nowe-wiadomosci
+$X rclick $((WX + 200)) $((WY + 120))   # menu wiersza: „Wczytaj ostatnią rozmowę” na końcu
+sleep 0.5
+shot 51a-menu-wczytaj-rozmowe
+click 240 172
+sleep 1
+shot 51b-wczytana-rozmowa
+$X key ctrl+t                    # centrum akcji, tryb Kontakty
+sleep 1
+$X rclick $((WX + 120)) $((WY + 70))   # menu „Sortowanie:”
+sleep 0.5
+shot 51c-centrum-sortowanie
+$X key Escape
+$X key Escape
 $X key ctrl+w                    # oglądana zakładka zamknięta – rozmowa przeczytana
 sleep 5                          # zapis listy (co 3 s)
 python3 -I - "$HEJKA_DATA_DIR/recent.json" <<'PY' || fail "zamknięcie oglądanej zakładki nie oznaczyło rozmowy jako przeczytanej"
@@ -770,7 +785,7 @@ $X key Tab
 $X type "hejka"
 $X key Return
 sleep 3
-grep -q '"ewa@hejka.test"' "$HEJKA_DATA_DIR/accounts.json" || fail "nowe konto nie trafiło do accounts.json"
+grep -q '"ewa@hejka.test"' "$HEJKA_DATA_DIR/accounts.json" || { shot 63b-rejestracja-blad; fail "nowe konto nie trafiło do accounts.json"; }
 grep -q 'dlugiehaslo' "$HEJKA_DATA_DIR/accounts.json" && fail "hasło w accounts.json"
 shot 64-rejestracja-konto-dodane
 kill "$server2_pid" 2>/dev/null || true
@@ -1013,14 +1028,19 @@ locate "Powiadomienie" || fail "brak dymka od wtyczki"
 shot 65-dymek-wtyczki
 wait_window "Hejka IM"
 click 25 97                      # menu stanów karty „Ja”
-click 60 200                     # „Nieobecny”
+click 60 213                     # „Nieobecny”
 sleep 1
 python3 -I "$root/tools/xmpp-peer.py" "$port" ola ola hejka.test --message jan@hejka.test "Hej, jesteś?" 3 --stay 12 \
     >"$out/peer-plugin.log" 2>&1 &
 peer_pid=$!
 wait_window "ola@hejka.test"
-sleep 3
-grep -q 'odpiszę, gdy wrócę' "$HEJKA_DATA_DIR/archive/1/ola@hejka.test.jsonl" || fail "brak autoodpowiedzi w archiwum"
+# Okno rozmowy bywa już otwarte (poprzednie scenariusze) – odpowiedź czekamy do 12 s.
+waited=0
+until grep -q 'odpiszę, gdy wrócę' "$HEJKA_DATA_DIR/archive/1/ola@hejka.test.jsonl" 2>/dev/null; do
+    waited=$((waited + 1))
+    [ "$waited" -lt 12 ] || { shot 65b-autoodpowiedz-blad; fail "brak autoodpowiedzi w archiwum"; }
+    sleep 1
+done
 shot 66-autoodpowiedz
 click 210 305                    # przycisk wtyczki „Autoodpowiedź” (za ikonami paska) – akcja „insert-text”
 sleep 1
@@ -1033,6 +1053,7 @@ wait "$peer_pid" 2>/dev/null || true
 wait_window "Hejka IM"
 $X move $((WX + 120)) $((WY + 178))
 sleep 2
+shot 67b-przed-menu-kontaktu
 $X rclick $((WX + 80)) $((WY + 178))   # menu kontaktu – pozycja wtyczki na końcu
 sleep 0.5
 shot 68-menu-kontaktu-wtyczka

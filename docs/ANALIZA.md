@@ -989,7 +989,8 @@ serwer, login, hasło dwukrotnie) i komunikaty z `Const.lng` – `UserNameConfli
   (domyślnie w górę – od najnowszych); `F3`/Enter – następny, `Shift+F3` – w przeciwną stronę. Znaleziony wiersz
   jest obwiedziony, dopasowanie zaznaczone; brak – komunikat.
 - Centrum akcji (`Ctrl+T`): warstwa 385×348 – tytuł „Centrum akcji - <tryb>”, przyciski trybów, lista, pole tekstu
-  i „Anuluj”. Tryby: F1 „Kontakty” (dostępni pierwsi, potem nazwy; do 50; Enter otwiera rozmowę), F2 „Szukaj”
+  i „Anuluj”. Tryby: F1 „Kontakty” (sortowanie z menu „Sortowanie:” – domyślnie dostępni pierwsi, potem
+  nazwy; do 50; Enter otwiera rozmowę), F2 „Szukaj”
   (Google, Wikipedia, YouTube, Allegro, Ceneo z opisem; Enter otwiera w przeglądarce wyniki dla tekstu z pola, pusty
   tekst – stronę główną), F3 „Wlepki” (pole filtruje; Enter wkleja w miejscu kursora; menu: Wklej, Wklej i wyślij,
   Usuń, Usuń wszystko z potwierdzeniem; Delete przy pustym polu usuwa; bez wlepek – podpowiedź, jak je dodać).
@@ -1037,6 +1038,24 @@ tam przy otwartej zakładce. Trwałe nieprzeczytane są **ponad AQQ** (z opcją 
   z zapamiętanym pseudonimem.
 - Ustawienia → Rozmowa: „Pamiętaj nieprzeczytane…” (włączone), „Pokazuj widok „Powiadomienia”” (włączone),
   „Pamiętaj N ostatnich rozmów” (10–200, domyślnie 50 – długość listy widoku „Powiadomienia”).
+
+### „Wczytaj ostatnią rozmowę” i sortowanie centrum akcji (etap 11, część A, 2026-12-09)
+
+- **Wzór** (dekompilacja 2.6 `aLoadLastConvExecute` → `0xba1fb0`, wyjście w AQQ-RS
+  `target/analysis/decomp51/`; formularz 3.0 ma tę samą akcję w menu podglądu): działa tylko w zakładce bez
+  wierszy, nie w pokoju; otwiera archiwum rozmówcy, idzie od ostatniej wiadomości wstecz, dopóki odstęp między
+  kolejnymi wiadomościami jest mniejszy niż **30 minut** (stała `30.0` porównywana z `MinutesBetween`), i dokłada
+  ten ciąg (bez pustych treści) jako wiersze historii, po czym przewija okno.
+- **Hejka:** zakładka zwykle ma już „ostatnie N” wiadomości, więc polecenie dokłada **poprzednią** rozmowę – ciąg
+  bez przerwy ≥ 30 minut kończący się przed najstarszym wierszem zakładki (pusta zakładka – ostatnia rozmowa, jak
+  wzór); kolejne wywołania sięgają coraz dalej. Najwyżej 500 wierszy w zakładce (nadmiar – najstarsze z dokładanej
+  rozmowy pominięte). Brak wcześniejszej rozmowy – komunikat. Wejście: menu wiadomości i menu pustego miejsca
+  podglądu (bez pokojów).
+- **Centrum akcji, tryb Kontakty:** prawy przycisk na liście – menu „Sortowanie:” Alfabetyczne, Stan, Sieć,
+  Ostatnie rozmowy, Ulubione (wybór w ustawieniach, domyślnie „Stan” – dostępni pierwsi). „Ostatnie rozmowy” –
+  otwarte zakładki (od najnowszej), potem lista ostatnich rozmów, reszta alfabetycznie; „Sieć” i „Ulubione” – na
+  razie alfabetycznie (jedna sieć, bez statystyk rozmów).
+- Menu (`.popup`) jest nad warstwami okna (centrum akcji, szukanie) – wcześniej menu wlepek chowało się pod warstwą.
 
 ### Widok „Powiadomienia” (etap 11, część C, 2026-12-09)
 

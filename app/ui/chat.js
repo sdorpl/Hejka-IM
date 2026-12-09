@@ -201,8 +201,34 @@ function lineMenu(c, line, ev) {
     if (items.length) items.push(null);
     items.push({ label: "Kopiuj treść", icon: "copy", action: () => navigator.clipboard.writeText(line.body).catch(() => {}) });
   }
+  items.push(null, loadPreviousItem(c));
   popup(items, ev.clientX, ev.clientY);
 }
+
+/** „Wczytaj ostatnią rozmowę” (wzór: menu podglądu rozmowy): poprzednia rozmowa z archiwum nad wierszami. */
+function loadPreviousItem(c) {
+  return { label: "Wczytaj ostatnią rozmowę", icon: "history", action: () => loadPrevious(c) };
+}
+
+async function loadPrevious(c) {
+  let n;
+  try {
+    n = await invoke("chat_load_previous", { account: c.account, jid: c.jid });
+  } catch (e) {
+    return notice(e);
+  }
+  if (!n) return notice("W archiwum nie ma wcześniejszej rozmowy.");
+  await load();
+  $("#messages").scrollTop = 0;
+}
+
+// Menu pustego miejsca podglądu rozmowy (wiersze mają własne).
+$("#messages").addEventListener("contextmenu", (ev) => {
+  const c = current();
+  if (!c || c.room || ev.target.closest("[data-line]")) return;
+  ev.preventDefault();
+  popup([loadPreviousItem(c)], ev.clientX, ev.clientY);
+});
 
 /** Odpowiedź albo poprawka: pasek nad polem wpisywania. */
 function startCompose(c, line, mode) {
