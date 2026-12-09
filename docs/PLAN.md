@@ -296,6 +296,11 @@ ustawienia: Proxy, Bezpieczeństwo, Skróty klawiaturowe.
   domyślnej): `skin.icon_set` – katalog z ikonami `<nazwa>.svg|png` według spisu kontraktu, `skin.icons` nadpisuje
   pojedyncze, brakujące – z zestawu skórki domyślnej (wbudowanego). Ikony paska widoków („Kontakty”, „Czaty”)
   weszły do spisu (`view-contacts`, `view-rooms`), więc skórka podmienia też je. „Srebrna 7” – zestaw `ikony/`.
+- ✅ **Dźwięki skórek** (2026-12-09; wzór: katalog `Sound/` kompozycji AQQ): `skin.sound_set` – katalog
+  `<zdarzenie>.ogg|mp3|wav`; zestaw-dodatek może też podać katalog (`"sounds": "katalog"`). Kolejność: wybrany
+  zestaw → dźwięki skórki (opcja „Dźwięki skórki”, domyślnie włączona; nie przy wyglądzie systemowym) → zestaw
+  wbudowany (tony). Zmiana skórki przeładowuje dźwięki bez restartu. „Srebrna 7” – własne, syntezowane dzwonki
+  (pierwsza i przychodząca wiadomość, prośba o uwagę, kontakt dostępny).
 - ✅ Emotikony: zestaw wbudowany ze znaków Unicode (bez grafik), zestawy z paczek (obrazki albo tekst), kilka
   zestawów naraz z priorytetem; w rozmowach i opisach kontaktów na liście (opcje), „Restrykcyjnie”, adresy bez
   zmian; zamiana tylko na węzły DOM. Okno wyboru – warstwa nad polem wpisywania (przycisk „Emotki”, zakładka na

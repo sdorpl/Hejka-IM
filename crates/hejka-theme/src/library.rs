@@ -579,6 +579,19 @@ impl Library {
         Ok((m, p, module))
     }
 
+    /// Dźwięki skórki (`skin.sound_set`, zdarzenie → `data:`); skórka bez nich i wbudowana – pusto.
+    pub fn skin_sounds(&self, id: &str) -> Result<BTreeMap<String, String>, Error> {
+        if id == skin::BUILTIN {
+            return Ok(BTreeMap::new());
+        }
+        let (m, files) = self.skin_source(id)?;
+        let style = skin::load_installed(&m, files.as_ref())?;
+        match style.sound_set {
+            Some(dir) => sounds::load_dir(files.as_ref(), &dir),
+            None => Ok(BTreeMap::new()),
+        }
+    }
+
     /// Zestaw dźwięków (zdarzenie → `data:`); wbudowany – pusty (tony syntezowane w oknie).
     pub fn sounds(&self, id: &str) -> Result<BTreeMap<String, String>, Error> {
         if id == sounds::BUILTIN {
@@ -652,6 +665,19 @@ mod tests {
             false,
         ))
         .unwrap()
+    }
+
+    #[test]
+    fn skin_sounds_come_from_the_skin_folder() {
+        let lib = Library::new(temp("skin-sounds"));
+        let s = lib.skin_sounds("srebrna-7").unwrap();
+        for event in ["message_first", "message_in", "attention", "contact_online"] {
+            assert!(s[event].starts_with("data:audio/wav;base64,"), "{event}");
+        }
+        assert!(!s.contains_key("message_out"));
+        assert!(lib.skin_sounds("linie").unwrap().is_empty());
+        assert!(lib.skin_sounds(skin::BUILTIN).unwrap().is_empty());
+        assert!(lib.skin_sounds("nie-ma-takiej").is_err());
     }
 
     #[test]

@@ -630,6 +630,8 @@ pub struct SoundSettings {
     pub set: String,
     /// Zdarzenia bez dźwięku.
     pub muted: Vec<String>,
+    /// Dźwięki skórki (`skin.sound_set`) – grają tam, gdzie wybrany zestaw nie ma swojego dźwięku.
+    pub from_skin: bool,
 }
 
 impl Default for SoundSettings {
@@ -639,6 +641,7 @@ impl Default for SoundSettings {
             volume: 70,
             set: "standard".into(),
             muted: vec!["message_out".into(), "room_out".into()],
+            from_skin: true,
         }
     }
 }
@@ -972,6 +975,11 @@ mod tests {
         assert_eq!(s.sounds.volume, 100);
         assert_eq!(s.sounds.set, "standard");
         assert_eq!(s.sounds.muted, ["message_in"]);
+        // Ustawienia sprzed opcji dźwięków skórki – włączona.
+        assert!(s.sounds.from_skin);
+        let off: Settings = serde_json::from_str(r#"{"sounds":{"from_skin":false}}"#).unwrap();
+        assert!(!off.sounds.from_skin);
+        assert!(serde_json::from_str::<Settings>(r#"{"sounds":{"from_skin":"tak"}}"#).is_err());
         assert_eq!(s.auto.away_minutes, MAX_AUTO_MINUTES);
         assert!(is_valid_addon_id("nocny-granat"));
         assert!(!is_valid_addon_id("Nocny granat"));

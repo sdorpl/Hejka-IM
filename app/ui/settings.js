@@ -123,7 +123,7 @@ async function loadAddons() {
       invoke("addon_list", { kind: "skin" }), invoke("addon_list", { kind: "emoticons" }),
       invoke("addon_list", { kind: "sounds" }), invoke("sounds_view"), invoke("plugin_list")]);
     const plugin = pl.plugins.map((p) => ({ ...p.info, enabled: p.enabled }));
-    Object.assign(addons, { skin, emoticons, sounds, plugin, events: sv.events });
+    Object.assign(addons, { skin, emoticons, sounds, plugin, events: sv.events, skinSounds: sv.skin_sounds === true });
   } catch (e) {
     notice(e);
   }
@@ -207,6 +207,9 @@ function renderAddons() {
 
   $("#sound-set").replaceChildren(...addons.sounds.filter((a) => !a.error).map((a) =>
     h("option", { value: a.id, selected: a.id === d.sounds.set }, a.name)));
+  $("#sound-skin-note").textContent = addons.skinSounds
+    ? "– grają tam, gdzie wybrany zestaw nie ma swojego dźwięku"
+    : "– aktywna skórka ich nie ma";
   $("#sound-events").replaceChildren(...addons.events.map((e) => {
     const box = h("input", { type: "checkbox", checked: !d.sounds.muted.includes(e.id),
       onchange: () => {

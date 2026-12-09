@@ -154,6 +154,12 @@ Do tego część zależna od rodzaju (niżej). Plik w UTF-8, do 256 KiB.
   Wartości są zapamiętywane osobno dla każdej skórki (po aktualizacji skórki zostają; wartość, której nowa
   wersja nie zna, wraca do domyślnej). Powtórzony `id`, nieznany `type`, zły `default` albo pusta lista wyboru –
   odmowa instalacji. Przy wyglądzie systemowym opcje skórki nie działają. Przykład – skórka „Linie”.
+- **`sound_set`** – **dźwięki skórki**: katalog w paczce (np. `"dzwieki"`) z plikami nazwanymi jak zdarzenia
+  dźwiękowe – `<zdarzenie>.ogg`, `.mp3` albo `.wav` (zdarzenia i limity – „Zestaw dźwięków” niżej), np.
+  `dzwieki/message_in.ogg`. Skórka nie musi mieć wszystkich: czego nie ma, gra zestaw domyślny (tony
+  wbudowane), a dźwięk zestawu wybranego przez użytkownika ma pierwszeństwo przed dźwiękiem skórki. Użytkownik
+  może dźwięki skórki wyłączyć (Ustawienia → Dźwięki → „Dźwięki skórki”). Katalog bez żadnego dźwięku, ścieżka
+  spoza paczki albo plik za duży – odmowa instalacji. Przykład – „Srebrna 7”.
 - **`suggests`** – polecane zestawy, które pasują do skórki: `{ "emoticons": "<id>", "sounds": "<id>" }`
   (identyfikatory dodatków, oba pola opcjonalne). Gdy użytkownik włącza skórkę (Ustawienia → Skórki albo
   instalator z „Używaj tej skórki”), a polecany zestaw jest zainstalowany i jeszcze nie używany, program pyta,
@@ -527,6 +533,14 @@ emotek. W oknie wyboru wstawiany jest pierwszy wyzwalacz. Zestawów może być w
 Pliki OGG, MP3 albo WAV, do 2 MiB każdy. Zdarzenia: `message_first` (pierwsza wiadomość w rozmowie),
 `message_in`, `message_out`, `room_in`, `room_out` (pokoje rozmów), `attention` (rozmówca prosi o uwagę), `contact_online`, `auth_request`,
 `notification`, `transfer` (nowy transfer pliku), `transfer_end` (zakończony transfer). Zestaw nie musi mieć wszystkich – brakujące gra zestaw wbudowany.
+
+Zamiast spisu można podać **katalog** z plikami nazwanymi jak zdarzenia – `"sounds": "dzwieki"` i np.
+`dzwieki/message_in.ogg`, `dzwieki/attention.wav` (pierwszy znaleziony z `.ogg`, `.mp3`, `.wav`; inne pliki
+są pomijane). Katalog bez żadnego dźwięku albo plik za duży – odmowa instalacji.
+
+Kolejność odtwarzania: dźwięk wybranego zestawu, gdy go nie ma – dźwięk skórki (`skin.sound_set`, opcja
+„Dźwięki skórki” w Ustawienia → Dźwięki, domyślnie włączona; nie przy wyglądzie systemowym), na końcu – zestaw
+wbudowany (tony).
 
 ## Ograniczenia paczki
 

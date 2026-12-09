@@ -753,28 +753,44 @@ pub fn emoticons_view(state: State<'_, AppState>, addons: State<'_, Addons>) -> 
     }
 }
 
-/// Dźwięki dla okna głównego: pliki zestawu (brakujące zdarzenia – tony wbudowane).
+/// Dźwięki dla okna głównego: wybrany zestaw, czego nie ma – dźwięki skórki (opcja „Dźwięki skórki”),
+/// a brakujące zdarzenia – zestaw domyślny (tony wbudowane, wzór: kompozycja domyślna AQQ).
 #[derive(Serialize)]
 pub struct SoundsView {
     volume: u8,
     files: BTreeMap<String, String>,
     events: &'static [sounds::Event],
+    /// Bieżąca skórka ma własne dźwięki (strona „Dźwięki” ustawień – podpowiedź).
+    skin_sounds: bool,
 }
 
 #[tauri::command]
 pub fn sounds_view(app: AppHandle) -> SoundsView {
-    let s = app.state::<AppState>().settings().sounds;
-    let files = match app.state::<Addons>().lib.sounds(&s.set) {
-        Ok(f) => f,
+    let settings = app.state::<AppState>().settings();
+    let s = settings.sounds;
+    let lib = &app.state::<Addons>().lib;
+    // Wygląd systemowy wyłącza skórkę – także jej dźwięki.
+    let skin = if settings.appearance.system {
+        BTreeMap::new()
+    } else {
+        lib.skin_sounds(&settings.skin).unwrap_or_else(|e| {
+            let _ = app.emit_to("main", "notice", format!("Dźwięki skórki: {e}"));
+            BTreeMap::new()
+        })
+    };
+    let skin_sounds = !skin.is_empty();
+    let mut files = if s.from_skin { skin } else { BTreeMap::new() };
+    match lib.sounds(&s.set) {
+        Ok(f) => files.extend(f),
         Err(e) => {
             let _ = app.emit_to("main", "notice", format!("Dźwięki „{}”: {e}", s.set));
-            BTreeMap::new()
         }
-    };
+    }
     SoundsView {
         volume: s.volume,
         files,
         events: sounds::EVENTS,
+        skin_sounds,
     }
 }
 

@@ -1305,6 +1305,7 @@ listen("room-invitation", async ({ account, room, from, reason, password }) => {
 });
 listen("settings-changed", () => { refreshAll(); loadSounds(); });
 listen("addons-changed", () => { refreshAll(); loadSounds(); });
+listen("skin-changed", () => loadSounds()); // dźwięki skórki
 
 // ------------------------------------------------------------------ dźwięki
 // Pliki zestawu (adresy data: sprawdzone w rdzeniu) albo krótkie tony syntezowane.

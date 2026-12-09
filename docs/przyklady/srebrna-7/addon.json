@@ -69,6 +69,7 @@
     "frame": true,
     "frame_transparent": true,
     "frame_shadow": 12,
-    "icon_set": "ikony"
+    "icon_set": "ikony",
+    "sound_set": "dzwieki"
   }
 }

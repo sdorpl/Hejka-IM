@@ -170,7 +170,8 @@ decyzje własne, okno po oknie. Stan funkcji – `docs/PLAN.md`.
   mają własną ramkę (`frame`) i szablony; bez grafik AQQ (tła z żarówką, serca, logo, ikony stanów z logo) –
   sam CSS, a w „Srebrnej 7” własne ikony stanów SVG (kwadraciki z połyskiem jak w AQQ 7).
   - „Srebrna 7” (AQQ 7): szklana, przezroczysta ramka Windows 7 z zaokrąglonymi górnymi rogami i cieniem
-    (`frame_transparent`, `frame_shadow` 12 px, tafla na `#frame-bg`; tafla 6 px, ciemny tytuł w jasnej poświacie, jasna i ciemna
+    (`frame_transparent`, `frame_shadow` 12 px, tafla na `#frame-bg`; własne dźwięki `dzwieki/` – szklane
+    dzwonki syntezowane od zera, WAV 22 kHz; tafla 6 px, ciemny tytuł w jasnej poświacie, jasna i ciemna
     linia wokół treści), pasek kwadratowych przycisków w ramkach `#a1a9b4`, karta konta w jasnej ramce, grupy –
     trójkąt, nazwa `#1e329b` i linia `#8793c0` do prawej, zaznaczenie `#dfecf9`→`#c1dbfc` w ramce `#7da2ce`
     z identyfikatorem i awatarem, wiadomości na tle `#f1f5fa`→`#fcfcfd` z awatarem w ramce, nadawcą `#0066d3`
@@ -201,6 +202,9 @@ decyzje własne, okno po oknie. Stan funkcji – `docs/PLAN.md`.
 - Dźwięki gra okno listy (zawsze otwarte). Domyślnie wyciszone „Wysłana wiadomość” i „Wysłana wiadomość
   w pokoju”. Dla pokoju „przychodząca” to wiadomość innego uczestnika, „wysłana” – odtwarzana przy wysłaniu
   (kopia od pokoju nie gra drugi raz).
+- Skąd dźwięk zdarzenia (wzór: `Sound/` kompozycji AQQ, brakujące – z kompozycji domyślnej): wybrany zestaw,
+  potem dźwięki skórki (`skin.sound_set`, opcja „Dźwięki skórki”), na końcu tony wbudowane. Okno listy składa
+  spis przy starcie, zmianie ustawień, dodatków i skórki (`sounds_view`).
 - Automatyka sprawdza bezczynność co 10 s; okna zgłaszają aktywność najwyżej co 5 s. Zmiana dotyczy wszystkich
   kont naraz (jak menu stanów) i tylko, gdy któreś konto jest połączone.
 
@@ -248,7 +252,7 @@ ikonami paska; AQQ7 – jasna, szklana ramka, grupy jako linie, inny pasek narz�
 | Ramka okna | AlphaSkins | systemowa; plan (2026-12-07): własna ramka rysowana przez program, stylizowana CSS skórki (Android – bez ramki) |
 | Kolory programu | plik palety | zmienne `--hk-*` (17 w użyciu) |
 | Ikony | 310 PNG w kompozycji | kropki stanów i tekst w CSS, bez listy ikon do podmiany |
-| Emotki, dźwięki | część kompozycji | osobne paczki, kilka zestawów emotek naraz |
+| Emotki, dźwięki | część kompozycji | osobne paczki, kilka zestawów emotek naraz; skórka może mieć własne dźwięki (`sound_set`) |
 | Opcje kompozycji | deklarowane skryptem | brak |
 | Kolorystyka | barwa, nasycenie, jasność | przeliczanie kolorów i PNG w rdzeniu (`hejka-theme::recolor`), bez ustawienia i suwaków |
 | Podgląd w ustawieniach | dwa obrazki | brak |

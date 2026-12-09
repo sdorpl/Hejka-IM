@@ -106,6 +106,10 @@ pub struct Style {
     /// (`icons::for_window`).
     #[serde(skip)]
     pub icons: BTreeMap<String, String>,
+    /// Zestaw dźwięków skórki (`skin.sound_set`): katalog w paczce z plikami `<zdarzenie>.ogg|mp3|wav`;
+    /// dźwięki czyta `Library::skin_sounds` (do okien nie trafiają).
+    #[serde(skip)]
+    pub sound_set: Option<String>,
     /// Opcje skórki (`skin.options`) – pola zakładki „Aktywna skórka” w „Dostosuj wygląd”.
     #[serde(rename = "skin_options")]
     pub options: Vec<crate::skin_options::SkinOption>,
@@ -215,6 +219,9 @@ struct Section {
     /// Zestaw ikon: katalog w paczce z plikami `<nazwa>.svg` / `.png`.
     #[serde(default)]
     icon_set: Option<String>,
+    /// Zestaw dźwięków: katalog w paczce z plikami `<zdarzenie>.ogg` / `.mp3` / `.wav`.
+    #[serde(default)]
+    sound_set: Option<String>,
     /// Opcje skórki (włącz / wyłącz albo wybór).
     #[serde(default)]
     options: Vec<crate::skin_options::RawOption>,
@@ -459,6 +466,19 @@ fn load_with(m: &Manifest, files: &dyn Files, strict: bool) -> Result<Style, Err
         }
         icons.insert(name.clone(), uri);
     }
+    // Dźwięki skórki: przy instalacji sprawdzone całe, na dysku – dopiero przy odczycie.
+    let sound_set =
+        match &section.sound_set {
+            Some(dir) => {
+                if strict {
+                    crate::sounds::load_dir(files, dir)?;
+                }
+                Some(clean_path(dir.trim_end_matches('/')).ok_or_else(|| {
+                    Error::Package(format!("niedozwolony katalog dźwięków {dir}"))
+                })?)
+            }
+            None => None,
+        };
     if variables.is_empty() && css.is_empty() && section.templates.is_empty() && icons.is_empty() {
         return Err(Error::Package(
             "skórka nie ma zmiennych, arkusza, szablonów ani ikon".into(),
@@ -500,6 +520,7 @@ fn load_with(m: &Manifest, files: &dyn Files, strict: bool) -> Result<Style, Err
         frame,
         frame_transparent,
         frame_shadow,
+        sound_set,
         avatar: section.avatar.unwrap_or_default(),
         previews,
         icons,
@@ -782,6 +803,38 @@ mod tests {
         ] {
             assert!(load(&manifest(bad), &f).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn skin_sound_set_is_checked_at_install() {
+        let vars = r##""variables":{"--hk-bg":"#000"}"##;
+        let mut f = files();
+        f.0.insert("dzwieki/message_in.ogg", b"OggS".to_vec());
+        f.0.insert("pusty/czytaj.txt", b"nic".to_vec());
+        let s = load(
+            &manifest(&format!(r#"{{{vars},"sound_set":"dzwieki/"}}"#)),
+            &f,
+        )
+        .unwrap();
+        assert_eq!(s.sound_set.as_deref(), Some("dzwieki"));
+        assert!(
+            load(&manifest(&format!("{{{vars}}}")), &f)
+                .unwrap()
+                .sound_set
+                .is_none()
+        );
+        for bad in [
+            r#""sound_set":"pusty""#,
+            r#""sound_set":"brak""#,
+            r#""sound_set":"../dzwieki""#,
+            r#""sound_set":true"#,
+        ] {
+            let m = manifest(&format!("{{{vars},{bad}}}"));
+            assert!(load(&m, &f).is_err(), "{bad}");
+        }
+        // Na dysku: katalog bez dźwięków nie psuje skórki (błąd dopiero przy odczycie dźwięków).
+        let m = manifest(&format!(r#"{{{vars},"sound_set":"pusty"}}"#));
+        assert!(load_installed(&m, &f).is_ok());
     }
 
     #[test]

@@ -75,12 +75,16 @@ pub fn is_event(id: &str) -> bool {
 /// Wczytuje zestaw: zdarzenie → adres `data:` dźwięku. Zestaw nie musi mieć wszystkich
 /// zdarzeń; brakujące gra zestaw wbudowany.
 pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<BTreeMap<String, String>, Error> {
-    let raw: BTreeMap<String, String> = serde_json::from_value(
-        m.section("sounds")
-            .cloned()
-            .ok_or_else(|| Error::Package("zestaw bez części „sounds”".into()))?,
-    )
-    .map_err(|e| Error::Package(format!("część „sounds”: {e}")))?;
+    let section = m
+        .section("sounds")
+        .cloned()
+        .ok_or_else(|| Error::Package("zestaw bez części „sounds”".into()))?;
+    // Katalog z plikami nazwanymi jak zdarzenia (jak `skin.sound_set`).
+    if let Some(dir) = section.as_str() {
+        return load_dir(files, dir);
+    }
+    let raw: BTreeMap<String, String> = serde_json::from_value(section)
+        .map_err(|e| Error::Package(format!("część „sounds”: {e}")))?;
     if raw.is_empty() {
         return Err(Error::Package("zestaw nie ma żadnego dźwięku".into()));
     }
@@ -98,6 +102,37 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<BTreeMap<String, S
             .read(&path, MAX_SOUND)
             .ok_or_else(|| Error::Package(format!("brak dźwięku {path} albo jest za duży")))?;
         out.insert(event, data_uri(mime, &data));
+    }
+    Ok(out)
+}
+
+/// Rozszerzenia plików dźwięku w katalogu zestawu (pierwsze znalezione wygrywa).
+const EXTENSIONS: [&str; 3] = ["ogg", "mp3", "wav"];
+
+/// Zestaw z katalogu paczki: pliki `<zdarzenie>.ogg|mp3|wav` (zdarzenia z [`EVENTS`], inne pliki
+/// pomijane). Katalog bez żadnego dźwięku albo plik za duży – błąd.
+pub(crate) fn load_dir(files: &dyn Files, dir: &str) -> Result<BTreeMap<String, String>, Error> {
+    let dir = clean_path(dir.trim_end_matches('/'))
+        .ok_or_else(|| Error::Package(format!("niedozwolony katalog dźwięków {dir}")))?;
+    let mut out = BTreeMap::new();
+    for event in EVENTS {
+        for ext in EXTENSIONS {
+            let path = format!("{dir}/{}.{ext}", event.id);
+            let Some(data) = files.read(&path, MAX_SOUND + 1) else {
+                continue;
+            };
+            if data.len() > MAX_SOUND {
+                return Err(Error::Package(format!("dźwięk {path} jest za duży")));
+            }
+            let mime = mime(&path).unwrap_or("audio/ogg");
+            out.insert(event.id.to_owned(), data_uri(mime, &data));
+            break;
+        }
+    }
+    if out.is_empty() {
+        return Err(Error::Package(format!(
+            "katalog dźwięków {dir} nie ma żadnego pliku <zdarzenie>.ogg, .mp3 ani .wav"
+        )));
     }
     Ok(out)
 }
@@ -127,5 +162,35 @@ mod tests {
         assert!(set(r#"{"message_in":"a.png"}"#).is_err());
         assert!(set(r#"{"message_in":"b.ogg"}"#).is_err());
         assert!(set("{}").is_err());
+    }
+
+    struct Dir;
+    impl Files for Dir {
+        fn read(&self, path: &str, max: usize) -> Option<Vec<u8>> {
+            let data = match path {
+                "dzwieki/message_in.ogg" | "dzwieki/message_in.wav" => b"OggS".to_vec(),
+                "dzwieki/attention.wav" => b"RIFF".to_vec(),
+                "dzwieki/inne.ogg" => b"OggS".to_vec(),
+                "duze/attention.mp3" => vec![0; MAX_SOUND + 1],
+                "pusty/czytaj.txt" => b"nic".to_vec(),
+                _ => return None,
+            };
+            (data.len() <= max).then_some(data)
+        }
+    }
+
+    #[test]
+    fn sound_folder_by_event_names() {
+        let s = load_dir(&Dir, "dzwieki/").unwrap();
+        assert_eq!(s.len(), 2);
+        assert!(s["message_in"].starts_with("data:audio/ogg"));
+        assert!(s["attention"].starts_with("data:audio/wav"));
+        for bad in ["../dzwieki", "/dzwieki", "pusty", "brak", "duze"] {
+            assert!(load_dir(&Dir, bad).is_err(), "{bad}");
+        }
+        // Zestaw-dodatek z katalogiem zamiast spisu.
+        let json = r#"{"format":1,"kind":"sounds","id":"s","name":"S","sounds":"dzwieki"}"#;
+        let m = Manifest::parse(json.as_bytes()).unwrap();
+        assert_eq!(load(&m, &Dir).unwrap().len(), 2);
     }
 }

@@ -81,3 +81,6 @@ table.keys td:first-child { white-space: nowrap; color: var(--hk-accent); }
   .skins { flex-direction: column; align-items: stretch; }
   .skin-side { width: auto; }
 }
+
+/* Strona „Dźwięki”: podpowiedź przy opcji „Dźwięki skórki”. */
+#sound-skin-note { color: var(--hk-dim); }
