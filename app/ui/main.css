@@ -484,8 +484,12 @@ html.overlay-scrollbars #list::-webkit-scrollbar-thumb:hover { background: var(-
   padding: 3px 8px;
   border: 1px solid transparent;
   border-radius: 3px;
-  /* Duża lista: wiersze poza widokiem nie są układane ani rysowane (płynne przewijanie); wysokość
-     zapamiętana po pierwszym narysowaniu, 22px – zanim wiersz był widoczny. */
+}
+/* Duża lista na telefonie (Chromium): wiersze poza widokiem nie są układane ani rysowane; wysokość
+   zapamiętana po pierwszym narysowaniu, 22px – zanim wiersz był widoczny. Nie w WebKitGTK (Linux): tam
+   każda klatka przewijania sprawdza widoczność wszystkich wierszy – przy 3000 kontaktów kilkukrotnie
+   więcej pracy niż bez tej reguły i przewijanie klatkuje (pomiar 2026-12-09, docs/ANALIZA.md). */
+.mobile .contact {
   content-visibility: auto;
   contain-intrinsic-size: auto 22px;
 }

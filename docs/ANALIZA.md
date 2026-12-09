@@ -33,7 +33,11 @@ decyzje własne, okno po oknie. Stan funkcji – `docs/PLAN.md`.
   „Pokaż niedostępnych” (AQQ jej nie miał; wyłączona ukrywa niedostępnych we wszystkich grupach).
 - **Duża lista** (2026-12-08, setki kontaktów): zmiana stanu kontaktu nie buduje od nowa wszystkich wierszy –
   wiersz z niezmienionymi danymi, zaznaczeniem i opcją opisów wraca na miejsce (zmiana skórki albo ustawień –
-  lista od nowa); wiersze poza widokiem nie są układane ani rysowane (`content-visibility: auto`).
+  lista od nowa); na telefonie wiersze poza widokiem nie są układane ani rysowane (`content-visibility: auto`).
+  Na Linuksie (WebKitGTK) tej reguły nie ma (2026-12-09): silnik przy każdej klatce przewijania sprawdza
+  widoczność wszystkich takich wierszy – przy 3000 kontaktów przewijanie kółkiem zajmowało cały rdzeń i gubiło
+  klatki, bez niej ok. 0,6–0,7 rdzenia w tym samym pomiarze (Xvfb, rysowanie programowe, 600 kroków kółka
+  w 10 s). Chromium na telefonie robi to tanio, a regułę zostawia przydatną przy pierwszym układaniu listy.
   Zmiany z rdzenia (obecności) odświeżają listę najwyżej co 250 ms – pierwsza po ciszy od razu, kolejne zebrane
   w jedno; działania użytkownika (szukajka, sortowanie, oznaczenia) – bez czekania. Sekcje grup zostają w drzewie,
   a wiersze są uzgadniane w miejscu: nowy, zmieniony albo przesunięty wiersz to jedna–dwie operacje, nie podmiana
