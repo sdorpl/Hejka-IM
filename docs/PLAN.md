@@ -1031,12 +1031,14 @@ rdzeń z `../Hejka-IM`). Scenariusz okna „gg” – gdy jest paczka z `tools/b
   bez ponawiania, komunikat jak dla XMPP. Serwer wpisany w koncie zastępuje hub.
 - ✅ Lista kontaktów z serwera (format GG100, spakowany zlib; z limitami) z grupami i nazwami.
 - ✅ Stany i opisy w obie strony (dostępny, zaraz wracam, nie przeszkadzać, poszukuję rozmowy, niedostępny);
-  „Oddalony” i „Nieobecny” Hejki → „Zaraz wracam” GG. ☐ „Niewidoczny”.
+  „Oddalony” i „Nieobecny” Hejki → „Zaraz wracam” GG. ✅ „Niewidoczny” (dodatek 2.0, API 2 – menu stanów konta GG;
+  konto Jabber go nie ma).
 - ✅ Wiadomości w obie strony (tekst ↔ HTML GG ze znakami ucieczki), potwierdzenia serwera, powiadomienia
-  o pisaniu. ☐ Wiadomości wysłane z innego programu na tym samym numerze (dziś tylko potwierdzane).
+  o pisaniu. ✅ Wiadomości wysłane z innego programu na tym samym numerze (w rozmowie i archiwum jako własne)
+  i zaległe z czasem wysłania (dodatek 2.0).
 - ✅ Konto w oknie „Nowe konto” / Ustawienia → Konta (odstępstwo od wzoru: w AQQ konto GG jest w ustawieniach
   wtyczki – Hejka ma jedno okno kont dla wszystkich sieci i bezpieczny magazyn haseł).
-- ✅ Ikony stanów GG – własne słoneczka w kolorach stanów (`crates/hejka-gg/addon/icons/`, rysowane od zera, bez
+- ✅ Ikony stanów GG – własne słoneczka w kolorach stanów (`addon/icons/` repozytorium GG, rysowane od zera, bez
   grafik GG i AQQ), przy kontaktach GG, w kartach okna rozmów i na pasku stanu.
 - ✅ Pasek stanu: słoneczko konta GG w kolorze stanu, kliknięcie – od razu stany GG, „Zmień opis…”, strona konta,
   ustawienia (wzór: ikona sieci GG na pasku AQQ). Karta „Ja” nad listą – tylko konta Jabber; samo konto GG karty
@@ -1047,11 +1049,13 @@ rdzeń z `../Hejka-IM`). Scenariusz okna „gg” – gdy jest paczka z `tools/b
   systemu (bez osadzonej przeglądarki; rejestracja wymaga potwierdzenia telefonem na stronie sieci). Adresy
   z opisu dodatku – ☐ sprawdzić, czy strony nadal działają (bez łączenia się z gg.pl w testach).
 - ☐ Sprawdzenie na prawdziwym serwerze GG – numerem testowym od użytkownika.
-- ☐ Edycja listy kontaktów na serwerze GG, prośby o dodanie (autoryzacja), blokowanie.
+- ✅ Edycja listy kontaktów na serwerze GG (dodawanie, usuwanie, nazwa, grupy) i blokowanie z listą zablokowanych
+  (dodatek 2.0). ✖ Prośby o dodanie – sieć GG ich nie ma (kontakt dodaje się bez zgody drugiej strony; polecenie
+  autoryzacji kończy się komunikatem).
 - ☐ Konferencje GG, katalog publiczny (wyszukiwanie), awatary GG, pliki i obrazki w wiadomościach, aktywne sesje
   (wylogowanie innych), wiadomości od nieznajomych, zmiana hasła.
 
-### Przepisanie dodatku GG na API 2 ☐ (zlecenie użytkownika 2026-12-09)
+### Przepisanie dodatku GG na API 2 ◐ (zlecenie użytkownika 2026-12-09)
 
 Do 2026-12-09 wtyczki protokołowe (WASM) miały tylko `"api": 1` (`hejka-wasm` `sandbox::API`, `hejka-gg`
 `abi::API`, `hejka-theme::plugin` `PROTOCOL_API`), a API 1 wtyczek protokołowych zna tylko połączenie, całą listę
@@ -1072,16 +1076,19 @@ protokołowych** i przepisujemy na nie dodatek GG. Kolejność:
      z innego programu na tym samym koncie – do okna rozmowy i archiwum jako własna) i `time` (wiadomości
      zaległe), `avatar` (obrazek sprawdzany przez rdzeń: format, rozmiar), wspólne akcje API 2, które mają sens
      w rdzeniu (`notify`, `storage-get`/`-set`, `log`; `http-get` z listą hostów – awatary i katalog przez HTTPS).
-3. ☐ **Dodatek GG na API 2** (`crates/hejka-gg`): `abi.rs` i `addon/addon.json` na `"api": 2`, wersja dodatku 2.0;
+3. ✅ **Dodatek GG na API 2** (repozytorium `Hejka-GG`): `abi.rs` i `addon/addon.json` na `"api": 2`, wersja dodatku 2.0;
    dotychczasowe funkcje bez zmian zachowania (testy `hejka-gg` i scenariusz okna GG – zielone przed dalszymi
    krokami).
-4. ☐ **Nowe funkcje GG na API 2**, każda z obsługą w `hejka-gg-testserver` i testem: edycja listy kontaktów na
-   serwerze (dodawanie, usuwanie, nazwa, grupy), prośby o dodanie i blokowanie, „Niewidoczny”, wiadomości wysłane
-   z innego programu na tym samym numerze, wiadomości zaległe z czasem; potem awatary i katalog publiczny (HTTP).
+4. ◐ **Nowe funkcje GG na API 2**, każda z obsługą w `hejka-gg-testserver` i testem: ✅ edycja listy kontaktów na
+   serwerze (dodawanie, usuwanie, nazwa, grupy), blokowanie, „Niewidoczny”, wiadomości wysłane z innego programu na
+   tym samym numerze, wiadomości zaległe z czasem (testy klienta i `api2_list_blocking_invisible_and_own_messages`
+   w wykonawcy wtyczek); ✖ prośby o dodanie (GG ich nie ma); ☐ awatary i katalog publiczny (HTTP – wymagają
+   sprawdzenia usług sieci GG numerem testowym).
    Format pakietów – jak dotąd z opisu libgadu (do czytania, kod nieprzenoszony).
-5. ☐ **Dokumentacja i sprawdzenie:** `docs/WTYCZKI.md` (tabele API 2 WASM), `docs/ANALIZA.md` § „Sieć GG”, stan
-   punktów wyżej w tym etapie; test okna GG (lista, prośba o dodanie, niewidoczny); sprawdzenie na prawdziwym
-   serwerze GG – nadal tylko numerem testowym od użytkownika.
+5. ◐ **Dokumentacja i sprawdzenie:** ✅ `docs/WTYCZKI.md` (tabele API 2 WASM), `docs/ANALIZA.md` § „Sieć GG”, stan
+   punktów wyżej w tym etapie; ✅ test okna GG (scenariusz „gg”: lista, menu stanów z „Niewidoczny” – stan
+   dochodzi do serwera, rozmowa); ☐ sprawdzenie na prawdziwym serwerze GG – nadal tylko numerem testowym od
+   użytkownika.
 
 ## Etap 10 – multimedia (opcjonalnie) ☐
 

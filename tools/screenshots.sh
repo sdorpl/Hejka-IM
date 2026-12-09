@@ -1260,8 +1260,10 @@ grep -q 'zalogowano 1234' "$out/gg-server.log" || fail "brak logowania na serwer
 click 16 622                     # słoneczko GG na pasku stanu – od razu stany sieci GG
 sleep 0.5
 shot 75a-menu-stanow-gg
-$X key Escape
-sleep 0.3
+click 80 524                     # „Niewidoczny” – stan sieci GG z API 2 (protocol.invisible)
+sleep 1
+grep -q 'stan 0x0014' "$out/gg-server.log" || fail "serwer GG nie dostał stanu „Niewidoczny”"
+shot 75c-niewidoczny-gg
 click 30 12
 click 60 88                      # „Dodaj konto…” – sieć GG z odnośnikami do stron sieci
 sleep 0.5

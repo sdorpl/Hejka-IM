@@ -795,12 +795,25 @@ do `gg.wasm` i uruchamiany przez wykonawcę WASM w rdzeniu (`crates/hejka-wasm`,
   w `secrets.json`. Numer sprawdza rdzeń według opisu sieci (`login`: tylko cyfry, do 10 znaków, zera na początku pomijane, sam ciąg zer – odmowa). Konto wtyczki usuniętej albo wyłączonej się nie łączy („wtyczka sieci … jest wyłączona”).
 - **Stany.** GG ma mniej stanów niż Jabber: „Oddalony” i „Nieobecny” Hejki → „Zaraz wracam” GG, „Nie przeszkadzać”
   → „Nie przeszkadzać”, „Poszukuję rozmowy” – wprost; opis do 255 bajtów (przycinany na granicy znaku).
-  „Niewidoczny” – ☐ (Hejka nie ma jeszcze tego stanu). Z sieci: „Zaraz wracam”
-  → „Oddalony”.
+  „Niewidoczny” (dodatek 2.0) – wprost; Hejka pokazuje go w menu stanów konta tylko dla sieci, które go
+  deklarują (`protocol.invisible`, API 2), konto Jabber go nie ma (polecenie kończy się komunikatem). Z sieci:
+  „Zaraz wracam” → „Oddalony”.
 - **Wiadomości.** Wysyłane jako HTML GG (tekst ze znakami ucieczki) z tekstem zwykłym; przychodzące – tekst
   zwykły, a gdy go brak, HTML zamieniony na tekst (znaczniki usunięte, encje rozwinięte). Wiadomości wysłane
-  z innego programu na tym samym numerze są tylko potwierdzane (☐ pokazanie w rozmowie). Stan pisania – w obie
+  z innego programu na tym samym numerze (pakiet „własna wiadomość” – pole nadawcy to odbiorca) trafiają do
+  rozmowy i archiwum jako własne (`message` z `sent`). Wiadomość zaległa – starsza o ponad 2 s od czasu serwera
+  (podawanego przy logowaniu i w odpowiedzi na ping) – dostaje czas wysłania (`time`). Stan pisania – w obie
   strony.
+- **Edycja listy (dodatek 2.0).** Lista GG to jeden dokument XML na serwerze z wersją. Dodanie, zmiana nazwy
+  i grup, usunięcie i blokada zmieniają w nim tylko swój kontakt (brakujące grupy powstają; pola, których Hejka
+  nie zna – telefony, e-maile, ustawienia innych programów – zostają) i wysyłają całą listę z wersją, na której
+  ją zmieniono. Serwer przyjmuje zapis (nowa wersja) albo go odrzuca, gdy lista zmieniła się w międzyczasie
+  w innym programie: wtedy komunikat „…wczytano ją ponownie, powtórz zmianę” i świeża lista (bez automatycznego
+  powtórzenia – zmiana mogłaby nadpisać cudzą). Kolejne zmiany w czasie zapisu czekają na potwierdzenie
+  poprzedniego. Zmiana listy z innego programu (zawiadomienie o nowej wersji) – pobranie listy i różnica
+  powiadomień o stanach. Dodanie i usunięcie kontaktu zgłasza go do powiadomień albo z nich wycofuje; kontakt
+  zablokowany – powiadomienie rodzaju „blokowany”. Edycja przed wczytaniem listy albo bez połączenia – komunikat.
+  Sieć GG nie ma próśb o dodanie (autoryzacji): kontakt dodaje się bez zgody drugiej strony.
 - **Ikony i pasek stanu.** Wzór miał ikony stanów GG (słoneczko w kolorze stanu) przy kontaktach i ikonę sieci
   GG na pasku stanu z menu stanów; konto GG nie miało karty nad listą. Hejka: dodatek podaje własne ikony
   (`protocol.icons`; słoneczka rysowane od zera, bez grafik GG i AQQ), okna przypisują je kontaktom po domenie
@@ -815,7 +828,7 @@ do `gg.wasm` i uruchamiany przez wykonawcę WASM w rdzeniu (`crates/hejka-wasm`,
   „Nie pamiętam hasła…” (okno nowego konta, edycja konta) i „Moje konto na stronie sieci…” (menu słoneczka,
   edycja konta) – też w przeglądarce. Adresy są w opisie dodatku (`protocol.links`); okno podaje rdzeniowi
   tylko rodzaj strony.
-- **Brakuje** (☐ w PLAN): edycja listy na serwerze, autoryzacje, konferencje, katalog, awatary GG, pliki.
+- **Brakuje** (☐ w PLAN): konferencje, katalog, awatary GG, pliki.
   Polecenia, których wtyczka nie obsługuje, kończą się komunikatem „ta funkcja nie jest jeszcze dostępna”.
 
 ## Sieć, certyfikaty, konto (wzór: `frmSSLCert`, `tsProxy`, `tsSecurity`, `tsHotKeys`)
