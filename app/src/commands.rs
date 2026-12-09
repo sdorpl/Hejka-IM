@@ -67,6 +67,11 @@ pub fn account_update(
     app.state::<AppState>()
         .update_account(id, account, password)?;
     net::disconnect(&app, AccountId(id));
+    // Inne konto albo serwer – zapamiętana lista kontaktów nieaktualna.
+    let _ = std::fs::remove_file(net::roster_cache_path(
+        &app.state::<AppState>(),
+        AccountId(id),
+    ));
     let _ = app.emit("accounts-changed", ());
     Ok(())
 }
@@ -82,6 +87,10 @@ pub fn account_move(app: AppHandle, id: u32, up: bool) -> Result<bool, String> {
 pub fn account_remove(app: AppHandle, id: u32) -> Result<(), String> {
     app.state::<AppState>().remove_account(id)?;
     net::disconnect(&app, AccountId(id));
+    let _ = std::fs::remove_file(net::roster_cache_path(
+        &app.state::<AppState>(),
+        AccountId(id),
+    ));
     app.state::<net::Net>()
         .model()
         .forget_account(AccountId(id));

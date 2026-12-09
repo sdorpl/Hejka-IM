@@ -774,7 +774,8 @@ impl Model {
             // Zakładki pokojów – do ustawień (`bookmarks`), nie do okien.
             Event::ArchivedMessage { .. }
             | Event::ArchiveSynced { .. }
-            | Event::Bookmarks { .. } => {}
+            | Event::Bookmarks { .. }
+            | Event::RosterCache(_) => {}
             Event::Suspended => {
                 self.suspended.insert(account);
                 self.conn.insert(account, ConnState::Connecting);

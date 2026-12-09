@@ -28,6 +28,7 @@ use hejka_core::room::{Affiliation, Form, Occupant};
 use hejka_core::vcard::VCard;
 use tokio::sync::mpsc;
 
+pub use hejka_core::roster_cache::RosterCache;
 pub use session::extras::{MAX_REACTIONS, clean_reaction, clean_reactions};
 pub use transport::{CertInfo, Proxy, ProxyKind, is_fingerprint};
 
@@ -66,6 +67,8 @@ pub struct Config {
     pub server: Server,
     pub security: Security,
     pub network: Network,
+    /// Zapamiętana lista kontaktów z wersją (XEP-0237) – z ostatniego [`Event::RosterCache`].
+    pub roster: Option<RosterCache>,
 }
 
 /// Sieć: serwer pośredniczący i zaufane certyfikaty (wspólne dla kont).
@@ -470,6 +473,9 @@ pub enum Event {
     Resumed { jid: String },
     /// Pełna lista kontaktów (po zalogowaniu).
     Roster(Vec<Contact>),
+    /// Nowa wersja listy kontaktów (XEP-0237): cała lista do zapamiętania i podania w
+    /// [`Config::roster`] przy następnym połączeniu.
+    RosterCache(RosterCache),
     /// Zmiana jednego wpisu listy przysłana przez serwer; `None` – kontakt usunięty.
     RosterChanged {
         jid: String,
@@ -805,6 +811,7 @@ mod tests {
             server,
             security,
             network: Network::default(),
+            roster: None,
         }
     }
 

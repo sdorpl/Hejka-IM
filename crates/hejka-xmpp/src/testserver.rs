@@ -80,6 +80,9 @@ struct Shared {
     next_archive: u64,
     /// Zakładki pokojów (XEP-0402, XEP-0048).
     bookmarks: bookmarks::Store,
+    /// Wersje list kontaktów (XEP-0237) i liczba wysłanych pełnych list.
+    roster_vers: HashMap<String, u64>,
+    roster_full: u64,
 }
 
 /// Sesja czekająca na wznowienie.
@@ -213,11 +216,14 @@ impl TestServer {
             groups: groups.iter().map(|g| Group((*g).to_owned())).collect(),
             approved: None,
         };
-        lock(&self.shared)
-            .rosters
-            .entry(local.to_owned())
-            .or_default()
-            .push(item);
+        let mut st = lock(&self.shared);
+        st.rosters.entry(local.to_owned()).or_default().push(item);
+        *st.roster_vers.entry(local.to_owned()).or_default() += 1;
+    }
+
+    /// Ile razy serwer wysłał pełną listę kontaktów (wersjonowanie, XEP-0237).
+    pub fn roster_full_sends(&self) -> u64 {
+        lock(&self.shared).roster_full
     }
 
     /// Stały pokój `node@muc.<domena>` o nazwie `name` (bez właściciela).
@@ -400,6 +406,9 @@ async fn serve(tcp: TcpStream, shared: Arc<Mutex<Shared>>) -> io::Result<()> {
         ..Default::default()
     };
     features.others.push(Element::from(csi::Feature));
+    features
+        .others
+        .push(Element::builder("ver", "urn:xmpp:features:rosterver").build());
     let mut s: Stream = s.send_features(&features).await?;
 
     // Wiązanie zasobu albo wznowienie sesji (XEP-0198).
@@ -915,14 +924,26 @@ fn handle_iq(shared: &Mutex<Shared>, me: &FullJid, iq: Iq) -> Option<Element> {
         } if to_server(&to) => {
             if payload.is("query", ns::ROSTER) {
                 let local = me.node().map(|l| l.as_str().to_owned()).unwrap_or_default();
-                let items = lock(shared)
-                    .rosters
-                    .get(&local)
-                    .cloned()
-                    .unwrap_or_default();
+                let asked = Roster::try_from(payload).ok().and_then(|r| r.ver);
+                let mut st = lock(shared);
+                let ver = format!("v{}", st.roster_vers.get(&local).copied().unwrap_or(0));
+                // Wersja bez zmian – pusta odpowiedź (XEP-0237 §2.4).
+                if asked.as_deref() == Some(ver.as_str()) {
+                    return Some(Element::from(Iq::Result {
+                        from: None,
+                        to: Some(me.clone().into()),
+                        id,
+                        payload: None,
+                    }));
+                }
+                st.roster_full += 1;
+                let items = st.rosters.get(&local).cloned().unwrap_or_default();
                 Some(Element::from(Iq::from_result(
                     id,
-                    Some(Roster { ver: None, items }),
+                    Some(Roster {
+                        ver: Some(ver),
+                        items,
+                    }),
                 )))
             } else if payload.is("ping", ns::PING) {
                 Some(Element::from(Iq::Result {
@@ -951,7 +972,7 @@ fn handle_iq(shared: &Mutex<Shared>, me: &FullJid, iq: Iq) -> Option<Element> {
             };
             let [item] = <[Item; 1]>::try_from(items).ok()?;
             let local = me.node().map(|l| l.as_str().to_owned()).unwrap_or_default();
-            {
+            let ver = {
                 let mut st = lock(shared);
                 let list = st.rosters.entry(local.clone()).or_default();
                 list.retain(|i| i.jid != item.jid);
@@ -960,12 +981,19 @@ fn handle_iq(shared: &Mutex<Shared>, me: &FullJid, iq: Iq) -> Option<Element> {
                     item.subscription = Subscription::None;
                     list.push(item);
                 }
-            }
+                let n = st.roster_vers.entry(local.clone()).or_default();
+                *n += 1;
+                format!("v{n}")
+            };
             // Zmiana listy do wszystkich sesji konta (RFC 6121 §2.1.6).
+            let mut item = item;
+            if item.subscription != Subscription::Remove {
+                item.subscription = Subscription::None;
+            }
             let push = Iq::from_set(
                 "push",
                 Roster {
-                    ver: None,
+                    ver: Some(ver),
                     items: vec![item],
                 },
             );

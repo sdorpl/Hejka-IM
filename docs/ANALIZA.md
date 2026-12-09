@@ -879,6 +879,14 @@ program zachowuje się jak wzór. Program ogłasza rozmówcom (możliwości klie
 - Tylko rozmowy z kontaktem – w pokojach rozszerzenia jeszcze nie działają; wiadomości z historii (archiwum) nie
   mają menu tych rozszerzeń.
 
+### Wersjonowanie listy kontaktów (etap 8b, część A, 2026-12-09)
+
+AQQ 3.0 obsługiwał wersjonowanie listy (XEP-0237): przy połączeniu podaje serwerowi wersję zapamiętanej listy, a serwer
+odsyła tylko zmiany. Hejka robi to samo, gdy serwer ogłasza tę możliwość: lista z wersją leży w `roster/<konto>.json`;
+odpowiedź „bez zmian” – lista z pliku (także kto widzi naszą obecność, do potwierdzeń doręczenia); każda zmiana
+listy od serwera zapisuje nową wersję. Plik to obce dane – inny właściciel, pusta wersja albo błędny adres i plik
+jest pomijany (serwer przyśle całą listę). Zmiana danych konta albo jego usunięcie kasuje plik.
+
 ## Opisy, dymki, podpowiedź (wzór: `frmSetState`, `frmInfoAlert`, `frmTooltip`)
 
 - „Zmień opis”: lista zapamiętanych opisów (najnowszy pierwszy, do 20, „(wyczyść listę)”) i „Automatycznie

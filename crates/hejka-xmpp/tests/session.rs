@@ -34,6 +34,7 @@ fn config(server: &TestServer, local: &str, password: &str) -> Config {
         },
         security: Security::PlainLocal,
         network: Default::default(),
+        roster: None,
     }
 }
 
@@ -208,6 +209,7 @@ async fn unreachable_server_reports_retry_and_disconnect_stops() {
         },
         security: Security::PlainLocal,
         network: Default::default(),
+        roster: None,
     };
     let (h, mut rx) = spawn(cfg).unwrap();
     let ev = wait_for(&mut rx, "Retrying", |e| matches!(e, Event::Retrying { .. })).await;
@@ -1489,4 +1491,62 @@ async fn modern_messages_fall_back_to_plain_text_when_disabled() {
     })
     .await;
     assert!(matches!(ev, Event::Message { body, .. } if body == "koniec"));
+}
+
+#[tokio::test]
+async fn roster_versioning_sends_only_changes() {
+    let server = server().await;
+    let (jan, mut rx) = login(&server, "jan", "tajne").await;
+    let Event::RosterCache(cache) = wait_for(&mut rx, "wersja listy", |e| {
+        matches!(e, Event::RosterCache(_))
+    })
+    .await
+    else {
+        unreachable!()
+    };
+    assert_eq!(
+        (cache.account.as_str(), cache.contacts.len()),
+        ("jan@hejka.test", 1)
+    );
+    assert_eq!(server.roster_full_sends(), 1);
+    jan.send(Command::Disconnect);
+    wait_for(&mut rx, "rozłączenie", |e| *e == Event::Closed).await;
+
+    // Ponowne połączenie z zapamiętaną listą: serwer odpowiada „bez zmian”, lista – z pamięci.
+    let mut cfg = config(&server, "jan", "tajne");
+    cfg.roster = Some(cache.clone());
+    let (jan, mut rx) = spawn(cfg).unwrap();
+    let Event::Roster(list) = wait_for(&mut rx, "lista", |e| matches!(e, Event::Roster(_))).await
+    else {
+        unreachable!()
+    };
+    assert_eq!(list, cache.contacts);
+    assert_eq!(
+        server.roster_full_sends(),
+        1,
+        "bez zmian – bez pełnej listy"
+    );
+
+    // Zmiana na serwerze przychodzi jako różnica z nową wersją.
+    jan.send(Command::AddContact {
+        jid: "ewa@hejka.test".into(),
+        name: Some("Ewa".into()),
+        groups: vec![],
+    });
+    let Event::RosterCache(next) = wait_for(&mut rx, "nowa wersja", |e| {
+        matches!(e, Event::RosterCache(_))
+    })
+    .await
+    else {
+        unreachable!()
+    };
+    assert_ne!(next.ver, cache.ver);
+    assert_eq!(next.contacts.len(), 2);
+
+    // Lista innego konta nie jest używana – serwer przysyła całą.
+    let mut cfg = config(&server, "ola", "haslo");
+    cfg.roster = Some(next);
+    let (_ola, mut rx) = spawn(cfg).unwrap();
+    wait_for(&mut rx, "lista Oli", |e| matches!(e, Event::Roster(_))).await;
+    assert_eq!(server.roster_full_sends(), 2);
 }

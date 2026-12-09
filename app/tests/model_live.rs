@@ -27,6 +27,7 @@ fn config(server: &TestServer, local: &str, password: &str) -> Config {
         },
         security: Security::PlainLocal,
         network: Default::default(),
+        roster: None,
     }
 }
 

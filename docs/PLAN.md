@@ -904,7 +904,10 @@ zablokowanych (0191 zamiast list prywatności), TLS bezpośrednio (0368), weryfi
 - ✅ **Czas kontaktu (XEP-0202, `urn:xmpp:time`; 2026-12-08):** program odpowiada czasem UTC i strefą
   systemu; menu kontaktu → Więcej → „Czas u kontaktu” pyta najbardziej dostępny zasób i pokazuje komunikat
   z czasem, strefą i różnicą względem naszego zegara. Strefa spoza ±14 h – jako UTC.
-- ☐ **Wersjonowanie listy kontaktów (XEP-0237):** zapamiętana wersja listy per konto, przy zmianie tylko różnice.
+- ✅ **Wersjonowanie listy kontaktów (XEP-0237; 2026-12-09):** zapamiętana wersja listy per konto, przy zmianie tylko
+  różnice. Lista z wersją w `roster/<konto>.json` (zapis atomowy, prywatny; przy odczycie sprawdzane konto, wersja,
+  adresy i limit), podawana sesji przy połączeniu; „bez zmian” od serwera – lista z pliku, zmiany – nowa wersja do
+  pliku. Zmiana albo usunięcie konta kasuje plik.
 - ☐ **Pseudonim i odtwarzany utwór (XEP-0172, XEP-0118, PEP):** pseudonim z obecności i z PEP jako nazwa
   podpowiadana przy dodawaniu kontaktu; utwór – do ustalenia według AQQ (opis czy osobne pole).
 - ☐ **CAPTCHA przy rejestracji (XEP-0158 + XEP-0231 `urn:xmpp:bob`):** obrazek w formularzu rejestracji konta

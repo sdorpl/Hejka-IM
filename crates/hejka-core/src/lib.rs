@@ -9,6 +9,7 @@ pub mod jid;
 pub mod media;
 pub mod room;
 pub mod roster;
+pub mod roster_cache;
 pub mod settings;
 pub mod store;
 pub mod uri;

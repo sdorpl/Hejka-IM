@@ -97,6 +97,13 @@ impl Net {
     }
 }
 
+/// Zapamiętana lista kontaktów konta z wersją (XEP-0237).
+pub(crate) fn roster_cache_path(state: &AppState, account: AccountId) -> std::path::PathBuf {
+    state
+        .data_path("roster")
+        .join(format!("{}.json", account.0))
+}
+
 /// Łączy konto z wybranym stanem własnym. Bez zapamiętanego hasła – komunikat.
 pub fn connect(app: &AppHandle, account: AccountId) {
     let state = app.state::<AppState>();
@@ -157,6 +164,10 @@ pub fn connect(app: &AppHandle, account: AccountId) {
                 server,
                 security,
                 network: crate::services::network(app),
+                roster: hejka_xmpp::RosterCache::load(
+                    &roster_cache_path(&state, account),
+                    &acc.jid.to_lowercase(),
+                ),
             };
             // `spawn` z hejka-xmpp potrzebuje środowiska tokio – to samo, na którym działa Tauri.
             let rt = tauri::async_runtime::handle();
@@ -213,6 +224,12 @@ pub fn connect(app: &AppHandle, account: AccountId) {
                 } => archive_amend(&app, account, peer, *incoming, replaces, Amend::Edit(body)),
                 hejka_xmpp::Event::Retracted { peer, incoming, id } => {
                     archive_amend(&app, account, peer, *incoming, id, Amend::Retract)
+                }
+                hejka_xmpp::Event::RosterCache(cache) => {
+                    let path = roster_cache_path(&app.state::<AppState>(), account);
+                    // Błąd zapisu nie przeszkadza: następnym razem serwer przyśle całą listę.
+                    let _ = cache.save(&path);
+                    continue;
                 }
                 hejka_xmpp::Event::Bookmarks { rooms } => {
                     crate::bookmarks::server_list(&app, account, rooms);

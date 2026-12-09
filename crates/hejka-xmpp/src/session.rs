@@ -135,6 +135,11 @@ struct Session {
     outbox: std::collections::VecDeque<(Message, tokio_xmpp::stanzastream::StanzaToken)>,
     /// Trwająca synchronizacja z archiwum serwera (XEP-0313).
     mam: Option<mam::Sync>,
+    /// Lista kontaktów z wersją (XEP-0237): z konfiguracji, potem od serwera.
+    roster_cache: Option<crate::RosterCache>,
+    /// Serwer obsługuje wersjonowanie listy; `roster_ver_sent` – zapytanie podało wersję.
+    roster_ver: bool,
+    roster_ver_sent: bool,
     /// Zakładki pokojów z serwera (po pobraniu).
     bookmarks: Option<bookmarks::Bookmarks>,
     /// Włączone rozszerzenia wiadomości (część D).
@@ -156,6 +161,11 @@ pub(crate) async fn run(
         mut status,
         tap,
     } = link;
+    let own = cfg
+        .jid
+        .parse::<BareJid>()
+        .map(|j| j.to_string())
+        .unwrap_or_default();
     let Ok(me) = cfg.jid.parse::<BareJid>() else {
         let _ = ev.send(Event::Error("Nieprawidłowy identyfikator konta".into()));
         let _ = ev.send(Event::Closed);
@@ -195,6 +205,9 @@ pub(crate) async fn run(
         mam: None,
         bookmarks: None,
         extras: crate::Extras::default(),
+        roster_cache: cfg.roster.clone().filter(|c| c.account == own),
+        roster_ver: false,
+        roster_ver_sent: false,
         ev,
     };
 
@@ -242,6 +255,10 @@ pub(crate) async fn run(
                     s.suspended = false;
                     s.sm = features.stream_management.is_some();
                     s.csi = features.others.iter().any(|f| f.is("csi", ns::CSI));
+                    s.roster_ver = features
+                        .others
+                        .iter()
+                        .any(|f| f.is("ver", "urn:xmpp:features:rosterver"));
                     s.tap.arm(s.csi);
                     s.online = true;
                     s.bound = bound_jid.to_string();
@@ -483,8 +500,16 @@ impl Session {
 
     async fn request_roster(&mut self) {
         let id = self.track(Pending::Roster, None);
+        // Wersjonowanie (XEP-0237): zapamiętana wersja albo pusta – „nie mam listy”.
+        let ver = self.roster_ver.then(|| {
+            self.roster_cache
+                .as_ref()
+                .map(|c| c.ver.clone())
+                .unwrap_or_default()
+        });
+        self.roster_ver_sent = ver.as_ref().is_some_and(|v| !v.is_empty());
         let query = Roster {
-            ver: None,
+            ver,
             items: Vec::new(),
         };
         self.send(Iq::from_get(id, query)).await;
@@ -757,6 +782,25 @@ impl Session {
                 Some(Pending::BookmarkSet) => {}
                 Some(Pending::Roster) => {
                     let list = match payload.map(Roster::try_from) {
+                        // Pusta odpowiedź na zapytanie z wersją – lista bez zmian (XEP-0237).
+                        None if self.roster_ver_sent && self.roster_cache.is_some() => {
+                            let contacts = self
+                                .roster_cache
+                                .as_ref()
+                                .map(|c| c.contacts.clone())
+                                .unwrap_or_default();
+                            self.subscribers = contacts
+                                .iter()
+                                .filter(|c| {
+                                    matches!(
+                                        c.subscription,
+                                        Subscription::From | Subscription::Both
+                                    )
+                                })
+                                .filter_map(|c| c.jid.parse::<BareJid>().ok())
+                                .collect();
+                            Ok(contacts)
+                        }
                         None => Ok(Vec::new()),
                         Some(Ok(roster)) => {
                             self.subscribers = roster
@@ -765,7 +809,10 @@ impl Session {
                                 .filter(|i| sees_presence(&i.subscription))
                                 .map(|i| i.jid.clone())
                                 .collect();
-                            Ok(contacts_of(roster.items))
+                            let ver = roster.ver.clone();
+                            let contacts = contacts_of(roster.items);
+                            self.remember_roster(ver, Some(contacts.clone()), None);
+                            Ok(contacts)
                         }
                         Some(Err(_)) => Err(()),
                     };
@@ -854,6 +901,8 @@ impl Session {
                 if own && payload.is("query", ns::ROSTER) {
                     match Roster::try_from(payload) {
                         Ok(roster) if roster.items.len() == 1 => {
+                            let ver = roster.ver.clone();
+                            self.remember_roster(ver, None, Some(&roster.items[0]));
                             self.apply_roster_push(roster.items);
                             self.send(Iq::Result {
                                 from: None,
@@ -903,6 +952,49 @@ impl Session {
                 }
             }
         }
+    }
+
+    /// Nowa wersja listy (XEP-0237): cała lista (`full`) albo zmiana jednego wpisu (`push`) do
+    /// zapamiętanej. Bez wersji od serwera – zapamiętana lista przestaje obowiązywać.
+    fn remember_roster(
+        &mut self,
+        ver: Option<String>,
+        full: Option<Vec<Contact>>,
+        push: Option<&Item>,
+    ) {
+        if !self.roster_ver {
+            return;
+        }
+        let Some(ver) = ver.filter(|v| hejka_core::roster_cache::valid_ver(v)) else {
+            if full.is_some() {
+                self.roster_cache = None;
+            }
+            return;
+        };
+        let cache = match (full, push) {
+            (Some(contacts), _) => crate::RosterCache {
+                account: self.me.to_string(),
+                ver,
+                contacts,
+            },
+            (None, Some(item)) => {
+                let Some(mut c) = self.roster_cache.take() else {
+                    return;
+                };
+                let jid = item.jid.to_string();
+                c.contacts.retain(|x| x.jid != jid);
+                if let Some(contact) = contact_of(item.clone())
+                    && c.contacts.len() < contact::MAX_CONTACTS
+                {
+                    c.contacts.push(contact);
+                }
+                c.ver = ver;
+                c
+            }
+            (None, None) => return,
+        };
+        self.roster_cache = Some(cache.clone());
+        self.emit(Event::RosterCache(cache));
     }
 
     fn apply_roster_push(&mut self, items: Vec<Item>) {
