@@ -1,0 +1,762 @@
+<!doctype html>
+<!-- Hejka IM (GPL-3.0): projekt interfejsu na telefon – etap 13 docs/PLAN.md. Makieta statyczna (bez skryptów
+     programu), ikony z app/ui/icons. Podgląd: otworzyć w przeglądarce; ciemny wygląd – adres z #ciemny.
+     Zrzuty PNG: polecenie w docs/PLAN.md, etap 13 F. -->
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Hejka IM – projekt interfejsu na telefon (etap 13)</title>
+<style>
+:root {
+  --bg: #f3f4f7; --page: #fff; --text: #1b1c20; --muted: #6a6d76; --line: #e3e5ea; --accent: #2a64d6;
+  --accent-soft: #e4ecfc; --sheet: #fff; --scrim: rgba(10, 12, 18, 0.42); --hover: #eef0f4; --badge: #d93838;
+  --swipe-ok: #2e9d58; --swipe-info: #2a64d6; --swipe-warn: #c27a00; --note: #fff6d6; --note-line: #e7c95a;
+  --icon-filter: none;
+}
+html.dark {
+  --bg: #0f1013; --page: #1a1b20; --text: #eceef3; --muted: #9a9eaa; --line: #2c2e36; --accent: #7aa5ff;
+  --accent-soft: #23304d; --sheet: #22242b; --scrim: rgba(0, 0, 0, 0.6); --hover: #2a2c34; --badge: #ff5b5b;
+  --note: #33301f; --note-line: #7d6b2a; --icon-filter: invert(1);
+}
+html.dark .tag { background: #3d6fe0; }
+* { box-sizing: border-box; }
+body { margin: 0; padding: 28px 32px 40px; background: var(--bg); color: var(--text);
+  font: 14px/1.4 "Noto Sans", "Segoe UI", Roboto, sans-serif; }
+h1 { margin: 0 0 4px; font-size: 24px; }
+h2 { margin: 34px 0 6px; font-size: 19px; }
+.lead { margin: 0 0 6px; color: var(--muted); max-width: 1180px; }
+.row { display: flex; gap: 34px; flex-wrap: wrap; align-items: flex-start; margin-top: 14px; }
+figure { margin: 0; width: 360px; }
+figcaption { margin-top: 10px; font-size: 13px; color: var(--muted); }
+figcaption b { color: var(--text); }
+.decision { display: inline-block; margin-left: 8px; padding: 2px 9px; border-radius: 999px; font-size: 12px;
+  font-weight: 700; background: var(--accent); color: #fff; vertical-align: 2px; }
+.note { max-width: 1180px; margin-top: 10px; padding: 10px 14px; border: 1px solid var(--note-line);
+  border-radius: 10px; background: var(--note); font-size: 13px; }
+.note ul { margin: 4px 0 0; padding-left: 18px; }
+
+/* ---------- telefon */
+.phone { position: relative; width: 360px; height: 760px; overflow: hidden; border-radius: 34px;
+  border: 9px solid #15161a; background: var(--page); box-shadow: 0 10px 30px rgba(0,0,0,0.18);
+  display: flex; flex-direction: column; }
+.sys { height: 26px; flex: none; display: flex; align-items: center; justify-content: space-between;
+  padding: 0 18px; font-size: 12px; font-weight: 600; }
+.sys-nav { height: 20px; flex: none; display: flex; align-items: center; justify-content: center; }
+.sys-nav::after { content: ""; width: 108px; height: 4px; border-radius: 2px; background: var(--text); opacity: .55; }
+.ic { width: 22px; height: 22px; filter: var(--icon-filter); flex: none; }
+.ic.color { filter: none; }
+.st { width: 18px; height: 18px; flex: none; }
+
+/* pasek górny – wariant A (wzór AQQ-RS: menu z ikoną stanu po lewej, widoki po prawej) */
+.topbar { flex: none; display: flex; align-items: center; gap: 2px; height: 56px; padding: 0 6px;
+  border-bottom: 1px solid var(--line); }
+.menu-btn { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; height: 48px; padding: 0 10px;
+  border-radius: 12px; font-weight: 700; font-size: 15px; }
+.menu-btn.open { background: var(--accent-soft); }
+.menu-btn .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu-btn small { display: block; font-weight: 400; font-size: 12px; color: var(--muted); }
+.menu-btn .arrow { font-size: 11px; color: var(--muted); }
+.tbtn { position: relative; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 12px; }
+.tbtn.active { background: var(--accent-soft); }
+.tbtn .ic.color { width: 26px; height: 26px; }
+.badge { position: absolute; top: 5px; right: 4px; min-width: 18px; height: 18px; padding: 0 5px;
+  border-radius: 9px; background: var(--badge); color: #fff; font-size: 11px; font-weight: 700;
+  display: grid; place-items: center; border: 2px solid var(--page); }
+
+/* pasek „Ja” – wariant B */
+.mebar { flex: none; display: flex; align-items: center; gap: 10px; height: 64px; padding: 0 8px 0 14px;
+  border-bottom: 1px solid var(--line); }
+.avatar { width: 40px; height: 40px; border-radius: 50%; flex: none; display: grid; place-items: center;
+  color: #fff; font-weight: 700; font-size: 16px; position: relative; }
+.avatar .st { position: absolute; right: -3px; bottom: -3px; width: 17px; height: 17px;
+  border-radius: 50%; background: var(--page); padding: 1px; }
+.mebar .txt { flex: 1; min-width: 0; }
+.mebar .name { font-weight: 700; font-size: 16px; }
+.mebar .desc, .c .desc { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* dolna nawigacja – wariant B */
+.bottomnav { flex: none; display: flex; height: 64px; border-top: 1px solid var(--line); background: var(--page); }
+.bottomnav .nb { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 2px; font-size: 11.5px; color: var(--muted); position: relative; }
+.bottomnav .nb .pill { width: 56px; height: 30px; border-radius: 15px; display: grid; place-items: center; position: relative; }
+.bottomnav .nb.active { color: var(--text); font-weight: 700; }
+.bottomnav .nb.active .pill { background: var(--accent-soft); }
+.bottomnav .badge { top: -3px; right: 6px; }
+
+/* lista */
+.list { flex: 1; overflow: hidden; position: relative; }
+.search { margin: 8px 10px 4px; height: 40px; border-radius: 20px; background: var(--hover); display: flex;
+  align-items: center; gap: 8px; padding: 0 14px; color: var(--muted); }
+.search .ic { width: 18px; height: 18px; opacity: .7; }
+.g { display: flex; align-items: center; gap: 6px; padding: 10px 14px 4px; font-size: 12px; font-weight: 700;
+  color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.g span { font-weight: 400; }
+.c { position: relative; display: flex; align-items: center; gap: 12px; height: 60px; padding: 0 14px;
+  background: var(--page); }
+.c .txt { flex: 1; min-width: 0; }
+.c .name { font-weight: 600; font-size: 15px; }
+.c.off .name, .c.off .desc { opacity: .55; }
+.c .count { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--accent);
+  color: #fff; font-size: 12px; font-weight: 700; display: grid; place-items: center; }
+.c.pressed { background: var(--hover); }
+
+/* arkusz od dołu */
+.scrim { position: absolute; inset: 0; background: var(--scrim); }
+.sheet { position: absolute; left: 0; right: 0; bottom: 0; background: var(--sheet); border-radius: 22px 22px 0 0;
+  box-shadow: 0 -6px 24px rgba(0,0,0,.18); display: flex; flex-direction: column; }
+.handle { width: 40px; height: 5px; border-radius: 3px; background: var(--muted); opacity: .45; margin: 9px auto 4px; }
+.sh-me { display: flex; align-items: center; gap: 12px; padding: 6px 18px 10px; }
+.sh-me .name { font-weight: 700; font-size: 16px; }
+.sh-me .desc { color: var(--muted); font-size: 12.5px; }
+.sh-me .edit { margin-left: auto; width: 40px; height: 40px; border-radius: 20px; display: grid; place-items: center; background: var(--hover); }
+.sh-me .edit .ic { width: 18px; height: 18px; }
+.states { display: flex; gap: 6px; padding: 0 14px 10px; }
+.states div { flex: 1; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--hover); }
+.states div.on { background: var(--accent-soft); outline: 2px solid var(--accent); outline-offset: -2px; }
+.states .st { width: 20px; height: 20px; }
+.quick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 4px 10px 10px;
+  border-bottom: 1px solid var(--line); }
+.quick div { display: flex; flex-direction: column; align-items: center; gap: 5px; font-size: 11.5px; text-align: center; }
+.quick .q { width: 52px; height: 52px; border-radius: 16px; background: var(--accent-soft); display: grid; place-items: center; }
+.seg { display: flex; margin: 10px 14px 4px; padding: 3px; border-radius: 12px; background: var(--hover); }
+.seg div { flex: 1; height: 36px; border-radius: 9px; display: grid; place-items: center; font-weight: 600; font-size: 13.5px; color: var(--muted); }
+.seg div.on { background: var(--sheet); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+.mi { display: flex; align-items: center; gap: 14px; height: 48px; padding: 0 18px; font-size: 15px; }
+.mi .ic { width: 20px; height: 20px; opacity: .85; }
+.mi .end { margin-left: auto; color: var(--muted); font-size: 13px; }
+.mi.dis { opacity: .4; }
+.mi.danger { color: var(--badge); }
+.sep { height: 1px; background: var(--line); margin: 4px 18px; }
+.sec { display: flex; align-items: center; gap: 14px; height: 50px; padding: 0 18px; font-weight: 700; font-size: 15px; }
+.sec .chev { margin-left: auto; color: var(--muted); }
+.sec.open { background: var(--hover); }
+.sub { background: var(--hover); padding-left: 16px; }
+.sub .mi { height: 44px; font-size: 14.5px; }
+.toggle { margin-left: auto; width: 38px; height: 22px; border-radius: 11px; background: var(--accent); position: relative; }
+.toggle::after { content: ""; position: absolute; right: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; }
+.reactions { display: flex; justify-content: space-between; padding: 6px 16px 10px; font-size: 26px; border-bottom: 1px solid var(--line); }
+.reactions span { width: 46px; height: 46px; border-radius: 23px; background: var(--hover); display: grid; place-items: center; }
+
+/* gesty */
+.under { position: absolute; inset: 0; display: flex; align-items: center; padding: 0 20px; color: #fff; font-weight: 700; gap: 8px; }
+.under .ic { filter: invert(1); }
+.under.right { justify-content: flex-start; background: var(--swipe-ok); }
+.under.left { justify-content: flex-end; background: var(--swipe-info); }
+.under.read { justify-content: flex-start; background: var(--swipe-info); }
+.under.del { justify-content: flex-end; background: var(--badge); }
+.shift-r { transform: translateX(104px); box-shadow: -6px 0 12px rgba(0,0,0,.12); }
+.shift-l { transform: translateX(-96px); box-shadow: 6px 0 12px rgba(0,0,0,.12); }
+.finger { position: absolute; width: 42px; height: 42px; border-radius: 50%; background: rgba(42,100,214,.28);
+  border: 2px solid rgba(42,100,214,.75); z-index: 5; }
+.trail { position: absolute; height: 0; border-top: 3px dashed rgba(42,100,214,.75); z-index: 5; }
+.trail.v { width: 0; height: auto; border-top: 0; border-left: 3px dashed rgba(42,100,214,.75); }
+.tag { position: absolute; z-index: 6; padding: 3px 8px; border-radius: 6px; background: #15161a; color: #fff;
+  font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.pull { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 0 6px; color: var(--muted); font-size: 12px; }
+.spin { width: 30px; height: 30px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--accent); }
+.dots { display: flex; justify-content: center; gap: 6px; padding: 6px 0; }
+.dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
+.dots i.on { background: var(--accent); width: 18px; border-radius: 4px; }
+.peek { position: absolute; top: 0; bottom: 0; right: -270px; width: 300px; background: var(--page);
+  border-left: 1px solid var(--line); box-shadow: -8px 0 18px rgba(0,0,0,.12); }
+
+/* rozmowa */
+.chatbar { flex: none; display: flex; align-items: center; gap: 10px; height: 58px; padding: 0 8px; border-bottom: 1px solid var(--line); }
+.chatbar .back { width: 40px; height: 40px; display: grid; place-items: center; font-size: 26px; }
+.msgs { flex: 1; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; overflow: hidden; position: relative; }
+.m { max-width: 78%; padding: 8px 12px; border-radius: 16px; font-size: 14.5px; position: relative; }
+.m.in { align-self: flex-start; background: var(--hover); border-bottom-left-radius: 5px; }
+.m.out { align-self: flex-end; background: var(--accent); color: #fff; border-bottom-right-radius: 5px; }
+.m time { display: block; font-size: 11px; opacity: .65; text-align: right; margin-top: 2px; }
+.m.swiped { transform: translateX(70px); }
+.replyicon { position: absolute; left: 14px; width: 34px; height: 34px; border-radius: 50%; background: var(--accent-soft);
+  display: grid; place-items: center; color: var(--accent); font-size: 18px; font-weight: 700; }
+.compose { flex: none; border-top: 1px solid var(--line); padding: 6px 8px 8px; }
+.quote { margin: 0 4px 6px; padding: 6px 10px; border-left: 3px solid var(--accent); background: var(--hover);
+  border-radius: 6px; font-size: 12.5px; display: flex; gap: 8px; }
+.quote b { color: var(--accent); }
+.quote .x { margin-left: auto; color: var(--muted); }
+.inrow { display: flex; align-items: center; gap: 6px; }
+.inrow .field { flex: 1; height: 44px; border-radius: 22px; background: var(--hover); display: flex; align-items: center;
+  padding: 0 14px; color: var(--muted); }
+.inrow .rb { width: 44px; height: 44px; display: grid; place-items: center; }
+.inrow .send { width: 48px; height: 48px; border-radius: 24px; background: var(--accent); display: grid; place-items: center; color: #fff; font-size: 20px; }
+.zoom { position: absolute; top: 72%; left: 50%; transform: translate(-50%, -50%); padding: 8px 14px; border-radius: 18px;
+  background: #15161a; color: #fff; font-weight: 700; z-index: 6; }
+
+/* ---------- skórka domyślna „Standardowy” (Standard 2.6-modern, docs/przyklady/standard-2-6-modern) –
+   kolory i kształty z jej skin.css, wariant dotykowy (@media pointer: coarse); nowe części arkuszy
+   i gestów dorysowane w tym stylu. Skórka jest zawsze ciemna – nie zależy od #ciemny. */
+.std { --page: #1c2135; --text: #ffffff; --muted: #8e929f; --line: rgba(255,255,255,.06); --accent: #ffd600;
+  --accent-soft: #0a0c13; --sheet: rgba(16,19,29,.97); --scrim: rgba(0,0,0,.55); --hover: rgba(255,255,255,.06);
+  --badge: #e0675c; --icon-filter: invert(.86);
+  font-family: "Segoe UI", Tahoma, "DejaVu Sans", sans-serif; }
+.std.phone { background:
+    radial-gradient(ellipse 70% 55% at 50% 52%, #2c3352 0%, rgba(44,51,82,0) 100%),
+    linear-gradient(180deg, #1c2135 0%, #151929 100%); color: #fff; border-color: #07080c; }
+.std .sys { background: #11141e; color: #c9cdd8; }
+.std .sys-nav { background: #0e1018; }
+.std .sys-nav::after { background: #8e929f; }
+.std .gold { filter: invert(72%) sepia(84%) saturate(820%) hue-rotate(3deg) brightness(101%); }
+/* pasek górny: #tabs i #compact-btn skórki */
+.std .topbar { background: #11141e; border-bottom: 1px solid #2a2f42; gap: 5px; }
+.std .menu-btn { border: 1px solid #4a5270; border-radius: 8px; color: #c9cdd8; height: 46px;
+  background: linear-gradient(180deg, #2c3247 0%, #141826 100%); box-shadow: inset 0 1px 0 rgba(255,255,255,.06); }
+.std .menu-btn .who { color: #fff; }
+.std .menu-btn.open { border-color: #7a829c; }
+.std .tbtn { border: 1px solid transparent; border-radius: 8px; height: 46px; width: 46px; }
+.std .tbtn.active { background: #0a0c13; border-color: #7a829c; box-shadow: inset 0 1px 4px rgba(0,0,0,.85); }
+.std .tbtn .ic.color { width: 30px; height: 30px; }
+.std .badge { border-color: #11141e; }
+/* karta „Ja” */
+.std .mecard { flex: none; display: flex; align-items: center; gap: 10px; margin: 8px 10px 8px; padding: 10px 12px;
+  border-radius: 10px; border: 1px solid #2c3247; background: linear-gradient(180deg, #181c2b 0%, #0d1018 100%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.05); }
+.std .sqav { width: 46px; height: 46px; border-radius: 8px; border: 1px solid #444f75; flex: none; position: relative;
+  background: radial-gradient(circle at 50% 36%, #8e929f 0 22%, transparent 23%),
+    radial-gradient(ellipse at 50% 100%, #8e929f 0 44%, transparent 45%), #141826; }
+.std .sqav .st { position: absolute; right: -4px; bottom: -4px; width: 18px; height: 18px; }
+.std .sqav.sm { width: 38px; height: 38px; }
+.std .mecard .name { font-weight: 700; font-size: 15.5px; }
+.std .mecard .state { font-size: 12.5px; color: #8e929f; font-weight: 400; margin-left: 6px; }
+.std .mecard .desc { font-size: 13px; color: #b8becf; margin-top: 4px; padding-top: 4px; border-top: 1px solid rgba(255,255,255,.06); }
+/* lista: grupy-pigułki i kontakty z ikoną stanu */
+.std .list { padding: 0 10px; }
+.std .gp { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; margin: 6px 0 2px;
+  border-radius: 8px; border: 1px solid #454d6a; background: linear-gradient(180deg, #353c56 0%, #1a1e2d 100%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.07); font-size: 14px; }
+.std .gp .tg { width: 15px; height: 15px; border: 1px solid #6a7290; border-radius: 3px; background: #11141e;
+  font-size: 12px; line-height: 12px; text-align: center; }
+.std .gp .cnt { margin-left: auto; font-size: 12px; color: #8e929f; }
+.std .gp .vis { width: 16px; height: 16px; border-radius: 50%; border: 1px solid #3f8f3a;
+  background: radial-gradient(circle at 40% 35%, #b6f29a 0%, #3fae2f 55%, #1d6418 100%); }
+.std .ct { position: relative; display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 0 12px;
+  border-radius: 8px; background: transparent; }
+.std .ct .st { width: 16px; height: 16px; }
+.std .ct .name { font-weight: 700; font-size: 15.5px; }
+.std .ct .desc { font-size: 12.5px; color: #8e929f; }
+.std .ct.off .name { color: #8e929f; }
+.std .ct .count { margin-left: auto; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px;
+  background: #ffd600; color: #11141e; font-size: 12px; font-weight: 700; display: grid; place-items: center; }
+.std .ct.sel { background: linear-gradient(180deg, #2f5f96 0%, #1b3b66 100%); box-shadow: inset 0 0 0 1px #4677b3; }
+.std .ct.sel .desc { color: #d0dcf0; }
+.std .ct.slid { background: #1f2438; }
+/* dolny pasek: #statusbar skórki */
+.std .bottomnav { background: linear-gradient(180deg, #1a1e2c 0%, #0e1018 100%); border-top: 1px solid #2c3247; }
+.std .bottomnav .nb { color: #8e929f; }
+.std .bottomnav .nb.active { color: #fff; }
+.std .bottomnav .nb.active .pill { background: #0a0c13; box-shadow: inset 0 1px 4px rgba(0,0,0,.85), 0 0 0 1px #7a829c; }
+.std .bottomnav .badge { border-color: #141826; }
+/* arkusze: menu skórki (ciemne, jasna ramka) z zaokrągleniem dotykowym */
+.std .sheet { border: 1px solid #6a7290; border-bottom: 0; box-shadow: 0 -6px 24px rgba(0,0,0,.6); }
+.std .handle { background: #6a7290; opacity: 1; }
+.std .states div { border: 1px solid #454d6a; background: linear-gradient(180deg, #353c56 0%, #1a1e2d 100%); border-radius: 8px; }
+.std .states div.on { outline: 0; border-color: #4677b3; background: linear-gradient(180deg, #2f5f96 0%, #1b3b66 100%); }
+.std .quick { border-bottom-color: rgba(255,255,255,.1); }
+.std .quick div { color: #c9cdd8; }
+.std .quick .q { border-radius: 10px; border: 1px solid #5a6178; background: linear-gradient(180deg, #3b4259 0%, #222738 100%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.07); }
+.std .seg { background: #11141e; border-radius: 8px; border: 1px solid #3e455d; }
+.std .seg div { color: #c9cdd8; border-radius: 6px; }
+.std .seg div.on { color: #fff; background: linear-gradient(180deg, #353c56 0%, #1a1e2d 100%); box-shadow: inset 0 1px 0 rgba(255,255,255,.08); }
+.std .mi { color: #e8eaf0; }
+.std .mi.danger { color: #f08a80; }
+.std .mi.hl { margin: 0 8px; padding: 0 10px; border-radius: 6px; background: linear-gradient(180deg, #2f5f96 0%, #1b3b66 100%); }
+.std .sep { background: rgba(255,255,255,.1); }
+.std .sh-me .edit { background: linear-gradient(180deg, #3b4259 0%, #222738 100%); border: 1px solid #5a6178; }
+.std .toggle { background: #3fae2f; }
+/* gesty */
+.std .under.right { background: linear-gradient(180deg, #3fae2f 0%, #1d6418 100%); border-radius: 8px; }
+.std .under.left { background: linear-gradient(180deg, #2f5f96 0%, #1b3b66 100%); border-radius: 8px; }
+.std .spin { border-color: #3e455d; border-top-color: #ffd600; }
+.std .dots i { background: #3e455d; } .std .dots i.on { background: #ffd600; }
+.std .peek { background: #1c2135; border-left-color: #6a7290; }
+/* rozmowa: belka, dymki dotykowe skórki, pasek narzędzi, pole pisania */
+.std .chatbar { background: linear-gradient(180deg, #23283a 0%, #11141e 100%); border-bottom-color: #2a2f42; }
+.std .chatbar .back { color: #c9cdd8; }
+.std .msgs { gap: 8px; }
+.std .m { border-radius: 16px 16px 16px 4px; border: 1px solid rgba(255,255,255,.06); background: transparent; padding: 9px 13px; }
+.std .m .who { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; font-weight: 700; margin-bottom: 3px; }
+.std .m .who span { font-weight: 400; font-size: 11.5px; color: #5aa9ff; }
+.std .m .body { padding: 4px 6px; border-radius: 2px; background: rgba(255,255,255,.045); font-size: 15px; }
+.std .m.in { background: transparent; }
+.std .m.out { background: #2e3652; color: #fff; border-color: rgba(212,160,23,.45); border-radius: 16px 16px 4px 16px; }
+.std .replyicon { background: #0a0c13; color: #ffd600; border: 1px solid #7a829c; }
+.std .tools { flex: none; display: flex; height: 44px; align-items: center; gap: 2px; padding: 0 6px;
+  background: linear-gradient(180deg, #2a3044 0%, #161a27 100%); border-top: 1px solid #51576b; border-bottom: 1px solid #323643; }
+.std .tools span { width: 44px; height: 36px; display: grid; place-items: center; border-radius: 10px; }
+.std .tools span + span { border-left: 1px solid rgba(255,255,255,.08); border-radius: 0; }
+.std .tools .ic { width: 20px; height: 20px; }
+.std .compose { border-top: 0; background: #11131d; }
+.std .quote { background: rgba(255,255,255,.05); border-left-color: #ffd600; }
+.std .quote b { color: #ffd600; }
+.std .inrow .field { background: #0a0c13; border: 1px solid #3e455d; border-radius: 10px; color: #8e929f; }
+.std .inrow .send { background: linear-gradient(180deg, #ffe14d 0%, #d4a017 100%); color: #11141e; border-radius: 10px; }
+.std .zoom { background: rgba(16,19,29,.96); border: 1px solid #6a7290; }
+</style>
+</head>
+<body>
+<script>
+// Adres z #ciemny – ciemny wygląd systemowy; #A1, #S2-ciemny itd. – tylko jeden ekran (wzory w docs/projekt/wzory/).
+const hash = location.hash.slice(1).split("-");
+if (hash.includes("ciemny")) document.documentElement.classList.add("dark");
+const solo = /^[A-DS]\d$/.test(hash[0]) ? hash[0] : null;
+if (solo) addEventListener("DOMContentLoaded", () => {
+  const fig = [...document.querySelectorAll("figure")]
+    .find((f) => f.querySelector("figcaption b")?.textContent.startsWith(solo + "."));
+  if (fig) { document.body.replaceChildren(fig); document.body.style.padding = "12px"; }
+});
+</script>
+
+<h1>Hejka IM – projekt interfejsu na telefon</h1>
+<p class="lead">Etap 13 w <code>docs/PLAN.md</code>. Makieta, nie zrzut programu: kolory wyglądu systemowego (jasny i ciemny),
+ikony z <code>app/ui/icons</code>, kontakty zmyślone. Skórki dostaną te same części (klasy w kontrakcie).
+Każdy gest ma też pozycję w menu albo przycisk.</p>
+<div class="note"><b>Do decyzji:</b>
+<ul>
+  <li><b>1. Gdzie pasek widoków</b> – wariant A (u góry, jak AQQ-RS) albo B (na dole, pod kciukiem, „Ja” u góry).
+    Drugi wariant może zostać opcją w Ustawieniach → Ogólne.</li>
+  <li><b>2. Menu kompaktowe</b> – zakładki (A2) i sekcje rozwijane (B2) to dwa warianty wybierane przez skórkę
+    (<code>skin.compact_menu</code>); do decyzji, który jest domyślny w wyglądzie systemowym.</li>
+  <li><b>3. Przeciągnięcie listy w dół</b> (D1) – włączyć, czy pominąć.</li>
+  <li><b>4. Kierunki przesunięć wiersza kontaktu</b> (D1) – w prawo „Napisz”, w lewo „Wizytówka”; można zamienić
+    albo dać inną akcję (np. „Archiwum”).</li>
+</ul></div>
+
+<!-- ======================================================================= Wariant A -->
+<h2>Wariant A – pasek u góry (wzór AQQ-RS) <span class="decision">decyzja 1</span></h2>
+<p class="lead">Przycisk menu z ikoną stanu, nazwą konta i <code>▾</code> po lewej; przyciski widoków i lupa po prawej.
+Najbliżej obecnej Hejki i AQQ-RS – zmiana to głównie arkusz menu i większe pola.</p>
+<div class="row">
+  <figure>
+    <div class="phone">
+      <div class="sys"><span>12:41</span><span>▴ ◉ 86%</span></div>
+      <div class="topbar">
+        <div class="menu-btn"><img class="st" src="../../app/ui/icons/state-available.svg" alt="">
+          <div class="who">Jan<small>Dostępny</small></div><span class="arrow">▾</span></div>
+        <div class="tbtn active"><img class="ic color" src="../../app/ui/icons/view-contacts.svg" alt=""></div>
+        <div class="tbtn"><img class="ic color" src="../../app/ui/icons/view-rooms.svg" alt=""></div>
+        <div class="tbtn"><img class="ic color" src="../../app/ui/icons/view-notifications.svg" alt=""><span class="badge">3</span></div>
+        <div class="tbtn"><img class="ic" src="../../app/ui/icons/search.svg" alt=""></div>
+      </div>
+      <div class="list">
+        <div class="g">▾ Rodzina <span>2/3</span></div>
+        <div class="c"><div class="avatar" style="background:#d9608a">A<img class="st" src="../../app/ui/icons/state-unread.svg" alt=""></div>
+          <div class="txt"><div class="name">Ania</div><div class="desc">w pracy do 17</div></div><span class="count">2</span></div>
+        <div class="c"><div class="avatar" style="background:#4f8a5b">T<img class="st" src="../../app/ui/icons/state-chatty.svg" alt=""></div>
+          <div class="txt"><div class="name">Tata</div><div class="desc">Pogadam chętnie</div></div></div>
+        <div class="c off"><div class="avatar" style="background:#8a8f99">B<img class="st" src="../../app/ui/icons/state-unavailable.svg" alt=""></div>
+          <div class="txt"><div class="name">Babcia</div><div class="desc">Rozłączona</div></div></div>
+        <div class="g">▾ Praca <span>3/4</span></div>
+        <div class="c"><div class="avatar" style="background:#3f72c9">K<img class="st" src="../../app/ui/icons/state-busy.svg" alt=""></div>
+          <div class="txt"><div class="name">Kasia Nowak</div><div class="desc">spotkanie</div></div></div>
+        <div class="c"><div class="avatar" style="background:#c98a2a">B<img class="st" src="../../app/ui/icons/state-away.svg" alt=""></div>
+          <div class="txt"><div class="name">Bartek</div><div class="desc">zaraz wracam</div></div></div>
+        <div class="c"><div class="avatar" style="background:#7a55c4">M<img class="st" src="../../app/ui/icons/state-extended-away.svg" alt=""></div>
+          <div class="txt"><div class="name">Marek (GG)</div><div class="desc">Nieobecny</div></div></div>
+        <div class="c off"><div class="avatar" style="background:#8a8f99">P<img class="st" src="../../app/ui/icons/state-unavailable.svg" alt=""></div>
+          <div class="txt"><div class="name">Piotr</div><div class="desc"></div></div></div>
+        <div class="g">▸ Znajomi <span>4/11</span></div>
+      </div>
+      <div class="sys-nav"></div>
+    </div>
+    <figcaption><b>A1. Lista kontaktów.</b> Pasek jak AQQ-RS: menu ze stanem konta (w wielu kontach – stan zbiorczy),
+      widoki z plakietką nieprzeczytanych, lupa (etap 12). Wiersze 60 px, awatar ze stanem w rogu.</figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone">
+      <div class="sys"><span>12:41</span><span>▴ ◉ 86%</span></div>
+      <div class="topbar">
+        <div class="menu-btn open"><img class="st" src="../../app/ui/icons/state-available.svg" alt="">
+          <div class="who">Jan<small>Dostępny</small></div><span class="arrow">▴</span></div>
+        <div class="tbtn active"><img class="ic color" src="../../app/ui/icons/view-contacts.svg" alt=""></div>
+        <div class="tbtn"><img class="ic color" src="../../app/ui/icons/view-rooms.svg" alt=""></div>
+        <div class="tbtn"><img class="ic color" src="../../app/ui/icons/view-notifications.svg" alt=""><span class="badge">3</span></div>
+        <div class="tbtn"><img class="ic" src="../../app/ui/icons/search.svg" alt=""></div>
+      </div>
+      <div class="list"></div>
+      <div class="scrim"></div>
+      <div class="sheet" style="height:610px">
+        <div class="handle"></div>
+        <div class="sh-me"><div class="avatar" style="background:#2a64d6">J</div>
+          <div><div class="name">Jan</div><div class="desc">Dostępny · jan@example.org</div></div>
+          <div class="edit"><img class="ic" src="../../app/ui/icons/edit.svg" alt=""></div></div>
+        <div class="states">
+          <div class="on"><img class="st" src="../../app/ui/icons/state-available.svg" alt=""></div>
+          <div><img class="st" src="../../app/ui/icons/state-chatty.svg" alt=""></div>
+          <div><img class="st" src="../../app/ui/icons/state-away.svg" alt=""></div>
+          <div><img class="st" src="../../app/ui/icons/state-extended-away.svg" alt=""></div>
+          <div><img class="st" src="../../app/ui/icons/state-busy.svg" alt=""></div>
+          <div><img class="st" src="../../app/ui/icons/state-unknown.svg" alt=""></div>
+          <div><img class="st" src="../../app/ui/icons/state-unavailable.svg" alt=""></div>
+        </div>
+        <div class="quick">
+          <div><span class="q"><img class="ic" src="../../app/ui/icons/message.svg" alt=""></span>Nowa rozmowa</div>
+          <div><span class="q"><img class="ic" src="../../app/ui/icons/contact-add.svg" alt=""></span>Dodaj kontakt</div>
+          <div><span class="q"><img class="ic" src="../../app/ui/icons/search.svg" alt=""></span>Szukaj</div>
+          <div><span class="q"><img class="ic" src="../../app/ui/icons/rooms.svg" alt=""></span>Dołącz do pokoju</div>
+        </div>
+        <div class="seg"><div class="on">Program</div><div>Kontakty</div><div>Pomoc</div></div>
+        <div class="mi"><img class="ic" src="../../app/ui/icons/vcard.svg" alt="">Moja wizytówka</div>
+        <div class="mi"><img class="ic" src="../../app/ui/icons/settings.svg" alt="">Ustawienia</div>
+        <div class="mi"><img class="ic" src="../../app/ui/icons/settings-accounts.svg" alt="">Dodaj konto…</div>
+        <div class="mi"><img class="ic" src="../../app/ui/icons/services.svg" alt="">Przeglądarka usług</div>
+        <div class="mi"><img class="ic" src="../../app/ui/icons/addons.svg" alt="">Dodatki…</div>
+        <div class="mi"><img class="ic" src="../../app/ui/icons/history.svg" alt="">Transfery plików</div>
+      </div>
+      <div class="tag" style="left:150px;top:104px">przeciągnij w dół = zamknij</div>
+      <div class="sys-nav" style="position:absolute;bottom:0;left:0;right:0"></div>
+    </div>
+    <figcaption><b>A2. Menu kompaktowe – arkusz z zakładkami.</b> Na górze „Ja”: stan jednym dotknięciem (7 stanów),
+      ołówek – opis. Szybkie polecenia. Niżej zakładki Program / Kontakty / Pomoc z listy paska menu
+      (jedno źródło), przewijane. Zamyka: tło, przeciągnięcie w dół, Wstecz.</figcaption>
+  </figure>
+</div>
+
+<!-- ======================================================================= Wariant B -->
+<h2>Wariant B – pasek na dole, pod kciukiem <span class="decision">decyzja 1</span></h2>
+<p class="lead">„Ja” u góry (awatar, stan, opis – dotknięcie zmienia stan), widoki i menu w dolnym pasku nawigacji,
+jak we współczesnych komunikatorach. Odstępstwo od AQQ-RS – wygodniejsze jedną ręką na dużym ekranie.</p>
+<div class="row">
+  <figure>
+    <div class="phone">
+      <div class="sys"><span>12:41</span><span>▴ ◉ 86%</span></div>
+      <div class="mebar"><div class="avatar" style="background:#2a64d6">J<img class="st" src="../../app/ui/icons/state-available.svg" alt=""></div>
+        <div class="txt"><div class="name">Jan</div><div class="desc">Dostępny · w podróży</div></div>
+        <div class="tbtn"><img class="ic" src="../../app/ui/icons/search.svg" alt=""></div></div>
+      <div class="list">
+        <div class="g">▾ Rodzina <span>2/3</span></div>
+        <div class="c"><div class="avatar" style="background:#d9608a">A<img class="st" src="../../app/ui/icons/state-unread.svg" alt=""></div>
+          <div class="txt"><div class="name">Ania</div><div class="desc">w pracy do 17</div></div><span class="count">2</span></div>
+        <div class="c"><div class="avatar" style="background:#4f8a5b">T<img class="st" src="../../app/ui/icons/state-chatty.svg" alt=""></div>
+          <div class="txt"><div class="name">Tata</div><div class="desc">Pogadam chętnie</div></div></div>
+        <div class="c off"><div class="avatar" style="background:#8a8f99">B<img class="st" src="../../app/ui/icons/state-unavailable.svg" alt=""></div>
+          <div class="txt"><div class="name">Babcia</div><div class="desc">Rozłączona</div></div></div>
+        <div class="g">▾ Praca <span>3/4</span></div>
+        <div class="c"><div class="avatar" style="background:#3f72c9">K<img class="st" src="../../app/ui/icons/state-busy.svg" alt=""></div>
+          <div class="txt"><div class="name">Kasia Nowak</div><div class="desc">spotkanie</div></div></div>
+        <div class="c"><div class="avatar" style="background:#c98a2a">B<img class="st" src="../../app/ui/icons/state-away.svg" alt=""></div>
+          <div class="txt"><div class="name">Bartek</div><div class="desc">zaraz wracam</div></div></div>
+        <div class="c"><div class="avatar" style="background:#7a55c4">M<img class="st" src="../../app/ui/icons/state-extended-away.svg" alt=""></div>
+          <div class="txt"><div class="name">Marek (GG)</div><div class="desc">Nieobecny</div></div></div>
+        <div class="c off"><div class="avatar" style="background:#8a8f99">P<img class="st" src="../../app/ui/icons/state-unavailable.svg" alt=""></div>
+          <div class="txt"><div class="name">Piotr</div><div class="desc"></div></div></div>
+      </div>
+      <div class="bottomnav">
+        <div class="nb"><span class="pill"><img class="st" src="../../app/ui/icons/state-available.svg" alt=""></span>Menu</div>
+        <div class="nb active"><span class="pill"><img class="ic color" src="../../app/ui/icons/view-contacts.svg" alt=""></span>Kontakty</div>
+        <div class="nb"><span class="pill"><img class="ic color" src="../../app/ui/icons/view-rooms.svg" alt=""></span>Czaty</div>
+        <div class="nb"><span class="pill"><img class="ic color" src="../../app/ui/icons/view-notifications.svg" alt=""><span class="badge">3</span></span>Powiadomienia</div>
+      </div>
+      <div class="sys-nav"></div>
+    </div>
+    <figcaption><b>B1. Lista kontaktów.</b> Dolny pasek: Menu (ikona stanu), Kontakty, Czaty, Powiadomienia
+      z plakietką – wszystko w zasięgu kciuka. Górny pasek „Ja” zastępuje kartę „Ja” spod menu.</figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone">
+      <div class="sys"><span>12:41</span><span>▴ ◉ 86%</span></div>
+      <div class="mebar"><div class="avatar" style="background:#2a64d6">J<img class="st" src="../../app/ui/icons/state-available.svg" alt=""></div>
+        <div class="txt"><div class="name">Jan</div><div class="desc">Dostępny · w podróży</div></div>
+        <div class="tbtn"><img class="ic" src="../../app/ui/icons/search.svg" alt=""></div></div>
+      <div class="list"></div>
+      <div class="scrim"></div>
+      <div class="sheet" style="height:560px;bottom:84px;border-radius:22px;left:8px;right:8px">
+        <div class="handle"></div>
+        <div class="quick" style="padding-top:8px">
+          <div><span class="q"><img class="ic" src="../../app/ui/icons/message.svg" alt=""></span>Nowa rozmowa</div>
+          <div><span class="q"><img class="ic" src="../../app/ui/icons/contact-add.svg" alt=""></span>Dodaj kontakt</div>
+          <div><span class="q"><img class="ic" src="../../app/ui/icons/search.svg" alt=""></span>Szukaj</div>
+          <div><span class="q"><img class="ic" src="../../app/ui/icons/rooms.svg" alt=""></span>Dołącz do pokoju</div>
+        </div>
+        <div class="mi"><img class="ic" src="../../app/ui/icons/vcard.svg" alt="">Moja wizytówka</div>
+        <div class="mi"><img class="ic" src="../../app/ui/icons/settings.svg" alt="">Ustawienia</div>
+        <div class="mi"><img class="ic" src="../../app/ui/icons/settings-accounts.svg" alt="">Dodaj konto…</div>
+        <div class="mi"><img class="ic" src="../../app/ui/icons/addons.svg" alt="">Dodatki…</div>
+        <div class="sep"></div>
+        <div class="sec open"><img class="ic" src="../../app/ui/icons/tab-list.svg" alt="">Kontakty<span class="chev">▴</span></div>
+        <div class="sub">
+          <div class="mi"><img class="ic" src="../../app/ui/icons/history.svg" alt="">Archiwum</div>
+          <div class="mi"><img class="ic" src="../../app/ui/icons/block.svg" alt="">Lista zablokowanych</div>
+          <div class="mi">Pokaż niedostępnych<span class="toggle"></span></div>
+          <div class="mi"><img class="ic" src="../../app/ui/icons/open.svg" alt="">Import i eksport…</div>
+        </div>
+        <div class="sec"><img class="ic" src="../../app/ui/icons/services.svg" alt="">Narzędzia<span class="chev">▾</span></div>
+        <div class="sec"><img class="ic" src="../../app/ui/icons/help.svg" alt="">Pomoc<span class="chev">▾</span></div>
+      </div>
+      <div class="bottomnav" style="position:absolute;left:0;right:0;bottom:20px">
+        <div class="nb active"><span class="pill"><img class="st" src="../../app/ui/icons/state-available.svg" alt=""></span>Menu</div>
+        <div class="nb"><span class="pill"><img class="ic color" src="../../app/ui/icons/view-contacts.svg" alt=""></span>Kontakty</div>
+        <div class="nb"><span class="pill"><img class="ic color" src="../../app/ui/icons/view-rooms.svg" alt=""></span>Czaty</div>
+        <div class="nb"><span class="pill"><img class="ic color" src="../../app/ui/icons/view-notifications.svg" alt=""><span class="badge">3</span></span>Powiadomienia</div>
+      </div>
+      <div class="sys-nav" style="position:absolute;bottom:0;left:0;right:0"></div>
+    </div>
+    <figcaption><b>B2. Menu kompaktowe – sekcje rozwijane w miejscu</b> (wariant <code>submenus</code>). Stan zmienia
+      się z paska „Ja” u góry, więc arkusz zaczyna od szybkich poleceń. Sekcja otwiera się w arkuszu,
+      Wstecz zwija ją, potem zamyka arkusz.</figcaption>
+  </figure>
+</div>
+
+<!-- ======================================================================= Wspólne -->
+<h2>Wspólne dla obu wariantów – arkusz akcji i gesty <span class="decision">decyzje 3, 4</span></h2>
+<p class="lead">Rysunki w wariancie A; w B wyglądają tak samo, tylko pasek widoków jest na dole.</p>
+<div class="row">
+  <figure>
+    <div class="phone">
+      <div class="sys"><span>12:41</span><span>▴ ◉ 86%</span></div>
+      <div class="topbar">
+        <div class="menu-btn"><img class="st" src="../../app/ui/icons/state-available.svg" alt="">
+          <div class="who">Jan<small>Dostępny</small></div><span class="arrow">▾</span></div>
+        <div class="tbtn active"><img class="ic color" src="../../app/ui/icons/view-contacts.svg" alt=""></div>
+        <div class="tbtn"><img class="ic color" src="../../app/ui/icons/view-rooms.svg" alt=""></div>
+        <div class="tbtn"><img class="ic color" src="../../app/ui/icons/view-notifications.svg" alt=""><span class="badge">3</span></div>
+        <div class="tbtn"><img class="ic" src="../../app/ui/icons/search.svg" alt=""></div>
+      </div>
+      <div class="list">
+        <div class="g">▾ Praca <span>3/4</span></div>
+        <div class="c pressed"><div class="avatar" style="background:#3f72c9">K<img class="st" src="../../app/ui/icons/state-busy.svg" alt=""></div>
+          <div class="txt"><div class="name">Kasia Nowak</div><div class="desc">spotkanie</div></div></div>
+      </div>
+      <div class="scrim"></div>
+      <div class="sheet" style="height:540px">
+        <div class="handle"></div>
+        <div class="sh-me"><div class="avatar" style="background:#3f72c9">K<img class="st" src="../../app/ui/icons/state-busy.svg" alt=""></div>
+          <div><div class="name">Kasia Nowak</div><div class="desc">Zajęta · spotkanie · kasia@example.org</div></div></div>
+        <div class="quick">
+          <div><span class="q"><img class="ic" src="../../app/ui/icons/message.svg" alt=""></span>Napisz</div>
+          <div><span class="q"><img class="ic" src="../../app/ui/icons/vcard.svg" alt=""></span>Wizytówka</div>
+          <div><span class="q"><img class="ic" src="../../app/ui/icons/history.svg" alt=""></span>Archiwum</div>
+          <div><span class="q"><img class="ic" src="../../app/ui/icons/open.svg" alt=""></span>Wyślij plik</div>
+        </div>
+        <div class="mi"><img class="ic" src="../../app/ui/icons/edit.svg" alt="">Zmień nazwę…</div>
+        <div class="mi"><img class="ic" src="../../app/ui/icons/tab-list.svg" alt="">Grupa<span class="end">Praca ›</span></div>
+        <div class="mi"><img class="ic" src="../../app/ui/icons/privacy.svg" alt="">Autoryzacja<span class="end">›</span></div>
+        <div class="mi"><img class="ic" src="../../app/ui/icons/attention.svg" alt="">Prośba o uwagę</div>
+        <div class="mi"><img class="ic" src="../../app/ui/icons/block.svg" alt="">Zablokuj</div>
+        <div class="sep"></div>
+        <div class="mi danger"><img class="ic" src="../../app/ui/icons/delete.svg" alt="" style="filter:none">Usuń kontakt…</div>
+      </div>
+      <div class="sys-nav" style="position:absolute;bottom:0;left:0;right:0"></div>
+    </div>
+    <figcaption><b>C1. Przytrzymanie kontaktu (500 ms, krótka wibracja) – arkusz akcji.</b> Nagłówek kontaktu,
+      najczęstsze 4 akcje na wierzchu, reszta menu kontaktu z podmenu rozwijanym w miejscu (›). Tak samo
+      grupa, pokój, uczestnik, transfer, zdarzenie.</figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone">
+      <div class="sys"><span>12:41</span><span>▴ ◉ 86%</span></div>
+      <div class="topbar">
+        <div class="menu-btn"><img class="st" src="../../app/ui/icons/state-available.svg" alt="">
+          <div class="who">Jan<small>Dostępny</small></div><span class="arrow">▾</span></div>
+        <div class="tbtn active"><img class="ic color" src="../../app/ui/icons/view-contacts.svg" alt=""></div>
+        <div class="tbtn"><img class="ic color" src="../../app/ui/icons/view-rooms.svg" alt=""></div>
+        <div class="tbtn"><img class="ic color" src="../../app/ui/icons/view-notifications.svg" alt=""><span class="badge">3</span></div>
+        <div class="tbtn"><img class="ic" src="../../app/ui/icons/search.svg" alt=""></div>
+      </div>
+      <div class="list">
+        <div class="pull"><div class="spin"></div>Puść, aby odświeżyć listę</div>
+        <div class="g">▾ Rodzina <span>2/3</span></div>
+        <div style="position:relative;height:60px;overflow:hidden">
+          <div class="under right"><img class="ic" src="../../app/ui/icons/message.svg" alt="">Napisz</div>
+          <div class="c shift-r"><div class="avatar" style="background:#d9608a">A<img class="st" src="../../app/ui/icons/state-unread.svg" alt=""></div>
+            <div class="txt"><div class="name">Ania</div><div class="desc">w pracy do 17</div></div><span class="count">2</span></div>
+        </div>
+        <div class="c"><div class="avatar" style="background:#4f8a5b">T<img class="st" src="../../app/ui/icons/state-chatty.svg" alt=""></div>
+          <div class="txt"><div class="name">Tata</div><div class="desc">Pogadam chętnie</div></div></div>
+        <div style="position:relative;height:60px;overflow:hidden">
+          <div class="under left">Wizytówka<img class="ic" src="../../app/ui/icons/vcard.svg" alt=""></div>
+          <div class="c shift-l"><div class="avatar" style="background:#8a8f99">B<img class="st" src="../../app/ui/icons/state-unavailable.svg" alt=""></div>
+            <div class="txt"><div class="name">Babcia</div><div class="desc">Rozłączona</div></div></div>
+        </div>
+        <div class="g">▾ Praca <span>3/4</span></div>
+        <div class="c"><div class="avatar" style="background:#3f72c9">K<img class="st" src="../../app/ui/icons/state-busy.svg" alt=""></div>
+          <div class="txt"><div class="name">Kasia Nowak</div><div class="desc">spotkanie</div></div></div>
+        <div class="c"><div class="avatar" style="background:#c98a2a">B<img class="st" src="../../app/ui/icons/state-away.svg" alt=""></div>
+          <div class="txt"><div class="name">Bartek</div><div class="desc">zaraz wracam</div></div></div>
+        <div class="peek" style="top:390px;bottom:30px"><div class="g">Czaty</div>
+          <div class="c"><div class="avatar" style="background:#5c6bc0">#</div></div></div>
+        <div class="dots" style="position:absolute;bottom:6px;left:0;right:0"><i class="on"></i><i></i><i></i></div>
+      </div>
+      <div class="finger" style="left:150px;top:118px"></div><div class="trail v" style="left:170px;top:76px;height:44px"></div>
+      <div class="tag" style="left:178px;top:96px">w dół = odśwież (decyzja 3)</div>
+      <div class="finger" style="left:190px;top:214px"></div><div class="trail" style="left:100px;top:234px;width:92px"></div>
+      <div class="tag" style="left:226px;top:262px">w prawo = Napisz</div>
+      <div class="finger" style="left:100px;top:316px"></div><div class="trail" style="left:140px;top:336px;width:96px"></div>
+      <div class="tag" style="left:216px;top:372px">w lewo = Wizytówka</div>
+      <div class="finger" style="left:250px;top:540px"></div><div class="trail" style="left:140px;top:560px;width:112px"></div>
+      <div class="tag" style="left:40px;top:604px">w bok po liście = następny widok (Czaty)</div>
+      <div class="sys-nav" style="position:absolute;bottom:0;left:0;right:0"></div>
+    </div>
+    <figcaption><b>D1. Gesty na liście.</b> Wiersz w prawo – rozmowa z fokusem w polu pisania; w lewo – wizytówka
+      (decyzja 4). Ikona akcji odsłania się spod wiersza, po progu krótka wibracja. Przesunięcie w bok poza
+      wierszem – Kontakty → Czaty → Powiadomienia. U góry listy – przeciągnięcie w dół (decyzja 3).
+      Krawędzie ekranu (≈ 24 px) zostają dla systemowego Wstecz.</figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone">
+      <div class="sys"><span>12:41</span><span>▴ ◉ 86%</span></div>
+      <div class="chatbar"><div class="back">‹</div>
+        <div class="avatar" style="background:#d9608a;width:36px;height:36px">A<img class="st" src="../../app/ui/icons/state-available.svg" alt=""></div>
+        <div style="flex:1"><div style="font-weight:700">Ania</div><div style="font-size:12px;color:var(--muted)">pisze…</div></div>
+        <div class="tbtn"><img class="ic" src="../../app/ui/icons/vcard.svg" alt=""></div></div>
+      <div class="msgs">
+        <div class="m in">Cześć! Będziesz dziś na obiedzie?<time>12:30</time></div>
+        <div class="m out">Raczej tak, koło 18<time>12:31 ✓✓</time></div>
+        <div class="replyicon" style="top:150px">↩</div>
+        <div class="m in swiped">Weź po drodze chleb i coś do picia 🙂<time>12:38</time></div>
+        <div class="m in">I zadzwoń do babci<time>12:39</time></div>
+        <div class="zoom">A 120%</div>
+      </div>
+      <div class="finger" style="left:226px;top:212px"></div><div class="trail" style="left:150px;top:232px;width:78px"></div>
+      <div class="tag" style="left:16px;top:198px">w prawo = Odpowiedz</div>
+      <div class="finger" style="left:96px;top:390px"></div><div class="finger" style="left:226px;top:446px"></div>
+      <div class="tag" style="left:110px;top:486px">szczypanie = wielkość czcionki</div>
+      <div class="compose">
+        <div class="quote"><div><b>Ania</b><br>Weź po drodze chleb i coś do picia 🙂</div><span class="x">✕</span></div>
+        <div class="inrow"><div class="rb"><img class="ic" src="../../app/ui/icons/emoticons.svg" alt=""></div>
+          <div class="field">Wiadomość</div>
+          <div class="rb"><img class="ic" src="../../app/ui/icons/open.svg" alt=""></div>
+          <div class="send">➤</div></div>
+      </div>
+      <div class="sys-nav"></div>
+    </div>
+    <figcaption><b>D2. Gesty w rozmowie.</b> Wiadomość w prawo – odpowiedź z cytatem (polecenie „Odpowiedz”, etap 8b D),
+      cytat nad polem pisania. Przytrzymanie – arkusz akcji z reakcjami w pierwszym rzędzie. Szczypanie –
+      czcionka 80–160 %, zapamiętana. Pole pisania z przyciskiem Wyślij 48 px.</figcaption>
+  </figure>
+</div>
+
+
+<!-- ======================================================================= Skórka domyślna -->
+<h2>Skórka domyślna „Standardowy” po modernizacji <span class="decision">dotyczy decyzji 1–4</span></h2>
+<p class="lead">Na telefonie domyślnie działa skórka „Standardowy” (Standard 2.6-modern), nie wygląd systemowy – powyższe
+ekrany to wygląd systemowy. Tu te same zmiany w jej stylu: granatowe tło z rozjaśnieniem, grupy jako
+zaokrąglone pigułki, ikona stanu przy kontakcie (bez awatarów na liście – jak dziś), niebieskie zaznaczenie,
+ciemne menu z jasną ramką, złote akcenty, dymki z niebieską godziną. Nowe części (arkusz, szybkie polecenia,
+zakładki segmentowe, dolny pasek, tła gestów) skórka dostanie w tym samym commicie co kontrakt. Zawsze ciemna.</p>
+<div class="row">
+  <figure>
+    <div class="phone std"><div class="sys"><span>12:41</span><span>▴ ◉ 86%</span></div><div class="topbar">
+  <div class="menu-btn"><img class="st" src="../../app/ui/icons/state-available.svg" alt=""><div class="who">Jan<small>Dostępny</small></div><span class="arrow">▾</span></div>
+  <div class="tbtn active"><img class="ic color" src="../../app/ui/icons/view-contacts.svg" alt=""></div>
+  <div class="tbtn"><img class="ic color" src="../../app/ui/icons/view-rooms.svg" alt=""></div>
+  <div class="tbtn"><img class="ic color" src="../../app/ui/icons/view-notifications.svg" alt=""><span class="badge">3</span></div>
+  <div class="tbtn"><img class="ic" src="../../app/ui/icons/search.svg" alt=""></div></div><div class="mecard"><div class="sqav"><img class="st" src="../../app/ui/icons/state-available.svg" alt=""></div>
+  <div style="flex:1;min-width:0"><div class="name">Jan<span class="state">Dostępny</span></div><div class="desc">w podróży</div></div>
+  </div><div class="list"><div class="gp"><span class="tg">−</span>Rodzina<span class="cnt">(2/3)</span><span class="vis"></span></div><div class="ct "><img class="st" src="../../app/ui/icons/state-unread.svg" alt=""><div style="min-width:0"><div class="name">Ania</div><div class="desc">w pracy do 17</div></div><span class="count">2</span></div><div class="ct "><img class="st" src="../../app/ui/icons/state-chatty.svg" alt=""><div style="min-width:0"><div class="name">Tata</div><div class="desc">Pogadam chętnie</div></div></div><div class="ct off"><img class="st" src="../../app/ui/icons/state-unavailable.svg" alt=""><div style="min-width:0"><div class="name">Babcia</div><div class="desc"></div></div></div><div class="gp"><span class="tg">−</span>Praca<span class="cnt">(3/4)</span><span class="vis"></span></div><div class="ct "><img class="st" src="../../app/ui/icons/state-busy.svg" alt=""><div style="min-width:0"><div class="name">Kasia Nowak</div><div class="desc">spotkanie</div></div></div><div class="ct "><img class="st" src="../../app/ui/icons/state-away.svg" alt=""><div style="min-width:0"><div class="name">Bartek</div><div class="desc">zaraz wracam</div></div></div><div class="ct "><img class="st" src="../../app/ui/icons/state-extended-away.svg" alt=""><div style="min-width:0"><div class="name">Marek (GG)</div><div class="desc">Nieobecny</div></div></div><div class="gp"><span class="tg">+</span>Znajomi<span class="cnt">(4/11)</span><span class="vis"></span></div></div><div class="sys-nav"></div></div>
+    <figcaption><b>S1. Lista – wariant A.</b> Pasek widoków skórki (wybrany widok – wklęsłe ciemne pole), przycisk menu z gradientem i ikoną stanu; karta „Ja” i grupy jak dziś na dotyku.</figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone std"><div class="sys"><span>12:41</span><span>▴ ◉ 86%</span></div><div class="topbar">
+  <div class="menu-btn open"><img class="st" src="../../app/ui/icons/state-available.svg" alt=""><div class="who">Jan<small>Dostępny</small></div><span class="arrow">▴</span></div>
+  <div class="tbtn active"><img class="ic color" src="../../app/ui/icons/view-contacts.svg" alt=""></div>
+  <div class="tbtn"><img class="ic color" src="../../app/ui/icons/view-rooms.svg" alt=""></div>
+  <div class="tbtn"><img class="ic color" src="../../app/ui/icons/view-notifications.svg" alt=""><span class="badge">3</span></div>
+  <div class="tbtn"><img class="ic" src="../../app/ui/icons/search.svg" alt=""></div></div><div class="mecard"><div class="sqav"><img class="st" src="../../app/ui/icons/state-available.svg" alt=""></div>
+  <div style="flex:1;min-width:0"><div class="name">Jan<span class="state">Dostępny</span></div><div class="desc">w podróży</div></div>
+  </div><div class="list"><div class="gp"><span class="tg">−</span>Rodzina<span class="cnt">(2/3)</span><span class="vis"></span></div><div class="ct "><img class="st" src="../../app/ui/icons/state-unread.svg" alt=""><div style="min-width:0"><div class="name">Ania</div><div class="desc">w pracy do 17</div></div><span class="count">2</span></div><div class="ct "><img class="st" src="../../app/ui/icons/state-chatty.svg" alt=""><div style="min-width:0"><div class="name">Tata</div><div class="desc">Pogadam chętnie</div></div></div><div class="ct off"><img class="st" src="../../app/ui/icons/state-unavailable.svg" alt=""><div style="min-width:0"><div class="name">Babcia</div><div class="desc"></div></div></div><div class="gp"><span class="tg">−</span>Praca<span class="cnt">(3/4)</span><span class="vis"></span></div><div class="ct "><img class="st" src="../../app/ui/icons/state-busy.svg" alt=""><div style="min-width:0"><div class="name">Kasia Nowak</div><div class="desc">spotkanie</div></div></div><div class="ct "><img class="st" src="../../app/ui/icons/state-away.svg" alt=""><div style="min-width:0"><div class="name">Bartek</div><div class="desc">zaraz wracam</div></div></div><div class="ct "><img class="st" src="../../app/ui/icons/state-extended-away.svg" alt=""><div style="min-width:0"><div class="name">Marek (GG)</div><div class="desc">Nieobecny</div></div></div><div class="gp"><span class="tg">+</span>Znajomi<span class="cnt">(4/11)</span><span class="vis"></span></div></div><div class="scrim"></div>
+<div class="sheet" style="height:600px"><div class="handle"></div>
+<div class="sh-me"><div class="sqav sm"><img class="st" src="../../app/ui/icons/state-available.svg" alt=""></div><div><div class="name">Jan</div><div class="desc">Dostępny · jan@example.org</div></div><div class="edit"><img class="ic" src="../../app/ui/icons/edit.svg" alt=""></div></div>
+<div class="states"><div class="on"><img class="st" src="../../app/ui/icons/state-available.svg" alt=""></div><div><img class="st" src="../../app/ui/icons/state-chatty.svg" alt=""></div><div><img class="st" src="../../app/ui/icons/state-away.svg" alt=""></div><div><img class="st" src="../../app/ui/icons/state-extended-away.svg" alt=""></div><div><img class="st" src="../../app/ui/icons/state-busy.svg" alt=""></div><div><img class="st" src="../../app/ui/icons/state-unknown.svg" alt=""></div><div><img class="st" src="../../app/ui/icons/state-unavailable.svg" alt=""></div></div><div class="quick">
+  <div><span class="q"><img class="ic gold" src="../../app/ui/icons/message.svg" alt=""></span>Nowa rozmowa</div>
+  <div><span class="q"><img class="ic gold" src="../../app/ui/icons/contact-add.svg" alt=""></span>Dodaj kontakt</div>
+  <div><span class="q"><img class="ic gold" src="../../app/ui/icons/search.svg" alt=""></span>Szukaj</div>
+  <div><span class="q"><img class="ic gold" src="../../app/ui/icons/rooms.svg" alt=""></span>Dołącz do pokoju</div></div><div class="seg"><div class="on">Program</div><div>Kontakty</div><div>Pomoc</div></div>
+<div class="mi"><img class="ic" src="../../app/ui/icons/vcard.svg" alt="">Moja wizytówka</div><div class="mi hl"><img class="ic" src="../../app/ui/icons/settings.svg" alt="">Ustawienia</div>
+<div class="mi"><img class="ic" src="../../app/ui/icons/settings-accounts.svg" alt="">Dodaj konto…</div><div class="mi"><img class="ic" src="../../app/ui/icons/services.svg" alt="">Przeglądarka usług</div>
+<div class="mi"><img class="ic" src="../../app/ui/icons/addons.svg" alt="">Dodatki…</div><div class="mi"><img class="ic" src="../../app/ui/icons/history.svg" alt="">Transfery plików</div></div><div class="sys-nav" style="position:absolute;bottom:0;left:0;right:0"></div></div>
+    <figcaption><b>S2. Menu kompaktowe – arkusz.</b> Ciemne tło menu skórki z jasną ramką; stany jako pigułki (wybrany – niebieski gradient zaznaczenia), szybkie polecenia jako przyciski skórki ze złotymi ikonami, zakładki jak <code>.compact-tabs</code> (skórka ma <code>compact_menu: tabs</code>).</figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone std"><div class="sys"><span>12:41</span><span>▴ ◉ 86%</span></div><div class="mecard"><div class="sqav"><img class="st" src="../../app/ui/icons/state-available.svg" alt=""></div>
+  <div style="flex:1;min-width:0"><div class="name">Jan<span class="state">Dostępny</span></div><div class="desc">w podróży</div></div>
+  <div class="tbtn" style="border:0"><img class="ic" src="../../app/ui/icons/search.svg" alt=""></div></div><div class="list"><div class="gp"><span class="tg">−</span>Rodzina<span class="cnt">(2/3)</span><span class="vis"></span></div><div class="ct "><img class="st" src="../../app/ui/icons/state-unread.svg" alt=""><div style="min-width:0"><div class="name">Ania</div><div class="desc">w pracy do 17</div></div><span class="count">2</span></div><div class="ct "><img class="st" src="../../app/ui/icons/state-chatty.svg" alt=""><div style="min-width:0"><div class="name">Tata</div><div class="desc">Pogadam chętnie</div></div></div><div class="ct off"><img class="st" src="../../app/ui/icons/state-unavailable.svg" alt=""><div style="min-width:0"><div class="name">Babcia</div><div class="desc"></div></div></div><div class="gp"><span class="tg">−</span>Praca<span class="cnt">(3/4)</span><span class="vis"></span></div><div class="ct "><img class="st" src="../../app/ui/icons/state-busy.svg" alt=""><div style="min-width:0"><div class="name">Kasia Nowak</div><div class="desc">spotkanie</div></div></div><div class="ct "><img class="st" src="../../app/ui/icons/state-away.svg" alt=""><div style="min-width:0"><div class="name">Bartek</div><div class="desc">zaraz wracam</div></div></div><div class="ct "><img class="st" src="../../app/ui/icons/state-extended-away.svg" alt=""><div style="min-width:0"><div class="name">Marek (GG)</div><div class="desc">Nieobecny</div></div></div><div class="gp"><span class="tg">+</span>Znajomi<span class="cnt">(4/11)</span><span class="vis"></span></div></div><div class="bottomnav"><div class="nb"><span class="pill"><img class="st" src="../../app/ui/icons/state-available.svg" alt=""></span>Menu</div><div class="nb active"><span class="pill"><img class="ic color" src="../../app/ui/icons/view-contacts.svg" alt=""></span>Kontakty</div><div class="nb"><span class="pill"><img class="ic color" src="../../app/ui/icons/view-rooms.svg" alt=""></span>Czaty</div><div class="nb"><span class="pill"><img class="ic color" src="../../app/ui/icons/view-notifications.svg" alt=""><span class="badge">3</span></span>Powiadomienia</div></div><div class="sys-nav"></div></div>
+    <figcaption><b>S3. Lista – wariant B.</b> Dolny pasek w gradiencie paska stanu skórki, wybrany widok – wklęsłe pole jak na pasku widoków.</figcaption>
+  </figure>
+
+</div>
+<div class="row">
+  <figure>
+    <div class="phone std"><div class="sys"><span>12:41</span><span>▴ ◉ 86%</span></div><div class="topbar">
+  <div class="menu-btn"><img class="st" src="../../app/ui/icons/state-available.svg" alt=""><div class="who">Jan<small>Dostępny</small></div><span class="arrow">▾</span></div>
+  <div class="tbtn active"><img class="ic color" src="../../app/ui/icons/view-contacts.svg" alt=""></div>
+  <div class="tbtn"><img class="ic color" src="../../app/ui/icons/view-rooms.svg" alt=""></div>
+  <div class="tbtn"><img class="ic color" src="../../app/ui/icons/view-notifications.svg" alt=""><span class="badge">3</span></div>
+  <div class="tbtn"><img class="ic" src="../../app/ui/icons/search.svg" alt=""></div></div><div class="mecard"><div class="sqav"><img class="st" src="../../app/ui/icons/state-available.svg" alt=""></div>
+  <div style="flex:1;min-width:0"><div class="name">Jan<span class="state">Dostępny</span></div><div class="desc">w podróży</div></div>
+  </div><div class="list"><div class="gp"><span class="tg">−</span>Praca<span class="cnt">(3/4)</span><span class="vis"></span></div><div class="ct sel"><img class="st" src="../../app/ui/icons/state-busy.svg" alt=""><div style="min-width:0"><div class="name">Kasia Nowak</div><div class="desc">spotkanie</div></div></div></div><div class="scrim"></div>
+<div class="sheet" style="height:530px"><div class="handle"></div>
+<div class="sh-me"><div class="sqav sm"><img class="st" src="../../app/ui/icons/state-busy.svg" alt=""></div><div><div class="name">Kasia Nowak</div><div class="desc">Zajęta · spotkanie · kasia@example.org</div></div></div>
+<div class="quick"><div><span class="q"><img class="ic gold" src="../../app/ui/icons/message.svg" alt=""></span>Napisz</div><div><span class="q"><img class="ic gold" src="../../app/ui/icons/vcard.svg" alt=""></span>Wizytówka</div>
+<div><span class="q"><img class="ic gold" src="../../app/ui/icons/history.svg" alt=""></span>Archiwum</div><div><span class="q"><img class="ic gold" src="../../app/ui/icons/open.svg" alt=""></span>Wyślij plik</div></div>
+<div class="mi"><img class="ic" src="../../app/ui/icons/edit.svg" alt="">Zmień nazwę…</div><div class="mi"><img class="ic" src="../../app/ui/icons/tab-list.svg" alt="">Grupa<span class="end">Praca ›</span></div>
+<div class="mi"><img class="ic" src="../../app/ui/icons/privacy.svg" alt="">Autoryzacja<span class="end">›</span></div><div class="mi"><img class="ic" src="../../app/ui/icons/attention.svg" alt="">Prośba o uwagę</div>
+<div class="mi"><img class="ic" src="../../app/ui/icons/block.svg" alt="">Zablokuj</div><div class="sep"></div><div class="mi danger"><img class="ic" src="../../app/ui/icons/delete.svg" alt="">Usuń kontakt…</div></div><div class="sys-nav" style="position:absolute;bottom:0;left:0;right:0"></div></div>
+    <figcaption><b>S4. Arkusz akcji kontaktu.</b> Przytrzymany kontakt zostaje zaznaczony niebieskim pasem skórki; arkusz w stylu menu.</figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone std"><div class="sys"><span>12:41</span><span>▴ ◉ 86%</span></div><div class="topbar">
+  <div class="menu-btn"><img class="st" src="../../app/ui/icons/state-available.svg" alt=""><div class="who">Jan<small>Dostępny</small></div><span class="arrow">▾</span></div>
+  <div class="tbtn active"><img class="ic color" src="../../app/ui/icons/view-contacts.svg" alt=""></div>
+  <div class="tbtn"><img class="ic color" src="../../app/ui/icons/view-rooms.svg" alt=""></div>
+  <div class="tbtn"><img class="ic color" src="../../app/ui/icons/view-notifications.svg" alt=""><span class="badge">3</span></div>
+  <div class="tbtn"><img class="ic" src="../../app/ui/icons/search.svg" alt=""></div></div><div class="list">
+<div class="pull"><div class="spin"></div>Puść, aby odświeżyć listę</div><div class="gp"><span class="tg">−</span>Rodzina<span class="cnt">(2/3)</span><span class="vis"></span></div>
+<div style="position:relative;height:54px;overflow:hidden;border-radius:8px"><div class="under right"><img class="ic" src="../../app/ui/icons/message.svg" alt="">Napisz</div>
+<div class="ct slid shift-r"><img class="st" src="../../app/ui/icons/state-unread.svg" alt=""><div style="min-width:0"><div class="name">Ania</div><div class="desc">w pracy do 17</div></div><span class="count">2</span></div></div>
+<div class="ct "><img class="st" src="../../app/ui/icons/state-chatty.svg" alt=""><div style="min-width:0"><div class="name">Tata</div><div class="desc">Pogadam chętnie</div></div></div>
+<div style="position:relative;height:54px;overflow:hidden;border-radius:8px"><div class="under left">Wizytówka<img class="ic" src="../../app/ui/icons/vcard.svg" alt=""></div>
+<div class="ct off slid shift-l"><img class="st" src="../../app/ui/icons/state-unavailable.svg" alt=""><div style="min-width:0"><div class="name">Babcia</div><div class="desc">Rozłączona</div></div></div></div>
+<div class="gp"><span class="tg">−</span>Praca<span class="cnt">(3/4)</span><span class="vis"></span></div><div class="ct "><img class="st" src="../../app/ui/icons/state-busy.svg" alt=""><div style="min-width:0"><div class="name">Kasia Nowak</div><div class="desc">spotkanie</div></div></div><div class="ct "><img class="st" src="../../app/ui/icons/state-away.svg" alt=""><div style="min-width:0"><div class="name">Bartek</div><div class="desc">zaraz wracam</div></div></div>
+<div class="peek" style="top:380px;bottom:30px"></div>
+<div class="dots" style="position:absolute;bottom:6px;left:0;right:0"><i class="on"></i><i></i><i></i></div></div>
+<div class="finger" style="left:150px;top:110px"></div><div class="trail v" style="left:170px;top:76px;height:36px"></div>
+<div class="tag" style="left:178px;top:92px">w dół = odśwież</div>
+<div class="finger" style="left:200px;top:186px"></div><div class="trail" style="left:110px;top:206px;width:92px"></div>
+<div class="tag" style="left:186px;top:256px">w prawo = Napisz</div>
+<div class="finger" style="left:100px;top:290px"></div><div class="trail" style="left:140px;top:310px;width:96px"></div>
+<div class="tag" style="left:176px;top:350px">w lewo = Wizytówka</div>
+<div class="finger" style="left:250px;top:540px"></div><div class="trail" style="left:140px;top:560px;width:112px"></div>
+<div class="tag" style="left:40px;top:604px">w bok po liście = następny widok</div><div class="sys-nav" style="position:absolute;bottom:0;left:0;right:0"></div></div>
+    <figcaption><b>S5. Gesty na liście.</b> Tło przesunięcia – zielony gradient („Napisz”) i niebieski gradient zaznaczenia („Wizytówka”); wskaźnik odświeżania i kropki widoków złote.</figcaption>
+  </figure>
+
+  <figure>
+    <div class="phone std"><div class="sys"><span>12:41</span><span>▴ ◉ 86%</span></div><div class="chatbar"><div class="back">‹</div><div class="sqav sm"><img class="st" src="../../app/ui/icons/state-available.svg" alt=""></div>
+<div style="flex:1"><div style="font-weight:700">Ania</div><div style="font-size:12px;color:#8e929f">pisze…</div></div><div class="tbtn" style="border:0"><img class="ic" src="../../app/ui/icons/vcard.svg" alt=""></div></div>
+<div class="msgs">
+<div class="m in"><div class="who">Ania<span>12:30</span></div><div class="body">Cześć! Będziesz dziś na obiedzie?</div></div>
+<div class="m out"><div class="who">Jan<span>12:31</span></div><div class="body">Raczej tak, koło 18</div></div>
+<div class="replyicon" style="top:196px">↩</div>
+<div class="m in swiped"><div class="who">Ania<span>12:38</span></div><div class="body">Weź po drodze chleb i coś do picia 🙂</div></div>
+<div class="zoom">A 120%</div></div>
+<div class="finger" style="left:236px;top:262px"></div><div class="trail" style="left:160px;top:282px;width:78px"></div>
+<div class="tag" style="left:16px;top:368px">w prawo = Odpowiedz</div>
+<div class="finger" style="left:96px;top:440px"></div><div class="finger" style="left:226px;top:500px"></div>
+<div class="tag" style="left:110px;top:546px">szczypanie = wielkość czcionki</div>
+<div class="tools"><span><img class="ic" src="../../app/ui/icons/emoticons.svg" alt=""></span><span><img class="ic" src="../../app/ui/icons/open.svg" alt=""></span><span><img class="ic" src="../../app/ui/icons/history.svg" alt=""></span><span><img class="ic" src="../../app/ui/icons/attention.svg" alt=""></span><span><img class="ic" src="../../app/ui/icons/vcard.svg" alt=""></span></div>
+<div class="compose"><div class="quote"><div><b>Ania</b><br>Weź po drodze chleb i coś do picia 🙂</div><span class="x">✕</span></div>
+<div class="inrow"><div class="field">Wiadomość</div><div class="send">➤</div></div></div><div class="sys-nav"></div></div>
+    <figcaption><b>S6. Rozmowa.</b> Dymki z wariantu dotykowego skórki (własne – ze złotą ramką), pasek narzędzi z kreskami, odpowiedź z cytatem ze złotym paskiem, przycisk Wyślij złoty.</figcaption>
+  </figure>
+
+</div>
+<div class="note" style="margin-top:28px"><b>Zasady wspólne:</b>
+<ul>
+  <li>Gesty tylko na dotyku (telefon); komputer bez zmian. Wyłączenie: Ustawienia → Ogólne → „Gesty przesuwania”.</li>
+  <li>Wibracja (zgoda 2026-12-09): krótka przy przytrzymaniu i przy przekroczeniu progu przesunięcia; wyłączona,
+    gdy system wyłącza wibracje dotyku.</li>
+  <li>Animacje (arkusz, przejście widoku, powrót wiersza) skracane do zera przy „Ogranicz ruch” w systemie.</li>
+  <li>Skórki: arkusz, uchwyt, nagłówek, siatka szybkich poleceń, zakładki segmentowe, sekcja, dolny pasek – klasy
+    w kontrakcie; skórka bez nich dostaje wygląd z tej makiety.</li>
+</ul></div>
+</body>
+</html>

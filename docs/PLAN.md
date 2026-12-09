@@ -1265,8 +1265,8 @@ okna) i na Androidzie (emulator albo telefon, kopia `pl.hejka.im.test`).
 Zlecenie użytkownika 2026-12-09: lepsze doświadczenie na telefonie – nowocześniejsze menu kompaktowe na wzór
 AQQ-RS i gesty. Ponad AQQ (AQQ nie miał wersji na telefon) – odstępstwa opisane w `docs/ANALIZA.md` § Android.
 Zasada: **każdy gest ma widoczny odpowiednik** (przycisk albo pozycja menu) – gest przyspiesza, niczego nie
-ukrywa; na komputerze bez zmian (gesty tylko przy `pointer: coarse` / klasie `mobile`). Bez nowych zależności
-(zdarzenia wskaźnika w WebView); wibracja – patrz F.
+ukrywa; **na komputerze bez zmian** (gesty, arkusze i nowy wygląd tylko na telefonie – klasa `mobile`, zob.
+„Wygląd docelowy”). Bez nowych zależności (zdarzenia wskaźnika w WebView); wibracja – patrz F.
 
 **Wzór z AQQ-RS** (czytanie, nie kopiowanie zdekompilowanego): pasek okna głównego na telefonie
 (`app/ui/skin.js` `buildMobileBar`, `app/ui/app.css` `#mobile-home-bar`) – po lewej przycisk menu kompaktowego
@@ -1276,6 +1276,80 @@ z ikoną stanu, napisem i strzałką `▾`, po prawej przyciski widoków i Ustaw
 systemowym; przytrzymanie 500 ms = menu kontekstowe (`bridge.js`). Hejka ma dziś to samo w uboższej postaci
 (`index.html` `#tabs` / `#compact-menu`, `main.js` „menu kompaktowe” – listy z paska menu przenoszone na czas
 otwarcia) – etap to rozwija, nie zastępuje: jedno źródło pozycji i oba warianty skórki (`skin.compact_menu`) zostają.
+
+### Wygląd docelowy – zmodernizowany Standard na telefonie (zaakceptowany 2026-12-09) ☐
+
+Decyzja użytkownika 2026-12-09: modernizacja mobilnego interfejsu to **zmodernizowana skórka domyślna
+„Standardowy” (Standard 2.6-modern)** według projektu `docs/projekt/telefon.html`, ekrany S1–S6 (wzory:
+`docs/projekt/wzory/S1-standard.png` … `S6-standard.png`). Ekrany A1–D2 projektu (wygląd systemowy) pokazują
+układ i gesty; kolory i kształty w skórce domyślnej – według S1–S6.
+
+**Komputer – dotychczasowy wygląd bez zmian** (decyzja użytkownika 2026-12-09): okno listy, menu (pasek menu
+i menu kompaktowe rozwijane spod przycisku), menu kontekstowe, rozmowa i pozostałe okna Standardu na Linuksie
+i Windows wyglądają i działają jak dziś. Zasady:
+- Nowe reguły skórki w bloku dla telefonu `html.mobile` (klasa z `common.js`, tylko Android), nie w `@media
+  (pointer: coarse)` – zapytanie o wskaźnik obejmuje też laptopy i tablety z Windows z ekranem dotykowym.
+  Istniejący blok `pointer: coarse` w `skin.css` zostaje bez zmian.
+- Nowe części (arkusz, szybkie polecenia, zakładki segmentowe, dolny pasek, tła gestów) program buduje tylko na
+  telefonie – na komputerze nie ma ich w DOM; klasy kontraktu wspólne, wygląd domyślny też pod `.mobile`.
+- Moduł gestów (A) włącza się tylko przy `mobile`; skróty klawiszowe, prawy przycisk i podpowiedzi na komputerze
+  bez zmian.
+- Sprawdzenie: zrzuty scenariuszy `wyglad` i `rozmowa` na komputerze przed zmianą i po niej – piksel w piksel
+  (różnica tylko tam, gdzie zmiana jest zamierzona i opisana w commicie).
+
+**Wygląd na telefonie (S1–S6)** – barwy i kształty z `docs/przyklady/standard-2-6-modern/skin.css` (zmienne
+`--std-*`, `--hk-*`), zaokrąglenia dotykowe 8–10 px zamiast 3 px:
+- **Tło:** granat z promienistym rozjaśnieniem od środka (jak dziś); pasek systemowy i górny pasek w `--std-header`.
+- **Pasek górny (wariant A) / dolny (wariant B – decyzja 1):** przycisk menu – gradient `#2c3247 → #141826`,
+  ramka `#4a5270`, ikona stanu, nazwa konta, stan i `▾`; przyciski widoków 46 px z ikonami 30 px, wybrany widok –
+  wklęsłe pole `#0a0c13` z ramką `#7a829c` i wewnętrznym cieniem; plakietka nieprzeczytanych czerwona; lupa.
+  Dolny pasek (B) – gradient paska stanu `#1a1e2c → #0e1018`, ramka górna `#2c3247`, wybrany widok – to samo
+  wklęsłe pole.
+- **Karta „Ja”:** gradient `#181c2b → #0d1018`, ramka `#2c3247`, zaokrąglenie 10 px; awatar kwadratowy 46 px
+  z ikoną stanu w rogu, nazwa pogrubiona ze stanem obok, opis pod kreską.
+- **Lista:** grupy jako paski-pigułki (gradient `--std-pill-*`, ramka `#454d6a`, 44 px, `−`/`+` w kwadracie,
+  licznik szary, zielone kółko przełącznika rozłączonych); kontakt 54 px – ikona stanu (bez awatara, jak dziś),
+  nazwa pogrubiona 15,5 px, opis szary; nieprzeczytane – koperta zamiast ikony stanu i licznik w złotym kółku
+  (`--hk-accent`); przytrzymany / zaznaczony – niebieski gradient zaznaczenia (`--std-blue-*`, ramka `#4677b3`).
+- **Arkusz menu (S2):** tło menu skórki `rgba(16,19,29,.97)`, jasna ramka `#6a7290`, uchwyt w kolorze ramki,
+  przyciemnione tło okna; nagłówek „Ja” z ołówkiem (opis); 7 stanów jako pigułki, wybrany – gradient
+  zaznaczenia; szybkie polecenia – przyciski skórki (`--std-button-*`, ramka `#5a6178`) ze złotymi ikonami;
+  zakładki Program / Kontakty / Pomoc jak `.compact-tabs` (skórka ma `compact_menu: tabs`); pozycja pod palcem –
+  gradient zaznaczenia.
+- **Arkusz akcji (S4):** ten sam styl, nagłówek obiektu (awatar, nazwa, stan, JID), 4 akcje jako przyciski
+  skórki, „Usuń…” w kolorze ostrzeżenia `#f08a80`.
+- **Gesty (S5):** pod wierszem – zielony gradient (`#3fae2f → #1d6418`, „Napisz”) i gradient zaznaczenia
+  („Wizytówka”); wskaźnik odświeżania i kropki widoków złote.
+- **Rozmowa (S6):** belka rozmowy w gradiencie belki okna (`#23283a → #11141e`); dymki z obecnego wariantu
+  dotykowego (przychodzące z cienką ramką, własne `#2e3652` ze złotą ramką, nazwa pogrubiona, godzina
+  `--std-date`); pasek narzędzi skórki z kreskami między ikonami (44 px); cytat odpowiedzi ze złotym paskiem;
+  pole pisania `#0a0c13` z ramką `#3e455d`; przycisk Wyślij – złoty gradient `#ffe14d → #d4a017`.
+- Skórka zostaje ciemna niezależnie od motywu telefonu; jasny / ciemny motyw telefonu – tylko wygląd systemowy.
+- Wdrożenie: style w `docs/przyklady/standard-2-6-modern/skin.css` (blok `html.mobile`, wersja skórki 1.3)
+  w commitach części B–E, razem z klasami kontraktu; podglądy skórki (`podglad/`) bez zmian – to zrzuty z komputera.
+
+**Zakres zmian: program i skórka** (ustalenie 2026-12-09). Sama skórka nie wystarczy: skórka to zmienne, arkusz
+CSS i szablony HTML bez skryptów – zmienia wygląd i układ tego, co program buduje, ale nie dodaje zachowania ani
+nowych elementów okna. Proporcje – ok. 80 % pracy w programie (interfejs JS, trochę rdzenia), ok. 20 % w skórce.
+- **Program – interfejs (`app/ui/`):** moduł gestów w `common.js` (przytrzymanie, przesunięcia, przeciąganie
+  arkusza, wibracja, strefy systemowego Wstecz – część A); arkusze od dołu zamiast menu rozwijanego spod
+  przycisku i menu kontekstowych przy palcu – arkusz z uchwytem i przyciemnionym tłem, nagłówek (Ja / obiekt),
+  rząd 7 stanów, siatka szybkich poleceń, Wstecz warstwa po warstwie (`main.js`, kod menu w `common.js` – B, C);
+  dolny pasek nawigacji w `index.html` z przeniesieniem przycisków widoków (tylko wariant B – decyzja 1); gesty
+  w oknach – odsłanianie akcji spod wiersza, przełączanie widoków, przeciągnięcie listy w dół, odpowiedź
+  przesunięciem wiadomości, szczypanie z zapisem wielkości czcionki (D).
+- **Program – rdzeń (Rust, niewiele):** ustawienia `settings.touch` („Gesty przesuwania”) i wielkość czcionki
+  rozmowy – granica danych z testem; uprawnienie `VIBRATE` w manifeście Androida; jeśli przeciągnięcie listy ma
+  odświeżać listę kontaktów – polecenie ponownego pobrania listy (decyzja 3).
+- **Kontrakt skórek:** nowe klasy (arkusz, uchwyt, nagłówek, siatka szybkich poleceń, rząd stanów, zakładki
+  segmentowe, sekcja, dolny pasek, tła gestów) w kontrakcie (`app/ui/skin-contract.json`, `crates/hejka-theme`)
+  i w `docs/DODATKI.md` – bez nich skórka nie ma czego stylować.
+- **Skórka Standard (sam CSS):** blok `html.mobile { … }` w `docs/przyklady/standard-2-6-modern/skin.css`
+  z wyglądem S1–S6; `.mobile` jest już w kontrakcie, więc selektor przejdzie walidację skórki. Bez zmian
+  w programie da się od razu tylko część (większe pola, zaokrąglenia, kolory listy, dymki); arkusz, szybkie
+  polecenia, rząd stanów i gesty – po zmianach programu.
+- **Kolejność w commitach:** każdy nowy element w jednym commicie z klasą w kontrakcie, wyglądem domyślnym
+  (wygląd systemowy) i stylem w Standardzie – wszystko pod `.mobile`, więc komputer bez zmian.
 
 ### A. Wspólna obsługa dotyku (`common.js`, fundament B–E) ☐
 
@@ -1350,17 +1424,49 @@ otwarcia) – etap to rozwija, nie zastępuje: jedno źródło pozycji i oba war
 - ☐ Pola dotyku ≥ 48 dp w całym programie (przegląd okien z etapu „Układ pozostałych okien”), czytelność przy
   dużej czcionce systemu (skala 130 %) – bez uciętych napisów.
 
-### F. Do decyzji użytkownika
+### F. Decyzje i projekt
 
-- ☐ Wibracja przy przytrzymaniu i przy przekroczeniu progu przesunięcia: `navigator.vibrate` w WebView wymaga
-  uprawnienia `VIBRATE` w manifeście (bez nowego crate'a) – zgoda na uprawnienie; bez niej – tylko sygnał
-  wizualny.
-- ☐ Projekt układu arkusza menu i paska (B, E) do akceptacji przed implementacją – zrzuty z emulatora w jasnym
-  i ciemnym wyglądzie systemowym oraz w skórce Standard.
+- ✅ Wibracja (zgoda użytkownika 2026-12-09): uprawnienie `VIBRATE` w manifeście Androida, `navigator.vibrate`
+  w WebView (bez nowego crate'a) – krótka przy przytrzymaniu i przy przekroczeniu progu przesunięcia; bez
+  wibracji, gdy system wyłącza wibracje dotyku albo `navigator.vibrate` nie działa (wtedy tylko sygnał wizualny).
+- ◐ **Projekt układu (2026-12-09): `docs/projekt/telefon.html`** (wygląd skórki domyślnej S1–S6 zaakceptowany,
+  decyzje 1–4 otwarte). **Wzory (PNG w repo, prośba użytkownika 2026-12-09 – wyjątek od „bez zrzutów
+  w repo”, bo to wzorzec projektu, nie zrzut programu): `docs/projekt/wzory/`** – po jednym pliku na ekran:
+  `A1…D2-systemowy-jasny.png` / `-ciemny.png` (wygląd systemowy) i `S1…S6-standard.png` (skórka domyślna). Przy
+  wdrożeniu każdej części zrzut z emulatora porównać z odpowiednim wzorem; zmiana makiety = ponowne wygenerowanie
+  wzorów w tym samym commicie: dla każdego ekranu `google-chrome --headless=new --no-sandbox --hide-scrollbars
+  --force-device-scale-factor=2 --window-size=384,1010 --screenshot=docs/projekt/wzory/<plik>.png
+  "file://$PWD/docs/projekt/telefon.html#<ekran>[-ciemny]"` (adres z `#A1`, `#S2`, `#D1-ciemny` pokazuje
+  jeden ekran). – makieta statyczna (wygląd systemowy jasny
+  i ciemny, ikony z `app/ui/icons`, kontakty zmyślone). Zrzuty PNG (poza repo):
+  `google-chrome --headless=new --no-sandbox --hide-scrollbars --force-device-scale-factor=2
+  --window-size=1240,5250 --screenshot=target/screenshots/projekt-telefon/projekt-jasny.png
+  "file://$PWD/docs/projekt/telefon.html"` (ciemny – adres z `#ciemny`). **Przy zleceniu wdrożenia etapu 13
+  najpierw pokazać użytkownikowi ten projekt (oba zrzuty) i zebrać decyzje poniżej**; potem zrzuty
+  z emulatora z wdrożenia porównać z makietą. Ekrany:
+  - **A1 / A2 – wariant A, pasek u góry (wzór AQQ-RS):** przycisk menu z ikoną stanu, nazwą konta i `▾`, widoki
+    z plakietką i lupa po prawej; menu jako arkusz od dołu: „Ja” (7 stanów jednym dotknięciem, opis), szybkie
+    polecenia, zakładki segmentowe Program / Kontakty / Pomoc.
+  - **B1 / B2 – wariant B, pasek na dole:** pasek „Ja” u góry (awatar, stan, opis, lupa), dolna nawigacja Menu /
+    Kontakty / Czaty / Powiadomienia; menu jako arkusz nad dolnym paskiem z sekcjami rozwijanymi w miejscu
+    (wariant skórki `submenus`).
+  - **C1 – arkusz akcji kontaktu** po przytrzymaniu: nagłówek kontaktu, 4 akcje na wierzchu (Napisz, Wizytówka,
+    Archiwum, Wyślij plik), reszta menu z podmenu w miejscu.
+  - **D1 – gesty na liście:** wiersz w prawo – Napisz, w lewo – Wizytówka, w bok po liście – następny widok,
+    w dół u góry listy – odśwież / połącz. **D2 – rozmowa:** wiadomość w prawo – odpowiedź z cytatem nad polem
+    pisania, szczypanie – czcionka (80–160 %).
+  - **S1–S6 – skórka domyślna „Standardowy”** – zaakceptowane 2026-12-09 jako wygląd docelowy na telefonie,
+    opis – „Wygląd docelowy” na początku etapu.
+- ☐ Decyzje użytkownika do projektu (pokazane w makiecie):
+  1. Położenie paska widoków na telefonie: wariant A (u góry) albo B (na dole); drugi – opcja w Ustawieniach.
+  2. Domyślny wariant menu kompaktowego w wyglądzie systemowym: zakładki (A2) albo sekcje rozwijane (B2) –
+     skórki nadal wybierają przez `skin.compact_menu`.
+  3. Przeciągnięcie listy w dół (D1): włączyć czy pominąć.
+  4. Kierunki przesunięć wiersza kontaktu (D1): w prawo Napisz, w lewo Wizytówka – albo inaczej.
 
 ### G. Testy i kolejność ☐
 
-- Kolejność: A → B (po akceptacji projektu) → C → D (lista, rozmowa, Powiadomienia, stos widoków) → E;
+- Kolejność: A → B (po akceptacji projektu i decyzjach z F) → C → D (lista, rozmowa, Powiadomienia, stos widoków) → E;
   etap 12 „Wyszukiwarka” i „Zbiorowe zarządzanie” (tryb zaznaczania) – przed D, bo dzielą przytrzymanie i pasek.
 - Każda część – osobny commit; ustawienia (`settings.touch`, wielkość czcionki rozmowy) – granica danych z testem.
 - Zrzuty: nowy scenariusz `telefon` w `tools/screenshots.sh` – okno w trybie telefonu na komputerze (klasa
