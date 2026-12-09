@@ -84,7 +84,13 @@ Do tego część zależna od rodzaju (niżej). Plik w UTF-8, do 256 KiB.
   albo plik, który nie jest obrazkiem – odmowa instalacji. Zrzuty w tym samym układzie co skórki wbudowanej robi
   `tools/skin-previews.sh -b <program> <katalog skórki>` (Linux, Xvfb, serwer testowy – zapisuje
   `podglad/lista.png` i `podglad/rozmowa.png` w katalogu skórki).
-- **`icons`** – własne ikony skórki: nazwa ze spisu „Ikony” (kontrakt niżej) → plik PNG (do 64 KiB) albo SVG
+- **`icon_set`** – **zestaw ikon skórki**: katalog w paczce (np. `"ikony"`) z plikami nazwanymi jak w spisie
+  „Ikony” (kontrakt niżej): `<nazwa>.svg` albo `<nazwa>.png` (np. `ikony/state-away.svg`,
+  `ikony/view-contacts.png`) – bez wypisywania każdej w manifeście. Gdy są oba pliki, wygrywa SVG; pliki o innych
+  nazwach są pomijane. Ikon, których zestaw nie ma, program bierze z zestawu skórki domyślnej („Standardowy” –
+  ikony wbudowane), więc zestaw może być niepełny. Wymagania co do plików – jak w `icons` niżej. Ścieżka spoza
+  paczki, katalog bez żadnej ikony ze spisu albo błędny plik – odmowa instalacji.
+- **`icons`** – pojedyncze ikony (także obok `icon_set` – nadpisują zestaw): nazwa ze spisu „Ikony” → plik PNG (do 64 KiB) albo SVG
   (do 16 KiB) z paczki, rozpoznawany po zawartości; wspólny limit obrazków skórki. SVG: korzeń `<svg>`
   z kwadratowym `viewBox`, bez `<script>`, `<style>`, `<foreignObject>`, `<image>`, `<use>`, odnośników (`href`)
   i atrybutów `on…`. Ikona skórki zastępuje wbudowaną i jest rysowana
@@ -477,7 +483,9 @@ wbudowany – `app/ui/icons/`, podmiana – `skin.icons`):
 
 - Stany (kolorowe, obrazek): `state-available` (stan „Połączony”), `state-chatty` (stan „Wolny”), `state-away` (stan
   „Oddalony”), `state-extended-away` (stan „Nieobecny”), `state-busy` (stan „Nie przeszkadzać”), `state-unavailable`
-  (stan „Rozłączony”), `state-unknown` (stan nieznany (np. kontakt bez autoryzacji)), `state-connecting` (łączenie).
+  (stan „Rozłączony”), `state-unknown` (stan nieznany (np. kontakt bez autoryzacji)), `state-connecting` (łączenie),
+  `view-contacts` (pasek widoków: „Kontakty” (32 px, w swoich kolorach)), `view-rooms` (pasek widoków: „Czaty” –
+  pokoje rozmów (32 px, w swoich kolorach)).
 - Akcje (maska w kolorze tekstu; ikona skórki – obrazek): `emoticons` (Emotki (pasek rozmowy)), `eraser` (Gumka –
   wyczyść okno rozmowy), `history` (Historia rozmów), `attention` (Poproś kontakt o uwagę (pasek rozmowy)),
   `contact-add` (Dodaj do listy kontaktów), `rooms` (Pokoje rozmów, widok „Czaty”), `frame-minimize` (Ramka okna:

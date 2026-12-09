@@ -63,6 +63,14 @@ const BUILTIN: &[(&str, &str)] = &[
         include_str!("../../../app/ui/icons/state-connecting.svg"),
     ),
     (
+        "view-contacts",
+        include_str!("../../../app/ui/icons/view-contacts.svg"),
+    ),
+    (
+        "view-rooms",
+        include_str!("../../../app/ui/icons/view-rooms.svg"),
+    ),
+    (
         "emoticons",
         include_str!("../../../app/ui/icons/emoticons.svg"),
     ),

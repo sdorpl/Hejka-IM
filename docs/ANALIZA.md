@@ -590,7 +590,7 @@ Nadają się na punkt wyjścia (przeniesienie z dopiskiem „na podstawie AQQ-RS
 | Menu i okna | `17_VCard`, `12_Settings`, `43_Console`, `77_Service`, `20_Transport`, `44_Logout`, `22_Close`, `8_Message`, `125_Star`, `16_Search`, `18_Block`, `19_Refresh`, `45_Pencil`, `11_Copy`, `15_Delete`, `98_Up`/`99_Down`, `60_Open`, `39_Save`, `167_Help`, `21_About`, `67_SettingsPlugins`, `124_PrivacyList` | ok. 25 |
 | Komunikaty | `56_Information`, `85_Exclamation`, `104_Attention`, `84_Wait`, `73_Secure`/`41_LockOn`, `126_Tick` | 6 – okna dialogowe, certyfikat, zadania |
 | Ramka i menu | `22_Close`, `55_CloseBorder`, `110`/`111`/`168_Bullet*`, `Skin/CM/*` | ok. 6 – z punktem „Własna ramka” (min, max, przywróć, zamknij, strzałka podmenu, przycisk menu) |
-| Widoki | `Tool_2_Contacts`, `Tool_4_MultiChat` | ✅ już własne (`app/ui/img/view-*.svg`, 32 px); `Tool_0_SMS`, `Tool_1_Wapster`, `Tool_3_XSearch`, `Tool_5_News` ✖ (martwe usługi) |
+| Widoki | `Tool_2_Contacts`, `Tool_4_MultiChat` | ✅ już własne (`app/ui/icons/view-*.svg`, 32 px); `Tool_0_SMS`, `Tool_1_Wapster`, `Tool_3_XSearch`, `Tool_5_News` ✖ (martwe usługi) |
 | Pulpit Ustawień | `64`–`71_Settings*`, `Graphics/Settings_*` | ok. 10 kategorii w 32 px – z punktem „Standard 2.6-modern bliżej AQQ 3.0”; banery ✖ |
 | Protokoły | `0_Jabber`, `81_GG`/`GGNet_*`, `80_ICQ`, `82_AIM`, `83_MSN`, `87`–`93_Tlen*`, `134`–`187` (GTalk, FB, NK, Skype, WL), `HD_*` | znaki towarowe i martwe sieci – bez logo: znak XMPP własny, transport = ogólna „bramka” z literą sieci; GG – własny symbol w etapie 9 |
 | Pomijane ✖ | `Perks/*`, `100_Rank`, `Other/*`, `129`–`133` (serwisy), `159_Youtube`, `127_USB`, `72_Updates`, `107_UAC`, logo AQQ, `Graphics/Device*` | usługi i serwisy AQQ, których nie ma (§ „Pomijane” PLAN) |
@@ -609,8 +609,10 @@ Razem ok. 65 ikon 16 px i 10 w 32 px.
   stałe), Remix Icon (własna licencja od 2026, status niejasny), kolorowe Fluent (wycofywane), Tabler / Lucide
   (płaskie liniowe).
 - **Miejsce**: `app/ui/icons/<nazwa>.svg` (jedna ikona – jeden plik, nazwy z kontraktu skórek), wbudowane
-  w program. Rdzeń ustawia z nich domyślne `--hk-icon-*`, a `skin.icons` nadpisuje pojedyncze nazwy – skórka bez
-  ikon dostaje zestaw wbudowany zamiast kropek. Ten sam zestaw obsługuje wygląd systemowy.
+  w program. Rdzeń ustawia z nich domyślne `--hk-icon-*`; skórka ma własny zestaw (`skin.icon_set` – katalog
+  `<nazwa>.svg|png`, jak katalog `Icons/` kompozycji AQQ) i nadpisuje pojedyncze nazwy (`skin.icons`), a czego nie
+  ma – dostaje z zestawu skórki domyślnej (wbudowanego), jak AQQ z kompozycji domyślnej. Ten sam zestaw obsługuje
+  wygląd systemowy. Obrazki z `data-hk-icon` (pasek widoków) dostają adres z tego samego spisu.
 - **Styl**: siatka `viewBox="0 0 16 16"`, linia 1,5 px z zaokrąglonymi końcami, kształty wyrównane do pół
   piksela; ostre przy 1× i 2×. Ikony akcji jednobarwne w `currentColor` (wstawiane jako `mask-image`, kolor
   z `--hk-*` skórki) – działają na jasnych i ciemnych skórkach, z kolorystyką i w `forced-colors`. Stany –
@@ -853,7 +855,7 @@ wykonawcę WASM w rdzeniu (`crates/hejka-wasm`, `wasmi`; decyzja w PLAN, „Otwa
 - Ulubione pokoje: okno „Ulubione pokoje rozmów” (393×431 jak edytor serwerów), lista w Kontakty → Pokoje rozmów,
   „Dodaj do ulubionych…” w menu pokoju, „Wchodź do pokoju po połączeniu”.
 - Lista pokoi rozmów (wzór: widok „Czaty” okna głównego `pnMultiChat` i „Edycja serwerów czatowych” `frmChatEditor`):
-  widok okna głównego. Pod menu pasek widoków z ikonami (własne grafiki SVG `app/ui/img/view-*.svg`: osoba –
+  widok okna głównego. Pod menu pasek widoków z ikonami (własne grafiki SVG `app/ui/icons/view-*.svg`: osoba –
   Kontakty, grupa osób – Czaty; nazwa w podpowiedzi); „Czaty” (też Kontakty → Pokoje rozmów → „Czaty – lista pokoi”) zastępuje kartę konta i listę kontaktów,
   powrót: „Kontakty”, „◀”, Escape, Backspace na liście, systemowe Wstecz na Androidzie. U góry „◀”, „⚙ ▾”
   (ustawienia) i serwer („Pokoje rozmów na:”; bez połączenia „Połącz się z serwerem Jabber”), w środku pokoje (nazwa – pusta: część adresu przed

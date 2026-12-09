@@ -693,6 +693,14 @@
       "kind": "state",
       "description": "łączenie"
     },
+    "view-contacts": {
+      "kind": "state",
+      "description": "pasek widoków: „Kontakty” (32 px, w swoich kolorach)"
+    },
+    "view-rooms": {
+      "kind": "state",
+      "description": "pasek widoków: „Czaty” – pokoje rozmów (32 px, w swoich kolorach)"
+    },
     "emoticons": {
       "kind": "action",
       "description": "Emotki (pasek rozmowy)"

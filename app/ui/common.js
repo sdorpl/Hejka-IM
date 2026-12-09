@@ -300,6 +300,12 @@ const Hejka = (() => {
         + "border: 0; border-radius: 0; box-shadow: none; }");
     }
     iconSheet.replaceSync(rules.join("\n"));
+    // Obrazki z data-hk-icon (pasek widoków) – adres z zestawu skórki albo wbudowanego.
+    const urls = new Map(icons.filter((i) => ICON_NAME.test(i.name) && ICON_URL.test(i.url)).map((i) => [i.name, i.url]));
+    for (const img of document.querySelectorAll("img[data-hk-icon]")) {
+      const url = urls.get(img.dataset.hkIcon);
+      if (url && img.getAttribute("src") !== url) img.src = url;
+    }
   }
   let skinReadyResolve;
   const skinReady = new Promise((r) => { skinReadyResolve = r; });

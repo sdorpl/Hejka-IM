@@ -292,6 +292,10 @@ ustawienia: Proxy, Bezpieczeństwo, Skróty klawiaturowe.
   widoczna ramka zostaje na miejscu, zapisane położenie okna listy – położenie ramki; bez cienia po
   maksymalizacji; „Srebrna 7” – cień 12 px. Odstępstwo: kliknięcia w cień nie przechodzą do okna pod spodem
   (Tauri nie ma kształtu okna).
+- ✅ **Zestawy ikon skórek** (2026-12-09; wzór: katalog `Icons/` kompozycji AQQ, brakujące – z kompozycji
+  domyślnej): `skin.icon_set` – katalog z ikonami `<nazwa>.svg|png` według spisu kontraktu, `skin.icons` nadpisuje
+  pojedyncze, brakujące – z zestawu skórki domyślnej (wbudowanego). Ikony paska widoków („Kontakty”, „Czaty”)
+  weszły do spisu (`view-contacts`, `view-rooms`), więc skórka podmienia też je. „Srebrna 7” – zestaw `ikony/`.
 - ✅ Emotikony: zestaw wbudowany ze znaków Unicode (bez grafik), zestawy z paczek (obrazki albo tekst), kilka
   zestawów naraz z priorytetem; w rozmowach i opisach kontaktów na liście (opcje), „Restrykcyjnie”, adresy bez
   zmian; zamiana tylko na węzły DOM. Okno wyboru – warstwa nad polem wpisywania (przycisk „Emotki”, zakładka na

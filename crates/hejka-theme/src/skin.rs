@@ -209,9 +209,12 @@ struct Section {
     /// `square` (brak) albo `circle`.
     #[serde(default)]
     avatar: Option<AvatarShape>,
-    /// Ikony: nazwa z kontraktu → plik PNG z paczki.
+    /// Ikony: nazwa z kontraktu → plik PNG albo SVG z paczki (nadpisuje zestaw).
     #[serde(default)]
     icons: BTreeMap<String, String>,
+    /// Zestaw ikon: katalog w paczce z plikami `<nazwa>.svg` / `.png`.
+    #[serde(default)]
+    icon_set: Option<String>,
     /// Opcje skórki (włącz / wyłącz albo wybór).
     #[serde(default)]
     options: Vec<crate::skin_options::RawOption>,
@@ -221,6 +224,26 @@ struct Section {
     /// Ekran powitalny: obrazek i napis wersji.
     #[serde(default)]
     splash: Option<crate::splash::RawSplash>,
+}
+
+/// Ikona skórki jako `data:`: PNG po sygnaturze albo SVG sprawdzony jak ikony wbudowane (bez skryptów,
+/// odnośników, zdarzeń).
+fn icon_uri(path: &str, data: &[u8]) -> Result<String, Error> {
+    let mime = if data.starts_with(b"\x89PNG\r\n\x1a\n") {
+        "image/png"
+    } else {
+        let text = std::str::from_utf8(data)
+            .ok()
+            .map(|t| t.strip_prefix('\u{feff}').unwrap_or(t))
+            .filter(|t| t.trim_start().starts_with("<svg"))
+            .ok_or_else(|| {
+                Error::Package(format!("ikona {path} nie jest obrazkiem PNG ani SVG"))
+            })?;
+        crate::icons::check_svg_max(path, text, crate::icons::MAX_SKIN_SVG)
+            .map_err(|e| Error::Package(format!("ikona {e}")))?;
+        "image/svg+xml"
+    };
+    Ok(data_uri(mime, data))
 }
 
 /// Nazwa zmiennej: `--hk-` i małe litery, cyfry, `-` (do 48 znaków).
@@ -389,6 +412,35 @@ fn load_with(m: &Manifest, files: &dyn Files, strict: bool) -> Result<Style, Err
         previews.insert(kind, path);
     }
     let mut icons = BTreeMap::new();
+    // Zestaw ikon skórki (`icon_set`): katalog z plikami `<nazwa>.svg` albo `.png` dla nazw z kontraktu;
+    // `icons` nadpisuje pojedyncze, brakujące – z zestawu skórki domyślnej (wbudowanego).
+    if let Some(dir) = &section.icon_set {
+        let dir = clean_path(dir.trim_end_matches('/'))
+            .ok_or_else(|| Error::Package(format!("niedozwolony katalog zestawu ikon {dir}")))?;
+        for name in crate::contract::contract().icons.keys() {
+            for ext in ["svg", "png"] {
+                let path = format!("{dir}/{name}.{ext}");
+                let Some(data) = files.read(&path, crate::icons::MAX_SKIN_ICON + 1) else {
+                    continue;
+                };
+                if data.len() > crate::icons::MAX_SKIN_ICON {
+                    return Err(Error::Package(format!("ikona {path} jest za duża")));
+                }
+                let uri = icon_uri(&path, &data)?;
+                images += data.len();
+                if images > MAX_IMAGES_TOTAL {
+                    return Err(Error::Package("obrazki skórki są za duże".into()));
+                }
+                icons.insert(name.clone(), uri);
+                break;
+            }
+        }
+        if icons.is_empty() {
+            return Err(Error::Package(format!(
+                "zestaw ikon {dir} nie ma żadnej ikony ze spisu (pliki <nazwa>.svg albo .png)"
+            )));
+        }
+    }
     for (name, path) in &section.icons {
         if !crate::contract::contract().icons.contains_key(name) {
             return Err(Error::Package(format!(
@@ -400,26 +452,12 @@ fn load_with(m: &Manifest, files: &dyn Files, strict: bool) -> Result<Style, Err
         let data = files
             .read(&path, crate::icons::MAX_SKIN_ICON)
             .ok_or_else(|| Error::Package(format!("brak ikony {path} albo jest za duża")))?;
-        // PNG po sygnaturze albo SVG sprawdzony jak ikony wbudowane (bez skryptów, odnośników, zdarzeń).
-        let mime = if data.starts_with(b"\x89PNG\r\n\x1a\n") {
-            "image/png"
-        } else {
-            let text = std::str::from_utf8(&data)
-                .ok()
-                .map(|t| t.strip_prefix('\u{feff}').unwrap_or(t))
-                .filter(|t| t.trim_start().starts_with("<svg"))
-                .ok_or_else(|| {
-                    Error::Package(format!("ikona {path} nie jest obrazkiem PNG ani SVG"))
-                })?;
-            crate::icons::check_svg_max(&path, text, crate::icons::MAX_SKIN_SVG)
-                .map_err(|e| Error::Package(format!("ikona {e}")))?;
-            "image/svg+xml"
-        };
+        let uri = icon_uri(&path, &data)?;
         images += data.len();
         if images > MAX_IMAGES_TOTAL {
             return Err(Error::Package("obrazki skórki są za duże".into()));
         }
-        icons.insert(name.clone(), data_uri(mime, &data));
+        icons.insert(name.clone(), uri);
     }
     if variables.is_empty() && css.is_empty() && section.templates.is_empty() && icons.is_empty() {
         return Err(Error::Package(
@@ -741,6 +779,52 @@ mod tests {
             r#"{"icons":{"settings":"i/duza.png"}}"#,
             r#"{"icons":{"settings":"i/brak.png"}}"#,
             r#"{"icons":{"settings":"i/zla.svg"}}"#,
+        ] {
+            assert!(load(&manifest(bad), &f).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn skin_icon_set_from_a_folder_with_overrides() {
+        let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M0 0h16"/></svg>"#;
+        let mut f = files();
+        f.0.insert("ikony/settings.svg", svg.to_vec());
+        f.0.insert("ikony/state-away.png", b"\x89PNG\r\n\x1a\nikona".to_vec());
+        f.0.insert("ikony/nieznana.svg", svg.to_vec());
+        f.0.insert("inne/history.png", b"\x89PNG\r\n\x1a\ninna".to_vec());
+        f.0.insert(
+            "zle/settings.svg",
+            br#"<svg viewBox="0 0 16 16" onload="x"></svg>"#.to_vec(),
+        );
+        f.0.insert(
+            "duze/settings.png",
+            vec![0x89; crate::icons::MAX_SKIN_ICON + 1],
+        );
+        f.0.insert("pusty/czytaj.txt", b"nic".to_vec());
+        // Zestaw: nazwy z kontraktu, pliki spoza spisu pomijane; `icons` nadpisuje i dokłada.
+        let s = load(
+            &manifest(r#"{"icon_set":"ikony/","icons":{"settings":"inne/history.png","history":"inne/history.png"}}"#),
+            &f,
+        )
+        .unwrap();
+        assert_eq!(s.icons.len(), 3);
+        assert!(s.icons["state-away"].starts_with("data:image/png;base64,"));
+        assert!(s.icons["settings"].starts_with("data:image/png;base64,"));
+        assert!(!s.icons.contains_key("nieznana"));
+        let s = load(&manifest(r#"{"icon_set":"ikony"}"#), &f).unwrap();
+        assert!(s.icons["settings"].starts_with("data:image/svg+xml;base64,"));
+        // Brakujące – z zestawu domyślnego (wbudowanego).
+        let all = crate::icons::for_window(&s.icons);
+        assert_eq!(all.len(), crate::icons::builtin().len());
+        assert!(all.iter().find(|i| i.name == "history").unwrap().mask);
+        for bad in [
+            r#"{"icon_set":"../ikony"}"#,
+            r#"{"icon_set":"/ikony"}"#,
+            r#"{"icon_set":"zle"}"#,
+            r#"{"icon_set":"duze"}"#,
+            r#"{"icon_set":"pusty"}"#,
+            r#"{"icon_set":"brak"}"#,
+            r#"{"icon_set":7}"#,
         ] {
             assert!(load(&manifest(bad), &f).is_err(), "{bad}");
         }

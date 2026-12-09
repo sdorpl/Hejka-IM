@@ -69,15 +69,6 @@
     "frame": true,
     "frame_transparent": true,
     "frame_shadow": 12,
-    "icons": {
-      "state-available": "ikony/stan-available.svg",
-      "state-chatty": "ikony/stan-chatty.svg",
-      "state-away": "ikony/stan-away.svg",
-      "state-extended-away": "ikony/stan-extended-away.svg",
-      "state-busy": "ikony/stan-busy.svg",
-      "state-unavailable": "ikony/stan-unavailable.svg",
-      "state-unknown": "ikony/stan-unknown.svg",
-      "state-connecting": "ikony/stan-connecting.svg"
-    }
+    "icon_set": "ikony"
   }
 }
