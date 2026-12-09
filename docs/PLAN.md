@@ -53,10 +53,9 @@ Oznaczenia: ✅ jest, ◐ częściowo, ☐ do zrobienia, ✖ pomijamy (powód w 
   – **WASM w rdzeniu na `wasmi`** (wariant A; zależność zatwierdzona 2026-12-08: czysty Rust, interpreter, działa
   na Androidzie; `wasmtime` odrzucony – JIT, cięższy i bez gwarancji na Androidzie).
 - ◐ XMPP ponad AQQ (etap 8b, części B–E): zakres przyjęty 2026-12-08 (rozszerzenia wiadomości z części D – każde
-  z opcją wyłączenia, domyślnie wyłączone); powiadomienia na Androidzie – wariant
-  wybrany 2026-12-09 (UnifiedPush, zapasowo FCM, bez push – usługa w tle; opis w części B); zależności push zatwierdzone
-  2026-12-09; bramka push – serwera, a bez niej
-  publiczna (2026-12-09); otwarte: zależność dla szyfrowania OMEMO.
+  z opcją wyłączenia, domyślnie wyłączone); powiadomienia na Androidzie rozstrzygnięte 2026-12-09 (UnifiedPush,
+  zapasowo FCM, bez push – usługa w tle; bramka serwera, a bez niej publiczna; zależności zatwierdzone – opis
+  w części B); otwarte: zależność dla szyfrowania OMEMO.
 - ✅ Nieprzeczytane i ostatnie rozmowy (etap 11, 2026-12-08): zamknięcie zakładki oglądanej choć raz =
   przeczytane, zamkniętej bez oglądania – nie; widok „Powiadomienia” na pasku widoków (centrum powiadomień)
   z licznikiem nieodczytanych zdarzeń; na Androidzie widok startowy – Powiadomienia.
@@ -950,24 +949,25 @@ zasobów (przeniesiony), reszta – własna.
   (7,5 min), „nie ma cię” → ponowne wejście. Test z pokojem, który „zapomina” uczestnika.
 - ✅ **Konflikt zasobów (z listy Androida; 2026-12-09, na podstawie AQQ-RS):** błąd strumienia `conflict` rozpoznany
   w podsłuchu strumienia – komunikat jak w AQQ-RS i koniec prób.
-- ☐ **Powiadomienia na Androidzie, gdy program jest w tle (push XEP-0357 i usługa w tle).** Wariant wybrany
-  2026-12-09:
-  - **UnifiedPush** – sposób główny (otwarty standard, bez Google; zgodny z GPL i F-Droid); użytkownik ma na
-    telefonie dystrybutor (np. ntfy).
-  - **Google FCM** – sposób zapasowy, w osobnym wariancie pakietu (biblioteki Firebase są zamknięte – pakiet bez
-    nich, np. dla F-Droid, zostaje).
-  - **Stałe połączenie w usłudze pierwszoplanowej Androida** (stałe powiadomienie w pasku) – gdy push nie zadziała:
-    serwer XMPP nie ogłasza `urn:xmpp:push:0` albo telefon nie ma dystrybutora UnifiedPush ani usług Google.
-  - Tryb wybierany sam, osobno dla każdego konta, i pokazywany użytkownikowi.
-  - Zależności zatwierdzone 2026-12-09: biblioteka UnifiedPush dla Androida (`org.unifiedpush.android:connector`,
-    Apache-2.0) i Firebase Cloud Messaging (`com.google.firebase:firebase-messaging`, Apache-2.0, ale ciągnie
-    zamknięte usługi Google Play – tylko w wariancie pakietu z FCM). Licencja i źródło – w tym samym commicie co
-    zależność.
-  - Bramka push (XEP-0357 „app server”; decyzja 2026-12-09): gdy serwer XMPP konta ma własną bramkę (ogłasza ją
-    w usługach) – bramka serwera; gdy nie – bramka publiczna. Uwaga: FCM dostarcza tylko do programu z kluczem jego
-    projektu Firebase, więc bramka publiczna obejmie UnifiedPush; dla FCM bez bramki serwera – tryb usługi w tle
-    (albo własna bramka – osobna decyzja). Którą bramkę publiczną – do wybrania przy pracy, z możliwością zmiany
-    w ustawieniach.
+- ☐ **Powiadomienia na Androidzie w tle (push XEP-0357 i usługa w tle)** – wszystkie decyzje podjęte 2026-12-09,
+  gotowe do pracy.
+  - **Tryb – osobno dla każdego konta, wybierany sam i pokazywany użytkownikowi** (pierwszy, który zadziała):
+    1. **UnifiedPush** (sposób główny; otwarty standard, bez Google, zgodny z GPL i F-Droid) – gdy telefon ma
+       dystrybutor (np. ntfy);
+    2. **Google FCM** (sposób zapasowy, osobny wariant pakietu) – gdy jest bramka serwera, a telefon ma usługi
+       Google;
+    3. **stałe połączenie w usłudze pierwszoplanowej Androida** (stałe powiadomienie w pasku) – gdy push nie
+       zadziała: serwer nie ogłasza `urn:xmpp:push:0`, telefon nie ma dystrybutora ani Google, albo dla FCM brak
+       bramki serwera.
+  - **Bramka push (XEP-0357 „app server”):** bramka serwera XMPP konta, gdy ją ogłasza; gdy nie – bramka publiczna
+    (wybór przy pracy, zmiana w ustawieniach). Bramka publiczna obsłuży tylko UnifiedPush – FCM dostarcza wyłącznie
+    bramce z kluczem projektu Firebase programu (własna bramka – osobna decyzja, na razie nie).
+  - **Zależności (zatwierdzone):** `org.unifiedpush.android:connector` (Apache-2.0) i
+    `com.google.firebase:firebase-messaging` (Apache-2.0, ciągnie zamknięte usługi Google Play – tylko wariant
+    pakietu z FCM; pakiet bez Google zostaje, np. dla F-Droid). Licencja i źródło – w commicie z zależnością.
+  - **Praca:** włączanie i wyłączanie push na serwerze (XEP-0357 `enable`/`disable`, formularz opcji bramki), odbiór
+    powiadomienia → wznowienie połączenia i pobranie wiadomości (MAM, część C), usługa pierwszoplanowa z trybem
+    na koncie, warianty pakietu Androida (z FCM i bez), serwer testowy z bramką push, test na telefonie.
 
 ### C. Wiele urządzeń (ponad AQQ)
 
