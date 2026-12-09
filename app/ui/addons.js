@@ -60,10 +60,15 @@ function render() {
   $("#details").replaceChildren(
     h("div", { class: "title" }, a.name),
     a.error ? h("div", { class: "error" }, a.error) : "",
-    [a.author && `Autor: ${a.author}`, a.license && `Licencja: ${a.license}`, `Identyfikator: ${a.id}`]
-      .filter(Boolean).join("   "),
-    a.description ? `\n${a.description}` : "",
+    facts([["Wersja", a.version], ["Autor", a.author], ["Licencja", a.license], ["Identyfikator", a.id]]),
+    a.description ? h("p", { class: "desc" }, a.description) : "",
   );
+}
+
+/** Opis dodatku jako pary „nazwa – wartość” (jak w instalatorze); puste wartości pominięte. */
+function facts(rows) {
+  return h("dl", { class: "facts" }, ...rows.filter(([, v]) => v)
+    .flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]));
 }
 
 /** Strona wtyczki: włączenie, stan, uprawnienia, polecenia i pola ustawień (rysowane przez program). */
@@ -87,8 +92,8 @@ function renderPlugin(a, p) {
     ...problems.map((t) => h("div", { class: "error" }, t)),
     h("label", { class: "check" }, h("input", { type: "checkbox", id: "plugin-enabled", checked: p.enabled,
       disabled: !!a.error, onchange: (ev) => setEnabled(a, ev.target.checked) }), "Wtyczka włączona"),
-    h("div", { class: "meta" }, [a.author && `Autor: ${a.author}`, a.license && `Licencja: ${a.license}`,
-      `Identyfikator: ${a.id}`, `Stan: ${stateText(p)}`].filter(Boolean).join("   ")),
+    facts([["Stan", stateText(p)], ["Autor", a.author], ["Licencja", a.license], ["Identyfikator", a.id],
+      ["Rodzaj", p.wasm ? "wtyczka sieci (WASM)" : "skrypt JS"], ["API", p.api ? String(p.api) : ""]]),
     p.state !== "error" && p.message ? h("div", { class: "meta" }, `Ostatni komunikat: ${p.message}`) : "",
     a.description ? h("p", { class: "desc" }, a.description) : "",
     h("div", { class: "section" }, "Uprawnienia"),

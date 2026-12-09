@@ -12,6 +12,10 @@ body.addons-window { display: flex; flex-direction: column; padding: 8px; gap: 6
 .side { display: flex; flex-direction: column; gap: 6px; }
 #details { min-height: 64px; padding: 6px 8px; background: var(--hk-card); border: 1px solid var(--hk-card-border); white-space: pre-wrap; color: var(--hk-muted); overflow-y: auto; max-height: 120px; }
 #details .title { color: var(--hk-fg); font-weight: bold; }
+#details .facts { margin: 2px 0; display: grid; grid-template-columns: auto 1fr; gap: 1px 8px; white-space: normal; }
+#details .facts dt { color: var(--hk-muted); }
+#details .facts dd { margin: 0; color: var(--hk-fg); word-break: break-all; }
+#details .desc { margin: 0; white-space: pre-wrap; }
 #bar { display: flex; align-items: center; gap: 6px; }
 #bar .hint { flex: 1; color: var(--hk-dim); }
 /* Telefon: nie ma czego upuszczać na okno – zostaje sam przycisk instalacji z pliku. */
@@ -37,7 +41,6 @@ body.install-window { gap: 8px; }
 .plugin-kind #details { flex: 1; max-height: none; white-space: normal; display: flex; flex-direction: column; gap: 4px; }
 #details .error { color: var(--hk-error); }
 #details .meta { color: var(--hk-muted); }
-#details .desc { margin: 0; white-space: pre-wrap; }
 #details .section { margin-top: 4px; color: var(--hk-accent-muted); font-weight: bold; }
 #details .perms { margin: 0; padding: 0; list-style: none; }
 #details label.check { display: flex; gap: 6px; align-items: center; color: var(--hk-fg); }

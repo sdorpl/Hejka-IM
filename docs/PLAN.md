@@ -849,8 +849,9 @@ Model: wtyczki JS w Web Workerze (decyzja 2026-12-07). Opis zachowania i wynik s
   przyjmujących surowe bajty (paczki, import kontaktów).
 - ✅ Android: izolacja Workera w Chromium WebView sprawdzona na telefonie (2026-12-08; wynik – `docs/ANALIZA.md`
   „Sprawdzenie izolacji (Android…)”); na komputerze (WebKitGTK) – wcześniej.
-- ☐ Menedżer wtyczek: wiersz „Autor / Licencja / Identyfikator / Stan” sklejony w jeden ciąg – rozbić na pola
-  jak w instalatorze (przegląd 2026-12-07).
+- ✅ Menedżer wtyczek (2026-12-09): opis wtyczki w polach jak w instalatorze – Stan, Autor, Licencja,
+  Identyfikator, Rodzaj (skrypt JS / wtyczka sieci WASM), API; opis pozostałych dodatków – Wersja, Autor,
+  Licencja, Identyfikator (wcześniej jeden sklejony wiersz; przegląd 2026-12-07).
 - ✖ Okno mini-statusu (`frmMiniStatus`, wzór wołał w nim usługi wtyczek) i usługi wzoru dające wtyczce własne okna (formularze,
   HTML) – UI wtyczek jest deklaratywne.
 - ◐ Rozbudowa SDK wtyczek (**API 2**, 2026-12-09; wzór: SDK AQQ w `../AQQ-RS/sdk/PluginAPI/PluginAPI.pas`

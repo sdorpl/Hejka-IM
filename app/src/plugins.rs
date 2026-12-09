@@ -1941,6 +1941,10 @@ pub struct PluginView {
     message: String,
     /// Powód wyłączenia przez program.
     disabled_reason: String,
+    /// Wersja API z opisu (0 – opis nie dał się odczytać).
+    api: u32,
+    /// Wtyczka WASM w rdzeniu (wtyczka sieci), inaczej skrypt w Workerze.
+    wasm: bool,
 }
 
 #[derive(Serialize)]
@@ -1960,6 +1964,10 @@ pub fn plugin_list(plugins: State<'_, Plugins>) -> PluginsView {
         .map(|info| {
             let r = store.plugins.get(&info.id).cloned().unwrap_or_default();
             let loaded = plugins.lib.plugin(&info.id).ok();
+            let (api, wasm) = loaded
+                .as_ref()
+                .map(|(_, p, _)| (p.api, p.module.is_some()))
+                .unwrap_or_default();
             let (commands, fields, values) = match &loaded {
                 Some((_, p, _)) => (
                     p.commands.clone(),
@@ -1986,6 +1994,8 @@ pub fn plugin_list(plugins: State<'_, Plugins>) -> PluginsView {
                 state: rt.map(|x| x.state),
                 message: rt.map(|x| x.message.clone()).unwrap_or_default(),
                 disabled_reason: r.error.clone(),
+                api,
+                wasm,
                 info,
             }
         })
