@@ -48,6 +48,10 @@ pub(super) struct Room {
 }
 
 impl Room {
+    pub(super) fn occupants(&self) -> usize {
+        self.occupants.len()
+    }
+
     fn affiliation(&self, jid: &BareJid) -> &'static str {
         self.affiliations.get(jid).copied().unwrap_or("none")
     }
@@ -58,6 +62,20 @@ impl Room {
             .find(|(_, o)| o.jid == *jid)
             .map(|(n, _)| n.clone())
     }
+}
+
+/// Pokój po cichu zapomina uczestników konta `local` (jak po restarcie usługi pokojów).
+pub(super) fn forget_occupants(st: &mut Shared, node: &str, local: &str) -> usize {
+    let Ok(room) = format!("{node}@muc.{}", st.domain).parse::<BareJid>() else {
+        return 0;
+    };
+    let Some(r) = st.rooms.get_mut(&room) else {
+        return 0;
+    };
+    let before = r.occupants.len();
+    r.occupants
+        .retain(|_, o| o.jid.node().is_none_or(|l| l.as_str() != local));
+    before - r.occupants.len()
 }
 
 /// Stały pokój bez właściciela (do testów i pokazu), np. „ogolny”.
@@ -628,6 +646,35 @@ pub(super) fn iq(st: &mut Shared, me: &FullJid, iq: Iq) {
         _ => return,
     };
     let room_jid = to.to_bare();
+    // Sprawdzenie obecności (XEP-0410): ping do własnego adresu w pokoju.
+    if !set
+        && payload.is("ping", ns::PING)
+        && let Some(nick) = to.resource()
+    {
+        let mine = st
+            .rooms
+            .get(&room_jid)
+            .and_then(|r| r.nick_of(me))
+            .is_some_and(|n| n == nick.as_str());
+        if mine {
+            let el = Element::from(Iq::Result {
+                from: Some(to.clone()),
+                to: Some(me.clone().into()),
+                id,
+                payload: None,
+            });
+            return send(st, me, el);
+        }
+        let error = StanzaError::new(ErrorType::Cancel, DefinedCondition::NotAcceptable, "pl", "");
+        let el = Element::from(Iq::Error {
+            from: Some(to.clone()),
+            to: Some(me.clone().into()),
+            id,
+            error,
+            payload: None,
+        });
+        return send(st, me, el);
+    }
     if !set && let Some(answer) = disco(st, &room_jid, &payload) {
         return reply(st, me, &room_jid, id, Some(answer));
     }

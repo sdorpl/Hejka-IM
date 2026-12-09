@@ -11,6 +11,7 @@ pub mod dns;
 pub mod http;
 mod session;
 pub mod stream;
+mod tap;
 #[cfg(feature = "testserver")]
 pub mod testserver;
 mod transport;
@@ -72,6 +73,9 @@ pub struct Network {
     pub proxy: Option<Proxy>,
     /// Odciski SHA-256 certyfikatów przyjętych przez użytkownika mimo błędu weryfikacji.
     pub trusted_certs: Vec<String>,
+    /// Cisza na łączu, po której program sprawdza połączenie (ping albo prośba o potwierdzenie
+    /// XEP-0198); `None` – domyślne 90 s. Krótsze wartości – w testach.
+    pub keepalive: Option<Duration>,
 }
 
 /// Błąd danych połączenia – tekst do pokazania użytkownikowi.
@@ -114,6 +118,9 @@ impl Config {
             };
         }
         self.network.trusted_certs.retain(|f| is_fingerprint(f));
+        if let Some(k) = &mut self.network.keepalive {
+            *k = (*k).clamp(Duration::from_secs(1), Duration::from_secs(600));
+        }
         if self.security == Security::PlainLocal && !self.is_local_server() {
             return Err(ConfigError(
                 "Połączenie bez szyfrowania jest dozwolone tylko z serwerem na tym komputerze"
@@ -174,6 +181,9 @@ pub enum Command {
     Authorize { jid: String, grant: bool },
     /// Konsola XML otwarta albo zamknięta (strofy jako [`Event::Xml`]).
     SetConsole(bool),
+    /// Program w tle (`true`: okno schowane, telefon w tle) albo na wierzchu – stan dla serwera
+    /// (Client State Indication, XEP-0352): w tle serwer wstrzymuje mniej ważne strofy.
+    SetInactive(bool),
     /// Strofa wpisana w konsoli (sprawdzana: [`console::parse_raw`]).
     SendRaw(String),
     /// Pobranie wizytówki; `None` – własnej.
@@ -357,6 +367,12 @@ pub enum Event {
     CertificateUntrusted(Box<CertInfo>),
     /// Zalogowano; `jid` – pełny adres nadany przez serwer.
     Online { jid: String },
+    /// Połączenie zerwane, ale sesję da się wznowić (Stream Management, XEP-0198): lista
+    /// kontaktów i pokoje zostają, wiadomości czekają w kolejce. Po nieudanym wznowieniu
+    /// przychodzi [`Event::Connecting`] i nowe [`Event::Online`].
+    Suspended,
+    /// Sesję wznowiono bez utraty stanu; `jid` – pełny adres jak w [`Event::Online`].
+    Resumed { jid: String },
     /// Pełna lista kontaktów (po zalogowaniu).
     Roster(Vec<Contact>),
     /// Zmiana jednego wpisu listy przysłana przez serwer; `None` – kontakt usunięty.

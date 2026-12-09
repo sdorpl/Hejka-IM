@@ -21,6 +21,7 @@ use tokio_xmpp::minidom::Element;
 use tokio_xmpp::parsers::bind::{BindFeature, BindQuery, BindResponse};
 use tokio_xmpp::parsers::blocking::{Block, BlocklistResult, Unblock};
 use tokio_xmpp::parsers::carbons::{Received, Sent};
+use tokio_xmpp::parsers::csi;
 use tokio_xmpp::parsers::forwarding::Forwarded;
 use tokio_xmpp::parsers::iq::Iq;
 use tokio_xmpp::parsers::message::{Message, MessageType};
@@ -28,6 +29,7 @@ use tokio_xmpp::parsers::ns;
 use tokio_xmpp::parsers::presence::{Presence, Type as PresenceType};
 use tokio_xmpp::parsers::roster::{Group, Item, Roster, Subscription};
 use tokio_xmpp::parsers::sasl::Auth;
+use tokio_xmpp::parsers::sm;
 use tokio_xmpp::parsers::stanza_error::{DefinedCondition, ErrorType, StanzaError};
 use tokio_xmpp::parsers::stream_features::StreamFeatures;
 use tokio_xmpp::xmlstream::{ReadError, StreamHeader, Timeouts, XmlStream, accept_stream};
@@ -65,10 +67,57 @@ struct Shared {
     http_base: String,
     upload_seq: u64,
     tasks: Vec<AbortHandle>,
+    /// Sesje zerwane z włączonym Stream Management, czekające na wznowienie (XEP-0198).
+    detached: HashMap<String, Detached>,
+    /// Związanie zajętego zasobu wyrzuca poprzednie połączenie błędem `conflict` (jak prawdziwe
+    /// serwery); domyślnie – nowy zasób z przyrostkiem.
+    replace_resource: bool,
+    next_sm: u64,
+}
+
+/// Sesja czekająca na wznowienie.
+struct Detached {
+    me: FullJid,
+    rx: mpsc::UnboundedReceiver<Element>,
+    sm: Sm,
+}
+
+/// Stan Stream Management jednego połączenia (XEP-0198).
+#[derive(Default)]
+struct Sm {
+    id: String,
+    /// Strofy odebrane od klienta.
+    inbound: u32,
+    /// Strofy wysłane, a niepotwierdzone, i licznik potwierdzonych.
+    unacked: std::collections::VecDeque<Element>,
+    acked: u32,
+}
+
+impl Sm {
+    fn ack(&mut self, h: u32) {
+        let n = h.wrapping_sub(self.acked) as usize;
+        for _ in 0..n.min(self.unacked.len()) {
+            self.unacked.pop_front();
+        }
+        self.acked = h;
+    }
+}
+
+/// Polecenie testu dla połączenia.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Fault {
+    /// Zerwanie TCP; `keep` – sesja czeka na wznowienie (jeśli włączono Stream Management).
+    Cut { keep: bool },
+    /// Połączenie milknie (bez odczytu i zapisu), aż klient sam je zerwie.
+    Freeze,
 }
 
 struct SessionInfo {
     tx: mpsc::UnboundedSender<Element>,
+    /// Polecenia testu: zerwanie, zamrożenie.
+    fault: mpsc::UnboundedSender<Fault>,
+    /// Stan klienta (XEP-0352): `true` – w tle.
+    inactive: bool,
     /// Ostatnia obecność „dostępny” (z adresem nadawcy), gdy sesja jest dostępna.
     presence: Option<Presence>,
     /// Sesja włączyła kopie wiadomości (XEP-0280).
@@ -169,6 +218,21 @@ impl TestServer {
         muc::add_room(&mut lock(&self.shared), node, name);
     }
 
+    /// Pokój `node` po cichu zapomina uczestników konta `local` (bez obecności „wyszedł”).
+    pub fn forget_occupants(&self, node: &str, local: &str) -> usize {
+        muc::forget_occupants(&mut lock(&self.shared), node, local)
+    }
+
+    /// Liczba uczestników pokoju `node`.
+    pub fn occupants(&self, node: &str) -> usize {
+        let st = lock(&self.shared);
+        format!("{node}@muc.{}", st.domain)
+            .parse::<BareJid>()
+            .ok()
+            .and_then(|r| st.rooms.get(&r).map(|r| r.occupants()))
+            .unwrap_or(0)
+    }
+
     /// Wysyła element do wszystkich sesji konta `local`. Zwraca liczbę sesji.
     pub fn inject(&self, local: &str, element: Element) -> usize {
         let st = lock(&self.shared);
@@ -187,6 +251,42 @@ impl TestServer {
         let st = lock(&self.shared);
         let files = st.uploads.lock().unwrap_or_else(|e| e.into_inner());
         files.iter().map(|(k, v)| (k.clone(), v.clone())).collect()
+    }
+
+    /// Zrywa połączenia konta `local` (jak utrata sieci w telefonie). `keep` – sesje z Stream
+    /// Management czekają na wznowienie; inaczej serwer od razu je kończy. Zwraca liczbę połączeń.
+    pub fn cut(&self, local: &str, keep: bool) -> usize {
+        self.fault(local, Fault::Cut { keep })
+    }
+
+    /// Połączenia konta `local` milkną (serwer nie czyta i nie pisze) – do sprawdzania pingu.
+    pub fn freeze(&self, local: &str) -> usize {
+        self.fault(local, Fault::Freeze)
+    }
+
+    fn fault(&self, local: &str, f: Fault) -> usize {
+        let st = lock(&self.shared);
+        st.sessions
+            .iter()
+            .filter(|(j, s)| {
+                j.node().is_some_and(|l| l.as_str() == local) && s.fault.send(f).is_ok()
+            })
+            .count()
+    }
+
+    /// Związanie zajętego zasobu wyrzuca poprzednie połączenie (`conflict`).
+    pub fn set_replace_resource(&self, on: bool) {
+        lock(&self.shared).replace_resource = on;
+    }
+
+    /// Stan CSI (XEP-0352) połączeń konta `local`: `true` – w tle.
+    pub fn inactive(&self, local: &str) -> Vec<bool> {
+        lock(&self.shared)
+            .sessions
+            .iter()
+            .filter(|(j, _)| j.node().is_some_and(|l| l.as_str() == local))
+            .map(|(_, s)| s.inactive)
+            .collect()
     }
 
     /// Liczba zalogowanych sesji konta `local`.
@@ -265,17 +365,47 @@ async fn serve(tcp: TcpStream, shared: Arc<Mutex<Shared>>) -> io::Result<()> {
     let success = Element::builder("success", ns::SASL).build();
     let s = s.accept_reset(&success).await?;
     let s = s.send_header(header(&domain, "s2")).await?;
-    let features = StreamFeatures {
+    let mut features = StreamFeatures {
         bind: Some(BindFeature { required: true }),
+        stream_management: Some(sm::StreamManagement { optional: false }),
         ..Default::default()
     };
+    features.others.push(Element::from(csi::Feature));
     let mut s: Stream = s.send_features(&features).await?;
 
-    // Wiązanie zasobu.
-    let me = loop {
+    // Wiązanie zasobu albo wznowienie sesji (XEP-0198).
+    let (me, mut rx, mut sm, fault_rx) = loop {
         let Some(el) = next_element(&mut s).await else {
             return Ok(());
         };
+        if el.is("resume", ns::SM) {
+            let Ok(resume) = sm::Resume::try_from(el) else {
+                continue;
+            };
+            let found = lock(&shared).detached.remove(&resume.previd.0);
+            let Some(Detached { me, rx, mut sm }) = found else {
+                let failed = sm::Failed {
+                    h: None,
+                    error: Some(DefinedCondition::ItemNotFound),
+                };
+                s.send(&Element::from(failed)).await?;
+                continue;
+            };
+            sm.ack(resume.h);
+            let resumed = sm::Resumed {
+                h: sm.inbound,
+                previd: resume.previd,
+            };
+            s.send(&Element::from(resumed)).await?;
+            for el in sm.unacked.clone() {
+                s.send(&el).await?;
+            }
+            let (fault, fault_rx) = mpsc::unbounded_channel();
+            if let Some(info) = lock(&shared).sessions.get_mut(&me) {
+                info.fault = fault;
+            }
+            break (me, rx, Some(sm), fault_rx);
+        }
         let Ok(Iq::Set { id, payload, .. }) = Iq::try_from(el) else {
             continue;
         };
@@ -286,24 +416,75 @@ async fn serve(tcp: TcpStream, shared: Arc<Mutex<Shared>>) -> io::Result<()> {
         let Some(full) = full else { return Ok(()) };
         let reply = Iq::from_result(id, Some(BindResponse { jid: full.clone() }));
         s.send(&Element::from(reply)).await?;
-        break full;
+        let (tx, rx) = mpsc::unbounded_channel();
+        let (fault, fault_rx) = mpsc::unbounded_channel();
+        lock(&shared).sessions.insert(
+            full.clone(),
+            SessionInfo {
+                tx,
+                fault,
+                inactive: false,
+                presence: None,
+                carbons: false,
+            },
+        );
+        break (full, rx, None, fault_rx);
     };
-    let (tx, mut rx) = mpsc::unbounded_channel();
-    lock(&shared).sessions.insert(
-        me.clone(),
-        SessionInfo {
-            tx,
-            presence: None,
-            carbons: false,
-        },
-    );
+    let mut fault_rx = fault_rx;
 
+    // Strofa do klienta – przy Stream Management zapamiętana do potwierdzenia.
+    async fn put(s: &mut Stream, sm: &mut Option<Sm>, el: Element) -> io::Result<()> {
+        if let Some(sm) = sm
+            && is_stanza(&el)
+        {
+            sm.unacked.push_back(el.clone());
+        }
+        s.send(&el).await
+    }
+
+    let mut keep = false;
+    let mut replaced = false;
     let result = loop {
         tokio::select! {
             el = next_element(&mut s) => match el {
+                Some(el) if el.has_ns(ns::SM) => {
+                    if el.is("enable", ns::SM) && sm.is_none() {
+                        let id = {
+                            let mut st = lock(&shared);
+                            st.next_sm += 1;
+                            format!("sm{}", st.next_sm)
+                        };
+                        let enabled = sm::Enabled {
+                            id: Some(sm::StreamId(id.clone())),
+                            location: None,
+                            max: None,
+                            resume: true,
+                        };
+                        sm = Some(Sm { id, ..Default::default() });
+                        if let Err(e) = s.send(&Element::from(enabled)).await {
+                            break Err(e);
+                        }
+                    } else if el.is("r", ns::SM) && let Some(sm) = &sm {
+                        if let Err(e) = s.send(&Element::from(sm::A { h: sm.inbound })).await {
+                            break Err(e);
+                        }
+                    } else if el.is("a", ns::SM)
+                        && let (Some(sm), Ok(a)) = (&mut sm, sm::A::try_from(el))
+                    {
+                        sm.ack(a.h);
+                    }
+                }
+                Some(el) if el.has_ns(ns::CSI) => {
+                    if let Some(info) = lock(&shared).sessions.get_mut(&me) {
+                        info.inactive = el.name() == "inactive";
+                    }
+                }
                 Some(el) => {
+                    if let Some(sm) = &mut sm && is_stanza(&el) {
+                        sm.inbound = sm.inbound.wrapping_add(1);
+                    }
                     if let Some(reply) = handle(&shared, &me, el)
-                        && let Err(e) = s.send(&reply).await
+                        && let Err(e) = put(&mut s, &mut sm, reply).await
                     {
                         break Err(e);
                     }
@@ -311,22 +492,67 @@ async fn serve(tcp: TcpStream, shared: Arc<Mutex<Shared>>) -> io::Result<()> {
                 None => break Ok(()),
             },
             Some(out) = rx.recv() => {
-                if let Err(e) = s.send(&out).await {
+                // Błąd strumienia (konflikt zasobów) – wysłany i koniec połączenia.
+                let fatal = out.is("error", STREAM_NS);
+                if let Err(e) = put(&mut s, &mut sm, out).await {
                     break Err(e);
+                }
+                if fatal {
+                    // Sesję już zastąpiło nowe połączenie z tym samym adresem.
+                    replaced = true;
+                    break Ok(());
+                }
+            }
+            Some(f) = fault_rx.recv() => match f {
+                Fault::Cut { keep: k } => {
+                    keep = k && sm.is_some();
+                    break Ok(());
+                }
+                Fault::Freeze => {
+                    // Cisza do zerwania przez klienta (albo przez test); dane od klienta
+                    // w tym czasie przepadają (jak w zerwanej sieci).
+                    loop {
+                        tokio::select! {
+                            r = s.next() => if matches!(r, None | Some(Err(ReadError::HardError(_)))) {
+                                break;
+                            },
+                            Some(Fault::Cut { .. }) = fault_rx.recv() => break,
+                        }
+                    }
+                    break Ok(());
                 }
             }
         }
     };
-
-    muc::session_gone(&mut lock(&shared), &me);
-    let was_available = lock(&shared)
-        .sessions
-        .remove(&me)
-        .is_some_and(|s| s.presence.is_some());
-    if was_available {
-        broadcast(&shared, &me, Presence::new(PresenceType::Unavailable));
+    if keep && let Some(sm) = sm {
+        // Sesja zostaje (obecność, pokoje); strofy czekają w kolejce na wznowienie.
+        let mut st = lock(&shared);
+        st.detached.insert(sm.id.clone(), Detached { me, rx, sm });
+        return result;
+    }
+    if !replaced {
+        session_end(&shared, &me);
     }
     result
+}
+
+/// Koniec sesji: wyjście z pokojów, obecność „niedostępny” do kontaktów.
+fn session_end(shared: &Mutex<Shared>, me: &FullJid) {
+    muc::session_gone(&mut lock(shared), me);
+    let was_available = lock(shared)
+        .sessions
+        .remove(me)
+        .is_some_and(|s| s.presence.is_some());
+    if was_available {
+        broadcast(shared, me, Presence::new(PresenceType::Unavailable));
+    }
+}
+
+/// Przestrzeń nazw elementów strumienia (`stream:error`).
+const STREAM_NS: &str = "http://etherx.jabber.org/streams";
+
+fn is_stanza(el: &Element) -> bool {
+    el.ns() == ns::JABBER_CLIENT && matches!(el.name(), "iq" | "message" | "presence")
 }
 
 /// `\0nazwa\0hasło` (opcjonalny authzid przed pierwszym zerem).
@@ -347,11 +573,28 @@ fn bind(
     local: &str,
     wanted: Option<&str>,
 ) -> Option<FullJid> {
-    let st = lock(shared);
     let base = wanted
         .filter(|r| !r.is_empty())
         .unwrap_or("hejka")
         .to_owned();
+    let replace = lock(shared).replace_resource;
+    if replace {
+        let full = format!("{local}@{domain}/{base}").parse::<FullJid>().ok()?;
+        let old = {
+            let mut st = lock(shared);
+            st.detached.retain(|_, d| d.me != full);
+            st.sessions.remove(&full)
+        };
+        if let Some(old) = old {
+            // RFC 6120 §4.9.3.3: poprzednie połączenie dostaje błąd `conflict`.
+            let error = Element::builder("error", STREAM_NS)
+                .append(Element::builder("conflict", "urn:ietf:params:xml:ns:xmpp-streams").build())
+                .build();
+            let _ = old.tx.send(error);
+        }
+        return Some(full);
+    }
+    let st = lock(shared);
     for n in 0..100 {
         let res = if n == 0 {
             base.clone()
@@ -381,18 +624,18 @@ fn error_reply(id: String, to: Jid, condition: DefinedCondition) -> Element {
 fn handle(shared: &Mutex<Shared>, me: &FullJid, el: Element) -> Option<Element> {
     if el.is("iq", ns::JABBER_CLIENT) {
         let iq = Iq::try_from(el).ok()?;
-        if let Some(reply) = files::iq(&mut lock(shared), me, &iq) {
-            return reply;
-        }
-        if let Some(reply) = services::iq(&mut lock(shared), me, &iq) {
-            return reply;
-        }
         if let Iq::Get { to: Some(to), .. } | Iq::Set { to: Some(to), .. } = &iq {
             let mut st = lock(shared);
             if muc::is_service(&st, to) {
                 muc::iq(&mut st, me, iq);
                 return None;
             }
+        }
+        if let Some(reply) = files::iq(&mut lock(shared), me, &iq) {
+            return reply;
+        }
+        if let Some(reply) = services::iq(&mut lock(shared), me, &iq) {
+            return reply;
         }
         return handle_iq(shared, me, iq);
     }

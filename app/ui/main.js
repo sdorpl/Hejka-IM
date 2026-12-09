@@ -1420,12 +1420,11 @@ window.addEventListener("message", (ev) => {
 });
 
 $("#view-back").addEventListener("click", () => window.__hejkaBack());
-// Program w tle: wiadomość do widoku rozmowy na wierzchu też daje powiadomienie systemu.
-if (MOBILE) {
-  document.addEventListener("visibilitychange", () => {
-    invoke("app_visible", { visible: !document.hidden }).catch(() => {});
-  });
-}
+// Program w tle: wiadomość do widoku rozmowy na wierzchu też daje powiadomienie systemu (telefon),
+// a serwery dostają stan „nieaktywny” (CSI) – także przy oknie zwiniętym albo w zasobniku.
+document.addEventListener("visibilitychange", () => {
+  invoke("app_visible", { visible: !document.hidden }).catch(() => {});
+});
 
 /** Systemowe Wstecz (MainActivity.kt): `false` – nic do zamknięcia, program schodzi do tła. */
 window.__hejkaBack = () => {

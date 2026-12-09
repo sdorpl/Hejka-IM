@@ -905,3 +905,147 @@ async fn delivery_receipts_only_for_contacts() {
     .await;
     assert!(matches!(ev, Event::Xml { ref xml, .. } if !xml.contains("urn:xmpp:receipts")));
 }
+
+/// Czeka, aż warunek na serwerze testowym będzie spełniony.
+async fn until(what: &str, f: impl Fn() -> bool) {
+    let fut = async {
+        while !f() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    tokio::time::timeout(WAIT, fut)
+        .await
+        .unwrap_or_else(|_| panic!("brak: {what}"));
+}
+
+fn message(to: &str, body: &str, id: &str) -> Command {
+    Command::SendMessage {
+        to: to.into(),
+        body: body.into(),
+        id: Some(id.into()),
+    }
+}
+
+#[tokio::test]
+async fn stream_management_resumes_session_with_queued_messages() {
+    let server = server().await;
+    let (jan, mut jan_rx) = login(&server, "jan", "tajne").await;
+    let (ola, mut ola_rx) = login(&server, "ola", "haslo").await;
+    wait_for(
+        &mut jan_rx,
+        "stan Oli",
+        |e| matches!(e, Event::Presence { jid, .. } if jid == "ola@hejka.test"),
+    )
+    .await;
+
+    // Sieć Jana znika – sesja czeka na wznowienie; okno nie traci listy.
+    assert_eq!(server.cut("jan", true), 1);
+    wait_for(&mut jan_rx, "Suspended", |e| *e == Event::Suspended).await;
+    // W tym czasie Ola pisze, a Jan wysyła z kolejki.
+    ola.send(message("jan@hejka.test", "Jesteś?", "o1"));
+    jan.send(message("ola@hejka.test", "Wracam", "j1"));
+    let Event::Resumed { jid } = wait_for(&mut jan_rx, "Resumed", |e| {
+        matches!(
+            e,
+            Event::Resumed { .. } | Event::Online { .. } | Event::Roster(_)
+        )
+    })
+    .await
+    else {
+        panic!("sesja nie została wznowiona");
+    };
+    assert_eq!(jid, "jan@hejka.test/Test");
+    wait_for(
+        &mut jan_rx,
+        "wiadomość z kolejki serwera",
+        |e| matches!(e, Event::Message { body, .. } if body == "Jesteś?"),
+    )
+    .await;
+    wait_for(
+        &mut ola_rx,
+        "wiadomość z kolejki klienta",
+        |e| matches!(e, Event::Message { body, .. } if body == "Wracam"),
+    )
+    .await;
+    // Wznowiona sesja to ta sama sesja na serwerze.
+    assert_eq!(server.sessions_of("jan"), 1);
+}
+
+#[tokio::test]
+async fn silent_link_is_detected_and_unacked_messages_are_resent() {
+    let server = server().await;
+    let mut cfg = config(&server, "jan", "tajne");
+    cfg.network.keepalive = Some(Duration::from_secs(1));
+    let (jan, mut jan_rx) = spawn(cfg).unwrap();
+    wait_for(&mut jan_rx, "Online", |e| matches!(e, Event::Online { .. })).await;
+    wait_for(&mut jan_rx, "Roster", |e| matches!(e, Event::Roster(_))).await;
+    let (_ola, mut ola_rx) = login(&server, "ola", "haslo").await;
+
+    // Łącze milknie (np. telefon zmienił sieć): wiadomość nie dochodzi, ping zostaje bez odpowiedzi.
+    assert_eq!(server.freeze("jan"), 1);
+    jan.send(message("ola@hejka.test", "Nie zginę", "j7"));
+    wait_for(&mut jan_rx, "zerwanie wykryte", |e| *e == Event::Suspended).await;
+    // Serwer zakończył milczącą sesję – wznowienie się nie udaje, nowa sesja wysyła wiadomość
+    // jeszcze raz.
+    wait_for(&mut jan_rx, "nowa sesja", |e| {
+        matches!(e, Event::Online { .. })
+    })
+    .await;
+    wait_for(
+        &mut ola_rx,
+        "wiadomość wysłana ponownie",
+        |e| matches!(e, Event::Message { body, .. } if body == "Nie zginę"),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn client_state_indication_follows_background() {
+    let server = server().await;
+    let (jan, mut jan_rx) = login(&server, "jan", "tajne").await;
+    wait_for(&mut jan_rx, "Roster", |e| matches!(e, Event::Roster(_))).await;
+    assert_eq!(server.inactive("jan"), [false]);
+    jan.send(Command::SetInactive(true));
+    until("CSI w tle", || server.inactive("jan") == [true]).await;
+    jan.send(Command::SetInactive(false));
+    until("CSI na wierzchu", || server.inactive("jan") == [false]).await;
+    // Stan „w tle” przetrwa nowe połączenie (serwer go nie pamięta).
+    jan.send(Command::SetInactive(true));
+    until("CSI w tle", || server.inactive("jan") == [true]).await;
+    server.cut("jan", false);
+    wait_for(&mut jan_rx, "nowa sesja", |e| {
+        matches!(e, Event::Online { .. })
+    })
+    .await;
+    until("CSI po ponownym połączeniu", || {
+        server.inactive("jan") == [true]
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn resource_conflict_stops_reconnecting() {
+    let server = server().await;
+    server.set_replace_resource(true);
+    let (_first, mut first_rx) = login(&server, "jan", "tajne").await;
+    // Drugi program z tym samym zasobem wyrzuca pierwszy; pierwszy nie łączy się od nowa.
+    let (_second, mut second_rx) = login(&server, "jan", "tajne").await;
+    let Event::AuthFailed { reason } = wait_for(&mut first_rx, "konflikt", |e| {
+        matches!(e, Event::AuthFailed { .. })
+    })
+    .await
+    else {
+        unreachable!()
+    };
+    assert!(reason.starts_with("Konflikt zasobów"), "{reason}");
+    wait_for(&mut first_rx, "Closed", |e| *e == Event::Closed).await;
+    // Drugi zostaje w sieci.
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    while let Ok(ev) = second_rx.try_recv() {
+        assert!(
+            !matches!(ev, Event::Connecting | Event::Suspended | Event::Closed),
+            "{ev:?}"
+        );
+    }
+    assert_eq!(server.sessions_of("jan"), 1);
+}

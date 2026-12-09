@@ -15,14 +15,15 @@ use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 use tokio::sync::{mpsc, oneshot};
 
-use tokio_xmpp::connect::{DnsConfig, ServerConnector, TcpServerConnector};
+use tokio_xmpp::connect::{DnsConfig, ServerConnector};
 use tokio_xmpp::error::Error as XError;
 use tokio_xmpp::jid::{BareJid, Jid};
 use tokio_xmpp::parsers::ns;
 use tokio_xmpp::stanzastream::{Connection, StanzaStream};
 use tokio_xmpp::xmlstream::{StreamHeader, Timeouts};
 
-use crate::transport::{CertInfo, TlsServerConnector};
+use crate::tap::TapShared;
+use crate::transport::{CertInfo, PlainServerConnector, TlsServerConnector};
 use crate::{Config, ConfigError, Security, Server};
 
 /// Najdłuższa jedna próba (DNS, TCP, TLS, logowanie).
@@ -31,20 +32,33 @@ const FIRST_DELAY: Duration = Duration::from_secs(1);
 const MAX_DELAY: Duration = Duration::from_secs(60);
 /// Długość kolejek strumienia (stanzy przychodzące i wychodzące).
 const QUEUE_DEPTH: usize = 64;
+/// Cisza na łączu, po której `tokio-xmpp` sprawdza połączenie: prośbą o potwierdzenie
+/// (Stream Management, XEP-0198) albo pingiem (XEP-0199). Domyślne 5 min biblioteki to za długo
+/// – zerwane łącze telefonu wychodziło na jaw po 10 min.
+pub(crate) const KEEPALIVE: Duration = Duration::from_secs(90);
+/// Czas na odpowiedź na to sprawdzenie; po nim połączenie uznajemy za zerwane i łączymy od nowa.
+pub(crate) const KEEPALIVE_ANSWER: Duration = Duration::from_secs(30);
 
 /// Wynik próby połączenia – dla sesji.
 #[derive(Debug)]
 pub(crate) enum Status {
     Connecting,
-    Retrying { reason: String, retry_in: Duration },
+    Retrying {
+        reason: String,
+        retry_in: Duration,
+    },
     AuthFailed(String),
     Untrusted(Box<CertInfo>),
+    /// Serwer zakończył połączenie, bo inne połączenie konta użyło tego samego zasobu.
+    Conflict,
 }
 
 /// Strumień połączenia i kanał stanu prób.
 pub(crate) struct Link {
     pub stream: StanzaStream,
     pub status: mpsc::UnboundedReceiver<Status>,
+    /// Podsłuch strumienia: CSI (XEP-0352) i konflikt zasobów.
+    pub tap: Arc<TapShared>,
 }
 
 /// Instaluje dostawcę kryptografii rustls (ring). Wielokrotne wywołanie jest nieszkodliwe.
@@ -71,7 +85,12 @@ pub(crate) fn stanza_stream(cfg: &Config) -> Result<Link, ConfigError> {
         Server::Auto => DnsConfig::srv_default_client(&domain),
         Server::Host { host, port } => DnsConfig::no_srv(host, *port),
     };
-    let timeouts = Timeouts::default();
+    let keepalive = cfg.network.keepalive.unwrap_or(KEEPALIVE);
+    let timeouts = Timeouts {
+        read_timeout: keepalive,
+        response_timeout: KEEPALIVE_ANSWER.min(keepalive),
+    };
+    let tap = Arc::new(TapShared::default());
     let password = cfg.password.expose().to_owned();
     let (tx, rx) = mpsc::unbounded_channel();
     let jid = Jid::from(full);
@@ -97,32 +116,64 @@ pub(crate) fn stanza_stream(cfg: &Config) -> Result<Link, ConfigError> {
                     .collect::<HashSet<_>>(),
             ),
             untrusted: untrusted.clone(),
+            tap: tap.clone(),
         }
     };
     let stream = match cfg.security {
         Security::StartTls => StanzaStream::new(
-            reconnector(tls(false), jid, password, timeouts, tx, untrusted.clone()),
+            reconnector(
+                tls(false),
+                jid,
+                password,
+                timeouts,
+                tx,
+                untrusted.clone(),
+                tap.clone(),
+            ),
             QUEUE_DEPTH,
         ),
         Security::DirectTls => StanzaStream::new(
-            reconnector(tls(true), jid, password, timeouts, tx, untrusted.clone()),
+            reconnector(
+                tls(true),
+                jid,
+                password,
+                timeouts,
+                tx,
+                untrusted.clone(),
+                tap.clone(),
+            ),
             QUEUE_DEPTH,
         ),
         // Tylko serwer na tym komputerze – bez pośrednika; `localhost` jako adres – bez resolvera (na Androidzie może być jeszcze niedostępny).
         Security::PlainLocal => {
-            let c = TcpServerConnector::from(match &cfg.server {
-                Server::Host { host, port } if host == "localhost" => {
-                    DnsConfig::addr(&format!("127.0.0.1:{port}"))
-                }
-                _ => dns(false),
-            });
+            let c = PlainServerConnector {
+                dns: match &cfg.server {
+                    Server::Host { host, port } if host == "localhost" => {
+                        DnsConfig::addr(&format!("127.0.0.1:{port}"))
+                    }
+                    _ => dns(false),
+                },
+                tap: tap.clone(),
+            };
             StanzaStream::new(
-                reconnector(c, jid, password, timeouts, tx, untrusted.clone()),
+                reconnector(
+                    c,
+                    jid,
+                    password,
+                    timeouts,
+                    tx,
+                    untrusted.clone(),
+                    tap.clone(),
+                ),
                 QUEUE_DEPTH,
             )
         }
     };
-    Ok(Link { stream, status: rx })
+    Ok(Link {
+        stream,
+        status: rx,
+        tap,
+    })
 }
 
 type Reconnector = Box<dyn FnMut(Option<String>, oneshot::Sender<Connection>) + Send + 'static>;
@@ -134,6 +185,7 @@ fn reconnector<C: ServerConnector>(
     timeouts: Timeouts,
     status: mpsc::UnboundedSender<Status>,
     untrusted: Arc<Mutex<Option<CertInfo>>>,
+    tap: Arc<TapShared>,
 ) -> Reconnector {
     Box::new(move |_location, slot| {
         let (connector, jid, password, status, untrusted) = (
@@ -143,6 +195,12 @@ fn reconnector<C: ServerConnector>(
             status.clone(),
             untrusted.clone(),
         );
+        // Konflikt zasobów: ponowne połączenie wyrzuciłoby tamto połączenie, a ono nas – bez
+        // końca. Jak AQQ-RS: komunikat i koniec prób (`slot` porzucony kończy strumień).
+        if tap.take_conflict() {
+            let _ = status.send(Status::Conflict);
+            return;
+        }
         tokio::spawn(async move {
             let mut delay = FIRST_DELAY;
             loop {

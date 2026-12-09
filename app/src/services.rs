@@ -213,6 +213,7 @@ pub fn network(app: &AppHandle) -> Network {
     Network {
         proxy,
         trusted_certs: trusted,
+        keepalive: None,
     }
 }
 

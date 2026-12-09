@@ -916,15 +916,25 @@ zablokowanych (0191 zamiast list prywatności), TLS bezpośrednio (0368), weryfi
 - ✖ Własne rozszerzenia AQQ (`aqq.eu/protocol/rtt`, `aqq.eu/protocol/sivoip`) – działały tylko między klientami
   AQQ; tekst w czasie rzeczywistym i rozmowy głosowe – według standardów (XEP-0301, Jingle w etapie 10).
 
-### B. Niezawodność połączenia (ponad AQQ; najwięcej zyskuje Android)
+### B. Niezawodność połączenia (ponad AQQ; najwięcej zyskuje Android) ◐
 
-- ☐ **Ping do serwera (XEP-0199):** okresowo przy ciszy na łączu, brak odpowiedzi w limicie czasu = zerwane
-  połączenie i ponowienie (dziś program tylko odpowiada na ping).
-- ☐ **Stream Management (XEP-0198):** potwierdzanie strof i wznowienie sesji po chwilowym zerwaniu, ponowne
-  wysłanie niepotwierdzonych wiadomości; bez tego wiadomości mogą zginąć przy zmianie sieci w telefonie.
-- ☐ **Client State Indication (XEP-0352):** stan „w tle” na Androidzie i przy schowanym oknie – mniej ruchu
-  i baterii.
-- ☐ **Sprawdzanie obecności w pokojach (XEP-0410):** wykrycie, że serwer pokoju nas usunął, i ponowne wejście.
+Opis – `docs/ANALIZA.md` § „Niezawodność połączenia”. Bez nowych zależności; obecność w AQQ-RS – tylko konflikt
+zasobów (przeniesiony), reszta – własna.
+
+- ✅ **Ping do serwera (XEP-0199; 2026-12-09):** sprawdzenie po 90 s ciszy (`connect.rs`, `KEEPALIVE`), brak odpowiedzi
+  w 30 s = zerwane połączenie i ponowienie (wcześniej 5 + 5 min domyślne w `tokio-xmpp`). Test z „zamrożonym”
+  łączem serwera testowego.
+- ✅ **Stream Management (XEP-0198; 2026-12-09):** wznawianie sesji robi `tokio-xmpp`; program: zdarzenia
+  `Suspended`/`Resumed` (lista i pokoje zostają, wiadomości idą do kolejki), ponowne wysłanie niepotwierdzonych
+  wiadomości po nieudanym wznowieniu, obejście błędu biblioteki z `<failed/>` bez `h` (podsłuch `tap.rs`). Serwer
+  testowy: SM z wznawianiem, zerwanie i zamrożenie łącza.
+- ✅ **Client State Indication (XEP-0352; 2026-12-09):** okno schowane / program w tle (`visibilitychange` →
+  `app_visible`) → `Command::SetInactive`; nonzy wstawia podsłuch strumienia między strofami (`tokio-xmpp` ich nie
+  wysyła). Stan przetrwa ponowne połączenie.
+- ✅ **Sprawdzanie obecności w pokojach (XEP-0410; 2026-12-09):** ping własnego adresu w pokoju po 5 okresach ciszy
+  (7,5 min), „nie ma cię” → ponowne wejście. Test z pokojem, który „zapomina” uczestnika.
+- ✅ **Konflikt zasobów (z listy Androida; 2026-12-09, na podstawie AQQ-RS):** błąd strumienia `conflict` rozpoznany
+  w podsłuchu strumienia – komunikat jak w AQQ-RS i koniec prób.
 - ☐ Powiadomienia push (XEP-0357) na Androidzie – do decyzji (wymaga usługi push; zależność od Google albo
   UnifiedPush).
 
@@ -1205,10 +1215,9 @@ Jeden kod z komputerami; różnice okien w `app/src/platform.rs`, opis budowy i 
   komunikatu); napis „Wygląd systemowy nie ma podglądu.” na stronie Skórki; na telefonie tytuł rozmowy bez
   powtórzonego JID (gdy nick to sam JID – odstępstwo od „nick - JID - opis” wzoru: wąski pasek widoku) i bez
   napisu o upuszczaniu paczek w oknie Dodatków.
-- ☐ Konflikt zasobu: drugie połączenie z tym samym zasobem (np. kopia testowa obok wydania) – oba programy
-  wyrzucają się nawzajem bez końca, okno pokazuje tylko „Łączenie…”. Wzór rozwiązania – AQQ-RS `aqq-xmpp`
-  (`conflict` w błędzie strumienia: komunikat „Konflikt zasobów…” i koniec bez ponawiania); w Hejce przyczyna
-  ginie w ponawianiu strumienia `tokio-xmpp` (`session.rs`, `connect.rs`).
+- ✅ Konflikt zasobu (2026-12-09, etap 8b B): drugie połączenie z tym samym zasobem – pierwsze kończy się komunikatem
+  „Konflikt zasobów…” (wzór – AQQ-RS) zamiast wzajemnego wyrzucania bez końca; błąd strumienia rozpoznaje podsłuch
+  strumienia (`hejka-xmpp/src/tap.rs`), bo `tokio-xmpp` go nie przekazuje.
 - ☐ Wtyczka, która rzuca wyjątek od razu przy starcie (poza obsługą zdarzeń), zostaje w stanie „działa” bez
   komunikatu – błąd najwyższego poziomu skryptu Workera nie trafia do `report`.
 - ✅ DNS na Androidzie: `hickory-resolver` czyta serwery DNS przez kontekst Androida (`ndk-context`), którego

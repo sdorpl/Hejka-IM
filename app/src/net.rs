@@ -44,6 +44,13 @@ pub(crate) fn now() -> i64 {
 }
 
 impl Net {
+    /// Program w tle albo na wierzchu – stan dla serwerów wszystkich kont (CSI, XEP-0352).
+    pub(crate) fn set_inactive(&self, inactive: bool) {
+        for h in lock(&self.handles).values() {
+            h.send(Command::SetInactive(inactive));
+        }
+    }
+
     pub fn model(&self) -> MutexGuard<'_, Model> {
         lock(&self.model)
     }
@@ -69,10 +76,12 @@ impl Net {
 
     /// Polecenie dla połączenia konta; błąd, gdy konto nie jest połączone.
     pub(crate) fn send(&self, account: AccountId, cmd: Command) -> Result<(), String> {
-        let online = matches!(
-            self.model().conn.get(&account),
-            Some(ConnState::Online { .. })
-        );
+        // Sesja czekająca na wznowienie (XEP-0198) przyjmuje polecenia do kolejki.
+        let online = {
+            let m = self.model();
+            matches!(m.conn.get(&account), Some(ConnState::Online { .. }))
+                || m.suspended.contains(&account)
+        };
         match self.handle(account) {
             Some(h) if online && h.send(cmd) => Ok(()),
             _ => Err("Brak połączenia z serwerem".into()),
@@ -157,6 +166,9 @@ pub fn connect(app: &AppHandle, account: AccountId) {
     });
     if net.console.load(std::sync::atomic::Ordering::Relaxed) {
         handle.send(Command::SetConsole(true));
+    }
+    if crate::platform::in_background() {
+        handle.send(Command::SetInactive(true));
     }
     lock(&net.handles).insert(account, handle);
     let app = app.clone();

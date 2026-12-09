@@ -222,6 +222,9 @@ pub struct Model {
     stanza_prefix: String,
     stanza_seq: u64,
     next_line: u64,
+    /// Konta z zerwanym połączeniem, których sesja czeka na wznowienie (XEP-0198): lista
+    /// kontaktów zostaje, wiadomości idą do kolejki.
+    pub suspended: BTreeSet<AccountId>,
 }
 
 impl Model {
@@ -512,6 +515,7 @@ impl Model {
         let mut ui = Vec::new();
         match ev {
             Event::Connecting => {
+                self.suspended.remove(&account);
                 self.own_resources.remove(&account);
                 self.rooms_offline(account);
                 self.conn.insert(account, ConnState::Connecting);
@@ -541,7 +545,19 @@ impl Model {
                 self.conn.insert(account, ConnState::Online { jid });
                 ui.push(Ui::AccountsChanged);
             }
+            // Zerwane łącze z sesją do wznowienia: tylko „łączenie” – lista i pokoje zostają.
+            Event::Suspended => {
+                self.suspended.insert(account);
+                self.conn.insert(account, ConnState::Connecting);
+                ui.push(Ui::AccountsChanged);
+            }
+            Event::Resumed { jid } => {
+                self.suspended.remove(&account);
+                self.conn.insert(account, ConnState::Online { jid });
+                ui.push(Ui::AccountsChanged);
+            }
             Event::Closed => {
+                self.suspended.remove(&account);
                 // Odrzucone hasło zostaje widoczne do następnej próby.
                 if !matches!(self.conn.get(&account), Some(ConnState::AuthFailed { .. })) {
                     self.conn.insert(account, ConnState::Offline);
@@ -1180,6 +1196,43 @@ mod tests {
             }
         );
         assert!(!m.any_online());
+    }
+
+    #[test]
+    fn suspended_session_keeps_roster_until_resumed_or_reset() {
+        let mut m = Model::default();
+        m.apply(
+            A,
+            Event::Online {
+                jid: "a@b/c".into(),
+            },
+            0,
+        );
+        // Zerwane łącze z sesją do wznowienia: „łączenie”, ale bez czyszczenia listy.
+        assert_eq!(m.apply(A, Event::Suspended, 0), [Ui::AccountsChanged]);
+        assert_eq!(m.conn[&A], ConnState::Connecting);
+        assert!(m.suspended.contains(&A));
+        m.apply(
+            A,
+            Event::Resumed {
+                jid: "a@b/c".into(),
+            },
+            0,
+        );
+        assert_eq!(
+            m.conn[&A],
+            ConnState::Online {
+                jid: "a@b/c".into()
+            }
+        );
+        assert!(m.suspended.is_empty());
+        // Nieudane wznowienie – zwykłe łączenie od nowa.
+        m.apply(A, Event::Suspended, 0);
+        assert_eq!(
+            m.apply(A, Event::Connecting, 0),
+            [Ui::AccountsChanged, Ui::RosterChanged]
+        );
+        assert!(m.suspended.is_empty());
     }
 
     #[test]

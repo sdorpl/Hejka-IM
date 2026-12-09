@@ -47,6 +47,10 @@ pub(super) struct Room {
     /// Uczestnicy zgłoszeni przed naszą obecnością (kod 110): serwer wysyła ich pierwszych
     /// (XEP-0045 §7.2.3), a okno poznaje pokój dopiero z [`Event::RoomJoined`].
     early: Vec<Event>,
+    /// Ostatnia strofa od pokoju albo sprawdzenie obecności (XEP-0410).
+    last_seen: std::time::Instant,
+    /// Wysłano ping do własnego adresu w pokoju, czekamy na odpowiedź.
+    pinging: bool,
 }
 
 /// Odczytany element `<x xmlns='…muc#user'>`.
@@ -242,6 +246,68 @@ impl Session {
         self.rooms.contains_key(jid)
     }
 
+    /// Strofa od pokoju – pokój żyje, sprawdzanie obecności może poczekać.
+    pub(super) fn room_seen(&mut self, from: &Jid) {
+        if let Some(r) = self.rooms.get_mut(&from.to_bare()) {
+            r.last_seen = std::time::Instant::now();
+        }
+    }
+
+    /// Sprawdzanie obecności w pokojach (XEP-0410): po ciszy dłuższej niż `idle` ping do
+    /// własnego adresu w pokoju. Serwer pokoju potrafi „zapomnieć” uczestnika (restart, zerwane
+    /// połączenie między serwerami) bez słowa – wtedy wiadomości przestają przychodzić.
+    pub(super) async fn room_self_ping(&mut self, idle: std::time::Duration) {
+        if !self.online {
+            return;
+        }
+        let now = std::time::Instant::now();
+        let due: Vec<(BareJid, String)> = self
+            .rooms
+            .iter_mut()
+            .filter(|(_, r)| r.joined && now.duration_since(r.last_seen) >= idle)
+            .map(|(room, r)| {
+                // Bez odpowiedzi przez kolejny okres – pytamy jeszcze raz.
+                r.pinging = true;
+                r.last_seen = now;
+                (room.clone(), r.nick.clone())
+            })
+            .collect();
+        for (room, nick) in due {
+            let Ok(to) = format!("{room}/{nick}").parse::<Jid>() else {
+                continue;
+            };
+            let id = self.track(Pending::SelfPing(room), Some(to.clone()));
+            self.send(Iq::from_get(id, tokio_xmpp::parsers::ping::Ping).with_to(to))
+                .await;
+        }
+    }
+
+    /// Odpowiedź na sprawdzenie obecności: `None` – wynik (jesteśmy w pokoju).
+    pub(super) async fn self_ping_result(&mut self, room: BareJid, error: Option<&StanzaError>) {
+        let Some(r) = self.rooms.get_mut(&room) else {
+            return;
+        };
+        r.pinging = false;
+        r.last_seen = std::time::Instant::now();
+        let gone = match error.map(|e| &e.defined_condition) {
+            // Jesteśmy; serwer pokoju tylko nie obsługuje pingu do uczestników.
+            None
+            | Some(DefinedCondition::ServiceUnavailable)
+            | Some(DefinedCondition::FeatureNotImplemented) => false,
+            // Serwer pokoju chwilowo nieosiągalny – spróbujemy później.
+            Some(DefinedCondition::RemoteServerNotFound)
+            | Some(DefinedCondition::RemoteServerTimeout) => false,
+            // `not-acceptable`, `item-not-found` (zmieniony pseudonim) i inne – nie ma nas.
+            Some(_) => true,
+        };
+        if gone {
+            r.joined = false;
+            r.occupants = 0;
+            r.early.clear();
+            self.send_join(&room, false).await;
+        }
+    }
+
     async fn send_join(&self, room: &BareJid, history: bool) {
         let Some(r) = self.rooms.get(room) else {
             return;
@@ -290,6 +356,8 @@ impl Session {
             form: None,
             occupants: 0,
             early: Vec::new(),
+            last_seen: std::time::Instant::now(),
+            pinging: false,
         });
         entry.nick = nick;
         if password.is_some() {

@@ -791,6 +791,33 @@ wykonawcę WASM w rdzeniu (`crates/hejka-wasm`, `wasmi`; decyzja w PLAN, „Otwa
   (`Ctrl+Shift+F1/L/F2/F12` z AQQ działały w całym systemie) wymagają kodu dla każdego systemu – pominięte.
 - Hasło profilu i blokada „Zabezpiecz” z `tsSecurity` – pominięte (patrz PLAN, etap 5).
 
+### Niezawodność połączenia (ponad AQQ – etap 8b, część B, 2026-12-09)
+
+AQQ 3.0 tylko odpowiadał na ping serwera; zerwane łącze (zwłaszcza w telefonie) wychodziło na jaw po długim czasie,
+a wiadomości wysłane w tej chwili mogły zginąć. Hejka – ponad wzór, bez nowych okien i opcji:
+
+- Ping przy ciszy (XEP-0199): po 90 s bez danych od serwera program sprawdza połączenie – prośbą o potwierdzenie
+  Stream Management albo pingiem; brak odpowiedzi w 30 s = połączenie zerwane i łączenie od nowa (wcześniej
+  domyślne 5 + 5 min biblioteki).
+- Stream Management (XEP-0198), gdy serwer go ogłasza: po chwilowym zerwaniu sesja wznawia się bez utraty stanu –
+  lista kontaktów i pokoje zostają, konto na pasku pokazuje tylko „Łączenie…”, wiadomości wysłane w tym czasie
+  idą z kolejki, a serwer dosyła te, które czekały u niego. Gdy wznowienie się nie uda (sesja wygasła), program
+  łączy się od nowa i wysyła jeszcze raz wiadomości, których serwer nie potwierdził (odbiorca może dostać
+  wiadomość dwa razy – cena braku zgubionych). Obejście błędu `tokio-xmpp` 6.0: odpowiedź `<failed/>` bez
+  atrybutu `h` (dozwolona w XEP-0198, serwery tak odpowiadają po wygaśnięciu sesji) biblioteka odrzucała
+  i w kółko próbowała wznowić nieistniejącą sesję – podsłuch strumienia (`hejka-xmpp/src/tap.rs`) dopisuje `h='0'`.
+- Client State Indication (XEP-0352), gdy serwer ją ogłasza: okno główne schowane (zasobnik, zwinięcie) albo
+  program w tle na telefonie = stan „nieaktywny” – serwer wstrzymuje mniej ważne strofy (obecności, stany
+  pisania), co oszczędza transfer i baterię; powrót na ekran = „aktywny”. Stan przetrwa ponowne połączenie.
+  `tokio-xmpp` nie wysyła nonz poza Stream Management – wstawia je podsłuch strumienia, zawsze między strofami.
+- Konflikt zasobów (z testu na telefonie, wzór rozwiązania – AQQ-RS): gdy serwer kończy połączenie, bo inne
+  połączenie konta użyło tego samego zasobu, konto pokazuje „Konflikt zasobów: inne urządzenie połączyło się
+  z tym samym zasobem. Zmień nazwę zasobu w ustawieniach konta.” i nie łączy się od nowa (wcześniej oba programy
+  wyrzucały się nawzajem bez końca, a okno pokazywało tylko „Łączenie…”).
+- Sprawdzanie obecności w pokojach (XEP-0410): po 7,5 min ciszy w pokoju program pinguje własny adres w pokoju;
+  odpowiedź „nie ma cię” (np. usługa pokojów się zrestartowała) = ponowne wejście z tym samym pseudonimem, bez
+  historii; serwer bez pingu do uczestników albo chwilowo nieosiągalny – bez zmian.
+
 ## Opisy, dymki, podpowiedź (wzór: `frmSetState`, `frmInfoAlert`, `frmTooltip`)
 
 - „Zmień opis”: lista zapamiętanych opisów (najnowszy pierwszy, do 20, „(wyczyść listę)”) i „Automatycznie
