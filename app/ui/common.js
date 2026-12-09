@@ -352,7 +352,8 @@ const Hejka = (() => {
     const root = document.documentElement.style;
     for (const name of skinVars) root.removeProperty(name);
     skinVars = style.variables.map(([name]) => name);
-    for (const [name, value] of style.variables) root.setProperty(name, value);
+    // Margines cienia ustawia program (rozmiar okna liczy rdzeń) – skórka go nie nadpisze.
+    for (const [name, value] of style.variables) if (name !== "--hk-sh" && name !== "--hk-frame-shadow") root.setProperty(name, value);
     if (!skinSheet) {
       // Ikony przed arkuszem skórki – skórka może nadpisać ich reguły.
       iconSheet = new CSSStyleSheet();
@@ -372,6 +373,16 @@ const Hejka = (() => {
     // Przezroczysta ramka (skin.frame_transparent) – tylko przy własnej ramce tego okna.
     if (style.frame && style.skin_frame_transparent === true && html.dataset.hkFrame !== undefined) html.dataset.hkTransparent = "";
     else delete html.dataset.hkTransparent;
+    // Cień ramki: okno jest o niego większe z każdej strony (rdzeń), ramka leży o tyle do środka (--hk-sh).
+    const shadow = Number.isInteger(style.frame_shadow) && style.frame_shadow > 0 && style.frame_shadow <= 32
+      && html.dataset.hkTransparent !== undefined ? style.frame_shadow : 0;
+    if (shadow) {
+      html.dataset.hkShadow = "";
+      html.style.setProperty("--hk-frame-shadow", `${shadow}px`);
+    } else {
+      delete html.dataset.hkShadow;
+      html.style.removeProperty("--hk-frame-shadow");
+    }
     skinReadyResolve();
     for (const fn of templateListeners) {
       try { fn(); } catch (e) { notice(`Błąd okna: ${e}`); }
@@ -452,7 +463,7 @@ const Hejka = (() => {
       // Pasek się nie zbudował – bez niego okna nie dałoby się przesunąć: ramka systemu.
       document.getElementById("titlebar")?.remove();
       document.getElementById("frame-bg")?.remove();
-      for (const a of ["hkFrame", "hkActive", "hkMaximized", "hkTransparent"]) delete html.dataset[a];
+      for (const a of ["hkFrame", "hkActive", "hkMaximized", "hkTransparent", "hkShadow"]) delete html.dataset[a];
       invoke("frame_failed").catch(() => {});
       notice(`Ramka skórki: ${e}`);
     }

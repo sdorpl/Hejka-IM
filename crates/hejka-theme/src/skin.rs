@@ -90,6 +90,10 @@ pub struct Style {
     /// pod treścią rysuje się `#frame-bg` – skórka nadaje mu kolor z przezroczystością, zaokrąglenia.
     #[serde(rename = "skin_frame_transparent")]
     pub frame_transparent: bool,
+    /// Cień ramki (`skin.frame_shadow`, px, tylko z `frame_transparent`): okna są o niego większe
+    /// z każdej strony, cień skórka rysuje na `#frame-bg` (wzór: margines cienia ramki AQQ-RS).
+    #[serde(rename = "skin_frame_shadow")]
+    pub frame_shadow: u32,
     /// Kształt awatarów (`skin.avatar`): kwadrat (brak) albo koło; proporcje zawsze 1:1.
     #[serde(rename = "skin_avatar")]
     pub avatar: AvatarShape,
@@ -122,6 +126,9 @@ pub enum CompactMenu {
     Tabs,
     Submenus,
 }
+
+/// Największy cień ramki (px) – obca skórka nie powiększy okien bez końca.
+pub const MAX_FRAME_SHADOW: u32 = 32;
 
 /// Kształt awatarów skórki – zawsze 1:1; koło przycina obrazek do okręgu.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -196,6 +203,9 @@ struct Section {
     /// `true` – ramka częściowo przezroczysta (wymaga `frame`).
     #[serde(default)]
     frame_transparent: Option<bool>,
+    /// Cień ramki w px (0–[`MAX_FRAME_SHADOW`], wymaga `frame_transparent`).
+    #[serde(default)]
+    frame_shadow: Option<u32>,
     /// `square` (brak) albo `circle`.
     #[serde(default)]
     avatar: Option<AvatarShape>,
@@ -423,6 +433,17 @@ fn load_with(m: &Manifest, files: &dyn Files, strict: bool) -> Result<Style, Err
             "„frame_transparent” działa tylko z własną ramką („frame”: true)".into(),
         ));
     }
+    let frame_shadow = section.frame_shadow.unwrap_or(0);
+    if frame_shadow > MAX_FRAME_SHADOW {
+        return Err(Error::Package(format!(
+            "„frame_shadow” – najwyżej {MAX_FRAME_SHADOW} px"
+        )));
+    }
+    if frame_shadow > 0 && !frame_transparent {
+        return Err(Error::Package(
+            "„frame_shadow” działa tylko z przezroczystą ramką („frame_transparent”: true)".into(),
+        ));
+    }
     let options = crate::skin_options::parse(section.options)?;
     let suggests = section.suggests.check()?;
     let splash = section
@@ -440,6 +461,7 @@ fn load_with(m: &Manifest, files: &dyn Files, strict: bool) -> Result<Style, Err
         compact_menu: section.compact_menu.unwrap_or_default(),
         frame,
         frame_transparent,
+        frame_shadow,
         avatar: section.avatar.unwrap_or_default(),
         previews,
         icons,
@@ -637,16 +659,18 @@ mod tests {
         assert_eq!(s.compact_menu, CompactMenu::Tabs);
         assert!(!s.frame);
         assert!(!s.frame_transparent);
+        assert_eq!(s.frame_shadow, 0);
         assert_eq!(s.avatar, AvatarShape::Square);
         assert!(s.previews.is_empty());
 
         let m = manifest(&format!(
-            r#"{{{vars},"preview":{{"list":"p/lista.png","chat":"p/rozmowa.jpg"}},"recolor":false,"compact_menu":"submenus","frame":true,"frame_transparent":true,"avatar":"circle"}}"#
+            r#"{{{vars},"preview":{{"list":"p/lista.png","chat":"p/rozmowa.jpg"}},"recolor":false,"compact_menu":"submenus","frame":true,"frame_transparent":true,"frame_shadow":12,"avatar":"circle"}}"#
         ));
         let s = load(&m, &f).unwrap();
         assert!(!s.recolor);
         assert!(s.frame);
         assert!(s.frame_transparent);
+        assert_eq!(s.frame_shadow, 12);
         assert_eq!(s.avatar, AvatarShape::Circle);
         assert_eq!(s.compact_menu, CompactMenu::Submenus);
         assert_eq!(s.previews.len(), 2);
@@ -674,6 +698,10 @@ mod tests {
             r#""frame_transparent":1"#,
             r#""frame_transparent":true"#,
             r#""frame":false,"frame_transparent":true"#,
+            r#""frame":true,"frame_transparent":true,"frame_shadow":33"#,
+            r#""frame":true,"frame_transparent":true,"frame_shadow":-1"#,
+            r#""frame":true,"frame_transparent":true,"frame_shadow":"8px""#,
+            r#""frame":true,"frame_shadow":8"#,
             r#""avatar":"owal""#,
             r#""avatar":true"#,
         ] {

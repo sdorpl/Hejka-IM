@@ -535,6 +535,9 @@ pub struct WindowStyle {
     /// Własna ramka tego okna (pasek tytułu rysuje okno): przyciski i zmiana rozmiaru według wzoru;
     /// `None` – ramka systemu (skórka bez ramki, opcja wyłączona, wygląd systemowy, Android).
     frame: Option<crate::platform::Frame>,
+    /// Cień ramki, o który okno jest większe z każdej strony (px; 0 – bez cienia). Okno rysuje ramkę
+    /// o tyle do środka (`--hk-sh`); to samo źródło co rozmiar okien (`platform::sync_frames`).
+    frame_shadow: u32,
 }
 
 /// Styl okna głównego dla platformy: na komputerze według ustawienia („według platformy” – Normalny),
@@ -557,20 +560,32 @@ fn main_style_for(style: MainStyle, mobile: bool, frame: bool) -> MainStyle {
 /// Okna mają własną ramkę: komputer, skórka z `skin.frame`, opcja „Własna ramka okien” włączona,
 /// bez wyglądu systemowego (tam ramka zawsze systemowa).
 pub fn custom_frame(app: &AppHandle) -> bool {
+    current_frame(app).is_some()
+}
+
+/// Własna ramka okien (jak [`custom_frame`]) i jej cień w px (`skin.frame_shadow`, tylko przy
+/// `frame_transparent`); `None` – ramka systemu.
+pub fn current_frame(app: &AppHandle) -> Option<u32> {
     if cfg!(mobile) {
-        return false;
+        return None;
     }
     let settings = app.state::<AppState>().settings();
     let ap = settings.appearance;
     if ap.system || ap.system_frame {
-        return false;
+        return None;
     }
     let addons = app.state::<Addons>();
     let id = settings.skin;
     let (style, _) = addons.cached_style((id.clone(), ap.system, ap.colors), || {
         load_window_style(&addons.lib, &id, ap.system, ap.colors)
     });
-    style.frame
+    style.frame.then(|| {
+        if style.frame_transparent {
+            style.frame_shadow.min(hejka_theme::skin::MAX_FRAME_SHADOW)
+        } else {
+            0
+        }
+    })
 }
 
 /// Skórka bieżąca dla okien; uszkodzona – wygląd domyślny i komunikat.
@@ -595,6 +610,11 @@ pub fn skin_style(app: AppHandle, window: tauri::WebviewWindow) -> WindowStyle {
         fluent_support,
         builtin_templates: hejka_theme::template::builtin(),
         main_style: effective_main_style(settings.appearance.main_style, framed),
+        frame_shadow: if frame.is_some() {
+            current_frame(&app).unwrap_or(0)
+        } else {
+            0
+        },
         frame,
         colors,
         problems,

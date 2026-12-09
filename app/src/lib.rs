@@ -119,8 +119,11 @@ pub fn run() {
                     if let (Some(x), Some(y)) = (geometry.x, geometry.y) {
                         let _ = win.set_position(PhysicalPosition::new(x, y));
                     }
+                    // Własna ramka skórki: bez ramki systemu, okno większe o pasek tytułu i cień
+                    // (zapisane położenie to położenie widocznej ramki – okno przesuwa się o cień).
+                    platform::sync_frames_keep(app.handle(), geometry.x.is_some());
                 }
-                // Własna ramka skórki: bez ramki systemu, okno większe o pasek tytułu.
+                #[cfg(mobile)]
                 platform::sync_frames(app.handle());
                 platform::apply_fluent(&win, platform::current_fluent(app.handle()));
                 let _ = win.show();
@@ -355,12 +358,14 @@ pub(crate) fn remember_main_window(window: &tauri::Window) {
         let logical = size.to_logical::<f64>(scale);
         // Rozmiar treści – bez własnej ramki (przy starcie okno znów rośnie o ramkę).
         let (ew, eh) = crate::platform::frame_extra();
+        // Położenie widocznej ramki – bez marginesu cienia (przy starcie okno znów się o niego przesuwa).
+        let sh = (f64::from(crate::platform::frame_shadow()) * scale).round() as i32;
         let state = window.state::<AppState>();
         if let Err(e) = state.save_main_window(
             (logical.width - ew).max(1.0).round() as u32,
             (logical.height - eh).max(1.0).round() as u32,
-            pos.x,
-            pos.y,
+            pos.x + sh,
+            pos.y + sh,
         ) {
             eprintln!("Hejka IM: nie zapisano położenia okna: {e}");
         }

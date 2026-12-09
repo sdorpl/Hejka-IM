@@ -87,68 +87,119 @@ pub const FRAME_EXTRA: (f64, f64) = (2.0, 28.0);
 /// Okna mają teraz własną ramkę (stan po ostatnim [`sync_frames`]).
 static FRAMED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// Cień ramki skórki (px logiczne), o który okna są teraz większe z każdej strony – stan po ostatnim
+/// [`sync_frames`]. Cień leży w oknie, poza widoczną ramką (przezroczyste tło). Na podstawie AQQ-RS
+/// (`app/src/skin.rs`, `sync_shadow`), MIT.
+static SHADOW: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
 fn framed() -> bool {
     FRAMED.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-/// O ile okna są teraz większe od treści (własna ramka) – zapis rozmiaru okna listy.
+/// Cień ramki, o który okna są teraz większe z każdej strony (px logiczne; 0 – bez cienia).
+pub fn frame_shadow() -> u32 {
+    if framed() {
+        SHADOW.load(std::sync::atomic::Ordering::Relaxed)
+    } else {
+        0
+    }
+}
+
+/// O ile okno z ramką `framed` i cieniem `shadow` jest większe od treści.
+fn extra_for(framed: bool, shadow: u32) -> (f64, f64) {
+    if !framed {
+        return (0.0, 0.0);
+    }
+    let sh = 2.0 * f64::from(shadow);
+    (FRAME_EXTRA.0 + sh, FRAME_EXTRA.1 + sh)
+}
+
+/// O ile okna są teraz większe od treści (własna ramka i cień) – zapis rozmiaru okna listy.
 #[cfg_attr(mobile, allow(dead_code))]
 pub fn frame_extra() -> (f64, f64) {
-    if framed() { FRAME_EXTRA } else { (0.0, 0.0) }
+    extra_for(framed(), frame_shadow())
 }
 
 /// Ramka okien według skórki i ustawień – we wszystkich otwartych oknach, bez restartu: ramka systemu
 /// znika albo wraca, a okno rośnie albo maleje o [`FRAME_EXTRA`], żeby treść miała ten sam rozmiar.
 /// Okna odświeżą pasek tytułu po zdarzeniu `skin-changed`.
 pub fn sync_frames(app: &AppHandle) {
+    sync_frames_keep(app, true);
+}
+
+/// Jak [`sync_frames`]; `keep_position` – po zmianie cienia okna przesuwają się tak, żeby widoczna
+/// ramka została na miejscu (przy starcie bez zapisanego położenia – nie, położenie wybiera system).
+pub fn sync_frames_keep(app: &AppHandle, keep_position: bool) {
     #[cfg(desktop)]
     {
         use std::sync::atomic::Ordering;
-        let want = crate::addons::custom_frame(app);
-        let was = FRAMED.swap(want, Ordering::Relaxed);
+        let current = crate::addons::current_frame(app);
+        let want = current.is_some();
+        let shadow = current.unwrap_or(0);
+        let before = (frame_extra(), frame_shadow());
+        FRAMED.store(want, Ordering::Relaxed);
+        SHADOW.store(shadow, Ordering::Relaxed);
+        let after = (frame_extra(), frame_shadow());
+        let d = (after.0.0 - before.0.0, after.0.1 - before.0.1);
+        let shift = if keep_position {
+            f64::from(after.1) - f64::from(before.1)
+        } else {
+            0.0
+        };
         for (label, w) in app.webview_windows() {
             if !has_frame(&label) {
                 continue;
             }
-            set_frame(&w, want);
-            if was != want {
-                grow(&w, &label, if want { 1.0 } else { -1.0 });
+            set_frame(&w, want, shadow);
+            if d != (0.0, 0.0) {
+                grow(&w, &label, d, shift);
             }
         }
     }
     #[cfg(mobile)]
-    let _ = app;
+    let _ = (app, keep_position);
 }
 
 /// Okno nie zbudowało paska tytułu – wraca do ramki systemu (zawsze da się je przesunąć i zamknąć).
 #[tauri::command]
 pub fn frame_failed(window: WebviewWindow) {
     #[cfg(desktop)]
-    set_frame(&window, false);
+    set_frame(&window, false, 0);
     #[cfg(mobile)]
     let _ = window;
 }
 
-/// Ramka systemu albo własna (bez dekoracji; na Windows – cień i zaokrąglenia systemu 11).
+/// Ramka systemu albo własna (bez dekoracji; na Windows – cień i zaokrąglenia systemu 11, chyba że
+/// skórka rysuje własny cień – wtedy cień systemu objąłby też przezroczysty margines).
 #[cfg(desktop)]
-fn set_frame(w: &WebviewWindow, custom: bool) {
+fn set_frame(w: &WebviewWindow, custom: bool, shadow: u32) {
     let _ = w.set_decorations(!custom);
     #[cfg(target_os = "windows")]
-    let _ = w.set_shadow(custom);
+    let _ = w.set_shadow(custom && shadow == 0);
+    #[cfg(not(target_os = "windows"))]
+    let _ = shadow;
 }
 
-/// Zmienia rozmiar okna o ramkę (`sign` = 1 dodaje, −1 odejmuje); okno o stałym rozmiarze dostaje też
-/// nowy najmniejszy i największy rozmiar.
+/// Zmienia rozmiar okna o różnicę ramki i cienia `d` (px logiczne, ujemna – zmniejsza); okno o stałym
+/// rozmiarze dostaje też nowy najmniejszy i największy rozmiar. `shift` – zmiana cienia: okno
+/// przesuwa się o nią w lewo i w górę, żeby widoczna ramka została na miejscu (zmaksymalizowane – nie).
 #[cfg(desktop)]
-fn grow(w: &WebviewWindow, label: &str, sign: f64) {
+fn grow(w: &WebviewWindow, label: &str, d: (f64, f64), shift: f64) {
     use tauri::LogicalSize;
     let scale = w.scale_factor().unwrap_or(1.0);
     let Ok(size) = w.inner_size() else { return };
     let size = size.to_logical::<f64>(scale);
     let new = LogicalSize::new(
-        (size.width + sign * FRAME_EXTRA.0).max(100.0),
-        (size.height + sign * FRAME_EXTRA.1).max(100.0),
+        (size.width + d.0).max(100.0),
+        (size.height + d.1).max(100.0),
     );
+    if shift != 0.0
+        && !w.is_maximized().unwrap_or(false)
+        && let Ok(pos) = w.outer_position()
+    {
+        let px = (shift * scale).round() as i32;
+        let _ = w.set_position(tauri::PhysicalPosition::new(pos.x - px, pos.y - px));
+    }
     if !frame_of(label).resizable {
         let _ = w.set_min_size(None::<LogicalSize<f64>>);
         let _ = w.set_max_size(None::<LogicalSize<f64>>);
@@ -229,7 +280,7 @@ pub fn open(app: &AppHandle, win: Win<'_>, focus: bool) -> Result<bool, String> 
         };
         // Własna ramka: treść ma ten sam rozmiar co przy ramce systemu.
         let custom = framed() && has_frame(win.label);
-        let extra = if custom { FRAME_EXTRA } else { (0.0, 0.0) };
+        let extra = if custom { frame_extra() } else { (0.0, 0.0) };
         let size = (win.size.0 + extra.0, win.size.1 + extra.1);
         let min = (min.0 + extra.0, min.1 + extra.1);
         let b = tauri::WebviewWindowBuilder::new(
@@ -252,7 +303,7 @@ pub fn open(app: &AppHandle, win: Win<'_>, focus: bool) -> Result<bool, String> 
         let b = b.transparent(true);
         let w = b.build().map_err(|e| e.to_string())?;
         if custom {
-            set_frame(&w, true);
+            set_frame(&w, true, frame_shadow());
         }
         apply_fluent(&w, current_fluent(app));
         Ok(false)

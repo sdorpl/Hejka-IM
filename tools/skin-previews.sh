@@ -67,6 +67,8 @@ shot() {
     tries=0
     while :; do
         import -window "$WID" "$1"
+        # Cień ramki (skin.frame_shadow) – bez kompozytora margines byłby czarny: podgląd bez niego.
+        [ "$shadow" -gt 0 ] && mogrify -shave "${shadow}x${shadow}" "$1"
         [ "$(convert "$1" -format %k info:)" -gt 20 ] && break
         tries=$((tries + 1))
         [ "$tries" -lt 15 ] || fail "$1 – puste okno"
@@ -82,6 +84,7 @@ server_pid=$!
 for dir in "$@"; do
     dir="$(cd "$dir" && pwd)"
     id="$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["id"])' "$dir/addon.json")"
+    shadow="$(python3 -I -c 'import json,sys; s=json.load(open(sys.argv[1])).get("skin",{}); v=s.get("frame_shadow",0); print(v if isinstance(v,int) and 0<=v<=32 and s.get("frame_transparent") is True else 0)' "$dir/addon.json")"
     echo "Skórka $id"
     rm -rf "$HEJKA_DATA_DIR"
     mkdir -p "$HEJKA_DATA_DIR/addons/skins"

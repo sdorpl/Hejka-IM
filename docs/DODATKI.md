@@ -114,6 +114,13 @@ Do tego część zależna od rodzaju (niżej). Plik w UTF-8, do 256 KiB.
   border-radius: 8px 8px 0 0 }`); okno zmaksymalizowane – `html[data-hk-maximized]`. Na Linuksie przezroczystość
   wymaga kompozytora okien (bez niego przezroczyste miejsca są czarne). Inna wartość niż `true`/`false` albo
   `true` bez `frame` – odmowa instalacji.
+- **`frame_shadow`** – cień ramki w px (0–32, tylko z `frame_transparent: true`): okno jest o tyle większe
+  z każdej strony, a ramka, pasek tytułu, strefy zmiany rozmiaru i `#frame-bg` leżą o tyle do środka (zmienna
+  `--hk-sh`, `data-hk-shadow` na `<html>`). Cień skórka rysuje na `#frame-bg` przez `box-shadow` (domyślny –
+  miękki, czarny), np. `#frame-bg { box-shadow: 0 2px 10px rgba(0, 0, 0, .55) }`; nie ustawia `inset`
+  ani `margin` tego elementu. Okno zmaksymalizowane – bez cienia (`--hk-sh: 0px`). Kliknięcia w cień trafiają do
+  okna (nie przechodzą do okna pod spodem), strefy zmiany rozmiaru sięgają 4 px w cień. Inna wartość albo cień
+  bez `frame_transparent` – odmowa instalacji.
 - **`avatar`** – kształt awatarów: `square` (brak) albo `circle` (koło, `data-hk-avatar="circle"`). Awatar ma
   zawsze proporcje **1:1**: rozmiar wyznacza `width`, wysokość program liczy sam (`aspect-ratio`), obrazek
   wypełnia kwadrat (przycięty, wyśrodkowany). Inna wartość – odmowa instalacji.
@@ -344,10 +351,11 @@ connecting), `[data-hk-window]` (okno (na <html>), nazwy z „windows”), `[dat
 szkielet ze skórki (na <html>)), `[data-hk-frame]` (okno ma własną ramkę skórki (na <html>)), `[data-hk-active]` (okno
 aktywne: true, false (na <html>, przy własnej ramce)), `[data-hk-maximized]` (okno zmaksymalizowane (na <html>, przy
 własnej ramce)), `[data-hk-transparent]` (ramka przezroczysta: tło <html> przezroczyste (na <html>,
-skin.frame_transparent przy własnej ramce)), `[data-hk-avatar]` (kształt awatarów (na <html>): square, circle
-(skin.avatar)), `.nick-N` (kolor pseudonimu w pokoju: .nick-1 … .nick-24), `[data-hk-main-style]` (styl okna głównego
-(na <html>): normal, compact), `[data-hk-compact-menu]` (układ menu kompaktowego (na <html>): tabs, submenus),
-`[data-icon]` (ikona przed elementem (::before): nazwa z „Ikony”, obrazek w zmiennej --hk-icon-<nazwa>),
+skin.frame_transparent przy własnej ramce)), `[data-hk-shadow]` (okno z cieniem ramki (na <html>, skin.frame_shadow);
+--hk-sh – margines cienia w px (0 po maksymalizacji)), `[data-hk-avatar]` (kształt awatarów (na <html>): square,
+circle (skin.avatar)), `.nick-N` (kolor pseudonimu w pokoju: .nick-1 … .nick-24), `[data-hk-main-style]` (styl okna
+głównego (na <html>): normal, compact), `[data-hk-compact-menu]` (układ menu kompaktowego (na <html>): tabs,
+submenus), `[data-icon]` (ikona przed elementem (::before): nazwa z „Ikony”, obrazek w zmiennej --hk-icon-<nazwa>),
 `[data-hk-opt-avatars]` (opcja awatarów na liście (na <html>): off, always, selected), `[data-hk-opt-empty-avatars]`
 (puste awatary (na <html>): show, hide), `[data-hk-opt-jid]` (JID na liście (na <html>): off, always, selected),
 `[data-hk-opt-header]` (karta konta nad listą (na <html>): on, off), `[data-hk-opt-contacts-button]` (przycisk
@@ -357,16 +365,18 @@ skin.frame_transparent przy własnej ramce)), `[data-hk-avatar]` (kształt awata
 (podświetlanie kontrolek pod kursorem (na <html>): on, off), `[data-hk-opt-animations]` (animacje i przejścia (na
 <html>): on, off), `[data-hk-skin-*]` (opcje skórki ze skin.options (na <html>): data-hk-skin-<id>="on|off|<wybór>").
 
-**Zmienne:** `--hk-bg` (tło okien), `--hk-bg-deep` (tło pól i pasków), `--hk-menubar-top` (pasek menu – góra
-gradientu), `--hk-menubar-bot` (pasek menu – dół gradientu), `--hk-card` (tło kart), `--hk-card-border` (ramki),
-`--hk-group-top` (nagłówek grupy – góra gradientu), `--hk-group-bot` (nagłówek grupy – dół gradientu), `--hk-accent`
-(wyróżnienie), `--hk-accent-muted` (wyróżnienie przygaszone), `--hk-fg` (tekst), `--hk-muted` (tekst drugorzędny),
-`--hk-dim` (tekst przygaszony), `--hk-error` (błąd), `--hk-online` (stan dostępny), `--hk-offline` (stan niedostępny),
-`--hk-font` (czcionka), `--hk-line` (linie oddzielające paski), `--hk-hover` (wskazanie w menu), `--hk-row-hover`
-(wskazanie na liście), `--hk-pick` (pozycja wybrana), `--hk-shadow` (cień), `--hk-backdrop` (tło pod oknem
-dialogowym), `--hk-link` (odnośnik), `--hk-notice-bg` (tło komunikatu), `--hk-avatar-fg` (awatar zastępczy – znak),
-`--hk-avatar-bg` (awatar zastępczy – tło), `--hk-chatty` (stan chętny do rozmowy), `--hk-away` (stan zaraz wracam),
-`--hk-xa` (stan nieosiągalny), `--hk-busy` (stan nie przeszkadzać), `--hk-scroll-thumb` (pasek przewijania – suwak),
+**Zmienne:** `--hk-sh` (margines cienia ramki w px (ustawia program, skórka tylko czyta; 0 bez cienia i po
+maksymalizacji)), `--hk-frame-shadow` (cień ramki ze skin.frame_shadow (ustawia program, skórka tylko czyta)),
+`--hk-bg` (tło okien), `--hk-bg-deep` (tło pól i pasków), `--hk-menubar-top` (pasek menu – góra gradientu),
+`--hk-menubar-bot` (pasek menu – dół gradientu), `--hk-card` (tło kart), `--hk-card-border` (ramki), `--hk-group-top`
+(nagłówek grupy – góra gradientu), `--hk-group-bot` (nagłówek grupy – dół gradientu), `--hk-accent` (wyróżnienie),
+`--hk-accent-muted` (wyróżnienie przygaszone), `--hk-fg` (tekst), `--hk-muted` (tekst drugorzędny), `--hk-dim` (tekst
+przygaszony), `--hk-error` (błąd), `--hk-online` (stan dostępny), `--hk-offline` (stan niedostępny), `--hk-font`
+(czcionka), `--hk-line` (linie oddzielające paski), `--hk-hover` (wskazanie w menu), `--hk-row-hover` (wskazanie na
+liście), `--hk-pick` (pozycja wybrana), `--hk-shadow` (cień), `--hk-backdrop` (tło pod oknem dialogowym), `--hk-link`
+(odnośnik), `--hk-notice-bg` (tło komunikatu), `--hk-avatar-fg` (awatar zastępczy – znak), `--hk-avatar-bg` (awatar
+zastępczy – tło), `--hk-chatty` (stan chętny do rozmowy), `--hk-away` (stan zaraz wracam), `--hk-xa` (stan
+nieosiągalny), `--hk-busy` (stan nie przeszkadzać), `--hk-scroll-thumb` (pasek przewijania – suwak),
 `--hk-scroll-track` (pasek przewijania – tło), `--hk-console-bg` (tło konsoli XML), `--hk-xml-in` (konsola – strofa
 przychodząca), `--hk-xml-out` (konsola – strofa wychodząca).
 

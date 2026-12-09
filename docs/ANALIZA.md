@@ -169,8 +169,8 @@ decyzje własne, okno po oknie. Stan funkcji – `docs/PLAN.md`.
   `CW.png` i pliki kompozycji (`Contacts/Body.htm`, `Message/body.htm`, gradienty z obrazków pasków). Wszystkie
   mają własną ramkę (`frame`) i szablony; bez grafik AQQ (tła z żarówką, serca, logo, ikony stanów z logo) –
   sam CSS, a w „Srebrnej 7” własne ikony stanów SVG (kwadraciki z połyskiem jak w AQQ 7).
-  - „Srebrna 7” (AQQ 7): szklana, przezroczysta ramka Windows 7 z zaokrąglonymi górnymi rogami
-    (`frame_transparent`, tafla na `#frame-bg`; tafla 6 px, ciemny tytuł w jasnej poświacie, jasna i ciemna
+  - „Srebrna 7” (AQQ 7): szklana, przezroczysta ramka Windows 7 z zaokrąglonymi górnymi rogami i cieniem
+    (`frame_transparent`, `frame_shadow` 12 px, tafla na `#frame-bg`; tafla 6 px, ciemny tytuł w jasnej poświacie, jasna i ciemna
     linia wokół treści), pasek kwadratowych przycisków w ramkach `#a1a9b4`, karta konta w jasnej ramce, grupy –
     trójkąt, nazwa `#1e329b` i linia `#8793c0` do prawej, zaznaczenie `#dfecf9`→`#c1dbfc` w ramce `#7da2ce`
     z identyfikatorem i awatarem, wiadomości na tle `#f1f5fa`→`#fcfcfd` z awatarem w ramce, nadawcą `#0066d3`
@@ -422,7 +422,10 @@ program w HTML/CSS, skórka ją tylko stylizuje (`skin.frame: true`, części `#
   tworzeniu okna, więc każde okno komputera powstaje z przezroczystym tłem (jak w AQQ-RS `apply_builder`),
   a nieprzezroczyste tło `<html>` daje zwykłe okno. Przy `frame_transparent` tło `<html>` znika (przezroczysty
   obrazek tła zatrzymuje przejęcie tła `<body>`, CSS 2.1 §14.2), widać `<body>` i `#frame-bg` (szkło skórki).
-  Linux bez kompozytora – przezroczyste miejsca czarne. Cienia w CSS (margines wokół okna) nie ma.
+  Linux bez kompozytora – przezroczyste miejsca czarne. Cień w CSS (`skin.frame_shadow`): okno większe o margines
+  z każdej strony (`platform::sync_frames`, jak `sync_shadow` w AQQ-RS), ramka wcięta o `--hk-sh`; zmiana cienia
+  przesuwa okna o różnicę (ramka na miejscu), start bez zapisanego położenia – bez przesuwania; na Windows cień
+  systemu wyłączony, gdy skórka ma własny. Podglądy skórek (`tools/skin-previews.sh`) są przycinane o cień.
   Przepuszczanie kliknięć przez cień – ✖ (Tauri nie ma kształtu okna).
 
 ### Kontrakt skórek (projekt)

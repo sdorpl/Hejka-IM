@@ -68,6 +68,7 @@
     },
     "frame": true,
     "frame_transparent": true,
+    "frame_shadow": 12,
     "icons": {
       "state-available": "ikony/stan-available.svg",
       "state-chatty": "ikony/stan-chatty.svg",

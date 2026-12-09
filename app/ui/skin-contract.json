@@ -287,6 +287,7 @@
     "[data-hk-active]": "okno aktywne: true, false (na <html>, przy własnej ramce)",
     "[data-hk-maximized]": "okno zmaksymalizowane (na <html>, przy własnej ramce)",
     "[data-hk-transparent]": "ramka przezroczysta: tło <html> przezroczyste (na <html>, skin.frame_transparent przy własnej ramce)",
+    "[data-hk-shadow]": "okno z cieniem ramki (na <html>, skin.frame_shadow); --hk-sh – margines cienia w px (0 po maksymalizacji)",
     "[data-hk-avatar]": "kształt awatarów (na <html>): square, circle (skin.avatar)",
     ".nick-N": "kolor pseudonimu w pokoju: .nick-1 … .nick-24",
     "[data-hk-main-style]": "styl okna głównego (na <html>): normal, compact",
@@ -305,6 +306,8 @@
     "[data-hk-skin-*]": "opcje skórki ze skin.options (na <html>): data-hk-skin-<id>=\"on|off|<wybór>\""
   },
   "variables": {
+    "--hk-sh": "margines cienia ramki w px (ustawia program, skórka tylko czyta; 0 bez cienia i po maksymalizacji)",
+    "--hk-frame-shadow": "cień ramki ze skin.frame_shadow (ustawia program, skórka tylko czyta)",
     "--hk-bg": "tło okien",
     "--hk-bg-deep": "tło pól i pasków",
     "--hk-menubar-top": "pasek menu – góra gradientu",

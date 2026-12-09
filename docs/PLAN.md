@@ -287,8 +287,11 @@ ustawienia: Proxy, Bezpieczeństwo, Skróty klawiaturowe.
   szkło i zaokrąglenia skórka rysuje na `#frame-bg` (wzór: AQQ-RS, `#sk-frame-bg`; „Srebrna 7” – szkło Windows 7
   z zaokrąglonymi rogami); okna komputera mają przezroczyste tło WebView od utworzenia (Linux – wymaga
   kompozytora). `skin.avatar` – `square` albo `circle`; awatar zawsze 1:1 (rozmiar z `width`), „Różana” – koło.
-  Poprawka: klasa pustej listy `.empty` nie rozciąga już awatara bez obrazka. Odstępstwa: bez cienia za oknem
-  (marginesu cienia jak FORMOFFSET – rozmiar okien zostaje jak przy ramce bez cienia).
+  Poprawka: klasa pustej listy `.empty` nie rozciąga już awatara bez obrazka. `skin.frame_shadow` – cień ramki:
+  okna większe o margines cienia (wzór: FORMOFFSET w AQQ-RS), ramka wcięta o `--hk-sh`, przy zmianie skórki
+  widoczna ramka zostaje na miejscu, zapisane położenie okna listy – położenie ramki; bez cienia po
+  maksymalizacji; „Srebrna 7” – cień 12 px. Odstępstwo: kliknięcia w cień nie przechodzą do okna pod spodem
+  (Tauri nie ma kształtu okna).
 - ✅ Emotikony: zestaw wbudowany ze znaków Unicode (bez grafik), zestawy z paczek (obrazki albo tekst), kilka
   zestawów naraz z priorytetem; w rozmowach i opisach kontaktów na liście (opcje), „Restrykcyjnie”, adresy bez
   zmian; zamiana tylko na węzły DOM. Okno wyboru – warstwa nad polem wpisywania (przycisk „Emotki”, zakładka na
