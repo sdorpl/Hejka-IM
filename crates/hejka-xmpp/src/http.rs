@@ -607,6 +607,82 @@ pub async fn fetch(url: &str, max: usize, opts: &Options) -> Result<(Vec<u8>, Fe
     Ok((data, f))
 }
 
+/// Typ treści żądania `POST`: `typ/podtyp` z dozwolonych znaków, opcjonalnie `; charset=…`;
+/// bez znaków sterujących (nie da się nim dopisać nagłówka).
+pub fn content_type_ok(t: &str) -> bool {
+    let token = |s: &str| {
+        !s.is_empty()
+            && s.len() <= 64
+            && s.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"!#$&-^_.+".contains(&b))
+    };
+    let (mime, param) = match t.split_once(';') {
+        Some((m, p)) => (m.trim(), Some(p.trim())),
+        None => (t.trim(), None),
+    };
+    let mime_ok = mime
+        .split_once('/')
+        .is_some_and(|(a, b)| token(a) && token(b));
+    let param_ok = param.is_none_or(|p| {
+        p.split_once('=')
+            .is_some_and(|(k, v)| k.trim().eq_ignore_ascii_case("charset") && token(v.trim()))
+    });
+    t.len() <= 128 && mime_ok && param_ok
+}
+
+/// Wysyła `body` żądaniem `POST` (typ treści `content_type`, sprawdzany: [`content_type_ok`]) i
+/// zwraca odpowiedź – najwyżej `max` bajtów. Bez przekierowań (treść nie idzie pod inny adres);
+/// kod spoza 2xx – błąd.
+pub async fn post(
+    url: &str,
+    body: &[u8],
+    content_type: &str,
+    max: usize,
+    opts: &Options,
+) -> Result<(Vec<u8>, Fetched), String> {
+    let url = Url::parse(url)?;
+    if !content_type_ok(content_type) {
+        return Err("Nieprawidłowy typ treści".into());
+    }
+    let mut stream = open(&url, opts).await?;
+    let req = format!(
+        "POST {} HTTP/1.1\r\nHost: {}\r\nUser-Agent: Hejka IM\r\nAccept-Encoding: identity\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        url.target,
+        url.host_header(),
+        body.len()
+    );
+    timed(stream.write_all(req.as_bytes()), IO_TIMEOUT).await?;
+    timed(stream.write_all(body), IO_TIMEOUT).await?;
+    timed(stream.flush(), IO_TIMEOUT).await?;
+    let mut r = BufReader::new(stream);
+    let head = read_head(&mut r).await?;
+    if matches!(head.status, 301 | 302 | 303 | 307 | 308) {
+        return Err(format!(
+            "Serwer przekierowuje pod inny adres (HTTP {}) – niedozwolone",
+            head.status
+        ));
+    }
+    if !(200..300).contains(&head.status) {
+        return Err(status_error(head.status));
+    }
+    let mut data = Vec::new();
+    let mut sink = |b: &[u8]| {
+        data.extend_from_slice(b);
+        Ok(())
+    };
+    let size = read_body(&mut r, &head, max as u64, &Cancel::default(), &mut sink).await?;
+    Ok((
+        data,
+        Fetched {
+            size,
+            content_type: head
+                .get("content-type")
+                .map(|v| v.chars().take(255).collect()),
+            url: url.to_string(),
+        },
+    ))
+}
+
 /// Pobiera do pliku `dest`: najpierw `dest.part`, po całości – zmiana nazwy (bez połówek plików).
 pub async fn download(
     url: &str,
@@ -833,6 +909,58 @@ mod tests {
         .await
         .unwrap_err();
         assert!(e.contains("http") || e.contains("lokalnej"), "{e}");
+    }
+
+    #[tokio::test]
+    async fn post_sends_body_and_refuses_redirects() {
+        let (base, h) = server(
+            b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}"
+                .to_vec(),
+        )
+        .await;
+        let (data, f) = post(
+            &format!("{base}/api?x=1"),
+            b"a=1&b=2",
+            "application/x-www-form-urlencoded; charset=utf-8",
+            100,
+            &local(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(data, b"{}");
+        assert_eq!(f.content_type.as_deref(), Some("application/json"));
+        let req = String::from_utf8(h.await.unwrap()).unwrap();
+        assert!(req.starts_with("POST /api?x=1 HTTP/1.1\r\n"), "{req}");
+        assert!(req.contains("Content-Length: 7\r\n"));
+        assert!(req.ends_with("\r\n\r\na=1&b=2"));
+        let (base, _h) = server(b"HTTP/1.1 302 Found\r\nLocation: /x\r\n\r\n".to_vec()).await;
+        let e = post(&base, b"", "text/plain", 100, &local())
+            .await
+            .unwrap_err();
+        assert!(e.contains("przekierowuje"), "{e}");
+        let (base, _h) = server(b"HTTP/1.1 500 Oops\r\n\r\n".to_vec()).await;
+        assert!(
+            post(&base, b"", "text/plain", 100, &local())
+                .await
+                .unwrap_err()
+                .contains("500")
+        );
+        let e = post(&base, b"", "text/plain\r\nX-Evil: 1", 100, &local())
+            .await
+            .unwrap_err();
+        assert!(e.contains("typ treści"));
+    }
+
+    #[test]
+    fn content_types() {
+        assert!(content_type_ok("application/json"));
+        assert!(content_type_ok("text/plain; charset=UTF-8"));
+        assert!(content_type_ok("application/vnd.api+json"));
+        assert!(!content_type_ok("text"));
+        assert!(!content_type_ok("text/plain; boundary=x"));
+        assert!(!content_type_ok("text/plain\r\nHost: x"));
+        assert!(!content_type_ok("text /plain"));
+        assert!(!content_type_ok(""));
     }
 
     #[tokio::test]

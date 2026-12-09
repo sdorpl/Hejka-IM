@@ -739,12 +739,15 @@ użytkownika 2026-12-07 – wtyczki JS w Web Workerze teraz, WASM później. SDK
   menu (`EditPopUpMenuItem` → `command-update`: napis i ukrycie, tylko własnych poleceń z opisu), wiersz
   podpowiedzi (`ToolTip/AddItem` → `contact-tooltip`, tylko tekst z nazwą wtyczki), dźwięk (`Plugin/PlaySound` →
   `play-sound`: tylko dźwięki zdarzeń programu z zestawu użytkownika, nie pliki wtyczki), wersja i język programu
-  (`GetLangCode` → `start.app`), pobieranie (`URLGet` → `http-get`).
+  (`GetLangCode` → `start.app`), pobieranie i wysyłanie (`URLGet` → `http-get`, `URLPost` → `http-post`).
 - **Klient HTTP wtyczki.** Wzór pozwalał wtyczce pobrać dowolny adres; tu – tylko `https` do hostów z listy
   `plugin.http` w opisie (pokazywanej w instalatorze i menedżerze), przez klienta rdzenia (`hejka-xmpp::http`:
   pośrednik z ustawień, weryfikacja certyfikatu, adresy lokalne zablokowane) z wyłączonymi przekierowaniami – host
-  sprawdzony przed pobraniem nie zmienia się po drodze. Odpowiedź do 256 KiB jako tekst. `URLPost` – pominięte
-  (wtyczka nie wysyła danych na zewnątrz; do decyzji, gdy będzie potrzebne).
+  sprawdzony przed pobraniem nie zmienia się po drodze. Odpowiedź do 256 KiB jako tekst. `URLPost` → `http-post`
+  (decyzja użytkownika 2026-12-09: pod tym samym uprawnieniem `http`, więc zgoda na listę hostów to zgoda na
+  pobieranie i wysyłanie – tak opisuje ją instalator): treść tekstem do 12 KiB, typ treści tylko `typ/podtyp`
+  z opcjonalnym `charset` (nie da się nim dopisać nagłówka), te same hosty i zasady; przekierowanie odpowiedzi to
+  błąd (treść nie idzie pod inny adres).
 - **Granice API 2.** Wizytówka: odpowiedź serwera albo błąd po 15 s, najwyżej 64 zapytania naraz. Dopiski
   w podpowiedziach i zmiany poleceń żyją tylko z uruchomioną wtyczką (start, wyłączenie, usunięcie – czyszczone),
   do 1000 dopisków na wtyczkę po 200 znaków. `tab-open` nie otwiera pokoju (wejście do pokoju to osobna decyzja

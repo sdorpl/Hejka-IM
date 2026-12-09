@@ -694,3 +694,19 @@ fn sent_times() {
     assert_eq!(sent_time(&json!({ "time": 5 })), Ok(None));
     assert!(sent_time(&json!({ "time": "x" })).is_err());
 }
+
+/// `http-post`: treść tekstem do limitu, typ treści sprawdzany (bez dopisywania nagłówków).
+#[test]
+fn http_post_body() {
+    assert_eq!(
+        post_body(&json!({ "body": "a=1" })).unwrap(),
+        ("a=1".to_owned(), "text/plain; charset=utf-8".to_owned())
+    );
+    assert_eq!(
+        post_body(&json!({ "type": "application/json" })).unwrap().1,
+        "application/json"
+    );
+    assert!(post_body(&json!({ "body": 5 })).is_err());
+    assert!(post_body(&json!({ "body": "x".repeat(HTTP_POST_MAX + 1) })).is_err());
+    assert!(post_body(&json!({ "type": "text/plain\r\nX-A: 1" })).is_err());
+}

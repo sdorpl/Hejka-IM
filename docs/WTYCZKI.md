@@ -78,7 +78,7 @@ i 2 – z własnym zestawem zdarzeń i akcji (niżej, „Wtyczki protokołowe (W
 | `permissions` | uprawnienia (niżej); nieznane – paczka odrzucona |
 | `commands` | do 16 poleceń: `id` (jak identyfikator dodatku), `label` (do 64 znaków), `place`: `program` (menu Program, nad „Dodatki…”), `contact` (menu kontaktu), `chat` (przycisk na pasku okna rozmów) |
 | `settings` | do 32 pól: `id`, `label`, `type`: `text` (`max` – długość, domyślnie 200, najwięcej 2000), `bool`, `number` (`min`, `max`, liczby całkowite); `default` musi pasować do pola |
-| `http` | API 2: do 16 hostów, z których wtyczka może pobierać (`http-get`) – nazwa dokładna albo `*.domena`, bez adresów IP i portów; tylko razem z uprawnieniem `http` (i odwrotnie); instalator i menedżer pokazują listę. Wtyczka protokołowa może podać wpis `{ "host": …, "plain": true }` – z tego hosta wolno pobierać także bez szyfrowania (`http://`, tylko port 80), np. gdy serwer sieci nie ma HTTPS; instalator dopisuje to przy hoście |
+| `http` | API 2: do 16 hostów, z których wtyczka może pobierać i na które może wysyłać (`http-get`, `http-post`) – nazwa dokładna albo `*.domena`, bez adresów IP i portów; tylko razem z uprawnieniem `http` (i odwrotnie); instalator i menedżer pokazują listę. Wtyczka protokołowa może podać wpis `{ "host": …, "plain": true }` – z tego hosta wolno pobierać także bez szyfrowania (`http://`, tylko port 80), np. gdy serwer sieci nie ma HTTPS; instalator dopisuje to przy hoście |
 
 Innych pól w części `plugin` być nie może (paczka zostanie odrzucona).
 
@@ -102,7 +102,7 @@ Innych pól w części `plugin` być nie może (paczka zostanie odrzucona).
 | `tabs.read` (API 2) | zdarzenia `tab-opened`, `tab-closed`, `tab-activated`; akcja `tabs-list` |
 | `tabs.write` (API 2) | akcje `tab-open`, `tab-close`, `tab-focus` |
 | `sound` (API 2) | akcja `play-sound` |
-| `http` (API 2) | akcja `http-get` – tylko hosty z listy `http` |
+| `http` (API 2) | akcje `http-get` i `http-post` – tylko hosty z listy `http`; jedno uprawnienie na pobieranie i wysyłanie (decyzja 2026-12-09), instalator pokazuje je jako „Pobieranie i wysyłanie danych” |
 
 Bez uprawnień wtyczka dostaje `start`, `command` (kliknięcie jej polecenia) i `settings`, może pisać do dziennika
 (`log`) i zmieniać swoje polecenia (`command-update`).
@@ -131,6 +131,7 @@ hejka.tabs.list() / .open(konto, jid) / .close(konto, jid) / .focus(konto, jid)
 hejka.updateCommand(polecenie, { label?, hidden? })  // = call("command-update", …)
 hejka.playSound(dźwięk)               // = call("play-sound", { sound })
 hejka.http.get(adres, max?)           // = call("http-get", { url, max }) → { url, type, body }
+hejka.http.post(adres, treść, typ?, max?) // = call("http-post", { url, body, type, max }) → { url, type, body }
 ```
 
 Kontakt (`contacts-list`, `contact-get`): `{ account, jid, name, groups, status, description, subscription }`
@@ -187,6 +188,7 @@ Stany: `available` (Połączony), `chatty` (Wolny), `away` (Oddalony), `extended
 | `command-update` (API 2) | `command`, `label?` (do 64 znaków), `hidden?` | – | zmiana napisu albo ukrycie własnego polecenia z opisu; znika po ponownym uruchomieniu wtyczki |
 | `play-sound` (API 2) | `sound`: `message_first`, `message_in`, `message_out`, `room_in`, `room_out`, `attention`, `contact_online`, `auth_request`, `notification`, `transfer`, `transfer_end` | `sound` | dźwięk zestawu wybranego przez użytkownika, wg ustawień dźwięków (wyciszenia, odstęp 2 s) |
 | `http-get` (API 2) | `url` (`https://`, host z listy `http`), `max?` (bajty, domyślnie 64 KiB, najwięcej 256 KiB) | `http` | pobranie przez rdzeń (pośrednik z ustawień, weryfikacja certyfikatu, bez adresów lokalnych, przekierowanie = błąd, odpowiedź inna niż 2xx = błąd); wynik `{ url, type, body }` (tekst UTF-8) |
+| `http-post` (API 2) | `url` jak w `http-get`, `body?` (tekst, do 12 KiB), `type?` (`typ/podtyp`, opcjonalnie `; charset=…`; domyślnie `text/plain; charset=utf-8`), `max?` jak w `http-get` | `http` | wysłanie treści żądaniem `POST` (wzór `URLPost`) – zasady jak w `http-get`; wynik `{ url, type, body }` |
 
 Akcje są ograniczone do 20 naraz i 5 na sekundę – częstsze kończą się błędem „Za dużo akcji naraz”. Akcja ponad
 16 KiB jest odrzucana.
@@ -327,7 +329,7 @@ do dziennika programu.
 | `command` | 2 | `command`; z menu kontaktu i okna rozmowy także `contact` (login), `account` | polecenie wtyczki (do kont tej sieci: z menu Program – do wszystkich połączonych, z kontaktu – do jego konta) |
 | `settings` | 2 | wartości pól | użytkownik zmienił ustawienia wtyczki |
 | `storage` | 2 | `key`, `value` (tekst albo `null`) | odpowiedź na `storage-get` |
-| `http-response` | 2 | `request`, `ok`; przy `ok` – `type` (Content-Type albo `null`), `data` (base64); inaczej `error` | odpowiedź na `http-get` |
+| `http-response` | 2 | `request`, `ok`; przy `ok` – `type` (Content-Type albo `null`), `data` (base64); inaczej `error` | odpowiedź na `http-get` albo `http-post` |
 
 ### Akcje (wtyczka → program)
 
@@ -355,6 +357,7 @@ do dziennika programu.
 | `notify` | 2 | `title`, `text` | powiadomienie (uprawnienie `notify`; najwyżej jedno na sekundę) |
 | `storage-get` / `storage-set` | 2 | `key`; `value` (tekst albo `null` – usunięcie) | dane wtyczki (uprawnienie `storage`, te same limity co dla wtyczek JS); odczyt – zdarzenie `storage` |
 | `http-get` | 2 | `request` (własny numer), `url`, `max` (bajty, domyślnie 256 KiB, do 1 MiB) | pobranie `https://` z hostów `plugin.http` (uprawnienie `http`; `http://` – tylko z hostów `plain`, bez portu), bez przekierowań i adresów lokalnych; wynik – zdarzenie `http-response` |
+| `http-post` | 2 | jak `http-get` oraz `body` (tekst, do 64 KiB) i `type` (domyślnie `text/plain; charset=utf-8`) | wysłanie treści żądaniem `POST` – zasady jak w `http-get`; wynik – zdarzenie `http-response` |
 
 Certyfikat serwera, który nie przeszedł weryfikacji, kończy połączenie oknem „Weryfikacja certyfikatu” jak dla
 XMPP. Hasło konta trafia do wtyczki tylko w `connect` i nie jest zapisywane w logach. Identyfikatory kontaktów

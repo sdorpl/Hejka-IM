@@ -45,6 +45,9 @@ pub const MAX_HTTP: usize = 4;
 /// Domyślny i największy rozmiar odpowiedzi `http-get` (bajty).
 pub const HTTP_DEFAULT: usize = 256 * 1024;
 pub const HTTP_MAX: usize = 1024 * 1024;
+/// Największa treść `http-post` (bajty) i jej domyślny typ.
+pub const HTTP_POST_MAX: usize = 64 * 1024;
+const POST_TYPE: &str = "text/plain; charset=utf-8";
 /// Kawałek danych z gniazda przekazywany wtyczce.
 const READ_CHUNK: usize = 64 * 1024;
 /// Najdłuższy tekst komunikatu wtyczki (błąd, powód rozłączenia).
@@ -183,7 +186,7 @@ enum SocketEvent {
     Data(u32, Vec<u8>),
     Closed(u32, Option<String>),
     Untrusted(u32, Box<hejka_xmpp::CertInfo>),
-    /// Wynik `http-get`: identyfikator prośby i treść z rodzajem albo błąd.
+    /// Wynik `http-get` albo `http-post`: identyfikator prośby i treść z rodzajem albo błąd.
     Http(u32, Result<(Vec<u8>, Option<String>), String>),
 }
 
@@ -947,18 +950,21 @@ impl Session {
                     self.queue.push_back(ev);
                 }
             }
-            "http-get" => self.http_get(args)?,
+            "http-get" => self.http(args, false)?,
+            "http-post" => self.http(args, true)?,
             "directory-result" => self.directory_result(args)?,
             other => return Err(format!("nieznana akcja „{other}”")),
         }
         Ok(())
     }
 
-    /// `http-get`: `https://` do hostów z `plugin.http` (`http://` – tylko z hostów `plain`, bez
-    /// podanego portu), bez przekierowań i adresów lokalnych; odpowiedź przychodzi później jako
-    /// `http-response` z tym samym `request`.
-    fn http_get(&mut self, args: &Value) -> Result<(), String> {
+    /// `http-get` i `http-post` (`post`): `https://` do hostów z `plugin.http` (`http://` – tylko
+    /// z hostów `plain`, bez podanego portu), bez przekierowań i adresów lokalnych; odpowiedź
+    /// przychodzi później jako `http-response` z tym samym `request`. `http-post` wysyła tekst
+    /// `body` (do [`HTTP_POST_MAX`] bajtów) z typem `type` (domyślnie zwykły tekst w UTF-8).
+    fn http(&mut self, args: &Value, post: bool) -> Result<(), String> {
         let id = u32_arg(args, "request").ok_or("brak „request”")?;
+        let body = if post { Some(post_body(args)?) } else { None };
         let url = args
             .get("url")
             .and_then(Value::as_str)
@@ -996,9 +1002,13 @@ impl Session {
             no_redirects: true,
         };
         tokio::spawn(async move {
-            let r = hejka_xmpp::http::fetch(&url, max, &opts)
-                .await
-                .map(|(data, f)| (data, f.content_type));
+            let r = match body {
+                Some((body, kind)) => {
+                    hejka_xmpp::http::post(&url, body.as_bytes(), &kind, max, &opts).await
+                }
+                None => hejka_xmpp::http::fetch(&url, max, &opts).await,
+            }
+            .map(|(data, f)| (data, f.content_type));
             let _ = tx.send(SocketEvent::Http(id, r)).await;
         });
         Ok(())
@@ -1029,6 +1039,24 @@ impl Session {
         }
         Ok(())
     }
+}
+
+/// Treść i typ treści `http-post` (sprawdzone).
+pub(crate) fn post_body(args: &Value) -> Result<(String, String), String> {
+    let body = match args.get("body") {
+        None | Some(Value::Null) => String::new(),
+        Some(Value::String(b)) if b.len() <= HTTP_POST_MAX => b.clone(),
+        Some(Value::String(_)) => {
+            return Err(format!("„body”: najwięcej {HTTP_POST_MAX} bajtów"));
+        }
+        Some(_) => return Err("„body” musi być tekstem".into()),
+    };
+    let kind = match args.get("type") {
+        None | Some(Value::Null) => POST_TYPE.to_owned(),
+        Some(Value::String(t)) if hejka_xmpp::http::content_type_ok(t) => t.clone(),
+        Some(_) => return Err("zły „type” (typ/podtyp, opcjonalnie „; charset=…”)".into()),
+    };
+    Ok((body, kind))
 }
 
 fn u32_arg(d: &Value, key: &str) -> Option<u32> {

@@ -113,6 +113,7 @@ const HejkaPlugins = (() => {
       playSound: (sound) => call("play-sound", { sound }),
       http: Object.freeze({
         get: (url, max) => call("http-get", { url, max }),
+        post: (url, body, type, max) => call("http-post", { url, body, type, max }),
       }),
     });
     Object.defineProperty(self, "hejka", { value: hejka, writable: false, configurable: false });

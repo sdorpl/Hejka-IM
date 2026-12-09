@@ -877,8 +877,9 @@ Model: wtyczki JS w Web Workerze (decyzja 2026-12-07). Opis zachowania i wynik s
   - ✅ **Rozszerzenia deklaratywnego UI i pomocników:** `command-update` (napis, ukrycie własnych poleceń),
     `contact-tooltip` (wiersz tekstu w podpowiedzi kontaktu), `play-sound` (dźwięki zdarzeń programu, uprawnienie
     `sound`), `start.app` (nazwa, wersja, język, system, API), `http-get` (uprawnienie `http`, tylko `https`
-    do hostów z `plugin.http`, bez przekierowań, do 256 KiB). `URLPost` – ☐ (wysyłanie danych na zewnątrz – do
-    decyzji użytkownika, gdy będzie potrzebne).
+    do hostów z `plugin.http`, bez przekierowań, do 256 KiB). ✅ `http-post` (wzór `URLPost`; 2026-12-09, decyzja
+    użytkownika: pod tym samym uprawnieniem `http`, opis uprawnienia – „Pobieranie i wysyłanie danych”): treść
+    tekstem do 12 KiB (WASM – 64 KiB), typ treści sprawdzany, zasady jak `http-get`; także w wtyczkach WASM.
   - ✖ Funkcje SDK AQQ zależne od WinAPI/VCL (przezroczystość i chowanie okien za krawędź, manipulacja paskiem tytułu
     i zasobnikiem, diody LED klawiatury) – nieprzenośne na Linux/Android i poza piaskownicą.
 

@@ -61,6 +61,10 @@ const MAX_VCARD_WAITERS: usize = 64;
 /// API 2: klient HTTP – domyślna i największa odpowiedź.
 const HTTP_DEFAULT: usize = 64 * 1024;
 const HTTP_MAX: usize = 256 * 1024;
+/// API 2: największa treść `http-post` (bajty; cała akcja ma najwyżej [`MAX_ACTION_BYTES`]) i
+/// jej domyślny typ.
+const HTTP_POST_MAX: usize = 12 * 1024;
+const POST_TYPE: &str = "text/plain; charset=utf-8";
 
 // ---------------------------------------------------------------- stan na dysku
 
@@ -640,6 +644,14 @@ pub enum Action {
         host: String,
         max: usize,
     },
+    /// API 2: `http-post` (uprawnienie `http` – decyzja użytkownika 2026-12-09).
+    HttpPost {
+        url: String,
+        host: String,
+        max: usize,
+        body: String,
+        content_type: String,
+    },
 }
 
 /// Akcja na karcie okna rozmów (API 2).
@@ -669,7 +681,7 @@ impl Action {
             Action::TabsList => Permission::TabsRead,
             Action::Tab { .. } => Permission::TabsWrite,
             Action::PlaySound { .. } => Permission::Sound,
-            Action::HttpGet { .. } => Permission::Http,
+            Action::HttpGet { .. } | Action::HttpPost { .. } => Permission::Http,
             Action::Log { .. } | Action::CommandUpdate { .. } => return None,
         })
     }
@@ -915,7 +927,7 @@ pub fn parse_action(granted: &[Permission], request: &Value) -> Result<Action, S
                 .ok_or_else(|| format!("nieznany dźwięk „{}”", contact::clean_text(&name, 40)))?;
             Action::PlaySound { sound }
         }
-        "http-get" => {
+        "http-get" | "http-post" => {
             let (url, host) = http_url(
                 &text_arg(a, "url", hejka_xmpp::http::MAX_URL, true)?.unwrap_or_default(),
             )?;
@@ -927,7 +939,32 @@ pub fn parse_action(granted: &[Permission], request: &Value) -> Result<Action, S
                     .ok_or_else(|| format!("„max”: od 1 do {HTTP_MAX} bajtów"))?
                     as usize,
             };
-            Action::HttpGet { url, host, max }
+            if req.name == "http-get" {
+                Action::HttpGet { url, host, max }
+            } else {
+                let body = match a.get("body") {
+                    None | Some(Value::Null) => String::new(),
+                    Some(Value::String(b)) if b.len() <= HTTP_POST_MAX => b.clone(),
+                    Some(Value::String(_)) => {
+                        return Err(format!("„body”: najwięcej {HTTP_POST_MAX} bajtów"));
+                    }
+                    Some(_) => return Err("„body” musi być tekstem".into()),
+                };
+                let content_type = match text_arg(a, "type", 128, false)? {
+                    None => POST_TYPE.to_owned(),
+                    Some(t) if hejka_xmpp::http::content_type_ok(&t) => t,
+                    Some(_) => {
+                        return Err("„type”: typ/podtyp, opcjonalnie „; charset=…”".into());
+                    }
+                };
+                Action::HttpPost {
+                    url,
+                    host,
+                    max,
+                    body,
+                    content_type,
+                }
+            }
         }
         other => {
             return Err(format!(
@@ -1749,26 +1786,55 @@ async fn execute(app: &AppHandle, id: &str, action: Action) -> Result<Value, Str
             Ok(Value::Null)
         }
         Action::HttpGet { url, host, max } => {
-            let (_, p, _) = plugins.lib.plugin(id).map_err(|e| e.to_string())?;
-            if !p.http_allowed(&host) {
-                return Err(format!(
-                    "serwer „{}” nie jest na liście „http” wtyczki",
-                    contact::clean_text(&host, 80)
-                ));
-            }
-            let opts = hejka_xmpp::http::Options {
-                proxy: crate::services::network(app).proxy,
-                allow_local: false,
-                no_redirects: true,
-            };
-            let (data, f) = hejka_xmpp::http::fetch(&url, max, &opts).await?;
-            Ok(json!({
-                "url": f.url,
-                "type": f.content_type,
-                "body": String::from_utf8_lossy(&data),
-            }))
+            http_call(app, &plugins, id, &url, &host, max, None).await
+        }
+        Action::HttpPost {
+            url,
+            host,
+            max,
+            body,
+            content_type,
+        } => {
+            let post = Some((body.as_str(), content_type.as_str()));
+            http_call(app, &plugins, id, &url, &host, max, post).await
         }
     }
+}
+
+/// Klient HTTP wtyczki (`http-get`, `http-post`): host z listy `plugin.http`, proxy z ustawień,
+/// bez adresów lokalnych i przekierowań.
+async fn http_call(
+    app: &AppHandle,
+    plugins: &Plugins,
+    id: &str,
+    url: &str,
+    host: &str,
+    max: usize,
+    post: Option<(&str, &str)>,
+) -> Result<Value, String> {
+    let (_, p, _) = plugins.lib.plugin(id).map_err(|e| e.to_string())?;
+    if !p.http_allowed(host) {
+        return Err(format!(
+            "serwer „{}” nie jest na liście „http” wtyczki",
+            contact::clean_text(host, 80)
+        ));
+    }
+    let opts = hejka_xmpp::http::Options {
+        proxy: crate::services::network(app).proxy,
+        allow_local: false,
+        no_redirects: true,
+    };
+    let (data, f) = match post {
+        Some((body, kind)) => {
+            hejka_xmpp::http::post(url, body.as_bytes(), kind, max, &opts).await?
+        }
+        None => hejka_xmpp::http::fetch(url, max, &opts).await?,
+    };
+    Ok(json!({
+        "url": f.url,
+        "type": f.content_type,
+        "body": String::from_utf8_lossy(&data),
+    }))
 }
 
 /// Numer konta z akcji wtyczki – musi istnieć w programie.
@@ -2314,6 +2380,11 @@ mod tests {
                 json!({ "url": "https://api.example.com/v1?q=1" }),
                 Permission::Http,
             ),
+            (
+                "http-post",
+                json!({ "url": "https://api.example.com/v1", "body": "{}", "type": "application/json" }),
+                Permission::Http,
+            ),
         ] {
             let r = req(name, args.clone());
             let e = parse_action(none, &r).unwrap_err();
@@ -2324,6 +2395,20 @@ mod tests {
             r1["api"] = json!(1);
             assert!(parse_action(&[perm], &r1).is_ok(), "{name} (api 1)");
         }
+        assert_eq!(
+            parse_action(
+                &[Permission::Http],
+                &req("http-post", json!({ "url": "https://api.example.com/a" }))
+            )
+            .unwrap(),
+            Action::HttpPost {
+                url: "https://api.example.com/a".into(),
+                host: "api.example.com".into(),
+                max: HTTP_DEFAULT,
+                body: String::new(),
+                content_type: POST_TYPE.into(),
+            }
+        );
         // Bez uprawnień: zmiana polecenia.
         assert_eq!(
             parse_action(
@@ -2423,6 +2508,19 @@ mod tests {
             req(
                 "http-get",
                 json!({ "url": "https://api.example.com/", "max": HTTP_MAX + 1 }),
+            ),
+            req("http-post", json!({ "url": "http://api.example.com/" })),
+            req(
+                "http-post",
+                json!({ "url": "https://api.example.com/", "body": 1 }),
+            ),
+            req(
+                "http-post",
+                json!({ "url": "https://api.example.com/", "body": "x".repeat(HTTP_POST_MAX + 1) }),
+            ),
+            req(
+                "http-post",
+                json!({ "url": "https://api.example.com/", "type": "text/plain\r\nCookie: a" }),
             ),
         ] {
             assert!(parse_action(all, &bad).is_err(), "{bad}");

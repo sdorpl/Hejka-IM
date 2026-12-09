@@ -86,7 +86,7 @@ pub enum Permission {
     /// API 2: akcja `play-sound` (dźwięki zdarzeń programu).
     #[serde(rename = "sound")]
     Sound,
-    /// API 2: akcja `http-get` – tylko adresy `https://` z hostów `plugin.http`.
+    /// API 2: akcje `http-get` i `http-post` – tylko adresy `https://` z hostów `plugin.http`.
     #[serde(rename = "http")]
     Http,
 }
@@ -161,7 +161,7 @@ impl Permission {
             Permission::TabsRead => "Otwarte rozmowy (karty okna rozmów)",
             Permission::TabsWrite => "Otwieranie, zamykanie i wybieranie kart rozmów",
             Permission::Sound => "Odtwarzanie dźwięków programu",
-            Permission::Http => "Pobieranie stron z wybranych serwerów (adresy niżej)",
+            Permission::Http => "Pobieranie i wysyłanie danych na wybrane serwery (adresy niżej)",
         }
     }
 }
