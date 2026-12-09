@@ -185,6 +185,11 @@ pub enum Command {
     /// [`Event::ArchiveSynced`]); `None` – z ostatnich dni. Wiadomości przychodzą jako
     /// [`Event::ArchivedMessage`].
     SyncArchive { after: Option<String> },
+    /// Zapis zakładki pokoju na serwerze (XEP-0402, na starszych serwerach XEP-0048); po
+    /// pobraniu zakładek – bez tego nic nie robi.
+    SetBookmark(Bookmark),
+    /// Usunięcie zakładki pokoju `room` z serwera.
+    RemoveBookmark { room: String },
     /// Program w tle (`true`: okno schowane, telefon w tle) albo na wierzchu – stan dla serwera
     /// (Client State Indication, XEP-0352): w tle serwer wstrzymuje mniej ważne strofy.
     SetInactive(bool),
@@ -283,6 +288,23 @@ pub enum Command {
     /// Zakończenie połączenia.
     Disconnect,
 }
+
+/// Zakładka pokoju na serwerze (XEP-0402, wstecz XEP-0048) – ulubiony pokój wspólny dla
+/// urządzeń konta.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Bookmark {
+    /// Adres pokoju (`pokoj@usluga`, małymi literami).
+    pub room: String,
+    /// Nazwa na liście (pusta – adres).
+    pub name: String,
+    /// Pseudonim (pusty – domyślny konta).
+    pub nick: String,
+    /// Wejście po połączeniu.
+    pub autojoin: bool,
+}
+
+/// Najwięcej zakładek pokojów przyjmowanych z serwera.
+pub const MAX_BOOKMARKS: usize = 200;
 
 /// Stałe identyfikatory wiadomości (XEP-0359), puste – brak: `sid` – nadany przez serwer
 /// konta (`stanza-id`, w archiwum serwera – identyfikator archiwum), `mid` – nadawcy
@@ -436,6 +458,9 @@ pub enum Event {
     /// Koniec synchronizacji z archiwum serwera: `last` – punkt dla następnej (identyfikator
     /// archiwum); `ok` – `false`, gdy serwer nie ma archiwum albo odmówił.
     ArchiveSynced { last: Option<String>, ok: bool },
+    /// Zakładki pokojów na serwerze – cała lista, po pobraniu i po każdej zmianie (także
+    /// z innego urządzenia).
+    Bookmarks { rooms: Vec<Bookmark> },
     /// Rozmówca prosi o uwagę (XEP-0224).
     Attention { from: String },
     /// Rozmówca potwierdził doręczenie wiadomości o identyfikatorze `id` (XEP-0184).

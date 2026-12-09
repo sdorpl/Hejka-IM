@@ -212,6 +212,7 @@ pub(crate) const FEATURES: &[&str] = &[
     "vcard-temp",
     "http://jabber.org/protocol/caps",
     "urn:xmpp:avatar:metadata+notify",
+    "urn:xmpp:bookmarks:1+notify",
     "jabber:x:oob",
 ];
 

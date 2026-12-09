@@ -34,6 +34,7 @@ use tokio_xmpp::parsers::stanza_error::{DefinedCondition, ErrorType, StanzaError
 use tokio_xmpp::parsers::stream_features::StreamFeatures;
 use tokio_xmpp::xmlstream::{ReadError, StreamHeader, Timeouts, XmlStream, accept_stream};
 
+mod bookmarks;
 mod files;
 mod mam;
 mod muc;
@@ -77,6 +78,8 @@ struct Shared {
     /// Archiwa wiadomości (XEP-0313) według nazwy użytkownika: identyfikator, czas, wiadomość.
     archives: HashMap<String, Vec<(String, i64, Message)>>,
     next_archive: u64,
+    /// Zakładki pokojów (XEP-0402, XEP-0048).
+    bookmarks: bookmarks::Store,
 }
 
 /// Sesja czekająca na wznowienie.
@@ -241,6 +244,22 @@ impl TestServer {
     /// program był wyłączony); `time` – sekundy od 1970. Zwraca identyfikator archiwum.
     pub fn archive(&self, owner: &str, from: &str, to: &str, body: &str, time: i64) -> String {
         mam::add(&mut lock(&self.shared), owner, from, to, body, time)
+    }
+
+    /// Serwer bez zakładek XEP-0402 (tylko XEP-0048 w prywatnym schowku).
+    pub fn disable_bookmarks2(&self) {
+        lock(&self.shared).bookmarks.no_pep = true;
+    }
+
+    /// Adresy pokojów w zakładkach konta `local`.
+    pub fn bookmarks(&self, local: &str) -> Vec<String> {
+        lock(&self.shared).bookmarks.rooms(local)
+    }
+
+    /// Zakładka zapisana z innego urządzenia (XEP-0402) – z powiadomieniem sesji konta.
+    pub fn add_bookmark(&self, local: &str, room: &str, name: &str, autojoin: bool) {
+        let c = bookmarks::conference(name, autojoin);
+        bookmarks::publish(&mut lock(&self.shared), local, room, c);
     }
 
     /// Wysyła element do wszystkich sesji konta `local`. Zwraca liczbę sesji.
@@ -642,6 +661,9 @@ fn handle(shared: &Mutex<Shared>, me: &FullJid, el: Element) -> Option<Element> 
             }
         }
         if let Some(reply) = mam::iq(shared, me, &iq) {
+            return reply;
+        }
+        if let Some(reply) = bookmarks::iq(&mut lock(shared), me, &iq) {
             return reply;
         }
         if let Some(reply) = files::iq(&mut lock(shared), me, &iq) {

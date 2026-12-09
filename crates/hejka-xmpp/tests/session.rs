@@ -5,7 +5,7 @@ use std::time::Duration;
 use hejka_core::account::Secret;
 use hejka_core::contact::{Availability, ChatState, MAX_MESSAGE, Subscription};
 use hejka_xmpp::testserver::TestServer;
-use hejka_xmpp::{Command, Config, Event, Handle, Security, Server, spawn};
+use hejka_xmpp::{Bookmark, Command, Config, Event, Handle, Security, Server, spawn};
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio_xmpp::minidom::Element;
 
@@ -1194,4 +1194,95 @@ async fn server_archive_is_paged_and_foreign_results_are_ignored() {
         }
     }
     assert_eq!(n, 150);
+}
+
+fn bookmark(room: &str, name: &str, nick: &str, autojoin: bool) -> Bookmark {
+    Bookmark {
+        room: room.into(),
+        name: name.into(),
+        nick: nick.into(),
+        autojoin,
+    }
+}
+
+async fn bookmarks(rx: &mut UnboundedReceiver<Event>, what: &str) -> Vec<Bookmark> {
+    match wait_for(rx, what, |e| matches!(e, Event::Bookmarks { .. })).await {
+        Event::Bookmarks { rooms } => rooms,
+        _ => unreachable!(),
+    }
+}
+
+#[tokio::test]
+async fn room_bookmarks_sync_between_devices() {
+    let server = server().await;
+    // Zapisana wcześniej na telefonie – przychodzi po zalogowaniu.
+    server.add_bookmark("jan", "kawa@muc.hejka.test", "Kawa", true);
+    let (jan, mut rx) = login(&server, "jan", "tajne").await;
+    let got = bookmarks(&mut rx, "zakładki po zalogowaniu").await;
+    assert_eq!(got, [bookmark("kawa@muc.hejka.test", "Kawa", "", true)]);
+
+    // Zapis z programu: serwer potwierdza powiadomieniem z pełną listą.
+    jan.send(Command::SetBookmark(bookmark(
+        "Herbata@MUC.hejka.test",
+        " Herbata ",
+        "Janek",
+        false,
+    )));
+    let got = bookmarks(&mut rx, "po zapisie").await;
+    assert_eq!(got.len(), 2);
+    assert!(got.contains(&bookmark(
+        "herbata@muc.hejka.test",
+        "Herbata",
+        "Janek",
+        false
+    )));
+    // Błędne wpisy nie trafiają na serwer.
+    jan.send(Command::SetBookmark(bookmark("bez-malpy", "", "", true)));
+    jan.send(Command::SetBookmark(bookmark(
+        "x@muc.hejka.test",
+        "",
+        "\u{0}\u{1}",
+        true,
+    )));
+
+    // Zmiana z innego urządzenia.
+    server.add_bookmark("jan", "sok@muc.hejka.test", "Sok", false);
+    let got = bookmarks(&mut rx, "z innego urządzenia").await;
+    assert_eq!(got.len(), 3);
+
+    jan.send(Command::RemoveBookmark {
+        room: "kawa@muc.hejka.test".into(),
+    });
+    let got = bookmarks(&mut rx, "po usunięciu").await;
+    assert_eq!(got.len(), 2);
+    assert!(!got.iter().any(|b| b.room == "kawa@muc.hejka.test"));
+    let mut rooms = server.bookmarks("jan");
+    rooms.sort();
+    assert_eq!(rooms, ["herbata@muc.hejka.test", "sok@muc.hejka.test"]);
+}
+
+#[tokio::test]
+async fn room_bookmarks_fall_back_to_private_storage() {
+    let server = server().await;
+    server.disable_bookmarks2();
+    let (jan, mut rx) = login(&server, "jan", "tajne").await;
+    assert!(bookmarks(&mut rx, "pusta lista").await.is_empty());
+    jan.send(Command::SetBookmark(bookmark(
+        "kawa@muc.hejka.test",
+        "Kawa",
+        "",
+        true,
+    )));
+    let got = bookmarks(&mut rx, "po zapisie").await;
+    assert_eq!(got, [bookmark("kawa@muc.hejka.test", "Kawa", "", true)]);
+    until("zapis w schowku", || {
+        server.bookmarks("jan") == ["kawa@muc.hejka.test"]
+    })
+    .await;
+    // Następne połączenie czyta zakładki ze schowku.
+    jan.send(Command::Disconnect);
+    wait_for(&mut rx, "rozłączenie", |e| *e == Event::Closed).await;
+    let (_jan, mut rx) = login(&server, "jan", "tajne").await;
+    let got = bookmarks(&mut rx, "po ponownym zalogowaniu").await;
+    assert_eq!(got, [bookmark("kawa@muc.hejka.test", "Kawa", "", true)]);
 }

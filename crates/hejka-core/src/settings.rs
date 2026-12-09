@@ -69,6 +69,9 @@ pub struct Settings {
     pub marks: ContactMarks,
     /// Ulubione pokoje rozmów (widok „Czaty”).
     pub favorite_rooms: Vec<FavoriteRoom>,
+    /// Usunięte ulubione pokoje, których zakładki czekają na usunięcie z serwerów.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub removed_rooms: Vec<RemovedRoom>,
     /// Lista pokoi rozmów: serwery spoza kont i filtr.
     pub room_list: RoomListSettings,
     /// Zamknięcie okna listy chowa je do zasobnika (domyślnie nie: nie każdy pulpit pokazuje ikony).
@@ -422,6 +425,32 @@ pub struct FavoriteRoom {
     pub nick: String,
     /// Wejście po połączeniu.
     pub autojoin: bool,
+    /// Konta, na których serwerze zakładka (XEP-0402) była taka sama przy ostatnim porównaniu –
+    /// brak jej tam później znaczy, że usunięto ją na innym urządzeniu.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub synced: Vec<u32>,
+}
+
+/// Ulubiony pokój usunięty w programie, którego zakładkę trzeba jeszcze usunąć z serwerów kont
+/// `accounts` (rozłączonych w chwili usunięcia).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RemovedRoom {
+    pub room: String,
+    pub accounts: Vec<u32>,
+}
+
+/// Najwięcej kont przy jednym wpisie (zakładki).
+const MAX_ROOM_ACCOUNTS: usize = 32;
+
+fn clean_accounts(list: &mut Vec<u32>) {
+    let mut out: Vec<u32> = Vec::new();
+    for a in list.drain(..) {
+        if !out.contains(&a) && out.len() < MAX_ROOM_ACCOUNTS {
+            out.push(a);
+        }
+    }
+    *list = out;
 }
 
 /// Odcisk SHA-256: 32 bajty szesnastkowo, wielkie litery, rozdzielone `:` (`AA:BB:…`).
@@ -464,6 +493,7 @@ impl FavoriteRoom {
         } else {
             clean_nick(&self.nick).unwrap_or_default()
         };
+        clean_accounts(&mut self.synced);
         Some(self)
     }
 }
@@ -754,6 +784,7 @@ impl Default for Settings {
             notify: NotifySettings::default(),
             marks: ContactMarks::default(),
             favorite_rooms: Vec::new(),
+            removed_rooms: Vec::new(),
             room_list: RoomListSettings::default(),
             hide_on_close: false,
             show_splash: false,
@@ -860,6 +891,24 @@ impl Settings {
             }
         }
         self.favorite_rooms = rooms;
+        let mut removed: Vec<RemovedRoom> = Vec::new();
+        for mut r in self.removed_rooms.drain(..) {
+            let Ok(room) = crate::jid::normalize_bare(r.room.trim()).map(|j| j.to_lowercase())
+            else {
+                continue;
+            };
+            r.room = room;
+            clean_accounts(&mut r.accounts);
+            if r.room.contains('@')
+                && !r.accounts.is_empty()
+                && !removed.iter().any(|x| x.room == r.room)
+                && !self.favorite_rooms.iter().any(|f| f.room == r.room)
+                && removed.len() < MAX_FAVORITE_ROOMS
+            {
+                removed.push(r);
+            }
+        }
+        self.removed_rooms = removed;
         let mut servers: Vec<ChatServer> = Vec::new();
         for c in self
             .room_list
@@ -927,7 +976,9 @@ mod tests {
                 "statuses":{{"recent":["Na obiedzie","  ","Na obiedzie","x\u0007y"]}},
                 "notify":{{"seconds":0}},
                 "marks":{{"vip":["Ola@X.pl","ola@x.pl","zly@"]}},
-                "favorite_rooms":[{{"room":"Kawa@muc.x","nick":"  "}},{{"room":"bez-malpy"}},{{"room":"kawa@muc.x"}}]}}"#,
+                "favorite_rooms":[{{"room":"Kawa@muc.x","nick":"  ","synced":[1,1,2]}},{{"room":"bez-malpy"}},{{"room":"kawa@muc.x"}}],
+                "removed_rooms":[{{"room":"Sok@muc.x","accounts":[3,3]}},{{"room":"pusty@muc.x"}},
+                                 {{"room":"kawa@muc.x","accounts":[1]}},{{"room":"zly","accounts":[1]}}]}}"#,
             fp.to_lowercase()
         ))
         .unwrap();
@@ -940,6 +991,15 @@ mod tests {
         assert_eq!(s.marks.vip, ["ola@x.pl"]);
         assert_eq!(s.favorite_rooms.len(), 1);
         assert_eq!(s.favorite_rooms[0].room, "kawa@muc.x");
+        assert_eq!(s.favorite_rooms[0].synced, [1, 2]);
+        // Usunięte: tylko z kontami do usunięcia, nie ulubione, z poprawnym adresem.
+        assert_eq!(
+            s.removed_rooms,
+            [RemovedRoom {
+                room: "sok@muc.x".into(),
+                accounts: vec![3],
+            }]
+        );
     }
 
     #[test]

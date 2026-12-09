@@ -946,8 +946,11 @@ zasobów (przeniesiony), reszta – własna.
   (pierwszy raz – 14 dni), stronami po 100, do 2000; `stanza-id` (tylko nadany przez własny serwer) i `origin-id`
   w archiwum, dwa razy ta sama wiadomość się nie zapisuje. ☐ historia pokojów z MAM; ☐ pobrane wiadomości jako
   nieprzeczytane (zależność widoku „Powiadomienia”).
-- ☐ **Zakładki pokojów na serwerze (XEP-0402, zgodnie wstecz XEP-0048):** ulubione pokoje synchronizowane między
-  urządzeniami zamiast tylko lokalnego zapisu.
+- ✅ **Zakładki pokojów na serwerze (XEP-0402, zgodnie wstecz XEP-0048):** ulubione pokoje synchronizowane między
+  urządzeniami zamiast tylko lokalnego zapisu. Po połączeniu lista z serwera scalana z ulubionymi (trójstronnie:
+  dodane tutaj → na serwer, usunięte na innym urządzeniu → usunięte tutaj), zmiany z innych urządzeń na bieżąco
+  (powiadomienia PEP), zmiany z okna „Ulubione” – na serwery połączonych kont, usunięcia przy rozłączonym koncie
+  czekają do jego połączenia; serwer bez XEP-0402 – schowek prywatny XEP-0048.
 
 ### D. Współczesne wiadomości (ponad AQQ – odstępstwo do opisania w `docs/ANALIZA.md`)
 

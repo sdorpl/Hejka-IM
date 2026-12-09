@@ -3,6 +3,7 @@
 mod addons;
 mod archive;
 mod auto;
+mod bookmarks;
 mod commands;
 mod files;
 mod impexp;

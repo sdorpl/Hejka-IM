@@ -28,6 +28,7 @@ use tokio_xmpp::stanzastream::{
 
 mod adhoc;
 mod blocking;
+mod bookmarks;
 mod files;
 mod mam;
 mod muc;
@@ -78,6 +79,9 @@ enum Pending {
     SelfPing(BareJid),
     /// Strona archiwum serwera (XEP-0313).
     Mam,
+    /// Pobranie zakładek pokojów (XEP-0402 albo XEP-0048) i ich zmiana.
+    Bookmarks(bookmarks::Store),
+    BookmarkSet,
 }
 
 /// Najwięcej zapytań IQ czekających naraz (ochrona przed rozrostem przy cichym serwerze).
@@ -130,6 +134,8 @@ struct Session {
     outbox: std::collections::VecDeque<(Message, tokio_xmpp::stanzastream::StanzaToken)>,
     /// Trwająca synchronizacja z archiwum serwera (XEP-0313).
     mam: Option<mam::Sync>,
+    /// Zakładki pokojów z serwera (po pobraniu).
+    bookmarks: Option<bookmarks::Bookmarks>,
     ev: mpsc::UnboundedSender<Event>,
 }
 
@@ -184,6 +190,7 @@ pub(crate) async fn run(
         bound: String::new(),
         outbox: Default::default(),
         mam: None,
+        bookmarks: None,
         ev,
     };
 
@@ -236,10 +243,12 @@ pub(crate) async fn run(
                     s.bound = bound_jid.to_string();
                     s.pending.clear();
                     s.mam = None;
+                    s.bookmarks = None;
                     s.presence_sent.store(false, std::sync::atomic::Ordering::Relaxed);
                     s.resource = bound_jid.to_string().split_once('/').map(|(_, r)| r.to_owned());
                     s.emit(Event::Online { jid: bound_jid.to_string() });
                     s.request_roster().await;
+                    s.fetch_bookmarks().await;
                     s.enable_carbons().await;
                     s.files_online().await;
                     s.rejoin_rooms().await;
@@ -298,6 +307,8 @@ pub(crate) async fn run(
                 }
                 Some(Command::SetConsole(on)) => s.console = on,
                 Some(Command::SyncArchive { after }) => s.sync_archive(after).await,
+                Some(Command::SetBookmark(b)) => s.set_bookmark(b).await,
+                Some(Command::RemoveBookmark { room }) => s.remove_bookmark(&room).await,
                 Some(Command::SetInactive(inactive)) => {
                     s.tap.set_inactive(inactive);
                     s.csi_nudge().await;
@@ -732,6 +743,8 @@ impl Session {
                 Some(Pending::AdHoc(jid, node)) => self.adhoc_result(jid, node, payload),
                 Some(Pending::SelfPing(room)) => self.self_ping_result(room, None).await,
                 Some(Pending::Mam) => self.mam_result(payload).await,
+                Some(Pending::Bookmarks(store)) => self.bookmarks_result(store, payload).await,
+                Some(Pending::BookmarkSet) => {}
                 Some(Pending::Roster) => {
                     let list = match payload.map(Roster::try_from) {
                         None => Ok(Vec::new()),
@@ -809,6 +822,9 @@ impl Session {
                 Some(Pending::AdHoc(jid, node)) => self.adhoc_error(jid, node, &error),
                 Some(Pending::SelfPing(room)) => self.self_ping_result(room, Some(&error)).await,
                 Some(Pending::Mam) => self.mam_error(&error).await,
+                Some(Pending::Bookmarks(store)) => self.bookmarks_error(store, &error).await,
+                // Serwer nie przyjął zmiany – przy następnym połączeniu lista z serwera ją pokaże.
+                Some(Pending::BookmarkSet) => {}
                 Some(
                     kind @ (Pending::OwnPhoto
                     | Pending::AvatarVCard(_)
@@ -995,7 +1011,7 @@ impl Session {
         if let Some((sent, inner)) = self.carbon_of(&m) {
             return self.carbon_in(sent, inner);
         }
-        if self.room_message_in(&m) || self.pep_message_in(&m) {
+        if self.room_message_in(&m) || self.bookmarks_message_in(&m) || self.pep_message_in(&m) {
             return;
         }
         if !matches!(

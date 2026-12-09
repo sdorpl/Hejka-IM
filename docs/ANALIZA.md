@@ -837,6 +837,23 @@ Wzór nie pobierał historii z serwera – archiwum było tylko lokalne. Hejka u
 - Okien to nie zmienia: pobrane wiadomości trafiają tylko do archiwum, na swoje miejsce w czasie (rozmowa pokazuje
   je przy następnym otwarciu i w przeglądarce archiwum), bez dźwięku i powiadomień.
 
+### Zakładki pokojów na serwerze (ponad AQQ – etap 8b, część C, 2026-12-09)
+
+Wzór trzymał ulubione pokoje tylko lokalnie. Hejka zapisuje je też jako zakładki na serwerze konta (XEP-0402, węzeł
+PEP `urn:xmpp:bookmarks:1`, prywatny; serwer bez niego – XEP-0048 w schowku prywatnym), więc inne programy
+i urządzenia konta widzą te same pokoje, a zmiany z nich trafiają do Hejki.
+
+- Ulubione pokoje są wspólne dla wszystkich kont (wejście po połączeniu – na każdym, jak dotąd), więc zakładki
+  każdego konta odpowiadają całej liście.
+- Po połączeniu – scalanie trójstronne: przy wpisie pamiętamy konta, z których serwerem był zgodny. Pokój z serwera,
+  którego nie ma tutaj – dopisany (z „Wchodź do pokoju po połączeniu” – od razu wejście); zgodny wcześniej, a zmieniony na
+  serwerze – zmiana z serwera; dodany albo zmieniony tutaj – na serwer; zgodny wcześniej, a na serwerze go nie ma –
+  usunięty na innym urządzeniu, znika i tutaj (i z serwerów pozostałych kont).
+- Zapis w oknie „Ulubione”: zmienione i nowe wpisy – na serwery połączonych kont; usunięte – z serwerów, na których
+  były; konto rozłączone usunie zakładkę przy następnym połączeniu (do tego czasu pokój nie wraca z serwera).
+- Z serwera przyjmujemy tylko listę od własnego konta, najwyżej 200 pozycji, adres z częścią lokalną, nazwę
+  i pseudonim oczyszczone; hasło pokoju i rozszerzenia z cudzych programów przy zapisie zostają.
+
 ## Opisy, dymki, podpowiedź (wzór: `frmSetState`, `frmInfoAlert`, `frmTooltip`)
 
 - „Zmień opis”: lista zapamiętanych opisów (najnowszy pierwszy, do 20, „(wyczyść listę)”) i „Automatycznie

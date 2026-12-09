@@ -73,6 +73,11 @@ impl Net {
         f(ar)
     }
 
+    /// Konta z połączeniem (także w trakcie łączenia).
+    pub(crate) fn accounts(&self) -> Vec<AccountId> {
+        lock(&self.handles).keys().copied().collect()
+    }
+
     pub(crate) fn handle(&self, account: AccountId) -> Option<Handle> {
         lock(&self.handles).get(&account).cloned()
     }
@@ -195,6 +200,10 @@ pub fn connect(app: &AppHandle, account: AccountId) {
                 }
                 hejka_xmpp::Event::ArchiveSynced { last, ok } => {
                     archive_sync_done(&app, account, last.as_deref(), *ok);
+                    continue;
+                }
+                hejka_xmpp::Event::Bookmarks { rooms } => {
+                    crate::bookmarks::server_list(&app, account, rooms);
                     continue;
                 }
                 _ => {}

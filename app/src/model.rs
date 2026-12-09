@@ -572,7 +572,10 @@ impl Model {
             }
             // Zerwane łącze z sesją do wznowienia: tylko „łączenie” – lista i pokoje zostają.
             // Archiwum serwera trafia wprost do archiwum programu (`net`), nie do okien.
-            Event::ArchivedMessage { .. } | Event::ArchiveSynced { .. } => {}
+            // Zakładki pokojów – do ustawień (`bookmarks`), nie do okien.
+            Event::ArchivedMessage { .. }
+            | Event::ArchiveSynced { .. }
+            | Event::Bookmarks { .. } => {}
             Event::Suspended => {
                 self.suspended.insert(account);
                 self.conn.insert(account, ConnState::Connecting);
