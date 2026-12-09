@@ -52,8 +52,9 @@ Oznaczenia: ✅ jest, ◐ częściowo, ☐ do zrobienia, ✖ pomijamy (powód w 
   (`crates/hejka-gg`), z libgadu tylko jako opisem formatu pakietów (do czytania, kod nieprzenoszony). Wykonawca
   – **WASM w rdzeniu na `wasmi`** (wariant A; zależność zatwierdzona 2026-12-08: czysty Rust, interpreter, działa
   na Androidzie; `wasmtime` odrzucony – JIT, cięższy i bez gwarancji na Androidzie).
-- ☐ XMPP ponad AQQ (etap 8b, części B–E): czy wchodzą do zakresu (odstępstwo od 1:1 z opcją wyłączenia), zależność
-  dla szyfrowania OMEMO i sposób powiadomień push na Androidzie.
+- ◐ XMPP ponad AQQ (etap 8b, części B–E): zakres przyjęty 2026-12-08 (rozszerzenia wiadomości z części D – każde
+  z opcją wyłączenia, domyślnie wyłączone); otwarte: zależność dla szyfrowania OMEMO i sposób powiadomień push na
+  Androidzie (usługa Google albo UnifiedPush).
 - ✅ Nieprzeczytane i ostatnie rozmowy (etap 11, 2026-12-08): zamknięcie zakładki oglądanej choć raz =
   przeczytane, zamkniętej bez oglądania – nie; widok „Powiadomienia” na pasku widoków (centrum powiadomień)
   z licznikiem nieodczytanych zdarzeń; na Androidzie widok startowy – Powiadomienia.
@@ -858,7 +859,7 @@ Model: wtyczki JS w Web Workerze (decyzja 2026-12-07). Opis zachowania i wynik s
   - ✖ Funkcje SDK AQQ zależne od WinAPI/VCL (przezroczystość i chowanie okien za krawędź, manipulacja paskiem tytułu
     i zasobnikiem, diody LED klawiatury) – nieprzenośne na Linux/Android i poza piaskownicą.
 
-## Etap 8b – XMPP: zgodność z AQQ 3.0 i współczesne rozszerzenia ☐
+## Etap 8b – XMPP: zgodność z AQQ 3.0 i współczesne rozszerzenia ◐
 
 Przegląd 2026-12-08. Porównano kod `hejka-xmpp` z przestrzeniami nazw XML zapisanymi w `AQQ.exe` 3.0
 (`target/analysis/aqq3/ns.txt`, `RAPORT-AQQ3.md` § 2.5) i ze współczesnymi klientami (zestawy zgodności XEP-0479,
@@ -871,7 +872,7 @@ wyszukiwanie (0055), wersja, ostatnia aktywność, odpowiedź na ping (0092, 001
 odnośnik do pliku (0066). Ponad AQQ 3.0: HTTP File Upload (0363 – nie ma go w `AQQ.exe` 3.0), lista
 zablokowanych (0191 zamiast list prywatności), TLS bezpośrednio (0368), weryfikacja certyfikatów i proxy.
 
-### A. Braki względem AQQ 3.0 (zasada 1:1)
+### A. Braki względem AQQ 3.0 (zasada 1:1) ✅
 
 - ✅ **Kopie wiadomości z innych zasobów (carbons, XEP-0280 + XEP-0297; 2026-12-08, na podstawie AQQ-RS):**
   włączenie po zalogowaniu (serwer bez tej usługi – bez komunikatu), kopie przyjmowane tylko od własnego JID bez
