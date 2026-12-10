@@ -160,6 +160,7 @@ pub fn spawn(app: &AppHandle, acc: &Account, password: Secret) -> Result<(Handle
         app: app.clone(),
         id: id.clone(),
         granted: start.granted.clone(),
+        account: acc.id.0,
     });
     let cfg = hejka_wasm::Config {
         plugin: id.clone(),
@@ -198,6 +199,184 @@ pub fn spawn(app: &AppHandle, acc: &Account, password: Secret) -> Result<(Handle
     }
 }
 
+// ---------------------------------------------------------------- okna wtyczek (API 3)
+
+/// Najwięcej okien wtyczek czekających naraz (po jednym na konto).
+const MAX_DIALOGS: usize = 16;
+/// Okno wtyczki – rozmiar na komputerze.
+const DIALOG_SIZE: (f64, f64) = (460.0, 340.0);
+
+/// Okna wtyczek protokołowych czekające na odpowiedź: konto → (nazwa wtyczki, dane okna
+/// sprawdzone w `hejka-wasm`). Okno programu pokazuje pierwsze; po odpowiedzi – następne.
+#[derive(Default)]
+pub struct Dialogs(
+    std::sync::Mutex<Vec<(u32, String, serde_json::Value)>>,
+    /// Okno pokazane w oknie programu (konto, `request`) – zamknięcie okna to jego „Anuluj”.
+    std::sync::Mutex<Option<(u32, u64)>>,
+);
+
+/// Okno wtyczki dla okna programu.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct DialogView {
+    pub account: u32,
+    /// Adres konta (żeby było widać, którego konta okno dotyczy).
+    pub jid: String,
+    pub plugin: String,
+    pub dialog: serde_json::Value,
+}
+
+fn dialogs(app: &AppHandle) -> std::sync::MutexGuard<'_, Vec<(u32, String, serde_json::Value)>> {
+    crate::net::lock(&app.state::<Dialogs>().inner().0)
+}
+
+/// Pokazuje, odświeża (`Some`) albo zamyka (`None`) okno wtyczki konta `account`.
+pub fn dialog_set(app: &AppHandle, account: u32, plugin: &str, view: Option<&serde_json::Value>) {
+    let empty = {
+        let mut list = dialogs(app);
+        let pos = list.iter().position(|(a, _, _)| *a == account);
+        match (view, pos) {
+            (Some(v), Some(i)) => list[i] = (account, plugin.to_owned(), v.clone()),
+            (Some(v), None) if list.len() < MAX_DIALOGS => {
+                list.push((account, plugin.to_owned(), v.clone()));
+            }
+            (Some(_), None) => {
+                eprintln!("wtyczka {plugin}: za dużo okien wtyczek naraz");
+                return;
+            }
+            (None, Some(i)) => {
+                list.remove(i);
+            }
+            (None, None) => return,
+        }
+        list.is_empty()
+    };
+    let _ = crate::platform::emit_to(app, "plugin-dialog", "plugin-dialog", ());
+    if empty {
+        return crate::platform::close(app, "plugin-dialog");
+    }
+    open_dialog_window(app);
+}
+
+fn open_dialog_window(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let win = crate::platform::Win {
+            label: "plugin-dialog",
+            title: "Wtyczka",
+            url: "plugin-dialog.html".into(),
+            size: DIALOG_SIZE,
+            min_size: DIALOG_SIZE,
+        };
+        if let Err(e) = crate::platform::open(&app, win, true) {
+            let _ = tauri::Emitter::emit(&app, "notice", e);
+        }
+    });
+}
+
+/// Okno wtyczki do pokazania (pierwsze czekające) albo `None`.
+#[tauri::command]
+pub fn plugin_dialog(app: AppHandle) -> Option<DialogView> {
+    let first = dialogs(&app).first().cloned();
+    *crate::net::lock(&app.state::<Dialogs>().inner().1) = first
+        .as_ref()
+        .map(|(a, _, d)| (*a, d["request"].as_u64().unwrap_or(0)));
+    let (account, plugin, dialog) = first?;
+    let jid = app
+        .state::<crate::state::AppState>()
+        .accounts()
+        .into_iter()
+        .find(|a| a.id == account)
+        .map(|a| a.jid)
+        .unwrap_or_default();
+    Some(DialogView {
+        account,
+        jid,
+        plugin,
+        dialog,
+    })
+}
+
+/// Okno programu zamknięte (✕, Escape po ostatniej odpowiedzi): pokazane okno wtyczki dostaje
+/// „Anuluj”; czekają inne – okno programu otwiera się dla następnego.
+pub fn dialog_window_closed(app: &AppHandle) {
+    let Some((account, request)) = crate::net::lock(&app.state::<Dialogs>().inner().1).take()
+    else {
+        return;
+    };
+    if let Ok(request) = u32::try_from(request) {
+        let _ = plugin_dialog_reply(
+            app.clone(),
+            account,
+            request,
+            "cancel".into(),
+            serde_json::Map::new(),
+        );
+    }
+    if !dialogs(app).is_empty() {
+        open_dialog_window(app);
+    }
+}
+
+/// Odpowiedź z okna wtyczki: przycisk i wartości pól. Sesja wtyczki sprawdza ją jeszcze raz
+/// z opisem okna; tu – tylko kształt i rozmiar (dane z okna są obce).
+#[tauri::command]
+pub fn plugin_dialog_reply(
+    app: AppHandle,
+    account: u32,
+    request: u32,
+    button: String,
+    values: serde_json::Map<String, serde_json::Value>,
+) -> Result<(), String> {
+    let data = reply_data(request, &button, values)?;
+    {
+        let mut shown = crate::net::lock(&app.state::<Dialogs>().inner().1);
+        if *shown == Some((account, u64::from(request))) {
+            *shown = None;
+        }
+    }
+    let known = {
+        let mut list = dialogs(&app);
+        let pos = list
+            .iter()
+            .position(|(a, _, d)| *a == account && d["request"] == request);
+        pos.map(|i| list.remove(i)).is_some()
+    };
+    let _ = crate::platform::emit_to(&app, "plugin-dialog", "plugin-dialog", ());
+    if !known {
+        return Ok(());
+    }
+    // Konto rozłączone – sesji z tym oknem już nie ma, odpowiedź nie ma dokąd trafić.
+    let _ = app.state::<crate::net::Net>().send(
+        hejka_core::account::AccountId(account),
+        hejka_xmpp::Command::Plugin {
+            name: "dialog-reply".into(),
+            data,
+        },
+    );
+    Ok(())
+}
+
+/// Dane `dialog-reply` z okna – przycisk z listy stałych, do 8 pól tekstowych w limicie.
+fn reply_data(
+    request: u32,
+    button: &str,
+    values: serde_json::Map<String, serde_json::Value>,
+) -> Result<serde_json::Value, String> {
+    if !hejka_wasm::session::DIALOG_BUTTONS.contains(&button) {
+        return Err("Nieznany przycisk".into());
+    }
+    if values.len() > hejka_wasm::session::DIALOG_MAX_FIELDS
+        || values.iter().any(|(k, v)| {
+            k.len() > 32
+                || v.as_str()
+                    .is_none_or(|s| s.chars().count() > hejka_wasm::session::DIALOG_FIELD_MAX)
+        })
+    {
+        return Err("Nieprawidłowe wartości pól".into());
+    }
+    Ok(serde_json::json!({ "request": request, "button": button, "values": values }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -231,5 +410,25 @@ mod tests {
         assert!(link_of(&list, "gg", "password").is_err());
         assert!(link_of(&list, "gg", "https://zly.example/").is_err());
         assert!(link_of(&list, "inna", "register").is_err());
+    }
+
+    /// Odpowiedź z okna wtyczki: tylko przyciski z listy stałych i pola tekstowe w limicie.
+    #[test]
+    fn dialog_reply_from_window() {
+        let ok = serde_json::json!({ "kod": "1234" });
+        let values = ok.as_object().unwrap().clone();
+        assert_eq!(
+            reply_data(5, "ok", values.clone()).unwrap(),
+            serde_json::json!({ "request": 5, "button": "ok", "values": { "kod": "1234" } })
+        );
+        assert!(reply_data(5, "usun", values).is_err());
+        let num = serde_json::json!({ "kod": 5 });
+        assert!(reply_data(5, "ok", num.as_object().unwrap().clone()).is_err());
+        let long = serde_json::json!({ "kod": "x".repeat(1001) });
+        assert!(reply_data(5, "ok", long.as_object().unwrap().clone()).is_err());
+        let many: serde_json::Map<_, _> = (0..9)
+            .map(|i| (format!("p{i}"), serde_json::Value::from("")))
+            .collect();
+        assert!(reply_data(5, "ok", many).is_err());
     }
 }

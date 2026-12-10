@@ -13,7 +13,7 @@ use wasmi::{
 };
 
 /// Najnowsza wersja protokołu wiadomości wtyczek protokołowych.
-pub const API: u64 = 2;
+pub const API: u64 = 3;
 /// Najstarsza obsługiwana wersja (moduły API 1 działają bez zmian).
 pub const MIN_API: u64 = 1;
 

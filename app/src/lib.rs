@@ -56,6 +56,7 @@ pub(crate) fn window_closed(app: &tauri::AppHandle, label: &str) {
         "addon-install" => addons::cancel_pending(app),
         "console" => net::set_console(app, false),
         "transfers" => files::transfers_closed(app),
+        "plugin-dialog" => protocols::dialog_window_closed(app),
         _ => {}
     }
 }
@@ -100,6 +101,7 @@ pub fn run() {
             app.manage(state);
             app.manage(net::Net::default());
             app.manage(services::Services::default());
+            app.manage(protocols::Dialogs::default());
             app.manage(register::Registrations::default());
             app.manage(links::Links::default());
             app.manage(platform::Views::default());
@@ -352,6 +354,8 @@ pub fn run() {
             services::proxy_password_set,
             services::cert_pending,
             services::cert_answer,
+            protocols::plugin_dialog,
+            protocols::plugin_dialog_reply,
             services::account_password_change,
             services::service_query,
             services::service_submit,

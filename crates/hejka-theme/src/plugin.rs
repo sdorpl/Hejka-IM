@@ -21,8 +21,9 @@ pub const MIN_API: u32 = 1;
 /// Wersja API wtyczek protokołowych (WASM) – protokół wiadomości modułu. API 1 – połączenie,
 /// cała lista, stany, wiadomości i pisanie; API 2 dodaje edycję listy, prośby o dodanie,
 /// blokowanie, „Niewidoczny”, wiadomości z innych urządzeń, awatary, polecenia, powiadomienia,
-/// dane wtyczki i klienta HTTP (`docs/WTYCZKI.md`, „Wtyczki protokołowe (WASM)”).
-pub const PROTOCOL_API: u32 = 2;
+/// dane wtyczki i klienta HTTP; API 3 – okna dialogowe wtyczki (`docs/WTYCZKI.md`,
+/// „Wtyczki protokołowe (WASM)”).
+pub const PROTOCOL_API: u32 = 3;
 /// Uprawnienia, o które może prosić wtyczka protokołowa API 2 (API 1 – tylko `network`).
 pub const PROTOCOL_PERMISSIONS: [Permission; 4] = [
     Permission::Network,

@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""Serwer testowy wtyczki „Przekaźnik” (crates/hejka-net-demo) dla tools/screenshots.sh.
+
+Wtyczka przekazuje zdarzenia programu wierszami JSON ({"event", "data"}), a wiersze serwera
+({"action", "args"}) – programowi jako akcje wtyczki. Po „connect” serwer zgłasza połączenie,
+listę kontaktów i okno wtyczki (API 3: pola, obrazek, tabela); każde zdarzenie zapisuje do
+dziennika (jeden wiersz JSON), więc scenariusz sprawdza odpowiedź okna („dialog-reply”).
+
+Użycie: relay-peer.py PORT DZIENNIK
+"""
+import base64
+import json
+import socket
+import struct
+import sys
+import zlib
+
+
+
+def png(width, height):
+    """Obrazek PNG „kod z obrazka” (paski w dwóch kolorach) – bez bibliotek spoza Pythona."""
+    def chunk(kind, data):
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
+    rows = b""
+    for y in range(height):
+        row = b"\x00"
+        for x in range(width):
+            row += b"\x30\x60\xc0" if (x // 6 + y // 6) % 2 else b"\xf0\xf0\xf0"
+        rows += row
+    head = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    data = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", head) + chunk(b"IDAT", zlib.compress(rows))
+    return base64.b64encode(data + chunk(b"IEND", b"")).decode()
+
+
+DIALOG = {
+    "request": 1,
+    "title": "Aktywne sesje",
+    "text": "Konto jest zalogowane także w innych programach.\nPotwierdź kodem z obrazka.",
+    "buttons": ["ok", "cancel"],
+    "fields": [{"name": "kod", "label": "Kod z obrazka:", "max": 6}],
+    "image": png(120, 30),
+    "table": {
+        "columns": ["Adres", "Program", "Zalogowano"],
+        "rows": [["192.0.2.10", "Przekaźnik 1.0", "2026-12-10 09:15"],
+                 ["198.51.100.7", "<b>nie HTML</b>", "2026-12-09 21:40"]],
+    },
+}
+
+
+def send(conn, action, args):
+    conn.sendall((json.dumps({"action": action, "args": args}) + "\n").encode())
+
+
+def main():
+    port, log = int(sys.argv[1]), sys.argv[2]
+    srv = socket.socket()
+    srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    srv.bind(("127.0.0.1", port))
+    srv.listen(4)
+    while True:
+        conn, _ = srv.accept()
+        buf = b""
+        with conn, open(log, "a", encoding="utf-8") as out:
+            while True:
+                data = conn.recv(65536)
+                if not data:
+                    break
+                buf += data
+                while b"\n" in buf:
+                    line, buf = buf.split(b"\n", 1)
+                    try:
+                        msg = json.loads(line)
+                    except ValueError:
+                        continue
+                    out.write(json.dumps(msg, ensure_ascii=False) + "\n")
+                    out.flush()
+                    if msg.get("event") == "connect":
+                        send(conn, "connection", {"state": "online"})
+                        send(conn, "roster", {"contacts": [{"id": "bot", "name": "Bot sieci"}]})
+                        send(conn, "presence", {"id": "bot", "status": "available"})
+                        send(conn, "dialog", DIALOG)
+
+
+if __name__ == "__main__":
+    main()

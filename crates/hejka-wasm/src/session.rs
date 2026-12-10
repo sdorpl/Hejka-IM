@@ -14,8 +14,17 @@
 //! oraz akcje zmian jednego kontaktu, wiadomości z innych urządzeń i zaległe, awatary,
 //! powiadomienia, dane wtyczki ([`PluginHost`]), pobieranie przez HTTPS (`http-get`; zwykłe
 //! HTTP – tylko z hostów oznaczonych w opisie jako `plain`) i katalog sieci ([`directory`]).
+//! API 3 dodaje okna dialogowe wtyczki ([`Dialog`]: akcje `dialog`, `dialog-close`, zdarzenie
+//! `dialog-reply`).
 
+mod dialog;
 mod directory;
+
+pub use dialog::Dialog;
+/// Przyciski okna wtyczki, najwięcej pól i najdłuższa wartość pola (sprawdza też program).
+pub use dialog::{
+    BUTTONS as DIALOG_BUTTONS, FIELD_MAX as DIALOG_FIELD_MAX, MAX_FIELDS as DIALOG_MAX_FIELDS,
+};
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
@@ -70,6 +79,12 @@ pub trait PluginHost: Send + Sync {
     fn notify(&self, title: &str, text: &str) -> Result<(), String>;
     fn storage_get(&self, key: &str) -> Result<Option<String>, String>;
     fn storage_set(&self, key: &str, value: Option<String>) -> Result<(), String>;
+    /// Okno dialogowe wtyczki (API 3): `Some` – pokaż albo odśwież okno tej sesji, `None` –
+    /// zamknij je. Odpowiedź wraca poleceniem [`Command::Plugin`] `dialog-reply`.
+    fn dialog(&self, dialog: Option<&Dialog>) -> Result<(), String> {
+        let _ = dialog;
+        Err("okna wtyczki niedostępne".into())
+    }
 }
 
 /// Dozwolony cel połączenia: host (dokładnie albo `*.domena` – poddomeny) i port.
@@ -115,7 +130,7 @@ pub struct Config {
     /// Wartości pól ustawień wtyczki.
     pub settings: Value,
     pub limits: Limits,
-    /// Wersja API modułu z opisu wtyczki (1 albo 2).
+    /// Wersja API modułu z opisu wtyczki (1–3).
     pub api: u64,
     /// Hosty dla `http-get` (`plugin.http`: nazwa dokładna albo `*.domena`); puste – bez HTTP
     /// (także gdy uprawnienie `http` odebrano).
@@ -213,6 +228,8 @@ struct Session {
     /// Trwające wyszukiwanie w katalogu (0 – żadne) i licznik numerów.
     search: u32,
     search_seq: u32,
+    /// Otwarte okno wtyczki (API 3) – najwyżej jedno na sesję.
+    dialog: Option<Dialog>,
 }
 
 /// Kanał zdarzeń sesji (jak z `hejka_xmpp::spawn`).
@@ -254,6 +271,7 @@ async fn run(
         avatar_versions: HashMap::new(),
         search: 0,
         search_seq: 0,
+        dialog: None,
     };
     let start = json!({
         "api": s.cfg.api, "type": "start",
@@ -320,6 +338,10 @@ impl Session {
         self.cfg.api >= 2
     }
 
+    fn v3(&self) -> bool {
+        self.cfg.api >= 3
+    }
+
     fn jid(&self, id: &str) -> String {
         format!("{id}@{}", self.cfg.domain)
     }
@@ -334,6 +356,7 @@ impl Session {
     fn finish(&mut self) {
         if !self.closed {
             self.closed = true;
+            self.close_dialog();
             self.emit(Event::Closed);
         }
     }
@@ -467,6 +490,20 @@ impl Session {
                     "avatar-get",
                     json!({ "id": id, "hash": hash, "version": version }),
                 )
+            }
+            // Odpowiedź z okna wtyczki (API 3) – tylko na otwarte okno, sprawdzona z jego opisem.
+            Command::Plugin { name, data } if self.v3() && name == "dialog-reply" => {
+                let Some(dialog) = &self.dialog else { return };
+                match dialog.reply(&data) {
+                    Ok(reply) => {
+                        self.dialog = None;
+                        self.event("dialog-reply", reply)
+                    }
+                    Err(e) => {
+                        eprintln!("wtyczka {}: dialog-reply: {e}", self.cfg.plugin);
+                        return;
+                    }
+                }
             }
             // Polecenie wtyczki i nowe wartości ustawień – tylko te dwa zdarzenia z programu.
             Command::Plugin { name, data }
@@ -953,9 +990,43 @@ impl Session {
             "http-get" => self.http(args, false)?,
             "http-post" => self.http(args, true)?,
             "directory-result" => self.directory_result(args)?,
+            other if self.v3() => return self.action_v3(other, args),
             other => return Err(format!("nieznana akcja „{other}”")),
         }
         Ok(())
+    }
+
+    /// Akcje API 3.
+    fn action_v3(&mut self, name: &str, args: &Value) -> Result<(), String> {
+        match name {
+            "dialog" => {
+                let host = self.cfg.host.clone().ok_or("okna wtyczki niedostępne")?;
+                let d = Dialog::parse(args)?;
+                // Nowe okno tylko po zamknięciu poprzedniego; ten sam `request` – odświeżenie.
+                if self.dialog.as_ref().is_some_and(|o| o.request != d.request) {
+                    return Err("okno wtyczki już jest otwarte (najpierw „dialog-close”)".into());
+                }
+                host.dialog(Some(&d))?;
+                self.dialog = Some(d);
+            }
+            "dialog-close" => {
+                let request = u32_arg(args, "request").ok_or("brak „request”")?;
+                if self.dialog.as_ref().is_some_and(|d| d.request == request) {
+                    self.close_dialog();
+                }
+            }
+            other => return Err(format!("nieznana akcja „{other}”")),
+        }
+        Ok(())
+    }
+
+    /// Zamyka okno wtyczki (koniec sesji, `dialog-close`).
+    fn close_dialog(&mut self) {
+        if self.dialog.take().is_some()
+            && let Some(host) = &self.cfg.host
+        {
+            let _ = host.dialog(None);
+        }
     }
 
     /// `http-get` i `http-post` (`post`): `https://` do hostów z `plugin.http` (`http://` – tylko

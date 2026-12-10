@@ -45,6 +45,7 @@ wtyczki-stany|Wtyczki API 3: słuchany utwór, filtr opisu stanu („Słuchany u
 wtyczki-xmpp|Wtyczki API 3: własne rozszerzenie XMPP („Pukanie”)
 wtyczki-zaczepy|Wtyczki API 3: wiadomości między wtyczkami („Zaczepy”)
 wtyczki-nowosci|Wtyczki API 3: źródło powiadomień w widoku „Powiadomienia” („Nowości”)
+siec-wtyczki|Wtyczka protokołowa API 3: okno wtyczki z polem, obrazkiem i tabelą („Przekaźnik”)
 gg|Sieć GG
 wyglad|Wygląd systemowy, skórki, „Dostosuj wygląd”
 linie|Skórka z szablonami HTML „Linie”: opcje, menu, uszkodzony szablon, ekran powitalny
@@ -198,7 +199,9 @@ start_with_fake_browser() {
 
 server_pid=""
 gg_pid=""
-trap 'kill "$pid" "$server_pid" "$gg_pid" 2>/dev/null || true' EXIT
+relay_pid=""
+# Każdy osobno – kill z pustym numerem (proces niezaczęty) przerywa w dash całe polecenie.
+trap 'for p in "${pid:-}" "$server_pid" "$gg_pid" "$relay_pid"; do [ -z "$p" ] || kill "$p" 2>/dev/null || true; done' EXIT
 
 
 # Pierwsze uruchomienie: lista bez konta, menu Program, dodanie konta (hasło tylko w secrets.json)
@@ -1759,6 +1762,66 @@ wait "$pid" 2>/dev/null || true
 grep -q 'Wpis numer 2' "$HEJKA_DATA_DIR/events.json" || fail "wpisy wtyczki nie zapisane w events.json"
 python3 -I -c 'import json,sys; f=sys.argv[1]; d=json.load(open(f)); d["plugins"]["nowosci"]["enabled"]=False; json.dump(d, open(f,"w"))' \
     "$HEJKA_DATA_DIR/plugins.json"
+start_app
+}
+
+# Wtyczka protokołowa API 3 („Przekaźnik”, crates/hejka-net-demo) z serwerem testowym tools/relay-peer.py
+sc_siec_wtyczki() {
+echo "Wtyczka protokołowa API 3: okno wtyczki"
+wasm_dir="$root/target/wasm-test"
+nice -n 19 cargo build -q -p hejka-net-demo --release --target wasm32-unknown-unknown --target-dir "$wasm_dir" \
+    || fail "budowa hejka-net-demo do WASM (rustup target add wasm32-unknown-unknown)"
+mkdir -p "$out/przekaznik"
+cp "$wasm_dir/wasm32-unknown-unknown/release/hejka_net_demo.wasm" "$out/przekaznik/relay.wasm"
+cat >"$out/przekaznik/addon.json" <<'JSON'
+{"format": 1, "kind": "plugin", "id": "przekaznik", "name": "Przekaźnik", "version": "1.0",
+ "plugin": {"api": 3, "module": "relay.wasm",
+  "protocol": {"name": "Przekaźnik", "domain": "demo", "login": {"label": "Login", "digits": false, "max": 32}}}}
+JSON
+python3 -I "$root/tools/pack-addon.py" "$out/przekaznik" "$out/przekaznik.hjk" >/dev/null
+relay_port=17001
+rm -f "$out/relay.log"
+python3 -I "$root/tools/relay-peer.py" "$relay_port" "$out/relay.log" 2>"$out/relay-peer.err" &
+relay_pid=$!
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+start_app "$out/przekaznik.hjk"
+wait_window "Instalator dodatków"
+click 160 120
+$X key Return                    # „Zainstaluj”
+sleep 1
+[ -f "$HEJKA_DATA_DIR/addons/plugins/przekaznik/relay.wasm" ] || fail "wtyczka „Przekaźnik” nie zainstalowana"
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+cp "$HEJKA_DATA_DIR/accounts.json" "$out/accounts-przed-siecia.json"
+cp "$HEJKA_DATA_DIR/secrets.json" "$out/secrets-przed-siecia.json"
+python3 -I -c 'import json,sys
+a,s,port=sys.argv[1],sys.argv[2],int(sys.argv[3])
+d=json.load(open(a)); d["accounts"].append({"id": 99, "jid": "ja@demo", "host": "127.0.0.1", "port": port, "auto_connect": True, "protocol": "przekaznik"}); json.dump(d,open(a,"w"))
+d=json.load(open(s)); d.setdefault("passwords",{})["99"]="tajne"; json.dump(d,open(s,"w"))' \
+    "$HEJKA_DATA_DIR/accounts.json" "$HEJKA_DATA_DIR/secrets.json" "$relay_port"
+chmod 600 "$HEJKA_DATA_DIR/secrets.json"
+start_app
+wait_window "Aktywne sesje"
+grep -q '"event": "connect"' "$out/relay.log" || fail "wtyczka nie połączyła się z serwerem testowym"
+shot 84a-okno-wtyczki
+click 230 246                    # pole „Kod z obrazka”
+$X type "abc123"
+$X key Return                    # „OK” – odpowiedź do wtyczki
+sleep 1
+reply="$(grep '"event": "dialog-reply"' "$out/relay.log" || true)"
+echo "$reply" | grep -q '"kod": "abc123"' || fail "odpowiedź okna nie dotarła do wtyczki"
+echo "$reply" | grep -q '"button": "ok"' || fail "odpowiedź okna bez przycisku „OK”"
+locate "Aktywne sesje" && fail "okno wtyczki nie zamknęło się po odpowiedzi"
+wait_window "Hejka IM"
+shot 84b-lista-z-siecia-wtyczki
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+kill "$relay_pid" 2>/dev/null || true
+relay_pid=""
+mv "$out/accounts-przed-siecia.json" "$HEJKA_DATA_DIR/accounts.json"
+mv "$out/secrets-przed-siecia.json" "$HEJKA_DATA_DIR/secrets.json"
+chmod 600 "$HEJKA_DATA_DIR/secrets.json"
 start_app
 }
 

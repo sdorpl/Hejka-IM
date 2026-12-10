@@ -108,7 +108,7 @@ pub fn frame_of(label: &str) -> Frame {
         },
         "appearance" | "addon-install" | "vcard" | "blocked" | "room-join" | "room-create"
         | "room-config" | "cert" | "register" | "favorites" | "adhoc" | "impexp" | "tasks"
-        | "delivery" | "avatar" | "profile-avatar" => Frame::DIALOG,
+        | "delivery" | "avatar" | "profile-avatar" | "plugin-dialog" => Frame::DIALOG,
         _ => Frame::SIZEABLE,
     }
 }
@@ -1395,6 +1395,7 @@ mod tests {
             "adhoc",
             "impexp",
             "tasks",
+            "plugin-dialog",
         ] {
             assert_eq!(f(l), (false, false, false), "{l}");
         }

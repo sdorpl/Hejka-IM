@@ -1763,6 +1763,8 @@ pub struct ProtocolHost {
     pub app: AppHandle,
     pub id: String,
     pub granted: Vec<Permission>,
+    /// Konto sesji (okna wtyczki API 3).
+    pub account: u32,
 }
 
 impl ProtocolHost {
@@ -1819,6 +1821,18 @@ impl hejka_wasm::PluginHost for ProtocolHost {
         self.app.state::<Plugins>().edit(&self.id, |r| {
             storage_set(&mut r.data, key.to_owned(), value)
         })?
+    }
+
+    fn dialog(&self, dialog: Option<&hejka_wasm::Dialog>) -> Result<(), String> {
+        let name = self
+            .app
+            .state::<Plugins>()
+            .lib
+            .plugin(&self.id)
+            .map(|(m, _, _)| m.name)
+            .unwrap_or_else(|_| self.id.clone());
+        crate::protocols::dialog_set(&self.app, self.account, &name, dialog.map(|d| &d.view));
+        Ok(())
     }
 }
 

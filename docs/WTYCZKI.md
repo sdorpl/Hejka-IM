@@ -358,12 +358,13 @@ i Androidzie tak samo. Konto tej sieci użytkownik dodaje w oknie „Nowe konto�
 Konta; dla każdego połączonego konta rdzeń uruchamia osobną instancję modułu. Kontakty, rozmowy, archiwum
 i powiadomienia działają jak dla kont Jabber.
 
-**Wersje:** wtyczka podaje `"api": 1` albo `2`; program rozmawia z modułem w tej wersji (`api` w każdej
+**Wersje:** wtyczka podaje `"api": 1`, `2` albo `3`; program rozmawia z modułem w tej wersji (`api` w każdej
 wiadomości). API 1 – połączenie, cała lista kontaktów, stany, wiadomości i pisanie (moduły API 1 działają bez
 zmian). API 2 dodaje edycję listy z okien programu, prośby o dodanie, blokowanie, stan „Niewidoczny”,
 wiadomości wysłane z innego programu na tym samym koncie i zaległe (z czasem), awatary (ze skrótem albo z wersją),
 katalog osób w oknie wyszukiwania, polecenia i ustawienia wtyczki, powiadomienia, dane wtyczki i pobieranie przez
-HTTPS (z hostów oznaczonych `plain` – także HTTP). Bez API 2 zmiany listy z okien programu kończą się
+HTTPS (z hostów oznaczonych `plain` – także HTTP). API 3 dodaje okna dialogowe wtyczki (`dialog`, niżej).
+Bez API 2 zmiany listy z okien programu kończą się
 komunikatem „ta funkcja nie jest jeszcze dostępna”.
 
 ### Opis w `addon.json`
@@ -417,7 +418,7 @@ komunikatem „ta funkcja nie jest jeszcze dostępna”.
   (co najmniej jedno pole, do 64 znaków, rok `1980` albo `1980 1985`) i wysyła zdarzenie `directory-search`;
   wyniki (`directory-result`) trafiają do tabeli okna z „Dodaj kontakt”.
 - Uprawnienia: API 1 – tylko `network`; API 2 – także `notify`, `storage` i `http` (z listą `plugin.http`, jak
-  dla wtyczek JS, także z wpisami `plain`). Polecenia (`commands`) – tylko API 2; pola ustawień (`settings`) – obie wersje.
+  dla wtyczek JS, także z wpisami `plain`). Polecenia (`commands`) – od API 2; pola ustawień (`settings`) – każda wersja.
 
 ### ABI modułu
 
@@ -462,6 +463,7 @@ do dziennika programu.
 | `settings` | 2 | wartości pól | użytkownik zmienił ustawienia wtyczki |
 | `storage` | 2 | `key`, `value` (tekst albo `null`) | odpowiedź na `storage-get` |
 | `http-response` | 2 | `request`, `ok`; przy `ok` – `type` (Content-Type albo `null`), `data` (base64); inaczej `error` | odpowiedź na `http-get` albo `http-post` |
+| `dialog-reply` | 3 | `request`, `button`, `values` (nazwa pola → tekst) | użytkownik odpowiedział w oknie wtyczki; zamknięcie okna (✕, Escape) – `cancel` z pustymi polami |
 
 ### Akcje (wtyczka → program)
 
@@ -490,6 +492,35 @@ do dziennika programu.
 | `storage-get` / `storage-set` | 2 | `key`; `value` (tekst albo `null` – usunięcie) | dane wtyczki (uprawnienie `storage`, te same limity co dla wtyczek JS); odczyt – zdarzenie `storage` |
 | `http-get` | 2 | `request` (własny numer), `url`, `max` (bajty, domyślnie 256 KiB, do 1 MiB) | pobranie `https://` z hostów `plugin.http` (uprawnienie `http`; `http://` – tylko z hostów `plain`, bez portu), bez przekierowań i adresów lokalnych; wynik – zdarzenie `http-response` |
 | `http-post` | 2 | jak `http-get` oraz `body` (tekst, do 64 KiB) i `type` (domyślnie `text/plain; charset=utf-8`) | wysłanie treści żądaniem `POST` – zasady jak w `http-get`; wynik – zdarzenie `http-response` |
+| `dialog` | 3 | `request` (własny numer), `title`, `text`, `buttons`, `fields`, `image`, `table` (opis niżej) | okno dialogowe wtyczki w oknie programu; odpowiedź – zdarzenie `dialog-reply` |
+| `dialog-close` | 3 | `request` | zamknięcie okna wtyczki bez odpowiedzi |
+
+### Okno wtyczki (API 3)
+
+Wtyczka sieci nie ma własnego HTML – okno składa program z danych akcji `dialog` w stylu skórki (np. lista
+aktywnych sesji, kod z obrazka, zmiana hasła):
+
+```json
+{ "request": 1, "title": "Aktywne sesje", "text": "Konto jest zalogowane także w innych programach.",
+  "buttons": ["ok", "cancel"],
+  "fields": [{ "name": "kod", "label": "Kod z obrazka:", "max": 6 }],
+  "image": "<base64 PNG>",
+  "table": { "columns": ["Adres", "Program"], "rows": [["192.0.2.10", "Przekaźnik 1.0"]] } }
+```
+
+- `title` (do 120 znaków) i `text` (do 2000 znaków, z podziałem wierszy) – zwykły tekst, wstawiany bez HTML.
+- `buttons` – 1–4 z listy stałych: `ok`, `cancel`, `yes`, `no`, `accept`, `reject` (napisy daje program);
+  domyślnie `["ok"]`. Enter wybiera pierwszy z `ok`, `yes`, `accept`, Escape i ✕ – `cancel`.
+- `fields` – do 8 pól: `name` (litery, cyfry, `_` i `-`, do 32 znaków), `label`, `kind` (`text` albo
+  `password`), `max` (1–1000 znaków, domyślnie 200), `value` (tylko pola tekstowe – pole hasła zaczyna puste).
+- `image` – PNG, JPEG albo GIF do 64 KiB (base64; rodzaj sprawdza program po zawartości).
+- `table` – `columns` (1–8) i `rows` (do 100; komórki – tekst albo liczba, do 200 znaków; brakujące puste).
+- Okno musi mieć tytuł, tekst, pola albo tabelę. Na konto najwyżej jedno okno naraz: następna akcja `dialog`
+  z tym samym `request` odświeża okno (np. nowa lista sesji), z innym – jest odrzucana, dopóki pierwsze nie
+  dostanie odpowiedzi albo `dialog-close`. Okna kilku kont czekają w kolejce jednego okna programu. Koniec
+  sesji konta zamyka jej okno.
+- Odpowiedź `dialog-reply` sprawdza rdzeń z opisem okna: tylko przycisk z tego okna (albo `cancel`) i tylko
+  jego pola, przycięte do `max`.
 
 Certyfikat serwera, który nie przeszedł weryfikacji, kończy połączenie oknem „Weryfikacja certyfikatu” jak dla
 XMPP. Hasło konta trafia do wtyczki tylko w `connect` i nie jest zapisywane w logach. Identyfikatory kontaktów

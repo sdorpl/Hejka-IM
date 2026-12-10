@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="pl" data-hk-window="plugin-dialog">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Wtyczka</title>
+  <link rel="stylesheet" href="main.css">
+  <link rel="stylesheet" href="room.css">
+  <link rel="stylesheet" href="services.css">
+  <script src="common.js" defer></script>
+  <script src="plugin-dialog.js" defer></script>
+</head>
+<!-- Okno wtyczki protokołowej (API 3): składane przez program z danych sprawdzonych w rdzeniu
+     (tekst, pola, obrazek, tabela) – bez HTML wtyczki. -->
+<body class="room-window">
+  <div id="notices" aria-live="polite"></div>
+  <p class="dim" id="source"></p>
+  <p class="lead plugin-text" id="text" hidden></p>
+  <img id="image" class="plugin-image" alt="Obrazek wtyczki" hidden>
+  <div class="panel" id="table-box" hidden>
+    <div class="box"><table class="results"><thead id="head"></thead><tbody id="rows"></tbody></table></div>
+  </div>
+  <form id="fields" class="form" novalidate hidden></form>
+  <div class="grow"></div>
+  <footer id="buttons"></footer>
+</body>
+</html>

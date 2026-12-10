@@ -1242,14 +1242,20 @@ Testy klienta w `Hejka-GG` (`settings_strangers_typing_and_friends`, `friends_on
 `active_sessions_list_and_logout`), serwer testowy z innymi sesjami (`TestServer::sessions`); ☐ sprawdzenie
 w sieci GG numerem testowym; paczka `gg-2.2.hjk` – przy następnym wydaniu (`tools/build.sh` repozytorium GG).
 
-### Rozbudowa API wtyczek protokołowych – API 3 (dla reszty etapu 9) ☐
+### Rozbudowa API wtyczek protokołowych – API 3 (dla reszty etapu 9) ◐
 
 Reszta etapu wymaga nowych zdarzeń i akcji w rdzeniu – jak przy API 2: **wersja 3** w `addon.json`, host obsługuje
 1–3, nowe wiadomości tylko dla `"api": 3`, każda z granicą danych w `hejka-wasm` i testem na wtyczce „Przekaźnik”
 (`crates/hejka-net-demo`); opis – `docs/WTYCZKI.md`, witryna `docs/sdk.html`. Kolejność (każdy punkt – osobny
 commit w programie, potem w `Hejka-GG`):
 
-1. ☐ **Okna dialogowe wtyczki** (potrzebne do 2–5): akcja `dialog` (`request`, `title`, `text`, przyciski
+1. ◐ **Okna dialogowe wtyczki** (potrzebne do 2–5; 2026-12-10 program ✅ – `PROTOCOL_API` 3, host 1–3,
+   `hejka-wasm` `session/dialog.rs`, okno `plugin-dialog.html`, test sesji `api3_dialog` i scenariusz zrzutów
+   `siec-wtyczki` z „Przekaźnikiem” i `tools/relay-peer.py`; zostaje część GG w `Hejka-GG`. Decyzje: zamknięcie
+   okna ✕/Escape = `cancel` z pustymi polami; drugi `dialog` z tym samym `request` odświeża okno, z innym –
+   odrzucony do odpowiedzi albo nowej akcji `dialog-close`; okna kilku kont czekają w kolejce jednego okna
+   programu (do 16); pole hasła nie dostaje `value` od wtyczki; okno nie wymaga uprawnienia – jak polecenia,
+   jest pod kontrolą programu i użytkownika): akcja `dialog` (`request`, `title`, `text`, przyciski
    z listy stałych – `ok`, `cancel`, `yes`, `no`, `accept`, `reject`; opcjonalnie `fields` – pola tekstowe
    i hasła z etykietą i limitem, `image` – obrazek PNG/JPEG/GIF do 64 KiB, np. kod z obrazka; `table` – kolumny
    i do 100 wierszy) i zdarzenie `dialog-reply` (`request`, `button`, wartości pól). Okno programu w stylu skórki,

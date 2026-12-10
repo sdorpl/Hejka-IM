@@ -43,6 +43,8 @@ fn demo_module() -> Arc<Vec<u8>> {
 struct TestHost {
     notes: Mutex<Vec<(String, String)>>,
     data: Mutex<HashMap<String, String>>,
+    /// Okna wtyczki (`None` – zamknięcie).
+    dialogs: Mutex<Vec<Option<Value>>>,
 }
 
 impl PluginHost for TestHost {
@@ -62,6 +64,13 @@ impl PluginHost for TestHost {
             Some(v) => d.insert(key.to_owned(), v),
             None => d.remove(key),
         };
+        Ok(())
+    }
+    fn dialog(&self, dialog: Option<&Dialog>) -> Result<(), String> {
+        self.dialogs
+            .lock()
+            .unwrap()
+            .push(dialog.map(|d| d.view.clone()));
         Ok(())
     }
 }
@@ -495,6 +504,90 @@ async fn api2_plugin_to_program() {
 
 /// Katalog sieci: okno wyszukiwania widzi jedną usługę pod domeną, formularz rdzenia, wyniki
 /// wtyczki; zły formularz i nieaktualna odpowiedź nie trafiają do okna jako wyniki.
+/// API 3: okno wtyczki – jedno naraz, odpowiedź tylko na otwarte okno, zamknięcie z końcem sesji.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_dialog() {
+    let host = Arc::new(TestHost::default());
+    let mut cfg = config(3, None);
+    cfg.host = Some(host.clone());
+    let (handle, mut rx, mut peer) = online(cfg).await;
+    let dialogs = |n: usize| {
+        let host = host.clone();
+        async move {
+            for _ in 0..500 {
+                if host.dialogs.lock().unwrap().len() >= n {
+                    return host.dialogs.lock().unwrap().clone();
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            panic!("{n} okien wtyczki");
+        }
+    };
+    peer.act(
+        "dialog",
+        json!({ "request": 1, "title": "Kod", "buttons": ["ok", "cancel"],
+                "fields": [{ "name": "kod", "max": 4 }] }),
+    );
+    assert_eq!(dialogs(1).await[0].as_ref().unwrap()["title"], "Kod");
+    // Drugie okno, gdy pierwsze otwarte – odmowa; zły przycisk w odpowiedzi – bez zdarzenia.
+    peer.act("dialog", json!({ "request": 2, "title": "Inne" }));
+    // Punkt synchronizacji: akcje wtyczki do tej chwili są obsłużone.
+    peer.act("storage-get", json!({ "key": "x" }));
+    peer.event("storage").await;
+    handle.send(Command::Plugin {
+        name: "dialog-reply".into(),
+        data: json!({ "request": 1, "button": "yes" }),
+    });
+    handle.send(Command::Plugin {
+        name: "dialog-reply".into(),
+        data: json!({ "request": 1, "button": "ok", "values": { "kod": "123456" } }),
+    });
+    assert_eq!(
+        peer.event("dialog-reply").await,
+        json!({ "request": 1, "button": "ok", "values": { "kod": "1234" } })
+    );
+    assert_eq!(host.dialogs.lock().unwrap().len(), 1);
+    // Okno już odpowiedziało – druga odpowiedź nie przechodzi; nowe okno – tak.
+    handle.send(Command::Plugin {
+        name: "dialog-reply".into(),
+        data: json!({ "request": 1, "button": "ok" }),
+    });
+    peer.act(
+        "dialog",
+        json!({ "request": 2, "text": "Sesje", "table": {
+        "columns": ["Adres"], "rows": [["1.2.3.4"]] } }),
+    );
+    assert_eq!(dialogs(2).await[1].as_ref().unwrap()["request"], 2);
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+    assert_eq!(dialogs(3).await[2], None);
+    // Po jedynej odpowiedzi wtyczka dostała już tylko rozłączenie.
+    assert_eq!(peer.lines.recv().await.unwrap()["event"], "disconnect");
+}
+
+/// Moduł API 2 nie dostaje odpowiedzi okna (i nie może okna otworzyć).
+#[tokio::test(flavor = "multi_thread")]
+async fn api2_has_no_dialogs() {
+    let host = Arc::new(TestHost::default());
+    let mut cfg = config(2, None);
+    cfg.host = Some(host.clone());
+    let (handle, mut rx, mut peer) = online(cfg).await;
+    peer.act("dialog", json!({ "request": 1, "title": "Kod" }));
+    handle.send(Command::Plugin {
+        name: "dialog-reply".into(),
+        data: json!({ "request": 1, "button": "ok" }),
+    });
+    handle.send(Command::Plugin {
+        name: "command".into(),
+        data: json!({ "command": "x" }),
+    });
+    // Odpowiedź okna nie dotarła przed poleceniem.
+    assert_eq!(peer.lines.recv().await.unwrap()["event"], "command");
+    assert!(host.dialogs.lock().unwrap().is_empty());
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn api2_directory() {
     let mut cfg = config(2, None);
@@ -652,7 +745,7 @@ fn ids_versions_and_bad_modules() {
     let mut c = config(1, None);
     c.module = Arc::new(b"\0asm\x01\0\0\0".to_vec());
     assert!(matches!(spawn(c), Err(PluginError::Load(_))));
-    for api in [0, 3] {
+    for api in [0, 4] {
         assert!(matches!(spawn(config(api, None)), Err(PluginError::Load(e)) if e.contains("API")));
     }
 }
