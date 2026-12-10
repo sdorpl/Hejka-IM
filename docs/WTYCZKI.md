@@ -26,6 +26,8 @@ Przykłady:
   filtr opisu stanu (`{utwor}` w opisie zamienia na utwór) i pauza na czas automatycznego oddalenia (`auto-away`).
 - `docs/przyklady/pukanie/` (API 3) – własne rozszerzenie XMPP: element `<puk/>` w wiadomości w obie strony
   i odpowiedź na zapytanie IQ `<ile/>` (`xmpp.namespaces`, `hejka.xmpp`, zdarzenia `xmpp-extension` i `xmpp-iq`).
+- `docs/przyklady/zaczep-pytanie/` i `docs/przyklady/zaczep-odpowiedz/` (API 3) – wiadomości między wtyczkami:
+  polecenie jednej rozgłasza „przyklad/ping”, druga odpowiada „przyklad/pong”.
 
 Paczka: `python3 -I tools/pack-addon.py docs/przyklady/autoodpowiedz autoodpowiedz.hjk`.
 
@@ -177,6 +179,8 @@ hejka.nowPlaying(utwór | null)        // = call("now-playing", utwór) → czy 
 hejka.xmpp.iq(konto, adres, "get" | "set", element)  // = call("xmpp-iq", …) → element odpowiedzi albo null
 hejka.xmpp.message(konto, adres, element, { body?, type? })  // = call("xmpp-message", …)
 hejka.on("xmpp-iq", (q) => element | null | false)  // odpowiedź na zapytanie do nas (niżej)
+hejka.hook(nazwa, (dane, od) => …)    // zaczep na wiadomości innych wtyczek (akcja „hook-register”)
+hejka.hookSend(nazwa, dane)           // = call("hook-send", { name, data }) → liczba odbiorców
 ```
 
 Kontakt (`contacts-list`, `contact-get`): `{ account, jid, name, groups, status, description, subscription,
@@ -217,6 +221,7 @@ wczytana w tym połączeniu (jak zdarzenie `contacts-ready`). Kolejność – ja
 | `auto-away` (API 3) | `{ active, status }` – początek (`active: true`, `status` – stan nadany po bezczynności: `away` albo `xa`) i koniec automatycznego oddalenia (`active: false`, `status` – stan przywrócony); wzór `AutoAway/On`, `Off` | `status.read` |
 | `xmpp-iq` (API 3) | `{ request, account, from, type, payload }` – zapytanie IQ do nas (`type`: `get`/`set`) z elementem w przestrzeni wtyczki; dostaje je tylko pierwsza (według identyfikatora) włączona wtyczka z tą przestrzenią. Odpowiada pierwsza funkcja, która zwróci coś innego niż `undefined`: element – wynik, `null` – pusty wynik, `false` albo wyjątek – błąd. Bez odpowiedzi w **5 s** – błąd `service-unavailable` | `xmpp` |
 | `xmpp-extension` (API 3) | `{ account, from, stanza, payload }` – element z przestrzeni wtyczki w wiadomości (`stanza: "message"`) albo obecności (`"presence"`); do 4 elementów z jednej strofy, bez kopii z archiwum serwera | `xmpp` |
+| `hook` (API 3) | `{ name, data, from }` – wiadomość innej wtyczki (`from` – jej identyfikator, wpisuje program); obsługuje ją `hejka.hook(name, fn)` – `fn(data, from)`, nie `hejka.on` | – (zaczep) |
 | `attention` (API 3) | `{ account, jid }` – kontakt prosi o uwagę (XEP-0224); tylko prośby, które program przyjął: opcja „Pozwalaj innym na proszenie o moją uwagę” (Ustawienia → Rozmowa) włączona, kontakt z listy, najwyżej jedna na 10 s od kontaktu | `messages.read` |
 
 Stany: `available` (Połączony), `chatty` (Wolny), `away` (Oddalony), `extended_away` (Nieobecny), `busy` (Zajęty),
@@ -260,6 +265,8 @@ Stany: `available` (Połączony), `chatty` (Wolny), `away` (Oddalony), `extended
 | `xmpp-iq` (API 3) | `account`, `to` (adres, serwer albo usługa, z zasobem albo bez), `type`: `get`/`set`, `payload` – element | `xmpp` | zapytanie IQ (wzór `SendXML`); wynik `{ payload }` (element albo `null`), błąd XMPP – błąd akcji „błąd XMPP: warunek” (np. `service-unavailable`); bez odpowiedzi w 15 s – błąd. Najwyżej 16 zapytań jednej wtyczki naraz; tylko konta Jabber |
 | `xmpp-message` (API 3) | `account`, `to`, `payload`, `body?` (treść jak z okna), `type?`: `chat` (domyślnie) albo `normal` | `xmpp` | wiadomość z elementem rozszerzenia; bez treści okno rozmów jej nie pokazuje |
 | `xmpp-iq-reply` (API 3) | `request`, `payload?` albo `error: true` | `xmpp` | odpowiedź na zdarzenie `xmpp-iq` – woła ją sam `hejka.on("xmpp-iq", …)` |
+| `hook-register` (API 3) | `name` – litery i cyfry ASCII, `.`, `_`, `-`, `/`, 1–64 znaki | – | zaczep na wiadomości o tej nazwie (wzór `HookEvent`); woła je `hejka.hook` przy pierwszej funkcji dla nazwy. Do 64 zaczepów na wtyczkę; znikają z zatrzymaniem wtyczki |
+| `hook-send` (API 3) | `name`, `data` – dowolny JSON (do 16 KiB) | – | rozgłoszenie do wtyczek zaczepionych na `name` (wzór `SendHook`) w kolejności rejestracji, bez nadawcy i bez odpowiedzi (odpowiedź – osobna wiadomość). Wynik – liczba odbiorców. **Dane dostaje każda wtyczka, która zaczepi się na nazwę** – nie wysyłaj nimi sekretów; nazwy poprzedzaj identyfikatorem wtyczki albo projektu (`moja-wtyczka/…`). Wtyczki protokołowe (WASM) – w API 3 wtyczek protokołowych |
 | `filter-register` (API 2) | `phase`: `send`, `display` albo (API 3) `status` | `messages.filter` (`status` – `status.write`) | zgłoszenie filtra etapu (woła je `hejka.filter` przy pierwszym filtrze etapu); ważne do zatrzymania wtyczki |
 
 Akcje są ograniczone do 20 naraz i 5 na sekundę – częstsze kończą się błędem „Za dużo akcji naraz”. Akcja ponad

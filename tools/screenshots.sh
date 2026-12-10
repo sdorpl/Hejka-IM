@@ -43,6 +43,7 @@ wtyczki-otwieranie|Wtyczki API 3: okna programu i strona po poleceniu („Otwier
 wtyczki-odnosniki|Wtyczki API 3: własne odnośniki w treści rozmowy („Numery zgłoszeń”)
 wtyczki-stany|Wtyczki API 3: słuchany utwór, filtr opisu stanu („Słuchany utwór”)
 wtyczki-xmpp|Wtyczki API 3: własne rozszerzenie XMPP („Pukanie”)
+wtyczki-zaczepy|Wtyczki API 3: wiadomości między wtyczkami („Zaczepy”)
 gg|Sieć GG
 wyglad|Wygląd systemowy, skórki, „Dostosuj wygląd”
 linie|Skórka z szablonami HTML „Linie”: opcje, menu, uszkodzony szablon, ekran powitalny
@@ -87,7 +88,8 @@ if [ -z "${HEJKA_SCREENSHOTS_INNER:-}" ]; then
     exec xvfb-run -a -s "-screen 0 800x700x24" "$0" "$bin" $only
 fi
 
-export GDK_BACKEND=x11 WEBKIT_DISABLE_COMPOSITING_MODE=1 LIBGL_ALWAYS_SOFTWARE=1 NO_AT_BRIDGE=1
+# WEBKIT_DISABLE_DMABUF_RENDERER: od WebKitGTK 2.52.6 okno pod Xvfb bez niego jest czarne.
+export GDK_BACKEND=x11 WEBKIT_DISABLE_COMPOSITING_MODE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1 LIBGL_ALWAYS_SOFTWARE=1 NO_AT_BRIDGE=1
 X="python3 -I $root/tools/xtest.py"
 export HEJKA_DATA_DIR="$out/data"
 rm -rf "$HEJKA_DATA_DIR"
@@ -1682,6 +1684,42 @@ kill "$pid"
 wait "$pid" 2>/dev/null || true
 python3 -I -c 'import json,sys; f=sys.argv[1]; d=json.load(open(f)); d["plugins"]["pukanie"]["enabled"]=False; json.dump(d, open(f,"w"))' \
     "$HEJKA_DATA_DIR/plugins.json"
+start_app
+}
+
+# Wtyczki API 3 – wiadomości między wtyczkami (przykłady docs/przyklady/zaczep-*): polecenie jednej
+# wtyczki rozgłasza „przyklad/ping”, druga odpowiada „przyklad/pong”; nadawcę wpisuje program.
+sc_wtyczki_zaczepy() {
+echo "Wtyczki API 3: wiadomości między wtyczkami"
+for p in zaczep-odpowiedz zaczep-pytanie; do
+    python3 -I "$root/tools/pack-addon.py" "$root/docs/przyklady/$p" "$out/$p.hjk" >/dev/null
+done
+from=$(($(wc -l <"$out/app.log" 2>/dev/null || echo 0) + 1))
+logged() { tail -n "+$from" "$out/app.log" | grep -q "wtyczka $1"; }
+for p in zaczep-odpowiedz zaczep-pytanie; do
+    kill "$pid"
+    wait "$pid" 2>/dev/null || true
+    start_app "$out/$p.hjk"
+    wait_window "Instalator dodatków"
+    click 160 120
+    $X key Return
+    sleep 3
+    logged "$p: uruchomiona" || fail "wtyczka $p nie uruchomiła się"
+done
+wait_window "Hejka IM"
+click 30 10
+sleep 0.5
+shot 82a-zaczepy-menu-program
+click 100 177                    # „Zapytaj inne wtyczki”
+sleep 2
+logged 'zaczep-pytanie: ping 1 do 1 wtyczek' || fail "wiadomość wtyczki nie dotarła do zaczepionej"
+logged 'zaczep-odpowiedz: ping 1 od zaczep-pytanie' || fail "zaczep nie dostał nadawcy"
+logged 'zaczep-pytanie: pong 1 od zaczep-odpowiedz' || fail "odpowiedź wtyczki nie wróciła"
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+python3 -I -c 'import json,sys; f=sys.argv[1]; d=json.load(open(f))
+for p in ("zaczep-odpowiedz", "zaczep-pytanie"): d["plugins"][p]["enabled"]=False
+json.dump(d, open(f,"w"))' "$HEJKA_DATA_DIR/plugins.json"
 start_app
 }
 

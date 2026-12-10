@@ -82,6 +82,9 @@ const MAX_XMPP_IQ: usize = 16;
 /// takich zapytań naraz (wszystkie wtyczki).
 const XMPP_REPLY_WAIT: Duration = Duration::from_secs(5);
 const MAX_XMPP_IN: usize = 64;
+/// API 3: najwięcej zaczepów (`hook-register`) jednej wtyczki i najdłuższa nazwa.
+const MAX_HOOKS: usize = 64;
+const MAX_HOOK_NAME: usize = 64;
 /// API 2: klient HTTP – domyślna i największa odpowiedź.
 const HTTP_DEFAULT: usize = 64 * 1024;
 const HTTP_MAX: usize = 256 * 1024;
@@ -276,6 +279,8 @@ pub struct Plugins {
     /// API 3: zapytania do nas czekające na odpowiedź wtyczki: numer → (wtyczka, konto, klucz sesji).
     xmpp_in: Mutex<HashMap<u64, (String, u32, u64)>>,
     xmpp_seq: std::sync::atomic::AtomicU64,
+    /// API 3: zaczepy wtyczek w kolejności rejestracji: (wtyczka, nazwa).
+    hooks: Mutex<Vec<(String, String)>>,
 }
 
 /// Wynik zapytania IQ wtyczki: element odpowiedzi albo warunek błędu.
@@ -459,6 +464,7 @@ impl Plugins {
             xmpp_out: Mutex::new(HashMap::new()),
             xmpp_in: Mutex::new(HashMap::new()),
             xmpp_seq: std::sync::atomic::AtomicU64::new(0),
+            hooks: Mutex::new(Vec::new()),
             gestures: Mutex::new(HashMap::new()),
             tune: Mutex::new(TuneState::default()),
         }
@@ -569,6 +575,8 @@ impl Plugins {
         lock(&self.filter_waiters).retain(|_, (p, _)| p != id);
         // Zapytania IQ zatrzymanej wtyczki – bez odpowiedzi (czekające kończą się po czasie).
         lock(&self.xmpp_out).retain(|_, (p, _)| p != id);
+        // Zaczepy zgłasza skrypt przy każdym uruchomieniu.
+        lock(&self.hooks).retain(|(p, _)| p != id);
         changed
     }
 
@@ -1035,6 +1043,15 @@ pub enum Action {
         body: String,
         payload: hejka_xmpp::XmlElement,
     },
+    /// Zaczep na wiadomości innych wtyczek o tej nazwie (wzór `HookEvent`).
+    HookRegister {
+        name: String,
+    },
+    /// Wiadomość do wtyczek zaczepionych na nazwę (wzór `SendHook`); bez odpowiedzi.
+    HookSend {
+        name: String,
+        data: Value,
+    },
     /// Odpowiedź na zdarzenie `xmpp-iq`: element (`None` – pusty wynik) albo błąd.
     XmppIqReply {
         request: u64,
@@ -1101,7 +1118,9 @@ impl Action {
             Action::Log { .. }
             | Action::CommandUpdate { .. }
             | Action::Open(_)
-            | Action::OpenUrl { .. } => return None,
+            | Action::OpenUrl { .. }
+            | Action::HookRegister { .. }
+            | Action::HookSend { .. } => return None,
         })
     }
 }
@@ -1171,6 +1190,44 @@ fn badge_arg(a: &Value, max: usize) -> Result<Option<Badge>, String> {
 fn bare_arg(args: &Value, key: &str) -> Result<String, String> {
     let raw = text_arg(args, key, 3071, true)?.unwrap_or_default();
     crate::net::bare_jid(&raw).map_err(|e| format!("„{key}”: {e}"))
+}
+
+/// Nazwa zaczepu: litery, cyfry, `.`, `_`, `-`, `/` (ASCII), 1–[`MAX_HOOK_NAME`] znaków.
+fn hook_name(args: &Value) -> Result<String, String> {
+    let n = text_arg(args, "name", MAX_HOOK_NAME, true)?.unwrap_or_default();
+    if n.is_empty()
+        || !n
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '/'))
+    {
+        return Err(format!(
+            "„name”: litery, cyfry, „.”, „_”, „-”, „/”, do {MAX_HOOK_NAME} znaków"
+        ));
+    }
+    Ok(n)
+}
+
+/// Zaczep `name` wtyczki `id` (powtórzony – bez zmian); najwyżej [`MAX_HOOKS`] na wtyczkę.
+fn add_hook(hooks: &mut Vec<(String, String)>, id: &str, name: &str) -> Result<(), String> {
+    if hooks.iter().any(|(p, n)| p == id && n == name) {
+        return Ok(());
+    }
+    if hooks.iter().filter(|(p, _)| p == id).count() >= MAX_HOOKS {
+        return Err(format!("najwyżej {MAX_HOOKS} zaczepów jednej wtyczki"));
+    }
+    hooks.push((id.to_owned(), name.to_owned()));
+    Ok(())
+}
+
+/// Odbiorcy wiadomości `name` od `from`: zaczepione wtyczki w kolejności rejestracji, bez nadawcy.
+fn hook_recipients(hooks: &[(String, String)], from: &str, name: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for (p, n) in hooks {
+        if n == name && p != from && !out.contains(p) {
+            out.push(p.clone());
+        }
+    }
+    out
 }
 
 /// Adresat strofy wtyczki (`to`): konto, serwer albo usługa, z zasobem albo bez.
@@ -1409,6 +1466,19 @@ pub fn parse_action(granted: &[Permission], request: &Value) -> Result<Action, S
                     return Err("„window”: settings, archive, vcard, add-contact albo chat".into());
                 }
             })
+        }
+        "hook-register" => Action::HookRegister {
+            name: hook_name(a)?,
+        },
+        "hook-send" => {
+            let data = a.get("data").cloned().unwrap_or(Value::Null);
+            if data.to_string().len() > MAX_VALUE {
+                return Err(format!("„data”: najwyżej {} KiB", MAX_VALUE / 1024));
+            }
+            Action::HookSend {
+                name: hook_name(a)?,
+                data,
+            }
         }
         "xmpp-iq" => Action::XmppIq {
             account: required_account(a)?,
@@ -2852,6 +2922,26 @@ async fn execute(app: &AppHandle, id: &str, action: Action) -> Result<Value, Str
             Ok(Value::Null)
         }
         Action::NowPlaying(tune) => Ok(Value::Bool(tune_request(app, id, tune))),
+        Action::HookRegister { name } => {
+            add_hook(&mut lock(&plugins.hooks), id, &name)?;
+            Ok(Value::Null)
+        }
+        Action::HookSend { name, data } => {
+            // Tylko wtyczki włączone i bez trybu awaryjnego (jak inne zdarzenia).
+            let enabled = plugins.recipients(None, Some(id));
+            let to: Vec<String> = hook_recipients(&lock(&plugins.hooks), id, &name)
+                .into_iter()
+                .filter(|p| enabled.contains(p))
+                .collect();
+            let n = to.len();
+            emit_event(
+                app,
+                to,
+                "hook",
+                json!({ "name": name, "data": data, "from": id }),
+            );
+            Ok(json!(n))
+        }
         Action::XmppIq {
             account,
             to,
@@ -4587,6 +4677,59 @@ mod tests {
         assert_eq!(t.wait(now), TUNE_EVERY);
         assert_eq!(t.wait(now + Duration::from_secs(4)), Duration::from_secs(6));
         assert_eq!(t.wait(now + Duration::from_secs(30)), Duration::ZERO);
+    }
+
+    #[test]
+    fn api3_hooks_between_plugins() {
+        let none: &[Permission] = &[];
+        assert_eq!(
+            parse_action(
+                none,
+                &req("hook-register", json!({ "name": "gra/ruch-1.0" }))
+            )
+            .unwrap(),
+            Action::HookRegister {
+                name: "gra/ruch-1.0".into()
+            }
+        );
+        for bad in ["", "a b", "zażółć", &"x".repeat(MAX_HOOK_NAME + 1)] {
+            assert!(
+                parse_action(none, &req("hook-register", json!({ "name": bad }))).is_err(),
+                "{bad}"
+            );
+        }
+        assert_eq!(
+            parse_action(
+                none,
+                &req("hook-send", json!({ "name": "a", "data": { "n": 1 } }))
+            )
+            .unwrap(),
+            Action::HookSend {
+                name: "a".into(),
+                data: json!({ "n": 1 })
+            }
+        );
+        let big = "x".repeat(MAX_VALUE);
+        assert!(
+            parse_action(none, &req("hook-send", json!({ "name": "a", "data": big }))).is_err()
+        );
+        // Kolejność rejestracji, bez nadawcy i bez powtórzeń; limit na wtyczkę.
+        let mut h = Vec::new();
+        add_hook(&mut h, "b", "gra").unwrap();
+        add_hook(&mut h, "a", "gra").unwrap();
+        add_hook(&mut h, "c", "inne").unwrap();
+        add_hook(&mut h, "b", "gra").unwrap();
+        assert_eq!(hook_recipients(&h, "c", "gra"), ["b", "a"]);
+        assert_eq!(hook_recipients(&h, "b", "gra"), ["a"]);
+        assert!(hook_recipients(&h, "a", "brak").is_empty());
+        for i in 1..MAX_HOOKS {
+            add_hook(&mut h, "a", &format!("n{i}")).unwrap();
+        }
+        assert!(
+            add_hook(&mut h, "a", "jeszcze")
+                .unwrap_err()
+                .contains("zaczepów")
+        );
     }
 
     #[test]

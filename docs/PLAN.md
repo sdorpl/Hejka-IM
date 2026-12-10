@@ -978,7 +978,7 @@ w `docs/przyklady/`. Kolejność (każdy punkt – osobny commit):
 9. ✖ Usługi bez odpowiednika (okna i HTML wtyczki, WinAPI/VCL, pliki i ścieżki, ustawienia programu, sterowanie
    innymi wtyczkami, pomocniki języka, SMS, Skype, YouTube, TTS Google, aktualizacje AQQ) – lista z powodami
    w `docs/ANALIZA.md`.
-10. ☐ **Wiadomości między wtyczkami – jak we wzorze** (decyzja użytkownika 2026-12-10; wzór `SendHook`
+10. ✅ **Wiadomości między wtyczkami – jak we wzorze** (decyzja użytkownika 2026-12-10; wzór `SendHook`
    z `TPluginHook {HookName, wParam, lParam}` + `HookEvent`: dowolna nazwa, rozgłoszenie do wszystkich wtyczek
    zaczepionych na tę nazwę, bez odpowiedzi i bez osobnej zgody). Akcja `hook-send` (`name` – litery, cyfry,
    `.`, `_`, `-`, `/`, do 64 znaków; `data` – JSON do 16 KiB) i `hejka.hook(nazwa, (dane, od) => …)` (akcja
@@ -988,6 +988,11 @@ w `docs/przyklady/`. Kolejność (każdy punkt – osobny commit):
    64 zaczepów na wtyczkę; wtyczki JS i protokołowe (WASM – zdarzenie i akcja o tych samych nazwach). Kolejność
    dostarczania – kolejność rejestracji, jak we wzorze; wtyczka zatrzymana – jej zaczepy znikają. Opis
    w `docs/WTYCZKI.md` z uwagą dla autorów, że dane trafiają do każdej wtyczki, która zaczepi się na nazwę.
+   Zrobione dla wtyczek JS (decyzje): zdarzenie `hook` obsługuje `hejka.hook(nazwa, fn)`, nie `hejka.on`
+   (wtyczka bez zaczepu nic nie dostaje); `hook-send` zwraca liczbę odbiorców; nazwy tylko ASCII. Wtyczki
+   protokołowe (WASM) – w API 3 wtyczek protokołowych (etap 9, niżej), bo zmiana API 2 modułów WASM nie
+   wchodzi w grę bez nowej wersji. Przykłady `docs/przyklady/zaczep-pytanie/`, `zaczep-odpowiedz/`, test
+   okna `wtyczki-zaczepy`.
 
 ## Etap 8b – XMPP: zgodność z AQQ 3.0 i współczesne rozszerzenia ◐
 

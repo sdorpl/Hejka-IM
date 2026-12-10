@@ -44,6 +44,7 @@ const HejkaPlugins = (() => {
       } catch (_) { /* już niedostępne */ }
     }
     const handlers = new Map();
+    const hooks = new Map();
     const filters = { send: [], display: [], status: [] };
     const pending = new Map();
     let seq = 0;
@@ -182,6 +183,16 @@ const HejkaPlugins = (() => {
         if (filters[phase].length === 1) return call("filter-register", { phase });
         return Promise.resolve(null);
       },
+      // API 3: wiadomości między wtyczkami (wzór SendHook/HookEvent) – fn(dane, nadawca); bez
+      // uprawnień, dane dostaje każda wtyczka zaczepiona na nazwę. hookSend → liczba odbiorców.
+      hook(name, fn) {
+        if (typeof fn !== "function") throw new TypeError("hejka.hook: druga wartość musi być funkcją");
+        if (!hooks.has(name)) hooks.set(name, []);
+        hooks.get(name).push(fn);
+        if (hooks.get(name).length === 1) return call("hook-register", { name });
+        return Promise.resolve(null);
+      },
+      hookSend: (name, data) => call("hook-send", { name, data }),
       // API 3 (uprawnienie xmpp): elementy { name, ns, attrs, children } z przestrzeni xmpp.namespaces.
       xmpp: Object.freeze({
         iq: (account, to, type, payload) => call("xmpp-iq", { account, to, type, payload })
@@ -215,6 +226,17 @@ const HejkaPlugins = (() => {
       if (m.type === "event") {
         if (m.name === "settings") Object.assign(settings, m.data);
         if (m.name === "xmpp-iq") return answerIq(m.data);
+        if (m.name === "hook") {
+          for (const fn of hooks.get(m.data.name) || []) {
+            try {
+              const r = fn(m.data.data, m.data.from);
+              if (r && typeof r.catch === "function") r.catch(report);
+            } catch (e) {
+              report(e);
+            }
+          }
+          return undefined;
+        }
         return emit(m.name, m.data);
       }
     });
