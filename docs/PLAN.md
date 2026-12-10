@@ -1291,7 +1291,7 @@ okna) i na Androidzie (emulator albo telefon, kopia `pl.hejka.im.test`).
 - ☐ **Android – przebudowane menu:** przeniesione do etapu 13 (B, C) – razem z gestami i resztą interfejsu
   dotykowego.
 
-## Etap 13 – telefon: interfejs dotykowy, menu kompaktowe i gesty ☐
+## Etap 13 – telefon: interfejs dotykowy, menu kompaktowe i gesty ◐
 
 Zlecenie użytkownika 2026-12-09: lepsze doświadczenie na telefonie – nowocześniejsze menu kompaktowe na wzór
 AQQ-RS i gesty. Ponad AQQ (AQQ nie miał wersji na telefon) – odstępstwa opisane w `docs/ANALIZA.md` § Android.
@@ -1598,7 +1598,14 @@ Jeden kod z komputerami; różnice okien w `app/src/platform.rs`, opis budowy i 
   `powiadomienia`, `ustawienia` i `wtyczki` ok; pełny przebieg zrzutów staje w scenariuszu `wtyczki` – ☐ przycisk
   wtyczki klikany w stałym miejscu paska narzędzi rozmowy trafia w pełnym przebiegu (więcej przycisków po
   wcześniejszych scenariuszach) w „Wyślij plik”, a okno wyboru pliku zabiera klawiaturę (błąd skryptu, nie
-  programu). Nieuruchomione na telefonie, emulatorze ani na Windows.
+  programu) – od 0.7.0 klikany według zrzutu (ostatni przycisk paska). Nieuruchomione na telefonie, emulatorze ani na Windows.
+- ◐ Wydanie 0.7.0 (2026-12-10; etap 13 jako eksperyment – opcja „Nowy interfejs telefonu”: arkusz menu,
+  dolny pasek widoków, arkusze akcji, okna pytań u dołu, gesty, „Wyślij” i pola 48 px; uprawnienie `VIBRATE`):
+  AppImage, `.deb` i `.tar.gz` (Linux x86_64) z bramką jakości i pełnym przebiegiem zrzutów (ok, także
+  `wtyczki`), archiwum `.zip` z `hejka-im.exe` (Windows x86_64, kompilacja skrośna), jeden APK release dla
+  `arm64-v8a`, `armeabi-v7a`, `x86_64` i `x86` (ten sam klucz, wersja 7000) oraz dodatek `gg-2.1.hjk`; kopia
+  publiczna – gofile.io. Telefon sprawdzony tylko trybem telefonu na komputerze (scenariusz `telefon`);
+  nieuruchomione na telefonie, emulatorze ani na Windows; szczypanie i stos widoków – niesprawdzone.
 - ✅ Dotknięcie powiadomienia o wiadomości otwiera rozmowę: identyfikator powiadomienia wraca z intencji
   (`ConnectionPlugin.kt`) kanałem do rdzenia, który zna rozmowę tylko dla własnych powiadomień (32 ostatnie).
 - ✅ Układ pozostałych okien na wąskim ekranie (sprawdzone na emulatorze: konfiguracja pokoju z powiązaniami,
