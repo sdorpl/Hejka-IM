@@ -41,6 +41,7 @@ wtyczki-api3|Wtyczki API 3: konta, prośba o uwagę („Konta i uwaga”), niewy
 wtyczki-polecenia|Wtyczki API 3: ikony i podmenu poleceń, kilka zaznaczonych kontaktów, menu tekstu, znaczek kontaktu („Gwiazdki”)
 wtyczki-otwieranie|Wtyczki API 3: okna programu i strona po poleceniu („Otwieranie okien”)
 wtyczki-odnosniki|Wtyczki API 3: własne odnośniki w treści rozmowy („Numery zgłoszeń”)
+wtyczki-stany|Wtyczki API 3: słuchany utwór, filtr opisu stanu („Słuchany utwór”)
 gg|Sieć GG
 wyglad|Wygląd systemowy, skórki, „Dostosuj wygląd”
 linie|Skórka z szablonami HTML „Linie”: opcje, menu, uszkodzony szablon, ekran powitalny
@@ -1576,6 +1577,62 @@ kill "$pid"
 wait "$pid" 2>/dev/null || true
 python3 -I -c 'import json,sys; f=sys.argv[1]; d=json.load(open(f)); d["plugins"]["zgloszenia"]["enabled"]=False; json.dump(d, open(f,"w"))' \
     "$HEJKA_DATA_DIR/plugins.json"
+start_app
+}
+
+# Wtyczki API 3 – słuchany utwór i filtr opisu (przykład docs/przyklady/utwor): bez zgody w Ustawieniach
+# utwór nie trafia do kontaktów; opis z „{utwor}” uzupełnia filtr „status”.
+sc_wtyczki_stany() {
+echo "Wtyczki API 3: słuchany utwór, filtr opisu stanu"
+python3 -I "$root/tools/pack-addon.py" "$root/docs/przyklady/utwor" "$out/utwor.hjk" >/dev/null
+from=$(($(wc -l <"$out/app.log" 2>/dev/null || echo 0) + 1))
+logged() { tail -n "+$from" "$out/app.log" | grep -q "wtyczka utwor: $1"; }
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+start_app "$out/utwor.hjk"
+wait_window "Instalator dodatków"
+shot 80a-utwor-instalator
+click 160 120
+$X key Return
+sleep 3
+logged 'uruchomiona' || fail "wtyczka „Słuchany utwór” nie uruchomiła się"
+logged 'utwór: Kult – Arahja, ukryty' || fail "utwór pokazany kontaktom bez zgody użytkownika"
+wait_window "Hejka IM"
+click 30 12
+click 60 65                      # „Ustawienia”
+wait_window "Ustawienia"
+sleep 1
+click 505 92                     # „Bezpieczeństwo”
+sleep 0.5
+click 39 347                     # „Pokazuj kontaktom słuchany utwór”
+sleep 0.5
+shot 80b-utwor-ustawienia
+click 593 465                    # „OK”
+sleep 1
+python3 -I -c 'import json,sys; assert json.load(open(sys.argv[1]))["statuses"]["publish_tune"]' \
+    "$HEJKA_DATA_DIR/settings.json" || fail "opcja „Pokazuj kontaktom słuchany utwór” nie zapisana"
+wait_window "Hejka IM"
+click 30 10
+sleep 0.5
+click 100 177                    # „Następny utwór” – polecenie wtyczki w menu Program
+sleep 2
+logged 'utwór: Republika – Biała flaga, widoczny' || fail "utwór niewidoczny mimo zgody"
+click 100 104                    # opis pod nazwą – „Zmień opis”
+sleep 0.5
+$X key Tab
+$X type "Slucham {utwor}"
+$X key Tab
+$X key Tab
+$X key Return
+sleep 2
+logged 'opis: Slucham Republika – Biała flaga' || fail "filtr „status” nie dostał opisu"
+shot 80c-utwor-opis
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+python3 -I -c 'import json,sys; f=sys.argv[1]; d=json.load(open(f)); d["plugins"]["utwor"]["enabled"]=False; json.dump(d, open(f,"w"))' \
+    "$HEJKA_DATA_DIR/plugins.json"
+python3 -I -c 'import json,sys; f=sys.argv[1]; d=json.load(open(f)); d["statuses"]["publish_tune"]=False; json.dump(d, open(f,"w"))' \
+    "$HEJKA_DATA_DIR/settings.json"
 start_app
 }
 

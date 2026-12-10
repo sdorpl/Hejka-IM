@@ -939,7 +939,7 @@ w `docs/przyklady/`. Kolejność (każdy punkt – osobny commit):
    dopasowania jest zawsze krótki bez nowej zależności (silnik wyrażeń o liniowym czasie – nowy crate) i bez
    ryzyka wyrażeń o wykładniczym czasie w WebView; wystarcza na numery zgłoszeń, hasła wiki, skróty projektów.
    Przykład `docs/przyklady/zgloszenia/`, test okna `wtyczki-odnosniki`.
-6. ☐ **Stany i automatyka** (wzór `Automation/AutoAway/*`, `Window/SetStatus`, `PreSetNote/Note`): zdarzenie
+6. ✅ **Stany i automatyka** (wzór `Automation/AutoAway/*`, `Window/SetStatus`, `PreSetNote/Note`): zdarzenie
    `auto-away` (`status.read`; włączenie i koniec automatycznego oddalenia), filtr `hejka.filter("status")` – opis
    przed ustawieniem (`status.write`; zasady i limity filtrów wiadomości). Słuchany utwór z wtyczki (wzór
    `CurrentSong`; decyzja użytkownika 2026-12-10 – źródłem utworu jest wtyczka, np. odtwarzacz przez MPRIS,
@@ -947,6 +947,13 @@ w `docs/przyklady/`. Kolejność (każdy punkt – osobny commit):
    przycięty, `uri` tylko `http(s)`; `null` – koniec słuchania) publikuje XEP-0118 (`http://jabber.org/protocol/tune`,
    PEP) na kontach Jabber z włączonym ustawieniem „Pokazuj słuchany utwór” (domyślnie wyłączone), najwyżej raz na
    10 s – częstsze zmiany zastępują oczekującą; wyłączenie wtyczki albo ustawienia wysyła pusty utwór.
+   Zrobione (decyzje): `auto-away` z `active` i stanem (nadanym albo przywróconym); filtr `status` tylko dla opisu
+   ustawianego przez użytkownika (menu stanów, „Zmień opis”, menu konta, zasobnik) – `set-status` wtyczek
+   i automatyczne oddalenie go omijają (wtyczka nie filtruje sama siebie, oddalenie nie czeka na wtyczki);
+   zatrzymać zmiany stanu filtr nie może, pusty opis wolno; zapamiętane opisy dostają opis po filtrach.
+   Ustawienie `statuses.publish_tune` – Ustawienia → Bezpieczeństwo („Pokazuj kontaktom słuchany utwór”);
+   `now-playing` zwraca, czy utwór trafi do kontaktów; utwór tylko na kontach Jabber (wtyczki protokołowe go nie
+   mają). Przykład `docs/przyklady/utwor/`, test okna `wtyczki-stany`.
 7. ☐ **Źródła powiadomień wtyczek** (wzór `NewsSource/*`, `NotificationClosed`; po etapie 11 C): uprawnienie
    `news`, akcje `news-source` (nazwa, ikona z paczki), `news-item` (tytuł, tekst, czas, adres `https://`; do 200
    wpisów na źródło), zdarzenie `news-fetch` (użytkownik odświeża) – wpisy w widoku „Powiadomienia” i jego

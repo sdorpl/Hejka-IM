@@ -31,9 +31,9 @@ xt.XTestFakeButtonEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_int
 xt.XTestFakeKeyEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_int, ctypes.c_ulong]
 
 NAMES = {" ": "space", "@": "at", ".": "period", "-": "minus", "_": "underscore", "/": "slash", ":": "colon",
-         ",": "comma", "<": "less", ">": "greater", "=": "equal", "'": "apostrophe"}
+         ",": "comma", "<": "less", ">": "greater", "=": "equal", "'": "apostrophe", "{": "braceleft", "}": "braceright"}
 MODIFIERS = {"ctrl": "Control_L", "shift": "Shift_L", "alt": "Alt_L"}
-SHIFT = set("@_:>") | set("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
+SHIFT = set("@_:>{}") | set("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
 
 
 def display():

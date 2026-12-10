@@ -34,7 +34,7 @@ pub use hejka_core::roster_cache::RosterCache;
 pub use register::{Registered, Registration, RegistrationFailure, RegistrationForm};
 pub use session::extras::{MAX_REACTIONS, clean_reaction, clean_reactions};
 pub use session::files::sha1_hex;
-pub use session::profile::{MAX_NICK, MAX_TUNE_FIELD};
+pub use session::profile::{MAX_NICK, MAX_TUNE_FIELD, MAX_TUNE_URI, clean_tune, clean_tune_uri};
 pub use transport::{CertInfo, Proxy, ProxyKind, is_fingerprint};
 
 /// Domyślny port XMPP klient–serwer.
@@ -186,6 +186,9 @@ pub enum Command {
     SendChatState { to: String, state: ChatState },
     /// Prośba o uwagę rozmówcy (XEP-0224; jak wzór – wiadomość `chat` bez treści).
     SendAttention { to: String },
+    /// Własny słuchany utwór w PEP (XEP-0118); `None` – koniec słuchania (pusty `<tune/>`).
+    /// Pola przycina sesja jak przy odbiorze.
+    PublishTune(Option<Tune>),
     /// Dodanie kontaktu do listy na serwerze i prośba o autoryzację.
     AddContact {
         jid: String,
@@ -361,6 +364,9 @@ pub struct Tune {
     pub source: String,
     /// Czas trwania w sekundach.
     pub length: Option<u16>,
+    /// Adres utworu (tylko `http`/`https`, do [`MAX_TUNE_URI`] znaków); pusty – brak.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub uri: String,
 }
 
 /// Dodatkowe dane wiadomości z treścią.

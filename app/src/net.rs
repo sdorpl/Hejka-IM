@@ -1061,14 +1061,30 @@ pub fn overview(state: State<'_, AppState>, net: State<'_, Net>) -> Overview {
 }
 
 /// Stan jednego konta (menu konta na pasku stanu): od teraz konto nie idzie za makrem stanów,
-/// dopóki makro nie zostanie użyte ponownie. „Rozłączony” rozłącza tylko to konto.
+/// dopóki makro nie zostanie użyte ponownie. „Rozłączony” rozłącza tylko to konto. Opis
+/// przechodzi przez filtry wtyczek (API 3, `hejka.filter("status")`).
 #[tauri::command]
-pub fn account_presence_set(
+pub async fn account_presence_set(
     app: AppHandle,
     id: u32,
     availability: Availability,
     status: String,
 ) -> Result<(), String> {
+    account_id(&app.state::<AppState>(), id)?;
+    let status =
+        crate::plugins::filter_status(&app, Some(id), availability, contact::clean_status(&status))
+            .await;
+    account_presence_apply(&app, id, availability, status)
+}
+
+/// Stan jednego konta bez filtrów opisu (także akcja `set-status` wtyczki).
+pub(crate) fn account_presence_apply(
+    app: &AppHandle,
+    id: u32,
+    availability: Availability,
+    status: String,
+) -> Result<(), String> {
+    let app = app.clone();
     let account = account_id(&app.state::<AppState>(), id)?;
     if availability == Availability::Invisible && !crate::protocols::has_invisible(&app, account) {
         return Err("Ta sieć nie ma stanu „Niewidoczny”".into());
@@ -1096,8 +1112,22 @@ pub fn account_presence_set(
 }
 
 /// Stan własny dla wszystkich kont (jak makro stanów wzoru). „Rozłączony” rozłącza wszystkie.
+/// Opis przechodzi przez filtry wtyczek (API 3, `hejka.filter("status")`).
 #[tauri::command]
-pub fn presence_set(app: AppHandle, availability: Availability, status: String) {
+pub async fn presence_set(app: AppHandle, availability: Availability, status: String) {
+    if availability != Availability::Invisible {
+        let status =
+            crate::plugins::filter_status(&app, None, availability, contact::clean_status(&status))
+                .await;
+        presence_apply(&app, availability, status);
+    } else {
+        presence_apply(&app, availability, status);
+    }
+}
+
+/// Stan wszystkich kont bez filtrów opisu (także akcja `set-status` wtyczki).
+pub(crate) fn presence_apply(app: &AppHandle, availability: Availability, status: String) {
+    let app = app.clone();
     // „Niewidoczny” to stan jednego konta sieci z wtyczki (menu konta), nie wszystkich kont.
     if availability == Availability::Invisible {
         let _ = app.emit(
@@ -1131,6 +1161,23 @@ pub fn presence_set(app: AppHandle, availability: Availability, status: String) 
     crate::tray::refresh(&app);
     let _ = app.emit("accounts-changed", ());
     crate::plugins::own_status(&app, None, availability, &status);
+}
+
+/// Słuchany utwór z wtyczki (API 3, `now-playing`) na połączonych kontach Jabber.
+pub(crate) fn publish_tune(app: &AppHandle, tune: Option<hejka_xmpp::Tune>) {
+    let state = app.state::<AppState>();
+    let net = app.state::<Net>();
+    for id in state.account_ids() {
+        if state
+            .account_with_password(id)
+            .is_some_and(|(a, _)| a.protocol.is_some())
+        {
+            continue;
+        }
+        if let Some(h) = net.handle(id) {
+            h.send(Command::PublishTune(tune.clone()));
+        }
+    }
 }
 
 /// Autostan (Oddalony/Nieobecny po bezczynności i powrót): stan wspólny tylko dla połączonych kont

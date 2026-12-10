@@ -22,6 +22,8 @@ Przykłady:
   własne ustawienia i stronę pomocy (tylko po kliknięciu polecenia) z menu Program;
 - `docs/przyklady/zgloszenia/` (API 3) – własne odnośniki w treści: numery zgłoszeń („#1234”) i strony wiki
   („wiki:Hasło”) prowadzą do serwisu projektu.
+- `docs/przyklady/utwor/` (API 3) – słuchany utwór (`now-playing`, pokazywany kontaktom za zgodą użytkownika),
+  filtr opisu stanu (`{utwor}` w opisie zamienia na utwór) i pauza na czas automatycznego oddalenia (`auto-away`).
 
 Paczka: `python3 -I tools/pack-addon.py docs/przyklady/autoodpowiedz autoodpowiedz.hjk`.
 
@@ -112,7 +114,9 @@ Innych pól w części `plugin` być nie może (paczka zostanie odrzucona).
 | `contacts.read` (API 2 – więcej) | także zdarzenia `contact-added`, `contact-removed`, `contact-selected`; akcje `contacts-list`, `contact-get`, `contact-vcard`, `contact-tooltip` |
 | `messages.read` (API 2 – więcej) | także zdarzenie `typing` |
 | `status.read` (API 2 – więcej) | także zdarzenie `account-disconnected` |
-| `status.read` (API 3 – więcej) | także akcja `accounts-list` |
+| `status.read` (API 3 – więcej) | także akcja `accounts-list`, zdarzenie `auto-away` |
+| `status.write` (API 3 – więcej) | także filtr opisu stanu `hejka.filter("status")` |
+| `tune` (API 3) | akcja `now-playing` – słuchany utwór pokazywany kontaktom (XEP-0118), gdy użytkownik na to pozwolił |
 | `contacts.read` (API 3 – więcej) | także zdarzenia `contact-updated`, `contacts-ready`; pole `blocked` w kontakcie; akcja `contact-badge` |
 | `messages.read` (API 3 – więcej) | także zdarzenie `attention` |
 | `messages.send` (API 3 – więcej) | także akcja `attention-send` |
@@ -164,6 +168,8 @@ hejka.tabs.badge(konto, jid, { text } | { icon } | null)  // = call("tab-badge",
 hejka.contacts.badge(konto, jid, { text } | { icon } | null)  // = call("contact-badge", …); null usuwa
 hejka.open(okno, { account, jid })   // = call("open", { window, account, jid }) – okno programu
 hejka.openUrl(adres)                  // = call("open-url", { url }) – strona https:// po poleceniu
+hejka.filter("status", (opis) => …)   // filtr opisu stanu (niżej, „Filtry wiadomości”)
+hejka.nowPlaying(utwór | null)        // = call("now-playing", utwór) → czy kontakty go zobaczą
 ```
 
 Kontakt (`contacts-list`, `contact-get`): `{ account, jid, name, groups, status, description, subscription,
@@ -201,6 +207,7 @@ wczytana w tym połączeniu (jak zdarzenie `contacts-ready`). Kolejność – ja
 | `tab-activated` (API 2) | `{ account, jid, room }` – wybrana karta | `tabs.read` |
 | `contact-updated` (API 3) | `{ account, jid, name, groups }` – zmieniona nazwa albo grupy kontaktu z listy (także z innego urządzenia; `name` – `null` bez nazwy) | `contacts.read` |
 | `contacts-ready` (API 3) | `{ account }` – lista kontaktów konta wczytana po połączeniu (stany kontaktów przychodzą później, zdarzeniami `contact-status`) | `contacts.read` |
+| `auto-away` (API 3) | `{ active, status }` – początek (`active: true`, `status` – stan nadany po bezczynności: `away` albo `xa`) i koniec automatycznego oddalenia (`active: false`, `status` – stan przywrócony); wzór `AutoAway/On`, `Off` | `status.read` |
 | `attention` (API 3) | `{ account, jid }` – kontakt prosi o uwagę (XEP-0224); tylko prośby, które program przyjął: opcja „Pozwalaj innym na proszenie o moją uwagę” (Ustawienia → Rozmowa) włączona, kontakt z listy, najwyżej jedna na 10 s od kontaktu | `messages.read` |
 
 Stany: `available` (Połączony), `chatty` (Wolny), `away` (Oddalony), `extended_away` (Nieobecny), `busy` (Zajęty),
@@ -240,7 +247,8 @@ Stany: `available` (Połączony), `chatty` (Wolny), `away` (Oddalony), `extended
 | `contact-badge` (API 3) | `account`, `jid` (kontakt bez zasobu), `text?` (do 2 znaków) albo `icon?` (nazwa z `plugin.icons`); bez obu – usunięcie | `contacts.read` | znaczek wtyczki przy kontakcie na liście (wzór `BuddyFill`, `SetHTMLStatus` – bez HTML), za ikonami kontaktu, z nazwą wtyczki w podpowiedzi; także dla adresów spoza listy (pokaże się, gdy kontakt się pojawi); do 1000 znaczków na wtyczkę, znikają z jej zatrzymaniem |
 | `open` (API 3) | `window`: `settings` (strona tej wtyczki w oknie „Dodatki” – jej ustawienia), `archive` (`account`, `jid` – historia rozmowy z kontaktem albo pokojem), `vcard` (`account`, `jid`), `add-contact` (`jid` – wpisany adres, `account?`; użytkownik zatwierdza okno sam), `chat` (`account`, `jid` – rozmowa na wierzchu, jak dwuklik na liście) | – (`chat` – `tabs.write`) | okno programu ze stałej listy (wzór `RunAction`, `AddForm`); innych okien wtyczka nie otworzy, dane z okien do niej nie wracają |
 | `open-url` (API 3) | `url` – tylko `https://`, do 2048 znaków, bez odstępów | – | strona w przeglądarce systemu (na Androidzie – przeglądarka telefonu; wzór `OpenURL`) – **tylko w ciągu 5 s po kliknięciu polecenia tej wtyczki** i raz na kliknięcie; inaczej błąd (wtyczka nie otworzy strony sama z siebie) |
-| `filter-register` (API 2) | `phase`: `send` albo `display` | `messages.filter` | zgłoszenie filtra etapu (woła je `hejka.filter` przy pierwszym filtrze etapu); ważne do zatrzymania wtyczki |
+| `now-playing` (API 3) | `artist?`, `title?`, `source?` (tekst, do 128 znaków), `length?` (sekundy, 0–65535), `uri?` (`http(s)://`, do 500 znaków); bez wykonawcy i tytułu – koniec słuchania | `tune` | słuchany utwór (wzór `CurrentSong`): program publikuje go (XEP-0118, PEP) na połączonych kontach Jabber, **tylko gdy użytkownik włączył „Pokazuj kontaktom słuchany utwór”** (Ustawienia → Bezpieczeństwo; domyślnie wyłączone), najwyżej raz na 10 s – częstsza zmiana zastępuje czekającą. Wynik: `true`, gdy utwór trafi do kontaktów. Wyłączenie opcji albo wtyczki wysyła pusty utwór |
+| `filter-register` (API 2) | `phase`: `send`, `display` albo (API 3) `status` | `messages.filter` (`status` – `status.write`) | zgłoszenie filtra etapu (woła je `hejka.filter` przy pierwszym filtrze etapu); ważne do zatrzymania wtyczki |
 
 Akcje są ograniczone do 20 naraz i 5 na sekundę – częstsze kończą się błędem „Za dużo akcji naraz”. Akcja ponad
 16 KiB jest odrzucana.
@@ -269,6 +277,11 @@ Zasady:
   z rzędu wyłączają filtry wtyczki do jej ponownego uruchomienia (komunikat w programie i menedżerze).
 - `send` – tylko wiadomości pisane w oknie rozmów (rozmowa i pokój); wiadomości wysyłane przez wtyczki
   (`send-message`) i automatyczne odpowiedzi programu nie przechodzą przez filtry.
+- `status` (API 3, uprawnienie `status.write`; wzór `PreSetNote`) – opis stanu ustawiany przez użytkownika
+  (menu stanów, „Zmień opis”, menu konta, ikona w zasobniku), przed wysłaniem. `m` – `{ account, status, body }`
+  (`account` – `null` dla wszystkich kont). Pusty tekst wolno (stan bez opisu), za długi – opis bez zmian;
+  zatrzymać zmiany stanu się nie da. Stan ustawiany przez wtyczki (`set-status`) i automatyczne oddalenie nie
+  przechodzi przez filtry. Zapamiętane opisy dostają opis po filtrach.
 - `display` – wiadomości przychodzące na bieżąco (rozmowa i pokój), bez historii z serwera i komunikatów programu.
   Zmieniona treść trafia do okna, powiadomień i zdarzeń wtyczek (`message-in`, `room-message-in`); **archiwum
   zapisuje oryginał**, więc historia wczytana z archiwum pokazuje treść bez zmian.

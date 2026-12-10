@@ -329,6 +329,8 @@ pub(crate) async fn run(
                 Some(Command::SetExtras(ex)) => s.set_extras(ex).await,
                 Some(Command::SendChatState { to, state }) => s.send_chat_state(&to, state).await,
                 Some(Command::SendAttention { to }) => s.send_attention(&to).await,
+                Some(Command::PublishTune(tune)) if s.online => s.publish_tune(tune).await,
+                Some(Command::PublishTune(_)) => {}
                 Some(Command::AddContact { jid, name, groups }) => {
                     if s.roster_set(&jid, name.as_deref(), &groups, false).await {
                         s.send_subscription(&jid, PresenceType::Subscribe).await;

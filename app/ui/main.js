@@ -303,7 +303,7 @@ async function changeStatus(a) {
     ],
   });
   if (v === null) return;
-  const statuses = { remember: v.remember, recent: v.recent === "__clear__" ? [] : st.recent };
+  const statuses = { ...st, remember: v.remember, recent: v.recent === "__clear__" ? [] : st.recent };
   if (statuses.remember !== st.remember || v.recent === "__clear__") {
     try {
       view.settings = await invoke("settings_update", { patch: { statuses } });

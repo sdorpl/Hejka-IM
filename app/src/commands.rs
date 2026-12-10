@@ -26,6 +26,7 @@ pub fn settings_update(app: AppHandle, patch: SettingsPatch) -> Result<Settings,
     let chat = patch.chat.is_some();
     let notify = patch.notify.is_some();
     let touch_before = app.state::<AppState>().settings().touch;
+    let tune_before = app.state::<AppState>().settings().statuses.publish_tune;
     let favorites = patch
         .favorite_rooms
         .is_some()
@@ -39,6 +40,9 @@ pub fn settings_update(app: AppHandle, patch: SettingsPatch) -> Result<Settings,
     }
     if chat || notify {
         crate::recent::settings_changed(&app);
+    }
+    if settings.statuses.publish_tune != tune_before {
+        crate::plugins::tune_setting_changed(&app, settings.statuses.publish_tune);
     }
     let _ = app.emit("settings-changed", ());
     // Interfejs telefonu (klasy na <html>) idzie razem ze skórką (`skin_style`); sama czcionka rozmowy –

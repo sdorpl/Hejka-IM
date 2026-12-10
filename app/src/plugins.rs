@@ -258,6 +258,8 @@ pub struct Plugins {
     badges: Mutex<BadgeMap>,
     /// API 3: znaczki kontaktów na liście (`contact-badge`), jak znaczki kart.
     contact_badges: Mutex<BadgeMap>,
+    /// API 3: słuchany utwór z wtyczki (`now-playing`) czekający na publikację.
+    tune: Mutex<TuneState>,
     /// API 3: ostatnie kliknięcie polecenia wtyczki – `open-url` tylko krótko po nim, raz.
     gestures: Mutex<HashMap<String, Instant>>,
     /// API 3: niewysłany tekst zamykanej karty – czeka na `tab-closed` (`draft`).
@@ -316,6 +318,19 @@ pub enum Phase {
     Send,
     /// Wiadomość przychodząca, przed pokazaniem (tylko zmiana treści; archiwum – oryginał).
     Display,
+    /// API 3: opis stanu ustawiany przez użytkownika, przed wysłaniem (wzór `PreSetNote`;
+    /// uprawnienie `status.write`, tylko zmiana treści).
+    Status,
+}
+
+impl Phase {
+    /// Uprawnienie wymagane do filtra etapu.
+    fn permission(self) -> Permission {
+        match self {
+            Phase::Send | Phase::Display => Permission::MessagesFilter,
+            Phase::Status => Permission::StatusWrite,
+        }
+    }
 }
 
 /// Filtry jednej wtyczki.
@@ -323,6 +338,7 @@ pub enum Phase {
 struct FilterReg {
     send: bool,
     display: bool,
+    status: bool,
     misses: u8,
 }
 
@@ -331,6 +347,7 @@ impl FilterReg {
         match phase {
             Phase::Send => self.send,
             Phase::Display => self.display,
+            Phase::Status => self.status,
         }
     }
 }
@@ -425,6 +442,7 @@ impl Plugins {
             contact_badges: Mutex::new(HashMap::new()),
             drafts: Mutex::new(HashMap::new()),
             gestures: Mutex::new(HashMap::new()),
+            tune: Mutex::new(TuneState::default()),
         }
     }
 
@@ -497,6 +515,16 @@ impl Plugins {
                 !by.is_empty()
             });
         }
+        // Utwór zatrzymanej wtyczki – koniec słuchania (wyśle go najbliższa publikacja).
+        {
+            let mut t = lock(&self.tune);
+            if t.owner.as_deref() == Some(id) {
+                t.owner = None;
+                if t.shown {
+                    t.pending = Some(None);
+                }
+            }
+        }
         // Filtry zgłasza skrypt przy każdym uruchomieniu; czekające kończą się bez zmian.
         lock(&self.filters).remove(id);
         lock(&self.filter_waiters).retain(|_, (p, _)| p != id);
@@ -509,7 +537,7 @@ impl Plugins {
         if regs.is_empty() {
             return Vec::new();
         }
-        self.recipients(Some(Permission::MessagesFilter), None)
+        self.recipients(Some(phase.permission()), None)
             .into_iter()
             .filter(|id| regs.get(id).is_some_and(|r| r.has(phase)))
             .collect()
@@ -522,6 +550,7 @@ impl Plugins {
         match phase {
             Phase::Send => r.send = true,
             Phase::Display => r.display = true,
+            Phase::Status => r.status = true,
         }
     }
 
@@ -944,6 +973,8 @@ pub enum Action {
     },
     /// Okno programu ze stałej listy (wzór `RunAction`, `AddForm`).
     Open(OpenTarget),
+    /// Słuchany utwór (wzór `CurrentSong`); `None` – koniec słuchania.
+    NowPlaying(Option<hejka_xmpp::Tune>),
     /// Strona `https://` w przeglądarce systemu (wzór `OpenURL`) – tylko po poleceniu użytkownika.
     OpenUrl {
         url: String,
@@ -993,7 +1024,8 @@ impl Action {
             Action::Tab { .. } => Permission::TabsWrite,
             Action::PlaySound { .. } => Permission::Sound,
             Action::HttpGet { .. } | Action::HttpPost { .. } => Permission::Http,
-            Action::FilterRegister { .. } => Permission::MessagesFilter,
+            Action::FilterRegister { phase } => phase.permission(),
+            Action::NowPlaying(_) => Permission::Tune,
             Action::AccountsList => Permission::StatusRead,
             Action::AttentionSend { .. } => Permission::MessagesSend,
             Action::ChatInfo { .. } => Permission::ChatInfo,
@@ -1278,6 +1310,35 @@ pub fn parse_action(granted: &[Permission], request: &Value) -> Result<Action, S
                 }
             })
         }
+        "now-playing" => {
+            let field = |k: &str, max: usize| -> Result<String, String> {
+                Ok(text_arg(a, k, max * 4, false)?
+                    .map(|t| contact::clean_text(&t, max))
+                    .unwrap_or_default())
+            };
+            let max = hejka_xmpp::MAX_TUNE_FIELD;
+            let uri = text_arg(a, "uri", hejka_xmpp::MAX_TUNE_URI, false)?.unwrap_or_default();
+            let clean_uri = hejka_xmpp::clean_tune_uri(&uri);
+            if !uri.trim().is_empty() && clean_uri.is_empty() {
+                return Err("„uri”: tylko adres http:// albo https://".into());
+            }
+            let length = match a.get("length") {
+                None | Some(Value::Null) => None,
+                Some(v) => Some(
+                    v.as_u64()
+                        .and_then(|n| u16::try_from(n).ok())
+                        .ok_or("„length”: sekundy, 0–65535")?,
+                ),
+            };
+            let tune = hejka_xmpp::Tune {
+                artist: field("artist", max)?,
+                title: field("title", max)?,
+                source: field("source", max)?,
+                length,
+                uri: clean_uri,
+            };
+            Action::NowPlaying(hejka_xmpp::clean_tune(&tune))
+        }
         "open-url" => {
             let url = text_arg(a, "url", 2048, true)?.unwrap_or_default();
             if !url.trim().to_ascii_lowercase().starts_with("https://") {
@@ -1339,7 +1400,8 @@ pub fn parse_action(granted: &[Permission], request: &Value) -> Result<Action, S
             phase: match text_arg(a, "phase", 16, true)?.as_deref() {
                 Some("send") => Phase::Send,
                 Some("display") => Phase::Display,
-                _ => return Err("„phase”: „send” albo „display”".into()),
+                Some("status") => Phase::Status,
+                _ => return Err("„phase”: „send”, „display” albo „status”".into()),
             },
         },
         "http-get" | "http-post" => {
@@ -1770,6 +1832,14 @@ pub fn apply_filter(phase: Phase, body: &str, reply: &FilterReply) -> Option<Str
     let Some(new) = &reply.body else {
         return Some(body.to_owned());
     };
+    // Opis stanu: jak opis z okna (wiersze, limit długości); pusty – wolno (bez opisu).
+    if phase == Phase::Status {
+        return Some(if new.chars().count() > contact::MAX_STATUS {
+            body.to_owned()
+        } else {
+            contact::clean_status(new)
+        });
+    }
     let (clean, truncated) = contact::clean_message(new);
     if truncated || clean.trim().is_empty() {
         return Some(body.to_owned());
@@ -1920,6 +1990,122 @@ pub fn tabs_sync(app: &AppHandle) {
             json!({ "account": account, "jid": jid, "room": room }),
             None,
         );
+    }
+}
+
+/// Najczęstsza publikacja słuchanego utworu (częstsze zmiany zastępują czekającą).
+const TUNE_EVERY: Duration = Duration::from_secs(10);
+
+/// Słuchany utwór z wtyczki (API 3, `now-playing`; XEP-0118 na kontach Jabber).
+#[derive(Default)]
+struct TuneState {
+    /// Wtyczka, której utwór jest pokazywany.
+    owner: Option<String>,
+    /// Utwór czekający na publikację (`Some(None)` – koniec słuchania).
+    pending: Option<Option<hejka_xmpp::Tune>>,
+    /// Ostatnia publikacja.
+    last: Option<Instant>,
+    /// Publikacja zaplanowana (wątek czeka na koniec okna [`TUNE_EVERY`]).
+    scheduled: bool,
+    /// Kontakty widzą teraz utwór (trzeba go kiedyś wyczyścić).
+    shown: bool,
+}
+
+impl TuneState {
+    /// Za ile można publikować (zero – od razu).
+    fn wait(&self, now: Instant) -> Duration {
+        self.last
+            .map(|t| TUNE_EVERY.saturating_sub(now.saturating_duration_since(t)))
+            .unwrap_or_default()
+    }
+}
+
+/// Utwór od wtyczki: zapamiętany do publikacji najwyżej raz na 10 s. Zwraca, czy trafi do
+/// kontaktów (ustawienie „Pokazuj słuchany utwór” włączone).
+fn tune_request(app: &AppHandle, id: &str, tune: Option<hejka_xmpp::Tune>) -> bool {
+    let on = app.state::<AppState>().settings().statuses.publish_tune;
+    let plugins = app.state::<Plugins>();
+    {
+        let mut t = lock(&plugins.tune);
+        t.owner = tune.as_ref().map(|_| id.to_owned());
+        if !on && !t.shown {
+            t.pending = None;
+            return false;
+        }
+        t.pending = Some(if on { tune } else { None });
+    }
+    tune_flush(app);
+    on
+}
+
+/// Ustawienie „Pokazuj słuchany utwór” zmienione: wyłączone – kontakty dostają pusty utwór.
+pub fn tune_setting_changed(app: &AppHandle, on: bool) {
+    if on {
+        return;
+    }
+    let plugins = app.state::<Plugins>();
+    {
+        let mut t = lock(&plugins.tune);
+        if !t.shown {
+            return;
+        }
+        t.pending = Some(None);
+    }
+    tune_flush(app);
+}
+
+/// Publikuje czekający utwór teraz albo po końcu okna [`TUNE_EVERY`] (jeden wątek naraz).
+fn tune_flush(app: &AppHandle) {
+    let plugins = app.state::<Plugins>();
+    let wait = {
+        let mut t = lock(&plugins.tune);
+        if t.scheduled || t.pending.is_none() {
+            return;
+        }
+        t.scheduled = true;
+        t.wait(Instant::now())
+    };
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(wait);
+        let plugins = app.state::<Plugins>();
+        let tune = {
+            let mut t = lock(&plugins.tune);
+            t.scheduled = false;
+            let Some(tune) = t.pending.take() else {
+                return;
+            };
+            t.last = Some(Instant::now());
+            t.shown = tune.is_some();
+            tune
+        };
+        crate::net::publish_tune(&app, tune);
+    });
+}
+
+/// Automatyczne oddalenie (API 3, zdarzenie `auto-away`; wzór `AutoAway/On`, `Off`): `active` –
+/// początek (stan `status`), koniec – powrót do stanu `status`.
+pub fn auto_away(app: &AppHandle, active: bool, status: Availability) {
+    dispatch(
+        app,
+        "auto-away",
+        Some(Permission::StatusRead),
+        json!({ "active": active, "status": status }),
+        None,
+    );
+}
+
+/// Opis stanu ustawiany przez użytkownika przez filtry wtyczek (API 3, `hejka.filter("status")`).
+pub async fn filter_status(
+    app: &AppHandle,
+    account: Option<u32>,
+    availability: Availability,
+    description: String,
+) -> String {
+    let info = json!({ "account": account, "status": availability });
+    match filter(app, Phase::Status, info, description.clone()).await {
+        Filtered::Body(b) => b,
+        Filtered::Cancelled(_) => description,
     }
 }
 
@@ -2282,11 +2468,7 @@ async fn execute(app: &AppHandle, id: &str, action: Action) -> Result<Value, Str
             ..
         } => {
             let own = app.state::<Net>().model().own.clone();
-            crate::net::presence_set(
-                app.clone(),
-                status.unwrap_or(own.0),
-                description.unwrap_or(own.1),
-            );
+            crate::net::presence_apply(app, status.unwrap_or(own.0), description.unwrap_or(own.1));
             Ok(Value::Null)
         }
         Action::SetStatus {
@@ -2304,12 +2486,7 @@ async fn execute(app: &AppHandle, id: &str, action: Action) -> Result<Value, Str
             let availability = status.unwrap_or(own.0);
             let description = description.unwrap_or(own.1);
             match to {
-                None => crate::net::account_presence_set(
-                    app.clone(),
-                    account,
-                    availability,
-                    description,
-                ),
+                None => crate::net::account_presence_apply(app, account, availability, description),
                 Some(to) => {
                     if is_protocol_account(app, acc) {
                         return Err("stan kierowany – tylko dla kont Jabber".into());
@@ -2343,6 +2520,7 @@ async fn execute(app: &AppHandle, id: &str, action: Action) -> Result<Value, Str
             open_window(app, id, target).await?;
             Ok(Value::Null)
         }
+        Action::NowPlaying(tune) => Ok(Value::Bool(tune_request(app, id, tune))),
         Action::OpenUrl { url } => {
             if !plugins.take_gesture(id, Instant::now()) {
                 return Err(
@@ -3947,6 +4125,77 @@ mod tests {
             apply_filter(Phase::Send, "a", &r(Some(&long), false)),
             Some("a".into())
         );
+    }
+
+    #[test]
+    fn api3_status_filter_and_now_playing() {
+        // Filtr opisu stanu – uprawnienie status.write, nie messages.filter.
+        let reg = req("filter-register", json!({ "phase": "status" }));
+        assert!(
+            parse_action(&[Permission::MessagesFilter], &reg)
+                .unwrap_err()
+                .contains("status.write")
+        );
+        assert_eq!(
+            parse_action(&[Permission::StatusWrite], &reg).unwrap(),
+            Action::FilterRegister {
+                phase: Phase::Status
+            }
+        );
+        let r = |body: &str| FilterReply {
+            body: Some(body.to_owned()),
+            cancel: true,
+        };
+        // Pusty opis wolno, wiersze jak w oknie; za długi – opis bez zmian; zatrzymać się nie da.
+        assert_eq!(
+            apply_filter(Phase::Status, "a", &r("")),
+            Some(String::new())
+        );
+        assert_eq!(
+            apply_filter(Phase::Status, "a", &r("b\u{7}c")),
+            Some("bc".into())
+        );
+        let long = "x".repeat(contact::MAX_STATUS + 1);
+        assert_eq!(
+            apply_filter(Phase::Status, "a", &r(&long)),
+            Some("a".into())
+        );
+
+        // Słuchany utwór – uprawnienie tune; pusty – koniec słuchania.
+        let tune = |args: Value| parse_action(&[Permission::Tune], &req("now-playing", args));
+        assert!(
+            parse_action(&[], &req("now-playing", json!({})))
+                .unwrap_err()
+                .contains("tune")
+        );
+        assert_eq!(tune(json!({})).unwrap(), Action::NowPlaying(None));
+        assert_eq!(
+            tune(
+                json!({ "artist": " Kult\u{7} ", "title": "Arahja", "length": 240,
+                         "uri": "https://x.pl/a" })
+            )
+            .unwrap(),
+            Action::NowPlaying(Some(hejka_xmpp::Tune {
+                artist: "Kult".into(),
+                title: "Arahja".into(),
+                source: String::new(),
+                length: Some(240),
+                uri: "https://x.pl/a".into(),
+            }))
+        );
+        assert!(tune(json!({ "title": "a", "uri": "javascript:x" })).is_err());
+        assert!(tune(json!({ "title": "a", "length": -1 })).is_err());
+        assert!(tune(json!({ "title": "a", "length": 70000 })).is_err());
+        assert!(tune(json!({ "title": 5 })).is_err());
+
+        // Najwyżej jedna publikacja na 10 s.
+        let now = Instant::now();
+        let mut t = TuneState::default();
+        assert_eq!(t.wait(now), Duration::ZERO);
+        t.last = Some(now);
+        assert_eq!(t.wait(now), TUNE_EVERY);
+        assert_eq!(t.wait(now + Duration::from_secs(4)), Duration::from_secs(6));
+        assert_eq!(t.wait(now + Duration::from_secs(30)), Duration::ZERO);
     }
 
     #[test]

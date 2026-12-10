@@ -143,7 +143,7 @@ fn iq_get(id: String, to: Option<Jid>, payload: Element) -> Iq {
     }
 }
 
-fn iq_set(id: String, payload: Element) -> Iq {
+pub(crate) fn iq_set(id: String, payload: Element) -> Iq {
     Iq::Set {
         from: None,
         to: None,
@@ -152,7 +152,7 @@ fn iq_set(id: String, payload: Element) -> Iq {
     }
 }
 
-fn publish(node: &str, id: &str, payload: Element) -> Element {
+pub(crate) fn publish(node: &str, id: &str, payload: Element) -> Element {
     Element::builder("pubsub", NS_PUBSUB)
         .append(
             Element::builder("publish", NS_PUBSUB)

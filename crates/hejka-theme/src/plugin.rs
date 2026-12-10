@@ -107,10 +107,13 @@ pub enum Permission {
     /// API 3: akcja `chat-info` (wiersz informacji wtyczki w oknie rozmowy).
     #[serde(rename = "chat.info")]
     ChatInfo,
+    /// API 3: akcja `now-playing` (słuchany utwór pokazywany kontaktom, XEP-0118).
+    #[serde(rename = "tune")]
+    Tune,
 }
 
 impl Permission {
-    pub const ALL: [Permission; 17] = [
+    pub const ALL: [Permission; 18] = [
         Permission::MessagesRead,
         Permission::MessagesSend,
         Permission::ContactsRead,
@@ -128,6 +131,7 @@ impl Permission {
         Permission::Http,
         Permission::MessagesFilter,
         Permission::ChatInfo,
+        Permission::Tune,
     ];
 
     /// Najniższa wersja API, w której wtyczka może prosić o to uprawnienie.
@@ -140,7 +144,7 @@ impl Permission {
             | Permission::Sound
             | Permission::Http
             | Permission::MessagesFilter => 2,
-            Permission::ChatInfo => 3,
+            Permission::ChatInfo | Permission::Tune => 3,
             _ => 1,
         }
     }
@@ -165,6 +169,7 @@ impl Permission {
             Permission::Http => "http",
             Permission::MessagesFilter => "messages.filter",
             Permission::ChatInfo => "chat.info",
+            Permission::Tune => "tune",
         }
     }
 
@@ -190,6 +195,7 @@ impl Permission {
                 "Zmienianie treści wiadomości przed wysłaniem i wyświetleniem"
             }
             Permission::ChatInfo => "Dopisywanie informacji w oknie rozmowy",
+            Permission::Tune => "Pokazywanie kontaktom słuchanego utworu",
         }
     }
 }

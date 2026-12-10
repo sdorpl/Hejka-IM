@@ -469,6 +469,9 @@ pub struct StatusSettings {
     pub remember: bool,
     /// Ostatnie opisy, najnowszy pierwszy.
     pub recent: Vec<String>,
+    /// „Pokazuj słuchany utwór”: utwór podany przez wtyczkę (API 3, `now-playing`) trafia do
+    /// kontaktów kont Jabber (XEP-0118). Domyślnie wyłączone – to informacja o użytkowniku.
+    pub publish_tune: bool,
 }
 
 impl Default for StatusSettings {
@@ -476,6 +479,7 @@ impl Default for StatusSettings {
         Self {
             remember: true,
             recent: Vec::new(),
+            publish_tune: false,
         }
     }
 }
@@ -1111,6 +1115,16 @@ pub fn clean_group_list(list: &mut Vec<String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tune_publishing_is_off_by_default() {
+        assert!(!Settings::default().statuses.publish_tune);
+        // Stary plik bez pola – wyłączone; włączone – zostaje.
+        let old: StatusSettings = serde_json::from_str(r#"{"remember":false}"#).unwrap();
+        assert!(!old.publish_tune && !old.remember);
+        let on: StatusSettings = serde_json::from_str(r#"{"publish_tune":true}"#).unwrap();
+        assert!(on.publish_tune);
+    }
 
     #[test]
     fn network_marks_statuses_and_rooms_are_cleaned() {

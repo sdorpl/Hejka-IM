@@ -95,6 +95,7 @@ fn tick(app: &AppHandle) {
         *saved = Some((before.0, before.1, next));
         drop(saved);
         crate::net::presence_set_auto(app, next, status);
+        crate::plugins::auto_away(app, true, next);
     }
 }
 
@@ -113,6 +114,7 @@ pub fn activity(app: AppHandle, idle: State<'_, Idle>) {
     };
     if let Some((before, status)) = restore {
         crate::net::presence_set_auto(&app, before, status);
+        crate::plugins::auto_away(&app, false, before);
     }
 }
 

@@ -1682,3 +1682,38 @@ async fn nick_and_tune_from_presence_and_pep() {
         }
     );
 }
+
+#[tokio::test]
+async fn own_tune_published_to_contacts() {
+    let server = server().await;
+    let (jan, mut jan_rx) = login(&server, "jan", "tajne").await;
+    wait_for(&mut jan_rx, "Roster", |e| matches!(e, Event::Roster(_))).await;
+    let (_ola, mut ola_rx) = login(&server, "ola", "haslo").await;
+    wait_for(&mut ola_rx, "Roster", |e| matches!(e, Event::Roster(_))).await;
+    jan.send(Command::PublishTune(Some(hejka_xmpp::Tune {
+        artist: "Yes".into(),
+        title: "Roundabout".into(),
+        source: String::new(),
+        length: Some(510),
+        uri: "https://utwory.example/roundabout".into(),
+    })));
+    let ev = wait_for(&mut ola_rx, "Tune", |e| matches!(e, Event::Tune { .. })).await;
+    let Event::Tune { jid, tune: Some(t) } = ev else {
+        panic!("{ev:?}")
+    };
+    assert_eq!(jid, "jan@hejka.test");
+    assert_eq!(
+        (t.title.as_str(), t.length, t.uri.as_str()),
+        ("Roundabout", Some(510), "https://utwory.example/roundabout")
+    );
+    // Koniec słuchania – pusty utwór.
+    jan.send(Command::PublishTune(None));
+    let ev = wait_for(&mut ola_rx, "Tune", |e| matches!(e, Event::Tune { .. })).await;
+    assert_eq!(
+        ev,
+        Event::Tune {
+            jid: "jan@hejka.test".into(),
+            tune: None
+        }
+    );
+}

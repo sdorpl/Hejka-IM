@@ -170,7 +170,8 @@ fn menu_event(app: &AppHandle, id: &str) {
         _ => {
             if let Some((_, a, _)) = STATES.iter().find(|(sid, _, _)| *sid == id) {
                 let status = app.state::<Net>().model().own.1.clone();
-                crate::net::presence_set(app.clone(), *a, status);
+                let (app, a) = (app.clone(), *a);
+                tauri::async_runtime::spawn(crate::net::presence_set(app, a, status));
             }
         }
     }

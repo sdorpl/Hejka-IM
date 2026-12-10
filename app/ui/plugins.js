@@ -44,7 +44,7 @@ const HejkaPlugins = (() => {
       } catch (_) { /* już niedostępne */ }
     }
     const handlers = new Map();
-    const filters = { send: [], display: [] };
+    const filters = { send: [], display: [], status: [] };
     const pending = new Map();
     let seq = 0;
     const settings = {};
@@ -146,10 +146,14 @@ const HejkaPlugins = (() => {
       openUrl: (url) => call("open-url", { url }),
       updateCommand: (command, change) => call("command-update", Object.assign({}, change, { command })),
       playSound: (sound) => call("play-sound", { sound }),
+      // API 3 (uprawnienie tune): słuchany utwór { artist, title, source, length, uri } albo null –
+      // koniec słuchania. Wynik: czy kontakty go zobaczą (ustawienie użytkownika).
+      nowPlaying: (tune) => call("now-playing", tune || {}),
       // API 2 (uprawnienie messages.filter): fn(wiadomość) → nowa treść (tekst), false – zatrzymaj
       // wysłanie (tylko "send"), cokolwiek innego – bez zmian. Rdzeń czeka najwyżej 0,5 s.
+      // API 3: etap "status" (uprawnienie status.write) – opis stanu ustawiany przez użytkownika.
       filter(phase, fn) {
-        if (!(phase in filters)) throw new TypeError('hejka.filter: etap "send" albo "display"');
+        if (!(phase in filters)) throw new TypeError('hejka.filter: etap "send", "display" albo "status"');
         if (typeof fn !== "function") throw new TypeError("hejka.filter: druga wartość musi być funkcją");
         filters[phase].push(fn);
         if (filters[phase].length === 1) return call("filter-register", { phase });
