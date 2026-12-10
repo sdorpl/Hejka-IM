@@ -37,6 +37,12 @@ pub struct ProtocolView {
     pub invisible: bool,
     /// Funkcje sieci (`protocol.features`, API 3), np. `rooms` – polecenie „Konferencja…”.
     pub features: Vec<String>,
+    /// Wersja API wtyczki (menu: czego sieć API 1–2 nie ma bez wpisu w `features`).
+    pub api: u32,
+    /// Schemat odnośników sieci (`protocol.uri`, API 3), np. `gg` – `gg:12345`.
+    pub uri: Option<String>,
+    /// „Kopiuj → Identyfikator” kopiuje sam login, bez domeny sieci (`protocol.copy`).
+    pub copy_login: bool,
 }
 
 /// Sieci zainstalowanych wtyczek protokołowych (okno konta: „Sieć”).
@@ -50,6 +56,9 @@ pub fn protocol_list(plugins: State<'_, Plugins>) -> Vec<ProtocolView> {
             links: p.links.into_keys().collect(),
             invisible: p.invisible,
             features: p.features,
+            api: p.api,
+            uri: p.uri,
+            copy_login: p.copy_login,
             id,
             name: p.name,
             domain: p.domain,
@@ -558,6 +567,9 @@ mod tests {
             directory: false,
             limits: Default::default(),
             features: vec!["rooms".into()],
+            uri: Some("gg".into()),
+            copy_login: true,
+            api: 3,
         };
         ("gg".into(), true, p)
     }

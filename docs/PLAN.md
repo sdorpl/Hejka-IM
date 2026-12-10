@@ -1188,7 +1188,8 @@ rdzeń z `../Hejka-IM`). Scenariusz okna „gg” – gdy jest paczka z `tools/b
   formatu atrybutu i adresu numerem testowym.
 - ✅ Aktywne sesje (lista i wylogowanie innych), odnośniki od nieznajomych, powiadomienie o pisaniu, stan tylko
   dla znajomych (dodatek 2.2 – niżej, „Dokończenie etapu bez nowego API”).
-- ☐ Konferencje GG, obrazki i pliki w wiadomościach, zmiana hasła – wymagają API 3 wtyczek protokołowych (niżej);
+- ☐ Konferencje GG, obrazki i pliki w wiadomościach, zmiana hasła, wizytówki i adresy `gg:` – program ma już
+  API 3 wtyczek protokołowych (niżej, wszystkie punkty ✅ w programie); zostaje dodatek GG w `Hejka-GG`;
   ✖ własny awatar w programie (API sieci wymaga OAuth – przez stronę konta, jak w AQQ 3.0).
 
 ### Przepisanie dodatku GG na API 2 ✅ (zlecenie użytkownika 2026-12-09; sprawdzenie w sieci GG – ☐ numerem testowym)
@@ -1323,15 +1324,27 @@ commit w programie, potem w `Hejka-GG`):
    sprawdzić numerem testowym; jeśli nie – ✖ z odesłaniem do strony konta (`protocol.links.account`), jak
    AQQ 3.0 robiło z awatarem („zmiana awatara jest możliwa tylko przez serwis WWW”). Własny awatar GG – tylko
    przez stronę konta (✖ w programie: API sieci wymaga OAuth kluczy oficjalnego klienta).
-6. ◐ **Braki względem SDK wzoru** (2026-12-10 ✅: `send-message` z `id`, `message-ack`, `message-error`,
+6. ◐ **Braki względem SDK wzoru** (2026-12-10 program ✅: `send-message` z `id`, `message-ack`, `message-error`,
    `attention` w obie strony – test sesji `api3_acks_and_attention`; wizytówka kontaktu `vcard-get`/`vcard` –
    test `api3_vcard`, zrzut 84d scenariusza `siec-wtyczki`; decyzja: `message-error` na razie jako
    komunikat programu, bo okno rozmowy nie ma błędów przy pojedynczej wiadomości – do zmiany razem z nimi;
    `protocol.limits` – test `api3_description_limit`, `message_limit_of_network`, zrzut 84e (decyzja: zbyt
    długiej wiadomości program nie wysyła i zostawia tekst w polu z komunikatem zamiast przycinać – przycięcie
    zmieniałoby treść bez wiedzy piszącego; opis stanu przycina, jak opis za długi dla XMPP);
-   zostają `protocol.features`, zapis własnej wizytówki, `protocol.uri`, `protocol.copy`, wyciszenie po
-   połączeniu, import/eksport) (przegląd 2026-12-10, `docs/ANALIZA.md` „SDK wzoru a API Hejki”):
+   `protocol.features` z `vcard`, `typing`, `blocking` (menu kontaktu sieci – szara „Wizytówka”, „Zablokuj”
+   i zapytania XMPP z „Więcej”; sesja: bez `vcard` – od razu pusta wizytówka, bez `typing` – stan pisania nie
+   idzie do wtyczki, bez `blocking` – komunikat), zapis własnej wizytówki `vcard-set`/`vcard-saved` (bez `vcard`
+   własna wizytówka sieci – tylko do odczytu; okno pokazuje `login.label` zamiast „Jabber ID”, bez „Zmień
+   awatar”) – test sesji `api3_features_vcard_typing_blocking`; `protocol.uri` – odnośniki `<schemat>:<login>`
+   i `?add` w rozmowie, z argumentów i z systemu (`links.rs`, test `network_addresses_from_plugins`;
+   rejestracja w „Powiązaniach” razem z `xmpp:`; Android ✖ – schemat w stałej konfiguracji pakietu);
+   `protocol.copy` – „Kopiuj → <login.label>”; wyciszenie po połączeniu – bez zmian w kodzie: konta wtyczek
+   idą tą samą drogą co XMPP (`account_online` – ciche powiadomienia przez 10 s, dźwięki co 2 s); import/eksport
+   – okno „Import/eksport” działa na konta wtyczek przez ogólne polecenia listy (`contact-add`, API 2), import
+   z formatu sieci – poleceniem wtyczki i `dialog`. Decyzje: `typing` i `blocking` w API 3 trzeba podać
+   (API 1–2 – bez wpisu, jak dotąd); w API 3 bez `vcard` „Wizytówka” jest szara. Zostaje część GG w `Hejka-GG`:
+   `features` (`vcard` – katalog `PUBDIR50` jako wizytówka, `typing`, `blocking`; zapis własnej wizytówki GG –
+   jeśli usługa jeszcze działa, sprawdzić numerem testowym), `"uri": "gg"`, `"copy": "login"`) (przegląd 2026-12-10, `docs/ANALIZA.md` „SDK wzoru a API Hejki”):
    `send-message` z `id` i akcje `message-ack` (`id`, `delivered`/`read` – znaczniki doręczenia jak dla XMPP)
    oraz `message-error` (`id`, `text` – błąd przy wiadomości w oknie rozmowy; wzór `AckMsg`, `System/Error`);
    `protocol.limits` (`message`, `description` – okno rozmowy i okno opisu przycinają; wzór `MaxMsgLength`,

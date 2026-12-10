@@ -321,8 +321,30 @@ pub const ICON_STATES: [&str; 8] = [
 /// Strony sieci, które program umie otworzyć: rejestracja, przypomnienie hasła, konto.
 pub const LINK_KINDS: [&str; 3] = ["register", "password", "account"];
 /// Funkcje sieci wtyczki (`protocol.features`, API 3): `rooms` – konferencje (pokoje sieci),
-/// `images` – obrazki w wiadomościach, `files` – przesyłanie plików.
-pub const PROTOCOL_FEATURES: [&str; 3] = ["rooms", "images", "files"];
+/// `images` – obrazki w wiadomościach, `files` – przesyłanie plików, `vcard` – wizytówki (kontaktów
+/// i zapis własnej), `typing` – powiadomienia o pisaniu, `blocking` – blokowanie kontaktów. Trzech
+/// ostatnich sieć API 3 bez wpisu nie ma (program wyszarza ich polecenia); API 1–2 – jak dotąd.
+pub const PROTOCOL_FEATURES: [&str; 6] =
+    ["rooms", "images", "files", "vcard", "typing", "blocking"];
+/// Schematy adresów zajęte przez program i system – nie dla `protocol.uri`.
+pub const RESERVED_SCHEMES: [&str; 16] = [
+    "xmpp",
+    "http",
+    "https",
+    "ftp",
+    "file",
+    "data",
+    "javascript",
+    "mailto",
+    "about",
+    "blob",
+    "tel",
+    "sms",
+    "tauri",
+    "ipc",
+    "asset",
+    "hejka",
+];
 
 /// Identyfikator konta w sieci wtyczki (pole „login” w oknie konta).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -381,12 +403,24 @@ pub struct Protocol {
     /// Funkcje sieci (API 3, [`PROTOCOL_FEATURES`]) – bez nich program nie proponuje tych
     /// funkcji dla kont sieci, a sesja odrzuca ich akcje.
     pub features: Vec<String>,
+    /// Schemat adresów sieci (API 3, np. `gg` – odnośniki `gg:12345`); `None` – bez adresów.
+    pub uri: Option<String>,
+    /// „Kopiuj → Identyfikator” kopiuje sam login bez domeny (API 3, `copy: "login"`).
+    pub copy_login: bool,
+    /// Wersja API wtyczki (z `plugin.api`) – funkcje z [`PROTOCOL_FEATURES`] obowiązują od 3.
+    pub api: u32,
 }
 
 impl Protocol {
     /// Sieć ma funkcję `feature` (`protocol.features`).
     pub fn has(&self, feature: &str) -> bool {
         self.features.iter().any(|f| f == feature)
+    }
+
+    /// Sieć nie ma funkcji, którą wtyczki API 1–2 miały bez wpisu (`typing`, `blocking` – od API 2):
+    /// tylko API 3 bez wpisu w `features`.
+    pub fn lacks(&self, feature: &str) -> bool {
+        self.api >= 3 && !self.has(feature)
     }
 }
 
@@ -657,6 +691,10 @@ struct RawProtocol {
     limits: Option<RawLimits>,
     #[serde(default)]
     features: Vec<String>,
+    #[serde(default)]
+    uri: Option<String>,
+    #[serde(default)]
+    copy: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -851,7 +889,10 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
         None => None,
     };
     let protocol = match (wasm, raw.protocol) {
-        (true, Some(p)) => Some(protocol(p)?),
+        (true, Some(p)) => Some(Protocol {
+            api: raw.api,
+            ..protocol(p)?
+        }),
         (true, None) => return Err(bad("wtyczka WASM musi opisać sieć („protocol”)")),
         (false, Some(_)) => return Err(bad("„protocol” – tylko dla wtyczki WASM („module”)")),
         (false, None) => None,
@@ -939,6 +980,9 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
         }
         if !p.features.is_empty() && raw.api < 3 {
             return Err(bad("protocol.features wymaga API w wersji 3"));
+        }
+        if (p.uri.is_some() || p.copy_login) && raw.api < 3 {
+            return Err(bad("protocol.uri i protocol.copy wymagają API w wersji 3"));
         }
         if p.network.is_empty() != !permissions.contains(&Permission::Network) {
             return Err(bad(
@@ -1358,9 +1402,34 @@ fn protocol(raw: RawProtocol) -> Result<Protocol, Error> {
             features.push(f);
         }
     }
+    let uri = match raw.uri {
+        None => None,
+        Some(u) => {
+            let ok = (2..=32).contains(&u.len())
+                && u.bytes().next().is_some_and(|b| b.is_ascii_lowercase())
+                && u.bytes().all(|b| {
+                    b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'+' | b'-' | b'.')
+                })
+                && !RESERVED_SCHEMES.contains(&u.as_str());
+            if !ok {
+                return Err(bad(
+                    "protocol.uri: schemat adresów – małe litery, cyfry, + - . (2–32 znaki, nie xmpp, http…)",
+                ));
+            }
+            Some(u)
+        }
+    };
+    let copy_login = match raw.copy.as_deref() {
+        None | Some("address") => false,
+        Some("login") => true,
+        Some(_) => return Err(bad("protocol.copy: „address” albo „login”")),
+    };
     Ok(Protocol {
         limits,
         features,
+        uri,
+        copy_login,
+        api: 0,
         name,
         domain: raw.domain,
         login,
@@ -1603,12 +1672,15 @@ mod tests {
     fn protocol_plugin_api3_limits() {
         let m = manifest(
             r#"{"api":3,"module":"gg.wasm","protocol":{"name":"N","domain":"n","login":{"label":"L"},
-                "limits":{"message":1989,"description":255},"features":["rooms","images","rooms"]}}"#,
+                "limits":{"message":1989,"description":255},"features":["rooms","images","rooms"],
+                "uri":"gg","copy":"login"}}"#,
         );
         let (p, _) = load(&m, &wasm_files()).unwrap();
         let p = p.protocol.unwrap();
         assert_eq!(p.features, ["rooms", "images"]);
         assert!(p.has("rooms") && !p.has("files"));
+        assert!(p.lacks("typing") && p.api == 3);
+        assert_eq!((p.uri.as_deref(), p.copy_login), (Some("gg"), true));
         assert_eq!(
             p.limits,
             ProtocolLimits {
@@ -2013,6 +2085,22 @@ mod tests {
             (
                 r#"{"api":3,"module":"gg.wasm","protocol":{"name":"N","domain":"n","login":{"label":"L"},"features":["teleport"]}}"#.to_owned(),
                 "nieznana funkcja",
+            ),
+            (
+                r#"{"api":2,"module":"gg.wasm","protocol":{"name":"N","domain":"n","login":{"label":"L"},"uri":"gg"}}"#.to_owned(),
+                "wymagają API",
+            ),
+            (
+                r#"{"api":3,"module":"gg.wasm","protocol":{"name":"N","domain":"n","login":{"label":"L"},"uri":"xmpp"}}"#.to_owned(),
+                "protocol.uri",
+            ),
+            (
+                r#"{"api":3,"module":"gg.wasm","protocol":{"name":"N","domain":"n","login":{"label":"L"},"uri":"G G"}}"#.to_owned(),
+                "protocol.uri",
+            ),
+            (
+                r#"{"api":3,"module":"gg.wasm","protocol":{"name":"N","domain":"n","login":{"label":"L"},"copy":"numer"}}"#.to_owned(),
+                "protocol.copy",
             ),
             (format!(r#"{{"api":1,"script":"plugin.js",{proto}}}"#), "tylko dla wtyczki WASM"),
             (

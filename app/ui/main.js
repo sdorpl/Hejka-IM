@@ -790,19 +790,24 @@ function contactMenu(c, g, x, y) {
     null,
     ...groupChoices(own).map((name) => ({ label: name, action: () => moveContact(c, g, name, move) })),
   ];
+  // Sieć z wtyczki: tylko to, co sieć ma (`protocol.features`); zapytania XMPP – szare.
+  const p = Hejka.protocolOf(c.jid);
+  const noVcard = Boolean(p && p.api >= 3 && !Hejka.hasFeature(p, "vcard"));
+  const noBlock = Boolean(p && (p.api < 2 || (p.api >= 3 && !Hejka.hasFeature(p, "blocking"))));
+  const login = p ? c.jid.split("@")[0] : c.jid;
   popup([
     { label: "Wiadomość", icon: "message", bold: true, quick: true, quickLabel: "Napisz", action: () => openChat(c) },
     c.unread ? { label: "Oznacz jako przeczytane", action: () => invoke("unread_mark_read", { account: c.account, jid: c.jid }).catch(err) } : undefined,
     null,
     { label: "Archiwum", icon: "history", quick: true, action: () => invoke("open_archive", { account: c.account, jid: c.jid }).catch(err) },
-    { label: "Wizytówka", icon: "vcard", quick: true, action: () => invoke("open_vcard", { account: c.account, jid: c.jid }).catch(err) },
+    { label: "Wizytówka", icon: "vcard", quick: true, disabled: noVcard, action: () => invoke("open_vcard", { account: c.account, jid: c.jid }).catch(err) },
     stranger ? { label: "Dodaj do listy kontaktów…", icon: "contact-add", action: () => addContact(c.account, c.jid) } : undefined,
     conferenceItem([c]),
     { label: "Zmień nazwę…", icon: "edit", disabled: stranger, action: () => renameContact(c) },
     { label: "Przenieś do", disabled: stranger, sub: target("Przenieś do", true) },
     { label: "Skopiuj do", disabled: stranger, sub: target("Skopiuj do", false) },
     { label: "Kopiuj", icon: "copy", sub: [
-      { label: "Identyfikator", action: () => copy(c.jid) },
+      { label: p ? p.login.label : "Identyfikator", action: () => copy(p && p.copy_login ? login : c.jid) },
       { label: "Opis", disabled: !c.status, action: () => copy(c.status) },
       { label: "Pseudonim", action: () => copy(c.name) },
     ] },
@@ -811,10 +816,10 @@ function contactMenu(c, g, x, y) {
       { label: "Wyślij autoryzację", action: () => invoke("auth_answer", { account: c.account, jid: c.jid, grant: true, addBack: false }).catch(err) },
       { label: "Cofnij autoryzację", action: () => invoke("auth_answer", { account: c.account, jid: c.jid, grant: false, addBack: false }).catch(err) },
       null,
-      { label: "Wersja programu", action: () => invoke("contact_query", { account: c.account, jid: c.jid, query: "version" }).catch(err) },
-      { label: "Ostatnia aktywność", action: () => invoke("contact_query", { account: c.account, jid: c.jid, query: "last_activity" }).catch(err) },
-      { label: "Czas u kontaktu", action: () => invoke("contact_query", { account: c.account, jid: c.jid, query: "time" }).catch(err) },
-      { label: "Komendy Ad-Hoc", action: () => invoke("contact_adhoc", { account: c.account, jid: c.jid }).catch(err) },
+      { label: "Wersja programu", action: () => invoke("contact_query", { account: c.account, jid: c.jid, query: "version" }).catch(err), disabled: Boolean(p) },
+      { label: "Ostatnia aktywność", action: () => invoke("contact_query", { account: c.account, jid: c.jid, query: "last_activity" }).catch(err), disabled: Boolean(p) },
+      { label: "Czas u kontaktu", action: () => invoke("contact_query", { account: c.account, jid: c.jid, query: "time" }).catch(err), disabled: Boolean(p) },
+      { label: "Komendy Ad-Hoc", disabled: Boolean(p), action: () => invoke("contact_adhoc", { account: c.account, jid: c.jid }).catch(err) },
       null,
       { label: "VIP", checked: c.vip, action: () => toggleMark("vip", c) },
       { label: "Zawsze widoczny", checked: c.always_visible, action: () => toggleMark("always_visible", c) },
@@ -824,7 +829,7 @@ function contactMenu(c, g, x, y) {
     null,
     isBlocked(c)
       ? { label: "Odblokuj", icon: "block", action: () => invoke("blocked_set", { account: c.account, jids: [c.jid], block: false }).catch(err) }
-      : { label: "Zablokuj", icon: "block", action: () => blockContact(c) },
+      : { label: "Zablokuj", icon: "block", disabled: noBlock, action: () => blockContact(c) },
     { label: "Usuń", icon: "delete", danger: true, action: () => removeContact(c, g) },
     ...(typeof HejkaPlugins === "object" ? HejkaPlugins.contactItems({ account: c.account, jid: c.jid }) : []),
   ].filter((i) => i !== undefined), x, y, {

@@ -41,7 +41,13 @@ function accountJid(id) {
 
 async function show(target) {
   view.target = target;
-  const readonly = !own();
+  // Sieć z wtyczki: etykieta loginu sieci (np. „Numer GG”); własna wizytówka do zapisu tylko
+  // w sieci z funkcją `vcard` (API 3), awatar – tylko Jabber.
+  await Hejka.protocolsReady;
+  const p = Hejka.protocolOf(target.jid || accountJid(target.account));
+  const saves = !p || (p.api >= 3 && Hejka.hasFeature(p, "vcard"));
+  $("#jid-label").textContent = p ? p.login.label : "Jabber ID";
+  const readonly = !own() || !saves;
   $("#card").classList.toggle("readonly", readonly);
   for (const el of fields()) el.readOnly = readonly;
   $("#ok").textContent = readonly ? "Zamknij" : "OK";
@@ -51,7 +57,7 @@ async function show(target) {
   $("#jid").value = target.jid || accountJid(target.account);
   appWindow.setTitle(`Wizytówka - ${$("#jid").value}`).catch(() => {});
   // Awatar z pamięci awatarów programu (XEP-0153/0084); własny – „Zmień awatar…” otwiera edytor.
-  $("#photo-change").hidden = readonly;
+  $("#photo-change").hidden = readonly || Boolean(p);
   Hejka.fillAvatar($("#photo"), $("#jid").value);
   fill({});
   request();
@@ -89,7 +95,7 @@ $("#photo-change").addEventListener("click", () =>
   invoke("open_avatar_editor", { account: view.target.account }).catch(notice));
 $("#cancel").addEventListener("click", () => appWindow.close());
 $("#ok").addEventListener("click", async () => {
-  if (!own()) return appWindow.close();
+  if ($("#card").classList.contains("readonly")) return appWindow.close();
   try {
     view.saving = true;
     await invoke("vcard_publish", { account: view.target.account, card: collect() });

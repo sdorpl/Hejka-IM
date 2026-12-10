@@ -113,6 +113,9 @@ decyzje własne, okno po oknie. Stan funkcji – `docs/PLAN.md`.
 - Wizytówka kontaktu – tylko do odczytu („Zamknij”); własna – „OK” zapisuje na serwerze i zamyka okno po
   potwierdzeniu. Przy kilku kontach wybór konta własnej wizytówki w nagłówku okna.
 - Brak wizytówki na serwerze (błąd „item-not-found”) – puste pola bez komunikatu.
+- Kontakt i konto sieci z wtyczki: zamiast „Jabber ID” – etykieta loginu sieci (`protocol.login.label`, np.
+  „Numer GG”), bez „Zmień awatar…”; własna wizytówka do zapisu tylko w sieci z funkcją `vcard` (API 3),
+  inaczej – do odczytu; sieć API 3 bez `vcard` – „Wizytówka” w menu kontaktu szara.
 
 ## Lista zablokowanych (wzór: `frmBlocked`)
 
@@ -852,17 +855,17 @@ konta (`Account/Events`, `Account/RunEvent` z `ACCOUNT_EVENT_CHANGEPASS`).
 
 | Usługi wzoru | Brak | Odpowiednik |
 |---|---|---|
-| `Contacts/AckMsg`, `System/Error` | wysłana wiadomość nie ma numeru – brak doręczenia i błędu przy wiadomości | `send-message` z `id`; akcje `message-ack` (`id`, `delivered`/`read`), `message-error` (`id`, `text` – w oknie rozmowy przy wiadomości) |
-| `MaxMsgLength`, `MaxStatusLength` | program nie zna limitów sieci | `protocol.limits` (`message`, `description` – znaki); okno rozmowy i okno opisu je pokazują i przycinają |
+| `Contacts/AckMsg`, `System/Error` | wysłana wiadomość nie ma numeru – brak doręczenia i błędu przy wiadomości | ✅ `send-message` z `id`; akcje `message-ack` (`id`, `delivered`/`read`), `message-error` (`id`, `text` – w oknie rozmowy przy wiadomości) |
+| `MaxMsgLength`, `MaxStatusLength` | program nie zna limitów sieci | ✅ `protocol.limits` (`message`, `description` – znaki); zbyt długiej wiadomości okno rozmowy nie wysyła, opis stanu – przycięty |
 | `System/Chat`, `Chat/Open` (konferencje sieci) | rozmowy wieloosobowe innej sieci | ✅ `protocol.features: ["rooms"]`, zdarzenia `room-create`/`-send`/`-invite`/`-leave`/`-invite-reply`, akcje `room-joined`/`-participant`/`-message`/`-left`/`-invitation` – okno pokoju programu pod adresem `<id>@rooms.<domena>` (niżej, „Konferencje sieci wtyczki”) |
 | `SendPic`, `SendPic/SizeCheck`, `GetNewCacheItemPath` (obrazki w wiadomości) | obrazki innej sieci | ✅ `protocol.features: ["images"]`, `images` w akcji `message`, zdarzenie `send-image`; pamięć obrazków programu zamiast ścieżki od wtyczki (niżej, „Obrazki w wiadomościach sieci wtyczki”) |
 | `SendFile`, `Transfer/Status/Change` (pliki) | przesyłanie plików innej sieci | ✅ `protocol.features: ["files"]`, akcje `file-offer`/`-data`/`-next`/`-done`/`-error`, zdarzenia `file-accept`/`-reject`/`-send`/`-read`/`-cancel`; okno „Transfery plików” i pytanie „Przyjęcie pliku” (niżej, „Pliki sieci wtyczki”) |
-| `Query`, `OnlineCheck`, `IsAgentEnabled` | program nie wie, czego sieć nie umie (dziś komunikat po fakcie) | `protocol.features` (`files`, `images`, `rooms`, `vcard`, `typing`, `blocking`…) – pozycje menu i przyciski wyszarzone z góry |
-| `ResVCard` (wtyczka) | wizytówka kontaktu innej sieci | zdarzenie `vcard-get`, akcja `vcard` (pola jak w oknie wizytówki) |
-| `Contacts/Attention` | prośba o uwagę w innej sieci | `attention` w obie strony (gdy sieć ma) |
-| `GetImpExp`, `AddImpExp` | import/eksport listy sieci (GG – lista na serwerze / plik) | polecenie wtyczki + `dialog` z API 3 wystarczy; ✖ osobnej usługi |
-| `Perform/CopyData` (odnośniki), `Clipboard/JID` | odnośniki sieci (`gg:`) i „Kopiuj adres” | `protocol.uri` (schemat → nowa rozmowa / dodanie), `protocol.copy` – co kopiować (login bez domeny) |
-| `OnConnect/Silence` | – | sprawdzić, czy wyciszenie zmian stanu po połączeniu obejmuje konta wtyczek |
+| `Query`, `OnlineCheck`, `IsAgentEnabled` | program nie wie, czego sieć nie umie (dziś komunikat po fakcie) | ✅ `protocol.features` (`rooms`, `images`, `files`, `vcard`, `typing`, `blocking`) – menu kontaktu sieci: „Wizytówka”, „Zablokuj” i zapytania XMPP z „Więcej” wyszarzone z góry; `typing` i `blocking` w API 3 trzeba podać (API 1–2 mają je bez wpisu) |
+| `ResVCard` (wtyczka) | wizytówka kontaktu innej sieci | ✅ zdarzenie `vcard-get`, akcja `vcard` (pola jak w oknie wizytówki); zapis własnej – `vcard-set`/`vcard-saved` (`vcard`) |
+| `Contacts/Attention` | prośba o uwagę w innej sieci | ✅ `attention` w obie strony (gdy sieć ma) |
+| `GetImpExp`, `AddImpExp` | import/eksport listy sieci (GG – lista na serwerze / plik) | ✅ okno „Import/eksport” programu obejmuje konta wtyczek (ogólne polecenia listy, `contact-add` z API 2); format sieci – polecenie wtyczki + `dialog`; ✖ osobnej usługi |
+| `Perform/CopyData` (odnośniki), `Clipboard/JID` | odnośniki sieci (`gg:`) i „Kopiuj adres” | ✅ `protocol.uri` – `<schemat>:<login>` otwiera rozmowę na pierwszym połączonym koncie sieci, `?add` – okno dodawania; odnośnik w rozmowie, argument i adres z systemu („Powiązania” rejestrują też schematy sieci; Android ✖ – stała konfiguracja pakietu); `protocol.copy: "login"` – „Kopiuj → <login.label>” kopiuje login bez domeny |
+| `OnConnect/Silence` | – | ✅ obejmuje: konta wtyczek idą tą samą drogą co XMPP (`account_online` – ciche powiadomienia przez 10 s po połączeniu, dźwięki najwyżej co 2 s) |
 | `SetInvisible`, `GetInvisible` (niewidoczny dla kontaktu) | – | XMPP ✖ (bez list prywatności); sieć wtyczki – `protocol.features.invisible_for` przy potrzebie |
 
 **Bez odpowiednika (✖, z powodem):** okna i HTML wtyczki (`Controls/WebBrowser/*`, `Form/*` poza `dialog`,

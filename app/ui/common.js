@@ -938,7 +938,15 @@ const Hejka = (() => {
       : h("span", { class: "emoticon", title: code }, item.text);
   }
 
-  const isUrl = (word) => /^(https?:\/\/|www\.|xmpp:)/i.test(word);
+  /** Adres sieci z wtyczki (`protocol.uri`, API 3), np. `gg:12345` – otwiera program (rdzeń sprawdza login). */
+  const NET_SCHEME = /^[a-z][a-z0-9+.-]{1,31}$/;
+  function isNetUri(word) {
+    const i = word.indexOf(":");
+    const scheme = word.slice(0, i).toLowerCase();
+    return i > 1 && word.length > i + 1 && NET_SCHEME.test(scheme)
+      && protocols.some((p) => p.uri === scheme);
+  }
+  const isUrl = (word) => /^(https?:\/\/|www\.|xmpp:)/i.test(word) || isNetUri(word);
   const boundary = (ch) => ch === undefined || /[\s.,!?;:)(\]"'«»„”-]/.test(ch);
 
   /**
@@ -946,7 +954,7 @@ const Hejka = (() => {
    * (adres sprawdza też rdzeń: tylko http/https).
    */
   function linkNode(word) {
-    if (/^xmpp:/i.test(word)) {
+    if (/^xmpp:/i.test(word) || isNetUri(word)) {
       return h("a", { href: "#", class: "link xmpp", title: word,
         onclick: (ev) => { ev.preventDefault(); invoke("uri_open", { uri: word }).catch(notice); } }, word);
     }
@@ -1028,7 +1036,7 @@ const Hejka = (() => {
       const lead = /^[(\["'«„]*/.exec(raw)[0];
       if (isUrl(raw.slice(lead.length))) {
         const [url, tail] = splitUrl(raw.slice(lead.length));
-        if (links && /^(https?:\/\/|www\.|xmpp:)\S/i.test(url)) {
+        if (links && (/^(https?:\/\/|www\.|xmpp:)\S/i.test(url) || isNetUri(url))) {
           frag.append(buf + lead, linkNode(url));
           buf = tail;
         } else {

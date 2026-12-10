@@ -49,12 +49,67 @@ fn is_uri(arg: &str) -> bool {
         .is_some_and(|p| p.eq_ignore_ascii_case("xmpp:"))
 }
 
+/// Adres sieci z wtyczki (`protocol.uri`, API 3): `<schemat>:<login>` – rozmowa,
+/// `<schemat>:<login>?add` – dodanie kontaktu.
+#[derive(Debug, PartialEq, Eq)]
+struct NetUri {
+    /// Identyfikator wtyczki sieci.
+    plugin: String,
+    /// Adres kontaktu `login@domena`.
+    jid: String,
+    add: bool,
+}
+
+/// Włączone sieci z wtyczek ze schematem adresów.
+fn net_schemes(app: &AppHandle) -> Vec<(String, hejka_theme::plugin::Protocol)> {
+    app.state::<crate::plugins::Plugins>()
+        .protocols()
+        .into_iter()
+        .filter(|(_, enabled, p)| *enabled && p.uri.is_some())
+        .map(|(id, _, p)| (id, p))
+        .collect()
+}
+
+/// Rozpoznaje adres sieci z wtyczki; `None` – to nie adres żadnej z tych sieci. Login sprawdzony
+/// jak w oknie konta (`check_login`), dopisek po `?` – tylko `add`.
+fn parse_net_uri(
+    text: &str,
+    nets: &[(String, hejka_theme::plugin::Protocol)],
+) -> Option<Result<NetUri, String>> {
+    let (scheme, rest) = text.split_once(':')?;
+    let (id, p) = nets.iter().find(|(_, p)| {
+        p.uri
+            .as_deref()
+            .is_some_and(|u| u.eq_ignore_ascii_case(scheme))
+    })?;
+    if text.chars().count() > uri::MAX_URI {
+        return Some(Err("adres jest za długi".into()));
+    }
+    let rest = rest.strip_prefix("//").unwrap_or(rest);
+    let (login, query) = rest.split_once('?').unwrap_or((rest, ""));
+    let add = match query {
+        "" => false,
+        "add" => true,
+        _ => return Some(Err(format!("nieznane polecenie „{query}” w adresie"))),
+    };
+    Some(p.check_login(login).map(|login| NetUri {
+        plugin: id.clone(),
+        jid: format!("{login}@{}", p.domain),
+        add,
+    }))
+}
+
+/// Adres do otwarcia w programie: `xmpp:` albo adres sieci z wtyczki.
+fn is_address(app: &AppHandle, text: &str) -> bool {
+    is_uri(text) || parse_net_uri(text, &net_schemes(app)).is_some()
+}
+
 /// Argumenty uruchomienia (także drugiego – przekazane przez pierwsze okno): adres `xmpp:`
 /// albo paczka dodatku `.hjk`. Pozostałe argumenty są pomijane.
 pub fn handle_args(app: &AppHandle, args: impl IntoIterator<Item = OsString>) {
     for arg in args {
         let text = arg.to_string_lossy().into_owned();
-        if is_uri(&text) {
+        if is_address(app, &text) {
             open_or_wait(app, &text);
             continue;
         }
@@ -174,7 +229,53 @@ enum OpenError {
     Failed(String),
 }
 
+/// Adres sieci z wtyczki: rozmowa na pierwszym połączonym koncie tej sieci albo okno dodawania
+/// kontaktu (konto tej sieci).
+fn open_net(app: &AppHandle, u: NetUri) -> Result<(), OpenError> {
+    let accounts = app.state::<AppState>().accounts();
+    let mine: Vec<u32> = accounts
+        .iter()
+        .filter(|a| a.protocol.as_deref() == Some(u.plugin.as_str()))
+        .map(|a| a.id)
+        .collect();
+    if mine.is_empty() {
+        return Err(Failed("nie masz konta w tej sieci".into()));
+    }
+    let online = {
+        let net = app.state::<Net>();
+        let model = net.model();
+        mine.iter().copied().find(|id| {
+            matches!(
+                model.conn.get(&AccountId(*id)),
+                Some(ConnState::Online { .. })
+            )
+        })
+    };
+    if u.add {
+        let account = online.unwrap_or(mine[0]);
+        let _ = app.emit_to(
+            "main",
+            "plugin-add-contact",
+            serde_json::json!({ "account": account, "jid": u.jid }),
+        );
+        return Ok(());
+    }
+    let account = online.ok_or(Wait)?;
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        if let Err(e) = crate::net::chat_open(app.clone(), account, u.jid).await {
+            notice(&app, e);
+        }
+    });
+    Ok(())
+}
+
 fn open(app: &AppHandle, text: &str) -> Result<(), OpenError> {
+    if !is_uri(text)
+        && let Some(net) = parse_net_uri(text, &net_schemes(app))
+    {
+        return open_net(app, net.map_err(Failed)?);
+    }
     let u = uri::parse(text).map_err(|e| Failed(e.to_string()))?;
     match u.action {
         Action::Roster { name, group } => {
@@ -241,11 +342,11 @@ fn open(app: &AppHandle, text: &str) -> Result<(), OpenError> {
     Ok(())
 }
 
-/// Odnośnik `xmpp:` kliknięty w oknie programu.
+/// Odnośnik `xmpp:` albo adres sieci z wtyczki kliknięty w oknie programu.
 #[tauri::command]
 pub fn uri_open(app: AppHandle, uri: String) -> Result<(), String> {
-    if uri.chars().count() > uri::MAX_URI || !is_uri(&uri) {
-        return Err("Nieprawidłowy adres xmpp:".into());
+    if uri.chars().count() > uri::MAX_URI || !is_address(&app, &uri) {
+        return Err("Nieprawidłowy adres".into());
     }
     match open(&app, &uri) {
         Ok(()) => Ok(()),
@@ -297,12 +398,19 @@ pub fn associations_set(app: AppHandle, register: bool) -> Result<Associations, 
     {
         use tauri_plugin_deep_link::DeepLinkExt;
         let dl = app.deep_link();
-        if register {
-            dl.register(SCHEME)
-        } else {
-            dl.unregister(SCHEME)
+        // Schemat xmpp: i schematy sieci z wtyczek (`protocol.uri`, API 3).
+        let nets: Vec<String> = net_schemes(&app)
+            .into_iter()
+            .filter_map(|(_, p)| p.uri)
+            .collect();
+        for scheme in std::iter::once(SCHEME).chain(nets.iter().map(String::as_str)) {
+            if register {
+                dl.register(scheme)
+            } else {
+                dl.unregister(scheme)
+            }
+            .map_err(|e| format!("Nie udało się zmienić powiązania {scheme}: {e}"))?;
         }
-        .map_err(|e| format!("Nie udało się zmienić powiązania: {e}"))?;
     }
     #[cfg(any(target_os = "windows", target_os = "linux"))]
     {
@@ -326,5 +434,51 @@ mod tests {
         assert!(!is_uri("xmp"));
         assert!(!is_uri("/home/ola/paczka.hjk"));
         assert!(!is_uri("https://example.org"));
+    }
+
+    fn gg() -> Vec<(String, hejka_theme::plugin::Protocol)> {
+        let p = hejka_theme::plugin::Protocol {
+            name: "GG".into(),
+            domain: "gg".into(),
+            login: hejka_theme::plugin::Login {
+                label: "Numer GG".into(),
+                digits: true,
+                max: 10,
+            },
+            network: Vec::new(),
+            icons: Default::default(),
+            links: Default::default(),
+            invisible: false,
+            directory: false,
+            limits: Default::default(),
+            features: Vec::new(),
+            uri: Some("gg".into()),
+            copy_login: true,
+            api: 3,
+        };
+        vec![("gg-plugin".into(), p)]
+    }
+
+    #[test]
+    fn network_addresses_from_plugins() {
+        let nets = gg();
+        let chat = parse_net_uri("gg:012345", &nets).unwrap().unwrap();
+        assert_eq!(
+            chat,
+            NetUri {
+                plugin: "gg-plugin".into(),
+                jid: "12345@gg".into(),
+                add: false
+            }
+        );
+        assert!(parse_net_uri("GG://777?add", &nets).unwrap().unwrap().add);
+        // Login spoza reguł sieci i nieznane polecenie – błąd; obcy schemat – nie adres sieci.
+        assert!(parse_net_uri("gg:ola", &nets).unwrap().is_err());
+        assert!(parse_net_uri("gg:777?usun", &nets).unwrap().is_err());
+        assert!(parse_net_uri("gg:", &nets).unwrap().is_err());
+        assert!(parse_net_uri("xmpp:ola@hejka.test", &nets).is_none());
+        assert!(parse_net_uri("tekst bez schematu", &nets).is_none());
+        let long = format!("gg:{}", "1".repeat(uri::MAX_URI));
+        assert!(parse_net_uri(&long, &nets).unwrap().is_err());
     }
 }

@@ -682,7 +682,9 @@ async fn api3_description_limit() {
 /// API 3: wizytówka kontaktu i własna – pola sprawdzone i oczyszczone przez rdzeń.
 #[tokio::test(flavor = "multi_thread")]
 async fn api3_vcard() {
-    let (handle, mut rx, mut peer) = online(config(3, None)).await;
+    let mut cfg = config(3, None);
+    cfg.features = vec!["vcard".into()];
+    let (handle, mut rx, mut peer) = online(cfg).await;
     handle.send(Command::RequestVCard {
         jid: Some("bob@demo".into()),
     });
@@ -1460,3 +1462,62 @@ async fn api3_files() {
 }
 
 const OUT_BASE_TEST: u32 = FILE_OUT_BASE;
+
+/// Funkcje sieci API 3 (`vcard`, `typing`, `blocking`): bez wpisu – wizytówka od razu pusta, stan
+/// pisania nie idzie do wtyczki, blokowanie – komunikat; z `vcard` – zapis własnej wizytówki.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_features_vcard_typing_blocking() {
+    let (handle, mut rx, mut peer) = online(config(3, None)).await;
+    handle.send(Command::RequestVCard {
+        jid: Some("bob@demo".into()),
+    });
+    assert_eq!(
+        next(&mut rx).await,
+        Event::VCard {
+            jid: Some("bob@demo".into()),
+            card: Box::default()
+        }
+    );
+    handle.send(Command::SetBlocked {
+        jids: vec!["bob@demo".into()],
+        block: true,
+    });
+    assert!(matches!(next(&mut rx).await, Event::Error(_)));
+    handle.send(Command::SendChatState {
+        to: "bob@demo".into(),
+        state: ChatState::Composing,
+    });
+    handle.send(Command::SendMessage {
+        to: "bob@demo".into(),
+        body: "x".into(),
+        id: None,
+    });
+    // Pierwsze zdarzenie po wiadomości – sama wiadomość (stanu pisania nie było).
+    let line = tokio::time::timeout(Duration::from_secs(10), peer.lines.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(line["event"], "send-message");
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+
+    let mut cfg = config(3, None);
+    cfg.features = vec!["vcard".into(), "typing".into(), "blocking".into()];
+    let (handle, mut rx, mut peer) = online(cfg).await;
+    let card = hejka_core::vcard::VCard {
+        full_name: "Ja\u{7} Sam".into(),
+        ..Default::default()
+    };
+    handle.send(Command::PublishVCard(Box::new(card)));
+    let ev = peer.event("vcard-set").await;
+    assert_eq!(ev["card"]["full_name"], "Ja  Sam");
+    peer.act("vcard-saved", json!({}));
+    assert_eq!(next(&mut rx).await, Event::VCardSaved);
+    handle.send(Command::SendChatState {
+        to: "bob@demo".into(),
+        state: ChatState::Composing,
+    });
+    assert_eq!(peer.event("chat-state").await["state"], "composing");
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+}

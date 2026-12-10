@@ -417,6 +417,16 @@ impl Session {
         self.cfg.api >= 3
     }
 
+    /// Funkcja z `protocol.features`.
+    fn has(&self, feature: &str) -> bool {
+        self.cfg.features.iter().any(|f| f == feature)
+    }
+
+    /// Sieć API 3 bez funkcji, którą API 1–2 miały bez wpisu (`typing`, `blocking`).
+    fn lacks(&self, feature: &str) -> bool {
+        self.v3() && !self.has(feature)
+    }
+
     fn jid(&self, id: &str) -> String {
         format!("{id}@{}", self.cfg.domain)
     }
@@ -525,6 +535,19 @@ impl Session {
                     None => self.event("send-message", json!({ "to": to, "body": body })),
                 }
             }
+            // Sieć bez wizytówek (API 3 bez `vcard`): od razu pusta – okno nie czeka.
+            Command::RequestVCard { jid } if self.lacks("vcard") => {
+                return self.emit(Event::VCard {
+                    jid,
+                    card: Box::default(),
+                });
+            }
+            // Zapis własnej wizytówki (API 3, `vcard`): pola oczyszczone przez program.
+            Command::PublishVCard(card) if self.v3() && self.has("vcard") => {
+                let mut card = *card;
+                card.clean();
+                self.event("vcard-set", json!({ "card": card }))
+            }
             // Wizytówka kontaktu (API 3); własna – identyfikator konta.
             Command::RequestVCard { jid } if self.v3() => {
                 let id = match jid {
@@ -539,6 +562,14 @@ impl Session {
             Command::SendAttention { to } if self.v3() => {
                 let Some(id) = self.target(&to) else { return };
                 self.event("attention", json!({ "to": id }))
+            }
+            // Sieć API 3 bez powiadomień o pisaniu – stan pisania nie idzie do wtyczki.
+            Command::SendChatState { .. } if self.lacks("typing") => return,
+            Command::SetBlocked { .. } if self.lacks("blocking") => {
+                return self.emit(Event::Error(format!(
+                    "Sieć {} nie ma blokowania kontaktów",
+                    self.cfg.name
+                )));
             }
             Command::SendChatState { to, state } => {
                 let Some(id) = self.local(&to) else { return };
@@ -1197,6 +1228,13 @@ impl Session {
                     jid,
                     card: Box::new(card),
                 });
+            }
+            // Sieć zapisała własną wizytówkę (`vcard-set`).
+            "vcard-saved" => {
+                if !self.has("vcard") {
+                    return Err("sieć bez funkcji „vcard” w protocol.features".into());
+                }
+                self.emit(Event::VCardSaved);
             }
             "message-ack" => {
                 let from = self.jid(str_id(args, "from")?);

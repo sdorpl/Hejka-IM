@@ -424,7 +424,17 @@ komunikatem „ta funkcja nie jest jeszcze dostępna”.
   program przycina przed `set-status`.
 - `protocol.features` (API 3) – funkcje sieci, które program ma proponować dla jej kont: `rooms` –
   konferencje (niżej, „Konferencje”), `images` – obrazki w wiadomościach (niżej, „Obrazki”), `files` –
-  przesyłanie plików (niżej, „Pliki”). Bez funkcji na liście program jej nie proponuje, a sesja odrzuca jej akcje.
+  przesyłanie plików (niżej, „Pliki”), `vcard` – wizytówki (`vcard-get`, zapis własnej `vcard-set`), `typing` –
+  powiadomienia o pisaniu (`chat-state`), `blocking` – blokowanie kontaktów (`block`, `blocklist-get`). Bez funkcji
+  na liście program jej nie proponuje (menu kontaktu – szare), a sesja odrzuca jej akcje. `typing` i `blocking`
+  wtyczki API 1–2 mają bez wpisu; w API 3 trzeba je podać.
+- `protocol.uri` (API 3) – schemat adresów sieci (2–32 znaki: małe litery, cyfry, `+ - .`; nie `xmpp`, `http`
+  i inne zarezerwowane), np. `gg`: odnośnik `gg:12345` w rozmowie otwiera rozmowę na pierwszym połączonym koncie
+  tej sieci, `gg:12345?add` – okno dodawania kontaktu; login sprawdza program regułami `login`. „Powiązania”
+  w ustawieniach rejestrują w systemie (Windows, Linux) także schematy sieci; Android – nie (schemat jest w stałej
+  konfiguracji pakietu).
+- `protocol.copy` (API 3) – `address` (domyślnie) albo `login`: co kopiuje „Kopiuj → Identyfikator” w menu
+  kontaktu (pozycja ma etykietę `login.label`) – adres `login@domena` albo sam login.
 - Uprawnienia: API 1 – tylko `network`; API 2 – także `notify`, `storage` i `http` (z listą `plugin.http`, jak
   dla wtyczek JS, także z wpisami `plain`). Polecenia (`commands`) – od API 2; pola ustawień (`settings`) – każda wersja.
 
@@ -472,7 +482,8 @@ do dziennika programu.
 | `storage` | 2 | `key`, `value` (tekst albo `null`) | odpowiedź na `storage-get` |
 | `http-response` | 2 | `request`, `ok`; przy `ok` – `type` (Content-Type albo `null`), `data` (base64); inaczej `error` | odpowiedź na `http-get` albo `http-post` |
 | `attention` | 3 | `to` | użytkownik prosi kontakt o uwagę (menu okna rozmowy) |
-| `vcard-get` | 3 | `id` (login kontaktu; własna wizytówka – login konta) | okno „Wizytówka” prosi o dane – odpowiedź akcją `vcard` |
+| `vcard-get` | 3 | `id` (login kontaktu; własna wizytówka – login konta) | okno „Wizytówka” prosi o dane (`vcard`) – odpowiedź akcją `vcard` |
+| `vcard-set` | 3 | `card` (pola jak w akcji `vcard`, oczyszczone) | użytkownik zapisał własną wizytówkę (`vcard`) – po zapisie w sieci akcja `vcard-saved` |
 | `hook` | 3 | `name`, `data`, `from` (identyfikator wtyczki nadawcy) | wiadomość innej wtyczki na zaczep zgłoszony akcją `hook-register` – jak u wtyczek JS |
 | `dialog-reply` | 3 | `request`, `button`, `values` (nazwa pola → tekst) | użytkownik odpowiedział w oknie wtyczki; zamknięcie okna (✕, Escape) – `cancel` z pustymi polami |
 | `send-image` | 3 | `to`, `name` (nazwa pliku od użytkownika, oczyszczona), `type` (`image/png`, `image/jpeg`, `image/gif`, `image/webp` – po treści), `data` (base64, do 1 MiB) | obrazek z okna rozmowy (forma „Obrazek”; `images`) |
@@ -514,6 +525,7 @@ do dziennika programu.
 | `http-get` | 2 | `request` (własny numer), `url`, `max` (bajty, domyślnie 256 KiB, do 1 MiB) | pobranie `https://` z hostów `plugin.http` (uprawnienie `http`; `http://` – tylko z hostów `plain`, bez portu), bez przekierowań i adresów lokalnych; wynik – zdarzenie `http-response` |
 | `http-post` | 2 | jak `http-get` oraz `body` (tekst, do 64 KiB) i `type` (domyślnie `text/plain; charset=utf-8`) | wysłanie treści żądaniem `POST` – zasady jak w `http-get`; wynik – zdarzenie `http-response` |
 | `vcard` | 3 | `id`, `card` – pola wizytówki: `full_name`, `nickname`, `given`, `middle`, `family`, `cell_phone`, `url`, `role`, `birthday`, `emails` (lista), `description`, `org_name`, `org_unit`, `title`, `home` i `work` (`street`, `extra`, `locality`, `region`, `postcode`, `country`, `phone`, `fax`); brak `card` – pusta | wizytówka do okna „Wizytówka”; nieznane pole – odrzucona; program przycina pola i usuwa znaki sterujące |
+| `vcard-saved` | 3 | – | sieć zapisała własną wizytówkę (`vcard-set`) – okno „Wizytówka” się zamyka; błąd – akcja `error` |
 | `message-ack` | 3 | `from` (kontakt), `id` (z `send-message`), `state` (`delivered` albo `read`) | znacznik doręczenia albo przeczytania przy wiadomości w oknie rozmowy – jak potwierdzenia XMPP |
 | `message-error` | 3 | `to`, `id`, `text` | wiadomość nie została wysłana – na razie komunikat programu (okno rozmowy nie ma jeszcze błędów przy pojedynczych wiadomościach) |
 | `attention` | 3 | `from` | kontakt prosi o uwagę – jak „Zwróć uwagę” w XMPP (dźwięk, potrząśnięcie okna według ustawień) |
