@@ -155,7 +155,7 @@ dist="$root/target/dist"
 mkdir -p "$dist"
 
 if [ "$format" = "aab" ]; then
-    found="$(find "$gen/app/build/outputs/bundle" -type f -name '*.aab' -path '*elease*' | sort | head -1 || true)"
+    found="$(find "$gen/app/build/outputs/bundle" -type f -name '*.aab' -path '*elease*' -printf '%T@ %p\n' | sort -nr | head -1 | cut -d' ' -f2- || true)"
     [ -n "$found" ] || { echo "Nie znaleziono pliku AAB w $gen/app/build/outputs/bundle" >&2; exit 1; }
     out="$dist/hejka-im_${version}_android_release.aab"
     cp -f "$found" "$out"
@@ -163,7 +163,8 @@ if [ "$format" = "aab" ]; then
     exit 0
 fi
 
-found="$(find "$gen/app/build/outputs/apk" -type f -path "*/$mode/*.apk" | sort | head -1 || true)"
+# Najnowszy APK tego trybu – w katalogu wyjść zostają pakiety z wcześniejszych budów (inne architektury).
+found="$(find "$gen/app/build/outputs/apk" -type f -path "*/$mode/*.apk" -printf '%T@ %p\n' | sort -nr | head -1 | cut -d' ' -f2- || true)"
 [ -n "$found" ] || { echo "Nie znaleziono pliku APK ($mode) w $gen/app/build/outputs/apk" >&2; exit 1; }
 case "$found" in
     *-unsigned.apk) suffix="_unsigned"; echo "Uwaga: APK bez podpisu – brak klucza wydania (packaging/android/README.md)" >&2 ;;
