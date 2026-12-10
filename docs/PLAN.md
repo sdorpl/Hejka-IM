@@ -1488,16 +1488,25 @@ nowych elementów okna. Proporcje – ok. 80 % pracy w programie (interfejs JS, 
     pisania, szczypanie – czcionka (80–160 %).
   - **S1–S6 – skórka domyślna „Standardowy”** – zaakceptowane 2026-12-09 jako wygląd docelowy na telefonie,
     opis – „Wygląd docelowy” na początku etapu.
-- ☐ Decyzje użytkownika do projektu (pokazane w makiecie):
-  1. Położenie paska widoków na telefonie: wariant A (u góry) albo B (na dole); drugi – opcja w Ustawieniach.
-  2. Domyślny wariant menu kompaktowego w wyglądzie systemowym: zakładki (A2) albo sekcje rozwijane (B2) –
-     skórki nadal wybierają przez `skin.compact_menu`.
-  3. Przeciągnięcie listy w dół (D1): włączyć czy pominąć.
-  4. Kierunki przesunięć wiersza kontaktu (D1): w prawo Napisz, w lewo Wizytówka – albo inaczej.
+- ✅ Decyzje użytkownika do projektu (2026-12-10):
+  1. Pasek widoków na telefonie – **wariant B (na dole)**; wariant A (u góry) – opcja w Ustawieniach.
+  2. Menu kompaktowe w wyglądzie systemowym – **sekcje rozwijane (B2)**; skórki nadal wybierają przez
+     `skin.compact_menu` (Standard – zakładki).
+  3. Przeciągnięcie listy w dół (D1) – **pominięte** (przypadkowe wyzwolenie przy długich listach; „Połącz”
+     i odświeżanie zostają w menu).
+  4. Przesunięcia wiersza kontaktu (D1) – **w prawo Napisz, w lewo Wizytówka**.
+- ✅ **Najpierw jako opcjonalny eksperyment** (zlecenie użytkownika 2026-12-10): nowy interfejs telefonu włącza
+  opcja Ustawienia → Ogólne (tylko telefon) „Nowy interfejs telefonu (eksperyment)” (`settings.touch.modern`,
+  domyślnie wyłączona, nieznana wartość – wyłączona; test odczytu). Wyłączona – telefon wygląda i działa jak
+  w 0.6.0. Program dokłada `<html class="mobile touch-modern">` tylko przy włączonej opcji; nowe elementy (arkusze,
+  dolny pasek, gesty) i style skórki – pod `.touch-modern`, nie samym `.mobile`. Domyślne włączenie i usunięcie
+  opcji – osobna decyzja po teście na telefonie.
 
 ### G. Testy i kolejność ☐
 
-- Kolejność: A → B (po akceptacji projektu i decyzjach z F) → C → D (lista, rozmowa, Powiadomienia, stos widoków) → E;
+- Kolejność: (0) opcja `settings.touch.modern` i wymuszenie trybu telefonu w teście okna (zmienna środowiskowa
+  tylko w buildzie testowym, wąskie okno – scenariusz `telefon`) → A → B → C → D (lista, rozmowa, Powiadomienia,
+  stos widoków; bez przeciągnięcia w dół – decyzja 3) → E (dolny pasek – domyślny, decyzja 1);
   etap 12 „Wyszukiwarka” i „Zbiorowe zarządzanie” (tryb zaznaczania) – przed D, bo dzielą przytrzymanie i pasek.
 - Każda część – osobny commit; ustawienia (`settings.touch`, wielkość czcionki rozmowy) – granica danych z testem.
 - Zrzuty: nowy scenariusz `telefon` w `tools/screenshots.sh` – okno w trybie telefonu na komputerze (klasa
@@ -1579,6 +1588,15 @@ Jeden kod z komputerami; różnice okien w `app/src/platform.rs`, opis budowy i 
   `powiadomienia`, archiwum `.zip` z `hejka-im.exe` (Windows x86_64, kompilacja skrośna) oraz jeden APK
   release dla `arm64-v8a`, `armeabi-v7a`, `x86_64` i `x86`, ten sam klucz (`b04dbab1…36b04ea`), `versionCode` 5001.
   Nieuruchomione na telefonie, emulatorze ani na Windows.
+- ◐ Wydanie 0.6.0 (2026-12-10; etap 11 – rodzaje zdarzeń, suma nieprzeczytanych na karcie konta, widok startowy
+  i stuknięcie w powiadomienie na telefonie; etap 8 – filtry wiadomości i `http-post` wtyczek; etap 5b – Acrylic
+  na Windows 10): AppImage, `.deb` i `.tar.gz` (Linux x86_64) z bramką jakości (362 testy ok), archiwum `.zip`
+  z `hejka-im.exe` (Windows x86_64, kompilacja skrośna), jeden APK release dla `arm64-v8a`, `armeabi-v7a`,
+  `x86_64` i `x86` (ten sam klucz) oraz dodatek `gg-2.1.hjk`; kopia publiczna – gofile.io. Zrzuty scenariuszy
+  `powiadomienia`, `ustawienia` i `wtyczki` ok; pełny przebieg zrzutów staje w scenariuszu `wtyczki` – ☐ przycisk
+  wtyczki klikany w stałym miejscu paska narzędzi rozmowy trafia w pełnym przebiegu (więcej przycisków po
+  wcześniejszych scenariuszach) w „Wyślij plik”, a okno wyboru pliku zabiera klawiaturę (błąd skryptu, nie
+  programu). Nieuruchomione na telefonie, emulatorze ani na Windows.
 - ✅ Dotknięcie powiadomienia o wiadomości otwiera rozmowę: identyfikator powiadomienia wraca z intencji
   (`ConnectionPlugin.kt`) kanałem do rdzenia, który zna rozmowę tylko dla własnych powiadomień (32 ostatnie).
 - ✅ Układ pozostałych okien na wąskim ekranie (sprawdzone na emulatorze: konfiguracja pokoju z powiązaniami,
