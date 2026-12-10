@@ -45,6 +45,7 @@ fn examples_install_and_load() {
         ("statystyki", Kind::Plugin),
         ("skroty", Kind::Plugin),
         ("konta", Kind::Plugin),
+        ("niewyslane", Kind::Plugin),
     ] {
         let pkg = Package::read(&pack(&root.join(dir))).unwrap_or_else(|e| panic!("{dir}: {e}"));
         assert_eq!(pkg.manifest.kind, kind);
@@ -109,5 +110,12 @@ fn examples_install_and_load() {
     let (_, plugin, source) = lib.plugin("konta").unwrap();
     assert_eq!(plugin.api, hejka_theme::plugin::API);
     assert!(source.contains("hejka.accounts.list()"));
+    let (_, plugin, source) = lib.plugin("niewyslane").unwrap();
+    assert!(plugin.icons.contains_key("notatka"));
+    assert!(source.contains("hejka.chatInfo("));
+    assert_eq!(
+        lib.plugin_own_icons("niewyslane").unwrap()["notatka"].0,
+        "image/svg+xml"
+    );
     let _ = fs::remove_dir_all(lib.root());
 }

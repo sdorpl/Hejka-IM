@@ -333,6 +333,7 @@ pub fn run() {
             plugins::plugin_filter_reply,
             plugins::plugin_command,
             plugins::plugin_ui,
+            plugins::plugin_tab_badges,
             plugins::plugin_list,
             protocols::protocol_list,
             protocols::protocol_link_open,

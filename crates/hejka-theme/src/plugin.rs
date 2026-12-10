@@ -34,6 +34,8 @@ pub const PROTOCOL_PERMISSIONS: [Permission; 4] = [
 pub const MAX_HTTP_HOSTS: usize = 16;
 /// Największy skrypt wtyczki.
 pub const MAX_SCRIPT: usize = 512 * 1024;
+/// Najwięcej ikon wtyczki (`plugin.icons`, API 3).
+pub const MAX_PLUGIN_ICONS: usize = 32;
 /// Najwięcej poleceń i pól ustawień jednej wtyczki.
 pub const MAX_COMMANDS: usize = 16;
 pub const MAX_FIELDS: usize = 32;
@@ -92,10 +94,13 @@ pub enum Permission {
     /// API 2: filtry treści wiadomości przed wysłaniem i przed wyświetleniem (`hejka.filter`).
     #[serde(rename = "messages.filter")]
     MessagesFilter,
+    /// API 3: akcja `chat-info` (wiersz informacji wtyczki w oknie rozmowy).
+    #[serde(rename = "chat.info")]
+    ChatInfo,
 }
 
 impl Permission {
-    pub const ALL: [Permission; 16] = [
+    pub const ALL: [Permission; 17] = [
         Permission::MessagesRead,
         Permission::MessagesSend,
         Permission::ContactsRead,
@@ -112,6 +117,7 @@ impl Permission {
         Permission::Sound,
         Permission::Http,
         Permission::MessagesFilter,
+        Permission::ChatInfo,
     ];
 
     /// Najniższa wersja API, w której wtyczka może prosić o to uprawnienie.
@@ -124,6 +130,7 @@ impl Permission {
             | Permission::Sound
             | Permission::Http
             | Permission::MessagesFilter => 2,
+            Permission::ChatInfo => 3,
             _ => 1,
         }
     }
@@ -147,6 +154,7 @@ impl Permission {
             Permission::Sound => "sound",
             Permission::Http => "http",
             Permission::MessagesFilter => "messages.filter",
+            Permission::ChatInfo => "chat.info",
         }
     }
 
@@ -171,6 +179,7 @@ impl Permission {
             Permission::MessagesFilter => {
                 "Zmienianie treści wiadomości przed wysłaniem i wyświetleniem"
             }
+            Permission::ChatInfo => "Dopisywanie informacji w oknie rozmowy",
         }
     }
 }
@@ -373,6 +382,10 @@ pub struct Plugin {
     /// szyfrowania (`http://`, wpis `{"host": …, "plain": true}`) – instalator to pokazuje.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub http_plain: Vec<String>,
+    /// Ikony wtyczki (`plugin.icons`, API 3): nazwa → plik `.svg`/`.png` w paczce, sprawdzany
+    /// jak `protocol.icons`. Używa ich znaczek karty (`tab-badge`).
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub icons: BTreeMap<String, String>,
 }
 
 /// Host pasuje do wzorca z opisu: dokładny albo `*.domena` (poddomeny, nie sama domena).
@@ -456,6 +469,8 @@ struct RawPlugin {
     settings: Vec<RawField>,
     #[serde(default)]
     http: Vec<RawHttp>,
+    #[serde(default)]
+    icons: BTreeMap<String, String>,
 }
 
 /// Wpis `plugin.http`: sam host albo host z `plain` (także `http://`).
@@ -724,7 +739,27 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
         }
         settings.push(f);
     }
+    if !raw.icons.is_empty() && raw.api < 3 {
+        return Err(bad("plugin.icons wymaga API w wersji 3"));
+    }
+    if raw.icons.len() > MAX_PLUGIN_ICONS {
+        return Err(bad(format!("najwięcej {MAX_PLUGIN_ICONS} ikon wtyczki")));
+    }
+    let mut icons = BTreeMap::new();
+    for (name, path) in raw.icons {
+        if !is_valid_id(&name) {
+            return Err(bad(format!(
+                "plugin.icons: zła nazwa ikony „{}”",
+                clean_text(&name, 40, false)
+            )));
+        }
+        let path = clean_path(&path)
+            .filter(|p| p.ends_with(".svg") || p.ends_with(".png"))
+            .ok_or_else(|| bad(format!("plugin.icons.{name}: plik .svg albo .png w paczce")))?;
+        icons.insert(name, path);
+    }
     let plugin = Plugin {
+        icons,
         api: raw.api,
         script: script.clone(),
         module,
@@ -739,6 +774,9 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
         for path in p.icons.values() {
             icon(files, path)?;
         }
+    }
+    for path in plugin.icons.values() {
+        icon(files, path)?;
     }
     if let Some(module) = &plugin.module {
         // Sam moduł wczytuje `load_module`; tu tylko sprawdzenie, że jest w paczce.
@@ -841,6 +879,19 @@ pub(crate) fn load_icons(
         for (state, path) in proto.icons {
             out.insert(state, icon(files, &path)?);
         }
+    }
+    Ok(out)
+}
+
+/// Ikony wtyczki (`plugin.icons`): nazwa → (typ MIME, bajty).
+pub(crate) fn load_own_icons(
+    m: &Manifest,
+    files: &dyn Files,
+) -> Result<BTreeMap<String, (&'static str, Vec<u8>)>, Error> {
+    let (p, _) = load(m, files)?;
+    let mut out = BTreeMap::new();
+    for (name, path) in p.icons {
+        out.insert(name, icon(files, &path)?);
     }
     Ok(out)
 }
@@ -1191,6 +1242,75 @@ mod tests {
                 .unwrap()
                 .invisible
         );
+    }
+
+    #[test]
+    fn api3_icons_and_permissions() {
+        let svg = br#"<svg xmlns="http://www.w3.org/2000/svg"/>"#;
+        let with = |plugin: &str, icon: &[u8]| {
+            let mut f = files(b"1;");
+            f.0.insert("ikony/a.svg".into(), icon.to_vec());
+            load(&manifest(plugin), &f).map(|(p, _)| p)
+        };
+        let p = with(
+            r#"{"api":3,"script":"plugin.js","permissions":["chat.info"],"icons":{"nowe":"ikony/a.svg"}}"#,
+            svg,
+        )
+        .unwrap();
+        assert_eq!(p.icons["nowe"], "ikony/a.svg");
+        assert_eq!(p.permissions, [Permission::ChatInfo]);
+        for (plugin, icon, why) in [
+            (
+                r#"{"api":2,"script":"plugin.js","permissions":["chat.info"]}"#,
+                &svg[..],
+                "wymaga API",
+            ),
+            (
+                r#"{"api":2,"script":"plugin.js","icons":{"a":"ikony/a.svg"}}"#,
+                svg,
+                "API w wersji 3",
+            ),
+            (
+                r#"{"api":3,"script":"plugin.js","icons":{"Zła":"ikony/a.svg"}}"#,
+                svg,
+                "zła nazwa",
+            ),
+            (
+                r#"{"api":3,"script":"plugin.js","icons":{"a":"ikony/a.gif"}}"#,
+                svg,
+                ".svg albo .png",
+            ),
+            (
+                r#"{"api":3,"script":"plugin.js","icons":{"a":"../a.svg"}}"#,
+                svg,
+                ".svg albo .png",
+            ),
+            (
+                r#"{"api":3,"script":"plugin.js","icons":{"a":"brak.svg"}}"#,
+                svg,
+                "brak ikony",
+            ),
+            (
+                r#"{"api":3,"script":"plugin.js","icons":{"a":"ikony/a.svg"}}"#,
+                br#"<svg><script>x</script></svg>"#,
+                "ikon",
+            ),
+        ] {
+            let e = with(plugin, icon).unwrap_err().to_string();
+            assert!(e.contains(why), "{plugin}: {e}");
+        }
+        let many: Vec<String> = (0..=MAX_PLUGIN_ICONS)
+            .map(|i| format!(r#""i{i}":"ikony/a.svg""#))
+            .collect();
+        let e = with(
+            &format!(
+                r#"{{"api":3,"script":"plugin.js","icons":{{{}}}}}"#,
+                many.join(",")
+            ),
+            svg,
+        )
+        .unwrap_err();
+        assert!(e.to_string().contains("najwięcej"));
     }
 
     #[test]

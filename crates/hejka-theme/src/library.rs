@@ -591,6 +591,15 @@ impl Library {
         plugin::load_icons(&m, &files)
     }
 
+    /// Ikony wtyczki z `plugin.icons` (API 3): nazwa → (typ MIME, bajty).
+    pub fn plugin_own_icons(
+        &self,
+        id: &str,
+    ) -> Result<std::collections::BTreeMap<String, (&'static str, Vec<u8>)>, Error> {
+        let (m, files) = self.load_manifest(Kind::Plugin, id)?;
+        plugin::load_own_icons(&m, &files)
+    }
+
     /// Wtyczka WASM: opis, część wtyczki i bajty modułu.
     pub fn plugin_module(&self, id: &str) -> Result<(Manifest, Plugin, Vec<u8>), Error> {
         let (m, files) = self.load_manifest(Kind::Plugin, id)?;

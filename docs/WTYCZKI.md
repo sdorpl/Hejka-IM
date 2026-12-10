@@ -13,7 +13,9 @@ Przykłady:
 - `docs/przyklady/skroty/` (API 2) – filtry wiadomości: rozwija skróty przed wysłaniem i w wiadomościach
   przychodzących, nie wysyła wiadomości zaczętej od „//”;
 - `docs/przyklady/konta/` (API 3) – konta programu w dymku, gotowość listy i zmiany kontaktów w dzienniku,
-  dymek przy prośbie o uwagę, prośba o uwagę z menu kontaktu.
+  dymek przy prośbie o uwagę, prośba o uwagę z menu kontaktu;
+- `docs/przyklady/niewyslane/` (API 3) – zapamiętuje niewysłany tekst zamkniętej karty, przypomina o nim
+  wierszem informacji i znaczkiem z własną ikoną, przycisk wstawia go z powrotem.
 
 Paczka: `python3 -I tools/pack-addon.py docs/przyklady/autoodpowiedz autoodpowiedz.hjk`.
 
@@ -23,7 +25,7 @@ Paczka: `python3 -I tools/pack-addon.py docs/przyklady/autoodpowiedz autoodpowie
 |---|---|
 | 1 | zdarzenia wiadomości, stanów i poleceń; akcje wysyłania, powiadomień, stanu, wstawiania tekstu, danych wtyczki |
 | 2 | lista kontaktów i wizytówki, dodawanie/usuwanie/blokowanie kontaktów, pokoje i stan pisania, karty okna rozmów, stan jednego konta i stan kierowany, rozłączenie konta, zmiana poleceń, dopisek w podpowiedzi kontaktu, dźwięki, kontrolowany klient HTTP (pobieranie i wysyłanie), filtry wiadomości, wersja i język programu w `start` |
-| 3 | konta programu, gotowość listy, zmiany kontaktów, stan blokady, prośby o uwagę |
+| 3 | konta programu, gotowość listy, zmiany kontaktów, stan blokady, prośby o uwagę; wiersz informacji w oknie rozmowy, znaczki kart z ikonami wtyczki (`icons`), niewysłany tekst zamkniętej karty |
 
 Program obsługuje wtyczki API 1, 2 i 3. Wtyczka starszego API działa bez zmian (może też wołać nowe akcje,
 które nie wymagają nowych uprawnień); uprawnienia API 2 (`contacts.write`, `rooms.read`, `tabs.read`, `tabs.write`,
@@ -78,12 +80,14 @@ i 2 – z własnym zestawem zdarzeń i akcji (niżej, „Wtyczki protokołowe (W
 
 | Pole `plugin` | Znaczenie |
 |---|---|
-| `api` | wersja API – `1` albo `2`; wtyczka dla innej wersji nie jest instalowana |
+| `api` | wersja API – `1`, `2` albo `3`; wtyczka dla innej wersji nie jest instalowana |
 | `script` | plik `.js` w paczce, UTF-8, do 512 KiB |
 | `permissions` | uprawnienia (niżej); nieznane – paczka odrzucona |
 | `commands` | do 16 poleceń: `id` (jak identyfikator dodatku), `label` (do 64 znaków), `place`: `program` (menu Program, nad „Dodatki…”), `contact` (menu kontaktu), `chat` (przycisk na pasku okna rozmów) |
 | `settings` | do 32 pól: `id`, `label`, `type`: `text` (`max` – długość, domyślnie 200, najwięcej 2000), `bool`, `number` (`min`, `max`, liczby całkowite); `default` musi pasować do pola |
 | `http` | API 2: do 16 hostów, z których wtyczka może pobierać i na które może wysyłać (`http-get`, `http-post`) – nazwa dokładna albo `*.domena`, bez adresów IP i portów; tylko razem z uprawnieniem `http` (i odwrotnie); instalator i menedżer pokazują listę. Wtyczka protokołowa może podać wpis `{ "host": …, "plain": true }` – z tego hosta wolno pobierać także bez szyfrowania (`http://`, tylko port 80), np. gdy serwer sieci nie ma HTTPS; instalator dopisuje to przy hoście |
+
+| `icons` | API 3: do 32 ikon wtyczki – nazwa (jak identyfikator: małe litery, cyfry, `-`, `_`) → plik `.svg` albo `.png` w paczce, do 64 KiB; SVG bez skryptów, `foreignObject` i adresów zewnętrznych (jak ikony sieci). Ikony pokazuje program (znaczek karty `tab-badge`), zawsze jako obrazek |
 
 Innych pól w części `plugin` być nie może (paczka zostanie odrzucona).
 
@@ -106,6 +110,9 @@ Innych pól w części `plugin` być nie może (paczka zostanie odrzucona).
 | `contacts.read` (API 3 – więcej) | także zdarzenia `contact-updated`, `contacts-ready`; pole `blocked` w kontakcie |
 | `messages.read` (API 3 – więcej) | także zdarzenie `attention` |
 | `messages.send` (API 3 – więcej) | także akcja `attention-send` |
+| `messages.read` + `tabs.read` (API 3) | pole `draft` w zdarzeniu `tab-closed` |
+| `tabs.write` (API 3 – więcej) | także akcja `tab-badge` |
+| `chat.info` (API 3) | akcja `chat-info` – wiersz informacji w oknie rozmowy |
 | `contacts.write` (API 2) | akcje `contact-add`, `contact-remove`, `contact-block` |
 | `rooms.read` (API 2) | zdarzenia `room-message-in`, `room-message-out`, `room-presence` |
 | `tabs.read` (API 2) | zdarzenia `tab-opened`, `tab-closed`, `tab-activated`; akcja `tabs-list` |
@@ -146,6 +153,8 @@ hejka.filter("send" | "display", (wiadomość) => …)  // filtr wiadomości (ni
 // API 3
 hejka.accounts.list()                 // = call("accounts-list") → [konto]
 hejka.contacts.attention(konto, jid)  // = call("attention-send", { account, jid }) – prośba o uwagę
+hejka.chatInfo(konto, jid, tekst)     // = call("chat-info", { account, jid, text })
+hejka.tabs.badge(konto, jid, { text } | { icon } | null)  // = call("tab-badge", …); null usuwa
 ```
 
 Kontakt (`contacts-list`, `contact-get`): `{ account, jid, name, groups, status, description, subscription,
@@ -179,7 +188,7 @@ wczytana w tym połączeniu (jak zdarzenie `contacts-ready`). Kolejność – ja
 | `room-message-in` (API 2) | `{ account, room, nick, body }` – wiadomość w pokoju (bez historii z serwera) | `rooms.read` |
 | `room-message-out` (API 2) | `{ account, room, body }` – własna wiadomość w pokoju | `rooms.read` |
 | `room-presence` (API 2) | `{ account, room, nick, jid, status, description, left, new_nick }` – uczestnik wszedł, zmienił stan albo wyszedł (`jid` – gdy pokój go ujawnia) | `rooms.read` |
-| `tab-opened` / `tab-closed` (API 2) | `{ account, jid, room }` – karta okna rozmów otwarta / zamknięta | `tabs.read` |
+| `tab-opened` / `tab-closed` (API 2) | `{ account, jid, room }` – karta okna rozmów otwarta / zamknięta; w `tab-closed` (API 3) także `draft` – niewysłany tekst z pola pisania, gdy użytkownik zamknął oglądaną kartę z tekstem w polu (tylko wtyczki z `messages.read`; bez tekstu, przy zamknięciu całego okna i przez `tab-close` – pole nie występuje) | `tabs.read` |
 | `tab-activated` (API 2) | `{ account, jid, room }` – wybrana karta | `tabs.read` |
 | `contact-updated` (API 3) | `{ account, jid, name, groups }` – zmieniona nazwa albo grupy kontaktu z listy (także z innego urządzenia; `name` – `null` bez nazwy) | `contacts.read` |
 | `contacts-ready` (API 3) | `{ account }` – lista kontaktów konta wczytana po połączeniu (stany kontaktów przychodzą później, zdarzeniami `contact-status`) | `contacts.read` |
@@ -217,6 +226,8 @@ Stany: `available` (Połączony), `chatty` (Wolny), `away` (Oddalony), `extended
 
 | `accounts-list` (API 3) | – | `status.read` | konta programu (wyżej, „Konto”) |
 | `attention-send` (API 3) | `account`, `jid` | `messages.send` | prośba o uwagę (XEP-0224) jak przycisk w oknie rozmowy: tylko kontakt (nie pokój), tylko konta Jabber, opcja „Pozwalaj innym na proszenie o moją uwagę” (Ustawienia → Rozmowa) włączona, najwyżej raz na 10 s do kontaktu; komunikat „Wysłano prośbę o uwagę.” w rozmowie (karta otwiera się w tle) |
+| `chat-info` (API 3) | `account`, `jid` (kontakt, pokój albo „pokój/pseudonim”), `text` (do 500 znaków) | `chat.info` | wiersz informacji w otwartej karcie (wzór `AddLineInfo`): komunikat programu „Wtyczka „nazwa”: tekst”, zawsze jako tekst, bez archiwum; karty nie otwiera – bez karty błąd |
+| `tab-badge` (API 3) | `account`, `jid`, `text?` (do 8 znaków) albo `icon?` (nazwa z `plugin.icons`); bez obu – usunięcie | `tabs.write` | znaczek wtyczki przy karcie okna rozmów (wzór `TabCaption`, `TabImage`), z nazwą wtyczki w podpowiedzi; zostaje dla rozmowy także po zamknięciu i ponownym otwarciu karty; do 200 znaczków na wtyczkę, znikają z jej zatrzymaniem |
 | `filter-register` (API 2) | `phase`: `send` albo `display` | `messages.filter` | zgłoszenie filtra etapu (woła je `hejka.filter` przy pierwszym filtrze etapu); ważne do zatrzymania wtyczki |
 
 Akcje są ograniczone do 20 naraz i 5 na sekundę – częstsze kończą się błędem „Za dużo akcji naraz”. Akcja ponad

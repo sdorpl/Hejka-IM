@@ -57,6 +57,7 @@ function renderTabs() {
     },
     Hejka.stateDot(tabStatus(c), c.jid),
     h("span", { class: "tab-name" }, c.unread ? `${c.name} (${c.unread})` : c.name),
+    ...tabBadges(c),
     h("button", { type: "button", class: "tab-close", title: "Zamknij",
       onclick: (ev) => { ev.stopPropagation(); closeTab(c); } }, "×"));
   }));
@@ -627,9 +628,12 @@ function activate(k) {
 }
 
 async function closeTab(c) {
-  if (key(c) === view.active) stopTyping();
+  const active = key(c) === view.active;
+  if (active) stopTyping();
+  // Niewysłany tekst zamykanej (oglądanej) karty – dla wtyczek (tab-closed, API 3).
+  const draft = active && $("#input").value.trim() ? $("#input").value : null;
   try {
-    await invoke("chat_close", { account: c.account, jid: c.jid });
+    await invoke("chat_close", { account: c.account, jid: c.jid, draft });
   } catch (e) {
     notice(e);
   }
@@ -1008,9 +1012,28 @@ async function loadPluginTools() {
       invoke("plugin_command", { id: c.plugin, command: c.id, account: cur.account, jid: cur.jid }).catch(notice);
     } }, c.label)));
 }
-listen("plugins-changed", loadPluginTools);
-listen("plugins-ui-changed", loadPluginTools);
-loadPluginTools();
+// Znaczki wtyczek przy kartach (API 3, tab-badge): krótki tekst albo ikona z paczki wtyczki.
+let badges = [];
+function tabBadges(c) {
+  return badges.filter((b) => b.account === c.account && b.jid === c.jid).map((b) => h("span",
+    { class: "tab-badge", title: `Wtyczka „${b.plugin}”` },
+    b.icon ? h("img", { src: b.icon, alt: "" }) : b.text));
+}
+async function loadBadges() {
+  try {
+    badges = await invoke("plugin_tab_badges");
+  } catch (_) {
+    badges = [];
+  }
+  renderTabs();
+}
+function pluginsUi() {
+  loadPluginTools();
+  loadBadges();
+}
+listen("plugins-changed", pluginsUi);
+listen("plugins-ui-changed", pluginsUi);
+pluginsUi();
 
 // Szkielet okna ze skórki (wzór: Message/body.htm i układ okna rozmowy) – miejsca to elementy programu.
 Hejka.defineSkeleton("chat-body", {

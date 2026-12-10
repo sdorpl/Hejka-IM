@@ -37,7 +37,7 @@ pliki|Pliki i awatary
 wtyczki|Wtyczki: instalacja, polecenia, autoodpowiedź, menedżer, pętla, tryb awaryjny
 wtyczki-api2|Wtyczki API 2: lista kontaktów, karty rozmów, dopisek w podpowiedzi, zmiana polecenia
 wtyczki-filtr|Wtyczki API 2: filtry wiadomości przed wysłaniem i przed wyświetleniem (przykład „Skróty”)
-wtyczki-api3|Wtyczki API 3: konta programu, gotowość listy, prośba o uwagę w obie strony (przykład „Konta i uwaga”)
+wtyczki-api3|Wtyczki API 3: konta, prośba o uwagę („Konta i uwaga”), niewysłany tekst, informacja i znaczek karty („Niewysłane”)
 gg|Sieć GG
 wyglad|Wygląd systemowy, skórki, „Dostosuj wygląd”
 linie|Skórka z szablonami HTML „Linie”: opcje, menu, uszkodzony szablon, ekran powitalny
@@ -1336,6 +1336,48 @@ wait "$peer_pid" 2>/dev/null || true
 kill "$pid"
 wait "$pid" 2>/dev/null || true
 python3 -I -c 'import json,sys; f=sys.argv[1]; d=json.load(open(f)); d["plugins"]["konta"]["enabled"]=False; json.dump(d, open(f,"w"))' \
+    "$HEJKA_DATA_DIR/plugins.json"
+# Okno rozmowy (przykład docs/przyklady/niewyslane): „draft” w „tab-closed”, „chat-info”, „tab-badge”
+# z ikoną z paczki.
+echo "Wtyczki API 3: niewysłany tekst, wiersz informacji, znaczek karty"
+python3 -I "$root/tools/pack-addon.py" "$root/docs/przyklady/niewyslane" "$out/niewyslane.hjk" >/dev/null
+from=$(($(wc -l <"$out/app.log" 2>/dev/null || echo 0) + 1))
+logged() { tail -n "+$from" "$out/app.log" | grep -q "wtyczka niewyslane: $1"; }
+start_app "$out/niewyslane.hjk"
+wait_window "Instalator dodatków"
+click 160 120
+$X key Return
+sleep 3
+logged 'uruchomiona' || fail "wtyczka „Niewysłane” nie uruchomiła się"
+python3 -I "$root/tools/xmpp-peer.py" "$port" ola ola hejka.test --message jan@hejka.test "Odpiszesz?" 2 --stay 40 \
+    --stanza 16 "<message to='jan@hejka.test' type='chat'><body>Halo?</body></message>" \
+    >"$out/peer-api3b.log" 2>&1 &
+peer_pid=$!
+wait_window "ola@hejka.test"
+sleep 1
+click 200 245                    # pole pisania
+$X type "Odpowiem po spotkaniu"
+$X key ctrl+w                    # karta zamknięta z tekstem w polu – „draft”
+sleep 2
+logged 'zapamiętano tekst: ola@hejka.test' || fail "tab-closed bez niewysłanego tekstu"
+wait_window "ola@hejka.test"     # druga wiadomość otwiera rozmowę na nowo
+sleep 2
+logged 'przypomniano: ola@hejka.test' || fail "brak przypomnienia (chat-info, tab-badge)"
+shot 76g-api3-informacja-znaczek  # wiersz „Wtyczka „Niewysłane”: …” i ikona przy karcie
+click_last_tool 305              # „Przywróć niewysłany tekst” – insert-text, znaczek usunięty
+sleep 1
+logged 'przywrócono: ola@hejka.test' || fail "nie przywrócono tekstu"
+shot 76h-api3-przywrocony
+click 200 245
+$X key ctrl+a
+$X key BackSpace
+$X key ctrl+w
+sleep 1
+kill "$peer_pid" 2>/dev/null || true
+wait "$peer_pid" 2>/dev/null || true
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+python3 -I -c 'import json,sys; f=sys.argv[1]; d=json.load(open(f)); d["plugins"]["niewyslane"]["enabled"]=False; json.dump(d, open(f,"w"))' \
     "$HEJKA_DATA_DIR/plugins.json"
 start_app
 }

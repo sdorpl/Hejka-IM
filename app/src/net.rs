@@ -1874,6 +1874,24 @@ pub fn chat_attention(
     }
 }
 
+/// Wiersz informacji wtyczki w otwartej karcie (`chat-info`, API 3): komunikat programu, bez
+/// archiwum; karty nie otwiera.
+pub(crate) fn info_from_plugin(
+    app: &AppHandle,
+    account: u32,
+    jid: &str,
+    text: &str,
+) -> Result<(), String> {
+    let acc = account_id(&app.state::<AppState>(), account)?;
+    let ui = app
+        .state::<Net>()
+        .model()
+        .system_line(acc, jid, text.to_owned(), now())
+        .ok_or("Nie ma takiej karty w oknie rozmów")?;
+    emit(app, vec![ui]);
+    Ok(())
+}
+
 /// Prośba o uwagę od wtyczki (`attention-send`, API 3): te same warunki co przycisk w oknie
 /// rozmowy, tylko konta Jabber; komunikat trafia do rozmowy (otwiera kartę w tle).
 pub(crate) fn attention_from_plugin(
@@ -2156,9 +2174,17 @@ fn changed_line(
     Ok(line)
 }
 
+/// Zamknięcie karty w oknie rozmów; `draft` – niewysłany tekst z pola pisania (dla wtyczek,
+/// zdarzenie `tab-closed`, API 3; za długi albo pusty – pominięty).
 #[tauri::command]
-pub fn chat_close(app: AppHandle, account: u32, jid: String) {
+pub fn chat_close(app: AppHandle, account: u32, jid: String, draft: Option<String>) {
+    if let Some(p) = app.try_state::<crate::plugins::Plugins>() {
+        p.set_draft(account, &jid, draft);
+    }
     close_chat_tab(&app, AccountId(account), &jid);
+    if let Some(p) = app.try_state::<crate::plugins::Plugins>() {
+        p.set_draft(account, &jid, None);
+    }
 }
 
 /// Zamknięcie karty: wyjście z pokoju albo „zamknął rozmowę” dla rozmówcy.

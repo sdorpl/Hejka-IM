@@ -367,7 +367,13 @@ impl Model {
     }
 
     /// Komunikat programu w otwartej rozmowie (pokoju); `None`, gdy zakładki nie ma.
-    fn system_line(&mut self, account: AccountId, jid: &str, text: String, now: i64) -> Option<Ui> {
+    pub fn system_line(
+        &mut self,
+        account: AccountId,
+        jid: &str,
+        text: String,
+        now: i64,
+    ) -> Option<Ui> {
         let i = self.chat_index(account, jid)?;
         let line = self.append(
             i,

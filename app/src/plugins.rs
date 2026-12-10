@@ -54,6 +54,13 @@ const MAX_MESSAGE: usize = 300;
 /// API 2: dopisek wtyczki w podpowiedzi kontaktu (znaki) i najwięcej dopisków jednej wtyczki.
 const MAX_TIP: usize = 200;
 const MAX_TIPS: usize = 1000;
+/// API 3: wiersz informacji wtyczki w oknie rozmowy (`chat-info`).
+const MAX_INFO: usize = 500;
+/// API 3: tekst znaczka karty (`tab-badge`) i najwięcej znaczków jednej wtyczki.
+const MAX_BADGE: usize = 8;
+const MAX_BADGES: usize = 200;
+/// API 3: najdłuższy niewysłany tekst w `tab-closed` (`draft`), jak wiadomość z okna.
+const MAX_DRAFT: usize = MAX_TEXT * 2;
 /// API 2: najwięcej kontaktów w `contacts-list`.
 const MAX_CONTACTS: usize = 5000;
 /// API 2: czekanie na wizytówkę i najwięcej czekających zapytań naraz (wszystkie wtyczki).
@@ -238,6 +245,22 @@ pub struct Plugins {
     /// API 3: konta z listą kontaktów wczytaną w tym połączeniu (`contacts-ready`, `ready`
     /// w `accounts-list`; wzór `ListReady`, `IsListReady`).
     ready: Mutex<BTreeSet<u32>>,
+    /// API 3: znaczki kart okna rozmów (`tab-badge`): (konto, adres) → wtyczka → znaczek.
+    badges: Mutex<HashMap<(u32, String), BTreeMap<String, Badge>>>,
+    /// API 3: niewysłany tekst zamykanej karty – czeka na `tab-closed` (`draft`).
+    drafts: Mutex<HashMap<(u32, String), String>>,
+}
+
+/// Niewysłany tekst karty dla wtyczek: niepusty, nie dłuższy niż wiadomość z okna.
+fn draft_ok(t: &str) -> bool {
+    !t.trim().is_empty() && t.chars().count() <= MAX_DRAFT
+}
+
+/// Znaczek wtyczki przy karcie rozmowy: krótki tekst albo ikona z `plugin.icons`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Badge {
+    pub text: Option<String>,
+    pub icon: Option<String>,
 }
 
 /// Etap filtra wiadomości (API 2, uprawnienie `messages.filter`; wzór `PreSendMsg`, `AddLine`).
@@ -353,6 +376,8 @@ impl Plugins {
             filter_waiters: Mutex::new(HashMap::new()),
             filter_seq: std::sync::atomic::AtomicU64::new(1),
             ready: Mutex::new(BTreeSet::new()),
+            badges: Mutex::new(HashMap::new()),
+            drafts: Mutex::new(HashMap::new()),
         }
     }
 
@@ -416,6 +441,10 @@ impl Plugins {
             keep
         });
         lock(&self.tips).retain(|_, by| {
+            changed |= by.remove(id).is_some();
+            !by.is_empty()
+        });
+        lock(&self.badges).retain(|_, by| {
             changed |= by.remove(id).is_some();
             !by.is_empty()
         });
@@ -535,6 +564,50 @@ impl Plugins {
             }
         }
         Ok(())
+    }
+
+    /// Ustawia albo usuwa (`None`) znaczek wtyczki przy karcie rozmowy.
+    fn set_badge(
+        &self,
+        id: &str,
+        account: u32,
+        jid: String,
+        badge: Option<Badge>,
+    ) -> Result<(), String> {
+        let mut badges = lock(&self.badges);
+        let key = (account, jid);
+        match badge {
+            None => {
+                if let Some(by) = badges.get_mut(&key) {
+                    by.remove(id);
+                    if by.is_empty() {
+                        badges.remove(&key);
+                    }
+                }
+            }
+            Some(b) => {
+                let mine = badges.values().filter(|by| by.contains_key(id)).count();
+                let has = badges.get(&key).is_some_and(|by| by.contains_key(id));
+                if !has && mine >= MAX_BADGES {
+                    return Err(format!("najwięcej {MAX_BADGES} znaczków kart"));
+                }
+                badges.entry(key).or_default().insert(id.to_owned(), b);
+            }
+        }
+        Ok(())
+    }
+
+    /// Niewysłany tekst zamykanej karty (z okna rozmów) – dla `tab-closed`.
+    pub fn set_draft(&self, account: u32, jid: &str, draft: Option<String>) {
+        let mut d = lock(&self.drafts);
+        match draft {
+            Some(t) if draft_ok(&t) => {
+                d.insert((account, jid.to_owned()), t);
+            }
+            _ => {
+                d.remove(&(account, jid.to_owned()));
+            }
+        }
     }
 
     /// Wizytówka przyszła z serwera – oddaje ją czekającym wtyczkom.
@@ -787,6 +860,18 @@ pub enum Action {
         account: u32,
         jid: String,
     },
+    /// Wiersz informacji w otwartej karcie (wzór `AddLineInfo`, `System/Error`).
+    ChatInfo {
+        account: u32,
+        jid: String,
+        text: String,
+    },
+    /// Znaczek przy karcie (wzór `TabCaption`, `TabImage`); `None` usuwa.
+    TabBadge {
+        account: u32,
+        jid: String,
+        badge: Option<Badge>,
+    },
 }
 
 /// Akcja na karcie okna rozmów (API 2).
@@ -820,6 +905,8 @@ impl Action {
             Action::FilterRegister { .. } => Permission::MessagesFilter,
             Action::AccountsList => Permission::StatusRead,
             Action::AttentionSend { .. } => Permission::MessagesSend,
+            Action::ChatInfo { .. } => Permission::ChatInfo,
+            Action::TabBadge { .. } => Permission::TabsWrite,
             Action::Log { .. } | Action::CommandUpdate { .. } => return None,
         })
     }
@@ -1027,6 +1114,44 @@ pub fn parse_action(granted: &[Permission], request: &Value) -> Result<Action, S
             account: required_account(a)?,
             jid: bare_arg(a, "jid")?,
         },
+        "chat-info" => {
+            let text = contact::clean_text(
+                &text_arg(a, "text", MAX_INFO, true)?.unwrap_or_default(),
+                MAX_INFO,
+            );
+            if text.trim().is_empty() {
+                return Err("„text” nie może być pusty".into());
+            }
+            Action::ChatInfo {
+                account: required_account(a)?,
+                jid: peer_arg(a, "jid")?,
+                text,
+            }
+        }
+        "tab-badge" => {
+            let text = match text_arg(a, "text", MAX_BADGE, false)? {
+                None => None,
+                Some(t) => {
+                    let t = contact::clean_text(&t, MAX_BADGE);
+                    if t.trim().is_empty() {
+                        return Err("„text” nie może być pusty".into());
+                    }
+                    Some(t)
+                }
+            };
+            let icon = text_arg(a, "icon", 64, false)?;
+            if icon
+                .as_deref()
+                .is_some_and(|i| !hejka_theme::is_valid_id(i))
+            {
+                return Err("„icon”: nazwa ikony z „plugin.icons”".into());
+            }
+            Action::TabBadge {
+                account: required_account(a)?,
+                jid: peer_arg(a, "jid")?,
+                badge: (text.is_some() || icon.is_some()).then_some(Badge { text, icon }),
+            }
+        }
         "tab-open" | "tab-close" | "tab-focus" => Action::Tab {
             kind: match req.name.as_str() {
                 "tab-open" => TabAction::Open,
@@ -1248,7 +1373,11 @@ pub fn dispatch(
     let Some(plugins) = app.try_state::<Plugins>() else {
         return;
     };
-    let recipients = plugins.recipients(perm, except);
+    emit_event(app, plugins.recipients(perm, except), name, data);
+}
+
+/// Zdarzenie dla wskazanych wtyczek (okno listy przekazuje je do ich Workerów).
+fn emit_event(app: &AppHandle, recipients: Vec<String>, name: &'static str, data: Value) {
     if recipients.is_empty() {
         return;
     }
@@ -1625,17 +1754,89 @@ pub fn tabs_sync(app: &AppHandle) {
         *known = now;
         (opened, closed)
     };
-    for (name, list) in [("tab-closed", closed), ("tab-opened", opened)] {
-        for ((account, jid), room) in list {
-            dispatch(
-                app,
-                name,
-                Some(Permission::TabsRead),
-                json!({ "account": account, "jid": jid, "room": room }),
-                None,
-            );
+    // API 3: niewysłany tekst zamkniętej karty – tylko wtyczkom, które czytają też wiadomości.
+    let readers = plugins.recipients(Some(Permission::MessagesRead), None);
+    for ((account, jid), room) in closed {
+        let draft = lock(&plugins.drafts).remove(&(account, jid.clone()));
+        let data = json!({ "account": account, "jid": jid, "room": room });
+        let Some(draft) = draft else {
+            dispatch(app, "tab-closed", Some(Permission::TabsRead), data, None);
+            continue;
+        };
+        let (with, without): (Vec<String>, Vec<String>) = plugins
+            .recipients(Some(Permission::TabsRead), None)
+            .into_iter()
+            .partition(|p| readers.contains(p));
+        let mut with_draft = data.clone();
+        with_draft["draft"] = Value::String(draft);
+        emit_event(app, without, "tab-closed", data);
+        emit_event(app, with, "tab-closed", with_draft);
+    }
+    for ((account, jid), room) in opened {
+        dispatch(
+            app,
+            "tab-opened",
+            Some(Permission::TabsRead),
+            json!({ "account": account, "jid": jid, "room": room }),
+            None,
+        );
+    }
+}
+
+/// Znaczki kart dla okna rozmów (tylko włączonych wtyczek, ikony jako adresy `data:`).
+#[derive(Serialize)]
+pub struct TabBadgeView {
+    pub account: u32,
+    pub jid: String,
+    pub plugin: String,
+    pub text: Option<String>,
+    pub icon: Option<String>,
+}
+
+#[tauri::command]
+pub fn plugin_tab_badges(plugins: State<'_, Plugins>) -> Vec<TabBadgeView> {
+    use base64::Engine;
+    if plugins.safe_mode() {
+        return Vec::new();
+    }
+    let all = lock(&plugins.badges).clone();
+    let mut names: HashMap<String, (String, BTreeMap<String, String>)> = HashMap::new();
+    let mut out = Vec::new();
+    for ((account, jid), by) in all {
+        for (id, b) in by {
+            if !plugins.record(&id).is_some_and(|r| r.enabled) {
+                continue;
+            }
+            let (name, icons) = names.entry(id.clone()).or_insert_with(|| {
+                let name = plugins
+                    .lib
+                    .plugin(&id)
+                    .map(|(m, _, _)| m.name)
+                    .unwrap_or_else(|_| id.clone());
+                let b64 = base64::engine::general_purpose::STANDARD;
+                let icons = plugins
+                    .lib
+                    .plugin_own_icons(&id)
+                    .map(|i| {
+                        i.into_iter()
+                            .map(|(n, (mime, bytes))| {
+                                (n, format!("data:{mime};base64,{}", b64.encode(bytes)))
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                (name, icons)
+            });
+            out.push(TabBadgeView {
+                account,
+                jid: jid.clone(),
+                plugin: name.clone(),
+                text: b.text,
+                icon: b.icon.and_then(|i| icons.get(&i).cloned()),
+            });
         }
     }
+    out
 }
 
 /// Okno listy: zaznaczono kontakt (wzór `Buddy/Selected`).
@@ -2107,6 +2308,31 @@ async fn execute(app: &AppHandle, id: &str, action: Action) -> Result<Value, Str
         Action::AccountsList => Ok(Value::Array(accounts_json(app))),
         Action::AttentionSend { account, jid } => {
             crate::net::attention_from_plugin(app, account, &jid)?;
+            Ok(Value::Null)
+        }
+        Action::ChatInfo { account, jid, text } => {
+            let name = plugins
+                .lib
+                .plugin(id)
+                .map(|(m, _, _)| m.name)
+                .unwrap_or_else(|_| id.to_owned());
+            crate::net::info_from_plugin(app, account, &jid, &format!("Wtyczka „{name}”: {text}"))?;
+            Ok(Value::Null)
+        }
+        Action::TabBadge {
+            account,
+            jid,
+            badge,
+        } => {
+            checked_account(app, account)?;
+            if let Some(icon) = badge.as_ref().and_then(|b| b.icon.as_deref()) {
+                let (_, p, _) = plugins.lib.plugin(id).map_err(|e| e.to_string())?;
+                if !p.icons.contains_key(icon) {
+                    return Err(format!("wtyczka nie ma ikony „{icon}” w „plugin.icons”"));
+                }
+            }
+            plugins.set_badge(id, account, jid, badge)?;
+            ui_changed(app);
             Ok(Value::Null)
         }
         Action::HttpGet { url, host, max } => {
@@ -2886,6 +3112,95 @@ mod tests {
         ] {
             assert!(parse_action(all, &bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn api3_chat_window_actions() {
+        let none: &[Permission] = &[];
+        let info = req(
+            "chat-info",
+            json!({ "account": 1, "jid": "pokoj@muc.hejka.test", "text": " Zgłoszenie\u{7} #12 " }),
+        );
+        assert!(parse_action(none, &info).unwrap_err().contains("chat.info"));
+        assert_eq!(
+            parse_action(&[Permission::ChatInfo], &info).unwrap(),
+            Action::ChatInfo {
+                account: 1,
+                jid: "pokoj@muc.hejka.test".into(),
+                text: "Zgłoszenie  #12".into(),
+            }
+        );
+        let badge = req(
+            "tab-badge",
+            json!({ "account": 1, "jid": "ola@hejka.test", "text": "3" }),
+        );
+        assert!(
+            parse_action(none, &badge)
+                .unwrap_err()
+                .contains("tabs.write")
+        );
+        assert_eq!(
+            parse_action(&[Permission::TabsWrite], &badge).unwrap(),
+            Action::TabBadge {
+                account: 1,
+                jid: "ola@hejka.test".into(),
+                badge: Some(Badge {
+                    text: Some("3".into()),
+                    icon: None
+                }),
+            }
+        );
+        // Bez tekstu i ikony – usunięcie znaczka.
+        assert_eq!(
+            parse_action(
+                &[Permission::TabsWrite],
+                &req(
+                    "tab-badge",
+                    json!({ "account": 1, "jid": "ola@hejka.test", "icon": null })
+                )
+            )
+            .unwrap(),
+            Action::TabBadge {
+                account: 1,
+                jid: "ola@hejka.test".into(),
+                badge: None,
+            }
+        );
+        let all = &Permission::ALL;
+        for bad in [
+            req("chat-info", json!({ "account": 1, "jid": "a@b" })),
+            req(
+                "chat-info",
+                json!({ "account": 1, "jid": "a@b", "text": "  " }),
+            ),
+            req(
+                "chat-info",
+                json!({ "account": 1, "jid": "a@b", "text": "x".repeat(MAX_INFO + 1) }),
+            ),
+            req("chat-info", json!({ "jid": "a@b", "text": "x" })),
+            req(
+                "tab-badge",
+                json!({ "account": 1, "jid": "a@b", "text": "123456789" }),
+            ),
+            req(
+                "tab-badge",
+                json!({ "account": 1, "jid": "a@b", "text": " " }),
+            ),
+            req(
+                "tab-badge",
+                json!({ "account": 1, "jid": "a@b", "icon": "../x.svg" }),
+            ),
+            req(
+                "tab-badge",
+                json!({ "account": 1, "jid": "a@b", "icon": 3 }),
+            ),
+            req("tab-badge", json!({ "account": 1, "text": "1" })),
+        ] {
+            assert!(parse_action(all, &bad).is_err(), "{bad}");
+        }
+        assert!(draft_ok("niewysłane"));
+        assert!(!draft_ok("  \n "));
+        assert!(!draft_ok(&"x".repeat(MAX_DRAFT + 1)));
     }
 
     #[test]

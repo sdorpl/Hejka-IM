@@ -907,10 +907,13 @@ w `docs/przyklady/`. Kolejność (każdy punkt – osobny commit):
    (lista konta wczytana), pole `blocked` w kontakcie (`contacts.read`); zdarzenie `attention` i akcja
    `attention-send` (XEP-0224, `messages.read` / `messages.send`; tylko konta Jabber). Przykład
    `docs/przyklady/konta/`, test okna `wtyczki-api3`.
-2. ☐ **Okno rozmowy** (wzór `AddLineInfo`, `System/Error`, `TabCaption`, `TabImage`, `MainStatus/SetPanelText`,
-   `CloseTabMessage`): akcja `chat-info` – wiersz informacji w oknie rozmowy (tekst ze znakami ucieczki, z nazwą
-   wtyczki, bez archiwum; nowe uprawnienie `chat.info`), `tab-badge` – krótki tekst albo ikona z paczki przy
-   karcie (`tabs.write`), `draft` w `tab-closed` (niewysłany tekst, tylko z `messages.read`).
+2. ✅ **Okno rozmowy** (2026-12-10; wzór `AddLineInfo`, `System/Error`, `TabCaption`, `TabImage`,
+   `MainStatus/SetPanelText`, `CloseTabMessage`): akcja `chat-info` – wiersz informacji w otwartej karcie
+   (komunikat programu z nazwą wtyczki, tekst, bez archiwum; nowe uprawnienie `chat.info`), `tab-badge` – do 8
+   znaków albo ikona przy karcie (`tabs.write`; ikony z nowego pola `plugin.icons` – do 32 plików SVG/PNG
+   sprawdzanych jak `protocol.icons`, wspólne z ikonami poleceń z punktu 3), `draft` w `tab-closed` (niewysłany
+   tekst oglądanej karty zamkniętej w oknie, tylko z `messages.read`). Przykład `docs/przyklady/niewyslane/`,
+   test okna `wtyczki-api3`.
 3. ☐ **Wygląd poleceń i listy** (wzór `Icons/*`, `CreatePopUpMenu`, `System/Popup`, `MultiPopup`,
    `OnMsgContent/*`, `BuddyFill`, `SetHTMLStatus`): `icon` w `commands` (PNG/SVG z paczki, sprawdzane jak
    `protocol.icons`), `group` – podmenu z poleceniami wtyczki, miejsca `contacts` (kilka zaznaczonych kontaktów,

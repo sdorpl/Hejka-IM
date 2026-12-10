@@ -133,7 +133,11 @@ const HejkaPlugins = (() => {
         open: (account, jid) => call("tab-open", { account, jid }),
         close: (account, jid) => call("tab-close", { account, jid }),
         focus: (account, jid) => call("tab-focus", { account, jid }),
+        // API 3: znaczek przy karcie – { text } (do 8 znaków) albo { icon } z plugin.icons; null usuwa.
+        badge: (account, jid, badge) => call("tab-badge", Object.assign({ account, jid }, badge || {})),
       }),
+      // API 3: wiersz informacji wtyczki w otwartej karcie (bez archiwum).
+      chatInfo: (account, jid, text) => call("chat-info", { account, jid, text }),
       updateCommand: (command, change) => call("command-update", Object.assign({}, change, { command })),
       playSound: (sound) => call("play-sound", { sound }),
       // API 2 (uprawnienie messages.filter): fn(wiadomość) → nowa treść (tekst), false – zatrzymaj

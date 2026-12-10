@@ -118,6 +118,10 @@ body.chat-window { display: flex; flex-direction: column; }
 .tab.active { background: var(--hk-card); color: var(--hk-fg); }
 .tab.unread .tab-name { color: var(--hk-accent); font-weight: bold; }
 .tab-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab-badge { flex: none; display: inline-flex; align-items: center; padding: 0 3px; border-radius: 3px;
+  background: var(--hk-accent); color: var(--hk-bg, #fff); font-size: 0.8em; line-height: 1.3; }
+.tab-badge:has(img) { padding: 0; background: none; }
+.tab-badge img { width: 14px; height: 14px; }
 .tab-close { padding: 0 2px; border: 0; background: none; color: var(--hk-dim); }
 .tab-close:hover { color: var(--hk-error); }
 
