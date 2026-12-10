@@ -874,7 +874,22 @@ do `gg.wasm` i uruchamiany przez wykonawcę WASM w rdzeniu (`crates/hejka-wasm`,
   błędzie `http://` (host `plain` w opisie dodatku – decyzja użytkownika), do 4 naraz, do 256 KiB; odpowiedź,
   która nie jest obrazkiem – kontakt bez awatara. Format atrybutu niesprawdzony w sieci GG. Serwer testowy
   domyślnie nie zgłasza awatarów, żeby test okna nie łączył się z `avatars.gg.pl`.
-- **Brakuje** (☐ w PLAN): konferencje, pliki, własny awatar (wymaga OAuth).
+- **Ustawienia i aktywne sesje (dodatek 2.2).** Wzór – karty „Ogólne” i „Aktywne sesje” ustawień wtyczki GG
+  (`TfrmSets.lng`: „Pokazuj linki od nieznajomych”, „Powiadomienie o pisaniu”, lista innych klientów na numerze)
+  i akcja „Tylko dla znajomych” (`Const.lng`). Hejka: pola ustawień dodatku w menedżerze wtyczek –
+  „Pokazuj odnośniki od nieznajomych” (domyślnie wyłączone: w wiadomości od numeru spoza listy albo
+  zablokowanego słowa zaczynające się od `http://`, `https://`, `ftp://`, `www.` zastępuje dopisek
+  „[odnośnik ukryty – nadawca spoza listy]”), „Powiadomienie o pisaniu” (wyłączone – dodatek nie wysyła stanu
+  pisania; odbiera dalej) i „Stan widoczny tylko dla znajomych” (flaga `0x8000` w `NEW_STATUS80` – logowanie GG 11
+  niesie stan bez flag, więc dodatek wysyła stan z flagą zaraz po zalogowaniu i przy każdej zmianie). Inne sesje
+  na numerze – z pakietu `MULTILOGON_INFO` (adres, czas logowania, nazwa programu; do 32 sesji, nazwa do 64
+  znaków); polecenia w menu Program: „Aktywne sesje GG” (lista w powiadomieniu – zastępczo, okno z tabelą
+  i przyciskiem „Wyloguj” czeka na okna dialogowe wtyczek, PLAN etap 9 „API 3”) i „Wyloguj inne sesje GG”
+  (`MULTILOGON_DISCONNECT` z identyfikatorem każdej sesji). Odstępstwo: wzór miał przycisk „Odśwież” – serwer
+  sam przysyła nową listę po każdej zmianie, dodatek pokazuje ostatnią. Sprawdzone z serwerem testowym; w sieci
+  GG – ☐ numerem testowym.
+- **Brakuje** (☐ w PLAN): konferencje, obrazki i pliki, zmiana hasła – wymagają API 3 wtyczek protokołowych (PLAN,
+  etap 9); własny awatar (wymaga OAuth – tylko przez stronę konta).
   Polecenia, których wtyczka nie obsługuje, kończą się komunikatem „ta funkcja nie jest jeszcze dostępna”.
 
 ## Sieć, certyfikaty, konto (wzór: `frmSSLCert`, `tsProxy`, `tsSecurity`, `tsHotKeys`)

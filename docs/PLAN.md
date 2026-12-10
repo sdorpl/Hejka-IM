@@ -1077,8 +1077,10 @@ rdzeń z `../Hejka-IM`). Scenariusz okna „gg” – gdy jest paczka z `tools/b
 - ◐ Awatary kontaktów GG (dodatek 2.1): wersja z pakietu `USER_DATA` (atrybut `avatar`), obrazek
   z `avatars.gg.pl/<numer>/s,big` (https, po błędzie http), pobierany tylko po zmianie wersji; ☐ sprawdzenie
   formatu atrybutu i adresu numerem testowym.
-- ☐ Konferencje GG, pliki i obrazki w wiadomościach, aktywne sesje (wylogowanie innych), wiadomości od
-  nieznajomych, zmiana hasła, własny awatar (wymaga OAuth).
+- ✅ Aktywne sesje (lista i wylogowanie innych), odnośniki od nieznajomych, powiadomienie o pisaniu, stan tylko
+  dla znajomych (dodatek 2.2 – niżej, „Dokończenie etapu bez nowego API”).
+- ☐ Konferencje GG, obrazki i pliki w wiadomościach, zmiana hasła – wymagają API 3 wtyczek protokołowych (niżej);
+  ✖ własny awatar w programie (API sieci wymaga OAuth – przez stronę konta, jak w AQQ 3.0).
 
 ### Przepisanie dodatku GG na API 2 ✅ (zlecenie użytkownika 2026-12-09; sprawdzenie w sieci GG – ☐ numerem testowym)
 
@@ -1115,6 +1117,65 @@ protokołowych** i przepisujemy na nie dodatek GG. Kolejność:
    punktów wyżej w tym etapie; ✅ test okna GG (scenariusz „gg”: lista, menu stanów z „Niewidoczny” – stan
    dochodzi do serwera, rozmowa, katalog w oknie wyszukiwania); ☐ sprawdzenie na prawdziwym serwerze GG – nadal
    tylko numerem testowym od użytkownika (także katalog i awatary).
+
+### Dokończenie etapu bez nowego API (dodatek 2.2, 2026-12-10) ✅
+
+Funkcje GG, które mieszczą się w API 2 (polecenia, ustawienia i powiadomienia wtyczki protokołowej), wzór – karty
+„Ogólne” i „Aktywne sesje” ustawień wtyczki GG z AQQ 3.0 (`TfrmSets.lng` wtyczki `GGNet`) i jej akcja „Tylko
+dla znajomych”:
+
+- ✅ ustawienie „Pokazuj odnośniki od nieznajomych” (domyślnie wyłączone): w wiadomościach od numerów spoza listy
+  adresy stron zastąpione dopiskiem;
+- ✅ ustawienie „Powiadomienie o pisaniu” (domyślnie włączone): wyłączone – dodatek nie wysyła stanu pisania;
+- ✅ ustawienie „Stan widoczny tylko dla znajomych” (flaga stanu GG `FRIENDS_MASK` przy logowaniu i zmianie stanu);
+- ✅ aktywne sesje (pakiety `MULTILOGON_INFO` / `MULTILOGON_DISCONNECT`): polecenia „Aktywne sesje GG” (lista
+  w powiadomieniu – zastępczo, pełne okno – API 3 niżej) i „Wyloguj inne sesje GG”.
+
+Testy klienta w `Hejka-GG` (`settings_strangers_typing_and_friends`, `friends_only_after_login`,
+`active_sessions_list_and_logout`), serwer testowy z innymi sesjami (`TestServer::sessions`); ☐ sprawdzenie
+w sieci GG numerem testowym; paczka `gg-2.2.hjk` – przy następnym wydaniu (`tools/build.sh` repozytorium GG).
+
+### Rozbudowa API wtyczek protokołowych – API 3 (dla reszty etapu 9) ☐
+
+Reszta etapu wymaga nowych zdarzeń i akcji w rdzeniu – jak przy API 2: **wersja 3** w `addon.json`, host obsługuje
+1–3, nowe wiadomości tylko dla `"api": 3`, każda z granicą danych w `hejka-wasm` i testem na wtyczce „Przekaźnik”
+(`crates/hejka-net-demo`); opis – `docs/WTYCZKI.md`, witryna `docs/sdk.html`. Kolejność (każdy punkt – osobny
+commit w programie, potem w `Hejka-GG`):
+
+1. ☐ **Okna dialogowe wtyczki** (potrzebne do 2–5): akcja `dialog` (`request`, `title`, `text`, przyciski
+   z listy stałych – `ok`, `cancel`, `yes`, `no`, `accept`, `reject`; opcjonalnie `fields` – pola tekstowe
+   i hasła z etykietą i limitem, `image` – obrazek PNG/JPEG/GIF do 64 KiB, np. kod z obrazka; `table` – kolumny
+   i do 100 wierszy) i zdarzenie `dialog-reply` (`request`, `button`, wartości pól). Okno programu w stylu skórki,
+   bez HTML wtyczki (rdzeń składa okno z danych, tekst ze znakami ucieczki), najwyżej jedno okno wtyczki naraz na
+   konto. Dla GG: **lista aktywnych sesji** (tabela: adres, program, czas logowania; przycisk „Wyloguj”) – wzór
+   karta „Aktywne sesje”, i zapytanie o zaproszenie do konferencji.
+2. ☐ **Konferencje (pokoje) w sieci wtyczki** – `protocol.rooms: true`; pokój wtyczki to pokój programu pod
+   adresem `<pokój>@rooms.<domena>` w istniejących oknach czatu (okno pokoju, lista uczestników, archiwum).
+   Program → wtyczka: `room-create` (`participants` – loginy, do 100), `room-send` (`room`, `body`),
+   `room-invite` (`room`, `id`), `room-leave` (`room`), `room-invite-reply` (`room`, `accept`). Wtyczka → program:
+   `room-joined` (`room` – identyfikator jak `id`, `title`, `participants`), `room-participant` (`room`, `id`,
+   `present`), `room-message` (`room`, `from`, `body`, `time`/`sent` jak w `message`), `room-left`,
+   `room-invitation` (`room`, `from` – program pyta użytkownika, chyba że ustawienie wtyczki mówi inaczej). Dla GG:
+   pakiety `CHAT_*` GG 11 (opis z libgadu), ustawienie „Nie dołączaj automatycznie do konferencji GG” (wzór
+   AQQ 3.0), polecenie „Konferencja GG” w menu kontaktu i programu.
+3. ☐ **Obrazki w wiadomościach** – wtyczka → program: `message` z `images` (`[{name, type, data}]` – do 4 na
+   wiadomość, do 1 MiB każdy, PNG/JPEG/GIF/WebP sprawdzane przez rdzeń jak awatary; w treści znacznik
+   `{image:<name>}` zamieniany przez okno rozmowy na obrazek z pliku pobranych); program → wtyczka:
+   `send-image` (`to`, `name`, `type`, `data`) z przycisku obrazka w oknie rozmowy (dziś „Ta sieć nie obsługuje
+   wysyłania plików”). Dla GG: obrazki w treści GG 11 (`<img name>`, prośba i odpowiedź z obrazkiem).
+4. ☐ **Przesyłanie plików** – wtyczka → program: `file-offer` (`transfer`, `from`, `name`, `size` do limitu
+   z ustawień programu), `file-data` (`transfer`, `data` base64 do 64 KiB – rdzeń zapisuje do pliku
+   tymczasowego, po `file-done` – zapis atomowy w katalogu pobranych), `file-done`, `file-error`; program →
+   wtyczka: `file-accept`/`file-reject` (okno przyjmowania pliku jak dla XMPP), `file-send` (`transfer`, `to`,
+   `name`, `size`) i `file-read` w odpowiedzi na prośbę wtyczki `file-next` (porcje do 64 KiB – wtyczka nie
+   dostaje ścieżki). Dla GG: przesyłanie plików GG 11 (`GG112TransferInfo*` – przez serwer sieci, sposób
+   do ustalenia z opisu libgadu i numerem testowym).
+5. ☐ **Zmiana hasła i własny profil** – przez `dialog` z polami (stare, nowe hasło, kod z obrazka); zmiana hasła
+   konta wtyczki zapisuje nowe hasło w magazynie haseł programu akcją `account-password` (tylko dla konta tej
+   sesji, po potwierdzeniu użytkownika). Dla GG – czy usługa zmiany hasła i kodu z obrazka jeszcze działa,
+   sprawdzić numerem testowym; jeśli nie – ✖ z odesłaniem do strony konta (`protocol.links.account`), jak
+   AQQ 3.0 robiło z awatarem („zmiana awatara jest możliwa tylko przez serwis WWW”). Własny awatar GG – tylko
+   przez stronę konta (✖ w programie: API sieci wymaga OAuth kluczy oficjalnego klienta).
 
 ## Etap 10 – multimedia (opcjonalnie) ☐
 
