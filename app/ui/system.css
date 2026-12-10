@@ -103,7 +103,7 @@
   box-shadow: none; }
 :root[data-hk-appearance="system"].touch-modern #me { margin: 0; border-width: 0 0 1px; border-radius: 0; border-color: var(--hk-line); }
 :root[data-hk-appearance="system"].touch-modern #tabs #compact-btn { border-color: transparent; border-radius: 12px; }
-:root[data-hk-appearance="system"].touch-modern #tabs button.active { border-color: transparent; border-radius: 12px;
+:root[data-hk-appearance="system"].touch-modern[data-hk-window="list"] #tabs button.active { border-color: transparent; border-radius: 12px;
   background: var(--sys-soft); }
 :root[data-hk-appearance="system"] .touch-sheet .sub-menu > .has-sub { font-weight: bold; }
 :root[data-hk-appearance="system"] .sheet-chips button { border: 0; background: var(--sys-fill); }
@@ -117,3 +117,4 @@
 :root[data-hk-appearance="system"].touch-modern dialog .buttons .button { border-radius: 12px; }
 :root[data-hk-appearance="system"] .undo-bar { border: 0; border-radius: 12px; background: CanvasText; color: Canvas; }
 :root[data-hk-appearance="system"] .undo-button { color: Canvas; text-decoration: underline; }
+:root[data-hk-appearance="system"] #touch-send { background: Highlight; color: HighlightText; }

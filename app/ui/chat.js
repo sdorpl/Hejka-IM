@@ -685,6 +685,15 @@ $("#input").addEventListener("keydown", (ev) => {
   sendMessage();
 });
 
+// Nowy interfejs telefonu: przycisk „Wyślij” obok pola (CSS pokazuje go tylko pod `touch-modern`); wysyła jak
+// Enter, fokus zostaje w polu (klawiatura się nie chowa).
+{
+  const btn = h("button", { type: "button", id: "touch-send", title: "Wyślij", "aria-label": "Wyślij" }, "➤");
+  btn.addEventListener("pointerdown", (ev) => ev.preventDefault());
+  btn.addEventListener("click", () => { sendMessage(); $("#input").focus(); });
+  $("#input").after(btn);
+}
+
 async function sendMessage() {
   const c = current();
   const input = $("#input");

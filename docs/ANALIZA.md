@@ -1412,3 +1412,8 @@ Zestawienie formularzy i tekstów (`TFRMTRANSFERS.dfm`, `TFRMDELIVERYTYPE.dfm`, 
   z prawej, Wstecz wysuwa je w prawo; własnego gestu „od krawędzi = Wstecz” nie ma (systemowy). Przeciągnięcia
   listy w dół nie ma (decyzja 3). Kierunek przewijania przeglądarki (`touch-action`) ustawiany tylko w nowym
   interfejsie – telefon bez opcji przewija jak w 0.6.0.
+- Układ pod kciuk (E): w rozmowie przycisk „Wyślij” (52×48 px) obok pola pisania – wysyła jak Enter, fokus
+  zostaje w polu (klawiatura się nie chowa); pole rośnie z treścią do 30 % ekranu, narzędzia (emotki, plik,
+  uwaga, historia) w jednym rzędzie pod nim z polami 48 px. Na listach wiersze kontaktów i nagłówki grup ≥ 48 px,
+  wiersze „Powiadomień” 56 px, przełączniki „Wszystkie / Nieprzeczytane” i przyciski „Czatów” 44 px; napisy
+  dolnego paska bez pogrubienia (wybrany – kolor i pole), więc „Powiadomienia” mieszczą się w 90 px.

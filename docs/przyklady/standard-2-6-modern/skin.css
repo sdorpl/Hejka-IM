@@ -550,3 +550,10 @@ html.touch-modern #me.card {
 html.touch-modern #touch-search { color: #e8eaf0; }
 html.touch-modern[data-hk-window="list"] #tabs #compact-btn { border-color: #4a5270; border-radius: 8px; }
 html.touch-modern[data-hk-window="list"] #tabs button.active { border-radius: 8px; }
+
+/* Rozmowa w nowym interfejsie telefonu: „Wyślij” w złocie akcji skórki. */
+html.touch-modern #touch-send {
+  border: 1px solid var(--std-button-border);
+  background: linear-gradient(180deg, var(--std-button-top) 0%, var(--std-button-bot) 100%);
+  color: #ffd600;
+}

@@ -759,7 +759,7 @@ html.touch-modern[data-hk-opt-animations="off"] *, html.touch-modern[data-hk-opt
 .touch-sheet .menu-items.sub { margin: 0 0 4px 12px; border-left: 0; }
 
 /* Dolny pasek widoków (wariant B): Menu, Kontakty, Czaty, Powiadomienia – pasek widoków u góry znika. */
-html.touch-modern[data-hk-touch-bar="bottom"] #tabs, html.touch-modern[data-hk-touch-bar="bottom"] #statusbar { display: none; }
+html.touch-modern[data-hk-touch-bar="bottom"][data-hk-window="list"] #tabs, html.touch-modern[data-hk-touch-bar="bottom"] #statusbar { display: none; }
 #touch-nav { flex: none; display: flex; height: 64px; padding-bottom: env(safe-area-inset-bottom);
   background: linear-gradient(180deg, var(--hk-menubar-top), var(--hk-menubar-bot)); border-top: 1px solid var(--hk-card-border); }
 .touch-nav-item { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -780,8 +780,8 @@ html.touch-modern[data-hk-touch-bar="bottom"] #me { position: relative; padding-
 #touch-search::before { width: 24px; height: 24px; margin: 0; }
 #me > #touch-search { position: absolute; right: 6px; top: 50%; margin-top: -24px; }
 /* Pasek u góry (wariant A, wzór AQQ-RS): przycisk menu z ikoną stanu, nazwą konta, stanem i „▾”. */
-html.touch-modern #tabs { height: 58px; padding: 4px 6px; gap: 2px; }
-html.touch-modern #tabs button { width: 48px; }
+html.touch-modern[data-hk-window="list"] #tabs { height: 58px; padding: 4px 6px; gap: 2px; }
+html.touch-modern[data-hk-window="list"] #tabs button { width: 48px; }
 html.touch-modern #tabs #compact-btn { flex: 1; width: auto; min-width: 0; justify-content: flex-start; gap: 8px;
   padding: 0 10px; border-radius: 8px; }
 html.touch-modern #compact-btn .status-dot { width: 20px; height: 20px; }
@@ -815,7 +815,7 @@ html.touch-modern dialog::before { content: ""; display: block; width: 40px; hei
   border-radius: 6px; background: var(--hk-card-border); }
 html.touch-modern dialog h1 { font-size: 17px; }
 html.touch-modern dialog .text { font-size: 14px; }
-html.touch-modern dialog input, html.touch-modern dialog select { min-height: 44px; font-size: 16px; }
+html.touch-modern dialog input:not([type=checkbox]):not([type=radio]), html.touch-modern dialog select { min-height: 44px; font-size: 16px; }
 html.touch-modern dialog .buttons { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
 html.touch-modern dialog .buttons .button { width: 100%; min-height: 48px; margin: 0; font-size: 15px; border-radius: 10px; }
 
@@ -841,3 +841,12 @@ html.touch-modern[data-hk-touch-bar="top"] .undo-bar { bottom: calc(8px + env(sa
 .undo-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .undo-button { flex: none; min-width: 72px; min-height: 44px; padding: 0 12px; border: 0; border-radius: 8px;
   background: none; color: var(--hk-accent); font-weight: bold; }
+
+/* E. Układ pod kciuk: pola dotyku ≥ 48 px na listach (kontakty, grupy, Powiadomienia, pokoje, przełącznik
+   Powiadomień), napisy dolnego paska bez ucinania. */
+html.touch-modern .contact { min-height: 48px; align-items: center; box-sizing: border-box; }
+html.touch-modern .group-head { min-height: 48px; box-sizing: border-box; }
+html.touch-modern .ev-list .event-row { min-height: 56px; align-items: center; box-sizing: border-box; padding: 6px 10px; }
+html.touch-modern .event-row > .status-dot, html.touch-modern .event-row > .ev-icon { margin-top: 0; }
+html.touch-modern .ev-filter .button, html.touch-modern #rooms-view .button { min-height: 44px; }
+html.touch-modern .touch-nav-item.active { font-weight: normal; }

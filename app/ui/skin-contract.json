@@ -286,7 +286,8 @@
       "#action-list": "centrum akcji – lista",
       ".attachment": "karta pod wiadomością-odnośnikiem do pliku (nazwa, „Pobierz”, podgląd obrazka)",
       ".attachment-image": "podgląd obrazka z odnośnika",
-      ".new-messages": "kreska „Nowe wiadomości” przed pierwszą nieprzeczytaną wiadomością"
+      ".new-messages": "kreska „Nowe wiadomości” przed pierwszą nieprzeczytaną wiadomością",
+      "#touch-send": "Przycisk „Wyślij” obok pola pisania (nowy interfejs telefonu; poza nim ukryty)"
     },
     "archive": {
       "#peers": "rozmówcy",

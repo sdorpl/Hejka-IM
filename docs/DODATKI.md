@@ -377,7 +377,8 @@ usunięcie oznacza nową wersję, a stara nazwa działa jeszcze co najmniej prze
   `#emots` (wybór emotki), `.emots-tabs` (zestawy emotek), `.emots-grid` (emotki zestawu), `#action-list` (centrum
   akcji – lista), `.attachment` (karta pod wiadomością-odnośnikiem do pliku (nazwa, „Pobierz”, podgląd obrazka)),
   `.attachment-image` (podgląd obrazka z odnośnika), `.new-messages` (kreska „Nowe wiadomości” przed pierwszą
-  nieprzeczytaną wiadomością).
+  nieprzeczytaną wiadomością), `#touch-send` (Przycisk „Wyślij” obok pola pisania (nowy interfejs telefonu; poza nim
+  ukryty)).
 - Okno `archive`: `#peers` (rozmówcy), `#days` (dni), `#view-head` (nagłówek dnia), `#messages` (wiadomości dnia),
   `#archive-bar` (pasek wyszukiwania i przycisków), `.msg` (wiadomość), `.msg-head` (nagłówek wiadomości), `.msg-who`
   (nadawca), `.msg-peer` (rozmówca (przy wynikach szukania)), `.msg-time` (czas), `.msg-body` (treść).

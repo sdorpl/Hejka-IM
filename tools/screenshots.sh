@@ -1634,7 +1634,7 @@ shot 99e-ramka-systemowa
 
 # Telefon na komputerze (HEJKA_TEST_PHONE – tylko z osobnym katalogiem danych): wąskie okno, klasa „mobile”
 sc_telefon() {
-PHONE_ROW=${PHONE_ROW:-113}      # wiersz kontaktu „ola” w widoku „Kontakty” (y, dolny pasek widoków)
+PHONE_ROW=${PHONE_ROW:-148}      # wiersz kontaktu „ola” w widoku „Kontakty” (y, dolny pasek widoków)
 SECTION_Y=${SECTION_Y:-600}      # nagłówek sekcji „Kontakty” w arkuszu menu przewiniętym do końca (wygląd systemowy)
 # Ustawienia testu telefonu: bez ramki skórki; $1 – nowy interfejs (true/false), $2 – wygląd systemowy
 # (true/false), $3 – pasek widoków na dole (true/false), $4 – skórka (domyślnie „standard”).
@@ -1711,7 +1711,7 @@ shot t14-telefon-gest-czaty
 drag 300 400 80 400
 shot t15-telefon-gest-powiadomienia
 echo "Telefon: wiersz Powiadomień w lewo – usunięcie z paskiem „Cofnij”"
-drag 300 "${EV_ROW:-55}" 80 "${EV_ROW:-55}"
+drag 300 "${EV_ROW:-85}" 80 "${EV_ROW:-85}"
 shot t16-telefon-cofnij
 click 310 "${UNDO_Y:-584}"           # „Cofnij” – wiersz wraca
 shot t17-telefon-cofniete

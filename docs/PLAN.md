@@ -1446,13 +1446,13 @@ nowych elementów okna. Proporcje – ok. 80 % pracy w programie (interfejs JS, 
   Wstecz z podglądem (Android 14+, `enableOnBackInvokedCallback`) – sprawdzić, czy Tauri/WebView go przepuszcza;
   własnego gestu „przesuń od krawędzi = Wstecz” nie dodajemy (konflikt z systemowym).
 
-### E. Układ pod kciuk ☐
+### E. Układ pod kciuk ◐
 
-- ☐ Opcja (tylko telefon) „Pasek widoków na dole ekranu” – przyciski widoków i menu w dolnym pasku nawigacji,
+- ✅ (2026-12-10: część 0/B – domyślnie włączona, decyzja 1; zrzut `telefon` t03, t09) Opcja (tylko telefon) „Pasek widoków na dole ekranu” – przyciski widoków i menu w dolnym pasku nawigacji,
   pasek „Ja” na górze; domyślna wartość – decyzja przy akceptacji projektu (wzór AQQ-RS ma pasek u góry).
-- ☐ Pole pisania w rozmowie: przycisk Wyślij ≥ 48 px, emotki i załącznik w jednym rzędzie, pasek nad
+- ◐ (2026-12-10: „Wyślij” 52×48 px, narzędzia w rzędzie pod polem; zrzut t13; wysoka klawiatura i dzielony ekran – do sprawdzenia na emulatorze/telefonie) Pole pisania w rozmowie: przycisk Wyślij ≥ 48 px, emotki i załącznik w jednym rzędzie, pasek nad
   klawiaturą (jest) – sprawdzić z wysoką klawiaturą i trybem dzielonego ekranu.
-- ☐ Pola dotyku ≥ 48 dp w całym programie (przegląd okien z etapu „Układ pozostałych okien”), czytelność przy
+- ◐ (2026-12-10: okno główne, rozmowa, arkusze, okna pytań; pozostałe okna i skala czcionki 130 % – do przeglądu na telefonie) Pola dotyku ≥ 48 dp w całym programie (przegląd okien z etapu „Układ pozostałych okien”), czytelność przy
   dużej czcionce systemu (skala 130 %) – bez uciętych napisów.
 
 ### F. Decyzje i projekt
