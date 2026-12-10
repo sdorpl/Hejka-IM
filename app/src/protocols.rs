@@ -105,6 +105,22 @@ fn protocol_of(app: &AppHandle, account: u32) -> Option<(String, Protocol)> {
         .map(|(id, _, p)| (id, p))
 }
 
+/// Funkcje sieci konta (`protocol.features`) albo `None` – konto Jabber (także konto wtyczki, której
+/// już nie ma – wtedy pusta lista).
+pub fn features_of(app: &AppHandle, account: u32) -> Option<Vec<String>> {
+    let acc = app
+        .state::<crate::state::AppState>()
+        .accounts()
+        .into_iter()
+        .find(|a| a.id == account)?;
+    acc.protocol.as_ref()?;
+    Some(
+        protocol_of(app, account)
+            .map(|(_, p)| p.features)
+            .unwrap_or_default(),
+    )
+}
+
 /// Adresy uczestników nowej konferencji z okna: kontakty sieci konta, bez powtórzeń, do
 /// [`hejka_wasm::session::MAX_PARTICIPANTS`]. Sesja wtyczki sprawdza je jeszcze raz.
 fn room_participants(domain: &str, jids: &[String]) -> Result<Vec<String>, String> {

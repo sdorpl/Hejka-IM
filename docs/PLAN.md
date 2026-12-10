@@ -1284,7 +1284,16 @@ commit w programie, potem w `Hejka-GG`):
    `room-invitation` (`room`, `from` – program pyta użytkownika, chyba że ustawienie wtyczki mówi inaczej). Dla GG:
    pakiety `CHAT_*` GG 11 (opis z libgadu), ustawienie „Nie dołączaj automatycznie do konferencji GG” (wzór
    AQQ 3.0), polecenie „Konferencja GG” w menu kontaktu i programu.
-3. ☐ **Obrazki w wiadomościach** – wtyczka → program: `message` z `images` (`[{name, type, data}]` – do 4 na
+3. ◐ **Obrazki w wiadomościach** (2026-12-10 program ✅ – funkcja `images` w `protocol.features`, `hejka-wasm`
+   `session/images.rs`, test sesji `api3_images`, zrzut 84g scenariusza `siec-wtyczki`. Decyzje: obrazki
+   przychodzą bez pytania, więc program trzyma je w katalogu danych (`obrazki/<SHA-1>.<rozszerzenie>`, jak
+   awatary – bez zaśmiecania folderu odebranych i bez nazw od nadawcy), nie w folderze pobranych; znacznik
+   w treści zamienia rdzeń na tę nazwę, a znacznik bez obrazka staje się tekstem `[obrazek …]` (rozmówca nie
+   wstawi cudzego pliku); zły obrazek odrzuca całą wiadomość; wysyłka – forma „Obrazek” okna „Forma doręczenia”,
+   wiersz rozmowy ze znacznikiem i kopią obrazka; archiwum pokazuje znacznik tekstem. Zostaje część GG
+   w `Hejka-GG`: `features` z `images`, obrazki GG 11 – `<img name>` w treści → znacznik, prośba o obrazek
+   i odpowiedź z danymi (pakiety `IMAGE_REQUEST`/`IMAGE_REPLY`) → `images` w `message`; `send-image` → obrazek
+   w wiadomości GG z odpowiedzią na prośbę odbiorcy) – wtyczka → program: `message` z `images` (`[{name, type, data}]` – do 4 na
    wiadomość, do 1 MiB każdy, PNG/JPEG/GIF/WebP sprawdzane przez rdzeń jak awatary; w treści znacznik
    `{image:<name>}` zamieniany przez okno rozmowy na obrazek z pliku pobranych); program → wtyczka:
    `send-image` (`to`, `name`, `type`, `data`) z przycisku obrazka w oknie rozmowy (dziś „Ta sieć nie obsługuje

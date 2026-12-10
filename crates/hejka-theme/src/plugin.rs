@@ -320,8 +320,9 @@ pub const ICON_STATES: [&str; 8] = [
 ];
 /// Strony sieci, które program umie otworzyć: rejestracja, przypomnienie hasła, konto.
 pub const LINK_KINDS: [&str; 3] = ["register", "password", "account"];
-/// Funkcje sieci wtyczki (`protocol.features`, API 3): `rooms` – konferencje (pokoje sieci).
-pub const PROTOCOL_FEATURES: [&str; 1] = ["rooms"];
+/// Funkcje sieci wtyczki (`protocol.features`, API 3): `rooms` – konferencje (pokoje sieci),
+/// `images` – obrazki w wiadomościach.
+pub const PROTOCOL_FEATURES: [&str; 2] = ["rooms", "images"];
 
 /// Identyfikator konta w sieci wtyczki (pole „login” w oknie konta).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -1602,11 +1603,11 @@ mod tests {
     fn protocol_plugin_api3_limits() {
         let m = manifest(
             r#"{"api":3,"module":"gg.wasm","protocol":{"name":"N","domain":"n","login":{"label":"L"},
-                "limits":{"message":1989,"description":255},"features":["rooms","rooms"]}}"#,
+                "limits":{"message":1989,"description":255},"features":["rooms","images","rooms"]}}"#,
         );
         let (p, _) = load(&m, &wasm_files()).unwrap();
         let p = p.protocol.unwrap();
-        assert_eq!(p.features, ["rooms"]);
+        assert_eq!(p.features, ["rooms", "images"]);
         assert!(p.has("rooms") && !p.has("files"));
         assert_eq!(
             p.limits,

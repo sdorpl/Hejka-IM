@@ -365,7 +365,7 @@ wiadomości wysłane z innego programu na tym samym koncie i zaległe (z czasem)
 katalog osób w oknie wyszukiwania, polecenia i ustawienia wtyczki, powiadomienia, dane wtyczki i pobieranie przez
 HTTPS (z hostów oznaczonych `plain` – także HTTP). API 3 dodaje okna dialogowe wtyczki (`dialog`, niżej),
 potwierdzenia doręczenia i przeczytania (`message-ack`), błąd wiadomości, prośbę o uwagę, wizytówki, limity
-sieci i konferencje (`protocol.features`).
+sieci, konferencje i obrazki (`protocol.features`).
 Bez API 2 zmiany listy z okien programu kończą się
 komunikatem „ta funkcja nie jest jeszcze dostępna”.
 
@@ -423,7 +423,7 @@ komunikatem „ta funkcja nie jest jeszcze dostępna”.
   wysyła (komunikat w oknie rozmowy, tekst zostaje w polu pisania), `description` (1–1024) – dłuższy opis stanu
   program przycina przed `set-status`.
 - `protocol.features` (API 3) – funkcje sieci, które program ma proponować dla jej kont: `rooms` –
-  konferencje (niżej, „Konferencje”). Bez funkcji na liście program jej nie proponuje, a sesja odrzuca jej akcje.
+  konferencje (niżej, „Konferencje”), `images` – obrazki w wiadomościach (niżej, „Obrazki”). Bez funkcji na liście program jej nie proponuje, a sesja odrzuca jej akcje.
 - Uprawnienia: API 1 – tylko `network`; API 2 – także `notify`, `storage` i `http` (z listą `plugin.http`, jak
   dla wtyczek JS, także z wpisami `plain`). Polecenia (`commands`) – od API 2; pola ustawień (`settings`) – każda wersja.
 
@@ -474,6 +474,7 @@ do dziennika programu.
 | `vcard-get` | 3 | `id` (login kontaktu; własna wizytówka – login konta) | okno „Wizytówka” prosi o dane – odpowiedź akcją `vcard` |
 | `hook` | 3 | `name`, `data`, `from` (identyfikator wtyczki nadawcy) | wiadomość innej wtyczki na zaczep zgłoszony akcją `hook-register` – jak u wtyczek JS |
 | `dialog-reply` | 3 | `request`, `button`, `values` (nazwa pola → tekst) | użytkownik odpowiedział w oknie wtyczki; zamknięcie okna (✕, Escape) – `cancel` z pustymi polami |
+| `send-image` | 3 | `to`, `name` (nazwa pliku od użytkownika, oczyszczona), `type` (`image/png`, `image/jpeg`, `image/gif`, `image/webp` – po treści), `data` (base64, do 1 MiB) | obrazek z okna rozmowy (forma „Obrazek”; `images`) |
 | `room-create` | 3 | `participants` (loginy, 1–100, bez loginu konta) | użytkownik zakłada konferencję z kontaktami (`rooms`) – odpowiedź `room-joined` z identyfikatorem nadanym przez sieć |
 | `room-send` | 3 | `room`, `body` | wiadomość do konferencji (program pokazuje ją od razu jako własną) |
 | `room-invite` | 3 | `room`, `id` | zaproszenie kontaktu do konferencji (okno pokoju) |
@@ -491,7 +492,7 @@ do dziennika programu.
 | `connection` | 1 | `state`: `connecting`, `online`, `retrying` (`reason`, `retry_in` w s), `auth-failed` (`reason`), `closed` | stan konta w pasku stanu i zasobniku |
 | `roster` | 1 | `contacts`: `[{id, name, groups}]` | cała lista kontaktów (zastępuje poprzednią) |
 | `presence` | 1 | `id`, `status` (jak w `set-status` albo `unavailable`), `description` | stan kontaktu |
-| `message` | 1 | `from`, `body` (tekst); API 2: `time` (sekundy od 1970 UTC – wiadomość zaległa) albo `sent: true` z `to` zamiast `from` | wiadomość do okna rozmowy, archiwum i powiadomień; `sent` – wysłana z innego programu na tym koncie (w oknie i archiwum jako własna) |
+| `message` | 1 | `from`, `body` (tekst); API 2: `time` (sekundy od 1970 UTC – wiadomość zaległa) albo `sent: true` z `to` zamiast `from`; API 3 (`images`): `images` – do 4 obrazków `{name, type, data}` (niżej, „Obrazki”) | wiadomość do okna rozmowy, archiwum i powiadomień; `sent` – wysłana z innego programu na tym koncie (w oknie i archiwum jako własna) |
 | `chat-state` | 1 | `from`, `state` | kontakt pisze / przestał |
 | `error` | 1 | `text` | komunikat dla użytkownika |
 | `log` | 1 | `text` | wpis w dzienniku programu |
@@ -559,6 +560,20 @@ pokojów). Do konferencji, z której się wyszło, wraca się tylko z nowego zap
 uprawnienia i zniszczenie pokoju – w konferencjach sieci wtyczki ich nie ma (komunikat w oknie pokoju). Limity:
 do 32 konferencji i 32 zaproszeń naraz na konto, do 100 uczestników w akcji; akcje z konferencji, w której sesji
 nie ma, są odrzucane.
+
+### Obrazki (API 3, `images`)
+
+Akcja `message` (także `room-message`) może nieść `images`: do 4 obrazków `{ "name": "kot.png", "type":
+"image/png", "data": "<base64>" }` – PNG, JPEG, GIF albo WebP do 1 MiB (rodzaj sprawdza program po zawartości;
+`type` – gdy podany – musi się zgadzać), `name` – litery, cyfry, `.`, `_`, `-` (do 64 znaków), różne w jednej
+wiadomości. W treści wtyczka stawia znaczniki `{image:kot.png}` w miejscach obrazków; obrazek bez znacznika
+program dopisuje na końcu. Program zapisuje obrazek w swoim katalogu danych pod nazwą z jego skrótu SHA-1
+(`obrazki/<sha1>.png` – ten sam obrazek drugi raz nie zajmuje miejsca) i zamienia znacznik na tę nazwę; okno
+rozmowy pokazuje w jego miejscu obrazek (archiwum zachowuje znacznik). Znacznik bez obrazka – także wpisany przez
+rozmówcę – staje się tekstem `[obrazek …]`. Zły obrazek odrzuca całą wiadomość (wpis w dzienniku).
+W drugą stronę: w oknie rozmowy z kontaktem tej sieci „Wyślij plik”, wklejony albo upuszczony obrazek otwiera
+okno „Forma doręczenia” z formą „Obrazek” (plik i URL – tylko z funkcją `files`, adresów sieć wtyczki nie ma);
+program wysyła zdarzenie `send-image` i pokazuje obrazek w rozmowie jako własny.
 
 Certyfikat serwera, który nie przeszedł weryfikacji, kończy połączenie oknem „Weryfikacja certyfikatu” jak dla
 XMPP. Hasło konta trafia do wtyczki tylko w `connect` i nie jest zapisywane w logach. Identyfikatory kontaktów

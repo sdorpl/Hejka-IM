@@ -19,10 +19,12 @@
 //! i prośbę o uwagę w obie strony (`attention`) oraz zaczepy – wiadomości między wtyczkami
 //! (`hook-register`, `hook-send`, zdarzenie `hook`) i zapis nowego hasła konta
 //! (`account-password` – tylko hasło wpisane w oknie wtyczki), wizytówki (`vcard-get`, `vcard`)
-//! i konferencje sieci ([`rooms`], funkcja `rooms` w `protocol.features`).
+//! konferencje sieci ([`rooms`], funkcja `rooms` w `protocol.features`) i obrazki w wiadomościach
+//! ([`images`], funkcja `images`).
 
 mod dialog;
 mod directory;
+mod images;
 mod rooms;
 
 pub use dialog::Dialog;
@@ -30,6 +32,8 @@ pub use dialog::Dialog;
 pub use dialog::{
     BUTTONS as DIALOG_BUTTONS, FIELD_MAX as DIALOG_FIELD_MAX, MAX_FIELDS as DIALOG_MAX_FIELDS,
 };
+/// Limity obrazków w wiadomości sieci wtyczki.
+pub use images::{MAX_IMAGE, MAX_IMAGES};
 /// Limity konferencji sieci wtyczki (pokoje sesji, zaproszenia, uczestnicy w akcji).
 pub use rooms::{MAX_INVITES as ROOM_MAX_INVITES, MAX_PARTICIPANTS, MAX_ROOMS};
 
@@ -108,6 +112,13 @@ pub trait PluginHost: Send + Sync {
     fn hook_send(&self, name: &str, data: Value) -> Result<usize, String> {
         let _ = (name, data);
         Err("zaczepy niedostępne".into())
+    }
+    /// Obrazek z wiadomości (API 3, `images`), sprawdzony przez sesję, do zapisu pod nazwą `name`
+    /// (`<SHA-1>.<rozszerzenie>`, [`hejka_core::media::is_chat_image_name`]); ten sam plik może
+    /// przyjść kilka razy.
+    fn save_image(&self, name: &str, data: &[u8]) -> Result<(), String> {
+        let _ = (name, data);
+        Err("obrazki niedostępne".into())
     }
 }
 
@@ -585,6 +596,13 @@ impl Session {
                     Err(e) => return self.emit(Event::Error(e)),
                 }
             }
+            // Obrazek z okna rozmowy (API 3, `images`).
+            Command::Plugin { name, data } if self.v3() && name == "send-image" => {
+                match self.send_image(&data) {
+                    Ok(ev) => ev,
+                    Err(e) => return self.emit(Event::Error(e)),
+                }
+            }
             Command::Plugin { name, data } if self.v3() && name == "room-decline" => {
                 let Some(ev) = self.room_decline(&data) else {
                     return;
@@ -858,6 +876,8 @@ impl Session {
                     .and_then(Value::as_str)
                     .ok_or("brak „body”")?;
                 let (body, truncated) = clean_message(body);
+                // API 3: obrazki w wiadomości (`images`).
+                let body = self.with_images(args, &body)?;
                 if body.trim().is_empty() {
                     return Ok(());
                 }

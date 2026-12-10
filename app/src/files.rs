@@ -624,6 +624,23 @@ pub fn file_send(
     let staged = lock(&files.staged)
         .remove(&id)
         .ok_or("Nie ma takiego pliku")?;
+    // Konto sieci wtyczki (API 3): obrazki i pliki przez wtyczkę, bez usługi serwera.
+    if let Some(features) = crate::protocols::features_of(&app, account) {
+        return match delivery {
+            Delivery::Image if features.iter().any(|f| f == "images") => {
+                send_plugin_image(&app, account, &jid, &staged)
+            }
+            _ => {
+                let _ = std::fs::remove_file(&staged.path);
+                Err(match delivery {
+                    Delivery::Image => "Ta sieć nie przyjmuje obrazków.",
+                    Delivery::Url => "Ta sieć nie ma serwera plików – nie można wysłać adresu.",
+                    Delivery::File => "Ta sieć nie obsługuje wysyłania plików.",
+                }
+                .into())
+            }
+        };
+    }
     let max = lock(&files.upload).get(&account).copied();
     let Some(max) = max else {
         let _ = std::fs::remove_file(&staged.path);
@@ -673,22 +690,48 @@ pub fn file_send(
 }
 
 /// Czy konto może wysyłać pliki (usługa serwera znaleziona) i limit rozmiaru.
+/// `image`, `file`, `url` – formy doręczenia, które konto przyjmuje (okno „Forma doręczenia”).
 #[derive(Serialize)]
 pub struct UploadInfo {
     pub available: bool,
     pub max_size: Option<u64>,
+    pub image: bool,
+    pub file: bool,
+    pub url: bool,
 }
 
 #[tauri::command]
-pub fn file_upload_info(files: State<'_, Files>, account: u32) -> UploadInfo {
-    match lock(&files.upload).get(&account) {
+pub fn file_upload_info(app: AppHandle, account: u32) -> UploadInfo {
+    // Sieć wtyczki (API 3): obrazki (`images`) i pliki (`files`) przez wtyczkę, bez adresów.
+    if let Some(features) = crate::protocols::features_of(&app, account) {
+        let image = features.iter().any(|f| f == "images");
+        let file = features.iter().any(|f| f == "files");
+        return UploadInfo {
+            available: image || file,
+            max_size: Some(if file {
+                MAX_SEND
+            } else {
+                media::MAX_CHAT_IMAGE as u64
+            }),
+            image,
+            file,
+            url: false,
+        };
+    }
+    match lock(&app.state::<Files>().upload).get(&account) {
         Some(max) => UploadInfo {
             available: true,
             max_size: *max,
+            image: true,
+            file: true,
+            url: true,
         },
         None => UploadInfo {
             available: false,
             max_size: None,
+            image: false,
+            file: false,
+            url: false,
         },
     }
 }
@@ -976,6 +1019,94 @@ pub fn cancel_all(app: &AppHandle) {
     for c in lock(&app.state::<Files>().cancels).values() {
         c.cancel();
     }
+}
+
+// ---------------------------------------------------------------- obrazki z wiadomości sieci wtyczek
+
+/// Zapisuje obrazek z wiadomości sieci wtyczki (API 3, `images`; sprawdzony w `hejka-wasm`) w katalogu
+/// danych programu pod nazwą `<SHA-1>.<rozszerzenie>` – ten sam obrazek drugi raz nie zajmuje miejsca.
+/// Katalog danych, nie folder odebranych: obrazki przychodzą bez pytania, jak awatary.
+pub fn save_chat_image(app: &AppHandle, name: &str, data: &[u8]) -> Result<(), String> {
+    if !media::is_chat_image_name(name)
+        || data.len() > media::MAX_CHAT_IMAGE
+        || media::sniff(data).is_none_or(|k| !name.ends_with(&format!(".{}", k.ext())))
+    {
+        return Err("zły obrazek".into());
+    }
+    let dir = app.state::<AppState>().data_path(media::CHAT_IMAGES_DIR);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Błąd zapisu obrazka: {e}"))?;
+    let path = dir.join(name);
+    if path.is_file() {
+        return Ok(());
+    }
+    hejka_core::store::write_atomic(&path, data).map_err(|e| format!("Błąd zapisu obrazka: {e}"))
+}
+
+/// Obrazek z wiadomości sieci wtyczki dla okna rozmowy (`data:`); nazwa – tylko nadana przez rdzeń.
+#[tauri::command]
+pub fn chat_image(app: AppHandle, name: String) -> Result<String, String> {
+    if !media::is_chat_image_name(&name) {
+        return Err("Nieprawidłowa nazwa obrazka".into());
+    }
+    let path = app
+        .state::<AppState>()
+        .data_path(media::CHAT_IMAGES_DIR)
+        .join(&name);
+    let data = std::fs::read(&path).map_err(|_| "Obrazka nie ma w pamięci programu".to_owned())?;
+    let kind = media::sniff(&data)
+        .filter(|_| data.len() <= media::MAX_CHAT_IMAGE)
+        .ok_or("To nie jest obrazek")?;
+    Ok(data_url(kind, &data))
+}
+
+/// Obrazek z okna rozmowy do kontaktu sieci wtyczki (forma „Obrazek”): zdarzenie `send-image` do
+/// wtyczki, kopia w pamięci obrazków i wiersz rozmowy ze znacznikiem obrazka.
+fn send_plugin_image(
+    app: &AppHandle,
+    account: u32,
+    jid: &str,
+    staged: &Staged,
+) -> Result<(), String> {
+    let data = std::fs::read(&staged.path).map_err(|e| e.to_string());
+    let _ = std::fs::remove_file(&staged.path);
+    let data = data?;
+    let kind = media::sniff(&data).ok_or("To nie jest obrazek")?;
+    if data.len() > media::MAX_CHAT_IMAGE {
+        return Err(format!(
+            "Obrazek jest za duży – sieć przyjmuje do {}",
+            media::human_size(media::MAX_CHAT_IMAGE as u64)
+        ));
+    }
+    let name = format!("{}.{}", hejka_xmpp::sha1_hex(&data), kind.ext());
+    save_chat_image(app, &name, &data)?;
+    let net = app.state::<Net>();
+    let id = AccountId(account);
+    net.send(
+        id,
+        Command::Plugin {
+            name: "send-image".into(),
+            data: serde_json::json!({
+                "to": jid,
+                "name": staged.name,
+                "data": base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &data),
+            }),
+        },
+    )?;
+    let (line, _) = net.model().push_line(
+        id,
+        jid,
+        false,
+        format!("{{image:{name}}}"),
+        String::new(),
+        now(),
+    );
+    crate::net::archive_outgoing(app, id, jid, &line);
+    let _ = app.emit(
+        "chat-line",
+        serde_json::json!({ "account": account, "jid": jid, "line": line }),
+    );
+    crate::addons::play(app, "message_out");
+    Ok(())
 }
 
 // ---------------------------------------------------------------- komendy: obrazki i awatary

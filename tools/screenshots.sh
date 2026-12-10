@@ -1777,7 +1777,7 @@ cat >"$out/przekaznik/addon.json" <<'JSON'
 {"format": 1, "kind": "plugin", "id": "przekaznik", "name": "Przekaźnik", "version": "1.0",
  "plugin": {"api": 3, "module": "relay.wasm",
   "protocol": {"name": "Przekaźnik", "domain": "demo", "login": {"label": "Login", "digits": false, "max": 32},
-   "limits": {"message": 20, "description": 30}, "features": ["rooms"]}}}
+   "limits": {"message": 20, "description": 30}, "features": ["rooms", "images"]}}}
 JSON
 python3 -I "$root/tools/pack-addon.py" "$out/przekaznik" "$out/przekaznik.hjk" >/dev/null
 python3 -I "$root/tools/pack-addon.py" "$root/docs/przyklady/zaczep-odpowiedz" "$out/zaczep-odpowiedz.hjk" >/dev/null
@@ -1872,6 +1872,9 @@ $X type "Krotka"
 $X key Return
 sleep 1
 grep -q '"body": "Krotka"' "$out/relay.log" || fail "wiadomość w limicie sieci nie została wysłana"
+sleep 1
+[ -n "$(ls "$HEJKA_DATA_DIR/obrazki/"*.png 2>/dev/null)" ] || fail "obrazek z wiadomości sieci nie zapisany"
+shot 84g-obrazek-sieci
 $X key ctrl+w
 sleep 1
 kill "$pid"

@@ -254,6 +254,7 @@ impl Session {
                     .and_then(Value::as_str)
                     .ok_or("brak „body”")?;
                 let (body, truncated) = clean_message(body);
+                let body = self.with_images(args, &body)?;
                 if body.trim().is_empty() {
                     return Ok(());
                 }

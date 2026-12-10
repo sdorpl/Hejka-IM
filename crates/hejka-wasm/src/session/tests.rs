@@ -50,6 +50,8 @@ struct TestHost {
     hook_sent: Mutex<Vec<(String, Value)>>,
     /// Hasła zapisane akcją `account-password`.
     passwords: Mutex<Vec<String>>,
+    /// Obrazki z wiadomości: nazwa nadana przez rdzeń i rozmiar.
+    images: Mutex<Vec<(String, usize)>>,
 }
 
 impl PluginHost for TestHost {
@@ -76,6 +78,14 @@ impl PluginHost for TestHost {
             .lock()
             .unwrap()
             .push(password.expose().to_owned());
+        Ok(())
+    }
+    fn save_image(&self, name: &str, data: &[u8]) -> Result<(), String> {
+        assert!(hejka_core::media::is_chat_image_name(name), "{name}");
+        self.images
+            .lock()
+            .unwrap()
+            .push((name.to_owned(), data.len()));
         Ok(())
     }
     fn hook_register(&self, name: &str) -> Result<(), String> {
@@ -1185,6 +1195,79 @@ async fn api3_rooms() {
         body: "x".into(),
     });
     assert!(matches!(next(&mut rx).await, Event::RoomError { .. }));
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+}
+
+/// Obrazki w wiadomościach (API 3, `images`): sprawdzone, zapisane pod nazwą rdzenia, znaczniki
+/// w treści zamienione; obcy znacznik przestaje nim być; obrazek z okna – `send-image`.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_images() {
+    let png = b"\x89PNG\r\n\x1a\nobrazek".to_vec();
+    let name = format!("{}.png", hejka_xmpp::sha1_hex(&png));
+    let host = Arc::new(TestHost::default());
+    let mut cfg = config(3, None);
+    cfg.host = Some(host.clone());
+    cfg.features = vec!["images".into()];
+    let (handle, mut rx, peer) = online(cfg).await;
+    // SVG, za dużo obrazków, zły `type` – cała wiadomość odrzucona.
+    peer.act(
+        "message",
+        json!({ "from": "ala", "body": "x", "images": [{ "name": "a", "data": B64.encode("<svg/>") }] }),
+    );
+    peer.act(
+        "message",
+        json!({ "from": "ala", "body": "x", "images": [{ "name": "a", "type": "image/gif", "data": B64.encode(&png) }] }),
+    );
+    peer.act(
+        "message",
+        json!({ "from": "ala", "body": "Zobacz {image:kot.png} i {image:../x}",
+                "images": [{ "name": "kot.png", "type": "image/png", "data": B64.encode(&png) }] }),
+    );
+    let Event::Message { body, .. } = next(&mut rx).await else {
+        panic!("wiadomość")
+    };
+    assert_eq!(body, format!("Zobacz {{image:{name}}} i [obrazek ../x]"));
+    // Obrazek bez znacznika i bez tekstu – sam znacznik.
+    peer.act(
+        "message",
+        json!({ "from": "ala", "body": "", "images": [{ "name": "b", "data": B64.encode(&png) }] }),
+    );
+    let Event::Message { body, .. } = next(&mut rx).await else {
+        panic!("wiadomość")
+    };
+    assert_eq!(body, format!("{{image:{name}}}"));
+    assert_eq!(host.images.lock().unwrap().len(), 2);
+    handle.send(Command::Plugin {
+        name: "send-image".into(),
+        data: json!({ "to": "bob@demo", "name": "zdjęcie/1.png", "data": B64.encode(&png) }),
+    });
+    let mut peer = peer;
+    let ev = peer.event("send-image").await;
+    assert_eq!(
+        (ev["to"].as_str(), ev["type"].as_str()),
+        (Some("bob"), Some("image/png"))
+    );
+    assert!(!ev["name"].as_str().unwrap().contains('/'));
+    handle.send(Command::Plugin {
+        name: "send-image".into(),
+        data: json!({ "to": "bob@demo", "name": "a.svg", "data": B64.encode("<svg/>") }),
+    });
+    assert!(matches!(next(&mut rx).await, Event::Error(_)));
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+
+    // Sieć bez `images`: wiadomość z obrazkami odrzucona, treść bez zmian.
+    let (handle, mut rx, peer) = online(config(3, None)).await;
+    peer.act(
+        "message",
+        json!({ "from": "ala", "body": "x", "images": [{ "name": "a", "data": B64.encode(&png) }] }),
+    );
+    peer.act("message", json!({ "from": "ala", "body": "{image:a}" }));
+    let Event::Message { body, .. } = next(&mut rx).await else {
+        panic!("wiadomość")
+    };
+    assert_eq!(body, "{image:a}");
     handle.send(Command::Disconnect);
     until(&mut rx, |e| *e == Event::Closed).await;
 }

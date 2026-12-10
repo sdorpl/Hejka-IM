@@ -855,6 +855,7 @@ konta (`Account/Events`, `Account/RunEvent` z `ACCOUNT_EVENT_CHANGEPASS`).
 | `Contacts/AckMsg`, `System/Error` | wysłana wiadomość nie ma numeru – brak doręczenia i błędu przy wiadomości | `send-message` z `id`; akcje `message-ack` (`id`, `delivered`/`read`), `message-error` (`id`, `text` – w oknie rozmowy przy wiadomości) |
 | `MaxMsgLength`, `MaxStatusLength` | program nie zna limitów sieci | `protocol.limits` (`message`, `description` – znaki); okno rozmowy i okno opisu je pokazują i przycinają |
 | `System/Chat`, `Chat/Open` (konferencje sieci) | rozmowy wieloosobowe innej sieci | ✅ `protocol.features: ["rooms"]`, zdarzenia `room-create`/`-send`/`-invite`/`-leave`/`-invite-reply`, akcje `room-joined`/`-participant`/`-message`/`-left`/`-invitation` – okno pokoju programu pod adresem `<id>@rooms.<domena>` (niżej, „Konferencje sieci wtyczki”) |
+| `SendPic`, `SendPic/SizeCheck`, `GetNewCacheItemPath` (obrazki w wiadomości) | obrazki innej sieci | ✅ `protocol.features: ["images"]`, `images` w akcji `message`, zdarzenie `send-image`; pamięć obrazków programu zamiast ścieżki od wtyczki (niżej, „Obrazki w wiadomościach sieci wtyczki”) |
 | `Query`, `OnlineCheck`, `IsAgentEnabled` | program nie wie, czego sieć nie umie (dziś komunikat po fakcie) | `protocol.features` (`files`, `images`, `rooms`, `vcard`, `typing`, `blocking`…) – pozycje menu i przyciski wyszarzone z góry |
 | `ResVCard` (wtyczka) | wizytówka kontaktu innej sieci | zdarzenie `vcard-get`, akcja `vcard` (pola jak w oknie wizytówki) |
 | `Contacts/Attention` | prośba o uwagę w innej sieci | `attention` w obie strony (gdy sieć ma) |
@@ -893,6 +894,18 @@ wysłana wiadomość jest od razu w oknie jako własna (GG nie odsyła własnych
 konfiguracja, przynależności i zniszczenie – komunikat „W konferencjach sieci … tej funkcji nie ma”; po wyjściu
 (zamknięcie karty) wraca się tylko z nowego zaproszenia. Sesja odrzuca akcje z konferencji, w której nie jest,
 i trzyma do 32 konferencji i 32 zaproszeń.
+
+### Obrazki w wiadomościach sieci wtyczki (API 3, 2026-12-10)
+
+Wzór dawał wtyczce sieci ścieżkę w pamięci podręcznej (`GetNewCacheItemPath`) i wstawiał obrazek do HTML
+wiadomości. Hejka nie daje wtyczce ścieżek ani HTML: wtyczka podaje dane obrazka (do 4 na wiadomość, do 1 MiB,
+rodzaj sprawdzany po treści), rdzeń zapisuje je w katalogu danych `obrazki/` pod nazwą `<SHA-1>.<rozszerzenie>`
+i wstawia do treści znacznik `{image:<nazwa>}`; okno rozmowy zamienia go na obrazek tylko w rozmowach sieci
+z funkcją `images` i tylko dla nazw w tej postaci (komenda `chat_image` czyta wyłącznie ten katalog). Znacznik
+bez obrazka (także wpisany przez rozmówcę) staje się tekstem. Odstępstwo od PLAN-u („z pliku pobranych”):
+obrazki przychodzą bez pytania, więc trafiają do katalogu danych jak awatary, a nie do folderu odebranych.
+Wysyłanie – ta sama „Forma doręczenia” co dla Jabbera; dla sieci wtyczki dostępne są tylko formy z jej funkcji
+(„Obrazek” z `images`, „Plik” z `files`, „URL” – nigdy).
 
 ## Sieć GG – dodatek z wtyczką WASM (wzór: wtyczka sieci GG z AQQ 3.0, `GGNet.dll`)
 

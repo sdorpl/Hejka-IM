@@ -4,7 +4,7 @@
 
 const { invoke, listen, $, notice } = Hejka;
 const appWindow = window.__TAURI__.window.getCurrentWindow();
-const view = { target: null, i: 0, sent: new Set() };
+const view = { target: null, i: 0, sent: new Set(), info: null };
 
 function size(n) {
   if (n < 1024) return `${n} B`;
@@ -31,7 +31,12 @@ async function render() {
     : size(f.size);
   $("#delivery-icon").textContent = f.image ? "🖼" : "📄";
   $("#delivery-warn").hidden = !f.too_big;
-  $("#as-image").disabled = !f.image || f.too_big;
+  // Formy, które konto przyjmuje (sieć z wtyczki – bez URL, obrazki i pliki według jej funkcji).
+  const info = view.info || { image: true, file: true, url: true };
+  const tooBig = f.too_big || (info.max_size && !info.file && f.size > info.max_size);
+  $("#as-image").disabled = !f.image || tooBig || !info.image;
+  $("#as-file").disabled = !info.file;
+  $("#as-url").disabled = !info.url;
   const img = $("#delivery-image");
   img.removeAttribute("src");
   if (f.image && !f.too_big) {
@@ -85,6 +90,7 @@ async function load() {
   view.i = 0;
   view.sent = new Set();
   if (!view.target) { appWindow.close(); return; }
+  view.info = await invoke("file_upload_info", { account: view.target.account }).catch(() => null);
   render();
 }
 listen("delivery-target", load);

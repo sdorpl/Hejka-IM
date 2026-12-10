@@ -66,6 +66,17 @@ pub fn sniff(data: &[u8]) -> Option<ImageKind> {
     }
 }
 
+/// Największy obrazek w wiadomości sieci wtyczki (API 3 wtyczek protokołowych).
+pub const MAX_CHAT_IMAGE: usize = 1024 * 1024;
+/// Katalog obrazków z wiadomości sieci wtyczek w katalogu danych programu.
+pub const CHAT_IMAGES_DIR: &str = "obrazki";
+
+/// Nazwa pliku obrazka z wiadomości: `<SHA-1 treści>.<rozszerzenie>` (nadaje ją rdzeń, nie nadawca).
+pub fn is_chat_image_name(name: &str) -> bool {
+    name.split_once('.')
+        .is_some_and(|(hash, ext)| is_hash(hash) && matches!(ext, "png" | "jpg" | "gif" | "webp"))
+}
+
 /// Skrót awatara (SHA-1, 40 małych cyfr szesnastkowych – XEP-0153 i XEP-0084).
 pub fn is_hash(s: &str) -> bool {
     s.len() == 40
@@ -270,6 +281,22 @@ pub fn human_size(bytes: u64) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn chat_image_names_come_only_from_the_core() {
+        let h = "0123456789abcdef0123456789abcdef01234567";
+        assert!(is_chat_image_name(&format!("{h}.png")));
+        assert!(is_chat_image_name(&format!("{h}.webp")));
+        for bad in [
+            format!("{h}.svg"),
+            format!("../{h}.png"),
+            "a.png".into(),
+            format!("{h}.png.png"),
+            h.to_owned(),
+        ] {
+            assert!(!is_chat_image_name(&bad), "{bad}");
+        }
+    }
+
     use super::*;
 
     const PNG: &[u8] = b"\x89PNG\r\n\x1a\nreszta";

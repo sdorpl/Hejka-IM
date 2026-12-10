@@ -1875,6 +1875,10 @@ impl hejka_wasm::PluginHost for ProtocolHost {
         Ok(())
     }
 
+    fn save_image(&self, name: &str, data: &[u8]) -> Result<(), String> {
+        crate::files::save_chat_image(&self.app, name, data)
+    }
+
     fn hook_register(&self, name: &str) -> Result<(), String> {
         let name = hook_name(&json!({ "name": name }))?;
         add_hook(

@@ -117,7 +117,7 @@ function lineNode(c, line, prev) {
   });
   const text = line.retracted
     ? [h("span", { class: "msg-retracted" }, "Wiadomość wycofana")]
-    : [quoteNode(c, line), withEmoticons(line.body, "chat"), attachmentNode(c, line), reactionsNode(c, line)];
+    : [quoteNode(c, line), ...bodyNodes(c, line.body), attachmentNode(c, line), reactionsNode(c, line)];
   return fragment(next ? [nextName, ...names] : names, {
     values,
     data: { line: String(line.id) },
@@ -348,6 +348,35 @@ function urlFileName(url) {
   }
 }
 
+// Obrazki w wiadomościach sieci z wtyczki (API 3, `images`): znacznik `{image:<SHA-1>.<rozszerzenie>}`
+// w treści – nazwę nadaje rdzeń, obrazek leży w pamięci programu (komenda `chat_image`).
+const IMAGE_MARK = /\{image:([0-9a-f]{40}\.(?:png|jpg|gif|webp))\}/g;
+const imagesNet = (c) => Hejka.hasFeature(c.room ? Hejka.roomProtocolOf(c.jid) : Hejka.protocolOf(c.jid), "images");
+
+/** Treść wiadomości z emotikonami; w rozmowach sieci z obrazkami – znaczniki zamienione na obrazki. */
+function bodyNodes(c, body) {
+  if (!body || !imagesNet(c) || !body.includes("{image:")) return [withEmoticons(body, "chat")];
+  const out = [];
+  let last = 0;
+  for (const m of body.matchAll(IMAGE_MARK)) {
+    if (m.index > last) out.push(withEmoticons(body.slice(last, m.index), "chat"));
+    const img = h("img", { class: "attachment-image chat-image", alt: "Obrazek", hidden: true });
+    invoke("chat_image", { name: m[1] })
+      .then((src) => {
+        const box = $("#messages");
+        const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+        img.onload = () => { if (atEnd) box.scrollTop = box.scrollHeight; };
+        img.src = src;
+        img.hidden = false;
+      })
+      .catch(() => { img.replaceWith(h("span", { class: "dim" }, "[obrazek niedostępny]")); });
+    out.push(h("div", { class: "attachment" }, img));
+    last = m.index + m[0].length;
+  }
+  if (last < body.length) out.push(withEmoticons(body.slice(last), "chat"));
+  return out;
+}
+
 /** Karta pod wiadomością-odnośnikiem: nazwa pliku, „Pobierz” i (dla obrazków, gdy opcja włączona) podgląd. */
 function attachmentNode(c, line) {
   const url = (line.body || "").trim();
@@ -407,7 +436,11 @@ async function sendFiles(list) {
   const c = current();
   if (!c || !list.length) return;
   const info = await invoke("file_upload_info", { account: c.account }).catch(() => null);
-  if (!info || !info.available) return notice("Serwer tego konta nie udostępnia wysyłania plików (HTTP File Upload).");
+  if (!info || !info.available) {
+    return notice(Hejka.protocolOf(c.jid) || Hejka.roomProtocolOf(c.jid)
+      ? "Ta sieć nie obsługuje wysyłania plików ani obrazków."
+      : "Serwer tego konta nie udostępnia wysyłania plików (HTTP File Upload).");
+  }
   let files = [...list];
   if (files.length > MAX_BATCH) {
     notice("Limit jednorazowo wysyłanych plików wynosi 10. Reszta plików została odrzucona.");
