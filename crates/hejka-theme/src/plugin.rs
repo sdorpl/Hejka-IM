@@ -320,6 +320,8 @@ pub const ICON_STATES: [&str; 8] = [
 ];
 /// Strony sieci, które program umie otworzyć: rejestracja, przypomnienie hasła, konto.
 pub const LINK_KINDS: [&str; 3] = ["register", "password", "account"];
+/// Funkcje sieci wtyczki (`protocol.features`, API 3): `rooms` – konferencje (pokoje sieci).
+pub const PROTOCOL_FEATURES: [&str; 1] = ["rooms"];
 
 /// Identyfikator konta w sieci wtyczki (pole „login” w oknie konta).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -375,6 +377,16 @@ pub struct Protocol {
     pub directory: bool,
     /// Limity sieci (API 3): najdłuższa wiadomość i opis stanu (znaki).
     pub limits: ProtocolLimits,
+    /// Funkcje sieci (API 3, [`PROTOCOL_FEATURES`]) – bez nich program nie proponuje tych
+    /// funkcji dla kont sieci, a sesja odrzuca ich akcje.
+    pub features: Vec<String>,
+}
+
+impl Protocol {
+    /// Sieć ma funkcję `feature` (`protocol.features`).
+    pub fn has(&self, feature: &str) -> bool {
+        self.features.iter().any(|f| f == feature)
+    }
 }
 
 /// Limity sieci wtyczki (`protocol.limits`, API 3); `None` – limit programu.
@@ -642,6 +654,8 @@ struct RawProtocol {
     directory: bool,
     #[serde(default)]
     limits: Option<RawLimits>,
+    #[serde(default)]
+    features: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -921,6 +935,9 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
         }
         if p.limits != ProtocolLimits::default() && raw.api < 3 {
             return Err(bad("protocol.limits wymaga API w wersji 3"));
+        }
+        if !p.features.is_empty() && raw.api < 3 {
+            return Err(bad("protocol.features wymaga API w wersji 3"));
         }
         if p.network.is_empty() != !permissions.contains(&Permission::Network) {
             return Err(bad(
@@ -1331,8 +1348,18 @@ fn protocol(raw: RawProtocol) -> Result<Protocol, Error> {
             }
         }
     };
+    let mut features: Vec<String> = Vec::new();
+    for f in raw.features {
+        if !PROTOCOL_FEATURES.contains(&f.as_str()) {
+            return Err(bad(format!("protocol.features: nieznana funkcja „{f}”")));
+        }
+        if !features.contains(&f) {
+            features.push(f);
+        }
+    }
     Ok(Protocol {
         limits,
+        features,
         name,
         domain: raw.domain,
         login,
@@ -1570,16 +1597,19 @@ mod tests {
         );
     }
 
-    /// Wtyczka protokołowa API 3: limity sieci.
+    /// Wtyczka protokołowa API 3: limity i funkcje sieci.
     #[test]
     fn protocol_plugin_api3_limits() {
         let m = manifest(
             r#"{"api":3,"module":"gg.wasm","protocol":{"name":"N","domain":"n","login":{"label":"L"},
-                "limits":{"message":1989,"description":255}}}"#,
+                "limits":{"message":1989,"description":255},"features":["rooms","rooms"]}}"#,
         );
         let (p, _) = load(&m, &wasm_files()).unwrap();
+        let p = p.protocol.unwrap();
+        assert_eq!(p.features, ["rooms"]);
+        assert!(p.has("rooms") && !p.has("files"));
         assert_eq!(
-            p.protocol.unwrap().limits,
+            p.limits,
             ProtocolLimits {
                 message: Some(1989),
                 description: Some(255)
@@ -1974,6 +2004,14 @@ mod tests {
             (
                 r#"{"api":3,"module":"gg.wasm","protocol":{"name":"N","domain":"n","login":{"label":"L"},"limits":{"obrazki":1}}}"#.to_owned(),
                 "",
+            ),
+            (
+                r#"{"api":2,"module":"gg.wasm","protocol":{"name":"N","domain":"n","login":{"label":"L"},"features":["rooms"]}}"#.to_owned(),
+                "features wymaga",
+            ),
+            (
+                r#"{"api":3,"module":"gg.wasm","protocol":{"name":"N","domain":"n","login":{"label":"L"},"features":["teleport"]}}"#.to_owned(),
+                "nieznana funkcja",
             ),
             (format!(r#"{{"api":1,"script":"plugin.js",{proto}}}"#), "tylko dla wtyczki WASM"),
             (

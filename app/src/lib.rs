@@ -341,6 +341,8 @@ pub fn run() {
             plugins::plugin_list,
             protocols::protocol_list,
             protocols::protocol_link_open,
+            protocols::protocol_room_create,
+            protocols::protocol_room_answer,
             plugins::plugin_set_enabled,
             plugins::plugin_news_set,
             plugins::news_fetch,

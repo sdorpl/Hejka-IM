@@ -1474,6 +1474,15 @@ const Hejka = (() => {
     const d = netOf(jid);
     return (d && protocols.find((p) => p.domain === d)) || null;
   }
+  /** Sieć z wtyczki konferencji `…@rooms.<domena>` (API 3) albo null. */
+  function roomProtocolOf(jid) {
+    const bare = String(jid || "").split("/")[0];
+    const at = bare.lastIndexOf("@");
+    const domain = at >= 0 ? bare.slice(at + 1) : "";
+    return domain.startsWith("rooms.") ? protocolOf(`x@${domain.slice(6)}`) : null;
+  }
+  /** Sieć z wtyczki ma funkcję (`protocol.features`, API 3), np. „rooms”. */
+  const hasFeature = (p, f) => Boolean(p && (p.features || []).includes(f));
   /** Kropka stanu kontaktu `jid` – z ikoną sieci, gdy to kontakt sieci z wtyczki. */
   function stateDot(status, jid, attrs = {}) {
     const net = netOf(jid);
@@ -1555,7 +1564,7 @@ const Hejka = (() => {
 
   return { touch, sheet, closeSheet, refreshIcons, setFrameIcon, invoke, listen, $, h, pickPackage, STATES, stateName, CHAT_STATES, notice, ask, confirm, popup, closePopups, back, time,
     smartDate, emoticons, withEmoticons, emoticonNode, skinReady, fragment, hasTemplate, onTemplates, defineSkeleton,
-    avatarNode, fillAvatar, onAvatars, netOf, protocolOf, stateDot, loadProtocols, protocolsReady,
+    avatarNode, fillAvatar, onAvatars, netOf, protocolOf, roomProtocolOf, hasFeature, stateDot, loadProtocols, protocolsReady,
     protocolLink, protocolLinkFields, registerAccount,
     protocols: () => protocols };
 })();

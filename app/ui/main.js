@@ -602,9 +602,21 @@ function toggleMulti(c) {
   view.multi = keep;
   markMulti();
 }
+/** Konferencja sieci z wtyczki (API 3, `rooms`) z kontaktami jednego konta tej sieci. */
+function conferenceItem(list) {
+  const p = list.length && Hejka.protocolOf(list[0].jid);
+  if (!Hejka.hasFeature(p, "rooms") || list.some((c) => c.account !== list[0].account || Hejka.protocolOf(c.jid) !== p)) {
+    return undefined;
+  }
+  return { label: `Konferencja ${p.name}…`, icon: "rooms", action: () =>
+    invoke("protocol_room_create", { account: list[0].account, jids: list.map((c) => c.jid) })
+      .then(() => notice(`Zakładanie konferencji ${p.name}…`)).catch(err) };
+}
 function multiMenu(x, y) {
   const list = view.multi.slice();
   const items = typeof HejkaPlugins === "object" ? HejkaPlugins.contactsItems(list) : [];
+  const conf = conferenceItem(list);
+  if (conf) items.unshift(conf);
   popup([
     { label: `Zaznaczone kontakty: ${list.length}`, disabled: true },
     null,
@@ -785,6 +797,7 @@ function contactMenu(c, g, x, y) {
     { label: "Archiwum", icon: "history", quick: true, action: () => invoke("open_archive", { account: c.account, jid: c.jid }).catch(err) },
     { label: "Wizytówka", icon: "vcard", quick: true, action: () => invoke("open_vcard", { account: c.account, jid: c.jid }).catch(err) },
     stranger ? { label: "Dodaj do listy kontaktów…", icon: "contact-add", action: () => addContact(c.account, c.jid) } : undefined,
+    conferenceItem([c]),
     { label: "Zmień nazwę…", icon: "edit", disabled: stranger, action: () => renameContact(c) },
     { label: "Przenieś do", disabled: stranger, sub: target("Przenieś do", true) },
     { label: "Skopiuj do", disabled: stranger, sub: target("Skopiuj do", false) },
@@ -1839,6 +1852,14 @@ listen("plugin-add-contact", ({ account, jid }) => addContact(account, jid));
 listen("change-status", () => changeStatus());
 listen("room-invitation", async ({ account, room, from, reason, password }) => {
   const who = from || "Ktoś";
+  // Konferencja sieci z wtyczki (API 3): bez okna dołączania – sieć nie zna pseudonimów ani haseł.
+  const net = Hejka.roomProtocolOf(room);
+  if (net) {
+    const text = `${who} zaprasza cię do konferencji ${net.name}.${reason ? `\n\n„${reason}”` : ""}\n\nCzy chcesz dołączyć?`;
+    const accept = await confirm(`Konferencja ${net.name}`, text);
+    invoke("protocol_room_answer", { account, room, accept }).catch(err);
+    return;
+  }
   const text = `${who} zaprasza cię do pokoju ${room}.${reason ? `\n\n„${reason}”` : ""}\n\nCzy chcesz dołączyć?`;
   if (await confirm("Zaproszenie do pokoju rozmów", text)) {
     invoke("open_room_join", { target: { account, room, password: password || "" } }).catch(err);

@@ -30,6 +30,19 @@ pub struct RoomWishes {
     join_target: Mutex<Option<JoinTarget>>,
     create_target: Mutex<Option<CreateTarget>>,
     config_target: Mutex<Option<RoomRef>>,
+    /// Konta, dla których użytkownik zlecił nową konferencję sieci wtyczki – adres pokoju nadaje
+    /// sieć, więc pierwszy pokój, do którego sesja wejdzie, otwiera okno rozmów.
+    plugin_creates: Mutex<std::collections::HashSet<u32>>,
+}
+
+/// Użytkownik zlecił konferencję sieci wtyczki na koncie `account` (okno pokoju po wejściu).
+pub(crate) fn wish_plugin_room(net: &Net, account: u32) {
+    lock(&net.rooms.plugin_creates).insert(account);
+}
+
+/// Użytkownik przyjął zaproszenie do pokoju – okno pokoju po wejściu.
+pub(crate) fn wish_join(net: &Net, account: u32, room: &str) {
+    lock(&net.rooms.joins).insert((account, room.to_owned()), false);
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -491,7 +504,16 @@ pub(crate) fn emit(app: &AppHandle, u: Ui) -> tauri::Result<()> {
             created,
         } => {
             let net = app.state::<Net>();
-            let wish = lock(&net.rooms.joins).remove(&(account, room.clone()));
+            let wish = lock(&net.rooms.joins)
+                .remove(&(account, room.clone()))
+                .or_else(|| {
+                    // Konferencja sieci wtyczki (`…@rooms.<domena>`) utworzona przez użytkownika.
+                    (room
+                        .split_once('@')
+                        .is_some_and(|(_, d)| d.starts_with("rooms."))
+                        && lock(&net.rooms.plugin_creates).remove(&account))
+                    .then_some(false)
+                });
             if created {
                 if wish == Some(true) {
                     let (app, room) = (app.clone(), room.clone());

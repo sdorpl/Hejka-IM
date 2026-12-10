@@ -35,6 +35,8 @@ pub struct ProtocolView {
     pub links: Vec<String>,
     /// Sieć ma stan „Niewidoczny” (menu konta).
     pub invisible: bool,
+    /// Funkcje sieci (`protocol.features`, API 3), np. `rooms` – polecenie „Konferencja…”.
+    pub features: Vec<String>,
 }
 
 /// Sieci zainstalowanych wtyczek protokołowych (okno konta: „Sieć”).
@@ -47,6 +49,7 @@ pub fn protocol_list(plugins: State<'_, Plugins>) -> Vec<ProtocolView> {
             icons: plugins.protocol_icons(&id),
             links: p.links.into_keys().collect(),
             invisible: p.invisible,
+            features: p.features,
             id,
             name: p.name,
             domain: p.domain,
@@ -85,6 +88,113 @@ pub fn check_message_limit(body: &str, limit: Option<(String, usize)>) -> Result
         )),
         _ => Ok(()),
     }
+}
+
+/// Sieć wtyczki konta `account` (identyfikator wtyczki i opis) albo `None` – konto Jabber.
+fn protocol_of(app: &AppHandle, account: u32) -> Option<(String, Protocol)> {
+    let plugin = app
+        .state::<crate::state::AppState>()
+        .accounts()
+        .into_iter()
+        .find(|a| a.id == account)?
+        .protocol?;
+    app.state::<Plugins>()
+        .protocols()
+        .into_iter()
+        .find(|(id, _, _)| *id == plugin)
+        .map(|(id, _, p)| (id, p))
+}
+
+/// Adresy uczestników nowej konferencji z okna: kontakty sieci konta, bez powtórzeń, do
+/// [`hejka_wasm::session::MAX_PARTICIPANTS`]. Sesja wtyczki sprawdza je jeszcze raz.
+fn room_participants(domain: &str, jids: &[String]) -> Result<Vec<String>, String> {
+    if jids.is_empty() || jids.len() > hejka_wasm::session::MAX_PARTICIPANTS {
+        return Err(format!(
+            "Konferencja: od 1 do {} uczestników",
+            hejka_wasm::session::MAX_PARTICIPANTS
+        ));
+    }
+    let mut out: Vec<String> = Vec::new();
+    for j in jids {
+        let bare = crate::net::bare_jid(j)?;
+        let ok = bare
+            .rsplit_once('@')
+            .is_some_and(|(l, d)| d == domain && hejka_wasm::session::valid_id(l));
+        if !ok {
+            return Err(format!("{bare} nie jest kontaktem tej sieci"));
+        }
+        if !out.contains(&bare) {
+            out.push(bare);
+        }
+    }
+    Ok(out)
+}
+
+/// Nowa konferencja sieci wtyczki z wybranymi kontaktami (menu kontaktu i kilku kontaktów).
+/// Adres pokoju nadaje sieć – okno pokoju otwiera się, gdy sesja do niego wejdzie.
+#[tauri::command]
+pub fn protocol_room_create(app: AppHandle, account: u32, jids: Vec<String>) -> Result<(), String> {
+    let (_, p) = protocol_of(&app, account).ok_or("To konto nie jest kontem sieci z wtyczki")?;
+    if !p.has("rooms") {
+        return Err(format!("Sieć {} nie ma konferencji", p.name));
+    }
+    let participants = room_participants(&p.domain, &jids)?;
+    let net = app.state::<crate::net::Net>();
+    crate::rooms::wish_plugin_room(&net, account);
+    net.send(
+        hejka_core::account::AccountId(account),
+        hejka_xmpp::Command::Plugin {
+            name: "room-create".into(),
+            data: serde_json::json!({ "participants": participants }),
+        },
+    )
+}
+
+/// Odpowiedź na zaproszenie do konferencji sieci wtyczki: zgoda – wejście do pokoju (okno pokoju),
+/// odmowa – wtyczka dostaje `room-invite-reply` z `accept: false`.
+#[tauri::command]
+pub fn protocol_room_answer(
+    app: AppHandle,
+    account: u32,
+    room: String,
+    accept: bool,
+) -> Result<(), String> {
+    let (_, p) = protocol_of(&app, account).ok_or("To konto nie jest kontem sieci z wtyczki")?;
+    let room = crate::net::bare_jid(&room)?;
+    if room
+        .rsplit_once('@')
+        .is_none_or(|(_, d)| d != format!("rooms.{}", p.domain))
+    {
+        return Err("To nie jest konferencja sieci tego konta".into());
+    }
+    let net = app.state::<crate::net::Net>();
+    let account_id = hejka_core::account::AccountId(account);
+    if !accept {
+        return net.send(
+            account_id,
+            hejka_xmpp::Command::Plugin {
+                name: "room-decline".into(),
+                data: serde_json::json!({ "room": room }),
+            },
+        );
+    }
+    crate::rooms::wish_join(&net, account, &room);
+    let nick = app
+        .state::<crate::state::AppState>()
+        .accounts()
+        .into_iter()
+        .find(|a| a.id == account)
+        .and_then(|a| a.jid.split('@').next().map(str::to_owned))
+        .unwrap_or_default();
+    net.send(
+        account_id,
+        hejka_xmpp::Command::JoinRoom {
+            room,
+            nick,
+            password: None,
+            history: false,
+        },
+    )
 }
 
 /// Konto sieci z wtyczki, która ma stan „Niewidoczny” (`protocol.invisible`, API 2).
@@ -169,6 +279,7 @@ pub fn spawn(app: &AppHandle, acc: &Account, password: Secret) -> Result<(Handle
         login: login_field,
         directory,
         limits,
+        features,
         ..
     } = start.protocol;
     let login = acc
@@ -217,6 +328,7 @@ pub fn spawn(app: &AppHandle, acc: &Account, password: Secret) -> Result<(Handle
         directory: directory.then_some(login_field.label),
         host: Some(host),
         description_limit: limits.description,
+        features,
     };
     let rt = tauri::async_runtime::handle();
     let _enter = rt.inner().enter();
@@ -429,6 +541,7 @@ mod tests {
             invisible: true,
             directory: false,
             limits: Default::default(),
+            features: vec!["rooms".into()],
         };
         ("gg".into(), true, p)
     }
@@ -444,6 +557,22 @@ mod tests {
         assert!(link_of(&list, "gg", "password").is_err());
         assert!(link_of(&list, "gg", "https://zly.example/").is_err());
         assert!(link_of(&list, "inna", "register").is_err());
+    }
+
+    /// Uczestnicy konferencji z okna: tylko kontakty sieci konta, bez powtórzeń, w limicie.
+    #[test]
+    fn room_participants_from_window() {
+        assert_eq!(
+            room_participants("gg", &["123@gg".into(), "123@GG".into(), "45@gg".into()]).unwrap(),
+            ["123@gg", "45@gg"]
+        );
+        assert!(room_participants("gg", &[]).is_err());
+        assert!(room_participants("gg", &["ala@example.org".into()]).is_err());
+        assert!(room_participants("gg", &["a b@gg".into()]).is_err());
+        assert!(room_participants("gg", &["45@gg/x".into()]).is_err());
+        let many: Vec<String> = (0..101).map(|i| format!("{i}@gg")).collect();
+        assert!(room_participants("gg", &many).is_err());
+        assert!(gg().2.has("rooms"));
     }
 
     #[test]

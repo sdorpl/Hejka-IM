@@ -364,7 +364,8 @@ zmian). API 2 dodaje edycję listy z okien programu, prośby o dodanie, blokowan
 wiadomości wysłane z innego programu na tym samym koncie i zaległe (z czasem), awatary (ze skrótem albo z wersją),
 katalog osób w oknie wyszukiwania, polecenia i ustawienia wtyczki, powiadomienia, dane wtyczki i pobieranie przez
 HTTPS (z hostów oznaczonych `plain` – także HTTP). API 3 dodaje okna dialogowe wtyczki (`dialog`, niżej),
-potwierdzenia doręczenia i przeczytania (`message-ack`), błąd wiadomości i prośbę o uwagę.
+potwierdzenia doręczenia i przeczytania (`message-ack`), błąd wiadomości, prośbę o uwagę, wizytówki, limity
+sieci i konferencje (`protocol.features`).
 Bez API 2 zmiany listy z okien programu kończą się
 komunikatem „ta funkcja nie jest jeszcze dostępna”.
 
@@ -421,6 +422,8 @@ komunikatem „ta funkcja nie jest jeszcze dostępna”.
 - `protocol.limits` (API 3) – limity sieci w znakach: `message` (1–65536) – dłuższej wiadomości program nie
   wysyła (komunikat w oknie rozmowy, tekst zostaje w polu pisania), `description` (1–1024) – dłuższy opis stanu
   program przycina przed `set-status`.
+- `protocol.features` (API 3) – funkcje sieci, które program ma proponować dla jej kont: `rooms` –
+  konferencje (niżej, „Konferencje”). Bez funkcji na liście program jej nie proponuje, a sesja odrzuca jej akcje.
 - Uprawnienia: API 1 – tylko `network`; API 2 – także `notify`, `storage` i `http` (z listą `plugin.http`, jak
   dla wtyczek JS, także z wpisami `plain`). Polecenia (`commands`) – od API 2; pola ustawień (`settings`) – każda wersja.
 
@@ -471,6 +474,11 @@ do dziennika programu.
 | `vcard-get` | 3 | `id` (login kontaktu; własna wizytówka – login konta) | okno „Wizytówka” prosi o dane – odpowiedź akcją `vcard` |
 | `hook` | 3 | `name`, `data`, `from` (identyfikator wtyczki nadawcy) | wiadomość innej wtyczki na zaczep zgłoszony akcją `hook-register` – jak u wtyczek JS |
 | `dialog-reply` | 3 | `request`, `button`, `values` (nazwa pola → tekst) | użytkownik odpowiedział w oknie wtyczki; zamknięcie okna (✕, Escape) – `cancel` z pustymi polami |
+| `room-create` | 3 | `participants` (loginy, 1–100, bez loginu konta) | użytkownik zakłada konferencję z kontaktami (`rooms`) – odpowiedź `room-joined` z identyfikatorem nadanym przez sieć |
+| `room-send` | 3 | `room`, `body` | wiadomość do konferencji (program pokazuje ją od razu jako własną) |
+| `room-invite` | 3 | `room`, `id` | zaproszenie kontaktu do konferencji (okno pokoju) |
+| `room-leave` | 3 | `room` | użytkownik wyszedł z konferencji (zamknięcie karty) |
+| `room-invite-reply` | 3 | `room`, `accept` | odpowiedź użytkownika na `room-invitation` |
 
 ### Akcje (wtyczka → program)
 
@@ -507,6 +515,11 @@ do dziennika programu.
 | `account-password` | 3 | `password` | nowe hasło konta tej sesji do magazynu haseł programu (np. po zmianie hasła w sieci) – tylko hasło, które użytkownik wpisał w polu hasła (`kind: password`) ostatniego okna wtyczki i zatwierdził przyciskiem `ok`, `yes` albo `accept`; inne – odrzucone. Program pokazuje komunikat o zapisaniu |
 | `dialog` | 3 | `request` (własny numer), `title`, `text`, `buttons`, `fields`, `image`, `table` (opis niżej) | okno dialogowe wtyczki w oknie programu; odpowiedź – zdarzenie `dialog-reply` |
 | `dialog-close` | 3 | `request` | zamknięcie okna wtyczki bez odpowiedzi |
+| `room-joined` | 3 | `room` (identyfikator jak login), `title` (do 200 znaków, może nie być), `participants` (loginy, do 100) | sesja jest w konferencji – okno pokoju programu; drugi raz – nowi uczestnicy i tytuł |
+| `room-participant` | 3 | `room`, `id`, `present` | uczestnik doszedł albo wyszedł |
+| `room-message` | 3 | `room`, `from`, `body`, `time` jak w `message`; `sent: true` zamiast `from` – własna z innego programu | wiadomość w konferencji (okno pokoju, archiwum) |
+| `room-left` | 3 | `room`, `reason` (może nie być) | sesja nie jest już w konferencji |
+| `room-invitation` | 3 | `room`, `from`, `text` (może nie być) | zaproszenie – program pyta użytkownika (zdarzenie `room-invite-reply`); wtyczka, która wchodzi sama (ustawienie sieci), wysyła od razu `room-joined` |
 
 ### Okno wtyczki (API 3)
 
@@ -534,6 +547,18 @@ aktywnych sesji, kod z obrazka, zmiana hasła):
   sesji konta zamyka jej okno.
 - Odpowiedź `dialog-reply` sprawdza rdzeń z opisem okna: tylko przycisk z tego okna (albo `cancel`) i tylko
   jego pola, przycięte do `max`.
+
+### Konferencje (API 3, `rooms`)
+
+Konferencja sieci to dla programu pokój pod adresem `<room>@rooms.<domena>` (np. `k1@rooms.gg`): to samo okno
+pokoju z listą uczestników (loginy), archiwum i powiadomienia co dla pokojów Jabbera. Polecenie „Konferencja
+<sieć>…” jest w menu kontaktu i w menu kilku kontaktów zaznaczonych Ctrl+klikiem (kontakty jednego konta tej
+sieci) – program wysyła `room-create`, okno pokoju otwiera się po `room-joined`. Zaproszenie (`room-invitation`)
+program pokazuje jako pytanie „Czy chcesz dołączyć?” bez okna dołączania (sieć nie zna pseudonimów ani haseł
+pokojów). Do konferencji, z której się wyszło, wraca się tylko z nowego zaproszenia. Temat, konfiguracja,
+uprawnienia i zniszczenie pokoju – w konferencjach sieci wtyczki ich nie ma (komunikat w oknie pokoju). Limity:
+do 32 konferencji i 32 zaproszeń naraz na konto, do 100 uczestników w akcji; akcje z konferencji, w której sesji
+nie ma, są odrzucane.
 
 Certyfikat serwera, który nie przeszedł weryfikacji, kończy połączenie oknem „Weryfikacja certyfikatu” jak dla
 XMPP. Hasło konta trafia do wtyczki tylko w `connect` i nie jest zapisywane w logach. Identyfikatory kontaktów

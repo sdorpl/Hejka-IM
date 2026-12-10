@@ -1264,7 +1264,18 @@ commit w programie, potem w `Hejka-GG`):
    bez HTML wtyczki (rdzeń składa okno z danych, tekst ze znakami ucieczki), najwyżej jedno okno wtyczki naraz na
    konto. Dla GG: **lista aktywnych sesji** (tabela: adres, program, czas logowania; przycisk „Wyloguj”) – wzór
    karta „Aktywne sesje”, i zapytanie o zaproszenie do konferencji.
-2. ☐ **Konferencje (pokoje) w sieci wtyczki** – `protocol.rooms: true`; pokój wtyczki to pokój programu pod
+2. ◐ **Konferencje (pokoje) w sieci wtyczki** (2026-12-10 program ✅ – `hejka-wasm` `session/rooms.rs`, test
+   sesji `api3_rooms`, polecenie „Konferencja <sieć>…” w menu kontaktu i kilku kontaktów, zaproszenie jako
+   pytanie bez okna dołączania, zrzut 84f scenariusza `siec-wtyczki`. Decyzje: zamiast osobnego
+   `protocol.rooms` – lista `protocol.features` z `rooms` (ta sama lista posłuży punktom 3, 4 i 6); identyfikator
+   konferencji nadaje sieć, więc `room-create` niesie tylko uczestników, a okno pokoju otwiera się po
+   `room-joined`; wysłaną wiadomość program pokazuje od razu jako własną (sieci jak GG jej nie odsyłają);
+   wyjście z konferencji = zamknięcie karty, powrót tylko z nowego zaproszenia; temat, konfiguracja
+   i uprawnienia pokoju – komunikat w oknie. Zostaje część GG w `Hejka-GG`: `features: ["rooms"]`, pakiety
+   `CHAT_*` – `room-create` → nowa konferencja z listą numerów, `room-send`, `room-invite`, `room-leave`,
+   `room-invite-reply`; z sieci `room-joined` (identyfikator konferencji GG jako `room`), `room-participant`,
+   `room-message`, `room-left`, `room-invitation` – albo od razu `room-joined`, gdy ustawienie „Nie dołączaj
+   automatycznie do konferencji GG” jest wyłączone) – `protocol.features: ["rooms"]`; pokój wtyczki to pokój programu pod
    adresem `<pokój>@rooms.<domena>` w istniejących oknach czatu (okno pokoju, lista uczestników, archiwum).
    Program → wtyczka: `room-create` (`participants` – loginy, do 100), `room-send` (`room`, `body`),
    `room-invite` (`room`, `id`), `room-leave` (`room`), `room-invite-reply` (`room`, `accept`). Wtyczka → program:

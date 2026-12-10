@@ -115,6 +115,7 @@ fn config(api: u64, server: Option<(String, u16)>) -> Config {
         directory: None,
         host: None,
         description_limit: None,
+        features: Vec::new(),
     }
 }
 
@@ -1026,4 +1027,164 @@ fn http_post_body() {
     assert!(post_body(&json!({ "body": 5 })).is_err());
     assert!(post_body(&json!({ "body": "x".repeat(HTTP_POST_MAX + 1) })).is_err());
     assert!(post_body(&json!({ "type": "text/plain\r\nX-A: 1" })).is_err());
+}
+
+/// Konferencje sieci (API 3, `rooms`): tworzenie, wejście, uczestnicy, wiadomości w obie strony,
+/// zaproszenie przyjęte i odrzucone, wyjście; bez funkcji `rooms` – odmowa.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_rooms() {
+    let mut cfg = config(3, None);
+    cfg.features = vec!["rooms".into()];
+    let (handle, mut rx, mut peer) = online(cfg).await;
+    handle.send(Command::Plugin {
+        name: "room-create".into(),
+        data: json!({ "participants": ["ala@demo", "bob@demo", "ala@demo", "obcy@example.org"] }),
+    });
+    // Uczestnik spoza sieci – cała prośba odrzucona.
+    assert!(matches!(next(&mut rx).await, Event::Error(_)));
+    handle.send(Command::Plugin {
+        name: "room-create".into(),
+        data: json!({ "participants": ["ala@demo", "bob@demo", "ala@demo", "ja@demo"] }),
+    });
+    assert_eq!(
+        peer.event("room-create").await,
+        json!({ "participants": ["ala", "bob"] })
+    );
+    // Wiadomość z pokoju, w którym sesji nie ma – odrzucona.
+    peer.act(
+        "room-message",
+        json!({ "room": "k1", "from": "ala", "body": "x" }),
+    );
+    peer.act(
+        "room-joined",
+        json!({ "room": "k1", "title": "Nar\u{7}ada", "participants": ["ala", "bob", "zły@adres"] }),
+    );
+    assert_eq!(
+        next(&mut rx).await,
+        Event::RoomJoined {
+            room: "k1@rooms.demo".into(),
+            nick: "ja".into(),
+            created: false
+        }
+    );
+    let mut nicks = Vec::new();
+    for _ in 0..3 {
+        let Event::Occupant { occupant, .. } = next(&mut rx).await else {
+            panic!("uczestnik")
+        };
+        nicks.push(occupant.nick);
+    }
+    assert_eq!(nicks, ["ja", "ala", "bob"]);
+    assert!(
+        matches!(next(&mut rx).await, Event::RoomSubject { subject, .. } if subject == "Nar ada")
+    );
+    peer.act(
+        "room-message",
+        json!({ "room": "k1", "from": "ala", "body": "Cześć wszystkim" }),
+    );
+    assert_eq!(
+        next(&mut rx).await,
+        Event::RoomMessage {
+            room: "k1@rooms.demo".into(),
+            nick: "ala".into(),
+            body: "Cześć wszystkim".into(),
+            time: None,
+            truncated: false
+        }
+    );
+    peer.act(
+        "room-participant",
+        json!({ "room": "k1", "id": "bob", "present": false }),
+    );
+    assert!(matches!(
+        next(&mut rx).await,
+        Event::Occupant { removed: true, occupant, .. } if occupant.nick == "bob"
+    ));
+    // Własna wiadomość: od razu w oknie (sieć jej nie odsyła) i do wtyczki.
+    handle.send(Command::SendRoomMessage {
+        room: "k1@rooms.demo".into(),
+        body: "Hej".into(),
+    });
+    assert!(matches!(
+        next(&mut rx).await,
+        Event::RoomMessage { nick, body, .. } if nick == "ja" && body == "Hej"
+    ));
+    assert_eq!(
+        peer.event("room-send").await,
+        json!({ "room": "k1", "body": "Hej" })
+    );
+    handle.send(Command::InviteToRoom {
+        room: "k1@rooms.demo".into(),
+        jid: "ewa@demo".into(),
+        reason: String::new(),
+    });
+    assert_eq!(
+        peer.event("room-invite").await,
+        json!({ "room": "k1", "id": "ewa" })
+    );
+    // Funkcji pokoju, których sieć nie ma – komunikat w pokoju, nic do wtyczki.
+    handle.send(Command::SetRoomSubject {
+        room: "k1@rooms.demo".into(),
+        subject: "x".into(),
+    });
+    assert!(matches!(next(&mut rx).await, Event::RoomError { .. }));
+    handle.send(Command::LeaveRoom {
+        room: "k1@rooms.demo".into(),
+    });
+    assert!(matches!(next(&mut rx).await, Event::RoomLeft { room, .. } if room == "k1@rooms.demo"));
+    assert_eq!(peer.event("room-leave").await, json!({ "room": "k1" }));
+    // Zaproszenie: przyjęte wejściem do pokoju, drugie – odrzucone; bez zaproszenia – odmowa.
+    peer.act(
+        "room-invitation",
+        json!({ "room": "k2", "from": "ala", "text": "Chodź" }),
+    );
+    assert_eq!(
+        next(&mut rx).await,
+        Event::RoomInvitation {
+            room: "k2@rooms.demo".into(),
+            from: "ala@demo".into(),
+            reason: "Chodź".into(),
+            password: None
+        }
+    );
+    handle.send(Command::JoinRoom {
+        room: "k2@rooms.demo".into(),
+        nick: "ja".into(),
+        password: None,
+        history: false,
+    });
+    assert_eq!(
+        peer.event("room-invite-reply").await,
+        json!({ "room": "k2", "accept": true })
+    );
+    peer.act("room-invitation", json!({ "room": "k3", "from": "bob" }));
+    assert!(matches!(next(&mut rx).await, Event::RoomInvitation { .. }));
+    handle.send(Command::Plugin {
+        name: "room-decline".into(),
+        data: json!({ "room": "k3@rooms.demo" }),
+    });
+    assert_eq!(
+        peer.event("room-invite-reply").await,
+        json!({ "room": "k3", "accept": false })
+    );
+    handle.send(Command::JoinRoom {
+        room: "k3@rooms.demo".into(),
+        nick: "ja".into(),
+        password: None,
+        history: false,
+    });
+    assert!(matches!(next(&mut rx).await, Event::RoomError { .. }));
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+
+    // Sieć bez funkcji `rooms`: akcje pokojów odrzucone, polecenia – komunikat.
+    let (handle, mut rx, peer) = online(config(3, None)).await;
+    peer.act("room-joined", json!({ "room": "k1" }));
+    handle.send(Command::SendRoomMessage {
+        room: "k1@rooms.demo".into(),
+        body: "x".into(),
+    });
+    assert!(matches!(next(&mut rx).await, Event::RoomError { .. }));
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
 }

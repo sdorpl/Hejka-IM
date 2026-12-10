@@ -1777,7 +1777,7 @@ cat >"$out/przekaznik/addon.json" <<'JSON'
 {"format": 1, "kind": "plugin", "id": "przekaznik", "name": "Przekaźnik", "version": "1.0",
  "plugin": {"api": 3, "module": "relay.wasm",
   "protocol": {"name": "Przekaźnik", "domain": "demo", "login": {"label": "Login", "digits": false, "max": 32},
-   "limits": {"message": 20, "description": 30}}}}
+   "limits": {"message": 20, "description": 30}, "features": ["rooms"]}}}
 JSON
 python3 -I "$root/tools/pack-addon.py" "$out/przekaznik" "$out/przekaznik.hjk" >/dev/null
 python3 -I "$root/tools/pack-addon.py" "$root/docs/przyklady/zaczep-odpowiedz" "$out/zaczep-odpowiedz.hjk" >/dev/null
@@ -1839,6 +1839,23 @@ grep -q '"event": "vcard-get"' "$out/relay.log" || fail "prośba o wizytówkę n
 shot 84d-wizytowka-sieci
 $X key Escape
 sleep 1
+wait_window "Hejka IM"
+$X rclick $((WX + 60)) $((WY + 178))   # menu kontaktu: „Konferencja Przekaźnik…” (API 3, rooms)
+sleep 0.5
+click 115 274
+wait_window "Pokój k1@rooms.demo"
+grep -q '"event": "room-create"' "$out/relay.log" || fail "prośba o konferencję nie dotarła do wtyczki sieci"
+grep '"event": "room-create"' "$out/relay.log" | grep -q '"bot@demo"' \
+    && fail "uczestnik konferencji z domeną zamiast loginu"
+$X type "Czesc w konferencji"
+$X key Return
+sleep 1
+grep '"event": "room-send"' "$out/relay.log" | grep -q '"body": "Czesc w konferencji"' \
+    || fail "wiadomość do konferencji nie dotarła do wtyczki sieci"
+shot 84f-konferencja-sieci
+$X key ctrl+w                    # zamknięcie karty – wyjście z konferencji
+sleep 1
+grep -q '"event": "room-leave"' "$out/relay.log" || fail "wyjście z konferencji nie dotarło do wtyczki sieci"
 wait_window "Hejka IM"
 click 150 300                    # lista (fokus)
 $X type "bot"

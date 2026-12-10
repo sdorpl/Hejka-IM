@@ -854,6 +854,7 @@ konta (`Account/Events`, `Account/RunEvent` z `ACCOUNT_EVENT_CHANGEPASS`).
 |---|---|---|
 | `Contacts/AckMsg`, `System/Error` | wysłana wiadomość nie ma numeru – brak doręczenia i błędu przy wiadomości | `send-message` z `id`; akcje `message-ack` (`id`, `delivered`/`read`), `message-error` (`id`, `text` – w oknie rozmowy przy wiadomości) |
 | `MaxMsgLength`, `MaxStatusLength` | program nie zna limitów sieci | `protocol.limits` (`message`, `description` – znaki); okno rozmowy i okno opisu je pokazują i przycinają |
+| `System/Chat`, `Chat/Open` (konferencje sieci) | rozmowy wieloosobowe innej sieci | ✅ `protocol.features: ["rooms"]`, zdarzenia `room-create`/`-send`/`-invite`/`-leave`/`-invite-reply`, akcje `room-joined`/`-participant`/`-message`/`-left`/`-invitation` – okno pokoju programu pod adresem `<id>@rooms.<domena>` (niżej, „Konferencje sieci wtyczki”) |
 | `Query`, `OnlineCheck`, `IsAgentEnabled` | program nie wie, czego sieć nie umie (dziś komunikat po fakcie) | `protocol.features` (`files`, `images`, `rooms`, `vcard`, `typing`, `blocking`…) – pozycje menu i przyciski wyszarzone z góry |
 | `ResVCard` (wtyczka) | wizytówka kontaktu innej sieci | zdarzenie `vcard-get`, akcja `vcard` (pola jak w oknie wizytówki) |
 | `Contacts/Attention` | prośba o uwagę w innej sieci | `attention` w obie strony (gdy sieć ma) |
@@ -878,6 +879,20 @@ i serwisy (SMS: `AddSMSGate`, `RemoveSMSGate`, `RenameSMSGate`, `SMSSupported`, 
 `GetStartCount` (wtyczka liczy w `storage`); `TabMove`, `TabCount`, `TabIndex`, `TabWasClosed` (`tabs-list`
 wystarcza); `LoadLastConv` (historię karty wczytuje program); `Attachments`, `LangCodeChanged`,
 `System/BeforeUnload` (Worker jest zatrzymywany bez zdarzenia – dane trzymane od razu w `storage`).
+
+### Konferencje sieci wtyczki (API 3, 2026-12-10)
+
+Wzór miał konferencje GG w osobnym oknie wtyczki (`System/Chat`, `Chat/Open`). Hejka nie dokłada okna: konferencja
+sieci wtyczki to zwykły pokój programu pod adresem `<id>@rooms.<domena>` – okno pokoju z listą uczestników,
+archiwum (rodzaj „pokój”), nieprzeczytane i powiadomienia działają bez zmian, bo sesja wtyczki (`hejka-wasm`,
+`session/rooms.rs`) tłumaczy akcje wtyczki na te same zdarzenia, które daje pokój XMPP. Różnice wobec pokojów
+Jabbera, wynikające z sieci: uczestnik to login (pseudonim w pokoju = login, własny – login konta); konferencję
+zakłada się z kontaktami (menu kontaktu albo kilku zaznaczonych – „Konferencja <sieć>…”), a jej identyfikator
+nadaje sieć; zaproszenie – pytanie „Czy chcesz dołączyć?” zamiast okna dołączania (bez pseudonimu i hasła);
+wysłana wiadomość jest od razu w oknie jako własna (GG nie odsyła własnych wiadomości konferencji); temat,
+konfiguracja, przynależności i zniszczenie – komunikat „W konferencjach sieci … tej funkcji nie ma”; po wyjściu
+(zamknięcie karty) wraca się tylko z nowego zaproszenia. Sesja odrzuca akcje z konferencji, w której nie jest,
+i trzyma do 32 konferencji i 32 zaproszeń.
 
 ## Sieć GG – dodatek z wtyczką WASM (wzór: wtyczka sieci GG z AQQ 3.0, `GGNet.dll`)
 

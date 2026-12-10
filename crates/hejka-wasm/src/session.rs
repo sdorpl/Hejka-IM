@@ -18,18 +18,22 @@
 //! `dialog-reply`), identyfikatory wiadomości z potwierdzeniami (`message-ack`, `message-error`)
 //! i prośbę o uwagę w obie strony (`attention`) oraz zaczepy – wiadomości między wtyczkami
 //! (`hook-register`, `hook-send`, zdarzenie `hook`) i zapis nowego hasła konta
-//! (`account-password` – tylko hasło wpisane w oknie wtyczki), wizytówki (`vcard-get`, `vcard`).
+//! (`account-password` – tylko hasło wpisane w oknie wtyczki), wizytówki (`vcard-get`, `vcard`)
+//! i konferencje sieci ([`rooms`], funkcja `rooms` w `protocol.features`).
 
 mod dialog;
 mod directory;
+mod rooms;
 
 pub use dialog::Dialog;
 /// Przyciski okna wtyczki, najwięcej pól i najdłuższa wartość pola (sprawdza też program).
 pub use dialog::{
     BUTTONS as DIALOG_BUTTONS, FIELD_MAX as DIALOG_FIELD_MAX, MAX_FIELDS as DIALOG_MAX_FIELDS,
 };
+/// Limity konferencji sieci wtyczki (pokoje sesji, zaproszenia, uczestnicy w akcji).
+pub use rooms::{MAX_INVITES as ROOM_MAX_INVITES, MAX_PARTICIPANTS, MAX_ROOMS};
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -166,6 +170,8 @@ pub struct Config {
     /// Najdłuższy opis stanu w sieci (`protocol.limits.description`, API 3; znaki) – dłuższy
     /// sesja przycina przed `set-status`.
     pub description_limit: Option<usize>,
+    /// Funkcje sieci z opisu wtyczki (`protocol.features`, API 3), np. `rooms`.
+    pub features: Vec<String>,
 }
 
 impl std::fmt::Debug for Config {
@@ -256,6 +262,9 @@ struct Session {
     /// Hasła wpisane przez użytkownika w ostatniej odpowiedzi okna – jedyne, które wtyczka może
     /// zapisać akcją `account-password`.
     typed_passwords: Vec<String>,
+    /// Konferencje, w których sesja jest, i zaproszenia czekające na odpowiedź (identyfikatory).
+    rooms: HashSet<String>,
+    invites: HashSet<String>,
 }
 
 /// Kanał zdarzeń sesji (jak z `hejka_xmpp::spawn`).
@@ -299,6 +308,8 @@ async fn run(
         search_seq: 0,
         dialog: None,
         typed_passwords: Vec::new(),
+        rooms: HashSet::new(),
+        invites: HashSet::new(),
     };
     let start = json!({
         "api": s.cfg.api, "type": "start",
@@ -435,6 +446,13 @@ impl Session {
     }
 
     fn command(&mut self, cmd: Command) {
+        // Polecenia okien pokoju dla konferencji sieci (adres `…@rooms.<domena>`).
+        if let Some(ev) = self.room_command(&cmd) {
+            if let Some(ev) = ev {
+                self.deliver(ev);
+            }
+            return;
+        }
         let v2 = self.v2();
         let msg = match cmd {
             Command::SetPresence {
@@ -559,6 +577,19 @@ impl Session {
                         return;
                     }
                 }
+            }
+            // Nowa konferencja z wybranymi kontaktami i odmowa zaproszenia (API 3, `rooms`).
+            Command::Plugin { name, data } if self.v3() && name == "room-create" => {
+                match self.room_create(&data) {
+                    Ok(ev) => ev,
+                    Err(e) => return self.emit(Event::Error(e)),
+                }
+            }
+            Command::Plugin { name, data } if self.v3() && name == "room-decline" => {
+                let Some(ev) = self.room_decline(&data) else {
+                    return;
+                };
+                ev
             }
             // Polecenie wtyczki i nowe wartości ustawień – tylko te dwa zdarzenia z programu;
             // API 3 – także wiadomości zaczepów od innych wtyczek.
@@ -1137,6 +1168,8 @@ impl Session {
                 let from = self.jid(str_id(args, "from")?);
                 self.emit(Event::Attention { from });
             }
+            "room-joined" | "room-participant" | "room-message" | "room-left"
+            | "room-invitation" => self.room_action(name, args)?,
             "dialog-close" => {
                 let request = u32_arg(args, "request").ok_or("brak „request”")?;
                 if self.dialog.as_ref().is_some_and(|d| d.request == request) {
