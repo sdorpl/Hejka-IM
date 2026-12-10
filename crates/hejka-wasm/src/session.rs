@@ -15,7 +15,8 @@
 //! powiadomienia, dane wtyczki ([`PluginHost`]), pobieranie przez HTTPS (`http-get`; zwykłe
 //! HTTP – tylko z hostów oznaczonych w opisie jako `plain`) i katalog sieci ([`directory`]).
 //! API 3 dodaje okna dialogowe wtyczki ([`Dialog`]: akcje `dialog`, `dialog-close`, zdarzenie
-//! `dialog-reply`).
+//! `dialog-reply`), identyfikatory wiadomości z potwierdzeniami (`message-ack`, `message-error`)
+//! i prośbę o uwagę w obie strony (`attention`).
 
 mod dialog;
 mod directory;
@@ -426,9 +427,19 @@ impl Session {
                 "set-status",
                 json!({ "status": availability, "description": status }),
             ),
-            Command::SendMessage { to, body, .. } => {
+            Command::SendMessage { to, body, id } => {
+                let Some(to) = self.target(&to) else { return };
+                // API 3: identyfikator wiadomości dla `message-ack` i `message-error`.
+                match id.filter(|i| self.v3() && hejka_xmpp::valid_message_id(i)) {
+                    Some(id) => {
+                        self.event("send-message", json!({ "to": to, "body": body, "id": id }))
+                    }
+                    None => self.event("send-message", json!({ "to": to, "body": body })),
+                }
+            }
+            Command::SendAttention { to } if self.v3() => {
                 let Some(id) = self.target(&to) else { return };
-                self.event("send-message", json!({ "to": id, "body": body }))
+                self.event("attention", json!({ "to": id }))
             }
             Command::SendChatState { to, state } => {
                 let Some(id) = self.local(&to) else { return };
@@ -1008,6 +1019,34 @@ impl Session {
                 }
                 host.dialog(Some(&d))?;
                 self.dialog = Some(d);
+            }
+            "message-ack" => {
+                let from = self.jid(str_id(args, "from")?);
+                let id = args
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .filter(|i| hejka_xmpp::valid_message_id(i))
+                    .ok_or("zły „id”")?
+                    .to_owned();
+                match args.get("state").and_then(Value::as_str) {
+                    Some("delivered") => self.emit(Event::Delivered { from, id }),
+                    Some("read") => self.emit(Event::Displayed { from, id }),
+                    _ => return Err("„state”: delivered albo read".into()),
+                }
+            }
+            "message-error" => {
+                let to = str_id(args, "to")?;
+                let text = reason(args, "text");
+                // Na razie komunikat programu – okno rozmowy nie ma błędów przy pojedynczych wiadomościach.
+                self.emit(Event::Error(if text.is_empty() {
+                    format!("Wiadomość do {to} nie została wysłana")
+                } else {
+                    format!("Wiadomość do {to} nie została wysłana: {text}")
+                }));
+            }
+            "attention" => {
+                let from = self.jid(str_id(args, "from")?);
+                self.emit(Event::Attention { from });
             }
             "dialog-close" => {
                 let request = u32_arg(args, "request").ok_or("brak „request”")?;

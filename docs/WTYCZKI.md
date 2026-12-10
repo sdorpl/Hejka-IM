@@ -363,7 +363,8 @@ wiadomości). API 1 – połączenie, cała lista kontaktów, stany, wiadomości
 zmian). API 2 dodaje edycję listy z okien programu, prośby o dodanie, blokowanie, stan „Niewidoczny”,
 wiadomości wysłane z innego programu na tym samym koncie i zaległe (z czasem), awatary (ze skrótem albo z wersją),
 katalog osób w oknie wyszukiwania, polecenia i ustawienia wtyczki, powiadomienia, dane wtyczki i pobieranie przez
-HTTPS (z hostów oznaczonych `plain` – także HTTP). API 3 dodaje okna dialogowe wtyczki (`dialog`, niżej).
+HTTPS (z hostów oznaczonych `plain` – także HTTP). API 3 dodaje okna dialogowe wtyczki (`dialog`, niżej),
+potwierdzenia doręczenia i przeczytania (`message-ack`), błąd wiadomości i prośbę o uwagę.
 Bez API 2 zmiany listy z okien programu kończą się
 komunikatem „ta funkcja nie jest jeszcze dostępna”.
 
@@ -443,7 +444,7 @@ do dziennika programu.
 | `start` (typ `start`) | 1 | `plugin {id, name, version}`, `settings`, `host {api}` (najnowsza wersja programu) | uruchomienie instancji |
 | `connect` | 1 | `login`, `password`, `status`, `description`, `server` (`{host, port}` albo `null` – domyślny sieci) | połączenie konta |
 | `set-status` | 1 | `status` (`available`, `chatty`, `away`, `extended_away`, `busy`; API 2 także `invisible`), `description` | zmiana własnego stanu |
-| `send-message` | 1 | `to` (login kontaktu), `body` (tekst) | wiadomość z okna rozmowy |
+| `send-message` | 1 | `to` (login kontaktu), `body` (tekst); API 3 także `id` (identyfikator wiadomości – do `message-ack` i `message-error`; litery, cyfry, `-`, `_`, `.`, do 64 znaków; może nie być, np. przy wiadomości do grupy) | wiadomość z okna rozmowy |
 | `chat-state` | 1 | `to`, `state` (`composing`, `paused`) | stan pisania |
 | `disconnect` | 1 | – | rozłączenie konta (potem instancja jest zamykana) |
 | `socket-open` | 1 | `socket` | gniazdo połączone (TLS gotowe) |
@@ -463,6 +464,7 @@ do dziennika programu.
 | `settings` | 2 | wartości pól | użytkownik zmienił ustawienia wtyczki |
 | `storage` | 2 | `key`, `value` (tekst albo `null`) | odpowiedź na `storage-get` |
 | `http-response` | 2 | `request`, `ok`; przy `ok` – `type` (Content-Type albo `null`), `data` (base64); inaczej `error` | odpowiedź na `http-get` albo `http-post` |
+| `attention` | 3 | `to` | użytkownik prosi kontakt o uwagę (menu okna rozmowy) |
 | `dialog-reply` | 3 | `request`, `button`, `values` (nazwa pola → tekst) | użytkownik odpowiedział w oknie wtyczki; zamknięcie okna (✕, Escape) – `cancel` z pustymi polami |
 
 ### Akcje (wtyczka → program)
@@ -492,6 +494,9 @@ do dziennika programu.
 | `storage-get` / `storage-set` | 2 | `key`; `value` (tekst albo `null` – usunięcie) | dane wtyczki (uprawnienie `storage`, te same limity co dla wtyczek JS); odczyt – zdarzenie `storage` |
 | `http-get` | 2 | `request` (własny numer), `url`, `max` (bajty, domyślnie 256 KiB, do 1 MiB) | pobranie `https://` z hostów `plugin.http` (uprawnienie `http`; `http://` – tylko z hostów `plain`, bez portu), bez przekierowań i adresów lokalnych; wynik – zdarzenie `http-response` |
 | `http-post` | 2 | jak `http-get` oraz `body` (tekst, do 64 KiB) i `type` (domyślnie `text/plain; charset=utf-8`) | wysłanie treści żądaniem `POST` – zasady jak w `http-get`; wynik – zdarzenie `http-response` |
+| `message-ack` | 3 | `from` (kontakt), `id` (z `send-message`), `state` (`delivered` albo `read`) | znacznik doręczenia albo przeczytania przy wiadomości w oknie rozmowy – jak potwierdzenia XMPP |
+| `message-error` | 3 | `to`, `id`, `text` | wiadomość nie została wysłana – na razie komunikat programu (okno rozmowy nie ma jeszcze błędów przy pojedynczych wiadomościach) |
+| `attention` | 3 | `from` | kontakt prosi o uwagę – jak „Zwróć uwagę” w XMPP (dźwięk, potrząśnięcie okna według ustawień) |
 | `dialog` | 3 | `request` (własny numer), `title`, `text`, `buttons`, `fields`, `image`, `table` (opis niżej) | okno dialogowe wtyczki w oknie programu; odpowiedź – zdarzenie `dialog-reply` |
 | `dialog-close` | 3 | `request` | zamknięcie okna wtyczki bez odpowiedzi |
 

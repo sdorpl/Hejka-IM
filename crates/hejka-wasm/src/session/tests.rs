@@ -565,6 +565,91 @@ async fn api3_dialog() {
     assert_eq!(peer.lines.recv().await.unwrap()["event"], "disconnect");
 }
 
+/// API 3: identyfikator wiadomości, potwierdzenia, błąd wiadomości i prośba o uwagę.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_acks_and_attention() {
+    let (handle, mut rx, mut peer) = online(config(3, None)).await;
+    handle.send(Command::SendMessage {
+        to: "bob@demo".into(),
+        body: "Hej".into(),
+        id: Some("m-1".into()),
+    });
+    assert_eq!(
+        peer.event("send-message").await,
+        json!({ "to": "bob", "body": "Hej", "id": "m-1" })
+    );
+    handle.send(Command::SendAttention {
+        to: "bob@demo".into(),
+    });
+    assert_eq!(peer.event("attention").await, json!({ "to": "bob" }));
+    peer.act(
+        "message-ack",
+        json!({ "from": "bob", "id": "m 1", "state": "read" }),
+    );
+    peer.act(
+        "message-ack",
+        json!({ "from": "bob", "id": "m-1", "state": "delivered" }),
+    );
+    assert_eq!(
+        until(&mut rx, |e| matches!(
+            e,
+            Event::Delivered { .. } | Event::Displayed { .. }
+        ))
+        .await,
+        Event::Delivered {
+            from: "bob@demo".into(),
+            id: "m-1".into()
+        }
+    );
+    peer.act(
+        "message-ack",
+        json!({ "from": "bob", "id": "m-1", "state": "read" }),
+    );
+    assert_eq!(
+        next(&mut rx).await,
+        Event::Displayed {
+            from: "bob@demo".into(),
+            id: "m-1".into()
+        }
+    );
+    peer.act(
+        "message-error",
+        json!({ "to": "bob", "id": "m-1", "text": "brak\nkontaktu" }),
+    );
+    assert_eq!(
+        next(&mut rx).await,
+        Event::Error("Wiadomość do bob nie została wysłana: brak kontaktu".into())
+    );
+    peer.act("attention", json!({ "from": "bob" }));
+    assert_eq!(
+        next(&mut rx).await,
+        Event::Attention {
+            from: "bob@demo".into()
+        }
+    );
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+}
+
+/// API 2: bez identyfikatora wiadomości i bez prośby o uwagę.
+#[tokio::test(flavor = "multi_thread")]
+async fn api2_without_acks() {
+    let (handle, mut rx, mut peer) = online(config(2, None)).await;
+    handle.send(Command::SendAttention {
+        to: "bob@demo".into(),
+    });
+    handle.send(Command::SendMessage {
+        to: "bob@demo".into(),
+        body: "Hej".into(),
+        id: Some("m-1".into()),
+    });
+    let v = peer.lines.recv().await.unwrap();
+    assert_eq!(v["event"], "send-message");
+    assert_eq!(v["data"], json!({ "to": "bob", "body": "Hej" }));
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+}
+
 /// Moduł API 2 nie dostaje odpowiedzi okna (i nie może okna otworzyć).
 #[tokio::test(flavor = "multi_thread")]
 async fn api2_has_no_dialogs() {
