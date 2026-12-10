@@ -1336,7 +1336,11 @@ Zestawienie formularzy i tekstów (`TFRMTRANSFERS.dfm`, `TFRMDELIVERYTYPE.dfm`, 
   wierzch. „Zamknij”/„OK”/„Anuluj” w oknie zamykają widok. Zamknięcie widoku rozmowy zamyka zakładki jak
   zamknięcie okna rozmów na komputerze.
 - Wstecz systemu: najpierw menu, okno dialogowe albo podmenu, potem widok; na liście bez warstw program schodzi
-  do tła (nie kończy się – połączenie trwa).
+  do tła (nie kończy się – połączenie trwa). Warstwy w widoku (arkusz akcji wiadomości, pytanie „Wycofaj”,
+  podmenu) zamyka ramka widoku przez `window.hejkaBack` – do 0.7.1 okno listy szukało `Hejka` w ramce (stała,
+  nie właściwość `window`), więc Wstecz od razu zamykało cały widok (sprawdzone na emulatorze 2026-12-10).
+  Gest Wstecz od krawędzi (nawigacja gestami) działa tak samo; podglądu „Wstecz z podglądem” nie ma – wywołanie
+  zwrotne Wstecz w `MainActivity` jest zawsze włączone i nie śledzi postępu gestu.
 - Wiadomość przychodząca: rozmowy nie wypycha na wierzch (opcja „Nowa wiadomość pokazuje okno rozmowy na wierzchu”
   dotyczy otwartego widoku); dymki – jako powiadomienia systemu z tytułem i treścią dymka. Dotknięcie
   powiadomienia o wiadomości otwiera rozmowę z nadawcą (jak kliknięcie dymka); powiadomienie sprzed ponownego
@@ -1370,7 +1374,9 @@ Zestawienie formularzy i tekstów (`TFRMTRANSFERS.dfm`, `TFRMDELIVERYTYPE.dfm`, 
   telefonu – wąskie okno główne (360×680), klasa `mobile`, styl Kompaktowy, bez ramki skórki; okna programu
   zostają osobnymi oknami (na telefonie – widoki). Scenariusz zrzutów `telefon`.
 - Dotyk (A): przytrzymanie 500 ms (jak AQQ-RS) – własne, na zdarzeniach wskaźnika, zamiast systemowego
-  przytrzymania WebView: bez zaznaczania tekstu i lupy, ten sam czas na każdym telefonie; ruch > 10 px albo
+  przytrzymania WebView: bez zaznaczania tekstu i lupy (lista, widoki, menu i – od 0.7.1 – wiadomości rozmowy:
+  systemowe przytrzymanie Androida trwa 400 ms i zaznaczało słowo przed własnym; treść kopiuje „Kopiuj”
+  w arkuszu wiadomości), ten sam czas na każdym telefonie; ruch > 10 px albo
   przewinięcie anuluje, po przytrzymaniu dotknięcie się nie wykonuje, krótka wibracja (`navigator.vibrate`,
   uprawnienie `VIBRATE`; bez wibracji – tylko podświetlenie). Przytrzymanie otwiera to samo menu co prawy
   przycisk (kontakt, grupa, wiadomość, zdarzenie, transfer); w polach do pisania zostaje systemowe (kopiuj,
@@ -1416,7 +1422,9 @@ Zestawienie formularzy i tekstów (`TFRMTRANSFERS.dfm`, `TFRMDELIVERYTYPE.dfm`, 
   z czcionką w pikselach też rośnie); poza nowym interfejsem zawsze 100 %. Widoki (okna na stosie) wsuwają się
   z prawej, Wstecz wysuwa je w prawo; własnego gestu „od krawędzi = Wstecz” nie ma (systemowy). Przeciągnięcia
   listy w dół nie ma (decyzja 3). Kierunek przewijania przeglądarki (`touch-action`) ustawiany tylko w nowym
-  interfejsie – telefon bez opcji przewija jak w 0.6.0.
+  interfejsie – telefon bez opcji przewija jak w 0.6.0. `touch-action` liczy się tylko do najbliższego
+  przewijanego elementu, więc każda przewijana lista widoku potrzebuje własnego `pan-y` (lista pokojów „Czaty”
+  go nie miała – do 0.7.1 przesunięcie w bok przełączało tam widok tylko myszą, nie palcem).
 - Układ pod kciuk (E): w rozmowie przycisk „Wyślij” (52×48 px) obok pola pisania – wysyła jak Enter, fokus
   zostaje w polu (klawiatura się nie chowa); pole rośnie z treścią do 30 % ekranu, narzędzia (emotki, plik,
   uwaga, historia) w jednym rzędzie pod nim z polami 48 px. Na listach wiersze kontaktów i nagłówki grup ≥ 48 px,

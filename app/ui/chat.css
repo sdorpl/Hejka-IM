@@ -43,6 +43,9 @@ body.chat-window { display: flex; flex-direction: column; }
   user-select: text;
 }
 .msg { margin: 0 0 6px; }
+/* Nowy interfejs telefonu: przytrzymanie wiadomości to arkusz akcji („Kopiuj” – cała treść); systemowe
+   przytrzymanie WebView (400 ms, przed własnym) zaznaczało przy tym słowo z uchwytami. */
+.touch-modern #messages { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .msg-head { display: flex; gap: 8px; align-items: baseline; }
 .msg-who { font-weight: bold; color: var(--hk-accent); }
 .msg.out .msg-who { color: var(--hk-link); }

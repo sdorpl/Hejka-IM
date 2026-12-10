@@ -671,6 +671,9 @@ dialog.fix-dialog .help { margin: -6px 0 8px 22px; font-size: 11px; color: var(-
 .touch-modern #list, .touch-modern #events-view, .touch-modern #rooms-view, .touch-modern #top,
 .touch-modern #tabs, .touch-modern .popup, .touch-modern .menu-items {
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+/* Lista pokojów przewija się sama: `touch-action` liczy się tylko do najbliższego przewijanego elementu, więc
+   `pan-y` z `body` (przesunięcie w bok – sąsiedni widok) nie sięga jej wnętrza – przeglądarka brała ruch poziomy. */
+.touch-modern .rv-list { touch-action: pan-y; }
 .touch-modern .contact.touch-press, .touch-modern li.touch-press, .touch-modern [role=menuitem].touch-press,
 .touch-modern .group-head.touch-press { background-color: var(--hk-hover); }
 .touch-modern .swipe-host { position: relative; }

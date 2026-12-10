@@ -1497,3 +1497,6 @@ const Hejka = (() => {
     protocolLink, protocolLinkFields, registerAccount,
     protocols: () => protocols };
 })();
+// Systemowe Wstecz w widoku (Android): okno listy woła `hejkaBack` ramki, żeby najpierw zamknąć jej arkusz,
+// podmenu albo okno pytania. `const Hejka` nie jest właściwością `window`, więc rodzic nie widzi go wprost.
+window.hejkaBack = () => Hejka.back();

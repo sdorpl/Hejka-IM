@@ -1928,7 +1928,7 @@ window.__hejkaBack = () => {
   const top = views[views.length - 1];
   if (top) {
     let handled = false;
-    try { handled = !!top.frame.contentWindow.Hejka?.back(); } catch {}
+    try { handled = !!top.frame.contentWindow.hejkaBack?.(); } catch {}
     if (!handled) closeView(top.label);
     return true;
   }

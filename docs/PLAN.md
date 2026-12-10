@@ -1439,12 +1439,12 @@ nowych elementów okna. Proporcje – ok. 80 % pracy w programie (interfejs JS, 
   (odpowiedniki z menu wiersza; cofnięcie z paska „Cofnij” przez kilka sekund).
 - ✅ (2026-12-10: zrzut t12, t13) **Rozmowa – przesunięcie wiadomości w prawo:** odpowiedź z cytatem (polecenie „Odpowiedz” z etapu 8b D);
   przytrzymanie wiadomości – arkusz akcji (C) z reakcjami w pierwszym rzędzie.
-- ◐ (2026-12-10: `chat_font_set`, granice w `hejka-core` z testem; niesprawdzone dotykiem – Xvfb nie ma dwóch palców, do sprawdzenia na emulatorze/telefonie) **Rozmowa – szczypanie** zmienia wielkość czcionki wiadomości (zapis w ustawieniach okna rozmowy,
+- ✅ (2026-12-10: `chat_font_set`, granice w `hejka-core` z testem; emulator – dwa palce przez CDP: 160 % i 80 % na granicach, zapis w ustawieniach) **Rozmowa – szczypanie** zmienia wielkość czcionki wiadomości (zapis w ustawieniach okna rozmowy,
   zakres 80–160 %, test granic).
 - ✖ (decyzja użytkownika 2026-12-10 nr 3 – pominięte) **Przeciągnięcie w dół na liście kontaktów** (u góry listy): przy rozłączonych kontach – „Połącz”, przy
   połączonych – odświeżenie listy i awatarów; wskaźnik jak w systemie. Do potwierdzenia przy projekcie układu
   (może przeszkadzać przy przewijaniu długich list).
-- ◐ (2026-12-10: wsunięcie i wysunięcie przy Wstecz; widoki są tylko na Androidzie – niesprawdzone w zrzutach; gest Wstecz z podglądem – nie sprawdzony) **Stos widoków:** przejście widoku animowane (wsunięcie z prawej, wysunięcie przy Wstecz); systemowy gest
+- ◐ (2026-12-10: emulator – wsunięcie ~330 ms, wysunięcie przy Wstecz ~270 ms, bez animacji przy „ogranicz ruch”; gest Wstecz od krawędzi zamyka warstwę jak przycisk; podglądu „Wstecz z podglądem” nie ma – `OnBackPressedCallback` zawsze włączony, bez postępu gestu – ☐) **Stos widoków:** przejście widoku animowane (wsunięcie z prawej, wysunięcie przy Wstecz); systemowy gest
   Wstecz z podglądem (Android 14+, `enableOnBackInvokedCallback`) – sprawdzić, czy Tauri/WebView go przepuszcza;
   własnego gestu „przesuń od krawędzi = Wstecz” nie dodajemy (konflikt z systemowym).
 
@@ -1452,9 +1452,9 @@ nowych elementów okna. Proporcje – ok. 80 % pracy w programie (interfejs JS, 
 
 - ✅ (2026-12-10: część 0/B – domyślnie włączona, decyzja 1; zrzut `telefon` t03, t09) Opcja (tylko telefon) „Pasek widoków na dole ekranu” – przyciski widoków i menu w dolnym pasku nawigacji,
   pasek „Ja” na górze; domyślna wartość – decyzja przy akceptacji projektu (wzór AQQ-RS ma pasek u góry).
-- ◐ (2026-12-10: „Wyślij” 52×48 px, narzędzia w rzędzie pod polem; zrzut t13; wysoka klawiatura i dzielony ekran – do sprawdzenia na emulatorze/telefonie) Pole pisania w rozmowie: przycisk Wyślij ≥ 48 px, emotki i załącznik w jednym rzędzie, pasek nad
+- ◐ (2026-12-10: „Wyślij” 52×48 px, narzędzia w rzędzie pod polem; zrzut t13; emulator: z klawiaturą okno maleje do 554 px, pole i „Wyślij” nad klawiaturą; ☐ niski ekran (połowa wysokości, jak dzielony) z klawiaturą – zostaje 107 px, tytuł i zakładki zabierają miejsce, pole częściowo pod klawiaturą, „Wyślij” ucięty) Pole pisania w rozmowie: przycisk Wyślij ≥ 48 px, emotki i załącznik w jednym rzędzie, pasek nad
   klawiaturą (jest) – sprawdzić z wysoką klawiaturą i trybem dzielonego ekranu.
-- ◐ (2026-12-10: okno główne, rozmowa, arkusze, okna pytań; pozostałe okna i skala czcionki 130 % – do przeglądu na telefonie) Pola dotyku ≥ 48 dp w całym programie (przegląd okien z etapu „Układ pozostałych okien”), czytelność przy
+- ◐ (2026-12-10: okno główne, rozmowa, arkusze, okna pytań; emulator przy 130 %: lista, dolny pasek i arkusz menu czytelne (napisy szybkich poleceń w dwóch wierszach); ☐ Ustawienia – „Bezpieczeństwo” wychodzi za prawą krawędź, pozycje pulpitu 25 px, przyciski stopki 33 px; ☐ zakładki arkusza menu 42 px) Pola dotyku ≥ 48 dp w całym programie (przegląd okien z etapu „Układ pozostałych okien”), czytelność przy
   dużej czcionce systemu (skala 130 %) – bez uciętych napisów.
 
 ### F. Decyzje i projekt
@@ -1504,7 +1504,7 @@ nowych elementów okna. Proporcje – ok. 80 % pracy w programie (interfejs JS, 
   dolny pasek, gesty) i style skórki – pod `.touch-modern`, nie samym `.mobile`. Domyślne włączenie i usunięcie
   opcji – osobna decyzja po teście na telefonie.
 
-### G. Testy i kolejność ☐
+### G. Testy i kolejność ◐
 
 - Kolejność: (0) ✅ (2026-12-10: `touch.modern` / `touch.bottom_bar` / `touch.swipes` / `touch.chat_font`
   w `hejka-core` z testem odczytu; `HEJKA_TEST_PHONE=1` tylko z `HEJKA_DATA_DIR` – okno główne tworzone w rdzeniu
@@ -1520,6 +1520,20 @@ nowych elementów okna. Proporcje – ok. 80 % pracy w programie (interfejs JS, 
 - Gotowe: emulator (Android 16) i telefon ARM – menu, arkusze, każdy gest i jego odpowiednik w menu, Wstecz na
   każdej warstwie, wyłączone gesty, `prefers-reduced-motion`; komputer – bez zmian zachowania (scenariusze
   `rozmowa` i `wyglad`). Opis w `docs/ANALIZA.md` § Android, kontrakt skórek w `DODATKI.md`.
+- ◐ **Przebieg 2026-12-10 (wydanie 0.7.1):** ✅ emulator (Android 16, x86_64, APK debug; dotyk przez `adb input`,
+  dwa palce i odczyt stanu przez CDP; serwer testowy) – arkusz menu (otwarcie, zamknięcie tłem, uchwytem i Wstecz,
+  ponowne otwarcie, zakładki, sekcja w miejscu, zmiana stanu jednym dotknięciem), arkusze akcji kontaktu
+  i wiadomości, pytanie u dołu, przesunięcia: lista ↔ widoki, wiersz kontaktu (wizytówka / rozmowa z fokusem),
+  wiersz „Powiadomień” (usunięcie z „Cofnij”, przeczytane), wiadomość (odpowiedź), szczypanie, stos widoków,
+  Wstecz na każdej warstwie (menu, sekcja, arkusz, pytanie, widok; gest od krawędzi), wyłączone gesty
+  (przytrzymanie działa), `prefers-reduced-motion` (emulacja CDP), pasek u góry, czcionka 130 %, niski ekran;
+  komputer – scenariusze `rozmowa`, `wyglad`, `telefon` bez zmian zachowania. Poprawione po przebiegu:
+  Wstecz w widoku zamykało cały widok zamiast arkusza albo pytania w nim (od 767e508 – `window.hejkaBack`);
+  przesunięcie w bok w widoku Czaty nie działało palcem (`touch-action` listy pokojów); przytrzymanie wiadomości
+  zaznaczało słowo (systemowe przytrzymanie 400 ms przed własnym). Uwagi bez zmian: Wstecz przy pasku
+  odpowiedzi zamyka rozmowę (pasek nie jest warstwą); po otwarciu arkusza menu zostaje podświetlona pozycja pod
+  palcem; rozmowa otwarta gestem ma fokus w polu, ale klawiatura się nie pokazuje (fokus po wczytaniu ramki, nie
+  z dotyku). ☐ Telefon ARM – nie był podłączony.
 - ✅ Wydajność dużej listy (pomiar 2026-12-10, 3675 kontaktów, Linux i emulator; raport poza repo
   w `target/perf/`, serwer testowy `--roster N` i polecenia `online/burst/offline N`). Przed: przewijanie
   60 fps i szukajka < 0,2 s, ale wszystko, co dotyka całego DOM listy, trwało 0,3–0,5 s (powrót do Kontaktów,
@@ -1631,6 +1645,14 @@ Jeden kod z komputerami; różnice okien w `app/src/platform.rs`, opis budowy i 
   `arm64-v8a`, `armeabi-v7a`, `x86_64` i `x86` (ten sam klucz, wersja 7000) oraz dodatek `gg-2.1.hjk`; kopia
   publiczna – gofile.io. Telefon sprawdzony tylko trybem telefonu na komputerze (scenariusz `telefon`);
   nieuruchomione na telefonie, emulatorze ani na Windows; szczypanie i stos widoków – niesprawdzone.
+- ◐ Wydanie 0.7.1 (2026-12-10; szybsze otwieranie okien – wspólny proces WebKit, skórka bez mignięcia;
+  wirtualizowana lista i lista z pamięci przed połączeniem; poprawki z przebiegu etapu 13 G – Wstecz w widokach,
+  przesunięcie w Czatach, przytrzymanie wiadomości): AppImage, `.deb` i `.tar.gz` (Linux x86_64) z bramką
+  jakości (scenariusze zrzutów `rozmowa`, `wyglad`, `telefon` – ok), `.zip` z `hejka-im.exe` (Windows x86_64),
+  jeden APK release dla `arm64-v8a`, `armeabi-v7a`, `x86_64` i `x86` (wersja 7001). APK debug x86_64
+  sprawdzony na emulatorze (etap 13 G); nieuruchomione na telefonie ani na Windows. Poprawka
+  `tools/build-android.sh`: brał pierwszy APK według ścieżki zamiast najnowszego – do `dist` trafiał stary
+  APK debug z innej budowy (0.3.1, `.test`).
 - ✅ Dotknięcie powiadomienia o wiadomości otwiera rozmowę: identyfikator powiadomienia wraca z intencji
   (`ConnectionPlugin.kt`) kanałem do rdzenia, który zna rozmowę tylko dla własnych powiadomień (32 ostatnie).
 - ✅ Układ pozostałych okien na wąskim ekranie (sprawdzone na emulatorze: konfiguracja pokoju z powiązaniami,
