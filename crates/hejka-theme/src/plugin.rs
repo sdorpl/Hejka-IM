@@ -321,8 +321,8 @@ pub const ICON_STATES: [&str; 8] = [
 /// Strony sieci, które program umie otworzyć: rejestracja, przypomnienie hasła, konto.
 pub const LINK_KINDS: [&str; 3] = ["register", "password", "account"];
 /// Funkcje sieci wtyczki (`protocol.features`, API 3): `rooms` – konferencje (pokoje sieci),
-/// `images` – obrazki w wiadomościach.
-pub const PROTOCOL_FEATURES: [&str; 2] = ["rooms", "images"];
+/// `images` – obrazki w wiadomościach, `files` – przesyłanie plików.
+pub const PROTOCOL_FEATURES: [&str; 3] = ["rooms", "images", "files"];
 
 /// Identyfikator konta w sieci wtyczki (pole „login” w oknie konta).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

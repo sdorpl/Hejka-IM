@@ -1777,7 +1777,7 @@ cat >"$out/przekaznik/addon.json" <<'JSON'
 {"format": 1, "kind": "plugin", "id": "przekaznik", "name": "Przekaźnik", "version": "1.0",
  "plugin": {"api": 3, "module": "relay.wasm",
   "protocol": {"name": "Przekaźnik", "domain": "demo", "login": {"label": "Login", "digits": false, "max": 32},
-   "limits": {"message": 20, "description": 30}, "features": ["rooms", "images"]}}}
+   "limits": {"message": 20, "description": 30}, "features": ["rooms", "images", "files"]}}}
 JSON
 python3 -I "$root/tools/pack-addon.py" "$out/przekaznik" "$out/przekaznik.hjk" >/dev/null
 python3 -I "$root/tools/pack-addon.py" "$root/docs/przyklady/zaczep-odpowiedz" "$out/zaczep-odpowiedz.hjk" >/dev/null
@@ -1811,7 +1811,9 @@ d=json.load(open(a)); d["accounts"].append({"id": 99, "jid": "ja@demo", "host": 
 d=json.load(open(s)); d.setdefault("passwords",{})["99"]="tajne"; json.dump(d,open(s,"w"))' \
     "$HEJKA_DATA_DIR/accounts.json" "$HEJKA_DATA_DIR/secrets.json" "$relay_port"
 chmod 600 "$HEJKA_DATA_DIR/secrets.json"
-start_app
+# Własny katalog domowy – odebrany plik nie trafi do Pobranych użytkownika.
+mkdir -p "$out/dom-siec"
+HOME="$out/dom-siec" start_app
 wait_window "Aktywne sesje"
 grep -q '"event": "connect"' "$out/relay.log" || fail "wtyczka nie połączyła się z serwerem testowym"
 shot 84a-okno-wtyczki
@@ -1875,6 +1877,16 @@ grep -q '"body": "Krotka"' "$out/relay.log" || fail "wiadomość w limicie sieci
 sleep 1
 [ -n "$(ls "$HEJKA_DATA_DIR/obrazki/"*.png 2>/dev/null)" ] || fail "obrazek z wiadomości sieci nie zapisany"
 shot 84g-obrazek-sieci
+locate "Hejka IM"                # pytanie o plik od kontaktu sieci (API 3, files) w oknie głównym
+shot 84h-plik-sieci-pytanie
+click 165 381                    # „Przyjmij”
+sleep 2
+grep -q '"event": "file-accept"' "$out/relay.log" || fail "zgoda na plik nie dotarła do wtyczki sieci"
+received="$(find "$out/dom-siec" "$HEJKA_DATA_DIR" -name 'notatka.txt' 2>/dev/null | head -1)"
+[ -n "$received" ] || fail "plik od kontaktu sieci nie zapisany"
+grep -q 'Notatka z sieci' "$received" || fail "zła zawartość pliku od kontaktu sieci"
+locate "Bot sieci"
+click 200 240                    # pole pisania – fokus z powrotem w oknie rozmowy
 $X key ctrl+w
 sleep 1
 kill "$pid"

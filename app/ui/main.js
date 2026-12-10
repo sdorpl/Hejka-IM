@@ -1865,6 +1865,13 @@ listen("room-invitation", async ({ account, room, from, reason, password }) => {
     invoke("open_room_join", { target: { account, room, password: password || "" } }).catch(err);
   }
 });
+// Plik od kontaktu sieci z wtyczki (API 3, `files`; wzór: okno zgody na transfer `frmTransferAuth`).
+listen("plugin-file-offer", async ({ id, jid, name, size }) => {
+  const kb = size < 1024 ? `${size} B` : size < 1048576 ? `${(size / 1024).toFixed(1)} KB` : `${(size / 1048576).toFixed(1)} MB`;
+  const accept = await confirm("Przyjęcie pliku",
+    [`${jid} chce wysłać ci plik:`, `${name} (${kb.replace(".", ",")})`, "Czy chcesz go przyjąć?"], "Przyjmij", "Odrzuć");
+  invoke("plugin_file_answer", { id, accept }).catch(err);
+});
 listen("settings-changed", () => { refreshAll(); loadSounds(); });
 listen("addons-changed", () => { refreshAll(); loadSounds(); });
 listen("skin-changed", () => loadSounds()); // dźwięki skórki

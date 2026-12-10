@@ -52,7 +52,14 @@ struct TestHost {
     passwords: Mutex<Vec<String>>,
     /// Obrazki z wiadomości: nazwa nadana przez rdzeń i rozmiar.
     images: Mutex<Vec<(String, usize)>>,
+    /// Pliki: zgłoszone (numer, od kogo, nazwa, rozmiar), odebrane bajty, końce transferów.
+    offers: Mutex<Vec<(u32, String, String, u64)>>,
+    received: Mutex<HashMap<u32, Vec<u8>>>,
+    ends: Mutex<Vec<(u32, Result<(), String>)>>,
 }
+
+/// Treść wysyłanego pliku w teście (`file_read`).
+const OUTGOING: &[u8] = b"zawartosc wysylanego pliku";
 
 impl PluginHost for TestHost {
     fn notify(&self, title: &str, text: &str) -> Result<(), String> {
@@ -87,6 +94,29 @@ impl PluginHost for TestHost {
             .unwrap()
             .push((name.to_owned(), data.len()));
         Ok(())
+    }
+    fn file_offer(&self, transfer: u32, from: &str, name: &str, size: u64) -> Result<(), String> {
+        self.offers
+            .lock()
+            .unwrap()
+            .push((transfer, from.to_owned(), name.to_owned(), size));
+        Ok(())
+    }
+    fn file_data(&self, transfer: u32, data: &[u8]) -> Result<(), String> {
+        self.received
+            .lock()
+            .unwrap()
+            .entry(transfer)
+            .or_default()
+            .extend_from_slice(data);
+        Ok(())
+    }
+    fn file_read(&self, _transfer: u32, offset: u64, max: usize) -> Result<Vec<u8>, String> {
+        let start = (offset as usize).min(OUTGOING.len());
+        Ok(OUTGOING[start..(start + max).min(OUTGOING.len())].to_vec())
+    }
+    fn file_end(&self, transfer: u32, result: Result<(), String>) {
+        self.ends.lock().unwrap().push((transfer, result));
     }
     fn hook_register(&self, name: &str) -> Result<(), String> {
         self.hooks.lock().unwrap().push(name.to_owned());
@@ -1271,3 +1301,162 @@ async fn api3_images() {
     handle.send(Command::Disconnect);
     until(&mut rx, |e| *e == Event::Closed).await;
 }
+
+/// Pliki (API 3, `files`): odbiór po zgodzie użytkownika porcjami w zgłoszonym rozmiarze, odmowa,
+/// wysyłka porcjami na prośbę wtyczki, przerwanie, koniec sesji; bez `files` – odmowa.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_files() {
+    let host = Arc::new(TestHost::default());
+    let mut cfg = config(3, None);
+    cfg.host = Some(host.clone());
+    cfg.features = vec!["files".into()];
+    let (handle, mut rx, mut peer) = online(cfg).await;
+    let sync = |peer: &Peer| peer.act("storage-get", json!({ "key": "x" }));
+    // Numer z puli programu, zły rozmiar – odrzucone; dobre zgłoszenie – do programu.
+    peer.act(
+        "file-offer",
+        json!({ "transfer": OUT_BASE_TEST, "from": "ala", "name": "a", "size": 3 }),
+    );
+    peer.act(
+        "file-offer",
+        json!({ "transfer": 1, "from": "ala", "name": "a", "size": 0 }),
+    );
+    peer.act(
+        "file-offer",
+        json!({ "transfer": 1, "from": "ala", "name": "../notatka.txt", "size": 10 }),
+    );
+    // Dane przed zgodą – odrzucone.
+    peer.act(
+        "file-data",
+        json!({ "transfer": 1, "data": B64.encode("01234") }),
+    );
+    sync(&peer);
+    peer.event("storage").await;
+    {
+        let offers = host.offers.lock().unwrap();
+        assert_eq!(offers.len(), 1);
+        assert_eq!(
+            (offers[0].0, offers[0].1.as_str(), offers[0].3),
+            (1, "ala@demo", 10)
+        );
+        assert!(!offers[0].2.contains('/'));
+    }
+    handle.send(Command::Plugin {
+        name: "file-answer".into(),
+        data: json!({ "transfer": 1, "accept": true }),
+    });
+    assert_eq!(peer.event("file-accept").await, json!({ "transfer": 1 }));
+    peer.act(
+        "file-data",
+        json!({ "transfer": 1, "data": B64.encode("01234") }),
+    );
+    // Reszta danych i koniec – plik odebrany.
+    peer.act(
+        "file-data",
+        json!({ "transfer": 1, "data": B64.encode("56789") }),
+    );
+    peer.act("file-done", json!({ "transfer": 1 }));
+    sync(&peer);
+    peer.event("storage").await;
+    assert_eq!(host.received.lock().unwrap()[&1], b"0123456789");
+    assert_eq!(host.ends.lock().unwrap().pop(), Some((1, Ok(()))));
+    // Drugi plik: dane ponad rozmiar – przerwany, wtyczka dostaje `file-cancel`.
+    peer.act(
+        "file-offer",
+        json!({ "transfer": 2, "from": "ala", "name": "b", "size": 2 }),
+    );
+    sync(&peer);
+    peer.event("storage").await;
+    handle.send(Command::Plugin {
+        name: "file-answer".into(),
+        data: json!({ "transfer": 2, "accept": true }),
+    });
+    peer.event("file-accept").await;
+    peer.act(
+        "file-data",
+        json!({ "transfer": 2, "data": B64.encode("abc") }),
+    );
+    assert_eq!(peer.event("file-cancel").await, json!({ "transfer": 2 }));
+    assert!(matches!(host.ends.lock().unwrap().pop(), Some((2, Err(_)))));
+    // Odmowa użytkownika.
+    peer.act(
+        "file-offer",
+        json!({ "transfer": 3, "from": "ala", "name": "c", "size": 2 }),
+    );
+    sync(&peer);
+    peer.event("storage").await;
+    handle.send(Command::Plugin {
+        name: "file-answer".into(),
+        data: json!({ "transfer": 3, "accept": false }),
+    });
+    assert_eq!(peer.event("file-reject").await, json!({ "transfer": 3 }));
+    // Wysyłka: numer programu, porcje na prośbę wtyczki, ostatnia z `eof`.
+    let out = OUT_BASE_TEST + 7;
+    handle.send(Command::Plugin {
+        name: "file-send".into(),
+        data: json!({ "transfer": out, "to": "bob@demo", "name": "raport.txt", "size": OUTGOING.len() }),
+    });
+    assert_eq!(
+        peer.event("file-send").await,
+        json!({ "transfer": out, "to": "bob", "name": "raport.txt", "size": OUTGOING.len() })
+    );
+    peer.act("file-next", json!({ "transfer": out, "max": 10 }));
+    let r = peer.event("file-read").await;
+    assert_eq!(
+        (r["data"].as_str(), r["eof"].as_bool()),
+        (Some(B64.encode(&OUTGOING[..10]).as_str()), Some(false))
+    );
+    peer.act("file-next", json!({ "transfer": out }));
+    let r = peer.event("file-read").await;
+    assert_eq!(
+        (r["data"].as_str(), r["eof"].as_bool()),
+        (Some(B64.encode(&OUTGOING[10..]).as_str()), Some(true))
+    );
+    peer.act("file-done", json!({ "transfer": out }));
+    sync(&peer);
+    peer.event("storage").await;
+    assert_eq!(host.ends.lock().unwrap().pop(), Some((out, Ok(()))));
+    // Przerwanie przez użytkownika i koniec sesji z trwającym odbiorem.
+    handle.send(Command::Plugin {
+        name: "file-send".into(),
+        data: json!({ "transfer": out + 1, "to": "bob@demo", "name": "x", "size": 5 }),
+    });
+    peer.event("file-send").await;
+    handle.send(Command::Plugin {
+        name: "file-cancel".into(),
+        data: json!({ "transfer": out + 1 }),
+    });
+    assert_eq!(
+        peer.event("file-cancel").await,
+        json!({ "transfer": out + 1 })
+    );
+    peer.act(
+        "file-offer",
+        json!({ "transfer": 4, "from": "ala", "name": "d", "size": 2 }),
+    );
+    sync(&peer);
+    peer.event("storage").await;
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+    assert!(matches!(host.ends.lock().unwrap().pop(), Some((4, Err(_)))));
+
+    // Sieć bez `files`: zgłoszenie odrzucone, wysyłka – komunikat.
+    let host = Arc::new(TestHost::default());
+    let mut cfg = config(3, None);
+    cfg.host = Some(host.clone());
+    let (handle, mut rx, peer) = online(cfg).await;
+    peer.act(
+        "file-offer",
+        json!({ "transfer": 1, "from": "ala", "name": "a", "size": 3 }),
+    );
+    handle.send(Command::Plugin {
+        name: "file-send".into(),
+        data: json!({ "transfer": OUT_BASE_TEST, "to": "bob@demo", "name": "x", "size": 5 }),
+    });
+    assert!(matches!(next(&mut rx).await, Event::Error(_)));
+    assert!(host.offers.lock().unwrap().is_empty());
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+}
+
+const OUT_BASE_TEST: u32 = FILE_OUT_BASE;

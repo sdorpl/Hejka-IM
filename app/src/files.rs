@@ -119,6 +119,8 @@ pub struct Files {
     next: AtomicU64,
     /// Cel okna „Forma doręczenia”: konto, rozmówca, pliki.
     delivery: Mutex<Option<DeliveryTarget>>,
+    /// Transfery sieci wtyczek (API 3, `files`): (konto, numer w sesji wtyczki) → numer na liście.
+    plugin: Mutex<HashMap<(u32, u32), u64>>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -630,6 +632,9 @@ pub fn file_send(
             Delivery::Image if features.iter().any(|f| f == "images") => {
                 send_plugin_image(&app, account, &jid, &staged)
             }
+            Delivery::File if features.iter().any(|f| f == "files") => {
+                send_plugin_file(&app, account, &jid, &staged)
+            }
             _ => {
                 let _ = std::fs::remove_file(&staged.path);
                 Err(match delivery {
@@ -895,6 +900,9 @@ pub fn transfer_remove(app: AppHandle, id: u64) {
         c.cancel();
         return;
     }
+    if plugin_file_cancel(&app, id) {
+        return;
+    }
     let mut list = lock(&files.transfers);
     if let Some(i) = list.iter().position(|t| t.id == id && t.state.done()) {
         list.remove(i);
@@ -1109,6 +1117,331 @@ fn send_plugin_image(
     Ok(())
 }
 
+// ---------------------------------------------------------------- pliki sieci wtyczek (API 3, `files`)
+
+/// Numer wysyłki z programu w sesji wtyczki (od `FILE_OUT_BASE` – wtyczka numeruje niżej).
+fn plugin_out_id(id: u64) -> u32 {
+    hejka_wasm::session::FILE_OUT_BASE | (id as u32 & 0x7fff_ffff)
+}
+
+/// Postęp transferu sieci wtyczki; okna dostają zdarzenie co 1 MiB (porcje mają do 64 KiB).
+fn plugin_progress(app: &AppHandle, id: u64, done: u64) {
+    app.state::<Files>().update(id, |t| {
+        t.done = done;
+        if let Some(c) = t.clock {
+            let secs = c.elapsed().as_secs_f64();
+            if secs > 0.2 {
+                t.speed = (done as f64 / secs) as u64;
+            }
+        }
+    });
+    if done >> 20 != done.saturating_sub(hejka_wasm::session::FILE_CHUNK as u64) >> 20 {
+        changed(app);
+    }
+}
+
+/// Transfer sieci wtyczki: numer na liście i plik na dysku.
+fn plugin_transfer(app: &AppHandle, account: u32, transfer: u32) -> Result<(u64, PathBuf), String> {
+    let files = app.state::<Files>();
+    let id = *lock(&files.plugin)
+        .get(&(account, transfer))
+        .ok_or("nie ma takiego transferu")?;
+    let path = lock(&files.transfers)
+        .iter()
+        .find(|t| t.id == id)
+        .and_then(|t| t.path.clone())
+        .ok_or("nie ma takiego transferu")?;
+    Ok((id, PathBuf::from(path)))
+}
+
+/// Plik od kontaktu sieci wtyczki (sprawdzony w `hejka-wasm`): pozycja „Negocjacja” na liście
+/// transferów i pytanie w oknie głównym (wzór `frmTransferAuth`); odpowiedź – `plugin_file_answer`.
+pub fn plugin_file_offer(
+    app: &AppHandle,
+    account: u32,
+    transfer: u32,
+    from: &str,
+    name: &str,
+    size: u64,
+) -> Result<(), String> {
+    let files = app.state::<Files>();
+    let id = files.next_id();
+    let path = temp_dir(app)?.join(format!("odbior-{id}"));
+    std::fs::File::create(&path).map_err(|e| format!("Błąd zapisu: {e}"))?;
+    files.push(Transfer {
+        id,
+        incoming: true,
+        account,
+        jid: from.to_owned(),
+        name: media::safe_file_name(name),
+        size,
+        done: 0,
+        state: TransferState::Negotiation,
+        error: String::new(),
+        path: Some(path.to_string_lossy().into_owned()),
+        url: None,
+        started: now(),
+        speed: 0,
+        delivery: None,
+        clock: None,
+        temp: true,
+    });
+    lock(&files.plugin).insert((account, transfer), id);
+    changed(app);
+    crate::addons::play(app, "transfer");
+    let _ = app.emit_to(
+        "main",
+        "plugin-file-offer",
+        serde_json::json!({ "id": id, "account": account, "jid": from, "name": media::safe_file_name(name), "size": size }),
+    );
+    Ok(())
+}
+
+/// Porcja przyjmowanego pliku – dopisana do pliku tymczasowego.
+pub fn plugin_file_data(
+    app: &AppHandle,
+    account: u32,
+    transfer: u32,
+    data: &[u8],
+) -> Result<(), String> {
+    use std::io::Write;
+    let (id, path) = plugin_transfer(app, account, transfer)?;
+    let mut f = std::fs::OpenOptions::new()
+        .append(true)
+        .open(&path)
+        .map_err(|e| format!("Błąd zapisu: {e}"))?;
+    f.write_all(data).map_err(|e| format!("Błąd zapisu: {e}"))?;
+    let done = f.metadata().map(|m| m.len()).unwrap_or(0);
+    plugin_progress(app, id, done);
+    Ok(())
+}
+
+/// Porcja wysyłanego pliku dla wtyczki (od bajtu `offset`, do `max`).
+pub fn plugin_file_read(
+    app: &AppHandle,
+    account: u32,
+    transfer: u32,
+    offset: u64,
+    max: usize,
+) -> Result<Vec<u8>, String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let (id, path) = plugin_transfer(app, account, transfer)?;
+    let mut f = std::fs::File::open(&path).map_err(|e| format!("Błąd odczytu: {e}"))?;
+    f.seek(SeekFrom::Start(offset))
+        .map_err(|e| format!("Błąd odczytu: {e}"))?;
+    let mut buf = Vec::with_capacity(max);
+    f.take(max as u64)
+        .read_to_end(&mut buf)
+        .map_err(|e| format!("Błąd odczytu: {e}"))?;
+    let app_files = app.state::<Files>();
+    app_files.update(id, |t| {
+        if t.state == TransferState::Negotiation {
+            t.state = TransferState::Active;
+            t.clock = Some(Instant::now());
+        }
+    });
+    plugin_progress(app, id, offset + buf.len() as u64);
+    Ok(buf)
+}
+
+/// Koniec transferu sieci wtyczki. Odebrany plik – do folderu odebranych (wolna nazwa; na
+/// telefonie – do systemowych Pobranych), zdarzenie „Odebrano plik” w powiadomieniach.
+pub fn plugin_file_end(app: &AppHandle, account: u32, transfer: u32, result: Result<(), String>) {
+    let files = app.state::<Files>();
+    let Some(id) = lock(&files.plugin).remove(&(account, transfer)) else {
+        return;
+    };
+    let Some(t) = lock(&files.transfers).iter().find(|t| t.id == id).cloned() else {
+        return;
+    };
+    match result {
+        Err(e) => {
+            let aborted = matches!(e.as_str(), "odrzucony" | "przerwany");
+            files.update(id, |t| {
+                t.state = if aborted {
+                    TransferState::Aborted
+                } else {
+                    TransferState::Failure
+                };
+                t.error = e.clone();
+            });
+            cleanup(&t);
+            if !aborted {
+                let _ = app.emit("notice", format!("{}: {e}", t.name));
+            }
+            changed(app);
+        }
+        Ok(()) if !t.incoming => {
+            files.update(id, |t| {
+                t.state = TransferState::Finished;
+                t.done = t.size;
+            });
+            cleanup(&t);
+            crate::addons::play(app, "transfer_end");
+            changed(app);
+        }
+        Ok(()) => {
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                let handle = app.clone();
+                let (temp, wanted) = (
+                    PathBuf::from(t.path.clone().unwrap_or_default()),
+                    t.name.clone(),
+                );
+                let moved = tauri::async_runtime::spawn_blocking(move || {
+                    let dir = incoming_dir(&handle)?;
+                    let dest = media::free_path(&dir, &wanted);
+                    std::fs::File::open(&temp)
+                        .and_then(|f| f.sync_all())
+                        .map_err(|e| format!("Błąd zapisu: {e}"))?;
+                    // Folder odebranych bywa na innym systemie plików niż katalog danych.
+                    if std::fs::rename(&temp, &dest).is_err() {
+                        std::fs::copy(&temp, &dest).map_err(|e| format!("Błąd zapisu: {e}"))?;
+                        let _ = std::fs::remove_file(&temp);
+                    }
+                    let name = dest
+                        .file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    let path = dest.to_string_lossy().into_owned();
+                    let published = crate::platform::publish_download(&handle, &path, &name);
+                    Ok::<_, String>((name, path, published))
+                })
+                .await
+                .unwrap_or_else(|e| Err(e.to_string()));
+                let files = app.state::<Files>();
+                match moved {
+                    Ok((name, path, published)) => {
+                        files.update(id, |x| {
+                            x.state = TransferState::Finished;
+                            x.done = x.size;
+                            x.name = name.clone();
+                            x.temp = false;
+                            x.path = Some(match &published {
+                                Ok(Some(uri)) => uri.clone(),
+                                _ => path,
+                            });
+                        });
+                        crate::addons::play(&app, "transfer_end");
+                        app.state::<Net>().model().add_event(
+                            AccountId(account),
+                            hejka_core::events::EventKind::FileDone,
+                            &t.jid,
+                            &format!("Odebrano plik {name}"),
+                            None,
+                            now(),
+                        );
+                        crate::recent::touch(&app);
+                    }
+                    Err(e) => {
+                        files.update(id, |x| {
+                            x.state = TransferState::Failure;
+                            x.error = e.clone();
+                        });
+                        cleanup(&t);
+                        let _ = app.emit("notice", format!("{}: {e}", t.name));
+                    }
+                }
+                changed(&app);
+            });
+        }
+    }
+}
+
+/// Odpowiedź użytkownika na plik od kontaktu sieci wtyczki.
+#[tauri::command]
+pub fn plugin_file_answer(app: AppHandle, id: u64, accept: bool) -> Result<(), String> {
+    let files = app.state::<Files>();
+    let (account, transfer) = lock(&files.plugin)
+        .iter()
+        .find(|(_, v)| **v == id)
+        .map(|(k, _)| *k)
+        .ok_or("Nie ma takiego pliku")?;
+    if accept {
+        files.update(id, |t| {
+            t.state = TransferState::Active;
+            t.clock = Some(Instant::now());
+        });
+        changed(&app);
+    }
+    app.state::<Net>().send(
+        AccountId(account),
+        Command::Plugin {
+            name: "file-answer".into(),
+            data: serde_json::json!({ "transfer": transfer, "accept": accept }),
+        },
+    )
+}
+
+/// Przerywa transfer sieci wtyczki (Transfery plików → „Przerwij”); `false` – to nie taki transfer.
+fn plugin_file_cancel(app: &AppHandle, id: u64) -> bool {
+    let files = app.state::<Files>();
+    let Some((account, transfer)) = lock(&files.plugin)
+        .iter()
+        .find(|(_, v)| **v == id)
+        .map(|(k, _)| *k)
+    else {
+        return false;
+    };
+    let sent = app.state::<Net>().send(
+        AccountId(account),
+        Command::Plugin {
+            name: "file-cancel".into(),
+            data: serde_json::json!({ "transfer": transfer }),
+        },
+    );
+    // Konto rozłączone – sesji nie ma, transfer kończymy sami.
+    if sent.is_err() {
+        plugin_file_end(app, account, transfer, Err("przerwany".into()));
+    }
+    true
+}
+
+/// Plik z okna rozmowy do kontaktu sieci wtyczki: pozycja na liście transferów i `file-send`;
+/// porcje pobiera wtyczka (`file-next`).
+fn send_plugin_file(
+    app: &AppHandle,
+    account: u32,
+    jid: &str,
+    staged: &Staged,
+) -> Result<(), String> {
+    let files = app.state::<Files>();
+    let id = staged.id;
+    let transfer = plugin_out_id(id);
+    files.push(Transfer {
+        id,
+        incoming: false,
+        account,
+        jid: jid.to_owned(),
+        name: staged.name.clone(),
+        size: staged.size,
+        done: 0,
+        state: TransferState::Negotiation,
+        error: String::new(),
+        path: Some(staged.path.to_string_lossy().into_owned()),
+        url: None,
+        started: now(),
+        speed: 0,
+        delivery: Some(Delivery::File),
+        clock: None,
+        temp: true,
+    });
+    lock(&files.plugin).insert((account, transfer), id);
+    changed(app);
+    let res = app.state::<Net>().send(
+        AccountId(account),
+        Command::Plugin {
+            name: "file-send".into(),
+            data: serde_json::json!({ "transfer": transfer, "to": jid, "name": staged.name, "size": staged.size }),
+        },
+    );
+    if let Err(e) = res {
+        plugin_file_end(app, account, transfer, Err(e.clone()));
+        return Err(e);
+    }
+    Ok(())
+}
+
 // ---------------------------------------------------------------- komendy: obrazki i awatary
 
 /// Obrazek z odnośnika w rozmowie (podgląd) jako `data:` – tylko obrazki (po treści), do limitu.
@@ -1231,6 +1564,16 @@ pub async fn open_avatar_editor(app: AppHandle, account: u32) -> Result<(), Stri
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Numery wysyłek programu w sesji wtyczki – zawsze z puli programu (od `FILE_OUT_BASE`).
+    #[test]
+    fn plugin_transfer_numbers_stay_in_program_range() {
+        let base = hejka_wasm::session::FILE_OUT_BASE;
+        for id in [1, 7, u64::from(u32::MAX), u64::MAX] {
+            assert!(plugin_out_id(id) >= base, "{id}");
+        }
+        assert_ne!(plugin_out_id(1), plugin_out_id(2));
+    }
 
     #[test]
     fn content_types_are_from_a_fixed_list() {

@@ -365,7 +365,7 @@ wiadomości wysłane z innego programu na tym samym koncie i zaległe (z czasem)
 katalog osób w oknie wyszukiwania, polecenia i ustawienia wtyczki, powiadomienia, dane wtyczki i pobieranie przez
 HTTPS (z hostów oznaczonych `plain` – także HTTP). API 3 dodaje okna dialogowe wtyczki (`dialog`, niżej),
 potwierdzenia doręczenia i przeczytania (`message-ack`), błąd wiadomości, prośbę o uwagę, wizytówki, limity
-sieci, konferencje i obrazki (`protocol.features`).
+sieci, konferencje, obrazki i pliki (`protocol.features`).
 Bez API 2 zmiany listy z okien programu kończą się
 komunikatem „ta funkcja nie jest jeszcze dostępna”.
 
@@ -423,7 +423,8 @@ komunikatem „ta funkcja nie jest jeszcze dostępna”.
   wysyła (komunikat w oknie rozmowy, tekst zostaje w polu pisania), `description` (1–1024) – dłuższy opis stanu
   program przycina przed `set-status`.
 - `protocol.features` (API 3) – funkcje sieci, które program ma proponować dla jej kont: `rooms` –
-  konferencje (niżej, „Konferencje”), `images` – obrazki w wiadomościach (niżej, „Obrazki”). Bez funkcji na liście program jej nie proponuje, a sesja odrzuca jej akcje.
+  konferencje (niżej, „Konferencje”), `images` – obrazki w wiadomościach (niżej, „Obrazki”), `files` –
+  przesyłanie plików (niżej, „Pliki”). Bez funkcji na liście program jej nie proponuje, a sesja odrzuca jej akcje.
 - Uprawnienia: API 1 – tylko `network`; API 2 – także `notify`, `storage` i `http` (z listą `plugin.http`, jak
   dla wtyczek JS, także z wpisami `plain`). Polecenia (`commands`) – od API 2; pola ustawień (`settings`) – każda wersja.
 
@@ -475,6 +476,10 @@ do dziennika programu.
 | `hook` | 3 | `name`, `data`, `from` (identyfikator wtyczki nadawcy) | wiadomość innej wtyczki na zaczep zgłoszony akcją `hook-register` – jak u wtyczek JS |
 | `dialog-reply` | 3 | `request`, `button`, `values` (nazwa pola → tekst) | użytkownik odpowiedział w oknie wtyczki; zamknięcie okna (✕, Escape) – `cancel` z pustymi polami |
 | `send-image` | 3 | `to`, `name` (nazwa pliku od użytkownika, oczyszczona), `type` (`image/png`, `image/jpeg`, `image/gif`, `image/webp` – po treści), `data` (base64, do 1 MiB) | obrazek z okna rozmowy (forma „Obrazek”; `images`) |
+| `file-accept` / `file-reject` | 3 | `transfer` | użytkownik przyjął / odrzucił plik z `file-offer` (`files`) |
+| `file-send` | 3 | `transfer` (numer programu, od 2³¹), `to`, `name` (oczyszczona), `size` | plik z okna rozmowy – wtyczka pobiera go porcjami akcją `file-next` |
+| `file-read` | 3 | `transfer`, `data` (base64, do 64 KiB), `eof` | porcja wysyłanego pliku – odpowiedź na `file-next` |
+| `file-cancel` | 3 | `transfer` | użytkownik przerwał transfer (Transfery plików) albo program nie mógł zapisać danych |
 | `room-create` | 3 | `participants` (loginy, 1–100, bez loginu konta) | użytkownik zakłada konferencję z kontaktami (`rooms`) – odpowiedź `room-joined` z identyfikatorem nadanym przez sieć |
 | `room-send` | 3 | `room`, `body` | wiadomość do konferencji (program pokazuje ją od razu jako własną) |
 | `room-invite` | 3 | `room`, `id` | zaproszenie kontaktu do konferencji (okno pokoju) |
@@ -516,6 +521,11 @@ do dziennika programu.
 | `account-password` | 3 | `password` | nowe hasło konta tej sesji do magazynu haseł programu (np. po zmianie hasła w sieci) – tylko hasło, które użytkownik wpisał w polu hasła (`kind: password`) ostatniego okna wtyczki i zatwierdził przyciskiem `ok`, `yes` albo `accept`; inne – odrzucone. Program pokazuje komunikat o zapisaniu |
 | `dialog` | 3 | `request` (własny numer), `title`, `text`, `buttons`, `fields`, `image`, `table` (opis niżej) | okno dialogowe wtyczki w oknie programu; odpowiedź – zdarzenie `dialog-reply` |
 | `dialog-close` | 3 | `request` | zamknięcie okna wtyczki bez odpowiedzi |
+| `file-offer` | 3 | `transfer` (własny numer, poniżej 2³¹), `from`, `name`, `size` (1 B – 1 GiB) | kontakt wysyła plik – program pyta użytkownika (`file-accept` / `file-reject`) |
+| `file-data` | 3 | `transfer`, `data` (base64, do 64 KiB) | porcja przyjętego pliku (razem nie więcej niż `size`) |
+| `file-next` | 3 | `transfer`, `max` (bajty, do 64 KiB; domyślnie 64 KiB) | prośba o porcję wysyłanego pliku – odpowiedź `file-read` |
+| `file-done` | 3 | `transfer` | koniec: odbiór – po wszystkich bajtach (wcześniej – błąd), wysyłka – plik dotarł |
+| `file-error` | 3 | `transfer`, `text` | transfer nieudany (błąd w oknie Transfery plików) |
 | `room-joined` | 3 | `room` (identyfikator jak login), `title` (do 200 znaków, może nie być), `participants` (loginy, do 100) | sesja jest w konferencji – okno pokoju programu; drugi raz – nowi uczestnicy i tytuł |
 | `room-participant` | 3 | `room`, `id`, `present` | uczestnik doszedł albo wyszedł |
 | `room-message` | 3 | `room`, `from`, `body`, `time` jak w `message`; `sent: true` zamiast `from` – własna z innego programu | wiadomość w konferencji (okno pokoju, archiwum) |
@@ -574,6 +584,18 @@ rozmówcę – staje się tekstem `[obrazek …]`. Zły obrazek odrzuca całą w
 W drugą stronę: w oknie rozmowy z kontaktem tej sieci „Wyślij plik”, wklejony albo upuszczony obrazek otwiera
 okno „Forma doręczenia” z formą „Obrazek” (plik i URL – tylko z funkcją `files`, adresów sieć wtyczki nie ma);
 program wysyła zdarzenie `send-image` i pokazuje obrazek w rozmowie jako własny.
+
+### Pliki (API 3, `files`)
+
+Odbiór: `file-offer` → program dodaje plik do okna „Transfery plików” (Negocjacja) i pyta w oknie głównym
+„Przyjęcie pliku” (Przyjmij / Odrzuć) → `file-accept` albo `file-reject` → wtyczka przysyła porcje `file-data`
+(program dopisuje je do pliku tymczasowego w swoim katalogu danych) i `file-done` → program przenosi plik do
+folderu odebranych (wolna nazwa, na telefonie – Pobrane), gra dźwięk końca transferu i dodaje zdarzenie
+„Odebrano plik” w widoku „Powiadomienia”. Wysyłka: „Wyślij plik”, wklejony albo upuszczony plik (forma „Plik”)
+→ `file-send` → wtyczka prosi o porcje `file-next` i dostaje `file-read` (ostatnia z `eof: true`), na końcu
+`file-done`; wtyczka nie zna ścieżki pliku. Przerwanie w oknie transferów wysyła `file-cancel`. Limity: do 8
+transferów naraz na konto, plik do 1 GiB, porcja do 64 KiB; numery transferów wtyczki – poniżej 2³¹ (wyżej
+numeruje program); koniec sesji kończy trwające transfery błędem.
 
 Certyfikat serwera, który nie przeszedł weryfikacji, kończy połączenie oknem „Weryfikacja certyfikatu” jak dla
 XMPP. Hasło konta trafia do wtyczki tylko w `connect` i nie jest zapisywane w logach. Identyfikatory kontaktów

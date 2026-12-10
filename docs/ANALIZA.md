@@ -856,6 +856,7 @@ konta (`Account/Events`, `Account/RunEvent` z `ACCOUNT_EVENT_CHANGEPASS`).
 | `MaxMsgLength`, `MaxStatusLength` | program nie zna limitów sieci | `protocol.limits` (`message`, `description` – znaki); okno rozmowy i okno opisu je pokazują i przycinają |
 | `System/Chat`, `Chat/Open` (konferencje sieci) | rozmowy wieloosobowe innej sieci | ✅ `protocol.features: ["rooms"]`, zdarzenia `room-create`/`-send`/`-invite`/`-leave`/`-invite-reply`, akcje `room-joined`/`-participant`/`-message`/`-left`/`-invitation` – okno pokoju programu pod adresem `<id>@rooms.<domena>` (niżej, „Konferencje sieci wtyczki”) |
 | `SendPic`, `SendPic/SizeCheck`, `GetNewCacheItemPath` (obrazki w wiadomości) | obrazki innej sieci | ✅ `protocol.features: ["images"]`, `images` w akcji `message`, zdarzenie `send-image`; pamięć obrazków programu zamiast ścieżki od wtyczki (niżej, „Obrazki w wiadomościach sieci wtyczki”) |
+| `SendFile`, `Transfer/Status/Change` (pliki) | przesyłanie plików innej sieci | ✅ `protocol.features: ["files"]`, akcje `file-offer`/`-data`/`-next`/`-done`/`-error`, zdarzenia `file-accept`/`-reject`/`-send`/`-read`/`-cancel`; okno „Transfery plików” i pytanie „Przyjęcie pliku” (niżej, „Pliki sieci wtyczki”) |
 | `Query`, `OnlineCheck`, `IsAgentEnabled` | program nie wie, czego sieć nie umie (dziś komunikat po fakcie) | `protocol.features` (`files`, `images`, `rooms`, `vcard`, `typing`, `blocking`…) – pozycje menu i przyciski wyszarzone z góry |
 | `ResVCard` (wtyczka) | wizytówka kontaktu innej sieci | zdarzenie `vcard-get`, akcja `vcard` (pola jak w oknie wizytówki) |
 | `Contacts/Attention` | prośba o uwagę w innej sieci | `attention` w obie strony (gdy sieć ma) |
@@ -906,6 +907,19 @@ bez obrazka (także wpisany przez rozmówcę) staje się tekstem. Odstępstwo od
 obrazki przychodzą bez pytania, więc trafiają do katalogu danych jak awatary, a nie do folderu odebranych.
 Wysyłanie – ta sama „Forma doręczenia” co dla Jabbera; dla sieci wtyczki dostępne są tylko formy z jej funkcji
 („Obrazek” z `images`, „Plik” z `files`, „URL” – nigdy).
+
+### Pliki sieci wtyczki (API 3, 2026-12-10)
+
+Wzór: wtyczka sieci dostawała ścieżkę pliku (`SendFile`) i zgłaszała stan transferu do okna transferów
+(`Transfer/Status/Change`), a przy odbiorze AQQ pytało oknem zgody (`frmTransferAuth`). Hejka: wtyczka nie zna
+ścieżek – przy wysyłce prosi o porcje (`file-next` → `file-read`, do 64 KiB), przy odbiorze oddaje porcje
+(`file-data`), a zapis robi program (plik tymczasowy w katalogu danych, po `file-done` – folder odebranych,
+wolna nazwa, na Androidzie – systemowe Pobrane). Pozycje transferów sieci wtyczki są na tej samej liście okna
+„Transfery plików” (Negocjacja → W trakcie → Zakończono / Przerwano / Błąd połączenia), „Przerwij” wysyła
+wtyczce `file-cancel`. Zgoda na plik – pytanie „Przyjęcie pliku” w oknie głównym (od kogo, nazwa, rozmiar;
+Przyjmij / Odrzuć), bo Hejka nie ma jeszcze okna `frmTransferAuth` (bezpośrednie przesyłanie XMPP – ☐ w PLAN).
+Sesja pilnuje, by porcje przychodziły tylko po zgodzie i nie ponad zgłoszony rozmiar, a `file-done` odbioru –
+dopiero po wszystkich bajtach; do 8 transferów naraz, plik do 1 GiB.
 
 ## Sieć GG – dodatek z wtyczką WASM (wzór: wtyczka sieci GG z AQQ 3.0, `GGNet.dll`)
 

@@ -19,11 +19,12 @@
 //! i prośbę o uwagę w obie strony (`attention`) oraz zaczepy – wiadomości między wtyczkami
 //! (`hook-register`, `hook-send`, zdarzenie `hook`) i zapis nowego hasła konta
 //! (`account-password` – tylko hasło wpisane w oknie wtyczki), wizytówki (`vcard-get`, `vcard`)
-//! konferencje sieci ([`rooms`], funkcja `rooms` w `protocol.features`) i obrazki w wiadomościach
-//! ([`images`], funkcja `images`).
+//! konferencje sieci ([`rooms`], funkcja `rooms` w `protocol.features`), obrazki w wiadomościach
+//! ([`images`], funkcja `images`) i przesyłanie plików ([`files`], funkcja `files`).
 
 mod dialog;
 mod directory;
+mod files;
 mod images;
 mod rooms;
 
@@ -32,6 +33,8 @@ pub use dialog::Dialog;
 pub use dialog::{
     BUTTONS as DIALOG_BUTTONS, FIELD_MAX as DIALOG_FIELD_MAX, MAX_FIELDS as DIALOG_MAX_FIELDS,
 };
+/// Limity przesyłania plików sieci wtyczki (numery transferów programu od `OUT_BASE`).
+pub use files::{CHUNK as FILE_CHUNK, MAX_FILE, MAX_TRANSFERS, OUT_BASE as FILE_OUT_BASE};
 /// Limity obrazków w wiadomości sieci wtyczki.
 pub use images::{MAX_IMAGE, MAX_IMAGES};
 /// Limity konferencji sieci wtyczki (pokoje sesji, zaproszenia, uczestnicy w akcji).
@@ -119,6 +122,26 @@ pub trait PluginHost: Send + Sync {
     fn save_image(&self, name: &str, data: &[u8]) -> Result<(), String> {
         let _ = (name, data);
         Err("obrazki niedostępne".into())
+    }
+    /// Plik od kontaktu `from` (API 3, `files`) – program pyta użytkownika i odpowiada poleceniem
+    /// [`Command::Plugin`] `file-answer`. Nazwa oczyszczona, rozmiar w limicie.
+    fn file_offer(&self, transfer: u32, from: &str, name: &str, size: u64) -> Result<(), String> {
+        let _ = (transfer, from, name, size);
+        Err("pliki niedostępne".into())
+    }
+    /// Kolejna porcja przyjmowanego pliku (sesja pilnuje rozmiaru); `Err` przerywa transfer.
+    fn file_data(&self, transfer: u32, data: &[u8]) -> Result<(), String> {
+        let _ = (transfer, data);
+        Err("pliki niedostępne".into())
+    }
+    /// Porcja wysyłanego pliku od bajtu `offset`, najwyżej `max` bajtów.
+    fn file_read(&self, transfer: u32, offset: u64, max: usize) -> Result<Vec<u8>, String> {
+        let _ = (transfer, offset, max);
+        Err("pliki niedostępne".into())
+    }
+    /// Koniec transferu: plik odebrany / wysłany albo błąd (także odmowa i przerwanie).
+    fn file_end(&self, transfer: u32, result: Result<(), String>) {
+        let _ = (transfer, result);
     }
 }
 
@@ -276,6 +299,8 @@ struct Session {
     /// Konferencje, w których sesja jest, i zaproszenia czekające na odpowiedź (identyfikatory).
     rooms: HashSet<String>,
     invites: HashSet<String>,
+    /// Transfery plików w toku (numer → stan).
+    transfers: files::Transfers,
 }
 
 /// Kanał zdarzeń sesji (jak z `hejka_xmpp::spawn`).
@@ -321,6 +346,7 @@ async fn run(
         typed_passwords: Vec::new(),
         rooms: HashSet::new(),
         invites: HashSet::new(),
+        transfers: HashMap::new(),
     };
     let start = json!({
         "api": s.cfg.api, "type": "start",
@@ -406,6 +432,7 @@ impl Session {
         if !self.closed {
             self.closed = true;
             self.close_dialog();
+            self.files_closed();
             self.emit(Event::Closed);
         }
     }
@@ -593,6 +620,17 @@ impl Session {
             Command::Plugin { name, data } if self.v3() && name == "room-create" => {
                 match self.room_create(&data) {
                     Ok(ev) => ev,
+                    Err(e) => return self.emit(Event::Error(e)),
+                }
+            }
+            // Pliki (API 3, `files`): odpowiedź na plik, wysyłka i przerwanie z okien programu.
+            Command::Plugin { name, data }
+                if self.v3()
+                    && matches!(name.as_str(), "file-answer" | "file-send" | "file-cancel") =>
+            {
+                match self.file_command(&name, &data) {
+                    Ok(Some(ev)) => ev,
+                    Ok(None) => return,
                     Err(e) => return self.emit(Event::Error(e)),
                 }
             }
@@ -1187,6 +1225,9 @@ impl Session {
             "attention" => {
                 let from = self.jid(str_id(args, "from")?);
                 self.emit(Event::Attention { from });
+            }
+            "file-offer" | "file-data" | "file-next" | "file-done" | "file-error" => {
+                self.file_action(name, args)?
             }
             "room-joined" | "room-participant" | "room-message" | "room-left"
             | "room-invitation" => self.room_action(name, args)?,

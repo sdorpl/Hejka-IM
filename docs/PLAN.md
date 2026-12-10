@@ -1298,7 +1298,17 @@ commit w programie, potem w `Hejka-GG`):
    `{image:<name>}` zamieniany przez okno rozmowy na obrazek z pliku pobranych); program → wtyczka:
    `send-image` (`to`, `name`, `type`, `data`) z przycisku obrazka w oknie rozmowy (dziś „Ta sieć nie obsługuje
    wysyłania plików”). Dla GG: obrazki w treści GG 11 (`<img name>`, prośba i odpowiedź z obrazkiem).
-4. ☐ **Przesyłanie plików** – wtyczka → program: `file-offer` (`transfer`, `from`, `name`, `size` do limitu
+4. ◐ **Przesyłanie plików** (2026-12-10 program ✅ – funkcja `files` w `protocol.features`, `hejka-wasm`
+   `session/files.rs`, test sesji `api3_files`, zrzut 84h i odebrany plik w scenariuszu `siec-wtyczki`.
+   Decyzje: XMPP w Hejce nie ma okna zgody na transfer (pliki przez serwer, Jingle ☐), więc pytanie
+   „Przyjęcie pliku” (Przyjmij / Odrzuć – wzór `frmTransferAuth`) jest w oknie głównym, a transfer od razu na
+   liście „Transfery plików”; porcje odbioru – do pliku tymczasowego w katalogu danych, po `file-done` – do
+   folderu odebranych (jak pobranie z odnośnika, wolna nazwa); wysyłka – forma „Plik” okna „Forma doręczenia”,
+   porcje na prośbę wtyczki (`file-next` → `file-read`); przerwanie – nowe zdarzenie `file-cancel` w obie
+   strony programu; numery transferów: wtyczka poniżej 2³¹, program od 2³¹; do 8 transferów, do 1 GiB. Zostaje
+   część GG w `Hejka-GG`: `features` z `files`, przesyłanie plików GG 11 przez serwer sieci (pakiety
+   `GG112TransferInfo*` z punktu niżej) – sposób ustalić z opisu libgadu i numerem testowym; dane mapuje dodatek
+   na `file-offer`/`file-data`/`file-done` i z `file-read` na wysyłkę) – wtyczka → program: `file-offer` (`transfer`, `from`, `name`, `size` do limitu
    z ustawień programu), `file-data` (`transfer`, `data` base64 do 64 KiB – rdzeń zapisuje do pliku
    tymczasowego, po `file-done` – zapis atomowy w katalogu pobranych), `file-done`, `file-error`; program →
    wtyczka: `file-accept`/`file-reject` (okno przyjmowania pliku jak dla XMPP), `file-send` (`transfer`, `to`,

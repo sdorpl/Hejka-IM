@@ -1879,6 +1879,22 @@ impl hejka_wasm::PluginHost for ProtocolHost {
         crate::files::save_chat_image(&self.app, name, data)
     }
 
+    fn file_offer(&self, transfer: u32, from: &str, name: &str, size: u64) -> Result<(), String> {
+        crate::files::plugin_file_offer(&self.app, self.account, transfer, from, name, size)
+    }
+
+    fn file_data(&self, transfer: u32, data: &[u8]) -> Result<(), String> {
+        crate::files::plugin_file_data(&self.app, self.account, transfer, data)
+    }
+
+    fn file_read(&self, transfer: u32, offset: u64, max: usize) -> Result<Vec<u8>, String> {
+        crate::files::plugin_file_read(&self.app, self.account, transfer, offset, max)
+    }
+
+    fn file_end(&self, transfer: u32, result: Result<(), String>) {
+        crate::files::plugin_file_end(&self.app, self.account, transfer, result);
+    }
+
     fn hook_register(&self, name: &str) -> Result<(), String> {
         let name = hook_name(&json!({ "name": name }))?;
         add_hook(

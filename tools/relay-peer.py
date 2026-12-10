@@ -7,7 +7,7 @@ listę kontaktów i okno wtyczki (API 3: pola, obrazek, tabela); każde zdarzeni
 dziennika (jeden wiersz JSON), więc scenariusz sprawdza odpowiedź okna („dialog-reply”). Po odpowiedzi
 okna – wiadomość zaczepu „przyklad/ping” do wtyczek JS (odpowiedź „przyklad/pong” wraca jako „hook”);
 na „vcard-get” – wizytówka kontaktu; na „room-create” – konferencja „Narada” z wiadomością od bota; na wiadomość „Krotka” – odpowiedź
-z obrazkiem (API 3, „images”).
+z obrazkiem (API 3, „images”) i plikiem „notatka.txt” („files”; po „file-accept” – dane i koniec).
 
 Użycie: relay-peer.py PORT DZIENNIK
 """
@@ -51,6 +51,9 @@ DIALOG = {
 }
 
 
+NOTE = "Notatka z sieci Przekaźnik\n".encode()
+
+
 def send(conn, action, args):
     conn.sendall((json.dumps({"action": action, "args": args}) + "\n").encode())
 
@@ -92,6 +95,11 @@ def main():
                         send(conn, "message", {"from": "bot", "body": "Obrazek: {image:kot.png}",
                                                "images": [{"name": "kot.png", "type": "image/png",
                                                            "data": png(90, 60)}]})
+                        send(conn, "file-offer", {"transfer": 5, "from": "bot", "name": "notatka.txt",
+                                                  "size": len(NOTE)})
+                    if msg.get("event") == "file-accept" and msg["data"].get("transfer") == 5:
+                        send(conn, "file-data", {"transfer": 5, "data": base64.b64encode(NOTE).decode()})
+                        send(conn, "file-done", {"transfer": 5})
                     if msg.get("event") == "room-create":
                         send(conn, "room-joined", {"room": "k1", "title": "Narada",
                                                    "participants": msg["data"]["participants"]})
