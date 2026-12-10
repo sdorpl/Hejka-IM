@@ -328,7 +328,7 @@ ustawienia: Proxy, Bezpieczeństwo, Skróty klawiaturowe.
 ## Etap 5b – skórki: kontrakt i funkcje kompozycji AQQ 3.0 ✅
 
 Zamknięty 2026-12-08. Zostało tylko sprawdzenie na komputerze użytkownika z Windows (◐ niżej: Mica Alt,
-Windows 10, cień i maksymalizacja własnej ramki) – tu nie ma Windows ani menedżera okien pod Xvfb.
+cień i maksymalizacja własnej ramki; Windows 10 sprawdzony 2026-12-09, poprawka Acrylic do obejrzenia) – tu nie ma Windows ani menedżera okien pod Xvfb.
 
 Porównanie z kompozycjami 3.0 i projekt – `docs/ANALIZA.md` § „Skórki a kompozycje AQQ 3.0” (2026-12-07). Format
 skórki: zmienne, CSS i – od decyzji 2026-12-07 – szablony HTML (bez skryptów). Kod AQQ-RS – tylko własny (bez części
@@ -649,7 +649,15 @@ w `hejka-theme`, test, opis w `docs/DODATKI.md`, zrzut okna.
     kompilacja na Windows sprawdzona (`cargo xwin clippy`). ✅ Test okna – `tools/screenshots.sh` (zrzuty 80–84:
     menu, jasny, Ustawienia → Skórki, ciemny – motyw z ustawień GTK, bez portalu pulpitu; powrót do skórki).
     ◐ Fluent na prawdziwym Windows 11 – Mica i Acrylic, jasny i ciemny, przełączanie bez restartu działa (zrzuty
-    użytkownika 2026-12-07); ☐ Mica Alt, ☐ Windows 10 – do sprawdzenia przez użytkownika (tu nie ma Windows).
+    użytkownika 2026-12-07); ☐ Mica Alt – do sprawdzenia przez użytkownika (tu nie ma Windows).
+    ◐ Windows 10 (zrzuty użytkownika 2026-12-09, wydanie 0.5.1): Acrylic działa (rozmycie za listą kontaktów
+    i rozmową), Brak – poprawnie, skórka Standard z własną ramką – poprawnie (okno główne tylko ✕, rozmowa – trzy
+    przyciski, jak w kroku 1). Usterka przy Acrylic: ciemny obiekt za oknem rozmowy przebijał w pełni – pasek
+    kart i pasek narzędzi czarne, napisy nieczytelne (Windows 10 nie zabarwia starego Acrylic). ✅ Poprawione:
+    zabarwienie według motywu systemu (`platform::acrylic_tint`, test), ponownie przy zmianie motywu; opis –
+    `docs/ANALIZA.md` § wyglądu systemowego. ☐ Obejrzeć na Windows 10 przy następnym wydaniu.
+    ✖ Pas Acrylic poza oknem (niewidzialne pola zmiany rozmiaru ramki systemu na Windows 10) – ograniczenie
+    systemu, Acrylic zostaje (decyzja użytkownika 2026-12-10); opis – `docs/ANALIZA.md`.
     ✅ Ikony stanów z wbudowanego zestawu SVG (punkt „Ikony”, 2026-12-08). ✅ Wyszarzenie opcji skórki:
     kolorystyka (wcześniej), zakładka „Aktywna skórka” z napisem (2026-12-08); własna ramka – z jej punktem.
 - ✅ **Poprawki po teście na Windows 11** (2026-12-08; zrzuty użytkownika 2026-12-07, wydanie 0.2.1, wygląd systemowy; usterki

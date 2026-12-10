@@ -387,6 +387,16 @@ i budowę DOM piszemy od nowa, bo AQQ-RS składa napis HTML.
   szary tekst na szarym pasku (licznik grupy w jasnym Acrylicu) – przy efekcie tekst ma pełny kolor systemu,
   a przygaszenie robi przezroczystość. Okno nieaktywne traci Acrylic i dostaje jednolite tło, Mica przygasa –
   tak działa Windows 11, bez poprawki.
+- **Fluent – Acrylic na Windows 10** (zrzuty użytkownika 2026-12-09): przed kompilacją 22523 Acrylic idzie starą
+  drogą (`SetWindowCompositionAttribute`, `window-vibrancy`), w której system nie zabarwia tła – bez koloru
+  biblioteka daje krycie 1/255. Ciemny obiekt za oknem przebijał w pełni: pasek kart i pasek narzędzi rozmowy
+  (tło przezroczyste) wychodziły czarne z czarnym tekstem. Program podaje zabarwienie według motywu systemu
+  (`platform::acrylic_tint`: jasny `#f3f3f3`, ciemny `#202020`, krycie 192/255 – w przybliżeniu jak Acrylic
+  Windows 11) i nakłada je ponownie przy zmianie motywu (`WindowEvent::ThemeChanged`). Windows 11 22523+ zabarwia
+  sam – bez zmian.
+  Ograniczenie bez poprawki (decyzja użytkownika 2026-12-10 – Acrylic na Windows 10 zostaje): stary Acrylic
+  wypełnia też niewidzialne pola zmiany rozmiaru ramki systemu (ok. 8 px z lewej, prawej i od dołu), więc wokół
+  okna widać półprzezroczysty pas. Tego nie da się wyciąć z CSS; usunęłoby go tylko okno bez ramki systemu.
 - **Opcje skórki** przy wyglądzie systemowym: kolorystyka wyłączona (suwaki i „Przywróć…”), zakładka „Aktywna
   skórka” – napis „Przy wyglądzie systemowym opcje skórki nie działają.”.
 

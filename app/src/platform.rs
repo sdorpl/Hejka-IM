@@ -1046,6 +1046,9 @@ pub struct FluentSupport {
     pub mica: bool,
     /// Windows 11 22H2 (22621).
     pub mica_alt: bool,
+    /// Acrylic starego rodzaju (Windows 10, kompilacje przed 22523): system nie zabarwia tła, więc ciemny
+    /// obiekt za oknem przebija przez nie w pełni – zabarwienie daje program (`acrylic_tint`).
+    pub acrylic_untinted: bool,
 }
 
 impl FluentSupport {
@@ -1055,7 +1058,19 @@ impl FluentSupport {
             acrylic: build >= 17763,
             mica: build >= 22000,
             mica_alt: build >= 22621,
+            acrylic_untinted: (17763..22523).contains(&build),
         }
+    }
+}
+
+/// Zabarwienie Acrylic na Windows 10 (RGBA) według motywu systemu – kolor tła okna w przybliżeniu jak
+/// Acrylic Windows 11, krycie ~75 %, żeby tekst systemu był czytelny na każdym podkładzie.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+pub fn acrylic_tint(dark: bool) -> (u8, u8, u8, u8) {
+    if dark {
+        (32, 32, 32, 192)
+    } else {
+        (243, 243, 243, 192)
     }
 }
 
@@ -1132,8 +1147,13 @@ pub fn apply_fluent<R: Runtime>(w: &WebviewWindow<R>, mode: Fluent) {
             Fluent::MicaAlt => Some(Effect::Tabbed),
         };
         let applied = effect.is_some_and(|ef| {
-            w.set_effects(EffectsBuilder::new().effect(ef).build())
-                .is_ok()
+            let mut fx = EffectsBuilder::new().effect(ef);
+            if ef == Effect::Acrylic && fluent_support().acrylic_untinted {
+                let dark = matches!(w.theme(), Ok(tauri::Theme::Dark));
+                let (r, g, b, a) = acrylic_tint(dark);
+                fx = fx.color(Color(r, g, b, a));
+            }
+            w.set_effects(fx.build()).is_ok()
                 && w.set_background_color(Some(Color(0, 0, 0, 0))).is_ok()
         });
         if !applied {
@@ -1270,6 +1290,25 @@ mod tests {
         );
         assert_eq!(parse_windows_build("Version 10.0"), None);
         assert_eq!(parse_windows_build(""), None);
+    }
+
+    #[test]
+    fn acrylic_is_tinted_only_where_the_system_does_not_tint_it() {
+        // Windows 10 22H2, 1809 – bez zabarwienia systemu; Windows 11 21H2 (22000) – jeszcze stary
+        // Acrylic; 22523 i nowsze – zabarwia system; przed 1809 – Acrylic nie ma wcale.
+        for build in [19045, 17763, 22000] {
+            assert!(FluentSupport::from_build(build).acrylic_untinted, "{build}");
+        }
+        for build in [22523, 22631, 17134, 0] {
+            assert!(
+                !FluentSupport::from_build(build).acrylic_untinted,
+                "{build}"
+            );
+        }
+        // Krycie wystarczające dla czytelności, jasny i ciemny motyw różnią się kolorem.
+        let (light, dark) = (acrylic_tint(false), acrylic_tint(true));
+        assert!(light.3 >= 160 && dark.3 >= 160);
+        assert!(light.0 > 200 && dark.0 < 60);
     }
 
     #[test]

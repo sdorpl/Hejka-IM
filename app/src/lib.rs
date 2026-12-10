@@ -165,6 +165,12 @@ pub fn run() {
                     let _ = window.hide();
                 }
             }
+            // Zmiana motywu systemu – zabarwienie Acrylic na Windows 10 idzie za motywem.
+            if matches!(event, WindowEvent::ThemeChanged(_))
+                && let Some(w) = window.app_handle().get_webview_window(window.label())
+            {
+                platform::apply_fluent(&w, platform::current_fluent(window.app_handle()));
+            }
             if matches!(event, WindowEvent::Destroyed) {
                 window_closed(window.app_handle(), window.label());
             }
