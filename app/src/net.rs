@@ -1792,6 +1792,8 @@ pub async fn chat_send(
             return Err(format!("Wtyczka „{name}” zatrzymała wysłanie wiadomości"));
         }
     };
+    // Limit sieci wtyczki (`protocol.limits.message`) – tekst zostaje w polu pisania.
+    crate::protocols::check_message_limit(&clean, crate::protocols::message_limit(&app, account))?;
     let state = app.state::<AppState>();
     let net = app.state::<Net>();
     // Pokój odsyła wiadomość wszystkim, także nadawcy – wiersz powstaje z tej kopii.

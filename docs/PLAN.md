@@ -1297,7 +1297,10 @@ commit w programie, potem w `Hejka-GG`):
    `attention` w obie strony – test sesji `api3_acks_and_attention`; wizytówka kontaktu `vcard-get`/`vcard` –
    test `api3_vcard`, zrzut 84d scenariusza `siec-wtyczki`; decyzja: `message-error` na razie jako
    komunikat programu, bo okno rozmowy nie ma błędów przy pojedynczej wiadomości – do zmiany razem z nimi;
-   zostają `protocol.limits`, `protocol.features`, zapis własnej wizytówki, `protocol.uri`, `protocol.copy`, wyciszenie po
+   `protocol.limits` – test `api3_description_limit`, `message_limit_of_network`, zrzut 84e (decyzja: zbyt
+   długiej wiadomości program nie wysyła i zostawia tekst w polu z komunikatem zamiast przycinać – przycięcie
+   zmieniałoby treść bez wiedzy piszącego; opis stanu przycina, jak opis za długi dla XMPP);
+   zostają `protocol.features`, zapis własnej wizytówki, `protocol.uri`, `protocol.copy`, wyciszenie po
    połączeniu, import/eksport) (przegląd 2026-12-10, `docs/ANALIZA.md` „SDK wzoru a API Hejki”):
    `send-message` z `id` i akcje `message-ack` (`id`, `delivered`/`read` – znaczniki doręczenia jak dla XMPP)
    oraz `message-error` (`id`, `text` – błąd przy wiadomości w oknie rozmowy; wzór `AckMsg`, `System/Error`);

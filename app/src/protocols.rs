@@ -56,6 +56,37 @@ pub fn protocol_list(plugins: State<'_, Plugins>) -> Vec<ProtocolView> {
         .collect()
 }
 
+/// Najdłuższa wiadomość w sieci konta (`protocol.limits.message`, API 3): nazwa sieci i limit
+/// w znakach; konto Jabber albo sieć bez limitu – `None`.
+pub fn message_limit(
+    app: &AppHandle,
+    account: hejka_core::account::AccountId,
+) -> Option<(String, usize)> {
+    let plugin = app
+        .state::<crate::state::AppState>()
+        .accounts()
+        .into_iter()
+        .find(|a| a.id == account.0)?
+        .protocol?;
+    let (_, _, p) = app
+        .state::<Plugins>()
+        .protocols()
+        .into_iter()
+        .find(|(id, _, _)| *id == plugin)?;
+    Some((p.name, p.limits.message?))
+}
+
+/// Wiadomość mieści się w limicie sieci (znaki); `Err` – komunikat dla okna rozmowy.
+pub fn check_message_limit(body: &str, limit: Option<(String, usize)>) -> Result<(), String> {
+    match limit {
+        Some((name, max)) if body.chars().count() > max => Err(format!(
+            "Wiadomość jest za długa – sieć {name} przyjmuje najwyżej {max} znaków (jest {})",
+            body.chars().count()
+        )),
+        _ => Ok(()),
+    }
+}
+
 /// Konto sieci z wtyczki, która ma stan „Niewidoczny” (`protocol.invisible`, API 2).
 pub fn has_invisible(app: &AppHandle, account: hejka_core::account::AccountId) -> bool {
     let Some(plugin) = app
@@ -137,6 +168,7 @@ pub fn spawn(app: &AppHandle, acc: &Account, password: Secret) -> Result<(Handle
         network,
         login: login_field,
         directory,
+        limits,
         ..
     } = start.protocol;
     let login = acc
@@ -184,6 +216,7 @@ pub fn spawn(app: &AppHandle, acc: &Account, password: Secret) -> Result<(Handle
         http_plain: start.http_plain,
         directory: directory.then_some(login_field.label),
         host: Some(host),
+        description_limit: limits.description,
     };
     let rt = tauri::async_runtime::handle();
     let _enter = rt.inner().enter();
@@ -395,6 +428,7 @@ mod tests {
             links: BTreeMap::from([("register".into(), "https://login.gg.pl/register/".into())]),
             invisible: true,
             directory: false,
+            limits: Default::default(),
         };
         ("gg".into(), true, p)
     }
@@ -410,6 +444,14 @@ mod tests {
         assert!(link_of(&list, "gg", "password").is_err());
         assert!(link_of(&list, "gg", "https://zly.example/").is_err());
         assert!(link_of(&list, "inna", "register").is_err());
+    }
+
+    #[test]
+    fn message_limit_of_network() {
+        assert!(check_message_limit("abc", None).is_ok());
+        assert!(check_message_limit("żółw", Some(("GG".into(), 4))).is_ok());
+        let e = check_message_limit("żółwie", Some(("GG".into(), 4))).unwrap_err();
+        assert!(e.contains("najwyżej 4 znaków"), "{e}");
     }
 
     /// Odpowiedź z okna wtyczki: tylko przyciski z listy stałych i pola tekstowe w limicie.

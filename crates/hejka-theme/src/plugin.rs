@@ -373,6 +373,17 @@ pub struct Protocol {
     pub invisible: bool,
     /// Sieć ma katalog osób (API 2) – okno „Wyszukiwanie kontaktów” szuka w nim przez wtyczkę.
     pub directory: bool,
+    /// Limity sieci (API 3): najdłuższa wiadomość i opis stanu (znaki).
+    pub limits: ProtocolLimits,
+}
+
+/// Limity sieci wtyczki (`protocol.limits`, API 3); `None` – limit programu.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct ProtocolLimits {
+    /// Najdłuższa wiadomość (znaki, 1–65536) – dłuższej program nie wysyła.
+    pub message: Option<usize>,
+    /// Najdłuższy opis stanu (znaki, 1–1024) – dłuższy program przycina.
+    pub description: Option<usize>,
 }
 
 impl Protocol {
@@ -629,6 +640,17 @@ struct RawProtocol {
     invisible: bool,
     #[serde(default)]
     directory: bool,
+    #[serde(default)]
+    limits: Option<RawLimits>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawLimits {
+    #[serde(default)]
+    message: Option<usize>,
+    #[serde(default)]
+    description: Option<usize>,
 }
 
 #[derive(Deserialize)]
@@ -896,6 +918,9 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
         }
         if p.directory && raw.api < 2 {
             return Err(bad("protocol.directory wymaga API w wersji 2"));
+        }
+        if p.limits != ProtocolLimits::default() && raw.api < 3 {
+            return Err(bad("protocol.limits wymaga API w wersji 3"));
         }
         if p.network.is_empty() != !permissions.contains(&Permission::Network) {
             return Err(bad(
@@ -1291,7 +1316,23 @@ fn protocol(raw: RawProtocol) -> Result<Protocol, Error> {
         })?;
         links.insert(kind, url);
     }
+    let limits = match raw.limits {
+        None => ProtocolLimits::default(),
+        Some(l) => {
+            if l.message.is_some_and(|n| !(1..=65_536).contains(&n)) {
+                return Err(bad("protocol.limits.message: od 1 do 65536 znaków"));
+            }
+            if l.description.is_some_and(|n| !(1..=1024).contains(&n)) {
+                return Err(bad("protocol.limits.description: od 1 do 1024 znaków"));
+            }
+            ProtocolLimits {
+                message: l.message,
+                description: l.description,
+            }
+        }
+    };
     Ok(Protocol {
+        limits,
         name,
         domain: raw.domain,
         login,
@@ -1526,6 +1567,23 @@ mod tests {
                 .protocol
                 .unwrap()
                 .invisible
+        );
+    }
+
+    /// Wtyczka protokołowa API 3: limity sieci.
+    #[test]
+    fn protocol_plugin_api3_limits() {
+        let m = manifest(
+            r#"{"api":3,"module":"gg.wasm","protocol":{"name":"N","domain":"n","login":{"label":"L"},
+                "limits":{"message":1989,"description":255}}}"#,
+        );
+        let (p, _) = load(&m, &wasm_files()).unwrap();
+        assert_eq!(
+            p.protocol.unwrap().limits,
+            ProtocolLimits {
+                message: Some(1989),
+                description: Some(255)
+            }
         );
     }
 
@@ -1900,6 +1958,22 @@ mod tests {
             (
                 r#"{"api":1,"module":"gg.wasm","protocol":{"name":"N","domain":"n","login":{"label":"L"},"directory":true}}"#.to_owned(),
                 "directory",
+            ),
+            (
+                r#"{"api":2,"module":"gg.wasm","protocol":{"name":"N","domain":"n","login":{"label":"L"},"limits":{"message":10}}}"#.to_owned(),
+                "limits",
+            ),
+            (
+                r#"{"api":3,"module":"gg.wasm","protocol":{"name":"N","domain":"n","login":{"label":"L"},"limits":{"message":0}}}"#.to_owned(),
+                "limits.message",
+            ),
+            (
+                r#"{"api":3,"module":"gg.wasm","protocol":{"name":"N","domain":"n","login":{"label":"L"},"limits":{"description":2000}}}"#.to_owned(),
+                "limits.description",
+            ),
+            (
+                r#"{"api":3,"module":"gg.wasm","protocol":{"name":"N","domain":"n","login":{"label":"L"},"limits":{"obrazki":1}}}"#.to_owned(),
+                "",
             ),
             (format!(r#"{{"api":1,"script":"plugin.js",{proto}}}"#), "tylko dla wtyczki WASM"),
             (

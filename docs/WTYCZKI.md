@@ -418,6 +418,9 @@ komunikatem „ta funkcja nie jest jeszcze dostępna”.
   nazwisko, pseudonim, miejscowość, rok urodzenia albo przedział, płeć, tylko dostępni). Formularz sprawdza rdzeń
   (co najmniej jedno pole, do 64 znaków, rok `1980` albo `1980 1985`) i wysyła zdarzenie `directory-search`;
   wyniki (`directory-result`) trafiają do tabeli okna z „Dodaj kontakt”.
+- `protocol.limits` (API 3) – limity sieci w znakach: `message` (1–65536) – dłuższej wiadomości program nie
+  wysyła (komunikat w oknie rozmowy, tekst zostaje w polu pisania), `description` (1–1024) – dłuższy opis stanu
+  program przycina przed `set-status`.
 - Uprawnienia: API 1 – tylko `network`; API 2 – także `notify`, `storage` i `http` (z listą `plugin.http`, jak
   dla wtyczek JS, także z wpisami `plain`). Polecenia (`commands`) – od API 2; pola ustawień (`settings`) – każda wersja.
 

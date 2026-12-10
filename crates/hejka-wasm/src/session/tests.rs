@@ -114,6 +114,7 @@ fn config(api: u64, server: Option<(String, u16)>) -> Config {
         http_plain: Vec::new(),
         directory: None,
         host: None,
+        description_limit: None,
     }
 }
 
@@ -615,6 +616,24 @@ async fn api3_account_password() {
     sync(&peer);
     peer.event("storage").await;
     assert_eq!(*host.passwords.lock().unwrap(), ["nowe-haslo"]);
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+}
+
+/// API 3: opis stanu przycięty do limitu sieci.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_description_limit() {
+    let mut cfg = config(3, None);
+    cfg.description_limit = Some(5);
+    let (handle, mut rx, mut peer) = online(cfg).await;
+    handle.send(Command::SetPresence {
+        availability: Availability::Away,
+        status: "Zaraz wracam".into(),
+    });
+    assert_eq!(
+        peer.event("set-status").await,
+        json!({ "status": "away", "description": "Zaraz" })
+    );
     handle.send(Command::Disconnect);
     until(&mut rx, |e| *e == Event::Closed).await;
 }

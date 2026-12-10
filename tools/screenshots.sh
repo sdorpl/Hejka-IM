@@ -1776,7 +1776,8 @@ cp "$wasm_dir/wasm32-unknown-unknown/release/hejka_net_demo.wasm" "$out/przekazn
 cat >"$out/przekaznik/addon.json" <<'JSON'
 {"format": 1, "kind": "plugin", "id": "przekaznik", "name": "Przekaźnik", "version": "1.0",
  "plugin": {"api": 3, "module": "relay.wasm",
-  "protocol": {"name": "Przekaźnik", "domain": "demo", "login": {"label": "Login", "digits": false, "max": 32}}}}
+  "protocol": {"name": "Przekaźnik", "domain": "demo", "login": {"label": "Login", "digits": false, "max": 32},
+   "limits": {"message": 20, "description": 30}}}}
 JSON
 python3 -I "$root/tools/pack-addon.py" "$out/przekaznik" "$out/przekaznik.hjk" >/dev/null
 python3 -I "$root/tools/pack-addon.py" "$root/docs/przyklady/zaczep-odpowiedz" "$out/zaczep-odpowiedz.hjk" >/dev/null
@@ -1837,6 +1838,24 @@ wait_window "Wizytówka"
 grep -q '"event": "vcard-get"' "$out/relay.log" || fail "prośba o wizytówkę nie dotarła do wtyczki sieci"
 shot 84d-wizytowka-sieci
 $X key Escape
+sleep 1
+wait_window "Hejka IM"
+click 150 300                    # lista (fokus)
+$X type "bot"
+sleep 0.5
+$X key Return
+wait_window "Bot sieci"
+$X type "Ta wiadomosc jest dluzsza niz limit sieci"
+$X key Return                    # protocol.limits.message = 20 – nie wysłana, tekst zostaje
+sleep 1
+grep -q '"event": "send-message"' "$out/relay.log" && fail "wiadomość ponad limit sieci została wysłana"
+shot 84e-limit-wiadomosci
+$X key ctrl+a
+$X type "Krotka"
+$X key Return
+sleep 1
+grep -q '"body": "Krotka"' "$out/relay.log" || fail "wiadomość w limicie sieci nie została wysłana"
+$X key ctrl+w
 sleep 1
 kill "$pid"
 wait "$pid" 2>/dev/null || true

@@ -163,6 +163,9 @@ pub struct Config {
     pub directory: Option<String>,
     /// Usługi programu (API 2); `None` – powiadomienia i dane wtyczki niedostępne.
     pub host: Option<Arc<dyn PluginHost>>,
+    /// Najdłuższy opis stanu w sieci (`protocol.limits.description`, API 3; znaki) – dłuższy
+    /// sesja przycina przed `set-status`.
+    pub description_limit: Option<usize>,
 }
 
 impl std::fmt::Debug for Config {
@@ -446,10 +449,16 @@ impl Session {
             Command::SetPresence {
                 availability,
                 status,
-            } => self.event(
-                "set-status",
-                json!({ "status": availability, "description": status }),
-            ),
+            } => {
+                let status = match self.cfg.description_limit {
+                    Some(max) => status.chars().take(max).collect::<String>(),
+                    None => status,
+                };
+                self.event(
+                    "set-status",
+                    json!({ "status": availability, "description": status }),
+                )
+            }
             Command::SendMessage { to, body, id } => {
                 let Some(to) = self.target(&to) else { return };
                 // API 3: identyfikator wiadomości dla `message-ack` i `message-error`.
