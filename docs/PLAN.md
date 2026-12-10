@@ -925,9 +925,12 @@ w `docs/przyklady/`. Kolejność (każdy punkt – osobny commit):
    robi z nich odnośniki jak z adresów.
 6. ☐ **Stany i automatyka** (wzór `Automation/AutoAway/*`, `Window/SetStatus`, `PreSetNote/Note`): zdarzenie
    `auto-away` (`status.read`; włączenie i koniec automatycznego oddalenia), filtr `hejka.filter("status")` – opis
-   przed ustawieniem (`status.write`; zasady i limity filtrów wiadomości). Publikacja słuchanego utworu przez
-   wtyczkę (wzór `CurrentSong`; dziś ✖ – brak źródła) – **decyzja użytkownika**: akcja `now-playing` (XEP-0118,
-   tylko konta Jabber) albo zostaje ✖.
+   przed ustawieniem (`status.write`; zasady i limity filtrów wiadomości). Słuchany utwór z wtyczki (wzór
+   `CurrentSong`; decyzja użytkownika 2026-12-10 – źródłem utworu jest wtyczka, np. odtwarzacz przez MPRIS,
+   napisana osobno): uprawnienie `tune`, akcja `now-playing` (`artist`, `title`, `source`, `length`, `uri` – tekst
+   przycięty, `uri` tylko `http(s)`; `null` – koniec słuchania) publikuje XEP-0118 (`http://jabber.org/protocol/tune`,
+   PEP) na kontach Jabber z włączonym ustawieniem „Pokazuj słuchany utwór” (domyślnie wyłączone), najwyżej raz na
+   10 s – częstsze zmiany zastępują oczekującą; wyłączenie wtyczki albo ustawienia wysyła pusty utwór.
 7. ☐ **Źródła powiadomień wtyczek** (wzór `NewsSource/*`, `NotificationClosed`; po etapie 11 C): uprawnienie
    `news`, akcje `news-source` (nazwa, ikona z paczki), `news-item` (tytuł, tekst, czas, adres `https://`; do 200
    wpisów na źródło), zdarzenie `news-fetch` (użytkownik odświeża) – wpisy w widoku „Powiadomienia” i jego
@@ -1008,7 +1011,7 @@ zablokowanych (0191 zamiast list prywatności), TLS bezpośrednio (0368), weryfi
 - ✅ **Pseudonim i słuchany utwór (XEP-0172, XEP-0118, PEP; 2026-12-09):** pseudonim z prośby o autoryzację –
   w ramce prośby i nazwą kontaktu dodanego w zamian; pseudonim z PEP – nazwa kontaktu bez nazwy na liście. Utwór
   (wzór: osobna informacja „słucha …”) – na liście w miejscu opisu, gdy opisu brak, w podpowiedzi tytuł, źródło
-  i czas trwania. Tylko odbiór: publikowanie własnego utworu (wzór: odtwarzacze Windows, „Auto-Tune”) ✖.
+  i czas trwania. Publikowanie własnego utworu (wzór: odtwarzacze Windows, „Auto-Tune”) – przez wtyczkę, API 3 (etap 8, punkt 6).
   Opis – `docs/ANALIZA.md`.
 - ✅ **Rejestracja nowego konta i CAPTCHA (XEP-0077, XEP-0158, XEP-0231 `urn:xmpp:bob`; 2026-12-09):** „Chcę
   założyć nowe konto Jabber” (wzór: kreator kont) – w Ustawieniach → Konta → „Dodaj nowe konto” i w oknie „Nowe
