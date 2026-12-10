@@ -830,9 +830,9 @@ konta (`Account/Events`, `Account/RunEvent` z `ACCOUNT_EVENT_CHANGEPASS`).
 
 | Usługi wzoru | Brak w Hejce | Odpowiednik |
 |---|---|---|
-| `GetUserUID`, `GetUserExCount`, `GetNetworkState`, `GetNetworkInfo`, `GetAccountInfo`, `DefaultNick`, `QueryEx` | wtyczka zna konto tylko z numeru w zdarzeniu | akcja `accounts-list` (numer, adres, sieć, stan, opis, pseudonim) |
-| `Contacts/Update` (powiadomienie), `ListReady`, `IsListReady`, `Have/Ban` | zmiana nazwy/grup kontaktu, gotowość listy, stan blokady | zdarzenia `contact-updated`, `contacts-ready`; pole `blocked` w kontakcie |
-| `Contacts/Attention` | prośba o uwagę (XEP-0224) niewidoczna dla wtyczki | zdarzenie `attention`, akcja `attention-send` |
+| `GetUserUID`, `GetUserExCount`, `GetNetworkState`, `GetNetworkInfo`, `GetAccountInfo`, `DefaultNick`, `QueryEx` | wtyczka zna konto tylko z numeru w zdarzeniu | ✅ akcja `accounts-list` (numer, adres, sieć, połączenie, stan, opis, pseudonim, gotowość listy; `status.read`). Pseudonim – część adresu przed „@” (wzór brał go z wizytówki głównego konta; Hejka nie trzyma własnej wizytówki w pamięci, a ten sam domyślny pseudonim podaje okno wejścia do pokoju) |
+| `Contacts/Update` (powiadomienie), `ListReady`, `IsListReady`, `Have/Ban` | zmiana nazwy/grup kontaktu, gotowość listy, stan blokady | ✅ zdarzenia `contact-updated` (tylko zmiana nazwy albo grup kontaktu z listy; dodanie i usunięcie – dotychczasowe `contact-added`/`-removed`), `contacts-ready` (po wczytaniu listy w każdym połączeniu, przed stanami kontaktów); pole `blocked` w kontakcie |
+| `Contacts/Attention` | prośba o uwagę (XEP-0224) niewidoczna dla wtyczki | ✅ zdarzenie `attention` (tylko prośby przyjęte przez program – opcja włączona, kontakt z listy, limit 10 s; `messages.read`), akcja `attention-send` (warunki przycisku okna rozmowy, tylko konta Jabber – wtyczki protokołowe nie mają jeszcze prośby o uwagę; `messages.send`) |
 | `Contacts/AddLineInfo`, `System/Error` | wtyczka nie dopisze informacji w oknie rozmowy | akcja `chat-info` – wiersz informacji (tekst ze znakami ucieczki, bez archiwum) |
 | `Buddy/TabCaption`, `Buddy/TabImage`, `MainStatus/SetPanelText` | zmiana wyglądu karty i paska stanu okna | akcja `tab-badge` (krótki tekst albo ikona z paczki przy karcie) |
 | `Buddy/CloseTabMessage`, `Buddy/FormActive`, `WindowEvent`, `Tray/Click`, `TabChange` | zdarzenia okien | z nich tylko `tab-closed` z `draft` (niewysłany tekst; za zgodą `messages.read`); reszta ✖ |

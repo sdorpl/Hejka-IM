@@ -11,7 +11,9 @@ Przykłady:
 - `docs/przyklady/statystyki/` (API 2) – liczy wiadomości z rozmówcami, pokazuje licznik w podpowiedzi
   kontaktu, zmienia napis swojego polecenia, otwiera rozmowę w tle i zamyka kartę, odtwarza dźwięk;
 - `docs/przyklady/skroty/` (API 2) – filtry wiadomości: rozwija skróty przed wysłaniem i w wiadomościach
-  przychodzących, nie wysyła wiadomości zaczętej od „//”.
+  przychodzących, nie wysyła wiadomości zaczętej od „//”;
+- `docs/przyklady/konta/` (API 3) – konta programu w dymku, gotowość listy i zmiany kontaktów w dzienniku,
+  dymek przy prośbie o uwagę, prośba o uwagę z menu kontaktu.
 
 Paczka: `python3 -I tools/pack-addon.py docs/przyklady/autoodpowiedz autoodpowiedz.hjk`.
 
@@ -21,10 +23,11 @@ Paczka: `python3 -I tools/pack-addon.py docs/przyklady/autoodpowiedz autoodpowie
 |---|---|
 | 1 | zdarzenia wiadomości, stanów i poleceń; akcje wysyłania, powiadomień, stanu, wstawiania tekstu, danych wtyczki |
 | 2 | lista kontaktów i wizytówki, dodawanie/usuwanie/blokowanie kontaktów, pokoje i stan pisania, karty okna rozmów, stan jednego konta i stan kierowany, rozłączenie konta, zmiana poleceń, dopisek w podpowiedzi kontaktu, dźwięki, kontrolowany klient HTTP (pobieranie i wysyłanie), filtry wiadomości, wersja i język programu w `start` |
+| 3 | konta programu, gotowość listy, zmiany kontaktów, stan blokady, prośby o uwagę |
 
-Program obsługuje wtyczki API 1 i 2. Wtyczka API 1 działa bez zmian (może też wołać nowe akcje, które nie
-wymagają nowych uprawnień); uprawnienia API 2 (`contacts.write`, `rooms.read`, `tabs.read`, `tabs.write`,
-`sound`, `http`, `messages.filter`) może zadeklarować tylko wtyczka z `"api": 2`. Wtyczki protokołowe (WASM) też mają wersje 1
+Program obsługuje wtyczki API 1, 2 i 3. Wtyczka starszego API działa bez zmian (może też wołać nowe akcje,
+które nie wymagają nowych uprawnień); uprawnienia API 2 (`contacts.write`, `rooms.read`, `tabs.read`, `tabs.write`,
+`sound`, `http`, `messages.filter`) może zadeklarować tylko wtyczka z `"api": 2` albo nowszym. Wtyczki protokołowe (WASM) też mają wersje 1
 i 2 – z własnym zestawem zdarzeń i akcji (niżej, „Wtyczki protokołowe (WASM)”).
 
 ## Jak działa wtyczka
@@ -99,6 +102,10 @@ Innych pól w części `plugin` być nie może (paczka zostanie odrzucona).
 | `contacts.read` (API 2 – więcej) | także zdarzenia `contact-added`, `contact-removed`, `contact-selected`; akcje `contacts-list`, `contact-get`, `contact-vcard`, `contact-tooltip` |
 | `messages.read` (API 2 – więcej) | także zdarzenie `typing` |
 | `status.read` (API 2 – więcej) | także zdarzenie `account-disconnected` |
+| `status.read` (API 3 – więcej) | także akcja `accounts-list` |
+| `contacts.read` (API 3 – więcej) | także zdarzenia `contact-updated`, `contacts-ready`; pole `blocked` w kontakcie |
+| `messages.read` (API 3 – więcej) | także zdarzenie `attention` |
+| `messages.send` (API 3 – więcej) | także akcja `attention-send` |
 | `contacts.write` (API 2) | akcje `contact-add`, `contact-remove`, `contact-block` |
 | `rooms.read` (API 2) | zdarzenia `room-message-in`, `room-message-out`, `room-presence` |
 | `tabs.read` (API 2) | zdarzenia `tab-opened`, `tab-closed`, `tab-activated`; akcja `tabs-list` |
@@ -136,10 +143,21 @@ hejka.playSound(dźwięk)               // = call("play-sound", { sound })
 hejka.http.get(adres, max?)           // = call("http-get", { url, max }) → { url, type, body }
 hejka.http.post(adres, treść, typ?, max?) // = call("http-post", { url, body, type, max }) → { url, type, body }
 hejka.filter("send" | "display", (wiadomość) => …)  // filtr wiadomości (niżej, „Filtry wiadomości”)
+// API 3
+hejka.accounts.list()                 // = call("accounts-list") → [konto]
+hejka.contacts.attention(konto, jid)  // = call("attention-send", { account, jid }) – prośba o uwagę
 ```
 
-Kontakt (`contacts-list`, `contact-get`): `{ account, jid, name, groups, status, description, subscription }`
-(`subscription`: `none`, `to`, `from`, `both`).
+Kontakt (`contacts-list`, `contact-get`): `{ account, jid, name, groups, status, description, subscription,
+blocked }` (`subscription`: `none`, `to`, `from`, `both`; `blocked` – API 3, kontakt na liście zablokowanych
+konta, XEP-0191).
+
+Konto (`accounts-list`, API 3; wzór `GetUserUID`, `GetNetworkState`, `GetAccountInfo`, `DefaultNick`):
+`{ account, jid, network, connection, status, description, nick, ready }` – `network`: `jabber` albo
+identyfikator wtyczki protokołowej; `connection`: `offline`, `connecting`, `retrying`, `online`, `auth_failed`;
+`status` i `description` – wybrany stan konta (`unavailable` i pusty opis, gdy konto nie jest połączone);
+`nick` – domyślny pseudonim (część adresu przed „@”, jak przy wejściu do pokoju); `ready` – lista kontaktów
+wczytana w tym połączeniu (jak zdarzenie `contacts-ready`). Kolejność – jak w Ustawienia → Konta.
 
 ### Zdarzenia
 
@@ -163,6 +181,9 @@ Kontakt (`contacts-list`, `contact-get`): `{ account, jid, name, groups, status,
 | `room-presence` (API 2) | `{ account, room, nick, jid, status, description, left, new_nick }` – uczestnik wszedł, zmienił stan albo wyszedł (`jid` – gdy pokój go ujawnia) | `rooms.read` |
 | `tab-opened` / `tab-closed` (API 2) | `{ account, jid, room }` – karta okna rozmów otwarta / zamknięta | `tabs.read` |
 | `tab-activated` (API 2) | `{ account, jid, room }` – wybrana karta | `tabs.read` |
+| `contact-updated` (API 3) | `{ account, jid, name, groups }` – zmieniona nazwa albo grupy kontaktu z listy (także z innego urządzenia; `name` – `null` bez nazwy) | `contacts.read` |
+| `contacts-ready` (API 3) | `{ account }` – lista kontaktów konta wczytana po połączeniu (stany kontaktów przychodzą później, zdarzeniami `contact-status`) | `contacts.read` |
+| `attention` (API 3) | `{ account, jid }` – kontakt prosi o uwagę (XEP-0224); tylko prośby, które program przyjął: opcja „Pozwalaj innym na proszenie o moją uwagę” (Ustawienia → Rozmowa) włączona, kontakt z listy, najwyżej jedna na 10 s od kontaktu | `messages.read` |
 
 Stany: `available` (Połączony), `chatty` (Wolny), `away` (Oddalony), `extended_away` (Nieobecny), `busy` (Zajęty),
 `unavailable` (Rozłączony). `account` to numer konta w programie.
@@ -194,6 +215,8 @@ Stany: `available` (Połączony), `chatty` (Wolny), `away` (Oddalony), `extended
 | `http-get` (API 2) | `url` (`https://`, host z listy `http`), `max?` (bajty, domyślnie 64 KiB, najwięcej 256 KiB) | `http` | pobranie przez rdzeń (pośrednik z ustawień, weryfikacja certyfikatu, bez adresów lokalnych, przekierowanie = błąd, odpowiedź inna niż 2xx = błąd); wynik `{ url, type, body }` (tekst UTF-8) |
 | `http-post` (API 2) | `url` jak w `http-get`, `body?` (tekst, do 12 KiB), `type?` (`typ/podtyp`, opcjonalnie `; charset=…`; domyślnie `text/plain; charset=utf-8`), `max?` jak w `http-get` | `http` | wysłanie treści żądaniem `POST` (wzór `URLPost`) – zasady jak w `http-get`; wynik `{ url, type, body }` |
 
+| `accounts-list` (API 3) | – | `status.read` | konta programu (wyżej, „Konto”) |
+| `attention-send` (API 3) | `account`, `jid` | `messages.send` | prośba o uwagę (XEP-0224) jak przycisk w oknie rozmowy: tylko kontakt (nie pokój), tylko konta Jabber, opcja „Pozwalaj innym na proszenie o moją uwagę” (Ustawienia → Rozmowa) włączona, najwyżej raz na 10 s do kontaktu; komunikat „Wysłano prośbę o uwagę.” w rozmowie (karta otwiera się w tle) |
 | `filter-register` (API 2) | `phase`: `send` albo `display` | `messages.filter` | zgłoszenie filtra etapu (woła je `hejka.filter` przy pierwszym filtrze etapu); ważne do zatrzymania wtyczki |
 
 Akcje są ograniczone do 20 naraz i 5 na sekundę – częstsze kończą się błędem „Za dużo akcji naraz”. Akcja ponad
@@ -227,10 +250,10 @@ Zasady:
   Zmieniona treść trafia do okna, powiadomień i zdarzeń wtyczek (`message-in`, `room-message-in`); **archiwum
   zapisuje oryginał**, więc historia wczytana z archiwum pokazuje treść bez zmian.
 
-## Protokół wiadomości (API 1 i 2)
+## Protokół wiadomości (API 1–3)
 
 Obiekt `hejka` to cienka warstwa nad wiadomościami Workera; ten sam protokół obsłuży w przyszłości wykonawca WASM.
-Każda wiadomość ma pole `api` (program wysyła `2`, przyjmuje `1` i `2`) – inna wersja jest odrzucana.
+Każda wiadomość ma pole `api` (program wysyła `3`, przyjmuje `1`–`3`) – inna wersja jest odrzucana.
 
 - Program → wtyczka: `{api, type: "start", plugin, settings, context}`, `{api, type: "event", name, data}`,
   `{api, type: "ping", n}`, `{api, type: "result", id, ok, value | error}`, `{api, type: "filter", request,

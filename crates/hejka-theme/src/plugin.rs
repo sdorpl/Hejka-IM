@@ -14,8 +14,8 @@ use serde_json::Value;
 use crate::{Error, Files, Manifest, clean_text, is_valid_id, zip::clean_path};
 
 /// Wersja API wtyczek (zdarzenia, akcje, wiadomości), którą program rozumie.
-pub const API: u32 = 2;
-/// Najstarsza obsługiwana wersja API: wtyczki dla niej działają bez zmian (API 2 tylko dodaje
+pub const API: u32 = 3;
+/// Najstarsza obsługiwana wersja API: wtyczki dla niej działają bez zmian (API 2 i 3 tylko dodają
 /// zdarzenia, akcje i uprawnienia).
 pub const MIN_API: u32 = 1;
 /// Wersja API wtyczek protokołowych (WASM) – protokół wiadomości modułu. API 1 – połączenie,
@@ -1046,7 +1046,7 @@ mod tests {
     fn broken_plugins_are_rejected() {
         let ok_files = files(b"1;");
         for (plugin, why) in [
-            (r#"{"api":3,"script":"plugin.js"}"#, "API"),
+            (r#"{"api":4,"script":"plugin.js"}"#, "API"),
             (r#"{"api":0,"script":"plugin.js"}"#, "API"),
             (
                 r#"{"api":1,"script":"plugin.js","permissions":["tabs.read"]}"#,

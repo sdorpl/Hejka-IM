@@ -268,7 +268,17 @@ pub fn connect(app: &AppHandle, account: AccountId) {
                     crate::tray::refresh_closed(&app);
                 }
             }
+            let roster_loaded = matches!(ev, hejka_xmpp::Event::Roster(_));
             let ui = app.state::<Net>().model().apply(account, ev, now());
+            // Zdarzenia wtyczek po zmianie modelu: wtyczka od razu widzi nową listę.
+            if roster_loaded {
+                crate::plugins::contacts_ready(&app, account.0);
+            }
+            for u in &ui {
+                if let Ui::Attention { account, jid } = u {
+                    crate::plugins::attention(&app, *account, jid);
+                }
+            }
             for u in &ui {
                 // Komunikaty programu i historia przysłana przez pokój nie trafiają do archiwum.
                 if let Ui::ChatLine { jid, line, .. } = u
@@ -306,18 +316,24 @@ fn plugin_events(app: &AppHandle, account: AccountId, ev: &hejka_xmpp::Event) {
     let net = app.state::<Net>();
     match ev {
         E::RosterChanged { jid, contact } => {
-            let known = net
+            // Poprzednia nazwa i grupy kontaktu z listy (bez obcych).
+            let before = net
                 .model()
                 .roster
                 .get(account, jid)
-                .is_some_and(|c| !c.groups.iter().any(|g| g == STRANGERS));
-            match contact {
-                Some(c) if !known => crate::plugins::contact_added(app, account.0, c),
-                None if known => crate::plugins::contact_removed(app, account.0, jid),
+                .filter(|c| !c.groups.iter().any(|g| g == STRANGERS))
+                .map(|c| (c.name.clone(), c.groups.clone()));
+            match (contact, before) {
+                (Some(c), None) => crate::plugins::contact_added(app, account.0, c),
+                (None, Some(_)) => crate::plugins::contact_removed(app, account.0, jid),
+                (Some(c), Some((name, groups))) if c.name != name || c.groups != groups => {
+                    crate::plugins::contact_updated(app, account.0, c)
+                }
                 _ => {}
             }
         }
         E::Closed | E::Connecting | E::Retrying { .. } | E::AuthFailed { .. } => {
+            crate::plugins::contacts_unready(app, account.0);
             let was_online = matches!(
                 net.model().conn.get(&account),
                 Some(ConnState::Online { .. })
@@ -1856,6 +1872,44 @@ pub fn chat_attention(
         Ui::ChatLine { line, .. } => Ok(line),
         _ => Err("Brak rozmowy".into()),
     }
+}
+
+/// Prośba o uwagę od wtyczki (`attention-send`, API 3): te same warunki co przycisk w oknie
+/// rozmowy, tylko konta Jabber; komunikat trafia do rozmowy (otwiera kartę w tle).
+pub(crate) fn attention_from_plugin(
+    app: &AppHandle,
+    account: u32,
+    jid: &str,
+) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let acc = account_id(&state, account)?;
+    if state
+        .account_with_password(acc)
+        .is_some_and(|(a, _)| a.protocol.is_some())
+    {
+        return Err("prośba o uwagę – tylko dla kont Jabber".into());
+    }
+    let fresh = !app
+        .state::<Net>()
+        .model()
+        .chats
+        .iter()
+        .any(|c| c.account == account && c.jid == jid);
+    let line = chat_attention(state, app.state::<Net>(), account, jid.to_owned())?;
+    if fresh {
+        load_history(app, acc, jid);
+    }
+    open_tab(app, acc, jid, false)?;
+    emit(
+        app,
+        vec![Ui::ChatLine {
+            account,
+            jid: jid.to_owned(),
+            line,
+            open: false,
+        }],
+    );
+    Ok(())
 }
 
 #[tauri::command]

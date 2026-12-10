@@ -900,11 +900,13 @@ wtyczek protokołowych (etap 9), host obsługuje 1–3, nowe uprawnienia tylko z
 granica danych w `app/src/plugins.rs` i test; opis w `docs/WTYCZKI.md`, witryna `docs/sdk.html`, przykład
 w `docs/przyklady/`. Kolejność (każdy punkt – osobny commit):
 
-1. ☐ **Konta i lista** (wzór `GetUserUID`, `GetNetworkState`, `GetAccountInfo`, `DefaultNick`, `Contacts/Update`,
-   `ListReady`, `Have/Ban`, `Attention`): akcja `accounts-list` (numer, adres, sieć, stan, opis, pseudonim;
-   `status.read`), zdarzenia `contact-updated` (nazwa, grupy) i `contacts-ready` (lista konta wczytana),
-   pole `blocked` w kontakcie (`contacts.read`); zdarzenie `attention` i akcja `attention-send` (XEP-0224,
-   `messages.read` / `messages.send`).
+1. ✅ **Konta i lista** (2026-12-10; wzór `GetUserUID`, `GetNetworkState`, `GetAccountInfo`, `DefaultNick`,
+   `Contacts/Update`, `ListReady`, `Have/Ban`, `Attention`): wersja API 3 w programie (`addon.json` 1–3,
+   protokół wiadomości Workera – 3); akcja `accounts-list` (numer, adres, sieć, połączenie, stan, opis,
+   pseudonim, gotowość listy; `status.read`), zdarzenia `contact-updated` (nazwa, grupy) i `contacts-ready`
+   (lista konta wczytana), pole `blocked` w kontakcie (`contacts.read`); zdarzenie `attention` i akcja
+   `attention-send` (XEP-0224, `messages.read` / `messages.send`; tylko konta Jabber). Przykład
+   `docs/przyklady/konta/`, test okna `wtyczki-api3`.
 2. ☐ **Okno rozmowy** (wzór `AddLineInfo`, `System/Error`, `TabCaption`, `TabImage`, `MainStatus/SetPanelText`,
    `CloseTabMessage`): akcja `chat-info` – wiersz informacji w oknie rozmowy (tekst ze znakami ucieczki, z nazwą
    wtyczki, bez archiwum; nowe uprawnienie `chat.info`), `tab-badge` – krótki tekst albo ikona z paczki przy

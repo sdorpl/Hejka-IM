@@ -14,7 +14,7 @@
 //! dysku, gdy poprzednie uruchomienie wtyczek nie dobiegło końca (program przerwany albo
 //! zawieszony w trakcie startu wtyczek).
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::hash::{Hash, Hasher};
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -32,6 +32,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tauri::{AppHandle, Emitter, Manager, State};
 
+use crate::model::ConnState;
 use crate::net::{Net, lock};
 use crate::state::AppState;
 
@@ -234,6 +235,9 @@ pub struct Plugins {
     /// API 2: filtry czekające na odpowiedź wtyczki: numer → (wtyczka, kanał odpowiedzi).
     filter_waiters: Mutex<HashMap<u64, (String, mpsc::SyncSender<FilterReply>)>>,
     filter_seq: std::sync::atomic::AtomicU64,
+    /// API 3: konta z listą kontaktów wczytaną w tym połączeniu (`contacts-ready`, `ready`
+    /// w `accounts-list`; wzór `ListReady`, `IsListReady`).
+    ready: Mutex<BTreeSet<u32>>,
 }
 
 /// Etap filtra wiadomości (API 2, uprawnienie `messages.filter`; wzór `PreSendMsg`, `AddLine`).
@@ -348,6 +352,7 @@ impl Plugins {
             filters: Mutex::new(BTreeMap::new()),
             filter_waiters: Mutex::new(HashMap::new()),
             filter_seq: std::sync::atomic::AtomicU64::new(1),
+            ready: Mutex::new(BTreeSet::new()),
         }
     }
 
@@ -774,6 +779,14 @@ pub enum Action {
         body: String,
         content_type: String,
     },
+    // ---- API 3
+    /// Konta programu (wzór `GetUserUID`, `GetNetworkState`, `GetAccountInfo`, `DefaultNick`).
+    AccountsList,
+    /// Prośba o uwagę (XEP-0224, wzór `Contacts/Attention`).
+    AttentionSend {
+        account: u32,
+        jid: String,
+    },
 }
 
 /// Akcja na karcie okna rozmów (API 2).
@@ -805,6 +818,8 @@ impl Action {
             Action::PlaySound { .. } => Permission::Sound,
             Action::HttpGet { .. } | Action::HttpPost { .. } => Permission::Http,
             Action::FilterRegister { .. } => Permission::MessagesFilter,
+            Action::AccountsList => Permission::StatusRead,
+            Action::AttentionSend { .. } => Permission::MessagesSend,
             Action::Log { .. } | Action::CommandUpdate { .. } => return None,
         })
     }
@@ -1007,6 +1022,11 @@ pub fn parse_action(granted: &[Permission], request: &Value) -> Result<Action, S
                 .filter(|t| !t.is_empty()),
         },
         "tabs-list" => Action::TabsList,
+        "accounts-list" => Action::AccountsList,
+        "attention-send" => Action::AttentionSend {
+            account: required_account(a)?,
+            jid: bare_arg(a, "jid")?,
+        },
         "tab-open" | "tab-close" | "tab-focus" => Action::Tab {
             kind: match req.name.as_str() {
                 "tab-open" => TabAction::Open,
@@ -1405,6 +1425,52 @@ pub fn account_disconnected(app: &AppHandle, account: u32, reason: &str) {
         "account-disconnected",
         Some(Permission::StatusRead),
         json!({ "account": account, "reason": contact::clean_text(reason, MAX_MESSAGE) }),
+        None,
+    );
+}
+
+// ---------------------------------------------------------------- zdarzenia API 3
+
+/// Zmiana nazwy albo grup kontaktu z listy (także z innego urządzenia; wzór `Contacts/Update`).
+pub fn contact_updated(app: &AppHandle, account: u32, c: &contact::Contact) {
+    dispatch(
+        app,
+        "contact-updated",
+        Some(Permission::ContactsRead),
+        json!({ "account": account, "jid": c.jid, "name": c.name, "groups": c.groups }),
+        None,
+    );
+}
+
+/// Lista kontaktów konta wczytana w tym połączeniu (wzór `ListReady`).
+pub fn contacts_ready(app: &AppHandle, account: u32) {
+    if let Some(p) = app.try_state::<Plugins>() {
+        lock(&p.ready).insert(account);
+    }
+    dispatch(
+        app,
+        "contacts-ready",
+        Some(Permission::ContactsRead),
+        json!({ "account": account }),
+        None,
+    );
+}
+
+/// Konto bez połączenia – lista przestaje być „gotowa” do następnego wczytania.
+pub fn contacts_unready(app: &AppHandle, account: u32) {
+    if let Some(p) = app.try_state::<Plugins>() {
+        lock(&p.ready).remove(&account);
+    }
+}
+
+/// Kontakt prosi o uwagę (XEP-0224) – przyjęta przez program (opcja włączona, kontakt z listy,
+/// nie częściej niż okno rozmowy ją pokazuje).
+pub fn attention(app: &AppHandle, account: u32, jid: &str) {
+    dispatch(
+        app,
+        "attention",
+        Some(Permission::MessagesRead),
+        json!({ "account": account, "jid": jid }),
         None,
     );
 }
@@ -2038,6 +2104,11 @@ async fn execute(app: &AppHandle, id: &str, action: Action) -> Result<Value, Str
             plugins.register_filter(id, phase);
             Ok(Value::Null)
         }
+        Action::AccountsList => Ok(Value::Array(accounts_json(app))),
+        Action::AttentionSend { account, jid } => {
+            crate::net::attention_from_plugin(app, account, &jid)?;
+            Ok(Value::Null)
+        }
         Action::HttpGet { url, host, max } => {
             http_call(app, &plugins, id, &url, &host, max, None).await
         }
@@ -2102,6 +2173,56 @@ fn is_protocol_account(app: &AppHandle, account: AccountId) -> bool {
         .is_some_and(|(a, _)| a.protocol.is_some())
 }
 
+/// Konta dla wtyczki (`accounts-list`): numer, adres, sieć, połączenie, wybrany stan i opis,
+/// domyślny pseudonim (część adresu przed „@”, jak przy wejściu do pokoju) i gotowość listy.
+fn accounts_json(app: &AppHandle) -> Vec<Value> {
+    let accounts = app.state::<AppState>().accounts();
+    let ready = lock(&app.state::<Plugins>().ready).clone();
+    let net = app.state::<Net>();
+    let model = net.model();
+    accounts
+        .into_iter()
+        .map(|a| {
+            let acc = AccountId(a.id);
+            let conn = model.conn.get(&acc).cloned().unwrap_or_default();
+            let online = matches!(conn, ConnState::Online { .. });
+            let (status, description) = if online {
+                model
+                    .own_by
+                    .get(&acc)
+                    .cloned()
+                    .unwrap_or_else(|| model.own.clone())
+            } else {
+                (Availability::Unavailable, String::new())
+            };
+            json!({
+                "account": a.id,
+                "jid": a.jid,
+                "network": a.protocol.as_deref().unwrap_or(JABBER),
+                "connection": connection_name(&conn),
+                "status": status,
+                "description": description,
+                "nick": a.jid.split('@').next().unwrap_or_default(),
+                "ready": online && ready.contains(&a.id),
+            })
+        })
+        .collect()
+}
+
+/// Sieć kont Jabber w `accounts-list` (konta wtyczek protokołowych – identyfikator wtyczki).
+const JABBER: &str = "jabber";
+
+/// Stan połączenia konta dla wtyczki.
+fn connection_name(c: &ConnState) -> &'static str {
+    match c {
+        ConnState::Offline => "offline",
+        ConnState::Connecting => "connecting",
+        ConnState::Retrying { .. } => "retrying",
+        ConnState::Online { .. } => "online",
+        ConnState::AuthFailed { .. } => "auth_failed",
+    }
+}
+
 /// Kontakt dla wtyczki: adres, nazwa, grupy, stan, opis, autoryzacja.
 fn contact_json(model: &crate::model::Model, account: AccountId, c: &contact::Contact) -> Value {
     let (status, description) = model.roster.presence(account, &c.jid);
@@ -2113,6 +2234,7 @@ fn contact_json(model: &crate::model::Model, account: AccountId, c: &contact::Co
         "status": status,
         "description": description,
         "subscription": c.subscription,
+        "blocked": model.blocked.get(&account).is_some_and(|b| b.contains(&c.jid)),
     })
 }
 
@@ -2545,7 +2667,7 @@ mod tests {
     fn bad_actions_are_rejected() {
         let all = &Permission::ALL;
         for bad in [
-            json!({ "api": 3, "name": "log", "args": { "text": "x" } }),
+            json!({ "api": 4, "name": "log", "args": { "text": "x" } }),
             json!({ "api": 0, "name": "log", "args": { "text": "x" } }),
             json!({ "api": 1, "name": "eval", "args": {} }),
             json!({ "api": 1, "name": "log", "args": { "text": "x" }, "extra": 1 }),
@@ -2714,6 +2836,80 @@ mod tests {
                 account: Some(1),
                 to: Some("ola@hejka.test".into()),
             }
+        );
+    }
+
+    #[test]
+    fn api3_account_actions() {
+        let none: &[Permission] = &[];
+        // Konta – uprawnienie status.read; wersja 3 protokołu przyjęta, 4 – nie.
+        let mut list = req("accounts-list", json!({}));
+        list["api"] = json!(3);
+        assert!(
+            parse_action(none, &list)
+                .unwrap_err()
+                .contains("status.read")
+        );
+        assert_eq!(
+            parse_action(&[Permission::StatusRead], &list).unwrap(),
+            Action::AccountsList
+        );
+        list["api"] = json!(4);
+        assert!(parse_action(&[Permission::StatusRead], &list).is_err());
+        // Prośba o uwagę – messages.send, adres kontaktu bez zasobu, numer konta wymagany.
+        let att = req(
+            "attention-send",
+            json!({ "account": 1, "jid": "Ola@Hejka.Test" }),
+        );
+        assert!(
+            parse_action(none, &att)
+                .unwrap_err()
+                .contains("messages.send")
+        );
+        assert_eq!(
+            parse_action(&[Permission::MessagesSend], &att).unwrap(),
+            Action::AttentionSend {
+                account: 1,
+                jid: "Ola@hejka.test".into()
+            }
+        );
+        let all = &Permission::ALL;
+        for bad in [
+            req("attention-send", json!({ "jid": "ola@hejka.test" })),
+            req("attention-send", json!({ "account": 1 })),
+            req(
+                "attention-send",
+                json!({ "account": 1, "jid": "zły adres" }),
+            ),
+            req("attention-send", json!({ "account": -1, "jid": "a@b" })),
+            req("attention-send", json!({ "account": 1, "jid": 5 })),
+        ] {
+            assert!(parse_action(all, &bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn connection_names_for_plugins() {
+        assert_eq!(connection_name(&ConnState::Offline), "offline");
+        assert_eq!(connection_name(&ConnState::Connecting), "connecting");
+        assert_eq!(
+            connection_name(&ConnState::Online {
+                jid: "a@b/c".into()
+            }),
+            "online"
+        );
+        assert_eq!(
+            connection_name(&ConnState::Retrying {
+                reason: String::new(),
+                seconds: 5
+            }),
+            "retrying"
+        );
+        assert_eq!(
+            connection_name(&ConnState::AuthFailed {
+                reason: String::new()
+            }),
+            "auth_failed"
         );
     }
 

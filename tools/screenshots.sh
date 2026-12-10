@@ -37,6 +37,7 @@ pliki|Pliki i awatary
 wtyczki|Wtyczki: instalacja, polecenia, autoodpowiedź, menedżer, pętla, tryb awaryjny
 wtyczki-api2|Wtyczki API 2: lista kontaktów, karty rozmów, dopisek w podpowiedzi, zmiana polecenia
 wtyczki-filtr|Wtyczki API 2: filtry wiadomości przed wysłaniem i przed wyświetleniem (przykład „Skróty”)
+wtyczki-api3|Wtyczki API 3: konta programu, gotowość listy, prośba o uwagę w obie strony (przykład „Konta i uwaga”)
 gg|Sieć GG
 wyglad|Wygląd systemowy, skórki, „Dostosuj wygląd”
 linie|Skórka z szablonami HTML „Linie”: opcje, menu, uszkodzony szablon, ekran powitalny
@@ -1277,6 +1278,64 @@ wait "$peer_pid" 2>/dev/null || true
 kill "$pid"
 wait "$pid" 2>/dev/null || true
 python3 -I -c 'import json,sys; f=sys.argv[1]; d=json.load(open(f)); d["plugins"]["skroty"]["enabled"]=False; json.dump(d, open(f,"w"))' \
+    "$HEJKA_DATA_DIR/plugins.json"
+start_app
+}
+
+# Wtyczki API 3 (przykład docs/przyklady/konta): konta programu z gotowością listy, prośba o uwagę
+# od kontaktu (zdarzenie „attention”) i do kontaktu z menu kontaktu (akcja „attention-send”).
+sc_wtyczki_api3() {
+echo "Wtyczki API 3: konta, gotowość listy, prośba o uwagę"
+python3 -I "$root/tools/pack-addon.py" "$root/docs/przyklady/konta" "$out/konta.hjk" >/dev/null
+from=$(($(wc -l <"$out/app.log" 2>/dev/null || echo 0) + 1))
+logged() { tail -n "+$from" "$out/app.log" | grep -q "wtyczka konta: $1"; }
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+start_app "$out/konta.hjk"
+wait_window "Instalator dodatków"
+shot 76a-instalator-api3
+click 160 120
+$X key Return                    # „Zainstaluj” – wtyczka od razu włączona
+sleep 3
+logged 'uruchomiona: .*API 3' || fail "wtyczka API 3 nie uruchomiła się"
+logged 'konto 1: jan@hejka.test (jabber, online, available, lista gotowa)' || fail "accounts-list bez konta albo gotowości listy"
+python3 -I "$root/tools/xmpp-peer.py" "$port" ola ola hejka.test --stay 20 \
+    --stanza 2 "<message to='jan@hejka.test' type='chat'><attention xmlns='urn:xmpp:attention:0'/></message>" \
+    >"$out/peer-api3.log" 2>&1 &
+peer_pid=$!
+wait_window "ola@hejka.test"
+sleep 2
+logged 'prośba o uwagę od ola@hejka.test (konto 1)' || fail "brak zdarzenia attention"
+shot 76b-api3-uwaga-od-kontaktu
+click 200 245                    # fokus okna rozmów (pole pisania)
+$X key ctrl+w
+sleep 1
+wait_window "Hejka IM"
+click 30 12                      # menu Program – „Konta programu”
+sleep 0.5
+shot 76c-api3-menu
+click 60 180
+sleep 3
+logged 'kont: 1' || fail "accounts-list z polecenia pusta"
+locate "Powiadomienie" || fail "brak dymka z kontami"
+shot 76d-api3-konta
+wait_window "Hejka IM"
+$X rclick $((WX + 80)) $((WY + 178))   # menu kontaktu – „Poproś o uwagę (wtyczka)” na końcu
+sleep 0.5
+shot 76e-api3-menu-kontaktu
+click 170 437
+sleep 2
+logged 'poproszono o uwagę: ola@hejka.test' || fail "attention-send nie zadziałał"
+wait_window "ola@hejka.test"
+shot 76f-api3-uwaga-wyslana     # „Wysłano prośbę o uwagę.” w karcie otwartej w tle
+click 200 245
+$X key ctrl+w
+sleep 1
+kill "$peer_pid" 2>/dev/null || true
+wait "$peer_pid" 2>/dev/null || true
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+python3 -I -c 'import json,sys; f=sys.argv[1]; d=json.load(open(f)); d["plugins"]["konta"]["enabled"]=False; json.dump(d, open(f,"w"))' \
     "$HEJKA_DATA_DIR/plugins.json"
 start_app
 }

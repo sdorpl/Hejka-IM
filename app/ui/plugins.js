@@ -8,7 +8,7 @@
 
 const HejkaPlugins = (() => {
   const { invoke, listen, notice } = Hejka;
-  const API = 2;
+  const API = 3;
   const PING_EVERY = 3000; // ms między pingami
   const PONG_TIMEOUT = 8000; // brak odpowiedzi tak długo – wtyczka zawieszona
   const START_TIMEOUT = 10000; // pierwszy pong (koniec wykonania skryptu) najpóźniej po tym czasie
@@ -26,7 +26,7 @@ const HejkaPlugins = (() => {
   function prelude() {
     "use strict";
     const post = self.postMessage.bind(self);
-    const API = 2;
+    const API = 3;
     const blocked = ["fetch", "XMLHttpRequest", "WebSocket", "EventSource", "importScripts", "Worker",
       "SharedWorker", "BroadcastChannel", "indexedDB", "caches", "WebTransport", "RTCPeerConnection",
       "webkitRTCPeerConnection", "FileReaderSync", "Request", "Response", "Headers", "Notification",
@@ -121,6 +121,12 @@ const HejkaPlugins = (() => {
         remove: (account, jid) => call("contact-remove", { account, jid }),
         block: (account, jid, block = true) => call("contact-block", { account, jid, block }),
         setTooltip: (account, jid, text) => call("contact-tooltip", { account, jid, text }),
+        // API 3: prośba o uwagę (XEP-0224).
+        attention: (account, jid) => call("attention-send", { account, jid }),
+      }),
+      // API 3
+      accounts: Object.freeze({
+        list: () => call("accounts-list", {}),
       }),
       tabs: Object.freeze({
         list: () => call("tabs-list", {}),

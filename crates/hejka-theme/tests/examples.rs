@@ -44,6 +44,7 @@ fn examples_install_and_load() {
         ("autoodpowiedz", Kind::Plugin),
         ("statystyki", Kind::Plugin),
         ("skroty", Kind::Plugin),
+        ("konta", Kind::Plugin),
     ] {
         let pkg = Package::read(&pack(&root.join(dir))).unwrap_or_else(|e| panic!("{dir}: {e}"));
         assert_eq!(pkg.manifest.kind, kind);
@@ -98,12 +99,15 @@ fn examples_install_and_load() {
     assert_eq!(plugin.commands.len(), 3);
     assert!(source.contains("hejka.on(\"message-in\""));
     let (_, plugin, source) = lib.plugin("statystyki").unwrap();
-    assert_eq!(plugin.api, hejka_theme::plugin::API);
+    assert_eq!(plugin.api, 2);
     assert!(
         plugin
             .permissions
             .contains(&hejka_theme::plugin::Permission::TabsWrite)
     );
     assert!(source.contains("hejka.tabs.open("));
+    let (_, plugin, source) = lib.plugin("konta").unwrap();
+    assert_eq!(plugin.api, hejka_theme::plugin::API);
+    assert!(source.contains("hejka.accounts.list()"));
     let _ = fs::remove_dir_all(lib.root());
 }
