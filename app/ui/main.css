@@ -789,3 +789,32 @@ html.touch-modern #compact-btn .compact-label { display: flex; flex-direction: c
 html.touch-modern #compact-btn .compact-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: bold; }
 html.touch-modern #compact-btn .compact-state { color: var(--hk-muted); font-size: 12px; }
 html.touch-modern #compact-btn::after { margin-left: auto; }
+
+/* C. Arkusz akcji zamiast menu kontekstowego: nagłówek obiektu, rząd szybkich wyborów (reakcje), siatka
+   szybkich poleceń, lista z podmenu rozwijanymi w miejscu; okna pytań zadokowane u dołu. */
+.action-sheet .sheet-head { padding-top: 0; border-bottom: 1px solid var(--hk-card-border); padding-bottom: 12px;
+  margin-bottom: 8px; }
+.action-sheet .sheet-desc { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.sheet-chips { display: flex; gap: 6px; padding: 0 12px 10px; overflow-x: auto; }
+.sheet-chips button { flex: 1 0 44px; height: 48px; padding: 0; border: 1px solid var(--hk-card-border);
+  border-radius: 24px; background: var(--hk-bg-deep); color: var(--hk-fg); font-size: 22px; line-height: 1; }
+.sheet-chips button.active { border-color: var(--hk-accent-muted); background: var(--hk-pick); }
+.sheet-list { position: static; min-width: 0; max-width: none; max-height: none; overflow: visible; padding: 0 6px;
+  border: 0; border-radius: 0; background: none; box-shadow: none; }
+.sheet-list hr { width: auto; margin: 4px 10px; border: 0; border-top: 1px solid var(--hk-card-border); }
+.sheet-list > .sub-wrap > .menu-items.sub { display: none; margin: 0 0 4px 12px; }
+.sheet-list > .sub-wrap.open > .menu-items.sub { display: block; }
+.sheet-list .sub-wrap > .has-sub::after { content: "▾"; color: var(--hk-muted); }
+.sheet-list .sub-wrap.open > .has-sub::after { content: "▴"; }
+.sheet-list .sub-wrap.open { border-radius: 8px; background: var(--hk-row-hover); }
+.touch-sheet .menu-items button[role="menuitem"].danger { color: #f08a80; }
+html.touch-modern dialog { position: fixed; inset: auto 0 0 0; width: auto; max-width: none; max-height: 85vh; margin: 0 4px;
+  padding: 6px 16px calc(14px + env(safe-area-inset-bottom)); border-bottom: 0; border-radius: 14px 14px 0 0;
+  box-shadow: 0 -6px 24px var(--hk-shadow); animation: hk-sheet-in 0.2s cubic-bezier(0.2, 0.8, 0.3, 1); }
+html.touch-modern dialog::before { content: ""; display: block; width: 40px; height: 5px; margin: 4px auto 12px;
+  border-radius: 6px; background: var(--hk-card-border); }
+html.touch-modern dialog h1 { font-size: 17px; }
+html.touch-modern dialog .text { font-size: 14px; }
+html.touch-modern dialog input, html.touch-modern dialog select { min-height: 44px; font-size: 16px; }
+html.touch-modern dialog .buttons { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+html.touch-modern dialog .buttons .button { width: 100%; min-height: 48px; margin: 0; font-size: 15px; border-radius: 10px; }

@@ -1642,6 +1642,7 @@ phone_settings() {
     python3 -I -c 'import json,sys; p=sys.argv[1]; s=json.load(open(p)); s["skin"]=sys.argv[5]; s["show_splash"]=False
 a=s.setdefault("appearance",{}); a["system"]=sys.argv[3]=="true"; a["system_frame"]=True; a.pop("main_style",None)
 t=s.setdefault("touch",{}); t["modern"]=sys.argv[2]=="true"; t["bottom_bar"]=sys.argv[4]=="true"
+c=s.setdefault("chat",{}); c["replies"]=True; c["reactions"]=True; c["retraction"]=True
 json.dump(s,open(p,"w"))' "$HEJKA_DATA_DIR/settings.json" "$1" "$2" "$3" "${4:-standard}"
 }
 phone_start() {
@@ -1670,11 +1671,27 @@ phone_start true false true
 shot t03-telefon-nowy
 nav kontakty
 shot t04-telefon-kontakty
-echo "Telefon: przytrzymanie kontaktu (własne, 500 ms) – menu kontaktu"
+echo "Telefon: przytrzymanie kontaktu (własne, 500 ms) – arkusz akcji kontaktu"
 hold 150 "$PHONE_ROW"
 shot t05-telefon-przytrzymanie
-$X key Escape
+click 60 647                     # „Usuń” – pytanie zadokowane u dołu
+shot t11-telefon-pytanie
+$X key Escape                    # „Nie” – kontakt zostaje
 sleep 0.5
+echo "Telefon: przytrzymanie wiadomości – arkusz z reakcjami w pierwszym rzędzie"
+hold 150 "$PHONE_ROW"
+click 67 275                     # „Napisz” (szybkie polecenie)
+wait_window "ola@hejka.test"
+$X type "Arkusz wiadomosci"
+$X key Return
+sleep 1
+shot t12a-telefon-rozmowa
+hold "${MSG_X:-150}" "${MSG_Y:-36}"                 # wiadomość
+shot t12-telefon-arkusz-wiadomosci
+$X key Escape
+sleep 0.3
+$X key ctrl+w
+wait_window "Hejka IM"
 
 echo "Telefon: menu jako arkusz od dołu – „Ja”, stany, szybkie polecenia, zakładki skórki"
 nav menu

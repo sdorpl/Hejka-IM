@@ -510,6 +510,19 @@ html.touch-modern .touch-sheet .menu-items button[role="menuitem"].touch-press {
   background: linear-gradient(180deg, var(--std-blue-top) 0%, var(--std-blue-bot) 100%);
 }
 
+html.touch-modern .action-sheet .sheet-head { border-bottom-color: rgba(255, 255, 255, 0.1); }
+html.touch-modern .sheet-chips button { border-color: var(--std-button-border); border-radius: 8px;
+  background: linear-gradient(180deg, var(--std-button-top) 0%, var(--std-button-bot) 100%); }
+html.touch-modern .sheet-chips button.active {
+  border-color: var(--std-blue-border);
+  background: linear-gradient(180deg, var(--std-blue-top) 0%, var(--std-blue-bot) 100%);
+}
+html.touch-modern .sheet-list .sub-wrap.open { background: rgba(255, 255, 255, 0.05); }
+/* Okna pytań zadokowane u dołu – w kolorach arkusza. */
+html.touch-modern dialog { background: rgba(16, 19, 29, 0.98); border-color: #6a7290; border-radius: 16px 16px 0 0; }
+html.touch-modern dialog::before { background-color: #6a7290; }
+html.touch-modern dialog .button { border-radius: 8px; }
+
 /* Dolny pasek widoków (wariant B): gradient paska stanu, wybrany widok – wklęsłe pole jak na pasku widoków. */
 html.touch-modern #touch-nav {
   background: linear-gradient(180deg, #1a1e2c 0%, #0e1018 100%);

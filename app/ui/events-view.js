@@ -185,6 +185,16 @@
   /** Pokazuje zdarzeniom wizytówkę i historię tylko przy kontakcie. */
   const isContact = (r) => !r.event ? r.kind !== "room" : ["auth", "auth-revoked", "online", "file-done"].includes(r.kind);
 
+  /** Nagłówek arkusza akcji na telefonie: kto, kiedy i czego dotyczy wiersz. */
+  function rowHead(r) {
+    return {
+      jid: r.event ? "" : r.jid,
+      name: r.name || r.jid || "",
+      sub: when(r.time),
+      desc: r.event ? r.text : r.preview || "",
+    };
+  }
+
   function menu(r, x, y) {
     popup([
       { label: "Otwórz", icon: r.event ? undefined : r.kind === "room" ? "rooms" : "message", bold: true,
@@ -194,12 +204,12 @@
         invoke("open_archive", { account: r.account, jid: r.jid }).catch(notice) },
       !isContact(r) ? undefined : { label: "Wizytówka", icon: "vcard", action: () =>
         invoke("open_vcard", { account: r.account, jid: r.jid }).catch(notice) },
-      { label: "Usuń z widoku", icon: "delete", action: () => remove(r) },
+      { label: "Usuń z widoku", icon: "delete", danger: true, action: () => remove(r) },
       null,
       { label: "Oznacz wszystkie jako przeczytane", action: () =>
         invoke("unread_mark_all_read", { account: null }).catch(notice) },
-      { label: "Usuń wszystko z widoku", action: () => invoke("recent_clear").catch(notice) },
-    ].filter((it) => it !== undefined), x, y);
+      { label: "Usuń wszystko z widoku", danger: true, action: () => invoke("recent_clear").catch(notice) },
+    ].filter((it) => it !== undefined), x, y, { head: rowHead(r) });
   }
 
   function move(step) {

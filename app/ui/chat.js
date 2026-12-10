@@ -184,25 +184,34 @@ function lineMenu(c, line, ev) {
   ev.preventDefault();
   const live = !line.history && !line.retracted;
   const own = !line.incoming && live;
+  // Nowy interfejs telefonu: arkusz akcji z reakcjami w pierwszym rzędzie zamiast podmenu „Reakcja”.
+  const sheet = Hejka.touch.modern();
+  const reactions = REACTIONS.map((r) => ({
+    label: r, checked: (line.my_reactions || []).includes(r), action: () => react(c, line, r),
+  }));
   const items = [
-    chatOpt("replies") && live ? { label: "Odpowiedz", icon: "message", action: () => startCompose(c, line, "reply") } : undefined,
+    chatOpt("replies") && live ? { label: "Odpowiedz", icon: "message", quick: true,
+      action: () => startCompose(c, line, "reply") } : undefined,
     chatOpt("corrections") && own && lastOwn(c) === line
       ? { label: "Popraw", icon: "edit", action: () => startCompose(c, line, "edit") } : undefined,
-    chatOpt("retraction") && own ? { label: "Wycofaj…", action: async () => {
+    chatOpt("retraction") && own ? { label: "Wycofaj…", danger: true, action: async () => {
       if (await confirm("Wycofaj wiadomość", "Wycofać tę wiadomość? Rozmówca z programem, który to obsługuje, przestanie ją widzieć.")) {
         invoke("chat_retract", { account: c.account, jid: c.jid, line: line.id }).catch(notice);
       }
     } } : undefined,
-    chatOpt("reactions") && live ? { label: "Reakcja", sub: REACTIONS.map((r) => ({
-      label: r, checked: (line.my_reactions || []).includes(r), action: () => react(c, line, r),
-    })) } : undefined,
+    chatOpt("reactions") && live && !sheet ? { label: "Reakcja", sub: reactions } : undefined,
   ].filter(Boolean);
   if (!line.retracted) {
     if (items.length) items.push(null);
-    items.push({ label: "Kopiuj treść", icon: "copy", action: () => navigator.clipboard.writeText(line.body).catch(() => {}) });
+    items.push({ label: "Kopiuj treść", icon: "copy", quick: true, quickLabel: "Kopiuj",
+      action: () => navigator.clipboard.writeText(line.body).catch(() => {}) });
   }
   items.push(null, loadPreviousItem(c));
-  popup(items, ev.clientX, ev.clientY);
+  popup(items, ev.clientX, ev.clientY, {
+    head: { name: line.incoming ? c.name || c.jid : "Ja", sub: `${smartDate(line.time)} ${time(line.time)}`.trim(),
+      desc: line.retracted ? "" : line.body || "" },
+    chips: sheet && chatOpt("reactions") && live ? reactions : null,
+  });
 }
 
 /** „Wczytaj ostatnią rozmowę” (wzór: menu podglądu rozmowy): poprzednia rozmowa z archiwum nad wierszami. */

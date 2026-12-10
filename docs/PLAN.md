@@ -1417,13 +1417,13 @@ nowych elementów okna. Proporcje – ok. 80 % pracy w programie (interfejs JS, 
   wyglądzie systemowym (jasny / ciemny) i przykładowych; skórka bez nowych klas – czytelny wygląd domyślny.
 - ✅ Komputer bez zmian: styl Kompaktowy na komputerze nadal otwiera menu spod przycisku.
 
-### C. Arkusze akcji zamiast menu kontekstowych ☐
+### C. Arkusze akcji zamiast menu kontekstowych ✅
 
-- ☐ Na telefonie każde menu kontekstowe (`common.js` menu – kontakt, grupa, pokój, uczestnik, wiadomość,
+- ✅ (2026-12-10: `Hejka.popup` → `actionSheet`; nagłówek, szybkie polecenia, reakcje w pierwszym rzędzie; zrzut `telefon` t05, t11) Na telefonie każde menu kontekstowe (`common.js` menu – kontakt, grupa, pokój, uczestnik, wiadomość,
   transfer, zdarzenie w „Powiadomieniach”) otwiera się jako arkusz od dołu z nagłówkiem obiektu (awatar,
   nazwa, stan / treść wiadomości skrócona), te same pozycje i podmenu rozwijane w miejscu. Jedna zmiana
   w kodzie menu, nie w każdym oknie.
-- ☐ Okna dialogowe (`<dialog>`: pytania, nowe konto, opis) – na telefonie przyklejone do dołu ekranu nad
+- ✅ (2026-12-10: zrzut `telefon` t12) Okna dialogowe (`<dialog>`: pytania, nowe konto, opis) – na telefonie przyklejone do dołu ekranu nad
   klawiaturą, przyciski na pełną szerokość.
 
 ### D. Gesty ☐

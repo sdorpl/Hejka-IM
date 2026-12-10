@@ -106,3 +106,12 @@
 :root[data-hk-appearance="system"].touch-modern #tabs button.active { border-color: transparent; border-radius: 12px;
   background: var(--sys-soft); }
 :root[data-hk-appearance="system"] .touch-sheet .sub-menu > .has-sub { font-weight: bold; }
+:root[data-hk-appearance="system"] .sheet-chips button { border: 0; background: var(--sys-fill); }
+:root[data-hk-appearance="system"] .sheet-chips button.active { background: var(--sys-soft); outline: 2px solid Highlight;
+  outline-offset: -2px; }
+:root[data-hk-appearance="system"] .action-sheet .sheet-head { border-bottom-color: var(--hk-line); }
+:root[data-hk-appearance="system"] .sheet-list .sub-wrap.open { border-radius: 0; background: var(--sys-fill); }
+:root[data-hk-appearance="system"] .touch-sheet .menu-items button[role="menuitem"].danger { color: #c0392b; }
+:root[data-hk-appearance="system"].touch-modern dialog { margin: 0; border: 0; border-radius: 20px 20px 0 0; background: Canvas; }
+:root[data-hk-appearance="system"].touch-modern dialog::before { background: GrayText; opacity: 0.5; }
+:root[data-hk-appearance="system"].touch-modern dialog .buttons .button { border-radius: 12px; }

@@ -589,11 +589,11 @@ function contactMenu(c, g, x, y) {
     ...groupChoices(own).map((name) => ({ label: name, action: () => moveContact(c, g, name, move) })),
   ];
   popup([
-    { label: "Wiadomość", icon: "message", bold: true, action: () => openChat(c) },
+    { label: "Wiadomość", icon: "message", bold: true, quick: true, quickLabel: "Napisz", action: () => openChat(c) },
     c.unread ? { label: "Oznacz jako przeczytane", action: () => invoke("unread_mark_read", { account: c.account, jid: c.jid }).catch(err) } : undefined,
     null,
-    { label: "Archiwum", icon: "history", action: () => invoke("open_archive", { account: c.account, jid: c.jid }).catch(err) },
-    { label: "Wizytówka", icon: "vcard", action: () => invoke("open_vcard", { account: c.account, jid: c.jid }).catch(err) },
+    { label: "Archiwum", icon: "history", quick: true, action: () => invoke("open_archive", { account: c.account, jid: c.jid }).catch(err) },
+    { label: "Wizytówka", icon: "vcard", quick: true, action: () => invoke("open_vcard", { account: c.account, jid: c.jid }).catch(err) },
     stranger ? { label: "Dodaj do listy kontaktów…", icon: "contact-add", action: () => addContact(c.account, c.jid) } : undefined,
     { label: "Zmień nazwę…", icon: "edit", disabled: stranger, action: () => renameContact(c) },
     { label: "Przenieś do", disabled: stranger, sub: target("Przenieś do", true) },
@@ -622,9 +622,13 @@ function contactMenu(c, g, x, y) {
     isBlocked(c)
       ? { label: "Odblokuj", icon: "block", action: () => invoke("blocked_set", { account: c.account, jids: [c.jid], block: false }).catch(err) }
       : { label: "Zablokuj", icon: "block", action: () => blockContact(c) },
-    { label: "Usuń", icon: "delete", action: () => removeContact(c, g) },
+    { label: "Usuń", icon: "delete", danger: true, action: () => removeContact(c, g) },
     ...(typeof HejkaPlugins === "object" ? HejkaPlugins.contactItems({ account: c.account, jid: c.jid }) : []),
-  ].filter((i) => i !== undefined), x, y);
+  ].filter((i) => i !== undefined), x, y, {
+    // Telefon (arkusz akcji): nagłówek kontaktu – stan, opis i adres.
+    head: { jid: c.jid, name: c.name, state: c.availability,
+      sub: [stateName(c.availability), c.name !== c.jid ? c.jid : ""].filter(Boolean).join(" · "), desc: c.status || "" },
+  });
 }
 
 /** Oznaczenie kontaktu (VIP, zawsze widoczny, „Daj mi znać”) – w ustawieniach. */
@@ -765,8 +769,8 @@ function groupMenu(g, x, y) {
     null,
     { label: "Dodaj grupę…", action: addGroup },
     null,
-    { label: "Usuń", icon: "delete", disabled: g.name === "Kontakty", action: () => removeGroup(g) },
-  ], x, y);
+    { label: "Usuń", icon: "delete", danger: true, disabled: g.name === "Kontakty", action: () => removeGroup(g) },
+  ], x, y, { head: { name: g.name, sub: `Dostępni: ${g.online} z ${g.total}` } });
 }
 
 async function renameGroup(g) {

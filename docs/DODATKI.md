@@ -326,7 +326,12 @@ usunięcie oznacza nową wersję, a stara nazwa działa jeszcze co najmniej prze
   `.sheet-states` (rząd przycisków stanu w arkuszu menu (wybrany – .active; w środku .status-dot)), `.sheet-accounts`
   (wybór konta, którego dotyczy stan (kilka kont; wybrane – .active)), `.sheet-quick` (siatka szybkich poleceń arkusza
   (4 przyciski)), `.quick-icon` (ikona szybkiego polecenia (data-icon)), `.quick-label` (napis szybkiego polecenia),
-  `.has-sub` (pozycja menu z podmenu (w arkuszu – sekcja rozwijana w miejscu)).
+  `.has-sub` (pozycja menu z podmenu (w arkuszu – sekcja rozwijana w miejscu)), `.action-sheet` (Arkusz akcji na
+  telefonie (nowy interfejs): zastępuje menu kontekstowe; razem z .touch-sheet), `.object-head` (Nagłówek obiektu w
+  arkuszu akcji (awatar ze stanem, nazwa, stan albo adres, opis albo treść); razem z .sheet-head), `.sheet-chips`
+  (Rząd szybkich wyborów w arkuszu akcji (reakcje na wiadomość); wybrany – .active), `.sheet-list` (Lista pozycji
+  arkusza akcji (te same co w menu kontekstowym); podmenu – .sheet-list.sub), `.sub-wrap` (Pozycja z podmenu w arkuszu
+  akcji; rozwinięta – .open), `.danger` (Pozycja niszcząca w arkuszu akcji (usuń, wycofaj)).
 - Okno `list`: `#top` (góra okna: pasek menu, widoki, karta konta), `#menubar` (pasek menu), `#tabs` (pasek widoków
   (Kontakty, Czaty, Powiadomienia)), `#compact-btn` (przycisk menu kompaktowego (ikona stanu; widoczny w stylu
   Kompaktowym)), `#compact-menu` (menu kompaktowe (Program, Kontakty, Pomoc)), `.compact-tabs` (zakładki menu

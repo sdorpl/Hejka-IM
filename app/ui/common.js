@@ -165,9 +165,19 @@ const Hejka = (() => {
   const confirm = (title, text, ok = "Tak", cancel = "Nie") =>
     ask({ title, text, ok, cancel }).then((v) => v !== null);
 
-  /** Menu kontekstowe z pozycji: {label, action, disabled, bold, sub:[…]} albo null (separator). */
-  function popup(items, x, y) {
+  /**
+   * Menu kontekstowe z pozycji: {label, action, disabled, bold, sub:[…]} albo null (separator). Nowy interfejs
+   * telefonu – arkusz akcji od dołu (`actionSheet`); `opts` działa tylko tam: `head` – nagłówek obiektu
+   * {jid, name, state, sub, desc}, `chips` – rząd szybkich wyborów (np. reakcje) {label, checked, action};
+   * pozycje z `quick` (najwyżej 4, `quickLabel` – krótszy napis) idą do siatki szybkich poleceń, `danger` –
+   * w kolorze ostrzeżenia.
+   */
+  function popup(items, x, y, opts = {}) {
     closePopups();
+    if (touch.modern()) {
+      actionSheet(items, opts);
+      return;
+    }
     const build = (list) => h("div", { class: "popup", role: "menu" }, list.map((it) => {
       if (!it) return h("hr");
       // Ikona z zestawu (it.icon – nazwa z kontraktu); pozycja zaznaczana ma w tym miejscu „✓”.
@@ -207,8 +217,76 @@ const Hejka = (() => {
   }
   function closePopups() {
     document.querySelectorAll(".popup.root").forEach((m) => m.remove());
+    if (openSheet && openSheet.el.classList.contains("action-sheet")) closeSheet("popups");
   }
-  document.addEventListener("click", closePopups);
+
+  /** Nagłówek obiektu w arkuszu akcji: awatar z ikoną stanu, nazwa, stan/adres, opis albo treść. */
+  function objectHead({ jid = "", name = "", state = null, sub = "", desc = "" }) {
+    return h("div", { class: "sheet-head object-head" },
+      jid || state ? h("span", { class: "sheet-avatar-box" }, avatarNode(jid, "avatar sheet-avatar"),
+        state ? stateDot(state, jid) : null) : null,
+      h("div", { class: "sheet-title" },
+        h("div", { class: "sheet-name" }, String(name)),
+        sub ? h("div", { class: "sheet-sub" }, String(sub)) : null,
+        desc ? h("div", { class: "sheet-desc" }, String(desc).slice(0, 200)) : null));
+  }
+
+  /**
+   * Arkusz akcji (nowy interfejs telefonu, etap 13 C): te same pozycje co menu kontekstowe, podmenu rozwijane
+   * w miejscu; nad listą nagłówek obiektu, rząd szybkich wyborów i siatka szybkich poleceń.
+   */
+  function actionSheet(items, { head, chips } = {}) {
+    const quick = items.filter((it) => it && it.quick && !it.disabled && !it.sub).slice(0, 4);
+    const list = [];
+    for (const it of items) {
+      if (quick.includes(it)) continue;
+      if (!it && (!list.length || !list[list.length - 1])) continue; // bez kresek na początku i podwójnych
+      list.push(it);
+    }
+    while (list.length && !list[list.length - 1]) list.pop();
+    let sh = null;
+    const run = (it) => {
+      if (sh) sh.close("pick");
+      if (it.action) it.action();
+    };
+    const build = (entries) => h("div", { class: "menu-items sheet-list", role: "menu" }, entries.map((it) => {
+      if (!it) return h("hr");
+      const btn = h("button", { type: "button", role: "menuitem", disabled: it.disabled,
+        "data-icon": it.icon && !("checked" in it) ? it.icon : null,
+        class: [it.bold ? "bold" : "", it.sub ? "has-sub" : "", it.checked ? "checked" : "",
+          it.danger ? "danger" : ""].join(" ").trim() || null }, it.label);
+      if (it.sub) {
+        const sub = build(it.sub);
+        sub.classList.add("sub");
+        const wrap = h("div", { class: "sub-wrap" }, btn, sub);
+        btn.addEventListener("click", (ev) => { ev.stopPropagation(); wrap.classList.toggle("open"); });
+        return wrap;
+      }
+      btn.addEventListener("click", (ev) => { ev.stopPropagation(); run(it); });
+      return btn;
+    }));
+    const parts = [];
+    if (head) parts.push(objectHead(head));
+    if (chips && chips.length) {
+      parts.push(h("div", { class: "sheet-chips", role: "group" }, chips.map((c) => h("button", { type: "button",
+        class: c.checked ? "active" : null, "aria-pressed": String(!!c.checked), title: c.title || null,
+        onclick: (ev) => { ev.stopPropagation(); run(c); } }, c.label))));
+    }
+    if (quick.length) {
+      const grid = h("div", { class: "sheet-quick" }, quick.map((it) => h("button", { type: "button",
+        onclick: (ev) => { ev.stopPropagation(); run(it); } },
+      h("span", { class: "quick-icon", "data-icon": it.icon || null, "aria-hidden": "true" }),
+      h("span", { class: "quick-label" }, it.quickLabel || it.label))));
+      grid.style.gridTemplateColumns = `repeat(${Math.max(3, quick.length)}, 1fr)`;
+      parts.push(grid);
+    }
+    if (list.length) parts.push(build(list));
+    sh = sheet({ cls: "action-sheet", label: head && head.name ? String(head.name) : "Menu", parts });
+  }
+  // Klik w arkuszu akcji (poza pozycją) go nie zamyka – zamyka tło albo wybór.
+  document.addEventListener("click", (ev) => {
+    if (!(ev.target instanceof Element && ev.target.closest(".touch-sheet"))) closePopups();
+  });
   document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") closePopups(); });
   window.addEventListener("blur", closePopups);
 

@@ -1390,3 +1390,12 @@ Zestawienie formularzy i tekstów (`TFRMTRANSFERS.dfm`, `TFRMDELIVERYTYPE.dfm`, 
   Powiadomienia z licznikiem; karta „Ja” zostaje u góry z lupą („Znajdź na liście”), pasek stanu kont znika (stan
   pokazuje karta, przycisk Menu i arkusz). Wyłączona opcja „Pasek widoków na dole ekranu” – pasek u góry jak
   wzór AQQ-RS: przycisk menu z ikoną stanu, nazwą konta, stanem i „▾”, przyciski widoków (pola 48 px) i lupa.
+- Arkusze akcji (C): każde menu kontekstowe (przytrzymanie albo prawy przycisk – kontakt, grupa, wiadomość,
+  wiersz „Powiadomień”, transfer) otwiera się jako arkusz od dołu z tymi samymi pozycjami – jedna zmiana
+  w funkcji menu, okna podają tylko nagłówek: awatar z ikoną stanu, nazwa, stan i adres albo czas, opis albo
+  skrót treści. Do czterech pozycji oznaczonych jako szybkie idzie do siatki nad listą (kontakt: Napisz,
+  Archiwum, Wizytówka; wiadomość: Odpowiedz, Kopiuj), podmenu rozwijają się w miejscu, pozycje niszczące
+  (Usuń, Wycofaj…) – w kolorze ostrzeżenia. Wiadomość: reakcje w pierwszym rzędzie arkusza zamiast podmenu
+  „Reakcja”. Dotknięcie w arkuszu poza pozycją go nie zamyka – zamyka tło, przeciągnięcie, Wstecz albo wybór.
+  Okna pytań (`<dialog>`) – zadokowane u dołu ekranu na pełną szerokość, z uchwytem, przyciski jeden pod
+  drugim na całą szerokość (≥ 48 px).
