@@ -353,9 +353,26 @@ const contactNodes = new Map();
 // nie podmiana całej listy (WebKit przeliczał wtedy styl i układ wszystkich wierszy).
 const groupNodes = new Map();
 
+// Wirtualizacja listy (pomiar 2026-12-10: 3675 kontaktów w DOM – powrót do widoku, pełna przebudowa i napływ
+// obecności po 0,3–1 s). Kontakty grupy idą porcjami po CHUNK_ROWS wierszy (`div.roster-chunk` w sekcji
+// grupy); w drzewie są tylko porcje w pobliżu widocznej części listy, reszta to puste bloki o zmierzonej
+// (albo szacowanej) wysokości – przewijanie i pasek przewijania bez zmian. Struktura sekcji, nagłówki grup,
+// szablony skórek i gesty – jak dotąd (wiersz to nadal `.contact` w `.group`).
+const CHUNK_ROWS = 40;
+// Porcje: klucz grupa+numer → { el, rows, live, height, heightSig }; w kolejności listy – chunkOrder.
+const chunkNodes = new Map();
+let chunkOrder = [];
+// Porcja każdego kontaktu (klucz wiersza → porcja) – zaznaczenie i nawigacja klawiaturą do wiersza poza ekranem.
+const chunkOfKey = new Map();
+let rowAvg = MOBILE ? 48 : 22; // średnia wysokość wiersza z pomiarów – szacunek dla porcji jeszcze nie rysowanych
+let rosterShowDesc = true;
+
 function resetRosterNodes() {
   contactNodes.clear();
   groupNodes.clear();
+  chunkNodes.clear();
+  chunkOfKey.clear();
+  chunkOrder = [];
 }
 
 /**
@@ -405,12 +422,86 @@ function groupHead(ref) {
   return head;
 }
 
+/** Wiersze porcji w drzewie – z pamięci, gdy podpis się nie zmienił (kontaktów ze szablonów skórki). */
+function fillChunk(ch) {
+  const taken = new Set();
+  const items = ch.rows.map((r) => {
+    const old = contactNodes.get(r.key);
+    // Ten sam kontakt dwa razy w jednej grupie (nie powinno się zdarzyć) – drugi wiersz osobny.
+    const el = old && old.sig === r.sig && !taken.has(old.el) ? old.el : contactNode(r.c, r.g, rosterShowDesc);
+    taken.add(el);
+    contactNodes.set(r.key, { sig: r.sig, el });
+    return el;
+  });
+  syncChildren(ch.el, items);
+  ch.el.style.height = "";
+  ch.live = true;
+}
+
+/** Porcja poza ekranem: pusty blok o wysokości ostatniego pomiaru (albo szacunku z liczby wierszy). */
+function emptyChunk(ch, measured) {
+  if (measured > 0) {
+    ch.height = measured;
+    ch.heightSig = ch.sig;
+    rowAvg = rowAvg * 0.8 + (measured / ch.rows.length) * 0.2;
+  }
+  ch.el.replaceChildren();
+  ch.live = false;
+  const hgt = ch.heightSig === ch.sig ? ch.height : ch.rows.length * rowAvg;
+  ch.el.style.height = `${Math.round(hgt)}px`;
+}
+
+/**
+ * Rysuje porcje w pobliżu widocznej części listy (zapas – ekran w każdą stronę), opróżnia dalekie (dalej niż
+ * trzy ekrany). Porcja rysowana nad widokiem (przewijanie w górę) zmienia wysokość – przewinięcie poprawione
+ * o różnicę, żeby treść na ekranie nie skakała. Lista ukryta (inny widok) – nic do zrobienia.
+ */
+function updateRosterWindow() {
+  const list = $("#list");
+  const lr = list.getBoundingClientRect();
+  if (!lr.height) return;
+  const near = lr.height;
+  const far = lr.height * 3;
+  for (const ch of chunkOrder) {
+    const r = ch.el.getBoundingClientRect();
+    if (!ch.live && r.bottom > lr.top - near && r.top < lr.bottom + near) {
+      const above = r.bottom <= lr.top;
+      fillChunk(ch);
+      if (above) list.scrollTop += ch.el.offsetHeight - r.height;
+      const h2 = ch.el.offsetHeight;
+      if (h2 > 0) {
+        ch.height = h2;
+        ch.heightSig = ch.sig;
+        rowAvg = rowAvg * 0.8 + (h2 / ch.rows.length) * 0.2;
+      }
+    } else if (ch.live && (r.bottom < lr.top - far || r.top > lr.bottom + far)) {
+      emptyChunk(ch, r.height);
+    }
+  }
+}
+
+let windowFrame = 0;
+function rosterWindowSoon() {
+  if (windowFrame) return;
+  windowFrame = requestAnimationFrame(() => {
+    windowFrame = 0;
+    updateRosterWindow();
+  });
+}
+$("#list").addEventListener("scroll", rosterWindowSoon, { passive: true });
+// Lista znów widoczna (powrót z innego widoku) albo zmiana rozmiaru: od razu, przed narysowaniem klatki –
+// inaczej przez klatkę widać pustą listę.
+new ResizeObserver(updateRosterWindow).observe($("#list"));
+
 function renderRoster() {
   const box = $("#groups");
-  const showDesc = !view.settings || view.settings.show_descriptions;
+  rosterShowDesc = !view.settings || view.settings.show_descriptions;
   const sections = [];
-  const used = new Map();
+  const present = new Set();
   const usedGroups = new Map();
+  const usedChunks = new Map();
+  chunkOrder = [];
+  chunkOfKey.clear();
   for (const g of view.groups) {
     let gn = groupNodes.get(g.name);
     if (!gn || usedGroups.has(g.name)) gn = { section: h("section", { class: "group" }), ref: { g } };
@@ -420,36 +511,58 @@ function renderRoster() {
       gn.head = groupHead(gn.ref);
       gn.sig = headSig;
     }
-    // Kontakty ze szablonów skórki (wzór: Contacts/Item.htm, Selected.htm).
-    const items = g.collapsed ? [] : g.contacts.map((c) => {
-      const key = JSON.stringify([c.account, c.jid, g.name]);
-      // Podpis – wszystko, z czego powstaje wiersz (dane kontaktu, zaznaczenie, opisy).
-      const sig = JSON.stringify([c, isSelected(c), showDesc]);
-      const old = contactNodes.get(key);
-      const el = old && old.sig === sig && !used.has(key) ? old.el : contactNode(c, g, showDesc);
-      used.set(key, { sig, el });
-      return el;
-    });
-    if (!g.collapsed && !items.length) {
-      gn.empty ||= h("p", { class: "group-empty" }, "Brak kontaktów");
-      items.push(gn.empty);
+    const parts = [gn.head];
+    if (!g.collapsed) {
+      // Kontakty ze szablonów skórki (wzór: Contacts/Item.htm, Selected.htm) – porcjami.
+      const rows = g.contacts.map((c) => {
+        const key = JSON.stringify([c.account, c.jid, g.name]);
+        present.add(key);
+        // Podpis – wszystko, z czego powstaje wiersz (dane kontaktu, zaznaczenie, opisy).
+        return { key, c, g, sig: JSON.stringify([c, isSelected(c), rosterShowDesc]) };
+      });
+      for (let i = 0; i * CHUNK_ROWS < rows.length; i++) {
+        const ck = `${g.name}\n${i}`;
+        let ch = chunkNodes.get(ck);
+        if (!ch || usedChunks.has(ck)) ch = { el: h("div", { class: "roster-chunk" }), live: false };
+        ch.rows = rows.slice(i * CHUNK_ROWS, (i + 1) * CHUNK_ROWS);
+        ch.sig = ch.rows.map((r) => r.key).join("\n");
+        if (ch.live) fillChunk(ch);
+        else emptyChunk(ch, 0);
+        for (const r of ch.rows) if (!chunkOfKey.has(r.key)) chunkOfKey.set(r.key, ch);
+        usedChunks.set(ck, ch);
+        chunkOrder.push(ch);
+        parts.push(ch.el);
+      }
+      if (!rows.length) parts.push(gn.empty ||= h("p", { class: "group-empty" }, "Brak kontaktów"));
     }
-    syncChildren(gn.section, [gn.head, ...items]);
+    syncChildren(gn.section, parts);
     usedGroups.set(g.name, gn);
     sections.push(gn.section);
   }
   syncChildren(box, sections);
-  // Szukajka pokazuje część listy – wiersze spoza wyniku zostają w pamięci, żeby zamknięcie szukajki nie
-  // budowało od nowa całej listy (3600 kontaktów: ~0,5 s na Linuksie, pomiar 2026-12-10). Nieaktualny
-  // wiersz i tak odpada po podpisie.
-  if (view.filter) {
-    contactNodes.forEach((v, k) => { if (!used.has(k)) used.set(k, v); });
-    groupNodes.forEach((v, k) => { if (!usedGroups.has(k)) usedGroups.set(k, v); });
-  }
-  contactNodes.clear();
-  used.forEach((v, k) => contactNodes.set(k, v));
+  // Szukajka pokazuje część listy – wiersze i sekcje spoza wyniku zostają w pamięci, żeby zamknięcie szukajki
+  // nie budowało ich od nowa. Nieaktualny wiersz i tak odpada po podpisie.
+  if (!view.filter) for (const k of contactNodes.keys()) if (!present.has(k)) contactNodes.delete(k);
+  if (view.filter) groupNodes.forEach((v, k) => { if (!usedGroups.has(k)) usedGroups.set(k, v); });
   groupNodes.clear();
   usedGroups.forEach((v, k) => groupNodes.set(k, v));
+  chunkNodes.clear();
+  usedChunks.forEach((v, k) => chunkNodes.set(k, v));
+  updateRosterWindow();
+}
+
+/** Wiersz kontaktu w drzewie (porcja poza ekranem jest wtedy rysowana) – pierwsza grupa z kontaktem. */
+function contactRow(c) {
+  for (const g of view.groups) {
+    if (g.collapsed) continue;
+    const key = JSON.stringify([c.account, c.jid, g.name]);
+    const ch = chunkOfKey.get(key);
+    if (!ch) continue;
+    if (!ch.live) fillChunk(ch);
+    const n = contactNodes.get(key);
+    return n && n.el.isConnected ? n.el : null;
+  }
+  return null;
 }
 
 const isSelected = (c) => view.selected && view.selected.account === c.account && view.selected.jid === c.jid;
@@ -553,8 +666,7 @@ function select(c) {
   // Skórka z osobnym szablonem zaznaczonego kontaktu (wzór: Contacts/Selected.htm) – lista od nowa.
   if (Hejka.hasTemplate("contact-selected")) renderRoster();
   document.querySelectorAll(".contact.selected").forEach((e) => e.classList.remove("selected"));
-  const el = [...document.querySelectorAll(".contact")]
-    .find((e) => Number(e.dataset.account) === c.account && e.dataset.jid === c.jid);
+  const el = contactRow(c);
   if (el) { el.classList.add("selected"); el.scrollIntoView({ block: "nearest" }); }
 }
 

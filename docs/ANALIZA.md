@@ -989,7 +989,9 @@ AQQ 3.0 obsługiwał wersjonowanie listy (XEP-0237): przy połączeniu podaje se
 odsyła tylko zmiany. Hejka robi to samo, gdy serwer ogłasza tę możliwość: lista z wersją leży w `roster/<konto>.json`;
 odpowiedź „bez zmian” – lista z pliku (także kto widzi naszą obecność, do potwierdzeń doręczenia); każda zmiana
 listy od serwera zapisuje nową wersję. Plik to obce dane – inny właściciel, pusta wersja albo błędny adres i plik
-jest pomijany (serwer przyśle całą listę). Zmiana danych konta albo jego usunięcie kasuje plik.
+jest pomijany (serwer przyśle całą listę). Zmiana danych konta albo jego usunięcie kasuje plik. Lista z pliku jest też
+pokazywana od razu przy łączeniu (kontakty rozłączone – jak po rozłączeniu konta), zanim serwer odpowie; wzór
+też trzymał listę lokalnie i pokazywał ją przed połączeniem. Pełna lista od serwera zastępuje ją jak zwykle.
 
 ### Pseudonim i słuchany utwór kontaktu (etap 8b, część A, 2026-12-09)
 

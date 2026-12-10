@@ -1028,6 +1028,17 @@ impl Model {
             .any(|c| matches!(c, ConnState::Online { .. }))
     }
 
+    /// Lista z pamięci (wersjonowana lista z poprzedniego połączenia) przed odpowiedzią serwera: kontakty
+    /// widoczne od razu jako rozłączone – jak po rozłączeniu konta. Tylko gdy konto nie ma jeszcze listy;
+    /// `true` – lista się zmieniła. Pełna lista od serwera zastępuje ją potem jak zwykle.
+    pub fn preload_roster(&mut self, account: AccountId, contacts: Vec<Contact>) -> bool {
+        if contacts.is_empty() || !self.roster.contacts(account).is_empty() {
+            return false;
+        }
+        self.roster.replace(account, contacts);
+        true
+    }
+
     /// Zdarzenie połączenia konta → zmiany stanu i zdarzenia dla okien.
     pub fn apply(&mut self, account: AccountId, ev: Event, now: i64) -> Vec<Ui> {
         let mut ui = Vec::new();
@@ -2109,6 +2120,20 @@ mod tests {
         assert!(m.chats[0].lines[0].delivered);
         // Drugie potwierdzenie – bez zmian.
         assert!(m.apply(A, delivered("ola@x", &id), 3).is_empty());
+    }
+
+    #[test]
+    fn preloaded_roster_only_before_the_first_list() {
+        let mut m = Model::default();
+        assert!(!m.preload_roster(A, Vec::new()));
+        assert!(m.preload_roster(A, vec![contact("ola@x"), contact("jan@x")]));
+        assert_eq!(m.roster.contacts(A).len(), 2);
+        assert_eq!(m.roster.presence(A, "ola@x").0, Availability::Unavailable);
+        // Konto ma już listę (z pamięci albo od serwera) – druga lista z pamięci jej nie zastępuje.
+        assert!(!m.preload_roster(A, vec![contact("obcy@x")]));
+        m.apply(A, Event::Roster(vec![contact("ola@x")]), 0);
+        assert!(!m.preload_roster(A, vec![contact("obcy@x")]));
+        assert_eq!(m.roster.contacts(A).len(), 1);
     }
 
     #[test]

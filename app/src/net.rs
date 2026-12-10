@@ -156,6 +156,17 @@ pub fn connect(app: &AppHandle, account: AccountId) {
                 TlsMode::Direct => Security::DirectTls,
                 TlsMode::None => Security::PlainLocal,
             };
+            let roster = hejka_xmpp::RosterCache::load(
+                &roster_cache_path(&state, account),
+                &acc.jid.to_lowercase(),
+            );
+            // Lista z poprzedniego połączenia widoczna od razu (kontakty rozłączone), zanim serwer
+            // odpowie – na telefonie łączenie trwa kilka sekund (pomiar 2026-12-10).
+            if let Some(cache) = &roster
+                && net.model().preload_roster(account, cache.contacts.clone())
+            {
+                emit(app, vec![Ui::RosterChanged]);
+            }
             let cfg = Config {
                 jid: acc.jid.clone(),
                 password,
@@ -164,10 +175,7 @@ pub fn connect(app: &AppHandle, account: AccountId) {
                 server,
                 security,
                 network: crate::services::network(app),
-                roster: hejka_xmpp::RosterCache::load(
-                    &roster_cache_path(&state, account),
-                    &acc.jid.to_lowercase(),
-                ),
+                roster,
             };
             // `spawn` z hejka-xmpp potrzebuje środowiska tokio – to samo, na którym działa Tauri.
             let rt = tauri::async_runtime::handle();

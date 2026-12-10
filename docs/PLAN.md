@@ -1520,13 +1520,21 @@ nowych elementów okna. Proporcje – ok. 80 % pracy w programie (interfejs JS, 
 - Gotowe: emulator (Android 16) i telefon ARM – menu, arkusze, każdy gest i jego odpowiednik w menu, Wstecz na
   każdej warstwie, wyłączone gesty, `prefers-reduced-motion`; komputer – bez zmian zachowania (scenariusze
   `rozmowa` i `wyglad`). Opis w `docs/ANALIZA.md` § Android, kontrakt skórek w `DODATKI.md`.
-- ◐ Wydajność dużej listy (pomiar 2026-12-10, 3675 kontaktów, Linux i emulator; raport poza repo
-  w `target/perf/`, serwer testowy `--roster N` i polecenia `online/burst/offline N`): przewijanie 60 fps,
-  szukajka < 0,2 s; drogie jest wszystko, co dotyka całego DOM listy (powrót do Kontaktów, pełna przebudowa
-  0,3–0,5 s, 3674 obecności naraz 1–2,8 s), a na Androidzie lista czeka ~3,5 s na połączenie. ✅ Zamknięcie
-  szukajki bez przebudowy listy (wiersze spoza wyniku zostają w pamięci). ☐ Do decyzji użytkownika: wirtualizacja
-  listy (tylko widoczne wiersze), lista z pamięci przed połączeniem na Androidzie, przyrostowe zmiany listy przy
-  napływie obecności, pamięć widoku Czaty, wczytanie okna rozmowy w tle na Androidzie.
+- ✅ Wydajność dużej listy (pomiar 2026-12-10, 3675 kontaktów, Linux i emulator; raport poza repo
+  w `target/perf/`, serwer testowy `--roster N` i polecenia `online/burst/offline N`). Przed: przewijanie
+  60 fps i szukajka < 0,2 s, ale wszystko, co dotyka całego DOM listy, trwało 0,3–0,5 s (powrót do Kontaktów,
+  pełna przebudowa, zamknięcie szukajki), 3674 obecności naraz 1 s (Linux) / 2,8 s przy 26 fps (emulator).
+  - ✅ **Wirtualizacja listy** (`main.js`): kontakty grupy porcjami po 40 wierszy (`div.roster-chunk`), w drzewie
+    tylko porcje w pobliżu widocznej części, reszta – puste bloki o zmierzonej wysokości; struktura sekcji,
+    szablony skórek, zaznaczenie i nawigacja klawiaturą, gesty – bez zmian. Po: pełna przebudowa 49 ms (było
+    499), powrót do Kontaktów 32 ms (349–386), widok Czaty 33 ms (175–207), zamknięcie szukajki 46 ms,
+    3674 obecności 0,3 s (Linux) / ~0,4 s przy 53 fps (emulator), DOM okna ~700 elementów.
+  - ✅ **Lista z pamięci przed połączeniem:** wersjonowana lista z poprzedniego połączenia od razu na liście
+    (kontakty rozłączone, jak po rozłączeniu), zanim serwer odpowie (`Model::preload_roster`, test).
+  - ✖ Przyrostowe zmiany listy przy napływie obecności – po wirtualizacji zysk mały (pełny `roster_view`
+    11–30 ms co 250 ms), bez zmian. ☐ Wczytanie okna rozmowy w tle na Androidzie (pierwsze otwarcie 1,9 s
+    na emulatorze) – wymaga zmiany stosu widoków w rdzeniu, osobno. Zimny start na emulatorze (~4,5 s do
+    strony) to start WebView, nie lista.
 
 ## Android ◐
 

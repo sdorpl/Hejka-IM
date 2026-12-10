@@ -440,7 +440,9 @@ dialog.servers-dialog { width: min(393px, calc(100vw - 24px)); }
 .mobile .rv-list li { min-height: 40px; align-items: center; }
 
 /* Lista */
-#list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 6px 6px; }
+/* Wirtualizacja listy (main.js) sama poprawia przewinięcie przy rysowaniu porcji nad widokiem – bez
+   zakotwiczenia przewijania Chromium (Android), które przesunęłoby drugi raz. */
+#list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 6px 6px; overflow-anchor: none; }
 /* Pasek nakładkowy (WebKitGTK – Linux) rysuje się na treści i zasłaniał prawy brzeg listy (licznik i przycisk
    grupy). Tam program ustawia klasę overlay-scrollbars, a lista dostaje własny pasek, który zajmuje miejsce
    (::-webkit-scrollbar działa tylko przy scrollbar-width/-color auto). Telefon – bez zmian (pasek tylko
