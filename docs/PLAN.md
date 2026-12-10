@@ -958,7 +958,7 @@ w `docs/przyklady/`. Kolejność (każdy punkt – osobny commit):
    `news`, akcje `news-source` (nazwa, ikona z paczki), `news-item` (tytuł, tekst, czas, adres `https://`; do 200
    wpisów na źródło), zdarzenie `news-fetch` (użytkownik odświeża) – wpisy w widoku „Powiadomienia” i jego
    liczniku, wyłączenie źródła w menedżerze. Tą drogą mogą przyjść RSS/IMAP z etapu 10 jako wtyczki.
-8. ☐ **Rozszerzenia XMPP** (wzór `SendXML`, `Interpret/XML`, `XMLDebug`, `XMLIDDebug`, `SetAgent`; zastępuje punkt
+8. ✅ **Rozszerzenia XMPP** (wzór `SendXML`, `Interpret/XML`, `XMLDebug`, `XMLIDDebug`, `SetAgent`; zastępuje punkt
    „Rozszerzenia XMPP/IQ” z API 2): `xmpp.namespaces` w opisie (lista przestrzeni nazw pokazana w instalatorze;
    przestrzenie rdzenia – roster, SASL, bind, MUC admin, blokowanie, MAM, carbons… – zabronione), uprawnienie
    `xmpp`; akcje `xmpp-iq` (get/set do adresu, odpowiedź do 15 s, najwyżej 16 naraz) i `xmpp-message` (element
@@ -967,6 +967,14 @@ w `docs/przyklady/`. Kolejność (każdy punkt – osobny commit):
    obecności); funkcje wtyczki w `disco#info` i skrócie caps. Strofy jako JSON (element, atrybuty, dzieci,
    tekst) budowane i sprawdzane w `hejka-xmpp` (do 16 KiB, głębokość, bez `id`/`from` od wtyczki); konsola XML
    pokazuje je jak inne. Test na `testserver`.
+   Zrobione (decyzje): format elementu `{ name, ns, attrs, children }` (`hejka_xmpp::XmlElement`; do 16 poziomów,
+   512 węzłów, 16 KiB); lista zabronionych przestrzeni w `hejka-core` (`xmpp_ns`, cała rodzina `jabber:`,
+   `urn:ietf:params:xml:ns:`, MUC, PubSub, MAM, carbons, rozszerzenia wiadomości…), sprawdzana w opisie i ponownie
+   w sesji; do 8 przestrzeni na wtyczkę; zapytanie do nas dostaje pierwsza wtyczka (według identyfikatora) z tą
+   przestrzenią, odpowiedź – wartość zwrócona przez `hejka.on("xmpp-iq")` (bez osobnej akcji w kodzie wtyczki);
+   `xmpp-extension` – do 4 elementów ze strofy, bez kopii z archiwum serwera i carbons; adresat `to` może być
+   serwerem albo usługą. Przykład `docs/przyklady/pukanie/`, test okna `wtyczki-xmpp`, test sesji
+   `plugin_extensions_iq_and_message_elements`.
 9. ✖ Usługi bez odpowiednika (okna i HTML wtyczki, WinAPI/VCL, pliki i ścieżki, ustawienia programu, sterowanie
    innymi wtyczkami, pomocniki języka, SMS, Skype, YouTube, TTS Google, aktualizacje AQQ) – lista z powodami
    w `docs/ANALIZA.md`.

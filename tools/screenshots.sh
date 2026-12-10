@@ -42,6 +42,7 @@ wtyczki-polecenia|Wtyczki API 3: ikony i podmenu poleceń, kilka zaznaczonych ko
 wtyczki-otwieranie|Wtyczki API 3: okna programu i strona po poleceniu („Otwieranie okien”)
 wtyczki-odnosniki|Wtyczki API 3: własne odnośniki w treści rozmowy („Numery zgłoszeń”)
 wtyczki-stany|Wtyczki API 3: słuchany utwór, filtr opisu stanu („Słuchany utwór”)
+wtyczki-xmpp|Wtyczki API 3: własne rozszerzenie XMPP („Pukanie”)
 gg|Sieć GG
 wyglad|Wygląd systemowy, skórki, „Dostosuj wygląd”
 linie|Skórka z szablonami HTML „Linie”: opcje, menu, uszkodzony szablon, ekran powitalny
@@ -1633,6 +1634,54 @@ python3 -I -c 'import json,sys; f=sys.argv[1]; d=json.load(open(f)); d["plugins"
     "$HEJKA_DATA_DIR/plugins.json"
 python3 -I -c 'import json,sys; f=sys.argv[1]; d=json.load(open(f)); d["statuses"]["publish_tune"]=False; json.dump(d, open(f,"w"))' \
     "$HEJKA_DATA_DIR/settings.json"
+start_app
+}
+
+# Wtyczki API 3 – rozszerzenia XMPP (przykład docs/przyklady/pukanie): element wtyczki w wiadomości
+# w obie strony i odpowiedź wtyczki na zapytanie IQ; drugi klient wypisuje otrzymane strofy.
+sc_wtyczki_xmpp() {
+echo "Wtyczki API 3: własne rozszerzenie XMPP"
+python3 -I "$root/tools/pack-addon.py" "$root/docs/przyklady/pukanie" "$out/pukanie.hjk" >/dev/null
+from=$(($(wc -l <"$out/app.log" 2>/dev/null || echo 0) + 1))
+logged() { tail -n "+$from" "$out/app.log" | grep -q "wtyczka pukanie: $1"; }
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+start_app "$out/pukanie.hjk"
+wait_window "Instalator dodatków"
+shot 81a-pukanie-instalator
+click 160 120
+$X key Return
+sleep 3
+logged 'uruchomiona' || fail "wtyczka „Pukanie” nie uruchomiła się"
+NS="urn:hejka:przyklad:puk:0"
+python3 -I "$root/tools/xmpp-peer.py" "$port" ola ola hejka.test --print-stanzas --stay 25 \
+    --stanza 2 "<message to='jan@hejka.test' type='chat'><puk xmlns='$NS' ile='1'/></message>" \
+    --stanza 4 "<iq type='get' id='pyt1' to='jan@hejka.test/Hejka'><ile xmlns='$NS'/></iq>" \
+    --stanza 5 "<iq type='get' id='pyt2' to='jan@hejka.test/Hejka'><inne xmlns='$NS'/></iq>" \
+    >"$out/peer-pukanie.log" 2>&1 &
+peer_pid=$!
+sleep 7
+logged 'puk od ola@hejka.test (1)' || fail "element wtyczki z wiadomości nie dotarł do wtyczki"
+grep -q "id=.pyt1.*<ile xmlns=.$NS.>1</ile>" "$out/peer-pukanie.log" \
+    || fail "wtyczka nie odpowiedziała na zapytanie IQ"
+grep -q "id=.pyt2.*service-unavailable" "$out/peer-pukanie.log" \
+    || fail "zapytanie bez odpowiedzi wtyczki nie dostało błędu service-unavailable"
+wait_window "Hejka IM"
+shot 81b-pukanie-puk
+$X rclick $((WX + 80)) $((WY + 176))
+sleep 0.5
+shot 81c-pukanie-menu-kontaktu
+click 115 435                    # „Puknij” – element wtyczki w wiadomości do ola
+sleep 2
+logged 'puknięto: ola@hejka.test' || fail "polecenie „Puknij” nie wysłało wiadomości"
+grep -q "<message[^>]*from=.jan@hejka.test.*<puk xmlns=.$NS." "$out/peer-pukanie.log" \
+    || fail "drugi klient nie dostał elementu wtyczki"
+kill "$peer_pid" 2>/dev/null || true
+wait "$peer_pid" 2>/dev/null || true
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+python3 -I -c 'import json,sys; f=sys.argv[1]; d=json.load(open(f)); d["plugins"]["pukanie"]["enabled"]=False; json.dump(d, open(f,"w"))' \
+    "$HEJKA_DATA_DIR/plugins.json"
 start_app
 }
 

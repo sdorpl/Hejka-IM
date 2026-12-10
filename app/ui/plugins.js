@@ -84,6 +84,29 @@ const HejkaPlugins = (() => {
       }
       post({ api: API, type: "filter-result", request: m.request, body, cancel });
     }
+    // API 3: zapytanie IQ do nas (zdarzenie „xmpp-iq”) – pierwsza funkcja, która zwróci coś innego
+    // niż undefined, odpowiada: element – wynik, null – pusty wynik, false albo wyjątek – błąd.
+    // Bez odpowiedzi – błąd „service-unavailable” (program czeka najwyżej 5 s).
+    async function answerIq(q) {
+      let reply;
+      for (const fn of handlers.get("xmpp-iq") || []) {
+        try {
+          const r = await fn(Object.freeze(Object.assign({}, q)));
+          if (r !== undefined) {
+            reply = r;
+            break;
+          }
+        } catch (e) {
+          report(e);
+          reply = false;
+          break;
+        }
+      }
+      const args = { request: q.request };
+      if (reply === undefined || reply === false) args.error = true;
+      else args.payload = reply;
+      return call("xmpp-iq-reply", args).catch(report);
+    }
     function call(name, args) {
       const id = ++seq;
       return new Promise((resolve, reject) => {
@@ -159,6 +182,13 @@ const HejkaPlugins = (() => {
         if (filters[phase].length === 1) return call("filter-register", { phase });
         return Promise.resolve(null);
       },
+      // API 3 (uprawnienie xmpp): elementy { name, ns, attrs, children } z przestrzeni xmpp.namespaces.
+      xmpp: Object.freeze({
+        iq: (account, to, type, payload) => call("xmpp-iq", { account, to, type, payload })
+          .then((r) => r.payload),
+        message: (account, to, payload, opts) => call("xmpp-message", { account, to, payload,
+          body: opts && opts.body, type: opts && opts.type }),
+      }),
       http: Object.freeze({
         get: (url, max) => call("http-get", { url, max }),
         post: (url, body, type, max) => call("http-post", { url, body, type, max }),
@@ -184,6 +214,7 @@ const HejkaPlugins = (() => {
       if (m.type === "filter") return runFilters(m);
       if (m.type === "event") {
         if (m.name === "settings") Object.assign(settings, m.data);
+        if (m.name === "xmpp-iq") return answerIq(m.data);
         return emit(m.name, m.data);
       }
     });

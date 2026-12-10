@@ -1084,10 +1084,14 @@ impl Model {
             }
             // Zerwane łącze z sesją do wznowienia: tylko „łączenie” – lista i pokoje zostają.
             // Archiwum serwera trafia wprost do archiwum programu (`net`), nie do okien.
-            // Zakładki pokojów – do ustawień (`bookmarks`), nie do okien.
+            // Zakładki pokojów – do ustawień (`bookmarks`), nie do okien. Rozszerzenia XMPP
+            // wtyczek – tylko do wtyczek (`plugins`).
             Event::ArchivedMessage { .. }
             | Event::ArchiveSynced { .. }
             | Event::Bookmarks { .. }
+            | Event::PluginIq { .. }
+            | Event::PluginIqResult { .. }
+            | Event::PluginExtension { .. }
             | Event::RosterCache(_) => {}
             Event::Suspended => {
                 self.suspended.insert(account);

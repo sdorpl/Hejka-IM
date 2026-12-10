@@ -40,7 +40,8 @@ async function load() {
   // Wtyczka sieci: lista serwerów, z którymi może się łączyć (uprawnienie „network”).
   $("#permissions").replaceChildren(...p.permissions.map((x) => h("li", { title: x.id }, x.label,
     x.id === "network" && (a.network || []).length ? `: ${a.network.join(", ")}` : "",
-    x.id === "http" && (a.http || []).length ? `: ${a.http.join(", ")}` : "")),
+    x.id === "http" && (a.http || []).length ? `: ${a.http.join(", ")}` : "",
+    x.id === "xmpp" && (a.xmpp || []).length ? `: ${a.xmpp.join(", ")}` : "")),
   // API 3: własne odnośniki w treści rozmów (wzorzec → adres).
   ...(a.links || []).map((l) => h("li", { class: "link-rule" }, `Odnośnik w rozmowach: ${l}`)));
   $("#install").disabled = false;

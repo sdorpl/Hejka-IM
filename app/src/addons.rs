@@ -248,7 +248,7 @@ pub fn addon_install(app: AppHandle, activate: bool) -> Result<AddonInfo, String
         // Uprawnienia pokazane w instalatorze są zatwierdzone; „Włącz po instalacji” – włączona.
         app.state::<crate::plugins::Plugins>()
             .installed(&info, activate)?;
-        let _ = app.emit("plugins-changed", ());
+        crate::plugins::changed(&app);
     } else if activate {
         let state = app.state::<AppState>();
         let s = state.settings();
@@ -311,7 +311,7 @@ pub fn addon_remove(app: AppHandle, kind: Kind, id: String) -> Result<(), String
     if kind == Kind::Plugin {
         app.state::<crate::plugins::Plugins>().removed(&id)?;
         crate::net::disconnect_protocol(&app, &id);
-        let _ = app.emit("plugins-changed", ());
+        crate::plugins::changed(&app);
     }
     let state = app.state::<AppState>();
     let s = state.settings();
@@ -975,6 +975,7 @@ mod tests {
             network: Vec::new(),
             http: Vec::new(),
             links: Vec::new(),
+            xmpp: Vec::new(),
             warnings: Vec::new(),
             error: error.map(Into::into),
             previews: Vec::new(),

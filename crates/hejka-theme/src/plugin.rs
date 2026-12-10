@@ -110,10 +110,14 @@ pub enum Permission {
     /// API 3: akcja `now-playing` (słuchany utwór pokazywany kontaktom, XEP-0118).
     #[serde(rename = "tune")]
     Tune,
+    /// API 3: rozszerzenia XMPP w przestrzeniach `plugin.xmpp.namespaces` (zapytania IQ,
+    /// elementy wiadomości i obecności).
+    #[serde(rename = "xmpp")]
+    Xmpp,
 }
 
 impl Permission {
-    pub const ALL: [Permission; 18] = [
+    pub const ALL: [Permission; 19] = [
         Permission::MessagesRead,
         Permission::MessagesSend,
         Permission::ContactsRead,
@@ -132,6 +136,7 @@ impl Permission {
         Permission::MessagesFilter,
         Permission::ChatInfo,
         Permission::Tune,
+        Permission::Xmpp,
     ];
 
     /// Najniższa wersja API, w której wtyczka może prosić o to uprawnienie.
@@ -144,7 +149,7 @@ impl Permission {
             | Permission::Sound
             | Permission::Http
             | Permission::MessagesFilter => 2,
-            Permission::ChatInfo | Permission::Tune => 3,
+            Permission::ChatInfo | Permission::Tune | Permission::Xmpp => 3,
             _ => 1,
         }
     }
@@ -170,6 +175,7 @@ impl Permission {
             Permission::MessagesFilter => "messages.filter",
             Permission::ChatInfo => "chat.info",
             Permission::Tune => "tune",
+            Permission::Xmpp => "xmpp",
         }
     }
 
@@ -196,6 +202,9 @@ impl Permission {
             }
             Permission::ChatInfo => "Dopisywanie informacji w oknie rozmowy",
             Permission::Tune => "Pokazywanie kontaktom słuchanego utworu",
+            Permission::Xmpp => {
+                "Własne rozszerzenia XMPP: zapytania i dane w wiadomościach (przestrzenie niżej)"
+            }
         }
     }
 }
@@ -417,6 +426,10 @@ pub struct Plugin {
     /// Własne odnośniki w treści wiadomości (`plugin.links`, API 3).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub links: Vec<Link>,
+    /// Przestrzenie nazw rozszerzeń XMPP (`plugin.xmpp.namespaces`, API 3) – spoza rdzenia
+    /// ([`hejka_core::xmpp_ns`]); razem z uprawnieniem `xmpp`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub xmpp: Vec<String>,
 }
 
 /// Własny odnośnik (wzór `RegExp` wtyczek): słowo pasujące do `pattern` okno rozmowy pokazuje jako
@@ -633,6 +646,14 @@ struct RawPlugin {
     icons: BTreeMap<String, String>,
     #[serde(default)]
     links: Vec<RawLink>,
+    #[serde(default)]
+    xmpp: Option<RawXmpp>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawXmpp {
+    namespaces: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -984,7 +1005,37 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
         }
         links.push(l);
     }
+    let xmpp = raw.xmpp.map(|x| x.namespaces).unwrap_or_default();
+    if !xmpp.is_empty() && raw.api < 3 {
+        return Err(bad("plugin.xmpp wymaga API w wersji 3"));
+    }
+    if !xmpp.is_empty() && protocol.is_some() {
+        return Err(bad("plugin.xmpp – tylko wtyczki JS"));
+    }
+    if xmpp.len() > hejka_core::xmpp_ns::MAX_PLUGIN_NAMESPACES {
+        return Err(bad(format!(
+            "najwięcej {} przestrzeni nazw („plugin.xmpp.namespaces”)",
+            hejka_core::xmpp_ns::MAX_PLUGIN_NAMESPACES
+        )));
+    }
+    for (i, ns) in xmpp.iter().enumerate() {
+        hejka_core::xmpp_ns::check_plugin_namespace(ns).map_err(|e| {
+            bad(format!(
+                "plugin.xmpp.namespaces: {}",
+                clean_text(&e, 300, false)
+            ))
+        })?;
+        if xmpp[..i].contains(ns) {
+            return Err(bad("plugin.xmpp.namespaces: powtórzona przestrzeń nazw"));
+        }
+    }
+    if xmpp.is_empty() != !permissions.contains(&Permission::Xmpp) {
+        return Err(bad(
+            "uprawnienie „xmpp” i lista „xmpp.namespaces” muszą występować razem",
+        ));
+    }
     let plugin = Plugin {
+        xmpp,
         links,
         icons,
         api: raw.api,
@@ -1526,6 +1577,64 @@ mod tests {
             let e = with(plugin).unwrap_err().to_string();
             assert!(e.contains(why), "{plugin}: {e}");
         }
+    }
+
+    #[test]
+    fn api3_xmpp_namespaces() {
+        let with = |api: u32, perms: &str, xmpp: &str| {
+            load(
+                &manifest(&format!(
+                    r#"{{"api":{api},"script":"plugin.js","permissions":{perms}{xmpp}}}"#
+                )),
+                &files(b"1;"),
+            )
+            .map(|(p, _)| p)
+        };
+        let p = with(
+            3,
+            r#"["xmpp"]"#,
+            r#","xmpp":{"namespaces":["urn:example:gra:1","https://hejka.example/ns"]}"#,
+        )
+        .unwrap();
+        assert_eq!(p.xmpp, ["urn:example:gra:1", "https://hejka.example/ns"]);
+        for (api, perms, xmpp, why) in [
+            (
+                2,
+                r#"["xmpp"]"#,
+                r#","xmpp":{"namespaces":["urn:a:b"]}"#,
+                "uprawnienie",
+            ),
+            (3, r#"[]"#, r#","xmpp":{"namespaces":["urn:a:b"]}"#, "razem"),
+            (3, r#"["xmpp"]"#, "", "razem"),
+            (
+                3,
+                r#"["xmpp"]"#,
+                r#","xmpp":{"namespaces":["jabber:iq:roster"]}"#,
+                "programu",
+            ),
+            (
+                3,
+                r#"["xmpp"]"#,
+                r#","xmpp":{"namespaces":["urn:a:b","urn:a:b"]}"#,
+                "powtórzona",
+            ),
+            (3, r#"["xmpp"]"#, r#","xmpp":{"namespaces":["gra"]}"#, "zła"),
+        ] {
+            let e = with(api, perms, xmpp).unwrap_err().to_string();
+            assert!(e.contains(why), "{xmpp}: {e}");
+        }
+        assert!(with(3, r#"["xmpp"]"#, r#","xmpp":{"ns":["urn:a:b"]}"#).is_err());
+        let many: Vec<String> = (0..9).map(|i| format!("\"urn:a:{i}\"")).collect();
+        assert!(
+            with(
+                3,
+                r#"["xmpp"]"#,
+                &format!(r#","xmpp":{{"namespaces":[{}]}}"#, many.join(","))
+            )
+            .unwrap_err()
+            .to_string()
+            .contains("najwięcej")
+        );
     }
 
     #[test]

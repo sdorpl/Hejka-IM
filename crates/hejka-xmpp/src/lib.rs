@@ -8,6 +8,7 @@
 mod captcha;
 mod connect;
 pub mod console;
+pub mod custom;
 pub mod dns;
 pub mod http;
 pub mod register;
@@ -30,6 +31,7 @@ use hejka_core::room::{Affiliation, Form, Occupant};
 use hejka_core::vcard::VCard;
 use tokio::sync::mpsc;
 
+pub use custom::{XmlElement, XmlNode};
 pub use hejka_core::roster_cache::RosterCache;
 pub use register::{Registered, Registration, RegistrationFailure, RegistrationForm};
 pub use session::extras::{MAX_REACTIONS, clean_reaction, clean_reactions};
@@ -189,6 +191,33 @@ pub enum Command {
     /// Własny słuchany utwór w PEP (XEP-0118); `None` – koniec słuchania (pusty `<tune/>`).
     /// Pola przycina sesja jak przy odbiorze.
     PublishTune(Option<Tune>),
+    /// Przestrzenie nazw rozszerzeń wtyczek (API 3; sprawdzane jeszcze raz – rdzenia sesja nie
+    /// przyjmie): zapytania IQ i elementy wiadomości i obecności z nich idą do aplikacji
+    /// ([`Event::PluginIq`], [`Event::PluginExtension`]), są w `disco#info` i skrócie caps.
+    SetPluginNamespaces(Vec<String>),
+    /// Zapytanie IQ wtyczki (`set` – „set”, inaczej „get”); wynik w [`Event::PluginIqResult`] z tym
+    /// samym `request` (czas czekania liczy aplikacja). Element sprawdzany jak
+    /// [`XmlElement::build`] z bieżącymi przestrzeniami wtyczek.
+    PluginIq {
+        request: u64,
+        to: String,
+        set: bool,
+        payload: XmlElement,
+    },
+    /// Odpowiedź na [`Event::PluginIq`]: `Some(element)` – wynik (`Some(None)` – pusty), `None` –
+    /// błąd „service-unavailable”.
+    PluginIqReply {
+        key: u64,
+        reply: Option<Option<XmlElement>>,
+    },
+    /// Wiadomość z elementem rozszerzenia wtyczki (`chat` – typ „chat”, inaczej „normal”) i treścią
+    /// (może być pusta).
+    PluginMessage {
+        to: String,
+        chat: bool,
+        body: String,
+        payload: XmlElement,
+    },
     /// Dodanie kontaktu do listy na serwerze i prośba o autoryzację.
     AddContact {
         jid: String,
@@ -490,6 +519,26 @@ pub struct SearchResults {
 /// Zdarzenia połączenia.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Event {
+    /// Zapytanie IQ do nas w przestrzeni wtyczki (API 3) – odpowiedź przez
+    /// [`Command::PluginIqReply`] z tym samym `key`.
+    PluginIq {
+        key: u64,
+        from: String,
+        set: bool,
+        payload: XmlElement,
+    },
+    /// Wynik [`Command::PluginIq`]: element odpowiedzi (`None` – pusta) albo warunek błędu
+    /// (np. „service-unavailable”, „bad-request” – zapytanie odrzucone przed wysłaniem).
+    PluginIqResult {
+        request: u64,
+        result: Result<Option<XmlElement>, String>,
+    },
+    /// Element z przestrzeni wtyczki w wiadomości (`presence: false`) albo obecności.
+    PluginExtension {
+        from: String,
+        presence: bool,
+        payload: XmlElement,
+    },
     /// Trwa próba połączenia (także po utracie połączenia).
     Connecting,
     /// Próba się nie udała; kolejna za `retry_in`.

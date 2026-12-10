@@ -75,6 +75,13 @@ const MAX_CONTACTS: usize = 5000;
 /// API 2: czekanie na wizytówkę i najwięcej czekających zapytań naraz (wszystkie wtyczki).
 const VCARD_WAIT: Duration = Duration::from_secs(15);
 const MAX_VCARD_WAITERS: usize = 64;
+/// API 3: zapytania IQ wtyczki (`xmpp-iq`) – czekanie na odpowiedź i najwięcej naraz na wtyczkę.
+const XMPP_IQ_WAIT: Duration = Duration::from_secs(15);
+const MAX_XMPP_IQ: usize = 16;
+/// API 3: czas wtyczki na odpowiedź na zapytanie do nas (potem „service-unavailable”) i najwięcej
+/// takich zapytań naraz (wszystkie wtyczki).
+const XMPP_REPLY_WAIT: Duration = Duration::from_secs(5);
+const MAX_XMPP_IN: usize = 64;
 /// API 2: klient HTTP – domyślna i największa odpowiedź.
 const HTTP_DEFAULT: usize = 64 * 1024;
 const HTTP_MAX: usize = 256 * 1024;
@@ -264,7 +271,15 @@ pub struct Plugins {
     gestures: Mutex<HashMap<String, Instant>>,
     /// API 3: niewysłany tekst zamykanej karty – czeka na `tab-closed` (`draft`).
     drafts: Mutex<HashMap<(u32, String), String>>,
+    /// API 3: zapytania IQ wtyczek czekające na odpowiedź: numer → (wtyczka, kanał wyniku).
+    xmpp_out: Mutex<HashMap<u64, (String, mpsc::SyncSender<XmppResult>)>>,
+    /// API 3: zapytania do nas czekające na odpowiedź wtyczki: numer → (wtyczka, konto, klucz sesji).
+    xmpp_in: Mutex<HashMap<u64, (String, u32, u64)>>,
+    xmpp_seq: std::sync::atomic::AtomicU64,
 }
+
+/// Wynik zapytania IQ wtyczki: element odpowiedzi albo warunek błędu.
+type XmppResult = Result<Option<hejka_xmpp::XmlElement>, String>;
 
 /// Niewysłany tekst karty dla wtyczek: niepusty, nie dłuższy niż wiadomość z okna.
 fn draft_ok(t: &str) -> bool {
@@ -441,6 +456,9 @@ impl Plugins {
             badges: Mutex::new(HashMap::new()),
             contact_badges: Mutex::new(HashMap::new()),
             drafts: Mutex::new(HashMap::new()),
+            xmpp_out: Mutex::new(HashMap::new()),
+            xmpp_in: Mutex::new(HashMap::new()),
+            xmpp_seq: std::sync::atomic::AtomicU64::new(0),
             gestures: Mutex::new(HashMap::new()),
             tune: Mutex::new(TuneState::default()),
         }
@@ -496,6 +514,27 @@ impl Plugins {
             .collect()
     }
 
+    /// API 3: włączone wtyczki z uprawnieniem `xmpp` i ich przestrzenie nazw (według
+    /// identyfikatora – pierwsza z przestrzenią odpowiada na zapytania IQ w niej).
+    fn xmpp_plugins(&self) -> Vec<(String, Vec<String>)> {
+        self.recipients(Some(Permission::Xmpp), None)
+            .into_iter()
+            .filter_map(|id| {
+                let (_, p, _) = self.lib.plugin(&id).ok()?;
+                (!p.xmpp.is_empty()).then_some((id, p.xmpp))
+            })
+            .collect()
+    }
+
+    /// Przestrzenie nazw wtyczki `id` (puste bez uprawnienia albo wyłączonej).
+    fn xmpp_namespaces_of(&self, id: &str) -> Vec<String> {
+        self.xmpp_plugins()
+            .into_iter()
+            .find(|(p, _)| p == id)
+            .map(|(_, ns)| ns)
+            .unwrap_or_default()
+    }
+
     /// Zmiany poleceń i dopiski wtyczki giną razem z jej uruchomieniem (start, wyłączenie,
     /// usunięcie). Zwraca, czy coś usunięto (okna trzeba odświeżyć).
     fn clear_runtime_ui(&self, id: &str) -> bool {
@@ -528,6 +567,8 @@ impl Plugins {
         // Filtry zgłasza skrypt przy każdym uruchomieniu; czekające kończą się bez zmian.
         lock(&self.filters).remove(id);
         lock(&self.filter_waiters).retain(|_, (p, _)| p != id);
+        // Zapytania IQ zatrzymanej wtyczki – bez odpowiedzi (czekające kończą się po czasie).
+        lock(&self.xmpp_out).retain(|_, (p, _)| p != id);
         changed
     }
 
@@ -979,6 +1020,27 @@ pub enum Action {
     OpenUrl {
         url: String,
     },
+    /// Zapytanie IQ w przestrzeni wtyczki (wzór `SendXML`); odpowiedź do [`XMPP_IQ_WAIT`].
+    XmppIq {
+        account: u32,
+        to: String,
+        set: bool,
+        payload: hejka_xmpp::XmlElement,
+    },
+    /// Wiadomość z elementem rozszerzenia wtyczki (i opcjonalną treścią).
+    XmppMessage {
+        account: u32,
+        to: String,
+        chat: bool,
+        body: String,
+        payload: hejka_xmpp::XmlElement,
+    },
+    /// Odpowiedź na zdarzenie `xmpp-iq`: element (`None` – pusty wynik) albo błąd.
+    XmppIqReply {
+        request: u64,
+        payload: Option<hejka_xmpp::XmlElement>,
+        error: bool,
+    },
 }
 
 /// Okno programu otwierane przez wtyczkę (`open`, API 3).
@@ -1026,6 +1088,9 @@ impl Action {
             Action::HttpGet { .. } | Action::HttpPost { .. } => Permission::Http,
             Action::FilterRegister { phase } => phase.permission(),
             Action::NowPlaying(_) => Permission::Tune,
+            Action::XmppIq { .. } | Action::XmppMessage { .. } | Action::XmppIqReply { .. } => {
+                Permission::Xmpp
+            }
             Action::AccountsList => Permission::StatusRead,
             Action::AttentionSend { .. } => Permission::MessagesSend,
             Action::ChatInfo { .. } => Permission::ChatInfo,
@@ -1106,6 +1171,41 @@ fn badge_arg(a: &Value, max: usize) -> Result<Option<Badge>, String> {
 fn bare_arg(args: &Value, key: &str) -> Result<String, String> {
     let raw = text_arg(args, key, 3071, true)?.unwrap_or_default();
     crate::net::bare_jid(&raw).map_err(|e| format!("„{key}”: {e}"))
+}
+
+/// Adresat strofy wtyczki (`to`): konto, serwer albo usługa, z zasobem albo bez.
+fn xmpp_to_arg(args: &Value) -> Result<String, String> {
+    let raw = text_arg(args, "to", 3071, true)?.unwrap_or_default();
+    let raw = raw.trim();
+    let (bare, resource) = match raw.split_once('/') {
+        Some((b, r)) => (b, Some(r)),
+        None => (raw, None),
+    };
+    let bare = if bare.contains('@') {
+        crate::net::bare_jid(bare)
+    } else {
+        hejka_core::jid::normalize_domain(bare).map_err(|e| e.to_string())
+    }
+    .map_err(|e| format!("„to”: {e}"))?;
+    match resource {
+        None => Ok(bare),
+        Some(r) => {
+            hejka_core::jid::check_resource(r).map_err(|e| format!("„to”: {e}"))?;
+            Ok(format!("{bare}/{r}"))
+        }
+    }
+}
+
+/// Element XML wtyczki (`payload`, API 3) – kształt; przestrzeń i limity sprawdza wykonanie
+/// ([`hejka_xmpp::XmlElement::build`] z przestrzeniami wtyczki).
+fn xml_arg(args: &Value) -> Result<hejka_xmpp::XmlElement, String> {
+    let v = args.get("payload").ok_or("brak argumentu „payload”")?;
+    let el: hejka_xmpp::XmlElement = serde_json::from_value(v.clone())
+        .map_err(|_| "„payload”: element { name, ns, attrs, children }".to_owned())?;
+    // Tu kształt, limity i przestrzeń spoza rdzenia; przestrzeń z opisu wtyczki – przy wykonaniu.
+    let ns = el.ns.clone().unwrap_or_default();
+    el.check(&[ns]).map_err(|e| format!("„payload”: {e}"))?;
+    Ok(el)
 }
 
 /// Adres rozmówcy (także „pokój/pseudonim” i pokój) z argumentu.
@@ -1310,6 +1410,47 @@ pub fn parse_action(granted: &[Permission], request: &Value) -> Result<Action, S
                 }
             })
         }
+        "xmpp-iq" => Action::XmppIq {
+            account: required_account(a)?,
+            to: xmpp_to_arg(a)?,
+            set: match text_arg(a, "type", 8, true)?.as_deref() {
+                Some("get") => false,
+                Some("set") => true,
+                _ => return Err("„type”: get albo set".into()),
+            },
+            payload: xml_arg(a)?,
+        },
+        "xmpp-message" => Action::XmppMessage {
+            account: required_account(a)?,
+            to: xmpp_to_arg(a)?,
+            chat: match text_arg(a, "type", 8, false)?.as_deref() {
+                None | Some("chat") => true,
+                Some("normal") => false,
+                _ => return Err("„type”: chat albo normal".into()),
+            },
+            body: match text_arg(a, "body", MAX_TEXT * 2, false)? {
+                None => String::new(),
+                Some(b) => {
+                    let (b, truncated) = contact::clean_message(&b);
+                    if truncated {
+                        return Err("„body”: za długa treść".into());
+                    }
+                    b
+                }
+            },
+            payload: xml_arg(a)?,
+        },
+        "xmpp-iq-reply" => Action::XmppIqReply {
+            request: a
+                .get("request")
+                .and_then(Value::as_u64)
+                .ok_or("„request”: numer zapytania ze zdarzenia „xmpp-iq”")?,
+            error: bool_arg(a, "error")?.unwrap_or(false),
+            payload: match a.get("payload") {
+                None | Some(Value::Null) => None,
+                Some(_) => Some(xml_arg(a)?),
+            },
+        },
         "now-playing" => {
             let field = |k: &str, max: usize| -> Result<String, String> {
                 Ok(text_arg(a, k, max * 4, false)?
@@ -1660,8 +1801,198 @@ pub fn account_connected(app: &AppHandle, account: u32, jid: &str) {
     );
 }
 
-fn changed(app: &AppHandle) {
+/// Zmienił się zestaw wtyczek (instalacja, usunięcie, włączenie, uprawnienia): okna uruchamiają je
+/// od nowa, sesje XMPP dostają przestrzenie nazw wtyczek, utwór wyłączonej wtyczki znika.
+pub(crate) fn changed(app: &AppHandle) {
     let _ = app.emit("plugins-changed", ());
+    sync_xmpp(app);
+    tune_flush(app);
+}
+
+// ---------------------------------------------------------------- rozszerzenia XMPP (API 3)
+
+/// Przestrzenie nazw wszystkich włączonych wtyczek z uprawnieniem `xmpp`.
+pub fn xmpp_namespaces(app: &AppHandle) -> Vec<String> {
+    let Some(plugins) = app.try_state::<Plugins>() else {
+        return Vec::new();
+    };
+    let mut all: Vec<String> = plugins
+        .xmpp_plugins()
+        .into_iter()
+        .flat_map(|(_, ns)| ns)
+        .collect();
+    all.sort_unstable();
+    all.dedup();
+    all
+}
+
+/// Przestrzenie wtyczek do połączonych kont Jabber (disco#info, caps, zapytania do wtyczek).
+fn sync_xmpp(app: &AppHandle) {
+    let ns = xmpp_namespaces(app);
+    let state = app.state::<AppState>();
+    let net = app.state::<Net>();
+    for id in state.account_ids() {
+        if !is_protocol_account(app, id)
+            && let Some(h) = net.handle(id)
+        {
+            h.send(hejka_xmpp::Command::SetPluginNamespaces(ns.clone()));
+        }
+    }
+}
+
+/// Zapytanie IQ wtyczki: czeka na wynik z sesji najwyżej [`XMPP_IQ_WAIT`].
+async fn xmpp_iq(
+    app: &AppHandle,
+    id: &str,
+    account: u32,
+    to: String,
+    set: bool,
+    payload: hejka_xmpp::XmlElement,
+) -> Result<Value, String> {
+    let acc = checked_account(app, account)?;
+    if is_protocol_account(app, acc) {
+        return Err("rozszerzenia XMPP – tylko dla kont Jabber".into());
+    }
+    let plugins = app.state::<Plugins>();
+    payload.check(&plugins.xmpp_namespaces_of(id))?;
+    let (tx, rx) = mpsc::sync_channel(1);
+    let request = plugins
+        .xmpp_seq
+        .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        + 1;
+    {
+        let mut w = lock(&plugins.xmpp_out);
+        if w.values().filter(|(p, _)| p == id).count() >= MAX_XMPP_IQ {
+            return Err(format!("najwyżej {MAX_XMPP_IQ} zapytań XMPP naraz"));
+        }
+        w.insert(request, (id.to_owned(), tx));
+    }
+    let sent = app.state::<Net>().send(
+        acc,
+        hejka_xmpp::Command::PluginIq {
+            request,
+            to,
+            set,
+            payload,
+        },
+    );
+    let result = match sent {
+        Err(e) => Err(e),
+        Ok(()) => tauri::async_runtime::spawn_blocking(move || rx.recv_timeout(XMPP_IQ_WAIT))
+            .await
+            .map_err(|e| e.to_string())
+            .and_then(|r| r.map_err(|_| "brak odpowiedzi (15 s)".to_owned())),
+    };
+    lock(&app.state::<Plugins>().xmpp_out).remove(&request);
+    match result? {
+        Ok(payload) => Ok(json!({ "payload": payload })),
+        Err(condition) => Err(format!("błąd XMPP: {condition}")),
+    }
+}
+
+/// Wynik zapytania IQ wtyczki z sesji.
+pub fn xmpp_iq_result(app: &AppHandle, request: u64, result: XmppResult) {
+    if let Some(plugins) = app.try_state::<Plugins>()
+        && let Some((_, tx)) = lock(&plugins.xmpp_out).remove(&request)
+    {
+        let _ = tx.try_send(result);
+    }
+}
+
+/// Zapytanie IQ do nas w przestrzeni wtyczki: do wtyczki, która ją zgłosiła (zdarzenie `xmpp-iq`);
+/// bez odpowiedzi w [`XMPP_REPLY_WAIT`] – „service-unavailable”.
+pub fn xmpp_iq_in(
+    app: &AppHandle,
+    account: u32,
+    key: u64,
+    from: &str,
+    set: bool,
+    payload: hejka_xmpp::XmlElement,
+) {
+    let refuse = move |app: &AppHandle| {
+        if let Ok(acc) = checked_account(app, account) {
+            let _ = app
+                .state::<Net>()
+                .send(acc, hejka_xmpp::Command::PluginIqReply { key, reply: None });
+        }
+    };
+    let Some(plugins) = app.try_state::<Plugins>() else {
+        return refuse(app);
+    };
+    let ns = payload.ns.clone().unwrap_or_default();
+    let Some(owner) = plugins
+        .xmpp_plugins()
+        .into_iter()
+        .find(|(_, list)| list.contains(&ns))
+        .map(|(id, _)| id)
+    else {
+        return refuse(app);
+    };
+    let request = plugins
+        .xmpp_seq
+        .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        + 1;
+    {
+        let mut w = lock(&plugins.xmpp_in);
+        if w.len() >= MAX_XMPP_IN {
+            drop(w);
+            return refuse(app);
+        }
+        w.insert(request, (owner.clone(), account, key));
+    }
+    emit_event(
+        app,
+        vec![owner],
+        "xmpp-iq",
+        json!({
+            "request": request,
+            "account": account,
+            "from": from,
+            "type": if set { "set" } else { "get" },
+            "payload": payload,
+        }),
+    );
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(XMPP_REPLY_WAIT);
+        let late = lock(&app.state::<Plugins>().xmpp_in)
+            .remove(&request)
+            .is_some();
+        if late {
+            refuse(&app);
+        }
+    });
+}
+
+/// Element z przestrzeni wtyczki w wiadomości albo obecności – do wtyczek z tą przestrzenią.
+pub fn xmpp_extension(
+    app: &AppHandle,
+    account: u32,
+    from: &str,
+    presence: bool,
+    payload: &hejka_xmpp::XmlElement,
+) {
+    let Some(plugins) = app.try_state::<Plugins>() else {
+        return;
+    };
+    let ns = payload.ns.clone().unwrap_or_default();
+    let recipients: Vec<String> = plugins
+        .xmpp_plugins()
+        .into_iter()
+        .filter(|(_, list)| list.contains(&ns))
+        .map(|(id, _)| id)
+        .collect();
+    emit_event(
+        app,
+        recipients,
+        "xmpp-extension",
+        json!({
+            "account": account,
+            "from": from,
+            "stanza": if presence { "presence" } else { "message" },
+            "payload": payload,
+        }),
+    );
 }
 
 /// Zmieniły się tylko polecenia albo dopiski wtyczek – okna odświeżają menu i przyciski.
@@ -2521,6 +2852,66 @@ async fn execute(app: &AppHandle, id: &str, action: Action) -> Result<Value, Str
             Ok(Value::Null)
         }
         Action::NowPlaying(tune) => Ok(Value::Bool(tune_request(app, id, tune))),
+        Action::XmppIq {
+            account,
+            to,
+            set,
+            payload,
+        } => xmpp_iq(app, id, account, to, set, payload).await,
+        Action::XmppMessage {
+            account,
+            to,
+            chat,
+            body,
+            payload,
+        } => {
+            let acc = checked_account(app, account)?;
+            if is_protocol_account(app, acc) {
+                return Err("rozszerzenia XMPP – tylko dla kont Jabber".into());
+            }
+            payload.check(&plugins.xmpp_namespaces_of(id))?;
+            app.state::<Net>().send(
+                acc,
+                hejka_xmpp::Command::PluginMessage {
+                    to,
+                    chat,
+                    body,
+                    payload,
+                },
+            )?;
+            Ok(Value::Null)
+        }
+        Action::XmppIqReply {
+            request,
+            payload,
+            error,
+        } => {
+            let (account, key) = {
+                let mut w = lock(&plugins.xmpp_in);
+                match w.get(&request) {
+                    Some((owner, account, key)) if owner == id => {
+                        let r = (*account, *key);
+                        w.remove(&request);
+                        r
+                    }
+                    _ => return Err("zapytanie już bez odpowiedzi (minęło 5 s)".into()),
+                }
+            };
+            let checked = match &payload {
+                Some(p) if !error => p.check(&plugins.xmpp_namespaces_of(id)).map(|_| ()),
+                _ => Ok(()),
+            };
+            let reply = match (&checked, error) {
+                (Ok(()), false) => Some(payload),
+                _ => None,
+            };
+            if let Ok(acc) = checked_account(app, account) {
+                let _ = app
+                    .state::<Net>()
+                    .send(acc, hejka_xmpp::Command::PluginIqReply { key, reply });
+            }
+            checked.map(|_| Value::Null)
+        }
         Action::OpenUrl { url } => {
             if !plugins.take_gesture(id, Instant::now()) {
                 return Err(
@@ -4196,6 +4587,116 @@ mod tests {
         assert_eq!(t.wait(now), TUNE_EVERY);
         assert_eq!(t.wait(now + Duration::from_secs(4)), Duration::from_secs(6));
         assert_eq!(t.wait(now + Duration::from_secs(30)), Duration::ZERO);
+    }
+
+    #[test]
+    fn api3_xmpp_actions() {
+        let x = &[Permission::Xmpp];
+        let el =
+            json!({ "name": "puk", "ns": "urn:hejka:przyklad:puk:0", "attrs": { "ile": "2" } });
+        // Bez uprawnienia xmpp – odmowa.
+        assert!(
+            parse_action(
+                &[],
+                &req(
+                    "xmpp-iq",
+                    json!({ "account": 1, "to": "ola@x.pl/Dom", "type": "get", "payload": el })
+                )
+            )
+            .unwrap_err()
+            .contains("xmpp")
+        );
+        let Action::XmppIq {
+            to, set, payload, ..
+        } = parse_action(
+            x,
+            &req(
+                "xmpp-iq",
+                json!({ "account": 1, "to": " Ola@X.pl/Dom ", "type": "set", "payload": el }),
+            ),
+        )
+        .unwrap()
+        else {
+            panic!()
+        };
+        assert_eq!((to.as_str(), set), ("Ola@x.pl/Dom", true));
+        assert_eq!(payload.attrs["ile"], "2");
+        // Adres serwera albo usługi też wolno.
+        assert!(
+            parse_action(
+                x,
+                &req(
+                    "xmpp-iq",
+                    json!({ "account": 1, "to": "x.pl", "type": "get", "payload": el })
+                )
+            )
+            .is_ok()
+        );
+        for (args, why) in [
+            (
+                json!({ "account": 1, "to": "ola@x.pl", "type": "result", "payload": el }),
+                "type",
+            ),
+            (
+                json!({ "account": 1, "to": "a b@x.pl", "type": "get", "payload": el }),
+                "to",
+            ),
+            (
+                json!({ "account": 1, "to": "ola@x.pl", "type": "get" }),
+                "payload",
+            ),
+            (
+                json!({ "account": 1, "to": "ola@x.pl", "type": "get", "payload": "<iq/>" }),
+                "payload",
+            ),
+            (
+                json!({ "account": 1, "to": "ola@x.pl", "type": "get",
+                     "payload": { "name": "query", "ns": "jabber:iq:roster" } }),
+                "programu",
+            ),
+            (
+                json!({ "account": 1, "to": "ola@x.pl", "type": "get",
+                     "payload": { "name": "q", "ns": "urn:a:b", "id": "x" } }),
+                "payload",
+            ),
+        ] {
+            let e = parse_action(x, &req("xmpp-iq", args.clone())).unwrap_err();
+            assert!(e.contains(why), "{args}: {e}");
+        }
+        let Action::XmppMessage { chat, body, .. } = parse_action(
+            x,
+            &req(
+                "xmpp-message",
+                json!({ "account": 1, "to": "ola@x.pl", "payload": el, "body": "a\u{7}b" }),
+            ),
+        )
+        .unwrap() else {
+            panic!()
+        };
+        assert_eq!((chat, body.as_str()), (true, "ab"));
+        assert!(
+            parse_action(
+                x,
+                &req(
+                    "xmpp-message",
+                    json!({ "account": 1, "to": "ola@x.pl", "payload": el, "type": "headline" })
+                )
+            )
+            .is_err()
+        );
+        assert_eq!(
+            parse_action(
+                x,
+                &req("xmpp-iq-reply", json!({ "request": 5, "error": true }))
+            )
+            .unwrap(),
+            Action::XmppIqReply {
+                request: 5,
+                payload: None,
+                error: true
+            }
+        );
+        assert!(parse_action(x, &req("xmpp-iq-reply", json!({ "request": -1 }))).is_err());
     }
 
     #[test]

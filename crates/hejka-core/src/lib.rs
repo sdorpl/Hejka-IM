@@ -16,6 +16,7 @@ pub mod settings;
 pub mod store;
 pub mod uri;
 pub mod vcard;
+pub mod xmpp_ns;
 
 use std::path::{Path, PathBuf};
 

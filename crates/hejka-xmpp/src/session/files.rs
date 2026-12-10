@@ -54,8 +54,13 @@ pub fn sha1_hex(data: &[u8]) -> String {
 }
 
 /// Ciąg weryfikacji XEP-0115 §5.1 i jego skrót (`ver`).
-pub(crate) fn caps_ver(category: &str, kind: &str, name: &str, features: &[&str]) -> String {
-    let mut f: Vec<&str> = features.to_vec();
+pub(crate) fn caps_ver<S: AsRef<str>>(
+    category: &str,
+    kind: &str,
+    name: &str,
+    features: &[S],
+) -> String {
+    let mut f: Vec<&str> = features.iter().map(AsRef::as_ref).collect();
     f.sort_unstable();
     f.dedup();
     let mut s = format!("{category}/{kind}//{name}<");

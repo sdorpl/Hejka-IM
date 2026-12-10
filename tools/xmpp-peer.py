@@ -3,10 +3,10 @@ odpowiada na pytania o wersję programu, wysyła wiadomość po zadanym czasie i
 
 Użycie: xmpp-peer.py PORT NAZWA HASŁO DOMENA [--message DO TEKST OPÓŹNIENIE] [--stay SEKUNDY]
                      [--resource ZASÓB] [--status OPIS] [--stanza OPÓŹNIENIE XML]… [--displayed]
-                     [--print-bodies]
+                     [--print-bodies] [--print-stanzas]
 --stanza wysyła gotową strofę po zadanym czasie (można powtarzać); --displayed odpowiada na każdą
 wiadomość z treścią znacznikiem „przeczytane” (XEP-0333); --print-bodies wypisuje treść każdej
-otrzymanej wiadomości („treść: …”).
+otrzymanej wiadomości („treść: …”); --print-stanzas – każdą otrzymaną strofę iq i message („strofa: …”).
 Tylko do serwera testowego (hejka-xmpp-testserver) – bez szyfrowania, minimalny odczyt XML.
 """
 import base64
@@ -28,6 +28,7 @@ def main(argv):
     stanzas = []
     displayed = False
     print_bodies = False
+    print_stanzas = False
     rest = argv[5:]
     while rest:
         if rest[0] == "--message" and len(rest) >= 4:
@@ -47,6 +48,9 @@ def main(argv):
             rest = rest[3:]
         elif rest[0] == "--print-bodies":
             print_bodies = True
+            rest = rest[1:]
+        elif rest[0] == "--print-stanzas":
+            print_stanzas = True
             rest = rest[1:]
         elif rest[0] == "--displayed":
             displayed = True
@@ -102,6 +106,9 @@ def main(argv):
             buf += data.decode("utf-8", "replace")
         except socket.timeout:
             pass
+        if print_stanzas:
+            for m in re.finditer(r"<(iq|message)\b[^>]*?(?:/>|>.*?</\1>)", buf, re.S):
+                print(f"strofa: {m.group(0)}", flush=True)
         # Odpowiedzi na pytania o wersję (XEP-0092).
         for m in re.finditer(r"<iq\b([^>]*)>(.*?)</iq>", buf, re.S):
             attrs, body = m.group(1), m.group(2)

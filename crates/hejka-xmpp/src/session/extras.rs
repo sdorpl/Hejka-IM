@@ -189,6 +189,11 @@ impl Session {
             return;
         }
         self.extras = ex;
+        self.refresh_caps().await;
+    }
+
+    /// Możliwości klienta zmienione: nowy skrót caps i – po połączeniu – nowa obecność.
+    pub(super) async fn refresh_caps(&mut self) {
         self.caps_ver = super::files::caps_ver(
             "client",
             super::services::client_type(),
@@ -205,9 +210,13 @@ impl Session {
     }
 
     /// Wszystkie ogłaszane możliwości klienta.
-    pub(crate) fn features(&self) -> Vec<&'static str> {
-        let mut f: Vec<&'static str> = super::services::FEATURES.to_vec();
-        f.extend(self.extras.features());
+    pub(crate) fn features(&self) -> Vec<String> {
+        let mut f: Vec<String> = super::services::FEATURES
+            .iter()
+            .chain(self.extras.features().collect::<Vec<_>>().iter())
+            .map(|x| (*x).to_owned())
+            .collect();
+        f.extend(self.plugin_ns.iter().cloned());
         f
     }
 

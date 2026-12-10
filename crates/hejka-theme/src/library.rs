@@ -53,6 +53,9 @@ pub struct AddonInfo {
     /// Wtyczka z własnymi odnośnikami w treści (`plugin.links`, API 3): „wzorzec → adres”.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub links: Vec<String>,
+    /// Wtyczka z rozszerzeniami XMPP (`plugin.xmpp.namespaces`, API 3): przestrzenie nazw.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub xmpp: Vec<String>,
     /// Ostrzeżenia, które nie blokują instalacji (np. części skórki spoza kontraktu).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<String>,
@@ -83,6 +86,7 @@ impl AddonInfo {
             network: Vec::new(),
             http: Vec::new(),
             links: Vec::new(),
+            xmpp: Vec::new(),
             warnings: Vec::new(),
             error: None,
             previews: Vec::new(),
@@ -98,6 +102,7 @@ impl AddonInfo {
                 Ok((p, _)) => {
                     info.permissions = p.permissions;
                     info.links = p.links.iter().map(|l| l.label()).collect();
+                    info.xmpp = p.xmpp.clone();
                     // Host z „plain” – opis mówi wprost o pobieraniu bez szyfrowania.
                     info.http = p
                         .http
@@ -155,6 +160,7 @@ impl AddonInfo {
             network: Vec::new(),
             http: Vec::new(),
             links: Vec::new(),
+            xmpp: Vec::new(),
             warnings: Vec::new(),
             error: None,
             previews: Vec::new(),
@@ -362,6 +368,7 @@ impl Library {
                         network: Vec::new(),
                         http: Vec::new(),
                         links: Vec::new(),
+                        xmpp: Vec::new(),
                         warnings: Vec::new(),
                         error: Some(e.to_string()),
                         previews: Vec::new(),

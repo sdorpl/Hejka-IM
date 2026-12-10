@@ -200,6 +200,9 @@ pub fn connect(app: &AppHandle, account: AccountId) {
     handle.send(Command::SetExtras(extras_of(
         &app.state::<AppState>().settings().chat,
     )));
+    handle.send(Command::SetPluginNamespaces(
+        crate::plugins::xmpp_namespaces(app),
+    ));
     lock(&net.handles).insert(account, handle);
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
@@ -242,6 +245,27 @@ pub fn connect(app: &AppHandle, account: AccountId) {
                 }
                 hejka_xmpp::Event::Bookmarks { rooms } => {
                     crate::bookmarks::server_list(&app, account, rooms);
+                    continue;
+                }
+                hejka_xmpp::Event::PluginIq {
+                    key,
+                    from,
+                    set,
+                    payload,
+                } => {
+                    crate::plugins::xmpp_iq_in(&app, account.0, *key, from, *set, payload.clone());
+                    continue;
+                }
+                hejka_xmpp::Event::PluginIqResult { request, result } => {
+                    crate::plugins::xmpp_iq_result(&app, *request, result.clone());
+                    continue;
+                }
+                hejka_xmpp::Event::PluginExtension {
+                    from,
+                    presence,
+                    payload,
+                } => {
+                    crate::plugins::xmpp_extension(&app, account.0, from, *presence, payload);
                     continue;
                 }
                 _ => {}

@@ -1717,3 +1717,149 @@ async fn own_tune_published_to_contacts() {
         }
     );
 }
+
+#[tokio::test]
+async fn plugin_extensions_iq_and_message_elements() {
+    use hejka_xmpp::{XmlElement, XmlNode};
+    const NS: &str = "urn:example:gra:1";
+    let server = server().await;
+    let (jan, mut jan_rx) = login(&server, "jan", "tajne").await;
+    wait_for(&mut jan_rx, "Roster", |e| matches!(e, Event::Roster(_))).await;
+    let (ola, mut ola_rx) = login(&server, "ola", "haslo").await;
+    wait_for(&mut ola_rx, "Roster", |e| matches!(e, Event::Roster(_))).await;
+    // Przestrzeń rdzenia sesja odrzuca nawet od aplikacji.
+    for s in [&jan, &ola] {
+        s.send(Command::SetPluginNamespaces(vec![
+            NS.into(),
+            "jabber:iq:roster".into(),
+        ]));
+    }
+    let ruch = |pole: &str| XmlElement {
+        name: "ruch".into(),
+        ns: Some(NS.into()),
+        attrs: [("pole".to_owned(), pole.to_owned())].into(),
+        children: vec![XmlNode::Text("szach".into())],
+    };
+
+    // Zapytanie IQ wtyczki: do ola trafia jako Event::PluginIq, jej wtyczka odpowiada.
+    jan.send(Command::PluginIq {
+        request: 7,
+        to: "ola@hejka.test/Test".into(),
+        set: true,
+        payload: ruch("e4"),
+    });
+    let ev = wait_for(&mut ola_rx, "PluginIq", |e| {
+        matches!(e, Event::PluginIq { .. })
+    })
+    .await;
+    let Event::PluginIq {
+        key,
+        from,
+        set,
+        payload,
+    } = ev
+    else {
+        panic!("{ev:?}")
+    };
+    assert_eq!((from.as_str(), set), ("jan@hejka.test/Test", true));
+    assert_eq!(payload, ruch("e4"));
+    ola.send(Command::PluginIqReply {
+        key,
+        reply: Some(Some(ruch("e5"))),
+    });
+    let ev = wait_for(&mut jan_rx, "PluginIqResult", |e| {
+        matches!(e, Event::PluginIqResult { .. })
+    })
+    .await;
+    assert_eq!(
+        ev,
+        Event::PluginIqResult {
+            request: 7,
+            result: Ok(Some(ruch("e5")))
+        }
+    );
+
+    // Bez odpowiedzi wtyczki (aplikacja odpowiada None) – błąd „service-unavailable”.
+    jan.send(Command::PluginIq {
+        request: 8,
+        to: "ola@hejka.test/Test".into(),
+        set: false,
+        payload: ruch("a1"),
+    });
+    let Event::PluginIq { key, .. } = wait_for(&mut ola_rx, "PluginIq", |e| {
+        matches!(e, Event::PluginIq { .. })
+    })
+    .await
+    else {
+        unreachable!()
+    };
+    ola.send(Command::PluginIqReply { key, reply: None });
+    let ev = wait_for(&mut jan_rx, "PluginIqResult", |e| {
+        matches!(e, Event::PluginIqResult { .. })
+    })
+    .await;
+    assert_eq!(
+        ev,
+        Event::PluginIqResult {
+            request: 8,
+            result: Err("service-unavailable".into())
+        }
+    );
+
+    // Element spoza przestrzeni wtyczki – odrzucony przed wysłaniem.
+    let mut obcy = ruch("a2");
+    obcy.ns = Some("urn:example:inna".into());
+    jan.send(Command::PluginIq {
+        request: 9,
+        to: "ola@hejka.test/Test".into(),
+        set: false,
+        payload: obcy,
+    });
+    let ev = wait_for(&mut jan_rx, "PluginIqResult", |e| {
+        matches!(e, Event::PluginIqResult { .. })
+    })
+    .await;
+    assert_eq!(
+        ev,
+        Event::PluginIqResult {
+            request: 9,
+            result: Err("bad-request".into())
+        }
+    );
+
+    // Element wtyczki w wiadomości.
+    jan.send(Command::PluginMessage {
+        to: "ola@hejka.test".into(),
+        chat: true,
+        body: String::new(),
+        payload: ruch("d4"),
+    });
+    let ev = wait_for(&mut ola_rx, "PluginExtension", |e| {
+        matches!(e, Event::PluginExtension { .. })
+    })
+    .await;
+    assert_eq!(
+        ev,
+        Event::PluginExtension {
+            from: "jan@hejka.test/Test".into(),
+            presence: false,
+            payload: ruch("d4")
+        }
+    );
+
+    // Przestrzeń wtyczki w możliwościach klienta (disco#info).
+    jan.send(Command::Query {
+        query: hejka_xmpp::Query::DiscoInfo,
+        jid: "ola@hejka.test/Test".into(),
+        node: None,
+    });
+    let ev = wait_for(&mut jan_rx, "DiscoInfo", |e| {
+        matches!(e, Event::DiscoInfo { .. } | Event::QueryFailed { .. })
+    })
+    .await;
+    let Event::DiscoInfo { features, .. } = ev else {
+        panic!("{ev:?}")
+    };
+    assert!(features.iter().any(|f| f == NS), "{features:?}");
+    assert!(!features.iter().any(|f| f == "jabber:iq:roster"));
+}

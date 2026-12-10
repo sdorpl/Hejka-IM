@@ -29,6 +29,7 @@ use tokio_xmpp::stanzastream::{
 mod adhoc;
 mod blocking;
 mod bookmarks;
+mod extensions;
 pub(crate) mod extras;
 pub(crate) mod files;
 mod mam;
@@ -84,6 +85,8 @@ enum Pending {
     /// Pobranie zakładek pokojów (XEP-0402 albo XEP-0048) i ich zmiana.
     Bookmarks(bookmarks::Store),
     BookmarkSet,
+    /// Zapytanie IQ wtyczki (numer z aplikacji).
+    Plugin(u64),
 }
 
 /// Najwięcej zapytań IQ czekających naraz (ochrona przed rozrostem przy cichym serwerze).
@@ -148,6 +151,10 @@ struct Session {
     bookmarks: Option<bookmarks::Bookmarks>,
     /// Włączone rozszerzenia wiadomości (część D).
     extras: crate::Extras,
+    /// Przestrzenie nazw rozszerzeń wtyczek (API 3).
+    plugin_ns: Vec<String>,
+    /// Zapytania do nas czekające na odpowiedź wtyczki: klucz → (nadawca, identyfikator).
+    plugin_in: HashMap<u64, (Option<Jid>, String)>,
     ev: mpsc::UnboundedSender<Event>,
 }
 
@@ -209,6 +216,8 @@ pub(crate) async fn run(
         mam: None,
         bookmarks: None,
         extras: crate::Extras::default(),
+        plugin_ns: Vec::new(),
+        plugin_in: HashMap::new(),
         roster_cache: cfg.roster.clone().filter(|c| c.account == own),
         roster_ver: false,
         roster_ver_sent: false,
@@ -327,6 +336,20 @@ pub(crate) async fn run(
                 }
                 Some(Command::SendExtra { to, id, kind }) => s.send_extra(&to, id, kind).await,
                 Some(Command::SetExtras(ex)) => s.set_extras(ex).await,
+                Some(Command::SetPluginNamespaces(ns)) => s.set_plugin_namespaces(ns).await,
+                Some(Command::PluginIq {
+                    request,
+                    to,
+                    set,
+                    payload,
+                }) => s.plugin_iq_out(request, &to, set, &payload).await,
+                Some(Command::PluginIqReply { key, reply }) => s.plugin_iq_reply(key, reply).await,
+                Some(Command::PluginMessage {
+                    to,
+                    chat,
+                    body,
+                    payload,
+                }) => s.plugin_message(&to, chat, &body, &payload).await,
                 Some(Command::SendChatState { to, state }) => s.send_chat_state(&to, state).await,
                 Some(Command::SendAttention { to }) => s.send_attention(&to).await,
                 Some(Command::PublishTune(tune)) if s.online => s.publish_tune(tune).await,
@@ -819,6 +842,7 @@ impl Session {
                 Some(Pending::Mam) => self.mam_result(payload).await,
                 Some(Pending::Bookmarks(store)) => self.bookmarks_result(store, payload).await,
                 Some(Pending::BookmarkSet) => {}
+                Some(Pending::Plugin(request)) => self.plugin_iq_result(request, payload),
                 Some(Pending::Roster) => {
                     let list = match payload.map(Roster::try_from) {
                         // Pusta odpowiedź na zapytanie z wersją – lista bez zmian (XEP-0237).
@@ -921,6 +945,7 @@ impl Session {
                 Some(Pending::Bookmarks(store)) => self.bookmarks_error(store, &error).await,
                 // Serwer nie przyjął zmiany – przy następnym połączeniu lista z serwera ją pokaże.
                 Some(Pending::BookmarkSet) => {}
+                Some(Pending::Plugin(request)) => self.plugin_iq_error(request, &error),
                 Some(
                     kind @ (Pending::OwnPhoto
                     | Pending::AvatarVCard(_)
@@ -969,6 +994,7 @@ impl Session {
                 } else if own && payload.ns() == ns::BLOCKING {
                     self.reply_error(from, id, DefinedCondition::BadRequest)
                         .await;
+                } else if self.plugin_iq_in(from.clone(), &id, true, &payload).await {
                 } else {
                     self.reply_error(from, id, DefinedCondition::ServiceUnavailable)
                         .await;
@@ -985,7 +1011,9 @@ impl Session {
                         payload: None,
                     })
                     .await;
-                } else if !self.answer_query(from.clone(), &id, &payload).await {
+                } else if !self.answer_query(from.clone(), &id, &payload).await
+                    && !self.plugin_iq_in(from.clone(), &id, false, &payload).await
+                {
                     self.reply_error(from, id, DefinedCondition::ServiceUnavailable)
                         .await;
                 }
@@ -1068,6 +1096,7 @@ impl Session {
     }
 
     fn handle_presence(&mut self, p: Presence) {
+        self.plugin_extensions(p.from.as_ref(), &p.payloads, true);
         if self.room_presence_in(&p) {
             return;
         }
@@ -1153,6 +1182,7 @@ impl Session {
         if let Some((sent, inner)) = self.carbon_of(&m) {
             return self.carbon_in(sent, inner);
         }
+        self.plugin_extensions(m.from.as_ref(), &m.payloads, false);
         if self.room_message_in(&m)
             || self.bookmarks_message_in(&m)
             || self.pep_message_in(&m)

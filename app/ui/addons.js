@@ -110,6 +110,7 @@ function renderPlugin(a, p) {
     (a.network || []).length ? h("div", { class: "meta" }, `Serwery: ${a.network.join(", ")}`) : "",
     (a.http || []).length ? h("div", { class: "meta" }, `Pobieranie i wysyłanie (https): ${a.http.join(", ")}`) : "",
     (a.links || []).length ? h("div", { class: "meta" }, `Odnośniki w rozmowach: ${a.links.join("; ")}`) : "",
+    (a.xmpp || []).length ? h("div", { class: "meta" }, `Rozszerzenia XMPP: ${a.xmpp.join(", ")}`) : "",
     p.commands.length ? h("div", { class: "section" }, "Polecenia") : "",
     p.commands.length ? h("div", { class: "meta" }, p.commands.map((c) => `${c.label} (${PLACES[c.place]})`)
       .join(", ")) : "",

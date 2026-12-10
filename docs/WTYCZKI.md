@@ -24,6 +24,8 @@ Przykłady:
   („wiki:Hasło”) prowadzą do serwisu projektu.
 - `docs/przyklady/utwor/` (API 3) – słuchany utwór (`now-playing`, pokazywany kontaktom za zgodą użytkownika),
   filtr opisu stanu (`{utwor}` w opisie zamienia na utwór) i pauza na czas automatycznego oddalenia (`auto-away`).
+- `docs/przyklady/pukanie/` (API 3) – własne rozszerzenie XMPP: element `<puk/>` w wiadomości w obie strony
+  i odpowiedź na zapytanie IQ `<ile/>` (`xmpp.namespaces`, `hejka.xmpp`, zdarzenia `xmpp-extension` i `xmpp-iq`).
 
 Paczka: `python3 -I tools/pack-addon.py docs/przyklady/autoodpowiedz autoodpowiedz.hjk`.
 
@@ -95,6 +97,7 @@ i 2 – z własnym zestawem zdarzeń i akcji (niżej, „Wtyczki protokołowe (W
 | `settings` | do 32 pól: `id`, `label`, `type`: `text` (`max` – długość, domyślnie 200, najwięcej 2000), `bool`, `number` (`min`, `max`, liczby całkowite); `default` musi pasować do pola |
 | `http` | API 2: do 16 hostów, z których wtyczka może pobierać i na które może wysyłać (`http-get`, `http-post`) – nazwa dokładna albo `*.domena`, bez adresów IP i portów; tylko razem z uprawnieniem `http` (i odwrotnie); instalator i menedżer pokazują listę. Wtyczka protokołowa może podać wpis `{ "host": …, "plain": true }` – z tego hosta wolno pobierać także bez szyfrowania (`http://`, tylko port 80), np. gdy serwer sieci nie ma HTTPS; instalator dopisuje to przy hoście |
 | `links` | API 3: do 16 własnych odnośników w treści rozmów – `{ "pattern": "#{liczba}", "url": "https://zgloszenia.example.org/{liczba}" }`. Wzorzec (do 200 znaków, bez odstępów) to **tekst dosłowny z polami**, nie wyrażenie regularne: `{liczba}` – cyfry (do 20), `{slowo}` – litery, cyfry i `_` (do 64); 1–3 różne pola rozdzielone tekstem, wzorzec musi mieć tekst dosłowny (sam `{liczba}` zamieniłby każdą liczbę). Pasuje całe słowo wiadomości (bez końcowych znaków przestankowych). `url` – `https://` (do 500 znaków) do hosta z listy `http` (więc wtyczka potrzebuje też uprawnienia `http`), pola tylko ze wzorca – wartości wstawia program (zakodowane jak w adresie). Instalator i menedżer pokazują wzorce i adresy; odnośniki robi okno rozmowy (bez udziału skryptu), klik otwiera przeglądarkę systemu. Tylko wtyczki JS |
+| `xmpp` | API 3: `{ "namespaces": ["urn:przyklad:gra:1"] }` – do 8 przestrzeni nazw XML własnych rozszerzeń XMPP (`urn:`, `http://` albo `https://`, do 200 znaków ASCII); razem z uprawnieniem `xmpp`. Przestrzenie programu (lista kontaktów, logowanie, pokoje, archiwum, PEP, rozszerzenia wiadomości, cały `jabber:`…) są zabronione – lista w `crates/hejka-core/src/xmpp_ns.rs`. Program ogłasza przestrzenie włączonych wtyczek w `disco#info` i skrócie caps; instalator je pokazuje. Tylko wtyczki JS |
 | `icons` | API 3: do 32 ikon wtyczki – nazwa (jak identyfikator: małe litery, cyfry, `-`, `_`) → plik `.svg` albo `.png` w paczce, do 64 KiB; SVG bez skryptów, `foreignObject` i adresów zewnętrznych (jak ikony sieci). Ikony pokazuje program (znaczki karty `tab-badge` i kontaktu `contact-badge`, ikony poleceń), zawsze jako obrazek |
 
 Innych pól w części `plugin` być nie może (paczka zostanie odrzucona).
@@ -117,6 +120,7 @@ Innych pól w części `plugin` być nie może (paczka zostanie odrzucona).
 | `status.read` (API 3 – więcej) | także akcja `accounts-list`, zdarzenie `auto-away` |
 | `status.write` (API 3 – więcej) | także filtr opisu stanu `hejka.filter("status")` |
 | `tune` (API 3) | akcja `now-playing` – słuchany utwór pokazywany kontaktom (XEP-0118), gdy użytkownik na to pozwolił |
+| `xmpp` (API 3) | akcje `xmpp-iq`, `xmpp-message`, `xmpp-iq-reply`, zdarzenia `xmpp-iq`, `xmpp-extension` – tylko w przestrzeniach `xmpp.namespaces` |
 | `contacts.read` (API 3 – więcej) | także zdarzenia `contact-updated`, `contacts-ready`; pole `blocked` w kontakcie; akcja `contact-badge` |
 | `messages.read` (API 3 – więcej) | także zdarzenie `attention` |
 | `messages.send` (API 3 – więcej) | także akcja `attention-send` |
@@ -170,6 +174,9 @@ hejka.open(okno, { account, jid })   // = call("open", { window, account, jid })
 hejka.openUrl(adres)                  // = call("open-url", { url }) – strona https:// po poleceniu
 hejka.filter("status", (opis) => …)   // filtr opisu stanu (niżej, „Filtry wiadomości”)
 hejka.nowPlaying(utwór | null)        // = call("now-playing", utwór) → czy kontakty go zobaczą
+hejka.xmpp.iq(konto, adres, "get" | "set", element)  // = call("xmpp-iq", …) → element odpowiedzi albo null
+hejka.xmpp.message(konto, adres, element, { body?, type? })  // = call("xmpp-message", …)
+hejka.on("xmpp-iq", (q) => element | null | false)  // odpowiedź na zapytanie do nas (niżej)
 ```
 
 Kontakt (`contacts-list`, `contact-get`): `{ account, jid, name, groups, status, description, subscription,
@@ -208,6 +215,8 @@ wczytana w tym połączeniu (jak zdarzenie `contacts-ready`). Kolejność – ja
 | `contact-updated` (API 3) | `{ account, jid, name, groups }` – zmieniona nazwa albo grupy kontaktu z listy (także z innego urządzenia; `name` – `null` bez nazwy) | `contacts.read` |
 | `contacts-ready` (API 3) | `{ account }` – lista kontaktów konta wczytana po połączeniu (stany kontaktów przychodzą później, zdarzeniami `contact-status`) | `contacts.read` |
 | `auto-away` (API 3) | `{ active, status }` – początek (`active: true`, `status` – stan nadany po bezczynności: `away` albo `xa`) i koniec automatycznego oddalenia (`active: false`, `status` – stan przywrócony); wzór `AutoAway/On`, `Off` | `status.read` |
+| `xmpp-iq` (API 3) | `{ request, account, from, type, payload }` – zapytanie IQ do nas (`type`: `get`/`set`) z elementem w przestrzeni wtyczki; dostaje je tylko pierwsza (według identyfikatora) włączona wtyczka z tą przestrzenią. Odpowiada pierwsza funkcja, która zwróci coś innego niż `undefined`: element – wynik, `null` – pusty wynik, `false` albo wyjątek – błąd. Bez odpowiedzi w **5 s** – błąd `service-unavailable` | `xmpp` |
+| `xmpp-extension` (API 3) | `{ account, from, stanza, payload }` – element z przestrzeni wtyczki w wiadomości (`stanza: "message"`) albo obecności (`"presence"`); do 4 elementów z jednej strofy, bez kopii z archiwum serwera | `xmpp` |
 | `attention` (API 3) | `{ account, jid }` – kontakt prosi o uwagę (XEP-0224); tylko prośby, które program przyjął: opcja „Pozwalaj innym na proszenie o moją uwagę” (Ustawienia → Rozmowa) włączona, kontakt z listy, najwyżej jedna na 10 s od kontaktu | `messages.read` |
 
 Stany: `available` (Połączony), `chatty` (Wolny), `away` (Oddalony), `extended_away` (Nieobecny), `busy` (Zajęty),
@@ -248,10 +257,24 @@ Stany: `available` (Połączony), `chatty` (Wolny), `away` (Oddalony), `extended
 | `open` (API 3) | `window`: `settings` (strona tej wtyczki w oknie „Dodatki” – jej ustawienia), `archive` (`account`, `jid` – historia rozmowy z kontaktem albo pokojem), `vcard` (`account`, `jid`), `add-contact` (`jid` – wpisany adres, `account?`; użytkownik zatwierdza okno sam), `chat` (`account`, `jid` – rozmowa na wierzchu, jak dwuklik na liście) | – (`chat` – `tabs.write`) | okno programu ze stałej listy (wzór `RunAction`, `AddForm`); innych okien wtyczka nie otworzy, dane z okien do niej nie wracają |
 | `open-url` (API 3) | `url` – tylko `https://`, do 2048 znaków, bez odstępów | – | strona w przeglądarce systemu (na Androidzie – przeglądarka telefonu; wzór `OpenURL`) – **tylko w ciągu 5 s po kliknięciu polecenia tej wtyczki** i raz na kliknięcie; inaczej błąd (wtyczka nie otworzy strony sama z siebie) |
 | `now-playing` (API 3) | `artist?`, `title?`, `source?` (tekst, do 128 znaków), `length?` (sekundy, 0–65535), `uri?` (`http(s)://`, do 500 znaków); bez wykonawcy i tytułu – koniec słuchania | `tune` | słuchany utwór (wzór `CurrentSong`): program publikuje go (XEP-0118, PEP) na połączonych kontach Jabber, **tylko gdy użytkownik włączył „Pokazuj kontaktom słuchany utwór”** (Ustawienia → Bezpieczeństwo; domyślnie wyłączone), najwyżej raz na 10 s – częstsza zmiana zastępuje czekającą. Wynik: `true`, gdy utwór trafi do kontaktów. Wyłączenie opcji albo wtyczki wysyła pusty utwór |
+| `xmpp-iq` (API 3) | `account`, `to` (adres, serwer albo usługa, z zasobem albo bez), `type`: `get`/`set`, `payload` – element | `xmpp` | zapytanie IQ (wzór `SendXML`); wynik `{ payload }` (element albo `null`), błąd XMPP – błąd akcji „błąd XMPP: warunek” (np. `service-unavailable`); bez odpowiedzi w 15 s – błąd. Najwyżej 16 zapytań jednej wtyczki naraz; tylko konta Jabber |
+| `xmpp-message` (API 3) | `account`, `to`, `payload`, `body?` (treść jak z okna), `type?`: `chat` (domyślnie) albo `normal` | `xmpp` | wiadomość z elementem rozszerzenia; bez treści okno rozmów jej nie pokazuje |
+| `xmpp-iq-reply` (API 3) | `request`, `payload?` albo `error: true` | `xmpp` | odpowiedź na zdarzenie `xmpp-iq` – woła ją sam `hejka.on("xmpp-iq", …)` |
 | `filter-register` (API 2) | `phase`: `send`, `display` albo (API 3) `status` | `messages.filter` (`status` – `status.write`) | zgłoszenie filtra etapu (woła je `hejka.filter` przy pierwszym filtrze etapu); ważne do zatrzymania wtyczki |
 
 Akcje są ograniczone do 20 naraz i 5 na sekundę – częstsze kończą się błędem „Za dużo akcji naraz”. Akcja ponad
 16 KiB jest odrzucana.
+
+### Elementy XML rozszerzeń (API 3)
+
+Wtyczka nie pisze surowego XML. Element to JSON: `{ "name": "ruch", "ns": "urn:przyklad:gra:1",
+"attrs": { "pole": "e4" }, "children": ["tekst", { "name": "czas", "children": ["12"] }] }` – `ns` wymagane
+w elemencie głównym (z `xmpp.namespaces`), w dzieciach pominięte znaczy „jak rodzic” (dziecko może mieć inną
+przestrzeń, np. `jabber:x:data`). Nazwy elementów i atrybutów – litera albo `_`, potem litery, cyfry, `-`, `_`,
+`.` (do 64, bez `:` i bez `xml…`); tekst bez znaków sterujących; do 16 poziomów, 512 elementów i tekstów,
+16 KiB. Identyfikatora, nadawcy ani typu strofy wtyczka nie podaje – strofę buduje program (`hejka-xmpp`),
+konsola XML pokazuje ją jak każdą inną. Element z sieci przychodzi w tej samej postaci (`ns` w dzieciach – tylko
+inna niż rodzica; atrybuty z przestrzenią, np. `xml:lang`, pominięte); za duży albo za głęboki nie dociera.
 
 ### Filtry wiadomości (API 2)
 
