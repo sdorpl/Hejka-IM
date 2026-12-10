@@ -17,7 +17,9 @@ Przykłady:
 - `docs/przyklady/niewyslane/` (API 3) – zapamiętuje niewysłany tekst zamkniętej karty, przypomina o nim
   wierszem informacji i znaczkiem z własną ikoną, przycisk wstawia go z powrotem;
 - `docs/przyklady/gwiazdki/` (API 3) – polecenia z ikonami i w podmenu, gwiazdka (znaczek kontaktu) dla
-  kilku zaznaczonych kontaktów, liczenie znaków zaznaczonego tekstu z menu okna rozmowy.
+  kilku zaznaczonych kontaktów, liczenie znaków zaznaczonego tekstu z menu okna rozmowy;
+- `docs/przyklady/otwieranie/` (API 3) – otwiera historię, wizytówkę i dodawanie kontaktu z menu kontaktu,
+  własne ustawienia i stronę pomocy (tylko po kliknięciu polecenia) z menu Program.
 
 Paczka: `python3 -I tools/pack-addon.py docs/przyklady/autoodpowiedz autoodpowiedz.hjk`.
 
@@ -27,7 +29,7 @@ Paczka: `python3 -I tools/pack-addon.py docs/przyklady/autoodpowiedz autoodpowie
 |---|---|
 | 1 | zdarzenia wiadomości, stanów i poleceń; akcje wysyłania, powiadomień, stanu, wstawiania tekstu, danych wtyczki |
 | 2 | lista kontaktów i wizytówki, dodawanie/usuwanie/blokowanie kontaktów, pokoje i stan pisania, karty okna rozmów, stan jednego konta i stan kierowany, rozłączenie konta, zmiana poleceń, dopisek w podpowiedzi kontaktu, dźwięki, kontrolowany klient HTTP (pobieranie i wysyłanie), filtry wiadomości, wersja i język programu w `start` |
-| 3 | konta programu, gotowość listy, zmiany kontaktów, stan blokady, prośby o uwagę; wiersz informacji w oknie rozmowy, znaczki kart z ikonami wtyczki (`icons`), niewysłany tekst zamkniętej karty; ikony i podmenu poleceń, polecenia dla kilku zaznaczonych kontaktów i dla tekstu z okna rozmowy, znaczki kontaktów |
+| 3 | konta programu, gotowość listy, zmiany kontaktów, stan blokady, prośby o uwagę; wiersz informacji w oknie rozmowy, znaczki kart z ikonami wtyczki (`icons`), niewysłany tekst zamkniętej karty; ikony i podmenu poleceń, polecenia dla kilku zaznaczonych kontaktów i dla tekstu z okna rozmowy, znaczki kontaktów; otwieranie okien programu i stron po poleceniu użytkownika |
 
 Program obsługuje wtyczki API 1, 2 i 3. Wtyczka starszego API działa bez zmian (może też wołać nowe akcje,
 które nie wymagają nowych uprawnień); uprawnienia API 2 (`contacts.write`, `rooms.read`, `tabs.read`, `tabs.write`,
@@ -157,6 +159,8 @@ hejka.contacts.attention(konto, jid)  // = call("attention-send", { account, jid
 hejka.chatInfo(konto, jid, tekst)     // = call("chat-info", { account, jid, text })
 hejka.tabs.badge(konto, jid, { text } | { icon } | null)  // = call("tab-badge", …); null usuwa
 hejka.contacts.badge(konto, jid, { text } | { icon } | null)  // = call("contact-badge", …); null usuwa
+hejka.open(okno, { account, jid })   // = call("open", { window, account, jid }) – okno programu
+hejka.openUrl(adres)                  // = call("open-url", { url }) – strona https:// po poleceniu
 ```
 
 Kontakt (`contacts-list`, `contact-get`): `{ account, jid, name, groups, status, description, subscription,
@@ -231,6 +235,8 @@ Stany: `available` (Połączony), `chatty` (Wolny), `away` (Oddalony), `extended
 | `chat-info` (API 3) | `account`, `jid` (kontakt, pokój albo „pokój/pseudonim”), `text` (do 500 znaków) | `chat.info` | wiersz informacji w otwartej karcie (wzór `AddLineInfo`): komunikat programu „Wtyczka „nazwa”: tekst”, zawsze jako tekst, bez archiwum; karty nie otwiera – bez karty błąd |
 | `tab-badge` (API 3) | `account`, `jid`, `text?` (do 8 znaków) albo `icon?` (nazwa z `plugin.icons`); bez obu – usunięcie | `tabs.write` | znaczek wtyczki przy karcie okna rozmów (wzór `TabCaption`, `TabImage`), z nazwą wtyczki w podpowiedzi; zostaje dla rozmowy także po zamknięciu i ponownym otwarciu karty; do 200 znaczków na wtyczkę, znikają z jej zatrzymaniem |
 | `contact-badge` (API 3) | `account`, `jid` (kontakt bez zasobu), `text?` (do 2 znaków) albo `icon?` (nazwa z `plugin.icons`); bez obu – usunięcie | `contacts.read` | znaczek wtyczki przy kontakcie na liście (wzór `BuddyFill`, `SetHTMLStatus` – bez HTML), za ikonami kontaktu, z nazwą wtyczki w podpowiedzi; także dla adresów spoza listy (pokaże się, gdy kontakt się pojawi); do 1000 znaczków na wtyczkę, znikają z jej zatrzymaniem |
+| `open` (API 3) | `window`: `settings` (strona tej wtyczki w oknie „Dodatki” – jej ustawienia), `archive` (`account`, `jid` – historia rozmowy z kontaktem albo pokojem), `vcard` (`account`, `jid`), `add-contact` (`jid` – wpisany adres, `account?`; użytkownik zatwierdza okno sam), `chat` (`account`, `jid` – rozmowa na wierzchu, jak dwuklik na liście) | – (`chat` – `tabs.write`) | okno programu ze stałej listy (wzór `RunAction`, `AddForm`); innych okien wtyczka nie otworzy, dane z okien do niej nie wracają |
+| `open-url` (API 3) | `url` – tylko `https://`, do 2048 znaków, bez odstępów | – | strona w przeglądarce systemu (na Androidzie – przeglądarka telefonu; wzór `OpenURL`) – **tylko w ciągu 5 s po kliknięciu polecenia tej wtyczki** i raz na kliknięcie; inaczej błąd (wtyczka nie otworzy strony sama z siebie) |
 | `filter-register` (API 2) | `phase`: `send` albo `display` | `messages.filter` | zgłoszenie filtra etapu (woła je `hejka.filter` przy pierwszym filtrze etapu); ważne do zatrzymania wtyczki |
 
 Akcje są ograniczone do 20 naraz i 5 na sekundę – częstsze kończą się błędem „Za dużo akcji naraz”. Akcja ponad

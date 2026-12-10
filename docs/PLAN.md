@@ -925,10 +925,12 @@ w `docs/przyklady/`. Kolejność (każdy punkt – osobny commit):
    treść, do 4000 znaków); akcja `contact-badge` – znaczek przy kontakcie (ikona z paczki albo do 2 znaków, bez
    HTML; `contacts.read`, do 1000 na wtyczkę). Limit poleceń (decyzja): API 3 – 32 (podmenu mieszczą więcej
    bez zalewania menu), API 1–2 – nadal 16. Przykład `docs/przyklady/gwiazdki/`, test okna `wtyczki-polecenia`.
-4. ☐ **Otwieranie okien i stron** (wzór `RunAction`, `AddForm`, `OpenURL`): akcja `open` ze stałą listą
-   (ustawienia wtyczki, archiwum kontaktu, wizytówka, dodanie kontaktu z wypełnionym adresem, nowa rozmowa) i
-   `open-url` (`https://`, tylko w ciągu 5 s po kliknięciu polecenia wtyczki – strona nie otworzy się sama;
-   na Androidzie – przeglądarka systemu).
+4. ✅ **Otwieranie okien i stron** (2026-12-10; wzór `RunAction`, `AddForm`, `OpenURL`): akcja `open` ze stałą
+   listą – `settings` (strona wtyczki w „Dodatkach”), `archive`, `vcard`, `add-contact` (okno z wypełnionym
+   adresem, zatwierdza użytkownik), `chat` (rozmowa na wierzchu – z uprawnieniem `tabs.write`, jak `tab-open`;
+   pozostałe bez uprawnienia – dane z okien do wtyczki nie wracają) i `open-url` (`https://`, tylko w ciągu 5 s
+   po kliknięciu polecenia wtyczki, raz na kliknięcie; na Androidzie – przeglądarka systemu). Przykład
+   `docs/przyklady/otwieranie/`, test okna `wtyczki-otwieranie` (przeglądarka podmieniona na zapis adresu).
 5. ☐ **Własne odnośniki w treści** (wzór `RegExp`): `links` w opisie – wzorzec → adres `https://` z hostów
    `plugin.http` (np. „#1234” → system zgłoszeń); wzorce sprawdzane przy instalacji (składnia bez wstecznych
    odwołań, do 16 wzorców po 200 znaków, czas dopasowania ograniczony), pokazywane w instalatorze; okno rozmowy

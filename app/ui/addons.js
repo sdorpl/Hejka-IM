@@ -6,7 +6,9 @@
 const { invoke, listen, $, h, notice, confirm } = Hejka;
 const appWindow = window.__TAURI__.window.getCurrentWindow();
 const KINDS = ["skin", "emoticons", "sounds", "plugin"];
-const view = { kind: KINDS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "skin", list: [], picked: null,
+// Adres „#rodzaj” albo „#plugin:identyfikator” (strona wtyczki – akcja „open” wtyczki, API 3).
+const [hashKind, hashPick] = location.hash.slice(1).split(":");
+const view = { kind: KINDS.includes(hashKind) ? hashKind : "skin", list: [], picked: hashPick || null,
   safe: null };
 
 const STATES = { starting: "uruchamia się", running: "działa", error: "błąd", hung: "zawieszona – wyłączona",
@@ -180,4 +182,9 @@ listen("addons-changed", load);
 listen("plugins-changed", load);
 listen("plugins-state", () => { if (view.kind === "plugin") load(); });
 listen("addons-tab", setKind);
+listen("addons-pick", (id) => {
+  view.kind = "plugin";
+  view.picked = id;
+  load();
+});
 load();

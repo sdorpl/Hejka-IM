@@ -47,6 +47,7 @@ fn examples_install_and_load() {
         ("konta", Kind::Plugin),
         ("niewyslane", Kind::Plugin),
         ("gwiazdki", Kind::Plugin),
+        ("otwieranie", Kind::Plugin),
     ] {
         let pkg = Package::read(&pack(&root.join(dir))).unwrap_or_else(|e| panic!("{dir}: {e}"));
         assert_eq!(pkg.manifest.kind, kind);
@@ -126,5 +127,8 @@ fn examples_install_and_load() {
             .any(|c| c.group.is_some() && c.icon.is_some())
     );
     assert!(source.contains("hejka.contacts.badge("));
+    let (_, plugin, source) = lib.plugin("otwieranie").unwrap();
+    assert!(plugin.permissions.is_empty());
+    assert!(source.contains("hejka.openUrl(") && source.contains("hejka.open(\"archive\""));
     let _ = fs::remove_dir_all(lib.root());
 }

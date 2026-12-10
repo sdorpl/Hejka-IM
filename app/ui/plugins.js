@@ -140,6 +140,10 @@ const HejkaPlugins = (() => {
       }),
       // API 3: wiersz informacji wtyczki w otwartej karcie (bez archiwum).
       chatInfo: (account, jid, text) => call("chat-info", { account, jid, text }),
+      // API 3: okno programu – "settings" | "archive" | "vcard" | "add-contact" | "chat" ({ account, jid }).
+      open: (window, args) => call("open", Object.assign({}, args, { window })),
+      // API 3: strona https:// w przeglądarce – tylko w ciągu 5 s po kliknięciu polecenia wtyczki.
+      openUrl: (url) => call("open-url", { url }),
       updateCommand: (command, change) => call("command-update", Object.assign({}, change, { command })),
       playSound: (sound) => call("play-sound", { sound }),
       // API 2 (uprawnienie messages.filter): fn(wiadomość) → nowa treść (tekst), false – zatrzymaj

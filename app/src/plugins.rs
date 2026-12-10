@@ -62,6 +62,8 @@ const MAX_BADGES: usize = 200;
 /// API 3: tekst znaczka kontaktu (`contact-badge`) i najwięcej znaczków jednej wtyczki.
 const MAX_CONTACT_BADGE: usize = 2;
 const MAX_CONTACT_BADGES: usize = 1000;
+/// API 3: jak długo po kliknięciu polecenia wtyczka może otworzyć stronę (`open-url`).
+const URL_GESTURE: Duration = Duration::from_secs(5);
 /// API 3: najwięcej kontaktów w poleceniu miejsca `contacts` (wzór `MultiPopup`).
 const MAX_COMMAND_CONTACTS: usize = 100;
 /// API 3: najdłuższy tekst w poleceniu miejsca `text` (dłuższy zaznaczony tekst – przycięty).
@@ -256,6 +258,8 @@ pub struct Plugins {
     badges: Mutex<BadgeMap>,
     /// API 3: znaczki kontaktów na liście (`contact-badge`), jak znaczki kart.
     contact_badges: Mutex<BadgeMap>,
+    /// API 3: ostatnie kliknięcie polecenia wtyczki – `open-url` tylko krótko po nim, raz.
+    gestures: Mutex<HashMap<String, Instant>>,
     /// API 3: niewysłany tekst zamykanej karty – czeka na `tab-closed` (`draft`).
     drafts: Mutex<HashMap<(u32, String), String>>,
 }
@@ -420,6 +424,7 @@ impl Plugins {
             badges: Mutex::new(HashMap::new()),
             contact_badges: Mutex::new(HashMap::new()),
             drafts: Mutex::new(HashMap::new()),
+            gestures: Mutex::new(HashMap::new()),
         }
     }
 
@@ -642,6 +647,18 @@ impl Plugins {
             badge,
             MAX_CONTACT_BADGES,
         )
+    }
+
+    /// Kliknięcie polecenia wtyczki (`open-url` może po nim otworzyć jedną stronę).
+    fn gesture(&self, id: &str, at: Instant) {
+        lock(&self.gestures).insert(id.to_owned(), at);
+    }
+
+    /// Zużywa kliknięcie: prawda, gdy było nie dawniej niż `URL_GESTURE` przed `now`.
+    fn take_gesture(&self, id: &str, now: Instant) -> bool {
+        lock(&self.gestures)
+            .remove(id)
+            .is_some_and(|at| now.saturating_duration_since(at) <= URL_GESTURE)
     }
 
     /// Niewysłany tekst zamykanej karty (z okna rozmów) – dla `tab-closed`.
@@ -925,6 +942,27 @@ pub enum Action {
         jid: String,
         badge: Option<Badge>,
     },
+    /// Okno programu ze stałej listy (wzór `RunAction`, `AddForm`).
+    Open(OpenTarget),
+    /// Strona `https://` w przeglądarce systemu (wzór `OpenURL`) – tylko po poleceniu użytkownika.
+    OpenUrl {
+        url: String,
+    },
+}
+
+/// Okno programu otwierane przez wtyczkę (`open`, API 3).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OpenTarget {
+    /// Strona wtyczki w oknie „Dodatki” (jej ustawienia).
+    Settings,
+    /// Historia rozmów z kontaktem (pokojem).
+    Archive { account: u32, jid: String },
+    /// Wizytówka kontaktu.
+    VCard { account: u32, jid: String },
+    /// Okno „Dodaj kontakt” z wypełnionym adresem.
+    AddContact { account: Option<u32>, jid: String },
+    /// Rozmowa z kontaktem (karta na wierzchu).
+    Chat { account: u32, jid: String },
 }
 
 /// Akcja na karcie okna rozmów (API 2).
@@ -961,7 +999,12 @@ impl Action {
             Action::ChatInfo { .. } => Permission::ChatInfo,
             Action::TabBadge { .. } => Permission::TabsWrite,
             Action::ContactBadge { .. } => Permission::ContactsRead,
-            Action::Log { .. } | Action::CommandUpdate { .. } => return None,
+            // Rozmowa na wierzchu – jak otwarcie karty (`tab-open`); inne okna nie dają wtyczce danych.
+            Action::Open(OpenTarget::Chat { .. }) => Permission::TabsWrite,
+            Action::Log { .. }
+            | Action::CommandUpdate { .. }
+            | Action::Open(_)
+            | Action::OpenUrl { .. } => return None,
         })
     }
 }
@@ -1210,6 +1253,40 @@ pub fn parse_action(granted: &[Permission], request: &Value) -> Result<Action, S
             jid: peer_arg(a, "jid")?,
             badge: badge_arg(a, MAX_BADGE)?,
         },
+        "open" => {
+            let window = text_arg(a, "window", 32, true)?.unwrap_or_default();
+            Action::Open(match window.as_str() {
+                "settings" => OpenTarget::Settings,
+                "archive" => OpenTarget::Archive {
+                    account: required_account(a)?,
+                    jid: peer_arg(a, "jid")?,
+                },
+                "vcard" => OpenTarget::VCard {
+                    account: required_account(a)?,
+                    jid: bare_arg(a, "jid")?,
+                },
+                "add-contact" => OpenTarget::AddContact {
+                    account: account_arg(a)?,
+                    jid: bare_arg(a, "jid")?,
+                },
+                "chat" => OpenTarget::Chat {
+                    account: required_account(a)?,
+                    jid: peer_arg(a, "jid")?,
+                },
+                _ => {
+                    return Err("„window”: settings, archive, vcard, add-contact albo chat".into());
+                }
+            })
+        }
+        "open-url" => {
+            let url = text_arg(a, "url", 2048, true)?.unwrap_or_default();
+            if !url.trim().to_ascii_lowercase().starts_with("https://") {
+                return Err("„url”: tylko adres https://".into());
+            }
+            Action::OpenUrl {
+                url: crate::services::check_url(&url)?,
+            }
+        }
         "contact-badge" => Action::ContactBadge {
             account: required_account(a)?,
             jid: bare_arg(a, "jid")?,
@@ -1846,6 +1923,34 @@ pub fn tabs_sync(app: &AppHandle) {
     }
 }
 
+/// Okno programu dla wtyczki (`open`, API 3).
+async fn open_window(app: &AppHandle, id: &str, target: OpenTarget) -> Result<(), String> {
+    match target {
+        OpenTarget::Settings => crate::addons::open_plugin_page(app.clone(), id).await,
+        OpenTarget::Archive { account, jid } => {
+            crate::archive::open_archive(app.clone(), Some(account), Some(jid)).await
+        }
+        OpenTarget::VCard { account, jid } => {
+            crate::net::open_vcard(app.clone(), account, Some(jid)).await
+        }
+        OpenTarget::AddContact { account, jid } => {
+            if let Some(a) = account {
+                checked_account(app, a)?;
+            }
+            if let Some(w) = app.get_webview_window("main") {
+                crate::platform::bring_to_front(&w);
+            }
+            let _ = app.emit_to(
+                "main",
+                "plugin-add-contact",
+                json!({ "account": account, "jid": jid }),
+            );
+            Ok(())
+        }
+        OpenTarget::Chat { account, jid } => crate::net::chat_open(app.clone(), account, jid).await,
+    }
+}
+
 /// Ikona znaczka musi być w `plugin.icons` wtyczki.
 fn check_badge_icon(plugins: &Plugins, id: &str, badge: Option<&Badge>) -> Result<(), String> {
     if let Some(icon) = badge.and_then(|b| b.icon.as_deref()) {
@@ -2232,6 +2337,20 @@ async fn execute(app: &AppHandle, id: &str, action: Action) -> Result<Value, Str
             .unwrap_or(Value::Null)),
         Action::StorageSet { key, value } => {
             plugins.edit(id, |r| storage_set(&mut r.data, key, value))??;
+            Ok(Value::Null)
+        }
+        Action::Open(target) => {
+            open_window(app, id, target).await?;
+            Ok(Value::Null)
+        }
+        Action::OpenUrl { url } => {
+            if !plugins.take_gesture(id, Instant::now()) {
+                return Err(
+                    "stronę można otworzyć tylko w ciągu 5 s po kliknięciu polecenia wtyczki"
+                        .into(),
+                );
+            }
+            crate::services::open_url(app.clone(), url)?;
             Ok(Value::Null)
         }
         Action::Log { text } => {
@@ -2687,6 +2806,7 @@ pub fn plugin_command(
         }
         return Ok(());
     }
+    plugins.gesture(&id, Instant::now());
     let _ = app.emit_to(
         "main",
         "plugin-event",
@@ -3474,6 +3594,84 @@ mod tests {
         put_badge(&mut map, "a", (1, "u0@x.pl".into()), None, 3).unwrap();
         put_badge(&mut map, "a", (1, "u9@x.pl".into()), one(), 3).unwrap();
         assert_eq!(map[&(1, "u9@x.pl".to_owned())].len(), 2);
+    }
+
+    #[test]
+    fn api3_open_windows_and_pages() {
+        let none: &[Permission] = &[];
+        let open = |args: Value| parse_action(none, &req("open", args));
+        assert_eq!(
+            open(json!({ "window": "settings" })).unwrap(),
+            Action::Open(OpenTarget::Settings)
+        );
+        assert_eq!(
+            open(json!({ "window": "archive", "account": 1, "jid": "pokoj@muc.x/Ola" })).unwrap(),
+            Action::Open(OpenTarget::Archive {
+                account: 1,
+                jid: "pokoj@muc.x/Ola".into()
+            })
+        );
+        assert_eq!(
+            open(json!({ "window": "add-contact", "jid": "ewa@x.pl" })).unwrap(),
+            Action::Open(OpenTarget::AddContact {
+                account: None,
+                jid: "ewa@x.pl".into()
+            })
+        );
+        // Rozmowa na wierzchu – jak otwarcie karty, z uprawnieniem tabs.write.
+        let chat = req(
+            "open",
+            json!({ "window": "chat", "account": 1, "jid": "ola@x.pl" }),
+        );
+        assert!(
+            parse_action(none, &chat)
+                .unwrap_err()
+                .contains("tabs.write")
+        );
+        assert!(parse_action(&[Permission::TabsWrite], &chat).is_ok());
+        for bad in [
+            json!({ "window": "console" }),
+            json!({}),
+            json!({ "window": "vcard", "account": 1 }),
+            json!({ "window": "vcard", "account": 1, "jid": "a@b/zasób" }),
+            json!({ "window": "archive", "jid": "a@b" }),
+            json!({ "window": "add-contact", "jid": "zły" }),
+        ] {
+            assert!(open(bad.clone()).is_err(), "{bad}");
+        }
+        let url = |u: &str| parse_action(none, &req("open-url", json!({ "url": u })));
+        assert_eq!(
+            url(" https://hejka.example/a?b=1 ").unwrap(),
+            Action::OpenUrl {
+                url: "https://hejka.example/a?b=1".into()
+            }
+        );
+        for bad in [
+            "http://hejka.example/",
+            "javascript:alert(1)",
+            "https://",
+            "https://a b",
+            "file:///etc/passwd",
+        ] {
+            assert!(url(bad).is_err(), "{bad}");
+        }
+        // Strona – raz, najwyżej 5 s po kliknięciu polecenia.
+        let dir = temp("gest");
+        let p = Plugins::load(
+            Library::new(dir.join("addons")),
+            dir.join("plugins.json"),
+            dir.join("m.json"),
+            false,
+        );
+        let t = Instant::now();
+        assert!(!p.take_gesture("a", t));
+        p.gesture("a", t);
+        assert!(p.take_gesture("a", t + Duration::from_secs(4)));
+        assert!(!p.take_gesture("a", t + Duration::from_secs(4)));
+        p.gesture("a", t);
+        assert!(!p.take_gesture("a", t + Duration::from_secs(6)));
+        p.gesture("a", t);
+        assert!(!p.take_gesture("b", t));
     }
 
     #[test]

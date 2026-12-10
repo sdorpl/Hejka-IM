@@ -39,6 +39,7 @@ wtyczki-api2|Wtyczki API 2: lista kontaktów, karty rozmów, dopisek w podpowied
 wtyczki-filtr|Wtyczki API 2: filtry wiadomości przed wysłaniem i przed wyświetleniem (przykład „Skróty”)
 wtyczki-api3|Wtyczki API 3: konta, prośba o uwagę („Konta i uwaga”), niewysłany tekst, informacja i znaczek karty („Niewysłane”)
 wtyczki-polecenia|Wtyczki API 3: ikony i podmenu poleceń, kilka zaznaczonych kontaktów, menu tekstu, znaczek kontaktu („Gwiazdki”)
+wtyczki-otwieranie|Wtyczki API 3: okna programu i strona po poleceniu („Otwieranie okien”)
 gg|Sieć GG
 wyglad|Wygląd systemowy, skórki, „Dostosuj wygląd”
 linie|Skórka z szablonami HTML „Linie”: opcje, menu, uszkodzony szablon, ekran powitalny
@@ -1447,9 +1448,88 @@ $X key ctrl+a
 $X key BackSpace
 $X key ctrl+w
 sleep 1
+# Dalsze scenariusze liczą na jeden kontakt – ewa usunięta (zaznaczenie, Delete, „Tak”).
+wait_window "Hejka IM"
+click 80 227
+$X key Delete
+sleep 0.5
+$X key Return
+sleep 1
+shot 77f-polecenia-po-usunieciu
 kill "$pid"
 wait "$pid" 2>/dev/null || true
 python3 -I -c 'import json,sys; f=sys.argv[1]; d=json.load(open(f)); d["plugins"]["gwiazdki"]["enabled"]=False; json.dump(d, open(f,"w"))' \
+    "$HEJKA_DATA_DIR/plugins.json"
+start_app
+}
+
+# Wtyczki API 3 – otwieranie okien i stron (przykład docs/przyklady/otwieranie): „open” ze stałą listą okien,
+# „open-url” tylko po kliknięciu polecenia. Przeglądarka systemu podmieniona na zapis adresu (xdg-open w PATH).
+sc_wtyczki_otwieranie() {
+echo "Wtyczki API 3: okna programu i strona po poleceniu"
+python3 -I "$root/tools/pack-addon.py" "$root/docs/przyklady/otwieranie" "$out/otwieranie.hjk" >/dev/null
+from=$(($(wc -l <"$out/app.log" 2>/dev/null || echo 0) + 1))
+logged() { tail -n "+$from" "$out/app.log" | grep -q "wtyczka otwieranie: $1"; }
+mkdir -p "$out/bin"
+rm -f "$out/xdg-open.log"
+printf '#!/bin/sh\necho "$@" >>"%s/xdg-open.log"\n' "$out" >"$out/bin/xdg-open"
+chmod +x "$out/bin/xdg-open"
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+old_path="$PATH"
+PATH="$out/bin:$PATH"
+export PATH
+start_app "$out/otwieranie.hjk"
+PATH="$old_path"
+export PATH
+wait_window "Instalator dodatków"
+click 160 120
+$X key Return
+sleep 3
+logged 'uruchomiona' || fail "wtyczka „Otwieranie okien” nie uruchomiła się"
+logged 'strona bez kliknięcia: odmowa' || fail "open-url bez kliknięcia polecenia nie został odrzucony"
+[ ! -f "$out/xdg-open.log" ] || fail "strona otwarta bez kliknięcia"
+wait_window "Hejka IM"
+click 30 10
+sleep 0.5
+shot 78a-otwieranie-menu-program
+click 100 200                    # „Strona pomocy wtyczki” – open-url po kliknięciu
+sleep 2
+logged 'otwarto: pomoc' || fail "open-url po poleceniu nie zadziałał"
+grep -q 'https://hejka.example/pomoc' "$out/xdg-open.log" 2>/dev/null || fail "przeglądarka nie dostała adresu"
+click 30 10
+sleep 0.5
+click 100 177                    # „Ustawienia …” – strona wtyczki w oknie „Dodatki”
+wait_window "Dodatki"
+shot 78b-otwieranie-ustawienia
+$X key Escape
+sleep 1
+wait_window "Hejka IM"
+$X rclick $((WX + 80)) $((WY + 176))
+sleep 0.5
+$X move $((WX + 120)) $((WY + 430))
+sleep 0.5
+shot 78c-otwieranie-menu-kontaktu
+click 140 435                    # „Otwórz” → „Historia rozmów” – open archive
+wait_window "Historia"
+logged 'otwarto: historia' || fail "open archive nie zadziałał"
+shot 78d-otwieranie-historia
+$X key Escape
+sleep 1
+wait_window "Hejka IM"
+$X rclick $((WX + 80)) $((WY + 176))
+sleep 0.5
+$X move $((WX + 120)) $((WY + 430))
+sleep 0.5
+click 180 481                    # „Dodaj kontakt z tego serwera…” – okno z wypełnionym adresem
+sleep 1
+logged 'otwarto: podobny' || fail "open add-contact nie zadziałał"
+shot 78e-otwieranie-dodaj-kontakt
+$X key Escape
+sleep 0.5
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+python3 -I -c 'import json,sys; f=sys.argv[1]; d=json.load(open(f)); d["plugins"]["otwieranie"]["enabled"]=False; json.dump(d, open(f,"w"))' \
     "$HEJKA_DATA_DIR/plugins.json"
 start_app
 }

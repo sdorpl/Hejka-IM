@@ -1833,6 +1833,8 @@ listen("blocklist-changed", refreshOverview);
 listen("notice", notice);
 // Adres xmpp:?roster / ?subscribe – okno dodawania kontaktu z wypełnionymi polami.
 listen("uri-add-contact", ({ jid, name, group }) => addContact(null, jid, { name, group }));
+// Wtyczka (API 3, akcja „open” – „add-contact”): okno dodawania z wypełnionym adresem.
+listen("plugin-add-contact", ({ account, jid }) => addContact(account, jid));
 // Menu zasobnika → „Zmień opis…”.
 listen("change-status", () => changeStatus());
 listen("room-invitation", async ({ account, room, from, reason, password }) => {

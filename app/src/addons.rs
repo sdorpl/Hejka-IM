@@ -863,6 +863,27 @@ pub async fn open_addons(app: AppHandle, kind: Option<Kind>) -> Result<(), Strin
     .map(|_| ())
 }
 
+/// Strona wtyczki w oknie „Dodatki” (zakładka „Wtyczki”, wtyczka wybrana) – akcja `open`
+/// z `settings` (API 3).
+pub async fn open_plugin_page(app: AppHandle, id: &str) -> Result<(), String> {
+    if !is_valid_addon_id(id) {
+        return Err("Nieprawidłowy identyfikator wtyczki".into());
+    }
+    let _ = crate::platform::emit_to(&app, "addons", "addons-pick", id.to_owned());
+    crate::platform::open(
+        &app,
+        crate::platform::Win {
+            label: "addons",
+            title: "Dodatki",
+            url: format!("addons.html#plugin:{id}"),
+            size: (520.0, 420.0),
+            min_size: (420.0, 320.0),
+        },
+        true,
+    )
+    .map(|_| ())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

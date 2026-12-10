@@ -882,7 +882,7 @@ const MAX_NOTE: usize = 4096;
 const NOTES_FILE: &str = "notes.json";
 
 /// Adres do otwarcia: tylko `http`/`https`, bez odstępów i znaków sterujących.
-fn check_url(url: &str) -> Result<String, String> {
+pub(crate) fn check_url(url: &str) -> Result<String, String> {
     let url = url.trim();
     let lower = url.to_ascii_lowercase();
     let scheme = ["http://", "https://"]
