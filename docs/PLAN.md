@@ -1684,7 +1684,9 @@ nowych elementów okna. Proporcje – ok. 80 % pracy w programie (interfejs JS, 
     tylko porcje w pobliżu widocznej części, reszta – puste bloki o zmierzonej wysokości; struktura sekcji,
     szablony skórek, zaznaczenie i nawigacja klawiaturą, gesty – bez zmian. Po: pełna przebudowa 49 ms (było
     499), powrót do Kontaktów 32 ms (349–386), widok Czaty 33 ms (175–207), zamknięcie szukajki 46 ms,
-    3674 obecności 0,3 s (Linux) / ~0,4 s przy 53 fps (emulator), DOM okna ~700 elementów.
+    3674 obecności 0,3 s (Linux) / ~0,4 s przy 53 fps (emulator), DOM okna ~700 elementów. Od 2026-12-10
+    **tylko telefon** – na komputerze zmieniała wygląd i przewijanie listy (decyzja użytkownika: komputer bez
+    zmian z etapu 13); tam wszystkie porcje narysowane, `div.roster-chunk` z `display: contents`.
   - ✅ **Lista z pamięci przed połączeniem:** wersjonowana lista z poprzedniego połączenia od razu na liście
     (kontakty rozłączone, jak po rozłączeniu), zanim serwer odpowie (`Model::preload_roster`, test).
   - ✖ Przyrostowe zmiany listy przy napływie obecności – po wirtualizacji zysk mały (pełny `roster_view`

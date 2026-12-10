@@ -357,7 +357,10 @@ const groupNodes = new Map();
 // obecności po 0,3–1 s). Kontakty grupy idą porcjami po CHUNK_ROWS wierszy (`div.roster-chunk` w sekcji
 // grupy); w drzewie są tylko porcje w pobliżu widocznej części listy, reszta to puste bloki o zmierzonej
 // (albo szacowanej) wysokości – przewijanie i pasek przewijania bez zmian. Struktura sekcji, nagłówki grup,
-// szablony skórek i gesty – jak dotąd (wiersz to nadal `.contact` w `.group`).
+// szablony skórek i gesty – jak dotąd (wiersz to nadal `.contact` w `.group`). Tylko telefon: na komputerze
+// wszystkie porcje są zawsze narysowane, a `div.roster-chunk` nie bierze udziału w układzie (`display:
+// contents`, main.css) – lista wygląda i przewija się jak przed wirtualizacją.
+const VIRTUAL = MOBILE;
 const CHUNK_ROWS = 40;
 // Porcje: klucz grupa+numer → { el, rows, live, height, heightSig }; w kolejności listy – chunkOrder.
 const chunkNodes = new Map();
@@ -457,6 +460,7 @@ function emptyChunk(ch, measured) {
  * o różnicę, żeby treść na ekranie nie skakała. Lista ukryta (inny widok) – nic do zrobienia.
  */
 function updateRosterWindow() {
+  if (!VIRTUAL) return;
   const list = $("#list");
   const lr = list.getBoundingClientRect();
   if (!lr.height) return;
@@ -526,7 +530,7 @@ function renderRoster() {
         if (!ch || usedChunks.has(ck)) ch = { el: h("div", { class: "roster-chunk" }), live: false };
         ch.rows = rows.slice(i * CHUNK_ROWS, (i + 1) * CHUNK_ROWS);
         ch.sig = ch.rows.map((r) => r.key).join("\n");
-        if (ch.live) fillChunk(ch);
+        if (ch.live || !VIRTUAL) fillChunk(ch);
         else emptyChunk(ch, 0);
         for (const r of ch.rows) if (!chunkOfKey.has(r.key)) chunkOfKey.set(r.key, ch);
         usedChunks.set(ck, ch);
