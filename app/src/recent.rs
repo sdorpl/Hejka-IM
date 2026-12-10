@@ -302,12 +302,26 @@ pub struct EventView {
     text: String,
     time: i64,
     read: bool,
+    /// Wpis wtyczki: identyfikator wtyczki, adres `https://` (pusty – bez adresu).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    plugin: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    url: Option<String>,
+    /// Ikona źródła wtyczki (adres `data:` z paczki).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    icon: Option<String>,
 }
 
 /// Inne zdarzenia widoku „Powiadomienia”, od najnowszego (hasło zaproszenia nie trafia do okna).
 #[tauri::command]
-pub fn events_list(state: State<'_, AppState>, net: State<'_, Net>) -> Vec<EventView> {
+pub fn events_list(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    net: State<'_, Net>,
+) -> Vec<EventView> {
     let accounts = state.accounts();
+    let mut icons: std::collections::HashMap<String, std::collections::BTreeMap<String, String>> =
+        Default::default();
     let many = accounts.len() > 1;
     let m = net.model();
     m.events
@@ -315,6 +329,35 @@ pub fn events_list(state: State<'_, AppState>, net: State<'_, Net>) -> Vec<Event
         .iter()
         .filter(|e| m.event_kinds.allows(e.kind))
         .filter_map(|e| {
+            // Wpis wtyczki (API 3): nazwa źródła, tytuł i opis.
+            if let Some(n) = &e.news {
+                return Some(EventView {
+                    id: e.id,
+                    account: 0,
+                    account_name: None,
+                    kind: e.kind,
+                    jid: String::new(),
+                    name: n.source_name.clone(),
+                    text: if e.text.is_empty() {
+                        n.title.clone()
+                    } else {
+                        format!("{} – {}", n.title, e.text)
+                    },
+                    time: e.time,
+                    read: e.read,
+                    plugin: Some(n.plugin.clone()),
+                    url: Some(n.url.clone()),
+                    icon: (!n.icon.is_empty())
+                        .then(|| {
+                            icons
+                                .entry(n.plugin.clone())
+                                .or_insert_with(|| crate::plugins::plugin_icons(&app, &n.plugin))
+                                .get(&n.icon)
+                                .cloned()
+                        })
+                        .flatten(),
+                });
+            }
             let acc = accounts.iter().find(|x| x.id == e.account)?;
             let name = match e.kind {
                 EventKind::Error => acc.jid.clone(),
@@ -331,6 +374,9 @@ pub fn events_list(state: State<'_, AppState>, net: State<'_, Net>) -> Vec<Event
                 text: e.text.clone(),
                 time: e.time,
                 read: e.read,
+                plugin: None,
+                url: None,
+                icon: None,
             })
         })
         .collect()
@@ -383,6 +429,11 @@ pub async fn event_open(app: AppHandle, id: u64) -> Result<(), String> {
         }
         EventKind::FileDone => crate::files::open_transfers(app).await,
         EventKind::Error => crate::net::open_settings(app, Some("accounts".to_owned())).await,
+        // Wpis wtyczki: strona w przeglądarce (adres sprawdzony przy dodaniu i przy odczycie).
+        EventKind::News => match entry.news.map(|n| n.url).filter(|u| !u.is_empty()) {
+            Some(url) => crate::services::open_url(app, url),
+            None => Ok(()),
+        },
     }
 }
 

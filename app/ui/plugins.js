@@ -193,6 +193,12 @@ const HejkaPlugins = (() => {
         return Promise.resolve(null);
       },
       hookSend: (name, data) => call("hook-send", { name, data }),
+      // API 3 (uprawnienie news): źródło powiadomień i jego wpisy w widoku „Powiadomienia”;
+      // zdarzenie „news-fetch” – użytkownik odświeża wpisy.
+      news: Object.freeze({
+        source: (source, name, icon) => call("news-source", { source, name, icon }),
+        item: (source, item) => call("news-item", Object.assign({}, item, { source })),
+      }),
       // API 3 (uprawnienie xmpp): elementy { name, ns, attrs, children } z przestrzeni xmpp.namespaces.
       xmpp: Object.freeze({
         iq: (account, to, type, payload) => call("xmpp-iq", { account, to, type, payload })

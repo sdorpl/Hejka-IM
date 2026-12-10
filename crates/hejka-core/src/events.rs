@@ -7,6 +7,10 @@
 //! ([`store::load_or_default`]).
 //!
 //! To samo zdarzenie (konto, rodzaj, adres) nieprzeczytane nie powtarza się – nowsze zastępuje starsze.
+//!
+//! Wpisy wtyczek (API 3, „źródła powiadomień”, wzór `NewsSource/*`) – rodzaj [`EventKind::News`] bez
+//! konta (`account` = 0) z wtyczką, źródłem, tytułem i adresem `https://`; osobne limity
+//! ([`MAX_NEWS_PER_SOURCE`], [`MAX_NEWS`]), więc wtyczka nie wypchnie zdarzeń kont.
 
 use std::path::Path;
 
@@ -22,6 +26,14 @@ pub const FILE: &str = "events.json";
 pub const MAX_EVENTS: usize = 200;
 /// Najstarsze zdarzenie (sekundy) – 30 dni.
 pub const MAX_AGE: i64 = 30 * 24 * 3600;
+/// Najwięcej wpisów jednego źródła wtyczki i wszystkich wpisów wtyczek.
+pub const MAX_NEWS_PER_SOURCE: usize = 200;
+pub const MAX_NEWS: usize = 1000;
+/// Najdłuższy tytuł wpisu, nazwa źródła, adres i identyfikator źródła.
+pub const MAX_NEWS_TITLE: usize = 200;
+pub const MAX_NEWS_NAME: usize = 64;
+pub const MAX_NEWS_URL: usize = 500;
+pub const MAX_NEWS_SOURCE_ID: usize = 32;
 
 /// Rodzaj zdarzenia.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -39,6 +51,8 @@ pub enum EventKind {
     Online,
     /// Błąd połączenia konta.
     Error,
+    /// Wpis źródła powiadomień wtyczki (API 3).
+    News,
 }
 
 /// Które rodzaje zdarzeń trafiają do widoku i do licznika (Ustawienia → Powiadomienia; domyślnie
@@ -52,6 +66,8 @@ pub struct EventKinds {
     pub invite: bool,
     pub online: bool,
     pub error: bool,
+    /// Wpisy wtyczek (źródła powiadomień).
+    pub news: bool,
 }
 
 impl Default for EventKinds {
@@ -63,6 +79,7 @@ impl Default for EventKinds {
             invite: true,
             online: true,
             error: true,
+            news: true,
         }
     }
 }
@@ -76,6 +93,7 @@ impl EventKinds {
             EventKind::Invite => self.invite,
             EventKind::Online => self.online,
             EventKind::Error => self.error,
+            EventKind::News => self.news,
         }
     }
 }
@@ -98,6 +116,81 @@ pub struct EventEntry {
     pub time: i64,
     #[serde(default)]
     pub read: bool,
+    /// Wpis wtyczki: wtyczka, źródło i jego nazwa, ikona (nazwa z `plugin.icons`), tytuł, adres.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub news: Option<News>,
+}
+
+/// Wpis źródła powiadomień wtyczki.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct News {
+    pub plugin: String,
+    pub source: String,
+    pub source_name: String,
+    #[serde(default)]
+    pub icon: String,
+    pub title: String,
+    /// `https://…` albo pusty.
+    #[serde(default)]
+    pub url: String,
+}
+
+/// Identyfikator źródła: małe litery ASCII, cyfry, `-`, `_`, 1–[`MAX_NEWS_SOURCE_ID`].
+pub fn valid_news_source(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= MAX_NEWS_SOURCE_ID
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_')
+}
+
+/// Adres wpisu: pusty albo `https://` bez odstępów i znaków sterujących, do [`MAX_NEWS_URL`].
+pub fn valid_news_url(url: &str) -> bool {
+    url.is_empty()
+        || (url.len() <= MAX_NEWS_URL
+            && url.len() > "https://".len()
+            && url
+                .get(..8)
+                .is_some_and(|p| p.eq_ignore_ascii_case("https://"))
+            && !url.chars().any(|c| c.is_whitespace() || c.is_control()))
+}
+
+/// Tekst jednowierszowy: bez znaków sterujących, przycięty do `max` znaków.
+fn line(t: &str, max: usize) -> String {
+    t.chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .take(max)
+        .collect()
+}
+
+impl News {
+    /// Oczyszczony wpis; zła wtyczka, źródło, pusty tytuł albo zły adres – `None`.
+    pub fn checked(&self) -> Option<News> {
+        let n = News {
+            plugin: self.plugin.clone(),
+            source: self.source.clone(),
+            source_name: line(&self.source_name, MAX_NEWS_NAME),
+            icon: self.icon.clone(),
+            title: line(&self.title, MAX_NEWS_TITLE),
+            url: self.url.trim().to_owned(),
+        };
+        let icon_ok = n.icon.len() <= 64
+            && n.icon
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+        (crate::settings::is_valid_addon_id(&n.plugin)
+            && valid_news_source(&n.source)
+            && !n.source_name.is_empty()
+            && !n.title.is_empty()
+            && icon_ok
+            && valid_news_url(&n.url))
+        .then_some(n)
+    }
 }
 
 /// Lista zdarzeń, od najnowszego.
@@ -127,6 +220,26 @@ impl Events {
         let items = std::mem::take(&mut self.items);
         let mut max_id = 0;
         for mut e in items {
+            if e.kind == EventKind::News || e.news.is_some() {
+                // Wpis wtyczki: bez konta i adresu, wpis sprawdzony jak przy dodaniu.
+                let Some(n) = e.news.as_ref().and_then(News::checked) else {
+                    continue;
+                };
+                if e.kind != EventKind::News
+                    || e.account != 0
+                    || !e.jid.is_empty()
+                    || self.items.iter().any(|x| x.id == e.id)
+                {
+                    continue;
+                }
+                e.news = Some(n);
+                e.password = None;
+                e.time = e.time.clamp(0, now);
+                e.text = preview(&e.text);
+                max_id = max_id.max(e.id);
+                self.items.push(e);
+                continue;
+            }
             if self.items.len() >= MAX_EVENTS
                 || !known.contains(&AccountId(e.account))
                 || (e.kind != EventKind::Error && !valid_peer(&e.jid))
@@ -153,11 +266,76 @@ impl Events {
         self.prune(now);
     }
 
-    /// Usuwa zdarzenia starsze niż [`MAX_AGE`] i ponad [`MAX_EVENTS`]; `true` – coś usunięto.
+    /// Usuwa zdarzenia starsze niż [`MAX_AGE`], ponad [`MAX_EVENTS`] zdarzeń kont i ponad limity
+    /// wpisów wtyczek (najstarsze); `true` – coś usunięto.
     pub fn prune(&mut self, now: i64) -> bool {
         let before = self.items.len();
         self.items.retain(|e| now - e.time <= MAX_AGE);
-        self.items.truncate(MAX_EVENTS);
+        let (mut accounts, mut news) = (0usize, 0usize);
+        let mut per: std::collections::HashMap<(String, String), usize> = Default::default();
+        // Lista jest od najnowszego – liczymy od początku, nadmiar to najstarsze.
+        self.items.retain(|e| match &e.news {
+            None => {
+                accounts += 1;
+                accounts <= MAX_EVENTS
+            }
+            Some(n) => {
+                news += 1;
+                let c = per.entry((n.plugin.clone(), n.source.clone())).or_default();
+                *c += 1;
+                news <= MAX_NEWS && *c <= MAX_NEWS_PER_SOURCE
+            }
+        });
+        self.items.len() != before
+    }
+
+    /// Wpis wtyczki (nieprzeczytany) z czasem `time` (przyszły – „teraz”). Ten sam wpis (wtyczka,
+    /// źródło, tytuł, adres) już jest – bez zmian, jego numer (odświeżenie źródła nie robi z
+    /// przeczytanego nowego). Zły wpis albo starszy niż [`MAX_AGE`] – `None`.
+    pub fn add_news(&mut self, news: &News, text: &str, time: i64, now: i64) -> Option<u64> {
+        let n = news.checked()?;
+        let time = time.min(now);
+        if now - time > MAX_AGE {
+            return None;
+        }
+        if let Some(e) = self.items.iter().find(|e| {
+            e.news.as_ref().is_some_and(|x| {
+                x.plugin == n.plugin && x.source == n.source && x.title == n.title && x.url == n.url
+            })
+        }) {
+            return Some(e.id);
+        }
+        self.next_id += 1;
+        let entry = EventEntry {
+            id: self.next_id,
+            account: 0,
+            kind: EventKind::News,
+            jid: String::new(),
+            text: preview(text),
+            password: None,
+            time,
+            read: false,
+            news: Some(n),
+        };
+        // Lista od najnowszego.
+        let at = self
+            .items
+            .iter()
+            .position(|e| e.time <= time)
+            .unwrap_or(self.items.len());
+        self.items.insert(at, entry);
+        self.prune(now);
+        self.get(self.next_id).map(|e| e.id)
+    }
+
+    /// Wpisy wtyczki (całej albo jednego źródła) – precz; `true` – coś usunięto.
+    pub fn remove_news(&mut self, plugin: &str, source: Option<&str>) -> bool {
+        let before = self.items.len();
+        self.items.retain(|e| {
+            !e.news
+                .as_ref()
+                .is_some_and(|n| n.plugin == plugin && source.is_none_or(|s| s == n.source))
+        });
         self.items.len() != before
     }
 
@@ -200,6 +378,7 @@ impl Events {
                 password,
                 time: now,
                 read: false,
+                news: None,
             },
         );
         self.prune(now);
@@ -284,6 +463,108 @@ impl Events {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn news(source: &str, title: &str, url: &str) -> News {
+        News {
+            plugin: "kanal".into(),
+            source: source.into(),
+            source_name: "Nowości".into(),
+            icon: String::new(),
+            title: title.into(),
+            url: url.into(),
+        }
+    }
+
+    #[test]
+    fn plugin_news_items_are_checked_limited_and_kept() {
+        let mut ev = Events::default();
+        ev.add(A, EventKind::Auth, "ola@hejka.test", "Prośba", None, NOW)
+            .unwrap();
+        let a = ev
+            .add_news(
+                &news("rss", " Nowa\u{7} wersja ", "https://x.pl/1"),
+                "opis",
+                NOW - 10,
+                NOW,
+            )
+            .unwrap();
+        assert_eq!(
+            ev.get(a).unwrap().news.as_ref().unwrap().title,
+            "Nowa wersja"
+        );
+        assert_eq!(ev.get(a).unwrap().account, 0);
+        // Ten sam wpis – ten sam numer, przeczytany zostaje przeczytany.
+        assert!(ev.mark_read(a));
+        assert_eq!(
+            ev.add_news(&news("rss", "Nowa wersja", "https://x.pl/1"), "", NOW, NOW),
+            Some(a)
+        );
+        assert_eq!(ev.unread(), 1);
+        // Złe wpisy.
+        for bad in [
+            news("RSS", "t", ""),
+            news("rss", "  ", ""),
+            news("rss", "t", "http://x.pl"),
+            news("rss", "t", "https://x.pl/a b"),
+            News {
+                plugin: "Zła".into(),
+                ..news("rss", "t", "")
+            },
+        ] {
+            assert!(ev.add_news(&bad, "", NOW, NOW).is_none(), "{bad:?}");
+        }
+        assert!(
+            ev.add_news(&news("rss", "stary", ""), "", NOW - MAX_AGE - 1, NOW)
+                .is_none()
+        );
+        // Przyszły czas – „teraz”.
+        let f = ev
+            .add_news(&news("rss", "jutro", ""), "", NOW + 999, NOW)
+            .unwrap();
+        assert_eq!(ev.get(f).unwrap().time, NOW);
+        // Limit na źródło – wypadają najstarsze wpisy, zdarzenie konta zostaje.
+        for i in 0..MAX_NEWS_PER_SOURCE + 5 {
+            ev.add_news(
+                &news("dużo", &format!("w{i}"), ""),
+                "",
+                NOW - 1000 + i as i64,
+                NOW,
+            );
+        }
+        let bad_source = |ev: &Events| {
+            ev.items()
+                .iter()
+                .filter(|e| e.news.as_ref().is_some_and(|n| n.source == "dużo"))
+                .count()
+        };
+        // „dużo” to zły identyfikator źródła (nie ASCII) – nic nie dodano.
+        assert_eq!(bad_source(&ev), 0);
+        for i in 0..MAX_NEWS_PER_SOURCE + 5 {
+            ev.add_news(
+                &news("duzo", &format!("w{i}"), ""),
+                "",
+                NOW - 1000 + i as i64,
+                NOW,
+            );
+        }
+        let n = ev
+            .items()
+            .iter()
+            .filter(|e| e.news.as_ref().is_some_and(|n| n.source == "duzo"))
+            .collect::<Vec<_>>();
+        assert_eq!(n.len(), MAX_NEWS_PER_SOURCE);
+        assert!(n.iter().all(|e| e.news.as_ref().unwrap().title != "w0"));
+        assert!(ev.items().iter().any(|e| e.kind == EventKind::Auth));
+        // Zapis i odczyt: wpis wtyczki bez konta przechodzi, podrobiony z kontem – nie.
+        let mut raw = serde_json::to_value(&ev).unwrap();
+        raw["items"][0]["account"] = serde_json::json!(5);
+        let mut back: Events = serde_json::from_value(raw).unwrap();
+        back.sanitize(&[A], NOW);
+        assert_eq!(back.items().len(), ev.items().len() - 1);
+        assert!(ev.remove_news("kanal", Some("duzo")));
+        assert!(ev.remove_news("kanal", None));
+        assert_eq!(ev.items().len(), 1);
+    }
 
     const A: AccountId = AccountId(1);
     const NOW: i64 = 1_800_000_000;

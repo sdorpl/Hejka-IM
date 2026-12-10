@@ -104,6 +104,10 @@
     if (r.event && r.kind === "online") {
       return h("span", { class: "status-dot", "data-status": "available", "aria-hidden": "true" });
     }
+    // Wpis wtyczki – ikona źródła z paczki (adres data:), bez niej – ikona informacji.
+    if (r.event && r.kind === "news" && typeof r.icon === "string" && r.icon.startsWith("data:image/")) {
+      return h("img", { class: "ev-icon ev-plugin-icon", src: r.icon, alt: "" });
+    }
     if (r.event) {
       return h("span", { class: "ev-icon", "data-icon": EVENT_ICONS[r.kind] || "notice-info", "aria-hidden": "true" });
     }
@@ -151,6 +155,7 @@
         },
       });
       if (!el.title && r.jid) el.title = r.jid;
+      if (!el.title && r.url) el.title = r.url;
       return el;
     }));
     const cur = box.querySelector(".picked");
@@ -212,6 +217,8 @@
       { label: "Oznacz wszystkie jako przeczytane", action: () =>
         invoke("unread_mark_all_read", { account: null }).catch(notice) },
       { label: "Usuń wszystko z widoku", danger: true, action: () => invoke("recent_clear").catch(notice) },
+      // API 3: źródła powiadomień wtyczek dostają „news-fetch”.
+      { label: "Odśwież wpisy wtyczek", action: () => invoke("news_fetch").catch(notice) },
     ].filter((it) => it !== undefined), x, y, { head: rowHead(r) });
   }
 

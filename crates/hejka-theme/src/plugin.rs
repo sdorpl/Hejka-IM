@@ -114,10 +114,13 @@ pub enum Permission {
     /// elementy wiadomości i obecności).
     #[serde(rename = "xmpp")]
     Xmpp,
+    /// API 3: źródła powiadomień – wpisy w widoku „Powiadomienia” (`news-source`, `news-item`).
+    #[serde(rename = "news")]
+    News,
 }
 
 impl Permission {
-    pub const ALL: [Permission; 19] = [
+    pub const ALL: [Permission; 20] = [
         Permission::MessagesRead,
         Permission::MessagesSend,
         Permission::ContactsRead,
@@ -137,6 +140,7 @@ impl Permission {
         Permission::ChatInfo,
         Permission::Tune,
         Permission::Xmpp,
+        Permission::News,
     ];
 
     /// Najniższa wersja API, w której wtyczka może prosić o to uprawnienie.
@@ -149,7 +153,7 @@ impl Permission {
             | Permission::Sound
             | Permission::Http
             | Permission::MessagesFilter => 2,
-            Permission::ChatInfo | Permission::Tune | Permission::Xmpp => 3,
+            Permission::ChatInfo | Permission::Tune | Permission::Xmpp | Permission::News => 3,
             _ => 1,
         }
     }
@@ -176,6 +180,7 @@ impl Permission {
             Permission::ChatInfo => "chat.info",
             Permission::Tune => "tune",
             Permission::Xmpp => "xmpp",
+            Permission::News => "news",
         }
     }
 
@@ -202,6 +207,7 @@ impl Permission {
             }
             Permission::ChatInfo => "Dopisywanie informacji w oknie rozmowy",
             Permission::Tune => "Pokazywanie kontaktom słuchanego utworu",
+            Permission::News => "Wpisy w widoku „Powiadomienia” (np. nowości z kanałów)",
             Permission::Xmpp => {
                 "Własne rozszerzenia XMPP: zapytania i dane w wiadomościach (przestrzenie niżej)"
             }

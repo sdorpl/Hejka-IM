@@ -44,6 +44,7 @@ wtyczki-odnosniki|Wtyczki API 3: własne odnośniki w treści rozmowy („Numery
 wtyczki-stany|Wtyczki API 3: słuchany utwór, filtr opisu stanu („Słuchany utwór”)
 wtyczki-xmpp|Wtyczki API 3: własne rozszerzenie XMPP („Pukanie”)
 wtyczki-zaczepy|Wtyczki API 3: wiadomości między wtyczkami („Zaczepy”)
+wtyczki-nowosci|Wtyczki API 3: źródło powiadomień w widoku „Powiadomienia” („Nowości”)
 gg|Sieć GG
 wyglad|Wygląd systemowy, skórki, „Dostosuj wygląd”
 linie|Skórka z szablonami HTML „Linie”: opcje, menu, uszkodzony szablon, ekran powitalny
@@ -1720,6 +1721,44 @@ wait "$pid" 2>/dev/null || true
 python3 -I -c 'import json,sys; f=sys.argv[1]; d=json.load(open(f))
 for p in ("zaczep-odpowiedz", "zaczep-pytanie"): d["plugins"][p]["enabled"]=False
 json.dump(d, open(f,"w"))' "$HEJKA_DATA_DIR/plugins.json"
+start_app
+}
+
+# Wtyczki API 3 – źródła powiadomień (przykład docs/przyklady/nowosci): wpisy wtyczki w widoku
+# „Powiadomienia”, „Odśwież wpisy wtyczek”, klik otwiera stronę wpisu (przeglądarka podmieniona).
+sc_wtyczki_nowosci() {
+echo "Wtyczki API 3: źródło powiadomień"
+python3 -I "$root/tools/pack-addon.py" "$root/docs/przyklady/nowosci" "$out/nowosci.hjk" >/dev/null
+from=$(($(wc -l <"$out/app.log" 2>/dev/null || echo 0) + 1))
+logged() { tail -n "+$from" "$out/app.log" | grep -q "wtyczka nowosci: $1"; }
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+start_with_fake_browser "$out/nowosci.hjk"
+wait_window "Instalator dodatków"
+click 160 120
+$X key Return
+sleep 3
+logged 'uruchomiona' || fail "wtyczka „Nowości” nie uruchomiła się"
+logged 'wpis 2: dodany' || fail "wpis źródła wtyczki nie dodany"
+wait_window "Hejka IM"
+click 117 43                     # widok „Powiadomienia”
+sleep 1
+shot 83a-nowosci-widok
+$X rclick $((WX + 150)) $((WY + 125))   # menu wiersza
+sleep 0.5
+shot 83b-nowosci-menu
+click 155 263                    # „Odśwież wpisy wtyczek” – zdarzenie news-fetch
+sleep 2
+logged 'wpis 3: dodany' || fail "news-fetch nie dotarł do wtyczki"
+click 150 125                    # najnowszy wpis – strona w przeglądarce
+sleep 2
+grep -q 'https://hejka.example/nowosci/3' "$out/xdg-open.log" 2>/dev/null || fail "wpis wtyczki nie otworzył strony"
+shot 83c-nowosci-po-odswiezeniu
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+grep -q 'Wpis numer 2' "$HEJKA_DATA_DIR/events.json" || fail "wpisy wtyczki nie zapisane w events.json"
+python3 -I -c 'import json,sys; f=sys.argv[1]; d=json.load(open(f)); d["plugins"]["nowosci"]["enabled"]=False; json.dump(d, open(f,"w"))' \
+    "$HEJKA_DATA_DIR/plugins.json"
 start_app
 }
 

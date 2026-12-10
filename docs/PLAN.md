@@ -954,10 +954,16 @@ w `docs/przyklady/`. Kolejność (każdy punkt – osobny commit):
    Ustawienie `statuses.publish_tune` – Ustawienia → Bezpieczeństwo („Pokazuj kontaktom słuchany utwór”);
    `now-playing` zwraca, czy utwór trafi do kontaktów; utwór tylko na kontach Jabber (wtyczki protokołowe go nie
    mają). Przykład `docs/przyklady/utwor/`, test okna `wtyczki-stany`.
-7. ☐ **Źródła powiadomień wtyczek** (wzór `NewsSource/*`, `NotificationClosed`; po etapie 11 C): uprawnienie
+7. ✅ **Źródła powiadomień wtyczek** (wzór `NewsSource/*`, `NotificationClosed`; po etapie 11 C): uprawnienie
    `news`, akcje `news-source` (nazwa, ikona z paczki), `news-item` (tytuł, tekst, czas, adres `https://`; do 200
    wpisów na źródło), zdarzenie `news-fetch` (użytkownik odświeża) – wpisy w widoku „Powiadomienia” i jego
    liczniku, wyłączenie źródła w menedżerze. Tą drogą mogą przyjść RSS/IMAP z etapu 10 jako wtyczki.
+   Zrobione (decyzje): wpisy w tym samym `events.json` co zdarzenia kont (rodzaj `news`, bez konta) z osobnymi
+   limitami (200 na źródło, 1000 razem), więc wtyczka nie wypchnie zdarzeń kont; ten sam wpis (źródło, tytuł,
+   adres) się nie dubluje i nie wraca jako nieprzeczytany; odświeżanie – „Odśwież wpisy wtyczek” w menu widoku;
+   wyłączone źródła w `plugins.json` (`news_off`), wyłączenie usuwa wpisy; usunięcie wtyczki – też; rodzaj
+   „Wpisy wtyczek” w Ustawienia → Powiadomienia; ikona źródła z `plugin.icons`. `NotificationClosed` – ✖ (wpis
+   nie ma dymka do zamknięcia). Przykład `docs/przyklady/nowosci/`, test okna `wtyczki-nowosci`.
 8. ✅ **Rozszerzenia XMPP** (wzór `SendXML`, `Interpret/XML`, `XMLDebug`, `XMLIDDebug`, `SetAgent`; zastępuje punkt
    „Rozszerzenia XMPP/IQ” z API 2): `xmpp.namespaces` w opisie (lista przestrzeni nazw pokazana w instalatorze;
    przestrzenie rdzenia – roster, SASL, bind, MUC admin, blokowanie, MAM, carbons… – zabronione), uprawnienie
@@ -1383,7 +1389,7 @@ więc **ponad AQQ** – odstępstwo do opisania w `docs/ANALIZA.md`, z opcją wy
     Menu: Otwórz, Oznacz jako przeczytane, Historia, Wizytówka, Usuń z widoku | Oznacz wszystkie jako
     przeczytane, Usuń wszystko z widoku (napisy jak w AQQ – `TfrmMain.lng` 0138/0140).
   - Wiele kont – wspólna lista z nazwą konta przy wierszu, gdy kont jest więcej niż jedno. Konta GG (dodatek) –
-    tak samo, przez wspólny model rozmów i zdarzeń; wtyczki – w przyszłości punkt rozszerzeń „dodaj zdarzenie”.
+    tak samo, przez wspólny model rozmów i zdarzeń; wtyczki – źródła powiadomień (API 3, etap 8 punkt 7, 2026-12-10).
 - ✅ **Skórki:** (2026-12-09: szablon `event`, miejsce szkieletu `events` nieobowiązkowe – skórki bez niego
   dostają widok za „Czatami”) nowa część kontraktu `events` (`app/ui/skin-contract.json`, szablon wiersza rozmowy i zdarzenia,
   klasy `.unread`, `.room`, `.out`, `.event-<rodzaj>`, licznik na ikonie widoku), wystylowana w skórce wbudowanej

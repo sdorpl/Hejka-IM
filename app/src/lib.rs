@@ -340,6 +340,8 @@ pub fn run() {
             protocols::protocol_list,
             protocols::protocol_link_open,
             plugins::plugin_set_enabled,
+            plugins::plugin_news_set,
+            plugins::news_fetch,
             plugins::plugin_grant,
             plugins::plugin_settings_set,
             plugins::plugin_fix,

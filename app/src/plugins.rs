@@ -85,6 +85,8 @@ const MAX_XMPP_IN: usize = 64;
 /// API 3: najwięcej zaczepów (`hook-register`) jednej wtyczki i najdłuższa nazwa.
 const MAX_HOOKS: usize = 64;
 const MAX_HOOK_NAME: usize = 64;
+/// API 3: najwięcej źródeł powiadomień jednej wtyczki.
+const MAX_NEWS_SOURCES: usize = 8;
 /// API 2: klient HTTP – domyślna i największa odpowiedź.
 const HTTP_DEFAULT: usize = 64 * 1024;
 const HTTP_MAX: usize = 256 * 1024;
@@ -114,6 +116,8 @@ pub struct Record {
     pub data: BTreeMap<String, String>,
     /// Powód wyłączenia przez program (zawieszenie, zalew wiadomości) – do pokazania.
     pub error: String,
+    /// API 3: źródła powiadomień wyłączone przez użytkownika w menedżerze.
+    pub news_off: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -139,6 +143,11 @@ impl Store {
                 r.data.pop_last();
             }
             r.error = contact::clean_text(&r.error, MAX_MESSAGE);
+            r.news_off
+                .retain(|s| hejka_core::events::valid_news_source(s));
+            r.news_off.sort();
+            r.news_off.dedup();
+            r.news_off.truncate(MAX_NEWS_SOURCES);
         }
     }
 }
@@ -281,6 +290,8 @@ pub struct Plugins {
     xmpp_seq: std::sync::atomic::AtomicU64,
     /// API 3: zaczepy wtyczek w kolejności rejestracji: (wtyczka, nazwa).
     hooks: Mutex<Vec<(String, String)>>,
+    /// API 3: źródła powiadomień zgłoszone w tym uruchomieniu: (wtyczka, źródło) → (nazwa, ikona).
+    news: Mutex<BTreeMap<(String, String), (String, String)>>,
 }
 
 /// Wynik zapytania IQ wtyczki: element odpowiedzi albo warunek błędu.
@@ -465,6 +476,7 @@ impl Plugins {
             xmpp_in: Mutex::new(HashMap::new()),
             xmpp_seq: std::sync::atomic::AtomicU64::new(0),
             hooks: Mutex::new(Vec::new()),
+            news: Mutex::new(BTreeMap::new()),
             gestures: Mutex::new(HashMap::new()),
             tune: Mutex::new(TuneState::default()),
         }
@@ -575,8 +587,9 @@ impl Plugins {
         lock(&self.filter_waiters).retain(|_, (p, _)| p != id);
         // Zapytania IQ zatrzymanej wtyczki – bez odpowiedzi (czekające kończą się po czasie).
         lock(&self.xmpp_out).retain(|_, (p, _)| p != id);
-        // Zaczepy zgłasza skrypt przy każdym uruchomieniu.
+        // Zaczepy i źródła powiadomień zgłasza skrypt przy każdym uruchomieniu (wpisy zostają).
         lock(&self.hooks).retain(|(p, _)| p != id);
+        lock(&self.news).retain(|(p, _), _| p != id);
         changed
     }
 
@@ -1043,6 +1056,20 @@ pub enum Action {
         body: String,
         payload: hejka_xmpp::XmlElement,
     },
+    /// Źródło powiadomień (wzór `NewsSource/Add`): identyfikator, nazwa, ikona z `plugin.icons`.
+    NewsSource {
+        source: String,
+        name: String,
+        icon: Option<String>,
+    },
+    /// Wpis źródła w widoku „Powiadomienia” (wzór `NewsSource/Item`).
+    NewsItem {
+        source: String,
+        title: String,
+        text: String,
+        time: Option<i64>,
+        url: String,
+    },
     /// Zaczep na wiadomości innych wtyczek o tej nazwie (wzór `HookEvent`).
     HookRegister {
         name: String,
@@ -1108,6 +1135,7 @@ impl Action {
             Action::XmppIq { .. } | Action::XmppMessage { .. } | Action::XmppIqReply { .. } => {
                 Permission::Xmpp
             }
+            Action::NewsSource { .. } | Action::NewsItem { .. } => Permission::News,
             Action::AccountsList => Permission::StatusRead,
             Action::AttentionSend { .. } => Permission::MessagesSend,
             Action::ChatInfo { .. } => Permission::ChatInfo,
@@ -1466,6 +1494,60 @@ pub fn parse_action(granted: &[Permission], request: &Value) -> Result<Action, S
                     return Err("„window”: settings, archive, vcard, add-contact albo chat".into());
                 }
             })
+        }
+        "news-source" => {
+            let source = text_arg(a, "source", hejka_core::events::MAX_NEWS_SOURCE_ID, true)?
+                .unwrap_or_default();
+            if !hejka_core::events::valid_news_source(&source) {
+                return Err("„source”: małe litery, cyfry, „-”, „_”, do 32 znaków".into());
+            }
+            let name = contact::clean_text(
+                &text_arg(a, "name", hejka_core::events::MAX_NEWS_NAME * 4, true)?
+                    .unwrap_or_default(),
+                hejka_core::events::MAX_NEWS_NAME,
+            );
+            if name.trim().is_empty() {
+                return Err("„name” nie może być pusty".into());
+            }
+            Action::NewsSource {
+                source,
+                name,
+                icon: text_arg(a, "icon", 64, false)?,
+            }
+        }
+        "news-item" => {
+            let source = text_arg(a, "source", hejka_core::events::MAX_NEWS_SOURCE_ID, true)?
+                .unwrap_or_default();
+            let title = contact::clean_text(
+                &text_arg(a, "title", hejka_core::events::MAX_NEWS_TITLE * 4, true)?
+                    .unwrap_or_default(),
+                hejka_core::events::MAX_NEWS_TITLE,
+            );
+            if title.trim().is_empty() {
+                return Err("„title” nie może być pusty".into());
+            }
+            let url = text_arg(a, "url", hejka_core::events::MAX_NEWS_URL, false)?
+                .unwrap_or_default()
+                .trim()
+                .to_owned();
+            if !hejka_core::events::valid_news_url(&url) {
+                return Err("„url”: tylko adres https://".into());
+            }
+            let time = match a.get("time") {
+                None | Some(Value::Null) => None,
+                Some(v) => Some(
+                    v.as_i64()
+                        .filter(|t| *t >= 0)
+                        .ok_or("„time”: sekundy od 1970 r.")?,
+                ),
+            };
+            Action::NewsItem {
+                source,
+                title,
+                text: text_arg(a, "text", MAX_TEXT, false)?.unwrap_or_default(),
+                time,
+                url,
+            }
         }
         "hook-register" => Action::HookRegister {
             name: hook_name(a)?,
@@ -2549,6 +2631,13 @@ fn check_badge_icon(plugins: &Plugins, id: &str, badge: Option<&Badge>) -> Resul
     Ok(())
 }
 
+/// Ikony wtyczki `id` jako adresy `data:` (wpisy źródeł powiadomień w widoku „Powiadomienia”).
+pub fn plugin_icons(app: &AppHandle, id: &str) -> BTreeMap<String, String> {
+    app.try_state::<Plugins>()
+        .map(|p| icon_urls(&p, id))
+        .unwrap_or_default()
+}
+
 /// Ikony wtyczki (`plugin.icons`) jako adresy `data:` dla okien.
 fn icon_urls(plugins: &Plugins, id: &str) -> BTreeMap<String, String> {
     use base64::Engine;
@@ -2922,6 +3011,71 @@ async fn execute(app: &AppHandle, id: &str, action: Action) -> Result<Value, Str
             Ok(Value::Null)
         }
         Action::NowPlaying(tune) => Ok(Value::Bool(tune_request(app, id, tune))),
+        Action::NewsSource { source, name, icon } => {
+            if let Some(i) = &icon {
+                let b = Badge {
+                    text: None,
+                    icon: Some(i.clone()),
+                };
+                check_badge_icon(&plugins, id, Some(&b))?;
+            }
+            {
+                let mut news = lock(&plugins.news);
+                let key = (id.to_owned(), source.clone());
+                if !news.contains_key(&key)
+                    && news.keys().filter(|(p, _)| p == id).count() >= MAX_NEWS_SOURCES
+                {
+                    return Err(format!("najwyżej {MAX_NEWS_SOURCES} źródeł jednej wtyczki"));
+                }
+                news.insert(key, (name, icon.unwrap_or_default()));
+            }
+            let _ = app.emit("plugins-state", ());
+            Ok(Value::Null)
+        }
+        Action::NewsItem {
+            source,
+            title,
+            text,
+            time,
+            url,
+        } => {
+            let Some((name, icon)) = lock(&plugins.news)
+                .get(&(id.to_owned(), source.clone()))
+                .cloned()
+            else {
+                return Err(format!("nieznane źródło „{source}” – najpierw news-source"));
+            };
+            let off = plugins
+                .record(id)
+                .is_some_and(|r| r.news_off.contains(&source));
+            let shown = app.state::<AppState>().settings().notify.events.news;
+            if off || !shown {
+                // Źródło wyłączone przez użytkownika – wpis nie trafia do widoku (bez błędu).
+                return Ok(Value::Null);
+            }
+            let item = hejka_core::events::News {
+                plugin: id.to_owned(),
+                source,
+                source_name: name,
+                icon,
+                title,
+                url,
+            };
+            let now = crate::net::now();
+            let added = {
+                let net = app.state::<Net>();
+                let mut m = net.model();
+                let mut added = None;
+                m.edit_events(|e| {
+                    let before = e.items().len();
+                    added = e.add_news(&item, &text, time.unwrap_or(now), now);
+                    e.items().len() != before
+                });
+                added
+            };
+            crate::recent::touch(app);
+            Ok(added.map_or(Value::Null, |n| json!(n)))
+        }
         Action::HookRegister { name } => {
             add_hook(&mut lock(&plugins.hooks), id, &name)?;
             Ok(Value::Null)
@@ -3596,6 +3750,15 @@ pub struct PluginView {
     api: u32,
     /// Wtyczka WASM w rdzeniu (wtyczka sieci), inaczej skrypt w Workerze.
     wasm: bool,
+    /// API 3: źródła powiadomień (zgłoszone w tym uruchomieniu albo wyłączone przez użytkownika).
+    news: Vec<NewsSourceView>,
+}
+
+#[derive(Serialize)]
+pub struct NewsSourceView {
+    id: String,
+    name: String,
+    enabled: bool,
 }
 
 #[derive(Serialize)]
@@ -3628,7 +3791,26 @@ pub fn plugin_list(plugins: State<'_, Plugins>) -> PluginsView {
                 None => Default::default(),
             };
             let rt = runtime.get(&info.id);
+            let mut news: Vec<NewsSourceView> = lock(&plugins.news)
+                .iter()
+                .filter(|((p, _), _)| *p == info.id)
+                .map(|((_, s), (name, _))| NewsSourceView {
+                    id: s.clone(),
+                    name: name.clone(),
+                    enabled: !r.news_off.contains(s),
+                })
+                .collect();
+            for s in &r.news_off {
+                if !news.iter().any(|n| n.id == *s) {
+                    news.push(NewsSourceView {
+                        id: s.clone(),
+                        name: s.clone(),
+                        enabled: false,
+                    });
+                }
+            }
             PluginView {
+                news,
                 permissions: info
                     .permissions
                     .iter()
@@ -3654,6 +3836,60 @@ pub fn plugin_list(plugins: State<'_, Plugins>) -> PluginsView {
     PluginsView {
         safe: lock(&plugins.safe).clone(),
         plugins: list,
+    }
+}
+
+/// Źródło powiadomień wtyczki włączone albo wyłączone w menedżerze; wyłączone – jego wpisy znikają.
+#[tauri::command]
+pub fn plugin_news_set(
+    app: AppHandle,
+    id: String,
+    source: String,
+    enabled: bool,
+) -> Result<(), String> {
+    let plugins = app.state::<Plugins>();
+    check_installed(&plugins, &id)?;
+    if !hejka_core::events::valid_news_source(&source) {
+        return Err("Nieprawidłowe źródło".into());
+    }
+    plugins.edit(&id, |r| {
+        r.news_off.retain(|s| *s != source);
+        if !enabled && r.news_off.len() < MAX_NEWS_SOURCES {
+            r.news_off.push(source.clone());
+        }
+    })?;
+    if !enabled {
+        app.state::<Net>()
+            .model()
+            .edit_events(|e| e.remove_news(&id, Some(&source)));
+        crate::recent::touch(&app);
+    }
+    let _ = app.emit("plugins-state", ());
+    Ok(())
+}
+
+/// „Odśwież wpisy wtyczek” w widoku „Powiadomienia”: zdarzenie `news-fetch` do wtyczek ze źródłami.
+#[tauri::command]
+pub fn news_fetch(app: AppHandle) {
+    let plugins = app.state::<Plugins>();
+    let by: BTreeMap<String, Vec<String>> =
+        lock(&plugins.news)
+            .keys()
+            .fold(BTreeMap::new(), |mut m, (p, s)| {
+                m.entry(p.clone()).or_insert_with(Vec::new).push(s.clone());
+                m
+            });
+    for (p, sources) in by {
+        let off = plugins.record(&p).map(|r| r.news_off).unwrap_or_default();
+        let sources: Vec<String> = sources.into_iter().filter(|s| !off.contains(s)).collect();
+        if sources.is_empty()
+            || !plugins
+                .recipients(Some(Permission::News), None)
+                .contains(&p)
+        {
+            continue;
+        }
+        emit_event(&app, vec![p], "news-fetch", json!({ "sources": sources }));
     }
 }
 
@@ -4677,6 +4913,80 @@ mod tests {
         assert_eq!(t.wait(now), TUNE_EVERY);
         assert_eq!(t.wait(now + Duration::from_secs(4)), Duration::from_secs(6));
         assert_eq!(t.wait(now + Duration::from_secs(30)), Duration::ZERO);
+    }
+
+    #[test]
+    fn api3_news_sources_and_items() {
+        let n = &[Permission::News];
+        assert!(
+            parse_action(
+                &[],
+                &req("news-source", json!({ "source": "rss", "name": "Kanał" }))
+            )
+            .unwrap_err()
+            .contains("news")
+        );
+        assert_eq!(
+            parse_action(
+                n,
+                &req(
+                    "news-source",
+                    json!({ "source": "rss", "name": " Kanał\u{7} " })
+                )
+            )
+            .unwrap(),
+            Action::NewsSource {
+                source: "rss".into(),
+                name: "Kanał".into(),
+                icon: None
+            }
+        );
+        for bad in [
+            json!({ "source": "RSS", "name": "K" }),
+            json!({ "source": "rss", "name": "  " }),
+            json!({ "source": "", "name": "K" }),
+        ] {
+            assert!(
+                parse_action(n, &req("news-source", bad.clone())).is_err(),
+                "{bad}"
+            );
+        }
+        let Action::NewsItem {
+            title, time, url, ..
+        } = parse_action(
+            n,
+            &req(
+                "news-item",
+                json!({ "source": "rss", "title": "Wersja 1.0", "time": 1_800_000_000,
+                                      "url": "https://hejka.example/1" }),
+            ),
+        )
+        .unwrap()
+        else {
+            panic!()
+        };
+        assert_eq!(
+            (title.as_str(), time, url.as_str()),
+            ("Wersja 1.0", Some(1_800_000_000), "https://hejka.example/1")
+        );
+        for bad in [
+            json!({ "source": "rss", "title": "" }),
+            json!({ "source": "rss", "title": "a", "url": "http://x.pl" }),
+            json!({ "source": "rss", "title": "a", "url": "javascript:alert(1)" }),
+            json!({ "source": "rss", "title": "a", "time": -5 }),
+        ] {
+            assert!(
+                parse_action(n, &req("news-item", bad.clone())).is_err(),
+                "{bad}"
+            );
+        }
+        // Wyłączone źródła z pliku – tylko poprawne, bez powtórzeń, do limitu.
+        let mut st: Store = serde_json::from_value(json!({ "plugins": { "kanal": {
+            "news_off": ["rss", "rss", "ZŁE", "a", "b", "c", "d", "e", "f", "g", "h"] } } }))
+        .unwrap();
+        st.sanitize();
+        assert_eq!(st.plugins["kanal"].news_off.len(), MAX_NEWS_SOURCES);
+        assert!(!st.plugins["kanal"].news_off.contains(&"ZŁE".to_owned()));
     }
 
     #[test]

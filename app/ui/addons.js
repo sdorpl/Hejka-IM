@@ -111,6 +111,11 @@ function renderPlugin(a, p) {
     (a.http || []).length ? h("div", { class: "meta" }, `Pobieranie i wysyłanie (https): ${a.http.join(", ")}`) : "",
     (a.links || []).length ? h("div", { class: "meta" }, `Odnośniki w rozmowach: ${a.links.join("; ")}`) : "",
     (a.xmpp || []).length ? h("div", { class: "meta" }, `Rozszerzenia XMPP: ${a.xmpp.join(", ")}`) : "",
+    // API 3: źródła powiadomień – wyłączone nie dodają wpisów, ich wpisy znikają z widoku.
+    (p.news || []).length ? h("div", { class: "section" }, "Źródła powiadomień") : "",
+    (p.news || []).length ? h("ul", { class: "perms" }, ...p.news.map((n) => h("li", {}, h("label", { class: "check" },
+      h("input", { type: "checkbox", "data-news": n.id, checked: n.enabled, onchange: (ev) => setNews(a, n.id, ev.target.checked) }),
+      n.name)))) : "",
     p.commands.length ? h("div", { class: "section" }, "Polecenia") : "",
     p.commands.length ? h("div", { class: "meta" }, p.commands.map((c) => `${c.label} (${PLACES[c.place]})`)
       .join(", ")) : "",
@@ -123,6 +128,15 @@ function renderPlugin(a, p) {
 async function setEnabled(a, enabled) {
   try {
     await invoke("plugin_set_enabled", { id: a.id, enabled });
+  } catch (e) {
+    notice(e);
+  }
+  load();
+}
+
+async function setNews(a, source, enabled) {
+  try {
+    await invoke("plugin_news_set", { id: a.id, source, enabled });
   } catch (e) {
     notice(e);
   }

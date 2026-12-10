@@ -310,6 +310,11 @@ pub fn addon_remove(app: AppHandle, kind: Kind, id: String) -> Result<(), String
     app.state::<Addons>().lib.remove(kind, &id)?;
     if kind == Kind::Plugin {
         app.state::<crate::plugins::Plugins>().removed(&id)?;
+        // Wpisy jej źródeł powiadomień – precz z widoku „Powiadomienia”.
+        app.state::<crate::net::Net>()
+            .model()
+            .edit_events(|e| e.remove_news(&id, None));
+        crate::recent::touch(&app);
         crate::net::disconnect_protocol(&app, &id);
         crate::plugins::changed(&app);
     }

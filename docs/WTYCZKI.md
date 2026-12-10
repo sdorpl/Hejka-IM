@@ -28,6 +28,8 @@ Przykłady:
   i odpowiedź na zapytanie IQ `<ile/>` (`xmpp.namespaces`, `hejka.xmpp`, zdarzenia `xmpp-extension` i `xmpp-iq`).
 - `docs/przyklady/zaczep-pytanie/` i `docs/przyklady/zaczep-odpowiedz/` (API 3) – wiadomości między wtyczkami:
   polecenie jednej rozgłasza „przyklad/ping”, druga odpowiada „przyklad/pong”.
+- `docs/przyklady/nowosci/` (API 3) – źródło powiadomień: wpisy z ikoną źródła w widoku „Powiadomienia”,
+  odświeżanie (`news-fetch`), klik otwiera stronę wpisu.
 
 Paczka: `python3 -I tools/pack-addon.py docs/przyklady/autoodpowiedz autoodpowiedz.hjk`.
 
@@ -123,6 +125,7 @@ Innych pól w części `plugin` być nie może (paczka zostanie odrzucona).
 | `status.write` (API 3 – więcej) | także filtr opisu stanu `hejka.filter("status")` |
 | `tune` (API 3) | akcja `now-playing` – słuchany utwór pokazywany kontaktom (XEP-0118), gdy użytkownik na to pozwolił |
 | `xmpp` (API 3) | akcje `xmpp-iq`, `xmpp-message`, `xmpp-iq-reply`, zdarzenia `xmpp-iq`, `xmpp-extension` – tylko w przestrzeniach `xmpp.namespaces` |
+| `news` (API 3) | akcje `news-source`, `news-item`, zdarzenie `news-fetch` – wpisy w widoku „Powiadomienia” |
 | `contacts.read` (API 3 – więcej) | także zdarzenia `contact-updated`, `contacts-ready`; pole `blocked` w kontakcie; akcja `contact-badge` |
 | `messages.read` (API 3 – więcej) | także zdarzenie `attention` |
 | `messages.send` (API 3 – więcej) | także akcja `attention-send` |
@@ -181,6 +184,8 @@ hejka.xmpp.message(konto, adres, element, { body?, type? })  // = call("xmpp-mes
 hejka.on("xmpp-iq", (q) => element | null | false)  // odpowiedź na zapytanie do nas (niżej)
 hejka.hook(nazwa, (dane, od) => …)    // zaczep na wiadomości innych wtyczek (akcja „hook-register”)
 hejka.hookSend(nazwa, dane)           // = call("hook-send", { name, data }) → liczba odbiorców
+hejka.news.source(źródło, nazwa, ikona?)  // = call("news-source", …) – źródło powiadomień
+hejka.news.item(źródło, { title, text?, time?, url? })  // = call("news-item", …) → numer wpisu albo null
 ```
 
 Kontakt (`contacts-list`, `contact-get`): `{ account, jid, name, groups, status, description, subscription,
@@ -222,6 +227,7 @@ wczytana w tym połączeniu (jak zdarzenie `contacts-ready`). Kolejność – ja
 | `xmpp-iq` (API 3) | `{ request, account, from, type, payload }` – zapytanie IQ do nas (`type`: `get`/`set`) z elementem w przestrzeni wtyczki; dostaje je tylko pierwsza (według identyfikatora) włączona wtyczka z tą przestrzenią. Odpowiada pierwsza funkcja, która zwróci coś innego niż `undefined`: element – wynik, `null` – pusty wynik, `false` albo wyjątek – błąd. Bez odpowiedzi w **5 s** – błąd `service-unavailable` | `xmpp` |
 | `xmpp-extension` (API 3) | `{ account, from, stanza, payload }` – element z przestrzeni wtyczki w wiadomości (`stanza: "message"`) albo obecności (`"presence"`); do 4 elementów z jednej strofy, bez kopii z archiwum serwera | `xmpp` |
 | `hook` (API 3) | `{ name, data, from }` – wiadomość innej wtyczki (`from` – jej identyfikator, wpisuje program); obsługuje ją `hejka.hook(name, fn)` – `fn(data, from)`, nie `hejka.on` | – (zaczep) |
+| `news-fetch` (API 3) | `{ sources }` – użytkownik wybrał „Odśwież wpisy wtyczek” w menu widoku „Powiadomienia”; `sources` – włączone źródła tej wtyczki | `news` |
 | `attention` (API 3) | `{ account, jid }` – kontakt prosi o uwagę (XEP-0224); tylko prośby, które program przyjął: opcja „Pozwalaj innym na proszenie o moją uwagę” (Ustawienia → Rozmowa) włączona, kontakt z listy, najwyżej jedna na 10 s od kontaktu | `messages.read` |
 
 Stany: `available` (Połączony), `chatty` (Wolny), `away` (Oddalony), `extended_away` (Nieobecny), `busy` (Zajęty),
@@ -267,6 +273,8 @@ Stany: `available` (Połączony), `chatty` (Wolny), `away` (Oddalony), `extended
 | `xmpp-iq-reply` (API 3) | `request`, `payload?` albo `error: true` | `xmpp` | odpowiedź na zdarzenie `xmpp-iq` – woła ją sam `hejka.on("xmpp-iq", …)` |
 | `hook-register` (API 3) | `name` – litery i cyfry ASCII, `.`, `_`, `-`, `/`, 1–64 znaki | – | zaczep na wiadomości o tej nazwie (wzór `HookEvent`); woła je `hejka.hook` przy pierwszej funkcji dla nazwy. Do 64 zaczepów na wtyczkę; znikają z zatrzymaniem wtyczki |
 | `hook-send` (API 3) | `name`, `data` – dowolny JSON (do 16 KiB) | – | rozgłoszenie do wtyczek zaczepionych na `name` (wzór `SendHook`) w kolejności rejestracji, bez nadawcy i bez odpowiedzi (odpowiedź – osobna wiadomość). Wynik – liczba odbiorców. **Dane dostaje każda wtyczka, która zaczepi się na nazwę** – nie wysyłaj nimi sekretów; nazwy poprzedzaj identyfikatorem wtyczki albo projektu (`moja-wtyczka/…`). Wtyczki protokołowe (WASM) – w API 3 wtyczek protokołowych |
+| `news-source` (API 3) | `source` – małe litery, cyfry, `-`, `_` (do 32), `name` (do 64 znaków), `icon?` – nazwa z `plugin.icons` | `news` | źródło powiadomień (wzór `NewsSource/Add`) – zgłaszane przy każdym uruchomieniu; do 8 na wtyczkę. Menedżer wtyczek pokazuje źródła z polem „włączone” – wyłączone nie dodaje wpisów, a jego wpisy znikają |
+| `news-item` (API 3) | `source`, `title` (do 200 znaków), `text?`, `time?` (sekundy od 1970 r.; przyszły – „teraz”, starszy niż 30 dni – pominięty), `url?` (`https://`, do 500 znaków) | `news` | wpis w widoku „Powiadomienia” i jego liczniku (wzór `NewsSource/Item`): nazwa i ikona źródła, „tytuł – opis”, klik otwiera `url` w przeglądarce. Ten sam wpis (źródło, tytuł, adres) drugi raz – bez zmian, wynik to jego numer (odświeżenie nie robi z przeczytanego nowego); źródło wyłączone albo „Wpisy wtyczek” wyłączone w Ustawienia → Powiadomienia – `null`. Do 200 wpisów na źródło i 1000 wszystkich (najstarsze wypadają), wpisy żyją 30 dni; usunięcie wtyczki usuwa jej wpisy |
 | `filter-register` (API 2) | `phase`: `send`, `display` albo (API 3) `status` | `messages.filter` (`status` – `status.write`) | zgłoszenie filtra etapu (woła je `hejka.filter` przy pierwszym filtrze etapu); ważne do zatrzymania wtyczki |
 
 Akcje są ograniczone do 20 naraz i 5 na sekundę – częstsze kończą się błędem „Za dużo akcji naraz”. Akcja ponad
