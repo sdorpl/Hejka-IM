@@ -499,6 +499,7 @@ do dziennika programu.
 | `message-error` | 3 | `to`, `id`, `text` | wiadomość nie została wysłana – na razie komunikat programu (okno rozmowy nie ma jeszcze błędów przy pojedynczych wiadomościach) |
 | `attention` | 3 | `from` | kontakt prosi o uwagę – jak „Zwróć uwagę” w XMPP (dźwięk, potrząśnięcie okna według ustawień) |
 | `hook-register` / `hook-send` | 3 | `name`; `data` (do 16 KiB) | zaczepy – wiadomości między wtyczkami, zasady jak dla wtyczek JS; zaczep zgłasza się dla wtyczki (wszystkich jej sesji), wiadomość ze zdarzenia `hook` trafia do każdej połączonej sesji |
+| `account-password` | 3 | `password` | nowe hasło konta tej sesji do magazynu haseł programu (np. po zmianie hasła w sieci) – tylko hasło, które użytkownik wpisał w polu hasła (`kind: password`) ostatniego okna wtyczki i zatwierdził przyciskiem `ok`, `yes` albo `accept`; inne – odrzucone. Program pokazuje komunikat o zapisaniu |
 | `dialog` | 3 | `request` (własny numer), `title`, `text`, `buttons`, `fields`, `image`, `table` (opis niżej) | okno dialogowe wtyczki w oknie programu; odpowiedź – zdarzenie `dialog-reply` |
 | `dialog-close` | 3 | `request` | zamknięcie okna wtyczki bez odpowiedzi |
 

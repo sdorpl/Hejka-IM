@@ -17,7 +17,8 @@
 //! API 3 dodaje okna dialogowe wtyczki ([`Dialog`]: akcje `dialog`, `dialog-close`, zdarzenie
 //! `dialog-reply`), identyfikatory wiadomości z potwierdzeniami (`message-ack`, `message-error`)
 //! i prośbę o uwagę w obie strony (`attention`) oraz zaczepy – wiadomości między wtyczkami
-//! (`hook-register`, `hook-send`, zdarzenie `hook`).
+//! (`hook-register`, `hook-send`, zdarzenie `hook`) i zapis nowego hasła konta
+//! (`account-password` – tylko hasło wpisane w oknie wtyczki).
 
 mod dialog;
 mod directory;
@@ -86,6 +87,12 @@ pub trait PluginHost: Send + Sync {
     fn dialog(&self, dialog: Option<&Dialog>) -> Result<(), String> {
         let _ = dialog;
         Err("okna wtyczki niedostępne".into())
+    }
+    /// Nowe hasło konta tej sesji (API 3, `account-password`) do magazynu haseł programu – sesja
+    /// przekazuje tylko hasło wpisane przez użytkownika w polu hasła okna wtyczki.
+    fn account_password(&self, password: Secret) -> Result<(), String> {
+        let _ = password;
+        Err("zmiana hasła niedostępna".into())
     }
     /// Zaczep (API 3, jak `hook-register` wtyczek JS): wtyczka chce dostawać wiadomości `name`.
     /// Nazwę i limity sprawdza program.
@@ -243,6 +250,9 @@ struct Session {
     search_seq: u32,
     /// Otwarte okno wtyczki (API 3) – najwyżej jedno na sesję.
     dialog: Option<Dialog>,
+    /// Hasła wpisane przez użytkownika w ostatniej odpowiedzi okna – jedyne, które wtyczka może
+    /// zapisać akcją `account-password`.
+    typed_passwords: Vec<String>,
 }
 
 /// Kanał zdarzeń sesji (jak z `hejka_xmpp::spawn`).
@@ -285,6 +295,7 @@ async fn run(
         search: 0,
         search_seq: 0,
         dialog: None,
+        typed_passwords: Vec::new(),
     };
     let start = json!({
         "api": s.cfg.api, "type": "start",
@@ -519,6 +530,7 @@ impl Session {
                 let Some(dialog) = &self.dialog else { return };
                 match dialog.reply(&data) {
                     Ok(reply) => {
+                        self.typed_passwords = dialog.typed_passwords(&reply);
                         self.dialog = None;
                         self.event("dialog-reply", reply)
                     }
@@ -1046,6 +1058,21 @@ impl Session {
                     let data = args.get("data").cloned().unwrap_or(Value::Null);
                     host.hook_send(hook, data)?;
                 }
+            }
+            "account-password" => {
+                let host = self.cfg.host.clone().ok_or("zmiana hasła niedostępna")?;
+                let password = args
+                    .get("password")
+                    .and_then(Value::as_str)
+                    .ok_or("brak „password”")?;
+                // Tylko hasło wpisane przez użytkownika w oknie wtyczki (po jego potwierdzeniu
+                // przyciskiem) – wtyczka nie podmieni hasła po cichu.
+                if !self.typed_passwords.iter().any(|p| p == password) {
+                    return Err("hasło nie pochodzi z okna wtyczki".into());
+                }
+                self.typed_passwords.clear();
+                let secret = Secret::new(password.to_owned()).map_err(|e| e.to_string())?;
+                host.account_password(secret)?;
             }
             "message-ack" => {
                 let from = self.jid(str_id(args, "from")?);

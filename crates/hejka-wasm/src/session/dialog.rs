@@ -41,7 +41,8 @@ pub struct Dialog {
     /// `table` (`columns`, `rows`) albo `null`.
     pub view: Value,
     buttons: Vec<&'static str>,
-    fields: Vec<(String, usize)>,
+    /// Pola: nazwa, limit, pole hasła.
+    fields: Vec<(String, usize, bool)>,
 }
 
 fn line(args: &Value, key: &str, max: usize) -> String {
@@ -123,7 +124,7 @@ impl Dialog {
                     .and_then(Value::as_str)
                     .filter(|n| valid_field_name(n))
                     .ok_or("pole: zła „name” (litery, cyfry, _ i -, do 32 znaków)")?;
-                if fields.iter().any(|(n, _)| n == name) {
+                if fields.iter().any(|(n, _, _)| n == name) {
                     return Err(format!("pole „{name}” powtórzone"));
                 }
                 let kind = match f.get("kind").and_then(Value::as_str) {
@@ -155,7 +156,7 @@ impl Dialog {
                     "max": max,
                     "value": value,
                 }));
-                fields.push((name.to_owned(), max));
+                fields.push((name.to_owned(), max, kind == "password"));
             }
         }
 
@@ -252,7 +253,7 @@ impl Dialog {
             .ok_or("przycisku nie ma w tym oknie")?;
         let given = data.get("values").and_then(Value::as_object);
         let mut values = Map::new();
-        for (name, max) in &self.fields {
+        for (name, max, _) in &self.fields {
             let v = given
                 .and_then(|g| g.get(name))
                 .and_then(Value::as_str)
@@ -261,6 +262,22 @@ impl Dialog {
             values.insert(name.clone(), Value::String(v));
         }
         Ok(json!({ "request": self.request, "button": button, "values": values }))
+    }
+
+    /// Niepuste wartości pól hasła z odpowiedzi [`Dialog::reply`] potwierdzonej przyciskiem
+    /// `ok`, `yes` albo `accept` – hasła wpisane i zatwierdzone przez użytkownika (dla
+    /// `account-password`).
+    pub fn typed_passwords(&self, reply: &Value) -> Vec<String> {
+        if !matches!(reply["button"].as_str(), Some("ok" | "yes" | "accept")) {
+            return Vec::new();
+        }
+        self.fields
+            .iter()
+            .filter(|(_, _, password)| *password)
+            .filter_map(|(name, _, _)| reply["values"][name].as_str())
+            .filter(|v| !v.is_empty())
+            .map(str::to_owned)
+            .collect()
     }
 }
 
@@ -338,6 +355,14 @@ mod tests {
                 .unwrap()["values"],
             json!({ "nowe": "" })
         );
+        let r = d
+            .reply(&json!({ "request": 3, "button": "ok", "values": { "nowe": "abcd" } }))
+            .unwrap();
+        assert_eq!(d.typed_passwords(&r), ["abcd"]);
+        let r = d
+            .reply(&json!({ "request": 3, "button": "cancel", "values": { "nowe": "abcd" } }))
+            .unwrap();
+        assert!(d.typed_passwords(&r).is_empty());
         assert!(d.reply(&json!({ "request": 4, "button": "ok" })).is_err());
         assert!(d.reply(&json!({ "request": 3, "button": "yes" })).is_err());
     }

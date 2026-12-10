@@ -1857,6 +1857,24 @@ impl hejka_wasm::PluginHost for ProtocolHost {
         })?
     }
 
+    fn account_password(&self, password: hejka_core::account::Secret) -> Result<(), String> {
+        let state = self.app.state::<crate::state::AppState>();
+        let saved = state.replace_saved_password(AccountId(self.account), password)?;
+        let jid = state
+            .accounts()
+            .into_iter()
+            .find(|a| a.id == self.account)
+            .map(|a| a.jid)
+            .unwrap_or_default();
+        let text = if saved {
+            format!("Nowe hasło konta {jid} zostało zapamiętane.")
+        } else {
+            format!("Hasło konta {jid} zostało zmienione (program nie pamięta hasła tego konta).")
+        };
+        let _ = self.app.emit("notice", text);
+        Ok(())
+    }
+
     fn hook_register(&self, name: &str) -> Result<(), String> {
         let name = hook_name(&json!({ "name": name }))?;
         add_hook(

@@ -48,6 +48,8 @@ struct TestHost {
     /// Zaczepy: zgłoszone nazwy i wysłane wiadomości.
     hooks: Mutex<Vec<String>>,
     hook_sent: Mutex<Vec<(String, Value)>>,
+    /// Hasła zapisane akcją `account-password`.
+    passwords: Mutex<Vec<String>>,
 }
 
 impl PluginHost for TestHost {
@@ -67,6 +69,13 @@ impl PluginHost for TestHost {
             Some(v) => d.insert(key.to_owned(), v),
             None => d.remove(key),
         };
+        Ok(())
+    }
+    fn account_password(&self, password: Secret) -> Result<(), String> {
+        self.passwords
+            .lock()
+            .unwrap()
+            .push(password.expose().to_owned());
         Ok(())
     }
     fn hook_register(&self, name: &str) -> Result<(), String> {
@@ -574,6 +583,40 @@ async fn api3_dialog() {
     assert_eq!(dialogs(3).await[2], None);
     // Po jedynej odpowiedzi wtyczka dostała już tylko rozłączenie.
     assert_eq!(peer.lines.recv().await.unwrap()["event"], "disconnect");
+}
+
+/// API 3: nowe hasło konta – tylko wpisane przez użytkownika w polu hasła okna wtyczki.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_account_password() {
+    let host = Arc::new(TestHost::default());
+    let mut cfg = config(3, None);
+    cfg.host = Some(host.clone());
+    let (handle, mut rx, mut peer) = online(cfg).await;
+    let sync = |peer: &Peer| peer.act("storage-get", json!({ "key": "x" }));
+    // Bez okna – odmowa.
+    peer.act("account-password", json!({ "password": "nowe-haslo" }));
+    peer.act(
+        "dialog",
+        json!({ "request": 9, "title": "Zmiana hasła",
+                "fields": [{ "name": "nowe", "kind": "password" }, { "name": "kod" }] }),
+    );
+    sync(&peer);
+    peer.event("storage").await;
+    handle.send(Command::Plugin {
+        name: "dialog-reply".into(),
+        data: json!({ "request": 9, "button": "ok", "values": { "nowe": "nowe-haslo", "kod": "ab" } }),
+    });
+    peer.event("dialog-reply").await;
+    // Wartość pola tekstowego to nie hasło; inne hasło – odmowa; wpisane – zapisane raz.
+    peer.act("account-password", json!({ "password": "ab" }));
+    peer.act("account-password", json!({ "password": "inne" }));
+    peer.act("account-password", json!({ "password": "nowe-haslo" }));
+    peer.act("account-password", json!({ "password": "nowe-haslo" }));
+    sync(&peer);
+    peer.event("storage").await;
+    assert_eq!(*host.passwords.lock().unwrap(), ["nowe-haslo"]);
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
 }
 
 /// API 3: identyfikator wiadomości, potwierdzenia, błąd wiadomości i prośba o uwagę.

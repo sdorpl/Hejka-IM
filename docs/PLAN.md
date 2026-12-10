@@ -1285,7 +1285,9 @@ commit w programie, potem w `Hejka-GG`):
    `name`, `size`) i `file-read` w odpowiedzi na prośbę wtyczki `file-next` (porcje do 64 KiB – wtyczka nie
    dostaje ścieżki). Dla GG: przesyłanie plików GG 11 (`GG112TransferInfo*` – przez serwer sieci, sposób
    do ustalenia z opisu libgadu i numerem testowym).
-5. ☐ **Zmiana hasła i własny profil** – przez `dialog` z polami (stare, nowe hasło, kod z obrazka); zmiana hasła
+5. ◐ **Zmiana hasła i własny profil** (2026-12-10 program ✅: akcja `account-password`, test sesji
+   `api3_account_password`; decyzja – „potwierdzenie użytkownika” to wpisanie hasła w polu hasła okna
+   wtyczki i zatwierdzenie go `ok`/`yes`/`accept`: sesja przyjmuje tylko takie hasło, raz; zostaje część GG) – przez `dialog` z polami (stare, nowe hasło, kod z obrazka); zmiana hasła
    konta wtyczki zapisuje nowe hasło w magazynie haseł programu akcją `account-password` (tylko dla konta tej
    sesji, po potwierdzeniu użytkownika). Dla GG – czy usługa zmiany hasła i kodu z obrazka jeszcze działa,
    sprawdzić numerem testowym; jeśli nie – ✖ z odesłaniem do strony konta (`protocol.links.account`), jak
