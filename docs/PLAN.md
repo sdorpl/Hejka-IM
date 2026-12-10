@@ -1504,7 +1504,9 @@ nowych elementów okna. Proporcje – ok. 80 % pracy w programie (interfejs JS, 
 
 ### G. Testy i kolejność ☐
 
-- Kolejność: (0) opcja `settings.touch.modern` i wymuszenie trybu telefonu w teście okna (zmienna środowiskowa
+- Kolejność: (0) ✅ (2026-12-10: `touch.modern` / `touch.bottom_bar` / `touch.swipes` / `touch.chat_font`
+  w `hejka-core` z testem odczytu; `HEJKA_TEST_PHONE=1` tylko z `HEJKA_DATA_DIR` – okno główne tworzone w rdzeniu
+  ze znacznikiem trybu telefonu, scenariusz `telefon`) opcja `settings.touch.modern` i wymuszenie trybu telefonu w teście okna (zmienna środowiskowa
   tylko w buildzie testowym, wąskie okno – scenariusz `telefon`) → A → B → C → D (lista, rozmowa, Powiadomienia,
   stos widoków; bez przeciągnięcia w dół – decyzja 3) → E (dolny pasek – domyślny, decyzja 1);
   etap 12 „Wyszukiwarka” i „Zbiorowe zarządzanie” (tryb zaznaczania) – przed D, bo dzielą przytrzymanie i pasek.

@@ -88,6 +88,8 @@ pub struct SettingsPatch {
     pub show_splash: Option<bool>,
     /// Wartości opcji skórek (całość; komenda `skin_options_set` sprawdza je ze skórką).
     pub skin_options: Option<hejka_core::settings::SkinOptionValues>,
+    /// Interfejs dotykowy telefonu (etap 13).
+    pub touch: Option<hejka_core::settings::TouchSettings>,
 }
 
 /// Informacje o programie dla okna „O programie” i nagłówka.
@@ -216,6 +218,9 @@ impl AppState {
         }
         if let Some(v) = patch.show_splash {
             next.show_splash = v;
+        }
+        if let Some(v) = patch.touch {
+            next.touch = v;
         }
         // Listy z okna – te same limity co dla pliku.
         next.sanitize();
@@ -534,6 +539,16 @@ mod tests {
         let again = AppState::load(DataDir::open(&root).unwrap());
         assert!(!again.settings().show_offline);
         assert!(serde_json::from_str::<SettingsPatch>(r#"{"nieznane":1}"#).is_err());
+        // Interfejs telefonu z okna (etap 13): nieznane wartości – domyślne, czcionka przycięta i zapisana.
+        let patch: SettingsPatch = serde_json::from_str(
+            r#"{"touch":{"modern":true,"swipes":"x","bottom_bar":false,"chat_font":999}}"#,
+        )
+        .unwrap();
+        let s = st.update_settings(patch).unwrap();
+        assert!(s.touch.modern && s.touch.swipes && !s.touch.bottom_bar);
+        assert_eq!(s.touch.chat_font, hejka_core::settings::CHAT_FONT_MAX);
+        let again = AppState::load(DataDir::open(&root).unwrap());
+        assert!(again.settings().touch.modern);
     }
 
     #[test]

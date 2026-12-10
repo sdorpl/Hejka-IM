@@ -538,6 +538,9 @@ pub struct WindowStyle {
     /// Cień ramki, o który okno jest większe z każdej strony (px; 0 – bez cienia). Okno rysuje ramkę
     /// o tyle do środka (`--hk-sh`); to samo źródło co rozmiar okien (`platform::sync_frames`).
     frame_shadow: u32,
+    /// Interfejs dotykowy telefonu (etap 13): `<html class="touch-modern">` tylko na telefonie przy
+    /// włączonej opcji (`common.js`).
+    touch: hejka_core::settings::TouchSettings,
 }
 
 /// Styl okna głównego dla platformy: na komputerze według ustawienia („według platformy” – Normalny),
@@ -545,7 +548,7 @@ pub struct WindowStyle {
 /// (decyzja użytkownika 2026-12-07; zapisany „Normalny”, np. z importu ustawień, też daje Kompaktowy).
 /// Hybrydowy działa tylko z własną ramką (przyciski w pasku tytułu); bez niej – Normalny.
 pub fn effective_main_style(style: MainStyle, frame: bool) -> MainStyle {
-    main_style_for(style, cfg!(mobile), frame)
+    main_style_for(style, crate::platform::is_phone(), frame)
 }
 
 fn main_style_for(style: MainStyle, mobile: bool, frame: bool) -> MainStyle {
@@ -566,7 +569,7 @@ pub fn custom_frame(app: &AppHandle) -> bool {
 /// Własna ramka okien (jak [`custom_frame`]) i jej cień w px (`skin.frame_shadow`, tylko przy
 /// `frame_transparent`); `None` – ramka systemu.
 pub fn current_frame(app: &AppHandle) -> Option<u32> {
-    if cfg!(mobile) {
+    if crate::platform::is_phone() {
         return None;
     }
     let settings = app.state::<AppState>().settings();
@@ -620,6 +623,7 @@ pub fn skin_style(app: AppHandle, window: tauri::WebviewWindow) -> WindowStyle {
         problems,
         icons: hejka_theme::icons::for_window(&style.icons),
         options: settings.appearance.options,
+        touch: settings.touch,
         skin_values: hejka_theme::skin_options::resolve_all(
             &style.options,
             settings.skin_options.0.get(&id),

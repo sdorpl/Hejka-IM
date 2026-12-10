@@ -36,8 +36,11 @@
   try { window.__TAURI_INTERNALS__ = window.parent.__TAURI_INTERNALS__; } catch {}
 })();
 
-/** Ekran dotykowy telefonu (Android) – układ jednego okna z widokami. */
-if (/Android/i.test(navigator.userAgent)) document.documentElement.classList.add("mobile");
+/** Ekran dotykowy telefonu (Android) – układ jednego okna z widokami. W teście okna na komputerze
+ *  tryb telefonu włącza rdzeń (`platform::test_phone`, znacznik przed skryptami strony). */
+if (/Android/i.test(navigator.userAgent) || window.__HEJKA_TEST_PHONE__ === true) {
+  document.documentElement.classList.add("mobile");
+}
 
 const Hejka = (() => {
   const invoke = (cmd, args, opts) => window.__TAURI__.core.invoke(cmd, args, opts);
@@ -256,10 +259,25 @@ const Hejka = (() => {
     if (system) html.dataset.hkAppearance = "system"; else delete html.dataset.hkAppearance;
     if (system && FLUENT.includes(fluent)) html.dataset.hkFluent = fluent; else delete html.dataset.hkFluent;
   }
+  // Nowy interfejs telefonu (etap 13, eksperyment – `settings.touch`): klasa `touch-modern` na <html> tylko
+  // na telefonie (`mobile`) przy włączonej opcji; pasek widoków na dole albo u góry, gesty przesuwania.
+  // Wyłączony – telefon wygląda i działa jak przed etapem 13; na komputerze klasy nie ma nigdy.
+  function applyTouch(t) {
+    const on = html.classList.contains("mobile") && !!t && t.modern === true;
+    html.classList.toggle("touch-modern", on);
+    if (on) {
+      html.dataset.hkTouchBar = t.bottom_bar === false ? "top" : "bottom";
+      html.dataset.hkSwipes = t.swipes === false ? "off" : "on";
+    } else {
+      delete html.dataset.hkTouchBar;
+      delete html.dataset.hkSwipes;
+    }
+  }
   try {
     const saved = JSON.parse(localStorage.getItem("hk-appearance") || "null");
     if (saved) setAppearance(saved.system === true, saved.fluent);
     if (saved && saved.main_style === "compact") html.dataset.hkMainStyle = "compact";
+    if (saved) applyTouch(saved.touch);
   } catch { /* brak zapisu – skórka */ }
 
   let skinSheet = null;
@@ -354,9 +372,10 @@ const Hejka = (() => {
       hkOptGlow: onOff(o.glow),
       hkOptAnimations: onOff(o.animations),
     });
+    applyTouch(style.touch);
     try {
       localStorage.setItem("hk-appearance", JSON.stringify({ system, fluent: style.fluent,
-        main_style: style.main_style }));
+        main_style: style.main_style, touch: style.touch }));
     } catch { /* bez zapamiętania */ }
     const root = document.documentElement.style;
     for (const name of skinVars) root.removeProperty(name);

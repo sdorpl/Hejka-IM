@@ -1355,3 +1355,15 @@ Zestawienie formularzy i tekstów (`TFRMTRANSFERS.dfm`, `TFRMDELIVERYTYPE.dfm`, 
 - Dotyk: dotknięcie kontaktu otwiera rozmowę (na komputerze – zaznacza), przytrzymanie otwiera menu kontaktu;
   podwójne dotknięcie działa tam, gdzie na komputerze podwójne kliknięcie. Menu bez skrótów klawiszowych,
   w ustawieniach bez opcji zasobnika.
+
+### Nowy interfejs telefonu (etap 13, eksperyment – ponad wzór)
+
+- Opcja Ustawienia → Ogólne → „Telefon” (tylko na telefonie): „Nowy interfejs telefonu (eksperyment)”
+  (`touch.modern`, domyślnie wyłączona), „Pasek widoków na dole ekranu” (`touch.bottom_bar`, domyślnie
+  włączona – decyzja użytkownika 2026-12-10, wariant B; wyłączona – pasek u góry jak wzór AQQ-RS), „Gesty
+  przesuwania” (`touch.swipes`, domyślnie włączone; przytrzymanie działa zawsze). Wyłączony nowy interfejs –
+  telefon wygląda i działa jak w 0.6.0. Włączony – okna dostają klasę `touch-modern` na `<html>` (obok
+  `mobile`); wszystkie nowe elementy, gesty i style skórek są pod nią, więc komputer jest bez zmian.
+- Test okna na komputerze: `HEJKA_TEST_PHONE=1` razem z osobnym katalogiem danych (`HEJKA_DATA_DIR`) daje tryb
+  telefonu – wąskie okno główne (360×680), klasa `mobile`, styl Kompaktowy, bez ramki skórki; okna programu
+  zostają osobnymi oknami (na telefonie – widoki). Scenariusz zrzutów `telefon`.

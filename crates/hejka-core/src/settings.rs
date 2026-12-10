@@ -82,6 +82,62 @@ pub struct Settings {
     pub main_window: WindowGeometry,
     /// Opcje skórek (zakładka „Aktywna skórka” okna „Dostosuj wygląd”), osobno dla każdej skórki.
     pub skin_options: SkinOptionValues,
+    /// Telefon: nowy interfejs dotykowy (etap 13, eksperyment) i jego opcje.
+    pub touch: TouchSettings,
+}
+
+/// Wielkość czcionki wiadomości w rozmowie na telefonie (szczypanie, etap 13 D) – procent, zakres.
+pub const CHAT_FONT_MIN: u32 = 80;
+pub const CHAT_FONT_MAX: u32 = 160;
+
+/// Interfejs dotykowy telefonu (etap 13, ponad wzór – wzór nie miał wersji na telefon). Opcje działają
+/// tylko na telefonie; na komputerze program ich nie czyta. Odczyt tolerancyjny: brak pola albo wartość
+/// nie-logiczna – domyślna (`modern` – wyłączony), liczba spoza zakresu – przycięta w [`Settings::sanitize`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "serde_json::Value")]
+pub struct TouchSettings {
+    /// „Nowy interfejs telefonu (eksperyment)”: arkusze, dolny pasek, gesty. Wyłączony – telefon jak w 0.6.0.
+    pub modern: bool,
+    /// „Gesty przesuwania” (wiersze, widoki, wiadomości); przytrzymanie działa zawsze.
+    pub swipes: bool,
+    /// „Pasek widoków na dole ekranu” (wariant B – decyzja użytkownika 2026-12-10); wyłączony – u góry.
+    pub bottom_bar: bool,
+    /// Wielkość czcionki wiadomości w rozmowie (procent, [`CHAT_FONT_MIN`]–[`CHAT_FONT_MAX`]).
+    pub chat_font: u32,
+}
+
+impl Default for TouchSettings {
+    fn default() -> Self {
+        Self {
+            modern: false,
+            swipes: true,
+            bottom_bar: true,
+            chat_font: 100,
+        }
+    }
+}
+
+impl From<serde_json::Value> for TouchSettings {
+    fn from(v: serde_json::Value) -> Self {
+        let d = Self::default();
+        let flag = |key: &str, default: bool| {
+            v.get(key)
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(default)
+        };
+        let font = v
+            .get("chat_font")
+            .and_then(serde_json::Value::as_u64)
+            .map_or(d.chat_font, |n| {
+                n.clamp(u64::from(CHAT_FONT_MIN), u64::from(CHAT_FONT_MAX)) as u32
+            });
+        Self {
+            modern: flag("modern", d.modern),
+            swipes: flag("swipes", d.swipes),
+            bottom_bar: flag("bottom_bar", d.bottom_bar),
+            chat_font: font,
+        }
+    }
 }
 
 /// Najwięcej skórek z zapisanymi opcjami i opcji jednej skórki.
@@ -873,6 +929,7 @@ impl Default for Settings {
             show_splash: false,
             main_window: WindowGeometry::default(),
             skin_options: SkinOptionValues::default(),
+            touch: TouchSettings::default(),
         }
     }
 }
@@ -1025,6 +1082,7 @@ impl Settings {
         ] {
             clean_group_list(list);
         }
+        self.touch.chat_font = self.touch.chat_font.clamp(CHAT_FONT_MIN, CHAT_FONT_MAX);
         let g = &mut self.main_window;
         g.width = g.width.clamp(MAIN_WIDTH.0, MAIN_WIDTH.1);
         g.height = g.height.clamp(MAIN_HEIGHT.0, MAIN_HEIGHT.1);
@@ -1228,6 +1286,50 @@ mod tests {
             serde_json::to_value(StartView::Contacts).unwrap(),
             serde_json::json!("contacts")
         );
+    }
+
+    #[test]
+    fn touch_settings_read_tolerantly() {
+        // Brak pola – eksperyment wyłączony, gesty i dolny pasek włączone, czcionka 100 %.
+        let old: Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!(old.touch, TouchSettings::default());
+        assert!(!old.touch.modern && old.touch.swipes && old.touch.bottom_bar);
+        // Nieznana wartość – domyślna (nowy interfejs wyłączony).
+        let odd: Settings = serde_json::from_str(
+            r#"{"touch":{"modern":"tak","swipes":1,"bottom_bar":null,"chat_font":"duża"}}"#,
+        )
+        .unwrap();
+        assert_eq!(odd.touch, TouchSettings::default());
+        let odd: Settings = serde_json::from_str(r#"{"touch":[true]}"#).unwrap();
+        assert_eq!(odd.touch, TouchSettings::default());
+        let on: Settings = serde_json::from_str(
+            r#"{"touch":{"modern":true,"swipes":false,"bottom_bar":false,"chat_font":120}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            on.touch,
+            TouchSettings {
+                modern: true,
+                swipes: false,
+                bottom_bar: false,
+                chat_font: 120
+            }
+        );
+        // Czcionka: zakres 80–160 % (z pliku i z okna).
+        let big: Settings = serde_json::from_str(r#"{"touch":{"chat_font":100000}}"#).unwrap();
+        assert_eq!(big.touch.chat_font, CHAT_FONT_MAX);
+        let small: Settings = serde_json::from_str(r#"{"touch":{"chat_font":-5}}"#).unwrap();
+        assert_eq!(small.touch.chat_font, 100);
+        let mut s = Settings::default();
+        s.touch.chat_font = 10;
+        assert!(s.sanitize());
+        assert_eq!(s.touch.chat_font, CHAT_FONT_MIN);
+        s.touch.chat_font = 161;
+        s.sanitize();
+        assert_eq!(s.touch.chat_font, CHAT_FONT_MAX);
+        // Zapis i odczyt – bez zmian.
+        let back: Settings = serde_json::from_str(&serde_json::to_string(&on).unwrap()).unwrap();
+        assert_eq!(back.touch, on.touch);
     }
 
     #[test]

@@ -25,6 +25,7 @@ pub fn settings_update(app: AppHandle, patch: SettingsPatch) -> Result<Settings,
     let skin = patch.skin.is_some() || patch.appearance.is_some();
     let chat = patch.chat.is_some();
     let notify = patch.notify.is_some();
+    let touch_before = app.state::<AppState>().settings().touch;
     let favorites = patch
         .favorite_rooms
         .is_some()
@@ -40,12 +41,36 @@ pub fn settings_update(app: AppHandle, patch: SettingsPatch) -> Result<Settings,
         crate::recent::settings_changed(&app);
     }
     let _ = app.emit("settings-changed", ());
-    if skin {
+    // Interfejs telefonu (klasy na <html>) idzie razem ze skórką (`skin_style`); sama czcionka rozmowy –
+    // bez przebudowy okien.
+    let t = settings.touch;
+    let touch = (t.modern, t.swipes, t.bottom_bar)
+        != (
+            touch_before.modern,
+            touch_before.swipes,
+            touch_before.bottom_bar,
+        );
+    if skin || touch {
         crate::platform::apply_appearance(&app);
         crate::platform::sync_frames(&app);
         let _ = app.emit("skin-changed", ());
     }
     Ok(settings)
+}
+
+/// Wielkość czcionki wiadomości w rozmowie na telefonie (szczypanie, etap 13 D): procent przycięty do
+/// zakresu 80–160 % (`sanitize`). Bez zdarzenia „skin-changed” – okna rozmów zmieniają czcionkę same.
+#[tauri::command]
+pub fn chat_font_set(app: AppHandle, percent: u32) -> Result<u32, String> {
+    let state = app.state::<AppState>();
+    let mut touch = state.settings().touch;
+    touch.chat_font = percent;
+    let s = state.update_settings(SettingsPatch {
+        touch: Some(touch),
+        ..SettingsPatch::default()
+    })?;
+    let _ = app.emit("chat-font-changed", s.touch.chat_font);
+    Ok(s.touch.chat_font)
 }
 
 #[tauri::command]

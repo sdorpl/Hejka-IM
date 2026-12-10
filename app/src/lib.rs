@@ -109,9 +109,32 @@ pub fn run() {
             app.manage(files::Files::default());
             files::clean_temp(app.handle());
 
+            // Okno główne z konfiguracji (`create: false`) – tworzone tutaj, żeby w teście okna mogło
+            // dostać znacznik trybu telefonu (`platform::test_phone`) przed skryptami strony.
+            let main_conf = app
+                .config()
+                .app
+                .windows
+                .iter()
+                .find(|w| w.label == "main")
+                .cloned()
+                .ok_or("brak okna „main” w konfiguracji")?;
+            let main = tauri::WebviewWindowBuilder::from_config(app.handle(), &main_conf)?;
+            #[cfg(desktop)]
+            let main = if platform::test_phone() {
+                main.initialization_script(platform::TEST_PHONE_SCRIPT)
+            } else {
+                main
+            };
+            main.build()?;
+
             if let Some(win) = app.get_webview_window("main") {
                 #[cfg(desktop)]
-                {
+                if platform::test_phone() {
+                    let (w, h) = platform::TEST_PHONE_SIZE;
+                    let _ = win.set_size(tauri::LogicalSize::new(w, h));
+                    platform::sync_frames_keep(app.handle(), false);
+                } else {
                     use tauri::{PhysicalPosition, PhysicalSize};
                     let geometry = app.state::<AppState>().settings().main_window;
                     let scale = win.scale_factor().unwrap_or(1.0);
@@ -191,6 +214,7 @@ pub fn run() {
             register::account_register_close,
             commands::settings_get,
             commands::settings_update,
+            commands::chat_font_set,
             commands::accounts_list,
             commands::account_add,
             commands::account_update,

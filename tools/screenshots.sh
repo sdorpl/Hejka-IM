@@ -40,7 +40,8 @@ wtyczki-filtr|Wtyczki API 2: filtry wiadomości przed wysłaniem i przed wyświe
 gg|Sieć GG
 wyglad|Wygląd systemowy, skórki, „Dostosuj wygląd”
 linie|Skórka z szablonami HTML „Linie”: opcje, menu, uszkodzony szablon, ekran powitalny
-ramka|Własna ramka okien'
+ramka|Własna ramka okien
+telefon|Telefon na komputerze (HEJKA_TEST_PHONE): nowy interfejs wyłączony i włączony, arkusze, gesty'
 keys="$(echo "$scenarios" | cut -d'|' -f1)"
 bin="$root/target/release/hejka-im"
 only=""
@@ -1629,6 +1630,42 @@ sleep 2
 locate "Hejka IM"
 [ "$(height)" -eq $((framed_h - 28)) ] || fail "ramka systemu nie wróciła bez restartu ($framed_h → $(height))"
 shot 99e-ramka-systemowa
+}
+
+# Telefon na komputerze (HEJKA_TEST_PHONE – tylko z osobnym katalogiem danych): wąskie okno, klasa „mobile”
+sc_telefon() {
+# Ustawienia testu telefonu: skórka domyślna, bez ramki skórki; $1 – nowy interfejs (true/false),
+# $2 – wygląd systemowy (true/false), $3 – pasek widoków na dole (true/false).
+phone_settings() {
+    python3 -I -c 'import json,sys; p=sys.argv[1]; s=json.load(open(p)); s["skin"]="standard"; s["show_splash"]=False
+a=s.setdefault("appearance",{}); a["system"]=sys.argv[3]=="true"; a["system_frame"]=True; a.pop("main_style",None)
+t=s.setdefault("touch",{}); t["modern"]=sys.argv[2]=="true"; t["bottom_bar"]=sys.argv[4]=="true"
+json.dump(s,open(p,"w"))' "$HEJKA_DATA_DIR/settings.json" "$1" "$2" "$3"
+}
+phone_start() {
+    kill "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+    phone_settings "$@"
+    HEJKA_TEST_PHONE=1 start_app
+    sleep 2
+}
+echo "Telefon: nowy interfejs wyłączony – jak w 0.6.0 (menu kompaktowe spod przycisku)"
+phone_start false false true
+shot t01-telefon-stary
+click 22 22                      # przycisk menu kompaktowego
+shot t02-telefon-stary-menu
+$X key Escape
+
+echo "Telefon: nowy interfejs włączony (Ustawienia → Ogólne → Telefon)"
+phone_start true false true
+shot t03-telefon-nowy
+
+echo "Telefon: koniec – zwykłe okno"
+kill "$pid" 2>/dev/null || true
+wait "$pid" 2>/dev/null || true
+python3 -I -c 'import json,sys; p=sys.argv[1]; s=json.load(open(p)); s.pop("touch",None); json.dump(s,open(p,"w"))' \
+    "$HEJKA_DATA_DIR/settings.json"
+start_app
 }
 
 # Scenariusze, które muszą przebiec wcześniej (paczki, skórki, stan danych); „polaczenie” – zawsze,

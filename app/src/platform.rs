@@ -16,6 +16,44 @@ use hejka_core::settings::{AppearanceSettings, Fluent};
 use crate::model::ConnState;
 use crate::net::lock;
 
+/// Tryb telefonu na komputerze – tylko do testu okna (`tools/screenshots.sh`, scenariusz `telefon`):
+/// `HEJKA_TEST_PHONE=1` działa wyłącznie razem z osobnym katalogiem danych (`HEJKA_DATA_DIR`), więc
+/// zwykłe uruchomienie programu go nie włączy. Okna dostają wtedy znacznik [`TEST_PHONE_SCRIPT`]
+/// (`common.js` – klasa `mobile` jak na Androidzie), okno główne jest wąskie, a styl okna – Kompaktowy.
+pub const TEST_PHONE_ENV: &str = "HEJKA_TEST_PHONE";
+
+/// Skrypt okna w trybie telefonu na komputerze (przed skryptami strony).
+#[cfg_attr(mobile, allow(dead_code))]
+pub const TEST_PHONE_SCRIPT: &str = "window.__HEJKA_TEST_PHONE__ = true;";
+
+/// Rozmiar okna głównego w trybie telefonu na komputerze (px logiczne).
+#[cfg_attr(mobile, allow(dead_code))]
+pub const TEST_PHONE_SIZE: (f64, f64) = (360.0, 680.0);
+
+/// Czy zmienne środowiska włączają tryb telefonu na komputerze (dokładnie „1” i niepusty katalog danych).
+fn test_phone_from(phone: Option<&std::ffi::OsStr>, data_dir: Option<&std::ffi::OsStr>) -> bool {
+    phone.is_some_and(|p| p == "1") && data_dir.is_some_and(|d| !d.is_empty())
+}
+
+/// Tryb telefonu na komputerze (test okna) – zob. [`TEST_PHONE_ENV`]; na Androidzie zawsze `false`.
+pub fn test_phone() -> bool {
+    if cfg!(mobile) {
+        return false;
+    }
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        test_phone_from(
+            std::env::var_os(TEST_PHONE_ENV).as_deref(),
+            std::env::var_os(crate::DATA_DIR_ENV).as_deref(),
+        )
+    })
+}
+
+/// Ekran telefonu: Android albo tryb telefonu w teście okna.
+pub fn is_phone() -> bool {
+    cfg!(mobile) || test_phone()
+}
+
 /// Okno programu do otwarcia.
 #[cfg_attr(mobile, allow(dead_code))]
 pub struct Win<'a> {
@@ -296,6 +334,11 @@ pub fn open(app: &AppHandle, win: Win<'_>, focus: bool) -> Result<bool, String> 
         .minimizable(frame.minimizable)
         .maximizable(frame.maximizable)
         .focused(focus);
+        let b = if test_phone() {
+            b.initialization_script(TEST_PHONE_SCRIPT)
+        } else {
+            b
+        };
         // Tło WebView może być przezroczyste: efekt Fluent za oknem (Windows) i przezroczysta ramka
         // skórki (`skin.frame_transparent`). Przezroczystości nie da się włączyć po utworzeniu okna, więc
         // ma ją każde okno; nieprzezroczyste tło `<html>` daje zwykłe okno. Na podstawie AQQ-RS
@@ -1187,6 +1230,23 @@ pub fn set_unread_badge(app: &AppHandle, messages: u32, events: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_phone_needs_exact_flag_and_data_dir() {
+        use std::ffi::OsStr;
+        let d = Some(OsStr::new("/tmp/dane"));
+        assert!(test_phone_from(Some(OsStr::new("1")), d));
+        // Bez osobnego katalogu danych (zwykłe uruchomienie) – nigdy.
+        assert!(!test_phone_from(Some(OsStr::new("1")), None));
+        assert!(!test_phone_from(
+            Some(OsStr::new("1")),
+            Some(OsStr::new(""))
+        ));
+        for v in ["", "0", "tak", "1 ", "true"] {
+            assert!(!test_phone_from(Some(OsStr::new(v)), d), "{v:?}");
+        }
+        assert!(!test_phone_from(None, d));
+    }
 
     #[test]
     fn invoke_bytes_raw_and_android_json() {

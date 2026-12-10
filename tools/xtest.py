@@ -4,6 +4,8 @@ Użycie:
   xtest.py click X Y          klik lewym przyciskiem w punkcie ekranu
   xtest.py rclick X Y         klik prawym przyciskiem (menu podręczne)
   xtest.py move X Y           ruch myszy bez kliku (np. podpowiedź po najechaniu)
+  xtest.py drag X1 Y1 X2 Y2 [MS]  przeciągnięcie lewym przyciskiem (gest przesunięcia; MS – czas, domyślnie 300)
+  xtest.py hold X Y [MS]      przytrzymanie lewego przycisku (domyślnie 700 ms – przytrzymanie dotykowe)
   xtest.py type TEKST         wpisuje tekst (ASCII, układ US)
   xtest.py key NAZWA          naciska klawisz o nazwie keysym, np. Return, Tab, Escape;
                               z modyfikatorem: ctrl+w, shift+Tab
@@ -69,6 +71,27 @@ def main(argv):
         flush(d)
         xt.XTestFakeButtonEvent(d, button, 1, 0)
         xt.XTestFakeButtonEvent(d, button, 0, 0)
+        flush(d, 0.2)
+    elif cmd == "drag" and len(argv) in (6, 7):
+        x1, y1, x2, y2 = (int(a) for a in argv[2:6])
+        ms = int(argv[6]) if len(argv) == 7 else 300
+        steps = max(4, ms // 16)
+        xt.XTestFakeMotionEvent(d, -1, x1, y1, 0)
+        flush(d)
+        xt.XTestFakeButtonEvent(d, 1, 1, 0)
+        flush(d, 0.03)
+        for i in range(1, steps + 1):
+            xt.XTestFakeMotionEvent(d, -1, x1 + (x2 - x1) * i // steps, y1 + (y2 - y1) * i // steps, 0)
+            flush(d, ms / steps / 1000)
+        xt.XTestFakeButtonEvent(d, 1, 0, 0)
+        flush(d, 0.2)
+    elif cmd == "hold" and len(argv) in (4, 5):
+        ms = int(argv[4]) if len(argv) == 5 else 700
+        xt.XTestFakeMotionEvent(d, -1, int(argv[2]), int(argv[3]), 0)
+        flush(d)
+        xt.XTestFakeButtonEvent(d, 1, 1, 0)
+        flush(d, ms / 1000)
+        xt.XTestFakeButtonEvent(d, 1, 0, 0)
         flush(d, 0.2)
     elif cmd == "move" and len(argv) == 4:
         xt.XTestFakeMotionEvent(d, -1, int(argv[2]), int(argv[3]), 0)
