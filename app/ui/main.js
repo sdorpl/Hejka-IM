@@ -176,6 +176,7 @@ function renderHeader() {
   $("#compact-btn .status-dot").dataset.status = all;
   Hejka.setFrameIcon(all); // ikona okna w pasku tytułu własnej ramki
   $("#compact-btn").title = `Menu – ${all === "connecting" ? "Łączenie…" : stateName(all)}`;
+  renderCompactLabel();
   ME["state-name"].textContent = state === "connecting" ? "Łączenie…" : stateName(state);
   const first = jabber[0];
   const more = jabber.length - 1;
@@ -1044,7 +1045,7 @@ function closeMenus() {
 // i „Pomoc” – z zakładkami u góry albo (skin.compact_menu = „submenus”) z „Program” i podmenu reszty.
 // Jedno źródło pozycji: listy z paska menu są na czas otwarcia przenoszone do menu kompaktowego
 // i wracają na miejsce przy zamknięciu (te same przyciski, akcje i stan zaznaczenia).
-const compact = { open: false, moved: [], extra: [] };
+const compact = { open: false, moved: [], extra: [], sheet: null, mark: null };
 
 function compactMenus() {
   return [...document.querySelectorAll("#menubar > .menu")].map((menu) => ({
@@ -1055,6 +1056,14 @@ function compactMenus() {
 function closeCompact() {
   if (!compact.open) return;
   compact.open = false;
+  // Nowy interfejs telefonu: menu było w arkuszu – arkusz znika, menu wraca na swoje miejsce.
+  if (compact.sheet) {
+    const sh = compact.sheet;
+    compact.sheet = null;
+    sh.close();
+    compact.mark.replaceWith($("#compact-menu"));
+    compact.mark = null;
+  }
   for (const m of compact.moved) {
     m.items.classList.remove("sub");
     m.items.hidden = true;
@@ -1082,7 +1091,12 @@ function openCompact() {
     into.append(m.items);
   };
   host.replaceChildren();
-  if (document.documentElement.dataset.hkCompactMenu === "submenus") {
+  // Nowy interfejs telefonu w wyglądzie systemowym – zawsze sekcje rozwijane w miejscu (decyzja użytkownika
+  // 2026-12-10); skórki wybierają układ same (`skin.compact_menu`).
+  const html = document.documentElement;
+  const sections = html.dataset.hkCompactMenu === "submenus"
+    || (Hejka.touch.modern() && html.dataset.hkAppearance === "system");
+  if (sections) {
     tabs.hidden = true;
     tabs.replaceChildren();
     const [first, ...rest] = menus;
@@ -1124,9 +1138,161 @@ function openCompact() {
   btn.classList.add("open");
   btn.setAttribute("aria-expanded", "true");
   box.hidden = false;
+  if (Hejka.touch.modern()) {
+    compactSheet(box);
+    return;
+  }
   const r = btn.getBoundingClientRect();
   box.style.left = `${Math.max(0, Math.min(r.left, innerWidth - box.offsetWidth))}px`;
   box.style.top = `${r.bottom + 1}px`;
+}
+
+// ------------------------------------------------------------------ nowy interfejs telefonu (etap 13 B)
+// Tylko przy `html.touch-modern` (telefon z włączoną opcją): menu kompaktowe jako arkusz od dołu – nagłówek
+// „Ja”, rząd stanów, szybkie polecenia, a pod nimi te same listy paska menu (zakładki albo sekcje) –
+// oraz dolny pasek widoków (albo przycisk menu z nazwą konta u góry) i lupa. Na komputerze tych części nie
+// ma w DOM.
+
+/** Stan, który zmienia rząd stanów arkusza: wszystkie konta (null) albo jedno konto Jabber. */
+let sheetAccount = null;
+
+function sheetHead() {
+  const jabber = jabberAccounts(view.overview.accounts);
+  const a = sheetAccount ? jabber.find((x) => x.id === sheetAccount) : null;
+  const first = a || jabber[0];
+  const state = a ? (a.conn.state === "online" ? a.own : "unavailable")
+    : jabber.length ? combinedState(jabber) : "unavailable";
+  const avatar = Hejka.avatarNode(first ? first.jid : "", "avatar sheet-avatar");
+  return h("div", { class: "sheet-head me-sheet-head" },
+    h("span", { class: "sheet-avatar-box" }, avatar, h("span", { class: "status-dot", dataset: { status: state } })),
+    h("div", { class: "sheet-title" },
+      h("div", { class: "sheet-name" }, first ? first.jid.split("@")[0] : "Ja"),
+      h("div", { class: "sheet-sub" },
+        [state === "connecting" ? "Łączenie…" : stateName(state), first ? first.jid : ""].filter(Boolean).join(" · ")),
+      h("div", { class: "sheet-desc" }, (a ? a.status : view.overview.status) || "")),
+    h("button", { type: "button", class: "sheet-edit", "data-icon": "edit", title: "Zmień opis…", "aria-label": "Zmień opis…",
+      onclick: (ev) => {
+        ev.stopPropagation();
+        closeMenus();
+        changeStatus(a || undefined);
+      } }));
+}
+
+/** Rząd stanów (jedno dotknięcie zmienia stan) i – przy kilku kontach – wybór konta, którego dotyczy. */
+function sheetStates(rebuild) {
+  const jabber = jabberAccounts(view.overview.accounts);
+  const a = sheetAccount ? jabber.find((x) => x.id === sheetAccount) : null;
+  const own = a ? (a.conn.state === "online" ? a.own : "unavailable") : view.overview.own;
+  const row = h("div", { class: "sheet-states", role: "group", "aria-label": "Stan" },
+    STATES.filter(Boolean).map(([s, label]) => h("button", { type: "button", class: own === s ? "active" : null,
+      title: label, "aria-label": label, "aria-pressed": String(own === s),
+      onclick: (ev) => {
+        ev.stopPropagation();
+        closeMenus();
+        if (a) setAccountPresence(a, s, a.status); else setPresence(s, view.overview.status);
+      } }, h("span", { class: "status-dot", dataset: { status: s }, "aria-hidden": "true" }))));
+  if (jabber.length < 2) return [row];
+  const chip = (id, label) => h("button", { type: "button", class: sheetAccount === id ? "active" : null,
+    "aria-pressed": String(sheetAccount === id),
+    onclick: (ev) => { ev.stopPropagation(); sheetAccount = id; rebuild(); } }, label);
+  return [h("div", { class: "sheet-accounts", role: "group", "aria-label": "Konto" },
+    chip(null, "Wszystkie konta"), jabber.map((x) => chip(x.id, x.jid))), row];
+}
+
+/** Szybkie polecenia arkusza menu – te same akcje (`data-action`) co w pasku menu. */
+function sheetQuick() {
+  const q = (action, icon, label) => h("button", { type: "button", "data-action": action },
+    h("span", { class: "quick-icon", "data-icon": icon, "aria-hidden": "true" }), h("span", { class: "quick-label" }, label));
+  return h("div", { class: "sheet-quick" },
+    q("message-to", "message", "Nowa rozmowa"), q("add-contact", "contact-add", "Dodaj kontakt"),
+    q("seek", "search", "Szukaj"), q("room-join", "rooms", "Dołącz do pokoju"));
+}
+
+function compactSheet(box) {
+  compact.mark = document.createComment("hk-compact-menu");
+  box.before(compact.mark);
+  box.style.left = "";
+  box.style.top = "";
+  const top = h("div", { class: "sheet-top" });
+  const fill = () => top.replaceChildren(sheetHead(), ...sheetStates(fill), sheetQuick());
+  fill();
+  compact.sheet = Hejka.sheet({ cls: "menu-sheet", label: "Menu", parts: [top, box],
+    onClose: () => { if (compact.sheet) { compact.sheet = null; closeCompact(); } } });
+}
+
+/** Dolny pasek widoków (wariant B) albo przycisk menu z nazwą konta u góry (wariant A), lupa. */
+function touchLayout() {
+  const html = document.documentElement;
+  const modern = Hejka.touch.modern();
+  const bottom = modern && html.dataset.hkTouchBar === "bottom";
+  let nav = $("#touch-nav");
+  if (bottom && !nav) {
+    const item = (tab, icon, label) => h("button", { type: "button", class: "touch-nav-item", dataset: { tab },
+      "aria-label": label, onclick: (ev) => { ev.stopPropagation(); closeMenus(); $(`#tabs [data-tab=${tab}]`)?.click(); } },
+    h("span", { class: "touch-nav-pill" }, h("img", { src: `icons/${icon}.svg`, alt: "", "data-hk-icon": icon }),
+      tab === "events" ? h("span", { class: "view-badge", hidden: true }) : null),
+    h("span", { class: "touch-nav-label" }, label));
+    const menu = h("button", { type: "button", class: "touch-nav-item touch-nav-menu", "aria-label": "Menu",
+      "aria-haspopup": "true", onclick: (ev) => { ev.stopPropagation(); if (compact.open) closeMenus(); else openCompact(); } },
+    h("span", { class: "touch-nav-pill" }, h("span", { class: "status-dot", dataset: { status: "unavailable" } })),
+    h("span", { class: "touch-nav-label" }, "Menu"));
+    nav = h("nav", { id: "touch-nav", "aria-label": "Widok" }, menu,
+      item("contacts", "view-contacts", "Kontakty"), item("rooms", "view-rooms", "Czaty"),
+      item("events", "view-notifications", "Powiadomienia"));
+    document.body.append(nav);
+    Hejka.refreshIcons();
+  } else if (!bottom && nav) {
+    nav.remove();
+  }
+  // Lupa (szukajka listy): na górnym pasku „Ja” (wariant B) albo na pasku widoków (wariant A).
+  let lupa = $("#touch-search");
+  if (modern) {
+    lupa ||= h("button", { type: "button", id: "touch-search", "data-action": "seek", "data-icon": "search",
+      title: "Znajdź na liście", "aria-label": "Znajdź na liście" });
+    const into = bottom ? $("#me") : $("#tabs");
+    if (lupa.parentNode !== into) into.append(lupa);
+  } else if (lupa) {
+    lupa.remove();
+  }
+  syncTouchNav();
+  renderCompactLabel();
+}
+
+/** Dolny pasek idzie za paskiem widoków (wybrany, ukryty, licznik) – jedno źródło stanu. */
+function syncTouchNav() {
+  const nav = $("#touch-nav");
+  if (!nav) return;
+  for (const b of nav.querySelectorAll("[data-tab]")) {
+    const tab = $(`#tabs [data-tab=${b.dataset.tab}]`);
+    if (!tab) continue;
+    b.hidden = tab.hidden;
+    b.classList.toggle("active", tab.classList.contains("active"));
+    b.setAttribute("aria-current", tab.classList.contains("active") ? "page" : "false");
+    const from = tab.querySelector(".view-badge");
+    const to = b.querySelector(".view-badge");
+    if (from && to) {
+      to.hidden = from.hidden;
+      to.textContent = from.textContent;
+    }
+  }
+  const dot = $("#compact-btn .status-dot");
+  if (dot) nav.querySelector(".touch-nav-menu .status-dot").dataset.status = dot.dataset.status;
+}
+new MutationObserver(syncTouchNav).observe($("#tabs"), { subtree: true, attributes: true, childList: true,
+  characterData: true, attributeFilter: ["class", "hidden", "data-status"] });
+
+/** Przycisk menu u góry (wariant A): nazwa konta i stan obok ikony stanu; poza nowym interfejsem – „Menu”. */
+function renderCompactLabel() {
+  const label = $("#compact-btn .compact-label");
+  if (!label) return;
+  if (!Hejka.touch.modern()) {
+    if (label.textContent !== "Menu") label.replaceChildren("Menu");
+    return;
+  }
+  const jabber = jabberAccounts(view.overview.accounts);
+  const all = combinedState();
+  label.replaceChildren(h("span", { class: "compact-name" }, jabber[0] ? jabber[0].jid.split("@")[0] : "Menu"),
+    h("span", { class: "compact-state" }, all === "connecting" ? "Łączenie…" : stateName(all)));
 }
 
 $("#compact-btn").addEventListener("click", (ev) => {
@@ -1547,6 +1713,8 @@ window.__hejkaBack = () => {
     if (!handled) closeView(top.label);
     return true;
   }
+  // Nowy interfejs telefonu: arkusz – najpierw rozwinięta sekcja, potem arkusz (Hejka.back).
+  if (Hejka.touch.modern() && Hejka.back()) return true;
   if (compact.open || document.querySelector(".menu.open")) { closeMenus(); return true; }
   if (Hejka.back()) return true;
   if (window.HejkaRooms && window.HejkaRooms.shown()) { window.HejkaRooms.hide(); return true; }
@@ -1574,7 +1742,9 @@ Hejka.onTemplates(() => {
   renderAccountCard();
   resetRosterNodes();
   renderRoster();
+  touchLayout();
 });
+touchLayout();
 
 // Telefon: dotknięte powiadomienie systemu – widok „Powiadomienia” pod rozmową (Wstecz wraca do niego).
 listen("notification-tapped", () => {

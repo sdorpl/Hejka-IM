@@ -75,3 +75,34 @@
 @media (forced-colors: active) {
   :root[data-hk-appearance="system"] { --hk-pick: Highlight; --hk-hover: Highlight; }
 }
+
+/* Nowy interfejs telefonu (etap 13, `touch-modern`) w wyglądzie systemowym – według projektu (ekrany A1–D2
+   docs/projekt/telefon.html): płaskie, zaokrąglone pola, wybrane w miękkim kolorze zaznaczenia systemu. */
+:root[data-hk-appearance="system"].touch-modern {
+  --sys-soft: color-mix(in srgb, Highlight 16%, Canvas);
+  --sys-fill: color-mix(in srgb, CanvasText 6%, Canvas);
+}
+:root[data-hk-appearance="system"] .touch-sheet { margin: 0; border: 0; border-radius: 20px 20px 0 0; background: Canvas;
+  box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.18); }
+:root[data-hk-appearance="system"] .sheet-handle { background-color: GrayText; opacity: 0.5; }
+:root[data-hk-appearance="system"] .sheet-edit { border: 0; background: var(--sys-fill); }
+:root[data-hk-appearance="system"] .sheet-states button { border: 0; border-radius: 12px; background: var(--sys-fill); }
+:root[data-hk-appearance="system"] .sheet-states button.active { background: var(--sys-soft); outline: 2px solid Highlight;
+  outline-offset: -2px; }
+:root[data-hk-appearance="system"] .sheet-accounts button { border-color: var(--hk-line); }
+:root[data-hk-appearance="system"] .sheet-accounts button.active { border-color: Highlight; background: var(--sys-soft); }
+:root[data-hk-appearance="system"] .sheet-quick { border-bottom-color: var(--hk-line); }
+:root[data-hk-appearance="system"] .sheet-quick .quick-icon { border: 0; border-radius: 16px; background: var(--sys-soft);
+  color: CanvasText; }
+:root[data-hk-appearance="system"] .touch-sheet .compact-tabs { border: 0; border-radius: 12px; background: var(--sys-fill); }
+:root[data-hk-appearance="system"] .touch-sheet .compact-tabs button.active { background: Canvas; color: CanvasText;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15); }
+:root[data-hk-appearance="system"] .touch-sheet .sub-menu.open { border-radius: 0; background: var(--sys-fill); }
+:root[data-hk-appearance="system"] #touch-nav { background: Canvas; border-top-color: var(--hk-line); }
+:root[data-hk-appearance="system"] .touch-nav-item.active .touch-nav-pill { border-color: transparent; background: var(--sys-soft);
+  box-shadow: none; }
+:root[data-hk-appearance="system"].touch-modern #me { margin: 0; border-width: 0 0 1px; border-radius: 0; border-color: var(--hk-line); }
+:root[data-hk-appearance="system"].touch-modern #tabs #compact-btn { border-color: transparent; border-radius: 12px; }
+:root[data-hk-appearance="system"].touch-modern #tabs button.active { border-color: transparent; border-radius: 12px;
+  background: var(--sys-soft); }
+:root[data-hk-appearance="system"] .touch-sheet .sub-menu > .has-sub { font-weight: bold; }

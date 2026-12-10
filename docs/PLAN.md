@@ -1397,25 +1397,25 @@ nowych elementów okna. Proporcje – ok. 80 % pracy w programie (interfejs JS, 
 - ✅ Ustawienia → Ogólne (tylko telefon): „Gesty przesuwania” wł./wył. (`settings.touch.swipes`, nieznana
   wartość – domyślna; test odczytu). Przytrzymanie działa zawsze.
 
-### B. Menu kompaktowe – arkusz od dołu (rozwinięcie wzoru AQQ-RS) ☐
+### B. Menu kompaktowe – arkusz od dołu (rozwinięcie wzoru AQQ-RS) ✅
 
-- ☐ **Pasek górny jak AQQ-RS:** przycisk menu = ikona stanu + nazwa/stan bieżącego konta (zamiast „Menu”) + `▾`,
+- ✅ (2026-12-10: wariant A – opcja „Pasek widoków na dole ekranu” wyłączona; zrzut `telefon` t09) **Pasek górny jak AQQ-RS:** przycisk menu = ikona stanu + nazwa/stan bieżącego konta (zamiast „Menu”) + `▾`,
   po prawej przyciski widoków z plakietką nieprzeczytanych i lupa (etap 12 „Wyszukiwarka”); pola ≥ 48 px.
-- ☐ **Arkusz od dołu** zamiast menu rozwijanego spod przycisku: przyciemnione tło, uchwyt u góry, wysokość do
+- ✅ **Arkusz od dołu** zamiast menu rozwijanego spod przycisku: przyciemnione tło, uchwyt u góry, wysokość do
   ~85 % ekranu z przewijaniem, zamknięcie – dotknięcie tła, przeciągnięcie w dół, Wstecz (najpierw rozwinięte
   podmenu, potem arkusz – jak dziś).
-- ☐ **Nagłówek arkusza – „Ja”:** awatar, nazwa, opis; rząd przycisków stanu (Dostępny, Pogadam, Zaraz wracam,
+- ✅ (2026-12-10: sześć stanów – „Niewidoczny” tylko w sieciach z wtyczek, zob. `docs/ANALIZA.md`) **Nagłówek arkusza – „Ja”:** awatar, nazwa, opis; rząd przycisków stanu (Dostępny, Pogadam, Zaraz wracam,
   Nieobecny, Zajęty, Niewidoczny, Rozłączony) – zmiana stanu jednym dotknięciem; „Zmień opis…”; przy wielu
   kontach – przełącznik konta, którego dotyczy stan (polecenie „wszystkie konta” jak w menu stanu).
-- ☐ **Szybkie polecenia** (siatka 4 ikon pod nagłówkiem): Nowa rozmowa, Dodaj kontakt, Szukaj, Dołącz do pokoju –
+- ✅ **Szybkie polecenia** (siatka 4 ikon pod nagłówkiem): Nowa rozmowa, Dodaj kontakt, Szukaj, Dołącz do pokoju –
   te same akcje (`data-action`) co w pasku menu.
-- ☐ **Reszta pozycji** z list paska menu (jedno źródło, bez kopii): wariant `tabs` – zakładki segmentowe
+- ◐ (2026-12-10: zakładki i sekcje; bez animacji wysokości sekcji – rozwinięcie od razu) **Reszta pozycji** z list paska menu (jedno źródło, bez kopii): wariant `tabs` – zakładki segmentowe
   Program / Kontakty / Pomoc; wariant `submenus` – sekcje rozwijane w miejscu (akordeon) z animacją wysokości.
   Ikona przy każdej pozycji (zestaw ikon skórki), znaczniki zaznaczenia po prawej, wyłączone pozycje wyszarzone.
-- ☐ Kontrakt skórek: klasy arkusza (tło, uchwyt, nagłówek, siatka szybkich poleceń, zakładki segmentowe, sekcja)
+- ✅ Kontrakt skórek: klasy arkusza (tło, uchwyt, nagłówek, siatka szybkich poleceń, zakładki segmentowe, sekcja)
   w `crates/hejka-theme` i dokumencie kontraktu (`tools/skin-contract-doc.py`); wystylowane w skórce wbudowanej,
   wyglądzie systemowym (jasny / ciemny) i przykładowych; skórka bez nowych klas – czytelny wygląd domyślny.
-- ☐ Komputer bez zmian: styl Kompaktowy na komputerze nadal otwiera menu spod przycisku.
+- ✅ Komputer bez zmian: styl Kompaktowy na komputerze nadal otwiera menu spod przycisku.
 
 ### C. Arkusze akcji zamiast menu kontekstowych ☐
 

@@ -212,8 +212,73 @@ const Hejka = (() => {
   document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") closePopups(); });
   window.addEventListener("blur", closePopups);
 
+  // Arkusz od dołu (nowy interfejs telefonu, etap 13 B/C): przyciemnione tło, uchwyt, treść do ~85 % ekranu
+  // z przewijaniem. Zamknięcie: dotknięcie tła, przeciągnięcie uchwytu w dół, Wstecz (najpierw rozwinięta
+  // sekcja, potem arkusz), wybór pozycji. Jeden arkusz naraz. Buduje go tylko nowy interfejs (`touch-modern`).
+  let openSheet = null;
+  /**
+   * `parts` – elementy treści (nagłówek, rzędy, lista); `onClose(how)` – po zamknięciu; `cls` – klasa arkusza
+   * (np. `menu-sheet`, `action-sheet`). Zwraca { el, close }.
+   */
+  function sheet({ cls = "", label = "", parts = [], onClose } = {}) {
+    if (openSheet) openSheet.close("replaced");
+    const scrim = h("div", { class: "sheet-scrim", "aria-hidden": "true" });
+    const grip = h("div", { class: "sheet-handle", "aria-hidden": "true" });
+    const body = h("div", { class: "sheet-body" }, parts);
+    const el = h("div", { class: `touch-sheet ${cls}`.trim(), role: "dialog", "aria-modal": "true",
+      "aria-label": label || null }, grip, body);
+    const layer = h("div", { class: "sheet-layer" }, scrim, el);
+    const me = { el, layer, close: null };
+    let closed = false;
+    me.close = (how = "close") => {
+      if (closed) return;
+      closed = true;
+      if (openSheet === me) openSheet = null;
+      const done = () => {
+        layer.remove();
+        if (onClose) onClose(how);
+      };
+      if (touch.reduced() || how === "replaced") done();
+      else {
+        layer.classList.add("closing");
+        setTimeout(done, 160);
+      }
+    };
+    scrim.addEventListener("click", (ev) => { ev.stopPropagation(); me.close("scrim"); });
+    // Puste miejsca arkusza (nagłówek, zakładki, nagłówki sekcji) nie zamykają go; pozycje i polecenia – tak.
+    el.addEventListener("click", (ev) => {
+      if (!(ev.target instanceof Element) || !ev.target.closest("[data-action], [role=menuitem]:not(.has-sub)")) ev.stopPropagation();
+    });
+    // Przeciągnięcie w dół za uchwyt (albo nagłówek) zamyka arkusz.
+    for (const zone of [grip]) {
+      touch.drag(zone, {
+        move: (dy) => { el.style.transform = `translateY(${Math.max(0, dy)}px)`; },
+        end: (dy, v) => {
+          if (dy > Math.min(120, el.offsetHeight / 3) || v > 0.6) me.close("drag");
+          else el.style.transform = "";
+        },
+      });
+    }
+    document.body.append(layer);
+    openSheet = me;
+    return me;
+  }
+  /** Zamyka otwarty arkusz; `true` – był otwarty. */
+  function closeSheet(how = "close") {
+    if (!openSheet) return false;
+    openSheet.close(how);
+    return true;
+  }
+
   /** Wstecz (Android): zamyka menu, okno dialogowe albo warstwę strony; `false` – nie było czego. */
   function back() {
+    // Arkusz: najpierw rozwinięta sekcja (podmenu w miejscu), potem cały arkusz.
+    if (openSheet) {
+      const subs = openSheet.el.querySelectorAll(".sub-menu.open, .sub-wrap.open");
+      if (subs.length) subs[subs.length - 1].classList.remove("open");
+      else closeSheet("back");
+      return true;
+    }
     const layer = document.querySelector(".popup.root, .menu.open, dialog[open]");
     if (!layer) return false;
     if (layer.matches("dialog")) layer.close();
@@ -322,9 +387,14 @@ const Hejka = (() => {
     }
     iconSheet.replaceSync(rules.join("\n"));
     // Obrazki z data-hk-icon (pasek widoków) – adres z zestawu skórki albo wbudowanego.
-    const urls = new Map(icons.filter((i) => ICON_NAME.test(i.name) && ICON_URL.test(i.url)).map((i) => [i.name, i.url]));
+    iconUrls = new Map(icons.filter((i) => ICON_NAME.test(i.name) && ICON_URL.test(i.url)).map((i) => [i.name, i.url]));
+    refreshIcons();
+  }
+  let iconUrls = new Map();
+  /** Obrazki z data-hk-icon (także dobudowane później, np. dolny pasek telefonu) – adres z zestawu. */
+  function refreshIcons() {
     for (const img of document.querySelectorAll("img[data-hk-icon]")) {
-      const url = urls.get(img.dataset.hkIcon);
+      const url = iconUrls.get(img.dataset.hkIcon);
       if (url && img.getAttribute("src") !== url) img.src = url;
     }
   }
@@ -1269,7 +1339,7 @@ const Hejka = (() => {
   listen("plugins-changed", loadProtocols);
   listen("addons-changed", loadProtocols);
 
-  return { touch, setFrameIcon, invoke, listen, $, h, pickPackage, STATES, stateName, CHAT_STATES, notice, ask, confirm, popup, closePopups, back, time,
+  return { touch, sheet, closeSheet, refreshIcons, setFrameIcon, invoke, listen, $, h, pickPackage, STATES, stateName, CHAT_STATES, notice, ask, confirm, popup, closePopups, back, time,
     smartDate, emoticons, withEmoticons, emoticonNode, skinReady, fragment, hasTemplate, onTemplates, defineSkeleton,
     avatarNode, fillAvatar, onAvatars, netOf, protocolOf, stateDot, loadProtocols, protocolsReady,
     protocolLink, protocolLinkFields, registerAccount,

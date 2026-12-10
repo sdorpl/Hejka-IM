@@ -470,3 +470,66 @@ html[data-hk-active="false"] #titlebar { color: var(--hk-dim); }
 
   #toolbar button { padding: 0 12px; border-radius: 10px; }
 }
+
+/* ---------------------------------------------------------------- nowy interfejs telefonu (etap 13)
+   Tylko przy `html.touch-modern` – telefon z opcją „Nowy interfejs telefonu (eksperyment)”; wygląd według
+   ekranów S1–S6 projektu Hejka IM (docs/projekt/telefon.html). Na komputerze te reguły nie działają. */
+
+/* Arkusz od dołu (menu kompaktowe, menu kontekstowe): tło menu skórki, jasna ramka, uchwyt w jej kolorze. */
+html.touch-modern .touch-sheet {
+  background: rgba(16, 19, 29, 0.97);
+  border-color: #6a7290;
+  border-radius: 16px 16px 0 0;
+  box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.6);
+}
+html.touch-modern .sheet-handle { background-color: #6a7290; }
+html.touch-modern .sheet-avatar { border-color: var(--std-avatar-border); border-radius: 8px; }
+html.touch-modern .sheet-sub, html.touch-modern .sheet-desc { color: var(--std-menu-text); }
+html.touch-modern .sheet-edit, html.touch-modern .sheet-states button, html.touch-modern .sheet-quick .quick-icon {
+  border-color: var(--std-button-border);
+  background: linear-gradient(180deg, var(--std-button-top) 0%, var(--std-button-bot) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+html.touch-modern .sheet-states button { border-radius: 8px; }
+html.touch-modern .sheet-states button.active, html.touch-modern .sheet-accounts button.active {
+  border-color: var(--std-blue-border);
+  background: linear-gradient(180deg, var(--std-blue-top) 0%, var(--std-blue-bot) 100%);
+}
+html.touch-modern .sheet-quick { border-bottom-color: rgba(255, 255, 255, 0.1); }
+html.touch-modern .sheet-quick button { color: var(--std-menu-text); }
+html.touch-modern .sheet-quick .quick-icon { border-radius: 10px; color: #ffd600; }
+html.touch-modern .touch-sheet .compact-tabs { border-color: #3e455d; background: var(--std-header); }
+html.touch-modern .touch-sheet .compact-tabs button.active {
+  color: #ffffff;
+  background: linear-gradient(180deg, var(--std-pill-top) 0%, var(--std-pill-bot) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+html.touch-modern .touch-sheet .menu-items { background: none; border: 0; box-shadow: none; }
+html.touch-modern .touch-sheet .menu-items button[role="menuitem"] { border-radius: 8px; }
+html.touch-modern .touch-sheet .menu-items button[role="menuitem"].touch-press {
+  background: linear-gradient(180deg, var(--std-blue-top) 0%, var(--std-blue-bot) 100%);
+}
+
+/* Dolny pasek widoków (wariant B): gradient paska stanu, wybrany widok – wklęsłe pole jak na pasku widoków. */
+html.touch-modern #touch-nav {
+  background: linear-gradient(180deg, #1a1e2c 0%, #0e1018 100%);
+  border-top-color: #2c3247;
+}
+html.touch-modern .touch-nav-item { color: var(--std-menu-text); }
+html.touch-modern .touch-nav-item.active { color: #ffffff; }
+html.touch-modern .touch-nav-item.active .touch-nav-pill {
+  background: #0a0c13;
+  border-color: #7a829c;
+  border-radius: 8px;
+  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.85);
+}
+
+/* Karta „Ja” i pasek u góry (wariant A): przycisk menu z gradientem, zaokrąglenia dotykowe. */
+html.touch-modern #me.card {
+  background: linear-gradient(180deg, #181c2b 0%, #0d1018 100%);
+  border-color: #2c3247;
+  border-radius: 10px;
+}
+html.touch-modern #touch-search { color: #e8eaf0; }
+html.touch-modern[data-hk-window="list"] #tabs #compact-btn { border-color: #4a5270; border-radius: 8px; }
+html.touch-modern[data-hk-window="list"] #tabs button.active { border-radius: 8px; }

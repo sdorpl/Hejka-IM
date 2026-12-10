@@ -689,3 +689,103 @@ dialog.fix-dialog .help { margin: -6px 0 8px 22px; font-size: 11px; color: var(-
 }
 html.touch-modern[data-hk-opt-animations="off"] *, html.touch-modern[data-hk-opt-animations="off"] *::before {
   transition-duration: 0s !important; animation-duration: 0s !important; }
+
+/* B. Menu kompaktowe jako arkusz od dołu (nagłówek „Ja”, stany, szybkie polecenia, zakładki albo sekcje),
+   dolny pasek widoków (wariant B – domyślny) albo pasek u góry z nazwą konta (wariant A), lupa. */
+.sheet-layer { position: fixed; inset: 0; z-index: 46; display: flex; flex-direction: column; justify-content: flex-end; }
+.sheet-scrim { position: absolute; inset: 0; background: var(--hk-backdrop); animation: hk-fade-in 0.16s ease-out; }
+.touch-sheet { position: relative; display: flex; flex-direction: column; max-height: 85vh; margin: 0 4px;
+  padding-bottom: env(safe-area-inset-bottom); color: var(--hk-fg); background: var(--hk-card);
+  border: 1px solid var(--hk-card-border); border-bottom: 0; border-radius: 14px 14px 0 0;
+  box-shadow: 0 -6px 24px var(--hk-shadow); animation: hk-sheet-in 0.2s cubic-bezier(0.2, 0.8, 0.3, 1); }
+.sheet-layer.closing .touch-sheet { animation: hk-sheet-out 0.16s ease-in forwards; }
+.sheet-layer.closing .sheet-scrim { animation: hk-fade-out 0.16s forwards; }
+@keyframes hk-sheet-in { from { transform: translateY(100%); } }
+@keyframes hk-sheet-out { to { transform: translateY(100%); } }
+@keyframes hk-fade-in { from { opacity: 0; } }
+@keyframes hk-fade-out { to { opacity: 0; } }
+/* Uchwyt: kreska 40×5 px w polu dotyku 120×25 px. */
+.sheet-handle { flex: none; box-sizing: content-box; width: 40px; height: 5px; margin: 0 auto; padding: 10px 40px;
+  border-radius: 6px; background: var(--hk-card-border); background-clip: content-box; }
+.sheet-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 8px; }
+.sheet-head { display: flex; align-items: center; gap: 12px; padding: 2px 16px 10px; }
+.sheet-avatar-box { position: relative; flex: none; display: flex; }
+.sheet-avatar-box .sheet-avatar { width: 46px; }
+.sheet-avatar-box .status-dot { position: absolute; right: -5px; bottom: -5px; width: 18px; height: 18px; }
+.sheet-title { flex: 1; min-width: 0; }
+.sheet-name, .sheet-sub, .sheet-desc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sheet-name { font-size: 16px; font-weight: bold; }
+.sheet-sub, .sheet-desc { color: var(--hk-muted); font-size: 13px; }
+.sheet-desc:empty { display: none; }
+.sheet-edit { flex: none; width: 48px; height: 48px; display: grid; place-items: center; padding: 0;
+  border: 1px solid var(--hk-card-border); border-radius: 50%; background: var(--hk-bg-deep); color: var(--hk-fg); }
+.sheet-edit::before { width: 20px; height: 20px; margin: 0; }
+.sheet-accounts { display: flex; gap: 6px; padding: 0 12px 8px; overflow-x: auto; }
+.sheet-accounts button { flex: none; min-height: 40px; padding: 0 14px; border: 1px solid var(--hk-card-border);
+  border-radius: 20px; background: none; color: var(--hk-muted); white-space: nowrap; }
+.sheet-accounts button.active { color: var(--hk-fg); background: var(--hk-pick); border-color: var(--hk-accent-muted); }
+.sheet-states { display: flex; gap: 6px; padding: 0 12px 10px; }
+.sheet-states button { flex: 1; min-width: 0; height: 48px; display: grid; place-items: center; padding: 0;
+  border: 1px solid var(--hk-card-border); border-radius: 10px;
+  background: linear-gradient(180deg, var(--hk-group-top), var(--hk-group-bot)); }
+.sheet-states button.active { border-color: var(--hk-accent-muted); background: var(--hk-pick); }
+.sheet-states .status-dot { width: 24px; height: 24px; }
+.sheet-quick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 2px 8px 10px;
+  border-bottom: 1px solid var(--hk-card-border); }
+.sheet-quick button { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; padding: 0;
+  border: 0; background: none; color: var(--hk-fg); font-size: 12px; line-height: 1.25; text-align: center; }
+.sheet-quick .quick-icon { width: 52px; height: 52px; display: grid; place-items: center; color: var(--hk-accent);
+  border: 1px solid var(--hk-card-border); border-radius: 12px;
+  background: linear-gradient(180deg, var(--hk-group-top), var(--hk-group-bot)); }
+.sheet-quick .quick-icon::before { width: 26px; height: 26px; margin: 0; }
+/* Listy menu kompaktowego w arkuszu – te same pozycje, większe pola. */
+.touch-sheet #compact-menu { position: static; min-width: 0; max-width: none; max-height: none; overflow: visible;
+  padding: 0 6px; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.touch-sheet .compact-tabs { margin: 10px 8px 6px; padding: 3px; gap: 3px; border: 1px solid var(--hk-card-border);
+  border-radius: 10px; background: var(--hk-bg-deep); }
+.touch-sheet .compact-tabs button { min-height: 42px; border-radius: 8px; font-size: 14px; font-weight: bold; }
+.touch-sheet .compact-tabs button.active { color: var(--hk-fg);
+  background: linear-gradient(180deg, var(--hk-group-top), var(--hk-group-bot)); }
+.touch-sheet .menu-items button[role="menuitem"] { min-height: 48px; padding-left: 46px; font-size: 15px; border-radius: 8px;
+  white-space: normal; }
+.touch-sheet .menu-items button[role="menuitem"][data-icon]::before { left: 14px; width: 20px; height: 20px; margin-top: -10px; }
+.touch-sheet .menu-items button[role="menuitem"].checked::before { left: 18px; }
+/* Sekcje rozwijane w miejscu (wariant „submenus”; wygląd systemowy – zawsze). */
+.touch-sheet .sub-menu:hover:not(.open) > .menu-items.sub { display: none; }
+.touch-sheet .sub-menu > .has-sub { font-weight: bold; }
+.touch-sheet .sub-menu > .has-sub::after { content: "▾"; color: var(--hk-muted); }
+.touch-sheet .sub-menu.open > .has-sub::after { content: "▴"; }
+.touch-sheet .sub-menu.open { border-radius: 8px; background: var(--hk-row-hover); }
+.touch-sheet .menu-items.sub { margin: 0 0 4px 12px; border-left: 0; }
+
+/* Dolny pasek widoków (wariant B): Menu, Kontakty, Czaty, Powiadomienia – pasek widoków u góry znika. */
+html.touch-modern[data-hk-touch-bar="bottom"] #tabs, html.touch-modern[data-hk-touch-bar="bottom"] #statusbar { display: none; }
+#touch-nav { flex: none; display: flex; height: 64px; padding-bottom: env(safe-area-inset-bottom);
+  background: linear-gradient(180deg, var(--hk-menubar-top), var(--hk-menubar-bot)); border-top: 1px solid var(--hk-card-border); }
+.touch-nav-item { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 2px; padding: 0; border: 0; background: none; color: var(--hk-muted); font-size: 11.5px; }
+.touch-nav-pill { position: relative; width: 56px; height: 34px; display: grid; place-items: center;
+  border: 1px solid transparent; border-radius: 17px; }
+.touch-nav-pill img { width: 28px; height: 28px; }
+.touch-nav-pill .status-dot { width: 22px; height: 22px; }
+.touch-nav-pill .view-badge { top: -4px; right: 2px; }
+.touch-nav-item.active { color: var(--hk-fg); font-weight: bold; }
+.touch-nav-item.active .touch-nav-pill { background: var(--hk-bg-deep); border-color: var(--hk-card-border);
+  box-shadow: inset 0 1px 3px var(--hk-shadow); }
+.touch-nav-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Pasek „Ja” u góry (wariant B) z lupą po prawej. */
+html.touch-modern[data-hk-touch-bar="bottom"] #me { position: relative; padding-right: 60px; }
+#touch-search { width: 48px; height: 48px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%;
+  background: none; color: var(--hk-fg); }
+#touch-search::before { width: 24px; height: 24px; margin: 0; }
+#me > #touch-search { position: absolute; right: 6px; top: 50%; margin-top: -24px; }
+/* Pasek u góry (wariant A, wzór AQQ-RS): przycisk menu z ikoną stanu, nazwą konta, stanem i „▾”. */
+html.touch-modern #tabs { height: 58px; padding: 4px 6px; gap: 2px; }
+html.touch-modern #tabs button { width: 48px; }
+html.touch-modern #tabs #compact-btn { flex: 1; width: auto; min-width: 0; justify-content: flex-start; gap: 8px;
+  padding: 0 10px; border-radius: 8px; }
+html.touch-modern #compact-btn .status-dot { width: 20px; height: 20px; }
+html.touch-modern #compact-btn .compact-label { display: flex; flex-direction: column; min-width: 0; text-align: left; line-height: 1.2; }
+html.touch-modern #compact-btn .compact-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: bold; }
+html.touch-modern #compact-btn .compact-state { color: var(--hk-muted); font-size: 12px; }
+html.touch-modern #compact-btn::after { margin-left: auto; }

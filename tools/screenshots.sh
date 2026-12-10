@@ -1634,14 +1634,15 @@ shot 99e-ramka-systemowa
 
 # Telefon na komputerze (HEJKA_TEST_PHONE – tylko z osobnym katalogiem danych): wąskie okno, klasa „mobile”
 sc_telefon() {
-PHONE_ROW=${PHONE_ROW:-155}      # wiersz kontaktu „ola” w widoku „Kontakty” (y)
-# Ustawienia testu telefonu: skórka domyślna, bez ramki skórki; $1 – nowy interfejs (true/false),
-# $2 – wygląd systemowy (true/false), $3 – pasek widoków na dole (true/false).
+PHONE_ROW=${PHONE_ROW:-113}      # wiersz kontaktu „ola” w widoku „Kontakty” (y, dolny pasek widoków)
+SECTION_Y=${SECTION_Y:-600}      # nagłówek sekcji „Kontakty” w arkuszu menu przewiniętym do końca (wygląd systemowy)
+# Ustawienia testu telefonu: bez ramki skórki; $1 – nowy interfejs (true/false), $2 – wygląd systemowy
+# (true/false), $3 – pasek widoków na dole (true/false), $4 – skórka (domyślnie „standard”).
 phone_settings() {
-    python3 -I -c 'import json,sys; p=sys.argv[1]; s=json.load(open(p)); s["skin"]="standard"; s["show_splash"]=False
+    python3 -I -c 'import json,sys; p=sys.argv[1]; s=json.load(open(p)); s["skin"]=sys.argv[5]; s["show_splash"]=False
 a=s.setdefault("appearance",{}); a["system"]=sys.argv[3]=="true"; a["system_frame"]=True; a.pop("main_style",None)
 t=s.setdefault("touch",{}); t["modern"]=sys.argv[2]=="true"; t["bottom_bar"]=sys.argv[4]=="true"
-json.dump(s,open(p,"w"))' "$HEJKA_DATA_DIR/settings.json" "$1" "$2" "$3"
+json.dump(s,open(p,"w"))' "$HEJKA_DATA_DIR/settings.json" "$1" "$2" "$3" "${4:-standard}"
 }
 phone_start() {
     kill "$pid" 2>/dev/null || true
@@ -1650,6 +1651,13 @@ phone_start() {
     HEJKA_TEST_PHONE=1 start_app
     sleep 2
 }
+# Gesty we współrzędnych okna (jak click): przytrzymanie, kółko, przeciągnięcie.
+hold() { $X hold $((WX + $1)) $((WY + $2)) "${3:-800}"; sleep 0.5; }
+wheel() { $X wheel $((WX + $1)) $((WY + $2)) "$3"; sleep 0.3; }
+drag() { $X drag $((WX + $1)) $((WY + $2)) $((WX + $3)) $((WY + $4)) "${5:-300}"; sleep 0.5; }
+# Dolny pasek (wariant B): Menu, Kontakty, Czaty, Powiadomienia – środki przycisków.
+NAV_Y=648
+nav() { case "$1" in menu) click 45 $NAV_Y ;; kontakty) click 135 $NAV_Y ;; czaty) click 225 $NAV_Y ;; *) click 315 $NAV_Y ;; esac; }
 echo "Telefon: nowy interfejs wyłączony – jak w 0.6.0 (menu kompaktowe spod przycisku)"
 phone_start false false true
 shot t01-telefon-stary
@@ -1657,16 +1665,40 @@ click 22 22                      # przycisk menu kompaktowego
 shot t02-telefon-stary-menu
 $X key Escape
 
-echo "Telefon: nowy interfejs włączony (Ustawienia → Ogólne → Telefon)"
+echo "Telefon: nowy interfejs włączony (Ustawienia → Ogólne → Telefon) – dolny pasek widoków, pasek „Ja” z lupą"
 phone_start true false true
 shot t03-telefon-nowy
-click 80 20                      # widok „Kontakty”
+nav kontakty
 shot t04-telefon-kontakty
 echo "Telefon: przytrzymanie kontaktu (własne, 500 ms) – menu kontaktu"
-$X hold 150 "$PHONE_ROW" 800
+hold 150 "$PHONE_ROW"
 shot t05-telefon-przytrzymanie
 $X key Escape
+sleep 0.5
 
+echo "Telefon: menu jako arkusz od dołu – „Ja”, stany, szybkie polecenia, zakładki skórki"
+nav menu
+shot t06-telefon-arkusz-menu
+$X key Escape
+sleep 0.5
+echo "Telefon: wygląd systemowy – menu z sekcjami rozwijanymi w miejscu"
+phone_start true true true
+nav kontakty
+nav menu
+wheel 180 500 10                 # na koniec arkusza – sekcje
+shot t07-telefon-arkusz-systemowy
+click 180 "$SECTION_Y"           # sekcja „Kontakty” – rozwinięcie w miejscu
+shot t08-telefon-arkusz-sekcja
+$X key Escape
+sleep 0.5
+echo "Telefon: pasek widoków u góry (wariant A) – przycisk menu z nazwą konta"
+phone_start true false false
+click 180 28                     # widok „Kontakty” (pasek u góry)
+shot t09-telefon-pasek-gorny
+click 60 28                      # przycisk menu
+shot t10-telefon-pasek-gorny-menu
+$X key Escape
+sleep 0.5
 echo "Telefon: koniec – zwykłe okno"
 kill "$pid" 2>/dev/null || true
 wait "$pid" 2>/dev/null || true

@@ -5,6 +5,7 @@ Użycie:
   xtest.py rclick X Y         klik prawym przyciskiem (menu podręczne)
   xtest.py move X Y           ruch myszy bez kliku (np. podpowiedź po najechaniu)
   xtest.py drag X1 Y1 X2 Y2 [MS]  przeciągnięcie lewym przyciskiem (gest przesunięcia; MS – czas, domyślnie 300)
+  xtest.py wheel X Y N         kółko myszy w punkcie: N ząbków w dół (ujemne – w górę)
   xtest.py hold X Y [MS]      przytrzymanie lewego przycisku (domyślnie 700 ms – przytrzymanie dotykowe)
   xtest.py type TEKST         wpisuje tekst (ASCII, układ US)
   xtest.py key NAZWA          naciska klawisz o nazwie keysym, np. Return, Tab, Escape;
@@ -93,6 +94,16 @@ def main(argv):
         flush(d, ms / 1000)
         xt.XTestFakeButtonEvent(d, 1, 0, 0)
         flush(d, 0.2)
+    elif cmd == "wheel" and len(argv) == 5:
+        n = int(argv[4])
+        xt.XTestFakeMotionEvent(d, -1, int(argv[2]), int(argv[3]), 0)
+        flush(d)
+        for _ in range(abs(n)):
+            b = 5 if n > 0 else 4
+            xt.XTestFakeButtonEvent(d, b, 1, 0)
+            xt.XTestFakeButtonEvent(d, b, 0, 0)
+            flush(d, 0.05)
+        flush(d, 0.3)
     elif cmd == "move" and len(argv) == 4:
         xt.XTestFakeMotionEvent(d, -1, int(argv[2]), int(argv[3]), 0)
         flush(d, 0.2)

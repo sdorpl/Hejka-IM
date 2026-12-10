@@ -1376,3 +1376,17 @@ Zestawienie formularzy i tekstów (`TFRMTRANSFERS.dfm`, `TFRMDELIVERYTYPE.dfm`, 
   listę), akcję wykonuje puszczenie po 88 px; element idzie za palcem, wraca sprężyście. Gesty nie startują
   w pasach 24 px przy lewej i prawej krawędzi (systemowe Wstecz). Animacje znikają przy „ogranicz ruch”
   systemu albo wyłączonej „Animacji okien”.
+- Menu kompaktowe (B): przycisk menu (na dolnym pasku albo u góry) otwiera arkusz od dołu zamiast menu spod
+  przycisku: uchwyt, przyciemnione tło (dotknięcie zamyka), przeciągnięcie uchwytu w dół zamyka, Wstecz zwija
+  najpierw rozwiniętą sekcję, potem zamyka arkusz. Na górze arkusza „Ja” (awatar z ikoną stanu, nazwa, stan
+  i adres, opis, przycisk „Zmień opis…”), rząd stanów – jedno dotknięcie zmienia stan wszystkich kont, a przy
+  kilku kontach Jabber wybór „Wszystkie konta” / jedno konto; potem cztery szybkie polecenia (Nowa rozmowa,
+  Dodaj kontakt, Szukaj, Dołącz do pokoju – te same akcje co w menu), a pod nimi te same listy co pasek menu
+  (jedno źródło pozycji): skórka z `compact_menu: tabs` – zakładki Program / Kontakty / Pomoc, z `submenus` –
+  Program i sekcje rozwijane w miejscu; wygląd systemowy – zawsze sekcje (decyzja użytkownika 2026-12-10).
+  Stanów jest sześć (Połączony, Wolny, Oddalony, Nieobecny, Nie przeszkadzać, Rozłączony) – „Niewidoczny”
+  mają tylko sieci z wtyczek, które go obsługują (menu ikony sieci), więc projektowy siódmy przycisk odpada.
+- Pasek widoków (B): domyślnie na dole (decyzja użytkownika 2026-12-10) – Menu (ikona stanu), Kontakty, Czaty,
+  Powiadomienia z licznikiem; karta „Ja” zostaje u góry z lupą („Znajdź na liście”), pasek stanu kont znika (stan
+  pokazuje karta, przycisk Menu i arkusz). Wyłączona opcja „Pasek widoków na dole ekranu” – pasek u góry jak
+  wzór AQQ-RS: przycisk menu z ikoną stanu, nazwą konta, stanem i „▾”, przyciski widoków (pola 48 px) i lupa.
