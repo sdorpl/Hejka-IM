@@ -90,7 +90,17 @@ const Hejka = (() => {
   function notice(text) {
     const box = $("#notices");
     if (!box) return;
-    const item = h("div", { class: "notice", "data-icon": "notice-info" }, String(text),
+    text = String(text);
+    // Ten sam komunikat jeszcze widoczny (np. powtarzany błąd okna) – licznik zamiast kolejnego paska.
+    for (const old of box.children) {
+      if (old.dataset.text !== text) continue;
+      const n = Number(old.dataset.count || 1) + 1;
+      old.dataset.count = String(n);
+      old.firstChild.textContent = `${text} (×${n})`;
+      box.append(old);
+      return;
+    }
+    const item = h("div", { class: "notice", "data-icon": "notice-info", dataset: { text } }, text,
       h("button", { type: "button", title: "Zamknij", onclick: () => item.remove() }, "×"));
     box.append(item);
     while (box.children.length > 5) box.firstElementChild.remove();

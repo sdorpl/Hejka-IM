@@ -1738,6 +1738,14 @@ drag 80 400 300 400                  # Kontakty
 echo "Telefon: menu jako arkusz od dołu – „Ja”, stany, szybkie polecenia, zakładki skórki"
 nav menu
 shot t06-telefon-arkusz-menu
+echo "Telefon: arkusz menu zamknięty dotknięciem tła otwiera się ponownie (bez „Błąd okna” – 0.7.0)"
+click 180 30                     # tło nad arkuszem
+sleep 0.5
+nav menu
+shot t06b-telefon-arkusz-ponownie
+# Ten sam arkusz co za pierwszym razem: bez menu albo z paskiem błędu nad listą obrazy się różnią.
+diff_px="$(compare -metric AE -fuzz 10% "$out/t06-telefon-arkusz-menu.png" "$out/t06b-telefon-arkusz-ponownie.png" null: 2>&1 || true)"
+[ "${diff_px%% *}" -lt 3000 ] 2>/dev/null || fail "arkusz menu po zamknięciu tłem nie otwiera się tak samo ($diff_px px różnicy)"
 $X key Escape
 sleep 0.5
 echo "Telefon: wygląd systemowy – menu z sekcjami rozwijanymi w miejscu"

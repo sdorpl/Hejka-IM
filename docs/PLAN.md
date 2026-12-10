@@ -1403,7 +1403,9 @@ nowych elementów okna. Proporcje – ok. 80 % pracy w programie (interfejs JS, 
   po prawej przyciski widoków z plakietką nieprzeczytanych i lupa (etap 12 „Wyszukiwarka”); pola ≥ 48 px.
 - ✅ **Arkusz od dołu** zamiast menu rozwijanego spod przycisku: przyciemnione tło, uchwyt u góry, wysokość do
   ~85 % ekranu z przewijaniem, zamknięcie – dotknięcie tła, przeciągnięcie w dół, Wstecz (najpierw rozwinięte
-  podmenu, potem arkusz – jak dziś).
+  podmenu, potem arkusz – jak dziś). Poprawka 2026-12-10 (błąd w 0.7.0): arkusz zamknięty tłem,
+  uchwytem albo Wstecz zabierał menu z DOM – kolejne „Menu” dawało „Błąd okna … querySelector”; menu wraca na
+  miejsce przy każdym zamknięciu (zrzut `telefon` t06b), a jednakowe komunikaty błędów łączą się w jeden z „(×N)”.
 - ✅ (2026-12-10: sześć stanów – „Niewidoczny” tylko w sieciach z wtyczek, zob. `docs/ANALIZA.md`) **Nagłówek arkusza – „Ja”:** awatar, nazwa, opis; rząd przycisków stanu (Dostępny, Pogadam, Zaraz wracam,
   Nieobecny, Zajęty, Niewidoczny, Rozłączony) – zmiana stanu jednym dotknięciem; „Zmień opis…”; przy wielu
   kontach – przełącznik konta, którego dotyczy stan (polecenie „wszystkie konta” jak w menu stanu).
@@ -1518,6 +1520,13 @@ nowych elementów okna. Proporcje – ok. 80 % pracy w programie (interfejs JS, 
 - Gotowe: emulator (Android 16) i telefon ARM – menu, arkusze, każdy gest i jego odpowiednik w menu, Wstecz na
   każdej warstwie, wyłączone gesty, `prefers-reduced-motion`; komputer – bez zmian zachowania (scenariusze
   `rozmowa` i `wyglad`). Opis w `docs/ANALIZA.md` § Android, kontrakt skórek w `DODATKI.md`.
+- ◐ Wydajność dużej listy (pomiar 2026-12-10, 3675 kontaktów, Linux i emulator; raport poza repo
+  w `target/perf/`, serwer testowy `--roster N` i polecenia `online/burst/offline N`): przewijanie 60 fps,
+  szukajka < 0,2 s; drogie jest wszystko, co dotyka całego DOM listy (powrót do Kontaktów, pełna przebudowa
+  0,3–0,5 s, 3674 obecności naraz 1–2,8 s), a na Androidzie lista czeka ~3,5 s na połączenie. ✅ Zamknięcie
+  szukajki bez przebudowy listy (wiersze spoza wyniku zostają w pamięci). ☐ Do decyzji użytkownika: wirtualizacja
+  listy (tylko widoczne wiersze), lista z pamięci przed połączeniem na Androidzie, przyrostowe zmiany listy przy
+  napływie obecności, pamięć widoku Czaty, wczytanie okna rozmowy w tle na Androidzie.
 
 ## Android ◐
 

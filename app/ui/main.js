@@ -439,6 +439,13 @@ function renderRoster() {
     sections.push(gn.section);
   }
   syncChildren(box, sections);
+  // Szukajka pokazuje część listy – wiersze spoza wyniku zostają w pamięci, żeby zamknięcie szukajki nie
+  // budowało od nowa całej listy (3600 kontaktów: ~0,5 s na Linuksie, pomiar 2026-12-10). Nieaktualny
+  // wiersz i tak odpada po podpisie.
+  if (view.filter) {
+    contactNodes.forEach((v, k) => { if (!used.has(k)) used.set(k, v); });
+    groupNodes.forEach((v, k) => { if (!usedGroups.has(k)) usedGroups.set(k, v); });
+  }
   contactNodes.clear();
   used.forEach((v, k) => contactNodes.set(k, v));
   groupNodes.clear();
@@ -1049,7 +1056,7 @@ function closeMenus() {
 // i „Pomoc” – z zakładkami u góry albo (skin.compact_menu = „submenus”) z „Program” i podmenu reszty.
 // Jedno źródło pozycji: listy z paska menu są na czas otwarcia przenoszone do menu kompaktowego
 // i wracają na miejsce przy zamknięciu (te same przyciski, akcje i stan zaznaczenia).
-const compact = { open: false, moved: [], extra: [], sheet: null, mark: null };
+const compact = { open: false, moved: [], extra: [], sheet: null, mark: null, box: null };
 
 function compactMenus() {
   return [...document.querySelectorAll("#menubar > .menu")].map((menu) => ({
@@ -1061,12 +1068,17 @@ function closeCompact() {
   if (!compact.open) return;
   compact.open = false;
   // Nowy interfejs telefonu: menu było w arkuszu – arkusz znika, menu wraca na swoje miejsce.
+  // Arkusz zamknięty przez program (wybór, Escape) albo sam (tło, uchwyt, Wstecz – wtedy jego warstwy już nie
+  // ma w DOM, a z nią menu): w obu razach menu wraca na znacznik, inaczej następne otwarcie go nie znajdzie.
   if (compact.sheet) {
     const sh = compact.sheet;
     compact.sheet = null;
     sh.close();
-    compact.mark.replaceWith($("#compact-menu"));
+  }
+  if (compact.mark) {
+    compact.mark.replaceWith(compact.box);
     compact.mark = null;
+    compact.box = null;
   }
   for (const m of compact.moved) {
     m.items.classList.remove("sub");
@@ -1214,14 +1226,17 @@ function sheetQuick() {
 
 function compactSheet(box) {
   compact.mark = document.createComment("hk-compact-menu");
+  compact.box = box;
   box.before(compact.mark);
   box.style.left = "";
   box.style.top = "";
   const top = h("div", { class: "sheet-top" });
   const fill = () => top.replaceChildren(sheetHead(), ...sheetStates(fill), sheetQuick());
   fill();
-  compact.sheet = Hejka.sheet({ cls: "menu-sheet", label: "Menu", parts: [top, box],
-    onClose: () => { if (compact.sheet) { compact.sheet = null; closeCompact(); } } });
+  // Arkusz zamknięty sam (tło, uchwyt, Wstecz, inny arkusz) – menu wraca na miejsce jak przy closeMenus.
+  const sh = Hejka.sheet({ cls: "menu-sheet", label: "Menu", parts: [top, box],
+    onClose: () => { if (compact.sheet === sh) closeCompact(); } });
+  compact.sheet = sh;
 }
 
 /** Dolny pasek widoków (wariant B) albo przycisk menu z nazwą konta u góry (wariant A), lupa. */

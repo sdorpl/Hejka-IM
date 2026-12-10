@@ -1378,7 +1378,10 @@ Zestawienie formularzy i tekstów (`TFRMTRANSFERS.dfm`, `TFRMDELIVERYTYPE.dfm`, 
   systemu albo wyłączonej „Animacji okien”.
 - Menu kompaktowe (B): przycisk menu (na dolnym pasku albo u góry) otwiera arkusz od dołu zamiast menu spod
   przycisku: uchwyt, przyciemnione tło (dotknięcie zamyka), przeciągnięcie uchwytu w dół zamyka, Wstecz zwija
-  najpierw rozwiniętą sekcję, potem zamyka arkusz. Na górze arkusza „Ja” (awatar z ikoną stanu, nazwa, stan
+  najpierw rozwiniętą sekcję, potem zamyka arkusz. Każde zamknięcie arkusza (także samo – tłem, uchwytem, Wstecz albo innym
+  arkuszem) odkłada menu na jego miejsce w oknie, więc następne otwarcie je znajduje. Paski komunikatów nad listą
+  (wszystkie okna): ten sam tekst, póki poprzedni pasek jest widoczny, nie dokłada nowego – pasek dostaje licznik
+  „(×N)” i przechodzi na koniec. Na górze arkusza „Ja” (awatar z ikoną stanu, nazwa, stan
   i adres, opis, przycisk „Zmień opis…”), rząd stanów – jedno dotknięcie zmienia stan wszystkich kont, a przy
   kilku kontach Jabber wybór „Wszystkie konta” / jedno konto; potem cztery szybkie polecenia (Nowa rozmowa,
   Dodaj kontakt, Szukaj, Dołącz do pokoju – te same akcje co w menu), a pod nimi te same listy co pasek menu
