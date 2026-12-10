@@ -818,3 +818,26 @@ html.touch-modern dialog .text { font-size: 14px; }
 html.touch-modern dialog input, html.touch-modern dialog select { min-height: 44px; font-size: 16px; }
 html.touch-modern dialog .buttons { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
 html.touch-modern dialog .buttons .button { width: 100%; min-height: 48px; margin: 0; font-size: 15px; border-radius: 10px; }
+
+/* D. Gesty: przesunięcia wierszy (A), przełączanie widoków przesunięciem w bok, pasek „Cofnij” po usunięciu
+   zdarzenia, stos widoków – wsunięcie z prawej i wysunięcie przy Wstecz. Kierunek gestów przeglądarki
+   (`touch-action`) – tylko w nowym interfejsie. */
+html.touch-modern [data-hk-touch="pan-y"] { touch-action: pan-y; }
+html.touch-modern [data-hk-touch="none"] { touch-action: none; }
+html.touch-modern .flicking { transition: none; }
+html.touch-modern .view-slide-next { animation: hk-slide-next 0.2s cubic-bezier(0.2, 0.8, 0.3, 1); }
+html.touch-modern .view-slide-prev { animation: hk-slide-prev 0.2s cubic-bezier(0.2, 0.8, 0.3, 1); }
+@keyframes hk-slide-next { from { transform: translateX(30%); opacity: 0.4; } }
+@keyframes hk-slide-prev { from { transform: translateX(-30%); opacity: 0.4; } }
+html.touch-modern .view-in { animation: hk-view-in 0.22s cubic-bezier(0.2, 0.8, 0.3, 1); }
+html.touch-modern .view-out { animation: hk-view-out 0.18s ease-in forwards; }
+@keyframes hk-view-in { from { transform: translateX(100%); } }
+@keyframes hk-view-out { to { transform: translateX(100%); } }
+.undo-bar { position: fixed; left: 8px; right: 8px; bottom: calc(72px + env(safe-area-inset-bottom)); z-index: 45;
+  display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 4px 0 14px; color: var(--hk-fg);
+  background: var(--hk-card); border: 1px solid var(--hk-card-border); border-radius: 10px;
+  box-shadow: 0 4px 16px var(--hk-shadow); animation: hk-fade-in 0.16s ease-out; }
+html.touch-modern[data-hk-touch-bar="top"] .undo-bar { bottom: calc(8px + env(safe-area-inset-bottom)); }
+.undo-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.undo-button { flex: none; min-width: 72px; min-height: 44px; padding: 0 12px; border: 0; border-radius: 8px;
+  background: none; color: var(--hk-accent); font-weight: bold; }

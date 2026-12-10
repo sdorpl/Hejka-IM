@@ -1399,3 +1399,16 @@ Zestawienie formularzy i tekstów (`TFRMTRANSFERS.dfm`, `TFRMDELIVERYTYPE.dfm`, 
   „Reakcja”. Dotknięcie w arkuszu poza pozycją go nie zamyka – zamyka tło, przeciągnięcie, Wstecz albo wybór.
   Okna pytań (`<dialog>`) – zadokowane u dołu ekranu na pełną szerokość, z uchwytem, przyciski jeden pod
   drugim na całą szerokość (≥ 48 px).
+- Gesty (D), wszystkie wyłącza „Gesty przesuwania” (każdy ma odpowiednik w menu): wiersz kontaktu w prawo –
+  „Napisz” (rozmowa z fokusem w polu pisania), w lewo – wizytówka (decyzja użytkownika 2026-12-10);
+  przesunięcie w bok poza wierszami (puste miejsce listy, nagłówki grup, Czaty, dolny pasek) – sąsiedni widok
+  w kolejności przycisków (Kontakty → Czaty → Powiadomienia), nowy widok wsuwa się od strony gestu. Wiersz
+  „Powiadomień” w prawo – „Oznacz jako przeczytane” (tylko nieprzeczytany), w lewo – „Usuń z widoku”: wiersz
+  znika od razu, pasek „Cofnij” nad dolnym paskiem przez 5 s, dopiero potem polecenie idzie do rdzenia (zamknięcie
+  programu w tym czasie – wiersz zostaje). Wiadomość w prawo – odpowiedź z cytatem (jak „Odpowiedz”; tylko
+  rozmowa, nie pokój, przy włączonych odpowiedziach). Szczypanie w rozmowie – wielkość wiadomości 80–160 %
+  co 5 % (`touch.chat_font`, rdzeń przycina zakres; powiększenie całego podglądu, więc szablon skórki
+  z czcionką w pikselach też rośnie); poza nowym interfejsem zawsze 100 %. Widoki (okna na stosie) wsuwają się
+  z prawej, Wstecz wysuwa je w prawo; własnego gestu „od krawędzi = Wstecz” nie ma (systemowy). Przeciągnięcia
+  listy w dół nie ma (decyzja 3). Kierunek przewijania przeglądarki (`touch-action`) ustawiany tylko w nowym
+  interfejsie – telefon bez opcji przewija jak w 0.6.0.

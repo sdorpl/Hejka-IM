@@ -1244,6 +1244,7 @@ function touchLayout() {
       item("contacts", "view-contacts", "Kontakty"), item("rooms", "view-rooms", "Czaty"),
       item("events", "view-notifications", "Powiadomienia"));
     document.body.append(nav);
+    Hejka.touch.flick(nav, { run: stepView, follow: currentPane });
     Hejka.refreshIcons();
   } else if (!bottom && nav) {
     nav.remove();
@@ -1261,6 +1262,64 @@ function touchLayout() {
   syncTouchNav();
   renderCompactLabel();
 }
+
+// ------------------------------------------------------------------ gesty (etap 13 D, nowy interfejs telefonu)
+
+/** Kontakt wiersza listy (z danych elementu). */
+function contactOfRow(el) {
+  const account = Number(el.dataset.account);
+  for (const g of view.groups) {
+    const c = g.contacts.find((x) => x.account === account && x.jid === el.dataset.jid);
+    if (c) return c;
+  }
+  return null;
+}
+
+/** Widoki w kolejności przycisków (Kontakty, Czaty, Powiadomienia) – tylko widoczne. */
+const VIEW_PANES = { contacts: "#list", rooms: "#rooms-view", events: "#events-view" };
+function currentPane() {
+  const tab = $("#tabs [data-tab].active");
+  return tab ? $(VIEW_PANES[tab.dataset.tab]) : null;
+}
+function stepView(dir) {
+  const tabs = [...document.querySelectorAll("#tabs [data-tab]")].filter((b) => !b.hidden);
+  const i = tabs.findIndex((b) => b.classList.contains("active"));
+  const next = tabs[i + dir];
+  if (i < 0 || !next) return;
+  closeMenus();
+  next.click();
+  // Wsunięcie nowego widoku od strony gestu (bez animacji przy „ogranicz ruch”).
+  const pane = $(VIEW_PANES[next.dataset.tab]);
+  if (!pane || Hejka.touch.reduced()) return;
+  pane.classList.remove("view-slide-next", "view-slide-prev");
+  void pane.offsetWidth;
+  pane.classList.add(dir > 0 ? "view-slide-next" : "view-slide-prev");
+  pane.addEventListener("animationend", () => pane.classList.remove("view-slide-next", "view-slide-prev"), { once: true });
+}
+
+/**
+ * Wiersz kontaktu: w prawo – Napisz (rozmowa z fokusem w polu pisania), w lewo – Wizytówka (decyzja 4);
+ * przesunięcie poza wierszami (puste miejsce listy, nagłówki grup, dolny pasek) – sąsiedni widok.
+ * Odpowiedniki w menu: „Wiadomość”, „Wizytówka”, przyciski widoków.
+ */
+function touchGestures() {
+  Hejka.touch.swipe($("#list"), {
+    item: ".contact",
+    right: { label: "Napisz", icon: "message", run: (el) => { const c = contactOfRow(el); if (c) openChat(c); } },
+    left: { label: "Wizytówka", icon: "vcard", run: (el) => {
+      const c = contactOfRow(el);
+      if (c) invoke("open_vcard", { account: c.account, jid: c.jid }).catch(err);
+    } },
+  });
+  // Całe okno poza wierszami z własnymi przesunięciami (kontakty, Powiadomienia), arkuszami, widokami
+  // i polami – przełączanie widoków; za palcem idzie bieżący widok.
+  Hejka.touch.flick(document.body, {
+    run: stepView,
+    skip: ".contact, .event-row, .sheet-layer, #views, dialog, .popup, .undo-bar, #touch-nav",
+    follow: currentPane,
+  });
+}
+touchGestures();
 
 /** Dolny pasek idzie za paskiem widoków (wybrany, ukryty, licznik) – jedno źródło stanu. */
 function syncTouchNav() {
@@ -1666,9 +1725,37 @@ function closeView(label) {
   const i = views.findIndex((v) => v.label === label);
   if (i < 0) return;
   const [v] = views.splice(i, 1);
-  v.frame.remove();
   invoke("view_closed", { label }).catch(() => {});
+  // Nowy interfejs telefonu: zamykany widok wysuwa się w prawo nad odsłoniętym (bez animacji – od razu).
+  if (Hejka.touch.modern() && !Hejka.touch.reduced() && !v.frame.hidden) {
+    // Pod spodem inny widok – wysuwa się ramka; ostatni widok – cała warstwa widoków (z tytułem).
+    const top = views[views.length - 1];
+    const moving = top ? v.frame : $("#views");
+    if (top) top.frame.hidden = false;
+    moving.classList.add("view-out");
+    const done = () => {
+      if (!v.frame.isConnected) return;
+      v.frame.remove();
+      moving.classList.remove("view-out");
+      revealViews();
+    };
+    moving.addEventListener("animationend", done, { once: true });
+    setTimeout(done, 400);
+    return;
+  }
+  v.frame.remove();
   revealViews();
+}
+
+/** Wsunięcie widoku z prawej (nowy interfejs telefonu, etap 13 D – stos widoków). */
+function slideIn(v) {
+  if (!Hejka.touch.modern() || Hejka.touch.reduced()) return;
+  // Pierwszy widok – cała warstwa (z tytułem), kolejny – sama ramka nad poprzednim.
+  const el = views.length === 1 ? $("#views") : v.frame;
+  el.classList.remove("view-in");
+  void el.offsetWidth;
+  el.classList.add("view-in");
+  el.addEventListener("animationend", () => el.classList.remove("view-in"), { once: true });
 }
 
 listen("view-open", ({ label, title, url }) => {
@@ -1686,6 +1773,7 @@ listen("view-open", ({ label, title, url }) => {
   }
   closeMenus();
   revealViews();
+  slideIn(v);
 });
 listen("view-close", closeView);
 

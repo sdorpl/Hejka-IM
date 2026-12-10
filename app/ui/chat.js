@@ -24,6 +24,7 @@ async function load() {
       invoke("accounts_list"), Hejka.skinReady]);
     view.chats = chats;
     view.settings = settings;
+    applyChatFont();
     view.ownJids = Object.fromEntries(accounts.map((a) => [a.id, a.jid]));
   } catch (e) {
     notice(e);
@@ -238,6 +239,62 @@ $("#messages").addEventListener("contextmenu", (ev) => {
   ev.preventDefault();
   popup([loadPreviousItem(c)], ev.clientX, ev.clientY);
 });
+
+// ---------------------------------------------------------------- gesty (etap 13 D, nowy interfejs telefonu)
+
+/** Wiadomość wiersza (z `data-line`) w bieżącej rozmowie. */
+function lineOf(el) {
+  const c = current();
+  const l = c && c.lines.find((x) => String(x.id) === el.dataset.line);
+  return c && l ? { c, l } : null;
+}
+const canReply = (c, l) => !c.room && chatOpt("replies") && !l.system && !l.history && !l.retracted;
+
+// Wiadomość w prawo – odpowiedź z cytatem (odpowiednik: „Odpowiedz” w arkuszu wiadomości).
+Hejka.touch.swipe($("#messages"), {
+  item: "[data-line]",
+  enabled: (el) => { const x = lineOf(el); return Boolean(x && canReply(x.c, x.l)); },
+  right: { label: "Odpowiedz", icon: "message", run: (el) => {
+    const x = lineOf(el);
+    if (x && canReply(x.c, x.l)) startCompose(x.c, x.l, "reply");
+  } },
+});
+
+/**
+ * Wielkość wiadomości (szczypanie, 80–160 %; zapis w ustawieniach – `touch.chat_font`, rdzeń przycina
+ * zakres). Tylko nowy interfejs telefonu; poza nim – zawsze 100 %.
+ */
+const CHAT_FONT = { min: 80, max: 160 };
+const clampFont = (p) => Math.round(Math.min(CHAT_FONT.max, Math.max(CHAT_FONT.min, Number(p) || 100)) / 5) * 5;
+function setChatZoom(percent) {
+  $("#messages").style.zoom = Hejka.touch.modern() && percent !== 100 ? String(percent / 100) : "";
+}
+function applyChatFont() {
+  const t = view.settings && view.settings.touch;
+  setChatZoom(clampFont(t && t.chat_font));
+}
+let pinchBase = 100;
+Hejka.touch.pinch($("#messages"), {
+  start: () => { pinchBase = clampFont(view.settings && view.settings.touch && view.settings.touch.chat_font); },
+  change: (scale) => setChatZoom(clampFont(pinchBase * scale)),
+  end: async (scale) => {
+    const want = clampFont(pinchBase * scale);
+    try {
+      const got = await invoke("chat_font_set", { percent: want });
+      if (view.settings && view.settings.touch) view.settings.touch.chat_font = got;
+      setChatZoom(clampFont(got));
+    } catch (e) {
+      notice(e);
+      applyChatFont();
+    }
+  },
+});
+listen("chat-font-changed", (p) => {
+  if (view.settings && view.settings.touch) view.settings.touch.chat_font = clampFont(p);
+  applyChatFont();
+});
+// Włączenie albo wyłączenie nowego interfejsu (klasa `touch-modern`) – od razu.
+new MutationObserver(applyChatFont).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
 
 /** Odpowiedź albo poprawka: pasek nad polem wpisywania. */
 function startCompose(c, line, mode) {
@@ -898,6 +955,7 @@ listen("settings-changed", async () => {
   try {
     view.settings = await invoke("settings_get");
   } catch (_) { /* bez zmian */ }
+  applyChatFont();
   renderRoom();
   rerender();
 });

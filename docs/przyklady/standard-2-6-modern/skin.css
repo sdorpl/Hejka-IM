@@ -523,6 +523,10 @@ html.touch-modern dialog { background: rgba(16, 19, 29, 0.98); border-color: #6a
 html.touch-modern dialog::before { background-color: #6a7290; }
 html.touch-modern dialog .button { border-radius: 8px; }
 
+/* Pasek „Cofnij” po usunięciu zdarzenia przesunięciem – jak arkusz, przycisk w złocie akcji. */
+html.touch-modern .undo-bar { background: rgba(16, 19, 29, 0.97); border-color: #6a7290; border-radius: 8px; }
+html.touch-modern .undo-button { color: #ffd600; }
+
 /* Dolny pasek widoków (wariant B): gradient paska stanu, wybrany widok – wklęsłe pole jak na pasku widoków. */
 html.touch-modern #touch-nav {
   background: linear-gradient(180deg, #1a1e2c 0%, #0e1018 100%);

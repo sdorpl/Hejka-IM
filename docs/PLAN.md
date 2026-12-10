@@ -1426,23 +1426,23 @@ nowych elementów okna. Proporcje – ok. 80 % pracy w programie (interfejs JS, 
 - ✅ (2026-12-10: zrzut `telefon` t12) Okna dialogowe (`<dialog>`: pytania, nowe konto, opis) – na telefonie przyklejone do dołu ekranu nad
   klawiaturą, przyciski na pełną szerokość.
 
-### D. Gesty ☐
+### D. Gesty ◐
 
-- ☐ **Lista kontaktów / Czaty / Powiadomienia – przesunięcie w bok po obszarze listy** przełącza widok
+- ✅ (2026-12-10: poza wierszami i na dolnym pasku; zrzut `telefon` t14, t15) **Lista kontaktów / Czaty / Powiadomienia – przesunięcie w bok po obszarze listy** przełącza widok
   (kolejność jak przyciski widoków), z animacją przesuwania.
-- ☐ **Wiersz kontaktu:** przesunięcie w prawo – „Odpowiedz/Napisz” (otwiera rozmowę z fokusem w polu pisania),
+- ◐ (2026-12-10: obie strony; trybu zaznaczania jeszcze nie ma – etap 12) **Wiersz kontaktu:** przesunięcie w prawo – „Odpowiedz/Napisz” (otwiera rozmowę z fokusem w polu pisania),
   w lewo – wizytówka; ikona akcji odsłaniana spod wiersza. Wiersz w trybie zaznaczania (etap 12 „Zbiorowe
   zarządzanie”) – bez przesuwania.
-- ☐ **Widok „Powiadomienia”:** przesunięcie wiersza w bok – oznacz jako przeczytane / usuń zdarzenie
+- ✅ (2026-12-10: „Cofnij” przy usunięciu – polecenie po 5 s; przeczytane – od razu, bez cofnięcia; zrzut t16, t17) **Widok „Powiadomienia”:** przesunięcie wiersza w bok – oznacz jako przeczytane / usuń zdarzenie
   (odpowiedniki z menu wiersza; cofnięcie z paska „Cofnij” przez kilka sekund).
-- ☐ **Rozmowa – przesunięcie wiadomości w prawo:** odpowiedź z cytatem (polecenie „Odpowiedz” z etapu 8b D);
+- ✅ (2026-12-10: zrzut t12, t13) **Rozmowa – przesunięcie wiadomości w prawo:** odpowiedź z cytatem (polecenie „Odpowiedz” z etapu 8b D);
   przytrzymanie wiadomości – arkusz akcji (C) z reakcjami w pierwszym rzędzie.
-- ☐ **Rozmowa – szczypanie** zmienia wielkość czcionki wiadomości (zapis w ustawieniach okna rozmowy,
+- ◐ (2026-12-10: `chat_font_set`, granice w `hejka-core` z testem; niesprawdzone dotykiem – Xvfb nie ma dwóch palców, do sprawdzenia na emulatorze/telefonie) **Rozmowa – szczypanie** zmienia wielkość czcionki wiadomości (zapis w ustawieniach okna rozmowy,
   zakres 80–160 %, test granic).
-- ☐ **Przeciągnięcie w dół na liście kontaktów** (u góry listy): przy rozłączonych kontach – „Połącz”, przy
+- ✖ (decyzja użytkownika 2026-12-10 nr 3 – pominięte) **Przeciągnięcie w dół na liście kontaktów** (u góry listy): przy rozłączonych kontach – „Połącz”, przy
   połączonych – odświeżenie listy i awatarów; wskaźnik jak w systemie. Do potwierdzenia przy projekcie układu
   (może przeszkadzać przy przewijaniu długich list).
-- ☐ **Stos widoków:** przejście widoku animowane (wsunięcie z prawej, wysunięcie przy Wstecz); systemowy gest
+- ◐ (2026-12-10: wsunięcie i wysunięcie przy Wstecz; widoki są tylko na Androidzie – niesprawdzone w zrzutach; gest Wstecz z podglądem – nie sprawdzony) **Stos widoków:** przejście widoku animowane (wsunięcie z prawej, wysunięcie przy Wstecz); systemowy gest
   Wstecz z podglądem (Android 14+, `enableOnBackInvokedCallback`) – sprawdzić, czy Tauri/WebView go przepuszcza;
   własnego gestu „przesuń od krawędzi = Wstecz” nie dodajemy (konflikt z systemowym).
 

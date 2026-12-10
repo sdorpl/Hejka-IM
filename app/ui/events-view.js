@@ -17,6 +17,8 @@
     picked: null, // klucz "konto|jid"
     loading: 0,
   };
+  /** Wiersze usunięte przesunięciem – czekają na „Cofnij” (klucz → licznik czasu). */
+  const pending = new Map();
   const key = (r) => (r.event ? `e${r.id}` : `${r.account}|${r.jid}`);
   const shown = () => !$("#events-view").hidden;
 
@@ -81,7 +83,8 @@
   };
 
   function visible() {
-    return view.unreadOnly ? view.rows.filter(unread) : view.rows;
+    const rows = pending.size ? view.rows.filter((r) => !pending.has(key(r))) : view.rows;
+    return view.unreadOnly ? rows.filter(unread) : rows;
   }
 
   /** Czas wiersza: dziś „gg:mm”, wczoraj „wczoraj”, starsze – data. */
@@ -211,6 +214,51 @@
       { label: "Usuń wszystko z widoku", danger: true, action: () => invoke("recent_clear").catch(notice) },
     ].filter((it) => it !== undefined), x, y, { head: rowHead(r) });
   }
+
+  // ---------------------------------------------------------------- gesty (etap 13 D, nowy interfejs telefonu)
+
+  const UNDO_MS = 5000;
+  let undoBar = null;
+
+  function hideUndo() {
+    if (undoBar) undoBar.remove();
+    undoBar = null;
+  }
+
+  /** Usunięcie przesunięciem: wiersz znika od razu, rdzeń dostaje polecenie po 5 s bez „Cofnij”. */
+  function swipeRemove(r) {
+    const k = key(r);
+    if (pending.has(k)) return;
+    pending.set(k, setTimeout(() => {
+      pending.delete(k);
+      remove(r);
+      if (!pending.size) hideUndo();
+    }, UNDO_MS));
+    render();
+    hideUndo();
+    undoBar = h("div", { class: "undo-bar", role: "status" },
+      h("span", { class: "undo-text" }, `Usunięto: ${r.name || r.jid || "zdarzenie"}`),
+      h("button", { type: "button", class: "undo-button", onclick: (ev) => {
+        ev.stopPropagation();
+        clearTimeout(pending.get(k));
+        pending.delete(k);
+        hideUndo();
+        render();
+      } }, "Cofnij"));
+    document.body.append(undoBar);
+  }
+
+  const rowOf = (el) => view.rows.find((r) => key(r) === el.dataset.key) || null;
+  // W prawo – „Oznacz jako przeczytane” (tylko nieprzeczytane), w lewo – „Usuń z widoku” z cofnięciem;
+  // odpowiedniki – menu wiersza.
+  Hejka.touch.swipe($("#ev-list"), {
+    item: ".event-row",
+    right: (el) => {
+      const r = rowOf(el);
+      return r && unread(r) ? { label: "Przeczytane", icon: "message", run: () => markRead(r) } : null;
+    },
+    left: (el) => (rowOf(el) ? { label: "Usuń", icon: "delete", cls: "warn", run: () => swipeRemove(rowOf(el)) } : null),
+  });
 
   function move(step) {
     const list = visible();

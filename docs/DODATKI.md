@@ -331,7 +331,9 @@ usunięcie oznacza nową wersję, a stara nazwa działa jeszcze co najmniej prze
   arkuszu akcji (awatar ze stanem, nazwa, stan albo adres, opis albo treść); razem z .sheet-head), `.sheet-chips`
   (Rząd szybkich wyborów w arkuszu akcji (reakcje na wiadomość); wybrany – .active), `.sheet-list` (Lista pozycji
   arkusza akcji (te same co w menu kontekstowym); podmenu – .sheet-list.sub), `.sub-wrap` (Pozycja z podmenu w arkuszu
-  akcji; rozwinięta – .open), `.danger` (Pozycja niszcząca w arkuszu akcji (usuń, wycofaj)).
+  akcji; rozwinięta – .open), `.danger` (Pozycja niszcząca w arkuszu akcji (usuń, wycofaj)), `.undo-bar` (Pasek
+  „Cofnij” po usunięciu wiersza przesunięciem (nowy interfejs telefonu); napis – .undo-text, przycisk – .undo-button),
+  `.undo-text` (Napis paska „Cofnij”), `.undo-button` (Przycisk „Cofnij”).
 - Okno `list`: `#top` (góra okna: pasek menu, widoki, karta konta), `#menubar` (pasek menu), `#tabs` (pasek widoków
   (Kontakty, Czaty, Powiadomienia)), `#compact-btn` (przycisk menu kompaktowego (ikona stanu; widoczny w stylu
   Kompaktowym)), `#compact-menu` (menu kompaktowe (Program, Kontakty, Pomoc)), `.compact-tabs` (zakładki menu
@@ -423,7 +425,11 @@ obok .mobile; tylko telefon z opcją „Nowy interfejs telefonu”) – części
 `[data-hk-touch-bar]` (pasek widoków nowego interfejsu telefonu (na <html>): bottom, top), `[data-hk-swipes]` (gesty
 przesuwania nowego interfejsu telefonu (na <html>): on, off), `.touch-press` (element pod palcem (odpowiedź przy
 dotknięciu, nowy interfejs telefonu)), `.swiping` (wiersz przesuwany palcem (transform ustawia program)), `.armed`
-(przesunięcie za progiem – puszczenie wykona akcję (na wierszu i .swipe-under)).
+(przesunięcie za progiem – puszczenie wykona akcję (na wierszu i .swipe-under)), `.flicking` (Obszar przesuwany w bok
+(przełączanie widoków), w trakcie gestu), `.view-slide-next` (Widok wsuwany po przesunięciu w lewo (następny);
+.view-slide-prev – w prawo (poprzedni)), `.view-slide-prev` (Widok wsuwany po przesunięciu w prawo (poprzedni)),
+`.view-in` (Widok (ramka albo warstwa widoków) wsuwany z prawej przy otwarciu), `.view-out` (Widok wysuwany w prawo
+przy Wstecz).
 
 **Zmienne:** `--hk-sh` (margines cienia ramki w px (ustawia program, skórka tylko czyta; 0 bez cienia i po
 maksymalizacji)), `--hk-frame-shadow` (cień ramki ze skin.frame_shadow (ustawia program, skórka tylko czyta)),

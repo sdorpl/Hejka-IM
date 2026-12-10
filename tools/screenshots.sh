@@ -1690,8 +1690,33 @@ hold "${MSG_X:-150}" "${MSG_Y:-36}"                 # wiadomość
 shot t12-telefon-arkusz-wiadomosci
 $X key Escape
 sleep 0.3
+echo "Telefon: gest – wiadomość w prawo (odpowiedź z cytatem nad polem pisania)"
+drag 60 "${MSG_Y:-36}" 260 "${MSG_Y:-36}"
+shot t13-telefon-gest-odpowiedz
 $X key ctrl+w
 wait_window "Hejka IM"
+echo "Telefon: gesty wiersza kontaktu – w lewo Wizytówka, w prawo Napisz"
+drag 250 "$PHONE_ROW" 50 "$PHONE_ROW"     # od napisu (awatar z myszą – przeciąganie obrazka)
+wait_window "Wizytówka"
+$X key Escape
+sleep 1
+wait_window "Hejka IM"
+drag 60 "$PHONE_ROW" 260 "$PHONE_ROW"
+wait_window "ola@hejka.test"
+$X key ctrl+w
+wait_window "Hejka IM"
+echo "Telefon: przesunięcie w bok po liście – następny widok (Czaty, Powiadomienia)"
+drag 300 400 80 400
+shot t14-telefon-gest-czaty
+drag 300 400 80 400
+shot t15-telefon-gest-powiadomienia
+echo "Telefon: wiersz Powiadomień w lewo – usunięcie z paskiem „Cofnij”"
+drag 300 "${EV_ROW:-55}" 80 "${EV_ROW:-55}"
+shot t16-telefon-cofnij
+click 310 "${UNDO_Y:-584}"           # „Cofnij” – wiersz wraca
+shot t17-telefon-cofniete
+drag 80 400 300 400                  # z powrotem: Czaty
+drag 80 400 300 400                  # Kontakty
 
 echo "Telefon: menu jako arkusz od dołu – „Ja”, stany, szybkie polecenia, zakładki skórki"
 nav menu

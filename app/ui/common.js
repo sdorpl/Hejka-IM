@@ -1049,7 +1049,7 @@ const Hejka = (() => {
      * dla elementu (null – bez akcji w tę stronę). Ruch pionowy oddaje przewijanie listy.
      */
     function swipe(box, { item, left, right, enabled }) {
-      box.style.touchAction = "pan-y";
+      box.dataset.hkTouch = "pan-y"; // tylko pod `.touch-modern` (main.css)
       let s = null;
       const pick = (side, el) => (typeof side === "function" ? side(el) : side) || null;
       const reset = (el, under) => {
@@ -1066,6 +1066,15 @@ const Hejka = (() => {
       });
       box.addEventListener("pointermove", (ev) => {
         if (!s || ev.pointerId !== s.id) return;
+        // Lista odświeżona w trakcie gestu (nowy element wiersza) – ten sam wiersz spod punktu startu.
+        if (!s.el.isConnected) {
+          const at = document.elementFromPoint(s.x, s.y);
+          const el = at instanceof Element ? at.closest(item) : null;
+          if (s.under) s.under.remove();
+          if (!el || !box.contains(el)) { s = null; return; }
+          Object.assign(s, { el, under: null, side: null, armed: false });
+          if (s.locked) el.classList.add("swiping");
+        }
         const dx = ev.clientX - s.x;
         const dy = ev.clientY - s.y;
         if (!s.locked) {
@@ -1083,8 +1092,8 @@ const Hejka = (() => {
           if (s.under) s.under.remove();
           s.under = null;
           s.side = side;
-          if (action) {
-            const host = s.el.parentElement;
+          const host = s.el.parentElement;
+          if (action && host) {
             host.classList.add("swipe-host");
             s.under = h("div", { class: `swipe-under swipe-${side} ${action.cls || ""}`.trim(), "aria-hidden": "true" },
               h("span", { class: "swipe-label", "data-icon": action.icon || null }, action.label));
@@ -1111,7 +1120,6 @@ const Hejka = (() => {
         const { el, under, locked, armed, side } = s;
         s = null;
         if (!locked) return;
-        swallow();
         const action = armed ? pick(side === "right" ? right : left, el) : null;
         if (reduced()) reset(el, under);
         else {
@@ -1120,6 +1128,7 @@ const Hejka = (() => {
           setTimeout(() => { el.classList.remove("swipe-back"); reset(el, under); }, 180);
         }
         if (action && ev.type === "pointerup") action.run(el);
+        swallow();
       };
       box.addEventListener("pointerup", end);
       box.addEventListener("pointercancel", end);
@@ -1128,10 +1137,11 @@ const Hejka = (() => {
     /**
      * Przesunięcie w bok po obszarze (np. przełączanie widoków): `run(-1 | 1)` po puszczeniu za progiem
      * (w lewo – następny, w prawo – poprzedni). Elementy `skip` (wiersze z własnym przesunięciem) – bez gestu.
+     * `follow()` – element, który lekko idzie za palcem (domyślnie `box`; null – bez ruchu).
      */
-    function flick(box, { run, skip }) {
+    function flick(box, { run, skip, follow }) {
       let s = null;
-      box.style.touchAction = "pan-y";
+      box.dataset.hkTouch = "pan-y";
       box.addEventListener("pointerdown", (ev) => {
         s = null;
         if (!swipesOn() || !ev.isPrimary || ev.button !== 0 || inEdge(ev.clientX) || editable(ev.target)) return;
@@ -1150,22 +1160,28 @@ const Hejka = (() => {
           try { box.setPointerCapture(ev.pointerId); } catch { /* wskaźnik już puszczony */ }
         }
         ev.preventDefault();
-        box.classList.add("flicking");
-        box.style.transform = `translateX(${Math.sign(dx) * Math.min(Math.abs(dx) / 3, 40)}px)`;
+        if (!s.el) s.el = follow ? follow() : box;
+        if (s.el) {
+          s.el.classList.add("flicking");
+          s.el.style.transform = `translateX(${Math.sign(dx) * Math.min(Math.abs(dx) / 3, 40)}px)`;
+        }
       });
       const end = (ev) => {
         if (!s || ev.pointerId !== s.id) return;
         const st = s;
         s = null;
-        box.classList.remove("flicking");
-        box.style.transform = "";
+        if (st.el) {
+          st.el.classList.remove("flicking");
+          st.el.style.transform = "";
+        }
         if (!st.locked) return;
-        swallow();
         const dx = ev.clientX - st.x;
         if (ev.type === "pointerup" && Math.abs(dx) >= SWIPE_ACT * 0.8) {
           vibrate(8);
           run(dx < 0 ? 1 : -1);
         }
+        // Po akcji: jej własne kliknięcia (np. przycisk widoku) przechodzą, kliknięcie po geście – nie.
+        swallow();
       };
       box.addEventListener("pointerup", end);
       box.addEventListener("pointercancel", end);
@@ -1174,7 +1190,7 @@ const Hejka = (() => {
     /** Przeciąganie pionowe (uchwyt arkusza): `move(dy)` w trakcie, `end(dy, v)` – v w px/ms. */
     function drag(el, { move, end }) {
       let s = null;
-      el.style.touchAction = "none";
+      el.dataset.hkTouch = "none";
       el.addEventListener("pointerdown", (ev) => {
         if (!modern() || !ev.isPrimary || ev.button !== 0) return;
         s = { id: ev.pointerId, y: ev.clientY, t: performance.now(), last: ev.clientY, lt: performance.now(), moved: false };
@@ -1207,7 +1223,7 @@ const Hejka = (() => {
     function pinch(el, { start, change, end }) {
       const pts = new Map();
       let base = 0;
-      el.style.touchAction = "pan-x pan-y";
+      el.dataset.hkTouch = "pan-y"; // bez szczypania przeglądarki; łączy się z przesunięciem wierszy
       const dist = () => {
         const [a, b] = [...pts.values()];
         return Math.hypot(a.x - b.x, a.y - b.y);
