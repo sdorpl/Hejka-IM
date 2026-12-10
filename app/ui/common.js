@@ -394,7 +394,12 @@ const Hejka = (() => {
   };
 
   // Błąd skryptu okna – komunikat zamiast cichej awarii (okno działa dalej).
-  window.addEventListener("error", (ev) => notice(`Błąd okna: ${ev.message}`));
+  window.addEventListener("error", (ev) => {
+    // Komunikat przeglądarki, nie błąd: obserwator rozmiaru (np. lista rysująca porcje wierszy) zmienił
+    // układ i część powiadomień przeszła na następną klatkę.
+    if (/^ResizeObserver loop/.test(ev.message || "")) return;
+    notice(`Błąd okna: ${ev.message}`);
+  });
   window.addEventListener("unhandledrejection", (ev) => notice(`Błąd okna: ${ev.reason}`));
 
   // ---------------------------------------------------------------- skórka
