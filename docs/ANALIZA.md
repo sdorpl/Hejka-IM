@@ -798,6 +798,87 @@ użytkownika 2026-12-07 – wtyczki JS w Web Workerze teraz, WASM później. SDK
   rozpoznaje obrazek po kluczu jak po skrócie, więc nie trzeba osobnego spisu wersji ani danych wtyczki (te mają
   limit 64 KiB). Zwykłe HTTP – tylko z hostów `plain` wtyczki protokołowej, port 80, bez adresów lokalnych.
 
+### SDK wzoru a API Hejki – zestawienie braków (2026-12-10)
+
+Źródło: lista 277 usług `AQQ/…` z `AQQ.exe` 3.0.2.82 (`target/analysis/aqq3/svc.txt`; 2.6 – 269, nowe w 3.0:
+`GetDefLangCode`, `LangCodeChanged`, `SocialSend`, `ColorChangeV2`, `ColorGetBrightness`, `TrayIcon*`) i ich opisy
+z `PluginAPI.pas` (AQQ-RS `sdk/PluginAPI/`, UTF-16). Usługi pogrupowane według tego, co dają wtyczce; zadania –
+`docs/PLAN.md` etap 8 „API 3 wtyczek JS” i etap 9 „API 3 wtyczek protokołowych”.
+
+**Pokryte przez API 1–2** (odpowiedniki – wyżej, „API 2”): lista, wizytówki, dodawanie, usuwanie, blokowanie
+(`RequestList`, `ReplyList*`, `FillSimpleInfo`, `RequestBuddy`, `Get/SimpleInfo`, `GetVCard`, `Create`, `Delete`,
+`Add/Ban`, `Remove/Ban`, `Contacts/Add`, `Buddy/Selected`), wiadomości i pisanie (`RecvMsg`, `SendMsg`,
+`PreSendMsg`, `AddLine`, `MsgComposing`), pokoje (`Chat/Presence`), karty (`Buddy/ActiveTab`, `CloseTab`,
+`FetchAllTabs`, `PrimaryTab`, `ConferenceTab`, `ExecuteMsg`, `ExecuteMsg/NoPriority`, `Msgwindow`), stany
+(`SetShowAndStatus`, `StateChange`, `Connection/State`), menu i paski (`CreatePopUpMenuItem`, `EditPopUpMenuItem`,
+`DestroyPopUpMenuItem`, `Toolbar/…/CreateButton` – deklaratywne `commands` i `command-update`), podpowiedź
+(`ToolTip/AddItem`), dźwięk (`Plugin/PlaySound`), HTTP (`URLGet`, `URLPost`, `URLEx`), wersja i język (`AppVer`,
+`GetLangCode`, `GetDefLangCode` → `start.app`), dziennik (`Log`), dymek (`ShowInfo` → `notify`), dane wtyczki
+(`INI/*`, `GetPluginUserDir` → `storage`), start (`ModulesLoaded`, `ThemeStart` → `start`). Wtyczki sieci: konto,
+połączenie i stan (`SetNote`, `ForceStatus`, `Disconnect`, `SetLastState`, `PreConfig`), lista i stany kontaktów
+(`Contacts/Message`, `Update`, `UpdateGroups`, `ChangeName`, `SetOffline`, `Offline`, `DestroyDomain`), ikony
+stanów (`IconShowType*`, `GetCurrentShowType/Path` → `protocol.icons`), zasady loginu (`ValidateJID`), awatary
+(`Set/Avatar`, `SetWeb/Avatar`, `ResetAvatar`), katalog (`GetSearchXML`, `SetSearchXML`, `ResSearchXML`,
+`ErrSearchXML`, `LastSearchID` → `directory-search`/`-result`).
+
+**Zaplanowane wcześniej** (etap 9, API 3 wtyczek protokołowych): okna dialogowe (`Controls/Form/*`,
+`ShowMessage`, `GetToken` – kod z obrazka), konferencje sieci (`System/Chat`, `Chat/Open`), obrazki
+(`SendPic`, `SendPic/SizeCheck`, `GetNewCacheItemPath`), pliki (`SendFile`, `Transfer/Status/Change`), hasło
+konta (`Account/Events`, `Account/RunEvent` z `ACCOUNT_EVENT_CHANGEPASS`).
+
+**Braki – do API 3** (każdy z odpowiednikiem w piaskownicy, bez ścieżek, okien i HTML wtyczki):
+
+| Usługi wzoru | Brak w Hejce | Odpowiednik |
+|---|---|---|
+| `GetUserUID`, `GetUserExCount`, `GetNetworkState`, `GetNetworkInfo`, `GetAccountInfo`, `DefaultNick`, `QueryEx` | wtyczka zna konto tylko z numeru w zdarzeniu | akcja `accounts-list` (numer, adres, sieć, stan, opis, pseudonim) |
+| `Contacts/Update` (powiadomienie), `ListReady`, `IsListReady`, `Have/Ban` | zmiana nazwy/grup kontaktu, gotowość listy, stan blokady | zdarzenia `contact-updated`, `contacts-ready`; pole `blocked` w kontakcie |
+| `Contacts/Attention` | prośba o uwagę (XEP-0224) niewidoczna dla wtyczki | zdarzenie `attention`, akcja `attention-send` |
+| `Contacts/AddLineInfo`, `System/Error` | wtyczka nie dopisze informacji w oknie rozmowy | akcja `chat-info` – wiersz informacji (tekst ze znakami ucieczki, bez archiwum) |
+| `Buddy/TabCaption`, `Buddy/TabImage`, `MainStatus/SetPanelText` | zmiana wyglądu karty i paska stanu okna | akcja `tab-badge` (krótki tekst albo ikona z paczki przy karcie) |
+| `Buddy/CloseTabMessage`, `Buddy/FormActive`, `WindowEvent`, `Tray/Click`, `TabChange` | zdarzenia okien | z nich tylko `tab-closed` z `draft` (niewysłany tekst; za zgodą `messages.read`); reszta ✖ |
+| `BuddyFill`, `SetHTMLStatus`, `GetHTMLStatus` | wtyczka zmieniała HTML kontaktu na liście | akcja `contact-badge` – znaczek (ikona z paczki albo do 2 znaków) przy kontakcie, bez HTML |
+| `Icons/LoadPNGIcon`, `ReplacePNGIcon`, `DestroyPNGIcon`, `GetPNG/FilePath`, `GetStatePNG/*` | polecenia wtyczek bez ikon | `icon` w `commands` (PNG/SVG z paczki, sprawdzane jak `protocol.icons`) |
+| `CreatePopUpMenu`, `DestroyPopUpMenu`, `GetPopupMenuItem`, `System/Popup`, `MultiPopup` | brak podmenu i poleceń dla kilku zaznaczonych kontaktów | `group` w `commands` (podmenu z nazwą wtyczki), miejsce `contacts` (zaznaczone kontakty, do 100) |
+| `OnMsgContent/Popup`, `OnMsgContent/Close` | brak poleceń w menu pola pisania i wiadomości | miejsce `text` – polecenie w menu pola pisania / zaznaczonego tekstu, z zaznaczonym tekstem w zdarzeniu |
+| `RunAction`, `AddForm`, `OpenURL` | wtyczka nie otworzy okna programu ani strony | akcja `open` – stała lista okien (ustawienia wtyczki, archiwum kontaktu, wizytówka, dodanie kontaktu z wypełnionym adresem, nowa rozmowa) i `open-url` (`https://`, tylko w ciągu 5 s po poleceniu użytkownika) |
+| `RegExp`, `LastURL` | brak własnych odnośników w treści | `links` w opisie – wzorzec → adres `https://` z hostów `plugin.http` (np. numer zgłoszenia); wzorce sprawdzane przy instalacji (bez wstecznych odwołań, limit długości) |
+| `Automation/AutoAway/On`/`Off`, `Automation/AutoSecure` | brak informacji o automatycznym oddaleniu | zdarzenie `auto-away` (`status.read`); blokada „Zabezpiecz” – ✖ (nie ma jej w programie) |
+| `Window/SetStatus`, `PreSetNote/Note`, `SetNote/PutNote`, `CurrentSong` | wtyczka nie zmieni opisu przed ustawieniem, nie poda utworu | filtr `hejka.filter("status")` (opis przed ustawieniem, zasady filtrów wiadomości); `now-playing` – publikacja utworu (XEP-0118) dziś ✖ (brak źródła); wtyczka mogłaby być źródłem – decyzja |
+| `NewsSource/*` (11 usług), `NotificationClosed` | wtyczka nie zasila centrum powiadomień | „źródło powiadomień” wtyczki: akcje `news-source` (nazwa, ikona), `news-item` (tytuł, tekst, czas, adres `https://`), zdarzenie `news-fetch` (odświeżenie), wpisy w widoku „Powiadomienia” (etap 11 C) |
+| `SendXML`, `Interpret/XML`, `XMLDebug`, `XMLIDDebug`, `Debug/XML`, `GetAgents`, `SetAgent`, `RemoveAgent`, `IsAgentEnabled`, `Change/Resources` | brak rozszerzeń XMPP | `xmpp.namespaces` w opisie (lista przestrzeni nazw, zgoda w instalatorze, bez przestrzeni rdzenia: roster, auth, sasl, bind, MUC admin…); akcje `xmpp-iq` (get/set do adresu, odpowiedź do 15 s), `xmpp-message` (element rozszerzenia w wiadomości), zdarzenia `xmpp-iq` (zapytanie do nas – odpowiedź wtyczki) i `xmpp-extension` (element z przestrzeni wtyczki w wiadomości/obecności), funkcje w `disco#info`; strofy budowane i sprawdzane przez `hejka-xmpp` (JSON → XML, limit 16 KiB), konsola XML pokazuje je jak zwykłe |
+| `SendHook` (`TPluginHook`: nazwa, `wParam`, `lParam`) + `HookEvent` między wtyczkami | wtyczki nie rozmawiają ze sobą | jak we wzorze (decyzja użytkownika 2026-12-10): `hook-send` rozgłasza dane JSON pod dowolną nazwą do wszystkich wtyczek zaczepionych na nią (`hejka.hook`), bez odpowiedzi i bez osobnego uprawnienia; nadawcę (`from`) wpisuje rdzeń, nazwy nie pokrywają się ze zdarzeniami programu. `CreateServiceFunction` – wzór wołał usługi wtyczek tylko z ich własnych pozycji menu, więc pokrywają je `commands` |
+
+**Braki wtyczek sieci (protokołowych):**
+
+| Usługi wzoru | Brak | Odpowiednik |
+|---|---|---|
+| `Contacts/AckMsg`, `System/Error` | wysłana wiadomość nie ma numeru – brak doręczenia i błędu przy wiadomości | `send-message` z `id`; akcje `message-ack` (`id`, `delivered`/`read`), `message-error` (`id`, `text` – w oknie rozmowy przy wiadomości) |
+| `MaxMsgLength`, `MaxStatusLength` | program nie zna limitów sieci | `protocol.limits` (`message`, `description` – znaki); okno rozmowy i okno opisu je pokazują i przycinają |
+| `Query`, `OnlineCheck`, `IsAgentEnabled` | program nie wie, czego sieć nie umie (dziś komunikat po fakcie) | `protocol.features` (`files`, `images`, `rooms`, `vcard`, `typing`, `blocking`…) – pozycje menu i przyciski wyszarzone z góry |
+| `ResVCard` (wtyczka) | wizytówka kontaktu innej sieci | zdarzenie `vcard-get`, akcja `vcard` (pola jak w oknie wizytówki) |
+| `Contacts/Attention` | prośba o uwagę w innej sieci | `attention` w obie strony (gdy sieć ma) |
+| `GetImpExp`, `AddImpExp` | import/eksport listy sieci (GG – lista na serwerze / plik) | polecenie wtyczki + `dialog` z API 3 wystarczy; ✖ osobnej usługi |
+| `Perform/CopyData` (odnośniki), `Clipboard/JID` | odnośniki sieci (`gg:`) i „Kopiuj adres” | `protocol.uri` (schemat → nowa rozmowa / dodanie), `protocol.copy` – co kopiować (login bez domeny) |
+| `OnConnect/Silence` | – | sprawdzić, czy wyciszenie zmian stanu po połączeniu obejmuje konta wtyczek |
+| `SetInvisible`, `GetInvisible` (niewidoczny dla kontaktu) | – | XMPP ✖ (bez list prywatności); sieć wtyczki – `protocol.features.invisible_for` przy potrzebie |
+
+**Bez odpowiednika (✖, z powodem):** okna i HTML wtyczki (`Controls/WebBrowser/*`, `Form/*` poza `dialog`,
+`frmMiniStatus`); WinAPI/VCL (`Window/Transparent`, `TrayIcon*`, `Color*`, `FrameSettings`, `ProcessMessages`,
+`SSLHandle`, `SSLLibHandle`, `SaveResource`); pliki i ścieżki (`GetAppPath`, `GetAppFilePath`, `GetUserDir`,
+`GetPluginDir`, `GetThemeDir*`, `FindFiles`, `FileExists`, `ForceDirectories`, `GetNewCacheItemPath`); ustawienia
+i sterowanie programem (`FetchSetup`, `SaveSetup`, `RefreshSetup`, `SetEnabled`, `Restart`, `Theme/Set`,
+`Theme/Apply`, `Theme/Refresh`, `ThemeChanged` – wtyczka nie ma UI, które zależałoby od skórki); inne wtyczki
+(`Plugin/Active`, `Plugin/Exclude`, `Plugin/RefreshList`, `Plugin/BeforeUnload`, `AddonInstalled`); pomocniki
+języka (`Base64`, `Sha1`, `IntToStr`, `StrToIntDef`, `QuotedStr`, `ConvertToXML`, `ExtractFilename`,
+`LastDelimiter`, `ExcludeTrailingPathDelimiter`, `IsVersionHigher`, `GetStrID`, `GetNumID`, `StateToStr`,
+`GetLangStr`, `Normalize` – JS ma własne; `StateToStr`/`GetLangStr` – wtyczka ma język w `start.app`); martwe usługi
+i serwisy (SMS: `AddSMSGate`, `RemoveSMSGate`, `RenameSMSGate`, `SMSSupported`, `SMSConfig`, `SMSSend`,
+`ChangeSMS/*`, `SMSControls/Enable`; `SocialSend`, `Skype/Conversation`, `OpenYTURL`, `Say` – Google TTS,
+`SetUpdateLink`, `SilentUpdateCheck`, `AddonBrowser/URL`, `GetExternalIP`); `GetProxy` (sieć idzie przez rdzeń);
+`GetStartCount` (wtyczka liczy w `storage`); `TabMove`, `TabCount`, `TabIndex`, `TabWasClosed` (`tabs-list`
+wystarcza); `LoadLastConv` (historię karty wczytuje program); `Attachments`, `LangCodeChanged`,
+`System/BeforeUnload` (Worker jest zatrzymywany bez zdarzenia – dane trzymane od razu w `storage`).
+
 ## Sieć GG – dodatek z wtyczką WASM (wzór: wtyczka sieci GG z AQQ 3.0, `GGNet.dll`)
 
 AQQ 3.0 obsługiwało GG wbudowaną wtyczką `GGNet.dll` (`System/Shared/Plugins64/`): protokół GG 11, program

@@ -862,7 +862,7 @@ Model: wtyczki JS w Web Workerze (decyzja 2026-12-07). Opis zachowania i wynik s
   Licencja, Identyfikator (wcześniej jeden sklejony wiersz; przegląd 2026-12-07).
 - ✖ Okno mini-statusu (`frmMiniStatus`, wzór wołał w nim usługi wtyczek) i usługi wzoru dające wtyczce własne okna (formularze,
   HTML) – UI wtyczek jest deklaratywne.
-- ◐ Rozbudowa SDK wtyczek (**API 2**, 2026-12-09; wzór: SDK AQQ w `../AQQ-RS/sdk/PluginAPI/PluginAPI.pas`
+- ✅ Rozbudowa SDK wtyczek (**API 2**, 2026-12-09; wzór: SDK AQQ w `../AQQ-RS/sdk/PluginAPI/PluginAPI.pas`
   i `../AQQ-RS/docs/ANALIZA-AQQ.md`, z zachowaniem piaskownicy, deklaratywnego UI i działania na Androidzie).
   Program obsługuje API 1 i 2; nowe uprawnienia (`contacts.write`, `rooms.read`, `tabs.read`, `tabs.write`,
   `sound`, `http`) – tylko z `"api": 2`; wtyczki WASM – API 1. Opis – `docs/WTYCZKI.md`, ustalenia –
@@ -881,9 +881,8 @@ Model: wtyczki JS w Web Workerze (decyzja 2026-12-07). Opis zachowania i wynik s
     karty wczytuje program).
   - ✅ **Wielo-kontowość i stany kierowane:** `set-status` z `account` (jak menu konta) i `to` (stan kierowany,
     `hejka-xmpp` `Command::DirectedPresence`, tylko konta Jabber); zdarzenie `account-disconnected` (`status.read`).
-  - ☐ **Rozszerzenia XMPP/IQ i wtyczki protokołowe** (wzór `SendXML`, `Interpret/XML`, `SendHook`, `SetAgent`):
-    wysyłanie i odbiór wybranych zapytań IQ (walidacja w `hejka-xmpp`) oraz warstwa transportów/sieci po wdrożeniu
-    wykonawcy WASM w rdzeniu.
+  - ☐ **Rozszerzenia XMPP/IQ** (wzór `SendXML`, `Interpret/XML`, `SetAgent`) – przeniesione do API 3 (niżej, punkt
+    8); warstwa innych sieci – wtyczki protokołowe (wyżej) i API 3 wtyczek protokołowych (etap 9).
   - ✅ **Rozszerzenia deklaratywnego UI i pomocników:** `command-update` (napis, ukrycie własnych poleceń),
     `contact-tooltip` (wiersz tekstu w podpowiedzi kontaktu), `play-sound` (dźwięki zdarzeń programu, uprawnienie
     `sound`), `start.app` (nazwa, wersja, język, system, API), `http-get` (uprawnienie `http`, tylko `https`
@@ -892,6 +891,69 @@ Model: wtyczki JS w Web Workerze (decyzja 2026-12-07). Opis zachowania i wynik s
     tekstem do 12 KiB (WASM – 64 KiB), typ treści sprawdzany, zasady jak `http-get`; także w wtyczkach WASM.
   - ✖ Funkcje SDK AQQ zależne od WinAPI/VCL (przezroczystość i chowanie okien za krawędź, manipulacja paskiem tytułu
     i zasobnikiem, diody LED klawiatury) – nieprzenośne na Linux/Android i poza piaskownicą.
+
+### Rozbudowa SDK wtyczek – API 3: braki względem SDK AQQ 3.0 ☐
+
+Przegląd wszystkich 277 usług SDK wzoru (2026-12-10) – zestawienie i powody ✖ w `docs/ANALIZA.md` „SDK wzoru
+a API Hejki – zestawienie braków”. Ta sama zasada co przy API 2: **wersja 3** w `addon.json` wspólna z API 3
+wtyczek protokołowych (etap 9), host obsługuje 1–3, nowe uprawnienia tylko z `"api": 3`; każda akcja i zdarzenie –
+granica danych w `app/src/plugins.rs` i test; opis w `docs/WTYCZKI.md`, witryna `docs/sdk.html`, przykład
+w `docs/przyklady/`. Kolejność (każdy punkt – osobny commit):
+
+1. ☐ **Konta i lista** (wzór `GetUserUID`, `GetNetworkState`, `GetAccountInfo`, `DefaultNick`, `Contacts/Update`,
+   `ListReady`, `Have/Ban`, `Attention`): akcja `accounts-list` (numer, adres, sieć, stan, opis, pseudonim;
+   `status.read`), zdarzenia `contact-updated` (nazwa, grupy) i `contacts-ready` (lista konta wczytana),
+   pole `blocked` w kontakcie (`contacts.read`); zdarzenie `attention` i akcja `attention-send` (XEP-0224,
+   `messages.read` / `messages.send`).
+2. ☐ **Okno rozmowy** (wzór `AddLineInfo`, `System/Error`, `TabCaption`, `TabImage`, `MainStatus/SetPanelText`,
+   `CloseTabMessage`): akcja `chat-info` – wiersz informacji w oknie rozmowy (tekst ze znakami ucieczki, z nazwą
+   wtyczki, bez archiwum; nowe uprawnienie `chat.info`), `tab-badge` – krótki tekst albo ikona z paczki przy
+   karcie (`tabs.write`), `draft` w `tab-closed` (niewysłany tekst, tylko z `messages.read`).
+3. ☐ **Wygląd poleceń i listy** (wzór `Icons/*`, `CreatePopUpMenu`, `System/Popup`, `MultiPopup`,
+   `OnMsgContent/*`, `BuddyFill`, `SetHTMLStatus`): `icon` w `commands` (PNG/SVG z paczki, sprawdzane jak
+   `protocol.icons`), `group` – podmenu z poleceniami wtyczki, miejsca `contacts` (kilka zaznaczonych kontaktów,
+   do 100) i `text` (menu pola pisania i zaznaczonego tekstu wiadomości – tekst w zdarzeniu `command`); akcja
+   `contact-badge` – znaczek przy kontakcie na liście (ikona z paczki albo do 2 znaków, bez HTML; `contacts.read`).
+   Limit poleceń – do ustalenia przy podmenu (dziś 16).
+4. ☐ **Otwieranie okien i stron** (wzór `RunAction`, `AddForm`, `OpenURL`): akcja `open` ze stałą listą
+   (ustawienia wtyczki, archiwum kontaktu, wizytówka, dodanie kontaktu z wypełnionym adresem, nowa rozmowa) i
+   `open-url` (`https://`, tylko w ciągu 5 s po kliknięciu polecenia wtyczki – strona nie otworzy się sama;
+   na Androidzie – przeglądarka systemu).
+5. ☐ **Własne odnośniki w treści** (wzór `RegExp`): `links` w opisie – wzorzec → adres `https://` z hostów
+   `plugin.http` (np. „#1234” → system zgłoszeń); wzorce sprawdzane przy instalacji (składnia bez wstecznych
+   odwołań, do 16 wzorców po 200 znaków, czas dopasowania ograniczony), pokazywane w instalatorze; okno rozmowy
+   robi z nich odnośniki jak z adresów.
+6. ☐ **Stany i automatyka** (wzór `Automation/AutoAway/*`, `Window/SetStatus`, `PreSetNote/Note`): zdarzenie
+   `auto-away` (`status.read`; włączenie i koniec automatycznego oddalenia), filtr `hejka.filter("status")` – opis
+   przed ustawieniem (`status.write`; zasady i limity filtrów wiadomości). Publikacja słuchanego utworu przez
+   wtyczkę (wzór `CurrentSong`; dziś ✖ – brak źródła) – **decyzja użytkownika**: akcja `now-playing` (XEP-0118,
+   tylko konta Jabber) albo zostaje ✖.
+7. ☐ **Źródła powiadomień wtyczek** (wzór `NewsSource/*`, `NotificationClosed`; po etapie 11 C): uprawnienie
+   `news`, akcje `news-source` (nazwa, ikona z paczki), `news-item` (tytuł, tekst, czas, adres `https://`; do 200
+   wpisów na źródło), zdarzenie `news-fetch` (użytkownik odświeża) – wpisy w widoku „Powiadomienia” i jego
+   liczniku, wyłączenie źródła w menedżerze. Tą drogą mogą przyjść RSS/IMAP z etapu 10 jako wtyczki.
+8. ☐ **Rozszerzenia XMPP** (wzór `SendXML`, `Interpret/XML`, `XMLDebug`, `XMLIDDebug`, `SetAgent`; zastępuje punkt
+   „Rozszerzenia XMPP/IQ” z API 2): `xmpp.namespaces` w opisie (lista przestrzeni nazw pokazana w instalatorze;
+   przestrzenie rdzenia – roster, SASL, bind, MUC admin, blokowanie, MAM, carbons… – zabronione), uprawnienie
+   `xmpp`; akcje `xmpp-iq` (get/set do adresu, odpowiedź do 15 s, najwyżej 16 naraz) i `xmpp-message` (element
+   rozszerzenia w wiadomości), zdarzenia `xmpp-iq` (zapytanie do nas w przestrzeni wtyczki – odpowiedź wtyczki
+   do 5 s, inaczej `service-unavailable`) i `xmpp-extension` (element z przestrzeni wtyczki w wiadomości albo
+   obecności); funkcje wtyczki w `disco#info` i skrócie caps. Strofy jako JSON (element, atrybuty, dzieci,
+   tekst) budowane i sprawdzane w `hejka-xmpp` (do 16 KiB, głębokość, bez `id`/`from` od wtyczki); konsola XML
+   pokazuje je jak inne. Test na `testserver`.
+9. ✖ Usługi bez odpowiednika (okna i HTML wtyczki, WinAPI/VCL, pliki i ścieżki, ustawienia programu, sterowanie
+   innymi wtyczkami, pomocniki języka, SMS, Skype, YouTube, TTS Google, aktualizacje AQQ) – lista z powodami
+   w `docs/ANALIZA.md`.
+10. ☐ **Wiadomości między wtyczkami – jak we wzorze** (decyzja użytkownika 2026-12-10; wzór `SendHook`
+   z `TPluginHook {HookName, wParam, lParam}` + `HookEvent`: dowolna nazwa, rozgłoszenie do wszystkich wtyczek
+   zaczepionych na tę nazwę, bez odpowiedzi i bez osobnej zgody). Akcja `hook-send` (`name` – litery, cyfry,
+   `.`, `_`, `-`, `/`, do 64 znaków; `data` – JSON do 16 KiB) i `hejka.hook(nazwa, (dane, od) => …)` (akcja
+   `hook-register`); zdarzenie `hook` z `name`, `data` i `from` – identyfikatorem nadawcy wpisanym przez rdzeń
+   (wtyczka nie podszyje się pod inną ani pod program: zdarzenia programu idą osobnymi nazwami). Bez nowego
+   uprawnienia, jak we wzorze; nadawca nie dostaje własnej wiadomości; limity akcji jak dla innych (5/s) i do
+   64 zaczepów na wtyczkę; wtyczki JS i protokołowe (WASM – zdarzenie i akcja o tych samych nazwach). Kolejność
+   dostarczania – kolejność rejestracji, jak we wzorze; wtyczka zatrzymana – jej zaczepy znikają. Opis
+   w `docs/WTYCZKI.md` z uwagą dla autorów, że dane trafiają do każdej wtyczki, która zaczepi się na nazwę.
 
 ## Etap 8b – XMPP: zgodność z AQQ 3.0 i współczesne rozszerzenia ◐
 
@@ -1176,6 +1238,17 @@ commit w programie, potem w `Hejka-GG`):
    sprawdzić numerem testowym; jeśli nie – ✖ z odesłaniem do strony konta (`protocol.links.account`), jak
    AQQ 3.0 robiło z awatarem („zmiana awatara jest możliwa tylko przez serwis WWW”). Własny awatar GG – tylko
    przez stronę konta (✖ w programie: API sieci wymaga OAuth kluczy oficjalnego klienta).
+6. ☐ **Braki względem SDK wzoru** (przegląd 2026-12-10, `docs/ANALIZA.md` „SDK wzoru a API Hejki”):
+   `send-message` z `id` i akcje `message-ack` (`id`, `delivered`/`read` – znaczniki doręczenia jak dla XMPP)
+   oraz `message-error` (`id`, `text` – błąd przy wiadomości w oknie rozmowy; wzór `AckMsg`, `System/Error`);
+   `protocol.limits` (`message`, `description` – okno rozmowy i okno opisu przycinają; wzór `MaxMsgLength`,
+   `MaxStatusLength`); `protocol.features` (pliki, obrazki, pokoje, wizytówka, pisanie, blokowanie – menu
+   i przyciski wyszarzone z góry zamiast komunikatu po fakcie; wzór `Query`, `OnlineCheck`); wizytówka kontaktu
+   sieci – zdarzenie `vcard-get`, akcja `vcard` (wzór `ResVCard`); `attention` w obie strony; `protocol.uri`
+   (schemat odnośników sieci, np. `gg:` → nowa rozmowa albo dodanie kontaktu, rejestracja jak `xmpp:`; wzór
+   `Perform/CopyData`) i `protocol.copy` („Kopiuj adres” – login bez domeny; wzór `Clipboard/JID`); sprawdzić
+   wyciszenie zmian stanu po połączeniu dla kont wtyczek (wzór `OnConnect/Silence`). Import/eksport listy sieci
+   (wzór `GetImpExp`) – poleceniem wtyczki i `dialog`, bez osobnej usługi.
 
 ## Etap 10 – multimedia (opcjonalnie) ☐
 
