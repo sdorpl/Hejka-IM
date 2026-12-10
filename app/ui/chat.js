@@ -1036,10 +1036,13 @@ listen("plugins-ui-changed", pluginsUi);
 pluginsUi();
 
 // Szkielet okna ze skórki (wzór: Message/body.htm i układ okna rozmowy) – miejsca to elementy programu.
+// Pasek odpowiedzi i „Wyślij” telefonu – nieobowiązkowe, przy polu wpisywania; nie mogą zostać w #bottom,
+// bo pusty pojemnik znika tylko bez elementów (inaczej wolne 120 px pod paskiem stanu).
 Hejka.defineSkeleton("chat-body", {
   notices: $("#notices"), topic: $("#room-head"), messages: $("#middle"), tabs: $("#tabs"),
-  input: $("#input"), toolbar: $("#toolbar"), chatbar: $("#chatbar"),
-});
+  compose: $("#compose-note"), input: $("#input"), send: $("#touch-send"), toolbar: $("#toolbar"),
+  chatbar: $("#chatbar"),
+}, { compose: { before: "input" }, send: "input" });
 Hejka.onTemplates(() => {
   renderMessages();
   renderRoom();

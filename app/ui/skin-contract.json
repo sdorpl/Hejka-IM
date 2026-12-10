@@ -600,16 +600,22 @@
     "chat-body": {
       "window": "chat",
       "skeleton": true,
-      "description": "szkielet okna rozmów (wzór: Message/body.htm i układ okna rozmowy); każde miejsce obowiązkowe",
+      "description": "szkielet okna rozmów (wzór: Message/body.htm i układ okna rozmowy); każde miejsce obowiązkowe poza „optional” (bez niego program wstawia element obok pola wpisywania)",
       "slots": {
         "notices": "komunikaty (#notices)",
         "topic": "temat pokoju (#room-head)",
         "messages": "wiadomości i uczestnicy (#middle)",
         "tabs": "pasek zakładek (#tabs)",
+        "compose": "pasek odpowiedzi albo poprawki (#compose-note; nieobowiązkowe – brak: program wstawia go przed polem wpisywania)",
         "input": "pole wpisywania (#input)",
+        "send": "przycisk „Wyślij” nowego interfejsu telefonu (#touch-send; nieobowiązkowe – brak: program wstawia go za polem wpisywania)",
         "toolbar": "pasek narzędzi (#toolbar)",
         "chatbar": "pasek stanu rozmowy (#chatbar)"
-      }
+      },
+      "optional": [
+        "compose",
+        "send"
+      ]
     },
     "message-in": {
       "window": "chat",

@@ -515,9 +515,12 @@ wychodząca).
   (span.unread-count.fresh); zdarzenia – brak). Akcje: `open` (wykonuje (otwiera rozmowę albo zdarzenie)), `menu`
   (otwiera menu wiersza). Wymagane: `name`.
 - `chat-body` – szkielet okna `chat`: szkielet okna rozmów (wzór: Message/body.htm i układ okna rozmowy); każde
-  miejsce obowiązkowe. Miejsca: `notices` (komunikaty (#notices)), `topic` (temat pokoju (#room-head)), `messages`
-  (wiadomości i uczestnicy (#middle)), `tabs` (pasek zakładek (#tabs)), `input` (pole wpisywania (#input)), `toolbar`
-  (pasek narzędzi (#toolbar)), `chatbar` (pasek stanu rozmowy (#chatbar)).
+  miejsce obowiązkowe poza „optional” (bez niego program wstawia element obok pola wpisywania). Miejsca: `notices`
+  (komunikaty (#notices)), `topic` (temat pokoju (#room-head)), `messages` (wiadomości i uczestnicy (#middle)), `tabs`
+  (pasek zakładek (#tabs)), `compose` (pasek odpowiedzi albo poprawki (#compose-note; nieobowiązkowe – brak: program
+  wstawia go przed polem wpisywania)), `input` (pole wpisywania (#input)), `send` (przycisk „Wyślij” nowego interfejsu
+  telefonu (#touch-send; nieobowiązkowe – brak: program wstawia go za polem wpisywania)), `toolbar` (pasek narzędzi
+  (#toolbar)), `chatbar` (pasek stanu rozmowy (#chatbar)). Nieobowiązkowe: `compose`, `send`.
 - `message-in` – fragment `chat`: wiadomość przychodząca (wzór: Message/in.htm); program dokłada klasy msg, in,
   history, found, edited, retracted. Znaczniki: `{{name}}` (nadawca (nazwa kontaktu, „Ja”)), `{{jid}}` (identyfikator
   nadawcy), `{{time}}` (czas gg:mm:ss (w wynikach szukania Historii – z datą)), `{{date}}` („Dzisiaj”, „Wczoraj” albo
