@@ -123,6 +123,8 @@ const HejkaPlugins = (() => {
         setTooltip: (account, jid, text) => call("contact-tooltip", { account, jid, text }),
         // API 3: prośba o uwagę (XEP-0224).
         attention: (account, jid) => call("attention-send", { account, jid }),
+        // API 3: znaczek przy kontakcie na liście – { text } (do 2 znaków) albo { icon } z plugin.icons; null usuwa.
+        badge: (account, jid, badge) => call("contact-badge", Object.assign({ account, jid }, badge || {})),
       }),
       // API 3
       accounts: Object.freeze({
@@ -356,29 +358,69 @@ const HejkaPlugins = (() => {
   }
 
   function run(c, ctx = {}) {
-    invoke("plugin_command", { id: c.plugin, command: c.id, account: ctx.account ?? null, jid: ctx.jid ?? null })
+    invoke("plugin_command", { id: c.plugin, command: c.id, account: ctx.account ?? null, jid: ctx.jid ?? null,
+      contacts: ctx.contacts ?? null, text: ctx.text ?? null })
       .catch(notice);
   }
 
-  /** Menu Program: polecenia wtyczek (miejsce „program”) nad pozycją „Dodatki…”. */
+  /**
+   * Pozycje menu z poleceń (API 3: ikona z paczki – `img`, polecenia z tym samym `group` jednej wtyczki –
+   * podmenu w miejscu pierwszego z nich). `ctx(c)` – dane polecenia.
+   */
+  function menuItems(list, ctx) {
+    const out = [];
+    const groups = new Map();
+    for (const c of list) {
+      const it = { label: c.label, img: c.icon || null, action: () => run(c, ctx(c)) };
+      if (!c.group) {
+        out.push(it);
+        continue;
+      }
+      const k = `${c.plugin}\n${c.group}`;
+      if (!groups.has(k)) {
+        const g = { label: c.group, sub: [] };
+        groups.set(k, g);
+        out.push(g);
+      }
+      groups.get(k).sub.push(it);
+    }
+    return out;
+  }
+
+  /** Menu Program: polecenia wtyczek (miejsce „program”) nad pozycją „Dodatki…”; grupy – podmenu. */
   function renderProgramMenu() {
     const box = document.getElementById("plugin-commands");
     if (!box) return;
     const list = commands.filter((c) => c.place === "program");
-    box.replaceChildren(...list.map((c) => Hejka.h("button", { type: "button", role: "menuitem",
-      title: c.plugin_name, onclick: (ev) => {
+    const button = (it, cls) => Hejka.h("button", { type: "button", role: "menuitem", class: cls || null,
+      onclick: it.action && ((ev) => {
         ev.stopPropagation();
         closeMenus();
-        run(c);
-      } }, c.label)));
+        it.action();
+      }) }, it.img ? Hejka.h("img", { class: "menu-img", src: it.img, alt: "" }) : null, it.label);
+    box.replaceChildren(...menuItems(list, () => ({})).map((it) => (it.sub
+      ? Hejka.h("div", { class: "sub-menu" }, button(it, "has-sub"),
+        Hejka.h("div", { class: "menu-items sub", role: "menu" }, it.sub.map((x) => button(x))))
+      : button(it))));
     box.hidden = !list.length;
   }
 
-  /** Pozycje menu kontaktu od wtyczek (miejsce „contact”). */
+  /**
+   * Pozycje menu kontaktu od wtyczek: miejsce „contact” i (API 3) „contacts” – dla jednego kontaktu lista
+   * z nim samym.
+   */
   function contactItems(contact) {
-    const list = commands.filter((c) => c.place === "contact");
+    const list = commands.filter((c) => c.place === "contact" || c.place === "contacts");
     if (!list.length) return [];
-    return [null, ...list.map((c) => ({ label: c.label, action: () => run(c, contact) }))];
+    return [null, ...menuItems(list, (c) => (c.place === "contacts"
+      ? { contacts: [{ account: contact.account, jid: contact.jid }] } : contact))];
+  }
+
+  /** API 3: pozycje menu kilku zaznaczonych kontaktów (miejsce „contacts”, wzór `MultiPopup`). */
+  function contactsItems(contacts) {
+    const list = commands.filter((c) => c.place === "contacts");
+    const refs = contacts.slice(0, 100).map((c) => ({ account: c.account, jid: c.jid }));
+    return menuItems(list, () => ({ contacts: refs }));
   }
 
   // Tryb awaryjny (wzór okna „Wykryto problem”): argument – tylko komunikat; przerwane
@@ -423,5 +465,5 @@ const HejkaPlugins = (() => {
   listen("plugins-ui-changed", loadCommands);
   sync();
 
-  return { contactItems, sync };
+  return { contactItems, contactsItems, sync };
 })();

@@ -15,7 +15,9 @@ Przykłady:
 - `docs/przyklady/konta/` (API 3) – konta programu w dymku, gotowość listy i zmiany kontaktów w dzienniku,
   dymek przy prośbie o uwagę, prośba o uwagę z menu kontaktu;
 - `docs/przyklady/niewyslane/` (API 3) – zapamiętuje niewysłany tekst zamkniętej karty, przypomina o nim
-  wierszem informacji i znaczkiem z własną ikoną, przycisk wstawia go z powrotem.
+  wierszem informacji i znaczkiem z własną ikoną, przycisk wstawia go z powrotem;
+- `docs/przyklady/gwiazdki/` (API 3) – polecenia z ikonami i w podmenu, gwiazdka (znaczek kontaktu) dla
+  kilku zaznaczonych kontaktów, liczenie znaków zaznaczonego tekstu z menu okna rozmowy.
 
 Paczka: `python3 -I tools/pack-addon.py docs/przyklady/autoodpowiedz autoodpowiedz.hjk`.
 
@@ -25,7 +27,7 @@ Paczka: `python3 -I tools/pack-addon.py docs/przyklady/autoodpowiedz autoodpowie
 |---|---|
 | 1 | zdarzenia wiadomości, stanów i poleceń; akcje wysyłania, powiadomień, stanu, wstawiania tekstu, danych wtyczki |
 | 2 | lista kontaktów i wizytówki, dodawanie/usuwanie/blokowanie kontaktów, pokoje i stan pisania, karty okna rozmów, stan jednego konta i stan kierowany, rozłączenie konta, zmiana poleceń, dopisek w podpowiedzi kontaktu, dźwięki, kontrolowany klient HTTP (pobieranie i wysyłanie), filtry wiadomości, wersja i język programu w `start` |
-| 3 | konta programu, gotowość listy, zmiany kontaktów, stan blokady, prośby o uwagę; wiersz informacji w oknie rozmowy, znaczki kart z ikonami wtyczki (`icons`), niewysłany tekst zamkniętej karty |
+| 3 | konta programu, gotowość listy, zmiany kontaktów, stan blokady, prośby o uwagę; wiersz informacji w oknie rozmowy, znaczki kart z ikonami wtyczki (`icons`), niewysłany tekst zamkniętej karty; ikony i podmenu poleceń, polecenia dla kilku zaznaczonych kontaktów i dla tekstu z okna rozmowy, znaczki kontaktów |
 
 Program obsługuje wtyczki API 1, 2 i 3. Wtyczka starszego API działa bez zmian (może też wołać nowe akcje,
 które nie wymagają nowych uprawnień); uprawnienia API 2 (`contacts.write`, `rooms.read`, `tabs.read`, `tabs.write`,
@@ -83,11 +85,10 @@ i 2 – z własnym zestawem zdarzeń i akcji (niżej, „Wtyczki protokołowe (W
 | `api` | wersja API – `1`, `2` albo `3`; wtyczka dla innej wersji nie jest instalowana |
 | `script` | plik `.js` w paczce, UTF-8, do 512 KiB |
 | `permissions` | uprawnienia (niżej); nieznane – paczka odrzucona |
-| `commands` | do 16 poleceń: `id` (jak identyfikator dodatku), `label` (do 64 znaków), `place`: `program` (menu Program, nad „Dodatki…”), `contact` (menu kontaktu), `chat` (przycisk na pasku okna rozmów) |
+| `commands` | do 16 poleceń (API 3 – do 32): `id` (jak identyfikator dodatku), `label` (do 64 znaków), `place`: `program` (menu Program, nad „Dodatki…”), `contact` (menu kontaktu), `chat` (przycisk na pasku okna rozmów); API 3 także `contacts` (menu kilku kontaktów zaznaczonych Ctrl+klikiem i menu jednego kontaktu – lista kontaktów w zdarzeniu `command`) i `text` (menu pola pisania i menu wiadomości w oknie rozmowy – zaznaczony tekst, bez zaznaczenia całe pole albo treść wiadomości); `icon` (API 3) – nazwa ikony z `plugin.icons`, pokazywana przed napisem; `group` (API 3, do 64 znaków) – polecenia jednej wtyczki z tym samym `group` w jednym miejscu tworzą podmenu o tym napisie (na pasku okna rozmów – przycisk z menu). Miejsca `contacts` i `text` – tylko wtyczki JS |
 | `settings` | do 32 pól: `id`, `label`, `type`: `text` (`max` – długość, domyślnie 200, najwięcej 2000), `bool`, `number` (`min`, `max`, liczby całkowite); `default` musi pasować do pola |
 | `http` | API 2: do 16 hostów, z których wtyczka może pobierać i na które może wysyłać (`http-get`, `http-post`) – nazwa dokładna albo `*.domena`, bez adresów IP i portów; tylko razem z uprawnieniem `http` (i odwrotnie); instalator i menedżer pokazują listę. Wtyczka protokołowa może podać wpis `{ "host": …, "plain": true }` – z tego hosta wolno pobierać także bez szyfrowania (`http://`, tylko port 80), np. gdy serwer sieci nie ma HTTPS; instalator dopisuje to przy hoście |
-
-| `icons` | API 3: do 32 ikon wtyczki – nazwa (jak identyfikator: małe litery, cyfry, `-`, `_`) → plik `.svg` albo `.png` w paczce, do 64 KiB; SVG bez skryptów, `foreignObject` i adresów zewnętrznych (jak ikony sieci). Ikony pokazuje program (znaczek karty `tab-badge`), zawsze jako obrazek |
+| `icons` | API 3: do 32 ikon wtyczki – nazwa (jak identyfikator: małe litery, cyfry, `-`, `_`) → plik `.svg` albo `.png` w paczce, do 64 KiB; SVG bez skryptów, `foreignObject` i adresów zewnętrznych (jak ikony sieci). Ikony pokazuje program (znaczki karty `tab-badge` i kontaktu `contact-badge`, ikony poleceń), zawsze jako obrazek |
 
 Innych pól w części `plugin` być nie może (paczka zostanie odrzucona).
 
@@ -107,7 +108,7 @@ Innych pól w części `plugin` być nie może (paczka zostanie odrzucona).
 | `messages.read` (API 2 – więcej) | także zdarzenie `typing` |
 | `status.read` (API 2 – więcej) | także zdarzenie `account-disconnected` |
 | `status.read` (API 3 – więcej) | także akcja `accounts-list` |
-| `contacts.read` (API 3 – więcej) | także zdarzenia `contact-updated`, `contacts-ready`; pole `blocked` w kontakcie |
+| `contacts.read` (API 3 – więcej) | także zdarzenia `contact-updated`, `contacts-ready`; pole `blocked` w kontakcie; akcja `contact-badge` |
 | `messages.read` (API 3 – więcej) | także zdarzenie `attention` |
 | `messages.send` (API 3 – więcej) | także akcja `attention-send` |
 | `messages.read` + `tabs.read` (API 3) | pole `draft` w zdarzeniu `tab-closed` |
@@ -155,6 +156,7 @@ hejka.accounts.list()                 // = call("accounts-list") → [konto]
 hejka.contacts.attention(konto, jid)  // = call("attention-send", { account, jid }) – prośba o uwagę
 hejka.chatInfo(konto, jid, tekst)     // = call("chat-info", { account, jid, text })
 hejka.tabs.badge(konto, jid, { text } | { icon } | null)  // = call("tab-badge", …); null usuwa
+hejka.contacts.badge(konto, jid, { text } | { icon } | null)  // = call("contact-badge", …); null usuwa
 ```
 
 Kontakt (`contacts-list`, `contact-get`): `{ account, jid, name, groups, status, description, subscription,
@@ -173,7 +175,7 @@ wczytana w tym połączeniu (jak zdarzenie `contacts-ready`). Kolejność – ja
 | Zdarzenie | Dane | Uprawnienie |
 |---|---|---|
 | `start` | `{ app: { name, version, language, platform, api }, own?: { status, description } }` (`app` – API 2; `own` – z `status.read`) | – |
-| `command` | `{ command, account, jid }` (`account`, `jid` – `null` dla miejsca `program`) | – |
+| `command` | `{ command, account, jid }` (`account`, `jid` – `null` dla miejsca `program`); API 3: miejsce `contacts` – `{ command, contacts: [{ account, jid }] }` (1–100 kontaktów, bez powtórzeń; `account`, `jid` – `null`), miejsce `text` – także `text` (do 4000 znaków, wiersze zostają, dłuższy tekst przycięty) | – |
 | `settings` | wartości wszystkich pól | – |
 | `message-in` | `{ account, from, body }` – wiadomość w rozmowie (nie w pokoju) | `messages.read` |
 | `message-out` | `{ account, to, body }` – wysłana z okna albo przez inną wtyczkę | `messages.read` |
@@ -228,6 +230,7 @@ Stany: `available` (Połączony), `chatty` (Wolny), `away` (Oddalony), `extended
 | `attention-send` (API 3) | `account`, `jid` | `messages.send` | prośba o uwagę (XEP-0224) jak przycisk w oknie rozmowy: tylko kontakt (nie pokój), tylko konta Jabber, opcja „Pozwalaj innym na proszenie o moją uwagę” (Ustawienia → Rozmowa) włączona, najwyżej raz na 10 s do kontaktu; komunikat „Wysłano prośbę o uwagę.” w rozmowie (karta otwiera się w tle) |
 | `chat-info` (API 3) | `account`, `jid` (kontakt, pokój albo „pokój/pseudonim”), `text` (do 500 znaków) | `chat.info` | wiersz informacji w otwartej karcie (wzór `AddLineInfo`): komunikat programu „Wtyczka „nazwa”: tekst”, zawsze jako tekst, bez archiwum; karty nie otwiera – bez karty błąd |
 | `tab-badge` (API 3) | `account`, `jid`, `text?` (do 8 znaków) albo `icon?` (nazwa z `plugin.icons`); bez obu – usunięcie | `tabs.write` | znaczek wtyczki przy karcie okna rozmów (wzór `TabCaption`, `TabImage`), z nazwą wtyczki w podpowiedzi; zostaje dla rozmowy także po zamknięciu i ponownym otwarciu karty; do 200 znaczków na wtyczkę, znikają z jej zatrzymaniem |
+| `contact-badge` (API 3) | `account`, `jid` (kontakt bez zasobu), `text?` (do 2 znaków) albo `icon?` (nazwa z `plugin.icons`); bez obu – usunięcie | `contacts.read` | znaczek wtyczki przy kontakcie na liście (wzór `BuddyFill`, `SetHTMLStatus` – bez HTML), za ikonami kontaktu, z nazwą wtyczki w podpowiedzi; także dla adresów spoza listy (pokaże się, gdy kontakt się pojawi); do 1000 znaczków na wtyczkę, znikają z jej zatrzymaniem |
 | `filter-register` (API 2) | `phase`: `send` albo `display` | `messages.filter` | zgłoszenie filtra etapu (woła je `hejka.filter` przy pierwszym filtrze etapu); ważne do zatrzymania wtyczki |
 
 Akcje są ograniczone do 20 naraz i 5 na sekundę – częstsze kończą się błędem „Za dużo akcji naraz”. Akcja ponad

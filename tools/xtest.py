@@ -3,6 +3,7 @@
 Użycie:
   xtest.py click X Y          klik lewym przyciskiem w punkcie ekranu
   xtest.py rclick X Y         klik prawym przyciskiem (menu podręczne)
+  xtest.py ctrlclick X Y      klik z wciśniętym Ctrl (zaznaczanie kilku pozycji)
   xtest.py move X Y           ruch myszy bez kliku (np. podpowiedź po najechaniu)
   xtest.py drag X1 Y1 X2 Y2 [MS]  przeciągnięcie lewym przyciskiem (gest przesunięcia; MS – czas, domyślnie 300)
   xtest.py wheel X Y N         kółko myszy w punkcie: N ząbków w dół (ujemne – w górę)
@@ -72,6 +73,18 @@ def main(argv):
         flush(d)
         xt.XTestFakeButtonEvent(d, button, 1, 0)
         xt.XTestFakeButtonEvent(d, button, 0, 0)
+        flush(d, 0.2)
+    elif cmd == "ctrlclick" and len(argv) == 4:
+        # Klik z wciśniętym Ctrl (zaznaczanie kilku pozycji listy).
+        ctrl = x11.XKeysymToKeycode(d, x11.XStringToKeysym(b"Control_L"))
+        xt.XTestFakeMotionEvent(d, -1, int(argv[2]), int(argv[3]), 0)
+        flush(d)
+        xt.XTestFakeKeyEvent(d, ctrl, 1, 0)
+        flush(d, 0.03)
+        xt.XTestFakeButtonEvent(d, 1, 1, 0)
+        xt.XTestFakeButtonEvent(d, 1, 0, 0)
+        flush(d, 0.03)
+        xt.XTestFakeKeyEvent(d, ctrl, 0, 0)
         flush(d, 0.2)
     elif cmd == "drag" and len(argv) in (6, 7):
         x1, y1, x2, y2 = (int(a) for a in argv[2:6])

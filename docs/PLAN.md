@@ -917,12 +917,14 @@ w `docs/przyklady/`. Kolejność (każdy punkt – osobny commit):
    sprawdzanych jak `protocol.icons`, wspólne z ikonami poleceń z punktu 3), `draft` w `tab-closed` (niewysłany
    tekst oglądanej karty zamkniętej w oknie, tylko z `messages.read`). Przykład `docs/przyklady/niewyslane/`,
    test okna `wtyczki-api3`.
-3. ☐ **Wygląd poleceń i listy** (wzór `Icons/*`, `CreatePopUpMenu`, `System/Popup`, `MultiPopup`,
-   `OnMsgContent/*`, `BuddyFill`, `SetHTMLStatus`): `icon` w `commands` (PNG/SVG z paczki, sprawdzane jak
-   `protocol.icons`), `group` – podmenu z poleceniami wtyczki, miejsca `contacts` (kilka zaznaczonych kontaktów,
-   do 100) i `text` (menu pola pisania i zaznaczonego tekstu wiadomości – tekst w zdarzeniu `command`); akcja
-   `contact-badge` – znaczek przy kontakcie na liście (ikona z paczki albo do 2 znaków, bez HTML; `contacts.read`).
-   Limit poleceń – do ustalenia przy podmenu (dziś 16).
+3. ✅ **Wygląd poleceń i listy** (2026-12-10; wzór `Icons/*`, `CreatePopUpMenu`, `System/Popup`, `MultiPopup`,
+   `OnMsgContent/*`, `BuddyFill`, `SetHTMLStatus`): `icon` w `commands` (nazwa z `plugin.icons`), `group` –
+   podmenu z poleceniami wtyczki o tym samym napisie (na pasku okna rozmów – przycisk z menu), miejsca
+   `contacts` (kilka kontaktów zaznaczonych Ctrl+klikiem na liście – nowe w programie, do 100; w menu jednego
+   kontaktu – lista z nim) i `text` (menu pola pisania i menu wiadomości – zaznaczony tekst albo całe pole /
+   treść, do 4000 znaków); akcja `contact-badge` – znaczek przy kontakcie (ikona z paczki albo do 2 znaków, bez
+   HTML; `contacts.read`, do 1000 na wtyczkę). Limit poleceń (decyzja): API 3 – 32 (podmenu mieszczą więcej
+   bez zalewania menu), API 1–2 – nadal 16. Przykład `docs/przyklady/gwiazdki/`, test okna `wtyczki-polecenia`.
 4. ☐ **Otwieranie okien i stron** (wzór `RunAction`, `AddForm`, `OpenURL`): akcja `open` ze stałą listą
    (ustawienia wtyczki, archiwum kontaktu, wizytówka, dodanie kontaktu z wypełnionym adresem, nowa rozmowa) i
    `open-url` (`https://`, tylko w ciągu 5 s po kliknięciu polecenia wtyczki – strona nie otworzy się sama;

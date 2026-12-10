@@ -46,6 +46,7 @@ fn examples_install_and_load() {
         ("skroty", Kind::Plugin),
         ("konta", Kind::Plugin),
         ("niewyslane", Kind::Plugin),
+        ("gwiazdki", Kind::Plugin),
     ] {
         let pkg = Package::read(&pack(&root.join(dir))).unwrap_or_else(|e| panic!("{dir}: {e}"));
         assert_eq!(pkg.manifest.kind, kind);
@@ -117,5 +118,13 @@ fn examples_install_and_load() {
         lib.plugin_own_icons("niewyslane").unwrap()["notatka"].0,
         "image/svg+xml"
     );
+    let (_, plugin, source) = lib.plugin("gwiazdki").unwrap();
+    assert!(
+        plugin
+            .commands
+            .iter()
+            .any(|c| c.group.is_some() && c.icon.is_some())
+    );
+    assert!(source.contains("hejka.contacts.badge("));
     let _ = fs::remove_dir_all(lib.root());
 }

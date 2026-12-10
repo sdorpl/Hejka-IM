@@ -176,7 +176,7 @@ const Hejka = (() => {
     ask({ title, text, ok, cancel }).then((v) => v !== null);
 
   /**
-   * Menu kontekstowe z pozycji: {label, action, disabled, bold, sub:[…]} albo null (separator). Nowy interfejs
+   * Menu kontekstowe z pozycji: {label, action, disabled, bold, img, sub:[…]} albo null (separator). Nowy interfejs
    * telefonu – arkusz akcji od dołu (`actionSheet`); `opts` działa tylko tam: `head` – nagłówek obiektu
    * {jid, name, state, sub, desc}, `chips` – rząd szybkich wyborów (np. reakcje) {label, checked, action};
    * pozycje z `quick` (najwyżej 4, `quickLabel` – krótszy napis) idą do siatki szybkich poleceń, `danger` –
@@ -194,7 +194,8 @@ const Hejka = (() => {
       const btn = h("button", { type: "button", role: "menuitem", disabled: it.disabled,
         "data-icon": it.icon && !("checked" in it) ? it.icon : null,
         class: [it.bold ? "bold" : "", it.sub ? "has-sub" : "", it.checked ? "checked" : ""].join(" ").trim() || null },
-        it.label);
+        // Ikona z pliku (it.img – adres obrazka, np. ikona polecenia wtyczki) przed napisem.
+        it.img ? h("img", { class: "menu-img", src: it.img, alt: "" }) : null, it.label);
       if (it.sub) {
         const sub = build(it.sub);
         sub.classList.add("sub");
@@ -264,7 +265,8 @@ const Hejka = (() => {
       const btn = h("button", { type: "button", role: "menuitem", disabled: it.disabled,
         "data-icon": it.icon && !("checked" in it) ? it.icon : null,
         class: [it.bold ? "bold" : "", it.sub ? "has-sub" : "", it.checked ? "checked" : "",
-          it.danger ? "danger" : ""].join(" ").trim() || null }, it.label);
+          it.danger ? "danger" : ""].join(" ").trim() || null },
+      it.img ? h("img", { class: "menu-img", src: it.img, alt: "" }) : null, it.label);
       if (it.sub) {
         const sub = build(it.sub);
         sub.classList.add("sub");

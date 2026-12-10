@@ -208,6 +208,11 @@ function lineMenu(c, line, ev) {
     items.push({ label: "Kopiuj treść", icon: "copy", quick: true, quickLabel: "Kopiuj",
       action: () => navigator.clipboard.writeText(line.body).catch(() => {}) });
   }
+  // API 3: polecenia wtyczek dla zaznaczonego tekstu wiadomości (bez zaznaczenia – cała treść).
+  if (!line.retracted) {
+    const sel = String(window.getSelection() || "").trim();
+    items.push(...pluginTextItems(sel || line.body));
+  }
   items.push(null, loadPreviousItem(c));
   popup(items, ev.clientX, ev.clientY, {
     head: { name: line.incoming ? c.name || c.jid : "Ja", sub: `${smartDate(line.time)} ${time(line.time)}`.trim(),
@@ -998,19 +1003,59 @@ async function takePrefill() {
 }
 listen("chat-prefill", takePrefill);
 
-// Przyciski wtyczek na pasku narzędzi (polecenia z opisu wtyczki; napisy tylko jako tekst).
+// Przyciski wtyczek na pasku narzędzi (polecenia z opisu wtyczki; napisy tylko jako tekst). API 3: ikona
+// z paczki wtyczki, polecenia z tym samym `group` – jeden przycisk z menu; polecenia miejsca „text” – w menu
+// pola pisania i wiadomości (pluginTextItems).
+let pluginCommands = [];
+function runPlugin(c, extra = {}) {
+  const cur = current();
+  if (!cur) return;
+  invoke("plugin_command", { id: c.plugin, command: c.id, account: cur.account, jid: cur.jid,
+    contacts: null, text: extra.text ?? null }).catch(notice);
+}
+/** Pozycje menu z poleceń wtyczek; grupy (`group`) – podmenu. */
+function pluginMenuItems(list, extra) {
+  const out = [];
+  const groups = new Map();
+  for (const c of list) {
+    const it = { label: c.label, img: c.icon || null, title: c.plugin_name, action: () => runPlugin(c, extra) };
+    if (!c.group) {
+      out.push(it);
+      continue;
+    }
+    const k = `${c.plugin}\n${c.group}`;
+    if (!groups.has(k)) {
+      const g = { label: c.group, title: c.plugin_name, sub: [] };
+      groups.set(k, g);
+      out.push(g);
+    }
+    groups.get(k).sub.push(it);
+  }
+  return out;
+}
+/** API 3: polecenia wtyczek miejsca „text” dla tekstu (zaznaczenie albo treść); bez poleceń – []. */
+function pluginTextItems(text) {
+  const list = pluginCommands.filter((c) => c.place === "text");
+  if (!list.length || !current()) return [];
+  const t = String(text || "").trim();
+  if (!t) return [];
+  return [null, ...pluginMenuItems(list, { text: t })];
+}
 async function loadPluginTools() {
-  let list = [];
   try {
-    list = (await invoke("plugin_ui")).filter((c) => c.place === "chat");
-  } catch (_) { /* bez przycisków */ }
+    pluginCommands = await invoke("plugin_ui");
+  } catch (_) {
+    pluginCommands = [];
+  }
+  const list = pluginCommands.filter((c) => c.place === "chat");
   document.querySelectorAll("#toolbar .plugin-tool").forEach((b) => b.remove());
-  $("#toolbar").append(...list.map((c) => h("button", { type: "button", class: "plugin-tool", title: c.plugin_name,
-    onclick: () => {
-      const cur = current();
-      if (!cur) return;
-      invoke("plugin_command", { id: c.plugin, command: c.id, account: cur.account, jid: cur.jid }).catch(notice);
-    } }, c.label)));
+  $("#toolbar").append(...pluginMenuItems(list, {}).map((it) => (it.sub
+    ? h("button", { type: "button", class: "plugin-tool has-menu", title: it.title, onclick: (ev) => {
+      const r = ev.currentTarget.getBoundingClientRect();
+      popup(it.sub, r.left, r.bottom);
+    } }, `${it.label} ▾`)
+    : h("button", { type: "button", class: "plugin-tool", title: it.title, onclick: it.action },
+      it.img ? h("img", { class: "plugin-tool-img", src: it.img, alt: "" }) : null, it.label))));
 }
 // Znaczki wtyczek przy kartach (API 3, tab-badge): krótki tekst albo ikona z paczki wtyczki.
 let badges = [];

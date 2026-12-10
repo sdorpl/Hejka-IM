@@ -38,6 +38,8 @@ pub const MAX_SCRIPT: usize = 512 * 1024;
 pub const MAX_PLUGIN_ICONS: usize = 32;
 /// Najwięcej poleceń i pól ustawień jednej wtyczki.
 pub const MAX_COMMANDS: usize = 16;
+/// Najwięcej poleceń wtyczki API 3 – z podmenu (`group`) mieszczą się w menu bez zalewania go.
+pub const MAX_COMMANDS_API3: usize = 32;
 pub const MAX_FIELDS: usize = 32;
 /// Najdłuższa wartość tekstowego pola ustawień (znaki).
 pub const MAX_TEXT_VALUE: usize = 2000;
@@ -194,6 +196,12 @@ pub enum Place {
     Contact,
     /// Przycisk na pasku narzędzi okna rozmów.
     Chat,
+    /// API 3: menu kilku zaznaczonych kontaktów (i menu jednego kontaktu) – lista kontaktów
+    /// w zdarzeniu `command` (wzór `MultiPopup`).
+    Contacts,
+    /// API 3: menu pola pisania i wiadomości w oknie rozmowy – tekst w zdarzeniu `command`
+    /// (wzór `OnMsgContent/Popup`).
+    Text,
 }
 
 /// Polecenie wtyczki (pozycja menu albo przycisk). Kliknięcie daje wtyczce zdarzenie `command`.
@@ -202,6 +210,12 @@ pub struct Command {
     pub id: String,
     pub label: String,
     pub place: Place,
+    /// API 3: ikona – nazwa z `plugin.icons`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+    /// API 3: podmenu (przycisk z menu na pasku okna rozmów) – napis wspólny dla poleceń grupy.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
 }
 
 /// Rodzaj pola ustawień.
@@ -495,6 +509,10 @@ struct RawCommand {
     id: String,
     label: String,
     place: Place,
+    #[serde(default)]
+    icon: Option<String>,
+    #[serde(default)]
+    group: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -711,8 +729,13 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
             "uprawnienie „network” – tylko dla wtyczki protokołowej",
         ));
     }
-    if raw.commands.len() > MAX_COMMANDS {
-        return Err(bad(format!("najwięcej {MAX_COMMANDS} poleceń")));
+    let max_commands = if raw.api >= 3 {
+        MAX_COMMANDS_API3
+    } else {
+        MAX_COMMANDS
+    };
+    if raw.commands.len() > max_commands {
+        return Err(bad(format!("najwięcej {max_commands} poleceń")));
     }
     let mut commands: Vec<Command> = Vec::new();
     for c in raw.commands {
@@ -722,10 +745,36 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
                 c.id
             )));
         }
+        let what = format!("polecenie „{}”", c.id);
+        let api3 = matches!(c.place, Place::Contacts | Place::Text)
+            || c.icon.is_some()
+            || c.group.is_some();
+        if api3 && raw.api < 3 {
+            return Err(bad(format!(
+                "{what}: miejsca „contacts” i „text”, „icon” i „group” wymagają API w wersji 3"
+            )));
+        }
+        if protocol.is_some() && matches!(c.place, Place::Contacts | Place::Text) {
+            return Err(bad(format!(
+                "{what}: miejsca „contacts” i „text” – tylko wtyczki JS"
+            )));
+        }
+        if let Some(i) = c.icon.as_ref().filter(|i| !raw.icons.contains_key(*i)) {
+            return Err(bad(format!(
+                "{what}: ikona „{}” nie występuje w „plugin.icons”",
+                clean_text(i, 40, false)
+            )));
+        }
+        let group = match &c.group {
+            Some(g) => Some(label(g, &format!("{what}, „group”"))?),
+            None => None,
+        };
         commands.push(Command {
-            label: label(&c.label, &format!("polecenie „{}”", c.id))?,
+            label: label(&c.label, &what)?,
             id: c.id,
             place: c.place,
+            icon: c.icon,
+            group,
         });
     }
     if raw.settings.len() > MAX_FIELDS {
@@ -1242,6 +1291,63 @@ mod tests {
                 .unwrap()
                 .invisible
         );
+    }
+
+    #[test]
+    fn api3_command_icons_groups_places() {
+        let svg = br#"<svg xmlns="http://www.w3.org/2000/svg"/>"#;
+        let with = |plugin: &str| {
+            let mut f = files(b"1;");
+            f.0.insert("i.svg".into(), svg.to_vec());
+            load(&manifest(plugin), &f).map(|(p, _)| p)
+        };
+        let p = with(
+            r#"{"api":3,"script":"plugin.js","icons":{"a":"i.svg"},"commands":[
+                {"id":"x","label":"X","place":"contacts","icon":"a","group":" Narzędzia "},
+                {"id":"y","label":"Y","place":"text","group":"Narzędzia"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(p.commands[0].place, Place::Contacts);
+        assert_eq!(p.commands[0].icon.as_deref(), Some("a"));
+        assert_eq!(p.commands[0].group.as_deref(), Some("Narzędzia"));
+        assert_eq!(p.commands[1].place, Place::Text);
+        let many = |api: u32, n: usize| {
+            let c: Vec<String> = (0..n)
+                .map(|i| format!(r#"{{"id":"c{i}","label":"C","place":"program"}}"#))
+                .collect();
+            with(&format!(
+                r#"{{"api":{api},"script":"plugin.js","commands":[{}]}}"#,
+                c.join(",")
+            ))
+        };
+        assert!(many(3, MAX_COMMANDS_API3).is_ok());
+        assert!(many(3, MAX_COMMANDS_API3 + 1).is_err());
+        assert!(many(2, MAX_COMMANDS + 1).is_err());
+        for (plugin, why) in [
+            (
+                r#"{"api":2,"script":"plugin.js","commands":[{"id":"x","label":"X","place":"contacts"}]}"#,
+                "API w wersji 3",
+            ),
+            (
+                r#"{"api":2,"script":"plugin.js","commands":[{"id":"x","label":"X","place":"program","group":"G"}]}"#,
+                "API w wersji 3",
+            ),
+            (
+                r#"{"api":3,"script":"plugin.js","commands":[{"id":"x","label":"X","place":"program","icon":"brak"}]}"#,
+                "plugin.icons",
+            ),
+            (
+                r#"{"api":3,"script":"plugin.js","commands":[{"id":"x","label":"X","place":"program","group":"  "}]}"#,
+                "group",
+            ),
+            (
+                r#"{"api":3,"script":"plugin.js","commands":[{"id":"x","label":"X","place":"okno"}]}"#,
+                "",
+            ),
+        ] {
+            let e = with(plugin).unwrap_err().to_string();
+            assert!(e.contains(why), "{plugin}: {e}");
+        }
     }
 
     #[test]

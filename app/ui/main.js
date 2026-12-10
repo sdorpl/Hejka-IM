@@ -21,6 +21,7 @@ const view = {
   groups: [],
   filter: "",
   selected: null, // {account, jid}
+  multi: [], // kilka zaznaczonych kontaktów (Ctrl+klik): [{account, jid}]
 };
 
 const err = (e) => notice(e);
@@ -522,7 +523,7 @@ function renderRoster() {
         const key = JSON.stringify([c.account, c.jid, g.name]);
         present.add(key);
         // Podpis – wszystko, z czego powstaje wiersz (dane kontaktu, zaznaczenie, opisy).
-        return { key, c, g, sig: JSON.stringify([c, isSelected(c), rosterShowDesc]) };
+        return { key, c, g, sig: JSON.stringify([c, isSelected(c), rosterShowDesc, isMulti(c), badgesOf(c)]) };
       });
       for (let i = 0; i * CHUNK_ROWS < rows.length; i++) {
         const ck = `${g.name}\n${i}`;
@@ -571,6 +572,63 @@ function contactRow(c) {
 
 const isSelected = (c) => view.selected && view.selected.account === c.account && view.selected.jid === c.jid;
 
+// Kilka zaznaczonych kontaktów (API 3 wtyczek, wzór: menu zaznaczonych kontaktów `MultiPopup`): Ctrl+klik
+// dokłada albo zdejmuje kontakt, zwykły klik wraca do jednego. Menu zaznaczonych ma polecenia wtyczek
+// miejsca „contacts” (do 100 kontaktów).
+const MAX_MULTI = 100;
+const sameContact = (a, b) => a.account === b.account && a.jid === b.jid;
+const isMulti = (c) => view.multi.length > 1 && view.multi.some((m) => sameContact(m, c));
+function markMulti() {
+  document.querySelectorAll(".contact.multi").forEach((e) => e.classList.remove("multi"));
+  if (view.multi.length < 2) return;
+  for (const m of view.multi) {
+    const el = contactRow(m);
+    if (el) el.classList.add("multi");
+  }
+}
+function clearMulti() {
+  if (!view.multi.length) return;
+  view.multi = [];
+  markMulti();
+}
+function toggleMulti(c) {
+  if (!view.multi.length && view.selected) view.multi = [{ ...view.selected }];
+  const i = view.multi.findIndex((m) => sameContact(m, c));
+  if (i >= 0) view.multi.splice(i, 1);
+  else if (view.multi.length < MAX_MULTI) view.multi.push({ account: c.account, jid: c.jid });
+  else notice(`Najwięcej ${MAX_MULTI} zaznaczonych kontaktów`);
+  const keep = view.multi.slice();
+  select(c);
+  view.multi = keep;
+  markMulti();
+}
+function multiMenu(x, y) {
+  const list = view.multi.slice();
+  const items = typeof HejkaPlugins === "object" ? HejkaPlugins.contactsItems(list) : [];
+  popup([
+    { label: `Zaznaczone kontakty: ${list.length}`, disabled: true },
+    null,
+    ...(items.length ? items : [{ label: "Brak poleceń dla kilku kontaktów", disabled: true }]),
+    null,
+    { label: "Usuń zaznaczenie", action: clearMulti },
+  ], x, y);
+}
+
+// Znaczki wtyczek przy kontaktach (API 3, `contact-badge`): krótki tekst albo ikona z paczki wtyczki.
+let contactBadges = [];
+const badgesOf = (c) => contactBadges.filter((b) => b.account === c.account && b.jid === c.jid);
+async function loadContactBadges() {
+  try {
+    contactBadges = await invoke("plugin_contact_badges");
+  } catch (_) {
+    contactBadges = [];
+  }
+  renderRoster();
+}
+listen("plugins-contact-badges", loadContactBadges);
+listen("plugins-ui-changed", loadContactBadges);
+listen("plugins-changed", loadContactBadges);
+
 /** Utwór w dymku kontaktu: tytuł, źródło, czas trwania (wzór: „Tytuł”, „Czas trwania”). */
 function tuneTip(t) {
   if (!t) return null;
@@ -594,6 +652,8 @@ function contactNode(c, g, showDesc) {
       marks: [
         c.pending_out ? h("span", { class: "pending", title: "Czeka na autoryzację" }, " ?") : null,
         c.notify_online ? h("span", { class: "mark", title: "Daj mi znać, gdy będzie dostępny" }, " ⏰") : null,
+        ...badgesOf(c).map((b) => h("span", { class: "contact-badge", title: `Wtyczka „${b.plugin}”` },
+          b.icon ? h("img", { src: b.icon, alt: "" }) : b.text)),
       ],
       // Słuchany utwór (XEP-0118, wzór: „słucha …”) – w miejscu opisu, gdy opisu brak.
       status: !showDesc ? null
@@ -604,13 +664,20 @@ function contactNode(c, g, showDesc) {
       // Awatar (XEP-0153/0084) – widoczność według opcji „Pokazuj awatary” (arkusz, data-hk-opt-avatars).
       avatar: Hejka.avatarNode(c.jid, "avatar contact-avatar"),
     },
-    cls: `contact${sel ? " selected" : ""}${c.vip ? " vip" : ""}${c.unread ? " unread" : ""}`,
+    cls: `contact${sel ? " selected" : ""}${isMulti(c) ? " multi" : ""}${c.vip ? " vip" : ""}${c.unread ? " unread" : ""}`,
     data: { account: c.account, jid: c.jid },
     on: {
       // Telefon: dotknięcie otwiera rozmowę (podwójnego kliknięcia nie ma), przytrzymanie – menu.
-      click: () => (MOBILE ? openChat(c) : select(c)),
+      click: (ev) => (MOBILE ? openChat(c) : ev.ctrlKey || ev.metaKey ? toggleMulti(c) : (clearMulti(), select(c))),
       dblclick: () => openChat(c),
-      contextmenu: (ev) => { ev.preventDefault(); hideTip(); select(c); contactMenu(c, g, ev.clientX, ev.clientY); },
+      contextmenu: (ev) => {
+        ev.preventDefault();
+        hideTip();
+        if (isMulti(c)) return multiMenu(ev.clientX, ev.clientY);
+        clearMulti();
+        select(c);
+        contactMenu(c, g, ev.clientX, ev.clientY);
+      },
       mouseenter: (ev) => { if (!MOBILE) armTip(c, ev.currentTarget); },
       mouseleave: hideTip,
     },

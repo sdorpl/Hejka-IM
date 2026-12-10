@@ -38,6 +38,7 @@ wtyczki|Wtyczki: instalacja, polecenia, autoodpowiedź, menedżer, pętla, tryb 
 wtyczki-api2|Wtyczki API 2: lista kontaktów, karty rozmów, dopisek w podpowiedzi, zmiana polecenia
 wtyczki-filtr|Wtyczki API 2: filtry wiadomości przed wysłaniem i przed wyświetleniem (przykład „Skróty”)
 wtyczki-api3|Wtyczki API 3: konta, prośba o uwagę („Konta i uwaga”), niewysłany tekst, informacja i znaczek karty („Niewysłane”)
+wtyczki-polecenia|Wtyczki API 3: ikony i podmenu poleceń, kilka zaznaczonych kontaktów, menu tekstu, znaczek kontaktu („Gwiazdki”)
 gg|Sieć GG
 wyglad|Wygląd systemowy, skórki, „Dostosuj wygląd”
 linie|Skórka z szablonami HTML „Linie”: opcje, menu, uszkodzony szablon, ekran powitalny
@@ -1378,6 +1379,77 @@ wait "$peer_pid" 2>/dev/null || true
 kill "$pid"
 wait "$pid" 2>/dev/null || true
 python3 -I -c 'import json,sys; f=sys.argv[1]; d=json.load(open(f)); d["plugins"]["niewyslane"]["enabled"]=False; json.dump(d, open(f,"w"))' \
+    "$HEJKA_DATA_DIR/plugins.json"
+start_app
+}
+
+# Wtyczki API 3 – wygląd poleceń i listy (przykład docs/przyklady/gwiazdki): ikony z paczki, podmenu
+# („group”), miejsca „contacts” (Ctrl+klik – kilka kontaktów) i „text”, znaczek kontaktu „contact-badge”.
+sc_wtyczki_polecenia() {
+echo "Wtyczki API 3: ikony i podmenu poleceń, zaznaczone kontakty, menu tekstu, znaczek kontaktu"
+python3 -I "$root/tools/pack-addon.py" "$root/docs/przyklady/gwiazdki" "$out/gwiazdki.hjk" >/dev/null
+from=$(($(wc -l <"$out/app.log" 2>/dev/null || echo 0) + 1))
+logged() { tail -n "+$from" "$out/app.log" | grep -q "wtyczka gwiazdki: $1"; }
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+start_app "$out/gwiazdki.hjk"
+wait_window "Instalator dodatków"
+click 160 120
+$X key Return
+sleep 3
+logged 'uruchomiona' || fail "wtyczka „Gwiazdki” nie uruchomiła się"
+wait_window "Hejka IM"
+# Drugi kontakt na liście (do zaznaczenia kilku): Kontakty → Dodaj kontakt…
+click 100 10
+sleep 0.5
+click 120 32
+sleep 1
+$X type "ewa@hejka.test"
+$X key Return
+sleep 2
+shot 77a-polecenia-lista
+click 30 10                      # menu Program – polecenie z ikoną
+sleep 0.5
+shot 77b-polecenia-menu-program
+$X key Escape
+click 80 280                     # ola, potem Ctrl+klik – ewa (dwa zaznaczone; zaznaczony wiersz jest wyższy)
+$X ctrlclick $((WX + 80)) $((WY + 227))
+sleep 0.5
+$X rclick $((WX + 80)) $((WY + 227))
+sleep 0.5
+$X move $((WX + 120)) $((WY + 270))
+sleep 0.5
+shot 77c-polecenia-zaznaczone
+click 220 269                    # „Oznacz gwiazdką” – zdarzenie command z dwoma kontaktami, contact-badge
+sleep 1
+logged 'oznaczono: 2' || fail "polecenie miejsca contacts bez dwóch kontaktów"
+shot 77d-polecenia-gwiazdki
+click 30 10
+sleep 0.5
+click 100 177                    # „Kontakty z gwiazdką” (polecenie z ikoną w menu Program)
+sleep 1
+logged 'z gwiazdką: 2' || fail "polecenie programu nie zadziałało"
+wait_window "Hejka IM"
+$X key Escape
+click 80 300                     # ola – rozmowa, menu pola pisania z poleceniem miejsca „text”
+$X key Return
+wait_window "ola@hejka.test"
+click 200 245
+$X type "Ala ma kota"
+$X rclick $((WX + 200)) $((WY + 245))
+sleep 0.5
+shot 77e-polecenia-menu-tekstu
+click 260 318                    # „Policz znaki” – tekst pola pisania w zdarzeniu command
+sleep 1
+logged 'znaków: 11' || fail "polecenie miejsca text bez tekstu"
+click 200 245
+$X key ctrl+a
+$X key BackSpace
+$X key ctrl+w
+sleep 1
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+python3 -I -c 'import json,sys; f=sys.argv[1]; d=json.load(open(f)); d["plugins"]["gwiazdki"]["enabled"]=False; json.dump(d, open(f,"w"))' \
     "$HEJKA_DATA_DIR/plugins.json"
 start_app
 }

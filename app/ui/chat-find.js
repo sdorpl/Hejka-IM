@@ -325,6 +325,8 @@ $("#input").addEventListener("contextmenu", (ev) => {
     { label: "Zapisz jako wlepkę", icon: "save", disabled: !text, action: () => addNote(text) },
     { label: "Znajdź w internecie", disabled: !text, action: () => openActions(1, text) },
     { label: "Wlepki…", action: () => openActions(2) },
+    // API 3: polecenia wtyczek miejsca „text” (zaznaczony tekst, bez zaznaczenia – całe pole).
+    ...pluginTextItems(text),
   ], ev.clientX, ev.clientY);
 });
 

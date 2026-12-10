@@ -59,6 +59,13 @@ const MAX_INFO: usize = 500;
 /// API 3: tekst znaczka karty (`tab-badge`) i najwięcej znaczków jednej wtyczki.
 const MAX_BADGE: usize = 8;
 const MAX_BADGES: usize = 200;
+/// API 3: tekst znaczka kontaktu (`contact-badge`) i najwięcej znaczków jednej wtyczki.
+const MAX_CONTACT_BADGE: usize = 2;
+const MAX_CONTACT_BADGES: usize = 1000;
+/// API 3: najwięcej kontaktów w poleceniu miejsca `contacts` (wzór `MultiPopup`).
+const MAX_COMMAND_CONTACTS: usize = 100;
+/// API 3: najdłuższy tekst w poleceniu miejsca `text` (dłuższy zaznaczony tekst – przycięty).
+const MAX_COMMAND_TEXT: usize = 4000;
 /// API 3: najdłuższy niewysłany tekst w `tab-closed` (`draft`), jak wiadomość z okna.
 const MAX_DRAFT: usize = MAX_TEXT * 2;
 /// API 2: najwięcej kontaktów w `contacts-list`.
@@ -246,7 +253,9 @@ pub struct Plugins {
     /// w `accounts-list`; wzór `ListReady`, `IsListReady`).
     ready: Mutex<BTreeSet<u32>>,
     /// API 3: znaczki kart okna rozmów (`tab-badge`): (konto, adres) → wtyczka → znaczek.
-    badges: Mutex<HashMap<(u32, String), BTreeMap<String, Badge>>>,
+    badges: Mutex<BadgeMap>,
+    /// API 3: znaczki kontaktów na liście (`contact-badge`), jak znaczki kart.
+    contact_badges: Mutex<BadgeMap>,
     /// API 3: niewysłany tekst zamykanej karty – czeka na `tab-closed` (`draft`).
     drafts: Mutex<HashMap<(u32, String), String>>,
 }
@@ -256,7 +265,39 @@ fn draft_ok(t: &str) -> bool {
     !t.trim().is_empty() && t.chars().count() <= MAX_DRAFT
 }
 
-/// Znaczek wtyczki przy karcie rozmowy: krótki tekst albo ikona z `plugin.icons`.
+/// Znaczki wtyczek: (konto, adres) → wtyczka → znaczek.
+type BadgeMap = HashMap<(u32, String), BTreeMap<String, Badge>>;
+
+/// Ustawia albo usuwa (`None`) znaczek wtyczki; `max` – najwięcej znaczków jednej wtyczki.
+fn put_badge(
+    map: &mut BadgeMap,
+    id: &str,
+    key: (u32, String),
+    badge: Option<Badge>,
+    max: usize,
+) -> Result<(), String> {
+    match badge {
+        None => {
+            if let Some(by) = map.get_mut(&key) {
+                by.remove(id);
+                if by.is_empty() {
+                    map.remove(&key);
+                }
+            }
+        }
+        Some(b) => {
+            let mine = map.values().filter(|by| by.contains_key(id)).count();
+            let has = map.get(&key).is_some_and(|by| by.contains_key(id));
+            if !has && mine >= max {
+                return Err(format!("najwięcej {max} znaczków"));
+            }
+            map.entry(key).or_default().insert(id.to_owned(), b);
+        }
+    }
+    Ok(())
+}
+
+/// Znaczek wtyczki przy karcie rozmowy albo kontakcie: krótki tekst albo ikona z `plugin.icons`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Badge {
     pub text: Option<String>,
@@ -377,6 +418,7 @@ impl Plugins {
             filter_seq: std::sync::atomic::AtomicU64::new(1),
             ready: Mutex::new(BTreeSet::new()),
             badges: Mutex::new(HashMap::new()),
+            contact_badges: Mutex::new(HashMap::new()),
             drafts: Mutex::new(HashMap::new()),
         }
     }
@@ -444,10 +486,12 @@ impl Plugins {
             changed |= by.remove(id).is_some();
             !by.is_empty()
         });
-        lock(&self.badges).retain(|_, by| {
-            changed |= by.remove(id).is_some();
-            !by.is_empty()
-        });
+        for map in [&self.badges, &self.contact_badges] {
+            lock(map).retain(|_, by| {
+                changed |= by.remove(id).is_some();
+                !by.is_empty()
+            });
+        }
         // Filtry zgłasza skrypt przy każdym uruchomieniu; czekające kończą się bez zmian.
         lock(&self.filters).remove(id);
         lock(&self.filter_waiters).retain(|_, (p, _)| p != id);
@@ -574,27 +618,30 @@ impl Plugins {
         jid: String,
         badge: Option<Badge>,
     ) -> Result<(), String> {
-        let mut badges = lock(&self.badges);
-        let key = (account, jid);
-        match badge {
-            None => {
-                if let Some(by) = badges.get_mut(&key) {
-                    by.remove(id);
-                    if by.is_empty() {
-                        badges.remove(&key);
-                    }
-                }
-            }
-            Some(b) => {
-                let mine = badges.values().filter(|by| by.contains_key(id)).count();
-                let has = badges.get(&key).is_some_and(|by| by.contains_key(id));
-                if !has && mine >= MAX_BADGES {
-                    return Err(format!("najwięcej {MAX_BADGES} znaczków kart"));
-                }
-                badges.entry(key).or_default().insert(id.to_owned(), b);
-            }
-        }
-        Ok(())
+        put_badge(
+            &mut lock(&self.badges),
+            id,
+            (account, jid),
+            badge,
+            MAX_BADGES,
+        )
+    }
+
+    /// Ustawia albo usuwa (`None`) znaczek wtyczki przy kontakcie na liście.
+    fn set_contact_badge(
+        &self,
+        id: &str,
+        account: u32,
+        jid: String,
+        badge: Option<Badge>,
+    ) -> Result<(), String> {
+        put_badge(
+            &mut lock(&self.contact_badges),
+            id,
+            (account, jid),
+            badge,
+            MAX_CONTACT_BADGES,
+        )
     }
 
     /// Niewysłany tekst zamykanej karty (z okna rozmów) – dla `tab-closed`.
@@ -872,6 +919,12 @@ pub enum Action {
         jid: String,
         badge: Option<Badge>,
     },
+    /// Znaczek przy kontakcie na liście (wzór `BuddyFill`, `SetHTMLStatus` – bez HTML).
+    ContactBadge {
+        account: u32,
+        jid: String,
+        badge: Option<Badge>,
+    },
 }
 
 /// Akcja na karcie okna rozmów (API 2).
@@ -907,6 +960,7 @@ impl Action {
             Action::AttentionSend { .. } => Permission::MessagesSend,
             Action::ChatInfo { .. } => Permission::ChatInfo,
             Action::TabBadge { .. } => Permission::TabsWrite,
+            Action::ContactBadge { .. } => Permission::ContactsRead,
             Action::Log { .. } | Action::CommandUpdate { .. } => return None,
         })
     }
@@ -948,6 +1002,29 @@ fn account_arg(args: &Value) -> Result<Option<u32>, String> {
 
 fn required_account(args: &Value) -> Result<u32, String> {
     account_arg(args)?.ok_or_else(|| "brak argumentu „account”".into())
+}
+
+/// Znaczek (`tab-badge`, `contact-badge`): `text` do `max` znaków albo `icon` – nazwa
+/// z `plugin.icons`; bez obu – usunięcie.
+fn badge_arg(a: &Value, max: usize) -> Result<Option<Badge>, String> {
+    let text = match text_arg(a, "text", max, false)? {
+        None => None,
+        Some(t) => {
+            let t = contact::clean_text(&t, max);
+            if t.trim().is_empty() {
+                return Err("„text” nie może być pusty".into());
+            }
+            Some(t)
+        }
+    };
+    let icon = text_arg(a, "icon", 64, false)?;
+    if icon
+        .as_deref()
+        .is_some_and(|i| !hejka_theme::is_valid_id(i))
+    {
+        return Err("„icon”: nazwa ikony z „plugin.icons”".into());
+    }
+    Ok((text.is_some() || icon.is_some()).then_some(Badge { text, icon }))
 }
 
 /// Adres kontaktu (bez zasobu) z argumentu.
@@ -1128,30 +1205,16 @@ pub fn parse_action(granted: &[Permission], request: &Value) -> Result<Action, S
                 text,
             }
         }
-        "tab-badge" => {
-            let text = match text_arg(a, "text", MAX_BADGE, false)? {
-                None => None,
-                Some(t) => {
-                    let t = contact::clean_text(&t, MAX_BADGE);
-                    if t.trim().is_empty() {
-                        return Err("„text” nie może być pusty".into());
-                    }
-                    Some(t)
-                }
-            };
-            let icon = text_arg(a, "icon", 64, false)?;
-            if icon
-                .as_deref()
-                .is_some_and(|i| !hejka_theme::is_valid_id(i))
-            {
-                return Err("„icon”: nazwa ikony z „plugin.icons”".into());
-            }
-            Action::TabBadge {
-                account: required_account(a)?,
-                jid: peer_arg(a, "jid")?,
-                badge: (text.is_some() || icon.is_some()).then_some(Badge { text, icon }),
-            }
-        }
+        "tab-badge" => Action::TabBadge {
+            account: required_account(a)?,
+            jid: peer_arg(a, "jid")?,
+            badge: badge_arg(a, MAX_BADGE)?,
+        },
+        "contact-badge" => Action::ContactBadge {
+            account: required_account(a)?,
+            jid: bare_arg(a, "jid")?,
+            badge: badge_arg(a, MAX_CONTACT_BADGE)?,
+        },
         "tab-open" | "tab-close" | "tab-focus" => Action::Tab {
             kind: match req.name.as_str() {
                 "tab-open" => TabAction::Open,
@@ -1783,7 +1846,33 @@ pub fn tabs_sync(app: &AppHandle) {
     }
 }
 
-/// Znaczki kart dla okna rozmów (tylko włączonych wtyczek, ikony jako adresy `data:`).
+/// Ikona znaczka musi być w `plugin.icons` wtyczki.
+fn check_badge_icon(plugins: &Plugins, id: &str, badge: Option<&Badge>) -> Result<(), String> {
+    if let Some(icon) = badge.and_then(|b| b.icon.as_deref()) {
+        let (_, p, _) = plugins.lib.plugin(id).map_err(|e| e.to_string())?;
+        if !p.icons.contains_key(icon) {
+            return Err(format!("wtyczka nie ma ikony „{icon}” w „plugin.icons”"));
+        }
+    }
+    Ok(())
+}
+
+/// Ikony wtyczki (`plugin.icons`) jako adresy `data:` dla okien.
+fn icon_urls(plugins: &Plugins, id: &str) -> BTreeMap<String, String> {
+    use base64::Engine;
+    let b64 = base64::engine::general_purpose::STANDARD;
+    plugins
+        .lib
+        .plugin_own_icons(id)
+        .map(|i| {
+            i.into_iter()
+                .map(|(n, (mime, bytes))| (n, format!("data:{mime};base64,{}", b64.encode(bytes))))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Znaczek wtyczki dla okna (karty albo kontaktu; tylko włączone wtyczki, ikony jako adresy `data:`).
 #[derive(Serialize)]
 pub struct TabBadgeView {
     pub account: u32,
@@ -1793,13 +1882,11 @@ pub struct TabBadgeView {
     pub icon: Option<String>,
 }
 
-#[tauri::command]
-pub fn plugin_tab_badges(plugins: State<'_, Plugins>) -> Vec<TabBadgeView> {
-    use base64::Engine;
+fn badge_views(plugins: &Plugins, map: &Mutex<BadgeMap>) -> Vec<TabBadgeView> {
     if plugins.safe_mode() {
         return Vec::new();
     }
-    let all = lock(&plugins.badges).clone();
+    let all = lock(map).clone();
     let mut names: HashMap<String, (String, BTreeMap<String, String>)> = HashMap::new();
     let mut out = Vec::new();
     for ((account, jid), by) in all {
@@ -1813,19 +1900,7 @@ pub fn plugin_tab_badges(plugins: State<'_, Plugins>) -> Vec<TabBadgeView> {
                     .plugin(&id)
                     .map(|(m, _, _)| m.name)
                     .unwrap_or_else(|_| id.clone());
-                let b64 = base64::engine::general_purpose::STANDARD;
-                let icons = plugins
-                    .lib
-                    .plugin_own_icons(&id)
-                    .map(|i| {
-                        i.into_iter()
-                            .map(|(n, (mime, bytes))| {
-                                (n, format!("data:{mime};base64,{}", b64.encode(bytes)))
-                            })
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                (name, icons)
+                (name, icon_urls(plugins, &id))
             });
             out.push(TabBadgeView {
                 account,
@@ -1837,6 +1912,18 @@ pub fn plugin_tab_badges(plugins: State<'_, Plugins>) -> Vec<TabBadgeView> {
         }
     }
     out
+}
+
+/// Znaczki kart dla okna rozmów (`tab-badge`).
+#[tauri::command]
+pub fn plugin_tab_badges(plugins: State<'_, Plugins>) -> Vec<TabBadgeView> {
+    badge_views(&plugins, &plugins.badges)
+}
+
+/// Znaczki kontaktów dla okna listy (`contact-badge`, API 3).
+#[tauri::command]
+pub fn plugin_contact_badges(plugins: State<'_, Plugins>) -> Vec<TabBadgeView> {
+    badge_views(&plugins, &plugins.contact_badges)
 }
 
 /// Okno listy: zaznaczono kontakt (wzór `Buddy/Selected`).
@@ -2325,14 +2412,20 @@ async fn execute(app: &AppHandle, id: &str, action: Action) -> Result<Value, Str
             badge,
         } => {
             checked_account(app, account)?;
-            if let Some(icon) = badge.as_ref().and_then(|b| b.icon.as_deref()) {
-                let (_, p, _) = plugins.lib.plugin(id).map_err(|e| e.to_string())?;
-                if !p.icons.contains_key(icon) {
-                    return Err(format!("wtyczka nie ma ikony „{icon}” w „plugin.icons”"));
-                }
-            }
+            check_badge_icon(&plugins, id, badge.as_ref())?;
             plugins.set_badge(id, account, jid, badge)?;
             ui_changed(app);
+            Ok(Value::Null)
+        }
+        Action::ContactBadge {
+            account,
+            jid,
+            badge,
+        } => {
+            checked_account(app, account)?;
+            check_badge_icon(&plugins, id, badge.as_ref())?;
+            plugins.set_contact_badge(id, account, jid, badge)?;
+            let _ = app.emit("plugins-contact-badges", ());
             Ok(Value::Null)
         }
         Action::HttpGet { url, host, max } => {
@@ -2464,7 +2557,59 @@ fn contact_json(model: &crate::model::Model, account: AccountId, c: &contact::Co
     })
 }
 
-/// Polecenie wtyczki kliknięte w menu albo na pasku okna rozmów.
+/// Kontakt w poleceniu miejsca `contacts` (API 3).
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
+pub struct ContactRef {
+    pub account: u32,
+    pub jid: String,
+}
+
+/// Dane polecenia z miejsc API 3: `contacts` – 1–100 kontaktów (adresy bez zasobu, bez
+/// powtórzeń), `text` – tekst niepusty, przycięty do `MAX_COMMAND_TEXT` znaków.
+fn command_extra(
+    place: Place,
+    contacts: Option<Vec<ContactRef>>,
+    text: Option<String>,
+) -> Result<Value, String> {
+    match place {
+        Place::Contacts => {
+            let list = contacts.ok_or("Brak kontaktów dla polecenia")?;
+            if list.is_empty() || list.len() > MAX_COMMAND_CONTACTS {
+                return Err(format!(
+                    "Polecenie dotyczy od 1 do {MAX_COMMAND_CONTACTS} kontaktów"
+                ));
+            }
+            let mut out: Vec<ContactRef> = Vec::new();
+            for c in list {
+                let jid = crate::net::bare_jid(&c.jid)?;
+                if !out.iter().any(|x| x.account == c.account && x.jid == jid) {
+                    out.push(ContactRef {
+                        account: c.account,
+                        jid,
+                    });
+                }
+            }
+            Ok(json!({ "contacts": out }))
+        }
+        Place::Text => {
+            let t = text.unwrap_or_default();
+            // Wiersze zostają (zaznaczenie kilku wiadomości), inne znaki sterujące – nie.
+            let t: String = t
+                .chars()
+                .filter(|c| *c == '\n' || !c.is_control())
+                .take(MAX_COMMAND_TEXT)
+                .collect();
+            if t.trim().is_empty() {
+                return Err("Brak tekstu dla polecenia".into());
+            }
+            Ok(json!({ "text": t }))
+        }
+        _ => Ok(json!({})),
+    }
+}
+
+/// Polecenie wtyczki kliknięte w menu albo na pasku okna rozmów; `contacts` – zaznaczone
+/// kontakty (miejsce `contacts`), `text` – tekst pola pisania albo wiadomości (miejsce `text`).
 #[tauri::command]
 pub fn plugin_command(
     app: AppHandle,
@@ -2472,6 +2617,8 @@ pub fn plugin_command(
     command: String,
     account: Option<u32>,
     jid: Option<String>,
+    contacts: Option<Vec<ContactRef>>,
+    text: Option<String>,
 ) -> Result<(), String> {
     if !is_valid_addon_id(&id) || !is_valid_addon_id(&command) {
         return Err("Nieprawidłowe polecenie wtyczki".into());
@@ -2492,8 +2639,16 @@ pub fn plugin_command(
     {
         return Err("To polecenie wtyczki jest teraz ukryte".into());
     }
+    let extra = command_extra(cmd.place, contacts, text)?;
+    if let Some(list) = extra.get("contacts").and_then(Value::as_array) {
+        let st = app.state::<AppState>();
+        for c in list {
+            let a = c["account"].as_u64().unwrap_or(0) as u32;
+            crate::net::account_id(&st, a)?;
+        }
+    }
     let jid = match (cmd.place, jid) {
-        (Place::Program, _) => None,
+        (Place::Program | Place::Contacts, _) => None,
         (_, Some(j)) => Some(crate::net::bare_jid(&j)?),
         (_, None) => return Err("Brak kontaktu dla polecenia".into()),
     };
@@ -2538,7 +2693,13 @@ pub fn plugin_command(
         EventPayload {
             plugins: vec![id],
             name: "command",
-            data: json!({ "command": command, "account": account, "jid": jid }),
+            data: {
+                let mut d = json!({ "command": command, "account": account, "jid": jid });
+                if let (Some(d), Value::Object(e)) = (d.as_object_mut(), extra) {
+                    d.extend(e);
+                }
+                d
+            },
         },
     );
     Ok(())
@@ -2552,6 +2713,10 @@ pub struct UiCommand {
     id: String,
     label: String,
     place: Place,
+    /// API 3: ikona polecenia (adres `data:` z `plugin.icons`).
+    icon: Option<String>,
+    /// API 3: podmenu.
+    group: Option<String>,
 }
 
 /// Polecenia włączonych wtyczek (menu Program, menu kontaktu, pasek okna rozmów).
@@ -2570,6 +2735,11 @@ pub fn plugin_ui(plugins: State<'_, Plugins>) -> Vec<UiCommand> {
     let mut out = Vec::new();
     for id in enabled {
         if let Ok((m, p, _)) = plugins.lib.plugin(&id) {
+            let icons = if p.commands.iter().any(|c| c.icon.is_some()) {
+                icon_urls(&plugins, &id)
+            } else {
+                BTreeMap::new()
+            };
             for c in p.commands {
                 let o = overrides.get(&(id.clone(), c.id.clone()));
                 if o.is_some_and(|o| o.hidden) {
@@ -2581,6 +2751,8 @@ pub fn plugin_ui(plugins: State<'_, Plugins>) -> Vec<UiCommand> {
                     label: o.and_then(|o| o.label.clone()).unwrap_or(c.label),
                     id: c.id,
                     place: c.place,
+                    icon: c.icon.and_then(|i| icons.get(&i).cloned()),
+                    group: c.group,
                 });
             }
         }
@@ -3201,6 +3373,107 @@ mod tests {
         assert!(draft_ok("niewysłane"));
         assert!(!draft_ok("  \n "));
         assert!(!draft_ok(&"x".repeat(MAX_DRAFT + 1)));
+    }
+
+    #[test]
+    fn api3_command_places_and_contact_badge() {
+        let c = |account, jid: &str| ContactRef {
+            account,
+            jid: jid.into(),
+        };
+        // Miejsce `contacts`: adresy bez zasobu, bez powtórzeń, 1–100.
+        assert_eq!(
+            command_extra(
+                Place::Contacts,
+                Some(vec![
+                    c(1, "ola@Hejka.test"),
+                    c(1, "ola@hejka.test"),
+                    c(2, "jan@x.pl")
+                ]),
+                None
+            )
+            .unwrap(),
+            json!({ "contacts": [
+                { "account": 1, "jid": "ola@hejka.test" },
+                { "account": 2, "jid": "jan@x.pl" }
+            ] })
+        );
+        assert!(command_extra(Place::Contacts, None, None).is_err());
+        assert!(command_extra(Place::Contacts, Some(vec![]), None).is_err());
+        assert!(command_extra(Place::Contacts, Some(vec![c(1, "ola@x.pl/dom")]), None).is_err());
+        let many: Vec<ContactRef> = (0..=MAX_COMMAND_CONTACTS)
+            .map(|i| c(1, &format!("u{i}@x.pl")))
+            .collect();
+        assert!(command_extra(Place::Contacts, Some(many), None).is_err());
+        // Miejsce `text`: tekst niepusty, bez znaków sterujących, przycięty.
+        assert_eq!(
+            command_extra(Place::Text, None, Some("a\nb\u{7}c".into())).unwrap(),
+            json!({ "text": "a\nbc" })
+        );
+        assert!(command_extra(Place::Text, None, Some(" \n".into())).is_err());
+        assert!(command_extra(Place::Text, None, None).is_err());
+        let long =
+            command_extra(Place::Text, None, Some("x".repeat(MAX_COMMAND_TEXT + 50))).unwrap();
+        assert_eq!(
+            long["text"].as_str().unwrap().chars().count(),
+            MAX_COMMAND_TEXT
+        );
+        assert_eq!(
+            command_extra(Place::Chat, None, Some("x".into())).unwrap(),
+            json!({})
+        );
+        // Znaczek kontaktu: do 2 znaków albo ikona, `contacts.read`.
+        let b = req(
+            "contact-badge",
+            json!({ "account": 1, "jid": "ola@hejka.test", "text": "★" }),
+        );
+        assert!(parse_action(&[], &b).unwrap_err().contains("contacts.read"));
+        assert_eq!(
+            parse_action(&[Permission::ContactsRead], &b).unwrap(),
+            Action::ContactBadge {
+                account: 1,
+                jid: "ola@hejka.test".into(),
+                badge: Some(Badge {
+                    text: Some("★".into()),
+                    icon: None
+                }),
+            }
+        );
+        let all = &Permission::ALL;
+        for bad in [
+            req(
+                "contact-badge",
+                json!({ "account": 1, "jid": "a@b", "text": "abc" }),
+            ),
+            req(
+                "contact-badge",
+                json!({ "account": 1, "jid": "a@b/zasób", "text": "a" }),
+            ),
+            req(
+                "contact-badge",
+                json!({ "account": 1, "jid": "a@b", "icon": "Zła" }),
+            ),
+            req("contact-badge", json!({ "jid": "a@b", "text": "a" })),
+        ] {
+            assert!(parse_action(all, &bad).is_err(), "{bad}");
+        }
+        // Limit znaczków jednej wtyczki; usunięcie zwalnia miejsce.
+        let mut map = BadgeMap::new();
+        let one = || {
+            Some(Badge {
+                text: Some("1".into()),
+                icon: None,
+            })
+        };
+        for i in 0..3 {
+            put_badge(&mut map, "a", (1, format!("u{i}@x.pl")), one(), 3).unwrap();
+        }
+        assert!(put_badge(&mut map, "a", (1, "u9@x.pl".into()), one(), 3).is_err());
+        put_badge(&mut map, "a", (1, "u0@x.pl".into()), one(), 3).unwrap();
+        put_badge(&mut map, "b", (1, "u9@x.pl".into()), one(), 3).unwrap();
+        put_badge(&mut map, "a", (1, "u0@x.pl".into()), None, 3).unwrap();
+        put_badge(&mut map, "a", (1, "u9@x.pl".into()), one(), 3).unwrap();
+        assert_eq!(map[&(1, "u9@x.pl".to_owned())].len(), 2);
     }
 
     #[test]
