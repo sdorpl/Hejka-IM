@@ -493,16 +493,53 @@ const Hejka = (() => {
   }
   let skinReadyResolve;
   const skinReady = new Promise((r) => { skinReadyResolve = r; });
+  // Ostatni styl okna (skórka z rdzenia) w pamięci przeglądarki – nakładany od razu przy wczytaniu strony,
+  // zanim rdzeń odpowie; inaczej nowe okno rysowało się przez chwilę bez skórki (pomiar 2026-12-10).
+  // Klucz – rodzaj okna (ramka i cień zależą od okna). Odpowiedź rdzenia zawsze wygrywa: inna niż
+  // zapamiętana – nakładana i zapisywana. Bardzo duże skórki (obrazki) – bez zapamiętania.
+  const SKIN_CACHE = `hk-skin-style:${html.dataset.hkWindow || location.pathname}`;
+  const SKIN_CACHE_MAX = 1 << 20;
+  let skinCached = null;
+  function rememberStyle(json) {
+    if (json.length > SKIN_CACHE_MAX) {
+      try { localStorage.removeItem(SKIN_CACHE); } catch { /* bez pamięci */ }
+      return;
+    }
+    try {
+      localStorage.setItem(SKIN_CACHE, json);
+    } catch {
+      // Brak miejsca (kilka dużych skórek) – zapamiętane style innych okien odpadają, druga próba.
+      try {
+        for (const k of Object.keys(localStorage)) if (k.startsWith("hk-skin-style:")) localStorage.removeItem(k);
+        localStorage.setItem(SKIN_CACHE, json);
+      } catch { /* bez pamięci */ }
+    }
+  }
   async function applySkin() {
     let style;
+    let json;
     try {
       style = await invoke("skin_style");
+      json = JSON.stringify(style);
     } catch {
       skinReadyResolve();
       return;
     }
     // Błędy skórki (szablon uszkodzony na dysku – zastąpiony wbudowanym) – komunikat w oknie listy.
     if (html.dataset.hkWindow === "list") for (const p of style.problems || []) notice(p);
+    if (json !== skinCached) {
+      useStyle(style);
+      skinCached = json;
+      rememberStyle(json);
+    }
+    performance.mark("hk-skin"); // pomiar: skórka nałożona (target/perf)
+    skinReadyResolve();
+    for (const fn of templateListeners) {
+      try { fn(); } catch (e) { notice(`Błąd okna: ${e}`); }
+    }
+  }
+  /** Nakłada styl okna (odpowiedź `skin_style`): zmienne, arkusze, ikony, szablony, opcje, ramka. */
+  function useStyle(style) {
     tpl.skin = style.templates || {};
     tpl.builtin = style.builtin_templates || {};
     const system = style.system === true;
@@ -573,10 +610,6 @@ const Hejka = (() => {
     } else {
       delete html.dataset.hkShadow;
       html.style.removeProperty("--hk-frame-shadow");
-    }
-    skinReadyResolve();
-    for (const fn of templateListeners) {
-      try { fn(); } catch (e) { notice(`Błąd okna: ${e}`); }
     }
   }
 
@@ -842,6 +875,16 @@ const Hejka = (() => {
     }
   }
 
+  try {
+    const json = localStorage.getItem(SKIN_CACHE);
+    if (json) {
+      useStyle(JSON.parse(json));
+      skinCached = json;
+      performance.mark("hk-skin-cache");
+    }
+  } catch {
+    skinCached = null; // uszkodzony zapis – czekamy na rdzeń
+  }
   applySkin();
   listen("skin-changed", applySkin);
 

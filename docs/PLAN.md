@@ -1535,6 +1535,14 @@ nowych elementów okna. Proporcje – ok. 80 % pracy w programie (interfejs JS, 
     11–30 ms co 250 ms), bez zmian. ☐ Wczytanie okna rozmowy w tle na Androidzie (pierwsze otwarcie 1,9 s
     na emulatorze) – wymaga zmiany stosu widoków w rdzeniu, osobno. Zimny start na emulatorze (~4,5 s do
     strony) to start WebView, nie lista.
+  - ✅ **Otwieranie okien (rozmowa, ustawienia i inne) na Linuksie:** każde okno uruchamiało własny proces
+    WebKit (WebKitWebProcess z piaskownicą) – strona zaczynała się wczytywać ~0,65 s po kliknięciu, pierwsze
+    rysowanie po ~0,74 s. Teraz okna dzielą proces okna listy (`related_view`, `platform::open` buduje okno
+    w wątku głównym): pierwsze rysowanie po 80–100 ms. Koszt: wspólny wątek JS okien – ciężka strona w jednym
+    oknie spowalnia pozostałe (dotąd bez takich stron).
+  - ✅ **Skórka bez mignięcia:** ostatni styl każdego rodzaju okna w pamięci przeglądarki (do 1 MB), nakładany
+    przy wczytaniu strony przed pierwszym rysowaniem; odpowiedź rdzenia go poprawia, gdy się różni (zmiana
+    skórki przy zamkniętym oknie). Dotąd skórka z rdzenia dochodziła czasem ~40 ms po pierwszym rysowaniu.
 
 ## Android ◐
 

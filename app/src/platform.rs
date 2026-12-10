@@ -295,6 +295,70 @@ impl Views {
     }
 }
 
+/// Okno do zbudowania (dane własne – budowa może przejść do wątku głównego).
+#[cfg(desktop)]
+#[derive(Clone)]
+struct WindowSpec {
+    label: String,
+    title: String,
+    url: String,
+    size: (f64, f64),
+    min_size: (f64, f64),
+    focus: bool,
+}
+
+/// Okno programu: rozmiar, ramka (systemowa albo własna skórki), przezroczyste tło.
+#[cfg(desktop)]
+fn window_builder<'a>(
+    app: &'a AppHandle,
+    spec: &WindowSpec,
+) -> tauri::WebviewWindowBuilder<'a, tauri::Wry, AppHandle> {
+    let frame = frame_of(&spec.label);
+    // Rozmiar stały = rozmiar okna (najmniejszy nie ma znaczenia).
+    let min = if frame.resizable {
+        spec.min_size
+    } else {
+        spec.size
+    };
+    // Własna ramka: treść ma ten sam rozmiar co przy ramce systemu.
+    let custom = framed() && has_frame(&spec.label);
+    let extra = if custom { frame_extra() } else { (0.0, 0.0) };
+    let size = (spec.size.0 + extra.0, spec.size.1 + extra.1);
+    let min = (min.0 + extra.0, min.1 + extra.1);
+    let b = tauri::WebviewWindowBuilder::new(
+        app,
+        spec.label.clone(),
+        tauri::WebviewUrl::App(spec.url.clone().into()),
+    )
+    .title(&spec.title)
+    .inner_size(size.0, size.1)
+    .min_inner_size(min.0, min.1)
+    .decorations(!custom)
+    .resizable(frame.resizable)
+    .minimizable(frame.minimizable)
+    .maximizable(frame.maximizable)
+    .focused(spec.focus);
+    let b = if test_phone() {
+        b.initialization_script(TEST_PHONE_SCRIPT)
+    } else {
+        b
+    };
+    // Tło WebView może być przezroczyste: efekt Fluent za oknem (Windows) i przezroczysta ramka
+    // skórki (`skin.frame_transparent`). Przezroczystości nie da się włączyć po utworzeniu okna, więc
+    // ma ją każde okno; nieprzezroczyste tło `<html>` daje zwykłe okno. Na podstawie AQQ-RS
+    // (`app/src/platform.rs`, `apply_builder`), MIT.
+    b.transparent(true)
+}
+
+/// Po zbudowaniu okna: cień własnej ramki i efekt Fluent.
+#[cfg(desktop)]
+fn window_built(app: &AppHandle, w: &WebviewWindow) {
+    if framed() && has_frame(w.label()) {
+        set_frame(w, true, frame_shadow());
+    }
+    apply_fluent(w, current_fluent(app));
+}
+
 /// Otwiera okno albo pokazuje otwarte (`focus` – na wierzch). `Ok(true)` – okno już było.
 ///
 /// Na Androidzie nowe okno bez skupienia (np. rozmowa po wiadomości przychodzącej) się nie otwiera,
@@ -309,46 +373,43 @@ pub fn open(app: &AppHandle, win: Win<'_>, focus: bool) -> Result<bool, String> 
             }
             return Ok(true);
         }
-        let frame = frame_of(win.label);
-        // Rozmiar stały = rozmiar okna (najmniejszy nie ma znaczenia).
-        let min = if frame.resizable {
-            win.min_size
-        } else {
-            win.size
+        let spec = WindowSpec {
+            label: win.label.to_owned(),
+            title: win.title.to_owned(),
+            url: win.url,
+            size: win.size,
+            min_size: win.min_size,
+            focus,
         };
-        // Własna ramka: treść ma ten sam rozmiar co przy ramce systemu.
-        let custom = framed() && has_frame(win.label);
-        let extra = if custom { frame_extra() } else { (0.0, 0.0) };
-        let size = (win.size.0 + extra.0, win.size.1 + extra.1);
-        let min = (min.0 + extra.0, min.1 + extra.1);
-        let b = tauri::WebviewWindowBuilder::new(
-            app,
-            win.label,
-            tauri::WebviewUrl::App(win.url.into()),
-        )
-        .title(win.title)
-        .inner_size(size.0, size.1)
-        .min_inner_size(min.0, min.1)
-        .decorations(!custom)
-        .resizable(frame.resizable)
-        .minimizable(frame.minimizable)
-        .maximizable(frame.maximizable)
-        .focused(focus);
-        let b = if test_phone() {
-            b.initialization_script(TEST_PHONE_SCRIPT)
-        } else {
-            b
-        };
-        // Tło WebView może być przezroczyste: efekt Fluent za oknem (Windows) i przezroczysta ramka
-        // skórki (`skin.frame_transparent`). Przezroczystości nie da się włączyć po utworzeniu okna, więc
-        // ma ją każde okno; nieprzezroczyste tło `<html>` daje zwykłe okno. Na podstawie AQQ-RS
-        // (`app/src/platform.rs`, `apply_builder`), MIT.
-        let b = b.transparent(true);
-        let w = b.build().map_err(|e| e.to_string())?;
-        if custom {
-            set_frame(&w, true, frame_shadow());
+        // Linux: nowe okno w procesie WebKit okna listy (`related_view`) – bez tego każde okno uruchamiało
+        // własny proces (WebKitWebProcess z piaskownicą), a strona zaczynała się wczytywać ~0,65 s po
+        // kliknięciu (pomiar 2026-12-10, okno rozmowy i ustawień). Okno budowane w wątku głównym (tam jest
+        // widok okna listy); stąd czekamy na wynik.
+        #[cfg(target_os = "linux")]
+        if let Some(main) = app.get_webview_window("main")
+            && win.label != "main"
+        {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let (app2, spec2) = (app.clone(), spec.clone());
+            let sent = main.with_webview(move |pw| {
+                let built = window_builder(&app2, &spec2)
+                    .with_related_view(pw.inner())
+                    .build()
+                    .map_err(|e| e.to_string());
+                let _ = tx.send(built);
+            });
+            if sent.is_ok() {
+                let w = rx
+                    .recv_timeout(std::time::Duration::from_secs(10))
+                    .map_err(|_| format!("okno {}: brak odpowiedzi wątku okien", spec.label))??;
+                window_built(app, &w);
+                return Ok(false);
+            }
         }
-        apply_fluent(&w, current_fluent(app));
+        let w = window_builder(app, &spec)
+            .build()
+            .map_err(|e| e.to_string())?;
+        window_built(app, &w);
         Ok(false)
     }
     #[cfg(mobile)]
