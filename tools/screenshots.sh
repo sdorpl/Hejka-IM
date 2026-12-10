@@ -128,6 +128,23 @@ shot() {
     echo "  zrzut: $out/$1.png"
 }
 
+# Klika ostatni przycisk paska narzędzi rozmowy (przycisk wtyczki – dokładany na końcu) w wierszu $1
+# (y w oknie): szuka w zrzucie najdalszego z prawej piksela innego niż tło paska. Szerokość przycisków
+# zależy od skórki (napisy albo same ikony), więc stałe x trafiało w „Wyślij plik”.
+click_last_tool() {
+    import -window "$WID" "$out/.toolbar.png"
+    tx="$(python3 -I -c 'import sys
+from PIL import Image
+im = Image.open(sys.argv[1]).convert("RGB"); y = int(sys.argv[2]); w = im.width
+bg = im.getpixel((w - 3, y))
+far = lambda p: sum(abs(a - b) for a, b in zip(p, bg)) > 60
+xs = [x for x in range(w - 4, 0, -1) if far(im.getpixel((x, y))) or far(im.getpixel((x, y - 3))) or far(im.getpixel((x, y + 3)))]
+print(max(xs[0] - 6, 1) if xs else 0)' "$out/.toolbar.png" "$1")"
+    rm -f "$out/.toolbar.png"
+    [ "${tx:-0}" -gt 0 ] || fail "nie ma przycisku wtyczki na pasku narzędzi"
+    click "$tx" "$1"
+}
+
 # Czeka do 20 s na okno o tytule zaczynającym się od $1.
 wait_window() {
     waited=0
@@ -1052,7 +1069,7 @@ until grep -q 'odpiszę, gdy wrócę' "$HEJKA_DATA_DIR/archive/1/ola@hejka.test.
     sleep 1
 done
 shot 66-autoodpowiedz
-click 210 305                    # przycisk wtyczki „Autoodpowiedź” (za ikonami paska) – akcja „insert-text”
+click_last_tool 305              # przycisk wtyczki „Autoodpowiedź” (za ikonami paska) – akcja „insert-text”
 sleep 1
 shot 67-wstawiony-tekst
 $X key ctrl+a
@@ -1171,7 +1188,7 @@ sleep 3
 logged 'karta otwarta: ola@hejka.test' || fail "brak zdarzenia tab-opened"
 logged 'wiadomości z ola@hejka.test: 1' || fail "brak licznika wiadomości"
 shot 74b-api2-rozmowa
-click 210 305                    # przycisk wtyczki „Zamknij kartę” – akcja „tab-close”
+click_last_tool 305              # przycisk wtyczki „Zamknij kartę” – akcja „tab-close”
 sleep 2
 logged 'karta zamknięta: ola@hejka.test' || fail "brak zdarzenia tab-closed"
 if locate "ola@hejka.test"; then fail "karta nie została zamknięta przez wtyczkę"; fi
