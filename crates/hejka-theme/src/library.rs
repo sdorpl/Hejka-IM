@@ -50,6 +50,9 @@ pub struct AddonInfo {
     /// opisany dopiskiem o pobieraniu bez szyfrowania).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub http: Vec<String>,
+    /// Wtyczka z własnymi odnośnikami w treści (`plugin.links`, API 3): „wzorzec → adres”.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<String>,
     /// Ostrzeżenia, które nie blokują instalacji (np. części skórki spoza kontraktu).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<String>,
@@ -79,6 +82,7 @@ impl AddonInfo {
             protocol: None,
             network: Vec::new(),
             http: Vec::new(),
+            links: Vec::new(),
             warnings: Vec::new(),
             error: None,
             previews: Vec::new(),
@@ -93,6 +97,7 @@ impl AddonInfo {
             match plugin::load(m, files) {
                 Ok((p, _)) => {
                     info.permissions = p.permissions;
+                    info.links = p.links.iter().map(|l| l.label()).collect();
                     // Host z „plain” – opis mówi wprost o pobieraniu bez szyfrowania.
                     info.http = p
                         .http
@@ -149,6 +154,7 @@ impl AddonInfo {
             protocol: None,
             network: Vec::new(),
             http: Vec::new(),
+            links: Vec::new(),
             warnings: Vec::new(),
             error: None,
             previews: Vec::new(),
@@ -355,6 +361,7 @@ impl Library {
                         protocol: None,
                         network: Vec::new(),
                         http: Vec::new(),
+                        links: Vec::new(),
                         warnings: Vec::new(),
                         error: Some(e.to_string()),
                         previews: Vec::new(),

@@ -48,6 +48,7 @@ fn examples_install_and_load() {
         ("niewyslane", Kind::Plugin),
         ("gwiazdki", Kind::Plugin),
         ("otwieranie", Kind::Plugin),
+        ("zgloszenia", Kind::Plugin),
     ] {
         let pkg = Package::read(&pack(&root.join(dir))).unwrap_or_else(|e| panic!("{dir}: {e}"));
         assert_eq!(pkg.manifest.kind, kind);
@@ -130,5 +131,7 @@ fn examples_install_and_load() {
     let (_, plugin, source) = lib.plugin("otwieranie").unwrap();
     assert!(plugin.permissions.is_empty());
     assert!(source.contains("hejka.openUrl(") && source.contains("hejka.open(\"archive\""));
+    let (_, plugin, _) = lib.plugin("zgloszenia").unwrap();
+    assert_eq!(plugin.links.len(), 2);
     let _ = fs::remove_dir_all(lib.root());
 }

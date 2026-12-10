@@ -974,6 +974,7 @@ mod tests {
             protocol: None,
             network: Vec::new(),
             http: Vec::new(),
+            links: Vec::new(),
             warnings: Vec::new(),
             error: error.map(Into::into),
             previews: Vec::new(),

@@ -1077,6 +1077,8 @@ function pluginsUi() {
   loadBadges();
 }
 listen("plugins-changed", pluginsUi);
+// Własne odnośniki wtyczek (API 3, plugin.links) – wiersze rozmowy od nowa.
+document.addEventListener("hejka-plugin-links", () => renderMessages());
 listen("plugins-ui-changed", pluginsUi);
 pluginsUi();
 

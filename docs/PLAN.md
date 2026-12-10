@@ -931,10 +931,14 @@ w `docs/przyklady/`. Kolejność (każdy punkt – osobny commit):
    pozostałe bez uprawnienia – dane z okien do wtyczki nie wracają) i `open-url` (`https://`, tylko w ciągu 5 s
    po kliknięciu polecenia wtyczki, raz na kliknięcie; na Androidzie – przeglądarka systemu). Przykład
    `docs/przyklady/otwieranie/`, test okna `wtyczki-otwieranie` (przeglądarka podmieniona na zapis adresu).
-5. ☐ **Własne odnośniki w treści** (wzór `RegExp`): `links` w opisie – wzorzec → adres `https://` z hostów
-   `plugin.http` (np. „#1234” → system zgłoszeń); wzorce sprawdzane przy instalacji (składnia bez wstecznych
-   odwołań, do 16 wzorców po 200 znaków, czas dopasowania ograniczony), pokazywane w instalatorze; okno rozmowy
-   robi z nich odnośniki jak z adresów.
+5. ✅ **Własne odnośniki w treści** (2026-12-10; wzór `RegExp`): `links` w opisie – wzorzec → adres `https://`
+   z hostów `plugin.http` (np. „#1234” → system zgłoszeń), do 16 wzorców po 200 znaków, pokazywane w instalatorze
+   i menedżerze; okno rozmowy robi z nich odnośniki jak z adresów. Decyzja (zamiast „składni bez wstecznych
+   odwołań”): wzorzec to tekst dosłowny z polami `{liczba}` i `{slowo}` (1–3 różne, rozdzielone tekstem) –
+   program składa z niego wyrażenie z ograniczonymi powtórzeniami dopasowywane do jednego słowa, więc czas
+   dopasowania jest zawsze krótki bez nowej zależności (silnik wyrażeń o liniowym czasie – nowy crate) i bez
+   ryzyka wyrażeń o wykładniczym czasie w WebView; wystarcza na numery zgłoszeń, hasła wiki, skróty projektów.
+   Przykład `docs/przyklady/zgloszenia/`, test okna `wtyczki-odnosniki`.
 6. ☐ **Stany i automatyka** (wzór `Automation/AutoAway/*`, `Window/SetStatus`, `PreSetNote/Note`): zdarzenie
    `auto-away` (`status.read`; włączenie i koniec automatycznego oddalenia), filtr `hejka.filter("status")` – opis
    przed ustawieniem (`status.write`; zasady i limity filtrów wiadomości). Słuchany utwór z wtyczki (wzór

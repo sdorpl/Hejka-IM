@@ -2825,6 +2825,39 @@ pub fn plugin_command(
     Ok(())
 }
 
+/// Własny odnośnik włączonej wtyczki dla okien rozmowy (API 3, `plugin.links`).
+#[derive(Serialize)]
+pub struct LinkView {
+    plugin: String,
+    pattern: String,
+    url: String,
+}
+
+/// Odnośniki włączonych wtyczek (`plugin.links`; wzorce i adresy sprawdzone przy wczytaniu paczki).
+#[tauri::command]
+pub fn plugin_links(plugins: State<'_, Plugins>) -> Vec<LinkView> {
+    if plugins.safe_mode() {
+        return Vec::new();
+    }
+    let enabled: Vec<String> = lock(&plugins.store)
+        .plugins
+        .iter()
+        .filter(|(_, r)| r.enabled)
+        .map(|(id, _)| id.clone())
+        .collect();
+    let mut out = Vec::new();
+    for id in enabled {
+        if let Ok((m, p, _)) = plugins.lib.plugin(&id) {
+            out.extend(p.links.into_iter().map(|l| LinkView {
+                plugin: m.name.clone(),
+                pattern: l.pattern,
+                url: l.url,
+            }));
+        }
+    }
+    out
+}
+
 /// Polecenie wtyczki w oknach.
 #[derive(Serialize)]
 pub struct UiCommand {

@@ -40,6 +40,7 @@ wtyczki-filtr|Wtyczki API 2: filtry wiadomości przed wysłaniem i przed wyświe
 wtyczki-api3|Wtyczki API 3: konta, prośba o uwagę („Konta i uwaga”), niewysłany tekst, informacja i znaczek karty („Niewysłane”)
 wtyczki-polecenia|Wtyczki API 3: ikony i podmenu poleceń, kilka zaznaczonych kontaktów, menu tekstu, znaczek kontaktu („Gwiazdki”)
 wtyczki-otwieranie|Wtyczki API 3: okna programu i strona po poleceniu („Otwieranie okien”)
+wtyczki-odnosniki|Wtyczki API 3: własne odnośniki w treści rozmowy („Numery zgłoszeń”)
 gg|Sieć GG
 wyglad|Wygląd systemowy, skórki, „Dostosuj wygląd”
 linie|Skórka z szablonami HTML „Linie”: opcje, menu, uszkodzony szablon, ekran powitalny
@@ -173,6 +174,21 @@ start_app() {
     "$bin" "$@" >>"$out/app.log" 2>&1 &
     pid=$!
     wait_window "Hejka IM"
+}
+
+# Program z przeglądarką systemu podmienioną na zapis adresu do $out/xdg-open.log (testy otwierania stron –
+# bez prawdziwej przeglądarki i sieci).
+start_with_fake_browser() {
+    mkdir -p "$out/bin"
+    rm -f "$out/xdg-open.log"
+    printf '#!/bin/sh\necho "$@" >>"%s/xdg-open.log"\n' "$out" >"$out/bin/xdg-open"
+    chmod +x "$out/bin/xdg-open"
+    old_path="$PATH"
+    PATH="$out/bin:$PATH"
+    export PATH
+    start_app "$@"
+    PATH="$old_path"
+    export PATH
 }
 
 server_pid=""
@@ -1470,18 +1486,9 @@ echo "Wtyczki API 3: okna programu i strona po poleceniu"
 python3 -I "$root/tools/pack-addon.py" "$root/docs/przyklady/otwieranie" "$out/otwieranie.hjk" >/dev/null
 from=$(($(wc -l <"$out/app.log" 2>/dev/null || echo 0) + 1))
 logged() { tail -n "+$from" "$out/app.log" | grep -q "wtyczka otwieranie: $1"; }
-mkdir -p "$out/bin"
-rm -f "$out/xdg-open.log"
-printf '#!/bin/sh\necho "$@" >>"%s/xdg-open.log"\n' "$out" >"$out/bin/xdg-open"
-chmod +x "$out/bin/xdg-open"
 kill "$pid"
 wait "$pid" 2>/dev/null || true
-old_path="$PATH"
-PATH="$out/bin:$PATH"
-export PATH
-start_app "$out/otwieranie.hjk"
-PATH="$old_path"
-export PATH
+start_with_fake_browser "$out/otwieranie.hjk"
 wait_window "Instalator dodatków"
 click 160 120
 $X key Return
@@ -1530,6 +1537,44 @@ sleep 0.5
 kill "$pid"
 wait "$pid" 2>/dev/null || true
 python3 -I -c 'import json,sys; f=sys.argv[1]; d=json.load(open(f)); d["plugins"]["otwieranie"]["enabled"]=False; json.dump(d, open(f,"w"))' \
+    "$HEJKA_DATA_DIR/plugins.json"
+start_app
+}
+
+# Wtyczki API 3 – własne odnośniki w treści (przykład docs/przyklady/zgloszenia): wzorce w instalatorze,
+# odnośniki w oknie rozmowy, klik otwiera adres (przeglądarka podmieniona).
+sc_wtyczki_odnosniki() {
+echo "Wtyczki API 3: własne odnośniki w treści rozmowy"
+python3 -I "$root/tools/pack-addon.py" "$root/docs/przyklady/zgloszenia" "$out/zgloszenia.hjk" >/dev/null
+from=$(($(wc -l <"$out/app.log" 2>/dev/null || echo 0) + 1))
+logged() { tail -n "+$from" "$out/app.log" | grep -q "wtyczka zgloszenia: $1"; }
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+start_with_fake_browser "$out/zgloszenia.hjk"
+wait_window "Instalator dodatków"
+shot 79a-odnosniki-instalator
+click 160 120
+$X key Return
+sleep 3
+logged 'uruchomiona' || fail "wtyczka „Numery zgłoszeń” nie uruchomiła się"
+python3 -I "$root/tools/xmpp-peer.py" "$port" ola ola hejka.test --message jan@hejka.test "Zobacz #1234 i wiki:Hejka, ale nie #12a." 1 --stay 20 \
+    >"$out/peer-odnosniki.log" 2>&1 &
+peer_pid=$!
+wait_window "ola@hejka.test"
+sleep 1
+shot 79b-odnosniki-rozmowa
+click 200 120                    # fokus okna rozmów
+click 82 36                      # „#1234” – adres z opisu wtyczki w przeglądarce
+sleep 2
+grep -q 'https://zgloszenia.hejka.example/1234' "$out/xdg-open.log" 2>/dev/null || fail "odnośnik wtyczki nie otworzył adresu"
+click 200 245
+$X key ctrl+w
+sleep 1
+kill "$peer_pid" 2>/dev/null || true
+wait "$peer_pid" 2>/dev/null || true
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+python3 -I -c 'import json,sys; f=sys.argv[1]; d=json.load(open(f)); d["plugins"]["zgloszenia"]["enabled"]=False; json.dump(d, open(f,"w"))' \
     "$HEJKA_DATA_DIR/plugins.json"
 start_app
 }

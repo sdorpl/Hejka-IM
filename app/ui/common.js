@@ -955,6 +955,50 @@ const Hejka = (() => {
       onclick: (ev) => { ev.preventDefault(); invoke("open_url", { url }).catch(notice); } }, word);
   }
 
+  // Własne odnośniki wtyczek (API 3, `plugin.links`): wzorzec to tekst dosłowny z polami `{liczba}` (cyfry, do 20)
+  // i `{slowo}` (litery, cyfry, `_`, do 64) – sprawdzony w rdzeniu przy instalacji. Wyrażenie z ograniczonymi
+  // powtórzeniami, dopasowane do całego słowa – dopasowanie trwa krótko przy każdym tekście.
+  let pluginLinks = [];
+  const LINK_FIELD = { liczba: "(\\d{1,20})", slowo: "([\\p{L}\\p{N}_]{1,64})" };
+  function compileLink({ plugin, pattern, url }) {
+    const fields = [];
+    const src = pattern.split(/(\{(?:liczba|slowo)\})/).map((part) => {
+      const f = /^\{(liczba|slowo)\}$/.exec(part);
+      if (!f) return part.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+      fields.push(f[1]);
+      return LINK_FIELD[f[1]];
+    }).join("");
+    try {
+      return { plugin, url, fields, re: new RegExp(`^${src}$`, "u") };
+    } catch (_) {
+      return null;
+    }
+  }
+  function loadPluginLinks() {
+    invoke("plugin_links").then((list) => {
+      const had = pluginLinks.length;
+      pluginLinks = list.map(compileLink).filter(Boolean);
+      // Okno rozmowy rysuje wiersze od nowa (odnośniki mogły przyjść po pierwszym rysowaniu).
+      if (had || pluginLinks.length) document.dispatchEvent(new CustomEvent("hejka-plugin-links"));
+    }).catch(() => { pluginLinks = []; });
+  }
+  if (window.__TAURI__) {
+    loadPluginLinks();
+    listen("plugins-changed", loadPluginLinks);
+  }
+  /** Słowo pasujące do odnośnika wtyczki → { adres, wtyczka }; brak – null. */
+  function pluginLink(word) {
+    if (!pluginLinks.length || word.length > 300) return null;
+    for (const l of pluginLinks) {
+      const m = l.re.exec(word);
+      if (!m) continue;
+      let url = l.url;
+      l.fields.forEach((f, i) => { url = url.split(`{${f}}`).join(encodeURIComponent(m[i + 1])); });
+      return { url, plugin: l.plugin };
+    }
+    return null;
+  }
+
   /** Dzieli słowo-adres na adres i końcowe znaki przestankowe („(www.x.pl).” → „www.x.pl”, „).”). */
   function splitUrl(word) {
     const m = /^(.*?)([.,!?;:)\]"'»”]*)$/.exec(word);
@@ -991,6 +1035,16 @@ const Hejka = (() => {
           buf += raw;
         }
         continue;
+      }
+      if (links && pluginLinks.length) {
+        const [word, tail] = splitUrl(raw.slice(lead.length));
+        const hit = pluginLink(word);
+        if (hit) {
+          frag.append(buf + lead, h("a", { href: "#", class: "link plugin-link", title: `${hit.url} (wtyczka „${hit.plugin}”)`,
+            onclick: (ev) => { ev.preventDefault(); invoke("open_url", { url: hit.url }).catch(notice); } }, word));
+          buf = tail;
+          continue;
+        }
       }
       if (!on) {
         buf += raw;

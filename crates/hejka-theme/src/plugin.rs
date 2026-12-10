@@ -6,7 +6,7 @@
 //! są w aplikacji (`app/src/plugins.rs`); ten moduł nie zależy od sposobu wykonania, żeby ten
 //! sam opis posłużył później wykonawcy WASM.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -36,6 +36,14 @@ pub const MAX_HTTP_HOSTS: usize = 16;
 pub const MAX_SCRIPT: usize = 512 * 1024;
 /// Najwięcej ikon wtyczki (`plugin.icons`, API 3).
 pub const MAX_PLUGIN_ICONS: usize = 32;
+/// Własne odnośniki w treści (`plugin.links`, API 3): najwięcej wzorców, długość wzorca i adresu.
+pub const MAX_LINKS: usize = 16;
+pub const MAX_LINK_PATTERN: usize = 200;
+pub const MAX_LINK_URL: usize = 500;
+/// Pola wzorca odnośnika: `{liczba}` – cyfry (do 20), `{slowo}` – litery, cyfry i `_` (do 64).
+pub const LINK_FIELDS: [&str; 2] = ["liczba", "slowo"];
+/// Najwięcej pól w jednym wzorcu.
+pub const MAX_LINK_FIELDS: usize = 3;
 /// Najwięcej poleceń i pól ustawień jednej wtyczki.
 pub const MAX_COMMANDS: usize = 16;
 /// Najwięcej poleceń wtyczki API 3 – z podmenu (`group`) mieszczą się w menu bez zalewania go.
@@ -400,6 +408,138 @@ pub struct Plugin {
     /// jak `protocol.icons`. Używa ich znaczek karty (`tab-badge`).
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub icons: BTreeMap<String, String>,
+    /// Własne odnośniki w treści wiadomości (`plugin.links`, API 3).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<Link>,
+}
+
+/// Własny odnośnik (wzór `RegExp` wtyczek): słowo pasujące do `pattern` okno rozmowy pokazuje jako
+/// odnośnik do `url` z wartościami pól wstawionymi w miejsca `{pole}`. Wzorzec to tekst dosłowny
+/// z polami (`{liczba}`, `{slowo}`) – nie wyrażenie regularne, więc dopasowanie zawsze trwa krótko.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Link {
+    pub pattern: String,
+    pub url: String,
+}
+
+impl Link {
+    /// Opis dla instalatora i menedżera: „#{liczba} → https://…”.
+    pub fn label(&self) -> String {
+        format!("{} → {}", self.pattern, self.url)
+    }
+}
+
+/// Część wzorca odnośnika: tekst dosłowny albo pole.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LinkPart {
+    Text(String),
+    Field(String),
+}
+
+/// Dzieli wzorzec (albo adres) na tekst i pola `{nazwa}`; nieznane pole, niedomknięty nawias
+/// albo pusty tekst – `None`.
+pub fn link_parts(raw: &str) -> Option<Vec<LinkPart>> {
+    let mut out = Vec::new();
+    let mut rest = raw;
+    while !rest.is_empty() {
+        match rest.find(['{', '}']) {
+            Some(0) => {
+                let end = rest.find('}')?;
+                let name = rest.get(1..end)?;
+                if !LINK_FIELDS.contains(&name) {
+                    return None;
+                }
+                out.push(LinkPart::Field(name.to_owned()));
+                rest = &rest[end + 1..];
+            }
+            Some(i) if rest.as_bytes()[i] == b'{' => {
+                out.push(LinkPart::Text(rest[..i].to_owned()));
+                rest = &rest[i..];
+            }
+            Some(_) => return None,
+            None => {
+                out.push(LinkPart::Text(rest.to_owned()));
+                rest = "";
+            }
+        }
+    }
+    Some(out)
+}
+
+/// Sprawdza wpis `plugin.links`: wzorzec bez odstępów z 1–3 różnymi polami, nie obok siebie,
+/// z tekstem dosłownym; adres `https://` do hosta z `plugin.http`, z polami tylko ze wzorca.
+fn content_link(raw: &RawLink, http: &[String]) -> Result<Link, Error> {
+    let what = format!("plugin.links „{}”", clean_text(&raw.pattern, 40, false));
+    let bad_char = |c: char| c.is_whitespace() || c.is_control();
+    if raw.pattern.is_empty()
+        || raw.pattern.chars().count() > MAX_LINK_PATTERN
+        || raw.pattern.chars().any(bad_char)
+    {
+        return Err(bad(format!(
+            "{what}: wzorzec bez odstępów, do {MAX_LINK_PATTERN} znaków"
+        )));
+    }
+    let parts = link_parts(&raw.pattern).ok_or_else(|| {
+        bad(format!(
+            "{what}: pola tylko {{liczba}} albo {{slowo}}, bez innych nawiasów klamrowych"
+        ))
+    })?;
+    let fields: Vec<&str> = parts
+        .iter()
+        .filter_map(|p| match p {
+            LinkPart::Field(f) => Some(f.as_str()),
+            LinkPart::Text(_) => None,
+        })
+        .collect();
+    let distinct: BTreeSet<&str> = fields.iter().copied().collect();
+    if fields.is_empty() || fields.len() > MAX_LINK_FIELDS || distinct.len() != fields.len() {
+        return Err(bad(format!(
+            "{what}: od 1 do {MAX_LINK_FIELDS} różnych pól"
+        )));
+    }
+    if parts
+        .windows(2)
+        .any(|w| matches!(w, [LinkPart::Field(_), LinkPart::Field(_)]))
+        || !parts.iter().any(|p| matches!(p, LinkPart::Text(_)))
+    {
+        return Err(bad(format!(
+            "{what}: pola rozdzielone tekstem, wzorzec z tekstem dosłownym (np. „#{{liczba}}”)"
+        )));
+    }
+    let url = raw.url.trim();
+    let rest = url
+        .strip_prefix("https://")
+        .ok_or_else(|| bad(format!("{what}: adres tylko https://")))?;
+    if url.chars().count() > MAX_LINK_URL
+        || url
+            .chars()
+            .any(|c| bad_char(c) || matches!(c, '"' | '\'' | '<' | '>' | '\\' | '`'))
+    {
+        return Err(bad(format!("{what}: zły adres (do {MAX_LINK_URL} znaków)")));
+    }
+    let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    if host.is_empty()
+        || host.contains(['@', ':', '{', '}'])
+        || !http.iter().any(|h| host_matches(h, host))
+    {
+        return Err(bad(format!(
+            "{what}: host adresu musi być na liście „plugin.http”"
+        )));
+    }
+    let url_parts =
+        link_parts(url).ok_or_else(|| bad(format!("{what}: zły adres – nieznane pole")))?;
+    if url_parts
+        .iter()
+        .any(|p| matches!(p, LinkPart::Field(f) if !distinct.contains(f.as_str())))
+    {
+        return Err(bad(format!(
+            "{what}: pole adresu, którego nie ma we wzorcu"
+        )));
+    }
+    Ok(Link {
+        pattern: raw.pattern.clone(),
+        url: url.to_owned(),
+    })
 }
 
 /// Host pasuje do wzorca z opisu: dokładny albo `*.domena` (poddomeny, nie sama domena).
@@ -485,6 +625,15 @@ struct RawPlugin {
     http: Vec<RawHttp>,
     #[serde(default)]
     icons: BTreeMap<String, String>,
+    #[serde(default)]
+    links: Vec<RawLink>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawLink {
+    pattern: String,
+    url: String,
 }
 
 /// Wpis `plugin.http`: sam host albo host z `plain` (także `http://`).
@@ -807,7 +956,30 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
             .ok_or_else(|| bad(format!("plugin.icons.{name}: plik .svg albo .png w paczce")))?;
         icons.insert(name, path);
     }
+    if !raw.links.is_empty() && raw.api < 3 {
+        return Err(bad("plugin.links wymaga API w wersji 3"));
+    }
+    if !raw.links.is_empty() && protocol.is_some() {
+        return Err(bad("plugin.links – tylko wtyczki JS"));
+    }
+    if raw.links.len() > MAX_LINKS {
+        return Err(bad(format!(
+            "najwięcej {MAX_LINKS} odnośników („plugin.links”)"
+        )));
+    }
+    let mut links: Vec<Link> = Vec::new();
+    for l in &raw.links {
+        let l = content_link(l, &http)?;
+        if links.iter().any(|x| x.pattern == l.pattern) {
+            return Err(bad(format!(
+                "plugin.links: powtórzony wzorzec „{}”",
+                l.pattern
+            )));
+        }
+        links.push(l);
+    }
     let plugin = Plugin {
+        links,
         icons,
         api: raw.api,
         script: script.clone(),
@@ -1348,6 +1520,117 @@ mod tests {
             let e = with(plugin).unwrap_err().to_string();
             assert!(e.contains(why), "{plugin}: {e}");
         }
+    }
+
+    #[test]
+    fn api3_content_links() {
+        let with = |links: &str| {
+            load(
+                &manifest(&format!(
+                    r##"{{"api":3,"script":"plugin.js","permissions":["http"],
+                    "http":["bugs.example.org","*.wiki.example"],"links":{links}}}"##
+                )),
+                &files(b"1;"),
+            )
+            .map(|(p, _)| p)
+        };
+        let p = with(
+            r##"[{"pattern":"#{liczba}","url":"https://bugs.example.org/show?id={liczba}"},
+                {"pattern":"wiki:{slowo}/{liczba}","url":"https://pl.wiki.example/{slowo}#{liczba}"}]"##,
+        )
+        .unwrap();
+        assert_eq!(p.links.len(), 2);
+        assert_eq!(
+            p.links[0].label(),
+            "#{liczba} → https://bugs.example.org/show?id={liczba}"
+        );
+        assert_eq!(
+            link_parts("a{liczba}-{slowo}").unwrap(),
+            vec![
+                LinkPart::Text("a".into()),
+                LinkPart::Field("liczba".into()),
+                LinkPart::Text("-".into()),
+                LinkPart::Field("slowo".into())
+            ]
+        );
+        for (links, why) in [
+            (
+                r##"[{"pattern":"{liczba}","url":"https://bugs.example.org/{liczba}"}]"##,
+                "tekstem dosłownym",
+            ),
+            (
+                r##"[{"pattern":"#{liczba}{slowo}","url":"https://bugs.example.org/"}]"##,
+                "rozdzielone",
+            ),
+            (
+                r##"[{"pattern":"#{liczba}-{liczba}","url":"https://bugs.example.org/"}]"##,
+                "różnych pól",
+            ),
+            (
+                r##"[{"pattern":"#{x}","url":"https://bugs.example.org/"}]"##,
+                "pola tylko",
+            ),
+            (
+                r##"[{"pattern":"#[0-9]+","url":"https://bugs.example.org/"}]"##,
+                "różnych pól",
+            ),
+            (
+                r##"[{"pattern":"# {liczba}","url":"https://bugs.example.org/"}]"##,
+                "bez odstępów",
+            ),
+            (
+                r##"[{"pattern":"#{liczba}","url":"http://bugs.example.org/{liczba}"}]"##,
+                "https",
+            ),
+            (
+                r##"[{"pattern":"#{liczba}","url":"https://zly.example/{liczba}"}]"##,
+                "plugin.http",
+            ),
+            (
+                r##"[{"pattern":"#{liczba}","url":"https://wiki.example/{liczba}"}]"##,
+                "plugin.http",
+            ),
+            (
+                r##"[{"pattern":"#{liczba}","url":"https://bugs.example.org@zly.example/"}]"##,
+                "plugin.http",
+            ),
+            (
+                r##"[{"pattern":"#{liczba}","url":"https://bugs.example.org/{slowo}"}]"##,
+                "nie ma we wzorcu",
+            ),
+            (
+                r##"[{"pattern":"#{liczba}","url":"https://bugs.example.org/<x>"}]"##,
+                "zły adres",
+            ),
+            (
+                r##"[{"pattern":"#{liczba}","url":"https://bugs.example.org/"},{"pattern":"#{liczba}","url":"https://bugs.example.org/"}]"##,
+                "powtórzony",
+            ),
+        ] {
+            let e = with(links).unwrap_err().to_string();
+            assert!(e.contains(why), "{links}: {e}");
+        }
+        let long = format!(
+            r##"[{{"pattern":"#{{liczba}}{}","url":"https://bugs.example.org/"}}]"##,
+            "x".repeat(MAX_LINK_PATTERN)
+        );
+        assert!(with(&long).is_err());
+        let many: Vec<String> = (0..=MAX_LINKS)
+            .map(|i| {
+                format!(r##"{{"pattern":"#{i}-{{liczba}}","url":"https://bugs.example.org/"}}"##)
+            })
+            .collect();
+        assert!(with(&format!("[{}]", many.join(","))).is_err());
+        // Tylko API 3 i tylko wtyczki JS.
+        let e = load(
+            &manifest(
+                r##"{"api":2,"script":"plugin.js","permissions":["http"],"http":["bugs.example.org"],
+                "links":[{"pattern":"#{liczba}","url":"https://bugs.example.org/"}]}"##,
+            ),
+            &files(b"1;"),
+        )
+        .unwrap_err();
+        assert!(e.to_string().contains("API w wersji 3"));
     }
 
     #[test]

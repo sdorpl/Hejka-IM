@@ -19,7 +19,9 @@ Przykłady:
 - `docs/przyklady/gwiazdki/` (API 3) – polecenia z ikonami i w podmenu, gwiazdka (znaczek kontaktu) dla
   kilku zaznaczonych kontaktów, liczenie znaków zaznaczonego tekstu z menu okna rozmowy;
 - `docs/przyklady/otwieranie/` (API 3) – otwiera historię, wizytówkę i dodawanie kontaktu z menu kontaktu,
-  własne ustawienia i stronę pomocy (tylko po kliknięciu polecenia) z menu Program.
+  własne ustawienia i stronę pomocy (tylko po kliknięciu polecenia) z menu Program;
+- `docs/przyklady/zgloszenia/` (API 3) – własne odnośniki w treści: numery zgłoszeń („#1234”) i strony wiki
+  („wiki:Hasło”) prowadzą do serwisu projektu.
 
 Paczka: `python3 -I tools/pack-addon.py docs/przyklady/autoodpowiedz autoodpowiedz.hjk`.
 
@@ -29,7 +31,7 @@ Paczka: `python3 -I tools/pack-addon.py docs/przyklady/autoodpowiedz autoodpowie
 |---|---|
 | 1 | zdarzenia wiadomości, stanów i poleceń; akcje wysyłania, powiadomień, stanu, wstawiania tekstu, danych wtyczki |
 | 2 | lista kontaktów i wizytówki, dodawanie/usuwanie/blokowanie kontaktów, pokoje i stan pisania, karty okna rozmów, stan jednego konta i stan kierowany, rozłączenie konta, zmiana poleceń, dopisek w podpowiedzi kontaktu, dźwięki, kontrolowany klient HTTP (pobieranie i wysyłanie), filtry wiadomości, wersja i język programu w `start` |
-| 3 | konta programu, gotowość listy, zmiany kontaktów, stan blokady, prośby o uwagę; wiersz informacji w oknie rozmowy, znaczki kart z ikonami wtyczki (`icons`), niewysłany tekst zamkniętej karty; ikony i podmenu poleceń, polecenia dla kilku zaznaczonych kontaktów i dla tekstu z okna rozmowy, znaczki kontaktów; otwieranie okien programu i stron po poleceniu użytkownika |
+| 3 | konta programu, gotowość listy, zmiany kontaktów, stan blokady, prośby o uwagę; wiersz informacji w oknie rozmowy, znaczki kart z ikonami wtyczki (`icons`), niewysłany tekst zamkniętej karty; ikony i podmenu poleceń, polecenia dla kilku zaznaczonych kontaktów i dla tekstu z okna rozmowy, znaczki kontaktów; otwieranie okien programu i stron po poleceniu użytkownika; własne odnośniki w treści (`links`) |
 
 Program obsługuje wtyczki API 1, 2 i 3. Wtyczka starszego API działa bez zmian (może też wołać nowe akcje,
 które nie wymagają nowych uprawnień); uprawnienia API 2 (`contacts.write`, `rooms.read`, `tabs.read`, `tabs.write`,
@@ -90,6 +92,7 @@ i 2 – z własnym zestawem zdarzeń i akcji (niżej, „Wtyczki protokołowe (W
 | `commands` | do 16 poleceń (API 3 – do 32): `id` (jak identyfikator dodatku), `label` (do 64 znaków), `place`: `program` (menu Program, nad „Dodatki…”), `contact` (menu kontaktu), `chat` (przycisk na pasku okna rozmów); API 3 także `contacts` (menu kilku kontaktów zaznaczonych Ctrl+klikiem i menu jednego kontaktu – lista kontaktów w zdarzeniu `command`) i `text` (menu pola pisania i menu wiadomości w oknie rozmowy – zaznaczony tekst, bez zaznaczenia całe pole albo treść wiadomości); `icon` (API 3) – nazwa ikony z `plugin.icons`, pokazywana przed napisem; `group` (API 3, do 64 znaków) – polecenia jednej wtyczki z tym samym `group` w jednym miejscu tworzą podmenu o tym napisie (na pasku okna rozmów – przycisk z menu). Miejsca `contacts` i `text` – tylko wtyczki JS |
 | `settings` | do 32 pól: `id`, `label`, `type`: `text` (`max` – długość, domyślnie 200, najwięcej 2000), `bool`, `number` (`min`, `max`, liczby całkowite); `default` musi pasować do pola |
 | `http` | API 2: do 16 hostów, z których wtyczka może pobierać i na które może wysyłać (`http-get`, `http-post`) – nazwa dokładna albo `*.domena`, bez adresów IP i portów; tylko razem z uprawnieniem `http` (i odwrotnie); instalator i menedżer pokazują listę. Wtyczka protokołowa może podać wpis `{ "host": …, "plain": true }` – z tego hosta wolno pobierać także bez szyfrowania (`http://`, tylko port 80), np. gdy serwer sieci nie ma HTTPS; instalator dopisuje to przy hoście |
+| `links` | API 3: do 16 własnych odnośników w treści rozmów – `{ "pattern": "#{liczba}", "url": "https://zgloszenia.example.org/{liczba}" }`. Wzorzec (do 200 znaków, bez odstępów) to **tekst dosłowny z polami**, nie wyrażenie regularne: `{liczba}` – cyfry (do 20), `{slowo}` – litery, cyfry i `_` (do 64); 1–3 różne pola rozdzielone tekstem, wzorzec musi mieć tekst dosłowny (sam `{liczba}` zamieniłby każdą liczbę). Pasuje całe słowo wiadomości (bez końcowych znaków przestankowych). `url` – `https://` (do 500 znaków) do hosta z listy `http` (więc wtyczka potrzebuje też uprawnienia `http`), pola tylko ze wzorca – wartości wstawia program (zakodowane jak w adresie). Instalator i menedżer pokazują wzorce i adresy; odnośniki robi okno rozmowy (bez udziału skryptu), klik otwiera przeglądarkę systemu. Tylko wtyczki JS |
 | `icons` | API 3: do 32 ikon wtyczki – nazwa (jak identyfikator: małe litery, cyfry, `-`, `_`) → plik `.svg` albo `.png` w paczce, do 64 KiB; SVG bez skryptów, `foreignObject` i adresów zewnętrznych (jak ikony sieci). Ikony pokazuje program (znaczki karty `tab-badge` i kontaktu `contact-badge`, ikony poleceń), zawsze jako obrazek |
 
 Innych pól w części `plugin` być nie może (paczka zostanie odrzucona).
