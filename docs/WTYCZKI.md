@@ -272,7 +272,7 @@ Stany: `available` (Połączony), `chatty` (Wolny), `away` (Oddalony), `extended
 | `xmpp-message` (API 3) | `account`, `to`, `payload`, `body?` (treść jak z okna), `type?`: `chat` (domyślnie) albo `normal` | `xmpp` | wiadomość z elementem rozszerzenia; bez treści okno rozmów jej nie pokazuje |
 | `xmpp-iq-reply` (API 3) | `request`, `payload?` albo `error: true` | `xmpp` | odpowiedź na zdarzenie `xmpp-iq` – woła ją sam `hejka.on("xmpp-iq", …)` |
 | `hook-register` (API 3) | `name` – litery i cyfry ASCII, `.`, `_`, `-`, `/`, 1–64 znaki | – | zaczep na wiadomości o tej nazwie (wzór `HookEvent`); woła je `hejka.hook` przy pierwszej funkcji dla nazwy. Do 64 zaczepów na wtyczkę; znikają z zatrzymaniem wtyczki |
-| `hook-send` (API 3) | `name`, `data` – dowolny JSON (do 16 KiB) | – | rozgłoszenie do wtyczek zaczepionych na `name` (wzór `SendHook`) w kolejności rejestracji, bez nadawcy i bez odpowiedzi (odpowiedź – osobna wiadomość). Wynik – liczba odbiorców. **Dane dostaje każda wtyczka, która zaczepi się na nazwę** – nie wysyłaj nimi sekretów; nazwy poprzedzaj identyfikatorem wtyczki albo projektu (`moja-wtyczka/…`). Wtyczki protokołowe (WASM) – w API 3 wtyczek protokołowych |
+| `hook-send` (API 3) | `name`, `data` – dowolny JSON (do 16 KiB) | – | rozgłoszenie do wtyczek zaczepionych na `name` (wzór `SendHook`) w kolejności rejestracji, bez nadawcy i bez odpowiedzi (odpowiedź – osobna wiadomość). Wynik – liczba odbiorców. **Dane dostaje każda wtyczka, która zaczepi się na nazwę** – nie wysyłaj nimi sekretów; nazwy poprzedzaj identyfikatorem wtyczki albo projektu (`moja-wtyczka/…`). Wtyczki protokołowe (WASM) API 3 – te same akcje i zdarzenie `hook` (do każdej połączonej sesji konta tej wtyczki) |
 | `news-source` (API 3) | `source` – małe litery, cyfry, `-`, `_` (do 32), `name` (do 64 znaków), `icon?` – nazwa z `plugin.icons` | `news` | źródło powiadomień (wzór `NewsSource/Add`) – zgłaszane przy każdym uruchomieniu; do 8 na wtyczkę. Menedżer wtyczek pokazuje źródła z polem „włączone” – wyłączone nie dodaje wpisów, a jego wpisy znikają |
 | `news-item` (API 3) | `source`, `title` (do 200 znaków), `text?`, `time?` (sekundy od 1970 r.; przyszły – „teraz”, starszy niż 30 dni – pominięty), `url?` (`https://`, do 500 znaków) | `news` | wpis w widoku „Powiadomienia” i jego liczniku (wzór `NewsSource/Item`): nazwa i ikona źródła, „tytuł – opis”, klik otwiera `url` w przeglądarce. Ten sam wpis (źródło, tytuł, adres) drugi raz – bez zmian, wynik to jego numer (odświeżenie nie robi z przeczytanego nowego); źródło wyłączone albo „Wpisy wtyczek” wyłączone w Ustawienia → Powiadomienia – `null`. Do 200 wpisów na źródło i 1000 wszystkich (najstarsze wypadają), wpisy żyją 30 dni; usunięcie wtyczki usuwa jej wpisy |
 | `filter-register` (API 2) | `phase`: `send`, `display` albo (API 3) `status` | `messages.filter` (`status` – `status.write`) | zgłoszenie filtra etapu (woła je `hejka.filter` przy pierwszym filtrze etapu); ważne do zatrzymania wtyczki |
@@ -465,6 +465,7 @@ do dziennika programu.
 | `storage` | 2 | `key`, `value` (tekst albo `null`) | odpowiedź na `storage-get` |
 | `http-response` | 2 | `request`, `ok`; przy `ok` – `type` (Content-Type albo `null`), `data` (base64); inaczej `error` | odpowiedź na `http-get` albo `http-post` |
 | `attention` | 3 | `to` | użytkownik prosi kontakt o uwagę (menu okna rozmowy) |
+| `hook` | 3 | `name`, `data`, `from` (identyfikator wtyczki nadawcy) | wiadomość innej wtyczki na zaczep zgłoszony akcją `hook-register` – jak u wtyczek JS |
 | `dialog-reply` | 3 | `request`, `button`, `values` (nazwa pola → tekst) | użytkownik odpowiedział w oknie wtyczki; zamknięcie okna (✕, Escape) – `cancel` z pustymi polami |
 
 ### Akcje (wtyczka → program)
@@ -497,6 +498,7 @@ do dziennika programu.
 | `message-ack` | 3 | `from` (kontakt), `id` (z `send-message`), `state` (`delivered` albo `read`) | znacznik doręczenia albo przeczytania przy wiadomości w oknie rozmowy – jak potwierdzenia XMPP |
 | `message-error` | 3 | `to`, `id`, `text` | wiadomość nie została wysłana – na razie komunikat programu (okno rozmowy nie ma jeszcze błędów przy pojedynczych wiadomościach) |
 | `attention` | 3 | `from` | kontakt prosi o uwagę – jak „Zwróć uwagę” w XMPP (dźwięk, potrząśnięcie okna według ustawień) |
+| `hook-register` / `hook-send` | 3 | `name`; `data` (do 16 KiB) | zaczepy – wiadomości między wtyczkami, zasady jak dla wtyczek JS; zaczep zgłasza się dla wtyczki (wszystkich jej sesji), wiadomość ze zdarzenia `hook` trafia do każdej połączonej sesji |
 | `dialog` | 3 | `request` (własny numer), `title`, `text`, `buttons`, `fields`, `image`, `table` (opis niżej) | okno dialogowe wtyczki w oknie programu; odpowiedź – zdarzenie `dialog-reply` |
 | `dialog-close` | 3 | `request` | zamknięcie okna wtyczki bez odpowiedzi |
 

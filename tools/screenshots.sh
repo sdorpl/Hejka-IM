@@ -45,7 +45,7 @@ wtyczki-stany|Wtyczki API 3: słuchany utwór, filtr opisu stanu („Słuchany u
 wtyczki-xmpp|Wtyczki API 3: własne rozszerzenie XMPP („Pukanie”)
 wtyczki-zaczepy|Wtyczki API 3: wiadomości między wtyczkami („Zaczepy”)
 wtyczki-nowosci|Wtyczki API 3: źródło powiadomień w widoku „Powiadomienia” („Nowości”)
-siec-wtyczki|Wtyczka protokołowa API 3: okno wtyczki z polem, obrazkiem i tabelą („Przekaźnik”)
+siec-wtyczki|Wtyczka protokołowa API 3: okno wtyczki z polem, obrazkiem i tabelą, zaczepy z wtyczką JS („Przekaźnik”)
 gg|Sieć GG
 wyglad|Wygląd systemowy, skórki, „Dostosuj wygląd”
 linie|Skórka z szablonami HTML „Linie”: opcje, menu, uszkodzony szablon, ekran powitalny
@@ -1779,6 +1779,8 @@ cat >"$out/przekaznik/addon.json" <<'JSON'
   "protocol": {"name": "Przekaźnik", "domain": "demo", "login": {"label": "Login", "digits": false, "max": 32}}}}
 JSON
 python3 -I "$root/tools/pack-addon.py" "$out/przekaznik" "$out/przekaznik.hjk" >/dev/null
+python3 -I "$root/tools/pack-addon.py" "$root/docs/przyklady/zaczep-odpowiedz" "$out/zaczep-odpowiedz.hjk" >/dev/null
+from=$(($(wc -l <"$out/app.log" 2>/dev/null || echo 0) + 1))
 relay_port=17001
 rm -f "$out/relay.log"
 python3 -I "$root/tools/relay-peer.py" "$relay_port" "$out/relay.log" 2>"$out/relay-peer.err" &
@@ -1791,6 +1793,13 @@ click 160 120
 $X key Return                    # „Zainstaluj”
 sleep 1
 [ -f "$HEJKA_DATA_DIR/addons/plugins/przekaznik/relay.wasm" ] || fail "wtyczka „Przekaźnik” nie zainstalowana"
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+start_app "$out/zaczep-odpowiedz.hjk"   # wtyczka JS z zaczepem „przyklad/ping”
+wait_window "Instalator dodatków"
+click 160 120
+$X key Return
+sleep 2
 kill "$pid"
 wait "$pid" 2>/dev/null || true
 cp "$HEJKA_DATA_DIR/accounts.json" "$out/accounts-przed-siecia.json"
@@ -1813,12 +1822,20 @@ reply="$(grep '"event": "dialog-reply"' "$out/relay.log" || true)"
 echo "$reply" | grep -q '"kod": "abc123"' || fail "odpowiedź okna nie dotarła do wtyczki"
 echo "$reply" | grep -q '"button": "ok"' || fail "odpowiedź okna bez przycisku „OK”"
 locate "Aktywne sesje" && fail "okno wtyczki nie zamknęło się po odpowiedzi"
+sleep 2
+tail -n "+$from" "$out/app.log" | grep -q 'wtyczka zaczep-odpowiedz: ping 7 od przekaznik' \
+    || fail "zaczep wtyczki sieci nie dotarł do wtyczki JS"
+grep '"event": "hook"' "$out/relay.log" | grep -q '"from": "zaczep-odpowiedz"' \
+    || fail "odpowiedź wtyczki JS nie dotarła do wtyczki sieci"
 wait_window "Hejka IM"
 shot 84b-lista-z-siecia-wtyczki
 kill "$pid"
 wait "$pid" 2>/dev/null || true
 kill "$relay_pid" 2>/dev/null || true
 relay_pid=""
+python3 -I -c 'import json,sys; f=sys.argv[1]; d=json.load(open(f))
+for p in ("zaczep-odpowiedz", "przekaznik"): d["plugins"][p]["enabled"]=False
+json.dump(d, open(f,"w"))' "$HEJKA_DATA_DIR/plugins.json"
 mv "$out/accounts-przed-siecia.json" "$HEJKA_DATA_DIR/accounts.json"
 mv "$out/secrets-przed-siecia.json" "$HEJKA_DATA_DIR/secrets.json"
 chmod 600 "$HEJKA_DATA_DIR/secrets.json"

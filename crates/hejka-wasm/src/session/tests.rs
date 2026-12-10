@@ -45,6 +45,9 @@ struct TestHost {
     data: Mutex<HashMap<String, String>>,
     /// Okna wtyczki (`None` – zamknięcie).
     dialogs: Mutex<Vec<Option<Value>>>,
+    /// Zaczepy: zgłoszone nazwy i wysłane wiadomości.
+    hooks: Mutex<Vec<String>>,
+    hook_sent: Mutex<Vec<(String, Value)>>,
 }
 
 impl PluginHost for TestHost {
@@ -65,6 +68,14 @@ impl PluginHost for TestHost {
             None => d.remove(key),
         };
         Ok(())
+    }
+    fn hook_register(&self, name: &str) -> Result<(), String> {
+        self.hooks.lock().unwrap().push(name.to_owned());
+        Ok(())
+    }
+    fn hook_send(&self, name: &str, data: Value) -> Result<usize, String> {
+        self.hook_sent.lock().unwrap().push((name.to_owned(), data));
+        Ok(1)
     }
     fn dialog(&self, dialog: Option<&Dialog>) -> Result<(), String> {
         self.dialogs
@@ -627,6 +638,36 @@ async fn api3_acks_and_attention() {
             from: "bob@demo".into()
         }
     );
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+}
+
+/// API 3: zaczepy – zgłoszenie i wysyłka przez program, wiadomość od innej wtyczki jako `hook`.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_hooks() {
+    let host = Arc::new(TestHost::default());
+    let mut cfg = config(3, None);
+    cfg.host = Some(host.clone());
+    let (handle, mut rx, mut peer) = online(cfg).await;
+    peer.act("hook-register", json!({ "name": "gra/ruch" }));
+    peer.act(
+        "hook-send",
+        json!({ "name": "gra/ruch", "data": { "n": 1 } }),
+    );
+    peer.act("hook-send", json!({ "data": 1 }));
+    peer.act("storage-get", json!({ "key": "x" }));
+    peer.event("storage").await;
+    assert_eq!(*host.hooks.lock().unwrap(), ["gra/ruch"]);
+    assert_eq!(
+        *host.hook_sent.lock().unwrap(),
+        [("gra/ruch".to_owned(), json!({ "n": 1 }))]
+    );
+    let msg = json!({ "name": "gra/ruch", "data": { "n": 2 }, "from": "inna" });
+    handle.send(Command::Plugin {
+        name: "hook".into(),
+        data: msg.clone(),
+    });
+    assert_eq!(peer.event("hook").await, msg);
     handle.send(Command::Disconnect);
     until(&mut rx, |e| *e == Event::Closed).await;
 }

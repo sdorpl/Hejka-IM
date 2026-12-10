@@ -997,7 +997,9 @@ w `docs/przyklady/`. Kolejność (każdy punkt – osobny commit):
    Zrobione dla wtyczek JS (decyzje): zdarzenie `hook` obsługuje `hejka.hook(nazwa, fn)`, nie `hejka.on`
    (wtyczka bez zaczepu nic nie dostaje); `hook-send` zwraca liczbę odbiorców; nazwy tylko ASCII. Wtyczki
    protokołowe (WASM) – w API 3 wtyczek protokołowych (etap 9, niżej), bo zmiana API 2 modułów WASM nie
-   wchodzi w grę bez nowej wersji. Przykłady `docs/przyklady/zaczep-pytanie/`, `zaczep-odpowiedz/`, test
+   wchodzi w grę bez nowej wersji; 2026-12-10 ✅ – te same akcje i zdarzenie `hook` w sesji WASM (test sesji
+   `api3_hooks`, scenariusz `siec-wtyczki`: „Przekaźnik” ↔ `zaczep-odpowiedz`); zaczep zgłasza się dla
+   wtyczki, wiadomość trafia do każdej połączonej sesji jej kont. Przykłady `docs/przyklady/zaczep-pytanie/`, `zaczep-odpowiedz/`, test
    okna `wtyczki-zaczepy`.
 
 ## Etap 8b – XMPP: zgodność z AQQ 3.0 i współczesne rozszerzenia ◐

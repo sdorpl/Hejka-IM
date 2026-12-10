@@ -16,7 +16,8 @@
 //! HTTP – tylko z hostów oznaczonych w opisie jako `plain`) i katalog sieci ([`directory`]).
 //! API 3 dodaje okna dialogowe wtyczki ([`Dialog`]: akcje `dialog`, `dialog-close`, zdarzenie
 //! `dialog-reply`), identyfikatory wiadomości z potwierdzeniami (`message-ack`, `message-error`)
-//! i prośbę o uwagę w obie strony (`attention`).
+//! i prośbę o uwagę w obie strony (`attention`) oraz zaczepy – wiadomości między wtyczkami
+//! (`hook-register`, `hook-send`, zdarzenie `hook`).
 
 mod dialog;
 mod directory;
@@ -85,6 +86,17 @@ pub trait PluginHost: Send + Sync {
     fn dialog(&self, dialog: Option<&Dialog>) -> Result<(), String> {
         let _ = dialog;
         Err("okna wtyczki niedostępne".into())
+    }
+    /// Zaczep (API 3, jak `hook-register` wtyczek JS): wtyczka chce dostawać wiadomości `name`.
+    /// Nazwę i limity sprawdza program.
+    fn hook_register(&self, name: &str) -> Result<(), String> {
+        let _ = name;
+        Err("zaczepy niedostępne".into())
+    }
+    /// Wiadomość do zaczepionych wtyczek (`hook-send`); wynik – ich liczba.
+    fn hook_send(&self, name: &str, data: Value) -> Result<usize, String> {
+        let _ = (name, data);
+        Err("zaczepy niedostępne".into())
     }
 }
 
@@ -516,9 +528,11 @@ impl Session {
                     }
                 }
             }
-            // Polecenie wtyczki i nowe wartości ustawień – tylko te dwa zdarzenia z programu.
+            // Polecenie wtyczki i nowe wartości ustawień – tylko te dwa zdarzenia z programu;
+            // API 3 – także wiadomości zaczepów od innych wtyczek.
             Command::Plugin { name, data }
-                if v2 && matches!(name.as_str(), "command" | "settings") =>
+                if (v2 && matches!(name.as_str(), "command" | "settings"))
+                    || (self.v3() && name == "hook") =>
             {
                 self.event(&name, data)
             }
@@ -1019,6 +1033,19 @@ impl Session {
                 }
                 host.dialog(Some(&d))?;
                 self.dialog = Some(d);
+            }
+            "hook-register" | "hook-send" => {
+                let host = self.cfg.host.clone().ok_or("zaczepy niedostępne")?;
+                let hook = args
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .ok_or("brak „name”")?;
+                if name == "hook-register" {
+                    host.hook_register(hook)?;
+                } else {
+                    let data = args.get("data").cloned().unwrap_or(Value::Null);
+                    host.hook_send(hook, data)?;
+                }
             }
             "message-ack" => {
                 let from = self.jid(str_id(args, "from")?);

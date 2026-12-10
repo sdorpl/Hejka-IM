@@ -1258,6 +1258,40 @@ fn hook_recipients(hooks: &[(String, String)], from: &str, name: &str) -> Vec<St
     out
 }
 
+/// Wiadomość zaczepu `name` od wtyczki `from` do zaczepionych wtyczek: JS – zdarzeniem `hook`,
+/// protokołowym (WASM, API 3) – do każdej ich połączonej sesji konta. Zwraca liczbę wtyczek.
+fn hook_deliver(app: &AppHandle, from: &str, name: &str, data: Value) -> usize {
+    let plugins = app.state::<Plugins>();
+    // Tylko wtyczki włączone i bez trybu awaryjnego (jak inne zdarzenia).
+    let enabled = plugins.recipients(None, Some(from));
+    let to: Vec<String> = hook_recipients(&lock(&plugins.hooks), from, name)
+        .into_iter()
+        .filter(|p| enabled.contains(p))
+        .collect();
+    let n = to.len();
+    let protocols: Vec<String> = plugins.protocols().into_iter().map(|(p, _, _)| p).collect();
+    let (wasm, js): (Vec<String>, Vec<String>) =
+        to.into_iter().partition(|p| protocols.contains(p));
+    let payload = json!({ "name": name, "data": data, "from": from });
+    if !wasm.is_empty() {
+        let net = app.state::<crate::net::Net>();
+        for acc in app.state::<crate::state::AppState>().accounts() {
+            if acc.protocol.as_ref().is_some_and(|p| wasm.contains(p)) {
+                // Konto rozłączone – sesji nie ma, wiadomość przepada (jak dla wyłączonej wtyczki).
+                let _ = net.send(
+                    hejka_core::account::AccountId(acc.id),
+                    hejka_xmpp::Command::Plugin {
+                        name: "hook".into(),
+                        data: payload.clone(),
+                    },
+                );
+            }
+        }
+    }
+    emit_event(app, js, "hook", payload);
+    n
+}
+
 /// Adresat strofy wtyczki (`to`): konto, serwer albo usługa, z zasobem albo bez.
 fn xmpp_to_arg(args: &Value) -> Result<String, String> {
     let raw = text_arg(args, "to", 3071, true)?.unwrap_or_default();
@@ -1821,6 +1855,23 @@ impl hejka_wasm::PluginHost for ProtocolHost {
         self.app.state::<Plugins>().edit(&self.id, |r| {
             storage_set(&mut r.data, key.to_owned(), value)
         })?
+    }
+
+    fn hook_register(&self, name: &str) -> Result<(), String> {
+        let name = hook_name(&json!({ "name": name }))?;
+        add_hook(
+            &mut lock(&self.app.state::<Plugins>().hooks),
+            &self.id,
+            &name,
+        )
+    }
+
+    fn hook_send(&self, name: &str, data: Value) -> Result<usize, String> {
+        let name = hook_name(&json!({ "name": name }))?;
+        if data.to_string().len() > MAX_VALUE {
+            return Err(format!("„data”: najwyżej {} KiB", MAX_VALUE / 1024));
+        }
+        Ok(hook_deliver(&self.app, &self.id, &name, data))
     }
 
     fn dialog(&self, dialog: Option<&hejka_wasm::Dialog>) -> Result<(), String> {
@@ -3094,22 +3145,7 @@ async fn execute(app: &AppHandle, id: &str, action: Action) -> Result<Value, Str
             add_hook(&mut lock(&plugins.hooks), id, &name)?;
             Ok(Value::Null)
         }
-        Action::HookSend { name, data } => {
-            // Tylko wtyczki włączone i bez trybu awaryjnego (jak inne zdarzenia).
-            let enabled = plugins.recipients(None, Some(id));
-            let to: Vec<String> = hook_recipients(&lock(&plugins.hooks), id, &name)
-                .into_iter()
-                .filter(|p| enabled.contains(p))
-                .collect();
-            let n = to.len();
-            emit_event(
-                app,
-                to,
-                "hook",
-                json!({ "name": name, "data": data, "from": id }),
-            );
-            Ok(json!(n))
-        }
+        Action::HookSend { name, data } => Ok(json!(hook_deliver(app, id, &name, data))),
         Action::XmppIq {
             account,
             to,
