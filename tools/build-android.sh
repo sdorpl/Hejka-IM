@@ -94,10 +94,10 @@ gen="gen/android"
 
 # Uprawnienia: sieć (XMPP), powiadomienia (Android 13+; zgodę pobiera tauri-plugin-notification),
 # usługa pierwszoplanowa utrzymująca połączenie w tle (typ specialUse od Androida 14) i pytanie
-# o wyjątek od oszczędzania baterii.
+# o wyjątek od oszczędzania baterii; krótka wibracja przy gestach nowego interfejsu telefonu (etap 13).
 manifest="$gen/app/src/main/AndroidManifest.xml"
 for p in ACCESS_NETWORK_STATE POST_NOTIFICATIONS FOREGROUND_SERVICE FOREGROUND_SERVICE_SPECIAL_USE \
-         REQUEST_IGNORE_BATTERY_OPTIMIZATIONS; do
+         REQUEST_IGNORE_BATTERY_OPTIMIZATIONS VIBRATE; do
     if ! grep -q "android.permission.$p" "$manifest"; then
         sed -i "s|^\( *\)<uses-permission android:name=\"android.permission.INTERNET\" />|&\n\1<uses-permission android:name=\"android.permission.$p\" />|" "$manifest"
     fi

@@ -1367,3 +1367,12 @@ Zestawienie formularzy i tekstów (`TFRMTRANSFERS.dfm`, `TFRMDELIVERYTYPE.dfm`, 
 - Test okna na komputerze: `HEJKA_TEST_PHONE=1` razem z osobnym katalogiem danych (`HEJKA_DATA_DIR`) daje tryb
   telefonu – wąskie okno główne (360×680), klasa `mobile`, styl Kompaktowy, bez ramki skórki; okna programu
   zostają osobnymi oknami (na telefonie – widoki). Scenariusz zrzutów `telefon`.
+- Dotyk (A): przytrzymanie 500 ms (jak AQQ-RS) – własne, na zdarzeniach wskaźnika, zamiast systemowego
+  przytrzymania WebView: bez zaznaczania tekstu i lupy, ten sam czas na każdym telefonie; ruch > 10 px albo
+  przewinięcie anuluje, po przytrzymaniu dotknięcie się nie wykonuje, krótka wibracja (`navigator.vibrate`,
+  uprawnienie `VIBRATE`; bez wibracji – tylko podświetlenie). Przytrzymanie otwiera to samo menu co prawy
+  przycisk (kontakt, grupa, wiadomość, zdarzenie, transfer); w polach do pisania zostaje systemowe (kopiuj,
+  wklej). Przesunięcie poziome rozpoznaje się od 40 px przy przewadze nad ruchem pionowym (inaczej przewija
+  listę), akcję wykonuje puszczenie po 88 px; element idzie za palcem, wraca sprężyście. Gesty nie startują
+  w pasach 24 px przy lewej i prawej krawędzi (systemowe Wstecz). Animacje znikają przy „ogranicz ruch”
+  systemu albo wyłączonej „Animacji okien”.

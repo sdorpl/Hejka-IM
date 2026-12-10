@@ -1382,19 +1382,19 @@ nowych elementów okna. Proporcje – ok. 80 % pracy w programie (interfejs JS, 
 - **Kolejność w commitach:** każdy nowy element w jednym commicie z klasą w kontrakcie, wyglądem domyślnym
   (wygląd systemowy) i stylem w Standardzie – wszystko pod `.mobile`, więc komputer bez zmian.
 
-### A. Wspólna obsługa dotyku (`common.js`, fundament B–E) ☐
+### A. Wspólna obsługa dotyku (`common.js`, fundament B–E) ✅
 
-- ☐ Moduł gestów w `common.js` (jeden dla okna głównego i widoków w ramkach): na zdarzeniach `pointer*` –
+- ✅ (2026-12-10: `Hejka.touch` – hold, swipe, flick, drag, pinch; zrzut `telefon` t05) Moduł gestów w `common.js` (jeden dla okna głównego i widoków w ramkach): na zdarzeniach `pointer*` –
   **przytrzymanie** (500 ms jak AQQ-RS, ruch > 10 px albo przewinięcie anuluje, po wyzwoleniu bez `click`),
   **przesunięcie poziome** z progiem (≥ 40 px i przewaga nad ruchem pionowym, inaczej oddaje przewijanie listy),
   **przeciągnięcie pionowe** arkusza; `touch-action` ustawiane per element, nie globalnie. Dziś przytrzymanie
   idzie przez systemowe `contextmenu` WebView – przejście na własne usuwa zaznaczanie tekstu i lupę przy
   przytrzymaniu kontaktu i daje ten sam czas na wszystkich telefonach.
-- ☐ Strefy krawędzi (≈ 24 px z lewej i prawej) zostawione systemowemu gestowi Wstecz Androida – gesty programu
+- ✅ Strefy krawędzi (≈ 24 px z lewej i prawej) zostawione systemowemu gestowi Wstecz Androida – gesty programu
   zaczynają się dalej od krawędzi.
-- ☐ Odpowiedź wizualna: podświetlenie przy dotknięciu, element podąża za palcem przy przesunięciu, sprężynowy
+- ✅ Odpowiedź wizualna: podświetlenie przy dotknięciu, element podąża za palcem przy przesunięciu, sprężynowy
   powrót przy anulowaniu; animacje skracane do zera przy `prefers-reduced-motion`.
-- ☐ Ustawienia → Ogólne (tylko telefon): „Gesty przesuwania” wł./wył. (`settings.touch.swipes`, nieznana
+- ✅ Ustawienia → Ogólne (tylko telefon): „Gesty przesuwania” wł./wył. (`settings.touch.swipes`, nieznana
   wartość – domyślna; test odczytu). Przytrzymanie działa zawsze.
 
 ### B. Menu kompaktowe – arkusz od dołu (rozwinięcie wzoru AQQ-RS) ☐

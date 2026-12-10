@@ -312,7 +312,9 @@ usunięcie oznacza nową wersję, a stara nazwa działa jeszcze co najmniej prze
   `#titlebar-close` (przycisk „Zamknij”), `.resize-edge` (strefa zmiany rozmiaru na krawędzi albo w rogu (data-dir:
   North, SouthEast…)), `#frame-bg` (tło ramki pod treścią okna (skin.frame; przy skin.frame_transparent – miejsce na
   szkło, zaokrąglenia)), `.avatar-img` (element z awatarem jako obrazkiem tła (klasa empty – bez awatara, znak
-  zastępczy)).
+  zastępczy)), `.swipe-host` (pojemnik wiersza przesuwanego palcem (position: relative)), `.swipe-under` (tło akcji
+  spod przesuwanego wiersza (.swipe-right – w prawo, .swipe-left – w lewo, .warn – usuwanie)), `.swipe-label` (ikona
+  (data-icon) i napis akcji na .swipe-under).
 - Okno `list`: `#top` (góra okna: pasek menu, widoki, karta konta), `#menubar` (pasek menu), `#tabs` (pasek widoków
   (Kontakty, Czaty, Powiadomienia)), `#compact-btn` (przycisk menu kompaktowego (ikona stanu; widoczny w stylu
   Kompaktowym)), `#compact-menu` (menu kompaktowe (Program, Kontakty, Pomoc)), `.compact-tabs` (zakładki menu
@@ -392,7 +394,12 @@ przezroczysta: tło <html> przezroczyste (na <html>, skin.frame_transparent przy
 (przycisk listy zakładek okna rozmowy (na <html>): on, off), `[data-hk-opt-effects]` (rozszerzone efekty wizualne –
 cienie, poświaty (na <html>): on, off), `[data-hk-opt-glow]` (podświetlanie kontrolek pod kursorem (na <html>): on,
 off), `[data-hk-opt-animations]` (animacje i przejścia (na <html>): on, off), `[data-hk-skin-*]` (opcje skórki ze
-skin.options (na <html>): data-hk-skin-<id>="on|off|<wybór>").
+skin.options (na <html>): data-hk-skin-<id>="on|off|<wybór>"), `.touch-modern` (nowy interfejs telefonu (na <html>,
+obok .mobile; tylko telefon z opcją „Nowy interfejs telefonu”) – części dotykowe stylować pod nim),
+`[data-hk-touch-bar]` (pasek widoków nowego interfejsu telefonu (na <html>): bottom, top), `[data-hk-swipes]` (gesty
+przesuwania nowego interfejsu telefonu (na <html>): on, off), `.touch-press` (element pod palcem (odpowiedź przy
+dotknięciu, nowy interfejs telefonu)), `.swiping` (wiersz przesuwany palcem (transform ustawia program)), `.armed`
+(przesunięcie za progiem – puszczenie wykona akcję (na wierszu i .swipe-under)).
 
 **Zmienne:** `--hk-sh` (margines cienia ramki w px (ustawia program, skórka tylko czyta; 0 bez cienia i po
 maksymalizacji)), `--hk-frame-shadow` (cień ramki ze skin.frame_shadow (ustawia program, skórka tylko czyta)),

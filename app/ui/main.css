@@ -661,3 +661,31 @@ dialog.fix-dialog { max-width: 506px; }
 #account-links { display: flex; flex-wrap: wrap; gap: 0 14px; }
 dialog .fix-name { margin: 0 0 10px; font-size: 16px; font-weight: bold; color: var(--hk-accent); overflow-wrap: anywhere; }
 dialog.fix-dialog .help { margin: -6px 0 8px 22px; font-size: 11px; color: var(--hk-dim); }
+
+/* ===== Nowy interfejs telefonu (etap 13, eksperyment): tylko `html.touch-modern` – telefon z włączoną opcją
+   „Nowy interfejs telefonu”. Na komputerze i przy wyłączonej opcji te reguły nie działają. */
+
+/* A. Dotyk: bez zaznaczania tekstu i lupy przy przytrzymaniu, odpowiedź przy dotknięciu, przesuwane wiersze. */
+.touch-modern #list, .touch-modern #events-view, .touch-modern #rooms-view, .touch-modern #top,
+.touch-modern #tabs, .touch-modern .popup, .touch-modern .menu-items {
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.touch-modern .contact.touch-press, .touch-modern li.touch-press, .touch-modern [role=menuitem].touch-press,
+.touch-modern .group-head.touch-press { background-color: var(--hk-hover); }
+.touch-modern .swipe-host { position: relative; }
+.touch-modern .swiping { position: relative; z-index: 1; background-color: var(--hk-bg); will-change: transform; }
+.touch-modern .swipe-back { transition: transform 0.18s cubic-bezier(0.3, 1.4, 0.5, 1); }
+.touch-modern .swipe-under { position: absolute; left: 0; right: 0; z-index: 0; display: flex; align-items: center;
+  padding: 0 18px; overflow: hidden; color: #fff; font-weight: bold; background: linear-gradient(180deg, #3fae2f, #1d6418); }
+.touch-modern .swipe-under.swipe-left { justify-content: flex-end;
+  background: linear-gradient(180deg, #2f5f96, #1b3b66); }
+.touch-modern .swipe-under.warn { background: linear-gradient(180deg, #c0473c, #7d241c); }
+.touch-modern .swipe-label { display: flex; align-items: center; gap: 8px; transition: transform 0.12s; }
+.touch-modern .swipe-label::before { content: ""; width: 20px; height: 20px; flex: none; }
+.touch-modern .swipe-under.armed .swipe-label { transform: scale(1.12); }
+/* Animacje skrócone do zera, gdy system prosi o ograniczenie ruchu albo „Animacja okien” jest wyłączona. */
+@media (prefers-reduced-motion: reduce) {
+  .touch-modern *, .touch-modern *::before, .touch-modern *::after {
+    transition-duration: 0s !important; animation-duration: 0s !important; }
+}
+html.touch-modern[data-hk-opt-animations="off"] *, html.touch-modern[data-hk-opt-animations="off"] *::before {
+  transition-duration: 0s !important; animation-duration: 0s !important; }

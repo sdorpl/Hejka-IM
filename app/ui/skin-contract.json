@@ -154,7 +154,10 @@
       "#titlebar-close": "przycisk „Zamknij”",
       ".resize-edge": "strefa zmiany rozmiaru na krawędzi albo w rogu (data-dir: North, SouthEast…)",
       "#frame-bg": "tło ramki pod treścią okna (skin.frame; przy skin.frame_transparent – miejsce na szkło, zaokrąglenia)",
-      ".avatar-img": "element z awatarem jako obrazkiem tła (klasa empty – bez awatara, znak zastępczy)"
+      ".avatar-img": "element z awatarem jako obrazkiem tła (klasa empty – bez awatara, znak zastępczy)",
+      ".swipe-host": "pojemnik wiersza przesuwanego palcem (position: relative)",
+      ".swipe-under": "tło akcji spod przesuwanego wiersza (.swipe-right – w prawo, .swipe-left – w lewo, .warn – usuwanie)",
+      ".swipe-label": "ikona (data-icon) i napis akcji na .swipe-under"
     },
     "list": {
       "#top": "góra okna: pasek menu, widoki, karta konta",
@@ -327,7 +330,13 @@
     "[data-hk-opt-effects]": "rozszerzone efekty wizualne – cienie, poświaty (na <html>): on, off",
     "[data-hk-opt-glow]": "podświetlanie kontrolek pod kursorem (na <html>): on, off",
     "[data-hk-opt-animations]": "animacje i przejścia (na <html>): on, off",
-    "[data-hk-skin-*]": "opcje skórki ze skin.options (na <html>): data-hk-skin-<id>=\"on|off|<wybór>\""
+    "[data-hk-skin-*]": "opcje skórki ze skin.options (na <html>): data-hk-skin-<id>=\"on|off|<wybór>\"",
+    ".touch-modern": "nowy interfejs telefonu (na <html>, obok .mobile; tylko telefon z opcją „Nowy interfejs telefonu”) – części dotykowe stylować pod nim",
+    "[data-hk-touch-bar]": "pasek widoków nowego interfejsu telefonu (na <html>): bottom, top",
+    "[data-hk-swipes]": "gesty przesuwania nowego interfejsu telefonu (na <html>): on, off",
+    ".touch-press": "element pod palcem (odpowiedź przy dotknięciu, nowy interfejs telefonu)",
+    ".swiping": "wiersz przesuwany palcem (transform ustawia program)",
+    ".armed": "przesunięcie za progiem – puszczenie wykona akcję (na wierszu i .swipe-under)"
   },
   "variables": {
     "--hk-sh": "margines cienia ramki w px (ustawia program, skórka tylko czyta; 0 bez cienia i po maksymalizacji)",

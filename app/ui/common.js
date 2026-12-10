@@ -818,6 +818,283 @@ const Hejka = (() => {
     ev.preventDefault();
   });
 
+  // ---------------------------------------------------------------- dotyk (etap 13 A)
+  // Gesty nowego interfejsu telefonu (`html.touch-modern`): przytrzymanie, przesunięcie poziome, przeciąganie
+  // pionowe, szczypanie, wibracja. Na zdarzeniach wskaźnika WebView (bez zależności); `touch-action` ustawiane
+  // na elemencie z gestem, nie globalnie. Na komputerze i przy wyłączonej opcji moduł nic nie robi. Strefy
+  // ≈ 24 px przy lewej i prawej krawędzi zostają systemowemu gestowi Wstecz – gest programu tam nie startuje.
+  // Każdy gest ma widoczny odpowiednik (pozycja menu albo przycisk) – gest tylko przyspiesza.
+  const touch = (() => {
+    const HOLD_MS = 500; // jak AQQ-RS (bridge.js)
+    const SLOP = 10; // ruch, który anuluje przytrzymanie i rozstrzyga kierunek
+    const SWIPE_MIN = 40; // przesunięcie poziome – najmniej
+    const SWIPE_ACT = 88; // przesunięcie, po którym puszczenie wykonuje akcję
+    const EDGE = 24;
+    const modern = () => html.classList.contains("touch-modern");
+    const swipesOn = () => modern() && html.dataset.hkSwipes !== "off";
+    const reduced = () => html.dataset.hkOptAnimations === "off"
+      || (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches);
+    /** Krótka wibracja (zgoda VIBRATE); bez niej – tylko sygnał wizualny. */
+    function vibrate(ms = 12) {
+      try { if (navigator.vibrate) navigator.vibrate(ms); } catch { /* system wyłączył wibracje */ }
+    }
+    const inEdge = (x) => x < EDGE || x > innerWidth - EDGE;
+    const editable = (t) => t instanceof Element
+      && t.closest("input, textarea, select, [contenteditable]:not([contenteditable=false])");
+    // Kliknięcie po przytrzymaniu albo przesunięciu nie wykonuje akcji dotkniętego elementu.
+    let swallowUntil = 0;
+    const swallow = () => { swallowUntil = Date.now() + 450; };
+    document.addEventListener("click", (ev) => {
+      if (Date.now() < swallowUntil) { ev.preventDefault(); ev.stopImmediatePropagation(); swallowUntil = 0; }
+    }, true);
+
+    // Przytrzymanie: własne zamiast systemowego `contextmenu` WebView (ten sam czas na każdym telefonie, bez
+    // zaznaczania tekstu i lupy). Po 500 ms bez ruchu – zdarzenie `contextmenu` w miejscu palca, więc menu
+    // okien (kontakt, grupa, wiadomość, zdarzenie, transfer) działają bez zmian; w polach do pisania – system.
+    const hold = { timer: 0, x: 0, y: 0, target: null, id: null };
+    function cancelHold() {
+      clearTimeout(hold.timer);
+      hold.timer = 0;
+      if (hold.target) hold.target.classList.remove("touch-press");
+      hold.target = null;
+    }
+    let lastPointer = "mouse";
+    document.addEventListener("pointerdown", (ev) => {
+      lastPointer = ev.pointerType || "mouse";
+      cancelHold();
+      if (!modern() || !ev.isPrimary || ev.button !== 0 || editable(ev.target)) return;
+      const t = ev.target instanceof Element ? ev.target : null;
+      if (!t) return;
+      Object.assign(hold, { x: ev.clientX, y: ev.clientY, id: ev.pointerId });
+      // Odpowiedź wizualna przy dotknięciu (wiersze, przyciski, pozycje menu).
+      hold.target = t.closest("button, [role=menuitem], .contact, .group-head, li, .msg");
+      if (hold.target) hold.target.classList.add("touch-press");
+      hold.timer = setTimeout(() => {
+        const el = hold.target || t;
+        const { x, y } = hold;
+        cancelHold();
+        const e = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 2 });
+        e.hejkaHold = true;
+        (document.elementFromPoint(x, y) || el).dispatchEvent(e);
+        if (e.defaultPrevented) {
+          vibrate();
+          swallow();
+        }
+      }, HOLD_MS);
+    }, true);
+    document.addEventListener("pointermove", (ev) => {
+      if (hold.timer && ev.pointerId === hold.id && Math.hypot(ev.clientX - hold.x, ev.clientY - hold.y) > SLOP) cancelHold();
+    }, true);
+    for (const type of ["pointerup", "pointercancel"]) document.addEventListener(type, cancelHold, true);
+    document.addEventListener("scroll", cancelHold, true);
+    // Systemowe przytrzymanie WebView (dotyk) – zastąpione własnym; w polach i przy zaznaczonym tekście zostaje.
+    document.addEventListener("contextmenu", (ev) => {
+      if (!modern() || ev.hejkaHold || lastPointer !== "touch" || editable(ev.target)) return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+    }, true);
+
+    /**
+     * Przesunięcie poziome elementów `item` w `box` (wiersze listy): element idzie za palcem, spod niego
+     * wychodzi tło akcji (`.swipe-under` z ikoną i napisem), po progu – wibracja, puszczenie wykonuje akcję,
+     * inaczej sprężynowy powrót. `left` / `right` – {label, icon, cls, run(el)} albo funkcja zwracająca je
+     * dla elementu (null – bez akcji w tę stronę). Ruch pionowy oddaje przewijanie listy.
+     */
+    function swipe(box, { item, left, right, enabled }) {
+      box.style.touchAction = "pan-y";
+      let s = null;
+      const pick = (side, el) => (typeof side === "function" ? side(el) : side) || null;
+      const reset = (el, under) => {
+        el.classList.remove("swiping", "armed");
+        el.style.transform = "";
+        if (under) under.remove();
+      };
+      box.addEventListener("pointerdown", (ev) => {
+        s = null;
+        if (!swipesOn() || !ev.isPrimary || ev.button !== 0 || inEdge(ev.clientX) || editable(ev.target)) return;
+        const el = ev.target instanceof Element ? ev.target.closest(item) : null;
+        if (!el || !box.contains(el) || (enabled && !enabled(el))) return;
+        s = { el, id: ev.pointerId, x: ev.clientX, y: ev.clientY, dx: 0, locked: false, under: null, side: null, armed: false };
+      });
+      box.addEventListener("pointermove", (ev) => {
+        if (!s || ev.pointerId !== s.id) return;
+        const dx = ev.clientX - s.x;
+        const dy = ev.clientY - s.y;
+        if (!s.locked) {
+          if (Math.abs(dy) > SLOP && Math.abs(dy) >= Math.abs(dx)) { s = null; return; }
+          if (Math.abs(dx) < SWIPE_MIN / 2 || Math.abs(dx) < Math.abs(dy) * 1.3) return;
+          s.locked = true;
+          cancelHold();
+          try { box.setPointerCapture(ev.pointerId); } catch { /* wskaźnik już puszczony */ }
+          s.el.classList.add("swiping");
+        }
+        ev.preventDefault();
+        const side = dx > 0 ? "right" : "left";
+        const action = pick(side === "right" ? right : left, s.el);
+        if (side !== s.side) {
+          if (s.under) s.under.remove();
+          s.under = null;
+          s.side = side;
+          if (action) {
+            const host = s.el.parentElement;
+            host.classList.add("swipe-host");
+            s.under = h("div", { class: `swipe-under swipe-${side} ${action.cls || ""}`.trim(), "aria-hidden": "true" },
+              h("span", { class: "swipe-label", "data-icon": action.icon || null }, action.label));
+            s.under.style.top = `${s.el.offsetTop}px`;
+            s.under.style.height = `${s.el.offsetHeight}px`;
+            s.el.before(s.under);
+          }
+        }
+        // Bez akcji w tę stronę – tylko lekki opór (element wraca).
+        const max = action ? s.el.offsetWidth * 0.6 : 24;
+        const d = Math.sign(dx) * Math.min(Math.abs(dx), max);
+        s.dx = d;
+        s.el.style.transform = `translateX(${d}px)`;
+        const armed = !!action && Math.abs(dx) >= SWIPE_ACT;
+        if (armed !== s.armed) {
+          s.armed = armed;
+          s.el.classList.toggle("armed", armed);
+          s.under?.classList.toggle("armed", armed);
+          if (armed) vibrate(8);
+        }
+      });
+      const end = (ev) => {
+        if (!s || ev.pointerId !== s.id) return;
+        const { el, under, locked, armed, side } = s;
+        s = null;
+        if (!locked) return;
+        swallow();
+        const action = armed ? pick(side === "right" ? right : left, el) : null;
+        if (reduced()) reset(el, under);
+        else {
+          el.classList.add("swipe-back");
+          el.style.transform = "";
+          setTimeout(() => { el.classList.remove("swipe-back"); reset(el, under); }, 180);
+        }
+        if (action && ev.type === "pointerup") action.run(el);
+      };
+      box.addEventListener("pointerup", end);
+      box.addEventListener("pointercancel", end);
+    }
+
+    /**
+     * Przesunięcie w bok po obszarze (np. przełączanie widoków): `run(-1 | 1)` po puszczeniu za progiem
+     * (w lewo – następny, w prawo – poprzedni). Elementy `skip` (wiersze z własnym przesunięciem) – bez gestu.
+     */
+    function flick(box, { run, skip }) {
+      let s = null;
+      box.style.touchAction = "pan-y";
+      box.addEventListener("pointerdown", (ev) => {
+        s = null;
+        if (!swipesOn() || !ev.isPrimary || ev.button !== 0 || inEdge(ev.clientX) || editable(ev.target)) return;
+        if (skip && ev.target instanceof Element && ev.target.closest(skip)) return;
+        s = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, locked: false };
+      });
+      box.addEventListener("pointermove", (ev) => {
+        if (!s || ev.pointerId !== s.id) return;
+        const dx = ev.clientX - s.x;
+        const dy = ev.clientY - s.y;
+        if (!s.locked) {
+          if (Math.abs(dy) > SLOP && Math.abs(dy) >= Math.abs(dx)) { s = null; return; }
+          if (Math.abs(dx) < SWIPE_MIN || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+          s.locked = true;
+          cancelHold();
+          try { box.setPointerCapture(ev.pointerId); } catch { /* wskaźnik już puszczony */ }
+        }
+        ev.preventDefault();
+        box.classList.add("flicking");
+        box.style.transform = `translateX(${Math.sign(dx) * Math.min(Math.abs(dx) / 3, 40)}px)`;
+      });
+      const end = (ev) => {
+        if (!s || ev.pointerId !== s.id) return;
+        const st = s;
+        s = null;
+        box.classList.remove("flicking");
+        box.style.transform = "";
+        if (!st.locked) return;
+        swallow();
+        const dx = ev.clientX - st.x;
+        if (ev.type === "pointerup" && Math.abs(dx) >= SWIPE_ACT * 0.8) {
+          vibrate(8);
+          run(dx < 0 ? 1 : -1);
+        }
+      };
+      box.addEventListener("pointerup", end);
+      box.addEventListener("pointercancel", end);
+    }
+
+    /** Przeciąganie pionowe (uchwyt arkusza): `move(dy)` w trakcie, `end(dy, v)` – v w px/ms. */
+    function drag(el, { move, end }) {
+      let s = null;
+      el.style.touchAction = "none";
+      el.addEventListener("pointerdown", (ev) => {
+        if (!modern() || !ev.isPrimary || ev.button !== 0) return;
+        s = { id: ev.pointerId, y: ev.clientY, t: performance.now(), last: ev.clientY, lt: performance.now(), moved: false };
+        try { el.setPointerCapture(ev.pointerId); } catch { /* wskaźnik już puszczony */ }
+      });
+      el.addEventListener("pointermove", (ev) => {
+        if (!s || ev.pointerId !== s.id) return;
+        const dy = ev.clientY - s.y;
+        if (!s.moved && Math.abs(dy) < SLOP) return;
+        s.moved = true;
+        cancelHold();
+        s.v = (ev.clientY - s.last) / Math.max(1, performance.now() - s.lt);
+        s.last = ev.clientY;
+        s.lt = performance.now();
+        move(dy);
+      });
+      const fin = (ev) => {
+        if (!s || ev.pointerId !== s.id) return;
+        const st = s;
+        s = null;
+        if (!st.moved) return;
+        swallow();
+        end(ev.clientY - st.y, st.v || 0);
+      };
+      el.addEventListener("pointerup", fin);
+      el.addEventListener("pointercancel", fin);
+    }
+
+    /** Szczypanie dwoma palcami: `start()`, `change(skala)` względem początku, `end(skala)`. */
+    function pinch(el, { start, change, end }) {
+      const pts = new Map();
+      let base = 0;
+      el.style.touchAction = "pan-x pan-y";
+      const dist = () => {
+        const [a, b] = [...pts.values()];
+        return Math.hypot(a.x - b.x, a.y - b.y);
+      };
+      el.addEventListener("pointerdown", (ev) => {
+        if (!modern() || ev.pointerType !== "touch") return;
+        pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+        if (pts.size === 2) {
+          cancelHold();
+          base = dist();
+          start();
+        }
+      });
+      el.addEventListener("pointermove", (ev) => {
+        if (!pts.has(ev.pointerId)) return;
+        pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+        if (pts.size === 2 && base > 0) change(dist() / base);
+      });
+      const up = (ev) => {
+        if (!pts.has(ev.pointerId)) return;
+        const was = pts.size === 2 && base > 0 ? dist() / base : 0;
+        pts.delete(ev.pointerId);
+        if (was) {
+          base = 0;
+          swallow();
+          end(was);
+        }
+      };
+      el.addEventListener("pointerup", up);
+      el.addEventListener("pointercancel", up);
+    }
+
+    return { modern, swipesOn, reduced, vibrate, swipe, flick, drag, pinch, cancelHold, swallow, EDGE };
+  })();
+
   // ---------------------------------------------------------------- paczki dodatków
   /** Wybór pliku .hjk i otwarcie instalatora (bajty pliku w treści wywołania). */
   function pickPackage() {
@@ -992,7 +1269,7 @@ const Hejka = (() => {
   listen("plugins-changed", loadProtocols);
   listen("addons-changed", loadProtocols);
 
-  return { setFrameIcon, invoke, listen, $, h, pickPackage, STATES, stateName, CHAT_STATES, notice, ask, confirm, popup, closePopups, back, time,
+  return { touch, setFrameIcon, invoke, listen, $, h, pickPackage, STATES, stateName, CHAT_STATES, notice, ask, confirm, popup, closePopups, back, time,
     smartDate, emoticons, withEmoticons, emoticonNode, skinReady, fragment, hasTemplate, onTemplates, defineSkeleton,
     avatarNode, fillAvatar, onAvatars, netOf, protocolOf, stateDot, loadProtocols, protocolsReady,
     protocolLink, protocolLinkFields, registerAccount,

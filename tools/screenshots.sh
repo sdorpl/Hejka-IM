@@ -1634,6 +1634,7 @@ shot 99e-ramka-systemowa
 
 # Telefon na komputerze (HEJKA_TEST_PHONE – tylko z osobnym katalogiem danych): wąskie okno, klasa „mobile”
 sc_telefon() {
+PHONE_ROW=${PHONE_ROW:-155}      # wiersz kontaktu „ola” w widoku „Kontakty” (y)
 # Ustawienia testu telefonu: skórka domyślna, bez ramki skórki; $1 – nowy interfejs (true/false),
 # $2 – wygląd systemowy (true/false), $3 – pasek widoków na dole (true/false).
 phone_settings() {
@@ -1659,6 +1660,12 @@ $X key Escape
 echo "Telefon: nowy interfejs włączony (Ustawienia → Ogólne → Telefon)"
 phone_start true false true
 shot t03-telefon-nowy
+click 80 20                      # widok „Kontakty”
+shot t04-telefon-kontakty
+echo "Telefon: przytrzymanie kontaktu (własne, 500 ms) – menu kontaktu"
+$X hold 150 "$PHONE_ROW" 800
+shot t05-telefon-przytrzymanie
+$X key Escape
 
 echo "Telefon: koniec – zwykłe okno"
 kill "$pid" 2>/dev/null || true
