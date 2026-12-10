@@ -18,7 +18,7 @@
 //! `dialog-reply`), identyfikatory wiadomości z potwierdzeniami (`message-ack`, `message-error`)
 //! i prośbę o uwagę w obie strony (`attention`) oraz zaczepy – wiadomości między wtyczkami
 //! (`hook-register`, `hook-send`, zdarzenie `hook`) i zapis nowego hasła konta
-//! (`account-password` – tylko hasło wpisane w oknie wtyczki).
+//! (`account-password` – tylko hasło wpisane w oknie wtyczki), wizytówki (`vcard-get`, `vcard`).
 
 mod dialog;
 mod directory;
@@ -459,6 +459,17 @@ impl Session {
                     }
                     None => self.event("send-message", json!({ "to": to, "body": body })),
                 }
+            }
+            // Wizytówka kontaktu (API 3); własna – identyfikator konta.
+            Command::RequestVCard { jid } if self.v3() => {
+                let id = match jid {
+                    Some(jid) => {
+                        let Some(id) = self.target(&jid) else { return };
+                        id
+                    }
+                    None => self.cfg.login.clone(),
+                };
+                self.event("vcard-get", json!({ "id": id }))
             }
             Command::SendAttention { to } if self.v3() => {
                 let Some(id) = self.target(&to) else { return };
@@ -1073,6 +1084,21 @@ impl Session {
                 self.typed_passwords.clear();
                 let secret = Secret::new(password.to_owned()).map_err(|e| e.to_string())?;
                 host.account_password(secret)?;
+            }
+            "vcard" => {
+                let id = str_id(args, "id")?;
+                let mut card: hejka_core::vcard::VCard = match args.get("card") {
+                    None | Some(Value::Null) => Default::default(),
+                    Some(c) => {
+                        serde_json::from_value(c.clone()).map_err(|e| format!("zła „card”: {e}"))?
+                    }
+                };
+                card.clean();
+                let jid = (id != self.cfg.login).then(|| self.jid(id));
+                self.emit(Event::VCard {
+                    jid,
+                    card: Box::new(card),
+                });
             }
             "message-ack" => {
                 let from = self.jid(str_id(args, "from")?);

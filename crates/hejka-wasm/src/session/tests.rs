@@ -619,6 +619,42 @@ async fn api3_account_password() {
     until(&mut rx, |e| *e == Event::Closed).await;
 }
 
+/// API 3: wizytówka kontaktu i własna – pola sprawdzone i oczyszczone przez rdzeń.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_vcard() {
+    let (handle, mut rx, mut peer) = online(config(3, None)).await;
+    handle.send(Command::RequestVCard {
+        jid: Some("bob@demo".into()),
+    });
+    assert_eq!(peer.event("vcard-get").await, json!({ "id": "bob" }));
+    handle.send(Command::RequestVCard { jid: None });
+    assert_eq!(peer.event("vcard-get").await, json!({ "id": "ja" }));
+    peer.act("vcard", json!({ "id": "bob", "card": { "html": "<b>" } }));
+    peer.act(
+        "vcard",
+        json!({ "id": "bob", "card": { "full_name": "Bob\u{7} Nowak", "home": { "locality": "Kraków" } } }),
+    );
+    let Event::VCard { jid, card } = until(&mut rx, |e| matches!(e, Event::VCard { .. })).await
+    else {
+        unreachable!()
+    };
+    assert_eq!(jid.as_deref(), Some("bob@demo"));
+    assert_eq!(
+        (card.full_name.as_str(), card.home.locality.as_str()),
+        ("Bob  Nowak", "Kraków")
+    );
+    peer.act("vcard", json!({ "id": "ja" }));
+    assert_eq!(
+        next(&mut rx).await,
+        Event::VCard {
+            jid: None,
+            card: Box::default()
+        }
+    );
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+}
+
 /// API 3: identyfikator wiadomości, potwierdzenia, błąd wiadomości i prośba o uwagę.
 #[tokio::test(flavor = "multi_thread")]
 async fn api3_acks_and_attention() {

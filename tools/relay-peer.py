@@ -5,7 +5,8 @@ Wtyczka przekazuje zdarzenia programu wierszami JSON ({"event", "data"}), a wier
 ({"action", "args"}) – programowi jako akcje wtyczki. Po „connect” serwer zgłasza połączenie,
 listę kontaktów i okno wtyczki (API 3: pola, obrazek, tabela); każde zdarzenie zapisuje do
 dziennika (jeden wiersz JSON), więc scenariusz sprawdza odpowiedź okna („dialog-reply”). Po odpowiedzi
-okna – wiadomość zaczepu „przyklad/ping” do wtyczek JS (odpowiedź „przyklad/pong” wraca jako „hook”).
+okna – wiadomość zaczepu „przyklad/ping” do wtyczek JS (odpowiedź „przyklad/pong” wraca jako „hook”);
+na „vcard-get” – wizytówka kontaktu.
 
 Użycie: relay-peer.py PORT DZIENNIK
 """
@@ -81,6 +82,11 @@ def main():
                         send(conn, "roster", {"contacts": [{"id": "bot", "name": "Bot sieci"}]})
                         send(conn, "presence", {"id": "bot", "status": "available"})
                         send(conn, "dialog", DIALOG)
+                    if msg.get("event") == "vcard-get":
+                        send(conn, "vcard", {"id": msg["data"]["id"], "card": {
+                            "full_name": "Bot sieci Przekaźnik", "nickname": "bot",
+                            "url": "https://example.net/bot",
+                            "home": {"locality": "Kraków", "country": "Polska"}}})
                     # Po odpowiedzi okna – zaczepy (API 3): czeka na „przyklad/pong”, pyta „przyklad/ping”.
                     if msg.get("event") == "dialog-reply":
                         send(conn, "hook-register", {"name": "przyklad/pong"})

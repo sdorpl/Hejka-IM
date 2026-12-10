@@ -1829,6 +1829,15 @@ grep '"event": "hook"' "$out/relay.log" | grep -q '"from": "zaczep-odpowiedz"' \
     || fail "odpowiedź wtyczki JS nie dotarła do wtyczki sieci"
 wait_window "Hejka IM"
 shot 84b-lista-z-siecia-wtyczki
+$X rclick $((WX + 60)) $((WY + 178))   # menu kontaktu sieci wtyczki
+sleep 0.5
+shot 84c-menu-kontaktu-sieci
+click 115 247                    # „Wizytówka” – vcard-get do wtyczki, odpowiedź „vcard”
+wait_window "Wizytówka"
+grep -q '"event": "vcard-get"' "$out/relay.log" || fail "prośba o wizytówkę nie dotarła do wtyczki sieci"
+shot 84d-wizytowka-sieci
+$X key Escape
+sleep 1
 kill "$pid"
 wait "$pid" 2>/dev/null || true
 kill "$relay_pid" 2>/dev/null || true

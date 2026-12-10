@@ -1294,9 +1294,10 @@ commit w programie, potem w `Hejka-GG`):
    AQQ 3.0 robiło z awatarem („zmiana awatara jest możliwa tylko przez serwis WWW”). Własny awatar GG – tylko
    przez stronę konta (✖ w programie: API sieci wymaga OAuth kluczy oficjalnego klienta).
 6. ◐ **Braki względem SDK wzoru** (2026-12-10 ✅: `send-message` z `id`, `message-ack`, `message-error`,
-   `attention` w obie strony – test sesji `api3_acks_and_attention`; decyzja: `message-error` na razie jako
+   `attention` w obie strony – test sesji `api3_acks_and_attention`; wizytówka kontaktu `vcard-get`/`vcard` –
+   test `api3_vcard`, zrzut 84d scenariusza `siec-wtyczki`; decyzja: `message-error` na razie jako
    komunikat programu, bo okno rozmowy nie ma błędów przy pojedynczej wiadomości – do zmiany razem z nimi;
-   zostają `protocol.limits`, `protocol.features`, wizytówka, `protocol.uri`, `protocol.copy`, wyciszenie po
+   zostają `protocol.limits`, `protocol.features`, zapis własnej wizytówki, `protocol.uri`, `protocol.copy`, wyciszenie po
    połączeniu, import/eksport) (przegląd 2026-12-10, `docs/ANALIZA.md` „SDK wzoru a API Hejki”):
    `send-message` z `id` i akcje `message-ack` (`id`, `delivered`/`read` – znaczniki doręczenia jak dla XMPP)
    oraz `message-error` (`id`, `text` – błąd przy wiadomości w oknie rozmowy; wzór `AckMsg`, `System/Error`);
