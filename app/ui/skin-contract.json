@@ -168,6 +168,7 @@
       ".me-state": "nazwa stanu na karcie",
       ".me-account": "opis na karcie",
       ".me-resources": "odnośnik „Zasoby”",
+      ".me-unread": "suma nieprzeczytanych na karcie",
       "#list": "lista kontaktów",
       "#groups": "grupy listy",
       ".group": "grupa",
@@ -474,7 +475,8 @@
         "name": "nazwa konta (#me-name)",
         "state-name": "nazwa stanu (#me-state-name)",
         "status": "opis – przycisk zmiany opisu (#me-status)",
-        "resources": "odnośnik „Zasoby” (#me-resources)"
+        "resources": "odnośnik „Zasoby” (#me-resources)",
+        "unread": "suma nieprzeczytanych wiadomości (#me-unread; kliknięcie – widok „Powiadomienia”) – ukryta, gdy zero"
       },
       "required": [
         "state-button",

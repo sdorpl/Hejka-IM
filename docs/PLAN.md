@@ -1141,8 +1141,9 @@ więc **ponad AQQ** – odstępstwo do opisania w `docs/ANALIZA.md`, z opcją wy
 
 ### A. Z AQQ 3.0 (zasada 1:1)
 
-- ◐ **Ostatnio zamknięte zakładki:** (2026-12-09: model, menu zasobnika, menu listy zakładek i Kontakty →
-  „Ostatnio zamknięte zakładki…”; brak – menu kompaktowe Androida, część D) w modelu do 10 pozycji (konto, JID, rodzaj – rozmowa albo pokój), od
+- ✅ **Ostatnio zamknięte zakładki:** (2026-12-09: model, menu zasobnika, menu listy zakładek i Kontakty →
+  „Ostatnio zamknięte zakładki…”; 2026-12-10: menu kompaktowe ma tę pozycję z listy Kontakty – jedno źródło;
+  lista otwiera się przy pozycji menu, nie w rogu okna – zrzut 53a) w modelu do 10 pozycji (konto, JID, rodzaj – rozmowa albo pokój), od
   najnowszej, bez powtórzeń; zamknięcie zakładki dopisuje, otwarcie rozmowy usuwa. Wejścia: menu zasobnika
   „Ostatnio zamknięte zakładki ▸” (zasobnik Hejki to menu systemowe, nie panel `frmTray`), menu listy zakładek
   okna rozmów, menu kompaktowe na Androidzie. Pokój otwiera się przez ponowne dołączenie z zapamiętanym
@@ -1171,7 +1172,8 @@ więc **ponad AQQ** – odstępstwo do opisania w `docs/ANALIZA.md`, z opcją wy
   (najwyżej 500 – `MAX_LINES`), nie tylko „ostatnie N wiadomości”, z kreską „Nowe wiadomości” przed pierwszą
   nieprzeczytaną (część kontraktu skórek: klasa i pozycja szablonu). Bez zapisu rozmów w archiwum treść żyje
   tylko w pamięci – po ponownym uruchomieniu zostaje sam licznik.
-- ◐ **Gdzie widać:** (2026-12-09: lista, grupy, tytuł, zasobnik; brak – suma na karcie konta, plakietka Androida) kontakt na liście – znak nieprzeczytanej wiadomości zamiast ikony stanu (i licznik),
+- ◐ **Gdzie widać:** (2026-12-09: lista, grupy, tytuł, zasobnik; 2026-12-10: suma na karcie konta – miejsce `unread`
+  szablonu `account`, zrzut 50; brak – plakietka Androida) kontakt na liście – znak nieprzeczytanej wiadomości zamiast ikony stanu (i licznik),
   grupa – suma w nagłówku; karta konta – suma; podpowiedź zasobnika („Hejka IM – Połączony – 3 nieprzeczytane”)
   i ikona zasobnika ze znakiem; tytuł okna listy; plakietka powiadomienia na Androidzie (usługa w tle bierze
   licznik z rdzenia zamiast własnych 32 wiadomości). Dźwięk i dymek bez zmian (jak dziś przy nowej wiadomości).
@@ -1213,10 +1215,13 @@ więc **ponad AQQ** – odstępstwo do opisania w `docs/ANALIZA.md`, z opcją wy
   dostają widok za „Czatami”) nowa część kontraktu `events` (`app/ui/skin-contract.json`, szablon wiersza rozmowy i zdarzenia,
   klasy `.unread`, `.room`, `.out`, `.event-<rodzaj>`, licznik na ikonie widoku), wystylowana w skórce wbudowanej
   i przykładowych; dokumentacja kontraktu (`tools/skin-contract-doc.py`).
-- ☐ **Android:** opcja „Widok po uruchomieniu: Kontakty / Powiadomienia”, domyślnie Powiadomienia (decyzja
+- ◐ **Android:** (2026-12-10: `chat.start_view` – auto/Kontakty/Powiadomienia, test ustawień; stuknięcie
+  w powiadomienie systemowe przełącza okno główne na „Powiadomienia” i otwiera rozmowę – test `Taps`; ☐ sprawdzenie
+  na telefonie) opcja „Widok po uruchomieniu: Kontakty / Powiadomienia”, domyślnie Powiadomienia (decyzja
   2026-12-08; na komputerach domyślnie Kontakty, jak AQQ – odstępstwo do opisania w `docs/ANALIZA.md`); stuknięcie
   w powiadomienie systemowe otwiera rozmowę albo zdarzenie, Wstecz wraca do widoku Powiadomienia.
-- ◐ **Ustawienia → Rozmowa:** (2026-12-09: trzy opcje; brak – rodzaje zdarzeń w Ustawienia → Powiadomienia)
+- ✅ **Ustawienia → Rozmowa:** (2026-12-09: trzy opcje; 2026-12-10: rodzaje zdarzeń w Ustawienia → Powiadomienia –
+  `notify.events`, wyłączone ukryte i bez licznika, testy w `hejka-core::events` i `model.rs`, zrzut 44)
   widok Powiadomienia” (domyślnie włączone), „Liczba ostatnich rozmów” (10–200, domyślnie 50); Ustawienia →
   Powiadomienia: które rodzaje zdarzeń trafiają do widoku i do licznika.
 

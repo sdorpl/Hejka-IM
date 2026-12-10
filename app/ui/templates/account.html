@@ -1,5 +1,5 @@
 <!-- Karta konta „Ja” nad listą (wzór: nagłówek listy kompozycji, Contacts/Body.htm). Program dokłada klasę
-     me-body; przycisk stanu, nazwa, stan, opis i „Zasoby” to elementy programu (miejsca) – skórka zmienia
+     me-body; przycisk stanu, nazwa, stan, opis, „Zasoby” i suma nieprzeczytanych to elementy programu (miejsca) – skórka zmienia
      tylko ich układ. -->
 <div>
   <hk-slot name="state-button"></hk-slot>
@@ -7,5 +7,6 @@
     <div class="me-line"><hk-slot name="name"></hk-slot><hk-slot name="state-name"></hk-slot></div>
     <hk-slot name="status"></hk-slot>
     <hk-slot name="resources"></hk-slot>
+    <hk-slot name="unread"></hk-slot>
   </div>
 </div>

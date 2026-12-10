@@ -181,6 +181,28 @@ impl From<String> for ContactSort {
     }
 }
 
+/// Widok okna głównego po uruchomieniu (etap 11, ponad wzór). `Auto` – według platformy: na komputerze
+/// Kontakty (jak wzór), na telefonie Powiadomienia (decyzja użytkownika 2026-12-08). Odczyt z pliku
+/// jest tolerancyjny: nieznana wartość to [`StartView::Auto`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase", from = "String")]
+pub enum StartView {
+    #[default]
+    Auto,
+    Contacts,
+    Events,
+}
+
+impl From<String> for StartView {
+    fn from(v: String) -> Self {
+        match v.as_str() {
+            "contacts" => Self::Contacts,
+            "events" => Self::Events,
+            _ => Self::Auto,
+        }
+    }
+}
+
 /// Styl okna głównego (wzór: „Styl okna głównego” w oknie dostosowania wyglądu AQQ 3.0).
 /// `Auto` – według platformy: na komputerze Normalny, na Androidzie Kompaktowy. Odczyt
 /// z pliku jest tolerancyjny: nieznana wartość to [`MainStyle::Auto`].
@@ -414,6 +436,8 @@ pub struct NotifySettings {
     pub on_message: bool,
     /// Dymek, gdy kontakt staje się dostępny (wszystkie kontakty; „Daj mi znać” – zawsze).
     pub on_online: bool,
+    /// Rodzaje zdarzeń w widoku „Powiadomienia” i w jego liczniku (etap 11).
+    pub events: crate::events::EventKinds,
 }
 
 impl Default for NotifySettings {
@@ -423,6 +447,7 @@ impl Default for NotifySettings {
             seconds: 6,
             on_message: true,
             on_online: false,
+            events: crate::events::EventKinds::default(),
         }
     }
 }
@@ -755,6 +780,8 @@ pub struct ChatSettings {
     pub recent_chats: u32,
     /// Sortowanie trybu Kontakty centrum akcji.
     pub contact_sort: ContactSort,
+    /// Widok okna głównego po uruchomieniu (opcja tylko na telefonie).
+    pub start_view: StartView,
 }
 
 /// Zakres liczby ostatnich rozmów w widoku „Powiadomienia”.
@@ -802,6 +829,7 @@ impl Default for ChatSettings {
             notifications_view: true,
             recent_chats: 50,
             contact_sort: ContactSort::Status,
+            start_view: StartView::Auto,
         }
     }
 }
@@ -1190,6 +1218,16 @@ mod tests {
         let recent: Settings =
             serde_json::from_str(r#"{"chat":{"contact_sort":"recent"}}"#).unwrap();
         assert_eq!(recent.chat.contact_sort, ContactSort::Recent);
+        // Widok po uruchomieniu: brak i nieznana wartość – według platformy.
+        assert_eq!(old.chat.start_view, StartView::Auto);
+        let odd: Settings = serde_json::from_str(r#"{"chat":{"start_view":"x"}}"#).unwrap();
+        assert_eq!(odd.chat.start_view, StartView::Auto);
+        let ev: Settings = serde_json::from_str(r#"{"chat":{"start_view":"events"}}"#).unwrap();
+        assert_eq!(ev.chat.start_view, StartView::Events);
+        assert_eq!(
+            serde_json::to_value(StartView::Contacts).unwrap(),
+            serde_json::json!("contacts")
+        );
     }
 
     #[test]

@@ -726,6 +726,10 @@ locate "Hejka IM"
 shot 52-przeczytane-lista
 click 104 12                     # menu Kontakty
 shot 53-menu-kontakty-nieprzeczytane
+click 190 386                    # „Ostatnio zamknięte zakładki…” – lista przy pozycji menu, nie w rogu okna
+sleep 1
+shot 53a-ostatnio-zamkniete
+$X key Escape
 }
 
 # Pseudonim (XEP-0172) i utwór (XEP-0118) kontaktu; prośba o autoryzację z pseudonimem

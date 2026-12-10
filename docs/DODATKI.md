@@ -317,27 +317,28 @@ usunięcie oznacza nową wersję, a stara nazwa działa jeszcze co najmniej prze
   (Kontakty, Czaty, Powiadomienia)), `#compact-btn` (przycisk menu kompaktowego (ikona stanu; widoczny w stylu
   Kompaktowym)), `#compact-menu` (menu kompaktowe (Program, Kontakty, Pomoc)), `.compact-tabs` (zakładki menu
   kompaktowego), `#me` (karta konta), `.me-name` (nazwa konta na karcie), `.me-state` (nazwa stanu na karcie),
-  `.me-account` (opis na karcie), `.me-resources` (odnośnik „Zasoby”), `#list` (lista kontaktów), `#groups` (grupy
-  listy), `.group` (grupa), `.group-head` (nagłówek grupy), `.group-toggle` (znak zwinięcia grupy), `.group-name`
-  (nazwa grupy), `.group-count` (licznik (dostępni/wszyscy)), `.group-vis` (kropka „Pokaż/Ukryj kontakty rozłączone”
-  (akcja toggle-offline)), `.online-only` (grupa z samymi dostępnymi kontaktami (na .group-head)), `.group-empty`
-  (napis „Brak kontaktów”), `.contact` (kontakt), `.contact-text` (nazwa i opis kontaktu), `.contact-name` (nazwa
-  kontaktu), `.contact-status` (opis kontaktu), `.contact-tune` (słuchany utwór w miejscu opisu
-  (span.contact-status.contact-tune, XEP-0118)), `#seek` (pole „Znajdź kontakt”), `#rooms-view` (widok „Czaty”),
-  `.rv-list` (lista pokoi), `#statusbar` (pasek stanu kont), `.account-state` (stan jednego konta w pasku), `.me-body`
-  (treść karty konta ze szablonu account (w programie display: contents)), `.tip-status` (opis w podpowiedzi),
-  `.tip-tune` (słuchany utwór w podpowiedzi (tytuł, źródło, czas trwania)), `.register-dialog` (okno „Nowe konto na
-  <serwer>” – formularz rejestracji konta z serwera), `img.captcha` (obrazek do przepisania (CAPTCHA) w formularzach z
-  serwera (także okno „Transporty”)), `.tip-res` (połączenie (zasób) w podpowiedzi), `.rv-name` (nazwa pokoju w
-  „Czatach”), `.rv-mark` (znaczek pokoju (hasło, obecność, stały)), `.rv-count` (liczba osób w pokoju), `.contact-jid`
-  (JID pod nazwą kontaktu), `.contact-avatar` (awatar kontaktu na liście (też .avatar; klasa empty – bez awatara)),
-  `.unread-count` (licznik nieprzeczytanych przy kontakcie), `.unread-mark` (znak nieprzeczytanej wiadomości w miejscu
-  ikony stanu (też .status-dot, data-status="unread")), `.group-unread` (suma nieprzeczytanych w nagłówku grupy),
-  `#events-view` (widok „Powiadomienia” (ostatnie rozmowy; etap 11)), `.ev-filter` (przełącznik „Wszystkie /
-  Nieprzeczytane” (przyciski z klasą active)), `.ev-list` (lista wierszy widoku „Powiadomienia”), `.ev-name` (nazwa w
-  wierszu), `.ev-time` (czas w wierszu), `.ev-preview` (początek ostatniej wiadomości), `.ev-account` (nazwa konta
-  przy wierszu (kilka kont)), `.ev-icon` (ikona pokoju w wierszu (data-icon)), `.ev-empty` (napis „Brak powiadomień”),
-  `.view-badge` (licznik nieodczytanych zdarzeń na przycisku widoku „Powiadomienia”).
+  `.me-account` (opis na karcie), `.me-resources` (odnośnik „Zasoby”), `.me-unread` (suma nieprzeczytanych na karcie),
+  `#list` (lista kontaktów), `#groups` (grupy listy), `.group` (grupa), `.group-head` (nagłówek grupy),
+  `.group-toggle` (znak zwinięcia grupy), `.group-name` (nazwa grupy), `.group-count` (licznik (dostępni/wszyscy)),
+  `.group-vis` (kropka „Pokaż/Ukryj kontakty rozłączone” (akcja toggle-offline)), `.online-only` (grupa z samymi
+  dostępnymi kontaktami (na .group-head)), `.group-empty` (napis „Brak kontaktów”), `.contact` (kontakt),
+  `.contact-text` (nazwa i opis kontaktu), `.contact-name` (nazwa kontaktu), `.contact-status` (opis kontaktu),
+  `.contact-tune` (słuchany utwór w miejscu opisu (span.contact-status.contact-tune, XEP-0118)), `#seek` (pole „Znajdź
+  kontakt”), `#rooms-view` (widok „Czaty”), `.rv-list` (lista pokoi), `#statusbar` (pasek stanu kont),
+  `.account-state` (stan jednego konta w pasku), `.me-body` (treść karty konta ze szablonu account (w programie
+  display: contents)), `.tip-status` (opis w podpowiedzi), `.tip-tune` (słuchany utwór w podpowiedzi (tytuł, źródło,
+  czas trwania)), `.register-dialog` (okno „Nowe konto na <serwer>” – formularz rejestracji konta z serwera),
+  `img.captcha` (obrazek do przepisania (CAPTCHA) w formularzach z serwera (także okno „Transporty”)), `.tip-res`
+  (połączenie (zasób) w podpowiedzi), `.rv-name` (nazwa pokoju w „Czatach”), `.rv-mark` (znaczek pokoju (hasło,
+  obecność, stały)), `.rv-count` (liczba osób w pokoju), `.contact-jid` (JID pod nazwą kontaktu), `.contact-avatar`
+  (awatar kontaktu na liście (też .avatar; klasa empty – bez awatara)), `.unread-count` (licznik nieprzeczytanych przy
+  kontakcie), `.unread-mark` (znak nieprzeczytanej wiadomości w miejscu ikony stanu (też .status-dot,
+  data-status="unread")), `.group-unread` (suma nieprzeczytanych w nagłówku grupy), `#events-view` (widok
+  „Powiadomienia” (ostatnie rozmowy; etap 11)), `.ev-filter` (przełącznik „Wszystkie / Nieprzeczytane” (przyciski z
+  klasą active)), `.ev-list` (lista wierszy widoku „Powiadomienia”), `.ev-name` (nazwa w wierszu), `.ev-time` (czas w
+  wierszu), `.ev-preview` (początek ostatniej wiadomości), `.ev-account` (nazwa konta przy wierszu (kilka kont)),
+  `.ev-icon` (ikona pokoju w wierszu (data-icon)), `.ev-empty` (napis „Brak powiadomień”), `.view-badge` (licznik
+  nieodczytanych zdarzeń na przycisku widoku „Powiadomienia”).
 - Okno `chat`: `#room-head` (temat pokoju), `#middle` (wiadomości i uczestnicy), `#messages` (wiadomości), `.msg`
   (wiadomość), `.msg-head` (nagłówek wiadomości), `.msg-who` (nadawca), `.msg-time` (czas), `.msg-body` (treść),
   `#occupants` (uczestnicy pokoju), `#occupants-head` (nagłówek uczestników), `#occupant-list` (lista uczestników),
@@ -449,8 +450,9 @@ wychodząca).
 - `account` – fragment `list`: karta konta „Ja” nad listą (wzór: nagłówek Contacts/Body.htm); program dokłada klasę
   me-body; elementy karty to miejsca programu. Miejsca: `state-button` (przycisk stanu z ikoną (#me-state, otwiera
   menu stanu)), `name` (nazwa konta (#me-name)), `state-name` (nazwa stanu (#me-state-name)), `status` (opis –
-  przycisk zmiany opisu (#me-status)), `resources` (odnośnik „Zasoby” (#me-resources)). Wymagane: `state-button`,
-  `name`, `status`.
+  przycisk zmiany opisu (#me-status)), `resources` (odnośnik „Zasoby” (#me-resources)), `unread` (suma
+  nieprzeczytanych wiadomości (#me-unread; kliknięcie – widok „Powiadomienia”) – ukryta, gdy zero). Wymagane:
+  `state-button`, `name`, `status`.
 - `tooltip` – fragment `list`: podpowiedź kontaktu (wzór: frmTooltip); program dokłada id tip i klasę tooltip.
   Znaczniki: `{{name}}` (nazwa kontaktu), `{{jid}}` (identyfikator), `{{state}}` (stan: available, chatty, away,
   extended_away, busy, unavailable), `{{state-name}}` (nazwa stanu po polsku), `{{status-text}}` (opis jako zwykły

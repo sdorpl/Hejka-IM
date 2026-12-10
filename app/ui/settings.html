@@ -89,6 +89,12 @@
         <label class="check"><input type="checkbox" data-setting="chat.notifications_view"> Pokazuj widok „Powiadomienia” (ostatnie rozmowy) na pasku widoków</label>
         <label class="check">Pamiętaj
           <input type="number" min="10" max="200" class="small" data-setting="chat.recent_chats"> ostatnich rozmów</label>
+        <label class="check mobile-only">Widok po uruchomieniu:
+          <select data-setting="chat.start_view">
+            <option value="auto">Powiadomienia (domyślnie)</option>
+            <option value="events">Powiadomienia</option>
+            <option value="contacts">Kontakty</option>
+          </select></label>
         <p class="help">Nieprzeczytaną rozmowę oznacza koperta na liście kontaktów i licznik w tytule okna i w ikonie zasobnika. Rozmowa staje się przeczytana, gdy ją obejrzysz, odpowiesz (także z innego urządzenia) albo wybierzesz „Oznacz jako przeczytane”.</p>
       </fieldset>
     </section>
@@ -112,6 +118,16 @@
         <label class="check"><input type="checkbox" data-setting="notify.on_message"> Nowa wiadomość, gdy okno rozmowy nie jest aktywne</label>
         <label class="check"><input type="checkbox" data-setting="notify.on_online"> Kontakt jest dostępny (wszystkie kontakty)</label>
         <p class="help">„Daj mi znać, gdy będzie dostępny” (menu kontaktu → Więcej) pokazuje dymek zawsze, jednorazowo. Prośby o autoryzację pokazują dymek, gdy dymki są włączone.</p>
+      </fieldset>
+      <fieldset>
+        <legend>Widok „Powiadomienia”</legend>
+        <p class="help">Zdarzenia, które trafiają do widoku „Powiadomienia” i do jego licznika (rozmowy z nowymi wiadomościami – zawsze):</p>
+        <label class="check"><input type="checkbox" data-setting="notify.events.auth"> Prośba o autoryzację</label>
+        <label class="check"><input type="checkbox" data-setting="notify.events.auth_revoked"> Odrzucenie albo cofnięcie autoryzacji</label>
+        <label class="check"><input type="checkbox" data-setting="notify.events.file_done"> Odebrany plik</label>
+        <label class="check"><input type="checkbox" data-setting="notify.events.invite"> Zaproszenie do pokoju</label>
+        <label class="check"><input type="checkbox" data-setting="notify.events.online"> Kontakt dostępny („Daj mi znać”)</label>
+        <label class="check"><input type="checkbox" data-setting="notify.events.error"> Błąd połączenia konta</label>
       </fieldset>
     </section>
 

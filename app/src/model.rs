@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use hejka_core::account::AccountId;
 use hejka_core::contact::{Availability, ChatState, Contact, Subscription};
-use hejka_core::events::{EventKind, Events};
+use hejka_core::events::{EventKind, EventKinds, Events};
 use hejka_core::recent::{Bump, Note, Recent, RecentKind};
 use hejka_core::room::{Form, Occupant};
 use hejka_core::roster::{NowPlaying, RosterModel};
@@ -306,6 +306,8 @@ pub struct Model {
     /// Inne zdarzenia widoku „Powiadomienia” (etap 11); zapis – `recent.rs`, gdy `events_dirty`.
     pub events: Events,
     pub events_dirty: bool,
+    /// Rodzaje zdarzeń, które trafiają do widoku i licznika (Ustawienia → Powiadomienia).
+    pub event_kinds: EventKinds,
 }
 
 impl Model {
@@ -484,6 +486,9 @@ impl Model {
         password: Option<&str>,
         now: i64,
     ) {
+        if !self.event_kinds.allows(kind) {
+            return;
+        }
         let added = self
             .events
             .add(account, kind, jid, text, password, now)
@@ -491,10 +496,24 @@ impl Model {
         self.events_changed(added);
     }
 
+    /// Nieodczytane zdarzenia widoku „Powiadomienia”: rozmowy z nowymi wiadomościami (każda – jedno)
+    /// i inne zdarzenia rodzajów, które widać.
+    pub fn unread_events(&self) -> usize {
+        self.recent.unread_conversations() + self.events.unread_shown(&self.event_kinds)
+    }
+
     /// Zdarzenie obsłużone gdzie indziej (autoryzacja z paska, połączone konto).
     pub fn event_handled(&mut self, account: AccountId, kind: EventKind, jid: &str) {
         let changed = self.events.mark_read_where(account, kind, jid);
         self.events_changed(changed);
+    }
+
+    /// Zmiana rodzajów zdarzeń w widoku – okna i liczniki odświeżają się (lista bez zmian).
+    pub fn set_event_kinds(&mut self, kinds: EventKinds) {
+        if self.event_kinds != kinds {
+            self.event_kinds = kinds;
+            self.recent_gen += 1;
+        }
     }
 
     /// Zmiana listy zdarzeń z komendy okna (przeczytane, usunięte).
@@ -2658,5 +2677,31 @@ mod tests {
         assert_eq!(m.events.unread(), 0);
         m.forget_account(A);
         assert!(m.events.items().is_empty());
+    }
+
+    #[test]
+    fn hidden_event_kinds_are_not_recorded_nor_counted() {
+        let mut m = Model::default();
+        let invite = |room: &str| Event::RoomInvitation {
+            room: room.into(),
+            from: "ewa@x".into(),
+            reason: String::new(),
+            password: None,
+        };
+        m.apply(A, invite("kawa@conference.x"), 10);
+        assert_eq!(m.unread_events(), 1);
+        let before = m.recent_generation();
+        m.set_event_kinds(EventKinds {
+            invite: false,
+            ..EventKinds::default()
+        });
+        // Zapisane wcześniej – ukryte i bez licznika, okna dostają nową wersję listy.
+        assert_eq!(m.unread_events(), 0);
+        assert!(m.recent_generation() > before);
+        // Nowe zaproszenie – niezapisane.
+        m.apply(A, invite("herbata@conference.x"), 11);
+        assert_eq!(m.events.items().len(), 1);
+        m.set_event_kinds(EventKinds::default());
+        assert_eq!(m.unread_events(), 1);
     }
 }

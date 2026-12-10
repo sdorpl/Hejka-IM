@@ -116,7 +116,7 @@ function connections(n) {
 // programu (miejsca) – przenoszone do szablonu, odwołania trzymane tutaj (skórka może któregoś nie użyć).
 const ME = {
   "state-button": $("#me-state"), name: $("#me-name"), "state-name": $("#me-state-name"),
-  status: $("#me-status"), resources: $("#me-resources"),
+  status: $("#me-status"), resources: $("#me-resources"), unread: $("#me-unread"),
 };
 function renderAccountCard() {
   $("#me").replaceChildren(fragment("account", { slots: ME, cls: "me-body" }));
@@ -131,6 +131,13 @@ function renderResources() {
   el.hidden = !online.length;
   el.textContent = n ? `Zasoby: ${connections(n)}` : "Brak zasobów.";
   el.classList.toggle("some", n > 0);
+}
+
+/** Suma nieprzeczytanych wiadomości na karcie „Ja” (etap 11; brak – gdy zero). */
+function renderUnreadSum(messages) {
+  const el = ME.unread;
+  el.hidden = !messages;
+  el.textContent = messages ? unreadText(messages) : "";
 }
 
 /** Menu zasobów: konta z innymi połączeniami, wybór otwiera rozmowę z „konto/zasób”. */
@@ -521,6 +528,7 @@ async function refreshUnread() {
     unreadTitle = title;
     window.__TAURI__.window.getCurrentWindow().setTitle(title).catch(() => { document.title = title; });
   }
+  renderUnreadSum(sum.messages);
   document.dispatchEvent(new CustomEvent("hejka-unread", { detail: sum }));
 }
 
@@ -1234,6 +1242,17 @@ const actions = {
   "state-menu": (el) => { const r = el.getBoundingClientRect(); stateMenu(r.left, r.bottom); },
   "change-status": () => changeStatus(),
   resources: (el) => { const r = el.getBoundingClientRect(); resourcesMenu(r.left, r.bottom); },
+  // Suma nieprzeczytanych – widok „Powiadomienia” (bez widoku – pierwsza rozmowa z nieprzeczytanymi).
+  unread: () => {
+    const tab = $("#tabs [data-tab=events]");
+    if (tab && !tab.hidden) tab.click();
+    else {
+      invoke("recent_list").then((rows) => {
+        const r = rows.find((x) => x.unread > 0);
+        if (r) return invoke("recent_open", { account: r.account, jid: r.jid, room: r.kind === "room" });
+      }).catch(err);
+    }
+  },
   "disconnect-all": () => setPresence("unavailable", view.overview.status),
   quit: quitApp,
   "add-contact": () => addContact(null, ""),
@@ -1261,7 +1280,7 @@ const actions = {
   archive: () => invoke("open_archive", { account: null, jid: null }).catch(err),
   "mark-all-read": () => invoke("unread_mark_all_read", { account: null }).catch(err),
   // Wzór: panel zasobnika „Ostatnio zamknięte zakładki”; tu (i w menu kompaktowym na Androidzie) – menu.
-  "closed-tabs": async (el) => {
+  "closed-tabs": async (el, rect) => {
     let list = [];
     try {
       list = await invoke("closed_tabs_list");
@@ -1269,7 +1288,8 @@ const actions = {
       return err(e);
     }
     if (!list.length) return notice("Nie ma ostatnio zamkniętych zakładek.");
-    const r = el.getBoundingClientRect();
+    // Wybór klawiaturą z menu (pozycja już ukryta) – przy liście kontaktów.
+    const r = rect && rect.width ? rect : $("#list").getBoundingClientRect();
     popup(list.map((t) => ({ label: t.room ? `${t.name} (pokój)` : t.name,
       action: () => invoke("recent_open", { account: t.account, jid: t.jid, room: t.room }).catch(err) })),
     r.left, r.bottom);
@@ -1310,14 +1330,24 @@ const actions = {
   },
 };
 
+// Położenie pozycji z chwili wciśnięcia: kliknięcie najpierw zamyka menu (`closeMenus` wyżej), a ukryta
+// pozycja menu (też kompaktowego) nie ma już położenia – lista z polecenia trafiłaby w róg okna.
+let pressed = null;
+document.addEventListener("pointerdown", (ev) => {
+  const el = ev.target.closest("[data-action]");
+  pressed = el ? { el, rect: el.getBoundingClientRect() } : null;
+}, true);
+
 document.addEventListener("click", (ev) => {
   const el = ev.target.closest("[data-action]");
   if (!el || el.disabled) return;
   ev.stopPropagation();
+  const rect = pressed && pressed.el === el ? pressed.rect : el.getBoundingClientRect();
+  pressed = null;
   closeMenus();
   Hejka.closePopups();
   const fn = actions[el.dataset.action];
-  if (fn) fn(el);
+  if (fn) fn(el, rect);
 });
 
 /** Sieci z wtyczek w oknie „Nowe konto” (opis z `protocol_list`). */
@@ -1546,4 +1576,21 @@ Hejka.onTemplates(() => {
   renderRoster();
 });
 
-refreshAll();
+// Telefon: dotknięte powiadomienie systemu – widok „Powiadomienia” pod rozmową (Wstecz wraca do niego).
+listen("notification-tapped", () => {
+  const tab = $("#tabs [data-tab=events]");
+  if (tab && !tab.hidden && window.HejkaEvents) window.HejkaEvents.show();
+});
+
+/** Widok po uruchomieniu (etap 11): „auto” – na telefonie Powiadomienia, na komputerze Kontakty (jak wzór). */
+async function startView() {
+  await refreshAll();
+  const s = view.settings || {};
+  const chat = s.chat || {};
+  const want = chat.start_view === "auto" || !chat.start_view ? (MOBILE ? "events" : "contacts") : chat.start_view;
+  const tab = $("#tabs [data-tab=events]");
+  if (want === "events" && chat.notifications_view !== false && tab && !tab.hidden && window.HejkaEvents) {
+    window.HejkaEvents.show();
+  }
+}
+startView();

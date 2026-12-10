@@ -70,6 +70,7 @@ pub fn init(app: &AppHandle) {
         m.recent = loaded;
         m.events = events;
         m.recent_bodies = settings.chat.archive;
+        m.event_kinds = settings.notify.events;
         m.recent_dirty = !settings.chat.remember_unread && existed;
     }
     if rebuild && settings.chat.archive {
@@ -135,7 +136,7 @@ pub fn touch(app: &AppHandle) {
         (
             m.recent_generation(),
             m.recent.total_unread(None),
-            m.recent.unread_conversations() + m.events.unread(),
+            m.unread_events(),
         )
     };
     if EMITTED.swap(generation, Ordering::Relaxed) == generation {
@@ -146,10 +147,16 @@ pub fn touch(app: &AppHandle) {
     let _ = app.emit("recent-changed", ());
 }
 
-/// Zmiana ustawień: początki wiadomości tylko z zapisem rozmów.
+/// Zmiana ustawień: początki wiadomości tylko z zapisem rozmów, rodzaje zdarzeń w widoku.
 pub fn settings_changed(app: &AppHandle) {
-    let archive = app.state::<AppState>().settings().chat.archive;
-    app.state::<Net>().model().recent_bodies = archive;
+    let settings = app.state::<AppState>().settings();
+    {
+        let net = app.state::<Net>();
+        let mut m = net.model();
+        m.recent_bodies = settings.chat.archive;
+        m.set_event_kinds(settings.notify.events);
+    }
+    touch(app);
 }
 
 // ---------------------------------------------------------------- widoki
@@ -229,7 +236,7 @@ pub fn unread_summary(net: State<'_, Net>) -> UnreadSummary {
     let m = net.model();
     UnreadSummary {
         messages: m.recent.total_unread(None),
-        events: m.recent.unread_conversations() + m.events.unread(),
+        events: m.unread_events(),
     }
 }
 
@@ -306,6 +313,7 @@ pub fn events_list(state: State<'_, AppState>, net: State<'_, Net>) -> Vec<Event
     m.events
         .items()
         .iter()
+        .filter(|e| m.event_kinds.allows(e.kind))
         .filter_map(|e| {
             let acc = accounts.iter().find(|x| x.id == e.account)?;
             let name = match e.kind {

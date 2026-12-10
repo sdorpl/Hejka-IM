@@ -1100,7 +1100,9 @@ tam przy otwartej zakładce. Trwałe nieprzeczytane są **ponad AQQ** (z opcją 
   znak „nowe” (zakładka wyróżniona, bez liczby). Wiadomość prywatna z pokoju liczy się jak rozmowa.
 - **Gdzie widać:** kontakt na liście – koperta (`state-unread`) zamiast ikony stanu i czerwony licznik
   (`--hk-unread`); niedostępny kontakt z nieprzeczytanymi zostaje na liście mimo „Pokaż niedostępnych”; nagłówek
-  grupy – suma; tytuł okna listy „Hejka IM (N)”; podpowiedź zasobnika z liczbą nieprzeczytanych (odmiana:
+  grupy – suma; karta konta „Ja” – „N nieprzeczytane wiadomości” pod opisem (klik – widok „Powiadomienia”, bez
+  widoku – pierwsza rozmowa z nieprzeczytanymi; miejsce `unread` szablonu `account`, część `.me-unread`; ukryte
+  przy zerze); tytuł okna listy „Hejka IM (N)”; podpowiedź zasobnika z liczbą nieprzeczytanych (odmiana:
   1 / 2–4 / 5+) i czerwona kropka na ikonie. Kontrakt skórek: znacznik i slot `unread` (kontakt), znacznik `unread`
   (grupa), części `.unread-count`, `.unread-mark`, `.group-unread`, `.new-messages`.
 - **Otwarcie rozmowy z nieprzeczytanymi:** okno dostaje z archiwum tyle wierszy, ile nieprzeczytanych (najwyżej
@@ -1155,6 +1157,13 @@ Androidzie) wraca.
   zdarzenie się nie powtarza. Ikony: `contact-add`, `block`, `save`, `rooms`, kula stanu, `notice-error`.
   Bez „pliku przychodzącego” – pliki przychodzą jako odnośniki w wiadomości (rozmowa w widoku); bez „wiadomości
   od nieznajomego” – program nie ma jeszcze blokowania nieznajomych (wiadomość i tak jest rozmową w widoku).
+- **Telefon** (2026-12-10): widok po uruchomieniu – `chat.start_view` („auto” – na telefonie Powiadomienia, na
+  komputerze Kontakty jak wzór; opcja w Ustawienia → Rozmowa tylko na telefonie). Stuknięcie w powiadomienie
+  systemu przełącza okno główne na „Powiadomienia”, a powiadomienie o wiadomości otwiera też rozmowę – Wstecz
+  z rozmowy wraca do widoku. Powiadomienie bez rozmowy (np. prośba o autoryzację) – sam widok.
+- **Rodzaje zdarzeń** (Ustawienia → Powiadomienia → „Widok „Powiadomienia””, `notify.events`, domyślnie wszystkie):
+  wyłączony rodzaj nie jest zapisywany, a zapisane wcześniej są ukryte w widoku i nie liczą się w liczniku
+  (ikona widoku, zasobnik); po ponownym włączeniu wracają. Rozmowy z nowymi wiadomościami są zawsze.
 - Skórki: szablon wiersza `event`; w szkielecie okna głównego miejsce `events` jest nieobowiązkowe – skórka bez
   niego dostaje widok za widokiem „Czaty” (pierwsze miejsce nieobowiązkowe kontraktu, pole `optional`).
 

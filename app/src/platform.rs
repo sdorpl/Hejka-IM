@@ -624,12 +624,13 @@ pub fn ask_notifications(app: &AppHandle) {
     let _ = app;
 }
 
-/// Rozmowy powiadomień systemu: identyfikator powiadomienia → (konto, JID) – dotknięcie
-/// powiadomienia otwiera rozmowę ([`notification_tapped`]). Najwyżej [`MAX_TAPS`] ostatnich.
+/// Powiadomienia systemu: identyfikator powiadomienia → rozmowa (konto, JID) albo `None` (zdarzenie bez
+/// rozmowy) – dotknięcie pokazuje widok „Powiadomienia” i otwiera rozmowę ([`notification_tapped`]).
+/// Najwyżej [`MAX_TAPS`] ostatnich.
 #[derive(Default)]
 struct Taps {
     next: i32,
-    chats: std::collections::VecDeque<(i32, (u32, String))>,
+    chats: std::collections::VecDeque<(i32, Option<(u32, String)>)>,
 }
 
 #[cfg_attr(desktop, allow(dead_code))]
@@ -652,27 +653,31 @@ impl Taps {
         }
         let id = self.next;
         self.next += 1;
-        if let Some(chat) = chat {
-            self.chats.push_back((id, chat));
-            while self.chats.len() > MAX_TAPS {
-                self.chats.pop_front();
-            }
+        self.chats.push_back((id, chat));
+        while self.chats.len() > MAX_TAPS {
+            self.chats.pop_front();
         }
         id
     }
 
-    /// Rozmowa dotkniętego powiadomienia (jednorazowo); nieznany identyfikator – `None`.
-    fn take(&mut self, id: i32) -> Option<(u32, String)> {
+    /// Rozmowa dotkniętego powiadomienia (jednorazowo): `Some(None)` – własne powiadomienie bez rozmowy,
+    /// nieznany identyfikator – `None`.
+    fn take(&mut self, id: i32) -> Option<Option<(u32, String)>> {
         let i = self.chats.iter().position(|(k, _)| *k == id)?;
         self.chats.remove(i).map(|(_, chat)| chat)
     }
 }
 
-/// Dotknięte powiadomienie o wiadomości (Android, `ConnectionPlugin.kt`): otwiera jego rozmowę.
-/// Identyfikator z systemu sprawdzany na liście własnych powiadomień – obcy niczego nie otwiera.
+/// Dotknięte powiadomienie (Android, `ConnectionPlugin.kt`): okno główne przechodzi do widoku
+/// „Powiadomienia” (Wstecz z rozmowy wraca do niego – etap 11), a powiadomienie o wiadomości otwiera
+/// też rozmowę. Identyfikator z systemu sprawdzany na liście własnych powiadomień – obcy niczego nie otwiera.
 #[cfg_attr(desktop, allow(dead_code))]
 fn notification_tapped(app: &AppHandle, id: i32) {
-    let Some((account, jid)) = lock(&TAPS).take(id) else {
+    let Some(chat) = lock(&TAPS).take(id) else {
+        return;
+    };
+    let _ = app.emit_to("main", "notification-tapped", ());
+    let Some((account, jid)) = chat else {
         return;
     };
     let app = app.clone();
@@ -1389,9 +1394,11 @@ mod tests {
         let a = t.add(Some((1, "ola@hejka.test".into())));
         let b = t.add(None);
         assert!(a >= FIRST_TAP_ID && b == a + 1);
+        // Własne powiadomienie bez rozmowy – znane (widok „Powiadomienia”), jednorazowo.
+        assert_eq!(t.take(b), Some(None));
         assert_eq!(t.take(b), None);
         assert_eq!(t.take(-5), None);
-        assert_eq!(t.take(a), Some((1, "ola@hejka.test".into())));
+        assert_eq!(t.take(a), Some(Some((1, "ola@hejka.test".into()))));
         assert_eq!(t.take(a), None);
         for i in 0..MAX_TAPS + 3 {
             t.add(Some((1, format!("k{i}@x"))));

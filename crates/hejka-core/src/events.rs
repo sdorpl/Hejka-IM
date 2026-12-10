@@ -41,6 +41,45 @@ pub enum EventKind {
     Error,
 }
 
+/// Które rodzaje zdarzeń trafiają do widoku i do licznika (Ustawienia → Powiadomienia; domyślnie
+/// wszystkie). Wyłączony rodzaj nie jest zapisywany, a zapisane wcześniej są ukryte i nie liczą się.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct EventKinds {
+    pub auth: bool,
+    pub auth_revoked: bool,
+    pub file_done: bool,
+    pub invite: bool,
+    pub online: bool,
+    pub error: bool,
+}
+
+impl Default for EventKinds {
+    fn default() -> Self {
+        Self {
+            auth: true,
+            auth_revoked: true,
+            file_done: true,
+            invite: true,
+            online: true,
+            error: true,
+        }
+    }
+}
+
+impl EventKinds {
+    pub fn allows(&self, kind: EventKind) -> bool {
+        match kind {
+            EventKind::Auth => self.auth,
+            EventKind::AuthRevoked => self.auth_revoked,
+            EventKind::FileDone => self.file_done,
+            EventKind::Invite => self.invite,
+            EventKind::Online => self.online,
+            EventKind::Error => self.error,
+        }
+    }
+}
+
 /// Zdarzenie.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EventEntry {
@@ -232,6 +271,14 @@ impl Events {
     pub fn unread(&self) -> usize {
         self.items.iter().filter(|e| !e.read).count()
     }
+
+    /// Nieodczytane zdarzenia rodzajów, które widać.
+    pub fn unread_shown(&self, kinds: &EventKinds) -> usize {
+        self.items
+            .iter()
+            .filter(|e| !e.read && kinds.allows(e.kind))
+            .count()
+    }
 }
 
 #[cfg(test)]
@@ -373,5 +420,24 @@ mod tests {
         let loaded = Events::load(&path, &[A], NOW).unwrap();
         assert!(loaded.value.items().is_empty());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn hidden_kinds_do_not_count() {
+        let mut e = Events::default();
+        e.add(A, EventKind::Online, "ola@x.pl", "", None, NOW)
+            .unwrap();
+        e.add(A, EventKind::Error, "", "błąd", None, NOW).unwrap();
+        let all = EventKinds::default();
+        assert_eq!(e.unread_shown(&all), 2);
+        let no_online = EventKinds {
+            online: false,
+            ..all
+        };
+        assert!(!no_online.allows(EventKind::Online) && no_online.allows(EventKind::Error));
+        assert_eq!(e.unread_shown(&no_online), 1);
+        // Stary plik ustawień bez pola – wszystkie rodzaje; brakujące pole – włączone.
+        let partial: EventKinds = serde_json::from_str(r#"{"invite": false}"#).unwrap();
+        assert!(!partial.invite && partial.auth && partial.error);
     }
 }

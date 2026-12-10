@@ -24,6 +24,7 @@ pub fn settings_update(app: AppHandle, patch: SettingsPatch) -> Result<Settings,
     crate::addons::check_patch(&app.state::<crate::addons::Addons>(), &patch)?;
     let skin = patch.skin.is_some() || patch.appearance.is_some();
     let chat = patch.chat.is_some();
+    let notify = patch.notify.is_some();
     let favorites = patch
         .favorite_rooms
         .is_some()
@@ -34,6 +35,8 @@ pub fn settings_update(app: AppHandle, patch: SettingsPatch) -> Result<Settings,
     }
     if chat {
         net::apply_extras(&app);
+    }
+    if chat || notify {
         crate::recent::settings_changed(&app);
     }
     let _ = app.emit("settings-changed", ());
