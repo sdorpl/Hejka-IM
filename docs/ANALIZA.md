@@ -1196,6 +1196,15 @@ do `gg.wasm` i uruchamiany przez wykonawcę WASM w rdzeniu (`crates/hejka-wasm`,
     powiadomień jednym `CliNotify` (0xa2: flagi, kontakty numer+grupa) zamiast `NOTIFY105_*`; zmiana stanu
     `CliStatusChange` (0xa7). Dodatek loguje się wariantem GG 11 z libgadu (skrót SHA-1) – sprawdzone na
     prawdziwym serwerze, zmiana niepotrzebna; wariant mobilny to zapas, gdyby serwer wycofał skróty.
+  - *Lista i katalog z usług HTTP (Hejka – dodatek na bibliotece gadu, 2026-12-11).* Klient GG na Androida nie
+    używa `USERLIST100` ani `PUBDIR50`: listę czyta z `contacter.mpa.gg.pl` (`GET /contactList/user,<numer>?
+    groups=all&attributes=…`, w odpowiedzi `x-contactlist-version`, grupy `gid`/`name`/`type` i kontakty
+    `cid`/`gids`/`attributes` z `aid`, `type`, `value`), zmienia ją punktowo (`POST` – nowe grupy z `gid` -1,
+    nowe kontakty bez `cid`, nowe przynależności i atrybuty; `DELETE` z treścią – przynależności i atrybuty
+    do usunięcia; 409 – lista zmieniona gdzie indziej), a zablokowani to grupa specjalna 1 „Ignorowani”.
+    Katalog i wizytówki – `pubdir.mpa.gg.pl` (`/persons?…`, `/persons/user,<numer>`). Dodatek robi tak samo:
+    po każdej zmianie czyta listę od nowa i wysyła programowi całą; lista powiadomień (`CliNotify`) idzie po
+    każdym odczycie. Potwierdzenie zdarzeń JSON (`CliAck` rodzaju 6) ma zawsze „zrozumiane” – jak klient GG.
   - *Pakiety bez opisu w libgadu* (numery typu, protobuf): `CliMessageRead` 0x99, `SrvForwardedMessageRead`
     0x9a, `SrvMessageRead` 0xb1 (przeczytanie); usuwanie wiadomości – `CliTextDelete` 0xb1 i
     `CliConferenceTextDelete` 0xb2 od klienta, `SrvTextDelete` 0xb3, `SrvForwardedTextDelete` 0xb4,

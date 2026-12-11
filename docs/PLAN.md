@@ -1286,6 +1286,16 @@ potem sprawdzenie numerem testowym użytkownika (tylko za jego zgodą, bez pisan
   w `Debug`, token nie trafia do dziennika ani komunikatów; koniec połączenia go usuwa); hosty `*.mpa.gg.pl`
   w `plugin.http`. Konsola XML programu nie pokazuje ruchu wtyczek – maskowanie niepotrzebne. ☐ numerem
   testowym: czy serwer przysyła token także po logowaniu wariantem GG 11 z libgadu (dziś: tak, 2026-12-11).
+- ◐ Dodatek na bibliotece **gadu** (`../libgadu-rs`, klient GG na Androida; Hejka-GG gałąź `gadu`, zlecenie
+  użytkownika 2026-12-11): protokół (logowanie wariantem mobilnym – hasło w polu 35 przez TLS, powitania 0x01
+  i 0x9c, ping, ponawianie, potwierdzenia, konferencje, obrazki, aktywne sesje) prowadzi `gadu::Session`;
+  lista kontaktów z usługi `contacter.mpa.gg.pl` (odczyt, `POST`/`DELETE` zmian punktowych, blokada = grupa
+  specjalna 1, import, usunięcie) zamiast `USERLIST100`; katalog i wizytówki z `pubdir.mpa.gg.pl` zamiast
+  `PUBDIR50` (ANALIZA „Lista i katalog z usług HTTP”). Serwer testowy mówi protokołem gadu i udaje obie usługi.
+  Bramka dodatku zielona (71 testów jednostkowych, 18 z rdzeniem), scenariusz `gg` przechodzi. ☐ Prawdziwy
+  serwer numerem testowym (lista z usługi, zmiany, katalog). ☐ Limit odpowiedzi `http-request` w programie
+  (1 MiB) może nie pomieścić dużej listy z usługi (konto testowe: ok. 3800 kontaktów) – decyzja: wyższy limit
+  dla listy albo odczyt porcjami.
 - ✅ Dodatek 3.6: zdarzenia JSON serwera (`EVENT110` 0x84: rodzaj 2 = JSON, typ tekstowy w polu 4) rozdzielane
   według typu (`vegas/roulette_result`; inne – pomijane) i potwierdzane `ACK110` rodzaju 6 z polem „zrozumiane”
   (jak klient GG); serwer testowy wysyła zdarzenia i liczy potwierdzenia. ☐ Powiadomienia `notifications/*` –
