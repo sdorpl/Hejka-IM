@@ -3522,6 +3522,7 @@ async fn http_call(
         proxy: crate::services::network(app).proxy,
         allow_local: false,
         no_redirects: true,
+        connect_to: None,
     };
     let (data, f) = match post {
         Some((body, kind)) => {

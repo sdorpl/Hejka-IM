@@ -37,6 +37,17 @@ pub(super) struct Transfer {
     accepted: bool,
 }
 
+impl Transfer {
+    /// Kierunek, rozmiar i bajty już przekazane (`http-request` z plikiem).
+    pub(super) fn state(&self) -> (bool, u64, u64) {
+        (self.incoming, self.size, self.done)
+    }
+    /// Plik wysyłki przeczytany w całości przez żądanie HTTP wtyczki.
+    pub(super) fn mark_read(&mut self, size: u64) {
+        self.done = size;
+    }
+}
+
 pub(super) type Transfers = HashMap<u32, Transfer>;
 
 impl Session {

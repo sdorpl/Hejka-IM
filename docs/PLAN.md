@@ -1257,6 +1257,90 @@ rdzeń z `../Hejka-IM`). Scenariusz okna „gg” – gdy jest paczka z `tools/b
   user,<numer>`) działają z `IMToken`, bez OAuth – wymagają tego samego rozszerzenia API co pliki (średnia;
   decyzja użytkownika – wcześniejsze „✖, wymaga OAuth” dotyczyło API z kluczami klienta, nie tokenu sesji).
 
+### Rozbudowa dodatku GG o funkcje klienta GG ☐ (plan 2026-12-11, zlecenie użytkownika)
+
+Wzór: oficjalny klient GG na Androida 4.39.16 (`docs/ANALIZA.md` § „Sieć GG”, „Analiza klienta GG na Androida”;
+surowe wyniki poza repo, `/srv/build/gg-re/`). Kod klienta nie trafia do repo – tylko własny opis. Punkty
+tu zastępują rozproszone ☐ z listy wyżej (pliki, strona konta, 0x47, DCC7, przeczytanie, awatar, wizytówka).
+Każdy krok: serwer testowy `hejka-gg-testserver` rozszerzony o ten pakiet lub usługę + test w `tests/host.rs`,
+potem sprawdzenie numerem testowym użytkownika (tylko za jego zgodą, bez pisania do obcych).
+
+**Krok 0 – fundament (warunek kroków 2–4; decyzja użytkownika)**
+- ✅ Program, API 3 (0.8.3): akcja `http-request` – metoda `GET`/`POST`/`PUT`/`DELETE`, nagłówki z listy
+  dozwolonych (`Authorization` – tylko po `https://`, `Accept`, `Accept-Language`, `Content-Language`,
+  `Content-Type`, `If-Match`, `If-None-Match`, `X-*`; bez `Host`, `Cookie`, `Proxy-*`, `X-Forwarded-*`), treść: tekst,
+  formularz, dane base64 (do 4 MiB – plik z `open-file` przechodzi przez wtyczkę) albo **plik wysyłany przez
+  program** (`file` = numer transferu z `file-send`, do 100 MiB – treść czyta program, nie wtyczka); w odpowiedzi
+  kod (także 3xx–5xx), wybrane nagłówki (`x-*`, `location`, `etag`…, bez ciasteczek) i treść; tylko hosty
+  `plugin.http`, bez przekierowań i adresów lokalnych (jak `http-get`); `start` podaje wersję programu
+  (`host.version`). Testy: `hejka-xmpp` `http::request`, `hejka-wasm` `api3_http_request` (serwer HTTP na tym
+  komputerze przez `Config.http_test` – tylko testy, program zawsze bez). WTYCZKI.md, sdk.html. Wtyczki JS – bez
+  zmian (`http-get`/`http-post`).
+- ☐ Dodatek: `IMTOKEN` (0x8c) trzymany tylko w pamięci, nie w logu ani konsoli (maskowanie jak hasło); hosty
+  `*.mpa.gg.pl` w `plugin.http`. Mała.
+- ☐ Dodatek: zdarzenia JSON serwera (`EVENT110` / `SrvEvent`, typ tekstowy + JSON) rozdzielane według typu –
+  dziś pomijane; podstawa ruletki i powiadomień. Mała.
+
+**Krok 1 – sam protokół (bez zmian API, od razu)**
+- ☐ Błędy zaproszeń do konferencji (0x47 → komunikat w oknie konferencji), `SrvError` (0x9f → błąd przy
+  wiadomości). Mała.
+- ☐ Konferencje: tworzenie od razu z uczestnikami (0xb0), usunięcie uczestnika (0x53, w menu uczestnika – gdy
+  mamy uprawnienia), informacja „X dodał/usunął Y” z 0x9e (wiersz informacji w rozmowie). Mała–średnia.
+- ☐ Odrzucenie DCC7 (0x20 → 0x22, powód 6). Mała.
+- ☐ Ustawienia prywatności konta (0x9b `AccountSetting`): „Wiadomości od nieznajomych”, „Stan dla nieznajomych”,
+  „Odnośniki, zdjęcia i pliki od nieznajomych” – zapis na serwerze (dziś odnośniki ukrywa tylko dodatek);
+  ustawienia logiczne + `protocol.menu`. Mała–średnia.
+- ☐ Przeczytanie i usuwanie wiadomości (0x99/0x9a, 0xb1–0xb6, flaga 0x08000000): wysyłanie „przeczytane” po
+  otwarciu rozmowy, znacznik u nadawcy, usunięcie własnej wiadomości u obu stron. Wymaga w programie stanu
+  wiadomości „przeczytana / usunięta” dla wtyczek (API 3, granica + test). Średnia.
+- ☐ Odbiór SMS z bramki GG (`SrvSms`) i wiadomości głosowych (`SrvMedia` – na razie wiersz „wiadomość głosowa
+  (n s)” z odnośnikiem; odtwarzanie po kroku 2). Mała.
+
+**Krok 2 – usługi z tokenem (po kroku 0)**
+- ☐ Pliki przez Dysk GG: wysyłanie (`PUT /me/sfpfile/OUTBOX/<nazwa>` → `/me/publink` → odnośnik wiadomością),
+  odbiór – nazwa, rozmiar i „Zapisz” z `attachments`; deklaracja `files`. Średnia.
+- ☐ Zalogowana strona konta („Moje konto na stronie sieci…”: `sessionToken` → `mobileauthorize`); dziś adres
+  statyczny (dodatek 3.5.1). Mała.
+- ☐ Własny awatar (`PUT`/`DELETE avatars.mpa.gg.pl`) i zapis własnej wizytówki (`PUT pubdir…/persons`) – okna
+  programu „Wizytówka” i awatar konta. Średnia.
+- ☐ Wiadomości głosowe – pobranie i odtworzenie w oknie rozmowy. Mała–średnia.
+
+**Krok 3 – losowanie rozmówcy („Ruletka”, wzór: „Lucky Pick” klienta GG; po krokach 0 i 2 – wizytówka)**
+- ☐ Polecenie „Losuj rozmówcę GG…” w menu słoneczka i menu Program. Okno – akcja `dialog` (bez nowego API okien):
+  kryteria (płeć: wszyscy / mężczyźni / kobiety; wiek od–do, 16–120; zapamiętane w ustawieniach dodatku),
+  „Losuj”. Żądanie `POST vegas.mpa.gg.pl/roulettes/gg/pl:<numer>` (`gender`, `age_ranges[]`; **bez położenia** –
+  odstępstwo od wzoru, prywatność), wynik przychodzi zdarzeniem `vegas/roulette_result` (krok 0): karta osoby
+  (awatar, nazwa, wiek, płeć, miasto, opis, „o mnie”) z przyciskami „Rozmawiaj” (okno rozmowy, kontakt spoza
+  listy), „Losuj ponownie”, „Dodaj do kontaktów”, „Zgłoś”. Komunikaty: brak dopasowania, limit losowań
+  („Osiągnięto limit losowań…”), błąd. Średnia.
+- ☐ Własny profil przed pierwszym losowaniem (wiek, płeć, miasto, „o mnie”, awatar – wzór pokazuje „Twój profil”)
+  – z kroku 2. Mała.
+- ☐ Zgłoszenie nadużycia (`nemesis.mpa.gg.pl/abuse-reports`) w menu kontaktu spoza listy i karcie losowania.
+  Mała.
+- ✖ Reklamy i „monety” za reklamy (wzór: ograniczenie losowań w kliencie) – bez reklam; jeśli serwer sam liczy
+  limit, pokazujemy jego komunikat. ☐ Sprawdzić numerem testowym, czy serwer przyjmuje losowanie od programu
+  bez reklam i ile wiadomości do nieznajomych wolno bez GG Premium (`ggpremiumLimit`).
+
+**Krok 4 – historia i powiadomienia z serwera**
+- ☐ Archiwum rozmów GG z serwera (`conversations.mpa.gg.pl`: ostatnie rozmowy, wiadomości, wyszukiwanie,
+  usuwanie) – pobranie do archiwum Hejki (bez duplikatów, wg `mid`) przy pierwszym połączeniu i na żądanie
+  („Pobierz historię z serwera GG…”). Wymaga w programie akcji wtyczki „dopisz do archiwum” (granica + test).
+  Średnio-duża.
+- ☐ Centrum powiadomień GG (zdarzenia `notifications/*`) → powiadomienia programu. Mała.
+- ☐ Zaproszenia do kontaktów (`invitations.mpa.gg.pl`: wysłanie, przyjęcie, odrzucenie) – zgodnie z nagłówkiem
+  rozmowy z nieznajomym („Dodaj bez zaproszenia”). Średnia.
+- ☐ Galeria zdjęć profilu kontaktu (tylko odczyt) w oknie „Wizytówka”. Mała.
+
+**Poza zakresem (✖, powód):** gry P2P i aplikacje zewnętrzne (`UserApp`), radio i muzyka, GIF-y (klucz
+usługi zewnętrznej klienta), reklamy, GG Premium i płatności, potwierdzenie telefonu, eksport książki
+adresowej telefonu (dane osób trzecich), rejestracja przez SMS w programie (zostaje strona), wideokonferencje
+(`vc.gg.pl` – najwyżej odnośnik), mobilny wariant logowania (obecne działa).
+
+**Decyzje użytkownika przed startem:** (1) akcja `http-request` w API 3 (krok 0) – zgoda; (2) cofnięcie „✖ awatar
+i wizytówka – OAuth”; (3) losowanie bez położenia; (4) pobieranie historii z serwera do archiwum – domyślnie
+włączone czy na żądanie; (5) test kroków 2–4 numerem testowym (losowanie pokazuje cudze profile, wiadomości do
+wylosowanych – tylko ręcznie przez użytkownika).
+
 ### Przepisanie dodatku GG na API 2 ✅ (zlecenie użytkownika 2026-12-09; sprawdzenie w sieci GG – ☐ numerem testowym)
 
 Do 2026-12-09 wtyczki protokołowe (WASM) miały tylko `"api": 1` (`hejka-wasm` `sandbox::API`, `hejka-gg`

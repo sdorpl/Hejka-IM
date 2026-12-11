@@ -372,6 +372,7 @@ pub fn spawn(app: &AppHandle, acc: &Account, password: Secret) -> Result<(Handle
         host: Some(host),
         description_limit: limits.description,
         features,
+        http_test: None,
     };
     let rt = tauri::async_runtime::handle();
     let _enter = rt.inner().enter();

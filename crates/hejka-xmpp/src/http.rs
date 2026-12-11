@@ -179,6 +179,9 @@ pub struct Options {
     /// Przekierowanie kończy pobieranie błędem (wtyczki: host sprawdzony przed pobraniem nie może
     /// się zmienić po drodze).
     pub no_redirects: bool,
+    /// Tylko testy (serwer testowy usług HTTP): połączenie zwykłym TCP pod ten adres zamiast do
+    /// hosta z adresu (nagłówek `Host` bez zmian). Program zawsze `None`.
+    pub connect_to: Option<SocketAddr>,
 }
 
 /// Przerwanie trwającego transferu (przycisk „Usuń” w oknie transferów, zamknięcie programu).
@@ -256,6 +259,11 @@ fn tls_config() -> Result<Arc<ClientConfig>, String> {
 }
 
 async fn open(url: &Url, opts: &Options) -> Result<Pin<Box<dyn Stream>>, String> {
+    if let Some(addr) = opts.connect_to {
+        return Ok(Box::pin(
+            timed(TcpStream::connect(addr), CONNECT_TIMEOUT).await?,
+        ));
+    }
     let literal = url.host.parse::<IpAddr>().ok();
     let tcp = match &opts.proxy {
         Some(p) => {
@@ -683,6 +691,95 @@ pub async fn post(
     ))
 }
 
+/// Metody żądania [`request`].
+pub const METHODS: [&str; 4] = ["GET", "POST", "PUT", "DELETE"];
+
+/// Nazwa nagłówka HTTP (token: litery, cyfry, `-`), do 64 znaków.
+fn header_name_ok(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 64
+        && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+
+/// Wartość nagłówka bez znaków sterujących (nie da się nią dopisać nagłówka), do 4096 bajtów.
+pub fn header_value_ok(value: &str) -> bool {
+    value.len() <= 4096 && !value.chars().any(|c| c.is_control())
+}
+
+/// Odpowiedź [`request`]: kod, nagłówki (nazwy małymi literami) i treść.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Response {
+    pub status: u16,
+    pub headers: Vec<(String, String)>,
+    pub data: Vec<u8>,
+}
+
+/// Żądanie `method` ([`METHODS`]) z nagłówkami `headers` (nazwy i wartości sprawdzane; `Host`,
+/// `Content-Length`, `Connection`, `Transfer-Encoding` ustawia ta funkcja – podane są błędem)
+/// i treścią `body` (dla `GET` – pusta). Odpowiedź z każdym kodem (także 3xx – bez przekierowań
+/// i 4xx/5xx – wywołujący sam ocenia), treść do `max` bajtów. Błąd – tylko połączenie, limit
+/// albo zła odpowiedź.
+pub async fn request(
+    method: &str,
+    url: &str,
+    headers: &[(String, String)],
+    body: &[u8],
+    max: usize,
+    opts: &Options,
+) -> Result<Response, String> {
+    if !METHODS.contains(&method) {
+        return Err("Nieobsługiwana metoda żądania".into());
+    }
+    let url = Url::parse(url)?;
+    let mut req = format!(
+        "{method} {} HTTP/1.1\r\nHost: {}\r\nUser-Agent: Hejka IM\r\nAccept-Encoding: identity\r\nConnection: close\r\n",
+        url.target,
+        url.host_header()
+    );
+    for (n, v) in headers {
+        let lower = n.to_ascii_lowercase();
+        if !header_name_ok(n)
+            || !header_value_ok(v)
+            || matches!(
+                lower.as_str(),
+                "host" | "content-length" | "connection" | "transfer-encoding" | "accept-encoding"
+            )
+        {
+            return Err(format!(
+                "Niedozwolony nagłówek żądania „{}”",
+                n.chars().take(64).collect::<String>()
+            ));
+        }
+        req.push_str(&format!("{n}: {v}\r\n"));
+    }
+    if method != "GET" || !body.is_empty() {
+        req.push_str(&format!("Content-Length: {}\r\n", body.len()));
+    }
+    req.push_str("\r\n");
+    let mut stream = open(&url, opts).await?;
+    timed(stream.write_all(req.as_bytes()), IO_TIMEOUT).await?;
+    for part in body.chunks(CHUNK) {
+        timed(stream.write_all(part), IO_TIMEOUT).await?;
+    }
+    timed(stream.flush(), IO_TIMEOUT).await?;
+    let mut r = BufReader::new(stream);
+    let head = read_head(&mut r).await?;
+    let mut data = Vec::new();
+    // Bez treści: 1xx, 204, 304 (inaczej czekalibyśmy na zamknięcie połączenia).
+    if !(head.status < 200 || head.status == 204 || head.status == 304) {
+        let mut sink = |b: &[u8]| {
+            data.extend_from_slice(b);
+            Ok(())
+        };
+        read_body(&mut r, &head, max as u64, &Cancel::default(), &mut sink).await?;
+    }
+    Ok(Response {
+        status: head.status,
+        headers: head.headers,
+        data,
+    })
+}
+
 /// Pobiera do pliku `dest`: najpierw `dest.part`, po całości – zmiana nazwy (bez połówek plików).
 pub async fn download(
     url: &str,
@@ -847,6 +944,7 @@ mod tests {
             proxy: None,
             allow_local: true,
             no_redirects: false,
+            connect_to: None,
         }
     }
 
@@ -951,6 +1049,78 @@ mod tests {
         assert!(e.contains("typ treści"));
     }
 
+    #[tokio::test]
+    async fn request_sends_method_headers_and_returns_any_status() {
+        let (base, h) = server(
+            b"HTTP/1.1 403 Forbidden\r\nX-Gged-Target-Path: /a\r\nContent-Length: 4\r\n\r\nnope"
+                .to_vec(),
+        )
+        .await;
+        let r = request(
+            "PUT",
+            &format!("{base}/me/x"),
+            &[("Authorization".into(), "IMToken t".into())],
+            b"abc",
+            100,
+            &local(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(r.status, 403);
+        assert_eq!(r.data, b"nope");
+        assert!(
+            r.headers
+                .contains(&("x-gged-target-path".into(), "/a".into()))
+        );
+        let req = String::from_utf8(h.await.unwrap()).unwrap();
+        assert!(req.starts_with("PUT /me/x HTTP/1.1\r\n"), "{req}");
+        assert!(req.contains("Authorization: IMToken t\r\n"));
+        assert!(req.contains("Content-Length: 3\r\n"));
+        assert!(req.ends_with("\r\n\r\nabc"));
+        // Przekierowanie nie jest wykonywane – wywołujący dostaje kod.
+        let (base, _h) = server(b"HTTP/1.1 302 Found\r\nLocation: /x\r\n\r\n".to_vec()).await;
+        let r = request("DELETE", &base, &[], b"", 100, &local())
+            .await
+            .unwrap();
+        assert_eq!(r.status, 302);
+        for bad in [
+            ("Host", "evil"),
+            ("Content-Length", "1"),
+            ("X-A", "1\r\nX-Evil: 1"),
+            ("X A", "1"),
+        ] {
+            let e = request(
+                "GET",
+                &base,
+                &[(bad.0.into(), bad.1.into())],
+                b"",
+                100,
+                &local(),
+            )
+            .await
+            .unwrap_err();
+            assert!(e.contains("nagłówek"), "{e}");
+        }
+        assert!(
+            request("PATCH", &base, &[], b"", 100, &local())
+                .await
+                .is_err()
+        );
+        // Adres testowy zamiast hosta z adresu: nagłówek Host bez zmian.
+        let (base, h) = server(b"HTTP/1.1 204 No Content\r\n\r\n".to_vec()).await;
+        let addr: SocketAddr = base.trim_start_matches("http://").parse().unwrap();
+        let opts = Options {
+            connect_to: Some(addr),
+            ..Options::default()
+        };
+        let r = request("GET", "https://api.example.com/q", &[], b"", 100, &opts)
+            .await
+            .unwrap();
+        assert_eq!(r.status, 204);
+        let req = String::from_utf8(h.await.unwrap()).unwrap();
+        assert!(req.contains("Host: api.example.com\r\n"), "{req}");
+    }
+
     #[test]
     fn content_types() {
         assert!(content_type_ok("application/json"));
@@ -1022,6 +1192,7 @@ mod tests {
                 .await;
         let strict = Options {
             no_redirects: true,
+            connect_to: None,
             ..local()
         };
         assert!(

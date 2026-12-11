@@ -365,7 +365,8 @@ wiadomości wysłane z innego programu na tym samym koncie i zaległe (z czasem)
 katalog osób w oknie wyszukiwania, polecenia i ustawienia wtyczki, powiadomienia, dane wtyczki i pobieranie przez
 HTTPS (z hostów oznaczonych `plain` – także HTTP). API 3 dodaje okna dialogowe wtyczki (`dialog`, niżej),
 potwierdzenia doręczenia i przeczytania (`message-ack`), błąd wiadomości, prośbę o uwagę, wizytówki, limity
-sieci, konferencje, obrazki i pliki (`protocol.features`).
+sieci, konferencje, obrazki i pliki (`protocol.features`), a od programu 0.8.3 – żądania HTTP do usług sieci
+(`http-request`: metoda, nagłówki z tokenem, formularz albo plik, kod odpowiedzi).
 Bez API 2 zmiany listy z okien programu kończą się
 komunikatem „ta funkcja nie jest jeszcze dostępna”.
 
@@ -466,7 +467,7 @@ do dziennika programu.
 
 | Nazwa | API | Dane | Kiedy |
 |---|---|---|---|
-| `start` (typ `start`) | 1 | `plugin {id, name, version}`, `settings`, `host {api}` (najnowsza wersja programu) | uruchomienie instancji |
+| `start` (typ `start`) | 1 | `plugin {id, name, version}`, `settings`, `host {api, version}` (najnowsza wersja API i od 0.8.3 wersja programu – wtyczka może sprawdzić, czy program zna nowszą akcję, np. `http-request`) | uruchomienie instancji |
 | `connect` | 1 | `login`, `password`, `status`, `description`, `server` (`{host, port}` albo `null` – domyślny sieci) | połączenie konta |
 | `set-status` | 1 | `status` (`available`, `chatty`, `away`, `extended_away`, `busy`; API 2 także `invisible`), `description` | zmiana własnego stanu |
 | `send-message` | 1 | `to` (login kontaktu), `body` (tekst); API 3 także `id` (identyfikator wiadomości – do `message-ack` i `message-error`; litery, cyfry, `-`, `_`, `.`, do 64 znaków; może nie być, np. przy wiadomości do grupy) | wiadomość z okna rozmowy |
@@ -488,7 +489,7 @@ do dziennika programu.
 | `command` | 2 | `command`; z menu kontaktu i okna rozmowy także `contact` (login), `account` | polecenie wtyczki (do kont tej sieci: z menu Program – do wszystkich połączonych, z kontaktu – do jego konta) |
 | `settings` | 2 | wartości pól | użytkownik zmienił ustawienia wtyczki |
 | `storage` | 2 | `key`, `value` (tekst albo `null`) | odpowiedź na `storage-get` |
-| `http-response` | 2 | `request`, `ok`; przy `ok` – `type` (Content-Type albo `null`), `data` (base64); inaczej `error` | odpowiedź na `http-get` albo `http-post` |
+| `http-response` | 2 | `request`, `ok`; przy `ok` – `type` (Content-Type albo `null`), `data` (base64); po `http-request` (API 3) także `status` (kod HTTP) i `headers` (nazwa małymi literami → wartość: `content-type`, `location`, `etag`, `retry-after`, `last-modified` i `x-*`, bez ciasteczek; do 32, wartości do 1024 znaków); inaczej `error` (błąd połączenia, limit) | odpowiedź na `http-get`, `http-post` albo `http-request` |
 | `attention` | 3 | `to` | użytkownik prosi kontakt o uwagę (menu okna rozmowy) |
 | `vcard-get` | 3 | `id` (login kontaktu; własna wizytówka – login konta) | okno „Wizytówka” prosi o dane (`vcard`) – odpowiedź akcją `vcard` |
 | `vcard-set` | 3 | `card` (pola jak w akcji `vcard`, oczyszczone) | użytkownik zapisał własną wizytówkę (`vcard`) – po zapisie w sieci akcja `vcard-saved` |
@@ -534,6 +535,7 @@ do dziennika programu.
 | `storage-get` / `storage-set` | 2 | `key`; `value` (tekst albo `null` – usunięcie) | dane wtyczki (uprawnienie `storage`, te same limity co dla wtyczek JS); odczyt – zdarzenie `storage` |
 | `http-get` | 2 | `request` (własny numer), `url`, `max` (bajty, domyślnie 256 KiB, do 1 MiB) | pobranie `https://` z hostów `plugin.http` (uprawnienie `http`; `http://` – tylko z hostów `plain`, bez portu), bez przekierowań i adresów lokalnych; wynik – zdarzenie `http-response` |
 | `http-post` | 2 | jak `http-get` oraz `body` (tekst, do 64 KiB) i `type` (domyślnie `text/plain; charset=utf-8`) | wysłanie treści żądaniem `POST` – zasady jak w `http-get`; wynik – zdarzenie `http-response` |
+| `http-request` | 3 | `request` (własny numer), `method` (`GET`, `POST`, `PUT`, `DELETE`), `url` (jak w `http-get`), `headers` (obiekt, do 16: `Authorization`, `Accept`, `Accept-Language`, `Content-Language`, `Content-Type`, `If-Match`, `If-None-Match` i `X-*` poza `X-Forwarded-*` i `X-Real-IP`; wartości bez znaków sterujących, do 4 KiB), treść – najwyżej jedno z: `body` (tekst), `form` (obiekt albo lista par `[nazwa, wartość]` – formularz `application/x-www-form-urlencoded`, do 64 pól), `data` (base64) – do 4 MiB, `file` (numer transferu z `file-send`, sieć z `files`; plik do 100 MiB czyta program – wtyczka nie dostaje treści, transfer kończy jej `file-done` albo `file-error`); `max` jak w `http-get` | żądanie do usługi sieci (np. z tokenem sesji) – zasady adresu jak w `http-get` (hosty `plugin.http`, bez przekierowań i adresów lokalnych); `Authorization` tylko po `https://`; `GET` bez treści; wartości nagłówków nie trafiają do komunikatów ani dziennika. Wynik – `http-response` z kodem i nagłówkami także przy 3xx–5xx |
 | `vcard` | 3 | `id`, `card` – pola wizytówki: `full_name`, `nickname`, `given`, `middle`, `family`, `cell_phone`, `url`, `role`, `birthday`, `emails` (lista), `description`, `org_name`, `org_unit`, `title`, `home` i `work` (`street`, `extra`, `locality`, `region`, `postcode`, `country`, `phone`, `fax`); brak `card` – pusta | wizytówka do okna „Wizytówka”; nieznane pole – odrzucona; program przycina pola i usuwa znaki sterujące |
 | `vcard-saved` | 3 | – | sieć zapisała własną wizytówkę (`vcard-set`) – okno „Wizytówka” się zamyka; błąd – akcja `error` |
 | `message-ack` | 3 | `from` (kontakt), `id` (z `send-message`), `state` (`delivered` albo `read`) | znacznik doręczenia albo przeczytania przy wiadomości w oknie rozmowy – jak potwierdzenia XMPP |

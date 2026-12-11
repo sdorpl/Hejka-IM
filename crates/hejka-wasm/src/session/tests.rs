@@ -170,6 +170,7 @@ fn config(api: u64, server: Option<(String, u16)>) -> Config {
         host: None,
         description_limit: None,
         features: Vec::new(),
+        http_test: None,
     }
 }
 
@@ -1652,6 +1653,139 @@ async fn api3_user_files() {
     );
     let r = peer.event("open-file-reply").await;
     assert!(r["error"].as_str().unwrap().contains("za duży"), "{r}");
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+}
+
+/// Serwer HTTP jednego żądania na tym komputerze: oddaje odebrane żądanie, odsyła `reply`.
+async fn http_once(
+    reply: &'static [u8],
+) -> (std::net::SocketAddr, tokio::task::JoinHandle<String>) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = l.local_addr().unwrap();
+    let h = tokio::spawn(async move {
+        let (mut s, _) = l.accept().await.unwrap();
+        let mut req = Vec::new();
+        let mut buf = [0u8; 4096];
+        loop {
+            let n = s.read(&mut buf).await.unwrap();
+            req.extend_from_slice(&buf[..n]);
+            if let Some(end) = req.windows(4).position(|w| w == b"\r\n\r\n") {
+                let head = String::from_utf8_lossy(&req[..end]).to_ascii_lowercase();
+                let len = head
+                    .lines()
+                    .find_map(|l| l.strip_prefix("content-length: "))
+                    .and_then(|v| v.trim().parse::<usize>().ok())
+                    .unwrap_or(0);
+                if req.len() >= end + 4 + len {
+                    break;
+                }
+            }
+            if n == 0 {
+                break;
+            }
+        }
+        s.write_all(reply).await.unwrap();
+        s.shutdown().await.ok();
+        String::from_utf8_lossy(&req).into_owned()
+    });
+    (addr, h)
+}
+
+/// API 3 `http-request`: metoda, nagłówki z listy, formularz i plik z transferu programu;
+/// odpowiedź z każdym kodem i wybranymi nagłówkami. Odmowy: nagłówek spoza listy, token po
+/// `http://`, treść przy GET, host spoza listy – bez odpowiedzi.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_http_request() {
+    let host = Arc::new(TestHost::default());
+    let mut cfg = config(3, None);
+    cfg.host = Some(host.clone());
+    cfg.features = vec!["files".into()];
+    cfg.http = vec!["*.example.com".into(), "plain.example.org".into()];
+    cfg.http_plain = vec!["plain.example.org".into()];
+    let (addr, server) = http_once(
+        b"HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nSet-Cookie: s=1\r\nX-Limit: 5\r\nContent-Length: 13\r\n\r\n{\"error\":\"l\"}",
+    )
+    .await;
+    cfg.http_test = Some(addr);
+    let (handle, mut rx, mut peer) = online(cfg).await;
+    let sync = |peer: &Peer| peer.act("storage-get", json!({ "key": "x" }));
+    for bad in [
+        json!({ "request": 1, "method": "GET", "url": "https://api.example.com/", "headers": { "Host": "x" } }),
+        json!({ "request": 1, "method": "GET", "url": "https://api.example.com/", "headers": { "Cookie": "a" } }),
+        json!({ "request": 1, "method": "GET", "url": "http://plain.example.org/", "headers": { "Authorization": "IMToken t" } }),
+        json!({ "request": 1, "method": "GET", "url": "https://api.example.com/", "body": "x" }),
+        json!({ "request": 1, "method": "PATCH", "url": "https://api.example.com/" }),
+        json!({ "request": 1, "method": "GET", "url": "https://example.net/" }),
+        json!({ "request": 1, "method": "POST", "url": "https://api.example.com/", "body": "a", "form": {} }),
+        json!({ "request": 1, "method": "PUT", "url": "https://api.example.com/", "file": 5 }),
+    ] {
+        peer.act("http-request", bad);
+    }
+    sync(&peer);
+    peer.event("storage").await;
+    peer.act(
+        "http-request",
+        json!({ "request": 2, "method": "POST", "url": "https://vegas.example.com/r/pl:1",
+                "headers": { "Authorization": "IMToken sekret", "Accept": "application/json" },
+                "form": [["gender", 2], ["age_ranges[]", "16,30"]] }),
+    );
+    let r = peer.event("http-response").await;
+    assert_eq!(r["request"], 2);
+    assert_eq!(r["ok"], true);
+    assert_eq!(r["status"], 403);
+    assert_eq!(r["headers"]["x-limit"], "5");
+    assert!(r["headers"].get("set-cookie").is_none());
+    assert_eq!(
+        B64.decode(r["data"].as_str().unwrap()).unwrap(),
+        b"{\"error\":\"l\"}"
+    );
+    let req = server.await.unwrap();
+    assert!(req.starts_with("POST /r/pl:1 HTTP/1.1\r\n"), "{req}");
+    assert!(req.contains("Host: vegas.example.com\r\n"));
+    assert!(req.contains("Authorization: IMToken sekret\r\n"));
+    assert!(req.contains("Content-Type: application/x-www-form-urlencoded\r\n"));
+    assert!(req.ends_with("\r\n\r\ngender=2&age_ranges%5B%5D=16%2C30"));
+    // Plik z transferu programu jako treść PUT.
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+    let (addr, server) = http_once(
+        b"HTTP/1.1 201 Created\r\nX-Gged-Target-Path: /OUTBOX/a.txt\r\nContent-Length: 0\r\n\r\n",
+    )
+    .await;
+    let mut cfg = config(3, None);
+    cfg.host = Some(host.clone());
+    cfg.features = vec!["files".into()];
+    cfg.http = vec!["drive.example.com".into()];
+    cfg.http_test = Some(addr);
+    let (handle, mut rx, mut peer) = online(cfg).await;
+    let out = OUT_BASE_TEST + 1;
+    handle.send(Command::Plugin {
+        name: "file-send".into(),
+        data: json!({ "transfer": out, "to": "bob@demo", "name": "a.txt", "size": OUTGOING.len() }),
+    });
+    peer.event("file-send").await;
+    peer.act(
+        "http-request",
+        json!({ "request": 3, "method": "PUT", "url": "https://drive.example.com/me/a.txt",
+                "headers": { "X-Gged-Upload-Id": "77", "Content-Type": "text/plain" }, "file": out }),
+    );
+    let r = peer.event("http-response").await;
+    assert_eq!(r["status"], 201);
+    assert_eq!(r["headers"]["x-gged-target-path"], "/OUTBOX/a.txt");
+    let req = server.await.unwrap();
+    assert!(req.contains("X-Gged-Upload-Id: 77\r\n"), "{req}");
+    assert!(req.ends_with(std::str::from_utf8(OUTGOING).unwrap()));
+    // Ten sam plik drugi raz – odmowa (już przeczytany); koniec transferu – akcją wtyczki.
+    peer.act(
+        "http-request",
+        json!({ "request": 4, "method": "PUT", "url": "https://drive.example.com/me/a.txt", "file": out }),
+    );
+    peer.act("file-done", json!({ "transfer": out }));
+    sync(&peer);
+    peer.event("storage").await;
+    assert_eq!(host.ends.lock().unwrap().pop(), Some((out, Ok(()))));
     handle.send(Command::Disconnect);
     until(&mut rx, |e| *e == Event::Closed).await;
 }

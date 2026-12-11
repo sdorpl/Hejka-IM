@@ -20,11 +20,13 @@
 //! (`hook-register`, `hook-send`, zdarzenie `hook`) i zapis nowego hasła konta
 //! (`account-password` – tylko hasło wpisane w oknie wtyczki), wizytówki (`vcard-get`, `vcard`)
 //! konferencje sieci ([`rooms`], funkcja `rooms` w `protocol.features`), obrazki w wiadomościach
-//! ([`images`], funkcja `images`) i przesyłanie plików ([`files`], funkcja `files`).
+//! ([`images`], funkcja `images`), przesyłanie plików ([`files`], funkcja `files`) i żądania
+//! HTTP do usług sieci ([`httpreq`]: `http-request` – metoda, nagłówki, treść, kod odpowiedzi).
 
 mod dialog;
 mod directory;
 mod files;
+mod httpreq;
 mod images;
 mod rooms;
 mod userfile;
@@ -223,6 +225,9 @@ pub struct Config {
     pub description_limit: Option<usize>,
     /// Funkcje sieci z opisu wtyczki (`protocol.features`, API 3), np. `rooms`.
     pub features: Vec<String>,
+    /// Tylko testy: żądania HTTP wtyczki idą zwykłym TCP pod ten adres (serwer testowy usług),
+    /// po tych samych sprawdzeniach adresu i hosta. Program zawsze `None`.
+    pub http_test: Option<std::net::SocketAddr>,
 }
 
 impl std::fmt::Debug for Config {
@@ -283,6 +288,8 @@ enum SocketEvent {
     Untrusted(u32, Box<hejka_xmpp::CertInfo>),
     /// Wynik `http-get` albo `http-post`: identyfikator prośby i treść z rodzajem albo błąd.
     Http(u32, Result<(Vec<u8>, Option<String>), String>),
+    /// Wynik `http-request` (API 3): kod, nagłówki i treść albo błąd połączenia.
+    HttpRequest(u32, Result<hejka_xmpp::http::Response, String>),
 }
 
 struct Socket {
@@ -376,7 +383,7 @@ async fn run(
         "api": s.cfg.api, "type": "start",
         "plugin": { "id": s.cfg.plugin, "name": s.cfg.name, "version": s.cfg.version },
         "settings": s.cfg.settings,
-        "host": { "api": API },
+        "host": { "api": API, "version": env!("CARGO_PKG_VERSION") },
     });
     s.deliver(start);
     let connect = s.event(
@@ -788,6 +795,10 @@ impl Session {
                         json!({ "request": id, "ok": false, "error": contact::clean_text(&e, MAX_REASON) }),
                     ),
                 }
+            }
+            SocketEvent::HttpRequest(id, result) => {
+                self.http.retain(|r| *r != id);
+                self.event("http-response", httpreq::response(id, result))
             }
             SocketEvent::Untrusted(id, info) => {
                 // Jak przy koncie XMPP: okno certyfikatu, połączenie kończy się bez ponawiania;
@@ -1307,6 +1318,7 @@ impl Session {
             "room-joined" | "room-participant" | "room-message" | "room-left"
             | "room-invitation" => self.room_action(name, args)?,
             "save-file" | "open-file" => self.user_file_action(name, args)?,
+            "http-request" => self.http_request(args)?,
             "dialog-close" => {
                 let request = u32_arg(args, "request").ok_or("brak „request”")?;
                 if self.dialog.as_ref().is_some_and(|d| d.request == request) {
@@ -1369,6 +1381,7 @@ impl Session {
             proxy: self.cfg.network.proxy.clone(),
             allow_local: false,
             no_redirects: true,
+            connect_to: self.cfg.http_test,
         };
         tokio::spawn(async move {
             let r = match body {

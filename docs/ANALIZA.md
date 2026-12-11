@@ -1132,6 +1132,9 @@ do `gg.wasm` i uruchamiany przez wykonawcę WASM w rdzeniu (`crates/hejka-wasm`,
     konta (nowy token zastępuje stary) i dodaje do żądań HTTP usług GG nagłówek `Authorization: IMToken <token>`
     – **tylko po HTTPS** (po HTTP odmawia). Kluczy aplikacji ani OAuth do tych usług nie trzeba – wystarcza
     token z sesji protokołu. Bez tokenu usługi odpowiadają 401 (sprawdzone bez konta: Dysk, lista, awatary).
+  - *Hejka – żądania usług z tokenem (program 0.8.3).* Wtyczki protokołowe dostały akcję `http-request` (API 3:
+    metoda, nagłówki, formularz, plik z transferu programu, kod i nagłówki odpowiedzi); `Authorization` program
+    przepuszcza tylko po HTTPS – jak klient GG, który tokenu po HTTP nie wysyła.
   - *Strona konta.* `POST` (pusta treść) na adres tokenu sesji centrum logowania z `IMToken` → JSON
     `result.token` (jednorazowy kod) → przeglądarka z `login.gg.pl/mobileauthorize?target=profile&code=…&userId=…`
     (zalogowana strona edycji profilu, bez podawania hasła). Hejka (dodatek 3.5.1) otwiera na razie statyczny

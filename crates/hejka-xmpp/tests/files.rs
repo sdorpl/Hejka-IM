@@ -248,6 +248,7 @@ async fn file_upload_slot_put_and_link() {
         proxy: None,
         allow_local: true,
         no_redirects: false,
+        connect_to: None,
     };
     http::put_file(
         &put,
