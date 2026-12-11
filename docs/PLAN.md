@@ -1236,15 +1236,15 @@ rdzeń z `../Hejka-IM`). Scenariusz okna „gg” – gdy jest paczka z `tools/b
   (b) API wtyczek – żądanie HTTP z nagłówkami, `PUT` z treścią binarną z pliku wskazanego przez użytkownika
   i nagłówki odpowiedzi (średnia–duża, decyzja użytkownika – zmiana API 3 i uprawnień); (c) wysyłanie pliku
   w dodatku (średnia); (d) odbiór – pokazanie nazwy i rozmiaru z `attachments` przy odnośniku (mała).
-- ☐ Strona konta GG zalogowana (z analizy klienta GG): `POST` z `IMToken` na `login.mpa.gg.pl/sessionToken/
+- ✅ (dodatek 3.6, niżej „Rozbudowa dodatku GG…”, krok 2) Strona konta GG zalogowana (z analizy klienta GG): `POST` z `IMToken` na `login.mpa.gg.pl/sessionToken/
   user,<numer>` → jednorazowy kod → `login.gg.pl/mobileauthorize?target=profile&code=…&userId=…`
   w przeglądarce. Wymaga (a) z „Pliki GG” i nagłówka `Authorization` w `http-post` (mała–średnia, zmiana API).
   Uzgodnić z równoległą pracą nad stroną konta gg.pl.
-- ☐ Błędy zaproszeń do konferencji GG (z analizy klienta GG, mała, z testem): pakiet 0x47 od serwera to kod
+- ✅ (dodatek 3.6) Błędy zaproszeń do konferencji GG (z analizy klienta GG, mała, z testem): pakiet 0x47 od serwera to kod
   błędu (1 uprawnienia, 2 klient, 3 serwer, 16 „zapraszany nie ma Cię na liście”, 32 już zaproszony) –
   dodatek dziś go pomija; komunikat w oknie konferencji. ☐ Usuwanie uczestnika (0x53) i tworzenie od razu
   z uczestnikami (`CliConferenceCreateInvite` 0xb0) – do rozważenia po teście konferencji numerem testowym.
-- ☐ Stare zaproszenie DCC7 (0x20) – odrzucić pakietem 0x22 (powód 6) jak klient GG, żeby nadawca nie czekał
+- ✅ (dodatek 3.6) Stare zaproszenie DCC7 (0x20) – odrzucić pakietem 0x22 (powód 6) jak klient GG, żeby nadawca nie czekał
   (mała, z testem).
 - ☐ Przeczytanie i usuwanie wiadomości GG (z analizy klienta GG; pakiety 0x99/0x9a/0xb1 i 0xb1–0xb6): znaczniki
   „przeczytana” i wiadomość usunięta przez nadawcę (flaga 0x08000000) – średnia, wymaga sprawdzenia, czy serwer
@@ -1257,7 +1257,7 @@ rdzeń z `../Hejka-IM`). Scenariusz okna „gg” – gdy jest paczka z `tools/b
   user,<numer>`) działają z `IMToken`, bez OAuth – wymagają tego samego rozszerzenia API co pliki (średnia;
   decyzja użytkownika – wcześniejsze „✖, wymaga OAuth” dotyczyło API z kluczami klienta, nie tokenu sesji).
 
-### Rozbudowa dodatku GG o funkcje klienta GG ☐ (plan 2026-12-11, zlecenie użytkownika)
+### Rozbudowa dodatku GG o funkcje klienta GG ◐ (plan 2026-12-11, zlecenie użytkownika; dodatek 3.6 – wymaga programu 0.8.3)
 
 Wzór: oficjalny klient GG na Androida 4.39.16 (`docs/ANALIZA.md` § „Sieć GG”, „Analiza klienta GG na Androida”;
 surowe wyniki poza repo, `/srv/build/gg-re/`). Kod klienta nie trafia do repo – tylko własny opis. Punkty
@@ -1282,17 +1282,23 @@ potem sprawdzenie numerem testowym użytkownika (tylko za jego zgodą, bez pisan
   (`labels`) i pole wyboru (`kind: choice`, `options`); do 8 żądań HTTP sesji naraz (usługi obok awatarów).
   Testy `api3_open_after_user_action`, `labels_and_choices`; zrzut `siec-wtyczki` (okno wtyczki z polem wyboru
   i napisem „Potwierdź”, okno wyższe – 400 px).
-- ☐ Dodatek: `IMTOKEN` (0x8c) trzymany tylko w pamięci, nie w logu ani konsoli (maskowanie jak hasło); hosty
-  `*.mpa.gg.pl` w `plugin.http`. Mała.
-- ☐ Dodatek: zdarzenia JSON serwera (`EVENT110` / `SrvEvent`, typ tekstowy + JSON) rozdzielane według typu –
-  dziś pomijane; podstawa ruletki i powiadomień. Mała.
+- ✅ Dodatek 3.6: `IMTOKEN` (0x8c) tylko w pamięci (`Token` bez treści w `Debug`, żądania bez wartości nagłówków
+  w `Debug`, token nie trafia do dziennika ani komunikatów; koniec połączenia go usuwa); hosty `*.mpa.gg.pl`
+  w `plugin.http`. Konsola XML programu nie pokazuje ruchu wtyczek – maskowanie niepotrzebne. ☐ numerem
+  testowym: czy serwer przysyła token także po logowaniu wariantem GG 11 z libgadu (dziś: tak, 2026-12-11).
+- ✅ Dodatek 3.6: zdarzenia JSON serwera (`EVENT110` 0x84: rodzaj 2 = JSON, typ tekstowy w polu 4) rozdzielane
+  według typu (`vegas/roulette_result`; inne – pomijane) i potwierdzane `ACK110` rodzaju 6 z polem „zrozumiane”
+  (jak klient GG); serwer testowy wysyła zdarzenia i liczy potwierdzenia. ☐ Powiadomienia `notifications/*` –
+  krok 4.
 
 **Krok 1 – sam protokół (bez zmian API, od razu)**
-- ☐ Błędy zaproszeń do konferencji (0x47 → komunikat w oknie konferencji), `SrvError` (0x9f → błąd przy
-  wiadomości). Mała.
+- ✅ Dodatek 3.6: błędy zaproszeń do konferencji (0x47: identyfikator, numer, kod – 1, 2, 3, 16; 32 „już
+  zaproszony” bez komunikatu) – komunikat programu (wiersza informacji w oknie pokoju wtyczka sieci nie ma);
+  `SrvError` (0x9f) – potwierdzenie rodzaju 5 i błąd przy wysłanej wiadomości o tym numerze (inne – dziennik).
+  ☐ numerem testowym: zaproszenie osoby bez wzajemnej znajomości (kod 16).
 - ☐ Konferencje: tworzenie od razu z uczestnikami (0xb0), usunięcie uczestnika (0x53, w menu uczestnika – gdy
   mamy uprawnienia), informacja „X dodał/usunął Y” z 0x9e (wiersz informacji w rozmowie). Mała–średnia.
-- ☐ Odrzucenie DCC7 (0x20 → 0x22, powód 6). Mała.
+- ✅ Dodatek 3.6: odrzucenie DCC7 (0x20 → 0x22: nadawca, identyfikator, powód 6 – układ z klienta GG).
 - ☐ Ustawienia prywatności konta (0x9b `AccountSetting`): „Wiadomości od nieznajomych”, „Stan dla nieznajomych”,
   „Odnośniki, zdjęcia i pliki od nieznajomych” – zapis na serwerze (dziś odnośniki ukrywa tylko dodatek);
   ustawienia logiczne + `protocol.menu`. Mała–średnia.
@@ -1305,14 +1311,27 @@ potem sprawdzenie numerem testowym użytkownika (tylko za jego zgodą, bez pisan
 **Krok 2 – usługi z tokenem (po kroku 0)**
 - ☐ Pliki przez Dysk GG: wysyłanie (`PUT /me/sfpfile/OUTBOX/<nazwa>` → `/me/publink` → odnośnik wiadomością),
   odbiór – nazwa, rozmiar i „Zapisz” z `attachments`; deklaracja `files`. Średnia.
-- ☐ Zalogowana strona konta („Moje konto na stronie sieci…”: `sessionToken` → `mobileauthorize`); dziś adres
-  statyczny (dodatek 3.5.1). Mała.
+- ✅ Dodatek 3.6: zalogowana strona konta – polecenie „Moje konto GG na stronie (zalogowane)…” (menu Program):
+  `POST login.mpa.gg.pl/sessionToken/user,<numer>` z tokenem → `result.token` (sprawdzany: litery, cyfry,
+  `-_.~`) → `open-url` `login.gg.pl/mobileauthorize?target=profile&code=…&userId=…`; adres statyczny
+  `links.account` zostaje. Test: `services_account_page` (serwer testowy). ☐ numerem testowym.
 - ☐ Własny awatar (`PUT`/`DELETE avatars.mpa.gg.pl`) i zapis własnej wizytówki (`PUT pubdir…/persons`) – okna
-  programu „Wizytówka” i awatar konta. Średnia.
+  programu „Wizytówka” i awatar konta. Średnia. API gotowe (`http-request` z `form`/`data`); wstrzymane:
+  `PUT` wizytówki zastępuje wszystkie pola (klient wysyła 12 pól – `labelSrc`, `nick`, `name`, `surname`,
+  `birth`, `gender`, `city`, `phone`, `email`, `wwwUrl`, `education`, `profession`), a formatu `birth`
+  i `labelSrc` nie znamy – najpierw odczyt `GET /persons/user,<numer>` numerem testowym, żeby nie wyczyścić
+  profilu; awatar konta – program nie ma jeszcze zdarzenia „ustaw własny awatar” dla wtyczek (zmiana API).
 - ☐ Wiadomości głosowe – pobranie i odtworzenie w oknie rozmowy. Mała–średnia.
 
 **Krok 3 – losowanie rozmówcy („Ruletka”, wzór: „Lucky Pick” klienta GG; po krokach 0 i 2 – wizytówka)**
-- ☐ Polecenie „Losuj rozmówcę GG…” w menu słoneczka i menu Program. Okno – akcja `dialog` (bez nowego API okien):
+- ✅ (dodatek 3.6, serwer testowy; ☐ numerem testowym) Polecenie „Losuj rozmówcę GG…” – na razie tylko menu
+  Program (polecenia wtyczek nie mają miejsca w menu słoneczka). Zrobione: okno kryteriów (pole wyboru płci, wiek
+  od–do przycinany do 16–120, zapamiętane w danych dodatku – uprawnienie `storage`), żądanie z formularzem
+  bez położenia, wynik ze zdarzenia (także gdy wyprzedzi odpowiedź HTTP), karta z „Rozmawiaj” (`open` chat),
+  „Losuj ponownie”, „Dodaj do kontaktów” (`open` add-contact), komunikaty: limit (`appStatus` 201), konto
+  zawieszone (202), za stara wersja (203), brak tokenu (401), brak dopasowania (30 s bez wyniku). Bez awatara
+  na karcie (☐ – obrazek z `avatars.gg.pl` do 64 KiB) i bez „Zgłoś” (niżej). Testy `roulette_flow`,
+  `services_roulette`. Pierwotny opis: Okno – akcja `dialog` (bez nowego API okien):
   kryteria (płeć: wszyscy / mężczyźni / kobiety; wiek od–do, 16–120; zapamiętane w ustawieniach dodatku),
   „Losuj”. Żądanie `POST vegas.mpa.gg.pl/roulettes/gg/pl:<numer>` (`gender`, `age_ranges[]`; **bez położenia** –
   odstępstwo od wzoru, prywatność), wynik przychodzi zdarzeniem `vegas/roulette_result` (krok 0): karta osoby
@@ -1322,7 +1341,8 @@ potem sprawdzenie numerem testowym użytkownika (tylko za jego zgodą, bez pisan
 - ☐ Własny profil przed pierwszym losowaniem (wiek, płeć, miasto, „o mnie”, awatar – wzór pokazuje „Twój profil”)
   – z kroku 2. Mała.
 - ☐ Zgłoszenie nadużycia (`nemesis.mpa.gg.pl/abuse-reports`) w menu kontaktu spoza listy i karcie losowania.
-  Mała.
+  Mała. Wstrzymane: adres jest w konfiguracji klienta GG, ale kod klienta go nie używa (formularz zgłoszenia
+  nieznany) – do ustalenia numerem testowym albo pominięcia.
 - ✖ Reklamy i „monety” za reklamy (wzór: ograniczenie losowań w kliencie) – bez reklam; jeśli serwer sam liczy
   limit, pokazujemy jego komunikat. ☐ Sprawdzić numerem testowym, czy serwer przyjmuje losowanie od programu
   bez reklam i ile wiadomości do nieznajomych wolno bez GG Premium (`ggpremiumLimit`).
@@ -1346,6 +1366,15 @@ adresowej telefonu (dane osób trzecich), rejestracja przez SMS w programie (zos
 i wizytówka – OAuth”; (3) losowanie bez położenia; (4) pobieranie historii z serwera do archiwum – domyślnie
 włączone czy na żądanie; (5) test kroków 2–4 numerem testowym (losowanie pokazuje cudze profile, wiadomości do
 wylosowanych – tylko ręcznie przez użytkownika).
+Decyzje z 2026-12-11: (1) i (2) – zgoda; (3) – bez położenia; (4) – historia tylko na żądanie (polecenie).
+
+**Do sprawdzenia numerem testowym (dodatek 3.6, program 0.8.3; za zgodą użytkownika):** (a) po zalogowaniu przychodzi
+`IMTOKEN`, „Moje konto GG na stronie (zalogowane)…” otwiera stronę profilu bez hasła; (b) „Losuj rozmówcę GG…”:
+kryteria, czy serwer przyjmuje losowanie bez położenia i bez reklam, karta osoby, „Rozmawiaj” (okno rozmowy
+z kimś spoza listy – wiadomość wysyła tylko użytkownik), „Losuj ponownie” do komunikatu limitu (treść
+`appStatus`), „Dodaj do kontaktów”; (c) potwierdzenia `EVENT110` – czy serwer przestaje powtarzać zdarzenia;
+(d) zaproszenie do konferencji kogoś bez wzajemnej znajomości (kod 16); (e) plik ze starego GG (DCC7) –
+nadawca dostaje odmowę.
 
 ### Przepisanie dodatku GG na API 2 ✅ (zlecenie użytkownika 2026-12-09; sprawdzenie w sieci GG – ☐ numerem testowym)
 

@@ -1137,6 +1137,16 @@ do `gg.wasm` i uruchamiany przez wykonawcę WASM w rdzeniu (`crates/hejka-wasm`,
     przepuszcza tylko po HTTPS – jak klient GG, który tokenu po HTTP nie wysyła.
     Do tego `open-url`/`open` (strona albo okno rozmowy po działaniu użytkownika) i w oknie wtyczki własne napisy
     przycisków i pole wyboru – okno losowania rozmówcy składa się z nich bez własnego HTML.
+  - *Zdarzenia, błędy, losowanie (ustalone 2026-12-11 przy dodatku 3.6).* `EVENT110` (0x84) klient potwierdza
+    `ACK110` rodzaju **6** (numer z pola 2, pole 3 „zrozumiane” – wynik obsługi), dane JSON ma rodzaj 2, typ
+    tekstowy w polu 4. `SrvError` (0x9f) – potwierdzenie rodzaju **5**. Odrzucenie DCC7: pakiet 0x22 = nadawca
+    (4 B), identyfikator (8 B), powód 6. Błąd zaproszenia 0x47: identyfikator (8 B), numer (4 B), kod (4 B).
+    Losowanie: formularz `gender` (1 – kobiety, 2 – mężczyźni, brak – wszyscy), `age_ranges[]` = „od,do”
+    (16–120), opcjonalnie `lat`/`lng` (Hejka nie wysyła); odpowiedź 200 `result.roulette_id`, odmowa 403
+    z `appStatus` (201 limit losowań, 202 konto zawieszone, 203 za stara wersja); wynik – zdarzenie
+    `vegas/roulette_result` (`roulette_id`, `user`: `uin`, `age`, `gender`, `label`, `city`,
+    `status_description`, `about_me`). Klient liczy „monety” za reklamy – limit po stronie serwera nieznany.
+    Adres zgłoszeń nadużyć (`nemesis`) jest w konfiguracji, ale kod klienta go nie używa.
   - *Strona konta.* `POST` (pusta treść) na adres tokenu sesji centrum logowania z `IMToken` → JSON
     `result.token` (jednorazowy kod) → przeglądarka z `login.gg.pl/mobileauthorize?target=profile&code=…&userId=…`
     (zalogowana strona edycji profilu, bez podawania hasła). Hejka (dodatek 3.5.1) otwiera na razie statyczny
