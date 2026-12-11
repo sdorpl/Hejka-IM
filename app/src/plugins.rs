@@ -1954,6 +1954,33 @@ impl hejka_wasm::PluginHost for ProtocolHost {
         Ok(())
     }
 
+    fn open(&self, target: &hejka_wasm::Open) -> Result<(), String> {
+        use hejka_wasm::Open;
+        let account = self.account;
+        let target = match target {
+            Open::Url(url) => return crate::services::open_url(self.app.clone(), url.clone()),
+            Open::Chat(jid) => OpenTarget::Chat {
+                account,
+                jid: jid.clone(),
+            },
+            Open::VCard(jid) => OpenTarget::VCard {
+                account,
+                jid: jid.clone(),
+            },
+            Open::AddContact(jid) => OpenTarget::AddContact {
+                account: Some(account),
+                jid: jid.clone(),
+            },
+        };
+        let (app, id) = (self.app.clone(), self.id.clone());
+        tauri::async_runtime::spawn(async move {
+            if let Err(e) = open_window(&app, &id, target).await {
+                eprintln!("Hejka IM: wtyczka {id}: okno: {e}");
+            }
+        });
+        Ok(())
+    }
+
     fn dialog(&self, dialog: Option<&hejka_wasm::Dialog>) -> Result<(), String> {
         let name = self.name();
         crate::protocols::dialog_set(&self.app, self.account, &name, dialog.map(|d| &d.view));

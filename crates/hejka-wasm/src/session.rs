@@ -28,9 +28,11 @@ mod directory;
 mod files;
 mod httpreq;
 mod images;
+mod open;
 mod rooms;
 mod userfile;
 
+pub use open::Open;
 pub use userfile::MAX_USER_FILE;
 
 pub use dialog::Dialog;
@@ -68,8 +70,9 @@ use crate::sandbox::{API, Instance, Limits, MIN_API, PluginError};
 pub const MAX_SOCKETS: usize = 4;
 /// Najwięcej zegarów jednej sesji.
 pub const MAX_TIMERS: usize = 16;
-/// Najwięcej pobrań HTTP jednej sesji naraz (API 2).
-pub const MAX_HTTP: usize = 4;
+/// Najwięcej pobrań HTTP jednej sesji naraz (API 2; od 0.8.3 – 8, żeby usługi sieci miały
+/// miejsce obok pobrań awatarów).
+pub const MAX_HTTP: usize = 8;
 /// Domyślny i największy rozmiar odpowiedzi `http-get` (bajty).
 pub const HTTP_DEFAULT: usize = 256 * 1024;
 pub const HTTP_MAX: usize = 1024 * 1024;
@@ -161,6 +164,12 @@ pub trait PluginHost: Send + Sync {
     fn open_file(&self, request: u32, title: &str) -> Result<(), String> {
         let _ = (request, title);
         Err("pliki użytkownika niedostępne".into())
+    }
+    /// Strona w przeglądarce albo okno programu dla kontaktu tej sieci (API 3, `open-url`,
+    /// `open`) – sesja przepuszcza je tylko po poleceniu użytkownika ([`Open`]).
+    fn open(&self, target: &Open) -> Result<(), String> {
+        let _ = target;
+        Err("okna programu niedostępne".into())
     }
 }
 
@@ -330,6 +339,9 @@ struct Session {
     file_grant: Option<Instant>,
     /// Okno pliku czeka na użytkownika.
     user_file: Option<userfile::UserFile>,
+    /// Chwila ostatniego polecenia użytkownika albo odpowiedzi w oknie wtyczki – po niej jedno
+    /// `open` albo `open-url` ([`open::GRANT`]).
+    gesture: Option<Instant>,
 }
 
 /// Kanał zdarzeń sesji (jak z `hejka_xmpp::spawn`).
@@ -378,6 +390,7 @@ async fn run(
         transfers: HashMap::new(),
         file_grant: None,
         user_file: None,
+        gesture: None,
     };
     let start = json!({
         "api": s.cfg.api, "type": "start",
@@ -670,6 +683,7 @@ impl Session {
                     Ok(reply) => {
                         self.typed_passwords = dialog.typed_passwords(&reply);
                         self.dialog = None;
+                        self.gesture = Some(Instant::now());
                         self.event("dialog-reply", reply)
                     }
                     Err(e) => {
@@ -714,6 +728,7 @@ impl Session {
             // Polecenie użytkownika – po nim wtyczka API 3 może otworzyć jedno okno pliku.
             Command::Plugin { name, data } if v2 && name == "command" => {
                 self.file_grant = Some(Instant::now());
+                self.gesture = Some(Instant::now());
                 self.event(&name, data)
             }
             Command::Plugin { name, data }
@@ -1319,6 +1334,7 @@ impl Session {
             | "room-invitation" => self.room_action(name, args)?,
             "save-file" | "open-file" => self.user_file_action(name, args)?,
             "http-request" => self.http_request(args)?,
+            "open" | "open-url" => self.open_action(name, args)?,
             "dialog-close" => {
                 let request = u32_arg(args, "request").ok_or("brak „request”")?;
                 if self.dialog.as_ref().is_some_and(|d| d.request == request) {

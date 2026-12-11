@@ -393,7 +393,7 @@ pub fn spawn(app: &AppHandle, acc: &Account, password: Secret) -> Result<(Handle
 /// Najwięcej okien wtyczek czekających naraz (po jednym na konto).
 const MAX_DIALOGS: usize = 16;
 /// Okno wtyczki – rozmiar na komputerze.
-const DIALOG_SIZE: (f64, f64) = (460.0, 340.0);
+const DIALOG_SIZE: (f64, f64) = (460.0, 400.0);
 
 /// Okna wtyczek protokołowych czekające na odpowiedź: konto → (nazwa wtyczki, dane okna
 /// sprawdzone w `hejka-wasm`). Okno programu pokazuje pierwsze; po odpowiedzi – następne.

@@ -1,5 +1,5 @@
-// Okno wtyczki protokołowej (API 3, akcja „dialog”): tytuł, tekst, pola tekstowe i hasła,
-// obrazek, tabela i przyciski z listy stałych. Dane sprawdził rdzeń; tu wstawiane jako tekst.
+// Okno wtyczki protokołowej (API 3, akcja „dialog”): tytuł, tekst, pola tekstowe, hasła i wyboru,
+// obrazek, tabela i przyciski z listy stałych (z napisami programu albo własnymi wtyczki). Dane sprawdził rdzeń; tu wstawiane jako tekst.
 // Kilka kont z oknem naraz – okno pokazuje pierwsze, po odpowiedzi następne.
 "use strict";
 
@@ -54,11 +54,18 @@ function show(v) {
   for (const f of d.fields) {
     const label = el("label", f.label || f.name);
     label.className = "field";
-    const input = el("input");
-    input.type = f.kind === "password" ? "password" : "text";
-    input.maxLength = f.max;
-    input.value = f.value;
-    input.autocomplete = "off";
+    let input;
+    if (f.kind === "choice") {
+      input = el("select");
+      for (const o of f.options || []) input.append(new Option(o, o));
+      input.value = f.value;
+    } else {
+      input = el("input");
+      input.type = f.kind === "password" ? "password" : "text";
+      input.maxLength = f.max;
+      input.value = f.value;
+      input.autocomplete = "off";
+    }
     input.dataset.name = f.name;
     label.append(input);
     form.append(label);
@@ -66,14 +73,14 @@ function show(v) {
   const footer = $("#buttons");
   footer.replaceChildren();
   for (const b of d.buttons) {
-    const button = el("button", LABELS[b] || b);
+    const button = el("button", (d.labels && d.labels[b]) || LABELS[b] || b);
     button.type = "button";
     button.className = "button";
     button.dataset.button = b;
     button.addEventListener("click", () => answer(b));
     footer.append(button);
   }
-  const first = form.querySelector("input");
+  const first = form.querySelector("input, select");
   if (first) first.focus();
 }
 
@@ -98,7 +105,9 @@ async function answer(button) {
   if (!current || answering) return;
   answering = true;
   const values = {};
-  for (const input of $("#fields").querySelectorAll("input")) values[input.dataset.name] = input.value;
+  for (const input of $("#fields").querySelectorAll("input, select")) {
+    values[input.dataset.name] = input.value;
+  }
   const { account, dialog } = current;
   current = null;
   try {

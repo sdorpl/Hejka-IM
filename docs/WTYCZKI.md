@@ -536,6 +536,8 @@ do dziennika programu.
 | `http-get` | 2 | `request` (własny numer), `url`, `max` (bajty, domyślnie 256 KiB, do 1 MiB) | pobranie `https://` z hostów `plugin.http` (uprawnienie `http`; `http://` – tylko z hostów `plain`, bez portu), bez przekierowań i adresów lokalnych; wynik – zdarzenie `http-response` |
 | `http-post` | 2 | jak `http-get` oraz `body` (tekst, do 64 KiB) i `type` (domyślnie `text/plain; charset=utf-8`) | wysłanie treści żądaniem `POST` – zasady jak w `http-get`; wynik – zdarzenie `http-response` |
 | `http-request` | 3 | `request` (własny numer), `method` (`GET`, `POST`, `PUT`, `DELETE`), `url` (jak w `http-get`), `headers` (obiekt, do 16: `Authorization`, `Accept`, `Accept-Language`, `Content-Language`, `Content-Type`, `If-Match`, `If-None-Match` i `X-*` poza `X-Forwarded-*` i `X-Real-IP`; wartości bez znaków sterujących, do 4 KiB), treść – najwyżej jedno z: `body` (tekst), `form` (obiekt albo lista par `[nazwa, wartość]` – formularz `application/x-www-form-urlencoded`, do 64 pól), `data` (base64) – do 4 MiB, `file` (numer transferu z `file-send`, sieć z `files`; plik do 100 MiB czyta program – wtyczka nie dostaje treści, transfer kończy jej `file-done` albo `file-error`); `max` jak w `http-get` | żądanie do usługi sieci (np. z tokenem sesji) – zasady adresu jak w `http-get` (hosty `plugin.http`, bez przekierowań i adresów lokalnych); `Authorization` tylko po `https://`; `GET` bez treści; wartości nagłówków nie trafiają do komunikatów ani dziennika. Wynik – `http-response` z kodem i nagłówkami także przy 3xx–5xx |
+| `open-url` | 3 | `url` (`https://`, do 2048 znaków, bez odstępów) | strona w przeglądarce systemu (np. zalogowana strona konta sieci) – od programu 0.8.3, **tylko do 60 s po poleceniu użytkownika (`command`) albo jego odpowiedzi w oknie wtyczki (`dialog-reply`) i raz na takie działanie**; inaczej odrzucona |
+| `open` | 3 | `window` (`chat` – rozmowa na wierzchu, także z kimś spoza listy; `vcard` – wizytówka; `add-contact` – okno „Dodaj kontakt” z wpisanym adresem, użytkownik zatwierdza sam), `id` (login kontaktu tej sieci) | okno programu dla kontaktu tej sieci – od 0.8.3, zasady jak `open-url` (jedno na działanie użytkownika) |
 | `vcard` | 3 | `id`, `card` – pola wizytówki: `full_name`, `nickname`, `given`, `middle`, `family`, `cell_phone`, `url`, `role`, `birthday`, `emails` (lista), `description`, `org_name`, `org_unit`, `title`, `home` i `work` (`street`, `extra`, `locality`, `region`, `postcode`, `country`, `phone`, `fax`); brak `card` – pusta | wizytówka do okna „Wizytówka”; nieznane pole – odrzucona; program przycina pola i usuwa znaki sterujące |
 | `vcard-saved` | 3 | – | sieć zapisała własną wizytówkę (`vcard-set`) – okno „Wizytówka” się zamyka; błąd – akcja `error` |
 | `message-ack` | 3 | `from` (kontakt), `id` (z `send-message`), `state` (`delivered` albo `read`) | znacznik doręczenia albo przeczytania przy wiadomości w oknie rozmowy – jak potwierdzenia XMPP |
@@ -574,8 +576,12 @@ aktywnych sesji, kod z obrazka, zmiana hasła):
 - `title` (do 120 znaków) i `text` (do 2000 znaków, z podziałem wierszy) – zwykły tekst, wstawiany bez HTML.
 - `buttons` – 1–4 z listy stałych: `ok`, `cancel`, `yes`, `no`, `accept`, `reject` (napisy daje program);
   domyślnie `["ok"]`. Enter wybiera pierwszy z `ok`, `yes`, `accept`, Escape i ✕ – `cancel`.
-- `fields` – do 8 pól: `name` (litery, cyfry, `_` i `-`, do 32 znaków), `label`, `kind` (`text` albo
-  `password`), `max` (1–1000 znaków, domyślnie 200), `value` (tylko pola tekstowe – pole hasła zaczyna puste).
+- `labels` (od 0.8.3) – własne napisy przycisków tego okna, np. `{ "ok": "Losuj ponownie" }` (do 30 znaków; odpowiedź
+  dalej podaje nazwę przycisku ze stałej listy).
+- `fields` – do 8 pól: `name` (litery, cyfry, `_` i `-`, do 32 znaków), `label`, `kind` (`text`, `password` albo – od
+  0.8.3 – `choice`: lista rozwijana z `options`, 1–16 napisów), `max` (1–1000 znaków, domyślnie 200), `value`
+  (pola tekstowe i wyboru – wybór spoza `options` to pierwsza możliwość; pole hasła zaczyna puste). W odpowiedzi
+  pole wyboru ma zawsze jedną z `options`.
 - `image` – PNG, JPEG albo GIF do 64 KiB (base64; rodzaj sprawdza program po zawartości).
 - `table` – `columns` (1–8) i `rows` (do 100; komórki – tekst albo liczba, do 200 znaków; brakujące puste).
 - Okno musi mieć tytuł, tekst, pola albo tabelę. Na konto najwyżej jedno okno naraz: następna akcja `dialog`

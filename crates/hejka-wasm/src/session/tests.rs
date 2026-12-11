@@ -59,6 +59,8 @@ struct TestHost {
     /// Pliki użytkownika: zapisy (prośba, nazwa, tekst) i okna wyboru (prośba, tytuł).
     saves: Mutex<Vec<(u32, String, String)>>,
     opens: Mutex<Vec<(u32, String)>>,
+    /// Strony i okna programu otwarte przez wtyczkę.
+    shown: Mutex<Vec<Open>>,
 }
 
 /// Treść wysyłanego pliku w teście (`file_read`).
@@ -112,6 +114,10 @@ impl PluginHost for TestHost {
             .entry(transfer)
             .or_default()
             .extend_from_slice(data);
+        Ok(())
+    }
+    fn open(&self, target: &Open) -> Result<(), String> {
+        self.shown.lock().unwrap().push(target.clone());
         Ok(())
     }
     fn file_read(&self, _transfer: u32, offset: u64, max: usize) -> Result<Vec<u8>, String> {
@@ -1786,6 +1792,70 @@ async fn api3_http_request() {
     sync(&peer);
     peer.event("storage").await;
     assert_eq!(host.ends.lock().unwrap().pop(), Some((out, Ok(()))));
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+}
+
+/// API 3 `open-url` i `open`: tylko po poleceniu użytkownika albo odpowiedzi w oknie wtyczki,
+/// raz na takie działanie; adres https://, okno ze stałej listy dla kontaktu tej sieci.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_open_after_user_action() {
+    let host = Arc::new(TestHost::default());
+    let mut cfg = config(3, None);
+    cfg.host = Some(host.clone());
+    let (handle, mut rx, mut peer) = online(cfg).await;
+    let sync = |peer: &Peer| peer.act("storage-get", json!({ "key": "x" }));
+    // Bez działania użytkownika – odmowa.
+    peer.act("open-url", json!({ "url": "https://example.com/konto" }));
+    sync(&peer);
+    peer.event("storage").await;
+    assert!(host.shown.lock().unwrap().is_empty());
+    handle.send(Command::Plugin {
+        name: "command".into(),
+        data: json!({ "command": "konto" }),
+    });
+    peer.event("command").await;
+    for bad in [
+        json!({ "url": "http://example.com/" }),
+        json!({ "url": "https://example.com/a b" }),
+        json!({ "url": "javascript:alert(1)" }),
+    ] {
+        peer.act("open-url", bad);
+    }
+    peer.act("open", json!({ "window": "settings", "id": "eve" }));
+    peer.act("open", json!({ "window": "chat", "id": "eve@x" }));
+    peer.act(
+        "open-url",
+        json!({ "url": "https://example.com/konto?code=1" }),
+    );
+    peer.act("open-url", json!({ "url": "https://example.com/drugi" }));
+    sync(&peer);
+    peer.event("storage").await;
+    assert_eq!(
+        *host.shown.lock().unwrap(),
+        vec![Open::Url("https://example.com/konto?code=1".into())]
+    );
+    // Odpowiedź w oknie wtyczki – jedno okno programu.
+    peer.act(
+        "dialog",
+        json!({ "request": 1, "title": "Wylosowano", "buttons": ["ok"] }),
+    );
+    sync(&peer);
+    peer.event("storage").await;
+    handle.send(Command::Plugin {
+        name: "dialog-reply".into(),
+        data: json!({ "request": 1, "button": "ok" }),
+    });
+    peer.event("dialog-reply").await;
+    peer.act("open", json!({ "window": "chat", "id": "eve" }));
+    peer.act("open", json!({ "window": "vcard", "id": "eve" }));
+    sync(&peer);
+    peer.event("storage").await;
+    assert_eq!(
+        host.shown.lock().unwrap().last(),
+        Some(&Open::Chat("eve@demo".into()))
+    );
+    assert_eq!(host.shown.lock().unwrap().len(), 2);
     handle.send(Command::Disconnect);
     until(&mut rx, |e| *e == Event::Closed).await;
 }

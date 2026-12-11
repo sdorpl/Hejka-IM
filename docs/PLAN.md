@@ -1276,6 +1276,12 @@ potem sprawdzenie numerem testowym użytkownika (tylko za jego zgodą, bez pisan
   (`host.version`). Testy: `hejka-xmpp` `http::request`, `hejka-wasm` `api3_http_request` (serwer HTTP na tym
   komputerze przez `Config.http_test` – tylko testy, program zawsze bez). WTYCZKI.md, sdk.html. Wtyczki JS – bez
   zmian (`http-get`/`http-post`).
+- ✅ Program, API 3 (0.8.3): `open-url` (strona https://) i `open` (okno rozmowy, wizytówki, „Dodaj kontakt” dla
+  kontaktu tej sieci, także spoza listy) – tylko do 60 s po poleceniu użytkownika albo odpowiedzi w oknie wtyczki,
+  raz na działanie (zalogowana strona konta, „Rozmawiaj” po losowaniu); okno wtyczki: własne napisy przycisków
+  (`labels`) i pole wyboru (`kind: choice`, `options`); do 8 żądań HTTP sesji naraz (usługi obok awatarów).
+  Testy `api3_open_after_user_action`, `labels_and_choices`; zrzut `siec-wtyczki` (okno wtyczki z polem wyboru
+  i napisem „Potwierdź”, okno wyższe – 400 px).
 - ☐ Dodatek: `IMTOKEN` (0x8c) trzymany tylko w pamięci, nie w logu ani konsoli (maskowanie jak hasło); hosty
   `*.mpa.gg.pl` w `plugin.http`. Mała.
 - ☐ Dodatek: zdarzenia JSON serwera (`EVENT110` / `SrvEvent`, typ tekstowy + JSON) rozdzielane według typu –

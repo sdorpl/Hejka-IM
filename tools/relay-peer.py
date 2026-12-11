@@ -41,7 +41,10 @@ DIALOG = {
     "title": "Aktywne sesje",
     "text": "Konto jest zalogowane także w innych programach.\nPotwierdź kodem z obrazka.",
     "buttons": ["ok", "cancel"],
-    "fields": [{"name": "kod", "label": "Kod z obrazka:", "max": 6}],
+    "labels": {"ok": "Potwierdź"},
+    "fields": [{"name": "kod", "label": "Kod z obrazka:", "max": 6},
+               {"name": "zakres", "label": "Wyloguj:", "kind": "choice",
+                "options": ["Tylko ten program", "Wszystkie inne sesje"]}],
     "image": png(120, 30),
     "table": {
         "columns": ["Adres", "Program", "Zalogowano"],

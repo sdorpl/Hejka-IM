@@ -30,6 +30,9 @@ pub const FIELD_DEFAULT: usize = 200;
 pub const FIELD_MAX: usize = 1000;
 /// Największy obrazek okna (bajty po dekodowaniu base64).
 pub const MAX_IMAGE: usize = 64 * 1024;
+/// Najdłuższy własny napis przycisku (znaki) i najwięcej możliwości pola wyboru.
+pub const MAX_BUTTON_LABEL: usize = 30;
+pub const MAX_OPTIONS: usize = 16;
 
 /// Sprawdzone okno wtyczki: numer prośby, dane dla okna programu (`view`) i to, czego trzeba
 /// do sprawdzenia odpowiedzi.
@@ -43,6 +46,8 @@ pub struct Dialog {
     buttons: Vec<&'static str>,
     /// Pola: nazwa, limit, pole hasła.
     fields: Vec<(String, usize, bool)>,
+    /// Pola wyboru: nazwa → możliwości (odpowiedź spoza listy – pierwsza możliwość).
+    choices: Vec<(String, Vec<String>)>,
 }
 
 fn line(args: &Value, key: &str, max: usize) -> String {
@@ -110,8 +115,31 @@ impl Dialog {
             }
             Some(_) => return Err("„buttons”: lista nazw".into()),
         };
+        // Własne napisy przycisków (np. „Losuj ponownie”) – tylko dla przycisków tego okna.
+        let mut labels = Map::new();
+        match args.get("labels") {
+            None | Some(Value::Null) => {}
+            Some(Value::Object(m)) => {
+                for (b, l) in m {
+                    if !buttons.contains(&b.as_str()) {
+                        return Err(format!(
+                            "„labels”: przycisku „{}” nie ma w oknie",
+                            contact::clean_text(b, 20)
+                        ));
+                    }
+                    let l = l
+                        .as_str()
+                        .map(|l| contact::clean_text(l, MAX_BUTTON_LABEL))
+                        .filter(|l| !l.is_empty())
+                        .ok_or("„labels”: napisy – niepusty tekst")?;
+                    labels.insert(b.clone(), Value::String(l));
+                }
+            }
+            Some(_) => return Err("„labels”: obiekt { przycisk: napis }".into()),
+        }
 
         let mut fields = Vec::new();
+        let mut choices = Vec::new();
         let mut field_views = Vec::new();
         if let Some(list) = args.get("fields").filter(|f| !f.is_null()) {
             let list = list.as_array().ok_or("„fields”: lista pól")?;
@@ -130,7 +158,28 @@ impl Dialog {
                 let kind = match f.get("kind").and_then(Value::as_str) {
                     None | Some("text") => "text",
                     Some("password") => "password",
-                    Some(_) => return Err("pole: „kind” – text albo password".into()),
+                    Some("choice") => "choice",
+                    Some(_) => return Err("pole: „kind” – text, password albo choice".into()),
+                };
+                let options: Vec<String> = if kind == "choice" {
+                    let list = f
+                        .get("options")
+                        .and_then(Value::as_array)
+                        .ok_or("pole wyboru: brak „options”")?;
+                    let opts: Vec<String> = list
+                        .iter()
+                        .map(|o| o.as_str().map(|o| contact::clean_text(o, MAX_LABEL)))
+                        .collect::<Option<_>>()
+                        .ok_or("„options”: lista napisów")?;
+                    if opts.is_empty()
+                        || opts.len() > MAX_OPTIONS
+                        || opts.iter().any(String::is_empty)
+                    {
+                        return Err(format!("„options”: od 1 do {MAX_OPTIONS} niepustych"));
+                    }
+                    opts
+                } else {
+                    Vec::new()
                 };
                 let max = match f.get("max") {
                     None | Some(Value::Null) => FIELD_DEFAULT,
@@ -143,6 +192,12 @@ impl Dialog {
                 // Hasło nie wraca do okna z wtyczki – pole hasła jest zawsze puste.
                 let value = match kind {
                     "password" => String::new(),
+                    "choice" => f
+                        .get("value")
+                        .and_then(Value::as_str)
+                        .filter(|v| options.iter().any(|o| o == v))
+                        .unwrap_or(&options[0])
+                        .to_owned(),
                     _ => f
                         .get("value")
                         .and_then(Value::as_str)
@@ -155,7 +210,11 @@ impl Dialog {
                     "kind": kind,
                     "max": max,
                     "value": value,
+                    "options": options,
                 }));
+                if kind == "choice" {
+                    choices.push((name.to_owned(), options));
+                }
                 fields.push((name.to_owned(), max, kind == "password"));
             }
         }
@@ -222,6 +281,7 @@ impl Dialog {
             "title": title,
             "text": text,
             "buttons": buttons,
+            "labels": labels,
             "fields": field_views,
             "image": image,
             "table": table,
@@ -231,6 +291,7 @@ impl Dialog {
             view,
             buttons,
             fields,
+            choices,
         })
     }
 
@@ -259,6 +320,10 @@ impl Dialog {
                 .and_then(Value::as_str)
                 .map(|v| field_value(v, *max))
                 .unwrap_or_default();
+            let v = match self.choices.iter().find(|(n, _)| n == name) {
+                Some((_, opts)) if !opts.contains(&v) => opts[0].clone(),
+                _ => v,
+            };
             values.insert(name.clone(), Value::String(v));
         }
         Ok(json!({ "request": self.request, "button": button, "values": values }))
@@ -334,6 +399,40 @@ mod tests {
         ];
         for args in bad {
             assert!(Dialog::parse(&args).is_err(), "{args}");
+        }
+    }
+
+    #[test]
+    fn labels_and_choices() {
+        let d = Dialog::parse(&json!({
+            "request": 5, "title": "Losuj", "buttons": ["ok", "cancel"],
+            "labels": { "ok": "Losuj\nponownie" },
+            "fields": [{ "name": "plec", "kind": "choice", "options": ["Wszyscy", "Kobiety"],
+                         "value": "Inne" }]
+        }))
+        .unwrap();
+        assert_eq!(d.view["labels"], json!({ "ok": "Losuj ponownie" }));
+        assert_eq!(d.view["fields"][0]["value"], "Wszyscy");
+        assert_eq!(
+            d.view["fields"][0]["options"],
+            json!(["Wszyscy", "Kobiety"])
+        );
+        let r = |v: &str| {
+            d.reply(&json!({ "request": 5, "button": "ok", "values": { "plec": v } }))
+                .unwrap()["values"]["plec"]
+                .clone()
+        };
+        assert_eq!(r("Kobiety"), "Kobiety");
+        assert_eq!(r("Mężczyźni"), "Wszyscy");
+        for bad in [
+            json!({ "request": 1, "title": "x", "labels": { "yes": "Tak!" } }),
+            json!({ "request": 1, "title": "x", "labels": { "ok": "" } }),
+            json!({ "request": 1, "title": "x", "labels": ["ok"] }),
+            json!({ "request": 1, "fields": [{ "name": "a", "kind": "choice" }] }),
+            json!({ "request": 1, "fields": [{ "name": "a", "kind": "choice", "options": [] }] }),
+            json!({ "request": 1, "fields": [{ "name": "a", "kind": "choice", "options": [1] }] }),
+        ] {
+            assert!(Dialog::parse(&bad).is_err(), "{bad}");
         }
     }
 
