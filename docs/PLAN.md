@@ -1285,7 +1285,9 @@ commit w programie, potem w `Hejka-GG`):
    karta „Aktywne sesje”, i zapytanie o zaproszenie do konferencji.
 2. ✅ **Konferencje (pokoje) w sieci wtyczki** (2026-12-10 program ✅; część GG ✅ 2026-12-11 – dodatek 3.2, `rooms.rs` repozytorium GG; konferencje sprzed zalogowania otwierają się dopiero przy nowej wiadomości – `hejka-wasm` `session/rooms.rs`, test
    sesji `api3_rooms`, polecenie „Konferencja <sieć>…” w menu kontaktu i kilku kontaktów, zaproszenie jako
-   pytanie bez okna dołączania, zrzut 84f scenariusza `siec-wtyczki`. Decyzje: zamiast osobnego
+   pytanie bez okna dołączania, zrzut 84f scenariusza `siec-wtyczki`; w listach programu (widok „Powiadomienia”,
+   ostatnie rozmowy, zaproszenia, zamknięte zakładki) nazwa „Konferencja <sieć>: <uczestnicy>” zamiast numeru
+   (2026-12-11, `net::room_list_name`, test, zrzut 84f2). Decyzje: zamiast osobnego
    `protocol.rooms` – lista `protocol.features` z `rooms` (ta sama lista posłuży punktom 3, 4 i 6); identyfikator
    konferencji nadaje sieć, więc `room-create` niesie tylko uczestników, a okno pokoju otwiera się po
    `room-joined`; wysłaną wiadomość program pokazuje od razu jako własną (sieci jak GG jej nie odsyłają);

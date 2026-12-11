@@ -1860,6 +1860,10 @@ $X key ctrl+w                    # zamknięcie karty – wyjście z konferencji
 sleep 1
 grep -q '"event": "room-leave"' "$out/relay.log" || fail "wyjście z konferencji nie dotarło do wtyczki sieci"
 wait_window "Hejka IM"
+click 117 43                     # widok „Powiadomienia”: konferencja z nazwą sieci, nie numer
+sleep 1
+shot 84f2-konferencja-w-powiadomieniach
+click 20 43                      # z powrotem Kontakty
 click 150 300                    # lista (fokus)
 $X type "bot"
 sleep 0.5

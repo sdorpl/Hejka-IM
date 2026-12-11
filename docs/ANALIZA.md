@@ -904,7 +904,9 @@ koncie (konto sieci z wtyczki, pokój `…@rooms.<domena sieci>`) i podaje oknu 
 z listy kontaktów konta (`chat_list`: `net`, `names`; bez nazwy na liście – login). Okno pokazuje nadawców
 i uczestników po nazwie, przy uczestnikach ikony stanów sieci (słoneczka GG), bez paska „Brak tematu” (sieć
 tematów nie ma; konferencja z tytułem od wtyczki – jak dotąd „Temat: …”). Nazwa karty bez tytułu – uczestnicy
-poza nami (do trzech, potem „…”), tytuł okna „Konferencja <sieć>: <uczestnicy>” zamiast „Pokój <adres>”. Menu
+poza nami (do trzech, potem „…”), tytuł okna „Konferencja <sieć>: <uczestnicy>” zamiast „Pokój <adres>”. Ta sama
+nazwa w listach programu (widok „Powiadomienia”, ostatnie rozmowy, zaproszenia, ostatnio zamknięte zakładki) –
+dotąd numer konferencji („43”); po wyjściu z konferencji uczestnicy są nieznani – samo „Konferencja <sieć>”. Menu
 uczestnika: „Napisz wiadomość” (zwykła rozmowa z kontaktem sieci – sieć nie ma wiadomości prywatnych w pokoju),
 „Kopiuj <login.label>”; menu pokoju: „Zaproś do konferencji…” (login kontaktu sieci) i „Opuść konferencję” – bez
 tematu, konfiguracji, ulubionych i ponownego dołączenia. Wzór miał w menu sieci „Konferencja GG” z oknem

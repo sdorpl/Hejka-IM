@@ -180,7 +180,12 @@ pub struct RecentView {
 /// Ostatnie rozmowy wszystkich kont: nieprzeczytane na górze, potem od najnowszej; do liczby
 /// z ustawień (nieprzeczytane zawsze).
 #[tauri::command]
-pub fn recent_list(state: State<'_, AppState>, net: State<'_, Net>) -> Vec<RecentView> {
+pub fn recent_list(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    net: State<'_, Net>,
+) -> Vec<RecentView> {
+    let nets = crate::net::account_nets(&app);
     let limit = state.settings().chat.recent_chats as usize;
     let accounts = state.accounts();
     let many = accounts.len() > 1;
@@ -198,7 +203,7 @@ pub fn recent_list(state: State<'_, AppState>, net: State<'_, Net>) -> Vec<Recen
             .find(|x| x.id == a.0)
             .map(|x| x.jid.as_str());
         let name = match e.kind {
-            RecentKind::Room => e.jid.split('@').next().unwrap_or(&e.jid).to_owned(),
+            RecentKind::Room => crate::net::room_list_name(&m, a, &e.jid, nets.get(&a.0)),
             _ => crate::net::peer_name(&m, a, own_bare, &e.jid),
         };
         let availability = match e.kind {
@@ -323,6 +328,7 @@ pub fn events_list(
     let mut icons: std::collections::HashMap<String, std::collections::BTreeMap<String, String>> =
         Default::default();
     let many = accounts.len() > 1;
+    let nets = crate::net::account_nets(&app);
     let m = net.model();
     m.events
         .items()
@@ -361,7 +367,12 @@ pub fn events_list(
             let acc = accounts.iter().find(|x| x.id == e.account)?;
             let name = match e.kind {
                 EventKind::Error => acc.jid.clone(),
-                EventKind::Invite => e.jid.split('@').next().unwrap_or(&e.jid).to_owned(),
+                EventKind::Invite => crate::net::room_list_name(
+                    &m,
+                    AccountId(e.account),
+                    &e.jid,
+                    nets.get(&e.account),
+                ),
                 _ => m.roster.display_name(AccountId(e.account), &e.jid),
             };
             Some(EventView {
@@ -447,7 +458,12 @@ pub struct ClosedTabView {
 
 /// Ostatnio zamknięte zakładki (menu okna rozmów, menu kompaktowe na Androidzie).
 #[tauri::command]
-pub fn closed_tabs_list(state: State<'_, AppState>, net: State<'_, Net>) -> Vec<ClosedTabView> {
+pub fn closed_tabs_list(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    net: State<'_, Net>,
+) -> Vec<ClosedTabView> {
+    let nets = crate::net::account_nets(&app);
     let m = net.model();
     let accounts = state.accounts();
     m.closed_tabs
@@ -462,7 +478,12 @@ pub fn closed_tabs_list(state: State<'_, AppState>, net: State<'_, Net>) -> Vec<
                 jid: t.jid.clone(),
                 room: t.room,
                 name: if t.room {
-                    t.jid.split('@').next().unwrap_or(&t.jid).to_owned()
+                    crate::net::room_list_name(
+                        &m,
+                        AccountId(t.account),
+                        &t.jid,
+                        nets.get(&t.account),
+                    )
                 } else {
                     crate::net::peer_name(&m, AccountId(t.account), own, &t.jid)
                 },
@@ -512,10 +533,11 @@ pub async fn recent_open(
 pub fn closed_names(app: &AppHandle) -> Vec<String> {
     let state = app.state::<AppState>();
     let net = app.state::<Net>();
-    closed_tabs_list(state, net)
+    closed_tabs_list(app.clone(), state, net)
         .into_iter()
         .map(|t| {
-            if t.room {
+            // Konferencja sieci z wtyczki ma już w nazwie „Konferencja …”.
+            if t.room && !t.name.starts_with("Konferencja ") {
                 format!("{} (pokój)", t.name)
             } else {
                 t.name

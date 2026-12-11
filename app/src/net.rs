@@ -1655,6 +1655,54 @@ fn room_people(room: &RoomState, names: &BTreeMap<String, String>) -> Option<Str
     (!text.is_empty()).then_some(text)
 }
 
+/// Sieci kont z wtyczek protokołowych: konto → (domena sieci z adresu konta, `numer@gg` → `gg`;
+/// nazwa sieci z opisu wtyczki, bez wtyczki – domena).
+pub fn account_nets(app: &AppHandle) -> BTreeMap<u32, (String, String)> {
+    let protocols = app.state::<crate::plugins::Plugins>().protocols();
+    app.state::<AppState>()
+        .accounts()
+        .into_iter()
+        .filter_map(|a| {
+            let plugin = a.protocol.as_ref()?;
+            let domain = a.jid.rsplit_once('@')?.1.to_owned();
+            let name = protocols
+                .iter()
+                .find(|(id, _, _)| id == plugin)
+                .map_or_else(|| domain.clone(), |(_, _, p)| p.name.clone());
+            Some((a.id, (domain, name)))
+        })
+        .collect()
+}
+
+/// Nazwa pokoju w listach programu (ostatnie rozmowy, „Powiadomienia”, zamknięte zakładki).
+/// Konferencja sieci z wtyczki (`…@rooms.<sieć>` konta tej sieci, `net` z [`account_nets`]) –
+/// „Konferencja GG: uczestnicy” jak w tytule okna rozmów, a bez otwartej rozmowy (uczestnicy
+/// nieznani) „Konferencja GG”; numer konferencji nic nie mówi. Pokój Jabbera – nazwa z adresu.
+pub fn room_list_name(
+    model: &Model,
+    account: AccountId,
+    jid: &str,
+    net: Option<&(String, String)>,
+) -> String {
+    let local = jid.split('@').next().unwrap_or(jid);
+    let Some((domain, name)) = net.filter(|(d, _)| {
+        jid.rsplit_once('@')
+            .is_some_and(|(_, x)| x.strip_prefix("rooms.") == Some(d.as_str()))
+    }) else {
+        return local.to_owned();
+    };
+    let people = model
+        .chats
+        .iter()
+        .find(|c| c.account == account.0 && c.jid == jid)
+        .and_then(|c| c.room.as_ref())
+        .and_then(|r| room_people(r, &room_names(model, account, domain, r)));
+    match people {
+        Some(p) => format!("Konferencja {name}: {p}"),
+        None => format!("Konferencja {name}"),
+    }
+}
+
 /// Nazwa rozmówcy (nie pokoju) – ta sama w oknie rozmowy i w Historii: inne połączenie własnego
 /// konta „zasób (moje połączenie)”, wiadomość prywatna z pokoju „pseudonim (pokój)”, kontakt – nazwa
 /// z listy albo JID. `own_bare` – własny JID konta.
@@ -2483,6 +2531,23 @@ mod tests {
         assert_eq!(
             chat_view(&model, &c, Some("gg")).name,
             "Ala Testowa, 777, 888, …"
+        );
+        // Listy programu (ostatnie rozmowy, „Powiadomienia”): nazwa jak w tytule okna, nie numer.
+        let gg = ("gg".to_owned(), "GG".to_owned());
+        let list = |m: &Model| room_list_name(m, account, "43@rooms.gg", Some(&gg));
+        assert_eq!(list(&model), "Konferencja GG");
+        model.chats.last_mut().unwrap().room = c.room.clone();
+        assert_eq!(list(&model), "Konferencja GG: Ala Testowa, 777, 888, …");
+        // Pokój Jabbera, konto bez sieci z wtyczki, inna domena – nazwa z adresu.
+        assert_eq!(room_list_name(&model, account, "43@rooms.gg", None), "43");
+        let other = ("ggx".to_owned(), "X".to_owned());
+        assert_eq!(
+            room_list_name(&model, account, "43@rooms.gg", Some(&other)),
+            "43"
+        );
+        assert_eq!(
+            room_list_name(&model, account, "pokoj@conference.x.pl", Some(&gg)),
+            "pokoj"
         );
     }
 
