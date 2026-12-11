@@ -1824,6 +1824,16 @@ pub struct ProtocolHost {
 }
 
 impl ProtocolHost {
+    /// Nazwa wtyczki z opisu (do okien programu).
+    fn name(&self) -> String {
+        self.app
+            .state::<Plugins>()
+            .lib
+            .plugin(&self.id)
+            .map(|(m, _, _)| m.name)
+            .unwrap_or_else(|_| self.id.clone())
+    }
+
     fn need(&self, p: Permission) -> Result<(), String> {
         if self.granted.contains(&p) {
             Ok(())
@@ -1934,14 +1944,18 @@ impl hejka_wasm::PluginHost for ProtocolHost {
         Ok(hook_deliver(&self.app, &self.id, &name, data))
     }
 
+    fn save_file(&self, request: u32, name: &str, text: &str) -> Result<(), String> {
+        crate::userfile::save(&self.app, self.account, &self.name(), request, name, text);
+        Ok(())
+    }
+
+    fn open_file(&self, request: u32, title: &str) -> Result<(), String> {
+        crate::userfile::open(&self.app, self.account, &self.name(), request, title);
+        Ok(())
+    }
+
     fn dialog(&self, dialog: Option<&hejka_wasm::Dialog>) -> Result<(), String> {
-        let name = self
-            .app
-            .state::<Plugins>()
-            .lib
-            .plugin(&self.id)
-            .map(|(m, _, _)| m.name)
-            .unwrap_or_else(|_| self.id.clone());
+        let name = self.name();
         crate::protocols::dialog_set(&self.app, self.account, &name, dialog.map(|d| &d.view));
         Ok(())
     }

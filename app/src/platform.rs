@@ -936,6 +936,22 @@ mod android {
     }
 
     #[derive(serde::Deserialize)]
+    pub struct ContentFile {
+        pub name: String,
+        pub data: String,
+    }
+
+    pub fn read_content(app: &AppHandle, uri: &str, max: usize) -> Result<ContentFile, String> {
+        plugin(app)
+            .ok_or_else(|| "brak wtyczki systemu".to_owned())?
+            .run_mobile_plugin::<ContentFile>(
+                "readContent",
+                serde_json::json!({ "uri": uri, "max": max }),
+            )
+            .map_err(|e| e.to_string())
+    }
+
+    #[derive(serde::Deserialize)]
     struct Published {
         uri: String,
     }
@@ -993,6 +1009,27 @@ pub fn write_content_uri(app: &AppHandle, uri: &str, text: &str) -> Result<(), S
     {
         let _ = app;
         Err("zapis do tego miejsca nie jest obsługiwany".to_owned())
+    }
+}
+
+/// Android: odczyt dokumentu dostawcy treści (`content://` z okna „Otwórz”) przez system
+/// (`ConnectionPlugin.kt`, `readContent`): nazwa i treść w base64 (najwyżej `max` bajtów – sprawdza
+/// też wywołujący). Na komputerach – błąd (tam okno daje ścieżkę).
+pub fn read_content_uri(
+    app: &AppHandle,
+    uri: &str,
+    max: usize,
+) -> Result<(String, String), String> {
+    check_content_uri(uri)?;
+    #[cfg(target_os = "android")]
+    {
+        let f = android::read_content(app, uri, max)?;
+        Ok((f.name, f.data))
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, max);
+        Err("odczyt z tego miejsca nie jest obsługiwany".to_owned())
     }
 }
 

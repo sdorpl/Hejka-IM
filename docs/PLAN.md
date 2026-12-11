@@ -1175,8 +1175,18 @@ rdzeń z `../Hejka-IM`). Scenariusz okna „gg” – gdy jest paczka z `tools/b
   (strona rejestracji, potem nowy numer i hasło – konto dodane), „Nie pamiętam hasła…” i „Moje konto na stronie
   sieci…”. Odstępstwo: wzór pokazywał strony `login.gg.pl` w okienku programu – Hejka otwiera je w przeglądarce
   systemu (bez osadzonej przeglądarki; rejestracja wymaga potwierdzenia telefonem na stronie sieci). Adresy
-  z opisu dodatku – ☐ sprawdzić, czy strony nadal działają (bez łączenia się z gg.pl w testach).
-- ☐ Sprawdzenie na prawdziwym serwerze GG – numerem testowym od użytkownika.
+  z opisu dodatku: rejestracja i przypomnienie hasła działają (2026-12-11, przekierowania na
+  `login.gg.pl/pl/register2/create-gg` i `/pl/password/remind`); ✖ „Moje konto” (`https://login.gg.pl/`) – 404,
+  ☐ nowy adres strony konta – decyzja użytkownika.
+- ✅ Sprawdzenie na prawdziwym serwerze GG (2026-12-11, numer testowy użytkownika, lista ponad 3600 kontaktów;
+  test `real_account` w `tests/host.rs` repozytorium GG, uruchamiany ręcznie, hasło tylko w środowisku procesu):
+  ✅ logowanie przez hub i serwer TLS, lista z serwera i stany kontaktów (wtyczka mieści się w limicie pracy),
+  ✅ stany własne z opisem, „Niewidoczny”, „tylko dla znajomych” (bez rozłączenia), ✅ aktywne sesje (dwie sesje
+  Hejka i inne programy GG w tabeli), ✅ potwierdzenie wiadomości (`SEND_MSG_ACK110` → znacznik) i kopia
+  w drugiej sesji, ✅ obrazek (do siebie), ✅ `PUBDIR50` – wyszukiwanie i wizytówka, ✅ awatar (wersja
+  w `USER_DATA`, obrazek z `avatars.gg.pl`), ✅ eksport listy (ok. 1,2 MB XML) i ponowny import bez zmian;
+  ☐ konferencje – brak drugiej osoby do testu; usunięcia listy na prawdziwym koncie nie wykonano (zgodnie
+  z poleceniem – sprawdzone z serwerem testowym). Wiadomości i obrazek – tylko do własnego numeru.
 - ✅ Edycja listy kontaktów na serwerze GG (dodawanie, usuwanie, nazwa, grupy) i blokowanie z listą zablokowanych
   (dodatek 2.0). ✖ Prośby o dodanie – sieć GG ich nie ma (kontakt dodaje się bez zgody drugiej strony; polecenie
   autoryzacji kończy się komunikatem).
@@ -1200,12 +1210,23 @@ rdzeń z `../Hejka-IM`). Scenariusz okna „gg” – gdy jest paczka z `tools/b
   znajomych” (`protocol.menu` – pole logiczne ustawień, oba od programu 0.8.1), „Konferencja GG…” z oknem
   zaznaczania kontaktów (wzór `TfrmCreateChat`); okno konferencji z nazwami kontaktów, tytułem z uczestników,
   słoneczkami i bez paska tematu; „[obrazek]” w podglądach i powiadomieniach; zmiana hasła i usunięcie konta
-  sieci z wtyczki – przez stronę konta. ☐ import i eksport listy GG (plik, serwer) i usunięcie listy z serwera.
+  sieci z wtyczki – przez stronę konta.
+- ✅ Lista GG – import, eksport i usunięcie z serwera (2026-12-11, dodatek 3.5, program 0.8.3; wzór: menu
+  „Import/Eksport” wtyczki GG – „Import kontaktów GG z pliku”, „Eksport kontaktów GG do pliku”, „Usuń listę
+  z serwera GG”, komunikaty jak we wzorze): polecenia w menu Program; plik wybiera użytkownik w oknie systemu
+  (nowe akcje API 3 `save-file` / `open-file`, `docs/WTYCZKI.md`). Eksport – XML GG 10 z serwera ze wszystkimi
+  polami (odstępstwo: wzór zapisywał tekst GG 7 `GG70ExportString`); import – XML GG 10 albo tekst starszych GG
+  (także CP1250), dopisuje kontakty spoza listy, do pustej listy wczytuje XML w całości. Usunięcie – po pytaniu
+  (odstępstwo: wzór pytania nie miał), pusta lista zapisana jak każda zmiana. ✖ osobne „import z serwera” /
+  „eksport na serwer” – lista Hejki jest zawsze zsynchronizowana z serwerem (opis w ANALIZIE).
 - ☐ Pliki GG: GG 11 przesyła je przez Dysk GG (`GG112TransferInfo` z adresem `drive://…`, usługa HTTP
   z tokenem `IMTOKEN`) – formatu usługi nie ma w opisie libgadu (biblioteka tylko zapisuje pakiet w dzienniku);
-  bez numeru testowego `files` zostaje niezadeklarowane.
-- ☐ Zmiana hasła GG: usługi hasła i kodu z obrazka starego GG (HTTP) – do sprawdzenia numerem testowym (okno
-  i `account-password` w programie gotowe); ✖ własny awatar w programie (API sieci wymaga OAuth – przez stronę
+  `files` zostaje niezadeklarowane. Sprawdzone 2026-12-11: serwer przysyła po logowaniu `IMTOKEN` (0x8c),
+  `ACCESS_INFO`, `OPTIONS` (klucze konta) i `EVENT110` (powiadomienia JSON); pakietu pliku nie widziano – do
+  zbadania trzeba pliku od drugiej osoby (decyzja użytkownika).
+- ✖ Zmiana hasła GG w programie: usługa kodu z obrazka starego GG (`register.gadu-gadu.pl/appsvc/regtoken.asp`)
+  odpowiada 403 (2026-12-11) – hasło zmienia się na stronie sieci (okno i `account-password` w programie gotowe,
+  gdyby sieć miała usługę); ✖ własny awatar w programie (API sieci wymaga OAuth – przez stronę
   konta, jak w AQQ 3.0).
 
 ### Przepisanie dodatku GG na API 2 ✅ (zlecenie użytkownika 2026-12-09; sprawdzenie w sieci GG – ☐ numerem testowym)
@@ -1375,6 +1396,15 @@ commit w programie, potem w `Hejka-GG`):
    `Perform/CopyData`) i `protocol.copy` („Kopiuj adres” – login bez domeny; wzór `Clipboard/JID`); sprawdzić
    wyciszenie zmian stanu po połączeniu dla kont wtyczek (wzór `OnConnect/Silence`). Import/eksport listy sieci
    (wzór `GetImpExp`) – poleceniem wtyczki i `dialog`, bez osobnej usługi.
+7. ✅ **Pliki użytkownika** (2026-12-11, program 0.8.3; część GG ✅ – dodatek 3.5, import i eksport listy GG):
+   akcje `save-file` (tekst do 4 MiB w pliku wybranym w oknie „Zapisz jako”) i `open-file` (wybór pliku
+   w oknie „Otwórz”), zdarzenia `save-file-reply` / `open-file-reply` (treść UTF-8 jako `text`, inne kodowanie –
+   `data` w base64). Granica w `hejka-wasm` `session/userfile.rs`: tylko do 60 s po poleceniu użytkownika
+   (`command`), jedno okno na polecenie i jedno naraz, odpowiedź tylko na czekającą prośbę, nazwa oczyszczona,
+   limit pliku i wiadomości (limity wiadomości wtyczki 2 → 6 MiB); program (`app/src/userfile.rs`) – okno
+   systemu, zapis atomowy, Android – dokumenty `content://` (`writeContent`, nowe `readContent`). Test sesji
+   `api3_user_files`, test GG `api3_export_erase_import`; ☐ okno systemu sprawdzone tylko testem jednostkowym
+   (zrzuty pod Xvfb nie rysują menu – osobna usterka środowiska testu), ☐ Android – na telefonie.
 
 ## Etap 10 – multimedia (opcjonalnie) ☐
 

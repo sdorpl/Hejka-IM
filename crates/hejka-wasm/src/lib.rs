@@ -9,4 +9,4 @@ pub mod sandbox;
 pub mod session;
 
 pub use sandbox::{Instance, Limits, PluginError};
-pub use session::{Allow, Config, Dialog, PluginHost};
+pub use session::{Allow, Config, Dialog, MAX_USER_FILE, PluginHost};

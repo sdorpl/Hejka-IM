@@ -306,7 +306,7 @@ pub fn impexp_export(app: AppHandle, account: u32, csv: bool) -> Result<(), Stri
 
 /// Miejsce zapisu wybrane w oknie „Zapisz jako”.
 #[derive(Debug, PartialEq, Eq)]
-enum Target {
+pub(crate) enum Target {
     /// Zwykła ścieżka (komputer, `file://`).
     Path(std::path::PathBuf),
     /// Android: dokument dostawcy treści (`content://`, np. Pobrane, dysk w chmurze) – zapis przez
@@ -316,7 +316,7 @@ enum Target {
 
 /// Granica danych okna systemu: ścieżka albo adres `content://` (do 2048 znaków); inne adresy –
 /// `None`.
-fn save_target(path: tauri_plugin_dialog::FilePath) -> Option<Target> {
+pub(crate) fn save_target(path: tauri_plugin_dialog::FilePath) -> Option<Target> {
     use tauri_plugin_dialog::FilePath;
     match path {
         FilePath::Path(p) => Some(Target::Path(p)),

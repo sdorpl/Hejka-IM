@@ -21,6 +21,7 @@ mod services;
 mod splash;
 pub mod state;
 mod tray;
+mod userfile;
 
 use std::path::PathBuf;
 

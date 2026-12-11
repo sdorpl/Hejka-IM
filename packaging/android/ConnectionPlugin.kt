@@ -38,6 +38,8 @@ class ConnectedArgs {
  *  - `batteryStatus` / `batteryRequest` – wyjątek od oszczędzania baterii (Ustawienia → Ogólne).
  *  - `writeContent` – zapis tekstu (UTF-8) do dokumentu `content://` wybranego w oknie „Zapisz jako” (eksport
  *    kontaktów); rdzeń sprawdza adres i rozmiar, tu – tylko schemat.
+ *  - `readContent` – odczyt dokumentu `content://` wybranego w oknie „Otwórz” (plik dla wtyczki, `open-file`):
+ *    nazwa i treść w base64, najwyżej `max` bajtów (dłuższy – odmowa).
  *  - `publishDownload` – odebrany plik z katalogu danych programu do systemowych Pobranych („Download/Hejka IM”,
  *    MediaStore, Android 10+ bez uprawnień); zwraca adres `content://`, na starszych – pusty (plik zostaje).
  *  - `openFile` – odebrany plik w programie systemu (`content://` z Pobranych albo plik programu przez kopię
@@ -49,6 +51,12 @@ class ConnectedArgs {
 class WriteContentArgs {
   var uri: String = ""
   var text: String = ""
+}
+
+@InvokeArg
+class ReadContentArgs {
+  var uri: String = ""
+  var max: Int = 0
 }
 
 @InvokeArg
@@ -133,6 +141,45 @@ class ConnectionPlugin(private val activity: Activity) : Plugin(activity) {
       }
       out.use { it.write(args.text.toByteArray(Charsets.UTF_8)) }
       invoke.resolve()
+    } catch (e: Exception) {
+      invoke.reject(e.message ?: e.toString())
+    }
+  }
+
+  @Command
+  fun readContent(invoke: Invoke) {
+    val args = invoke.parseArgs(ReadContentArgs::class.java)
+    val uri = Uri.parse(args.uri)
+    if (uri.scheme != "content" || args.max <= 0) {
+      invoke.reject("nieprawidłowy plik")
+      return
+    }
+    try {
+      val input = activity.contentResolver.openInputStream(uri)
+      if (input == null) {
+        invoke.reject("system nie otworzył pliku")
+        return
+      }
+      val out = java.io.ByteArrayOutputStream()
+      val buf = ByteArray(64 * 1024)
+      input.use {
+        while (true) {
+          val n = it.read(buf)
+          if (n < 0) break
+          if (out.size() + n > args.max) {
+            invoke.reject("plik jest za duży")
+            return
+          }
+          out.write(buf, 0, n)
+        }
+      }
+      var name = ""
+      activity.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+        ?.use { c -> if (c.moveToFirst()) name = c.getString(0) ?: "" }
+      val ret = JSObject()
+      ret.put("name", name)
+      ret.put("data", android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP))
+      invoke.resolve(ret)
     } catch (e: Exception) {
       invoke.reject(e.message ?: e.toString())
     }

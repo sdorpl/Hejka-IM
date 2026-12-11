@@ -56,6 +56,9 @@ struct TestHost {
     offers: Mutex<Vec<(u32, String, String, u64)>>,
     received: Mutex<HashMap<u32, Vec<u8>>>,
     ends: Mutex<Vec<(u32, Result<(), String>)>>,
+    /// Pliki użytkownika: zapisy (prośba, nazwa, tekst) i okna wyboru (prośba, tytuł).
+    saves: Mutex<Vec<(u32, String, String)>>,
+    opens: Mutex<Vec<(u32, String)>>,
 }
 
 /// Treść wysyłanego pliku w teście (`file_read`).
@@ -125,6 +128,17 @@ impl PluginHost for TestHost {
     fn hook_send(&self, name: &str, data: Value) -> Result<usize, String> {
         self.hook_sent.lock().unwrap().push((name.to_owned(), data));
         Ok(1)
+    }
+    fn save_file(&self, request: u32, name: &str, text: &str) -> Result<(), String> {
+        self.saves
+            .lock()
+            .unwrap()
+            .push((request, name.into(), text.into()));
+        Ok(())
+    }
+    fn open_file(&self, request: u32, title: &str) -> Result<(), String> {
+        self.opens.lock().unwrap().push((request, title.into()));
+        Ok(())
     }
     fn dialog(&self, dialog: Option<&Dialog>) -> Result<(), String> {
         self.dialogs
@@ -1518,6 +1532,126 @@ async fn api3_features_vcard_typing_blocking() {
         state: ChatState::Composing,
     });
     assert_eq!(peer.event("chat-state").await["state"], "composing");
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+}
+
+/// API 3: pliki użytkownika – okno zapisu i wyboru tylko po poleceniu, jedno naraz, odpowiedź
+/// tylko na czekającą prośbę; treść pliku sprawdzona (UTF-8 jako tekst, inne – base64).
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_user_files() {
+    let host = Arc::new(TestHost::default());
+    let mut cfg = config(3, None);
+    cfg.host = Some(host.clone());
+    let (handle, mut rx, mut peer) = online(cfg).await;
+    let sync = |peer: &Peer| peer.act("storage-get", json!({ "key": "x" }));
+    let command = |handle: &Handle| {
+        handle.send(Command::Plugin {
+            name: "command".into(),
+            data: json!({ "command": "eksport" }),
+        })
+    };
+    // Bez polecenia użytkownika – odmowa.
+    peer.act(
+        "save-file",
+        json!({ "request": 1, "name": "a.xml", "text": "x" }),
+    );
+    sync(&peer);
+    peer.event("storage").await;
+    assert!(host.saves.lock().unwrap().is_empty());
+    // Po poleceniu: zapis z oczyszczoną nazwą; drugie okno – odmowa (jedno na polecenie).
+    command(&handle);
+    peer.event("command").await;
+    peer.act(
+        "save-file",
+        json!({ "request": 2, "name": "../lista/kontakty.xml", "text": "<ContactBook/>" }),
+    );
+    peer.act("open-file", json!({ "request": 3, "title": "Import" }));
+    sync(&peer);
+    peer.event("storage").await;
+    {
+        let saves = host.saves.lock().unwrap();
+        assert_eq!(saves.len(), 1);
+        assert_eq!(saves[0].0, 2);
+        assert!(!saves[0].1.contains('/') && saves[0].1.ends_with("kontakty.xml"));
+        assert_eq!(saves[0].2, "<ContactBook/>");
+    }
+    assert!(host.opens.lock().unwrap().is_empty());
+    // Odpowiedź na inną prośbę – pominięta; na czekającą – zdarzenie, potem już nie.
+    let reply = |handle: &Handle, name: &str, data: Value| {
+        handle.send(Command::Plugin {
+            name: name.into(),
+            data,
+        })
+    };
+    reply(
+        &handle,
+        "save-file-reply",
+        json!({ "request": 9, "saved": true }),
+    );
+    reply(
+        &handle,
+        "open-file-reply",
+        json!({ "request": 2, "data": "eA==" }),
+    );
+    reply(
+        &handle,
+        "save-file-reply",
+        json!({ "request": 2, "saved": true }),
+    );
+    assert_eq!(
+        peer.event("save-file-reply").await,
+        json!({ "request": 2, "saved": true })
+    );
+    reply(
+        &handle,
+        "save-file-reply",
+        json!({ "request": 2, "saved": true }),
+    );
+
+    // Wybór pliku: tekst UTF-8 (bez BOM), inne kodowanie – base64, rezygnacja, błąd, za duży.
+    let open = |handle: &Handle, peer: &Peer, request: u32| {
+        command(handle);
+        peer.act(
+            "open-file",
+            json!({ "request": request, "title": "Import\nlisty" }),
+        );
+    };
+    open(&handle, &peer, 4);
+    peer.event("command").await;
+    reply(
+        &handle,
+        "open-file-reply",
+        json!({ "request": 4, "name": "C:\\lista.txt", "data": B64.encode("\u{feff}Zażółć") }),
+    );
+    let r = peer.event("open-file-reply").await;
+    assert_eq!(r["text"], "Zażółć");
+    assert!(!r["name"].as_str().unwrap().contains('\\'));
+    assert_eq!(host.opens.lock().unwrap()[0], (4, "Import listy".into()));
+    open(&handle, &peer, 5);
+    peer.event("command").await;
+    reply(
+        &handle,
+        "open-file-reply",
+        json!({ "request": 5, "data": B64.encode([0xb9u8, 0xea]) }),
+    );
+    let r = peer.event("open-file-reply").await;
+    assert_eq!(r["data"], B64.encode([0xb9u8, 0xea]));
+    assert!(r.get("text").is_none());
+    open(&handle, &peer, 6);
+    peer.event("command").await;
+    reply(&handle, "open-file-reply", json!({ "request": 6 }));
+    assert_eq!(peer.event("open-file-reply").await, json!({ "request": 6 }));
+    open(&handle, &peer, 7);
+    peer.event("command").await;
+    let big = B64.encode(vec![b'a'; MAX_USER_FILE + 1]);
+    reply(
+        &handle,
+        "open-file-reply",
+        json!({ "request": 7, "data": big }),
+    );
+    let r = peer.event("open-file-reply").await;
+    assert!(r["error"].as_str().unwrap().contains("za duży"), "{r}");
     handle.send(Command::Disconnect);
     until(&mut rx, |e| *e == Event::Closed).await;
 }

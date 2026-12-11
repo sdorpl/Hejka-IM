@@ -27,6 +27,9 @@ mod directory;
 mod files;
 mod images;
 mod rooms;
+mod userfile;
+
+pub use userfile::MAX_USER_FILE;
 
 pub use dialog::Dialog;
 /// Przyciski okna wtyczki, najwięcej pól i najdłuższa wartość pola (sprawdza też program).
@@ -142,6 +145,20 @@ pub trait PluginHost: Send + Sync {
     /// Koniec transferu: plik odebrany / wysłany albo błąd (także odmowa i przerwanie).
     fn file_end(&self, transfer: u32, result: Result<(), String>) {
         let _ = (transfer, result);
+    }
+    /// Zapis tekstu wtyczki (API 3, `save-file`) w miejscu wybranym przez użytkownika w oknie
+    /// „Zapisz jako” (`name` – proponowana nazwa, oczyszczona). Wynik wraca poleceniem
+    /// [`Command::Plugin`] `save-file-reply` (`request`, `saved`, `error`).
+    fn save_file(&self, request: u32, name: &str, text: &str) -> Result<(), String> {
+        let _ = (request, name, text);
+        Err("pliki użytkownika niedostępne".into())
+    }
+    /// Wybór pliku przez użytkownika (API 3, `open-file`); treść wraca poleceniem
+    /// [`Command::Plugin`] `open-file-reply` (`request`, `name`, `data` w base64 albo `error`;
+    /// bez `data` i `error` – rezygnacja).
+    fn open_file(&self, request: u32, title: &str) -> Result<(), String> {
+        let _ = (request, title);
+        Err("pliki użytkownika niedostępne".into())
     }
 }
 
@@ -301,6 +318,11 @@ struct Session {
     invites: HashSet<String>,
     /// Transfery plików w toku (numer → stan).
     transfers: files::Transfers,
+    /// Chwila ostatniego polecenia użytkownika – do [`userfile::GRANT`] po nim wtyczka może
+    /// poprosić o jedno okno pliku.
+    file_grant: Option<Instant>,
+    /// Okno pliku czeka na użytkownika.
+    user_file: Option<userfile::UserFile>,
 }
 
 /// Kanał zdarzeń sesji (jak z `hejka_xmpp::spawn`).
@@ -347,6 +369,8 @@ async fn run(
         rooms: HashSet::new(),
         invites: HashSet::new(),
         transfers: HashMap::new(),
+        file_grant: None,
+        user_file: None,
     };
     let start = json!({
         "api": s.cfg.api, "type": "start",
@@ -680,11 +704,24 @@ impl Session {
             }
             // Polecenie wtyczki i nowe wartości ustawień – tylko te dwa zdarzenia z programu;
             // API 3 – także wiadomości zaczepów od innych wtyczek.
+            // Polecenie użytkownika – po nim wtyczka API 3 może otworzyć jedno okno pliku.
+            Command::Plugin { name, data } if v2 && name == "command" => {
+                self.file_grant = Some(Instant::now());
+                self.event(&name, data)
+            }
             Command::Plugin { name, data }
-                if (v2 && matches!(name.as_str(), "command" | "settings"))
-                    || (self.v3() && name == "hook") =>
+                if (v2 && name == "settings") || (self.v3() && name == "hook") =>
             {
                 self.event(&name, data)
+            }
+            // Wynik okna pliku od programu – tylko na czekającą prośbę.
+            Command::Plugin { name, data }
+                if self.v3() && matches!(name.as_str(), "save-file-reply" | "open-file-reply") =>
+            {
+                let Some(ev) = self.user_file_reply(&name, &data) else {
+                    return;
+                };
+                ev
             }
             Command::AddContact { .. }
             | Command::UpdateContact { .. }
@@ -1269,6 +1306,7 @@ impl Session {
             }
             "room-joined" | "room-participant" | "room-message" | "room-left"
             | "room-invitation" => self.room_action(name, args)?,
+            "save-file" | "open-file" => self.user_file_action(name, args)?,
             "dialog-close" => {
                 let request = u32_arg(args, "request").ok_or("brak „request”")?;
                 if self.dialog.as_ref().is_some_and(|d| d.request == request) {

@@ -44,8 +44,10 @@ impl Default for Limits {
             fuel: 5_000_000_000,
             // Stany całej listy kontaktów mogą przyjść w jednym zdarzeniu.
             actions: 16_384,
-            action_size: 2 * 1024 * 1024,
-            message_size: 2 * 1024 * 1024,
+            // Plik użytkownika (`save-file`, `open-file-reply`, do 4 MiB) z zapasem na znaki
+            // ucieczki JSON.
+            action_size: 6 * 1024 * 1024,
+            message_size: 6 * 1024 * 1024,
         }
     }
 }

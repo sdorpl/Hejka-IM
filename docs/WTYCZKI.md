@@ -457,7 +457,7 @@ program `{api, type: "action", name, args}` (`api` – wersja z opisu; moduł AP
 to akcje i późniejsze zdarzenia.
 
 Limity na jedno zdarzenie: paliwo `wasmi` – 5 mld jednostek, ok. 1,5 s pracy (pętla bez końca = przerwanie),
-pamięć do 64 MiB, do 16 384 akcji (stany całej listy kontaktów naraz), do 2 MiB na wiadomość; do 4 gniazd,
+pamięć do 64 MiB, do 16 384 akcji (stany całej listy kontaktów naraz), do 6 MiB na wiadomość (od programu 0.8.3; wcześniej 2 MiB); do 4 gniazd,
 16 zegarów i 4 pobrań HTTP na konto. Przekroczenie, pułapka WebAssembly albo zły JSON – koniec sesji konta
 z komunikatem i stan „błąd” w menedżerze. Zła akcja (pole, wartość, brak uprawnienia) nie kończy sesji – trafia
 do dziennika programu.
@@ -494,6 +494,8 @@ do dziennika programu.
 | `vcard-set` | 3 | `card` (pola jak w akcji `vcard`, oczyszczone) | użytkownik zapisał własną wizytówkę (`vcard`) – po zapisie w sieci akcja `vcard-saved` |
 | `hook` | 3 | `name`, `data`, `from` (identyfikator wtyczki nadawcy) | wiadomość innej wtyczki na zaczep zgłoszony akcją `hook-register` – jak u wtyczek JS |
 | `dialog-reply` | 3 | `request`, `button`, `values` (nazwa pola → tekst) | użytkownik odpowiedział w oknie wtyczki; zamknięcie okna (✕, Escape) – `cancel` z pustymi polami |
+| `save-file-reply` | 3 | `request`, `saved` (`false` – użytkownik zrezygnował), przy błędzie `error` | wynik akcji `save-file` |
+| `open-file-reply` | 3 | `request`, `name` (nazwa pliku, oczyszczona) i `text` (plik w UTF-8, bez BOM) albo `data` (base64 – inne kodowanie); bez nich – rezygnacja; przy błędzie `error` | wynik akcji `open-file` |
 | `send-image` | 3 | `to`, `name` (nazwa pliku od użytkownika, oczyszczona), `type` (`image/png`, `image/jpeg`, `image/gif`, `image/webp` – po treści), `data` (base64, do 1 MiB) | obrazek z okna rozmowy (forma „Obrazek”; `images`) |
 | `file-accept` / `file-reject` | 3 | `transfer` | użytkownik przyjął / odrzucił plik z `file-offer` (`files`) |
 | `file-send` | 3 | `transfer` (numer programu, od 2³¹), `to`, `name` (oczyszczona), `size` | plik z okna rozmowy – wtyczka pobiera go porcjami akcją `file-next` |
@@ -541,6 +543,8 @@ do dziennika programu.
 | `account-password` | 3 | `password` | nowe hasło konta tej sesji do magazynu haseł programu (np. po zmianie hasła w sieci) – tylko hasło, które użytkownik wpisał w polu hasła (`kind: password`) ostatniego okna wtyczki i zatwierdził przyciskiem `ok`, `yes` albo `accept`; inne – odrzucone. Program pokazuje komunikat o zapisaniu |
 | `dialog` | 3 | `request` (własny numer), `title`, `text`, `buttons`, `fields`, `image`, `table` (opis niżej) | okno dialogowe wtyczki w oknie programu; odpowiedź – zdarzenie `dialog-reply` |
 | `dialog-close` | 3 | `request` | zamknięcie okna wtyczki bez odpowiedzi |
+| `save-file` | 3 | `request` (własny numer), `name` (proponowana nazwa, do 128 znaków), `text` (do 4 MiB) | zapis tekstu w pliku wybranym przez użytkownika w oknie „Zapisz jako” (np. eksport listy kontaktów); wynik – `save-file-reply`; opis niżej |
+| `open-file` | 3 | `request`, `title` (tytuł okna, może nie być) | wybór pliku przez użytkownika w oknie „Otwórz” (np. import listy); treść – `open-file-reply`; opis niżej |
 | `file-offer` | 3 | `transfer` (własny numer, poniżej 2³¹), `from`, `name`, `size` (1 B – 1 GiB) | kontakt wysyła plik – program pyta użytkownika (`file-accept` / `file-reject`) |
 | `file-data` | 3 | `transfer`, `data` (base64, do 64 KiB) | porcja przyjętego pliku (razem nie więcej niż `size`) |
 | `file-next` | 3 | `transfer`, `max` (bajty, do 64 KiB; domyślnie 64 KiB) | prośba o porcję wysyłanego pliku – odpowiedź `file-read` |
@@ -578,6 +582,16 @@ aktywnych sesji, kod z obrazka, zmiana hasła):
   sesji konta zamyka jej okno.
 - Odpowiedź `dialog-reply` sprawdza rdzeń z opisem okna: tylko przycisk z tego okna (albo `cancel`) i tylko
   jego pola, przycięte do `max`.
+
+### Pliki użytkownika (API 3)
+
+Od programu 0.8.3. Wtyczka nie ma dostępu do plików ani ścieżek: plik wybiera użytkownik w oknie systemu („Zapisz jako”,
+„Otwórz”; na Androidzie – okno dokumentów, także Pobrane i dyski w chmurze), a program zapisuje tekst albo
+oddaje treść. `save-file` i `open-file` są dozwolone tylko po poleceniu użytkownika (zdarzenie `command`) – do
+60 s po nim (wtyczka może najpierw pobrać dane z sieci), jedno okno na polecenie i jedno naraz na konto;
+inaczej akcja jest odrzucana (dziennik). Plik do 4 MiB w obie strony; zapis na dysku – atomowy. Odpowiedź
+przychodzi tylko na czekającą prośbę (`request`). Komunikat o wyniku („Zapisano…”) pokazuje wtyczka
+(`notify`), program – tylko okno wyboru.
 
 ### Konferencje (API 3, `rooms`)
 

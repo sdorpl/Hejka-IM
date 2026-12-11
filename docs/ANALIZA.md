@@ -1011,13 +1011,15 @@ do `gg.wasm` i uruchamiany przez wykonawcę WASM w rdzeniu (`crates/hejka-wasm`,
   w zwykłym oknie „Wyszukiwanie kontaktów” – dla konta GG okno widzi jedną usługę „gg” z formularzem rdzenia
   (numer, imię, nazwisko, pseudonim, miejscowość, rok urodzenia albo przedział, płeć, tylko dostępni); wyniki
   z numerem, pseudonimem, imieniem, miejscowością, rokiem i stanem, „Dodaj kontakt”. Brak odpowiedzi w 15 s albo
-  zerwane połączenie – komunikat. Czy serwery GG 11 jeszcze odpowiadają na `PUBDIR50` – niesprawdzone.
+  zerwane połączenie – komunikat. Serwery GG 11 odpowiadają na `PUBDIR50` (sprawdzone 2026-12-11 numerem
+  testowym – wyszukiwanie po numerze i wizytówka).
 - **Awatary (dodatek 2.1).** Wzór i Pidgin: obrazek z `avatars.gg.pl/<numer>/s,big` przez HTTP, wersja (czas
   zmiany) – z danych kontaktu; wzór miał też `api.gadu-gadu.pl/avatars/` z OAuth. Hejka: atrybut `avatar`
   z pakietu `USER_DATA` (klient zgłasza cechę „avatar” przy logowaniu) → `avatar-hint` z wersją; program pamięta
   obrazek pod kluczem z adresu i wersji, więc pobiera go tylko po zmianie. Pobranie: najpierw `https://`, po
   błędzie `http://` (host `plain` w opisie dodatku – decyzja użytkownika), do 4 naraz, do 256 KiB; odpowiedź,
-  która nie jest obrazkiem – kontakt bez awatara. Format atrybutu niesprawdzony w sieci GG. Serwer testowy
+  która nie jest obrazkiem – kontakt bez awatara. W sieci GG sprawdzone 2026-12-11: wersja przychodzi
+  w `USER_DATA`, obrazek z `avatars.gg.pl` się pobiera. Serwer testowy
   domyślnie nie zgłasza awatarów, żeby test okna nie łączył się z `avatars.gg.pl`.
 - **Ustawienia i aktywne sesje (dodatek 2.2).** Wzór – karty „Ogólne” i „Aktywne sesje” ustawień wtyczki GG
   (`TfrmSets.lng`: „Pokazuj linki od nieznajomych”, „Powiadomienie o pisaniu”, lista innych klientów na numerze)
@@ -1031,14 +1033,43 @@ do `gg.wasm` i uruchamiany przez wykonawcę WASM w rdzeniu (`crates/hejka-wasm`,
   znaków); polecenia w menu Program: „Aktywne sesje GG…” (od dodatku 3.1 okno wtyczki z tabelą: program,
   adres, czas logowania; „Tak” – wylogowanie innych) i „Wyloguj inne sesje GG”
   (`MULTILOGON_DISCONNECT` z identyfikatorem każdej sesji). Odstępstwo: wzór miał przycisk „Odśwież” – serwer
-  sam przysyła nową listę po każdej zmianie, dodatek pokazuje ostatnią. Sprawdzone z serwerem testowym; w sieci
-  GG – ☐ numerem testowym.
+  sam przysyła nową listę po każdej zmianie, dodatek pokazuje ostatnią. Sprawdzone z serwerem testowym
+  i w sieci GG (2026-12-11: dwie sesje Hejki i inne programy GG na numerze w tabeli).
 - **API 3 (dodatki 3.0–3.4, 2026-12-11).** Funkcje sieci `typing`, `blocking`, `vcard` (wizytówka z katalogu
   `PUBDIR50`; zapis własnej – komunikat ze stroną konta), `rooms` (konferencje `CHAT_*`, ustawienie „Nie dołączaj
   automatycznie do konferencji GG”), `images` (obrazki `<img name>` w obie strony); limity (wiadomość 1989
   znaków, opis 255), odnośniki `gg:`, „Kopiuj → Numer GG”, znacznik przy wiadomości po potwierdzeniu serwera,
   okno „Aktywne sesje GG…” (3.1), stany sieci i „Stan widoczny tylko dla znajomych” w menu słoneczka (3.4).
-  Prośby o uwagę GG 11 nie ma (komunikat); pliki GG (Dysk GG) – ☐ bez numeru testowego.
+  Prośby o uwagę GG 11 nie ma (komunikat); pliki GG (Dysk GG) – ☐: po logowaniu serwer przysyła `IMTOKEN`
+  (0x8c, token usług HTTP), `ACCESS_INFO` (0x8f), `OPTIONS` (0x9b, klucze konta) i `EVENT110` (0x84,
+  powiadomienia JSON), ale usługi Dysku GG nie opisuje libgadu, a pakietu pliku bez drugiej osoby nie widać.
+- **Sprawdzenie w sieci GG (2026-12-11, numer testowy użytkownika, lista ponad 3600 kontaktów).** Test
+  `real_account` repozytorium GG (ręczny, hasło tylko w środowisku procesu, wiadomości i obrazek tylko do
+  własnego numeru, lista tylko czytana): logowanie przez hub i TLS, lista i stany kontaktów w limicie pracy
+  wtyczki, stany własne z opisem, „Niewidoczny”, „tylko dla znajomych”, aktywne sesje, `SEND_MSG_ACK110` jako
+  znacznik przy wiadomości i kopia w drugiej sesji, obrazek, `PUBDIR50`, awatar, eksport listy (ok. 1,2 MB)
+  i jej ponowny import (nic nowego – bez zapisu) – wszystko działa. Konferencji nie sprawdzono (potrzebna druga
+  osoba); usunięcia listy na prawdziwym koncie nie wykonano. Strony: rejestracja i przypomnienie hasła
+  przekierowują na nowe adresy `login.gg.pl/pl/…`, „Moje konto” (`https://login.gg.pl/`) – 404; usługa kodu
+  z obrazka starego GG (`register.gadu-gadu.pl/appsvc/regtoken.asp`) – 403, więc zmiana hasła GG tylko na
+  stronie sieci.
+- **Lista GG: import, eksport, usunięcie z serwera (dodatek 3.5, program 0.8.3).** Wzór: menu „Import/Eksport”
+  programu z pozycjami wtyczki GG „Import kontaktów GG z pliku” (filtr „Listy kontaktów (*.xml *.txt)”),
+  „Eksport kontaktów GG do pliku” (tekst GG 7 z nagłówkiem `GG70ExportString,;`) i „Usuń listę z serwera GG”;
+  komunikaty `MsgImportDone`, `MsgExportDone`, `MsgListErased`, `MsgListEmpty`, a do „importu z serwera”
+  i „eksportu na serwer” – `MsgImportDoneExt`, `MsgExportServerDone`. Hejka: te trzy polecenia w menu Program
+  (polecenia dodatku); plik wybiera użytkownik w oknie systemu – wtyczka prosi akcją `save-file` / `open-file`
+  (API 3), tylko po poleceniu użytkownika, i nie zna ścieżki. Eksport – XML GG 10 prosto z serwera, ze
+  wszystkimi polami kontaktów (odstępstwo: tekst GG 7 traci grupy, telefony i pola innych programów; nazwa
+  `kontakty-gg-<numer>.xml`); pusta lista – „Lista kontaktów GG jest pusta.”. Import – XML GG 10 albo tekst
+  starszych GG (pola rozdzielone `;`, numer w 7. polu, grupy po przecinku; UTF-8 albo CP1250): kontakty spoza
+  listy dopisane jednym zapisem (także zablokowane i grupy), obecne bez zmian; do pustej listy plik XML wchodzi
+  w całości (odtworzenie kopii sprzed usunięcia ze wszystkimi polami). Usunięcie – po pytaniu z liczbą
+  kontaktów i radą o eksporcie (odstępstwo: wzór nie pytał), pusta lista zapisana z wersją jak każda zmiana;
+  komunikaty wzoru dopiero po przyjęciu zapisu przez serwer (odrzucony zapis – komunikat o zmianie w innym
+  programie, bez komunikatu wzoru). „Import z serwera” i „eksport na serwer” wzoru przenosiły listę między
+  listą programu a serwerem – w Hejce lista konta GG to zawsze lista z serwera, a każda zmiana od razu na nim
+  ląduje, więc osobnych poleceń nie ma.
 - **Porównanie z `GGNet.dll` (2026-12-11; teksty `Plugins64/Languages/GGNet/PL/*.lng`, napisy modułu).**
   - Menu stanów ikony sieci (`_StatesPopUp_*`, kolejność z kodu): Dostępny, Pogadam | Zaraz wracam, Nie
     przeszkadzać | Niewidoczny, Niedostępny | „Tylko dla znajomych” (zaznaczane), „Ustaw opis…” – Hejka: te same
@@ -1054,11 +1085,10 @@ do `gg.wasm` i uruchamiany przez wykonawcę WASM w rdzeniu (`crates/hejka-wasm`,
     sesje” (okno wtyczki), „Zmień awatar” (wzór: tylko przez gg.pl – Hejka: strona konta), „Zmień aktualne
     hasło” i „Usuń konto na serwerze” – usługi GG z kodem z obrazka. Hejka: „Zmień hasło na serwerze…”
     i usunięcie konta GG pytają o otwarcie strony konta GG w przeglądarce (okno usuwania nie ma opcji serwera
-    dla kont sieci z wtyczek); własna zmiana hasła w programie (API 3 `account-password`) – ☐ numerem testowym.
+    dla kont sieci z wtyczek); własna zmiana hasła w programie (API 3 `account-password`) – ✖, usługa GG
+    nie działa (403).
   - Komunikaty `Const.lng`: rozłączenie przez serwer (`MsgDisconnected`) i zły numer/hasło – odpowiedniki
-    w dodatku; import i eksport listy GG do pliku i na serwer, usunięcie listy z serwera (`MsgImportDone`,
-    `MsgExportDone`, `MsgListErased`) – ☐ (lista jest zapisywana na serwerze przy każdej zmianie; plik –
-    ogólne okno „Import/eksport”, format GG – nie).
+    w dodatku; import i eksport listy GG, usunięcie listy z serwera – dodatek 3.5 (punkt „Lista GG” wyżej).
 
 ## Sieć, certyfikaty, konto (wzór: `frmSSLCert`, `tsProxy`, `tsSecurity`, `tsHotKeys`)
 
