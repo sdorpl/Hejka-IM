@@ -1341,7 +1341,7 @@ potem sprawdzenie numerem testowym użytkownika (tylko za jego zgodą, bez pisan
   bez położenia, wynik ze zdarzenia (także gdy wyprzedzi odpowiedź HTTP), karta z „Rozmawiaj” (`open` chat),
   „Losuj ponownie”, „Dodaj do kontaktów” (`open` add-contact), komunikaty: limit (`appStatus` 201), konto
   zawieszone (202), za stara wersja (203), brak tokenu (401), brak dopasowania (30 s bez wyniku). Bez awatara
-  na karcie (☐ – obrazek z `avatars.gg.pl` do 64 KiB) i bez „Zgłoś” (niżej). Testy `roulette_flow`,
+  na karcie (☐ – obrazek z `avatars.gg.pl` do 64 KiB) i bez „Zgłoś” (✖, niżej). Testy `roulette_flow`,
   `services_roulette`. Pierwotny opis: Okno – akcja `dialog` (bez nowego API okien):
   kryteria (płeć: wszyscy / mężczyźni / kobiety; wiek od–do, 16–120; zapamiętane w ustawieniach dodatku),
   „Losuj”. Żądanie `POST vegas.mpa.gg.pl/roulettes/gg/pl:<numer>` (`gender`, `age_ranges[]`; **bez położenia** –
@@ -1351,9 +1351,9 @@ potem sprawdzenie numerem testowym użytkownika (tylko za jego zgodą, bez pisan
   („Osiągnięto limit losowań…”), błąd. Średnia.
 - ☐ Własny profil przed pierwszym losowaniem (wiek, płeć, miasto, „o mnie”, awatar – wzór pokazuje „Twój profil”)
   – z kroku 2. Mała.
-- ☐ Zgłoszenie nadużycia (`nemesis.mpa.gg.pl/abuse-reports`) w menu kontaktu spoza listy i karcie losowania.
-  Mała. Wstrzymane: adres jest w konfiguracji klienta GG, ale kod klienta go nie używa (formularz zgłoszenia
-  nieznany) – do ustalenia numerem testowym albo pominięcia.
+- ✖ Zgłoszenie nadużycia (`nemesis.mpa.gg.pl/abuse-reports`) w menu kontaktu spoza listy i karcie losowania –
+  pominięte (decyzja użytkownika 2026-12-11): adres jest w konfiguracji klienta GG, ale kod klienta go nie
+  używa, więc formatu zgłoszenia nie znamy, a zgadywanie go na prawdziwej usłudze odpada.
 - ✖ Reklamy i „monety” za reklamy (wzór: ograniczenie losowań w kliencie) – bez reklam; jeśli serwer sam liczy
   limit, pokazujemy jego komunikat. ☐ Sprawdzić numerem testowym, czy serwer przyjmuje losowanie od programu
   bez reklam i ile wiadomości do nieznajomych wolno bez GG Premium (`ggpremiumLimit`).
