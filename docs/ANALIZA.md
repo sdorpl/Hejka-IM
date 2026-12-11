@@ -1089,6 +1089,77 @@ do `gg.wasm` i uruchamiany przez wykonawcę WASM w rdzeniu (`crates/hejka-wasm`,
     nie działa (403).
   - Komunikaty `Const.lng`: rozłączenie przez serwer (`MsgDisconnected`) i zły numer/hasło – odpowiedniki
     w dodatku; import i eksport listy GG, usunięcie listy z serwera – dodatek 3.5 (punkt „Lista GG” wyżej).
+- **Analiza klienta GG na Androida (2026-12-11; ustalone z analizy klienta GG 4.39.16.20776, pakiet `pl.gadugadu`,
+  podpis GG Network – opis własny, kodu klienta w repozytoriach nie ma; surowe wyniki poza repozytorium,
+  `/srv/build/gg-re/`).** Klient jest w całości w Javie/Kotlinie (bez bibliotek natywnych), protokół GG
+  i usługi HTTP rozpoznane z nazw komunikatów protobuf i interfejsów usług HTTP. Ustalenia:
+  - *Adresy usług.* Klient pobiera je po starcie z publicznego, nieuwierzytelnionego pliku konfiguracji
+    (`https://configs.mpa.gg.pl/configs?platformType=mobile&platform=Android&…`, JSON `result.configs[0].apis`):
+    hub (`appmsg.gadu-gadu.pl/appsvc/appmsg_mgg.asp`), Dysk GG (`drive.mpa.gg.pl`), lista kontaktów
+    (`contacter.mpa.gg.pl`), katalog (`pubdir.mpa.gg.pl`), awatary (wysyłanie `avatars.mpa.gg.pl`, obrazki
+    `avatars.gg.pl`), centrum logowania (`login.mpa.gg.pl`, token sesji `…/sessionToken/user,<numer>`),
+    archiwum (`aol.mpa.gg.pl`), rozmowy, zaproszenia, ustawienia konta, podglądy odnośników (`peeks.mpa.gg.pl`)
+    i strony WWW konta (`login.gg.pl/mobileauthorize?target=profile|restore|migration&code=<token>&userId=<numer>`,
+    rejestracja `login.gg.pl/register2/create-gg`, przypomnienie hasła `login.gg.pl/account/remindPassword/` –
+    oba z identyfikatorem klienta WWW w adresie). Zmiany hasła w kliencie nie ma (tylko strony WWW); starej
+    usługi z kodem z obrazka klient nie używa.
+  - *Token usług (`IMTOKEN`, 0x8c).* Komunikat protobuf z jednym polem tekstowym (token). Klient trzyma go dla
+    konta (nowy token zastępuje stary) i dodaje do żądań HTTP usług GG nagłówek `Authorization: IMToken <token>`
+    – **tylko po HTTPS** (po HTTP odmawia). Kluczy aplikacji ani OAuth do tych usług nie trzeba – wystarcza
+    token z sesji protokołu. Bez tokenu usługi odpowiadają 401 (sprawdzone bez konta: Dysk, lista, awatary).
+  - *Strona konta.* `POST` (pusta treść) na adres tokenu sesji centrum logowania z `IMToken` → JSON
+    `result.token` (jednorazowy kod) → przeglądarka z `login.gg.pl/mobileauthorize?target=profile&code=…&userId=…`
+    (zalogowana strona edycji profilu, bez podawania hasła).
+  - *Pliki (Dysk GG).* Klient na Androida nie używa pakietów przesyłania plików GG 11: (1) `PUT
+    https://drive.mpa.gg.pl/me/sfpfile/OUTBOX/<nazwa>` z treścią pliku (typ z rozszerzenia) i nagłówkami
+    `x-gged-api-version: 8`, `X-Gged-Metadata` (zakodowany w adresie JSON `{"node_type":"file"}`, dla głosówek
+    z `is_voice_message`), `X-Gged-Local-Revision: 0`, `X-Gged-Upload-Id` (liczba losowa); odpowiedź 200/201
+    z nagłówkiem `X-Gged-Target-Path` (ścieżka pliku na Dysku), 507 – brak miejsca; (2) `PUT
+    https://drive.mpa.gg.pl/me/publink` z nagłówkiem `X-Gged-Source-Uri` = zakodowane `/me/file/<ścieżka>` →
+    nagłówek `X-Gged-Publink-Managed-Link` (publiczny odnośnik); (3) **odnośnik idzie zwykłą wiadomością
+    tekstową**. Odbiór: wiadomości (`SrvText` i pokrewne) mają pole `attachments` (identyfikator, treść JSON:
+    `type` link/image/video/file, `link`, `fileName`, `fileSize`/`fileSizeInBytes`, `directDownloadLink`,
+    `image`, `title`, `ggdriveSavable`, `isVoiceMessage`) – podgląd, który serwer dokleja do odnośników.
+    Stare zaproszenie do przesłania pliku (DCC7, pakiet 0x20) klient od razu odrzuca pakietem 0x22 (powód 6 –
+    „wersja”). Pakiet `GG112TransferInfo` (`drive://`) w kliencie nie występuje.
+  - *Logowanie.* Hub `appmsg_mgg.asp?tls=1&tls2=1&fmnumber=<numer>&version=<klient>` – odpowiedź
+    „`<kod> <tls> <host[:port]> …`”, drugie pole `1` = TLS, port domyślny 8074. Serwer wita starym 0x01 albo
+    protobufem `SrvWelcome` (0x9c: `seed`, opcjonalnie `magicKey`). Logowanie `CliLogin` (0x83) w odmianie
+    mobilnej: strefa „pl”, numer, `hashAlgorithm` 5 i **hasło jawnym tekstem w TLS** (pole 35), odpowiedź
+    `magicResponse` = `magicKey ^ seed ^ 0xFB15DEAD`, wersja i możliwości (64 bity), ostatni znany numer
+    wiadomości, identyfikator instalacji, ustawienia powiadomień push, język. Odpowiedzi: `SrvLoginOkGeneric`
+    (0x9d), `SrvLoginFailedGeneric` (0xb2: powód, numer, dane), stary 0x43 (powód). Po zalogowaniu lista do
+    powiadomień jednym `CliNotify` (0xa2: flagi, kontakty numer+grupa) zamiast `NOTIFY105_*`; zmiana stanu
+    `CliStatusChange` (0xa7). Dodatek loguje się wariantem GG 11 z libgadu (skrót SHA-1) – sprawdzone na
+    prawdziwym serwerze, zmiana niepotrzebna; wariant mobilny to zapas, gdyby serwer wycofał skróty.
+  - *Pakiety bez opisu w libgadu* (numery typu, protobuf): `CliMessageRead` 0x99, `SrvForwardedMessageRead`
+    0x9a, `SrvMessageRead` 0xb1 (przeczytanie); usuwanie wiadomości – `CliTextDelete` 0xb1 i
+    `CliConferenceTextDelete` 0xb2 od klienta, `SrvTextDelete` 0xb3, `SrvForwardedTextDelete` 0xb4,
+    `SrvConferenceTextDelete` 0xb5, `SrvConferenceForwardedTextDelete` 0xb6 od serwera (pola: nadawca/adresat,
+    `cid`, `mid`); flaga klasy 0x08000000 = „wiadomość usunięta”; `SrvError` 0x9f (rodzaj, numer pakietu,
+    numery); `SrvAccountSettings` 0x9b (ustawienia konta – „OPTIONS”), `SrvEndpointControl` 0xad (dźwięki,
+    czyszczenie okien), `SrvMedia`/`SrvForwardedMedia` 0xa9/0xaa (plik na Dysku: `fileId`, typ, rozmiar, czas
+    trwania – głosówki), SMS 0xa3/0xa5, `CliPushSettings` 0xaf. Nazwane, ale nieobsługiwane: 0x32 „alias info”,
+    0x35 „login ok caps”, 0x52 „conference kicked”, 0x53 „conference closed”, 0x54 „conference properties
+    changed”, 0x94 „conference membership changed”, 0x95 „conference forwarded invite”.
+  - *Konferencje.* Tworzenie protobufem `CliConferenceCreateInvite` (0xb0: numer, właściwości – pary
+    nazwa/wartość, uczestnicy) – od razu z członkami (dodatek używa starego 0x47 + 0x90). Zaproszenie – stary
+    0x90, wyjście 0x52, **usunięcie uczestnika 0x53** (id, numer, numer kontaktu, tekst), prośba 0x48 (id,
+    numer). Odpowiedź 0x47 od serwera to **błąd** zaproszenia z kodem: 1 uprawnienia, 2 klient, 3 serwer,
+    16 „brak wzajemnej znajomości” (zapraszany musi mieć zapraszającego na liście), 32 już zaproszony – dodatek
+    dziś ten pakiet pomija. Zmiana składu `SrvConferenceMembership` (0x9e: kto, kto zmienił, rodzaj, czas,
+    uprawnienie, wersja) – w kliencie „X dodał Y”, „X usunął Y”, „Y wyszedł”. Nazwa konferencji w kliencie to
+    nazwy uczestników (dwóch, trzech, „i inni”) – jak w Hejce.
+  - *Lista kontaktów, katalog, awatary przez HTTP (z `IMToken`).* Lista: JSON `contacter.mpa.gg.pl/contactList/
+    user,<numer>` (`GET` z `changedFromVersion`, `POST` zmiany, `DELETE` z treścią; nagłówek
+    `x-contactlist-version`), pakiet 0x5c (wersja listy) każe pobrać zmiany – klient nie używa
+    `USERLIST100`. Katalog: wyszukiwanie `GET pubdir.mpa.gg.pl/persons?…` (wiek od–do, płeć, miasto; bez tokenu),
+    wizytówka `GET /persons/user,<numer>`, **zapis własnej `PUT /persons/user,<numer>`** (pola formularza:
+    nick, imię, nazwisko, urodziny, płeć, miasto, telefon, e-mail, www, wykształcenie, zawód). Awatar własny:
+    **`PUT avatars.mpa.gg.pl/avatars/user,<numer>`** (obrazek, typ z rozszerzenia), usunięcie `DELETE`.
+  - *Rejestracja w kliencie* – przez centrum logowania (`/api/account` z hasłem, potem telefon, kod SMS
+    i obrazek reCAPTCHA); Hejka zostaje przy stronie rejestracji w przeglądarce. Klient ma też klucze usług
+    zewnętrznych (reklamy, wyszukiwarka GIF-ów, analityka) – w repozytorium ich nie zapisujemy i nie używamy.
 
 ## Sieć, certyfikaty, konto (wzór: `frmSSLCert`, `tsProxy`, `tsSecurity`, `tsHotKeys`)
 

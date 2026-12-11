@@ -1220,14 +1220,35 @@ rdzeń z `../Hejka-IM`). Scenariusz okna „gg” – gdy jest paczka z `tools/b
   (odstępstwo: wzór pytania nie miał), pusta lista zapisana jak każda zmiana. ✖ osobne „import z serwera” /
   „eksport na serwer” – lista Hejki jest zawsze zsynchronizowana z serwerem (opis w ANALIZIE).
 - ☐ Pliki GG: GG 11 przesyła je przez Dysk GG (`GG112TransferInfo` z adresem `drive://…`, usługa HTTP
-  z tokenem `IMTOKEN`) – formatu usługi nie ma w opisie libgadu (biblioteka tylko zapisuje pakiet w dzienniku);
-  `files` zostaje niezadeklarowane. Sprawdzone 2026-12-11: serwer przysyła po logowaniu `IMTOKEN` (0x8c),
-  `ACCESS_INFO`, `OPTIONS` (klucze konta) i `EVENT110` (powiadomienia JSON); pakietu pliku nie widziano – do
-  zbadania trzeba pliku od drugiej osoby (decyzja użytkownika).
+  z tokenem `IMTOKEN`) – formatu usługi nie ma w opisie libgadu; `files` zostaje niezadeklarowane. Sprawdzone
+  2026-12-11: serwer przysyła po logowaniu `IMTOKEN` (0x8c), `ACCESS_INFO`, `OPTIONS` (klucze konta)
+  i `EVENT110` (powiadomienia JSON). Analiza klienta GG na Androida (2026-12-11, `docs/ANALIZA.md` § „Sieć GG”,
+  „Analiza klienta GG na Androida”): wysyłanie = `PUT` pliku na Dysk GG (`drive.mpa.gg.pl`, nagłówek
+  `Authorization: IMToken …`), publiczny odnośnik (`/me/publink`) i **odnośnik zwykłą wiadomością**; odbiór –
+  odnośnik w treści z podglądem (`attachments`). Do zrobienia: (a) dodatek zapamiętuje `IMTOKEN` (mała);
+  (b) API wtyczek – żądanie HTTP z nagłówkami, `PUT` z treścią binarną z pliku wskazanego przez użytkownika
+  i nagłówki odpowiedzi (średnia–duża, decyzja użytkownika – zmiana API 3 i uprawnień); (c) wysyłanie pliku
+  w dodatku (średnia); (d) odbiór – pokazanie nazwy i rozmiaru z `attachments` przy odnośniku (mała).
+- ☐ Strona konta GG zalogowana (z analizy klienta GG): `POST` z `IMToken` na `login.mpa.gg.pl/sessionToken/
+  user,<numer>` → jednorazowy kod → `login.gg.pl/mobileauthorize?target=profile&code=…&userId=…`
+  w przeglądarce. Wymaga (a) z „Pliki GG” i nagłówka `Authorization` w `http-post` (mała–średnia, zmiana API).
+  Uzgodnić z równoległą pracą nad stroną konta gg.pl.
+- ☐ Błędy zaproszeń do konferencji GG (z analizy klienta GG, mała, z testem): pakiet 0x47 od serwera to kod
+  błędu (1 uprawnienia, 2 klient, 3 serwer, 16 „zapraszany nie ma Cię na liście”, 32 już zaproszony) –
+  dodatek dziś go pomija; komunikat w oknie konferencji. ☐ Usuwanie uczestnika (0x53) i tworzenie od razu
+  z uczestnikami (`CliConferenceCreateInvite` 0xb0) – do rozważenia po teście konferencji numerem testowym.
+- ☐ Stare zaproszenie DCC7 (0x20) – odrzucić pakietem 0x22 (powód 6) jak klient GG, żeby nadawca nie czekał
+  (mała, z testem).
+- ☐ Przeczytanie i usuwanie wiadomości GG (z analizy klienta GG; pakiety 0x99/0x9a/0xb1 i 0xb1–0xb6): znaczniki
+  „przeczytana” i wiadomość usunięta przez nadawcę (flaga 0x08000000) – średnia, wymaga sprawdzenia, czy serwer
+  wysyła je programom GG 11, i funkcji API programu (stan wiadomości).
 - ✖ Zmiana hasła GG w programie: usługa kodu z obrazka starego GG (`register.gadu-gadu.pl/appsvc/regtoken.asp`)
   odpowiada 403 (2026-12-11) – hasło zmienia się na stronie sieci (okno i `account-password` w programie gotowe,
-  gdyby sieć miała usługę); ✖ własny awatar w programie (API sieci wymaga OAuth – przez stronę
-  konta, jak w AQQ 3.0).
+  gdyby sieć miała usługę; klient GG na Androida też zmienia hasło tylko na stronie WWW); ✖ własny awatar
+  w programie (przez stronę konta, jak w AQQ 3.0). ☐ Z analizy klienta GG: własny awatar (`PUT`/`DELETE`
+  `avatars.mpa.gg.pl/avatars/user,<numer>`) i zapis własnej wizytówki (`PUT pubdir.mpa.gg.pl/persons/
+  user,<numer>`) działają z `IMToken`, bez OAuth – wymagają tego samego rozszerzenia API co pliki (średnia;
+  decyzja użytkownika – wcześniejsze „✖, wymaga OAuth” dotyczyło API z kluczami klienta, nie tokenu sesji).
 
 ### Przepisanie dodatku GG na API 2 ✅ (zlecenie użytkownika 2026-12-09; sprawdzenie w sieci GG – ☐ numerem testowym)
 
