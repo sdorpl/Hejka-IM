@@ -1809,9 +1809,13 @@ nowych elementów okna. Proporcje – ok. 80 % pracy w programie (interfejs JS, 
   - ✅ **Lista z pamięci przed połączeniem:** wersjonowana lista z poprzedniego połączenia od razu na liście
     (kontakty rozłączone, jak po rozłączeniu), zanim serwer odpowie (`Model::preload_roster`, test).
   - ✖ Przyrostowe zmiany listy przy napływie obecności – po wirtualizacji zysk mały (pełny `roster_view`
-    11–30 ms co 250 ms), bez zmian. ☐ Wczytanie okna rozmowy w tle na Androidzie (pierwsze otwarcie 1,9 s
-    na emulatorze) – wymaga zmiany stosu widoków w rdzeniu, osobno. Zimny start na emulatorze (~4,5 s do
+    11–30 ms co 250 ms), bez zmian. Zimny start na emulatorze (~4,5 s do
     strony) to start WebView, nie lista.
+  - ✅ **Okno rozmowy wczytane w tle na Androidzie** (`main.js` `prewarmChat`, `chat.js` `hejkaViewShown`):
+    ~1,5 s po starcie strony (i po zamknięciu rozmowy) ukryta ramka `chat.html` poza stosem widoków; widok
+    rozmowy ją przejmuje i tylko dociąga rozmowy z rdzenia – stos widoków w rdzeniu bez zmian. Emulator
+    (`-gpu host`, kompilacja debug), od `chat_open` do narysowanej rozmowy: było 186–278 ms, teraz 67–102 ms,
+    kolejne otwarcie 30 ms. Koszt: jedna ukryta strona w pamięci, gdy rozmowa zamknięta.
   - ✅ **Otwieranie okien (rozmowa, ustawienia i inne) na Linuksie:** każde okno uruchamiało własny proces
     WebKit (WebKitWebProcess z piaskownicą) – strona zaczynała się wczytywać ~0,65 s po kliknięciu, pierwsze
     rysowanie po ~0,74 s. Teraz okna dzielą proces okna listy (`related_view`, `platform::open` buduje okno

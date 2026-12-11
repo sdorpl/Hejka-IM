@@ -1166,4 +1166,7 @@ Hejka.onTemplates(() => {
   renderRoom();
 });
 
-Hejka.emoticons().then(load).then(() => { $("#input").focus(); takePrefill(); });
+const started = Hejka.emoticons().then(load).then(() => { $("#input").focus(); takePrefill(); });
+// Telefon: strona wczytana zawczasu w ukrytej ramce (main.js, prewarmChat) – przy otwarciu widoku
+// rozmowy dociąga rozmowy z rdzenia (zdarzenia rozmów rdzeń wysyła tylko do otwartego widoku).
+window.hejkaViewShown = () => started.then(load).then(() => { $("#input").focus(); takePrefill(); });

@@ -1524,6 +1524,9 @@ Zestawienie formularzy i tekstów (`TFRMTRANSFERS.dfm`, `TFRMDELIVERYTYPE.dfm`, 
   ponownego uruchomienia programu (zgłoszenie z telefonu 2026-12-10, odtworzone na emulatorze zmianą wielkości
   czcionki). Teraz okno główne przy wczytaniu zeruje stos widoków w rdzeniu, a rdzeń przy każdym otwarciu
   podaje stronę widoku – ramka powstaje, gdy jej nie ma.
+- Widok rozmowy czeka gotowy: ~1,5 s po starcie (i po każdym zamknięciu rozmowy) okno główne wczytuje ukrytą
+  ramkę rozmowy poza stosem widoków; otwarcie rozmowy ją przejmuje (bez wczytywania strony, skórki i emotikon)
+  i dociąga rozmowy z rdzenia. Na komputerze (także w teście trybu telefonu) – bez zmian, rozmowa to okno.
 - Wstecz systemu: najpierw menu, okno dialogowe albo podmenu, potem widok; na liście bez warstw program schodzi
   do tła (nie kończy się – połączenie trwa). Warstwy w widoku (arkusz akcji wiadomości, pytanie „Wycofaj”,
   podmenu) zamyka ramka widoku przez `window.hejkaBack` – do 0.7.1 okno listy szukało `Hejka` w ramce (stała,

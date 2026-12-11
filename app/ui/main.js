@@ -2026,6 +2026,8 @@ function closeView(label) {
   if (i < 0) return;
   const [v] = views.splice(i, 1);
   invoke("view_closed", { label }).catch(() => {});
+  // Zamknięta rozmowa – zapas na następne otwarcie, gdy telefon już nie animuje widoków.
+  if (label === "chat") setTimeout(prewarmChat, 1500);
   // Nowy interfejs telefonu: zamykany widok wysuwa się w prawo nad odsłoniętym (bez animacji – od razu).
   if (Hejka.touch.modern() && !Hejka.touch.reduced() && !v.frame.hidden) {
     // Pod spodem inny widok – wysuwa się ramka; ostatni widok – cała warstwa widoków (z tytułem).
@@ -2047,6 +2049,20 @@ function closeView(label) {
   revealViews();
 }
 
+// Okno rozmowy wczytane zawczasu (telefon): ukryta ramka `chat.html` poza stosem widoków. Pierwsze
+// otwarcie rozmowy bierze gotową stronę (bez wczytywania skryptów, skórki i emotikon – na emulatorze
+// ~1,9 s), a widok tylko dociąga rozmowy (`hejkaViewShown` w chat.js). Po zamknięciu rozmowy – nowa ramka.
+// Tylko Android – w teście trybu telefonu na komputerze rozmowa to osobne okno.
+const WARM_CHAT = /Android/i.test(navigator.userAgent);
+let warmChat = null;
+function prewarmChat() {
+  if (!WARM_CHAT || warmChat || views.some((v) => v.label === "chat")) return;
+  warmChat = h("iframe", { class: "view-frame", title: "Rozmowa", hidden: true, dataset: { view: "chat" } });
+  warmChat.src = "chat.html";
+  $("#view-frames").append(warmChat);
+}
+if (WARM_CHAT) window.addEventListener("load", () => setTimeout(prewarmChat, 1500), { once: true });
+
 /** Wsunięcie widoku z prawej (nowy interfejs telefonu, etap 13 D – stos widoków). */
 function slideIn(v) {
   if (!Hejka.touch.modern() || Hejka.touch.reduced()) return;
@@ -2064,6 +2080,12 @@ listen("view-open", ({ label, title, url }) => {
   if (v) {
     views.splice(views.indexOf(v), 1);
     views.push(v);
+  } else if (label === "chat" && url === "chat.html" && warmChat?.isConnected) {
+    const frame = warmChat;
+    warmChat = null;
+    frame.title = title;
+    views.push(v = { label, title, frame });
+    try { frame.contentWindow.hejkaViewShown?.(); } catch {}
   } else if (typeof url === "string" && /^[a-z-]+\.html(#[a-z0-9-]*)?$/.test(url)) {
     const frame = h("iframe", { class: "view-frame", title, dataset: { view: label } });
     frame.src = url;
