@@ -1176,8 +1176,9 @@ rdzeń z `../Hejka-IM`). Scenariusz okna „gg” – gdy jest paczka z `tools/b
   sieci…”. Odstępstwo: wzór pokazywał strony `login.gg.pl` w okienku programu – Hejka otwiera je w przeglądarce
   systemu (bez osadzonej przeglądarki; rejestracja wymaga potwierdzenia telefonem na stronie sieci). Adresy
   z opisu dodatku: rejestracja i przypomnienie hasła działają (2026-12-11, przekierowania na
-  `login.gg.pl/pl/register2/create-gg` i `/pl/password/remind`); ✖ „Moje konto” (`https://login.gg.pl/`) – 404,
-  ☐ nowy adres strony konta – decyzja użytkownika.
+  `login.gg.pl/pl/register2/create-gg` i `/pl/password/remind`, od dodatku 3.5.1 te adresy wprost); „Moje
+  konto” – `https://www.gg.pl/` (dodatek 3.5.1; dawny `https://login.gg.pl/` – 404; ustawienia konta są
+  w kliencie WWW po zalogowaniu); zalogowana strona bez hasła (`mobileauthorize`) – ☐ niżej, zmiana API.
 - ✅ Sprawdzenie na prawdziwym serwerze GG (2026-12-11, numer testowy użytkownika, lista ponad 3600 kontaktów;
   test `real_account` w `tests/host.rs` repozytorium GG, uruchamiany ręcznie, hasło tylko w środowisku procesu):
   ✅ logowanie przez hub i serwer TLS, lista z serwera i stany kontaktów (wtyczka mieści się w limicie pracy),
@@ -1185,8 +1186,8 @@ rdzeń z `../Hejka-IM`). Scenariusz okna „gg” – gdy jest paczka z `tools/b
   Hejka i inne programy GG w tabeli), ✅ potwierdzenie wiadomości (`SEND_MSG_ACK110` → znacznik) i kopia
   w drugiej sesji, ✅ obrazek (do siebie), ✅ `PUBDIR50` – wyszukiwanie i wizytówka, ✅ awatar (wersja
   w `USER_DATA`, obrazek z `avatars.gg.pl`), ✅ eksport listy (ok. 1,2 MB XML) i ponowny import bez zmian;
-  ☐ konferencje – brak drugiej osoby do testu; usunięcia listy na prawdziwym koncie nie wykonano (zgodnie
-  z poleceniem – sprawdzone z serwerem testowym). Wiadomości i obrazek – tylko do własnego numeru.
+  ☐ konferencje – brak drugiej osoby do testu; usunięcie i odtworzenie listy – punkt „Lista GG” niżej.
+  Wiadomości i obrazek – tylko do własnego numeru.
 - ✅ Edycja listy kontaktów na serwerze GG (dodawanie, usuwanie, nazwa, grupy) i blokowanie z listą zablokowanych
   (dodatek 2.0). ✖ Prośby o dodanie – sieć GG ich nie ma (kontakt dodaje się bez zgody drugiej strony; polecenie
   autoryzacji kończy się komunikatem).
@@ -1219,6 +1220,12 @@ rdzeń z `../Hejka-IM`). Scenariusz okna „gg” – gdy jest paczka z `tools/b
   (także CP1250), dopisuje kontakty spoza listy, do pustej listy wczytuje XML w całości. Usunięcie – po pytaniu
   (odstępstwo: wzór pytania nie miał), pusta lista zapisana jak każda zmiana. ✖ osobne „import z serwera” /
   „eksport na serwer” – lista Hejki jest zawsze zsynchronizowana z serwerem (opis w ANALIZIE).
+  Prawdziwe konto (2026-12-11, 3842 kontakty, za zgodą użytkownika, kopia przed usunięciem): ✅ usunięcie
+  (dodatek 3.5.2 – zbiorcze `NOTIFY105` zamiast pakietu na kontakt, przy którym serwer zrywał połączenie;
+  limit zapisu ok. 1 MiB – odpowiedź 0x13, sprawdzany przed wysłaniem); ✖ odtworzenie przez protokół –
+  serwer potwierdza zapis, ale potem zwraca 1 kontakt (lista ma źródło w usłudze `contacter.mpa.gg.pl`,
+  ANALIZA). ☐ Odtworzenie listy konta testowego z kopii – przez oficjalny klient GG albo usługę listy
+  z `IMTOKEN` (zmiana API, decyzja użytkownika).
 - ☐ Pliki GG: GG 11 przesyła je przez Dysk GG (`GG112TransferInfo` z adresem `drive://…`, usługa HTTP
   z tokenem `IMTOKEN`) – formatu usługi nie ma w opisie libgadu; `files` zostaje niezadeklarowane. Sprawdzone
   2026-12-11: serwer przysyła po logowaniu `IMTOKEN` (0x8c), `ACCESS_INFO`, `OPTIONS` (klucze konta)

@@ -1004,7 +1004,13 @@ do `gg.wasm` i uruchamiany przez wykonawcę WASM w rdzeniu (`crates/hejka-wasm`,
   otwiera stronę rejestracji w przeglądarce systemu, a potem przyjmuje nowy numer i hasło i dodaje konto.
   „Nie pamiętam hasła…” (okno nowego konta, edycja konta) i „Moje konto na stronie sieci…” (menu słoneczka,
   edycja konta) – też w przeglądarce. Adresy są w opisie dodatku (`protocol.links`); okno podaje rdzeniowi
-  tylko rodzaj strony.
+  tylko rodzaj strony. Adresy (sprawdzone 2026-12-11, dodatek 3.5.1): rejestracja
+  `https://login.gg.pl/pl/register2/create-gg`, przypomnienie hasła `https://login.gg.pl/pl/password/remind`,
+  „Moje konto” – `https://www.gg.pl/` (dawny `https://login.gg.pl/` daje 404). Osobnej statycznej strony konta
+  sieć nie ma: hasło, dane i usunięcie konta są w ustawieniach klienta WWW po zalogowaniu na `www.gg.pl`
+  (sprawdzone na kopii profilu przeglądarki z zalogowanym kontem, tylko odczyt). Zalogowana strona konta bez
+  podawania hasła – tak jak w kliencie na Androida (`sessionToken` → `mobileauthorize`, niżej) – wymaga
+  rozszerzenia API wtyczek (nagłówek `Authorization` z `IMTOKEN`), decyzja użytkownika.
 - **Katalog publiczny (dodatek 2.1).** Wzór miał okno katalogu wtyczki GG (`TfrmCatalog`); nowe GG szukało przez
   API HTTP `api.gadu-gadu.pl` z OAuth (klucze oficjalnego klienta – Hejka ich nie używa). Hejka: pakiety sesji
   `PUBDIR50` (opis libgadu; pary „nazwa\0wartość\0” w CP1250, osoby rozdzielone pustym polem, do 100 wyników)
@@ -1049,8 +1055,9 @@ do `gg.wasm` i uruchamiany przez wykonawcę WASM w rdzeniu (`crates/hejka-wasm`,
   wtyczki, stany własne z opisem, „Niewidoczny”, „tylko dla znajomych”, aktywne sesje, `SEND_MSG_ACK110` jako
   znacznik przy wiadomości i kopia w drugiej sesji, obrazek, `PUBDIR50`, awatar, eksport listy (ok. 1,2 MB)
   i jej ponowny import (nic nowego – bez zapisu) – wszystko działa. Konferencji nie sprawdzono (potrzebna druga
-  osoba); usunięcia listy na prawdziwym koncie nie wykonano. Strony: rejestracja i przypomnienie hasła
-  przekierowują na nowe adresy `login.gg.pl/pl/…`, „Moje konto” (`https://login.gg.pl/`) – 404; usługa kodu
+  osoba). Strony: rejestracja i przypomnienie hasła
+  przekierowują na nowe adresy `login.gg.pl/pl/…`, „Moje konto” (`https://login.gg.pl/`) – 404 (od 3.5.1
+  `www.gg.pl`, punkt „Strony gg.pl”); usuwanie i odtwarzanie listy – punkt „Lista GG” niżej; usługa kodu
   z obrazka starego GG (`register.gadu-gadu.pl/appsvc/regtoken.asp`) – 403, więc zmiana hasła GG tylko na
   stronie sieci.
 - **Lista GG: import, eksport, usunięcie z serwera (dodatek 3.5, program 0.8.3).** Wzór: menu „Import/Eksport”
@@ -1070,6 +1077,24 @@ do `gg.wasm` i uruchamiany przez wykonawcę WASM w rdzeniu (`crates/hejka-wasm`,
   programie, bez komunikatu wzoru). „Import z serwera” i „eksport na serwer” wzoru przenosiły listę między
   listą programu a serwerem – w Hejce lista konta GG to zawsze lista z serwera, a każda zmiana od razu na nim
   ląduje, więc osobnych poleceń nie ma.
+  - *Prawdziwy serwer (2026-12-11, numer testowy użytkownika, lista 3842 kontaktów, w tym 168 zablokowanych,
+    XML 1 166 772 B; za zgodą użytkownika, z kopią listy przed usunięciem).* (1) Usunięcie wysyłało
+    `REMOVE_NOTIFY` dla każdego kontaktu – przy tysiącach pakietów serwer zrywa połączenie, a usunięcie nie
+    dochodzi do skutku. Od dodatku 3.5.2 duża zmiana listy (ponad 64 kontakty) idzie po zapisie jednym
+    zbiorczym `NOTIFY105` (pusta lista – `LIST_EMPTY`); usunięcie potem przyjęte, serwer zwrócił pustą listę.
+    (2) Zapis `USERLIST100` większy niż ok. 1 MiB XML (przed kompresją) serwer odrzuca odpowiedzią **0x13**,
+    nieopisaną w libgadu (1 032 192 B przyjęte, 1 093 774 B odrzucone). Dodatek 3.5.2 przed zapisem usuwa
+    puste `<Avatars></Avatars>` (serwer je odtwarza), a gdy to nie wystarcza – nie wysyła listy, podaje
+    komunikat i wczytuje listę z serwera; każda inna odmowa zapisu też wczytuje listę ponownie. (3) Import
+    pliku zawierającego wszystkie kontakty z listy (kopia sprzed usunięcia) zastępuje listę plikiem w całości.
+    (4) **Odtworzenie się nie udało:** zapisy z kopii (10–3842 kontaktów, także w częściach) serwer potwierdza
+    (`ACK`), ale lista zwracana później przez serwer ma 1 kontakt (po zapisie 10 kontaktów – 10). Serwer
+    zastępuje XML własną postacią (puste awatary, inne grupy), więc lista ma po stronie serwera inne źródło –
+    usługa listy kontaktów (`contacter.mpa.gg.pl`, z której korzystają nowe klienty GG) – a zapis
+    `USERLIST100` jest dla niego tylko propozycją; prawdopodobnie inna sesja konta (klient GG zalogowany
+    w tym czasie) albo sama usługa nadpisuje listę. Odtworzenie – przez import pliku w oficjalnym kliencie GG
+    albo przez usługę listy z tokenem `IMTOKEN` (rozszerzenie API wtyczek, decyzja użytkownika). Wniosek dla
+    programu: przed usunięciem listy GG eksport do pliku jest konieczny, a odtworzenie przez protokół – niepewne.
 - **Porównanie z `GGNet.dll` (2026-12-11; teksty `Plugins64/Languages/GGNet/PL/*.lng`, napisy modułu).**
   - Menu stanów ikony sieci (`_StatesPopUp_*`, kolejność z kodu): Dostępny, Pogadam | Zaraz wracam, Nie
     przeszkadzać | Niewidoczny, Niedostępny | „Tylko dla znajomych” (zaznaczane), „Ustaw opis…” – Hejka: te same
@@ -1109,7 +1134,8 @@ do `gg.wasm` i uruchamiany przez wykonawcę WASM w rdzeniu (`crates/hejka-wasm`,
     token z sesji protokołu. Bez tokenu usługi odpowiadają 401 (sprawdzone bez konta: Dysk, lista, awatary).
   - *Strona konta.* `POST` (pusta treść) na adres tokenu sesji centrum logowania z `IMToken` → JSON
     `result.token` (jednorazowy kod) → przeglądarka z `login.gg.pl/mobileauthorize?target=profile&code=…&userId=…`
-    (zalogowana strona edycji profilu, bez podawania hasła).
+    (zalogowana strona edycji profilu, bez podawania hasła). Hejka (dodatek 3.5.1) otwiera na razie statyczny
+    `https://www.gg.pl/` (punkt „Strony gg.pl”); ta ścieżka – po rozszerzeniu API wtyczek (decyzja użytkownika).
   - *Pliki (Dysk GG).* Klient na Androida nie używa pakietów przesyłania plików GG 11: (1) `PUT
     https://drive.mpa.gg.pl/me/sfpfile/OUTBOX/<nazwa>` z treścią pliku (typ z rozszerzenia) i nagłówkami
     `x-gged-api-version: 8`, `X-Gged-Metadata` (zakodowany w adresie JSON `{"node_type":"file"}`, dla głosówek
