@@ -433,6 +433,14 @@ komunikatem „ta funkcja nie jest jeszcze dostępna”.
   tej sieci, `gg:12345?add` – okno dodawania kontaktu; login sprawdza program regułami `login`. „Powiązania”
   w ustawieniach rejestrują w systemie (Windows, Linux) także schematy sieci; Android – nie (schemat jest w stałej
   konfiguracji pakietu).
+- `protocol.states` (API 3; od programu 0.8.1) – stany, które sieć ma: `available`, `chatty`, `away`,
+  `extended_away`, `busy`, `invisible` (ten tylko z `protocol.invisible`), lista musi mieć `available`. Menu
+  stanów konta tej sieci (ikona sieci na pasku stanu, arkusz menu na telefonie) pokazuje tylko je
+  i „Rozłączony”; bez listy – wszystkie stany programu. Stan spoza listy (np. „Nieobecny” z menu wszystkich kont
+  albo autostanu) wtyczka dostaje jak dotąd i sama zamienia na najbliższy stan sieci.
+- `protocol.menu` (API 3; od programu 0.8.1) – do 4 identyfikatorów pól ustawień typu `bool` tej wtyczki:
+  program pokazuje je w menu ikony sieci jako pozycje zaznaczane (etykieta pola) – zmiana zapisuje ustawienie
+  i wysyła wtyczce zdarzenie `settings`, jak okno ustawień. Wzór: „Tylko dla znajomych” w menu stanów GG.
 - `protocol.copy` (API 3) – `address` (domyślnie) albo `login`: co kopiuje „Kopiuj → Identyfikator” w menu
   kontaktu (pozycja ma etykietę `login.label`) – adres `login@domena` albo sam login.
 - Uprawnienia: API 1 – tylko `network`; API 2 – także `notify`, `storage` i `http` (z listą `plugin.http`, jak

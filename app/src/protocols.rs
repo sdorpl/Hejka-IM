@@ -43,6 +43,18 @@ pub struct ProtocolView {
     pub uri: Option<String>,
     /// „Kopiuj → Identyfikator” kopiuje sam login, bez domeny sieci (`protocol.copy`).
     pub copy_login: bool,
+    /// Stany sieci (`protocol.states`, API 3); pusta lista – wszystkie stany programu.
+    pub states: Vec<String>,
+    /// Ustawienia wtyczki zaznaczane w menu ikony sieci (`protocol.menu`, API 3).
+    pub menu: Vec<MenuToggle>,
+}
+
+/// Ustawienie tak/nie wtyczki w menu ikony sieci (wzór: „Tylko dla znajomych” w menu stanów GG).
+#[derive(Debug, Clone, Serialize)]
+pub struct MenuToggle {
+    pub id: String,
+    pub label: String,
+    pub on: bool,
 }
 
 /// Sieci zainstalowanych wtyczek protokołowych (okno konta: „Sieć”).
@@ -53,6 +65,12 @@ pub fn protocol_list(plugins: State<'_, Plugins>) -> Vec<ProtocolView> {
         .into_iter()
         .map(|(id, enabled, p)| ProtocolView {
             icons: plugins.protocol_icons(&id),
+            menu: plugins
+                .protocol_menu(&id)
+                .into_iter()
+                .map(|(id, label, on)| MenuToggle { id, label, on })
+                .collect(),
+            states: p.states,
             links: p.links.into_keys().collect(),
             invisible: p.invisible,
             features: p.features,
@@ -569,6 +587,8 @@ mod tests {
             features: vec!["rooms".into()],
             uri: Some("gg".into()),
             copy_login: true,
+            states: Vec::new(),
+            menu: Vec::new(),
             api: 3,
         };
         ("gg".into(), true, p)

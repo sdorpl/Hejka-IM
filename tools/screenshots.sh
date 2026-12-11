@@ -1846,7 +1846,7 @@ wait_window "Hejka IM"
 $X rclick $((WX + 60)) $((WY + 178))   # menu kontaktu: „Konferencja Przekaźnik…” (API 3, rooms)
 sleep 0.5
 click 115 274
-wait_window "Pokój k1@rooms.demo"
+wait_window "Konferencja Przekaźnik"     # tytuł konferencji sieci z wtyczki (uczestnicy)
 grep -q '"event": "room-create"' "$out/relay.log" || fail "prośba o konferencję nie dotarła do wtyczki sieci"
 grep '"event": "room-create"' "$out/relay.log" | grep -q '"bot@demo"' \
     && fail "uczestnik konferencji z domeną zamiast loginu"
@@ -1959,7 +1959,7 @@ grep -q 'zalogowano 1234' "$out/gg-server.log" || fail "brak logowania na serwer
 click 16 622                     # słoneczko GG na pasku stanu – od razu stany sieci GG
 sleep 0.5
 shot 75a-menu-stanow-gg
-click 80 524                     # „Niewidoczny” – stan sieci GG z API 2 (protocol.invisible)
+click 80 470                     # „Niewidoczny” – stan sieci GG z API 2; bez „Nieobecny” (protocol.states)
 sleep 1
 grep -q 'stan 0x0014' "$out/gg-server.log" || fail "serwer GG nie dostał stanu „Niewidoczny”"
 shot 75c-niewidoczny-gg

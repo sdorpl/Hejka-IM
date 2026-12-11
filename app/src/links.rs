@@ -454,6 +454,8 @@ mod tests {
             features: Vec::new(),
             uri: Some("gg".into()),
             copy_login: true,
+            states: Vec::new(),
+            menu: Vec::new(),
             api: 3,
         };
         vec![("gg-plugin".into(), p)]

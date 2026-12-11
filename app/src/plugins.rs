@@ -834,6 +834,28 @@ impl Plugins {
             .collect()
     }
 
+    /// Ustawienia tak/nie wtyczki sieci z menu jej ikony (`protocol.menu`): (pole, etykieta, wartość).
+    pub fn protocol_menu(&self, id: &str) -> Vec<(String, String, bool)> {
+        let Ok((_, p, _)) = self.lib.plugin(id) else {
+            return Vec::new();
+        };
+        let Some(menu) = p.protocol.as_ref().map(|x| x.menu.clone()) else {
+            return Vec::new();
+        };
+        let values = {
+            let store = lock(&self.store);
+            let r = store.plugins.get(id).cloned().unwrap_or_default();
+            Self::values(&p, &r)
+        };
+        menu.into_iter()
+            .filter_map(|f| {
+                let label = p.field(&f)?.label.clone();
+                let on = values.get(&f).and_then(Value::as_bool).unwrap_or(false);
+                Some((f, label, on))
+            })
+            .collect()
+    }
+
     /// Ikony stanów sieci wtyczki jako adresy `data:` (stan → adres); uszkodzone – brak ikon.
     pub fn protocol_icons(&self, id: &str) -> BTreeMap<String, String> {
         use base64::Engine;

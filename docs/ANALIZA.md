@@ -899,6 +899,19 @@ konfiguracja, przynależności i zniszczenie – komunikat „W konferencjach si
 (zamknięcie karty) wraca się tylko z nowego zaproszenia. Sesja odrzuca akcje z konferencji, w której nie jest,
 i trzyma do 32 konferencji i 32 zaproszeń.
 
+Okno konferencji (2026-12-11, porównanie z wtyczką GG wzoru): rdzeń rozpoznaje konferencję sieci z wtyczki po
+koncie (konto sieci z wtyczki, pokój `…@rooms.<domena sieci>`) i podaje oknu domenę sieci oraz nazwy uczestników
+z listy kontaktów konta (`chat_list`: `net`, `names`; bez nazwy na liście – login). Okno pokazuje nadawców
+i uczestników po nazwie, przy uczestnikach ikony stanów sieci (słoneczka GG), bez paska „Brak tematu” (sieć
+tematów nie ma; konferencja z tytułem od wtyczki – jak dotąd „Temat: …”). Nazwa karty bez tytułu – uczestnicy
+poza nami (do trzech, potem „…”), tytuł okna „Konferencja <sieć>: <uczestnicy>” zamiast „Pokój <adres>”. Menu
+uczestnika: „Napisz wiadomość” (zwykła rozmowa z kontaktem sieci – sieć nie ma wiadomości prywatnych w pokoju),
+„Kopiuj <login.label>”; menu pokoju: „Zaproś do konferencji…” (login kontaktu sieci) i „Opuść konferencję” – bez
+tematu, konfiguracji, ulubionych i ponownego dołączenia. Wzór miał w menu sieci „Konferencja GG” z oknem
+zaznaczania kontaktów (`TfrmCreateChat`: „Zaznacz kontakty, które chcesz zaprosić do rozmowy konferencyjnej:”,
+„Zaproś”): Hejka – pozycja „Konferencja <sieć>…” w menu ikony sieci na pasku stanu, okno z polami do
+zaznaczenia (kontakty konta z listy, dostępni pierwsi, do 60) obok dotychczasowych poleceń w menu kontaktu.
+
 ### Obrazki w wiadomościach sieci wtyczki (API 3, 2026-12-10)
 
 Wzór dawał wtyczce sieci ścieżkę w pamięci podręcznej (`GetNewCacheItemPath`) i wstawiał obrazek do HTML
@@ -955,7 +968,9 @@ do `gg.wasm` i uruchamiany przez wykonawcę WASM w rdzeniu (`crates/hejka-wasm`,
   → „Nie przeszkadzać”, „Poszukuję rozmowy” – wprost; opis do 255 bajtów (przycinany na granicy znaku).
   „Niewidoczny” (dodatek 2.0) – wprost; Hejka pokazuje go w menu stanów konta tylko dla sieci, które go
   deklarują (`protocol.invisible`, API 2), konto Jabber go nie ma (polecenie kończy się komunikatem). Z sieci:
-  „Zaraz wracam” → „Oddalony”.
+  „Zaraz wracam” → „Oddalony”. Od dodatku 3.4 menu stanów konta GG ma tylko stany sieci (`protocol.states`:
+  Połączony, Wolny | Oddalony, Nie przeszkadzać | Niewidoczny, Rozłączony – jak menu wzoru, bez „Nieobecny”);
+  „Nieobecny” z menu wszystkich kont albo autostanu dodatek dalej zamienia na „Zaraz wracam”.
 - **Wiadomości.** Wysyłane jako HTML GG (tekst ze znakami ucieczki) z tekstem zwykłym; przychodzące – tekst
   zwykły, a gdy go brak, HTML zamieniony na tekst (znaczniki usunięte, encje rozwinięte). Wiadomości wysłane
   z innego programu na tym samym numerze (pakiet „własna wiadomość” – pole nadawcy to odbiorca) trafiają do
@@ -976,9 +991,11 @@ do `gg.wasm` i uruchamiany przez wykonawcę WASM w rdzeniu (`crates/hejka-wasm`,
   GG na pasku stanu z menu stanów; konto GG nie miało karty nad listą. Hejka: dodatek podaje własne ikony
   (`protocol.icons`; słoneczka rysowane od zera, bez grafik GG i AQQ), okna przypisują je kontaktom po domenie
   adresu (`…@gg`, atrybut `data-net` kropki stanu, arkusz ikon sieci ładowany z `protocol_list`). Na pasku stanu
-  konto GG ma słoneczko; kliknięcie – od razu stany GG (z „Rozłączony”), „Zmień opis…”, strona konta, ustawienia.
+  konto GG ma słoneczko; kliknięcie – od razu stany GG (z „Rozłączony”), „Stan widoczny tylko dla znajomych”
+  (zaznaczane, `protocol.menu`, dodatek 3.4), „Zmień opis…”, „Konferencja GG…”, strona konta, ustawienia.
   Karta „Ja” pokazuje tylko konta Jabber (stan łączny, awatar, nazwa, zasoby); gdy są wyłącznie konta sieci
-  z wtyczek – karty nie ma.
+  z wtyczek – karty nie ma. Nowy interfejs telefonu z dolnym paskiem: pasek stanu zostaje tylko z ikonami sieci
+  z wtyczek, a arkusz menu ma wybór konta także dla kont GG (stany i ikony GG).
 - **Strony gg.pl.** Wzór miał okna rejestracji (`frmRegister`) i przypomnienia hasła (`frmPassReminder`)
   z osadzonymi stronami `login.gg.pl/register` i `…/przypomnij-haslo-gg`. Rejestracja GG wymaga dziś danych
   i potwierdzenia telefonem na stronie sieci, więc Hejka nie rejestruje sama: okno „Rejestracja w sieci GG”
@@ -1009,14 +1026,37 @@ do `gg.wasm` i uruchamiany przez wykonawcę WASM w rdzeniu (`crates/hejka-wasm`,
   pisania; odbiera dalej) i „Stan widoczny tylko dla znajomych” (flaga `0x8000` w `NEW_STATUS80` – logowanie GG 11
   niesie stan bez flag, więc dodatek wysyła stan z flagą zaraz po zalogowaniu i przy każdej zmianie). Inne sesje
   na numerze – z pakietu `MULTILOGON_INFO` (adres, czas logowania, nazwa programu; do 32 sesji, nazwa do 64
-  znaków); polecenia w menu Program: „Aktywne sesje GG” (lista w powiadomieniu – zastępczo, okno z tabelą
-  i przyciskiem „Wyloguj” czeka na okna dialogowe wtyczek, PLAN etap 9 „API 3”) i „Wyloguj inne sesje GG”
+  znaków); polecenia w menu Program: „Aktywne sesje GG…” (od dodatku 3.1 okno wtyczki z tabelą: program,
+  adres, czas logowania; „Tak” – wylogowanie innych) i „Wyloguj inne sesje GG”
   (`MULTILOGON_DISCONNECT` z identyfikatorem każdej sesji). Odstępstwo: wzór miał przycisk „Odśwież” – serwer
   sam przysyła nową listę po każdej zmianie, dodatek pokazuje ostatnią. Sprawdzone z serwerem testowym; w sieci
   GG – ☐ numerem testowym.
-- **Brakuje** (☐ w PLAN): konferencje, obrazki i pliki, zmiana hasła – wymagają API 3 wtyczek protokołowych (PLAN,
-  etap 9); własny awatar (wymaga OAuth – tylko przez stronę konta).
-  Polecenia, których wtyczka nie obsługuje, kończą się komunikatem „ta funkcja nie jest jeszcze dostępna”.
+- **API 3 (dodatki 3.0–3.4, 2026-12-11).** Funkcje sieci `typing`, `blocking`, `vcard` (wizytówka z katalogu
+  `PUBDIR50`; zapis własnej – komunikat ze stroną konta), `rooms` (konferencje `CHAT_*`, ustawienie „Nie dołączaj
+  automatycznie do konferencji GG”), `images` (obrazki `<img name>` w obie strony); limity (wiadomość 1989
+  znaków, opis 255), odnośniki `gg:`, „Kopiuj → Numer GG”, znacznik przy wiadomości po potwierdzeniu serwera,
+  okno „Aktywne sesje GG…” (3.1), stany sieci i „Stan widoczny tylko dla znajomych” w menu słoneczka (3.4).
+  Prośby o uwagę GG 11 nie ma (komunikat); pliki GG (Dysk GG) – ☐ bez numeru testowego.
+- **Porównanie z `GGNet.dll` (2026-12-11; teksty `Plugins64/Languages/GGNet/PL/*.lng`, napisy modułu).**
+  - Menu stanów ikony sieci (`_StatesPopUp_*`, kolejność z kodu): Dostępny, Pogadam | Zaraz wracam, Nie
+    przeszkadzać | Niewidoczny, Niedostępny | „Tylko dla znajomych” (zaznaczane), „Ustaw opis…” – Hejka: te same
+    stany (nazwy programu), pozycja zaznaczana z ustawienia dodatku, „Zmień opis…”, a dalej „Konferencja GG…”,
+    strona konta i ustawienia konta.
+  - Akcje wtyczki „Ustawienia GG”, „Konferencja GG”, „Katalog publiczny GG”: ustawienia – okno kont (konto)
+    i menedżer dodatków (pola wtyczki); konferencja – menu ikony sieci (okno zaznaczania kontaktów, wzór
+    `TfrmCreateChat`) i menu kontaktu; katalog – okno „Wyszukiwanie kontaktów” z usługą „gg” (wzór `TfrmCatalog`).
+  - Okno ustawień wtyczki (`TfrmSets`): „Ogólne” (numer i hasło – okno kont; „Rejestruj nowy numer GG”,
+    „Przypomnij hasło” – strony sieci, wzór `TfrmRegister`, `TfrmPassReminder`; „Więcej…” – pola dodatku),
+    „Twój profil GG” (wzór 3.0.2.82: „Edycja profilu publicznego jest możliwa z poziomu zewnętrznej strony
+    WWW” – Hejka: własna wizytówka z katalogu tylko do odczytu, zapis – komunikat ze stroną konta), „Aktywne
+    sesje” (okno wtyczki), „Zmień awatar” (wzór: tylko przez gg.pl – Hejka: strona konta), „Zmień aktualne
+    hasło” i „Usuń konto na serwerze” – usługi GG z kodem z obrazka. Hejka: „Zmień hasło na serwerze…”
+    i usunięcie konta GG pytają o otwarcie strony konta GG w przeglądarce (okno usuwania nie ma opcji serwera
+    dla kont sieci z wtyczek); własna zmiana hasła w programie (API 3 `account-password`) – ☐ numerem testowym.
+  - Komunikaty `Const.lng`: rozłączenie przez serwer (`MsgDisconnected`) i zły numer/hasło – odpowiedniki
+    w dodatku; import i eksport listy GG do pliku i na serwer, usunięcie listy z serwera (`MsgImportDone`,
+    `MsgExportDone`, `MsgListErased`) – ☐ (lista jest zapisywana na serwerze przy każdej zmianie; plik –
+    ogólne okno „Import/eksport”, format GG – nie).
 
 ## Sieć, certyfikaty, konto (wzór: `frmSSLCert`, `tsProxy`, `tsSecurity`, `tsHotKeys`)
 

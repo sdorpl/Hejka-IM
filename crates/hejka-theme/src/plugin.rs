@@ -318,6 +318,18 @@ pub const ICON_STATES: [&str; 8] = [
     "unavailable",
     "connecting",
 ];
+/// Stany, które sieć może wymienić w `protocol.states` (API 3) – stany programu bez „Rozłączony”
+/// (ten ma każda sieć).
+pub const NETWORK_STATES: [&str; 6] = [
+    "available",
+    "chatty",
+    "away",
+    "extended_away",
+    "busy",
+    "invisible",
+];
+/// Najwięcej ustawień wtyczki w menu ikony sieci (`protocol.menu`, API 3).
+pub const MAX_PROTOCOL_MENU: usize = 4;
 /// Strony sieci, które program umie otworzyć: rejestracja, przypomnienie hasła, konto.
 pub const LINK_KINDS: [&str; 3] = ["register", "password", "account"];
 /// Funkcje sieci wtyczki (`protocol.features`, API 3): `rooms` – konferencje (pokoje sieci),
@@ -407,6 +419,12 @@ pub struct Protocol {
     pub uri: Option<String>,
     /// „Kopiuj → Identyfikator” kopiuje sam login bez domeny (API 3, `copy: "login"`).
     pub copy_login: bool,
+    /// Stany sieci (API 3, [`NETWORK_STATES`]) – menu stanów konta tej sieci pokazuje tylko je
+    /// (i „Rozłączony”); pusta lista – wszystkie stany programu (z „Niewidoczny”, gdy `invisible`).
+    pub states: Vec<String>,
+    /// Ustawienia wtyczki (pola typu `bool`) zaznaczane w menu ikony sieci (API 3; wzór: „Tylko
+    /// dla znajomych” w menu stanów GG).
+    pub menu: Vec<String>,
     /// Wersja API wtyczki (z `plugin.api`) – funkcje z [`PROTOCOL_FEATURES`] obowiązują od 3.
     pub api: u32,
 }
@@ -695,6 +713,10 @@ struct RawProtocol {
     uri: Option<String>,
     #[serde(default)]
     copy: Option<String>,
+    #[serde(default)]
+    states: Vec<String>,
+    #[serde(default)]
+    menu: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -984,6 +1006,11 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
         if (p.uri.is_some() || p.copy_login) && raw.api < 3 {
             return Err(bad("protocol.uri i protocol.copy wymagają API w wersji 3"));
         }
+        if (!p.states.is_empty() || !p.menu.is_empty()) && raw.api < 3 {
+            return Err(bad(
+                "protocol.states i protocol.menu wymagają API w wersji 3",
+            ));
+        }
         if p.network.is_empty() != !permissions.contains(&Permission::Network) {
             return Err(bad(
                 "uprawnienie „network” i adresy „protocol.network” muszą występować razem",
@@ -1057,6 +1084,20 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
             return Err(bad(format!("pole ustawień „{}” powtórzone", f.id)));
         }
         settings.push(f);
+    }
+    // `protocol.menu` – tylko pola ustawień tak/nie tej wtyczki.
+    if let Some(m) = protocol.as_ref().map(|p| &p.menu) {
+        for id in m {
+            if !settings
+                .iter()
+                .any(|f| f.id == *id && f.kind == FieldType::Bool)
+            {
+                return Err(bad(format!(
+                    "protocol.menu: „{}” nie jest polem ustawień typu „bool”",
+                    clean_text(id, 40, false)
+                )));
+            }
+        }
     }
     if !raw.icons.is_empty() && raw.api < 3 {
         return Err(bad("plugin.icons wymaga API w wersji 3"));
@@ -1424,7 +1465,39 @@ fn protocol(raw: RawProtocol) -> Result<Protocol, Error> {
         Some("login") => true,
         Some(_) => return Err(bad("protocol.copy: „address” albo „login”")),
     };
+    let mut states: Vec<String> = Vec::new();
+    for st in raw.states {
+        if !NETWORK_STATES.contains(&st.as_str()) || states.contains(&st) {
+            return Err(bad(format!(
+                "protocol.states: nieznany albo powtórzony stan „{}”",
+                clean_text(&st, 40, false)
+            )));
+        }
+        if st == "invisible" && !raw.invisible {
+            return Err(bad(
+                "protocol.states: „invisible” wymaga protocol.invisible",
+            ));
+        }
+        states.push(st);
+    }
+    if !states.is_empty() && !states.iter().any(|x| x == "available") {
+        return Err(bad("protocol.states: lista musi mieć „available”"));
+    }
+    if raw.menu.len() > MAX_PROTOCOL_MENU {
+        return Err(bad(format!(
+            "protocol.menu: najwięcej {MAX_PROTOCOL_MENU} ustawień"
+        )));
+    }
+    let mut menu: Vec<String> = Vec::new();
+    for id in raw.menu {
+        if menu.contains(&id) {
+            return Err(bad("protocol.menu: powtórzone pole"));
+        }
+        menu.push(id);
+    }
     Ok(Protocol {
+        states,
+        menu,
         limits,
         features,
         uri,
@@ -1688,6 +1761,66 @@ mod tests {
                 description: Some(255)
             }
         );
+    }
+
+    /// Wtyczka protokołowa API 3: stany sieci i ustawienia w menu ikony sieci.
+    #[test]
+    fn protocol_plugin_api3_states_and_menu() {
+        let ok = |protocol: &str, settings: &str| {
+            load(
+                &manifest(&format!(
+                    r#"{{"api":3,"module":"gg.wasm","settings":[{settings}],"protocol":{{"name":"N","domain":"n",
+                        "login":{{"label":"L"}},"invisible":true{protocol}}}}}"#
+                )),
+                &wasm_files(),
+            )
+            .map(|(p, _)| p.protocol.unwrap())
+        };
+        let bool_field = r#"{"id":"friends","label":"Tylko dla znajomych","type":"bool"}"#;
+        let p = ok(
+            r#","states":["available","chatty","away","busy","invisible"],"menu":["friends"]"#,
+            bool_field,
+        )
+        .unwrap();
+        assert_eq!(
+            p.states,
+            ["available", "chatty", "away", "busy", "invisible"]
+        );
+        assert_eq!(p.menu, ["friends"]);
+        // Bez list – puste (wszystkie stany programu, bez menu).
+        let p = ok("", "").unwrap();
+        assert!(p.states.is_empty() && p.menu.is_empty());
+        for (protocol, settings, why) in [
+            (r#","states":["available","online"]"#, "", "nieznany"),
+            (r#","states":["available","away","away"]"#, "", "powtórzony"),
+            (r#","states":["away"]"#, "", "„available”"),
+            (r#","states":["available","unavailable"]"#, "", "nieznany"),
+            (r#","menu":["friends"]"#, "", "nie jest polem"),
+            (
+                r#","menu":["n"]"#,
+                r#"{"id":"n","label":"Liczba","type":"number"}"#,
+                "nie jest polem",
+            ),
+            (r#","menu":["friends","friends"]"#, bool_field, "powtórzone"),
+            (r#","menu":["a","b","c","d","e"]"#, "", "najwięcej"),
+        ] {
+            let e = ok(protocol, settings).unwrap_err().to_string();
+            assert!(e.contains(why), "{protocol}: {e}");
+        }
+        // „invisible” w stanach wymaga protocol.invisible; obie listy – od API 3.
+        let raw = |api: u32, extra: &str| {
+            load(
+                &manifest(&format!(
+                    r#"{{"api":{api},"module":"gg.wasm","protocol":{{"name":"N","domain":"n","login":{{"label":"L"}}{extra}}}}}"#
+                )),
+                &wasm_files(),
+            )
+            .map(|_| ())
+            .unwrap_err()
+            .to_string()
+        };
+        assert!(raw(3, r#","states":["available","invisible"]"#).contains("protocol.invisible"));
+        assert!(raw(2, r#","states":["available"]"#).contains("wymagają API w wersji 3"));
     }
 
     #[test]

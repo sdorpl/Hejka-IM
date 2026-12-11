@@ -15,7 +15,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use hejka_core::archive::{Amend, Archive, Kind, KnownIds, Message};
 
-use crate::model::{ChatLine, ConnState, Conversation, Model, STRANGERS, Ui};
+use crate::model::{ChatLine, ConnState, Conversation, Model, RoomState, STRANGERS, Ui};
 use crate::state::{AppState, SettingsPatch};
 
 /// Stan sieciowy aplikacji.
@@ -1605,6 +1605,54 @@ pub struct ChatView {
     typing: Option<ChatState>,
     lines: Vec<ChatLine>,
     room: Option<crate::model::RoomState>,
+    /// Konferencja sieci z wtyczki: domena sieci (ikony stanów uczestników, okno bez tematu).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    net: Option<String>,
+    /// Konferencja sieci z wtyczki: nazwy uczestników z listy kontaktów (pseudonim to login).
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    names: BTreeMap<String, String>,
+}
+
+/// Najwięcej uczestników w nazwie konferencji sieci z wtyczki (reszta – „…”).
+const ROOM_NAME_PEOPLE: usize = 3;
+
+/// Nazwy uczestników konferencji sieci `net` (pseudonim = login kontaktu) z listy kontaktów konta;
+/// bez nazwy na liście – brak wpisu (okno pokazuje login).
+fn room_names(
+    model: &Model,
+    account: AccountId,
+    net: &str,
+    room: &RoomState,
+) -> BTreeMap<String, String> {
+    room.occupants
+        .keys()
+        .filter(|nick| **nick != room.nick)
+        .filter_map(|nick| {
+            let jid = format!("{nick}@{net}");
+            let name = model.roster.display_name(account, &jid);
+            (name != jid).then(|| (nick.clone(), name))
+        })
+        .collect()
+}
+
+/// Nazwa konferencji sieci z wtyczki bez tematu: uczestnicy poza nami (nazwy z listy albo loginy).
+fn room_people(room: &RoomState, names: &BTreeMap<String, String>) -> Option<String> {
+    let people: Vec<&str> = room
+        .occupants
+        .keys()
+        .filter(|nick| **nick != room.nick)
+        .map(|nick| names.get(nick).map_or(nick.as_str(), String::as_str))
+        .collect();
+    let mut text = people
+        .iter()
+        .take(ROOM_NAME_PEOPLE)
+        .copied()
+        .collect::<Vec<_>>()
+        .join(", ");
+    if people.len() > ROOM_NAME_PEOPLE {
+        text.push_str(", …");
+    }
+    (!text.is_empty()).then_some(text)
 }
 
 /// Nazwa rozmówcy (nie pokoju) – ta sama w oknie rozmowy i w Historii: inne połączenie własnego
@@ -1618,8 +1666,20 @@ pub fn peer_name(model: &Model, account: AccountId, own_bare: Option<&str>, jid:
     }
 }
 
-fn chat_view(model: &Model, c: &Conversation) -> ChatView {
+/// `net` – domena sieci z wtyczki, gdy rozmowa należy do konta tej sieci.
+fn chat_view(model: &Model, c: &Conversation, net: Option<&str>) -> ChatView {
     let account = AccountId(c.account);
+    // Konferencja sieci z wtyczki: pokój `…@rooms.<sieć>` konta tej sieci.
+    let room_net = net.filter(|n| {
+        c.room.is_some()
+            && c.jid
+                .rsplit_once('@')
+                .is_some_and(|(_, d)| d.strip_prefix("rooms.") == Some(*n))
+    });
+    let names = match (&c.room, room_net) {
+        (Some(r), Some(n)) => room_names(model, account, n, r),
+        _ => BTreeMap::new(),
+    };
     let (mut availability, mut status) = model.roster.presence(account, &c.jid);
     // Inne połączenie własnego konta („konto/zasób”): stan i opis tego połączenia.
     let own_bare = match model.conn.get(&account) {
@@ -1648,7 +1708,9 @@ fn chat_view(model: &Model, c: &Conversation) -> ChatView {
                 r.subject
             )
         }
-        (Some(_), _) => c.jid.split('@').next().unwrap_or(&c.jid).to_owned(),
+        (Some(r), _) => room_net
+            .and_then(|_| room_people(r, &names))
+            .unwrap_or_else(|| c.jid.split('@').next().unwrap_or(&c.jid).to_owned()),
     };
     ChatView {
         account: c.account,
@@ -1662,6 +1724,8 @@ fn chat_view(model: &Model, c: &Conversation) -> ChatView {
         typing: c.typing,
         lines: c.lines.iter().cloned().collect(),
         room: c.room.clone(),
+        net: room_net.map(str::to_owned),
+        names,
     }
 }
 
@@ -1760,9 +1824,20 @@ pub(crate) fn close_tab(app: &AppHandle, account: AccountId, jid: &str) -> Resul
 }
 
 #[tauri::command]
-pub fn chat_list(net: State<'_, Net>) -> Vec<ChatView> {
+pub fn chat_list(state: State<'_, AppState>, net: State<'_, Net>) -> Vec<ChatView> {
+    // Domeny sieci kont z wtyczek (`numer@gg` → `gg`) – konferencje tych sieci.
+    let nets: BTreeMap<u32, String> = state
+        .accounts()
+        .into_iter()
+        .filter(|a| a.protocol.is_some())
+        .filter_map(|a| Some((a.id, a.jid.rsplit_once('@')?.1.to_owned())))
+        .collect();
     let model = net.model();
-    model.chats.iter().map(|c| chat_view(&model, c)).collect()
+    model
+        .chats
+        .iter()
+        .map(|c| chat_view(&model, c, nets.get(&c.account).map(String::as_str)))
+        .collect()
 }
 
 #[tauri::command]
@@ -2349,6 +2424,67 @@ fn settings_page(page: &str) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn plugin_conferences_show_contact_names() {
+        use hejka_core::contact::{Contact, Subscription};
+        use hejka_core::room::{Affiliation, Occupant, Role};
+        let account = AccountId(1);
+        let mut model = Model::default();
+        let named = |jid: &str, name: Option<&str>| {
+            Contact::new(
+                jid.into(),
+                name,
+                Vec::<String>::new(),
+                Subscription::Both,
+                false,
+            )
+        };
+        model.roster.replace(
+            account,
+            vec![named("555@gg", Some("Ala Testowa")), named("777@gg", None)],
+        );
+        let occ = |nick: &str| Occupant {
+            nick: nick.into(),
+            jid: None,
+            affiliation: Affiliation::None,
+            role: Role::Participant,
+            availability: Availability::Available,
+            status: String::new(),
+        };
+        let mut room = RoomState {
+            nick: "1234".into(),
+            joined: true,
+            ..RoomState::default()
+        };
+        for n in ["1234", "555", "777", "888"] {
+            room.occupants.insert(n.into(), occ(n));
+        }
+        model.open_chat(account, "43@rooms.gg");
+        let mut c = model.chats.last().cloned().unwrap();
+        c.room = Some(room);
+        // Konto sieci GG: nazwy z listy (bez nazwy – login), nazwa zakładki z uczestników.
+        let v = chat_view(&model, &c, Some("gg"));
+        assert_eq!(v.net.as_deref(), Some("gg"));
+        assert_eq!(v.names.len(), 1);
+        assert_eq!(v.names["555"], "Ala Testowa");
+        assert_eq!(v.name, "Ala Testowa, 777, 888");
+        // Pokój Jabbera (konto bez sieci z wtyczki albo inna domena) – bez zmian.
+        let v = chat_view(&model, &c, None);
+        assert!(v.net.is_none() && v.names.is_empty());
+        assert_eq!(v.name, "43");
+        assert!(chat_view(&model, &c, Some("ggx")).net.is_none());
+        // Więcej niż trzech uczestników – „…”.
+        c.room
+            .as_mut()
+            .unwrap()
+            .occupants
+            .insert("999".into(), occ("999"));
+        assert_eq!(
+            chat_view(&model, &c, Some("gg")).name,
+            "Ala Testowa, 777, 888, …"
+        );
+    }
 
     #[test]
     fn group_names_are_cleaned() {

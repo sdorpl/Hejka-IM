@@ -1195,6 +1195,12 @@ rdzeń z `../Hejka-IM`). Scenariusz okna „gg” – gdy jest paczka z `tools/b
   „Aktywne sesje GG…”, konferencje (`CHAT_*`, ustawienie „Nie dołączaj automatycznie do konferencji GG”),
   obrazki w obie strony (`<img name>` i prośba o obrazek). Sprawdzone z serwerem testowym (`tests/host.rs`
   repozytorium GG); ☐ w sieci GG – numerem testowym. ✖ prośba o uwagę – GG 11 jej nie ma (komunikat).
+- ✅ Porównanie z wtyczką GG wzoru (2026-12-11, dodatek 3.4, opis – `docs/ANALIZA.md` § „Sieć GG”): menu
+  słoneczka z samymi stanami GG (bez „Nieobecny”, pole `protocol.states`) i zaznaczanym „Stan widoczny tylko dla
+  znajomych” (`protocol.menu` – pole logiczne ustawień, oba od programu 0.8.1), „Konferencja GG…” z oknem
+  zaznaczania kontaktów (wzór `TfrmCreateChat`); okno konferencji z nazwami kontaktów, tytułem z uczestników,
+  słoneczkami i bez paska tematu; „[obrazek]” w podglądach i powiadomieniach; zmiana hasła i usunięcie konta
+  sieci z wtyczki – przez stronę konta. ☐ import i eksport listy GG (plik, serwer) i usunięcie listy z serwera.
 - ☐ Pliki GG: GG 11 przesyła je przez Dysk GG (`GG112TransferInfo` z adresem `drive://…`, usługa HTTP
   z tokenem `IMTOKEN`) – formatu usługi nie ma w opisie libgadu (biblioteka tylko zapisuje pakiet w dzienniku);
   bez numeru testowego `files` zostaje niezadeklarowane.

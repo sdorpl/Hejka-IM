@@ -237,9 +237,25 @@ function accountMenu(a, x, y) {
   ], x, y);
 }
 
-/** Stany konta sieci z wtyczki: ze stanem „Niewidoczny” (wzór: menu stanów GG) – przed „Rozłączony”. */
+/** Stany konta sieci z wtyczki: ze stanem „Niewidoczny” (wzór: menu stanów GG) – przed „Rozłączony”;
+ * sieć z listą `protocol.states` – tylko jej stany (GG nie ma „Nieobecny”), kreski między grupami zostają. */
 function netStates(p) {
-  return p && p.invisible ? [...STATES.slice(0, -1), ["invisible", "Niewidoczny"], ...STATES.slice(-1)] : STATES;
+  const all = p && p.invisible ? [...STATES.slice(0, -1), ["invisible", "Niewidoczny"], ...STATES.slice(-1)] : STATES;
+  if (!p || !p.states || !p.states.length) return all;
+  const kept = all.filter((s) => !s || s[0] === "unavailable" || p.states.includes(s[0]));
+  return kept.filter((s, i) => s || (i > 0 && kept[i - 1] && i < kept.length - 1));
+}
+
+/** Ustawienia wtyczki sieci w menu jej ikony (`protocol.menu`; wzór: „Tylko dla znajomych” GG). */
+function netToggles(p) {
+  return ((p && p.menu) || []).map((t) => ({ label: t.label, checked: t.on, action: async () => {
+    try {
+      await invoke("plugin_settings_set", { id: p.id, values: { [t.id]: !t.on } });
+      await Hejka.loadProtocols();
+    } catch (e) {
+      err(e);
+    }
+  } }));
 }
 
 /** Menu ikony sieci z wtyczki na pasku stanu (wzór: ikona sieci GG – od razu stany tej sieci). */
@@ -252,12 +268,17 @@ function netMenu(a, x, y) {
     action: () => setAccountPresence(a, s[0], a.status),
   });
   const links = (p && p.links) || [];
+  const toggles = netToggles(p);
   popup([
     { label: `${p ? p.name : ""} ${a.jid.split("@")[0]}`.trim(), disabled: true },
     null,
     ...states,
     null,
+    ...(toggles.length ? [...toggles, null] : []),
     { label: "Zmień opis…", icon: "edit", action: () => changeStatus(a) },
+    // Wzór: „Konferencja GG” – okno z zaznaczaniem kontaktów do zaproszenia (`TfrmCreateChat`).
+    ...(Hejka.hasFeature(p, "rooms") ? [{ label: `Konferencja ${p.name}…`, icon: "rooms",
+      disabled: a.conn.state !== "online", action: () => conferencePicker(a, p) }] : []),
     ...(links.includes("account") ? [{ label: "Moje konto na stronie sieci…",
       action: () => invoke("protocol_link_open", { id: p.id, kind: "account" }).catch(err) }] : []),
     { label: "Ustawienia konta…", icon: "settings-accounts", action: () => invoke("open_settings", { page: "accounts" }).catch(err) },
@@ -616,6 +637,28 @@ function conferenceItem(list) {
   return { label: `Konferencja ${p.name}…`, icon: "rooms", action: () =>
     invoke("protocol_room_create", { account: list[0].account, jids: list.map((c) => c.jid) })
       .then(() => notice(`Zakładanie konferencji ${p.name}…`)).catch(err) };
+}
+/** Najwięcej kontaktów w oknie wyboru uczestników konferencji (dostępni pierwsi). */
+const MAX_PICK = 60;
+
+/** Okno „Konferencja <sieć>”: kontakty konta sieci z wtyczki do zaznaczenia i zaproszenia. */
+async function conferencePicker(a, p) {
+  const seen = new Set();
+  const list = view.groups.flatMap((g) => g.contacts)
+    .filter((c) => c.account === a.id && !seen.has(c.jid) && seen.add(c.jid));
+  if (!list.length) return notice(`Lista kontaktów ${p.name} jest pusta.`);
+  list.sort((x, y) => Number(x.availability === "unavailable") - Number(y.availability === "unavailable")
+    || x.name.localeCompare(y.name, "pl"));
+  const shown = list.slice(0, MAX_PICK);
+  const v = await ask({ title: `Konferencja ${p.name}`,
+    text: "Zaznacz kontakty, które chcesz zaprosić do rozmowy konferencyjnej:"
+      + (list.length > shown.length ? ` (pierwsze ${shown.length} z ${list.length})` : ""),
+    fields: shown.map((c, i) => ({ name: `c${i}`, type: "checkbox", label: c.name || c.jid })), ok: "Zaproś" });
+  if (!v) return;
+  const jids = shown.filter((_, i) => v[`c${i}`]).map((c) => c.jid);
+  if (!jids.length) return notice("Nie zaznaczono żadnego kontaktu.");
+  invoke("protocol_room_create", { account: a.id, jids })
+    .then(() => notice(`Zakładanie konferencji ${p.name}…`)).catch(err);
 }
 function multiMenu(x, y) {
   const list = view.multi.slice();

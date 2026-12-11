@@ -103,8 +103,8 @@ function lineNode(c, line, prev) {
     return fragment("message-info", { values, slots: { text: line.body }, cls: "msg system" });
   }
   const dir = line.incoming ? "in" : "out";
-  // W pokoju nadawcą jest pseudonim (także własny).
-  const who = c.room ? line.resource || "?" : line.incoming ? c.name : "Ja";
+  // W pokoju nadawcą jest pseudonim (także własny); w konferencji sieci z wtyczki – nazwa z listy kontaktów.
+  const who = c.room ? roomName(c, line.resource) || "?" : line.incoming ? c.name : "Ja";
   const room = Boolean(c.room);
   const names = room ? ["room-message", `message-${dir}`] : [`message-${dir}`];
   const nextName = room ? "room-message-next" : `message-${dir}-next`;
@@ -124,7 +124,7 @@ function lineNode(c, line, prev) {
     on: { contextmenu: room ? null : (ev) => lineMenu(c, line, ev) },
     slots: {
       text,
-      "state-icon": state ? Hejka.stateDot(state, room ? "" : line.incoming ? c.jid : view.ownJids[c.account] || "") : null,
+      "state-icon": state ? Hejka.stateDot(state, room ? occupantJid(c, line.resource) : line.incoming ? c.jid : view.ownJids[c.account] || "") : null,
       // Awatar nadawcy (tylko skórki z miejscem „avatar” w szablonie); w pokoju – bez awatara.
       avatar: Hejka.avatarNode(room ? "" : line.incoming ? c.jid : view.ownJids[c.account] || "", "avatar msg-avatar"),
     },
@@ -493,6 +493,16 @@ const ROLE_ORDER = { moderator: 0, participant: 1, visitor: 2, none: 3 };
 const ROLE_NAMES = { moderator: "Moderator", participant: "Uczestnik", visitor: "Gość", none: "" };
 const AFF_NAMES = { owner: "Właściciel", admin: "Administrator", member: "Członek", outcast: "Zbanowany", none: "" };
 
+/** Nazwa uczestnika pokoju: w konferencji sieci z wtyczki – z listy kontaktów (`names` od rdzenia), inaczej pseudonim. */
+function roomName(c, nick) {
+  return (c.names && nick && c.names[nick]) || nick;
+}
+
+/** Adres uczestnika do ikony stanu: konferencja sieci z wtyczki – `login@sieć` (ikony sieci), pokój Jabbera – bez. */
+function occupantJid(c, nick) {
+  return c.net && nick ? `${nick}@${c.net}` : "";
+}
+
 function myOccupant(c) {
   return c.room && c.room.occupants[c.room.nick];
 }
@@ -511,15 +521,17 @@ function renderRoom() {
   $("#room-head").textContent = room.joined
     ? room.subject ? `Temat: ${room.subject}` : "Brak tematu"
     : "Nie jesteś w tym pokoju";
+  // Konferencja sieci z wtyczki nie ma tematu – pasek tylko po wyjściu z niej.
+  if (c.net && room.joined && !room.subject) $("#room-head").hidden = true;
   const list = Object.values(room.occupants).sort((a, b) =>
     (ROLE_ORDER[a.role] ?? 3) - (ROLE_ORDER[b.role] ?? 3) || a.nick.localeCompare(b.nick, "pl"));
   $("#occupants-head").textContent = `Uczestnicy (${list.length})`;
   // Uczestnicy ze szablonu skórki `occupant`; klasy roli i „me” dokłada program.
   $("#occupant-list").replaceChildren(...list.map((o) => {
     const el = fragment("occupant", {
-      values: { nick: o.nick, jid: o.jid || "", role: o.role, "role-name": ROLE_NAMES[o.role] || "",
+      values: { nick: roomName(c, o.nick), jid: o.jid || "", role: o.role, "role-name": ROLE_NAMES[o.role] || "",
         "affiliation-name": AFF_NAMES[o.affiliation] || "", state: o.availability, "status-text": o.status || "" },
-      slots: { "state-icon": h("span", { class: "status-dot", dataset: { status: o.availability } }) },
+      slots: { "state-icon": Hejka.stateDot(o.availability, occupantJid(c, o.nick)) },
       cls: [o.role, o.nick === room.nick ? "me" : ""].join(" "),
       on: {
         dblclick: () => privateChat(c, o),
@@ -530,14 +542,15 @@ function renderRoom() {
         menu: (ev) => occupantMenu(c, o, ev.clientX, ev.clientY),
       },
     });
-    if (!el.title) el.title = [o.nick, o.jid, AFF_NAMES[o.affiliation], ROLE_NAMES[o.role], o.status].filter(Boolean).join("\n");
+    if (!el.title) el.title = [roomName(c, o.nick), c.net ? `${o.nick}@${c.net}` : null, o.jid, AFF_NAMES[o.affiliation], ROLE_NAMES[o.role], o.status].filter(Boolean).join("\n");
     return el;
   }));
 }
 
 function privateChat(c, o) {
   if (o.nick === c.room.nick) return;
-  invoke("chat_open", { account: c.account, jid: `${c.jid}/${o.nick}` }).catch(notice);
+  // Konferencja sieci z wtyczki: uczestnik to kontakt sieci – zwykła rozmowa z nim (sieć nie ma wiadomości prywatnych w pokoju).
+  invoke("chat_open", { account: c.account, jid: c.net ? occupantJid(c, o.nick) : `${c.jid}/${o.nick}` }).catch(notice);
 }
 
 function occupantMenu(c, o, x, y) {
@@ -545,9 +558,12 @@ function occupantMenu(c, o, x, y) {
   const admin = me && (me.affiliation === "owner" || me.affiliation === "admin");
   const setAff = (affiliation) => invoke("room_affiliation_set",
     { account: c.account, room: c.jid, jid: o.jid, affiliation }).catch(notice);
+  const p = c.net && Hejka.roomProtocolOf(c.jid);
   popup([
-    { label: "Wiadomość prywatna", icon: "message", bold: true, disabled: o.nick === c.room.nick, action: () => privateChat(c, o) },
-    { label: "Kopiuj pseudonim", icon: "copy", action: () => navigator.clipboard.writeText(o.nick).catch(() => {}) },
+    { label: p ? "Napisz wiadomość" : "Wiadomość prywatna", icon: "message", bold: true, disabled: o.nick === c.room.nick,
+      action: () => privateChat(c, o) },
+    { label: p ? `Kopiuj ${p.login.label.charAt(0).toLowerCase()}${p.login.label.slice(1)}` : "Kopiuj pseudonim", icon: "copy",
+      action: () => navigator.clipboard.writeText(o.nick).catch(() => {}) },
     o.jid ? { label: "Kopiuj identyfikator", action: () => navigator.clipboard.writeText(o.jid).catch(() => {}) } : undefined,
     admin && o.jid ? null : undefined,
     admin && o.jid ? { label: "Przynależność", sub: [
@@ -568,6 +584,22 @@ async function roomMenu(x, y) {
   const me = myOccupant(c);
   const owner = me && me.affiliation === "owner";
   const joined = c.room.joined;
+  const p = c.net && Hejka.roomProtocolOf(c.jid);
+  // Konferencja sieci z wtyczki (wzór: konferencja GG): bez tematu, konfiguracji i ulubionych; zaproszenie –
+  // login kontaktu sieci; po wyjściu wraca się tylko z nowego zaproszenia.
+  if (p) {
+    return popup([
+      { label: "Zaproś do konferencji…", disabled: !joined, action: async () => {
+        const v = await ask({ title: `Konferencja ${p.name}`, fields: [
+          { name: "id", label: `${p.login.label}:`, max: p.login.max || 64 }] });
+        if (v && v.id.trim()) {
+          invoke("room_invite", { account: c.account, room: c.jid, jid: `${v.id.trim()}@${c.net}`, reason: "" }).catch(notice);
+        }
+      } },
+      null,
+      joined ? { label: "Opuść konferencję", icon: "quit", action: () => closeTab(c) } : undefined,
+    ].filter((x) => x !== undefined), x, y);
+  }
   popup([
     { label: "Zmień temat…", icon: "edit", disabled: !joined, action: async () => {
       const v = await ask({ title: "Temat pokoju", fields: [{ name: "subject", label: "Temat:", value: c.room.subject, max: 1024 }] });
@@ -634,10 +666,16 @@ function renderStatus() {
   // Wzór: „nick - JID - opis”. Na telefonie pasek widoku jest wąski – bez nicku, gdy to sam JID.
   const mobile = document.documentElement.classList.contains("mobile");
   const nick = c && mobile && c.name === c.jid ? "" : c && c.name;
-  const title = c ? c.room ? `Pokój ${c.jid}` : [nick, c.jid, c.status].filter(Boolean).join(" - ") : "Rozmowa";
+  const title = c ? c.room ? roomTitle(c) : [nick, c.jid, c.status].filter(Boolean).join(" - ") : "Rozmowa";
   document.title = title;
   appWindow.setTitle(title).catch(() => {});
   Hejka.setFrameIcon(c ? tabStatus(c) : null); // własna ramka: ikona stanu rozmówcy
+}
+
+/** Tytuł pokoju: konferencja sieci z wtyczki – „Konferencja GG: uczestnicy” (wzór: „Konferencja GG”), Jabber – adres. */
+function roomTitle(c) {
+  const p = c.net && Hejka.roomProtocolOf(c.jid);
+  return p ? `Konferencja ${p.name}: ${c.name}` : `Pokój ${c.jid}`;
 }
 
 function activate(k) {
