@@ -2143,6 +2143,14 @@ Jeden kod z komputerami; różnice okien w `app/src/platform.rs`, opis budowy i 
   `arm64-v8a`, `armeabi-v7a`, `x86_64` i `x86` (ten sam klucz, wersja 8002); dodatki – przykłady z
   `docs/przyklady` i `gg-3.4.hjk`. APK debug x86_64 sprawdzony na emulatorze; nieuruchomione na telefonie ani
   na Windows.
+- ◐ Wydanie 0.8.3 (2026-12-11): API 3 sieci z wtyczki – okna zapisu i otwarcia pliku (import, eksport
+  i czyszczenie listy GG), `http-request` z tokenem sesji, `open-url` i `open` po działaniu użytkownika, własne
+  przyciski i pola wyboru w oknach wtyczki, własny awatar sieci (`avatar-set`/`avatar-saved`), polecenia wtyczki
+  i „Zmień awatar…” w menu ikony sieci i w arkuszu telefonu. Paczki jak w 0.8.2: AppImage, `.deb` i `.tar.gz`
+  (Linux x86_64) – bramka ok, pełny test okna pominięty (`--skip-test`, czarne okno pod Xvfb od 0.8.0),
+  scenariusze `rozmowa`, `siec-wtyczki`, `gg` i `telefon` osobno – ok; `.zip` z `hejka-im.exe` (Windows x86_64),
+  jeden APK release dla `arm64-v8a`, `armeabi-v7a`, `x86_64` i `x86` (ten sam klucz, wersja 8003); dodatki –
+  przykłady z `docs/przyklady`, dodatek GG wydawany osobno. Nieuruchomione na telefonie ani na Windows.
 - ✅ Dotknięcie powiadomienia o wiadomości otwiera rozmowę: identyfikator powiadomienia wraca z intencji
   (`ConnectionPlugin.kt`) kanałem do rdzenia, który zna rozmowę tylko dla własnych powiadomień (32 ostatnie).
 - ✅ Układ pozostałych okien na wąskim ekranie (sprawdzone na emulatorze: konfiguracja pokoju z powiązaniami,
