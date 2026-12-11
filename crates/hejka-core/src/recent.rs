@@ -144,9 +144,44 @@ pub fn valid_peer(peer: &str) -> bool {
     }
 }
 
-/// Początek wiadomości: jeden wiersz bez znaków sterujących, do [`PREVIEW_LEN`] znaków.
+/// Znaczniki obrazków sieci z wtyczki (`{image:<SHA-1>.<rozszerzenie>}`, API 3 `images`) jako
+/// „[obrazek]” – podgląd, powiadomienie i dymek nie pokazują nazwy pliku z katalogu danych.
+pub fn image_marks_as_text(body: &str) -> String {
+    const OPEN: &str = "{image:";
+    let mut out = String::with_capacity(body.len());
+    let mut rest = body;
+    while let Some(at) = rest.find(OPEN) {
+        out.push_str(&rest[..at]);
+        let after = &rest[at + OPEN.len()..];
+        let name = after.split_once('}').map(|(n, _)| n);
+        match name.filter(|n| is_image_name(n)) {
+            Some(n) => {
+                out.push_str("[obrazek]");
+                rest = &after[n.len() + 1..];
+            }
+            None => {
+                out.push_str(OPEN);
+                rest = after;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Nazwa obrazka w katalogu danych: 40 znaków szesnastkowych i rozszerzenie rodzaju obrazka.
+fn is_image_name(n: &str) -> bool {
+    n.split_once('.').is_some_and(|(hash, ext)| {
+        hash.len() == 40
+            && hash.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+            && matches!(ext, "png" | "jpg" | "gif" | "webp")
+    })
+}
+
+/// Początek wiadomości: jeden wiersz bez znaków sterujących, do [`PREVIEW_LEN`] znaków; znaczniki
+/// obrazków – „[obrazek]”.
 pub fn preview(body: &str) -> String {
-    let one_line: String = body
+    let one_line: String = image_marks_as_text(body)
         .chars()
         .map(|c| if c.is_control() { ' ' } else { c })
         .collect();
@@ -506,6 +541,30 @@ mod tests {
                 ..chat(11, "psst", Bump::Count)
             }
         ));
+    }
+
+    #[test]
+    fn image_marks_become_text_in_previews() {
+        let hash = "16700108f5df2fcc2b77e748b2f7fe03aa11bb22";
+        assert_eq!(
+            preview(&format!(
+                "Zobacz{{image:{hash}.png}} i {{image:{hash}.webp}}"
+            )),
+            "Zobacz[obrazek] i [obrazek]"
+        );
+        // Nie znacznik programu (zła nazwa, brak zamknięcia) – tekst bez zmian.
+        for body in [
+            "{image:kot.png}",
+            "{image:",
+            &format!("{{image:{hash}.exe}}"),
+            "{image:{image:",
+        ] {
+            assert_eq!(image_marks_as_text(body), body);
+        }
+        assert_eq!(
+            image_marks_as_text(&format!("{{image:{{image:{hash}.gif}}")),
+            "{image:[obrazek]"
+        );
     }
 
     #[test]

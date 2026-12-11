@@ -1056,7 +1056,10 @@ pub fn popup(app: &AppHandle, title: &str, text: &str, chat: Option<(u32, String
     }
     let view = PopupView {
         title: contact::clean_text(title, 120),
-        text: contact::clean_text(text, MAX_POPUP_TEXT),
+        text: contact::clean_text(
+            &hejka_core::recent::image_marks_as_text(text),
+            MAX_POPUP_TEXT,
+        ),
         seconds: settings.seconds,
         account: chat.as_ref().map(|c| c.0),
         jid: chat.clone().map(|c| c.1),
