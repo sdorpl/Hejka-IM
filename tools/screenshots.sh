@@ -1963,7 +1963,7 @@ grep -q 'zalogowano 1234' "$out/gg-server.log" || fail "brak logowania na serwer
 click 16 622                     # słoneczko GG na pasku stanu – od razu stany sieci GG
 sleep 0.5
 shot 75a-menu-stanow-gg
-click 80 470                     # „Niewidoczny” – stan sieci GG z API 2; bez „Nieobecny” (protocol.states)
+click 80 271                     # „Niewidoczny” – stan sieci GG z API 2; bez „Nieobecny” (protocol.states)
 sleep 1
 grep -q 'stan 0x0014' "$out/gg-server.log" || fail "serwer GG nie dostał stanu „Niewidoczny”"
 shot 75c-niewidoczny-gg
@@ -2010,8 +2010,25 @@ grep -q '^katalog' "$out/gg-server.log" || fail "serwer GG nie dostał zapytania
 shot 77-katalog-gg
 $X key Escape
 sleep 1
+# Telefon (nowy interfejs, HEJKA_TEST_PHONE): arkusz menu jedynego konta GG – stany sieci GG i rząd poleceń
+# sieci („Zmień awatar…”, polecenia dodatku z menu Program); ustawienia wracają po tej części.
 kill "$pid"
 wait "$pid" 2>/dev/null || true
+cp "$HEJKA_DATA_DIR/settings.json" "$out/settings-przed-gg-telefon.json"
+python3 -I -c 'import json,sys; p=sys.argv[1]; s=json.load(open(p)); s["show_splash"]=False
+a=s.setdefault("appearance",{}); a["system"]=False; a["system_frame"]=True; a.pop("main_style",None)
+t=s.setdefault("touch",{}); t["modern"]=True; t["bottom_bar"]=True
+json.dump(s,open(p,"w"))' "$HEJKA_DATA_DIR/settings.json"
+HEJKA_TEST_PHONE=1 start_app
+sleep 4
+click 45 648                     # „Menu” na dolnym pasku – arkusz
+sleep 1
+shot 77a-telefon-arkusz-gg
+$X key Escape
+sleep 0.5
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+mv "$out/settings-przed-gg-telefon.json" "$HEJKA_DATA_DIR/settings.json"
 kill "$gg_pid" 2>/dev/null || true
 gg_pid=""
 mv "$out/accounts-przed-gg.json" "$HEJKA_DATA_DIR/accounts.json"

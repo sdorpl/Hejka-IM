@@ -16,15 +16,19 @@ function render() {
       ondblclick: change,
     }, Hejka.avatarNode(a.jid, "avatar"), h("span", { class: "profile-jid" }, a.jid))));
   }
-  $("#change").disabled = !view.accounts.length;
-  $("#remove").disabled = !view.accounts.length;
+  // Konto sieci wtyczki bez zapisu awatara (`protocol.features` bez `avatar`) – przyciski szare.
+  const a = picked();
+  const p = a && Hejka.protocolOf(a.jid);
+  const off = !a || Boolean(p && !Hejka.hasFeature(p, "avatar"));
+  $("#change").disabled = off;
+  $("#remove").disabled = off;
 }
 
 const picked = () => view.accounts[view.picked];
 
 function change() {
   const a = picked();
-  if (a) invoke("open_avatar_editor", { account: a.id }).catch(notice);
+  if (a && !$("#change").disabled) invoke("open_avatar_editor", { account: a.id }).catch(notice);
 }
 
 $("#change").addEventListener("click", change);
@@ -42,6 +46,7 @@ document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") appWindo
 
 (async () => {
   try {
+    await Hejka.protocolsReady;
     view.accounts = await invoke("accounts_list");
   } catch (e) {
     notice(e);

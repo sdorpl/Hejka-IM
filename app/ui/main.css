@@ -737,9 +737,12 @@ html.touch-modern[data-hk-opt-animations="off"] *, html.touch-modern[data-hk-opt
 .sheet-edit { flex: none; width: 48px; height: 48px; display: grid; place-items: center; padding: 0;
   border: 1px solid var(--hk-card-border); border-radius: 50%; background: var(--hk-bg-deep); color: var(--hk-fg); }
 .sheet-edit::before { width: 20px; height: 20px; margin: 0; }
-.sheet-accounts { display: flex; gap: 6px; padding: 0 12px 8px; overflow-x: auto; }
-.sheet-accounts button { flex: none; min-height: 40px; padding: 0 14px; border: 1px solid var(--hk-card-border);
+.sheet-accounts, .sheet-net { display: flex; gap: 6px; padding: 0 12px 8px; overflow-x: auto; }
+.sheet-accounts button, .sheet-net button { flex: none; min-height: 40px; padding: 0 14px; border: 1px solid var(--hk-card-border);
   border-radius: 20px; background: none; color: var(--hk-muted); white-space: nowrap; }
+.sheet-net { scrollbar-width: none; }
+.sheet-net button { display: flex; align-items: center; gap: 6px; color: var(--hk-fg); }
+.sheet-net .menu-img { width: 18px; height: 18px; }
 .sheet-accounts button.active { color: var(--hk-fg); background: var(--hk-pick); border-color: var(--hk-accent-muted); }
 .sheet-states { display: flex; gap: 6px; padding: 0 12px 10px; }
 .sheet-states button { flex: 1; min-width: 0; height: 48px; display: grid; place-items: center; padding: 0;

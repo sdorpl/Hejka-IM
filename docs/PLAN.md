@@ -1335,8 +1335,8 @@ potem sprawdzenie numerem testowym użytkownika (tylko za jego zgodą, bez pisan
 - ☐ Wiadomości głosowe – pobranie i odtworzenie w oknie rozmowy. Mała–średnia.
 
 **Krok 3 – losowanie rozmówcy („Ruletka”, wzór: „Lucky Pick” klienta GG; po krokach 0 i 2 – wizytówka)**
-- ✅ (dodatek 3.6, serwer testowy; ☐ numerem testowym) Polecenie „Losuj rozmówcę GG…” – na razie tylko menu
-  Program (polecenia wtyczek nie mają miejsca w menu słoneczka). Zrobione: okno kryteriów (pole wyboru płci, wiek
+- ✅ (dodatek 3.6, serwer testowy; ☐ numerem testowym) Polecenie „Losuj rozmówcę GG…” – menu Program, a od
+  2026-12-11 także menu słoneczka GG i arkusz menu telefonu (niżej, „Polecenia sieci w menu jej ikony”). Zrobione: okno kryteriów (pole wyboru płci, wiek
   od–do przycinany do 16–120, zapamiętane w danych dodatku – uprawnienie `storage`), żądanie z formularzem
   bez położenia, wynik ze zdarzenia (także gdy wyprzedzi odpowiedź HTTP), karta z „Rozmawiaj” (`open` chat),
   „Losuj ponownie”, „Dodaj do kontaktów” (`open` add-contact), komunikaty: limit (`appStatus` 201), konto
@@ -1357,6 +1357,15 @@ potem sprawdzenie numerem testowym użytkownika (tylko za jego zgodą, bez pisan
 - ✖ Reklamy i „monety” za reklamy (wzór: ograniczenie losowań w kliencie) – bez reklam; jeśli serwer sam liczy
   limit, pokazujemy jego komunikat. ☐ Sprawdzić numerem testowym, czy serwer przyjmuje losowanie od programu
   bez reklam i ile wiadomości do nieznajomych wolno bez GG Premium (`ggpremiumLimit`).
+
+**Polecenia sieci w menu jej ikony (decyzja użytkownika 2026-12-11)**
+- ✅ Program 0.8.3: polecenia wtyczki sieci z menu Program (np. „Losuj rozmówcę GG…”, „Moje konto GG na stronie
+  (zalogowane)…”, „Aktywne sesje GG…”) także w menu ikony sieci na pasku stanu (między stroną konta
+  a „Ustawienia konta…”, grupy jako podmenu) i w arkuszu menu nowego interfejsu telefonu – rząd przycisków pod
+  stanami, gdy arkusz dotyczy konta tej sieci (jedyne konto albo wybrane); oba miejsca mają też „Zmień awatar…”
+  dla sieci z funkcją `avatar` (okno „Wizytówka” – „Zmień awatar…” jak dla Jabbera; okno „Dostosuj swoje
+  awatary” – „Zmień” i „Usuń” szare dla sieci bez `avatar`). Zrzuty `75a-menu-stanow-gg`,
+  `77a-telefon-arkusz-gg` (scenariusz `gg` rozszerzony o arkusz telefonu).
 
 **Krok 4 – historia i powiadomienia z serwera**
 - ☐ Archiwum rozmów GG z serwera (`conversations.mpa.gg.pl`: ostatnie rozmowy, wiadomości, wyszukiwanie,

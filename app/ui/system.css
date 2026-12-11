@@ -89,7 +89,8 @@
 :root[data-hk-appearance="system"] .sheet-states button { border: 0; border-radius: 12px; background: var(--sys-fill); }
 :root[data-hk-appearance="system"] .sheet-states button.active { background: var(--sys-soft); outline: 2px solid Highlight;
   outline-offset: -2px; }
-:root[data-hk-appearance="system"] .sheet-accounts button { border-color: var(--hk-line); }
+:root[data-hk-appearance="system"] .sheet-accounts button,
+:root[data-hk-appearance="system"] .sheet-net button { border-color: var(--hk-line); }
 :root[data-hk-appearance="system"] .sheet-accounts button.active { border-color: Highlight; background: var(--sys-soft); }
 :root[data-hk-appearance="system"] .sheet-quick { border-bottom-color: var(--hk-line); }
 :root[data-hk-appearance="system"] .sheet-quick .quick-icon { border: 0; border-radius: 16px; background: var(--sys-soft);

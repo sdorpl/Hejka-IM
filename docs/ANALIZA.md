@@ -994,10 +994,14 @@ do `gg.wasm` i uruchamiany przez wykonawcę WASM w rdzeniu (`crates/hejka-wasm`,
   (`protocol.icons`; słoneczka rysowane od zera, bez grafik GG i AQQ), okna przypisują je kontaktom po domenie
   adresu (`…@gg`, atrybut `data-net` kropki stanu, arkusz ikon sieci ładowany z `protocol_list`). Na pasku stanu
   konto GG ma słoneczko; kliknięcie – od razu stany GG (z „Rozłączony”), „Stan widoczny tylko dla znajomych”
-  (zaznaczane, `protocol.menu`, dodatek 3.4), „Zmień opis…”, „Konferencja GG…”, strona konta, ustawienia.
-  Karta „Ja” pokazuje tylko konta Jabber (stan łączny, awatar, nazwa, zasoby); gdy są wyłącznie konta sieci
+  (zaznaczane, `protocol.menu`, dodatek 3.4), „Zmień opis…”, „Zmień awatar…” (sieć z funkcją `avatar`, dodatek
+  3.7), „Konferencja GG…”, strona konta, polecenia dodatku z menu Program („Aktywne sesje GG…”, import i eksport
+  listy, „Losuj rozmówcę GG…”, zalogowana strona konta – rozszerzenie względem wzoru, którego menu ikony GG ma
+  tylko stany, „Tylko dla znajomych” i opis; decyzja użytkownika 2026-12-11), ustawienia. Karta „Ja” pokazuje tylko konta Jabber (stan łączny, awatar, nazwa, zasoby); gdy są wyłącznie konta sieci
   z wtyczek – karty nie ma. Nowy interfejs telefonu z dolnym paskiem: pasek stanu zostaje tylko z ikonami sieci
-  z wtyczek, a arkusz menu ma wybór konta także dla kont GG (stany i ikony GG).
+  z wtyczek, a arkusz menu ma wybór konta także dla kont GG (stany i ikony GG); gdy arkusz dotyczy konta GG,
+  pod stanami jest przewijany rząd poleceń sieci („Zmień awatar…” i polecenia dodatku). Okno „Dostosuj swoje
+  awatary”: dla konta sieci wtyczki bez funkcji `avatar` „Zmień” i „Usuń” są szare.
 - **Strony gg.pl.** Wzór miał okna rejestracji (`frmRegister`) i przypomnienia hasła (`frmPassReminder`)
   z osadzonymi stronami `login.gg.pl/register` i `…/przypomnij-haslo-gg`. Rejestracja GG wymaga dziś danych
   i potwierdzenia telefonem na stronie sieci, więc Hejka nie rejestruje sama: okno „Rejestracja w sieci GG”
@@ -1099,7 +1103,7 @@ do `gg.wasm` i uruchamiany przez wykonawcę WASM w rdzeniu (`crates/hejka-wasm`,
   - Menu stanów ikony sieci (`_StatesPopUp_*`, kolejność z kodu): Dostępny, Pogadam | Zaraz wracam, Nie
     przeszkadzać | Niewidoczny, Niedostępny | „Tylko dla znajomych” (zaznaczane), „Ustaw opis…” – Hejka: te same
     stany (nazwy programu), pozycja zaznaczana z ustawienia dodatku, „Zmień opis…”, a dalej „Konferencja GG…”,
-    strona konta i ustawienia konta.
+    strona konta, polecenia dodatku (od 2026-12-11) i ustawienia konta.
   - Akcje wtyczki „Ustawienia GG”, „Konferencja GG”, „Katalog publiczny GG”: ustawienia – okno kont (konto)
     i menedżer dodatków (pola wtyczki); konferencja – menu ikony sieci (okno zaznaczania kontaktów, wzór
     `TfrmCreateChat`) i menu kontaktu; katalog – okno „Wyszukiwanie kontaktów” z usługą „gg” (wzór `TfrmCatalog`).

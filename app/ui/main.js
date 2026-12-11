@@ -269,6 +269,7 @@ function netMenu(a, x, y) {
   });
   const links = (p && p.links) || [];
   const toggles = netToggles(p);
+  const commands = netCommands(p);
   popup([
     { label: `${p ? p.name : ""} ${a.jid.split("@")[0]}`.trim(), disabled: true },
     null,
@@ -276,13 +277,21 @@ function netMenu(a, x, y) {
     null,
     ...(toggles.length ? [...toggles, null] : []),
     { label: "Zmień opis…", icon: "edit", action: () => changeStatus(a) },
+    ...(Hejka.hasFeature(p, "avatar") ? [{ label: "Zmień awatar…",
+      action: () => invoke("open_avatar_editor", { account: a.id }).catch(err) }] : []),
     // Wzór: „Konferencja GG” – okno z zaznaczaniem kontaktów do zaproszenia (`TfrmCreateChat`).
     ...(Hejka.hasFeature(p, "rooms") ? [{ label: `Konferencja ${p.name}…`, icon: "rooms",
       disabled: a.conn.state !== "online", action: () => conferencePicker(a, p) }] : []),
     ...(links.includes("account") ? [{ label: "Moje konto na stronie sieci…",
       action: () => invoke("protocol_link_open", { id: p.id, kind: "account" }).catch(err) }] : []),
+    ...(commands.length ? [null, ...commands, null] : []),
     { label: "Ustawienia konta…", icon: "settings-accounts", action: () => invoke("open_settings", { page: "accounts" }).catch(err) },
   ], x, y);
+}
+
+/** Polecenia wtyczki sieci z menu Program (np. „Losuj rozmówcę GG…”) – także w menu ikony sieci. */
+function netCommands(p) {
+  return p && typeof HejkaPlugins === "object" ? HejkaPlugins.networkItems(p.id) : [];
 }
 
 function stateMenu(x, y) {
@@ -1480,6 +1489,26 @@ function sheetStates(rebuild) {
     chip(null, "Wszystkie konta"), accounts.map((x) => chip(x.id, sheetAccountName(x)))), row];
 }
 
+/** Polecenia sieci konta, którego dotyczy arkusz (jak w menu ikony sieci): „Zmień awatar…” (funkcja `avatar`)
+ * i polecenia wtyczki sieci; grupy – rozwinięte. Bez nich – nic. */
+function sheetNet() {
+  const a = sheetTarget();
+  const p = a && Hejka.protocolOf(a.jid);
+  if (!p) return [];
+  const items = [
+    ...(Hejka.hasFeature(p, "avatar") ? [{ label: "Zmień awatar…",
+      action: () => invoke("open_avatar_editor", { account: a.id }).catch(err) }] : []),
+    ...netCommands(p).flatMap((it) => it.sub || [it]),
+  ];
+  if (!items.length) return [];
+  return [h("div", { class: "sheet-net", role: "group", "aria-label": `Polecenia sieci ${p.name}` },
+    items.map((it) => h("button", { type: "button", onclick: (ev) => {
+      ev.stopPropagation();
+      closeMenus();
+      it.action();
+    } }, it.img ? h("img", { class: "menu-img", src: it.img, alt: "" }) : null, it.label)))];
+}
+
 /** Szybkie polecenia arkusza menu – te same akcje (`data-action`) co w pasku menu. */
 function sheetQuick() {
   const q = (action, icon, label) => h("button", { type: "button", "data-action": action },
@@ -1496,7 +1525,7 @@ function compactSheet(box) {
   box.style.left = "";
   box.style.top = "";
   const top = h("div", { class: "sheet-top" });
-  const fill = () => top.replaceChildren(sheetHead(), ...sheetStates(fill), sheetQuick());
+  const fill = () => top.replaceChildren(sheetHead(), ...sheetStates(fill), ...sheetNet(), sheetQuick());
   fill();
   // Arkusz zamknięty sam (tło, uchwyt, Wstecz, inny arkusz) – menu wraca na miejsce jak przy closeMenus.
   const sh = Hejka.sheet({ cls: "menu-sheet", label: "Menu", parts: [top, box],

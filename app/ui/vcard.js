@@ -42,7 +42,7 @@ function accountJid(id) {
 async function show(target) {
   view.target = target;
   // Sieć z wtyczki: etykieta loginu sieci (np. „Numer GG”); własna wizytówka do zapisu tylko
-  // w sieci z funkcją `vcard` (API 3), awatar – tylko Jabber.
+  // w sieci z funkcją `vcard` (API 3), awatar – Jabber i sieć z funkcją `avatar`.
   await Hejka.protocolsReady;
   const p = Hejka.protocolOf(target.jid || accountJid(target.account));
   const saves = !p || (p.api >= 3 && Hejka.hasFeature(p, "vcard"));
@@ -57,7 +57,7 @@ async function show(target) {
   $("#jid").value = target.jid || accountJid(target.account);
   appWindow.setTitle(`Wizytówka - ${$("#jid").value}`).catch(() => {});
   // Awatar z pamięci awatarów programu (XEP-0153/0084); własny – „Zmień awatar…” otwiera edytor.
-  $("#photo-change").hidden = readonly || Boolean(p);
+  $("#photo-change").hidden = readonly || Boolean(p && !Hejka.hasFeature(p, "avatar"));
   Hejka.fillAvatar($("#photo"), $("#jid").value);
   fill({});
   request();

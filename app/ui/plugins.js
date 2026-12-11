@@ -483,6 +483,15 @@ const HejkaPlugins = (() => {
       ? { contacts: [{ account: contact.account, jid: contact.jid }] } : contact))];
   }
 
+  /**
+   * Polecenia wtyczki sieci (miejsce „program”) także w menu jej ikony na pasku stanu i w arkuszu menu
+   * telefonu (rozszerzenie względem wzoru – decyzja użytkownika); grupy – podmenu.
+   */
+  function networkItems(plugin) {
+    if (!plugin) return [];
+    return menuItems(commands.filter((c) => c.plugin === plugin && c.place === "program"), () => ({}));
+  }
+
   /** API 3: pozycje menu kilku zaznaczonych kontaktów (miejsce „contacts”, wzór `MultiPopup`). */
   function contactsItems(contacts) {
     const list = commands.filter((c) => c.place === "contacts");
@@ -532,5 +541,5 @@ const HejkaPlugins = (() => {
   listen("plugins-ui-changed", loadCommands);
   sync();
 
-  return { contactItems, contactsItems, sync };
+  return { contactItems, contactsItems, networkItems, sync };
 })();
