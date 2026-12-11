@@ -1543,6 +1543,68 @@ async fn api3_features_vcard_typing_blocking() {
     until(&mut rx, |e| *e == Event::Closed).await;
 }
 
+/// API 3, `avatar`: własny awatar – obrazek sprawdzony (rodzaj, limit) przed `avatar-set`,
+/// `avatar-saved` tylko po zapisie w toku; po nim program ma obrazek (albo jego brak) od razu.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_own_avatar() {
+    use hejka_xmpp::AvatarImage;
+    let png = b"\x89PNG\r\n\x1a\nobrazek".to_vec();
+    let img = |data: Vec<u8>| AvatarImage {
+        data,
+        width: 96,
+        height: 96,
+    };
+    // Bez funkcji `avatar` – komunikat, nic do wtyczki.
+    let (handle, mut rx, _peer) = online(config(3, None)).await;
+    handle.send(Command::PublishAvatar(Some(img(png.clone()))));
+    assert!(matches!(next(&mut rx).await, Event::Error(_)));
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+
+    let mut cfg = config(3, None);
+    cfg.features = vec!["avatar".into()];
+    let (handle, mut rx, mut peer) = online(cfg).await;
+    // „Zapisano” bez zapisu w toku – odrzucone (następne zdarzenie to już komunikat niżej).
+    peer.act("avatar-saved", json!({}));
+    // Nie obrazek i obrazek ponad limit – komunikat, bez zdarzenia.
+    handle.send(Command::PublishAvatar(Some(img(b"GIF? nie".to_vec()))));
+    assert!(matches!(next(&mut rx).await, Event::Error(_)));
+    let mut big = png.clone();
+    big.resize(MAX_OWN_AVATAR + 1, 0);
+    handle.send(Command::PublishAvatar(Some(img(big))));
+    assert!(matches!(next(&mut rx).await, Event::Error(_)));
+    handle.send(Command::PublishAvatar(Some(img(png.clone()))));
+    let ev = peer.event("avatar-set").await;
+    assert_eq!(ev["type"], "image/png");
+    assert_eq!(ev["width"], 96);
+    assert_eq!(B64.decode(ev["data"].as_str().unwrap()).unwrap(), png);
+    peer.act("avatar-saved", json!({}));
+    assert_eq!(next(&mut rx).await, Event::AvatarPublished);
+    assert_eq!(
+        next(&mut rx).await,
+        Event::Avatar {
+            jid: "ja@demo".into(),
+            hash: hejka_xmpp::sha1_hex(&png),
+            data: png,
+        }
+    );
+    // Usunięcie: `data: null`, po zapisie – brak awatara.
+    handle.send(Command::PublishAvatar(None));
+    assert!(peer.event("avatar-set").await["data"].is_null());
+    peer.act("avatar-saved", json!({}));
+    assert_eq!(next(&mut rx).await, Event::AvatarPublished);
+    assert_eq!(
+        next(&mut rx).await,
+        Event::AvatarHint {
+            jid: "ja@demo".into(),
+            hash: None,
+            pep: false,
+        }
+    );
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+}
+
 /// API 3: pliki użytkownika – okno zapisu i wyboru tylko po poleceniu, jedno naraz, odpowiedź
 /// tylko na czekającą prośbę; treść pliku sprawdzona (UTF-8 jako tekst, inne – base64).
 #[tokio::test(flavor = "multi_thread")]

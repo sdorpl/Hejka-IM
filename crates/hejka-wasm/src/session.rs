@@ -73,6 +73,8 @@ pub const MAX_TIMERS: usize = 16;
 /// Najwięcej pobrań HTTP jednej sesji naraz (API 2; od 0.8.3 – 8, żeby usługi sieci miały
 /// miejsce obok pobrań awatarów).
 pub const MAX_HTTP: usize = 8;
+/// Największy własny awatar dla wtyczki (`avatar-set`) – jak w oknie awatara programu.
+pub const MAX_OWN_AVATAR: usize = 100 * 1024;
 /// Domyślny i największy rozmiar odpowiedzi `http-get` (bajty).
 pub const HTTP_DEFAULT: usize = 256 * 1024;
 pub const HTTP_MAX: usize = 1024 * 1024;
@@ -321,6 +323,9 @@ struct Session {
     closed: bool,
     /// Wersje awatarów z `avatar-hint` (klucz pamięci awatarów → wersja) – dla `avatar-get`.
     avatar_versions: HashMap<String, String>,
+    /// Własny awatar wysłany wtyczce (`avatar-set`) i czekający na `avatar-saved` (`None` w środku –
+    /// usunięcie); po zapisie program pokazuje go od razu.
+    own_avatar: Option<Option<Vec<u8>>>,
     /// Trwające wyszukiwanie w katalogu (0 – żadne) i licznik numerów.
     search: u32,
     search_seq: u32,
@@ -391,6 +396,7 @@ async fn run(
         file_grant: None,
         user_file: None,
         gesture: None,
+        own_avatar: None,
     };
     let start = json!({
         "api": s.cfg.api, "type": "start",
@@ -518,6 +524,33 @@ impl Session {
     }
 
     /// Funkcja sieci, której wtyczka API 1 nie ma.
+    /// Zdarzenie `avatar-set`: obrazek PNG, JPEG, GIF albo WebP w limicie [`MAX_OWN_AVATAR`]
+    /// (`data` w base64, `type`, `width`, `height`) albo `data: null` – usunięcie.
+    fn avatar_set(&mut self, img: Option<hejka_xmpp::AvatarImage>) -> Option<Value> {
+        let msg = match &img {
+            None => json!({ "data": null }),
+            Some(img) => {
+                let kind = (img.data.len() <= MAX_OWN_AVATAR)
+                    .then(|| hejka_core::media::check_avatar(&img.data))
+                    .flatten();
+                let Some(kind) = kind else {
+                    self.emit(Event::Error(
+                        "Awatar nie jest obrazkiem PNG, JPEG, GIF ani WebP w limicie".into(),
+                    ));
+                    return None;
+                };
+                json!({
+                    "data": B64.encode(&img.data),
+                    "type": kind.mime(),
+                    "width": img.width,
+                    "height": img.height,
+                })
+            }
+        };
+        self.own_avatar = Some(img.map(|i| i.data));
+        Some(self.event("avatar-set", msg))
+    }
+
     fn unsupported(&self) {
         self.emit(Event::Error(format!(
             "Konto sieci {}: ta funkcja nie jest jeszcze dostępna",
@@ -591,6 +624,13 @@ impl Session {
                 let mut card = *card;
                 card.clean();
                 self.event("vcard-set", json!({ "card": card }))
+            }
+            // Własny awatar (API 3, `avatar`): obrazek sprawdzony jeszcze raz – rodzaj i limit.
+            Command::PublishAvatar(img) if self.v3() && self.has("avatar") => {
+                let Some(ev) = self.avatar_set(img) else {
+                    return;
+                };
+                ev
             }
             // Wizytówka kontaktu (API 3); własna – identyfikator konta.
             Command::RequestVCard { jid } if self.v3() => {
@@ -1298,6 +1338,26 @@ impl Session {
                     return Err("sieć bez funkcji „vcard” w protocol.features".into());
                 }
                 self.emit(Event::VCardSaved);
+            }
+            // Sieć zapisała (albo usunęła) własny awatar (`avatar-set`).
+            "avatar-saved" => {
+                if !self.has("avatar") {
+                    return Err("sieć bez funkcji „avatar” w protocol.features".into());
+                }
+                let pending = self.own_avatar.take().ok_or("brak zapisu awatara w toku")?;
+                self.emit(Event::AvatarPublished);
+                let jid = self.jid(&self.cfg.login.clone());
+                match pending {
+                    Some(data) => {
+                        let hash = hejka_xmpp::sha1_hex(&data);
+                        self.emit(Event::Avatar { jid, hash, data });
+                    }
+                    None => self.emit(Event::AvatarHint {
+                        jid,
+                        hash: None,
+                        pep: false,
+                    }),
+                }
             }
             "message-ack" => {
                 let from = self.jid(str_id(args, "from")?);

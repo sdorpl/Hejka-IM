@@ -1197,7 +1197,10 @@ do `gg.wasm` i uruchamiany przez wykonawcę WASM w rdzeniu (`crates/hejka-wasm`,
     `USERLIST100`. Katalog: wyszukiwanie `GET pubdir.mpa.gg.pl/persons?…` (wiek od–do, płeć, miasto; bez tokenu),
     wizytówka `GET /persons/user,<numer>`, **zapis własnej `PUT /persons/user,<numer>`** (pola formularza:
     nick, imię, nazwisko, urodziny, płeć, miasto, telefon, e-mail, www, wykształcenie, zawód). Awatar własny:
-    **`PUT avatars.mpa.gg.pl/avatars/user,<numer>`** (obrazek, typ z rozszerzenia), usunięcie `DELETE`.
+    **`PUT avatars.mpa.gg.pl/avatars/user,<numer>`** – treścią żądania jest sam obrazek (nie formularz
+    wieloczęściowy), typ w `Content-Type` z rozszerzenia pliku, nagłówek `Accept: application/json`;
+    usunięcie `DELETE` na ten sam adres; powodzenie – kod 2xx. Hejka: okno „Dostosuj swoje awatary” i edytor
+    awatara działają także dla konta sieci wtyczki z funkcją `avatar` (zdarzenie `avatar-set`, dodatek GG 3.7).
   - *Rejestracja w kliencie* – przez centrum logowania (`/api/account` z hasłem, potem telefon, kod SMS
     i obrazek reCAPTCHA); Hejka zostaje przy stronie rejestracji w przeglądarce. Klient ma też klucze usług
     zewnętrznych (reklamy, wyszukiwarka GIF-ów, analityka) – w repozytorium ich nie zapisujemy i nie używamy.

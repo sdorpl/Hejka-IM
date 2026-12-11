@@ -334,10 +334,12 @@ pub const MAX_PROTOCOL_MENU: usize = 4;
 pub const LINK_KINDS: [&str; 3] = ["register", "password", "account"];
 /// Funkcje sieci wtyczki (`protocol.features`, API 3): `rooms` – konferencje (pokoje sieci),
 /// `images` – obrazki w wiadomościach, `files` – przesyłanie plików, `vcard` – wizytówki (kontaktów
-/// i zapis własnej), `typing` – powiadomienia o pisaniu, `blocking` – blokowanie kontaktów. Trzech
-/// ostatnich sieć API 3 bez wpisu nie ma (program wyszarza ich polecenia); API 1–2 – jak dotąd.
-pub const PROTOCOL_FEATURES: [&str; 6] =
-    ["rooms", "images", "files", "vcard", "typing", "blocking"];
+/// i zapis własnej), `avatar` – zapis własnego awatara (od 0.8.3), `typing` – powiadomienia
+/// o pisaniu, `blocking` – blokowanie kontaktów. `vcard`, `typing` i `blocking` sieć API 3 bez wpisu
+/// nie ma (program wyszarza ich polecenia); API 1–2 – jak dotąd.
+pub const PROTOCOL_FEATURES: [&str; 7] = [
+    "rooms", "images", "files", "vcard", "avatar", "typing", "blocking",
+];
 /// Schematy adresów zajęte przez program i system – nie dla `protocol.uri`.
 pub const RESERVED_SCHEMES: [&str; 16] = [
     "xmpp",

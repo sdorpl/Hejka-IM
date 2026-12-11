@@ -1315,12 +1315,18 @@ potem sprawdzenie numerem testowym użytkownika (tylko za jego zgodą, bez pisan
   `POST login.mpa.gg.pl/sessionToken/user,<numer>` z tokenem → `result.token` (sprawdzany: litery, cyfry,
   `-_.~`) → `open-url` `login.gg.pl/mobileauthorize?target=profile&code=…&userId=…`; adres statyczny
   `links.account` zostaje. Test: `services_account_page` (serwer testowy). ☐ numerem testowym.
-- ☐ Własny awatar (`PUT`/`DELETE avatars.mpa.gg.pl`) i zapis własnej wizytówki (`PUT pubdir…/persons`) – okna
-  programu „Wizytówka” i awatar konta. Średnia. API gotowe (`http-request` z `form`/`data`); wstrzymane:
-  `PUT` wizytówki zastępuje wszystkie pola (klient wysyła 12 pól – `labelSrc`, `nick`, `name`, `surname`,
-  `birth`, `gender`, `city`, `phone`, `email`, `wwwUrl`, `education`, `profession`), a formatu `birth`
-  i `labelSrc` nie znamy – najpierw odczyt `GET /persons/user,<numer>` numerem testowym, żeby nie wyczyścić
-  profilu; awatar konta – program nie ma jeszcze zdarzenia „ustaw własny awatar” dla wtyczek (zmiana API).
+- ✅ Własny awatar (decyzja użytkownika 2026-12-11). Program, API 3 (0.8.3): funkcja sieci `avatar`, zdarzenie
+  `avatar-set` (`data` base64, `type`, `width`, `height`; `data: null` – usunięcie) z okna „Dostosuj swoje
+  awatary” i edytora – obrazek sprawdzony jeszcze raz w sesji (rodzaj z sygnatury PNG/JPEG/GIF/WebP, do
+  100 KiB), akcja `avatar-saved` tylko po `avatar-set` – program od razu pokazuje nowy obrazek (albo jego brak);
+  błąd – `error`. Test `api3_own_avatar`; WTYCZKI.md, sdk.html. Dodatek 3.7: `PUT` obrazka (treść – sam
+  obrazek, typ w `Content-Type`, jak klient GG) albo `DELETE` na `avatars.mpa.gg.pl/avatars/user,<numer>`
+  z tokenem; typ i sygnatura sprawdzane także w dodatku. Testy `services_own_avatar`, `api3_own_avatar`
+  (dodatek). ☐ numerem testowym.
+- ☐ Zapis własnej wizytówki (`PUT pubdir…/persons`) – okno programu „Wizytówka”. Średnia. `PUT` w kliencie
+  wysyła tylko część z 12 pól (`labelSrc`, `nick`, `name`, `surname`, `birth`, `gender`, `city`, `phone`,
+  `email`, `wwwUrl`, `education`, `profession`), formatu odczytu `birth` i `labelSrc` nie znamy – zapis tylko
+  po świeżym `GET /persons/user,<numer>` i scaleniu (niżej).
 - ☐ Wiadomości głosowe – pobranie i odtworzenie w oknie rozmowy. Mała–średnia.
 
 **Krok 3 – losowanie rozmówcy („Ruletka”, wzór: „Lucky Pick” klienta GG; po krokach 0 i 2 – wizytówka)**
