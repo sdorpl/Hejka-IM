@@ -813,13 +813,13 @@ fn notification_tapped(app: &AppHandle, id: i32) {
 }
 
 /// Powiadomienie systemu (Android – zamiast dymków); tylko ze zgodą użytkownika ([`ask_notifications`]).
-/// `chat` – rozmowa otwierana dotknięciem powiadomienia.
+/// `chat` – rozmowa otwierana dotknięciem powiadomienia. `false` – bez zgody użytkownika (nic nie pokazano).
 #[cfg_attr(desktop, allow(dead_code))]
-pub fn notify(app: &AppHandle, title: &str, body: &str, chat: Option<(u32, String)>) {
+pub fn notify(app: &AppHandle, title: &str, body: &str, chat: Option<(u32, String)>) -> bool {
     use tauri_plugin_notification::{NotificationExt, PermissionState};
     let n = app.notification();
     if !matches!(n.permission_state(), Ok(PermissionState::Granted)) {
-        return;
+        return false;
     }
     let id = lock(&TAPS).add(chat);
     #[cfg_attr(not(target_os = "android"), allow(unused_mut))]
@@ -830,7 +830,7 @@ pub fn notify(app: &AppHandle, title: &str, body: &str, chat: Option<(u32, Strin
     {
         b = b.icon("ic_stat_hejka");
     }
-    let _ = b.show();
+    b.show().is_ok()
 }
 
 /// Android: usługa pierwszoplanowa `ConnectionService` (`packaging/android/`) trzyma proces przy życiu,

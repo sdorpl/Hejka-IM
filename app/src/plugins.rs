@@ -1852,12 +1852,7 @@ impl hejka_wasm::PluginHost for ProtocolHost {
             .plugin(&self.id)
             .map(|(m, _, _)| m.name)
             .unwrap_or_else(|_| self.id.clone());
-        let text = if title.trim().is_empty() {
-            text.to_owned()
-        } else {
-            format!("{title}\n{text}")
-        };
-        crate::services::popup(&self.app, &format!("Wtyczka „{name}”"), &text, None);
+        crate::services::plugin_popup(&self.app, &name, title, text);
         Ok(())
     }
 
@@ -3109,12 +3104,7 @@ async fn execute(app: &AppHandle, id: &str, action: Action) -> Result<Value, Str
                 .plugin(id)
                 .map(|(m, _, _)| m.name)
                 .unwrap_or_else(|_| id.to_owned());
-            let text = if title.trim().is_empty() {
-                text
-            } else {
-                format!("{title}\n{text}")
-            };
-            crate::services::popup(app, &format!("Wtyczka „{name}”"), &text, None);
+            crate::services::plugin_popup(app, &name, &title, &text);
             Ok(Value::Null)
         }
         Action::SetStatus {

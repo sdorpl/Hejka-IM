@@ -238,7 +238,7 @@ Stany: `available` (Połączony), `chatty` (Wolny), `away` (Oddalony), `extended
 | Akcja | Argumenty | Uprawnienie | Uwagi |
 |---|---|---|---|
 | `send-message` | `to`, `body`, `account?` | `messages.send` | tylko rozmowa (nie pokój); bez `account` – pierwsze połączone konto; wiadomość widać w oknie rozmów i archiwum |
-| `notify` | `text` (do 400 znaków), `title?` | `notify` | dymek z nazwą wtyczki (Android – powiadomienie systemu); wg ustawień powiadomień |
+| `notify` | `text` (do 400 znaków), `title?` | `notify` | dymek z nazwą wtyczki (Android – powiadomienie systemu); gdy dymka nie będzie (wyłączone dymki, brak zgody na powiadomienia) albo program jest na ekranie telefonu – pasek komunikatu w oknie głównym (od programu 0.8.4) |
 | `set-status` | `status?`, `description?`, `account?`, `to?` | `status.write` | bez `account` – wszystkie konta, jak menu stanów; z `account` (API 2) – tylko to konto, jak menu konta na pasku stanu; z `to` (API 2, wymaga `account`) – stan kierowany do jednego adresu (tylko konta Jabber; trwa do następnej zmiany stanu) |
 | `insert-text` | `account`, `jid`, `text` (do 2000 znaków) | `chat.insert` | otwiera rozmowę i dopisuje tekst w polu; nie wysyła |
 | `storage-get` | `key` | `storage` | klucz: litery, cyfry, `.`, `_`, `-`, do 64 znaków |
@@ -462,7 +462,10 @@ Limity na jedno zdarzenie: paliwo `wasmi` – 5 mld jednostek, ok. 1,5 s pracy (
 pamięć do 64 MiB, do 16 384 akcji (stany całej listy kontaktów naraz), do 6 MiB na wiadomość (od programu 0.8.3; wcześniej 2 MiB); do 4 gniazd,
 16 zegarów i 4 pobrań HTTP na konto. Przekroczenie, pułapka WebAssembly albo zły JSON – koniec sesji konta
 z komunikatem i stan „błąd” w menedżerze. Zła akcja (pole, wartość, brak uprawnienia) nie kończy sesji – trafia
-do dziennika programu.
+do dziennika programu. Od programu 0.8.4 odrzucone `http-get`, `http-post` i `http-request` dostają od razu
+`http-response` z `ok: false` i powodem w `error` (wtyczka nie czeka bez końca), a odrzucone `dialog`, `open`,
+`open-url`, `save-file` i `open-file` – także komunikat programu dla użytkownika (kliknął polecenie i powinien
+wiedzieć, czemu nic się nie otworzyło).
 
 ### Zdarzenia (program → wtyczka)
 
@@ -490,7 +493,7 @@ do dziennika programu.
 | `command` | 2 | `command`; z menu kontaktu i okna rozmowy także `contact` (login), `account` | polecenie wtyczki (do kont tej sieci: z menu Program – do wszystkich połączonych, z kontaktu – do jego konta) |
 | `settings` | 2 | wartości pól | użytkownik zmienił ustawienia wtyczki |
 | `storage` | 2 | `key`, `value` (tekst albo `null`) | odpowiedź na `storage-get` |
-| `http-response` | 2 | `request`, `ok`; przy `ok` – `type` (Content-Type albo `null`), `data` (base64); po `http-request` (API 3) także `status` (kod HTTP) i `headers` (nazwa małymi literami → wartość: `content-type`, `location`, `etag`, `retry-after`, `last-modified` i `x-*`, bez ciasteczek; do 32, wartości do 1024 znaków); inaczej `error` (błąd połączenia, limit) | odpowiedź na `http-get`, `http-post` albo `http-request` |
+| `http-response` | 2 | `request`, `ok`; przy `ok` – `type` (Content-Type albo `null`), `data` (base64); po `http-request` (API 3) także `status` (kod HTTP) i `headers` (nazwa małymi literami → wartość: `content-type`, `location`, `etag`, `retry-after`, `last-modified` i `x-*`, bez ciasteczek; do 32, wartości do 1024 znaków); inaczej `error` (błąd połączenia, limit, od 0.8.4 także powód odrzucenia żądania) | odpowiedź na `http-get`, `http-post` albo `http-request` |
 | `attention` | 3 | `to` | użytkownik prosi kontakt o uwagę (menu okna rozmowy) |
 | `vcard-get` | 3 | `id` (login kontaktu; własna wizytówka – login konta) | okno „Wizytówka” prosi o dane (`vcard`) – odpowiedź akcją `vcard` |
 | `vcard-set` | 3 | `card` (pola jak w akcji `vcard`, oczyszczone) | użytkownik zapisał własną wizytówkę (`vcard`) – po zapisie w sieci akcja `vcard-saved` |
@@ -533,7 +536,7 @@ do dziennika programu.
 | `avatar-hint` | 2 | `id`, `hash` (SHA-1, 40 znaków szesnastkowych, albo `null` – bez awatara) albo `version` (do 64 znaków ASCII bez spacji, np. czas zmiany) | kontakt ma awatar o tym skrócie albo w tej wersji; program poprosi o obrazek (`avatar-get`), jeśli go nie ma – przy wersji pamięta obrazek pod nią, więc prosi tylko po jej zmianie |
 | `avatar` | 2 | `id`, `data` (base64 albo `null`), `version` (ta z `avatar-hint`, gdy sieć podaje wersje) | obrazek awatara: PNG, JPEG, GIF albo WebP do 256 KiB – sprawdza i skrót (albo klucz wersji) liczy program |
 | `directory-result` | 2 | `request` (z `directory-search`), `items` (do 100: `id`, `nick`, `first`, `last`, `city`, `birth`, `status` – wszystkie poza `id` mogą nie być) albo `error` (tekst) | wyniki katalogu do okna wyszukiwania; odpowiedź na inne niż trwające wyszukiwanie – odrzucona |
-| `notify` | 2 | `title`, `text` | powiadomienie (uprawnienie `notify`; najwyżej jedno na sekundę) |
+| `notify` | 2 | `title`, `text` | powiadomienie (uprawnienie `notify`; najwyżej jedno na sekundę); bez dymka i na ekranie telefonu – pasek komunikatu w oknie głównym (jak `notify` wtyczek JS) |
 | `storage-get` / `storage-set` | 2 | `key`; `value` (tekst albo `null` – usunięcie) | dane wtyczki (uprawnienie `storage`, te same limity co dla wtyczek JS); odczyt – zdarzenie `storage` |
 | `http-get` | 2 | `request` (własny numer), `url`, `max` (bajty, domyślnie 256 KiB, do 1 MiB) | pobranie `https://` z hostów `plugin.http` (uprawnienie `http`; `http://` – tylko z hostów `plain`, bez portu), bez przekierowań i adresów lokalnych; wynik – zdarzenie `http-response` |
 | `http-post` | 2 | jak `http-get` oraz `body` (tekst, do 64 KiB) i `type` (domyślnie `text/plain; charset=utf-8`) | wysłanie treści żądaniem `POST` – zasady jak w `http-get`; wynik – zdarzenie `http-response` |

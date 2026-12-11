@@ -576,11 +576,13 @@ async fn api2_plugin_to_program() {
         *host.notes.lock().unwrap(),
         vec![("T".to_owned(), "Treść".to_owned())]
     );
-    // HTTP: host spoza listy – odmowa bez odpowiedzi; złe pole – też.
+    // HTTP: host spoza listy – odmowa z odpowiedzią (błąd), żeby wtyczka nie czekała bez końca.
     peer.act(
         "http-get",
         json!({ "request": 1, "url": "https://example.org/a" }),
     );
+    let r = peer.event("http-response").await;
+    assert_eq!((&r["request"], &r["ok"]), (&json!(1), &json!(false)));
     handle.send(Command::Disconnect);
     until(&mut rx, |e| *e == Event::Closed).await;
 }
@@ -617,6 +619,11 @@ async fn api3_dialog() {
     // Punkt synchronizacji: akcje wtyczki do tej chwili są obsłużone.
     peer.act("storage-get", json!({ "key": "x" }));
     peer.event("storage").await;
+    // Odmowa nie jest cicha – użytkownik dostaje komunikat (kliknął i nic by się nie otworzyło).
+    let Event::Error(e) = until(&mut rx, |e| matches!(e, Event::Error(_))).await else {
+        unreachable!()
+    };
+    assert!(e.contains("już jest otwarte"), "{e}");
     handle.send(Command::Plugin {
         name: "dialog-reply".into(),
         data: json!({ "request": 1, "button": "yes" }),
@@ -1763,7 +1770,7 @@ async fn http_once(
 
 /// API 3 `http-request`: metoda, nagłówki z listy, formularz i plik z transferu programu;
 /// odpowiedź z każdym kodem i wybranymi nagłówkami. Odmowy: nagłówek spoza listy, token po
-/// `http://`, treść przy GET, host spoza listy – bez odpowiedzi.
+/// `http://`, treść przy GET, host spoza listy – od razu `http-response` z błędem.
 #[tokio::test(flavor = "multi_thread")]
 async fn api3_http_request() {
     let host = Arc::new(TestHost::default());
@@ -1790,6 +1797,13 @@ async fn api3_http_request() {
         json!({ "request": 1, "method": "PUT", "url": "https://api.example.com/", "file": 5 }),
     ] {
         peer.act("http-request", bad);
+    }
+    // Odmowa – od razu odpowiedź z błędem (wtyczka nie czeka bez końca), bez wartości nagłówków.
+    for _ in 0..8 {
+        let r = peer.event("http-response").await;
+        assert_eq!((&r["request"], &r["ok"]), (&json!(1), &json!(false)), "{r}");
+        let e = r["error"].as_str().unwrap();
+        assert!(!e.is_empty() && !e.contains("IMToken"), "{e}");
     }
     sync(&peer);
     peer.event("storage").await;
@@ -1850,6 +1864,8 @@ async fn api3_http_request() {
         "http-request",
         json!({ "request": 4, "method": "PUT", "url": "https://drive.example.com/me/a.txt", "file": out }),
     );
+    let r = peer.event("http-response").await;
+    assert_eq!((&r["request"], &r["ok"]), (&json!(4), &json!(false)));
     peer.act("file-done", json!({ "transfer": out }));
     sync(&peer);
     peer.event("storage").await;
@@ -1872,6 +1888,10 @@ async fn api3_open_after_user_action() {
     sync(&peer);
     peer.event("storage").await;
     assert!(host.shown.lock().unwrap().is_empty());
+    assert!(matches!(
+        until(&mut rx, |e| matches!(e, Event::Error(_))).await,
+        Event::Error(e) if e.contains("tylko po poleceniu użytkownika")
+    ));
     handle.send(Command::Plugin {
         name: "command".into(),
         data: json!({ "command": "konto" }),

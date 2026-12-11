@@ -957,6 +957,34 @@ impl Session {
         if let Err(e) = self.run_action(name, args) {
             // Zła akcja nie zatrzymuje sesji – trafia do dziennika.
             eprintln!("wtyczka {}: akcja {name}: {e}", self.cfg.plugin);
+            self.action_refused(name, args, &e);
+        }
+    }
+
+    /// Odrzucona akcja, na którą ktoś czeka, nie przepada po cichu: żądanie HTTP dostaje
+    /// `http-response` z błędem (wtyczka nie czeka w nieskończoność), a okno, strona i okno pliku
+    /// po działaniu użytkownika – komunikat programu (użytkownik kliknął i powinien wiedzieć,
+    /// czemu nic się nie otworzyło).
+    fn action_refused(&mut self, name: &str, args: &Value, e: &str) {
+        match name {
+            "http-get" | "http-post" | "http-request" if self.v2() => {
+                // Ten sam numer w toku – odpowiedź należy do tamtego żądania.
+                if let Some(id) = u32_arg(args, "request").filter(|id| !self.http.contains(id)) {
+                    let ev = self.event(
+                        "http-response",
+                        json!({ "request": id, "ok": false, "error": contact::clean_text(e, MAX_REASON) }),
+                    );
+                    self.queue.push_back(ev);
+                }
+            }
+            "dialog" | "open" | "open-url" | "save-file" | "open-file" if self.v3() => {
+                self.emit(Event::Error(format!(
+                    "Wtyczka „{}”: {}",
+                    self.cfg.name,
+                    contact::clean_text(e, MAX_REASON)
+                )));
+            }
+            _ => {}
         }
     }
 

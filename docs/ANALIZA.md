@@ -1142,6 +1142,17 @@ do `gg.wasm` i uruchamiany przez wykonawcę WASM w rdzeniu (`crates/hejka-wasm`,
     przepuszcza tylko po HTTPS – jak klient GG, który tokenu po HTTP nie wysyła.
     Do tego `open-url`/`open` (strona albo okno rozmowy po działaniu użytkownika) i w oknie wtyczki własne napisy
     przycisków i pole wyboru – okno losowania rozmówcy składa się z nich bez własnego HTML.
+  - *Hejka – odpowiedzi wtyczki na polecenie nie przepadają (program 0.8.4, zgłoszenie „losowanie nie reaguje”,
+    2026-12-11).* Okno kryteriów otwierało się na komputerze i telefonie (serwer testowy, oba menu – Program
+    i słoneczko GG/arkusz – to ta sama komenda `plugin_command`), ale wszystko po „Losuj” (błąd usługi, limit,
+    „nie znaleziono nikogo” po 30 s) dodatek mówi akcją `notify`: na telefonie to było tylko powiadomienie systemu
+    (ikonka na pasku stanu przy programie na ekranie, nic – bez zgody na powiadomienia), na komputerze nic przy
+    wyłączonych dymkach. Teraz `notify` wtyczki bez dymka albo przy programie na ekranie telefonu – pasek
+    komunikatu w oknie głównym (tytuł i tekst w jednym wierszu: „Losowanie rozmówcy GG – …”). Przy tym dwie
+    inne ciche porażki rdzenia: odrzucone żądanie HTTP wtyczki nie dostawało odpowiedzi (wtyczka czekała bez
+    końca – losowanie odpowiadało już tylko „Losowanie już trwa”), a odrzucone okno (`dialog`, np. drugie okno
+    konta), strona i okno pliku po kliknięciu zostawiały tylko wpis w dzienniku; teraz `http-response` z błędem
+    i komunikat programu.
   - *Zdarzenia, błędy, losowanie (ustalone 2026-12-11 przy dodatku 3.6).* `EVENT110` (0x84) klient potwierdza
     `ACK110` rodzaju **6** (numer z pola 2, pole 3 „zrozumiane” – wynik obsługi), dane JSON ma rodzaj 2, typ
     tekstowy w polu 4. `SrvError` (0x9f) – potwierdzenie rodzaju **5**. Odrzucenie DCC7: pakiet 0x22 = nadawca

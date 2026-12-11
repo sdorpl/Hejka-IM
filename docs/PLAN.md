@@ -1349,6 +1349,14 @@ potem sprawdzenie numerem testowym użytkownika (tylko za jego zgodą, bez pisan
   (awatar, nazwa, wiek, płeć, miasto, opis, „o mnie”) z przyciskami „Rozmawiaj” (okno rozmowy, kontakt spoza
   listy), „Losuj ponownie”, „Dodaj do kontaktów”, „Zgłoś”. Komunikaty: brak dopasowania, limit losowań
   („Osiągnięto limit losowań…”), błąd. Średnia.
+- ✅ Program 0.8.4 (zgłoszenie „Losowanie rozmówcy nie reaguje”, 2026-12-11): komunikaty wtyczki (`notify`) bez
+  dymka (wyłączone dymki, Android bez zgody) i na ekranie telefonu – pasek komunikatu w oknie głównym (wcześniej
+  wynik losowania na telefonie był tylko ikonką na pasku stanu); odrzucone `http-*` wtyczki – od razu
+  `http-response` z błędem; odrzucone `dialog`/`open`/`open-url`/`save-file`/`open-file` – komunikat. Testy
+  `api3_dialog`, `api3_http_request`, `api3_open_after_user_action`, `api2_program_to_plugin`,
+  `plugin_popup_text_joins_title_and_text`; sprawdzone w oknie (Xvfb, dymki wyłączone) i na emulatorze (Android
+  15, serwer testowy, bez sieci). ☐ Losowanie na prawdziwym serwerze (numer testowy): czy przychodzi
+  `vegas/roulette_result` i czy serwer wymaga położenia.
 - ☐ Własny profil przed pierwszym losowaniem (wiek, płeć, miasto, „o mnie”, awatar – wzór pokazuje „Twój profil”)
   – z kroku 2. Mała.
 - ✖ Zgłoszenie nadużycia (`nemesis.mpa.gg.pl/abuse-reports`) w menu kontaktu spoza listy i karcie losowania –

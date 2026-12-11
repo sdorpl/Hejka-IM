@@ -1048,11 +1048,12 @@ pub fn notes_save(state: State<'_, AppState>, notes: Vec<String>) -> Result<Vec<
 
 // ---------------------------------------------------------------- dymki
 
-/// Pokazuje dymek powiadomienia (gdy włączone) i gra dźwięk „notification”.
-pub fn popup(app: &AppHandle, title: &str, text: &str, chat: Option<(u32, String)>) {
+/// Pokazuje dymek powiadomienia (gdy włączone) i gra dźwięk „notification”; `false` – dymka nie ma
+/// (wyłączone dymki, Android bez zgody na powiadomienia).
+pub fn popup(app: &AppHandle, title: &str, text: &str, chat: Option<(u32, String)>) -> bool {
     let settings = app.state::<AppState>().settings().notify;
     if !settings.popups {
-        return;
+        return false;
     }
     let view = PopupView {
         title: contact::clean_text(title, 120),
@@ -1068,11 +1069,35 @@ pub fn popup(app: &AppHandle, title: &str, text: &str, chat: Option<(u32, String
     crate::addons::play(app, "notification");
     // Android: zamiast dymka – powiadomienie systemu (dotknięcie otwiera rozmowę).
     #[cfg(mobile)]
-    crate::platform::notify(app, &view.title, &view.text, chat);
+    let shown = crate::platform::notify(app, &view.title, &view.text, chat);
     #[cfg(desktop)]
-    {
+    let shown = {
         let _ = chat;
         popup_window(app, view);
+        true
+    };
+    shown
+}
+
+/// Komunikat wtyczki (akcja `notify`) – często jedyna odpowiedź na polecenie użytkownika (np. „losowanie
+/// nie powiodło się”), więc nie może przepaść: dymek, a gdy go nie będzie (wyłączone dymki, Android bez
+/// zgody na powiadomienia) albo program jest na ekranie telefonu (powiadomienie systemu to wtedy tylko ikonka
+/// na pasku stanu) – pasek komunikatu w oknie głównym.
+pub fn plugin_popup(app: &AppHandle, plugin: &str, title: &str, text: &str) {
+    let text = plugin_popup_text(title, text);
+    let on_screen = cfg!(mobile) && !crate::platform::in_background();
+    if on_screen || !popup(app, &format!("Wtyczka „{plugin}”"), &text, None) {
+        let _ = app.emit("notice", format!("Wtyczka „{plugin}”: {text}"));
+    }
+}
+
+/// Treść komunikatu wtyczki: tytuł i tekst w jednym wierszu (dymek i pasek łączą wiersze).
+fn plugin_popup_text(title: &str, text: &str) -> String {
+    let title = title.trim();
+    if title.is_empty() {
+        text.trim().to_owned()
+    } else {
+        format!("{title} – {}", text.trim())
     }
 }
 
@@ -1405,6 +1430,17 @@ pub fn emit(app: &AppHandle, account: u32, ev: Event) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Komunikat wtyczki w jednym wierszu: tytuł i tekst (dymek i pasek nie pokazują podziału wierszy –
+    /// wcześniej tytuł zlewał się z tekstem: „Losowanie rozmówcy GG Losowanie nie powiodło się”).
+    #[test]
+    fn plugin_popup_text_joins_title_and_text() {
+        assert_eq!(
+            plugin_popup_text("Losowanie rozmówcy GG", "Nie znaleziono nikogo."),
+            "Losowanie rozmówcy GG – Nie znaleziono nikogo."
+        );
+        assert_eq!(plugin_popup_text("  ", " Tekst "), "Tekst");
+    }
 
     #[test]
     fn action_centre_sorts_by_state_name_and_recent_chats() {
