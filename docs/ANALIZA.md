@@ -1106,8 +1106,9 @@ do `gg.wasm` i uruchamiany przez wykonawcę WASM w rdzeniu (`crates/hejka-wasm`,
   - Okno ustawień wtyczki (`TfrmSets`): „Ogólne” (numer i hasło – okno kont; „Rejestruj nowy numer GG”,
     „Przypomnij hasło” – strony sieci, wzór `TfrmRegister`, `TfrmPassReminder`; „Więcej…” – pola dodatku),
     „Twój profil GG” (wzór 3.0.2.82: „Edycja profilu publicznego jest możliwa z poziomu zewnętrznej strony
-    WWW” – Hejka: własna wizytówka z katalogu tylko do odczytu, zapis – komunikat ze stroną konta), „Aktywne
-    sesje” (okno wtyczki), „Zmień awatar” (wzór: tylko przez gg.pl – Hejka: strona konta), „Zmień aktualne
+    WWW” – Hejka do dodatku 3.6: zapis – komunikat ze stroną konta; od 3.7 zapis przez usługę katalogu, niżej),
+    „Aktywne sesje” (okno wtyczki), „Zmień awatar” (wzór: tylko przez gg.pl – Hejka od dodatku 3.7: okna awatara
+    programu, usługa awatarów), „Zmień aktualne
     hasło” i „Usuń konto na serwerze” – usługi GG z kodem z obrazka. Hejka: „Zmień hasło na serwerze…”
     i usunięcie konta GG pytają o otwarcie strony konta GG w przeglądarce (okno usuwania nie ma opcji serwera
     dla kont sieci z wtyczek); własna zmiana hasła w programie (API 3 `account-password`) – ✖, usługa GG
@@ -1201,6 +1202,18 @@ do `gg.wasm` i uruchamiany przez wykonawcę WASM w rdzeniu (`crates/hejka-wasm`,
     wieloczęściowy), typ w `Content-Type` z rozszerzenia pliku, nagłówek `Accept: application/json`;
     usunięcie `DELETE` na ten sam adres; powodzenie – kod 2xx. Hejka: okno „Dostosuj swoje awatary” i edytor
     awatara działają także dla konta sieci wtyczki z funkcją `avatar` (zdarzenie `avatar-set`, dodatek GG 3.7).
+    Profil w katalogu: odczyt `GET /persons/user,<numer>` (`Accept: application/json`, `Content-Language`)
+    zwraca `{"result": {"status": 0, "users": [{…}]}}`; pola osoby bywają wprost albo w obiekcie
+    `{"_content": …}` (klient czyta oba), obok pól formularza są pola liczone przez serwer (`id`, `label`, `age`,
+    `status`, `statusDescription`, `avatarTimestamp`, `properties`) i dodatkowe (`about`, `postcode`, `street`,
+    `country`, `company*`). Zapis `PUT` – formularz; ekran profilu klienta wysyła tylko część pól (`labelSrc`
+    – 1 pseudonim, 2 imię i nazwisko jako nazwa; `nick`, `birth` w postaci `RRRR-MM-DDTgg:mm:ssZ` UTC, `gender`
+    – 1 kobieta, 2 mężczyzna, `city`), pozostałe pomija (puste wartości nie idą) – czy serwer zastępuje cały
+    profil, czy tylko podane pola, nie wiadomo. Hejka (dodatek 3.7) robi więc zapis odporny na oba warianty:
+    zmienia tylko pola zmienione w oknie „Wizytówka” (względem danych, które okno dostało), przed zapisem zawsze
+    czyta obecny profil i odsyła go w całości ze zmianami – pola liczone przez serwer pomija, pozostałe (także
+    `birth`, `labelSrc` i nieznane) przepisuje bez zmian; nieudany odczyt albo nieoczekiwany format (inny
+    `status`, brak osoby z tym numerem, pole złożone, za dużo pól) – komunikat „nic nie zmieniono”, bez zapisu.
   - *Rejestracja w kliencie* – przez centrum logowania (`/api/account` z hasłem, potem telefon, kod SMS
     i obrazek reCAPTCHA); Hejka zostaje przy stronie rejestracji w przeglądarce. Klient ma też klucze usług
     zewnętrznych (reklamy, wyszukiwarka GIF-ów, analityka) – w repozytorium ich nie zapisujemy i nie używamy.

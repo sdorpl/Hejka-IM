@@ -1323,10 +1323,15 @@ potem sprawdzenie numerem testowym użytkownika (tylko za jego zgodą, bez pisan
   obrazek, typ w `Content-Type`, jak klient GG) albo `DELETE` na `avatars.mpa.gg.pl/avatars/user,<numer>`
   z tokenem; typ i sygnatura sprawdzane także w dodatku. Testy `services_own_avatar`, `api3_own_avatar`
   (dodatek). ☐ numerem testowym.
-- ☐ Zapis własnej wizytówki (`PUT pubdir…/persons`) – okno programu „Wizytówka”. Średnia. `PUT` w kliencie
-  wysyła tylko część z 12 pól (`labelSrc`, `nick`, `name`, `surname`, `birth`, `gender`, `city`, `phone`,
-  `email`, `wwwUrl`, `education`, `profession`), formatu odczytu `birth` i `labelSrc` nie znamy – zapis tylko
-  po świeżym `GET /persons/user,<numer>` i scaleniu (niżej).
+- ✅ (dodatek 3.7, serwer testowy; ☐ numerem testowym – najpierw sam odczyt profilu, potem zapis jednego pola)
+  Zapis własnej wizytówki z okna programu „Wizytówka” (decyzja użytkownika 2026-12-11 – „najpierw zapis
+  wtyczki”, bezpiecznie): zmieniane tylko pola zmienione w oknie (pseudonim, imię, nazwisko, data urodzenia
+  `RRRR-MM-DD`, miejscowość, telefon, e-mail, strona, zawód – względem danych, które okno dostało), przed
+  zapisem zawsze `GET /persons/user,<numer>` i `PUT` całego profilu ze zmianami – `birth`, `labelSrc`, płeć,
+  wykształcenie i pola nieznane przepisane bez zmian, pola liczone przez serwer pominięte; nieudany odczyt albo
+  nieoczekiwany format – komunikat, bez zapisu. Program bez zmian (`vcard-set` już jest). Testy
+  `services_own_vcard` (serwer testowy: nieedytowane i nieznane pola przechodzą bez zmian; 404 i zły format –
+  bez `PUT`), `card_edits_only_changed_fields`, `person_is_read_whole_or_not_at_all`, `api3_vcard_set`.
 - ☐ Wiadomości głosowe – pobranie i odtworzenie w oknie rozmowy. Mała–średnia.
 
 **Krok 3 – losowanie rozmówcy („Ruletka”, wzór: „Lucky Pick” klienta GG; po krokach 0 i 2 – wizytówka)**
@@ -1538,7 +1543,7 @@ commit w programie, potem w `Hejka-GG`):
    z formatu sieci – poleceniem wtyczki i `dialog`. Decyzje: `typing` i `blocking` w API 3 trzeba podać
    (API 1–2 – bez wpisu, jak dotąd); w API 3 bez `vcard` „Wizytówka” jest szara. Część GG w `Hejka-GG`:
    `features` (`vcard` – katalog `PUBDIR50` jako wizytówka, `typing`, `blocking`; zapis własnej wizytówki GG –
-   jeśli usługa jeszcze działa, sprawdzić numerem testowym), `"uri": "gg"`, `"copy": "login"`) (przegląd 2026-12-10, `docs/ANALIZA.md` „SDK wzoru a API Hejki”):
+   od dodatku 3.7 przez usługę katalogu, krok 2 „Rozbudowy dodatku GG”), `"uri": "gg"`, `"copy": "login"`) (przegląd 2026-12-10, `docs/ANALIZA.md` „SDK wzoru a API Hejki”):
    `send-message` z `id` i akcje `message-ack` (`id`, `delivered`/`read` – znaczniki doręczenia jak dla XMPP)
    oraz `message-error` (`id`, `text` – błąd przy wiadomości w oknie rozmowy; wzór `AckMsg`, `System/Error`);
    `protocol.limits` (`message`, `description` – okno rozmowy i okno opisu przycinają; wzór `MaxMsgLength`,
