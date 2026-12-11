@@ -1915,6 +1915,13 @@ Jeden kod z komputerami; różnice okien w `app/src/platform.rs`, opis budowy i 
   sprawdzony na emulatorze (etap 13 G); nieuruchomione na telefonie ani na Windows. Poprawka
   `tools/build-android.sh`: brał pierwszy APK według ścieżki zamiast najnowszego – do `dist` trafiał stary
   APK debug z innej budowy (0.3.1, `.test`).
+- ◐ Wydanie 0.8.0 (2026-12-11; API 3 wtyczek – etapy 8 i 9, poprawka otwierania rozmowy po odtworzeniu
+  aktywności Androida): AppImage, `.deb` i `.tar.gz` (Linux x86_64) – bramka ok, pełny test okna przerwany
+  na zrzucie 03 (czarne okno pod Xvfb po aktualizacji WebKitGTK – znany problem środowiska), scenariusze
+  `rozmowa` i `telefon` uruchomione osobno – ok; `.zip` z `hejka-im.exe` (Windows x86_64, bez instalatora –
+  brak NSIS); jeden APK release dla `arm64-v8a`, `armeabi-v7a`, `x86_64` i `x86` (ten sam klucz co 0.7.0,
+  wersja 8000); dodatki – przykłady z `docs/przyklady` i `gg-3.3.hjk`. Bez Linuksa i Windows arm64 (brak
+  narzędzi skrośnych). APK debug x86_64 sprawdzony na emulatorze; nieuruchomione na telefonie ani na Windows.
 - ✅ Dotknięcie powiadomienia o wiadomości otwiera rozmowę: identyfikator powiadomienia wraca z intencji
   (`ConnectionPlugin.kt`) kanałem do rdzenia, który zna rozmowę tylko dla własnych powiadomień (32 ostatnie).
 - ✅ Układ pozostałych okien na wąskim ekranie (sprawdzone na emulatorze: konfiguracja pokoju z powiązaniami,
