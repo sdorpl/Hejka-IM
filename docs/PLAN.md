@@ -1188,9 +1188,19 @@ rdzeń z `../Hejka-IM`). Scenariusz okna „gg” – gdy jest paczka z `tools/b
   formatu atrybutu i adresu numerem testowym.
 - ✅ Aktywne sesje (lista i wylogowanie innych), odnośniki od nieznajomych, powiadomienie o pisaniu, stan tylko
   dla znajomych (dodatek 2.2 – niżej, „Dokończenie etapu bez nowego API”).
-- ☐ Konferencje GG, obrazki i pliki w wiadomościach, zmiana hasła, wizytówki i adresy `gg:` – program ma już
-  API 3 wtyczek protokołowych (niżej, wszystkie punkty ✅ w programie); zostaje dodatek GG w `Hejka-GG`;
-  ✖ własny awatar w programie (API sieci wymaga OAuth – przez stronę konta, jak w AQQ 3.0).
+- ✅ Dodatek GG na API 3 (2026-12-11, dodatki 3.0–3.3 w `Hejka-GG`): funkcje sieci (`typing`, `blocking`,
+  `vcard`, `rooms`, `images`), adresy `gg:` i „Kopiuj → Numer GG”, limity (wiadomość 1989 znaków – wartość
+  z libgadu, opis 255), znacznik przy wiadomości po potwierdzeniu serwera (`SEND_MSG_ACK110` – libgadu traktuje
+  je jak doręczenie), wizytówka z katalogu `PUBDIR50` (zapis własnej – komunikat ze stroną konta), okno
+  „Aktywne sesje GG…”, konferencje (`CHAT_*`, ustawienie „Nie dołączaj automatycznie do konferencji GG”),
+  obrazki w obie strony (`<img name>` i prośba o obrazek). Sprawdzone z serwerem testowym (`tests/host.rs`
+  repozytorium GG); ☐ w sieci GG – numerem testowym. ✖ prośba o uwagę – GG 11 jej nie ma (komunikat).
+- ☐ Pliki GG: GG 11 przesyła je przez Dysk GG (`GG112TransferInfo` z adresem `drive://…`, usługa HTTP
+  z tokenem `IMTOKEN`) – formatu usługi nie ma w opisie libgadu (biblioteka tylko zapisuje pakiet w dzienniku);
+  bez numeru testowego `files` zostaje niezadeklarowane.
+- ☐ Zmiana hasła GG: usługi hasła i kodu z obrazka starego GG (HTTP) – do sprawdzenia numerem testowym (okno
+  i `account-password` w programie gotowe); ✖ własny awatar w programie (API sieci wymaga OAuth – przez stronę
+  konta, jak w AQQ 3.0).
 
 ### Przepisanie dodatku GG na API 2 ✅ (zlecenie użytkownika 2026-12-09; sprawdzenie w sieci GG – ☐ numerem testowym)
 
@@ -1239,7 +1249,7 @@ dla znajomych”:
 - ✅ ustawienie „Powiadomienie o pisaniu” (domyślnie włączone): wyłączone – dodatek nie wysyła stanu pisania;
 - ✅ ustawienie „Stan widoczny tylko dla znajomych” (flaga stanu GG `FRIENDS_MASK` przy logowaniu i zmianie stanu);
 - ✅ aktywne sesje (pakiety `MULTILOGON_INFO` / `MULTILOGON_DISCONNECT`): polecenia „Aktywne sesje GG” (lista
-  w powiadomieniu – zastępczo, pełne okno – API 3 niżej) i „Wyloguj inne sesje GG”.
+  w powiadomieniu – zastępczo; od dodatku 3.1 okno wtyczki z tabelą, API 3 niżej) i „Wyloguj inne sesje GG”.
 
 Testy klienta w `Hejka-GG` (`settings_strangers_typing_and_friends`, `friends_only_after_login`,
 `active_sessions_list_and_logout`), serwer testowy z innymi sesjami (`TestServer::sessions`); ☐ sprawdzenie
@@ -1252,9 +1262,11 @@ Reszta etapu wymaga nowych zdarzeń i akcji w rdzeniu – jak przy API 2: **wers
 (`crates/hejka-net-demo`); opis – `docs/WTYCZKI.md`, witryna `docs/sdk.html`. Kolejność (każdy punkt – osobny
 commit w programie, potem w `Hejka-GG`):
 
-1. ◐ **Okna dialogowe wtyczki** (potrzebne do 2–5; 2026-12-10 program ✅ – `PROTOCOL_API` 3, host 1–3,
+1. ✅ **Okna dialogowe wtyczki** (potrzebne do 2–5; 2026-12-10 program ✅ – `PROTOCOL_API` 3, host 1–3,
    `hejka-wasm` `session/dialog.rs`, okno `plugin-dialog.html`, test sesji `api3_dialog` i scenariusz zrzutów
-   `siec-wtyczki` z „Przekaźnikiem” i `tools/relay-peer.py`; zostaje część GG w `Hejka-GG`. Decyzje: zamknięcie
+   `siec-wtyczki` z „Przekaźnikiem” i `tools/relay-peer.py`; część GG ✅ 2026-12-11 – dodatek 3.1: okno
+   „Aktywne sesje GG…” z tabelą (program, adres, czas logowania), odświeżane nową listą z serwera, „Tak” –
+   wylogowanie innych; zaproszenie do konferencji – pytaniem programu, pkt 2. Decyzje: zamknięcie
    okna ✕/Escape = `cancel` z pustymi polami; drugi `dialog` z tym samym `request` odświeża okno, z innym –
    odrzucony do odpowiedzi albo nowej akcji `dialog-close`; okna kilku kont czekają w kolejce jednego okna
    programu (do 16); pole hasła nie dostaje `value` od wtyczki; okno nie wymaga uprawnienia – jak polecenia,
@@ -1265,14 +1277,14 @@ commit w programie, potem w `Hejka-GG`):
    bez HTML wtyczki (rdzeń składa okno z danych, tekst ze znakami ucieczki), najwyżej jedno okno wtyczki naraz na
    konto. Dla GG: **lista aktywnych sesji** (tabela: adres, program, czas logowania; przycisk „Wyloguj”) – wzór
    karta „Aktywne sesje”, i zapytanie o zaproszenie do konferencji.
-2. ◐ **Konferencje (pokoje) w sieci wtyczki** (2026-12-10 program ✅ – `hejka-wasm` `session/rooms.rs`, test
+2. ✅ **Konferencje (pokoje) w sieci wtyczki** (2026-12-10 program ✅; część GG ✅ 2026-12-11 – dodatek 3.2, `rooms.rs` repozytorium GG; konferencje sprzed zalogowania otwierają się dopiero przy nowej wiadomości – `hejka-wasm` `session/rooms.rs`, test
    sesji `api3_rooms`, polecenie „Konferencja <sieć>…” w menu kontaktu i kilku kontaktów, zaproszenie jako
    pytanie bez okna dołączania, zrzut 84f scenariusza `siec-wtyczki`. Decyzje: zamiast osobnego
    `protocol.rooms` – lista `protocol.features` z `rooms` (ta sama lista posłuży punktom 3, 4 i 6); identyfikator
    konferencji nadaje sieć, więc `room-create` niesie tylko uczestników, a okno pokoju otwiera się po
    `room-joined`; wysłaną wiadomość program pokazuje od razu jako własną (sieci jak GG jej nie odsyłają);
    wyjście z konferencji = zamknięcie karty, powrót tylko z nowego zaproszenia; temat, konfiguracja
-   i uprawnienia pokoju – komunikat w oknie. Zostaje część GG w `Hejka-GG`: `features: ["rooms"]`, pakiety
+   i uprawnienia pokoju – komunikat w oknie. Część GG w `Hejka-GG`: `features: ["rooms"]`, pakiety
    `CHAT_*` – `room-create` → nowa konferencja z listą numerów, `room-send`, `room-invite`, `room-leave`,
    `room-invite-reply`; z sieci `room-joined` (identyfikator konferencji GG jako `room`), `room-participant`,
    `room-message`, `room-left`, `room-invitation` – albo od razu `room-joined`, gdy ustawienie „Nie dołączaj
@@ -1285,13 +1297,13 @@ commit w programie, potem w `Hejka-GG`):
    `room-invitation` (`room`, `from` – program pyta użytkownika, chyba że ustawienie wtyczki mówi inaczej). Dla GG:
    pakiety `CHAT_*` GG 11 (opis z libgadu), ustawienie „Nie dołączaj automatycznie do konferencji GG” (wzór
    AQQ 3.0), polecenie „Konferencja GG” w menu kontaktu i programu.
-3. ◐ **Obrazki w wiadomościach** (2026-12-10 program ✅ – funkcja `images` w `protocol.features`, `hejka-wasm`
+3. ✅ **Obrazki w wiadomościach** (2026-12-10 program ✅; część GG ✅ 2026-12-11 – dodatek 3.3, `images.rs` repozytorium GG: wiadomość czeka na obrazki do 20 s, suma CRC32 i rodzaj sprawdzane, własne obrazki odsyłane po 4 porcje bez potwierdzenia jak w libgadu – funkcja `images` w `protocol.features`, `hejka-wasm`
    `session/images.rs`, test sesji `api3_images`, zrzut 84g scenariusza `siec-wtyczki`. Decyzje: obrazki
    przychodzą bez pytania, więc program trzyma je w katalogu danych (`obrazki/<SHA-1>.<rozszerzenie>`, jak
    awatary – bez zaśmiecania folderu odebranych i bez nazw od nadawcy), nie w folderze pobranych; znacznik
    w treści zamienia rdzeń na tę nazwę, a znacznik bez obrazka staje się tekstem `[obrazek …]` (rozmówca nie
    wstawi cudzego pliku); zły obrazek odrzuca całą wiadomość; wysyłka – forma „Obrazek” okna „Forma doręczenia”,
-   wiersz rozmowy ze znacznikiem i kopią obrazka; archiwum pokazuje znacznik tekstem. Zostaje część GG
+   wiersz rozmowy ze znacznikiem i kopią obrazka; archiwum pokazuje znacznik tekstem. Część GG
    w `Hejka-GG`: `features` z `images`, obrazki GG 11 – `<img name>` w treści → znacznik, prośba o obrazek
    i odpowiedź z danymi (pakiety `IMAGE_REQUEST`/`IMAGE_REPLY`) → `images` w `message`; `send-image` → obrazek
    w wiadomości GG z odpowiedzią na prośbę odbiorcy) – wtyczka → program: `message` z `images` (`[{name, type, data}]` – do 4 na
@@ -1299,7 +1311,7 @@ commit w programie, potem w `Hejka-GG`):
    `{image:<name>}` zamieniany przez okno rozmowy na obrazek z pliku pobranych); program → wtyczka:
    `send-image` (`to`, `name`, `type`, `data`) z przycisku obrazka w oknie rozmowy (dziś „Ta sieć nie obsługuje
    wysyłania plików”). Dla GG: obrazki w treści GG 11 (`<img name>`, prośba i odpowiedź z obrazkiem).
-4. ◐ **Przesyłanie plików** (2026-12-10 program ✅ – funkcja `files` w `protocol.features`, `hejka-wasm`
+4. ◐ **Przesyłanie plików** (2026-12-10 program ✅; część GG ☐ 2026-12-11 – pliki GG 11 idą przez Dysk GG (`drive://…`, usługa HTTP z tokenem), czego nie opisuje libgadu – bez numeru testowego dodatek nie deklaruje `files` – funkcja `files` w `protocol.features`, `hejka-wasm`
    `session/files.rs`, test sesji `api3_files`, zrzut 84h i odebrany plik w scenariuszu `siec-wtyczki`.
    Decyzje: XMPP w Hejce nie ma okna zgody na transfer (pliki przez serwer, Jingle ☐), więc pytanie
    „Przyjęcie pliku” (Przyjmij / Odrzuć – wzór `frmTransferAuth`) jest w oknie głównym, a transfer od razu na
@@ -1318,13 +1330,13 @@ commit w programie, potem w `Hejka-GG`):
    do ustalenia z opisu libgadu i numerem testowym).
 5. ◐ **Zmiana hasła i własny profil** (2026-12-10 program ✅: akcja `account-password`, test sesji
    `api3_account_password`; decyzja – „potwierdzenie użytkownika” to wpisanie hasła w polu hasła okna
-   wtyczki i zatwierdzenie go `ok`/`yes`/`accept`: sesja przyjmuje tylko takie hasło, raz; zostaje część GG) – przez `dialog` z polami (stare, nowe hasło, kod z obrazka); zmiana hasła
+   wtyczki i zatwierdzenie go `ok`/`yes`/`accept`: sesja przyjmuje tylko takie hasło, raz; część GG ☐ – usługa zmiany hasła GG niesprawdzalna bez numeru testowego) – przez `dialog` z polami (stare, nowe hasło, kod z obrazka); zmiana hasła
    konta wtyczki zapisuje nowe hasło w magazynie haseł programu akcją `account-password` (tylko dla konta tej
    sesji, po potwierdzeniu użytkownika). Dla GG – czy usługa zmiany hasła i kodu z obrazka jeszcze działa,
    sprawdzić numerem testowym; jeśli nie – ✖ z odesłaniem do strony konta (`protocol.links.account`), jak
    AQQ 3.0 robiło z awatarem („zmiana awatara jest możliwa tylko przez serwis WWW”). Własny awatar GG – tylko
    przez stronę konta (✖ w programie: API sieci wymaga OAuth kluczy oficjalnego klienta).
-6. ◐ **Braki względem SDK wzoru** (2026-12-10 program ✅: `send-message` z `id`, `message-ack`, `message-error`,
+6. ✅ **Braki względem SDK wzoru** (2026-12-10 program ✅; część GG ✅ 2026-12-11 – dodatek 3.0: funkcje, `gg:`, `copy`, limity, potwierdzenia, wizytówka z katalogu; zapis własnej – komunikat ze stroną konta; prośby o uwagę GG 11 nie ma; program: `send-message` z `id`, `message-ack`, `message-error`,
    `attention` w obie strony – test sesji `api3_acks_and_attention`; wizytówka kontaktu `vcard-get`/`vcard` –
    test `api3_vcard`, zrzut 84d scenariusza `siec-wtyczki`; decyzja: `message-error` na razie jako
    komunikat programu, bo okno rozmowy nie ma błędów przy pojedynczej wiadomości – do zmiany razem z nimi;
@@ -1342,7 +1354,7 @@ commit w programie, potem w `Hejka-GG`):
    idą tą samą drogą co XMPP (`account_online` – ciche powiadomienia przez 10 s, dźwięki co 2 s); import/eksport
    – okno „Import/eksport” działa na konta wtyczek przez ogólne polecenia listy (`contact-add`, API 2), import
    z formatu sieci – poleceniem wtyczki i `dialog`. Decyzje: `typing` i `blocking` w API 3 trzeba podać
-   (API 1–2 – bez wpisu, jak dotąd); w API 3 bez `vcard` „Wizytówka” jest szara. Zostaje część GG w `Hejka-GG`:
+   (API 1–2 – bez wpisu, jak dotąd); w API 3 bez `vcard` „Wizytówka” jest szara. Część GG w `Hejka-GG`:
    `features` (`vcard` – katalog `PUBDIR50` jako wizytówka, `typing`, `blocking`; zapis własnej wizytówki GG –
    jeśli usługa jeszcze działa, sprawdzić numerem testowym), `"uri": "gg"`, `"copy": "login"`) (przegląd 2026-12-10, `docs/ANALIZA.md` „SDK wzoru a API Hejki”):
    `send-message` z `id` i akcje `message-ack` (`id`, `delivered`/`read` – znaczniki doręczenia jak dla XMPP)
