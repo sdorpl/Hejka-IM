@@ -1257,7 +1257,7 @@ rdzeń z `../Hejka-IM`). Scenariusz okna „gg” – gdy jest paczka z `tools/b
   user,<numer>`) działają z `IMToken`, bez OAuth – wymagają tego samego rozszerzenia API co pliki (średnia;
   decyzja użytkownika – wcześniejsze „✖, wymaga OAuth” dotyczyło API z kluczami klienta, nie tokenu sesji).
 
-### Rozbudowa dodatku GG o funkcje klienta GG ◐ (plan 2026-12-11, zlecenie użytkownika; dodatek 3.6 – wymaga programu 0.8.3)
+### Rozbudowa dodatku GG o funkcje klienta GG ◐ (plan 2026-12-11, zlecenie użytkownika; dodatek 3.6–3.7 – wymaga programu 0.8.3)
 
 Wzór: oficjalny klient GG na Androida 4.39.16 (`docs/ANALIZA.md` § „Sieć GG”, „Analiza klienta GG na Androida”;
 surowe wyniki poza repo, `/srv/build/gg-re/`). Kod klienta nie trafia do repo – tylko własny opis. Punkty
