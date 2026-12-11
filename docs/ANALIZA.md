@@ -1475,7 +1475,15 @@ Zestawienie formularzy i tekstów (`TFRMTRANSFERS.dfm`, `TFRMDELIVERYTYPE.dfm`, 
   (tytuł okna) i strzałką Wstecz; widok otwarty z innego (np. wizytówka z ustawień) przykrywa go, Wstecz wraca
   do poprzedniego bez utraty wpisanych zmian; ponowne otwarcie okna, które już jest na stosie, przenosi je na
   wierzch. „Zamknij”/„OK”/„Anuluj” w oknie zamykają widok. Zamknięcie widoku rozmowy zamyka zakładki jak
-  zamknięcie okna rozmów na komputerze.
+  zamknięcie okna rozmów na komputerze. Najwięcej 8 widoków – najstarszy znika (ze stosu i z ekranu).
+- Odtworzenie aktywności przy żywym procesie (zmiana wielkości czcionki albo skali ekranu w systemie, system
+  zwolnił pamięć programu w tle, a usługa połączenia trzyma proces): strona okna głównego wczytuje się od nowa,
+  wszystkie widoki są zamknięte (rozmowa – razem z zakładkami), lista i połączenie zostają. Do 0.7.1 rdzeń
+  pamiętał wtedy widoki sprzed odtworzenia i „otwarcie” rozmowy tylko przenosiło nieistniejący widok na
+  wierzch – rozmowa nie otwierała się ani z listy, ani z „Powiadomień”, ani z powiadomienia systemu aż do
+  ponownego uruchomienia programu (zgłoszenie z telefonu 2026-12-10, odtworzone na emulatorze zmianą wielkości
+  czcionki). Teraz okno główne przy wczytaniu zeruje stos widoków w rdzeniu, a rdzeń przy każdym otwarciu
+  podaje stronę widoku – ramka powstaje, gdy jej nie ma.
 - Wstecz systemu: najpierw menu, okno dialogowe albo podmenu, potem widok; na liście bez warstw program schodzi
   do tła (nie kończy się – połączenie trwa). Warstwy w widoku (arkusz akcji wiadomości, pytanie „Wycofaj”,
   podmenu) zamyka ramka widoku przez `window.hejkaBack` – do 0.7.1 okno listy szukało `Hejka` w ramce (stała,

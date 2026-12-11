@@ -264,8 +264,9 @@ pub const MAX_VIEWS: usize = 8;
 struct ViewOpen<'a> {
     label: &'a str,
     title: &'a str,
-    /// `None` – widok już jest, tylko na wierzch.
-    url: Option<&'a str>,
+    /// Strona widoku – zawsze, także dla widoku, który już jest: okno główne buduje ramkę, gdy jej nie ma
+    /// (strona okna głównego wczytana od nowa, np. po odtworzeniu aktywności Androida).
+    url: &'a str,
 }
 
 #[cfg_attr(desktop, allow(dead_code))]
@@ -292,6 +293,11 @@ impl Views {
 
     fn top(&self) -> Option<String> {
         lock(&self.stack).last().cloned()
+    }
+
+    /// Wszystkie widoki znikają naraz (strona okna głównego wczytana od nowa); zwraca ich etykiety.
+    fn clear(&self) -> Vec<String> {
+        std::mem::take(&mut *lock(&self.stack))
     }
 }
 
@@ -421,6 +427,8 @@ pub fn open(app: &AppHandle, win: Win<'_>, focus: bool) -> Result<bool, String> 
         }
         if focus || !existed {
             if let Some(dropped) = views.push(win.label) {
+                // Najstarszy widok wypada ze stosu – także jego ramka w oknie głównym.
+                let _ = app.emit_to("main", "view-close", &dropped);
                 crate::window_closed(app, &dropped);
             }
             let _ = app.emit_to(
@@ -429,7 +437,7 @@ pub fn open(app: &AppHandle, win: Win<'_>, focus: bool) -> Result<bool, String> 
                 ViewOpen {
                     label: win.label,
                     title: win.title,
-                    url: (!existed).then_some(win.url.as_str()),
+                    url: win.url.as_str(),
                 },
             );
         }
@@ -523,6 +531,18 @@ pub fn close(app: &AppHandle, label: &str) {
     if app.state::<Views>().remove(label) {
         let _ = app.emit_to("main", "view-close", label);
         crate::window_closed(app, label);
+    }
+}
+
+/// Strona okna głównego wczytana od nowa (Android: odtworzona aktywność – zmiana wielkości czcionki
+/// systemu, system zwolnił pamięć programu w tle; proces z usługą połączenia żyje dalej): ramek widoków już
+/// nie ma, więc stos widoków też się zeruje, a każdy widok jest zamknięty jak przy Wstecz. Bez tego rdzeń
+/// uważał rozmowę za otwartą i „otwarcie” jej tylko przenosiło nieistniejący widok na wierzch – rozmowa się
+/// nie otwierała aż do ponownego uruchomienia programu. Na komputerze – nic (okna są osobne).
+#[tauri::command]
+pub fn views_reset(app: AppHandle) {
+    for label in app.state::<Views>().clear() {
+        crate::window_closed(&app, &label);
     }
 }
 
@@ -1484,6 +1504,14 @@ mod tests {
         assert!(!v.contains("chat"));
         assert!(v.remove("settings"));
         assert!(!v.remove("settings"));
+        // Strona okna głównego od nowa: stos pusty, każdy widok do zamknięcia; potem otwarcie – od zera.
+        let left = v.clear();
+        assert_eq!(left.len(), MAX_VIEWS - 1);
+        assert_eq!(left.last().map(String::as_str), Some("ostatni"));
+        assert!(v.clear().is_empty());
+        assert!(!v.contains("ostatni"));
+        assert_eq!(v.push("chat"), None);
+        assert_eq!(v.top().as_deref(), Some("chat"));
     }
 
     #[test]

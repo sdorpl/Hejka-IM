@@ -1822,6 +1822,14 @@ Jeden kod z komputerami; różnice okien w `app/src/platform.rs`, opis budowy i 
   tytułu i Wstecz. Widok otwarty z innego przykrywa go, Wstecz odsłania poprzedni w stanie, w jakim był; strona
   w ramce korzysta z API okna głównego (`common.js`) – `close()` zamyka widok, `setTitle()` zmienia tytuł paska.
   Rozmowa po wiadomości przychodzącej nie zasłania bieżącego widoku (czeka na liście).
+- ✅ (2026-12-11, zgłoszenie z telefonu POCO 2026-12-10: „nie otwiera się rozmowa”) Odtworzona aktywność przy
+  żywym procesie (zmiana czcionki lub skali ekranu systemu, system zwolnił pamięć w tle, proces trzyma usługa
+  połączenia) wczytuje stronę okna głównego od nowa: rdzeń zostawał ze stosem widoków sprzed odtworzenia, więc
+  rozmowa „już otwarta” się nie otwierała (lista, „Powiadomienia”, powiadomienie systemu) aż do ponownego
+  uruchomienia. Teraz okno główne zeruje stos przy wczytaniu (`views_reset`, test stosu), rdzeń zawsze podaje
+  stronę widoku, a najstarszy widok, który wypada ze stosu, znika też z ekranu. Sprawdzone na emulatorze
+  (Android 16, `settings put system font_scale`) – przed poprawką rozmowa się nie otwierała, po – otwiera się
+  z listy, gestem i z „Powiadomień”. ☐ Sprawdzenie na telefonie POCO (telefon odłączony przy poprawce).
 - ✅ Systemowe Wstecz: menu, okno dialogowe, widok, a na liście bez warstw – program schodzi do tła.
 - ✅ Odstęp od pasków systemu i klawiatury ekranowej (Android 15+ rysuje program pod paskami).
 - ✅ Połączenie w tle: usługa pierwszoplanowa `ConnectionService` (typ `specialUse`, ciche stałe powiadomienie

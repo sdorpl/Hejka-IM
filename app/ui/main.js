@@ -1946,6 +1946,9 @@ loadSounds();
 // AQQ-RS (app/ui/app.js, „mobileViews”), MIT.
 
 const views = [];
+// Strona okna głównego wczytana od nowa (Android odtworzył aktywność, proces żył dalej): ramek nie ma, więc
+// rdzeń zeruje swój stos widoków – inaczej uważałby np. rozmowę za otwartą i jej nie otwierał.
+if (MOBILE) invoke("views_reset").catch(() => {});
 
 function revealViews() {
   const top = views[views.length - 1];
@@ -1991,6 +1994,7 @@ function slideIn(v) {
   el.addEventListener("animationend", () => el.classList.remove("view-in"), { once: true });
 }
 
+// Rdzeń podaje stronę zawsze: ramka powstaje, gdy jej nie ma, choćby rdzeń uważał widok za otwarty.
 listen("view-open", ({ label, title, url }) => {
   let v = views.find((x) => x.label === label);
   if (v) {

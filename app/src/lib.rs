@@ -392,6 +392,7 @@ pub fn run() {
             recent::closed_tabs_list,
             recent::recent_open,
             platform::view_closed,
+            platform::views_reset,
             platform::app_visible,
             platform::background_status,
             platform::background_request,
