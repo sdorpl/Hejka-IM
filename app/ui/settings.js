@@ -508,7 +508,7 @@ async function changePassword(a) {
 
 async function changeServerPassword(a) {
   if (!a) return;
-  if (a.protocol) return notice("Zmiana hasła na serwerze tej sieci nie jest jeszcze dostępna.");
+  if (a.protocol) return networkPage(a, "Zmień hasło na serwerze", "Hasło konta {net} zmienisz na stronie sieci.");
   await ask({ title: "Zmień hasło na serwerze",
     text: `Nowe hasło konta ${a.jid} zostanie ustawione na serwerze (konto musi być połączone). Zapamiętane hasło zmieni się po potwierdzeniu serwera.`,
     fields: [{ name: "password", label: "Nowe hasło", type: "password", max: 1024 },
@@ -560,12 +560,26 @@ $("#statuses-clear").addEventListener("click", async () => {
   view.draft.statuses.recent = [];
 });
 
+/** Zmiana na serwerze sieci z wtyczki – tylko na stronie konta sieci (wzór: „Zmiana awatara jest możliwa
+ * tylko przez serwis WWW… Czy chcesz przejść do serwisu?” wtyczki GG). Sieć bez strony konta – komunikat. */
+async function networkPage(a, title, text) {
+  const p = protocolOf(a.protocol);
+  const net = p ? p.name : a.protocol;
+  const what = text.replace("{net}", net);
+  if (!p || !(p.links || []).includes("account")) return notice(`${what} Ta sieć nie podała adresu strony konta.`);
+  if (!await confirm(title, `${what} Czy otworzyć stronę konta ${net} w przeglądarce?`)) return;
+  invoke("protocol_link_open", { id: p.id, kind: "account" }).catch(notice);
+}
+
 async function removeAccount(a) {
   if (!a) return;
+  // Konto sieci z wtyczki usuwa się z serwera na stronie sieci – w oknie tylko usunięcie z programu.
+  const p = a.protocol ? protocolOf(a.protocol) : null;
   const v = await ask({
     title: "Usuń konto",
-    text: `Czy na pewno usunąć konto ${a.jid} z programu?`,
-    fields: [{ name: "server", type: "checkbox", value: false,
+    text: `Czy na pewno usunąć konto ${a.jid} z programu?`
+      + (a.protocol ? ` Konto w sieci ${p ? p.name : a.protocol} zostaje – usuniesz je na stronie sieci.` : ""),
+    fields: a.protocol ? [] : [{ name: "server", type: "checkbox", value: false,
       label: "Usuń konto także z serwera (nieodwracalne; konto musi być połączone)" }],
     ok: "Usuń",
   });
