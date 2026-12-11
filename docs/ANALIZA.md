@@ -1162,6 +1162,13 @@ do `gg.wasm` i uruchamiany przez wykonawcę WASM w rdzeniu (`crates/hejka-wasm`,
     z `appStatus` (201 limit losowań, 202 konto zawieszone, 203 za stara wersja); wynik – zdarzenie
     `vegas/roulette_result` (`roulette_id`, `user`: `uin`, `age`, `gender`, `label`, `city`,
     `status_description`, `about_me`). Klient liczy „monety” za reklamy – limit po stronie serwera nieznany.
+    Prawdziwy serwer (2026-12-11, numer testowy, trzy losowania): żądanie **bez położenia** i bez reklam
+    przyjęte (200, `result.roulette_id`, `status` 0), zdarzenie z wynikiem przychodzi po kilku sekundach
+    (te same `roulette_id`), ale **`uin` jest tekstem JSON** (`"uin":"…"`), `age` i `gender` – liczbami.
+    Klient GG czyta pola przez `JSONObject.getInt` (tekst z cyframi też przechodzi). Dodatek 3.7.0 czytał
+    tylko liczbę, więc każdy wynik kończył na „Nie znaleziono nikogo” (to był „dymek z błędem” w 0.8.3);
+    3.7.1 czyta liczbę albo tekst z cyframi (`uin`, `age`, `gender`) i pokazuje kartę osoby. Uwaga dla
+    wtyczek: program przepuszcza najwyżej jeden `notify` na sekundę – drugi w tej samej chwili przepada.
     Adres zgłoszeń nadużyć (`nemesis`) jest w konfiguracji, ale kod klienta go nie używa.
   - *Strona konta.* `POST` (pusta treść) na adres tokenu sesji centrum logowania z `IMToken` → JSON
     `result.token` (jednorazowy kod) → przeglądarka z `login.gg.pl/mobileauthorize?target=profile&code=…&userId=…`

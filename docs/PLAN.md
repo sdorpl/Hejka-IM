@@ -1335,7 +1335,7 @@ potem sprawdzenie numerem testowym użytkownika (tylko za jego zgodą, bez pisan
 - ☐ Wiadomości głosowe – pobranie i odtworzenie w oknie rozmowy. Mała–średnia.
 
 **Krok 3 – losowanie rozmówcy („Ruletka”, wzór: „Lucky Pick” klienta GG; po krokach 0 i 2 – wizytówka)**
-- ✅ (dodatek 3.6, serwer testowy; ☐ numerem testowym) Polecenie „Losuj rozmówcę GG…” – menu Program, a od
+- ✅ (dodatek 3.6, serwer testowy; numerem testowym ✅ od dodatku 3.7.1) Polecenie „Losuj rozmówcę GG…” – menu Program, a od
   2026-12-11 także menu słoneczka GG i arkusz menu telefonu (niżej, „Polecenia sieci w menu jej ikony”). Zrobione: okno kryteriów (pole wyboru płci, wiek
   od–do przycinany do 16–120, zapamiętane w danych dodatku – uprawnienie `storage`), żądanie z formularzem
   bez położenia, wynik ze zdarzenia (także gdy wyprzedzi odpowiedź HTTP), karta z „Rozmawiaj” (`open` chat),
@@ -1355,16 +1355,19 @@ potem sprawdzenie numerem testowym użytkownika (tylko za jego zgodą, bez pisan
   `http-response` z błędem; odrzucone `dialog`/`open`/`open-url`/`save-file`/`open-file` – komunikat. Testy
   `api3_dialog`, `api3_http_request`, `api3_open_after_user_action`, `api2_program_to_plugin`,
   `plugin_popup_text_joins_title_and_text`; sprawdzone w oknie (Xvfb, dymki wyłączone) i na emulatorze (Android
-  15, serwer testowy, bez sieci). ☐ Losowanie na prawdziwym serwerze (numer testowy): czy przychodzi
-  `vegas/roulette_result` i czy serwer wymaga położenia.
+  15, serwer testowy, bez sieci). ✅ Losowanie na prawdziwym serwerze (numer testowy, 2026-12-11, dodatek
+  3.7.1): serwer przyjmuje żądanie bez położenia i bez reklam, `vegas/roulette_result` przychodzi, karta osoby
+  się pokazuje. Błąd 3.7.0 („Nie znaleziono nikogo” przy każdym wyniku) – serwer podaje `uin` tekstem
+  (ANALIZA); test `real_roulette` (ręczny) w repozytorium GG.
 - ☐ Własny profil przed pierwszym losowaniem (wiek, płeć, miasto, „o mnie”, awatar – wzór pokazuje „Twój profil”)
   – z kroku 2. Mała.
 - ✖ Zgłoszenie nadużycia (`nemesis.mpa.gg.pl/abuse-reports`) w menu kontaktu spoza listy i karcie losowania –
   pominięte (decyzja użytkownika 2026-12-11): adres jest w konfiguracji klienta GG, ale kod klienta go nie
   używa, więc formatu zgłoszenia nie znamy, a zgadywanie go na prawdziwej usłudze odpada.
 - ✖ Reklamy i „monety” za reklamy (wzór: ograniczenie losowań w kliencie) – bez reklam; jeśli serwer sam liczy
-  limit, pokazujemy jego komunikat. ☐ Sprawdzić numerem testowym, czy serwer przyjmuje losowanie od programu
-  bez reklam i ile wiadomości do nieznajomych wolno bez GG Premium (`ggpremiumLimit`).
+  limit, pokazujemy jego komunikat. ✅ Serwer przyjmuje losowanie od programu bez reklam (numer testowy,
+  2026-12-11; limitu przy trzech losowaniach nie było). ☐ Ile wiadomości do nieznajomych wolno bez GG Premium
+  (`ggpremiumLimit`).
 
 **Polecenia sieci w menu jej ikony (decyzja użytkownika 2026-12-11)**
 - ✅ Program 0.8.3: polecenia wtyczki sieci z menu Program (np. „Losuj rozmówcę GG…”, „Moje konto GG na stronie
