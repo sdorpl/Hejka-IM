@@ -1937,6 +1937,15 @@ Jeden kod z komputerami; różnice okien w `app/src/platform.rs`, opis budowy i 
   brak NSIS); jeden APK release dla `arm64-v8a`, `armeabi-v7a`, `x86_64` i `x86` (ten sam klucz co 0.7.0,
   wersja 8000); dodatki – przykłady z `docs/przyklady` i `gg-3.3.hjk`. Bez Linuksa i Windows arm64 (brak
   narzędzi skrośnych). APK debug x86_64 sprawdzony na emulatorze; nieuruchomione na telefonie ani na Windows.
+- ◐ Wydanie 0.8.2 (2026-12-11; bez 0.8.1): poprawki sieci z wtyczki wzorem dodatku GG dla AQQ – znacznik
+  `[obrazek]` w podglądach i dymkach, zmiana hasła i usunięcie konta sieci ze strony konta, lista stanów sieci,
+  pozycje zaznaczane w menu ikony sieci i okno „Konferencja <sieć>…”, nazwa konferencji w listach zamiast numeru;
+  stan konta GG na dolnym pasku telefonu; okno rozmowy wczytane w tle na Androidzie. Paczki jak w 0.8.0:
+  AppImage, `.deb` i `.tar.gz` (Linux x86_64) – bramka ok, pełny test okna znów przerwany na zrzucie 03 (czarne
+  okno pod Xvfb, jak w 0.8.0), scenariusze `rozmowa`, `telefon` i `siec-wtyczki` osobno – ok; `.zip` z `hejka-im.exe` (Windows x86_64), jeden APK release dla
+  `arm64-v8a`, `armeabi-v7a`, `x86_64` i `x86` (ten sam klucz, wersja 8002); dodatki – przykłady z
+  `docs/przyklady` i `gg-3.4.hjk`. APK debug x86_64 sprawdzony na emulatorze; nieuruchomione na telefonie ani
+  na Windows.
 - ✅ Dotknięcie powiadomienia o wiadomości otwiera rozmowę: identyfikator powiadomienia wraca z intencji
   (`ConnectionPlugin.kt`) kanałem do rdzenia, który zna rozmowę tylko dla własnych powiadomień (32 ostatnie).
 - ✅ Układ pozostałych okien na wąskim ekranie (sprawdzone na emulatorze: konfiguracja pokoju z powiązaniami,
