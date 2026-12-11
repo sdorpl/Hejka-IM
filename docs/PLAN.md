@@ -1658,7 +1658,8 @@ nowych elementów okna. Proporcje – ok. 80 % pracy w programie (interfejs JS, 
   podmenu, potem arkusz – jak dziś). Poprawka 2026-12-10 (błąd w 0.7.0): arkusz zamknięty tłem,
   uchwytem albo Wstecz zabierał menu z DOM – kolejne „Menu” dawało „Błąd okna … querySelector”; menu wraca na
   miejsce przy każdym zamknięciu (zrzut `telefon` t06b), a jednakowe komunikaty błędów łączą się w jeden z „(×N)”.
-- ✅ (2026-12-10: sześć stanów – „Niewidoczny” tylko w sieciach z wtyczek, zob. `docs/ANALIZA.md`) **Nagłówek arkusza – „Ja”:** awatar, nazwa, opis; rząd przycisków stanu (Dostępny, Pogadam, Zaraz wracam,
+- ✅ (2026-12-10: sześć stanów – „Niewidoczny” tylko w sieciach z wtyczek, zob. `docs/ANALIZA.md`; 2026-12-11: przełącznik
+  obejmuje konta sieci z wtyczek – np. „GG 1234” ze stanami i ikonami GG; emulator) **Nagłówek arkusza – „Ja”:** awatar, nazwa, opis; rząd przycisków stanu (Dostępny, Pogadam, Zaraz wracam,
   Nieobecny, Zajęty, Niewidoczny, Rozłączony) – zmiana stanu jednym dotknięciem; „Zmień opis…”; przy wielu
   kontach – przełącznik konta, którego dotyczy stan (polecenie „wszystkie konta” jak w menu stanu).
 - ✅ **Szybkie polecenia** (siatka 4 ikon pod nagłówkiem): Nowa rozmowa, Dodaj kontakt, Szukaj, Dołącz do pokoju –
@@ -1704,6 +1705,8 @@ nowych elementów okna. Proporcje – ok. 80 % pracy w programie (interfejs JS, 
 
 - ✅ (2026-12-10: część 0/B – domyślnie włączona, decyzja 1; zrzut `telefon` t03, t09) Opcja (tylko telefon) „Pasek widoków na dole ekranu” – przyciski widoków i menu w dolnym pasku nawigacji,
   pasek „Ja” na górze; domyślna wartość – decyzja przy akceptacji projektu (wzór AQQ-RS ma pasek u góry).
+  Pasek stanu przy dolnym pasku – tylko z kontami sieci z wtyczek (ikona GG i jej stany; 2026-12-11, zgłoszenie
+  użytkownika: bez niego stanu konta GG nie dało się wybrać; emulator).
 - ◐ (2026-12-10: „Wyślij” 52×48 px, narzędzia w rzędzie pod polem; zrzut t13; emulator: z klawiaturą okno maleje do 554 px, pole i „Wyślij” nad klawiaturą; ☐ niski ekran (połowa wysokości, jak dzielony) z klawiaturą – zostaje 107 px, tytuł i zakładki zabierają miejsce, pole częściowo pod klawiaturą, „Wyślij” ucięty) Pole pisania w rozmowie: przycisk Wyślij ≥ 48 px, emotki i załącznik w jednym rzędzie, pasek nad
   klawiaturą (jest) – sprawdzić z wysoką klawiaturą i trybem dzielonego ekranu.
 - ◐ (2026-12-10: okno główne, rozmowa, arkusze, okna pytań; emulator przy 130 %: lista, dolny pasek i arkusz menu czytelne (napisy szybkich poleceń w dwóch wierszach); ☐ Ustawienia – „Bezpieczeństwo” wychodzi za prawą krawędź, pozycje pulpitu 25 px, przyciski stopki 33 px; ☐ zakładki arkusza menu 42 px) Pola dotyku ≥ 48 dp w całym programie (przegląd okien z etapu „Układ pozostałych okien”), czytelność przy

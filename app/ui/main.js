@@ -207,6 +207,9 @@ function renderHeader() {
       onclick: (ev) => { ev.stopPropagation(); (p ? netMenu : accountMenu)(a, ev.clientX, ev.clientY); } },
     Hejka.stateDot(s, a.jid));
   }));
+  // Nowy interfejs z dolnym paskiem: stan kont Jabber pokazują karta „Ja” i arkusz menu, a konta sieci
+  // z wtyczek (np. GG) zostają na pasku stanu – sam pasek znika tylko, gdy takich kont nie ma.
+  bar.classList.toggle("has-net", view.overview.accounts.some((a) => Hejka.protocolOf(a.jid)));
   const toggle = document.querySelector('[data-action="toggle-offline"]');
   if (view.settings) toggle.classList.toggle("checked", view.settings.show_offline);
   const look = document.querySelector('[data-action="system-look"]');
@@ -234,14 +237,16 @@ function accountMenu(a, x, y) {
   ], x, y);
 }
 
+/** Stany konta sieci z wtyczki: ze stanem „Niewidoczny” (wzór: menu stanów GG) – przed „Rozłączony”. */
+function netStates(p) {
+  return p && p.invisible ? [...STATES.slice(0, -1), ["invisible", "Niewidoczny"], ...STATES.slice(-1)] : STATES;
+}
+
 /** Menu ikony sieci z wtyczki na pasku stanu (wzór: ikona sieci GG – od razu stany tej sieci). */
 function netMenu(a, x, y) {
   const p = Hejka.protocolOf(a.jid);
   const online = a.conn.state === "online" || a.conn.state === "connecting" || a.conn.state === "retrying";
-  // Sieć ze stanem „Niewidoczny” (wzór: menu stanów GG) – przed „Rozłączony”.
-  const list = p && p.invisible
-    ? [...STATES.slice(0, -1), ["invisible", "Niewidoczny"], ...STATES.slice(-1)] : STATES;
-  const states = list.map((s) => s && {
+  const states = netStates(p).map((s) => s && {
     label: s[1],
     checked: s[0] === "unavailable" ? !online : a.conn.state === "online" && a.own === s[0],
     action: () => setAccountPresence(a, s[0], a.status),
@@ -1370,20 +1375,34 @@ function openCompact() {
 // oraz dolny pasek widoków (albo przycisk menu z nazwą konta u góry) i lupa. Na komputerze tych części nie
 // ma w DOM.
 
-/** Stan, który zmienia rząd stanów arkusza: wszystkie konta (null) albo jedno konto Jabber. */
+/** Stan, który zmienia rząd stanów arkusza: wszystkie konta (null) albo jedno konto (Jabber albo sieci z wtyczki). */
 let sheetAccount = null;
+
+/** Konto, którego dotyczy arkusz: wybrane, a przy jednym koncie sieci z wtyczki – to konto (jego stany). */
+function sheetTarget() {
+  const all = view.overview.accounts;
+  if (sheetAccount) return all.find((x) => x.id === sheetAccount) || null;
+  return all.length === 1 && all[0].protocol ? all[0] : null;
+}
+
+/** Nazwa konta w arkuszu: Jabber – adres, sieć z wtyczki – „GG 12345”. */
+function sheetAccountName(a) {
+  const p = Hejka.protocolOf(a.jid);
+  return p ? `${p.name} ${a.jid.split("@")[0]}` : a.jid;
+}
 
 function sheetHead() {
   const jabber = jabberAccounts(view.overview.accounts);
-  const a = sheetAccount ? jabber.find((x) => x.id === sheetAccount) : null;
+  const a = sheetTarget();
   const first = a || jabber[0];
   const state = a ? (a.conn.state === "online" ? a.own : "unavailable")
-    : jabber.length ? combinedState(jabber) : "unavailable";
+    : jabber.length ? combinedState(jabber) : combinedState();
   const avatar = Hejka.avatarNode(first ? first.jid : "", "avatar sheet-avatar");
+  const net = a && Hejka.protocolOf(a.jid);
   return h("div", { class: "sheet-head me-sheet-head" },
-    h("span", { class: "sheet-avatar-box" }, avatar, h("span", { class: "status-dot", dataset: { status: state } })),
+    h("span", { class: "sheet-avatar-box" }, avatar, Hejka.stateDot(state, first ? first.jid : "")),
     h("div", { class: "sheet-title" },
-      h("div", { class: "sheet-name" }, first ? first.jid.split("@")[0] : "Ja"),
+      h("div", { class: "sheet-name" }, net ? sheetAccountName(a) : first ? first.jid.split("@")[0] : "Ja"),
       h("div", { class: "sheet-sub" },
         [state === "connecting" ? "Łączenie…" : stateName(state), first ? first.jid : ""].filter(Boolean).join(" · ")),
       h("div", { class: "sheet-desc" }, (a ? a.status : view.overview.status) || "")),
@@ -1395,25 +1414,27 @@ function sheetHead() {
       } }));
 }
 
-/** Rząd stanów (jedno dotknięcie zmienia stan) i – przy kilku kontach – wybór konta, którego dotyczy. */
+/** Rząd stanów (jedno dotknięcie zmienia stan) i – przy kilku kontach – wybór konta, którego dotyczy;
+ * konto sieci z wtyczki ma stany swojej sieci (z „Niewidoczny”, gdy sieć go ma) i jej ikony. */
 function sheetStates(rebuild) {
-  const jabber = jabberAccounts(view.overview.accounts);
-  const a = sheetAccount ? jabber.find((x) => x.id === sheetAccount) : null;
+  const accounts = view.overview.accounts;
+  const a = sheetTarget();
+  const p = a && Hejka.protocolOf(a.jid);
   const own = a ? (a.conn.state === "online" ? a.own : "unavailable") : view.overview.own;
   const row = h("div", { class: "sheet-states", role: "group", "aria-label": "Stan" },
-    STATES.filter(Boolean).map(([s, label]) => h("button", { type: "button", class: own === s ? "active" : null,
-      title: label, "aria-label": label, "aria-pressed": String(own === s),
+    (p ? netStates(p) : STATES).filter(Boolean).map(([s, label]) => h("button", { type: "button",
+      class: own === s ? "active" : null, title: label, "aria-label": label, "aria-pressed": String(own === s),
       onclick: (ev) => {
         ev.stopPropagation();
         closeMenus();
         if (a) setAccountPresence(a, s, a.status); else setPresence(s, view.overview.status);
-      } }, h("span", { class: "status-dot", dataset: { status: s }, "aria-hidden": "true" }))));
-  if (jabber.length < 2) return [row];
+      } }, Hejka.stateDot(s, a ? a.jid : "", { "aria-hidden": "true" }))));
+  if (accounts.length < 2) return [row];
   const chip = (id, label) => h("button", { type: "button", class: sheetAccount === id ? "active" : null,
     "aria-pressed": String(sheetAccount === id),
     onclick: (ev) => { ev.stopPropagation(); sheetAccount = id; rebuild(); } }, label);
   return [h("div", { class: "sheet-accounts", role: "group", "aria-label": "Konto" },
-    chip(null, "Wszystkie konta"), jabber.map((x) => chip(x.id, x.jid))), row];
+    chip(null, "Wszystkie konta"), accounts.map((x) => chip(x.id, sheetAccountName(x)))), row];
 }
 
 /** Szybkie polecenia arkusza menu – te same akcje (`data-action`) co w pasku menu. */

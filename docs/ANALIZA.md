@@ -1540,15 +1540,17 @@ Zestawienie formularzy i tekstów (`TFRMTRANSFERS.dfm`, `TFRMDELIVERYTYPE.dfm`, 
   (wszystkie okna): ten sam tekst, póki poprzedni pasek jest widoczny, nie dokłada nowego – pasek dostaje licznik
   „(×N)” i przechodzi na koniec. Na górze arkusza „Ja” (awatar z ikoną stanu, nazwa, stan
   i adres, opis, przycisk „Zmień opis…”), rząd stanów – jedno dotknięcie zmienia stan wszystkich kont, a przy
-  kilku kontach Jabber wybór „Wszystkie konta” / jedno konto; potem cztery szybkie polecenia (Nowa rozmowa,
+  kilku kontach wybór „Wszystkie konta” / jedno konto (Jabber albo sieci z wtyczki, np. „GG 12345”; konto sieci
+  ma stany i ikony swojej sieci, z „Niewidoczny”, gdy sieć go ma; jedyne konto sieci z wtyczki – od razu jego stany); potem cztery szybkie polecenia (Nowa rozmowa,
   Dodaj kontakt, Szukaj, Dołącz do pokoju – te same akcje co w menu), a pod nimi te same listy co pasek menu
   (jedno źródło pozycji): skórka z `compact_menu: tabs` – zakładki Program / Kontakty / Pomoc, z `submenus` –
   Program i sekcje rozwijane w miejscu; wygląd systemowy – zawsze sekcje (decyzja użytkownika 2026-12-10).
   Stanów jest sześć (Połączony, Wolny, Oddalony, Nieobecny, Nie przeszkadzać, Rozłączony) – „Niewidoczny”
   mają tylko sieci z wtyczek, które go obsługują (menu ikony sieci), więc projektowy siódmy przycisk odpada.
 - Pasek widoków (B): domyślnie na dole (decyzja użytkownika 2026-12-10) – Menu (ikona stanu), Kontakty, Czaty,
-  Powiadomienia z licznikiem; karta „Ja” zostaje u góry z lupą („Znajdź na liście”), pasek stanu kont znika (stan
-  pokazuje karta, przycisk Menu i arkusz). Wyłączona opcja „Pasek widoków na dole ekranu” – pasek u góry jak
+  Powiadomienia z licznikiem; karta „Ja” zostaje u góry z lupą („Znajdź na liście”), pasek stanu kont Jabber znika (stan
+  pokazuje karta, przycisk Menu i arkusz); konta sieci z wtyczek (np. GG) zostają na pasku stanu nad dolnym
+  paskiem – ikona sieci (pole 44×40 px) otwiera jej stany jak w klasycznym widoku, a bez takich kont pasek znika. Wyłączona opcja „Pasek widoków na dole ekranu” – pasek u góry jak
   wzór AQQ-RS: przycisk menu z ikoną stanu, nazwą konta, stanem i „▾”, przyciski widoków (pola 48 px) i lupa.
 - Arkusze akcji (C): każde menu kontekstowe (przytrzymanie albo prawy przycisk – kontakt, grupa, wiadomość,
   wiersz „Powiadomień”, transfer) otwiera się jako arkusz od dołu z tymi samymi pozycjami – jedna zmiana
