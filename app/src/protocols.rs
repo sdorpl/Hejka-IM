@@ -372,7 +372,7 @@ pub fn spawn(app: &AppHandle, acc: &Account, password: Secret) -> Result<(Handle
         host: Some(host),
         description_limit: limits.description,
         features,
-        http_test: None,
+        http_test: test_plugin_http(),
     };
     let rt = tauri::async_runtime::handle();
     let _enter = rt.inner().enter();
@@ -386,6 +386,38 @@ pub fn spawn(app: &AppHandle, acc: &Account, password: Secret) -> Result<(Handle
             Err(format!("Wtyczka „{name}”: {e}"))
         }
     }
+}
+
+/// Tylko test okna (`tools/screenshots.sh`, scenariusz `gg`): `HEJKA_TEST_PLUGIN_HTTP=127.0.0.1:<port>`
+/// kieruje żądania HTTP wtyczek protokołowych zwykłym TCP do serwera testowego usług sieci (np.
+/// losowanie i awatary GG z `hejka-gg-testserver`) – po tych samych sprawdzeniach adresu i hosta.
+/// Działa wyłącznie z osobnym katalogiem danych (`HEJKA_DATA_DIR`) i adresem pętli zwrotnej; na
+/// Androidzie nigdy.
+pub const TEST_PLUGIN_HTTP_ENV: &str = "HEJKA_TEST_PLUGIN_HTTP";
+
+fn test_plugin_http_from(
+    addr: Option<&std::ffi::OsStr>,
+    data_dir: Option<&std::ffi::OsStr>,
+) -> Option<std::net::SocketAddr> {
+    let a: std::net::SocketAddr = addr?.to_str()?.trim().parse().ok()?;
+    (data_dir.is_some_and(|d| !d.is_empty()) && a.ip().is_loopback() && a.port() != 0).then_some(a)
+}
+
+fn test_plugin_http() -> Option<std::net::SocketAddr> {
+    if cfg!(mobile) {
+        return None;
+    }
+    static ADDR: std::sync::OnceLock<Option<std::net::SocketAddr>> = std::sync::OnceLock::new();
+    *ADDR.get_or_init(|| {
+        let a = test_plugin_http_from(
+            std::env::var_os(TEST_PLUGIN_HTTP_ENV).as_deref(),
+            std::env::var_os(crate::DATA_DIR_ENV).as_deref(),
+        );
+        if let Some(a) = a {
+            eprintln!("Test okna: HTTP wtyczek protokołowych do {a}");
+        }
+        a
+    })
 }
 
 // ---------------------------------------------------------------- okna wtyczek (API 3)
@@ -528,7 +560,19 @@ pub fn plugin_dialog_reply(
         let pos = list
             .iter()
             .position(|(a, _, d)| *a == account && d["request"] == request);
-        pos.map(|i| list.remove(i)).is_some()
+        match pos {
+            // Przycisk z `keep` (od 0.8.4): okno zostaje i czeka na następne okno wtyczki
+            // (sesja zamknie je sama, gdy wtyczka nic nie poda).
+            Some(i) if keeps(&list[i].2, &button) => {
+                list[i].2["waiting"] = serde_json::Value::Bool(true);
+                true
+            }
+            Some(i) => {
+                list.remove(i);
+                true
+            }
+            None => false,
+        }
     };
     let _ = crate::platform::emit_to(&app, "plugin-dialog", "plugin-dialog", ());
     if !known {
@@ -543,6 +587,14 @@ pub fn plugin_dialog_reply(
         },
     );
     Ok(())
+}
+
+/// Czy okno (dane sprawdzone w `hejka-wasm`) zostaje otwarte po tym przycisku – nigdy po „cancel”.
+fn keeps(view: &serde_json::Value, button: &str) -> bool {
+    button != "cancel"
+        && view["keep"]
+            .as_array()
+            .is_some_and(|k| k.iter().any(|b| b == button))
 }
 
 /// Dane `dialog-reply` z okna – przycisk z listy stałych, do 8 pól tekstowych w limicie.
@@ -593,6 +645,31 @@ mod tests {
             api: 3,
         };
         ("gg".into(), true, p)
+    }
+
+    /// Okno zostaje po przycisku z `keep` (nigdy po „cancel”); HTTP wtyczek do serwera testowego
+    /// tylko w teście okna – osobny katalog danych i adres pętli zwrotnej.
+    #[test]
+    fn dialog_keep_and_test_http() {
+        let v = serde_json::json!({ "request": 3, "buttons": ["ok", "cancel"], "keep": ["ok"] });
+        assert!(keeps(&v, "ok"));
+        assert!(!keeps(&v, "cancel"));
+        assert!(!keeps(&serde_json::json!({ "keep": ["cancel"] }), "cancel"));
+        assert!(!keeps(&serde_json::json!({ "request": 3 }), "ok"));
+        let os = |s: &'static str| Some(std::ffi::OsStr::new(s));
+        assert_eq!(
+            test_plugin_http_from(os("127.0.0.1:18075"), os("/tmp/dane")),
+            Some("127.0.0.1:18075".parse().unwrap())
+        );
+        assert_eq!(test_plugin_http_from(os("127.0.0.1:18075"), None), None);
+        assert_eq!(test_plugin_http_from(os("127.0.0.1:18075"), os("")), None);
+        assert_eq!(test_plugin_http_from(os("192.0.2.1:80"), os("/d")), None);
+        assert_eq!(test_plugin_http_from(os("127.0.0.1:0"), os("/d")), None);
+        assert_eq!(
+            test_plugin_http_from(os("vegas.mpa.gg.pl:443"), os("/d")),
+            None
+        );
+        assert_eq!(test_plugin_http_from(None, os("/d")), None);
     }
 
     /// Okno podaje rodzaj strony, adres bierze rdzeń z opisu wtyczki – innego nie otworzy.

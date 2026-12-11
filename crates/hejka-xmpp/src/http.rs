@@ -180,7 +180,7 @@ pub struct Options {
     /// się zmienić po drodze).
     pub no_redirects: bool,
     /// Tylko testy (serwer testowy usług HTTP): połączenie zwykłym TCP pod ten adres zamiast do
-    /// hosta z adresu (nagłówek `Host` bez zmian). Program zawsze `None`.
+    /// hosta z adresu (nagłówek `Host` bez zmian). Program – tylko w teście okna, zwykle `None`.
     pub connect_to: Option<SocketAddr>,
 }
 

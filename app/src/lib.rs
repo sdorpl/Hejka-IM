@@ -322,6 +322,7 @@ pub fn run() {
             addons::sounds_view,
             addons::sound_test,
             addons::open_addons,
+            addons::open_plugin_settings,
             addons::skin_preview,
             addons::skin_options_set,
             addons::skin_suggests,

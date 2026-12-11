@@ -291,6 +291,8 @@ pub struct Plugins {
     /// API 3: zaczepy wtyczek w kolejności rejestracji: (wtyczka, nazwa).
     hooks: Mutex<Vec<(String, String)>>,
     /// API 3: źródła powiadomień zgłoszone w tym uruchomieniu: (wtyczka, źródło) → (nazwa, ikona).
+    /// API 3: stan kont wtyczek sieci na stronie wtyczki (`info`): (wtyczka, konto) → wiersze.
+    status: Mutex<BTreeMap<(String, u32), InfoRows>>,
     news: Mutex<BTreeMap<(String, String), (String, String)>>,
 }
 
@@ -477,6 +479,7 @@ impl Plugins {
             xmpp_seq: std::sync::atomic::AtomicU64::new(0),
             hooks: Mutex::new(Vec::new()),
             news: Mutex::new(BTreeMap::new()),
+            status: Mutex::new(BTreeMap::new()),
             gestures: Mutex::new(HashMap::new()),
             tune: Mutex::new(TuneState::default()),
         }
@@ -1843,6 +1846,22 @@ impl ProtocolHost {
     }
 }
 
+/// Wiersze stanu konta wtyczki sieci (`info`): napis – wartość.
+type InfoRows = Vec<(String, String)>;
+
+/// Koniec sesji konta – jej stan znika ze strony wtyczki.
+impl Drop for ProtocolHost {
+    fn drop(&mut self) {
+        let plugins = self.app.state::<Plugins>();
+        if lock(&plugins.status)
+            .remove(&(self.id.clone(), self.account))
+            .is_some()
+        {
+            let _ = self.app.emit("plugins-state", ());
+        }
+    }
+}
+
 impl hejka_wasm::PluginHost for ProtocolHost {
     fn notify(&self, title: &str, text: &str) -> Result<(), String> {
         self.need(Permission::Notify)?;
@@ -1973,6 +1992,20 @@ impl hejka_wasm::PluginHost for ProtocolHost {
                 eprintln!("Hejka IM: wtyczka {id}: okno: {e}");
             }
         });
+        Ok(())
+    }
+
+    fn info(&self, rows: &[(String, String)]) -> Result<(), String> {
+        let plugins = self.app.state::<Plugins>();
+        let key = (self.id.clone(), self.account);
+        let mut st = lock(&plugins.status);
+        if rows.is_empty() {
+            st.remove(&key);
+        } else {
+            st.insert(key, rows.to_vec());
+        }
+        drop(st);
+        let _ = self.app.emit("plugins-state", ());
         Ok(())
     }
 
@@ -3722,7 +3755,7 @@ pub fn plugin_command(
         }
     }
     let jid = match (cmd.place, jid) {
-        (Place::Program | Place::Contacts, _) => None,
+        (Place::Program | Place::Contacts | Place::Settings, _) => None,
         (_, Some(j)) => Some(crate::net::bare_jid(&j)?),
         (_, None) => return Err("Brak kontaktu dla polecenia".into()),
     };
@@ -3894,6 +3927,14 @@ pub struct PluginView {
     wasm: bool,
     /// API 3: źródła powiadomień (zgłoszone w tym uruchomieniu albo wyłączone przez użytkownika).
     news: Vec<NewsSourceView>,
+    /// API 3: stan kont wtyczki sieci (`info`) – konto (adres) i wiersze.
+    status: Vec<StatusView>,
+}
+
+#[derive(Serialize)]
+pub struct StatusView {
+    account: String,
+    rows: Vec<(String, String)>,
 }
 
 #[derive(Serialize)]
@@ -3910,8 +3951,10 @@ pub struct PluginsView {
 }
 
 #[tauri::command]
-pub fn plugin_list(plugins: State<'_, Plugins>) -> PluginsView {
+pub fn plugin_list(plugins: State<'_, Plugins>, st: State<'_, AppState>) -> PluginsView {
     let store = lock(&plugins.store).clone();
+    let accounts = st.accounts();
+    let status = lock(&plugins.status).clone();
     let runtime = lock(&plugins.runtime).clone();
     let list = plugins
         .lib
@@ -3951,7 +3994,19 @@ pub fn plugin_list(plugins: State<'_, Plugins>) -> PluginsView {
                     });
                 }
             }
+            let status = status
+                .iter()
+                .filter(|((p, _), _)| *p == info.id)
+                .map(|((_, a), rows)| StatusView {
+                    account: accounts
+                        .iter()
+                        .find(|x| x.id == *a)
+                        .map_or_else(|| format!("konto {a}"), |x| x.jid.clone()),
+                    rows: rows.clone(),
+                })
+                .collect();
             PluginView {
+                status,
                 news,
                 permissions: info
                     .permissions
@@ -4035,7 +4090,7 @@ pub fn news_fetch(app: AppHandle) {
     }
 }
 
-fn check_installed(plugins: &Plugins, id: &str) -> Result<Plugin, String> {
+pub(crate) fn check_installed(plugins: &Plugins, id: &str) -> Result<Plugin, String> {
     if !is_valid_addon_id(id) {
         return Err("Nieprawidłowy identyfikator wtyczki".into());
     }

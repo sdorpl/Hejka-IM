@@ -5,6 +5,11 @@
 //! a okno programu składa się z tych danych (tekst wstawiany jako tekst, nie HTML). Odpowiedź
 //! z okna też jest obca (przychodzi przez polecenie programu) – przechodzi tylko przycisk
 //! z tego okna i wartości jego pól, przycięte do limitu pola.
+//!
+//! Od programu 0.8.4 okno może też czekać na wtyczkę z animacją z puli programu (`busy` –
+//! wtyczka wybiera rodzaj z listy stałej, bez własnego HTML), zostać otwarte po odpowiedzi
+//! (`keep` – wtyczka podmienia je następną akcją `dialog`) i pokazać kartę osoby (`card`:
+//! nazwa, pary „etykieta – wartość”, obrazek jako awatar albo sylwetka programu).
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as B64;
@@ -28,8 +33,16 @@ pub const MAX_CELL: usize = 200;
 pub const MAX_FIELD_NAME: usize = 32;
 pub const FIELD_DEFAULT: usize = 200;
 pub const FIELD_MAX: usize = 1000;
-/// Największy obrazek okna (bajty po dekodowaniu base64).
-pub const MAX_IMAGE: usize = 64 * 1024;
+/// Największy obrazek okna (bajty po dekodowaniu base64) – od 0.8.4 jak awatar kontaktu.
+pub const MAX_IMAGE: usize = 256 * 1024;
+/// Animacje oczekiwania z puli programu (`busy`): `draw` – losowanie (przewijające się sylwetki
+/// osób), `wait` – wirujące koło.
+pub const BUSY: &[&str] = &["draw", "wait"];
+/// Karta osoby: najwięcej par, najdłuższa nazwa, etykieta i wartość (znaki).
+pub const MAX_DETAILS: usize = 12;
+pub const MAX_CARD_NAME: usize = 120;
+pub const MAX_DETAIL_LABEL: usize = 40;
+pub const MAX_DETAIL_VALUE: usize = 1000;
 /// Najdłuższy własny napis przycisku (znaki) i najwięcej możliwości pola wyboru.
 pub const MAX_BUTTON_LABEL: usize = 30;
 pub const MAX_OPTIONS: usize = 16;
@@ -44,6 +57,8 @@ pub struct Dialog {
     /// `table` (`columns`, `rows`) albo `null`.
     pub view: Value,
     buttons: Vec<&'static str>,
+    /// Przyciski, po których okno zostaje otwarte i czeka na następne okno wtyczki (`keep`).
+    keep: Vec<&'static str>,
     /// Pola: nazwa, limit, pole hasła.
     fields: Vec<(String, usize, bool)>,
     /// Pola wyboru: nazwa → możliwości (odpowiedź spoza listy – pierwsza możliwość).
@@ -57,19 +72,55 @@ fn line(args: &Value, key: &str, max: usize) -> String {
         .unwrap_or_default()
 }
 
-/// Treść okna – wiele wierszy (bez innych znaków sterujących), do [`MAX_TEXT`] znaków.
+/// Tekst w wielu wierszach (bez innych znaków sterujących), do `max` znaków.
+fn lines(t: &str, max: usize) -> String {
+    t.chars()
+        .filter(|c| *c == '\n' || !c.is_control())
+        .take(max)
+        .collect::<String>()
+        .trim()
+        .to_owned()
+}
+
+/// Treść okna – wiele wierszy, do [`MAX_TEXT`] znaków.
 fn body(args: &Value) -> String {
     args.get("text")
         .and_then(Value::as_str)
-        .map(|t| {
-            t.chars()
-                .filter(|c| *c == '\n' || !c.is_control())
-                .take(MAX_TEXT)
-                .collect::<String>()
-                .trim()
-                .to_owned()
-        })
+        .map(|t| lines(t, MAX_TEXT))
         .unwrap_or_default()
+}
+
+/// Karta osoby (`card`): niepusta nazwa i do [`MAX_DETAILS`] par `[etykieta, wartość]`
+/// (wartość – tekst albo liczba, w wielu wierszach; pary z pustą wartością są pomijane).
+fn card(v: &Value) -> Result<Value, String> {
+    let name = v
+        .get("name")
+        .and_then(Value::as_str)
+        .map(|n| contact::clean_text(n, MAX_CARD_NAME))
+        .filter(|n| !n.is_empty())
+        .ok_or("„card”: brak „name”")?;
+    let mut details = Vec::new();
+    if let Some(list) = v.get("details").filter(|d| !d.is_null()) {
+        let list = list.as_array().ok_or("„card.details”: lista par")?;
+        if list.len() > MAX_DETAILS {
+            return Err(format!("„card.details”: najwięcej {MAX_DETAILS} par"));
+        }
+        for pair in list {
+            let (label, value) = match pair.as_array().map(Vec::as_slice) {
+                Some([Value::String(l), Value::String(v)]) => (l.clone(), v.clone()),
+                Some([Value::String(l), Value::Number(n)]) => (l.clone(), n.to_string()),
+                _ => return Err("„card.details”: para [etykieta, wartość]".into()),
+            };
+            let value = lines(&value, MAX_DETAIL_VALUE);
+            if !value.is_empty() {
+                details.push(json!([
+                    contact::clean_text(&label, MAX_DETAIL_LABEL),
+                    value
+                ]));
+            }
+        }
+    }
+    Ok(json!({ "name": name, "details": details }))
 }
 
 fn valid_field_name(n: &str) -> bool {
@@ -95,7 +146,10 @@ impl Dialog {
         let title = line(args, "title", MAX_TITLE);
         let text = body(args);
 
+        let busy_given = args.get("busy").is_some_and(|b| !b.is_null());
         let buttons: Vec<&'static str> = match args.get("buttons") {
+            // Okno czekające (`busy`) – domyślnie tylko „Anuluj”.
+            None | Some(Value::Null) if busy_given => vec!["cancel"],
             None | Some(Value::Null) => vec!["ok"],
             Some(Value::Array(list)) => {
                 let mut out = Vec::new();
@@ -137,6 +191,34 @@ impl Dialog {
             }
             Some(_) => return Err("„labels”: obiekt { przycisk: napis }".into()),
         }
+        // Przyciski, po których okno czeka na następne okno wtyczki (nie „cancel” – zamyka zawsze).
+        let mut keep = Vec::new();
+        match args.get("keep") {
+            None | Some(Value::Null) => {}
+            Some(Value::Array(list)) => {
+                for b in list {
+                    let b = b.as_str().ok_or("„keep”: lista nazw przycisków")?;
+                    let known = buttons
+                        .iter()
+                        .find(|x| **x == b && **x != "cancel")
+                        .ok_or_else(|| {
+                            format!(
+                                "„keep”: przycisku „{}” nie ma w oknie (albo to „cancel”)",
+                                contact::clean_text(b, 20)
+                            )
+                        })?;
+                    if !keep.contains(known) {
+                        keep.push(*known);
+                    }
+                }
+            }
+            Some(_) => return Err("„keep”: lista nazw przycisków".into()),
+        }
+        let busy = match args.get("busy") {
+            None | Some(Value::Null) => Value::Null,
+            Some(Value::String(b)) if BUSY.contains(&b.as_str()) => Value::String(b.clone()),
+            Some(_) => return Err(format!("„busy”: jedno z {}", BUSY.join(", "))),
+        };
 
         let mut fields = Vec::new();
         let mut choices = Vec::new();
@@ -227,9 +309,14 @@ impl Dialog {
                 }
                 let data = B64.decode(d).map_err(|_| "zły „image” (base64)")?;
                 let kind = sniff(&data)
-                    .filter(|k| matches!(k, ImageKind::Png | ImageKind::Jpeg | ImageKind::Gif))
+                    .filter(|k| {
+                        matches!(
+                            k,
+                            ImageKind::Png | ImageKind::Jpeg | ImageKind::Gif | ImageKind::Webp
+                        )
+                    })
                     .filter(|_| data.len() <= MAX_IMAGE)
-                    .ok_or("„image”: obrazek PNG, JPEG albo GIF do 64 KiB")?;
+                    .ok_or("„image”: obrazek PNG, JPEG, GIF albo WebP do 256 KiB")?;
                 json!({ "type": kind.mime(), "data": B64.encode(&data) })
             }
             Some(_) => return Err("zły „image”".into()),
@@ -273,8 +360,23 @@ impl Dialog {
             }
         };
 
-        if title.is_empty() && text.is_empty() && fields.is_empty() && table.is_null() {
-            return Err("puste okno (bez „title”, „text”, „fields” i „table”)".into());
+        let card = match args.get("card") {
+            None | Some(Value::Null) => Value::Null,
+            Some(c) => card(c)?,
+        };
+        // Okno czekające to tylko tytuł, tekst, animacja i przyciski.
+        if !busy.is_null()
+            && (!fields.is_empty() || !table.is_null() || !card.is_null() || !image.is_null())
+        {
+            return Err("okno z „busy” nie ma pól, tabeli, karty ani obrazka".into());
+        }
+        if title.is_empty()
+            && text.is_empty()
+            && fields.is_empty()
+            && table.is_null()
+            && card.is_null()
+        {
+            return Err("puste okno (bez „title”, „text”, „fields”, „table” i „card”)".into());
         }
         let view = json!({
             "request": request,
@@ -285,11 +387,15 @@ impl Dialog {
             "fields": field_views,
             "image": image,
             "table": table,
+            "busy": busy,
+            "keep": keep,
+            "card": card,
         });
         Ok(Self {
             request,
             view,
             buttons,
+            keep,
             fields,
             choices,
         })
@@ -327,6 +433,11 @@ impl Dialog {
             values.insert(name.clone(), Value::String(v));
         }
         Ok(json!({ "request": self.request, "button": button, "values": values }))
+    }
+
+    /// Czy po tym przycisku okno zostaje otwarte (`keep`) – czeka na następne okno wtyczki.
+    pub fn keeps(&self, button: &str) -> bool {
+        self.keep.contains(&button)
     }
 
     /// Niepuste wartości pól hasła z odpowiedzi [`Dialog::reply`] potwierdzonej przyciskiem
@@ -431,6 +542,62 @@ mod tests {
             json!({ "request": 1, "fields": [{ "name": "a", "kind": "choice" }] }),
             json!({ "request": 1, "fields": [{ "name": "a", "kind": "choice", "options": [] }] }),
             json!({ "request": 1, "fields": [{ "name": "a", "kind": "choice", "options": [1] }] }),
+        ] {
+            assert!(Dialog::parse(&bad).is_err(), "{bad}");
+        }
+    }
+
+    /// Od 0.8.4: okno czekające z animacją z puli programu, okno zostające po przycisku i karta
+    /// osoby z awatarem (WebP i obrazki do 256 KiB).
+    #[test]
+    fn busy_keep_and_card() {
+        let d = Dialog::parse(
+            &json!({ "request": 3, "title": "Losowanie", "text": "Szukam…",
+                                       "busy": "draw" }),
+        )
+        .unwrap();
+        assert_eq!(d.view["busy"], "draw");
+        assert_eq!(d.view["buttons"], json!(["cancel"]));
+        assert!(!d.keeps("cancel"));
+
+        let webp = [b"RIFF\0\0\0\0WEBPVP8 ".as_slice(), &[0u8; 200_000]].concat();
+        let d = Dialog::parse(&json!({
+            "request": 3, "title": "Wylosowana osoba", "buttons": ["ok", "yes", "no"],
+            "keep": ["yes", "yes"], "image": B64.encode(&webp),
+            "card": { "name": "Ola\nz testu", "details": [
+                ["Wiek", 27], ["Miasto", "Kraków"], ["O mnie", "Wiersz 1\nWiersz 2\u{7}"],
+                ["Opis", ""] ] }
+        }))
+        .unwrap();
+        assert_eq!(d.view["image"]["type"], "image/webp");
+        assert_eq!(d.view["keep"], json!(["yes"]));
+        assert!(d.keeps("yes") && !d.keeps("ok") && !d.keeps("no"));
+        assert_eq!(d.view["card"]["name"], "Ola z testu");
+        assert_eq!(
+            d.view["card"]["details"],
+            json!([
+                ["Wiek", "27"],
+                ["Miasto", "Kraków"],
+                ["O mnie", "Wiersz 1\nWiersz 2"]
+            ])
+        );
+        // Sama karta wystarcza na okno.
+        assert!(Dialog::parse(&json!({ "request": 1, "card": { "name": "X" } })).is_ok());
+
+        for bad in [
+            json!({ "request": 1, "title": "x", "busy": "html" }),
+            json!({ "request": 1, "title": "x", "busy": true }),
+            json!({ "request": 1, "title": "x", "busy": "wait", "fields": [{ "name": "a" }] }),
+            json!({ "request": 1, "title": "x", "busy": "wait", "card": { "name": "a" } }),
+            json!({ "request": 1, "title": "x", "busy": "wait", "image": B64.encode(GIF) }),
+            json!({ "request": 1, "title": "x", "keep": ["yes"] }),
+            json!({ "request": 1, "title": "x", "buttons": ["ok", "cancel"], "keep": ["cancel"] }),
+            json!({ "request": 1, "title": "x", "keep": "ok" }),
+            json!({ "request": 1, "card": { "name": "" } }),
+            json!({ "request": 1, "card": { "name": "a", "details": [["a"]] } }),
+            json!({ "request": 1, "card": { "name": "a", "details": [["a", {}]] } }),
+            json!({ "request": 1, "card": { "name": "a", "details": vec![json!(["a", "b"]); MAX_DETAILS + 1] } }),
+            json!({ "request": 1, "title": "x", "image": B64.encode(vec![0x89; MAX_IMAGE + 1]) }),
         ] {
             assert!(Dialog::parse(&bad).is_err(), "{bad}");
         }

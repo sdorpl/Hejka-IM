@@ -285,6 +285,8 @@ function netMenu(a, x, y) {
     ...(links.includes("account") ? [{ label: "Moje konto na stronie sieci…",
       action: () => invoke("protocol_link_open", { id: p.id, kind: "account" }).catch(err) }] : []),
     ...(commands.length ? [null, ...commands, null] : []),
+    ...(p ? [{ label: `Ustawienia sieci ${p.name}…`, icon: "settings",
+      action: () => invoke("open_plugin_settings", { id: p.id }).catch(err) }] : []),
     { label: "Ustawienia konta…", icon: "settings-accounts", action: () => invoke("open_settings", { page: "accounts" }).catch(err) },
   ], x, y);
 }

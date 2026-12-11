@@ -563,7 +563,8 @@ async fn api2_plugin_to_program() {
             data: png.clone()
         }
     );
-    // Usługi programu: powiadomienie (drugie zaraz po pierwszym – pominięte) i dane wtyczki.
+    // Usługi programu: powiadomienie (drugie zaraz po pierwszym – czeka na swoją kolej) i dane
+    // wtyczki.
     peer.act("notify", json!({ "title": "T", "text": "Treść" }));
     peer.act("notify", json!({ "text": "Za szybko" }));
     peer.act("storage-set", json!({ "key": "wersja", "value": "7" }));
@@ -575,6 +576,16 @@ async fn api2_plugin_to_program() {
     assert_eq!(
         *host.notes.lock().unwrap(),
         vec![("T".to_owned(), "Treść".to_owned())]
+    );
+    for _ in 0..300 {
+        if host.notes.lock().unwrap().len() == 2 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(
+        host.notes.lock().unwrap()[1],
+        (String::new(), "Za szybko".into())
     );
     // HTTP: host spoza listy – odmowa z odpowiedzią (błąd), żeby wtyczka nie czekała bez końca.
     peer.act(
@@ -652,6 +663,118 @@ async fn api3_dialog() {
     until(&mut rx, |e| *e == Event::Closed).await;
     assert_eq!(dialogs(3).await[2], None);
     // Po jedynej odpowiedzi wtyczka dostała już tylko rozłączenie.
+    assert_eq!(peer.lines.recv().await.unwrap()["event"], "disconnect");
+}
+
+/// Powiadomienia wtyczki ponad jedno na sekundę czekają w kolejce, a ponad jej pojemność
+/// dołączają się do ostatniego czekającego – żadne nie przepada (dawniej: odrzucane).
+#[tokio::test(flavor = "multi_thread")]
+async fn notify_queue_keeps_everything() {
+    let host = Arc::new(TestHost::default());
+    let mut cfg = config(3, None);
+    cfg.host = Some(host.clone());
+    let (handle, mut rx, peer) = online(cfg).await;
+    let n = NOTIFY_QUEUE + 3;
+    for i in 0..n {
+        peer.act("notify", json!({ "title": "T", "text": format!("n{i}") }));
+    }
+    let want = NOTIFY_QUEUE + 1;
+    for _ in 0..1500 {
+        if host.notes.lock().unwrap().len() >= want {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let notes = host.notes.lock().unwrap().clone();
+    assert_eq!(notes.len(), want);
+    assert_eq!(notes[0].1, "n0");
+    assert_eq!(notes[NOTIFY_QUEUE - 1].1, format!("n{}", NOTIFY_QUEUE - 1));
+    // Ostatnie z kolejki niesie też te, które się nie zmieściły.
+    let last = &notes[NOTIFY_QUEUE].1;
+    for i in NOTIFY_QUEUE..n {
+        assert!(last.contains(&format!("n{i}")), "{last}");
+    }
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+}
+
+/// API 3 (od 0.8.4): okno zostaje otwarte po przycisku z `keep` – następne okno wtyczki
+/// (np. animacja losowania) je podmienia; bez niego program zamyka okno po [`KEEP_WAIT`];
+/// ✕ w czasie czekania to „cancel” dla wtyczki.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_dialog_keep() {
+    let host = Arc::new(TestHost::default());
+    let mut cfg = config(3, None);
+    cfg.host = Some(host.clone());
+    let (handle, mut rx, mut peer) = online(cfg).await;
+    let dialogs = |n: usize| {
+        let host = host.clone();
+        async move {
+            for _ in 0..1500 {
+                if host.dialogs.lock().unwrap().len() >= n {
+                    return host.dialogs.lock().unwrap().clone();
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            panic!("{n} okien wtyczki");
+        }
+    };
+    let reply = |button: &str| Command::Plugin {
+        name: "dialog-reply".into(),
+        data: json!({ "request": 3, "button": button }),
+    };
+    peer.act(
+        "dialog",
+        json!({ "request": 3, "title": "Losowanie", "buttons": ["ok", "cancel"], "keep": ["ok"] }),
+    );
+    dialogs(1).await;
+    handle.send(reply("ok"));
+    assert_eq!(peer.event("dialog-reply").await["button"], "ok");
+    // Okno czeka – wtyczka podaje okno z animacją (inny numer też wolno), bez zamknięcia.
+    peer.act(
+        "dialog",
+        json!({ "request": 4, "title": "Losowanie", "busy": "draw" }),
+    );
+    let d = dialogs(2).await;
+    assert_eq!(d[1].as_ref().unwrap()["busy"], "draw");
+    // ✕ w oknie z animacją – zwykłe „cancel”.
+    handle.send(Command::Plugin {
+        name: "dialog-reply".into(),
+        data: json!({ "request": 4, "button": "cancel" }),
+    });
+    assert_eq!(peer.event("dialog-reply").await["button"], "cancel");
+
+    // Okno czekające zamknięte przez użytkownika – wtyczka dostaje „cancel” i może nie odpowiadać.
+    peer.act(
+        "dialog",
+        json!({ "request": 3, "title": "Znowu", "buttons": ["ok", "cancel"], "keep": ["ok"] }),
+    );
+    dialogs(3).await;
+    handle.send(reply("ok"));
+    peer.event("dialog-reply").await;
+    handle.send(reply("cancel"));
+    assert_eq!(
+        peer.event("dialog-reply").await,
+        json!({ "request": 3, "button": "cancel", "values": {} })
+    );
+    // Druga odpowiedź na to okno już nie przechodzi.
+    handle.send(reply("cancel"));
+
+    // Wtyczka milczy po przycisku z `keep` – program zamyka okno po terminie.
+    peer.act(
+        "dialog",
+        json!({ "request": 3, "title": "Cisza", "buttons": ["ok"], "keep": ["ok"] }),
+    );
+    let before = dialogs(4).await.len();
+    handle.send(reply("ok"));
+    peer.event("dialog-reply").await;
+    let start = std::time::Instant::now();
+    let d = dialogs(before + 1).await;
+    assert_eq!(d[before], None);
+    assert!(start.elapsed() >= KEEP_WAIT - Duration::from_millis(500));
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+    // Wtyczka dostała tylko rozłączenie – bez drugiego „cancel”.
     assert_eq!(peer.lines.recv().await.unwrap()["event"], "disconnect");
 }
 
@@ -1940,4 +2063,34 @@ async fn api3_open_after_user_action() {
     assert_eq!(host.shown.lock().unwrap().len(), 2);
     handle.send(Command::Disconnect);
     until(&mut rx, |e| *e == Event::Closed).await;
+}
+
+/// Akcja `info` (program 0.8.5): pary napis – wartość z limitami, pusty napis i zły kształt – błąd.
+#[test]
+fn info_rows_are_checked() {
+    use crate::session::{MAX_INFO_ROWS, MAX_INFO_VALUE, info_rows};
+    let rows =
+        info_rows(&json!({ "rows": [["GG Premium", "aktywne\u{7}"], ["Pusta", ""]] })).unwrap();
+    assert_eq!(
+        rows,
+        vec![
+            ("GG Premium".to_owned(), "aktywne".to_owned()),
+            ("Pusta".to_owned(), String::new())
+        ]
+    );
+    let long = "x".repeat(MAX_INFO_VALUE + 50);
+    assert_eq!(
+        info_rows(&json!({ "rows": [["A", long]] })).unwrap()[0]
+            .1
+            .chars()
+            .count(),
+        MAX_INFO_VALUE
+    );
+    assert!(info_rows(&json!({ "rows": [["", "x"]] })).is_err());
+    assert!(info_rows(&json!({ "rows": [["A"]] })).is_err());
+    assert!(info_rows(&json!({})).is_err());
+    let many: Vec<_> = (0..=MAX_INFO_ROWS)
+        .map(|i| json!([format!("w{i}"), "v"]))
+        .collect();
+    assert!(info_rows(&json!({ "rows": many })).is_err());
 }

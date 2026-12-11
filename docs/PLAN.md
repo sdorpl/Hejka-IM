@@ -1257,6 +1257,22 @@ rdzeń z `../Hejka-IM`). Scenariusz okna „gg” – gdy jest paczka z `tools/b
   user,<numer>`) działają z `IMToken`, bez OAuth – wymagają tego samego rozszerzenia API co pliki (średnia;
   decyzja użytkownika – wcześniejsze „✖, wymaga OAuth” dotyczyło API z kluczami klienta, nie tokenu sesji).
 
+### Strona dodatku z ustawieniami i stanem GG Premium ✅ (zlecenie użytkownika 2026-12-12; program 0.8.5, dodatek 3.9)
+
+- ✅ Program: miejsce poleceń `settings` (przyciski w karcie „Działania” strony wtyczki), `group` i `help` pól
+  ustawień, akcja `info` wtyczki sieci (stan konta w karcie „Stan”, znika z końcem sesji), strona wtyczki
+  w kartach z przełącznikami i zapisem od razu, „Ustawienia sieci …” w menu ikony sieci (`open_plugin_settings`),
+  większe okno „Dodatki” (560×600). Testy `api3_settings_place_groups_and_help`, `info_rows_are_checked`;
+  scenariusz `gg` – zrzut `77f-strona-dodatku-gg`.
+- ✅ Dodatek 3.9: działania konta (strona konta, aktywne sesje, wylogowanie innych) i listy (import, eksport,
+  usunięcie) przeniesione z menu na stronę dodatku; w menu zostaje „Losuj rozmówcę GG…”; ustawienia w grupach
+  „Rozmowy”, „Stan”, „Konferencje” z opisami. Stan konta (`info`): numer, połączenie, GG Premium, liczba
+  kontaktów i zablokowanych, inne sesje. GG Premium – `GET premium-api.gg.pl/v1/gg/ggPremiumStatus/<numer>`
+  z tokenem sesji raz na połączenie (`ggPremiumActive`, `ggPremiumEndTime` w ms) → „aktywne do D.MM.RRRR” /
+  „nieaktywne” / „nie udało się sprawdzić”. Testy `account_info_and_premium`, `premium_states_and_dates`,
+  `services_account_info_and_premium`. ☐ Na prawdziwym serwerze numerem testowym. Wymaga programu 0.8.5
+  (starszy odrzuci nieznane miejsce `settings`).
+
 ### Rozbudowa dodatku GG o funkcje klienta GG ◐ (plan 2026-12-11, zlecenie użytkownika; dodatek 3.6–3.7 – wymaga programu 0.8.3)
 
 Wzór: oficjalny klient GG na Androida 4.39.16 (`docs/ANALIZA.md` § „Sieć GG”, „Analiza klienta GG na Androida”;
@@ -1286,6 +1302,14 @@ potem sprawdzenie numerem testowym użytkownika (tylko za jego zgodą, bez pisan
   w `Debug`, token nie trafia do dziennika ani komunikatów; koniec połączenia go usuwa); hosty `*.mpa.gg.pl`
   w `plugin.http`. Konsola XML programu nie pokazuje ruchu wtyczek – maskowanie niepotrzebne. ☐ numerem
   testowym: czy serwer przysyła token także po logowaniu wariantem GG 11 z libgadu (dziś: tak, 2026-12-11).
+- ✅ Dodatek 3.8.0 (z analizy klienta GG, 2026-12-11; ANALIZA „Tokeny i odmowy logowania”): żądania usług przed
+  `IMTOKEN` czekają na token (do 20 s, potem komunikat funkcji), nagłówek z najnowszym tokenem przy wysyłce;
+  powitanie protobuf 0x9c z odpowiedzią na klucz serwera; odmowy 0x43 i 0xb2 kończą łączenie bez ponawiania
+  z powodem (zły numer/hasło, konto zablokowane, usunięte, problem z kontem, kod). Testy
+  `service_requests_wait_for_token`, `protobuf_welcome_logs_in_with_magic_response`,
+  `login_refusals_stop_with_reason`, `protobuf_welcome_and_magic_response`, `login_failure_reasons`.
+  ☐ Na prawdziwym serwerze nie sprawdzone (serwer dziś wita pakietem 0x01, a złego hasła numerem testowym
+  nie próbujemy).
 - ◐ Dodatek na bibliotece **gadu** (`../libgadu-rs`, klient GG na Androida; Hejka-GG gałąź `gadu`, zlecenie
   użytkownika 2026-12-11): protokół (logowanie wariantem mobilnym – hasło w polu 35 przez TLS, powitania 0x01
   i 0x9c, ping, ponawianie, potwierdzenia, konferencje, obrazki, aktywne sesje) prowadzi `gadu::Session`;
@@ -1350,9 +1374,8 @@ potem sprawdzenie numerem testowym użytkownika (tylko za jego zgodą, bez pisan
   od–do przycinany do 16–120, zapamiętane w danych dodatku – uprawnienie `storage`), żądanie z formularzem
   bez położenia, wynik ze zdarzenia (także gdy wyprzedzi odpowiedź HTTP), karta z „Rozmawiaj” (`open` chat),
   „Losuj ponownie”, „Dodaj do kontaktów” (`open` add-contact), komunikaty: limit (`appStatus` 201), konto
-  zawieszone (202), za stara wersja (203), brak tokenu (401), brak dopasowania (30 s bez wyniku). Bez awatara
-  na karcie (☐ – obrazek z `avatars.gg.pl` do 64 KiB) i bez „Zgłoś” (✖, niżej). Testy `roulette_flow`,
-  `services_roulette`. Pierwotny opis: Okno – akcja `dialog` (bez nowego API okien):
+  zawieszone (202), za stara wersja (203), brak tokenu (401), brak dopasowania (30 s bez wyniku). Bez „Zgłoś”
+  (✖, niżej). Testy `roulette_flow`, `services_roulette`. Pierwotny opis: Okno – akcja `dialog` (bez nowego API okien):
   kryteria (płeć: wszyscy / mężczyźni / kobiety; wiek od–do, 16–120; zapamiętane w ustawieniach dodatku),
   „Losuj”. Żądanie `POST vegas.mpa.gg.pl/roulettes/gg/pl:<numer>` (`gender`, `age_ranges[]`; **bez położenia** –
   odstępstwo od wzoru, prywatność), wynik przychodzi zdarzeniem `vegas/roulette_result` (krok 0): karta osoby
@@ -1369,6 +1392,21 @@ potem sprawdzenie numerem testowym użytkownika (tylko za jego zgodą, bez pisan
   3.7.1): serwer przyjmuje żądanie bez położenia i bez reklam, `vegas/roulette_result` przychodzi, karta osoby
   się pokazuje. Błąd 3.7.0 („Nie znaleziono nikogo” przy każdym wyniku) – serwer podaje `uin` tekstem
   (ANALIZA); test `real_roulette` (ręczny) w repozytorium GG.
+- ✅ Okno losowania z animacją i karta z awatarem (dodatek 3.8.0 + program 0.8.4, zlecenie użytkownika 2026-12-11;
+  serwer testowy i test okna ✅, awatary wylosowanych na prawdziwym serwerze ☐). Program: okno wtyczki dostało
+  `busy` (animacja z puli programu: `draw` – przewijające się sylwetki pod ramką, `wait` – koło; własna grafika
+  CSS w barwach skórki, stoi przy ograniczeniu ruchu i wyłączonej „Animacji okien”), `keep` (okno zostaje po
+  przycisku i czeka do 10 s z wyłączonymi przyciskami na następne okno wtyczki – podmiana w miejscu z płynnym
+  wejściem) i `card` (nazwa, pary etykieta – wartość, `image` jako awatar albo sylwetka; na telefonie w kolumnie);
+  obrazek okna do 256 KiB, także WebP. Dodatek: jedno okno – kryteria → animacja („Anuluj”: odpowiedź usługi
+  pomijana) → karta (awatar z `avatars.gg.pl/<numer>/s,big` jak awatary kontaktów, HTTPS i zapasowo HTTP, bez
+  tokenu; najwyżej 8 s, potem karta bez awatara) z „Rozmawiaj”, „Losuj ponownie” (znowu animacja), „Dodaj do
+  kontaktów”; limit, brak dopasowania i błędy – w tym samym oknie z „Losuj ponownie” i „Zmień kryteria”. Przy
+  okazji `notify` wtyczki sieci ponad jedno na sekundę nie przepada: kolejka do 8, ponad nią łączenie
+  z ostatnim. Testy: `busy_keep_and_card`, `api3_dialog_keep`, `notify_queue_keeps_everything`,
+  `dialog_keep_and_test_http` (program), `roulette_flow`, `card_avatar`, `services_roulette` (dodatek); test
+  okna – scenariusz `gg` (serwer testowy z `--http`, program z `HEJKA_TEST_PLUGIN_HTTP` – tylko z osobnym
+  katalogiem danych i adresem pętli zwrotnej, nie na Androidzie).
 - ☐ Własny profil przed pierwszym losowaniem (wiek, płeć, miasto, „o mnie”, awatar – wzór pokazuje „Twój profil”)
   – z kroku 2. Mała.
 - ✖ Zgłoszenie nadużycia (`nemesis.mpa.gg.pl/abuse-reports`) w menu kontaktu spoza listy i karcie losowania –

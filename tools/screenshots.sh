@@ -1914,8 +1914,11 @@ echo "Sieć GG: instalacja dodatku, nowe konto, lista kontaktów, rozmowa"
 kill "$pid"
 wait "$pid" 2>/dev/null || true
 gg_port=18074
-"$gg_server_bin" "127.0.0.1:$gg_port" >"$out/gg-server.log" 2>&1 &
+# --http: usługi sieci (token, losowanie z awatarem osoby) na porcie +1; program kieruje tam HTTP wtyczki
+# (HEJKA_TEST_PLUGIN_HTTP – tylko z osobnym katalogiem danych), więc test nie łączy się z usługami GG.
+"$gg_server_bin" "127.0.0.1:$gg_port" --http >"$out/gg-server.log" 2>&1 &
 gg_pid=$!
+export HEJKA_TEST_PLUGIN_HTTP="127.0.0.1:$((gg_port + 1))"
 # Dalsze części testu korzystają z kont Jabber – kopia, przywracana na końcu tej części.
 cp "$HEJKA_DATA_DIR/accounts.json" "$out/accounts-przed-gg.json"
 cp "$HEJKA_DATA_DIR/secrets.json" "$out/secrets-przed-gg.json"
@@ -1963,7 +1966,7 @@ grep -q 'zalogowano 1234' "$out/gg-server.log" || fail "brak logowania na serwer
 click 16 622                     # słoneczko GG na pasku stanu – od razu stany sieci GG
 sleep 0.5
 shot 75a-menu-stanow-gg
-click 80 271                     # „Niewidoczny” – stan sieci GG z API 2; bez „Nieobecny” (protocol.states)
+click 80 389                     # „Niewidoczny” – stan sieci GG z API 2; bez „Nieobecny” (protocol.states)
 sleep 1
 grep -q 'stan 0x0014' "$out/gg-server.log" || fail "serwer GG nie dostał stanu „Niewidoczny”"
 shot 75c-niewidoczny-gg
@@ -2010,6 +2013,41 @@ grep -q '^katalog' "$out/gg-server.log" || fail "serwer GG nie dostał zapytania
 shot 77-katalog-gg
 $X key Escape
 sleep 1
+# Losowanie rozmówcy (dodatek 3.8, program 0.8.4): jedno okno – kryteria, po „Losuj” animacja losowania
+# (serwer testowy podaje wynik po 3 s), potem karta osoby z awatarem z usług testowych.
+wait_window "Hejka IM"
+click 16 622                     # menu ikony GG – polecenia dodatku
+sleep 0.5
+shot 77e-menu-ikony-gg
+click 100 569                    # „Losuj rozmówcę GG…”
+wait_window "Losowanie rozmówcy GG"
+shot 77b-losowanie-kryteria
+click 347 379                    # „Losuj” – okno zostaje (keep) i pokazuje animację
+sleep 1.2
+locate "Losowanie rozmówcy GG" || fail "okno losowania zniknęło po „Losuj”"
+shot 77c-losowanie-animacja
+wait_window "Wylosowana osoba"
+sleep 1
+shot 77d-losowanie-karta
+locate "Wylosowana osoba"
+grep -q 'Test okna: HTTP wtyczek' "$out/app.log" || fail "HTTP wtyczki nie do serwera testowego"
+click 235 379                    # „Losuj ponownie” – znowu animacja w tym samym oknie, potem karta
+sleep 1
+locate "Losowanie rozmówcy GG" || fail "„Losuj ponownie” nie wróciło do animacji"
+wait_window "Wylosowana osoba"
+$X key Escape                    # zamknięcie karty
+sleep 1
+locate "Wylosowana osoba" && fail "karta losowania nie zamknęła się"
+# Strona dodatku (program 0.8.5, dodatek 3.9): „Ustawienia sieci GG…” w menu ikony – okno „Dodatki” ze stanem
+# konta i GG Premium (akcja „info”), ustawieniami w grupach i działaniami konta i listy (miejsce „settings”).
+wait_window "Hejka IM"
+click 16 622
+click 100 598                    # „Ustawienia sieci GG…”
+wait_window "Dodatki"
+sleep 1.5
+shot 77f-strona-dodatku-gg
+$X key Escape
+sleep 0.5
 # Telefon (nowy interfejs, HEJKA_TEST_PHONE): arkusz menu jedynego konta GG – stany sieci GG i rząd poleceń
 # sieci („Zmień awatar…”, polecenia dodatku z menu Program); ustawienia wracają po tej części.
 kill "$pid"
@@ -2031,6 +2069,7 @@ wait "$pid" 2>/dev/null || true
 mv "$out/settings-przed-gg-telefon.json" "$HEJKA_DATA_DIR/settings.json"
 kill "$gg_pid" 2>/dev/null || true
 gg_pid=""
+unset HEJKA_TEST_PLUGIN_HTTP
 mv "$out/accounts-przed-gg.json" "$HEJKA_DATA_DIR/accounts.json"
 mv "$out/secrets-przed-gg.json" "$HEJKA_DATA_DIR/secrets.json"
 chmod 600 "$HEJKA_DATA_DIR/secrets.json"

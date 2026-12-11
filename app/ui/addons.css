@@ -36,16 +36,41 @@ body.install-window { gap: 8px; }
 .install-window .check { display: flex; gap: 6px; align-items: center; }
 #bar .spacer { flex: 1; }
 
-/* Menedżer wtyczek (zakładka „Wtyczki”): strona wtyczki zamiast krótkiego opisu. */
+/* Menedżer wtyczek (zakładka „Wtyczki”): strona wtyczki w kartach – nagłówek z przełącznikiem, stan,
+   ustawienia z grupami (zapis od razu), działania, szczegóły zwinięte. */
 .plugin-kind #body { flex: 0 1 110px; }
-.plugin-kind #details { flex: 1; max-height: none; white-space: normal; display: flex; flex-direction: column; gap: 4px; }
+.plugin-kind #details { flex: 1; max-height: none; white-space: normal; display: flex; flex-direction: column; gap: 8px;
+  background: transparent; border: 0; padding: 2px 0; }
+#details .plugin-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#details .plugin-head .title { font-size: 14px; }
+#details .plugin-head .ver { color: var(--hk-dim); font-weight: normal; }
+#details .card { background: var(--hk-card); border: 1px solid var(--hk-card-border); border-radius: 6px; padding: 8px 10px;
+  display: flex; flex-direction: column; gap: 6px; }
+#details .card h2 { margin: 0; font-size: 12px; color: var(--hk-accent); text-transform: uppercase; letter-spacing: .04em; }
+#details .group { margin-top: 2px; color: var(--hk-accent-muted); font-weight: bold; }
+#details .rows { display: flex; flex-direction: column; gap: 2px; }
+#details .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 3px 0; color: var(--hk-fg); }
+#details .row + .row { border-top: 1px solid var(--hk-card-border); }
+#details .row .label { display: flex; flex-direction: column; gap: 1px; }
+#details .row .help { color: var(--hk-dim); font-size: 11px; }
+#details .row.field input { width: 45%; min-width: 120px; }
+#details .account .facts { margin-left: 4px; }
+#details .button.action { align-self: flex-start; min-width: 220px; text-align: left; }
+#details details.more summary { cursor: pointer; color: var(--hk-accent-muted); font-weight: bold; }
+#details details.more[open] summary { margin-bottom: 4px; }
 #details .error { color: var(--hk-error); }
 #details .meta { color: var(--hk-muted); }
-#details .section { margin-top: 4px; color: var(--hk-accent-muted); font-weight: bold; }
 #details .perms { margin: 0; padding: 0; list-style: none; }
 #details label.check { display: flex; gap: 6px; align-items: center; color: var(--hk-fg); }
-#details label.field { display: flex; flex-direction: column; gap: 2px; align-self: stretch; }
-#details form { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+/* Przełącznik zamiast pola wyboru (wtyczki). */
+#details input.switch { appearance: none; flex: none; width: 34px; height: 18px; margin: 0; border-radius: 9px; position: relative;
+  background: var(--hk-bg); border: 1px solid var(--hk-card-border); cursor: pointer; transition: background .15s; }
+#details input.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%;
+  background: var(--hk-muted); transition: left .15s, background .15s; }
+#details input.switch:checked { background: var(--hk-accent); border-color: var(--hk-accent); }
+#details input.switch:checked::after { left: 18px; background: var(--hk-card); }
+#details input.switch:disabled { opacity: .5; cursor: default; }
+@media (prefers-reduced-motion: reduce) { #details input.switch, #details input.switch::after { transition: none; } }
 #list li.empty { color: var(--hk-dim); }
 
 /* Instalator: uprawnienia wtyczki (instalacja = zgoda). */

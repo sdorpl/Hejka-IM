@@ -14,7 +14,7 @@ const view = { kind: KINDS.includes(hashKind) ? hashKind : "skin", list: [], pic
 const STATES = { starting: "uruchamia się", running: "działa", error: "błąd", hung: "zawieszona – wyłączona",
   flood: "zalew wiadomości – wyłączona", stopped: "zatrzymana" };
 const PLACES = { program: "menu Program", contact: "menu kontaktu", chat: "okno rozmów",
-  contacts: "menu zaznaczonych kontaktów", text: "menu tekstu w oknie rozmowy" };
+  contacts: "menu zaznaczonych kontaktów", text: "menu tekstu w oknie rozmowy", settings: "strona wtyczki" };
 
 async function load() {
   try {
@@ -74,55 +74,100 @@ function facts(rows) {
     .flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]));
 }
 
-/** Strona wtyczki: włączenie, stan, uprawnienia, polecenia i pola ustawień (rysowane przez program). */
+/** Pole ustawień: przełącznik, liczba albo tekst; zmiana zapisuje się od razu (tekst – po chwili). */
+function settingField(a, p, f) {
+  const v = p.values[f.id];
+  const save = () => saveSettings(a, p);
+  let input;
+  if (f.type === "bool") {
+    input = h("input", { type: "checkbox", class: "switch", "data-field": f.id, checked: !!v, onchange: save });
+  } else {
+    let timer = 0;
+    input = h("input", { type: f.type === "number" ? "number" : "text", "data-field": f.id, value: String(v ?? ""),
+      min: f.type === "number" ? f.min : null, max: f.type === "number" ? f.max : null,
+      maxlength: f.type === "text" ? f.max : null,
+      oninput: () => { clearTimeout(timer); timer = setTimeout(save, 700); }, onchange: save });
+  }
+  const text = h("span", { class: "label" }, f.label, f.help ? h("small", { class: "help" }, f.help) : "");
+  return h("label", { class: f.type === "bool" ? "row toggle" : "row field" },
+    ...(f.type === "bool" ? [text, input] : [text, input]));
+}
+
+/** Elementy z nagłówkami grup (`group`) – bez grupy na początku, potem grupy w kolejności z opisu. */
+function grouped(items, draw) {
+  const order = [];
+  const groups = new Map();
+  for (const it of items) {
+    const g = it.group || "";
+    if (!groups.has(g)) { groups.set(g, []); order.push(g); }
+    groups.get(g).push(it);
+  }
+  return order.flatMap((g) => [g ? h("div", { class: "group" }, g) : "", ...groups.get(g).map(draw)]);
+}
+
+function card(title, ...children) {
+  return h("section", { class: "card" }, title ? h("h2", {}, title) : "", ...children);
+}
+
+/** Strona wtyczki: nagłówek z włączeniem, stan (także kont sieci – `info`), ustawienia z grupami
+ * i działaniami (polecenia `settings`), szczegóły z uprawnieniami (rysowane przez program). */
 function renderPlugin(a, p) {
   const problems = [a.error, p.disabled_reason, p.state === "error" ? p.message : ""].filter(Boolean);
-  const fields = p.fields.map((f) => {
-    const v = p.values[f.id];
-    const input = f.type === "bool"
-      ? h("input", { type: "checkbox", "data-field": f.id, checked: !!v })
-      : h("input", { type: f.type === "number" ? "number" : "text", "data-field": f.id, value: String(v ?? ""),
-        min: f.type === "number" ? f.min : null, max: f.type === "number" ? f.max : null,
-        maxlength: f.type === "text" ? f.max : null });
-    return h("label", { class: f.type === "bool" ? "check" : "field" },
-      ...(f.type === "bool" ? [input, f.label] : [f.label, input]));
-  });
+  const actions = p.commands.filter((c) => c.place === "settings");
+  const elsewhere = p.commands.filter((c) => c.place !== "settings");
+  const running = p.enabled && !view.safe && (p.state === "running" || p.wasm);
+  const status = (p.status || []).map((s) => h("div", { class: "account" },
+    h("div", { class: "group" }, s.account), facts(s.rows)));
   $("#details").replaceChildren(
-    h("div", { class: "title" }, a.name, a.version ? ` ${a.version}` : ""),
+    h("header", { class: "plugin-head" },
+      h("div", { class: "title" }, a.name, a.version ? h("span", { class: "ver" }, ` ${a.version}`) : ""),
+      h("label", { class: "row toggle" }, h("span", { class: "label" }, "Włączona"),
+        h("input", { type: "checkbox", class: "switch", id: "plugin-enabled", checked: p.enabled,
+          disabled: !!a.error, onchange: (ev) => setEnabled(a, ev.target.checked) }))),
     view.safe ? h("div", { class: "error" }, view.safe.reason === "argument"
       ? "Tryb awaryjny (--bez-wtyczek): wtyczki nie są uruchamiane."
       : "Tryb awaryjny: wybierz rozwiązanie w oknie „Wykryto problem”.") : "",
     ...problems.map((t) => h("div", { class: "error" }, t)),
-    h("label", { class: "check" }, h("input", { type: "checkbox", id: "plugin-enabled", checked: p.enabled,
-      disabled: !!a.error, onchange: (ev) => setEnabled(a, ev.target.checked) }), "Wtyczka włączona"),
-    facts([["Stan", stateText(p)], ["Autor", a.author], ["Licencja", a.license], ["Identyfikator", a.id],
-      ["Rodzaj", p.wasm ? "wtyczka sieci (WASM)" : "skrypt JS"], ["API", p.api ? String(p.api) : ""]]),
-    p.state !== "error" && p.message ? h("div", { class: "meta" }, `Ostatni komunikat: ${p.message}`) : "",
-    a.description ? h("p", { class: "desc" }, a.description) : "",
-    h("div", { class: "section" }, "Uprawnienia"),
-    p.permissions.length
-      ? h("ul", { class: "perms" }, ...p.permissions.map((perm) => h("li", {}, h("label", { class: "check" },
-        h("input", { type: "checkbox", "data-perm": perm.id, checked: perm.granted, onchange: () => grant(a) }),
-        perm.label))))
-      : h("div", { class: "meta" }, "Wtyczka nie prosi o żadne uprawnienia."),
-    a.protocol ? h("div", { class: "section" }, `Sieć ${a.protocol}`) : "",
-    a.protocol ? h("div", { class: "meta" }, "Konto tej sieci dodasz w Ustawieniach → Konta.") : "",
-    (a.network || []).length ? h("div", { class: "meta" }, `Serwery: ${a.network.join(", ")}`) : "",
-    (a.http || []).length ? h("div", { class: "meta" }, `Pobieranie i wysyłanie (https): ${a.http.join(", ")}`) : "",
-    (a.links || []).length ? h("div", { class: "meta" }, `Odnośniki w rozmowach: ${a.links.join("; ")}`) : "",
-    (a.xmpp || []).length ? h("div", { class: "meta" }, `Rozszerzenia XMPP: ${a.xmpp.join(", ")}`) : "",
-    // API 3: źródła powiadomień – wyłączone nie dodają wpisów, ich wpisy znikają z widoku.
-    (p.news || []).length ? h("div", { class: "section" }, "Źródła powiadomień") : "",
-    (p.news || []).length ? h("ul", { class: "perms" }, ...p.news.map((n) => h("li", {}, h("label", { class: "check" },
-      h("input", { type: "checkbox", "data-news": n.id, checked: n.enabled, onchange: (ev) => setNews(a, n.id, ev.target.checked) }),
-      n.name)))) : "",
-    p.commands.length ? h("div", { class: "section" }, "Polecenia") : "",
-    p.commands.length ? h("div", { class: "meta" }, p.commands.map((c) => `${c.label} (${PLACES[c.place]})`)
-      .join(", ")) : "",
-    fields.length ? h("div", { class: "section" }, "Ustawienia") : "",
-    fields.length ? h("form", { id: "plugin-settings", onsubmit: (ev) => { ev.preventDefault(); saveSettings(a, p); } },
-      ...fields, h("button", { type: "submit", class: "button" }, "Zapisz ustawienia")) : "",
+    card("Stan", facts([["Wtyczka", stateText(p)]]),
+      p.state !== "error" && p.message ? h("div", { class: "meta" }, `Ostatni komunikat: ${p.message}`) : "",
+      ...status,
+      a.protocol && !status.length ? h("div", { class: "meta" }, p.enabled
+        ? `Stan konta pojawi się po połączeniu z siecią ${a.protocol}.`
+        : `Konto sieci ${a.protocol} dodasz w Ustawieniach → Konta.`) : ""),
+    p.fields.length ? card("Ustawienia", h("div", { id: "plugin-settings", class: "rows" },
+      ...grouped(p.fields, (f) => settingField(a, p, f)))) : "",
+    actions.length ? card("Działania", ...grouped(actions, (c) => h("button", { type: "button", class: "button action",
+      disabled: !running, onclick: () => runCommand(a, c) }, c.label)),
+    !running ? h("div", { class: "meta" }, "Działania są dostępne, gdy wtyczka działa.") : "") : "",
+    (p.news || []).length ? card("Źródła powiadomień", h("div", { class: "rows" }, ...p.news.map((n) =>
+      h("label", { class: "row toggle" }, h("span", { class: "label" }, n.name),
+        h("input", { type: "checkbox", class: "switch", "data-news": n.id, checked: n.enabled,
+          onchange: (ev) => setNews(a, n.id, ev.target.checked) }))))) : "",
+    h("details", { class: "card more" }, h("summary", {}, "Szczegóły i uprawnienia"),
+      facts([["Autor", a.author], ["Licencja", a.license], ["Identyfikator", a.id],
+        ["Rodzaj", p.wasm ? "wtyczka sieci (WASM)" : "skrypt JS"], ["API", p.api ? String(p.api) : ""]]),
+      a.description ? h("p", { class: "desc" }, a.description) : "",
+      h("div", { class: "group" }, "Uprawnienia"),
+      p.permissions.length
+        ? h("ul", { class: "perms" }, ...p.permissions.map((perm) => h("li", {}, h("label", { class: "check" },
+          h("input", { type: "checkbox", "data-perm": perm.id, checked: perm.granted, onchange: () => grant(a) }),
+          perm.label))))
+        : h("div", { class: "meta" }, "Wtyczka nie prosi o żadne uprawnienia."),
+      (a.network || []).length ? h("div", { class: "meta" }, `Serwery: ${a.network.join(", ")}`) : "",
+      (a.http || []).length ? h("div", { class: "meta" }, `Pobieranie i wysyłanie (https): ${a.http.join(", ")}`) : "",
+      (a.links || []).length ? h("div", { class: "meta" }, `Odnośniki w rozmowach: ${a.links.join("; ")}`) : "",
+      (a.xmpp || []).length ? h("div", { class: "meta" }, `Rozszerzenia XMPP: ${a.xmpp.join(", ")}`) : "",
+      elsewhere.length ? h("div", { class: "meta" }, `Polecenia w oknach: ${elsewhere
+        .map((c) => `${c.label} (${PLACES[c.place]})`).join(", ")}`) : ""),
   );
+}
+
+async function runCommand(a, c) {
+  try {
+    await invoke("plugin_command", { id: a.id, command: c.id, account: null, jid: null, contacts: null, text: null });
+  } catch (e) {
+    notice(e);
+  }
 }
 
 async function setEnabled(a, enabled) {
@@ -162,9 +207,10 @@ async function saveSettings(a, p) {
   }
   try {
     await invoke("plugin_settings_set", { id: a.id, values });
-    notice("Zapisano ustawienia wtyczki.");
+    Object.assign(p.values, values);
   } catch (e) {
     notice(e);
+    load();
   }
 }
 

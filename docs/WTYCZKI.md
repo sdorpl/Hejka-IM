@@ -97,8 +97,8 @@ i 2 – z własnym zestawem zdarzeń i akcji (niżej, „Wtyczki protokołowe (W
 | `api` | wersja API – `1`, `2` albo `3`; wtyczka dla innej wersji nie jest instalowana |
 | `script` | plik `.js` w paczce, UTF-8, do 512 KiB |
 | `permissions` | uprawnienia (niżej); nieznane – paczka odrzucona |
-| `commands` | do 16 poleceń (API 3 – do 32): `id` (jak identyfikator dodatku), `label` (do 64 znaków), `place`: `program` (menu Program, nad „Dodatki…”), `contact` (menu kontaktu), `chat` (przycisk na pasku okna rozmów); API 3 także `contacts` (menu kilku kontaktów zaznaczonych Ctrl+klikiem i menu jednego kontaktu – lista kontaktów w zdarzeniu `command`) i `text` (menu pola pisania i menu wiadomości w oknie rozmowy – zaznaczony tekst, bez zaznaczenia całe pole albo treść wiadomości); `icon` (API 3) – nazwa ikony z `plugin.icons`, pokazywana przed napisem; `group` (API 3, do 64 znaków) – polecenia jednej wtyczki z tym samym `group` w jednym miejscu tworzą podmenu o tym napisie (na pasku okna rozmów – przycisk z menu). Miejsca `contacts` i `text` – tylko wtyczki JS |
-| `settings` | do 32 pól: `id`, `label`, `type`: `text` (`max` – długość, domyślnie 200, najwięcej 2000), `bool`, `number` (`min`, `max`, liczby całkowite); `default` musi pasować do pola |
+| `commands` | do 16 poleceń (API 3 – do 32): `id` (jak identyfikator dodatku), `label` (do 64 znaków), `place`: `program` (menu Program, nad „Dodatki…”), `contact` (menu kontaktu), `chat` (przycisk na pasku okna rozmów); API 3 także `contacts` (menu kilku kontaktów zaznaczonych Ctrl+klikiem i menu jednego kontaktu – lista kontaktów w zdarzeniu `command`) i `text` (menu pola pisania i menu wiadomości w oknie rozmowy – zaznaczony tekst, bez zaznaczenia całe pole albo treść wiadomości); `icon` (API 3) – nazwa ikony z `plugin.icons`, pokazywana przed napisem; `group` (API 3, do 64 znaków) – polecenia jednej wtyczki z tym samym `group` w jednym miejscu tworzą podmenu o tym napisie (na pasku okna rozmów – przycisk z menu). Miejsca `contacts` i `text` – tylko wtyczki JS. Od programu 0.8.5 (API 3) także `settings` – przycisk w karcie „Działania” na stronie wtyczki w oknie „Dodatki” (działania konfiguracyjne, które nie zaśmiecają menu programu; `group` – nagłówek grupy przycisków); u wtyczki sieci polecenie idzie do sesji połączonych kont |
+| `settings` | do 32 pól: `id`, `label`, `type`: `text` (`max` – długość, domyślnie 200, najwięcej 2000), `bool`, `number` (`min`, `max`, liczby całkowite); `default` musi pasować do pola. Od programu 0.8.5 (API 3): `group` (do 64 znaków) – nagłówek grupy pól, `help` (do 300 znaków) – opis pod polem. Strona wtyczki zapisuje zmianę pola od razu (tekst – po chwili) |
 | `http` | API 2: do 16 hostów, z których wtyczka może pobierać i na które może wysyłać (`http-get`, `http-post`) – nazwa dokładna albo `*.domena`, bez adresów IP i portów; tylko razem z uprawnieniem `http` (i odwrotnie); instalator i menedżer pokazują listę. Wtyczka protokołowa może podać wpis `{ "host": …, "plain": true }` – z tego hosta wolno pobierać także bez szyfrowania (`http://`, tylko port 80), np. gdy serwer sieci nie ma HTTPS; instalator dopisuje to przy hoście |
 | `links` | API 3: do 16 własnych odnośników w treści rozmów – `{ "pattern": "#{liczba}", "url": "https://zgloszenia.example.org/{liczba}" }`. Wzorzec (do 200 znaków, bez odstępów) to **tekst dosłowny z polami**, nie wyrażenie regularne: `{liczba}` – cyfry (do 20), `{slowo}` – litery, cyfry i `_` (do 64); 1–3 różne pola rozdzielone tekstem, wzorzec musi mieć tekst dosłowny (sam `{liczba}` zamieniłby każdą liczbę). Pasuje całe słowo wiadomości (bez końcowych znaków przestankowych). `url` – `https://` (do 500 znaków) do hosta z listy `http` (więc wtyczka potrzebuje też uprawnienia `http`), pola tylko ze wzorca – wartości wstawia program (zakodowane jak w adresie). Instalator i menedżer pokazują wzorce i adresy; odnośniki robi okno rozmowy (bez udziału skryptu), klik otwiera przeglądarkę systemu. Tylko wtyczki JS |
 | `xmpp` | API 3: `{ "namespaces": ["urn:przyklad:gra:1"] }` – do 8 przestrzeni nazw XML własnych rozszerzeń XMPP (`urn:`, `http://` albo `https://`, do 200 znaków ASCII); razem z uprawnieniem `xmpp`. Przestrzenie programu (lista kontaktów, logowanie, pokoje, archiwum, PEP, rozszerzenia wiadomości, cały `jabber:`…) są zabronione – lista w `crates/hejka-core/src/xmpp_ns.rs`. Program ogłasza przestrzenie włączonych wtyczek w `disco#info` i skrócie caps; instalator je pokazuje. Tylko wtyczki JS |
@@ -536,7 +536,7 @@ wiedzieć, czemu nic się nie otworzyło).
 | `avatar-hint` | 2 | `id`, `hash` (SHA-1, 40 znaków szesnastkowych, albo `null` – bez awatara) albo `version` (do 64 znaków ASCII bez spacji, np. czas zmiany) | kontakt ma awatar o tym skrócie albo w tej wersji; program poprosi o obrazek (`avatar-get`), jeśli go nie ma – przy wersji pamięta obrazek pod nią, więc prosi tylko po jej zmianie |
 | `avatar` | 2 | `id`, `data` (base64 albo `null`), `version` (ta z `avatar-hint`, gdy sieć podaje wersje) | obrazek awatara: PNG, JPEG, GIF albo WebP do 256 KiB – sprawdza i skrót (albo klucz wersji) liczy program |
 | `directory-result` | 2 | `request` (z `directory-search`), `items` (do 100: `id`, `nick`, `first`, `last`, `city`, `birth`, `status` – wszystkie poza `id` mogą nie być) albo `error` (tekst) | wyniki katalogu do okna wyszukiwania; odpowiedź na inne niż trwające wyszukiwanie – odrzucona |
-| `notify` | 2 | `title`, `text` | powiadomienie (uprawnienie `notify`; najwyżej jedno na sekundę); bez dymka i na ekranie telefonu – pasek komunikatu w oknie głównym (jak `notify` wtyczek JS) |
+| `notify` | 2 | `title`, `text` | powiadomienie (uprawnienie `notify`; najwyżej jedno na sekundę – od programu 0.8.4 częstsze czekają w kolejce do 8, a ponad nią dołączają się do ostatniego czekającego, wcześniej były odrzucane); bez dymka i na ekranie telefonu – pasek komunikatu w oknie głównym (jak `notify` wtyczek JS) |
 | `storage-get` / `storage-set` | 2 | `key`; `value` (tekst albo `null` – usunięcie) | dane wtyczki (uprawnienie `storage`, te same limity co dla wtyczek JS); odczyt – zdarzenie `storage` |
 | `http-get` | 2 | `request` (własny numer), `url`, `max` (bajty, domyślnie 256 KiB, do 1 MiB) | pobranie `https://` z hostów `plugin.http` (uprawnienie `http`; `http://` – tylko z hostów `plain`, bez portu), bez przekierowań i adresów lokalnych; wynik – zdarzenie `http-response` |
 | `http-post` | 2 | jak `http-get` oraz `body` (tekst, do 64 KiB) i `type` (domyślnie `text/plain; charset=utf-8`) | wysłanie treści żądaniem `POST` – zasady jak w `http-get`; wynik – zdarzenie `http-response` |
@@ -551,8 +551,9 @@ wiedzieć, czemu nic się nie otworzyło).
 | `attention` | 3 | `from` | kontakt prosi o uwagę – jak „Zwróć uwagę” w XMPP (dźwięk, potrząśnięcie okna według ustawień) |
 | `hook-register` / `hook-send` | 3 | `name`; `data` (do 16 KiB) | zaczepy – wiadomości między wtyczkami, zasady jak dla wtyczek JS; zaczep zgłasza się dla wtyczki (wszystkich jej sesji), wiadomość ze zdarzenia `hook` trafia do każdej połączonej sesji |
 | `account-password` | 3 | `password` | nowe hasło konta tej sesji do magazynu haseł programu (np. po zmianie hasła w sieci) – tylko hasło, które użytkownik wpisał w polu hasła (`kind: password`) ostatniego okna wtyczki i zatwierdził przyciskiem `ok`, `yes` albo `accept`; inne – odrzucone. Program pokazuje komunikat o zapisaniu |
-| `dialog` | 3 | `request` (własny numer), `title`, `text`, `buttons`, `fields`, `image`, `table` (opis niżej) | okno dialogowe wtyczki w oknie programu; odpowiedź – zdarzenie `dialog-reply` |
+| `dialog` | 3 | `request` (własny numer), `title`, `text`, `buttons`, `fields`, `image`, `table`; od 0.8.4 także `busy`, `keep`, `card` (opis niżej) | okno dialogowe wtyczki w oknie programu; odpowiedź – zdarzenie `dialog-reply` |
 | `dialog-close` | 3 | `request` | zamknięcie okna wtyczki bez odpowiedzi |
+| `info` | 3 | `rows` – do 12 par `["napis", "wartość"]` (napis do 64 znaków, niepusty; wartość do 200) | stan konta tej sesji w karcie „Stan” strony wtyczki w oknie „Dodatki” (np. połączenie, GG Premium, liczba kontaktów) – od programu 0.8.5; pusta lista usuwa stan; koniec sesji też; program pokazuje ostatnie wiersze pod adresem konta |
 | `save-file` | 3 | `request` (własny numer), `name` (proponowana nazwa, do 128 znaków), `text` (do 4 MiB) | zapis tekstu w pliku wybranym przez użytkownika w oknie „Zapisz jako” (np. eksport listy kontaktów); wynik – `save-file-reply`; opis niżej |
 | `open-file` | 3 | `request`, `title` (tytuł okna, może nie być) | wybór pliku przez użytkownika w oknie „Otwórz” (np. import listy); treść – `open-file-reply`; opis niżej |
 | `file-offer` | 3 | `transfer` (własny numer, poniżej 2³¹), `from`, `name`, `size` (1 B – 1 GiB) | kontakt wysyła plik – program pyta użytkownika (`file-accept` / `file-reject`) |
@@ -588,9 +589,32 @@ aktywnych sesji, kod z obrazka, zmiana hasła):
   0.8.3 – `choice`: lista rozwijana z `options`, 1–16 napisów), `max` (1–1000 znaków, domyślnie 200), `value`
   (pola tekstowe i wyboru – wybór spoza `options` to pierwsza możliwość; pole hasła zaczyna puste). W odpowiedzi
   pole wyboru ma zawsze jedną z `options`.
-- `image` – PNG, JPEG albo GIF do 64 KiB (base64; rodzaj sprawdza program po zawartości).
+- `image` – PNG, JPEG albo GIF do 64 KiB (base64; rodzaj sprawdza program po zawartości); od 0.8.4 także WebP
+  i do 256 KiB (jak awatar kontaktu). W oknie z kartą (`card`) obrazek jest awatarem osoby.
 - `table` – `columns` (1–8) i `rows` (do 100; komórki – tekst albo liczba, do 200 znaków; brakujące puste).
-- Okno musi mieć tytuł, tekst, pola albo tabelę. Na konto najwyżej jedno okno naraz: następna akcja `dialog`
+- `busy` (od 0.8.4) – okno czekające z animacją z puli programu: `draw` – losowanie (przewijające się
+  sylwetki osób pod ramką), `wait` – wirujące koło. Wtyczka wybiera tylko rodzaj – grafika i ruch są
+  programu (w barwach skórki; ruch zatrzymany, gdy system prosi o ograniczenie ruchu albo „Animacja okien”
+  jest wyłączona). Okno z `busy` ma tylko tytuł, tekst i przyciski – domyślnie `["cancel"]`; pola, tabela,
+  karta i obrazek – odrzucone.
+- `keep` (od 0.8.4) – przyciski tego okna (bez `cancel`), po których okno **nie znika**: program wysyła
+  `dialog-reply` i czeka z wyłączonymi przyciskami na następną akcję `dialog` wtyczki (dowolny `request` –
+  np. okno z animacją albo wynik), która podmienia zawartość w miejscu, płynnym przejściem. Bez niej
+  (ani `dialog-close`) w 10 s program zamyka okno. Zamknięcie okna przez użytkownika w tym czasie –
+  `dialog-reply` z `cancel` dla tego `request`.
+- `card` (od 0.8.4) – karta osoby: `name` (niepusty, do 120 znaków) i `details` – do 12 par `[etykieta,
+  wartość]` (etykieta do 40 znaków, wartość – tekst albo liczba do 1000 znaków, z podziałem wierszy; pary
+  z pustą wartością program pomija). Awatar to `image`; bez niego – sylwetka programu (kształt awatara ze
+  skórki). Wszystko wstawiane jako tekst. Na telefonie karta układa się w kolumnie.
+
+```json
+{ "request": 3, "title": "Losowanie", "text": "Szukam osoby…", "busy": "draw" }
+{ "request": 3, "title": "Wylosowana osoba", "buttons": ["ok", "yes"], "keep": ["yes"],
+  "labels": { "ok": "Rozmawiaj", "yes": "Losuj ponownie" }, "image": "<base64 JPEG>",
+  "card": { "name": "Ola", "details": [["Wiek", 27], ["Miasto", "Kraków"], ["O mnie", "Lubię góry."]] } }
+```
+
+- Okno musi mieć tytuł, tekst, pola, tabelę albo kartę. Na konto najwyżej jedno okno naraz: następna akcja `dialog`
   z tym samym `request` odświeża okno (np. nowa lista sesji), z innym – jest odrzucana, dopóki pierwsze nie
   dostanie odpowiedzi albo `dialog-close`. Okna kilku kont czekają w kolejce jednego okna programu. Koniec
   sesji konta zamyka jej okno.

@@ -88,8 +88,12 @@ const MAX_REASON: usize = 300;
 /// Najdłuższy tytuł i treść powiadomienia wtyczki (znaki).
 const MAX_NOTIFY_TITLE: usize = 120;
 const MAX_NOTIFY_TEXT: usize = 400;
-/// Najkrótsza przerwa między powiadomieniami wtyczki.
+/// Najkrótsza przerwa między powiadomieniami wtyczki – częstsze czekają w kolejce.
 const NOTIFY_GAP: Duration = Duration::from_secs(1);
+/// Najwięcej powiadomień w kolejce; następne dołączają się do ostatniego (nic nie przepada).
+const NOTIFY_QUEUE: usize = 8;
+/// Jak długo okno wtyczki zostaje otwarte po przycisku z `keep`, czekając na następne okno.
+const KEEP_WAIT: Duration = Duration::from_secs(10);
 /// Najdłuższy klucz danych wtyczki (sprawdza go też program).
 const MAX_STORAGE_KEY: usize = 64;
 /// Czas wiadomości zaległej: nie starszy niż 2000-01-01 i nie z przyszłości (z zapasem 5 min).
@@ -173,6 +177,44 @@ pub trait PluginHost: Send + Sync {
         let _ = target;
         Err("okna programu niedostępne".into())
     }
+    /// Stan konta tej sesji na stronie wtyczki w oknie „Dodatki” (API 3, `info`, program 0.8.5):
+    /// pary napis – wartość, sprawdzone przez sesję; pusta lista – bez stanu.
+    fn info(&self, rows: &[(String, String)]) -> Result<(), String> {
+        let _ = rows;
+        Ok(())
+    }
+}
+
+/// Najwięcej wierszy stanu wtyczki (`info`) i ich długości.
+pub const MAX_INFO_ROWS: usize = 12;
+pub const MAX_INFO_LABEL: usize = 64;
+pub const MAX_INFO_VALUE: usize = 200;
+
+/// Wiersze akcji `info`: `{"rows": [["napis", "wartość"], …]}` – teksty bez znaków sterujących,
+/// z limitami; pusty napis – błąd.
+pub fn info_rows(args: &Value) -> Result<Vec<(String, String)>, String> {
+    let rows = args
+        .get("rows")
+        .and_then(Value::as_array)
+        .ok_or("brak „rows”")?;
+    if rows.len() > MAX_INFO_ROWS {
+        return Err(format!("najwięcej {MAX_INFO_ROWS} wierszy „info”"));
+    }
+    rows.iter()
+        .map(|r| {
+            let (Some(l), Some(v)) = (
+                r.get(0).and_then(Value::as_str),
+                r.get(1).and_then(Value::as_str),
+            ) else {
+                return Err("wiersz „info”: para [napis, wartość]".to_owned());
+            };
+            let l = contact::clean_text(l, MAX_INFO_LABEL);
+            if l.is_empty() {
+                return Err("wiersz „info”: pusty napis".to_owned());
+            }
+            Ok((l, contact::clean_text(v, MAX_INFO_VALUE)))
+        })
+        .collect()
 }
 
 /// Dozwolony cel połączenia: host (dokładnie albo `*.domena` – poddomeny) i port.
@@ -237,7 +279,8 @@ pub struct Config {
     /// Funkcje sieci z opisu wtyczki (`protocol.features`, API 3), np. `rooms`.
     pub features: Vec<String>,
     /// Tylko testy: żądania HTTP wtyczki idą zwykłym TCP pod ten adres (serwer testowy usług),
-    /// po tych samych sprawdzeniach adresu i hosta. Program zawsze `None`.
+    /// po tych samych sprawdzeniach adresu i hosta. Program – tylko w teście okna
+    /// (`HEJKA_TEST_PLUGIN_HTTP` z osobnym katalogiem danych), zwykle `None`.
     pub http_test: Option<std::net::SocketAddr>,
 }
 
@@ -320,6 +363,8 @@ struct Session {
     /// Odpowiedzi programu na akcje (dane wtyczki) – oddawane po obsłudze bieżących akcji.
     queue: VecDeque<Value>,
     last_notify: Option<Instant>,
+    /// Powiadomienia czekające na swoją kolej ([`NOTIFY_GAP`]): (tytuł, tekst).
+    notes: VecDeque<(String, String)>,
     closed: bool,
     /// Wersje awatarów z `avatar-hint` (klucz pamięci awatarów → wersja) – dla `avatar-get`.
     avatar_versions: HashMap<String, String>,
@@ -331,6 +376,9 @@ struct Session {
     search_seq: u32,
     /// Otwarte okno wtyczki (API 3) – najwyżej jedno na sesję.
     dialog: Option<Dialog>,
+    /// Okno zostawione otwarte po przycisku z `keep` (numer prośby, termin): czeka na następną
+    /// akcję `dialog` albo `dialog-close`; po terminie program je zamyka.
+    kept: Option<(u32, Instant)>,
     /// Hasła wpisane przez użytkownika w ostatniej odpowiedzi okna – jedyne, które wtyczka może
     /// zapisać akcją `account-password`.
     typed_passwords: Vec<String>,
@@ -384,11 +432,13 @@ async fn run(
         http: Vec::new(),
         queue: VecDeque::new(),
         last_notify: None,
+        notes: VecDeque::new(),
         closed: false,
         avatar_versions: HashMap::new(),
         search: 0,
         search_seq: 0,
         dialog: None,
+        kept: None,
         typed_passwords: Vec::new(),
         rooms: HashSet::new(),
         invites: HashSet::new(),
@@ -428,7 +478,16 @@ async fn run(
                 None => std::future::pending().await,
             }
         };
+        // Sprawy programu (kolejka powiadomień, okno czekające na wtyczkę) – bez zdarzeń dla niej.
+        let chores_at = s.chores_at();
+        let chores = async {
+            match chores_at {
+                Some(at) => tokio::time::sleep_until(at).await,
+                None => std::future::pending().await,
+            }
+        };
         tokio::select! {
+            () = chores => s.chores(),
             cmd = cmd_rx.recv() => match cmd {
                 Some(cmd) => s.command(cmd),
                 // Aplikacja porzuciła uchwyt – koniec sesji.
@@ -450,6 +509,56 @@ async fn run(
 }
 
 impl Session {
+    /// Najbliższa chwila spraw programu: powiadomienie z kolejki albo koniec czekania okna.
+    fn chores_at(&self) -> Option<Instant> {
+        let note = (!self.notes.is_empty()).then(|| {
+            self.last_notify
+                .map_or_else(Instant::now, |t| t + NOTIFY_GAP)
+        });
+        let kept = self.kept.map(|(_, at)| at);
+        note.into_iter().chain(kept).min()
+    }
+
+    fn chores(&mut self) {
+        let now = Instant::now();
+        if self.kept.is_some_and(|(_, at)| at <= now) {
+            // Wtyczka nie podała następnego okna – okno programu się zamyka.
+            self.close_dialog();
+        }
+        if self.last_notify.is_none_or(|t| now >= t + NOTIFY_GAP)
+            && let Some((title, text)) = self.notes.pop_front()
+        {
+            self.last_notify = Some(now);
+            if let Some(host) = &self.cfg.host
+                && let Err(e) = host.notify(&title, &text)
+            {
+                eprintln!("wtyczka {}: notify: {e}", self.cfg.plugin);
+            }
+        }
+    }
+
+    /// Powiadomienie wtyczki: od razu albo w kolejce (najwyżej jedno na [`NOTIFY_GAP`]); pełna
+    /// kolejka – tekst dołącza do ostatniego czekającego, nic nie przepada bez śladu.
+    fn notify(&mut self, title: String, text: String) -> Result<(), String> {
+        let host = self.cfg.host.clone().ok_or("powiadomienia niedostępne")?;
+        let now = Instant::now();
+        if self.notes.is_empty() && self.last_notify.is_none_or(|t| now >= t + NOTIFY_GAP) {
+            self.last_notify = Some(now);
+            return host.notify(&title, &text);
+        }
+        if self.notes.len() < NOTIFY_QUEUE {
+            self.notes.push_back((title, text));
+        } else if let Some(last) = self.notes.back_mut() {
+            let joined = if last.0 == title {
+                format!("{}\n{text}", last.1)
+            } else {
+                format!("{}\n{title}: {text}", last.1)
+            };
+            last.1 = joined.chars().take(MAX_NOTIFY_TEXT).collect();
+        }
+        Ok(())
+    }
+
     fn emit(&self, ev: Event) {
         let _ = self.events.send(ev);
     }
@@ -718,10 +827,28 @@ impl Session {
             }
             // Odpowiedź z okna wtyczki (API 3) – tylko na otwarte okno, sprawdzona z jego opisem.
             Command::Plugin { name, data } if self.v3() && name == "dialog-reply" => {
-                let Some(dialog) = &self.dialog else { return };
+                let Some(dialog) = &self.dialog else {
+                    // Okno czekające po `keep` zamknięte przez użytkownika (✕) – wtyczka dostaje
+                    // „cancel”, żeby nie podała następnego okna.
+                    let request = u32_arg(&data, "request");
+                    let cancel = data["button"].as_str() == Some("cancel");
+                    let Some((r, _)) = self.kept.filter(|(r, _)| cancel && Some(*r) == request)
+                    else {
+                        return;
+                    };
+                    self.kept = None;
+                    self.typed_passwords.clear();
+                    let ev = self.event(
+                        "dialog-reply",
+                        json!({ "request": r, "button": "cancel", "values": {} }),
+                    );
+                    return self.deliver(ev);
+                };
                 match dialog.reply(&data) {
                     Ok(reply) => {
                         self.typed_passwords = dialog.typed_passwords(&reply);
+                        let keep = reply["button"].as_str().is_some_and(|b| dialog.keeps(b));
+                        self.kept = keep.then(|| (dialog.request, Instant::now() + KEEP_WAIT));
                         self.dialog = None;
                         self.gesture = Some(Instant::now());
                         self.event("dialog-reply", reply)
@@ -1256,11 +1383,6 @@ impl Session {
                 }
             }
             "notify" => {
-                let host = self.cfg.host.clone().ok_or("powiadomienia niedostępne")?;
-                let now = Instant::now();
-                if self.last_notify.is_some_and(|t| now < t + NOTIFY_GAP) {
-                    return Err("zbyt częste powiadomienia".into());
-                }
                 let title = args
                     .get("title")
                     .and_then(Value::as_str)
@@ -1272,8 +1394,12 @@ impl Session {
                     .map(|t| contact::clean_text(t, MAX_NOTIFY_TEXT))
                     .filter(|t| !t.is_empty())
                     .ok_or("brak „text”")?;
-                self.last_notify = Some(now);
-                host.notify(&title, &text)?;
+                self.notify(title, text)?;
+            }
+            "info" => {
+                let rows = info_rows(args)?;
+                let host = self.cfg.host.clone().ok_or("strona wtyczki niedostępna")?;
+                host.info(&rows)?;
             }
             "storage-get" | "storage-set" => {
                 let host = self.cfg.host.clone().ok_or("dane wtyczki niedostępne")?;
@@ -1316,6 +1442,7 @@ impl Session {
                 }
                 host.dialog(Some(&d))?;
                 self.dialog = Some(d);
+                self.kept = None;
             }
             "hook-register" | "hook-send" => {
                 let host = self.cfg.host.clone().ok_or("zaczepy niedostępne")?;
@@ -1425,7 +1552,9 @@ impl Session {
             "open" | "open-url" => self.open_action(name, args)?,
             "dialog-close" => {
                 let request = u32_arg(args, "request").ok_or("brak „request”")?;
-                if self.dialog.as_ref().is_some_and(|d| d.request == request) {
+                if self.dialog.as_ref().is_some_and(|d| d.request == request)
+                    || self.kept.is_some_and(|(r, _)| r == request)
+                {
                     self.close_dialog();
                 }
             }
@@ -1436,7 +1565,8 @@ impl Session {
 
     /// Zamyka okno wtyczki (koniec sesji, `dialog-close`).
     fn close_dialog(&mut self) {
-        if self.dialog.take().is_some()
+        let open = self.dialog.take().is_some();
+        if (self.kept.take().is_some() || open)
             && let Some(host) = &self.cfg.host
         {
             let _ = host.dialog(None);

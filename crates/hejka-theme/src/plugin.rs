@@ -232,6 +232,9 @@ pub enum Place {
     /// API 3: menu pola pisania i wiadomości w oknie rozmowy – tekst w zdarzeniu `command`
     /// (wzór `OnMsgContent/Popup`).
     Text,
+    /// API 3 (program 0.8.5): przycisk na stronie wtyczki w oknie „Dodatki” – działania
+    /// konfiguracyjne, które nie zaśmiecają menu programu (`group` – nagłówek grupy przycisków).
+    Settings,
 }
 
 /// Polecenie wtyczki (pozycja menu albo przycisk). Kliknięcie daje wtyczce zdarzenie `command`.
@@ -270,6 +273,12 @@ pub struct Field {
     pub max: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub min: Option<i64>,
+    /// API 3 (program 0.8.5): nagłówek grupy pól na stronie wtyczki.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
+    /// API 3 (program 0.8.5): krótki opis pod polem.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub help: Option<String>,
 }
 
 impl Field {
@@ -810,7 +819,14 @@ struct RawField {
     min: Option<i64>,
     #[serde(default)]
     max: Option<i64>,
+    #[serde(default)]
+    group: Option<String>,
+    #[serde(default)]
+    help: Option<String>,
 }
+
+/// Najdłuższy opis pola ustawień (`help`).
+pub const MAX_HELP: usize = 300;
 
 fn bad(m: impl Into<String>) -> Error {
     Error::Package(m.into())
@@ -854,6 +870,20 @@ fn field(raw: RawField) -> Result<Field, Error> {
             (Some(lo), Some(hi))
         }
     };
+    let group = match &raw.group {
+        Some(g) => Some(self::label(g, &format!("pole „{}”, „group”", raw.id))?),
+        None => None,
+    };
+    let help = match &raw.help {
+        Some(h) => {
+            let h = clean_text(h, MAX_HELP, false);
+            if h.is_empty() {
+                return Err(bad(format!("pole „{}”: pusty opis „help”", raw.id)));
+            }
+            Some(h)
+        }
+        None => None,
+    };
     let mut f = Field {
         id: raw.id,
         label,
@@ -861,6 +891,8 @@ fn field(raw: RawField) -> Result<Field, Error> {
         default: Value::Null,
         min,
         max,
+        group,
+        help,
     };
     let default = raw.default.unwrap_or(match f.kind {
         FieldType::Bool => Value::Bool(false),
@@ -1045,12 +1077,12 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
             )));
         }
         let what = format!("polecenie „{}”", c.id);
-        let api3 = matches!(c.place, Place::Contacts | Place::Text)
+        let api3 = matches!(c.place, Place::Contacts | Place::Text | Place::Settings)
             || c.icon.is_some()
             || c.group.is_some();
         if api3 && raw.api < 3 {
             return Err(bad(format!(
-                "{what}: miejsca „contacts” i „text”, „icon” i „group” wymagają API w wersji 3"
+                "{what}: miejsca „contacts”, „text” i „settings”, „icon” i „group” wymagają API w wersji 3"
             )));
         }
         if protocol.is_some() && matches!(c.place, Place::Contacts | Place::Text) {
@@ -1084,6 +1116,12 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
         let f = field(f)?;
         if settings.iter().any(|x| x.id == f.id) {
             return Err(bad(format!("pole ustawień „{}” powtórzone", f.id)));
+        }
+        if (f.group.is_some() || f.help.is_some()) && raw.api < 3 {
+            return Err(bad(format!(
+                "pole „{}”: „group” i „help” wymagają API w wersji 3",
+                f.id
+            )));
         }
         settings.push(f);
     }
@@ -1823,6 +1861,37 @@ mod tests {
         };
         assert!(raw(3, r#","states":["available","invisible"]"#).contains("protocol.invisible"));
         assert!(raw(2, r#","states":["available"]"#).contains("wymagają API w wersji 3"));
+    }
+
+    /// Program 0.8.5: działania na stronie wtyczki (`settings`), grupy i opisy pól ustawień.
+    #[test]
+    fn api3_settings_place_groups_and_help() {
+        let load3 = |plugin: &str| load(&manifest(plugin), &files(b"1;")).map(|(p, _)| p);
+        let p = load3(
+            r#"{"api":3,"script":"plugin.js","commands":[{"id":"x","label":"X","place":"settings","group":"Konto"}],
+                "settings":[{"id":"a","label":"A","type":"bool","group":" Rozmowy ","help":"Opis\u0007 pola"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(p.commands[0].place, Place::Settings);
+        assert_eq!(p.settings[0].group.as_deref(), Some("Rozmowy"));
+        assert_eq!(p.settings[0].help.as_deref(), Some("Opis pola"));
+        for (plugin, why) in [
+            (
+                r#"{"api":2,"script":"plugin.js","commands":[{"id":"x","label":"X","place":"settings"}]}"#,
+                "API w wersji 3",
+            ),
+            (
+                r#"{"api":2,"script":"plugin.js","settings":[{"id":"a","label":"A","type":"bool","group":"G"}]}"#,
+                "API w wersji 3",
+            ),
+            (
+                r#"{"api":3,"script":"plugin.js","settings":[{"id":"a","label":"A","type":"bool","help":"  "}]}"#,
+                "pusty opis",
+            ),
+        ] {
+            let e = load3(plugin).map(|_| ()).unwrap_err().to_string();
+            assert!(e.contains(why), "{plugin}: {e}");
+        }
     }
 
     #[test]

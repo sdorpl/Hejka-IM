@@ -11,3 +11,6 @@
 /graphify-out/
 # kopie robocze agentów Claude Code (git worktree)
 /.claude/worktrees/
+
+# Konfiguracja Firebase (FCM) – poza repo, nie commitować
+google-services.json

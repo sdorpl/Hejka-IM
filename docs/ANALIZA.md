@@ -730,9 +730,15 @@ użytkownika 2026-12-07 – wtyczki JS w Web Workerze teraz, WASM później. SDK
 - **Okna.** Menedżer wtyczek to zakładka „Wtyczki” okna „Dodatki” (Program → „Dodatki…”; do 2026-12-07 także
   podmenu Program → Wtyczki → „Menedżer wtyczek…” – usunięte jako powtórzenie „Dodatków”, wzór AQQ 3.0 ma w menu
   Program jedną pozycję „Dodatki dla AQQ”):
-  lista ze stanem (działa, wyłączona, błąd, zawieszona), na stronie wtyczki „Wtyczka włączona”, opis, ostatni
-  komunikat (`log`), uprawnienia z polami do odebrania, polecenia i pola ustawień z „Zapisz ustawienia” (rysuje
-  je program, tylko tekst). Ustawienia → Dodatki: wtyczki z polem „włączona”, „Ustawienia…” i „Usuń”. Instalator
+  lista ze stanem (działa, wyłączona, błąd, zawieszona), na stronie wtyczki (od 0.8.5 w kartach) nagłówek
+  z przełącznikiem „Włączona”, karta „Stan” (stan wtyczki, ostatni komunikat `log`, u wtyczki sieci stan każdego
+  połączonego konta z akcji `info` – np. GG Premium), „Ustawienia” (pola w grupach `group` z opisami `help`,
+  przełączniki zamiast pól wyboru, zapis od razu – bez „Zapisz ustawienia”), „Działania” (przyciski poleceń
+  z miejscem `settings`, w grupach; nieaktywne, gdy wtyczka nie działa), „Źródła powiadomień” i zwinięte
+  „Szczegóły i uprawnienia” (autor, licencja, opis, uprawnienia z polami do odebrania, serwery, polecenia
+  w innych oknach) – rysuje je program, tylko tekst. Menu ikony sieci z wtyczki ma „Ustawienia sieci …”
+  (strona wtyczki). Odstępstwo od wzoru: wtyczka GG AQQ ma działania konta i listy w menu programu i ikony –
+  Hejka trzyma je na stronie dodatku (zlecenie użytkownika 2026-12-12), w menu zostaje losowanie rozmówcy. Ustawienia → Dodatki: wtyczki z polem „włączona”, „Ustawienia…” i „Usuń”. Instalator
   pokazuje uprawnienia („instalacja oznacza zgodę”) i „Włącz wtyczkę po instalacji”. Polecenia: menu Program
   wprost (nad „Dodatki…”, jak pozycje wtyczek w AQQ), koniec menu kontaktu, przyciski na końcu paska okna rozmów.
 - **Stan.** `plugins.json`: włączona, zatwierdzone uprawnienia, wartości ustawień, dane wtyczki (`storage`,
@@ -1153,6 +1159,18 @@ do `gg.wasm` i uruchamiany przez wykonawcę WASM w rdzeniu (`crates/hejka-wasm`,
     końca – losowanie odpowiadało już tylko „Losowanie już trwa”), a odrzucone okno (`dialog`, np. drugie okno
     konta), strona i okno pliku po kliknięciu zostawiały tylko wpis w dzienniku; teraz `http-response` z błędem
     i komunikat programu.
+  - *Hejka – okno losowania z animacją i kartą z awatarem (program 0.8.4, dodatek 3.8.0, 2026-12-11).* Wzór
+    (klient GG na Androida) po „Losuj” zmienia ekran na animację i potem kartę osoby ze zdjęciem; Hejka robi to
+    w jednym oknie wtyczki, bez HTML wtyczki: przycisk „Losuj” ma `keep` (okno nie znika, czeka na następne okno
+    dodatku), dodatek od razu podaje okno z `busy: "draw"` (animacja programu – taśma sylwetek pod ramką, kolory
+    z akcentu skórki) i „Anuluj”, a po zdarzeniu `vegas/roulette_result` pobiera awatar osoby tym samym adresem
+    co awatary kontaktów (`avatars.gg.pl/<numer>/s,big`; HTTPS, zapasowo HTTP; bez tokenu sesji – adres jest
+    publiczny) i podmienia okno kartą (`card` + `image`). Awatar czeka najwyżej 8 s – potem karta z sylwetką
+    programu. Anulowanie w czasie losowania – odpowiedź usługi i późniejsze zdarzenie pomijane; „Losuj
+    ponownie” po anulowaniu, gdy żądanie jeszcze w drodze, czeka na to samo żądanie (bez drugiego do usługi).
+    Limit, brak dopasowania i błąd – komunikat w tym samym oknie („Losuj ponownie”, „Zmień kryteria”,
+    „Zamknij”), a nie powiadomienie. Czy `avatars.gg.pl` ma zdjęcia wylosowanych (osób spoza listy) i po HTTPS –
+    do sprawdzenia numerem testowym.
   - *Zdarzenia, błędy, losowanie (ustalone 2026-12-11 przy dodatku 3.6).* `EVENT110` (0x84) klient potwierdza
     `ACK110` rodzaju **6** (numer z pola 2, pole 3 „zrozumiane” – wynik obsługi), dane JSON ma rodzaj 2, typ
     tekstowy w polu 4. `SrvError` (0x9f) – potwierdzenie rodzaju **5**. Odrzucenie DCC7: pakiet 0x22 = nadawca
@@ -1196,6 +1214,19 @@ do `gg.wasm` i uruchamiany przez wykonawcę WASM w rdzeniu (`crates/hejka-wasm`,
     powiadomień jednym `CliNotify` (0xa2: flagi, kontakty numer+grupa) zamiast `NOTIFY105_*`; zmiana stanu
     `CliStatusChange` (0xa7). Dodatek loguje się wariantem GG 11 z libgadu (skrót SHA-1) – sprawdzone na
     prawdziwym serwerze, zmiana niepotrzebna; wariant mobilny to zapas, gdyby serwer wycofał skróty.
+  - *Tokeny i odmowy logowania (z kodu klienta, 2026-12-11).* Pole `loginToken` (18) logowania klient
+    zostawia zawsze puste – logowania tokenem zamiast hasła w kliencie nie ma; jedynym „nowoczesnym” tokenem jest
+    `IMTOKEN` (`SrvAccessToken`, 0x8c) z sesji. Klient trzyma go dla numeru konta (nowy zastępuje stary),
+    usuwa przy rozłączeniu, a żądanie usługi HTTP **czeka na token** konta, zamiast od razu zgłaszać błąd; bez
+    tokenu albo po HTTP żądanie nie wychodzi. Na 401 klient nie ma osobnej obsługi (nie odświeża tokenu).
+    Powitanie: na stare 0x01 klient odpowiada bez `magicResponse`, na `SrvWelcome` (0x9c) – z nią. Odmowa
+    (0x43 – powód 4 B, 0xb2 – pole 1) kończy łączenie bez ponawiania i pokazuje powód: 1 – zły numer albo
+    hasło, 3 – konto zablokowane, 5 – konto usunięte, -1 – problem z profilem („usuń profil i dodaj
+    ponownie”), inne – „błąd logowania: <kod>”. Hejka (dodatek 3.8.0): powitanie 0x9c (ziarno do skrótu SHA-1
+    i odpowiedź na klucz w polu 21 logowania), odmowy 0x43 i 0xb2 z tymi komunikatami i bez ponawiania (wcześniej
+    dodatek ich nie znał: czekał do limitu czasu i ponawiał logowanie złym hasłem), żądania usług tuż po
+    zalogowaniu czekają na `IMTOKEN` do 20 s (potem – i przy rozłączeniu – komunikat danej funkcji), nagłówek
+    z tokenem dokładany przy wysyłce (zawsze najnowszy token).
   - *Lista i katalog z usług HTTP (Hejka – dodatek na bibliotece gadu, 2026-12-11).* Klient GG na Androida nie
     używa `USERLIST100` ani `PUBDIR50`: listę czyta z `contacter.mpa.gg.pl` (`GET /contactList/user,<numer>?
     groups=all&attributes=…`, w odpowiedzi `x-contactlist-version`, grupy `gid`/`name`/`type` i kontakty

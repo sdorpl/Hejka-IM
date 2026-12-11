@@ -860,8 +860,8 @@ pub async fn open_addons(app: AppHandle, kind: Option<Kind>) -> Result<(), Strin
             label: "addons",
             title: "Dodatki",
             url,
-            size: (520.0, 420.0),
-            min_size: (420.0, 320.0),
+            size: (560.0, 600.0),
+            min_size: (420.0, 360.0),
         },
         true,
     )
@@ -881,12 +881,19 @@ pub async fn open_plugin_page(app: AppHandle, id: &str) -> Result<(), String> {
             label: "addons",
             title: "Dodatki",
             url: format!("addons.html#plugin:{id}"),
-            size: (520.0, 420.0),
-            min_size: (420.0, 320.0),
+            size: (560.0, 600.0),
+            min_size: (420.0, 360.0),
         },
         true,
     )
     .map(|_| ())
+}
+
+/// Strona wtyczki z okien programu (np. „Ustawienia sieci GG…” w menu ikony sieci).
+#[tauri::command]
+pub async fn open_plugin_settings(app: AppHandle, id: String) -> Result<(), String> {
+    crate::plugins::check_installed(&app.state::<crate::plugins::Plugins>(), &id)?;
+    open_plugin_page(app, &id).await
 }
 
 #[cfg(test)]

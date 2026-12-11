@@ -1,5 +1,7 @@
 // Okno wtyczki protokołowej (API 3, akcja „dialog”): tytuł, tekst, pola tekstowe, hasła i wyboru,
 // obrazek, tabela i przyciski z listy stałych (z napisami programu albo własnymi wtyczki). Dane sprawdził rdzeń; tu wstawiane jako tekst.
+// Od 0.8.4: animacja oczekiwania z puli programu („busy”), karta osoby („card” – awatar z „image” albo
+// sylwetka) i okno zostające po przycisku z „keep” (czeka z wyłączonymi przyciskami na następne okno wtyczki).
 // Kilka kont z oknem naraz – okno pokazuje pierwsze, po odpowiedzi następne.
 "use strict";
 
@@ -15,6 +17,8 @@ const DEFAULTS = ["ok", "yes", "accept"];
 
 let current = null;
 let answering = false;
+/** Okno pokazało już jakąś zawartość (pierwsza bez animacji wejścia – okno samo się otwiera). */
+let shown = false;
 
 function el(tag, text) {
   const e = document.createElement(tag);
@@ -22,18 +26,51 @@ function el(tag, text) {
   return e;
 }
 
-function show(v) {
+/** Dane okna bez znacznika czekania – do porównania, czy wtyczka podała nową zawartość. */
+function shape(d) {
+  return JSON.stringify({ ...d, waiting: undefined });
+}
+
+/** Czekanie po przycisku z „keep”: przyciski wyłączone do następnego okna wtyczki. */
+function setWaiting(on) {
+  document.body.classList.toggle("waiting", on);
+  for (const b of $("#buttons").querySelectorAll("button")) b.disabled = on;
+}
+
+function show(v, fresh) {
   current = v;
   const d = v.dialog;
+  // Nowa zawartość (np. karta po animacji losowania) wchodzi płynnie.
+  const content = $("#content");
+  content.classList.remove("enter");
+  if (fresh) {
+    void content.offsetWidth;
+    content.classList.add("enter");
+  }
+  const busy = $("#busy");
+  busy.hidden = !d.busy;
+  document.body.classList.toggle("busy", !!d.busy);
+  busy.querySelector(".busy-draw").hidden = d.busy !== "draw";
+  busy.querySelector(".busy-wait").hidden = d.busy !== "wait";
+  const card = $("#card");
+  card.hidden = !d.card;
+  $("#card-name").textContent = d.card ? d.card.name : "";
+  const dl = $("#card-details");
+  dl.replaceChildren();
+  for (const [label, value] of (d.card && d.card.details) || []) dl.append(el("dt", label), el("dd", value));
+  const photo = $("#card-image");
+  photo.hidden = !(d.card && d.image);
+  photo.src = d.card && d.image ? `data:${d.image.type};base64,${d.image.data}` : "";
   const title = d.title || `Wtyczka „${v.plugin}”`;
   document.title = title;
   appWindow.setTitle(title).catch(() => {});
   $("#source").textContent = `Wtyczka „${v.plugin}” – konto ${v.jid}`;
   $("#text").textContent = d.text;
   $("#text").hidden = !d.text;
+  // Obrazek karty jest jej awatarem; bez karty – zwykły obrazek okna (np. kod do przepisania).
   const img = $("#image");
-  img.hidden = !d.image;
-  img.src = d.image ? `data:${d.image.type};base64,${d.image.data}` : "";
+  img.hidden = !d.image || !!d.card;
+  img.src = d.image && !d.card ? `data:${d.image.type};base64,${d.image.data}` : "";
   const box = $("#table-box");
   box.hidden = !d.table;
   $("#head").replaceChildren();
@@ -80,6 +117,7 @@ function show(v) {
     button.addEventListener("click", () => answer(b));
     footer.append(button);
   }
+  setWaiting(!!d.waiting);
   const first = form.querySelector("input, select");
   if (first) first.focus();
 }
@@ -95,21 +133,27 @@ async function load() {
     current = null;
     return appWindow.close();
   }
-  // To samo okno (odświeżenie przez wtyczkę) – wpisane wartości zostają.
-  if (current && current.account === v.account && current.dialog.request === v.dialog.request
-      && JSON.stringify(current.dialog) === JSON.stringify(v.dialog)) return;
-  show(v);
+  const same = current && current.account === v.account && current.dialog.request === v.dialog.request;
+  // To samo okno (odświeżenie przez wtyczkę bez zmian, czekanie po „keep”) – wpisane wartości zostają.
+  if (same && shape(current.dialog) === shape(v.dialog)) {
+    current = v;
+    return setWaiting(!!v.dialog.waiting);
+  }
+  show(v, !!shown);
+  shown = true;
 }
 
 async function answer(button) {
   if (!current || answering) return;
+  // Czekanie na następne okno wtyczki – tylko „Anuluj” (Escape, ✕).
+  if (current.dialog.waiting && button !== "cancel") return;
   answering = true;
   const values = {};
   for (const input of $("#fields").querySelectorAll("input, select")) {
     values[input.dataset.name] = input.value;
   }
+  // „current” zostaje do następnego „load” – okno po „keep” czeka z tą samą zawartością (bez ponownego wejścia).
   const { account, dialog } = current;
-  current = null;
   try {
     await invoke("plugin_dialog_reply", { account, request: dialog.request, button, values });
   } catch (e) {
