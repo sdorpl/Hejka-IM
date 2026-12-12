@@ -3,7 +3,9 @@
 body.settings-window { display: flex; flex-direction: column; user-select: none; }
 
 #pages { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 18px; }
-.page h1 { margin: 0 0 12px; font-size: 16px; color: var(--hk-accent); }
+.page h1 { display: flex; align-items: center; gap: 8px; margin: 0 0 5px; padding-bottom: 6px; font-size: 16px;
+  color: var(--hk-accent); border-bottom: 1px solid var(--hk-card-border); }
+.page h1[data-icon]::before { width: 20px; height: 20px; margin: 0; }
 
 .dashboard { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
 .category {
@@ -16,11 +18,17 @@ body.settings-window { display: flex; flex-direction: column; user-select: none;
   border: 1px solid var(--hk-card-border);
   border-radius: 4px;
 }
-.category h2 { margin: 0 0 4px; font-size: 13px; color: var(--hk-accent); }
+/* Telefon: jedna kolumna (także gdy skórka ustala własną siatkę pulpitu). */
+.mobile .dashboard { grid-template-columns: minmax(0, 1fr); }
+.category { min-width: 0; }
+.category h2 { max-width: 100%; margin: 0 0 4px; font-size: 13px; color: var(--hk-accent); overflow-wrap: anywhere; }
 /* Duża ikona kategorii pulpitu w kolumnie z lewej (wzór: pulpit Ustawień AQQ 3.0; ten sam plik co 16 px). */
 .category:has(h2[data-icon]) { position: relative; padding-left: 52px; }
 .category h2[data-icon]::before { position: absolute; left: 10px; top: 10px; width: 32px; height: 32px; margin: 0; }
 .link { padding: 0; border: 0; background: none; color: var(--hk-link); text-align: left; cursor: pointer; }
+/* Strony w kategorii pulpitu – z ikoną strony (ta sama co w nagłówku strony). */
+.category .link { display: flex; align-items: center; gap: 6px; padding: 2px 0; }
+.category .link[data-icon]::before { margin: 0; }
 .link:hover:not(:disabled) { text-decoration: underline; }
 .link:disabled { color: var(--hk-dim); cursor: default; }
 
@@ -33,6 +41,12 @@ label.check { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
 .account-flags { color: var(--hk-dim); }
 .help { color: var(--hk-muted); }
 
+#back { display: inline-flex; align-items: center; gap: 6px; }
+#back[hidden] { display: none; }
+#back[data-icon]::before { margin: 0; }
+#back { white-space: nowrap; }
+/* Telefon: wąski pasek – sama ikona (podpis w aria-label i title). */
+.mobile #back .back-label { display: none; }
 #settings-bar {
   flex: none;
   display: flex;
@@ -67,19 +81,34 @@ table.keys td { padding: 1px 12px 1px 4px; }
 table.keys td:first-child { white-space: nowrap; color: var(--hk-accent); }
 .mono { font-family: monospace; font-size: 10px; overflow-wrap: anywhere; }
 
-/* Skórki: lista i podgląd (zrzut ekranu skórki) obok siebie; na wąskim ekranie – pod sobą. */
-.skins { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 12px; }
-.skins #skin-list { flex: 1; min-width: 0; max-height: 290px; min-height: 200px; margin: 0; }
+/* Skórki: lista i podgląd (zrzut ekranu skórki) obok siebie, tej samej wysokości; na wąskim ekranie – pod
+   sobą. Pozycja listy: nazwa, pod nią opis w dwóch wierszach (bez ucinania w pół słowa w jednym wierszu). */
+.skins { display: flex; gap: 10px; align-items: stretch; height: 324px; margin-bottom: 12px; }
+.skins #skin-list { flex: 1; min-width: 0; max-height: none; min-height: 0; margin: 0; }
+#skin-list li { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; row-gap: 1px;
+  align-items: center; padding: 5px 8px; }
+#skin-list li > input { grid-row: span 2; margin: 0; }
+#skin-list .addon-name { font-weight: bold; overflow: hidden; text-overflow: ellipsis; }
+#skin-list .addon-meta { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  line-clamp: 2; font-size: 11px; line-height: 1.3; }
+#skin-list li:not(:last-child) { border-bottom: 1px solid var(--hk-line, var(--hk-card-border)); }
 .skin-side { flex: none; width: 250px; display: flex; flex-direction: column; gap: 6px; }
 .skin-side .row { margin: 0; display: flex; gap: 6px; }
 .skin-side .row .button { flex: 1; }
-.skin-preview { height: 290px; display: flex; align-items: center; justify-content: center; padding: 4px;
+.skin-preview { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 4px;
   background: var(--hk-bg-deep); border: 1px solid var(--hk-card-border); }
 .skin-preview img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .skin-preview .help { text-align: center; }
+#fluent-box { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+#fluent-box[hidden] { display: none; }
+#fluent-box .help { flex: 1 1 200px; margin: 0; }
+/* Przyciski pod treścią strony (instalacja, przejście do dodatków) – do prawej, jak pasek okna. */
+#page-skins > .row:last-child, #page-emots > .row:last-child, #page-sounds > .row:last-child { justify-content: flex-end; }
 @media (max-width: 640px) {
-  .skins { flex-direction: column; align-items: stretch; }
+  .skins { flex-direction: column; align-items: stretch; height: auto; }
+  .skins #skin-list { max-height: 50vh; }
   .skin-side { width: auto; }
+  .skin-preview { flex: none; height: 240px; }
 }
 
 /* Strona „Dźwięki”: podpowiedź przy opcji „Dźwięki skórki”. */

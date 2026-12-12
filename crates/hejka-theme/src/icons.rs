@@ -193,6 +193,61 @@ const BUILTIN: &[(&str, &str)] = &[
         include_str!("../../../app/ui/icons/notice-ok.svg"),
     ),
     (
+        "account-add",
+        include_str!("../../../app/ui/icons/account-add.svg"),
+    ),
+    (
+        "advanced",
+        include_str!("../../../app/ui/icons/advanced.svg"),
+    ),
+    ("command", include_str!("../../../app/ui/icons/command.svg")),
+    (
+        "transfers",
+        include_str!("../../../app/ui/icons/transfers.svg"),
+    ),
+    ("avatar", include_str!("../../../app/ui/icons/avatar.svg")),
+    (
+        "system-look",
+        include_str!("../../../app/ui/icons/system-look.svg"),
+    ),
+    (
+        "room-add",
+        include_str!("../../../app/ui/icons/room-add.svg"),
+    ),
+    (
+        "room-list",
+        include_str!("../../../app/ui/icons/room-list.svg"),
+    ),
+    ("sort", include_str!("../../../app/ui/icons/sort.svg")),
+    (
+        "group-add",
+        include_str!("../../../app/ui/icons/group-add.svg"),
+    ),
+    (
+        "collapse",
+        include_str!("../../../app/ui/icons/collapse.svg"),
+    ),
+    (
+        "import-export",
+        include_str!("../../../app/ui/icons/import-export.svg"),
+    ),
+    (
+        "mark-read",
+        include_str!("../../../app/ui/icons/mark-read.svg"),
+    ),
+    ("reopen", include_str!("../../../app/ui/icons/reopen.svg")),
+    ("timer", include_str!("../../../app/ui/icons/timer.svg")),
+    ("notify", include_str!("../../../app/ui/icons/notify.svg")),
+    (
+        "keyboard",
+        include_str!("../../../app/ui/icons/keyboard.svg"),
+    ),
+    ("link", include_str!("../../../app/ui/icons/link.svg")),
+    ("account", include_str!("../../../app/ui/icons/account.svg")),
+    ("proxy", include_str!("../../../app/ui/icons/proxy.svg")),
+    ("skin", include_str!("../../../app/ui/icons/skin.svg")),
+    ("sound", include_str!("../../../app/ui/icons/sound.svg")),
+    (
         "settings-basic",
         include_str!("../../../app/ui/icons/settings-basic.svg"),
     ),

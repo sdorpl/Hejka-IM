@@ -68,6 +68,28 @@ więc biorą barwę ze skórki; warstwa tła Duotone (krycie 20%) daje jaśniejs
 | `notice-wait` | `hourglass` | Komunikat: trwa działanie |
 | `notice-secure` | `lock-simple` | Komunikat: połączenie szyfrowane, certyfikat |
 | `notice-ok` | `check-circle` | Komunikat: gotowe |
+| `account-add` | `user-circle-plus` | Dodaj konto |
+| `advanced` | `wrench` | Zaawansowane |
+| `command` | `lightning` | Komendy (Ad-Hoc) |
+| `transfers` | `arrows-down-up` | Transfery plików |
+| `avatar` | `user-circle` | Awatar |
+| `system-look` | `app-window` | Wygląd systemowy |
+| `room-add` | `plus-circle` | Utwórz (nowy pokój) |
+| `room-list` | `list-bullets` | Lista (pokoi) |
+| `sort` | `sort-ascending` | Sortowanie |
+| `group-add` | `folder-simple-plus` | Dodaj grupę |
+| `collapse` | `arrows-in-line-vertical` | Zwiń i rozwiń grupy |
+| `import-export` | `swap` | Import i eksport |
+| `mark-read` | `checks` | Oznacz jako przeczytane |
+| `reopen` | `arrow-counter-clockwise` | Przywróć zamknięte |
+| `timer` | `timer` | Ustawienia: automatyka |
+| `notify` | `bell` | Powiadomienia |
+| `keyboard` | `keyboard` | Skróty klawiaturowe |
+| `link` | `link` | Powiązania, odnośniki |
+| `account` | `user` | Konto |
+| `proxy` | `globe-hemisphere-west` | Proxy, sieć |
+| `skin` | `paint-brush` | Skórki |
+| `sound` | `speaker-high` | Dźwięki |
 | `settings-basic` | `sliders-horizontal` | Ustawienia: podstawowe (32 px) |
 | `settings-accounts` | `users` | Ustawienia: obsługa kont (32 px) |
 | `settings-look` | `palette` | Ustawienia: wygląd (32 px) |

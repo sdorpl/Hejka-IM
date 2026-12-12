@@ -113,6 +113,9 @@ button { font: inherit; color: inherit; }
 .menu-items button { white-space: nowrap; }
 /* Kolumna ikon z lewej (wzór: menu AQQ z ikonami); pozycje bez ikony wyrównane do tekstu. */
 .menu-items button[role="menuitem"], .popup button[role="menuitem"] { position: relative; display: flex; align-items: center; padding-left: 30px; }
+.menu-items button[role="menuitem"] { min-height: 24px; padding-right: 14px; }
+/* Separator zaczyna się przy tekście, nie pod kolumną ikon (jak menu systemu). */
+.menu-items hr { width: auto; margin: 3px 4px 3px 30px; }
 .menu-items button[role="menuitem"] .key, .menu-items button[role="menuitem"].has-sub::after,
 .popup button[role="menuitem"].has-sub::after { float: none; margin-left: auto; padding-left: 16px; }
 .menu-items button[role="menuitem"][data-icon]::before, .popup button[role="menuitem"][data-icon]::before { position: absolute; left: 8px; top: 50%; margin-top: -8px; }

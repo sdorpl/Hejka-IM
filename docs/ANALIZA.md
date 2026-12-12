@@ -5,6 +5,10 @@ decyzje własne, okno po oknie. Stan funkcji – `docs/PLAN.md`.
 
 ## Lista kontaktów (wzór: okno główne `frmMain`)
 
+- **Menu okna głównego (2026-12-12):** każda pozycja „Program”, „Kontakty” (z podmenu) ma ikonę w kolumnie ikon
+  (wzór: menu AQQ z ikonami; zestaw Phosphor – `app/ui/icons/README.md`), poza „Pokaż niedostępnych”, gdzie
+  kolumnę zajmuje znacznik zaznaczenia; separatory zaczynają się przy tekście, nie pod kolumną ikon; wiersz –
+  co najmniej 24 px. Te same pozycje (przeniesione, nie kopiowane) ma menu kompaktowe i arkusz telefonu.
 - **Stan łączny.** Ikona stanu w karcie „Ja” pokazuje wybrany stan, gdy choć jedno konto jest połączone; gdy żadne
   nie jest połączone, a któreś się łączy – miga „Łączenie…”, inaczej „Rozłączony”. Menu stanów obejmuje wszystkie konta (jak makro
   stanów wzoru). Wybór stanu przy rozłączonym koncie je łączy; „Rozłączony” i „Wyloguj” rozłączają wszystkie.
@@ -92,6 +96,12 @@ decyzje własne, okno po oknie. Stan funkcji – `docs/PLAN.md`.
 
 ## Ustawienia (wzór: `frmSettings`)
 
+- **Układ (2026-12-12):** każda strona ma ikonę – przy odnośniku na pulpicie i w nagłówku strony (podkreślonym
+  linią); powrót na pulpit – przycisk „Wszystkie ustawienia” z ikoną ustawień w pasku na dole (na telefonie sama
+  ikona). Pulpit na telefonie zawsze w jednej kolumnie (także gdy skórka ustala własną siatkę – wcześniej dwie
+  kolumny wychodziły poza ekran). Strona „Skórki”: lista i podgląd tej samej wysokości, pozycja listy – nazwa
+  pogrubiona, pod nią opis w dwóch wierszach (wcześniej jeden wiersz ucięty w pół zdania); wybór efektu
+  przezroczystości w jednym rzędzie z opisem; „Zainstaluj z pliku…” i „Dodatki…” do prawej.
 - Opcje stron czekają na OK/Zastosuj; zmiany kont zapisują się od razu (osobne okna edycji, jak we wzorze).
 - Edycja połączonego konta je rozłącza – nowe dane obowiązują od następnego połączenia.
 - Szyfrowanie: STARTTLS (domyślnie), TLS bezpośrednio (XEP-0368) albo bez szyfrowania – to ostatnie tylko

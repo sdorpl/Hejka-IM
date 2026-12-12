@@ -21,24 +21,24 @@
           <button type="button" role="menuitem" data-action="my-vcard" data-icon="vcard" class="bold">Moja wizytówka</button>
           <hr>
           <button type="button" role="menuitem" data-action="settings" data-icon="settings">Ustawienia</button>
-          <button type="button" role="menuitem" data-action="add-account">Dodaj konto…</button>
+          <button type="button" role="menuitem" data-action="add-account" data-icon="account-add">Dodaj konto…</button>
           <div class="sub-menu">
-            <button type="button" role="menuitem" class="has-sub">Zaawansowane</button>
+            <button type="button" role="menuitem" class="has-sub" data-icon="advanced">Zaawansowane</button>
             <div class="menu-items sub" role="menu">
               <button type="button" role="menuitem" data-action="console" data-icon="console">Konsola XML</button>
               <hr>
               <button type="button" role="menuitem" data-action="disco" data-icon="services">Przeglądarka usług</button>
               <button type="button" role="menuitem" data-action="transports" data-icon="transport">Transporty</button>
-              <button type="button" role="menuitem" data-action="adhoc">Komendy Ad-Hoc</button>
+              <button type="button" role="menuitem" data-action="adhoc" data-icon="command">Komendy Ad-Hoc</button>
             </div>
           </div>
-          <button type="button" role="menuitem" data-action="transfers">Transfery plików</button>
-          <button type="button" role="menuitem" data-action="profile-avatars">Dostosuj swoje awatary…</button>
+          <button type="button" role="menuitem" data-action="transfers" data-icon="transfers">Transfery plików</button>
+          <button type="button" role="menuitem" data-action="profile-avatars" data-icon="avatar">Dostosuj swoje awatary…</button>
           <!-- Polecenia wtyczek wprost w menu (wzór: AQQ 3.0 – wtyczki dodają pozycje do menu Program);
                wtyczki, skórki, emotikony i dźwięki – jedno okno „Dodatki”. -->
           <div id="plugin-commands" hidden></div>
           <button type="button" role="menuitem" data-action="addons" data-icon="addons">Dodatki…</button>
-          <button type="button" role="menuitem" data-action="system-look">Wygląd systemowy</button>
+          <button type="button" role="menuitem" data-action="system-look" data-icon="system-look">Wygląd systemowy</button>
           <button type="button" role="menuitem" data-action="install-addon" data-icon="open">Zainstaluj dodatek z pliku…</button>
           <hr>
           <button type="button" role="menuitem" data-action="disconnect-all" data-icon="disconnect">Wyloguj</button>
@@ -56,30 +56,30 @@
             <button type="button" role="menuitem" class="has-sub" data-icon="rooms">Pokoje rozmów</button>
             <div class="menu-items sub" role="menu">
               <button type="button" role="menuitem" data-action="room-join" data-icon="rooms">Dołącz do pokoju…</button>
-              <button type="button" role="menuitem" data-action="room-create">Utwórz nowy pokój…</button>
-              <button type="button" role="menuitem" data-action="room-list">Czaty – lista pokoi</button>
+              <button type="button" role="menuitem" data-action="room-create" data-icon="room-add">Utwórz nowy pokój…</button>
+              <button type="button" role="menuitem" data-action="room-list" data-icon="room-list">Czaty – lista pokoi</button>
               <hr>
               <div id="favorite-rooms"></div>
               <button type="button" role="menuitem" data-action="favorites" data-icon="favorite">Ulubione pokoje…</button>
             </div>
           </div>
           <hr>
-          <button type="button" role="menuitem" data-action="sort">Sortowanie…</button>
+          <button type="button" role="menuitem" data-action="sort" data-icon="sort">Sortowanie…</button>
           <button type="button" role="menuitem" data-action="seek" data-icon="search">Znajdź na liście<span class="key">Ctrl+F</span></button>
           <button type="button" role="menuitem" data-action="toggle-offline">Pokaż niedostępnych</button>
           <hr>
           <button type="button" role="menuitem" data-action="blocked" data-icon="privacy">Lista zablokowanych</button>
           <hr>
-          <button type="button" role="menuitem" data-action="add-group">Dodaj grupę…</button>
-          <button type="button" role="menuitem" data-action="collapse-all">Zwiń/rozwiń grupy</button>
+          <button type="button" role="menuitem" data-action="add-group" data-icon="group-add">Dodaj grupę…</button>
+          <button type="button" role="menuitem" data-action="collapse-all" data-icon="collapse">Zwiń/rozwiń grupy</button>
           <button type="button" role="menuitem" data-action="refresh" data-icon="refresh">Odśwież</button>
           <hr>
           <button type="button" role="menuitem" data-action="search" data-icon="search">Wyszukaj kontakty…</button>
-          <button type="button" role="menuitem" data-action="impexp">Import i eksport…</button>
+          <button type="button" role="menuitem" data-action="impexp" data-icon="import-export">Import i eksport…</button>
           <!-- Nieprzeczytane i ostatnio zamknięte (etap 11) – na końcu, żeby nie przesuwać pozycji wyżej. -->
           <hr>
-          <button type="button" role="menuitem" data-action="mark-all-read">Oznacz przeczytane (wszystkie)</button>
-          <button type="button" role="menuitem" data-action="closed-tabs">Ostatnio zamknięte zakładki…</button>
+          <button type="button" role="menuitem" data-action="mark-all-read" data-icon="mark-read">Oznacz przeczytane (wszystkie)</button>
+          <button type="button" role="menuitem" data-action="closed-tabs" data-icon="reopen">Ostatnio zamknięte zakładki…</button>
         </div>
       </div>
       <div class="menu">

@@ -16,30 +16,30 @@
     <section id="page-dashboard" class="page dashboard">
       <div class="category">
         <h2 data-icon="settings-basic">Podstawowe ustawienia</h2>
-        <button type="button" class="link" data-page="general">Ogólne</button>
-        <button type="button" class="link" data-page="chat">Rozmowa</button>
-        <button type="button" class="link" data-page="auto">Automatyka</button>
-        <button type="button" class="link" data-page="notify">Powiadomienia</button>
-        <button type="button" class="link" data-page="hotkeys">Skróty klawiaturowe</button>
-        <button type="button" class="link" data-page="links">Powiązania</button>
+        <button type="button" class="link" data-page="general" data-icon="settings">Ogólne</button>
+        <button type="button" class="link" data-page="chat" data-icon="message">Rozmowa</button>
+        <button type="button" class="link" data-page="auto" data-icon="timer">Automatyka</button>
+        <button type="button" class="link" data-page="notify" data-icon="notify">Powiadomienia</button>
+        <button type="button" class="link" data-page="hotkeys" data-icon="keyboard">Skróty klawiaturowe</button>
+        <button type="button" class="link" data-page="links" data-icon="link">Powiązania</button>
       </div>
       <div class="category">
         <h2 data-icon="settings-accounts">Obsługa kont</h2>
-        <button type="button" class="link" data-page="accounts">Konta</button>
-        <button type="button" class="link" data-page="proxy">Proxy</button>
-        <button type="button" class="link" data-page="security">Bezpieczeństwo</button>
+        <button type="button" class="link" data-page="accounts" data-icon="account">Konta</button>
+        <button type="button" class="link" data-page="proxy" data-icon="proxy">Proxy</button>
+        <button type="button" class="link" data-page="security" data-icon="privacy">Bezpieczeństwo</button>
       </div>
       <div class="category">
         <h2 data-icon="settings-look">Wygląd</h2>
-        <button type="button" class="link" data-page="skins">Skórki</button>
-        <button type="button" class="link" data-page="emots">Emotikony</button>
-        <button type="button" class="link" data-page="sounds">Dźwięki</button>
-        <button type="button" class="link" data-page="addons">Dodatki – instalacja i usuwanie</button>
+        <button type="button" class="link" data-page="skins" data-icon="skin">Skórki</button>
+        <button type="button" class="link" data-page="emots" data-icon="emoticons">Emotikony</button>
+        <button type="button" class="link" data-page="sounds" data-icon="sound">Dźwięki</button>
+        <button type="button" class="link" data-page="addons" data-icon="addons">Dodatki – instalacja i usuwanie</button>
       </div>
     </section>
 
     <section id="page-general" class="page" hidden>
-      <h1>Ogólne</h1>
+      <h1 data-icon="settings">Ogólne</h1>
       <fieldset>
         <legend>Lista kontaktów</legend>
         <label class="check"><input type="checkbox" data-setting="show_descriptions"> Pokazuj opisy kontaktów</label>
@@ -63,7 +63,7 @@
     </section>
 
     <section id="page-chat" class="page" hidden>
-      <h1>Rozmowa</h1>
+      <h1 data-icon="message">Rozmowa</h1>
       <fieldset>
         <legend>Wysyłanie</legend>
         <label class="check"><input type="checkbox" data-setting="chat.send_on_enter"> Enter wysyła wiadomość (Shift+Enter – nowy wiersz; wyłączone – wysyła Ctrl+Enter)</label>
@@ -107,7 +107,7 @@
     </section>
 
     <section id="page-auto" class="page" hidden>
-      <h1>Automatyka</h1>
+      <h1 data-icon="timer">Automatyka</h1>
       <fieldset>
         <legend>Bezczynność</legend>
         <label class="check">Po <input type="number" min="0" max="999" class="small" data-setting="auto.away_minutes"> min bez aktywności zmień stan na „Oddalony”</label>
@@ -117,7 +117,7 @@
     </section>
 
     <section id="page-notify" class="page" hidden>
-      <h1>Powiadomienia</h1>
+      <h1 data-icon="notify">Powiadomienia</h1>
       <fieldset>
         <legend>Dymki</legend>
         <label class="check"><input type="checkbox" data-setting="notify.popups"> Pokazuj dymki powiadomień w rogu ekranu</label>
@@ -140,7 +140,7 @@
     </section>
 
     <section id="page-hotkeys" class="page" hidden>
-      <h1>Skróty klawiaturowe</h1>
+      <h1 data-icon="keyboard">Skróty klawiaturowe</h1>
       <table class="keys">
         <tr><th colspan="2">Lista kontaktów</th></tr>
         <tr><td>Ctrl+F</td><td>Znajdź na liście</td></tr>
@@ -159,7 +159,7 @@
     </section>
 
     <section id="page-proxy" class="page" hidden>
-      <h1>Proxy</h1>
+      <h1 data-icon="proxy">Proxy</h1>
       <fieldset>
         <legend>Serwer pośredniczący</legend>
         <label class="check">Rodzaj <select data-setting="network.proxy.kind">
@@ -178,7 +178,7 @@
     </section>
 
     <section id="page-security" class="page" hidden>
-      <h1>Bezpieczeństwo</h1>
+      <h1 data-icon="privacy">Bezpieczeństwo</h1>
       <fieldset>
         <legend>Zaufane certyfikaty serwerów</legend>
         <ul id="cert-list" class="pick-list"></ul>
@@ -201,7 +201,7 @@
     </section>
 
     <section id="page-skins" class="page" hidden>
-      <h1>Skórki</h1>
+      <h1 data-icon="skin">Skórki</h1>
       <!-- Wzór: strona „Kompozycje” Ustawień AQQ 3.0 – lista, z prawej zrzut wybranej skórki
            z przełącznikiem „Rodzaj podglądu” (lista / rozmowa) i „Dostosuj…”. -->
       <div class="skins">
@@ -234,7 +234,7 @@
     </section>
 
     <section id="page-emots" class="page" hidden>
-      <h1>Emotikony</h1>
+      <h1 data-icon="emoticons">Emotikony</h1>
       <fieldset>
         <legend>Wyświetlaj emotikony</legend>
         <label class="check"><input type="checkbox" data-setting="emoticons.in_chat"> w trakcie rozmów</label>
@@ -253,7 +253,7 @@
     </section>
 
     <section id="page-sounds" class="page" hidden>
-      <h1>Dźwięki</h1>
+      <h1 data-icon="sound">Dźwięki</h1>
       <fieldset>
         <legend>Ogólne</legend>
         <label class="check"><input type="checkbox" data-setting="sounds.enabled"> Odtwarzaj dźwięki</label>
@@ -273,7 +273,7 @@
     </section>
 
     <section id="page-links" class="page" hidden>
-      <h1>Powiązania</h1>
+      <h1 data-icon="link">Powiązania</h1>
       <fieldset>
         <legend>Adresy xmpp:</legend>
         <p id="assoc-state" class="help"></p>
@@ -289,7 +289,7 @@
     </section>
 
     <section id="page-addons" class="page" hidden>
-      <h1>Dodatki</h1>
+      <h1 data-icon="addons">Dodatki</h1>
       <div class="row">
         <button type="button" class="button" data-addon="install">Zainstaluj dodatek z pliku…</button>
       </div>
@@ -300,7 +300,7 @@
     </section>
 
     <section id="page-accounts" class="page" hidden>
-      <h1>Konta</h1>
+      <h1 data-icon="account">Konta</h1>
       <div class="row">
         <button type="button" class="button" data-acc="add">Dodaj nowe konto</button>
         <button type="button" class="button" data-acc="up" title="Wyżej">▲</button>
@@ -318,7 +318,7 @@
   </main>
 
   <footer id="settings-bar">
-    <button type="button" id="back" class="button" title="Wróć do pulpitu" hidden>◀ Pulpit</button>
+    <button type="button" id="back" class="button" data-icon="settings" title="Wróć do pulpitu ustawień" aria-label="Wszystkie ustawienia" hidden><span class="back-label">Wszystkie ustawienia</span></button>
     <span class="spacer"></span>
     <button type="button" class="button" data-bar="ok">OK</button>
     <button type="button" class="button" data-bar="cancel">Anuluj</button>

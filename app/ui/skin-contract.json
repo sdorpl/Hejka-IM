@@ -1004,6 +1004,94 @@
       "kind": "action",
       "description": "Komunikat: gotowe"
     },
+    "account-add": {
+      "kind": "action",
+      "description": "Dodaj konto"
+    },
+    "advanced": {
+      "kind": "action",
+      "description": "Zaawansowane"
+    },
+    "command": {
+      "kind": "action",
+      "description": "Komendy (Ad-Hoc)"
+    },
+    "transfers": {
+      "kind": "action",
+      "description": "Transfery plików"
+    },
+    "avatar": {
+      "kind": "action",
+      "description": "Awatar"
+    },
+    "system-look": {
+      "kind": "action",
+      "description": "Wygląd systemowy"
+    },
+    "room-add": {
+      "kind": "action",
+      "description": "Utwórz (nowy pokój)"
+    },
+    "room-list": {
+      "kind": "action",
+      "description": "Lista (pokoi)"
+    },
+    "sort": {
+      "kind": "action",
+      "description": "Sortowanie"
+    },
+    "group-add": {
+      "kind": "action",
+      "description": "Dodaj grupę"
+    },
+    "collapse": {
+      "kind": "action",
+      "description": "Zwiń i rozwiń grupy"
+    },
+    "import-export": {
+      "kind": "action",
+      "description": "Import i eksport"
+    },
+    "mark-read": {
+      "kind": "action",
+      "description": "Oznacz jako przeczytane"
+    },
+    "reopen": {
+      "kind": "action",
+      "description": "Przywróć zamknięte"
+    },
+    "timer": {
+      "kind": "action",
+      "description": "Ustawienia: automatyka"
+    },
+    "notify": {
+      "kind": "action",
+      "description": "Powiadomienia"
+    },
+    "keyboard": {
+      "kind": "action",
+      "description": "Skróty klawiaturowe"
+    },
+    "link": {
+      "kind": "action",
+      "description": "Powiązania, odnośniki"
+    },
+    "account": {
+      "kind": "action",
+      "description": "Konto"
+    },
+    "proxy": {
+      "kind": "action",
+      "description": "Proxy, sieć"
+    },
+    "skin": {
+      "kind": "action",
+      "description": "Skórki"
+    },
+    "sound": {
+      "kind": "action",
+      "description": "Dźwięki"
+    },
     "settings-basic": {
       "kind": "action",
       "description": "Ustawienia: podstawowe (32 px)"

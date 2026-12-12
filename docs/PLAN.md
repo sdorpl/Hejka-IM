@@ -1883,6 +1883,13 @@ okna) i na Androidzie (emulator albo telefon, kopia `pl.hejka.im.test`).
   (odwrócenie w lewo/w górę), jedno otwarte menu naraz, zamknięcie po kliknięciu poza menu i po utracie fokusu
   okna; wygląd – odstępy, separatory, wyłączone pozycje, ikony i znaczniki zaznaczenia w jednej kolumnie,
   strzałka podmenu; skórki – te same klasy w kontrakcie (`menu`), poprawione w skórce wbudowanej i przykładowych.
+- ✅ **Menu okna głównego i okno ustawień – ikony i układ; margines ramki skórki na Windows** (zgłoszenie ze
+  zdjęciem z Windows 11, 2026-12-12) – ikony przy wszystkich pozycjach menu „Program” i „Kontakty” (22 nowe
+  ikony zestawu, kontrakt skórek), separatory przy tekście; strony ustawień z ikonami na pulpicie i w nagłówkach,
+  przycisk „Wszystkie ustawienia”, strona „Skórki” bez ucinanych opisów, pulpit telefonu w jednej kolumnie;
+  przezroczysty margines cienia ramki skórki na Windows nie jest już biały (opis – ANALIZA: lista kontaktów,
+  ustawienia, własna ramka okien). Zrzuty: `konto`, `dodatki`, `ustawienia`, `wyglad`, `telefon`
+  (`t02a`, `t02b`). ☐ Sprawdzenie na Windows 11 (bez maszyny z Windows).
 - ✅ **Okno rozmowy: przewijanie na dół i puste pole w skórce „Linie” na telefonie** (2026-12-12) – widok przy
   dole zostaje przy dole przy nowej treści, obrazkach i zmianie wysokości pola pisania, przewinięty w górę nie
   przeskakuje; na telefonie pole pisania i „Wyślij” w jednym rzędzie także w szablonach skórek (opis – ANALIZA,

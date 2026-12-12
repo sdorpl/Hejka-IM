@@ -859,13 +859,13 @@ click 30 12
 click 60 65                      # „Ustawienia”
 wait_window "Ustawienia"
 shot 43-ustawienia-pulpit
-click 110 135                    # „Powiadomienia”
+click 110 152                    # „Powiadomienia”
 shot 44-ustawienia-powiadomienia
 click 40 465                     # „Wszystkie ustawienia” (pulpit)
-click 130 159                    # „Skróty klawiaturowe”
+click 130 176                    # „Skróty klawiaturowe”
 shot 45-ustawienia-skroty
 click 40 465
-click 110 183                    # „Powiązania” (bez klikania „Otwieraj…” – zmienia ustawienia systemu)
+click 110 200                    # „Powiązania” (bez klikania „Otwieraj…” – zmienia ustawienia systemu)
 shot 45b-ustawienia-powiazania
 click 40 465
 click 370 87                     # „Proxy”
@@ -2206,6 +2206,7 @@ $X key Escape
 sleep 1
 wait_window "Hejka IM"
 shot 92-kompaktowy
+$X move $((WX + 150)) $((WY + 300))   # fokus idzie za kursorem (Xvfb bez menedżera okien)
 sleep 1
 click 24 21                      # przycisk menu kompaktowego (ikona stanu)
 sleep 1
@@ -2422,7 +2423,7 @@ echo "Telefon: okno ustawień – pulpit i strona „Skórki” (układ w jednej
 click 60 144                     # „Ustawienia”
 wait_window "Ustawienia"
 shot t02a-telefon-ustawienia
-click 80 300                     # „Skórki”
+click 80 381                     # „Skórki”
 sleep 1
 shot t02b-telefon-ustawienia-skorki
 $X key Escape                    # zamyka ustawienia bez zmian
