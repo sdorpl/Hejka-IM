@@ -46,6 +46,9 @@ const Hejka = (() => {
   const invoke = (cmd, args, opts) => window.__TAURI__.core.invoke(cmd, args, opts);
   const listen = (name, fn) => window.__TAURI__.event.listen(name, (ev) => fn(ev.payload));
   const $ = (sel, root = document) => root.querySelector(sel);
+  /** Zdarzenie „otwarcia” elementu listy: dwuklik na komputerze, na telefonie pojedyncze dotknięcie
+   *  (podwójnego dotknięcia nikt nie zna – wybór i otwarcie to jedno). W `h()` i `fragment()` – `onopen` / `open`. */
+  const openEvent = () => (document.documentElement.classList.contains("mobile") ? "click" : "dblclick");
 
   /** Element z atrybutami i dziećmi; tekst zawsze jako węzeł tekstowy. */
   function h(tag, attrs = {}, ...children) {
@@ -54,6 +57,7 @@ const Hejka = (() => {
       if (v === undefined || v === null || v === false) continue;
       if (k === "class") el.className = v;
       else if (k === "dataset") Object.assign(el.dataset, v);
+      else if (k === "onopen") el.addEventListener(openEvent(), v);
       else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
       else el.setAttribute(k, v === true ? "" : String(v));
     }
@@ -200,6 +204,10 @@ const Hejka = (() => {
         const sub = build(it.sub);
         sub.classList.add("sub");
         const wrap = h("div", { class: "sub-wrap" }, btn, sub);
+        // Telefon: podmenu pod pozycją, rozwijane dotknięciem (najechania nie ma; klik nie zamyka menu).
+        if (html.classList.contains("mobile")) {
+          btn.addEventListener("click", (ev) => { ev.stopPropagation(); wrap.classList.toggle("open"); });
+        }
         // Podmenu w lewo albo wyżej, gdy z prawej (u dołu) brakuje miejsca w oknie.
         wrap.addEventListener("mouseenter", () => requestAnimationFrame(() => {
           sub.classList.remove("left");
@@ -221,10 +229,37 @@ const Hejka = (() => {
     }));
     const menu = build(items);
     menu.classList.add("root");
+    // Telefon (zwykłe menu): nagłówek obiektu nad pozycjami – podpowiedzi (najechania) tam nie ma.
+    if (opts.head && html.classList.contains("mobile")) {
+      const head = objectHead(opts.head);
+      head.classList.add("popup-head");
+      head.addEventListener("click", (ev) => ev.stopPropagation());
+      menu.prepend(head);
+    }
     document.body.append(menu);
     const r = menu.getBoundingClientRect();
     menu.style.left = `${Math.max(0, Math.min(x, innerWidth - r.width - 2))}px`;
     menu.style.top = `${Math.max(0, Math.min(y, innerHeight - r.height - 2))}px`;
+  }
+  /**
+   * Telefon: przycisk „⋮” w wierszu (`into` – miejsce w wierszu, domyślnie sam wiersz) – widoczny odpowiednik
+   * przytrzymania i prawego przycisku: wysyła do wiersza `contextmenu` w miejscu przycisku, więc otwiera to samo
+   * menu (zasada „każdy gest ma widoczny odpowiednik”). Na komputerze nic nie dokłada. Zwraca wiersz.
+   */
+  function moreButton(row, into = row, label = "Więcej poleceń") {
+    if (!html.classList.contains("mobile") || !row || !into) return row;
+    const b = h("button", { type: "button", class: "row-more", title: label, "aria-label": label }, "⋮");
+    b.addEventListener("click", (ev) => {
+      ev.stopPropagation(); // ani wybór wiersza, ani zamknięcie otwieranego menu kliknięciem na dokumencie
+      ev.preventDefault();
+      const r = b.getBoundingClientRect();
+      const e = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.left, clientY: r.bottom, button: 2 });
+      e.hejkaHold = true;
+      row.dispatchEvent(e);
+    });
+    b.addEventListener("dblclick", (ev) => ev.stopPropagation());
+    into.append(b);
+    return row;
   }
   function closePopups() {
     document.querySelectorAll(".popup.root").forEach((m) => m.remove());
@@ -360,6 +395,9 @@ const Hejka = (() => {
     return true;
   }
 
+  // Własne warstwy okna (np. panel uczestników rozmowy na telefonie): `fn()` zwraca `true`, gdy coś zamknęło.
+  const backHandlers = [];
+  const onBack = (fn) => { backHandlers.push(fn); };
   /** Wstecz (Android): zamyka menu, okno dialogowe albo warstwę strony; `false` – nie było czego. */
   function back() {
     // Arkusz: najpierw rozwinięta sekcja (podmenu w miejscu), potem cały arkusz.
@@ -370,13 +408,18 @@ const Hejka = (() => {
       return true;
     }
     const layer = document.querySelector(".popup.root, .menu.open, dialog[open]");
-    if (!layer) return false;
+    if (!layer) return backHandlers.some((fn) => { try { return fn() === true; } catch { return false; } });
     if (layer.matches("dialog")) layer.close();
     else if (layer.matches(".menu")) {
       layer.classList.remove("open");
       const items = layer.querySelector(".menu-items");
       if (items) items.hidden = true;
-    } else closePopups();
+    } else {
+      // Zwykłe menu na telefonie: najpierw rozwinięte podmenu, potem menu.
+      const subs = layer.querySelectorAll(".sub-wrap.open");
+      if (subs.length) subs[subs.length - 1].classList.remove("open");
+      else closePopups();
+    }
     return true;
   }
 
@@ -432,6 +475,19 @@ const Hejka = (() => {
       delete html.dataset.hkTouchBar;
       delete html.dataset.hkSwipes;
     }
+  }
+  // Telefon: niski ekran (klawiatura przy dzielonym ekranie albo poziomo) – `data-hk-low` na <html>; okna chowają
+  // wtedy paski (tytuł widoku, zakładki, narzędzia), żeby pole pisania i „Wyślij” zostały nad klawiaturą.
+  const LOW_PX = 320;
+  function checkLow() {
+    const hgt = window.visualViewport ? window.visualViewport.height : innerHeight;
+    if (hgt > 0 && hgt < LOW_PX) html.dataset.hkLow = "";
+    else delete html.dataset.hkLow;
+  }
+  if (html.classList.contains("mobile")) {
+    addEventListener("resize", checkLow);
+    if (window.visualViewport) window.visualViewport.addEventListener("resize", checkLow);
+    checkLow();
   }
   try {
     const saved = JSON.parse(localStorage.getItem("hk-appearance") || "null");
@@ -793,7 +849,7 @@ const Hejka = (() => {
     const finish = (el) => {
       if (cls) el.classList.add(...cls.split(" ").filter(Boolean));
       Object.assign(el.dataset, data);
-      for (const [ev, fn] of Object.entries(on)) if (fn) el.addEventListener(ev, fn);
+      for (const [ev, fn] of Object.entries(on)) if (fn) el.addEventListener(ev === "open" ? openEvent() : ev, fn);
       return el;
     };
     for (const name of [].concat(names)) {
@@ -1347,8 +1403,9 @@ const Hejka = (() => {
       el.addEventListener("pointercancel", fin);
     }
 
-    /** Szczypanie dwoma palcami: `start()`, `change(skala)` względem początku, `end(skala)`. */
-    function pinch(el, { start, change, end }) {
+    /** Szczypanie dwoma palcami: `start()`, `change(skala)` względem początku, `end(skala)`; `phone` – na każdym
+     *  telefonie, nie tylko w nowym interfejsie (np. kadrowanie awatara – suwak skali jest i tak). */
+    function pinch(el, { start, change, end, phone = false }) {
       const pts = new Map();
       let base = 0;
       el.dataset.hkTouch = "pan-y"; // bez szczypania przeglądarki; łączy się z przesunięciem wierszy
@@ -1357,7 +1414,7 @@ const Hejka = (() => {
         return Math.hypot(a.x - b.x, a.y - b.y);
       };
       el.addEventListener("pointerdown", (ev) => {
-        if (!modern() || ev.pointerType !== "touch") return;
+        if (!(modern() || (phone && html.classList.contains("mobile"))) || ev.pointerType !== "touch") return;
         pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
         if (pts.size === 2) {
           cancelHold();
@@ -1570,7 +1627,7 @@ const Hejka = (() => {
   listen("plugins-changed", loadProtocols);
   listen("addons-changed", loadProtocols);
 
-  return { touch, sheet, closeSheet, refreshIcons, setFrameIcon, invoke, listen, $, h, pickPackage, STATES, stateName, CHAT_STATES, notice, ask, confirm, popup, closePopups, back, time,
+  return { openEvent, moreButton, onBack, touch, sheet, closeSheet, refreshIcons, setFrameIcon, invoke, listen, $, h, pickPackage, STATES, stateName, CHAT_STATES, notice, ask, confirm, popup, closePopups, back, time,
     smartDate, emoticons, withEmoticons, emoticonNode, skinReady, fragment, hasTemplate, onTemplates, defineSkeleton,
     avatarNode, fillAvatar, onAvatars, netOf, protocolOf, roomProtocolOf, hasFeature, stateDot, loadProtocols, protocolsReady,
     protocolLink, protocolLinkFields, registerAccount,

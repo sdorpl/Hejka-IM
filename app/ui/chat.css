@@ -41,7 +41,9 @@ html.touch-modern #stranger-bar .close { min-width: 40px; min-height: 40px; }
   background: var(--hk-card);
 }
 #occupants[hidden] { display: none; }
-#occupants-head { padding: 3px 6px; color: var(--hk-muted); border-bottom: 1px solid var(--hk-card-border); }
+#occupants-bar { display: flex; align-items: center; border-bottom: 1px solid var(--hk-card-border); }
+#occupants-head { flex: 1; min-width: 0; padding: 3px 6px; color: var(--hk-muted); }
+#occupants-close { flex: none; border: 0; background: none; color: var(--hk-muted); font-size: 20px; }
 #occupant-list { flex: 1; overflow-y: auto; margin: 0; padding: 2px 0; list-style: none; }
 #occupant-list li { display: flex; align-items: center; gap: 5px; padding: 1px 6px; cursor: default; white-space: nowrap; }
 #occupant-list li:hover { background: var(--hk-bg); }
@@ -160,6 +162,8 @@ html.touch-modern #stranger-bar .close { min-width: 40px; min-height: 40px; }
 #toolbar { display: flex; gap: 2px; height: 23px; padding: 1px 4px; overflow: hidden; background: var(--hk-bg); }
 #toolbar button { flex: none; white-space: nowrap; padding: 0 8px; border: 1px solid transparent; border-radius: 2px; background: none; }
 #toolbar button:hover { border-color: var(--hk-card-border); }
+#toolbar button.recording { color: #c62828; border-color: currentColor; }
+#voice-time { align-self: center; padding: 0 4px; font-variant-numeric: tabular-nums; }
 /* Przyciski wtyczek to sam napis (bez ikony) – widoczne także w skórkach z paskiem samych ikon. */
 #toolbar button.plugin-tool { font-size: inherit; }
 
@@ -273,3 +277,25 @@ html.touch-modern #touch-send:disabled { opacity: 0.45; }
 html.touch-modern #toolbar { height: auto; gap: 4px; padding: 2px 4px; overflow-x: auto; }
 html.touch-modern #toolbar button { min-width: 48px; min-height: 44px; }
 html.touch-modern #tabs { height: 44px; }
+
+/* Telefon (oba interfejsy): zakładki z „×” i listą zakładek do dotknięcia (odpowiedniki Ctrl+W, Ctrl+Tab – lista
+   zakładek zawsze widoczna), „⋮” w wiadomości, lista uczestników pokoju jako panel z przycisku „Uczestnicy”. */
+html.mobile #tabs { min-height: 40px; }
+html.mobile .tab-close { min-width: 36px; min-height: 36px; font-size: 18px; }
+html.mobile #tab-list { width: 40px; font-size: 18px; }
+html.mobile[data-hk-opt-chat-tab-list="off"] #tab-list { display: block; }
+html.mobile .msg-head .row-more { margin-left: auto; }
+html.mobile .msg > .row-more { float: right; }
+html.mobile #occupants { position: fixed; top: 0; right: 0; bottom: 0; z-index: 30; display: none; width: min(80vw, 300px);
+  box-shadow: -2px 0 12px var(--hk-shadow); }
+html.mobile body.occupants-open #occupants:not([hidden]) { display: flex; }
+html.mobile #occupants-head { padding: 10px 12px; font-weight: bold; }
+html.mobile #occupants-close { min-width: 44px; min-height: 44px; }
+html.mobile #occupant-list li { min-height: 44px; padding: 0 0 0 12px; }
+html.mobile #occupant-list li .occ-nick { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Telefon, niski ekran z klawiaturą (`data-hk-low`, common.js): zostają wiadomości, pole pisania i „Wyślij” –
+   bez tematu pokoju, paska nieznajomego, zakładek, narzędzi i stopki; dolna część według treści. */
+html.mobile[data-hk-low] :is(#room-head, #stranger-bar, #tabs, #toolbar, #chatbar) { display: none !important; }
+html.mobile[data-hk-low] #bottom { height: auto; border-top-width: 1px; }
+html.mobile[data-hk-low] #input { flex: none; min-height: 40px; max-height: 40vh; }
+html.mobile[data-hk-low] #messages { min-height: 32px; }

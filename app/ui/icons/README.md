@@ -16,7 +16,7 @@ własny Hejka IM (GPL-3.0), w swoich kolorach (32 px; wcześniej `app/ui/img/`).
 (kula w kolorze stanu, znaczek: dymek, chmurka, zegar, minus, znak zapytania); bez kopiowania rysunku wzoru.
 
 `state-unread.svg` (koperta – nieprzeczytana wiadomość zamiast ikony stanu kontaktu) i `view-notifications.svg`
-(dzwonek z dymkiem – widok „Powiadomienia”) – rysunek własny Hejka IM (GPL-3.0).
+(dzwonek z dymkiem – widok „Powiadomienia”) – rysunek własny Hejka IM (GPL-3.0). `microphone.svg` (mikrofon – nagranie wiadomości głosowej w oknie rozmowy) – też rysunek własny, w stylu ikon akcji (dwie warstwy, tło 20%).
 
 ## Akcje – Phosphor Icons, odmiana Duotone (MIT)
 

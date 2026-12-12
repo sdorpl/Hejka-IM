@@ -119,7 +119,7 @@ function lineNode(c, line, prev) {
   const text = line.retracted
     ? [h("span", { class: "msg-retracted" }, "Wiadomość wycofana")]
     : [quoteNode(c, line), ...bodyNodes(c, line.body), attachmentNode(c, line), reactionsNode(c, line)];
-  return fragment(next ? [nextName, ...names] : names, {
+  const el = fragment(next ? [nextName, ...names] : names, {
     values,
     data: { line: String(line.id) },
     on: { contextmenu: room ? null : (ev) => lineMenu(c, line, ev) },
@@ -132,6 +132,9 @@ function lineNode(c, line, prev) {
     cls: `msg ${dir}${line.history ? " history" : ""}${next ? " next" : ""}${line.delivered ? " delivered" : ""}`
       + `${line.displayed ? " displayed" : ""}${line.edited ? " edited" : ""}${line.retracted ? " retracted" : ""}`,
   });
+  // Telefon: „⋮” w nagłówku wiadomości (albo na jej końcu) – menu wiadomości bez przytrzymania.
+  if (!room) Hejka.moreButton(el, el.querySelector(".msg-head") || el, "Polecenia wiadomości");
+  return el;
 }
 
 // ------------------------------------------------------------------ współczesne wiadomości (ponad wzór)
@@ -214,7 +217,7 @@ function lineMenu(c, line, ev) {
     const sel = String(window.getSelection() || "").trim();
     items.push(...pluginTextItems(sel || line.body));
   }
-  items.push(null, loadPreviousItem(c));
+  items.push(null, loadPreviousItem(c), { label: "Znajdź w rozmowie…", icon: "search", action: () => openFind() });
   popup(items, ev.clientX, ev.clientY, {
     head: { name: line.incoming ? c.name || c.jid : "Ja", sub: `${smartDate(line.time)} ${time(line.time)}`.trim(),
       desc: line.retracted ? "" : line.body || "" },
@@ -244,7 +247,7 @@ $("#messages").addEventListener("contextmenu", (ev) => {
   const c = current();
   if (!c || c.room || ev.target.closest("[data-line]")) return;
   ev.preventDefault();
-  popup([loadPreviousItem(c)], ev.clientX, ev.clientY);
+  popup([loadPreviousItem(c), { label: "Znajdź w rozmowie…", icon: "search", action: () => openFind() }], ev.clientX, ev.clientY);
 });
 
 // ---------------------------------------------------------------- gesty (etap 13 D, nowy interfejs telefonu)
@@ -480,6 +483,80 @@ async function sendFiles(list) {
   deliver(c, staged);
 }
 
+// ------------------------------------------------------------------ wiadomość głosowa
+
+/** Najdłuższe nagranie (jak klient GG – 10 min). */
+const MAX_VOICE_MS = 600000;
+/** Formaty nagrania od najlepszego: AAC w MP4 (.m4a – jak klient GG), potem Opus. */
+const VOICE_TYPES = [
+  ["audio/mp4;codecs=mp4a.40.2", "m4a"],
+  ["audio/mp4", "m4a"],
+  ["audio/ogg;codecs=opus", "ogg"],
+  ["audio/webm;codecs=opus", "webm"],
+];
+let voice = null;
+
+/** Przycisk mikrofonu – tylko gdy widok umie nagrywać. */
+$('[data-tool="voice"]').hidden = !(window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+
+function voiceUi(on) {
+  $('[data-tool="voice"]').classList.toggle("recording", on);
+  $('[data-tool="voice"]').title = on ? "Zatrzymaj i wyślij nagranie" : "Nagraj wiadomość głosową (kliknij ponownie – wyślij)";
+  $("#voice-cancel").hidden = !on;
+  $("#voice-time").hidden = !on;
+}
+
+/** Start nagrania do bieżącej rozmowy albo zatrzymanie i wysyłka. */
+async function toggleVoice(c) {
+  if (voice) return stopVoice(true);
+  const info = await invoke("file_upload_info", { account: c.account }).catch(() => null);
+  if (!info || !info.file) return notice("Ta rozmowa nie przyjmuje plików – nie można wysłać nagrania.");
+  const pick = VOICE_TYPES.find(([t]) => MediaRecorder.isTypeSupported(t));
+  if (!pick) return notice("Ten system nie umie nagrywać dźwięku w oknie rozmowy.");
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch (e) {
+    return notice(`Brak dostępu do mikrofonu: ${e.message || e}`);
+  }
+  const rec = new MediaRecorder(stream, { mimeType: pick[0], audioBitsPerSecond: 64000 });
+  const v = { c: { account: c.account, jid: c.jid }, rec, stream, ext: pick[1], chunks: [], send: false, start: Date.now() };
+  rec.ondataavailable = (ev) => { if (ev.data && ev.data.size) v.chunks.push(ev.data); };
+  rec.onstop = () => finishVoice(v);
+  v.timer = setInterval(() => {
+    const s = Math.floor((Date.now() - v.start) / 1000);
+    $("#voice-time").textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+    if (Date.now() - v.start >= MAX_VOICE_MS) stopVoice(true);
+  }, 250);
+  voice = v;
+  $("#voice-time").textContent = "0:00";
+  voiceUi(true);
+  rec.start(1000);
+}
+
+function stopVoice(send) {
+  if (!voice) return;
+  voice.send = send;
+  if (voice.rec.state !== "inactive") voice.rec.stop();
+}
+
+/** Koniec nagrania: zwolnienie mikrofonu, przy wysyłce – plik `<czas>.<rozszerzenie>` jako nagranie. */
+async function finishVoice(v) {
+  clearInterval(v.timer);
+  v.stream.getTracks().forEach((t) => t.stop());
+  if (voice === v) voice = null;
+  voiceUi(false);
+  if (!v.send || !v.chunks.length) return;
+  try {
+    const bytes = new Uint8Array(await new Blob(v.chunks).arrayBuffer());
+    const name = `${Date.now()}.${v.ext}`;
+    const staged = await invoke("file_stage", bytes, { headers: { "x-name": encodeURIComponent(name) } });
+    await invoke("file_send", { account: v.c.account, jid: v.c.jid, id: staged.id, delivery: "file", voice: true });
+  } catch (e) {
+    notice(e);
+  }
+}
+
 $("#file-pick").addEventListener("change", () => {
   const list = $("#file-pick").files;
   sendFiles(list ? [...list] : []);
@@ -564,6 +641,8 @@ function renderRoom() {
   $("#room-head").hidden = !room;
   $("#occupants").hidden = !room;
   document.querySelector("[data-tool=room]").hidden = !room;
+  document.querySelector("[data-tool=occupants]").hidden = !room;
+  if (!room) showOccupants(false);
   // Prośba o uwagę (XEP-0224) – tylko rozmowa z kontaktem; wyłączona w ustawieniach – nieaktywna.
   const att = document.querySelector("[data-tool=attention]");
   att.hidden = !c || !!room || c.jid.includes("/");
@@ -585,7 +664,7 @@ function renderRoom() {
       slots: { "state-icon": Hejka.stateDot(o.availability, occupantJid(c, o.nick)) },
       cls: [o.role, o.nick === room.nick ? "me" : ""].join(" "),
       on: {
-        dblclick: () => privateChat(c, o),
+        open: () => privateChat(c, o),
         contextmenu: (ev) => { ev.preventDefault(); occupantMenu(c, o, ev.clientX, ev.clientY); },
       },
       actions: {
@@ -593,10 +672,24 @@ function renderRoom() {
         menu: (ev) => occupantMenu(c, o, ev.clientX, ev.clientY),
       },
     });
+    Hejka.moreButton(el, el, "Polecenia uczestnika");
     if (!el.title) el.title = [roomName(c, o.nick), c.net ? `${o.nick}@${c.net}` : null, o.jid, AFF_NAMES[o.affiliation], ROLE_NAMES[o.role], o.status].filter(Boolean).join("\n");
     return el;
   }));
 }
+
+// Telefon: lista uczestników nie mieści się obok rozmowy – osobny panel z przycisku „Uczestnicy” (pasek
+// narzędzi), zamykany „×”, dotknięciem rozmowy albo Wstecz. Na komputerze panel stoi obok jak dotąd.
+function showOccupants(on) {
+  document.body.classList.toggle("occupants-open", on);
+}
+$("#occupants-close").addEventListener("click", () => showOccupants(false));
+$("#messages").addEventListener("click", () => showOccupants(false));
+Hejka.onBack(() => {
+  if (!document.body.classList.contains("occupants-open")) return false;
+  showOccupants(false);
+  return true;
+});
 
 function privateChat(c, o) {
   if (o.nick === c.room.nick) return;
@@ -904,6 +997,9 @@ document.addEventListener("click", (ev) => {
   if (!b) return;
   const c = current();
   if (b.dataset.tool === "file" && c) $("#file-pick").click();
+  if (b.dataset.tool === "voice" && c) toggleVoice(c);
+  if (b.dataset.tool === "occupants") showOccupants(!document.body.classList.contains("occupants-open"));
+  if (b.dataset.tool === "voice-cancel") stopVoice(false);
   if (b.dataset.tool === "attention" && c) {
     invoke("chat_attention", { account: c.account, jid: c.jid })
       .then((line) => appendLine(c, line))
@@ -943,6 +1039,13 @@ $("#tab-list").addEventListener("click", async (ev) => {
       action: () => invoke("recent_open", { account: t.account, jid: t.jid, room: t.room }).catch(notice),
     })) },
   ];
+  // Telefon: odpowiedniki skrótów Ctrl+F i Ctrl+W (klawiatury zwykle nie ma).
+  const c = current();
+  if (document.documentElement.classList.contains("mobile") && c) {
+    items.push(null,
+      { label: "Znajdź w rozmowie…", icon: "search", action: () => openFind() },
+      { label: "Zamknij zakładkę", icon: "close", action: () => closeTab(c) });
+  }
   popup(items, r.left, r.top - 4 - 22 * items.length);
 });
 

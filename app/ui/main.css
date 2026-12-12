@@ -551,6 +551,11 @@ html[data-hk-opt-animations="off"] *, html[data-hk-opt-animations="off"] *::befo
 /* Szukajka */
 #seek { flex: none; display: flex; gap: 4px; align-items: center; padding: 4px 10px; background: var(--hk-bg-deep); }
 #seek[hidden] { display: none; }
+/* Telefon: pasek trybu zaznaczania kontaktów (przytrzymanie kontaktu). */
+#select-bar { flex: none; display: flex; gap: 8px; align-items: center; padding: 6px 10px; background: var(--hk-bg-deep); border-bottom: 1px solid var(--hk-accent-muted); }
+#select-bar[hidden] { display: none; }
+#select-bar span { flex: 1; font-weight: bold; }
+#select-bar button { flex: none; min-width: 40px; min-height: 36px; border: 0; background: none; color: var(--hk-fg); font-size: 1.2em; cursor: pointer; }
 #seek-close { flex: none; padding: 0 4px; border: 0; background: none; color: var(--hk-fg); cursor: pointer; }
 #seek input {
   flex: 1;
@@ -645,6 +650,8 @@ dialog input:focus { outline: 1px solid var(--hk-accent-muted); }
   font-size: 15px; font-weight: bold; color: var(--hk-accent); }
 #view-frames { flex: 1; min-height: 0; position: relative; }
 .view-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: var(--hk-bg); }
+/* Telefon, niski ekran z klawiaturą (`data-hk-low`, common.js): bez paska tytułu widoku – miejsce dla treści. */
+html.mobile[data-hk-low] #view-bar { display: none; }
 
 /* Telefon: większe pola dotyku na liście i w menu */
 .mobile { --hk-font: 14px/1.35 "Roboto", "DejaVu Sans", sans-serif; }
@@ -659,6 +666,13 @@ dialog input:focus { outline: 1px solid var(--hk-accent-muted); }
 .mobile .menu-items.sub, .mobile .popup.sub { position: static; min-width: 0; max-height: none; margin: 0 0 2px 14px;
   padding: 0; border: 0; border-left: 1px solid var(--hk-card-border); border-radius: 0; box-shadow: none; }
 .mobile .sub-menu .has-sub::after, .mobile .popup .has-sub::after { content: "▾"; }
+/* Telefon: podmenu zwykłego menu rozwijane dotknięciem (`.sub-wrap.open`), nie najechaniem. */
+.mobile .sub-wrap:hover:not(.open) > .popup.sub { display: none; }
+.mobile .sub-wrap.open > .popup.sub { display: flex; }
+.mobile .popup .sub-wrap.open > .has-sub::after { content: "▴"; }
+/* Telefon: „⋮” w wierszu – widoczny odpowiednik przytrzymania (menu wiersza, `Hejka.moreButton`). */
+.row-more { flex: none; align-self: center; min-width: 40px; min-height: 40px; margin: 0; padding: 0; border: 0;
+  background: none; color: var(--hk-muted); font-size: 20px; line-height: 1; cursor: pointer; }
 
 /* Wtyczki: polecenia w menu Program; okno „Wykryto problem” (tryb awaryjny). */
 #plugin-commands:not([hidden]) { display: flex; flex-direction: column; }
@@ -740,6 +754,11 @@ html.touch-modern[data-hk-opt-animations="off"] *, html.touch-modern[data-hk-opt
 .sheet-name { font-size: 16px; font-weight: bold; }
 .sheet-sub, .sheet-desc { color: var(--hk-muted); font-size: 13px; }
 .sheet-desc:empty { display: none; }
+/* Telefon, zwykłe menu: nagłówek obiektu (`popup(…, {head})`) i dopisane zasoby z podpowiedzi kontaktu. */
+.popup .popup-head { max-width: min(86vw, 320px); padding: 8px 10px; border-bottom: 1px solid var(--hk-card-border); }
+.popup .popup-head .sheet-avatar-box .sheet-avatar { width: 36px; }
+.popup .popup-head .sheet-desc { white-space: normal; }
+.sheet-tip { color: var(--hk-muted); font-size: 12px; overflow-wrap: anywhere; }
 .sheet-edit { flex: none; width: 48px; height: 48px; display: grid; place-items: center; padding: 0;
   border: 1px solid var(--hk-card-border); border-radius: 50%; background: var(--hk-bg-deep); color: var(--hk-fg); }
 .sheet-edit::before { width: 20px; height: 20px; margin: 0; }
@@ -769,14 +788,18 @@ html.touch-modern[data-hk-opt-animations="off"] *, html.touch-modern[data-hk-opt
   padding: 0 6px; border: 0; border-radius: 0; background: none; box-shadow: none; }
 .touch-sheet .compact-tabs { margin: 10px 8px 6px; padding: 3px; gap: 3px; border: 1px solid var(--hk-card-border);
   border-radius: 10px; background: var(--hk-bg-deep); }
-.touch-sheet .compact-tabs button { min-height: 42px; border-radius: 8px; font-size: 14px; font-weight: bold; }
+.touch-sheet .compact-tabs button { min-height: 44px; border-radius: 8px; font-size: 14px; font-weight: bold; }
 .touch-sheet .compact-tabs button.active { color: var(--hk-fg);
   background: linear-gradient(180deg, var(--hk-group-top), var(--hk-group-bot)); }
 .touch-sheet .menu-items button[role="menuitem"] { min-height: 48px; padding-left: 46px; font-size: 15px; border-radius: 8px;
   white-space: normal; }
 .touch-sheet .menu-items button[role="menuitem"][data-icon]::before { left: 14px; width: 20px; height: 20px; margin-top: -10px; }
 .touch-sheet .menu-items button[role="menuitem"].checked::before { left: 18px; }
-/* Sekcje rozwijane w miejscu (wariant „submenus”; wygląd systemowy – zawsze). */
+/* Sekcje rozwijane w miejscu (wariant „submenus”; wygląd systemowy – zawsze); rozwinięcie z animacją wysokości
+   (bez niej przy ograniczeniu ruchu – reguły wyżej). */
+@keyframes hk-section-open { from { max-height: 0; opacity: 0; } to { max-height: 80vh; opacity: 1; } }
+.touch-sheet .sub-menu.open > .menu-items.sub, .sheet-list > .sub-wrap.open > .menu-items.sub {
+  overflow: hidden; animation: hk-section-open 0.2s ease-out; }
 .touch-sheet .sub-menu:hover:not(.open) > .menu-items.sub { display: none; }
 .touch-sheet .sub-menu > .has-sub { font-weight: bold; }
 .touch-sheet .sub-menu > .has-sub::after { content: "▾"; color: var(--hk-muted); }

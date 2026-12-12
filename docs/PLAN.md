@@ -920,7 +920,8 @@ w `docs/przyklady/`. Kolejność (każdy punkt – osobny commit):
 3. ✅ **Wygląd poleceń i listy** (2026-12-10; wzór `Icons/*`, `CreatePopUpMenu`, `System/Popup`, `MultiPopup`,
    `OnMsgContent/*`, `BuddyFill`, `SetHTMLStatus`): `icon` w `commands` (nazwa z `plugin.icons`), `group` –
    podmenu z poleceniami wtyczki o tym samym napisie (na pasku okna rozmów – przycisk z menu), miejsca
-   `contacts` (kilka kontaktów zaznaczonych Ctrl+klikiem na liście – nowe w programie, do 100; w menu jednego
+   `contacts` (kilka kontaktów zaznaczonych Ctrl+klikiem na liście, na telefonie przytrzymaniem – tryb
+   zaznaczania z paskiem, 2026-12-12 – nowe w programie, do 100; w menu jednego
    kontaktu – lista z nim) i `text` (menu pola pisania i menu wiadomości – zaznaczony tekst albo całe pole /
    treść, do 4000 znaków); akcja `contact-badge` – znaczek przy kontakcie (ikona z paczki albo do 2 znaków, bez
    HTML; `contacts.read`, do 1000 na wtyczkę). Limit poleceń (decyzja): API 3 – 32 (podmenu mieszczą więcej
@@ -1433,7 +1434,20 @@ potem sprawdzenie numerem testowym użytkownika (tylko za jego zgodą, bez pisan
   nieoczekiwany format – komunikat, bez zapisu. Program bez zmian (`vcard-set` już jest). Testy
   `services_own_vcard` (serwer testowy: nieedytowane i nieznane pola przechodzą bez zmian; 404 i zły format –
   bez `PUT`), `card_edits_only_changed_fields`, `person_is_read_whole_or_not_at_all`, `api3_vcard_set`.
-- ☐ Wiadomości głosowe – pobranie i odtworzenie w oknie rozmowy. Mała–średnia.
+- ◐ Wiadomości głosowe – pobranie i odtworzenie w oknie rozmowy (✅ dodatek 3.13 + program 0.8.7, odtwarzacz
+  z `media`). **Wysyłanie** (zlecenie użytkownika 2026-12-12, po 0.8.7 / dodatek po 3.14.0): przycisk mikrofonu
+  na pasku rozmowy (ikona `microphone`, rysunek własny) – kliknięcie nagrywa (licznik czasu, „×” przerywa, do
+  10 min jak klient GG), drugie kliknięcie wysyła plik `<czas>.m4a` (AAC w MP4 jak klient GG; gdy system go
+  nie nagrywa – Opus `.ogg`/`.webm`) przez `file_send` z `voice: true` → `file-send` z `voice` dla sieci
+  wtyczki (test sesji w `hejka-wasm`, `plugin_voice_flag_only_for_recordings`); GG wysyła na Dysk GG
+  z metadanymi `is_voice_message` (test `file_goes_through_gg_drive`); XMPP – zwykły plik (HTTP File Upload).
+  Android – uprawnienia `RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS` (zgodę obsługuje Tauri). Linux: WebKitGTK ma
+  domyślnie wyłączony dostęp do mikrofonu (wry go nie włącza) – **nowa zależność `webkit2gtk` 2.0.2 (MIT,
+  tylko Linux, ta sama wersja i funkcja `v2_40` co w wry – bez drugiej kopii; decyzja użytkownika 2026-12-12)**:
+  `app/src/mic.rs` w oknie rozmowy włącza strumienie mediów i przyjmuje tylko prośby o sam mikrofon (kamera,
+  ekran – odmowa; test `only_microphone_is_allowed`); przycisk i tak ukryty, gdy widok nie ma `MediaRecorder`. ☐ Nagranie sprawdzone tylko kodem – mikrofonu
+  pod Xvfb nie ma; Windows (WebView2 – systemowe pytanie o zgodę), Android i prawdziwy serwer GG – do
+  sprawdzenia; ☐ czy klient GG odtworzy nagranie Opus (gdy system nie nagrywa AAC).
 
 **Krok 3 – losowanie rozmówcy („Ruletka”, wzór: „Lucky Pick” klienta GG; po krokach 0 i 2 – wizytówka)**
 - ✅ (dodatek 3.6, serwer testowy; numerem testowym ✅ od dodatku 3.7.1) Polecenie „Losuj rozmówcę GG…” – menu Program, a od

@@ -369,6 +369,7 @@ fn window_built(app: &AppHandle, w: &WebviewWindow) {
         set_frame(w, true, frame_shadow());
     }
     apply_fluent(w, current_fluent(app));
+    crate::mic::allow_microphone(w);
 }
 
 /// Otwiera okno albo pokazuje otwarte (`focus` – na wierzch). `Ok(true)` – okno już było.
@@ -626,6 +627,38 @@ pub fn init_process() {
     // Odczyt DNS systemu czeka na kontekst Androida ([`init_dns`]).
     #[cfg(target_os = "android")]
     hejka_xmpp::dns::set_mode(hejka_xmpp::dns::Mode::Pending);
+    // Windows: program okienkowy nie ma konsoli – panika przy starcie znikałaby bez śladu.
+    #[cfg(windows)]
+    {
+        let default = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            default(info);
+            fatal_error(&format!("Błąd programu: {info}"));
+        }));
+    }
+}
+
+/// Błąd, przez który program nie może działać: na standardowe wyjście błędów, a na Windows także
+/// do pliku `%TEMP%\hejka-im-blad.txt` i w okienku (program okienkowy nie ma konsoli).
+pub fn fatal_error(msg: &str) {
+    eprintln!("Hejka IM: {msg}");
+    #[cfg(windows)]
+    {
+        let _ = std::fs::write(std::env::temp_dir().join("hejka-im-blad.txt"), msg);
+        #[link(name = "user32")]
+        unsafe extern "system" {
+            fn MessageBoxW(
+                hwnd: *mut core::ffi::c_void,
+                text: *const u16,
+                caption: *const u16,
+                kind: u32,
+            ) -> i32;
+        }
+        let wide = |s: &str| s.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
+        let (text, caption) = (wide(msg), wide("Hejka IM"));
+        // SAFETY: oba napisy zakończone zerem i żyją do końca wywołania; 0x10 = MB_ICONERROR.
+        unsafe { MessageBoxW(core::ptr::null_mut(), text.as_ptr(), caption.as_ptr(), 0x10) };
+    }
 }
 
 /// Android: kontekst dla `hickory-resolver` (serwery DNS systemu → rekordy SRV) – w osobnym wątku,

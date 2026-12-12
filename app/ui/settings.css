@@ -113,3 +113,19 @@ table.keys td:first-child { white-space: nowrap; color: var(--hk-accent); }
 
 /* Strona „Dźwięki”: podpowiedź przy opcji „Dźwięki skórki”. */
 #sound-skin-note { color: var(--hk-dim); }
+
+/* Telefon (360 px): strony nie wychodzą za prawą krawędź (ramka `fieldset` domyślnie nie węższa od treści,
+   długie odciski certyfikatów), wiersze przycisków zawijane, pola dotyku ≥ 44 px – odnośniki pulpitu, przyciski
+   stron i paska, przełączniki, wiersze list. */
+html.mobile #pages { padding: 10px 12px; overflow-x: hidden; }
+html.mobile .page, html.mobile fieldset { min-width: 0; max-width: 100%; }
+html.mobile .page .row { flex-wrap: wrap; }
+html.mobile .page .button { min-height: 44px; }
+html.mobile .category .link { min-height: 44px; }
+html.mobile label.check { min-height: 44px; margin: 0; }
+html.mobile label.check input[type=checkbox], html.mobile label.check input[type=radio] { flex: none; width: 22px; height: 22px; }
+html.mobile .pick-list li { min-height: 44px; align-items: center; overflow-wrap: anywhere; }
+html.mobile .page select, html.mobile .page input[type=text], html.mobile .page input[type=number], html.mobile input.small { min-height: 40px; }
+html.mobile #settings-bar { height: auto; min-height: 56px; padding: 6px 10px; }
+html.mobile #settings-bar .button { min-height: 44px; }
+html.mobile table.keys td, html.mobile table.keys th { white-space: normal; overflow-wrap: anywhere; }

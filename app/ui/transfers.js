@@ -49,7 +49,7 @@ function render() {
         dataset: { state: t.state, id: t.id },
         title: t.url || t.path || "",
         onclick: () => { view.picked = t.id; render(); },
-        ondblclick: () => run(t),
+        onopen: () => run(t),
         oncontextmenu: (ev) => { ev.preventDefault(); view.picked = t.id; render(); menu(t, ev.clientX, ev.clientY); },
       },
       h("span", { class: "transfer-icon" }, t.incoming ? "⬇" : "⬆"),
@@ -57,7 +57,7 @@ function render() {
       h("span", { class: "transfer-state" }, STATES[t.state] || t.state),
       h("progress", { max: 100, value: t.state === "finished" ? 100 : pct }),
       h("span", { class: "transfer-info" }, info(t)));
-    }));
+    }).map((li) => Hejka.moreButton(li, li, "Polecenia transferu")));
   }
   const inc = view.list.filter((t) => t.incoming && !done(t)).length;
   const out = view.list.filter((t) => !t.incoming && !done(t)).length;

@@ -14,3 +14,11 @@ body.console-window { display: flex; flex-direction: column; }
 #console-send { flex: none; display: flex; gap: 6px; padding: 6px 8px; background: var(--hk-bg-deep); }
 #raw { flex: 1; height: 64px; resize: vertical; padding: 4px; color: var(--hk-fg); background: var(--hk-card);
   border: 1px solid var(--hk-card-border); font: 11px/1.35 "DejaVu Sans Mono", Consolas, monospace; user-select: text; }
+
+/* Telefon (360 px): górny pasek zawijany, pole strofy i „Wyślij” jedno pod drugim, przyciski ≥ 44 px. */
+html.mobile #console-top { flex-wrap: wrap; padding: 6px 8px; }
+html.mobile #console-top select, html.mobile #console-top .button { min-height: 44px; }
+html.mobile #console-top .check { min-height: 44px; }
+html.mobile #console-send { flex-direction: column; }
+html.mobile #raw { height: 88px; font-size: 13px; }
+html.mobile #console-send .button, html.mobile #console-send button { min-height: 44px; }

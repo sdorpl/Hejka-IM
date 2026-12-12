@@ -43,7 +43,7 @@ function render() {
   $("#options").replaceChildren(...tab.options.map((o, i) => h("li", {
     class: i === view.picked ? "picked" : null,
     onclick: () => { view.picked = i; render(); },
-    ondblclick: () => { view.picked = i; run(); },
+    onopen: () => { view.picked = i; run(); },
   }, h("b", {}, o.label), h("div", { class: "dim" }, o.desc))));
 }
 

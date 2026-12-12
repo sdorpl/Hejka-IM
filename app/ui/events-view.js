@@ -154,6 +154,7 @@
           menu: (ev) => { pick(r); const b = ev.currentTarget.getBoundingClientRect(); menu(r, b.left, b.bottom); },
         },
       });
+      Hejka.moreButton(el);
       if (!el.title && r.jid) el.title = r.jid;
       if (!el.title && r.url) el.title = r.url;
       return el;

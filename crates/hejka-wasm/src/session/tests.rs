@@ -1594,6 +1594,25 @@ async fn api3_files() {
     sync(&peer);
     peer.event("storage").await;
     assert_eq!(host.ends.lock().unwrap().pop(), Some((out, Ok(()))));
+    // Wiadomość głosowa: `voice` przechodzi tylko jako prawdziwe `true`.
+    for (voice, passed) in [
+        (json!(true), true),
+        (json!("true"), false),
+        (json!(1), false),
+    ] {
+        let t = out + 10 + u32::from(passed);
+        handle.send(Command::Plugin {
+            name: "file-send".into(),
+            data: json!({ "transfer": t, "to": "bob@demo", "name": "1.m4a", "size": 5, "voice": voice }),
+        });
+        let ev = peer.event("file-send").await;
+        assert_eq!(ev.get("voice") == Some(&json!(true)), passed, "{ev}");
+        handle.send(Command::Plugin {
+            name: "file-cancel".into(),
+            data: json!({ "transfer": t }),
+        });
+        peer.event("file-cancel").await;
+    }
     // Przerwanie przez użytkownika i koniec sesji z trwającym odbiorem.
     handle.send(Command::Plugin {
         name: "file-send".into(),

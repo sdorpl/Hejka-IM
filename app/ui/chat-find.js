@@ -152,7 +152,7 @@ function renderActions() {
     class: i === action.picked ? "picked" : null,
     title: x.kind === "note" ? x.n : null,
     onclick: () => { action.picked = i; renderActions(); },
-    ondblclick: () => runAction(i),
+    onopen: () => runAction(i),
     oncontextmenu: (ev) => {
       ev.preventDefault();
       action.picked = i;
@@ -160,7 +160,7 @@ function renderActions() {
       if (action.mode === 0) sortMenu(ev.clientX, ev.clientY);
       else noteMenu(ev.clientX, ev.clientY);
     },
-  }, ...actionItem(x))));
+  }, ...actionItem(x))).map((li) => Hejka.moreButton(li)));
   box.children[action.picked]?.scrollIntoView({ block: "nearest" });
   if (!action.list.length) box.append(h("li", { class: "dim" }, emptyText()));
 }

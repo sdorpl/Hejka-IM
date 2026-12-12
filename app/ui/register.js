@@ -25,7 +25,7 @@ function renderGateways() {
   $("#gateways").replaceChildren(...view.gateways.map((g) => h("li", {
     class: g.jid === $("#gateway").value ? "picked" : null,
     onclick: () => { $("#gateway").value = g.jid; renderGateways(); },
-    ondblclick: () => { $("#gateway").value = g.jid; openForm(g.jid); },
+    onopen: () => { $("#gateway").value = g.jid; openForm(g.jid); },
   }, g.name || g.jid, g.name ? h("span", { class: "dim" }, ` – ${g.jid}`) : null)));
 }
 

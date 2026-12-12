@@ -286,7 +286,7 @@
         },
         cls: view.picked === r.jid ? "picked" : "",
         data: { jid: r.jid },
-        on: { click: () => pick(r.jid), dblclick: () => join(r.jid) },
+        on: { click: () => pick(r.jid), open: () => join(r.jid) },
         actions: { join: () => join(r.jid) },
       });
       if (!el.title) el.title = r.jid;

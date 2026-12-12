@@ -38,6 +38,10 @@ version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
 dist="$root/target/dist"
 mkdir -p "$dist"
 
+# Biblioteka uruchomieniowa C wbudowana (crt-static) – bez tego program wymaga VCRUNTIME140.dll
+# (Visual C++ Redistributable), którego w czystym Windows nie ma, i wcale się nie uruchamia.
+export CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS="-C target-feature=+crt-static"
+
 echo "== Budowa hejka-im.exe $version ($target)"
 cargo xwin build --release --target "$target" -p hejka-app >"$dist/windows-build.log" 2>&1 || {
     echo "BŁĄD: budowa – zob. $dist/windows-build.log" >&2

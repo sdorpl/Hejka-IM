@@ -8,3 +8,10 @@ body.blocked-window { display: flex; flex-direction: column; padding: 8px; gap: 
 #list li.empty { color: var(--hk-dim); }
 .side { display: flex; flex-direction: column; gap: 6px; }
 #bar { display: flex; justify-content: flex-end; gap: 6px; }
+
+/* Telefon (360 px): lista nad przyciskami Dodaj/Usuń, wiersze i przyciski ≥ 44 px. */
+html.mobile #body { flex-direction: column; }
+html.mobile .side { flex-direction: row; }
+html.mobile .side .button, html.mobile #bar .button { flex: 1 1 0; min-height: 44px; }
+html.mobile #account-pick select { flex: 1; min-height: 44px; }
+html.mobile #list li { min-height: 44px; display: flex; align-items: center; }

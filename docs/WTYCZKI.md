@@ -511,7 +511,7 @@ wiedzieć, czemu nic się nie otworzyło).
 | `open-file-reply` | 3 | `request`, `name` (nazwa pliku, oczyszczona) i `text` (plik w UTF-8, bez BOM) albo `data` (base64 – inne kodowanie); bez nich – rezygnacja; przy błędzie `error` | wynik akcji `open-file` |
 | `send-image` | 3 | `to`, `name` (nazwa pliku od użytkownika, oczyszczona), `type` (`image/png`, `image/jpeg`, `image/gif`, `image/webp` – po treści), `data` (base64, do 1 MiB) | obrazek z okna rozmowy (forma „Obrazek”; `images`) |
 | `file-accept` / `file-reject` | 3 | `transfer` | użytkownik przyjął / odrzucił plik z `file-offer` (`files`) |
-| `file-send` | 3 | `transfer` (numer programu, od 2³¹), `to`, `name` (oczyszczona), `size` | plik z okna rozmowy – wtyczka pobiera go porcjami akcją `file-next` |
+| `file-send` | 3 | `transfer` (numer programu, od 2³¹), `to`, `name` (oczyszczona), `size`; `voice: true` (program po 0.8.7) – wiadomość głosowa nagrana w oknie rozmowy (`<czas>.m4a` – AAC w MP4, gdy system go nagrywa, inaczej `.ogg`/`.webm` z Opus; do 10 min) | plik z okna rozmowy – wtyczka pobiera go porcjami akcją `file-next`; nagranie sieć może wysłać jako głosówkę (GG – znacznik nagrania w Dysku GG) |
 | `file-read` | 3 | `transfer`, `data` (base64, do 64 KiB), `eof` | porcja wysyłanego pliku – odpowiedź na `file-next` |
 | `file-cancel` | 3 | `transfer` | użytkownik przerwał transfer (Transfery plików) albo program nie mógł zapisać danych |
 | `room-create` | 3 | `participants` (loginy, 1–100, bez loginu konta) | użytkownik zakłada konferencję z kontaktami (`rooms`) – odpowiedź `room-joined` z identyfikatorem nadanym przez sieć |

@@ -144,10 +144,12 @@ impl Session {
                         accepted: true,
                     },
                 );
-                Ok(Some(self.event(
-                    "file-send",
-                    json!({ "transfer": id, "to": to, "name": name, "size": size }),
-                )))
+                let mut ev = json!({ "transfer": id, "to": to, "name": name, "size": size });
+                // Wiadomość głosowa nagrana w oknie rozmowy (od 0.8.8) – tylko prawdziwe `true`.
+                if data.get("voice") == Some(&Value::Bool(true)) {
+                    ev["voice"] = Value::Bool(true);
+                }
+                Ok(Some(self.event("file-send", ev)))
             }
             "file-cancel" => {
                 if !self.transfers.contains_key(&id) {

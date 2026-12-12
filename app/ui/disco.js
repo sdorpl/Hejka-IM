@@ -44,12 +44,12 @@ function render() {
     const name = info && info.identities[0] && info.identities[0].name;
     const k = key(view.root.jid, view.root.node);
     items.push(h("li", { class: `root${view.picked === k ? " picked" : ""}`, onclick: () => pick(k),
-      ondblclick: () => browse(view.root.jid, view.root.node, true) },
+      onopen: () => browse(view.root.jid, view.root.node, true) },
       name ? `${name} (${view.root.jid})` : view.root.jid));
     for (const it of view.items) {
       const k2 = key(it.jid, it.node);
       items.push(h("li", { class: `child${view.picked === k2 ? " picked" : ""}`, title: it.jid,
-        onclick: () => pick(k2), ondblclick: () => browse(it.jid, it.node, true) },
+        onclick: () => pick(k2), onopen: () => browse(it.jid, it.node, true) },
         it.name || it.jid, it.name ? h("span", { class: "dim" }, ` – ${it.jid}`) : null,
         it.node ? h("span", { class: "dim" }, ` [${it.node}]`) : null));
     }
@@ -74,7 +74,7 @@ function details() {
   $("#d-type").textContent = id.kind || "";
   const features = info ? info.features : [];
   $("#features").replaceChildren(...features.map((f) => h("li", { title: "Dwuklik kopiuje",
-    ondblclick: () => navigator.clipboard.writeText(f).catch(() => {}) }, f)));
+    onopen: () => navigator.clipboard.writeText(f).catch(() => {}) }, f)));
   const has = (ns) => features.includes(ns);
   const rootInfo = view.root && view.info.get(key(view.root.jid, view.root.node));
   const rootMuc = rootInfo && rootInfo.features.includes(NS.muc);

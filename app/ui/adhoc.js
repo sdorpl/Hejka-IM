@@ -49,7 +49,7 @@ function renderCommands() {
     class: i === view.picked ? "picked" : null,
     title: c.node,
     onclick: () => { view.picked = i; renderCommands(); buttons(); },
-    ondblclick: () => { view.picked = i; renderCommands(); execute(); },
+    onopen: () => { view.picked = i; renderCommands(); execute(); },
   }, c.name || c.node)));
 }
 

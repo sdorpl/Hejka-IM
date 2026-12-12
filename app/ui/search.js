@@ -44,7 +44,7 @@ function renderResults() {
   $("#rows").replaceChildren(...r.rows.map((row, i) => h("tr", {
     class: i === view.picked ? "picked" : null,
     onclick: () => { view.picked = i; renderResults(); },
-    ondblclick: () => { view.picked = i; addPicked(); },
+    onopen: () => { view.picked = i; addPicked(); },
   }, row.map((cell) => h("td", {}, cell)))));
   $("#add").disabled = view.picked < 0;
 }

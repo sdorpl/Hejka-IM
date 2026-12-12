@@ -2444,8 +2444,11 @@ phone_start true false true
 shot t03-telefon-nowy
 nav kontakty
 shot t04-telefon-kontakty
-echo "Telefon: przytrzymanie kontaktu (własne, 500 ms) – arkusz akcji kontaktu"
+echo "Telefon: przytrzymanie kontaktu (własne, 500 ms) – tryb zaznaczania (pasek nad paskiem widoków)"
 hold 150 "$PHONE_ROW"
+shot t05a-telefon-zaznaczanie
+echo "Telefon: menu paska zaznaczania przy jednym kontakcie – arkusz akcji kontaktu"
+click "${SELECT_MENU_X:-330}" "${SELECT_MENU_Y:-590}"
 shot t05-telefon-przytrzymanie
 click 60 647                     # „Usuń” – pytanie zadokowane u dołu
 shot t11-telefon-pytanie

@@ -352,7 +352,7 @@ function renderAccounts() {
   $("#account-list").replaceChildren(...view.accounts.map((a, i) => h("li", {
     class: i === view.picked ? "picked" : null,
     onclick: () => { view.picked = i; renderAccounts(); },
-    ondblclick: () => editAccount(a),
+    onopen: () => editAccount(a),
   },
   h("span", {}, accountLabel(a)),
   h("span", { class: "account-flags" },

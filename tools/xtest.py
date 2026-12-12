@@ -11,6 +11,7 @@ Użycie:
   xtest.py type TEKST         wpisuje tekst (ASCII, układ US)
   xtest.py key NAZWA          naciska klawisz o nazwie keysym, np. Return, Tab, Escape;
                               z modyfikatorem: ctrl+w, shift+Tab
+  xtest.py resize OKNO W H    zmienia rozmiar okna X o identyfikatorze OKNO (np. 0x400003) – niski ekran
 Bez zależności poza libX11 i libXtst.
 """
 import ctypes
@@ -29,6 +30,7 @@ x11.XKeysymToKeycode.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
 xt.XTestFakeMotionEvent.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_ulong]
 xt.XTestFakeButtonEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_int, ctypes.c_ulong]
 xt.XTestFakeKeyEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_int, ctypes.c_ulong]
+x11.XResizeWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_uint, ctypes.c_uint]
 
 NAMES = {" ": "space", "@": "at", ".": "period", "-": "minus", "_": "underscore", "/": "slash", ":": "colon",
          ",": "comma", "<": "less", ">": "greater", "=": "equal", "'": "apostrophe", "{": "braceleft", "}": "braceright"}
@@ -138,6 +140,12 @@ def main(argv):
         for c in reversed(codes):
             xt.XTestFakeKeyEvent(d, c, 0, 0)
         flush(d)
+    elif cmd == "resize" and len(argv) == 5:
+        w, hgt = int(argv[3]), int(argv[4])
+        if not (50 <= w <= 4000 and 50 <= hgt <= 4000):
+            sys.exit("rozmiar poza zakresem 50–4000")
+        x11.XResizeWindow(d, int(argv[2], 0), w, hgt)
+        flush(d, 0.5)
     else:
         sys.exit(__doc__)
 

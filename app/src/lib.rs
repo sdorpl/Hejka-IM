@@ -8,6 +8,7 @@ mod commands;
 mod files;
 mod impexp;
 mod links;
+mod mic;
 pub mod model;
 pub mod net;
 mod platform;
@@ -416,7 +417,7 @@ pub fn run() {
         ])
         .run(tauri::generate_context!());
     if let Err(e) = result {
-        eprintln!("Hejka IM: nie udało się uruchomić aplikacji: {e}");
+        platform::fatal_error(&format!("nie udało się uruchomić aplikacji: {e}"));
         std::process::exit(1);
     }
 }

@@ -832,6 +832,10 @@
       "kind": "action",
       "description": "Gumka – wyczyść okno rozmowy"
     },
+    "microphone": {
+      "kind": "action",
+      "description": "Nagraj wiadomość głosową (pasek rozmowy)"
+    },
     "history": {
       "kind": "action",
       "description": "Historia rozmów"

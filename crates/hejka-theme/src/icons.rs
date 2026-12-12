@@ -163,6 +163,10 @@ const BUILTIN: &[(&str, &str)] = &[
     ("up", include_str!("../../../app/ui/icons/up.svg")),
     ("down", include_str!("../../../app/ui/icons/down.svg")),
     ("open", include_str!("../../../app/ui/icons/open.svg")),
+    (
+        "microphone",
+        include_str!("../../../app/ui/icons/microphone.svg"),
+    ),
     ("save", include_str!("../../../app/ui/icons/save.svg")),
     ("help", include_str!("../../../app/ui/icons/help.svg")),
     ("about", include_str!("../../../app/ui/icons/about.svg")),

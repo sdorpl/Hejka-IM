@@ -611,7 +611,8 @@ pub fn file_unstage(files: State<'_, Files>, ids: Vec<u64>) {
     }
 }
 
-/// Wysyła plik czekający na wysłanie do rozmówcy (albo pokoju) wybraną formą.
+/// Wysyła plik czekający na wysłanie do rozmówcy (albo pokoju) wybraną formą; `voice` – nagranie
+/// z okna rozmowy (sieć wtyczki dostaje `voice: true` w `file-send`, XMPP – zwykły plik).
 #[tauri::command]
 pub fn file_send(
     app: AppHandle,
@@ -619,6 +620,7 @@ pub fn file_send(
     jid: String,
     id: u64,
     delivery: Delivery,
+    voice: Option<bool>,
 ) -> Result<(), String> {
     let state = app.state::<AppState>();
     let account_id = crate::net::account_id(&state, account)?;
@@ -634,7 +636,7 @@ pub fn file_send(
                 send_plugin_image(&app, account, &jid, &staged)
             }
             Delivery::File if features.iter().any(|f| f == "files") => {
-                send_plugin_file(&app, account, &jid, &staged)
+                send_plugin_file(&app, account, &jid, &staged, voice == Some(true))
             }
             _ => {
                 let _ = std::fs::remove_file(&staged.path);
@@ -1502,6 +1504,7 @@ fn send_plugin_file(
     account: u32,
     jid: &str,
     staged: &Staged,
+    voice: bool,
 ) -> Result<(), String> {
     let files = app.state::<Files>();
     let id = staged.id;
@@ -1530,7 +1533,7 @@ fn send_plugin_file(
         AccountId(account),
         Command::Plugin {
             name: "file-send".into(),
-            data: serde_json::json!({ "transfer": transfer, "to": jid, "name": staged.name, "size": staged.size }),
+            data: plugin_file_send(transfer, jid, &staged.name, staged.size, voice),
         },
     );
     if let Err(e) = res {
@@ -1538,6 +1541,21 @@ fn send_plugin_file(
         return Err(e);
     }
     Ok(())
+}
+
+/// Dane `file-send` dla wtyczki; `voice` tylko, gdy to nagranie (starsze wtyczki go nie znają).
+fn plugin_file_send(
+    transfer: u32,
+    jid: &str,
+    name: &str,
+    size: u64,
+    voice: bool,
+) -> serde_json::Value {
+    let mut d = serde_json::json!({ "transfer": transfer, "to": jid, "name": name, "size": size });
+    if voice {
+        d["voice"] = serde_json::Value::Bool(true);
+    }
+    d
 }
 
 // ---------------------------------------------------------------- komendy: obrazki i awatary
@@ -1662,6 +1680,17 @@ pub async fn open_avatar_editor(app: AppHandle, account: u32) -> Result<(), Stri
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn plugin_voice_flag_only_for_recordings() {
+        let v = plugin_file_send(1 << 31, "bob", "1.m4a", 5, true);
+        assert_eq!(v["voice"], true);
+        assert!(
+            plugin_file_send(1 << 31, "bob", "a.txt", 5, false)
+                .get("voice")
+                .is_none()
+        );
+    }
 
     /// Numery wysyłek programu w sesji wtyczki – zawsze z puli programu (od `FILE_OUT_BASE`).
     #[test]

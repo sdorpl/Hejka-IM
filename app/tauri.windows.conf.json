@@ -3,6 +3,7 @@
     "windows": [
       {
         "label": "main",
+        "create": false,
         "title": "Hejka IM",
         "width": 310,
         "height": 640,

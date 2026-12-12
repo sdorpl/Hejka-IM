@@ -1219,6 +1219,15 @@ do `gg.wasm` i uruchamiany przez wykonawcę WASM w rdzeniu (`crates/hejka-wasm`,
     `keep`: dodatek podaje tę samą kartę ponownie i dopiero potem otwiera rozmowę albo okno dodania (zaproszenie –
     jak plakietka rozmówcy spoza listy). Odświeżone okno wtyczki nie wychodzi na wierzch, więc na telefonie
     rozmowa leży nad kartą, a Wstecz wraca do wylosowanej osoby; losowanie od nowa – tylko „Losuj ponownie”.
+  - *Wysyłanie wiadomości głosowych (program po 0.8.7, dodatek po 3.14.0, 2026-12-12).* Klient GG na Androida
+    nagrywa mikrofonem do pliku `<czas w ms>.m4a` (kontener MPEG-4, AAC, 44,1 kHz, 64 kbit/s, najwyżej 10 min)
+    i wysyła go na Dysk GG jak plik, z metadanymi `{"node_type":"file","is_voice_message":true}` – odbiorca
+    dostaje załącznik z `isVoiceMessage`. Hejka: przycisk mikrofonu na pasku rozmowy (nagrywanie w widoku –
+    `MediaRecorder`, AAC w MP4, gdy system go ma, inaczej Opus), drugie kliknięcie wysyła, „×” przerywa;
+    plik idzie zwykłą drogą wysyłki (`file_stage`, `file_send`) z `voice: true`, sieć wtyczki dostaje
+    `file-send` z `voice`, dodatek GG ustawia znacznik nagrania w Dysku GG. Linux (WebKitGTK) – mikrofon
+    w widoku domyślnie wyłączony: program włącza go w oknie rozmowy (skrzynka `webkit2gtk`) i zgadza się tylko
+    na sam mikrofon; przycisk ukryty, gdy widok nie nagrywa.
   - *Losowanie jak klient GG (dodatek po 3.13.0, libgadu-rs, 2026-12-12).* Z kodu klienta GG na Androida:
     limit **40 s liczony od startu**, równolegle z żądaniem (było: 30 s od odpowiedzi) – po nim „Nie znaleziono
     dopasowania”, a spóźniona odpowiedź i wynik przepadają; wynik przyjmowany tylko z `roulette_id`
@@ -1900,11 +1909,16 @@ Zestawienie formularzy i tekstów (`TFRMTRANSFERS.dfm`, `TFRMDELIVERYTYPE.dfm`, 
   w arkuszu wiadomości), ten sam czas na każdym telefonie; ruch > 10 px albo
   przewinięcie anuluje, po przytrzymaniu dotknięcie się nie wykonuje, krótka wibracja (`navigator.vibrate`,
   uprawnienie `VIBRATE`; bez wibracji – tylko podświetlenie). Przytrzymanie otwiera to samo menu co prawy
-  przycisk (kontakt, grupa, wiadomość, zdarzenie, transfer); w polach do pisania zostaje systemowe (kopiuj,
+  przycisk (grupa, wiadomość, zdarzenie, transfer); w polach do pisania zostaje systemowe (kopiuj,
   wklej). Przesunięcie poziome rozpoznaje się od 40 px przy przewadze nad ruchem pionowym (inaczej przewija
   listę), akcję wykonuje puszczenie po 88 px; element idzie za palcem, wraca sprężyście. Gesty nie startują
   w pasach 24 px przy lewej i prawej krawędzi (systemowe Wstecz). Animacje znikają przy „ogranicz ruch”
   systemu albo wyłączonej „Animacji okien”.
+- Zaznaczanie kontaktów na telefonie (2026-12-12, oba interfejsy): przytrzymanie kontaktu włącza tryb
+  zaznaczania – pasek nad listą widoków (✕, „Zaznaczone: N”, ⋮); w trybie dotknięcie dokłada albo zdejmuje
+  kontakt (zamiast otwierać rozmowę; zdjęcie ostatniego kończy tryb), przytrzymanie zaznaczonego albo ⋮
+  otwiera menu – przy jednym kontakcie zwykły arkusz kontaktu, przy kilku menu zaznaczonych (polecenia
+  wtyczek `contacts`, konferencja). ✕ albo systemowe Wstecz kończy tryb. Jak Ctrl+klik na komputerze.
 - Menu kompaktowe (B): przycisk menu (na dolnym pasku albo u góry) otwiera arkusz od dołu zamiast menu spod
   przycisku: uchwyt, przyciemnione tło (dotknięcie zamyka), przeciągnięcie uchwytu w dół zamyka, Wstecz zwija
   najpierw rozwiniętą sekcję, potem zamyka arkusz. Każde zamknięcie arkusza (także samo – tłem, uchwytem, Wstecz albo innym

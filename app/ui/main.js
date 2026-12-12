@@ -463,7 +463,7 @@ function groupHead(ref) {
     },
   });
   head.tabIndex = -1;
-  return head;
+  return Hejka.moreButton(head, head, "Polecenia grupy");
 }
 
 /** Wiersze porcji w drzewie – z pamięci, gdy podpis się nie zmienił (kontaktów ze szablonów skórki). */
@@ -617,17 +617,26 @@ const isSelected = (c) => view.selected && view.selected.account === c.account &
 // miejsca „contacts” (do 100 kontaktów).
 const MAX_MULTI = 100;
 const sameContact = (a, b) => a.account === b.account && a.jid === b.jid;
-const isMulti = (c) => view.multi.length > 1 && view.multi.some((m) => sameContact(m, c));
+// Telefon: przytrzymanie kontaktu włącza tryb zaznaczania (pasek z liczbą, menu i ✕) – dotknięcie dokłada
+// albo zdejmuje kontakt, przytrzymanie otwiera menu zaznaczonych; Wstecz albo ✕ kończy tryb.
+let selectMode = false;
+const isMulti = (c) => (view.multi.length > 1 || selectMode) && view.multi.some((m) => sameContact(m, c));
 function markMulti() {
   document.querySelectorAll(".contact.multi").forEach((e) => e.classList.remove("multi"));
-  if (view.multi.length < 2) return;
+  const bar = $("#select-bar");
+  if (bar) {
+    bar.hidden = !selectMode;
+    $("#select-count").textContent = `Zaznaczone: ${view.multi.length}`;
+  }
+  if (view.multi.length < 2 && !selectMode) return;
   for (const m of view.multi) {
     const el = contactRow(m);
     if (el) el.classList.add("multi");
   }
 }
 function clearMulti() {
-  if (!view.multi.length) return;
+  if (!view.multi.length && !selectMode) return;
+  selectMode = false;
   view.multi = [];
   markMulti();
 }
@@ -637,6 +646,7 @@ function toggleMulti(c) {
   if (i >= 0) view.multi.splice(i, 1);
   else if (view.multi.length < MAX_MULTI) view.multi.push({ account: c.account, jid: c.jid });
   else notice(`Najwięcej ${MAX_MULTI} zaznaczonych kontaktów`);
+  if (selectMode && !view.multi.length) return clearMulti();
   const keep = view.multi.slice();
   select(c);
   view.multi = keep;
@@ -673,6 +683,21 @@ async function conferencePicker(a, p) {
   if (!jids.length) return notice("Nie zaznaczono żadnego kontaktu.");
   invoke("protocol_room_create", { account: a.id, jids })
     .then(() => notice(`Zakładanie konferencji ${p.name}…`)).catch(err);
+}
+/** Telefon: przytrzymanie – początek trybu zaznaczania z tym kontaktem. */
+function startSelect(c) {
+  selectMode = true;
+  view.multi = [{ account: c.account, jid: c.jid }];
+  select(c);
+  markMulti();
+}
+/** Menu trybu zaznaczania: jeden kontakt – zwykłe menu kontaktu, kilka – menu zaznaczonych. */
+function selectionMenu(x, y) {
+  if (view.multi.length > 1) return multiMenu(x, y);
+  for (const g of view.groups) {
+    const c = view.multi[0] && g.contacts.find((v) => sameContact(v, view.multi[0]));
+    if (c) return contactMenu(c, g, x, y);
+  }
 }
 function multiMenu(x, y) {
   const list = view.multi.slice();
@@ -742,11 +767,14 @@ function contactNode(c, g, showDesc) {
     data: { account: c.account, jid: c.jid },
     on: {
       // Telefon: dotknięcie otwiera rozmowę (podwójnego kliknięcia nie ma), przytrzymanie – menu.
-      click: (ev) => (MOBILE ? openChat(c) : ev.ctrlKey || ev.metaKey ? toggleMulti(c) : (clearMulti(), select(c))),
+      click: (ev) => (MOBILE ? (selectMode ? toggleMulti(c) : openChat(c)) : ev.ctrlKey || ev.metaKey ? toggleMulti(c) : (clearMulti(), select(c))),
       dblclick: () => openChat(c),
       contextmenu: (ev) => {
         ev.preventDefault();
         hideTip();
+        if (MOBILE && !selectMode) return startSelect(c);
+        if (MOBILE && !isMulti(c)) return toggleMulti(c);
+        if (MOBILE) return selectionMenu(ev.clientX, ev.clientY);
         if (isMulti(c)) return multiMenu(ev.clientX, ev.clientY);
         clearMulti();
         select(c);
@@ -902,6 +930,7 @@ function contactMenu(c, g, x, y) {
     head: { jid: c.jid, name: c.name, state: c.availability,
       sub: [stateName(c.availability), c.name !== c.jid ? c.jid : ""].filter(Boolean).join(" · "), desc: c.status || "" },
   });
+  if (MOBILE) tipIntoHead(c);
 }
 
 /** Oznaczenie kontaktu (VIP, zawsze widoczny, „Daj mi znać”) – w ustawieniach. */
@@ -922,6 +951,25 @@ async function toggleMark(kind, c) {
 // ------------------------------------------------------------------ podpowiedź kontaktu (wzór frmTooltip)
 
 let tipTimer = null;
+const TIP_SUB = { none: "Brak", to: "Do", from: "Od", both: "Obustronna" };
+/** Zasoby kontaktu i dopiski wtyczek z `contact_tip` – w podpowiedzi i (telefon) w nagłówku menu kontaktu. */
+function tipResources(info) {
+  const res = Array.isArray(info.resources) ? info.resources.slice(0, 20) : [];
+  return [...(res.length ? [h("div", { class: "dim" }, "Zasoby:"),
+    ...res.map(([r, a, st]) => h("div", { class: "tip-res" }, `${r} – ${stateName(a)}${st ? `: ${st}` : ""}`))] : []),
+  // Dopiski wtyczek (API 2) – tylko tekst, z nazwą wtyczki w podpowiedzi.
+  ...(info.plugins || []).map((p) => h("div", { class: "tip-plugin", title: p.plugin }, p.text))];
+}
+/** Telefon: podpowiedzi (najechania) nie ma – zasoby i autoryzacja dochodzą do nagłówka otwartego menu kontaktu. */
+function tipIntoHead(c) {
+  const head = document.querySelector(".action-sheet .object-head .sheet-title, .popup.root .object-head .sheet-title");
+  if (!head) return;
+  invoke("contact_tip", { account: c.account, jid: c.jid }).then((info) => {
+    if (!info || !head.isConnected) return;
+    head.append(h("div", { class: "sheet-tip" }, `Autoryzacja: ${TIP_SUB[info.subscription] || info.subscription}`),
+      ...tipResources(info).map((el) => (el.classList.add("sheet-tip"), el)));
+  }).catch(() => {});
+}
 function armTip(c, el) {
   hideTip();
   tipTimer = setTimeout(() => showTip(c, el), 700);
@@ -939,17 +987,13 @@ async function showTip(c, el) {
     return;
   }
   if (!info || !el.isConnected) return;
-  const SUB = { none: "Brak", to: "Do", from: "Od", both: "Obustronna" };
   // Ze szablonu skórki `tooltip` (wzór: frmTooltip); zasoby i opis tworzy program.
   const tip = fragment("tooltip", {
     values: { name: info.name, jid: info.jid, state: c.availability, "state-name": stateName(c.availability),
-      "status-text": c.status || "", subscription: SUB[info.subscription] || info.subscription },
+      "status-text": c.status || "", subscription: TIP_SUB[info.subscription] || info.subscription },
     slots: {
       status: [c.status ? h("div", { class: "tip-status" }, c.status) : null, tuneTip(c.tune)],
-      resources: [...(info.resources.length ? [h("div", { class: "dim" }, "Zasoby:"),
-        ...info.resources.map(([res, a, st]) => h("div", { class: "tip-res" }, `${res} – ${stateName(a)}${st ? `: ${st}` : ""}`))] : []),
-        // Dopiski wtyczek (API 2) – tylko tekst, z nazwą wtyczki w podpowiedzi.
-        ...(info.plugins || []).map((p) => h("div", { class: "tip-plugin", title: p.plugin }, p.text))],
+      resources: tipResources(info),
     },
     cls: "tooltip",
   });
@@ -2158,6 +2202,12 @@ window.addEventListener("message", (ev) => {
   }
 });
 
+$("#select-cancel").addEventListener("click", clearMulti);
+$("#select-menu").addEventListener("click", (ev) => {
+  ev.stopPropagation(); // kliknięcie na dokumencie zamyka menu i arkusze
+  const r = ev.currentTarget.getBoundingClientRect();
+  selectionMenu(r.right, r.bottom);
+});
 $("#view-back").addEventListener("click", () => window.__hejkaBack());
 // Program w tle: wiadomość do widoku rozmowy na wierzchu też daje powiadomienie systemu (telefon),
 // a serwery dostają stan „nieaktywny” (CSI) – także przy oknie zwiniętym albo w zasobniku.
@@ -2175,6 +2225,7 @@ window.__hejkaBack = () => {
     return true;
   }
   // Nowy interfejs telefonu: arkusz – najpierw rozwinięta sekcja, potem arkusz (Hejka.back).
+  if (selectMode) { clearMulti(); return true; }
   if (Hejka.touch.modern() && Hejka.back()) return true;
   if (compact.open || document.querySelector(".menu.open")) { closeMenus(); return true; }
   if (Hejka.back()) return true;

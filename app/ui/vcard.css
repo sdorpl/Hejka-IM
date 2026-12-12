@@ -21,3 +21,13 @@ legend { color: var(--hk-accent-muted); }
   background: var(--hk-bg-deep); border-top: 1px solid var(--hk-card-border); }
 #photo-box { display: flex; align-items: flex-end; gap: 10px; margin-bottom: 8px; }
 #photo { width: 96px; height: 96px; }
+
+/* Telefon (360 px): zakładki przewijane w poziomie, jedna kolumna pól, pola i przyciski ≥ 44 px, pasek
+   przycisków zawijany. */
+html.mobile #tabs { overflow-x: auto; scrollbar-width: none; }
+html.mobile #tabs .tab { min-height: 44px; padding: 0 14px; }
+html.mobile .cols { grid-template-columns: minmax(0, 1fr); }
+html.mobile #card input, html.mobile #card textarea { min-height: 44px; padding: 6px 8px; font-size: 15px; }
+html.mobile #vcard-bar { height: auto; min-height: 56px; flex-wrap: wrap; padding: 6px 10px; }
+html.mobile #vcard-bar .button, html.mobile #vcard-bar button { min-height: 44px; }
+html.mobile #photo-box { flex-wrap: wrap; }

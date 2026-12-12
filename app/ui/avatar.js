@@ -199,6 +199,18 @@ canvas.addEventListener("wheel", (ev) => {
   s.value = Math.min(100, Math.max(0, Number(s.value) + (ev.deltaY < 0 ? 2 : -2)));
   render();
 }, { passive: false });
+// Telefon: szczypanie dwoma palcami zmienia skalę (ten sam suwak co kółko myszy; przesuwanie jednym palcem – wyżej).
+let pinchFrom = 50;
+Hejka.touch.pinch(canvas, {
+  phone: true,
+  start: () => { endDrag(); pinchFrom = Number($("#scale").value); },
+  change: (k) => {
+    if (!view.img || !$("#scale-on").checked || !(k > 0)) return;
+    $("#scale").value = Math.min(100, Math.max(0, Math.round(pinchFrom + 25 * Math.log2(k))));
+    render();
+  },
+  end: () => {},
+});
 new ResizeObserver(render).observe($("#stage"));
 
 // ------------------------------------------------------------------ zapis
