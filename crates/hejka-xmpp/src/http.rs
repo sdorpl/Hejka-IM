@@ -731,13 +731,30 @@ pub async fn request(
         return Err("Nieobsługiwana metoda żądania".into());
     }
     let url = Url::parse(url)?;
+    // Własny User-Agent wywołującego (wtyczka sieci – usługa, która sprawdza klienta, np. Dysk GG)
+    // zastępuje domyślny; wartość sprawdza pętla niżej.
+    let agent = headers
+        .iter()
+        .find(|(n, _)| n.eq_ignore_ascii_case("user-agent"))
+        .map_or("Hejka IM", |(_, v)| v.as_str());
+    let agent = if header_value_ok(agent) {
+        agent
+    } else {
+        "Hejka IM"
+    };
     let mut req = format!(
-        "{method} {} HTTP/1.1\r\nHost: {}\r\nUser-Agent: Hejka IM\r\nAccept-Encoding: identity\r\nConnection: close\r\n",
+        "{method} {} HTTP/1.1\r\nHost: {}\r\nUser-Agent: {agent}\r\nAccept-Encoding: identity\r\nConnection: close\r\n",
         url.target,
         url.host_header()
     );
     for (n, v) in headers {
         let lower = n.to_ascii_lowercase();
+        if lower == "user-agent" {
+            if !header_value_ok(v) {
+                return Err("Niedozwolony nagłówek żądania „User-Agent”".into());
+            }
+            continue;
+        }
         if !header_name_ok(n)
             || !header_value_ok(v)
             || matches!(
@@ -1059,7 +1076,10 @@ mod tests {
         let r = request(
             "PUT",
             &format!("{base}/me/x"),
-            &[("Authorization".into(), "IMToken t".into())],
+            &[
+                ("Authorization".into(), "IMToken t".into()),
+                ("User-Agent".into(), "Klient/1.0 (Linux)".into()),
+            ],
             b"abc",
             100,
             &local(),
@@ -1075,6 +1095,9 @@ mod tests {
         let req = String::from_utf8(h.await.unwrap()).unwrap();
         assert!(req.starts_with("PUT /me/x HTTP/1.1\r\n"), "{req}");
         assert!(req.contains("Authorization: IMToken t\r\n"));
+        // Własny User-Agent zastępuje domyślny (jeden nagłówek).
+        assert!(req.contains("User-Agent: Klient/1.0 (Linux)\r\n"), "{req}");
+        assert_eq!(req.matches("User-Agent:").count(), 1, "{req}");
         assert!(req.contains("Content-Length: 3\r\n"));
         assert!(req.ends_with("\r\n\r\nabc"));
         // Przekierowanie nie jest wykonywane – wywołujący dostaje kod.
@@ -1088,6 +1111,7 @@ mod tests {
             ("Content-Length", "1"),
             ("X-A", "1\r\nX-Evil: 1"),
             ("X A", "1"),
+            ("User-Agent", "a\r\nX-Evil: 1"),
         ] {
             let e = request(
                 "GET",

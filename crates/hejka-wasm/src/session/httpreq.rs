@@ -45,6 +45,7 @@ pub fn request_header_allowed(name: &str) -> bool {
             | "content-type"
             | "if-match"
             | "if-none-match"
+            | "user-agent"
     ) || (n.starts_with("x-") && !n.starts_with("x-forwarded-") && n != "x-real-ip")
 }
 
