@@ -1233,6 +1233,7 @@ pub(crate) fn presence_set_auto(app: &AppHandle, availability: Availability, sta
 
 #[tauri::command]
 pub fn contact_add(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     net: State<'_, Net>,
     account: u32,
@@ -1248,7 +1249,19 @@ pub fn contact_add(
         .into_iter()
         .filter(|g| g != DEFAULT_GROUP)
         .collect();
+    let plugin_net = crate::protocols::protocol_of(&app, account.0).is_some();
+    let name = added_name(name, &jid, plugin_net);
     net.send(account, Command::AddContact { jid, name, groups })
+}
+
+/// Nazwa nowego kontaktu: wpisana albo – w sieci z wtyczki (GG: `numer@gg`) – sam identyfikator
+/// sprzed `@`, nie cały adres z domeną sieci.
+fn added_name(name: Option<String>, jid: &str, plugin_net: bool) -> Option<String> {
+    match name.map(|n| n.trim().to_owned()).filter(|n| !n.is_empty()) {
+        Some(n) => Some(n),
+        None if plugin_net => jid.split_once('@').map(|(local, _)| local.to_owned()),
+        None => None,
+    }
 }
 
 /// Zmiana nazwy i grup kontaktu (przenieś do / skopiuj do / usuń z grupy).
@@ -2764,6 +2777,20 @@ pub async fn open_blocked(app: AppHandle) -> Result<(), String> {
 
 #[cfg(test)]
 mod block_tests {
+    #[test]
+    fn added_name_drops_network_domain() {
+        assert_eq!(added_name(None, "123@gg", true).as_deref(), Some("123"));
+        assert_eq!(
+            added_name(Some(" ".into()), "123@gg", true).as_deref(),
+            Some("123")
+        );
+        assert_eq!(
+            added_name(Some("Ala".into()), "123@gg", true).as_deref(),
+            Some("Ala")
+        );
+        assert_eq!(added_name(None, "ala@jabber.pl", false), None);
+    }
+
     use super::*;
 
     #[test]

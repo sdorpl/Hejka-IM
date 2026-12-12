@@ -118,7 +118,7 @@ pub fn check_message_limit(body: &str, limit: Option<(String, usize)>) -> Result
 }
 
 /// Sieć wtyczki konta `account` (identyfikator wtyczki i opis) albo `None` – konto Jabber.
-fn protocol_of(app: &AppHandle, account: u32) -> Option<(String, Protocol)> {
+pub(crate) fn protocol_of(app: &AppHandle, account: u32) -> Option<(String, Protocol)> {
     let plugin = app
         .state::<crate::state::AppState>()
         .accounts()
@@ -211,7 +211,12 @@ pub fn chat_add_contact(
         if !jid.ends_with(&format!("@{}", p.domain)) {
             return Err(format!("To nie jest kontakt sieci {}", p.name));
         }
-        let name = hejka_core::contact::clean_text(&name, 64);
+        // Nagłówek rozmowy z obcym to często sam adres – nazwą zostaje identyfikator bez domeny.
+        let name = if name.trim() == jid || name.trim().is_empty() {
+            jid.split('@').next().unwrap_or(&jid).to_owned()
+        } else {
+            hejka_core::contact::clean_text(&name, 64)
+        };
         app.state::<crate::net::Net>().send(
             id,
             hejka_xmpp::Command::Plugin {

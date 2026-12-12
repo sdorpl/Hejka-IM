@@ -902,6 +902,12 @@ i serwisy (SMS: `AddSMSGate`, `RemoveSMSGate`, `RenameSMSGate`, `SMSSupported`, 
 wystarcza); `LoadLastConv` (historię karty wczytuje program); `Attachments`, `LangCodeChanged`,
 `System/BeforeUnload` (Worker jest zatrzymywany bez zdarzenia – dane trzymane od razu w `storage`).
 
+### Nazwa dodawanego kontaktu sieci wtyczki (2026-12-12)
+
+Kontakt sieci z wtyczki dodany bez nazwy (okno „Dodaj kontakt” albo zaproszenie z okna rozmowy z obcym)
+dostaje nazwę równą identyfikatorowi sprzed `@` (GG: numer), nie cały adres z domeną sieci (`numer@gg`).
+Kontakty XMPP – bez zmian (adres jest identyfikatorem).
+
 ### Konferencje sieci wtyczki (API 3, 2026-12-10)
 
 Wzór miał konferencje GG w osobnym oknie wtyczki (`System/Chat`, `Chat/Open`). Hejka nie dokłada okna: konferencja
