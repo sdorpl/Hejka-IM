@@ -127,6 +127,9 @@ if ! grep -q "Hejka IM: usługa pierwszoplanowa" "$manifest"; then
     }
 fi
 
+# Reguły R8 dla wydania: klasy wołane z Rusta przez JNI zostają (proguard-hejka.pro).
+cp -f "$root/packaging/android/proguard-hejka.pro" "$gen/app/proguard-hejka.pro"
+
 # Podpis wydania: blok signingConfigs w app/build.gradle.kts (raz).
 gradle_app="$gen/app/build.gradle.kts"
 if ! grep -q "Hejka IM: podpis wydania" "$gradle_app"; then
