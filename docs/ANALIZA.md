@@ -458,6 +458,15 @@ program w HTML/CSS, skórka ją tylko stylizuje (`skin.frame: true`, części `#
   z każdej strony (`platform::sync_frames`, jak `sync_shadow` w AQQ-RS), ramka wcięta o `--hk-sh`; zmiana cienia
   przesuwa okna o różnicę (ramka na miejscu), start bez zapisanego położenia – bez przesuwania; na Windows cień
   systemu wyłączony, gdy skórka ma własny. Podglądy skórek (`tools/skin-previews.sh`) są przycinane o cień.
+  **Windows – margines wokół ramki (naprawione 2026-12-12, zgłoszenie ze skórką „Srebrna 7” na Windows 11):**
+  `platform::apply_fluent` bez efektu Fluent (zawsze przy skórce – Fluent działa tylko w wyglądzie systemowym)
+  wołał `set_background_color(None)`; Tauri ustawia wtedy WebView2 tło `(255, 255, 255, 255)`
+  (`tauri-runtime-wry`, `WebviewMessage::SetBackgroundColor` – `unwrap_or`), więc przezroczysty margines cienia
+  (`frame_shadow`, w „Srebrnej 7” 12 px) i zaokrąglenia ramki były nieprzezroczyste – ramka wyglądała na
+  odsuniętą od krawędzi okna. Teraz bez efektu tylko warstwa okna wraca do domyślnej (tao niczego nie maluje),
+  a WebView zostaje przezroczysty jak po budowie okna; okna bez przezroczystej ramki zakrywa nieprzezroczyste tło
+  `<html>`. Dotyczy każdej skórki z `frame_transparent`. Na Linuksie WebKitGTK tej ścieżki nie ma (kod tylko dla
+  Windows); na Windows sprawdzone kompilacją, nie w oknie.
   Przepuszczanie kliknięć przez cień – ✖ (Tauri nie ma kształtu okna).
 
 ### Kontrakt skórek (projekt)

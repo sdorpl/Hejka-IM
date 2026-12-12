@@ -1307,7 +1307,8 @@ pub fn current_fluent<R: Runtime>(app: &AppHandle<R>) -> Fluent {
     effective_fluent(&appearance, fluent_support())
 }
 
-/// Nakłada efekt na okno; efekt, który się nie ustawi, zostawia okno bez przezroczystości.
+/// Nakłada efekt na okno; efekt, który się nie ustawi, zostawia okno bez efektu (tło WebView
+/// przezroczyste – przezroczysta ramka skórki i jej cień, `skin.frame_transparent`).
 pub fn apply_fluent<R: Runtime>(w: &WebviewWindow<R>, mode: Fluent) {
     #[cfg(target_os = "windows")]
     {
@@ -1330,7 +1331,14 @@ pub fn apply_fluent<R: Runtime>(w: &WebviewWindow<R>, mode: Fluent) {
         });
         if !applied {
             let _ = w.set_effects(None);
-            let _ = w.set_background_color(None);
+            // Bez efektu: warstwa okna – domyślna (tao nic nie maluje), a WebView zostaje przezroczysty
+            // jak po budowie okna (`transparent(true)`). `set_background_color(None)` na oknie z WebView
+            // daje WebView2 nieprzezroczystą biel (tauri-runtime-wry: `unwrap_or((255, 255, 255, 255))`),
+            // która zakrywała przezroczysty margines cienia i zaokrąglenia ramki skórki – ramka wyglądała
+            // na odsuniętą od krawędzi okna. Nieprzezroczyste tło `<html>` skórki i tak zakrywa okno.
+            let webview: &tauri::Webview<R> = w.as_ref();
+            let _ = webview.window().set_background_color(None);
+            let _ = webview.set_background_color(Some(Color(0, 0, 0, 0)));
         }
     }
     #[cfg(not(target_os = "windows"))]
