@@ -1321,6 +1321,9 @@ rdzeń z `../Hejka-IM`). Scenariusz okna „gg” – gdy jest paczka z `tools/b
   karty bez nowego losowania. Program: odświeżone okno wtyczki nie wychodzi na wierzch (`dialog_set` – na
   wierzch tylko nowe okno), więc rozmowa otwarta z karty zostaje nad nią. Test dodatku `roulette_*` (karta po
   „Rozmawiaj” i „Dodaj”). ☐ Sprawdzenie na telefonie.
+- Wydanie 0.8.6 (2026-12-12) zawiera te zmiany, `User-Agent` w `http-request` (Dysk GG, dodatek 3.11.1+),
+  poprawioną szukajkę listy kontaktów i przewijanie okna rozmowy; pakiety Linux (tar.gz, deb, AppImage),
+  Windows (zip) i Android (APK).
 
 ### Rozmówca spoza listy i widoki telefonu nowych okien ✅ (zlecenie użytkownika 2026-12-12; program 0.8.5, dodatek 3.9)
 
