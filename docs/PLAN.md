@@ -1890,6 +1890,8 @@ okna) i na Androidzie (emulator albo telefon, kopia `pl.hejka.im.test`).
   przezroczysty margines cienia ramki skórki na Windows nie jest już biały (opis – ANALIZA: lista kontaktów,
   ustawienia, własna ramka okien). Zrzuty: `konto`, `dodatki`, `ustawienia`, `wyglad`, `telefon`
   (`t02a`, `t02b`). ☐ Sprawdzenie na Windows 11 (bez maszyny z Windows).
+  Wydanie 0.8.7 (2026-12-12) zawiera te zmiany oraz obrazki i nagrania odebrane z sieci wtyczek w oknie rozmowy;
+  pakiety Linux (tar.gz, deb, AppImage), Windows (zip) i Android (APK).
 - ✅ **Okno rozmowy: przewijanie na dół i puste pole w skórce „Linie” na telefonie** (2026-12-12) – widok przy
   dole zostaje przy dole przy nowej treści, obrazkach i zmianie wysokości pola pisania, przewinięty w górę nie
   przeskakuje; na telefonie pole pisania i „Wyślij” w jednym rzędzie także w szablonach skórek (opis – ANALIZA,
