@@ -1281,12 +1281,14 @@ rdzeń z `../Hejka-IM`). Scenariusz okna „gg” – gdy jest paczka z `tools/b
   nadal czytane). Zrzuty `77b-losowanie-kryteria`, `77h-telefon-losowanie-gg`.
 - Wydanie 0.8.5 (2026-12-12) zawiera te zmiany; dodatek GG 3.10 z gałęzi `gadu`.
 
-### Zaproszenia do znajomych GG od innych ◐ (dodatek 3.11, 2026-12-12)
+### Zaproszenia do znajomych GG od innych ✅ (dodatek 3.11, 2026-12-12)
 
 - ✅ Okno zaproszenia (Przyjmij / Odrzuć / Ukryj / Później) ze zdarzeń `notifications/*` – serwer testowy i testy.
-- ✅ Wysłanie zaproszenia na prawdziwym serwerze (dwa numery testowe). ☐ Odbiór: prawdziwy serwer nie przysyła
-  sesji dodatku zdarzeń powiadomień (także z `installation_id` i językiem w logowaniu) – do ustalenia, czego
-  serwer oczekuje (rejestracja w centrum powiadomień? push?); jedno zaproszenie 68653305 → 76226722 czeka na serwerze.
+- ✅ Prawdziwy serwer, dwa numery testowe (`real_invitation_between_numbers`): wysłanie, okno z nazwą nadawcy,
+  przyjęcie (nadawca na liście), komunikat o przyjęciu u nadawcy. Warunek: nazwa klienta w formacie klienta GG
+  `GG-Android/4.39.16 (OS;<system>;0) (HWD;Hejka IM;<system>;0)` (z prawdziwym systemem) – z dawną
+  `Wasky's GGProtocol/…` serwer nie wysyłał sesji żadnych zdarzeń powiadomień (ustalone w dekompilacji klienta:
+  ta sama nazwa idzie w logowaniu i w HTTP).
 
 ### Losowanie GG – przejście do rozmowy i z powrotem ✅ (zlecenie użytkownika 2026-12-12; program 0.8.6, dodatek 3.10)
 
