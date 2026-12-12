@@ -2026,6 +2026,15 @@ grep -q '^katalog' "$out/gg-server.log" || fail "serwer GG nie dostał zapytania
 shot 77-katalog-gg
 $X key Escape
 sleep 1
+# „Dodaj kontakt” z kontem GG (funkcja `invite`): pole „Wyślij zaproszenie (GG)”.
+wait_window "Hejka IM"
+click 100 10                     # menu Kontakty
+sleep 0.5
+click 120 32                     # „Dodaj kontakt…”
+sleep 1
+shot 77n-dodaj-kontakt-zaproszenie
+$X key Escape
+sleep 1
 # Losowanie rozmówcy (dodatek 3.8, program 0.8.4): jedno okno – kryteria, po „Losuj” animacja losowania
 # (serwer testowy podaje wynik po 3 s), potem karta osoby z awatarem z usług testowych.
 wait_window "Hejka IM"

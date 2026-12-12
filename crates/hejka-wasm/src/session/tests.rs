@@ -2179,3 +2179,18 @@ async fn api3_message_media() {
     assert!(!media[0].1.contains('/'), "{}", media[0].1);
     assert_eq!(media[0].2, b"OggS\0\x02ab");
 }
+
+/// `contact-add` z zaproszeniem od programu – adres wymagany, nazwa i grupy oczyszczone.
+#[test]
+fn add_with_invite_is_checked() {
+    let many: Vec<String> = (0..40).map(|i| format!("g{i}")).collect();
+    let (jid, name, groups) = add_with_invite(&json!({
+        "jid": "5@gg", "name": "Ala\u{7}", "groups": ["", "A", "A", 3, many[0]]
+    }))
+    .unwrap();
+    assert_eq!((jid.as_str(), name.as_str()), ("5@gg", "Ala"));
+    assert_eq!(groups, ["A", "g0"]);
+    let (_, _, g) = add_with_invite(&json!({ "jid": "5@gg", "groups": many })).unwrap();
+    assert_eq!(g.len(), contact::MAX_GROUPS);
+    assert!(add_with_invite(&json!({ "name": "x" })).is_none());
+}

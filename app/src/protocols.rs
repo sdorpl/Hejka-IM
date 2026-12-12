@@ -237,6 +237,19 @@ pub fn chat_add_contact(
     Ok(false)
 }
 
+/// Dodanie kontaktu z zaproszeniem (okno „Dodaj kontakt”, pole „Wyślij zaproszenie”) – sesja
+/// wtyczki zamienia je na `contact-add` z `invite: true`.
+pub fn add_with_invite(
+    jid: String,
+    name: Option<String>,
+    groups: Vec<String>,
+) -> hejka_xmpp::Command {
+    hejka_xmpp::Command::Plugin {
+        name: "contact-add".into(),
+        data: serde_json::json!({ "jid": jid, "name": name, "groups": groups, "invite": true }),
+    }
+}
+
 /// Odpowiedź na zaproszenie do konferencji sieci wtyczki: zgoda – wejście do pokoju (okno pokoju),
 /// odmowa – wtyczka dostaje `room-invite-reply` z `accept: false`.
 #[tauri::command]

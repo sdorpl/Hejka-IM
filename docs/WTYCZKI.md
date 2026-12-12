@@ -430,7 +430,9 @@ komunikatem „ta funkcja nie jest jeszcze dostępna”.
   zapis własnego awatara (`avatar-set`, od 0.8.3), `typing` –
   powiadomienia o pisaniu (`chat-state`), `blocking` – blokowanie kontaktów (`block`, `blocklist-get`),
   `invite` (od 0.8.5) – zaproszenie rozmówcy spoza listy: plakietka w oknie rozmowy ma wtedy „Dodaj i zaproś”
-  i daje wtyczce zdarzenie `contact-invite` zamiast okna „Dodaj kontakt”. Bez funkcji
+  i daje wtyczce zdarzenie `contact-invite` zamiast okna „Dodaj kontakt”; menu kontaktu z listy ma „Zaproś do
+  znajomych” (to samo zdarzenie – potwierdzenie pokazuje wtyczka), a okno „Dodaj kontakt” – pole „Wyślij
+  zaproszenie” (`contact-add` z `invite: true`). Bez funkcji
   na liście program jej nie proponuje (menu kontaktu – szare), a sesja odrzuca jej akcje. `typing` i `blocking`
   wtyczki API 1–2 mają bez wpisu; w API 3 trzeba je podać.
 - `protocol.uri` (API 3) – schemat adresów sieci (2–32 znaki: małe litery, cyfry, `+ - .`; nie `xmpp`, `http`
@@ -484,7 +486,7 @@ wiedzieć, czemu nic się nie otworzyło).
 | `socket-data` | 1 | `socket`, `data` (base64) | dane z gniazda (do 64 KiB naraz) |
 | `socket-closed` | 1 | `socket`, `error` (tekst albo `null`) | gniazdo zamknięte albo błąd połączenia |
 | `timer` | 1 | `timer` | minął czas zegara |
-| `contact-add` | 2 | `id`, `name` (albo `null`), `groups` | dodanie kontaktu w oknie programu |
+| `contact-add` | 2 | `id`, `name` (albo `null`), `groups`; API 3 z funkcją `invite` – także `invite: true` | dodanie kontaktu w oknie programu; `invite` – zaznaczone „Wyślij zaproszenie” (wtyczka zaprasza po dodaniu) |
 | `contact-update` | 2 | `id`, `name`, `groups` | zmiana nazwy albo grup kontaktu |
 | `contact-remove` | 2 | `id` | usunięcie kontaktu z listy |
 | `contact-block` | 2 | `id`, `block` (`true` – zablokuj, `false` – odblokuj) | blokowanie z menu kontaktu |
@@ -499,7 +501,7 @@ wiedzieć, czemu nic się nie otworzyło).
 | `http-response` | 2 | `request`, `ok`; przy `ok` – `type` (Content-Type albo `null`), `data` (base64); po `http-request` (API 3) także `status` (kod HTTP) i `headers` (nazwa małymi literami → wartość: `content-type`, `location`, `etag`, `retry-after`, `last-modified` i `x-*`, bez ciasteczek; do 32, wartości do 1024 znaków); inaczej `error` (błąd połączenia, limit, od 0.8.4 także powód odrzucenia żądania) | odpowiedź na `http-get`, `http-post` albo `http-request` |
 | `attention` | 3 | `to` | użytkownik prosi kontakt o uwagę (menu okna rozmowy) |
 | `chat-read` | 3 | `to` | użytkownik przeczytał rozmowę z kontaktem (karta wybrana w aktywnym oknie albo „Oznacz jako przeczytane”, od 0.8.5) – np. potwierdzenie przeczytania na serwerze sieci; wtyczka sama pamięta, do której wiadomości |
-| `contact-invite` | 3 | `contact` (login), `name` (nazwa z okna, może być pusta) | „Dodaj i zaproś” na plakietce rozmówcy spoza listy (funkcja `invite`, program 0.8.5) – wtyczka dodaje go do listy i wysyła zaproszenie siecią |
+| `contact-invite` | 3 | `contact` (login), `name` (nazwa z okna, może być pusta) | „Dodaj i zaproś” na plakietce rozmówcy spoza listy (funkcja `invite`, program 0.8.5) – wtyczka dodaje go do listy i wysyła zaproszenie siecią; „Zaproś do znajomych” w menu kontaktu z listy – wtyczka pyta o potwierdzenie i zaprasza |
 | `vcard-get` | 3 | `id` (login kontaktu; własna wizytówka – login konta) | okno „Wizytówka” prosi o dane (`vcard`) – odpowiedź akcją `vcard` |
 | `vcard-set` | 3 | `card` (pola jak w akcji `vcard`, oczyszczone) | użytkownik zapisał własną wizytówkę (`vcard`) – po zapisie w sieci akcja `vcard-saved` |
 | `avatar-set` | 3 | `data` (base64), `type` (`image/png`, `image/jpeg`, `image/gif` albo `image/webp`), `width`, `height` (piksele, 0 – nieznane); albo `data: null` – usunięcie | użytkownik ustawił albo usunął własny awatar (`avatar`, od 0.8.3); obrazek sprawdzony przez program (rodzaj z sygnatury, do 100 KiB) – po zapisie w sieci akcja `avatar-saved` |

@@ -1474,6 +1474,13 @@ potem sprawdzenie numerem testowym użytkownika (tylko za jego zgodą, bez pisan
   `dialog_keep_and_test_http` (program), `roulette_flow`, `card_avatar`, `services_roulette` (dodatek); test
   okna – scenariusz `gg` (serwer testowy z `--http`, program z `HEJKA_TEST_PLUGIN_HTTP` – tylko z osobnym
   katalogiem danych i adresem pętli zwrotnej, nie na Androidzie).
+- ✅ Losowanie jak klient GG (libgadu-rs + dodatek po 3.13.0, zlecenie użytkownika 2026-12-12; serwer testowy ✅,
+  prawdziwy serwer ☐): limit 40 s od startu (było 30 s od odpowiedzi), wynik tylko z `roulette_id` z odpowiedzi,
+  `appStatus` tylko przy 403 (inny kod – „błąd <kod>”), 200 bez identyfikatora – błąd; ustawienie konta
+  „wiadomości od nieznajomych” (`im_text_message`) odczytane przy otwarciu okna, wyłączone – pytanie
+  „Zezwól”/„Odmów” przed losowaniem; karta osoby zablokowanej – wiersz „Blokada” (ANALIZA). Testy
+  `roulette_like_gg_client`, `roulette_flow`, `services_roulette` (dodatek), `tracker`, `strangers_setting`
+  (libgadu-rs).
 - ☐ Własny profil przed pierwszym losowaniem (wiek, płeć, miasto, „o mnie”, awatar – wzór pokazuje „Twój profil”)
   – z kroku 2. Mała.
 - ✖ Zgłoszenie nadużycia (`nemesis.mpa.gg.pl/abuse-reports`) w menu kontaktu spoza listy i karcie losowania –
@@ -1499,8 +1506,16 @@ potem sprawdzenie numerem testowym użytkownika (tylko za jego zgodą, bez pisan
   („Pobierz historię z serwera GG…”). Wymaga w programie akcji wtyczki „dopisz do archiwum” (granica + test).
   Średnio-duża.
 - ☐ Centrum powiadomień GG (zdarzenia `notifications/*`) → powiadomienia programu. Mała.
-- ☐ Zaproszenia do kontaktów (`invitations.mpa.gg.pl`: wysłanie, przyjęcie, odrzucenie) – zgodnie z nagłówkiem
-  rozmowy z nieznajomym („Dodaj bez zaproszenia”). Średnia.
+- ✅ Zaproszenia do kontaktów (`invitations.mpa.gg.pl`: wysłanie, przyjęcie, odrzucenie) – zgodnie z nagłówkiem
+  rozmowy z nieznajomym („Dodaj bez zaproszenia”). Średnia. Zrobione: „Dodaj i zaproś” (dodatek 3.10), przyjęcie
+  i odrzucenie zaproszeń od innych (3.11.2, prawdziwy serwer ✅); po 3.13.0 (2026-12-12) jak klient GG: odmowy
+  z kodem `systemCode` (4, 6, 21, 24, 26 – tygodniowy limit z GG Premium), dodanie numeru tylko po sprawdzeniu
+  w katalogu (404 – „Nie ma takiego numeru w sieci GG”), limit 9990 wpisów listy (testy
+  `stranger_is_added_and_invited`, `typed_name_kept_and_directory_timeout_adds_with_number`). API wtyczek
+  (zlecenie użytkownika 2026-12-12): „Zaproś do znajomych” w menu kontaktu z listy (potwierdzenie w dodatku)
+  i pole „Wyślij zaproszenie” w oknie „Dodaj kontakt” (`contact-add` z `invite`; testy
+  `add_with_invite_is_checked`, `stranger_is_added_and_invited`, zrzut `77n-dodaj-kontakt-zaproszenie`).
+  Na prawdziwym serwerze ☐.
 - ☐ Galeria zdjęć profilu kontaktu (tylko odczyt) w oknie „Wizytówka”. Mała.
 
 **Poza zakresem (✖, powód):** gry P2P i aplikacje zewnętrzne (`UserApp`), radio i muzyka, GIF-y (klucz

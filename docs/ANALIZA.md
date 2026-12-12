@@ -1219,6 +1219,33 @@ do `gg.wasm` i uruchamiany przez wykonawcę WASM w rdzeniu (`crates/hejka-wasm`,
     `keep`: dodatek podaje tę samą kartę ponownie i dopiero potem otwiera rozmowę albo okno dodania (zaproszenie –
     jak plakietka rozmówcy spoza listy). Odświeżone okno wtyczki nie wychodzi na wierzch, więc na telefonie
     rozmowa leży nad kartą, a Wstecz wraca do wylosowanej osoby; losowanie od nowa – tylko „Losuj ponownie”.
+  - *Losowanie jak klient GG (dodatek po 3.13.0, libgadu-rs, 2026-12-12).* Z kodu klienta GG na Androida:
+    limit **40 s liczony od startu**, równolegle z żądaniem (było: 30 s od odpowiedzi) – po nim „Nie znaleziono
+    dopasowania”, a spóźniona odpowiedź i wynik przepadają; wynik przyjmowany tylko z `roulette_id`
+    z odpowiedzi (wynik, który ją wyprzedził, czeka i liczy się przy tym samym identyfikatorze); kod `appStatus`
+    z treści – tylko przy odmowie 403 (201 limit, 202 konto zawieszone, 203 wersja, inny – „błąd <kod>”), inne
+    kody HTTP – „błąd serwera <kod>”, 200 bez identyfikatora – też błąd. Przed losowaniem klient sprawdza
+    ustawienie konta „wiadomości od nieznajomych” (`account-settings.mpa.gg.pl`, slot
+    `mobile-settings-england`, `im_text_message`, odczyt przy otwarciu okna): wyłączone – pytanie „Aby rozmawiać
+    z osobami spoza listy kontaktów, zezwól na przyjmowanie wiadomości od nieznajomych” („Zezwól” zapisuje `ON`
+    i losuje, „Odmów” wraca do kryteriów). Karta osoby zablokowanej ma wiersz „Blokada” (klient – znak blokady
+    zamiast zdjęcia). Bez odpowiednika: położenie (prywatność), monety i reklamy, losowanie potrząśnięciem,
+    dźwięki, zgłoszenie osoby. Na prawdziwym serwerze – do sprawdzenia numerem testowym (zwłaszcza odczyt
+    i zapis ustawienia).
+  - *Dodawanie i zaproszenia jak klient GG (dodatek po 3.13.0, 2026-12-12).* Klient GG przy dodaniu numeru
+    zawsze pyta katalog (`pubdir…/persons/user,<numer>`): 404 – „Nie ma takiego numeru w sieci GG”, kontakt nie
+    trafia na listę; nazwa z katalogu tylko, gdy użytkownik nie wpisał własnej. Hejka tak samo przy „Dodaj
+    kontakt” i „Dodaj i zaproś” (przyjęcie zaproszenia od innej osoby – bez sprawdzenia, nazwa z zaproszenia).
+    Lista z więcej niż 9990 wpisami (kontakty i konferencje) – odmowa dodania („Za dużo kontaktów na liście…”).
+    Odmowa wysłania zaproszenia – kod z `result.errorData.systemCode`: 4 „już wysłano”, 6 „nie możesz zaprosić
+    samego siebie”, 24 „zablokował(a) cię”, 26 tygodniowy limit zaproszeń (z zachętą do GG Premium), 21 – bez
+    komunikatu, inny – kod; bez kodu w treści – kod HTTP. Zaproszenie kontaktu z listy (klient – przycisk
+    „Zaproś” na karcie kontaktu): Hejka – „Zaproś do znajomych” w menu kontaktu sieci z `invite` (zdarzenie
+    `contact-invite`), dodatek pyta „<nazwa> otrzyma zaproszenie do Twoich kontaktów” (OK / „Bez
+    zaproszenia”); okno „Dodaj kontakt” ma pole „Wyślij zaproszenie (<sieć>)” – `contact-add` z `invite: true`,
+    zaproszenie po zapisie na liście. Karta losowania: „Dodaj” otwiera to okno, „Zaproś” zaprasza od razu (bez
+    potwierdzenia – przycisk jest wyborem, okno potwierdzenia zamknęłoby kartę); klient GG na karcie ma tylko
+    „Rozpocznij czat” i „Losuj ponownie” (dodanie i zaproszenie – z rozmowy).
   - *Zdarzenia, błędy, losowanie (ustalone 2026-12-11 przy dodatku 3.6).* `EVENT110` (0x84) klient potwierdza
     `ACK110` rodzaju **6** (numer z pola 2, pole 3 „zrozumiane” – wynik obsługi), dane JSON ma rodzaj 2, typ
     tekstowy w polu 4. `SrvError` (0x9f) – potwierdzenie rodzaju **5**. Odrzucenie DCC7: pakiet 0x22 = nadawca

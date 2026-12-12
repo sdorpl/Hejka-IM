@@ -927,6 +927,22 @@ impl Session {
                     .unwrap_or_default();
                 self.event("contact-invite", json!({ "contact": id, "name": name }))
             }
+            // Dodanie z zaproszeniem (API 3, funkcja `invite`, pole okna „Dodaj kontakt”).
+            Command::Plugin { name, data } if self.v3() && name == "contact-add" => {
+                if !self.has("invite") {
+                    return self.unsupported();
+                }
+                match add_with_invite(&data) {
+                    Some((jid, name, groups)) => {
+                        let Some(id) = self.target(&jid) else { return };
+                        self.event(
+                            "contact-add",
+                            json!({ "id": id, "name": name, "groups": groups, "invite": true }),
+                        )
+                    }
+                    None => return,
+                }
+            }
             Command::Plugin { name, data } if self.v3() && name == "room-decline" => {
                 let Some(ev) = self.room_decline(&data) else {
                     return;
@@ -1789,6 +1805,33 @@ fn sent_time(d: &Value) -> Result<Option<i64>, String> {
             Ok((MIN_TIME..=now + FUTURE_SLACK).contains(&t).then_some(t))
         }
     }
+}
+
+/// Dane `contact-add` z zaproszeniem od programu (obce – sprawdzane): adres, nazwa do 64 znaków,
+/// grupy (teksty do 64 znaków, najwyżej `MAX_GROUPS`, bez pustych i powtórzeń); bez adresu – `None`.
+fn add_with_invite(d: &Value) -> Option<(String, String, Vec<String>)> {
+    let jid = d.get("jid")?.as_str()?.to_owned();
+    let name = d
+        .get("name")
+        .and_then(Value::as_str)
+        .map(|n| contact::clean_text(n, 64))
+        .unwrap_or_default();
+    let mut groups: Vec<String> = Vec::new();
+    for g in d
+        .get("groups")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let g = g
+            .as_str()
+            .map(|g| contact::clean_text(g, 64))
+            .unwrap_or_default();
+        if !g.is_empty() && !groups.contains(&g) && groups.len() < contact::MAX_GROUPS {
+            groups.push(g);
+        }
+    }
+    Some((jid, name, groups))
 }
 
 fn is_sha1(h: &str) -> bool {

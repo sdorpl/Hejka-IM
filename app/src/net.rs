@@ -1232,6 +1232,7 @@ pub(crate) fn presence_set_auto(app: &AppHandle, availability: Availability, sta
 // ---------------------------------------------------------------- komendy: kontakty
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub fn contact_add(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
@@ -1240,6 +1241,7 @@ pub fn contact_add(
     jid: String,
     name: Option<String>,
     group: Option<String>,
+    invite: Option<bool>,
 ) -> Result<(), String> {
     let account = account_id(&state, account)?;
     let jid = bare_jid(&jid)?;
@@ -1249,8 +1251,19 @@ pub fn contact_add(
         .into_iter()
         .filter(|g| g != DEFAULT_GROUP)
         .collect();
-    let plugin_net = crate::protocols::protocol_of(&app, account.0).is_some();
-    let name = added_name(name, &jid, plugin_net);
+    let protocol = crate::protocols::protocol_of(&app, account.0);
+    let name = added_name(name, &jid, protocol.is_some());
+    // Sieć z zaproszeniami (`invite`): dodanie z zaproszeniem – zdarzenie `contact-add` z `invite`.
+    // Inne sieci pole pomijają (okno pokazuje je tylko dla sieci z `invite`).
+    if invite == Some(true)
+        && let Some((_, p)) = protocol
+        && p.has("invite")
+    {
+        return net.send(
+            account,
+            crate::protocols::add_with_invite(jid, name, groups),
+        );
+    }
     net.send(account, Command::AddContact { jid, name, groups })
 }
 

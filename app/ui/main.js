@@ -864,6 +864,9 @@ function contactMenu(c, g, x, y) {
     { label: "Archiwum", icon: "history", quick: true, action: () => invoke("open_archive", { account: c.account, jid: c.jid }).catch(err) },
     { label: "Wizytówka", icon: "vcard", quick: true, disabled: noVcard, action: () => invoke("open_vcard", { account: c.account, jid: c.jid }).catch(err) },
     stranger ? { label: "Dodaj do listy kontaktów…", icon: "contact-add", action: () => addContact(c.account, c.jid) } : undefined,
+    // Sieć z zaproszeniami (`invite`, np. GG): zaproszenie kontaktu z listy – potwierdza wtyczka.
+    !stranger && Hejka.hasFeature(p, "invite") ? { label: "Zaproś do znajomych", icon: "contact-add",
+      action: () => invoke("chat_add_contact", { account: c.account, jid: c.jid, name: c.name }).catch(err) } : undefined,
     conferenceItem([c]),
     { label: "Zmień nazwę…", icon: "edit", disabled: stranger, action: () => renameContact(c) },
     { label: "Przenieś do", disabled: stranger, sub: target("Przenieś do", true) },
@@ -1117,6 +1120,8 @@ function onlineAccounts() {
 async function addContact(account, jid, preset = {}) {
   const accounts = onlineAccounts();
   if (!accounts.length) return notice("Brak połączenia z serwerem");
+  const inviteNets = [...new Set(accounts.map((a) => Hejka.protocolOf(a.jid))
+    .filter((p) => Hejka.hasFeature(p, "invite")).map((p) => p.name))];
   const v = await ask({
     title: "Dodaj kontakt",
     fields: [
@@ -1128,12 +1133,15 @@ async function addContact(account, jid, preset = {}) {
         options: [["Kontakty", "Kontakty"], ...groupChoices(["Kontakty"]).map((g) => [g, g]),
           ...(preset.group && preset.group !== "Kontakty" && !groupChoices(["Kontakty"]).includes(preset.group)
             ? [[preset.group, preset.group]] : [])] },
+      // Sieć z zaproszeniami (`invite`, np. GG) – zaproszenie razem z dodaniem (jak klient GG).
+      inviteNets.length ? { name: "invite", type: "checkbox", value: false,
+        label: `Wyślij zaproszenie (${inviteNets.join(", ")})` } : null,
     ].filter(Boolean),
     ok: "Dodaj",
     validate: async (v) => {
       try {
         await invoke("contact_add", { account: Number(v.account || accounts[0].id), jid: v.jid,
-          name: v.name.trim() || null, group: v.group });
+          name: v.name.trim() || null, group: v.group, invite: Boolean(v.invite) });
         return null;
       } catch (e) {
         return e;
