@@ -257,6 +257,11 @@ click 150 200                    # lista (fokus)
 $X type "ola"                    # szukajka: filtr i zaznaczenie
 sleep 0.5
 shot 06-szukajka
+for _ in 1 2 3; do $X key BackSpace; done   # puste pole – szukajka zostaje, cała lista
+sleep 0.5
+shot 06b-szukajka-pusta
+$X type "OLA"                    # bez wielkości liter
+sleep 0.5
 $X key Return                    # rozmowa z zaznaczonym kontaktem
 wait_window "ola@hejka.test"
 $X type "Hej, to test"

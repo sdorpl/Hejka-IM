@@ -19,7 +19,10 @@ decyzje własne, okno po oknie. Stan funkcji – `docs/PLAN.md`.
 - **Grupy puste** (dodane bez kontaktów) i kolejność grup są w `settings.json` – serwer XMPP nie przechowuje
   pustych grup. Zmiana nazwy grupy wysyła na serwer zmianę każdego jej kontaktu.
 - **Szukajka** – pole na dole listy; otwiera ją Ctrl+F albo zwykłe pisanie na liście. Klawisze jak we wzorze
-  (↑/↓, Enter, Esc, Backspace przy jednym znaku, F2, Delete na końcu tekstu).
+  (↑/↓, Enter, Esc, F2, Delete na końcu tekstu). Odstępstwo: puste pole nie zamyka szukajki (we wzorze zamyka) –
+  Menu → Szukaj i lupa na telefonie otwierają ją pustą; zamykają Esc, Wstecz, ✕ i Backspace na pustym polu.
+  Szuka w nazwie, JID, pseudonimie i opisie, bez wielkości liter i polskich znaków („zolw” znajdzie „Żółw”);
+  przy szukaniu grupy są rozwinięte, a wynik obejmuje też niedostępnych i grupy „tylko dostępni”.
 - **Sortowanie** – klucze: stan i nazwa (sieć – gdy będzie druga sieć, etap 9); kolejność grup z „Dodaj” (z grup
   istniejących) i „Usuń”.
 - **Ukrywanie niedostępnych w grupie** (2026-12-08, wzór `CC_GROUPVIS`/`CC_EXECVIS`, opis w ANALIZIE AQQ-RS):

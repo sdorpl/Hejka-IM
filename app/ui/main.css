@@ -546,9 +546,12 @@ html[data-hk-opt-animations="off"] *, html[data-hk-opt-animations="off"] *::befo
 .row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
 
 /* Szukajka */
-#seek { flex: none; padding: 4px 10px; background: var(--hk-bg-deep); }
+#seek { flex: none; display: flex; gap: 4px; align-items: center; padding: 4px 10px; background: var(--hk-bg-deep); }
+#seek[hidden] { display: none; }
+#seek-close { flex: none; padding: 0 4px; border: 0; background: none; color: var(--hk-fg); cursor: pointer; }
 #seek input {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   padding: 3px 5px;
   font: inherit;
   color: var(--hk-fg);

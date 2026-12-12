@@ -54,19 +54,22 @@ async function refreshOverview() {
   renderAuthRequests();
 }
 
-let rosterPending = false;
-async function refreshRoster() {
-  if (rosterPending) return;
-  rosterPending = true;
-  await new Promise((r) => requestAnimationFrame(r));
-  rosterPending = false;
-  rosterLast = performance.now();
-  try {
-    view.groups = await invoke("roster_view", { filter: view.filter || null });
-  } catch (e) {
-    err(e);
-  }
-  renderRoster();
+// Jedno odświeżenie naraz: wołający w trakcie dostają tę samą obietnicę (szukajka czeka na wynik z bieżącym
+// tekstem, zanim zaznaczy pierwszy kontakt – wcześniej zaznaczała z poprzedniego wyniku).
+let rosterPending = null;
+function refreshRoster() {
+  rosterPending ||= (async () => {
+    await new Promise((r) => requestAnimationFrame(r));
+    rosterPending = null;
+    rosterLast = performance.now();
+    try {
+      view.groups = await invoke("roster_view", { filter: view.filter || null });
+    } catch (e) {
+      err(e);
+    }
+    renderRoster();
+  })();
+  return rosterPending;
 }
 
 // Zmiany z rdzenia (obecności, lista) – najwyżej jedno odświeżenie na ROSTER_INTERVAL ms. Przy dużej liście
@@ -1240,15 +1243,18 @@ function openSeek(initial = "") {
 
 function closeSeek() {
   $("#seek").hidden = true;
+  $("#seek-input").value = ""; // Esc czyści pole – następne otwarcie zaczyna od pustego
   view.filter = "";
   refreshRoster();
   $("#list").focus();
 }
 
+// Puste pole nie zamyka szukajki (Menu → Szukaj, lupa na telefonie otwierają ją pustą) – pokazuje całą listę;
+// zamykają ją Esc, Wstecz, ✕ i Backspace na pustym polu.
 async function applyFilter() {
-  view.filter = $("#seek-input").value;
-  if (!view.filter) return closeSeek();
+  view.filter = $("#seek-input").value.trim();
   await refreshRoster();
+  if (!view.filter) return;
   const first = visibleContacts()[0];
   if (first) select(first);
 }
@@ -1267,12 +1273,13 @@ function selectedContact() {
 }
 
 $("#seek-input").addEventListener("input", applyFilter);
+$("#seek-close").addEventListener("click", closeSeek);
 $("#seek-input").addEventListener("keydown", (ev) => {
   const input = ev.target;
   if (ev.key === "ArrowDown" || ev.key === "ArrowUp") { ev.preventDefault(); step(ev.key === "ArrowDown" ? 1 : -1); }
   else if (ev.key === "Enter") { const c = selectedContact(); if (c) { openChat(c); closeSeek(); } }
   else if (ev.key === "Escape") closeSeek();
-  else if (ev.key === "Backspace" && input.value.length <= 1) { ev.preventDefault(); closeSeek(); }
+  else if (ev.key === "Backspace" && !input.value) { ev.preventDefault(); closeSeek(); }
   else if (ev.key === "F2") { const c = selectedContact(); if (c) renameContact(c); }
   else if (ev.key === "Delete" && input.selectionStart === input.value.length) {
     const c = selectedContact();

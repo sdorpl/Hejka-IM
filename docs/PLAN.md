@@ -1856,13 +1856,18 @@ okna) i na Androidzie (emulator albo telefon, kopia `pl.hejka.im.test`).
   (odwrócenie w lewo/w górę), jedno otwarte menu naraz, zamknięcie po kliknięciu poza menu i po utracie fokusu
   okna; wygląd – odstępy, separatory, wyłączone pozycje, ikony i znaczniki zaznaczenia w jednej kolumnie,
   strzałka podmenu; skórki – te same klasy w kontrakcie (`menu`), poprawione w skórce wbudowanej i przykładowych.
-- ☐ **Wyszukiwarka na liście kontaktów – łatwy dostęp i naprawa na Androidzie.** Błąd: polecenie „Szukaj”
+- ◐ **Wyszukiwarka na liście kontaktów – łatwy dostęp i naprawa na Androidzie.** Błąd: polecenie „Szukaj”
   z menu otwiera szukajkę z pustym tekstem, a `applyFilter` przy pustym polu od razu ją zamyka
   (`app/ui/main.js`, „szukajka”) – na komputerze otwiera się ją zwykle wpisaniem litery, na telefonie nie ma
   innej drogi. Naprawa: puste pole nie zamyka szukajki (zamyka Esc, Wstecz, przycisk ✕, Backspace na pustym
   polu – jak dziś na komputerze). Dostęp: ikona lupy na pasku widoków (zawsze widoczna, na telefonie także
   w menu kompaktowym), na Androidzie systemowe Wstecz zamyka szukajkę, klawiatura ekranowa otwiera się sama;
   szukanie po nazwie, JID i opisie, bez wielkości liter i polskich znaków.
+  Zrobione 2026-12-12: puste pole nie zamyka szukajki, przycisk ✕, Backspace zamyka tylko na pustym polu;
+  szukanie po nazwie, JID, pseudonimie i opisie bez wielkości liter i polskich znaków (`roster::fold`); przy
+  szukaniu grupy są rozwinięte (wynik w zwiniętej grupie był niewidoczny i pomijany przez ↑/↓/Enter); pierwszy
+  kontakt zaznaczany z wyniku dla bieżącego tekstu (wcześniej – z poprzedniego, gdy odświeżenie już trwało).
+  Lupa (pasek telefonu, szybkie polecenia) i Wstecz już były. Zostało: sprawdzenie na telefonie.
 - ☐ **Kontakty GG w osobnej grupie:** opcja (Ustawienia → Lista kontaktów albo ustawienia konta GG) „Pokaż
   kontakty sieci GG w osobnej grupie” – grupa o nazwie sieci (albo konta, gdy kont GG jest kilka) zamiast grup
   z listy GG; ogólnie dla każdej sieci z dodatku (rodzaj sieci z `protocol`), nie tylko GG. Grupy na serwerze

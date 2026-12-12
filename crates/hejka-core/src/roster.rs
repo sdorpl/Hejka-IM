@@ -394,14 +394,15 @@ impl RosterModel {
             .filter
             .map(str::trim)
             .filter(|f| !f.is_empty())
-            .map(str::to_lowercase);
+            .map(fold);
         let mut groups: BTreeMap<String, GroupView> = BTreeMap::new();
         let ensure = |name: &str, groups: &mut BTreeMap<String, GroupView>| {
             groups.entry(name.to_owned()).or_insert_with(|| GroupView {
                 name: name.to_owned(),
                 online: 0,
                 total: 0,
-                collapsed: opts.collapsed.iter().any(|c| c == name),
+                // Wynik szukajki w zwiniętej grupie byłby niewidoczny – przy szukaniu grupy są rozwinięte.
+                collapsed: filter.is_none() && opts.collapsed.iter().any(|c| c == name),
                 online_only: opts.online_groups.iter().any(|c| c == name),
                 contacts: Vec::new(),
                 unread: 0,
@@ -414,8 +415,10 @@ impl RosterModel {
             let (availability, status) = e.presence();
             let online = availability != Availability::Unavailable;
             let matches = filter.as_ref().is_none_or(|f| {
-                e.display_name().to_lowercase().contains(f)
-                    || e.contact.jid.to_lowercase().contains(f)
+                fold(e.display_name()).contains(f)
+                    || fold(&e.contact.jid).contains(f)
+                    || e.nick.as_deref().is_some_and(|n| fold(n).contains(f))
+                    || fold(status).contains(f)
             });
             let key = e.contact.jid.to_lowercase();
             let vip = opts.vip.contains(&key);
@@ -476,6 +479,24 @@ impl RosterModel {
         });
         list
     }
+}
+
+/// Tekst do porównań szukajki: małe litery, bez polskich znaków diakrytycznych („Żółć” → „zolc”).
+pub fn fold(text: &str) -> String {
+    text.chars()
+        .flat_map(char::to_lowercase)
+        .map(|c| match c {
+            'ą' => 'a',
+            'ć' => 'c',
+            'ę' => 'e',
+            'ł' => 'l',
+            'ń' => 'n',
+            'ó' => 'o',
+            'ś' => 's',
+            'ź' | 'ż' => 'z',
+            c => c,
+        })
+        .collect()
 }
 
 fn compare(a: &ContactView, b: &ContactView, keys: &[SortKey]) -> Ordering {
@@ -699,6 +720,45 @@ mod tests {
         let v = r.view(&o);
         assert_eq!(v.len(), 2);
         assert_eq!(jids(&v[0]), ["off@x"]);
+    }
+
+    #[test]
+    fn filter_folds_case_diacritics_and_finds_status_nick_in_collapsed() {
+        let mut r = RosterModel::default();
+        r.replace(
+            A,
+            vec![
+                c("zolw@x", Some("Żółw Łukasz"), &["G"]),
+                c("n@x", None, &["G"]),
+                c("s@x", Some("Ola"), &["G"]),
+            ],
+        );
+        r.set_nick(A, "n@x", Some("Gęś".into()));
+        r.set_presence(A, "s@x", "r", Availability::Away, "Na ŚNIADANIU");
+        let collapsed = ["G".to_string()];
+        let mut o = opts(&[SortKey::Name]);
+        o.collapsed = &collapsed;
+        let find = |o: &ViewOptions, q: &'static str| {
+            let o2 = ViewOptions {
+                filter: Some(q),
+                ..o.clone()
+            };
+            let v = r.view(&o2);
+            assert!(
+                v.iter().all(|g| !g.collapsed),
+                "grupy rozwinięte przy szukaniu"
+            );
+            v.iter()
+                .flat_map(|g| g.contacts.iter().map(|c| c.jid.clone()))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(find(&o, "zolw"), ["zolw@x"]);
+        assert_eq!(find(&o, "ŁUK"), ["zolw@x"]);
+        assert_eq!(find(&o, "ges"), ["n@x"]);
+        assert_eq!(find(&o, "sniadan"), ["s@x"]);
+        assert!(find(&o, "brak").is_empty());
+        // Bez szukania zwinięta grupa zostaje zwinięta.
+        assert!(r.view(&o).iter().all(|g| g.collapsed));
     }
 
     #[test]
