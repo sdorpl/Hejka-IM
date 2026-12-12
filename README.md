@@ -41,6 +41,10 @@ i budowa – jego `README.md`). `tools/build-gg.sh [paczka.hjk]` buduje z niego 
 `rustup target add wasm32-unknown-unknown`; inne miejsce repozytorium – `HEJKA_GG_DIR`). Paczkę instaluje się
 jak każdy dodatek (otwarcie pliku `.hjk` albo „Dodatki…”), konto GG – w oknie „Nowe konto”, „Sieć: GG”.
 
+Dodatek „Sieć IRC” – tak samo, w repozytorium `Hejka-IRC` (`../Hejka-IRC`, opis – jego `README.md`):
+`tools/build-irc.sh [paczka.hjk]` buduje paczkę (domyślnie `target/release/irc.hjk`) i serwer testowy IRC
+(inne miejsce repozytorium – `HEJKA_IRC_DIR`); konto – „Sieć: IRC”, login to nick.
+
 Android (APK, AAB) – `tools/build-android.sh [--debug] [--target aarch64]`; narzędzia, podpis i ograniczenia
 w `packaging/android/README.md`.
 
@@ -87,7 +91,7 @@ tools/screenshots.sh target/release/hejka-im
   ustawienia `settings.html`, wspólne `common.js` i formularze z serwera `forms.js`; okna usług – `disco`,
   `search`, `register`, `favorites`, certyfikat `cert`, dymek `popup`).
 - `packaging`: wpis menu dla Linuksa i pliki budowy na Androida.
-- `tools`: budowa pakietów (`build-linux.sh`, `build-android.sh`, dodatek GG z `../Hejka-GG` – `build-gg.sh`) i narzędzia pomocnicze (test okna, synchronizacja `AGENTS.md`, pakowanie dodatku
+- `tools`: budowa pakietów (`build-linux.sh`, `build-android.sh`, dodatki GG i IRC z `../Hejka-GG` i `../Hejka-IRC` – `build-gg.sh`, `build-irc.sh`) i narzędzia pomocnicze (test okna, synchronizacja `AGENTS.md`, pakowanie dodatku
   `pack-addon.py <katalog> <paczka.hjk>`, drugi klient do testu okna `xmpp-peer.py` – tylko serwer testowy).
 
 ## Dane użytkownika

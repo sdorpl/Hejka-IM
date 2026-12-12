@@ -1611,6 +1611,9 @@ pub struct ChatView {
     /// Konferencja sieci z wtyczki: nazwy uczestników z listy kontaktów (pseudonim to login).
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     names: BTreeMap<String, String>,
+    /// Rozmówca spoza listy kontaktów (nie pokój, nie inne połączenie własnego konta) – okno
+    /// pokazuje plakietkę „Dodaj kontakt”.
+    stranger: bool,
 }
 
 /// Najwięcej uczestników w nazwie konferencji sieci z wtyczki (reszta – „…”).
@@ -1774,6 +1777,13 @@ fn chat_view(model: &Model, c: &Conversation, net: Option<&str>) -> ChatView {
         room: c.room.clone(),
         net: room_net.map(str::to_owned),
         names,
+        stranger: c.room.is_none()
+            && !c.jid.contains('/')
+            && Some(c.jid.as_str()) != own_bare
+            && model
+                .roster
+                .get(account, &c.jid)
+                .is_none_or(|x| x.groups.iter().any(|g| g == STRANGERS)),
     }
 }
 
@@ -2187,6 +2197,8 @@ pub fn chat_read(app: AppHandle, account: u32, jid: String) {
     let account = AccountId(account);
     net.model().mark_read(account, &jid);
     crate::recent::touch(&app);
+    // Sieci wtyczek (np. GG) potwierdzają przeczytanie serwerowi – zdarzenie `chat-read`.
+    let _ = net.send(account, Command::MarkRead { jid: jid.clone() });
     // Znacznik „przeczytane” (XEP-0333) – dla ostatniej wiadomości, która o niego prosi.
     if state.settings().chat.read_markers && !net.model().is_room(account, &jid) {
         let target = net.model().displayed_target(account, &jid);

@@ -740,7 +740,7 @@ html.touch-modern[data-hk-opt-animations="off"] *, html.touch-modern[data-hk-opt
 .sheet-accounts, .sheet-net { display: flex; gap: 6px; padding: 0 12px 8px; overflow-x: auto; }
 .sheet-accounts button, .sheet-net button { flex: none; min-height: 40px; padding: 0 14px; border: 1px solid var(--hk-card-border);
   border-radius: 20px; background: none; color: var(--hk-muted); white-space: nowrap; }
-.sheet-net { scrollbar-width: none; }
+.sheet-net { scrollbar-width: none; flex-wrap: wrap; overflow-x: visible; }
 .sheet-net button { display: flex; align-items: center; gap: 6px; color: var(--hk-fg); }
 .sheet-net .menu-img { width: 18px; height: 18px; }
 .sheet-accounts button.active { color: var(--hk-fg); background: var(--hk-pick); border-color: var(--hk-accent-muted); }

@@ -329,8 +329,14 @@ fn window_builder<'a>(
     // Własna ramka: treść ma ten sam rozmiar co przy ramce systemu.
     let custom = framed() && has_frame(&spec.label);
     let extra = if custom { frame_extra() } else { (0.0, 0.0) };
-    let size = (spec.size.0 + extra.0, spec.size.1 + extra.1);
-    let min = (min.0 + extra.0, min.1 + extra.1);
+    let mut size = (spec.size.0 + extra.0, spec.size.1 + extra.1);
+    let mut min = (min.0 + extra.0, min.1 + extra.1);
+    // Test okna w trybie telefonu: każde okno w rozmiarze ekranu telefonu (na Androidzie okna to
+    // widoki na cały ekran) – zrzuty pokazują widok mobilny także okien dodatkowych.
+    if test_phone() {
+        size = TEST_PHONE_SIZE;
+        min = (min.0.min(size.0), min.1.min(size.1));
+    }
     let b = tauri::WebviewWindowBuilder::new(
         app,
         spec.label.clone(),

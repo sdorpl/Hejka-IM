@@ -1248,7 +1248,7 @@ pub fn account_online(app: &AppHandle, account: AccountId) {
     };
     let local = acc.jid.split('@').next().unwrap_or("").to_owned();
     for fav in state.settings().favorite_rooms {
-        if !fav.autojoin || app.state::<Net>().model().is_room(account, &fav.room) {
+        if !joins_favorite(&acc, &fav) || app.state::<Net>().model().is_room(account, &fav.room) {
             continue;
         }
         let nick = if fav.nick.is_empty() {
@@ -1258,6 +1258,16 @@ pub fn account_online(app: &AppHandle, account: AccountId) {
         };
         crate::rooms::join_quietly(app, account, &fav.room, &nick);
     }
+}
+
+/// Czy konto po połączeniu wchodzi do ulubionego pokoju: pokoje Jabbera z „Wchodź automatycznie”
+/// – tylko konta Jabbera (sieć z wtyczki, np. GG, nie ma pokojów XMPP; wcześniej każde ulubione
+/// dawało na koncie GG komunikat „ta funkcja nie jest jeszcze dostępna”).
+fn joins_favorite(
+    acc: &hejka_core::account::Account,
+    fav: &hejka_core::settings::FavoriteRoom,
+) -> bool {
+    fav.autojoin && acc.protocol.is_none()
 }
 
 /// Opis ustawiony przez użytkownika trafia na listę zapamiętanych (gdy włączone).
@@ -1430,6 +1440,25 @@ pub fn emit(app: &AppHandle, account: u32, ev: Event) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Ulubione pokoje Jabbera – tylko konta Jabbera, nie konto sieci z wtyczki (GG).
+    #[test]
+    fn favorite_rooms_only_for_jabber_accounts() {
+        let acc = |protocol: Option<&str>| {
+            serde_json::from_value::<hejka_core::account::Account>(serde_json::json!({
+                "id": 1, "jid": "a@b.pl", "protocol": protocol
+            }))
+            .unwrap()
+        };
+        let fav = |autojoin| hejka_core::settings::FavoriteRoom {
+            room: "p@muc.b.pl".into(),
+            autojoin,
+            ..Default::default()
+        };
+        assert!(joins_favorite(&acc(None), &fav(true)));
+        assert!(!joins_favorite(&acc(None), &fav(false)));
+        assert!(!joins_favorite(&acc(Some("gg")), &fav(true)));
+    }
 
     /// Komunikat wtyczki w jednym wierszu: tytuł i tekst (dymek i pasek nie pokazują podziału wierszy –
     /// wcześniej tytuł zlewał się z tekstem: „Losowanie rozmówcy GG Losowanie nie powiodło się”).

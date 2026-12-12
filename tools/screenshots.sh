@@ -2035,9 +2035,19 @@ click 235 379                    # „Losuj ponownie” – znowu animacja w tym
 sleep 1
 locate "Losowanie rozmówcy GG" || fail "„Losuj ponownie” nie wróciło do animacji"
 wait_window "Wylosowana osoba"
-$X key Escape                    # zamknięcie karty
+click 120 379                    # „Rozmawiaj” – rozmowa z wylosowaną osobą (spoza listy)
 sleep 1
 locate "Wylosowana osoba" && fail "karta losowania nie zamknęła się"
+# Rozmówca spoza listy (program 0.8.5): plakietka „Dodaj i zaproś” (sieć z funkcją „invite”) – kontakt
+# trafia na listę w usłudze testowej i dostaje zaproszenie.
+wait_window "4321"
+sleep 1
+shot 77i-rozmowa-spoza-listy-gg
+click 366 18                     # „Dodaj i zaproś”
+sleep 2
+grep -q '^zaproszenie' "$out/gg-server.log" || fail "serwer GG nie dostał zaproszenia"
+$X key ctrl+w
+sleep 0.5
 # Strona dodatku (program 0.8.5, dodatek 3.9): „Ustawienia sieci GG…” w menu ikony – okno „Dodatki” ze stanem
 # konta i GG Premium (akcja „info”), ustawieniami w grupach i działaniami konta i listy (miejsce „settings”).
 wait_window "Hejka IM"
@@ -2062,8 +2072,19 @@ sleep 4
 click 45 648                     # „Menu” na dolnym pasku – arkusz
 sleep 1
 shot 77a-telefon-arkusz-gg
+click 80 312                     # „Ustawienia GG…” (drugi wiersz poleceń sieci) – strona dodatku
+wait_window "Dodatki"
+sleep 1.5
+shot 77g-telefon-dodatki-gg
 $X key Escape
+sleep 0.8
+wait_window "Hejka IM"
+click 45 648
+sleep 1
+click 228 266                    # „Losuj rozmówcę GG…”
+wait_window "Losowanie rozmówcy GG"
 sleep 0.5
+shot 77h-telefon-losowanie-gg
 kill "$pid"
 wait "$pid" 2>/dev/null || true
 mv "$out/settings-przed-gg-telefon.json" "$HEJKA_DATA_DIR/settings.json"

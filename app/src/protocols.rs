@@ -15,7 +15,7 @@ use hejka_wasm::session::Events;
 use hejka_wasm::{Allow, Limits};
 use hejka_xmpp::Handle;
 use serde::Serialize;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::plugins::{Plugins, RunState};
 
@@ -191,6 +191,45 @@ pub fn protocol_room_create(app: AppHandle, account: u32, jids: Vec<String>) -> 
             data: serde_json::json!({ "participants": participants }),
         },
     )
+}
+
+/// Plakietka „Dodaj kontakt” w oknie rozmowy z rozmówcą spoza listy: sieć z funkcją `invite`
+/// (np. GG) dodaje go i wysyła zaproszenie (wynik `true`), inne konta – okno „Dodaj kontakt”
+/// z wpisanym adresem (`false`; użytkownik zatwierdza je sam).
+#[tauri::command]
+pub fn chat_add_contact(
+    app: AppHandle,
+    account: u32,
+    jid: String,
+    name: String,
+) -> Result<bool, String> {
+    let id = crate::net::account_id(&app.state::<crate::state::AppState>(), account)?;
+    let jid = crate::net::bare_jid(&jid)?;
+    if let Some((_, p)) = protocol_of(&app, account)
+        && p.has("invite")
+    {
+        if !jid.ends_with(&format!("@{}", p.domain)) {
+            return Err(format!("To nie jest kontakt sieci {}", p.name));
+        }
+        let name = hejka_core::contact::clean_text(&name, 64);
+        app.state::<crate::net::Net>().send(
+            id,
+            hejka_xmpp::Command::Plugin {
+                name: "contact-invite".into(),
+                data: serde_json::json!({ "jid": jid, "name": name }),
+            },
+        )?;
+        return Ok(true);
+    }
+    if let Some(w) = app.get_webview_window("main") {
+        crate::platform::bring_to_front(&w);
+    }
+    let _ = app.emit_to(
+        "main",
+        "plugin-add-contact",
+        serde_json::json!({ "account": account, "jid": jid }),
+    );
+    Ok(false)
 }
 
 /// Odpowiedź na zaproszenie do konferencji sieci wtyczki: zgoda – wejście do pokoju (okno pokoju),

@@ -1280,6 +1280,38 @@ do `gg.wasm` i uruchamiany przez wykonawcę WASM w rdzeniu (`crates/hejka-wasm`,
     i obrazek reCAPTCHA); Hejka zostaje przy stronie rejestracji w przeglądarce. Klient ma też klucze usług
     zewnętrznych (reklamy, wyszukiwarka GIF-ów, analityka) – w repozytorium ich nie zapisujemy i nie używamy.
 
+## Sieć IRC – dodatek z wtyczką WASM (ponad AQQ; bez wzoru)
+
+AQQ 3.0 nie ma sieci IRC; dodatek „Sieć IRC” (repozytorium `Hejka-IRC`, etap 9b PLAN) używa wyłącznie API 3
+wtyczek protokołowych, a zachowanie dopasowuje do okien programu.
+
+- **Konto:** login to nick (sprawdzany regułami IRC – zły nick kończy połączenie jak złe hasło), hasło
+  opcjonalne – SASL PLAIN, gdy serwer ogłasza `sasl` z PLAIN, inaczej `IDENTIFY` do NickServ po powitaniu.
+  Serwer i port z konta (TLS; bez TLS tylko na tym komputerze), domyślnie `irc.libera.chat:6697`. Zajęty nick
+  przy logowaniu – do 8 prób z `_` na końcu (pokój i tak pokazuje nas pod loginem konta).
+- **Identyfikatory:** nick i kanał to adresy programu `nick@irc` i `kanał@rooms.irc`; znaki spoza
+  `[A-Za-z0-9_-]` jako `.` z dwiema cyframi szesnastkowymi (`a|b` → `a.7cb`, `##rust` → `.23.23rust`), `#` na
+  początku kanału pomijany. Wielkość liter jak w IRC (`rfc1459`): wiadomość od `ALA` trafia do kontaktu `Ala`.
+- **Lista kontaktów:** IRC nie ma listy na serwerze – dodatek trzyma ją w swoich danych (klucz
+  `konto.<nick>`, do 500 kontaktów, razem z ignorowanymi i kanałami do powrotu, limit 16 KiB programu).
+  Obecność: `MONITOR` (IRCv3) albo `ISON` co 60 s; nieobecność z `away-notify` i z odpowiedzi `301` na
+  wiadomość.
+- **Kanały:** konferencja programu otwiera się po końcu listy osób (`366`) z tematem kanału jako tytułem
+  (temat pusty – nazwa kanału); dalsze zmiany tematu, wejścia, wyjścia, zmiany nicków na bieżąco. Wejście –
+  polecenie „Wejdź na kanał…”, lista kanałów, zgoda na zaproszenie albo `/join` (program nie zna nazw pokojów
+  sieci wtyczki, więc nie ma tu okna „Dołącz do pokoju”). Zamknięcie karty – `PART` i kanał zapomniany;
+  wyrzucenie – komunikat z powodem. Kanały są wchodzone ponownie po połączeniu (ustawienie „Wracaj na kanały
+  po połączeniu”, do 32 – limit konferencji programu).
+- **Wiadomości:** do 12 wierszy po ok. 380 bajtów (miejsce na przedrostek nadawcy dokładany przez serwer),
+  limit programu 4000 znaków; `/me` ↔ CTCP ACTION (w rozmowie jako tekst „/me …”); polecenia `/…` wpisane
+  w rozmowie wykonuje dodatek (program pokazuje je w oknie jako wysłany tekst – rozmowa nie ma miejsca na
+  komunikaty sieci); kody mIRC usuwane; wiersz spoza UTF-8 czytany jako Windows-1250 (gdy ma bajty 0x80–0x9F)
+  albo ISO-8859-2. Brak potwierdzeń doręczenia – IRC ich nie ma.
+- **Granice danych:** wiersz serwera do 8703 bajtów (z tagami IRCv3; dłuższy – zerwanie i ponowne łączenie),
+  do 15 parametrów; tekst użytkownika trafia do wiersza tylko jako oczyszczony ostatni parametr albo słowo bez
+  spacji i przecinków – bez wstrzykiwania poleceń (test `injection_is_impossible`); hasło tylko w `AUTHENTICATE`
+  albo `IDENTIFY`, nigdy w dzienniku. Odpowiedzi CTCP – do 5 na 90 s.
+
 ## Sieć, certyfikaty, konto (wzór: `frmSSLCert`, `tsProxy`, `tsSecurity`, `tsHotKeys`)
 
 - Certyfikat, który nie przeszedł weryfikacji, kończy próbę połączenia bez ponawiania; konto pokazuje powód

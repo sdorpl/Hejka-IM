@@ -667,6 +667,20 @@ impl Session {
         )));
     }
 
+    /// Zdarzenie `chat-read` (rozmowa) albo `room-read` (konferencja, w której jesteśmy) – API 3;
+    /// zły adres pomijamy bez komunikatu (to nie działanie użytkownika na kontakcie).
+    fn mark_read(&self, jid: &str) -> Option<Value> {
+        if !self.v3() {
+            return None;
+        }
+        if let Some(room) = self.room_local(jid) {
+            let ok = self.rooms_on() && self.rooms.contains(room);
+            return ok.then(|| self.event("room-read", json!({ "room": room })));
+        }
+        let id = self.local(jid)?;
+        Some(self.event("chat-read", json!({ "to": id })))
+    }
+
     /// Adres kontaktu z polecenia → identyfikator dla wtyczki (z komunikatem przy złym adresie).
     fn target(&self, jid: &str) -> Option<String> {
         let id = self.local(jid).map(str::to_owned);
@@ -680,6 +694,12 @@ impl Session {
     }
 
     fn command(&mut self, cmd: Command) {
+        if let Command::MarkRead { jid } = &cmd {
+            if let Some(ev) = self.mark_read(jid) {
+                self.deliver(ev);
+            }
+            return;
+        }
         // Polecenia okien pokoju dla konferencji sieci (adres `…@rooms.<domena>`).
         if let Some(ev) = self.room_command(&cmd) {
             if let Some(ev) = ev {
@@ -883,6 +903,22 @@ impl Session {
                     Ok(ev) => ev,
                     Err(e) => return self.emit(Event::Error(e)),
                 }
+            }
+            // Zaproszenie rozmówcy spoza listy (API 3, funkcja `invite`, program 0.8.5).
+            Command::Plugin { name, data } if self.v3() && name == "contact-invite" => {
+                if !self.has("invite") {
+                    return self.unsupported();
+                }
+                let Some(jid) = data.get("jid").and_then(Value::as_str) else {
+                    return;
+                };
+                let Some(id) = self.target(jid) else { return };
+                let name = data
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .map(|n| contact::clean_text(n, 64))
+                    .unwrap_or_default();
+                self.event("contact-invite", json!({ "contact": id, "name": name }))
             }
             Command::Plugin { name, data } if self.v3() && name == "room-decline" => {
                 let Some(ev) = self.room_decline(&data) else {

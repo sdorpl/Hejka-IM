@@ -885,6 +885,14 @@ async fn api3_acks_and_attention() {
         to: "bob@demo".into(),
     });
     assert_eq!(peer.event("attention").await, json!({ "to": "bob" }));
+    // Przeczytana rozmowa (API 3); adres spoza sieci – pominięty bez zdarzenia.
+    handle.send(Command::MarkRead {
+        jid: "obcy@example.org".into(),
+    });
+    handle.send(Command::MarkRead {
+        jid: "bob@demo/telefon".into(),
+    });
+    assert_eq!(peer.event("chat-read").await, json!({ "to": "bob" }));
     peer.act(
         "message-ack",
         json!({ "from": "bob", "id": "m 1", "state": "read" }),
@@ -1315,6 +1323,14 @@ async fn api3_rooms() {
         peer.event("room-invite").await,
         json!({ "room": "k1", "id": "ewa" })
     );
+    // Przeczytany pokój – tylko taki, w którym jesteśmy.
+    handle.send(Command::MarkRead {
+        jid: "k9@rooms.demo".into(),
+    });
+    handle.send(Command::MarkRead {
+        jid: "k1@rooms.demo".into(),
+    });
+    assert_eq!(peer.event("room-read").await, json!({ "room": "k1" }));
     // Funkcji pokoju, których sieć nie ma – komunikat w pokoju, nic do wtyczki.
     handle.send(Command::SetRoomSubject {
         room: "k1@rooms.demo".into(),

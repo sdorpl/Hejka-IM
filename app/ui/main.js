@@ -1501,8 +1501,8 @@ function sheetNet() {
     ...(Hejka.hasFeature(p, "avatar") ? [{ label: "Zmień awatar…",
       action: () => invoke("open_avatar_editor", { account: a.id }).catch(err) }] : []),
     ...netCommands(p).flatMap((it) => it.sub || [it]),
+    { label: `Ustawienia ${p.name}…`, action: () => invoke("open_plugin_settings", { id: p.id }).catch(err) },
   ];
-  if (!items.length) return [];
   return [h("div", { class: "sheet-net", role: "group", "aria-label": `Polecenia sieci ${p.name}` },
     items.map((it) => h("button", { type: "button", onclick: (ev) => {
       ev.stopPropagation();

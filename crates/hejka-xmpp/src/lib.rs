@@ -188,6 +188,10 @@ pub enum Command {
     SendChatState { to: String, state: ChatState },
     /// Prośba o uwagę rozmówcy (XEP-0224; jak wzór – wiadomość `chat` bez treści).
     SendAttention { to: String },
+    /// Użytkownik przeczytał rozmowę z `jid` (kontakt albo pokój). XMPP wysyła znacznik
+    /// „przeczytane” osobno (`SendExtra`), więc sesja XMPP to pomija; sieci wtyczek dostają
+    /// zdarzenie `chat-read` / `room-read` (np. GG potwierdza serwerowi przeczytanie).
+    MarkRead { jid: String },
     /// Własny słuchany utwór w PEP (XEP-0118); `None` – koniec słuchania (pusty `<tune/>`).
     /// Pola przycina sesja jak przy odbiorze.
     PublishTune(Option<Tune>),

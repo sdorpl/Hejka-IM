@@ -42,6 +42,7 @@ function render() {
   renderTabs();
   renderMessages();
   renderRoom();
+  renderStranger();
   renderStatus();
 }
 
@@ -505,6 +506,40 @@ function occupantJid(c, nick) {
 
 function myOccupant(c) {
   return c.room && c.room.occupants[c.room.nick];
+}
+
+// Plakietka „Dodaj kontakt” przy rozmówcy spoza listy (zamknięta – do końca działania okna).
+const strangerHidden = new Set();
+
+/** Rozmówca spoza listy: plakietka z „Dodaj kontakt”; sieć z funkcją `invite` (GG) – „Dodaj i zaproś”
+ * (sieć dodaje go do listy i wysyła zaproszenie), inne – okno „Dodaj kontakt” z wpisanym adresem. */
+function renderStranger() {
+  const c = current();
+  const bar = $("#stranger-bar");
+  if (!c || !c.stranger || strangerHidden.has(key(c))) {
+    bar.hidden = true;
+    return;
+  }
+  const net = Hejka.protocolOf(c.jid);
+  const invite = Hejka.hasFeature(net, "invite");
+  const label = invite ? "Dodaj i zaproś" : "Dodaj kontakt";
+  bar.hidden = false;
+  bar.replaceChildren(
+    h("span", { class: "text" }, invite
+      ? `Tego kontaktu nie ma na twojej liście ${net.name}.`
+      : "Tego kontaktu nie ma na twojej liście."),
+    h("button", { type: "button", class: "button add", onclick: async (ev) => {
+      ev.currentTarget.disabled = true;
+      try {
+        const sent = await invoke("chat_add_contact", { account: c.account, jid: c.jid, name: c.name });
+        if (sent) notice(`Wysłano zaproszenie do ${c.name}.`);
+      } catch (e) {
+        notice(e);
+        ev.currentTarget.disabled = false;
+      }
+    } }, label),
+    h("button", { type: "button", class: "close", title: "Ukryj", "aria-label": "Ukryj",
+      onclick: () => { strangerHidden.add(key(c)); renderStranger(); } }, "×"));
 }
 
 function renderRoom() {

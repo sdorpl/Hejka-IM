@@ -565,9 +565,21 @@ impl Model {
     }
 
     /// Wszystkie rozmowy przeczytane (`account` – tylko jednego konta).
-    pub fn mark_all_read(&mut self, account: Option<AccountId>) {
+    /// Zwraca rozmowy, które miały nieprzeczytane (do zdarzeń `chat-read` sieci wtyczek).
+    pub fn mark_all_read(&mut self, account: Option<AccountId>) -> Vec<(AccountId, String)> {
+        let mut read: Vec<(AccountId, String)> = self
+            .recent
+            .all()
+            .into_iter()
+            .filter(|(a, e)| e.is_unread() && account.is_none_or(|x| x == *a))
+            .map(|(a, e)| (a, e.jid.clone()))
+            .collect();
         for c in &mut self.chats {
             if account.is_none_or(|a| a.0 == c.account) {
+                let key = (AccountId(c.account), c.jid.clone());
+                if c.unread > 0 && !read.contains(&key) {
+                    read.push(key);
+                }
                 c.unread = 0;
                 c.first_unread = 0;
             }
@@ -576,6 +588,7 @@ impl Model {
         self.recent_changed(changed);
         let changed = self.events.mark_all_read(account);
         self.events_changed(changed);
+        read
     }
 
     /// Limit próśb o uwagę: `true` i zapamiętany czas, gdy od poprzedniej w tę samą stronę

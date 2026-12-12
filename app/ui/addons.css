@@ -49,9 +49,9 @@ body.install-window { gap: 8px; }
 #details .card h2 { margin: 0; font-size: 12px; color: var(--hk-accent); text-transform: uppercase; letter-spacing: .04em; }
 #details .group { margin-top: 2px; color: var(--hk-accent-muted); font-weight: bold; }
 #details .rows { display: flex; flex-direction: column; gap: 2px; }
-#details .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 3px 0; color: var(--hk-fg); }
+#details .row { display: flex; flex-wrap: nowrap; margin: 0; align-items: center; justify-content: space-between; gap: 10px; padding: 3px 0; color: var(--hk-fg); }
 #details .row + .row { border-top: 1px solid var(--hk-card-border); }
-#details .row .label { display: flex; flex-direction: column; gap: 1px; }
+#details .row .label { display: flex; flex-direction: column; gap: 1px; flex: 1 1 auto; min-width: 0; }
 #details .row .help { color: var(--hk-dim); font-size: 11px; }
 #details .row.field input { width: 45%; min-width: 120px; }
 #details .account .facts { margin-left: 4px; }
@@ -78,3 +78,18 @@ body.install-window { gap: 8px; }
 #permissions-title { margin: 0; color: var(--hk-accent-muted); }
 .install-window #permissions { max-height: 92px; overflow-y: auto; font-size: 11px; padding: 4px 6px 4px 20px; }
 .install-window #description { min-height: 2.6em; }
+
+/* Telefon: lista dodatków niska, przyciski pod nią w rzędzie, strona wtyczki z większymi celami dotyku. */
+.mobile .plugin-kind #body { flex: none; flex-direction: column; gap: 6px; }
+.mobile .plugin-kind #list { max-height: 96px; }
+.mobile #body .side { flex-direction: row; }
+.mobile #body .side .button { flex: 1 1 0; min-height: 40px; }
+.mobile #details .row { min-height: 44px; }
+.mobile #details input.switch { width: 44px; height: 24px; border-radius: 12px; }
+.mobile #details input.switch::after { width: 18px; height: 18px; }
+.mobile #details input.switch:checked::after { left: 22px; }
+.mobile #details .button.action { align-self: stretch; min-height: 44px; text-align: center; }
+.mobile #details .row.field { flex-direction: column; align-items: stretch; }
+.mobile #details .row.field input { width: auto; min-height: 40px; }
+.mobile #details .card { padding: 10px 12px; }
+.mobile #bar .button { min-height: 40px; min-width: 120px; }

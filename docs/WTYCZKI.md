@@ -351,7 +351,8 @@ starcie albo 8 s później – wtyczka zawieszona.
 
 Wtyczka protokołowa dodaje do Hejki **inną sieć** (np. GG – dodatek „Sieć GG” z osobnego repozytorium
 `Hejka-GG`, paczka z jego `tools/build.sh`; w tym repozytorium `tools/build-gg.sh` buduje go z katalogu
-`../Hejka-GG`). Najmniejszy działający przykład – wtyczka „Przekaźnik” (`crates/hejka-net-demo`, Rust): przekazuje
+`../Hejka-GG`; IRC – dodatek „Sieć IRC” z repozytorium `Hejka-IRC`, `tools/build-irc.sh` – przykład sieci bez
+listy kontaktów na serwerze, z kanałami jako konferencjami). Najmniejszy działający przykład – wtyczka „Przekaźnik” (`crates/hejka-net-demo`, Rust): przekazuje
 zdarzenia programu do serwera wierszami JSON, a wiersze serwera – programowi jako akcje (na niej testuje się
 host). To moduł WebAssembly (`.wasm`) uruchamiany w rdzeniu przez interpreter `wasmi` – na Linuxie, Windowsie
 i Androidzie tak samo. Konto tej sieci użytkownik dodaje w oknie „Nowe konto” (wybór „Sieć”) albo w Ustawienia →
@@ -427,7 +428,9 @@ komunikatem „ta funkcja nie jest jeszcze dostępna”.
   konferencje (niżej, „Konferencje”), `images` – obrazki w wiadomościach (niżej, „Obrazki”), `files` –
   przesyłanie plików (niżej, „Pliki”), `vcard` – wizytówki (`vcard-get`, zapis własnej `vcard-set`), `avatar` –
   zapis własnego awatara (`avatar-set`, od 0.8.3), `typing` –
-  powiadomienia o pisaniu (`chat-state`), `blocking` – blokowanie kontaktów (`block`, `blocklist-get`). Bez funkcji
+  powiadomienia o pisaniu (`chat-state`), `blocking` – blokowanie kontaktów (`block`, `blocklist-get`),
+  `invite` (od 0.8.5) – zaproszenie rozmówcy spoza listy: plakietka w oknie rozmowy ma wtedy „Dodaj i zaproś”
+  i daje wtyczce zdarzenie `contact-invite` zamiast okna „Dodaj kontakt”. Bez funkcji
   na liście program jej nie proponuje (menu kontaktu – szare), a sesja odrzuca jej akcje. `typing` i `blocking`
   wtyczki API 1–2 mają bez wpisu; w API 3 trzeba je podać.
 - `protocol.uri` (API 3) – schemat adresów sieci (2–32 znaki: małe litery, cyfry, `+ - .`; nie `xmpp`, `http`
@@ -495,6 +498,8 @@ wiedzieć, czemu nic się nie otworzyło).
 | `storage` | 2 | `key`, `value` (tekst albo `null`) | odpowiedź na `storage-get` |
 | `http-response` | 2 | `request`, `ok`; przy `ok` – `type` (Content-Type albo `null`), `data` (base64); po `http-request` (API 3) także `status` (kod HTTP) i `headers` (nazwa małymi literami → wartość: `content-type`, `location`, `etag`, `retry-after`, `last-modified` i `x-*`, bez ciasteczek; do 32, wartości do 1024 znaków); inaczej `error` (błąd połączenia, limit, od 0.8.4 także powód odrzucenia żądania) | odpowiedź na `http-get`, `http-post` albo `http-request` |
 | `attention` | 3 | `to` | użytkownik prosi kontakt o uwagę (menu okna rozmowy) |
+| `chat-read` | 3 | `to` | użytkownik przeczytał rozmowę z kontaktem (karta wybrana w aktywnym oknie albo „Oznacz jako przeczytane”, od 0.8.5) – np. potwierdzenie przeczytania na serwerze sieci; wtyczka sama pamięta, do której wiadomości |
+| `contact-invite` | 3 | `contact` (login), `name` (nazwa z okna, może być pusta) | „Dodaj i zaproś” na plakietce rozmówcy spoza listy (funkcja `invite`, program 0.8.5) – wtyczka dodaje go do listy i wysyła zaproszenie siecią |
 | `vcard-get` | 3 | `id` (login kontaktu; własna wizytówka – login konta) | okno „Wizytówka” prosi o dane (`vcard`) – odpowiedź akcją `vcard` |
 | `vcard-set` | 3 | `card` (pola jak w akcji `vcard`, oczyszczone) | użytkownik zapisał własną wizytówkę (`vcard`) – po zapisie w sieci akcja `vcard-saved` |
 | `avatar-set` | 3 | `data` (base64), `type` (`image/png`, `image/jpeg`, `image/gif` albo `image/webp`), `width`, `height` (piksele, 0 – nieznane); albo `data: null` – usunięcie | użytkownik ustawił albo usunął własny awatar (`avatar`, od 0.8.3); obrazek sprawdzony przez program (rodzaj z sygnatury, do 100 KiB) – po zapisie w sieci akcja `avatar-saved` |
@@ -512,6 +517,7 @@ wiedzieć, czemu nic się nie otworzyło).
 | `room-invite` | 3 | `room`, `id` | zaproszenie kontaktu do konferencji (okno pokoju) |
 | `room-leave` | 3 | `room` | użytkownik wyszedł z konferencji (zamknięcie karty) |
 | `room-invite-reply` | 3 | `room`, `accept` | odpowiedź użytkownika na `room-invitation` |
+| `room-read` | 3 | `room` | użytkownik przeczytał konferencję, w której jest (jak `chat-read`) |
 
 ### Akcje (wtyczka → program)
 
@@ -589,6 +595,10 @@ aktywnych sesji, kod z obrazka, zmiana hasła):
   0.8.3 – `choice`: lista rozwijana z `options`, 1–16 napisów), `max` (1–1000 znaków, domyślnie 200), `value`
   (pola tekstowe i wyboru – wybór spoza `options` to pierwsza możliwość; pole hasła zaczyna puste). W odpowiedzi
   pole wyboru ma zawsze jedną z `options`.
+  Od 0.8.5: pole wyboru ze `style: "symbols"` i `symbols` (po jednym napisie do 4 znaków na możliwość, np. ♀ ♂)
+  to rząd przycisków z dużym symbolem i napisem; `kind: "range"` – przedział na dwóch suwakach jednej osi:
+  `min` < `max` (liczby całkowite, ±1 000 000), `value` „od,do”; w odpowiedzi zawsze „od,do” w granicach
+  (zła wartość – ta z okna).
 - `image` – PNG, JPEG albo GIF do 64 KiB (base64; rodzaj sprawdza program po zawartości); od 0.8.4 także WebP
   i do 256 KiB (jak awatar kontaktu). W oknie z kartą (`card`) obrazek jest awatarem osoby.
 - `table` – `columns` (1–8) i `rows` (do 100; komórki – tekst albo liczba, do 200 znaków; brakujące puste).

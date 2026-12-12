@@ -63,6 +63,20 @@ pub struct Dialog {
     fields: Vec<(String, usize, bool)>,
     /// Pola wyboru: nazwa → możliwości (odpowiedź spoza listy – pierwsza możliwość).
     choices: Vec<(String, Vec<String>)>,
+    /// Pola przedziału (`range`): nazwa → (najmniej, najwięcej, wartość domyślna).
+    ranges: Vec<(String, i64, i64, (i64, i64))>,
+}
+
+/// Największy zakres liczb pola przedziału (`range`).
+pub const RANGE_LIMIT: i64 = 1_000_000;
+/// Najdłuższy symbol możliwości (`symbols` pola wyboru) – znaki.
+pub const MAX_SYMBOL: usize = 4;
+
+/// Wartość pola przedziału „od,do” w granicach `lo..=hi` (od ≤ do); `None` – zła.
+pub fn range_value(v: &str, lo: i64, hi: i64) -> Option<(i64, i64)> {
+    let (a, b) = v.split_once(',')?;
+    let (a, b) = (a.trim().parse::<i64>().ok()?, b.trim().parse::<i64>().ok()?);
+    ((lo..=hi).contains(&a) && (lo..=hi).contains(&b) && a <= b).then_some((a, b))
 }
 
 fn line(args: &Value, key: &str, max: usize) -> String {
@@ -222,6 +236,7 @@ impl Dialog {
 
         let mut fields = Vec::new();
         let mut choices = Vec::new();
+        let mut ranges = Vec::new();
         let mut field_views = Vec::new();
         if let Some(list) = args.get("fields").filter(|f| !f.is_null()) {
             let list = list.as_array().ok_or("„fields”: lista pól")?;
@@ -241,8 +256,40 @@ impl Dialog {
                     None | Some("text") => "text",
                     Some("password") => "password",
                     Some("choice") => "choice",
-                    Some(_) => return Err("pole: „kind” – text, password albo choice".into()),
+                    Some("range") => "range",
+                    Some(_) => {
+                        return Err("pole: „kind” – text, password, choice albo range".into());
+                    }
                 };
+                // Pole przedziału (program 0.8.5): dwa suwaki „od–do” w granicach `min`–`max`.
+                if kind == "range" {
+                    let num = |k: &str| f.get(k).and_then(Value::as_i64);
+                    let (Some(lo), Some(hi)) = (num("min"), num("max")) else {
+                        return Err("pole przedziału: „min” i „max” – liczby".into());
+                    };
+                    if lo >= hi || lo < -RANGE_LIMIT || hi > RANGE_LIMIT {
+                        return Err(format!(
+                            "pole przedziału: „min” < „max”, w granicach ±{RANGE_LIMIT}"
+                        ));
+                    }
+                    let value = f
+                        .get("value")
+                        .and_then(Value::as_str)
+                        .and_then(|v| range_value(v, lo, hi))
+                        .unwrap_or((lo, hi));
+                    field_views.push(json!({
+                        "name": name,
+                        "label": line(f, "label", MAX_LABEL),
+                        "kind": kind,
+                        "min": lo,
+                        "max": hi,
+                        "value": format!("{},{}", value.0, value.1),
+                        "options": [],
+                    }));
+                    ranges.push((name.to_owned(), lo, hi, value));
+                    fields.push((name.to_owned(), 32, false));
+                    continue;
+                }
                 let options: Vec<String> = if kind == "choice" {
                     let list = f
                         .get("options")
@@ -286,6 +333,31 @@ impl Dialog {
                         .map(|v| field_value(v, max))
                         .unwrap_or_default(),
                 };
+                // Wybór przyciskami z symbolami (program 0.8.5): `style: "symbols"`, `symbols` – po
+                // jednym krótkim znaku na możliwość (np. ♀ ♂).
+                let symbols: Vec<String> = match (kind, f.get("style").and_then(Value::as_str)) {
+                    (_, None) => Vec::new(),
+                    ("choice", Some("symbols")) => {
+                        let list = f
+                            .get("symbols")
+                            .and_then(Value::as_array)
+                            .ok_or("pole wyboru: brak „symbols”")?;
+                        let syms: Vec<String> = list
+                            .iter()
+                            .map(|o| {
+                                o.as_str()
+                                    .map(|o| contact::clean_text(o, MAX_SYMBOL))
+                                    .filter(|o| !o.is_empty())
+                            })
+                            .collect::<Option<_>>()
+                            .ok_or("„symbols”: niepuste napisy")?;
+                        if syms.len() != options.len() {
+                            return Err("„symbols”: tyle, ile „options”".into());
+                        }
+                        syms
+                    }
+                    _ => return Err("pole: „style” – tylko „symbols” pola wyboru".into()),
+                };
                 field_views.push(json!({
                     "name": name,
                     "label": line(f, "label", MAX_LABEL),
@@ -293,6 +365,7 @@ impl Dialog {
                     "max": max,
                     "value": value,
                     "options": options,
+                    "symbols": symbols,
                 }));
                 if kind == "choice" {
                     choices.push((name.to_owned(), options));
@@ -398,6 +471,7 @@ impl Dialog {
             keep,
             fields,
             choices,
+            ranges,
         })
     }
 
@@ -429,6 +503,14 @@ impl Dialog {
             let v = match self.choices.iter().find(|(n, _)| n == name) {
                 Some((_, opts)) if !opts.contains(&v) => opts[0].clone(),
                 _ => v,
+            };
+            // Przedział spoza granic – wartość z okna wtyczki.
+            let v = match self.ranges.iter().find(|(n, ..)| n == name) {
+                Some((_, lo, hi, d)) => {
+                    let (a, b) = range_value(&v, *lo, *hi).unwrap_or(*d);
+                    format!("{a},{b}")
+                }
+                None => v,
             };
             values.insert(name.clone(), Value::String(v));
         }
@@ -511,6 +593,41 @@ mod tests {
         for args in bad {
             assert!(Dialog::parse(&args).is_err(), "{args}");
         }
+    }
+
+    #[test]
+    fn symbols_and_ranges() {
+        let d = Dialog::parse(&json!({ "request": 3, "fields": [
+            { "name": "g", "kind": "choice", "options": ["Wszyscy", "Kobiety"], "style": "symbols",
+              "symbols": ["⚥", "♀"] },
+            { "name": "wiek", "kind": "range", "min": 16, "max": 120, "value": "20,35" }] }))
+        .unwrap();
+        assert_eq!(d.view["fields"][0]["symbols"], json!(["⚥", "♀"]));
+        assert_eq!(d.view["fields"][1]["value"], "20,35");
+        let r = d
+            .reply(&json!({ "request": 3, "button": "ok", "values": { "g": "Kobiety", "wiek": "18,200" } }))
+            .unwrap();
+        assert_eq!(
+            r["values"]["wiek"], "20,35",
+            "spoza granic – wartość z okna"
+        );
+        let r = d
+            .reply(&json!({ "request": 3, "button": "ok", "values": { "wiek": " 30 , 40" } }))
+            .unwrap();
+        assert_eq!(r["values"]["wiek"], "30,40");
+        for bad in [
+            json!({ "name": "a", "kind": "range", "min": 5, "max": 5 }),
+            json!({ "name": "a", "kind": "range", "min": 1 }),
+            json!({ "name": "a", "kind": "choice", "options": ["x"], "style": "symbols", "symbols": [] }),
+            json!({ "name": "a", "kind": "text", "style": "symbols" }),
+        ] {
+            assert!(
+                Dialog::parse(&json!({ "request": 1, "fields": [bad.clone()] })).is_err(),
+                "{bad}"
+            );
+        }
+        assert_eq!(range_value("16,120", 16, 120), Some((16, 120)));
+        assert_eq!(range_value("40,30", 16, 120), None);
     }
 
     #[test]

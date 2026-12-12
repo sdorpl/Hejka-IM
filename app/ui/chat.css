@@ -14,6 +14,24 @@ body.chat-window { display: flex; flex-direction: column; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* Rozmówca spoza listy: plakietka z „Dodaj kontakt” / „Dodaj i zaproś” (sieć z funkcją `invite`). */
+#stranger-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  background: var(--hk-card);
+  border-bottom: 1px solid var(--hk-card-border);
+  color: var(--hk-fg);
+}
+#stranger-bar[hidden] { display: none; }
+#stranger-bar .text { flex: 1; min-width: 0; color: var(--hk-muted); }
+#stranger-bar .add { flex: none; }
+#stranger-bar .close { flex: none; border: 0; background: none; color: var(--hk-muted); font-size: 16px; cursor: pointer; padding: 0 4px; }
+html.touch-modern #stranger-bar { padding: 8px 10px; flex-wrap: wrap; }
+html.touch-modern #stranger-bar .add { min-height: 40px; padding: 0 16px; }
+html.touch-modern #stranger-bar .close { min-width: 40px; min-height: 40px; }
 #occupants {
   flex: none;
   width: 130px;

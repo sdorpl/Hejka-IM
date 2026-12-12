@@ -121,6 +121,13 @@ html[data-hk-avatar="circle"] .busy-frame { border-radius: 50%; }
 .mobile .plugin-card { flex-direction: column; align-items: center; text-align: center; }
 .mobile .plugin-card dl { text-align: left; }
 .mobile .plugin-card .card-photo { width: 128px; height: 128px; }
+/* Okno wtyczki na telefonie: większe pola i przyciski (cel dotyku ≥ 44 px) – przyciski na całą szerokość
+   w jednym rzędzie, najważniejszy (pierwszy) z prawej jak dotąd. */
+.mobile .plugin-content { font-size: 15px; }
+.mobile #fields input, .mobile #fields select { min-height: 40px; font-size: 15px; }
+.mobile #buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.mobile #buttons button { flex: 1 1 0; min-width: 96px; min-height: 44px; font-size: 15px; }
+.mobile .plugin-card h2 { font-size: 1.4em; }
 /* System prosi o ograniczenie ruchu: taśma stoi (sylwetki i ramka zostają), koło nie wiruje, karta bez wejścia.
    „Animacja okien” wyłączona w „Dostosuj wygląd” zatrzymuje wszystko regułą w main.css. */
 @media (prefers-reduced-motion: reduce) {
@@ -128,3 +135,32 @@ html[data-hk-avatar="circle"] .busy-frame { border-radius: 50%; }
   .busy-reel { left: 50%; transform: translateX(calc(-2 * (64px + 12px) - 32px)); }
 }
 html[data-hk-opt-animations="off"] .busy-reel { left: 50%; transform: translateX(calc(-2 * (64px + 12px) - 32px)); }
+
+/* Okno wtyczki: wybór przyciskami z symbolami (np. płeć ♀ ♂ ⚥) i przedział na dwóch suwakach. */
+.symbols { display: flex; gap: 8px; margin-top: 4px; }
+.symbols .symbol { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px;
+  border: 1px solid var(--hk-card-border); border-radius: 10px; background: var(--hk-card); color: var(--hk-muted); cursor: pointer;
+  transition: background .15s, border-color .15s, transform .1s; }
+.symbols .symbol .sym { font-size: 30px; line-height: 1; }
+.symbols .symbol[aria-checked="true"] { border-color: var(--hk-accent); color: var(--hk-fg);
+  background: color-mix(in srgb, var(--hk-accent) 22%, var(--hk-card)); }
+.symbols .symbol[aria-checked="true"] .sym { color: var(--hk-accent); }
+.symbols .symbol:active { transform: scale(.97); }
+.range-field .range-value { float: right; color: var(--hk-accent); font-weight: bold; }
+.range { position: relative; height: 32px; margin-top: 4px; }
+.range::before { content: ""; position: absolute; left: 0; right: 0; top: 14px; height: 4px; border-radius: 2px; background: var(--hk-card-border); }
+.range .range-fill { position: absolute; top: 14px; height: 4px; border-radius: 2px; background: var(--hk-accent); }
+.range input[type=range] { position: absolute; left: 0; width: 100%; top: 4px; height: 24px; margin: 0; background: none;
+  pointer-events: none; -webkit-appearance: none; appearance: none; }
+.range input[type=range]::-webkit-slider-runnable-track { background: none; height: 24px; }
+.range input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; pointer-events: auto; width: 20px; height: 20px; margin-top: 2px;
+  border-radius: 50%; background: var(--hk-accent); border: 2px solid var(--hk-card); box-shadow: 0 0 0 1px var(--hk-accent); cursor: pointer; }
+.range input[type=range]::-moz-range-thumb { pointer-events: auto; width: 18px; height: 18px; border-radius: 50%;
+  background: var(--hk-accent); border: 2px solid var(--hk-card); cursor: pointer; }
+.mobile .symbols .symbol { padding: 12px 4px; min-height: 64px; }
+.mobile .symbols .symbol .sym { font-size: 36px; }
+.mobile .range { height: 44px; }
+.mobile .range::before, .mobile .range .range-fill { top: 20px; }
+.mobile .range input[type=range] { top: 8px; height: 28px; }
+.mobile .range input[type=range]::-webkit-slider-thumb { width: 28px; height: 28px; margin-top: 0; }
+@media (prefers-reduced-motion: reduce) { .symbols .symbol { transition: none; } }

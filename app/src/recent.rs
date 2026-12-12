@@ -253,6 +253,9 @@ pub fn unread_mark_read(app: AppHandle, account: u32, jid: String) -> Result<(),
     app.state::<Net>()
         .model()
         .mark_read_everywhere(account, &jid);
+    let _ = app
+        .state::<Net>()
+        .send(account, hejka_xmpp::Command::MarkRead { jid });
     let _ = crate::platform::emit_to(&app, "chat", "chat-tabs-changed", ());
     touch(&app);
     Ok(())
@@ -263,7 +266,11 @@ pub fn unread_mark_read(app: AppHandle, account: u32, jid: String) -> Result<(),
 pub fn unread_mark_all_read(app: AppHandle, account: Option<u32>) -> Result<(), String> {
     let state = app.state::<AppState>();
     let account = account.map(|a| account_id(&state, a)).transpose()?;
-    app.state::<Net>().model().mark_all_read(account);
+    let net = app.state::<Net>();
+    let read = net.model().mark_all_read(account);
+    for (account, jid) in read {
+        let _ = net.send(account, hejka_xmpp::Command::MarkRead { jid });
+    }
     let _ = crate::platform::emit_to(&app, "chat", "chat-tabs-changed", ());
     touch(&app);
     Ok(())

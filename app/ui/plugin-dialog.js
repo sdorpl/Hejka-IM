@@ -92,7 +92,76 @@ function show(v, fresh) {
     const label = el("label", f.label || f.name);
     label.className = "field";
     let input;
-    if (f.kind === "choice") {
+    if (f.kind === "choice" && (f.symbols || []).length) {
+      // Wybór przyciskami z symbolami (np. ♀ ♂ ⚥): duży znak i napis pod nim; wartość w ukrytym polu.
+      label.className = "field symbols-field";
+      input = el("input");
+      input.type = "hidden";
+      input.value = f.value;
+      const group = el("div");
+      group.className = "symbols";
+      group.setAttribute("role", "radiogroup");
+      f.options.forEach((o, i) => {
+        const b = el("button");
+        b.type = "button";
+        b.className = "symbol";
+        b.setAttribute("role", "radio");
+        b.setAttribute("aria-checked", String(o === f.value));
+        b.title = o;
+        const sym = el("span", f.symbols[i]);
+        sym.className = "sym";
+        sym.setAttribute("aria-hidden", "true");
+        b.append(sym, el("span", o));
+        b.addEventListener("click", () => {
+          input.value = o;
+          group.querySelectorAll(".symbol").forEach((x) => x.setAttribute("aria-checked", String(x === b)));
+        });
+        group.append(b);
+      });
+      label.append(group);
+    } else if (f.kind === "range") {
+      // Przedział „od–do” na dwóch suwakach jednej osi; wartość „od,do” w ukrytym polu.
+      label.className = "field range-field";
+      const [a, b] = String(f.value).split(",").map(Number);
+      input = el("input");
+      input.type = "hidden";
+      const out = el("span");
+      out.className = "range-value";
+      const box = el("div");
+      box.className = "range";
+      const track = el("div");
+      track.className = "range-fill";
+      const lo = el("input");
+      const hi = el("input");
+      for (const r of [lo, hi]) {
+        r.type = "range";
+        r.min = f.min;
+        r.max = f.max;
+        r.step = 1;
+      }
+      lo.value = a;
+      hi.value = b;
+      lo.setAttribute("aria-label", `${f.label || f.name} – od`);
+      hi.setAttribute("aria-label", `${f.label || f.name} – do`);
+      const sync = (moved) => {
+        let x = Number(lo.value);
+        let y = Number(hi.value);
+        if (x > y) {
+          if (moved === lo) lo.value = x = y;
+          else hi.value = y = x;
+        }
+        input.value = `${x},${y}`;
+        out.textContent = `${x} – ${y}`;
+        const span = f.max - f.min;
+        track.style.left = `${((x - f.min) / span) * 100}%`;
+        track.style.right = `${100 - ((y - f.min) / span) * 100}%`;
+      };
+      lo.addEventListener("input", () => sync(lo));
+      hi.addEventListener("input", () => sync(hi));
+      box.append(track, lo, hi);
+      label.append(out, box);
+      sync(null);
+    } else if (f.kind === "choice") {
       input = el("select");
       for (const o of f.options || []) input.append(new Option(o, o));
       input.value = f.value;
@@ -118,7 +187,7 @@ function show(v, fresh) {
     footer.append(button);
   }
   setWaiting(!!d.waiting);
-  const first = form.querySelector("input, select");
+  const first = form.querySelector("input:not([type=hidden]), select, .symbol[aria-checked=true]");
   if (first) first.focus();
 }
 
@@ -149,7 +218,7 @@ async function answer(button) {
   if (current.dialog.waiting && button !== "cancel") return;
   answering = true;
   const values = {};
-  for (const input of $("#fields").querySelectorAll("input, select")) {
+  for (const input of $("#fields").querySelectorAll("[data-name]")) {
     values[input.dataset.name] = input.value;
   }
   // „current” zostaje do następnego „load” – okno po „keep” czeka z tą samą zawartością (bez ponownego wejścia).

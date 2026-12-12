@@ -344,6 +344,7 @@ pub fn run() {
             protocols::protocol_list,
             protocols::protocol_link_open,
             protocols::protocol_room_create,
+            protocols::chat_add_contact,
             protocols::protocol_room_answer,
             files::chat_image,
             files::plugin_file_answer,

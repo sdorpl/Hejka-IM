@@ -1273,6 +1273,29 @@ rdzeń z `../Hejka-IM`). Scenariusz okna „gg” – gdy jest paczka z `tools/b
   `services_account_info_and_premium`. ☐ Na prawdziwym serwerze numerem testowym. Wymaga programu 0.8.5
   (starszy odrzuci nieznane miejsce `settings`).
 
+### Graficzne kryteria losowania GG ✅ (zlecenie użytkownika 2026-12-12; program 0.8.5, dodatek 3.9)
+
+- ✅ Okno wtyczki: pole wyboru z symbolami (`style: "symbols"`) i pole przedziału `range` (dwa suwaki, wartość
+  „od,do” sprawdzana w sesji – `symbols_and_ranges`); większe cele na telefonie.
+- ✅ Dodatek GG: „Kogo szukasz” – przyciski ⚥ ♀ ♂, „Wiek” – suwaki 16–120 (pole `age`; starsze `from`/`to`
+  nadal czytane). Zrzuty `77b-losowanie-kryteria`, `77h-telefon-losowanie-gg`.
+- Wydanie 0.8.5 (2026-12-12) zawiera te zmiany; dodatek GG 3.10 z gałęzi `gadu`.
+
+### Rozmówca spoza listy i widoki telefonu nowych okien ✅ (zlecenie użytkownika 2026-12-12; program 0.8.5, dodatek 3.9)
+
+- ✅ Okno rozmowy: plakietka nad wiadomościami przy rozmówcy spoza listy („Tego kontaktu nie ma na twojej
+  liście”, `ChatView.stranger`), „Dodaj kontakt” – okno „Dodaj kontakt” z adresem; sieć z funkcją `invite` –
+  „Dodaj i zaproś” (`chat_add_contact` → zdarzenie wtyczki `contact-invite`); „×” ukrywa plakietkę do zamknięcia
+  okna. Zrzut `77i-rozmowa-spoza-listy-gg`.
+- ✅ Dodatek GG: funkcja `invite` – kontakt spoza listy dodany w usłudze `contacter`, po odczycie listy
+  `POST invitations.mpa.gg.pl/invitations.json` (`recipient=user,cid:<cid>`, `context=contacts,<numer>` – format
+  z kodu klienta GG); już na liście – zaproszenie od razu. Testy `stranger_is_added_and_invited`,
+  `api3_invite_stranger`. ☐ Format i odpowiedź usługi na prawdziwym serwerze (numer testowy).
+- ✅ Telefon: strona wtyczki (lista niska, przyciski w rzędzie, przełączniki 44×24 obok opisu, działania na
+  całą szerokość), okno wtyczki (większe pola, przyciski ≥ 44 px w rzędzie), plakietka (cele 40 px), rząd
+  poleceń sieci w arkuszu zawijany z „Ustawienia <sieć>…”. Test okna w trybie telefonu otwiera każde okno
+  w rozmiarze telefonu (360×680) – zrzuty `77g-telefon-dodatki-gg`, `77h-telefon-losowanie-gg`.
+
 ### Rozbudowa dodatku GG o funkcje klienta GG ◐ (plan 2026-12-11, zlecenie użytkownika; dodatek 3.6–3.7 – wymaga programu 0.8.3)
 
 Wzór: oficjalny klient GG na Androida 4.39.16 (`docs/ANALIZA.md` § „Sieć GG”, „Analiza klienta GG na Androida”;
@@ -1631,6 +1654,43 @@ commit w programie, potem w `Hejka-GG`):
    systemu, zapis atomowy, Android – dokumenty `content://` (`writeContent`, nowe `readContent`). Test sesji
    `api3_user_files`, test GG `api3_export_erase_import`; ☐ okno systemu sprawdzone tylko testem jednostkowym
    (zrzuty pod Xvfb nie rysują menu – osobna usterka środowiska testu), ☐ Android – na telefonie.
+8. ✅ **Przeczytanie rozmowy** (2026-12-12, program 0.8.5): zdarzenia `chat-read` (`to`) i `room-read` (`room`,
+   tylko konferencja, w której jesteśmy) – gdy karta jest wybrana w aktywnym oknie, przy „Oznacz jako
+   przeczytane” i „Oznacz wszystkie jako przeczytane”; polecenie `Command::MarkRead` (sesja XMPP je pomija –
+   znacznik XEP-0333 idzie osobno, według ustawienia). Potrzebne GG: serwer GG 11 trzyma nieprzeczytane i wysyła
+   je przy każdym logowaniu, dopóki klient nie potwierdzi `MESSAGE_READ`. Test sesji `api3_acks_and_attention`
+   i `api3_rooms`. Część GG – dodatek: potwierdzenie do ostatniej odebranej wiadomości rozmowy.
+
+## Etap 9b – IRC (dodatek, ponad AQQ) ◐
+
+Zlecenie użytkownika 2026-12-12 („na podstawie SDK 3 API zbuduj wtyczkę do obsługi sieci IRC”). AQQ 3.0 nie
+ma sieci IRC – odstępstwo od zasady 1:1 z powodu prośby użytkownika; zachowanie dopasowane do okien programu
+(konta, konferencje, wizytówka, wyszukiwanie), nie do wzoru. Dodatek „Sieć IRC” – **osobne repozytorium
+`Hejka-IRC`** (obok tego, jak `Hejka-GG`; `irc.wasm` i paczka z jego `tools/build.sh`, tu – `tools/build-irc.sh`),
+wtyczka protokołowa API 3 bez zmian w programie. Klient bez wejścia-wyjścia (`Client::handle`), testy bez sieci,
+z serwerem testowym (`hejka-irc-testserver`), w wykonawcy wtyczek programu (`tests/host.rs` repozytorium IRC)
+i w oknie (`tools/window-test.sh` repozytorium IRC – kopia programu, osobny katalog danych). Opis –
+`docs/ANALIZA.md` § „Sieć IRC”.
+
+- ✅ Połączenie TLS (serwer z konta, domyślnie Libera.Chat), CAP IRCv3, SASL PLAIN albo NickServ, zajęty nick,
+  serwery bez CAP, sprawdzanie serwera, ponawianie po zerwaniu z powrotem na kanały.
+- ✅ Rozmowy prywatne, `/me`, podział długich wiadomości, pisanie (`+typing`), CTCP, kolory mIRC, ISO-8859-2
+  i Windows-1250.
+- ✅ Kanały jako konferencje (`#kanał` → `kanał@rooms.irc`): uczestnicy, temat, wejścia i wyjścia, nicki,
+  wyrzucenie, zaproszenia, „Konferencja IRC…” z kontaktami; „Wejdź na kanał…”, „Lista kanałów…”, „Zmień nick…”,
+  „Polecenie IRC…”; polecenia `/join`, `/part`, `/nick`, `/topic`, `/msg`, `/notice`, `/invite`, `/away`, `/quote`.
+- ✅ Lista kontaktów w danych dodatku (osobno dla konta), obecność z `MONITOR` albo `ISON`, nieobecność z opisem;
+  własny stan → `AWAY`; blokowanie = ignorowanie; wizytówka z `WHOIS`; wyszukiwanie z `WHO`; stan konta na
+  stronie dodatku.
+- ✅ Test okna (2026-12-12, program 0.8.5 z drzewa roboczego): instalacja, nowe konto (Sieć: IRC, pole „Nick”),
+  logowanie SASL, menu ikony sieci z podmenu „IRC”, okno wejścia, okno kanału z tematem i uczestnikami,
+  rozmowa na kanale z archiwum, wyjście, lista kanałów.
+- ☐ Sprawdzenie na prawdziwej sieci (np. Libera.Chat) – tylko za zgodą użytkownika (testy łączą się wyłącznie
+  z serwerem testowym).
+- ☐ Decyzje użytkownika: jedno konto na nick (adres `nick@irc` nie zawiera sieci – drugie konto z tym samym
+  nickiem na innej sieci program odrzuca jako duplikat); serwer bez portu w koncie program pomija (łączy
+  z domyślnym serwerem sieci) – czy okno konta ma podpowiadać port; przesyłanie plików (DCC) wymagałoby
+  połączeń przychodzących – poza API.
 
 ## Etap 10 – multimedia (opcjonalnie) ☐
 
