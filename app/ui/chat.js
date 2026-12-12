@@ -327,10 +327,12 @@ function replaceLine(c, line) {
   c.lines[i] = { ...c.lines[i], ...line };
   if (key(c) !== view.active) return;
   const box = $("#messages");
-  const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+  const atEnd = stickToEnd;
   const top = box.scrollTop;
   renderMessages();
-  if (!atEnd) box.scrollTop = top;
+  stickToEnd = atEnd;
+  if (atEnd) scrollToEnd();
+  else box.scrollTop = top;
 }
 
 // ------------------------------------------------------------------ pliki: odnośnik jako załącznik
@@ -364,9 +366,6 @@ function bodyNodes(c, body) {
     const img = h("img", { class: "attachment-image chat-image", alt: "Obrazek", hidden: true });
     invoke("chat_image", { name: m[1] })
       .then((src) => {
-        const box = $("#messages");
-        const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
-        img.onload = () => { if (atEnd) box.scrollTop = box.scrollHeight; };
         img.src = src;
         img.hidden = false;
       })
@@ -399,9 +398,6 @@ function attachmentNode(c, line) {
     card.prepend(img);
     invoke("image_preview", { account: c.account, url })
       .then((src) => {
-        const box = $("#messages");
-        const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
-        img.onload = () => { if (atEnd) box.scrollTop = box.scrollHeight; };
         img.src = src;
         img.hidden = false;
       })
@@ -671,8 +667,35 @@ function renderMessages() {
   box.replaceChildren(...nodes);
   const mark = box.querySelector(".new-messages");
   // Z nieprzeczytanymi – od kreski (jeśli się mieści), inaczej na koniec.
-  if (mark && box.scrollHeight - mark.offsetTop > box.clientHeight) box.scrollTop = mark.offsetTop - 8;
-  else box.scrollTop = box.scrollHeight;
+  if (mark && box.scrollHeight - mark.offsetTop > box.clientHeight) {
+    box.scrollTop = mark.offsetTop - 8;
+    stickToEnd = false;
+  } else scrollToEnd();
+}
+
+// Przewijanie na dół jak we wzorze: widok przy dole (≤ 40 px) zostaje przy dole, gdy przybywa treści (nowa
+// wiadomość, wczytany obrazek albo podgląd odnośnika) albo gdy pole rozmowy maleje (rosnące pole pisania, pasek
+// odpowiedzi, powiadomienia, klawiatura ekranowa). Przewinięty przez użytkownika w górę – nie przeskakuje.
+var stickToEnd = true; // var – renderMessages może zadziałać przed tym wierszem
+function scrollToEnd() {
+  const box = $("#messages");
+  box.scrollTop = box.scrollHeight;
+  stickToEnd = true;
+}
+{
+  const box = $("#messages");
+  box.addEventListener("scroll", () => {
+    stickToEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+  }, { passive: true });
+  const keep = () => { if (stickToEnd) box.scrollTop = box.scrollHeight; };
+  // Obrazki (load nie bąbelkuje – faza przechwytywania), zmiana rozmiaru pola i treści.
+  box.addEventListener("load", keep, true);
+  const ro = new ResizeObserver(keep);
+  ro.observe(box);
+  new MutationObserver((list) => {
+    for (const m of list) for (const n of m.addedNodes) if (n.nodeType === 1) ro.observe(n);
+    keep();
+  }).observe(box, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
 }
 
 /** Wiadomość w pokoju wspomina pseudonim (cały wyraz) – jak `model::mentions` w rdzeniu. */
@@ -845,10 +868,11 @@ function appendLine(c, line) {
   if (c.lines.length > 500) c.lines.shift();
   if (key(c) === view.active) {
     const box = $("#messages");
-    const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
     box.append(lineNode(c, line, prev));
     while (box.children.length > 500) box.firstElementChild.remove();
-    if (atEnd || !line.incoming) box.scrollTop = box.scrollHeight;
+    // Własna wiadomość zawsze przewija na dół; przychodząca – tylko gdy widok był przy dole.
+    if (!line.incoming) stickToEnd = true;
+    if (stickToEnd) scrollToEnd();
     renderStatus();
   }
 }

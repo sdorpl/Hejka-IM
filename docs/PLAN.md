@@ -1856,6 +1856,10 @@ okna) i na Androidzie (emulator albo telefon, kopia `pl.hejka.im.test`).
   (odwrócenie w lewo/w górę), jedno otwarte menu naraz, zamknięcie po kliknięciu poza menu i po utracie fokusu
   okna; wygląd – odstępy, separatory, wyłączone pozycje, ikony i znaczniki zaznaczenia w jednej kolumnie,
   strzałka podmenu; skórki – te same klasy w kontrakcie (`menu`), poprawione w skórce wbudowanej i przykładowych.
+- ✅ **Okno rozmowy: przewijanie na dół i puste pole w skórce „Linie” na telefonie** (2026-12-12) – widok przy
+  dole zostaje przy dole przy nowej treści, obrazkach i zmianie wysokości pola pisania, przewinięty w górę nie
+  przeskakuje; na telefonie pole pisania i „Wyślij” w jednym rzędzie także w szablonach skórek (opis – ANALIZA,
+  okno rozmów; zrzuty `t18-telefon-rozmowa-<skórka>` w scenariuszu `telefon`).
 - ◐ **Wyszukiwarka na liście kontaktów – łatwy dostęp i naprawa na Androidzie.** Błąd: polecenie „Szukaj”
   z menu otwiera szukajkę z pustym tekstem, a `applyFilter` przy pustym polu od razu ją zamyka
   (`app/ui/main.js`, „szukajka”) – na komputerze otwiera się ją zwykle wpisaniem litery, na telefonie nie ma

@@ -2494,6 +2494,28 @@ click 60 28                      # przycisk menu
 shot t10-telefon-pasek-gorny-menu
 $X key Escape
 sleep 0.5
+echo "Telefon: okno rozmowy w każdej skórce wbudowanej (bez pustego pola pod polem pisania)"
+for skin_dir in "$root"/docs/przyklady/*/; do
+    grep -q '"kind": "skin"' "$skin_dir/addon.json" 2>/dev/null || continue
+    skin="$(basename "$skin_dir")"
+    phone_start true false true "$skin"
+    nav kontakty
+    click 180 400                # lista (fokus)
+    $X key ctrl+f
+    $X type "ola"
+    sleep 0.5
+    $X key Return                # szukajka: rozmowa z pierwszym wynikiem
+    wait_window "ola@hejka.test"
+    if [ "$skin" = grafitowa ]; then
+        for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do $X type "Linia $i"; $X key Return; done
+    fi                           # dłuższa historia: ostatnia wiadomość widoczna bez przewijania ręcznego
+    $X type "Skorka $skin"
+    $X key Return
+    sleep 1
+    shot "t18-telefon-rozmowa-$skin"
+    $X key ctrl+w
+    wait_window "Hejka IM"
+done
 echo "Telefon: koniec – zwykłe okno"
 kill "$pid" 2>/dev/null || true
 wait "$pid" 2>/dev/null || true

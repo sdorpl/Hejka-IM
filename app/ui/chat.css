@@ -260,9 +260,11 @@ body.shake { animation: hk-shake 0.6s ease-in-out; }
 /* Nowy interfejs telefonu (etap 13 E, `touch-modern`): pole pisania z przyciskiem „Wyślij” (≥ 48 px) w jednym
    rzędzie, pasek narzędzi (emotki, plik…) pod nim z polami 48 px; wysokość dolnej części według treści. */
 #touch-send { display: none; }
-html.touch-modern #bottom { display: grid; grid-template-columns: minmax(0, 1fr) auto; height: auto; }
-html.touch-modern #bottom > * { grid-column: 1 / -1; }
-html.touch-modern #bottom > #input { grid-column: 1; min-height: 48px; max-height: 30vh; padding: 12px 10px; font-size: 16px; }
+/* Pojemnik pola pisania – #bottom albo element szablonu skórki, do którego trafiły pole i „Wyślij” (np. „Linie”:
+   pasek narzędzi i pole w bloku o stałej wysokości – bez tego przycisk spadał pod pole, a pod nim zostawało puste pole). */
+html.touch-modern :is(#bottom, :has(> #touch-send)) { display: grid; grid-template-columns: minmax(0, 1fr) auto; height: auto; }
+html.touch-modern :is(#bottom, :has(> #touch-send)) > * { grid-column: 1 / -1; }
+html.touch-modern #input { grid-column: 1; min-height: 48px; max-height: 30vh; padding: 12px 10px; font-size: 16px; }
 html.touch-modern #touch-send { grid-column: 2; display: grid; place-items: center; align-self: end; width: 52px; height: 48px;
   margin: 0 4px 0 0; padding: 0; border: 0; border-radius: 24px; background: var(--hk-accent); color: var(--hk-bg);
   font-size: 20px; line-height: 1; }

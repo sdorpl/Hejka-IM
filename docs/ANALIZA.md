@@ -79,6 +79,14 @@ decyzje własne, okno po oknie. Stan funkcji – `docs/PLAN.md`.
 - Pasek kart (2026-12-08, po teście na Windows 11): przy wielu kartach karty zwężają się do 56 px (nazwa
   z wielokropkiem), aktywna jest przewijana do widoku, kółko myszy przewija pasek w poziomie (wzór miał strzałki
   przewijania – tu pasek bez suwaka i kółko); lista kart z lewej zostaje.
+- **Przewijanie na dół** (2026-12-12, jak we wzorze): widok przy dole (≤ 40 px) zostaje przy dole, gdy przybywa
+  treści (nowa wiadomość, wczytany obrazek, podgląd odnośnika, poprawka) i gdy pole rozmowy maleje (rosnące pole
+  pisania, pasek odpowiedzi, klawiatura ekranowa); własna wiadomość zawsze przewija na dół; widok przewinięty
+  w górę historii nie przeskakuje. Wcześniej stan „przy dole” liczono tylko w chwili dopisania wiersza – obrazki
+  i zmiany wysokości pola zostawiały koniec rozmowy pod krawędzią.
+- **Telefon, skórki z szablonem** (2026-12-12): pole pisania i „Wyślij” tworzą rząd także wtedy, gdy szablon
+  skórki przeniósł je z `#bottom` do własnego bloku (reguła `:has(> #touch-send)` w `chat.css`); w „Linie”
+  przycisk spadał pod pole w bloku o stałej wysokości i zostawało puste pole.
 - Prawy przycisk poza menu programu nie otwiera menu WebView (Wstecz / Dalej / Wczytaj ponownie) – we wszystkich
   oknach (`common.js`); zostaje w polach do pisania i przy zaznaczonym tekście.
 
