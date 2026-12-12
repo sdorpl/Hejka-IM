@@ -90,8 +90,9 @@ if [ -z "${HEJKA_SCREENSHOTS_INNER:-}" ]; then
     exec xvfb-run -a -s "-screen 0 800x700x24" "$0" "$bin" $only
 fi
 
-# WEBKIT_DISABLE_DMABUF_RENDERER: od WebKitGTK 2.52.6 okno pod Xvfb bez niego jest czarne.
-export GDK_BACKEND=x11 WEBKIT_DISABLE_COMPOSITING_MODE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1 LIBGL_ALWAYS_SOFTWARE=1 NO_AT_BRIDGE=1
+# WebKitGTK 2.54: z WEBKIT_DISABLE_DMABUF_RENDERER albo WEBKIT_DISABLE_COMPOSITING_MODE okno pod Xvfb czernieje
+# po pierwszym przerysowaniu (np. otwarcie menu); bez nich – rysuje się poprawnie (w 2.52.6 było odwrotnie).
+export GDK_BACKEND=x11 LIBGL_ALWAYS_SOFTWARE=1 NO_AT_BRIDGE=1
 X="python3 -I $root/tools/xtest.py"
 export HEJKA_DATA_DIR="$out/data"
 rm -rf "$HEJKA_DATA_DIR"
@@ -488,16 +489,16 @@ wait_window "Hejka IM"
 click 30 12
 click 60 65                      # „Ustawienia”
 wait_window "Ustawienia"
-click 602 55                     # „Skórki”
+click 620 63                     # „Skórki”
 shot 29-ustawienia-skorki
-click 40 465                     # „◀ Pulpit”
-click 615 74                     # „Emotikony”
+click 40 465                     # „Wszystkie ustawienia” (pulpit)
+click 620 87                     # „Emotikony”
 shot 30-ustawienia-emotikony
 click 40 465
-click 605 93                     # „Dźwięki”
+click 620 111                    # „Dźwięki”
 shot 31-ustawienia-dzwieki
 click 40 465
-click 600 112                    # „Dodatki – instalacja i usuwanie”
+click 620 136                    # „Dodatki – instalacja i usuwanie”
 shot 31b-ustawienia-dodatki
 $X key Escape
 sleep 1
@@ -858,19 +859,19 @@ click 30 12
 click 60 65                      # „Ustawienia”
 wait_window "Ustawienia"
 shot 43-ustawienia-pulpit
-click 100 112                     # „Powiadomienia”
+click 110 135                    # „Powiadomienia”
 shot 44-ustawienia-powiadomienia
-click 40 465                     # „◀ Pulpit”
-click 130 131                     # „Skróty klawiaturowe”
+click 40 465                     # „Wszystkie ustawienia” (pulpit)
+click 130 159                    # „Skróty klawiaturowe”
 shot 45-ustawienia-skroty
 click 40 465
-click 110 150                     # „Powiązania” (bez klikania „Otwieraj…” – zmienia ustawienia systemu)
+click 110 183                    # „Powiązania” (bez klikania „Otwieraj…” – zmienia ustawienia systemu)
 shot 45b-ustawienia-powiazania
 click 40 465
-click 302 74                     # „Proxy”
+click 370 87                     # „Proxy”
 shot 46-ustawienia-proxy
 click 40 465
-click 330 93                     # „Bezpieczeństwo”
+click 380 111                    # „Bezpieczeństwo”
 shot 47-ustawienia-bezpieczenstwo
 $X key Escape
 sleep 1
@@ -1614,7 +1615,7 @@ click 30 12
 click 60 65                      # „Ustawienia”
 wait_window "Ustawienia"
 sleep 1
-click 505 92                     # „Bezpieczeństwo”
+click 380 111                    # „Bezpieczeństwo”
 sleep 0.5
 click 39 347                     # „Pokazuj kontaktom słuchany utwór”
 sleep 0.5
@@ -1895,6 +1896,13 @@ grep -q '"event": "file-accept"' "$out/relay.log" || fail "zgoda na plik nie dot
 received="$(find "$out/dom-siec" "$HEJKA_DATA_DIR" -name 'notatka.txt' 2>/dev/null | head -1)"
 [ -n "$received" ] || fail "plik od kontaktu sieci nie zapisany"
 grep -q 'Notatka z sieci' "$received" || fail "zła zawartość pliku od kontaktu sieci"
+locate "Hejka IM"                # drugie pytanie: nagranie „glos.wav”
+click 165 381                    # „Przyjmij”
+sleep 2
+[ -n "$(ls "$HEJKA_DATA_DIR/media/"*.wav 2>/dev/null)" ] || fail "nagranie od kontaktu sieci bez kopii dla rozmowy"
+locate "Bot sieci"
+sleep 1
+shot 84h2-nagranie-w-rozmowie
 locate "Bot sieci"
 click 200 240                    # pole pisania – fokus z powrotem w oknie rozmowy
 $X key ctrl+w
@@ -2146,7 +2154,7 @@ shot 81-systemowy-jasny
 click 30 12
 click 60 65                      # „Ustawienia” – okno otwarte już w wyglądzie systemowym
 wait_window "Ustawienia"
-click 602 55                     # „Skórki” – pierwsza pozycja „Wygląd systemowy (bez skórki)”
+click 620 63                     # „Skórki” – pierwsza pozycja „Wygląd systemowy (bez skórki)”
 shot 82-systemowy-ustawienia-skorki
 $X key Escape
 sleep 1
@@ -2171,10 +2179,10 @@ wait_window "Hejka IM"
 click 30 12
 click 60 65                      # „Ustawienia”
 wait_window "Ustawienia"
-click 602 55                     # „Skórki” – włączona „Nocny granat” nie ma zrzutów
+click 620 63                     # „Skórki” – włączona „Nocny granat” nie ma zrzutów
 sleep 1
 shot 88a-skorki-bez-podgladu
-click 200 85                     # „Standardowy” (tylko szkic – Esc niżej nie zapisuje) – zrzut listy
+click 200 115                    # „Standardowy” (tylko szkic – Esc niżej nie zapisuje) – zrzut listy
 sleep 1
 shot 88-skorki-podglad-lista
 click 584 57                     # „Podgląd: lista” → rozmowa
@@ -2198,8 +2206,9 @@ $X key Escape
 sleep 1
 wait_window "Hejka IM"
 shot 92-kompaktowy
+sleep 1
 click 24 21                      # przycisk menu kompaktowego (ikona stanu)
-sleep 0.5
+sleep 1
 shot 93-menu-kompaktowe
 click 115 53                     # zakładka „Kontakty”
 sleep 0.5
@@ -2263,7 +2272,7 @@ wait_window "Hejka IM"
 click 30 14                      # „Program” (pasek skórki „Linie”)
 click 60 65                      # „Ustawienia”
 wait_window "Ustawienia"
-click 602 55                     # „Skórki”
+click 620 63                     # „Skórki”
 sleep 1
 click 711 57                     # „Dostosuj…”
 wait_window "Dostosuj wygląd"
@@ -2409,7 +2418,16 @@ phone_start false false true
 shot t01-telefon-stary
 click 22 22                      # przycisk menu kompaktowego
 shot t02-telefon-stary-menu
-$X key Escape
+echo "Telefon: okno ustawień – pulpit i strona „Skórki” (układ w jednej kolumnie)"
+click 60 144                     # „Ustawienia”
+wait_window "Ustawienia"
+shot t02a-telefon-ustawienia
+click 80 300                     # „Skórki”
+sleep 1
+shot t02b-telefon-ustawienia-skorki
+$X key Escape                    # zamyka ustawienia bez zmian
+sleep 1
+wait_window "Hejka IM"
 
 echo "Telefon: nowy interfejs włączony (Ustawienia → Ogólne → Telefon) – dolny pasek widoków, pasek „Ja” z lupą"
 phone_start true false true

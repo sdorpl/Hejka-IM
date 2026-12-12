@@ -7,7 +7,8 @@ listę kontaktów i okno wtyczki (API 3: pola, obrazek, tabela); każde zdarzeni
 dziennika (jeden wiersz JSON), więc scenariusz sprawdza odpowiedź okna („dialog-reply”). Po odpowiedzi
 okna – wiadomość zaczepu „przyklad/ping” do wtyczek JS (odpowiedź „przyklad/pong” wraca jako „hook”);
 na „vcard-get” – wizytówka kontaktu; na „room-create” – konferencja „Narada” z wiadomością od bota; na wiadomość „Krotka” – odpowiedź
-z obrazkiem (API 3, „images”) i plikiem „notatka.txt” („files”; po „file-accept” – dane i koniec).
+z obrazkiem (API 3, „images”) i plikiem „notatka.txt” („files”; po „file-accept” – dane i koniec),
+po nim nagraniem „glos.wav” (odtwarzacz w oknie rozmowy).
 
 Użycie: relay-peer.py PORT DZIENNIK
 """
@@ -57,6 +58,18 @@ DIALOG = {
 NOTE = "Notatka z sieci Przekaźnik\n".encode()
 
 
+def wav(seconds=1, rate=8000):
+    """Krótkie nagranie WAV (8 kHz, 8 bitów, mono, ton 440 Hz)."""
+    import math
+    pcm = bytes(128 + int(60 * math.sin(2 * math.pi * 440 * i / rate)) for i in range(seconds * rate))
+    fmt = struct.pack("<4sIHHIIHH", b"fmt ", 16, 1, 1, rate, rate, 1, 8)
+    data = b"data" + struct.pack("<I", len(pcm)) + pcm
+    return b"RIFF" + struct.pack("<I", 4 + len(fmt) + len(data)) + b"WAVE" + fmt + data
+
+
+VOICE = wav()
+
+
 def send(conn, action, args):
     conn.sendall((json.dumps({"action": action, "args": args}) + "\n").encode())
 
@@ -103,6 +116,11 @@ def main():
                     if msg.get("event") == "file-accept" and msg["data"].get("transfer") == 5:
                         send(conn, "file-data", {"transfer": 5, "data": base64.b64encode(NOTE).decode()})
                         send(conn, "file-done", {"transfer": 5})
+                        send(conn, "file-offer", {"transfer": 6, "from": "bot", "name": "glos.wav",
+                                                  "size": len(VOICE)})
+                    if msg.get("event") == "file-accept" and msg["data"].get("transfer") == 6:
+                        send(conn, "file-data", {"transfer": 6, "data": base64.b64encode(VOICE).decode()})
+                        send(conn, "file-done", {"transfer": 6})
                     if msg.get("event") == "room-create":
                         send(conn, "room-joined", {"room": "k1", "title": "Narada",
                                                    "participants": msg["data"]["participants"]})

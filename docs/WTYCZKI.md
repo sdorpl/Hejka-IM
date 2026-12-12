@@ -530,7 +530,7 @@ wiedzieć, czemu nic się nie otworzyło).
 | `connection` | 1 | `state`: `connecting`, `online`, `retrying` (`reason`, `retry_in` w s), `auth-failed` (`reason`), `closed` | stan konta w pasku stanu i zasobniku |
 | `roster` | 1 | `contacts`: `[{id, name, groups}]` | cała lista kontaktów (zastępuje poprzednią) |
 | `presence` | 1 | `id`, `status` (jak w `set-status` albo `unavailable`), `description` | stan kontaktu |
-| `message` | 1 | `from`, `body` (tekst); API 2: `time` (sekundy od 1970 UTC – wiadomość zaległa) albo `sent: true` z `to` zamiast `from`; API 3 (`images`): `images` – do 4 obrazków `{name, type, data}` (niżej, „Obrazki”) | wiadomość do okna rozmowy, archiwum i powiadomień; `sent` – wysłana z innego programu na tym koncie (w oknie i archiwum jako własna) |
+| `message` | 1 | `from`, `body` (tekst); API 2: `time` (sekundy od 1970 UTC – wiadomość zaległa) albo `sent: true` z `to` zamiast `from`; API 3 (`images`): `images` – do 4 obrazków `{name, type, data}` (niżej, „Obrazki”); API 3 (`files`, od 0.8.7): `media` – do 4 odnośników do obrazków i nagrań (niżej, „Pliki”) | wiadomość do okna rozmowy, archiwum i powiadomień; `sent` – wysłana z innego programu na tym koncie (w oknie i archiwum jako własna) |
 | `chat-state` | 1 | `from`, `state` | kontakt pisze / przestał |
 | `error` | 1 | `text` | komunikat dla użytkownika |
 | `log` | 1 | `text` | wpis w dzienniku programu |
@@ -678,6 +678,16 @@ folderu odebranych (wolna nazwa, na telefonie – Pobrane), gra dźwięk końca 
 `file-done`; wtyczka nie zna ścieżki pliku. Przerwanie w oknie transferów wysyła `file-cancel`. Limity: do 8
 transferów naraz na konto, plik do 1 GiB, porcja do 64 KiB; numery transferów wtyczki – poniżej 2³¹ (wyżej
 numeruje program); koniec sesji kończy trwające transfery błędem.
+
+Odebrany plik, który jest obrazkiem (PNG, JPEG, GIF, WebP) albo nagraniem (M4A, MP3, Ogg, WAV, AAC) do 16 MiB –
+rodzaj program rozpoznaje po zawartości – pojawia się też w oknie rozmowy: obrazek albo odtwarzacz (kopia
+w pamięci programu, plik zostaje w folderze odebranych).
+
+Od programu 0.8.7 akcja `message` może nieść `media`: do 4 odnośników `{ "url": "https://…", "name":
+"glos.m4a", "user_agent": "…" }` (`name` i `user_agent` – nieobowiązkowe) do obrazka albo nagrania na serwerze
+sieci (np. bezpośredni odnośnik z załącznika). Program pobiera plik sam – tylko `https://` z hostów
+`plugin.http`, bez przekierowań, do 16 MiB – i, gdy to obrazek albo nagranie, pokazuje go w rozmowie pod
+wiadomością. Zły odnośnik nie gubi wiadomości (tylko wpis w dzienniku); starszy program pole pomija.
 
 Certyfikat serwera, który nie przeszedł weryfikacji, kończy połączenie oknem „Weryfikacja certyfikatu” jak dla
 XMPP. Hasło konta trafia do wtyczki tylko w `connect` i nie jest zapisywane w logach. Identyfikatory kontaktów

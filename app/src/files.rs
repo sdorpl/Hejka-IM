@@ -1305,14 +1305,16 @@ pub fn plugin_file_end(app: &AppHandle, account: u32, transfer: u32, result: Res
                         .map(|n| n.to_string_lossy().into_owned())
                         .unwrap_or_default();
                     let path = dest.to_string_lossy().into_owned();
+                    // Przed publikacją: na telefonie plik przechodzi wtedy do systemowych Pobranych.
+                    let media = keep_chat_media(&handle, &dest, &name);
                     let published = crate::platform::publish_download(&handle, &path, &name);
-                    Ok::<_, String>((name, path, published))
+                    Ok::<_, String>((name, path, published, media))
                 })
                 .await
                 .unwrap_or_else(|e| Err(e.to_string()));
                 let files = app.state::<Files>();
                 match moved {
-                    Ok((name, path, published)) => {
+                    Ok((name, path, published, media)) => {
                         files.update(id, |x| {
                             x.state = TransferState::Finished;
                             x.done = x.size;
@@ -1333,6 +1335,9 @@ pub fn plugin_file_end(app: &AppHandle, account: u32, transfer: u32, result: Res
                             now(),
                         );
                         crate::recent::touch(&app);
+                        if let Some(file) = media {
+                            media_line(&app, account, &t.jid, &file);
+                        }
                     }
                     Err(e) => {
                         files.update(id, |x| {
@@ -1347,6 +1352,98 @@ pub fn plugin_file_end(app: &AppHandle, account: u32, transfer: u32, result: Res
             });
         }
     }
+}
+
+/// Odebrany obrazek albo nagranie (rozpoznane po zawartości, w limicie): kopia w katalogu danych pod
+/// nazwą `<SHA-1>.<rozszerzenie>` do pokazania w rozmowie. Inny plik albo błąd – `None` (plik i tak
+/// leży w folderze odebranych).
+fn keep_chat_media(app: &AppHandle, path: &Path, name: &str) -> Option<String> {
+    let len = std::fs::metadata(path).ok()?.len();
+    if len == 0 || len > media::MAX_CHAT_MEDIA as u64 {
+        return None;
+    }
+    let data = std::fs::read(path).ok()?;
+    match store_chat_media(app, name, &data) {
+        Ok(file) => file,
+        Err(e) => {
+            let _ = app.emit(
+                "notice",
+                format!("Nie zapisano kopii {name} dla rozmowy: {e}"),
+            );
+            None
+        }
+    }
+}
+
+/// Kopia obrazka albo nagrania w [`media::CHAT_MEDIA_DIR`]; inny plik – `Ok(None)`.
+fn store_chat_media(app: &AppHandle, name: &str, data: &[u8]) -> Result<Option<String>, String> {
+    let Some(kind) = media::sniff_chat_media(data, name) else {
+        return Ok(None);
+    };
+    let file = format!("{}.{}", hejka_xmpp::sha1_hex(data), kind.ext());
+    let dir = app.state::<AppState>().data_path(media::CHAT_MEDIA_DIR);
+    let dest = dir.join(&file);
+    if !dest.is_file() {
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        hejka_core::store::write_atomic(&dest, data).map_err(|e| e.to_string())?;
+    }
+    Ok(Some(file))
+}
+
+/// Obrazek albo nagranie z odnośnika w wiadomości sieci wtyczki (API 3, `media`; pobrane przez
+/// sesję w `hejka-wasm`): kopia w pamięci programu i wiersz rozmowy z obrazkiem albo odtwarzaczem.
+pub fn plugin_chat_media(
+    app: &AppHandle,
+    account: u32,
+    from: &str,
+    name: &str,
+    data: &[u8],
+) -> Result<(), String> {
+    let file = store_chat_media(app, name, data)?.ok_or("to nie jest obrazek ani nagranie")?;
+    media_line(app, account, from, &file);
+    Ok(())
+}
+
+/// Wiersz rozmowy z odebranym obrazkiem albo nagraniem (znacznik `{media:<plik>}`; okno pokazuje
+/// obrazek albo odtwarzacz – komenda `chat_media`).
+fn media_line(app: &AppHandle, account: u32, jid: &str, file: &str) {
+    let id = AccountId(account);
+    let (line, _) = app.state::<Net>().model().push_line(
+        id,
+        jid,
+        true,
+        format!("{{media:{file}}}"),
+        String::new(),
+        now(),
+    );
+    crate::net::archive_outgoing(app, id, jid, &line);
+    let _ = app.emit(
+        "chat-line",
+        serde_json::json!({ "account": account, "jid": jid, "line": line }),
+    );
+}
+
+/// Odebrany obrazek albo nagranie dla okna rozmowy (`data:`); nazwa – tylko nadana przez rdzeń.
+#[tauri::command]
+pub fn chat_media(app: AppHandle, name: String) -> Result<String, String> {
+    let kind = media::ChatMedia::from_name(&name).ok_or("Nieprawidłowa nazwa pliku")?;
+    let path = app
+        .state::<AppState>()
+        .data_path(media::CHAT_MEDIA_DIR)
+        .join(&name);
+    let data = std::fs::read(&path).map_err(|_| "Pliku nie ma w pamięci programu".to_owned())?;
+    let ok = match media::sniff_chat_media(&data, &name) {
+        Some(found) => found.ext() == kind.ext(),
+        None => false,
+    };
+    if !ok {
+        return Err("Uszkodzony plik".into());
+    }
+    Ok(format!(
+        "data:{};base64,{}",
+        kind.mime(),
+        base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &data)
+    ))
 }
 
 /// Odpowiedź użytkownika na plik od kontaktu sieci wtyczki.

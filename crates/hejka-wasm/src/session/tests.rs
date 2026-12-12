@@ -61,6 +61,8 @@ struct TestHost {
     opens: Mutex<Vec<(u32, String)>>,
     /// Strony i okna programu otwarte przez wtyczkę.
     shown: Mutex<Vec<Open>>,
+    /// Pliki z odnośników `media`: od kogo, nazwa, treść.
+    media: Mutex<Vec<(String, String, Vec<u8>)>>,
 }
 
 /// Treść wysyłanego pliku w teście (`file_read`).
@@ -98,6 +100,13 @@ impl PluginHost for TestHost {
             .lock()
             .unwrap()
             .push((name.to_owned(), data.len()));
+        Ok(())
+    }
+    fn chat_media(&self, from: &str, name: &str, data: &[u8]) -> Result<(), String> {
+        self.media
+            .lock()
+            .unwrap()
+            .push((from.to_owned(), name.to_owned(), data.to_vec()));
         Ok(())
     }
     fn file_offer(&self, transfer: u32, from: &str, name: &str, size: u64) -> Result<(), String> {
@@ -2109,4 +2118,64 @@ fn info_rows_are_checked() {
         .map(|i| json!([format!("w{i}"), "v"]))
         .collect();
     assert!(info_rows(&json!({ "rows": many })).is_err());
+}
+
+/// API 3 `media` w wiadomości: zły odnośnik (http://, host spoza listy, za dużo, nagłówek) nie
+/// gubi wiadomości i niczego nie pobiera; dobry – sesja pobiera plik z `User-Agent` sieci
+/// i oddaje go programowi z adresem nadawcy i oczyszczoną nazwą.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_message_media() {
+    let host = Arc::new(TestHost::default());
+    let mut cfg = config(3, None);
+    cfg.host = Some(host.clone());
+    cfg.features = vec!["files".into()];
+    cfg.http = vec!["drive.example.com".into()];
+    let (addr, server) =
+        http_once(b"HTTP/1.1 200 OK\r\nContent-Length: 8\r\n\r\nOggS\0\x02ab").await;
+    cfg.http_test = Some(addr);
+    let (_handle, mut rx, peer) = online(cfg).await;
+    let link = |url: &str| json!({ "url": url, "name": "../glos.ogg" });
+    for media in [
+        json!([link("http://drive.example.com/a")]),
+        json!([link("https://example.net/a")]),
+        Value::Array(vec![link("https://drive.example.com/a"); 5]),
+        json!([{ "url": "https://drive.example.com/a", "user_agent": "a\r\nX: b" }]),
+        json!("https://drive.example.com/a"),
+    ] {
+        peer.act(
+            "message",
+            json!({ "from": "ala", "body": "zly", "media": media }),
+        );
+        until(
+            &mut rx,
+            |e| matches!(e, Event::Message { body, .. } if body == "zly"),
+        )
+        .await;
+    }
+    assert!(host.media.lock().unwrap().is_empty());
+    peer.act(
+        "message",
+        json!({ "from": "ala", "body": "Wiadomość głosowa",
+                "media": [{ "url": "https://drive.example.com/f/1", "name": "../glos.ogg",
+                            "user_agent": "GG-Android/4.39.16" }] }),
+    );
+    until(
+        &mut rx,
+        |e| matches!(e, Event::Message { body, .. } if body == "Wiadomość głosowa"),
+    )
+    .await;
+    let req = server.await.unwrap();
+    assert!(req.starts_with("GET /f/1 HTTP/1.1\r\n"), "{req}");
+    assert!(req.contains("User-Agent: GG-Android/4.39.16\r\n"), "{req}");
+    for _ in 0..50 {
+        if !host.media.lock().unwrap().is_empty() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    let media = host.media.lock().unwrap();
+    assert_eq!(media.len(), 1);
+    assert_eq!(media[0].0, "ala@demo");
+    assert!(!media[0].1.contains('/'), "{}", media[0].1);
+    assert_eq!(media[0].2, b"OggS\0\x02ab");
 }

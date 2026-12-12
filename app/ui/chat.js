@@ -356,8 +356,28 @@ function urlFileName(url) {
 const IMAGE_MARK = /\{image:([0-9a-f]{40}\.(?:png|jpg|gif|webp))\}/g;
 const imagesNet = (c) => Hejka.hasFeature(c.room ? Hejka.roomProtocolOf(c.jid) : Hejka.protocolOf(c.jid), "images");
 
+// Odebrane pliki sieci z wtyczki (obrazek albo nagranie): znacznik `{media:<SHA-1>.<rozszerzenie>}` –
+// kopia w pamięci programu (komenda `chat_media`), w oknie obrazek albo odtwarzacz.
+const MEDIA_MARK = /^\{media:([0-9a-f]{40}\.(png|jpg|gif|webp|m4a|mp3|ogg|wav|aac))\}$/;
+
+function mediaNode(name, ext) {
+  const audio = !/^(png|jpg|gif|webp)$/.test(ext);
+  const el = audio
+    ? h("audio", { class: "attachment-audio", controls: true, preload: "metadata" })
+    : h("img", { class: "attachment-image chat-image", alt: "Obrazek", hidden: true });
+  invoke("chat_media", { name })
+    .then((src) => {
+      el.src = src;
+      el.hidden = false;
+    })
+    .catch(() => { el.replaceWith(h("span", { class: "dim" }, audio ? "[nagranie niedostępne]" : "[obrazek niedostępny]")); });
+  return h("div", { class: "attachment" }, el);
+}
+
 /** Treść wiadomości z emotikonami; w rozmowach sieci z obrazkami – znaczniki zamienione na obrazki. */
 function bodyNodes(c, body) {
+  const media = body && !c.room && Hejka.protocolOf(c.jid) ? MEDIA_MARK.exec(body) : null;
+  if (media) return [mediaNode(media[1], media[2])];
   if (!body || !imagesNet(c) || !body.includes("{image:")) return [withEmoticons(body, "chat")];
   const out = [];
   let last = 0;

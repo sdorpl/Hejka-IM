@@ -77,6 +77,131 @@ pub fn is_chat_image_name(name: &str) -> bool {
         .is_some_and(|(hash, ext)| is_hash(hash) && matches!(ext, "png" | "jpg" | "gif" | "webp"))
 }
 
+/// Największy odebrany plik (obrazek ponad [`MAX_CHAT_IMAGE`] albo nagranie) pokazywany w oknie rozmowy.
+pub const MAX_CHAT_MEDIA: usize = 16 * 1024 * 1024;
+/// Katalog kopii odebranych obrazków i nagrań pokazywanych w rozmowie (w katalogu danych programu).
+pub const CHAT_MEDIA_DIR: &str = "media";
+
+/// Rodzaj nagrania dźwiękowego rozpoznany po sygnaturze (i rozszerzeniu, gdy sygnatura jest wspólna
+/// z innymi formatami – kontener MP4, ramka MPEG).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AudioKind {
+    M4a,
+    Mp3,
+    Ogg,
+    Wav,
+    Aac,
+}
+
+impl AudioKind {
+    pub fn mime(self) -> &'static str {
+        match self {
+            Self::M4a => "audio/mp4",
+            Self::Mp3 => "audio/mpeg",
+            Self::Ogg => "audio/ogg",
+            Self::Wav => "audio/wav",
+            Self::Aac => "audio/aac",
+        }
+    }
+
+    pub fn ext(self) -> &'static str {
+        match self {
+            Self::M4a => "m4a",
+            Self::Mp3 => "mp3",
+            Self::Ogg => "ogg",
+            Self::Wav => "wav",
+            Self::Aac => "aac",
+        }
+    }
+
+    fn from_ext(ext: &str) -> Option<Self> {
+        Some(match ext {
+            "m4a" => Self::M4a,
+            "mp3" => Self::Mp3,
+            "ogg" => Self::Ogg,
+            "wav" => Self::Wav,
+            "aac" => Self::Aac,
+            _ => return None,
+        })
+    }
+}
+
+/// Nagranie po pierwszych bajtach; `name` – nazwa z oferty (rozstrzyga tylko przy kontenerze MP4).
+pub fn sniff_audio(data: &[u8], name: &str) -> Option<AudioKind> {
+    let ext = name
+        .rsplit_once('.')
+        .map(|(_, e)| e.to_ascii_lowercase())
+        .unwrap_or_default();
+    if data.starts_with(b"OggS") {
+        Some(AudioKind::Ogg)
+    } else if data.len() >= 12 && &data[..4] == b"RIFF" && &data[8..12] == b"WAVE" {
+        Some(AudioKind::Wav)
+    } else if data.len() >= 12 && &data[4..8] == b"ftyp" {
+        // MP4 bywa też filmem – nagranie tylko z marką audio albo z rozszerzeniem nagrania.
+        let brand = &data[8..12];
+        (brand.starts_with(b"M4A")
+            || brand.starts_with(b"M4B")
+            || matches!(ext.as_str(), "m4a" | "aac"))
+        .then_some(AudioKind::M4a)
+    } else if data.starts_with(b"ID3") {
+        Some(AudioKind::Mp3)
+    } else if data.len() >= 2 && data[0] == 0xff && data[1] & 0xf6 == 0xf0 {
+        Some(AudioKind::Aac)
+    } else if data.len() >= 2 && data[0] == 0xff && data[1] & 0xe0 == 0xe0 && ext == "mp3" {
+        Some(AudioKind::Mp3)
+    } else {
+        None
+    }
+}
+
+/// Rodzaj kopii w [`CHAT_MEDIA_DIR`] po nazwie `<SHA-1 treści>.<rozszerzenie>` (nadaje ją rdzeń).
+pub enum ChatMedia {
+    Image(ImageKind),
+    Audio(AudioKind),
+}
+
+/// Odebrany plik do pokazania w rozmowie: obrazek albo nagranie w limicie [`MAX_CHAT_MEDIA`].
+pub fn sniff_chat_media(data: &[u8], name: &str) -> Option<ChatMedia> {
+    if data.is_empty() || data.len() > MAX_CHAT_MEDIA {
+        return None;
+    }
+    sniff(data)
+        .map(ChatMedia::Image)
+        .or_else(|| sniff_audio(data, name).map(ChatMedia::Audio))
+}
+
+impl ChatMedia {
+    pub fn ext(&self) -> &'static str {
+        match self {
+            Self::Image(k) => k.ext(),
+            Self::Audio(k) => k.ext(),
+        }
+    }
+
+    pub fn mime(&self) -> &'static str {
+        match self {
+            Self::Image(k) => k.mime(),
+            Self::Audio(k) => k.mime(),
+        }
+    }
+
+    /// Rodzaj zapisanej kopii po nazwie; nazwa spoza rdzenia – `None`.
+    pub fn from_name(name: &str) -> Option<Self> {
+        let (hash, ext) = name.split_once('.')?;
+        if !is_hash(hash) {
+            return None;
+        }
+        match ext {
+            "png" => Some(Self::Image(ImageKind::Png)),
+            "jpg" => Some(Self::Image(ImageKind::Jpeg)),
+            "gif" => Some(Self::Image(ImageKind::Gif)),
+            "webp" => Some(Self::Image(ImageKind::Webp)),
+            e => AudioKind::from_ext(e).map(Self::Audio),
+        }
+    }
+}
+
 /// Skrót awatara (SHA-1, 40 małych cyfr szesnastkowych – XEP-0153 i XEP-0084).
 pub fn is_hash(s: &str) -> bool {
     s.len() == 40
@@ -298,6 +423,52 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn received_media_is_recognised_by_content() {
+        let mut m4a = vec![0, 0, 0, 0x20];
+        m4a.extend_from_slice(b"ftypM4A \0\0\0\0");
+        assert_eq!(sniff_audio(&m4a, "x.bin"), Some(AudioKind::M4a));
+        let mut mp4 = vec![0, 0, 0, 0x20];
+        mp4.extend_from_slice(b"ftypisom\0\0\0\0");
+        assert_eq!(sniff_audio(&mp4, "film.mp4"), None);
+        assert_eq!(sniff_audio(&mp4, "glos.m4a"), Some(AudioKind::M4a));
+        assert_eq!(sniff_audio(b"OggS\0\x02", "a"), Some(AudioKind::Ogg));
+        assert_eq!(sniff_audio(b"ID3\x04\0", "a"), Some(AudioKind::Mp3));
+        assert_eq!(
+            sniff_audio(&[0xff, 0xfb, 0x90], "a.mp3"),
+            Some(AudioKind::Mp3)
+        );
+        assert_eq!(sniff_audio(&[0xff, 0xf1, 0x50], "a"), Some(AudioKind::Aac));
+        assert_eq!(sniff_audio(b"<svg>", "a.mp3"), None);
+        assert!(matches!(
+            sniff_chat_media(b"GIF89a....", "a.txt"),
+            Some(ChatMedia::Image(ImageKind::Gif))
+        ));
+        assert!(sniff_chat_media(b"", "a.mp3").is_none());
+        assert!(sniff_chat_media(&vec![b'O'; MAX_CHAT_MEDIA + 1], "a").is_none());
+    }
+
+    #[test]
+    fn chat_media_names_come_only_from_the_core() {
+        let h = "0123456789abcdef0123456789abcdef01234567";
+        assert!(matches!(
+            ChatMedia::from_name(&format!("{h}.m4a")),
+            Some(ChatMedia::Audio(AudioKind::M4a))
+        ));
+        assert!(matches!(
+            ChatMedia::from_name(&format!("{h}.jpg")),
+            Some(ChatMedia::Image(ImageKind::Jpeg))
+        ));
+        for bad in [
+            format!("{h}.exe"),
+            format!("../{h}.m4a"),
+            "a.m4a".into(),
+            format!("{h}.m4a.m4a"),
+        ] {
+            assert!(ChatMedia::from_name(&bad).is_none(), "{bad}");
+        }
+    }
 
     const PNG: &[u8] = b"\x89PNG\r\n\x1a\nreszta";
 

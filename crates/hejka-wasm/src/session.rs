@@ -28,6 +28,7 @@ mod directory;
 mod files;
 mod httpreq;
 mod images;
+mod media;
 mod open;
 mod rooms;
 mod userfile;
@@ -136,6 +137,12 @@ pub trait PluginHost: Send + Sync {
     fn save_image(&self, name: &str, data: &[u8]) -> Result<(), String> {
         let _ = (name, data);
         Err("obrazki niedostępne".into())
+    }
+    /// Obrazek albo nagranie pobrane z odnośnika `media` wiadomości od `from` (API 3, `files`):
+    /// program rozpoznaje rodzaj po zawartości i pokazuje go w rozmowie; inny plik – `Err`.
+    fn chat_media(&self, from: &str, name: &str, data: &[u8]) -> Result<(), String> {
+        let _ = (from, name, data);
+        Err("pliki niedostępne".into())
     }
     /// Plik od kontaktu `from` (API 3, `files`) – program pyta użytkownika i odpowiada poleceniem
     /// [`Command::Plugin`] `file-answer`. Nazwa oczyszczona, rozmiar w limicie.
@@ -1257,6 +1264,19 @@ impl Session {
                 }
                 let id = str_id(args, "from")?;
                 let sent = if self.v2() { sent_time(args)? } else { None };
+                // API 3: obrazki i nagrania z odnośników (`media`) – pobierane po wierszu wiadomości.
+                // Zły odnośnik nie gubi wiadomości – tylko wpis w dzienniku.
+                let links = match self.media_links(args) {
+                    _ if !self.v3() => Vec::new(),
+                    Ok(l) => l,
+                    Err(e) => {
+                        eprintln!("wtyczka {}: {e}", self.cfg.plugin);
+                        Vec::new()
+                    }
+                };
+                if !links.is_empty() {
+                    self.fetch_media(self.jid(id), links);
+                }
                 self.emit(Event::Message {
                     from: self.jid(id),
                     resource: self.cfg.plugin.clone(),
