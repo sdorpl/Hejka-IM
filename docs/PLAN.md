@@ -1290,6 +1290,30 @@ rdzeń z `../Hejka-IM`). Scenariusz okna „gg” – gdy jest paczka z `tools/b
   `Wasky's GGProtocol/…` serwer nie wysyłał sesji żadnych zdarzeń powiadomień (ustalone w dekompilacji klienta:
   ta sama nazwa idzie w logowaniu i w HTTP).
 
+### Pozostałe powiadomienia GG ✅ (zlecenie użytkownika 2026-12-12; dodatek 3.12)
+
+- ✅ Powiadomienia inne niż zaproszenia (np. „X dodał(a) cię do swoich kontaktów”) – treść z szablonów serwera
+  jak w kliencie GG (`notifications-dictionaries.gg.pl/templates/lang,pl`, pola tekst / nazwa nadawcy z listy /
+  wpis słownika `dictionaries.gg.pl`; biblioteka gadu `Template::render`), powiadomienie programu, potem stan
+  `NS_VIEWED`; bez szablonu – tekst zastępczy o dodaniu, inne tylko w dzienniku; każde raz na sesję. Test
+  `general_notifications_from_templates`. ☐ Szablony i słowniki na prawdziwym serwerze (numer testowy).
+
+### Formatowanie wiadomości GG (pogrubienie, kursywa, podkreślenie, kolor) ☐ (zlecenie użytkownika 2026-12-12)
+
+- ☐ Przychodzące – jako opcja dodatku do wyłączenia w ustawieniach („Pokazuj formatowanie wiadomości GG”).
+  Biblioteka gadu czyta atrybuty (pole 7, `richtext::Format`) i XHTML. Brakuje strony programu: API wtyczek
+  przekazuje dziś tylko zwykły tekst (`message.body`). Potrzebne: pole akcji `message`/`room-message` z odcinkami
+  formatowania (pozycja, długość, pogrubienie/kursywa/podkreślenie, kolor `#rrggbb` – walidacja i limity), zapis
+  w archiwum, wyświetlenie w oknie rozmowy bez HTML od wtyczki (znaczniki składa program, treść ze znakami
+  ucieczki), test w oknie. Potem dodatek: odczyt pola 7/XHTML → odcinki, opcja w ustawieniach.
+- ☐ Wychodzące – biblioteka ma `send_formatted`; program nie ma edytora formatowania (osobna decyzja).
+
+### Obrazki w konferencjach GG ☐ (plan 2026-12-12)
+
+- ☐ Biblioteka gadu: `send_conference_image` (każdy uczestnik może poprosić o dane raz, do końca sesji).
+  Brakuje w programie zdarzenia wysłania obrazka do pokoju (dziś `send-image` ma tylko `to`) – np. `room` zamiast
+  `to` przy funkcji `images`; potem dodatek. Odbiór obrazków w konferencjach już działa.
+
 ### Losowanie GG – przejście do rozmowy i z powrotem ✅ (zlecenie użytkownika 2026-12-12; program 0.8.6, dodatek 3.10)
 
 - ✅ Karta wylosowanej osoby zostaje po „Rozmawiaj”, „Dodaj” (dawniej „Dodaj do kontaktów”) i nowym „Zaproś”, który dodaje i zaprasza (dodatek:
