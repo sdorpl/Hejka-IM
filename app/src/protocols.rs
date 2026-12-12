@@ -491,7 +491,7 @@ fn dialogs(app: &AppHandle) -> std::sync::MutexGuard<'_, Vec<(u32, String, serde
 
 /// Pokazuje, odświeża (`Some`) albo zamyka (`None`) okno wtyczki konta `account`.
 pub fn dialog_set(app: &AppHandle, account: u32, plugin: &str, view: Option<&serde_json::Value>) {
-    let empty = {
+    let (empty, fresh) = {
         let mut list = dialogs(app);
         let pos = list.iter().position(|(a, _, _)| *a == account);
         match (view, pos) {
@@ -508,16 +508,18 @@ pub fn dialog_set(app: &AppHandle, account: u32, plugin: &str, view: Option<&ser
             }
             (None, None) => return,
         }
-        list.is_empty()
+        (list.is_empty(), pos.is_none())
     };
     let _ = crate::platform::emit_to(app, "plugin-dialog", "plugin-dialog", ());
     if empty {
         return crate::platform::close(app, "plugin-dialog");
     }
-    open_dialog_window(app);
+    // Nowe okno – na wierzch; odświeżone (np. karta po przycisku z „keep”, gdy wtyczka otwiera
+    // rozmowę) zostaje, gdzie jest: na telefonie pod rozmową, do której przeszedł użytkownik.
+    open_dialog_window(app, fresh);
 }
 
-fn open_dialog_window(app: &AppHandle) {
+fn open_dialog_window(app: &AppHandle, focus: bool) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let win = crate::platform::Win {
@@ -527,7 +529,7 @@ fn open_dialog_window(app: &AppHandle) {
             size: DIALOG_SIZE,
             min_size: DIALOG_SIZE,
         };
-        if let Err(e) = crate::platform::open(&app, win, true) {
+        if let Err(e) = crate::platform::open(&app, win, focus) {
             let _ = tauri::Emitter::emit(&app, "notice", e);
         }
     });
@@ -573,7 +575,7 @@ pub fn dialog_window_closed(app: &AppHandle) {
         );
     }
     if !dialogs(app).is_empty() {
-        open_dialog_window(app);
+        open_dialog_window(app, true);
     }
 }
 

@@ -1281,6 +1281,14 @@ rdzeń z `../Hejka-IM`). Scenariusz okna „gg” – gdy jest paczka z `tools/b
   nadal czytane). Zrzuty `77b-losowanie-kryteria`, `77h-telefon-losowanie-gg`.
 - Wydanie 0.8.5 (2026-12-12) zawiera te zmiany; dodatek GG 3.10 z gałęzi `gadu`.
 
+### Losowanie GG – przejście do rozmowy i z powrotem ✅ (zlecenie użytkownika 2026-12-12; program 0.8.6, dodatek 3.10)
+
+- ✅ Karta wylosowanej osoby zostaje po „Rozmawiaj”, „Dodaj” (dawniej „Dodaj do kontaktów”) i nowym „Zaproś”, który dodaje i zaprasza (dodatek:
+  przyciski z `keep`, ta sama karta z awatarem podana ponownie) – po rozmowie (telefon: Wstecz) wraca się do
+  karty bez nowego losowania. Program: odświeżone okno wtyczki nie wychodzi na wierzch (`dialog_set` – na
+  wierzch tylko nowe okno), więc rozmowa otwarta z karty zostaje nad nią. Test dodatku `roulette_*` (karta po
+  „Rozmawiaj” i „Dodaj”). ☐ Sprawdzenie na telefonie.
+
 ### Rozmówca spoza listy i widoki telefonu nowych okien ✅ (zlecenie użytkownika 2026-12-12; program 0.8.5, dodatek 3.9)
 
 - ✅ Okno rozmowy: plakietka nad wiadomościami przy rozmówcy spoza listy („Tego kontaktu nie ma na twojej

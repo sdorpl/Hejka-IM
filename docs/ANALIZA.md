@@ -1171,6 +1171,10 @@ do `gg.wasm` i uruchamiany przez wykonawcę WASM w rdzeniu (`crates/hejka-wasm`,
     Limit, brak dopasowania i błąd – komunikat w tym samym oknie („Losuj ponownie”, „Zmień kryteria”,
     „Zamknij”), a nie powiadomienie. Czy `avatars.gg.pl` ma zdjęcia wylosowanych (osób spoza listy) i po HTTPS –
     do sprawdzenia numerem testowym.
+  - *Hejka – karta losowania zostaje (2026-12-12).* „Rozmawiaj”, „Dodaj” i „Zaproś” (dodanie i zaproszenie) mają
+    `keep`: dodatek podaje tę samą kartę ponownie i dopiero potem otwiera rozmowę albo okno dodania (zaproszenie –
+    jak plakietka rozmówcy spoza listy). Odświeżone okno wtyczki nie wychodzi na wierzch, więc na telefonie
+    rozmowa leży nad kartą, a Wstecz wraca do wylosowanej osoby; losowanie od nowa – tylko „Losuj ponownie”.
   - *Zdarzenia, błędy, losowanie (ustalone 2026-12-11 przy dodatku 3.6).* `EVENT110` (0x84) klient potwierdza
     `ACK110` rodzaju **6** (numer z pola 2, pole 3 „zrozumiane” – wynik obsługi), dane JSON ma rodzaj 2, typ
     tekstowy w polu 4. `SrvError` (0x9f) – potwierdzenie rodzaju **5**. Odrzucenie DCC7: pakiet 0x22 = nadawca

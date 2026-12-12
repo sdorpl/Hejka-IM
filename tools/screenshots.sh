@@ -2031,13 +2031,13 @@ sleep 1
 shot 77d-losowanie-karta
 locate "Wylosowana osoba"
 grep -q 'Test okna: HTTP wtyczek' "$out/app.log" || fail "HTTP wtyczki nie do serwera testowego"
-click 235 379                    # „Losuj ponownie” – znowu animacja w tym samym oknie, potem karta
+click 390 379                    # „Losuj ponownie” – znowu animacja w tym samym oknie, potem karta
 sleep 1
 locate "Losowanie rozmówcy GG" || fail "„Losuj ponownie” nie wróciło do animacji"
 wait_window "Wylosowana osoba"
-click 120 379                    # „Rozmawiaj” – rozmowa z wylosowaną osobą (spoza listy)
+click 130 379                    # „Rozmawiaj” – rozmowa z wylosowaną osobą (spoza listy); karta zostaje
 sleep 1
-locate "Wylosowana osoba" && fail "karta losowania nie zamknęła się"
+locate "Wylosowana osoba" || fail "karta losowania zamknęła się po „Rozmawiaj”"
 # Rozmówca spoza listy (program 0.8.5): plakietka „Dodaj i zaproś” (sieć z funkcją „invite”) – kontakt
 # trafia na listę w usłudze testowej i dostaje zaproszenie.
 wait_window "4321"
@@ -2047,6 +2047,11 @@ click 366 18                     # „Dodaj i zaproś”
 sleep 2
 grep -q '^zaproszenie' "$out/gg-server.log" || fail "serwer GG nie dostał zaproszenia"
 $X key ctrl+w
+sleep 0.5
+# Po rozmowie karta wylosowanej osoby czeka (bez nowego losowania); zamknięcie – Escape.
+wait_window "Wylosowana osoba"
+shot 77j-losowanie-karta-po-rozmowie
+$X key Escape
 sleep 0.5
 # Strona dodatku (program 0.8.5, dodatek 3.9): „Ustawienia sieci GG…” w menu ikony – okno „Dodatki” ze stanem
 # konta i GG Premium (akcja „info”), ustawieniami w grupach i działaniami konta i listy (miejsce „settings”).
@@ -2085,6 +2090,21 @@ click 228 266                    # „Losuj rozmówcę GG…”
 wait_window "Losowanie rozmówcy GG"
 sleep 0.5
 shot 77h-telefon-losowanie-gg
+# Telefon: karta → „Rozmawiaj” (widok rozmowy nad kartą) → Wstecz – ta sama karta, bez losowania od nowa.
+click 92 650                     # „Losuj”
+wait_window "Wylosowana osoba"
+sleep 1
+shot 77k-telefon-losowanie-karta
+draws=$(grep -c '^losowanie' "$out/gg-server.log" || true)
+click 62 597                     # „Rozmawiaj”
+wait_window "4321"
+sleep 1
+shot 77l-telefon-rozmowa-z-karty
+$X key Escape                    # Wstecz
+wait_window "Wylosowana osoba"
+sleep 0.5
+[ "$(grep -c '^losowanie' "$out/gg-server.log" || true)" = "$draws" ] || fail "powrót z rozmowy losował od nowa"
+shot 77m-telefon-powrot-do-karty
 kill "$pid"
 wait "$pid" 2>/dev/null || true
 mv "$out/settings-przed-gg-telefon.json" "$HEJKA_DATA_DIR/settings.json"
