@@ -1819,7 +1819,8 @@ Androidzie) wraca.
 - Granica danych: adres do 8192 znaków, `%XX` tylko jako poprawny UTF-8, bez znaków sterujących (w treści dozwolony
   nowy wiersz), JID sprawdzany jak każdy inny (małe litery), nazwa i grupa do 256 znaków, najwyżej 16 parametrów.
 - Skąd: odnośnik w rozmowie (jak adresy WWW), argument uruchomienia, drugie uruchomienie programu (adres przechodzi
-  do działającego okna; z osobnym katalogiem danych `HEJKA_DATA_DIR` – osobny program), Android – intencja
+  do działającego okna; uruchomienie bez argumentów – ikona programu, AppImage – pokazuje na wierzchu okno listy,
+  także schowane do zasobnika; z osobnym katalogiem danych `HEJKA_DATA_DIR` – osobny program), Android – intencja
   systemu. Adres z uruchomienia, gdy konta jeszcze się łączą, czeka na połączenie pierwszego konta; bez kont
   łączonych przy starcie – komunikat.
 - Ustawienia → Powiązania: stan („Adresy xmpp: otwiera Hejka IM” albo inny program), „Otwieraj adresy xmpp:

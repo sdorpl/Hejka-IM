@@ -75,10 +75,16 @@ pub fn run() {
     let mut builder = tauri::Builder::default();
     // Jeden program na katalog danych: drugie uruchomienie przekazuje argumenty (adres xmpp:, paczka)
     // pierwszemu oknu. Z osobnym katalogiem danych (`HEJKA_DATA_DIR`, testy) – osobny program.
+    // Uruchomienie bez argumentów (ikona programu, AppImage) pokazuje okno listy – także schowane
+    // do zasobnika; inaczej program „nie startuje”, bo działa w tle bez widocznego okna.
     #[cfg(desktop)]
     if std::env::var_os(DATA_DIR_ENV).is_none_or(|d| d.is_empty()) {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
-            links::handle_args(app, argv.into_iter().skip(1).map(Into::into));
+            let args: Vec<std::ffi::OsString> = argv.into_iter().skip(1).map(Into::into).collect();
+            if args.is_empty() {
+                tray::show(app);
+            }
+            links::handle_args(app, args);
         }));
     }
     #[cfg(target_os = "android")]

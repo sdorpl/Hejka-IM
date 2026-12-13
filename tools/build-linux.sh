@@ -99,10 +99,22 @@ ls -la "$dist"/*.deb "$dist"/*.tar.gz
 
 if [ "$appimage" = 1 ]; then
     # AppImage przez pakowacz Tauri (bundle w tauri.conf.json jest wyłączony – włączamy go tylko tutaj).
-    # linuxdeploy pobiera Tauri przy pierwszym użyciu do ~/.cache/tauri.
+    # linuxdeploy pobiera Tauri przy pierwszym użyciu do ~/.cache/tauri. GStreamer razem z wtyczkami
+    # (`bundleMediaFramework`): dołączona biblioteka GStreamera szuka wtyczek tylko obok siebie, więc bez
+    # nich WebKit nie odtwarza dźwięków (proces strony pada – puste okno), a rozmowy audio nie działają.
     if cargo tauri --version >/dev/null 2>&1; then
+        # Wtyczka GStreamera linuxdeploy wymaga `patchelf` w PATH; bez pakietu systemowego – kopia
+        # z linuxdeploy pobranego przez Tauri (~/.cache/tauri).
+        if ! command -v patchelf >/dev/null; then
+            ld_img="$(ls "$HOME"/.cache/tauri/linuxdeploy-*x86_64.AppImage 2>/dev/null | head -1)"
+            [ -n "$ld_img" ] || { echo "Brak programu: patchelf (apt install patchelf)" >&2; exit 1; }
+            pe_dir="$(mktemp -d)"
+            (cd "$pe_dir" && "$ld_img" --appimage-extract usr/bin/patchelf >/dev/null)
+            PATH="$pe_dir/squashfs-root/usr/bin:$PATH"
+            export PATH
+        fi
         (cd app && NO_STRIP=true cargo tauri build --bundles appimage \
-            --config '{"bundle":{"active":true,"targets":["appimage"],"category":"SocialNetworking"}}') \
+            --config '{"bundle":{"active":true,"targets":["appimage"],"category":"SocialNetworking","linux":{"appimage":{"bundleMediaFramework":true}}}}') \
             >"$dist/appimage-build.log" 2>&1 || {
             echo "BŁĄD: budowa AppImage – zob. $dist/appimage-build.log" >&2
             tail -20 "$dist/appimage-build.log" >&2
@@ -113,6 +125,25 @@ if [ "$appimage" = 1 ]; then
         install -m 755 "$img" "$dist/$name"
         install -m 755 "$img" "$root/$name"
         ls -la "$dist/$name"
+        # Próba uruchomienia paczki (Xvfb, osobny katalog danych): okno listy musi się pokazać.
+        if command -v xvfb-run >/dev/null && command -v xwininfo >/dev/null; then
+            smoke="$(mktemp -d)"
+            env -u WAYLAND_DISPLAY GDK_BACKEND=x11 HEJKA_DATA_DIR="$smoke" \
+                xvfb-run -a -s "-screen 0 800x700x24" sh -c '
+                "$1" >"$2/app.log" 2>&1 & pid=$!
+                n=0
+                until xwininfo -root -tree | grep -q "\"Hejka IM"; do
+                    n=$((n + 1)); [ "$n" -lt 30 ] && kill -0 "$pid" 2>/dev/null || { kill "$pid" 2>/dev/null; exit 1; }
+                    sleep 1
+                done
+                kill "$pid"' smoke "$dist/$name" "$smoke" || {
+                echo "BŁĄD: AppImage nie pokazuje okna – zob. $smoke/app.log" >&2
+                tail -20 "$smoke/app.log" >&2
+                exit 1
+            }
+            rm -rf "$smoke"
+            echo "AppImage: okno listy się pokazuje"
+        fi
     else
         echo "Pomijam AppImage: brak cargo-tauri (cargo install tauri-cli --version \"^2\" --locked)" >&2
     fi

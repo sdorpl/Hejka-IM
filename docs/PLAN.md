@@ -89,8 +89,9 @@ Oznaczenia: ✅ jest, ◐ częściowo, ☐ do zrobienia, ✖ pomijamy (powód w 
   `crates/hejka-xmpp/tests/session.rs`.
 - ✅ Połączenie w aplikacji (komendy, stan konta w oknie) – zrobione w etapie 1.
 - ✅ `tools/build-linux.sh` (na podstawie AQQ-RS): wymagania, zgodność wersji `Cargo.toml` i `tauri.conf.json`,
-  bramka, wydanie, pakiety w `target/dist/` (`.deb`, `.tar.gz` z `bin`/`share`, AppImage przez pakowacz Tauri),
-  test okna, `--install` do `~/.local`. Wpis menu `packaging/linux/hejka-im.desktop` (bez przejmowania adresów
+  bramka, wydanie, pakiety w `target/dist/` (`.deb`, `.tar.gz` z `bin`/`share`, AppImage przez pakowacz Tauri –
+  z GStreamerem i jego wtyczkami oraz próbą uruchomienia paczki pod Xvfb od 2026-12-13), test okna, `--install`
+  do `~/.local`. Wpis menu `packaging/linux/hejka-im.desktop` (bez przejmowania adresów
   `xmpp:` – to robi Ustawienia → Powiązania).
 - ✅ `tools/build-android.sh` (APK/AAB, debug/release, wybór architektur, podpis wydania spoza repo):
   `app/gen/android` generowany i poprawiany przez skrypt (uprawnienia `ACCESS_NETWORK_STATE`,
@@ -773,7 +774,7 @@ Wiele kont naraz (od etapu 0 model ma zakładać wiele kont, żeby nie migrować
   potwierdzeniem; z programu konto znika po potwierdzeniu serwera, odmowa – komunikat.
 - ✅ Adresy `xmpp:` (RFC 5122, akcje XEP-0147; `hejka-core::uri`, `app/src/links.rs`): odnośniki w rozmowie,
   argument uruchomienia, drugie uruchomienie (`tauri-plugin-single-instance` – adres trafia do działającego
-  programu; z `HEJKA_DATA_DIR` osobny program), Android – intencja (`tauri-plugin-deep-link`). Rozmowa (treść
+  programu, bez argumentów pokazuje okno listy; z `HEJKA_DATA_DIR` osobny program), Android – intencja (`tauri-plugin-deep-link`). Rozmowa (treść
   `?message;body=` do pola wpisywania, nigdy wysyłana sama), `?join` – okno wejścia do pokoju, `?roster` /
   `?subscribe` – dodawanie kontaktu z nazwą i grupą, `?vcard`. Adres z uruchomienia czeka na połączenie konta.
   Ustawienia → Powiązania: ustawienie i zdjęcie programu jako obsługi `xmpp:` (Windows, Linux – tylko na życzenie,
@@ -1966,7 +1967,11 @@ okna) i na Androidzie (emulator albo telefon, kopia `pl.hejka.im.test`).
   Wydanie 0.9.0 (2026-12-13): kreator „Dodaj konto” z listą serwerów i rejestracją, bezpośrednie przesyłanie
   plików (Jingle, SI – etap 6), rozmowy audio/video (Jingle RTP; Linux – dźwięk przez GStreamer), źródła
   powiadomień RSS/Atom i IMAP (etap 10), wiadomości głosowe w jednym dymku z własnym odtwarzaczem; pakiety Linux
-  (tar.gz, deb, AppImage), Windows (zip i NSIS) i Android (APK).
+  (tar.gz, deb, AppImage), Windows (zip i NSIS) i Android (APK). Pakiety przebudowane tego samego dnia
+  z poprawkami: autoryzacja własnego JID na liście kontaktów, AppImage z wtyczkami GStreamera (dźwięki w oknie
+  i rozmowy audio; wcześniej proces strony padał przy pierwszym dźwięku) i ponowne uruchomienie programu, które
+  pokazuje okno listy schowane do zasobnika (wcześniej druga kopia kończyła się bez śladu – „AppImage nie
+  startuje”).
 - ✅ **Okno rozmowy: przewijanie na dół i puste pole w skórce „Linie” na telefonie** (2026-12-12) – widok przy
   dole zostaje przy dole przy nowej treści, obrazkach i zmianie wysokości pola pisania, przewinięty w górę nie
   przeskakuje; na telefonie pole pisania i „Wyślij” w jednym rzędzie także w szablonach skórek (opis – ANALIZA,

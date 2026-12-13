@@ -177,7 +177,8 @@ fn menu_event(app: &AppHandle, id: &str) {
     }
 }
 
-fn show(app: &AppHandle) {
+/// Pokazuje okno listy na wierzchu (zasobnik, ponowne uruchomienie programu).
+pub fn show(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         crate::platform::bring_to_front(&w);
     }
