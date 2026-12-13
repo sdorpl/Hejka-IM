@@ -1990,6 +1990,10 @@ okna) i na Androidzie (emulator albo telefon, kopia `pl.hejka.im.test`).
   Wydanie 0.8.8 (2026-12-13): odsłuch nagrania przed wysłaniem, wiadomości głosowe jako zwykły MP4 (słyszalne
   w kliencie GG), tryb zaznaczania i poprawki telefonu, „Ustawienia GG…” z arkusza telefonu otwiera stronę
   dodatku; pakiety Linux (tar.gz, deb, AppImage), Windows (zip i instalator NSIS `-setup.exe`) i Android (APK).
+  Wydanie 0.9.1 (2026-12-13): konflikt zasobów jak w AQQ 3, zasoby kontaktu (priorytet, wybór zasobu, zakładka
+  kontakt/zasób), poprawka czarnych okien po zamknięciu okna dialogowego (WebKitGTK 2.54), podmenu i pasek
+  narzędzi w wąskich oknach, ramka skórki bez kompozytora, koniec rozmowy bez odbioru po 60 s; pakiety Linux
+  (tar.gz, deb, AppImage), Windows (zip i NSIS) i Android (APK).
   Wydanie 0.9.0 (2026-12-13): kreator „Dodaj konto” z listą serwerów i rejestracją, bezpośrednie przesyłanie
   plików (Jingle, SI – etap 6), rozmowy audio/video (Jingle RTP; Linux – dźwięk przez GStreamer), źródła
   powiadomień RSS/Atom i IMAP (etap 10), wiadomości głosowe w jednym dymku z własnym odtwarzaczem; pakiety Linux

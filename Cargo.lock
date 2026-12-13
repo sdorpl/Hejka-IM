@@ -1929,7 +1929,7 @@ checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 
 [[package]]
 name = "hejka-app"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -1957,7 +1957,7 @@ dependencies = [
 
 [[package]]
 name = "hejka-core"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "chrono",
  "mp4",
@@ -1968,7 +1968,7 @@ dependencies = [
 
 [[package]]
 name = "hejka-net-demo"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "base64 0.22.1",
  "serde_json",
@@ -1976,7 +1976,7 @@ dependencies = [
 
 [[package]]
 name = "hejka-theme"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "base64 0.22.1",
  "flate2",
@@ -1988,7 +1988,7 @@ dependencies = [
 
 [[package]]
 name = "hejka-wasm"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "base64 0.22.1",
  "hejka-core",
@@ -2000,7 +2000,7 @@ dependencies = [
 
 [[package]]
 name = "hejka-xmpp"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "async-imap",
  "base64 0.22.1",
