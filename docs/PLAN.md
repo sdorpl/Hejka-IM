@@ -2485,6 +2485,11 @@ Jeden kod z komputerami; różnice okien w `app/src/platform.rs`, opis budowy i 
 - ✅ Konflikt zasobu (2026-12-09, etap 8b B): drugie połączenie z tym samym zasobem – pierwsze kończy się stanem
   „Rozłączony” i komunikatem jak w AQQ (od 2026-12-13; wcześniej „Konflikt zasobów…” jak w AQQ-RS) zamiast wzajemnego wyrzucania bez końca; błąd strumienia rozpoznaje podsłuch
   strumienia (`hejka-xmpp/src/tap.rs`), bo `tokio-xmpp` go nie przekazuje.
+- ✅ Czarne okna po zamknięciu okna dialogowego (2026-12-13, Linux): WebKitGTK 2.54.4 wywraca wspólny proces stron
+  wszystkich okien, gdy okno zamyka się z fokusem w polu tekstowym (zadanie metody wprowadzania po utracie fokusu
+  trafia na zamkniętą stronę – `WebPage::resetInputMethodStateAfterBlur`, ślad z rdzenia). Objaw: po „Dołącz do
+  pokoju” → OK lista i rozmowa czarne, okno pokoju bez treści (scenariusz `pokoje`). `common.js` przed `close()`
+  i `destroy()` zdejmuje fokus i czeka 30 ms.
 - ☐ Wtyczka, która rzuca wyjątek od razu przy starcie (poza obsługą zdarzeń), zostaje w stanie „działa” bez
   komunikatu – błąd najwyższego poziomu skryptu Workera nie trafia do `report`.
 - ✅ DNS na Androidzie: `hickory-resolver` czyta serwery DNS przez kontekst Androida (`ndk-context`), którego

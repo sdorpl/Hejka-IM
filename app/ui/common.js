@@ -2,6 +2,28 @@
 // Dane z rdzenia (nazwy, opisy, treść wiadomości) pochodzą z sieci – tylko textContent.
 "use strict";
 
+// WebKitGTK 2.54: zamknięcie okna, gdy pole tekstowe ma fokus, wywraca wspólny proces stron wszystkich
+// okien (zadanie metody wprowadzania po utracie fokusu trafia na zamkniętą już stronę – czarne okna).
+// Przed zamknięciem zdejmujemy fokus i dajemy temu zadaniu się wykonać.
+(() => {
+  const W = window.__TAURI__ && window.__TAURI__.window && window.__TAURI__.window.Window;
+  if (!W || W.prototype.close.blurFirst) return;
+  const wrap = (orig) => {
+    const f = async function (...args) {
+      const el = document.activeElement;
+      if (el && el !== document.body && el.blur) {
+        el.blur();
+        await new Promise((r) => setTimeout(r, 30));
+      }
+      return orig.apply(this, args);
+    };
+    f.blurFirst = true;
+    return f;
+  };
+  W.prototype.close = wrap(W.prototype.close);
+  if (W.prototype.destroy) W.prototype.destroy = wrap(W.prototype.destroy);
+})();
+
 // Android: okna programu są widokami – ramkami w oknie głównym (main.js, „Widoki”). Strona w ramce
 // korzysta z API Tauri okna głównego; „własne okno” to widok: close() zamyka widok (Wstecz do
 // poprzedniego), setTitle() zmienia tytuł paska widoku. Nasłuchy zdarzeń giną razem z ramką.
