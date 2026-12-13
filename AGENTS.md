@@ -57,8 +57,10 @@ Licencja: **GPL-3.0** (`LICENSE`). Język pracy z użytkownikiem, dokumentacji, 
   przed commitem.
 - **Zrzutami testujemy tylko to, co właśnie wprowadziliśmy** – zmienione okno albo funkcję
   (`tools/screenshots.sh <scenariusz>`, lista – `--list`; nowe okno = nowy albo rozszerzony scenariusz), nie całą
-  aplikację przy każdej zmianie. Pełny przebieg – tylko na prośbę użytkownika
-  albo przy zmianie wspólnej dla wielu okien (ramka, skórki, `common.js`, `main.css`).
+  aplikację przy każdej zmianie – także przy zmianie wspólnej (ramka, skórki, `common.js`, `main.css`): wtedy
+  scenariusze okien, których poprawka dotyczy, i jeden scenariusz okna listy, nie wszystkie. Pełny przebieg –
+  tylko na wyraźną prośbę użytkownika (także `tools/build-linux.sh` robi domyślnie tylko próbę okna;
+  `--full-test` – całość).
 
 ### Dokumentacja
 

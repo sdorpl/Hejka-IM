@@ -5,21 +5,23 @@
 #   3. budowa wydania (program i serwer testowy do testu okna),
 #   4. pakiety w target/dist/: hejka-im_<wersja>_amd64.deb, hejka-im-<wersja>-linux-x86_64.tar.gz
 #      i Hejka-IM_<wersja>_amd64.AppImage (pakowacz Tauri + linuxdeploy; kopia w katalogu głównym),
-#   5. test okna ze zrzutami (Xvfb, osobny katalog danych) – target/screenshots/,
+#   5. próba okna ze zrzutami (Xvfb, osobny katalog danych; scenariusz „konto”) – target/screenshots/;
+#      pełny przebieg wszystkich scenariuszy tylko z --full-test,
 #   6. (--install) instalacja dla bieżącego użytkownika w ~/.local (bez sudo).
 #
-# Użycie: tools/build-linux.sh [--install] [--skip-gate] [--skip-test] [--no-appimage]
+# Użycie: tools/build-linux.sh [--install] [--skip-gate] [--skip-test] [--full-test] [--no-appimage]
 # Na podstawie AQQ-RS (tools/build-linux.sh), MIT.
 set -eu
 
 cd "$(dirname "$0")/.."
 root="$(pwd)"
-install=0 gate=1 test=1 appimage=1
+install=0 gate=1 test=1 full=0 appimage=1
 for a in "$@"; do
     case "$a" in
         --install) install=1 ;;
         --skip-gate) gate=0 ;;
         --skip-test) test=0 ;;
+        --full-test) full=1 ;;
         --no-appimage) appimage=0 ;;
         -h | --help) sed -n '2,12p' "$0"; exit 0 ;;
         *) echo "Nieznana opcja: $a" >&2; exit 2 ;;
@@ -152,7 +154,13 @@ fi
 if [ "$test" = 1 ]; then
     step "5. Test okna i zrzuty ekranu"
     if command -v xvfb-run >/dev/null && command -v import >/dev/null; then
-        tools/screenshots.sh "$bin"
+        # Zrzutami testujemy zmiany (scenariusze zmienionych okien uruchamia się osobno); tu tylko
+        # próba, że zbudowany program startuje i pokazuje okno. Całość – na prośbę (--full-test).
+        if [ "$full" = 1 ]; then
+            tools/screenshots.sh "$bin"
+        else
+            tools/screenshots.sh "$bin" konto
+        fi
     else
         echo "(brak xvfb-run lub ImageMagick – pomijam test okna)"
     fi
