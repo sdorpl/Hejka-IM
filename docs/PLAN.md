@@ -1963,6 +1963,10 @@ okna) i na Androidzie (emulator albo telefon, kopia `pl.hejka.im.test`).
   Wydanie 0.8.8 (2026-12-13): odsłuch nagrania przed wysłaniem, wiadomości głosowe jako zwykły MP4 (słyszalne
   w kliencie GG), tryb zaznaczania i poprawki telefonu, „Ustawienia GG…” z arkusza telefonu otwiera stronę
   dodatku; pakiety Linux (tar.gz, deb, AppImage), Windows (zip i instalator NSIS `-setup.exe`) i Android (APK).
+  Wydanie 0.9.0 (2026-12-13): kreator „Dodaj konto” z listą serwerów i rejestracją, bezpośrednie przesyłanie
+  plików (Jingle, SI – etap 6), rozmowy audio/video (Jingle RTP; Linux – dźwięk przez GStreamer), źródła
+  powiadomień RSS/Atom i IMAP (etap 10), wiadomości głosowe w jednym dymku z własnym odtwarzaczem; pakiety Linux
+  (tar.gz, deb, AppImage), Windows (zip i NSIS) i Android (APK).
 - ✅ **Okno rozmowy: przewijanie na dół i puste pole w skórce „Linie” na telefonie** (2026-12-12) – widok przy
   dole zostaje przy dole przy nowej treści, obrazkach i zmianie wysokości pola pisania, przewinięty w górę nie
   przeskakuje; na telefonie pole pisania i „Wyślij” w jednym rzędzie także w szablonach skórek (opis – ANALIZA,
