@@ -134,6 +134,12 @@ pub async fn account_register_submit(
     })
 }
 
+/// Publiczne serwery do wyboru przy zakładaniu konta (stała lista z rdzenia).
+#[tauri::command]
+pub fn account_register_servers() -> &'static [hejka_core::servers::PublicServer] {
+    hejka_core::servers::PUBLIC_SERVERS
+}
+
 /// Porzuca trwającą rejestrację (zamyka połączenie).
 #[tauri::command]
 pub async fn account_register_close(regs: State<'_, Registrations>) -> Result<(), String> {

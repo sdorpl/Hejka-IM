@@ -216,6 +216,7 @@ pub fn run() {
             register::account_register_refresh,
             register::account_register_submit,
             register::account_register_close,
+            register::account_register_servers,
             commands::settings_get,
             commands::settings_update,
             commands::chat_font_set,

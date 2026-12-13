@@ -694,7 +694,48 @@ dialog.fix-dialog { max-width: 506px; }
   cursor: pointer;
 }
 .link-button:hover, .link-button:focus-visible { color: var(--hk-fg); }
-#account-links { display: flex; flex-wrap: wrap; gap: 0 14px; }
+/* Kreator „Dodaj konto” (forms.js): karty wyboru, lista serwerów, zwinięte ustawienia połączenia. */
+dialog.wizard { width: min(440px, calc(100vw - 24px)); }
+.wizard .field { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
+.wizard .desc { color: var(--hk-dim); font-size: 11px; }
+.wizard .choices { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.wizard .choice { display: flex; align-items: center; gap: 10px; padding: 10px 12px; text-align: left; font: inherit;
+  color: var(--hk-fg); background: linear-gradient(180deg, var(--hk-group-top), var(--hk-group-bot));
+  border: 1px solid var(--hk-card-border); border-radius: 6px; cursor: pointer; }
+.wizard .choice:hover, .wizard .choice:focus-visible { border-color: var(--hk-accent-muted); background: var(--hk-hover); outline: none; }
+.wizard .choice-icon { flex: none; width: 28px; font-size: 20px; text-align: center; }
+.wizard .choice-text { display: flex; flex-direction: column; gap: 2px; }
+.wizard .choice-text b { color: var(--hk-accent); }
+.wizard .choice-text span { color: var(--hk-muted); }
+.wizard .pass { display: flex; gap: 4px; }
+.wizard .pass input { flex: 1; min-width: 0; }
+.wizard .eye { flex: none; width: 30px; padding: 0; border: 1px solid var(--hk-card-border); border-radius: 2px;
+  background: var(--hk-bg-deep); color: var(--hk-muted); cursor: pointer; }
+.wizard .eye[aria-pressed="true"] { color: var(--hk-accent); }
+.wizard input[type="search"] { width: 100%; margin-bottom: 6px; padding: 3px 5px; font: inherit; color: var(--hk-fg);
+  background: var(--hk-bg-deep); border: 1px solid var(--hk-card-border); border-radius: 2px; box-sizing: border-box; }
+.wizard .server-list { max-height: min(300px, 45vh); overflow-y: auto; margin-bottom: 8px;
+  background: var(--hk-bg-deep); border: 1px solid var(--hk-card-border); border-radius: 3px; }
+.wizard .server-group { position: sticky; top: 0; z-index: 1; padding: 3px 8px; font-weight: bold; color: var(--hk-accent);
+  background: linear-gradient(180deg, var(--hk-group-top), var(--hk-group-bot)); border-bottom: 1px solid var(--hk-line); }
+.wizard label.server { flex-direction: row; align-items: flex-start; gap: 8px; margin: 0; padding: 5px 8px;
+  border-bottom: 1px solid var(--hk-line); cursor: pointer; }
+.wizard label.server:hover { background: var(--hk-row-hover); }
+.wizard label.server:has(input:checked) { background: var(--hk-pick); }
+.wizard label.server[hidden] { display: none; }
+.wizard label.server.other { align-items: center; }
+.wizard label.server.other input[type="text"] { flex: 1; min-width: 0; }
+.wizard .server-text { display: grid; grid-template-columns: 1fr auto; gap: 1px 8px; flex: 1; min-width: 0; }
+.wizard .server-text .country { color: var(--hk-dim); font-size: 10px; }
+.wizard .server-text .about, .wizard .server-text .signup { grid-column: 1 / -1; color: var(--hk-muted); font-size: 11px; }
+.wizard .signup.in_app { color: var(--hk-online); }
+.wizard .signup.web { color: var(--hk-away); }
+.wizard details.advanced { margin: 4px 0 8px; }
+.wizard details.advanced summary { cursor: pointer; color: var(--hk-muted); margin-bottom: 6px; }
+.wizard .wizard-links { display: flex; flex-wrap: wrap; gap: 0 14px; }
+.wizard .buttons button[hidden] { display: none; }
+.wizard .buttons .button { white-space: nowrap; }
+.mobile dialog.wizard .server-list { max-height: none; }
 dialog .fix-name { margin: 0 0 10px; font-size: 16px; font-weight: bold; color: var(--hk-accent); overflow-wrap: anywhere; }
 dialog.fix-dialog .help { margin: -6px 0 8px 22px; font-size: 11px; color: var(--hk-dim); }
 

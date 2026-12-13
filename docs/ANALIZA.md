@@ -1579,6 +1579,17 @@ serwer, login, hasło dwukrotnie) i komunikaty z `Const.lng` – `UserNameConfli
   rejestracji…”. Tekst serwera – w nawiasie (oczyszczony, do 300 znaków).
 - **Odstępstwa:** bez „konta AQQ” (serwer wzoru nie istnieje); niezaufany certyfikat serwera przy rejestracji –
   komunikat z odciskiem zamiast okna certyfikatu.
+- **Kreator „Dodaj konto” (2026-12-13, rozwinięcie wzoru):** jedno okno z krokami (`HejkaForms.accountWizard`,
+  wspólne dla okna głównego i Ustawień): karty wyboru → „Konto Jabber (XMPP)” (JID z podpowiedzią domen z listy,
+  hasło z „pokaż”, „Łącz przy starcie”, zwinięte „Ustawienia połączenia”: szyfrowanie, adres, port, zasób,
+  priorytet) albo „Nowe konto Jabber” – lista serwerów z grupami „Polskie serwery”, „Popularne serwery”, „Inny
+  serwer”; szukajka zawęża listę, a nazwa spoza listy staje się „Innym serwerem”. Przy serwerze – kraj, opis
+  i sposób zakładania konta (w programie / z obrazkiem / na stronie WWW). Serwer tylko z rejestracją WWW: strona
+  w przeglądarce, potem krok logowania z wpisanym `@serwer`. Anulowany formularz serwera wraca do listy.
+- **Lista serwerów** (`hejka-core::servers::PUBLIC_SERVERS`, stała w programie): sprawdzona 2026-12-13 sondą
+  (STARTTLS, `iq-register` w cechach strumienia, `jabber:iq:register` get). Polskich serwerów z działającą
+  rejestracją jest niewiele: jabbim.pl i jabster.pl (sieć Jabbim); jabber.wroc.pl nie odpowiada, jid.pl nie
+  przyjmuje rejestracji, chrome.pl i inne – bez usługi XMPP. jabber.org pominięty (rejestracja wyłączona).
 
 ## Opisy, dymki, podpowiedź (wzór: `frmSetState`, `frmInfoAlert`, `frmTooltip`)
 

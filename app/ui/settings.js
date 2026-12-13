@@ -431,45 +431,10 @@ function draftOf(v) {
 }
 
 async function addAccount() {
-  // Najpierw wybór (wzór: kreator kont – „Chcę założyć nowe konto Jabber” albo „dodać już istniejące”),
-  // także sieci z wtyczek protokołowych (np. GG).
+  // Kreator kont (forms.js; wzór: kreator kont – „Chcę założyć nowe konto Jabber” albo „dodać już
+  // istniejące”), także sieci z wtyczek protokołowych (np. GG).
   const nets = (view.protocols || []).filter((p) => p.enabled);
-  const pick = await ask({ title: "Nowe konto", ok: "Dalej",
-    fields: [{ name: "net", label: "Konto", type: "select", value: "",
-      options: [["", "Mam już konto Jabber (XMPP)"], ["#register", "Chcę założyć nowe konto Jabber"],
-        ...nets.map((p) => [p.id, p.name])] }] });
-  if (!pick) return;
-  if (pick.net === "#register") {
-    if (await HejkaForms.registerAccount() !== null) await loadAccounts();
-    return;
-  }
-  const proto = protocolOf(pick.net) || null;
-  if (proto) return addProtocolAccount(proto);
-  await ask({ title: "Nowe konto Jabber", fields: accountFields(null), ok: "Dodaj",
-    validate: async (v) => {
-      try {
-        const id = await invoke("account_add", { account: draftOf(v), password: v.password });
-        if (v.auto_connect) invoke("account_connect", { id, online: true }).catch(notice);
-        return null;
-      } catch (e) {
-        return e;
-      }
-    } });
-  await loadAccounts();
-}
-
-async function addProtocolAccount(p) {
-  await ask({ title: `Nowe konto ${p.name}`, fields: protocolFields(p, null), ok: "Dodaj",
-    validate: async (v) => {
-      try {
-        const id = await invoke("account_add", { account: protocolDraftOf(p, v), password: v.password });
-        if (v.auto_connect) invoke("account_connect", { id, online: true }).catch(notice);
-        return null;
-      } catch (e) {
-        return e;
-      }
-    } });
-  await loadAccounts();
+  if (await HejkaForms.accountWizard(nets) !== null) await loadAccounts();
 }
 
 async function editAccount(a) {

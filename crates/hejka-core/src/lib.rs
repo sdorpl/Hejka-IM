@@ -13,6 +13,7 @@ pub mod recent;
 pub mod room;
 pub mod roster;
 pub mod roster_cache;
+pub mod servers;
 pub mod settings;
 pub mod store;
 pub mod uri;

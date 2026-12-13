@@ -218,6 +218,10 @@ shot 02-menu-program
 
 echo "Dodawanie konta"
 click 60 88                      # „Dodaj konto…” w menu Program
+sleep 0.5
+shot 03a-kreator-wybor
+$X key Return                    # „Mam już konto Jabber (XMPP)” (pierwsza karta)
+sleep 0.3
 $X type "jan@example.org"
 $X key Tab
 $X type "haslo-testowe"
@@ -815,9 +819,15 @@ click 30 12
 click 60 88                      # „Dodaj konto…” w menu Program
 sleep 0.5
 shot 60-rejestracja-dodaj-konto
-click 108 393                    # „Załóż nowe konto Jabber…”
+$X key Tab                       # karta „Załóż nowe konto Jabber”
+$X key Return
 sleep 0.5
-$X type "hejka.test"
+shot 60b-rejestracja-serwery
+$X type "hejka.test"             # nazwa spoza listy – „Inny serwer”
+$X key Tab                       # przełącznik „Inny serwer”
+$X key Tab                       # pole nazwy
+$X key Tab                       # „Ustawienia połączenia”
+$X key space
 $X key Tab
 $X key Down                      # szyfrowanie: „Bez szyfrowania” (serwer na tym komputerze)
 $X key Down

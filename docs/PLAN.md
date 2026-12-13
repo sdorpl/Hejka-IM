@@ -1066,6 +1066,13 @@ zablokowanych (0191 zamiast list prywatności), TLS bezpośrednio (0368), weryfi
   z AQQ 3.0: zajęty login, za słabe hasło, źle przepisana CAPTCHA, wyłączona rejestracja, zbyt wiele kont; strona
   WWW rejestracji, gdy serwer ją podaje. Niezaufany certyfikat – tylko komunikat z odciskiem (okna certyfikatu przy
   rejestracji brak). Opis – `docs/ANALIZA.md`.
+- ✅ **Kreator „Dodaj konto” i lista serwerów (zlecenie użytkownika 2026-12-13):** jedno okno z krokami zamiast
+  osobnych okien w oknie głównym i Ustawieniach: karty „Mam już konto Jabber”, „Załóż nowe konto Jabber” i sieci
+  z wtyczek → logowanie (pokaż hasło, podpowiedzi domen, zwinięte ustawienia połączenia) albo wybór serwera z listy
+  (polskie na górze, szukajka, „Inny serwer”, sposób zakładania konta przy każdym) → formularz serwera. Lista
+  publicznych serwerów w rdzeniu (`hejka-core::servers`), sprawdzona 2026-12-13 (rejestracja w programie po
+  STARTTLS albo strona WWW); polskie działające to tylko jabbim.pl i jabster.pl. Scenariusze `konto`,
+  `rejestracja`.
 - ☐ Bezpośrednie przesyłanie plików (SI XEP-0096, XEP-0065, IBB XEP-0047) – w etapie 6.
 - ✖ Listy prywatności (XEP-0016) – wycofywane z serwerów, zastąpione listą zablokowanych (etap 2).
 - ✖ Kompresja strumienia (XEP-0138) – niebezpieczna razem z TLS (ataki CRIME/BREACH), serwery ją wyłączają.

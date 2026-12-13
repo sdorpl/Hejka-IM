@@ -1817,21 +1817,9 @@ async function renderFavoriteRooms() {
 
 const actions = {
   "add-account": async () => {
-    $("#account-form").reset();
-    $("#account-error").textContent = "";
-    // Sieci z wtyczek protokołowych (np. GG) – wybór „Sieć”, gdy jakaś jest włączona.
-    try {
-      accountNets = (await invoke("protocol_list")).filter((p) => p.enabled);
-    } catch (e) {
-      accountNets = [];
-    }
-    const net = $("#account-form [name=net]");
-    net.replaceChildren(h("option", { value: "" }, "Jabber (XMPP)"),
-      ...accountNets.map((p) => h("option", { value: p.id }, p.name)));
-    $("#account-net-row").hidden = !accountNets.length;
-    accountNetChanged();
-    $("#account-dialog").showModal();
-    $("#account-form [name=jid]").focus();
+    // Kreator kont (forms.js): istniejące konto, nowe konto Jabber na serwerze z listy, sieci z wtyczek.
+    const nets = await invoke("protocol_list").then((l) => l.filter((p) => p.enabled)).catch(() => []);
+    if (await HejkaForms.accountWizard(nets) !== null) await refreshAll();
   },
   "close-dialog": (el) => el.closest("dialog").close(),
   "toggle-offline": async () => {
@@ -1952,51 +1940,6 @@ document.addEventListener("click", (ev) => {
   Hejka.closePopups();
   const fn = actions[el.dataset.action];
   if (fn) fn(el, rect);
-});
-
-/** Sieci z wtyczek w oknie „Nowe konto” (opis z `protocol_list`). */
-let accountNets = [];
-const accountNet = () => accountNets.find((p) => p.id === $("#account-form [name=net]").value);
-
-/** Pola okna „Nowe konto” według wybranej sieci (sieć z wtyczki: login zamiast adresu, bez zasobu). */
-function accountNetChanged() {
-  const p = accountNet();
-  const jid = $("#account-form [name=jid]");
-  $("#account-title").textContent = `Nowe konto ${p ? p.name : "Jabber"}`;
-  $("#account-jid-label").textContent = p ? p.login.label : "Identyfikator";
-  jid.placeholder = p ? "" : "nazwa@serwer.pl";
-  jid.maxLength = p ? p.login.max : 3071;
-  $("#account-resource-row").hidden = !!p;
-  // Strony sieci (wzór: rejestracja i przypomnienie hasła w oknie konta GG).
-  // Jabber: założenie nowego konta na serwerze (wzór: „Chcę założyć nowe konto Jabber”).
-  const links = p ? Hejka.protocolLinkFields(p, ["register", "password"])
-    : [{ kind: "register", label: "Załóż nowe konto Jabber…", onclick: async () => {
-      if (await HejkaForms.registerAccount() !== null) await refreshAll();
-    } }];
-  $("#account-links").hidden = !links.length;
-  $("#account-links").replaceChildren(...links.map((l) => h("button", { type: "button", class: "link-button",
-    onclick: () => {
-      if (l.kind === "register") $("#account-dialog").close();
-      l.onclick();
-    } }, l.label)));
-}
-$("#account-form [name=net]").addEventListener("change", accountNetChanged);
-
-$("#account-form").addEventListener("submit", async (ev) => {
-  ev.preventDefault();
-  const f = ev.target.elements;
-  const p = accountNet();
-  const account = p ? { jid: f.jid.value, protocol: p.id, auto_connect: f.auto_connect.checked }
-    : { jid: f.jid.value, resource: f.resource.value, auto_connect: f.auto_connect.checked };
-  try {
-    const id = await invoke("account_add", { account, password: f.password.value });
-    f.password.value = "";
-    $("#account-dialog").close();
-    await refreshAll();
-    if (account.auto_connect) invoke("account_connect", { id, online: true }).catch(err);
-  } catch (e) {
-    $("#account-error").textContent = String(e);
-  }
 });
 
 // ------------------------------------------------------------------ zdarzenia rdzenia
