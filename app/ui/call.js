@@ -292,6 +292,7 @@ async function load() {
   view.call = r.call;
   $("#call-name").textContent = r.call.name;
   $("#call-jid").textContent = r.call.jid;
+  Hejka.fillAvatar($("#call-avatar"), r.call.jid).catch(() => {});
   document.title = `Rozmowa audio/video – ${r.call.name}`;
   status(r.call.incoming ? "Łączenie…" : "Dzwonię…");
   // Najpierw zdarzenia z kolejki, potem bieżące – po kolei, jedno po drugim.

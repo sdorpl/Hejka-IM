@@ -1966,6 +1966,10 @@ Zestawienie formularzy i tekstów (`TFRMTRANSFERS.dfm`, `TFRMDELIVERYTYPE.dfm`, 
   (start, wyciszenie, głośność) i dostaje stan połączenia. Obraz na Linuksie – jeszcze nie (rozmowa wideo
   zostaje głosową, z komunikatem).
 
+- Brak odbioru (2026-12-13, ponad wzór – wzór czekał bez końca): wychodząca dzwoni najwyżej 60 s (jak
+  Conversations), potem koniec z komunikatem „Rozmówca nie odebrał rozmowy.” i odwołanie zaproszenia (XEP-0353
+  `retract`), więc pytanie „Odbierz/Odrzuć” u rozmówcy znika.
+
 ## Źródła powiadomień (wzór: `frmSourceAdd`, `frmSourceRSSEditor`, `frmSourceMailEditor`; etap 10)
 
 - **Wzór:** „Kreator centrum powiadomień” i okno „Źródła powiadomień” (RSS lub Atom, Poczta, Facebook, Twitter,

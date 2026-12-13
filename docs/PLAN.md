@@ -1821,7 +1821,11 @@ Wzór: `frmVOIP` („Rozmowa audio/video”, 432×360), `frmSourceAdd` („Źró
   natywnie przez GStreamer `webrtcbin` (`media.rs`: Opus, tłumienie echa `webrtcdsp`, ICE/DTLS z GStreamera;
   test łączy dwa obiegi przez przekład SDP ↔ Jingle); ☐ obraz na Linuksie (rozmowa wideo – na razie sam dźwięk).
   Windows i Android – WebRTC widoku, Android – uprawnienie `CAMERA`. Testy `hejka-xmpp/tests/calls.rs`, `sdp.rs`; scenariusz
-  `rozmowy-zrodla`. ☐ sprawdzenie z prawdziwym klientem (Conversations/Dino) i serwerem z TURN; ☐ widok rozmowy
+  `rozmowy-zrodla`. Sprawdzone 2026-12-13 dwoma programami na serwerze testowym (Linux, GStreamer, ton zamiast
+  mikrofonu): zestawienie, rozłączenie z obu stron, odrzucenie, odwołanie w trakcie dzwonienia; dźwięk w obie
+  strony – test `media::two_native_peers_connect` (liczniki odebranych buforów). Poprawka: rozmowa wychodząca
+  bez odbioru dzwoniła bez końca – po 60 s koniec („Rozmówca nie odebrał rozmowy.”) i odwołanie zaproszenia
+  (pytanie u rozmówcy znika); awatar rozmówcy w oknie rozmowy. ☐ sprawdzenie z prawdziwym klientem (Conversations/Dino) i serwerem z TURN; ☐ widok rozmowy
   na telefonie (zgoda na mikrofon/kamerę w Androidzie).
 - ✅ **Źródła powiadomień:** kanały RSS/Atom/JSON Feed (`feed-rs`) i skrzynki IMAP (`async-imap`, tylko odczyt –
   nieprzeczytane w INBOX, TLS albo STARTTLS; hasło w `secrets.json`) sprawdzane co 15 min i przez „Odśwież

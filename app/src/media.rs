@@ -45,6 +45,8 @@ pub struct Native {
     sink: SinkFn,
     local_mids: Arc<Mutex<Vec<String>>>,
     remote_mids: Arc<Mutex<Vec<String>>>,
+    /// Bufory dźwięku rozmówcy po zdekodowaniu (czy dźwięk dochodzi).
+    received: Arc<std::sync::atomic::AtomicU64>,
 }
 
 /// `mid` treści w kolejności linii `m=` opisu.
@@ -167,6 +169,7 @@ impl Native {
         src.link(&webrtc).map_err(|e| e.to_string())?;
 
         let local_mids = Arc::new(Mutex::new(Vec::new()));
+        let received = Arc::new(std::sync::atomic::AtomicU64::new(0));
         {
             let sink = sink.clone();
             let mids = local_mids.clone();
@@ -201,6 +204,7 @@ impl Native {
             // Strumienie rozmówcy: dźwięk do głośnika, reszta (obraz) do `fakesink`.
             let pipe = pipeline.downgrade();
             let sink = sink.clone();
+            let received = received.clone();
             webrtc.connect_pad_added(move |_, pad| {
                 if pad.direction() != gst::PadDirection::Src {
                     return;
@@ -211,6 +215,7 @@ impl Native {
                 };
                 let pipe2 = pipe.downgrade();
                 let sink2 = sink.clone();
+                let received = received.clone();
                 decode.connect_pad_added(move |_, dpad| {
                     let Some(pipe) = pipe2.upgrade() else { return };
                     let audio = dpad
@@ -236,6 +241,13 @@ impl Native {
                             .map(|e| (e, None))
                             .map_err(|e| e.to_string())
                     };
+                    if audio {
+                        let received = received.clone();
+                        dpad.add_probe(gst::PadProbeType::BUFFER, move |_, _| {
+                            received.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            gst::PadProbeReturn::Ok
+                        });
+                    }
                     match out {
                         Ok((el, mixpad)) => {
                             let _ = pipe.add(&el);
@@ -266,6 +278,7 @@ impl Native {
             sink,
             local_mids,
             remote_mids: Arc::new(Mutex::new(Vec::new())),
+            received,
         })
     }
 
@@ -301,6 +314,12 @@ impl Native {
         };
         self.webrtc
             .emit_by_name::<()>(signal, &[&None::<gst::Structure>, &promise]);
+    }
+
+    /// Liczba odebranych (zdekodowanych) buforów dźwięku rozmówcy.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn received_audio(&self) -> u64 {
+        self.received.load(std::sync::atomic::Ordering::Relaxed)
     }
 
     /// Oferta (rozmowa wychodząca, po odebraniu przez rozmówcę).
@@ -484,6 +503,16 @@ mod tests {
                 Out::State(_) => {}
             }
         }
+        // Dźwięk (ton) dochodzi w obie strony.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+        while (a.received_audio() == 0 || b.received_audio() == 0)
+            && std::time::Instant::now() < deadline
+        {
+            // Kandydaci i stany po połączeniu – bez znaczenia.
+            let _ = arx.recv_timeout(std::time::Duration::from_millis(100));
+        }
+        assert!(a.received_audio() > 0, "A nie słyszy B");
+        assert!(b.received_audio() > 0, "B nie słyszy A");
         a.mute(true);
         b.set_volume(0.5);
     }

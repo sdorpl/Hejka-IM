@@ -28,6 +28,11 @@ const MAX_CANDIDATE: usize = 1024;
 const MAX_QUEUE: usize = 256;
 /// Numery rozmów wychodzących (jak transferów – bit 31).
 const OUT_BASE: u32 = 0x8000_0000;
+/// Jak długo dzwoni rozmowa wychodząca bez odbioru (jak w Conversations – minuta); potem koniec
+/// z komunikatem i odwołanie zaproszenia u rozmówcy (jego pytanie o odbiór znika).
+const RING_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
+/// Powód końca rozmowy bez odbioru.
+const NO_ANSWER: &str = "Rozmówca nie odebrał rozmowy.";
 
 /// Stan rozmowy (do okna).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -259,7 +264,40 @@ pub fn call_start(app: AppHandle, account: u32, jid: String, video: bool) -> Res
     }
     open_window(&app)?;
     let _ = app.emit("call-changed", ());
+    let app2 = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(RING_TIMEOUT);
+        ring_timeout(&app2, id);
+    });
     Ok(id)
+}
+
+/// Wychodząca `id` nadal czeka na odbiór (koniec czasu dzwonienia).
+fn unanswered(c: Option<&CallInfo>, id: u64) -> bool {
+    c.is_some_and(|c| c.id == id && !c.incoming && c.state == CallState::Ringing)
+}
+
+/// Koniec czasu dzwonienia: odwołanie zaproszenia i koniec rozmowy z komunikatem.
+fn ring_timeout(app: &AppHandle, id: u64) {
+    let calls = app.state::<Calls>();
+    let c = {
+        let g = lock(&calls.current);
+        if !unanswered(g.as_ref(), id) {
+            return;
+        }
+        g.clone()
+    };
+    if let Some(c) = c {
+        let _ = send(
+            app,
+            &c,
+            Command::CallHangup {
+                call: c.call,
+                reject: false,
+            },
+        );
+        ended(app, NO_ANSWER);
+    }
 }
 
 /// Odebranie rozmowy przychodzącej – okno rozmowy.
@@ -567,6 +605,36 @@ pub fn window_closed(app: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_unanswered_outgoing_call_times_out() {
+        let c = CallInfo {
+            id: 3,
+            account: 1,
+            jid: "ola@x.pl".into(),
+            name: "ola".into(),
+            video: false,
+            incoming: false,
+            state: CallState::Ringing,
+            call: OUT_BASE | 3,
+            ready: true,
+            queue: VecDeque::new(),
+        };
+        assert!(unanswered(Some(&c), 3));
+        // Inna (nowsza) rozmowa, brak rozmowy, odebrana, zakończona, przychodząca – bez zmian.
+        assert!(!unanswered(Some(&c), 2));
+        assert!(!unanswered(None, 3));
+        for state in [CallState::Connecting, CallState::Ended] {
+            assert!(!unanswered(Some(&CallInfo { state, ..c.clone() }), 3));
+        }
+        assert!(!unanswered(
+            Some(&CallInfo {
+                incoming: true,
+                ..c
+            }),
+            3
+        ));
+    }
 
     #[test]
     fn outgoing_numbers_have_bit_31() {
