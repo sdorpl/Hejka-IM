@@ -27,13 +27,18 @@
       <button type="button" id="tab-list" title="Lista zakładek">≡</button>
     </nav>
     <div id="compose-note" hidden><span id="compose-text"></span><button type="button" id="compose-cancel" title="Anuluj (Esc)">×</button></div>
+    <div id="voice-preview" hidden>
+      <audio id="voice-audio" controls preload="auto"></audio>
+      <button type="button" data-tool="voice-send" class="button" title="Wyślij nagranie do rozmówcy">Wyślij</button>
+      <button type="button" data-tool="voice-discard" class="button" title="Usuń nagranie bez wysyłania">Usuń</button>
+    </div>
     <textarea id="input" maxlength="65536" aria-label="Treść wiadomości"></textarea>
     <div id="toolbar">
       <button type="button" data-tool="emots" data-icon="emoticons" title="Wybierz emotkę">Emotki</button>
       <button type="button" data-tool="clear" data-icon="eraser" title="Wyczyść okno rozmowy">Gumka</button>
       <button type="button" data-tool="file" data-icon="open" title="Wyślij plik (HTTP File Upload)">Wyślij plik</button>
-      <button type="button" data-tool="voice" data-icon="microphone" title="Nagraj wiadomość głosową (kliknij ponownie – wyślij)" hidden>Nagraj</button>
-      <button type="button" data-tool="voice-cancel" id="voice-cancel" title="Przerwij nagrywanie" hidden>×</button>
+      <button type="button" data-tool="voice" data-icon="microphone" title="Nagraj wiadomość głosową (kliknij ponownie – zatrzymaj i odsłuchaj)" hidden>Nagraj</button>
+      <button type="button" data-tool="voice-cancel" id="voice-cancel" title="Przerwij nagrywanie i usuń nagranie" hidden>×</button>
       <span id="voice-time" class="dim" hidden></span>
       <button type="button" data-tool="attention" data-icon="attention" title="Poproś kontakt o uwagę">Uwaga</button>
       <button type="button" data-tool="history" data-icon="history" title="Archiwum rozmów z kontaktem">Historia</button>

@@ -8,6 +8,7 @@ pub mod contacts_io;
 pub mod events;
 pub mod jid;
 pub mod media;
+pub mod mp4_flat;
 pub mod recent;
 pub mod room;
 pub mod roster;

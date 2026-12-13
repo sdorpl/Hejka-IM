@@ -132,8 +132,6 @@ function lineNode(c, line, prev) {
     cls: `msg ${dir}${line.history ? " history" : ""}${next ? " next" : ""}${line.delivered ? " delivered" : ""}`
       + `${line.displayed ? " displayed" : ""}${line.edited ? " edited" : ""}${line.retracted ? " retracted" : ""}`,
   });
-  // Telefon: „⋮” w nagłówku wiadomości (albo na jej końcu) – menu wiadomości bez przytrzymania.
-  if (!room) Hejka.moreButton(el, el.querySelector(".msg-head") || el, "Polecenia wiadomości");
   return el;
 }
 
@@ -499,16 +497,21 @@ let voice = null;
 /** Przycisk mikrofonu – tylko gdy widok umie nagrywać. */
 $('[data-tool="voice"]').hidden = !(window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
 
+/** Nagranie zatrzymane, czeka na odsłuch: rozmowa, dane, rozszerzenie i adres `blob:` odtwarzacza. */
+let voiceDraft = null;
+
 function voiceUi(on) {
   $('[data-tool="voice"]').classList.toggle("recording", on);
-  $('[data-tool="voice"]').title = on ? "Zatrzymaj i wyślij nagranie" : "Nagraj wiadomość głosową (kliknij ponownie – wyślij)";
+  $('[data-tool="voice"]').title = on ? "Zatrzymaj nagrywanie (potem odsłuch, wyślij albo usuń)" : "Nagraj wiadomość głosową (kliknij ponownie – zatrzymaj i odsłuchaj)";
+  $('[data-tool="voice"]').disabled = !!voiceDraft;
   $("#voice-cancel").hidden = !on;
   $("#voice-time").hidden = !on;
 }
 
-/** Start nagrania do bieżącej rozmowy albo zatrzymanie i wysyłka. */
+/** Start nagrania do bieżącej rozmowy albo jego zatrzymanie (do odsłuchu). */
 async function toggleVoice(c) {
   if (voice) return stopVoice(true);
+  if (voiceDraft) return;
   const info = await invoke("file_upload_info", { account: c.account }).catch(() => null);
   if (!info || !info.file) return notice("Ta rozmowa nie przyjmuje plików – nie można wysłać nagrania.");
   const pick = VOICE_TYPES.find(([t]) => MediaRecorder.isTypeSupported(t));
@@ -520,7 +523,7 @@ async function toggleVoice(c) {
     return notice(`Brak dostępu do mikrofonu: ${e.message || e}`);
   }
   const rec = new MediaRecorder(stream, { mimeType: pick[0], audioBitsPerSecond: 64000 });
-  const v = { c: { account: c.account, jid: c.jid }, rec, stream, ext: pick[1], chunks: [], send: false, start: Date.now() };
+  const v = { c: { account: c.account, jid: c.jid }, rec, stream, ext: pick[1], type: pick[0], chunks: [], keep: false, start: Date.now() };
   rec.ondataavailable = (ev) => { if (ev.data && ev.data.size) v.chunks.push(ev.data); };
   rec.onstop = () => finishVoice(v);
   v.timer = setInterval(() => {
@@ -534,24 +537,48 @@ async function toggleVoice(c) {
   rec.start(1000);
 }
 
-function stopVoice(send) {
+/** Zatrzymanie nagrywania: `keep` – nagranie do odsłuchu, inaczej przepada. */
+function stopVoice(keep) {
   if (!voice) return;
-  voice.send = send;
+  voice.keep = keep;
   if (voice.rec.state !== "inactive") voice.rec.stop();
 }
 
-/** Koniec nagrania: zwolnienie mikrofonu, przy wysyłce – plik `<czas>.<rozszerzenie>` jako nagranie. */
-async function finishVoice(v) {
+/** Koniec nagrania: zwolnienie mikrofonu, zachowane – pasek odsłuchu z „Wyślij” i „Usuń”. */
+function finishVoice(v) {
   clearInterval(v.timer);
   v.stream.getTracks().forEach((t) => t.stop());
   if (voice === v) voice = null;
+  if (v.keep && v.chunks.length) {
+    const blob = new Blob(v.chunks, { type: v.type.split(";")[0] });
+    voiceDraft = { c: v.c, blob, ext: v.ext, url: URL.createObjectURL(blob) };
+    $("#voice-audio").src = voiceDraft.url;
+    $("#voice-preview").hidden = false;
+  }
   voiceUi(false);
-  if (!v.send || !v.chunks.length) return;
+}
+
+/** Zamknięcie paska odsłuchu (po wysłaniu albo usunięciu). */
+function closeVoiceDraft() {
+  const d = voiceDraft;
+  voiceDraft = null;
+  $("#voice-audio").pause();
+  $("#voice-audio").removeAttribute("src");
+  $("#voice-preview").hidden = true;
+  if (d) URL.revokeObjectURL(d.url);
+  voiceUi(false);
+  return d;
+}
+
+/** Wysyłka odsłuchanego nagrania jako plik `<czas>.<rozszerzenie>` z oznaczeniem nagrania. */
+async function sendVoiceDraft() {
+  const d = closeVoiceDraft();
+  if (!d) return;
   try {
-    const bytes = new Uint8Array(await new Blob(v.chunks).arrayBuffer());
-    const name = `${Date.now()}.${v.ext}`;
+    const bytes = new Uint8Array(await d.blob.arrayBuffer());
+    const name = `${Date.now()}.${d.ext}`;
     const staged = await invoke("file_stage", bytes, { headers: { "x-name": encodeURIComponent(name) } });
-    await invoke("file_send", { account: v.c.account, jid: v.c.jid, id: staged.id, delivery: "file", voice: true });
+    await invoke("file_send", { account: d.c.account, jid: d.c.jid, id: staged.id, delivery: "file", voice: true });
   } catch (e) {
     notice(e);
   }
@@ -677,6 +704,21 @@ function renderRoom() {
     return el;
   }));
 }
+
+// Telefon: dotknięcie wiadomości otwiera jej menu (jak przytrzymanie – odpowiednik bez gestu; „⋮” przy każdej
+// wiadomości zaśmiecał rozmowę). Odnośniki, przyciski, obrazki, odtwarzacz, reakcje, cytat i zaznaczony tekst –
+// bez zmian.
+$("#messages").addEventListener("click", (ev) => {
+  if (!document.documentElement.classList.contains("mobile") || !(ev.target instanceof Element)) return;
+  const row = ev.target.closest("[data-line]");
+  if (!row || ev.target.closest("a, button, img, video, audio, input, textarea, .msg-reactions, .msg-quote")) return;
+  const sel = window.getSelection();
+  if (sel && !sel.isCollapsed && String(sel).trim()) return;
+  ev.stopPropagation(); // kliknięcie na dokumencie zamknęłoby otwierane menu
+  const e = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: ev.clientX, clientY: ev.clientY, button: 2 });
+  e.hejkaHold = true;
+  row.dispatchEvent(e);
+});
 
 // Telefon: lista uczestników nie mieści się obok rozmowy – osobny panel z przycisku „Uczestnicy” (pasek
 // narzędzi), zamykany „×”, dotknięciem rozmowy albo Wstecz. Na komputerze panel stoi obok jak dotąd.
@@ -1000,6 +1042,8 @@ document.addEventListener("click", (ev) => {
   if (b.dataset.tool === "voice" && c) toggleVoice(c);
   if (b.dataset.tool === "occupants") showOccupants(!document.body.classList.contains("occupants-open"));
   if (b.dataset.tool === "voice-cancel") stopVoice(false);
+  if (b.dataset.tool === "voice-send") sendVoiceDraft();
+  if (b.dataset.tool === "voice-discard") closeVoiceDraft();
   if (b.dataset.tool === "attention" && c) {
     invoke("chat_attention", { account: c.account, jid: c.jid })
       .then((line) => appendLine(c, line))

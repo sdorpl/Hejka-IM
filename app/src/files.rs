@@ -611,6 +611,20 @@ pub fn file_unstage(files: State<'_, Files>, ids: Vec<u64>) {
     }
 }
 
+/// Nagranie z okna rozmowy zapisane przez WebView w kawałkach (MP4) → zwykły MP4 z długością
+/// w nagłówku (klient GG i inne odtwarzacze inaczej pokazują 0:00). Inny plik albo błąd – bez zmian.
+fn flatten_recording(staged: &mut Staged) {
+    let Ok(data) = std::fs::read(&staged.path) else {
+        return;
+    };
+    let Some(flat) = hejka_core::mp4_flat::flatten(&data) else {
+        return;
+    };
+    if hejka_core::store::write_atomic(&staged.path, &flat).is_ok() {
+        staged.size = flat.len() as u64;
+    }
+}
+
 /// Wysyła plik czekający na wysłanie do rozmówcy (albo pokoju) wybraną formą; `voice` – nagranie
 /// z okna rozmowy (sieć wtyczki dostaje `voice: true` w `file-send`, XMPP – zwykły plik).
 #[tauri::command]
@@ -626,9 +640,12 @@ pub fn file_send(
     let account_id = crate::net::account_id(&state, account)?;
     let jid = crate::net::peer_jid(&jid)?;
     let files = app.state::<Files>();
-    let staged = lock(&files.staged)
+    let mut staged = lock(&files.staged)
         .remove(&id)
         .ok_or("Nie ma takiego pliku")?;
+    if voice == Some(true) {
+        flatten_recording(&mut staged);
+    }
     // Konto sieci wtyczki (API 3): obrazki i pliki przez wtyczkę, bez usługi serwera.
     if let Some(features) = crate::protocols::features_of(&app, account) {
         return match delivery {
