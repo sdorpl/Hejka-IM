@@ -29,9 +29,11 @@ use tokio_xmpp::stanzastream::{
 mod adhoc;
 mod blocking;
 mod bookmarks;
+mod calls;
 mod extensions;
 pub(crate) mod extras;
 pub(crate) mod files;
+pub(crate) mod jingle;
 mod mam;
 pub(crate) mod muc;
 pub(crate) mod profile;
@@ -87,6 +89,16 @@ enum Pending {
     BookmarkSet,
     /// Zapytanie IQ wtyczki (numer z aplikacji).
     Plugin(u64),
+    /// Bezpośrednie przesyłanie pliku (numer transferu): oferta, otwarcie, porcja i zamknięcie
+    /// strumienia IBB; inne zapytania Jingle (odpowiedź bez znaczenia).
+    JingleInit(u32),
+    IbbOpen(u32),
+    IbbData(u32),
+    IbbClose(u32),
+    JingleOther,
+    /// Rozmowa (numer): zapytanie Jingle RTP; serwery STUN/TURN (XEP-0215).
+    CallIq(u32),
+    ExtDisco(u32),
 }
 
 /// Najwięcej zapytań IQ czekających naraz (ochrona przed rozrostem przy cichym serwerze).
@@ -155,6 +167,10 @@ struct Session {
     plugin_ns: Vec<String>,
     /// Zapytania do nas czekające na odpowiedź wtyczki: klucz → (nadawca, identyfikator).
     plugin_in: HashMap<u64, (Option<Jid>, String)>,
+    /// Bezpośrednie przesyłanie plików (Jingle, SI).
+    jingle: jingle::Transfers,
+    /// Rozmowy głosowe i wideo.
+    calls: calls::Calls,
     ev: mpsc::UnboundedSender<Event>,
 }
 
@@ -183,6 +199,7 @@ pub(crate) async fn run(
         stream.close().await;
         return;
     };
+    let (jingle_tx, mut jingle_rx) = mpsc::unbounded_channel();
     let mut s = Session {
         stream,
         me,
@@ -222,6 +239,8 @@ pub(crate) async fn run(
         roster_ver: false,
         roster_ver_sent: false,
         register_forms: HashMap::new(),
+        jingle: jingle::Transfers::new(jingle_tx),
+        calls: calls::Calls::new(),
         ev,
     };
 
@@ -265,6 +284,8 @@ pub(crate) async fn run(
                         // Sesji nie wznowiono – stan kontaktów i pokojów od nowa.
                         s.emit(Event::Connecting);
                     }
+                    s.jingle_fail_all("Połączenie z serwerem zostało zerwane");
+                    s.calls_fail_all("Utracono połączenie z serwerem.");
                     let resend = s.unacked();
                     s.suspended = false;
                     s.sm = features.stream_management.is_some();
@@ -412,6 +433,20 @@ pub(crate) async fn run(
                     reason: "Brak połączenia z serwerem".into(),
                 }),
                 Some(Command::SendAttachment { to, url, room }) => s.send_attachment(&to, &url, room).await,
+                Some(Command::FileSend { transfer, to, name, size, media_type }) => {
+                    s.file_send(transfer, &to, &name, size, media_type).await
+                }
+                Some(Command::FileChunk { transfer, data }) => s.file_chunk(transfer, data).await,
+                Some(Command::FileAnswer { transfer, accept }) => s.file_answer(transfer, accept).await,
+                Some(Command::FileCancel { transfer }) => s.file_cancel(transfer).await,
+                Some(Command::CallStart { call, to, video }) => s.call_start(call, &to, video).await,
+                Some(Command::CallAccept { call }) => s.call_accept(call).await,
+                Some(Command::CallHangup { call, reject }) => s.call_hangup(call, reject).await,
+                Some(Command::CallSdp { call, sdp }) => s.call_sdp(call, &sdp).await,
+                Some(Command::CallCandidate { call, mid, candidate }) => {
+                    s.call_candidate(call, &mid, &candidate).await
+                }
+                Some(Command::CallServers { call }) => s.call_servers(call).await,
                 Some(Command::FetchAvatar { .. } | Command::PublishAvatar(_)) => {}
                 Some(Command::Submit { query, jid, answer, legacy }) if s.online => {
                     s.submit(query, &jid, answer, legacy).await;
@@ -439,6 +474,7 @@ pub(crate) async fn run(
                     s.send_subscription(&jid, kind).await;
                 }
             },
+            Some(io) = jingle_rx.recv() => s.jingle_io(io).await,
             _ = tick.tick() => s.room_self_ping(keepalive * 5).await,
         }
     }
@@ -465,7 +501,9 @@ impl Session {
         format!("hk{}", self.next_id)
     }
 
-    async fn close(self) {
+    async fn close(mut self) {
+        self.jingle_fail_all("Połączenie zakończone");
+        self.calls_fail_all("Połączenie zakończone");
         self.emit(Event::Closed);
         self.stream.close().await;
     }
@@ -899,6 +937,15 @@ impl Session {
                     | Pending::UploadInfo(_)
                     | Pending::UploadSlot(_)),
                 ) => self.files_result(kind, payload).await,
+                Some(
+                    kind @ (Pending::JingleInit(_)
+                    | Pending::IbbOpen(_)
+                    | Pending::IbbData(_)
+                    | Pending::IbbClose(_)
+                    | Pending::JingleOther),
+                ) => self.jingle_result(kind).await,
+                Some(Pending::CallIq(_)) => {}
+                Some(Pending::ExtDisco(call)) => self.extdisco_result(call, payload.as_ref()),
                 Some(Pending::RosterSet) | None => {}
             },
             Iq::Error {
@@ -956,6 +1003,16 @@ impl Session {
                     | Pending::UploadInfo(_)
                     | Pending::UploadSlot(_)),
                 ) => self.files_error(kind, &error).await,
+                Some(
+                    kind @ (Pending::JingleInit(_)
+                    | Pending::IbbOpen(_)
+                    | Pending::IbbData(_)
+                    | Pending::IbbClose(_)
+                    | Pending::JingleOther),
+                ) => self.jingle_error(kind, &error),
+                Some(kind @ (Pending::CallIq(_) | Pending::ExtDisco(_))) => {
+                    self.call_iq_error(kind, &error)
+                }
                 Some(Pending::RosterSet) | None => {}
             },
             Iq::Set {
@@ -995,10 +1052,14 @@ impl Session {
                 } else if own && payload.ns() == ns::BLOCKING {
                     self.reply_error(from, id, DefinedCondition::BadRequest)
                         .await;
-                } else if self.plugin_iq_in(from.clone(), &id, true, &payload).await {
                 } else {
-                    self.reply_error(from, id, DefinedCondition::ServiceUnavailable)
-                        .await;
+                    // Pliki (Jingle, IBB, SI) – tylko od pełnego adresu rozmówcy; potem wtyczki.
+                    let file = from.as_ref().is_some_and(|f| f.resource().is_some())
+                        && self.jingle_iq(from.clone(), &id, &payload).await;
+                    if !file && !self.plugin_iq_in(from.clone(), &id, true, &payload).await {
+                        self.reply_error(from, id, DefinedCondition::ServiceUnavailable)
+                            .await;
+                    }
                 }
             }
             Iq::Get {
@@ -1134,6 +1195,13 @@ impl Session {
             // „subscribed”/„unsubscribe” zmieniają listę – przychodzi zmiana listy; błędy i sondy pomijamy.
             _ => return,
         };
+        if !own {
+            self.jingle_presence(
+                &from,
+                p.priority.0,
+                availability != Availability::Unavailable,
+            );
+        }
         let status = p
             .statuses
             .iter()
@@ -1181,7 +1249,13 @@ impl Session {
             return;
         }
         if let Some((sent, inner)) = self.carbon_of(&m) {
+            if self.jmi_in(&inner, Some(sent)).await {
+                return;
+            }
             return self.carbon_in(sent, inner);
+        }
+        if self.jmi_in(&m, None).await {
+            return;
         }
         self.plugin_extensions(m.from.as_ref(), &m.payloads, false);
         if self.room_message_in(&m)

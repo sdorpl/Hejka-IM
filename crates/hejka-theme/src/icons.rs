@@ -167,6 +167,20 @@ const BUILTIN: &[(&str, &str)] = &[
         "microphone",
         include_str!("../../../app/ui/icons/microphone.svg"),
     ),
+    ("call", include_str!("../../../app/ui/icons/call.svg")),
+    (
+        "call-video",
+        include_str!("../../../app/ui/icons/call-video.svg"),
+    ),
+    (
+        "call-end",
+        include_str!("../../../app/ui/icons/call-end.svg"),
+    ),
+    ("mic-off", include_str!("../../../app/ui/icons/mic-off.svg")),
+    (
+        "camera-off",
+        include_str!("../../../app/ui/icons/camera-off.svg"),
+    ),
     ("save", include_str!("../../../app/ui/icons/save.svg")),
     ("help", include_str!("../../../app/ui/icons/help.svg")),
     ("about", include_str!("../../../app/ui/icons/about.svg")),

@@ -849,6 +849,26 @@
       "kind": "action",
       "description": "Nagraj wiadomość głosową (pasek rozmowy)"
     },
+    "call": {
+      "kind": "action",
+      "description": "Rozmowa głosowa (pasek rozmowy, menu kontaktu)"
+    },
+    "call-video": {
+      "kind": "action",
+      "description": "Rozmowa wideo (pasek rozmowy, menu kontaktu)"
+    },
+    "call-end": {
+      "kind": "action",
+      "description": "Zakończ albo odrzuć rozmowę (okno rozmowy audio/video)"
+    },
+    "mic-off": {
+      "kind": "action",
+      "description": "Wycisz mikrofon (okno rozmowy audio/video)"
+    },
+    "camera-off": {
+      "kind": "action",
+      "description": "Wyłącz kamerę (okno rozmowy audio/video)"
+    },
     "history": {
       "kind": "action",
       "description": "Historia rozmów"

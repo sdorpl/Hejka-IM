@@ -168,6 +168,11 @@ pub enum Ui {
         account: u32,
         event: Box<Event>,
     },
+    /// Zdarzenie rozmów głosowych i wideo – obsługuje `calls.rs`.
+    Calls {
+        account: u32,
+        event: Box<Event>,
+    },
     /// Zdarzenie usług (certyfikat, zmiana hasła, zapytania usług) – obsługuje `services.rs`.
     Service {
         account: u32,
@@ -1688,7 +1693,21 @@ impl Model {
             | Event::AvatarPublished
             | Event::UploadService { .. }
             | Event::UploadSlot { .. }
-            | Event::UploadFailed { .. }) => ui.push(Ui::Files {
+            | Event::UploadFailed { .. }
+            | Event::FileOffer { .. }
+            | Event::FileData { .. }
+            | Event::FileNext { .. }
+            | Event::FileEnd { .. }) => ui.push(Ui::Files {
+                account: account.0,
+                event: Box::new(ev),
+            }),
+            // Rozmowy głosowe i wideo – `calls.rs`.
+            ev @ (Event::CallIncoming { .. }
+            | Event::CallProceed { .. }
+            | Event::CallRemoteSdp { .. }
+            | Event::CallCandidate { .. }
+            | Event::CallServers { .. }
+            | Event::CallEnded { .. }) => ui.push(Ui::Calls {
                 account: account.0,
                 event: Box::new(ev),
             }),

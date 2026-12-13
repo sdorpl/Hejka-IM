@@ -64,6 +64,8 @@ pub enum Delivery {
     File,
     /// Sam adres jako zwykły tekst.
     Url,
+    /// Bezpośrednio do rozmówcy (Jingle, XEP-0234) – bez serwera plików.
+    Direct,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -328,6 +330,43 @@ pub fn on_event(app: &AppHandle, account: u32, ev: Event) {
             };
             fail(app, id, &reason);
         }
+        // Bezpośrednie przesyłanie (Jingle, SI) – ten sam obieg co pliki sieci z wtyczek.
+        Event::FileOffer {
+            transfer,
+            from,
+            name,
+            size,
+        } => {
+            if let Err(e) = plugin_file_offer(app, account, transfer, &from, &name, size) {
+                let _ = app.emit("notice", e);
+                let _ = app.state::<Net>().send(
+                    AccountId(account),
+                    Command::FileAnswer {
+                        transfer,
+                        accept: false,
+                    },
+                );
+            }
+        }
+        Event::FileData { transfer, data } => {
+            if let Err(e) = plugin_file_data(app, account, transfer, &data) {
+                let _ = app
+                    .state::<Net>()
+                    .send(AccountId(account), Command::FileCancel { transfer });
+                plugin_file_end(app, account, transfer, Err(e));
+            }
+        }
+        Event::FileNext {
+            transfer,
+            offset,
+            max,
+        } => {
+            let data = plugin_file_read(app, account, transfer, offset, max).unwrap_or_default();
+            let _ = app
+                .state::<Net>()
+                .send(AccountId(account), Command::FileChunk { transfer, data });
+        }
+        Event::FileEnd { transfer, result } => plugin_file_end(app, account, transfer, result),
         _ => {}
     }
 }
@@ -660,13 +699,26 @@ pub fn file_send(
                 Err(match delivery {
                     Delivery::Image => "Ta sieć nie przyjmuje obrazków.",
                     Delivery::Url => "Ta sieć nie ma serwera plików – nie można wysłać adresu.",
-                    Delivery::File => "Ta sieć nie obsługuje wysyłania plików.",
+                    Delivery::File | Delivery::Direct => "Ta sieć nie obsługuje wysyłania plików.",
                 }
                 .into())
             }
         };
     }
     let max = lock(&files.upload).get(&account).copied();
+    // Bez serwera plików albo plik ponad jego limit – plik i obrazek idą bezpośrednio (Jingle);
+    // sam adres (URL) wymaga serwera.
+    let fits = max.is_some_and(|m| m.is_none_or(|m| staged.size <= m));
+    if delivery == Delivery::Direct || (!fits && delivery != Delivery::Url) {
+        if staged.size > MAX_SEND {
+            let _ = std::fs::remove_file(&staged.path);
+            return Err(format!(
+                "Plik jest za duży – limit to {}",
+                media::human_size(MAX_SEND)
+            ));
+        }
+        return send_direct_file(&app, account, &jid, &staged);
+    }
     let Some(max) = max else {
         let _ = std::fs::remove_file(&staged.path);
         return Err("Serwer tego konta nie udostępnia wysyłania plików (HTTP File Upload).".into());
@@ -723,6 +775,9 @@ pub struct UploadInfo {
     pub image: bool,
     pub file: bool,
     pub url: bool,
+    /// Bezpośrednio do rozmówcy (Jingle) – tylko konta XMPP; plik do `direct_max`.
+    pub direct: bool,
+    pub direct_max: u64,
 }
 
 #[tauri::command]
@@ -741,8 +796,11 @@ pub fn file_upload_info(app: AppHandle, account: u32) -> UploadInfo {
             image,
             file,
             url: false,
+            direct: false,
+            direct_max: 0,
         };
     }
+    // Konto XMPP: serwer plików (gdy jest) i zawsze bezpośrednio do rozmówcy (Jingle).
     match lock(&app.state::<Files>().upload).get(&account) {
         Some(max) => UploadInfo {
             available: true,
@@ -750,13 +808,17 @@ pub fn file_upload_info(app: AppHandle, account: u32) -> UploadInfo {
             image: true,
             file: true,
             url: true,
+            direct: true,
+            direct_max: MAX_SEND,
         },
         None => UploadInfo {
-            available: false,
-            max_size: None,
-            image: false,
-            file: false,
+            available: true,
+            max_size: Some(MAX_SEND),
+            image: true,
+            file: true,
             url: false,
+            direct: true,
+            direct_max: MAX_SEND,
         },
     }
 }
@@ -1490,13 +1552,25 @@ pub fn plugin_file_answer(app: AppHandle, id: u64, accept: bool) -> Result<(), S
         });
         changed(&app);
     }
-    app.state::<Net>().send(
-        AccountId(account),
+    // Konto XMPP – bezpośrednie przesyłanie w sesji (Jingle, SI); sieć wtyczki – przez wtyczkę.
+    let cmd = if crate::protocols::features_of(&app, account).is_none() {
+        Command::FileAnswer { transfer, accept }
+    } else {
         Command::Plugin {
             name: "file-answer".into(),
             data: serde_json::json!({ "transfer": transfer, "accept": accept }),
-        },
-    )
+        }
+    };
+    let sent = app.state::<Net>().send(AccountId(account), cmd);
+    if sent.is_err() {
+        plugin_file_end(
+            &app,
+            account,
+            transfer,
+            Err("Brak połączenia z serwerem".into()),
+        );
+    }
+    sent
 }
 
 /// Przerywa transfer sieci wtyczki (Transfery plików → „Przerwij”); `false` – to nie taki transfer.
@@ -1509,13 +1583,15 @@ fn plugin_file_cancel(app: &AppHandle, id: u64) -> bool {
     else {
         return false;
     };
-    let sent = app.state::<Net>().send(
-        AccountId(account),
+    let cmd = if crate::protocols::features_of(app, account).is_none() {
+        Command::FileCancel { transfer }
+    } else {
         Command::Plugin {
             name: "file-cancel".into(),
             data: serde_json::json!({ "transfer": transfer }),
-        },
-    );
+        }
+    };
+    let sent = app.state::<Net>().send(AccountId(account), cmd);
     // Konto rozłączone – sesji nie ma, transfer kończymy sami.
     if sent.is_err() {
         plugin_file_end(app, account, transfer, Err("przerwany".into()));
@@ -1560,6 +1636,54 @@ fn send_plugin_file(
         Command::Plugin {
             name: "file-send".into(),
             data: plugin_file_send(transfer, jid, &staged.name, staged.size, voice),
+        },
+    );
+    if let Err(e) = res {
+        plugin_file_end(app, account, transfer, Err(e.clone()));
+        return Err(e);
+    }
+    Ok(())
+}
+
+/// Plik bezpośrednio do rozmówcy XMPP (Jingle przez IBB): pozycja na liście transferów
+/// i `FileSend`; porcje sesja pobiera zdarzeniami `FileNext`.
+fn send_direct_file(
+    app: &AppHandle,
+    account: u32,
+    jid: &str,
+    staged: &Staged,
+) -> Result<(), String> {
+    let files = app.state::<Files>();
+    let id = staged.id;
+    let transfer = plugin_out_id(id);
+    files.push(Transfer {
+        id,
+        incoming: false,
+        account,
+        jid: jid.to_owned(),
+        name: staged.name.clone(),
+        size: staged.size,
+        done: 0,
+        state: TransferState::Negotiation,
+        error: String::new(),
+        path: Some(staged.path.to_string_lossy().into_owned()),
+        url: None,
+        started: now(),
+        speed: 0,
+        delivery: Some(Delivery::Direct),
+        clock: None,
+        temp: true,
+    });
+    lock(&files.plugin).insert((account, transfer), id);
+    changed(app);
+    let res = app.state::<Net>().send(
+        AccountId(account),
+        Command::FileSend {
+            transfer,
+            to: jid.to_owned(),
+            name: staged.name.clone(),
+            size: staged.size,
+            media_type: Some(content_type(&staged.name, staged.image).into()),
         },
     );
     if let Err(e) = res {

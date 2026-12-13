@@ -4,13 +4,17 @@ mod addons;
 mod archive;
 mod auto;
 mod bookmarks;
+mod calls;
 mod commands;
 mod files;
 mod impexp;
 mod links;
+#[cfg(target_os = "linux")]
+mod media;
 mod mic;
 pub mod model;
 pub mod net;
+mod news;
 mod platform;
 mod plugins;
 mod protocols;
@@ -58,6 +62,7 @@ pub(crate) fn window_closed(app: &tauri::AppHandle, label: &str) {
         "addon-install" => addons::cancel_pending(app),
         "console" => net::set_console(app, false),
         "transfers" => files::transfers_closed(app),
+        "call" => calls::window_closed(app),
         "plugin-dialog" => protocols::dialog_window_closed(app),
         _ => {}
     }
@@ -105,6 +110,9 @@ pub fn run() {
             app.manage(services::Services::default());
             app.manage(protocols::Dialogs::default());
             app.manage(register::Registrations::default());
+            app.manage(calls::Calls::default());
+            app.manage(news::News::default());
+            news::start(app.handle());
             app.manage(links::Links::default());
             app.manage(platform::Views::default());
             platform::ask_notifications(app.handle());
@@ -217,6 +225,26 @@ pub fn run() {
             register::account_register_submit,
             register::account_register_close,
             register::account_register_servers,
+            calls::call_start,
+            calls::call_accept,
+            calls::call_hangup,
+            calls::call_ready,
+            calls::call_sdp,
+            calls::call_candidate,
+            calls::call_current,
+            calls::call_ring,
+            calls::call_native_available,
+            calls::call_native_start,
+            calls::call_native_offer,
+            calls::call_native_remote,
+            calls::call_native_candidate,
+            calls::call_native_controls,
+            news::news_sources,
+            news::news_source_save,
+            news::news_source_enable,
+            news::news_source_remove,
+            news::news_refresh,
+            news::open_news_sources,
             commands::settings_get,
             commands::settings_update,
             commands::chat_font_set,

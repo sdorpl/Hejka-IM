@@ -27,6 +27,11 @@ więc biorą barwę ze skórki; warstwa tła Duotone (krycie 20%) daje jaśniejs
 | Hejka | Phosphor | Znaczenie |
 |---|---|---|
 | `emoticons` | `smiley` | Emotki (pasek rozmowy) |
+| `call` | `phone` | Rozmowa głosowa |
+| `call-video` | `video-camera` | Rozmowa wideo |
+| `call-end` | `phone-disconnect` | Zakończ albo odrzuć rozmowę |
+| `mic-off` | `microphone-slash` | Wycisz mikrofon w rozmowie |
+| `camera-off` | `video-camera-slash` | Wyłącz kamerę w rozmowie |
 | `eraser` | `eraser` | Gumka – wyczyść okno rozmowy |
 | `history` | `clock-counter-clockwise` | Historia rozmów |
 | `attention` | `bell-ringing` | Poproś kontakt o uwagę (XEP-0224) |

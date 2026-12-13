@@ -83,8 +83,8 @@ Section: net
 Priority: optional
 Architecture: amd64
 Installed-Size: $size
-Depends: libwebkit2gtk-4.1-0, libgtk-3-0 | libgtk-3-0t64
-Recommends: libayatana-appindicator3-1
+Depends: libwebkit2gtk-4.1-0, libgtk-3-0 | libgtk-3-0t64, libgstreamer1.0-0, libgstreamer-plugins-base1.0-0, libgstreamer-plugins-bad1.0-0
+Recommends: libayatana-appindicator3-1, gstreamer1.0-plugins-bad, gstreamer1.0-plugins-good, gstreamer1.0-nice
 Suggests: xdg-utils
 Maintainer: sdorpl
 Description: Komunikator internetowy XMPP/Jabber

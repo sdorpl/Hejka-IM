@@ -888,6 +888,9 @@ function contactMenu(c, g, x, y) {
   popup([
     { label: "Wiadomość", icon: "message", bold: true, quick: true, quickLabel: "Napisz", action: () => openChat(c) },
     c.unread ? { label: "Oznacz jako przeczytane", action: () => invoke("unread_mark_read", { account: c.account, jid: c.jid }).catch(err) } : undefined,
+    // Rozmowa głosowa i wideo (wzór: „Rozmowa głosowa” w menu kontaktu) – tylko kontakty Jabber.
+    !p ? { label: "Rozmowa głosowa", icon: "call", action: () => invoke("call_start", { account: c.account, jid: c.jid, video: false }).catch(err) } : undefined,
+    !p ? { label: "Rozmowa wideo", icon: "call-video", action: () => invoke("call_start", { account: c.account, jid: c.jid, video: true }).catch(err) } : undefined,
     null,
     { label: "Archiwum", icon: "history", quick: true, action: () => invoke("open_archive", { account: c.account, jid: c.jid }).catch(err) },
     { label: "Wizytówka", icon: "vcard", quick: true, disabled: noVcard, action: () => invoke("open_vcard", { account: c.account, jid: c.jid }).catch(err) },
@@ -1979,6 +1982,42 @@ listen("plugin-file-offer", async ({ id, jid, name, size }) => {
     [`${jid} chce wysłać ci plik:`, `${name} (${kb.replace(".", ",")})`, "Czy chcesz go przyjąć?"], "Przyjmij", "Odrzuć");
   invoke("plugin_file_answer", { id, accept }).catch(err);
 });
+// Rozmowa audio/video (wzór: „Odbierz” / „Odrzuć”): pytanie z dzwonkiem powtarzanym co 3 s, aż
+// rozmówca się rozłączy albo użytkownik odpowie.
+let ringing = null;
+function stopRinging() {
+  if (!ringing) return;
+  clearInterval(ringing.timer);
+  ringing.dlg.close();
+  ringing.dlg.remove();
+  ringing = null;
+}
+listen("call-incoming", ({ id, name, jid, video }) => {
+  stopRinging();
+  const answer = (accept) => {
+    stopRinging();
+    invoke(accept ? "call_accept" : "call_hangup", { id }).catch(err);
+  };
+  const dlg = h("dialog", { class: "ask call-ask" }, h("form", { method: "dialog" },
+    h("h1", {}, "Rozmowa audio/video"),
+    h("p", { class: "text" }, `${name} dzwoni${video ? " – rozmowa wideo" : " – rozmowa głosowa"}.`),
+    name !== jid ? h("p", { class: "text dim" }, jid) : null,
+    h("div", { class: "buttons" },
+      h("button", { type: "button", class: "button", "data-icon": video ? "call-video" : "call", onclick: () => answer(true) }, "Odbierz"),
+      h("button", { type: "button", class: "button call-end", "data-icon": "call-end", onclick: () => answer(false) }, "Odrzuć"))));
+  dlg.addEventListener("cancel", (ev) => { ev.preventDefault(); answer(false); });
+  document.body.append(dlg);
+  dlg.showModal();
+  ringing = { id, dlg, timer: setInterval(() => invoke("call_current").then((c) => {
+    if (!c || c.id !== id || c.state !== "ringing") stopRinging();
+    else window.dispatchEvent(new CustomEvent("hejka-ring"));
+  }).catch(stopRinging), 3000) };
+});
+listen("call-changed", () => {
+  if (!ringing) return;
+  invoke("call_current").then((c) => { if (!c || c.id !== ringing.id || c.state !== "ringing") stopRinging(); })
+    .catch(stopRinging);
+});
 listen("settings-changed", () => { refreshAll(); loadSounds(); });
 listen("addons-changed", () => { refreshAll(); loadSounds(); });
 listen("skin-changed", () => loadSounds()); // dźwięki skórki
@@ -1998,6 +2037,8 @@ const TONES = {
   notification: [698, 880],
   transfer: [523, 523],
   transfer_end: [523, 784, 1047],
+  call_in: [659, 784, 659, 784, 659, 784],
+  call_end: [784, 523],
 };
 const sounds = { view: null, ctx: null };
 
@@ -2024,7 +2065,10 @@ function tone(notes, volume) {
   }
 }
 
-listen("play-sound", (id) => {
+// Dzwonek powtarzany w czasie pytania o odbiór rozmowy (rdzeń sprawdza ustawienia dźwięków).
+window.addEventListener("hejka-ring", () => invoke("call_ring").catch(() => {}));
+listen("play-sound", (id) => playSound(id));
+function playSound(id) {
   const v = sounds.view;
   if (!v) return;
   const volume = Math.max(0, Math.min(100, v.volume)) / 100;
@@ -2039,7 +2083,7 @@ listen("play-sound", (id) => {
   } catch {
     // Brak dźwięku nie przerywa pracy programu.
   }
-});
+}
 loadSounds();
 
 // ------------------------------------------------------------------ widoki (Android)

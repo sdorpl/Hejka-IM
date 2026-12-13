@@ -1,0 +1,575 @@
+//! Rozmowy głosowe i wideo (etap 10; wzór: okno „Rozmowa audio/video” `frmVOIP`, odbiór
+//! „Odbierz/Odrzuć”, dźwięki „Przychodząca/Zakończona rozmowa głosowa”). Sygnalizacja – sesja XMPP
+//! (`hejka-xmpp`, XEP-0353 + Jingle RTP), media – WebRTC w oknie `call` (`app/ui/call.js`).
+//!
+//! Jedna rozmowa naraz w programie; kolejne zaproszenie w trakcie rozmowy jest odrzucane samo
+//! (wzór: „Rozmowa głosowa została automatycznie odrzucona”). Zdarzenia sesji czekają w kolejce,
+//! aż okno się wczyta (`call_ready`). Granice danych: numer rozmowy z tej tablicy, opis sesji do
+//! 64 KiB, kandydat do 1 KiB, `mid` – krótki identyfikator (dalsze sprawdzenie w `hejka-xmpp::sdp`).
+
+use std::collections::VecDeque;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use hejka_core::account::AccountId;
+use hejka_xmpp::{Command, Event};
+use serde::Serialize;
+use serde_json::{Value, json};
+use tauri::{AppHandle, Emitter, Manager, State};
+
+use crate::net::{Net, lock};
+use crate::state::AppState;
+
+/// Największy opis sesji z okna.
+const MAX_SDP: usize = 64 * 1024;
+/// Najdłuższy kandydat ICE.
+const MAX_CANDIDATE: usize = 1024;
+/// Najwięcej zdarzeń czekających na okno.
+const MAX_QUEUE: usize = 256;
+/// Numery rozmów wychodzących (jak transferów – bit 31).
+const OUT_BASE: u32 = 0x8000_0000;
+
+/// Stan rozmowy (do okna).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CallState {
+    /// Wychodząca: czekamy na odbiór. Przychodząca: dzwoni.
+    Ringing,
+    /// Odebrana, łączenie mediów.
+    Connecting,
+    Ended,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct CallInfo {
+    pub id: u64,
+    pub account: u32,
+    pub jid: String,
+    pub name: String,
+    pub video: bool,
+    pub incoming: bool,
+    pub state: CallState,
+    #[serde(skip)]
+    call: u32,
+    #[serde(skip)]
+    ready: bool,
+    #[serde(skip)]
+    queue: VecDeque<Value>,
+}
+
+#[derive(Default)]
+pub struct Calls {
+    current: Mutex<Option<CallInfo>>,
+    next: AtomicU64,
+    /// Linux: natywny obieg dźwięku (GStreamer), gdy widok nie ma WebRTC.
+    #[cfg(target_os = "linux")]
+    native: Mutex<Option<crate::media::Native>>,
+}
+
+fn name_of(app: &AppHandle, account: u32, jid: &str) -> String {
+    let net = app.state::<Net>();
+    let model = net.model();
+    crate::net::peer_name(&model, AccountId(account), None, jid)
+}
+
+/// Okno rozmowy (na telefonie – widok).
+fn open_window(app: &AppHandle) -> Result<(), String> {
+    let win = crate::platform::Win {
+        label: crate::mic::CALL_WINDOW,
+        title: "Rozmowa audio/video",
+        url: "call.html".into(),
+        size: (432.0, 360.0),
+        min_size: (360.0, 300.0),
+    };
+    crate::platform::open(app, win, true).map(|_| ())
+}
+
+/// Zdarzenie do okna: od razu, gdy okno gotowe, inaczej do kolejki.
+fn to_window(app: &AppHandle, ev: Value) {
+    let calls = app.state::<Calls>();
+    let mut g = lock(&calls.current);
+    let Some(c) = g.as_mut() else { return };
+    if c.ready {
+        let _ = app.emit_to(crate::mic::CALL_WINDOW, "call-event", ev);
+    } else if c.queue.len() < MAX_QUEUE {
+        c.queue.push_back(ev);
+    }
+}
+
+fn current_of(app: &AppHandle, account: u32, call: u32) -> bool {
+    lock(&app.state::<Calls>().current)
+        .as_ref()
+        .is_some_and(|c| c.account == account && c.call == call)
+}
+
+/// Zdarzenia rozmów z sesji konta.
+pub fn on_event(app: &AppHandle, account: u32, ev: Event) {
+    match ev {
+        Event::CallIncoming { call, from, video } => {
+            let calls = app.state::<Calls>();
+            let mut g = lock(&calls.current);
+            if g.as_ref().is_some_and(|c| c.state != CallState::Ended) {
+                drop(g);
+                // Trwa inna rozmowa – odrzucenie bez pytania.
+                let _ = app.state::<Net>().send(
+                    AccountId(account),
+                    Command::CallHangup { call, reject: true },
+                );
+                let _ = app.emit(
+                    "notice",
+                    format!("Rozmowa głosowa z {from} została automatycznie odrzucona (trwa inna rozmowa)."),
+                );
+                return;
+            }
+            let id = calls.next.fetch_add(1, Ordering::Relaxed) + 1;
+            let name = name_of(app, account, &from);
+            *g = Some(CallInfo {
+                id,
+                account,
+                jid: from.clone(),
+                name: name.clone(),
+                video,
+                incoming: true,
+                state: CallState::Ringing,
+                call,
+                ready: false,
+                queue: VecDeque::new(),
+            });
+            drop(g);
+            crate::addons::play(app, "call_in");
+            let _ = app.emit_to(
+                "main",
+                "call-incoming",
+                json!({ "id": id, "jid": from, "name": name, "video": video }),
+            );
+            crate::platform::notify(
+                app,
+                "Rozmowa audio/video",
+                &format!(
+                    "{name} dzwoni{}",
+                    if video { " (rozmowa wideo)" } else { "" }
+                ),
+                None,
+            );
+        }
+        Event::CallProceed { call } if current_of(app, account, call) => {
+            set_state(app, CallState::Connecting);
+            to_window(app, json!({ "kind": "proceed" }));
+        }
+        Event::CallRemoteSdp { call, sdp, offer } if current_of(app, account, call) => {
+            to_window(app, json!({ "kind": "sdp", "sdp": sdp, "offer": offer }));
+        }
+        Event::CallCandidate {
+            call,
+            mid,
+            candidate,
+        } if current_of(app, account, call) => {
+            to_window(
+                app,
+                json!({ "kind": "candidate", "mid": mid, "candidate": candidate }),
+            );
+        }
+        Event::CallServers { call, servers } if current_of(app, account, call) => {
+            to_window(app, json!({ "kind": "servers", "servers": servers }));
+        }
+        Event::CallEnded { call, reason } if current_of(app, account, call) => {
+            ended(app, &reason);
+        }
+        _ => {}
+    }
+}
+
+fn set_state(app: &AppHandle, state: CallState) {
+    if let Some(c) = lock(&app.state::<Calls>().current).as_mut() {
+        c.state = state;
+    }
+    let _ = app.emit("call-changed", ());
+}
+
+/// Koniec rozmowy: okno pokazuje powód (wzór: „Zakończono.”), główne chowa pytanie o odbiór.
+fn ended(app: &AppHandle, reason: &str) {
+    let was = lock(&app.state::<Calls>().current)
+        .as_ref()
+        .is_some_and(|c| c.state != CallState::Ended);
+    if !was {
+        return;
+    }
+    to_window(app, json!({ "kind": "ended", "reason": reason }));
+    #[cfg(target_os = "linux")]
+    lock(&app.state::<Calls>().native).take();
+    set_state(app, CallState::Ended);
+    crate::addons::play(app, "call_end");
+}
+
+fn current(calls: &Calls, id: u64) -> Result<CallInfo, String> {
+    lock(&calls.current)
+        .as_ref()
+        .filter(|c| c.id == id)
+        .cloned()
+        .ok_or_else(|| "Nie ma takiej rozmowy".into())
+}
+
+fn send(app: &AppHandle, c: &CallInfo, cmd: Command) -> Result<(), String> {
+    app.state::<Net>().send(AccountId(c.account), cmd)
+}
+
+// ---------------------------------------------------------------- komendy
+
+/// Rozpoczęcie rozmowy z kontaktem (okno rozmów, menu kontaktu).
+#[tauri::command]
+pub fn call_start(app: AppHandle, account: u32, jid: String, video: bool) -> Result<u64, String> {
+    let state = app.state::<AppState>();
+    let account_id = crate::net::account_id(&state, account)?;
+    if crate::protocols::features_of(&app, account).is_some() {
+        return Err("Rozmowy głosowe działają tylko na kontach Jabber.".into());
+    }
+    let jid = crate::net::peer_jid(&jid)?;
+    let calls = app.state::<Calls>();
+    let id = {
+        let mut g = lock(&calls.current);
+        if g.as_ref().is_some_and(|c| c.state != CallState::Ended) {
+            return Err("Trwa już inna rozmowa.".into());
+        }
+        let id = calls.next.fetch_add(1, Ordering::Relaxed) + 1;
+        *g = Some(CallInfo {
+            id,
+            account,
+            jid: jid.clone(),
+            name: name_of(&app, account, &jid),
+            video,
+            incoming: false,
+            state: CallState::Ringing,
+            call: OUT_BASE | (id as u32 & 0x7fff_ffff),
+            ready: false,
+            queue: VecDeque::new(),
+        });
+        id
+    };
+    let call = OUT_BASE | (id as u32 & 0x7fff_ffff);
+    if let Err(e) = app.state::<Net>().send(
+        account_id,
+        Command::CallStart {
+            call,
+            to: jid,
+            video,
+        },
+    ) {
+        *lock(&calls.current) = None;
+        return Err(e);
+    }
+    open_window(&app)?;
+    let _ = app.emit("call-changed", ());
+    Ok(id)
+}
+
+/// Odebranie rozmowy przychodzącej – okno rozmowy.
+#[tauri::command]
+pub fn call_accept(app: AppHandle, calls: State<'_, Calls>, id: u64) -> Result<(), String> {
+    let c = current(&calls, id)?;
+    if !c.incoming || c.state != CallState::Ringing {
+        return Err("Tej rozmowy nie można już odebrać".into());
+    }
+    set_state(&app, CallState::Connecting);
+    open_window(&app)?;
+    Ok(())
+}
+
+/// Odrzucenie albo zakończenie rozmowy.
+#[tauri::command]
+pub fn call_hangup(app: AppHandle, calls: State<'_, Calls>, id: u64) -> Result<(), String> {
+    let c = current(&calls, id)?;
+    if c.state == CallState::Ended {
+        return Ok(());
+    }
+    let reject = c.incoming && c.state == CallState::Ringing;
+    let _ = send(
+        &app,
+        &c,
+        Command::CallHangup {
+            call: c.call,
+            reject,
+        },
+    );
+    ended(
+        &app,
+        if reject {
+            "Rozmowa głosowa została odrzucona."
+        } else {
+            "Rozmowa głosowa została zakończona."
+        },
+    );
+    Ok(())
+}
+
+/// Okno rozmowy wczytane: dane rozmowy i zdarzenia, które przyszły wcześniej. Okno przychodzącej
+/// rozmowy dopiero tu wysyła odebranie (WebRTC jest gotowe na ofertę).
+#[tauri::command]
+pub fn call_ready(app: AppHandle, calls: State<'_, Calls>) -> Result<Value, String> {
+    let (info, queued) = {
+        let mut g = lock(&calls.current);
+        let c = g.as_mut().ok_or("Nie ma rozmowy")?;
+        c.ready = true;
+        (c.clone(), c.queue.drain(..).collect::<Vec<_>>())
+    };
+    if info.incoming && info.state == CallState::Connecting {
+        send(&app, &info, Command::CallAccept { call: info.call })?;
+    }
+    send(&app, &info, Command::CallServers { call: info.call })?;
+    Ok(json!({ "call": info, "events": queued }))
+}
+
+/// Opis sesji z WebRTC (oferta albo odpowiedź).
+#[tauri::command]
+pub fn call_sdp(
+    app: AppHandle,
+    calls: State<'_, Calls>,
+    id: u64,
+    sdp: String,
+) -> Result<(), String> {
+    if sdp.len() > MAX_SDP || !sdp.starts_with("v=0") {
+        return Err("Nieprawidłowy opis sesji".into());
+    }
+    let c = current(&calls, id)?;
+    send(&app, &c, Command::CallSdp { call: c.call, sdp })
+}
+
+/// Kandydat ICE z WebRTC.
+#[tauri::command]
+pub fn call_candidate(
+    app: AppHandle,
+    calls: State<'_, Calls>,
+    id: u64,
+    mid: String,
+    candidate: String,
+) -> Result<(), String> {
+    if candidate.len() > MAX_CANDIDATE || mid.is_empty() || mid.len() > 64 {
+        return Err("Nieprawidłowy kandydat".into());
+    }
+    let c = current(&calls, id)?;
+    send(
+        &app,
+        &c,
+        Command::CallCandidate {
+            call: c.call,
+            mid,
+            candidate,
+        },
+    )
+}
+
+/// Kolejny dzwonek w czasie pytania o odbiór (dźwięk według ustawień).
+#[tauri::command]
+pub fn call_ring(app: AppHandle, calls: State<'_, Calls>) {
+    let ringing = lock(&calls.current)
+        .as_ref()
+        .is_some_and(|c| c.incoming && c.state == CallState::Ringing);
+    if ringing {
+        crate::addons::play(&app, "call_in");
+    }
+}
+
+/// Bieżąca rozmowa (okno główne: pytanie o odbiór po ponownym wczytaniu).
+#[tauri::command]
+pub fn call_current(calls: State<'_, Calls>) -> Option<CallInfo> {
+    lock(&calls.current).clone()
+}
+
+// ---------------------------------------------------------------- natywny obieg (Linux)
+
+/// Okno ma użyć natywnego obiegu dźwięku (Linux: WebKitGTK bez WebRTC).
+#[tauri::command]
+pub fn call_native_available() -> bool {
+    cfg!(target_os = "linux")
+}
+
+/// Serwer STUN/TURN od okna (z `CallServers`, sprawdzony w rdzeniu – tu jeszcze raz pobieżnie).
+#[derive(Debug, serde::Deserialize)]
+pub struct IceDraft {
+    pub kind: String,
+    pub host: String,
+    pub port: Option<u16>,
+    pub username: Option<String>,
+    pub password: Option<String>,
+}
+
+#[cfg(target_os = "linux")]
+fn native_do(
+    calls: &Calls,
+    id: u64,
+    f: impl FnOnce(&crate::media::Native) -> Result<(), String>,
+) -> Result<(), String> {
+    current(calls, id)?;
+    let g = lock(&calls.native);
+    let n = g.as_ref().ok_or("Rozmowa nie ma uruchomionego dźwięku")?;
+    f(n)
+}
+
+/// Start dźwięku: mikrofon, `webrtcbin`; własny opis i kandydaci idą prosto do sesji.
+#[tauri::command]
+pub fn call_native_start(
+    app: AppHandle,
+    calls: State<'_, Calls>,
+    id: u64,
+    servers: Vec<IceDraft>,
+) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    {
+        let c = current(&calls, id)?;
+        let servers: Vec<crate::media::Ice> = servers
+            .into_iter()
+            .filter(|s| {
+                matches!(s.kind.as_str(), "stun" | "turn" | "turns")
+                    && !s.host.is_empty()
+                    && s.host.len() <= 255
+                    && s.host
+                        .chars()
+                        .all(|ch| ch.is_ascii_alphanumeric() || ".-:[]".contains(ch))
+            })
+            .take(8)
+            .map(|s| crate::media::Ice {
+                kind: s.kind,
+                host: s.host,
+                port: s.port,
+                username: s.username,
+                password: s.password,
+            })
+            .collect();
+        let handle = app.clone();
+        let (account, call) = (c.account, c.call);
+        let sink: std::sync::Arc<dyn Fn(crate::media::Out) + Send + Sync> =
+            std::sync::Arc::new(move |out| {
+                use crate::media::Out;
+                let net = handle.state::<Net>();
+                match out {
+                    Out::Sdp(sdp) => {
+                        let _ = net.send(AccountId(account), Command::CallSdp { call, sdp });
+                    }
+                    Out::Candidate { mid, line } => {
+                        let _ = net.send(
+                            AccountId(account),
+                            Command::CallCandidate {
+                                call,
+                                mid,
+                                candidate: line,
+                            },
+                        );
+                    }
+                    Out::State(state) => {
+                        to_window(&handle, json!({ "kind": "native-state", "state": state }))
+                    }
+                    Out::Error(e) => {
+                        to_window(&handle, json!({ "kind": "native-error", "error": e }))
+                    }
+                }
+            });
+        let native = crate::media::Native::start(&servers, sink)?;
+        *lock(&calls.native) = Some(native);
+        Ok(())
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (app, calls, id, servers);
+        Err("Brak natywnego dźwięku na tym systemie".into())
+    }
+}
+
+/// Oferta (rozmówca odebrał).
+#[tauri::command]
+pub fn call_native_offer(calls: State<'_, Calls>, id: u64) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    return native_do(&calls, id, |n| {
+        n.offer();
+        Ok(())
+    });
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (calls, id);
+        Err("Brak natywnego dźwięku".into())
+    }
+}
+
+/// Opis sesji rozmówcy (na ofertę – odpowiedź idzie sama).
+#[tauri::command]
+pub fn call_native_remote(
+    calls: State<'_, Calls>,
+    id: u64,
+    sdp: String,
+    offer: bool,
+) -> Result<(), String> {
+    if sdp.len() > MAX_SDP {
+        return Err("Nieprawidłowy opis sesji".into());
+    }
+    #[cfg(target_os = "linux")]
+    return native_do(&calls, id, |n| n.remote(&sdp, offer));
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (calls, id, offer);
+        Err("Brak natywnego dźwięku".into())
+    }
+}
+
+/// Kandydat rozmówcy.
+#[tauri::command]
+pub fn call_native_candidate(
+    calls: State<'_, Calls>,
+    id: u64,
+    mid: String,
+    candidate: String,
+) -> Result<(), String> {
+    if candidate.len() > MAX_CANDIDATE || mid.len() > 64 {
+        return Err("Nieprawidłowy kandydat".into());
+    }
+    #[cfg(target_os = "linux")]
+    return native_do(&calls, id, |n| {
+        n.candidate(&mid, &candidate);
+        Ok(())
+    });
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (calls, id);
+        Err("Brak natywnego dźwięku".into())
+    }
+}
+
+/// Wyciszenie mikrofonu i głośność rozmówcy (0–100).
+#[tauri::command]
+pub fn call_native_controls(
+    calls: State<'_, Calls>,
+    id: u64,
+    mute: bool,
+    volume: u8,
+) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    return native_do(&calls, id, |n| {
+        n.mute(mute);
+        n.set_volume(f64::from(volume.min(100)) / 100.0);
+        Ok(())
+    });
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (calls, id, mute, volume);
+        Err("Brak natywnego dźwięku".into())
+    }
+}
+
+/// Zamknięcie okna rozmowy kończy rozmowę.
+pub fn window_closed(app: &AppHandle) {
+    let id = lock(&app.state::<Calls>().current).as_ref().map(|c| c.id);
+    if let Some(id) = id {
+        let _ = call_hangup(app.clone(), app.state::<Calls>(), id);
+        let calls = app.state::<Calls>();
+        *lock(&calls.current) = None;
+        #[cfg(target_os = "linux")]
+        lock(&calls.native).take();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn outgoing_numbers_have_bit_31() {
+        assert_eq!(OUT_BASE | (5u64 as u32 & 0x7fff_ffff), 0x8000_0005);
+    }
+}

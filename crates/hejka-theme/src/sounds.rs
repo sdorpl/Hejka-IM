@@ -65,6 +65,14 @@ pub const EVENTS: &[Event] = &[
         id: "transfer_end",
         label: "Zakończony transfer pliku",
     },
+    Event {
+        id: "call_in",
+        label: "Przychodząca rozmowa głosowa",
+    },
+    Event {
+        id: "call_end",
+        label: "Zakończona rozmowa głosowa",
+    },
 ];
 
 /// Czy `id` to znane zdarzenie.

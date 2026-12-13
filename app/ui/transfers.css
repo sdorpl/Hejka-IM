@@ -85,3 +85,12 @@ html.mobile #effects { width: auto; flex-direction: row; flex-wrap: wrap; align-
 html.mobile #effects b { flex-basis: 100%; margin-top: 2px; }
 html.mobile #effects .slider { margin-left: 0; }
 html.mobile #stage { min-height: 240px; }
+/* Okno „Źródła powiadomień” (wzór frmSourceAdd) – lista jak w transferach. */
+body.news-sources-window { display: flex; flex-direction: column; height: 100vh; margin: 0; }
+.ns-add { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 8px; }
+.ns-kinds { display: flex; gap: 6px; flex-wrap: wrap; }
+.ns-head { flex: none; padding: 0 8px 4px; }
+.news-sources-window .transfer-list { flex: 1; min-height: 0; }
+.news-sources-window .t-main { display: flex; flex-direction: column; min-width: 0; }
+.news-sources-window .t-main span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.news-sources-window .transfer.dim b { color: var(--hk-dim); }

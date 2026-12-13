@@ -1,5 +1,5 @@
 // Forma doręczenia (wzór: frmDeliveryType): podgląd obrazka, nawigacja po plikach, „Wyślij jako:”
-// Obrazek / Plik / URL. Chmura (Dropbox, OneDrive) – ✖ (usługi zewnętrzne, docs/PLAN.md).
+// Obrazek / Plik / URL / Bezpośrednio (Jingle – rozwinięcie wzoru). Chmura (Dropbox, OneDrive) – ✖ (usługi zewnętrzne, docs/PLAN.md).
 "use strict";
 
 const { invoke, listen, $, notice } = Hejka;
@@ -37,6 +37,7 @@ async function render() {
   $("#as-image").disabled = !f.image || tooBig || !info.image;
   $("#as-file").disabled = !info.file;
   $("#as-url").disabled = !info.url;
+  $("#as-direct").hidden = !info.direct;
   const img = $("#delivery-image");
   img.removeAttribute("src");
   if (f.image && !f.too_big) {
@@ -74,6 +75,7 @@ async function cancel() {
 $("#as-image").addEventListener("click", () => send("image"));
 $("#as-file").addEventListener("click", () => send("file"));
 $("#as-url").addEventListener("click", () => send("url"));
+$("#as-direct").addEventListener("click", () => send("direct"));
 $("#delivery-cancel").addEventListener("click", cancel);
 $("#delivery-prev").addEventListener("click", () => { view.i = Math.max(0, view.i - 1); render(); });
 $("#delivery-next").addEventListener("click", () => {

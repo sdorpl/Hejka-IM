@@ -583,7 +583,7 @@ wbudowany – `app/ui/icons/`, podmiana – `skin.icons`):
   swoich kolorach)), `view-notifications` (pasek widoków: „Powiadomienia” – ostatnie rozmowy i zdarzenia (32 px, w
   swoich kolorach)).
 - Akcje (maska w kolorze tekstu; ikona skórki – obrazek): `emoticons` (Emotki (pasek rozmowy)), `eraser` (Gumka –
-  wyczyść okno rozmowy), `microphone` (Nagraj wiadomość głosową (pasek rozmowy)), `history` (Historia rozmów),
+  wyczyść okno rozmowy), `microphone` (Nagraj wiadomość głosową (pasek rozmowy)), `call` (Rozmowa głosowa), `call-video` (Rozmowa wideo), `call-end` (Zakończ albo odrzuć rozmowę), `mic-off` (Wycisz mikrofon w rozmowie), `camera-off` (Wyłącz kamerę w rozmowie), `history` (Historia rozmów),
   `attention` (Poproś kontakt o uwagę (pasek rozmowy)), `contact-add` (Dodaj do listy kontaktów), `rooms` (Pokoje
   rozmów, widok „Czaty”), `frame-minimize` (Ramka okna: minimalizuj), `frame-maximize` (Ramka okna: maksymalizuj),
   `frame-restore` (Ramka okna: przywróć (okno zmaksymalizowane)), `tab-list` (Lista zakładek okna rozmów),

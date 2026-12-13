@@ -696,6 +696,10 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
                 crate::files::on_event(app, account, *event);
                 Ok(())
             }
+            Ui::Calls { account, event } => {
+                crate::calls::on_event(app, account, *event);
+                Ok(())
+            }
             Ui::AccountsChanged => {
                 crate::tray::refresh(app);
                 let status =

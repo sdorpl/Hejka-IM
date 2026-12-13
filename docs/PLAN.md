@@ -711,7 +711,7 @@ w `hejka-theme`, test, opis w `docs/DODATKI.md`, zrzut okna.
   obce”; ramki obrazkowe dymków i poświata – `border-image` w arkuszu
   (przykład w skórce wzorcowej).
 
-## Etap 6 – pliki i obrazki ◐
+## Etap 6 – pliki i obrazki ✅
 
 `frmTransfers`, `frmTransferAuth`, `frmDeliveryType` (HTTP File Upload XEP-0363, Jingle/SI), `frmPos`, awatary
 (`frmAvatar`, `frmProfileAvatar`, vCard/PEP). Opis zachowania – `docs/ANALIZA.md` § „Pliki i awatary”. Bez nowych
@@ -742,8 +742,12 @@ zależności: własny klient HTTP/1.1 (`hejka-xmpp::http`, tokio + rustls), SHA-
   do PEP (dane i metadane) i do wizytówki (`PHOTO`), skrót w obecności.
   Przybliżenia: bez „Moje obrazy”, „Auto korekta”, „Naświetlenie”, „Zapisz plik jako…”, ramki przed zapisem
   i „Ustaw jako awatar oryginalny plik”.
-- ☐ Bezpośrednie przesyłanie plików (Jingle XEP-0234, SI XEP-0096) i okno zgody `frmTransferAuth` – później;
-  HTTP File Upload obsługuje każdy współczesny serwer.
+- ✅ Bezpośrednie przesyłanie plików (2026-12-13): wysyłanie Jingle (XEP-0234) przez IBB (XEP-0261/0047) –
+  „Bezpośrednio” w „Formie doręczenia”, samo, gdy serwer nie ma HTTP File Upload albo plik jest ponad jego limit;
+  odbiór Jingle przez IBB i SOCKS5 (XEP-0260/0065, z pośrednikiem nadawcy) oraz starszego SI (XEP-0096) z IBB;
+  zgoda w oknie głównym (wzór `frmTransferAuth`), lista „Transfery plików”, skrót pliku sprawdzany. Testy
+  `hejka-xmpp/tests/jingle.rs`, scenariusz zrzutów `pliki`. Odstępstwa (bez własnych kandydatów SOCKS5, bez
+  wysyłania SI) – `docs/ANALIZA.md`.
 - ✖ Przechwytywanie ekranu (`frmPos`): WebView nie ma przenośnego dostępu do ekranu (Wayland, Android) – zamiast
   tego wklejanie obrazka ze schowka.
 - ✖ Wysyłka przez chmurę (Dropbox, OneDrive w `frmDeliveryType`) – usługi zewnętrzne z kontami użytkownika.
@@ -1073,7 +1077,7 @@ zablokowanych (0191 zamiast list prywatności), TLS bezpośrednio (0368), weryfi
   publicznych serwerów w rdzeniu (`hejka-core::servers`), sprawdzona 2026-12-13 (rejestracja w programie po
   STARTTLS albo strona WWW); polskie działające to tylko jabbim.pl i jabster.pl. Scenariusze `konto`,
   `rejestracja`.
-- ☐ Bezpośrednie przesyłanie plików (SI XEP-0096, XEP-0065, IBB XEP-0047) – w etapie 6.
+- ✅ Bezpośrednie przesyłanie plików (SI XEP-0096, XEP-0065, IBB XEP-0047) – w etapie 6 (2026-12-13).
 - ✖ Listy prywatności (XEP-0016) – wycofywane z serwerów, zastąpione listą zablokowanych (etap 2).
 - ✖ Kompresja strumienia (XEP-0138) – niebezpieczna razem z TLS (ataki CRIME/BREACH), serwery ją wyłączają.
 - ✖ Logowanie bez SASL (`jabber:iq:auth`, XEP-0078), `jabber:iq:agents` – przestarzałe.
@@ -1775,9 +1779,34 @@ i w oknie (`tools/window-test.sh` repozytorium IRC – kopia programu, osobny ka
   z domyślnym serwerem sieci) – czy okno konta ma podpowiadać port; przesyłanie plików (DCC) wymagałoby
   połączeń przychodzących – poza API.
 
-## Etap 10 – multimedia (opcjonalnie) ☐
+## Etap 10 – multimedia i źródła powiadomień ✅ (zlecenie użytkownika 2026-12-13)
 
-Rozmowy głosowe i wideo (Jingle), Centrum Powiadomień (RSS/IMAP).
+Wzór: `frmVOIP` („Rozmowa audio/video”, 432×360), `frmSourceAdd` („Źródła powiadomień”, 626×441),
+`frmSourceRSSEditor` („Kanał RSS/Atom”), `frmSourceMailEditor` („Dodawanie poczty IMAP”). Opis – `docs/ANALIZA.md`
+§ „Rozmowy audio/video” i § „Źródła powiadomień”.
+
+- ✅ **Rozmowy głosowe i wideo:** zamiast własnego p2p wzoru (porty 8010–8016, tylko między AQQ) – standard
+  zgodny z Conversations, Dino, Gajimem: dzwonienie na wszystkie urządzenia (Jingle Message Initiation XEP-0353,
+  także kopie z innych naszych urządzeń – „Odebrano na innym urządzeniu”), sesja Jingle RTP (XEP-0167) z ICE-UDP
+  (XEP-0176), DTLS-SRTP (XEP-0320), BUNDLE (XEP-0338), rtcp-fb/rozszerzenia/źródła (XEP-0293/0294/0339), serwery
+  STUN/TURN z serwera konta (XEP-0215). Media – WebRTC w oknie rozmowy, rdzeń przekłada SDP ↔ Jingle
+  (`hejka-xmpp::sdp`, limity i ochrona przed wstrzyknięciem linii). Wejścia: „Zadzwoń”/„Wideo” na pasku okna
+  rozmów, „Rozmowa głosowa”/„Rozmowa wideo” w menu kontaktu. Przychodząca – pytanie „Odbierz/Odrzuć” w oknie
+  głównym z dzwonkiem co 3 s (dźwięki „Przychodząca/Zakończona rozmowa głosowa”) i powiadomienie systemu. Okno:
+  rozmówca, czas, obraz rozmówcy i własny w rogu, Głośność, Wycisz, Kamera, Zakończ. Jedna rozmowa naraz –
+  kolejna odrzucana sama (wzór „automatycznie odrzucona”). Linux: WebKitGTK z Debiana nie ma WebRTC – dźwięk
+  natywnie przez GStreamer `webrtcbin` (`media.rs`: Opus, tłumienie echa `webrtcdsp`, ICE/DTLS z GStreamera;
+  test łączy dwa obiegi przez przekład SDP ↔ Jingle); ☐ obraz na Linuksie (rozmowa wideo – na razie sam dźwięk).
+  Windows i Android – WebRTC widoku, Android – uprawnienie `CAMERA`. Testy `hejka-xmpp/tests/calls.rs`, `sdp.rs`; scenariusz
+  `rozmowy-zrodla`. ☐ sprawdzenie z prawdziwym klientem (Conversations/Dino) i serwerem z TURN; ☐ widok rozmowy
+  na telefonie (zgoda na mikrofon/kamerę w Androidzie).
+- ✅ **Źródła powiadomień:** kanały RSS/Atom/JSON Feed (`feed-rs`) i skrzynki IMAP (`async-imap`, tylko odczyt –
+  nieprzeczytane w INBOX, TLS albo STARTTLS; hasło w `secrets.json`) sprawdzane co 15 min i przez „Odśwież
+  źródła powiadomień”; nowe wpisy w widoku „Powiadomienia” (jak wpisy wtyczek, rodzaj `news`). Okno „Źródła
+  powiadomień” (przycisk w widoku „Powiadomienia” i menu wiersza): „RSS lub Atom”, „Poczta”, Włącz/Wyłącz,
+  Edycja, Usuń, Odśwież; lista w `news.json`. Pierwsze pobranie kanału – trzy najnowsze wpisy, skrzynki – tylko
+  punkt odniesienia (bez zasypania widoku). Testy `hejka-xmpp/tests/news.rs` (udawany serwer IMAP), `news.rs`.
+  ✖ Facebook, Twitter, Blip, YouTube, Instagram ze wzoru – zamknięte API serwisów.
 
 ## Etap 11 – nieprzeczytane i ostatnie rozmowy ◐
 

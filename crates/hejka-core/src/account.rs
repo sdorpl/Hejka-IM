@@ -338,6 +338,9 @@ pub struct Secrets {
     /// Hasło serwera pośredniczącego (proxy).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     proxy: Option<Secret>,
+    /// Hasła skrzynek pocztowych źródeł powiadomień (identyfikator źródła → hasło).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    mail: BTreeMap<String, Secret>,
 }
 
 impl Secrets {
@@ -363,6 +366,25 @@ impl Secrets {
         self.proxy = (!secret.is_empty()).then_some(secret);
     }
 
+    /// Hasło skrzynki źródła powiadomień `source`.
+    pub fn mail_password(&self, source: &str) -> Option<&Secret> {
+        self.mail.get(source).filter(|s| !s.is_empty())
+    }
+
+    /// Ustawia hasło skrzynki; puste usuwa. Najwyżej 64 skrzynki.
+    pub fn set_mail_password(&mut self, source: &str, secret: Secret) {
+        if secret.is_empty() {
+            self.mail.remove(source);
+        } else if self.mail.len() < 64 || self.mail.contains_key(source) {
+            self.mail.insert(source.to_owned(), secret);
+        }
+    }
+
+    /// Zostawia hasła tylko istniejących skrzynek.
+    pub fn retain_mail(&mut self, keep: impl Fn(&str) -> bool) {
+        self.mail.retain(|k, _| keep(k));
+    }
+
     /// Usuwa hasła kont, których nie ma na liście, i hasła niespełniające limitów.
     pub fn retain_accounts(&mut self, list: &AccountList) {
         self.passwords.retain(|id, s| {
@@ -375,6 +397,9 @@ impl Secrets {
         {
             self.proxy = None;
         }
+        self.mail.retain(|k, s| {
+            crate::events::valid_news_source(k) && s.0.len() <= MAX_PASSWORD && !s.0.contains('\0')
+        });
     }
 }
 

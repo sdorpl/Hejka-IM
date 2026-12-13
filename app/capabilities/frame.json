@@ -6,6 +6,8 @@
   "windows": [
     "main",
     "chat",
+    "call",
+    "news-sources",
     "settings",
     "archive",
     "console",

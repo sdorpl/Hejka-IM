@@ -1,13 +1,17 @@
-//! Mikrofon w oknie rozmowy na Linuksie (nagranie wiadomości głosowej). WebKitGTK ma domyślnie
-//! wyłączone `getUserMedia`, a wry go nie włącza: tu włączamy strumienie mediów w ustawieniach
-//! widoku i przyjmujemy **tylko** prośby o sam mikrofon (bez kamery i bez ekranu). Prośbę daje
-//! dopiero kliknięcie przycisku mikrofonu – strona programu nie nagrywa sama. Inne systemy:
-//! WebView2 pyta o zgodę sam, Android – Tauri (uprawnienie `RECORD_AUDIO`).
+//! Mikrofon i kamera na Linuksie. WebKitGTK ma domyślnie wyłączone `getUserMedia`, a wry
+//! go nie włącza: tu włączamy je w ustawieniach widoku tylko w dwóch oknach – w oknie rozmów
+//! (nagranie wiadomości głosowej: **tylko** mikrofon, bez kamery i ekranu) i w oknie rozmowy
+//! głosowej/wideo (etap 10: mikrofon i kamera; bez przechwytywania ekranu – dźwięk rozmowy na
+//! Linuksie idzie natywnie, `media.rs`, bo WebKitGTK z Debiana nie ma WebRTC). Prośbę daje
+//! dopiero działanie użytkownika (przycisk mikrofonu, rozpoczęcie albo odebranie rozmowy). Inne
+//! systemy: WebView2 pyta o zgodę sam, Android – Tauri (`RECORD_AUDIO`, `CAMERA`).
 
 use tauri::WebviewWindow;
 
-/// Okno, w którym wolno nagrywać.
+/// Okno, w którym wolno nagrywać (sam mikrofon).
 const RECORDING_WINDOW: &str = "chat";
+/// Okno rozmowy głosowej i wideo (mikrofon, kamera, WebRTC).
+pub const CALL_WINDOW: &str = "call";
 
 /// Czy prośba dotyczy samego dźwięku (mikrofonu).
 #[cfg_attr(mobile, allow(dead_code))]
@@ -15,12 +19,24 @@ pub fn audio_only(audio: bool, video: bool) -> bool {
     audio && !video
 }
 
-/// Po zbudowaniu okna rozmowy: mikrofon dla nagrań (Linux).
+/// Czy prośba o urządzenie jest dozwolona w oknie `label` (dźwięk, obraz z kamery).
+#[cfg_attr(mobile, allow(dead_code))]
+pub fn allowed(label: &str, audio: bool, video: bool) -> bool {
+    match label {
+        RECORDING_WINDOW => audio_only(audio, video),
+        CALL_WINDOW => audio || video,
+        _ => false,
+    }
+}
+
+/// Po zbudowaniu okna: mikrofon dla nagrań, mikrofon i kamera dla rozmów (Linux).
 #[cfg_attr(mobile, allow(dead_code))]
 pub fn allow_microphone(w: &WebviewWindow) {
-    if w.label() != RECORDING_WINDOW {
+    if w.label() != RECORDING_WINDOW && w.label() != CALL_WINDOW {
         return;
     }
+    #[cfg(target_os = "linux")]
+    let label = w.label().to_owned();
     #[cfg(target_os = "linux")]
     {
         let res = w.with_webview(|pw| {
@@ -33,9 +49,11 @@ pub fn allow_microphone(w: &WebviewWindow) {
             if let Some(settings) = WebViewExt::settings(&view) {
                 settings.set_enable_media_stream(true);
             }
-            view.connect_permission_request(|_, req| {
+            view.connect_permission_request(move |_, req| {
                 match req.downcast_ref::<UserMediaPermissionRequest>() {
-                    Some(m) if audio_only(m.is_for_audio_device(), m.is_for_video_device()) => {
+                    Some(m)
+                        if allowed(&label, m.is_for_audio_device(), m.is_for_video_device()) =>
+                    {
                         req.allow()
                     }
                     _ => req.deny(),
@@ -57,5 +75,14 @@ mod tests {
         assert!(!super::audio_only(true, true));
         assert!(!super::audio_only(false, true));
         assert!(!super::audio_only(false, false));
+    }
+
+    #[test]
+    fn camera_only_in_the_call_window() {
+        assert!(super::allowed("call", true, true));
+        assert!(super::allowed("call", false, true));
+        assert!(!super::allowed("chat", true, true));
+        assert!(super::allowed("chat", true, false));
+        assert!(!super::allowed("main", true, false));
     }
 }

@@ -1,0 +1,302 @@
+// Rozmowa audio/video (wzór: frmVOIP – „Rozmawiasz z:”, czas rozmowy, „Głośność”, „Zakończ”).
+// Media – WebRTC w tym oknie; sygnalizacja przez rdzeń (Jingle RTP, XEP-0353): oferta, odpowiedź
+// i kandydaci idą komendami `call_sdp` / `call_candidate`, od rozmówcy – zdarzeniem „call-event”.
+"use strict";
+
+const { invoke, listen, $, notice } = Hejka;
+const appWindow = window.__TAURI__.window.getCurrentWindow();
+
+const view = {
+  call: null,
+  pc: null,
+  local: null,
+  servers: null,
+  // Kandydaci rozmówcy przed jego opisem sesji – dodawani po `setRemoteDescription`.
+  pending: [],
+  remoteSet: false,
+  started: 0,
+  timer: null,
+  ended: false,
+  // Zdarzenia przed przygotowaniem WebRTC (np. oferta przed mikrofonem).
+  queue: [],
+  ready: false,
+  // Linux: dźwięk natywnie (GStreamer) – WebKitGTK z Debiana nie ma WebRTC.
+  native: false,
+};
+
+function status(text) {
+  $("#call-status").textContent = text;
+}
+
+function tick() {
+  if (!view.started) return;
+  const s = Math.floor((Date.now() - view.started) / 1000);
+  const p = (n) => String(n).padStart(2, "0");
+  $("#call-time").textContent = `${p(Math.floor(s / 3600))}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}`;
+}
+
+/** Serwery STUN/TURN konta (XEP-0215) → `iceServers` WebRTC. */
+function iceServers(list) {
+  return (list || []).map((s) => {
+    const host = s.host.includes(":") && !s.host.startsWith("[") ? `[${s.host}]` : s.host;
+    const port = s.port ? `:${s.port}` : "";
+    const transport = s.kind !== "stun" && s.transport ? `?transport=${s.transport}` : "";
+    const entry = { urls: `${s.kind}:${host}${port}${transport}` };
+    if (s.username) entry.username = s.username;
+    if (s.password) entry.credential = s.password;
+    return entry;
+  });
+}
+
+async function media() {
+  try {
+    return await navigator.mediaDevices.getUserMedia({ audio: true, video: view.call.video });
+  } catch (e) {
+    // Bez kamery – sam dźwięk (wzór: rozmowa głosowa).
+    if (view.call.video) {
+      try {
+        notice("Kamera niedostępna – rozmowa tylko głosowa.");
+        return await navigator.mediaDevices.getUserMedia({ audio: true });
+      } catch {
+        // dalej – błąd mikrofonu
+      }
+    }
+    throw new Error(`Nie wykryto mikrofonu albo brak do niego dostępu (${e.message || e}).`);
+  }
+}
+
+function setupPeer() {
+  const pc = new RTCPeerConnection({ iceServers: iceServers(view.servers), bundlePolicy: "max-bundle" });
+  for (const t of view.local.getTracks()) pc.addTrack(t, view.local);
+  pc.onicecandidate = (ev) => {
+    if (!ev.candidate || !ev.candidate.candidate) return;
+    invoke("call_candidate", { id: view.call.id, mid: ev.candidate.sdpMid || "0", candidate: ev.candidate.candidate })
+      .catch(() => {});
+  };
+  pc.ontrack = (ev) => {
+    const stream = ev.streams[0] || new MediaStream([ev.track]);
+    if (ev.track.kind === "video") {
+      $("#remote-video").srcObject = stream;
+      $("#remote-video").hidden = false;
+    } else {
+      $("#remote-audio").srcObject = stream;
+    }
+  };
+  pc.onconnectionstatechange = () => {
+    const s = pc.connectionState;
+    if (s === "connected") {
+      status("");
+      if (!view.started) {
+        view.started = Date.now();
+        view.timer = setInterval(tick, 500);
+      }
+    } else if (s === "failed") {
+      finish("Błąd połączenia. Rozmowa głosowa nie mogła zostać nawiązana.", true);
+    } else if (s === "disconnected") {
+      status("Połączenie przerwane – próba wznowienia…");
+    }
+  };
+  view.pc = pc;
+}
+
+async function remoteDescription(type, sdp) {
+  await view.pc.setRemoteDescription({ type, sdp });
+  view.remoteSet = true;
+  for (const c of view.pending.splice(0)) await addCandidate(c);
+}
+
+async function addCandidate(c) {
+  if (!view.remoteSet) { view.pending.push(c); return; }
+  try {
+    await view.pc.addIceCandidate({ candidate: c.candidate, sdpMid: c.mid });
+  } catch {
+    // Kandydat, którego WebRTC nie przyjmuje (np. inny rodzaj adresu) – pomijany.
+  }
+}
+
+async function handle(ev) {
+  if (view.ended) return;
+  if (!view.ready && !["servers", "ended", "native-state", "native-error"].includes(ev.kind)) { view.queue.push(ev); return; }
+  try {
+    if (view.native) return await handleNative(ev);
+    switch (ev.kind) {
+      case "servers":
+        view.servers = ev.servers;
+        await start();
+        break;
+      case "proceed": {
+        status("Łączenie…");
+        const offer = await view.pc.createOffer();
+        await view.pc.setLocalDescription(offer);
+        await invoke("call_sdp", { id: view.call.id, sdp: view.pc.localDescription.sdp });
+        break;
+      }
+      case "sdp":
+        if (ev.offer) {
+          await remoteDescription("offer", ev.sdp);
+          const answer = await view.pc.createAnswer();
+          await view.pc.setLocalDescription(answer);
+          await invoke("call_sdp", { id: view.call.id, sdp: view.pc.localDescription.sdp });
+        } else {
+          await remoteDescription("answer", ev.sdp);
+        }
+        break;
+      case "candidate":
+        await addCandidate(ev);
+        break;
+      case "ended":
+        finish(ev.reason, false);
+        break;
+      default:
+    }
+  } catch (e) {
+    finish(`Błąd połączenia. Rozmowa głosowa nie mogła zostać nawiązana. (${e.message || e})`, true);
+  }
+}
+
+/** Natywny dźwięk (Linux – WebKitGTK bez WebRTC): rdzeń prowadzi obieg GStreamer, okno steruje. */
+async function handleNative(ev) {
+  const id = view.call.id;
+  switch (ev.kind) {
+    case "servers":
+      await invoke("call_native_start", { id, servers: ev.servers || [] });
+      view.ready = true;
+      if (view.call.video) notice("Na Linuksie rozmowa wideo działa na razie tylko z dźwiękiem.");
+      for (const q of view.queue.splice(0)) await handleNative(q);
+      break;
+    case "proceed":
+      status("Łączenie…");
+      await invoke("call_native_offer", { id });
+      break;
+    case "sdp":
+      await invoke("call_native_remote", { id, sdp: ev.sdp, offer: ev.offer });
+      break;
+    case "candidate":
+      await invoke("call_native_candidate", { id, mid: ev.mid, candidate: ev.candidate });
+      break;
+    case "native-state":
+      if (ev.state === "connected") {
+        status("");
+        if (!view.started) {
+          view.started = Date.now();
+          view.timer = setInterval(tick, 500);
+        }
+      } else if (ev.state === "failed") {
+        finish("Błąd połączenia. Rozmowa głosowa nie mogła zostać nawiązana.", true);
+      } else if (ev.state === "disconnected") {
+        status("Połączenie przerwane – próba wznowienia…");
+      }
+      break;
+    case "native-error":
+      finish(`Błąd połączenia. Rozmowa głosowa nie mogła zostać nawiązana. (${ev.error})`, true);
+      break;
+    case "ended":
+      finish(ev.reason, false);
+      break;
+    default:
+  }
+}
+
+function nativeControls() {
+  if (!view.native || !view.call || view.ended) return;
+  invoke("call_native_controls", { id: view.call.id, mute: $("#mute").getAttribute("aria-pressed") === "true",
+    volume: Number($("#volume").value) }).catch(() => {});
+}
+
+/** Mikrofon (i kamera), potem WebRTC; zdarzenia, które przyszły wcześniej, idą po kolei. */
+async function start() {
+  if (view.pc) return;
+  view.local = await media();
+  const hasVideo = view.local.getVideoTracks().length > 0;
+  $("#local-video").srcObject = view.local;
+  $("#local-video").hidden = !hasVideo;
+  $("#camera").hidden = !hasVideo;
+  setupPeer();
+  view.ready = true;
+  for (const ev of view.queue.splice(0)) await handle(ev);
+}
+
+/** Koniec rozmowy: powód w oknie (wzór: „Zakończono.”), WebRTC i urządzenia zwolnione. */
+function finish(reason, hangup) {
+  if (view.ended) return;
+  view.ended = true;
+  if (hangup && view.call) invoke("call_hangup", { id: view.call.id }).catch(() => {});
+  if (view.pc) view.pc.close();
+  if (view.local) view.local.getTracks().forEach((t) => t.stop());
+  clearInterval(view.timer);
+  status(reason || "Zakończono.");
+  $("#remote-video").hidden = true;
+  $("#local-video").hidden = true;
+  $("#hangup").textContent = "Zamknij";
+  $("#mute").disabled = true;
+  $("#camera").disabled = true;
+}
+
+$("#hangup").addEventListener("click", () => {
+  if (view.ended) { appWindow.close(); return; }
+  finish("Rozmowa głosowa została zakończona.", true);
+});
+$("#mute").addEventListener("click", () => {
+  if (view.native) {
+    const muted = $("#mute").getAttribute("aria-pressed") !== "true";
+    $("#mute").setAttribute("aria-pressed", String(muted));
+    $("#mute").title = muted ? "Włącz mikrofon" : "Wycisz mikrofon";
+    nativeControls();
+    return;
+  }
+  if (!view.local) return;
+  const muted = $("#mute").getAttribute("aria-pressed") !== "true";
+  view.local.getAudioTracks().forEach((t) => { t.enabled = !muted; });
+  $("#mute").setAttribute("aria-pressed", String(muted));
+  $("#mute").title = muted ? "Włącz mikrofon" : "Wycisz mikrofon";
+});
+$("#camera").addEventListener("click", () => {
+  if (!view.local) return;
+  const off = $("#camera").getAttribute("aria-pressed") !== "true";
+  view.local.getVideoTracks().forEach((t) => { t.enabled = !off; });
+  $("#camera").setAttribute("aria-pressed", String(off));
+  $("#camera").title = off ? "Włącz kamerę" : "Wyłącz kamerę";
+  $("#local-video").hidden = off;
+});
+$("#volume").addEventListener("input", (ev) => {
+  nativeControls();
+  const v = Number(ev.target.value) / 100;
+  $("#remote-audio").volume = v;
+  $("#remote-video").volume = v;
+});
+document.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape" && view.ended) appWindow.close();
+});
+
+async function load() {
+  view.native = await invoke("call_native_available").catch(() => false);
+  if (!view.native && (!window.RTCPeerConnection || !navigator.mediaDevices)) {
+    const r = await invoke("call_ready").catch(() => null);
+    if (r) view.call = r.call;
+    finish("Ten system nie obsługuje rozmów audio/video w oknie programu (brak WebRTC).", true);
+    return;
+  }
+  // Nasłuch przed `call_ready` (zdarzenia tuż po nim by przepadły); do tego czasu – bufor.
+  let chain = Promise.resolve();
+  const run = (ev) => { chain = chain.then(() => handle(ev)); };
+  const early = [];
+  let live = false;
+  await listen("call-event", (ev) => (live ? run(ev) : early.push(ev)));
+  let r;
+  try {
+    r = await invoke("call_ready");
+  } catch (e) {
+    status(String(e));
+    return;
+  }
+  view.call = r.call;
+  $("#call-name").textContent = r.call.name;
+  $("#call-jid").textContent = r.call.jid;
+  document.title = `Rozmowa audio/video – ${r.call.name}`;
+  status(r.call.incoming ? "Łączenie…" : "Dzwonię…");
+  // Najpierw zdarzenia z kolejki, potem bieżące – po kolei, jedno po drugim.
+  for (const ev of r.events) run(ev);
+  for (const ev of early.splice(0)) run(ev);
+  live = true;
+}
+load();

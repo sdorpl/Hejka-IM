@@ -427,6 +427,17 @@ impl AppState {
         self.edit_secrets(|s| s.set_proxy_password(secret))
     }
 
+    /// Hasło skrzynki źródła powiadomień.
+    pub fn mail_password(&self, source: &str) -> Option<Secret> {
+        self.lock().secrets.mail_password(source).cloned()
+    }
+
+    /// Zapisuje hasło skrzynki (puste usuwa).
+    pub fn set_mail_password(&self, source: &str, password: String) -> Result<(), String> {
+        let secret = Secret::new(password).map_err(|e| e.to_string())?;
+        self.edit_secrets(|s| s.set_mail_password(source, secret))
+    }
+
     /// Zapisuje nowe hasło konta, jeśli konto miało zapamiętane (po zmianie hasła na serwerze).
     pub fn replace_saved_password(&self, id: AccountId, secret: Secret) -> Result<bool, String> {
         if self.lock().secrets.password(id).is_none() {

@@ -218,8 +218,12 @@
       { label: "Oznacz wszystkie jako przeczytane", action: () =>
         invoke("unread_mark_all_read", { account: null }).catch(notice) },
       { label: "Usuń wszystko z widoku", danger: true, action: () => invoke("recent_clear").catch(notice) },
-      // API 3: źródła powiadomień wtyczek dostają „news-fetch”.
-      { label: "Odśwież wpisy wtyczek", action: () => invoke("news_fetch").catch(notice) },
+      // Kanały RSS/Atom i poczta (etap 10) oraz źródła wtyczek (API 3, „news-fetch”).
+      { label: "Odśwież źródła powiadomień", icon: "refresh", action: () => {
+        invoke("news_refresh").catch(notice);
+        invoke("news_fetch").catch(notice);
+      } },
+      { label: "Źródła powiadomień…", icon: "settings", action: () => invoke("open_news_sources").catch(notice) },
     ].filter((it) => it !== undefined), x, y, { head: rowHead(r) });
   }
 
@@ -319,6 +323,7 @@
     if (b.dataset.tab === "events") show();
     else hide(b.dataset.tab);
   }));
+  $("#ev-sources").addEventListener("click", () => invoke("open_news_sources").catch(notice));
   document.querySelectorAll("#ev-filter [data-filter]").forEach((b) =>
     b.addEventListener("click", () => setFilter(b.dataset.filter === "unread")));
   $("#ev-list").addEventListener("keydown", (ev) => {

@@ -11,7 +11,9 @@ pub mod console;
 pub mod custom;
 pub mod dns;
 pub mod http;
+pub mod news;
 pub mod register;
+pub mod sdp;
 mod session;
 pub mod stream;
 mod tap;
@@ -352,8 +354,54 @@ pub enum Command {
         name: String,
         data: serde_json::Value,
     },
+    /// Bezpośrednie przesyłanie pliku (Jingle, XEP-0234): oferta do rozmówcy `to` (adres z zasobem
+    /// albo bez – wtedy zasób o najwyższym priorytecie); `transfer` – numer z aplikacji (bit 31
+    /// ustawiony). Porcje – na prośbę [`Event::FileNext`], koniec – [`Event::FileEnd`].
+    FileSend {
+        transfer: u32,
+        to: String,
+        name: String,
+        size: u64,
+        media_type: Option<String>,
+    },
+    /// Porcja wysyłanego pliku (odpowiedź na [`Event::FileNext`]); pusta – błąd odczytu.
+    FileChunk { transfer: u32, data: Vec<u8> },
+    /// Decyzja o ofercie [`Event::FileOffer`] (wzór: okno zgody `frmTransferAuth`).
+    FileAnswer { transfer: u32, accept: bool },
+    /// Przerwanie transferu.
+    FileCancel { transfer: u32 },
+    /// Rozmowa głosowa albo wideo (XEP-0353 + Jingle RTP): zaproszenie do rozmówcy `to` (adres bez
+    /// zasobu); `call` – numer z aplikacji (bit 31 ustawiony).
+    CallStart { call: u32, to: String, video: bool },
+    /// Odebranie rozmowy z [`Event::CallIncoming`].
+    CallAccept { call: u32 },
+    /// Odrzucenie (`reject`) albo zakończenie rozmowy.
+    CallHangup { call: u32, reject: bool },
+    /// Opis sesji z okna (WebRTC): oferta po [`Event::CallProceed`] albo odpowiedź na ofertę.
+    CallSdp { call: u32, sdp: String },
+    /// Kandydat ICE z okna (linia `candidate:…` i `mid` treści).
+    CallCandidate {
+        call: u32,
+        mid: String,
+        candidate: String,
+    },
+    /// Serwery STUN/TURN serwera konta (XEP-0215) – wynik w [`Event::CallServers`].
+    CallServers { call: u32 },
     /// Zakończenie połączenia.
     Disconnect,
+}
+
+/// Serwer STUN/TURN z serwera konta (XEP-0215) – dla WebRTC w oknie rozmowy.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct IceServer {
+    /// `stun`, `turn` albo `turns`.
+    pub kind: String,
+    pub host: String,
+    pub port: Option<u16>,
+    /// `udp` albo `tcp`.
+    pub transport: Option<String>,
+    pub username: Option<String>,
+    pub password: Option<String>,
 }
 
 /// Zakładka pokoju na serwerze (XEP-0402, wstecz XEP-0048) – ulubiony pokój wspólny dla
@@ -839,6 +887,48 @@ pub enum Event {
     },
     /// Nie dostaliśmy miejsca na plik.
     UploadFailed { id: String, reason: String },
+    /// Rozmówca chce wysłać plik bezpośrednio (Jingle albo SI); odpowiedź – [`Command::FileAnswer`].
+    /// `size` 0 – nieznany. Nazwa oczyszczona, rozmiar do 1 GiB.
+    FileOffer {
+        transfer: u32,
+        from: String,
+        name: String,
+        size: u64,
+    },
+    /// Odebrana porcja pliku (po kolei).
+    FileData { transfer: u32, data: Vec<u8> },
+    /// Prośba o porcję wysyłanego pliku od bajtu `offset`, do `max` bajtów.
+    FileNext {
+        transfer: u32,
+        offset: u64,
+        max: usize,
+    },
+    /// Koniec transferu: sukces albo powód („odrzucony”, „przerwany” – przez użytkownika).
+    FileEnd {
+        transfer: u32,
+        result: Result<(), String>,
+    },
+    /// Rozmówca dzwoni (`video` – z obrazem); odpowiedź – [`Command::CallAccept`] albo
+    /// [`Command::CallHangup`].
+    CallIncoming {
+        call: u32,
+        from: String,
+        video: bool,
+    },
+    /// Rozmówca odebrał – okno tworzy ofertę ([`Command::CallSdp`]).
+    CallProceed { call: u32 },
+    /// Opis sesji rozmówcy dla WebRTC: oferta (`offer`) albo odpowiedź.
+    CallRemoteSdp { call: u32, sdp: String, offer: bool },
+    /// Kandydat ICE rozmówcy.
+    CallCandidate {
+        call: u32,
+        mid: String,
+        candidate: String,
+    },
+    /// Serwery STUN/TURN (może być pusta lista).
+    CallServers { call: u32, servers: Vec<IceServer> },
+    /// Rozmowa zakończona (powód do pokazania).
+    CallEnded { call: u32, reason: String },
     /// Błąd, który nie kończy połączenia.
     Error(String),
     /// Połączenie zakończone (na polecenie albo po [`Event::AuthFailed`]).

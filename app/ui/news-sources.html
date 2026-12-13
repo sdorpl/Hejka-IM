@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="pl" data-hk-window="news-sources">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Źródła powiadomień</title>
+  <link rel="stylesheet" href="main.css">
+  <link rel="stylesheet" href="transfers.css">
+  <script src="common.js" defer></script>
+  <script src="news-sources.js" defer></script>
+</head>
+<body class="news-sources-window">
+  <div id="notices" aria-live="polite"></div>
+  <section class="ns-add">
+    <span class="dim">Kliknij na źródło informacji w celu jego dodania:</span>
+    <div class="ns-kinds">
+      <button type="button" class="button" id="add-rss" data-icon="link">RSS lub Atom</button>
+      <button type="button" class="button" id="add-mail" data-icon="message">Poczta</button>
+    </div>
+  </section>
+  <span class="dim ns-head">Lista dodanych źródeł:</span>
+  <ul id="sources" class="transfer-list" tabindex="0"></ul>
+  <footer id="transfer-bar">
+    <button type="button" class="button" id="toggle" disabled>Wyłącz</button>
+    <button type="button" class="button" id="edit" data-icon="edit" disabled>Edycja</button>
+    <button type="button" class="button" id="remove" data-icon="delete" disabled>Usuń</button>
+    <span class="spacer"></span>
+    <button type="button" class="button" id="refresh" data-icon="refresh">Odśwież</button>
+    <button type="button" class="button" id="close">Zamknij</button>
+  </footer>
+</body>
+</html>

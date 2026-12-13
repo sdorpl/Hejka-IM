@@ -1879,6 +1879,63 @@ Zestawienie formularzy i tekstów (`TFRMTRANSFERS.dfm`, `TFRMDELIVERYTYPE.dfm`, 
   32–96 px); efekty liczone na pikselach (bez `ctx.filter`, którego WebKitGTK nie wszędzie ma); JPG z jakością
   obniżaną do zmieszczenia w 100 KB, znak ✔/✖ przy rozmiarze jak wzór.
 
+- **Bezpośrednie przesyłanie (2026-12-13, etap 6)** – wzór miał SI z okna zgody `frmTransferAuth`; Hejka:
+  - *Wysyłanie:* Jingle File Transfer (XEP-0234) przez IBB (XEP-0261/0047), porcje po 4096 B, do 8 w drodze bez
+    czekania na potwierdzenie. Adresat – zasób rozmówcy o najwyższym priorytecie (z obecności); rozmówca
+    niepołączony – komunikat. Okno „Forma doręczenia” ma „Bezpośrednio”; bez serwera plików (HTTP File Upload)
+    albo plik ponad jego limit – „Plik” i „Obrazek” idą bezpośrednio same, „URL” wymaga serwera. Limit 100 MB.
+  - *Odbiór:* oferta Jingle z IBB albo SOCKS5 (XEP-0260 – łączymy się z kandydatami nadawcy, także z jego
+    pośrednikiem XEP-0065, bez własnych kandydatów; gdy nikt się nie połączy – `candidate-error` i czekanie na
+    przejście nadawcy na IBB, `transport-replace`) oraz starsze SI (XEP-0096) z IBB. Pytanie w oknie głównym
+    („Przyjęcie pliku”, Przyjmij/Odrzuć – jak pliki sieci z wtyczek), pozycja w „Transferach plików”, plik do
+    folderu odebranych, zdarzenie „Odebrano plik”. Skrót z oferty (SHA-256, SHA-1) sprawdzany po odbiorze.
+  - *Granice danych:* tylko IQ od pełnego adresu rozmówcy transferu; porcja do rozmiaru bloku, po kolei (`seq`),
+    nie ponad zapowiedziany rozmiar ani 1 GiB; do 32 transferów naraz na koncie; do 8 kandydatów SOCKS5. Obca
+    aplikacja Jingle (np. rozmowa głosowa bez obsługi) – `unsupported-applications`.
+  - *Odstępstwa:* wysyłanie tylko przez IBB (bez własnych kandydatów SOCKS5 – adres komputera nie trafia do
+    rozmówcy; IBB działa przez każdy serwer); wysyłanie SI – ✖ (klienty bez Jingle dostają plik przez serwer).
+
+## Rozmowy audio/video (wzór: `frmVOIP`; etap 10, 2026-12-13)
+
+- **Wzór:** okno „Rozmowa audio/video” (432×360): „Rozmawiasz z:”, JID, stan, czas `00:00:00`, „Głośność”,
+  „Zakończ”, obraz 320×240 z własnym w rogu; odbiór „Odbierz/Odrzuć”, komunikaty `VOIPRejected`, `VOIPError`,
+  `VOIPEnd`, `VOIPSenderCancel`, `VOIPAutoRejected`, dźwięki `SoundCallIn`, `SoundCallEnd`. Media szły własnym
+  połączeniem p2p AQQ (porty TCP 8010–8016) – niezgodnym z innymi klientami.
+- **Hejka:** sygnalizacja XMPP jak współczesne klienty – XEP-0353 (propose → proceed/reject/retract, kopie
+  z innych urządzeń), Jingle RTP (XEP-0167) z ICE-UDP (XEP-0176), DTLS-SRTP (XEP-0320), BUNDLE (XEP-0338),
+  XEP-0293/0294/0339; sesja bez zaproszenia (`session-initiate` od starszych klientów) też dzwoni. Media – WebRTC
+  w oknie rozmowy (`call.js`); rdzeń przekłada SDP ↔ Jingle (`hejka-xmpp::sdp`), kandydaci ICE na bieżąco
+  (`transport-info`). Serwery STUN/TURN – tylko z serwera konta (XEP-0215), bez publicznych serwerów firm
+  trzecich (adres użytkownika nie trafia do obcych).
+- **Okno:** jak wzór plus „Wycisz” i „Kamera”; bez „Zrób zdjęcie” i „Aby móc mówić przytrzymaj CTRL” (tryb
+  krótkofalówki wzoru – zbędny przy WebRTC z tłumieniem echa). Koniec – powód w oknie, „Zakończ” zmienia się na
+  „Zamknij”; zamknięcie okna kończy rozmowę.
+- **Granice danych:** wiadomości dzwonienia tylko od rozmówcy rozmowy; SDP z okna do 64 KiB, kandydat do 1 KiB;
+  z sieci – limity treści, ładunków i kandydatów, wartości bez znaków sterujących (nie da się dopisać linii
+  SDP); najwyżej 4 rozmowy na konto w rdzeniu, jedna w programie.
+- **Linux (WebKitGTK):** WebKitGTK z Debiana jest zbudowany bez WebRTC (`RTCPeerConnection` nie istnieje mimo
+  ustawienia `enable-webrtc`), więc dźwięk idzie natywnie: GStreamer `webrtcbin` w programie (`media.rs`) –
+  mikrofon → (tłumienie echa `webrtcdsp`) → Opus; strumień rozmówcy → mikser → głośność → sonda echa → głośnik.
+  Opis sesji i kandydaci idą tą samą drogą co z WebRTC widoku (przekład `hejka-xmpp::sdp`); okno steruje
+  (start, wyciszenie, głośność) i dostaje stan połączenia. Obraz na Linuksie – jeszcze nie (rozmowa wideo
+  zostaje głosową, z komunikatem).
+
+## Źródła powiadomień (wzór: `frmSourceAdd`, `frmSourceRSSEditor`, `frmSourceMailEditor`; etap 10)
+
+- **Wzór:** „Kreator centrum powiadomień” i okno „Źródła powiadomień” (RSS lub Atom, Poczta, Facebook, Twitter,
+  Blip; Włącz/Wyłącz, Edycja, Usuń, Zamknij); „Kanał RSS/Atom” (adres, nazwa), „Dodawanie poczty IMAP” (nazwa
+  skrzynki, użytkownik, hasło, serwer, port, „Serwer wymaga połączeń szyfrowanych SSL/TLS”), komunikaty
+  `NewsMailBadAuth`, `NewsMailFormNotValid`.
+- **Hejka:** okno „Źródła powiadomień” z dwoma rodzajami (RSS lub Atom, Poczta) i listą (nazwa, rodzaj, adres,
+  stan: działa / błąd / liczba nieprzeczytanych), edytory jak we wzorze (okna pytań). Wpisy – w widoku
+  „Powiadomienia” (etap 11) razem z wpisami wtyczek: kanał – tytuł, opis, odnośnik `https`; poczta – „skrzynka:
+  temat”, „Od: …” (nagłówki MIME dekodowane). Sprawdzanie co 15 min, „Odśwież” w oknie i w menu widoku.
+- **Odstępstwa:** bez kreatora (okno źródeł wystarcza); serwisy społecznościowe ✖ (zamknięte API); poczta tylko
+  IMAP (jak wzór), bez szyfrowania – odmowa (wyjątek: serwer na tym komputerze w testach).
+- **Granice danych:** kanał do 4 MiB (klient HTTP programu: pośrednik, bez sieci lokalnej), do 50 wpisów,
+  teksty bez HTML i znaków sterujących; poczta – `EXAMINE` (tylko odczyt), do 20 nowych naraz, limit 40 s;
+  `news.json` zapis atomowy, uszkodzony – bez nadpisania; hasła skrzynek w `secrets.json`.
+
 ## Android (własne – wzór nie miał wersji na telefon)
 
 - Jedno okno: okna programu otwierają się jako widoki na całym ekranie, nad listą kontaktów, z paskiem tytułu

@@ -9,7 +9,8 @@ Stan prac i kolejność etapów: `docs/PLAN.md`; ustalenia o zachowaniu okien: `
 ## Budowa
 
 Wymagania (Linux): Rust ≥ 1.88, WebKitGTK 4.1 i biblioteki Tauri 2 (`libwebkit2gtk-4.1-dev`, `libgtk-3-dev`,
-`librsvg2-dev`, do ikony w zasobniku `libayatana-appindicator3-dev`; powiązanie adresów `xmpp:` korzysta
+`librsvg2-dev`, do ikony w zasobniku `libayatana-appindicator3-dev`, do rozmów audio GStreamer z `webrtcbin` –
+`libgstreamer1.0-dev`, `libgstreamer-plugins-base1.0-dev`, `libgstreamer-plugins-bad1.0-dev`; powiązanie adresów `xmpp:` korzysta
 z `xdg-mime`), opcjonalnie `tauri-cli` (`cargo install tauri-cli`).
 
 ```bash
@@ -98,7 +99,8 @@ tools/screenshots.sh target/release/hejka-im
 ## Dane użytkownika
 
 Ustawienia i konta są w katalogu danych systemu (Linux: `~/.local/share/hejka-im/`). Pliki to `settings.json`,
-`accounts.json`, `notes.json` (wlepki centrum akcji) i `secrets.json`. Ostatni zawiera hasła kont i proxy i jest
+`accounts.json`, `notes.json` (wlepki centrum akcji), `news.json` (źródła powiadomień: kanały RSS/Atom i skrzynki
+IMAP) i `secrets.json`. Ostatni zawiera hasła kont, proxy i skrzynek pocztowych i jest
 czytelny tylko dla właściciela. Zmienna `HEJKA_DATA_DIR` (ścieżka bezwzględna) wskazuje inny katalog, co służy
 do testów. Dodatki leżą w `addons/`
 (`skins/`, `emoticons/`, `sounds/`, `plugins/`), stan wtyczek – w `plugins.json`. Paczkę `.hjk` instaluje się z menu Program → „Zainstaluj dodatek z pliku…”,

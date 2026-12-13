@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="pl" data-hk-window="call">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Rozmowa audio/video</title>
+  <link rel="stylesheet" href="main.css">
+  <link rel="stylesheet" href="call.css">
+  <script src="common.js" defer></script>
+  <script src="call.js" defer></script>
+</head>
+<body class="call-window">
+  <div id="notices" aria-live="polite"></div>
+  <header id="call-head">
+    <span id="call-avatar" class="avatar-img empty" aria-hidden="true"></span>
+    <span class="call-who">
+      <span class="dim">Rozmawiasz z:</span>
+      <b id="call-name"></b>
+      <span id="call-jid" class="dim"></span>
+    </span>
+    <span id="call-time" title="Czas rozmowy">00:00:00</span>
+  </header>
+  <main id="call-stage">
+    <video id="remote-video" autoplay playsinline hidden></video>
+    <video id="local-video" autoplay playsinline muted hidden></video>
+    <audio id="remote-audio" autoplay></audio>
+    <p id="call-status" class="call-status">Łączenie…</p>
+  </main>
+  <footer id="call-bar">
+    <label class="call-volume" title="Głośność rozmówcy">Głośność
+      <input type="range" id="volume" min="0" max="100" value="100">
+    </label>
+    <span class="spacer"></span>
+    <button type="button" class="button" id="mute" data-icon="mic-off" title="Wycisz mikrofon">Wycisz</button>
+    <button type="button" class="button" id="camera" data-icon="camera-off" title="Wyłącz kamerę" hidden>Kamera</button>
+    <button type="button" class="button call-end" id="hangup" data-icon="call-end">Zakończ</button>
+  </footer>
+</body>
+</html>

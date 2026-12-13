@@ -393,6 +393,7 @@ html[data-hk-maximized] .resize-edge { display: none; }
 .ev-filter { display: flex; gap: 4px; flex: none; }
 .ev-filter .button { flex: 1; padding: 2px 8px; }
 .ev-filter .button.active { font-weight: bold; border-color: var(--hk-accent); }
+.ev-filter .button.ev-sources { flex: none; padding: 2px 6px; }
 .ev-list { flex: 1; min-height: 0; margin: 0; padding: 0; list-style: none; overflow: auto;
   border: 1px solid var(--hk-card-border); background: var(--hk-card); }
 .ev-list:focus { outline: none; }
@@ -947,3 +948,7 @@ html.touch-modern .ev-list .event-row { min-height: 56px; align-items: center; b
 html.touch-modern .event-row > .status-dot, html.touch-modern .event-row > .ev-icon { margin-top: 0; }
 html.touch-modern .ev-filter .button, html.touch-modern #rooms-view .button { min-height: 44px; }
 html.touch-modern .touch-nav-item.active { font-weight: normal; }
+/* Pytanie o odbiór rozmowy audio/video (okno główne) i przycisk „Odrzuć”/„Zakończ”. */
+dialog.call-ask { width: min(320px, calc(100vw - 24px)); }
+dialog.call-ask .dim { color: var(--hk-dim); }
+.button.call-end { background: linear-gradient(180deg, #c0392b, #8e2a20); border-color: #e5484d; color: #fff; }

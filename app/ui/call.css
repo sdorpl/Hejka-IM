@@ -1,0 +1,27 @@
+/* Okno „Rozmowa audio/video” (wzór frmVOIP, 432×360): nagłówek z rozmówcą i czasem, obraz rozmówcy
+   z własnym w rogu, pasek z głośnością, wyciszeniem, kamerą i „Zakończ”. */
+body.call-window { display: flex; flex-direction: column; height: 100vh; margin: 0; }
+#call-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 8px;
+  background: linear-gradient(var(--hk-group-top), var(--hk-group-bot)); border-bottom: 1px solid var(--hk-line); }
+#call-avatar { width: 32px; height: 32px; flex: none; }
+.call-who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.call-who b { color: var(--hk-accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.call-who .dim, #call-jid { color: var(--hk-dim); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#call-time { flex: none; font-variant-numeric: tabular-nums; color: var(--hk-muted); }
+#call-stage { flex: 1; min-height: 0; position: relative; display: flex; align-items: center; justify-content: center;
+  background: var(--hk-bg-deep); overflow: hidden; }
+#remote-video { width: 100%; height: 100%; object-fit: contain; background: #000; }
+#local-video { position: absolute; right: 8px; bottom: 8px; width: 28%; max-width: 160px; aspect-ratio: 4 / 3;
+  object-fit: cover; background: #000; border: 1px solid var(--hk-card-border); border-radius: 3px; }
+#remote-video[hidden], #local-video[hidden] { display: none; }
+.call-status { position: absolute; inset: auto 0 40% 0; margin: 0; padding: 0 12px; text-align: center;
+  color: var(--hk-muted); font-size: 14px; pointer-events: none; }
+.call-status:empty { display: none; }
+#call-bar { flex: none; display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-top: 1px solid var(--hk-line); }
+.call-volume { display: flex; align-items: center; gap: 6px; color: var(--hk-muted); }
+.call-volume input { width: 90px; }
+#call-bar .spacer { flex: 1; }
+#mute[aria-pressed="true"], #camera[aria-pressed="true"] { border-color: var(--hk-accent-muted); color: var(--hk-accent); }
+.mobile #call-bar { padding: 10px; gap: 10px; }
+.mobile #call-bar .button { padding: 10px 14px; }
+.mobile .call-volume { display: none; }

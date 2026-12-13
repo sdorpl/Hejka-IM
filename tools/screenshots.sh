@@ -34,6 +34,7 @@ rejestracja|Rejestracja nowego konta Jabber z obrazkiem do przepisania (CAPTCHA)
 ustawienia|Ustawienia: powiadomienia, proxy, bezpieczeństwo; zapamiętane opisy
 konta|Wiele kont, zasoby własnego konta, import i eksport kontaktów
 pliki|Pliki i awatary
+rozmowy-zrodla|Rozmowa audio/video (pasek rozmowy, okno rozmowy) i źródła powiadomień (RSS/Atom, poczta IMAP)
 wtyczki|Wtyczki: instalacja, polecenia, autoodpowiedź, menedżer, pętla, tryb awaryjny
 wtyczki-api2|Wtyczki API 2: lista kontaktów, karty rozmów, dopisek w podpowiedzi, zmiana polecenia
 wtyczki-filtr|Wtyczki API 2: filtry wiadomości przed wysłaniem i przed wyświetleniem (przykład „Skróty”)
@@ -95,6 +96,8 @@ fi
 export GDK_BACKEND=x11 LIBGL_ALWAYS_SOFTWARE=1 NO_AT_BRIDGE=1
 X="python3 -I $root/tools/xtest.py"
 export HEJKA_DATA_DIR="$out/data"
+# Rozmowy audio (etap 10, Linux – GStreamer): ton zamiast mikrofonu, bez głośnika (Xvfb bez dźwięku).
+export HEJKA_TEST_CALL_AUDIO=1
 rm -rf "$HEJKA_DATA_DIR"
 # Scenariusz klika we współrzędne treści okna – do części „Własna ramka” okna mają ramkę systemu (skórka
 # wbudowana ma własną: pasek tytułu przesunąłby treść).
@@ -1028,6 +1031,15 @@ click 120 360                    # „Obrazek”
 sleep 4
 locate "ola@hejka.test"
 shot 62c-obrazek-wyslany         # odnośnik z podglądem; drugie konto (ola) dostaje go w osobnej zakładce
+echo "Bezpośrednie przesyłanie (Jingle przez IBB) do drugiego konta"
+click 208 303                    # „Wyślij plik” jeszcze raz
+pick_first_file
+wait_window "Forma doręczenia"
+shot 62c1-forma-bezposrednio
+click 290 360                    # „Bezpośrednio”
+sleep 2
+wait_window "Hejka IM"
+shot 62c2-zgoda-na-plik          # pytanie „Przyjęcie pliku” w oknie głównym (konto ola)
 click 200 260                    # fokus okna rozmów (pole wpisywania)
 $X key ctrl+w
 sleep 0.5
@@ -1064,6 +1076,53 @@ $X type "jan"                    # kontakt jan na liście konta ola – awatar p
 sleep 1
 shot 62h-lista-z-awatarami
 $X key Escape
+}
+
+# Rozmowa audio/video (pasek rozmowy, okno rozmowy) i źródła powiadomień (RSS/Atom, poczta IMAP)
+sc_rozmowy_zrodla() {
+echo "Rozmowa audio/video"
+wait_window "Hejka IM"
+click 20 43                      # widok Kontakty
+click 150 200                    # lista (fokus)
+$X type "ola"
+sleep 0.5
+$X key Return
+wait_window "ola@hejka.test"
+shot 90-pasek-rozmowy
+click 180 306                    # „Zadzwoń” na pasku rozmowy
+wait_window "Rozmowa audio/video"
+sleep 2
+shot 90a-okno-rozmowy            # „Dzwonię…” (Ola nie odbiera – serwer testowy bez drugiego klienta)
+# „Zakończ”, potem „Zamknij” (WebKitGTK bez WebRTC – okno kończy rozmowę samo i ma już „Zamknij”).
+for _ in 1 2; do
+    xwininfo -root -tree | grep -q '"Rozmowa audio/video' || break
+    click 368 340
+    sleep 1
+done
+xwininfo -root -tree | grep -q '"Rozmowa audio/video' && fail "okno rozmowy nie zamknęło się"
+wait_window "ola@hejka.test"
+click 200 260                    # fokus okna rozmów (pole wpisywania)
+$X key ctrl+w
+sleep 1
+wait_window "Hejka IM"
+echo "Źródła powiadomień"
+click 117 43                     # widok „Powiadomienia”
+sleep 0.5
+shot 91-widok-powiadomienia
+click 287 83                     # „Źródła powiadomień”
+wait_window "Źródła powiadomień"
+shot 92-zrodla-puste
+click 60 40                      # „RSS lub Atom”
+sleep 0.5
+$X type "https://kanal.invalid/rss.xml"
+$X key Tab
+$X type "Kanal testowy"
+sleep 0.3
+shot 93-kanal-rss
+$X key Return
+sleep 3
+shot 94-zrodla-z-kanalem         # adres nieistniejący – błąd przy źródle
+grep -q '"https://kanal.invalid/rss.xml"' "$HEJKA_DATA_DIR/news.json" || fail "kanał nie zapisany w news.json"
 }
 
 # Wtyczki: instalacja, polecenia, autoodpowiedź, menedżer, pętla, tryb awaryjny

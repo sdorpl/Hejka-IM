@@ -606,9 +606,11 @@ async function sendFiles(list) {
     files = files.slice(0, MAX_BATCH);
   }
   const staged = [];
+  // Konto XMPP: plik ponad limit serwera idzie bezpośrednio do rozmówcy (Jingle).
+  const limit = info.direct ? Math.max(info.max_size || 0, info.direct_max) : info.max_size;
   for (const f of files) {
-    if (info.max_size && f.size > info.max_size) {
-      notice(`${f.name}: plik jest za duży – serwer przyjmuje do ${Math.floor(info.max_size / 1024)} KB`);
+    if (limit && f.size > limit) {
+      notice(`${f.name}: plik jest za duży – limit to ${Math.floor(limit / 1024)} KB`);
       continue;
     }
     try {
@@ -815,6 +817,9 @@ function renderRoom() {
   const att = document.querySelector("[data-tool=attention]");
   att.hidden = !c || !!room || c.jid.includes("/");
   att.disabled = !!view.settings && view.settings.chat.allow_attention === false;
+  // Rozmowa głosowa i wideo (Jingle RTP) – kontakt Jabber (WebRTC ma okno rozmowy, nie to okno).
+  const calls = !!c && !room && !c.net && !Hejka.protocolOf(c.jid);
+  for (const t of ["call", "call-video"]) document.querySelector(`[data-tool=${t}]`).hidden = !calls;
   if (!room) return;
   $("#room-head").textContent = room.joined
     ? room.subject ? `Temat: ${room.subject}` : "Brak tematu"
@@ -1203,6 +1208,10 @@ document.addEventListener("click", (ev) => {
   if (b.dataset.tool === "attention" && c) {
     invoke("chat_attention", { account: c.account, jid: c.jid })
       .then((line) => appendLine(c, line))
+      .catch(notice);
+  }
+  if ((b.dataset.tool === "call" || b.dataset.tool === "call-video") && c) {
+    invoke("call_start", { account: c.account, jid: c.jid.split("/")[0], video: b.dataset.tool === "call-video" })
       .catch(notice);
   }
   if (b.dataset.tool === "history" && c) {

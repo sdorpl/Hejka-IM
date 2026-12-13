@@ -34,6 +34,11 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"
 # lokalne (sprawdzane w Config::validate), do serwera testowego.
 tokio-rustls = { version = "0.26", default-features = false, features = ["tls12", "ring"] }
 tokio-xmpp = { version = "6", default-features = false, features = ["starttls", "direct-tls", "ring", "rustls-native-certs", "insecure-tcp"] }
+# Źródła powiadomień (etap 10): kanały RSS/Atom/JSON Feed (MIT), poczta IMAP – nowe wiadomości
+# (MIT OR Apache-2.0, na tokio), nagłówki MIME „=?UTF-8?…?=” w temacie i nadawcy (MIT).
+feed-rs = "3"
+async-imap = { version = "0.12", default-features = false, features = ["runtime-tokio"] }
+rfc2047-decoder = "1"
 
 [dev-dependencies]
 hejka-xmpp = { path = ".", features = ["testserver"] }
