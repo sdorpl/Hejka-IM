@@ -1225,8 +1225,11 @@ do `gg.wasm` i uruchamiany przez wykonawcę WASM w rdzeniu (`crates/hejka-wasm`,
     nagrywa mikrofonem do pliku `<czas w ms>.m4a` (kontener MPEG-4, AAC, 44,1 kHz, 64 kbit/s, najwyżej 10 min)
     i wysyła go na Dysk GG jak plik, z metadanymi `{"node_type":"file","is_voice_message":true}` – odbiorca
     dostaje załącznik z `isVoiceMessage`. Hejka: przycisk mikrofonu na pasku rozmowy (nagrywanie w widoku –
-    `MediaRecorder`, AAC w MP4, gdy system go ma, inaczej Opus), drugie kliknięcie wysyła, „×” przerywa;
-    plik idzie zwykłą drogą wysyłki (`file_stage`, `file_send`) z `voice: true`, sieć wtyczki dostaje
+    `MediaRecorder`, AAC w MP4, gdy system go ma, inaczej Opus), drugie kliknięcie zatrzymuje nagrywanie
+    i pokazuje nad polem wpisywania pasek odsłuchu (odtwarzacz, „Wyślij”, „Usuń”; 2026-12-13), „×” w czasie
+    nagrywania przerywa i usuwa. WebView zapisuje MP4 w kawałkach (pusty spis próbek, długość ~0 – klient GG
+    pokazywał 0:00): przed wysyłką program przepisuje nagranie na zwykły MP4 (`hejka-core` `mp4_flat`,
+    biblioteki `mp4` i `mp4-atom`); plik idzie zwykłą drogą wysyłki (`file_stage`, `file_send`) z `voice: true`, sieć wtyczki dostaje
     `file-send` z `voice`, dodatek GG ustawia znacznik nagrania w Dysku GG. Linux (WebKitGTK) – mikrofon
     w widoku domyślnie wyłączony: program włącza go w oknie rozmowy (skrzynka `webkit2gtk`) i zgadza się tylko
     na sam mikrofon; przycisk ukryty, gdy widok nie nagrywa.
@@ -1890,9 +1893,38 @@ Zestawienie formularzy i tekstów (`TFRMTRANSFERS.dfm`, `TFRMDELIVERYTYPE.dfm`, 
   przez system, komunikat z liczbą kontaktów jak na komputerze.
 - Wąski ekran: podmenu paska menu rozwija się pod pozycją nadrzędną (wcięte), nie obok; okna z dwoma panelami
   (wyszukiwanie kontaktów, przeglądarka usług) mają panele jeden pod drugim, przyciski stopki się zawijają.
-- Dotyk: dotknięcie kontaktu otwiera rozmowę (na komputerze – zaznacza), przytrzymanie otwiera menu kontaktu;
-  podwójne dotknięcie działa tam, gdzie na komputerze podwójne kliknięcie. Menu bez skrótów klawiszowych,
-  w ustawieniach bez opcji zasobnika.
+- Dotyk: dotknięcie kontaktu otwiera rozmowę (na komputerze – zaznacza), przytrzymanie włącza tryb zaznaczania
+  (zob. niżej); na każdej liście, gdzie komputer otwiera pozycję podwójnym kliknięciem (konta w ustawieniach,
+  usługi, Ad-Hoc, wyniki szukania, bramki, transfery, pokoje w „Czatach”, uczestnicy pokoju, import/eksport,
+  centrum akcji, awatary kont), na telefonie wystarcza jedno dotknięcie – wybiera i otwiera (`onopen` w `h()`,
+  `open` w szablonach; podwójnego dotknięcia nie ma). Menu bez skrótów klawiszowych (także „[F2]”/„[F3]”
+  w archiwum), w ustawieniach bez opcji zasobnika.
+- Widoczne odpowiedniki gestów i skrótów (2026-12-12, oba interfejsy telefonu): wiersze z menu kontekstowym
+  (nagłówek grupy, wiersz „Powiadomień”, transfer, uczestnik pokoju, pozycja centrum akcji) mają po prawej „⋮”,
+  które otwiera to samo menu co przytrzymanie (`Hejka.moreButton` – wysyła do wiersza `contextmenu`);
+  dotknięcie wiadomości w rozmowie otwiera jej menu (bez „⋮” przy każdej wiadomości – zaśmiecał rozmowę;
+  odnośniki, obrazki, odtwarzacz, reakcje, cytat i zaznaczony tekst – bez zmian). Zakładki rozmów mają „×”
+  36 px, lista zakładek („≡”) jest zawsze widoczna i ma na telefonie „Znajdź w rozmowie…” i „Zamknij zakładkę”
+  (odpowiedniki Ctrl+F, Ctrl+W, Ctrl+Tab); „Znajdź w rozmowie…” jest też w menu wiadomości i pustego miejsca
+  rozmowy. „Popraw” (strzałka w górę) – w menu ostatniej własnej wiadomości. Zwykłe menu (bez nowego
+  interfejsu) ma nagłówek obiektu jak arkusz, podmenu rozwija się dotknięciem (Wstecz zwija je przed
+  zamknięciem menu), menu nie wyższe od ekranu (przewijane). Przytrzymanie bez nowego interfejsu to
+  systemowe `contextmenu` WebView (jak w 0.6.0) – menu wierszy działają tak samo.
+- Podpowiedź kontaktu (najechanie) na telefonie nie istnieje – opis, autoryzacja, zasoby i dopiski wtyczek
+  (`contact_tip`) dochodzą do nagłówka menu kontaktu (arkusz albo zwykłe menu), gdy rdzeń odpowie.
+- Rozmowa w pokoju: lista uczestników nie mieści się obok rozmowy – przycisk „Uczestnicy” (pierwszy na pasku
+  narzędzi, tylko w pokoju) otwiera ją jako panel z prawej (80 % szerokości, do 300 px, nieprzezroczysty
+  podkład pod półprzezroczystym tłem skórki), wiersze 44 px z „⋮”; dotknięcie uczestnika – wiadomość prywatna;
+  zamyka „×”, dotknięcie rozmowy albo Wstecz (`Hejka.onBack`).
+- Niski ekran (klawiatura przy dzielonym ekranie albo poziomo, wysokość widoku < 320 px – `visualViewport`):
+  `data-hk-low` na `<html>` chowa pasek tytułu widoku, a w rozmowie temat pokoju, pasek nieznajomego,
+  zakładki, narzędzia i stopkę – zostają wiadomości, pole pisania i „Wyślij”.
+- Okna na 360 px (oba interfejsy): pokoje (dołączanie, tworzenie, konfiguracja z powiązaniami pod listą),
+  usługi, Ad-Hoc, certyfikat, ulubione, import/eksport, rejestracja, wyszukiwanie, zadania, wizytówka (jedna
+  kolumna, zakładki przewijane), konsola XML (pole strofy nad „Wyślij”), zablokowani (lista nad przyciskami),
+  ustawienia (strony nie wychodzą za prawą krawędź – `fieldset` z `min-width: 0`, wiersze przycisków zawijane)
+  – pola, przyciski, zakładki, przełączniki i wiersze list ≥ 44 px. Kadrowanie awatara: szczypanie dwoma
+  palcami zmienia skalę (ten sam suwak co kółko myszy) na każdym telefonie.
 
 ### Nowy interfejs telefonu (etap 13, eksperyment – ponad wzór)
 
@@ -1920,7 +1952,8 @@ Zestawienie formularzy i tekstów (`TFRMTRANSFERS.dfm`, `TFRMDELIVERYTYPE.dfm`, 
   zaznaczania – pasek nad listą widoków (✕, „Zaznaczone: N”, ⋮); w trybie dotknięcie dokłada albo zdejmuje
   kontakt (zamiast otwierać rozmowę; zdjęcie ostatniego kończy tryb), przytrzymanie zaznaczonego albo ⋮
   otwiera menu – przy jednym kontakcie zwykły arkusz kontaktu, przy kilku menu zaznaczonych (polecenia
-  wtyczek `contacts`, konferencja). ✕ albo systemowe Wstecz kończy tryb. Jak Ctrl+klik na komputerze.
+  wtyczek `contacts`, konferencja). ✕, systemowe Wstecz, wybrane polecenie menu albo przejście do innego
+  widoku kończy tryb. Jak Ctrl+klik na komputerze.
 - Menu kompaktowe (B): przycisk menu (na dolnym pasku albo u góry) otwiera arkusz od dołu zamiast menu spod
   przycisku: uchwyt, przyciemnione tło (dotknięcie zamyka), przeciągnięcie uchwytu w dół zamyka, Wstecz zwija
   najpierw rozwiniętą sekcję, potem zamyka arkusz. Każde zamknięcie arkusza (także samo – tłem, uchwytem, Wstecz albo innym
@@ -1932,7 +1965,8 @@ Zestawienie formularzy i tekstów (`TFRMTRANSFERS.dfm`, `TFRMDELIVERYTYPE.dfm`, 
   ma stany i ikony swojej sieci, z „Niewidoczny”, gdy sieć go ma; jedyne konto sieci z wtyczki – od razu jego stany); potem cztery szybkie polecenia (Nowa rozmowa,
   Dodaj kontakt, Szukaj, Dołącz do pokoju – te same akcje co w menu), a pod nimi te same listy co pasek menu
   (jedno źródło pozycji): skórka z `compact_menu: tabs` – zakładki Program / Kontakty / Pomoc, z `submenus` –
-  Program i sekcje rozwijane w miejscu; wygląd systemowy – zawsze sekcje (decyzja użytkownika 2026-12-10).
+  Program i sekcje rozwijane w miejscu (rozwinięcie z animacją wysokości 0,2 s, bez niej przy „ogranicz ruch”);
+  wygląd systemowy – zawsze sekcje (decyzja użytkownika 2026-12-10); zakładki 44 px.
   Stanów jest sześć (Połączony, Wolny, Oddalony, Nieobecny, Nie przeszkadzać, Rozłączony) – „Niewidoczny”
   mają tylko sieci z wtyczek, które go obsługują (menu ikony sieci), więc projektowy siódmy przycisk odpada.
 - Pasek widoków (B): domyślnie na dole (decyzja użytkownika 2026-12-10) – Menu (ikona stanu), Kontakty, Czaty,

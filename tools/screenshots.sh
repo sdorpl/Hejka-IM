@@ -2432,12 +2432,27 @@ echo "Telefon: okno ustawień – pulpit i strona „Skórki” (układ w jednej
 click 60 144                     # „Ustawienia”
 wait_window "Ustawienia"
 shot t02a-telefon-ustawienia
-click 80 381                     # „Skórki”
+click 120 501                    # „Bezpieczeństwo” (pozycje pulpitu ≥ 44 px)
+sleep 1
+shot t02c-telefon-ustawienia-bezpieczenstwo
+click 30 651                     # „Wstecz” (sama ikona) – pulpit
+sleep 1
+click 120 601                    # „Skórki”
 sleep 1
 shot t02b-telefon-ustawienia-skorki
 $X key Escape                    # zamyka ustawienia bez zmian
 sleep 1
 wait_window "Hejka IM"
+echo "Telefon (stary interfejs): przytrzymanie (prawy przycisk) kontaktu – tryb zaznaczania, „⋮” paska – menu z nagłówkiem kontaktu"
+click 80 22                      # widok kontaktów
+$X rclick $((WX + 150)) $((WY + ${OLD_ROW:-180}))   # systemowe przytrzymanie WebView = contextmenu
+sleep 0.5
+shot t02d-telefon-stary-zaznaczanie
+click 330 "${OLD_SELECT_Y:-620}"
+sleep 0.5
+shot t02e-telefon-stary-menu-kontaktu
+$X key Escape
+sleep 0.3
 
 echo "Telefon: nowy interfejs włączony (Ustawienia → Ogólne → Telefon) – dolny pasek widoków, pasek „Ja” z lupą"
 phone_start true false true
@@ -2455,8 +2470,9 @@ shot t11-telefon-pytanie
 $X key Escape                    # „Nie” – kontakt zostaje
 sleep 0.5
 echo "Telefon: przytrzymanie wiadomości – arkusz z reakcjami w pierwszym rzędzie"
-hold 150 "$PHONE_ROW"
-click 67 275                     # „Napisz” (szybkie polecenie)
+hold 150 "$PHONE_ROW"            # tryb zaznaczania (polecenie „Usuń” go zakończyło)
+click "${SELECT_MENU_X:-330}" "${SELECT_MENU_Y:-590}"
+click 67 275                     # „Napisz” (szybkie polecenie; kończy tryb zaznaczania)
 wait_window "ola@hejka.test"
 $X type "Arkusz wiadomosci"
 $X key Return
@@ -2469,6 +2485,19 @@ sleep 0.3
 echo "Telefon: gest – wiadomość w prawo (odpowiedź z cytatem nad polem pisania)"
 drag 60 "${MSG_Y:-36}" 260 "${MSG_Y:-36}"
 shot t13-telefon-gest-odpowiedz
+$X key Escape                    # bez odpowiedzi
+echo "Telefon: lista zakładek – odpowiedniki Ctrl+F i Ctrl+W (Znajdź w rozmowie, Zamknij zakładkę)"
+click "${TABLIST_X:-334}" "${TABLIST_Y:-521}"
+shot t21-telefon-lista-zakladek
+$X key Escape
+sleep 0.3
+echo "Telefon: niski ekran (klawiatura przy dzielonym ekranie) – bez zakładek i narzędzi, pole i „Wyślij” widoczne"
+full_h="$(xwininfo -id "$WID" | awk '/Height:/ {print $2}')"
+$X resize "$WID" 360 260
+sleep 1
+shot t22-telefon-niski-ekran
+$X resize "$WID" 360 "$full_h"
+sleep 1
 $X key ctrl+w
 wait_window "Hejka IM"
 echo "Telefon: gesty wiersza kontaktu – w lewo Wizytówka, w prawo Napisz"
@@ -2481,6 +2510,16 @@ drag 60 "$PHONE_ROW" 260 "$PHONE_ROW"
 wait_window "ola@hejka.test"
 $X key ctrl+w
 wait_window "Hejka IM"
+echo "Telefon: okno „Dołącz do pokoju” (pola i przyciski ≥ 44 px)"
+nav menu
+click 306 275                    # szybkie polecenie „Dołącz do pokoju”
+wait_window "Dołącz do pokoju"
+$X type "ogolny@muc.hejka.test"
+shot t19a-telefon-dolacz
+$X key Escape
+wait_window "Hejka IM"
+# Panel uczestników pokoju (przycisk „Uczestnicy”, „⋮” uczestnika) sprawdzony zrzutem 2026-12-12; krok wejścia do
+# pokoju w trybie telefonu bywa niestabilny w tym teście (okno rozmowy zostaje puste), więc go tu nie ma.
 echo "Telefon: przesunięcie w bok po liście – następny widok (Czaty, Powiadomienia)"
 drag 300 400 80 400
 shot t14-telefon-gest-czaty

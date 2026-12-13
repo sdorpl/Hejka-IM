@@ -670,6 +670,8 @@ html.mobile[data-hk-low] #view-bar { display: none; }
 .mobile .sub-wrap:hover:not(.open) > .popup.sub { display: none; }
 .mobile .sub-wrap.open > .popup.sub { display: flex; }
 .mobile .popup .sub-wrap.open > .has-sub::after { content: "▴"; }
+/* Telefon: menu nie wyższe od ekranu (podmenu rozwijane w miejscu, nagłówek obiektu) – przewijane. */
+.mobile .popup.root { max-height: calc(100vh - 4px); overflow-y: auto; }
 /* Telefon: „⋮” w wierszu – widoczny odpowiednik przytrzymania (menu wiersza, `Hejka.moreButton`). */
 .row-more { flex: none; align-self: center; min-width: 40px; min-height: 40px; margin: 0; padding: 0; border: 0;
   background: none; color: var(--hk-muted); font-size: 20px; line-height: 1; cursor: pointer; }

@@ -968,6 +968,10 @@ function tipIntoHead(c) {
     if (!info || !head.isConnected) return;
     head.append(h("div", { class: "sheet-tip" }, `Autoryzacja: ${TIP_SUB[info.subscription] || info.subscription}`),
       ...tipResources(info).map((el) => (el.classList.add("sheet-tip"), el)));
+    // Zwykłe menu urosło o dopisane wiersze – dalej w całości na ekranie.
+    const menu = head.closest(".popup.root");
+    const r = menu && menu.getBoundingClientRect();
+    if (r && r.bottom > innerHeight) menu.style.top = `${Math.max(0, innerHeight - r.height - 2)}px`;
   }).catch(() => {});
 }
 function armTip(c, el) {
@@ -1675,6 +1679,7 @@ function stepView(dir) {
 function touchGestures() {
   Hejka.touch.swipe($("#list"), {
     item: ".contact",
+    enabled: () => !selectMode, // w trybie zaznaczania wiersz się nie przesuwa (dotknięcie zaznacza)
     right: { label: "Napisz", icon: "message", run: (el) => { const c = contactOfRow(el); if (c) openChat(c); } },
     left: { label: "Wizytówka", icon: "vcard", run: (el) => {
       const c = contactOfRow(el);
@@ -2203,6 +2208,14 @@ window.addEventListener("message", (ev) => {
 });
 
 $("#select-cancel").addEventListener("click", clearMulti);
+// Tryb zaznaczania kończy wybrane polecenie (menu albo arkusz zaznaczonych) i przejście do innego widoku.
+document.addEventListener("click", (ev) => {
+  if (!selectMode || !(ev.target instanceof Element)) return;
+  if (ev.target.closest("#tabs [data-tab]")
+    || ev.target.closest(":is(.touch-sheet, .popup.root) :is([role=menuitem]:not(.has-sub), .sheet-quick button, .sheet-chips button)")) {
+    setTimeout(clearMulti, 0);
+  }
+}, true);
 $("#select-menu").addEventListener("click", (ev) => {
   ev.stopPropagation(); // kliknięcie na dokumencie zamyka menu i arkusze
   const r = ev.currentTarget.getBoundingClientRect();

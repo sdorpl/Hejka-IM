@@ -333,7 +333,10 @@ usunięcie oznacza nową wersję, a stara nazwa działa jeszcze co najmniej prze
   arkusza akcji (te same co w menu kontekstowym); podmenu – .sheet-list.sub), `.sub-wrap` (Pozycja z podmenu w arkuszu
   akcji; rozwinięta – .open), `.danger` (Pozycja niszcząca w arkuszu akcji (usuń, wycofaj)), `.undo-bar` (Pasek
   „Cofnij” po usunięciu wiersza przesunięciem (nowy interfejs telefonu); napis – .undo-text, przycisk – .undo-button),
-  `.undo-text` (Napis paska „Cofnij”), `.undo-button` (Przycisk „Cofnij”).
+  `.undo-text` (Napis paska „Cofnij”), `.undo-button` (Przycisk „Cofnij”), `.row-more` (Przycisk „⋮” w wierszu na
+  telefonie (oba interfejsy) – otwiera menu wiersza jak przytrzymanie), `.popup-head` (Nagłówek obiektu w zwykłym menu
+  na telefonie (razem z .object-head i .sheet-head)), `.sheet-tip` (Wiersz z podpowiedzi kontaktu w nagłówku menu na
+  telefonie (autoryzacja, zasoby, dopiski wtyczek)).
 - Okno `list`: `#top` (góra okna: pasek menu, widoki, karta konta), `#menubar` (pasek menu), `#tabs` (pasek widoków
   (Kontakty, Czaty, Powiadomienia)), `#compact-btn` (przycisk menu kompaktowego (ikona stanu; widoczny w stylu
   Kompaktowym)), `#compact-menu` (menu kompaktowe (Program, Kontakty, Pomoc)), `.compact-tabs` (zakładki menu
@@ -366,19 +369,21 @@ usunięcie oznacza nową wersję, a stara nazwa działa jeszcze co najmniej prze
   `#touch-search` (lupa „Znajdź na liście” (nowy interfejs telefonu: na karcie „Ja” albo na pasku widoków)),
   `.compact-name` (nazwa konta na przycisku menu u góry (nowy interfejs telefonu, wariant A)), `.compact-state` (stan
   na przycisku menu u góry (wariant A)), `.sub-menu` (pozycja z podmenu w menu programu (w arkuszu – sekcja;
-  rozwinięta – .open)).
+  rozwinięta – .open)), `#select-bar` (pasek trybu zaznaczania kontaktów na telefonie (✕, liczba, ⋮)), `#select-count`
+  (liczba zaznaczonych kontaktów na pasku trybu zaznaczania).
 - Okno `chat`: `#room-head` (temat pokoju), `#middle` (wiadomości i uczestnicy), `#messages` (wiadomości), `.msg`
   (wiadomość), `.msg-head` (nagłówek wiadomości), `.msg-who` (nadawca), `.msg-time` (czas), `.msg-body` (treść),
-  `#occupants` (uczestnicy pokoju), `#occupants-head` (nagłówek uczestników), `#occupant-list` (lista uczestników),
-  `.occ-nick` (pseudonim uczestnika), `#bottom` (zakładki, pole wpisywania i pasek narzędzi), `#tabs` (pasek
-  zakładek), `#tab-strip` (zakładki), `.tab` (zakładka), `.tab-name` (nazwa zakładki), `.tab-close` (zamknięcie
-  zakładki), `#tab-list` (przycisk listy zakładek), `#input` (pole wpisywania), `#toolbar` (pasek narzędzi),
-  `#chatbar` (pasek stanu rozmowy), `#typing` (stan pisania rozmówcy), `#last-time` (czas ostatniej wiadomości),
-  `#emots` (wybór emotki), `.emots-tabs` (zestawy emotek), `.emots-grid` (emotki zestawu), `#action-list` (centrum
-  akcji – lista), `.attachment` (karta pod wiadomością-odnośnikiem do pliku (nazwa, „Pobierz”, podgląd obrazka)),
-  `.attachment-image` (podgląd obrazka z odnośnika), `.new-messages` (kreska „Nowe wiadomości” przed pierwszą
-  nieprzeczytaną wiadomością), `#touch-send` (Przycisk „Wyślij” obok pola pisania (nowy interfejs telefonu; poza nim
-  ukryty)).
+  `#occupants` (uczestnicy pokoju), `#occupants-head` (nagłówek uczestników), `#occupants-bar` (pasek nad listą
+  uczestników (nagłówek i – na telefonie – „×”)), `#occupants-close` („×” zamykające panel uczestników na telefonie),
+  `#occupant-list` (lista uczestników), `.occ-nick` (pseudonim uczestnika), `#bottom` (zakładki, pole wpisywania i
+  pasek narzędzi), `#tabs` (pasek zakładek), `#tab-strip` (zakładki), `.tab` (zakładka), `.tab-name` (nazwa zakładki),
+  `.tab-close` (zamknięcie zakładki), `#tab-list` (przycisk listy zakładek), `#input` (pole wpisywania), `#toolbar`
+  (pasek narzędzi), `#chatbar` (pasek stanu rozmowy), `#typing` (stan pisania rozmówcy), `#last-time` (czas ostatniej
+  wiadomości), `#emots` (wybór emotki), `.emots-tabs` (zestawy emotek), `.emots-grid` (emotki zestawu), `#action-list`
+  (centrum akcji – lista), `.attachment` (karta pod wiadomością-odnośnikiem do pliku (nazwa, „Pobierz”, podgląd
+  obrazka)), `.attachment-image` (podgląd obrazka z odnośnika), `.new-messages` (kreska „Nowe wiadomości” przed
+  pierwszą nieprzeczytaną wiadomością), `#touch-send` (Przycisk „Wyślij” obok pola pisania (nowy interfejs telefonu;
+  poza nim ukryty)).
 - Okno `archive`: `#peers` (rozmówcy), `#days` (dni), `#view-head` (nagłówek dnia), `#messages` (wiadomości dnia),
   `#archive-bar` (pasek wyszukiwania i przycisków), `.msg` (wiadomość), `.msg-head` (nagłówek wiadomości), `.msg-who`
   (nadawca), `.msg-peer` (rozmówca (przy wynikach szukania)), `.msg-time` (czas), `.msg-body` (treść).
@@ -430,7 +435,8 @@ dotknięciu, nowy interfejs telefonu)), `.swiping` (wiersz przesuwany palcem (tr
 (przełączanie widoków), w trakcie gestu), `.view-slide-next` (Widok wsuwany po przesunięciu w lewo (następny);
 .view-slide-prev – w prawo (poprzedni)), `.view-slide-prev` (Widok wsuwany po przesunięciu w prawo (poprzedni)),
 `.view-in` (Widok (ramka albo warstwa widoków) wsuwany z prawej przy otwarciu), `.view-out` (Widok wysuwany w prawo
-przy Wstecz).
+przy Wstecz), `[data-hk-low]` (niski ekran telefonu (na <html>; < 320 px, np. klawiatura przy dzielonym ekranie) –
+program chowa paski), `.occupants-open` (panel uczestników pokoju otwarty na telefonie (na <body> okna rozmowy)).
 
 **Zmienne:** `--hk-sh` (margines cienia ramki w px (ustawia program, skórka tylko czyta; 0 bez cienia i po
 maksymalizacji)), `--hk-frame-shadow` (cień ramki ze skin.frame_shadow (ustawia program, skórka tylko czyta)),
@@ -575,26 +581,27 @@ wbudowany – `app/ui/icons/`, podmiana – `skin.icons`):
   swoich kolorach)), `view-notifications` (pasek widoków: „Powiadomienia” – ostatnie rozmowy i zdarzenia (32 px, w
   swoich kolorach)).
 - Akcje (maska w kolorze tekstu; ikona skórki – obrazek): `emoticons` (Emotki (pasek rozmowy)), `eraser` (Gumka –
-  wyczyść okno rozmowy), `microphone` (Nagraj wiadomość głosową (pasek rozmowy)), `history` (Historia rozmów), `attention` (Poproś kontakt o uwagę (pasek rozmowy)),
-  `contact-add` (Dodaj do listy kontaktów), `rooms` (Pokoje rozmów, widok „Czaty”), `frame-minimize` (Ramka okna:
-  minimalizuj), `frame-maximize` (Ramka okna: maksymalizuj), `frame-restore` (Ramka okna: przywróć (okno
-  zmaksymalizowane)), `tab-list` (Lista zakładek okna rozmów), `typing-active` (Rozmówca aktywny w rozmowie),
-  `typing-composing` (Rozmówca pisze), `typing-paused` (Rozmówca przestał pisać), `typing-inactive` (Rozmówca
-  nieaktywny), `typing-gone` (Rozmówca zamknął rozmowę), `vcard` (Wizytówka), `settings` (Ustawienia), `console`
-  (Konsola XML), `services` (Przeglądarka usług), `transport` (Transporty (bramki do innych sieci)), `disconnect`
-  (Rozłącz), `quit` (Zakończ program), `close` (Zamknij), `message` (Wiadomość, rozmowa), `favorite` (Ulubione),
-  `search` (Szukaj), `block` (Zablokuj), `refresh` (Odśwież), `edit` (Zmień, edytuj), `copy` (Kopiuj), `delete`
-  (Usuń), `up` (W górę), `down` (W dół), `open` (Otwórz), `save` (Zapisz), `help` (Pomoc), `about` (O programie),
-  `addons` (Dodatki i wtyczki), `privacy` (Prywatność, lista zablokowanych), `notice-info` (Komunikat: informacja),
-  `notice-warning` (Komunikat: ostrzeżenie), `notice-error` (Komunikat: błąd), `notice-wait` (Komunikat: trwa
-  działanie), `notice-secure` (Komunikat: połączenie szyfrowane, certyfikat), `notice-ok` (Komunikat: gotowe),
-  `account-add` (Dodaj konto), `advanced` (Zaawansowane), `command` (Komendy (Ad-Hoc)), `transfers` (Transfery
-  plików), `avatar` (Awatar), `system-look` (Wygląd systemowy), `room-add` (Utwórz (nowy pokój)), `room-list` (Lista
-  (pokoi)), `sort` (Sortowanie), `group-add` (Dodaj grupę), `collapse` (Zwiń i rozwiń grupy), `import-export` (Import
-  i eksport), `mark-read` (Oznacz jako przeczytane), `reopen` (Przywróć zamknięte), `timer` (Ustawienia: automatyka),
-  `notify` (Powiadomienia), `keyboard` (Skróty klawiaturowe), `link` (Powiązania, odnośniki), `account` (Konto),
-  `proxy` (Proxy, sieć), `skin` (Skórki), `sound` (Dźwięki), `settings-basic` (Ustawienia: podstawowe (32 px)),
-  `settings-accounts` (Ustawienia: obsługa kont (32 px)), `settings-look` (Ustawienia: wygląd (32 px)).
+  wyczyść okno rozmowy), `microphone` (Nagraj wiadomość głosową (pasek rozmowy)), `history` (Historia rozmów),
+  `attention` (Poproś kontakt o uwagę (pasek rozmowy)), `contact-add` (Dodaj do listy kontaktów), `rooms` (Pokoje
+  rozmów, widok „Czaty”), `frame-minimize` (Ramka okna: minimalizuj), `frame-maximize` (Ramka okna: maksymalizuj),
+  `frame-restore` (Ramka okna: przywróć (okno zmaksymalizowane)), `tab-list` (Lista zakładek okna rozmów),
+  `typing-active` (Rozmówca aktywny w rozmowie), `typing-composing` (Rozmówca pisze), `typing-paused` (Rozmówca
+  przestał pisać), `typing-inactive` (Rozmówca nieaktywny), `typing-gone` (Rozmówca zamknął rozmowę), `vcard`
+  (Wizytówka), `settings` (Ustawienia), `console` (Konsola XML), `services` (Przeglądarka usług), `transport`
+  (Transporty (bramki do innych sieci)), `disconnect` (Rozłącz), `quit` (Zakończ program), `close` (Zamknij),
+  `message` (Wiadomość, rozmowa), `favorite` (Ulubione), `search` (Szukaj), `block` (Zablokuj), `refresh` (Odśwież),
+  `edit` (Zmień, edytuj), `copy` (Kopiuj), `delete` (Usuń), `up` (W górę), `down` (W dół), `open` (Otwórz), `save`
+  (Zapisz), `help` (Pomoc), `about` (O programie), `addons` (Dodatki i wtyczki), `privacy` (Prywatność, lista
+  zablokowanych), `notice-info` (Komunikat: informacja), `notice-warning` (Komunikat: ostrzeżenie), `notice-error`
+  (Komunikat: błąd), `notice-wait` (Komunikat: trwa działanie), `notice-secure` (Komunikat: połączenie szyfrowane,
+  certyfikat), `notice-ok` (Komunikat: gotowe), `account-add` (Dodaj konto), `advanced` (Zaawansowane), `command`
+  (Komendy (Ad-Hoc)), `transfers` (Transfery plików), `avatar` (Awatar), `system-look` (Wygląd systemowy), `room-add`
+  (Utwórz (nowy pokój)), `room-list` (Lista (pokoi)), `sort` (Sortowanie), `group-add` (Dodaj grupę), `collapse` (Zwiń
+  i rozwiń grupy), `import-export` (Import i eksport), `mark-read` (Oznacz jako przeczytane), `reopen` (Przywróć
+  zamknięte), `timer` (Ustawienia: automatyka), `notify` (Powiadomienia), `keyboard` (Skróty klawiaturowe), `link`
+  (Powiązania, odnośniki), `account` (Konto), `proxy` (Proxy, sieć), `skin` (Skórki), `sound` (Dźwięki),
+  `settings-basic` (Ustawienia: podstawowe (32 px)), `settings-accounts` (Ustawienia: obsługa kont (32 px)),
+  `settings-look` (Ustawienia: wygląd (32 px)).
 <!-- kontrakt:koniec -->
 
 ## Zestaw emotikon (`"kind": "emoticons"`)

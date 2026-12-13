@@ -2079,7 +2079,7 @@ nowych elementów okna. Proporcje – ok. 80 % pracy w programie (interfejs JS, 
   kontach – przełącznik konta, którego dotyczy stan (polecenie „wszystkie konta” jak w menu stanu).
 - ✅ **Szybkie polecenia** (siatka 4 ikon pod nagłówkiem): Nowa rozmowa, Dodaj kontakt, Szukaj, Dołącz do pokoju –
   te same akcje (`data-action`) co w pasku menu.
-- ◐ (2026-12-10: zakładki i sekcje; bez animacji wysokości sekcji – rozwinięcie od razu) **Reszta pozycji** z list paska menu (jedno źródło, bez kopii): wariant `tabs` – zakładki segmentowe
+- ✅ (2026-12-10: zakładki i sekcje; 2026-12-12: animacja wysokości sekcji 0,2 s, bez niej przy „ogranicz ruch”, zakładki 44 px; zrzut `telefon` t08) **Reszta pozycji** z list paska menu (jedno źródło, bez kopii): wariant `tabs` – zakładki segmentowe
   Program / Kontakty / Pomoc; wariant `submenus` – sekcje rozwijane w miejscu (akordeon) z animacją wysokości.
   Ikona przy każdej pozycji (zestaw ikon skórki), znaczniki zaznaczenia po prawej, wyłączone pozycje wyszarzone.
 - ✅ Kontrakt skórek: klasy arkusza (tło, uchwyt, nagłówek, siatka szybkich poleceń, zakładki segmentowe, sekcja)
@@ -2100,7 +2100,7 @@ nowych elementów okna. Proporcje – ok. 80 % pracy w programie (interfejs JS, 
 
 - ✅ (2026-12-10: poza wierszami i na dolnym pasku; zrzut `telefon` t14, t15) **Lista kontaktów / Czaty / Powiadomienia – przesunięcie w bok po obszarze listy** przełącza widok
   (kolejność jak przyciski widoków), z animacją przesuwania.
-- ◐ (2026-12-10: obie strony; trybu zaznaczania jeszcze nie ma – etap 12) **Wiersz kontaktu:** przesunięcie w prawo – „Odpowiedz/Napisz” (otwiera rozmowę z fokusem w polu pisania),
+- ✅ (2026-12-10: obie strony; 2026-12-12: tryb zaznaczania przytrzymaniem – pasek ✕ / „Zaznaczone: N” / ⋮, w trybie bez przesuwania; zrzut `telefon` t05a, t05, t02d, t02e) **Wiersz kontaktu:** przesunięcie w prawo – „Odpowiedz/Napisz” (otwiera rozmowę z fokusem w polu pisania),
   w lewo – wizytówka; ikona akcji odsłaniana spod wiersza. Wiersz w trybie zaznaczania (etap 12 „Zbiorowe
   zarządzanie”) – bez przesuwania.
 - ✅ (2026-12-10: „Cofnij” przy usunięciu – polecenie po 5 s; przeczytane – od razu, bez cofnięcia; zrzut t16, t17) **Widok „Powiadomienia”:** przesunięcie wiersza w bok – oznacz jako przeczytane / usuń zdarzenie
@@ -2113,7 +2113,8 @@ nowych elementów okna. Proporcje – ok. 80 % pracy w programie (interfejs JS, 
   połączonych – odświeżenie listy i awatarów; wskaźnik jak w systemie. Do potwierdzenia przy projekcie układu
   (może przeszkadzać przy przewijaniu długich list).
 - ◐ (2026-12-10: emulator – wsunięcie ~330 ms, wysunięcie przy Wstecz ~270 ms, bez animacji przy „ogranicz ruch”; gest Wstecz od krawędzi zamyka warstwę jak przycisk; podglądu „Wstecz z podglądem” nie ma – `OnBackPressedCallback` zawsze włączony, bez postępu gestu – ☐) **Stos widoków:** przejście widoku animowane (wsunięcie z prawej, wysunięcie przy Wstecz); systemowy gest
-  Wstecz z podglądem (Android 14+, `enableOnBackInvokedCallback`) – sprawdzić, czy Tauri/WebView go przepuszcza;
+  Wstecz z podglądem (Android 14+, `enableOnBackInvokedCallback`) – sprawdzić, czy Tauri/WebView go przepuszcza
+  (☐ 2026-12-12: bez urządzenia nie do sprawdzenia – wymaga zmiany `MainActivity` i testu na Androidzie 14+);
   własnego gestu „przesuń od krawędzi = Wstecz” nie dodajemy (konflikt z systemowym).
 
 ### E. Układ pod kciuk ◐
@@ -2122,9 +2123,9 @@ nowych elementów okna. Proporcje – ok. 80 % pracy w programie (interfejs JS, 
   pasek „Ja” na górze; domyślna wartość – decyzja przy akceptacji projektu (wzór AQQ-RS ma pasek u góry).
   Pasek stanu przy dolnym pasku – tylko z kontami sieci z wtyczek (ikona GG i jej stany; 2026-12-11, zgłoszenie
   użytkownika: bez niego stanu konta GG nie dało się wybrać; emulator).
-- ◐ (2026-12-10: „Wyślij” 52×48 px, narzędzia w rzędzie pod polem; zrzut t13; emulator: z klawiaturą okno maleje do 554 px, pole i „Wyślij” nad klawiaturą; ☐ niski ekran (połowa wysokości, jak dzielony) z klawiaturą – zostaje 107 px, tytuł i zakładki zabierają miejsce, pole częściowo pod klawiaturą, „Wyślij” ucięty) Pole pisania w rozmowie: przycisk Wyślij ≥ 48 px, emotki i załącznik w jednym rzędzie, pasek nad
+- ◐ (2026-12-10: „Wyślij” 52×48 px, narzędzia w rzędzie pod polem; zrzut t13; emulator: z klawiaturą okno maleje do 554 px, pole i „Wyślij” nad klawiaturą; 2026-12-12: niski ekran < 320 px (`visualViewport`, `data-hk-low`) – bez paska tytułu widoku, zakładek, narzędzi, tematu pokoju i stopki, zostają wiadomości, pole i „Wyślij”; zrzut `telefon` t22 przy oknie 360×260; ☐ emulator/telefon z klawiaturą na dzielonym ekranie) Pole pisania w rozmowie: przycisk Wyślij ≥ 48 px, emotki i załącznik w jednym rzędzie, pasek nad
   klawiaturą (jest) – sprawdzić z wysoką klawiaturą i trybem dzielonego ekranu.
-- ◐ (2026-12-10: okno główne, rozmowa, arkusze, okna pytań; emulator przy 130 %: lista, dolny pasek i arkusz menu czytelne (napisy szybkich poleceń w dwóch wierszach); ☐ Ustawienia – „Bezpieczeństwo” wychodzi za prawą krawędź, pozycje pulpitu 25 px, przyciski stopki 33 px; ☐ zakładki arkusza menu 42 px) Pola dotyku ≥ 48 dp w całym programie (przegląd okien z etapu „Układ pozostałych okien”), czytelność przy
+- ◐ (2026-12-10: okno główne, rozmowa, arkusze, okna pytań; emulator przy 130 %: lista, dolny pasek i arkusz menu czytelne (napisy szybkich poleceń w dwóch wierszach); 2026-12-12: ✅ Ustawienia – „Bezpieczeństwo” mieści się (`fieldset` bez minimalnej szerokości treści), pozycje pulpitu, przyciski stron i stopki, przełączniki i wiersze list ≥ 44 px (zrzut `telefon` t02a–t02c); ✅ zakładki arkusza menu 44 px; ✅ okna pokoi, usług, Ad-Hoc, certyfikatu, ulubionych, import/eksportu, rejestracji, wyszukiwania, zadań, wizytówki, konsoli i zablokowanych – reguły 360 px (zrzut t19a – dołączanie; reszta bez zrzutu); ☐ skala 130 % po tych zmianach – emulator) Pola dotyku ≥ 48 dp w całym programie (przegląd okien z etapu „Układ pozostałych okien”), czytelność przy
   dużej czcionce systemu (skala 130 %) – bez uciętych napisów.
 
 ### F. Decyzje i projekt
@@ -2233,6 +2234,26 @@ nowych elementów okna. Proporcje – ok. 80 % pracy w programie (interfejs JS, 
   - ✅ **Skórka bez mignięcia:** ostatni styl każdego rodzaju okna w pamięci przeglądarki (do 1 MB), nakładany
     przy wczytaniu strony przed pierwszym rysowaniem; odpowiedź rdzenia go poprawia, gdy się różni (zmiana
     skórki przy zamkniętym oknie). Dotąd skórka z rdzenia dochodziła czasem ~40 ms po pierwszym rysowaniu.
+
+### H. Braki z przeglądu interfejsu telefonu (2026-12-12, zlecenie użytkownika) ◐
+
+Oba interfejsy telefonu (klasa `mobile`), komputer bez zmian; opis – `docs/ANALIZA.md` § Android.
+- ✅ Jedno dotknięcie zamiast dwukliku na każdej liście (`onopen` w `h()`, `open` w `fragment()`; `Hejka.openEvent`).
+- ✅ Widoczne odpowiedniki przytrzymania: „⋮” w wierszu (grupa, „Powiadomienia”, transfer, uczestnik pokoju,
+  centrum akcji – `Hejka.moreButton`), dotknięcie wiadomości otwiera jej menu; zakładki rozmów z „×” 36 px,
+  lista zakładek zawsze widoczna z „Znajdź w rozmowie…” i „Zamknij zakładkę”; „[F2]”/„[F3]” archiwum ukryte
+  (`.key`). Zrzuty `telefon` t05, t12, t21.
+- ✅ Podpowiedź kontaktu – autoryzacja, zasoby i dopiski wtyczek w nagłówku menu kontaktu (zrzut t05, t02e).
+- ✅ Zwykłe menu: nagłówek obiektu, podmenu rozwijane dotknięciem, wysokość do ekranu (zrzut t02e).
+- ✅ Panel uczestników pokoju z przycisku „Uczestnicy” (sprawdzony zrzutem 2026-12-12; krok wejścia do pokoju
+  w scenariuszu `telefon` usunięty – w tym przebiegu okno rozmowy pokoju bywało puste także w scenariuszu
+  `pokoje` na komputerze, przyczyna niezbadana, ☐).
+- ✅ Kadrowanie awatara – szczypanie (`Hejka.touch.pinch` z `phone: true`); ☐ sprawdzenie dwoma palcami na
+  emulatorze/telefonie (XTest ma jeden wskaźnik).
+- ☐ „Udostępnij do Hejki” (intencja `ACTION_SEND` – tekst, obraz, plik z innych aplikacji do rozmowy): filtr
+  intencji w manifeście, odbiór w `MainActivity` i przekazanie do okna (wybór rozmowy) – bez nowej zależności,
+  ale wymaga kodu Androida i testu na urządzeniu; osobny punkt.
+- ☐ Test wszystkich zmian na emulatorze i telefonie ARM (dotyk, Wstecz na panelu uczestników i podmenu).
 
 ## Android ◐
 
