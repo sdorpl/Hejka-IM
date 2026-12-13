@@ -49,8 +49,9 @@ pub(crate) enum Status {
     },
     AuthFailed(String),
     Untrusted(Box<CertInfo>),
-    /// Serwer zakończył połączenie, bo inne połączenie konta użyło tego samego zasobu.
-    Conflict,
+    /// Serwer zakończył połączenie, bo inne połączenie konta użyło tego samego zasobu; tekst
+    /// serwera z błędu (może być pusty).
+    Conflict(String),
 }
 
 /// Strumień połączenia i kanał stanu prób.
@@ -279,9 +280,9 @@ fn reconnector<C: ServerConnector>(
             untrusted.clone(),
         );
         // Konflikt zasobów: ponowne połączenie wyrzuciłoby tamto połączenie, a ono nas – bez
-        // końca. Jak AQQ-RS: komunikat i koniec prób (`slot` porzucony kończy strumień).
-        if tap.take_conflict() {
-            let _ = status.send(Status::Conflict);
+        // końca. Jak AQQ: konto rozłączone, koniec prób (`slot` porzucony kończy strumień).
+        if let Some(text) = tap.take_conflict() {
+            let _ = status.send(Status::Conflict(text));
             return;
         }
         tokio::spawn(async move {

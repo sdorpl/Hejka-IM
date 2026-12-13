@@ -27,6 +27,7 @@ pokoje|Pokoje rozmów: dołączanie, nowy pokój, lista pokoi
 dodatki|Dodatki: instalacja paczek .hjk, emotki, ustawienia dodatków
 uslugi|Usługi XMPP: przeglądarka usług, transporty, komendy Ad-Hoc, wyszukiwanie kontaktów
 drugi-klient|Drugi klient: wersja, podpowiedź, dymek, szukanie w rozmowie, centrum akcji
+zasoby|Kontakt z dwoma zasobami: menu zasobów po dwukliku, podmenu „Wiadomość”, rozmowa z zasobem
 wiadomosci|Współczesne wiadomości: przeczytane, poprawka, odpowiedź, reakcje, wycofanie
 powiadomienia|Nieprzeczytane po ponownym uruchomieniu, kreska „Nowe wiadomości”, ostatnio zamknięte, widok „Powiadomienia”
 profil|Pseudonim i słuchany utwór kontaktu (PEP), prośba o autoryzację z pseudonimem
@@ -645,6 +646,44 @@ $X key ctrl+a
 $X key BackSpace
 $X key ctrl+w
 sleep 1
+}
+
+# Kontakt z dwoma zasobami (wzór: wybór zasobu rozmowy): dwuklik – menu zasobów przy kursorze (najwyższy
+# priorytet pierwszy, pogrubiony), menu kontaktu – podmenu „Wiadomość”, wybór – zakładka „kontakt/zasób”.
+sc_zasoby() {
+echo "Zasoby kontaktu"
+python3 -I "$root/tools/xmpp-peer.py" "$port" ola ola hejka.test --resource Dom --priority 1 --stay 40 \
+    >"$out/peer-dom.log" 2>&1 &
+dom_pid=$!
+python3 -I "$root/tools/xmpp-peer.py" "$port" ola ola hejka.test --resource Praca --priority 10 --status "w biurze" \
+    --message jan@hejka.test "Pisze z pracy" 15 --stay 40 >"$out/peer-praca.log" 2>&1 &
+praca_pid=$!
+sleep 3
+wait_window "Hejka IM"
+$X dclick $((WX + 80)) $((WY + 166))   # dwuklik kontaktu „ola”
+sleep 1
+shot 43-zasoby-dwuklik
+$X key Escape
+sleep 0.3
+$X rclick $((WX + 80)) $((WY + 166))
+sleep 0.7
+$X move $((WX + 110)) $((WY + 176))   # „Wiadomość” – podmenu otwiera najechanie
+sleep 0.7
+shot 43b-zasoby-menu-kontaktu
+$X key Escape
+sleep 0.3
+$X dclick $((WX + 80)) $((WY + 166))
+sleep 1
+$X click $((WX + 110)) $((WY + 178))  # pierwsza pozycja: „Praca” (najwyższy priorytet)
+sleep 2
+wait_window "Praca"
+sleep 4                               # wiadomość z „Praca” trafia do tej zakładki
+shot 43c-zasoby-rozmowa-z-zasobem
+$X key ctrl+w
+sleep 0.5
+kill "$dom_pid" "$praca_pid" 2>/dev/null || true
+wait "$dom_pid" "$praca_pid" 2>/dev/null || true
+locate
 }
 
 # Współczesne wiadomości (etap 8b D): włączone w ustawieniach, drugi klient wysyła wiadomość z prośbą
@@ -2286,6 +2325,8 @@ wait_window "Hejka IM"
 shot 92-kompaktowy
 $X move $((WX + 150)) $((WY + 300))   # fokus idzie za kursorem (Xvfb bez menedżera okien)
 sleep 1
+$X move $((WX + 24)) $((WY + 21))
+sleep 0.5
 click 24 21                      # przycisk menu kompaktowego (ikona stanu)
 sleep 1
 shot 93-menu-kompaktowe
@@ -2391,6 +2432,12 @@ sleep 2
 click 20 14                      # przycisk menu kompaktowego (ikona stanu)
 sleep 0.5
 shot 97f-menu-kompaktowe-podmenu
+$X move $((WX + 60)) $((WY + 124))   # „Zaawansowane” – podmenu w wąskim oknie
+sleep 0.7
+shot 97g-menu-kompaktowe-zaawansowane
+$X move $((WX + 60)) $((WY + 331))   # „Kontakty”
+sleep 0.7
+shot 97h-menu-kompaktowe-kontakty
 $X key Escape
 python3 -I -c 'import json,sys; p=sys.argv[1]; s=json.load(open(p)); s["appearance"].pop("main_style",None); json.dump(s,open(p,"w"))' \
     "$HEJKA_DATA_DIR/settings.json"

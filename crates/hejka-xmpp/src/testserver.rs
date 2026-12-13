@@ -694,9 +694,15 @@ fn bind(
             st.sessions.remove(&full)
         };
         if let Some(old) = old {
-            // RFC 6120 §4.9.3.3: poprzednie połączenie dostaje błąd `conflict`.
+            // RFC 6120 §4.9.3.3: poprzednie połączenie dostaje błąd `conflict` (z tekstem jak
+            // Prosody i ejabberd).
             let error = Element::builder("error", STREAM_NS)
                 .append(Element::builder("conflict", "urn:ietf:params:xml:ns:xmpp-streams").build())
+                .append(
+                    Element::builder("text", "urn:ietf:params:xml:ns:xmpp-streams")
+                        .append("Replaced by new connection")
+                        .build(),
+                )
                 .build();
             let _ = old.tx.send(error);
         }

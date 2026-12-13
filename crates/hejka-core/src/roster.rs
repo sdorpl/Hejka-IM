@@ -66,8 +66,8 @@ impl NowPlaying {
 struct Entry {
     account: AccountId,
     contact: Contact,
-    /// Zasób → (stan, opis).
-    resources: BTreeMap<String, (Availability, String)>,
+    /// Zasób → (stan, opis, priorytet obecności).
+    resources: BTreeMap<String, (Availability, String, i8)>,
     /// Pseudonim opublikowany przez kontakt (XEP-0172) – nazwa, gdy lista jej nie podaje.
     nick: Option<String>,
     /// Słuchany utwór; znika, gdy kontakt się rozłącza.
@@ -79,8 +79,8 @@ impl Entry {
     fn presence(&self) -> (Availability, &str) {
         self.resources
             .values()
-            .min_by_key(|(a, _)| availability_rank(*a))
-            .map(|(a, s)| (*a, s.as_str()))
+            .min_by_key(|(a, _, _)| availability_rank(*a))
+            .map(|(a, s, _)| (*a, s.as_str()))
             .unwrap_or((Availability::Unavailable, ""))
     }
 
@@ -204,20 +204,25 @@ impl RosterModel {
             .unwrap_or((Availability::Unavailable, String::new()))
     }
 
-    /// Dostępne zasoby kontaktu (zasób, stan, opis), najlepszy stan pierwszy.
-    pub fn resources(&self, account: AccountId, jid: &str) -> Vec<(String, Availability, String)> {
+    /// Dostępne zasoby kontaktu (zasób, stan, opis, priorytet): najwyższy priorytet pierwszy
+    /// (domyślny zasób – jak menu zasobów wzoru), przy równym – lepszy stan, potem nazwa.
+    pub fn resources(
+        &self,
+        account: AccountId,
+        jid: &str,
+    ) -> Vec<(String, Availability, String, i8)> {
         let Some(i) = self.find(account, jid) else {
             return Vec::new();
         };
-        let mut v: Vec<(String, Availability, String)> = self.entries[i]
+        let mut v: Vec<(String, Availability, String, i8)> = self.entries[i]
             .resources
             .iter()
-            .filter(|(_, (a, _))| *a != Availability::Unavailable)
-            .map(|(r, (a, s))| (r.clone(), *a, s.clone()))
+            .filter(|(_, (a, _, _))| *a != Availability::Unavailable)
+            .map(|(r, (a, s, p))| (r.clone(), *a, s.clone(), *p))
             .collect();
         v.sort_by(|x, y| {
-            availability_rank(x.1)
-                .cmp(&availability_rank(y.1))
+            y.3.cmp(&x.3)
+                .then(availability_rank(x.1).cmp(&availability_rank(y.1)))
                 .then(x.0.cmp(&y.0))
         });
         v
@@ -310,8 +315,8 @@ impl RosterModel {
         before != self.entries.len()
     }
 
-    /// Stan jednego zasobu. Obecność kontaktów spoza listy jest pomijana. Zwraca `true`, gdy
-    /// coś się zmieniło.
+    /// Stan jednego zasobu (z priorytetem obecności). Obecność kontaktów spoza listy jest
+    /// pomijana. Zwraca `true`, gdy coś się zmieniło.
     pub fn set_presence(
         &mut self,
         account: AccountId,
@@ -319,6 +324,7 @@ impl RosterModel {
         resource: &str,
         availability: Availability,
         status: &str,
+        priority: i8,
     ) -> bool {
         let Some(i) = self.find(account, jid) else {
             return false;
@@ -331,18 +337,18 @@ impl RosterModel {
                 res.clear();
                 entry.tune = None;
                 if !status.is_empty() {
-                    res.insert(resource.to_owned(), (availability, status.to_owned()));
+                    res.insert(resource.to_owned(), (availability, status.to_owned(), 0));
                 }
                 return true;
             }
             return res.remove(resource).is_some();
         }
         // Pozostałość po wyjściu z opisem znika, gdy kontakt wraca.
-        res.retain(|_, (a, _)| *a != Availability::Unavailable);
+        res.retain(|_, (a, _, _)| *a != Availability::Unavailable);
         if !res.contains_key(resource) && res.len() >= MAX_RESOURCES {
             return false;
         }
-        let new = (availability, status.to_owned());
+        let new = (availability, status.to_owned(), priority);
         res.insert(resource.to_owned(), new.clone()) != Some(new)
     }
 
@@ -567,7 +573,7 @@ mod tests {
                 c("bez@x", None, &[]),
             ],
         );
-        r.set_presence(A, "ola@x", "Dom", Availability::Away, "kawa");
+        r.set_presence(A, "ola@x", "Dom", Availability::Away, "kawa", 0);
         let v = r.view(&opts(&[SortKey::Status, SortKey::Name]));
         let names: Vec<_> = v
             .iter()
@@ -592,8 +598,8 @@ mod tests {
                 c("off@x", None, &[]),
             ],
         );
-        r.set_presence(A, "ala@x", "r", Availability::Available, "");
-        r.set_presence(A, "Zenon@x", "r", Availability::Available, "");
+        r.set_presence(A, "ala@x", "r", Availability::Available, "", 0);
+        r.set_presence(A, "Zenon@x", "r", Availability::Available, "", 0);
         let vip = vec!["zenon@x".to_owned()];
         let always = vec!["off@x".to_owned()];
         let v = r.view(&ViewOptions {
@@ -612,8 +618,8 @@ mod tests {
     fn best_resource_and_offline_status() {
         let mut r = RosterModel::default();
         r.replace(A, vec![c("ola@x", None, &[])]);
-        r.set_presence(A, "ola@x", "Dom", Availability::Away, "dom");
-        r.set_presence(A, "ola@x", "Praca", Availability::Available, "praca");
+        r.set_presence(A, "ola@x", "Dom", Availability::Away, "dom", 0);
+        r.set_presence(A, "ola@x", "Praca", Availability::Available, "praca", 0);
         assert_eq!(
             r.presence(A, "ola@x"),
             (Availability::Available, "praca".into())
@@ -628,22 +634,47 @@ mod tests {
         assert!(v[0].contacts[0].vip);
         let res: Vec<String> = r.resources(A, "ola@x").into_iter().map(|x| x.0).collect();
         assert_eq!(res, ["Praca", "Dom"]);
-        r.set_presence(A, "ola@x", "Praca", Availability::Unavailable, "");
+        r.set_presence(A, "ola@x", "Praca", Availability::Unavailable, "", 0);
         assert_eq!(r.presence(A, "ola@x"), (Availability::Away, "dom".into()));
-        r.set_presence(A, "ola@x", "Dom", Availability::Unavailable, "Pa");
+        r.set_presence(A, "ola@x", "Dom", Availability::Unavailable, "Pa", 0);
         assert_eq!(
             r.presence(A, "ola@x"),
             (Availability::Unavailable, "Pa".into())
         );
-        r.set_presence(A, "ola@x", "Dom", Availability::Available, "");
+        r.set_presence(A, "ola@x", "Dom", Availability::Available, "", 0);
         assert_eq!(
             r.presence(A, "ola@x"),
             (Availability::Available, String::new())
         );
         // Obcy (spoza listy) – pomijany.
-        assert!(!r.set_presence(A, "obcy@x", "r", Availability::Available, ""));
+        assert!(!r.set_presence(A, "obcy@x", "r", Availability::Available, "", 0));
         r.account_offline(A);
         assert_eq!(r.presence(A, "ola@x").0, Availability::Unavailable);
+    }
+
+    #[test]
+    fn resources_sorted_by_priority() {
+        let mut r = RosterModel::default();
+        r.replace(A, vec![c("ola@x", None, &[])]);
+        r.set_presence(A, "ola@x", "Dom", Availability::Available, "", -5);
+        r.set_presence(A, "ola@x", "Praca", Availability::Away, "", 10);
+        r.set_presence(A, "ola@x", "Telefon", Availability::Busy, "", 10);
+        let res: Vec<(String, i8)> = r
+            .resources(A, "ola@x")
+            .into_iter()
+            .map(|x| (x.0, x.3))
+            .collect();
+        assert_eq!(
+            res,
+            [
+                ("Praca".into(), 10),
+                ("Telefon".into(), 10),
+                ("Dom".into(), -5)
+            ]
+        );
+        // Zmiana samego priorytetu to zmiana stanu zasobu.
+        assert!(r.set_presence(A, "ola@x", "Dom", Availability::Available, "", 20));
+        assert_eq!(r.resources(A, "ola@x")[0].0, "Dom");
     }
 
     #[test]
@@ -651,7 +682,7 @@ mod tests {
         let mut r = RosterModel::default();
         r.replace(A, vec![c("ola@x", None, &[])]);
         for i in 0..100 {
-            r.set_presence(A, "ola@x", &format!("r{i}"), Availability::Available, "");
+            r.set_presence(A, "ola@x", &format!("r{i}"), Availability::Available, "", 0);
         }
         assert_eq!(r.entries[0].resources.len(), MAX_RESOURCES);
     }
@@ -668,7 +699,7 @@ mod tests {
             ],
         );
         r.replace(B, vec![c("k@y", Some("Kasia"), &["Inne"])]);
-        r.set_presence(A, "z@x", "r", Availability::Available, "");
+        r.set_presence(A, "z@x", "r", Availability::Available, "", 0);
         let by_status = r.view(&opts(&[SortKey::Status, SortKey::Name]));
         let g = by_status.iter().find(|g| g.name == "G").unwrap();
         let order: Vec<_> = g.contacts.iter().map(|c| c.name.as_str()).collect();
@@ -702,7 +733,7 @@ mod tests {
                 c("pin@x", None, &["G"]),
             ],
         );
-        r.set_presence(A, "on@x", "r", Availability::Away, "");
+        r.set_presence(A, "on@x", "r", Availability::Away, "", 0);
         let online = ["G".to_string()];
         let pinned = ["pin@x".to_string()];
         let mut o = opts(&[SortKey::Name]);
@@ -734,7 +765,7 @@ mod tests {
             ],
         );
         r.set_nick(A, "n@x", Some("Gęś".into()));
-        r.set_presence(A, "s@x", "r", Availability::Away, "Na ŚNIADANIU");
+        r.set_presence(A, "s@x", "r", Availability::Away, "Na ŚNIADANIU", 0);
         let collapsed = ["G".to_string()];
         let mut o = opts(&[SortKey::Name]);
         o.collapsed = &collapsed;
@@ -796,13 +827,13 @@ mod tests {
         r.replace(A, vec![c("ola@x", None, &[])]);
         assert_eq!(r.nick(A, "ola@x"), Some("Olka"));
 
-        r.set_presence(A, "ola@x", "Dom", Availability::Available, "");
+        r.set_presence(A, "ola@x", "Dom", Availability::Available, "", 0);
         let tune = NowPlaying::new("Yes", "Roundabout", "", Some(510));
         assert_eq!(tune.title, "Yes – Roundabout");
         assert_eq!(NowPlaying::new("", "Cisza", "", None).title, "Cisza");
         assert!(r.set_tune(A, "ola@x", Some(tune.clone())));
         assert_eq!(r.view(&opts(&[]))[0].contacts[0].tune, Some(tune));
-        r.set_presence(A, "ola@x", "Dom", Availability::Unavailable, "");
+        r.set_presence(A, "ola@x", "Dom", Availability::Unavailable, "", 0);
         assert_eq!(r.tune(A, "ola@x"), None);
         r.set_tune(A, "ola@x", Some(NowPlaying::new("A", "B", "", None)));
         r.account_offline(A);

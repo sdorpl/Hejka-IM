@@ -33,6 +33,9 @@ pub struct Net {
     console: std::sync::atomic::AtomicBool,
     /// Pokoje: wejścia na życzenie użytkownika, cel okna konfiguracji.
     pub(crate) rooms: crate::rooms::RoomWishes,
+    /// Otwarte zakładki z pełnym adresem (np. rozmowa z jednym zasobem kontaktu) – ostatnio
+    /// przekazane połączeniom kont.
+    resource_chats: Mutex<BTreeMap<AccountId, Vec<String>>>,
 }
 
 pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -80,6 +83,33 @@ impl Net {
 
     pub(crate) fn handle(&self, account: AccountId) -> Option<Handle> {
         lock(&self.handles).get(&account).cloned()
+    }
+
+    /// Otwarte zakładki konta z pełnym adresem (zasób kontaktu, rozmowa prywatna z pokoju, inne
+    /// połączenie konta) – sesja kieruje wiadomości od tych adresów do nich, nie do kontaktu.
+    fn resource_chat_list(&self, account: AccountId) -> Vec<String> {
+        self.model()
+            .chats
+            .iter()
+            .filter(|c| c.account == account.0 && c.room.is_none() && c.jid.contains('/'))
+            .map(|c| c.jid.clone())
+            .collect()
+    }
+
+    /// Po zmianie zakładek: nowa lista rozmów z zasobami dla połączeń, w których się zmieniła.
+    pub(crate) fn sync_resource_chats(&self) {
+        let handles: Vec<(AccountId, Handle)> = lock(&self.handles)
+            .iter()
+            .map(|(a, h)| (*a, h.clone()))
+            .collect();
+        for (account, h) in handles {
+            let list = self.resource_chat_list(account);
+            let mut sent = lock(&self.resource_chats);
+            if sent.get(&account) != Some(&list) {
+                sent.insert(account, list.clone());
+                h.send(Command::ResourceChats(list));
+            }
+        }
     }
 
     /// Polecenie dla połączenia konta; błąd, gdy konto nie jest połączone.
@@ -203,6 +233,9 @@ pub fn connect(app: &AppHandle, account: AccountId) {
     handle.send(Command::SetPluginNamespaces(
         crate::plugins::xmpp_namespaces(app),
     ));
+    let chats = net.resource_chat_list(account);
+    lock(&net.resource_chats).insert(account, chats.clone());
+    handle.send(Command::ResourceChats(chats));
     lock(&net.handles).insert(account, handle);
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
@@ -319,7 +352,7 @@ pub fn connect(app: &AppHandle, account: AccountId) {
             }
             let ui = filter_display(&app, account, ui).await;
             emit(&app, ui);
-            crate::plugins::tabs_sync(&app);
+            tabs_changed(&app);
             crate::recent::touch(&app);
             if online {
                 crate::services::account_online(&app, account);
@@ -356,7 +389,11 @@ fn plugin_events(app: &AppHandle, account: AccountId, ev: &hejka_xmpp::Event) {
                 _ => {}
             }
         }
-        E::Closed | E::Connecting | E::Retrying { .. } | E::AuthFailed { .. } => {
+        E::Closed
+        | E::Connecting
+        | E::Retrying { .. }
+        | E::AuthFailed { .. }
+        | E::ResourceConflict { .. } => {
             crate::plugins::contacts_unready(app, account.0);
             let was_online = matches!(
                 net.model().conn.get(&account),
@@ -364,7 +401,9 @@ fn plugin_events(app: &AppHandle, account: AccountId, ev: &hejka_xmpp::Event) {
             );
             if was_online {
                 let reason = match ev {
-                    E::Retrying { reason, .. } | E::AuthFailed { reason } => reason.as_str(),
+                    E::Retrying { reason, .. }
+                    | E::AuthFailed { reason }
+                    | E::ResourceConflict { reason } => reason.as_str(),
                     _ => "",
                 };
                 crate::plugins::account_disconnected(app, account.0, reason);
@@ -396,6 +435,12 @@ fn plugin_events(app: &AppHandle, account: AccountId, ev: &hejka_xmpp::Event) {
     }
 }
 
+/// Zmiana zakładek rozmów: wtyczki i połączenia (rozmowy z jednym zasobem kontaktu).
+fn tabs_changed(app: &AppHandle) {
+    crate::plugins::tabs_sync(app);
+    app.state::<Net>().sync_resource_chats();
+}
+
 /// Wysłany wiersz rozmowy (nie pokoju) do archiwum – np. odnośnik do wysłanego pliku.
 pub(crate) fn archive_outgoing(app: &AppHandle, account: AccountId, jid: &str, line: &ChatLine) {
     archive_line(app, account, jid, Kind::Chat, line);
@@ -407,6 +452,8 @@ fn archive_line(app: &AppHandle, account: AccountId, jid: &str, kind: Kind, line
     if !state.settings().chat.archive {
         return;
     }
+    let peer = app.state::<Net>().model().archive_peer(account, jid);
+    let jid = peer.as_str();
     let res = app.state::<Net>().archive(&state, |ar| {
         let msg = Message {
             kind,
@@ -443,9 +490,10 @@ fn archive_amend(
     if !state.settings().chat.archive {
         return;
     }
+    let peer = app.state::<Net>().model().archive_peer(account, jid);
     let res = app
         .state::<Net>()
-        .archive(&state, |ar| ar.amend(account, jid, incoming, mid, change));
+        .archive(&state, |ar| ar.amend(account, &peer, incoming, mid, change));
     if let Err(e) = res {
         let _ = app.emit(
             "notice",
@@ -565,9 +613,10 @@ fn load_history(app: &AppHandle, account: AccountId, jid: &str) {
     if n == 0 {
         return;
     }
+    let peer = app.state::<Net>().model().archive_peer(account, jid);
     let recent = app
         .state::<Net>()
-        .archive(&state, |ar| ar.recent(account, jid, n))
+        .archive(&state, |ar| ar.recent(account, &peer, n))
         .unwrap_or_default();
     let lines = recent
         .into_iter()
@@ -1841,7 +1890,7 @@ pub async fn chat_open(app: AppHandle, account: u32, jid: String) -> Result<(), 
             jid,
         },
     );
-    crate::plugins::tabs_sync(&app);
+    tabs_changed(&app);
     crate::tray::refresh_closed(&app);
     Ok(())
 }
@@ -1883,7 +1932,7 @@ pub(crate) fn open_tab(
     } else {
         let _ = crate::platform::emit_to(app, "chat", "chat-tabs-changed", ());
     }
-    crate::plugins::tabs_sync(app);
+    tabs_changed(app);
     Ok(())
 }
 
@@ -2076,7 +2125,7 @@ pub(crate) fn send_from_plugin(
         }],
     );
     crate::plugins::message_out(app, account.0, &jid, &body, Some(plugin));
-    crate::plugins::tabs_sync(app);
+    tabs_changed(app);
     Ok(())
 }
 
@@ -2445,7 +2494,7 @@ fn close_chat_tab(app: &AppHandle, id: AccountId, jid: &str) {
         );
     }
     net.model().close_chat(id, jid);
-    crate::plugins::tabs_sync(app);
+    tabs_changed(app);
     crate::recent::touch(app);
     crate::tray::refresh_closed(app);
 }
@@ -2475,7 +2524,7 @@ pub fn close_all_chats(app: &AppHandle) {
         // Zamknięte okno rozmów nie zeruje nieprzeczytanych.
         net.model().drop_chat(AccountId(account), &jid);
     }
-    crate::plugins::tabs_sync(app);
+    tabs_changed(app);
     crate::recent::touch(app);
     crate::tray::refresh_closed(app);
 }

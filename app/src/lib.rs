@@ -411,6 +411,7 @@ pub fn run() {
             services::online_accounts,
             services::contacts_find,
             services::contact_tip,
+            services::contact_chat_targets,
             services::popup_view,
             services::popup_open,
             services::open_url,

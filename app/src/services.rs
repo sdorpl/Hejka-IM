@@ -536,7 +536,7 @@ fn best_resource(net: &Net, account: AccountId, jid: &str) -> Result<Option<Stri
         .resources(account, jid)
         .into_iter()
         .next()
-        .map(|(r, _, _)| format!("{jid}/{r}")))
+        .map(|(r, _, _, _)| format!("{jid}/{r}")))
 }
 
 /// Komendy Ad-Hoc programu kontaktu (menu kontaktu): okno komend najlepszego zasobu.
@@ -753,7 +753,7 @@ pub struct ContactTip {
     jid: String,
     name: String,
     subscription: contact::Subscription,
-    resources: Vec<(String, Availability, String)>,
+    resources: Vec<(String, Availability, String, i8)>,
     /// Dopiski wtyczek: nazwa wtyczki i tekst (w oknie tylko jako tekst).
     plugins: Vec<crate::plugins::TipLine>,
 }
@@ -777,6 +777,57 @@ pub fn contact_tip(
         plugins,
         jid,
     }))
+}
+
+/// Zasób kontaktu do wyboru rozmowy (dwuklik i menu kontaktu).
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+pub struct ChatResource {
+    resource: String,
+    availability: Availability,
+    status: String,
+    priority: i8,
+}
+
+/// Cele rozmowy z kontaktem: `open` – zakładka z kontaktem (bez zasobu) jest otwarta; `resources`
+/// – dostępne zasoby, najwyższy priorytet pierwszy (domyślny).
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+pub struct ChatTargets {
+    open: bool,
+    resources: Vec<ChatResource>,
+}
+
+/// Do dwukliku i menu kontaktu (wzór: przy kilku zasobach wybór zasobu rozmowy).
+#[tauri::command]
+pub fn contact_chat_targets(
+    state: State<'_, AppState>,
+    net: State<'_, Net>,
+    account: u32,
+    jid: String,
+) -> Result<ChatTargets, String> {
+    let account = account_id(&state, account)?;
+    let jid = bare_jid(&jid)?;
+    let model = net.model();
+    Ok(chat_targets(&model, account, &jid))
+}
+
+fn chat_targets(model: &crate::model::Model, account: AccountId, jid: &str) -> ChatTargets {
+    ChatTargets {
+        open: model
+            .chats
+            .iter()
+            .any(|c| c.account == account.0 && c.jid == jid),
+        resources: model
+            .roster
+            .resources(account, jid)
+            .into_iter()
+            .map(|(resource, availability, status, priority)| ChatResource {
+                resource,
+                availability,
+                status,
+                priority,
+            })
+            .collect(),
+    }
 }
 
 /// Dopiski wtyczek (API 2, `contact-tooltip`) w podpowiedzi kontaktu.
@@ -1440,6 +1491,37 @@ pub fn emit(app: &AppHandle, account: u32, ev: Event) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Cele rozmowy: zasoby po priorytecie, zakładka kontaktu otwarta albo nie.
+    #[test]
+    fn chat_targets_by_priority() {
+        let mut m = crate::model::Model::default();
+        let a = AccountId(1);
+        m.roster.replace(
+            a,
+            vec![contact::Contact::new(
+                "ola@x".into(),
+                None,
+                Vec::<String>::new(),
+                contact::Subscription::Both,
+                false,
+            )],
+        );
+        m.roster
+            .set_presence(a, "ola@x", "Dom", Availability::Available, "", 1);
+        m.roster
+            .set_presence(a, "ola@x", "Praca", Availability::Away, "", 9);
+        m.roster
+            .set_presence(a, "ola@x", "Stary", Availability::Unavailable, "", 50);
+        let t = chat_targets(&m, a, "ola@x");
+        assert!(!t.open);
+        let names: Vec<&str> = t.resources.iter().map(|r| r.resource.as_str()).collect();
+        assert_eq!(names, ["Praca", "Dom"]);
+        m.open_chat(a, "ola@x/Praca");
+        assert!(!chat_targets(&m, a, "ola@x").open);
+        m.open_chat(a, "ola@x");
+        assert!(chat_targets(&m, a, "ola@x").open);
+    }
 
     /// Ulubione pokoje Jabbera – tylko konta Jabbera, nie konto sieci z wtyczki (GG).
     #[test]

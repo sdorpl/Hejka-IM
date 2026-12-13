@@ -2217,3 +2217,19 @@ fn add_with_invite_is_checked() {
     assert_eq!(g.len(), contact::MAX_GROUPS);
     assert!(add_with_invite(&json!({ "name": "x" })).is_none());
 }
+
+#[test]
+fn plugin_presence_priority_is_validated() {
+    use serde_json::json;
+    assert_eq!(super::presence_priority(&json!({})), Ok(0));
+    assert_eq!(
+        super::presence_priority(&json!({ "priority": -128 })),
+        Ok(-128)
+    );
+    assert_eq!(
+        super::presence_priority(&json!({ "priority": 127 })),
+        Ok(127)
+    );
+    assert!(super::presence_priority(&json!({ "priority": 128 })).is_err());
+    assert!(super::presence_priority(&json!({ "priority": "5" })).is_err());
+}

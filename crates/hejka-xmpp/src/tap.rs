@@ -16,8 +16,8 @@
 
 use std::io;
 use std::pin::Pin;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::task::{Context, Poll};
 
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
@@ -37,6 +37,8 @@ pub(crate) struct TapShared {
     latest: AtomicU64,
     /// Serwer zakończył strumień błędem `conflict`.
     conflict: AtomicBool,
+    /// Tekst serwera z tego błędu (`<text>`, może być pusty).
+    conflict_text: Mutex<String>,
 }
 
 impl TapShared {
@@ -55,9 +57,16 @@ impl TapShared {
         self.armed.store(v, Ordering::Relaxed);
     }
 
-    /// Serwer zakończył strumień, bo inne połączenie użyło tego samego zasobu.
-    pub fn take_conflict(&self) -> bool {
-        self.conflict.swap(false, Ordering::Relaxed)
+    /// Serwer zakończył strumień, bo inne połączenie użyło tego samego zasobu; zwraca tekst
+    /// serwera z błędu (pusty, gdy go nie podał).
+    pub fn take_conflict(&self) -> Option<String> {
+        let text = std::mem::take(
+            &mut *self
+                .conflict_text
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner),
+        );
+        self.conflict.swap(false, Ordering::Relaxed).then_some(text)
     }
 }
 
@@ -207,6 +216,43 @@ fn is_conflict(error: &[u8]) -> bool {
     text.contains("urn:ietf:params:xml:ns:xmpp-streams") && text.contains("<conflict")
 }
 
+/// Najdłuższy tekst serwera z błędu strumienia (znaki).
+const MAX_ERROR_TEXT: usize = 256;
+
+/// Tekst serwera (`<text>`) z przechwyconego błędu strumienia – obcy: bez znaków sterujących,
+/// do [`MAX_ERROR_TEXT`] znaków; pusty, gdy go nie ma albo błąd nie jest poprawnym XML-em.
+fn error_text(error: &[u8]) -> String {
+    const NS: &str = "urn:ietf:params:xml:ns:xmpp-streams";
+    let Ok(error) = std::str::from_utf8(error) else {
+        return String::new();
+    };
+    // Przechwycenie zaczyna się od `<nazwa ` – bez atrybutów i `>` znacznika otwierającego
+    // (zob. `start_tag`); dalej treść i znacznik zamykający. Sam znacznik składamy od nowa.
+    let Some((name, rest)) = error.split_once(' ') else {
+        return String::new();
+    };
+    let wrapped = format!(
+        "<w xmlns='jabber:client' xmlns:stream='http://etherx.jabber.org/streams'>{name}>{rest}</w>"
+    );
+    let Ok(root) = wrapped.parse::<tokio_xmpp::minidom::Element>() else {
+        return String::new();
+    };
+    root.children()
+        .flat_map(|e| e.children())
+        .find(|c| c.is("text", NS))
+        .map(|t| {
+            t.text()
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+                .chars()
+                .filter(|c| !c.is_control())
+                .take(MAX_ERROR_TEXT)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// Strumień z podsłuchem.
 pub(crate) struct Tap<S> {
     inner: S,
@@ -286,6 +332,10 @@ impl<S> Tap<S> {
             let top_tag_start = self.read.lex == Lex::Text && self.read.depth == 1 && b == b'<';
             self.read.feed(&[b], |err| {
                 if is_conflict(err) {
+                    *shared
+                        .conflict_text
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner) = error_text(err);
                     shared.conflict.store(true, Ordering::Relaxed);
                 }
             });
@@ -460,6 +510,37 @@ mod tests {
         assert!(!is_conflict(errors[0].as_bytes()));
     }
 
+    #[test]
+    fn conflict_text_is_taken_from_the_server_and_cleaned() {
+        let with_text = "<stream:stream><stream:error><conflict \
+            xmlns='urn:ietf:params:xml:ns:xmpp-streams'/><text \
+            xmlns='urn:ietf:params:xml:ns:xmpp-streams' xml:lang='en'>Replaced by\n new \
+            connection &amp; more</text></stream:error>";
+        let (_, errors) = scan(with_text);
+        assert_eq!(
+            error_text(errors[0].as_bytes()),
+            "Replaced by new connection & more"
+        );
+        // Bez tekstu, z obcym elementem `text` i ucięty (niepoprawny XML) – pusty.
+        let (_, errors) = scan(
+            "<stream:stream><stream:error><conflict \
+             xmlns='urn:ietf:params:xml:ns:xmpp-streams'/><text>obcy</text></stream:error>",
+        );
+        assert_eq!(error_text(errors[0].as_bytes()), "");
+        assert_eq!(error_text(b"<stream:error><text"), "");
+        // Za długi – przycięty.
+        let long = format!(
+            "<stream:stream><stream:error><text xmlns='urn:ietf:params:xml:ns:xmpp-streams'>\
+             {}</text></stream:error>",
+            "x".repeat(1000)
+        );
+        let (_, errors) = scan(&long);
+        assert_eq!(
+            error_text(errors[0].as_bytes()).chars().count(),
+            MAX_ERROR_TEXT
+        );
+    }
+
     #[tokio::test]
     async fn csi_is_inserted_between_top_level_elements_only_when_armed() {
         let (a, mut b) = tokio::io::duplex(4096);
@@ -501,8 +582,8 @@ mod tests {
         drop(b);
         let mut sink = Vec::new();
         tap.read_to_end(&mut sink).await.unwrap();
-        assert!(shared.take_conflict());
-        assert!(!shared.take_conflict());
+        assert_eq!(shared.take_conflict().as_deref(), Some(""));
+        assert_eq!(shared.take_conflict(), None);
     }
 
     #[tokio::test]

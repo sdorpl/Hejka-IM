@@ -607,6 +607,8 @@ w `DODATKI.md` w tym samym commicie; skórka z błędnym polem nie jest instalow
   wybiera skórka (`skin.compact_menu`). Pozycje to te same listy co w pasku menu, przenoszone na czas otwarcia
   (jedno źródło, akcje i zaznaczenia bez kopii); Alt / F10 otwiera menu, Esc i systemowe Wstecz zamykają. Na
   telefonie menu na całą szerokość, zakładki pod palec, podmenu rozwijane w miejscu.
+  Na komputerze menu kompaktowe nie ma pola przewijania – przycinało podmenu w wąskim oknie listy; podmenu bez
+  miejsca z prawej idzie w lewo albo pod pozycję, a bez miejsca u dołu – wyżej (2026-12-13).
 - **Kolorystyka**: `Recolor::style` w `hejka-theme` przelicza gotową skórkę przy wysyłaniu do okna: wartości
   zmiennych, wartości deklaracji arkusza (kawałki zakończone `{` – selektory i warunki `@` – bez zmian, bo `#abc`
   może być identyfikatorem), `#rgb[a]`, `#rrggbb[aa]`, `rgb()`/`rgba()` z liczbami (z `var()`/`calc()` – bez
@@ -1454,10 +1456,17 @@ a wiadomości wysłane w tej chwili mogły zginąć. Hejka – ponad wzór, bez 
   program w tle na telefonie = stan „nieaktywny” – serwer wstrzymuje mniej ważne strofy (obecności, stany
   pisania), co oszczędza transfer i baterię; powrót na ekran = „aktywny”. Stan przetrwa ponowne połączenie.
   `tokio-xmpp` nie wysyła nonz poza Stream Management – wstawia je podsłuch strumienia, zawsze między strofami.
-- Konflikt zasobów (z testu na telefonie, wzór rozwiązania – AQQ-RS): gdy serwer kończy połączenie, bo inne
-  połączenie konta użyło tego samego zasobu, konto pokazuje „Konflikt zasobów: inne urządzenie połączyło się
-  z tym samym zasobem. Zmień nazwę zasobu w ustawieniach konta.” i nie łączy się od nowa (wcześniej oba programy
-  wyrzucały się nawzajem bez końca, a okno pokazywało tylko „Łączenie…”).
+- Konflikt zasobów (z testu na telefonie; od 2026-12-13 1:1 z AQQ 3): gdy serwer kończy połączenie, bo inne
+  połączenie konta użyło tego samego zasobu, konto przechodzi w stan „Rozłączony” i nie łączy się od nowa
+  (wcześniej oba programy wyrzucały się nawzajem bez końca). Wzór (AQQ 3.0.2.82, Ghidra, projekt `aqq3`): błąd
+  strumienia `conflict` ustawia znacznik konfliktu i wywołuje zdarzenie rozłączenia z tekstem serwera; obsługa
+  rozłączenia przestawia konto na „Rozłączony”, przy konflikcie wyłącza ponowne łączenie i – tylko gdy serwer podał
+  tekst – pokazuje „Utracono połączenie z serwerem Jabbera.”, „Nazwa serwera:” i „Powód:” (z tekstem serwera; Prosody
+  i ejabberd – „Replaced by new connection”). Zasób domyślny w AQQ jest stały (`AQQ`, pole „Nazwa zasobu” w
+  ustawieniach zaawansowanych konta) – u nas `Hejka`. Pozostałe zachowanie wielu połączeń konta jest już zgodne
+  z AQQ: kopia wiadomości wysłanej z innego połączenia trafia do rozmowy bez otwierania okna i zeruje
+  nieprzeczytane, kopia odebranej – jak zwykła wiadomość (dźwięk, dymek); przeczytania między urządzeniami AQQ nie
+  synchronizuje (XEP-0333/0490 – nie dodajemy).
 - Sprawdzanie obecności w pokojach (XEP-0410): po 7,5 min ciszy w pokoju program pinguje własny adres w pokoju;
   odpowiedź „nie ma cię” (np. usługa pokojów się zrestartowała) = ponowne wejście z tym samym pseudonimem, bez
   historii; serwer bez pingu do uczestników albo chwilowo nieosiągalny – bez zmian.
@@ -1789,6 +1798,27 @@ Androidzie) wraca.
   zasoby „nazwa – stan (opis)”; wybór otwiera rozmowę z „konto/zasób”. We wzorze brak kontaktu tworzy kontakt
   tymczasowy – tu rozmowa z pełnym adresem nie potrzebuje kontaktu na liście (nie trafia do „Spoza listy”).
   Pamiętanych jest do 32 połączeń na konto; lista znika po rozłączeniu konta.
+- Zasoby kontaktu (2026-12-13, wzór: AQQ 3.0.2.82 – dekompilacja projektu `aqq3`, surowe wyjścia
+  `target/analysis/aqq3/decomp-resources/`). **Poprawka do ANALIZY AQQ-RS** (§ menu kontaktu: „W AQQ nie ma podmenu
+  zasobów…”) – to opis AQQ 2.6; AQQ 3 ma wybór zasobu. AQQ 3 trzyma wpis na każdy zasób kontaktu (zasób, stan,
+  priorytet obecności). Dwuklik kontaktu: gdy rozmowa z tym kontaktem jest otwarta – przejście do niej; inaczej
+  zebrane dostępne (nie rozłączone) zasoby kontaktu na tym koncie: jeden – zwykła rozmowa, kilka – menu przy
+  kursorze z nazwami zasobów i ikoną stanu, malejąco po priorytecie, pierwsza pozycja pogrubiona (domyślna).
+  Wybór otwiera rozmowę z tym zasobem (wysyłka na pełny adres). Menu kontaktu przy co najmniej dwóch dostępnych
+  zasobach ma tę samą listę (u nas – podmenu „Wiadomość”). Okno rozmowy nie ma przełącznika zasobu.
+  - Hejka: priorytet z obecności (`<priority>`, RFC 6121 -128..127; brak = 0, wartość spoza zakresu odrzuca parser
+    strofy; wtyczka sieci podaje `priority` w `presence` – spoza zakresu = błąd) w `Event::Presence` i w modelu listy;
+    zasoby sortowane: priorytet malejąco, przy równym – lepszy stan, potem nazwa. Ta kolejność wybiera też
+    „najlepszy zasób” dla wersji programu i komend Ad-Hoc. Telefon: dotknięcie kontaktu działa jak dwuklik (menu
+    zasobów – arkusz akcji), menu kontaktu – to samo podmenu.
+  - Rozmowa z zasobem to osobna zakładka „kontakt/zasób”. Program przekazuje sesji listę otwartych zakładek
+    z pełnym adresem; wiadomości, stany pisania, potwierdzenia doręczenia, prośby o uwagę i kopie z innych połączeń
+    (carbons) od takiego zasobu mają wtedy adres „kontakt/zasób” i trafiają do tej zakładki. Bez otwartej zakładki
+    zasobu – jak dotąd do rozmowy z kontaktem (adres bez zasobu). Archiwum: zakładka zasobu kontaktu z listy pisze
+    i czyta wspólną historię kontaktu (adres bez zasobu); archiwum serwera (MAM) – bez zmian, zawsze bez zasobu.
+  - Odstępstwa: podmenu „Wiadomość” ma nad zasobami pozycję „Do kontaktu” (rozmowa bez zasobu – inaczej przy kilku
+    zasobach nie dałoby się jej otworzyć z menu); nieprzeczytane i „Ostatnie rozmowy” liczą zakładkę zasobu osobno
+    (adres „kontakt/zasób”).
 - Własny JID na liście kontaktów (2026-12-08) ma stan najlepszego połączenia konta, także bieżącego – serwer
   odsyła obecność do wszystkich zasobów razem z nadawcą (RFC 6121 §4.4.2), sesja podaje ją jak obecność
   kontaktu. Bieżące połączenie nigdy nie trafia do „Zasobów”, a wiadomość wysłana do samego siebie (do

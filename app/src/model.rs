@@ -1013,6 +1013,20 @@ impl Model {
 
     /// Stan i opis konta: wybrany dla niego albo wspólny.
     /// Własny pełny JID (`konto/zasób`) połączonego konta.
+    /// Adres rozmowy w archiwum: rozmowa z jednym zasobem kontaktu z listy („kontakt/zasób”)
+    /// trafia do wspólnej historii kontaktu; pozostałe adresy (pokoje, rozmowy prywatne z pokoju,
+    /// inne połączenia własnego konta) – bez zmian.
+    pub fn archive_peer(&self, account: AccountId, jid: &str) -> String {
+        if let Some((bare, _)) = jid.split_once('/')
+            && self.roster.get(account, bare).is_some()
+            && self.own_full(account).and_then(|j| j.split('/').next()) != Some(bare)
+            && !self.is_room(account, bare)
+        {
+            return bare.to_owned();
+        }
+        jid.to_owned()
+    }
+
     fn own_full(&self, account: AccountId) -> Option<&str> {
         match self.conn.get(&account) {
             Some(ConnState::Online { jid }) => Some(jid.as_str()),
@@ -1095,6 +1109,24 @@ impl Model {
                 self.add_event(account, EventKind::Error, "", &reason, None, now);
                 ui.extend([Ui::AccountsChanged, Ui::Notice(reason)]);
             }
+            // Konflikt zasobów (wzór: AQQ) – konto rozłączone bez ponawiania; komunikat o utracie
+            // połączenia tylko, gdy serwer podał powód.
+            Event::ResourceConflict { reason } => {
+                let server = self
+                    .own_full(account)
+                    .and_then(|j| j.split('@').nth(1))
+                    .map(|d| d.split('/').next().unwrap_or(d).to_owned())
+                    .unwrap_or_default();
+                self.conn.insert(account, ConnState::Offline);
+                ui.push(Ui::AccountsChanged);
+                if !reason.is_empty() {
+                    let text = format!(
+                        "Utracono połączenie z serwerem Jabbera.\nNazwa serwera: {server}\nPowód: {reason}"
+                    );
+                    self.add_event(account, EventKind::Error, "", &text, None, now);
+                    ui.push(Ui::Notice(text));
+                }
+            }
             Event::Online { jid } => {
                 self.event_handled(account, EventKind::Error, "");
                 self.conn.insert(account, ConnState::Online { jid });
@@ -1175,12 +1207,17 @@ impl Model {
                 resource,
                 availability,
                 status,
+                priority,
             } => {
                 let was = self.roster.presence(account, &jid).0;
-                if self
-                    .roster
-                    .set_presence(account, &jid, &resource, availability, &status)
-                {
+                if self.roster.set_presence(
+                    account,
+                    &jid,
+                    &resource,
+                    availability,
+                    &status,
+                    priority,
+                ) {
                     ui.push(Ui::RosterChanged);
                     if was == Availability::Unavailable
                         && self.roster.presence(account, &jid).0 != Availability::Unavailable
@@ -1873,6 +1910,24 @@ mod tests {
     }
 
     #[test]
+    fn resource_chat_shares_contact_archive() {
+        let mut m = Model::default();
+        m.roster
+            .replace(A, vec![contact("ola@x.pl"), contact("ja@x.pl")]);
+        m.conn.insert(
+            A,
+            ConnState::Online {
+                jid: "ja@x.pl/Dom".into(),
+            },
+        );
+        assert_eq!(m.archive_peer(A, "ola@x.pl/Praca"), "ola@x.pl");
+        assert_eq!(m.archive_peer(A, "ola@x.pl"), "ola@x.pl");
+        // Inne połączenie własnego konta i obcy z zasobem – osobno.
+        assert_eq!(m.archive_peer(A, "ja@x.pl/Telefon"), "ja@x.pl/Telefon");
+        assert_eq!(m.archive_peer(A, "obcy@x.pl/r"), "obcy@x.pl/r");
+    }
+
+    #[test]
     fn history_goes_only_into_empty_chat() {
         let mut m = Model::default();
         m.open_chat(A, "ola@x.pl");
@@ -1935,6 +1990,39 @@ mod tests {
             }
         );
         assert!(!m.any_online());
+    }
+
+    #[test]
+    fn resource_conflict_disconnects_with_server_reason() {
+        let mut m = Model::default();
+        let online = |m: &mut Model| {
+            m.apply(
+                A,
+                Event::Online {
+                    jid: "jan@hejka.test/Hejka".into(),
+                },
+                0,
+            )
+        };
+        online(&mut m);
+        let ui = m.apply(
+            A,
+            Event::ResourceConflict {
+                reason: "Replaced by new connection".into(),
+            },
+            1,
+        );
+        m.apply(A, Event::Closed, 1);
+        assert_eq!(m.conn[&A], ConnState::Offline);
+        let text = "Utracono połączenie z serwerem Jabbera.\nNazwa serwera: hejka.test\n\
+                    Powód: Replaced by new connection";
+        assert!(ui.contains(&Ui::Notice(text.into())), "{ui:?}");
+        assert_eq!(m.events.items()[0].kind, EventKind::Error);
+        // Bez powodu od serwera – tylko rozłączenie, bez komunikatu.
+        online(&mut m);
+        let ui = m.apply(A, Event::ResourceConflict { reason: "".into() }, 2);
+        assert!(!ui.iter().any(|u| matches!(u, Ui::Notice(_))), "{ui:?}");
+        assert_eq!(m.conn[&A], ConnState::Offline);
     }
 
     #[test]

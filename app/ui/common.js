@@ -180,7 +180,7 @@ const Hejka = (() => {
     ask({ title, text, ok, cancel }).then((v) => v !== null);
 
   /**
-   * Menu kontekstowe z pozycji: {label, action, disabled, bold, img, sub:[…]} albo null (separator). Nowy interfejs
+   * Menu kontekstowe z pozycji: {label, action, disabled, bold, img, state, sub:[…]} albo null (separator). Nowy interfejs
    * telefonu – arkusz akcji od dołu (`actionSheet`); `opts` działa tylko tam: `head` – nagłówek obiektu
    * {jid, name, state, sub, desc}, `chips` – rząd szybkich wyborów (np. reakcje) {label, checked, action};
    * pozycje z `quick` (najwyżej 4, `quickLabel` – krótszy napis) idą do siatki szybkich poleceń, `danger` –
@@ -199,7 +199,9 @@ const Hejka = (() => {
         "data-icon": it.icon && !("checked" in it) ? it.icon : null,
         class: [it.bold ? "bold" : "", it.sub ? "has-sub" : "", it.checked ? "checked" : ""].join(" ").trim() || null },
         // Ikona z pliku (it.img – adres obrazka, np. ikona polecenia wtyczki) przed napisem.
-        it.img ? h("img", { class: "menu-img", src: it.img, alt: "" }) : null, it.label);
+        it.img ? h("img", { class: "menu-img", src: it.img, alt: "" }) : null,
+        // Ikona stanu (it.state – np. zasób kontaktu) w kolumnie ikon.
+        it.state ? h("span", { class: "status-dot menu-state", "data-status": it.state }) : null, it.label);
       if (it.sub) {
         const sub = build(it.sub);
         sub.classList.add("sub");
@@ -301,7 +303,8 @@ const Hejka = (() => {
         "data-icon": it.icon && !("checked" in it) ? it.icon : null,
         class: [it.bold ? "bold" : "", it.sub ? "has-sub" : "", it.checked ? "checked" : "",
           it.danger ? "danger" : ""].join(" ").trim() || null },
-      it.img ? h("img", { class: "menu-img", src: it.img, alt: "" }) : null, it.label);
+      it.img ? h("img", { class: "menu-img", src: it.img, alt: "" }) : null,
+      it.state ? h("span", { class: "status-dot menu-state", "data-status": it.state }) : null, it.label);
       if (it.sub) {
         const sub = build(it.sub);
         sub.classList.add("sub");

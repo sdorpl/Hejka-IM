@@ -168,6 +168,10 @@ pub enum Command {
         availability: Availability,
         status: String,
     },
+    /// Otwarte rozmowy z jednym zasobem kontaktu (`kontakt/zasób`) – zastępuje poprzednią listę.
+    /// Wiadomości, stany pisania i potwierdzenia od zasobu z tej listy przychodzą z pełnym adresem
+    /// zamiast adresu bez zasobu. Adresy bez zasobu i niepoprawne są pomijane, ponad limit – też.
+    ResourceChats(Vec<String>),
     /// Wiadomość do kontaktu (adres bez zasobu albo pełny), ze stanem rozmowy „aktywny”. `id` –
     /// identyfikator strofy nadany przez aplikację; z nim wiadomość prosi o potwierdzenie doręczenia
     /// (XEP-0184), które wraca jako [`Event::Delivered`]. Identyfikator spoza [`valid_message_id`]
@@ -597,6 +601,9 @@ pub enum Event {
     Retrying { reason: String, retry_in: Duration },
     /// Serwer odrzucił hasło albo nazwę – połączenie zakończone, bez ponawiania.
     AuthFailed { reason: String },
+    /// Serwer zakończył połączenie, bo inne połączenie konta użyło tego samego zasobu – konto
+    /// rozłączone, bez ponawiania (jak AQQ). `reason` – tekst serwera z błędu, może być pusty.
+    ResourceConflict { reason: String },
     /// Certyfikat serwera nie przeszedł weryfikacji i nie jest zaufany – połączenie zakończone,
     /// decyzja należy do użytkownika (okno certyfikatu).
     CertificateUntrusted(Box<CertInfo>),
@@ -624,12 +631,14 @@ pub enum Event {
         availability: Availability,
         status: String,
     },
-    /// Stan kontaktu (jednego zasobu).
+    /// Stan kontaktu (jednego zasobu). `priority` – priorytet obecności zasobu (RFC 6121
+    /// §4.7.2.3, -128..127; brak w strofie = 0).
     Presence {
         jid: String,
         resource: String,
         availability: Availability,
         status: String,
+        priority: i8,
     },
     /// Wiadomość od kontaktu. `truncated` – treść przycięto do limitu. `sent` – czas wysłania
     /// (sekundy od 1970, UTC) z wiadomości doręczonej z opóźnieniem (XEP-0203), gdy jest wiarygodny.

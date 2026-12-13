@@ -534,6 +534,9 @@ w `hejka-theme`, test, opis w `docs/DODATKI.md`, zrzut okna.
     (`skin.compact_menu`: `tabs` | `submenus`, brak = `tabs`, inna wartość – odmowa instalacji). Pozycje z tych
     samych list co pasek menu (jedno źródło, bez kopii); skróty klawiszowe działają dalej, `Alt` / `F10` na
     komputerze otwiera menu kompaktowe.
+    Poprawka 2026-12-13: na komputerze menu kompaktowe nie przewija się (pole przewijania przycinało podmenu
+    „Zaawansowane” i „Kontakty” w wąskim oknie listy); podmenu mieści się w oknie także w pionie (zrzuty
+    `97g`/`97h` scenariusza `linie`).
   - **Android**: Kompaktowy usuwa odstępstwo z etapu 5 („pasek menu zostaje na Androidzie”) – menu zostaje
     dostępne jednym przyciskiem, a lista dostaje więcej miejsca. Menu na całą szerokość ekranu, większe pola
     i zakładki pod palec, podmenu rozwijane w miejscu (nie obok), systemowe Wstecz zamyka podmenu, potem menu.
@@ -770,6 +773,15 @@ Wiele kont naraz (od etapu 0 model ma zakładać wiele kont, żeby nie migrować
   na konto) – „Zasoby: N połączenia” / „Brak zasobów.” na karcie „Ja”, menu z kontami i zasobami, wybór otwiera
   rozmowę z „konto/zasób”; wiadomości od innego połączenia konta – osobna zakładka „konto/zasób”. Serwer testowy
   rozsyła obecność między połączeniami jednego konta.
+- ✅ Zasoby kontaktu jak w AQQ 3 (2026-12-13): priorytet obecności w `Event::Presence` i w modelu listy; dwuklik –
+  otwarta rozmowa albo, przy kilku dostępnych zasobach, menu zasobów (ikona stanu, priorytet malejąco, pierwszy
+  pogrubiony); menu kontaktu – podmenu „Wiadomość” z zasobami (i „Do kontaktu” – odstępstwo); zakładka
+  „kontakt/zasób” wysyła na pełny adres, a wiadomości, stany pisania i potwierdzenia od zasobu trafiają do niej
+  (`Command::ResourceChats`); archiwum wspólne z kontaktem. Testy: `hejka-core` (sortowanie), `hejka-xmpp`
+  (dwa zasoby na serwerze testowym), `hejka-app`, zrzuty `tools/screenshots.sh zasoby`.
+- ✅ Okna bez zbędnych pasków przewijania (2026-12-13): okna rozmowy audio/wideo, transferów, potwierdzeń
+  doręczenia, awatara i źródeł powiadomień miały `<body>` o wysokości `100vh` – przy własnej ramce z cieniem
+  (`html` z marginesem cienia) treść wychodziła poza okno; teraz `100%` jak pozostałe okna.
 - ✅ Usunięcie konta z serwera (XEP-0077 `<remove/>`): Ustawienia → Konta → Usuń, opcja „także z serwera” z drugim
   potwierdzeniem; z programu konto znika po potwierdzeniu serwera, odmowa – komunikat.
 - ✅ Adresy `xmpp:` (RFC 5122, akcje XEP-0147; `hejka-core::uri`, `app/src/links.rs`): odnośniki w rozmowie,
@@ -1102,8 +1114,11 @@ zasobów (przeniesiony), reszta – własna.
   wysyła). Stan przetrwa ponowne połączenie.
 - ✅ **Sprawdzanie obecności w pokojach (XEP-0410; 2026-12-09):** ping własnego adresu w pokoju po 5 okresach ciszy
   (7,5 min), „nie ma cię” → ponowne wejście. Test z pokojem, który „zapomina” uczestnika.
-- ✅ **Konflikt zasobów (z listy Androida; 2026-12-09, na podstawie AQQ-RS):** błąd strumienia `conflict` rozpoznany
-  w podsłuchu strumienia – komunikat jak w AQQ-RS i koniec prób.
+- ✅ **Konflikt zasobów (z listy Androida; 2026-12-09, na podstawie AQQ-RS; 2026-12-13 – 1:1 z AQQ 3):** błąd
+  strumienia `conflict` rozpoznany w podsłuchu strumienia razem z tekstem serwera (`<text>`) – konto „Rozłączony”
+  (nie „błąd logowania”), koniec prób, komunikat jak w AQQ („Utracono połączenie z serwerem Jabbera.” / „Nazwa
+  serwera:” / „Powód:” z tekstem serwera) tylko, gdy serwer podał powód. Zasób domyślny stały (`Hejka`, wzór:
+  `AQQ`) – jak w AQQ zmienia się go w ustawieniach konta.
 - ☐ **Powiadomienia na Androidzie w tle (push XEP-0357 i usługa w tle)** – wszystkie decyzje podjęte 2026-12-09,
   gotowe do pracy.
   - **Tryb – osobno dla każdego konta, wybierany sam i pokazywany użytkownikowi** (pierwszy, który zadziała):
@@ -2467,8 +2482,8 @@ Jeden kod z komputerami; różnice okien w `app/src/platform.rs`, opis budowy i 
   komunikatu); napis „Wygląd systemowy nie ma podglądu.” na stronie Skórki; na telefonie tytuł rozmowy bez
   powtórzonego JID (gdy nick to sam JID – odstępstwo od „nick - JID - opis” wzoru: wąski pasek widoku) i bez
   napisu o upuszczaniu paczek w oknie Dodatków.
-- ✅ Konflikt zasobu (2026-12-09, etap 8b B): drugie połączenie z tym samym zasobem – pierwsze kończy się komunikatem
-  „Konflikt zasobów…” (wzór – AQQ-RS) zamiast wzajemnego wyrzucania bez końca; błąd strumienia rozpoznaje podsłuch
+- ✅ Konflikt zasobu (2026-12-09, etap 8b B): drugie połączenie z tym samym zasobem – pierwsze kończy się stanem
+  „Rozłączony” i komunikatem jak w AQQ (od 2026-12-13; wcześniej „Konflikt zasobów…” jak w AQQ-RS) zamiast wzajemnego wyrzucania bez końca; błąd strumienia rozpoznaje podsłuch
   strumienia (`hejka-xmpp/src/tap.rs`), bo `tokio-xmpp` go nie przekazuje.
 - ☐ Wtyczka, która rzuca wyjątek od razu przy starcie (poza obsługą zdarzeń), zostaje w stanie „działa” bez
   komunikatu – błąd najwyższego poziomu skryptu Workera nie trafia do `report`.

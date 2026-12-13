@@ -103,6 +103,8 @@ enum Pending {
 
 /// Najwięcej zapytań IQ czekających naraz (ochrona przed rozrostem przy cichym serwerze).
 const MAX_PENDING: usize = 256;
+/// Najwięcej jednocześnie otwartych rozmów z jednym zasobem kontaktu.
+const MAX_RESOURCE_CHATS: usize = 64;
 
 struct Session {
     stream: StanzaStream,
@@ -134,6 +136,8 @@ struct Session {
     /// Kontakty, które widzą naszą obecność (subskrypcja „from” albo „both”) – tylko im
     /// potwierdzamy doręczenie (XEP-0184 §8: potwierdzenie zdradza obecność).
     subscribers: HashSet<BareJid>,
+    /// Otwarte rozmowy z jednym zasobem kontaktu (pełne adresy) – zob. [`Command::ResourceChats`].
+    resource_chats: HashSet<Jid>,
     /// Formularze trwających komend Ad-Hoc – typy pól przy wysyłaniu kolejnego kroku.
     adhoc_forms: adhoc::Forms,
     /// Podsłuch strumienia: CSI (XEP-0352).
@@ -223,6 +227,7 @@ pub(crate) async fn run(
         presence_sent: std::sync::atomic::AtomicBool::new(false),
         allow_local_http: cfg.security == crate::Security::PlainLocal,
         subscribers: HashSet::new(),
+        resource_chats: HashSet::new(),
         adhoc_forms: adhoc::Forms::new(),
         tap,
         csi: false,
@@ -259,12 +264,8 @@ pub(crate) async fn run(
                     s.online = false;
                     s.emit(Event::Connecting);
                 }
-                Status::Conflict => {
-                    s.emit(Event::AuthFailed {
-                        reason: "Konflikt zasobów: inne urządzenie połączyło się z tym samym \
-                                 zasobem. Zmień nazwę zasobu w ustawieniach konta."
-                            .into(),
-                    });
+                Status::Conflict(reason) => {
+                    s.emit(Event::ResourceConflict { reason });
                     return s.close().await;
                 }
                 Status::Retrying { reason, retry_in } => s.emit(Event::Retrying { reason, retry_in }),
@@ -352,6 +353,7 @@ pub(crate) async fn run(
                 Some(Command::DirectedPresence { to, availability, status }) => {
                     s.send_directed_presence(&to, availability, &status).await
                 }
+                Some(Command::ResourceChats(list)) => s.set_resource_chats(&list),
                 Some(Command::SendMessage { to, body, id }) => {
                     s.send_message(&to, &body, id).await
                 }
@@ -1234,6 +1236,7 @@ impl Session {
                 resource: resource.clone(),
                 availability,
                 status: status.clone(),
+                priority: p.priority.0,
             });
             // Inne połączenie tego konta (bieżące nie jest „innym”).
             if self.resource.as_deref() != Some(resource.as_str()) {
@@ -1250,6 +1253,7 @@ impl Session {
             resource,
             availability,
             status,
+            priority: p.priority.0,
         });
     }
 
@@ -1362,10 +1366,23 @@ impl Session {
         )
     }
 
+    /// Nowa lista otwartych rozmów z jednym zasobem kontaktu (tylko pełne adresy, z limitem).
+    fn set_resource_chats(&mut self, list: &[String]) {
+        self.resource_chats = list
+            .iter()
+            .filter_map(|j| Jid::new(j).ok())
+            .filter(|j| j.resource().is_some())
+            .take(MAX_RESOURCE_CHATS)
+            .collect();
+    }
+
     /// Adres rozmowy dla rozmówcy `jid`: wiadomość prywatna z pokoju – „pokój/pseudonim”, inne
-    /// połączenie własnego konta – „konto/zasób”, pozostali – adres bez zasobu.
+    /// połączenie własnego konta i zasób kontaktu z otwartą rozmową – „adres/zasób”, pozostali –
+    /// adres bez zasobu.
     fn peer_of(&self, jid: &Jid) -> String {
-        if (self.rooms.contains_key(&jid.to_bare()) || jid.to_bare() == self.me)
+        if (self.rooms.contains_key(&jid.to_bare())
+            || jid.to_bare() == self.me
+            || self.resource_chats.contains(jid))
             && jid.resource().is_some()
         {
             jid.to_string()

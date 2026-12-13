@@ -1249,11 +1249,13 @@ impl Session {
                     .and_then(Value::as_str)
                     .map(clean_status)
                     .unwrap_or_default();
+                let priority = presence_priority(args)?;
                 self.emit(Event::Presence {
                     jid: self.jid(id),
                     resource: self.cfg.plugin.clone(),
                     availability,
                     status,
+                    priority,
                 });
             }
             "message" => {
@@ -1887,3 +1889,14 @@ fn reason(d: &Value, key: &str) -> String {
 
 #[cfg(test)]
 mod tests;
+
+/// Priorytet obecności z argumentów wtyczki (`priority`, -128..127 jak RFC 6121; brak – 0).
+fn presence_priority(args: &Value) -> Result<i8, String> {
+    match args.get("priority") {
+        None | Some(Value::Null) => Ok(0),
+        Some(v) => v
+            .as_i64()
+            .and_then(|n| i8::try_from(n).ok())
+            .ok_or_else(|| "„priority” poza zakresem -128..127".to_owned()),
+    }
+}

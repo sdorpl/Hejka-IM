@@ -767,8 +767,8 @@ function contactNode(c, g, showDesc) {
     data: { account: c.account, jid: c.jid },
     on: {
       // Telefon: dotknięcie otwiera rozmowę (podwójnego kliknięcia nie ma), przytrzymanie – menu.
-      click: (ev) => (MOBILE ? (selectMode ? toggleMulti(c) : openChat(c)) : ev.ctrlKey || ev.metaKey ? toggleMulti(c) : (clearMulti(), select(c))),
-      dblclick: () => openChat(c),
+      click: (ev) => (MOBILE ? (selectMode ? toggleMulti(c) : openChat(c, ev.clientX, ev.clientY)) : ev.ctrlKey || ev.metaKey ? toggleMulti(c) : (clearMulti(), select(c))),
+      dblclick: (ev) => openChat(c, ev.clientX, ev.clientY),
       contextmenu: (ev) => {
         ev.preventDefault();
         hideTip();
@@ -847,7 +847,37 @@ function visibleContacts() {
   return view.groups.flatMap((g) => (g.collapsed ? [] : g.contacts));
 }
 
-function openChat(c) {
+/** Dostępne zasoby kontaktu i stan zakładki (`contact_chat_targets`); sieć z wtyczki – bez zasobów. */
+async function chatTargets(c) {
+  if (Hejka.protocolOf(c.jid)) return { open: false, resources: [] };
+  try {
+    return await invoke("contact_chat_targets", { account: c.account, jid: c.jid });
+  } catch {
+    return { open: false, resources: [] };
+  }
+}
+
+/** Pozycje wyboru zasobu: najwyższy priorytet pierwszy i pogrubiony (domyślny); wybór – rozmowa z „kontakt/zasób”. */
+function resourceItems(c, resources) {
+  return resources.slice(0, 20).map((r, i) => ({
+    label: r.resource, state: r.availability, bold: i === 0,
+    action: () => invoke("chat_open", { account: c.account, jid: `${c.jid}/${r.resource}` }).catch(err),
+  }));
+}
+
+/**
+ * Dwuklik (telefon: dotknięcie) kontaktu: zakładka z kontaktem otwarta – przejście do niej; jeden dostępny zasób
+ * albo żaden – rozmowa z kontaktem; kilka – menu zasobów przy kursorze (`x`, `y`; bez nich – rozmowa z kontaktem).
+ */
+async function openChat(c, x, y) {
+  if (x !== undefined) {
+    const t = await chatTargets(c);
+    if (!t.open && t.resources.length > 1) {
+      popup(resourceItems(c, t.resources), x, y, { head: { jid: c.jid, name: c.name, state: c.availability,
+        sub: "Wybierz zasób rozmowy", desc: "" } });
+      return;
+    }
+  }
   invoke("chat_open", { account: c.account, jid: c.jid }).catch(err);
 }
 
@@ -872,7 +902,10 @@ function groupChoices(exclude) {
   return view.overview.groups.filter((x) => !exclude.includes(x));
 }
 
-function contactMenu(c, g, x, y) {
+async function contactMenu(c, g, x, y) {
+  // Kilka dostępnych zasobów: „Wiadomość” z podmenu zasobów (wzór: wybór zasobu w menu kontaktu).
+  const targets = await chatTargets(c);
+  const many = targets.resources.length > 1;
   const own = c.groups.filter((n) => n !== STRANGERS);
   const stranger = c.groups.includes(STRANGERS);
   const target = (label, move) => [
@@ -886,7 +919,8 @@ function contactMenu(c, g, x, y) {
   const noBlock = Boolean(p && (p.api < 2 || (p.api >= 3 && !Hejka.hasFeature(p, "blocking"))));
   const login = p ? c.jid.split("@")[0] : c.jid;
   popup([
-    { label: "Wiadomość", icon: "message", bold: true, quick: true, quickLabel: "Napisz", action: () => openChat(c) },
+    { label: "Wiadomość", icon: "message", bold: true, quick: !many, quickLabel: "Napisz", action: () => openChat(c),
+      sub: many ? [{ label: "Do kontaktu", action: () => openChat(c) }, null, ...resourceItems(c, targets.resources)] : undefined },
     c.unread ? { label: "Oznacz jako przeczytane", action: () => invoke("unread_mark_read", { account: c.account, jid: c.jid }).catch(err) } : undefined,
     // Rozmowa głosowa i wideo (wzór: „Rozmowa głosowa” w menu kontaktu) – tylko kontakty Jabber.
     !p ? { label: "Rozmowa głosowa", icon: "call", action: () => invoke("call_start", { account: c.account, jid: c.jid, video: false }).catch(err) } : undefined,
@@ -1789,13 +1823,20 @@ function placeSubMenu(wrap) {
     sub.style.top = "";
     const w = wrap.getBoundingClientRect();
     const r = sub.getBoundingClientRect();
-    if (!r.width || w.right + r.width <= innerWidth) return;
-    if (w.left - r.width >= 0) {
-      sub.style.left = `${-r.width}px`;
-    } else {
-      sub.style.left = `${Math.max(-w.left, innerWidth - r.width - w.left - 2)}px`;
-      sub.style.top = `${w.height}px`;
+    if (!r.width) return;
+    let top = 0;
+    if (w.right + r.width > innerWidth) {
+      if (w.left - r.width >= 0) {
+        sub.style.left = `${-r.width}px`;
+      } else {
+        sub.style.left = `${Math.max(-w.left, innerWidth - r.width - w.left - 2)}px`;
+        top = w.height;
+      }
     }
+    // Wyżej, gdy u dołu okna brakuje miejsca (wąskie i niskie okno listy, menu kompaktowe).
+    const over = w.top + top + r.height - (innerHeight - 2);
+    if (over > 0) top = Math.max(-w.top, top - over);
+    if (top) sub.style.top = `${top}px`;
   });
 }
 document.querySelectorAll(".sub-menu").forEach((s) => s.addEventListener("mouseenter", () => placeSubMenu(s)));

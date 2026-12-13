@@ -120,6 +120,8 @@ button { font: inherit; color: inherit; }
 .popup button[role="menuitem"].has-sub::after { float: none; margin-left: auto; padding-left: 16px; }
 .menu-items button[role="menuitem"][data-icon]::before, .popup button[role="menuitem"][data-icon]::before { position: absolute; left: 8px; top: 50%; margin-top: -8px; }
 .menu-items button[role="menuitem"].checked::before, .popup button[role="menuitem"].checked::before { position: absolute; left: 12px; }
+/* Ikona stanu (zasoby kontaktu) w kolumnie ikon. */
+.menu-state { position: absolute; left: 8px; top: 50%; margin-top: -8px; }
 /* Ikona z pliku (polecenia wtyczek, API 3) w tej samej kolumnie co ikony zestawu. */
 .menu-img { position: absolute; left: 8px; top: 50%; width: 16px; height: 16px; margin-top: -8px; object-fit: contain; }
 .menu-items .key { float: right; margin-left: 16px; color: var(--hk-dim); }
@@ -314,8 +316,10 @@ html[data-hk-main-style="compact"] #tabs #compact-btn { display: flex; }
 #compact-btn .compact-label { display: none; }
 #tabs #compact-btn:hover, #tabs #compact-btn.open { border-color: var(--hk-card-border);
   background: linear-gradient(180deg, var(--hk-group-top), var(--hk-group-bot)); }
-#compact-menu { position: fixed; z-index: 15; top: 0; left: 0; min-width: 220px; max-width: calc(100vw - 4px);
-  max-height: calc(100vh - 50px); overflow-y: auto; }
+/* Bez przewijania na komputerze: pole przewijania przycinało podmenu (Zaawansowane, Kontakty) w wąskim oknie
+   listy – podmenu wychodzą poza menu, a placeSubMenu mieści je w oknie. Telefon (podmenu w miejscu) – przewija. */
+#compact-menu { position: fixed; z-index: 15; top: 0; left: 0; min-width: 220px; max-width: calc(100vw - 4px); }
+.mobile #compact-menu { max-height: calc(100vh - 50px); overflow-y: auto; }
 #compact-menu .compact-host { display: flex; flex-direction: column; }
 #compact-menu .compact-host > .menu-items { position: static; min-width: 0; padding: 0; border: 0; border-radius: 0;
   background: none; box-shadow: none; }

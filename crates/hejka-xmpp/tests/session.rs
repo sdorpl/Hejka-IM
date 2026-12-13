@@ -108,6 +108,7 @@ async fn login_roster_presence_and_messages() {
             resource: "Test".into(),
             availability: Availability::Away,
             status: "Na kawie".into(),
+            priority: 0,
         }
     );
     let ev = wait_for(
@@ -873,6 +874,7 @@ async fn directed_presence_reaches_one_contact() {
             resource: "Test".into(),
             availability: Availability::Busy,
             status: "Tylko dla Jana".into(),
+            priority: 0,
         }
     );
     ola.send(Command::DirectedPresence {
@@ -1175,14 +1177,14 @@ async fn resource_conflict_stops_reconnecting() {
     let (_first, mut first_rx) = login(&server, "jan", "tajne").await;
     // Drugi program z tym samym zasobem wyrzuca pierwszy; pierwszy nie łączy się od nowa.
     let (_second, mut second_rx) = login(&server, "jan", "tajne").await;
-    let Event::AuthFailed { reason } = wait_for(&mut first_rx, "konflikt", |e| {
-        matches!(e, Event::AuthFailed { .. })
+    let Event::ResourceConflict { reason } = wait_for(&mut first_rx, "konflikt", |e| {
+        matches!(e, Event::ResourceConflict { .. })
     })
     .await
     else {
         unreachable!()
     };
-    assert!(reason.starts_with("Konflikt zasobów"), "{reason}");
+    assert_eq!(reason, "Replaced by new connection");
     wait_for(&mut first_rx, "Closed", |e| *e == Event::Closed).await;
     // Drugi zostaje w sieci.
     tokio::time::sleep(Duration::from_millis(1500)).await;
@@ -1949,4 +1951,101 @@ async fn plugin_extensions_iq_and_message_elements() {
     };
     assert!(features.iter().any(|f| f == NS), "{features:?}");
     assert!(!features.iter().any(|f| f == "jabber:iq:roster"));
+}
+
+/// Kontakt z dwoma zasobami: priorytety obecności, rozmowa z jednym zasobem (pełny adres
+/// w obie strony) i powrót do adresu bez zasobu po zamknięciu takiej rozmowy.
+#[tokio::test]
+async fn contact_resources_priority_and_resource_chat() {
+    let server = server().await;
+    let (jan, mut jan_rx) = login(&server, "jan", "tajne").await;
+    let mut dom_cfg = config(&server, "ola", "haslo");
+    dom_cfg.resource = "Dom".into();
+    dom_cfg.priority = 5;
+    let (dom, mut dom_rx) = spawn(dom_cfg).unwrap();
+    let mut praca_cfg = config(&server, "ola", "haslo");
+    praca_cfg.resource = "Praca".into();
+    praca_cfg.priority = -1;
+    let (praca, mut praca_rx) = spawn(praca_cfg).unwrap();
+    for (res, prio) in [("Dom", 5), ("Praca", -1)] {
+        let ev = wait_for(
+            &mut jan_rx,
+            res,
+            |e| matches!(e, Event::Presence { resource, .. } if resource == res),
+        )
+        .await;
+        assert!(
+            matches!(ev, Event::Presence { priority, availability: Availability::Available, .. } if priority == prio),
+            "{ev:?}"
+        );
+    }
+    for rx in [&mut dom_rx, &mut praca_rx] {
+        wait_for(
+            rx,
+            "obecność Jana",
+            |e| matches!(e, Event::Presence { jid, .. } if jid == "jan@hejka.test"),
+        )
+        .await;
+    }
+
+    // Rozmowa z zasobem „Praca”: wysyłka na pełny adres dociera tylko do niego.
+    jan.send(Command::ResourceChats(vec![
+        "ola@hejka.test/Praca".into(),
+        "bez-zasobu@hejka.test".into(),
+        "zly adres/@".into(),
+    ]));
+    jan.send(Command::SendMessage {
+        to: "ola@hejka.test/Praca".into(),
+        body: "Do pracy".into(),
+        id: None,
+    });
+    let ev = wait_for(&mut praca_rx, "wiadomość w Pracy", |e| {
+        matches!(e, Event::Message { .. })
+    })
+    .await;
+    assert!(matches!(ev, Event::Message { ref body, .. } if body == "Do pracy"));
+
+    // Odpowiedź z „Praca” – pełny adres; z „Dom” (bez otwartej rozmowy) – adres bez zasobu.
+    praca.send(Command::SendMessage {
+        to: "jan@hejka.test".into(),
+        body: "Z pracy".into(),
+        id: None,
+    });
+    let ev = wait_for(
+        &mut jan_rx,
+        "Z pracy",
+        |e| matches!(e, Event::Message { body, .. } if body == "Z pracy"),
+    )
+    .await;
+    assert!(
+        matches!(ev, Event::Message { ref from, ref resource, .. } if from == "ola@hejka.test/Praca" && resource == "Praca"),
+        "{ev:?}"
+    );
+    dom.send(Command::SendMessage {
+        to: "jan@hejka.test".into(),
+        body: "Z domu".into(),
+        id: None,
+    });
+    let ev = wait_for(
+        &mut jan_rx,
+        "Z domu",
+        |e| matches!(e, Event::Message { body, .. } if body == "Z domu"),
+    )
+    .await;
+    assert!(matches!(ev, Event::Message { ref from, .. } if from == "ola@hejka.test"));
+
+    // Rozmowa zamknięta – wiadomości z „Praca” wracają do adresu bez zasobu.
+    jan.send(Command::ResourceChats(Vec::new()));
+    praca.send(Command::SendMessage {
+        to: "jan@hejka.test".into(),
+        body: "Znowu".into(),
+        id: None,
+    });
+    let ev = wait_for(
+        &mut jan_rx,
+        "Znowu",
+        |e| matches!(e, Event::Message { body, .. } if body == "Znowu"),
+    )
+    .await;
+    assert!(matches!(ev, Event::Message { ref from, .. } if from == "ola@hejka.test"));
 }

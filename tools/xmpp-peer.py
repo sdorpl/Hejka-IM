@@ -2,7 +2,7 @@
 odpowiada na pytania o wersję programu, wysyła wiadomość po zadanym czasie i trzyma połączenie.
 
 Użycie: xmpp-peer.py PORT NAZWA HASŁO DOMENA [--message DO TEKST OPÓŹNIENIE] [--stay SEKUNDY]
-                     [--resource ZASÓB] [--status OPIS] [--stanza OPÓŹNIENIE XML]… [--displayed]
+                     [--resource ZASÓB] [--priority LICZBA] [--status OPIS] [--stanza OPÓŹNIENIE XML]… [--displayed]
                      [--print-bodies] [--print-stanzas]
 --stanza wysyła gotową strofę po zadanym czasie (można powtarzać); --displayed odpowiada na każdą
 wiadomość z treścią znacznikiem „przeczytane” (XEP-0333); --print-bodies wypisuje treść każdej
@@ -25,6 +25,7 @@ def main(argv):
     stay = 30.0
     resource = "Peer"
     status = ""
+    priority = 0
     stanzas = []
     displayed = False
     print_bodies = False
@@ -39,6 +40,9 @@ def main(argv):
             rest = rest[2:]
         elif rest[0] == "--resource" and len(rest) >= 2:
             resource = rest[1]
+            rest = rest[2:]
+        elif rest[0] == "--priority" and len(rest) >= 2:
+            priority = max(-128, min(127, int(rest[1])))
             rest = rest[2:]
         elif rest[0] == "--status" and len(rest) >= 2:
             status = rest[1]
@@ -89,7 +93,8 @@ def main(argv):
     read_until(r"</stream:features>")
     send(f"<iq type='set' id='b1'><bind xmlns='urn:ietf:params:xml:ns:xmpp-bind'><resource>{escape(resource)}</resource></bind></iq>")
     read_until(r"<iq[^>]*id=['\"]b1['\"].*?</iq>")
-    send(f"<presence><status>{escape(status)}</status></presence>" if status else "<presence/>")
+    prio = f"<priority>{priority}</priority>" if priority else ""
+    send(f"<presence><status>{escape(status)}</status>{prio}</presence>" if status else f"<presence>{prio}</presence>")
     start = time.time()
     sent = False
     while time.time() - start < stay:

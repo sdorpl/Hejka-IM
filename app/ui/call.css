@@ -1,6 +1,6 @@
 /* Okno „Rozmowa audio/video” (wzór frmVOIP, 432×360): nagłówek z rozmówcą i czasem, obraz rozmówcy
    z własnym w rogu, pasek z głośnością, wyciszeniem, kamerą i „Zakończ”. */
-body.call-window { display: flex; flex-direction: column; height: 100vh; margin: 0; }
+body.call-window { display: flex; flex-direction: column; height: 100%; margin: 0; }
 #call-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 8px;
   background: linear-gradient(var(--hk-group-top), var(--hk-group-bot)); border-bottom: 1px solid var(--hk-line); }
 #call-avatar { width: 32px; height: 32px; flex: none; }
