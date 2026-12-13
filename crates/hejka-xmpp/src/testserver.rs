@@ -2,8 +2,8 @@
 //! użytku publicznego.
 //!
 //! Obsługuje to, czego potrzebuje klient Hejka IM: SASL PLAIN, wiązanie zasobu, pobieranie listy
-//! kontaktów, ping, rozsyłanie obecności (lista traktowana jako wzajemna) i przekazywanie
-//! wiadomości. [`TestServer::inject`] wysyła klientowi dowolny element – do testów granicy danych.
+//! kontaktów, ping, rozsyłanie obecności (lista traktowana jako wzajemna), stan autoryzacji na
+//! listach (RFC 6121 §3) i przekazywanie wiadomości. [`TestServer::inject`] wysyła klientowi dowolny element – do testów granicy danych.
 
 use std::collections::HashMap;
 use std::io;
@@ -28,7 +28,7 @@ use tokio_xmpp::parsers::iq::Iq;
 use tokio_xmpp::parsers::message::{Message, MessageType};
 use tokio_xmpp::parsers::ns;
 use tokio_xmpp::parsers::presence::{Presence, Type as PresenceType};
-use tokio_xmpp::parsers::roster::{Group, Item, Roster, Subscription};
+use tokio_xmpp::parsers::roster::{Ask, Group, Item, Roster, Subscription};
 use tokio_xmpp::parsers::sasl::Auth;
 use tokio_xmpp::parsers::sm;
 use tokio_xmpp::parsers::stanza_error::{DefinedCondition, ErrorType, StanzaError};
@@ -771,7 +771,9 @@ fn handle(shared: &Mutex<Shared>, me: &FullJid, el: Element) -> Option<Element> 
                 | PresenceType::Unsubscribe
                 | PresenceType::Unsubscribed => {
                     p.from = Some(Jid::from(me.to_bare()));
-                    deliver(shared, &to.to_bare(), Element::from(p));
+                    if subscription(shared, &me.to_bare(), &to.to_bare(), &p.type_) {
+                        deliver(shared, &to.to_bare(), Element::from(p));
+                    }
                 }
                 PresenceType::None | PresenceType::Unavailable => {
                     p.from = Some(Jid::from(me.clone()));
@@ -1047,23 +1049,31 @@ fn handle_iq(shared: &Mutex<Shared>, me: &FullJid, iq: Iq) -> Option<Element> {
             };
             let [item] = <[Item; 1]>::try_from(items).ok()?;
             let local = me.node().map(|l| l.as_str().to_owned()).unwrap_or_default();
-            let ver = {
+            let (ver, old) = {
                 let mut st = lock(shared);
                 let list = st.rosters.entry(local.clone()).or_default();
+                // Zapis listy nie zmienia stanu autoryzacji (RFC 6121 §2.1.5) – zostaje z wpisu.
+                let old = list.iter().find(|i| i.jid == item.jid).cloned();
                 list.retain(|i| i.jid != item.jid);
                 if item.subscription != Subscription::Remove {
                     let mut item = item.clone();
-                    item.subscription = Subscription::None;
+                    item.subscription = old
+                        .as_ref()
+                        .map_or(Subscription::None, |o| o.subscription.clone());
+                    item.ask = old.as_ref().map_or(Ask::None, |o| o.ask.clone());
                     list.push(item);
                 }
                 let n = st.roster_vers.entry(local.clone()).or_default();
                 *n += 1;
-                format!("v{n}")
+                (format!("v{n}"), old)
             };
             // Zmiana listy do wszystkich sesji konta (RFC 6121 §2.1.6).
             let mut item = item;
             if item.subscription != Subscription::Remove {
-                item.subscription = Subscription::None;
+                item.subscription = old
+                    .as_ref()
+                    .map_or(Subscription::None, |o| o.subscription.clone());
+                item.ask = old.as_ref().map_or(Ask::None, |o| o.ask.clone());
             }
             let push = Iq::from_set(
                 "push",
@@ -1087,6 +1097,157 @@ fn handle_iq(shared: &Mutex<Shared>, me: &FullJid, iq: Iq) -> Option<Element> {
         )),
         Iq::Result { .. } | Iq::Error { .. } => None,
     }
+}
+
+/// Stan autoryzacji po prośbie, zgodzie albo cofnięciu (RFC 6121 §3) od `from` do `to` – na listach
+/// obu stron (gdy adresat ma konto na tym serwerze), ze zmianą listy do ich sesji. Także do samego
+/// siebie: wtedy obie strony to ten sam wpis. `false` – serwer odpowiedział sam, bez doręczenia.
+fn subscription(shared: &Mutex<Shared>, from: &BareJid, to: &BareJid, kind: &PresenceType) -> bool {
+    let user = from
+        .node()
+        .map(|l| l.as_str().to_owned())
+        .unwrap_or_default();
+    let contact = {
+        let st = lock(shared);
+        to.node()
+            .map(|l| l.as_str().to_owned())
+            .filter(|l| to.domain().as_str() == st.domain && st.users.contains_key(l))
+    };
+    match kind {
+        PresenceType::Subscribe => {
+            roster_change(shared, &user, to, true, |i| i.ask = Ask::Subscribe);
+            // Adresat już się zgodził – serwer odpowiada za niego (RFC 6121 §3.1.3).
+            let approved = contact.as_ref().is_some_and(|c| {
+                lock(shared).rosters.get(c).is_some_and(|r| {
+                    r.iter().any(|i| {
+                        i.jid == *from
+                            && matches!(i.subscription, Subscription::From | Subscription::Both)
+                    })
+                })
+            });
+            if approved {
+                roster_change(shared, &user, to, false, |i| {
+                    i.ask = Ask::None;
+                    i.subscription = add_to(&i.subscription);
+                });
+                let mut ok = Presence::new(PresenceType::Subscribed);
+                ok.from = Some(Jid::from(to.clone()));
+                deliver(shared, from, Element::from(ok));
+                return false;
+            }
+        }
+        PresenceType::Subscribed => {
+            roster_change(shared, &user, to, true, |i| {
+                i.subscription = match i.subscription {
+                    Subscription::To | Subscription::Both => Subscription::Both,
+                    _ => Subscription::From,
+                }
+            });
+            if let Some(c) = &contact {
+                roster_change(shared, c, from, false, |i| {
+                    if i.ask == Ask::Subscribe {
+                        i.ask = Ask::None;
+                        i.subscription = add_to(&i.subscription);
+                    }
+                });
+            }
+        }
+        PresenceType::Unsubscribed => {
+            roster_change(shared, &user, to, false, |i| {
+                i.subscription = match i.subscription {
+                    Subscription::Both | Subscription::To => Subscription::To,
+                    _ => Subscription::None,
+                }
+            });
+            if let Some(c) = &contact {
+                roster_change(shared, c, from, false, |i| {
+                    i.ask = Ask::None;
+                    i.subscription = match i.subscription {
+                        Subscription::Both | Subscription::From => Subscription::From,
+                        _ => Subscription::None,
+                    }
+                });
+            }
+        }
+        PresenceType::Unsubscribe => {
+            roster_change(shared, &user, to, false, |i| {
+                i.ask = Ask::None;
+                i.subscription = match i.subscription {
+                    Subscription::Both | Subscription::From => Subscription::From,
+                    _ => Subscription::None,
+                }
+            });
+            if let Some(c) = &contact {
+                roster_change(shared, c, from, false, |i| {
+                    i.subscription = match i.subscription {
+                        Subscription::Both | Subscription::To => Subscription::To,
+                        _ => Subscription::None,
+                    }
+                });
+            }
+        }
+        _ => {}
+    }
+    true
+}
+
+/// Subskrypcja po zgodzie drugiej strony: „none” → „to”, „from” → „both”.
+fn add_to(s: &Subscription) -> Subscription {
+    match s {
+        Subscription::From | Subscription::Both => Subscription::Both,
+        _ => Subscription::To,
+    }
+}
+
+/// Zmiana stanu autoryzacji wpisu `jid` na liście konta `local` i zmiana listy do jego sesji.
+/// `create` – brakujący wpis jest tworzony. Bez zmiany – nic nie wysyła.
+fn roster_change(
+    shared: &Mutex<Shared>,
+    local: &str,
+    jid: &BareJid,
+    create: bool,
+    f: impl FnOnce(&mut Item),
+) {
+    let (item, ver, owner) = {
+        let mut st = lock(shared);
+        let owner = format!("{local}@{}", st.domain).parse::<BareJid>();
+        let list = st.rosters.entry(local.to_owned()).or_default();
+        let mut created = false;
+        let pos = match list.iter().position(|i| i.jid == *jid) {
+            Some(p) => p,
+            None if create => {
+                created = true;
+                list.push(Item {
+                    jid: jid.clone(),
+                    name: None,
+                    subscription: Subscription::None,
+                    ask: Ask::None,
+                    groups: Vec::new(),
+                    approved: None,
+                });
+                list.len() - 1
+            }
+            None => return,
+        };
+        let before = (list[pos].subscription.clone(), list[pos].ask.clone());
+        f(&mut list[pos]);
+        if !created && before == (list[pos].subscription.clone(), list[pos].ask.clone()) {
+            return;
+        }
+        let item = list[pos].clone();
+        let n = st.roster_vers.entry(local.to_owned()).or_default();
+        *n += 1;
+        (item, format!("v{n}"), owner)
+    };
+    let Ok(owner) = owner else { return };
+    let push = Iq::from_set(
+        "push",
+        Roster {
+            ver: Some(ver),
+            items: vec![item],
+        },
+    );
+    deliver(shared, &owner, Element::from(push));
 }
 
 /// Element do wszystkich sesji konta `to`.

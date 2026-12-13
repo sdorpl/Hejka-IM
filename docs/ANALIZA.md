@@ -1794,6 +1794,17 @@ Androidzie) wraca.
   kontaktu. Bieżące połączenie nigdy nie trafia do „Zasobów”, a wiadomość wysłana do samego siebie (do
   bieżącego zasobu) nie wraca jako przychodząca. „zasób (moje połączenie)” – ta sama nazwa w oknie rozmowy
   i w Historii (wspólna funkcja nazwy rozmówcy; wiadomość prywatna z pokoju – „pseudonim (pokój)”).
+- Autoryzacja własnego JID (poprawka 2026-12-13). Wcześniej sesja odrzucała dodanie własnego konta („Nie można
+  dodać własnego konta”) i ponowną prośbę, a prośbę `subscribe` od samego siebie (z innego klienta) po cichu
+  pomijała – wpis zostawał bez autoryzacji („czeka”). Teraz własny JID można dodać jak każdy kontakt: dodanie
+  wysyła `subscribe` do własnego adresu bez zasobu, serwer dostarcza prośbę do wszystkich zasobów konta
+  (RFC 6121 §3.1.3), a każde połączenie przyjmuje ją samo (`subscribed`) – bez paska z prośbą, bo prosi zawsze
+  własne konto (`from` wstawia serwer). Serwer zmienia wpis na „none + ask” → „from” → „both” i wysyła zmiany
+  listy; okno pokazuje stan jak u innych kontaktów. Serwer, który sam traktuje własny JID jako „both”, prośby nie
+  dostarcza – wtedy nic się nie dzieje. „subscribed”/„unsubscribe(d)” od samego siebie sesja pomija (zmianę
+  przynosi lista); obecność własnych zasobów działa jak wcześniej – bieżące połączenie tylko jako stan kontaktu,
+  nie jako „inne połączenie”. Zapytanie o własną wizytówkę z listy idzie bez adresata (XEP-0054). Serwer testowy
+  prowadzi stan autoryzacji obu stron (prośba, zgoda, odmowa, cofnięcie; zapis listy go nie zmienia).
 - Usunięcie konta (Ustawienia → Konta → Usuń): okno z opcją „Usuń konto także z serwera”; zaznaczona – drugie
   potwierdzenie („nie da się cofnąć”), konto musi być połączone, prośba `<remove/>` do serwera konta; z programu
   konto znika dopiero po odpowiedzi serwera, odmowa – komunikat z powodem.

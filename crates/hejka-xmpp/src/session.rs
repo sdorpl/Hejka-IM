@@ -551,6 +551,8 @@ impl Session {
         let to = match jid {
             None => None,
             Some(j) => match self.contact_jid(j) {
+                // Własna wizytówka – zapytanie bez adresata (XEP-0054 §3.1).
+                Some(b) if b == self.me => None,
                 Some(b) => Some(b),
                 None => return,
             },
@@ -715,10 +717,8 @@ impl Session {
             self.emit(Event::Error("Nieprawidłowy identyfikator kontaktu".into()));
             return None;
         };
-        if jid == self.me {
-            self.emit(Event::Error("Nie można dodać własnego konta".into()));
-            return None;
-        }
+        // Własny JID wolno mieć na liście (RFC 6121 nie zabrania) – widać wtedy własne połączenia;
+        // autoryzację od samego siebie sesja przyjmuje sama (`handle_presence`).
         if !self.online {
             self.emit(Event::Error("Brak połączenia z serwerem".into()));
             return None;
@@ -839,7 +839,7 @@ impl Session {
         }
         match stanza {
             Stanza::Iq(iq) => self.handle_iq(iq).await,
-            Stanza::Presence(p) => self.handle_presence(p),
+            Stanza::Presence(p) => self.handle_presence(p).await,
             Stanza::Message(m) => self.handle_message(m).await,
         }
     }
@@ -1157,7 +1157,7 @@ impl Session {
         .await;
     }
 
-    fn handle_presence(&mut self, p: Presence) {
+    async fn handle_presence(&mut self, p: Presence) {
         self.plugin_extensions(p.from.as_ref(), &p.payloads, true);
         if self.room_presence_in(&p) {
             return;
@@ -1166,7 +1166,16 @@ impl Session {
         let bare = from.to_bare();
         let own = bare == self.me;
         if own && !matches!(p.type_, PresenceType::None | PresenceType::Unavailable) {
-            return; // autoryzacje od samego siebie nie mają sensu
+            // Własny JID na liście: prośbę o autoryzację wysłało to albo inne połączenie tego samego
+            // konta (serwer dostarcza ją do wszystkich zasobów – RFC 6121 §3.1.3), więc zgoda bez
+            // pytania. `from` to adres konta wstawiony przez serwer – nikt obcy go nie poda.
+            // „subscribed”/„unsubscribe(d)” zmieniają listę – przychodzi zmiana listy.
+            if p.type_ == PresenceType::Subscribe {
+                let mut ok = Presence::new(PresenceType::Subscribed);
+                ok.to = Some(Jid::from(bare));
+                self.send(ok).await;
+            }
+            return;
         }
         if !own
             && p.type_ == PresenceType::None

@@ -108,8 +108,8 @@ Wzory: okno główne `frmMain`, okno rozmowy `frmSend`, `frmSetState`, `frmAdd`,
   kont, stany połączeń, rozmowy, prośby o autoryzację) w `app/src/model.rs` z testami, także z prawdziwym
   połączeniem do serwera testowego (`app/tests/model_live.rs`).
 - ✅ `hejka-xmpp`: zmiany listy na serwerze (dodaj, nazwa, grupy, usuń), autoryzacje (prośba, zgoda,
-  odmowa, cofnięcie, ponowna prośba), stany pisania (XEP-0085), odpowiedź `service-unavailable` na nieznane
-  zapytania.
+  odmowa, cofnięcie, ponowna prośba; własny JID na liście – prośba od samego siebie przyjmowana sama,
+  poprawka 2026-12-13), stany pisania (XEP-0085), odpowiedź `service-unavailable` na nieznane zapytania.
 - ✅ Lista kontaktów: grupy „Nazwa (dostępni/wszyscy)” zwijane kliknięciem, kontakt w kilku grupach, „Spoza
   listy” dla obcych nadawców, opisy pod nazwą (opcja), sortowanie (stan, nazwa) i kolejność grup, pokazywanie
   niedostępnych, nawigacja klawiaturą (↑/↓, Enter, F2, Delete).

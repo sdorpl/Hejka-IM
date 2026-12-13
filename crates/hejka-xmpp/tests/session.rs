@@ -434,16 +434,7 @@ async fn contacts_authorization_and_chat_states() {
         }
     );
 
-    // Błędne polecenia: własne konto, zły adres.
-    jan.send(Command::AddContact {
-        jid: "jan@hejka.test".into(),
-        name: None,
-        groups: vec![],
-    });
-    assert_eq!(
-        wait_for(&mut jan_rx, "Error", |e| matches!(e, Event::Error(_))).await,
-        Event::Error("Nie można dodać własnego konta".into())
-    );
+    // Błędne polecenie: zły adres.
     jan.send(Command::Authorize {
         jid: "zly adres".into(),
         grant: true,
@@ -678,6 +669,102 @@ async fn own_resources_see_each_other_and_talk() {
     wait_for(&mut jan_rx, "OwnResource Telefon niedostępny", |e| {
         matches!(e, Event::OwnResource { resource, availability: Availability::Unavailable, .. } if resource == "Telefon")
     })
+    .await;
+}
+
+/// Zdarzenia do pierwszego spełniającego warunek; wszystkie po drodze – do sprawdzenia.
+async fn collect_until(
+    rx: &mut UnboundedReceiver<Event>,
+    what: &str,
+    f: impl Fn(&Event) -> bool,
+) -> Vec<Event> {
+    let fut = async {
+        let mut seen = Vec::new();
+        while let Some(ev) = rx.recv().await {
+            let done = f(&ev);
+            seen.push(ev);
+            if done {
+                return seen;
+            }
+        }
+        panic!("kanał zamknięty, brak: {what}");
+    };
+    tokio::time::timeout(WAIT, fut)
+        .await
+        .unwrap_or_else(|_| panic!("brak zdarzenia: {what}"))
+}
+
+#[tokio::test]
+async fn own_jid_on_roster_gets_authorized() {
+    let server = server().await;
+    let (jan, mut jan_rx) = login(&server, "jan", "tajne").await;
+    wait_for(&mut jan_rx, "Roster", |e| matches!(e, Event::Roster(_))).await;
+    let mut cfg = config(&server, "jan", "tajne");
+    cfg.resource = "Telefon".into();
+    let (_phone, mut phone_rx) = spawn(cfg).unwrap();
+    wait_for(&mut phone_rx, "Online", |e| {
+        matches!(e, Event::Online { .. })
+    })
+    .await;
+
+    // Dodanie własnego JID: prośba wraca do wszystkich połączeń konta i jest przyjmowana bez
+    // pytania – na liście obu połączeń subskrypcja obustronna, bez czekającej prośby.
+    jan.send(Command::AddContact {
+        jid: "jan@hejka.test".into(),
+        name: Some("Ja".into()),
+        groups: vec![],
+    });
+    let authorized = |e: &Event| {
+        matches!(e, Event::RosterChanged { jid, contact: Some(c) }
+            if jid == "jan@hejka.test" && c.subscription == Subscription::Both && !c.pending_out)
+    };
+    let not_asked = |seen: &[Event]| {
+        assert!(
+            !seen
+                .iter()
+                .any(|e| matches!(e, Event::AuthorizationRequest { .. } | Event::Error(_))),
+            "{seen:?}"
+        );
+    };
+    not_asked(&collect_until(&mut jan_rx, "własny JID autoryzowany", authorized).await);
+    not_asked(
+        &collect_until(
+            &mut phone_rx,
+            "własny JID autoryzowany (telefon)",
+            authorized,
+        )
+        .await,
+    );
+
+    // Ponowna prośba: serwer odpowiada sam (zgoda już jest), bez błędu i bez pytania.
+    jan.send(Command::RequestAuthorization {
+        jid: "jan@hejka.test".into(),
+    });
+    jan.send(Command::SetPresence {
+        availability: Availability::Away,
+        status: "zaraz wracam".into(),
+    });
+
+    // Obecność własnych połączeń dalej działa: bieżące tylko jako kontakt, drugie także jako
+    // „inne połączenie”.
+    let seen = collect_until(
+        &mut jan_rx,
+        "Presence jan/Test",
+        |e| matches!(e, Event::Presence { jid, resource, availability: Availability::Away, .. } if jid == "jan@hejka.test" && resource == "Test"),
+    )
+    .await;
+    not_asked(&seen);
+    assert!(
+        !seen
+            .iter()
+            .any(|e| matches!(e, Event::OwnResource { resource, .. } if resource == "Test")),
+        "{seen:?}"
+    );
+    wait_for(
+        &mut phone_rx,
+        "OwnResource Test zaraz wracam",
+        |e| matches!(e, Event::OwnResource { resource, availability: Availability::Away, .. } if resource == "Test"),
+    )
     .await;
 }
 
