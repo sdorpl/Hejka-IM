@@ -1921,6 +1921,9 @@ okna) i na Androidzie (emulator albo telefon, kopia `pl.hejka.im.test`).
   (`t02a`, `t02b`). ☐ Sprawdzenie na Windows 11 (bez maszyny z Windows).
   Wydanie 0.8.7 (2026-12-12) zawiera te zmiany oraz obrazki i nagrania odebrane z sieci wtyczek w oknie rozmowy;
   pakiety Linux (tar.gz, deb, AppImage), Windows (zip) i Android (APK).
+  Wydanie 0.8.8 (2026-12-13): odsłuch nagrania przed wysłaniem, wiadomości głosowe jako zwykły MP4 (słyszalne
+  w kliencie GG), tryb zaznaczania i poprawki telefonu, „Ustawienia GG…” z arkusza telefonu otwiera stronę
+  dodatku; pakiety Linux (tar.gz, deb, AppImage), Windows (zip i instalator NSIS `-setup.exe`) i Android (APK).
 - ✅ **Okno rozmowy: przewijanie na dół i puste pole w skórce „Linie” na telefonie** (2026-12-12) – widok przy
   dole zostaje przy dole przy nowej treści, obrazkach i zmianie wysokości pola pisania, przewinięty w górę nie
   przeskakuje; na telefonie pole pisania i „Wyślij” w jednym rzędzie także w szablonach skórek (opis – ANALIZA,
