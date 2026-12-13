@@ -130,6 +130,27 @@ static FRAMED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::ne
 /// (`app/src/skin.rs`, `sync_shadow`), MIT.
 static SHADOW: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
+/// Okna mogą być przezroczyste: na Linuksie (X11) tylko z kompozytorem okien – bez niego przezroczysty
+/// margines cienia i zaokrąglenia ramki skórki są czarne, więc skórka z `frame_transparent` dostaje
+/// wtedy zwykłą, nieprzezroczystą ramkę bez cienia. Inne systemy – zawsze.
+static COMPOSITED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+/// Przezroczystość okien działa (stan po ostatnim sprawdzeniu w wątku głównym).
+pub fn composited() -> bool {
+    COMPOSITED.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Sprawdza kompozytor (wątek główny – GTK).
+#[cfg(desktop)]
+fn check_composited() {
+    #[cfg(target_os = "linux")]
+    if gtk::is_initialized_main_thread()
+        && let Some(screen) = gtk::gdk::Screen::default()
+    {
+        COMPOSITED.store(screen.is_composited(), std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
 fn framed() -> bool {
     FRAMED.load(std::sync::atomic::Ordering::Relaxed)
 }
@@ -171,6 +192,7 @@ pub fn sync_frames_keep(app: &AppHandle, keep_position: bool) {
     #[cfg(desktop)]
     {
         use std::sync::atomic::Ordering;
+        check_composited();
         let current = crate::addons::current_frame(app);
         let want = current.is_some();
         let shadow = current.unwrap_or(0);
@@ -365,6 +387,7 @@ fn window_builder<'a>(
 /// Po zbudowaniu okna: cień własnej ramki i efekt Fluent.
 #[cfg(desktop)]
 fn window_built(app: &AppHandle, w: &WebviewWindow) {
+    check_composited();
     if framed() && has_frame(w.label()) {
         set_frame(w, true, frame_shadow());
     }

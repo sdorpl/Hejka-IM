@@ -615,8 +615,9 @@ w `hejka-theme`, test, opis w `docs/DODATKI.md`, zrzut okna.
     Standard AQQ 3.0 (ciemny gradient, przyciski w kwadratach, zrzuty AQQ-RS `screenshots/aqq-orig/Standard/`).
   - Uprawnienia okna w `app/capabilities/` (przeciąganie, zmiana rozmiaru, minimalizacja, maksymalizacja,
     ramka) – tylko dla okien programu; test, że okna wtyczek i podglądu ich nie dostają.
-  - Odporność: błąd ramki albo brak kompozytora (Linux bez przezroczystości) – ramka bez przezroczystości
-    i cienia, a gdy pasek tytułu się nie zbuduje – powrót do ramki systemu (okno zawsze da się przesunąć
+  - Odporność: błąd ramki albo brak kompozytora (Linux bez przezroczystości; ✅ 2026-12-13 – sprawdzenie
+    kompozytora, `platform::composited`, test pod Xvfb z `xcompmgr` i bez, zrzuty `99f`/`99g`) – ramka bez
+    przezroczystości i cienia, a gdy pasek tytułu się nie zbuduje – powrót do ramki systemu (okno zawsze da się przesunąć
     i zamknąć). Przełączenie skórki lub opcji – bez restartu (`set_decorations` w działających oknach).
   - Platformy: Linux (X11 i Wayland – przeciąganie przez `start_dragging`), Windows (zaokrąglenia i cień
     systemu 11 – sprawdzić z przezroczystością); Android – bez zmian (okna to widoki, ramki nie ma).

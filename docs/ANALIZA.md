@@ -464,7 +464,11 @@ program w HTML/CSS, skórka ją tylko stylizuje (`skin.frame: true`, części `#
   tworzeniu okna, więc każde okno komputera powstaje z przezroczystym tłem (jak w AQQ-RS `apply_builder`),
   a nieprzezroczyste tło `<html>` daje zwykłe okno. Przy `frame_transparent` tło `<html>` znika (przezroczysty
   obrazek tła zatrzymuje przejęcie tła `<body>`, CSS 2.1 §14.2), widać `<body>` i `#frame-bg` (szkło skórki).
-  Linux bez kompozytora – przezroczyste miejsca czarne. Cień w CSS (`skin.frame_shadow`): okno większe o margines
+  Linux bez kompozytora okien (X11 bez kompozycji, np. Xvfb, menedżer okien bez kompozytora) przezroczyste
+  miejsca byłyby czarne – od 2026-12-13 program sprawdza kompozytor (`gdk::Screen::is_composited`, przy budowie
+  okna i zmianie skórki; `platform::composited`) i bez niego skórka z `frame_transparent` dostaje zwykłą,
+  nieprzezroczystą ramkę bez cienia (`transparent_ok` w stylu okna). Z kompozytorem zaokrąglenia i cień działają
+  – sprawdzone pod Xvfb z `xcompmgr` (scenariusz `ramka`, zrzuty `99f`/`99g`). Cień w CSS (`skin.frame_shadow`): okno większe o margines
   z każdej strony (`platform::sync_frames`, jak `sync_shadow` w AQQ-RS), ramka wcięta o `--hk-sh`; zmiana cienia
   przesuwa okna o różnicę (ramka na miejscu), start bez zapisanego położenia – bez przesuwania; na Windows cień
   systemu wyłączony, gdy skórka ma własny. Podglądy skórek (`tools/skin-previews.sh`) są przycinane o cień.

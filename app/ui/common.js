@@ -689,7 +689,9 @@ const Hejka = (() => {
     if (style.main_style === "hybrid") html.dataset.hkMainStyle = "hybrid";
     applyFrame(style.frame || null);
     // Przezroczysta ramka (skin.frame_transparent) – tylko przy własnej ramce tego okna.
-    if (style.frame && style.skin_frame_transparent === true && html.dataset.hkFrame !== undefined) html.dataset.hkTransparent = "";
+    // Bez kompozytora okien (Linux) przezroczyste miejsca byłyby czarne – wtedy zwykła ramka.
+    if (style.frame && style.skin_frame_transparent === true && style.transparent_ok !== false
+      && html.dataset.hkFrame !== undefined) html.dataset.hkTransparent = "";
     else delete html.dataset.hkTransparent;
     // Cień ramki: okno jest o niego większe z każdej strony (rdzeń), ramka leży o tyle do środka (--hk-sh).
     const shadow = Number.isInteger(style.frame_shadow) && style.frame_shadow > 0 && style.frame_shadow <= 32

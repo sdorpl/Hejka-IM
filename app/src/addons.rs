@@ -543,6 +543,9 @@ pub struct WindowStyle {
     /// Cień ramki, o który okno jest większe z każdej strony (px; 0 – bez cienia). Okno rysuje ramkę
     /// o tyle do środka (`--hk-sh`); to samo źródło co rozmiar okien (`platform::sync_frames`).
     frame_shadow: u32,
+    /// Przezroczystość okien działa (Linux: kompozytor okien) – bez niej przezroczysta ramka skórki
+    /// zostaje nieprzezroczysta (`common.js`).
+    transparent_ok: bool,
     /// Interfejs dotykowy telefonu (etap 13): `<html class="touch-modern">` tylko na telefonie przy
     /// włączonej opcji (`common.js`).
     touch: hejka_core::settings::TouchSettings,
@@ -588,7 +591,7 @@ pub fn current_frame(app: &AppHandle) -> Option<u32> {
         load_window_style(&addons.lib, &id, ap.system, ap.colors)
     });
     style.frame.then(|| {
-        if style.frame_transparent {
+        if style.frame_transparent && crate::platform::composited() {
             style.frame_shadow.min(hejka_theme::skin::MAX_FRAME_SHADOW)
         } else {
             0
@@ -624,6 +627,7 @@ pub fn skin_style(app: AppHandle, window: tauri::WebviewWindow) -> WindowStyle {
             0
         },
         frame,
+        transparent_ok: crate::platform::composited(),
         colors,
         problems,
         icons: hejka_theme::icons::for_window(&style.icons),
