@@ -1561,3 +1561,16 @@ const started = Hejka.emoticons().then(load).then(() => { $("#input").focus(); t
 // Telefon: strona wczytana zawczasu w ukrytej ramce (main.js, prewarmChat) – przy otwarciu widoku
 // rozmowy dociąga rozmowy z rdzenia (zdarzenia rozmów rdzeń wysyła tylko do otwartego widoku).
 window.hejkaViewShown = () => started.then(load).then(() => { $("#input").focus(); takePrefill(); });
+
+// Pasek narzędzi w wąskim oknie: gdy przyciski z napisami (skórka z napisami) się nie mieszczą, zostają same
+// ikony – żaden przycisk nie jest ucięty (pełna nazwa w podpowiedzi).
+(() => {
+  const bar = $("#toolbar");
+  if (!bar || typeof ResizeObserver !== "function") return;
+  const fit = () => {
+    bar.classList.remove("tight");
+    if (bar.scrollWidth > bar.clientWidth + 1) bar.classList.add("tight");
+  };
+  new ResizeObserver(fit).observe(bar);
+  new MutationObserver(fit).observe(bar, { subtree: true, attributes: true, attributeFilter: ["hidden"], childList: true });
+})();

@@ -149,7 +149,7 @@ button { font: inherit; color: inherit; }
 .menu-items.sub { display: none; top: -4px; left: 100%; }
 .sub-menu:hover > .menu-items.sub, .sub-menu.open > .menu-items.sub { display: flex; flex-direction: column; }
 .sub-wrap { position: relative; display: flex; flex-direction: column; }
-.popup.sub { position: absolute; left: 100%; top: -4px; display: none; max-height: 60vh; overflow-y: auto; }
+.popup.sub { position: absolute; left: 100%; top: -4px; display: none; max-height: 60vh; overflow-x: hidden; overflow-y: auto; }
 .sub-wrap:hover > .popup.sub { display: flex; }
 .popup.sub.left { left: auto; right: 100%; }
 

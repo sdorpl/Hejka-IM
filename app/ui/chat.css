@@ -322,3 +322,6 @@ html.mobile[data-hk-low] #bottom { height: auto; border-top-width: 1px; }
 html.mobile[data-hk-low] #input { flex: none; min-height: 40px; max-height: 40vh; }
 html.mobile[data-hk-low] #messages { min-height: 32px; }
 html.mobile #toolbar [data-tool=occupants] { order: -1; }
+/* Wąskie okno (chat.js): same ikony zamiast ikon z napisami. */
+#toolbar.tight button[data-icon]:not(.plugin-tool) { font-size: 0 !important; padding: 0 4px; }
+#toolbar.tight button[data-icon]:not(.plugin-tool)::before { margin-right: 0; }

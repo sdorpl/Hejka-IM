@@ -779,6 +779,12 @@ Wiele kont naraz (od etapu 0 model ma zakładać wiele kont, żeby nie migrować
   „kontakt/zasób” wysyła na pełny adres, a wiadomości, stany pisania i potwierdzenia od zasobu trafiają do niej
   (`Command::ResourceChats`); archiwum wspólne z kontaktem. Testy: `hejka-core` (sortowanie), `hejka-xmpp`
   (dwa zasoby na serwerze testowym), `hejka-app`, zrzuty `tools/screenshots.sh zasoby`.
+- ✅ Podmenu i pasek narzędzi w wąskich oknach (2026-12-13): podmenu menu podręcznego, które nie mieści się ani
+  z prawej, ani z lewej (wąskie okno listy – np. zasoby w „Wiadomość”), otwiera się pod pozycją zamiast na menu
+  (nie zakrywa jej napisu ani pozycji nad nią) i nie ma już pustego poziomego paska przewijania. Pasek narzędzi
+  okna rozmów: gdy przyciski z napisami (skórka z napisami) się nie mieszczą, zostają same ikony – „Zadzwoń”
+  nie jest ucięty (`chat.js`, klasa `tight`). Scenariusze zrzutów dostosowane do nowych pozycji menu (rozmowy
+  głosowe w menu kontaktu, wyższe pozycje menu).
 - ✅ Okna bez zbędnych pasków przewijania (2026-12-13): okna rozmowy audio/wideo, transferów, potwierdzeń
   doręczenia, awatara i źródeł powiadomień miały `<body>` o wysokości `100vh` – przy własnej ramce z cieniem
   (`html` z marginesem cienia) treść wychodziła poza okno; teraz `100%` jak pozostałe okna.

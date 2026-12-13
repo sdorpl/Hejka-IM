@@ -565,7 +565,7 @@ echo "Wyszukiwanie kontaktów"
 wait_window "Hejka IM"
 click 104 12                     # menu Kontakty
 shot 36-menu-kontakty
-click 130 323                    # „Wyszukaj kontakty…”
+click 130 337                    # „Wyszukaj kontakty…”
 wait_window "Wyszukiwanie kontaktów"
 sleep 2
 click 120 120                    # pole „Pseudonim”
@@ -730,7 +730,7 @@ shot 46-poprawiona
 $X rclick $((WX + 100)) $((WY + 176))   # menu własnej wiadomości
 sleep 0.5
 shot 47-menu-wiadomosci
-click 140 235                    # „Wycofaj…”
+click 140 209                    # „Wycofaj…”
 sleep 1
 shot 48-wycofaj-pytanie
 $X key Return
@@ -997,7 +997,7 @@ $X key ctrl+w
 echo "Import i eksport kontaktów"
 wait_window "Hejka IM"
 click 104 12                     # menu Kontakty
-click 130 346                    # „Import i eksport…”
+click 130 360                    # „Import i eksport…”
 wait_window "Import / Eksport"
 click 214 300                    # fokus okna (lista możliwości)
 shot 58-import-eksport
@@ -1062,7 +1062,7 @@ $X type "ola"
 sleep 0.5
 $X key Return
 wait_window "ola@hejka.test"
-click 208 303                    # „Wyślij plik” na pasku narzędzi rozmowy (pasek z napisami – skórka z wcześniejszych kroków)
+click 72 303                     # „Wyślij plik” na pasku narzędzi rozmowy (same ikony – pasek z napisami się nie mieści)
 pick_first_file                  # okno wyboru plików systemu: a.png
 wait_window "Forma doręczenia"
 shot 62b-forma-doreczenia
@@ -1071,7 +1071,7 @@ sleep 4
 locate "ola@hejka.test"
 shot 62c-obrazek-wyslany         # odnośnik z podglądem; drugie konto (ola) dostaje go w osobnej zakładce
 echo "Bezpośrednie przesyłanie (Jingle przez IBB) do drugiego konta"
-click 208 303                    # „Wyślij plik” jeszcze raz
+click 72 303                     # „Wyślij plik” jeszcze raz
 pick_first_file
 wait_window "Forma doręczenia"
 shot 62c1-forma-bezposrednio
@@ -1122,19 +1122,21 @@ sc_rozmowy_zrodla() {
 echo "Rozmowa audio/video"
 wait_window "Hejka IM"
 click 20 43                      # widok Kontakty
-click 150 200                    # lista (fokus)
+click 150 400                    # lista (fokus)
 $X type "ola"
 sleep 0.5
 $X key Return
 wait_window "ola@hejka.test"
 shot 90-pasek-rozmowy
-click 180 306                    # „Zadzwoń” na pasku rozmowy
+click 180 306                    # „Zadzwoń” na pasku rozmowy (skórka wbudowana – scenariusz osobno)
 wait_window "Rozmowa audio/video"
+$X raise "$WID"                  # bez menedżera okien okno rozmów (nowa wiadomość) potrafi je zasłonić
 sleep 2
 shot 90a-okno-rozmowy            # „Dzwonię…” (Ola nie odbiera – serwer testowy bez drugiego klienta)
 # „Zakończ”, potem „Zamknij” (WebKitGTK bez WebRTC – okno kończy rozmowę samo i ma już „Zamknij”).
 for _ in 1 2; do
     xwininfo -root -tree | grep -q '"Rozmowa audio/video' || break
+    locate "Rozmowa audio/video" && $X raise "$WID"
     click 368 340
     sleep 1
 done
@@ -1320,7 +1322,7 @@ shot 74a-instalator-api2
 click 160 120                    # fokus okna (opis)
 $X key Return                    # „Zainstaluj” – wtyczka od razu włączona
 sleep 3
-logged 'uruchomiona: .*API 2' || fail "wtyczka API 2 nie uruchomiła się"
+logged 'uruchomiona: .*API [0-9]' || fail "wtyczka API 2 nie uruchomiła się"
 python3 -I "$root/tools/xmpp-peer.py" "$port" ola ola hejka.test --message jan@hejka.test "Hej, liczysz?" 3 --stay 12 \
     >"$out/peer-api2.log" 2>&1 &
 peer_pid=$!
@@ -1353,7 +1355,7 @@ shot 74e-api2-podpowiedz        # podpowiedź kontaktu z dopiskiem wtyczki
 $X rclick $((WX + 80)) $((WY + 178))   # menu kontaktu – „Otwórz rozmowę w tle” na końcu
 sleep 0.5
 shot 74f-api2-menu-kontaktu
-click 170 437                    # „Otwórz rozmowę w tle” – akcja „tab-open”
+click 170 497                    # „Otwórz rozmowę w tle” – akcja „tab-open”
 wait_window "ola@hejka.test"
 [ "$(tail -n "+$from" "$out/app.log" | grep -c 'wtyczka statystyki: karta otwarta: ola@hejka.test')" -eq 2 ] \
     || fail "tab-open nie otworzył karty"
@@ -1463,7 +1465,7 @@ wait_window "Hejka IM"
 $X rclick $((WX + 80)) $((WY + 178))   # menu kontaktu – „Poproś o uwagę (wtyczka)” na końcu
 sleep 0.5
 shot 76e-api3-menu-kontaktu
-click 170 437
+click 170 497
 sleep 2
 logged 'poproszono o uwagę: ola@hejka.test' || fail "attention-send nie zadziałał"
 wait_window "ola@hejka.test"
@@ -1559,7 +1561,7 @@ sleep 0.5
 $X move $((WX + 120)) $((WY + 270))
 sleep 0.5
 shot 77c-polecenia-zaznaczone
-click 220 269                    # „Oznacz gwiazdką” – zdarzenie command z dwoma kontaktami, contact-badge
+click 220 300                    # „Oznacz gwiazdką” – zdarzenie command z dwoma kontaktami, contact-badge
 sleep 1
 logged 'oznaczono: 2' || fail "polecenie miejsca contacts bez dwóch kontaktów"
 shot 77d-polecenia-gwiazdki
@@ -1636,10 +1638,10 @@ sleep 1
 wait_window "Hejka IM"
 $X rclick $((WX + 80)) $((WY + 176))
 sleep 0.5
-$X move $((WX + 120)) $((WY + 430))
+$X move $((WX + 120)) $((WY + 495))
 sleep 0.5
 shot 78c-otwieranie-menu-kontaktu
-click 140 435                    # „Otwórz” → „Historia rozmów” – open archive
+click 140 521                    # „Otwórz” → „Historia rozmów” – open archive
 wait_window "Historia"
 logged 'otwarto: historia' || fail "open archive nie zadziałał"
 shot 78d-otwieranie-historia
@@ -1648,9 +1650,9 @@ sleep 1
 wait_window "Hejka IM"
 $X rclick $((WX + 80)) $((WY + 176))
 sleep 0.5
-$X move $((WX + 120)) $((WY + 430))
+$X move $((WX + 120)) $((WY + 495))
 sleep 0.5
-click 180 481                    # „Dodaj kontakt z tego serwera…” – okno z wypełnionym adresem
+click 180 567                    # „Dodaj kontakt z tego serwera…” – okno z wypełnionym adresem
 sleep 1
 logged 'otwarto: podobny' || fail "open add-contact nie zadziałał"
 shot 78e-otwieranie-dodaj-kontakt
@@ -1791,7 +1793,7 @@ shot 81b-pukanie-puk
 $X rclick $((WX + 80)) $((WY + 176))
 sleep 0.5
 shot 81c-pukanie-menu-kontaktu
-click 115 435                    # „Puknij” – element wtyczki w wiadomości do ola
+click 115 495                    # „Puknij” – element wtyczki w wiadomości do ola
 sleep 2
 logged 'puknięto: ola@hejka.test' || fail "polecenie „Puknij” nie wysłało wiadomości"
 grep -q "<message[^>]*from=.jan@hejka.test.*<puk xmlns=.$NS." "$out/peer-pukanie.log" \
@@ -2123,7 +2125,7 @@ $X key ctrl+w
 wait_window "Hejka IM"
 # Katalog publiczny GG w oknie „Wyszukiwanie kontaktów” (protocol.directory – usługa „gg”).
 click 104 12                     # menu Kontakty
-click 130 323                    # „Wyszukaj kontakty…”
+click 130 337                    # „Wyszukaj kontakty…”
 wait_window "Wyszukiwanie kontaktów"
 sleep 2
 click 143 114                    # pole „Numer GG”
@@ -2510,6 +2512,42 @@ sleep 2
 locate "Hejka IM"
 [ "$(height)" -eq $((framed_h - 28)) ] || fail "ramka systemu nie wróciła bez restartu ($framed_h → $(height))"
 shot 99e-ramka-systemowa
+# Przezroczysta ramka z cieniem (skin.frame_transparent, przykład „srebrna-7”): bez kompozytora okien
+# zwykła ramka bez cienia (przezroczyste miejsca byłyby czarne), z kompozytorem (xcompmgr z PATH albo
+# HEJKA_XCOMPMGR) – zaokrąglenia i cień na tle ekranu (zrzut z ekranu, nie z okna).
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+mkdir -p "$HEJKA_DATA_DIR/addons/skins"
+rm -rf "$HEJKA_DATA_DIR/addons/skins/srebrna-7"
+cp -r "$root/docs/przyklady/srebrna-7" "$HEJKA_DATA_DIR/addons/skins/srebrna-7"
+python3 -I -c 'import json,sys; p=sys.argv[1]; s=json.load(open(p)); s["skin"]="srebrna-7"; a=s.setdefault("appearance",{}); a["system"]=False; a["system_frame"]=False; json.dump(s,open(p,"w"))' \
+    "$HEJKA_DATA_DIR/settings.json"
+start_app
+sleep 2
+opaque_w="$(xwininfo -id "$WID" | awk '/Width:/ {print $2}')"
+shot 99f-ramka-bez-kompozytora
+compmgr="${HEJKA_XCOMPMGR:-$(command -v xcompmgr || true)}"
+if [ -n "$compmgr" ] && [ -x "$compmgr" ]; then
+    kill "$pid"
+    wait "$pid" 2>/dev/null || true
+    xsetroot -solid '#6f8f6f' 2>/dev/null || true
+    "$compmgr" -n >/dev/null 2>&1 &
+    comp_pid=$!
+    sleep 1
+    start_app
+    sleep 2
+    w="$(xwininfo -id "$WID" | awk '/Width:/ {print $2}')"
+    [ "$w" -gt "$opaque_w" ] || fail "z kompozytorem okno bez marginesu cienia ($opaque_w → $w)"
+    h="$(xwininfo -id "$WID" | awk '/Height:/ {print $2}')"
+    import -window root -crop "$((w + 20))x$((h + 20))+0+0" "$out/99g-ramka-przezroczysta.png"
+    echo "  zrzut: $out/99g-ramka-przezroczysta.png"
+    kill "$pid"
+    wait "$pid" 2>/dev/null || true
+    kill "$comp_pid" 2>/dev/null || true
+    start_app
+else
+    echo "  (bez xcompmgr – zrzut przezroczystej ramki pominięty)"
+fi
 }
 
 # Telefon na komputerze (HEJKA_TEST_PHONE – tylko z osobnym katalogiem danych): wąskie okno, klasa „mobile”

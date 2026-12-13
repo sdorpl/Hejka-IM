@@ -13,6 +13,8 @@ Użycie:
   xtest.py key NAZWA          naciska klawisz o nazwie keysym, np. Return, Tab, Escape;
                               z modyfikatorem: ctrl+w, shift+Tab
   xtest.py resize OKNO W H    zmienia rozmiar okna X o identyfikatorze OKNO (np. 0x400003) – niski ekran
+  xtest.py raise OKNO         okno OKNO na wierzch (Xvfb bez menedżera okien)
+  xtest.py place OKNO X Y     przesuwa okno OKNO w punkt ekranu (dwa programy obok siebie, Xvfb bez menedżera okien)
 Bez zależności poza libX11 i libXtst.
 """
 import ctypes
@@ -32,6 +34,8 @@ xt.XTestFakeMotionEvent.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int,
 xt.XTestFakeButtonEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_int, ctypes.c_ulong]
 xt.XTestFakeKeyEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_int, ctypes.c_ulong]
 x11.XResizeWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_uint, ctypes.c_uint]
+x11.XRaiseWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+x11.XMoveWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_int]
 
 NAMES = {" ": "space", "@": "at", ".": "period", "-": "minus", "_": "underscore", "/": "slash", ":": "colon",
          ",": "comma", "<": "less", ">": "greater", "=": "equal", "'": "apostrophe", "{": "braceleft", "}": "braceright"}
@@ -154,6 +158,15 @@ def main(argv):
         if not (50 <= w <= 4000 and 50 <= hgt <= 4000):
             sys.exit("rozmiar poza zakresem 50–4000")
         x11.XResizeWindow(d, int(argv[2], 0), w, hgt)
+        flush(d, 0.5)
+    elif cmd == "raise" and len(argv) == 3:
+        x11.XRaiseWindow(d, int(argv[2], 0))
+        flush(d, 0.5)
+    elif cmd == "place" and len(argv) == 5:
+        x, y = int(argv[3]), int(argv[4])
+        if not (0 <= x <= 4000 and 0 <= y <= 4000):
+            sys.exit("położenie poza zakresem 0–4000")
+        x11.XMoveWindow(d, int(argv[2], 0), x, y)
         flush(d, 0.5)
     else:
         sys.exit(__doc__)

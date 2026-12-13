@@ -241,10 +241,17 @@ const Hejka = (() => {
           const r = sub.getBoundingClientRect();
           if (w.right + r.width > innerWidth) {
             // W lewo, a gdy i tam brak miejsca – przy prawej krawędzi okna (na menu).
+            // W lewo, a gdy i tam brak miejsca – pod pozycją (wąskie okno listy): podmenu nie zakrywa
+            // napisu pozycji ani pozycji nad nią, tylko te pod nią.
             if (w.left - r.width >= 0) sub.classList.add("left");
-            else sub.style.left = `${Math.max(-w.left, innerWidth - r.width - w.left - 2)}px`;
+            else {
+              sub.style.left = `${Math.max(-w.left, innerWidth - r.width - w.left - 2)}px`;
+              sub.style.top = `${w.height}px`;
+            }
           }
-          if (r.bottom > innerHeight) sub.style.top = `${Math.max(-w.top, r.top - w.top + innerHeight - r.bottom - 4)}px`;
+          const top = parseFloat(sub.style.top) || 0;
+          const bottom = w.top + (sub.style.top ? top : r.top - w.top) + r.height;
+          if (bottom > innerHeight) sub.style.top = `${Math.max(-w.top, innerHeight - r.height - w.top - 4)}px`;
         }));
         return wrap;
       }
