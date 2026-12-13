@@ -4,7 +4,8 @@
 //!
 //! Granica danych: tylko w sieci z funkcją `files`, najwyżej [`MAX_MEDIA_LINKS`] odnośników na
 //! wiadomość, adres `https://` z hostów `plugin.http`, bez przekierowań i adresów lokalnych,
-//! z nagłówków – tylko `User-Agent`; treść do [`hejka_core::media::MAX_CHAT_MEDIA`], rodzaj
+//! z nagłówków – tylko `User-Agent` i `Cookie` (jedna para `nazwa=wartość`, np. Dysk GG wydaje
+//! plik tylko z ciasteczkiem odwiedzonej strony pliku); treść do [`hejka_core::media::MAX_CHAT_MEDIA`], rodzaj
 //! rozpoznaje program po zawartości. Błąd pobrania – wpis w dzienniku, wiadomość zostaje.
 
 use hejka_core::media;
@@ -16,12 +17,23 @@ use super::{Session, host_matches, url_host};
 /// Najwięcej odnośników `media` w jednej wiadomości.
 pub const MAX_MEDIA_LINKS: usize = 4;
 
-/// Odnośnik sprawdzony: adres, nazwa z sieci (oczyszczona) i opcjonalny `User-Agent`.
+/// Odnośnik sprawdzony: adres, nazwa z sieci (oczyszczona), opcjonalny `User-Agent` i `Cookie`.
 #[derive(Debug, PartialEq)]
 pub(super) struct MediaLink {
     pub url: String,
     pub name: String,
     pub agent: Option<String>,
+    pub cookie: Option<String>,
+}
+
+/// Ciasteczko `nazwa=wartość`: jedna para, znaki tokenu (RFC 6265), do 256 bajtów.
+fn cookie_ok(c: &str) -> bool {
+    let token = |s: &str| {
+        !s.is_empty()
+            && s.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"-_.~!#$&'*+^`|".contains(&b))
+    };
+    c.len() <= 256 && c.split_once('=').is_some_and(|(n, v)| token(n) && token(v))
 }
 
 impl Session {
@@ -62,10 +74,20 @@ impl Session {
                         .to_owned(),
                 ),
             };
+            let cookie = match m.get("cookie") {
+                None | Some(Value::Null) => None,
+                Some(v) => Some(
+                    v.as_str()
+                        .filter(|c| cookie_ok(c))
+                        .ok_or("„media”: złe „cookie”")?
+                        .to_owned(),
+                ),
+            };
             out.push(MediaLink {
                 url: url.to_owned(),
                 name,
                 agent,
+                cookie,
             });
         }
         Ok(out)
@@ -85,10 +107,13 @@ impl Session {
         let plugin = self.cfg.plugin.clone();
         tokio::spawn(async move {
             for link in links {
-                let headers: Vec<(String, String)> = link
-                    .agent
-                    .map(|a| vec![("User-Agent".to_owned(), a)])
-                    .unwrap_or_default();
+                let mut headers: Vec<(String, String)> = Vec::new();
+                if let Some(a) = link.agent {
+                    headers.push(("User-Agent".to_owned(), a));
+                }
+                if let Some(c) = link.cookie {
+                    headers.push(("Cookie".to_owned(), c));
+                }
                 let r = http::request(
                     "GET",
                     &link.url,

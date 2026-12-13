@@ -991,6 +991,22 @@ z Dysku GG (`directDownloadLink` załącznika) zamiast samego odnośnika. Plik w
 z okna rozmowy albo obrazek) po udanej wysyłce dostaje taki sam wiersz po stronie nadawcy (2026-12-13) – wcześniej
 nadawca widział tylko pozycję w oknie transferów.
 
+Jeden dymek i własny odtwarzacz (2026-12-13, po 0.8.8). Wiersz `{media:…}` i odnośnik do tego samego pliku
+(u nadawcy „Plik: nazwa – adres”, u odbiorcy sam adres) – ten sam kierunek, do 2 minut różnicy, ten sam rodzaj
+(obrazek / nagranie po rozszerzeniu) – okno pokazuje jako jeden dymek: obrazek albo odtwarzacz z „Pobierz”
+(do folderu odebranych), wiersz z odnośnikiem jest schowany (archiwum bez zmian). Tylko rozmowy sieci z wtyczki,
+nie pokoje. Zamiast `<audio controls>` – odtwarzacz jak w klientach z nagraniami (wygląd jak w kliencie GG):
+okrągły ▶/⏸, falka z 40 słupków (średnia głośność odcinka z `decodeAudioData`, wyrównana do najgłośniejszego),
+część odegrana kolorem akcentu, przewijanie kliknięciem albo przeciągnięciem po falce, czas „0:01 / 0:03”;
+naraz gra jedno nagranie. Klasy w kontrakcie skórek (`.attachment-voice`, `.voice-play`, `.voice-bar`, `.voice-time`).
+
+Dysk GG – odnośnik `https://www.gg.pl/dysk/<id>/<nazwa>` (prawdziwy serwer, 2026-12-13): bezpośredni plik
+`https://p.gg.pl/p/d/<id>/<nazwa>` bez ciasteczka daje 403 `{"errorMsg":"publink managed page not visited"}` –
+strona pliku ładuje ramkę `https://p.gg.pl/p/c/<id>/<nazwa>` (`edbox_cookie_path`), która ustawia ciasteczko
+`<id>=1`; samo to ciasteczko wystarcza (bez odwiedzenia). Dlatego odebrane głosówki nie pobierały się
+(do 0.8.8 / 3.14.2) – od programu 0.8.9 odnośnik `media` może nieść `cookie` (jedna para `nazwa=wartość`, znaki
+tokenu, do 256 bajtów; test sesji `api3_message_media`), dodatek GG podaje `<id>=1`.
+
 ## Sieć GG – dodatek z wtyczką WASM (wzór: wtyczka sieci GG z AQQ 3.0, `GGNet.dll`)
 
 AQQ 3.0 obsługiwało GG wbudowaną wtyczką `GGNet.dll` (`System/Shared/Plugins64/`): protokół GG 11, program

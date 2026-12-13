@@ -1435,7 +1435,10 @@ potem sprawdzenie numerem testowym użytkownika (tylko za jego zgodą, bez pisan
   `services_own_vcard` (serwer testowy: nieedytowane i nieznane pola przechodzą bez zmian; 404 i zły format –
   bez `PUT`), `card_edits_only_changed_fields`, `person_is_read_whole_or_not_at_all`, `api3_vcard_set`.
 - ◐ Wiadomości głosowe – pobranie i odtworzenie w oknie rozmowy (✅ dodatek 3.13 + program 0.8.7, odtwarzacz
-  z `media`). **Wysyłanie** (zlecenie użytkownika 2026-12-12, po 0.8.7 / dodatek po 3.14.0): przycisk mikrofonu
+  z `media`); 2026-12-13 po 0.8.8: odnośniki `www.gg.pl/dysk/…` pobierane
+  z ciasteczkiem `<id>=1` – `cookie` w `media` (program 0.8.9, dodatek po 3.14.2), na prawdziwym serwerze
+  sprawdzone `curl`em, w programie ☐ telefon; jeden dymek na plik z odnośnikiem i własny odtwarzacz z falką –
+  ANALIZA „Jeden dymek i własny odtwarzacz”). **Wysyłanie** (zlecenie użytkownika 2026-12-12, po 0.8.7 / dodatek po 3.14.0): przycisk mikrofonu
   na pasku rozmowy (ikona `microphone`, rysunek własny) – kliknięcie nagrywa (licznik czasu, „×” przerywa, do
   10 min jak klient GG), drugie kliknięcie wysyła plik `<czas>.m4a` (AAC w MP4 jak klient GG; gdy system go
   nie nagrywa – Opus `.ogg`/`.webm`) przez `file_send` z `voice: true` → `file-send` z `voice` dla sieci

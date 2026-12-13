@@ -690,6 +690,8 @@ Od programu 0.8.7 akcja `message` może nieść `media`: do 4 odnośników `{ "u
 sieci (np. bezpośredni odnośnik z załącznika). Program pobiera plik sam – tylko `https://` z hostów
 `plugin.http`, bez przekierowań, do 16 MiB – i, gdy to obrazek albo nagranie, pokazuje go w rozmowie pod
 wiadomością. Zły odnośnik nie gubi wiadomości (tylko wpis w dzienniku); starszy program pole pomija.
+Od programu 0.8.9 odnośnik może mieć też `"cookie": "nazwa=wartość"` – jedną parę ze znaków tokenu, do
+256 bajtów – wysyłaną nagłówkiem `Cookie` (np. Dysk GG wydaje plik tylko z ciasteczkiem strony pliku).
 
 Certyfikat serwera, który nie przeszedł weryfikacji, kończy połączenie oknem „Weryfikacja certyfikatu” jak dla
 XMPP. Hasło konta trafia do wtyczki tylko w `connect` i nie jest zapisywane w logach. Identyfikatory kontaktów

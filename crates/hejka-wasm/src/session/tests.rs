@@ -2159,6 +2159,9 @@ async fn api3_message_media() {
         json!([link("https://example.net/a")]),
         Value::Array(vec![link("https://drive.example.com/a"); 5]),
         json!([{ "url": "https://drive.example.com/a", "user_agent": "a\r\nX: b" }]),
+        json!([{ "url": "https://drive.example.com/a", "cookie": "a=1; b=2" }]),
+        json!([{ "url": "https://drive.example.com/a", "cookie": "a=1\r\nX: b" }]),
+        json!([{ "url": "https://drive.example.com/a", "cookie": "bez-rownosci" }]),
         json!("https://drive.example.com/a"),
     ] {
         peer.act(
@@ -2176,7 +2179,7 @@ async fn api3_message_media() {
         "message",
         json!({ "from": "ala", "body": "Wiadomość głosowa",
                 "media": [{ "url": "https://drive.example.com/f/1", "name": "../glos.ogg",
-                            "user_agent": "GG-Android/4.39.16" }] }),
+                            "user_agent": "GG-Android/4.39.16", "cookie": "Ab-1_x=1" }] }),
     );
     until(
         &mut rx,
@@ -2186,6 +2189,7 @@ async fn api3_message_media() {
     let req = server.await.unwrap();
     assert!(req.starts_with("GET /f/1 HTTP/1.1\r\n"), "{req}");
     assert!(req.contains("User-Agent: GG-Android/4.39.16\r\n"), "{req}");
+    assert!(req.contains("Cookie: Ab-1_x=1\r\n"), "{req}");
     for _ in 0..50 {
         if !host.media.lock().unwrap().is_empty() {
             break;

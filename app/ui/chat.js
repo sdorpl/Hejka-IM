@@ -98,7 +98,7 @@ function isNext(c, line, prev) {
     && prev.incoming === line.incoming && Math.abs(line.time - prev.time) < NEXT_WITHIN);
 }
 
-function lineNode(c, line, prev) {
+function lineNode(c, line, prev, link) {
   const values = { time: time(line.time), date: smartDate(line.time) };
   if (line.system) {
     return fragment("message-info", { values, slots: { text: line.body }, cls: "msg system" });
@@ -118,7 +118,7 @@ function lineNode(c, line, prev) {
   });
   const text = line.retracted
     ? [h("span", { class: "msg-retracted" }, "Wiadomość wycofana")]
-    : [quoteNode(c, line), ...bodyNodes(c, line.body), attachmentNode(c, line), reactionsNode(c, line)];
+    : [quoteNode(c, line), ...bodyNodes(c, line.body, link), attachmentNode(c, line), reactionsNode(c, line)];
   const el = fragment(next ? [nextName, ...names] : names, {
     values,
     data: { line: String(line.id) },
@@ -361,24 +361,165 @@ const imagesNet = (c) => Hejka.hasFeature(c.room ? Hejka.roomProtocolOf(c.jid) :
 // kopia w pamięci programu (komenda `chat_media`), w oknie obrazek albo odtwarzacz.
 const MEDIA_MARK = /^\{media:([0-9a-f]{40}\.(png|jpg|gif|webp|m4a|mp3|ogg|wav|aac|webm))\}$/;
 
-function mediaNode(name, ext) {
+function mediaNode(name, ext, link) {
   const audio = !/^(png|jpg|gif|webp)$/.test(ext);
-  const el = audio
-    ? h("audio", { class: "attachment-audio", controls: true, preload: "metadata" })
-    : h("img", { class: "attachment-image chat-image", alt: "Obrazek", hidden: true });
+  if (audio) return h("div", { class: "attachment attachment-voice" }, voicePlayer(name, link));
+  const el = h("img", { class: "attachment-image chat-image", alt: "Obrazek", hidden: true });
   invoke("chat_media", { name })
     .then((src) => {
       el.src = src;
       el.hidden = false;
     })
-    .catch(() => { el.replaceWith(h("span", { class: "dim" }, audio ? "[nagranie niedostępne]" : "[obrazek niedostępny]")); });
-  return h("div", { class: "attachment" }, el);
+    .catch(() => { el.replaceWith(h("span", { class: "dim" }, "[obrazek niedostępny]")); });
+  return h("div", { class: "attachment" }, el, link ? downloadButton(link) : null);
+}
+
+/** „Pobierz” dla pliku połączonego z odnośnikiem (do folderu odebranych, jak karta odnośnika). */
+function downloadButton(link) {
+  return h("button", { type: "button", class: "button attachment-get", title: `Pobierz do folderu odebranych\n${link.url}`,
+    onclick: () => invoke("file_download", { account: link.c.account, jid: link.c.jid, url: link.url }).catch(notice) }, "Pobierz");
+}
+
+// ------------------------------------------------------------------ odtwarzacz wiadomości głosowych
+// Ponad wzór (AQQ nie miał wiadomości głosowych; wygląd jak w klientach z nagraniami): przycisk ▶/⏸,
+// falka głośności z treści nagrania (Web Audio `decodeAudioData`), przewijanie kliknięciem albo
+// przeciągnięciem po falce, czas „bieżący / całość”. Kolory – zmienne skórki (`--voice-*`).
+
+const VOICE_BARS = 40;
+const fmtClock = (s) => (Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}` : "0:00");
+
+/** Poziomy 0…1 dla `VOICE_BARS` słupków (średnia bezwzględna w odcinku, wyrównana do najgłośniejszego). */
+async function voiceLevels(src) {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return null;
+  const ctx = new Ctx();
+  try {
+    const buf = await ctx.decodeAudioData(await (await fetch(src)).arrayBuffer());
+    const data = buf.getChannelData(0);
+    const step = Math.max(1, Math.floor(data.length / VOICE_BARS));
+    const out = [];
+    for (let b = 0; b < VOICE_BARS; b++) {
+      let sum = 0;
+      const end = Math.min(data.length, (b + 1) * step);
+      for (let i = b * step; i < end; i++) sum += Math.abs(data[i]);
+      out.push(end > b * step ? sum / (end - b * step) : 0);
+    }
+    const max = Math.max(...out) || 1;
+    return { levels: out.map((v) => v / max), duration: buf.duration };
+  } finally {
+    ctx.close().catch(() => {});
+  }
+}
+
+let playingVoice = null;
+
+function voicePlayer(name, link) {
+  const audio = h("audio", { preload: "metadata" });
+  const play = h("button", { type: "button", class: "voice-play", title: "Odtwórz", disabled: true });
+  const bars = h("div", { class: "voice-wave" },
+    Array.from({ length: VOICE_BARS }, () => h("span", { class: "voice-bar", style: "--level: 0.12" })));
+  const clock = h("span", { class: "voice-time" }, "0:00");
+  let duration = NaN;
+  const paint = () => {
+    const t = audio.currentTime || 0;
+    const d = Number.isFinite(audio.duration) ? audio.duration : duration;
+    const done = d ? Math.floor((t / d) * VOICE_BARS + 0.0001) : 0;
+    [...bars.children].forEach((b, i) => b.classList.toggle("played", i < done));
+    clock.textContent = audio.paused && !t ? fmtClock(d) : `${fmtClock(t)} / ${fmtClock(d)}`;
+  };
+  const state = () => {
+    const on = !audio.paused;
+    play.classList.toggle("playing", on);
+    play.title = on ? "Wstrzymaj" : "Odtwórz";
+    paint();
+  };
+  play.addEventListener("click", () => {
+    if (audio.paused) {
+      if (playingVoice && playingVoice !== audio) playingVoice.pause();
+      playingVoice = audio;
+      audio.play().catch(notice);
+    } else audio.pause();
+  });
+  const seek = (ev) => {
+    const d = Number.isFinite(audio.duration) ? audio.duration : duration;
+    if (!d) return;
+    const r = bars.getBoundingClientRect();
+    audio.currentTime = Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)) * d;
+    paint();
+  };
+  bars.addEventListener("pointerdown", (ev) => {
+    bars.setPointerCapture(ev.pointerId);
+    seek(ev);
+  });
+  bars.addEventListener("pointermove", (ev) => { if (bars.hasPointerCapture(ev.pointerId)) seek(ev); });
+  for (const e of ["play", "pause"]) audio.addEventListener(e, state);
+  audio.addEventListener("ended", () => { audio.currentTime = 0; state(); });
+  audio.addEventListener("timeupdate", paint);
+  audio.addEventListener("loadedmetadata", paint);
+  const node = h("div", { class: "voice-player" }, audio, play, bars, clock, link ? downloadButton(link) : null);
+  invoke("chat_media", { name })
+    .then((src) => {
+      audio.src = src;
+      play.disabled = false;
+      return voiceLevels(src).catch(() => null);
+    })
+    .then((w) => {
+      if (!w) return;
+      duration = w.duration;
+      w.levels.forEach((v, i) => bars.children[i].style.setProperty("--level", (0.12 + 0.88 * v).toFixed(3)));
+      paint();
+    })
+    .catch(() => { node.replaceWith(h("span", { class: "dim" }, "[nagranie niedostępne]")); });
+  return node;
+}
+
+// ------------------------------------------------------------------ plik i jego odnośnik w jednym dymku
+// Sieć z wtyczki wysyła plik odnośnikiem (Dysk GG): u nadawcy wiersz „Plik: nazwa – adres” obok kopii
+// nagrania, u odbiorcy adres obok pobranej kopii (`{media:…}`). Para tego samego kierunku do 2 minut
+// i tego samego rodzaju (obrazek / nagranie) – jeden dymek: odtwarzacz albo obrazek z „Pobierz”.
+
+const LINK_LINE = /^(?:Plik: .{1,200} – )?(https?:\/\/[^\s<>"]{1,2040})$/;
+const PAIR_WITHIN = 120;
+const mediaKind = (ext) => (/^(png|jpe?g|gif|webp)$/i.test(ext) ? "image" : /^(m4a|mp3|ogg|oga|opus|wav|aac|webm)$/i.test(ext) ? "audio" : "");
+
+function linkOf(line) {
+  const m = !line.system && !line.retracted && LINK_LINE.exec((line.body || "").trim());
+  if (!m) return null;
+  const ext = (urlFileName(m[1]).match(/\.([a-z0-9]{1,5})$/i) || [])[1] || "";
+  return { url: m[1], kind: mediaKind(ext) };
+}
+
+function mediaOf(line) {
+  const m = !line.system && !line.retracted && MEDIA_MARK.exec(line.body || "");
+  return m ? mediaKind(m[2]) : "";
+}
+
+/** Pary w rozmowie: `links` – id wiersza z plikiem → odnośnik, `hidden` – id wierszy-odnośników schowanych. */
+function mediaPairs(c) {
+  const links = new Map();
+  const hidden = new Set();
+  if (c.room || !Hejka.protocolOf(c.jid)) return { links, hidden };
+  c.lines.forEach((l, i) => {
+    const kind = mediaOf(l);
+    if (!kind) return;
+    for (const j of [i - 1, i + 1, i - 2, i + 2]) {
+      const o = c.lines[j];
+      if (!o || hidden.has(o.id) || o.incoming !== l.incoming || Math.abs(o.time - l.time) > PAIR_WITHIN) continue;
+      const link = linkOf(o);
+      if (link && link.kind === kind) {
+        links.set(l.id, { c, url: link.url });
+        hidden.add(o.id);
+        return;
+      }
+    }
+  });
+  return { links, hidden };
 }
 
 /** Treść wiadomości z emotikonami; w rozmowach sieci z obrazkami – znaczniki zamienione na obrazki. */
-function bodyNodes(c, body) {
+function bodyNodes(c, body, link) {
   const media = body && !c.room && Hejka.protocolOf(c.jid) ? MEDIA_MARK.exec(body) : null;
-  if (media) return [mediaNode(media[1], media[2])];
+  if (media) return [mediaNode(media[1], media[2], link)];
   if (!body || !imagesNet(c) || !body.includes("{image:")) return [withEmoticons(body, "chat")];
   const out = [];
   let last = 0;
@@ -814,9 +955,13 @@ function renderMessages() {
   const box = $("#messages");
   const nodes = [];
   if (c) {
+    const pairs = mediaPairs(c);
+    let prev = null;
     c.lines.forEach((l, i) => {
       if (c.first_unread && l.id === c.first_unread && i > 0) nodes.push(newMessagesNode());
-      nodes.push(lineNode(c, l, c.lines[i - 1]));
+      if (pairs.hidden.has(l.id)) return;
+      nodes.push(lineNode(c, l, prev, pairs.links.get(l.id)));
+      prev = l;
     });
   }
   box.replaceChildren(...nodes);
@@ -1023,6 +1168,17 @@ function appendLine(c, line) {
   if (c.lines.length > 500) c.lines.shift();
   if (key(c) === view.active) {
     const box = $("#messages");
+    // Plik i jego odnośnik (para – `mediaPairs`): cały widok od nowa, żeby powstał jeden dymek.
+    if (prev && ((mediaOf(line) && linkOf(prev)) || (linkOf(line) && mediaOf(prev)))) {
+      if (!line.incoming) stickToEnd = true;
+      const atEnd = stickToEnd;
+      const top = box.scrollTop;
+      renderMessages();
+      if (atEnd) scrollToEnd();
+      else box.scrollTop = top;
+      renderStatus();
+      return;
+    }
     box.append(lineNode(c, line, prev));
     while (box.children.length > 500) box.firstElementChild.remove();
     // Własna wiadomość zawsze przewija na dół; przychodząca – tylko gdy widok był przy dole.
