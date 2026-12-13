@@ -67,8 +67,10 @@ Licencja: **GPL-3.0** (`LICENSE`). Język pracy z użytkownikiem, dokumentacji, 
   w tym samym commicie walidacja w miejscu granicy i test.
 - **Zapis atomowy:** plik tymczasowy, `fsync`, `rename`; uszkodzonego pliku (ustawienia, archiwum) się nie nadpisuje.
 - **Sekrety:** hasła kont nie trafiają do logów, konsoli XML (maskowanie) ani do repo.
-- **Nowa zależność (crate) – decyzja użytkownika.** Cudzy kod – tylko z licencją zgodną z licencją projektu
-  (`LICENSE`), z podaniem źródła.
+- **Gotowa biblioteka zamiast własnego kodu** (decyzja użytkownika 2026-12-13): gdy istnieje utrzymywana biblioteka
+  (crate, pakiet JS) z licencją zgodną z licencją projektu (`LICENSE`), używamy jej – nie piszemy sami tego, co ona
+  robi. Nową zależność dodajemy, gdy jest potrzebna; w opisie commita – nazwa, licencja i po co. Cudzy kod – ze
+  źródłem.
 - **Danych użytkownika nie ruszaj bez prośby.** Testy na osobnym katalogu danych i serwerze testowym
   (`hejka-xmpp` `testserver`), nie na prawdziwym koncie.
 - **Zobacz wynik:** przy pracy nad oknem zrzut ekranu (`tools/screenshots.sh`, PNG w `target/screenshots/`) obejrzany
