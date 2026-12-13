@@ -2181,7 +2181,8 @@ listen("view-open", ({ label, title, url }) => {
     frame.title = title;
     views.push(v = { label, title, frame });
     try { frame.contentWindow.hejkaViewShown?.(); } catch {}
-  } else if (typeof url === "string" && /^[a-z-]+\.html(#[a-z0-9-]*)?$/.test(url)) {
+  // Adres z kotwicą „#rodzaj” albo „#plugin:identyfikator” (strona wtyczki, np. „Ustawienia GG…”).
+  } else if (typeof url === "string" && /^[a-z-]+\.html(#[a-z0-9-]*(:[a-z0-9_-]{1,64})?)?$/.test(url)) {
     const frame = h("iframe", { class: "view-frame", title, dataset: { view: label } });
     frame.src = url;
     $("#view-frames").append(frame);
