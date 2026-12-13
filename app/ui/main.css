@@ -769,7 +769,7 @@ html.touch-modern[data-hk-opt-animations="off"] *, html.touch-modern[data-hk-opt
   border-radius: 20px; background: none; color: var(--hk-muted); white-space: nowrap; }
 .sheet-net { scrollbar-width: none; flex-wrap: wrap; overflow-x: visible; }
 .sheet-net button { display: flex; align-items: center; gap: 6px; color: var(--hk-fg); }
-.sheet-net .menu-img { width: 18px; height: 18px; }
+.sheet-net .menu-img { position: static; flex: none; width: 18px; height: 18px; margin: 0; }
 .sheet-accounts button.active { color: var(--hk-fg); background: var(--hk-pick); border-color: var(--hk-accent-muted); }
 .sheet-states { display: flex; gap: 6px; padding: 0 12px 10px; }
 .sheet-states button { flex: 1; min-width: 0; height: 48px; display: grid; place-items: center; padding: 0;
