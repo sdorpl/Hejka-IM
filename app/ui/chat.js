@@ -361,7 +361,7 @@ const imagesNet = (c) => Hejka.hasFeature(c.room ? Hejka.roomProtocolOf(c.jid) :
 
 // Odebrane pliki sieci z wtyczki (obrazek albo nagranie): znacznik `{media:<SHA-1>.<rozszerzenie>}` –
 // kopia w pamięci programu (komenda `chat_media`), w oknie obrazek albo odtwarzacz.
-const MEDIA_MARK = /^\{media:([0-9a-f]{40}\.(png|jpg|gif|webp|m4a|mp3|ogg|wav|aac))\}$/;
+const MEDIA_MARK = /^\{media:([0-9a-f]{40}\.(png|jpg|gif|webp|m4a|mp3|ogg|wav|aac|webm))\}$/;
 
 function mediaNode(name, ext) {
   const audio = !/^(png|jpg|gif|webp)$/.test(ext);

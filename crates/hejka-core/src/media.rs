@@ -92,6 +92,7 @@ pub enum AudioKind {
     Ogg,
     Wav,
     Aac,
+    Webm,
 }
 
 impl AudioKind {
@@ -102,6 +103,7 @@ impl AudioKind {
             Self::Ogg => "audio/ogg",
             Self::Wav => "audio/wav",
             Self::Aac => "audio/aac",
+            Self::Webm => "audio/webm",
         }
     }
 
@@ -112,6 +114,7 @@ impl AudioKind {
             Self::Ogg => "ogg",
             Self::Wav => "wav",
             Self::Aac => "aac",
+            Self::Webm => "webm",
         }
     }
 
@@ -122,6 +125,7 @@ impl AudioKind {
             "ogg" => Self::Ogg,
             "wav" => Self::Wav,
             "aac" => Self::Aac,
+            "webm" => Self::Webm,
             _ => return None,
         })
     }
@@ -144,6 +148,9 @@ pub fn sniff_audio(data: &[u8], name: &str) -> Option<AudioKind> {
             || brand.starts_with(b"M4B")
             || matches!(ext.as_str(), "m4a" | "aac"))
         .then_some(AudioKind::M4a)
+    } else if data.starts_with(&[0x1a, 0x45, 0xdf, 0xa3]) {
+        // WebM (EBML) bywa filmem – nagranie tylko z rozszerzeniem nagrania (zapis z okna rozmowy).
+        matches!(ext.as_str(), "webm" | "weba").then_some(AudioKind::Webm)
     } else if data.starts_with(b"ID3") {
         Some(AudioKind::Mp3)
     } else if data.len() >= 2 && data[0] == 0xff && data[1] & 0xf6 == 0xf0 {
@@ -441,6 +448,9 @@ mod tests {
         );
         assert_eq!(sniff_audio(&[0xff, 0xf1, 0x50], "a"), Some(AudioKind::Aac));
         assert_eq!(sniff_audio(b"<svg>", "a.mp3"), None);
+        let ebml = [0x1a, 0x45, 0xdf, 0xa3, 0x9f];
+        assert_eq!(sniff_audio(&ebml, "1.webm"), Some(AudioKind::Webm));
+        assert_eq!(sniff_audio(&ebml, "film.mkv"), None);
         assert!(matches!(
             sniff_chat_media(b"GIF89a....", "a.txt"),
             Some(ChatMedia::Image(ImageKind::Gif))

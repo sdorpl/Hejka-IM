@@ -982,12 +982,14 @@ Sesja pilnuje, by porcje przychodziły tylko po zgodzie i nie ponad zgłoszony r
 dopiero po wszystkich bajtach; do 8 transferów naraz, plik do 1 GiB.
 
 Odebrane obrazki i nagrania w oknie rozmowy (2026-12-12, poza wzorem – AQQ pokazywało tylko pozycję w oknie
-transferów): plik rozpoznany po zawartości jako obrazek albo nagranie (M4A, MP3, Ogg, WAV, AAC) do 16 MiB dostaje
+transferów): plik rozpoznany po zawartości jako obrazek albo nagranie (M4A, MP3, Ogg, WAV, AAC, WebM z rozszerzeniem `.webm`) do 16 MiB dostaje
 kopię w katalogu danych (`media/<SHA-1>.<rozszerzenie>`) i wiersz rozmowy od kontaktu ze znacznikiem
 `{media:…}` – okno pokazuje obrazek albo odtwarzacz (`<audio controls>`; odtwarza WebView – na Linuksie potrzebne
 wtyczki GStreamera, np. `gst-libav` dla M4A). To samo dla odnośników `media` w wiadomości (API 3, od 0.8.7): sesja
 pobiera plik z hostów `plugin.http` po `https://` – tak dodatek GG (3.13) pokazuje obrazki i wiadomości głosowe
-z Dysku GG (`directDownloadLink` załącznika) zamiast samego odnośnika.
+z Dysku GG (`directDownloadLink` załącznika) zamiast samego odnośnika. Plik wysłany przez sieć wtyczki (np. nagranie
+z okna rozmowy albo obrazek) po udanej wysyłce dostaje taki sam wiersz po stronie nadawcy (2026-12-13) – wcześniej
+nadawca widział tylko pozycję w oknie transferów.
 
 ## Sieć GG – dodatek z wtyczką WASM (wzór: wtyczka sieci GG z AQQ 3.0, `GGNet.dll`)
 

@@ -1279,7 +1279,16 @@ pub fn plugin_file_end(app: &AppHandle, account: u32, transfer: u32, result: Res
                 t.state = TransferState::Finished;
                 t.done = t.size;
             });
+            // Wysłany obrazek albo nagranie – w oknie nadawcy też obrazek albo odtwarzacz (przed
+            // `cleanup`, który usuwa plik czekający na wysłanie).
+            let sent = t
+                .path
+                .as_deref()
+                .and_then(|p| keep_chat_media(app, Path::new(p), &t.name));
             cleanup(&t);
+            if let Some(file) = sent {
+                media_line(app, account, &t.jid, &file, false);
+            }
             crate::addons::play(app, "transfer_end");
             changed(app);
         }
@@ -1338,7 +1347,7 @@ pub fn plugin_file_end(app: &AppHandle, account: u32, transfer: u32, result: Res
                         );
                         crate::recent::touch(&app);
                         if let Some(file) = media {
-                            media_line(&app, account, &t.jid, &file);
+                            media_line(&app, account, &t.jid, &file, true);
                         }
                     }
                     Err(e) => {
@@ -1402,18 +1411,18 @@ pub fn plugin_chat_media(
     data: &[u8],
 ) -> Result<(), String> {
     let file = store_chat_media(app, name, data)?.ok_or("to nie jest obrazek ani nagranie")?;
-    media_line(app, account, from, &file);
+    media_line(app, account, from, &file, true);
     Ok(())
 }
 
 /// Wiersz rozmowy z odebranym obrazkiem albo nagraniem (znacznik `{media:<plik>}`; okno pokazuje
 /// obrazek albo odtwarzacz – komenda `chat_media`).
-fn media_line(app: &AppHandle, account: u32, jid: &str, file: &str) {
+fn media_line(app: &AppHandle, account: u32, jid: &str, file: &str, incoming: bool) {
     let id = AccountId(account);
     let (line, _) = app.state::<Net>().model().push_line(
         id,
         jid,
-        true,
+        incoming,
         format!("{{media:{file}}}"),
         String::new(),
         now(),
