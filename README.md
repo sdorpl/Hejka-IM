@@ -31,8 +31,9 @@ i `Hejka-IM_<wersja>_amd64.AppImage` (AppImage wymaga `tauri-cli`; przy pierwsze
 `linuxdeploy`). `--install` kopiuje program, wpis menu i ikonę do `~/.local` (bez sudo).
 
 Windows x86_64 – kompilacja skrośna na Linuksie: `tools/build-windows.sh` (`cargo-xwin`, LLVM: `clang`,
-`llvm-ar`); wynik `target/dist/hejka-im-<wersja>-windows-x86_64.zip` z jednym `hejka-im.exe` bez
-instalatora (wymaga WebView2 Runtime, obecnego w Windows 10 i 11). Na Windows w wyglądzie systemowym okna mogą mieć
+`llvm-ar`, `makensis` z pakietu `nsis`); wynik `target/dist/hejka-im-<wersja>-windows-x86_64.zip` z jednym
+`hejka-im.exe` (wymaga WebView2 Runtime, obecnego w Windows 10 i 11) i instalator NSIS
+`hejka-im-<wersja>-windows-x86_64-setup.exe` (doinstaluje WebView2, gdy go brak; `--no-installer` – bez niego). Na Windows w wyglądzie systemowym okna mogą mieć
 przezroczystość Fluent (Mica, Acrylic, Mica Alt).
 
 Dodatek „Sieć GG” (wtyczka WASM) ma **osobne repozytorium** `Hejka-GG` (obok tego, w `../Hejka-GG`; opis

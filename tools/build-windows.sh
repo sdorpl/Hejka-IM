@@ -4,20 +4,25 @@
 #      do ~/.cache/cargo-xwin i sam dokłada clang-cl i lld-link), clang i llvm-ar z LLVM (katalog LLVM
 #      dokładany do PATH – llvm-ar bywa w /usr/bin tylko z numerem wersji),
 #   2. budowa wydania hejka-im.exe (WebView2Loader wkompilowany – jeden plik),
-#   3. archiwum target/dist/hejka-im-<wersja>-windows-x86_64.zip (program, LICENSE, CZYTAJ.txt).
+#   3. archiwum target/dist/hejka-im-<wersja>-windows-x86_64.zip (program, LICENSE, CZYTAJ.txt),
+#   4. instalator NSIS target/dist/hejka-im-<wersja>-windows-x86_64-setup.exe (pakowacz Tauri; makensis
+#      z PATH albo z ~/.local/nsis – rozpakowany pakiet Debiana `nsis` i `nsis-common`, bez sudo:
+#      `apt-get download nsis nsis-common` i `dpkg-deb -x <plik> ~/.local/nsis`); --no-installer – bez niego.
 #
 # Bramki i testu okna tu nie ma (uruchom tools/build-linux.sh albo bramkę z CLAUDE.md przed wydaniem).
-# Program wymaga WebView2 Runtime (w Windows 10 i 11 jest od 2021 r.); instalatora na razie nie ma.
+# Program wymaga WebView2 Runtime (w Windows 10 i 11 jest od 2021 r.; instalator doinstaluje go, gdy brak).
 #
-# Użycie: tools/build-windows.sh
+# Użycie: tools/build-windows.sh [--no-installer]
 set -eu
 
 cd "$(dirname "$0")/.."
 root="$(pwd)"
 target=x86_64-pc-windows-msvc
+installer=1
 case "${1:-}" in
     "") ;;
-    -h | --help) sed -n '2,11p' "$0"; exit 0 ;;
+    --no-installer) installer=0 ;;
+    -h | --help) sed -n '2,14p' "$0"; exit 0 ;;
     *) echo "Nieznana opcja: $1" >&2; exit 2 ;;
 esac
 
@@ -71,3 +76,22 @@ zipfile="$dist/hejka-im-$version-windows-x86_64.zip"
 rm -f "$zipfile"
 (cd "$stage" && zip -qr9 "$zipfile" "hejka-im-$version")
 echo "Gotowe: $zipfile ($(du -h "$zipfile" | cut -f1))"
+
+[ "$installer" = 1 ] || exit 0
+echo "== Instalator NSIS"
+if ! command -v makensis >/dev/null && [ -x "$HOME/.local/nsis/usr/bin/makensis" ]; then
+    PATH="$HOME/.local/nsis/usr/bin:$PATH"
+    export NSISDIR="$HOME/.local/nsis/usr/share/nsis"
+fi
+need makensis "pakiet nsis (albo ~/.local/nsis – zob. nagłówek)"
+# Pakowacz Tauri buduje program jeszcze raz w tym samym katalogu (bez zmian – tylko łączy).
+(cd app && cargo tauri build --runner cargo-xwin --target "$target" --bundles nsis \
+    -c '{"bundle":{"active":true}}') >"$dist/windows-nsis.log" 2>&1 || {
+    echo "BŁĄD: instalator – zob. $dist/windows-nsis.log" >&2
+    tail -30 "$dist/windows-nsis.log" >&2
+    exit 1
+}
+setup="$(ls -t "$root/target/$target/release/bundle/nsis/"*-setup.exe 2>/dev/null | head -1)"
+[ -n "$setup" ] || { echo "BŁĄD: brak instalatora w target/$target/release/bundle/nsis/" >&2; exit 1; }
+cp "$setup" "$dist/hejka-im-$version-windows-x86_64-setup.exe"
+echo "Gotowe: $dist/hejka-im-$version-windows-x86_64-setup.exe ($(du -h "$setup" | cut -f1))"
