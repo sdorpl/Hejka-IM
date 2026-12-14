@@ -31,6 +31,7 @@ mod files;
 mod httpreq;
 mod images;
 mod keypair;
+mod lan;
 mod media;
 mod open;
 mod rooms;
@@ -288,6 +289,9 @@ pub struct Config {
     pub description_limit: Option<usize>,
     /// Funkcje sieci z opisu wtyczki (`protocol.features`, API 3), np. `rooms`.
     pub features: Vec<String>,
+    /// Porty sieci lokalnej (`protocol.lan`, API 3; puste – także gdy odebrano uprawnienie
+    /// `network`): UDP, nasłuch TCP i połączenia bez szyfrowania z adresami sieci lokalnej.
+    pub lan: Vec<u16>,
     /// Tylko testy: żądania HTTP wtyczki idą zwykłym TCP pod ten adres (serwer testowy usług),
     /// po tych samych sprawdzeniach adresu i hosta. Program – tylko w teście okna
     /// (`HEJKA_TEST_PLUGIN_HTTP` z osobnym katalogiem danych), zwykle `None`.
@@ -356,6 +360,12 @@ enum SocketEvent {
     HttpRequest(u32, Result<hejka_xmpp::http::Response, String>),
     /// Klucz policzony dla `keypair-create` (API 3): numer prośby i klucz albo błąd.
     Keypair(u32, Box<Result<rsa::RsaPrivateKey, String>>),
+    /// Sieć lokalna (`protocol.lan`): pakiet UDP odebrany na porcie od adresu.
+    Udp(u16, std::net::Ipv4Addr, Vec<u8>),
+    /// Sieć lokalna: przyjęte połączenie TCP na porcie od adresu.
+    Accepted(u16, std::net::Ipv4Addr, tokio::net::TcpStream),
+    /// Sieć lokalna: gniazdo UDP albo nasłuch przestał działać (port, rodzaj, błąd).
+    LanFailed(u16, &'static str, String),
 }
 
 struct Socket {
@@ -413,6 +423,8 @@ struct Session {
     gesture: Option<Instant>,
     /// Pary kluczy programu (API 3, `keypair-*`) – tylko w pamięci sesji.
     keys: keypair::Keys,
+    /// Gniazda sieci lokalnej (`protocol.lan`) – zamykane z końcem sesji.
+    lan: lan::Lan,
 }
 
 /// Kanał zdarzeń sesji (jak z `hejka_xmpp::spawn`).
@@ -466,6 +478,7 @@ async fn run(
         user_file: None,
         gesture: None,
         keys: keypair::Keys::default(),
+        lan: lan::Lan::default(),
         own_avatar: None,
     };
     let start = json!({
@@ -1061,6 +1074,23 @@ impl Session {
                 Some(data) => self.event("keypair", data),
                 None => return,
             },
+            SocketEvent::Udp(port, from, data) => self.event(
+                "udp-data",
+                json!({ "port": port, "from": from.to_string(), "data": B64.encode(data) }),
+            ),
+            SocketEvent::Accepted(port, from, stream) => {
+                match self.lan_accepted(port, from, stream) {
+                    Some(ev) => ev,
+                    None => return,
+                }
+            }
+            SocketEvent::LanFailed(port, kind, error) => {
+                self.lan.forget(port, kind);
+                self.event(
+                    "lan-error",
+                    json!({ "port": port, "kind": kind, "error": contact::clean_text(&error, MAX_REASON) }),
+                )
+            }
             SocketEvent::Untrusted(id, info) => {
                 // Jak przy koncie XMPP: okno certyfikatu, połączenie kończy się bez ponawiania;
                 // po zaufaniu użytkownik łączy się ponownie.
@@ -1092,12 +1122,53 @@ impl Session {
         if self.sockets.contains_key(&id) {
             return Err(format!("gniazdo {id} jest już otwarte"));
         }
-        if self.sockets.len() >= MAX_SOCKETS {
+        if self.lan_enabled() && id >= lan::ACCEPT_BASE {
+            return Err(format!(
+                "numery gniazd od {} nadaje program (połączenia przychodzące)",
+                lan::ACCEPT_BASE
+            ));
+        }
+        if self.sockets.len() - self.lan_accepted_count() >= MAX_SOCKETS {
             return Err(format!("najwięcej {MAX_SOCKETS} połączeń naraz"));
         }
-        self.cfg.check_target(&host, port, tls)?;
-        let (tx, mut rx) = mpsc::unbounded_channel::<Vec<u8>>();
+        let (tx, rx) = mpsc::unbounded_channel::<Vec<u8>>();
         let events = self.sock_tx.clone();
+        // Adres w sieci lokalnej (`protocol.lan`): zwykłe TCP wprost, bez pośrednika z ustawień
+        // sieci programu (pośrednik nie sięga do sieci domowej).
+        if let Some(ip) = self.lan_target(&host, port) {
+            if tls {
+                return Err("w sieci lokalnej – tylko połączenie bez szyfrowania".into());
+            }
+            let task = tokio::spawn(async move {
+                let addr = std::net::SocketAddr::from((ip, port));
+                let stream = match tokio::time::timeout(
+                    lan::CONNECT_TIMEOUT,
+                    tokio::net::TcpStream::connect(addr),
+                )
+                .await
+                {
+                    Ok(Ok(s)) => s,
+                    Ok(Err(e)) => {
+                        let _ = events
+                            .send(SocketEvent::Closed(id, Some(e.to_string())))
+                            .await;
+                        return;
+                    }
+                    Err(_) => {
+                        let err = "przekroczony czas połączenia".to_owned();
+                        let _ = events.send(SocketEvent::Closed(id, Some(err))).await;
+                        return;
+                    }
+                };
+                if events.send(SocketEvent::Open(id)).await.is_err() {
+                    return;
+                }
+                pump(id, stream, rx, events).await;
+            });
+            self.sockets.insert(id, Socket { tx, task });
+            return Ok(());
+        }
+        self.cfg.check_target(&host, port, tls)?;
         let network = self.cfg.network.clone();
         let task = tokio::spawn(async move {
             let stream = match stream::open(&host, port, tls, &network).await {
@@ -1114,34 +1185,7 @@ impl Session {
             if events.send(SocketEvent::Open(id)).await.is_err() {
                 return;
             }
-            let (mut rd, mut wr) = tokio::io::split(stream);
-            let mut buf = vec![0u8; READ_CHUNK];
-            let result = loop {
-                tokio::select! {
-                    n = rd.read(&mut buf) => match n {
-                        Ok(0) => break None,
-                        Ok(n) => {
-                            if events.send(SocketEvent::Data(id, buf[..n].to_vec())).await.is_err() {
-                                return;
-                            }
-                        }
-                        Err(e) => break Some(e.to_string()),
-                    },
-                    data = rx.recv() => match data {
-                        Some(d) => {
-                            if let Err(e) = wr.write_all(&d).await {
-                                break Some(e.to_string());
-                            }
-                        }
-                        // Wtyczka zamknęła gniazdo.
-                        None => {
-                            let _ = wr.shutdown().await;
-                            return;
-                        }
-                    },
-                }
-            };
-            let _ = events.send(SocketEvent::Closed(id, result)).await;
+            pump(id, stream, rx, events).await;
         });
         self.sockets.insert(id, Socket { tx, task });
         Ok(())
@@ -1211,6 +1255,7 @@ impl Session {
                     return Err(e);
                 }
             }
+            "udp-bind" | "udp-send" | "tcp-listen" => self.lan_action(name, args)?,
             "socket-send" => {
                 let id = u32_arg(args, "socket").ok_or("brak „socket”")?;
                 let data = args
@@ -1799,6 +1844,46 @@ pub(crate) fn post_body(args: &Value) -> Result<(String, String), String> {
         Some(_) => return Err("zły „type” (typ/podtyp, opcjonalnie „; charset=…”)".into()),
     };
     Ok((body, kind))
+}
+
+/// Przekazywanie danych otwartego gniazda: odebrane – zdarzeniami sesji, od wtyczki – do gniazda;
+/// zamknięcie kanału przez wtyczkę kończy połączenie po wysłaniu zaległych danych.
+async fn pump<S>(
+    id: u32,
+    stream: S,
+    mut rx: mpsc::UnboundedReceiver<Vec<u8>>,
+    events: mpsc::Sender<SocketEvent>,
+) where
+    S: tokio::io::AsyncRead + tokio::io::AsyncWrite,
+{
+    let (mut rd, mut wr) = tokio::io::split(stream);
+    let mut buf = vec![0u8; READ_CHUNK];
+    let result = loop {
+        tokio::select! {
+            n = rd.read(&mut buf) => match n {
+                Ok(0) => break None,
+                Ok(n) => {
+                    if events.send(SocketEvent::Data(id, buf[..n].to_vec())).await.is_err() {
+                        return;
+                    }
+                }
+                Err(e) => break Some(e.to_string()),
+            },
+            data = rx.recv() => match data {
+                Some(d) => {
+                    if let Err(e) = wr.write_all(&d).await {
+                        break Some(e.to_string());
+                    }
+                }
+                // Wtyczka zamknęła gniazdo.
+                None => {
+                    let _ = wr.shutdown().await;
+                    return;
+                }
+            },
+        }
+    };
+    let _ = events.send(SocketEvent::Closed(id, result)).await;
 }
 
 fn u32_arg(d: &Value, key: &str) -> Option<u32> {

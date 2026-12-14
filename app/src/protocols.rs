@@ -380,6 +380,7 @@ pub fn spawn(app: &AppHandle, acc: &Account, password: Secret) -> Result<(Handle
         directory,
         limits,
         features,
+        lan,
         ..
     } = start.protocol;
     let login = acc
@@ -429,6 +430,12 @@ pub fn spawn(app: &AppHandle, acc: &Account, password: Secret) -> Result<(Handle
         host: Some(host),
         description_limit: limits.description,
         features,
+        // Sieć lokalna – jak lista serwerów, tylko z uprawnieniem `network`.
+        lan: if start.granted.contains(&Permission::Network) {
+            lan
+        } else {
+            Vec::new()
+        },
         http_test: test_plugin_http(),
     };
     let rt = tauri::async_runtime::handle();
@@ -691,6 +698,7 @@ mod tests {
                 max: 10,
             },
             network: Vec::new(),
+            lan: Vec::new(),
             icons: BTreeMap::new(),
             links: BTreeMap::from([("register".into(), "https://login.gg.pl/register/".into())]),
             invisible: true,

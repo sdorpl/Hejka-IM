@@ -1423,6 +1423,32 @@ wtyczek protokołowych, a zachowanie dopasowuje do okien programu.
   spacji i przecinków – bez wstrzykiwania poleceń (test `injection_is_impossible`); hasło tylko w `AUTHENTICATE`
   albo `IDENTIFY`, nigdy w dzienniku. Odpowiedzi CTCP – do 5 na 90 s.
 
+## Sieć EmLan – dodatek z wtyczką WASM (ponad AQQ; wzór protokołu – EmLanProto z Mirandy NG)
+
+Czat w sieci lokalnej bez serwera (repozytorium `Hejka-EmLan`, etap 9c PLAN). Pierwsza wtyczka na sieci
+lokalnej z API 3 (`protocol.lan`, `docs/WTYCZKI.md`).
+
+- **Konto:** login to nazwa, pod którą widzą nas inne komputery (do 40 znaków); hasła sieć nie ma (pole puste).
+  Połączenie = gniazdo UDP i nasłuch TCP na porcie 34074 i rozgłoszenie z prośbą o stan. Port zajęty (inny
+  program EmLan na tym komputerze) – stan „ponawianie” z powodem, próba co minutę.
+- **Kontakty:** identyfikator to adres IPv4 komputera (`192.168.1.20@emlan`), nazwa – z pakietu. Lista w danych
+  dodatku (klucz `contacts`, do 200); wykryte komputery dodawane same (ustawienie „Dodawaj wykryte komputery do
+  listy kontaktów”, domyślnie włączone – w Mirandzie dodaje się je z wyszukiwania). Komputer bez wieści przez
+  22 s – niedostępny (po 20 s ponowne pytanie o stan, jak w Mirandzie).
+- **Własne pakiety:** wtyczka nie zna adresów komputera – rozgłoszenie, które wróciło (te same bajty w ciągu
+  5 s), oznacza nasz adres; pakiety z niego są pomijane (inaczej bylibyśmy własnym kontaktem).
+- **Stany:** dostępny, chętny do rozmowy, zaraz wracam, nieobecny (NA), nie przeszkadzać (DND); Zajęty z Mirandy
+  pokazywany jako „nie przeszkadzać”. Opis stanu = „wiadomość nieobecności” EmLan: odsyłana na prośbę; od
+  kontaktu pobierana, gdy zmieni stan na inny niż dostępny.
+- **Wiadomości:** UDP z potwierdzeniem – znacznik doręczenia w oknie rozmowy; do nieobecnego komputera –
+  błąd wiadomości. Tekst w UTF-8 (Miranda – strona kodowa systemu; odbiór spoza UTF-8 jako Windows-1250).
+- **Wyszukiwanie:** okno „Wyszukiwanie kontaktów” szuka wśród wykrytych komputerów po nazwie (pole nazwy albo
+  pseudonimu, puste – wszyscy) albo adresie IP.
+- **Pliki:** na razie odrzucane z komunikatem (etap 9c ☐).
+- **Granice danych:** pakiet UDP do 65 507 B, pola z kontrolą granic, nazwy bez znaków sterujących; program
+  przyjmuje pakiety i połączenia tylko z adresów prywatnych, łącza lokalnego i pętli zwrotnej, wysyła tylko na
+  nie i na `255.255.255.255`, tylko na porty z `protocol.lan`.
+
 ## Sieć, certyfikaty, konto (wzór: `frmSSLCert`, `tsProxy`, `tsSecurity`, `tsHotKeys`)
 
 - Certyfikat, który nie przeszedł weryfikacji, kończy próbę połączenia bez ponawiania; konto pokazuje powód

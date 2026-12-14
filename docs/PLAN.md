@@ -1805,6 +1805,27 @@ i w oknie (`tools/window-test.sh` repozytorium IRC – kopia programu, osobny ka
   z domyślnym serwerem sieci) – czy okno konta ma podpowiadać port; przesyłanie plików (DCC) wymagałoby
   połączeń przychodzących – poza API.
 
+## Etap 9c – EmLan, czat w sieci lokalnej (dodatek, ponad AQQ) ◐
+
+Zlecenie użytkownika 2026-12-14 („odczytaj proto-rs/emlan i napisz implementację dla Hejka IM”). AQQ 3.0 nie ma
+sieci lokalnej – odstępstwo od zasady 1:1 z powodu prośby użytkownika. Wzór protokołu – EmLanProto z Mirandy NG
+(rdzeń sans-I/O z `../proto-rs/crates/emlan`, przeniesiony do dodatku, bo proto-rs nie ma obszaru roboczego).
+Dodatek „Sieć EmLan” – **osobne repozytorium `Hejka-EmLan`** (`emlan.wasm`, paczka z jego `tools/build.sh`, tu –
+`tools/build-emlan.sh`). Opis – `docs/ANALIZA.md` § „Sieć EmLan”.
+
+- ✅ Program: sieć lokalna w API 3 wtyczek protokołowych (`protocol.lan` – porty; `udp-bind`, `udp-send`,
+  `tcp-listen`, zdarzenia `udp-data`, `socket-accepted`, `lan-error`; `socket-open` bez TLS do adresu IPv4 sieci
+  lokalnej); tylko adresy prywatne, łącza lokalnego i pętli zwrotnej; instalator pokazuje porty. Testy
+  `hejka-wasm` (`lan_*`) na prawdziwych gniazdach.
+- ✅ Dodatek: wykrywanie komputerów (rozgłoszenia UDP, limit 22 s), lista kontaktów w danych dodatku
+  (adres IPv4 jako identyfikator, wykryte dodawane same – ustawienie), stany z opisami („wiadomość
+  nieobecności” EmLan), wiadomości z potwierdzeniem doręczenia, wyszukiwanie komputerów; testy klienta
+  w symulowanej sieci i w wykonawcy programu z prawdziwym UDP (`tests/host.rs`).
+- ☐ Przesyłanie plików (rdzeń je ma: oferty wielu plików po TCP, wznawianie) – odwzorowanie na transfery
+  programu (`files`); na razie oferta jest odrzucana z komunikatem.
+- ☐ Test okna i z Mirandą NG w prawdziwej sieci lokalnej; Android – odbiór rozgłoszeń przy uśpionym ekranie
+  (blokada multicast Wi-Fi).
+
 ## Etap 10 – multimedia i źródła powiadomień ✅ (zlecenie użytkownika 2026-12-13)
 
 Wzór: `frmVOIP` („Rozmowa audio/video”, 432×360), `frmSourceAdd` („Źródła powiadomień”, 626×441),

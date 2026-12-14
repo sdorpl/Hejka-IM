@@ -440,6 +440,24 @@ pub struct Protocol {
     pub menu: Vec<String>,
     /// Wersja API wtyczki (z `plugin.api`) – funkcje z [`PROTOCOL_FEATURES`] obowiązują od 3.
     pub api: u32,
+    /// Porty sieci lokalnej (`protocol.lan`, API 3, od programu 0.9.2): wtyczka może na nich
+    /// nasłuchiwać (UDP z rozgłaszaniem, TCP) i łączyć się bez szyfrowania z adresami IPv4 sieci
+    /// lokalnej (np. czat w sieci domowej bez serwera); pusta lista – bez sieci lokalnej.
+    pub lan: Vec<u16>,
+}
+
+/// Najwięcej portów sieci lokalnej (`protocol.lan`).
+pub const MAX_LAN_PORTS: usize = 4;
+
+/// Opis portów sieci lokalnej dla użytkownika (instalator, menedżer wtyczek).
+pub fn lan_label(ports: &[u16]) -> Option<String> {
+    let list: Vec<String> = ports.iter().map(u16::to_string).collect();
+    (!list.is_empty()).then(|| {
+        format!(
+            "sieć lokalna (UDP i TCP bez szyfrowania), port {}",
+            list.join(", ")
+        )
+    })
 }
 
 impl Protocol {
@@ -730,6 +748,8 @@ struct RawProtocol {
     states: Vec<String>,
     #[serde(default)]
     menu: Vec<String>,
+    #[serde(default)]
+    lan: Vec<u16>,
 }
 
 #[derive(Deserialize)]
@@ -1042,12 +1062,19 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
         if (p.uri.is_some() || p.copy_login) && raw.api < 3 {
             return Err(bad("protocol.uri i protocol.copy wymagają API w wersji 3"));
         }
+        if !p.lan.is_empty() && raw.api < 3 {
+            return Err(bad("protocol.lan wymaga API w wersji 3"));
+        }
+        if !p.lan.is_empty() && !permissions.contains(&Permission::Network) {
+            return Err(bad("protocol.lan wymaga uprawnienia „network”"));
+        }
         if (!p.states.is_empty() || !p.menu.is_empty()) && raw.api < 3 {
             return Err(bad(
                 "protocol.states i protocol.menu wymagają API w wersji 3",
             ));
         }
-        if p.network.is_empty() != !permissions.contains(&Permission::Network) {
+        if (p.network.is_empty() && p.lan.is_empty()) != !permissions.contains(&Permission::Network)
+        {
             return Err(bad(
                 "uprawnienie „network” i adresy „protocol.network” muszą występować razem",
             ));
@@ -1530,6 +1557,21 @@ fn protocol(raw: RawProtocol) -> Result<Protocol, Error> {
             "protocol.menu: najwięcej {MAX_PROTOCOL_MENU} ustawień"
         )));
     }
+    if raw.lan.len() > MAX_LAN_PORTS {
+        return Err(bad(format!(
+            "protocol.lan: najwięcej {MAX_LAN_PORTS} porty"
+        )));
+    }
+    let mut lan: Vec<u16> = Vec::new();
+    for port in raw.lan {
+        // Porty uprzywilejowane (poniżej 1024) wymagają uprawnień systemu.
+        if port < 1024 {
+            return Err(bad(format!("protocol.lan: port {port} – od 1024 do 65535")));
+        }
+        if !lan.contains(&port) {
+            lan.push(port);
+        }
+    }
     let mut menu: Vec<String> = Vec::new();
     for id in raw.menu {
         if menu.contains(&id) {
@@ -1553,6 +1595,7 @@ fn protocol(raw: RawProtocol) -> Result<Protocol, Error> {
         links,
         invisible: raw.invisible,
         directory: raw.directory,
+        lan,
     })
 }
 
@@ -1706,6 +1749,26 @@ mod tests {
         assert!(load(&m, &files(&vec![b' '; MAX_SCRIPT + 1])).is_err());
         let none = Manifest::parse(br#"{"format":1,"kind":"plugin","id":"p","name":"P"}"#).unwrap();
         assert!(load(&none, &ok_files).is_err());
+    }
+
+    #[test]
+    fn lan_ports() {
+        let (p, _) = load(
+            &manifest(
+                r#"{"api":3,"module":"gg.wasm","permissions":["network"],
+                "protocol":{"name":"LAN","domain":"lan","login":{"label":"Nazwa"},"lan":[34074,34074]}}"#,
+            ),
+            &wasm_files(),
+        )
+        .unwrap();
+        let proto = p.protocol.unwrap();
+        assert_eq!(proto.lan, vec![34074]);
+        assert!(proto.network.is_empty());
+        assert_eq!(
+            lan_label(&proto.lan).unwrap(),
+            "sieć lokalna (UDP i TCP bez szyfrowania), port 34074"
+        );
+        assert_eq!(lan_label(&[]), None);
     }
 
     const GG: &str = r#"{"api":1,"module":"gg.wasm","permissions":["network"],
@@ -2343,6 +2406,22 @@ mod tests {
             (
                 r#"{"api":1,"script":"plugin.js","permissions":["network"]}"#.to_owned(),
                 "protokołowej",
+            ),
+            (
+                r#"{"api":2,"module":"gg.wasm","permissions":["network"],"protocol":{"name":"N","domain":"n","login":{"label":"L"},"lan":[34074]}}"#.to_owned(),
+                "protocol.lan wymaga API",
+            ),
+            (
+                r#"{"api":3,"module":"gg.wasm","protocol":{"name":"N","domain":"n","login":{"label":"L"},"lan":[34074]}}"#.to_owned(),
+                "protocol.lan wymaga uprawnienia",
+            ),
+            (
+                r#"{"api":3,"module":"gg.wasm","permissions":["network"],"protocol":{"name":"N","domain":"n","login":{"label":"L"},"lan":[80]}}"#.to_owned(),
+                "od 1024",
+            ),
+            (
+                r#"{"api":3,"module":"gg.wasm","permissions":["network"],"protocol":{"name":"N","domain":"n","login":{"label":"L"},"lan":[2000,2001,2002,2003,2004]}}"#.to_owned(),
+                "najwięcej 4",
             ),
         ] {
             let files: &dyn Files = if plugin.contains("plugin.js") && !plugin.contains("module") {

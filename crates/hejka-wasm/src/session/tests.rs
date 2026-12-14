@@ -185,6 +185,7 @@ fn config(api: u64, server: Option<(String, u16)>) -> Config {
         host: None,
         description_limit: None,
         features: Vec::new(),
+        lan: Vec::new(),
         http_test: None,
     }
 }
@@ -2360,4 +2361,112 @@ fn plugin_presence_priority_is_validated() {
     );
     assert!(super::presence_priority(&json!({ "priority": 128 })).is_err());
     assert!(super::presence_priority(&json!({ "priority": "5" })).is_err());
+}
+
+/// Wolny port (UDP i TCP) do testów sieci lokalnej.
+fn free_port() -> u16 {
+    loop {
+        let t = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = t.local_addr().unwrap().port();
+        if std::net::UdpSocket::bind(("0.0.0.0", port)).is_ok() {
+            return port;
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn lan_udp_and_incoming_tcp() {
+    let (pu, pt, other) = (free_port(), free_port(), free_port());
+    let mut cfg = config(3, None);
+    cfg.lan = vec![pu, pt];
+    let (handle, mut rx, mut peer) = online(cfg).await;
+    // Port spoza `protocol.lan` – odrzucony (pakiet na niego nie dociera do wtyczki).
+    peer.act("udp-bind", json!({ "port": other }));
+    peer.act("udp-bind", json!({ "port": pu }));
+    peer.act("tcp-listen", json!({ "port": pt }));
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let probe = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    probe.send_to(b"inny", ("127.0.0.1", other)).unwrap();
+    probe.send_to(b"hej", ("127.0.0.1", pu)).unwrap();
+    let d = peer.event("udp-data").await;
+    assert_eq!(d["port"], pu);
+    assert_eq!(d["from"], "127.0.0.1");
+    assert_eq!(d["data"], B64.encode("hej"));
+    // Wysłanie do siebie (ten sam komputer) – wraca jako `udp-data`; adres spoza sieci lokalnej
+    // i port spoza listy – odrzucone.
+    peer.act(
+        "udp-send",
+        json!({ "port": pu, "to": "8.8.8.8", "to_port": pu, "data": B64.encode("x") }),
+    );
+    peer.act(
+        "udp-send",
+        json!({ "port": pu, "to": "127.0.0.1", "to_port": other, "data": B64.encode("x") }),
+    );
+    peer.act(
+        "udp-send",
+        json!({ "port": pu, "to": "127.0.0.1", "to_port": pu, "data": B64.encode("echo") }),
+    );
+    let d = peer.event("udp-data").await;
+    assert_eq!(d["data"], B64.encode("echo"));
+    // Połączenie przychodzące: numer od programu, dane jak z każdego gniazda (wtyczka
+    // „Przekaźnik” wykonuje wiersze akcji z dowolnego gniazda).
+    let mut tcp = tokio::net::TcpStream::connect(("127.0.0.1", pt))
+        .await
+        .unwrap();
+    let a = peer.event("socket-accepted").await;
+    assert!(a["socket"].as_u64().unwrap() >= u64::from(lan::ACCEPT_BASE));
+    assert_eq!(
+        (a["from"].as_str(), a["port"].as_u64()),
+        (Some("127.0.0.1"), Some(u64::from(pt)))
+    );
+    tcp.write_all(b"{\"action\":\"error\",\"args\":{\"text\":\"z sieci lokalnej\"}}\n")
+        .await
+        .unwrap();
+    let e = until(&mut rx, |e| matches!(e, Event::Error(_))).await;
+    assert_eq!(e, Event::Error("z sieci lokalnej".into()));
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn lan_port_in_use_and_without_lan() {
+    let busy = std::net::UdpSocket::bind(("0.0.0.0", 0)).unwrap();
+    let port = busy.local_addr().unwrap().port();
+    let mut cfg = config(3, None);
+    cfg.lan = vec![port];
+    let (handle, mut rx, mut peer) = online(cfg).await;
+    peer.act("udp-bind", json!({ "port": port }));
+    let e = peer.event("lan-error").await;
+    assert_eq!(
+        (e["port"].as_u64(), e["kind"].as_str()),
+        (Some(u64::from(port)), Some("udp"))
+    );
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+    // Bez `protocol.lan` – akcje odrzucone, gniazdo nie powstaje.
+    drop(busy);
+    let (handle, mut rx, peer) = online(config(3, None)).await;
+    peer.act("udp-bind", json!({ "port": port }));
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(std::net::UdpSocket::bind(("0.0.0.0", port)).is_ok());
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+}
+
+#[test]
+fn lan_addresses() {
+    use std::net::Ipv4Addr;
+    for ok in [
+        "192.168.1.5",
+        "10.0.0.1",
+        "172.16.4.4",
+        "169.254.1.1",
+        "127.0.0.1",
+    ] {
+        assert!(lan::lan_addr(ok.parse().unwrap()), "{ok}");
+    }
+    for bad in ["8.8.8.8", "172.32.0.1", "100.64.0.1", "255.255.255.255"] {
+        assert!(!lan::lan_addr(bad.parse().unwrap()), "{bad}");
+    }
+    assert!(Ipv4Addr::BROADCAST.is_broadcast());
 }

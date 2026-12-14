@@ -117,6 +117,7 @@ impl AddonInfo {
                         .collect();
                     if let Some(proto) = p.protocol {
                         info.network = proto.network.iter().map(|t| t.label()).collect();
+                        info.network.extend(crate::plugin::lan_label(&proto.lan));
                         info.protocol = Some(proto.name);
                     }
                 }

@@ -446,6 +446,7 @@ mod tests {
                 max: 10,
             },
             network: Vec::new(),
+            lan: Vec::new(),
             icons: Default::default(),
             links: Default::default(),
             invisible: false,

@@ -450,6 +450,15 @@ komunikatem „ta funkcja nie jest jeszcze dostępna”.
   i wysyła wtyczce zdarzenie `settings`, jak okno ustawień. Wzór: „Tylko dla znajomych” w menu stanów GG.
 - `protocol.copy` (API 3) – `address` (domyślnie) albo `login`: co kopiuje „Kopiuj → Identyfikator” w menu
   kontaktu (pozycja ma etykietę `login.label`) – adres `login@domena` albo sam login.
+- `protocol.lan` (API 3, od programu 0.9.2) – do 4 portów (1024–65535) sieci lokalnej dla sieci bez serwera
+  (np. EmLan – czat w sieci domowej): wtyczka może na nich otworzyć gniazdo UDP z rozgłaszaniem (`udp-bind`,
+  `udp-send`, zdarzenie `udp-data`), nasłuchiwać połączeń TCP (`tcp-listen`, zdarzenie `socket-accepted`) i łączyć
+  się `socket-open` bez szyfrowania z adresem IPv4 w sieci lokalnej (`tls: false`, z pominięciem pośrednika
+  z ustawień sieci). Dozwolone adresy: prywatne (10/8, 172.16/12, 192.168/16), łącza lokalnego (169.254/16)
+  i ten komputer (127/8), w `udp-send` także rozgłoszeniowy `255.255.255.255`; pakiety i połączenia z innych
+  adresów program pomija. Wymaga uprawnienia `network` (wtedy `protocol.network` może być pusta); instalator
+  i menedżer pokazują porty („sieć lokalna (UDP i TCP bez szyfrowania)”). Android: odbiór rozgłoszeń bywa
+  wyłączony przy uśpionym ekranie (oszczędzanie energii Wi-Fi).
 - Uprawnienia: API 1 – tylko `network`; API 2 – także `notify`, `storage` i `http` (z listą `plugin.http`, jak
   dla wtyczek JS, także z wpisami `plain`). Polecenia (`commands`) – od API 2; pola ustawień (`settings`) – każda wersja.
 
@@ -522,12 +531,15 @@ wiedzieć, czemu nic się nie otworzyło).
 | `room-read` | 3 | `room` | użytkownik przeczytał konferencję, w której jest (jak `chat-read`) |
 | `keypair` | 3 | `request`, `key` (numer klucza w sesji), `kind`, `public_key` (klucz publiczny SPKI DER, base64); albo `request`, `error` | klucz z `keypair-create` gotowy (od programu 0.9.2; niżej, „Pary kluczy”) |
 | `keypair-decrypted` | 3 | `request`, `key`, `data` (tekst jawny, base64); albo `request`, `key`, `error` (szyfrogram nie pasuje do klucza) | wynik `keypair-decrypt` |
+| `udp-data` | 3 | `port` (własny port z `udp-bind`), `from` (adres IPv4), `data` (base64, do 65 507 B) | pakiet UDP z sieci lokalnej (`protocol.lan`) |
+| `socket-accepted` | 3 | `socket` (numer nadany przez program, od 2³¹), `from` (adres IPv4), `port` | połączenie przychodzące z sieci lokalnej na port z `tcp-listen` – dalej `socket-data`, `socket-closed`, akcje `socket-send` i `socket-close` jak dla własnych gniazd; najwyżej 8 naraz (ponad – zamykane) |
+| `lan-error` | 3 | `port`, `kind` (`udp` albo `tcp`), `error` | gniazdo UDP albo nasłuch nie powstał (np. port zajęty przez inny program) albo przestał działać |
 
 ### Akcje (wtyczka → program)
 
 | Nazwa | API | Argumenty | Działanie |
 |---|---|---|---|
-| `socket-open` | 1 | `socket` (własny numer), `host`, `port`, `tls` | połączenie – tylko z adresem z `protocol.network` (serwer wpisany w koncie: z TLS albo na tym komputerze) |
+| `socket-open` | 1 | `socket` (własny numer), `host`, `port`, `tls` | połączenie – tylko z adresem z `protocol.network` (serwer wpisany w koncie: z TLS albo na tym komputerze) albo bez TLS z adresem IPv4 sieci lokalnej na port z `protocol.lan`; numery od 2³¹ – zajęte przez połączenia przychodzące |
 | `socket-send` | 1 | `socket`, `data` (base64) | wysłanie danych |
 | `socket-close` | 1 | `socket` | zamknięcie |
 | `timer-set` / `timer-clear` | 1 | `timer`, `ms` | zegar jednorazowy (ustawienie zastępuje poprzedni o tym numerze) |
@@ -579,6 +591,9 @@ wiedzieć, czemu nic się nie otworzyło).
 | `keypair-create` | 3 | `request` (własny numer), `kind` (`rsa-oaep-2048`) | program liczy parę kluczy RSA-2048 (natywnie, losowość systemu) – wynik `keypair`; najwyżej 4 klucze naraz na sesję (od 0.9.2) |
 | `keypair-decrypt` | 3 | `request`, `key`, `data` (szyfrogram RSA-OAEP SHA-256, base64, do 512 bajtów) | odszyfrowanie kluczem programu – wynik `keypair-decrypted`; nieznany klucz, zły base64 albo za długi szyfrogram – odrzucone |
 | `keypair-drop` | 3 | `key` | usunięcie klucza (nieznany – bez błędu) |
+| `udp-bind` | 3 | `port` (z `protocol.lan`) | gniazdo UDP na wszystkich adresach komputera, z rozgłaszaniem; odbiór – `udp-data`, błąd – `lan-error`; drugi raz – bez zmian |
+| `udp-send` | 3 | `port` (własne gniazdo z `udp-bind`), `to` (adres IPv4 w sieci lokalnej albo `255.255.255.255`), `to_port` (z `protocol.lan`), `data` (base64, 1–65 507 B) | pakiet UDP (bez gwarancji doręczenia) |
+| `tcp-listen` | 3 | `port` (z `protocol.lan`) | przyjmowanie połączeń TCP z sieci lokalnej – zdarzenia `socket-accepted`; błąd – `lan-error` |
 
 ### Okno wtyczki (API 3)
 
