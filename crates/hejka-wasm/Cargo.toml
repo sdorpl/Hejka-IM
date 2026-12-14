@@ -20,6 +20,8 @@ wasmi = { version = "2", default-features = false, features = ["std", "stable", 
 # (`rsa` MIT/Apache-2.0, `sha2` MIT/Apache-2.0), losowość systemu (`rand_core` + getrandom).
 rsa = { version = "0.9", default-features = false, features = ["std", "sha2", "u64_digit"] }
 sha2 = "0.10"
+# Strefa czasowa systemu dla wtyczek (`start` → `host.utc_offset`; MIT/Apache-2.0, jak w rdzeniu).
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 rand_core = { version = "0.6", features = ["getrandom"] }
 
 [dev-dependencies]

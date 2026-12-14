@@ -488,7 +488,7 @@ wiedzieć, czemu nic się nie otworzyło).
 
 | Nazwa | API | Dane | Kiedy |
 |---|---|---|---|
-| `start` (typ `start`) | 1 | `plugin {id, name, version}`, `settings`, `host {api, version}` (najnowsza wersja API i od 0.8.3 wersja programu – wtyczka może sprawdzić, czy program zna nowszą akcję, np. `http-request`) | uruchomienie instancji |
+| `start` (typ `start`) | 1 | `plugin {id, name, version}`, `settings`, `host {api, version, utc_offset}` (najnowsza wersja API i od 0.8.3 wersja programu – wtyczka może sprawdzić, czy program zna nowszą akcję, np. `http-request`; od 0.9.3 `utc_offset` – strefa czasowa systemu w minutach od UTC, do daty i godziny z sieci) | uruchomienie instancji |
 | `connect` | 1 | `login`, `password`, `status`, `description`, `server` (`{host, port}` albo `null` – domyślny sieci) | połączenie konta |
 | `set-status` | 1 | `status` (`available`, `chatty`, `away`, `extended_away`, `busy`; API 2 także `invisible`), `description` | zmiana własnego stanu |
 | `send-message` | 1 | `to` (login kontaktu), `body` (tekst); API 3 także `id` (identyfikator wiadomości – do `message-ack` i `message-error`; litery, cyfry, `-`, `_`, `.`, do 64 znaków; może nie być, np. przy wiadomości do grupy) | wiadomość z okna rozmowy |

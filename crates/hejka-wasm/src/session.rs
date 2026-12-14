@@ -488,12 +488,7 @@ async fn run(
         lan: lan::Lan::default(),
         own_avatar: None,
     };
-    let start = json!({
-        "api": s.cfg.api, "type": "start",
-        "plugin": { "id": s.cfg.plugin, "name": s.cfg.name, "version": s.cfg.version },
-        "settings": s.cfg.settings,
-        "host": { "api": API, "version": env!("CARGO_PKG_VERSION") },
-    });
+    let start = start_message(&s.cfg, utc_offset_minutes());
     s.deliver(start);
     let connect = s.event(
         "connect",
@@ -1948,6 +1943,28 @@ fn version_arg(d: &Value) -> Result<Option<String>, String> {
 /// Klucz pamięci awatarów dla wersji awatara kontaktu sieci bez skrótów obrazków.
 fn avatar_key(jid: &str, version: &str) -> String {
     hejka_xmpp::sha1_hex(format!("hejka-avatar-version\0{jid}\0{version}").as_bytes())
+}
+
+/// Wiadomość `start`: `host.utc_offset` (od 0.9.3) – przesunięcie strefy czasowej systemu w minutach
+/// (moduł nie zna strefy, a sieci podają czas w UTC, np. znaczniki dat Discorda).
+fn start_message(cfg: &Config, utc_offset: i32) -> Value {
+    json!({
+        "api": cfg.api, "type": "start",
+        "plugin": { "id": cfg.plugin, "name": cfg.name, "version": cfg.version },
+        "settings": cfg.settings,
+        "host": {
+            "api": API,
+            "version": env!("CARGO_PKG_VERSION"),
+            "utc_offset": utc_offset.clamp(-MAX_UTC_OFFSET, MAX_UTC_OFFSET),
+        },
+    })
+}
+
+/// Strefy czasowe mieszczą się w UTC−12 … UTC+14.
+const MAX_UTC_OFFSET: i32 = 14 * 60;
+
+fn utc_offset_minutes() -> i32 {
+    chrono::Local::now().offset().local_minus_utc() / 60
 }
 
 fn str_id<'a>(d: &'a Value, key: &str) -> Result<&'a str, String> {

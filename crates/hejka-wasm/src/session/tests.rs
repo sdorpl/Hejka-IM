@@ -2617,3 +2617,14 @@ fn lan_addresses() {
     }
     assert!(Ipv4Addr::BROADCAST.is_broadcast());
 }
+
+#[test]
+fn start_gives_host_utc_offset() {
+    let cfg = config(3, None);
+    let m = start_message(&cfg, 60);
+    assert_eq!(m["host"]["utc_offset"], 60);
+    assert_eq!(m["host"]["api"], API);
+    // Spoza zakresu stref – przycięte.
+    assert_eq!(start_message(&cfg, -5000)["host"]["utc_offset"], -840);
+    assert!(utc_offset_minutes().abs() <= MAX_UTC_OFFSET);
+}
