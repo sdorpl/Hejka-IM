@@ -1863,6 +1863,18 @@ impl Drop for ProtocolHost {
 }
 
 impl hejka_wasm::PluginHost for ProtocolHost {
+    fn news(&self, name: &str, args: &Value) -> Result<(), String> {
+        let req = json!({ "api": 3, "name": name, "args": args });
+        let action = parse_action(&self.granted, &req)?;
+        let (app, id) = (self.app.clone(), self.id.clone());
+        tauri::async_runtime::spawn(async move {
+            if let Err(e) = execute(&app, &id, action).await {
+                eprintln!("Hejka IM: wtyczka {id}: {e}");
+            }
+        });
+        Ok(())
+    }
+
     fn notify(&self, title: &str, text: &str) -> Result<(), String> {
         self.need(Permission::Notify)?;
         let plugins = self.app.state::<Plugins>();

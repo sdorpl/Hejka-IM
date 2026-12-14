@@ -189,6 +189,12 @@ pub trait PluginHost: Send + Sync {
         let _ = target;
         Err("okna programu niedostępne".into())
     }
+    /// Wpis albo źródło w widoku „Powiadomienia” (API 3, `news-source`, `news-item`, od 0.9.3) –
+    /// argumenty i uprawnienie `news` sprawdza program (te same zasady co dla wtyczek JS).
+    fn news(&self, name: &str, args: &Value) -> Result<(), String> {
+        let _ = (name, args);
+        Err("widok powiadomień niedostępny".into())
+    }
     /// Stan konta tej sesji na stronie wtyczki w oknie „Dodatki” (API 3, `info`, program 0.8.5):
     /// pary napis – wartość, sprawdzone przez sesję; pusta lista – bez stanu.
     fn info(&self, rows: &[(String, String)]) -> Result<(), String> {
@@ -1545,6 +1551,14 @@ impl Session {
                     .filter(|t| !t.is_empty())
                     .ok_or("brak „text”")?;
                 self.notify(title, text)?;
+            }
+            "news-source" | "news-item" if self.v3() => {
+                let host = self
+                    .cfg
+                    .host
+                    .clone()
+                    .ok_or("widok powiadomień niedostępny")?;
+                host.news(name, args)?;
             }
             "info" => {
                 let rows = info_rows(args)?;

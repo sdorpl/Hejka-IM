@@ -69,6 +69,14 @@ struct TestHost {
 const OUTGOING: &[u8] = b"zawartosc wysylanego pliku";
 
 impl PluginHost for TestHost {
+    fn news(&self, name: &str, args: &Value) -> Result<(), String> {
+        self.notes
+            .lock()
+            .unwrap()
+            .push((name.to_owned(), args.to_string()));
+        Ok(())
+    }
+
     fn notify(&self, title: &str, text: &str) -> Result<(), String> {
         self.notes
             .lock()
@@ -704,6 +712,52 @@ async fn notify_queue_keeps_everything() {
     for i in NOTIFY_QUEUE..n {
         assert!(last.contains(&format!("n{i}")), "{last}");
     }
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+}
+
+/// API 3 (od 0.9.3): wpisy w widoku „Powiadomienia” idą do programu (on sprawdza argumenty
+/// i uprawnienie); API 2 – nieznana akcja.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_news_to_program() {
+    let host = Arc::new(TestHost::default());
+    let mut cfg = config(3, None);
+    cfg.host = Some(host.clone());
+    let (handle, mut rx, peer) = online(cfg).await;
+    peer.act(
+        "news-source",
+        json!({ "source": "wzmianki", "name": "Wzmianki" }),
+    );
+    peer.act(
+        "news-item",
+        json!({ "source": "wzmianki", "title": "#ogolny" }),
+    );
+    for _ in 0..500 {
+        if host.notes.lock().unwrap().len() >= 2 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let notes = host.notes.lock().unwrap().clone();
+    assert_eq!(notes[0].0, "news-source");
+    assert_eq!(notes[1].0, "news-item");
+    assert!(notes[1].1.contains("#ogolny"));
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+
+    let host = Arc::new(TestHost::default());
+    let mut cfg = config(2, None);
+    cfg.host = Some(host.clone());
+    let (handle, mut rx, peer) = online(cfg).await;
+    peer.act("news-item", json!({ "source": "wzmianki", "title": "x" }));
+    peer.act("notify", json!({ "text": "koniec" }));
+    for _ in 0..500 {
+        if !host.notes.lock().unwrap().is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(host.notes.lock().unwrap()[0].1, "koniec");
     handle.send(Command::Disconnect);
     until(&mut rx, |e| *e == Event::Closed).await;
 }

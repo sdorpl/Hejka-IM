@@ -463,7 +463,7 @@ komunikatem „ta funkcja nie jest jeszcze dostępna”.
   i menedżer pokazują porty („sieć lokalna (UDP i TCP bez szyfrowania)”). Android: odbiór rozgłoszeń bywa
   wyłączony przy uśpionym ekranie (oszczędzanie energii Wi-Fi).
 - Uprawnienia: API 1 – tylko `network`; API 2 – także `notify`, `storage` i `http` (z listą `plugin.http`, jak
-  dla wtyczek JS, także z wpisami `plain`). Polecenia (`commands`) – od API 2; pola ustawień (`settings`) – każda wersja.
+  dla wtyczek JS, także z wpisami `plain`); API 3 – także `news` (od 0.9.3). Polecenia (`commands`) – od API 2; pola ustawień (`settings`) – każda wersja.
 
 ### ABI modułu
 
@@ -564,6 +564,7 @@ wiedzieć, czemu nic się nie otworzyło).
 | `avatar` | 2 | `id`, `data` (base64 albo `null`), `version` (ta z `avatar-hint`, gdy sieć podaje wersje) | obrazek awatara: PNG, JPEG, GIF albo WebP do 256 KiB – sprawdza i skrót (albo klucz wersji) liczy program |
 | `directory-result` | 2 | `request` (z `directory-search`), `items` (do 100: `id`, `nick`, `first`, `last`, `city`, `birth`, `status` – wszystkie poza `id` mogą nie być) albo `error` (tekst) | wyniki katalogu do okna wyszukiwania; odpowiedź na inne niż trwające wyszukiwanie – odrzucona |
 | `notify` | 2 | `title`, `text` | powiadomienie (uprawnienie `notify`; najwyżej jedno na sekundę – od programu 0.8.4 częstsze czekają w kolejce do 8, a ponad nią dołączają się do ostatniego czekającego, wcześniej były odrzucane); bez dymka i na ekranie telefonu – pasek komunikatu w oknie głównym (jak `notify` wtyczek JS) |
+| `news-source` / `news-item` | 3 | jak dla wtyczek JS (wyżej) – od 0.9.3, uprawnienie `news` | źródło i wpis w widoku „Powiadomienia” (np. wzmianki z kanałów sieci, których konto nie śledzi) |
 | `storage-get` / `storage-set` | 2 | `key`; `value` (tekst albo `null` – usunięcie) | dane wtyczki (uprawnienie `storage`, te same limity co dla wtyczek JS); odczyt – zdarzenie `storage` |
 | `http-get` | 2 | `request` (własny numer), `url`, `max` (bajty, domyślnie 256 KiB, do 1 MiB) | pobranie `https://` z hostów `plugin.http` (uprawnienie `http`; `http://` – tylko z hostów `plain`, bez portu), bez przekierowań i adresów lokalnych; wynik – zdarzenie `http-response` |
 | `http-post` | 2 | jak `http-get` oraz `body` (tekst, do 64 KiB) i `type` (domyślnie `text/plain; charset=utf-8`) | wysłanie treści żądaniem `POST` – zasady jak w `http-get`; wynik – zdarzenie `http-response` |

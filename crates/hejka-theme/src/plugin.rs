@@ -24,7 +24,8 @@ pub const MIN_API: u32 = 1;
 /// dane wtyczki i klienta HTTP; API 3 – okna dialogowe wtyczki (`docs/WTYCZKI.md`,
 /// „Wtyczki protokołowe (WASM)”).
 pub const PROTOCOL_API: u32 = 3;
-/// Uprawnienia, o które może prosić wtyczka protokołowa API 2 (API 1 – tylko `network`).
+/// Uprawnienia, o które może prosić wtyczka protokołowa API 2 (API 1 – tylko `network`; API 3 – także
+/// `news`).
 pub const PROTOCOL_PERMISSIONS: [Permission; 4] = [
     Permission::Network,
     Permission::Notify,
@@ -1073,10 +1074,10 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
                 "wtyczka protokołowa API 1 może prosić tylko o uprawnienie „network”",
             ));
         }
-        if let Some(x) = permissions
-            .iter()
-            .find(|x| !PROTOCOL_PERMISSIONS.contains(x))
-        {
+        // API 3 (od 0.9.3) – także wpisy w widoku „Powiadomienia”.
+        if let Some(x) = permissions.iter().find(|x| {
+            !(PROTOCOL_PERMISSIONS.contains(x) || (raw.api >= 3 && **x == Permission::News))
+        }) {
             return Err(bad(format!(
                 "wtyczka protokołowa nie może prosić o uprawnienie „{}”",
                 x.id()
@@ -1788,6 +1789,19 @@ mod tests {
         assert!(load(&m, &files(&vec![b' '; MAX_SCRIPT + 1])).is_err());
         let none = Manifest::parse(br#"{"format":1,"kind":"plugin","id":"p","name":"P"}"#).unwrap();
         assert!(load(&none, &ok_files).is_err());
+    }
+
+    #[test]
+    fn protocol_news_from_api3() {
+        let m = |api: u32| {
+            manifest(&format!(
+                r#"{{"api":{api},"module":"gg.wasm","permissions":["network","news"],
+                "protocol":{{"name":"N","domain":"n","login":{{"label":"L"}},"network":[{{"host":"n.example","port":443}}]}}}}"#
+            ))
+        };
+        assert!(load(&m(3), &wasm_files()).is_ok());
+        let e = load(&m(2), &wasm_files()).unwrap_err();
+        assert!(e.to_string().contains("news"), "{e}");
     }
 
     #[test]

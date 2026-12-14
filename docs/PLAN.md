@@ -1787,6 +1787,9 @@ commit w programie, potem w `Hejka-GG`):
    `api3_rooms`, `read_elsewhere_clears_unread_once`. Dodatki: ✅ Discord (`MESSAGE_ACK`), GG, IRC – ☐.
 11. ✅ **Strefa czasowa dla wtyczek** (2026-12-14, program 0.9.3): `start` → `host.utc_offset` (minuty od UTC,
    przycięte do UTC−14…+14) – daty z sieci w czasie lokalnym (Discord `<t:…>`). Test `start_gives_host_utc_offset`.
+12. ✅ **Powiadomienia z sieci wtyczek** (2026-12-14, program 0.9.3): wtyczka protokołowa API 3 może prosić o `news`
+   i wysyłać `news-source`/`news-item` (sprawdza je program, jak dla JS – `PluginHost::news`). Testy
+   `api3_news_to_program`, `protocol_news_from_api3`. Dodatki: ✅ Discord (wzmianki z kanałów spoza pokojów).
 
 ## Etap 9b – IRC (dodatek, ponad AQQ) ◐
 
