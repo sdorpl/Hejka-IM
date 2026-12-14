@@ -4,12 +4,18 @@
 //! (XEP-0176) i DTLS-SRTP (XEP-0320), serwery STUN/TURN z serwera konta (XEP-0215). Media – WebRTC
 //! w oknie rozmowy; rdzeń przekłada sygnalizację (SDP ↔ Jingle – [`crate::sdp`]).
 //!
+//! Serwer konta bez STUN (np. bez XEP-0215): bez niego program zna tylko swoje adresy w sieci
+//! lokalnej i rozmowa z kimś za innym routerem się nie zestawia. Wtedy STUN z rekordu DNS
+//! `_stun._udp` (RFC 5389 §9) domeny konta, a gdy jej brak – domeny rozmówcy (jego serwer i tak
+//! uczestniczy w rozmowie); bez publicznych serwerów firm trzecich.
+//!
 //! Granice danych: wiadomości dzwonienia tylko od rozmówcy rozmowy (adres bez zasobu, po
 //! przyjęciu – pełny), identyfikatory sprawdzone, SDP i kandydaci – przez [`crate::sdp`] (limity,
 //! bez znaków sterujących), najwięcej [`MAX_CALLS`] rozmów naraz (obce zaproszenia ponad limit –
 //! odrzucone jako „zajęty”).
 
 use std::collections::HashMap;
+use std::time::Duration;
 
 use tokio_xmpp::jid::{BareJid, Jid};
 use tokio_xmpp::minidom::Element;
@@ -29,6 +35,72 @@ const NS_HINTS: &str = "urn:xmpp:hints";
 pub const MAX_CALLS: usize = 4;
 /// Najwięcej serwerów STUN/TURN przekazanych do okna.
 const MAX_SERVERS: usize = 8;
+/// Najwięcej serwerów STUN z jednego rekordu DNS.
+const MAX_DNS_SERVERS: usize = 2;
+/// Najdłuższy odczyt rekordu DNS serwera STUN.
+const DNS_TIMEOUT: Duration = Duration::from_secs(4);
+
+/// Nazwa albo adres serwera STUN/TURN: bez znaków, które dałyby się dopisać do adresu URL.
+fn valid_host(h: &str) -> bool {
+    !h.is_empty()
+        && h.len() <= 255
+        && h.chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || ".-:[]".contains(ch))
+}
+
+/// Serwery STUN z rekordu DNS `_stun._udp.<domena>` (RFC 5389 §9), wg priorytetu. Pusto, gdy
+/// rekordu nie ma, odczyt trwa za długo albo konfiguracja DNS systemu jest nieznana (Android przed
+/// ustaleniem – [`crate::dns`]).
+async fn stun_from_dns(domain: &str) -> Vec<IceServer> {
+    use hickory_resolver::TokioResolver;
+    use hickory_resolver::proto::rr::RData;
+    if crate::dns::mode() != crate::dns::Mode::System || !valid_host(domain) {
+        return Vec::new();
+    }
+    let Ok(resolver) = TokioResolver::builder_tokio().and_then(|b| b.build()) else {
+        return Vec::new();
+    };
+    let name = format!("_stun._udp.{}.", domain.trim_end_matches('.'));
+    let Ok(Ok(lookup)) = tokio::time::timeout(DNS_TIMEOUT, resolver.srv_lookup(name)).await else {
+        return Vec::new();
+    };
+    let records = lookup.answers().iter().filter_map(|r| match &r.data {
+        RData::SRV(srv) => Some((srv.priority, srv.target.to_ascii(), srv.port)),
+        _ => None,
+    });
+    stun_servers(records)
+}
+
+/// Rekordy SRV (priorytet, nazwa, port) → serwery STUN: poprawne nazwy, port niezerowy, wg
+/// priorytetu, bez powtórzeń, najwyżej [`MAX_DNS_SERVERS`].
+fn stun_servers(records: impl Iterator<Item = (u16, String, u16)>) -> Vec<IceServer> {
+    let mut records: Vec<(u16, String, u16)> = records
+        .take(32)
+        .map(|(prio, host, port)| (prio, host.trim_end_matches('.').to_owned(), port))
+        .filter(|(_, host, port)| *port != 0 && valid_host(host))
+        .collect();
+    records.sort();
+    records.dedup_by(|a, b| a.1 == b.1 && a.2 == b.2);
+    records
+        .into_iter()
+        .take(MAX_DNS_SERVERS)
+        .map(|(_, host, port)| IceServer {
+            kind: "stun".into(),
+            host,
+            port: Some(port),
+            transport: Some("udp".into()),
+            username: None,
+            password: None,
+        })
+        .collect()
+}
+
+/// Lista serwerów ma STUN albo TURN (inaczej rozmowa przez dwa routery się nie zestawi).
+fn has_stun(servers: &[IceServer]) -> bool {
+    servers
+        .iter()
+        .any(|s| matches!(s.kind.as_str(), "stun" | "turn" | "turns"))
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Stage {
@@ -295,7 +367,7 @@ impl Session {
     }
 
     pub(super) fn extdisco_result(&mut self, call: u32, payload: Option<&Element>) {
-        let servers = payload
+        let servers: Vec<IceServer> = payload
             .filter(|p| p.is("services", NS_EXTDISCO))
             .map(|p| {
                 p.children()
@@ -305,12 +377,7 @@ impl Session {
                             k @ ("stun" | "turn" | "turns") => k,
                             _ => return None,
                         };
-                        let host = c.attr("host").filter(|h| {
-                            !h.is_empty()
-                                && h.len() <= 255
-                                && h.chars()
-                                    .all(|ch| ch.is_ascii_alphanumeric() || ".-:[]".contains(ch))
-                        })?;
+                        let host = c.attr("host").filter(|h| valid_host(h))?;
                         let field = |n: &str| {
                             c.attr(n)
                                 .filter(|v| v.len() <= 512 && !v.chars().any(char::is_control))
@@ -332,7 +399,30 @@ impl Session {
                     .collect()
             })
             .unwrap_or_default();
-        self.emit(Event::CallServers { call, servers });
+        if has_stun(&servers) {
+            return self.emit(Event::CallServers { call, servers });
+        }
+        // Bez STUN z serwera konta – z DNS domeny konta, potem rozmówcy (w tle: sesja nie czeka).
+        let mut domains = vec![self.me.domain().to_string()];
+        if let Some(c) = self.calls.map.get(&call) {
+            let peer = c.bare.domain().to_string();
+            if !domains.contains(&peer) {
+                domains.push(peer);
+            }
+        }
+        let ev = self.ev.clone();
+        tokio::spawn(async move {
+            let mut servers = servers;
+            for d in domains {
+                let found = stun_from_dns(&d).await;
+                if !found.is_empty() {
+                    servers.extend(found);
+                    break;
+                }
+            }
+            servers.truncate(MAX_SERVERS);
+            let _ = ev.send(Event::CallServers { call, servers });
+        });
     }
 
     pub(super) fn call_iq_error(&mut self, kind: Pending, error: &StanzaError) {
@@ -618,5 +708,52 @@ impl Session {
             _ => {}
         }
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Rekordy `_stun._udp` (jak jix.im: dwa wpisy tego samego serwera, zapasowy na 443).
+    #[test]
+    fn stun_from_srv_records_is_checked() {
+        let records = [
+            (20, "xmpp.jix.im.".to_owned(), 443),
+            (10, "xmpp.jix.im.".to_owned(), 3478),
+            (10, "xmpp.jix.im.".to_owned(), 3478),
+            (5, "zły host/?x".to_owned(), 3478),
+            (1, "zero.example".to_owned(), 0),
+            (0, String::new(), 3478),
+        ];
+        let s = stun_servers(records.into_iter());
+        let got: Vec<_> = s
+            .iter()
+            .map(|s| (s.kind.as_str(), s.host.as_str(), s.port))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("stun", "xmpp.jix.im", Some(3478)),
+                ("stun", "xmpp.jix.im", Some(443))
+            ]
+        );
+        assert!(stun_servers(std::iter::empty()).is_empty());
+    }
+
+    #[test]
+    fn servers_without_stun_need_fallback() {
+        let s = |kind: &str| IceServer {
+            kind: kind.into(),
+            host: "h".into(),
+            port: None,
+            transport: None,
+            username: None,
+            password: None,
+        };
+        assert!(!has_stun(&[]));
+        assert!(!has_stun(&[s("stuns")]));
+        assert!(has_stun(&[s("turns")]));
+        assert!(has_stun(&[s("stun")]));
     }
 }

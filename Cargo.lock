@@ -2009,6 +2009,7 @@ dependencies = [
  "futures",
  "hejka-core",
  "hejka-xmpp",
+ "hickory-resolver",
  "rfc2047-decoder",
  "ring",
  "rustls-native-certs",

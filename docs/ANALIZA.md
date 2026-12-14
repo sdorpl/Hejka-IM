@@ -1951,8 +1951,12 @@ Zestawienie formularzy i tekstów (`TFRMTRANSFERS.dfm`, `TFRMDELIVERYTYPE.dfm`, 
   z innych urządzeń), Jingle RTP (XEP-0167) z ICE-UDP (XEP-0176), DTLS-SRTP (XEP-0320), BUNDLE (XEP-0338),
   XEP-0293/0294/0339; sesja bez zaproszenia (`session-initiate` od starszych klientów) też dzwoni. Media – WebRTC
   w oknie rozmowy (`call.js`); rdzeń przekłada SDP ↔ Jingle (`hejka-xmpp::sdp`), kandydaci ICE na bieżąco
-  (`transport-info`). Serwery STUN/TURN – tylko z serwera konta (XEP-0215), bez publicznych serwerów firm
-  trzecich (adres użytkownika nie trafia do obcych).
+  (`transport-info`). Serwery STUN/TURN – z serwera konta (XEP-0215), bez publicznych serwerów firm
+  trzecich (adres użytkownika nie trafia do obcych). Serwer konta bez STUN (2026-12-14, np. jabster.pl – bez
+  XEP-0215): STUN z rekordu DNS `_stun._udp` (RFC 5389 §9) domeny konta, a gdy go brak – domeny rozmówcy
+  (jego serwer i tak uczestniczy w rozmowie; jix.im ma `_stun._udp` → `xmpp.jix.im:3478`). Bez tego strona
+  bez STUN znała tylko adresy w sieci lokalnej i rozmowa między dwoma sieciami za routerami kończyła się
+  błędem ICE, mimo poprawnej sygnalizacji (sprawdzone na jix.im ↔ jabster.pl).
 - **Okno:** jak wzór plus „Wycisz” i „Kamera”; bez „Zrób zdjęcie” i „Aby móc mówić przytrzymaj CTRL” (tryb
   krótkofalówki wzoru – zbędny przy WebRTC z tłumieniem echa). Koniec – powód w oknie, „Zakończ” zmienia się na
   „Zamknij”; zamknięcie okna kończy rozmowę.
@@ -1964,7 +1968,9 @@ Zestawienie formularzy i tekstów (`TFRMTRANSFERS.dfm`, `TFRMDELIVERYTYPE.dfm`, 
   mikrofon → (tłumienie echa `webrtcdsp`) → Opus; strumień rozmówcy → mikser → głośność → sonda echa → głośnik.
   Opis sesji i kandydaci idą tą samą drogą co z WebRTC widoku (przekład `hejka-xmpp::sdp`); okno steruje
   (start, wyciszenie, głośność) i dostaje stan połączenia. Obraz na Linuksie – jeszcze nie (rozmowa wideo
-  zostaje głosową, z komunikatem).
+  zostaje głosową, z komunikatem). `webrtcbin` przyjmuje jeden serwer STUN – pierwszy z nazwą albo adresem
+  IPv4 (IPv6 działa tylko w części sieci); adresy IPv6 w URL STUN/TURN w nawiasach, TURN z `?transport=`
+  (wcześniej kolejne STUN nadpisywały poprzedni, a adres IPv6 bez nawiasów psuł URL).
 
 - Brak odbioru (2026-12-13, ponad wzór – wzór czekał bez końca): wychodząca dzwoni najwyżej 60 s (jak
   Conversations), potem koniec z komunikatem „Rozmówca nie odebrał rozmowy.” i odwołanie zaproszenia (XEP-0353

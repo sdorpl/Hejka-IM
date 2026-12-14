@@ -1828,7 +1828,12 @@ Wzór: `frmVOIP` („Rozmowa audio/video”, 432×360), `frmSourceAdd` („Źró
   mikrofonu): zestawienie, rozłączenie z obu stron, odrzucenie, odwołanie w trakcie dzwonienia; dźwięk w obie
   strony – test `media::two_native_peers_connect` (liczniki odebranych buforów). Poprawka: rozmowa wychodząca
   bez odbioru dzwoniła bez końca – po 60 s koniec („Rozmówca nie odebrał rozmowy.”) i odwołanie zaproszenia
-  (pytanie u rozmówcy znika); awatar rozmówcy w oknie rozmowy. ☐ sprawdzenie z prawdziwym klientem (Conversations/Dino) i serwerem z TURN; ☐ widok rozmowy
+  (pytanie u rozmówcy znika); awatar rozmówcy w oknie rozmowy. Poprawka 2026-12-14 (rozmowa między serwerami
+  się nie zestawiała): serwer konta bez STUN (jabster.pl) – STUN z DNS `_stun._udp` domeny konta albo rozmówcy;
+  GStreamer – poprawny przekład serwerów (IPv6, jeden STUN, TURN z `transport`). Sprawdzone 2026-12-14 na
+  prawdziwych kontach jix.im ↔ jabster.pl w obie strony (test `media::real_accounts_call`, ręczny, bez adresów
+  lokalnych – jak dwie sieci za routerami): zestawienie i dźwięk w obie strony. ☐ sprawdzenie z prawdziwym
+  klientem (Conversations/Dino) i między dwoma komputerami w różnych sieciach; ☐ widok rozmowy
   na telefonie (zgoda na mikrofon/kamerę w Androidzie).
 - ✅ **Źródła powiadomień:** kanały RSS/Atom/JSON Feed (`feed-rs`) i skrzynki IMAP (`async-imap`, tylko odczyt –
   nieprzeczytane w INBOX, TLS albo STARTTLS; hasło w `secrets.json`) sprawdzane co 15 min i przez „Odśwież

@@ -426,6 +426,9 @@ pub struct IceDraft {
     pub kind: String,
     pub host: String,
     pub port: Option<u16>,
+    /// `udp` albo `tcp`; inna wartość – pominięta.
+    #[serde(default)]
+    pub transport: Option<String>,
     pub username: Option<String>,
     pub password: Option<String>,
 }
@@ -468,6 +471,7 @@ pub fn call_native_start(
                 kind: s.kind,
                 host: s.host,
                 port: s.port,
+                transport: s.transport.filter(|t| t == "udp" || t == "tcp"),
                 username: s.username,
                 password: s.password,
             })

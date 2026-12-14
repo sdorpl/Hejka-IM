@@ -35,8 +35,53 @@ pub struct Ice {
     pub kind: String,
     pub host: String,
     pub port: Option<u16>,
+    /// `udp` albo `tcp` (TURN).
+    pub transport: Option<String>,
     pub username: Option<String>,
     pub password: Option<String>,
+}
+
+/// Adres serwera w URL: adres IPv6 w nawiasach, z portem, gdy podany.
+fn host_port(s: &Ice) -> String {
+    let host = if s.host.contains(':') && !s.host.starts_with('[') {
+        format!("[{}]", s.host)
+    } else {
+        s.host.clone()
+    };
+    match s.port {
+        Some(p) => format!("{host}:{p}"),
+        None => host,
+    }
+}
+
+/// Serwer STUN dla `webrtcbin` (przyjmuje jeden): pierwszy z nazwą albo adresem IPv4 – IPv6 działa
+/// tylko w części sieci.
+fn stun_url(servers: &[Ice]) -> Option<String> {
+    let stun = servers.iter().filter(|s| s.kind == "stun");
+    let best = stun
+        .clone()
+        .find(|s| !s.host.contains(':'))
+        .or_else(|| stun.clone().next())?;
+    Some(format!("stun://{}", host_port(best)))
+}
+
+/// Serwery TURN dla `webrtcbin` (`turn[s]://użytkownik:hasło@adres:port?transport=…`).
+fn turn_urls(servers: &[Ice]) -> Vec<String> {
+    servers
+        .iter()
+        .filter(|s| s.kind == "turn" || s.kind == "turns")
+        .map(|s| {
+            let auth = match (&s.username, &s.password) {
+                (Some(u), Some(p)) => format!("{}:{}@", enc(u), enc(p)),
+                _ => String::new(),
+            };
+            let transport = match s.transport.as_deref() {
+                Some(t @ ("udp" | "tcp")) => format!("?transport={t}"),
+                _ => String::new(),
+            };
+            format!("{}://{auth}{}{transport}", s.kind, host_port(s))
+        })
+        .collect()
 }
 
 pub struct Native {
@@ -145,20 +190,11 @@ impl Native {
             .build()
             .map_err(|_| "Brak elementu webrtcbin (GStreamer, pakiet plugins-bad)".to_owned())?;
         webrtc.set_property_from_str("bundle-policy", "max-bundle");
-        for s in servers {
-            let port = s.port.map(|p| format!(":{p}")).unwrap_or_default();
-            match s.kind.as_str() {
-                "stun" => webrtc.set_property("stun-server", format!("stun://{}{port}", s.host)),
-                "turn" | "turns" => {
-                    let auth = match (&s.username, &s.password) {
-                        (Some(u), Some(p)) => format!("{}:{}@", enc(u), enc(p)),
-                        _ => String::new(),
-                    };
-                    let url = format!("{}://{auth}{}{port}", s.kind, s.host);
-                    let _ = webrtc.emit_by_name::<bool>("add-turn-server", &[&url]);
-                }
-                _ => {}
-            }
+        if let Some(url) = stun_url(servers) {
+            webrtc.set_property("stun-server", url);
+        }
+        for url in turn_urls(servers) {
+            let _ = webrtc.emit_by_name::<bool>("add-turn-server", &[&url]);
         }
         let echo = echo_available();
         let play = play_bin(echo)?;
@@ -527,5 +563,182 @@ mod tests {
     #[test]
     fn turn_credentials_are_encoded() {
         assert_eq!(enc("a b@c:d"), "a%20b%40c%3Ad");
+    }
+
+    fn ice(kind: &str, host: &str, port: u16, transport: &str) -> Ice {
+        Ice {
+            kind: kind.into(),
+            host: host.into(),
+            port: Some(port),
+            transport: Some(transport.into()),
+            username: Some("u:1".into()),
+            password: Some("p=".into()),
+        }
+    }
+
+    /// Serwery jak z jix.im (XEP-0215): STUN i TURN po IPv4 i IPv6, TURNS po TCP.
+    #[test]
+    fn servers_become_webrtcbin_urls() {
+        let list = [
+            ice("stun", "2001:db8::1", 3478, "udp"),
+            ice("stun", "192.0.2.1", 3478, "udp"),
+            ice("turn", "2001:db8::1", 3478, "udp"),
+            ice("turns", "192.0.2.1", 443, "tcp"),
+        ];
+        assert_eq!(stun_url(&list).unwrap(), "stun://192.0.2.1:3478");
+        assert_eq!(stun_url(&list[..1]).unwrap(), "stun://[2001:db8::1]:3478");
+        assert_eq!(stun_url(&list[2..]), None);
+        assert_eq!(
+            turn_urls(&list),
+            [
+                "turn://u%3A1:p%3D@[2001:db8::1]:3478?transport=udp",
+                "turns://u%3A1:p%3D@192.0.2.1:443?transport=tcp"
+            ]
+        );
+    }
+    /// Rozmowa między dwoma prawdziwymi kontami (np. na różnych serwerach): sygnalizacja przez XMPP,
+    /// dźwięk przez GStreamer (ton), A dzwoni do B. Tylko ręcznie, na kontach testowych:
+    /// `HEJKA_CALL_A=jid:hasło HEJKA_CALL_B=jid:hasło HEJKA_CALL_LOG=/tmp/x.log
+    /// cargo test -p hejka-app --lib real_accounts_call -- --ignored --nocapture`. Dwie sieci za
+    /// routerami udaje `HEJKA_CALL_NOHOST=1` (bez kandydatów z adresami lokalnymi); do tego
+    /// `HEJKA_CALL_RELAY=a|b|ab` – tylko przez TURN, `HEJKA_CALL_NOSTUN_B=1` – B bez STUN/TURN.
+    #[test]
+    #[ignore]
+    fn real_accounts_call() {
+        use hejka_xmpp::{Command, Config, Event, Security, Server, spawn};
+        use std::io::Write;
+        unsafe {
+            std::env::set_var("HEJKA_TEST_CALL_AUDIO", "1");
+            std::env::set_var(crate::DATA_DIR_ENV, std::env::temp_dir());
+        }
+        let acc = |v: &str| {
+            let s = std::env::var(v).expect(v);
+            let (j, p) = s.split_once(':').unwrap();
+            (j.to_owned(), p.to_owned())
+        };
+        let (aj, ap) = acc("HEJKA_CALL_A");
+        let (bj, bp) = acc("HEJKA_CALL_B");
+        let log = Arc::new(Mutex::new(
+            std::fs::File::create(
+                std::env::var("HEJKA_CALL_LOG").unwrap_or("/tmp/call.log".into()),
+            )
+            .unwrap(),
+        ));
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        rt.block_on(async move {
+            let cfg = |j: &str, p: &str| Config {
+                jid: j.into(),
+                password: hejka_core::account::Secret::new(p.into()).unwrap(),
+                resource: "HejkaTest".into(),
+                priority: 0,
+                server: Server::Auto,
+                security: Security::StartTls,
+                network: Default::default(),
+                roster: None,
+            };
+            let (ha, mut ra) = spawn(cfg(&aj, &ap)).unwrap();
+            let (hb, mut rb) = spawn(cfg(&bj, &bp)).unwrap();
+            for h in [&ha, &hb] {
+                h.send(Command::SetConsole(true));
+            }
+            let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<(char, Out)>();
+            let mk = |who: char, servers: &[hejka_xmpp::IceServer]| {
+                let tx = tx.clone();
+                let ice: Vec<Ice> = servers
+                    .iter()
+                    .map(|s| Ice {
+                        kind: s.kind.clone(),
+                        host: s.host.clone(),
+                        port: s.port,
+                        transport: s.transport.clone(),
+                        username: s.username.clone(),
+                        password: s.password.clone(),
+                    })
+                    .collect();
+                let n = Native::start(&ice, Arc::new(move |o| {
+                    let _ = tx.send((who, o));
+                }))
+                .unwrap();
+                if std::env::var("HEJKA_CALL_RELAY").is_ok_and(|v| v.contains(who)) {
+                    n.webrtc.set_property_from_str("ice-transport-policy", "relay");
+                }
+                n
+            };
+            let w = |s: String| {
+                let mut f = log.lock().unwrap();
+                let _ = writeln!(f, "{s}");
+                println!("{}", s.chars().take(300).collect::<String>());
+            };
+            let (mut a_on, mut b_on, mut started) = (false, false, false);
+            let (mut na, mut nb): (Option<Native>, Option<Native>) = (None, None);
+            let mut b_call = 0u32;
+            let mut b_offer: Option<String> = None;
+            let mut b_servers: Option<Vec<hejka_xmpp::IceServer>> = None;
+            const CALL: u32 = 0x8000_0001;
+            let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(90);
+            let (mut a_ok, mut b_ok, mut done) = (false, false, false);
+            loop {
+                if a_ok && b_ok {
+                    let n = (na.as_ref().unwrap().received_audio(), nb.as_ref().unwrap().received_audio());
+                    w(format!("### audio a={} b={}", n.0, n.1));
+                    if n.0 > 0 && n.1 > 0 { done = true; break; }
+                }
+                tokio::select! {
+                    _ = tokio::time::sleep_until(deadline) => { w("### TIMEOUT".into()); break; }
+                    _ = tokio::time::sleep(std::time::Duration::from_millis(500)), if a_ok && b_ok => {}
+                    Some(ev) = ra.recv() => match ev {
+                        Event::Xml { incoming, xml } => w(format!("A {} {xml}", if incoming {"<<"} else {">>"})),
+                        Event::Online { .. } => { a_on = true; ha.send(Command::SetPresence { availability: hejka_core::contact::Availability::Available, status: String::new() }); }
+                        Event::CallProceed { .. } => { w("### A proceed".into()); ha.send(Command::CallServers { call: CALL }); }
+                        Event::CallServers { servers, .. } => {
+                            w(format!("### A servers {:?}", servers.iter().map(|s| format!("{}:{}:{:?}", s.kind, s.host, s.port)).collect::<Vec<_>>()));
+                            let n = mk('a', &servers); n.offer(); na = Some(n);
+                        }
+                        Event::CallRemoteSdp { sdp, offer, .. } => { w(format!("### A remote sdp\n{sdp}")); na.as_ref().unwrap().remote(&sdp, offer).unwrap(); }
+                        Event::CallCandidate { mid, candidate, .. } => { w(format!("### A remote cand {mid} {candidate}")); if let Some(n) = &na { n.candidate(&mid, &candidate) } }
+                        Event::CallEnded { reason, .. } => { w(format!("### A ended {reason}")); break; }
+                        Event::Error(e) => w(format!("### A error {e}")),
+                        _ => {}
+                    },
+                    Some(ev) = rb.recv() => match ev {
+                        Event::Xml { incoming, xml } => w(format!("B {} {xml}", if incoming {"<<"} else {">>"})),
+                        Event::Online { .. } => { b_on = true; hb.send(Command::SetPresence { availability: hejka_core::contact::Availability::Available, status: String::new() }); }
+                        Event::CallIncoming { call, from, .. } => { w(format!("### B incoming from {from}")); b_call = call; hb.send(Command::CallAccept { call }); hb.send(Command::CallServers { call }); }
+                        Event::CallServers { servers, .. } => {
+                            w(format!("### B servers {:?}", servers.iter().map(|s| format!("{}:{}:{:?}", s.kind, s.host, s.port)).collect::<Vec<_>>()));
+                            b_servers = Some(if std::env::var_os("HEJKA_CALL_NOSTUN_B").is_some() { Vec::new() } else { servers });
+                            if let Some(o) = b_offer.take() { let n = mk('b', b_servers.as_ref().unwrap()); n.remote(&o, true).unwrap(); nb = Some(n); }
+                        }
+                        Event::CallRemoteSdp { sdp, .. } => {
+                            w(format!("### B remote sdp\n{sdp}"));
+                            if let Some(s) = &b_servers { let n = mk('b', s); n.remote(&sdp, true).unwrap(); nb = Some(n); } else { b_offer = Some(sdp); }
+                        }
+                        Event::CallCandidate { mid, candidate, .. } => { w(format!("### B remote cand {mid} {candidate}")); if let Some(n) = &nb { n.candidate(&mid, &candidate) } }
+                        Event::CallEnded { reason, .. } => { w(format!("### B ended {reason}")); break; }
+                        Event::Error(e) => w(format!("### B error {e}")),
+                        _ => {}
+                    },
+                    Some((who, out)) = rx.recv() => {
+                        let (h, call) = if who == 'a' { (&ha, CALL) } else { (&hb, b_call) };
+                        match out {
+                            Out::Sdp(sdp) => { w(format!("### {who} local sdp\n{sdp}")); h.send(Command::CallSdp { call, sdp }); }
+                            Out::Candidate { line, .. } if std::env::var_os("HEJKA_CALL_NOHOST").is_some() && line.contains(" typ host") => { w(format!("### {who} dropped host cand {line}")); }
+                            Out::Candidate { mid, line } => { w(format!("### {who} local cand {mid} {line}")); h.send(Command::CallCandidate { call, mid, candidate: line }); }
+                            Out::State(s) => { w(format!("### {who} state {s}")); if s == "connected" { if who == 'a' { a_ok = true } else { b_ok = true } } }
+                            Out::Error(e) => w(format!("### {who} ERROR {e}")),
+                        }
+                    }
+                }
+                if a_on && b_on && !started {
+                    started = true;
+                    tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+                    w("### A calls B".into());
+                    ha.send(Command::CallStart { call: CALL, to: bj.clone(), video: false });
+                }
+            }
+            ha.send(Command::CallHangup { call: CALL, reject: false });
+            tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+            assert!(done, "rozmowa się nie zestawiła (dziennik: HEJKA_CALL_LOG)");
+        });
     }
 }
