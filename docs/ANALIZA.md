@@ -1967,8 +1967,14 @@ Zestawienie formularzy i tekstów (`TFRMTRANSFERS.dfm`, `TFRMDELIVERYTYPE.dfm`, 
   ustawienia `enable-webrtc`), więc dźwięk idzie natywnie: GStreamer `webrtcbin` w programie (`media.rs`) –
   mikrofon → (tłumienie echa `webrtcdsp`) → Opus; strumień rozmówcy → mikser → głośność → sonda echa → głośnik.
   Opis sesji i kandydaci idą tą samą drogą co z WebRTC widoku (przekład `hejka-xmpp::sdp`); okno steruje
-  (start, wyciszenie, głośność) i dostaje stan połączenia. Obraz na Linuksie – jeszcze nie (rozmowa wideo
-  zostaje głosową, z komunikatem). `webrtcbin` przyjmuje jeden serwer STUN – pierwszy z nazwą albo adresem
+  (start, wyciszenie, kamera, głośność) i dostaje stan połączenia. Obraz (2026-12-14): kamera
+  (`autovideosrc`) → 640×480, 15 kl./s → VP8 (`vp8enc`, ok. 600 kb/s) → RTP; obraz rozmówcy po zdekodowaniu
+  i własny podgląd → JPEG (`appsink`, do 12 i 6 kl./s) → okno. Klatki nie idą zdarzeniami (duży kod JS
+  w wątku głównym), tylko przez schemat `hejkaframe://localhost/remote|local` (tylko okno rozmowy, ostatnia
+  klatka, `no-store`); zdarzenie niesie numer, a okno bierze następną klatkę dopiero po wczytaniu poprzedniej.
+  Bez kamery – odbiór obrazu (transceiver `recvonly`) i uwaga „Nie wykryto kamery…”. Dźwięk rozmówcy idzie do
+  miksera przez pad-pośrednik bin-u odtwarzania (bezpośrednie łączenie padów z różnych bin-ów się nie udaje –
+  do 2026-12-14 dźwięk rozmówcy na Linuksie nie dochodził). `webrtcbin` przyjmuje jeden serwer STUN – pierwszy z nazwą albo adresem
   IPv4 (IPv6 działa tylko w części sieci); adresy IPv6 w URL STUN/TURN w nawiasach, TURN z `?transport=`
   (wcześniej kolejne STUN nadpisywały poprzedni, a adres IPv6 bez nawiasów psuł URL).
 

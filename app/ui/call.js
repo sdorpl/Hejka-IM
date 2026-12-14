@@ -20,7 +20,8 @@ const view = {
   // Zdarzenia przed przygotowaniem WebRTC (np. oferta przed mikrofonem).
   queue: [],
   ready: false,
-  // Linux: dźwięk natywnie (GStreamer) – WebKitGTK z Debiana nie ma WebRTC.
+  // Linux: dźwięk i obraz natywnie (GStreamer) – WebKitGTK z Debiana nie ma WebRTC; obraz
+  // przychodzi klatkami JPEG („native-frame” z numerem, obraz – adres `hejkaframe:`).
   native: false,
 };
 
@@ -114,8 +115,23 @@ async function addCandidate(c) {
   }
 }
 
+/** Klatka obrazu z natywnego obiegu (Linux): zdarzenie niesie numer, obraz – adres `hejkaframe:`;
+ *  następna klatka dopiero po wczytaniu poprzedniej (wolniejszy widok gubi klatki, nie zalega). */
+const frameLoading = { remote: false, local: false };
+function showFrame(ev) {
+  const which = ev.remote ? "remote" : "local";
+  const img = ev.remote ? $("#remote-frame") : $("#local-frame");
+  if (!Number.isSafeInteger(ev.seq) || frameLoading[which]) return;
+  if (!ev.remote && $("#camera").getAttribute("aria-pressed") === "true") return;
+  frameLoading[which] = true;
+  img.onload = () => { frameLoading[which] = false; img.hidden = false; };
+  img.onerror = () => { frameLoading[which] = false; };
+  img.src = `hejkaframe://localhost/${which}?${ev.seq}`;
+}
+
 async function handle(ev) {
   if (view.ended) return;
+  if (ev.kind === "native-frame") { showFrame(ev); return; }
   if (!view.ready && !["servers", "ended", "native-state", "native-error"].includes(ev.kind)) { view.queue.push(ev); return; }
   try {
     if (view.native) return await handleNative(ev);
@@ -158,11 +174,15 @@ async function handle(ev) {
 async function handleNative(ev) {
   const id = view.call.id;
   switch (ev.kind) {
-    case "servers":
-      await invoke("call_native_start", { id, servers: ev.servers || [] });
+    case "servers": {
+      const camera = await invoke("call_native_start", { id, servers: ev.servers || [] });
       view.ready = true;
-      if (view.call.video) notice("Na Linuksie rozmowa wideo działa na razie tylko z dźwiękiem.");
+      $("#camera").hidden = !(view.call.video && camera);
       for (const q of view.queue.splice(0)) await handleNative(q);
+      break;
+    }
+    case "native-notice":
+      if (typeof ev.text === "string") notice(ev.text.slice(0, 300));
       break;
     case "proceed":
       status("Łączenie…");
@@ -200,7 +220,8 @@ async function handleNative(ev) {
 function nativeControls() {
   if (!view.native || !view.call || view.ended) return;
   invoke("call_native_controls", { id: view.call.id, mute: $("#mute").getAttribute("aria-pressed") === "true",
-    volume: Number($("#volume").value) }).catch(() => {});
+    cameraOff: $("#camera").getAttribute("aria-pressed") === "true", volume: Number($("#volume").value) })
+    .catch(() => {});
 }
 
 /** Mikrofon (i kamera), potem WebRTC; zdarzenia, które przyszły wcześniej, idą po kolei. */
@@ -227,6 +248,8 @@ function finish(reason, hangup) {
   status(reason || "Zakończono.");
   $("#remote-video").hidden = true;
   $("#local-video").hidden = true;
+  $("#remote-frame").hidden = true;
+  $("#local-frame").hidden = true;
   $("#hangup").textContent = "Zamknij";
   $("#mute").disabled = true;
   $("#camera").disabled = true;
@@ -251,6 +274,14 @@ $("#mute").addEventListener("click", () => {
   $("#mute").title = muted ? "Włącz mikrofon" : "Wycisz mikrofon";
 });
 $("#camera").addEventListener("click", () => {
+  if (view.native) {
+    const off = $("#camera").getAttribute("aria-pressed") !== "true";
+    $("#camera").setAttribute("aria-pressed", String(off));
+    $("#camera").title = off ? "Włącz kamerę" : "Wyłącz kamerę";
+    $("#local-frame").hidden = off;
+    nativeControls();
+    return;
+  }
   if (!view.local) return;
   const off = $("#camera").getAttribute("aria-pressed") !== "true";
   view.local.getVideoTracks().forEach((t) => { t.enabled = !off; });

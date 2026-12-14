@@ -36,6 +36,7 @@ ustawienia|Ustawienia: powiadomienia, proxy, bezpieczeństwo; zapamiętane opisy
 konta|Wiele kont, zasoby własnego konta, import i eksport kontaktów
 pliki|Pliki i awatary
 rozmowy-zrodla|Rozmowa audio/video (pasek rozmowy, okno rozmowy) i źródła powiadomień (RSS/Atom, poczta IMAP)
+rozmowa-wideo|Rozmowa wideo z drugim klientem (Linux – GStreamer): obraz rozmówcy, podgląd, wyłączenie kamery
 wtyczki|Wtyczki: instalacja, polecenia, autoodpowiedź, menedżer, pętla, tryb awaryjny
 wtyczki-api2|Wtyczki API 2: lista kontaktów, karty rozmów, dopisek w podpowiedzi, zmiana polecenia
 wtyczki-filtr|Wtyczki API 2: filtry wiadomości przed wysłaniem i przed wyświetleniem (przykład „Skróty”)
@@ -1164,6 +1165,56 @@ $X key Return
 sleep 3
 shot 94-zrodla-z-kanalem         # adres nieistniejący – błąd przy źródle
 grep -q '"https://kanal.invalid/rss.xml"' "$HEJKA_DATA_DIR/news.json" || fail "kanał nie zapisany w news.json"
+}
+
+# Rozmowa wideo z drugim klientem: Ola (test `media::call_answering_peer` – obraz próbny i ton) odbiera,
+# okno pokazuje obraz rozmówcy klatkami i własny podgląd w rogu.
+sc_rozmowa_wideo() {
+echo "Rozmowa wideo z drugim klientem"
+HEJKA_CALL_PEER="ola@hejka.test:ola" HEJKA_CALL_PEER_PORT="$port" HEJKA_CALL_PEER_SECS=60 \
+    cargo test -q -p hejka-app --lib call_answering_peer -- --ignored --exact media::tests::call_answering_peer \
+    >"$out/call-peer.log" 2>&1 &
+peer_pid=$!
+i=0
+until grep -q 'running 1 test' "$out/call-peer.log" 2>/dev/null; do
+    i=$((i + 1))
+    [ "$i" -lt 600 ] || fail "drugi klient (rozmowa) nie wystartował"
+    sleep 1
+done
+sleep 3                          # logowanie Oli
+wait_window "Hejka IM"
+click 20 43                      # widok Kontakty
+click 150 400                    # lista (fokus)
+$X type "ola"
+sleep 0.5
+$X key Return
+wait_window "ola@hejka.test"
+click 212 306                    # „Wideo” na pasku rozmowy
+wait_window "Rozmowa audio/video"
+# Bez menedżera okien okno rozmów przykrywa okno rozmowy – rozmowa obok, na wolnym miejscu.
+$X place "$WID" 340 340
+sleep 6                          # odbiór, ICE, pierwsze klatki
+locate "Rozmowa audio/video"
+$X raise "$WID"
+sleep 0.5
+shot 95-rozmowa-wideo            # obraz rozmówcy i własny w rogu, czas rozmowy
+grep -q 'native-error' "$out/app.log" && fail "błąd obiegu rozmowy"
+click 300 340                    # „Kamera” – wyłączenie własnego obrazu
+sleep 1
+shot 95a-rozmowa-wideo-bez-kamery
+for _ in 1 2; do
+    locate "Rozmowa audio/video" || break
+    $X raise "$WID"
+    click 368 340                # „Zakończ”, potem „Zamknij”
+    sleep 1
+done
+xwininfo -root -tree | grep -q '"Rozmowa audio/video' && fail "okno rozmowy nie zamknęło się"
+kill "$peer_pid" 2>/dev/null || true
+pkill -f 'hejka_app_lib-.*call_answering_peer' 2>/dev/null || true
+wait_window "ola@hejka.test"
+click 200 260
+$X key ctrl+w
+sleep 1
 }
 
 # Wtyczki: instalacja, polecenia, autoodpowiedź, menedżer, pętla, tryb awaryjny

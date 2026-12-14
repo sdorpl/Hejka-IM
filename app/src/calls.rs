@@ -69,7 +69,17 @@ pub struct Calls {
     /// Linux: natywny obieg dźwięku (GStreamer), gdy widok nie ma WebRTC.
     #[cfg(target_os = "linux")]
     native: Mutex<Option<crate::media::Native>>,
+    /// Linux: ostatnie klatki obrazu (JPEG) – rozmówcy i własny podgląd – dla [`FRAME_SCHEME`].
+    #[cfg(target_os = "linux")]
+    frames: Mutex<[Option<Vec<u8>>; 2]>,
+    /// Numer ostatniej klatki (do adresu, żeby widok nie brał jej z pamięci podręcznej).
+    #[cfg(target_os = "linux")]
+    frame_seq: AtomicU64,
 }
+
+/// Schemat adresów klatek obrazu dla okna rozmowy (Linux).
+#[cfg(target_os = "linux")]
+pub const FRAME_SCHEME: &str = "hejkaframe";
 
 fn name_of(app: &AppHandle, account: u32, jid: &str) -> String {
     let net = app.state::<Net>();
@@ -201,7 +211,10 @@ fn ended(app: &AppHandle, reason: &str) {
     }
     to_window(app, json!({ "kind": "ended", "reason": reason }));
     #[cfg(target_os = "linux")]
-    lock(&app.state::<Calls>().native).take();
+    {
+        lock(&app.state::<Calls>().native).take();
+        *lock(&app.state::<Calls>().frames) = [None, None];
+    }
     set_state(app, CallState::Ended);
     crate::addons::play(app, "call_end");
 }
@@ -251,6 +264,12 @@ pub fn call_start(app: AppHandle, account: u32, jid: String, video: bool) -> Res
         id
     };
     let call = OUT_BASE | (id as u32 & 0x7fff_ffff);
+    // Najpierw okno, potem zaproszenie: odpowiedź rozmówcy (zdarzenie do okien) w trakcie tworzenia
+    // okna zakleszczała Tauri (wątek główny czeka na listę widoków, `emit` – na tworzone okno).
+    if let Err(e) = open_window(&app) {
+        *lock(&calls.current) = None;
+        return Err(e);
+    }
     if let Err(e) = app.state::<Net>().send(
         account_id,
         Command::CallStart {
@@ -259,10 +278,9 @@ pub fn call_start(app: AppHandle, account: u32, jid: String, video: bool) -> Res
             video,
         },
     ) {
-        *lock(&calls.current) = None;
+        ended(&app, &e);
         return Err(e);
     }
-    open_window(&app)?;
     let _ = app.emit("call-changed", ());
     let app2 = app.clone();
     std::thread::spawn(move || {
@@ -445,14 +463,15 @@ fn native_do(
     f(n)
 }
 
-/// Start dźwięku: mikrofon, `webrtcbin`; własny opis i kandydaci idą prosto do sesji.
+/// Start dźwięku (i obrazu w rozmowie wideo): mikrofon, kamera, `webrtcbin`; własny opis
+/// i kandydaci idą prosto do sesji. `true` – obraz z kamery idzie do rozmówcy.
 #[tauri::command]
 pub fn call_native_start(
     app: AppHandle,
     calls: State<'_, Calls>,
     id: u64,
     servers: Vec<IceDraft>,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     #[cfg(target_os = "linux")]
     {
         let c = current(&calls, id)?;
@@ -502,17 +521,66 @@ pub fn call_native_start(
                     Out::Error(e) => {
                         to_window(&handle, json!({ "kind": "native-error", "error": e }))
                     }
+                    Out::Notice(text) => {
+                        to_window(&handle, json!({ "kind": "native-notice", "text": text }))
+                    }
+                    Out::Frame { remote, jpeg } => frame_to_window(&handle, remote, jpeg),
                 }
             });
-        let native = crate::media::Native::start(&servers, sink)?;
+        let native = crate::media::Native::start(&servers, c.video, sink)?;
+        let camera = native.has_camera();
         *lock(&calls.native) = Some(native);
-        Ok(())
+        Ok(camera)
     }
     #[cfg(not(target_os = "linux"))]
     {
         let _ = (app, calls, id, servers);
         Err("Brak natywnego dźwięku na tym systemie".into())
     }
+}
+
+/// Klatka obrazu: zapamiętana dla [`frame_response`]; gotowe okno dostaje tylko krótkie zdarzenie
+/// z numerem (duże dane przez zdarzenia – kod JS w wątku głównym – zatykały okno). Bez kolejki:
+/// stare klatki nie mają znaczenia.
+#[cfg(target_os = "linux")]
+fn frame_to_window(app: &AppHandle, remote: bool, jpeg: Vec<u8>) {
+    if jpeg.len() > crate::media::MAX_FRAME || !jpeg.starts_with(&[0xff, 0xd8]) {
+        return;
+    }
+    let calls = app.state::<Calls>();
+    let ready = lock(&calls.current)
+        .as_ref()
+        .is_some_and(|c| c.ready && c.state != CallState::Ended);
+    if !ready {
+        return;
+    }
+    lock(&calls.frames)[usize::from(remote)] = Some(jpeg);
+    let seq = calls.frame_seq.fetch_add(1, Ordering::Relaxed) + 1;
+    let _ = app.emit_to(
+        crate::mic::CALL_WINDOW,
+        "call-event",
+        json!({ "kind": "native-frame", "remote": remote, "seq": seq }),
+    );
+}
+
+/// Odpowiedź na `hejkaframe://localhost/remote` albo `/local` – tylko dla okna rozmowy, tylko
+/// gdy jest klatka; inaczej 404.
+#[cfg(target_os = "linux")]
+pub fn frame_response(app: &AppHandle, label: &str, path: &str) -> tauri::http::Response<Vec<u8>> {
+    let slot = match path {
+        "/remote" => Some(1),
+        "/local" => Some(0),
+        _ => None,
+    };
+    let frame = slot
+        .filter(|_| label == crate::mic::CALL_WINDOW)
+        .and_then(|i| lock(&app.state::<Calls>().frames)[i].clone());
+    let builder = tauri::http::Response::builder().header("Cache-Control", "no-store");
+    match frame {
+        Some(jpeg) => builder.header("Content-Type", "image/jpeg").body(jpeg),
+        None => builder.status(404).body(Vec::new()),
+    }
+    .unwrap_or_default()
 }
 
 /// Oferta (rozmówca odebrał).
@@ -573,23 +641,25 @@ pub fn call_native_candidate(
     }
 }
 
-/// Wyciszenie mikrofonu i głośność rozmówcy (0–100).
+/// Wyciszenie mikrofonu, wyłączenie kamery i głośność rozmówcy (0–100).
 #[tauri::command]
 pub fn call_native_controls(
     calls: State<'_, Calls>,
     id: u64,
     mute: bool,
+    camera_off: Option<bool>,
     volume: u8,
 ) -> Result<(), String> {
     #[cfg(target_os = "linux")]
     return native_do(&calls, id, |n| {
         n.mute(mute);
+        n.camera_off(camera_off.unwrap_or(false));
         n.set_volume(f64::from(volume.min(100)) / 100.0);
         Ok(())
     });
     #[cfg(not(target_os = "linux"))]
     {
-        let _ = (calls, id, mute, volume);
+        let _ = (calls, id, mute, camera_off, volume);
         Err("Brak natywnego dźwięku".into())
     }
 }
@@ -602,7 +672,10 @@ pub fn window_closed(app: &AppHandle) {
         let calls = app.state::<Calls>();
         *lock(&calls.current) = None;
         #[cfg(target_os = "linux")]
-        lock(&calls.native).take();
+        {
+            lock(&calls.native).take();
+            *lock(&calls.frames) = [None, None];
+        }
     }
 }
 

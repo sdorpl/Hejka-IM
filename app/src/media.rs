@@ -5,14 +5,16 @@
 //! `hejka-xmpp::sdp`. Okno rozmowy tylko steruje (start, oferta, opis rozmówcy, kandydaci, wyciszenie,
 //! głośność) i dostaje stan połączenia.
 //!
-//! Obraz: na razie tylko dźwięk (rozmowa wideo na Linuksie wysyła i odbiera sam dźwięk; obraz
-//! rozmówcy – do `fakesink`). Granice danych: SDP rozmówcy już sprawdzone w rdzeniu (limity, bez
+//! Obraz (rozmowa wideo): kamera → VP8 → RTP; obraz rozmówcy i własny podgląd idą do okna jako
+//! klatki JPEG (`appsink`, kilka–kilkanaście na sekundę – WebKitGTK nie ma `<video>` dla obiegu
+//! spoza widoku). Bez kamery obraz rozmówcy tylko się odbiera. Granice danych: SDP rozmówcy już sprawdzone w rdzeniu (limity, bez
 //! znaków sterujących), tu jeszcze rozbiór GStreamera; indeks treści kandydata – z listy `mid` opisu.
 
 use std::sync::{Arc, Mutex};
 
 use gstreamer as gst;
 use gstreamer::prelude::*;
+use gstreamer_app as gst_app;
 use gstreamer_sdp as gst_sdp;
 use gstreamer_webrtc as gst_webrtc;
 
@@ -26,7 +28,22 @@ pub enum Out {
     State(String),
     /// Błąd obiegu (urządzenie, kodek).
     Error(String),
+    /// Uwaga dla okna, rozmowa trwa dalej (np. brak kamery).
+    Notice(String),
+    /// Klatka obrazu (JPEG): rozmówcy (`remote`) albo własny podgląd.
+    Frame { remote: bool, jpeg: Vec<u8> },
 }
+
+/// Numer ładunku RTP obrazu (VP8).
+const VP8_PT: i32 = 96;
+/// Najwięcej klatek na sekundę do okna: obraz rozmówcy i własny podgląd.
+const REMOTE_FPS: i32 = 12;
+const PREVIEW_FPS: i32 = 6;
+/// Szerokość klatek do okna (wysokość – z proporcji obrazu).
+const REMOTE_WIDTH: i32 = 640;
+const PREVIEW_WIDTH: i32 = 200;
+/// Największa klatka JPEG do okna (większa – pominięta).
+pub const MAX_FRAME: usize = 512 * 1024;
 
 type SinkFn = Arc<dyn Fn(Out) + Send + Sync>;
 
@@ -92,6 +109,10 @@ pub struct Native {
     remote_mids: Arc<Mutex<Vec<String>>>,
     /// Bufory dźwięku rozmówcy po zdekodowaniu (czy dźwięk dochodzi).
     received: Arc<std::sync::atomic::AtomicU64>,
+    /// Klatki obrazu rozmówcy po zdekodowaniu.
+    received_video: Arc<std::sync::atomic::AtomicU64>,
+    /// Obraz z kamery idzie do rozmówcy.
+    camera: bool,
 }
 
 /// `mid` treści w kolejności linii `m=` opisu.
@@ -180,9 +201,122 @@ fn echo_available() -> bool {
         && gst::ElementFactory::find("webrtcechoprobe").is_some()
 }
 
+/// Kamera w systemie (w testach – zawsze: obraz próbny zamiast kamery).
+fn camera_available() -> bool {
+    if test_audio() {
+        return true;
+    }
+    let monitor = gst::DeviceMonitor::new();
+    monitor.add_filter(Some("Video/Source"), None);
+    if monitor.start().is_err() {
+        return false;
+    }
+    let any = !monitor.devices().is_empty();
+    monitor.stop();
+    any
+}
+
+/// Wysyłanie obrazu: kamera → 640×480 → VP8 → RTP; odgałęzienie – podgląd w rogu okna (JPEG).
+fn video_send_bin() -> Result<gst::Bin, String> {
+    let src = if test_audio() {
+        "videotestsrc is-live=true pattern=ball"
+    } else {
+        "autovideosrc"
+    };
+    let desc = format!(
+        "{src} ! videoconvert ! videoscale ! videorate ! \
+         video/x-raw,width=640,height=480,framerate=15/1 ! tee name=hkvtee \
+         hkvtee. ! queue max-size-buffers=2 leaky=downstream ! valve name=camvalve ! videoconvert ! \
+         vp8enc deadline=1 cpu-used=8 end-usage=cbr target-bitrate=600000 keyframe-max-dist=60 \
+         error-resilient=partitions ! rtpvp8pay pt={VP8_PT} picture-id-mode=15-bit ! \
+         capsfilter caps=\"application/x-rtp,media=video,encoding-name=VP8,payload={VP8_PT}\" \
+         hkvtee. ! queue max-size-buffers=1 leaky=downstream ! valve name=prevalve ! videorate drop-only=true \
+         max-rate={PREVIEW_FPS} ! videoscale ! video/x-raw,width={PREVIEW_WIDTH},height=150 ! \
+         videoconvert ! jpegenc quality=70 ! appsink name=hkpreview"
+    );
+    gst::parse::bin_from_description(&desc, true)
+        .map_err(|e| format!("Nie udało się uruchomić kamery albo kodeka VP8 ({e})"))
+}
+
+/// Dźwięk rozmówcy → mikser odtwarzania.
+fn audio_out(pipe: &gst::Pipeline) -> Result<(gst::Element, Option<gst::Pad>), String> {
+    let conv = gst::parse::bin_from_description("audioconvert ! audioresample", true)
+        .map_err(|e| e.to_string())?;
+    let mix = pipe
+        .by_name("hkmix")
+        .ok_or_else(|| "brak miksera".to_owned())?;
+    let mixpad = mix
+        .request_pad_simple("sink_%u")
+        .ok_or_else(|| "brak wejścia miksera".to_owned())?;
+    // Mikser jest w bin-ie odtwarzania – wejście z zewnątrz tylko przez pad-pośrednik tego bin-u
+    // (bezpośrednie łączenie padów z różnych bin-ów się nie udaje i dźwięk rozmówcy przepada).
+    let play = mix
+        .parent()
+        .and_then(|p| p.downcast::<gst::Bin>().ok())
+        .ok_or_else(|| "brak bin-u odtwarzania".to_owned())?;
+    let ghost = gst::GhostPad::with_target(&mixpad).map_err(|e| e.to_string())?;
+    ghost.set_active(true).map_err(|e| e.to_string())?;
+    play.add_pad(&ghost).map_err(|e| e.to_string())?;
+    Ok((conv.upcast(), Some(ghost.upcast())))
+}
+
+/// Obraz rozmówcy → klatki JPEG do okna (najwyżej [`REMOTE_FPS`] na sekundę).
+fn video_out(sink: SinkFn) -> Result<(gst::Element, Option<gst::Pad>), String> {
+    let desc = format!(
+        "queue max-size-buffers=2 leaky=downstream ! videoconvert ! videorate drop-only=true \
+         max-rate={REMOTE_FPS} ! videoscale ! video/x-raw,width={REMOTE_WIDTH},pixel-aspect-ratio=1/1 ! \
+         videoconvert ! jpegenc quality=75 ! appsink name=hkremote"
+    );
+    let bin = gst::parse::bin_from_description(&desc, true).map_err(|e| e.to_string())?;
+    if let Some(s) = bin.by_name("hkremote") {
+        frames_to(&s, true, sink);
+    }
+    Ok((bin.upcast(), None))
+}
+
+/// Klatki z `appsink` do okna (bez czekania na zegar, stare klatki odrzucane).
+fn frames_to(el: &gst::Element, remote: bool, sink: SinkFn) {
+    let Ok(app) = el.clone().dynamic_cast::<gst_app::AppSink>() else {
+        return;
+    };
+    app.set_property("sync", false);
+    app.set_property("async", false);
+    app.set_max_buffers(1);
+    app.set_drop(true);
+    app.set_callbacks(
+        gst_app::AppSinkCallbacks::builder()
+            .new_sample(move |s| {
+                let sample = s.pull_sample().map_err(|_| gst::FlowError::Eos)?;
+                if let Some(buf) = sample.buffer()
+                    && let Ok(map) = buf.map_readable()
+                    && map.len() <= MAX_FRAME
+                {
+                    sink(Out::Frame {
+                        remote,
+                        jpeg: map.as_slice().to_vec(),
+                    });
+                }
+                Ok(gst::FlowSuccess::Ok)
+            })
+            .build(),
+    );
+}
+
 impl Native {
-    /// Obieg z mikrofonem; serwery STUN/TURN z serwera konta.
-    pub fn start(servers: &[Ice], sink: SinkFn) -> Result<Self, String> {
+    /// Obieg z mikrofonem (i kamerą, gdy `video`); serwery STUN/TURN z serwera konta. Rozmowa
+    /// wideo bez kamery: obraz rozmówcy się odbiera, własnego nie ma ([`Out::Notice`]).
+    pub fn start(servers: &[Ice], video: bool, sink: SinkFn) -> Result<Self, String> {
+        gst::init().map_err(|e| format!("GStreamer niedostępny: {e}"))?;
+        Self::start_with(servers, video, video && camera_available(), sink)
+    }
+
+    /// Jak [`Native::start`], z podanym stanem kamery (`camera` – obraz idzie do rozmówcy).
+    fn start_with(
+        servers: &[Ice],
+        video: bool,
+        camera: bool,
+        sink: SinkFn,
+    ) -> Result<Self, String> {
         gst::init().map_err(|e| format!("GStreamer niedostępny: {e}"))?;
         let pipeline = gst::Pipeline::new();
         let webrtc = gst::ElementFactory::make("webrtcbin")
@@ -202,10 +336,37 @@ impl Native {
         pipeline
             .add_many([src.upcast_ref::<gst::Element>(), play.upcast_ref(), &webrtc])
             .map_err(|e| e.to_string())?;
+        // Kolejność łączenia = kolejność linii `m=`: najpierw dźwięk, potem obraz.
         src.link(&webrtc).map_err(|e| e.to_string())?;
+        let camera = video && camera;
+        if camera {
+            let vsrc = video_send_bin()?;
+            pipeline.add(&vsrc).map_err(|e| e.to_string())?;
+            vsrc.link(&webrtc).map_err(|e| e.to_string())?;
+            if let Some(s) = vsrc.by_name("hkpreview") {
+                frames_to(&s, false, sink.clone());
+            }
+        } else if video {
+            // Bez kamery – obraz rozmówcy tylko do odbioru.
+            let caps = gst::Caps::builder("application/x-rtp")
+                .field("media", "video")
+                .field("encoding-name", "VP8")
+                .field("payload", VP8_PT)
+                .field("clock-rate", 90000i32)
+                .build();
+            let _ = webrtc.emit_by_name::<gst_webrtc::WebRTCRTPTransceiver>(
+                "add-transceiver",
+                &[&gst_webrtc::WebRTCRTPTransceiverDirection::Recvonly, &caps],
+            );
+            sink(Out::Notice(
+                "Nie wykryto kamery – rozmówca nie zobaczy obrazu, ale jego obraz będzie widoczny."
+                    .into(),
+            ));
+        }
 
         let local_mids = Arc::new(Mutex::new(Vec::new()));
         let received = Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let received_video = Arc::new(std::sync::atomic::AtomicU64::new(0));
         {
             let sink = sink.clone();
             let mids = local_mids.clone();
@@ -237,10 +398,11 @@ impl Native {
             });
         }
         {
-            // Strumienie rozmówcy: dźwięk do głośnika, reszta (obraz) do `fakesink`.
+            // Strumienie rozmówcy: dźwięk do głośnika, obraz – klatki do okna.
             let pipe = pipeline.downgrade();
             let sink = sink.clone();
             let received = received.clone();
+            let received_video = received_video.clone();
             webrtc.connect_pad_added(move |_, pad| {
                 if pad.direction() != gst::PadDirection::Src {
                     return;
@@ -252,47 +414,49 @@ impl Native {
                 let pipe2 = pipe.downgrade();
                 let sink2 = sink.clone();
                 let received = received.clone();
+                let received_video = received_video.clone();
                 decode.connect_pad_added(move |_, dpad| {
                     let Some(pipe) = pipe2.upgrade() else { return };
-                    let audio = dpad
+                    let kind = dpad
                         .current_caps()
-                        .and_then(|c| c.structure(0).map(|s| s.name().starts_with("audio/")))
-                        .unwrap_or(false);
-                    // Dźwięk – do miksera odtwarzania, reszta (obraz) – do `fakesink`.
-                    let out: Result<(gst::Element, Option<gst::Pad>), String> = if audio {
-                        gst::parse::bin_from_description("audioconvert ! audioresample", true)
-                            .map_err(|e| e.to_string())
-                            .and_then(|conv| {
-                                let mix = pipe
-                                    .by_name("hkmix")
-                                    .ok_or_else(|| "brak miksera".to_owned())?;
-                                let mixpad = mix
-                                    .request_pad_simple("sink_%u")
-                                    .ok_or_else(|| "brak wejścia miksera".to_owned())?;
-                                Ok((conv.upcast(), Some(mixpad)))
-                            })
+                        .and_then(|c| c.structure(0).map(|s| s.name().to_string()))
+                        .unwrap_or_default();
+                    let out = if kind.starts_with("audio/") {
+                        let received = received.clone();
+                        dpad.add_probe(gst::PadProbeType::BUFFER, move |_, _| {
+                            received.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            gst::PadProbeReturn::Ok
+                        });
+                        audio_out(&pipe)
+                    } else if kind.starts_with("video/") {
+                        let received_video = received_video.clone();
+                        dpad.add_probe(gst::PadProbeType::BUFFER, move |_, _| {
+                            received_video.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            gst::PadProbeReturn::Ok
+                        });
+                        video_out(sink2.clone())
                     } else {
                         gst::ElementFactory::make("fakesink")
                             .build()
                             .map(|e| (e, None))
                             .map_err(|e| e.to_string())
                     };
-                    if audio {
-                        let received = received.clone();
-                        dpad.add_probe(gst::PadProbeType::BUFFER, move |_, _| {
-                            received.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                            gst::PadProbeReturn::Ok
-                        });
-                    }
                     match out {
                         Ok((el, mixpad)) => {
-                            let _ = pipe.add(&el);
-                            if let (Some(mp), Some(src)) = (mixpad, el.static_pad("src")) {
-                                let _ = src.link(&mp);
-                            }
-                            let _ = el.sync_state_with_parent();
-                            if let Some(sinkpad) = el.static_pad("sink") {
-                                let _ = dpad.link(&sinkpad);
+                            let linked = (|| -> Result<(), String> {
+                                pipe.add(&el).map_err(|e| e.to_string())?;
+                                if let (Some(mp), Some(src)) = (mixpad, el.static_pad("src")) {
+                                    src.link(&mp).map_err(|e| e.to_string())?;
+                                }
+                                el.sync_state_with_parent().map_err(|e| e.to_string())?;
+                                let sinkpad = el.static_pad("sink").ok_or("brak wejścia")?;
+                                dpad.link(&sinkpad).map_err(|e| e.to_string())?;
+                                Ok(())
+                            })();
+                            if let Err(e) = linked {
+                                sink2(Out::Error(format!(
+                                    "Nie udało się odtworzyć rozmówcy ({e})"
+                                )));
                             }
                         }
                         Err(e) => sink2(Out::Error(e)),
@@ -305,9 +469,13 @@ impl Native {
                 }
             });
         }
-        pipeline
-            .set_state(gst::State::Playing)
-            .map_err(|_| "Nie udało się uruchomić mikrofonu".to_owned())?;
+        pipeline.set_state(gst::State::Playing).map_err(|_| {
+            if camera {
+                "Nie udało się uruchomić mikrofonu albo kamery".to_owned()
+            } else {
+                "Nie udało się uruchomić mikrofonu".to_owned()
+            }
+        })?;
         Ok(Self {
             pipeline,
             webrtc,
@@ -315,6 +483,8 @@ impl Native {
             local_mids,
             remote_mids: Arc::new(Mutex::new(Vec::new())),
             received,
+            received_video,
+            camera,
         })
     }
 
@@ -443,6 +613,27 @@ impl Native {
             .collect()
     }
 
+    /// Liczba odebranych (zdekodowanych) klatek obrazu rozmówcy.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn received_video(&self) -> u64 {
+        self.received_video
+            .load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// Obraz z kamery idzie do rozmówcy.
+    pub fn has_camera(&self) -> bool {
+        self.camera
+    }
+
+    /// Wyłączenie kamery (rozmówca przestaje dostawać obraz, podgląd znika).
+    pub fn camera_off(&self, off: bool) {
+        for name in ["camvalve", "prevalve"] {
+            for v in self.volume(name) {
+                v.set_property("drop", off);
+            }
+        }
+    }
+
     /// Wyciszenie mikrofonu.
     pub fn mute(&self, on: bool) {
         for v in self.volume("mic") {
@@ -475,27 +666,35 @@ mod tests {
         assert_eq!(mids(sdp), vec!["a0", "1", "x"]);
     }
 
-    /// Dwa obiegi w jednym procesie (ton zamiast mikrofonu): oferta, odpowiedź i kandydaci prosto
-    /// między nimi – oba dochodzą do „connected”.
-    #[test]
-    fn two_native_peers_connect() {
+    type Rx = std::sync::mpsc::Receiver<(char, Out)>;
+
+    /// Dwa obiegi w jednym procesie (ton i obraz próbny zamiast mikrofonu i kamery): oferta,
+    /// odpowiedź i kandydaci prosto między nimi, przez przekład SDP ↔ Jingle – oba dochodzą do
+    /// „connected”. `cams` – czy A i B mają kamerę (w rozmowie wideo).
+    fn connected_pair(video: bool, cams: (bool, bool)) -> (Native, Native, Rx, Vec<String>) {
         use std::sync::mpsc;
-        // SAFETY: test jednowątkowy do chwili startu GStreamera; zmienne czyta tylko `test_audio`.
-        unsafe {
+        static ENV: std::sync::Once = std::sync::Once::new();
+        // SAFETY: jedno ustawienie na cały proces testów, przed startem GStreamera; zmienne czyta
+        // tylko `test_audio`.
+        ENV.call_once(|| unsafe {
             std::env::set_var("HEJKA_TEST_CALL_AUDIO", "1");
             std::env::set_var(crate::DATA_DIR_ENV, std::env::temp_dir());
-        }
+        });
         let (atx, arx) = mpsc::channel::<(char, Out)>();
         let btx = atx.clone();
-        let a = Native::start(
+        let a = Native::start_with(
             &[],
+            video,
+            cams.0,
             Arc::new(move |o| {
                 let _ = atx.send(('a', o));
             }),
         )
         .expect("obieg A");
-        let b = Native::start(
+        let b = Native::start_with(
             &[],
+            video,
+            cams.1,
             Arc::new(move |o| {
                 let _ = btx.send(('b', o));
             }),
@@ -503,6 +702,7 @@ mod tests {
         .expect("obieg B");
         a.offer();
         let (mut a_ok, mut b_ok) = (false, false);
+        let mut notices = Vec::new();
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
         while !(a_ok && b_ok) {
             let left = deadline.saturating_duration_since(std::time::Instant::now());
@@ -536,21 +736,94 @@ mod tests {
                     }
                 }
                 Out::Error(e) => panic!("{who}: {e}"),
-                Out::State(_) => {}
+                Out::Notice(n) => notices.push(format!("{who}: {n}")),
+                Out::State(_) | Out::Frame { .. } => {}
             }
         }
-        // Dźwięk (ton) dochodzi w obie strony.
+        (a, b, arx, notices)
+    }
+
+    /// Czeka (najwyżej 15 s), aż `done`; liczy klatki do okna: (rozmówcy, podglądu) wg strony.
+    fn wait_until(
+        rx: &Rx,
+        mut done: impl FnMut(&std::collections::HashMap<(char, bool), u32>) -> bool,
+    ) -> std::collections::HashMap<(char, bool), u32> {
+        let mut frames = std::collections::HashMap::new();
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
-        while (a.received_audio() == 0 || b.received_audio() == 0)
-            && std::time::Instant::now() < deadline
-        {
+        while !done(&frames) && std::time::Instant::now() < deadline {
             // Kandydaci i stany po połączeniu – bez znaczenia.
-            let _ = arx.recv_timeout(std::time::Duration::from_millis(100));
+            if let Ok((who, Out::Frame { remote, jpeg })) =
+                rx.recv_timeout(std::time::Duration::from_millis(100))
+            {
+                assert!(jpeg.starts_with(&[0xff, 0xd8]), "klatka nie jest JPEG");
+                *frames.entry((who, remote)).or_insert(0) += 1;
+            }
         }
+        frames
+    }
+
+    /// Rozmowa głosowa: dźwięk dochodzi w obie strony i płynie dalej (wcześniej obieg stawał po
+    /// pierwszej porcji – wejście miksera w innym bin-ie nie dawało się połączyć).
+    #[test]
+    fn two_native_peers_connect() {
+        let (a, b, rx, _) = connected_pair(false, (false, false));
+        wait_until(&rx, |_| a.received_audio() > 0 && b.received_audio() > 0);
         assert!(a.received_audio() > 0, "A nie słyszy B");
         assert!(b.received_audio() > 0, "B nie słyszy A");
+        let (a0, b0) = (a.received_audio(), b.received_audio());
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        // 20 ms na porcję Opus – w sekundę kilkadziesiąt.
+        assert!(a.received_audio() > a0 + 10, "dźwięk do A stanął");
+        assert!(b.received_audio() > b0 + 10, "dźwięk do B stanął");
+        assert_eq!(a.received_video() + b.received_video(), 0);
         a.mute(true);
         b.set_volume(0.5);
+    }
+
+    /// Rozmowa wideo: obraz w obie strony, klatki JPEG do okna (rozmówcy i podgląd), obraz płynie.
+    #[test]
+    fn native_video_call_shows_both_sides() {
+        let (a, b, rx, notices) = connected_pair(true, (true, true));
+        assert!(notices.is_empty(), "{notices:?}");
+        let frames = wait_until(&rx, |f| {
+            a.received_video() > 0
+                && b.received_video() > 0
+                && a.received_audio() > 0
+                && [('a', true), ('b', true), ('a', false), ('b', false)]
+                    .iter()
+                    .all(|k| f.contains_key(k))
+        });
+        assert!(a.received_video() > 0, "A nie widzi B");
+        assert!(b.received_video() > 0, "B nie widzi A");
+        assert!(
+            a.received_audio() > 0 && b.received_audio() > 0,
+            "brak dźwięku"
+        );
+        assert_eq!(frames.len(), 4, "brak klatek do okna: {frames:?}");
+        assert!(a.has_camera() && b.has_camera());
+        let b0 = b.received_video();
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        assert!(b.received_video() > b0 + 3, "obraz stanął");
+        a.camera_off(true);
+    }
+
+    /// Rozmowa wideo bez kamery u B: B widzi A (obraz tylko do odbioru), A – sam dźwięk; B dostaje
+    /// uwagę o braku kamery.
+    #[test]
+    fn native_video_call_without_camera_still_receives() {
+        let (a, b, rx, notices) = connected_pair(true, (true, false));
+        assert!(
+            notices.iter().any(|n| n.starts_with("b:")),
+            "brak uwagi o kamerze: {notices:?}"
+        );
+        wait_until(&rx, |_| b.received_video() > 0 && a.received_audio() > 0);
+        assert!(b.received_video() > 0, "B nie widzi A");
+        assert!(
+            a.received_audio() > 0 && b.received_audio() > 0,
+            "brak dźwięku"
+        );
+        assert_eq!(a.received_video(), 0);
+        assert!(!b.has_camera());
     }
 
     fn tokio_xmpp_el(
@@ -601,7 +874,8 @@ mod tests {
     /// `HEJKA_CALL_A=jid:hasło HEJKA_CALL_B=jid:hasło HEJKA_CALL_LOG=/tmp/x.log
     /// cargo test -p hejka-app --lib real_accounts_call -- --ignored --nocapture`. Dwie sieci za
     /// routerami udaje `HEJKA_CALL_NOHOST=1` (bez kandydatów z adresami lokalnymi); do tego
-    /// `HEJKA_CALL_RELAY=a|b|ab` – tylko przez TURN, `HEJKA_CALL_NOSTUN_B=1` – B bez STUN/TURN.
+    /// `HEJKA_CALL_RELAY=a|b|ab` – tylko przez TURN, `HEJKA_CALL_NOSTUN_B=1` – B bez STUN/TURN,
+    /// `HEJKA_CALL_VIDEO=1` – rozmowa wideo (obraz próbny).
     #[test]
     #[ignore]
     fn real_accounts_call() {
@@ -655,7 +929,8 @@ mod tests {
                         password: s.password.clone(),
                     })
                     .collect();
-                let n = Native::start(&ice, Arc::new(move |o| {
+                let video = std::env::var_os("HEJKA_CALL_VIDEO").is_some();
+                let n = Native::start(&ice, video, Arc::new(move |o| {
                     let _ = tx.send((who, o));
                 }))
                 .unwrap();
@@ -680,8 +955,10 @@ mod tests {
             loop {
                 if a_ok && b_ok {
                     let n = (na.as_ref().unwrap().received_audio(), nb.as_ref().unwrap().received_audio());
-                    w(format!("### audio a={} b={}", n.0, n.1));
-                    if n.0 > 0 && n.1 > 0 { done = true; break; }
+                    let v = (na.as_ref().unwrap().received_video(), nb.as_ref().unwrap().received_video());
+                    w(format!("### audio a={} b={} video a={} b={}", n.0, n.1, v.0, v.1));
+                    let video = std::env::var_os("HEJKA_CALL_VIDEO").is_some();
+                    if n.0 > 0 && n.1 > 0 && (!video || (v.0 > 0 && v.1 > 0)) { done = true; break; }
                 }
                 tokio::select! {
                     _ = tokio::time::sleep_until(deadline) => { w("### TIMEOUT".into()); break; }
@@ -726,6 +1003,8 @@ mod tests {
                             Out::Candidate { mid, line } => { w(format!("### {who} local cand {mid} {line}")); h.send(Command::CallCandidate { call, mid, candidate: line }); }
                             Out::State(s) => { w(format!("### {who} state {s}")); if s == "connected" { if who == 'a' { a_ok = true } else { b_ok = true } } }
                             Out::Error(e) => w(format!("### {who} ERROR {e}")),
+                            Out::Notice(e) => w(format!("### {who} notice {e}")),
+                            Out::Frame { .. } => {}
                         }
                     }
                 }
@@ -733,12 +1012,102 @@ mod tests {
                     started = true;
                     tokio::time::sleep(std::time::Duration::from_secs(2)).await;
                     w("### A calls B".into());
-                    ha.send(Command::CallStart { call: CALL, to: bj.clone(), video: false });
+                    ha.send(Command::CallStart { call: CALL, to: bj.clone(), video: std::env::var_os("HEJKA_CALL_VIDEO").is_some() });
                 }
             }
             ha.send(Command::CallHangup { call: CALL, reject: false });
             tokio::time::sleep(std::time::Duration::from_secs(1)).await;
             assert!(done, "rozmowa się nie zestawiła (dziennik: HEJKA_CALL_LOG)");
+        });
+    }
+    /// Drugi klient do scenariusza zrzutów `rozmowa-wideo` (tylko ręcznie): loguje się na serwer
+    /// testowy (`HEJKA_CALL_PEER=jid:hasło`, `HEJKA_CALL_PEER_PORT`), odbiera rozmowy – ton i obraz
+    /// próbny – i działa `HEJKA_CALL_PEER_SECS` sekund.
+    #[test]
+    #[ignore]
+    fn call_answering_peer() {
+        use hejka_xmpp::{Command, Config, Event, Security, Server, spawn};
+        let Ok(acc) = std::env::var("HEJKA_CALL_PEER") else {
+            return;
+        };
+        let (jid, password) = acc.split_once(':').expect("jid:hasło");
+        let port: u16 = std::env::var("HEJKA_CALL_PEER_PORT")
+            .unwrap()
+            .parse()
+            .unwrap();
+        let secs: u64 = std::env::var("HEJKA_CALL_PEER_SECS")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(60);
+        // SAFETY: test ręczny, sam w procesie; zmienne czyta tylko `test_audio`.
+        unsafe {
+            std::env::set_var("HEJKA_TEST_CALL_AUDIO", "1");
+            std::env::set_var(crate::DATA_DIR_ENV, std::env::temp_dir());
+        }
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        rt.block_on(async move {
+            let (h, mut rx) = spawn(Config {
+                jid: jid.into(),
+                password: hejka_core::account::Secret::new(password.into()).unwrap(),
+                resource: "Peer".into(),
+                priority: 0,
+                server: Server::Host {
+                    host: "127.0.0.1".into(),
+                    port,
+                },
+                security: Security::PlainLocal,
+                network: Default::default(),
+                roster: None,
+            })
+            .unwrap();
+            let (tx, mut out) = tokio::sync::mpsc::unbounded_channel::<Out>();
+            let mut native: Option<Native> = None;
+            let (mut call, mut video) = (0u32, false);
+            let end = tokio::time::sleep(std::time::Duration::from_secs(secs));
+            tokio::pin!(end);
+            loop {
+                tokio::select! {
+                    _ = &mut end => break,
+                    Some(ev) = rx.recv() => match ev {
+                        Event::Online { .. } => {
+                            h.send(Command::SetPresence {
+                                availability: hejka_core::contact::Availability::Available,
+                                status: String::new(),
+                            });
+                        }
+                        Event::CallIncoming { call: c, video: v, .. } => {
+                            (call, video) = (c, v);
+                            h.send(Command::CallAccept { call });
+                        }
+                        Event::CallRemoteSdp { sdp, offer: true, .. } => {
+                            let tx = tx.clone();
+                            let n = Native::start(&[], video, Arc::new(move |o| {
+                                let _ = tx.send(o);
+                            }))
+                            .unwrap();
+                            n.remote(&sdp, true).unwrap();
+                            native = Some(n);
+                        }
+                        Event::CallCandidate { mid, candidate, .. } => {
+                            if let Some(n) = &native {
+                                n.candidate(&mid, &candidate);
+                            }
+                        }
+                        Event::CallEnded { .. } => native = None,
+                        Event::Closed => break,
+                        _ => {}
+                    },
+                    Some(o) = out.recv() => match o {
+                        Out::Sdp(sdp) => {
+                            h.send(Command::CallSdp { call, sdp });
+                        }
+                        Out::Candidate { mid, line } => {
+                            h.send(Command::CallCandidate { call, mid, candidate: line });
+                        }
+                        _ => {}
+                    },
+                }
+            }
         });
     }
 }

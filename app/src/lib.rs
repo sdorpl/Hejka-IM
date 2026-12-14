@@ -91,6 +91,13 @@ pub fn run() {
     {
         builder = builder.plugin(platform::connection_plugin());
     }
+    // Linux: klatki obrazu rozmowy wideo (GStreamer) dla okna rozmowy – `hejkaframe://localhost/…`.
+    #[cfg(target_os = "linux")]
+    {
+        builder = builder.register_uri_scheme_protocol(calls::FRAME_SCHEME, |ctx, req| {
+            calls::frame_response(ctx.app_handle(), ctx.webview_label(), req.uri().path())
+        });
+    }
     let result = builder
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())

@@ -1822,7 +1822,15 @@ Wzór: `frmVOIP` („Rozmowa audio/video”, 432×360), `frmSourceAdd` („Źró
   rozmówca, czas, obraz rozmówcy i własny w rogu, Głośność, Wycisz, Kamera, Zakończ. Jedna rozmowa naraz –
   kolejna odrzucana sama (wzór „automatycznie odrzucona”). Linux: WebKitGTK z Debiana nie ma WebRTC – dźwięk
   natywnie przez GStreamer `webrtcbin` (`media.rs`: Opus, tłumienie echa `webrtcdsp`, ICE/DTLS z GStreamera;
-  test łączy dwa obiegi przez przekład SDP ↔ Jingle); ☐ obraz na Linuksie (rozmowa wideo – na razie sam dźwięk).
+  test łączy dwa obiegi przez przekład SDP ↔ Jingle). Obraz na Linuksie ✅ (2026-12-14): kamera → VP8 → RTP,
+  obraz rozmówcy i własny podgląd w oknie klatkami JPEG (`appsink` → `hejkaframe://`), „Kamera” wyłącza
+  własny obraz, bez kamery obraz rozmówcy tylko do odbioru (z uwagą w oknie). Poprawki przy okazji: dźwięk
+  rozmówcy na Linuksie nie dochodził do głośnika (wejście miksera w innym bin-ie – obieg stawał po pierwszej
+  porcji, test liczył tylko ją); zakleszczenie Tauri, gdy rozmówca odebrał w trakcie tworzenia okna rozmowy
+  (okno otwiera się teraz przed wysłaniem zaproszenia). Testy `media::two_native_peers_connect`,
+  `native_video_call_shows_both_sides`, `native_video_call_without_camera_still_receives` (dźwięk i obraz płyną
+  dalej, klatki do okna); scenariusz `rozmowa-wideo` (drugi klient – test `media::call_answering_peer`);
+  prawdziwe konta jix.im ↔ jabster.pl – obraz i dźwięk w obie strony.
   Windows i Android – WebRTC widoku, Android – uprawnienie `CAMERA`. Testy `hejka-xmpp/tests/calls.rs`, `sdp.rs`; scenariusz
   `rozmowy-zrodla`. Sprawdzone 2026-12-13 dwoma programami na serwerze testowym (Linux, GStreamer, ton zamiast
   mikrofonu): zestawienie, rozłączenie z obu stron, odrzucenie, odwołanie w trakcie dzwonienia; dźwięk w obie
