@@ -2098,6 +2098,10 @@ okna) i na Androidzie (emulator albo telefon, kopia `pl.hejka.im.test`).
   jak e-mail albo telefon (`protocol.login.email`), nagłówki `Origin` i `Referer`, pseudonimy uczestników
   konferencji; okno rozmowy nie wraca do kreski „nowe” przy przerysowaniu (przewijanie w ruchliwych pokojach);
   pakiety Linux x86_64 (tar.gz, deb, AppImage) i Android (APK arm – aarch64 i armv7, APK x86_64).
+  Wydanie 0.9.3 (2026-12-14): komunikaty okna głównego jako wpisy widoku „Powiadomienia” zamiast pasków; lista
+  pokoi sieci dodatków w widoku „Czaty”; API 3 wtyczek: przeczytane w innym programie (`read-elsewhere`), strefa
+  czasowa (`host.utc_offset`), wpisy w „Powiadomieniach” dla wtyczek sieci (`news`), pobieranie porcjami
+  (`Range`); pakiety Linux x86_64 (tar.gz, deb, AppImage) i Android (APK arm – aarch64 i armv7, APK x86_64).
   Wydanie 0.9.1 (2026-12-13): konflikt zasobów jak w AQQ 3, zasoby kontaktu (priorytet, wybór zasobu, zakładka
   kontakt/zasób), poprawka czarnych okien po zamknięciu okna dialogowego (WebKitGTK 2.54), podmenu i pasek
   narzędzi w wąskich oknach, ramka skórki bez kompozytora, koniec rozmowy bez odbioru po 60 s; pakiety Linux
