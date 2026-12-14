@@ -1790,6 +1790,9 @@ commit w programie, potem w `Hejka-GG`):
 12. ✅ **Powiadomienia z sieci wtyczek** (2026-12-14, program 0.9.3): wtyczka protokołowa API 3 może prosić o `news`
    i wysyłać `news-source`/`news-item` (sprawdza je program, jak dla JS – `PluginHost::news`). Testy
    `api3_news_to_program`, `protocol_news_from_api3`. Dodatki: ✅ Discord (wzmianki z kanałów spoza pokojów).
+13. ✅ **Pobieranie porcjami** (2026-12-14, program 0.9.3): `http-request` przyjmuje nagłówek `Range` (jeden
+   przedział `bytes=od-[do]`), odpowiedź przekazuje `Content-Range` – plik większy niż 1 MiB (limit odpowiedzi)
+   wtyczka pobiera kawałkami. Test `headers_and_forms_are_checked`. Dodatki: ✅ Discord (odbiór plików).
 
 ## Etap 9b – IRC (dodatek, ponad AQQ) ◐
 

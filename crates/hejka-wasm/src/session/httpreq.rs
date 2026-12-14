@@ -50,14 +50,29 @@ pub fn request_header_allowed(name: &str) -> bool {
             // a wtyczka sięga tylko hostów z listy „http”.
             | "origin"
             | "referer"
+            // Pobieranie pliku porcjami (odpowiedź ma najwyżej 1 MiB) – wartość: [`range_ok`].
+            | "range"
     ) || (n.starts_with("x-") && !n.starts_with("x-forwarded-") && n != "x-real-ip")
+}
+
+/// Wartość `Range`: jeden przedział bajtów `bytes=<od>-[<do>]`.
+pub fn range_ok(value: &str) -> bool {
+    let Some((from, to)) = value.strip_prefix("bytes=").and_then(|r| r.split_once('-')) else {
+        return false;
+    };
+    let num = |s: &str| (1..=15).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_digit());
+    num(from)
+        && (to.is_empty() || num(to))
+        && to
+            .parse::<u64>()
+            .map_or(true, |t| from.parse::<u64>().is_ok_and(|f| f <= t))
 }
 
 /// Nagłówek odpowiedzi przekazywany wtyczce (bez ciasteczek).
 fn reply_header_allowed(name: &str) -> bool {
     matches!(
         name,
-        "content-type" | "location" | "etag" | "retry-after" | "last-modified"
+        "content-type" | "location" | "etag" | "retry-after" | "last-modified" | "content-range"
     ) || name.starts_with("x-")
 }
 
@@ -162,7 +177,10 @@ impl Session {
                 }
                 for (name, value) in m {
                     let value = value.as_str().ok_or("„headers”: wartości – tekst")?;
-                    if !request_header_allowed(name) || !http::header_value_ok(value) {
+                    if !request_header_allowed(name)
+                        || !http::header_value_ok(value)
+                        || (name.eq_ignore_ascii_case("range") && !range_ok(value))
+                    {
                         // Bez wartości w komunikacie – może to być token.
                         return Err(format!(
                             "niedozwolony nagłówek „{}”",
@@ -351,6 +369,22 @@ mod tests {
             "X-Real-IP",
         ] {
             assert!(!request_header_allowed(bad), "{bad}");
+        }
+        assert!(request_header_allowed("Range"));
+        assert!(reply_header_allowed("content-range"));
+        for ok in ["bytes=0-1048575", "bytes=1048576-", "bytes=5-5"] {
+            assert!(range_ok(ok), "{ok}");
+        }
+        for bad in [
+            "bytes=",
+            "bytes=-5",
+            "bytes=5-1",
+            "bytes=0-1,5-9",
+            "items=0-1",
+            "bytes=a-b",
+            "bytes=1234567890123456-",
+        ] {
+            assert!(!range_ok(bad), "{bad}");
         }
         assert!(!reply_header_allowed("set-cookie"));
         assert!(reply_header_allowed("x-gged-target-path"));
