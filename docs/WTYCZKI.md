@@ -585,9 +585,9 @@ wiedzieć, czemu nic się nie otworzyło).
 | `file-next` | 3 | `transfer`, `max` (bajty, do 64 KiB; domyślnie 64 KiB) | prośba o porcję wysyłanego pliku – odpowiedź `file-read` |
 | `file-done` | 3 | `transfer` | koniec: odbiór – po wszystkich bajtach (wcześniej – błąd), wysyłka – plik dotarł |
 | `file-error` | 3 | `transfer`, `text` | transfer nieudany (błąd w oknie Transfery plików) |
-| `room-joined` | 3 | `room` (identyfikator jak login), `title` (do 200 znaków, może nie być), `participants` (loginy, do 100) | sesja jest w konferencji – okno pokoju programu; drugi raz – nowi uczestnicy i tytuł |
-| `room-participant` | 3 | `room`, `id`, `present` | uczestnik doszedł albo wyszedł |
-| `room-message` | 3 | `room`, `from`, `body`, `time` jak w `message`; `sent: true` zamiast `from` – własna z innego programu | wiadomość w konferencji (okno pokoju, archiwum) |
+| `room-joined` | 3 | `room` (identyfikator jak login), `title` (do 200 znaków, może nie być), `participants` (loginy, do 100); od 0.9.2 `nick` – własny pseudonim w pokoju (bez – login konta) | sesja jest w konferencji – okno pokoju programu; drugi raz – nowi uczestnicy i tytuł |
+| `room-participant` | 3 | `room`, `id`, `present`; od 0.9.2 `nick` – nazwa wyświetlana uczestnika (do 64 znaków; powtórzona u innej osoby – z loginem w nawiasie; bez – login) | uczestnik doszedł albo wyszedł |
+| `room-message` | 3 | `room`, `from`, `body`, `time` jak w `message`; `sent: true` zamiast `from` – własna z innego programu; od 0.9.2 `nick` jak w `room-participant` (nowa nazwa zmienia wpis na liście uczestników) | wiadomość w konferencji (okno pokoju, archiwum) |
 | `room-left` | 3 | `room`, `reason` (może nie być) | sesja nie jest już w konferencji |
 | `room-invitation` | 3 | `room`, `from`, `text` (może nie być) | zaproszenie – program pyta użytkownika (zdarzenie `room-invite-reply`); wtyczka, która wchodzi sama (ustawienie sieci), wysyła od razu `room-joined` |
 | `keypair-create` | 3 | `request` (własny numer), `kind` (`rsa-oaep-2048`) | program liczy parę kluczy RSA-2048 (natywnie, losowość systemu) – wynik `keypair`; najwyżej 4 klucze naraz na sesję (od 0.9.2) |

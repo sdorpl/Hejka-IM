@@ -1439,6 +1439,43 @@ async fn api3_rooms() {
         next(&mut rx).await,
         Event::Occupant { removed: true, occupant, .. } if occupant.nick == "bob"
     ));
+    // Pseudonim (od 0.9.2): wpis pod loginem znika, pojawia się pseudonim; powtórzony – z loginem.
+    peer.act(
+        "room-message",
+        json!({ "room": "k1", "from": "ala", "nick": "Ala\u{7} Nowak", "body": "Już z nazwą" }),
+    );
+    assert!(matches!(
+        next(&mut rx).await,
+        Event::Occupant { removed: true, occupant, .. } if occupant.nick == "ala"
+    ));
+    assert!(matches!(
+        next(&mut rx).await,
+        Event::Occupant { removed: false, occupant, .. }
+            if occupant.nick == "Ala  Nowak" && occupant.jid.as_deref() == Some("ala@demo")
+    ));
+    assert!(matches!(
+        next(&mut rx).await,
+        Event::RoomMessage { nick, .. } if nick == "Ala  Nowak"
+    ));
+    peer.act(
+        "room-participant",
+        json!({ "room": "k1", "id": "ola", "nick": "Ala  Nowak", "present": true }),
+    );
+    next(&mut rx).await;
+    assert!(matches!(
+        next(&mut rx).await,
+        Event::Occupant { removed: false, occupant, .. } if occupant.nick == "Ala  Nowak (ola)"
+    ));
+    // Ta sama nazwa drugi raz – bez zmian na liście.
+    peer.act(
+        "room-message",
+        json!({ "room": "k1", "from": "ala", "nick": "Ala  Nowak", "body": "x" }),
+    );
+    let ev = next(&mut rx).await;
+    assert!(
+        matches!(&ev, Event::RoomMessage { nick, .. } if nick == "Ala  Nowak"),
+        "{ev:?}"
+    );
     // Własna wiadomość: od razu w oknie (sieć jej nie odsyła) i do wtyczki.
     handle.send(Command::SendRoomMessage {
         room: "k1@rooms.demo".into(),

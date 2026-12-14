@@ -35,10 +35,20 @@ async function load() {
     if (document.hasFocus()) return activate(k);
     view.active = k;
   }
-  render();
+  // Ta sama rozmowa (np. nowa karta w tle) – bez przewijania; inna – od kreski „nowe”.
+  if (view.active && view.active === shown) {
+    renderTabs();
+    refreshMessages();
+    renderRoom();
+    renderStranger();
+    renderStatus();
+  } else render();
 }
+/** Rozmowa ostatnio pokazana przez `render` (przerysowanie tej samej – bez przewijania). */
+var shown = null;
 
 function render() {
+  shown = view.active;
   renderTabs();
   renderMessages();
   renderRoom();
@@ -321,12 +331,11 @@ function cancelCompose() {
 }
 $("#compose-cancel").addEventListener("click", () => { cancelCompose(); $("#input").focus(); });
 
-/** Zmieniony wiersz (przeczytany, poprawiony, wycofany, reakcje) – bez przewijania okna. */
-function replaceLine(c, line) {
-  const i = c.lines.findIndex((l) => l.id === line.id);
-  if (i < 0) return;
-  c.lines[i] = { ...c.lines[i], ...line };
-  if (key(c) !== view.active) return;
+/** Wiersze od nowa bez przewijania okna: przy dole zostaje przy dole, przewinięty – w miejscu. Tylko
+ *  przełączenie rozmowy (`renderMessages`) ustawia widok od kreski „nowe”; przerysowanie (doręczenie,
+ *  emotikony, odnośniki wtyczek, szablony) nie może wracać do kreski – w ruchliwym pokoju bez fokusu
+ *  widok przestawałby iść za nowymi wiadomościami. */
+function refreshMessages() {
   const box = $("#messages");
   const atEnd = stickToEnd;
   const top = box.scrollTop;
@@ -334,6 +343,15 @@ function replaceLine(c, line) {
   stickToEnd = atEnd;
   if (atEnd) scrollToEnd();
   else box.scrollTop = top;
+}
+
+/** Zmieniony wiersz (przeczytany, poprawiony, wycofany, reakcje) – bez przewijania okna. */
+function replaceLine(c, line) {
+  const i = c.lines.findIndex((l) => l.id === line.id);
+  if (i < 0) return;
+  c.lines[i] = { ...c.lines[i], ...line };
+  if (key(c) !== view.active) return;
+  refreshMessages();
 }
 
 // ------------------------------------------------------------------ pliki: odnośnik jako załącznik
@@ -1176,11 +1194,7 @@ function appendLine(c, line) {
     // Plik i jego odnośnik (para – `mediaPairs`): cały widok od nowa, żeby powstał jeden dymek.
     if (prev && ((mediaOf(line) && linkOf(prev)) || (linkOf(line) && mediaOf(prev)))) {
       if (!line.incoming) stickToEnd = true;
-      const atEnd = stickToEnd;
-      const top = box.scrollTop;
-      renderMessages();
-      if (atEnd) scrollToEnd();
-      else box.scrollTop = top;
+      refreshMessages();
       renderStatus();
       return;
     }
@@ -1357,7 +1371,7 @@ listen("chat-delivered", ({ account, jid, line }) => {
   const l = c && c.lines.find((x) => x.id === line);
   if (!l) return;
   l.delivered = true;
-  if (key(c) === view.active) renderMessages();
+  if (key(c) === view.active) refreshMessages();
 });
 
 listen("chat-state", ({ account, jid, state }) => {
@@ -1427,7 +1441,7 @@ listen("room-changed", async ({ account, room }) => {
 
 async function rerender() {
   await Hejka.emoticons();
-  renderMessages();
+  refreshMessages();
   renderStatus();
 }
 
@@ -1540,7 +1554,7 @@ function pluginsUi() {
 }
 listen("plugins-changed", pluginsUi);
 // Własne odnośniki wtyczek (API 3, plugin.links) – wiersze rozmowy od nowa.
-document.addEventListener("hejka-plugin-links", () => renderMessages());
+document.addEventListener("hejka-plugin-links", () => refreshMessages());
 listen("plugins-ui-changed", pluginsUi);
 pluginsUi();
 
@@ -1554,7 +1568,7 @@ Hejka.defineSkeleton("chat-body", {
   toolbar: $("#toolbar"), chatbar: $("#chatbar"),
 }, { compose: { before: "input" }, voice: { before: "input" }, send: "input" });
 Hejka.onTemplates(() => {
-  renderMessages();
+  refreshMessages();
   renderRoom();
 });
 

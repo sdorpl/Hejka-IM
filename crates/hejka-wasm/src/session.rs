@@ -410,6 +410,8 @@ struct Session {
     network_grant: Option<Instant>,
     /// Konferencje, w których sesja jest, i zaproszenia czekające na odpowiedź (identyfikatory).
     rooms: HashSet<String>,
+    /// Pseudonimy w konferencjach (API 3 `nick`): pokój → (login → pseudonim); "" – własny.
+    room_nicks: HashMap<String, HashMap<String, String>>,
     invites: HashSet<String>,
     /// Transfery plików w toku (numer → stan).
     transfers: files::Transfers,
@@ -472,6 +474,7 @@ async fn run(
         typed_passwords: Vec::new(),
         network_grant: None,
         rooms: HashSet::new(),
+        room_nicks: HashMap::new(),
         invites: HashSet::new(),
         transfers: HashMap::new(),
         file_grant: None,

@@ -7,6 +7,10 @@
 //! w pokoju), własny – login konta. Sieci zwykle nie odsyłają własnej wiadomości do pokoju,
 //! więc wysłaną wiadomość sesja od razu pokazuje jako własną.
 //!
+//! Pseudonim uczestnika (API 3, od 0.9.2): `nick` w `room-joined` (własny), `room-participant`
+//! i `room-message` – nazwa wyświetlana zamiast loginu (np. nazwa na serwerze Discorda); powtórzony
+//! u innej osoby – z loginem w nawiasie. Bez `nick` – login.
+//!
 //! Granica danych: identyfikatory pokojów i uczestników jak loginy ([`valid_id`]), do
 //! [`MAX_ROOMS`] pokojów i [`MAX_INVITES`] zaproszeń naraz, do [`MAX_PARTICIPANTS`] osób w akcji;
 //! zdarzenia z pokojów, w których sesja nie jest – odrzucane.
@@ -26,6 +30,15 @@ pub const MAX_INVITES: usize = 32;
 pub const MAX_PARTICIPANTS: usize = 100;
 /// Najdłuższy tytuł pokoju (znaki).
 const MAX_TITLE: usize = 200;
+/// Najdłuższy pseudonim uczestnika (znaki).
+const MAX_NICK: usize = 64;
+
+/// Pseudonim z akcji (`nick`, przycięty); brak albo pusty – `None`.
+fn nick_arg(args: &Value) -> Option<String> {
+    let n = contact::clean_text(args.get("nick")?.as_str()?, MAX_NICK);
+    let n = n.trim();
+    (!n.is_empty()).then(|| n.to_owned())
+}
 
 impl Session {
     pub(super) fn rooms_on(&self) -> bool {
@@ -44,15 +57,73 @@ impl Session {
         (rest.eq_ignore_ascii_case(&self.cfg.domain) && valid_id(local)).then_some(local)
     }
 
-    fn occupant(&self, id: &str) -> Occupant {
+    /// Pseudonim uczestnika `id` w pokoju `room` (własny – klucz pusty).
+    fn nick_of(&self, room: &str, id: &str) -> String {
+        let key = if id == self.cfg.login { "" } else { id };
+        self.room_nicks
+            .get(room)
+            .and_then(|m| m.get(key))
+            .cloned()
+            .unwrap_or_else(|| id.to_owned())
+    }
+
+    /// Zapamiętuje pseudonim; zwraca poprzedni, gdy się zmienił. Powtórzony u innej osoby –
+    /// z loginem w nawiasie.
+    fn set_nick(&mut self, room: &str, id: &str, nick: String) -> Option<String> {
+        let own = id == self.cfg.login;
+        let old = self.nick_of(room, id);
+        let map = self.room_nicks.entry(room.to_owned()).or_default();
+        let key = if own { String::new() } else { id.to_owned() };
+        let taken = map.iter().any(|(k, v)| *k != key && *v == nick);
+        let nick = if taken {
+            format!("{nick} ({id})")
+        } else {
+            nick
+        };
+        if map.len() >= 5000 && !map.contains_key(&key) {
+            return None;
+        }
+        map.insert(key, nick.clone());
+        (old != nick).then_some(old)
+    }
+
+    fn occupant(&self, room: &str, id: &str) -> Occupant {
         Occupant {
-            nick: id.to_owned(),
+            nick: self.nick_of(room, id),
             jid: Some(self.jid(id)),
             affiliation: Affiliation::None,
             role: Role::Participant,
             availability: Availability::Available,
             status: String::new(),
         }
+    }
+
+    /// Nowy pseudonim uczestnika: stary wpis znika z listy, nowy się pojawia.
+    /// Zwraca, czy wpis się zmienił (nowy już wysłany).
+    fn rename(&mut self, id: &str, room: &str, who: &str, nick: Option<String>) -> bool {
+        let Some(nick) = nick else { return false };
+        if who == self.cfg.login {
+            return false;
+        }
+        if let Some(old) = self.set_nick(id, who, nick) {
+            // Poprzedni wpis (pod loginem albo starym pseudonimem) – usunięcie nieznanego nic nie robi.
+            let mut gone = self.occupant(id, who);
+            gone.nick = old;
+            self.emit(Event::Occupant {
+                room: room.to_owned(),
+                occupant: gone,
+                removed: true,
+                new_nick: None,
+            });
+            self.emit(Event::Occupant {
+                room: room.to_owned(),
+                occupant: self.occupant(id, who),
+                removed: false,
+                new_nick: None,
+            });
+            return true;
+        }
+        false
     }
 
     fn room_error(&self, room: &str, text: &str) {
@@ -109,7 +180,7 @@ impl Session {
             Command::SendRoomMessage { body, .. } => {
                 self.emit(Event::RoomMessage {
                     room: room.clone(),
-                    nick: self.cfg.login.clone(),
+                    nick: self.nick_of(&id, &self.cfg.login),
                     body: body.clone(),
                     time: None,
                     truncated: false,
@@ -194,14 +265,18 @@ impl Session {
                 self.invites.remove(&id);
                 self.rooms.insert(id.clone());
                 if fresh {
+                    if let Some(n) = nick_arg(args) {
+                        let login = self.cfg.login.clone();
+                        self.set_nick(&id, &login, n);
+                    }
                     self.emit(Event::RoomJoined {
                         room: room.clone(),
-                        nick: self.cfg.login.clone(),
+                        nick: self.nick_of(&id, &self.cfg.login),
                         created: false,
                     });
                     self.emit(Event::Occupant {
                         room: room.clone(),
-                        occupant: self.occupant(&self.cfg.login),
+                        occupant: self.occupant(&id, &self.cfg.login),
                         removed: false,
                         new_nick: None,
                     });
@@ -210,7 +285,7 @@ impl Session {
                     if valid_id(p) && p != self.cfg.login {
                         self.emit(Event::Occupant {
                             room: room.clone(),
-                            occupant: self.occupant(p),
+                            occupant: self.occupant(&id, p),
                             removed: false,
                             new_nick: None,
                         });
@@ -241,9 +316,13 @@ impl Session {
                     .get("present")
                     .and_then(Value::as_bool)
                     .ok_or("brak „present”")?;
+                let who = who.to_owned();
+                if present && self.rename(&id, &room, &who, nick_arg(args)) {
+                    return Ok(());
+                }
                 self.emit(Event::Occupant {
                     room,
-                    occupant: self.occupant(who),
+                    occupant: self.occupant(&id, &who),
                     removed: !present,
                     new_nick: None,
                 });
@@ -260,9 +339,11 @@ impl Session {
                 }
                 // `sent: true` – własna wiadomość wysłana z innego programu na tym koncie.
                 let nick = if args.get("sent").and_then(Value::as_bool) == Some(true) {
-                    self.cfg.login.clone()
+                    self.nick_of(&id, &self.cfg.login)
                 } else {
-                    str_id(args, "from")?.to_owned()
+                    let from = str_id(args, "from")?.to_owned();
+                    self.rename(&id, &room, &from, nick_arg(args));
+                    self.nick_of(&id, &from)
                 };
                 self.emit(Event::RoomMessage {
                     room,
@@ -274,6 +355,7 @@ impl Session {
             }
             "room-left" => {
                 self.rooms.remove(&id);
+                self.room_nicks.remove(&id);
                 self.emit(Event::RoomLeft {
                     room,
                     reason: reason(args, "reason"),
