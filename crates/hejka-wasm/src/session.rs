@@ -18,7 +18,7 @@
 //! `dialog-reply`), identyfikatory wiadomości z potwierdzeniami (`message-ack`, `message-error`)
 //! i prośbę o uwagę w obie strony (`attention`) oraz zaczepy – wiadomości między wtyczkami
 //! (`hook-register`, `hook-send`, zdarzenie `hook`) i zapis nowego hasła konta
-//! (`account-password` – tylko hasło wpisane w oknie wtyczki), wizytówki (`vcard-get`, `vcard`)
+//! (`account-password` – hasło wpisane w oknie wtyczki albo z sieci po potwierdzeniu w oknie), wizytówki (`vcard-get`, `vcard`)
 //! konferencje sieci ([`rooms`], funkcja `rooms` w `protocol.features`), obrazki w wiadomościach
 //! ([`images`], funkcja `images`), przesyłanie plików ([`files`], funkcja `files`) i żądania
 //! HTTP do usług sieci ([`httpreq`]: `http-request` – metoda, nagłówki, treść, kod odpowiedzi).
@@ -389,6 +389,10 @@ struct Session {
     /// Hasła wpisane przez użytkownika w ostatniej odpowiedzi okna – jedyne, które wtyczka może
     /// zapisać akcją `account-password`.
     typed_passwords: Vec<String>,
+    /// Chwila ostatniej odpowiedzi użytkownika w oknie wtyczki przyciskiem `ok`, `yes` albo
+    /// `accept` – przez [`NETWORK_PASSWORD_GRANT`] po niej wtyczka może raz zapisać hasło konta
+    /// uzyskane z sieci (`account-password` z `source: "network"`, np. token po logowaniu).
+    network_grant: Option<Instant>,
     /// Konferencje, w których sesja jest, i zaproszenia czekające na odpowiedź (identyfikatory).
     rooms: HashSet<String>,
     invites: HashSet<String>,
@@ -447,6 +451,7 @@ async fn run(
         dialog: None,
         kept: None,
         typed_passwords: Vec::new(),
+        network_grant: None,
         rooms: HashSet::new(),
         invites: HashSet::new(),
         transfers: HashMap::new(),
@@ -874,6 +879,9 @@ impl Session {
                 match dialog.reply(&data) {
                     Ok(reply) => {
                         self.typed_passwords = dialog.typed_passwords(&reply);
+                        if matches!(reply["button"].as_str(), Some("ok" | "yes" | "accept")) {
+                            self.network_grant = Some(Instant::now());
+                        }
                         let keep = reply["button"].as_str().is_some_and(|b| dialog.keeps(b));
                         self.kept = keep.then(|| (dialog.request, Instant::now() + KEEP_WAIT));
                         self.dialog = None;
@@ -1537,12 +1545,27 @@ impl Session {
                     .get("password")
                     .and_then(Value::as_str)
                     .ok_or("brak „password”")?;
-                // Tylko hasło wpisane przez użytkownika w oknie wtyczki (po jego potwierdzeniu
-                // przyciskiem) – wtyczka nie podmieni hasła po cichu.
-                if !self.typed_passwords.iter().any(|p| p == password) {
-                    return Err("hasło nie pochodzi z okna wtyczki".into());
+                if args.get("source").and_then(Value::as_str) == Some("network") {
+                    // Hasło z sieci (np. token po logowaniu w oknie wtyczki) – tylko niedługo po
+                    // potwierdzeniu przez użytkownika w oknie tej sesji i raz na takie działanie.
+                    check_network_password(password)?;
+                    if !self
+                        .network_grant
+                        .is_some_and(|t| t.elapsed() <= NETWORK_PASSWORD_GRANT)
+                    {
+                        return Err(
+                            "hasło z sieci bez wcześniejszego potwierdzenia w oknie wtyczki".into(),
+                        );
+                    }
+                    self.network_grant = None;
+                } else {
+                    // Tylko hasło wpisane przez użytkownika w oknie wtyczki (po jego potwierdzeniu
+                    // przyciskiem) – wtyczka nie podmieni hasła po cichu.
+                    if !self.typed_passwords.iter().any(|p| p == password) {
+                        return Err("hasło nie pochodzi z okna wtyczki".into());
+                    }
+                    self.typed_passwords.clear();
                 }
-                self.typed_passwords.clear();
                 let secret = Secret::new(password.to_owned()).map_err(|e| e.to_string())?;
                 host.account_password(secret)?;
             }
@@ -1899,4 +1922,20 @@ fn presence_priority(args: &Value) -> Result<i8, String> {
             .and_then(|n| i8::try_from(n).ok())
             .ok_or_else(|| "„priority” poza zakresem -128..127".to_owned()),
     }
+}
+
+/// Jak długo po potwierdzeniu w oknie wtyczki można zapisać hasło konta uzyskane z sieci
+/// (`account-password` z `source: "network"` – np. logowanie kodem QR trwa, aż użytkownik
+/// zeskanuje kod telefonem).
+pub const NETWORK_PASSWORD_GRANT: Duration = Duration::from_secs(600);
+/// Najdłuższe hasło konta z sieci (bajty).
+pub const MAX_NETWORK_PASSWORD: usize = 4096;
+
+/// Hasło konta uzyskane z sieci: niepuste, do [`MAX_NETWORK_PASSWORD`] bajtów, bez znaków
+/// sterujących.
+fn check_network_password(p: &str) -> Result<(), String> {
+    if p.is_empty() || p.len() > MAX_NETWORK_PASSWORD || p.chars().any(char::is_control) {
+        return Err("złe hasło z sieci (puste, za długie albo ze znakami sterującymi)".into());
+    }
+    Ok(())
 }

@@ -821,6 +821,71 @@ async fn api3_account_password() {
     until(&mut rx, |e| *e == Event::Closed).await;
 }
 
+/// API 3: hasło z sieci (`source: "network"`) – tylko po potwierdzeniu w oknie wtyczki, raz,
+/// bez znaków sterujących i do limitu długości.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_account_password_from_network() {
+    let host = Arc::new(TestHost::default());
+    let mut cfg = config(3, None);
+    cfg.host = Some(host.clone());
+    let (handle, mut rx, mut peer) = online(cfg).await;
+    let sync = |peer: &Peer| peer.act("storage-get", json!({ "key": "x" }));
+    // Bez okna – odmowa.
+    peer.act(
+        "account-password",
+        json!({ "password": "tok-0", "source": "network" }),
+    );
+    peer.act(
+        "dialog",
+        json!({ "request": 4, "title": "Logowanie", "buttons": ["ok", "cancel"] }),
+    );
+    sync(&peer);
+    peer.event("storage").await;
+    // „Anuluj” nie upoważnia.
+    handle.send(Command::Plugin {
+        name: "dialog-reply".into(),
+        data: json!({ "request": 4, "button": "cancel", "values": {} }),
+    });
+    peer.event("dialog-reply").await;
+    peer.act(
+        "account-password",
+        json!({ "password": "tok-1", "source": "network" }),
+    );
+    peer.act(
+        "dialog",
+        json!({ "request": 5, "title": "Logowanie", "buttons": ["ok", "cancel"] }),
+    );
+    sync(&peer);
+    peer.event("storage").await;
+    handle.send(Command::Plugin {
+        name: "dialog-reply".into(),
+        data: json!({ "request": 5, "button": "ok", "values": {} }),
+    });
+    peer.event("dialog-reply").await;
+    // Złe (sterujące, za długie) – odrzucone bez zużycia; dobre – raz.
+    peer.act(
+        "account-password",
+        json!({ "password": "a\nb", "source": "network" }),
+    );
+    peer.act(
+        "account-password",
+        json!({ "password": "x".repeat(5000), "source": "network" }),
+    );
+    peer.act(
+        "account-password",
+        json!({ "password": "tok-2", "source": "network" }),
+    );
+    peer.act(
+        "account-password",
+        json!({ "password": "tok-3", "source": "network" }),
+    );
+    sync(&peer);
+    peer.event("storage").await;
+    assert_eq!(*host.passwords.lock().unwrap(), ["tok-2"]);
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+}
+
 /// API 3: opis stanu przycięty do limitu sieci.
 #[tokio::test(flavor = "multi_thread")]
 async fn api3_description_limit() {
