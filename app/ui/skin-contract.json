@@ -620,6 +620,7 @@
         "messages": "wiadomości i uczestnicy (#middle)",
         "tabs": "pasek zakładek (#tabs)",
         "compose": "pasek odpowiedzi albo poprawki (#compose-note; nieobowiązkowe – brak: program wstawia go przed polem wpisywania)",
+        "voice": "podgląd nagranej wiadomości głosowej przed wysłaniem (#voice-preview; nieobowiązkowe – brak: program wstawia go przed polem wpisywania)",
         "input": "pole wpisywania (#input)",
         "send": "przycisk „Wyślij” nowego interfejsu telefonu (#touch-send; nieobowiązkowe – brak: program wstawia go za polem wpisywania)",
         "toolbar": "pasek narzędzi (#toolbar)",
@@ -627,6 +628,7 @@
       },
       "optional": [
         "compose",
+        "voice",
         "send"
       ]
     },

@@ -106,11 +106,6 @@
               data-hk-icon="view-notifications"><span class="view-badge" hidden></span></button>
     </nav>
 
-    <div id="compact-menu" class="menu-items" role="menu" aria-label="Menu" hidden>
-      <div class="compact-tabs" role="tablist"></div>
-      <div class="compact-host"></div>
-    </div>
-
     <section id="me" class="card">
       <button type="button" id="me-state" class="avatar state-button" title="Zmień stan" data-action="state-menu">
         <span class="status-dot" data-status="unavailable" aria-hidden="true"></span>
@@ -129,6 +124,12 @@
       </div>
     </section>
   </header>
+
+  <!-- Menu kompaktowe (position: fixed) poza #top: #top znika, gdy szkielet skórki wyjmie z niego miejsca. -->
+  <div id="compact-menu" class="menu-items" role="menu" aria-label="Menu" hidden>
+    <div class="compact-tabs" role="tablist"></div>
+    <div class="compact-host"></div>
+  </div>
 
   <div id="notices" aria-live="polite"></div>
   <div id="auth-requests"></div>

@@ -3,7 +3,7 @@
   "kind": "skin",
   "id": "grafitowa",
   "name": "Grafitowa",
-  "version": "2.0",
+  "version": "2.1",
   "author": "Hejka IM (na wzór kompozycji ProStandard)",
   "description": "Ciemnografitowa kompozycja na wzór kompozycji ProStandard (odmiana Standard): grafitowa ramka i gładkie tło, karta profilu i grupy jako zaokrąglone czarne paski z przyciskiem [–], żółte nazwy grup, profil i liczniki, białe kontakty oddzielone liniami, wiadomości w ciemnych blokach z nagłówkiem „Nadawca :: identyfikator” i datą po prawej.",
   "license": "MIT",

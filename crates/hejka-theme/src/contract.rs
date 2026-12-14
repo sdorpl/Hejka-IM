@@ -352,6 +352,120 @@ mod tests {
         assert!(checked > 50, "za mało sprawdzonych części: {checked}");
     }
 
+    /// Pojemniki programu, z których szkielet skórki wyjmuje elementy (np. `#top`, `#bottom`), mają tylko
+    /// miejsca szkieletu: inny element zostaje w pojemniku, pojemnik nie znika i w oknie zostaje puste pole
+    /// (tak było z `#voice-preview` – wolne 120 px pod paskiem stanu rozmowy we wszystkich skórkach ze
+    /// szkieletem). Nowy element w takim pojemniku = nowe miejsce w kontrakcie i w `defineSkeleton`.
+    #[test]
+    fn skeleton_containers_hold_only_slots() {
+        const VOID: &[&str] = &[
+            "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source",
+            "track", "wbr",
+        ];
+        let ui = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../app/ui");
+        let c = contract();
+        let mut checked = 0;
+        for (name, t) in c.templates.iter().filter(|(_, t)| t.skeleton) {
+            let html = std::fs::read_to_string(ui.join(&c.windows[&t.window].file)).unwrap();
+            // Identyfikatory miejsc z opisów kontraktu: „… (#id…”.
+            let slots: BTreeSet<&str> = t
+                .slots
+                .values()
+                .filter_map(|d| {
+                    let rest = &d[d.find("(#")? + 2..];
+                    Some(&rest[..rest.find([')', ';'])?])
+                })
+                .collect();
+            assert_eq!(
+                slots.len(),
+                t.slots.len(),
+                "{name}: miejsce bez (#id) w opisie"
+            );
+            // Elementy pliku okna: (id, id rodzica; "" – <body> albo wyżej, "?" – rodzic bez id).
+            let mut stack: Vec<(String, String)> = Vec::new();
+            let mut elements: Vec<(String, String)> = Vec::new();
+            let mut rest = html.as_str();
+            while let Some(at) = rest.find('<') {
+                rest = &rest[at..];
+                if let Some(r) = rest.strip_prefix("<!--") {
+                    rest = &r[r.find("-->").unwrap() + 3..];
+                    continue;
+                }
+                // Koniec znacznika poza cudzysłowami.
+                let mut quote = None;
+                let end = rest
+                    .char_indices()
+                    .find(|&(_, ch)| match (quote, ch) {
+                        (None, '"' | '\'') => {
+                            quote = Some(ch);
+                            false
+                        }
+                        (Some(q), _) if q == ch => {
+                            quote = None;
+                            false
+                        }
+                        (None, '>') => true,
+                        _ => false,
+                    })
+                    .unwrap()
+                    .0;
+                let tag = &rest[1..end];
+                rest = &rest[end + 1..];
+                if tag.starts_with('!') {
+                    continue;
+                }
+                let tag_name: String = tag
+                    .trim_start_matches('/')
+                    .chars()
+                    .take_while(char::is_ascii_alphanumeric)
+                    .collect();
+                if tag.starts_with('/') {
+                    let (open, _) = stack.pop().unwrap();
+                    assert_eq!(open, tag_name, "{}: niedomknięty znacznik", t.window);
+                    continue;
+                }
+                let id = tag
+                    .split_once(" id=\"")
+                    .map(|(_, r)| r[..r.find('"').unwrap()].to_string())
+                    .unwrap_or_default();
+                let parent = match stack.last() {
+                    Some((_, p)) => p.clone(),
+                    None => String::new(),
+                };
+                if tag_name == "script" {
+                    rest = &rest[rest.find("</script>").unwrap() + 9..];
+                    continue;
+                }
+                elements.push((id.clone(), parent));
+                if !VOID.contains(&tag_name.as_str()) && !tag.ends_with('/') {
+                    let own = match tag_name.as_str() {
+                        "html" | "head" | "body" => String::new(),
+                        _ if id.is_empty() => "?".to_string(),
+                        _ => id,
+                    };
+                    stack.push((tag_name, own));
+                }
+            }
+            let containers: BTreeSet<&str> = elements
+                .iter()
+                .filter(|(id, p)| slots.contains(id.as_str()) && !p.is_empty())
+                .map(|(_, p)| p.as_str())
+                .collect();
+            for box_id in containers {
+                for (id, _) in elements.iter().filter(|(_, p)| p == box_id) {
+                    assert!(
+                        slots.contains(id.as_str()),
+                        "{name}: element {:?} w #{box_id} nie jest miejscem szkieletu – zostanie w pojemniku \
+                         i pojemnik nie zniknie",
+                        if id.is_empty() { "bez id" } else { id.as_str() }
+                    );
+                    checked += 1;
+                }
+            }
+        }
+        assert!(checked > 5, "za mało sprawdzonych elementów: {checked}");
+    }
+
     #[test]
     fn authors_guide_lists_the_whole_contract() {
         let doc = include_str!("../../../docs/DODATKI.md");

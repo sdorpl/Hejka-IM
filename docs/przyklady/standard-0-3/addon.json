@@ -3,7 +3,7 @@
   "kind": "skin",
   "id": "standard-0-3",
   "name": "Standard 0.3",
-  "version": "2.0",
+  "version": "2.1",
   "author": "Hejka IM (na podstawie AQQ 3.0.2.82)",
   "description": "Ciemnogranatowa kompozycja na wzór kompozycji Standard z AQQ 3.0.2.82: wąska ciemna ramka z belką i przyciskami w kwadratach, duże ikony widoków, karta profilu i grupy jako zaokrąglone ciemne paski z przyciskiem [–], licznikiem i kulką, tło z promieniami, zaznaczony kontakt na granatowym pasie z identyfikatorem kursywą, wiadomości w ciemnych blokach z nagłówkiem i datą.",
   "license": "MIT",

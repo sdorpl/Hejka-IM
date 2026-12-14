@@ -526,9 +526,11 @@ wychodząca).
   miejsce obowiązkowe poza „optional” (bez niego program wstawia element obok pola wpisywania). Miejsca: `notices`
   (komunikaty (#notices)), `topic` (temat pokoju (#room-head)), `messages` (wiadomości i uczestnicy (#middle)), `tabs`
   (pasek zakładek (#tabs)), `compose` (pasek odpowiedzi albo poprawki (#compose-note; nieobowiązkowe – brak: program
-  wstawia go przed polem wpisywania)), `input` (pole wpisywania (#input)), `send` (przycisk „Wyślij” nowego interfejsu
-  telefonu (#touch-send; nieobowiązkowe – brak: program wstawia go za polem wpisywania)), `toolbar` (pasek narzędzi
-  (#toolbar)), `chatbar` (pasek stanu rozmowy (#chatbar)). Nieobowiązkowe: `compose`, `send`.
+  wstawia go przed polem wpisywania)), `voice` (podgląd nagranej wiadomości głosowej przed wysłaniem (#voice-preview;
+  nieobowiązkowe – brak: program wstawia go przed polem wpisywania)), `input` (pole wpisywania (#input)), `send`
+  (przycisk „Wyślij” nowego interfejsu telefonu (#touch-send; nieobowiązkowe – brak: program wstawia go za polem
+  wpisywania)), `toolbar` (pasek narzędzi (#toolbar)), `chatbar` (pasek stanu rozmowy (#chatbar)). Nieobowiązkowe:
+  `compose`, `voice`, `send`.
 - `message-in` – fragment `chat`: wiadomość przychodząca (wzór: Message/in.htm); program dokłada klasy msg, in,
   history, found, edited, retracted. Znaczniki: `{{name}}` (nadawca (nazwa kontaktu, „Ja”)), `{{jid}}` (identyfikator
   nadawcy), `{{time}}` (czas gg:mm:ss (w wynikach szukania Historii – z datą)), `{{date}}` („Dzisiaj”, „Wczoraj” albo
@@ -583,27 +585,29 @@ wbudowany – `app/ui/icons/`, podmiana – `skin.icons`):
   swoich kolorach)), `view-notifications` (pasek widoków: „Powiadomienia” – ostatnie rozmowy i zdarzenia (32 px, w
   swoich kolorach)).
 - Akcje (maska w kolorze tekstu; ikona skórki – obrazek): `emoticons` (Emotki (pasek rozmowy)), `eraser` (Gumka –
-  wyczyść okno rozmowy), `microphone` (Nagraj wiadomość głosową (pasek rozmowy)), `call` (Rozmowa głosowa), `call-video` (Rozmowa wideo), `call-end` (Zakończ albo odrzuć rozmowę), `mic-off` (Wycisz mikrofon w rozmowie), `camera-off` (Wyłącz kamerę w rozmowie), `history` (Historia rozmów),
-  `attention` (Poproś kontakt o uwagę (pasek rozmowy)), `contact-add` (Dodaj do listy kontaktów), `rooms` (Pokoje
-  rozmów, widok „Czaty”), `frame-minimize` (Ramka okna: minimalizuj), `frame-maximize` (Ramka okna: maksymalizuj),
-  `frame-restore` (Ramka okna: przywróć (okno zmaksymalizowane)), `tab-list` (Lista zakładek okna rozmów),
-  `typing-active` (Rozmówca aktywny w rozmowie), `typing-composing` (Rozmówca pisze), `typing-paused` (Rozmówca
-  przestał pisać), `typing-inactive` (Rozmówca nieaktywny), `typing-gone` (Rozmówca zamknął rozmowę), `vcard`
-  (Wizytówka), `settings` (Ustawienia), `console` (Konsola XML), `services` (Przeglądarka usług), `transport`
-  (Transporty (bramki do innych sieci)), `disconnect` (Rozłącz), `quit` (Zakończ program), `close` (Zamknij),
-  `message` (Wiadomość, rozmowa), `favorite` (Ulubione), `search` (Szukaj), `block` (Zablokuj), `refresh` (Odśwież),
-  `edit` (Zmień, edytuj), `copy` (Kopiuj), `delete` (Usuń), `up` (W górę), `down` (W dół), `open` (Otwórz), `save`
-  (Zapisz), `help` (Pomoc), `about` (O programie), `addons` (Dodatki i wtyczki), `privacy` (Prywatność, lista
-  zablokowanych), `notice-info` (Komunikat: informacja), `notice-warning` (Komunikat: ostrzeżenie), `notice-error`
-  (Komunikat: błąd), `notice-wait` (Komunikat: trwa działanie), `notice-secure` (Komunikat: połączenie szyfrowane,
-  certyfikat), `notice-ok` (Komunikat: gotowe), `account-add` (Dodaj konto), `advanced` (Zaawansowane), `command`
-  (Komendy (Ad-Hoc)), `transfers` (Transfery plików), `avatar` (Awatar), `system-look` (Wygląd systemowy), `room-add`
-  (Utwórz (nowy pokój)), `room-list` (Lista (pokoi)), `sort` (Sortowanie), `group-add` (Dodaj grupę), `collapse` (Zwiń
-  i rozwiń grupy), `import-export` (Import i eksport), `mark-read` (Oznacz jako przeczytane), `reopen` (Przywróć
-  zamknięte), `timer` (Ustawienia: automatyka), `notify` (Powiadomienia), `keyboard` (Skróty klawiaturowe), `link`
-  (Powiązania, odnośniki), `account` (Konto), `proxy` (Proxy, sieć), `skin` (Skórki), `sound` (Dźwięki),
-  `settings-basic` (Ustawienia: podstawowe (32 px)), `settings-accounts` (Ustawienia: obsługa kont (32 px)),
-  `settings-look` (Ustawienia: wygląd (32 px)).
+  wyczyść okno rozmowy), `microphone` (Nagraj wiadomość głosową (pasek rozmowy)), `call` (Rozmowa głosowa (pasek
+  rozmowy, menu kontaktu)), `call-video` (Rozmowa wideo (pasek rozmowy, menu kontaktu)), `call-end` (Zakończ albo
+  odrzuć rozmowę (okno rozmowy audio/video)), `mic-off` (Wycisz mikrofon (okno rozmowy audio/video)), `camera-off`
+  (Wyłącz kamerę (okno rozmowy audio/video)), `history` (Historia rozmów), `attention` (Poproś kontakt o uwagę (pasek
+  rozmowy)), `contact-add` (Dodaj do listy kontaktów), `rooms` (Pokoje rozmów, widok „Czaty”), `frame-minimize` (Ramka
+  okna: minimalizuj), `frame-maximize` (Ramka okna: maksymalizuj), `frame-restore` (Ramka okna: przywróć (okno
+  zmaksymalizowane)), `tab-list` (Lista zakładek okna rozmów), `typing-active` (Rozmówca aktywny w rozmowie),
+  `typing-composing` (Rozmówca pisze), `typing-paused` (Rozmówca przestał pisać), `typing-inactive` (Rozmówca
+  nieaktywny), `typing-gone` (Rozmówca zamknął rozmowę), `vcard` (Wizytówka), `settings` (Ustawienia), `console`
+  (Konsola XML), `services` (Przeglądarka usług), `transport` (Transporty (bramki do innych sieci)), `disconnect`
+  (Rozłącz), `quit` (Zakończ program), `close` (Zamknij), `message` (Wiadomość, rozmowa), `favorite` (Ulubione),
+  `search` (Szukaj), `block` (Zablokuj), `refresh` (Odśwież), `edit` (Zmień, edytuj), `copy` (Kopiuj), `delete`
+  (Usuń), `up` (W górę), `down` (W dół), `open` (Otwórz), `save` (Zapisz), `help` (Pomoc), `about` (O programie),
+  `addons` (Dodatki i wtyczki), `privacy` (Prywatność, lista zablokowanych), `notice-info` (Komunikat: informacja),
+  `notice-warning` (Komunikat: ostrzeżenie), `notice-error` (Komunikat: błąd), `notice-wait` (Komunikat: trwa
+  działanie), `notice-secure` (Komunikat: połączenie szyfrowane, certyfikat), `notice-ok` (Komunikat: gotowe),
+  `account-add` (Dodaj konto), `advanced` (Zaawansowane), `command` (Komendy (Ad-Hoc)), `transfers` (Transfery
+  plików), `avatar` (Awatar), `system-look` (Wygląd systemowy), `room-add` (Utwórz (nowy pokój)), `room-list` (Lista
+  (pokoi)), `sort` (Sortowanie), `group-add` (Dodaj grupę), `collapse` (Zwiń i rozwiń grupy), `import-export` (Import
+  i eksport), `mark-read` (Oznacz jako przeczytane), `reopen` (Przywróć zamknięte), `timer` (Ustawienia: automatyka),
+  `notify` (Powiadomienia), `keyboard` (Skróty klawiaturowe), `link` (Powiązania, odnośniki), `account` (Konto),
+  `proxy` (Proxy, sieć), `skin` (Skórki), `sound` (Dźwięki), `settings-basic` (Ustawienia: podstawowe (32 px)),
+  `settings-accounts` (Ustawienia: obsługa kont (32 px)), `settings-look` (Ustawienia: wygląd (32 px)).
 <!-- kontrakt:koniec -->
 
 ## Zestaw emotikon (`"kind": "emoticons"`)

@@ -395,7 +395,10 @@ w `hejka-theme`, test, opis w `docs/DODATKI.md`, zrzut okna.
     pojemniki `#top` / `#bottom` ukryte), `.skeleton`, `[data-hk-skeleton]`; błąd – układ programu i komunikat.
     (2026-12-10) `chat-body` – nieobowiązkowe miejsca `compose` (pasek odpowiedzi, przed polem) i `send`
     („Wyślij” telefonu, za polem): zostawały w `#bottom`, który przez to nie znikał – wolne 120 px pod paskiem
-    stanu okna rozmowy we wszystkich skórkach ze szkieletem.
+    stanu okna rozmowy we wszystkich skórkach ze szkieletem. (2026-12-14) To samo wróciło z podglądem nagrania
+    (`#voice-preview`) – nowe nieobowiązkowe miejsce `voice` (przed polem), wpisane w `rozmowa.html` skórek
+    wbudowanych (wersje +0.1); `#compact-menu` przeniesione poza `#top`. Test
+    `skeleton_containers_hold_only_slots` (hejka-theme): pojemnik szkieletu ma tylko miejsca.
     ✅ Skórka przykładowa `docs/przyklady/linie/` (11 szablonów) w `tests/examples.rs` i w `tools/screenshots.sh`
     (zrzuty 85–87). ✅ Rozdział kontraktu w `DODATKI.md` generowany z JSON (`tools/skin-contract-doc.py`).
     ✅ Fragmenty (2026-12-07): karta konta `account` (elementy karty to miejsca programu – przenoszone, nie
