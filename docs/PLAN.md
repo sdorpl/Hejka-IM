@@ -2027,6 +2027,11 @@ okna) i na Androidzie (emulator albo telefon, kopia `pl.hejka.im.test`).
   Wydanie 0.8.8 (2026-12-13): odsłuch nagrania przed wysłaniem, wiadomości głosowe jako zwykły MP4 (słyszalne
   w kliencie GG), tryb zaznaczania i poprawki telefonu, „Ustawienia GG…” z arkusza telefonu otwiera stronę
   dodatku; pakiety Linux (tar.gz, deb, AppImage), Windows (zip i instalator NSIS `-setup.exe`) i Android (APK).
+  Wydanie 0.9.2 (2026-12-14): rozmowy wideo na Linuksie (GStreamer) i rozmowy między serwerami bez STUN serwera
+  konta; API 3 wtyczek: klucze RSA programu, hasło konta uzyskane z sieci, sieć lokalna (`protocol.lan`), login
+  jak e-mail albo telefon (`protocol.login.email`), nagłówki `Origin` i `Referer`, pseudonimy uczestników
+  konferencji; okno rozmowy nie wraca do kreski „nowe” przy przerysowaniu (przewijanie w ruchliwych pokojach);
+  pakiety Linux x86_64 (tar.gz, deb, AppImage) i Android (APK arm – aarch64 i armv7, APK x86_64).
   Wydanie 0.9.1 (2026-12-13): konflikt zasobów jak w AQQ 3, zasoby kontaktu (priorytet, wybór zasobu, zakładka
   kontakt/zasób), poprawka czarnych okien po zamknięciu okna dialogowego (WebKitGTK 2.54), podmenu i pasek
   narzędzi w wąskich oknach, ramka skórki bez kompozytora, koniec rozmowy bez odbioru po 60 s; pakiety Linux
