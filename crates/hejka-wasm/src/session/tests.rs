@@ -1368,6 +1368,98 @@ fn http_post_body() {
     assert!(post_body(&json!({ "type": "text/plain\r\nX-A: 1" })).is_err());
 }
 
+/// Lista pokoi sieci w widoku „Czaty” (API 3, `room-list`): usługa `rooms.<domena>`, foldery jako
+/// węzły, opis pokoju z odpowiedzi, błąd wtyczki, wejście z listy.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_room_list() {
+    let mut cfg = config(3, None);
+    cfg.features = vec!["rooms".into(), "room-list".into()];
+    let (handle, mut rx, mut peer) = online(cfg).await;
+    let q = |query, jid: &str, node: Option<&str>| Command::Query {
+        query,
+        jid: jid.into(),
+        node: node.map(Into::into),
+    };
+    handle.send(q(hejka_xmpp::Query::DiscoInfo, "rooms.demo", None));
+    match next(&mut rx).await {
+        Event::DiscoInfo {
+            jid, identities, ..
+        } => {
+            assert_eq!(jid, "rooms.demo");
+            assert_eq!(identities[0].category, "conference");
+        }
+        e => panic!("{e:?}"),
+    }
+    handle.send(q(hejka_xmpp::Query::DiscoItems, "rooms.demo", None));
+    assert_eq!(
+        peer.event("room-list").await,
+        json!({ "request": 1, "folder": null })
+    );
+    // Odpowiedź na inne zapytanie – odrzucona.
+    peer.act("room-list", json!({ "request": 7, "items": [] }));
+    peer.act(
+        "room-list",
+        json!({ "request": 1, "items": [
+            { "id": "g1", "name": "Serwer\u{7} Pierwszy", "folder": true, "count": 3 },
+            { "id": "zły adres@x", "name": "pominięty" },
+            { "id": "c1", "name": "#ogolny", "group": "Ogólne", "count": 5, "topic": "Witaj" }
+        ] }),
+    );
+    match next(&mut rx).await {
+        Event::DiscoItems { jid, node, items } => {
+            assert_eq!(jid, "rooms.demo");
+            assert_eq!(node, None);
+            assert_eq!(items.len(), 2);
+            assert_eq!(items[0].jid, "rooms.demo");
+            assert_eq!(items[0].node.as_deref(), Some("g1"));
+            assert_eq!(items[0].name, "Serwer  Pierwszy");
+            assert_eq!(items[1].jid, "c1@rooms.demo");
+        }
+        e => panic!("{e:?}"),
+    }
+    handle.send(q(hejka_xmpp::Query::DiscoInfo, "c1@rooms.demo", None));
+    match next(&mut rx).await {
+        Event::DiscoInfo {
+            identities,
+            extended,
+            ..
+        } => {
+            assert_eq!(identities[0].name, "#ogolny");
+            assert!(extended.contains(&("muc#roominfo_occupants".into(), "5".into())));
+            assert!(extended.contains(&("x-hejka#group".into(), "Ogólne".into())));
+        }
+        e => panic!("{e:?}"),
+    }
+    handle.send(q(hejka_xmpp::Query::DiscoInfo, "rooms.demo", Some("g1")));
+    match next(&mut rx).await {
+        Event::DiscoInfo { node, extended, .. } => {
+            assert_eq!(node.as_deref(), Some("g1"));
+            assert_eq!(extended, vec![("x-hejka#count".into(), "3".into())]);
+        }
+        e => panic!("{e:?}"),
+    }
+    handle.send(q(hejka_xmpp::Query::DiscoItems, "rooms.demo", Some("g1")));
+    assert_eq!(
+        peer.event("room-list").await,
+        json!({ "request": 2, "folder": "g1" })
+    );
+    peer.act(
+        "room-list",
+        json!({ "request": 2, "error": "brak dostępu" }),
+    );
+    assert!(matches!(
+        next(&mut rx).await,
+        Event::QueryFailed { reason, .. } if reason == "brak dostępu"
+    ));
+    handle.send(Command::JoinRoom {
+        room: "c1@rooms.demo".into(),
+        nick: "ja".into(),
+        password: None,
+        history: false,
+    });
+    assert_eq!(peer.event("room-join").await, json!({ "room": "c1" }));
+}
+
 /// Konferencje sieci (API 3, `rooms`): tworzenie, wejście, uczestnicy, wiadomości w obie strony,
 /// zaproszenie przyjęte i odrzucone, wyjście; bez funkcji `rooms` – odmowa.
 #[tokio::test(flavor = "multi_thread")]

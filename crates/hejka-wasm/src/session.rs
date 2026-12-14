@@ -34,6 +34,7 @@ mod keypair;
 mod lan;
 mod media;
 mod open;
+mod room_list;
 mod rooms;
 mod userfile;
 
@@ -412,6 +413,8 @@ struct Session {
     rooms: HashSet<String>,
     /// Pseudonimy w konferencjach (API 3 `nick`): pokój → (login → pseudonim); "" – własny.
     room_nicks: HashMap<String, HashMap<String, String>>,
+    /// Lista pokoi sieci w widoku „Czaty” (`room-list`, API 3).
+    room_list: room_list::RoomList,
     invites: HashSet<String>,
     /// Transfery plików w toku (numer → stan).
     transfers: files::Transfers,
@@ -475,6 +478,7 @@ async fn run(
         network_grant: None,
         rooms: HashSet::new(),
         room_nicks: HashMap::new(),
+        room_list: room_list::RoomList::default(),
         invites: HashSet::new(),
         transfers: HashMap::new(),
         file_grant: None,
@@ -732,6 +736,15 @@ impl Session {
     fn command(&mut self, cmd: Command) {
         if let Command::MarkRead { jid } = &cmd {
             if let Some(ev) = self.mark_read(jid) {
+                self.deliver(ev);
+            }
+            return;
+        }
+        // Lista pokoi sieci w widoku „Czaty” (usługa `rooms.<domena>`, API 3 `room-list`).
+        if let Command::Query { query, jid, node } = &cmd
+            && let Some(ev) = self.room_list_query(*query, jid, node.clone())
+        {
+            if let Some(ev) = ev {
                 self.deliver(ev);
             }
             return;
@@ -1721,6 +1734,7 @@ impl Session {
             }
             "room-joined" | "room-participant" | "room-message" | "room-left"
             | "room-invitation" => self.room_action(name, args)?,
+            "room-list" => self.room_list_result(args)?,
             "save-file" | "open-file" => self.user_file_action(name, args)?,
             "http-request" => self.http_request(args)?,
             "open" | "open-url" => self.open_action(name, args)?,

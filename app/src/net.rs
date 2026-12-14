@@ -1831,6 +1831,8 @@ fn chat_view(model: &Model, c: &Conversation, net: Option<&str>) -> ChatView {
     }
     let name = match (&c.room, c.jid.split_once('/')) {
         (None, _) => peer_name(model, account, own_bare, &c.jid),
+        // Pokój sieci dodatku: tytuł od wtyczki (np. „#pomoc – Linux PL”) zamiast numeru kanału.
+        (Some(r), _) if !r.subject.is_empty() && room_net.is_some() => r.subject.clone(),
         (Some(r), _) if !r.subject.is_empty() => {
             format!(
                 "{} ({})",

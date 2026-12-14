@@ -161,6 +161,10 @@ impl Session {
             Command::JoinRoom { .. } if self.invites.remove(&id) => {
                 Some(self.event("room-invite-reply", json!({ "room": id, "accept": true })))
             }
+            // Pokój z listy w widoku „Czaty” (API 3 `room-list`, od 0.9.3).
+            Command::JoinRoom { .. } if self.room_list_on() => {
+                Some(self.event("room-join", json!({ "room": id })))
+            }
             Command::JoinRoom { .. } => {
                 self.room_error(&room, "Do tej konferencji można wrócić tylko z zaproszenia");
                 None

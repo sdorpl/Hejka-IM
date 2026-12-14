@@ -256,6 +256,11 @@ html[data-hk-active="false"] #titlebar { color: var(--hk-dim); }
 .rv-list li.picked {
   background: linear-gradient(180deg, var(--std-blue-top) 0%, var(--std-blue-bot) 100%);
 }
+/* Folder (np. serwer Discorda) – ikona folderu z programu zamiast ikony pokoju; nagłówek kategorii bez ikony. */
+.rv-list li.rv-folder::before { display: none; }
+.rv-list li.rv-folder .rv-count::after { display: none; }
+.rv-list li.rv-group { border-bottom: none; }
+.rv-list li.rv-group::before { display: none; }
 .rv-name { font-weight: 700; color: #ffffff; }
 .rv-count { color: #ffffff; font-weight: 700; }
 .rv-count::after {

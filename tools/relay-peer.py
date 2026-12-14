@@ -8,7 +8,9 @@ dziennika (jeden wiersz JSON), więc scenariusz sprawdza odpowiedź okna („dia
 okna – wiadomość zaczepu „przyklad/ping” do wtyczek JS (odpowiedź „przyklad/pong” wraca jako „hook”);
 na „vcard-get” – wizytówka kontaktu; na „room-create” – konferencja „Narada” z wiadomością od bota; na wiadomość „Krotka” – odpowiedź
 z obrazkiem (API 3, „images”) i plikiem „notatka.txt” („files”; po „file-accept” – dane i koniec),
-po nim nagraniem „glos.wav” (odtwarzacz w oknie rozmowy).
+po nim nagraniem „glos.wav” (odtwarzacz w oknie rozmowy). Lista pokoi (API 3 „room-list”): na początku
+folder „Serwer testowy” i pokój „#hol”, w folderze – kanały w dwóch kategoriach; „room-join” – wejście
+z pseudonimami uczestników („nick”).
 
 Użycie: relay-peer.py PORT DZIENNIK
 """
@@ -126,6 +128,22 @@ def main():
                                                    "participants": msg["data"]["participants"]})
                         send(conn, "room-message", {"room": "k1", "from": "bot",
                                                     "body": "Witaj w konferencji"})
+                    if msg.get("event") == "room-list":
+                        d = msg["data"]
+                        if d.get("folder") is None:
+                            items = [{"id": "srv1", "name": "Serwer testowy", "folder": True, "count": 3},
+                                     {"id": "hol", "name": "#hol", "count": 2}]
+                        else:
+                            items = [{"id": "c1", "name": "#ogolny", "group": "Ogólne", "count": 4},
+                                     {"id": "c2", "name": "#pomoc", "group": "Ogólne"},
+                                     {"id": "c3", "name": "#gry", "group": "Rozrywka", "topic": "Wieczorem"}]
+                        send(conn, "room-list", {"request": d["request"], "items": items})
+                    if msg.get("event") == "room-join":
+                        room = msg["data"]["room"]
+                        send(conn, "room-joined", {"room": room, "title": f"#{room} – Serwer testowy",
+                                                   "participants": [], "nick": "Ja na serwerze"})
+                        send(conn, "room-message", {"room": room, "from": "bot", "nick": "Bot z serwera",
+                                                    "body": "Witaj na kanale"})
                     # Po odpowiedzi okna – zaczepy (API 3): czeka na „przyklad/pong”, pyta „przyklad/ping”.
                     if msg.get("event") == "dialog-reply":
                         send(conn, "hook-register", {"name": "przyklad/pong"})

@@ -3,6 +3,9 @@
 // konta i listę kontaktów; „Kontakty” na pasku widoków albo „◀” wraca do listy.
 // Odkrywanie: disco#info serwera (sam może być usługą pokoi) → disco#items serwera → disco#info pozycji
 // (usługa pokoi) → disco#items usługi → disco#info pokoi (stały, hasło, liczba osób – XEP-0128).
+// Pozycje usługi z węzłem (bez „@”) to foldery – wejście = disco#items tego węzła, „⬑” wraca. Ten sam
+// wzór dla sieci dodatków (API 3 `room-list`): sesja wtyczki udaje usługę `rooms.<domena>`, foldery
+// to np. serwery Discorda, kategoria pokoju – pole `x-hejka#group` (nagłówek grupy).
 // Dane z sieci – tylko textContent. Na podstawie AQQ-RS (app/ui/chats.js, app/ui/chat_editor.js), MIT.
 "use strict";
 
@@ -10,6 +13,9 @@
   const { invoke, listen, $, h, notice, popup } = Hejka;
 
   const NS_MUC = "http://jabber.org/protocol/muc";
+  /** Kategoria pokoju i liczba pozycji folderu (rozszerzone disco#info sesji wtyczki). */
+  const F_GROUP = "x-hejka#group";
+  const F_COUNT = "x-hejka#count";
   /** Najwięcej jednoczesnych zapytań disco#info (serwery ograniczają liczbę zapytań). */
   const IN_FLIGHT = 10;
   /** Części okna głównego chowane na czas widoku „Czaty”. */
@@ -19,7 +25,9 @@
     info: null, // { sources, filter, own, joined }
     source: null, // { label, host, account, remote }
     service: "", // znaleziona usługa pokoi
-    rooms: [], // { jid, name, persistent, password, occupants }
+    rooms: [], // { jid, name, persistent, password, occupants, group, order }
+    folders: [], // { node, name, count }
+    path: [], // foldery od początku usługi: { node, name }
     picked: null,
     stage: "", // "service" | "rooms" | ""
     queue: [], // adresy czekające na disco#info
@@ -28,6 +36,10 @@
     run: 0, // numer wczytywania
   };
   const low = (j) => String(j || "").toLowerCase();
+  /** Bieżący folder (węzeł disco) albo null – początek usługi. */
+  const node = () => (view.path.length ? view.path[view.path.length - 1].node : null);
+  /** Klucz zapytania disco#info: adres i węzeł (folder). */
+  const qkey = (jid, n) => `${low(jid)}#${n || ""}`;
   const shown = () => !$("#rooms-view").hidden;
 
   function status(text) { $("#rv-status").textContent = text; }
@@ -74,7 +86,13 @@
     const prev = view.source ? `${view.source.account}|${view.source.host}|${view.source.label}` : null;
     view.info = await invoke("room_list_info");
     const sel = $("#rv-source");
-    sel.replaceChildren(...view.info.sources.map((s, i) => h("option", { value: i, title: s.host }, s.label)));
+    const opt = (s, i) => h("option", { value: i, title: s.net ? s.label : s.host }, s.label);
+    const all = view.info.sources.map((s, i) => [s, i]);
+    const nets = all.filter(([s]) => s.net);
+    sel.replaceChildren(...(nets.length
+      ? [h("optgroup", { label: "Jabber" }, ...all.filter(([s]) => !s.net).map(([s, i]) => opt(s, i))),
+        h("optgroup", { label: "Sieci dodatków" }, ...nets.map(([s, i]) => opt(s, i)))]
+      : all.map(([s, i]) => opt(s, i))));
     const i = view.info.sources.findIndex((s) => `${s.account}|${s.host}|${s.label}` === prev);
     if (i >= 0) sel.value = String(i);
     const online = view.info.sources.length > 0;
@@ -92,8 +110,8 @@
     if (browseNow || i < 0) browse();
   }
 
-  function query(q, jid) {
-    return invoke("service_query", { account: view.source.account, query: q, jid, node: null });
+  function query(q, jid, n = null) {
+    return invoke("service_query", { account: view.source.account, query: q, jid, node: n });
   }
 
   /** Wczytanie pokoi wybranego serwera: najpierw usługa pokoi, potem pokoje. */
@@ -102,6 +120,8 @@
     view.run += 1;
     view.service = "";
     view.rooms = [];
+    view.folders = [];
+    view.path = [];
     view.picked = null;
     view.queue = [];
     view.pending = new Set();
@@ -125,6 +145,35 @@
     $("#rv-create").disabled = true;
   }
 
+  /** Pokoje folderu `n` (null – początek usługi): lista od nowa. */
+  function openFolder(n) {
+    view.run += 1;
+    view.rooms = [];
+    view.folders = [];
+    view.picked = null;
+    view.queue = [];
+    view.pending = new Set();
+    view.total = 0;
+    view.stage = "rooms";
+    status("");
+    render();
+    setWait(0);
+    query("disco_items", view.service, n).catch((e) => { stop(); notice(e); });
+  }
+
+  function enter(f) {
+    view.path.push({ node: f.node, name: f.name });
+    openFolder(f.node);
+  }
+
+  /** Folder wyżej; `false` – już na początku usługi. */
+  function up() {
+    if (!view.path.length) return false;
+    view.path.pop();
+    openFolder(node());
+    return true;
+  }
+
   function stop() {
     view.stage = "";
     view.queue = [];
@@ -138,17 +187,19 @@
   }
 
   /** Kolejka disco#info – najwyżej IN_FLIGHT naraz. */
+  /** Pozycja kolejki: adres albo { jid, node } (folder). */
   function pump() {
     while (view.queue.length && view.pending.size < IN_FLIGHT) {
-      const jid = view.queue.shift();
-      view.pending.add(low(jid));
+      const q = view.queue.shift();
+      const [jid, n] = typeof q === "string" ? [q, null] : [q.jid, q.node];
+      view.pending.add(qkey(jid, n));
       const run = view.run;
-      query("disco_info", jid).catch(() => { if (run === view.run) answered(jid); });
+      query("disco_info", jid, n).catch(() => { if (run === view.run) answered(jid, n); });
     }
   }
 
-  function answered(jid) {
-    view.pending.delete(low(jid));
+  function answered(jid, n = null) {
+    view.pending.delete(qkey(jid, n));
     pump();
     progress();
     if (view.queue.length || view.pending.size) return;
@@ -165,11 +216,8 @@
 
   function serviceFound(jid) {
     view.service = jid;
-    view.stage = "rooms";
-    view.queue = [];
-    view.pending = new Set();
-    view.total = 0;
-    query("disco_items", jid).catch((e) => { stop(); notice(e); });
+    view.path = [];
+    openFolder(null);
   }
 
   /** Usługa pokoi: tożsamość „conference”; na serwerze konta też możliwość MUC (nie bramka). */
@@ -182,22 +230,33 @@
   }
 
   listen("service-event", (p) => {
-    if (!view.stage || !view.source || p.account !== view.source.account || p.node) return;
+    if (!view.stage || !view.source || p.account !== view.source.account) return;
     const jid = low(p.jid);
+    const pn = p.node || null;
+    // Z węzłem: tylko pozycje bieżącego folderu i opisy folderów usługi.
+    if (pn && !(view.stage === "rooms" && jid === low(view.service))) return;
+    if (pn && p.type === "disco_info") {
+      if (!view.pending.has(qkey(jid, pn))) return;
+      const f = view.folders.find((x) => x.node === pn);
+      const c = (p.extended || []).find(([k]) => k === F_COUNT);
+      if (f && c) { f.count = Math.max(0, Number(c[1]) || 0); render(); }
+      answered(p.jid, pn);
+      return;
+    }
     if (p.type === "disco_info") {
       if (view.stage === "service") {
-        if (jid === low(view.source.host) && !view.pending.has(jid)) {
+        if (jid === low(view.source.host) && !view.pending.has(qkey(jid))) {
           // Odpowiedź samego serwera: usługa pokoi albo pytamy o jego usługi.
           if (isRoomService(p)) return serviceFound(p.jid);
           query("disco_items", view.source.host).catch((e) => { stop(); notice(e); });
           return;
         }
-        if (!view.pending.has(jid)) return;
+        if (!view.pending.has(qkey(jid))) return;
         if (!view.service && isRoomService(p)) return serviceFound(p.jid);
         answered(p.jid);
         return;
       }
-      if (!view.pending.has(jid)) return;
+      if (!view.pending.has(qkey(jid))) return;
       const r = view.rooms.find((x) => low(x.jid) === jid);
       if (r) {
         const f = p.features || [];
@@ -205,6 +264,8 @@
         r.password = f.includes("muc_passwordprotected");
         const occ = (p.extended || []).find(([k]) => k === "muc#roominfo_occupants");
         if (occ && occ[1] !== "") r.occupants = Math.max(0, Number(occ[1]) || 0);
+        const grp = (p.extended || []).find(([k]) => k === F_GROUP);
+        if (grp) r.group = grp[1];
         const id = (p.identities || [])[0];
         if (id && id.name && !r.name) r.name = id.name;
         render();
@@ -216,28 +277,30 @@
         view.total = view.queue.length;
         if (!view.total) return noService();
         pump();
-      } else if (view.stage === "rooms" && jid === low(view.service)) {
-        view.rooms = p.items.filter((i) => i.jid.includes("@")).map((i) => ({
-          jid: i.jid, name: i.name, persistent: false, password: false, occupants: null,
+      } else if (view.stage === "rooms" && jid === low(view.service) && pn === node()) {
+        view.rooms = p.items.filter((i) => i.jid.includes("@")).map((i, order) => ({
+          jid: i.jid, name: i.name, persistent: false, password: false, occupants: null, group: "", order,
         }));
-        view.queue = view.rooms.map((r) => r.jid);
+        view.folders = p.items.filter((i) => i.node && low(i.jid) === jid)
+          .map((i) => ({ node: i.node, name: i.name || i.node, count: null }));
+        view.queue = [...view.folders.map((f) => ({ jid: view.service, node: f.node })), ...view.rooms.map((r) => r.jid)];
         view.total = view.queue.length;
-        status(`Pokoi: ${view.rooms.length}`);
+        status(view.folders.length ? `Pozycji: ${view.folders.length + view.rooms.length}` : `Pokoi: ${view.rooms.length}`);
         render();
         if (!view.total) return stop();
         pump();
       }
     } else if (p.type === "failed" && (p.query === "disco_items" || p.query === "disco_info")) {
-      if (view.stage === "service" && jid === low(view.source.host) && !view.pending.has(jid)) {
+      if (view.stage === "service" && jid === low(view.source.host) && !view.pending.has(qkey(jid))) {
         stop();
         notice(view.source.remote
           ? `Nie udało się połączyć z serwerem ${view.source.host}, by pobrać listę pokoi rozmów (${p.reason}).`
           : `Nie udało się pobrać listy usług serwera (${p.reason}).`);
-      } else if (view.stage === "rooms" && p.query === "disco_items" && jid === low(view.service)) {
+      } else if (view.stage === "rooms" && p.query === "disco_items" && jid === low(view.service) && !view.pending.size) {
         stop();
         notice(`Nie udało się pobrać listy pokoi (${p.reason}).`);
-      } else if (view.pending.has(jid)) {
-        answered(p.jid);
+      } else if (view.pending.has(qkey(jid, pn))) {
+        answered(p.jid, pn);
       }
     }
   });
@@ -264,24 +327,67 @@
         if (f.no_empty && !(r.occupants > 0)) return false;
         return true;
       })
-      .sort((a, b) => (b.occupants || 0) - (a.occupants || 0) || roomName(a).localeCompare(roomName(b), "pl"));
+      // Sieć dodatku – kolejność sieci (np. kanały Discorda w kategoriach); XMPP – najliczniejsze.
+      .sort((a, b) => (view.source && view.source.net ? a.order - b.order
+        : (b.occupants || 0) - (a.occupants || 0) || roomName(a).localeCompare(roomName(b), "pl")));
+  }
+
+  /** Wiersz folderu (szablon `room`, klasa rv-folder): dotknięcie albo dwuklik – wejście. */
+  function folderRow(f) {
+    const el = Hejka.fragment("room", {
+      values: { name: f.name, jid: f.node, occupants: f.count == null ? "" : String(f.count) },
+      slots: { marks: [] },
+      cls: `rv-folder${view.picked === `#${f.node}` ? " picked" : ""}`,
+      data: { node: f.node },
+      on: { click: () => pickFolder(f), open: () => enter(f) },
+      actions: { join: () => enter(f) },
+    });
+    el.title = f.count == null ? f.name : `${f.name} – pozycji: ${f.count}`;
+    if (f.count == null) el.classList.add("rv-unknown");
+    return el;
+  }
+
+  function pickFolder(f) {
+    view.picked = `#${f.node}`;
+    render();
+    if (window.matchMedia("(pointer: coarse)").matches) enter(f);
+  }
+
+  /** Ścieżka folderów nad listą: „⬑” i nazwy. */
+  function renderPath() {
+    const bar = $("#rv-path");
+    bar.hidden = !view.path.length;
+    if (bar.hidden) return;
+    bar.replaceChildren(
+      h("button", { type: "button", class: "button", title: "Folder wyżej (Backspace)", onclick: up }, "⬑"),
+      h("span", { class: "rv-crumbs" }, view.path.map((x) => x.name).join(" › ")),
+    );
   }
 
   function render() {
     const f = view.info ? view.info.filter : {};
     const joined = new Set((view.info ? view.info.joined : []).map(low));
     const list = visibleRooms();
-    $("#rv-rooms").replaceChildren(...list.map((r) => {
+    renderPath();
+    const folders = view.folders.map(folderRow);
+    let group = null;
+    $("#rv-rooms").replaceChildren(...folders, ...list.flatMap((r) => {
+      // Nagłówek kategorii (sieć dodatku: `x-hejka#group`) przed pierwszym pokojem kategorii.
+      const head = r.group && r.group !== group ? h("li", { class: "rv-group" }, r.group) : null;
+      group = r.group || group;
       const name = f.normalize ? normalizeName(roomName(r)) : roomName(r);
       // Ze szablonu skórki `room`; znaczki tworzy program.
       const el = Hejka.fragment("room", {
-        values: { name, jid: r.jid, occupants: r.occupants == null ? "?" : String(r.occupants) },
+        values: { name, jid: r.jid,
+          occupants: r.occupants == null ? (view.source && view.source.net ? "" : "?") : String(r.occupants) },
         slots: {
           marks: [
             r.password ? h("span", { class: "rv-mark", title: "Pokój chroniony hasłem" }, "🔒") : null,
             joined.has(low(r.jid)) ? h("span", { class: "rv-mark dim", title: "Jesteś w tym pokoju" }, "●") : null,
-            h("span", { class: "rv-mark dim", title: r.persistent ? "Pokój stały" : "Pokój tymczasowy" },
-              r.persistent ? "stały" : "tymcz."),
+            // Sieć dodatku: pokoje sieci (kanały) – bez podziału na stałe i tymczasowe.
+            view.source && view.source.net ? null
+              : h("span", { class: "rv-mark dim", title: r.persistent ? "Pokój stały" : "Pokój tymczasowy" },
+                r.persistent ? "stały" : "tymcz."),
           ],
         },
         cls: view.picked === r.jid ? "picked" : "",
@@ -290,10 +396,14 @@
         actions: { join: () => join(r.jid) },
       });
       if (!el.title) el.title = r.jid;
-      return el;
+      if (r.occupants == null && view.source && view.source.net) el.classList.add("rv-unknown");
+      return head ? [head, el] : [el];
     }));
-    $("#rv-join").disabled = !!view.stage || !list.some((r) => r.jid === view.picked);
-    $("#rv-create").disabled = !!view.stage || !view.service;
+    const folder = view.folders.find((f) => `#${f.node}` === view.picked);
+    $("#rv-join").textContent = folder ? "Otwórz" : "Dołącz";
+    $("#rv-join").disabled = !!view.stage || !(folder || list.some((r) => r.jid === view.picked));
+    // Sieć dodatku – pokoje zakłada się z kontaktów (okno rozmowy), nie z listy.
+    $("#rv-create").disabled = !!view.stage || !view.service || !!(view.source && view.source.net);
   }
 
   function pick(jid) {
@@ -305,6 +415,14 @@
 
   function join(jid) {
     if (!jid || !view.source) return;
+    const folder = view.folders.find((f) => `#${f.node}` === jid);
+    if (folder) return enter(folder);
+    // Sieć dodatku: wejście od razu (pseudonim nadaje sieć), okno rozmowy otworzy `room-joined`.
+    if (view.source.net) {
+      invoke("room_join", { account: view.source.account, room: jid, nick: "Hejka", password: null, history: false })
+        .catch(notice);
+      return;
+    }
     invoke("open_room_join", { target: { account: view.source.account, room: jid, password: "" } }).catch(notice);
   }
 
@@ -435,7 +553,7 @@
   });
   $("#rv-rooms").addEventListener("keydown", (ev) => {
     if (ev.key === "Enter") join(view.picked);
-    else if (ev.key === "Backspace") hide();
+    else if (ev.key === "Backspace" && !up()) hide();
   });
   // Faza przechwytywania: Escape zamyka najpierw menu i okno dialogowe, dopiero potem widok.
   window.addEventListener("keydown", (ev) => {
@@ -462,5 +580,5 @@
   Hejka.onTemplates(() => { if (shown() && view.info) render(); });
 
   /** Dla main.js: menu „Czaty”, systemowe Wstecz. */
-  window.HejkaRooms = { show, hide, shown };
+  window.HejkaRooms = { show, hide, shown, up: () => shown() && up() };
 })();

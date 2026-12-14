@@ -434,7 +434,8 @@ komunikatem „ta funkcja nie jest jeszcze dostępna”.
   `invite` (od 0.8.5) – zaproszenie rozmówcy spoza listy: plakietka w oknie rozmowy ma wtedy „Dodaj i zaproś”
   i daje wtyczce zdarzenie `contact-invite` zamiast okna „Dodaj kontakt”; menu kontaktu z listy ma „Zaproś do
   znajomych” (to samo zdarzenie – potwierdzenie pokazuje wtyczka), a okno „Dodaj kontakt” – pole „Wyślij
-  zaproszenie” (`contact-add` z `invite: true`). Bez funkcji
+  zaproszenie” (`contact-add` z `invite: true`), `room-list` (od 0.9.3, wymaga `rooms`) – lista pokoi sieci
+  w widoku „Czaty” (niżej, „Lista pokoi”). Bez funkcji
   na liście program jej nie proponuje (menu kontaktu – szare), a sesja odrzuca jej akcje. `typing` i `blocking`
   wtyczki API 1–2 mają bez wpisu; w API 3 trzeba je podać.
 - `protocol.uri` (API 3) – schemat adresów sieci (2–32 znaki: małe litery, cyfry, `+ - .`; nie `xmpp`, `http`
@@ -531,6 +532,8 @@ wiedzieć, czemu nic się nie otworzyło).
 | `room-leave` | 3 | `room` | użytkownik wyszedł z konferencji (zamknięcie karty) |
 | `room-invite-reply` | 3 | `room`, `accept` | odpowiedź użytkownika na `room-invitation` |
 | `room-read` | 3 | `room` | użytkownik przeczytał konferencję, w której jest (jak `chat-read`) |
+| `room-list` | 3 | `request` (numer), `folder` (identyfikator folderu albo `null` – początek listy) | widok „Czaty” pyta o pozycje listy pokoi (`room-list`, od 0.9.3) – odpowiedź akcją `room-list` |
+| `room-join` | 3 | `room` | użytkownik wybrał pokój z listy w widoku „Czaty” (`room-list`) – odpowiedź `room-joined` (albo `room-left` z powodem) |
 | `keypair` | 3 | `request`, `key` (numer klucza w sesji), `kind`, `public_key` (klucz publiczny SPKI DER, base64); albo `request`, `error` | klucz z `keypair-create` gotowy (od programu 0.9.2; niżej, „Pary kluczy”) |
 | `keypair-decrypted` | 3 | `request`, `key`, `data` (tekst jawny, base64); albo `request`, `key`, `error` (szyfrogram nie pasuje do klucza) | wynik `keypair-decrypt` |
 | `udp-data` | 3 | `port` (własny port z `udp-bind`), `from` (adres IPv4), `data` (base64, do 65 507 B) | pakiet UDP z sieci lokalnej (`protocol.lan`) |
@@ -593,6 +596,7 @@ wiedzieć, czemu nic się nie otworzyło).
 | `keypair-create` | 3 | `request` (własny numer), `kind` (`rsa-oaep-2048`) | program liczy parę kluczy RSA-2048 (natywnie, losowość systemu) – wynik `keypair`; najwyżej 4 klucze naraz na sesję (od 0.9.2) |
 | `keypair-decrypt` | 3 | `request`, `key`, `data` (szyfrogram RSA-OAEP SHA-256, base64, do 512 bajtów) | odszyfrowanie kluczem programu – wynik `keypair-decrypted`; nieznany klucz, zły base64 albo za długi szyfrogram – odrzucone |
 | `keypair-drop` | 3 | `key` | usunięcie klucza (nieznany – bez błędu) |
+| `room-list` | 3 | `request` (z zdarzenia `room-list`), `items` (do 2000: `id` – jak login, `name` (do 100 znaków), `folder: true` – folder, np. serwer; pokój: `group` – kategoria (nagłówek, do 64 znaków), `count` – liczba osób albo pozycji folderu, `topic` – opis do 200 znaków) albo `error` (powód dla użytkownika) | pozycje listy pokoi (od 0.9.3, `room-list`) |
 | `udp-bind` | 3 | `port` (z `protocol.lan`) | gniazdo UDP na wszystkich adresach komputera, z rozgłaszaniem; odbiór – `udp-data`, błąd – `lan-error`; drugi raz – bez zmian |
 | `udp-send` | 3 | `port` (własne gniazdo z `udp-bind`), `to` (adres IPv4 w sieci lokalnej albo `255.255.255.255`), `to_port` (z `protocol.lan`), `data` (base64, 1–65 507 B) | pakiet UDP (bez gwarancji doręczenia) |
 | `tcp-listen` | 3 | `port` (z `protocol.lan`) | przyjmowanie połączeń TCP z sieci lokalnej – zdarzenia `socket-accepted`; błąd – `lan-error` |
@@ -676,6 +680,22 @@ pokojów). Do konferencji, z której się wyszło, wraca się tylko z nowego zap
 uprawnienia i zniszczenie pokoju – w konferencjach sieci wtyczki ich nie ma (komunikat w oknie pokoju). Limity:
 do 32 konferencji i 32 zaproszeń naraz na konto, do 100 uczestników w akcji; akcje z konferencji, w której sesji
 nie ma, są odrzucane.
+
+### Lista pokoi (API 3, `room-list`, od 0.9.3)
+
+Widok „Czaty – pokoje rozmów” okna głównego to jeden wzór dla serwerów Jabbera i sieci dodatków: lista „Pokoje
+rozmów na:” ma osobną grupę „Sieci dodatków” z jednym wpisem na połączone konto sieci z funkcją `room-list`
+(np. „Discord – ola@example.org”). Sesja wtyczki udaje usługę pokoi `rooms.<domena>`: widok pyta o pozycje
+(zdarzenie `room-list` z `folder: null`), wtyczka odpowiada akcją `room-list`. Folder (`folder: true`, np. serwer
+Discorda, grupa kanałów) widok pokazuje na górze listy – wejście (dwuklik, Enter, „Otwórz”, dotknięcie) to
+kolejne `room-list` z `folder` = jego identyfikator; „⬑”, Backspace i systemowe „wstecz” wracają folder wyżej.
+Pokoje idą w kolejności z odpowiedzi, z nagłówkami kategorii (`group`) i liczbą osób (`count`). Wybór pokoju
+(„Dołącz”, dwuklik, dotknięcie) wysyła `room-join` bez okna dołączania – okno pokoju otwiera się po
+`room-joined`, karta ma tytuł z `room-joined`. „Utwórz” jest wyłączony (konferencje sieci zakłada się
+z kontaktów). Odpowiedź na inne niż trwające zapytanie jest odrzucana; `error` – komunikat w widoku.
+Pod spodem to zwykłe zapytania usług (disco#items z węzłem = folder, disco#info pokoju z polami
+`muc#roominfo_occupants`, `muc#roominfo_description`, `x-hejka#group`), więc węzły-foldery działają też
+w usługach pokoi serwerów Jabbera.
 
 ### Obrazki (API 3, `images`)
 

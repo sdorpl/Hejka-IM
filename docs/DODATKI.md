@@ -354,7 +354,7 @@ usunięcie oznacza nową wersję, a stara nazwa działa jeszcze co najmniej prze
   czas trwania)), `.register-dialog` (okno „Nowe konto na <serwer>” – formularz rejestracji konta z serwera),
   `img.captcha` (obrazek do przepisania (CAPTCHA) w formularzach z serwera (także okno „Transporty”)), `.tip-res`
   (połączenie (zasób) w podpowiedzi), `.rv-name` (nazwa pokoju w „Czatach”), `.rv-mark` (znaczek pokoju (hasło,
-  obecność, stały)), `.rv-count` (liczba osób w pokoju), `.contact-jid` (JID pod nazwą kontaktu), `.contact-avatar`
+  obecność, stały)), `.rv-count` (liczba osób w pokoju), `.rv-folder` (wiersz folderu w „Czatach” – węzeł usługi pokoi, np. serwer Discorda; od 0.9.3), `.rv-group` (nagłówek kategorii pokoi w „Czatach”; od 0.9.3), `.contact-jid` (JID pod nazwą kontaktu), `.contact-avatar`
   (awatar kontaktu na liście (też .avatar; klasa empty – bez awatara)), `.unread-count` (licznik nieprzeczytanych przy
   kontakcie), `.unread-mark` (znak nieprzeczytanej wiadomości w miejscu ikony stanu (też .status-dot,
   data-status="unread")), `.group-unread` (suma nieprzeczytanych w nagłówku grupy), `#events-view` (widok

@@ -233,6 +233,8 @@
       ".rv-name": "nazwa pokoju w „Czatach”",
       ".rv-mark": "znaczek pokoju (hasło, obecność, stały)",
       ".rv-count": "liczba osób w pokoju",
+      ".rv-folder": "wiersz folderu w „Czatach” (węzeł usługi pokoi, np. serwer Discorda; od 0.9.3)",
+      ".rv-group": "nagłówek kategorii pokoi w „Czatach” (od 0.9.3)",
       ".contact-jid": "JID pod nazwą kontaktu",
       ".contact-avatar": "awatar kontaktu na liście (też .avatar; klasa empty – bez awatara)",
       ".unread-count": "licznik nieprzeczytanych przy kontakcie",

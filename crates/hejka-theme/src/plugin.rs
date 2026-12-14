@@ -347,9 +347,18 @@ pub const LINK_KINDS: [&str; 3] = ["register", "password", "account"];
 /// o pisaniu, `blocking` – blokowanie kontaktów, `invite` – zaproszenie rozmówcy spoza listy
 /// (od 0.8.5: plakietka w oknie rozmowy dodaje go i wysyła zaproszenie siecią zamiast okna
 /// dodawania). `vcard`, `typing` i `blocking` sieć API 3 bez wpisu nie ma (program wyszarza ich
-/// polecenia); API 1–2 – jak dotąd.
-pub const PROTOCOL_FEATURES: [&str; 8] = [
-    "rooms", "images", "files", "vcard", "avatar", "typing", "blocking", "invite",
+/// polecenia); API 1–2 – jak dotąd. Od 0.9.3 `room-list` – lista pokoi sieci (z folderami)
+/// w widoku „Czaty” i wejście do pokoju z listy (wymaga `rooms`).
+pub const PROTOCOL_FEATURES: [&str; 9] = [
+    "rooms",
+    "images",
+    "files",
+    "vcard",
+    "avatar",
+    "typing",
+    "blocking",
+    "invite",
+    "room-list",
 ];
 /// Schematy adresów zajęte przez program i system – nie dla `protocol.uri`.
 pub const RESERVED_SCHEMES: [&str; 16] = [
@@ -1539,6 +1548,9 @@ fn protocol(raw: RawProtocol) -> Result<Protocol, Error> {
             features.push(f);
         }
     }
+    if features.iter().any(|f| f == "room-list") && !features.iter().any(|f| f == "rooms") {
+        return Err(bad("protocol.features: „room-list” wymaga „rooms”"));
+    }
     let uri = match raw.uri {
         None => None,
         Some(u) => {
@@ -1899,6 +1911,13 @@ mod tests {
         let (p, _) = load(&m, &wasm_files()).unwrap();
         let p = p.protocol.unwrap();
         assert_eq!(p.features, ["rooms", "images"]);
+        let bad_list = load(
+            &manifest(
+                r#"{"api":3,"module":"gg.wasm","protocol":{"name":"N","domain":"n","login":{"label":"L"},"features":["room-list"]}}"#,
+            ),
+            &wasm_files(),
+        );
+        assert!(bad_list.is_err(), "room-list bez rooms");
         assert!(p.has("rooms") && !p.has("files"));
         assert!(p.lacks("typing") && p.api == 3);
         assert_eq!((p.uri.as_deref(), p.copy_login), (Some("gg"), true));

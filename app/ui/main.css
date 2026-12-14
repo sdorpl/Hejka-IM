@@ -443,12 +443,23 @@ html[data-hk-maximized] .resize-edge { display: none; }
   padding: 8px; background: var(--hk-card); border: 1px solid var(--hk-card-border); color: var(--hk-muted); }
 .rv-wait progress { width: 100%; }
 .rv-status { flex: 1; color: var(--hk-dim); }
+/* Foldery usługi pokoi (węzły disco; sieci dodatków – np. serwery Discorda), ścieżka i kategorie. */
+.rv-path { display: flex; gap: 6px; align-items: center; flex: none; min-width: 0; }
+.rv-path .button { padding: 0 8px; }
+.rv-crumbs { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--hk-accent, var(--hk-fg)); }
+.rv-list li.rv-folder .rv-name::before { content: "📁 "; }
+.rv-list li.rv-folder .rv-count::before { content: ""; }
+.rv-list li.rv-folder .rv-count::after { content: " ›"; }
+.rv-list li.rv-unknown:not(.rv-folder) .rv-count { visibility: hidden; }
+.rv-list li.rv-group { padding: 6px 6px 1px; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.04em;
+  color: var(--hk-muted); cursor: default; }
 dialog.servers-dialog { width: min(393px, calc(100vw - 24px)); }
 .servers-dialog fieldset { border: 0; padding: 0; margin: 0; }
 .servers-list { height: 110px; max-height: none; }
 .servers-list li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .servers-dialog .buttons .left { margin-right: auto; }
 .mobile .rv-list li { min-height: 40px; align-items: center; }
+.mobile .rv-list li.rv-group { min-height: 0; }
 
 /* Lista */
 #list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 6px 6px; }

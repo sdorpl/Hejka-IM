@@ -1944,7 +1944,7 @@ cat >"$out/przekaznik/addon.json" <<'JSON'
 {"format": 1, "kind": "plugin", "id": "przekaznik", "name": "Przekaźnik", "version": "1.0",
  "plugin": {"api": 3, "module": "relay.wasm",
   "protocol": {"name": "Przekaźnik", "domain": "demo", "login": {"label": "Login", "digits": false, "max": 32},
-   "limits": {"message": 20, "description": 30}, "features": ["rooms", "images", "files", "vcard", "typing", "blocking"],
+   "limits": {"message": 20, "description": 30}, "features": ["rooms", "room-list", "images", "files", "vcard", "typing", "blocking"],
    "uri": "demo", "copy": "login"}}}
 JSON
 python3 -I "$root/tools/pack-addon.py" "$out/przekaznik" "$out/przekaznik.hjk" >/dev/null
@@ -2030,6 +2030,34 @@ wait_window "Hejka IM"
 click 117 43                     # widok „Powiadomienia”: konferencja z nazwą sieci, nie numer
 sleep 1
 shot 84f2-konferencja-w-powiadomieniach
+click 68 43                      # widok „Czaty”: pokoje sieci dodatku (API 3 room-list)
+sleep 1
+shot 85a-czaty-zrodla
+click 190 124                    # „Pokoje rozmów na:” – ostatnia pozycja: sieć dodatku
+sleep 0.5
+$X key End
+$X key Return
+sleep 2
+grep '"event": "room-list"' "$out/relay.log" | grep -q '"folder": null' || fail "lista pokoi nie dotarła do wtyczki sieci"
+shot 85b-czaty-foldery-sieci
+click 150 156                    # folder „Serwer testowy”
+$X key Return                    # wejście do folderu
+sleep 2
+grep '"event": "room-list"' "$out/relay.log" | grep -q '"folder": "srv1"' || fail "folder listy pokoi nie dotarł do wtyczki"
+shot 85c-czaty-kanaly-folderu
+click 150 232                    # „#pomoc” – wejście z listy bez okna dołączania
+$X key Return
+wait_window "Konferencja Przekaźnik: #c2 – Serwer testowy"
+grep '"event": "room-join"' "$out/relay.log" | grep -q '"room": "c2"' || fail "wejście do pokoju z listy nie dotarło do wtyczki"
+sleep 1
+shot 85d-kanal-z-listy
+$X key ctrl+w
+sleep 1
+wait_window "Hejka IM"
+click 150 232
+$X key BackSpace                 # folder wyżej – z powrotem serwery
+sleep 2
+shot 85e-czaty-folder-wyzej
 click 20 43                      # z powrotem Kontakty
 click 150 300                    # lista (fokus)
 $X type "bot"

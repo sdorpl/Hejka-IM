@@ -2271,7 +2271,8 @@ window.__hejkaBack = () => {
   if (Hejka.touch.modern() && Hejka.back()) return true;
   if (compact.open || document.querySelector(".menu.open")) { closeMenus(); return true; }
   if (Hejka.back()) return true;
-  if (window.HejkaRooms && window.HejkaRooms.shown()) { window.HejkaRooms.hide(); return true; }
+  // Widok „Czaty”: najpierw folder wyżej (np. z kanałów serwera Discorda do serwerów), potem kontakty.
+  if (window.HejkaRooms && window.HejkaRooms.shown()) { if (!window.HejkaRooms.up()) window.HejkaRooms.hide(); return true; }
   if (window.HejkaEvents && window.HejkaEvents.shown()) { window.HejkaEvents.hide(); return true; }
   if (!$("#seek").hidden) { closeSeek(); return true; }
   return false;

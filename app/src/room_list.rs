@@ -7,7 +7,7 @@ use hejka_core::account::AccountId;
 use hejka_core::room::Affiliation;
 use hejka_core::settings::{ChatServer, MAX_CHAT_SERVER_NAME, MAX_CHAT_SERVERS, RoomFilter};
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::model::ConnState;
 use crate::net::Net;
@@ -26,6 +26,18 @@ pub struct RoomSource {
     account: u32,
     /// Serwer spoza konta – usługa pokoi rozpoznawana po tożsamości `conference`.
     remote: bool,
+    /// Sieć dodatku (nazwa, np. „Discord”) – lista pokoi wtyczki (`room-list`, API 3): bez
+    /// zakładania pokoi i bez okna dołączania.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    net: Option<String>,
+}
+
+/// Połączone konto: numer, adres i sieć dodatku (nazwa sieci z `room-list`; `Some("")` – sieć
+/// dodatku bez listy pokoi).
+pub(crate) struct Online {
+    id: u32,
+    jid: String,
+    net: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -38,39 +50,60 @@ pub struct RoomListInfo {
     joined: Vec<String>,
 }
 
-/// Serwery do wyboru: każde połączone konto, potem serwery z edycji – każdy przez preferowane
-/// konto, gdy jest połączone, inaczej przez pierwsze połączone.
-fn sources(online: &[(u32, String)], servers: &[ChatServer]) -> Vec<RoomSource> {
-    let Some((first, _)) = online.first() else {
-        return Vec::new();
-    };
-    let mut out: Vec<RoomSource> = online
+/// Serwery do wyboru: każde połączone konto Jabber, konta sieci dodatków z listą pokoi (usługa
+/// `rooms.<domena>`), potem serwery z edycji – każdy przez preferowane konto Jabber, gdy jest
+/// połączone, inaczej przez pierwsze połączone konto Jabber.
+fn sources(online: &[Online], servers: &[ChatServer]) -> Vec<RoomSource> {
+    let jabber: Vec<&Online> = online.iter().filter(|o| o.net.is_none()).collect();
+    let mut out: Vec<RoomSource> = jabber
         .iter()
-        .filter_map(|(id, jid)| {
-            let (_, domain) = jid.split_once('@')?;
+        .filter_map(|o| {
+            let (_, domain) = o.jid.split_once('@')?;
             Some(RoomSource {
-                label: jid.clone(),
+                label: o.jid.clone(),
                 host: domain.to_owned(),
-                account: *id,
+                account: o.id,
                 remote: false,
+                net: None,
             })
         })
         .collect();
-    out.extend(servers.iter().map(|s| {
-        RoomSource {
-            label: s.name.clone(),
-            host: s.host.clone(),
-            account: online
-                .iter()
-                .find(|(_, j)| !s.account.is_empty() && j.eq_ignore_ascii_case(&s.account))
-                .map_or(*first, |(id, _)| *id),
-            remote: true,
-        }
+    if let Some(first) = jabber.first() {
+        out.extend(servers.iter().map(|s| {
+            RoomSource {
+                label: s.name.clone(),
+                host: s.host.clone(),
+                account: jabber
+                    .iter()
+                    .find(|o| !s.account.is_empty() && o.jid.eq_ignore_ascii_case(&s.account))
+                    .map_or(first.id, |o| o.id),
+                remote: true,
+                net: None,
+            }
+        }));
+    }
+    out.extend(online.iter().filter_map(|o| {
+        let net = o.net.as_ref().filter(|n| !n.is_empty())?;
+        let (login, domain) = o.jid.rsplit_once('@')?;
+        Some(RoomSource {
+            label: format!("{net} – {}", hejka_theme::plugin::account_login(login)),
+            host: format!("rooms.{domain}"),
+            account: o.id,
+            remote: false,
+            net: Some(net.clone()),
+        })
     }));
     out
 }
 
-fn online_accounts(state: &AppState, net: &Net) -> Vec<(u32, String)> {
+fn online_accounts(app: &AppHandle, state: &AppState, net: &Net) -> Vec<Online> {
+    let lists: Vec<(String, String)> = app
+        .state::<crate::plugins::Plugins>()
+        .protocols()
+        .into_iter()
+        .filter(|(_, on, p)| *on && p.has("room-list"))
+        .map(|(id, _, p)| (id, p.name))
+        .collect();
     let model = net.model();
     state
         .accounts()
@@ -81,13 +114,27 @@ fn online_accounts(state: &AppState, net: &Net) -> Vec<(u32, String)> {
                 Some(ConnState::Online { .. })
             )
         })
-        .map(|a| (a.id, a.jid))
+        .map(|a| Online {
+            id: a.id,
+            net: a.protocol.as_ref().map(|p| {
+                lists
+                    .iter()
+                    .find(|(id, _)| id == p)
+                    .map(|(_, n)| n.clone())
+                    .unwrap_or_default()
+            }),
+            jid: a.jid,
+        })
         .collect()
 }
 
 #[tauri::command]
-pub fn room_list_info(state: State<'_, AppState>, net: State<'_, Net>) -> RoomListInfo {
-    let online = online_accounts(&state, &net);
+pub fn room_list_info(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    net: State<'_, Net>,
+) -> RoomListInfo {
+    let online = online_accounts(&app, &state, &net);
     let settings = state.settings().room_list;
     let mut own = Vec::new();
     let mut joined = Vec::new();
@@ -213,7 +260,18 @@ mod tests {
 
     #[test]
     fn sources_use_preferred_or_first_online_account() {
-        let online = vec![(1, "ja@a.pl".to_owned()), (2, "ty@b.pl".to_owned())];
+        let acc = |id, jid: &str, net: Option<&str>| Online {
+            id,
+            jid: jid.into(),
+            net: net.map(Into::into),
+        };
+        // Konto sieci dodatku bez listy pokoi – pomijane; z listą – usługa `rooms.<domena>`.
+        let online = vec![
+            acc(3, "12345@gg", Some("")),
+            acc(1, "ja@a.pl", None),
+            acc(4, "ola\\40example.org@discord", Some("Discord")),
+            acc(2, "ty@b.pl", None),
+        ];
         let servers = [
             server("Obcy", "c.pl", ""),
             server("Przez B", "d.pl", "TY@b.pl"),
@@ -229,10 +287,16 @@ mod tests {
                 ("a.pl", 1, false),
                 ("b.pl", 2, false),
                 ("c.pl", 1, true),
-                ("d.pl", 2, true)
+                ("d.pl", 2, true),
+                ("rooms.discord", 4, false)
             ]
         );
+        assert_eq!(s[4].label, "Discord – ola@example.org");
+        assert_eq!(s[4].net.as_deref(), Some("Discord"));
         assert!(sources(&[], &servers).is_empty(), "bez połączenia – pusto");
+        // Same konta dodatków – bez serwerów z edycji (pytają tylko konta Jabber).
+        let only = sources(&[acc(4, "x@discord", Some("Discord"))], &servers);
+        assert_eq!(only.len(), 1);
     }
 
     #[test]

@@ -1773,6 +1773,14 @@ commit w programie, potem w `Hejka-GG`):
    znacznik XEP-0333 idzie osobno, według ustawienia). Potrzebne GG: serwer GG 11 trzyma nieprzeczytane i wysyła
    je przy każdym logowaniu, dopóki klient nie potwierdzi `MESSAGE_READ`. Test sesji `api3_acks_and_attention`
    i `api3_rooms`. Część GG – dodatek: potwierdzenie do ostatniej odebranej wiadomości rozmowy.
+9. ✅ **Lista pokoi sieci w widoku „Czaty”** (2026-12-14, program 0.9.3; decyzja użytkownika – wariant
+   „foldery w liście”, jeden wzór listy pokoi dla Jabbera i sieci dodatków): funkcja `room-list`
+   w `protocol.features` (wymaga `rooms`), zdarzenia `room-list` (`request`, `folder`) i `room-join` (`room`),
+   akcja `room-list` (`request`, `items` – foldery i pokoje z kategorią, liczbą i tematem – albo `error`).
+   Sesja udaje usługę pokoi `rooms.<domena>` (`session/room_list.rs`, test `api3_room_list`), widok „Czaty” –
+   grupy „Jabber”/„Sieci dodatków”, foldery (węzły disco, także Jabbera), ścieżka „⬑”, nagłówki kategorii,
+   wejście bez okna dołączania; zrzuty 85a–85e scenariusza `siec-wtyczki`. Dodatki: ✅ Discord, ✅ IRC, ✅ GG
+   (znane konferencje). ☐ Telefon – sprawdzenie na urządzeniu.
 
 ## Etap 9b – IRC (dodatek, ponad AQQ) ◐
 
@@ -1821,8 +1829,9 @@ Dodatek „Sieć EmLan” – **osobne repozytorium `Hejka-EmLan`** (`emlan.wasm
   (adres IPv4 jako identyfikator, wykryte dodawane same – ustawienie), stany z opisami („wiadomość
   nieobecności” EmLan), wiadomości z potwierdzeniem doręczenia, wyszukiwanie komputerów; testy klienta
   w symulowanej sieci i w wykonawcy programu z prawdziwym UDP (`tests/host.rs`).
-- ☐ Przesyłanie plików (rdzeń je ma: oferty wielu plików po TCP, wznawianie) – odwzorowanie na transfery
-  programu (`files`); na razie oferta jest odrzucana z komunikatem.
+- ✅ Pliki w obie strony (dodatek 1.1.0): każdy plik oferty EmLan to osobny transfer programu z pytaniem,
+  wznawianie u odbiorcy; polecenia w menu Program → EmLan (komputery w sieci, odświeżenie, rozmowa z adresem
+  IP) i w menu kontaktu (pobranie opisu); własne ikony stanów sieci i poleceń.
 - ☐ Test okna i z Mirandą NG w prawdziwej sieci lokalnej; Android – odbiór rozgłoszeń przy uśpionym ekranie
   (blokada multicast Wi-Fi).
 

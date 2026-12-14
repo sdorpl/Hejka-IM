@@ -962,6 +962,24 @@ zaznaczania kontaktów (`TfrmCreateChat`: „Zaznacz kontakty, które chcesz zap
 „Zaproś”): Hejka – pozycja „Konferencja <sieć>…” w menu ikony sieci na pasku stanu, okno z polami do
 zaznaczenia (kontakty konta z listy, dostępni pierwsi, do 60) obok dotychczasowych poleceń w menu kontaktu.
 
+### Lista pokoi sieci wtyczki w widoku „Czaty” (API 3 `room-list`, 2026-12-14)
+
+Ponad wzór (AQQ miał w „Czatach” tylko serwery Jabbera, a konferencje GG – w oknie wtyczki): jeden wzór listy
+pokoi dla Jabbera i sieci dodatków (decyzja użytkownika 2026-12-14, wariant „foldery w liście” z makiet
+`target/makiety/`). „Pokoje rozmów na:” ma grupy „Jabber” i „Sieci dodatków” (jedno konto sieci z funkcją
+`room-list` = jeden wpis „<sieć> – <login>”; konta sieci bez listy pokoi nie są już źródłami – dotąd pojawiały się
+jako serwer bez usługi pokoi). Sesja wtyczki (`session/room_list.rs`) udaje usługę pokoi `rooms.<domena>`:
+disco#items z węzłem = folder → zdarzenie `room-list`, akcja `room-list` → pozycje (foldery jako węzły usługi,
+pokoje jako `<id>@rooms.<domena>`), disco#info pokoju i folderu – z ostatniej odpowiedzi (liczba osób, temat,
+kategoria w polu `x-hejka#group`, liczba pozycji folderu `x-hejka#count`). Widok (`rooms-view.js`) traktuje
+pozycje z węzłem jako foldery każdej usługi pokoi – także Jabbera: folder na górze listy (ikona folderu, liczba
+pozycji, „›”), wejście dwuklikiem, Enterem, „Otwórz” albo dotknięciem; nad listą ścieżka z „⬑”; Backspace
+i systemowe „wstecz” – folder wyżej, potem kontakty. Pokoje sieci dodatku: kolejność sieci (np. kanały
+Discorda), nagłówki kategorii, bez „stały/tymcz.”, liczba osób tylko znana; „Dołącz” bez okna dołączania
+(zdarzenie `room-join`, okno pokoju po `room-joined`), „Utwórz” wyłączony. Karta pokoju sieci dodatku z tytułem
+od wtyczki pokazuje sam tytuł (dotąd „<numer> (<tytuł>)”). Dodatki: Discord (serwery → kanały z kategoriami,
+rozmowy grupowe), IRC (kanały z `LIST`), GG (znane konferencje konta).
+
 ### Obrazki w wiadomościach sieci wtyczki (API 3, 2026-12-10)
 
 Wzór dawał wtyczce sieci ścieżkę w pamięci podręcznej (`GetNewCacheItemPath`) i wstawiał obrazek do HTML
@@ -1444,7 +1462,16 @@ lokalnej z API 3 (`protocol.lan`, `docs/WTYCZKI.md`).
   błąd wiadomości. Tekst w UTF-8 (Miranda – strona kodowa systemu; odbiór spoza UTF-8 jako Windows-1250).
 - **Wyszukiwanie:** okno „Wyszukiwanie kontaktów” szuka wśród wykrytych komputerów po nazwie (pole nazwy albo
   pseudonimu, puste – wszyscy) albo adresie IP.
-- **Pliki:** na razie odrzucane z komunikatem (etap 9c ☐).
+- **Pliki:** EmLan wysyła ofertę z listą nazw, a rozmiar każdego pliku podaje dopiero, gdy go zaczyna. Dodatek
+  przyjmuje ofertę od razu (to tylko lista) i o każdy plik pyta osobno oknem „Przyjęcie pliku” programu
+  („Odrzuć” = plik pominięty, nadawca przechodzi do następnego; pusty plik pomijany – program przyjmuje od 1 B).
+  Wysyłany plik z okna rozmowy to oferta z jednym plikiem; odbiorca może wznowić od bajtu – dodatek czyta plik
+  od początku i pomija porcje do tego miejsca. Przerwanie w „Transferach plików” zrywa całe połączenie EmLan.
+- **Menu:** Program → EmLan: „Komputery w sieci…” (okno z tabelą adres – nazwa – stan, „Odśwież” rozgłasza prośbę
+  o stan i pokazuje tabelę od nowa), „Odśwież listę komputerów”, „Rozmowa z adresem IP…” (adres w sieci
+  lokalnej → okno rozmowy i prośba o stan do tego komputera); menu kontaktu – „Pobierz opis”.
+- **Ikony:** stany sieci – kule stanów XMPP programu ze znaczkiem monitora w prawym dolnym rogu (rysowane
+  skryptem `tools/icons.py` dodatku z `app/ui/icons/state-*.svg`); polecenia – własne ikony w stylu dodatku GG.
 - **Granice danych:** pakiet UDP do 65 507 B, pola z kontrolą granic, nazwy bez znaków sterujących; program
   przyjmuje pakiety i połączenia tylko z adresów prywatnych, łącza lokalnego i pętli zwrotnej, wysyła tylko na
   nie i na `255.255.255.255`, tylko na porty z `protocol.lan`.
