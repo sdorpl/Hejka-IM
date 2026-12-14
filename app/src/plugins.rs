@@ -242,6 +242,8 @@ pub struct ProtocolStart {
     pub http: Vec<String>,
     /// Hosty z `http`, z których wolno też `http://` (`plain` w opisie).
     pub http_plain: Vec<String>,
+    /// Własne nagłówki żądań (`plugin.headers`, API 3, od 0.9.4; małymi literami).
+    pub headers: Vec<String>,
 }
 
 /// Wtyczki w programie.
@@ -893,6 +895,7 @@ impl Plugins {
         } else {
             (Vec::new(), Vec::new())
         };
+        let headers = p.headers;
         Ok(ProtocolStart {
             protocol,
             granted: r.granted,
@@ -902,6 +905,7 @@ impl Plugins {
             api: p.api,
             http,
             http_plain,
+            headers,
         })
     }
 

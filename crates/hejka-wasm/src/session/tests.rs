@@ -195,6 +195,8 @@ fn config(api: u64, server: Option<(String, u16)>) -> Config {
         features: Vec::new(),
         lan: Vec::new(),
         http_test: None,
+        headers: Vec::new(),
+        store: None,
     }
 }
 
@@ -2288,7 +2290,7 @@ async fn api3_http_request() {
         json!({ "request": 1, "method": "GET", "url": "https://api.example.com/", "headers": { "Cookie": "a" } }),
         json!({ "request": 1, "method": "GET", "url": "http://plain.example.org/", "headers": { "Authorization": "IMToken t" } }),
         json!({ "request": 1, "method": "GET", "url": "https://api.example.com/", "body": "x" }),
-        json!({ "request": 1, "method": "PATCH", "url": "https://api.example.com/" }),
+        json!({ "request": 1, "method": "TRACE", "url": "https://api.example.com/" }),
         json!({ "request": 1, "method": "GET", "url": "https://example.net/" }),
         json!({ "request": 1, "method": "POST", "url": "https://api.example.com/", "body": "a", "form": {} }),
         json!({ "request": 1, "method": "PUT", "url": "https://api.example.com/", "file": 5 }),
@@ -2681,4 +2683,520 @@ fn start_gives_host_utc_offset() {
     // Spoza zakresu stref – przycięte.
     assert_eq!(start_message(&cfg, -5000)["host"]["utc_offset"], -840);
     assert!(utc_offset_minutes().abs() <= MAX_UTC_OFFSET);
+}
+
+/// Serwer HTTP na kolejne żądania: odpowiedzi po kolei, zwraca treść każdego żądania.
+async fn http_many(
+    replies: Vec<&'static [u8]>,
+) -> (std::net::SocketAddr, tokio::task::JoinHandle<Vec<String>>) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = l.local_addr().unwrap();
+    let h = tokio::spawn(async move {
+        let mut all = Vec::new();
+        for reply in replies {
+            let (mut s, _) = l.accept().await.unwrap();
+            let mut req = Vec::new();
+            let mut buf = [0u8; 4096];
+            loop {
+                let n = s.read(&mut buf).await.unwrap();
+                req.extend_from_slice(&buf[..n]);
+                if n == 0 || req.windows(4).any(|w| w == b"\r\n\r\n") {
+                    break;
+                }
+            }
+            s.write_all(reply).await.unwrap();
+            s.shutdown().await.ok();
+            all.push(String::from_utf8_lossy(&req).into_owned());
+        }
+        all
+    });
+    (addr, h)
+}
+
+/// API 3 (0.9.4): losowość w `start`/`connect` i `random-get`, czas programu w zdarzeniach,
+/// `PATCH`, ciasteczka sesji (wtyczka ich nie widzi), własne nagłówki z `plugin.headers`.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_entropy_time_cookies_headers() {
+    let host = Arc::new(TestHost::default());
+    let mut cfg = config(3, None);
+    cfg.host = Some(host.clone());
+    cfg.http = vec!["*.example.com".into()];
+    cfg.headers = vec!["authentication".into()];
+    let (addr, server) = http_many(vec![
+        b"HTTP/1.1 200 OK\r\nSet-Cookie: sid=s3cr3t; Path=/\r\nContent-Length: 2\r\n\r\nok",
+        b"HTTP/1.1 204 No Content\r\n\r\n",
+        b"HTTP/1.1 204 No Content\r\n\r\n",
+    ])
+    .await;
+    cfg.http_test = Some(addr);
+    let (port, peer) = Peer::start().await;
+    cfg.server = Some(("127.0.0.1".into(), port));
+    let (handle, mut rx) = spawn(cfg).unwrap();
+    let mut peer = peer.await.unwrap();
+    let c = peer.event("connect").await;
+    let entropy = B64.decode(c["entropy"].as_str().unwrap()).unwrap();
+    assert_eq!(entropy.len(), changes::ENTROPY);
+    peer.act("connection", json!({ "state": "online" }));
+    until(&mut rx, |e| matches!(e, Event::Online { .. })).await;
+    peer.act("random-get", json!({ "request": 7, "len": 16 }));
+    peer.act("random-get", json!({ "request": 8, "len": 1000 }));
+    let r = peer.lines.recv().await.unwrap();
+    assert_eq!(r["event"], "random");
+    assert_eq!(r["data"]["request"], 7);
+    assert_eq!(
+        B64.decode(r["data"]["data"].as_str().unwrap())
+            .unwrap()
+            .len(),
+        16
+    );
+    // Czas programu: UTC w milisekundach i zegar sesji.
+    assert!(r["time"]["utc"].as_u64().unwrap() > 1_700_000_000_000);
+    assert!(r["time"]["mono"].as_u64().is_some());
+    // Pierwsze żądanie zbiera ciasteczko, drugie (PATCH) je wysyła; trzecie – bez `cookies`.
+    peer.act(
+        "http-request",
+        json!({ "request": 1, "method": "POST", "url": "https://login.example.com/a", "body": "x", "cookies": true }),
+    );
+    let r = peer.event("http-response").await;
+    assert_eq!(r["status"], 200);
+    assert!(r["headers"].get("set-cookie").is_none(), "{r}");
+    peer.act(
+        "http-request",
+        json!({ "request": 2, "method": "PATCH", "url": "https://login.example.com/b",
+                "headers": { "Authentication": "skypetoken=t" }, "body": "{}", "cookies": true }),
+    );
+    assert_eq!(peer.event("http-response").await["status"], 204);
+    peer.act(
+        "http-request",
+        json!({ "request": 3, "method": "GET", "url": "https://login.example.com/c" }),
+    );
+    assert_eq!(peer.event("http-response").await["status"], 204);
+    // Nagłówek spoza listy i `plugin.headers` – odmowa.
+    peer.act(
+        "http-request",
+        json!({ "request": 4, "method": "GET", "url": "https://login.example.com/d", "headers": { "Proxy-X": "1" } }),
+    );
+    assert_eq!(peer.event("http-response").await["ok"], false);
+    let reqs = server.await.unwrap();
+    assert!(
+        !reqs[0].to_ascii_lowercase().contains("cookie:"),
+        "{}",
+        reqs[0]
+    );
+    assert!(reqs[1].starts_with("PATCH /b HTTP/1.1\r\n"), "{}", reqs[1]);
+    assert!(reqs[1].contains("Cookie: sid=s3cr3t\r\n"), "{}", reqs[1]);
+    assert!(
+        reqs[1].contains("Authentication: skypetoken=t\r\n"),
+        "{}",
+        reqs[1]
+    );
+    assert!(!reqs[2].contains("sid=s3cr3t"), "{}", reqs[2]);
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+}
+
+/// API 3 (0.9.4): WebSocket prowadzony przez program – powitanie z nagłówkami i podprotokołem,
+/// wiadomości w obie strony, zamknięcie przez serwer, odmowy (adres, nagłówek).
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_websocket() {
+    use futures_util::{SinkExt, StreamExt};
+    use tokio_tungstenite::tungstenite::{
+        Message as WsMessage,
+        handshake::server::{Request, Response},
+        protocol::{CloseFrame, frame::coding::CloseCode},
+    };
+    let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let ws_port = l.local_addr().unwrap().port();
+    let seen = Arc::new(Mutex::new(Vec::<(String, String)>::new()));
+    let seen2 = seen.clone();
+    let server = tokio::spawn(async move {
+        let (s, _) = l.accept().await.unwrap();
+        let cb = move |req: &Request, mut resp: Response| {
+            let mut h = seen2.lock().unwrap();
+            for (n, v) in req.headers() {
+                h.push((n.as_str().to_owned(), v.to_str().unwrap_or("").to_owned()));
+            }
+            h.push(("path".into(), req.uri().to_string()));
+            resp.headers_mut()
+                .insert("sec-websocket-protocol", "json".parse().unwrap());
+            Ok(resp)
+        };
+        let mut ws = tokio_tungstenite::accept_hdr_async(s, cb).await.unwrap();
+        ws.send(WsMessage::Text("witaj".into())).await.unwrap();
+        let got = loop {
+            match ws.next().await.unwrap().unwrap() {
+                WsMessage::Text(t) => break t.as_str().to_owned(),
+                _ => continue,
+            }
+        };
+        ws.send(WsMessage::Binary(vec![1u8, 2, 3].into()))
+            .await
+            .unwrap();
+        ws.close(Some(CloseFrame {
+            code: CloseCode::from(4000),
+            reason: "koniec".into(),
+        }))
+        .await
+        .unwrap();
+        while ws.next().await.is_some() {}
+        got
+    });
+    let mut cfg = config(3, None);
+    cfg.allow = vec![Allow {
+        host: "localhost".into(),
+        port: ws_port,
+        plain: true,
+    }];
+    cfg.headers = vec!["authentication".into()];
+    let (handle, mut rx, mut peer) = online(cfg).await;
+    // Odmowy: host spoza listy, nagłówek spoza list – od razu `ws-closed` z powodem.
+    peer.act(
+        "ws-open",
+        json!({ "socket": 9, "url": "wss://evil.example.org/" }),
+    );
+    let r = peer.event("ws-closed").await;
+    assert_eq!(r["socket"], 9);
+    assert!(
+        r["error"].as_str().unwrap().contains("evil.example.org"),
+        "{r}"
+    );
+    peer.act(
+        "ws-open",
+        json!({ "socket": 9, "url": format!("ws://localhost:{ws_port}/"), "headers": { "Cookie": "a=1" } }),
+    );
+    assert!(
+        peer.event("ws-closed").await["error"]
+            .as_str()
+            .unwrap()
+            .contains("Cookie")
+    );
+    peer.act(
+        "ws-open",
+        json!({ "socket": 5, "url": format!("ws://localhost:{ws_port}/gw?v=9"),
+                "headers": { "Origin": "https://app.example.com", "Authentication": "tok" },
+                "protocols": ["json"] }),
+    );
+    let o = peer.event("ws-open").await;
+    assert_eq!(
+        (o["socket"].as_u64(), o["protocol"].as_str()),
+        (Some(5), Some("json"))
+    );
+    let m = peer.event("ws-message").await;
+    assert_eq!(
+        (m["socket"].as_u64(), m["text"].as_str()),
+        (Some(5), Some("witaj"))
+    );
+    peer.act("ws-send", json!({ "socket": 5, "text": "zażółć" }));
+    let m = peer.event("ws-message").await;
+    assert_eq!(B64.decode(m["data"].as_str().unwrap()).unwrap(), [1, 2, 3]);
+    let c = peer.event("ws-closed").await;
+    assert_eq!(
+        (c["code"].as_u64(), c["reason"].as_str()),
+        (Some(4000), Some("koniec"))
+    );
+    assert_eq!(server.await.unwrap(), "zażółć");
+    let h = seen.lock().unwrap().clone();
+    let get = |n: &str| h.iter().find(|(k, _)| k == n).map(|(_, v)| v.clone());
+    assert_eq!(get("authentication").as_deref(), Some("tok"));
+    assert_eq!(get("origin").as_deref(), Some("https://app.example.com"));
+    assert_eq!(get("sec-websocket-protocol").as_deref(), Some("json"));
+    assert_eq!(get("path").as_deref(), Some("/gw?v=9"));
+    // Gniazdo zamknięte – wysyłka to błąd akcji, sesja trwa.
+    peer.act("ws-send", json!({ "socket": 5, "text": "x" }));
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+}
+
+/// API 3 (0.9.4): magazyn konta – zapis, odczyt, klucze z przedrostkiem, plik po sesji.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_account_store() {
+    let dir = std::env::temp_dir().join(format!("hejka-wasm-store-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let path = dir.join("demo.json");
+    let mut cfg = config(3, None);
+    cfg.store = Some(path.clone());
+    // Bez funkcji `store` – odmowa (akcja do dziennika, bez zdarzenia).
+    let (handle, mut rx, mut peer) = online(cfg.clone()).await;
+    peer.act("store-set", json!({ "key": "a", "value": "1" }));
+    peer.act("random-get", json!({ "request": 1, "len": 1 }));
+    peer.event("random").await;
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+    assert!(!path.exists());
+    cfg.features = vec!["store".into()];
+    let (handle, mut rx, mut peer) = online(cfg.clone()).await;
+    peer.act("store-set", json!({ "key": "signal/s:1", "value": "A" }));
+    peer.act("store-set", json!({ "key": "signal/s:2", "value": "B" }));
+    peer.act("store-set", json!({ "key": "zly klucz", "value": "C" }));
+    peer.act("store-set", json!({ "key": "inne", "value": "D" }));
+    peer.act("store-keys", json!({ "prefix": "signal/" }));
+    assert_eq!(
+        peer.event("store-keys").await["keys"],
+        json!(["signal/s:1", "signal/s:2"])
+    );
+    peer.act("store-get", json!({ "key": "inne" }));
+    assert_eq!(
+        peer.event("store").await,
+        json!({ "key": "inne", "value": "D" })
+    );
+    peer.act("store-set", json!({ "key": "inne", "value": null }));
+    peer.act("store-get", json!({ "key": "inne" }));
+    assert_eq!(peer.event("store").await["value"], Value::Null);
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+    // Zapis na końcu sesji; nowa sesja widzi dane.
+    let saved: HashMap<String, String> =
+        serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    assert_eq!(saved.len(), 2);
+    let (handle, mut rx, mut peer) = online(cfg).await;
+    peer.act("store-get", json!({ "key": "signal/s:2" }));
+    assert_eq!(peer.event("store").await["value"], "B");
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// API 3 (0.9.4): identyfikatory wiadomości, poprawki, wycofania, reakcje i odpowiedzi w obie
+/// strony, wiadomość bez powiadomienia, historia z sieci, stan własny, pliki do konferencji.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_message_changes() {
+    let mut cfg = config(3, None);
+    cfg.features = [
+        "corrections",
+        "retraction",
+        "reactions",
+        "replies",
+        "history",
+        "rooms",
+        "files",
+    ]
+    .map(String::from)
+    .to_vec();
+    let (handle, mut rx, mut peer) = online(cfg).await;
+    handle.send(Command::SetExtras(hejka_xmpp::Extras {
+        markers: true,
+        corrections: true,
+        replies: true,
+        reactions: true,
+        retraction: true,
+    }));
+    peer.act(
+        "message",
+        json!({ "from": "bob", "body": "Cześć", "id": "n-1", "silent": true, "reply_to": "m-0" }),
+    );
+    let Event::Message { ids, extra, .. } =
+        until(&mut rx, |e| matches!(e, Event::Message { .. })).await
+    else {
+        unreachable!()
+    };
+    assert_eq!((ids.mid.as_str(), ids.sid.as_str()), ("n-1", "n-1"));
+    assert!(extra.silent);
+    assert_eq!(extra.reply_to, "m-0");
+    peer.act(
+        "message",
+        json!({ "from": "bob", "body": "x", "id": "zły id" }),
+    );
+    peer.act(
+        "message-correct",
+        json!({ "from": "bob", "id": "n-1", "body": "Cześć!" }),
+    );
+    assert_eq!(
+        until(&mut rx, |e| matches!(e, Event::Corrected { .. })).await,
+        Event::Corrected {
+            peer: "bob@demo".into(),
+            incoming: true,
+            replaces: "n-1".into(),
+            body: "Cześć!".into()
+        }
+    );
+    peer.act(
+        "message-retract",
+        json!({ "to": "bob", "sent": true, "id": "o-1" }),
+    );
+    assert_eq!(
+        until(&mut rx, |e| matches!(e, Event::Retracted { .. })).await,
+        Event::Retracted {
+            peer: "bob@demo".into(),
+            incoming: false,
+            id: "o-1".into()
+        }
+    );
+    peer.act(
+        "message-react",
+        json!({ "from": "bob", "id": "o-2", "reactions": ["👍", "👍", "<b>", "❤️"] }),
+    );
+    let Event::Reacted { reactions, .. } =
+        until(&mut rx, |e| matches!(e, Event::Reacted { .. })).await
+    else {
+        unreachable!()
+    };
+    assert!(
+        reactions.contains(&"👍".to_owned()) && reactions.len() <= 3,
+        "{reactions:?}"
+    );
+    assert_eq!(reactions.iter().filter(|r| *r == "👍").count(), 1);
+    // Z okna rozmowy do wtyczki.
+    handle.send(Command::SendExtra {
+        to: "bob@demo".into(),
+        id: Some("o-3".into()),
+        kind: hejka_xmpp::Outgoing::Reply {
+            body: "Tak".into(),
+            reply_to: "n-1".into(),
+            quote: "Cześć".into(),
+        },
+    });
+    assert_eq!(
+        peer.event("send-message").await,
+        json!({ "to": "bob", "body": "Tak", "id": "o-3", "reply_to": "n-1" })
+    );
+    handle.send(Command::SendExtra {
+        to: "bob@demo".into(),
+        id: Some("o-4".into()),
+        kind: hejka_xmpp::Outgoing::Correction {
+            body: "Tak!".into(),
+            replaces: "o-3".into(),
+        },
+    });
+    assert_eq!(
+        peer.event("correct-message").await,
+        json!({ "to": "bob", "id": "o-3", "body": "Tak!" })
+    );
+    handle.send(Command::SendExtra {
+        to: "bob@demo".into(),
+        id: None,
+        kind: hejka_xmpp::Outgoing::Reactions {
+            target: "n-1".into(),
+            reactions: vec!["👍".into()],
+        },
+    });
+    assert_eq!(
+        peer.event("react").await,
+        json!({ "to": "bob", "id": "n-1", "reactions": ["👍"] })
+    );
+    handle.send(Command::SendExtra {
+        to: "bob@demo".into(),
+        id: Some("o-5".into()),
+        kind: hejka_xmpp::Outgoing::Retraction {
+            target: "o-3".into(),
+        },
+    });
+    assert_eq!(
+        peer.event("retract-message").await,
+        json!({ "to": "bob", "id": "o-3" })
+    );
+    // Historia z serwera sieci.
+    handle.send(Command::SyncArchive {
+        after: Some("p-1".into()),
+    });
+    assert_eq!(peer.event("history-sync").await, json!({ "after": "p-1" }));
+    peer.act(
+        "history-message",
+        json!({ "from": "bob", "body": "stara", "time": 1_700_000_000, "id": "h-1" }),
+    );
+    peer.act(
+        "history-message",
+        json!({ "from": "bob", "body": "bez czasu", "id": "h-2" }),
+    );
+    peer.act("history-done", json!({ "last": "p-2" }));
+    assert!(matches!(
+        until(&mut rx, |e| matches!(e, Event::ArchivedMessage { .. })).await,
+        Event::ArchivedMessage { ref peer, incoming: true, time: 1_700_000_000, ref ids, .. }
+            if peer == "bob@demo" && ids.mid == "h-1"
+    ));
+    assert_eq!(
+        until(&mut rx, |e| matches!(e, Event::ArchiveSynced { .. })).await,
+        Event::ArchiveSynced {
+            last: Some("p-2".into()),
+            ok: true
+        }
+    );
+    // Stan własny z innego programu; rozłączony – odrzucony.
+    peer.act("own-status", json!({ "status": "unavailable" }));
+    peer.act(
+        "own-status",
+        json!({ "status": "away", "description": "w\npodróży" }),
+    );
+    assert_eq!(
+        until(&mut rx, |e| matches!(e, Event::OwnStatus { .. })).await,
+        Event::OwnStatus {
+            availability: Availability::Away,
+            status: "w\npodróży".into()
+        }
+    );
+    // Plik do konferencji, w której sesja jest.
+    peer.act(
+        "room-joined",
+        json!({ "room": "k1", "participants": ["bob"] }),
+    );
+    until(&mut rx, |e| matches!(e, Event::RoomJoined { .. })).await;
+    handle.send(Command::Plugin {
+        name: "file-send".into(),
+        data: json!({ "transfer": files::OUT_BASE + 1, "to": "k1@rooms.demo", "name": "a.txt", "size": 3 }),
+    });
+    let f = peer.event("file-send").await;
+    assert_eq!((f["room"].as_str(), f.get("to")), (Some("k1"), None));
+    // Poprawki wyłączone w ustawieniach – poprawka od rozmówcy jak zwykła wiadomość.
+    handle.send(Command::SetExtras(hejka_xmpp::Extras::default()));
+    peer.act(
+        "message-correct",
+        json!({ "from": "bob", "id": "n-1", "body": "Nowa" }),
+    );
+    assert!(matches!(
+        until(&mut rx, |e| matches!(e, Event::Message { .. } | Event::Corrected { .. })).await,
+        Event::Message { ref body, .. } if body == "Nowa"
+    ));
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+}
+
+/// API 3 bez funkcji zmian: polecenia okna – komunikat, akcje sieci – odrzucone.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_changes_need_features() {
+    let (handle, mut rx, mut peer) = online(config(3, None)).await;
+    handle.send(Command::SendExtra {
+        to: "bob@demo".into(),
+        id: Some("o-1".into()),
+        kind: hejka_xmpp::Outgoing::Retraction {
+            target: "o-0".into(),
+        },
+    });
+    assert!(matches!(
+        until(&mut rx, |e| matches!(e, Event::Error(_))).await,
+        Event::Error(t) if t.contains("nie jest jeszcze dostępna")
+    ));
+    // Odpowiedź bez funkcji `replies` – zwykła wiadomość.
+    handle.send(Command::SendExtra {
+        to: "bob@demo".into(),
+        id: Some("o-2".into()),
+        kind: hejka_xmpp::Outgoing::Reply {
+            body: "Tak".into(),
+            reply_to: "n-1".into(),
+            quote: String::new(),
+        },
+    });
+    assert_eq!(
+        peer.event("send-message").await,
+        json!({ "to": "bob", "body": "Tak", "id": "o-2" })
+    );
+    handle.send(Command::SyncArchive { after: None });
+    peer.act(
+        "message-correct",
+        json!({ "from": "bob", "id": "n-1", "body": "x" }),
+    );
+    peer.act("history-done", json!({}));
+    peer.act("random-get", json!({ "request": 2, "len": 4 }));
+    // Pierwsze zdarzenie po odrzuconych akcjach – `random` (bez `history-sync`).
+    let r = peer.lines.recv().await.unwrap();
+    assert_eq!(r["event"], "random", "{r}");
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+}
+
+#[test]
+fn entropy_and_time_only_for_api3_sessions() {
+    // `start_message` ich nie ma – dokłada je sesja API 3 (`run`); API 1–2 bez zmian.
+    let cfg = config(2, None);
+    let m = start_message(&cfg, 0);
+    assert!(m.get("entropy").is_none() && m.get("time").is_none());
 }

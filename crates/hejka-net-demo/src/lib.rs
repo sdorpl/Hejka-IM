@@ -138,7 +138,14 @@ impl Relay {
                 out.push(self.action("connection", json!({ "state": "closed" })));
                 self.open = false;
             }
-            other => self.forward(json!({ "event": other, "data": data }), &mut out),
+            // API 3 (od 0.9.4): czas programu przy zdarzeniu – serwer testowy go widzi.
+            other => {
+                let mut line = json!({ "event": other, "data": data });
+                if let Some(t) = msg.get("time") {
+                    line["time"] = t.clone();
+                }
+                self.forward(line, &mut out)
+            }
         }
         out
     }

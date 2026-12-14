@@ -152,15 +152,16 @@ impl Session {
         Ok(out)
     }
 
-    /// `send-image` z okna rozmowy: `to` – kontakt sieci, `name`, `data` (base64).
+    /// `send-image` z okna rozmowy: `to` – kontakt sieci (albo `room` – konferencja, od 0.9.4),
+    /// `name`, `data` (base64).
     pub(super) fn send_image(&self, data: &Value) -> Result<Value, String> {
         if !self.images_on() {
             return Err(format!("Sieć {} nie przyjmuje obrazków", self.cfg.name));
         }
-        let to = data
+        let (key, to) = data
             .get("to")
             .and_then(Value::as_str)
-            .and_then(|j| self.local(j))
+            .and_then(|j| self.send_target(j))
             .ok_or("Nieprawidłowy adres odbiorcy obrazka")?;
         let name = data
             .get("name")
@@ -174,7 +175,7 @@ impl Session {
         let (_, kind) = decode(raw, None)?;
         Ok(self.event(
             "send-image",
-            json!({ "to": to, "name": name, "type": kind.mime(), "data": raw }),
+            json!({ key: to, "name": name, "type": kind.mime(), "data": raw }),
         ))
     }
 }

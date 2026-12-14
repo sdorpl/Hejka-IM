@@ -81,6 +81,10 @@ pub struct ChatLine {
     /// Nadawca prosi o znacznik „przeczytane”.
     #[serde(skip)]
     pub markable: bool,
+    /// Bez powiadomienia (sieć wtyczki, `silent: true` – np. wyciszona rozmowa): bez dźwięku,
+    /// dymka i otwierania okna.
+    #[serde(skip)]
+    pub silent: bool,
     /// Treść poprawiona przez nadawcę (XEP-0308; klasa `.edited`).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub edited: bool,
@@ -732,9 +736,11 @@ impl Model {
                 .find(|l| l.id == line.id)
         {
             l.markable = extra.markable;
+            l.silent = extra.silent;
             l.reply.clone_from(&reply);
         }
         line.markable = extra.markable;
+        line.silent = extra.silent;
         line.reply = reply;
     }
 
@@ -1183,6 +1189,15 @@ impl Model {
                 self.rooms_offline(account);
                 self.own_resources.remove(&account);
                 ui.extend([Ui::AccountsChanged, Ui::RosterChanged]);
+            }
+            // Stan konta zmieniony w innym programie (sieć wtyczki): jak stan wybrany dla tego
+            // konta – bez wysyłania do sieci (sesja go już ma).
+            Event::OwnStatus {
+                availability,
+                status,
+            } => {
+                self.own_by.insert(account, (availability, status));
+                ui.push(Ui::AccountsChanged);
             }
             Event::OwnResource {
                 resource,
@@ -2166,6 +2181,7 @@ mod tests {
                 extra: hejka_xmpp::MessageExtra {
                     markable: true,
                     reply_to: "s1".into(),
+                    silent: false,
                 },
             },
             3,

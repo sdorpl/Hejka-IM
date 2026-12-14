@@ -349,8 +349,11 @@ pub const LINK_KINDS: [&str; 3] = ["register", "password", "account"];
 /// (od 0.8.5: plakietka w oknie rozmowy dodaje go i wysyła zaproszenie siecią zamiast okna
 /// dodawania). `vcard`, `typing` i `blocking` sieć API 3 bez wpisu nie ma (program wyszarza ich
 /// polecenia); API 1–2 – jak dotąd. Od 0.9.3 `room-list` – lista pokoi sieci (z folderami)
-/// w widoku „Czaty” i wejście do pokoju z listy (wymaga `rooms`).
-pub const PROTOCOL_FEATURES: [&str; 9] = [
+/// w widoku „Czaty” i wejście do pokoju z listy (wymaga `rooms`). Od 0.9.4: `corrections`,
+/// `retraction`, `reactions`, `replies` – poprawki, wycofania, reakcje i odpowiedzi w rozmowach
+/// w obie strony; `history` – zaległe wiadomości z serwera sieci do archiwum po połączeniu;
+/// `store` – większy magazyn danych sesji konta (`store-*`).
+pub const PROTOCOL_FEATURES: [&str; 15] = [
     "rooms",
     "images",
     "files",
@@ -360,7 +363,50 @@ pub const PROTOCOL_FEATURES: [&str; 9] = [
     "blocking",
     "invite",
     "room-list",
+    "corrections",
+    "retraction",
+    "reactions",
+    "replies",
+    "history",
+    "store",
 ];
+/// Najwięcej własnych nagłówków żądań (`plugin.headers`, API 3, od 0.9.4).
+pub const MAX_PLUGIN_HEADERS: usize = 8;
+
+/// Nagłówki, których wtyczka nie może zadeklarować w `plugin.headers`: ustawia je program
+/// (połączenie, długość, powitanie WebSocket, ciasteczka ze słoika sesji) albo zdradzają adresy.
+fn header_reserved(lower: &str) -> bool {
+    matches!(
+        lower,
+        "host"
+            | "content-length"
+            | "connection"
+            | "transfer-encoding"
+            | "accept-encoding"
+            | "upgrade"
+            | "te"
+            | "trailer"
+            | "keep-alive"
+            | "cookie"
+            | "cookie2"
+            | "set-cookie"
+            | "x-real-ip"
+            | "forwarded"
+            | "via"
+    ) || lower.starts_with("proxy-")
+        || lower.starts_with("sec-")
+        || lower.starts_with("x-forwarded-")
+}
+
+/// Wpis `plugin.headers`: nazwa nagłówka (token: litery, cyfry, `-`, do 64 znaków) spoza
+/// zastrzeżonych – małymi literami; inaczej `None`.
+pub fn declared_header(name: &str) -> Option<String> {
+    let ok = !name.is_empty()
+        && name.len() <= 64
+        && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
+    let lower = name.to_ascii_lowercase();
+    (ok && !header_reserved(&lower)).then_some(lower)
+}
 /// Schematy adresów zajęte przez program i system – nie dla `protocol.uri`.
 pub const RESERVED_SCHEMES: [&str; 16] = [
     "xmpp",
@@ -567,6 +613,10 @@ pub struct Plugin {
     /// szyfrowania (`http://`, wpis `{"host": …, "plain": true}`) – instalator to pokazuje.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub http_plain: Vec<String>,
+    /// Własne nagłówki żądań wtyczki protokołowej ponad listę programu (`plugin.headers`, API 3,
+    /// od 0.9.4; małymi literami) – np. `authentication` usługi sieci; instalator je pokazuje.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub headers: Vec<String>,
     /// Ikony wtyczki (`plugin.icons`, API 3): nazwa → plik `.svg`/`.png` w paczce, sprawdzany
     /// jak `protocol.icons`. Używa ich znaczek karty (`tab-badge`).
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -816,6 +866,8 @@ struct RawPlugin {
     #[serde(default)]
     http: Vec<RawHttp>,
     #[serde(default)]
+    headers: Vec<String>,
+    #[serde(default)]
     icons: BTreeMap<String, String>,
     #[serde(default)]
     links: Vec<RawLink>,
@@ -1063,6 +1115,28 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
             http.push(host);
         }
     }
+    let mut headers = Vec::new();
+    if !raw.headers.is_empty() {
+        if protocol.is_none() || raw.api < 3 {
+            return Err(bad("headers: tylko wtyczki protokołowe API w wersji 3"));
+        }
+        if raw.headers.len() > MAX_PLUGIN_HEADERS {
+            return Err(bad(format!(
+                "headers: najwięcej {MAX_PLUGIN_HEADERS} nagłówków"
+            )));
+        }
+        for h in &raw.headers {
+            let name = declared_header(h).ok_or_else(|| {
+                bad(format!(
+                    "headers: niedozwolona nazwa nagłówka „{}”",
+                    clean_text(h, 64, false)
+                ))
+            })?;
+            if !headers.contains(&name) {
+                headers.push(name);
+            }
+        }
+    }
     if http.is_empty() != !permissions.contains(&Permission::Http) {
         return Err(bad(
             "uprawnienie „http” i lista hostów „http” muszą występować razem",
@@ -1287,6 +1361,7 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
         settings,
         http,
         http_plain,
+        headers,
     };
     if let Some(p) = &plugin.protocol {
         for path in p.icons.values() {
@@ -1912,6 +1987,38 @@ mod tests {
                 .unwrap()
                 .invisible
         );
+    }
+
+    /// Wtyczka protokołowa API 3 (od 0.9.4): własne nagłówki żądań i nowe funkcje sieci.
+    #[test]
+    fn protocol_plugin_headers_and_features() {
+        let m = manifest(
+            r#"{"api":3,"module":"gg.wasm","headers":["Authentication","X-Ms-Client","authentication"],
+            "protocol":{"name":"N","domain":"n","login":{"label":"L"},
+                "features":["corrections","retraction","reactions","replies","history","store"]}}"#,
+        );
+        let (p, _) = load(&m, &wasm_files()).unwrap();
+        assert_eq!(p.headers, ["authentication", "x-ms-client"]);
+        assert_eq!(p.protocol.unwrap().features.len(), 6);
+        for bad in [
+            // Zastrzeżone nazwy, zły znak, za dużo nagłówków, wtyczka JS, API 2.
+            r#"{"api":3,"module":"gg.wasm","headers":["Cookie"],"protocol":{"name":"N","domain":"n","login":{"label":"L"}}}"#,
+            r#"{"api":3,"module":"gg.wasm","headers":["Proxy-Authorization"],"protocol":{"name":"N","domain":"n","login":{"label":"L"}}}"#,
+            r#"{"api":3,"module":"gg.wasm","headers":["Sec-WebSocket-Key"],"protocol":{"name":"N","domain":"n","login":{"label":"L"}}}"#,
+            r#"{"api":3,"module":"gg.wasm","headers":["X Y"],"protocol":{"name":"N","domain":"n","login":{"label":"L"}}}"#,
+            r#"{"api":3,"module":"gg.wasm","headers":["a","b","c","d","e","f","g","h","i"],"protocol":{"name":"N","domain":"n","login":{"label":"L"}}}"#,
+            r#"{"api":3,"script":"plugin.js","headers":["a"]}"#,
+            r#"{"api":2,"module":"gg.wasm","headers":["a"],"protocol":{"name":"N","domain":"n","login":{"label":"L"}}}"#,
+        ] {
+            let e = load(&manifest(bad), &wasm_files()).unwrap_err().to_string();
+            assert!(e.contains("headers"), "{bad}: {e}");
+        }
+        assert_eq!(
+            declared_header("X-Skypetoken").as_deref(),
+            Some("x-skypetoken")
+        );
+        assert_eq!(declared_header("Host"), None);
+        assert_eq!(declared_header("X-Forwarded-For"), None);
     }
 
     /// Wtyczka protokołowa API 3: limity i funkcje sieci.

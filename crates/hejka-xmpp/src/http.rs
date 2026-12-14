@@ -692,7 +692,7 @@ pub async fn post(
 }
 
 /// Metody żądania [`request`].
-pub const METHODS: [&str; 4] = ["GET", "POST", "PUT", "DELETE"];
+pub const METHODS: [&str; 5] = ["GET", "POST", "PUT", "PATCH", "DELETE"];
 
 /// Nazwa nagłówka HTTP (token: litery, cyfry, `-`), do 64 znaków.
 fn header_name_ok(name: &str) -> bool {

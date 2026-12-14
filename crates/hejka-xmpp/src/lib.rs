@@ -462,6 +462,9 @@ pub struct MessageExtra {
     /// Odpowiedź na wiadomość o tym identyfikatorze (XEP-0461); puste – zwykła wiadomość.
     /// Cytat zastępczy jest wtedy usunięty z treści.
     pub reply_to: String,
+    /// Bez powiadomienia: bez dźwięku, dymka i otwierania okna (sieć wtyczki, np. wyciszona
+    /// rozmowa – akcja `message` z `silent: true`, API 3). Wiersz trafia do rozmowy i archiwum.
+    pub silent: bool,
 }
 
 /// Wiadomość rozszerzona do wysłania ([`Command::SendExtra`]). Identyfikatory wiadomości to
@@ -624,6 +627,12 @@ pub enum Event {
     RosterChanged {
         jid: String,
         contact: Option<Contact>,
+    },
+    /// Własny stan konta zmieniony w innym programie (sieć wtyczki, akcja `own-status`, API 3):
+    /// program pokazuje go jako stan konta bez wysyłania go z powrotem do sieci.
+    OwnStatus {
+        availability: Availability,
+        status: String,
     },
     /// Stan innego połączenia własnego konta (zasobu); `Unavailable` – połączenie się skończyło.
     OwnResource {

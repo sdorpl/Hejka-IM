@@ -366,6 +366,23 @@ pub fn prepare_draft(app: &AppHandle, mut draft: AccountDraft) -> Result<Account
     Ok(draft)
 }
 
+/// Plik magazynu sesji konta sieci wtyczki (`store-*`, API 3): `plugin-store/<konto>/<wtyczka>.json`
+/// w katalogu danych; znika razem z kontem ([`remove_account_store`]).
+pub fn store_path(app: &AppHandle, account: u32, plugin: &str) -> std::path::PathBuf {
+    store_dir(app, account).join(format!("{plugin}.json"))
+}
+
+fn store_dir(app: &AppHandle, account: u32) -> std::path::PathBuf {
+    app.state::<crate::state::AppState>()
+        .data_path("plugin-store")
+        .join(account.to_string())
+}
+
+/// Usuwa magazyny sesji wtyczek usuniętego konta.
+pub fn remove_account_store(app: &AppHandle, account: u32) {
+    let _ = std::fs::remove_dir_all(store_dir(app, account));
+}
+
 /// Uruchamia sesję konta sieci z wtyczki. Błąd – tekst dla użytkownika.
 pub fn spawn(app: &AppHandle, acc: &Account, password: Secret) -> Result<(Handle, Events), String> {
     let id = acc
@@ -443,6 +460,9 @@ pub fn spawn(app: &AppHandle, acc: &Account, password: Secret) -> Result<(Handle
             Vec::new()
         },
         http_test: test_plugin_http(),
+        headers: start.headers,
+        // Magazyn sesji konta (`store`, API 3, od 0.9.4) – osobny plik na konto i wtyczkę.
+        store: Some(store_path(app, acc.id.0, &id)),
     };
     let rt = tauri::async_runtime::handle();
     let _enter = rt.inner().enter();

@@ -57,6 +57,16 @@ impl Session {
         (rest.eq_ignore_ascii_case(&self.cfg.domain) && valid_id(local)).then_some(local)
     }
 
+    /// Odbiorca pliku albo obrazka z okna rozmowy: `("to", login)` kontaktu sieci albo – od 0.9.4 –
+    /// `("room", pokój)` konferencji, w której sesja jest (funkcja `rooms`).
+    pub(super) fn send_target(&self, jid: &str) -> Option<(&'static str, String)> {
+        if let Some(room) = self.room_local(jid) {
+            return (self.rooms_on() && self.rooms.contains(room))
+                .then(|| ("room", room.to_owned()));
+        }
+        self.local(jid).map(|id| ("to", id.to_owned()))
+    }
+
     /// Pseudonim uczestnika `id` w pokoju `room` (własny – klucz pusty).
     fn nick_of(&self, room: &str, id: &str) -> String {
         let key = if id == self.cfg.login { "" } else { id };

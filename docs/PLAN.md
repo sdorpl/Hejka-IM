@@ -1793,6 +1793,37 @@ commit w programie, potem w `Hejka-GG`):
 13. ✅ **Pobieranie porcjami** (2026-12-14, program 0.9.3): `http-request` przyjmuje nagłówek `Range` (jeden
    przedział `bytes=od-[do]`), odpowiedź przekazuje `Content-Range` – plik większy niż 1 MiB (limit odpowiedzi)
    wtyczka pobiera kawałkami. Test `headers_and_forms_are_checked`. Dodatki: ✅ Discord (odbiór plików).
+14. ✅ **Dodatki do API 3 dla sieci z `protocols-rs` i Discorda** (zlecenie użytkownika 2026-12-14, program 0.9.4;
+   analiza braków bibliotek Steam, Teams, VKontakte, Telegram, WhatsApp i planu dodatku Discord). Opis – rozdział
+   „Od programu 0.9.4” w `docs/WTYCZKI.md`; sesja – `hejka-wasm` `session/{changes,cookies,store,ws}.rs`.
+   - ✅ Losowość systemu (`entropy` w `start`/`connect`, `random-get` → `random`) i czas programu (`time`:
+     `utc`, `mono` w każdej wiadomości API 3) – moduł WASM nie ma źródła losowości ani zegara.
+   - ✅ WebSocket prowadzony przez program (`ws-open`/`ws-send`/`ws-close`, zdarzenia `ws-open`/`ws-message`/
+     `ws-closed`; `tokio-tungstenite` MIT nad gniazdem `hejka_xmpp::stream` – TLS, pośrednik, zaufane
+     certyfikaty; wspólny limit 4 gniazd, wiadomość do 4 MiB; ping/pong bez budzenia wtyczki).
+   - ✅ Słoik ciasteczek sesji (`cookies: true` w `http-request` i `ws-open`; `cookie_store` MIT/Apache-2.0;
+     wtyczka ciasteczek nie widzi; do 64 ciasteczek po 4 KiB, tylko w pamięci sesji).
+   - ✅ Własne nagłówki żądań `plugin.headers` (do 8, bez zastrzeżonych; instalator je pokazuje) – np.
+     `Authentication` usług Teams; `PATCH` w `http-request`.
+   - ✅ Magazyn konta (funkcja `store`, `store-get`/`store-set`/`store-keys`): plik na konto i wtyczkę
+     (`plugin-store/<konto>/<wtyczka>.json`, zapis atomowy z prawami właściciela co ≥ 2 s i na końcu sesji,
+     uszkodzony – nie nadpisywany), do 4096 kluczy, 256 KiB na wartość, 4 MiB razem; usuwany z kontem.
+   - ✅ Identyfikatory wiadomości (`id` w `message`), poprawki, wycofania, reakcje i odpowiedzi w obie strony
+     (funkcje `corrections`, `retraction`, `reactions`, `replies`; tylko rozmowy – jak w XMPP; wyłączone
+     w ustawieniach – jak w XMPP); program odrzuca polecenia okna dla sieci bez funkcji.
+   - ✅ Historia z serwera sieci (funkcja `history`: `history-sync` → `history-message`, `history-done`) – ta sama
+     ścieżka co MAM (archiwum bez powtórzeń po `id`, punkt synchronizacji).
+   - ✅ Stan własny z innego programu (`own-status` → `Event::OwnStatus`, model zapamiętuje stan konta bez
+     odsyłania do sieci); wiadomość bez powiadomienia (`silent: true`); pliki i obrazki do konferencji
+     (`file-send`/`send-image` z `room`).
+   - Testy: `api3_entropy_time_cookies_headers`, `api3_websocket`, `api3_account_store`,
+     `api3_message_changes`, `api3_changes_need_features`, `protocol_plugin_headers_and_features`, testy
+     modułów `store`, `cookies`, `ws`. Okna bez zmian (zrzuty – nie dotyczy).
+   - ☐ Rozmowy głosowe w sieciach wtyczek (`call-*`, funkcja `calls`) – czeka na decyzję użytkownika (silnik
+     Discorda z RustCord `crates/voice` w programie czy bez głosu; wspólne z etapem 9c C).
+   - ☐ Poprawki, wycofania i reakcje w konferencjach sieci (model ma je tylko dla rozmów, także w XMPP).
+   - ☐ Dodatki: Discord 2.x (plan `../Hejka-Discord/docs/PLAN.md` etap 5), sieci z `../protocols-rs`
+     (VKontakte, Steam, Teams, Telegram, WhatsApp).
 
 ## Etap 9b – IRC (dodatek, ponad AQQ) ◐
 

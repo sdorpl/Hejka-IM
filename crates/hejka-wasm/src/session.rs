@@ -23,8 +23,14 @@
 //! ([`images`], funkcja `images`), przesyłanie plików ([`files`], funkcja `files`) i żądania
 //! HTTP do usług sieci ([`httpreq`]: `http-request` – metoda, nagłówki, treść, kod odpowiedzi)
 //! i pary kluczy liczone przez program ([`keypair`]: `keypair-create`, `keypair-decrypt`,
-//! `keypair-drop`; klucz prywatny nie trafia do wtyczki).
+//! `keypair-drop`; klucz prywatny nie trafia do wtyczki). Od programu 0.9.4: losowość systemu
+//! (`entropy` w `start` i `connect`, `random-get`), czas programu w każdej wiadomości (`time`),
+//! WebSocket prowadzony przez program ([`ws`]), ciasteczka sesji ([`cookies`]), własne nagłówki
+//! (`plugin.headers`), magazyn konta ([`store`]), `PATCH` w `http-request` oraz identyfikatory,
+//! poprawki, wycofania, reakcje, odpowiedzi, historia z sieci i stan własny ([`changes`]).
 
+mod changes;
+mod cookies;
 mod dialog;
 mod directory;
 mod files;
@@ -36,7 +42,9 @@ mod media;
 mod open;
 mod room_list;
 mod rooms;
+mod store;
 mod userfile;
+mod ws;
 
 pub use open::Open;
 pub use userfile::MAX_USER_FILE;
@@ -52,6 +60,12 @@ pub use files::{CHUNK as FILE_CHUNK, MAX_FILE, MAX_TRANSFERS, OUT_BASE as FILE_O
 pub use images::{MAX_IMAGE, MAX_IMAGES};
 /// Limity konferencji sieci wtyczki (pokoje sesji, zaproszenia, uczestnicy w akcji).
 pub use rooms::{MAX_INVITES as ROOM_MAX_INVITES, MAX_PARTICIPANTS, MAX_ROOMS};
+/// Limity magazynu konta (`store-*`, API 3, od 0.9.4).
+pub use store::{
+    MAX_KEYS as STORE_MAX_KEYS, MAX_TOTAL as STORE_MAX_TOTAL, MAX_VALUE as STORE_MAX_VALUE,
+};
+/// Największa wiadomość WebSocket (`ws-*`, API 3, od 0.9.4).
+pub use ws::MAX_MESSAGE as WS_MAX_MESSAGE;
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
@@ -303,6 +317,11 @@ pub struct Config {
     /// po tych samych sprawdzeniach adresu i hosta. Program – tylko w teście okna
     /// (`HEJKA_TEST_PLUGIN_HTTP` z osobnym katalogiem danych), zwykle `None`.
     pub http_test: Option<std::net::SocketAddr>,
+    /// Własne nagłówki żądań z opisu wtyczki (`plugin.headers`, API 3; małymi literami) – ponad
+    /// listę programu w `http-request` i `ws-open`.
+    pub headers: Vec<String>,
+    /// Plik magazynu konta (`store-*`, funkcja `store`); `None` – niedostępny.
+    pub store: Option<std::path::PathBuf>,
 }
 
 impl std::fmt::Debug for Config {
@@ -373,6 +392,12 @@ enum SocketEvent {
     Accepted(u16, std::net::Ipv4Addr, tokio::net::TcpStream),
     /// Sieć lokalna: gniazdo UDP albo nasłuch przestał działać (port, rodzaj, błąd).
     LanFailed(u16, &'static str, String),
+    /// WebSocket otwarty: podprotokół serwera i (przy `cookies`) adres z ciasteczkami odpowiedzi.
+    WsOpen(u32, Option<String>, Option<(String, Vec<String>)>),
+    /// Wiadomość serwera WebSocket.
+    WsMessage(u32, ws::WsIn),
+    /// WebSocket zamknięty: kod i powód z ramki serwera, błąd połączenia.
+    WsClosed(u32, Option<u16>, String, Option<String>),
 }
 
 struct Socket {
@@ -436,6 +461,17 @@ struct Session {
     keys: keypair::Keys,
     /// Gniazda sieci lokalnej (`protocol.lan`) – zamykane z końcem sesji.
     lan: lan::Lan,
+    /// Początek sesji – zegar monotoniczny w `time` wiadomości.
+    started: Instant,
+    /// Gniazda WebSocket prowadzone przez program (API 3, `ws-*`).
+    ws: HashMap<u32, ws::WsSocket>,
+    /// Ciasteczka sesji (`cookies: true`) i adresy żądań HTTP, które ich używają.
+    jar: cookies::Jar,
+    cookie_requests: HashMap<u32, String>,
+    /// Rozszerzenia wiadomości włączone w ustawieniach programu (poprawki, reakcje…).
+    extras: hejka_xmpp::Extras,
+    /// Magazyn konta (`store-*`).
+    store: store::AccountStore,
 }
 
 /// Kanał zdarzeń sesji (jak z `hejka_xmpp::spawn`).
@@ -493,19 +529,32 @@ async fn run(
         keys: keypair::Keys::default(),
         lan: lan::Lan::default(),
         own_avatar: None,
+        started: Instant::now(),
+        ws: HashMap::new(),
+        jar: cookies::Jar::default(),
+        cookie_requests: HashMap::new(),
+        extras: hejka_xmpp::Extras::default(),
+        store: store::AccountStore::default(),
     };
-    let start = start_message(&s.cfg, utc_offset_minutes());
+    s.store = store::AccountStore::new(s.cfg.store.clone());
+    let mut start = start_message(&s.cfg, utc_offset_minutes());
+    // API 3 (od 0.9.4): losowość systemu i czas programu – moduł nie ma własnego źródła.
+    if s.v3() {
+        start["entropy"] = json!(changes::random_b64(changes::ENTROPY));
+        start["time"] = s.time();
+    }
     s.deliver(start);
-    let connect = s.event(
-        "connect",
-        json!({
-            "login": s.cfg.login,
-            "password": s.cfg.password.expose(),
-            "status": "available",
-            "description": "",
-            "server": s.cfg.server.as_ref().map(|(h, p)| json!({ "host": h, "port": p })),
-        }),
-    );
+    let mut data = json!({
+        "login": s.cfg.login,
+        "password": s.cfg.password.expose(),
+        "status": "available",
+        "description": "",
+        "server": s.cfg.server.as_ref().map(|(h, p)| json!({ "host": h, "port": p })),
+    });
+    if s.v3() {
+        data["entropy"] = json!(changes::random_b64(changes::ENTROPY));
+    }
+    let connect = s.event("connect", data);
     s.deliver(connect);
     while !s.closed {
         let next_timer = s
@@ -547,6 +596,10 @@ async fn run(
     for (_, sock) in s.sockets.drain() {
         sock.task.abort();
     }
+    for (_, ws) in s.ws.drain() {
+        ws.abort();
+    }
+    s.store_save();
 }
 
 impl Session {
@@ -557,11 +610,17 @@ impl Session {
                 .map_or_else(Instant::now, |t| t + NOTIFY_GAP)
         });
         let kept = self.kept.map(|(_, at)| at);
-        note.into_iter().chain(kept).min()
+        note.into_iter()
+            .chain(kept)
+            .chain(self.store.save_at())
+            .min()
     }
 
     fn chores(&mut self) {
         let now = Instant::now();
+        if self.store.save_at().is_some_and(|at| at <= now) {
+            self.store_save();
+        }
         if self.kept.is_some_and(|(_, at)| at <= now) {
             // Wtyczka nie podała następnego okna – okno programu się zamyka.
             self.close_dialog();
@@ -604,9 +663,29 @@ impl Session {
         let _ = self.events.send(ev);
     }
 
-    /// Wiadomość programu w wersji API modułu.
+    /// Wiadomość programu w wersji API modułu; API 3 – z czasem programu (`time`, od 0.9.4).
     fn event(&self, name: &str, data: Value) -> Value {
-        json!({ "api": self.cfg.api, "type": "event", "name": name, "data": data })
+        if self.v3() {
+            json!({ "api": self.cfg.api, "type": "event", "name": name, "data": data, "time": self.time() })
+        } else {
+            json!({ "api": self.cfg.api, "type": "event", "name": name, "data": data })
+        }
+    }
+
+    /// Czas programu: `utc` – milisekundy od 1970 UTC (zegar systemu), `mono` – milisekundy od
+    /// początku sesji (zegar monotoniczny – do odliczania).
+    fn time(&self) -> Value {
+        let utc = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_millis() as u64);
+        let mono = self.started.elapsed().as_millis() as u64;
+        json!({ "utc": utc, "mono": mono })
+    }
+
+    /// Nagłówek żądania, który wtyczka może ustawić: lista programu albo `plugin.headers`.
+    fn header_allowed(&self, name: &str) -> bool {
+        let lower = name.to_ascii_lowercase();
+        httpreq::request_header_allowed(&lower) || self.cfg.headers.contains(&lower)
     }
 
     fn v2(&self) -> bool {
@@ -641,6 +720,7 @@ impl Session {
     fn finish(&mut self) {
         if !self.closed {
             self.closed = true;
+            self.store_save();
             self.close_dialog();
             self.files_closed();
             self.emit(Event::Closed);
@@ -759,6 +839,21 @@ impl Session {
         }
         let v2 = self.v2();
         let msg = match cmd {
+            // Rozszerzenia wiadomości włączone w ustawieniach (dla zmian od sieci).
+            Command::SetExtras(ex) => {
+                self.extras = ex;
+                return;
+            }
+            // Odpowiedź, poprawka, wycofanie, reakcja z okna rozmowy (API 3, od 0.9.4).
+            Command::SendExtra { to, id, kind } => match self.send_extra(&to, id, kind) {
+                Some(ev) => ev,
+                None => return,
+            },
+            // Po połączeniu – wiadomości z serwera sieci od ostatniej synchronizacji (`history`).
+            Command::SyncArchive { after } => match self.history_sync(after) {
+                Some(ev) => ev,
+                None => return,
+            },
             Command::SetPresence {
                 availability: Availability::Invisible,
                 ..
@@ -1061,6 +1156,12 @@ impl Session {
 
     fn socket_event(&mut self, ev: SocketEvent) {
         let msg = match ev {
+            ev @ (SocketEvent::WsOpen(..)
+            | SocketEvent::WsMessage(..)
+            | SocketEvent::WsClosed(..)) => match self.ws_event(ev) {
+                Some(m) => m,
+                None => return,
+            },
             SocketEvent::Open(id) => self.event("socket-open", json!({ "socket": id })),
             SocketEvent::Data(id, data) => self.event(
                 "socket-data",
@@ -1085,6 +1186,15 @@ impl Session {
             }
             SocketEvent::HttpRequest(id, result) => {
                 self.http.retain(|r| *r != id);
+                // Ciasteczka odpowiedzi do słoika sesji (`cookies: true`) – wtyczka ich nie dostaje.
+                if let Some(url) = self.cookie_requests.remove(&id)
+                    && let Ok(r) = &result
+                {
+                    self.jar.store(
+                        &url,
+                        r.headers.iter().map(|(n, v)| (n.as_str(), v.as_str())),
+                    );
+                }
                 self.event("http-response", httpreq::response(id, result))
             }
             SocketEvent::Keypair(id, key) => match self.keys.done(id, *key) {
@@ -1112,6 +1222,7 @@ impl Session {
                 // Jak przy koncie XMPP: okno certyfikatu, połączenie kończy się bez ponawiania;
                 // po zaufaniu użytkownik łączy się ponownie.
                 self.sockets.remove(&id);
+                self.ws.remove(&id);
                 self.emit(Event::CertificateUntrusted(info));
                 let ev = self.event("disconnect", json!({}));
                 self.deliver(ev);
@@ -1145,7 +1256,10 @@ impl Session {
                 lan::ACCEPT_BASE
             ));
         }
-        if self.sockets.len() - self.lan_accepted_count() >= MAX_SOCKETS {
+        if self.ws.contains_key(&id) {
+            return Err(format!("gniazdo {id} jest już otwarte"));
+        }
+        if self.open_count() >= MAX_SOCKETS {
             return Err(format!("najwięcej {MAX_SOCKETS} połączeń naraz"));
         }
         let (tx, rx) = mpsc::unbounded_channel::<Vec<u8>>();
@@ -1351,14 +1465,17 @@ impl Session {
                 if body.trim().is_empty() {
                     return Ok(());
                 }
+                // API 3 (od 0.9.4): identyfikator wiadomości w sieci, odpowiedź, bez powiadomienia.
+                let ids = self.message_ids(args)?;
+                let extra = self.message_extra(args);
                 // API 2: wiadomość wysłana z innego programu na tym samym koncie.
                 if self.v2() && args.get("sent").and_then(Value::as_bool) == Some(true) {
                     let id = str_id(args, "to")?;
                     self.emit(Event::MessageSent {
                         to: self.jid(id),
                         body,
-                        ids: Default::default(),
-                        extra: Default::default(),
+                        ids,
+                        extra,
                     });
                     return Ok(());
                 }
@@ -1383,8 +1500,8 @@ impl Session {
                     body,
                     truncated,
                     sent,
-                    ids: Default::default(),
-                    extra: Default::default(),
+                    ids,
+                    extra,
                 });
             }
             "chat-state" => {
@@ -1762,6 +1879,10 @@ impl Session {
             "room-list" => self.room_list_result(args)?,
             "save-file" | "open-file" => self.user_file_action(name, args)?,
             "http-request" => self.http_request(args)?,
+            "ws-open" | "ws-send" | "ws-close" => self.ws_action(name, args)?,
+            "store-get" | "store-set" | "store-keys" => self.store_action(name, args)?,
+            "message-correct" | "message-retract" | "message-react" | "history-message"
+            | "history-done" | "own-status" | "random-get" => self.change_action(name, args)?,
             "open" | "open-url" => self.open_action(name, args)?,
             "dialog-close" => {
                 let request = u32_arg(args, "request").ok_or("brak „request”")?;

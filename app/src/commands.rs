@@ -105,6 +105,7 @@ pub fn account_update(
         &app.state::<AppState>(),
         AccountId(id),
     ));
+    crate::protocols::remove_account_store(&app, id);
     let _ = app.emit("accounts-changed", ());
     Ok(())
 }

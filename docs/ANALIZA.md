@@ -980,6 +980,33 @@ Discorda), nagłówki kategorii, bez „stały/tymcz.”, liczba osób tylko zna
 od wtyczki pokazuje sam tytuł (dotąd „<numer> (<tytuł>)”). Dodatki: Discord (serwery → kanały z kategoriami,
 rozmowy grupowe), IRC (kanały z `LIST`), GG (znane konferencje konta).
 
+### Dodatki do API 3 dla sieci spoza wzoru (program 0.9.4, 2026-12-14)
+
+Ponad wzór (SDK AQQ nie miał nic z tego – wtyczki DLL miały system, sieć i zegar same). Analiza bibliotek
+`../protocols-rs` (Steam, Teams, VKontakte, Telegram, WhatsApp) i planu dodatku Discord pokazała, że moduł WASM
+w interpreterze bez importów poza `hejka.send` nie ma czym zasiać kryptografii ani skąd wziąć czasu, a sieci
+z WebSocketem musiałyby same robić powitanie i ramki (każdy ping serwera budził interpreter). Ustalenia:
+- **Losowość i czas od programu**: 32 bajty `entropy` w `start`/`connect` i `random-get`; pole `time`
+  (`utc`, `mono`) w każdej wiadomości API 3 – zamiast zegara rosnącego tylko na budzikach wtyczki.
+- **WebSocket w programie** nad tym samym gniazdem co `socket-open` (TLS z weryfikacją i oknem certyfikatu,
+  pośrednik z ustawień sieci) – zasady celu i limit gniazd wspólne; ping/pong obsługuje biblioteka.
+- **Ciasteczka tylko w programie**: wtyczka dalej nie może podać `Cookie` ani zobaczyć `Set-Cookie`; słoik sesji
+  wystarcza logowaniom, które przenoszą ciasteczko między żądaniami (Teams), a nie wynosi go z sesji.
+- **Własne nagłówki** deklarowane w opisie (`plugin.headers`) i pokazane przy instalacji – lista programu nie
+  rośnie o nazwy jednej usługi (np. `Authentication: skypetoken=…`).
+- **Magazyn konta** obok 64 KiB `storage` wtyczki: sieci z szyfrowaniem końcowym (Signal w WhatsApp) trzymają
+  setki kluczy na konto; osobny plik na konto, zapis z opóźnieniem (seria zmian = jeden zapis), usuwany z kontem.
+- **Zmiany wiadomości jak w XMPP**: identyfikator sieci (`id` w `message`) zostaje w wierszu jako `mid`, więc
+  poprawka, wycofanie, reakcja i odpowiedź z okna rozmowy idą do wtyczki tym samym poleceniem co do XMPP
+  (`SendExtra`), a zmiany od sieci – tymi samymi zdarzeniami modelu (`Corrected`, `Retracted`, `Reacted`);
+  ustawienia Rozmowy działają tak samo (wyłączone – poprawka jak zwykła wiadomość). Odpowiedź do sieci bez
+  `replies` idzie jako zwykła wiadomość (dotąd polecenie przepadało). Tylko rozmowy – konferencje nie mają tego
+  w modelu także dla XMPP.
+- **Historia z sieci** – ścieżka MAM (`SyncArchive` po połączeniu, `ArchivedMessage`, punkt synchronizacji), bez
+  osobnego okna; **stan własny z sieci** (`OwnStatus`) zmienia stan konta bez odsyłania go do sieci (bez pętli);
+  **`silent`** – wiersz bez dźwięku, dymka i otwierania okna (wyciszone rozmowy Discorda).
+- Bez zmian: rozmowy głosowe sieci wtyczek (`calls`) – czekają na decyzję użytkownika.
+
 ### Obrazki w wiadomościach sieci wtyczki (API 3, 2026-12-10)
 
 Wzór dawał wtyczce sieci ścieżkę w pamięci podręcznej (`GetNewCacheItemPath`) i wstawiał obrazek do HTML

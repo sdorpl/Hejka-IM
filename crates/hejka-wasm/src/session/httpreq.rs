@@ -1,5 +1,5 @@
 //! Żądania HTTP wtyczki protokołowej – akcja `http-request` (API 3): metody `GET`, `POST`, `PUT`,
-//! `DELETE`, nagłówki z listy dozwolonych, treść tekstowa, formularz, dane (base64) albo plik
+//! `PATCH` (od 0.9.4), `DELETE`, ciasteczka sesji (`cookies: true`, od 0.9.4; [`super::cookies`]), nagłówki z listy dozwolonych, treść tekstowa, formularz, dane (base64) albo plik
 //! wysyłany przez program (numer transferu z `file-send`, funkcja `files`); w odpowiedzi
 //! (zdarzenie `http-response`) kod, wybrane nagłówki i treść – także przy kodach 3xx–5xx (usługi
 //! sieci podają w nich powód, np. limit). Potrzebne do usług sieci z tokenem sesji (Dysk GG,
@@ -143,7 +143,7 @@ impl Session {
             .get("method")
             .and_then(Value::as_str)
             .filter(|m| http::METHODS.contains(m))
-            .ok_or("„method”: GET, POST, PUT albo DELETE")?
+            .ok_or("„method”: GET, POST, PUT, PATCH albo DELETE")?
             .to_owned();
         let url = args
             .get("url")
@@ -177,7 +177,7 @@ impl Session {
                 }
                 for (name, value) in m {
                     let value = value.as_str().ok_or("„headers”: wartości – tekst")?;
-                    if !request_header_allowed(name)
+                    if !self.header_allowed(name)
                         || !http::header_value_ok(value)
                         || (name.eq_ignore_ascii_case("range") && !range_ok(value))
                     {
@@ -249,6 +249,13 @@ impl Session {
         }
         if self.http.len() >= MAX_HTTP {
             return Err(format!("najwięcej {MAX_HTTP} pobrań naraz"));
+        }
+        // Ciasteczka ze słoika sesji (od 0.9.4) – wtyczka ich nie podaje i nie dostaje.
+        if args.get("cookies").and_then(Value::as_bool) == Some(true) {
+            if let Some(c) = self.jar.header(&url) {
+                headers.push(("Cookie".into(), c));
+            }
+            self.cookie_requests.insert(id, url.clone());
         }
         if let Body::File(transfer, size) = body {
             self.transfer_taken(transfer, size);

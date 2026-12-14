@@ -253,6 +253,19 @@ pub fn connect(app: &AppHandle, account: AccountId) {
                 hejka_xmpp::Event::Online { jid } => {
                     crate::plugins::account_connected(&app, account.0, jid)
                 }
+                // Stan konta zmieniony w innym programie (sieć wtyczki) – „Niewidoczny” tylko
+                // w sieci, która go ma; model zapamiętuje stan konta, wtyczki JS go widzą.
+                hejka_xmpp::Event::OwnStatus {
+                    availability,
+                    status,
+                } => {
+                    if *availability == Availability::Invisible
+                        && !crate::protocols::has_invisible(&app, account)
+                    {
+                        continue;
+                    }
+                    crate::plugins::own_status(&app, Some(account.0), *availability, status);
+                }
                 hejka_xmpp::Event::ArchivedMessage { .. } => {
                     archive_synced(&app, account, &ev);
                     continue;
@@ -762,7 +775,8 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
                 line,
                 open,
             } => {
-                if !line.system && !line.history && line.incoming {
+                // `silent` (sieć wtyczki, np. wyciszona rozmowa) – bez dźwięku, dymka i okna.
+                if !line.system && !line.history && line.incoming && !line.silent {
                     let room = app.state::<Net>().model().is_room(AccountId(account), &jid);
                     crate::addons::play(
                         app,
@@ -792,7 +806,8 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
                 }
                 let focus = app.state::<AppState>().settings().chat.focus_on_message;
                 // Wiersz wysłany (np. kopia z innego połączenia) okno otwiera tylko z `open`.
-                if open || (line.incoming && !crate::platform::is_open(app, "chat")) {
+                if open || (line.incoming && !line.silent && !crate::platform::is_open(app, "chat"))
+                {
                     open_chat_window(app, focus && line.incoming);
                 }
                 app.emit("chat-line", ChatLinePayload { account, jid, line })
@@ -2299,6 +2314,15 @@ pub fn chat_read(app: AppHandle, account: u32, jid: String) {
     }
 }
 
+/// Konto sieci wtyczki bez funkcji `feature` (`protocol.features`, API 3) – np. poprawek;
+/// konto Jabber – zawsze ma.
+fn network_lacks(app: &AppHandle, account: AccountId, feature: &str) -> Result<(), String> {
+    match crate::protocols::features_of(app, account.0) {
+        Some(f) if !f.iter().any(|x| x == feature) => Err("Ta sieć tego nie obsługuje".to_owned()),
+        _ => Ok(()),
+    }
+}
+
 /// Własny wiersz rozmowy (nie pokoju) do zmiany: wysłany z tego programu, z identyfikatorem.
 fn own_line(net: &Net, account: AccountId, jid: &str, line: u64) -> Result<ChatLine, String> {
     if net.model().is_room(account, jid) {
@@ -2325,6 +2349,7 @@ pub fn chat_correct(
     }
     let account = account_id(&state, account)?;
     let jid = peer_jid(&jid)?;
+    network_lacks(&app, account, "corrections")?;
     let net = app.state::<Net>();
     let target = own_line(&net, account, &jid, line)?;
     if net.model().last_outgoing(account, &jid).map(|l| l.id) != Some(line) {
@@ -2378,6 +2403,7 @@ pub fn chat_retract(
     }
     let account = account_id(&state, account)?;
     let jid = peer_jid(&jid)?;
+    network_lacks(&app, account, "retraction")?;
     let net = app.state::<Net>();
     let target = own_line(&net, account, &jid, line)?;
     let stanza = net.model().new_stanza_id();
@@ -2415,6 +2441,7 @@ pub fn chat_react(
     }
     let account = account_id(&state, account)?;
     let jid = peer_jid(&jid)?;
+    network_lacks(&app, account, "reactions")?;
     let reaction = hejka_xmpp::clean_reaction(&reaction).ok_or("Nieprawidłowa reakcja")?;
     let net = app.state::<Net>();
     if net.model().is_room(account, &jid) {

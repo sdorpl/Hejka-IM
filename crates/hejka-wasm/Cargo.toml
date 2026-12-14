@@ -23,6 +23,17 @@ sha2 = "0.10"
 # Strefa czasowa systemu dla wtyczek (`start` → `host.utc_offset`; MIT/Apache-2.0, jak w rdzeniu).
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 rand_core = { version = "0.6", features = ["getrandom"] }
+# WebSocket prowadzony przez program dla wtyczek (API 3, `ws-open`, od 0.9.4): powitanie, ramki,
+# ping/pong nad gniazdem z `hejka_xmpp::stream` (TLS, pośrednik, zaufane certyfikaty).
+# `tokio-tungstenite` – MIT, https://github.com/snapview/tokio-tungstenite; `futures-util` –
+# MIT/Apache-2.0 (Sink/Stream gniazda).
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+# Ciasteczka sesji wtyczki (API 3, `cookies: true`, od 0.9.4) – słoik w pamięci sesji, wtyczka
+# ciasteczek nie widzi. `cookie_store` – MIT/Apache-2.0, https://github.com/pfernie/cookie_store;
+# `url` – MIT/Apache-2.0 (adresy dla słoika).
+cookie_store = { version = "0.22", default-features = false }
+url = "2"
 
 [dev-dependencies]
 # Testy: moduły próbne w formacie tekstowym WAT; sesja – z przykładową wtyczką

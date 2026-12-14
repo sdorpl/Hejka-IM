@@ -435,7 +435,9 @@ komunikatem „ta funkcja nie jest jeszcze dostępna”.
   i daje wtyczce zdarzenie `contact-invite` zamiast okna „Dodaj kontakt”; menu kontaktu z listy ma „Zaproś do
   znajomych” (to samo zdarzenie – potwierdzenie pokazuje wtyczka), a okno „Dodaj kontakt” – pole „Wyślij
   zaproszenie” (`contact-add` z `invite: true`), `room-list` (od 0.9.3, wymaga `rooms`) – lista pokoi sieci
-  w widoku „Czaty” (niżej, „Lista pokoi”). Bez funkcji
+  w widoku „Czaty” (niżej, „Lista pokoi”). Od programu 0.9.4: `corrections`, `retraction`, `reactions`,
+  `replies` – poprawki, wycofania, reakcje i odpowiedzi w rozmowach, `history` – zaległe wiadomości z serwera
+  sieci do archiwum, `store` – magazyn konta (niżej, „Od programu 0.9.4”). Bez funkcji
   na liście program jej nie proponuje (menu kontaktu – szare), a sesja odrzuca jej akcje. `typing` i `blocking`
   wtyczki API 1–2 mają bez wpisu; w API 3 trzeba je podać.
 - `protocol.uri` (API 3) – schemat adresów sieci (2–32 znaki: małe litery, cyfry, `+ - .`; nie `xmpp`, `http`
@@ -453,6 +455,10 @@ komunikatem „ta funkcja nie jest jeszcze dostępna”.
   i wysyła wtyczce zdarzenie `settings`, jak okno ustawień. Wzór: „Tylko dla znajomych” w menu stanów GG.
 - `protocol.copy` (API 3) – `address` (domyślnie) albo `login`: co kopiuje „Kopiuj → Identyfikator” w menu
   kontaktu (pozycja ma etykietę `login.label`) – adres `login@domena` albo sam login.
+- `plugin.headers` (API 3, od programu 0.9.4) – do 8 nazw nagłówków żądań ponad listę programu (np.
+  `Authentication` usługi sieci), dozwolonych w `http-request` i `ws-open`; bez zastrzeżonych (`Host`,
+  `Cookie`, `Connection`, `Upgrade`, `Sec-*`, `Proxy-*`, `X-Forwarded-*`, `Forwarded`, `Via` i podobnych).
+  Instalator pokazuje je przy hostach HTTP.
 - `protocol.lan` (API 3, od programu 0.9.2) – do 4 portów (1024–65535) sieci lokalnej dla sieci bez serwera
   (np. EmLan – czat w sieci domowej): wtyczka może na nich otworzyć gniazdo UDP z rozgłaszaniem (`udp-bind`,
   `udp-send`, zdarzenie `udp-data`), nasłuchiwać połączeń TCP (`tcp-listen`, zdarzenie `socket-accepted`) i łączyć
@@ -476,8 +482,8 @@ program `{api, type: "action", name, args}` (`api` – wersja z opisu; moduł AP
 to akcje i późniejsze zdarzenia.
 
 Limity na jedno zdarzenie: paliwo `wasmi` – 5 mld jednostek, ok. 1,5 s pracy (pętla bez końca = przerwanie),
-pamięć do 64 MiB, do 16 384 akcji (stany całej listy kontaktów naraz), do 6 MiB na wiadomość (od programu 0.8.3; wcześniej 2 MiB); do 4 gniazd,
-16 zegarów i 4 pobrań HTTP na konto. Przekroczenie, pułapka WebAssembly albo zły JSON – koniec sesji konta
+pamięć do 64 MiB, do 16 384 akcji (stany całej listy kontaktów naraz), do 6 MiB na wiadomość (od programu 0.8.3; wcześniej 2 MiB); do 4 gniazd
+(zwykłych i WebSocket razem), 16 zegarów i 8 żądań HTTP naraz na konto. Przekroczenie, pułapka WebAssembly albo zły JSON – koniec sesji konta
 z komunikatem i stan „błąd” w menedżerze. Zła akcja (pole, wartość, brak uprawnienia) nie kończy sesji – trafia
 do dziennika programu. Od programu 0.8.4 odrzucone `http-get`, `http-post` i `http-request` dostają od razu
 `http-response` z `ok: false` i powodem w `error` (wtyczka nie czeka bez końca), a odrzucone `dialog`, `open`,
@@ -568,7 +574,7 @@ wiedzieć, czemu nic się nie otworzyło).
 | `storage-get` / `storage-set` | 2 | `key`; `value` (tekst albo `null` – usunięcie) | dane wtyczki (uprawnienie `storage`, te same limity co dla wtyczek JS); odczyt – zdarzenie `storage` |
 | `http-get` | 2 | `request` (własny numer), `url`, `max` (bajty, domyślnie 256 KiB, do 1 MiB) | pobranie `https://` z hostów `plugin.http` (uprawnienie `http`; `http://` – tylko z hostów `plain`, bez portu), bez przekierowań i adresów lokalnych; wynik – zdarzenie `http-response` |
 | `http-post` | 2 | jak `http-get` oraz `body` (tekst, do 64 KiB) i `type` (domyślnie `text/plain; charset=utf-8`) | wysłanie treści żądaniem `POST` – zasady jak w `http-get`; wynik – zdarzenie `http-response` |
-| `http-request` | 3 | `request` (własny numer), `method` (`GET`, `POST`, `PUT`, `DELETE`), `url` (jak w `http-get`), `headers` (obiekt, do 16: `Authorization`, `Accept`, `Accept-Language`, `Content-Language`, `Content-Type`, `If-Match`, `If-None-Match`, `User-Agent` (od 0.8.6 – zastępuje domyślny „Hejka IM”, np. usługa sprawdzająca klienta sieci) od 0.9.2 `Origin` i `Referer` (strona logowania sieci), od 0.9.3 `Range` (jeden przedział `bytes=od-[do]` – plik porcjami, odpowiedź niesie `Content-Range`) i `X-*` poza `X-Forwarded-*` i `X-Real-IP`; wartości bez znaków sterujących, do 4 KiB), treść – najwyżej jedno z: `body` (tekst), `form` (obiekt albo lista par `[nazwa, wartość]` – formularz `application/x-www-form-urlencoded`, do 64 pól), `data` (base64) – do 4 MiB, `file` (numer transferu z `file-send`, sieć z `files`; plik do 100 MiB czyta program – wtyczka nie dostaje treści, transfer kończy jej `file-done` albo `file-error`); `max` jak w `http-get` | żądanie do usługi sieci (np. z tokenem sesji) – zasady adresu jak w `http-get` (hosty `plugin.http`, bez przekierowań i adresów lokalnych); `Authorization` tylko po `https://`; `GET` bez treści; wartości nagłówków nie trafiają do komunikatów ani dziennika. Wynik – `http-response` z kodem i nagłówkami także przy 3xx–5xx |
+| `http-request` | 3 | `request` (własny numer), `method` (`GET`, `POST`, `PUT`, `DELETE`; od 0.9.4 także `PATCH`), od 0.9.4 `cookies: true` – ciasteczka ze słoika sesji (niżej), `url` (jak w `http-get`), `headers` (obiekt, do 16: `Authorization`, `Accept`, `Accept-Language`, `Content-Language`, `Content-Type`, `If-Match`, `If-None-Match`, `User-Agent` (od 0.8.6 – zastępuje domyślny „Hejka IM”, np. usługa sprawdzająca klienta sieci) od 0.9.2 `Origin` i `Referer` (strona logowania sieci), od 0.9.3 `Range` (jeden przedział `bytes=od-[do]` – plik porcjami, odpowiedź niesie `Content-Range`) i `X-*` poza `X-Forwarded-*` i `X-Real-IP`; wartości bez znaków sterujących, do 4 KiB), treść – najwyżej jedno z: `body` (tekst), `form` (obiekt albo lista par `[nazwa, wartość]` – formularz `application/x-www-form-urlencoded`, do 64 pól), `data` (base64) – do 4 MiB, `file` (numer transferu z `file-send`, sieć z `files`; plik do 100 MiB czyta program – wtyczka nie dostaje treści, transfer kończy jej `file-done` albo `file-error`); `max` jak w `http-get` | żądanie do usługi sieci (np. z tokenem sesji) – zasady adresu jak w `http-get` (hosty `plugin.http`, bez przekierowań i adresów lokalnych); `Authorization` tylko po `https://`; `GET` bez treści; wartości nagłówków nie trafiają do komunikatów ani dziennika. Wynik – `http-response` z kodem i nagłówkami także przy 3xx–5xx |
 | `open-url` | 3 | `url` (`https://`, do 2048 znaków, bez odstępów) | strona w przeglądarce systemu (np. zalogowana strona konta sieci) – od programu 0.8.3, **tylko do 60 s po poleceniu użytkownika (`command`) albo jego odpowiedzi w oknie wtyczki (`dialog-reply`) i raz na takie działanie**; inaczej odrzucona |
 | `open` | 3 | `window` (`chat` – rozmowa na wierzchu, także z kimś spoza listy; `vcard` – wizytówka; `add-contact` – okno „Dodaj kontakt” z wpisanym adresem, użytkownik zatwierdza sam), `id` (login kontaktu tej sieci) | okno programu dla kontaktu tej sieci – od 0.8.3, zasady jak `open-url` (jedno na działanie użytkownika) |
 | `vcard` | 3 | `id`, `card` – pola wizytówki: `full_name`, `nickname`, `given`, `middle`, `family`, `cell_phone`, `url`, `role`, `birthday`, `emails` (lista), `description`, `org_name`, `org_unit`, `title`, `home` i `work` (`street`, `extra`, `locality`, `region`, `postcode`, `country`, `phone`, `fax`); brak `card` – pusta | wizytówka do okna „Wizytówka”; nieznane pole – odrzucona; program przycina pola i usuwa znaki sterujące |
@@ -732,7 +738,8 @@ Odbiór: `file-offer` → program dodaje plik do okna „Transfery plików” (N
 folderu odebranych (wolna nazwa, na telefonie – Pobrane), gra dźwięk końca transferu i dodaje zdarzenie
 „Odebrano plik” w widoku „Powiadomienia”. Wysyłka: „Wyślij plik”, wklejony albo upuszczony plik (forma „Plik”)
 → `file-send` → wtyczka prosi o porcje `file-next` i dostaje `file-read` (ostatnia z `eof: true`), na końcu
-`file-done`; wtyczka nie zna ścieżki pliku. Przerwanie w oknie transferów wysyła `file-cancel`. Limity: do 8
+`file-done`; wtyczka nie zna ścieżki pliku. Od programu 0.9.4 plik i obrazek (`send-image`) można wysłać też do
+konferencji – zdarzenie ma wtedy `room` zamiast `to`. Przerwanie w oknie transferów wysyła `file-cancel`. Limity: do 8
 transferów naraz na konto, plik do 1 GiB, porcja do 64 KiB; numery transferów wtyczki – poniżej 2³¹ (wyżej
 numeruje program); koniec sesji kończy trwające transfery błędem.
 
@@ -752,3 +759,66 @@ Certyfikat serwera, który nie przeszedł weryfikacji, kończy połączenie okne
 XMPP. Hasło konta trafia do wtyczki tylko w `connect` i nie jest zapisywane w logach. Identyfikatory kontaktów
 (`id`, `from`, `to`) to litery, cyfry, `.`, `_` i `-` (do 64 znaków); nazwy, grupy, opisy i treści program
 oczyszcza i przycina, a czas wiadomości spoza rozsądnego zakresu (przed 2000 rokiem albo z przyszłości) pomija.
+
+### Od programu 0.9.4: losowość, czas, WebSocket, ciasteczka, magazyn, zmiany wiadomości
+
+Dodatki do API 3 dla sieci, które ich potrzebują (Steam, Teams, Telegram, WhatsApp, Discord). Wtyczka rozpozna
+program po `host.version` w `start`; starszy program pól nie przysyła, a nowych akcji nie zna (dziennik).
+
+**Losowość i czas.** Moduł WASM nie ma źródła losowości ani zegara. Program przysyła 32 losowe bajty (base64)
+w `start` i w `connect` (pole `entropy`), a więcej – na prośbę: akcja `random-get` `{request, len}` (1–256
+bajtów) → zdarzenie `random` `{request, data}`. Każda wiadomość programu API 3 ma pole `time`: `utc` –
+milisekundy od 1970 r. (zegar systemu), `mono` – milisekundy od początku sesji (zegar monotoniczny – do
+odliczania czasu).
+
+**WebSocket.** Program prowadzi połączenie (powitanie, ramki, maski, ping/pong – wtyczka nie jest budzona na
+ping serwera):
+
+| Akcja / zdarzenie | Pola | Działanie |
+|---|---|---|
+| akcja `ws-open` | `socket` (własny numer), `url` (`wss://…`; `ws://` – tylko cel `plain`), `headers` (jak w `http-request` i `plugin.headers`, także `Origin`; bez `Range`), `protocols` (1–4 podprotokoły), `cookies` (`true` – słoik sesji) | połączenie z hostem i portem z `protocol.network` albo serwerem konta – zasady jak `socket-open`, wspólny limit 4 gniazd |
+| zdarzenie `ws-open` | `socket`, `protocol` (wybrany przez serwer albo `null`) | połączono |
+| akcja `ws-send` | `socket`, `text` albo `data` (base64), do 4 MiB | wiadomość tekstowa albo binarna |
+| zdarzenie `ws-message` | `socket`, `text` albo `data` (base64), do 4 MiB | wiadomość serwera (większa kończy połączenie) |
+| akcja `ws-close` | `socket`, `code` (1000 albo 3000–4999, domyślnie 1000), `reason` | zamknięcie – bez zdarzenia `ws-closed` |
+| zdarzenie `ws-closed` | `socket`, `code`, `reason` (z ramki serwera albo `null`/pusty), `error` (błąd połączenia, odmowa) | koniec połączenia; odrzucone `ws-open` – od razu z `error` |
+
+**Ciasteczka.** `cookies: true` w `http-request` i `ws-open` dołącza ciasteczka ze słoika sesji konta i zapisuje
+w nim ciasteczka z odpowiedzi (`Set-Cookie`). Wtyczka ich nie widzi (nagłówek `Cookie` dalej jest zakazany,
+`Set-Cookie` nie trafia do `headers`); słoik jest tylko w pamięci sesji – do 64 ciasteczek po 4 KiB.
+
+**Magazyn konta** (funkcja `store`): dane jednego konta, trwałe między sesjami, usuwane razem z kontem – np.
+klucze szyfrowania rozmów. `store-get` `{key}` → zdarzenie `store` `{key, value}`; `store-set` `{key, value}`
+(`null` – usunięcie); `store-keys` `{prefix}` → zdarzenie `store-keys` `{prefix, keys}`. Klucz: litery, cyfry
+i `. _ - : /`, do 128 znaków; wartość – tekst do 256 KiB; razem do 4096 kluczy i 4 MiB. Program zapisuje plik
+co najwyżej raz na 2 s i na końcu sesji; uszkodzonego pliku nie nadpisuje (akcje kończą się błędem).
+
+**Identyfikatory wiadomości.** Akcja `message` może mieć `id` (identyfikator w sieci: litery, cyfry i `. _ -`, do
+64 znaków) – program pamięta go przy wierszu rozmowy i podaje w poprawkach,
+wycofaniach, reakcjach i odpowiedziach. Wiadomości wysłane z programu mają identyfikator programu z
+`send-message` (`id`) – wtyczka sama wiąże go z identyfikatorem sieci. `message` może mieć też `silent: true`
+– wiersz w rozmowie i archiwum bez dźwięku, dymka i otwierania okna (np. wyciszona rozmowa).
+
+**Poprawki, wycofania, reakcje, odpowiedzi** (funkcje `corrections`, `retraction`, `reactions`, `replies`;
+tylko rozmowy, nie konferencje – jak w XMPP):
+
+| Akcja (sieć → program) | Pola | Zdarzenie (program → sieć) | Pola |
+|---|---|---|---|
+| `message-correct` | `from` (albo `to` z `sent: true` – własna z innego programu), `id`, `body` | `correct-message` | `to`, `id` (poprawiana), `body` |
+| `message-retract` | `from` / `to` + `sent`, `id` | `retract-message` | `to`, `id` |
+| `message-react` | `from` / `to` + `sent`, `id`, `reactions` (cały zestaw osoby, pusty – wycofane; emoji, do 20) | `react` | `to`, `id`, `reactions` (cały własny zestaw) |
+| `message` z `reply_to` | `reply_to` – `id` wiadomości, na którą to odpowiedź | `send-message` z `reply_to` | `reply_to` – `id` wiadomości |
+
+Funkcja wyłączona w Ustawieniach → Rozmowy działa jak w XMPP: poprawka przychodzi jako zwykła wiadomość,
+wycofanie i reakcja są pomijane. Bez funkcji w opisie program nie wysyła zdarzeń (komunikat dla użytkownika),
+a odpowiedź idzie jako zwykłe `send-message`.
+
+**Historia z serwera sieci** (funkcja `history`): po połączeniu (gdy archiwum programu jest włączone) zdarzenie
+`history-sync` `{after}` – punkt z ostatniej synchronizacji (`null` – pierwsza). Wtyczka przysyła wiadomości
+`history-message` `{from | to, body, time, id}` (program dopisuje do archiwum te, których nie ma – po `id`) i na
+końcu `history-done` `{last, ok}` – nowy punkt (do 256 znaków ASCII bez spacji), `ok: false` – serwer odmówił.
+
+**Stan własny z sieci.** Akcja `own-status` `{status, description}` – stan konta zmieniony w innym programie
+(np. w kliencie WWW sieci): program pokazuje go jako stan tego konta i nie odsyła go do sieci; `unavailable`
+odrzucony (rozłączenie – akcja `connection`), „Niewidoczny” – tylko w sieci z `protocol.invisible`.
+

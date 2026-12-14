@@ -119,12 +119,12 @@ impl Session {
                 if self.transfers.len() >= MAX_TRANSFERS {
                     return Err(format!("Najwięcej {MAX_TRANSFERS} transferów naraz"));
                 }
-                let to = data
+                // Kontakt (`to`) albo konferencja, w której sesja jest (`room`, od 0.9.4).
+                let (key, to) = data
                     .get("to")
                     .and_then(Value::as_str)
-                    .and_then(|j| self.local(j))
-                    .ok_or("Nieprawidłowy adres odbiorcy pliku")?
-                    .to_owned();
+                    .and_then(|j| self.send_target(j))
+                    .ok_or("Nieprawidłowy adres odbiorcy pliku")?;
                 let name = data
                     .get("name")
                     .and_then(Value::as_str)
@@ -144,7 +144,7 @@ impl Session {
                         accepted: true,
                     },
                 );
-                let mut ev = json!({ "transfer": id, "to": to, "name": name, "size": size });
+                let mut ev = json!({ "transfer": id, key: to, "name": name, "size": size });
                 // Wiadomość głosowa nagrana w oknie rozmowy (od 0.8.8) – tylko prawdziwe `true`.
                 if data.get("voice") == Some(&Value::Bool(true)) {
                     ev["voice"] = Value::Bool(true);

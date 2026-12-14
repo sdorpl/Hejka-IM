@@ -115,6 +115,12 @@ impl AddonInfo {
                             }
                         })
                         .collect();
+                    // Własne nagłówki żądań (`plugin.headers`) – instalator pokazuje je przy
+                    // hostach HTTP, którym wtyczka może je wysłać.
+                    if !p.headers.is_empty() {
+                        info.http
+                            .push(format!("własne nagłówki żądań: {}", p.headers.join(", ")));
+                    }
                     if let Some(proto) = p.protocol {
                         info.network = proto.network.iter().map(|t| t.label()).collect();
                         info.network.extend(crate::plugin::lan_label(&proto.lan));
