@@ -1950,7 +1950,7 @@ cat >"$out/przekaznik/addon.json" <<'JSON'
 {"format": 1, "kind": "plugin", "id": "przekaznik", "name": "Przekaźnik", "version": "1.0",
  "plugin": {"api": 3, "module": "relay.wasm",
   "protocol": {"name": "Przekaźnik", "domain": "demo", "login": {"label": "Login", "digits": false, "max": 32},
-   "limits": {"message": 20, "description": 30}, "features": ["rooms", "room-list", "images", "files", "vcard", "typing", "blocking"],
+   "limits": {"message": 20, "description": 30}, "features": ["rooms", "room-list", "images", "files", "vcard", "typing", "blocking", "calls", "reactions"],
    "uri": "demo", "copy": "login"}}}
 JSON
 python3 -I "$root/tools/pack-addon.py" "$out/przekaznik" "$out/przekaznik.hjk" >/dev/null
@@ -2009,7 +2009,7 @@ shot 84b-lista-z-siecia-wtyczki
 $X rclick $((WX + 60)) $((WY + 178))   # menu kontaktu sieci wtyczki
 sleep 0.5
 shot 84c-menu-kontaktu-sieci
-click 115 247                    # „Wizytówka” – vcard-get do wtyczki, odpowiedź „vcard”
+click 115 293                    # „Wizytówka” – vcard-get do wtyczki, odpowiedź „vcard” (pod rozmowami – funkcja `calls`)
 wait_window "Wizytówka"
 grep -q '"event": "vcard-get"' "$out/relay.log" || fail "prośba o wizytówkę nie dotarła do wtyczki sieci"
 shot 84d-wizytowka-sieci
@@ -2018,7 +2018,7 @@ sleep 1
 wait_window "Hejka IM"
 $X rclick $((WX + 60)) $((WY + 178))   # menu kontaktu: „Konferencja Przekaźnik…” (API 3, rooms)
 sleep 0.5
-click 115 274
+click 115 317
 wait_window "Konferencja Przekaźnik"     # tytuł konferencji sieci z wtyczki (uczestnicy)
 grep -q '"event": "room-create"' "$out/relay.log" || fail "prośba o konferencję nie dotarła do wtyczki sieci"
 grep '"event": "room-create"' "$out/relay.log" | grep -q '"bot@demo"' \
@@ -2039,19 +2039,19 @@ shot 84f2-konferencja-w-powiadomieniach
 click 68 43                      # widok „Czaty”: pokoje sieci dodatku (API 3 room-list)
 sleep 1
 shot 85a-czaty-zrodla
-click 190 124                    # „Pokoje rozmów na:” – ostatnia pozycja: sieć dodatku
+click 190 85                    # „Pokoje rozmów na:” – ostatnia pozycja: sieć dodatku
 sleep 0.5
 $X key End
 $X key Return
 sleep 2
 grep '"event": "room-list"' "$out/relay.log" | grep -q '"folder": null' || fail "lista pokoi nie dotarła do wtyczki sieci"
 shot 85b-czaty-foldery-sieci
-click 150 156                    # folder „Serwer testowy”
+click 150 118                    # folder „Serwer testowy”
 $X key Return                    # wejście do folderu
 sleep 2
 grep '"event": "room-list"' "$out/relay.log" | grep -q '"folder": "srv1"' || fail "folder listy pokoi nie dotarł do wtyczki"
 shot 85c-czaty-kanaly-folderu
-click 150 232                    # „#pomoc” – wejście z listy bez okna dołączania
+click 150 194                    # „#pomoc” – wejście z listy bez okna dołączania
 $X key Return
 wait_window "Konferencja Przekaźnik: #c2 – Serwer testowy"
 grep '"event": "room-join"' "$out/relay.log" | grep -q '"room": "c2"' || fail "wejście do pokoju z listy nie dotarło do wtyczki"
@@ -2060,7 +2060,7 @@ shot 85d-kanal-z-listy
 $X key ctrl+w
 sleep 1
 wait_window "Hejka IM"
-click 150 232
+click 150 194
 $X key BackSpace                 # folder wyżej – z powrotem serwery
 sleep 2
 shot 85e-czaty-folder-wyzej

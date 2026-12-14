@@ -929,9 +929,10 @@ async function contactMenu(c, g, x, y) {
     { label: "Wiadomość", icon: "message", bold: true, quick: !many, quickLabel: "Napisz", action: () => openChat(c),
       sub: many ? [{ label: "Do kontaktu", action: () => openChat(c) }, null, ...resourceItems(c, targets.resources)] : undefined },
     c.unread ? { label: "Oznacz jako przeczytane", action: () => invoke("unread_mark_read", { account: c.account, jid: c.jid }).catch(err) } : undefined,
-    // Rozmowa głosowa i wideo (wzór: „Rozmowa głosowa” w menu kontaktu) – tylko kontakty Jabber.
-    !p ? { label: "Rozmowa głosowa", icon: "call", action: () => invoke("call_start", { account: c.account, jid: c.jid, video: false }).catch(err) } : undefined,
-    !p ? { label: "Rozmowa wideo", icon: "call-video", action: () => invoke("call_start", { account: c.account, jid: c.jid, video: true }).catch(err) } : undefined,
+    // Rozmowa głosowa i wideo (wzór: „Rozmowa głosowa” w menu kontaktu) – kontakty Jabber i sieci
+    // wtyczki z funkcją `calls`.
+    !p || Hejka.hasFeature(p, "calls") ? { label: "Rozmowa głosowa", icon: "call", action: () => invoke("call_start", { account: c.account, jid: c.jid, video: false }).catch(err) } : undefined,
+    !p || Hejka.hasFeature(p, "calls") ? { label: "Rozmowa wideo", icon: "call-video", action: () => invoke("call_start", { account: c.account, jid: c.jid, video: true }).catch(err) } : undefined,
     null,
     { label: "Archiwum", icon: "history", quick: true, action: () => invoke("open_archive", { account: c.account, jid: c.jid }).catch(err) },
     { label: "Wizytówka", icon: "vcard", quick: true, disabled: noVcard, action: () => invoke("open_vcard", { account: c.account, jid: c.jid }).catch(err) },

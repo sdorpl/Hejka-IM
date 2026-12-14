@@ -1005,7 +1005,11 @@ z WebSocketem musiałyby same robić powitanie i ramki (każdy ping serwera budz
 - **Historia z sieci** – ścieżka MAM (`SyncArchive` po połączeniu, `ArchivedMessage`, punkt synchronizacji), bez
   osobnego okna; **stan własny z sieci** (`OwnStatus`) zmienia stan konta bez odsyłania go do sieci (bez pętli);
   **`silent`** – wiersz bez dźwięku, dymka i otwierania okna (wyciszone rozmowy Discorda).
-- Bez zmian: rozmowy głosowe sieci wtyczek (`calls`) – czekają na decyzję użytkownika.
+- **Rozmowy w sieciach wtyczek** (`calls`, zlecenie użytkownika 2026-12-14): ta sama maszyna rozmów co dla
+  Jabbera – okno `call` z WebRTC (Linux: GStreamer), dzwonki, odbiór w oknie głównym, minuta na odebranie;
+  wtyczka zamiast Jingle przenosi SDP i kandydatów ICE siecią. Serwery STUN/TURN podaje wtyczka (okno rozmowy
+  na nie czeka – bez odpowiedzi w 3 s pusta lista). Sieci z własnym transportem mediów (głos Discorda: UDP/RTP
+  z DAVE) tego nie użyją bez osobnego silnika.
 
 ### Obrazki w wiadomościach sieci wtyczki (API 3, 2026-12-10)
 

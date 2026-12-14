@@ -437,7 +437,7 @@ komunikatem „ta funkcja nie jest jeszcze dostępna”.
   zaproszenie” (`contact-add` z `invite: true`), `room-list` (od 0.9.3, wymaga `rooms`) – lista pokoi sieci
   w widoku „Czaty” (niżej, „Lista pokoi”). Od programu 0.9.4: `corrections`, `retraction`, `reactions`,
   `replies` – poprawki, wycofania, reakcje i odpowiedzi w rozmowach, `history` – zaległe wiadomości z serwera
-  sieci do archiwum, `store` – magazyn konta (niżej, „Od programu 0.9.4”). Bez funkcji
+  sieci do archiwum, `store` – magazyn konta, `calls` – rozmowy głosowe i wideo (niżej, „Od programu 0.9.4”). Bez funkcji
   na liście program jej nie proponuje (menu kontaktu – szare), a sesja odrzuca jej akcje. `typing` i `blocking`
   wtyczki API 1–2 mają bez wpisu; w API 3 trzeba je podać.
 - `protocol.uri` (API 3) – schemat adresów sieci (2–32 znaki: małe litery, cyfry, `+ - .`; nie `xmpp`, `http`
@@ -821,4 +821,29 @@ końcu `history-done` `{last, ok}` – nowy punkt (do 256 znaków ASCII bez spac
 **Stan własny z sieci.** Akcja `own-status` `{status, description}` – stan konta zmieniony w innym programie
 (np. w kliencie WWW sieci): program pokazuje go jako stan tego konta i nie odsyła go do sieci; `unavailable`
 odrzucony (rozłączenie – akcja `connection`), „Niewidoczny” – tylko w sieci z `protocol.invisible`.
+
+**Rozmowy głosowe i wideo** (funkcja `calls`): wtyczka przenosi tylko sygnalizację – opis sesji WebRTC (SDP)
+i kandydatów ICE – a okno rozmowy, urządzenia i media prowadzi program, jak dla rozmów Jabbera (przycisk
+„Zadzwoń” w oknie rozmowy, „Rozmowa głosowa/wideo” w menu kontaktu). Jedna rozmowa naraz w programie; do 4
+rozmów w sesji. Numery rozmów: wychodzące nadaje program (od 2³¹), przychodzące – wtyczka (poniżej 2³¹).
+
+| Zdarzenie (program → wtyczka) | Pola | Kiedy |
+|---|---|---|
+| `call-start` | `call`, `to`, `video` | użytkownik dzwoni – wtyczka zaprasza rozmówcę |
+| `call-accept` | `call` | użytkownik odebrał rozmowę z `call-incoming` |
+| `call-hangup` | `call`, `reject` (`true` – odrzucenie przed odebraniem) | koniec rozmowy w programie (także brak odbioru po minucie) |
+| `call-sdp` | `call`, `sdp` | opis sesji programu: oferta po `call-proceed` albo odpowiedź na ofertę rozmówcy |
+| `call-candidate` | `call`, `mid`, `candidate` | kandydat ICE programu |
+| `call-servers` | `call` | prośba o serwery STUN/TURN – odpowiedź akcją `call-servers` w 3 s (inaczej pusta lista) |
+
+| Akcja (wtyczka → program) | Pola | Działanie |
+|---|---|---|
+| `call-incoming` | `call`, `from`, `video` | rozmówca dzwoni – pytanie o odbiór (kolejna rozmowa w trakcie innej – odrzucona sama) |
+| `call-proceed` | `call` | rozmówca odebrał – program tworzy ofertę (`call-sdp`) |
+| `call-sdp` | `call`, `sdp` (`v=0…`, do 64 KiB), `offer` | opis sesji rozmówcy: oferta (`offer: true`) albo odpowiedź |
+| `call-candidate` | `call`, `mid`, `candidate` (`candidate:…`, do 1 KiB) | kandydat ICE rozmówcy |
+| `call-servers` | `call`, `servers` (do 8: `kind` – `stun`/`turn`/`turns`, `host`, `port`, `transport` – `udp`/`tcp`, `username`, `password`) | serwery dla WebRTC |
+| `call-ended` | `call`, `reason` | rozmowa skończona po stronie sieci (powód w oknie rozmowy) |
+
+Koniec sesji konta kończy jej rozmowy. Bez funkcji `calls` program nie proponuje rozmów, a akcje są odrzucane.
 

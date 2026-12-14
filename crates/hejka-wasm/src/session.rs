@@ -27,8 +27,10 @@
 //! (`entropy` w `start` i `connect`, `random-get`), czas programu w każdej wiadomości (`time`),
 //! WebSocket prowadzony przez program ([`ws`]), ciasteczka sesji ([`cookies`]), własne nagłówki
 //! (`plugin.headers`), magazyn konta ([`store`]), `PATCH` w `http-request` oraz identyfikatory,
-//! poprawki, wycofania, reakcje, odpowiedzi, historia z sieci i stan własny ([`changes`]).
+//! poprawki, wycofania, reakcje, odpowiedzi, historia z sieci i stan własny ([`changes`]) oraz
+//! sygnalizacja rozmów głosowych i wideo ([`calls`], funkcja `calls`).
 
+mod calls;
 mod changes;
 mod cookies;
 mod dialog;
@@ -472,6 +474,8 @@ struct Session {
     extras: hejka_xmpp::Extras,
     /// Magazyn konta (`store-*`).
     store: store::AccountStore,
+    /// Rozmowy głosowe i wideo sesji (`call-*`).
+    calls: calls::Calls,
 }
 
 /// Kanał zdarzeń sesji (jak z `hejka_xmpp::spawn`).
@@ -535,6 +539,7 @@ async fn run(
         cookie_requests: HashMap::new(),
         extras: hejka_xmpp::Extras::default(),
         store: store::AccountStore::default(),
+        calls: calls::Calls::new(),
     };
     s.store = store::AccountStore::new(s.cfg.store.clone());
     let mut start = start_message(&s.cfg, utc_offset_minutes());
@@ -613,6 +618,7 @@ impl Session {
         note.into_iter()
             .chain(kept)
             .chain(self.store.save_at())
+            .chain(self.calls_due())
             .min()
     }
 
@@ -621,6 +627,7 @@ impl Session {
         if self.store.save_at().is_some_and(|at| at <= now) {
             self.store_save();
         }
+        self.calls_chores(now);
         if self.kept.is_some_and(|(_, at)| at <= now) {
             // Wtyczka nie podała następnego okna – okno programu się zamyka.
             self.close_dialog();
@@ -721,6 +728,13 @@ impl Session {
         if !self.closed {
             self.closed = true;
             self.store_save();
+            // Rozmowy sesji kończą się z nią (okno rozmowy pokazuje powód).
+            for (call, _) in std::mem::take(&mut self.calls) {
+                self.emit(Event::CallEnded {
+                    call,
+                    reason: "Połączenie z siecią zostało zakończone.".into(),
+                });
+            }
             self.close_dialog();
             self.files_closed();
             self.emit(Event::Closed);
@@ -846,6 +860,16 @@ impl Session {
             }
             // Odpowiedź, poprawka, wycofanie, reakcja z okna rozmowy (API 3, od 0.9.4).
             Command::SendExtra { to, id, kind } => match self.send_extra(&to, id, kind) {
+                Some(ev) => ev,
+                None => return,
+            },
+            // Rozmowy głosowe i wideo (API 3, funkcja `calls`, od 0.9.4).
+            cmd @ (Command::CallStart { .. }
+            | Command::CallAccept { .. }
+            | Command::CallHangup { .. }
+            | Command::CallSdp { .. }
+            | Command::CallCandidate { .. }
+            | Command::CallServers { .. }) => match self.call_command(cmd) {
                 Some(ev) => ev,
                 None => return,
             },
@@ -1880,6 +1904,8 @@ impl Session {
             "save-file" | "open-file" => self.user_file_action(name, args)?,
             "http-request" => self.http_request(args)?,
             "ws-open" | "ws-send" | "ws-close" => self.ws_action(name, args)?,
+            "call-incoming" | "call-proceed" | "call-sdp" | "call-candidate" | "call-servers"
+            | "call-ended" => self.call_action(name, args)?,
             "store-get" | "store-set" | "store-keys" => self.store_action(name, args)?,
             "message-correct" | "message-retract" | "message-react" | "history-message"
             | "history-done" | "own-status" | "random-get" => self.change_action(name, args)?,

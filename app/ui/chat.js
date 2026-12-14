@@ -149,7 +149,13 @@ function lineNode(c, line, prev, link) {
 // Odpowiedzi, poprawki, wycofanie, reakcje – tylko rozmowy z kontaktem, każde włączane w Ustawieniach.
 
 const REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
-const chatOpt = (name) => Boolean(view.settings && view.settings.chat[name]);
+/** Rozszerzenie rozmów włączone w ustawieniach; z rozmową `c` sieci wtyczki – także gdy sieć ma
+ * funkcję o tej nazwie (`protocol.features`: `replies`, `corrections`, `retraction`, `reactions`). */
+const chatOpt = (name, c) => {
+  if (!(view.settings && view.settings.chat[name])) return false;
+  const p = c && Hejka.protocolOf(c.jid);
+  return !p || Hejka.hasFeature(p, name);
+};
 
 /** Cytat wiadomości, na którą odpowiada wiersz (kliknięcie przewija do niej). */
 function quoteNode(c, line) {
@@ -174,7 +180,7 @@ function reactionsNode(c, line) {
   for (const r of all) counts.set(r, (counts.get(r) || 0) + 1);
   const mine = new Set(line.my_reactions || []);
   return h("div", { class: "msg-reactions" }, [...counts].map(([r, n]) => h("button", {
-    type: "button", class: mine.has(r) ? "mine" : "", disabled: !chatOpt("reactions") || line.history,
+    type: "button", class: mine.has(r) ? "mine" : "", disabled: !chatOpt("reactions", c) || line.history,
     title: mine.has(r) ? "Wycofaj reakcję" : "Dodaj reakcję",
     onclick: () => react(c, line, r),
   }, n > 1 ? `${r} ${n}` : r)));
@@ -204,16 +210,16 @@ function lineMenu(c, line, ev) {
     label: r, checked: (line.my_reactions || []).includes(r), action: () => react(c, line, r),
   }));
   const items = [
-    chatOpt("replies") && live ? { label: "Odpowiedz", icon: "message", quick: true,
+    chatOpt("replies", c) && live ? { label: "Odpowiedz", icon: "message", quick: true,
       action: () => startCompose(c, line, "reply") } : undefined,
-    chatOpt("corrections") && own && lastOwn(c) === line
+    chatOpt("corrections", c) && own && lastOwn(c) === line
       ? { label: "Popraw", icon: "edit", action: () => startCompose(c, line, "edit") } : undefined,
-    chatOpt("retraction") && own ? { label: "Wycofaj…", danger: true, action: async () => {
+    chatOpt("retraction", c) && own ? { label: "Wycofaj…", danger: true, action: async () => {
       if (await confirm("Wycofaj wiadomość", "Wycofać tę wiadomość? Rozmówca z programem, który to obsługuje, przestanie ją widzieć.")) {
         invoke("chat_retract", { account: c.account, jid: c.jid, line: line.id }).catch(notice);
       }
     } } : undefined,
-    chatOpt("reactions") && live && !sheet ? { label: "Reakcja", sub: reactions } : undefined,
+    chatOpt("reactions", c) && live && !sheet ? { label: "Reakcja", sub: reactions } : undefined,
   ].filter(Boolean);
   if (!line.retracted) {
     if (items.length) items.push(null);
@@ -229,7 +235,7 @@ function lineMenu(c, line, ev) {
   popup(items, ev.clientX, ev.clientY, {
     head: { name: line.incoming ? c.name || c.jid : "Ja", sub: `${smartDate(line.time)} ${time(line.time)}`.trim(),
       desc: line.retracted ? "" : line.body || "" },
-    chips: sheet && chatOpt("reactions") && live ? reactions : null,
+    chips: sheet && chatOpt("reactions", c) && live ? reactions : null,
   });
 }
 
@@ -266,7 +272,7 @@ function lineOf(el) {
   const l = c && c.lines.find((x) => String(x.id) === el.dataset.line);
   return c && l ? { c, l } : null;
 }
-const canReply = (c, l) => !c.room && chatOpt("replies") && !l.system && !l.history && !l.retracted;
+const canReply = (c, l) => !c.room && chatOpt("replies", c) && !l.system && !l.history && !l.retracted;
 
 // Wiadomość w prawo – odpowiedź z cytatem (odpowiednik: „Odpowiedz” w arkuszu wiadomości).
 Hejka.touch.swipe($("#messages"), {
@@ -835,8 +841,10 @@ function renderRoom() {
   const att = document.querySelector("[data-tool=attention]");
   att.hidden = !c || !!room || c.jid.includes("/");
   att.disabled = !!view.settings && view.settings.chat.allow_attention === false;
-  // Rozmowa głosowa i wideo (Jingle RTP) – kontakt Jabber (WebRTC ma okno rozmowy, nie to okno).
-  const calls = !!c && !room && !c.net && !Hejka.protocolOf(c.jid);
+  // Rozmowa głosowa i wideo (Jingle RTP) – kontakt Jabber albo sieci wtyczki z funkcją `calls`
+  // (WebRTC ma okno rozmowy, nie to okno).
+  const net = c && Hejka.protocolOf(c.jid);
+  const calls = !!c && !room && !c.net && (!net || Hejka.hasFeature(net, "calls"));
   for (const t of ["call", "call-video"]) document.querySelector(`[data-tool=${t}]`).hidden = !calls;
   if (!room) return;
   $("#room-head").textContent = room.joined
@@ -1129,7 +1137,7 @@ $("#input").addEventListener("keydown", (ev) => {
     return cancelCompose();
   }
   // Strzałka w górę w pustym polu – poprawka ostatniej wysłanej wiadomości (gdy włączone).
-  if (ev.key === "ArrowUp" && !$("#input").value && chatOpt("corrections")) {
+  if (ev.key === "ArrowUp" && !$("#input").value && chatOpt("corrections", current())) {
     const c = current();
     const own = c && !c.room && lastOwn(c);
     if (own) {

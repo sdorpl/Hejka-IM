@@ -1819,11 +1819,21 @@ commit w programie, potem w `Hejka-GG`):
    - Testy: `api3_entropy_time_cookies_headers`, `api3_websocket`, `api3_account_store`,
      `api3_message_changes`, `api3_changes_need_features`, `protocol_plugin_headers_and_features`, testy
      modułów `store`, `cookies`, `ws`. Okna bez zmian (zrzuty – nie dotyczy).
-   - ☐ Rozmowy głosowe w sieciach wtyczek (`call-*`, funkcja `calls`) – czeka na decyzję użytkownika (silnik
-     Discorda z RustCord `crates/voice` w programie czy bez głosu; wspólne z etapem 9c C).
+   - ✅ Rozmowy głosowe i wideo w sieciach wtyczek (funkcja `calls`, zlecenie użytkownika 2026-12-14): wtyczka
+     przenosi sygnalizację (`call-start`/`-accept`/`-hangup`/`-sdp`/`-candidate`/`-servers` ↔ akcje
+     `call-incoming`/`-proceed`/`-sdp`/`-candidate`/`-servers`/`-ended`), okno rozmowy i media – program jak
+     dla Jabbera (`session/calls.rs` tłumaczy polecenia `Call*` i zdarzenia; przycisk i menu kontaktu dla sieci
+     z `calls`). Testy `api3_calls`, `api3_calls_need_feature`. ☐ Silnik głosu Discorda (UDP/RTP, DAVE) – nie
+     WebRTC, osobna decyzja; EmLan – sygnalizacja przez TCP sieci lokalnej (etap 9c C).
+   - ✅ Okno rozmowy: „Odpowiedz”, „Popraw”, „Wycofaj” i reakcje dla rozmów sieci wtyczki tylko z jej funkcją.
    - ☐ Poprawki, wycofania i reakcje w konferencjach sieci (model ma je tylko dla rozmów, także w XMPP).
-   - ☐ Dodatki: Discord 2.x (plan `../Hejka-Discord/docs/PLAN.md` etap 5), sieci z `../protocols-rs`
-     (VKontakte, Steam, Teams, Telegram, WhatsApp).
+   - ◐ Dodatki na nowym API (2026-12-14, bez wydania): ✅ Discord 1.12.0 (WebSocket programu, losowość, czas,
+     zmiany wiadomości w rozmowach, stan z innego klienta, `silent`, `PATCH` nazw znajomych, pliki do
+     konferencji; `libdiscord-rs` – tryb `host_ws`, `send_reply`), ✅ EmLan 1.2.0 (rozmowy `call-*` –
+     sygnalizacja polem pakietu EmLan, czas), ✅ IRC 1.2.0 (identyfikatory, odpowiedzi i reakcje IRCv3
+     w rozmowach), ✅ GG 3.15.1 (czas programu; GG 11 nie ma zmian wiadomości ani rozmów). Dodatki z nowymi
+     funkcjami w `protocol.features` wymagają programu 0.9.4 (starszy odrzuci je przy instalacji).
+     ☐ Sieci z `../protocols-rs` (VKontakte, Steam, Teams, Telegram, WhatsApp).
 
 ## Etap 9b – IRC (dodatek, ponad AQQ) ◐
 

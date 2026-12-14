@@ -352,8 +352,9 @@ pub const LINK_KINDS: [&str; 3] = ["register", "password", "account"];
 /// w widoku „Czaty” i wejście do pokoju z listy (wymaga `rooms`). Od 0.9.4: `corrections`,
 /// `retraction`, `reactions`, `replies` – poprawki, wycofania, reakcje i odpowiedzi w rozmowach
 /// w obie strony; `history` – zaległe wiadomości z serwera sieci do archiwum po połączeniu;
-/// `store` – większy magazyn danych sesji konta (`store-*`).
-pub const PROTOCOL_FEATURES: [&str; 15] = [
+/// `store` – większy magazyn danych sesji konta (`store-*`); `calls` – rozmowy głosowe i wideo
+/// (wtyczka przenosi sygnalizację `call-*`, media prowadzi program).
+pub const PROTOCOL_FEATURES: [&str; 16] = [
     "rooms",
     "images",
     "files",
@@ -369,6 +370,7 @@ pub const PROTOCOL_FEATURES: [&str; 15] = [
     "replies",
     "history",
     "store",
+    "calls",
 ];
 /// Najwięcej własnych nagłówków żądań (`plugin.headers`, API 3, od 0.9.4).
 pub const MAX_PLUGIN_HEADERS: usize = 8;

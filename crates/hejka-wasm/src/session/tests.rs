@@ -3200,3 +3200,135 @@ fn entropy_and_time_only_for_api3_sessions() {
     let m = start_message(&cfg, 0);
     assert!(m.get("entropy").is_none() && m.get("time").is_none());
 }
+
+/// API 3 (0.9.4): rozmowy w sieci wtyczki – sygnalizacja `call-*` w obie strony, serwery
+/// STUN/TURN (także pusta lista po czasie), koniec rozmów z końcem sesji.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_calls() {
+    let mut cfg = config(3, None);
+    cfg.features = vec!["calls".into()];
+    let (handle, mut rx, mut peer) = online(cfg).await;
+    // Wychodząca: program → wtyczka.
+    let out = calls::OUT_BASE + 7;
+    handle.send(Command::CallStart {
+        call: out,
+        to: "bob@demo".into(),
+        video: true,
+    });
+    assert_eq!(
+        peer.event("call-start").await,
+        json!({ "call": out, "to": "bob", "video": true })
+    );
+    peer.act("call-proceed", json!({ "call": out }));
+    assert_eq!(
+        until(&mut rx, |e| matches!(e, Event::CallProceed { .. })).await,
+        Event::CallProceed { call: out }
+    );
+    handle.send(Command::CallServers { call: out });
+    peer.event("call-servers").await;
+    peer.act(
+        "call-servers",
+        json!({ "call": out, "servers": [{ "kind": "stun", "host": "stun.example.com", "port": 3478 }] }),
+    );
+    let Event::CallServers { servers, .. } =
+        until(&mut rx, |e| matches!(e, Event::CallServers { .. })).await
+    else {
+        unreachable!()
+    };
+    assert_eq!(servers.len(), 1);
+    handle.send(Command::CallSdp {
+        call: out,
+        sdp: "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n".into(),
+    });
+    assert!(
+        peer.event("call-sdp").await["sdp"]
+            .as_str()
+            .unwrap()
+            .starts_with("v=0")
+    );
+    peer.act(
+        "call-sdp",
+        json!({ "call": out, "sdp": "zły", "offer": false }),
+    );
+    peer.act(
+        "call-sdp",
+        json!({ "call": out, "sdp": "v=0\r\ns=-\r\n", "offer": false }),
+    );
+    assert!(matches!(
+        until(&mut rx, |e| matches!(e, Event::CallRemoteSdp { .. })).await,
+        Event::CallRemoteSdp { offer: false, .. }
+    ));
+    peer.act(
+        "call-candidate",
+        json!({ "call": out, "mid": "0", "candidate": "candidate:1 1 udp 1 192.168.1.2 5000 typ host" }),
+    );
+    assert!(matches!(
+        until(&mut rx, |e| matches!(e, Event::CallCandidate { .. })).await,
+        Event::CallCandidate { ref mid, .. } if mid == "0"
+    ));
+    handle.send(Command::CallHangup {
+        call: out,
+        reject: false,
+    });
+    assert_eq!(
+        peer.event("call-hangup").await,
+        json!({ "call": out, "reject": false })
+    );
+    // Rozmowy już nie ma – akcje dla niej odrzucone.
+    peer.act("call-proceed", json!({ "call": out }));
+    // Przychodząca: numer wtyczki poniżej 2³¹; numer programu – odrzucony.
+    peer.act(
+        "call-incoming",
+        json!({ "call": calls::OUT_BASE + 1, "from": "ala" }),
+    );
+    peer.act("call-incoming", json!({ "call": 3, "from": "ala" }));
+    assert_eq!(
+        until(&mut rx, |e| matches!(
+            e,
+            Event::CallIncoming { .. } | Event::CallProceed { .. }
+        ))
+        .await,
+        Event::CallIncoming {
+            call: 3,
+            from: "ala@demo".into(),
+            video: false
+        }
+    );
+    handle.send(Command::CallAccept { call: 3 });
+    assert_eq!(peer.event("call-accept").await, json!({ "call": 3 }));
+    // Wtyczka nie podaje serwerów – po chwili pusta lista od programu.
+    handle.send(Command::CallServers { call: 3 });
+    peer.event("call-servers").await;
+    assert_eq!(
+        until(&mut rx, |e| matches!(e, Event::CallServers { .. })).await,
+        Event::CallServers {
+            call: 3,
+            servers: Vec::new()
+        }
+    );
+    // Koniec sesji kończy trwającą rozmowę.
+    handle.send(Command::Disconnect);
+    assert!(matches!(
+        until(&mut rx, |e| matches!(e, Event::CallEnded { .. })).await,
+        Event::CallEnded { call: 3, .. }
+    ));
+    until(&mut rx, |e| *e == Event::Closed).await;
+}
+
+/// Sieć bez funkcji `calls`: rozmowa z programu kończy się od razu, akcje wtyczki – odrzucone.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_calls_need_feature() {
+    let (handle, mut rx, peer) = online(config(3, None)).await;
+    peer.act("call-incoming", json!({ "call": 1, "from": "ala" }));
+    handle.send(Command::CallStart {
+        call: calls::OUT_BASE,
+        to: "bob@demo".into(),
+        video: false,
+    });
+    assert!(matches!(
+        until(&mut rx, |e| matches!(e, Event::CallEnded { .. } | Event::CallIncoming { .. })).await,
+        Event::CallEnded { ref reason, .. } if reason.contains("nie ma rozmów")
+    ));
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+}

@@ -1,6 +1,7 @@
 //! Rozmowy głosowe i wideo (etap 10; wzór: okno „Rozmowa audio/video” `frmVOIP`, odbiór
 //! „Odbierz/Odrzuć”, dźwięki „Przychodząca/Zakończona rozmowa głosowa”). Sygnalizacja – sesja XMPP
-//! (`hejka-xmpp`, XEP-0353 + Jingle RTP), media – WebRTC w oknie `call` (`app/ui/call.js`).
+//! (`hejka-xmpp`, XEP-0353 + Jingle RTP) albo wtyczka sieci z funkcją `calls` (`call-*`, od 0.9.4),
+//! media – WebRTC w oknie `call` (`app/ui/call.js`).
 //!
 //! Jedna rozmowa naraz w programie; kolejne zaproszenie w trakcie rozmowy jest odrzucane samo
 //! (wzór: „Rozmowa głosowa została automatycznie odrzucona”). Zdarzenia sesji czekają w kolejce,
@@ -238,8 +239,10 @@ fn send(app: &AppHandle, c: &CallInfo, cmd: Command) -> Result<(), String> {
 pub fn call_start(app: AppHandle, account: u32, jid: String, video: bool) -> Result<u64, String> {
     let state = app.state::<AppState>();
     let account_id = crate::net::account_id(&state, account)?;
-    if crate::protocols::features_of(&app, account).is_some() {
-        return Err("Rozmowy głosowe działają tylko na kontach Jabber.".into());
+    // Sieć wtyczki – tylko z funkcją `calls` (sygnalizację przenosi wtyczka, media – to okno).
+    if crate::protocols::features_of(&app, account).is_some_and(|f| !f.iter().any(|x| x == "calls"))
+    {
+        return Err("Ta sieć nie ma rozmów głosowych.".into());
     }
     let jid = crate::net::peer_jid(&jid)?;
     let calls = app.state::<Calls>();
