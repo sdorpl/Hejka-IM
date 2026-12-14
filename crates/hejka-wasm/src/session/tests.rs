@@ -886,6 +886,69 @@ async fn api3_account_password_from_network() {
     until(&mut rx, |e| *e == Event::Closed).await;
 }
 
+/// API 3: para kluczy programu – klucz publiczny dla wtyczki, odszyfrowanie przez program,
+/// limit kluczy, nieznany klucz, usunięcie.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_keypair() {
+    use rsa::pkcs8::DecodePublicKey;
+    let mut cfg = config(3, None);
+    cfg.host = Some(Arc::new(TestHost::default()));
+    let (handle, mut rx, mut peer) = online(cfg).await;
+    let t = Instant::now();
+    peer.act(
+        "keypair-create",
+        json!({ "request": 1, "kind": "rsa-oaep-2048" }),
+    );
+    let k = peer.event("keypair").await;
+    eprintln!("klucz RSA-2048 programu: {:?}", t.elapsed());
+    assert_eq!(k["request"], 1);
+    let id = k["key"].as_u64().unwrap();
+    let der = B64.decode(k["public_key"].as_str().unwrap()).unwrap();
+    let public = rsa::RsaPublicKey::from_public_key_der(&der).unwrap();
+    let enc = public
+        .encrypt(
+            &mut rand_core::OsRng,
+            rsa::Oaep::new::<sha2::Sha256>(),
+            b"tok.en",
+        )
+        .unwrap();
+    peer.act(
+        "keypair-decrypt",
+        json!({ "request": 2, "key": id, "data": B64.encode(&enc) }),
+    );
+    let d = peer.event("keypair-decrypted").await;
+    assert_eq!(d["request"], 2);
+    assert_eq!(B64.decode(d["data"].as_str().unwrap()).unwrap(), b"tok.en");
+    // Nieznany klucz i zły rodzaj – odrzucone (bez zdarzenia); po usunięciu klucza – też.
+    peer.act(
+        "keypair-decrypt",
+        json!({ "request": 3, "key": 999, "data": B64.encode(&enc) }),
+    );
+    peer.act("keypair-create", json!({ "request": 4, "kind": "rsa-512" }));
+    peer.act("keypair-drop", json!({ "key": id }));
+    peer.act(
+        "keypair-decrypt",
+        json!({ "request": 5, "key": id, "data": B64.encode(&enc) }),
+    );
+    peer.act("storage-get", json!({ "key": "x" }));
+    peer.event("storage").await;
+    // Limit: 4 naraz – piąta prośba odrzucona.
+    for r in 10..15 {
+        peer.act(
+            "keypair-create",
+            json!({ "request": r, "kind": "rsa-oaep-2048" }),
+        );
+    }
+    let mut got = Vec::new();
+    for _ in 0..4 {
+        got.push(peer.event("keypair").await["request"].as_u64().unwrap());
+    }
+    got.sort_unstable();
+    assert_eq!(got, [10, 11, 12, 13]);
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+}
+
 /// API 3: opis stanu przycięty do limitu sieci.
 #[tokio::test(flavor = "multi_thread")]
 async fn api3_description_limit() {

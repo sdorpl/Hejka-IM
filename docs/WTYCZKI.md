@@ -520,6 +520,8 @@ wiedzieć, czemu nic się nie otworzyło).
 | `room-leave` | 3 | `room` | użytkownik wyszedł z konferencji (zamknięcie karty) |
 | `room-invite-reply` | 3 | `room`, `accept` | odpowiedź użytkownika na `room-invitation` |
 | `room-read` | 3 | `room` | użytkownik przeczytał konferencję, w której jest (jak `chat-read`) |
+| `keypair` | 3 | `request`, `key` (numer klucza w sesji), `kind`, `public_key` (klucz publiczny SPKI DER, base64); albo `request`, `error` | klucz z `keypair-create` gotowy (od programu 0.9.2; niżej, „Pary kluczy”) |
+| `keypair-decrypted` | 3 | `request`, `key`, `data` (tekst jawny, base64); albo `request`, `key`, `error` (szyfrogram nie pasuje do klucza) | wynik `keypair-decrypt` |
 
 ### Akcje (wtyczka → program)
 
@@ -558,7 +560,7 @@ wiedzieć, czemu nic się nie otworzyło).
 | `message-error` | 3 | `to`, `id`, `text` | wiadomość nie została wysłana – na razie komunikat programu (okno rozmowy nie ma jeszcze błędów przy pojedynczych wiadomościach) |
 | `attention` | 3 | `from` | kontakt prosi o uwagę – jak „Zwróć uwagę” w XMPP (dźwięk, potrząśnięcie okna według ustawień) |
 | `hook-register` / `hook-send` | 3 | `name`; `data` (do 16 KiB) | zaczepy – wiadomości między wtyczkami, zasady jak dla wtyczek JS; zaczep zgłasza się dla wtyczki (wszystkich jej sesji), wiadomość ze zdarzenia `hook` trafia do każdej połączonej sesji |
-| `account-password` | 3 | `password` | nowe hasło konta tej sesji do magazynu haseł programu (np. po zmianie hasła w sieci) – tylko hasło, które użytkownik wpisał w polu hasła (`kind: password`) ostatniego okna wtyczki i zatwierdził przyciskiem `ok`, `yes` albo `accept`; inne – odrzucone. Program pokazuje komunikat o zapisaniu. Od programu 0.9.1 także `source: "network"` – hasło uzyskane z sieci (np. token po logowaniu kodem QR albo e-mailem w oknie wtyczki): tylko do 10 min po odpowiedzi użytkownika w oknie tej sesji przyciskiem `ok`, `yes` albo `accept`, raz na taką odpowiedź, niepuste, do 4 KiB, bez znaków sterujących |
+| `account-password` | 3 | `password` | nowe hasło konta tej sesji do magazynu haseł programu (np. po zmianie hasła w sieci) – tylko hasło, które użytkownik wpisał w polu hasła (`kind: password`) ostatniego okna wtyczki i zatwierdził przyciskiem `ok`, `yes` albo `accept`; inne – odrzucone. Program pokazuje komunikat o zapisaniu. Od programu 0.9.2 (wydanie po 0.9.1) także `source: "network"` – hasło uzyskane z sieci (np. token po logowaniu kodem QR albo e-mailem w oknie wtyczki): tylko do 10 min po odpowiedzi użytkownika w oknie tej sesji przyciskiem `ok`, `yes` albo `accept`, raz na taką odpowiedź, niepuste, do 4 KiB, bez znaków sterujących |
 | `dialog` | 3 | `request` (własny numer), `title`, `text`, `buttons`, `fields`, `image`, `table`; od 0.8.4 także `busy`, `keep`, `card` (opis niżej) | okno dialogowe wtyczki w oknie programu; odpowiedź – zdarzenie `dialog-reply` |
 | `dialog-close` | 3 | `request` | zamknięcie okna wtyczki bez odpowiedzi |
 | `info` | 3 | `rows` – do 12 par `["napis", "wartość"]` (napis do 64 znaków, niepusty; wartość do 200) | stan konta tej sesji w karcie „Stan” strony wtyczki w oknie „Dodatki” (np. połączenie, GG Premium, liczba kontaktów) – od programu 0.8.5; pusta lista usuwa stan; koniec sesji też; program pokazuje ostatnie wiersze pod adresem konta |
@@ -574,6 +576,9 @@ wiedzieć, czemu nic się nie otworzyło).
 | `room-message` | 3 | `room`, `from`, `body`, `time` jak w `message`; `sent: true` zamiast `from` – własna z innego programu | wiadomość w konferencji (okno pokoju, archiwum) |
 | `room-left` | 3 | `room`, `reason` (może nie być) | sesja nie jest już w konferencji |
 | `room-invitation` | 3 | `room`, `from`, `text` (może nie być) | zaproszenie – program pyta użytkownika (zdarzenie `room-invite-reply`); wtyczka, która wchodzi sama (ustawienie sieci), wysyła od razu `room-joined` |
+| `keypair-create` | 3 | `request` (własny numer), `kind` (`rsa-oaep-2048`) | program liczy parę kluczy RSA-2048 (natywnie, losowość systemu) – wynik `keypair`; najwyżej 4 klucze naraz na sesję (od 0.9.2) |
+| `keypair-decrypt` | 3 | `request`, `key`, `data` (szyfrogram RSA-OAEP SHA-256, base64, do 512 bajtów) | odszyfrowanie kluczem programu – wynik `keypair-decrypted`; nieznany klucz, zły base64 albo za długi szyfrogram – odrzucone |
+| `keypair-drop` | 3 | `key` | usunięcie klucza (nieznany – bez błędu) |
 
 ### Okno wtyczki (API 3)
 
@@ -668,6 +673,17 @@ rozmówcę – staje się tekstem `[obrazek …]`. Zły obrazek odrzuca całą w
 W drugą stronę: w oknie rozmowy z kontaktem tej sieci „Wyślij plik”, wklejony albo upuszczony obrazek otwiera
 okno „Forma doręczenia” z formą „Obrazek” (plik i URL – tylko z funkcją `files`, adresów sieć wtyczki nie ma);
 program wysyła zdarzenie `send-image` i pokazuje obrazek w rozmowie jako własny.
+
+### Pary kluczy (API 3)
+
+Od programu 0.9.2. Interpreter WASM liczy klucz RSA-2048 kilkanaście sekund, a moduł nie ma
+źródła losowości – dlatego klucz może policzyć program: `keypair-create` → zdarzenie `keypair`
+z kluczem publicznym (SPKI DER, base64) do wysłania sieci, a odszyfrowanie danych od sieci –
+`keypair-decrypt` → `keypair-decrypted`. **Klucz prywatny nie trafia do wtyczki** ani na dysk:
+jest w pamięci sesji programu do `keypair-drop` albo do końca sesji. Jedyny rodzaj to
+`rsa-oaep-2048` (RSA 2048 bitów, OAEP z SHA-256); najwyżej 4 klucze naraz na sesję (gotowe
+i liczone). Wtyczka rozpozna program z tą funkcją po `host.version` w `start` (0.9.2 i nowsze);
+na starszym liczy klucz sama. Wzór: logowanie kodem QR w sieci Discord.
 
 ### Pliki (API 3, `files`)
 

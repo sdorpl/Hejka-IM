@@ -16,6 +16,11 @@ tokio = { version = "1", features = ["rt", "macros", "sync", "time", "net", "io-
 # Interpreter WASM (MIT/Apache-2.0, https://github.com/wasmi-labs/wasmi; decyzja użytkownika
 # 2026-12-08) – bez JIT, działa na Linuksie, Windows i Androidzie. Bez formatu tekstowego WAT.
 wasmi = { version = "2", default-features = false, features = ["std", "stable", "validate", "auto-dispatch"] }
+# Pary kluczy liczone przez program dla wtyczek (API 3, `keypair-*`): RSA-OAEP SHA-256
+# (`rsa` MIT/Apache-2.0, `sha2` MIT/Apache-2.0), losowość systemu (`rand_core` + getrandom).
+rsa = { version = "0.9", default-features = false, features = ["std", "sha2", "u64_digit"] }
+sha2 = "0.10"
+rand_core = { version = "0.6", features = ["getrandom"] }
 
 [dev-dependencies]
 # Testy: moduły próbne w formacie tekstowym WAT; sesja – z przykładową wtyczką

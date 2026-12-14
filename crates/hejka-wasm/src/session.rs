@@ -21,13 +21,16 @@
 //! (`account-password` – hasło wpisane w oknie wtyczki albo z sieci po potwierdzeniu w oknie), wizytówki (`vcard-get`, `vcard`)
 //! konferencje sieci ([`rooms`], funkcja `rooms` w `protocol.features`), obrazki w wiadomościach
 //! ([`images`], funkcja `images`), przesyłanie plików ([`files`], funkcja `files`) i żądania
-//! HTTP do usług sieci ([`httpreq`]: `http-request` – metoda, nagłówki, treść, kod odpowiedzi).
+//! HTTP do usług sieci ([`httpreq`]: `http-request` – metoda, nagłówki, treść, kod odpowiedzi)
+//! i pary kluczy liczone przez program ([`keypair`]: `keypair-create`, `keypair-decrypt`,
+//! `keypair-drop`; klucz prywatny nie trafia do wtyczki).
 
 mod dialog;
 mod directory;
 mod files;
 mod httpreq;
 mod images;
+mod keypair;
 mod media;
 mod open;
 mod rooms;
@@ -351,6 +354,8 @@ enum SocketEvent {
     Http(u32, Result<(Vec<u8>, Option<String>), String>),
     /// Wynik `http-request` (API 3): kod, nagłówki i treść albo błąd połączenia.
     HttpRequest(u32, Result<hejka_xmpp::http::Response, String>),
+    /// Klucz policzony dla `keypair-create` (API 3): numer prośby i klucz albo błąd.
+    Keypair(u32, Box<Result<rsa::RsaPrivateKey, String>>),
 }
 
 struct Socket {
@@ -406,6 +411,8 @@ struct Session {
     /// Chwila ostatniego polecenia użytkownika albo odpowiedzi w oknie wtyczki – po niej jedno
     /// `open` albo `open-url` ([`open::GRANT`]).
     gesture: Option<Instant>,
+    /// Pary kluczy programu (API 3, `keypair-*`) – tylko w pamięci sesji.
+    keys: keypair::Keys,
 }
 
 /// Kanał zdarzeń sesji (jak z `hejka_xmpp::spawn`).
@@ -458,6 +465,7 @@ async fn run(
         file_grant: None,
         user_file: None,
         gesture: None,
+        keys: keypair::Keys::default(),
         own_avatar: None,
     };
     let start = json!({
@@ -1049,6 +1057,10 @@ impl Session {
                 self.http.retain(|r| *r != id);
                 self.event("http-response", httpreq::response(id, result))
             }
+            SocketEvent::Keypair(id, key) => match self.keys.done(id, *key) {
+                Some(data) => self.event("keypair", data),
+                None => return,
+            },
             SocketEvent::Untrusted(id, info) => {
                 // Jak przy koncie XMPP: okno certyfikatu, połączenie kończy się bez ponawiania;
                 // po zaufaniu użytkownik łączy się ponownie.
@@ -1515,6 +1527,23 @@ impl Session {
     /// Akcje API 3.
     fn action_v3(&mut self, name: &str, args: &Value) -> Result<(), String> {
         match name {
+            "keypair-create" => {
+                // Klucz liczony natywnie poza wątkiem sesji (losowość systemu); wynik – zdarzenie
+                // `keypair`.
+                let id = self.keys.begin(args)?;
+                let tx = self.sock_tx.clone();
+                tokio::spawn(async move {
+                    let key = tokio::task::spawn_blocking(keypair::generate)
+                        .await
+                        .unwrap_or_else(|e| Err(format!("RSA: {e}")));
+                    let _ = tx.send(SocketEvent::Keypair(id, Box::new(key))).await;
+                });
+            }
+            "keypair-decrypt" => {
+                let ev = self.event("keypair-decrypted", self.keys.decrypt(args)?);
+                self.queue.push_back(ev);
+            }
+            "keypair-drop" => self.keys.drop_key(args)?,
             "dialog" => {
                 let host = self.cfg.host.clone().ok_or("okna wtyczki niedostępne")?;
                 let d = Dialog::parse(args)?;
