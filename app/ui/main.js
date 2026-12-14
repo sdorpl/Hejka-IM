@@ -202,7 +202,7 @@ function renderHeader() {
     const s = a.conn.state === "online" ? a.own
       : a.conn.state === "connecting" || a.conn.state === "retrying" ? "connecting" : "unavailable";
     const p = Hejka.protocolOf(a.jid);
-    const who = p ? `${p.name} ${a.jid.split("@")[0]}` : a.jid;
+    const who = p ? `${p.name} ${Hejka.accountLogin(a.jid)}` : a.jid;
     const title = `${who}: ${connText(a.conn)}${a.conn.state === "online" ? ` – ${stateName(a.own)}` : ""}`
       + (a.status ? `\n${a.status}` : "");
     // Konto sieci z wtyczki: ikona sieci (np. słoneczko GG) w kolorze stanu i od razu wybór stanu.
@@ -274,7 +274,7 @@ function netMenu(a, x, y) {
   const toggles = netToggles(p);
   const commands = netCommands(p);
   popup([
-    { label: `${p ? p.name : ""} ${a.jid.split("@")[0]}`.trim(), disabled: true },
+    { label: `${p ? p.name : ""} ${Hejka.accountLogin(a.jid)}`.trim(), disabled: true },
     null,
     ...states,
     null,
@@ -1542,7 +1542,7 @@ function sheetTarget() {
 /** Nazwa konta w arkuszu: Jabber – adres, sieć z wtyczki – „GG 12345”. */
 function sheetAccountName(a) {
   const p = Hejka.protocolOf(a.jid);
-  return p ? `${p.name} ${a.jid.split("@")[0]}` : a.jid;
+  return p ? `${p.name} ${Hejka.accountLogin(a.jid)}` : a.jid;
 }
 
 function sheetHead() {

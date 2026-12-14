@@ -368,13 +368,13 @@ const protocolOf = (id) => (view.protocols || []).find((p) => p.id === id);
 function accountLabel(a) {
   if (!a.protocol) return `${a.jid}/${a.resource}`;
   const p = protocolOf(a.protocol);
-  return `${p ? p.name : a.protocol}: ${a.jid.split("@")[0]}${p && !p.enabled ? " (wtyczka wyłączona)" : ""}`;
+  return `${p ? p.name : a.protocol}: ${Hejka.accountLogin(a.jid)}${p && !p.enabled ? " (wtyczka wyłączona)" : ""}`;
 }
 
 /** Pola konta sieci z wtyczki (wzór: konto GG w ustawieniach wtyczki sieci GG AQQ). */
 function protocolFields(p, a) {
   return [
-    { name: "jid", label: p.login.label, value: a ? a.jid.split("@")[0] : "", max: p.login.max },
+    { name: "jid", label: p.login.label, value: a ? Hejka.accountLogin(a.jid) : "", max: p.login.max },
     a ? null : { name: "password", label: "Hasło", type: "password", max: 1024 },
     { name: "host", label: "Serwer (puste – domyślny sieci)", value: a && a.host ? a.host : "", max: 253 },
     { name: "port", label: "Port", value: a && a.port ? String(a.port) : "", max: 5 },

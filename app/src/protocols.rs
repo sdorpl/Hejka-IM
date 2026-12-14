@@ -354,6 +354,8 @@ pub fn prepare_draft(app: &AppHandle, mut draft: AccountDraft) -> Result<Account
     let raw = draft.jid.trim();
     let login = match raw.rsplit_once('@') {
         Some((l, d)) if d.eq_ignore_ascii_case(&proto.domain) => l,
+        // Login jak e-mail – sam ma „@”.
+        Some(_) if proto.login.email => raw,
         Some(_) => return Err(format!("{}: podaj sam identyfikator", proto.login.label)),
         None => raw,
     };
@@ -386,8 +388,12 @@ pub fn spawn(app: &AppHandle, acc: &Account, password: Secret) -> Result<(Handle
     let login = acc
         .jid
         .strip_suffix(&format!("@{domain}"))
-        .ok_or_else(|| format!("Adres konta nie należy do sieci {name}"))?
-        .to_owned();
+        .ok_or_else(|| format!("Adres konta nie należy do sieci {name}"))?;
+    let login = if login_field.email {
+        hejka_theme::plugin::account_login(login)
+    } else {
+        login.to_owned()
+    };
     let allow = if start.granted.contains(&Permission::Network) {
         network
             .iter()
@@ -696,6 +702,7 @@ mod tests {
                 label: "Numer GG".into(),
                 digits: true,
                 max: 10,
+                email: false,
             },
             network: Vec::new(),
             lan: Vec::new(),

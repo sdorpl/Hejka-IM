@@ -380,6 +380,14 @@ pub struct Login {
     pub digits: bool,
     /// Najdłuższy identyfikator (znaki).
     pub max: usize,
+    /// Login jak e-mail albo numer telefonu (dopuszcza `@` i `+`); `@` w identyfikatorze konta
+    /// zapisany jako `\40` (XEP-0106), bo konto to `login@domena`.
+    pub email: bool,
+}
+
+/// Login konta z części lokalnej identyfikatora (`\40` → `@`, zob. [`Login::email`]).
+pub fn account_login(local: &str) -> String {
+    local.replace("\\40", "@")
 }
 
 /// Adres, z którym wtyczka może się łączyć: host (albo `*.domena` – poddomeny) i port.
@@ -485,7 +493,12 @@ pub struct ProtocolLimits {
 impl Protocol {
     /// Sprawdza identyfikator konta wpisany przez użytkownika; zwraca go oczyszczonego.
     pub fn check_login(&self, login: &str) -> Result<String, String> {
-        let l = login.trim();
+        let unescaped = account_login(login.trim());
+        let l = if self.login.email {
+            unescaped.as_str()
+        } else {
+            login.trim()
+        };
         if l.is_empty() {
             return Err(format!("Podaj: {}", self.login.label));
         }
@@ -497,6 +510,12 @@ impl Protocol {
         }
         let ok = if self.login.digits {
             l.bytes().all(|b| b.is_ascii_digit()) && l.bytes().any(|b| b != b'0')
+        } else if self.login.email {
+            l.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-' | b'+' | b'@'))
+                && l.bytes().filter(|&b| b == b'@').count() <= 1
+                && !l.starts_with('@')
+                && !l.ends_with('@')
         } else {
             l.bytes()
                 .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
@@ -504,9 +523,14 @@ impl Protocol {
         if !ok {
             return Err(if self.login.digits {
                 format!("{}: tylko cyfry", self.login.label)
+            } else if self.login.email {
+                format!("{}: adres e-mail albo numer telefonu", self.login.label)
             } else {
                 format!("{}: tylko litery, cyfry i znaki . _ -", self.login.label)
             });
+        }
+        if self.login.email {
+            return Ok(l.replace('@', "\\40"));
         }
         Ok(l.trim_start_matches(|c| self.login.digits && c == '0')
             .to_owned())
@@ -709,6 +733,8 @@ struct RawLogin {
     digits: bool,
     #[serde(default)]
     max: Option<usize>,
+    #[serde(default)]
+    email: bool,
 }
 
 #[derive(Deserialize)]
@@ -1439,6 +1465,7 @@ fn protocol(raw: RawProtocol) -> Result<Protocol, Error> {
         label: label(&raw.login.label, "protocol.login")?,
         digits: raw.login.digits,
         max,
+        email: raw.login.email && !raw.login.digits,
     };
     if raw.network.len() > MAX_NETWORK {
         return Err(bad(format!(
@@ -1796,6 +1823,22 @@ mod tests {
         assert_eq!(proto.check_login(" 0012345 "), Ok("12345".into()));
         assert!(proto.check_login("12a").is_err());
         assert!(proto.check_login("000").is_err());
+        let mut mail = proto.clone();
+        mail.login.digits = false;
+        mail.login.email = true;
+        mail.login.max = 64;
+        assert_eq!(
+            mail.check_login(" ola@example.org "),
+            Ok("ola\\40example.org".into())
+        );
+        assert_eq!(
+            mail.check_login("ola\\40example.org"),
+            Ok("ola\\40example.org".into())
+        );
+        assert_eq!(mail.check_login("+48600100200"), Ok("+48600100200".into()));
+        assert!(mail.check_login("a@b@c").is_err());
+        assert!(mail.check_login("a b@c").is_err());
+        assert_eq!(account_login("ola\\40example.org"), "ola@example.org");
         assert!(proto.check_login("12345678901").is_err());
         let (_, bytes) = load_module(&m, &wasm_files()).unwrap();
         assert!(bytes.starts_with(b"\0asm"));

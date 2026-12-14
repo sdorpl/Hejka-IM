@@ -1573,6 +1573,12 @@ const Hejka = (() => {
     const d = netOf(jid);
     return (d && protocols.find((p) => p.domain === d)) || null;
   }
+  /** Login konta sieci z wtyczki: część przed ostatnim „@”, „\\40” → „@” (login jak e-mail). */
+  function accountLogin(jid) {
+    const bare = String(jid || "").split("/")[0];
+    const at = bare.lastIndexOf("@");
+    return (at >= 0 ? bare.slice(0, at) : bare).replace(/\\40/g, "@");
+  }
   /** Sieć z wtyczki konferencji `…@rooms.<domena>` (API 3) albo null. */
   function roomProtocolOf(jid) {
     const bare = String(jid || "").split("/")[0];
@@ -1663,7 +1669,7 @@ const Hejka = (() => {
 
   return { openEvent, moreButton, onBack, touch, sheet, closeSheet, refreshIcons, setFrameIcon, invoke, listen, $, h, pickPackage, STATES, stateName, CHAT_STATES, notice, ask, confirm, popup, closePopups, back, time,
     smartDate, emoticons, withEmoticons, emoticonNode, skinReady, fragment, hasTemplate, onTemplates, defineSkeleton,
-    avatarNode, fillAvatar, onAvatars, netOf, protocolOf, roomProtocolOf, hasFeature, stateDot, loadProtocols, protocolsReady,
+    avatarNode, fillAvatar, onAvatars, netOf, protocolOf, accountLogin, roomProtocolOf, hasFeature, stateDot, loadProtocols, protocolsReady,
     protocolLink, protocolLinkFields, registerAccount,
     protocols: () => protocols };
 })();

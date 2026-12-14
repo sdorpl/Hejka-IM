@@ -444,6 +444,7 @@ mod tests {
                 label: "Numer GG".into(),
                 digits: true,
                 max: 10,
+                email: false,
             },
             network: Vec::new(),
             lan: Vec::new(),

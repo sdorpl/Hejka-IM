@@ -46,6 +46,10 @@ pub fn request_header_allowed(name: &str) -> bool {
             | "if-match"
             | "if-none-match"
             | "user-agent"
+            // Strona logowania sieci (np. Discord `/auth/login`); program nie wysyła ciasteczek,
+            // a wtyczka sięga tylko hostów z listy „http”.
+            | "origin"
+            | "referer"
     ) || (n.starts_with("x-") && !n.starts_with("x-forwarded-") && n != "x-real-ip")
 }
 
