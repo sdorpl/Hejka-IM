@@ -34,6 +34,8 @@ pub const MAX_NEWS_TITLE: usize = 200;
 pub const MAX_NEWS_NAME: usize = 64;
 pub const MAX_NEWS_URL: usize = 500;
 pub const MAX_NEWS_SOURCE_ID: usize = 32;
+/// Najdłuższy komunikat programu.
+pub const MAX_NOTICE: usize = 300;
 
 /// Rodzaj zdarzenia.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -53,6 +55,8 @@ pub enum EventKind {
     Error,
     /// Wpis źródła powiadomień wtyczki (API 3).
     News,
+    /// Komunikat programu (ostrzeżenie, wynik działania) – dawniej pasek w oknie głównym; bez konta.
+    Notice,
 }
 
 /// Które rodzaje zdarzeń trafiają do widoku i do licznika (Ustawienia → Powiadomienia; domyślnie
@@ -68,6 +72,8 @@ pub struct EventKinds {
     pub error: bool,
     /// Wpisy wtyczek (źródła powiadomień).
     pub news: bool,
+    /// Komunikaty programu.
+    pub notice: bool,
 }
 
 impl Default for EventKinds {
@@ -80,6 +86,7 @@ impl Default for EventKinds {
             online: true,
             error: true,
             news: true,
+            notice: true,
         }
     }
 }
@@ -94,6 +101,7 @@ impl EventKinds {
             EventKind::Online => self.online,
             EventKind::Error => self.error,
             EventKind::News => self.news,
+            EventKind::Notice => self.notice,
         }
     }
 }
@@ -240,6 +248,22 @@ impl Events {
                 self.items.push(e);
                 continue;
             }
+            if e.kind == EventKind::Notice {
+                // Komunikat programu: bez konta, adresu i hasła, tekst jednowierszowy.
+                e.text = line(&e.text, MAX_NOTICE);
+                if e.account != 0
+                    || !e.jid.is_empty()
+                    || e.text.is_empty()
+                    || self.items.iter().any(|x| x.id == e.id)
+                {
+                    continue;
+                }
+                e.password = None;
+                e.time = e.time.clamp(0, now);
+                max_id = max_id.max(e.id);
+                self.items.push(e);
+                continue;
+            }
             if self.items.len() >= MAX_EVENTS
                 || !known.contains(&AccountId(e.account))
                 || (e.kind != EventKind::Error && !valid_peer(&e.jid))
@@ -287,6 +311,44 @@ impl Events {
             }
         });
         self.items.len() != before
+    }
+
+    /// Komunikat programu (nieprzeczytany, na górze listy). Ten sam tekst nieprzeczytany – tylko
+    /// nowszy czas (bez powtórzeń). Pusty – `None`.
+    pub fn add_notice(&mut self, text: &str, now: i64) -> Option<u64> {
+        let text = line(text, MAX_NOTICE);
+        if text.is_empty() {
+            return None;
+        }
+        let same = self
+            .items
+            .iter()
+            .position(|e| e.kind == EventKind::Notice && !e.read && e.text == text);
+        let entry = match same {
+            Some(i) => {
+                let mut e = self.items.remove(i);
+                e.time = now;
+                e
+            }
+            None => {
+                self.next_id += 1;
+                EventEntry {
+                    id: self.next_id,
+                    account: 0,
+                    kind: EventKind::Notice,
+                    jid: String::new(),
+                    text,
+                    password: None,
+                    time: now,
+                    read: false,
+                    news: None,
+                }
+            }
+        };
+        let id = entry.id;
+        self.items.insert(0, entry);
+        self.prune(now);
+        Some(id)
     }
 
     /// Wpis wtyczki (nieprzeczytany) z czasem `time` (przyszły – „teraz”). Ten sam wpis (wtyczka,
@@ -568,6 +630,53 @@ mod tests {
 
     const A: AccountId = AccountId(1);
     const NOW: i64 = 1_800_000_000;
+
+    #[test]
+    fn program_notices() {
+        let mut ev = Events::default();
+        let a = ev.add_notice(" Nie udało się\nzapisać ", NOW - 5).unwrap();
+        assert_eq!(ev.get(a).unwrap().text, "Nie udało się zapisać");
+        assert_eq!(
+            (ev.get(a).unwrap().account, ev.get(a).unwrap().kind),
+            (0, EventKind::Notice)
+        );
+        // Ten sam nieprzeczytany – ten sam wpis, nowszy czas; przeczytany – nowy wpis.
+        assert_eq!(ev.add_notice("Nie udało się zapisać", NOW), Some(a));
+        assert_eq!(ev.get(a).unwrap().time, NOW);
+        assert_eq!(ev.items().len(), 1);
+        ev.mark_read(a);
+        assert_ne!(ev.add_notice("Nie udało się zapisać", NOW), Some(a));
+        assert_eq!(ev.add_notice(" \u{7} ", NOW), None);
+        let long = ev.add_notice(&"x".repeat(1000), NOW).unwrap();
+        assert_eq!(ev.get(long).unwrap().text.chars().count(), MAX_NOTICE);
+        // Odczyt z pliku: komunikat bez konta zostaje, z kontem albo adresem – nie.
+        let mut bad = ev.clone();
+        bad.items.push(EventEntry {
+            id: 99,
+            account: 1,
+            kind: EventKind::Notice,
+            jid: "x@y".into(),
+            text: "zły".into(),
+            password: Some("p".into()),
+            time: NOW,
+            read: false,
+            news: None,
+        });
+        bad.sanitize(&[], NOW);
+        assert_eq!(bad.items().len(), 3);
+        assert!(
+            bad.items()
+                .iter()
+                .all(|e| e.kind == EventKind::Notice && e.account == 0)
+        );
+        assert!(
+            !EventKinds {
+                notice: false,
+                ..Default::default()
+            }
+            .allows(EventKind::Notice)
+        );
+    }
 
     #[test]
     fn add_replaces_unread_duplicate_and_validates() {

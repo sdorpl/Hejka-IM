@@ -113,7 +113,20 @@ const Hejka = (() => {
     gone: "Zamknął rozmowę",
   };
 
+  /** Gdzie trafiają komunikaty okna: okno główne – widok „Powiadomienia” ([`setNoticeSink`]). */
+  let noticeSink = null;
+  function setNoticeSink(fn) { noticeSink = fn; }
+
   function notice(text) {
+    if (noticeSink) {
+      noticeSink(String(text));
+      return;
+    }
+    noticeBar(text);
+  }
+
+  /** Pasek komunikatu nad zawartością okna. */
+  function noticeBar(text) {
     const box = $("#notices");
     if (!box) return;
     text = String(text);
@@ -1667,7 +1680,7 @@ const Hejka = (() => {
   listen("plugins-changed", loadProtocols);
   listen("addons-changed", loadProtocols);
 
-  return { openEvent, moreButton, onBack, touch, sheet, closeSheet, refreshIcons, setFrameIcon, invoke, listen, $, h, pickPackage, STATES, stateName, CHAT_STATES, notice, ask, confirm, popup, closePopups, back, time,
+  return { setNoticeSink, noticeBar, openEvent, moreButton, onBack, touch, sheet, closeSheet, refreshIcons, setFrameIcon, invoke, listen, $, h, pickPackage, STATES, stateName, CHAT_STATES, notice, ask, confirm, popup, closePopups, back, time,
     smartDate, emoticons, withEmoticons, emoticonNode, skinReady, fragment, hasTemplate, onTemplates, defineSkeleton,
     avatarNode, fillAvatar, onAvatars, netOf, protocolOf, accountLogin, roomProtocolOf, hasFeature, stateDot, loadProtocols, protocolsReady,
     protocolLink, protocolLinkFields, registerAccount,

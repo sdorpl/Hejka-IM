@@ -371,6 +371,23 @@ pub fn events_list(
                         .flatten(),
                 });
             }
+            // Komunikat programu – bez konta.
+            if e.kind == EventKind::Notice {
+                return Some(EventView {
+                    id: e.id,
+                    account: 0,
+                    account_name: None,
+                    kind: e.kind,
+                    jid: String::new(),
+                    name: "Komunikat".into(),
+                    text: e.text.clone(),
+                    time: e.time,
+                    read: e.read,
+                    plugin: None,
+                    url: None,
+                    icon: None,
+                });
+            }
             let acc = accounts.iter().find(|x| x.id == e.account)?;
             let name = match e.kind {
                 EventKind::Error => acc.jid.clone(),
@@ -398,6 +415,18 @@ pub fn events_list(
             })
         })
         .collect()
+}
+
+/// Komunikat okna głównego (ostrzeżenie, wynik działania) – wpis w widoku „Powiadomienia”
+/// zamiast paska; `false` – rodzaj wyłączony, okno pokazuje pasek.
+#[tauri::command]
+pub fn notice_add(app: AppHandle, text: String) -> Result<bool, String> {
+    let added = app
+        .state::<Net>()
+        .model()
+        .add_notice(&text, crate::net::now())?;
+    touch(&app);
+    Ok(added)
 }
 
 #[tauri::command]
@@ -430,7 +459,7 @@ pub async fn event_open(app: AppHandle, id: u64) -> Result<(), String> {
     };
     touch(&app);
     match entry.kind {
-        EventKind::Auth => Ok(()),
+        EventKind::Auth | EventKind::Notice => Ok(()),
         EventKind::AuthRevoked | EventKind::Online => {
             crate::net::chat_open(app, entry.account, entry.jid).await
         }

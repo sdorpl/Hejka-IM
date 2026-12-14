@@ -1777,6 +1777,11 @@ Androidzie) wraca.
   z hasłem z zaproszenia; hasło nie trafia do okna listy), „Daj mi znać” (kontakt dostępny; klik – rozmowa), błąd
   logowania konta (klik – Ustawienia → Konta; połączenie konta oznacza go jako przeczytany). To samo nieprzeczytane
   zdarzenie się nie powtarza. Ikony: `contact-add`, `block`, `save`, `rooms`, kula stanu, `notice-error`.
+  Komunikaty okna głównego (0.9.3, prośba użytkownika 2026-12-14 – ponad wzór): ostrzeżenia i wyniki poleceń
+  z programu, sieci i wtyczek nie są paskami nad listą, tylko wpisami „Komunikat” (rodzaj `notice`, bez konta,
+  do 300 znaków, ikona `notice-warning`, klik – przeczytany); ten sam nieprzeczytany tekst – jeden wpis z nowszym
+  czasem. Wyłączone w Ustawienia → Powiadomienia („Komunikaty programu”) – pasek jak dawniej. Inne okna – paski
+  bez zmian.
   Bez „pliku przychodzącego” – pliki przychodzą jako odnośniki w wiadomości (rozmowa w widoku); bez „wiadomości
   od nieznajomego” – program nie ma jeszcze blokowania nieznajomych (wiadomość i tak jest rozmową w widoku).
 - **Telefon** (2026-12-10): widok po uruchomieniu – `chat.start_view` („auto” – na telefonie Powiadomienia, na

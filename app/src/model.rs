@@ -154,6 +154,9 @@ pub struct ClosedTab {
     pub nick: String,
 }
 
+/// Najdłuższy komunikat przyjmowany z okna (przycinany do `events::MAX_NOTICE` znaków).
+const MAX_NOTICE_BYTES: usize = 8 * 1024;
+
 /// Zdarzenia dla okien.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Ui {
@@ -533,6 +536,18 @@ impl Model {
     }
 
     /// Zmiana listy zdarzeń z komendy okna (przeczytane, usunięte).
+    /// Komunikat okna głównego do widoku „Powiadomienia” (zamiast paska). `Ok(false)` – rodzaj
+    /// wyłączony w ustawieniach (okno pokazuje wtedy pasek jak dawniej).
+    pub fn add_notice(&mut self, text: &str, now: i64) -> Result<bool, String> {
+        if text.len() > MAX_NOTICE_BYTES {
+            return Err("Komunikat jest za długi".into());
+        }
+        if !self.event_kinds.allows(EventKind::Notice) {
+            return Ok(false);
+        }
+        Ok(self.edit_events(|e| e.add_notice(text, now).is_some()))
+    }
+
     pub fn edit_events(&mut self, f: impl FnOnce(&mut Events) -> bool) -> bool {
         let changed = f(&mut self.events);
         self.events_changed(changed);
@@ -2659,6 +2674,22 @@ mod tests {
         assert!(!m.chats.iter().any(|c| c.jid == "jan@x"));
         assert_eq!(m.recent.unread(A, "jan@x"), 1);
         assert_eq!(m.recent.get(A, "jan@x").unwrap().preview, "hej");
+    }
+
+    #[test]
+    fn notices_go_to_events_unless_disabled() {
+        let mut m = Model::default();
+        assert_eq!(m.add_notice("Brak połączenia z serwerem", 5), Ok(true));
+        assert_eq!(m.events.items()[0].kind, EventKind::Notice);
+        assert_eq!(m.unread_events(), 1);
+        assert!(m.add_notice(&"x".repeat(MAX_NOTICE_BYTES + 1), 6).is_err());
+        assert_eq!(m.add_notice("   ", 6), Ok(false));
+        m.set_event_kinds(EventKinds {
+            notice: false,
+            ..Default::default()
+        });
+        assert_eq!(m.add_notice("inny", 7), Ok(false));
+        assert_eq!(m.events.items().len(), 1);
     }
 
     #[test]

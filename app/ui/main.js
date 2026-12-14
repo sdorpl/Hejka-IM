@@ -25,6 +25,13 @@ const view = {
 };
 
 const err = (e) => notice(e);
+// Komunikaty okna głównego (ostrzeżenia, wyniki poleceń) – wpisy widoku „Powiadomienia” zamiast
+// pasków; rodzaj wyłączony w ustawieniach albo błąd – pasek jak dawniej.
+Hejka.setNoticeSink((text) => {
+  invoke("notice_add", { text })
+    .then((added) => { if (!added) Hejka.noticeBar(text); })
+    .catch(() => Hejka.noticeBar(text));
+});
 
 // ------------------------------------------------------------------ odświeżanie
 

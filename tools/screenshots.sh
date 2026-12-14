@@ -778,7 +778,9 @@ events = {"items": [
     {"id": 2, "account": 1, "kind": "file-done", "jid": "ola@hejka.test", "text": "Odebrano plik zdjecie.jpg",
      "time": now - 7200, "read": True},
     {"id": 3, "account": 1, "kind": "error", "jid": "", "text": "Odrzucono logowanie: złe hasło",
-     "time": now - 200000, "read": True}], "next_id": 3}
+     "time": now - 200000, "read": True},
+    {"id": 4, "account": 0, "kind": "notice", "jid": "", "text": "Nie udało się zapisać ustawień",
+     "time": now - 250000, "read": True}], "next_id": 4}
 json.dump(events, open(f"{d}/events.json", "w"), ensure_ascii=False)
 PY
 start_app
@@ -791,6 +793,10 @@ $X rclick $((WX + 150)) $((WY + 125))   # menu wiersza
 sleep 0.5
 shot 50-widok-powiadomienia-menu
 $X key Escape
+click 104 12                     # menu Kontakty – „Ostatnio zamknięte zakładki…” przy pustej liście
+click 190 401
+sleep 1.5                        # komunikat – wpis w widoku „Powiadomienia”, nie pasek
+shot 50a-komunikat-w-powiadomieniach
 click 20 43                      # z powrotem Kontakty
 click 150 200                    # lista (fokus)
 $X type "ola"

@@ -2020,7 +2020,8 @@ więc **ponad AQQ** – odstępstwo do opisania w `docs/ANALIZA.md`, z opcją wy
   - **Inne zdarzenia** (zapisywane, do 200, starsze niż 30 dni usuwane): prośba o autoryzację (dziś pasek nad
     listą – zostaje, zdarzenie jest dodatkowe), cofnięcie autoryzacji, plik przychodzący i odebrany, zaproszenie
     do pokoju, „Daj mi znać” (kontakt dostępny), wiadomość od nieznajomego (gdy włączone ich blokowanie), błąd
-    połączenia konta. Zdarzenie jest przeczytane po kliknięciu, po obsłużeniu w innym miejscu (np. autoryzacja
+    połączenia konta; ✅ komunikaty okna głównego zamiast pasków (2026-12-14, 0.9.3, prośba użytkownika – rodzaj
+    `notice`, scenariusz `powiadomienia`, zrzut 50a). Zdarzenie jest przeczytane po kliknięciu, po obsłużeniu w innym miejscu (np. autoryzacja
     zatwierdzona z paska) albo po „Oznacz wszystkie jako przeczytane”. Dymek i dźwięk – bez zmian.
   - Przełącznik u góry „Wszystkie / Nieprzeczytane”. Klik albo Enter wykonuje zdarzenie (otwiera rozmowę – pokój
     przez ponowne dołączenie –, okno autoryzacji, transfery), ↑/↓, Delete – „Usuń z widoku” (archiwum zostaje).

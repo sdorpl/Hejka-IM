@@ -435,6 +435,7 @@ pub fn run() {
             recent::recent_clear,
             recent::events_list,
             recent::event_mark_read,
+            recent::notice_add,
             recent::event_remove,
             recent::event_open,
             recent::closed_tabs_list,

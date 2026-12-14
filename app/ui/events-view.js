@@ -80,6 +80,7 @@
   /** Ikona rodzaju zdarzenia (nazwa z „Ikony” kontraktu). */
   const EVENT_ICONS = {
     auth: "contact-add", "auth-revoked": "block", "file-done": "save", invite: "rooms", error: "notice-error",
+    notice: "notice-warning",
   };
 
   function visible() {
