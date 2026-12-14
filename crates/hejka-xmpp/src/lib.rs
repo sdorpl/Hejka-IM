@@ -662,6 +662,9 @@ pub enum Event {
     /// Rozmówca przeczytał wiadomość `id` i wcześniejsze (XEP-0333; tylko z włączonymi
     /// znacznikami, [`Extras::markers`]).
     Displayed { from: String, id: String },
+    /// Rozmowę z `peer` (kontakt albo pokój) przeczytano w innym programie na tym koncie –
+    /// znika jej znacznik nieprzeczytanych; sieci zwrotnie nic nie zgłaszamy.
+    ReadElsewhere { peer: String },
     /// Poprawiona wiadomość `replaces` (XEP-0308, [`Extras::corrections`]); `incoming` – od
     /// rozmówcy, inaczej z innego połączenia własnego konta. `peer` jak `from` w [`Event::Message`].
     Corrected {

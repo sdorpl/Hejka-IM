@@ -1715,6 +1715,9 @@ tam przy otwartej zakładce. Trwałe nieprzeczytane są **ponad AQQ** (z opcją 
   „Oznacz przeczytane (wszystkie)”. Zamknięcie okna rozmów, programu, „Zamknij wszystkie” i wyparcie zakładki
   ponad 64 – licznik zostaje. Opcja „Pamiętaj nieprzeczytane wiadomości po zamknięciu programu” wyłączona –
   liczniki zerowane przy starcie.
+- **Przeczytane w innym programie** (0.9.3): sieć wtyczki zgłasza to akcją `read-elsewhere` (np. Discord –
+  `MESSAGE_ACK` z innego klienta); licznik karty i listy znika, okno rozmów odświeża karty, do sieci nic nie
+  wraca (bez pętli `chat-read`).
 - **Pokoje:** licznik liczy tylko wiadomości z pseudonimem (całe słowo, bez wielkości liter); pozostałe dają sam
   znak „nowe” (zakładka wyróżniona, bez liczby). Wiadomość prywatna z pokoju liczy się jak rozmowa.
 - **Gdzie widać:** kontakt na liście – koperta (`state-unread`) zamiast ikony stanu i czerwony licznik

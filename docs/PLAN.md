@@ -1781,6 +1781,10 @@ commit w programie, potem w `Hejka-GG`):
    grupy „Jabber”/„Sieci dodatków”, foldery (węzły disco, także Jabbera), ścieżka „⬑”, nagłówki kategorii,
    wejście bez okna dołączania; zrzuty 85a–85e scenariusza `siec-wtyczki`. Dodatki: ✅ Discord, ✅ IRC, ✅ GG
    (znane konferencje). ☐ Telefon – sprawdzenie na urządzeniu.
+10. ✅ **Przeczytane w innym programie** (2026-12-14, program 0.9.3): akcja `read-elsewhere` (`from` albo
+   `room` – tylko konferencja, w której jesteśmy) → zdarzenie sesji `ReadElsewhere`; model zeruje licznik karty
+   i listy ostatnich (bez zwrotnego `chat-read`), okno rozmów odświeża karty. Testy `api3_acks_and_attention`,
+   `api3_rooms`, `read_elsewhere_clears_unread_once`. Dodatki: ✅ Discord (`MESSAGE_ACK`), GG, IRC – ☐.
 
 ## Etap 9b – IRC (dodatek, ponad AQQ) ◐
 

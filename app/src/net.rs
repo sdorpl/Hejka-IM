@@ -869,6 +869,9 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
                 crate::platform::emit_to(app, "vcard", "vcard-saved", account)
             }
             Ui::BlocklistChanged { account } => app.emit("blocklist-changed", account),
+            Ui::ReadElsewhere { .. } => {
+                crate::platform::emit_to(app, "chat", "chat-tabs-changed", ())
+            }
             u @ (Ui::RoomJoined { .. }
             | Ui::RoomChanged { .. }
             | Ui::RoomConfig { .. }

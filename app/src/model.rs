@@ -267,6 +267,11 @@ pub enum Ui {
         nick: String,
         text: String,
     },
+    /// Rozmowę przeczytano w innym programie – karty bez znacznika nieprzeczytanych.
+    ReadElsewhere {
+        account: u32,
+        jid: String,
+    },
     /// Strofa dla konsoli XML (hasła zamaskowane przez `hejka-xmpp`).
     Xml {
         account: u32,
@@ -1311,6 +1316,19 @@ impl Model {
             }
             Event::Displayed { from, id } => {
                 ui.extend(self.mark_displayed(account, &from, &id));
+            }
+            Event::ReadElsewhere { peer } => {
+                if self
+                    .chat_index(account, &peer)
+                    .is_some_and(|i| self.chats[i].unread > 0)
+                    || self.recent.unread(account, &peer) > 0
+                {
+                    self.mark_read_everywhere(account, &peer);
+                    ui.push(Ui::ReadElsewhere {
+                        account: account.0,
+                        jid: peer,
+                    });
+                }
             }
             Event::Corrected {
                 peer,
@@ -2641,6 +2659,26 @@ mod tests {
         assert!(!m.chats.iter().any(|c| c.jid == "jan@x"));
         assert_eq!(m.recent.unread(A, "jan@x"), 1);
         assert_eq!(m.recent.get(A, "jan@x").unwrap().preview, "hej");
+    }
+
+    #[test]
+    fn read_elsewhere_clears_unread_once() {
+        let mut m = Model::default();
+        m.apply(A, incoming("ola@x", "raz"), 1);
+        m.drop_chat(A, "ola@x");
+        m.apply(A, incoming("jan@x", "dwa"), 2);
+        assert_eq!(m.recent.unread(A, "ola@x"), 1);
+        // Karta zamknięta – licznik z listy ostatnich też znika.
+        let peer = |p: &str| Event::ReadElsewhere { peer: p.into() };
+        let ui = m.apply(A, peer("ola@x"), 3);
+        assert!(matches!(&ui[..], [Ui::ReadElsewhere { jid, .. }] if jid == "ola@x"));
+        assert_eq!(m.recent.unread(A, "ola@x"), 0);
+        let ui = m.apply(A, peer("jan@x"), 4);
+        assert_eq!(ui.len(), 1);
+        assert_eq!((m.chats[0].unread, m.recent.unread(A, "jan@x")), (0, 0));
+        // Już przeczytana albo nieznana – bez zmian i bez odświeżania okna.
+        assert!(m.apply(A, peer("jan@x"), 5).is_empty());
+        assert!(m.apply(A, peer("obcy@x"), 6).is_empty());
     }
 
     #[test]

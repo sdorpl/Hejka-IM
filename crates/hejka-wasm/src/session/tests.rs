@@ -1076,6 +1076,15 @@ async fn api3_acks_and_attention() {
             from: "bob@demo".into()
         }
     );
+    // Przeczytana w innym programie: bez adresata – błąd akcji, nie zdarzenie.
+    peer.act("read-elsewhere", json!({}));
+    peer.act("read-elsewhere", json!({ "from": "bob" }));
+    assert_eq!(
+        until(&mut rx, |e| matches!(e, Event::ReadElsewhere { .. })).await,
+        Event::ReadElsewhere {
+            peer: "bob@demo".into()
+        }
+    );
     handle.send(Command::Disconnect);
     until(&mut rx, |e| *e == Event::Closed).await;
 }
@@ -1598,6 +1607,15 @@ async fn api3_rooms() {
         jid: "k1@rooms.demo".into(),
     });
     assert_eq!(peer.event("room-read").await, json!({ "room": "k1" }));
+    // Przeczytany w innym programie – tylko pokój, w którym jesteśmy.
+    peer.act("read-elsewhere", json!({ "room": "k9" }));
+    peer.act("read-elsewhere", json!({ "room": "k1" }));
+    assert_eq!(
+        until(&mut rx, |e| matches!(e, Event::ReadElsewhere { .. })).await,
+        Event::ReadElsewhere {
+            peer: "k1@rooms.demo".into()
+        }
+    );
     // Funkcji pokoju, których sieć nie ma – komunikat w pokoju, nic do wtyczki.
     handle.send(Command::SetRoomSubject {
         room: "k1@rooms.demo".into(),

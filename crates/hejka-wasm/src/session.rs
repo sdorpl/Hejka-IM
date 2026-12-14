@@ -1729,6 +1729,22 @@ impl Session {
                 let from = self.jid(str_id(args, "from")?);
                 self.emit(Event::Attention { from });
             }
+            // Przeczytane w innym programie na tym koncie: rozmowa (`from`) albo konferencja
+            // (`room`, w której jesteśmy). Nieznaną konferencję pomijamy po cichu.
+            "read-elsewhere" => {
+                let peer = match (args.get("from"), args.get("room")) {
+                    (Some(_), None) => self.jid(str_id(args, "from")?),
+                    (None, Some(_)) => {
+                        let room = str_id(args, "room")?;
+                        if !(self.rooms_on() && self.rooms.contains(room)) {
+                            return Ok(());
+                        }
+                        format!("{room}@rooms.{}", self.cfg.domain)
+                    }
+                    _ => return Err("„from” albo „room”".into()),
+                };
+                self.emit(Event::ReadElsewhere { peer });
+            }
             "file-offer" | "file-data" | "file-next" | "file-done" | "file-error" => {
                 self.file_action(name, args)?
             }

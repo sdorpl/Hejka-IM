@@ -574,6 +574,7 @@ wiedzieć, czemu nic się nie otworzyło).
 | `vcard-saved` | 3 | – | sieć zapisała własną wizytówkę (`vcard-set`) – okno „Wizytówka” się zamyka; błąd – akcja `error` |
 | `avatar-saved` | 3 | – | sieć zapisała własny awatar (`avatar-set`, od 0.8.3) – program od razu pokazuje nowy obrazek (albo jego brak); tylko po `avatar-set`, raz; błąd – akcja `error` |
 | `message-ack` | 3 | `from` (kontakt), `id` (z `send-message`), `state` (`delivered` albo `read`) | znacznik doręczenia albo przeczytania przy wiadomości w oknie rozmowy – jak potwierdzenia XMPP |
+| `read-elsewhere` | 3 | `from` (kontakt) albo `room` (konferencja, w której jesteśmy; inna – pominięta), od 0.9.3 | rozmowę przeczytano w innym programie na tym koncie (np. potwierdzenie przeczytania z serwera sieci) – karta i lista ostatnich bez znacznika nieprzeczytanych; program nie odsyła po nim `chat-read`/`room-read` |
 | `message-error` | 3 | `to`, `id`, `text` | wiadomość nie została wysłana – na razie komunikat programu (okno rozmowy nie ma jeszcze błędów przy pojedynczych wiadomościach) |
 | `attention` | 3 | `from` | kontakt prosi o uwagę – jak „Zwróć uwagę” w XMPP (dźwięk, potrząśnięcie okna według ustawień) |
 | `hook-register` / `hook-send` | 3 | `name`; `data` (do 16 KiB) | zaczepy – wiadomości między wtyczkami, zasady jak dla wtyczek JS; zaczep zgłasza się dla wtyczki (wszystkich jej sesji), wiadomość ze zdarzenia `hook` trafia do każdej połączonej sesji |
