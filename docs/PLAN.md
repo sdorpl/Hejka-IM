@@ -2139,6 +2139,12 @@ okna) i na Androidzie (emulator albo telefon, kopia `pl.hejka.im.test`).
   jak e-mail albo telefon (`protocol.login.email`), nagłówki `Origin` i `Referer`, pseudonimy uczestników
   konferencji; okno rozmowy nie wraca do kreski „nowe” przy przerysowaniu (przewijanie w ruchliwych pokojach);
   pakiety Linux x86_64 (tar.gz, deb, AppImage) i Android (APK arm – aarch64 i armv7, APK x86_64).
+  Wydanie 0.9.4 (2026-12-14): API 3 wtyczek sieci – losowość i czas programu, WebSocket prowadzony przez program,
+  ciasteczka sesji, własne nagłówki (`plugin.headers`) i `PATCH`, magazyn konta (`store`), identyfikatory,
+  poprawki, wycofania, reakcje i odpowiedzi w rozmowach, historia z sieci, stan własny z innego programu,
+  wiadomości bez powiadomień, pliki do konferencji, rozmowy głosowe i wideo (`call-*`); dodatki Discord 1.12.0,
+  EmLan 1.2.0 (rozmowy), IRC 1.2.0, GG 3.15.1; pakiety Linux x86_64 (tar.gz, deb, AppImage) i Android (APK arm –
+  aarch64 i armv7, APK x86_64).
   Wydanie 0.9.3 (2026-12-14): komunikaty okna głównego jako wpisy widoku „Powiadomienia” zamiast pasków; lista
   pokoi sieci dodatków w widoku „Czaty”; API 3 wtyczek: przeczytane w innym programie (`read-elsewhere`), strefa
   czasowa (`host.utc_offset`), wpisy w „Powiadomieniach” dla wtyczek sieci (`news`), pobieranie porcjami
