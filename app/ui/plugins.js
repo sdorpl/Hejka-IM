@@ -438,7 +438,7 @@ const HejkaPlugins = (() => {
     const out = [];
     const groups = new Map();
     for (const c of list) {
-      const it = { label: c.label, img: c.icon || null, action: () => run(c, ctx(c)) };
+      const it = { label: c.label, img: c.icon || null, icon: c.set_icon || undefined, action: () => run(c, ctx(c)) };
       if (!c.group) {
         out.push(it);
         continue;

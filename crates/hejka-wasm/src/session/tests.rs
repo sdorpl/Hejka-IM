@@ -3373,6 +3373,67 @@ async fn api3_room_subject() {
     }
 }
 
+/// API 3 (0.9.6): obrazki spoza kontaktów – własne konto, konferencja, przestrzeń (`kind`);
+/// `avatar-get` z tym samym rodzajem; zły rodzaj – odrzucony.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_avatar_kinds() {
+    let (handle, mut rx, mut peer) = online(config(3, None)).await;
+    let png = B64.encode(include_bytes!("../../../../app/icons/32x32.png"));
+    for (args, jid) in [
+        (json!({ "kind": "own", "version": "v1" }), "ja@demo"),
+        (
+            json!({ "kind": "room", "id": "100", "version": "v1" }),
+            "100@rooms.demo",
+        ),
+        (
+            json!({ "kind": "space", "id": "7", "version": "v1" }),
+            "7@spaces.demo",
+        ),
+        (json!({ "id": "ola", "version": "v1" }), "ola@demo"),
+    ] {
+        peer.act("avatar-hint", args);
+        assert!(matches!(
+            until(&mut rx, |e| matches!(e, Event::AvatarHint { .. })).await,
+            Event::AvatarHint { jid: ref j, hash: Some(_), .. } if j == jid
+        ));
+    }
+    peer.act(
+        "avatar-hint",
+        json!({ "kind": "grupa", "id": "1", "version": "v1" }),
+    );
+    peer.act(
+        "avatar",
+        json!({ "kind": "space", "id": "7", "data": png, "version": "v1" }),
+    );
+    assert!(matches!(
+        until(&mut rx, |e| matches!(e, Event::Avatar { .. } | Event::AvatarHint { .. })).await,
+        Event::Avatar { ref jid, .. } if jid == "7@spaces.demo"
+    ));
+    // Program prosi o obrazek – wtyczka dostaje rodzaj i numer.
+    for (jid, want) in [
+        ("7@spaces.demo", json!({ "kind": "space", "id": "7" })),
+        ("100@rooms.demo", json!({ "kind": "room", "id": "100" })),
+        ("ja@demo", json!({ "kind": "own" })),
+        ("ola@demo", json!({ "id": "ola" })),
+    ] {
+        handle.send(Command::FetchAvatar {
+            jid: jid.into(),
+            hash: "h".into(),
+            pep: false,
+        });
+        let ev = peer.event("avatar-get").await;
+        for (k, v) in want.as_object().unwrap() {
+            assert_eq!(&ev[k], v, "{ev}");
+        }
+        assert!(
+            ev.get("kind").is_some() == want.get("kind").is_some(),
+            "{ev}"
+        );
+    }
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+}
+
 /// API 3 bez funkcji zmian: polecenia okna – komunikat, akcje sieci – odrzucone.
 #[tokio::test(flavor = "multi_thread")]
 async fn api3_changes_need_features() {

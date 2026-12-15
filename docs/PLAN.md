@@ -1853,6 +1853,14 @@ commit w programie, potem w `Hejka-GG`):
      identyfikatorów nie zna) i `sent`; przyciski `chat` i polecenia `message` sieci – tylko w jej oknach
      (`domain` w `plugin_ui`). Na tym wtyczka buduje własne okna (`dialog`): przypięte, wyszukiwanie, ankiety,
      przekazywanie. Testy: wczytanie opisu (`message` we wtyczce JS – błąd), `network_target`; zrzut 85d6.
+   - ✅ **Obrazki sieci poza kontaktami i ikony poleceń z zestawu programu** (2026-12-15, punkt P11 dodatku Discord;
+     „od 0.9.6”): `avatar-hint`/`avatar` z `kind` – `own` (własne konto), `room` (konferencja), `space` (przestrzeń,
+     adres `<id>@spaces.<domena>`), `avatar-get` z tym samym `kind`; program przyjmuje obrazki sieci wtyczki także
+     spoza listy kontaktów (uczestnicy, konferencje, przestrzenie – tylko adresy jej domeny, `files::network_image`);
+     okno: obrazek przestrzeni na szynie drzewa nad inicjałami, obrazek konferencji w nagłówku nad „#”, awatary
+     uczestników w wierszach konferencji sieci (skórki z miejscem „avatar”). `icon` polecenia – także nazwa ikony
+     z zestawu programu (`set_icon` w `plugin_ui`). Testy `api3_avatar_kinds`, `network_images_only_of_its_domain`,
+     wczytanie opisu; zrzut 85d2.
    - ◐ Dodatki na nowym API (2026-12-14, bez wydania): ✅ Discord 1.12.0 (WebSocket programu, losowość, czas,
      zmiany wiadomości w rozmowach, stan z innego klienta, `silent`, `PATCH` nazw znajomych, pliki do
      konferencji; `libdiscord-rs` – tryb `host_ws`, `send_reply`), ✅ EmLan 1.2.0 (rozmowy `call-*` –

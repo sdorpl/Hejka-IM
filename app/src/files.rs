@@ -383,6 +383,26 @@ fn known(app: &AppHandle, account: u32, jid: &str) -> bool {
         .roster
         .get(AccountId(account), jid)
         .is_some()
+        || crate::protocols::protocol_of(app, account)
+            .is_some_and(|(_, p)| network_image(&p.domain, jid))
+}
+
+/// Obrazek sieci wtyczki spoza listy kontaktów (od 0.9.6): uczestnik konferencji (`<login>@<domena>`),
+/// konferencja (`rooms.<domena>`) albo przestrzeń drzewa kanałów (`spaces.<domena>`). Adresy innych
+/// sieci – nie (sesja wtyczki tworzy tylko adresy swojej domeny, to drugie sprawdzenie).
+fn network_image(domain: &str, jid: &str) -> bool {
+    let Some((local, host)) = jid.split_once('@') else {
+        return false;
+    };
+    !local.is_empty()
+        && !jid.contains('/')
+        && [
+            domain.to_owned(),
+            format!("rooms.{domain}"),
+            format!("spaces.{domain}"),
+        ]
+        .iter()
+        .any(|d| d.eq_ignore_ascii_case(host))
 }
 
 fn fail(app: &AppHandle, id: u64, reason: &str) {
@@ -1829,6 +1849,18 @@ pub async fn open_avatar_editor(app: AppHandle, account: u32) -> Result<(), Stri
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn network_images_only_of_its_domain() {
+        assert!(super::network_image("discord", "ola@discord"));
+        assert!(super::network_image("discord", "100@rooms.discord"));
+        assert!(super::network_image("discord", "7@spaces.discord"));
+        assert!(!super::network_image("discord", "ola@example.org"));
+        assert!(!super::network_image("discord", "7@spaces.gg"));
+        assert!(!super::network_image("discord", "ola@discord/zasob"));
+        assert!(!super::network_image("discord", "@discord"));
+    }
+
     use super::*;
 
     #[test]

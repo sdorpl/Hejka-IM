@@ -724,6 +724,46 @@ impl Session {
     }
 
     /// Część adresu przed `@` – tylko dla adresów tej sieci.
+    /// Adres obrazka z akcji `avatar-hint`/`avatar`: kontakt (`id`), a od 0.9.6 (API 3) `kind`:
+    /// `own` – własne konto (bez `id`), `room` – konferencja (`<id>@rooms.<domena>`), `space` –
+    /// przestrzeń drzewa kanałów (`<id>@spaces.<domena>`).
+    fn avatar_jid(&self, args: &Value) -> Result<String, String> {
+        match args.get("kind").and_then(Value::as_str) {
+            None | Some("contact") => Ok(self.jid(str_id(args, "id")?)),
+            Some(_) if !self.v3() => Err("„kind” – od API 3".into()),
+            Some("own") => Ok(self.jid(&self.cfg.login)),
+            Some("room") => Ok(format!("{}@rooms.{}", str_id(args, "id")?, self.cfg.domain)),
+            Some("space") => Ok(format!(
+                "{}@spaces.{}",
+                str_id(args, "id")?,
+                self.cfg.domain
+            )),
+            Some(_) => Err("zły „kind” (contact, own, room, space)".into()),
+        }
+    }
+
+    /// Rodzaj obrazka spoza kontaktów dla `avatar-get` (API 3): własne konto, konferencja,
+    /// przestrzeń; `None` – kontakt.
+    fn avatar_target(&self, jid: &str) -> Option<(&'static str, String)> {
+        if !self.v3() {
+            return None;
+        }
+        let bare = jid.split('/').next().unwrap_or(jid);
+        if bare.eq_ignore_ascii_case(&self.jid(&self.cfg.login)) {
+            return Some(("own", String::new()));
+        }
+        let (local, domain) = bare.split_once('@')?;
+        let d = &self.cfg.domain;
+        let kind = if domain.eq_ignore_ascii_case(&format!("rooms.{d}")) {
+            "room"
+        } else if domain.eq_ignore_ascii_case(&format!("spaces.{d}")) {
+            "space"
+        } else {
+            return None;
+        };
+        valid_id(local).then(|| (kind, local.to_owned()))
+    }
+
     fn local<'a>(&self, jid: &'a str) -> Option<&'a str> {
         let bare = jid.split('/').next().unwrap_or(jid);
         let (local, domain) = bare.split_once('@')?;
@@ -1025,14 +1065,21 @@ impl Session {
             }
             Command::RequestBlocklist if v2 => self.event("blocklist-get", json!({})),
             Command::FetchAvatar { jid, hash, .. } if v2 => {
-                let Some(id) = self.local(&jid).map(str::to_owned) else {
-                    return;
+                let version = self.avatar_versions.get(&hash).cloned();
+                // Od 0.9.6 (API 3): obrazek własnego konta, konferencji albo przestrzeni – `kind`.
+                let mut ev = match self.avatar_target(&jid) {
+                    Some(("own", _)) => json!({ "kind": "own" }),
+                    Some((kind, id)) => json!({ "kind": kind, "id": id }),
+                    None => {
+                        let Some(id) = self.local(&jid).map(str::to_owned) else {
+                            return;
+                        };
+                        json!({ "id": id })
+                    }
                 };
-                let version = self.avatar_versions.get(&hash);
-                self.event(
-                    "avatar-get",
-                    json!({ "id": id, "hash": hash, "version": version }),
-                )
+                ev["hash"] = json!(hash);
+                ev["version"] = json!(version);
+                self.event("avatar-get", ev)
             }
             // Odpowiedź z okna wtyczki (API 3) – tylko na otwarte okno, sprawdzona z jego opisem.
             Command::Plugin { name, data } if self.v3() && name == "dialog-reply" => {
@@ -1648,8 +1695,7 @@ impl Session {
                 self.emit(Event::Blocklist(jids));
             }
             "avatar-hint" => {
-                let id = str_id(args, "id")?;
-                let jid = self.jid(id);
+                let jid = self.avatar_jid(args)?;
                 // Sieć bez skrótów obrazków (GG) podaje wersję awatara – klucz pamięci awatarów
                 // liczy rdzeń z adresu i wersji, więc obrazek pobiera się tylko po zmianie wersji.
                 let hash = match (args.get("hash"), version_arg(args)?) {
@@ -1671,8 +1717,7 @@ impl Session {
                 });
             }
             "avatar" => {
-                let id = str_id(args, "id")?;
-                let jid = self.jid(id);
+                let jid = self.avatar_jid(args)?;
                 match args.get("data") {
                     None | Some(Value::Null) => self.emit(Event::AvatarHint {
                         jid,

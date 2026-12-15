@@ -147,8 +147,10 @@ function lineNode(c, line, prev, link) {
     slots: {
       text,
       "state-icon": state ? Hejka.stateDot(state, room ? occupantJid(c, line.resource) : line.incoming ? c.jid : view.ownJids[c.account] || "") : null,
-      // Awatar nadawcy (tylko skórki z miejscem „avatar” w szablonie); w pokoju – bez awatara.
-      avatar: Hejka.avatarNode(room ? "" : line.incoming ? c.jid : view.ownJids[c.account] || "", "avatar msg-avatar"),
+      // Awatar nadawcy (tylko skórki z miejscem „avatar” w szablonie); w pokoju Jabbera – bez awatara,
+      // w konferencji sieci z wtyczki – uczestnika (od 0.9.6, obrazek od sieci).
+      avatar: Hejka.avatarNode(room ? (line.incoming ? occupantJid(c, line.resource) : (c.net ? view.ownJids[c.account] || "" : ""))
+        : line.incoming ? c.jid : view.ownJids[c.account] || "", "avatar msg-avatar"),
     },
     cls: `msg ${dir}${line.history ? " history" : ""}${next ? " next" : ""}${line.delivered ? " delivered" : ""}`
       + `${line.displayed ? " displayed" : ""}${line.edited ? " edited" : ""}${line.retracted ? " retracted" : ""}`,
@@ -1215,7 +1217,9 @@ function renderHead() {
   const room = c.room;
   const plugin = room && c.net && Hejka.roomProtocolOf(c.jid);
   $("#conv-avatar").replaceChildren(room
-    ? h("span", { class: "avatar conv-room", "aria-hidden": "true" }, "#")
+    ? h("span", { class: "avatar conv-room", "aria-hidden": "true" }, "#",
+      // Konferencja sieci z wtyczki: obrazek z sieci (np. ikona rozmowy grupowej) nad „#”.
+      plugin ? imageOver(c.jid.split("/")[0], "conv-room-av") : null)
     : Hejka.avatarNode(c.jid.split("/")[0], "avatar conv-av"),
   Hejka.stateDot(tabStatus(c), c.jid));
   $("#conv-name").textContent = room && !plugin ? `#${c.jid.split("@")[0]}` : c.name;
@@ -1314,6 +1318,10 @@ const spaceOf = {};
 const foldedCats = new Set();
 const accountDomain = (a) => (view.ownJids[a] || "").split("@")[1] || "";
 const nodeRoom = (a, n) => `${n.id}@rooms.${accountDomain(a)}`;
+/** Obrazek przestrzeni sieci (`avatar-hint` z `kind: "space"`, od 0.9.6) – adres w pamięci awatarów. */
+const spaceImage = (a, n) => `${n.id}@spaces.${accountDomain(a)}`;
+/** Obrazek z pamięci awatarów nad zapasem (inicjały, „#”): pusty – widać zapas. */
+const imageOver = (jid, cls) => Hejka.avatarNode(jid, `${cls} image-over`);
 async function loadTree(account) {
   try {
     trees[account] = await invoke("channels_get", { account });
@@ -1419,6 +1427,7 @@ function renderTree(account, tree, mobile) {
     return h("button", { type: "button", class: `rail-item${sp === space ? " active" : ""}${unread ? " unread" : ""}`,
       title: sp.name, onclick: () => { spaceOf[account] = sp.id; renderContext(); } },
     h("span", { class: "rail-name" }, [...sp.name].slice(0, 2).join("")),
+    imageOver(spaceImage(account, sp), "rail-av"),
     mentions ? h("span", { class: "rail-badge" }, String(Math.min(mentions, 99))) : null);
   }) : mobile && new Set(view.chats.map((x) => x.account)).size > 1
     ? [...new Set(view.chats.map((x) => x.account))].map(accountRailItem) : [];
@@ -1990,7 +1999,7 @@ function pluginMenuItems(list, extra) {
   const out = [];
   const groups = new Map();
   for (const c of list) {
-    const it = { label: c.label, img: c.icon || null, title: c.plugin_name, domain: c.domain || null, action: () => runPlugin(c, extra) };
+    const it = { label: c.label, img: c.icon || null, icon: c.set_icon || undefined, title: c.plugin_name, domain: c.domain || null, action: () => runPlugin(c, extra) };
     if (!c.group) {
       out.push(it);
       continue;
@@ -2027,7 +2036,7 @@ async function loadPluginTools() {
       const r = ev.currentTarget.getBoundingClientRect();
       popup(it.sub, r.left, r.bottom);
     } }, `${it.label} ▾`)
-    : h("button", { type: "button", class: "plugin-tool", title: it.title, dataset: data(it), onclick: it.action },
+    : h("button", { type: "button", class: "plugin-tool", title: it.title, dataset: data(it), "data-icon": it.icon || null, onclick: it.action },
       it.img ? h("img", { class: "plugin-tool-img", src: it.img, alt: "" }) : null, it.label))));
   pluginToolsFor(current());
 }

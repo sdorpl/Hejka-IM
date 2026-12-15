@@ -360,6 +360,12 @@ html.mobile #toolbar [data-tool=occupants] { order: -1; }
 #conv-avatar .conv-room { background: var(--hk-card); border: 1px solid var(--hk-card-border); color: var(--hk-accent);
   font-weight: bold; font-size: 16px; }
 #conv-avatar .status-dot { position: absolute; right: -3px; bottom: -3px; }
+/* Obrazek z sieci nad zapasem („#”, inicjały przestrzeni) – bez obrazka zostaje zapas. */
+.image-over { position: absolute; inset: 0; border-radius: inherit; background-size: cover; background-position: center; }
+.image-over.empty { display: none; }
+#conv-avatar .conv-room { position: relative; overflow: hidden; }
+.rail-item { overflow: visible; }
+.rail-item .rail-av { inset: -1px; }
 #conv-info { flex: 1; min-width: 0; }
 #conv-title { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 #conv-name { font-weight: bold; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

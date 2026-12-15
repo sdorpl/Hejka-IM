@@ -3908,6 +3908,8 @@ pub struct UiCommand {
     icon: Option<String>,
     /// API 3: podmenu.
     group: Option<String>,
+    /// Od 0.9.6: ikona z zestawu programu (nazwa – okno rysuje ją jak ikony swoich menu).
+    set_icon: Option<String>,
     /// Domena sieci wtyczki protokołowej – okno pokazuje jej polecenia `chat` i `message` tylko
     /// w rozmowach i konferencjach tej sieci.
     domain: Option<String>,
@@ -3945,6 +3947,7 @@ pub fn plugin_ui(plugins: State<'_, Plugins>) -> Vec<UiCommand> {
                     label: o.and_then(|o| o.label.clone()).unwrap_or(c.label),
                     id: c.id,
                     place: c.place,
+                    set_icon: c.icon.clone().filter(|i| !icons.contains_key(i)),
                     icon: c.icon.and_then(|i| icons.get(&i).cloned()),
                     group: c.group,
                     domain: p.protocol.as_ref().map(|pr| pr.domain.clone()),

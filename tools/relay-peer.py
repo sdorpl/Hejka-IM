@@ -76,6 +76,17 @@ def wav(seconds=1, rate=8000):
 VOICE = wav()
 
 
+
+def square(rgb, size=32):
+    """Kwadrat PNG w jednym kolorze z jasną przekątną (obrazek przestrzeni i konferencji w zrzutach)."""
+    rows = b"".join(b"\0" + b"".join(bytes((255, 255, 255) if abs(x - y) < 3 else rgb) for x in range(size))
+                    for y in range(size))
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    head = struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0)
+    data = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", head) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
+    return base64.b64encode(data).decode()
+
 def send(conn, action, args):
     conn.sendall((json.dumps({"action": action, "args": args}) + "\n").encode())
 
@@ -173,6 +184,10 @@ def main():
                                 {"id": "c3", "kind": "channel", "parent": "cat2", "name": "gry", "unread": 9, "muted": True},
                                 {"id": "v1", "kind": "voice", "parent": "cat2", "name": "Salon"},
                                 {"id": "g1", "kind": "channel", "parent": "srv2", "name": "turnieje"}]})
+                            # Obrazki spoza kontaktów (API 3, od 0.9.6): przestrzeń i konferencja.
+                            for kind, oid, rgb in (("space", "srv1", (88, 101, 242)), ("room", "c2", (59, 165, 93))):
+                                send(conn, "avatar", {"kind": kind, "id": oid, "version": "v1",
+                                                      "data": square(rgb)})
                     # Po odpowiedzi okna – zaczepy (API 3): czeka na „przyklad/pong”, pyta „przyklad/ping”.
                     if msg.get("event") == "dialog-reply":
                         send(conn, "hook-register", {"name": "przyklad/pong"})

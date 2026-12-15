@@ -1988,7 +1988,7 @@ cat >"$out/przekaznik/addon.json" <<'JSON'
    "limits": {"message": 20, "description": 30}, "features": ["rooms", "room-list", "images", "files", "vcard", "typing", "blocking", "calls", "reactions", "channels", "history", "subject"],
    "conversation": ["spaces", "threads", "voice", "mentions", "mute"],
    "uri": "demo", "copy": "login"},
-  "commands": [{"id": "przypnij", "label": "Przypnij wiadomość", "place": "message"}]}}
+  "commands": [{"id": "przypnij", "label": "Przypnij wiadomość", "place": "message", "icon": "favorite"}]}}
 JSON
 python3 -I "$root/tools/pack-addon.py" "$out/przekaznik" "$out/przekaznik.hjk" >/dev/null
 python3 -I "$root/tools/pack-addon.py" "$root/docs/przyklady/zaczep-odpowiedz" "$out/zaczep-odpowiedz.hjk" >/dev/null

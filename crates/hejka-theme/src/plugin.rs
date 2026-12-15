@@ -247,7 +247,7 @@ pub struct Command {
     pub id: String,
     pub label: String,
     pub place: Place,
-    /// API 3: ikona – nazwa z `plugin.icons`.
+    /// API 3: ikona – nazwa z `plugin.icons`, a od 0.9.6 także ikona z zestawu programu.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
     /// API 3: podmenu (przycisk z menu na pasku okna rozmów) – napis wspólny dla poleceń grupy.
@@ -1253,9 +1253,13 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
                 "{what}: miejsce „message” – tylko wtyczki sieci"
             )));
         }
-        if let Some(i) = c.icon.as_ref().filter(|i| !raw.icons.contains_key(*i)) {
+        // Ikona z paczki (`plugin.icons`) albo – od 0.9.6 – z zestawu programu (nazwa z kontraktu
+        // skórek, np. `contact-add`): w barwach skórki, jak ikony menu programu.
+        if let Some(i) = c.icon.as_ref().filter(|i| {
+            !raw.icons.contains_key(*i) && !crate::icons::builtin().iter().any(|b| b.name == **i)
+        }) {
             return Err(bad(format!(
-                "{what}: ikona „{}” nie występuje w „plugin.icons”",
+                "{what}: ikona „{}” nie występuje w „plugin.icons” ani w zestawie programu",
                 clean_text(i, 40, false)
             )));
         }
@@ -2090,6 +2094,26 @@ mod tests {
             &wasm_files(),
         );
         assert!(bad_subject.is_err(), "subject bez rooms");
+        // Ikona polecenia z zestawu programu (0.9.6); nieznana nazwa – błąd.
+        let (with_set, _) = load(
+            &manifest(
+                r#"{"api":3,"module":"gg.wasm","protocol":{"name":"N","domain":"n","login":{"label":"L"}},
+                    "commands":[{"id":"add","label":"Dodaj","place":"program","icon":"contact-add"}]}"#,
+            ),
+            &wasm_files(),
+        )
+        .unwrap();
+        assert_eq!(with_set.commands[0].icon.as_deref(), Some("contact-add"));
+        assert!(
+            load(
+                &manifest(
+                    r#"{"api":3,"module":"gg.wasm","protocol":{"name":"N","domain":"n","login":{"label":"L"}},
+                        "commands":[{"id":"add","label":"Dodaj","place":"program","icon":"nie-ma-takiej"}]}"#,
+                ),
+                &wasm_files(),
+            )
+            .is_err()
+        );
         // Miejsce „message” (0.9.6) – tylko wtyczki sieci.
         let (net_msg, _) = load(
             &manifest(
