@@ -1058,20 +1058,19 @@ async function roomMenu(x, y) {
   const owner = me && me.affiliation === "owner";
   const joined = c.room.joined;
   const p = c.net && Hejka.roomProtocolOf(c.jid);
-  // Konferencja sieci z wtyczki (wzór: konferencja GG): bez tematu, konfiguracji i ulubionych; zaproszenie –
+  // Konferencja sieci z wtyczki (wzór: konferencja GG): bez konfiguracji i ulubionych, temat – z funkcją `subject`; zaproszenie –
   // login kontaktu sieci; po wyjściu wraca się tylko z nowego zaproszenia.
   if (p) {
     return popup([
+      // Temat – tylko sieć z funkcją `subject` (od 0.9.6); nową wartość potwierdza sieć.
+      Hejka.hasFeature(p, "subject") ? { label: "Zmień temat…", icon: "edit", disabled: !joined, action: () => askSubject(c) } : undefined,
       { label: "Zaproś do konferencji…", disabled: !joined, action: () => inviteToRoom(c) },
       null,
       joined ? { label: "Opuść konferencję", icon: "quit", action: () => closeTab(c) } : undefined,
     ].filter((x) => x !== undefined), x, y);
   }
   popup([
-    { label: "Zmień temat…", icon: "edit", disabled: !joined, action: async () => {
-      const v = await ask({ title: "Temat pokoju", fields: [{ name: "subject", label: "Temat:", value: c.room.subject, max: 1024 }] });
-      if (v) invoke("room_subject", { account: c.account, room: c.jid, subject: v.subject }).catch(notice);
-    } },
+    { label: "Zmień temat…", icon: "edit", disabled: !joined, action: () => askSubject(c) },
     { label: "Zaproś do pokoju…", disabled: !joined, action: () => inviteToRoom(c) },
     { label: "Konfiguracja pokoju…", icon: "settings", disabled: !joined || !owner,
       action: () => invoke("open_room_config", { account: c.account, room: c.jid }).catch(notice) },
@@ -1080,6 +1079,11 @@ async function roomMenu(x, y) {
     joined ? { label: "Opuść pokój", icon: "quit", action: () => closeTab(c) }
       : { label: "Dołącz ponownie", action: () => invoke("room_rejoin", { account: c.account, room: c.jid }).catch(notice) },
   ], x, y);
+}
+
+async function askSubject(c) {
+  const v = await ask({ title: "Temat pokoju", fields: [{ name: "subject", label: "Temat:", value: c.room.subject, max: 1024 }] });
+  if (v) invoke("room_subject", { account: c.account, room: c.jid, subject: v.subject }).catch(notice);
 }
 
 /** Kreska „Nowe wiadomości” przed pierwszą nieprzeczytaną (etap 11). */

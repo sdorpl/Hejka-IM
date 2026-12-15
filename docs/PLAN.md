@@ -1843,6 +1843,10 @@ commit w programie, potem w `Hejka-GG`):
      zestaw (wtyczka podaje wszystkie reakcje uczestników – model ma jeden zestaw „ich” na wiersz); odpowiedzi
      z okna pokoju – ☐ (okno pokoju nie ma cytatu); pokoje Jabbera bez zmian (XEP-0308/0424/0444 w MUC ☐). Test
      `api3_room_message_changes`.
+   - ✅ **Temat konferencji sieci wtyczki** (2026-12-15, punkt P9 dodatku Discord; „od 0.9.6”): akcja `room-subject`
+     (`room`, `subject`, `from`) → `Event::RoomSubject`; funkcja `subject` (wymaga `rooms`) – „Zmień temat…”
+     w menu konferencji, `SetRoomSubject` → zdarzenie `room-subject`; nowy temat pokazuje dopiero akcja sieci.
+     Testy `api3_room_subject`, wczytanie opisu (`subject` bez `rooms` – błąd).
    - ◐ Dodatki na nowym API (2026-12-14, bez wydania): ✅ Discord 1.12.0 (WebSocket programu, losowość, czas,
      zmiany wiadomości w rozmowach, stan z innego klienta, `silent`, `PATCH` nazw znajomych, pliki do
      konferencji; `libdiscord-rs` – tryb `host_ws`, `send_reply`), ✅ EmLan 1.2.0 (rozmowy `call-*` –

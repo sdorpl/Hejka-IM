@@ -1919,7 +1919,7 @@ impl Session {
                 self.file_action(name, args)?
             }
             "room-joined" | "room-participant" | "room-message" | "room-left"
-            | "room-invitation" => self.room_action(name, args)?,
+            | "room-invitation" | "room-subject" => self.room_action(name, args)?,
             "room-list" => self.room_list_result(args)?,
             // Drzewo kanałów (funkcja `channels`, od 0.9.5): całe, sprawdzone w hejka-core.
             "channels" => {

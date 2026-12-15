@@ -438,7 +438,8 @@ komunikatem „ta funkcja nie jest jeszcze dostępna”.
   w widoku „Czaty” (niżej, „Lista pokoi”). Od programu 0.9.4: `corrections`, `retraction`, `reactions`,
   `replies` – poprawki, wycofania, reakcje i odpowiedzi w rozmowach, `history` – zaległe wiadomości z serwera
   sieci do archiwum, a od 0.9.6 także starsze przy przewijaniu w górę, `store` – magazyn konta, `calls` – rozmowy głosowe i wideo (niżej, „Od programu 0.9.4”). Od
-  programu 0.9.5: `channels` (wymaga `room-list`) – drzewo kanałów w oknie rozmowy (niżej, „Drzewo kanałów”). Bez funkcji
+  programu 0.9.5: `channels` (wymaga `room-list`) – drzewo kanałów w oknie rozmowy (niżej, „Drzewo kanałów”). Od
+  programu 0.9.6: `subject` (wymaga `rooms`) – „Zmień temat…” w menu konferencji (zdarzenie `room-subject`). Bez funkcji
   na liście program jej nie proponuje (menu kontaktu – szare), a sesja odrzuca jej akcje. `typing` i `blocking`
   wtyczki API 1–2 mają bez wpisu; w API 3 trzeba je podać.
 - `protocol.uri` (API 3) – schemat adresów sieci (2–32 znaki: małe litery, cyfry, `+ - .`; nie `xmpp`, `http`
@@ -538,6 +539,7 @@ wiedzieć, czemu nic się nie otworzyło).
 | `room-invite` | 3 | `room`, `id` | zaproszenie kontaktu do konferencji (okno pokoju) |
 | `room-leave` | 3 | `room` | użytkownik wyszedł z konferencji (zamknięcie karty) |
 | `room-invite-reply` | 3 | `room`, `accept` | odpowiedź użytkownika na `room-invitation` |
+| `room-subject` | 3 | `room`, `subject` (do 1024 znaków, pusty – bez tematu) | użytkownik zmienia temat konferencji (od 0.9.6, funkcja `subject`); nowy temat pokazuje dopiero akcja `room-subject` sieci |
 | `room-read` | 3 | `room` | użytkownik przeczytał konferencję, w której jest (jak `chat-read`) |
 | `room-list` | 3 | `request` (numer), `folder` (identyfikator folderu albo `null` – początek listy) | widok „Czaty” pyta o pozycje listy pokoi (`room-list`, od 0.9.3) – odpowiedź akcją `room-list` |
 | `room-join` | 3 | `room` | użytkownik wybrał pokój z listy w widoku „Czaty” (`room-list`) – odpowiedź `room-joined` (albo `room-left` z powodem) |
@@ -601,6 +603,7 @@ wiedzieć, czemu nic się nie otworzyło).
 | `room-participant` | 3 | `room`, `id`, `present`; od 0.9.2 `nick` – nazwa wyświetlana uczestnika (do 64 znaków; powtórzona u innej osoby – z loginem w nawiasie; bez – login) | uczestnik doszedł albo wyszedł |
 | `room-message` | 3 | `room`, `from`, `body`, `time` jak w `message`; `sent: true` zamiast `from` – własna z innego programu; od 0.9.2 `nick` jak w `room-participant` (nowa nazwa zmienia wpis na liście uczestników); od 0.9.6 `id` jak w `message` – granica starszych wiadomości | wiadomość w konferencji (okno pokoju, archiwum) |
 | `room-left` | 3 | `room`, `reason` (może nie być) | sesja nie jest już w konferencji |
+| `room-subject` | 3 | `room`, `subject` (pusty – bez tematu; do 1024 znaków, znaki sterujące – spacja), `from` (login – kto zmienił; bez – sieć) | temat konferencji (od 0.9.6) – pasek „Temat:” okna pokoju; tytuł z `room-joined` to pierwszy temat |
 | `room-invitation` | 3 | `room`, `from`, `text` (może nie być) | zaproszenie – program pyta użytkownika (zdarzenie `room-invite-reply`); wtyczka, która wchodzi sama (ustawienie sieci), wysyła od razu `room-joined` |
 | `keypair-create` | 3 | `request` (własny numer), `kind` (`rsa-oaep-2048`) | program liczy parę kluczy RSA-2048 (natywnie, losowość systemu) – wynik `keypair`; najwyżej 4 klucze naraz na sesję (od 0.9.2) |
 | `keypair-decrypt` | 3 | `request`, `key`, `data` (szyfrogram RSA-OAEP SHA-256, base64, do 512 bajtów) | odszyfrowanie kluczem programu – wynik `keypair-decrypted`; nieznany klucz, zły base64 albo za długi szyfrogram – odrzucone |

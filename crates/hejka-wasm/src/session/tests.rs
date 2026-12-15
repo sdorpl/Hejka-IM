@@ -3322,6 +3322,57 @@ async fn api3_room_message_changes() {
     until(&mut rx, |e| *e == Event::Closed).await;
 }
 
+/// API 3 (0.9.6): temat konferencji – z sieci (`room-subject`, także pusty i od uczestnika) i z okna
+/// pokoju (zdarzenie `room-subject`, tylko z funkcją `subject`).
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_room_subject() {
+    for with_feature in [true, false] {
+        let mut cfg = config(3, None);
+        cfg.features = if with_feature {
+            vec!["rooms".into(), "subject".into()]
+        } else {
+            vec!["rooms".into()]
+        };
+        let (handle, mut rx, mut peer) = online(cfg).await;
+        peer.act(
+            "room-joined",
+            json!({ "room": "k1", "participants": ["bob"], "title": "Grupa" }),
+        );
+        until(&mut rx, |e| matches!(e, Event::RoomJoined { .. })).await;
+        until(&mut rx, |e| matches!(e, Event::RoomSubject { .. })).await;
+        peer.act("room-subject", json!({ "room": "k9", "subject": "obca" }));
+        peer.act(
+            "room-subject",
+            json!({ "room": "k1", "from": "bob", "subject": "Nowy\ntemat" }),
+        );
+        assert_eq!(
+            until(&mut rx, |e| matches!(e, Event::RoomSubject { .. })).await,
+            Event::RoomSubject {
+                room: "k1@rooms.demo".into(),
+                nick: "bob".into(),
+                subject: "Nowy temat".into()
+            }
+        );
+        handle.send(Command::SetRoomSubject {
+            room: "k1@rooms.demo".into(),
+            subject: "Mój".into(),
+        });
+        if with_feature {
+            assert_eq!(
+                peer.event("room-subject").await,
+                json!({ "room": "k1", "subject": "Mój" })
+            );
+        } else {
+            assert!(matches!(
+                until(&mut rx, |e| matches!(e, Event::RoomError { .. })).await,
+                Event::RoomError { ref text, .. } if text.contains("tej funkcji nie ma")
+            ));
+        }
+        handle.send(Command::Disconnect);
+        until(&mut rx, |e| *e == Event::Closed).await;
+    }
+}
+
 /// API 3 bez funkcji zmian: polecenia okna – komunikat, akcje sieci – odrzucone.
 #[tokio::test(flavor = "multi_thread")]
 async fn api3_changes_need_features() {

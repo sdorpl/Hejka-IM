@@ -30,6 +30,8 @@ pub const MAX_INVITES: usize = 32;
 pub const MAX_PARTICIPANTS: usize = 100;
 /// Najdłuższy tytuł pokoju (znaki).
 const MAX_TITLE: usize = 200;
+/// Najdłuższy temat konferencji (`room-subject`, od 0.9.6) – jak temat pokoju w oknie.
+pub const MAX_SUBJECT: usize = 1024;
 /// Najdłuższy pseudonim uczestnika (znaki).
 const MAX_NICK: usize = 64;
 
@@ -208,6 +210,12 @@ impl Session {
                 });
                 Some(self.event("room-send", json!({ "room": id, "body": body, "id": mid })))
             }
+            // Temat z okna pokoju (od 0.9.6) – sieć z funkcją `subject`; zmianę potwierdza
+            // akcja `room-subject` sieci.
+            Command::SetRoomSubject { subject, .. } if self.has("subject") => Some(self.event(
+                "room-subject",
+                json!({ "room": id, "subject": contact::clean_text(subject, MAX_SUBJECT) }),
+            )),
             Command::InviteToRoom { jid, .. } => {
                 let Some(who) = self.target(jid) else {
                     return Some(None);
@@ -374,6 +382,23 @@ impl Session {
                     time: sent_time(args)?,
                     truncated,
                     ids,
+                });
+            }
+            // Temat konferencji z sieci (od 0.9.6): `subject` (pusty – bez tematu), `from` – kto
+            // zmienił (bez – sama sieć).
+            "room-subject" => {
+                let subject = args
+                    .get("subject")
+                    .and_then(Value::as_str)
+                    .ok_or("brak „subject”")?;
+                let nick = match args.get("from") {
+                    None | Some(Value::Null) => String::new(),
+                    Some(_) => self.nick_of(&id, str_id(args, "from")?),
+                };
+                self.emit(Event::RoomSubject {
+                    room,
+                    nick,
+                    subject: contact::clean_text(subject, MAX_SUBJECT),
                 });
             }
             "room-left" => {

@@ -1985,7 +1985,7 @@ cat >"$out/przekaznik/addon.json" <<'JSON'
 {"format": 1, "kind": "plugin", "id": "przekaznik", "name": "Przekaźnik", "version": "1.0",
  "plugin": {"api": 3, "module": "relay.wasm",
   "protocol": {"name": "Przekaźnik", "domain": "demo", "login": {"label": "Login", "digits": false, "max": 32},
-   "limits": {"message": 20, "description": 30}, "features": ["rooms", "room-list", "images", "files", "vcard", "typing", "blocking", "calls", "reactions", "channels", "history"],
+   "limits": {"message": 20, "description": 30}, "features": ["rooms", "room-list", "images", "files", "vcard", "typing", "blocking", "calls", "reactions", "channels", "history", "subject"],
    "conversation": ["spaces", "threads", "voice", "mentions", "mute"],
    "uri": "demo", "copy": "login"}}}
 JSON
@@ -2118,7 +2118,12 @@ sleep 1
 shot 85d5-kanal-poczatek
 [ "$(grep '"event": "history-request"' "$out/relay.log" | grep -c '"room": "c2"')" = 2 ] \
     || fail "history-request: dwie strony kanału, nie więcej"
-# Menu wiersza w konferencji sieci z reakcjami (API 3, od 0.9.6): „Reakcja” – bez „Odpowiedz”.
+# Menu konferencji sieci z funkcją `subject` (od 0.9.6): „Zmień temat…”.
+click 575 19                     # „Pokój ▾”
+shot 85d7-kanal-menu-pokoju
+$X key Escape
+sleep 0.3
+# Menu wiersza w konferencji sieci z reakcjami (API 3, od 0.9.6): wiersze ze strony historii – bez reakcji.
 $X rclick $((WX + 450)) $((WY + 200))
 sleep 0.5
 shot 85d6-kanal-menu-wiersza

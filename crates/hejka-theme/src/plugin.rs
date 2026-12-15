@@ -355,8 +355,9 @@ pub const LINK_KINDS: [&str; 3] = ["register", "password", "account"];
 /// `store` – większy magazyn danych sesji konta (`store-*`); `calls` – rozmowy głosowe i wideo
 /// (wtyczka przenosi sygnalizację `call-*`, media prowadzi program). Od 0.9.5 `channels` – drzewo
 /// kanałów sieci w oknie rozmowy (akcja `channels`, wymaga `room-list`; zdolności –
-/// `protocol.conversation`).
-pub const PROTOCOL_FEATURES: [&str; 17] = [
+/// `protocol.conversation`). Od 0.9.6 `subject` – temat konferencji zmieniany z okna pokoju
+/// (zdarzenie `room-subject`; wymaga `rooms`).
+pub const PROTOCOL_FEATURES: [&str; 18] = [
     "rooms",
     "images",
     "files",
@@ -374,6 +375,7 @@ pub const PROTOCOL_FEATURES: [&str; 17] = [
     "store",
     "calls",
     "channels",
+    "subject",
 ];
 /// Zdolności rozmów sieci (`protocol.conversation`, API 3, od 0.9.5) – wymagają funkcji `channels`.
 pub const CONVERSATION_CAPS: [&str; 5] = ["spaces", "threads", "voice", "mentions", "mute"];
@@ -1639,6 +1641,9 @@ fn protocol(raw: RawProtocol) -> Result<Protocol, Error> {
     if features.iter().any(|f| f == "room-list") && !features.iter().any(|f| f == "rooms") {
         return Err(bad("protocol.features: „room-list” wymaga „rooms”"));
     }
+    if features.iter().any(|f| f == "subject") && !features.iter().any(|f| f == "rooms") {
+        return Err(bad("protocol.features: „subject” wymaga „rooms”"));
+    }
     if features.iter().any(|f| f == "channels") && !features.iter().any(|f| f == "room-list") {
         return Err(bad("protocol.features: „channels” wymaga „room-list”"));
     }
@@ -2068,6 +2073,13 @@ mod tests {
             &wasm_files(),
         );
         assert!(bad_list.is_err(), "room-list bez rooms");
+        let bad_subject = load(
+            &manifest(
+                r#"{"api":3,"module":"gg.wasm","protocol":{"name":"N","domain":"n","login":{"label":"L"},"features":["subject"]}}"#,
+            ),
+            &wasm_files(),
+        );
+        assert!(bad_subject.is_err(), "subject bez rooms");
         assert!(p.has("rooms") && !p.has("files"));
         assert!(p.lacks("typing") && p.api == 3);
         assert_eq!((p.uri.as_deref(), p.copy_login), (Some("gg"), true));
