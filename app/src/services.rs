@@ -39,6 +39,9 @@ const WINDOWS: &[(&str, &str, (f64, f64))] = &[
 /// Dymek powiadomienia.
 #[cfg(desktop)]
 const POPUP: (f64, f64) = (340.0, 130.0);
+/// Odstęp dymka od krawędzi ekranu przypiętego na Waylandzie (px logiczne; panel kompozytor omija sam).
+#[cfg(target_os = "linux")]
+const POPUP_MARGIN: i32 = 16;
 /// Po połączeniu przez tyle czasu „kontakt dostępny” nie pokazuje dymków (napływ stanów).
 const QUIET_AFTER_LOGIN: Duration = Duration::from_secs(10);
 /// Najdłuższy tekst dymka (znaki).
@@ -1170,6 +1173,12 @@ fn popup_window(app: &AppHandle, view: PopupView) {
             .decorations(false)
             .always_on_top(true)
             .skip_taskbar(true);
+        // Linux: okno pokazywane dopiero po przypięciu do rogu (Wayland – layer-shell, przed
+        // pierwszym pokazaniem).
+        #[cfg(target_os = "linux")]
+        {
+            b = b.visible(false);
+        }
         if let Ok(Some(m)) = app.primary_monitor() {
             let scale = m.scale_factor();
             let size = m.size().to_logical::<f64>(scale);
@@ -1179,8 +1188,28 @@ fn popup_window(app: &AppHandle, view: PopupView) {
                 pos.y + size.height - POPUP.1 - 56.0,
             );
         }
-        if let Err(e) = b.build() {
-            let _ = app.emit("notice", format!("Nie można pokazać dymka: {e}"));
+        match b.build() {
+            #[cfg(target_os = "linux")]
+            Ok(w) => {
+                let shown = w.clone();
+                let run = app.run_on_main_thread(move || {
+                    // Wayland: położenie z `position` kompozytor pomija (dymek na środku ekranu) –
+                    // przypięcie do prawego dolnego rogu; X11 – położenie z `position`.
+                    if let Ok(gw) = shown.gtk_window() {
+                        use gtk::prelude::Cast;
+                        crate::layer_shell::pin_bottom_right(gw.upcast_ref(), POPUP_MARGIN);
+                    }
+                    let _ = shown.show();
+                });
+                if run.is_err() {
+                    let _ = w.show();
+                }
+            }
+            #[cfg(not(target_os = "linux"))]
+            Ok(_) => {}
+            Err(e) => {
+                let _ = app.emit("notice", format!("Nie można pokazać dymka: {e}"));
+            }
         }
     });
 }

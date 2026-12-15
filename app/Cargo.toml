@@ -58,6 +58,9 @@ tauri-plugin-single-instance = "2"
 webkit2gtk = { version = "=2.0.2", features = ["v2_40"] }
 # Czy działa kompozytor okien (przezroczysta ramka skórki): ta sama wersja co w tao/wry, licencja MIT.
 gtk = "0.18"
+# Dymek w rogu ekranu na Waylandzie: `libgtk-layer-shell` wczytywana w czasie działania (bez twardej
+# zależności od biblioteki systemu); libloading – ISC, już w drzewie zależności.
+libloading = "0.7"
 # Rozmowy audio na Linuksie (etap 10): WebKitGTK z Debiana nie ma WebRTC – media przez GStreamer
 # `webrtcbin` (biblioteki MIT/Apache-2.0, GStreamer LGPL – ten sam, którego używa WebKitGTK).
 gstreamer = "0.25"

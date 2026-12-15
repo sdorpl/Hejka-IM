@@ -616,6 +616,8 @@ sleep 2
 shot 39c-wersja-programu
 sleep 4                          # dymek po wiadomości od drugiego klienta
 locate "Powiadomienie" || fail "brak dymka powiadomienia"
+# Prawy dolny róg ekranu 800×700 (dymek 340×130, odstęp 16 i 56) – nie środek.
+[ "$WX" -ge 400 ] && [ "$WY" -ge 450 ] || fail "dymek nie w prawym dolnym rogu ($WX,$WY)"
 sleep 1
 shot 40-dymek
 wait "$peer_pid" 2>/dev/null || true

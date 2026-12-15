@@ -10,6 +10,8 @@ mod commands;
 mod devices;
 mod files;
 mod impexp;
+#[cfg(target_os = "linux")]
+mod layer_shell;
 mod links;
 #[cfg(target_os = "linux")]
 mod media;

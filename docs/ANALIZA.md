@@ -475,6 +475,19 @@ Rozmiary okien we wzorze pochodzą z formularzy (piksele przy 96 dpi i czcionce 
 czcionkę i odstępy skórek, więc w tych rozmiarach były ciasne. Program otwiera je 1,25 raza większe, najwyżej na
 90% ekranu; najmniejszy rozmiar okna i rozmiar zapisany przez użytkownika (okno listy) się nie zmieniają.
 
+### Dymek w rogu ekranu na Waylandzie (2026-12-15)
+
+Wzór stawia dymek (`frmInfoAlert`) w prawym dolnym rogu ekranu. Na X11 robi to położenie okna, ale na Waylandzie
+zwykłe okno położenia nie wybiera – KWin stawiał dymek na środku ekranu (zgłoszenie użytkownika). Dymek na Linuksie
+powstaje więc ukryty i przed pierwszym pokazaniem staje się powierzchnią protokołu layer-shell: warstwa nad oknami,
+przypięcie do prawej i dolnej krawędzi z odstępem 16 px (panel omija kompozytor), bez zabierania klawiatury.
+Protokół obsługują KDE Plasma i kompozytory wlroots (Sway, Hyprland); biblioteka `libgtk-layer-shell` (pakiet
+`libgtk-layer-shell0`, w deb jako zalecany) jest wczytywana w czasie działania, nie linkowana – bez niej albo na
+GNOME (bez protokołu) dymek zostaje zwykłym oknem tam, gdzie postawi go kompozytor. Sprawdzone na KDE Plasma
+(Wayland, log protokołu: `get_layer_surface`, `set_anchor` dół+prawo) i w teście okna X11 (`drugi-klient` sprawdza
+położenie dymka). Na Waylandzie dymek ma 340×200 zamiast 130 px wysokości – najmniejsza wysokość widoku WebKitGTK
+(tak było i przed zmianą).
+
 ### Wygląd systemowy (wdrożony 2026-12-07)
 
 - **Ustawienie**: `settings.appearance` = `{ "system": bool, "fluent": "none" | "mica" | "acrylic" | "mica-alt" }`,

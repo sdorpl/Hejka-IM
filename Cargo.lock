@@ -2050,6 +2050,7 @@ dependencies = [
  "hejka-theme",
  "hejka-wasm",
  "hejka-xmpp",
+ "libloading",
  "ndk-context",
  "serde",
  "serde_json",

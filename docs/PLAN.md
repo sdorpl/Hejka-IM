@@ -200,7 +200,8 @@ ustawienia: Proxy, Bezpieczeństwo, Skróty klawiaturowe.
 - ✅ Zapamiętane opisy (`frmSetState`): lista w oknie „Zmień opis”, „Automatycznie archiwizuj nowe opisy”, do 20.
 - ✅ Dymki (`frmInfoAlert`, 340×130): nowa wiadomość przy nieaktywnym oknie rozmów, prośba o autoryzację, kontakt
   dostępny („Daj mi znać” – zawsze, pozostali – opcja); czas 1–60 s, kliknięcie otwiera rozmowę, dźwięk
-  „Okno powiadomienia”. Ustawienia → Powiadomienia.
+  „Okno powiadomienia”. Ustawienia → Powiadomienia. Miejsce – prawy dolny róg ekranu jak we wzorze; na Waylandzie
+  przez layer-shell (`app/src/layer_shell.rs`, ANALIZA „Dymek w rogu ekranu na Waylandzie”).
 - ✅ Podpowiedź kontaktu (`frmTooltip`): warstwa po najechaniu – nazwa, adres, stan, opis, zasoby, autoryzacja.
 - ✅ Szukanie w rozmowie (`frmFindDialog`): `Ctrl+F`, `F3`/`Shift+F3`, całe wyrazy, wielkość liter, kierunek.
 - ✅ Zasobnik (`frmTray`, tylko komputery; `app/src/tray.rs`): ikona z podpowiedzią stanu („Hejka IM – Połączony”),
