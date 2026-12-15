@@ -98,16 +98,24 @@ function render() {
     drawImage(ctx, 1, w / 2, h / 2);
     applyEffects(ctx, w, h);
   }
-  // Przyciemnienie poza ramką i sama ramka.
+  // Przyciemnienie poza ramką i sama ramka – w kształcie awatarów skórki (`skin.avatar`: koło albo kwadrat;
+  // zapisany obrazek jest zawsze kwadratowy, okna przycinają go tym samym kształtem).
+  const circle = document.documentElement.dataset.hkAvatar === "circle";
+  const shape = (inset) => {
+    if (circle) ctx.arc(f.x + f.size / 2, f.y + f.size / 2, f.size / 2 - inset, 0, Math.PI * 2);
+    else ctx.rect(f.x + inset, f.y + inset, f.size - 2 * inset, f.size - 2 * inset);
+  };
   ctx.save();
   ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
   ctx.beginPath();
   ctx.rect(0, 0, w, h);
-  ctx.rect(f.x, f.y, f.size, f.size);
+  shape(0);
   ctx.fill("evenodd");
   ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
   ctx.setLineDash([4, 3]);
-  ctx.strokeRect(f.x + 0.5, f.y + 0.5, f.size - 1, f.size - 1);
+  ctx.beginPath();
+  shape(0.5);
+  ctx.stroke();
   ctx.restore();
   $("#rotate-label").textContent = `${$("#rotate").value}°`;
   $("#stage-hint").hidden = !!view.img;

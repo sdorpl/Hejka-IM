@@ -127,6 +127,26 @@ if ! grep -q "Hejka IM: usługa pierwszoplanowa" "$manifest"; then
     }
 fi
 
+# „Udostępnij do Hejki” (etap 12b H): filtry intencji SEND przed końcem aktywności głównej
+# (packaging/android/manifest-share.xml.in).
+if ! grep -q "Hejka IM: „Udostępnij do Hejki”" "$manifest"; then
+    awk -v f="$root/packaging/android/manifest-share.xml.in" \
+        '!done && /^ *<\/activity>/ { while ((getline l < f) > 0) print l; done = 1 } { print }' \
+        "$manifest" >"$manifest.tmp" && mv "$manifest.tmp" "$manifest"
+    grep -q "android.intent.action.SEND_MULTIPLE" "$manifest" || {
+        echo "Nie udało się dopisać udostępniania do $manifest" >&2
+        exit 1
+    }
+fi
+# „Wstecz z podglądem” (Android 13+, etap 12b D): MainActivity wyłącza swoją obsługę Wstecz, gdy okno nie ma
+# nic do zamknięcia – system pokazuje wtedy podgląd powrotu do pulpitu.
+grep -q "enableOnBackInvokedCallback" "$manifest" \
+    || sed -i 's|^\( *\)<application$|&\n\1    android:enableOnBackInvokedCallback="true"|' "$manifest"
+grep -q "enableOnBackInvokedCallback" "$manifest" || {
+    echo "Nie udało się włączyć enableOnBackInvokedCallback w $manifest" >&2
+    exit 1
+}
+
 # Reguły R8 dla wydania: klasy wołane z Rusta przez JNI zostają (proguard-hejka.pro).
 cp -f "$root/packaging/android/proguard-hejka.pro" "$gen/app/proguard-hejka.pro"
 

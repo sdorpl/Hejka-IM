@@ -2131,12 +2131,12 @@ uniwersalny widok rozmowy (12c). Wygląd, skórki, emotikony i dźwięki (etapy 
 dawny etap 13 = 12b (litery A–H zachowane, więc „etap 13 G” w kodzie i dokumentach = 12b G), dawny etap 14 = 12c.
 Kolejność: 12a i 12b trwają równolegle; 12c po akceptacji makiet i decyzji o API wtyczek.
 
-### 12a – poprawki interfejsu ☐ (dawny etap 12)
+### 12a – poprawki interfejsu ◐ (dawny etap 12)
 
 Zgłoszone przez użytkownika 2026-12-09. Każda pozycja – osobny commit, test w oknie (scenariusz zrzutów zmienionego
 okna) i na Androidzie (emulator albo telefon, kopia `pl.hejka.im.test`).
 
-- ☐ **Menu kontekstowe i podmenu – działanie i wygląd:** wspólny kod menu (`common.js`) – podmenu otwierane
+- ✅ (2026-12-15: opis – ANALIZA „Poprawki interfejsu”; menu paska okna głównego – bez zmian) **Menu kontekstowe i podmenu – działanie i wygląd:** wspólny kod menu (`common.js`) – podmenu otwierane
   po najechaniu z opóźnieniem i „korytarzem” do podmenu (nie zamyka się przy ukośnym ruchu myszy), klawiatura
   (←/→ wchodzi i wychodzi z podmenu, ↑/↓, Enter, Esc, litera skrótu), podmenu i menu zawsze w granicach ekranu
   (odwrócenie w lewo/w górę), jedno otwarte menu naraz, zamknięcie po kliknięciu poza menu i po utracie fokusu
@@ -2197,11 +2197,11 @@ okna) i na Androidzie (emulator albo telefon, kopia `pl.hejka.im.test`).
   szukaniu grupy są rozwinięte (wynik w zwiniętej grupie był niewidoczny i pomijany przez ↑/↓/Enter); pierwszy
   kontakt zaznaczany z wyniku dla bieżącego tekstu (wcześniej – z poprzedniego, gdy odświeżenie już trwało).
   Lupa (pasek telefonu, szybkie polecenia) i Wstecz już były. Zostało: sprawdzenie na telefonie.
-- ☐ **Kontakty GG w osobnej grupie:** opcja (Ustawienia → Lista kontaktów albo ustawienia konta GG) „Pokaż
+- ✅ (2026-12-15: Ustawienia → Ogólne, `net_groups`; test `net::tests::net_groups_*`) **Kontakty GG w osobnej grupie:** opcja (Ustawienia → Lista kontaktów albo ustawienia konta GG) „Pokaż
   kontakty sieci GG w osobnej grupie” – grupa o nazwie sieci (albo konta, gdy kont GG jest kilka) zamiast grup
   z listy GG; ogólnie dla każdej sieci z dodatku (rodzaj sieci z `protocol`), nie tylko GG. Grupy na serwerze
   GG bez zmian (to tylko widok).
-- ☐ **Zbiorowe zarządzanie kontaktami:** zaznaczanie wielu kontaktów – Ctrl+klik, Shift+klik (zakres),
+- ✅ (2026-12-15: `contacts_batch`, `contacts_message`, eksport zaznaczonych; testy `batch::tests`; grupy kontaktów sieci z dodatków – pominięte do edycji listy w API wtyczek; ☐ sprawdzenie na serwerze testowym zrzutem) **Zbiorowe zarządzanie kontaktami:** zaznaczanie wielu kontaktów – Ctrl+klik, Shift+klik (zakres),
   Ctrl+A w grupie; na telefonie tryb zaznaczania po przytrzymaniu (pole wyboru przy kontaktach, licznik
   i polecenia na pasku, Wstecz wychodzi z trybu). Polecenia dla zaznaczonych: Usuń (jedno potwierdzenie
   z liczbą), Przenieś do grupy / Kopiuj do grupy, Usuń z grupy, Zablokuj / Odblokuj, cofnij i nadaj
@@ -2210,7 +2210,7 @@ okna) i na Androidzie (emulator albo telefon, kopia `pl.hejka.im.test`).
   błędów; kontakty różnych kont i sieci – każde konto osobno (sieci z dodatku – gdy API wtyczek protokołowych
   dostanie edycję listy, etap 8). Granica danych: komenda Tauri z listą (limit liczby kontaktów, JID
   walidowane), test modelu i na serwerze testowym.
-- ☐ **Kształt awatara wymuszony globalnie:** ustawienie skórki `skin.avatar` (`square` – kwadrat 1:1, `circle` –
+- ✅ (2026-12-15: `.avatar` także w oknie rozmowy audio/video, ramka edytora w kształcie skórki) **Kształt awatara wymuszony globalnie:** ustawienie skórki `skin.avatar` (`square` – kwadrat 1:1, `circle` –
   koło) obowiązuje we wszystkich miejscach – lista kontaktów, karta „Ja”, okno rozmowy i wiadomości, wizytówka,
   edytor awatara (podgląd), powiadomienia w programie, uczestnicy pokoju, Centrum akcji, okna wtyczek; obrazek
   dowolnych proporcji przycinany do środka (`object-fit: cover`), nigdy rozciągany. Wspólna klasa i zmienna CSS
@@ -2235,7 +2235,7 @@ systemowym; przytrzymanie 500 ms = menu kontekstowe (`bridge.js`). Hejka ma dzi�
 (`index.html` `#tabs` / `#compact-menu`, `main.js` „menu kompaktowe” – listy z paska menu przenoszone na czas
 otwarcia) – etap to rozwija, nie zastępuje: jedno źródło pozycji i oba warianty skórki (`skin.compact_menu`) zostają.
 
-#### Wygląd docelowy – zmodernizowany Standard na telefonie (zaakceptowany 2026-12-09) ☐
+#### Wygląd docelowy – zmodernizowany Standard na telefonie (zaakceptowany 2026-12-09) ✅
 
 Decyzja użytkownika 2026-12-09: modernizacja mobilnego interfejsu to **zmodernizowana skórka domyślna
 „Standardowy” (Standard 2.6-modern)** według projektu `docs/projekt/telefon.html`, ekrany S1–S6 (wzory:
@@ -2283,7 +2283,8 @@ i Windows wyglądają i działają jak dziś. Zasady:
   `--std-date`); pasek narzędzi skórki z kreskami między ikonami (44 px); cytat odpowiedzi ze złotym paskiem;
   pole pisania `#0a0c13` z ramką `#3e455d`; przycisk Wyślij – złoty gradient `#ffe14d → #d4a017`.
 - Skórka zostaje ciemna niezależnie od motywu telefonu; jasny / ciemny motyw telefonu – tylko wygląd systemowy.
-- Wdrożenie: style w `docs/przyklady/standard-2-6-modern/skin.css` (blok `html.mobile`, wersja skórki 1.3)
+- ✅ (2026-12-15: skórka 1.4 – także nagłówek rozmowy i szuflada z 12c; porównanie zrzutów emulatora z S1–S6 – F)
+  Wdrożenie: style w `docs/przyklady/standard-2-6-modern/skin.css` (blok `html.mobile`, wersja skórki 1.3)
   w commitach części B–E, razem z klasami kontraktu; podglądy skórki (`podglad/`) bez zmian – to zrzuty z komputera.
 
 **Zakres zmian: program i skórka** (ustalenie 2026-12-09). Sama skórka nie wystarczy: skórka to zmienne, arkusz
@@ -2376,6 +2377,9 @@ nowych elementów okna. Proporcje – ok. 80 % pracy w programie (interfejs JS, 
   Wstecz z podglądem (Android 14+, `enableOnBackInvokedCallback`) – sprawdzić, czy Tauri/WebView go przepuszcza
   (☐ 2026-12-12: bez urządzenia nie do sprawdzenia – wymaga zmiany `MainActivity` i testu na Androidzie 14+);
   własnego gestu „przesuń od krawędzi = Wstecz” nie dodajemy (konflikt z systemowym).
+  2026-12-15: `enableOnBackInvokedCallback` w manifeście, obsługa Wstecz programu włączona tylko, gdy jest co
+  zamknąć (`back_state`) – na liście kontaktów system pokazuje podgląd powrotu do pulpitu; ☐ emulator/telefon
+  z Androidem 14+.
 
 #### E. Układ pod kciuk ◐
 
@@ -2510,7 +2514,8 @@ Oba interfejsy telefonu (klasa `mobile`), komputer bez zmian; opis – `docs/ANA
   `pokoje` na komputerze, przyczyna niezbadana, ☐).
 - ✅ Kadrowanie awatara – szczypanie (`Hejka.touch.pinch` z `phone: true`); ☐ sprawdzenie dwoma palcami na
   emulatorze/telefonie (XTest ma jeden wskaźnik).
-- ☐ „Udostępnij do Hejki” (intencja `ACTION_SEND` – tekst, obraz, plik z innych aplikacji do rozmowy): filtr
+- ◐ (2026-12-15: `share.rs`, `ConnectionPlugin.setShareHandler`, `packaging/android/manifest-share.xml.in`; test
+  `share::tests`; ☐ emulator/telefon) „Udostępnij do Hejki” (intencja `ACTION_SEND` – tekst, obraz, plik z innych aplikacji do rozmowy): filtr
   intencji w manifeście, odbiór w `MainActivity` i przekazanie do okna (wybór rozmowy) – bez nowej zależności,
   ale wymaga kodu Androida i testu na urządzeniu; osobny punkt.
 - ☐ Test wszystkich zmian na emulatorze i telefonie ARM (dotyk, Wstecz na panelu uczestników i podmenu).
@@ -2536,26 +2541,34 @@ przesunięcie w prawo zaczęte ≥ 24 px od lewej krawędzi (skrajny pas zostaje
   reakcje, załączniki, jednolity pasek akcji. Odpowiedź, reakcje i załączniki – już były (etapy 6, 8b D); nowe:
   nagłówek z akcjami (Zadzwoń, Wideo, Szukaj, Historia, Wizytówka, „⋯”), polecenia zdjęte z paska narzędzi,
   kreski dni, `/me`; opcja Ustawienia → Rozmowa → „Nowy widok rozmowy” (`chat.header`, test odczytu).
-- ◐ (2026-12-15: nagłówek z „‹”, „☰” i „⋯”, szuflada rozmów – szyna kont i pigułki Pokoje / Rozmowy, gesty od
-  krawędzi – szuflada z lewej, uczestnicy z prawej; zrzuty `t13`, `t23`, `t24`; ☐ widok „Czaty” z serwerami jako
-  grupami-pigułkami, 🧵 wątki – z C; ☐ emulator/telefon – gesty dwoma krawędziami i Wstecz) **B. Telefon** (`touch.modern`): dolny pasek widoków; widok „Czaty” – serwery i pokoje jako grupy jak na
+- ✅ (2026-12-15: nagłówek z „‹”, „☰” i „⋯”, szuflada rozmów – szyna kont i pigułki Pokoje / Rozmowy, gesty od
+  krawędzi – szuflada z lewej, uczestnicy z prawej; zrzuty `t13`, `t23`, `t24`; widok „Czaty” z przestrzeniami
+  jako grupami-pigułkami i wątki z drzewa kanałów – zrzut `85e`; ☐ emulator/telefon – gesty dwoma krawędziami
+  i Wstecz; arkusz akcji wiadomości bez „Wątek” i „Przypnij” – sieć nie ma ich w API) **B. Telefon** (`touch.modern`): dolny pasek widoków; widok „Czaty” – serwery i pokoje jako grupy jak na
   liście kontaktów (pigułki ±, wiersze 48 px, żółta odznaka, czerwona dla wzmianek); kanał z nagłówkiem jak
   w rozmowie 1:1, ☰ wysuwa kontekst (szyna + drzewo), uczestnicy z 👥; arkusz akcji wiadomości (reakcje,
   Odpowiedz, Wątek, Kopiuj, Archiwum, Edytuj, Przypnij, Usuń); odpowiedź gestem w prawo.
-- ☐ **C. Rozmowa grupowa – serwer (Discord):** cztery zwijalne kolumny (szyna, drzewo kanałów, strumień,
+- ◐ (2026-12-15: kolumna drzewa kanałów z szyną przestrzeni, zwijane kategorie, wątki, głosowe, wzmianki,
+  wyciszenia; uczestnicy i „Nowe wiadomości” – jak w pokojach; zrzut `85d2`; ☐ przypięte – brak w API; ☐ dodatek
+  Discord – akcja `channels` w etapie P dodatku) **C. Rozmowa grupowa – serwer (Discord):** cztery zwijalne kolumny (szyna, drzewo kanałów, strumień,
   uczestnicy), linia „Nowe wiadomości”, wątki, przypięte, wzmianki, wyciszenia.
 - ✅ (2026-12-15: zrzut `20-pokoj`; test `model::room_presence_notices_skip_listing_and_renames`) **C2. Pokój XMPP (MUC):** bez szyny, płaskie drzewo pokoi z konta, zakładki jak dziś; temat pokoju, uczestnicy
   według roli i afiliacji, wpisy stanu (wejście, wyjście, zmiana nicku), `/me`, wiadomość prywatna do
   uczestnika, zaproszenie, konfiguracja; bez reakcji i wątków. Nowe: nagłówek pokoju (liczba uczestników,
   pseudonim, Zaproś, „Pokój ▾”, Uczestnicy – zwija kolumnę), grupy uczestników z ★/◆/„(Ty)”, wpisy wejścia
   i wyjścia (`chat.room_notices`), Tab dokańcza pseudonim; drzewo pokoi konta – w szufladzie na telefonie.
-  ☐ Na komputerze kolumna drzewa pokoi – razem z C (dziś zakładki).
-- ☐ **API wtyczek 3:** opis zdolności i danych rozmowy jako nowe pole opisu rozmowy (do decyzji użytkownika);
-  granica danych – walidacja i limity (liczba węzłów, długości nazw, wiadomości) z testem w tym samym commicie.
-- ☐ **Kolejność:** A → C2 (istniejące pokoje XMPP) → B → C (Discord, wymaga etapu P dodatku); po każdym
+  Na komputerze drzewo pokoi XMPP – ✖ (makieta C2: zakładki jak w AQQ; kolumna – tylko sieci z drzewem kanałów).
+- ✅ (2026-12-15, decyzja użytkownika: tak; program 0.9.5) **API wtyczek 3:** funkcja `channels` (akcja z całym
+  drzewem: przestrzenie, kategorie, kanały, wątki, głosowe; nieprzeczytane, wzmianki, wyciszenie) i zdolności
+  `protocol.conversation` (`spaces`, `threads`, `voice`, `mentions`, `mute`); granica danych
+  `hejka_core::channels` (do 2000 węzłów, nazwy do 100 znaków, rodzic przed dzieckiem, rodzaj zgodny ze
+  zdolnościami) – testy `channels::tests`, `plugin::tests::protocol_plugin_channels_and_conversation`,
+  `session::tests::api3_channels_tree`, `model::tests::channels_tree_kept_until_disconnect`; opis –
+  `docs/WTYCZKI.md` „Drzewo kanałów”.
+- ✅ **Kolejność:** A → C2 (istniejące pokoje XMPP) → B → C (Discord, wymaga etapu P dodatku); po każdym
   wariancie zrzut zmienionego okna (`tools/screenshots.sh`) i test na emulatorze.
-- Otwarte pytania: zakładki w wariancie desktopowym C (zostają czy zastępuje je drzewo); uczestnicy na telefonie
-  (panel z prawej czy osobny ekran); czy zdolności trafiają do API wtyczek (rekomendacja: tak).
+- Rozstrzygnięte 2026-12-15: zakładki zostają obok drzewa; uczestnicy na telefonie – panel z prawej (gest od
+  prawej krawędzi i 👥); zdolności w API wtyczek – tak.
 
 ## Android ◐
 

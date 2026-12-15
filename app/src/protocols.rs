@@ -47,6 +47,8 @@ pub struct ProtocolView {
     pub states: Vec<String>,
     /// Ustawienia wtyczki zaznaczane w menu ikony sieci (`protocol.menu`, API 3).
     pub menu: Vec<MenuToggle>,
+    /// Zdolności rozmów (`protocol.conversation`, od 0.9.5) – co okno pokazuje z drzewa kanałów.
+    pub conversation: Vec<String>,
 }
 
 /// Ustawienie tak/nie wtyczki w menu ikony sieci (wzór: „Tylko dla znajomych” w menu stanów GG).
@@ -74,6 +76,7 @@ pub fn protocol_list(plugins: State<'_, Plugins>) -> Vec<ProtocolView> {
             links: p.links.into_keys().collect(),
             invisible: p.invisible,
             features: p.features,
+            conversation: p.conversation,
             api: p.api,
             uri: p.uri,
             copy_login: p.copy_login,
@@ -400,6 +403,7 @@ pub fn spawn(app: &AppHandle, acc: &Account, password: Secret) -> Result<(Handle
         limits,
         features,
         lan,
+        conversation,
         ..
     } = start.protocol;
     let login = acc
@@ -459,6 +463,7 @@ pub fn spawn(app: &AppHandle, acc: &Account, password: Secret) -> Result<(Handle
         } else {
             Vec::new()
         },
+        conversation,
         http_test: test_plugin_http(),
         headers: start.headers,
         // Magazyn sesji konta (`store`, API 3, od 0.9.4) – osobny plik na konto i wtyczkę.
@@ -726,6 +731,7 @@ mod tests {
             },
             network: Vec::new(),
             lan: Vec::new(),
+            conversation: Vec::new(),
             icons: BTreeMap::new(),
             links: BTreeMap::from([("register".into(), "https://login.gg.pl/register/".into())]),
             invisible: true,

@@ -26,6 +26,7 @@ async function load() {
     view.settings = settings;
     applyChatFont();
     view.ownJids = Object.fromEntries(accounts.map((a) => [a.id, a.jid]));
+    Hejka.protocolsReady.then(loadTrees);
   } catch (e) {
     notice(e);
   }
@@ -1143,7 +1144,8 @@ function renderHead() {
   head.title = room ? c.jid : [c.name, c.jid, c.status].filter(Boolean).join("\n");
   head.classList.toggle("room", !!room);
   head.classList.toggle("composing", !room && c.typing === "composing");
-  $("#conv-context").hidden = view.chats.length < 2 && !room;
+  // „☰”: telefon – szuflada (kilka rozmów, pokój albo drzewo kanałów), komputer – kolumna drzewa kanałów.
+  $("#conv-context").hidden = isMobile() ? view.chats.length < 2 && !room && !treeHere() : !treeHere();
 }
 
 // Telefon: „‹” = Wstecz okna listy (najpierw warstwy tej strony – arkusz, panel, szuflada).
@@ -1214,7 +1216,39 @@ function occupantGroups(c, rows) {
 let contextAccount = null;
 const contextOpen = () => document.body.classList.contains("context-open");
 
+// Drzewo kanałów sieci z dodatku (API 3 `channels`, etap 12c C): konto → węzły z rdzenia (`channels_get`),
+// wybrana przestrzeń konta, zwinięte kategorie. Na komputerze – kolumna obok rozmowy (gdy konto bieżącej
+// rozmowy ma drzewo; „☰” ją chowa), na telefonie – szuflada.
+const trees = {};
+const spaceOf = {};
+const foldedCats = new Set();
+const accountDomain = (a) => (view.ownJids[a] || "").split("@")[1] || "";
+const nodeRoom = (a, n) => `${n.id}@rooms.${accountDomain(a)}`;
+async function loadTree(account) {
+  try {
+    trees[account] = await invoke("channels_get", { account });
+  } catch (_) {
+    trees[account] = [];
+  }
+  renderContext();
+  renderHead();
+}
+function loadTrees() {
+  for (const [a, jid] of Object.entries(view.ownJids)) {
+    if (Hejka.hasFeature(Hejka.protocolOf(jid), "channels")) loadTree(Number(a));
+  }
+}
+listen("channels-changed", (account) => loadTree(Number(account)));
+/** Kolumna drzewa na komputerze: nowy widok, konto bieżącej rozmowy z drzewem, nie schowana „☰”. */
+const treeHere = () => { const c = current(); return !!c && (trees[c.account] || []).length > 0; };
+const columnOn = () => convOn() && !isMobile() && treeHere() && !document.body.classList.contains("context-hidden");
+
 function showContext(on) {
+  if (!isMobile()) {
+    document.body.classList.toggle("context-hidden", !on);
+    renderContext();
+    return;
+  }
   if (on === contextOpen()) return;
   if (on) {
     const c = current();
@@ -1227,18 +1261,20 @@ function showContext(on) {
 }
 
 function renderContext() {
-  if (!contextOpen()) return;
+  const mobile = isMobile();
+  const box = $("#context");
+  if (!mobile && box.parentElement !== $("#middle")) $("#middle").prepend(box);
+  const col = !mobile && columnOn();
+  document.body.classList.toggle("context-column", col);
+  if (!mobile) box.hidden = !col;
+  if (mobile ? !contextOpen() : !col) return;
+  const account = mobile ? contextAccount : current().account;
+  const tree = trees[account] || [];
+  if (tree.length) return renderTree(account, tree, mobile);
   const accounts = [...new Set(view.chats.map((c) => c.account))];
   if (!accounts.includes(contextAccount)) contextAccount = accounts[0] ?? null;
-  $("#context").classList.toggle("with-rail", accounts.length > 1);
-  $("#context-rail").replaceChildren(...(accounts.length > 1 ? accounts.map((a) => {
-    const jid = view.ownJids[a] || "";
-    const unread = view.chats.filter((c) => c.account === a && (c.unread || c.fresh)).length;
-    return h("button", { type: "button", class: `rail-item${a === contextAccount ? " active" : ""}`, title: jid,
-      onclick: () => { contextAccount = a; renderContext(); } },
-    h("span", { class: "rail-name" }, (jid.split("@")[0] || "?").slice(0, 2)),
-    unread ? h("span", { class: "rail-badge" }, String(unread)) : null);
-  }) : []));
+  box.classList.toggle("with-rail", accounts.length > 1);
+  $("#context-rail").replaceChildren(...(accounts.length > 1 ? accounts.map(accountRailItem) : []));
   const mine = view.chats.filter((c) => c.account === contextAccount);
   const section = (label, list) => (list.length ? [
     h("div", { class: "ctx-head" }, `${label} (${list.length})`),
@@ -1258,6 +1294,80 @@ function renderContext() {
       showContext(false);
       invoke("open_room_join", { target: null }).catch(notice);
     } }, h("span", { class: "ctx-hash", "aria-hidden": "true" }, "＋"), h("span", { class: "ctx-name" }, "Dołącz do pokoju…")));
+}
+
+/** Konto na szynie szuflady (rozmowy z kilku kont). */
+function accountRailItem(a) {
+  const jid = view.ownJids[a] || "";
+  const unread = view.chats.filter((c) => c.account === a && (c.unread || c.fresh)).length;
+  return h("button", { type: "button", class: `rail-item${a === contextAccount ? " active" : ""}`, title: jid,
+    onclick: () => { contextAccount = a; renderContext(); } },
+  h("span", { class: "rail-name" }, (jid.split("@")[0] || "?").slice(0, 2)),
+  unread ? h("span", { class: "rail-badge" }, String(unread)) : null);
+}
+
+/** Drzewo kanałów konta: szyna przestrzeni, kategorie (zwijane), kanały, wątki, głosowe. */
+function renderTree(account, tree, mobile) {
+  const byId = new Map(tree.map((n) => [n.id, n]));
+  const kids = new Map();
+  for (const n of tree) {
+    const k = n.parent || "";
+    if (!kids.has(k)) kids.set(k, []);
+    kids.get(k).push(n);
+  }
+  const c = current();
+  // Przestrzeń bieżącego kanału (idąc w górę drzewa) – wybrana, gdy użytkownik nie wybrał innej.
+  let here = c && c.account === account ? byId.get(c.jid.split("@")[0]) : null;
+  while (here && here.kind !== "space") here = here.parent ? byId.get(here.parent) : null;
+  const spaces = kids.get("")?.filter((n) => n.kind === "space") || [];
+  if (spaces.length && !spaces.some((x) => x.id === spaceOf[account])) spaceOf[account] = here ? here.id : spaces[0].id;
+  const space = spaces.length ? byId.get(spaceOf[account]) : null;
+  const sum = (n, f) => (kids.get(n.id) || []).reduce((t, x) => t + f(x) + sum(x, f), 0);
+  const rail = spaces.length ? spaces.map((sp) => {
+    const mentions = sum(sp, (x) => x.mentions);
+    const unread = sum(sp, (x) => (x.muted ? 0 : x.unread));
+    return h("button", { type: "button", class: `rail-item${sp === space ? " active" : ""}${unread ? " unread" : ""}`,
+      title: sp.name, onclick: () => { spaceOf[account] = sp.id; renderContext(); } },
+    h("span", { class: "rail-name" }, [...sp.name].slice(0, 2).join("")),
+    mentions ? h("span", { class: "rail-badge" }, String(Math.min(mentions, 99))) : null);
+  }) : mobile && new Set(view.chats.map((x) => x.account)).size > 1
+    ? [...new Set(view.chats.map((x) => x.account))].map(accountRailItem) : [];
+  $("#context").classList.toggle("with-rail", rail.length > 0);
+  $("#context-rail").replaceChildren(...rail);
+  const enter = (n) => {
+    if (!n.kind || n.kind === "voice") return;
+    if (mobile) showContext(false);
+    const jid = nodeRoom(account, n);
+    const open = view.chats.find((x) => x.account === account && x.jid === jid);
+    if (open) return activate(key(open));
+    invoke("room_join", { account, room: jid, nick: "Hejka", password: null, history: false }).catch(notice);
+  };
+  const ICON = { channel: "#", thread: "🧵", voice: "🔊" };
+  const row = (n) => {
+    const active = c && c.account === account && c.jid === nodeRoom(account, n);
+    return h("button", { type: "button", disabled: n.kind === "voice",
+      class: `ctx-item ${n.kind}${active ? " active" : ""}${n.unread && !n.muted ? " unread" : ""}${n.muted ? " muted" : ""}`,
+      title: n.kind === "voice" ? `${n.name} – kanał głosowy` : n.name, onclick: () => enter(n) },
+    h("span", { class: "ctx-hash", "aria-hidden": "true" }, ICON[n.kind] || "#"),
+    h("span", { class: "ctx-name" }, n.name),
+    n.muted ? h("span", { class: "ctx-muted", title: "Wyciszony" }, "🔕") : null,
+    n.mentions ? h("span", { class: "ctx-badge mention", title: "Wzmianki" }, `@${n.mentions}`)
+      : n.unread && !n.muted ? h("span", { class: "ctx-badge" }, String(n.unread)) : null);
+  };
+  const withThreads = (n) => [row(n), ...(kids.get(n.id) || []).filter((t) => t.kind === "thread").map(row)];
+  const top = space ? kids.get(space.id) || [] : (kids.get("") || []).filter((n) => n.kind !== "space");
+  const out = [h("div", { class: "ctx-title" }, space ? space.name : view.ownJids[account] || "Kanały")];
+  for (const n of top) {
+    if (n.kind !== "category") { out.push(...withThreads(n)); continue; }
+    const fk = `${account}|${n.id}`;
+    const folded = foldedCats.has(fk);
+    const list = kids.get(n.id) || [];
+    out.push(h("button", { type: "button", class: `ctx-head fold${folded ? " folded" : ""}`, "aria-expanded": String(!folded),
+      onclick: () => { if (folded) foldedCats.delete(fk); else foldedCats.add(fk); renderContext(); } },
+    `${folded ? "+" : "−"} ${n.name} (${list.length})`));
+    if (!folded) for (const x of list) out.push(...withThreads(x));
+  }
+  $("#context-tree").replaceChildren(...out);
 }
 
 $("#conv-context").addEventListener("click", (ev) => { ev.stopPropagation(); showContext(!contextOpen()); });
@@ -1748,9 +1858,11 @@ async function takePrefill() {
   activate(`${p.account}|${p.jid}`);
   const input = $("#input");
   // Wtyczka (insert-text) dopisuje do tekstu; adres xmpp: wpisuje tylko w puste pole.
-  if (p.append) input.value = input.value.trim() ? `${input.value.replace(/\s+$/, "")} ${p.body}` : p.body;
+  if (!p.body) { /* same pliki */ } else if (p.append) input.value = input.value.trim() ? `${input.value.replace(/\s+$/, "")} ${p.body}` : p.body;
   else if (!input.value.trim()) input.value = p.body;
   input.focus();
+  // Pliki udostępnione z innej aplikacji (Android) – jak z wyboru pliku.
+  if (Array.isArray(p.files) && p.files.length && current()) deliver(current(), p.files);
 }
 listen("chat-prefill", takePrefill);
 

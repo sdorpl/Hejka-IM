@@ -245,27 +245,12 @@ const Hejka = (() => {
         if (html.classList.contains("mobile")) {
           btn.addEventListener("click", (ev) => { ev.stopPropagation(); wrap.classList.toggle("open"); });
         }
-        // Podmenu w lewo albo wyżej, gdy z prawej (u dołu) brakuje miejsca w oknie.
-        wrap.addEventListener("mouseenter", () => requestAnimationFrame(() => {
-          sub.classList.remove("left");
-          sub.style.top = "";
-          sub.style.left = "";
-          const w = wrap.getBoundingClientRect();
-          const r = sub.getBoundingClientRect();
-          if (w.right + r.width > innerWidth) {
-            // W lewo, a gdy i tam brak miejsca – przy prawej krawędzi okna (na menu).
-            // W lewo, a gdy i tam brak miejsca – pod pozycją (wąskie okno listy): podmenu nie zakrywa
-            // napisu pozycji ani pozycji nad nią, tylko te pod nią.
-            if (w.left - r.width >= 0) sub.classList.add("left");
-            else {
-              sub.style.left = `${Math.max(-w.left, innerWidth - r.width - w.left - 2)}px`;
-              sub.style.top = `${w.height}px`;
-            }
-          }
-          const top = parseFloat(sub.style.top) || 0;
-          const bottom = w.top + (sub.style.top ? top : r.top - w.top) + r.height;
-          if (bottom > innerHeight) sub.style.top = `${Math.max(-w.top, innerHeight - r.height - w.top - 4)}px`;
-        }));
+        // Komputer: podmenu otwiera najechanie z opóźnieniem, a przejście ukośne nad sąsiednimi pozycjami do
+        // otwartego podmenu go nie zamyka („korytarz”, `hoverItem`); klawiatura – `menuKey`.
+        if (!html.classList.contains("mobile")) {
+          btn.addEventListener("click", (ev) => { ev.stopPropagation(); openSub(wrap); });
+          sub.addEventListener("mouseenter", () => holdSub(wrap));
+        }
         return wrap;
       }
       btn.addEventListener("click", (ev) => { ev.stopPropagation(); closePopups(); if (it.action) it.action(); });
@@ -273,6 +258,13 @@ const Hejka = (() => {
     }));
     const menu = build(items);
     menu.classList.add("root");
+    menu.tabIndex = -1;
+    if (!html.classList.contains("mobile")) {
+      menu.addEventListener("mouseover", (ev) => {
+        const b = ev.target instanceof Element ? ev.target.closest("button[role=menuitem]") : null;
+        if (b && menu.contains(b)) hoverItem(b);
+      });
+    }
     // Telefon (zwykłe menu): nagłówek obiektu nad pozycjami – podpowiedzi (najechania) tam nie ma.
     if (opts.head && html.classList.contains("mobile")) {
       const head = objectHead(opts.head);
@@ -284,7 +276,123 @@ const Hejka = (() => {
     const r = menu.getBoundingClientRect();
     menu.style.left = `${Math.max(0, Math.min(x, innerWidth - r.width - 2))}px`;
     menu.style.top = `${Math.max(0, Math.min(y, innerHeight - r.height - 2))}px`;
+    // Fokus w menu (bez zaznaczenia pozycji – strzałki zaznaczają), Tab nie wychodzi do okna pod spodem.
+    menu.focus({ preventScroll: true });
   }
+
+  // ---------------------------------------------------------------- podmenu i klawiatura menu (etap 12a)
+  const SUB_OPEN_MS = 120; // najechanie – otwarcie podmenu
+  const SUB_SWITCH_MS = 300; // inne podmenu albo pozycja przy otwartym – „korytarz” do podmenu
+  let subTimer = 0;
+
+  /** Podmenu w lewo albo wyżej, gdy z prawej (u dołu) brakuje miejsca w oknie. */
+  function placeSub(wrap) {
+    const sub = wrap.querySelector(":scope > .popup.sub");
+    if (!sub) return;
+    sub.classList.remove("left");
+    sub.style.top = "";
+    sub.style.left = "";
+    const w = wrap.getBoundingClientRect();
+    const r = sub.getBoundingClientRect();
+    if (w.right + r.width > innerWidth) {
+      // W lewo, a gdy i tam brak miejsca – pod pozycją (wąskie okno): podmenu nie zakrywa napisu pozycji.
+      if (w.left - r.width >= 0) sub.classList.add("left");
+      else {
+        sub.style.left = `${Math.max(-w.left, innerWidth - r.width - w.left - 2)}px`;
+        sub.style.top = `${w.height}px`;
+      }
+    }
+    const top = parseFloat(sub.style.top) || 0;
+    const bottom = w.top + (sub.style.top ? top : r.top - w.top) + r.height;
+    if (bottom > innerHeight) sub.style.top = `${Math.max(-w.top, innerHeight - r.height - w.top - 4)}px`;
+  }
+  /** Otwiera podmenu pozycji (zamyka inne na tym poziomie i ich podmenu). */
+  function openSub(wrap) {
+    clearTimeout(subTimer);
+    const level = wrap.parentElement;
+    level.querySelectorAll(":scope > .sub-wrap.open").forEach((w) => { if (w !== wrap) closeSub(w); });
+    if (wrap.classList.contains("open")) return;
+    wrap.classList.add("open");
+    placeSub(wrap);
+  }
+  function closeSub(wrap) {
+    wrap.querySelectorAll(".sub-wrap.open").forEach((w) => w.classList.remove("open"));
+    wrap.classList.remove("open");
+  }
+  /** Wskaźnik wszedł w otwarte podmenu – oczekująca zmiana (korytarz) przepada. */
+  function holdSub(wrap) {
+    clearTimeout(subTimer);
+    if (!wrap.classList.contains("open")) openSub(wrap);
+  }
+  /** Najechanie na pozycję: jej podmenu po chwili, a przy otwartym innym – zmiana dopiero po korytarzu. */
+  function hoverItem(btn) {
+    const level = btn.closest(".popup");
+    const wrap = btn.parentElement.classList.contains("sub-wrap") ? btn.parentElement : null;
+    const open = level.querySelector(":scope > .sub-wrap.open");
+    clearTimeout(subTimer);
+    if (open === wrap && wrap) return;
+    subTimer = setTimeout(() => {
+      if (open) closeSub(open);
+      if (wrap) openSub(wrap);
+    }, open ? SUB_SWITCH_MS : SUB_OPEN_MS);
+  }
+
+  /** Pozycje poziomu menu (bez wyłączonych). */
+  const levelItems = (level) => [...level.querySelectorAll(":scope > button[role=menuitem], :scope > .sub-wrap > button[role=menuitem]")]
+    .filter((b) => !b.disabled);
+  /**
+   * Klawiatura w menu podręcznym (komputer): ↑/↓ – pozycje (w kółko), → / Enter na pozycji z podmenu – podmenu,
+   * ← i Esc w podmenu – poziom wyżej, Esc w menu – zamknięcie, litera – następna pozycja na tę literę.
+   */
+  function menuKey(ev) {
+    const root = document.querySelector(".popup.root");
+    if (!root || html.classList.contains("mobile") || ev.ctrlKey || ev.altKey || ev.metaKey) return false;
+    const focused = root.contains(document.activeElement) ? document.activeElement : null;
+    const level = focused && focused.matches("button[role=menuitem]") ? focused.closest(".popup") : root;
+    const items = levelItems(level);
+    const at = items.indexOf(focused);
+    const focus = (b) => { if (b) { b.focus({ preventScroll: false }); hoverItem(b); clearTimeout(subTimer); } };
+    const subOf = (b) => (b && b.classList.contains("has-sub") ? b.parentElement : null);
+    switch (ev.key) {
+      case "ArrowDown": focus(items[(at + 1) % items.length]); break;
+      case "ArrowUp": focus(items[(at - 1 + items.length) % items.length]); break;
+      case "Home": focus(items[0]); break;
+      case "End": focus(items[items.length - 1]); break;
+      case "ArrowRight":
+      case "Enter":
+      case " ": {
+        const wrap = subOf(focused);
+        if (!wrap) {
+          if (ev.key === "ArrowRight") break;
+          return false; // Enter na zwykłej pozycji – kliknięcie przycisku
+        }
+        openSub(wrap);
+        focus(levelItems(wrap.querySelector(":scope > .popup.sub"))[0]);
+        break;
+      }
+      case "ArrowLeft":
+      case "Escape": {
+        const wrap = level !== root ? level.parentElement : null;
+        if (wrap) {
+          closeSub(wrap);
+          wrap.querySelector(":scope > button").focus();
+        } else if (ev.key === "Escape") closePopups();
+        break;
+      }
+      default: {
+        if (ev.key.length !== 1 || !/\S/.test(ev.key)) return false;
+        const k = ev.key.toLocaleLowerCase("pl");
+        const order = [...items.slice(at + 1), ...items.slice(0, at + 1)];
+        const hit = order.find((b) => b.textContent.trim().toLocaleLowerCase("pl").startsWith(k));
+        if (!hit) return false;
+        focus(hit);
+      }
+    }
+    ev.preventDefault();
+    ev.stopImmediatePropagation();
+    return true;
+  }
+  document.addEventListener("keydown", menuKey, true);
   /**
    * Telefon: przycisk „⋮” w wierszu (`into` – miejsce w wierszu, domyślnie sam wiersz) – widoczny odpowiednik
    * przytrzymania i prawego przycisku: wysyła do wiersza `contextmenu` w miejscu przycisku, więc otwiera to samo

@@ -44,9 +44,15 @@ class ConnectedArgs {
  *    MediaStore, Android 10+ bez uprawnień); zwraca adres `content://`, na starszych – pusty (plik zostaje).
  *  - `openFile` – odebrany plik w programie systemu (`content://` z Pobranych albo plik programu przez kopię
  *    w `cache` i FileProvider); `openDownloads` – systemowe Pobrane („Folder odebranych”).
+ *  - `setBackEnabled` – czy okno ma co zamknąć systemowym Wstecz (inaczej – podgląd powrotu do pulpitu).
  *  - `setTapHandler` – kanał rdzenia dla dotknięć powiadomień o wiadomościach: identyfikator powiadomienia
  *    (`NotificationId` w intencji wtyczki powiadomień Tauri) wraca do rdzenia, który otwiera rozmowę.
  */
+@InvokeArg
+class BackArgs {
+  var enabled: Boolean = true
+}
+
 @InvokeArg
 class WriteContentArgs {
   var uri: String = ""
@@ -80,11 +86,47 @@ class ConnectionPlugin(private val activity: Activity) : Plugin(activity) {
 
   override fun load(webView: WebView) {
     super.load(webView)
-    activity.intent?.let { onTap(it) }
+    activity.intent?.let { onTap(it); onShare(it) }
   }
 
   override fun onNewIntent(intent: Intent) {
     onTap(intent)
+    onShare(intent)
+  }
+
+  private var shareChannel: Channel? = null
+  /** Udostępnienie sprzed ustawienia kanału (start aktywności z „Udostępnij”). */
+  private var pendingShare: JSObject? = null
+
+  /**
+   * „Udostępnij do Hejki” (`ACTION_SEND`, `ACTION_SEND_MULTIPLE`): tekst i adresy `content://` plików do rdzenia
+   * (`share.rs` sprawdza je i czyta pliki przez `readContent`). Intencja jest czyszczona – obrót ekranu nie
+   * udostępnia drugi raz.
+   */
+  private fun onShare(intent: Intent) {
+    if (intent.action != Intent.ACTION_SEND && intent.action != Intent.ACTION_SEND_MULTIPLE) return
+    val ev = JSObject()
+    intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.let { ev.put("text", it.toString().take(70000)) }
+    val uris = org.json.JSONArray()
+    @Suppress("DEPRECATION")
+    if (intent.action == Intent.ACTION_SEND) {
+      (intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))?.let { uris.put(it.toString()) }
+    } else {
+      intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)?.take(10)?.forEach { uris.put(it.toString()) }
+    }
+    ev.put("uris", uris)
+    intent.action = Intent.ACTION_MAIN
+    val ch = shareChannel
+    if (ch == null) pendingShare = ev else ch.send(ev)
+  }
+
+  @Command
+  fun setShareHandler(invoke: Invoke) {
+    val args = invoke.parseArgs(TapHandlerArgs::class.java)
+    shareChannel = args.handler
+    pendingShare?.let { args.handler.send(it) }
+    pendingShare = null
+    invoke.resolve()
   }
 
   /** Intencja z powiadomienia wtyczki `tauri-plugin-notification` – jej identyfikator do rdzenia. */
@@ -114,6 +156,14 @@ class ConnectionPlugin(private val activity: Activity) : Plugin(activity) {
     tapChannel = args.handler
     pendingTap?.let { args.handler.send(tapEvent(it)) }
     pendingTap = null
+    invoke.resolve()
+  }
+
+  /** Okno ma co zamknąć systemowym Wstecz (`MainActivity.setBackEnabled`). */
+  @Command
+  fun setBackEnabled(invoke: Invoke) {
+    val args = invoke.parseArgs(BackArgs::class.java)
+    MainActivity.setBackEnabled(activity, args.enabled)
     invoke.resolve()
   }
 

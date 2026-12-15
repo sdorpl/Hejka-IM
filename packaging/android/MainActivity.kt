@@ -37,9 +37,19 @@ class MainActivity : TauriActivity() {
       if (!text.isNullOrBlank()) ConnectionService.setStatus(activity, text)
       activity.runOnUiThread { (activity as? MainActivity)?.syncService() }
     }
+
+    /**
+     * „Wstecz z podglądem” (Android 13+, `enableOnBackInvokedCallback`): obsługa Wstecz programu włączona tylko,
+     * gdy okno ma co zamknąć (widok, arkusz, menu, okno pytania – zgłasza `main.js`). Wyłączona – system sam
+     * schodzi do pulpitu i pokazuje podgląd tego gestu.
+     */
+    fun setBackEnabled(activity: Activity, enabled: Boolean) {
+      activity.runOnUiThread { (activity as? MainActivity)?.backCallback?.isEnabled = enabled }
+    }
   }
 
   private var webViewRef: WebView? = null
+  private var backCallback: OnBackPressedCallback? = null
 
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
@@ -132,7 +142,7 @@ class MainActivity : TauriActivity() {
       WindowInsetsCompat.CONSUMED
     }
 
-    onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+    val callback = object : OnBackPressedCallback(true) {
       override fun handleOnBackPressed() {
         val wv = webViewRef
         if (wv == null) {
@@ -145,6 +155,8 @@ class MainActivity : TauriActivity() {
           if (res != "true") moveTaskToBack(true)
         }
       }
-    })
+    }
+    backCallback = callback
+    onBackPressedDispatcher.addCallback(this, callback)
   }
 }

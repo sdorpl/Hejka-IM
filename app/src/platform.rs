@@ -576,6 +576,17 @@ pub fn views_reset(app: AppHandle) {
     }
 }
 
+/// Okno główne ma co zamknąć systemowym Wstecz (etap 12b D – „Wstecz z podglądem”): na Androidzie
+/// włącza albo wyłącza obsługę Wstecz programu; wyłączona – system schodzi do pulpitu z podglądem gestu.
+/// Na komputerze – nic.
+#[tauri::command]
+pub fn back_state(app: AppHandle, enabled: bool) {
+    #[cfg(target_os = "android")]
+    android::set_back(&app, enabled);
+    #[cfg(not(target_os = "android"))]
+    let _ = (app, enabled);
+}
+
 /// Widok zamknięty w oknie głównym (Wstecz, „Zamknij” w widoku) – tylko Android.
 #[tauri::command]
 pub fn view_closed(app: AppHandle, label: String) {
@@ -937,6 +948,29 @@ mod android {
                     "setTapHandler",
                     serde_json::json!({ "handler": handler }),
                 );
+                // „Udostępnij do Hejki” (ACTION_SEND): tekst i adresy `content://` – sprawdza `share.rs`.
+                let share_app = app.clone();
+                let shares: Channel<serde_json::Value> = Channel::new(move |body| {
+                    #[derive(serde::Deserialize)]
+                    struct Shared {
+                        text: Option<String>,
+                        #[serde(default)]
+                        uris: Vec<String>,
+                    }
+                    if let InvokeResponseBody::Json(json) = body
+                        && json.len() <= 256 * 1024
+                        && let Ok(s) = serde_json::from_str::<Shared>(&json)
+                    {
+                        let app = share_app.clone();
+                        // Odczyt plików czeka na Kotlina – poza wątkiem kanału.
+                        std::thread::spawn(move || crate::share::received(&app, s.text, s.uris));
+                    }
+                    Ok(())
+                });
+                let _ = handle.run_mobile_plugin::<serde_json::Value>(
+                    "setShareHandler",
+                    serde_json::json!({ "handler": shares }),
+                );
                 app.manage(Connection {
                     handle,
                     last: Mutex::new(None),
@@ -977,6 +1011,18 @@ mod android {
     #[derive(serde::Deserialize)]
     struct Battery {
         unrestricted: bool,
+    }
+
+    /// Obsługa Wstecz programu włączona albo nie (`MainActivity.setBackEnabled`).
+    pub fn set_back(app: &AppHandle, enabled: bool) {
+        if let Some(handle) = plugin(app) {
+            std::thread::spawn(move || {
+                let _ = handle.run_mobile_plugin::<serde_json::Value>(
+                    "setBackEnabled",
+                    serde_json::json!({ "enabled": enabled }),
+                );
+            });
+        }
     }
 
     pub fn battery_unrestricted(app: &AppHandle) -> Option<bool> {
@@ -1131,7 +1177,7 @@ pub fn open_downloads(app: &AppHandle) -> Result<(), String> {
 
 /// Granica danych: adres pliku od systemu – `content://` z dostawcą, bez znaków sterujących, rozsądnej długości.
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
-fn check_content_uri(uri: &str) -> Result<(), String> {
+pub(crate) fn check_content_uri(uri: &str) -> Result<(), String> {
     let provider = uri.strip_prefix("content://").unwrap_or("");
     if provider.is_empty()
         || provider.starts_with('/')

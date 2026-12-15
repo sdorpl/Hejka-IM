@@ -44,6 +44,10 @@ pub struct Settings {
     pub appearance: AppearanceSettings,
     /// Pokazywanie niedostępnych kontaktów na liście.
     pub show_offline: bool,
+    /// Etap 12a: kontakty sieci z dodatków (GG, IRC…) w jednej grupie na konto (nazwa sieci; przy kilku
+    /// kontach sieci – „Sieć (login)”) zamiast grup z listy sieci. Tylko widok. Nie-logiczna – wyłączone.
+    #[serde(deserialize_with = "bool_or_default")]
+    pub net_groups: bool,
     /// Opisy kontaktów pod nazwą na liście.
     pub show_descriptions: bool,
     /// Klucze sortowania kontaktów (okno sortowania).
@@ -960,6 +964,7 @@ impl Default for Settings {
             skin: "standard".into(),
             appearance: AppearanceSettings::default(),
             show_offline: true,
+            net_groups: false,
             show_descriptions: true,
             sort: vec![SortKey::Status, SortKey::Name],
             group_order: Vec::new(),

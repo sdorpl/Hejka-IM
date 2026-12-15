@@ -150,7 +150,11 @@ button { font: inherit; color: inherit; }
 .sub-menu:hover > .menu-items.sub, .sub-menu.open > .menu-items.sub { display: flex; flex-direction: column; }
 .sub-wrap { position: relative; display: flex; flex-direction: column; }
 .popup.sub { position: absolute; left: 100%; top: -4px; display: none; max-height: 60vh; overflow-x: hidden; overflow-y: auto; }
-.sub-wrap:hover > .popup.sub { display: flex; }
+/* Podmenu otwiera program (`common.js` – opóźnienie, korytarz, klawiatura), nie samo najechanie. */
+.sub-wrap.open > .popup.sub { display: flex; }
+.popup:focus { outline: none; }
+.popup button[role="menuitem"]:focus-visible { background: var(--hk-hover); outline: none; }
+.popup .sub-wrap.open > button.has-sub { background: var(--hk-hover); }
 .popup.sub.left { left: auto; right: 100%; }
 
 /* Karta „Ja” */
@@ -459,6 +463,24 @@ dialog.servers-dialog { width: min(393px, calc(100vw - 24px)); }
 .servers-list li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .servers-dialog .buttons .left { margin-right: auto; }
 .mobile .rv-list li { min-height: 40px; align-items: center; }
+/* Drzewo kanałów sieci dodatku w „Czatach” (etap 12c B): przestrzeń – pigułka jak nagłówek grupy kontaktów,
+   plakietki nieprzeczytanych (żółta) i wzmianek (czerwona), wątki wcięte, wyciszone przyciemnione. */
+.rv-list li.rv-space { display: flex; gap: 8px; align-items: center; margin: 6px 4px 2px; padding: 4px 8px;
+  border: 1px solid var(--hk-card-border); border-radius: 8px; font-weight: bold; cursor: pointer;
+  background: linear-gradient(180deg, var(--hk-group-top), var(--hk-group-bot)); color: var(--hk-fg); }
+.rv-list li.rv-space .rv-fold { display: inline-grid; place-items: center; width: 14px; height: 14px; border: 1px solid currentColor;
+  border-radius: 3px; font-size: 11px; line-height: 1; }
+.rv-list li.rv-space .rv-space-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rv-list li.rv-space .rv-count::before { content: ""; }
+.rv-list li:is(.rv-channel, .rv-thread, .rv-voice) .rv-count { display: none; }
+.rv-list li.rv-thread { padding-left: 26px; }
+.rv-list li.rv-voice { cursor: default; color: var(--hk-muted); }
+.rv-list li.rv-muted { opacity: 0.6; }
+.rv-badge { flex: none; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--hk-accent); color: var(--hk-bg);
+  font-size: 11px; font-weight: bold; text-align: center; line-height: 18px; }
+.rv-badge.mention { background: var(--hk-unread, #d92d20); color: #fff; }
+.mobile .rv-list li.rv-space { min-height: 44px; border-radius: 9px; }
+.mobile .rv-list li:is(.rv-channel, .rv-thread, .rv-voice) { min-height: 48px; }
 .mobile .rv-list li.rv-group { min-height: 0; }
 
 /* Lista */

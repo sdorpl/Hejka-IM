@@ -35,6 +35,8 @@ pub struct Prefill {
     body: String,
     /// Dopisać do tekstu w polu (wtyczka), zamiast wpisać tylko w puste pole (adres xmpp:).
     append: bool,
+    /// Pliki do wysyłki w tej rozmowie (udostępnione z innej aplikacji – `share.rs`).
+    files: Vec<crate::files::Staged>,
 }
 
 #[derive(Clone, Serialize)]
@@ -145,6 +147,7 @@ pub(crate) fn insert_text(
         jid: jid.clone(),
         body,
         append: true,
+        files: Vec::new(),
     });
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
@@ -154,6 +157,32 @@ pub(crate) fn insert_text(
         let _ = crate::platform::emit_to(&app, "chat", "chat-prefill", ());
     });
     Ok(())
+}
+
+/// Udostępnienie z innej aplikacji (`share.rs`) do rozmowy: tekst do pola pisania (dopisany), pliki do
+/// wysyłki w oknie rozmowy. Konto i adres – sprawdzone przez wołającego.
+pub(crate) fn share_to_chat(
+    app: &AppHandle,
+    account: u32,
+    jid: &str,
+    body: String,
+    files: Vec<crate::files::Staged>,
+) {
+    *lock(&app.state::<Links>().prefill) = Some(Prefill {
+        account,
+        jid: jid.to_owned(),
+        body,
+        append: true,
+        files,
+    });
+    let app = app.clone();
+    let jid = jid.to_owned();
+    tauri::async_runtime::spawn(async move {
+        if let Err(e) = crate::net::chat_open(app.clone(), account, jid).await {
+            notice(&app, e);
+        }
+        let _ = crate::platform::emit_to(&app, "chat", "chat-prefill", ());
+    });
 }
 
 /// Pierwsze połączone konto (kolejność kont z ustawień).
@@ -211,7 +240,7 @@ pub fn account_online(app: &AppHandle) {
     }
 }
 
-fn notice(app: &AppHandle, text: String) {
+pub(crate) fn notice(app: &AppHandle, text: String) {
     let _ = app.emit("notice", text);
 }
 
@@ -329,6 +358,7 @@ fn open(app: &AppHandle, text: &str) -> Result<(), OpenError> {
                 jid: jid.clone(),
                 body,
                 append: false,
+                files: Vec::new(),
             });
             let app = app.clone();
             tauri::async_runtime::spawn(async move {
@@ -448,6 +478,7 @@ mod tests {
             },
             network: Vec::new(),
             lan: Vec::new(),
+            conversation: Vec::new(),
             icons: Default::default(),
             links: Default::default(),
             invisible: false,

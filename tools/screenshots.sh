@@ -304,6 +304,17 @@ wait_window "Historia"
 shot 10-archiwum
 $X key Escape                    # zamknięcie archiwum
 sleep 1
+echo "Menu kontaktu z klawiatury (etap 12a): litera „P” – „Przenieś do”, → – podmenu, Esc – poziom wyżej"
+wait_window "Hejka IM"
+$X rclick $((WX + 80)) $((WY + 166))
+sleep 0.5
+$X key p
+$X key Right
+sleep 0.3
+shot 10b-menu-klawiatura
+$X key Escape                    # podmenu
+$X key Escape                    # menu
+sleep 0.3
 }
 
 # Konsola XML
@@ -594,10 +605,10 @@ shot 38-podpowiedz
 $X rclick $((WX + 80)) $((WY + 166))
 sleep 0.5
 shot 39-menu-kontaktu
-$X move $((WX + 113)) $((WY + 349))   # „Więcej” – podmenu otwiera najechanie
+$X move $((WX + 113)) $((WY + 398))   # „Więcej” – podmenu otwiera najechanie (po 120 ms)
 sleep 0.5
 shot 39b-menu-wiecej
-click 300 425                    # „Wersja programu” (drugi klient odpowiada „Peer 1.0”)
+click 140 473                    # „Wersja programu” (drugi klient odpowiada „Peer 1.0”)
 sleep 2
 shot 39c-wersja-programu
 sleep 4                          # dymek po wiadomości od drugiego klienta
@@ -1974,7 +1985,8 @@ cat >"$out/przekaznik/addon.json" <<'JSON'
 {"format": 1, "kind": "plugin", "id": "przekaznik", "name": "Przekaźnik", "version": "1.0",
  "plugin": {"api": 3, "module": "relay.wasm",
   "protocol": {"name": "Przekaźnik", "domain": "demo", "login": {"label": "Login", "digits": false, "max": 32},
-   "limits": {"message": 20, "description": 30}, "features": ["rooms", "room-list", "images", "files", "vcard", "typing", "blocking", "calls", "reactions"],
+   "limits": {"message": 20, "description": 30}, "features": ["rooms", "room-list", "images", "files", "vcard", "typing", "blocking", "calls", "reactions", "channels"],
+   "conversation": ["spaces", "threads", "voice", "mentions", "mute"],
    "uri": "demo", "copy": "login"}}}
 JSON
 python3 -I "$root/tools/pack-addon.py" "$out/przekaznik" "$out/przekaznik.hjk" >/dev/null
@@ -2081,13 +2093,19 @@ wait_window "Konferencja Przekaźnik: #c2 – Serwer testowy"
 grep '"event": "room-join"' "$out/relay.log" | grep -q '"room": "c2"' || fail "wejście do pokoju z listy nie dotarło do wtyczki"
 sleep 1
 shot 85d-kanal-z-listy
+# Drzewo kanałów (API 3 „channels”, etap 12c C): kolumna obok rozmowy – przestrzenie, kategorie, plakietki,
+# wątek i kanał głosowy; „☰” chowa kolumnę.
+locate "Konferencja Przekaźnik: #c2 – Serwer testowy"
+$X resize "$WID" 760 460
+sleep 1
+shot 85d2-kanal-drzewo
+$X resize "$WID" 460 336
+sleep 0.5
 $X key ctrl+w
 sleep 1
 wait_window "Hejka IM"
-click 150 194
-$X key BackSpace                 # folder wyżej – z powrotem serwery
-sleep 2
-shot 85e-czaty-folder-wyzej
+sleep 1                          # drzewo przyszło – „Czaty” pokazują przestrzenie jako grupy (etap 12c B)
+shot 85e-czaty-drzewo-kanalow
 click 20 43                      # z powrotem Kontakty
 click 150 300                    # lista (fokus)
 $X type "bot"

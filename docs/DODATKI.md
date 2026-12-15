@@ -355,23 +355,28 @@ usunięcie oznacza nową wersję, a stara nazwa działa jeszcze co najmniej prze
   `img.captcha` (obrazek do przepisania (CAPTCHA) w formularzach z serwera (także okno „Transporty”)), `.tip-res`
   (połączenie (zasób) w podpowiedzi), `.rv-name` (nazwa pokoju w „Czatach”), `.rv-mark` (znaczek pokoju (hasło,
   obecność, stały)), `.rv-count` (liczba osób w pokoju), `.rv-folder` (wiersz folderu w „Czatach” (węzeł usługi pokoi,
-  np. serwer Discorda; od 0.9.3)), `.rv-group` (nagłówek kategorii pokoi w „Czatach” (od 0.9.3)), `.contact-jid` (JID
-  pod nazwą kontaktu), `.contact-avatar` (awatar kontaktu na liście (też .avatar; klasa empty – bez awatara)),
-  `.unread-count` (licznik nieprzeczytanych przy kontakcie), `.unread-mark` (znak nieprzeczytanej wiadomości w miejscu
-  ikony stanu (też .status-dot, data-status="unread")), `.group-unread` (suma nieprzeczytanych w nagłówku grupy),
-  `#events-view` (widok „Powiadomienia” (ostatnie rozmowy; etap 11)), `.ev-filter` (przełącznik „Wszystkie /
-  Nieprzeczytane” (przyciski z klasą active)), `.ev-list` (lista wierszy widoku „Powiadomienia”), `.ev-name` (nazwa w
-  wierszu), `.ev-time` (czas w wierszu), `.ev-preview` (początek ostatniej wiadomości), `.ev-account` (nazwa konta
-  przy wierszu (kilka kont)), `.ev-icon` (ikona pokoju w wierszu (data-icon)), `.ev-empty` (napis „Brak powiadomień”),
-  `.view-badge` (licznik nieodczytanych zdarzeń na przycisku widoku „Powiadomienia”), `#touch-nav` (dolny pasek
-  widoków nowego interfejsu telefonu (wariant B): Menu, Kontakty, Czaty, Powiadomienia), `.touch-nav-item` (przycisk
-  dolnego paska (data-tab; wybrany – .active)), `.touch-nav-menu` (przycisk „Menu” dolnego paska (ikona stanu)),
-  `.touch-nav-pill` (pole ikony przycisku dolnego paska (z .view-badge przy Powiadomieniach)), `.touch-nav-label`
-  (napis przycisku dolnego paska), `#touch-search` (lupa „Znajdź na liście” (nowy interfejs telefonu: na karcie „Ja”
-  albo na pasku widoków)), `.compact-name` (nazwa konta na przycisku menu u góry (nowy interfejs telefonu, wariant
-  A)), `.compact-state` (stan na przycisku menu u góry (wariant A)), `.sub-menu` (pozycja z podmenu w menu programu (w
-  arkuszu – sekcja; rozwinięta – .open)), `#select-bar` (pasek trybu zaznaczania kontaktów na telefonie (✕, liczba,
-  ⋮)), `#select-count` (liczba zaznaczonych kontaktów na pasku trybu zaznaczania).
+  np. serwer Discorda; od 0.9.3)), `.rv-group` (nagłówek kategorii pokoi w „Czatach” (od 0.9.3)), `.rv-space`
+  (przestrzeń sieci dodatku w „Czatach” – pigułka z −/+ (drzewo kanałów, od 0.9.5; klasa folded)), `.rv-space-name`
+  (nazwa przestrzeni), `.rv-fold` (znak −/+ zwijania przestrzeni), `.rv-badge` (plakietka nieprzeczytanych kanału
+  (klasa mention – wzmianki „@N”)), `.rv-channel` (kanał w drzewie „Czatów”), `.rv-thread` (wątek w drzewie „Czatów”
+  (wcięty)), `.rv-voice` (kanał głosowy w drzewie „Czatów” (bez wejścia)), `.rv-muted` (wyciszony kanał w drzewie
+  „Czatów”), `.contact-jid` (JID pod nazwą kontaktu), `.contact-avatar` (awatar kontaktu na liście (też .avatar; klasa
+  empty – bez awatara)), `.unread-count` (licznik nieprzeczytanych przy kontakcie), `.unread-mark` (znak
+  nieprzeczytanej wiadomości w miejscu ikony stanu (też .status-dot, data-status="unread")), `.group-unread` (suma
+  nieprzeczytanych w nagłówku grupy), `#events-view` (widok „Powiadomienia” (ostatnie rozmowy; etap 11)), `.ev-filter`
+  (przełącznik „Wszystkie / Nieprzeczytane” (przyciski z klasą active)), `.ev-list` (lista wierszy widoku
+  „Powiadomienia”), `.ev-name` (nazwa w wierszu), `.ev-time` (czas w wierszu), `.ev-preview` (początek ostatniej
+  wiadomości), `.ev-account` (nazwa konta przy wierszu (kilka kont)), `.ev-icon` (ikona pokoju w wierszu (data-icon)),
+  `.ev-empty` (napis „Brak powiadomień”), `.view-badge` (licznik nieodczytanych zdarzeń na przycisku widoku
+  „Powiadomienia”), `#touch-nav` (dolny pasek widoków nowego interfejsu telefonu (wariant B): Menu, Kontakty, Czaty,
+  Powiadomienia), `.touch-nav-item` (przycisk dolnego paska (data-tab; wybrany – .active)), `.touch-nav-menu`
+  (przycisk „Menu” dolnego paska (ikona stanu)), `.touch-nav-pill` (pole ikony przycisku dolnego paska (z .view-badge
+  przy Powiadomieniach)), `.touch-nav-label` (napis przycisku dolnego paska), `#touch-search` (lupa „Znajdź na liście”
+  (nowy interfejs telefonu: na karcie „Ja” albo na pasku widoków)), `.compact-name` (nazwa konta na przycisku menu u
+  góry (nowy interfejs telefonu, wariant A)), `.compact-state` (stan na przycisku menu u góry (wariant A)),
+  `.sub-menu` (pozycja z podmenu w menu programu (w arkuszu – sekcja; rozwinięta – .open)), `#select-bar` (pasek trybu
+  zaznaczania kontaktów na telefonie (✕, liczba, ⋮)), `#select-count` (liczba zaznaczonych kontaktów na pasku trybu
+  zaznaczania).
 - Okno `chat`: `#room-head` (temat pokoju), `#middle` (wiadomości i uczestnicy), `#messages` (wiadomości), `.msg`
   (wiadomość), `.msg-head` (nagłówek wiadomości), `.msg-who` (nadawca), `.msg-time` (czas), `.msg-body` (treść),
   `#occupants` (uczestnicy pokoju), `#occupants-head` (nagłówek uczestników), `#occupants-bar` (pasek nad listą
@@ -400,10 +405,14 @@ usunięcie oznacza nową wersję, a stara nazwa działa jeszcze co najmniej prze
   koncie), `.ctx-title` (nagłówek szuflady (konto)), `.ctx-head` (nagłówek sekcji szuflady (Pokoje, Rozmowy) – pigułka
   jak nagłówek grupy), `.ctx-item` (rozmowa albo pokój w szufladzie (klasy active, unread)), `.ctx-hash` (znak pokoju
   albo „＋” w wierszu szuflady), `.ctx-name` (nazwa w wierszu szuflady), `.ctx-badge` (licznik nieprzeczytanych w
-  wierszu szuflady (klasa fresh – sam znak „nowe”)), `.ctx-join` („Dołącz do pokoju…” w szufladzie), `.occ-group`
-  (nagłówek grupy uczestników według roli (klasa folded – zwinięta)), `.occ-aff` (znak przynależności uczestnika: ★
-  właściciel, ◆ administrator), `.occ-me` („(Ty)” przy własnym pseudonimie), `.day-sep` (kreska dnia przed pierwszą
-  wiadomością dnia (nowy widok rozmowy)), `.msg-action-who` („* nadawca” akcji /me (wiadomość z klasą action)).
+  wierszu szuflady (klasa fresh – sam znak „nowe”)), `.ctx-join` („Dołącz do pokoju…” w szufladzie), `.ctx-muted`
+  (znak wyciszonego kanału (drzewo kanałów sieci z dodatku)), `.mention` (plakietka wzmianek „@N” w drzewie kanałów (z
+  .ctx-badge)), `.thread` (wątek w drzewie kanałów (z .ctx-item)), `.voice` (kanał głosowy w drzewie kanałów (z
+  .ctx-item; bez wejścia)), `.channel` (kanał w drzewie kanałów (z .ctx-item)), `.muted` (wyciszony kanał w drzewie
+  kanałów (z .ctx-item)), `.occ-group` (nagłówek grupy uczestników według roli (klasa folded – zwinięta)), `.occ-aff`
+  (znak przynależności uczestnika: ★ właściciel, ◆ administrator), `.occ-me` („(Ty)” przy własnym pseudonimie),
+  `.day-sep` (kreska dnia przed pierwszą wiadomością dnia (nowy widok rozmowy)), `.msg-action-who` („* nadawca” akcji
+  /me (wiadomość z klasą action)).
 - Okno `archive`: `#peers` (rozmówcy), `#days` (dni), `#view-head` (nagłówek dnia), `#messages` (wiadomości dnia),
   `#archive-bar` (pasek wyszukiwania i przycisków), `.msg` (wiadomość), `.msg-head` (nagłówek wiadomości), `.msg-who`
   (nadawca), `.msg-peer` (rozmówca (przy wynikach szukania)), `.msg-time` (czas), `.msg-body` (treść).
@@ -447,22 +456,24 @@ przezroczysta: tło <html> przezroczyste (na <html>, skin.frame_transparent przy
 okna rozmowy i okna listy; Ustawienia → Rozmowa)), `.action` (wiadomość-akcja /me (szablon message-info z klasami msg
 action in|out)), `.expanded` (temat pokoju rozwinięty do wielu wierszy (nowy widok rozmowy)), `.folded` (grupa
 uczestników zwinięta), `.occupants-hidden` (kolumna uczestników zwinięta przyciskiem „Uczestnicy” (na <body> okna
-rozmowy, komputer)), `.context-open` (szuflada rozmów otwarta (na <body> okna rozmowy, telefon)), `.with-rail`
-(szuflada z szyną kont (rozmowy z kilku kont)), `.composing` (nagłówek rozmowy, gdy rozmówca pisze), `.room` (nagłówek
-rozmowy w pokoju), `[data-hk-opt-effects]` (rozszerzone efekty wizualne – cienie, poświaty (na <html>): on, off),
-`[data-hk-opt-glow]` (podświetlanie kontrolek pod kursorem (na <html>): on, off), `[data-hk-opt-animations]` (animacje
-i przejścia (na <html>): on, off), `[data-hk-skin-*]` (opcje skórki ze skin.options (na <html>):
-data-hk-skin-<id>="on|off|<wybór>"), `.touch-modern` (nowy interfejs telefonu (na <html>, obok .mobile; tylko telefon
-z opcją „Nowy interfejs telefonu”) – części dotykowe stylować pod nim), `[data-hk-touch-bar]` (pasek widoków nowego
-interfejsu telefonu (na <html>): bottom, top), `[data-hk-swipes]` (gesty przesuwania nowego interfejsu telefonu (na
-<html>): on, off), `.touch-press` (element pod palcem (odpowiedź przy dotknięciu, nowy interfejs telefonu)),
-`.swiping` (wiersz przesuwany palcem (transform ustawia program)), `.armed` (przesunięcie za progiem – puszczenie
-wykona akcję (na wierszu i .swipe-under)), `.flicking` (Obszar przesuwany w bok (przełączanie widoków), w trakcie
-gestu), `.view-slide-next` (Widok wsuwany po przesunięciu w lewo (następny); .view-slide-prev – w prawo (poprzedni)),
-`.view-slide-prev` (Widok wsuwany po przesunięciu w prawo (poprzedni)), `.view-in` (Widok (ramka albo warstwa widoków)
-wsuwany z prawej przy otwarciu), `.view-out` (Widok wysuwany w prawo przy Wstecz), `[data-hk-low]` (niski ekran
-telefonu (na <html>; < 320 px, np. klawiatura przy dzielonym ekranie) – program chowa paski), `.occupants-open` (panel
-uczestników pokoju otwarty na telefonie (na <body> okna rozmowy)).
+rozmowy, komputer)), `.context-open` (szuflada rozmów otwarta (na <body> okna rozmowy, telefon)), `.context-column`
+(kolumna drzewa kanałów widoczna obok rozmowy (na <body> okna rozmowy, komputer)), `.context-hidden` (kolumna drzewa
+kanałów schowana „☰” (na <body> okna rozmowy, komputer)), `.with-rail` (szuflada z szyną kont (rozmowy z kilku kont)),
+`.composing` (nagłówek rozmowy, gdy rozmówca pisze), `.room` (nagłówek rozmowy w pokoju), `[data-hk-opt-effects]`
+(rozszerzone efekty wizualne – cienie, poświaty (na <html>): on, off), `[data-hk-opt-glow]` (podświetlanie kontrolek
+pod kursorem (na <html>): on, off), `[data-hk-opt-animations]` (animacje i przejścia (na <html>): on, off),
+`[data-hk-skin-*]` (opcje skórki ze skin.options (na <html>): data-hk-skin-<id>="on|off|<wybór>"), `.touch-modern`
+(nowy interfejs telefonu (na <html>, obok .mobile; tylko telefon z opcją „Nowy interfejs telefonu”) – części dotykowe
+stylować pod nim), `[data-hk-touch-bar]` (pasek widoków nowego interfejsu telefonu (na <html>): bottom, top),
+`[data-hk-swipes]` (gesty przesuwania nowego interfejsu telefonu (na <html>): on, off), `.touch-press` (element pod
+palcem (odpowiedź przy dotknięciu, nowy interfejs telefonu)), `.swiping` (wiersz przesuwany palcem (transform ustawia
+program)), `.armed` (przesunięcie za progiem – puszczenie wykona akcję (na wierszu i .swipe-under)), `.flicking`
+(Obszar przesuwany w bok (przełączanie widoków), w trakcie gestu), `.view-slide-next` (Widok wsuwany po przesunięciu w
+lewo (następny); .view-slide-prev – w prawo (poprzedni)), `.view-slide-prev` (Widok wsuwany po przesunięciu w prawo
+(poprzedni)), `.view-in` (Widok (ramka albo warstwa widoków) wsuwany z prawej przy otwarciu), `.view-out` (Widok
+wysuwany w prawo przy Wstecz), `[data-hk-low]` (niski ekran telefonu (na <html>; < 320 px, np. klawiatura przy
+dzielonym ekranie) – program chowa paski), `.occupants-open` (panel uczestników pokoju otwarty na telefonie (na <body>
+okna rozmowy)).
 
 **Zmienne:** `--hk-sh` (margines cienia ramki w px (ustawia program, skórka tylko czyta; 0 bez cienia i po
 maksymalizacji)), `--hk-frame-shadow` (cień ramki ze skin.frame_shadow (ustawia program, skórka tylko czyta)),

@@ -243,6 +243,10 @@ pub enum Ui {
     BlocklistChanged {
         account: u32,
     },
+    /// Nowe drzewo kanałów konta sieci z wtyczki.
+    ChannelsChanged {
+        account: u32,
+    },
     /// Weszliśmy do pokoju (`created` – nowy, czeka na konfigurację).
     RoomJoined {
         account: u32,
@@ -336,6 +340,8 @@ pub struct Model {
     pub event_kinds: EventKinds,
     /// Wejścia i wyjścia uczestników jako wpisy w pokoju (etap 12c, `chat.room_notices`).
     pub room_notices: bool,
+    /// Drzewo kanałów kont sieci z wtyczek (funkcja `channels`, etap 12c) – do rozłączenia.
+    pub channels: BTreeMap<AccountId, Vec<hejka_core::channels::Node>>,
 }
 
 impl Model {
@@ -1040,6 +1046,7 @@ impl Model {
 
     /// Konto bez połączenia: pokoje bez uczestników (zakładki zostają).
     fn rooms_offline(&mut self, account: AccountId) {
+        self.channels.remove(&account);
         for c in self.chats.iter_mut().filter(|c| c.account == account.0) {
             if let Some(r) = c.room.as_mut() {
                 r.joined = false;
@@ -1510,6 +1517,10 @@ impl Model {
                 }
                 set.extend(blocked);
                 ui.push(Ui::BlocklistChanged { account: account.0 });
+            }
+            Event::Channels { nodes } => {
+                self.channels.insert(account, nodes);
+                ui.push(Ui::ChannelsChanged { account: account.0 });
             }
             Event::RoomJoined {
                 room,
@@ -2482,6 +2493,21 @@ mod tests {
         assert_eq!(m.take_auth_request(a, &j).as_deref(), Some("Ola"));
         assert_eq!(m.take_auth_request(a, &j), None);
         assert!(!m.auth_requests.iter().any(|(_, x, _)| *x == j));
+    }
+
+    #[test]
+    fn channels_tree_kept_until_disconnect() {
+        let mut m = Model::default();
+        let nodes = hejka_core::channels::parse(
+            &serde_json::json!([{ "id": "c1", "kind": "channel", "name": "ogólny" }]),
+            &[],
+        )
+        .unwrap();
+        let ui = m.apply(A, Event::Channels { nodes }, 1);
+        assert!(matches!(ui[..], [Ui::ChannelsChanged { account: 1 }]));
+        assert_eq!(m.channels[&A][0].name, "ogólny");
+        m.apply(A, Event::Connecting, 2);
+        assert!(!m.channels.contains_key(&A));
     }
 
     #[test]

@@ -3,6 +3,7 @@
 
 pub mod account;
 pub mod archive;
+pub mod channels;
 pub mod contact;
 pub mod contacts_io;
 pub mod events;

@@ -163,6 +163,8 @@ pub struct ViewOptions<'a> {
     pub notify_online: &'a [String],
     /// Nieprzeczytane według (konto, adres) – znak na liście, suma w nagłówku grupy.
     pub unread: Option<&'a BTreeMap<(u32, String), u32>>,
+    /// Konta, których kontakty idą do jednej grupy (etap 12a – sieci z dodatków): konto → nazwa grupy.
+    pub account_groups: Option<&'a BTreeMap<u32, String>>,
 }
 
 impl RosterModel {
@@ -430,7 +432,12 @@ impl RosterModel {
             let vip = opts.vip.contains(&key);
             let always = opts.always_visible.contains(&key);
             let notify_online = opts.notify_online.contains(&key);
-            for g in e.groups() {
+            let own_group = opts
+                .account_groups
+                .and_then(|m| m.get(&e.account.0))
+                .map(String::as_str);
+            let in_groups = own_group.map_or_else(|| e.groups(), |g| vec![g]);
+            for g in in_groups {
                 ensure(g, &mut groups);
                 let Some(group) = groups.get_mut(g) else {
                     continue;

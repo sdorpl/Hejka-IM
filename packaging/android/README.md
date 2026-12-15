@@ -24,8 +24,10 @@ Co w kodzie jest pod Androida:
 - `packaging/android/*.kt` (kopiuje skrypt): `MainActivity` (odstęp od pasków i klawiatury, Wstecz, usługa,
   bateria), `ConnectionService` (usługa pierwszoplanowa, treść powiadomienia ze stanem kont), `ConnectionPlugin`
   (plugin `hejka-connection` wołany tylko z rdzenia: usługa, bateria, zapis do dokumentu `content://`, odebrane
-  pliki do Pobranych `Download/Hejka IM` i ich otwieranie, kanał dotknięć powiadomień); wpis usługi –
-  `manifest-service.xml.in`.
+  pliki do Pobranych `Download/Hejka IM` i ich otwieranie, kanał dotknięć powiadomień, kanał udostępnień
+  i włączanie obsługi Wstecz); wpis usługi – `manifest-service.xml.in`, filtry „Udostępnij do Hejki”
+  (`SEND`, `SEND_MULTIPLE`) – `manifest-share.xml.in`; `android:enableOnBackInvokedCallback="true"` („Wstecz
+  z podglądem”, Android 13+) – skrypt dopisuje do `<application>`.
 - `app/tauri.conf.json`: adresy `xmpp:` jako intencja (`tauri-plugin-deep-link`, `mobile`).
 - Rdzeń (`hejka-core`, `hejka-theme`, `hejka-xmpp`) kompiluje się na Androida bez zmian.
 

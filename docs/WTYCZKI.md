@@ -437,7 +437,8 @@ komunikatem „ta funkcja nie jest jeszcze dostępna”.
   zaproszenie” (`contact-add` z `invite: true`), `room-list` (od 0.9.3, wymaga `rooms`) – lista pokoi sieci
   w widoku „Czaty” (niżej, „Lista pokoi”). Od programu 0.9.4: `corrections`, `retraction`, `reactions`,
   `replies` – poprawki, wycofania, reakcje i odpowiedzi w rozmowach, `history` – zaległe wiadomości z serwera
-  sieci do archiwum, `store` – magazyn konta, `calls` – rozmowy głosowe i wideo (niżej, „Od programu 0.9.4”). Bez funkcji
+  sieci do archiwum, `store` – magazyn konta, `calls` – rozmowy głosowe i wideo (niżej, „Od programu 0.9.4”). Od
+  programu 0.9.5: `channels` (wymaga `room-list`) – drzewo kanałów w oknie rozmowy (niżej, „Drzewo kanałów”). Bez funkcji
   na liście program jej nie proponuje (menu kontaktu – szare), a sesja odrzuca jej akcje. `typing` i `blocking`
   wtyczki API 1–2 mają bez wpisu; w API 3 trzeba je podać.
 - `protocol.uri` (API 3) – schemat adresów sieci (2–32 znaki: małe litery, cyfry, `+ - .`; nie `xmpp`, `http`
@@ -704,6 +705,46 @@ z kontaktów). Odpowiedź na inne niż trwające zapytanie jest odrzucana; `erro
 Pod spodem to zwykłe zapytania usług (disco#items z węzłem = folder, disco#info pokoju z polami
 `muc#roominfo_occupants`, `muc#roominfo_description`, `x-hejka#group`), więc węzły-foldery działają też
 w usługach pokoi serwerów Jabbera.
+
+### Drzewo kanałów (API 3, `channels`, od 0.9.5)
+
+Sieci z przestrzeniami i kanałami (np. serwery Discorda) podają programowi **dane**, nie HTML: okno rozmowy
+pokazuje z nich szynę przestrzeni, drzewo kategorii i kanałów z nieprzeczytanymi, wzmiankami i wyciszeniami
+(komputer – kolumna obok rozmowy, telefon – szuflada „☰”). Wymaga funkcji `channels` (a ta – `room-list`
+i `rooms`). Co sieć umie ponad kanały, mówi `protocol.conversation` – lista zdolności:
+
+| Zdolność | Co daje w oknie |
+|---|---|
+| `spaces` | węzły `space` – przestrzenie na szynie z lewej |
+| `threads` | węzły `thread` pod kanałem – wątki (wejście jak do pokoju) |
+| `voice` | węzły `voice` – kanały głosowe (widoczne, bez wejścia z okna rozmowy) |
+| `mentions` | liczba wzmianek (`mentions`) – czerwona plakietka |
+| `mute` | wyciszone kanały (`muted`) – przyciemnione, bez plakietki nieprzeczytanych |
+
+Akcja `channels` `{ items }` podaje **całe** drzewo (zastępuje poprzednie; `[]` – brak drzewa). Węzeł:
+`{ id, kind, name, parent?, unread?, mentions?, muted? }` – `id` 1–64 znaki (litery i cyfry ASCII, `. _ -`;
+dla `channel` i `thread` to identyfikator pokoju sieci – wybór wysyła `room-join` jak lista pokoi), `kind` –
+`space`, `category`, `channel`, `thread`, `voice`, `name` do 100 znaków (znaki sterujące – spacja), `parent` –
+węzeł **wcześniej** na liście: `space` tylko bez rodzica, `category` – bez rodzica albo w `space`, `channel`
+i `voice` – bez rodzica, w `space` albo `category`, `thread` – w `channel`. Liczniki przycięte do 9999. Do 2000
+węzłów. Rodzaj bez zdolności, zły rodzic, powtórzony `id` – cała lista odrzucona (błąd akcji), poprzednie
+drzewo zostaje. `mentions` i `muted` bez zdolności program pomija. Po rozłączeniu drzewa nie ma – wtyczka
+wysyła je po połączeniu i przy każdej zmianie (nowa wiadomość w kanale, wyciszenie).
+
+```json
+"protocol": { "features": ["rooms", "room-list", "channels"], "conversation": ["spaces", "threads", "mentions"] }
+```
+
+Dane akcji `channels`:
+
+```json
+{ "items": [
+  { "id": "g1", "kind": "space", "name": "Hejka IM" },
+  { "id": "k1", "kind": "category", "parent": "g1", "name": "Rozmowy" },
+  { "id": "c1", "kind": "channel", "parent": "k1", "name": "wydania", "unread": 3, "mentions": 1 },
+  { "id": "t1", "kind": "thread", "parent": "c1", "name": "błąd logowania" }
+] }
+```
 
 ### Obrazki (API 3, `images`)
 

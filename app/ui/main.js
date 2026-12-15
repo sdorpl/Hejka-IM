@@ -624,7 +624,7 @@ const isSelected = (c) => view.selected && view.selected.account === c.account &
 // Kilka zaznaczonych kontaktów (API 3 wtyczek, wzór: menu zaznaczonych kontaktów `MultiPopup`): Ctrl+klik
 // dokłada albo zdejmuje kontakt, zwykły klik wraca do jednego. Menu zaznaczonych ma polecenia wtyczek
 // miejsca „contacts” (do 100 kontaktów).
-const MAX_MULTI = 100;
+const MAX_MULTI = 500; // jak `batch::MAX_BATCH` w rdzeniu
 const sameContact = (a, b) => a.account === b.account && a.jid === b.jid;
 // Telefon: przytrzymanie kontaktu włącza tryb zaznaczania (pasek z liczbą, menu i ✕) – dotknięcie dokłada
 // albo zdejmuje kontakt, przytrzymanie otwiera menu zaznaczonych; Wstecz albo ✕ kończy tryb.
@@ -708,18 +708,112 @@ function selectionMenu(x, y) {
     if (c) return contactMenu(c, g, x, y);
   }
 }
+/**
+ * Menu kilku zaznaczonych kontaktów (etap 12a – zbiorowe zarządzanie): wiadomość do wszystkich, grupy,
+ * autoryzacja, blokowanie, eksport i usunięcie – jedno polecenie rdzenia (`contacts_batch`) z podsumowaniem.
+ */
 function multiMenu(x, y) {
   const list = view.multi.slice();
+  const n = list.length;
   const items = typeof HejkaPlugins === "object" ? HejkaPlugins.contactsItems(list) : [];
   const conf = conferenceItem(list);
   if (conf) items.unshift(conf);
-  popup([
-    { label: `Zaznaczone kontakty: ${list.length}`, disabled: true },
+  const contacts = list.map((m) => view.groups.flatMap((g) => g.contacts).find((c) => sameContact(c, m))).filter(Boolean);
+  const batch = (op, question) => async () => {
+    if (question && !(await confirm("Zaznaczone kontakty", question))) return;
+    try {
+      notice(await invoke("contacts_batch", { targets: list, op }));
+      clearMulti();
+    } catch (e) {
+      err(e);
+    }
+  };
+  const inGroups = [...new Set(contacts.flatMap((c) => serverGroups(c)))].sort((a, b) => a.localeCompare(b, "pl"));
+  const toGroup = (op) => [
+    { label: "Nowa grupa…", action: async () => {
+      const v = await ask({ title: "Dodaj grupę", fields: [{ name: "name", label: "Nazwa grupy", max: 256 }],
+        validate: (v) => (v.name.trim() ? null : "Podaj nazwę grupy") });
+      if (v) batch({ op, group: v.name.trim() })();
+    } },
     null,
-    ...(items.length ? items : [{ label: "Brak poleceń dla kilku kontaktów", disabled: true }]),
+    ...groupChoices([STRANGERS]).map((name) => ({ label: name, action: batch({ op, group: name }) })),
+  ];
+  popup([
+    { label: `Zaznaczone kontakty: ${n}`, disabled: true },
+    null,
+    { label: "Wiadomość do zaznaczonych…", icon: "message", bold: true, action: () => messageSelected(list) },
+    ...items,
+    null,
+    { label: "Przenieś do", sub: toGroup("move") },
+    { label: "Skopiuj do", sub: toGroup("copy") },
+    { label: "Usuń z grupy", disabled: !inGroups.length,
+      sub: inGroups.map((g) => ({ label: g, action: batch({ op: "ungroup", group: g }) })) },
+    { label: "Autoryzacja", sub: [
+      { label: "Nadaj autoryzację", action: batch({ op: "grant_auth" }) },
+      { label: "Cofnij autoryzację…", action: batch({ op: "revoke_auth" },
+        `Czy cofnąć autoryzację ${n} kontaktom? Nie będą widzieć twojego stanu.`) },
+      { label: "Poproś ponownie o autoryzację", action: batch({ op: "request_auth" }) },
+    ] },
+    { label: "Zablokuj…", icon: "block", action: batch({ op: "block" }, `Czy zablokować ${n} kontaktów?`) },
+    { label: "Odblokuj", action: batch({ op: "unblock" }) },
+    { label: "Eksportuj zaznaczone…", icon: "import-export", action: () => exportSelected(list) },
+    null,
+    { label: `Usuń z listy (${n})…`, icon: "delete", danger: true,
+      action: batch({ op: "remove" }, `Czy na pewno usunąć ${n} kontaktów z listy?`) },
     null,
     { label: "Usuń zaznaczenie", action: clearMulti },
-  ], x, y);
+  ], x, y, { head: { name: `Zaznaczone kontakty: ${n}` } });
+}
+
+/** Wiadomość do zaznaczonych (wzór: „Wyślij do grupy”). */
+async function messageSelected(list) {
+  const v = await ask({
+    title: `Wiadomość do zaznaczonych (${list.length})`,
+    fields: [
+      { name: "body", label: "Treść", type: "textarea", max: 65536 },
+      { name: "archive", label: "Zapisz wiadomość w archiwum wiadomości", type: "checkbox", value: true },
+    ],
+    ok: "Wyślij",
+    validate: (v) => (v.body.trim() ? null : "Wpisz treść wiadomości"),
+  });
+  if (v === null) return;
+  try {
+    notice(await invoke("contacts_message", { targets: list, body: v.body, archive: v.archive }));
+  } catch (e) {
+    err(e);
+  }
+}
+
+/** Eksport zaznaczonych (kontakty jednego konta – plik eksportu opisuje jedno konto). */
+async function exportSelected(list) {
+  const accounts = [...new Set(list.map((c) => c.account))];
+  if (accounts.length > 1) return notice("Eksport obejmuje kontakty jednego konta – zaznacz kontakty jednego konta.");
+  const v = await ask({ title: "Eksport zaznaczonych", fields: [{ name: "format", label: "Format:", type: "select",
+    value: "json", options: [["json", "Kontakty Hejka IM (JSON)"], ["csv", "CSV"]] }], ok: "Zapisz…" });
+  if (!v) return;
+  invoke("impexp_export", { account: accounts[0], csv: v.format === "csv", jids: list.map((c) => c.jid) }).catch(err);
+}
+
+/** Shift+klik: zakres od zaznaczonego kontaktu do klikniętego. */
+function selectRange(c) {
+  const all = visibleContacts();
+  const from = view.selected ? all.findIndex((x) => sameContact(x, view.selected)) : -1;
+  const to = all.findIndex((x) => sameContact(x, c));
+  if (from < 0 || to < 0) return toggleMulti(c);
+  const [a, b] = from < to ? [from, to] : [to, from];
+  const range = all.slice(a, b + 1).slice(0, MAX_MULTI);
+  view.multi = range.filter((x, i) => range.findIndex((y) => sameContact(x, y)) === i)
+    .map((x) => ({ account: x.account, jid: x.jid }));
+  markMulti();
+}
+/** Ctrl+A: wszystkie kontakty grupy zaznaczonego kontaktu (bez zaznaczonego – pierwszej grupy). */
+function selectGroupAll() {
+  const g = view.groups.find((x) => view.selected && x.contacts.some((c) => sameContact(c, view.selected)))
+    || view.groups.find((x) => x.contacts.length);
+  if (!g) return;
+  if (!view.selected) select(g.contacts[0]);
+  view.multi = g.contacts.slice(0, MAX_MULTI).map((x) => ({ account: x.account, jid: x.jid }));
+  markMulti();
 }
 
 // Znaczki wtyczek przy kontaktach (API 3, `contact-badge`): krótki tekst albo ikona z paczki wtyczki.
@@ -776,7 +870,8 @@ function contactNode(c, g, showDesc) {
     data: { account: c.account, jid: c.jid },
     on: {
       // Telefon: dotknięcie otwiera rozmowę (podwójnego kliknięcia nie ma), przytrzymanie – menu.
-      click: (ev) => (MOBILE ? (selectMode ? toggleMulti(c) : openChat(c, ev.clientX, ev.clientY)) : ev.ctrlKey || ev.metaKey ? toggleMulti(c) : (clearMulti(), select(c))),
+      click: (ev) => (MOBILE ? (selectMode ? toggleMulti(c) : openChat(c, ev.clientX, ev.clientY))
+        : ev.shiftKey ? selectRange(c) : ev.ctrlKey || ev.metaKey ? toggleMulti(c) : (clearMulti(), select(c))),
       dblclick: (ev) => openChat(c, ev.clientX, ev.clientY),
       contextmenu: (ev) => {
         ev.preventDefault();
@@ -1393,6 +1488,8 @@ $("#seek-input").addEventListener("keydown", (ev) => {
 
 $("#list").addEventListener("keydown", (ev) => {
   if (ev.target.closest("dialog")) return;
+  if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "a") { ev.preventDefault(); selectGroupAll(); return; }
+  if (ev.key === "Escape" && view.multi.length) { clearMulti(); return; }
   if (ev.key === "ArrowDown" || ev.key === "ArrowUp") { ev.preventDefault(); step(ev.key === "ArrowDown" ? 1 : -1); }
   else if (ev.key === "Enter") { const c = selectedContact(); if (c) openChat(c); }
   else if (ev.key === "F2") { const c = selectedContact(); if (c) renameContact(c); }
@@ -2268,6 +2365,28 @@ document.addEventListener("visibilitychange", () => {
   invoke("app_visible", { visible: !document.hidden }).catch(() => {});
 });
 
+// „Wstecz z podglądem” (Android 13+, etap 12b D): rdzeń włącza obsługę Wstecz programu tylko, gdy jest co zamknąć
+// (to samo, co sprawdza `__hejkaBack`); na samej liście system schodzi do pulpitu i pokazuje podgląd gestu.
+if (WARM_CHAT) {
+  let last = null;
+  let queued = false;
+  const canBack = () => views.length > 0 || selectMode || compact.open
+    || !!document.querySelector(".touch-sheet, .popup.root, dialog[open], .menu.open")
+    || !!(window.HejkaRooms && window.HejkaRooms.shown()) || !!(window.HejkaEvents && window.HejkaEvents.shown())
+    || !$("#seek").hidden;
+  const check = () => {
+    queued = false;
+    const can = canBack();
+    if (can === last) return;
+    last = can;
+    invoke("back_state", { enabled: can }).catch(() => {});
+  };
+  const later = () => { if (!queued) { queued = true; requestAnimationFrame(check); } };
+  new MutationObserver(later).observe(document.body, { childList: true, subtree: true, attributes: true,
+    attributeFilter: ["hidden", "open", "class"] });
+  setInterval(check, 1000);
+}
+
 /** Systemowe Wstecz (MainActivity.kt): `false` – nic do zamknięcia, program schodzi do tła. */
 window.__hejkaBack = () => {
   const top = views[views.length - 1];
@@ -2318,6 +2437,43 @@ listen("notification-tapped", () => {
   if (tab && !tab.hidden && window.HejkaEvents) window.HejkaEvents.show();
 });
 
+// „Udostępnij do Hejki” (Android, etap 12b H): tekst albo pliki z innej aplikacji – wybór rozmowy (dostępni
+// i ostatnio pisący na górze); tekst trafia do pola pisania, pliki – do wysyłki jak z wyboru pliku.
+let shareAsking = false;
+async function askShare() {
+  if (shareAsking) return;
+  const p = await invoke("share_pending").catch(() => null);
+  if (!p) return;
+  shareAsking = true;
+  try {
+    const seen = new Set();
+    const all = view.groups.flatMap((g) => g.contacts)
+      .filter((c) => !seen.has(`${c.account}|${c.jid}`) && seen.add(`${c.account}|${c.jid}`));
+    all.sort((a, b) => (b.unread || 0) - (a.unread || 0)
+      || Number(a.availability === "unavailable") - Number(b.availability === "unavailable")
+      || a.name.localeCompare(b.name, "pl"));
+    if (!all.length) {
+      notice("Udostępnianie: lista kontaktów jest pusta – połącz konto.");
+      invoke("share_cancel").catch(() => {});
+      return;
+    }
+    const what = [p.text ? `„${p.text.length > 80 ? `${p.text.slice(0, 80)}…` : p.text}”` : "",
+      p.files ? `plików: ${p.files}` : ""].filter(Boolean).join(", ");
+    const list = all.slice(0, 300);
+    const v = await ask({ title: "Udostępnij do Hejki", text: `Do kogo wysłać ${what}?`, ok: "Dalej",
+      fields: [{ name: "to", label: "Rozmowa z:", type: "select", value: "0",
+        options: list.map((c, i) => [String(i), c.name === c.jid ? c.jid : `${c.name} (${c.jid})`]) }] });
+    const c = v && list[Number(v.to)];
+    if (!c) { invoke("share_cancel").catch(() => {}); return; }
+    await invoke("share_deliver", { account: c.account, jid: c.jid });
+  } catch (e) {
+    err(e);
+  } finally {
+    shareAsking = false;
+  }
+}
+listen("share-received", askShare);
+
 /** Widok po uruchomieniu (etap 11): „auto” – na telefonie Powiadomienia, na komputerze Kontakty (jak wzór). */
 async function startView() {
   await refreshAll();
@@ -2329,4 +2485,4 @@ async function startView() {
     window.HejkaEvents.show();
   }
 }
-startView();
+startView().then(askShare);

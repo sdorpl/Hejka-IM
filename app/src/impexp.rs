@@ -254,10 +254,26 @@ pub fn impexp_cleanup(app: AppHandle, account: u32, what: Cleanup) -> Result<(),
 
 /// Eksport listy konta do pliku wybranego w oknie „Zapisz jako” (zapis atomowy).
 #[tauri::command]
-pub fn impexp_export(app: AppHandle, account: u32, csv: bool) -> Result<(), String> {
+pub fn impexp_export(
+    app: AppHandle,
+    account: u32,
+    csv: bool,
+    jids: Option<Vec<String>>,
+) -> Result<(), String> {
     use tauri_plugin_dialog::DialogExt;
     let account = account_id(&app.state::<AppState>(), account)?;
-    let entries = contacts_io::entries_of(&contacts(&app, account));
+    let mut entries = contacts_io::entries_of(&contacts(&app, account));
+    // Tylko zaznaczone kontakty (etap 12a): adresy porównane bez wielkości liter, do 500.
+    if let Some(jids) = jids {
+        if jids.is_empty() || jids.len() > crate::batch::MAX_BATCH {
+            return Err(format!(
+                "Zaznacz od 1 do {} kontaktów",
+                crate::batch::MAX_BATCH
+            ));
+        }
+        let want: Vec<String> = jids.iter().map(|j| j.to_lowercase()).collect();
+        entries.retain(|e| want.contains(&e.jid.to_lowercase()));
+    }
     if entries.is_empty() {
         return Err("Lista kontaktów konta jest pusta (połącz je, żeby ją pobrać)".into());
     }

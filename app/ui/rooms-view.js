@@ -34,6 +34,8 @@
     pending: new Set(), // wysłane, bez odpowiedzi
     total: 0,
     run: 0, // numer wczytywania
+    tree: null, // drzewo kanałów sieci dodatku (API 3 `channels`) – zamiast pokoi usługi
+    folds: new Set(), // zwinięte przestrzenie drzewa
   };
   const low = (j) => String(j || "").toLowerCase();
   /** Bieżący folder (węzeł disco) albo null – początek usługi. */
@@ -118,6 +120,19 @@
   async function browse() {
     view.source = view.info.sources[Number($("#rv-source").value) || 0];
     view.run += 1;
+    // Sieć dodatku z drzewem kanałów (etap 12c B): przestrzenie jako grupy-pigułki, bez zapytań usług.
+    view.tree = null;
+    if (view.source && view.source.net) {
+      const run = view.run;
+      const tree = await invoke("channels_get", { account: view.source.account }).catch(() => []);
+      if (run !== view.run) return;
+      if (tree.length) {
+        view.tree = tree;
+        stop();
+        status(`Kanały: ${tree.filter((n) => n.kind === "channel").length}`);
+        return;
+      }
+    }
     view.service = "";
     view.rooms = [];
     view.folders = [];
@@ -364,7 +379,69 @@
     );
   }
 
+  /**
+   * Drzewo kanałów jak lista kontaktów (wzór: makieta „Czaty – serwery i pokoje”): przestrzeń – pigułka z −/+
+   * i liczbą kanałów z nowymi, kategoria – nagłówek, kanał – wiersz ze szablonu `room` z żółtą plakietką
+   * nieprzeczytanych albo czerwoną wzmianek, wątek – wcięty, głosowy – bez wejścia. Dotknięcie – wejście.
+   */
+  function renderTree() {
+    const tree = view.tree;
+    const kids = new Map();
+    for (const n of tree) {
+      const k = n.parent || "";
+      if (!kids.has(k)) kids.set(k, []);
+      kids.get(k).push(n);
+    }
+    const domain = view.source.host.replace(/^rooms\./, "");
+    const jidOf = (n) => `${n.id}@rooms.${domain}`;
+    const joined = new Set((view.info ? view.info.joined : []).map(low));
+    const ICON = { channel: "#", thread: "🧵", voice: "🔊" };
+    const CLS = { channel: "rv-channel", thread: "rv-thread", voice: "rv-voice" };
+    const row = (n) => {
+      const jid = jidOf(n);
+      const el = Hejka.fragment("room", {
+        values: { name: `${ICON[n.kind] || "#"} ${n.name}`, jid, occupants: "" },
+        slots: { marks: [
+          n.muted ? h("span", { class: "rv-mark dim", title: "Wyciszony" }, "🔕") : null,
+          joined.has(low(jid)) ? h("span", { class: "rv-mark dim", title: "Jesteś w tym kanale" }, "●") : null,
+          n.mentions ? h("span", { class: "rv-badge mention", title: "Wzmianki" }, `@${n.mentions}`)
+            : n.unread && !n.muted ? h("span", { class: "rv-badge", title: "Nowe wiadomości" }, String(n.unread)) : null,
+        ] },
+        cls: `${CLS[n.kind] || "rv-channel"}${view.picked === jid ? " picked" : ""}${n.muted ? " rv-muted" : ""}`,
+        data: { jid },
+        on: n.kind === "voice" ? {} : { click: () => pick(jid), open: () => join(jid) },
+        actions: n.kind === "voice" ? {} : { join: () => join(jid) },
+      });
+      if (!el.title) el.title = n.kind === "voice" ? `${n.name} – kanał głosowy` : n.name;
+      return el;
+    };
+    const branch = (n) => [row(n), ...(kids.get(n.id) || []).filter((t) => t.kind === "thread").map(row)];
+    const body = (list) => list.flatMap((n) => (n.kind === "category"
+      ? [h("li", { class: "rv-group" }, n.name), ...(kids.get(n.id) || []).flatMap(branch)]
+      : n.kind === "space" ? [] : branch(n)));
+    const fresh = (n) => (kids.get(n.id) || []).reduce((t, x) => t + (x.kind !== "category" && (x.unread && !x.muted || x.mentions) ? 1 : 0) + fresh(x), 0);
+    const roots = kids.get("") || [];
+    const out = body(roots);
+    for (const sp of roots.filter((n) => n.kind === "space")) {
+      const folded = view.folds.has(sp.id);
+      const all = (kids.get(sp.id) || []).reduce((t, x) => t + (x.kind === "category" ? (kids.get(x.id) || []).length : 1), 0);
+      const k = fresh(sp);
+      out.push(h("li", { class: `rv-space${folded ? " folded" : ""}`, role: "button", tabindex: "0", "aria-expanded": String(!folded),
+        onclick: () => { if (folded) view.folds.delete(sp.id); else view.folds.add(sp.id); render(); } },
+      h("span", { class: "rv-fold", "aria-hidden": "true" }, folded ? "+" : "−"),
+      h("span", { class: "rv-space-name" }, sp.name),
+      h("span", { class: "rv-count" }, k ? `(${k}/${all})` : `(${all})`)));
+      if (!folded) out.push(...body(kids.get(sp.id) || []));
+    }
+    $("#rv-rooms").replaceChildren(...out);
+    $("#rv-path").hidden = true;
+    $("#rv-join").textContent = "Dołącz";
+    $("#rv-join").disabled = !view.picked;
+    $("#rv-create").disabled = true;
+  }
+
   function render() {
+    if (view.tree && view.source) return renderTree();
     const f = view.info ? view.info.filter : {};
     const joined = new Set((view.info ? view.info.joined : []).map(low));
     const list = visibleRooms();
@@ -561,6 +638,10 @@
   }, true);
 
   listen("chat-servers-changed", () => { if (shown()) loadSources(true).catch(notice); });
+  // Nowe drzewo kanałów konta oglądanej sieci (nieprzeczytane, wzmianki) – lista od nowa.
+  listen("channels-changed", (account) => {
+    if (shown() && view.source && view.source.net && view.source.account === Number(account)) browse();
+  });
   // Połączenie konta zmienia listę serwerów – wczytujemy ponownie tylko przy zmianie tej listy.
   listen("accounts-changed", async () => {
     if (!shown() || !view.info) return;

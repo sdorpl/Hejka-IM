@@ -102,7 +102,7 @@ async function run() {
     if (view.tab === "import") {
       if (o.id === "copy") await copyFrom(); else importFile(o.id === "csv");
     } else if (view.tab === "export") {
-      await invoke("impexp_export", { account: account(), csv: o.id === "csv" });
+      await invoke("impexp_export", { account: account(), csv: o.id === "csv", jids: null });
     } else {
       await invoke("impexp_cleanup", { account: account(), what: o.id });
     }

@@ -95,7 +95,7 @@ pub struct Transfer {
 }
 
 /// Plik przekazany przez okno, czekający na wybór formy doręczenia.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
 pub struct Staged {
     pub id: u64,
     pub name: String,
@@ -538,7 +538,7 @@ pub fn file_stage(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<St
     stage_bytes(&app, &name, &data)
 }
 
-fn stage_bytes(app: &AppHandle, name: &str, data: &[u8]) -> Result<Staged, String> {
+pub(crate) fn stage_bytes(app: &AppHandle, name: &str, data: &[u8]) -> Result<Staged, String> {
     let size = data.len() as u64;
     if size == 0 {
         return Err("Plik jest pusty".into());

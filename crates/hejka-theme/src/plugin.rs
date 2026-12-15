@@ -353,8 +353,10 @@ pub const LINK_KINDS: [&str; 3] = ["register", "password", "account"];
 /// `retraction`, `reactions`, `replies` – poprawki, wycofania, reakcje i odpowiedzi w rozmowach
 /// w obie strony; `history` – zaległe wiadomości z serwera sieci do archiwum po połączeniu;
 /// `store` – większy magazyn danych sesji konta (`store-*`); `calls` – rozmowy głosowe i wideo
-/// (wtyczka przenosi sygnalizację `call-*`, media prowadzi program).
-pub const PROTOCOL_FEATURES: [&str; 16] = [
+/// (wtyczka przenosi sygnalizację `call-*`, media prowadzi program). Od 0.9.5 `channels` – drzewo
+/// kanałów sieci w oknie rozmowy (akcja `channels`, wymaga `room-list`; zdolności –
+/// `protocol.conversation`).
+pub const PROTOCOL_FEATURES: [&str; 17] = [
     "rooms",
     "images",
     "files",
@@ -371,7 +373,10 @@ pub const PROTOCOL_FEATURES: [&str; 16] = [
     "history",
     "store",
     "calls",
+    "channels",
 ];
+/// Zdolności rozmów sieci (`protocol.conversation`, API 3, od 0.9.5) – wymagają funkcji `channels`.
+pub const CONVERSATION_CAPS: [&str; 5] = ["spaces", "threads", "voice", "mentions", "mute"];
 /// Najwięcej własnych nagłówków żądań (`plugin.headers`, API 3, od 0.9.4).
 pub const MAX_PLUGIN_HEADERS: usize = 8;
 
@@ -510,6 +515,9 @@ pub struct Protocol {
     /// nasłuchiwać (UDP z rozgłaszaniem, TCP) i łączyć się bez szyfrowania z adresami IPv4 sieci
     /// lokalnej (np. czat w sieci domowej bez serwera); pusta lista – bez sieci lokalnej.
     pub lan: Vec<u16>,
+    /// Zdolności rozmów (`protocol.conversation`, API 3, od 0.9.5; [`CONVERSATION_CAPS`]) – co
+    /// okno rozmowy pokazuje z drzewa kanałów (przestrzenie, wątki, głosowe, wzmianki, wyciszenia).
+    pub conversation: Vec<String>,
 }
 
 /// Najwięcej portów sieci lokalnej (`protocol.lan`).
@@ -838,6 +846,8 @@ struct RawProtocol {
     menu: Vec<String>,
     #[serde(default)]
     lan: Vec<u16>,
+    #[serde(default)]
+    conversation: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -1629,6 +1639,22 @@ fn protocol(raw: RawProtocol) -> Result<Protocol, Error> {
     if features.iter().any(|f| f == "room-list") && !features.iter().any(|f| f == "rooms") {
         return Err(bad("protocol.features: „room-list” wymaga „rooms”"));
     }
+    if features.iter().any(|f| f == "channels") && !features.iter().any(|f| f == "room-list") {
+        return Err(bad("protocol.features: „channels” wymaga „room-list”"));
+    }
+    let mut conversation: Vec<String> = Vec::new();
+    for c in raw.conversation {
+        if !CONVERSATION_CAPS.contains(&c.as_str()) || conversation.contains(&c) {
+            return Err(bad(format!(
+                "protocol.conversation: nieznana albo powtórzona zdolność „{}”",
+                clean_text(&c, 40, false)
+            )));
+        }
+        conversation.push(c);
+    }
+    if !conversation.is_empty() && !features.iter().any(|f| f == "channels") {
+        return Err(bad("protocol.conversation: wymaga funkcji „channels”"));
+    }
     let uri = match raw.uri {
         None => None,
         Some(u) => {
@@ -1713,6 +1739,7 @@ fn protocol(raw: RawProtocol) -> Result<Protocol, Error> {
         invisible: raw.invisible,
         directory: raw.directory,
         lan,
+        conversation,
     })
 }
 
@@ -2051,6 +2078,34 @@ mod tests {
                 description: Some(255)
             }
         );
+    }
+
+    /// Wtyczka protokołowa API 3 (od 0.9.5): drzewo kanałów i zdolności rozmów.
+    #[test]
+    fn protocol_plugin_channels_and_conversation() {
+        let load_p = |extra: &str| {
+            load(
+                &manifest(&format!(
+                    r#"{{"api":3,"module":"gg.wasm","protocol":{{"name":"N","domain":"n","login":{{"label":"L"}}{extra}}}}}"#
+                )),
+                &wasm_files(),
+            )
+            .map(|(p, _)| p.protocol.unwrap())
+        };
+        let p = load_p(
+            r#","features":["rooms","room-list","channels"],"conversation":["spaces","threads","mute"]"#,
+        )
+        .unwrap();
+        assert!(p.has("channels"));
+        assert_eq!(p.conversation, ["spaces", "threads", "mute"]);
+        for bad in [
+            r#","features":["rooms","channels"]"#,
+            r#","features":["rooms","room-list"],"conversation":["spaces"]"#,
+            r#","features":["rooms","room-list","channels"],"conversation":["pins"]"#,
+            r#","features":["rooms","room-list","channels"],"conversation":["voice","voice"]"#,
+        ] {
+            assert!(load_p(bad).is_err(), "{bad}");
+        }
     }
 
     /// Wtyczka protokołowa API 3: stany sieci i ustawienia w menu ikony sieci.

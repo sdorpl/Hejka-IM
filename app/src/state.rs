@@ -66,6 +66,8 @@ pub struct AccountView {
 #[serde(deny_unknown_fields)]
 pub struct SettingsPatch {
     pub show_offline: Option<bool>,
+    /// Kontakty sieci z dodatków w osobnej grupie (etap 12a).
+    pub net_groups: Option<bool>,
     pub skin: Option<String>,
     pub appearance: Option<AppearanceSettings>,
     pub show_descriptions: Option<bool>,
@@ -154,6 +156,9 @@ impl AppState {
         let mut next = st.settings.clone();
         if let Some(v) = patch.show_offline {
             next.show_offline = v;
+        }
+        if let Some(v) = patch.net_groups {
+            next.net_groups = v;
         }
         if let Some(skin) = patch.skin {
             if !is_valid_addon_id(&skin) {
@@ -543,10 +548,12 @@ mod tests {
         let s = st
             .update_settings(SettingsPatch {
                 show_offline: Some(false),
+                net_groups: Some(true),
                 ..Default::default()
             })
             .unwrap();
-        assert!(!s.show_offline);
+        assert!(!s.show_offline && s.net_groups);
+        assert!(serde_json::from_str::<SettingsPatch>(r#"{"net_groups":"tak"}"#).is_err());
         let bad = SettingsPatch {
             skin: Some("../x".into()),
             ..Default::default()

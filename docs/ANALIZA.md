@@ -134,6 +134,41 @@ jak we wzorze, bez żadnej z poniższych zmian poza `/me`.
   W skórce „Linie” (szkielet bez miejsca `head`) nagłówek stoi przed tematem pokoju, czyli pod zakładkami.
 - Zrzuty: `07-rozmowa`, `20-pokoj` (scenariusze `rozmowa`, `pokoje`), `t12`, `t13`, `t23-telefon-naglowek-menu`,
   `t24-telefon-szuflada` (scenariusz `telefon`).
+- **Drzewo kanałów sieci z dodatku (C, API 3 `channels`, program 0.9.5):** wtyczka podaje dane – przestrzenie,
+  kategorie, kanały, wątki, kanały głosowe z nieprzeczytanymi, wzmiankami i wyciszeniem (opis – `docs/WTYCZKI.md`
+  „Drzewo kanałów”; granica danych – `hejka_core::channels`, do 2000 węzłów, rodzaj zgodny ze zdolnościami
+  `protocol.conversation`, rodzic przed dzieckiem; drzewo znika po rozłączeniu). Okno rozmowy: na komputerze
+  kolumna z lewej strony rozmowy, gdy konto bieżącej rozmowy ma drzewo (szyna przestrzeni, zwijane kategorie,
+  żółta plakietka nieprzeczytanych, czerwona „@N” wzmianek, wyciszone przyciemnione z 🔕, wątki wcięte, głosowe
+  bez wejścia; „☰” w nagłówku chowa kolumnę), na telefonie to samo w szufladzie. Wybór kanału – zakładka, gdy
+  otwarta, inaczej wejście (`room-join`). Widok „Czaty” okna listy dla sieci z drzewem pokazuje przestrzenie
+  jako grupy-pigułki (−/+ i liczba kanałów z nowymi) zamiast folderów usługi pokoi. Zakładki zostają (pytanie
+  z makiety rozstrzygnięte: drzewo nie zastępuje zakładek). Przypiętych wiadomości API nie ma – ☐.
+  Zrzuty: `85d2-kanal-drzewo`, `85e-czaty-drzewo-kanalow` (scenariusz `siec-wtyczki`).
+
+### Poprawki interfejsu (etap 12a, 2026-12-15)
+
+- **Menu podręczne** (`common.js`): podmenu otwiera najechanie po 120 ms, a przejście ukośne nad sąsiednimi
+  pozycjami do otwartego podmenu go nie zamyka (zmiana dopiero po 300 ms – „korytarz”); kliknięcie pozycji
+  z podmenu otwiera je od razu. Klawiatura: ↑/↓ (w kółko), Home/End, → albo Enter/spacja na pozycji z podmenu –
+  wejście, ← i Esc w podmenu – poziom wyżej, Esc – zamknięcie, litera – następna pozycja na tę literę. Fokus
+  w menu po otwarciu, zamknięcie po kliknięciu obok i po utracie fokusu okna, jedno menu naraz; podmenu
+  w granicach okna (w lewo / wyżej). Pozycja z otwartym podmenu podświetlona. Klasy skórek bez zmian.
+- **Kontakty sieci z dodatków w osobnej grupie** (Ustawienia → Ogólne, `net_groups`, domyślnie wyłączone):
+  kontakty konta sieci z wtyczki w jednej grupie o nazwie sieci, przy kilku kontach tej sieci – „Sieć (login)”;
+  tylko widok (grupy w sieci bez zmian), konta Jabber – jak dotąd. Test – `net::tests::net_groups_*`.
+- **Zbiorowe zarządzanie kontaktami:** Ctrl+klik, Shift+klik (zakres widocznych kontaktów), Ctrl+A (grupa
+  zaznaczonego), Esc – koniec zaznaczenia; na telefonie tryb zaznaczania (12b). Menu zaznaczonych: wiadomość do
+  zaznaczonych (wzór „Wyślij do grupy” – `contacts_message`), Przenieś do / Skopiuj do (także nowa grupa), Usuń
+  z grupy, Autoryzacja (nadaj, cofnij z pytaniem, poproś ponownie), Zablokuj (z pytaniem) / Odblokuj, eksport
+  zaznaczonych (kontakty jednego konta, JSON albo CSV), Usuń z listy (jedno pytanie z liczbą). Rdzeń
+  (`batch.rs`, `contacts_batch`): do 500 kontaktów, konta i adresy sprawdzane, jedno polecenie sesji na kontakt
+  (blokowanie – lista na konto), podsumowanie „wykonano / pominięte / nie udało się”. Grupy kontaktów sieci
+  z dodatków – pominięte (API wtyczek nie ma edycji grup), nadawca spoza listy – usunięcie lokalne. Testy –
+  `batch::tests`.
+- **Kształt awatara** (`skin.avatar`): wspólna klasa `.avatar` (koło przy `data-hk-avatar="circle"`, obrazek
+  przycięty do środka) także w oknie rozmowy audio/video; ramka kadrowania w edytorze awatara w kształcie
+  awatarów skórki (zapisany obrazek zawsze kwadratowy).
 
 ## Ustawienia (wzór: `frmSettings`)
 
@@ -2218,6 +2253,20 @@ i odrzucania zaproszeń z tej strony wzoru program nie ma.
   ustawienia (strony nie wychodzą za prawą krawędź – `fieldset` z `min-width: 0`, wiersze przycisków zawijane)
   – pola, przyciski, zakładki, przełączniki i wiersze list ≥ 44 px. Kadrowanie awatara: szczypanie dwoma
   palcami zmienia skalę (ten sam suwak co kółko myszy) na każdym telefonie.
+
+### Wstecz z podglądem i „Udostępnij do Hejki” (etap 12b, 2026-12-15)
+
+- **Wstecz z podglądem** (Android 13+): manifest z `enableOnBackInvokedCallback`, a obsługa Wstecz programu
+  (`MainActivity`) jest włączona tylko, gdy okno listy ma co zamknąć – widok, arkusz, menu, okno pytania, tryb
+  zaznaczania, szukajkę, widok „Czaty” albo „Powiadomienia” (`main.js` zgłasza zmianę – komenda `back_state`).
+  Na samej liście kontaktów system schodzi do pulpitu sam i pokazuje podgląd gestu. Podgląd zamykania warstw
+  programu (postęp gestu) – nie ma (WebView nie dostaje postępu).
+- **Udostępnij do Hejki:** filtr intencji `SEND` / `SEND_MULTIPLE` (dowolny typ) na aktywności głównej;
+  `ConnectionPlugin` przekazuje tekst i adresy `content://` rdzeniowi (`share.rs`: tekst jak wiadomość, do 10
+  plików, tylko `content://`, pliki do limitu wysyłki – czytane przez system i przygotowane jak z wyboru pliku).
+  Okno listy pyta „Do kogo wysłać…?” (kontakty z nieprzeczytanymi i dostępni na górze); wybrana rozmowa
+  dostaje tekst w polu pisania (bez wysyłania) i pliki do wysyłki (obrazki – okno „Forma doręczenia”).
+  Anulowanie usuwa przygotowane pliki. Test – `share::tests`.
 
 ### Nowy interfejs telefonu (etap 13, eksperyment – ponad wzór)
 

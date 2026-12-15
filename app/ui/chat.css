@@ -434,6 +434,28 @@ html.mobile[data-hk-low] #conv-sub { display: none; }
 .ctx-badge.fresh { min-width: 10px; height: 10px; padding: 0; font-size: 0; }
 .ctx-join { color: var(--hk-link); }
 @keyframes hk-drawer-in { from { transform: translateX(-100%); } to { transform: none; } }
-#context:not([hidden]) > * { animation: hk-drawer-in 0.2s ease-out; }
-@media (prefers-reduced-motion: reduce) { #context:not([hidden]) > * { animation: none; } }
+html.mobile #context:not([hidden]) > * { animation: hk-drawer-in 0.2s ease-out; }
+@media (prefers-reduced-motion: reduce) { html.mobile #context:not([hidden]) > * { animation: none; } }
 html[data-hk-opt-animations="off"] #context:not([hidden]) > * { animation: none; }
+
+/* Drzewo kanałów (etap 12c C): kategorie jako zwijane nagłówki, wątki wcięte, głosowe bez wejścia, wyciszone
+   przyciemnione, wzmianki – czerwona plakietka „@N”. */
+button.ctx-head { display: block; width: calc(100% - 16px); text-align: left; font: inherit; font-weight: bold; cursor: pointer; }
+.ctx-item.thread { padding-left: 36px; font-size: 0.93em; }
+.ctx-item.voice:disabled { opacity: 0.8; cursor: default; }
+.ctx-item.muted { opacity: 0.55; }
+.ctx-muted { flex: none; font-size: 0.85em; }
+.ctx-badge.mention { background: var(--hk-unread, #d92d20); color: #fff; }
+.rail-item.unread .rail-name { color: var(--hk-fg); }
+/* Komputer: drzewo jako kolumna z lewej strony rozmowy (zwijana „☰” w nagłówku), bez przyciemnienia. */
+html:not(.mobile) #context { position: static; inset: auto; z-index: auto; flex: none; background: none; }
+html:not(.mobile) #context-rail { width: 50px; gap: 6px; padding: 8px 0; border-right: 1px solid var(--hk-card-border); }
+html:not(.mobile) .rail-item { width: 36px; height: 36px; border-radius: 12px; }
+html:not(.mobile) #context-tree { width: 200px; padding: 0 0 6px; box-shadow: none; border-right: 1px solid var(--hk-card-border); }
+html:not(.mobile) #context.with-rail #context-tree { width: 190px; }
+html:not(.mobile) .ctx-title { padding: 6px 10px; }
+html:not(.mobile) .ctx-head { margin: 6px 6px 2px; padding: 2px 8px; border-radius: 6px; font-size: 11px; }
+html:not(.mobile) .ctx-item { min-height: 24px; padding: 0 10px; gap: 6px; font-size: inherit; }
+html:not(.mobile) .ctx-item.thread { padding-left: 28px; }
+html:not(.mobile) .ctx-item:hover:not(:disabled) { background: var(--hk-card); color: var(--hk-fg); }
+html:not(.mobile) .ctx-badge { min-width: 16px; height: 16px; font-size: 10px; }

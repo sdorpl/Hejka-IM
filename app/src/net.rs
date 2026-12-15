@@ -884,6 +884,7 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
                 crate::platform::emit_to(app, "vcard", "vcard-saved", account)
             }
             Ui::BlocklistChanged { account } => app.emit("blocklist-changed", account),
+            Ui::ChannelsChanged { account } => app.emit("channels-changed", account),
             Ui::ReadElsewhere { .. } => {
                 crate::platform::emit_to(app, "chat", "chat-tabs-changed", ())
             }
@@ -1022,11 +1023,29 @@ pub(crate) fn group_name(name: &str) -> Result<String, String> {
 
 #[tauri::command]
 pub fn roster_view(
+    app: AppHandle,
     state: State<'_, AppState>,
     net: State<'_, Net>,
     filter: Option<String>,
 ) -> Vec<GroupView> {
     let s = state.settings();
+    let account_groups = if s.net_groups {
+        let logins: BTreeMap<u32, String> = state
+            .accounts()
+            .into_iter()
+            .map(|a| {
+                (
+                    a.id,
+                    a.jid
+                        .rsplit_once('@')
+                        .map_or(a.jid.clone(), |(l, _)| l.to_owned()),
+                )
+            })
+            .collect();
+        net_group_names(&account_nets(&app), &logins)
+    } else {
+        BTreeMap::new()
+    };
     let filter: Option<String> = filter.map(|f| f.chars().take(256).collect());
     let opts = ViewOptions {
         show_offline: s.show_offline,
@@ -1040,6 +1059,7 @@ pub fn roster_view(
         always_visible: &s.marks.always_visible,
         notify_online: &s.marks.notify_online,
         unread: None,
+        account_groups: Some(&account_groups),
     };
     let model = net.model();
     let unread: BTreeMap<(u32, String), u32> = model
@@ -1053,6 +1073,26 @@ pub fn roster_view(
         unread: Some(&unread),
         ..opts
     })
+}
+
+/// Grupy kont sieci z dodatków (etap 12a, `net_groups`): nazwa sieci, a przy kilku kontach tej sieci
+/// – „Sieć (login)”. `nets` – konto → (domena, nazwa sieci), `logins` – konto → login.
+fn net_group_names(
+    nets: &BTreeMap<u32, (String, String)>,
+    logins: &BTreeMap<u32, String>,
+) -> BTreeMap<u32, String> {
+    nets.iter()
+        .map(|(id, (domain, name))| {
+            let many = nets.values().filter(|(d, _)| d == domain).count() > 1;
+            let login = logins.get(id).map_or("", String::as_str);
+            let label = if many && !login.is_empty() {
+                format!("{name} ({login})")
+            } else {
+                name.clone()
+            };
+            (*id, label)
+        })
+        .collect()
 }
 
 #[derive(Serialize)]
@@ -1645,6 +1685,52 @@ pub fn group_message(
             }
         }
     }
+    Ok(message_many(&app, &net, targets, &body, archive))
+}
+
+/// Wiadomość do zaznaczonych kontaktów (etap 12a; wzór: „Wyślij do grupy”). Do
+/// [`crate::batch::MAX_BATCH`] kontaktów, adresy sprawdzane.
+#[tauri::command]
+pub fn contacts_message(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    net: State<'_, Net>,
+    targets: Vec<crate::batch::Target>,
+    body: String,
+    archive: bool,
+) -> Result<String, String> {
+    if targets.is_empty() || targets.len() > crate::batch::MAX_BATCH {
+        return Err(format!(
+            "Zaznacz od 1 do {} kontaktów",
+            crate::batch::MAX_BATCH
+        ));
+    }
+    let (body, truncated) = contact::clean_message(&body);
+    if body.trim().is_empty() {
+        return Err("Pusta wiadomość".into());
+    }
+    if truncated {
+        return Err("Wiadomość jest za długa".into());
+    }
+    let mut list: Vec<(AccountId, String)> = Vec::new();
+    for t in &targets {
+        let pair = (account_id(&state, t.account)?, bare_jid(&t.jid)?);
+        if !list.contains(&pair) {
+            list.push(pair);
+        }
+    }
+    Ok(message_many(&app, &net, list, &body, archive))
+}
+
+/// Ta sama wiadomość do wielu kontaktów; opis wyniku.
+fn message_many(
+    app: &AppHandle,
+    net: &Net,
+    targets: Vec<(AccountId, String)>,
+    body: &str,
+    archive: bool,
+) -> String {
+    let body = body.to_owned();
     let (mut sent, mut failed) = (0usize, 0usize);
     for (account, jid) in targets {
         if net
@@ -1669,20 +1755,20 @@ pub fn group_message(
                     system: false,
                     ..Default::default()
                 };
-                archive_line(&app, account, &jid, Kind::Chat, &line);
+                archive_line(app, account, &jid, Kind::Chat, &line);
             }
             sent += 1;
         } else {
             failed += 1;
         }
     }
-    Ok(if failed == 0 {
+    if failed == 0 {
         format!("Wiadomość została wysłana poprawnie do: {sent} kontaktów.")
     } else {
         format!(
             "Wiadomość wysłano do: {sent} kontaktów; do {failed} nie dotarła z powodu braku połączenia."
         )
-    })
+    }
 }
 
 // ---------------------------------------------------------------- komendy: rozmowy
@@ -1978,6 +2064,16 @@ pub(crate) fn close_tab(app: &AppHandle, account: AccountId, jid: &str) -> Resul
         },
     );
     Ok(())
+}
+
+/// Drzewo kanałów konta sieci z wtyczki (funkcja `channels`, etap 12c); bez drzewa – pusta lista.
+#[tauri::command]
+pub fn channels_get(net: State<'_, Net>, account: u32) -> Vec<hejka_core::channels::Node> {
+    net.model()
+        .channels
+        .get(&AccountId(account))
+        .cloned()
+        .unwrap_or_default()
 }
 
 #[tauri::command]
@@ -2595,6 +2691,51 @@ fn settings_page(page: &str) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn net_groups_name_accounts_of_one_network_by_login() {
+        let nets: BTreeMap<u32, (String, String)> = [
+            (2, ("gg".into(), "GG".into())),
+            (3, ("gg".into(), "GG".into())),
+            (4, ("irc".into(), "IRC".into())),
+        ]
+        .into();
+        let logins: BTreeMap<u32, String> =
+            [(2, "123".into()), (3, "456".into()), (4, "ola".into())].into();
+        let g = net_group_names(&nets, &logins);
+        assert_eq!(g[&2], "GG (123)");
+        assert_eq!(g[&3], "GG (456)");
+        assert_eq!(g[&4], "IRC");
+        assert!(!g.contains_key(&1)); // konto Jabber – grupy z listy
+
+        // Widok listy: kontakty konta sieci w jednej grupie, Jabber – w swoich.
+        let mut r = hejka_core::roster::RosterModel::default();
+        let c = |jid: &str, groups: &[&str]| {
+            hejka_core::contact::Contact::new(
+                jid.into(),
+                None,
+                groups.iter().map(|g| (*g).to_owned()),
+                hejka_core::contact::Subscription::Both,
+                false,
+            )
+        };
+        r.replace(AccountId(1), vec![c("ola@x", &["Praca"])]);
+        r.replace(
+            AccountId(4),
+            vec![c("ewa@irc", &["Znajomi"]), c("jan@irc", &[])],
+        );
+        let v = r.view(&ViewOptions {
+            show_offline: true,
+            account_groups: Some(&g),
+            ..Default::default()
+        });
+        let names: Vec<(&str, usize)> = v.iter().map(|x| (x.name.as_str(), x.total)).collect();
+        assert!(
+            names.contains(&("IRC", 2)) && names.contains(&("Praca", 1)),
+            "{names:?}"
+        );
+        assert!(!names.iter().any(|(n, _)| *n == "Znajomi"));
+    }
 
     #[test]
     fn plugin_conferences_show_contact_names() {

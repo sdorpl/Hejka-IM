@@ -194,6 +194,7 @@ fn config(api: u64, server: Option<(String, u16)>) -> Config {
         description_limit: None,
         features: Vec::new(),
         lan: Vec::new(),
+        conversation: Vec::new(),
         http_test: None,
         headers: Vec::new(),
         store: None,
@@ -1523,6 +1524,38 @@ async fn api3_room_list() {
         history: false,
     });
     assert_eq!(peer.event("room-join").await, json!({ "room": "c1" }));
+}
+
+/// Drzewo kanałów (funkcja `channels`, od 0.9.5): przyjęte ze zdolnościami sieci, błędne – odrzucone
+/// bez zdarzenia (poprzednie drzewo zostaje w programie).
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_channels_tree() {
+    let mut cfg = config(3, None);
+    cfg.features = vec!["rooms".into(), "room-list".into(), "channels".into()];
+    cfg.conversation = vec!["spaces".into(), "mentions".into()];
+    let (_handle, mut rx, peer) = online(cfg).await;
+    peer.act(
+        "channels",
+        json!({ "items": [
+            { "id": "s1", "kind": "space", "name": "Hejka" },
+            { "id": "c1", "kind": "channel", "parent": "s1", "name": "ogólny", "mentions": 2, "muted": true }
+        ] }),
+    );
+    // Wątek bez zdolności „threads” – cała lista odrzucona; potem poprawna.
+    peer.act(
+        "channels",
+        json!({ "items": [{ "id": "c1", "kind": "channel", "name": "a" }, { "id": "t", "kind": "thread", "parent": "c1", "name": "t" }] }),
+    );
+    peer.act("channels", json!({ "items": [] }));
+    let mut trees = Vec::new();
+    while trees.len() < 2 {
+        if let Event::Channels { nodes } = next(&mut rx).await {
+            trees.push(nodes);
+        }
+    }
+    assert_eq!(trees[0].len(), 2);
+    assert_eq!((trees[0][1].mentions, trees[0][1].muted), (2, false));
+    assert!(trees[1].is_empty());
 }
 
 /// Konferencje sieci (API 3, `rooms`): tworzenie, wejście, uczestnicy, wiadomości w obie strony,

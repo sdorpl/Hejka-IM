@@ -10,7 +10,8 @@ na „vcard-get” – wizytówka kontaktu; na „room-create” – konferencja
 z obrazkiem (API 3, „images”) i plikiem „notatka.txt” („files”; po „file-accept” – dane i koniec),
 po nim nagraniem „glos.wav” (odtwarzacz w oknie rozmowy). Lista pokoi (API 3 „room-list”): na początku
 folder „Serwer testowy” i pokój „#hol”, w folderze – kanały w dwóch kategoriach; „room-join” – wejście
-z pseudonimami uczestników („nick”).
+z pseudonimami uczestników („nick”). Drzewo kanałów (funkcja „channels”, od 0.9.5): po wejściu do „#c2” dwie
+przestrzenie, kategorie, kanały z nieprzeczytanymi i wzmianką, wyciszony kanał, wątek i kanał głosowy.
 
 Użycie: relay-peer.py PORT DZIENNIK
 """
@@ -144,6 +145,18 @@ def main():
                                                    "participants": [], "nick": "Ja na serwerze"})
                         send(conn, "room-message", {"room": room, "from": "bot", "nick": "Bot z serwera",
                                                     "body": "Witaj na kanale"})
+                        if room == "c2":
+                            send(conn, "channels", {"items": [
+                                {"id": "srv1", "kind": "space", "name": "Serwer testowy"},
+                                {"id": "srv2", "kind": "space", "name": "Gry"},
+                                {"id": "cat1", "kind": "category", "parent": "srv1", "name": "Ogólne"},
+                                {"id": "c1", "kind": "channel", "parent": "cat1", "name": "ogolny", "unread": 4},
+                                {"id": "c2", "kind": "channel", "parent": "cat1", "name": "pomoc", "unread": 2, "mentions": 1},
+                                {"id": "t1", "kind": "thread", "parent": "c2", "name": "błąd logowania"},
+                                {"id": "cat2", "kind": "category", "parent": "srv1", "name": "Rozrywka"},
+                                {"id": "c3", "kind": "channel", "parent": "cat2", "name": "gry", "unread": 9, "muted": True},
+                                {"id": "v1", "kind": "voice", "parent": "cat2", "name": "Salon"},
+                                {"id": "g1", "kind": "channel", "parent": "srv2", "name": "turnieje"}]})
                     # Po odpowiedzi okna – zaczepy (API 3): czeka na „przyklad/pong”, pyta „przyklad/ping”.
                     if msg.get("event") == "dialog-reply":
                         send(conn, "hook-register", {"name": "przyklad/pong"})

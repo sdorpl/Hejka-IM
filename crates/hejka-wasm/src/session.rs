@@ -315,6 +315,8 @@ pub struct Config {
     /// Porty sieci lokalnej (`protocol.lan`, API 3; puste – także gdy odebrano uprawnienie
     /// `network`): UDP, nasłuch TCP i połączenia bez szyfrowania z adresami sieci lokalnej.
     pub lan: Vec<u16>,
+    /// Zdolności rozmów sieci (`protocol.conversation`, od 0.9.5) – rodzaje węzłów akcji `channels`.
+    pub conversation: Vec<String>,
     /// Tylko testy: żądania HTTP wtyczki idą zwykłym TCP pod ten adres (serwer testowy usług),
     /// po tych samych sprawdzeniach adresu i hosta. Program – tylko w teście okna
     /// (`HEJKA_TEST_PLUGIN_HTTP` z osobnym katalogiem danych), zwykle `None`.
@@ -1901,6 +1903,15 @@ impl Session {
             "room-joined" | "room-participant" | "room-message" | "room-left"
             | "room-invitation" => self.room_action(name, args)?,
             "room-list" => self.room_list_result(args)?,
+            // Drzewo kanałów (funkcja `channels`, od 0.9.5): całe, sprawdzone w hejka-core.
+            "channels" => {
+                if !self.room_list_on() || !self.has("channels") {
+                    return Err("sieć bez funkcji „channels” w protocol.features".into());
+                }
+                let items = args.get("items").ok_or("brak „items”")?;
+                let nodes = hejka_core::channels::parse(items, &self.cfg.conversation)?;
+                self.emit(Event::Channels { nodes });
+            }
             "save-file" | "open-file" => self.user_file_action(name, args)?,
             "http-request" => self.http_request(args)?,
             "ws-open" | "ws-send" | "ws-close" => self.ws_action(name, args)?,

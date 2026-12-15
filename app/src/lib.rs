@@ -3,6 +3,7 @@
 mod addons;
 mod archive;
 mod auto;
+mod batch;
 mod bookmarks;
 mod calls;
 mod commands;
@@ -24,6 +25,7 @@ mod register;
 mod room_list;
 mod rooms;
 mod services;
+mod share;
 mod splash;
 pub mod state;
 mod tray;
@@ -128,6 +130,7 @@ pub fn run() {
             app.manage(register::Registrations::default());
             app.manage(calls::Calls::default());
             app.manage(devices::DeviceTests::default());
+            app.manage(share::Shares::default());
             app.manage(news::News::default());
             news::start(app.handle());
             app.manage(links::Links::default());
@@ -291,6 +294,12 @@ pub fn run() {
             net::group_message,
             net::chat_open,
             net::chat_list,
+            net::contacts_message,
+            batch::contacts_batch,
+            share::share_pending,
+            share::share_deliver,
+            share::share_cancel,
+            net::channels_get,
             net::chat_send,
             net::chat_typing,
             net::chat_attention,
@@ -449,6 +458,7 @@ pub fn run() {
             recent::recent_open,
             platform::view_closed,
             platform::views_reset,
+            platform::back_state,
             platform::app_visible,
             platform::background_status,
             platform::background_request,

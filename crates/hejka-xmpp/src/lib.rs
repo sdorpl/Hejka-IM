@@ -796,6 +796,10 @@ pub enum Event {
         affiliation: Affiliation,
         jids: Vec<String>,
     },
+    /// Drzewo kanałów sieci z wtyczki (funkcja `channels`, od 0.9.5) – całe, zastępuje poprzednie.
+    Channels {
+        nodes: Vec<hejka_core::channels::Node>,
+    },
     /// Zaproszenie do pokoju.
     RoomInvitation {
         room: String,
