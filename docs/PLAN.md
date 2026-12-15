@@ -272,6 +272,13 @@ ustawienia: Proxy, Bezpieczeństwo, Skróty klawiaturowe.
   całą szerokość (przychodzące / wysłane / komunikaty), na ekranach dotykowych dymki i większe pola. Odstępstwo
   od AQQ-RS: pasek menu zostaje na Androidzie (jedyna droga do poleceń). Źródło – przykładowa paczka
   `docs/przyklady/standard-2-6-modern/` (wzór dla autorów; program wbudowuje jej pliki przy kompilacji).
+- ✅ **Domyślne rozmiary okien** (zgłoszenie użytkownika 2026-12-15: okna za małe): rozmiary ze wzoru (formularze
+  przy 96 dpi i czcionce 8 pt) zostają w kodzie jako baza, a okno otwiera się 1,25 raza większe
+  (`platform::WINDOW_SCALE`, `opening_size`), najwyżej na 90% ekranu, nie mniejsze niż jego najmniejszy rozmiar;
+  okno listy – tak samo przy pierwszym uruchomieniu (zapisany rozmiar użytkownika bez zmian). Odstępstwo od wzoru:
+  treść Hejki (czcionka i odstępy skórek) nie mieści się w rozmiarach AQQ. Scenariusze zrzutów klikają we
+  współrzędne dla rozmiarów wzoru – `HEJKA_TEST_WINDOW_SCALE=1` w `tools/screenshots.sh` (inna wartość pokazuje
+  rozmiary domyślne). Test `opening_size_scaled_and_bounded`.
 - ✅ **Wszystkie skórki w programie** (2026-12-08): przykładowe skórki z `docs/przyklady/` są wbudowane obok
   „Standardowego” (`hejka-theme` `build.rs` → `bundled`, bez kopiowania do katalogu danych; sprawdzane przy
   użyciu jak paczka, test – każda skórka przykładowa wbudowana, poprawna, z podglądami). Nie da się ich usunąć;

@@ -98,6 +98,9 @@ fi
 export GDK_BACKEND=x11 LIBGL_ALWAYS_SOFTWARE=1 NO_AT_BRIDGE=1
 X="python3 -I $root/tools/xtest.py"
 export HEJKA_DATA_DIR="$out/data"
+# Scenariusze klikają we współrzędne liczone dla rozmiarów okien ze wzoru – bez skali okien programu
+# (inna wartość, np. `HEJKA_TEST_WINDOW_SCALE=1.25`, pokazuje okna w rozmiarze domyślnym).
+export HEJKA_TEST_WINDOW_SCALE="${HEJKA_TEST_WINDOW_SCALE:-1}"
 # Rozmowy audio (etap 10, Linux – GStreamer): ton zamiast mikrofonu, bez głośnika (Xvfb bez dźwięku).
 export HEJKA_TEST_CALL_AUDIO=1
 rm -rf "$HEJKA_DATA_DIR"

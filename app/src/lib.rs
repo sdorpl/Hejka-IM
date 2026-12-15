@@ -170,10 +170,24 @@ pub fn run() {
                     use tauri::{PhysicalPosition, PhysicalSize};
                     let geometry = app.state::<AppState>().settings().main_window;
                     let scale = win.scale_factor().unwrap_or(1.0);
-                    let size = PhysicalSize::new(
-                        (f64::from(geometry.width) * scale).round() as u32,
-                        (f64::from(geometry.height) * scale).round() as u32,
-                    );
+                    // Pierwsze uruchomienie (bez zapisanego położenia): rozmiar wzoru razy skala okien
+                    // w granicach ekranu; zapisany rozmiar użytkownika – bez zmian.
+                    let (w, h) = (f64::from(geometry.width), f64::from(geometry.height));
+                    let (w, h) = if geometry.x.is_none() {
+                        platform::opening_size(
+                            (w, h),
+                            (
+                                f64::from(hejka_core::settings::MAIN_WIDTH.0),
+                                f64::from(hejka_core::settings::MAIN_HEIGHT.0),
+                            ),
+                            platform::window_scale(),
+                            platform::screen_size(app.handle()),
+                        )
+                    } else {
+                        (w, h)
+                    };
+                    let size =
+                        PhysicalSize::new((w * scale).round() as u32, (h * scale).round() as u32);
                     let _ = win.set_size(size);
                     if let (Some(x), Some(y)) = (geometry.x, geometry.y) {
                         let _ = win.set_position(PhysicalPosition::new(x, y));

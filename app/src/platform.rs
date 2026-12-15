@@ -49,6 +49,72 @@ pub fn test_phone() -> bool {
     })
 }
 
+/// Domyślne rozmiary okien pochodzą z formularzy wzoru (piksele przy 96 dpi i czcionce 8 pt) – treść
+/// Hejki (czcionka i odstępy skórek) potrzebuje więcej miejsca, więc okno otwiera się tyle razy
+/// większe (zgłoszenie użytkownika 2026-12-15). Najmniejszy rozmiar okna bez zmian.
+#[cfg_attr(mobile, allow(dead_code))]
+pub const WINDOW_SCALE: f64 = 1.25;
+
+/// Część ekranu, której okno najwyżej zajmuje przy otwarciu.
+#[cfg_attr(mobile, allow(dead_code))]
+const MAX_SCREEN_SHARE: f64 = 0.9;
+
+/// Test okna (z osobnym katalogiem danych): `HEJKA_TEST_WINDOW_SCALE` – inna skala domyślnych
+/// rozmiarów (scenariusze zrzutów klikają we współrzędne liczone dla rozmiarów wzoru – `1`).
+pub const TEST_WINDOW_SCALE_ENV: &str = "HEJKA_TEST_WINDOW_SCALE";
+
+/// Skala z wartości zmiennej testowej: liczba 0,5–3 i niepusty katalog danych; inaczej `None`.
+fn test_window_scale_from(
+    v: Option<&std::ffi::OsStr>,
+    data_dir: Option<&std::ffi::OsStr>,
+) -> Option<f64> {
+    data_dir.filter(|d| !d.is_empty())?;
+    v?.to_str()?
+        .trim()
+        .parse::<f64>()
+        .ok()
+        .filter(|f| (0.5..=3.0).contains(f))
+}
+
+/// Skala domyślnych rozmiarów okien ([`WINDOW_SCALE`] albo testowa).
+#[cfg_attr(mobile, allow(dead_code))]
+pub fn window_scale() -> f64 {
+    static SCALE: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
+    *SCALE.get_or_init(|| {
+        test_window_scale_from(
+            std::env::var_os(TEST_WINDOW_SCALE_ENV).as_deref(),
+            std::env::var_os(crate::DATA_DIR_ENV).as_deref(),
+        )
+        .unwrap_or(WINDOW_SCALE)
+    })
+}
+
+/// Rozmiar otwieranego okna: rozmiar ze wzoru razy `scale`, nie mniejszy niż `min` i nie większy niż
+/// [`MAX_SCREEN_SHARE`] ekranu `screen` (gdy znany).
+#[cfg_attr(mobile, allow(dead_code))]
+pub fn opening_size(
+    base: (f64, f64),
+    min: (f64, f64),
+    scale: f64,
+    screen: Option<(f64, f64)>,
+) -> (f64, f64) {
+    let mut w = (base.0 * scale).round();
+    let mut h = (base.1 * scale).round();
+    if let Some((sw, sh)) = screen {
+        w = w.min((sw * MAX_SCREEN_SHARE).floor());
+        h = h.min((sh * MAX_SCREEN_SHARE).floor());
+    }
+    (w.max(min.0), h.max(min.1))
+}
+
+/// Rozmiar ekranu głównego (px logiczne), gdy system go podaje.
+#[cfg(desktop)]
+pub fn screen_size(app: &AppHandle) -> Option<(f64, f64)> {
+    let m = app.primary_monitor().ok().flatten()?;
+    let s = m.size().to_logical::<f64>(m.scale_factor());
+    Some((s.width, s.height))
+}
+
 /// Ekran telefonu: Android albo tryb telefonu w teście okna.
 pub fn is_phone() -> bool {
     cfg!(mobile) || test_phone()
@@ -342,16 +408,14 @@ fn window_builder<'a>(
     spec: &WindowSpec,
 ) -> tauri::WebviewWindowBuilder<'a, tauri::Wry, AppHandle> {
     let frame = frame_of(&spec.label);
+    // Rozmiar ze wzoru – większy o skalę okien, w granicach ekranu.
+    let base = opening_size(spec.size, spec.min_size, window_scale(), screen_size(app));
     // Rozmiar stały = rozmiar okna (najmniejszy nie ma znaczenia).
-    let min = if frame.resizable {
-        spec.min_size
-    } else {
-        spec.size
-    };
+    let min = if frame.resizable { spec.min_size } else { base };
     // Własna ramka: treść ma ten sam rozmiar co przy ramce systemu.
     let custom = framed() && has_frame(&spec.label);
     let extra = if custom { frame_extra() } else { (0.0, 0.0) };
-    let mut size = (spec.size.0 + extra.0, spec.size.1 + extra.1);
+    let mut size = (base.0 + extra.0, base.1 + extra.1);
     let mut min = (min.0 + extra.0, min.1 + extra.1);
     // Test okna w trybie telefonu: każde okno w rozmiarze ekranu telefonu (na Androidzie okna to
     // widoki na cały ekran) – zrzuty pokazują widok mobilny także okien dodatkowych.
@@ -1464,6 +1528,29 @@ pub fn set_unread_badge(app: &AppHandle, messages: u32, events: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn opening_size_scaled_and_bounded() {
+        // Skala, zaokrąglenie; granica 90% ekranu; nie mniej niż najmniejszy rozmiar.
+        assert_eq!(
+            opening_size((460.0, 336.0), (300.0, 200.0), 1.25, None),
+            (575.0, 420.0)
+        );
+        assert_eq!(
+            opening_size((895.0, 523.0), (780.0, 500.0), 1.25, Some((1024.0, 600.0))),
+            (921.0, 540.0)
+        );
+        assert_eq!(
+            opening_size((895.0, 523.0), (780.0, 600.0), 1.25, Some((800.0, 500.0))),
+            (780.0, 600.0)
+        );
+        use std::ffi::OsStr;
+        let d = Some(OsStr::new("/tmp/dane"));
+        assert_eq!(test_window_scale_from(Some(OsStr::new("1")), d), Some(1.0));
+        assert_eq!(test_window_scale_from(Some(OsStr::new("1")), None), None);
+        assert_eq!(test_window_scale_from(Some(OsStr::new("9")), d), None);
+        assert_eq!(test_window_scale_from(Some(OsStr::new("x")), d), None);
+    }
 
     #[test]
     fn test_phone_needs_exact_flag_and_data_dir() {

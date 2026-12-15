@@ -469,6 +469,12 @@ i budowę DOM piszemy od nowa, bo AQQ-RS składa napis HTML.
   w odpowiedzi `skin_style` (`problems`), a okno listy pokazuje je jako komunikaty; zdarzenie z rdzenia
   przepadało, bo okno pyta o skórkę, zanim zacznie słuchać komunikatów.
 
+### Rozmiary okien (2026-12-15)
+
+Rozmiary okien we wzorze pochodzą z formularzy (piksele przy 96 dpi i czcionce 8 pt). Okna Hejki mają większą
+czcionkę i odstępy skórek, więc w tych rozmiarach były ciasne. Program otwiera je 1,25 raza większe, najwyżej na
+90% ekranu; najmniejszy rozmiar okna i rozmiar zapisany przez użytkownika (okno listy) się nie zmieniają.
+
 ### Wygląd systemowy (wdrożony 2026-12-07)
 
 - **Ustawienie**: `settings.appearance` = `{ "system": bool, "fluent": "none" | "mica" | "acrylic" | "mica-alt" }`,
