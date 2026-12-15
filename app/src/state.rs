@@ -78,6 +78,8 @@ pub struct SettingsPatch {
     pub transfers: Option<hejka_core::settings::TransferSettings>,
     pub emoticons: Option<EmoticonSettings>,
     pub sounds: Option<SoundSettings>,
+    /// Urządzenia rozmów (strona „Kamera i mikrofon”) – identyfikatory oczyszcza `sanitize`.
+    pub media: Option<hejka_core::settings::MediaSettings>,
     pub auto: Option<AutoSettings>,
     pub network: Option<NetworkSettings>,
     pub statuses: Option<StatusSettings>,
@@ -194,6 +196,9 @@ impl AppState {
         }
         if let Some(v) = patch.sounds {
             next.sounds = v;
+        }
+        if let Some(v) = patch.media {
+            next.media = v;
         }
         if let Some(v) = patch.auto {
             next.auto = v;
@@ -557,6 +562,16 @@ mod tests {
         .unwrap();
         let s = st.update_settings(patch).unwrap();
         assert!(s.touch.modern && s.touch.swipes && !s.touch.bottom_bar);
+        // Urządzenia rozmów z okna: identyfikator ze znakiem sterującym – urządzenie domyślne.
+        let patch: SettingsPatch = serde_json::from_str(
+            r#"{"media":{"microphone":"Mikrofon USB","speaker":"a\u0007b","camera":"Kamera"}}"#,
+        )
+        .unwrap();
+        let m = st.update_settings(patch).unwrap().media;
+        assert_eq!(
+            (m.microphone.as_str(), m.speaker.as_str(), m.camera.as_str()),
+            ("Mikrofon USB", "", "Kamera")
+        );
         assert_eq!(s.touch.chat_font, hejka_core::settings::CHAT_FONT_MAX);
         let again = AppState::load(DataDir::open(&root).unwrap());
         assert!(again.settings().touch.modern);

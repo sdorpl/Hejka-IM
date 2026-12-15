@@ -157,14 +157,147 @@ fn test_audio() -> bool {
         && std::env::var_os(crate::DATA_DIR_ENV).is_some()
 }
 
+/// Urządzenia wybrane w ustawieniach („Kamera i mikrofon”) – nazwy urządzeń GStreamera; puste albo
+/// nieznalezione – urządzenie domyślne systemu (`autoaudiosrc` itd.).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Devices {
+    pub microphone: String,
+    pub speaker: String,
+    pub camera: String,
+}
+
+/// Rodzaj urządzenia w oknie ustawień i jego klasa w GStreamerze.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DeviceKind {
+    Microphone,
+    Speaker,
+    Camera,
+}
+
+impl DeviceKind {
+    fn class(self) -> &'static str {
+        match self {
+            DeviceKind::Microphone => "Audio/Source",
+            DeviceKind::Speaker => "Audio/Sink",
+            DeviceKind::Camera => "Video/Source",
+        }
+    }
+}
+
+/// Urządzenie do listy w ustawieniach: identyfikator to nazwa urządzenia (zapisywana w ustawieniach).
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct DeviceInfo {
+    pub kind: DeviceKind,
+    pub id: String,
+    pub name: String,
+}
+
+/// Najwięcej urządzeń jednego rodzaju na liście.
+const MAX_DEVICES: usize = 32;
+
+/// Urządzenia w systemie (GStreamer `DeviceMonitor`); bez „Monitor of …” (podsłuch wyjścia, nie
+/// mikrofon) i powtórzonych nazw. W testach okna – urządzenia próbne.
+pub fn devices() -> Result<Vec<DeviceInfo>, String> {
+    if test_audio() {
+        return Ok([
+            (DeviceKind::Microphone, "Mikrofon próbny"),
+            (DeviceKind::Speaker, "Głośnik próbny"),
+            (DeviceKind::Camera, "Kamera próbna"),
+        ]
+        .into_iter()
+        .map(|(kind, n)| DeviceInfo {
+            kind,
+            id: n.into(),
+            name: n.into(),
+        })
+        .collect());
+    }
+    gst::init().map_err(|e| format!("GStreamer niedostępny: {e}"))?;
+    let mut out: Vec<DeviceInfo> = Vec::new();
+    for kind in [
+        DeviceKind::Microphone,
+        DeviceKind::Speaker,
+        DeviceKind::Camera,
+    ] {
+        let monitor = gst::DeviceMonitor::new();
+        monitor.add_filter(Some(kind.class()), None);
+        if monitor.start().is_err() {
+            continue;
+        }
+        let mut n = 0;
+        for d in monitor.devices() {
+            let name: String = d
+                .display_name()
+                .chars()
+                .filter(|c| !c.is_control())
+                .collect();
+            let name = name.trim().to_owned();
+            if name.is_empty()
+                || name.starts_with("Monitor of ")
+                || name.chars().count() > hejka_core::settings::MAX_DEVICE_ID
+                || out.iter().any(|x| x.kind == kind && x.id == name)
+                || n >= MAX_DEVICES
+            {
+                continue;
+            }
+            n += 1;
+            out.push(DeviceInfo {
+                kind,
+                id: name.clone(),
+                name,
+            });
+        }
+        monitor.stop();
+    }
+    Ok(out)
+}
+
+/// Opis elementu dla wybranego urządzenia (`pulsesrc device="…"`, `v4l2src device=/dev/video1`…):
+/// fabryka i właściwość wskazująca urządzenie z elementu, który tworzy GStreamer. Nieznane
+/// urządzenie albo nietypowa wartość – `None` (urządzenie domyślne).
+fn device_desc(kind: DeviceKind, id: &str) -> Option<String> {
+    if id.is_empty() || test_audio() {
+        return None;
+    }
+    let monitor = gst::DeviceMonitor::new();
+    monitor.add_filter(Some(kind.class()), None);
+    monitor.start().ok()?;
+    let dev = monitor
+        .devices()
+        .into_iter()
+        .find(|d| d.display_name().trim() == id);
+    monitor.stop();
+    let el = dev?.create_element(None).ok()?;
+    let factory = el.factory()?.name().to_string();
+    let mut desc = factory;
+    for prop in ["device", "target-object", "camera-name", "device-path"] {
+        if el.find_property(prop).is_none() {
+            continue;
+        }
+        let Ok(v) = el.property_value(prop).get::<Option<String>>() else {
+            continue;
+        };
+        let Some(v) = v.filter(|v| !v.is_empty()) else {
+            continue;
+        };
+        if v.chars().any(|c| c == '"' || c == '\\' || c.is_control()) {
+            return None;
+        }
+        desc.push_str(&format!(" {prop}=\"{v}\""));
+    }
+    Some(desc)
+}
+
 /// Wysyłanie: mikrofon (z tłumieniem echa, gdy `echo`) → Opus → RTP.
-fn send_bin(echo: bool) -> Result<gst::Bin, String> {
+fn send_bin(echo: bool, mic: &str) -> Result<gst::Bin, String> {
     let tail = "audioconvert ! audioresample ! volume name=mic ! audioconvert ! opusenc ! \
                 rtpopuspay pt=111 ! capsfilter caps=\"application/x-rtp,media=audio,encoding-name=OPUS,payload=111\"";
+    let chosen = device_desc(DeviceKind::Microphone, mic);
     let src = if test_audio() {
         "audiotestsrc is-live=true wave=sine freq=440"
     } else {
-        "autoaudiosrc"
+        chosen.as_deref().unwrap_or("autoaudiosrc")
     };
     let desc = if echo {
         format!("{src} ! audioconvert ! audioresample ! webrtcdsp probe=hkprobe ! {tail}")
@@ -177,11 +310,12 @@ fn send_bin(echo: bool) -> Result<gst::Bin, String> {
 
 /// Odtwarzanie: mikser strumieni rozmówcy → głośność → sonda echa → głośnik. Składane od startu
 /// (`webrtcdsp` wymaga sondy już przy uruchomieniu).
-fn play_bin(echo: bool) -> Result<gst::Bin, String> {
+fn play_bin(echo: bool, speaker: &str) -> Result<gst::Bin, String> {
+    let chosen = device_desc(DeviceKind::Speaker, speaker);
     let sink = if test_audio() {
         "fakesink sync=false"
     } else {
-        "autoaudiosink"
+        chosen.as_deref().unwrap_or("autoaudiosink")
     };
     let probe = if echo {
         "webrtcechoprobe name=hkprobe ! audioconvert ! "
@@ -217,11 +351,12 @@ fn camera_available() -> bool {
 }
 
 /// Wysyłanie obrazu: kamera → 640×480 → VP8 → RTP; odgałęzienie – podgląd w rogu okna (JPEG).
-fn video_send_bin() -> Result<gst::Bin, String> {
+fn video_send_bin(camera: &str) -> Result<gst::Bin, String> {
+    let chosen = device_desc(DeviceKind::Camera, camera);
     let src = if test_audio() {
         "videotestsrc is-live=true pattern=ball"
     } else {
-        "autovideosrc"
+        chosen.as_deref().unwrap_or("autovideosrc")
     };
     let desc = format!(
         "{src} ! videoconvert ! videoscale ! videorate ! \
@@ -305,16 +440,38 @@ fn frames_to(el: &gst::Element, remote: bool, sink: SinkFn) {
 impl Native {
     /// Obieg z mikrofonem (i kamerą, gdy `video`); serwery STUN/TURN z serwera konta. Rozmowa
     /// wideo bez kamery: obraz rozmówcy się odbiera, własnego nie ma ([`Out::Notice`]).
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn start(servers: &[Ice], video: bool, sink: SinkFn) -> Result<Self, String> {
+        Self::start_on(servers, video, &Devices::default(), sink)
+    }
+
+    /// Jak [`Native::start`], na urządzeniach wybranych w ustawieniach.
+    pub fn start_on(
+        servers: &[Ice],
+        video: bool,
+        devices: &Devices,
+        sink: SinkFn,
+    ) -> Result<Self, String> {
         gst::init().map_err(|e| format!("GStreamer niedostępny: {e}"))?;
-        Self::start_with(servers, video, video && camera_available(), sink)
+        Self::start_full(servers, video, video && camera_available(), devices, sink)
     }
 
     /// Jak [`Native::start`], z podanym stanem kamery (`camera` – obraz idzie do rozmówcy).
+    #[cfg(test)]
     fn start_with(
         servers: &[Ice],
         video: bool,
         camera: bool,
+        sink: SinkFn,
+    ) -> Result<Self, String> {
+        Self::start_full(servers, video, camera, &Devices::default(), sink)
+    }
+
+    fn start_full(
+        servers: &[Ice],
+        video: bool,
+        camera: bool,
+        devices: &Devices,
         sink: SinkFn,
     ) -> Result<Self, String> {
         gst::init().map_err(|e| format!("GStreamer niedostępny: {e}"))?;
@@ -331,8 +488,8 @@ impl Native {
             let _ = webrtc.emit_by_name::<bool>("add-turn-server", &[&url]);
         }
         let echo = echo_available();
-        let play = play_bin(echo)?;
-        let src = send_bin(echo)?;
+        let play = play_bin(echo, &devices.speaker)?;
+        let src = send_bin(echo, &devices.microphone)?;
         pipeline
             .add_many([src.upcast_ref::<gst::Element>(), play.upcast_ref(), &webrtc])
             .map_err(|e| e.to_string())?;
@@ -340,7 +497,7 @@ impl Native {
         src.link(&webrtc).map_err(|e| e.to_string())?;
         let camera = video && camera;
         if camera {
-            let vsrc = video_send_bin()?;
+            let vsrc = video_send_bin(&devices.camera)?;
             pipeline.add(&vsrc).map_err(|e| e.to_string())?;
             vsrc.link(&webrtc).map_err(|e| e.to_string())?;
             if let Some(s) = vsrc.by_name("hkpreview") {
@@ -655,9 +812,274 @@ impl Drop for Native {
     }
 }
 
+/// Wynik testu urządzenia (strona „Kamera i mikrofon”).
+pub enum TestOut {
+    /// Poziom dźwięku mikrofonu 0–1 (z RMS w dB, od −60 dB).
+    Level(f64),
+    /// Klatka podglądu kamery (JPEG).
+    Frame(Vec<u8>),
+    /// Koniec testu (dźwięk próbny się skończył) albo błąd urządzenia.
+    Ended(Option<String>),
+}
+
+type TestSink = Arc<dyn Fn(TestOut) + Send + Sync>;
+
+/// Długość dźwięku próbnego głośnika (bufory po 1024 próbki przy 44,1 kHz – ok. 1,5 s).
+const TONE_BUFFERS: u32 = 65;
+/// Klatki podglądu kamery w ustawieniach.
+const TEST_FPS: i32 = 10;
+
+/// Poziom z RMS (dB): −60 dB i ciszej – 0, 0 dB – 1.
+fn level_of(db: f64) -> f64 {
+    if db.is_finite() {
+        ((db + 60.0) / 60.0).clamp(0.0, 1.0)
+    } else {
+        0.0
+    }
+}
+
+/// Próba urządzenia w ustawieniach: mikrofon (poziom, opcjonalnie odsłuch na wybranym głośniku),
+/// kamera (podgląd) albo głośnik (dźwięk próbny). Koniec – zatrzymanie obiegu (także przy `drop`).
+pub struct MediaTest {
+    pipeline: gst::Pipeline,
+    stop: Arc<std::sync::atomic::AtomicBool>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl MediaTest {
+    /// Mikrofon: poziom co 0,1 s; `listen` – odsłuch na głośniku (identyfikator, pusty – domyślny).
+    pub fn microphone(mic: &str, listen: Option<&str>, sink: TestSink) -> Result<Self, String> {
+        let chosen = device_desc(DeviceKind::Microphone, mic);
+        let src = if test_audio() {
+            "audiotestsrc is-live=true wave=pink-noise volume=0.3".to_owned()
+        } else {
+            chosen.unwrap_or_else(|| "autoaudiosrc".into())
+        };
+        let out = match listen {
+            Some(spk) if !test_audio() => {
+                let s =
+                    device_desc(DeviceKind::Speaker, spk).unwrap_or_else(|| "autoaudiosink".into());
+                format!("audioconvert ! audioresample ! {s}")
+            }
+            _ => "fakesink sync=false".into(),
+        };
+        let desc = format!(
+            "{src} ! audioconvert ! audioresample ! level interval=100000000 post-messages=true ! {out}"
+        );
+        Self::run(&desc, None, sink).map_err(|e| format!("Nie udało się uruchomić mikrofonu ({e})"))
+    }
+
+    /// Kamera: podgląd 320×240, najwyżej [`TEST_FPS`] klatek na sekundę.
+    pub fn camera(camera: &str, sink: TestSink) -> Result<Self, String> {
+        let chosen = device_desc(DeviceKind::Camera, camera);
+        let src = if test_audio() {
+            "videotestsrc is-live=true pattern=ball".to_owned()
+        } else {
+            chosen.unwrap_or_else(|| "autovideosrc".into())
+        };
+        let desc = format!(
+            "{src} ! videoconvert ! videoscale ! videorate drop-only=true max-rate={TEST_FPS} ! \
+             video/x-raw,width=320,height=240,pixel-aspect-ratio=1/1 ! videoconvert ! \
+             jpegenc quality=75 ! appsink name=hktest"
+        );
+        Self::run(&desc, Some("hktest"), sink)
+            .map_err(|e| format!("Nie udało się uruchomić kamery ({e})"))
+    }
+
+    /// Głośnik: krótki dźwięk próbny; koniec – [`TestOut::Ended`].
+    pub fn speaker(speaker: &str, sink: TestSink) -> Result<Self, String> {
+        let chosen = device_desc(DeviceKind::Speaker, speaker);
+        let out = if test_audio() {
+            "fakesink sync=true".to_owned()
+        } else {
+            chosen.unwrap_or_else(|| "autoaudiosink".into())
+        };
+        let desc = format!(
+            "audiotestsrc wave=sine freq=660 volume=0.3 num-buffers={TONE_BUFFERS} ! \
+             audioconvert ! audioresample ! {out}"
+        );
+        Self::run(&desc, None, sink).map_err(|e| format!("Brak urządzenia dźwięku ({e})"))
+    }
+
+    fn run(desc: &str, frames: Option<&str>, sink: TestSink) -> Result<Self, String> {
+        gst::init().map_err(|e| e.to_string())?;
+        let pipeline = gst::parse::launch(desc)
+            .map_err(|e| e.to_string())?
+            .downcast::<gst::Pipeline>()
+            .map_err(|_| "zły obieg".to_owned())?;
+        if let Some(name) = frames
+            && let Some(el) = pipeline.by_name(name)
+            && let Ok(app) = el.dynamic_cast::<gst_app::AppSink>()
+        {
+            let sink = sink.clone();
+            app.set_property("sync", false);
+            app.set_max_buffers(1);
+            app.set_drop(true);
+            app.set_callbacks(
+                gst_app::AppSinkCallbacks::builder()
+                    .new_sample(move |s| {
+                        let sample = s.pull_sample().map_err(|_| gst::FlowError::Eos)?;
+                        if let Some(buf) = sample.buffer()
+                            && let Ok(map) = buf.map_readable()
+                            && map.len() <= MAX_FRAME
+                        {
+                            sink(TestOut::Frame(map.as_slice().to_vec()));
+                        }
+                        Ok(gst::FlowSuccess::Ok)
+                    })
+                    .build(),
+            );
+        }
+        let bus = pipeline.bus().ok_or("brak szyny obiegu")?;
+        pipeline
+            .set_state(gst::State::Playing)
+            .map_err(|_| "urządzenie niedostępne".to_owned())?;
+        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let flag = stop.clone();
+        let thread = std::thread::spawn(move || {
+            use std::sync::atomic::Ordering;
+            while !flag.load(Ordering::Relaxed) {
+                let Some(msg) = bus.timed_pop(gst::ClockTime::from_mseconds(100)) else {
+                    continue;
+                };
+                match msg.view() {
+                    gst::MessageView::Element(e) => {
+                        let Some(st) = e.structure().filter(|st| st.name() == "level") else {
+                            continue;
+                        };
+                        let db = st
+                            .value("rms")
+                            .ok()
+                            .and_then(|v| v.get::<gst::glib::ValueArray>().ok())
+                            .and_then(|a| {
+                                a.iter()
+                                    .filter_map(|x| x.get::<f64>().ok())
+                                    .reduce(f64::max)
+                            })
+                            .unwrap_or(f64::NEG_INFINITY);
+                        sink(TestOut::Level(level_of(db)));
+                    }
+                    gst::MessageView::Eos(_) => {
+                        sink(TestOut::Ended(None));
+                        break;
+                    }
+                    gst::MessageView::Error(err) => {
+                        sink(TestOut::Ended(Some(err.error().to_string())));
+                        break;
+                    }
+                    _ => {}
+                }
+            }
+        });
+        Ok(MediaTest {
+            pipeline,
+            stop,
+            thread: Some(thread),
+        })
+    }
+}
+
+impl Drop for MediaTest {
+    fn drop(&mut self) {
+        self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        let _ = self.pipeline.set_state(gst::State::Null);
+        if let Some(t) = self.thread.take() {
+            let _ = t.join();
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Tryb testowy obiegów (ton i obraz próbny zamiast urządzeń).
+    fn test_env() {
+        static ENV: std::sync::Once = std::sync::Once::new();
+        // SAFETY: jedno ustawienie na cały proces testów, przed startem GStreamera; zmienne czyta
+        // tylko `test_audio`.
+        ENV.call_once(|| unsafe {
+            std::env::set_var("HEJKA_TEST_CALL_AUDIO", "1");
+            std::env::set_var(crate::DATA_DIR_ENV, std::env::temp_dir());
+        });
+    }
+
+    /// Próby urządzeń ze strony ustawień: urządzenia próbne, poziom mikrofonu, klatki podglądu,
+    /// koniec dźwięku próbnego.
+    #[test]
+    fn device_tests_report_level_frames_and_end() {
+        use std::sync::mpsc;
+        use std::time::Duration;
+        test_env();
+        if gst::init().is_err() {
+            return;
+        }
+        let list = devices().unwrap();
+        assert_eq!(list.len(), 3);
+        assert!(list.iter().any(|d| d.kind == DeviceKind::Camera));
+        let wait = |rx: &mpsc::Receiver<TestOut>, f: &dyn Fn(&TestOut) -> bool| {
+            let end = std::time::Instant::now() + Duration::from_secs(10);
+            while std::time::Instant::now() < end {
+                if let Ok(o) = rx.recv_timeout(Duration::from_millis(200))
+                    && f(&o)
+                {
+                    return true;
+                }
+            }
+            false
+        };
+        let (tx, rx) = mpsc::channel();
+        let t = MediaTest::microphone(
+            "",
+            None,
+            Arc::new(move |o| {
+                let _ = tx.send(o);
+            }),
+        )
+        .unwrap();
+        assert!(
+            wait(&rx, &|o| matches!(o, TestOut::Level(v) if *v > 0.0)),
+            "poziom mikrofonu"
+        );
+        drop(t);
+        let (tx, rx) = mpsc::channel();
+        let t = MediaTest::camera(
+            "",
+            Arc::new(move |o| {
+                let _ = tx.send(o);
+            }),
+        )
+        .unwrap();
+        assert!(
+            wait(
+                &rx,
+                &|o| matches!(o, TestOut::Frame(j) if j.starts_with(&[0xFF, 0xD8]))
+            ),
+            "klatka JPEG podglądu"
+        );
+        drop(t);
+        let (tx, rx) = mpsc::channel();
+        let _t = MediaTest::speaker(
+            "",
+            Arc::new(move |o| {
+                let _ = tx.send(o);
+            }),
+        )
+        .unwrap();
+        assert!(
+            wait(&rx, &|o| matches!(o, TestOut::Ended(None))),
+            "koniec dźwięku próbnego"
+        );
+    }
+
+    #[test]
+    fn level_scale() {
+        assert_eq!(level_of(0.0), 1.0);
+        assert_eq!(level_of(-60.0), 0.0);
+        assert_eq!(level_of(-90.0), 0.0);
+        assert_eq!(level_of(f64::NEG_INFINITY), 0.0);
+        assert!((level_of(-30.0) - 0.5).abs() < 1e-9);
+    }
 
     #[test]
     fn mids_follow_media_order() {
@@ -673,13 +1095,7 @@ mod tests {
     /// „connected”. `cams` – czy A i B mają kamerę (w rozmowie wideo).
     fn connected_pair(video: bool, cams: (bool, bool)) -> (Native, Native, Rx, Vec<String>) {
         use std::sync::mpsc;
-        static ENV: std::sync::Once = std::sync::Once::new();
-        // SAFETY: jedno ustawienie na cały proces testów, przed startem GStreamera; zmienne czyta
-        // tylko `test_audio`.
-        ENV.call_once(|| unsafe {
-            std::env::set_var("HEJKA_TEST_CALL_AUDIO", "1");
-            std::env::set_var(crate::DATA_DIR_ENV, std::env::temp_dir());
-        });
+        test_env();
         let (atx, arx) = mpsc::channel::<(char, Out)>();
         let btx = atx.clone();
         let a = Native::start_with(

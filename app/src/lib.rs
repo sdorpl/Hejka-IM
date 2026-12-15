@@ -6,6 +6,7 @@ mod auto;
 mod bookmarks;
 mod calls;
 mod commands;
+mod devices;
 mod files;
 mod impexp;
 mod links;
@@ -64,6 +65,8 @@ pub(crate) fn window_closed(app: &tauri::AppHandle, label: &str) {
         "transfers" => files::transfers_closed(app),
         "call" => calls::window_closed(app),
         "plugin-dialog" => protocols::dialog_window_closed(app),
+        // Próby kamery i mikrofonu kończą się z oknem ustawień.
+        "settings" => devices::stop(app),
         _ => {}
     }
 }
@@ -124,6 +127,7 @@ pub fn run() {
             app.manage(protocols::Dialogs::default());
             app.manage(register::Registrations::default());
             app.manage(calls::Calls::default());
+            app.manage(devices::DeviceTests::default());
             app.manage(news::News::default());
             news::start(app.handle());
             app.manage(links::Links::default());
@@ -252,6 +256,9 @@ pub fn run() {
             calls::call_native_remote,
             calls::call_native_candidate,
             calls::call_native_controls,
+            devices::media_devices,
+            devices::media_test_start,
+            devices::media_test_stop,
             news::news_sources,
             news::news_source_save,
             news::news_source_enable,

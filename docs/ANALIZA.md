@@ -2115,6 +2115,20 @@ Zestawienie formularzy i tekstów (`TFRMTRANSFERS.dfm`, `TFRMDELIVERYTYPE.dfm`, 
   Conversations), potem koniec z komunikatem „Rozmówca nie odebrał rozmowy.” i odwołanie zaproszenia (XEP-0353
   `retract`), więc pytanie „Odbierz/Odrzuć” u rozmówcy znika.
 
+### Kamera i mikrofon w ustawieniach (wzór: strona „Rozmowa Audio/Video” okna ustawień, 2026-12-15)
+
+Wzór (DFM `TFRMSETTINGS`, strona `tsVoiceCall`): „Korzystaj z urządzenia” (`cbxDevices` – tylko kamera),
+„Jakość wysyłanego obrazu” (Dostateczna, Dobra, Bardzo dobra, HD 720p), „Przetestuj, zobacz jak Cię widzą Twoi
+rozmówcy” (okno podglądu `frmVideoPreview` 656×341), „Wysyłaj strumień video w trakcie rozmowy A/V”, odrzucanie
+zaproszeń spoza listy i wszystkich. Hejka: strona „Kamera i mikrofon” w „Podstawowych ustawieniach” – wybór
+mikrofonu, głośnika i kamery (wzór miał tylko kamerę; mikrofon i głośnik brał z systemu), próba mikrofonu ze
+wskaźnikiem poziomu i odsłuchem, dźwięk próbny głośnika, podgląd kamery na stronie zamiast osobnego okna.
+Wybór zapisują „OK” i „Zastosuj”, próba działa od razu. Linux: lista i próby z GStreamera (ten sam obieg co
+rozmowy – urządzenie z listy to nazwa z `DeviceMonitor`, element tworzy GStreamer); inne systemy – WebRTC widoku
+(`deviceId`, głośnik – `setSinkId`, gdy widok go ma; na Androidzie wybór głośnika nieczynny). Urządzenie
+niepodłączone zostaje w ustawieniach („niepodłączone”), rozmowa bierze wtedy domyślne. Jakości obrazu
+i odrzucania zaproszeń z tej strony wzoru program nie ma.
+
 ## Źródła powiadomień (wzór: `frmSourceAdd`, `frmSourceRSSEditor`, `frmSourceMailEditor`; etap 10)
 
 - **Wzór:** „Kreator centrum powiadomień” i okno „Źródła powiadomień” (RSS lub Atom, Poczta, Facebook, Twitter,

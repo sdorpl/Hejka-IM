@@ -22,6 +22,7 @@
         <button type="button" class="link" data-page="notify" data-icon="notify">Powiadomienia</button>
         <button type="button" class="link" data-page="hotkeys" data-icon="keyboard">Skróty klawiaturowe</button>
         <button type="button" class="link" data-page="links" data-icon="link">Powiązania</button>
+        <button type="button" class="link" data-page="media" data-icon="call-video">Kamera i mikrofon</button>
       </div>
       <div class="category">
         <h2 data-icon="settings-accounts">Obsługa kont</h2>
@@ -277,6 +278,40 @@
         <button type="button" class="button" data-addon="install">Zainstaluj z pliku…</button>
         <button type="button" class="button" data-page="addons">Dodatki…</button>
       </div>
+    </section>
+
+    <section id="page-media" class="page" hidden>
+      <h1 data-icon="call-video">Kamera i mikrofon</h1>
+      <p class="help">Urządzenia dla rozmów głosowych i wideo. „Domyślne” – to, które wybrał system. Próba sprawdza
+        urządzenie od razu, wybór zapisują „OK” i „Zastosuj”.</p>
+      <fieldset>
+        <legend>Mikrofon</legend>
+        <label class="check">Korzystaj z urządzenia <select id="media-microphone" class="media-device"
+          data-kind="microphone"></select></label>
+        <div class="media-meter" aria-label="Poziom dźwięku mikrofonu"><div id="media-level"></div></div>
+        <div class="row">
+          <button type="button" class="button" id="media-mic-test">Sprawdź mikrofon</button>
+          <label class="check"><input type="checkbox" id="media-listen"> Odsłuch w głośniku (najlepiej w słuchawkach)</label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Głośnik</legend>
+        <label class="check">Korzystaj z urządzenia <select id="media-speaker" class="media-device"
+          data-kind="speaker"></select></label>
+        <div class="row"><button type="button" class="button" id="media-speaker-test">Odtwórz dźwięk próbny</button></div>
+      </fieldset>
+      <fieldset>
+        <legend>Kamera</legend>
+        <label class="check">Korzystaj z urządzenia <select id="media-camera" class="media-device"
+          data-kind="camera"></select></label>
+        <div class="media-preview">
+          <video id="media-video" autoplay muted playsinline hidden></video>
+          <img id="media-frame" alt="Podgląd kamery" hidden>
+          <span id="media-preview-note" class="help">Podgląd pojawi się po „Przetestuj”.</span>
+        </div>
+        <div class="row"><button type="button" class="button" id="media-camera-test">Przetestuj, zobacz jak cię widzą rozmówcy</button></div>
+      </fieldset>
+      <p id="media-status" class="help" aria-live="polite"></p>
     </section>
 
     <section id="page-links" class="page" hidden>

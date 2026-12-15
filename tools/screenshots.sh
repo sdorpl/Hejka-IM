@@ -934,6 +934,28 @@ shot 46-ustawienia-proxy
 click 40 465
 click 380 111                    # „Bezpieczeństwo”
 shot 47-ustawienia-bezpieczenstwo
+click 40 465
+click 130 201                    # „Kamera i mikrofon” (urządzenia próbne – HEJKA_TEST_CALL_AUDIO)
+sleep 1
+shot 47b-ustawienia-kamera-mikrofon
+click 465 140                    # lista mikrofonów: następna pozycja – urządzenie próbne
+sleep 0.5
+$X key Down
+$X key Return
+sleep 0.5
+shot 47c-ustawienia-wybrany-mikrofon
+click 725 465                    # „Zastosuj” – wybór w ustawieniach
+sleep 1
+grep -q '"microphone": *"Mikrofon próbny"' "$HEJKA_DATA_DIR/settings.json" \
+    || fail "wybrany mikrofon nie trafił do ustawień"
+click 96 189                     # „Sprawdź mikrofon” – wskaźnik poziomu (ton próbny)
+sleep 1.5
+shot 47d-ustawienia-poziom-mikrofonu
+$X wheel $((WX + 400)) $((WY + 300)) 10   # w dół – kamera
+sleep 0.5
+click 172 384                    # „Przetestuj…” – podgląd (obraz próbny), mikrofon się zatrzymuje
+sleep 2
+shot 47e-ustawienia-podglad-kamery
 $X key Escape
 sleep 1
 

@@ -62,6 +62,8 @@ pub struct Settings {
     pub transfers: TransferSettings,
     pub emoticons: EmoticonSettings,
     pub sounds: SoundSettings,
+    /// Urządzenia rozmów audio/wideo (strona „Kamera i mikrofon”).
+    pub media: MediaSettings,
     pub auto: AutoSettings,
     pub network: NetworkSettings,
     pub statuses: StatusSettings,
@@ -792,6 +794,39 @@ impl Default for SoundSettings {
     }
 }
 
+/// Najdłuższy identyfikator urządzenia audio/wideo (znaki).
+pub const MAX_DEVICE_ID: usize = 256;
+
+/// Urządzenia rozmów audio/wideo (strona „Kamera i mikrofon”; wzór: „Korzystaj z urządzenia” na
+/// stronie „Rozmowa Audio/Video” – tam tylko kamera, tu także mikrofon i głośnik). Puste – urządzenie
+/// domyślne systemu. Identyfikator zależy od obiegu mediów: na Linuksie nazwa urządzenia GStreamera,
+/// gdzie indziej `deviceId` widoku (WebRTC); nieznany przy rozmowie – domyślne urządzenie.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MediaSettings {
+    pub microphone: String,
+    pub speaker: String,
+    pub camera: String,
+}
+
+impl MediaSettings {
+    /// Identyfikator urządzenia z pliku albo okna: bez znaków sterujących, do [`MAX_DEVICE_ID`]
+    /// znaków; inny – urządzenie domyślne (pusty).
+    pub fn clean_id(id: &str) -> String {
+        if id.chars().count() > MAX_DEVICE_ID || id.chars().any(char::is_control) {
+            String::new()
+        } else {
+            id.trim().to_owned()
+        }
+    }
+
+    fn sanitize(&mut self) {
+        for f in [&mut self.microphone, &mut self.speaker, &mut self.camera] {
+            *f = Self::clean_id(f);
+        }
+    }
+}
+
 /// Automatyczna zmiana stanu przy bezczynności (minuty; 0 – wyłączone).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -935,6 +970,7 @@ impl Default for Settings {
             transfers: TransferSettings::default(),
             emoticons: EmoticonSettings::default(),
             sounds: SoundSettings::default(),
+            media: MediaSettings::default(),
             auto: AutoSettings::default(),
             network: NetworkSettings::default(),
             statuses: StatusSettings::default(),
@@ -1001,6 +1037,7 @@ impl Settings {
             self.sounds.set = defaults.sounds.set;
         }
         self.sounds.volume = self.sounds.volume.min(100);
+        self.media.sanitize();
         clean_id_list(&mut self.sounds.muted, |e| {
             !e.is_empty() && e.len() <= 32 && e.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
         });
@@ -1268,6 +1305,23 @@ mod tests {
         assert_eq!(s.room_list.servers[0].host, "jix.im");
         let s: Settings = serde_json::from_str(r#"{"room_list":{"servers":[]}}"#).unwrap();
         assert!(s.room_list.servers.is_empty());
+    }
+
+    #[test]
+    fn media_devices_are_cleaned() {
+        let mut s = Settings::default();
+        s.media.microphone = "Mikrofon USB".into();
+        s.media.camera = "kamera\u{0}".into();
+        s.media.speaker = "x".repeat(MAX_DEVICE_ID + 1);
+        assert!(s.sanitize());
+        assert_eq!(s.media.microphone, "Mikrofon USB");
+        assert_eq!(
+            (s.media.camera.as_str(), s.media.speaker.as_str()),
+            ("", "")
+        );
+        // Stary plik bez sekcji – urządzenia domyślne.
+        let old: Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!(old.media, MediaSettings::default());
     }
 
     #[test]

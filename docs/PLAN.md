@@ -1970,6 +1970,18 @@ Wzór: `frmVOIP` („Rozmowa audio/video”, 432×360), `frmSourceAdd` („Źró
   lokalnych – jak dwie sieci za routerami): zestawienie i dźwięk w obie strony. ☐ sprawdzenie z prawdziwym
   klientem (Conversations/Dino) i między dwoma komputerami w różnych sieciach; ☐ widok rozmowy
   na telefonie (zgoda na mikrofon/kamerę w Androidzie).
+- ◐ **Kamera i mikrofon w ustawieniach** (zlecenie użytkownika 2026-12-15, po wydaniu 0.9.4; wzór – strona
+  „Rozmowa Audio/Video” okna ustawień: „Korzystaj z urządzenia”, „Przetestuj, zobacz jak Cię widzą Twoi
+  rozmówcy”): strona „Kamera i mikrofon” (Podstawowe ustawienia) – wybór mikrofonu, głośnika i kamery
+  (`media` w ustawieniach, identyfikatory oczyszczane, puste – urządzenie domyślne), próba mikrofonu (wskaźnik
+  poziomu, odsłuch w głośniku), dźwięk próbny głośnika, podgląd kamery. Linux – lista i próby w GStreamerze
+  (`DeviceMonitor`, ten sam obieg co rozmowy; `devices.rs`, `media.rs` `MediaTest`), rozmowa na wybranych
+  urządzeniach (`Native::start_on`); Windows i Android – widok (`enumerateDevices`, `getUserMedia` z `deviceId`,
+  `setSinkId`, gdzie jest), także w oknie rozmowy. Próba kończy się ze stroną, oknem i przed rozmową; nie w trakcie
+  rozmowy. Testy `media::device_tests_report_level_frames_and_end`, `settings::media_devices_are_cleaned`,
+  `state::settings_patch_is_validated_and_saved`; zrzuty `47b`–`47e` scenariusza `ustawienia`. ☐ Sprawdzenie na
+  prawdziwych urządzeniach (Linux z kilkoma mikrofonami, Windows, Android); jakość obrazu i odrzucanie zaproszeń
+  z tej strony wzoru – bez zmian (brak w programie).
 - ✅ **Źródła powiadomień:** kanały RSS/Atom/JSON Feed (`feed-rs`) i skrzynki IMAP (`async-imap`, tylko odczyt –
   nieprzeczytane w INBOX, TLS albo STARTTLS; hasło w `secrets.json`) sprawdzane co 15 min i przez „Odśwież
   źródła powiadomień”; nowe wpisy w widoku „Powiadomienia” (jak wpisy wtyczek, rodzaj `news`). Okno „Źródła

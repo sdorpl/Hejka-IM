@@ -6,7 +6,7 @@ const { invoke, listen, $, h, notice, ask, confirm } = Hejka;
 const appWindow = window.__TAURI__.window.getCurrentWindow();
 
 const view = { settings: null, draft: null, accounts: [], picked: -1 };
-const PAGES = ["dashboard", "general", "chat", "auto", "notify", "hotkeys", "skins", "emots", "sounds", "accounts", "proxy", "security", "addons", "links"];
+const PAGES = ["dashboard", "general", "chat", "media", "auto", "notify", "hotkeys", "skins", "emots", "sounds", "accounts", "proxy", "security", "addons", "links"];
 
 function getPath(obj, path) {
   return path.split(".").reduce((o, k) => (o ? o[k] : undefined), obj);
@@ -19,6 +19,9 @@ function setPath(obj, path, value) {
 
 function showPage(name) {
   if (!PAGES.includes(name)) name = "dashboard";
+  // Próba kamery albo mikrofonu trwa tylko na swojej stronie.
+  if (name !== "media") stopMediaTest();
+  else loadMedia();
   for (const p of PAGES) $(`#page-${p}`).hidden = p !== name;
   $("#back").hidden = name === "dashboard";
   const title = name === "dashboard" ? "Ustawienia"
@@ -66,7 +69,7 @@ async function apply() {
     const touch = d.touch ? { ...d.touch, chat_font: now?.touch?.chat_font ?? d.touch.chat_font } : undefined;
     view.settings = await invoke("settings_update", {
       patch: { show_offline: d.show_offline, show_descriptions: d.show_descriptions, chat: d.chat,
-        auto: d.auto, emoticons: d.emoticons, sounds: d.sounds, notify: d.notify, network: d.network,
+        auto: d.auto, emoticons: d.emoticons, sounds: d.sounds, media: d.media, notify: d.notify, network: d.network,
         statuses: d.statuses, hide_on_close: d.hide_on_close, show_splash: d.show_splash, appearance: d.appearance, touch,
         skin: d.skin !== view.settings.skin ? d.skin : undefined },
     });
@@ -95,6 +98,202 @@ document.addEventListener("click", async (ev) => {
   else appWindow.close();
 });
 $("#back").addEventListener("click", () => showPage("dashboard"));
+
+// ------------------------------------------------------------------ kamera i mikrofon
+
+// Linux: urządzenia i próby prowadzi program (GStreamer – ten sam obieg co rozmowy); inne systemy –
+// widok (WebRTC: `enumerateDevices`, `getUserMedia`, `setSinkId`). Identyfikator w ustawieniach: nazwa
+// urządzenia GStreamera albo `deviceId` widoku.
+const media = { native: null, devices: [], running: null, stream: null, ctx: null, raf: 0, audio: null };
+const MEDIA_KINDS = { audioinput: "microphone", audiooutput: "speaker", videoinput: "camera" };
+const MEDIA_NAMES = { microphone: "Mikrofon", speaker: "Głośnik", camera: "Kamera" };
+
+async function webDevices() {
+  const all = await navigator.mediaDevices?.enumerateDevices?.().catch(() => []) || [];
+  const n = { microphone: 0, speaker: 0, camera: 0 };
+  media.devices = all
+    .filter((d) => MEDIA_KINDS[d.kind] && d.deviceId && !["default", "communications"].includes(d.deviceId))
+    .map((d) => {
+      const kind = MEDIA_KINDS[d.kind];
+      n[kind] += 1;
+      return { kind, id: d.deviceId, name: d.label || `${MEDIA_NAMES[kind]} ${n[kind]}` };
+    });
+}
+
+async function loadMedia() {
+  try {
+    const list = await invoke("media_devices");
+    media.native = list.native;
+    media.devices = list.devices || [];
+    if (!media.native) await webDevices();
+  } catch (e) {
+    media.devices = [];
+    mediaStatus(String(e));
+  }
+  renderMedia();
+}
+
+function renderMedia() {
+  if (!view.draft) return;
+  view.draft.media ||= { microphone: "", speaker: "", camera: "" };
+  for (const sel of document.querySelectorAll(".media-device")) {
+    const kind = sel.dataset.kind;
+    const cur = view.draft.media[kind] || "";
+    const list = media.devices.filter((d) => d.kind === kind);
+    const opts = [h("option", { value: "" }, "Domyślne urządzenie systemu"),
+      ...list.map((d) => h("option", { value: d.id }, d.name))];
+    if (cur && !list.some((d) => d.id === cur)) {
+      opts.push(h("option", { value: cur }, media.native ? `${cur} (niepodłączone)` : "Zapamiętane urządzenie (niepodłączone)"));
+    }
+    sel.replaceChildren(...opts);
+    sel.value = cur;
+  }
+  // Wybór głośnika w widoku – tylko z `setSinkId` (nie ma go np. w widoku Androida).
+  const sinkOk = media.native || typeof HTMLMediaElement.prototype.setSinkId === "function";
+  $("#media-speaker").disabled = !sinkOk;
+  mediaButtons();
+}
+
+function mediaStatus(text) {
+  $("#media-status").textContent = text || "";
+}
+
+function mediaButtons() {
+  const r = media.running;
+  $("#media-mic-test").textContent = r === "microphone" ? "Zatrzymaj" : "Sprawdź mikrofon";
+  $("#media-camera-test").textContent = r === "camera" ? "Zatrzymaj podgląd" : "Przetestuj, zobacz jak cię widzą rozmówcy";
+  $("#media-speaker-test").disabled = r === "speaker";
+  if (r !== "microphone") $("#media-level").style.width = "0";
+  if (r !== "camera") {
+    $("#media-video").hidden = true;
+    $("#media-frame").hidden = true;
+    $("#media-preview-note").hidden = false;
+  }
+}
+
+function stopMediaTest() {
+  if (!media.running) return;
+  media.running = null;
+  if (media.native) invoke("media_test_stop").catch(() => {});
+  cancelAnimationFrame(media.raf);
+  media.stream?.getTracks().forEach((t) => t.stop());
+  media.stream = null;
+  media.audio?.pause();
+  media.audio = null;
+  media.ctx?.close().catch(() => {});
+  media.ctx = null;
+  $("#media-video").srcObject = null;
+  mediaButtons();
+}
+
+/** Ograniczenie urządzenia dla `getUserMedia` (wybrane albo domyślne). */
+const webPick = (id) => (id ? { deviceId: { exact: id } } : true);
+
+async function startMediaTest(kind) {
+  stopMediaTest();
+  mediaStatus("");
+  const d = view.draft.media;
+  media.running = kind;
+  mediaButtons();
+  try {
+    if (media.native) {
+      await invoke("media_test_start", { kind, device: d[kind] || "", listen: $("#media-listen").checked, speaker: d.speaker || "" });
+      return;
+    }
+    if (kind === "speaker") return await webTone(d.speaker);
+    media.stream = await navigator.mediaDevices.getUserMedia(kind === "camera"
+      ? { video: webPick(d.camera) } : { audio: webPick(d.microphone) });
+    // Po pierwszej zgodzie widok podaje nazwy urządzeń.
+    await webDevices();
+    renderMedia();
+    media.running = kind;
+    mediaButtons();
+    if (kind === "camera") {
+      const v = $("#media-video");
+      v.srcObject = media.stream;
+      v.hidden = false;
+      $("#media-preview-note").hidden = true;
+    } else {
+      webMeter();
+      if ($("#media-listen").checked) {
+        media.audio = new Audio();
+        media.audio.srcObject = media.stream;
+        if (d.speaker && media.audio.setSinkId) await media.audio.setSinkId(d.speaker).catch(() => {});
+        await media.audio.play();
+      }
+    }
+  } catch (e) {
+    media.running = null;
+    mediaButtons();
+    mediaStatus(`Nie udało się uruchomić urządzenia: ${e.message || e}`);
+  }
+}
+
+/** Wskaźnik poziomu mikrofonu w widoku (Web Audio). */
+function webMeter() {
+  media.ctx = new AudioContext();
+  const an = media.ctx.createAnalyser();
+  an.fftSize = 1024;
+  media.ctx.createMediaStreamSource(media.stream).connect(an);
+  const buf = new Float32Array(an.fftSize);
+  const tick = () => {
+    an.getFloatTimeDomainData(buf);
+    const rms = Math.sqrt(buf.reduce((s, x) => s + x * x, 0) / buf.length);
+    const db = 20 * Math.log10(Math.max(rms, 1e-6));
+    $("#media-level").style.width = `${Math.round(Math.min(1, Math.max(0, (db + 60) / 60)) * 100)}%`;
+    media.raf = requestAnimationFrame(tick);
+  };
+  tick();
+}
+
+/** Dźwięk próbny w widoku (półtorej sekundy), na wybranym głośniku, gdy widok to umie. */
+async function webTone(speaker) {
+  media.ctx = new AudioContext();
+  const osc = media.ctx.createOscillator();
+  const gain = media.ctx.createGain();
+  osc.frequency.value = 660;
+  gain.gain.value = 0.3;
+  osc.connect(gain);
+  if (speaker && HTMLMediaElement.prototype.setSinkId) {
+    const dest = media.ctx.createMediaStreamDestination();
+    gain.connect(dest);
+    media.audio = new Audio();
+    media.audio.srcObject = dest.stream;
+    await media.audio.setSinkId(speaker).catch(() => {});
+    await media.audio.play();
+  } else {
+    gain.connect(media.ctx.destination);
+  }
+  osc.start();
+  osc.stop(media.ctx.currentTime + 1.5);
+  osc.onended = () => { if (media.running === "speaker") stopMediaTest(); };
+}
+
+listen("media-test", (payload) => {
+  const e = payload || {};
+  if (!media.running) return;
+  if (e.kind === "level") $("#media-level").style.width = `${Math.round(e.value * 100)}%`;
+  else if (e.kind === "frame") {
+    const img = $("#media-frame");
+    img.src = `hejkaframe://localhost/test?${e.seq}`;
+    img.hidden = false;
+    $("#media-preview-note").hidden = true;
+  } else if (e.kind === "ended") {
+    if (e.error) mediaStatus(`Urządzenie przestało działać: ${e.error}`);
+    media.running = null;
+    mediaButtons();
+  }
+});
+
+document.querySelectorAll(".media-device").forEach((sel) => sel.addEventListener("change", () => {
+  view.draft.media[sel.dataset.kind] = sel.value;
+  stopMediaTest();
+}));
+$("#media-mic-test").addEventListener("click", () => (media.running === "microphone" ? stopMediaTest() : startMediaTest("microphone")));
+$("#media-camera-test").addEventListener("click", () => (media.running === "camera" ? stopMediaTest() : startMediaTest("camera")));
+$("#media-speaker-test").addEventListener("click", () => startMediaTest("speaker"));
+$("#media-listen").addEventListener("change", () => { if (media.running === "microphone") startMediaTest("microphone"); });
+window.addEventListener("beforeunload", stopMediaTest);
 
 // ------------------------------------------------------------------ dodatki: skórki, emotikony, dźwięki
 

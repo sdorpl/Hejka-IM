@@ -49,15 +49,26 @@ function iceServers(list) {
   });
 }
 
+/** Urządzenia z ustawień („Kamera i mikrofon”): `deviceId` widoku albo puste – domyślne systemu. */
+async function chosenDevices() {
+  const s = await invoke("settings_get").catch(() => null);
+  return (s && s.media) || { microphone: "", speaker: "", camera: "" };
+}
+
+/** Ograniczenie dla `getUserMedia`: wybrane urządzenie (gdy go nie ma – widok weźmie inne) albo dowolne. */
+const pick = (id) => (id ? { deviceId: { ideal: id } } : true);
+
 async function media() {
+  const dev = await chosenDevices();
+  view.speaker = dev.speaker || "";
   try {
-    return await navigator.mediaDevices.getUserMedia({ audio: true, video: view.call.video });
+    return await navigator.mediaDevices.getUserMedia({ audio: pick(dev.microphone), video: view.call.video && pick(dev.camera) });
   } catch (e) {
     // Bez kamery – sam dźwięk (wzór: rozmowa głosowa).
     if (view.call.video) {
       try {
         notice("Kamera niedostępna – rozmowa tylko głosowa.");
-        return await navigator.mediaDevices.getUserMedia({ audio: true });
+        return await navigator.mediaDevices.getUserMedia({ audio: pick(dev.microphone) });
       } catch {
         // dalej – błąd mikrofonu
       }
@@ -81,6 +92,8 @@ function setupPeer() {
       $("#remote-video").hidden = false;
     } else {
       $("#remote-audio").srcObject = stream;
+      // Głośnik z ustawień – gdy widok umie wybrać wyjście (`setSinkId`).
+      if (view.speaker && $("#remote-audio").setSinkId) $("#remote-audio").setSinkId(view.speaker).catch(() => {});
     }
   };
   pc.onconnectionstatechange = () => {

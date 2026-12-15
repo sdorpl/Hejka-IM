@@ -530,7 +530,10 @@ pub fn call_native_start(
                     Out::Frame { remote, jpeg } => frame_to_window(&handle, remote, jpeg),
                 }
             });
-        let native = crate::media::Native::start(&servers, c.video, sink)?;
+        // Próba urządzeń w ustawieniach zwalnia mikrofon i kamerę; rozmowa – na urządzeniach z ustawień.
+        crate::devices::stop(&app);
+        let devices = crate::devices::chosen(&app);
+        let native = crate::media::Native::start_on(&servers, c.video, &devices, sink)?;
         let camera = native.has_camera();
         *lock(&calls.native) = Some(native);
         Ok(camera)
@@ -570,6 +573,18 @@ fn frame_to_window(app: &AppHandle, remote: bool, jpeg: Vec<u8>) {
 /// gdy jest klatka; inaczej 404.
 #[cfg(target_os = "linux")]
 pub fn frame_response(app: &AppHandle, label: &str, path: &str) -> tauri::http::Response<Vec<u8>> {
+    // Podgląd kamery na stronie ustawień „Kamera i mikrofon”.
+    if path == "/test" {
+        let frame = (label == crate::devices::SETTINGS_WINDOW)
+            .then(|| crate::devices::test_frame(app))
+            .flatten();
+        let builder = tauri::http::Response::builder().header("Cache-Control", "no-store");
+        return match frame {
+            Some(jpeg) => builder.header("Content-Type", "image/jpeg").body(jpeg),
+            None => builder.status(404).body(Vec::new()),
+        }
+        .unwrap_or_default();
+    }
     let slot = match path {
         "/remote" => Some(1),
         "/local" => Some(0),
@@ -665,6 +680,14 @@ pub fn call_native_controls(
         let _ = (calls, id, mute, camera_off, volume);
         Err("Brak natywnego dźwięku".into())
     }
+}
+
+/// Trwa rozmowa (dzwoni albo połączona) – urządzeń nie sprawdzamy w ustawieniach.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub fn in_call(app: &AppHandle) -> bool {
+    lock(&app.state::<Calls>().current)
+        .as_ref()
+        .is_some_and(|c| c.state != CallState::Ended)
 }
 
 /// Zamknięcie okna rozmowy kończy rozmowę.

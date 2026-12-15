@@ -111,6 +111,17 @@ table.keys td:first-child { white-space: nowrap; color: var(--hk-accent); }
   .skin-preview { flex: none; height: 240px; }
 }
 
+/* Strona „Kamera i mikrofon”: wybór urządzenia, wskaźnik poziomu mikrofonu, podgląd kamery. */
+.media-device { min-width: 0; max-width: 100%; flex: 1; }
+.media-meter { height: 10px; margin: 6px 0; background: var(--hk-bg-deep); border: 1px solid var(--hk-card-border);
+  border-radius: 2px; overflow: hidden; }
+#media-level { width: 0; height: 100%; background: var(--hk-accent); transition: width 80ms linear; }
+.media-preview { display: flex; align-items: center; justify-content: center; width: 320px; max-width: 100%;
+  height: 240px; margin: 6px 0; background: var(--hk-bg-deep); border: 1px solid var(--hk-card-border); }
+.media-preview video, .media-preview img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.media-preview video[hidden], .media-preview img[hidden], .media-preview .help[hidden] { display: none; }
+#page-media .row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+
 /* Strona „Dźwięki”: podpowiedź przy opcji „Dźwięki skórki”. */
 #sound-skin-note { color: var(--hk-dim); }
 
