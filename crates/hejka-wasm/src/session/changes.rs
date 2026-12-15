@@ -1,7 +1,7 @@
 //! Zmiany wiadomości, historia z sieci, stan własny i losowość (API 3, od programu 0.9.4).
 //!
-//! - Poprawki, wycofania i reakcje w rozmowach w obie strony (funkcje `corrections`,
-//!   `retraction`, `reactions`): akcje `message-correct`, `message-retract`, `message-react`
+//! - Poprawki, wycofania i reakcje w rozmowach – od 0.9.6 także w konferencjach (`room` zamiast
+//!   `from`/`to`) – w obie strony (funkcje `corrections`, `retraction`, `reactions`): akcje `message-correct`, `message-retract`, `message-react`
 //!   → zdarzenia modelu jak dla XMPP; polecenia okna rozmowy → zdarzenia `correct-message`,
 //!   `retract-message`, `react`. Odpowiedzi (`replies`): `reply_to` w `send-message`
 //!   i w akcji `message`. Identyfikatory wiadomości – `id` z akcji `message` (przychodzące) albo
@@ -40,6 +40,15 @@ pub(super) fn random_b64(len: usize) -> String {
     let mut buf = vec![0u8; len];
     rand_core::OsRng.fill_bytes(&mut buf);
     B64.encode(buf)
+}
+
+/// Identyfikator własnej wiadomości w konferencji (`room-send`): `r` i 16 cyfr szesnastkowych
+/// z generatora systemu – spełnia [`hejka_xmpp::valid_message_id`].
+pub(super) fn new_message_id() -> String {
+    let mut buf = [0u8; 8];
+    rand_core::OsRng.fill_bytes(&mut buf);
+    let hex: String = buf.iter().map(|b| format!("{b:02x}")).collect();
+    format!("r{hex}")
 }
 
 /// Identyfikator wiadomości z akcji (`key`), sprawdzony.
@@ -82,9 +91,19 @@ impl Session {
     }
 
     /// Rozmowa, której dotyczy zmiana: `from` (od rozmówcy) albo `to` z `sent: true` (własna,
-    /// zmieniona w innym programie).
+    /// zmieniona w innym programie); od programu 0.9.6 także `room` – konferencja, w której sesja
+    /// jest (funkcja `rooms`): wiadomość uczestnika, a z `sent: true` – własna.
     fn change_peer(&self, args: &Value) -> Result<(String, bool), String> {
-        if args.get("sent").and_then(Value::as_bool) == Some(true) {
+        let sent = args.get("sent").and_then(Value::as_bool) == Some(true);
+        if let Some(room) = args.get("room") {
+            self.need("rooms")?;
+            let id = room
+                .as_str()
+                .filter(|r| self.rooms.contains(*r))
+                .ok_or("zły „room” – konferencja, w której sesja nie jest")?;
+            return Ok((self.room_jid(id), !sent));
+        }
+        if sent {
             Ok((self.jid(str_id(args, "to")?), false))
         } else {
             Ok((self.jid(str_id(args, "from")?), true))
@@ -121,8 +140,9 @@ impl Session {
                         replaces,
                         body,
                     });
-                } else if incoming {
-                    // Poprawki wyłączone – nowa treść jak zwykła wiadomość (jak w XMPP).
+                } else if incoming && args.get("room").is_none() {
+                    // Poprawki wyłączone – nowa treść jak zwykła wiadomość (jak w XMPP); w konferencji
+                    // pomijana (wiersz uczestnika powstaje tylko z `room-message`).
                     self.emit(Event::Message {
                         from: peer,
                         resource: self.cfg.plugin.clone(),
@@ -271,9 +291,22 @@ impl Session {
                 _ => None,
             };
         }
-        let to = self.target(to)?;
+        // Konferencja (od 0.9.6): zmiany wiadomości z okna pokoju niosą `room` zamiast `to`.
+        let (key, to) = match self.room_local(to) {
+            Some(_) => self.send_target(to)?,
+            None => ("to", self.target(to)?),
+        };
         let id = id.filter(|i| hejka_xmpp::valid_message_id(i));
+        let with = |mut ev: Value| {
+            ev[key] = json!(to);
+            ev
+        };
         match kind {
+            // Odpowiedzi w konferencjach program nie wysyła (okno pokoju nie ma cytatu).
+            Outgoing::Reply { .. } if key == "room" => {
+                self.unsupported();
+                None
+            }
             Outgoing::Reply { body, reply_to, .. } => {
                 let mut ev = json!({ "to": to, "body": body });
                 if let Some(id) = id {
@@ -287,14 +320,14 @@ impl Session {
             }
             Outgoing::Correction { body, replaces } if self.has("corrections") => Some(self.event(
                 "correct-message",
-                json!({ "to": to, "id": replaces, "body": body }),
+                with(json!({ "id": replaces, "body": body })),
             )),
             Outgoing::Retraction { target } if self.has("retraction") => {
-                Some(self.event("retract-message", json!({ "to": to, "id": target })))
+                Some(self.event("retract-message", with(json!({ "id": target }))))
             }
             Outgoing::Reactions { target, reactions } if self.has("reactions") => Some(self.event(
                 "react",
-                json!({ "to": to, "id": target, "reactions": reactions }),
+                with(json!({ "id": target, "reactions": reactions })),
             )),
             // Znacznik „przeczytane” – sieci wtyczek mają `chat-read`.
             Outgoing::Displayed { .. } => None,

@@ -1676,9 +1676,16 @@ async fn api3_rooms() {
         next(&mut rx).await,
         Event::RoomMessage { nick, body, .. } if nick == "ja" && body == "Hej"
     ));
+    let sent = peer.event("room-send").await;
     assert_eq!(
-        peer.event("room-send").await,
-        json!({ "room": "k1", "body": "Hej" })
+        (&sent["room"], &sent["body"]),
+        (&json!("k1"), &json!("Hej"))
+    );
+    assert!(
+        sent["id"]
+            .as_str()
+            .is_some_and(hejka_xmpp::valid_message_id),
+        "{sent}"
     );
     handle.send(Command::InviteToRoom {
         room: "k1@rooms.demo".into(),
@@ -3179,6 +3186,137 @@ async fn api3_message_changes() {
     assert!(matches!(
         until(&mut rx, |e| matches!(e, Event::Message { .. } | Event::Corrected { .. })).await,
         Event::Message { ref body, .. } if body == "Nowa"
+    ));
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+}
+
+/// API 3 (0.9.6): poprawki, wycofania i reakcje w konferencjach – własna wiadomość z okna dostaje
+/// identyfikator (`room-send` z `id`), zmiany z sieci niosą `room`, polecenia okna pokoju – `room`;
+/// konferencja, w której sesji nie ma, i odpowiedź z okna pokoju – odrzucone.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_room_message_changes() {
+    let mut cfg = config(3, None);
+    cfg.features = ["corrections", "retraction", "reactions", "rooms"]
+        .map(String::from)
+        .to_vec();
+    let (handle, mut rx, mut peer) = online(cfg).await;
+    handle.send(Command::SetExtras(hejka_xmpp::Extras {
+        markers: true,
+        corrections: true,
+        replies: true,
+        reactions: true,
+        retraction: true,
+    }));
+    peer.act(
+        "room-joined",
+        json!({ "room": "k1", "participants": ["bob"] }),
+    );
+    until(&mut rx, |e| matches!(e, Event::RoomJoined { .. })).await;
+    // Własna wiadomość: wiersz i zdarzenie dla wtyczki z tym samym identyfikatorem.
+    handle.send(Command::SendRoomMessage {
+        room: "k1@rooms.demo".into(),
+        body: "Hej".into(),
+    });
+    let Event::RoomMessage { ids, .. } =
+        until(&mut rx, |e| matches!(e, Event::RoomMessage { .. })).await
+    else {
+        unreachable!()
+    };
+    assert!(
+        hejka_xmpp::valid_message_id(&ids.mid) && ids.mid == ids.sid,
+        "{ids:?}"
+    );
+    let sent = peer.event("room-send").await;
+    assert_eq!(sent, json!({ "room": "k1", "body": "Hej", "id": ids.mid }));
+    // Z sieci: poprawka uczestnika, wycofanie własnej, reakcje; obca konferencja – odrzucona.
+    peer.act(
+        "message-correct",
+        json!({ "room": "k9", "id": "n-1", "body": "x" }),
+    );
+    peer.act(
+        "message-correct",
+        json!({ "room": "k1", "id": "n-1", "body": "Poprawione" }),
+    );
+    assert_eq!(
+        until(&mut rx, |e| matches!(e, Event::Corrected { .. })).await,
+        Event::Corrected {
+            peer: "k1@rooms.demo".into(),
+            incoming: true,
+            replaces: "n-1".into(),
+            body: "Poprawione".into()
+        }
+    );
+    peer.act(
+        "message-retract",
+        json!({ "room": "k1", "sent": true, "id": ids.mid }),
+    );
+    assert_eq!(
+        until(&mut rx, |e| matches!(e, Event::Retracted { .. })).await,
+        Event::Retracted {
+            peer: "k1@rooms.demo".into(),
+            incoming: false,
+            id: ids.mid.clone()
+        }
+    );
+    peer.act(
+        "message-react",
+        json!({ "room": "k1", "id": "n-1", "reactions": ["👍", "❤️"] }),
+    );
+    assert!(matches!(
+        until(&mut rx, |e| matches!(e, Event::Reacted { .. })).await,
+        Event::Reacted { ref peer, incoming: true, ref reactions, .. }
+            if peer == "k1@rooms.demo" && reactions.len() == 2
+    ));
+    // Z okna pokoju do wtyczki.
+    handle.send(Command::SendExtra {
+        to: "k1@rooms.demo".into(),
+        id: Some("o-1".into()),
+        kind: hejka_xmpp::Outgoing::Correction {
+            body: "Hej!".into(),
+            replaces: ids.mid.clone(),
+        },
+    });
+    assert_eq!(
+        peer.event("correct-message").await,
+        json!({ "room": "k1", "id": ids.mid, "body": "Hej!" })
+    );
+    handle.send(Command::SendExtra {
+        to: "k1@rooms.demo".into(),
+        id: None,
+        kind: hejka_xmpp::Outgoing::Reactions {
+            target: "n-1".into(),
+            reactions: vec!["👍".into()],
+        },
+    });
+    assert_eq!(
+        peer.event("react").await,
+        json!({ "room": "k1", "id": "n-1", "reactions": ["👍"] })
+    );
+    handle.send(Command::SendExtra {
+        to: "k1@rooms.demo".into(),
+        id: None,
+        kind: hejka_xmpp::Outgoing::Retraction {
+            target: ids.mid.clone(),
+        },
+    });
+    assert_eq!(
+        peer.event("retract-message").await,
+        json!({ "room": "k1", "id": ids.mid })
+    );
+    // Odpowiedź z okna pokoju – komunikat, bez zdarzenia dla wtyczki.
+    handle.send(Command::SendExtra {
+        to: "k1@rooms.demo".into(),
+        id: Some("o-2".into()),
+        kind: hejka_xmpp::Outgoing::Reply {
+            body: "Tak".into(),
+            reply_to: "n-1".into(),
+            quote: String::new(),
+        },
+    });
+    assert!(matches!(
+        until(&mut rx, |e| matches!(e, Event::Error(_))).await,
+        Event::Error(t) if t.contains("nie jest jeszcze dostępna")
     ));
     handle.send(Command::Disconnect);
     until(&mut rx, |e| *e == Event::Closed).await;

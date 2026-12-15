@@ -534,7 +534,7 @@ wiedzieć, czemu nic się nie otworzyło).
 | `file-read` | 3 | `transfer`, `data` (base64, do 64 KiB), `eof` | porcja wysyłanego pliku – odpowiedź na `file-next` |
 | `file-cancel` | 3 | `transfer` | użytkownik przerwał transfer (Transfery plików) albo program nie mógł zapisać danych |
 | `room-create` | 3 | `participants` (loginy, 1–100, bez loginu konta) | użytkownik zakłada konferencję z kontaktami (`rooms`) – odpowiedź `room-joined` z identyfikatorem nadanym przez sieć |
-| `room-send` | 3 | `room`, `body` | wiadomość do konferencji (program pokazuje ją od razu jako własną) |
+| `room-send` | 3 | `room`, `body`, `id` (od 0.9.6) | wiadomość do konferencji (program pokazuje ją od razu jako własną); `id` – identyfikator wiersza nadany przez program (jak `id` w `send-message`) – wtyczka wiąże go z identyfikatorem sieci do poprawek, wycofań i reakcji |
 | `room-invite` | 3 | `room`, `id` | zaproszenie kontaktu do konferencji (okno pokoju) |
 | `room-leave` | 3 | `room` | użytkownik wyszedł z konferencji (zamknięcie karty) |
 | `room-invite-reply` | 3 | `room`, `accept` | odpowiedź użytkownika na `room-invitation` |
@@ -841,7 +841,8 @@ wycofaniach, reakcjach i odpowiedziach. Wiadomości wysłane z programu mają id
 – wiersz w rozmowie i archiwum bez dźwięku, dymka i otwierania okna (np. wyciszona rozmowa).
 
 **Poprawki, wycofania, reakcje, odpowiedzi** (funkcje `corrections`, `retraction`, `reactions`, `replies`;
-tylko rozmowy, nie konferencje – jak w XMPP):
+rozmowy, a od programu 0.9.6 – poza odpowiedziami – także konferencje sieci wtyczki z funkcją `rooms`; w pokojach
+Jabbera ich nie ma):
 
 | Akcja (sieć → program) | Pola | Zdarzenie (program → sieć) | Pola |
 |---|---|---|---|
@@ -849,6 +850,13 @@ tylko rozmowy, nie konferencje – jak w XMPP):
 | `message-retract` | `from` / `to` + `sent`, `id` | `retract-message` | `to`, `id` |
 | `message-react` | `from` / `to` + `sent`, `id`, `reactions` (cały zestaw osoby, pusty – wycofane; emoji, do 20) | `react` | `to`, `id`, `reactions` (cały własny zestaw) |
 | `message` z `reply_to` | `reply_to` – `id` wiadomości, na którą to odpowiedź | `send-message` z `reply_to` | `reply_to` – `id` wiadomości |
+
+W konferencji (od 0.9.6) zamiast `from`/`to` jest `room` – konferencja, w której sesja jest (inna – akcja
+odrzucona): bez `sent` – wiadomość uczestnika (`id` z `room-message`), z `sent: true` – własna (`id` z `room-send`
+albo z `room-message` od własnego loginu). Zdarzenia z okna pokoju też niosą `room` zamiast `to`. Reakcje w
+konferencji to jeden zestaw uczestników: `message-react` bez `sent` podaje **wszystkie** reakcje innych osób na
+wiadomość (np. zsumowane z sieci), z `sent: true` – własne. Odpowiedzi z okna pokoju program nie wysyła; poprawka
+w konferencji przy wyłączonych poprawkach jest pomijana.
 
 Funkcja wyłączona w Ustawieniach → Rozmowy działa jak w XMPP: poprawka przychodzi jako zwykła wiadomość,
 wycofanie i reakcja są pomijane. Bez funkcji w opisie program nie wysyła zdarzeń (komunikat dla użytkownika),

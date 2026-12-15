@@ -2509,10 +2509,27 @@ fn network_lacks(app: &AppHandle, account: AccountId, feature: &str) -> Result<(
     }
 }
 
-/// Własny wiersz rozmowy (nie pokoju) do zmiany: wysłany z tego programu, z identyfikatorem.
-fn own_line(net: &Net, account: AccountId, jid: &str, line: u64) -> Result<ChatLine, String> {
+/// Zmiany wiadomości w pokoju: tylko w konferencji sieci wtyczki z funkcjami `rooms` i `feature`
+/// (od 0.9.6); pokoje XMPP – bez zmian (XEP-0308/0424/0444 w MUC nie są obsłużone).
+fn room_allows(app: &AppHandle, account: AccountId, feature: &str) -> Result<(), String> {
+    match crate::protocols::features_of(app, account.0) {
+        Some(f) if f.iter().any(|x| x == "rooms") && f.iter().any(|x| x == feature) => Ok(()),
+        _ => Err("W pokojach rozmów to niedostępne".into()),
+    }
+}
+
+/// Własny wiersz do zmiany: wysłany z tego programu, z identyfikatorem; w pokoju – tylko
+/// konferencja sieci wtyczki z funkcją `feature`.
+fn own_line(
+    app: &AppHandle,
+    net: &Net,
+    account: AccountId,
+    jid: &str,
+    line: u64,
+    feature: &str,
+) -> Result<ChatLine, String> {
     if net.model().is_room(account, jid) {
-        return Err("W pokojach rozmów to niedostępne".into());
+        room_allows(app, account, feature)?;
     }
     net.model()
         .line(account, jid, line)
@@ -2537,7 +2554,7 @@ pub fn chat_correct(
     let jid = peer_jid(&jid)?;
     network_lacks(&app, account, "corrections")?;
     let net = app.state::<Net>();
-    let target = own_line(&net, account, &jid, line)?;
+    let target = own_line(&app, &net, account, &jid, line, "corrections")?;
     if net.model().last_outgoing(account, &jid).map(|l| l.id) != Some(line) {
         return Err("Poprawić można tylko ostatnią wysłaną wiadomość".into());
     }
@@ -2591,7 +2608,7 @@ pub fn chat_retract(
     let jid = peer_jid(&jid)?;
     network_lacks(&app, account, "retraction")?;
     let net = app.state::<Net>();
-    let target = own_line(&net, account, &jid, line)?;
+    let target = own_line(&app, &net, account, &jid, line, "retraction")?;
     let stanza = net.model().new_stanza_id();
     net.send(
         account,
@@ -2631,7 +2648,7 @@ pub fn chat_react(
     let reaction = hejka_xmpp::clean_reaction(&reaction).ok_or("Nieprawidłowa reakcja")?;
     let net = app.state::<Net>();
     if net.model().is_room(account, &jid) {
-        return Err("W pokojach rozmów to niedostępne".into());
+        room_allows(&app, account, "reactions")?;
     }
     let target = net
         .model()

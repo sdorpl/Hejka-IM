@@ -1999,6 +1999,9 @@ python3 -I "$root/tools/relay-peer.py" "$relay_port" "$out/relay.log" 2>"$out/re
 relay_pid=$!
 kill "$pid"
 wait "$pid" 2>/dev/null || true
+# Reakcje włączone – menu wiersza konferencji sieci (zrzut 85d6).
+python3 -I -c 'import json,sys; f=sys.argv[1]; s=json.load(open(f)); s.setdefault("chat", {})["reactions"]=True; json.dump(s, open(f,"w"))' \
+    "$HEJKA_DATA_DIR/settings.json"
 start_app "$out/przekaznik.hjk"
 wait_window "Instalator dodatków"
 click 160 120
@@ -2115,6 +2118,12 @@ sleep 1
 shot 85d5-kanal-poczatek
 [ "$(grep '"event": "history-request"' "$out/relay.log" | grep -c '"room": "c2"')" = 2 ] \
     || fail "history-request: dwie strony kanału, nie więcej"
+# Menu wiersza w konferencji sieci z reakcjami (API 3, od 0.9.6): „Reakcja” – bez „Odpowiedz”.
+$X rclick $((WX + 450)) $((WY + 200))
+sleep 0.5
+shot 85d6-kanal-menu-wiersza
+$X key Escape
+sleep 0.3
 $X resize "$WID" 460 336
 sleep 0.5
 $X key ctrl+w

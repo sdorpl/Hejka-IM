@@ -132,7 +132,7 @@ function lineNode(c, line, prev, link) {
   if (action !== null && action !== false) {
     return fragment("message-info", {
       values, data: { line: String(line.id) },
-      on: { contextmenu: room ? null : (ev) => lineMenu(c, line, ev) },
+      on: { contextmenu: room && !roomLineMenu(c) ? null : (ev) => lineMenu(c, line, ev) },
       slots: { text: [h("span", { class: "msg-action-who" }, `* ${who} `), ...bodyNodes(c, action, link)] },
       cls: `msg action ${dir}${line.history ? " history" : ""}`,
     });
@@ -143,7 +143,7 @@ function lineNode(c, line, prev, link) {
   const el = fragment(next ? [nextName, ...names] : names, {
     values,
     data: { line: String(line.id) },
-    on: { contextmenu: room ? null : (ev) => lineMenu(c, line, ev) },
+    on: { contextmenu: room && !roomLineMenu(c) ? null : (ev) => lineMenu(c, line, ev) },
     slots: {
       text,
       "state-icon": state ? Hejka.stateDot(state, room ? occupantJid(c, line.resource) : line.incoming ? c.jid : view.ownJids[c.account] || "") : null,
@@ -157,13 +157,16 @@ function lineNode(c, line, prev, link) {
 }
 
 // ------------------------------------------------------------------ współczesne wiadomości (ponad wzór)
-// Odpowiedzi, poprawki, wycofanie, reakcje – tylko rozmowy z kontaktem, każde włączane w Ustawieniach.
+// Odpowiedzi, poprawki, wycofanie, reakcje – rozmowy z kontaktem, a od 0.9.6 (bez odpowiedzi) także
+// konferencje sieci z wtyczki z tymi funkcjami; każde włączane w Ustawieniach.
 
 const REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
 /** Rozszerzenie rozmów włączone w ustawieniach; z rozmową `c` sieci wtyczki – także gdy sieć ma
  * funkcję o tej nazwie (`protocol.features`: `replies`, `corrections`, `retraction`, `reactions`). */
 const chatOpt = (name, c) => {
   if (!(view.settings && view.settings.chat[name])) return false;
+  // Pokój: tylko konferencja sieci z wtyczki (pokoje Jabbera – bez zmian wiadomości).
+  if (c && c.room) return name !== "replies" && Hejka.hasFeature(Hejka.roomProtocolOf(c.jid), name);
   const p = c && Hejka.protocolOf(c.jid);
   return !p || Hejka.hasFeature(p, name);
 };
@@ -200,6 +203,9 @@ function reactionsNode(c, line) {
 function react(c, line, reaction) {
   invoke("chat_react", { account: c.account, jid: c.jid, line: line.id, reaction }).catch(notice);
 }
+
+/** Menu wiersza w pokoju – tylko konferencja sieci z wtyczki, która zmienia wiadomości. */
+const roomLineMenu = (c) => ["corrections", "retraction", "reactions"].some((f) => chatOpt(f, c));
 
 /** Ostatni własny wiersz bieżącej sesji (do poprawki). */
 function lastOwn(c) {
@@ -242,9 +248,9 @@ function lineMenu(c, line, ev) {
     const sel = String(window.getSelection() || "").trim();
     items.push(...pluginTextItems(sel || line.body));
   }
-  items.push(null, loadPreviousItem(c), { label: "Znajdź w rozmowie…", icon: "search", action: () => openFind() });
-  popup(items, ev.clientX, ev.clientY, {
-    head: { name: line.incoming ? c.name || c.jid : "Ja", sub: `${smartDate(line.time)} ${time(line.time)}`.trim(),
+  items.push(null, c.room ? null : loadPreviousItem(c), { label: "Znajdź w rozmowie…", icon: "search", action: () => openFind() });
+  popup(items.filter((x, i) => x !== null || items[i - 1] !== null), ev.clientX, ev.clientY, {
+    head: { name: c.room ? roomName(c, line.resource) || "?" : line.incoming ? c.name || c.jid : "Ja", sub: `${smartDate(line.time)} ${time(line.time)}`.trim(),
       desc: line.retracted ? "" : line.body || "" },
     chips: sheet && chatOpt("reactions", c) && live ? reactions : null,
   });

@@ -45,7 +45,7 @@ impl Session {
         self.v3() && self.cfg.features.iter().any(|f| f == "rooms")
     }
 
-    fn room_jid(&self, id: &str) -> String {
+    pub(super) fn room_jid(&self, id: &str) -> String {
         format!("{id}@rooms.{}", self.cfg.domain)
     }
 
@@ -192,15 +192,21 @@ impl Session {
                 Some(self.event("room-leave", json!({ "room": id })))
             }
             Command::SendRoomMessage { body, .. } => {
+                // Identyfikator własnej wiadomości (API 3): wtyczka wiąże go z numerem z sieci,
+                // a poprawki, wycofania i reakcje z okna pokoju go podają.
+                let mid = super::changes::new_message_id();
                 self.emit(Event::RoomMessage {
                     room: room.clone(),
                     nick: self.nick_of(&id, &self.cfg.login),
                     body: body.clone(),
                     time: None,
                     truncated: false,
-                    ids: hejka_xmpp::MessageIds::default(),
+                    ids: hejka_xmpp::MessageIds {
+                        sid: mid.clone(),
+                        mid: mid.clone(),
+                    },
                 });
-                Some(self.event("room-send", json!({ "room": id, "body": body })))
+                Some(self.event("room-send", json!({ "room": id, "body": body, "id": mid })))
             }
             Command::InviteToRoom { jid, .. } => {
                 let Some(who) = self.target(jid) else {
