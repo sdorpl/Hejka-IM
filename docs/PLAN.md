@@ -2159,6 +2159,13 @@ okna) i na Androidzie (emulator albo telefon, kopia `pl.hejka.im.test`).
   jak e-mail albo telefon (`protocol.login.email`), nagłówki `Origin` i `Referer`, pseudonimy uczestników
   konferencji; okno rozmowy nie wraca do kreski „nowe” przy przerysowaniu (przewijanie w ruchliwych pokojach);
   pakiety Linux x86_64 (tar.gz, deb, AppImage) i Android (APK arm – aarch64 i armv7, APK x86_64).
+  Wydanie 0.9.5 (2026-12-15): nowy widok rozmowy (nagłówek z siecią, stanem i poleceniami, dni, `/me`, uczestnicy
+  pokoju według ról, wejścia i wyjścia w pokoju, Tab dokańcza pseudonim; na telefonie szuflada rozmów i gesty od
+  krawędzi), API 3 wtyczek: drzewo kanałów (`channels`, `protocol.conversation`) – kolumna kanałów i przestrzenie
+  w „Czatach”; menu podręczne z klawiaturą i „korytarzem” do podmenu, kontakty sieci z dodatków w osobnej grupie,
+  zbiorowe zarządzanie zaznaczonymi kontaktami; Android – „Wstecz z podglądem” i „Udostępnij do Hejki”; strona
+  „Kamera i mikrofon” w ustawieniach; pakiety Linux x86_64 (tar.gz, deb, AppImage), Windows x86_64 (zip i NSIS)
+  i Android (APK arm – aarch64 i armv7, APK x86_64).
   Wydanie 0.9.4 (2026-12-14): API 3 wtyczek sieci – losowość i czas programu, WebSocket prowadzony przez program,
   ciasteczka sesji, własne nagłówki (`plugin.headers`) i `PATCH`, magazyn konta (`store`), identyfikatory,
   poprawki, wycofania, reakcje i odpowiedzi w rozmowach, historia z sieci, stan własny z innego programu,
@@ -2378,8 +2385,11 @@ nowych elementów okna. Proporcje – ok. 80 % pracy w programie (interfejs JS, 
   (☐ 2026-12-12: bez urządzenia nie do sprawdzenia – wymaga zmiany `MainActivity` i testu na Androidzie 14+);
   własnego gestu „przesuń od krawędzi = Wstecz” nie dodajemy (konflikt z systemowym).
   2026-12-15: `enableOnBackInvokedCallback` w manifeście, obsługa Wstecz programu włączona tylko, gdy jest co
-  zamknąć (`back_state`) – na liście kontaktów system pokazuje podgląd powrotu do pulpitu; ☐ emulator/telefon
-  z Androidem 14+.
+  zamknąć (`back_state`) – na liście kontaktów system pokazuje podgląd powrotu do pulpitu. ✅ emulator (Android 16,
+  2026-12-15): z Powiadomień Wstecz obsługuje program (powrót do kontaktów), na liście – system (przejście
+  `CLOSE` do pulpitu); Wstecz w rozmowie zamyka najpierw szufladę. ✅ POCO (Android 15, kopia `pl.hejka.im.test`,
+  2026-12-15): `setBackEnabled` przy wejściu do Powiadomień i przy powrocie do listy; ☐ systemowe Wstecz ręką na
+  liście (adb nie wysyła klawiszy na tym telefonie).
 
 #### E. Układ pod kciuk ◐
 
@@ -2515,7 +2525,10 @@ Oba interfejsy telefonu (klasa `mobile`), komputer bez zmian; opis – `docs/ANA
 - ✅ Kadrowanie awatara – szczypanie (`Hejka.touch.pinch` z `phone: true`); ☐ sprawdzenie dwoma palcami na
   emulatorze/telefonie (XTest ma jeden wskaźnik).
 - ◐ (2026-12-15: `share.rs`, `ConnectionPlugin.setShareHandler`, `packaging/android/manifest-share.xml.in`; test
-  `share::tests`; ☐ emulator/telefon) „Udostępnij do Hejki” (intencja `ACTION_SEND` – tekst, obraz, plik z innych aplikacji do rozmowy): filtr
+  `share::tests`; ✅ emulator (Android 16, 2026-12-15): tekst z intencji – pytanie „Do kogo wysłać…”, rozmowa z tekstem
+  w polu pisania; obrazek z aplikacji „Pliki” (arkusz udostępniania systemu → Hejka IM) – „Forma doręczenia”
+  z podglądem; plik bez prawa dostępu – komunikat w „Powiadomieniach”; ✅ POCO: tekst – arkusz pytania u dołu,
+  rozmowa z tekstem w polu; ☐ obrazek z „Plików” na POCO) „Udostępnij do Hejki” (intencja `ACTION_SEND` – tekst, obraz, plik z innych aplikacji do rozmowy): filtr
   intencji w manifeście, odbiór w `MainActivity` i przekazanie do okna (wybór rozmowy) – bez nowej zależności,
   ale wymaga kodu Androida i testu na urządzeniu; osobny punkt.
 - ☐ Test wszystkich zmian na emulatorze i telefonie ARM (dotyk, Wstecz na panelu uczestników i podmenu).
@@ -2543,8 +2556,10 @@ przesunięcie w prawo zaczęte ≥ 24 px od lewej krawędzi (skrajny pas zostaje
   kreski dni, `/me`; opcja Ustawienia → Rozmowa → „Nowy widok rozmowy” (`chat.header`, test odczytu).
 - ✅ (2026-12-15: nagłówek z „‹”, „☰” i „⋯”, szuflada rozmów – szyna kont i pigułki Pokoje / Rozmowy, gesty od
   krawędzi – szuflada z lewej, uczestnicy z prawej; zrzuty `t13`, `t23`, `t24`; widok „Czaty” z przestrzeniami
-  jako grupami-pigułkami i wątki z drzewa kanałów – zrzut `85e`; ☐ emulator/telefon – gesty dwoma krawędziami
-  i Wstecz; arkusz akcji wiadomości bez „Wątek” i „Przypnij” – sieć nie ma ich w API) **B. Telefon** (`touch.modern`): dolny pasek widoków; widok „Czaty” – serwery i pokoje jako grupy jak na
+  jako grupami-pigułkami i wątki z drzewa kanałów – zrzut `85e`; ✅ emulator (Android 16, 2026-12-15): nagłówek
+  z „‹” zamiast paska widoku, szuflada przesunięciem od pasa przy lewej krawędzi, Wstecz zamyka szufladę;
+  ✅ POCO: szuflada od pasa przy krawędzi, nie ze strefy 24 px, Wstecz zamyka szufladę; ☐ panel uczestników
+  gestem od prawej krawędzi (pokój); arkusz akcji wiadomości bez „Wątek” i „Przypnij” – sieć nie ma ich w API) **B. Telefon** (`touch.modern`): dolny pasek widoków; widok „Czaty” – serwery i pokoje jako grupy jak na
   liście kontaktów (pigułki ±, wiersze 48 px, żółta odznaka, czerwona dla wzmianek); kanał z nagłówkiem jak
   w rozmowie 1:1, ☰ wysuwa kontekst (szyna + drzewo), uczestnicy z 👥; arkusz akcji wiadomości (reakcje,
   Odpowiedz, Wątek, Kopiuj, Archiwum, Edytuj, Przypnij, Usuń); odpowiedź gestem w prawo.
