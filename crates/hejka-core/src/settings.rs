@@ -355,6 +355,11 @@ fn bool_or_default<'de, D: serde::Deserializer<'de>>(d: D) -> Result<bool, D::Er
         .unwrap_or(false))
 }
 
+/// Wartość logiczna z pliku; inna – `true` (opcja domyślnie włączona).
+fn bool_or_true<'de, D: serde::Deserializer<'de>>(d: D) -> Result<bool, D::Error> {
+    Ok(serde_json::Value::deserialize(d)?.as_bool().unwrap_or(true))
+}
+
 /// Opcje wyglądu okien (wzór: okno dostosowania wyglądu kompozycji AQQ 3.0 – „Lista kontaktów”, „Okno
 /// rozmowy”, „Efekty wizualne”; domyślne jak w świeżej instalacji wzoru, za AQQ-RS `ContactsOptions`
 /// i `ThemeOptions`). W oknach jako atrybuty `data-hk-opt-*`. Odczyt tolerancyjny: brak albo wartość
@@ -842,6 +847,13 @@ pub struct ChatSettings {
     pub contact_sort: ContactSort,
     /// Widok okna głównego po uruchomieniu (opcja tylko na telefonie).
     pub start_view: StartView,
+    /// Etap 12c (ponad wzór): nowy widok rozmowy – nagłówek z siecią, stanem i akcjami, dni w treści,
+    /// uczestnicy pokoju według ról; wyłączony – okno jak we wzorze. Nie-logiczna wartość – włączony.
+    #[serde(deserialize_with = "bool_or_true")]
+    pub header: bool,
+    /// Etap 12c (ponad wzór): wejścia i wyjścia uczestników jako wpisy w pokoju. Nie-logiczna – włączone.
+    #[serde(deserialize_with = "bool_or_true")]
+    pub room_notices: bool,
 }
 
 /// Zakres liczby ostatnich rozmów w widoku „Powiadomienia”.
@@ -890,6 +902,8 @@ impl Default for ChatSettings {
             recent_chats: 50,
             contact_sort: ContactSort::Status,
             start_view: StartView::Auto,
+            header: true,
+            room_notices: true,
         }
     }
 }
@@ -1269,6 +1283,18 @@ mod tests {
         assert_eq!(s.main_window.height, MAIN_HEIGHT.1);
         assert_eq!((s.main_window.x, s.main_window.y), (None, None));
         assert!(!Settings::default().clone().sanitize());
+    }
+
+    #[test]
+    fn chat_view_options_default_on() {
+        let s: Settings = serde_json::from_str("{}").unwrap();
+        assert!(s.chat.header && s.chat.room_notices);
+        let s: Settings =
+            serde_json::from_str(r#"{"chat":{"header":"nie","room_notices":0}}"#).unwrap();
+        assert!(s.chat.header && s.chat.room_notices);
+        let s: Settings =
+            serde_json::from_str(r#"{"chat":{"header":false,"room_notices":false}}"#).unwrap();
+        assert!(!s.chat.header && !s.chat.room_notices);
     }
 
     #[test]

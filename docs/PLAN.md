@@ -2111,7 +2111,15 @@ więc **ponad AQQ** – odstępstwo do opisania w `docs/ANALIZA.md`, z opcją wy
 „Powiadomienia” na pasku widoków – centrum powiadomień z licznikiem nieodczytanych zdarzeń (część C);
 (3) widok startowy na Androidzie – Powiadomienia.
 
-## Etap 12 – poprawki interfejsu ☐
+## Etap 12 – interfejs użytkownika ◐
+
+Jeden etap na wszystko, co dotyczy interfejsu: poprawki okien (12a), interfejs dotykowy na telefonie (12b) i nowy,
+uniwersalny widok rozmowy (12c). Wygląd, skórki, emotikony i dźwięki (etapy 5 i 5b) oraz nieprzeczytane
+(etap 11) zostają w swoich etapach – są zrobione i odwołuje się do nich kod. **Nazewnictwo:** dawny etap 12 = 12a,
+dawny etap 13 = 12b (litery A–H zachowane, więc „etap 13 G” w kodzie i dokumentach = 12b G), dawny etap 14 = 12c.
+Kolejność: 12a i 12b trwają równolegle; 12c po akceptacji makiet i decyzji o API wtyczek.
+
+### 12a – poprawki interfejsu ☐ (dawny etap 12)
 
 Zgłoszone przez użytkownika 2026-12-09. Każda pozycja – osobny commit, test w oknie (scenariusz zrzutów zmienionego
 okna) i na Androidzie (emulator albo telefon, kopia `pl.hejka.im.test`).
@@ -2195,10 +2203,10 @@ okna) i na Androidzie (emulator albo telefon, kopia `pl.hejka.im.test`).
   edytor awatara (podgląd), powiadomienia w programie, uczestnicy pokoju, Centrum akcji, okna wtyczek; obrazek
   dowolnych proporcji przycinany do środka (`object-fit: cover`), nigdy rozciągany. Wspólna klasa i zmienna CSS
   w kontrakcie skórek zamiast stylów w każdym oknie; skórka bez ustawienia – kwadrat.
-- ☐ **Android – przebudowane menu:** przeniesione do etapu 13 (B, C) – razem z gestami i resztą interfejsu
+- ☐ **Android – przebudowane menu:** przeniesione do 12b (B, C) – razem z gestami i resztą interfejsu
   dotykowego.
 
-## Etap 13 – telefon: interfejs dotykowy, menu kompaktowe i gesty ◐
+### 12b – telefon: interfejs dotykowy, menu kompaktowe i gesty ◐ (dawny etap 13)
 
 Zlecenie użytkownika 2026-12-09: lepsze doświadczenie na telefonie – nowocześniejsze menu kompaktowe na wzór
 AQQ-RS i gesty. Ponad AQQ (AQQ nie miał wersji na telefon) – odstępstwa opisane w `docs/ANALIZA.md` § Android.
@@ -2215,7 +2223,7 @@ systemowym; przytrzymanie 500 ms = menu kontekstowe (`bridge.js`). Hejka ma dzi�
 (`index.html` `#tabs` / `#compact-menu`, `main.js` „menu kompaktowe” – listy z paska menu przenoszone na czas
 otwarcia) – etap to rozwija, nie zastępuje: jedno źródło pozycji i oba warianty skórki (`skin.compact_menu`) zostają.
 
-### Wygląd docelowy – zmodernizowany Standard na telefonie (zaakceptowany 2026-12-09) ☐
+#### Wygląd docelowy – zmodernizowany Standard na telefonie (zaakceptowany 2026-12-09) ☐
 
 Decyzja użytkownika 2026-12-09: modernizacja mobilnego interfejsu to **zmodernizowana skórka domyślna
 „Standardowy” (Standard 2.6-modern)** według projektu `docs/projekt/telefon.html`, ekrany S1–S6 (wzory:
@@ -2289,7 +2297,7 @@ nowych elementów okna. Proporcje – ok. 80 % pracy w programie (interfejs JS, 
 - **Kolejność w commitach:** każdy nowy element w jednym commicie z klasą w kontrakcie, wyglądem domyślnym
   (wygląd systemowy) i stylem w Standardzie – wszystko pod `.mobile`, więc komputer bez zmian.
 
-### A. Wspólna obsługa dotyku (`common.js`, fundament B–E) ✅
+#### A. Wspólna obsługa dotyku (`common.js`, fundament B–E) ✅
 
 - ✅ (2026-12-10: `Hejka.touch` – hold, swipe, flick, drag, pinch; zrzut `telefon` t05) Moduł gestów w `common.js` (jeden dla okna głównego i widoków w ramkach): na zdarzeniach `pointer*` –
   **przytrzymanie** (500 ms jak AQQ-RS, ruch > 10 px albo przewinięcie anuluje, po wyzwoleniu bez `click`),
@@ -2304,10 +2312,10 @@ nowych elementów okna. Proporcje – ok. 80 % pracy w programie (interfejs JS, 
 - ✅ Ustawienia → Ogólne (tylko telefon): „Gesty przesuwania” wł./wył. (`settings.touch.swipes`, nieznana
   wartość – domyślna; test odczytu). Przytrzymanie działa zawsze.
 
-### B. Menu kompaktowe – arkusz od dołu (rozwinięcie wzoru AQQ-RS) ✅
+#### B. Menu kompaktowe – arkusz od dołu (rozwinięcie wzoru AQQ-RS) ✅
 
 - ✅ (2026-12-10: wariant A – opcja „Pasek widoków na dole ekranu” wyłączona; zrzut `telefon` t09) **Pasek górny jak AQQ-RS:** przycisk menu = ikona stanu + nazwa/stan bieżącego konta (zamiast „Menu”) + `▾`,
-  po prawej przyciski widoków z plakietką nieprzeczytanych i lupa (etap 12 „Wyszukiwarka”); pola ≥ 48 px.
+  po prawej przyciski widoków z plakietką nieprzeczytanych i lupa (12a „Wyszukiwarka”); pola ≥ 48 px.
 - ✅ **Arkusz od dołu** zamiast menu rozwijanego spod przycisku: przyciemnione tło, uchwyt u góry, wysokość do
   ~85 % ekranu z przewijaniem, zamknięcie – dotknięcie tła, przeciągnięcie w dół, Wstecz (najpierw rozwinięte
   podmenu, potem arkusz – jak dziś). Poprawka 2026-12-10 (błąd w 0.7.0): arkusz zamknięty tłem,
@@ -2327,7 +2335,7 @@ nowych elementów okna. Proporcje – ok. 80 % pracy w programie (interfejs JS, 
   wyglądzie systemowym (jasny / ciemny) i przykładowych; skórka bez nowych klas – czytelny wygląd domyślny.
 - ✅ Komputer bez zmian: styl Kompaktowy na komputerze nadal otwiera menu spod przycisku.
 
-### C. Arkusze akcji zamiast menu kontekstowych ✅
+#### C. Arkusze akcji zamiast menu kontekstowych ✅
 
 - ✅ (2026-12-10: `Hejka.popup` → `actionSheet`; nagłówek, szybkie polecenia, reakcje w pierwszym rzędzie; zrzut `telefon` t05, t11) Na telefonie każde menu kontekstowe (`common.js` menu – kontakt, grupa, pokój, uczestnik, wiadomość,
   transfer, zdarzenie w „Powiadomieniach”) otwiera się jako arkusz od dołu z nagłówkiem obiektu (awatar,
@@ -2336,12 +2344,12 @@ nowych elementów okna. Proporcje – ok. 80 % pracy w programie (interfejs JS, 
 - ✅ (2026-12-10: zrzut `telefon` t12) Okna dialogowe (`<dialog>`: pytania, nowe konto, opis) – na telefonie przyklejone do dołu ekranu nad
   klawiaturą, przyciski na pełną szerokość.
 
-### D. Gesty ◐
+#### D. Gesty ◐
 
 - ✅ (2026-12-10: poza wierszami i na dolnym pasku; zrzut `telefon` t14, t15) **Lista kontaktów / Czaty / Powiadomienia – przesunięcie w bok po obszarze listy** przełącza widok
   (kolejność jak przyciski widoków), z animacją przesuwania.
 - ✅ (2026-12-10: obie strony; 2026-12-12: tryb zaznaczania przytrzymaniem – pasek ✕ / „Zaznaczone: N” / ⋮, w trybie bez przesuwania; zrzut `telefon` t05a, t05, t02d, t02e) **Wiersz kontaktu:** przesunięcie w prawo – „Odpowiedz/Napisz” (otwiera rozmowę z fokusem w polu pisania),
-  w lewo – wizytówka; ikona akcji odsłaniana spod wiersza. Wiersz w trybie zaznaczania (etap 12 „Zbiorowe
+  w lewo – wizytówka; ikona akcji odsłaniana spod wiersza. Wiersz w trybie zaznaczania (12a „Zbiorowe
   zarządzanie”) – bez przesuwania.
 - ✅ (2026-12-10: „Cofnij” przy usunięciu – polecenie po 5 s; przeczytane – od razu, bez cofnięcia; zrzut t16, t17) **Widok „Powiadomienia”:** przesunięcie wiersza w bok – oznacz jako przeczytane / usuń zdarzenie
   (odpowiedniki z menu wiersza; cofnięcie z paska „Cofnij” przez kilka sekund).
@@ -2357,7 +2365,7 @@ nowych elementów okna. Proporcje – ok. 80 % pracy w programie (interfejs JS, 
   (☐ 2026-12-12: bez urządzenia nie do sprawdzenia – wymaga zmiany `MainActivity` i testu na Androidzie 14+);
   własnego gestu „przesuń od krawędzi = Wstecz” nie dodajemy (konflikt z systemowym).
 
-### E. Układ pod kciuk ◐
+#### E. Układ pod kciuk ◐
 
 - ✅ (2026-12-10: część 0/B – domyślnie włączona, decyzja 1; zrzut `telefon` t03, t09) Opcja (tylko telefon) „Pasek widoków na dole ekranu” – przyciski widoków i menu w dolnym pasku nawigacji,
   pasek „Ja” na górze; domyślna wartość – decyzja przy akceptacji projektu (wzór AQQ-RS ma pasek u góry).
@@ -2368,7 +2376,7 @@ nowych elementów okna. Proporcje – ok. 80 % pracy w programie (interfejs JS, 
 - ◐ (2026-12-10: okno główne, rozmowa, arkusze, okna pytań; emulator przy 130 %: lista, dolny pasek i arkusz menu czytelne (napisy szybkich poleceń w dwóch wierszach); 2026-12-12: ✅ Ustawienia – „Bezpieczeństwo” mieści się (`fieldset` bez minimalnej szerokości treści), pozycje pulpitu, przyciski stron i stopki, przełączniki i wiersze list ≥ 44 px (zrzut `telefon` t02a–t02c); ✅ zakładki arkusza menu 44 px; ✅ okna pokoi, usług, Ad-Hoc, certyfikatu, ulubionych, import/eksportu, rejestracji, wyszukiwania, zadań, wizytówki, konsoli i zablokowanych – reguły 360 px (zrzut t19a – dołączanie; reszta bez zrzutu); ☐ skala 130 % po tych zmianach – emulator) Pola dotyku ≥ 48 dp w całym programie (przegląd okien z etapu „Układ pozostałych okien”), czytelność przy
   dużej czcionce systemu (skala 130 %) – bez uciętych napisów.
 
-### F. Decyzje i projekt
+#### F. Decyzje i projekt
 
 - ✅ Wibracja (zgoda użytkownika 2026-12-09): uprawnienie `VIBRATE` w manifeście Androida, `navigator.vibrate`
   w WebView (bez nowego crate'a) – krótka przy przytrzymaniu i przy przekroczeniu progu przesunięcia; bez
@@ -2415,14 +2423,14 @@ nowych elementów okna. Proporcje – ok. 80 % pracy w programie (interfejs JS, 
   dolny pasek, gesty) i style skórki – pod `.touch-modern`, nie samym `.mobile`. Domyślne włączenie i usunięcie
   opcji – osobna decyzja po teście na telefonie.
 
-### G. Testy i kolejność ◐
+#### G. Testy i kolejność ◐
 
 - Kolejność: (0) ✅ (2026-12-10: `touch.modern` / `touch.bottom_bar` / `touch.swipes` / `touch.chat_font`
   w `hejka-core` z testem odczytu; `HEJKA_TEST_PHONE=1` tylko z `HEJKA_DATA_DIR` – okno główne tworzone w rdzeniu
   ze znacznikiem trybu telefonu, scenariusz `telefon`) opcja `settings.touch.modern` i wymuszenie trybu telefonu w teście okna (zmienna środowiskowa
   tylko w buildzie testowym, wąskie okno – scenariusz `telefon`) → A → B → C → D (lista, rozmowa, Powiadomienia,
   stos widoków; bez przeciągnięcia w dół – decyzja 3) → E (dolny pasek – domyślny, decyzja 1);
-  etap 12 „Wyszukiwarka” i „Zbiorowe zarządzanie” (tryb zaznaczania) – przed D, bo dzielą przytrzymanie i pasek.
+  12a „Wyszukiwarka” i „Zbiorowe zarządzanie” (tryb zaznaczania) – przed D, bo dzielą przytrzymanie i pasek.
 - Każda część – osobny commit; ustawienia (`settings.touch`, wielkość czcionki rozmowy) – granica danych z testem.
 - Zrzuty: nowy scenariusz `telefon` w `tools/screenshots.sh` – okno w trybie telefonu na komputerze (klasa
   `mobile` wymuszana zmienną środowiskową w buildzie testowym, wąskie okno), arkusz menu, arkusz kontaktu,
@@ -2475,7 +2483,7 @@ nowych elementów okna. Proporcje – ok. 80 % pracy w programie (interfejs JS, 
     przy wczytaniu strony przed pierwszym rysowaniem; odpowiedź rdzenia go poprawia, gdy się różni (zmiana
     skórki przy zamkniętym oknie). Dotąd skórka z rdzenia dochodziła czasem ~40 ms po pierwszym rysowaniu.
 
-### H. Braki z przeglądu interfejsu telefonu (2026-12-12, zlecenie użytkownika) ◐
+#### H. Braki z przeglądu interfejsu telefonu (2026-12-12, zlecenie użytkownika) ◐
 
 Oba interfejsy telefonu (klasa `mobile`), komputer bez zmian; opis – `docs/ANALIZA.md` § Android.
 - ✅ Jedno dotknięcie zamiast dwukliku na każdej liście (`onopen` w `h()`, `open` w `fragment()`; `Hejka.openEvent`).
@@ -2494,6 +2502,48 @@ Oba interfejsy telefonu (klasa `mobile`), komputer bez zmian; opis – `docs/ANA
   intencji w manifeście, odbiór w `MainActivity` i przekazanie do okna (wybór rozmowy) – bez nowej zależności,
   ale wymaga kodu Androida i testu na urządzeniu; osobny punkt.
 - ☐ Test wszystkich zmian na emulatorze i telefonie ARM (dotyk, Wstecz na panelu uczestników i podmenu).
+
+### 12c – nowy widok rozmowy: komputer, telefon, rozmowa grupowa ◐ (dawny etap 14)
+
+Propozycja użytkownika z 2026-12-15: nowy, uniwersalny widok okna rozmowy w trzech spójnych wariantach. Makiety
+(Desktop 1:1, telefon w języku mobilnej listy kontaktów, rozmowa grupowa serwera Discord i pokoju XMPP) –
+`docs/projekt/rozmowa.html`. Zachowanie grupowe wzorowane na kliencie RustCord (tylko zachowanie, kod
+nieprzenoszony – licencja PolyForm Noncommercial). Stan: zlecenie wdrożenia 2026-12-15 (z gestami na telefonie) –
+A, C2 i B zrobione (opcja `chat.header`, opis – `docs/ANALIZA.md` „Nowy widok rozmowy”); C czeka na opis
+zdolności w API wtyczek i etap P dodatku Discord. Decyzja użytkownika 2026-12-15: szuflada na telefonie – „☰” albo
+przesunięcie w prawo zaczęte ≥ 24 px od lewej krawędzi (skrajny pas zostaje systemowemu Wstecz).
+
+- **Zasada:** jedna rama i jeden model wiadomości; dodatek opisuje **zdolności** (`reply`, `reactions`,
+  `attachments`, `threads`, `spaces`, `channels`, `members`, `mentions`, `subject`, `voice-message`, `call`…), a
+  widok pokazuje tylko zgłoszone elementy. Dodatek podaje dane (węzły, wiadomości, uczestnicy), nie HTML.
+- **Miejsca widoku:** `rail` (przestrzenie: serwery, konta), `context` (drzewo: kategorie, kanały, wątki,
+  głosowe; stany nieprzeczytane / wzmianki / wyciszone), strumień, `members` (role, stan), pole pisania (przyciski
+  z zdolności). Skórki: nowe nieobowiązkowe miejsca `hk-slot` `rail`, `context`, `members`; istniejące (`compose`,
+  `send`, `voice`) bez zmian – skórki bez nowych miejsc działają jak dziś.
+- ✅ (2026-12-15: zrzut `07-rozmowa`) **A. Komputer, rozmowa 1:1:** zakładki zostają; nagłówek z siecią, stanem i akcjami, odpowiedź cytująca,
+  reakcje, załączniki, jednolity pasek akcji. Odpowiedź, reakcje i załączniki – już były (etapy 6, 8b D); nowe:
+  nagłówek z akcjami (Zadzwoń, Wideo, Szukaj, Historia, Wizytówka, „⋯”), polecenia zdjęte z paska narzędzi,
+  kreski dni, `/me`; opcja Ustawienia → Rozmowa → „Nowy widok rozmowy” (`chat.header`, test odczytu).
+- ◐ (2026-12-15: nagłówek z „‹”, „☰” i „⋯”, szuflada rozmów – szyna kont i pigułki Pokoje / Rozmowy, gesty od
+  krawędzi – szuflada z lewej, uczestnicy z prawej; zrzuty `t13`, `t23`, `t24`; ☐ widok „Czaty” z serwerami jako
+  grupami-pigułkami, 🧵 wątki – z C; ☐ emulator/telefon – gesty dwoma krawędziami i Wstecz) **B. Telefon** (`touch.modern`): dolny pasek widoków; widok „Czaty” – serwery i pokoje jako grupy jak na
+  liście kontaktów (pigułki ±, wiersze 48 px, żółta odznaka, czerwona dla wzmianek); kanał z nagłówkiem jak
+  w rozmowie 1:1, ☰ wysuwa kontekst (szyna + drzewo), uczestnicy z 👥; arkusz akcji wiadomości (reakcje,
+  Odpowiedz, Wątek, Kopiuj, Archiwum, Edytuj, Przypnij, Usuń); odpowiedź gestem w prawo.
+- ☐ **C. Rozmowa grupowa – serwer (Discord):** cztery zwijalne kolumny (szyna, drzewo kanałów, strumień,
+  uczestnicy), linia „Nowe wiadomości”, wątki, przypięte, wzmianki, wyciszenia.
+- ✅ (2026-12-15: zrzut `20-pokoj`; test `model::room_presence_notices_skip_listing_and_renames`) **C2. Pokój XMPP (MUC):** bez szyny, płaskie drzewo pokoi z konta, zakładki jak dziś; temat pokoju, uczestnicy
+  według roli i afiliacji, wpisy stanu (wejście, wyjście, zmiana nicku), `/me`, wiadomość prywatna do
+  uczestnika, zaproszenie, konfiguracja; bez reakcji i wątków. Nowe: nagłówek pokoju (liczba uczestników,
+  pseudonim, Zaproś, „Pokój ▾”, Uczestnicy – zwija kolumnę), grupy uczestników z ★/◆/„(Ty)”, wpisy wejścia
+  i wyjścia (`chat.room_notices`), Tab dokańcza pseudonim; drzewo pokoi konta – w szufladzie na telefonie.
+  ☐ Na komputerze kolumna drzewa pokoi – razem z C (dziś zakładki).
+- ☐ **API wtyczek 3:** opis zdolności i danych rozmowy jako nowe pole opisu rozmowy (do decyzji użytkownika);
+  granica danych – walidacja i limity (liczba węzłów, długości nazw, wiadomości) z testem w tym samym commicie.
+- ☐ **Kolejność:** A → C2 (istniejące pokoje XMPP) → B → C (Discord, wymaga etapu P dodatku); po każdym
+  wariancie zrzut zmienionego okna (`tools/screenshots.sh`) i test na emulatorze.
+- Otwarte pytania: zakładki w wariancie desktopowym C (zostają czy zastępuje je drzewo); uczestnicy na telefonie
+  (panel z prawej czy osobny ekran); czy zdolności trafiają do API wtyczek (rekomendacja: tak).
 
 ## Android ◐
 

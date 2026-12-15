@@ -126,7 +126,16 @@ pub struct RoomState {
     /// Jesteśmy w pokoju (po wyjściu albo rozłączeniu zakładka zostaje).
     pub joined: bool,
     pub occupants: BTreeMap<String, Occupant>,
+    /// Czas wejścia – lista obecnych, którą serwer wysyła zaraz po nim, to nie są wejścia (etap 12c).
+    #[serde(skip)]
+    pub joined_at: i64,
+    /// Nowe pseudonimy po zmianie – ich obecność to nie wejście do pokoju.
+    #[serde(skip)]
+    pub renamed: Vec<String>,
 }
+
+/// Ile sekund po własnym wejściu obecności uczestników to lista obecnych, nie wejścia.
+const ROOM_LISTING_SECS: i64 = 2;
 
 /// Otwarta rozmowa (zakładka okna rozmów).
 #[derive(Clone, Debug, Serialize)]
@@ -325,6 +334,8 @@ pub struct Model {
     pub events_dirty: bool,
     /// Rodzaje zdarzeń, które trafiają do widoku i licznika (Ustawienia → Powiadomienia).
     pub event_kinds: EventKinds,
+    /// Wejścia i wyjścia uczestników jako wpisy w pokoju (etap 12c, `chat.room_notices`).
+    pub room_notices: bool,
 }
 
 impl Model {
@@ -1509,6 +1520,7 @@ impl Model {
                 self.chats[i].room = Some(RoomState {
                     nick,
                     joined: true,
+                    joined_at: now,
                     ..Default::default()
                 });
                 ui.push(Ui::RoomJoined {
@@ -1523,6 +1535,7 @@ impl Model {
                 removed,
                 new_nick,
             } => {
+                let notices = self.room_notices;
                 let Some(state) = self.room_mut(account, &room) else {
                     return ui;
                 };
@@ -1532,6 +1545,29 @@ impl Model {
                         state.nick = n.clone();
                     }
                     note = Some(format!("{} zmienia pseudonim na {n}", occupant.nick));
+                    if state.renamed.len() < 16 {
+                        state.renamed.push(n.clone());
+                    }
+                } else if let Some(i) = state.renamed.iter().position(|n| *n == occupant.nick) {
+                    state.renamed.remove(i);
+                } else if notices && state.joined && occupant.nick != state.nick {
+                    // Etap 12c: wejście i wyjście – bez listy obecnych zaraz po własnym wejściu
+                    // i bez zmian samego stanu obecnego uczestnika.
+                    let known = state.occupants.contains_key(&occupant.nick);
+                    let listing = now - state.joined_at <= ROOM_LISTING_SECS;
+                    note = match (removed, known) {
+                        (false, false) if !listing => {
+                            Some(format!("{} wchodzi do pokoju", occupant.nick))
+                        }
+                        (true, true) if occupant.status.is_empty() => {
+                            Some(format!("{} wychodzi z pokoju", occupant.nick))
+                        }
+                        (true, true) => Some(format!(
+                            "{} wychodzi z pokoju ({})",
+                            occupant.nick, occupant.status
+                        )),
+                        _ => None,
+                    };
                 }
                 if removed {
                     state.occupants.remove(&occupant.nick);
@@ -2446,6 +2482,68 @@ mod tests {
         assert_eq!(m.take_auth_request(a, &j).as_deref(), Some("Ola"));
         assert_eq!(m.take_auth_request(a, &j), None);
         assert!(!m.auth_requests.iter().any(|(_, x, _)| *x == j));
+    }
+
+    #[test]
+    fn room_presence_notices_skip_listing_and_renames() {
+        use hejka_core::room::{Affiliation, Occupant, Role};
+        let occ = |nick: &str, status: &str| Occupant {
+            nick: nick.into(),
+            jid: None,
+            affiliation: Affiliation::None,
+            role: Role::Participant,
+            availability: Availability::Available,
+            status: status.into(),
+        };
+        let room = "kawa@muc.x";
+        let mut m = Model {
+            room_notices: true,
+            ..Model::default()
+        };
+        let ev =
+            |nick: &str, status: &str, removed: bool, new_nick: Option<&str>| Event::Occupant {
+                room: room.into(),
+                occupant: occ(nick, status),
+                removed,
+                new_nick: new_nick.map(Into::into),
+            };
+        m.apply(
+            A,
+            Event::RoomJoined {
+                room: room.into(),
+                nick: "Jan".into(),
+                created: false,
+            },
+            100,
+        );
+        // Lista obecnych zaraz po wejściu i własna obecność – bez wpisów.
+        m.apply(A, ev("Ola", "", false, None), 100);
+        m.apply(A, ev("Jan", "", false, None), 101);
+        // Wejście, zmiana samego stanu, zmiana pseudonimu z powrotem pod nowym, wyjście z opisem.
+        m.apply(A, ev("Piotr", "", false, None), 110);
+        m.apply(A, ev("Piotr", "zaraz wracam", false, None), 111);
+        m.apply(A, ev("Ola", "", true, Some("Oleńka")), 112);
+        m.apply(A, ev("Oleńka", "", false, None), 112);
+        m.apply(A, ev("Piotr", "do jutra", true, None), 113);
+        m.apply(A, ev("Nieznany", "", true, None), 114);
+        let system: Vec<&str> = m.chats[0]
+            .lines
+            .iter()
+            .filter(|l| l.system)
+            .map(|l| l.body.as_str())
+            .collect();
+        assert_eq!(
+            system,
+            [
+                "Piotr wchodzi do pokoju",
+                "Ola zmienia pseudonim na Oleńka",
+                "Piotr wychodzi z pokoju (do jutra)"
+            ]
+        );
+        // Wyłączone w ustawieniach – tylko zmiana pseudonimu.
+        m.room_notices = false;
+        m.apply(A, ev("Ewa", "", false, None), 120);
+        assert_eq!(m.chats[0].lines.iter().filter(|l| l.system).count(), 3);
     }
 
     #[test]

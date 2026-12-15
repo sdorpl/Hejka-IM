@@ -42,6 +42,8 @@ async function refreshAll() {
     ]);
     view.settings = settings;
     view.accounts = accounts;
+    // Nowy widok rozmowy (etap 12c): rozmowa na telefonie ma własny nagłówek z „‹” – bez paska widoku.
+    document.documentElement.toggleAttribute("data-hk-conv", !settings.chat || settings.chat.header !== false);
     notices.forEach(notice);
   } catch (e) {
     err(e);
@@ -2149,6 +2151,7 @@ function revealViews() {
   const top = views[views.length - 1];
   views.forEach((v) => { v.frame.hidden = v !== top; });
   $("#views").hidden = !top;
+  $("#views").dataset.top = top ? top.label : "";
   if (top) $("#view-title").textContent = top.title;
 }
 

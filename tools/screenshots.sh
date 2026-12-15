@@ -288,6 +288,8 @@ click 30 12
 click 60 65                      # „Ustawienia” w menu Program
 wait_window "Ustawienia"
 shot 08-ustawienia
+click 120 81                     # strona „Rozmowa” – „Widok rozmowy” (etap 12c)
+shot 08a-ustawienia-rozmowa
 
 echo "Archiwum"
 grep -q 'Hej, to test' "$HEJKA_DATA_DIR/archive/1/ola@hejka.test.jsonl" || fail "wiadomość nie trafiła do archiwum"
@@ -2717,14 +2719,24 @@ $X type "Arkusz wiadomosci"
 $X key Return
 sleep 1
 shot t12a-telefon-rozmowa
-hold "${MSG_X:-150}" "${MSG_Y:-36}"                 # wiadomość
+hold "${MSG_X:-150}" "${MSG_Y:-120}"                # wiadomość (pod nagłówkiem rozmowy i kreską dnia)
 shot t12-telefon-arkusz-wiadomosci
 $X key Escape
 sleep 0.3
 echo "Telefon: gest – wiadomość w prawo (odpowiedź z cytatem nad polem pisania)"
-drag 60 "${MSG_Y:-36}" 260 "${MSG_Y:-36}"
+drag 60 "${MSG_Y:-120}" 260 "${MSG_Y:-120}"
 shot t13-telefon-gest-odpowiedz
 $X key Escape                    # bez odpowiedzi
+echo "Telefon: nowy widok rozmowy – „⋯” nagłówka (wizytówka, archiwum, szukanie, zamknięcie)"
+click "${MORE_X:-333}" "${MORE_Y:-27}"
+shot t23-telefon-naglowek-menu
+$X key Escape
+sleep 0.3
+echo "Telefon: szuflada rozmów – przesunięcie w prawo od pasa przy lewej krawędzi (24–60 px), zamknięcie tłem"
+drag 40 300 260 300
+shot t24-telefon-szuflada
+click 345 300
+sleep 0.3
 echo "Telefon: lista zakładek – odpowiedniki Ctrl+F i Ctrl+W (Znajdź w rozmowie, Zamknij zakładkę)"
 click "${TABLIST_X:-334}" "${TABLIST_Y:-521}"
 shot t21-telefon-lista-zakladek

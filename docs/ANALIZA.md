@@ -94,6 +94,47 @@ decyzje własne, okno po oknie. Stan funkcji – `docs/PLAN.md`.
 - Prawy przycisk poza menu programu nie otwiera menu WebView (Wstecz / Dalej / Wczytaj ponownie) – we wszystkich
   oknach (`common.js`); zostaje w polach do pisania i przy zaznaczonym tekście.
 
+### Nowy widok rozmowy (etap 12c, 2026-12-15 – ponad wzór)
+
+Projekt: `docs/projekt/rozmowa.html` (A – komputer, B – telefon, C2 – pokój XMPP). Opcja Ustawienia → Rozmowa →
+„Nowy widok rozmowy” (`chat.header`, domyślnie włączona; nie-logiczna wartość w pliku – włączona); wyłączona – okno
+jak we wzorze, bez żadnej z poniższych zmian poza `/me`.
+- **Nagłówek rozmowy** (`#conv-head`, nad tematem pokoju; w szkielecie skórki nieobowiązkowe miejsce `head`):
+  awatar rozmówcy z ikoną stanu albo znak „#” pokoju, nazwa, sieć (XMPP albo nazwa sieci z dodatku; „XMPP · pokój”),
+  pod spodem stan i opis rozmówcy, a gdy pisze – „Pisze…”, w pokoju liczba uczestników i własny pseudonim.
+  Akcje: Zadzwoń i Wideo (gdzie są rozmowy), Szukaj, Historia, Zaproś i „Pokój ▾” (pokój), Wizytówka (rozmowa),
+  Uczestnicy (pokój), „⋯” – wizytówka, archiwum, szukanie, dodanie do listy, prośba o uwagę, zamknięcie zakładki
+  (w pokoju – menu pokoju). Te polecenia znikają z paska narzędzi pod polem pisania (bez dublowania); pasek
+  zostaje dla emotek, pliku, nagrania, uwagi, gumki i poleceń wtyczek. W wąskim oknie (< 560 px) – same ikony.
+- **Treść:** kreska dnia („Dzisiaj”, „Wczoraj”, data) przed pierwszą wiadomością dnia. Temat pokoju w jednym
+  wierszu – kliknięcie rozwija cały; pokój bez tematu – bez paska tematu.
+- **Akcja `/me`** (XEP-0245; wzór obsługiwał `/me` osobnym znacznikiem szablonu): „* nadawca reszta” kursywą
+  (szablon `message-info`, klasy `msg action in|out`) – także przy wyłączonym nowym widoku.
+- **Pokój (C2):** uczestnicy w grupach według roli – „Właściciele i moderatorzy”, „Uczestnicy”, „Goście” –
+  z liczbą i zwijaniem (do końca działania okna), ★ przy właścicielu, ◆ przy administratorze, „(Ty)” przy
+  własnym pseudonimie; kolumna uczestników zwijana przyciskiem „Uczestnicy”. Tab w polu pisania dokańcza
+  pseudonim przed kursorem (kolejne Tab / Shift+Tab – następny / poprzedni pasujący; na początku wiadomości
+  z „: ”). Wejścia i wyjścia uczestników jako wpisy w pokoju („Ola wchodzi do pokoju”, „Ola wychodzi z pokoju
+  (opis)”; opcja „Pokazuj w pokoju wejścia i wyjścia uczestników”, `chat.room_notices`, domyślnie włączona). Bez
+  wpisów: lista obecnych, którą serwer wysyła zaraz po naszym wejściu (2 s od wejścia – XEP-0045 nie ma znacznika
+  końca listy, a program dostaje ją z bufora wejścia), zmiana samego stanu obecnego uczestnika i powrót pod
+  nowym pseudonimem po jego zmianie (zostaje wpis „zmienia pseudonim”). Test – `model::room_presence_notices_skip_listing_and_renames`.
+- **Telefon (B):** nagłówek zastępuje pasek widoku okna listy (`#views[data-top=chat]`), z „‹” (Wstecz – najpierw
+  warstwy rozmowy) i – przy kilku rozmowach albo w pokoju – „☰”; w nagłówku tylko Uczestnicy / Wizytówka i „⋯”
+  (arkusz od dołu), pozostałe polecenia w „⋯” i menu pokoju. **Szuflada rozmów** (`#context`): szyna kont, gdy
+  rozmowy są z kilku kont, i drzewo – pigułki „Pokoje” i „Rozmowy” z ikoną stanu, nieprzeczytanymi i „Dołącz do
+  pokoju…”; zamyka ją dotknięcie tła, przesunięcie w lewo, wybór rozmowy albo Wstecz. **Gesty** (nowy interfejs
+  telefonu z włączonymi przesunięciami; każdy ma widoczny odpowiednik): przesunięcie w prawo zaczęte 24–60 px od
+  lewej krawędzi – szuflada („☰”); w pokoju przesunięcie w lewo od prawej krawędzi – uczestnicy („Uczestnicy”),
+  w prawo po panelu – zamknięcie. Skrajne 24 px zostają systemowemu Wstecz (decyzja użytkownika 2026-12-15), dotyk
+  z pasa krawędzi nie uruchamia odpowiedzi przesunięciem wiadomości (`Hejka.touch.edge`, `ev.hejkaEdge`).
+  Odpowiedź gestem w prawo, arkusz wiadomości z reakcjami i szczypanie – bez zmian (etap 12b D).
+- Skórki: nowe klasy i stany w kontrakcie (`#conv-*`, `#context*`, `.ctx-*`, `.rail-*`, `.occ-group`, `.occ-aff`,
+  `.day-sep`, `.action`, `[data-hk-conv]`); kolory z `--hk-*`, więc skórki bez nowych reguł mają czytelny wygląd.
+  W skórce „Linie” (szkielet bez miejsca `head`) nagłówek stoi przed tematem pokoju, czyli pod zakładkami.
+- Zrzuty: `07-rozmowa`, `20-pokoj` (scenariusze `rozmowa`, `pokoje`), `t12`, `t13`, `t23-telefon-naglowek-menu`,
+  `t24-telefon-szuflada` (scenariusz `telefon`).
+
 ## Ustawienia (wzór: `frmSettings`)
 
 - **Układ (2026-12-12):** każda strona ma ikonę – przy odnośniku na pulpicie i w nagłówku strony (podkreślonym

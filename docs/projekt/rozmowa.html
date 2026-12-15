@@ -1,0 +1,220 @@
+<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8"><title>Widok rozmowy – propozycje</title>
+<style>
+:root{--bg:#252b40;--deep:#11131d;--card:#1a1f30;--bd:#3e455d;--ac:#ffd600;--fg:#fff;--mu:#b8becf;--dim:#8e929f;--un:#d92d20;--on:#3fc24b;--lk:#8fb8ff;--g1:#2b3146;--g2:#1e2334;--line:#0e1018}
+*{box-sizing:border-box}body{margin:0;background:#0b0d14;color:var(--fg);font:12px/1.35 "Segoe UI","DejaVu Sans",sans-serif;padding:24px}
+h1{font-size:20px;margin:0 0 4px}h2{font-size:15px;margin:34px 0 4px;color:var(--ac)}p.n{color:var(--mu);margin:0 0 12px;max-width:1100px;font-size:13px}
+.win{background:var(--bg);border:1px solid var(--bd);border-radius:6px;overflow:hidden;display:flex;flex-direction:column}
+.title{background:linear-gradient(var(--g1),var(--g2));padding:5px 10px;border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:center}
+.title b{font-size:12px}.dim{color:var(--dim)}.mu{color:var(--mu)}
+.row{display:flex;min-height:0;flex:1}
+.av{width:30px;height:30px;border-radius:50%;background:var(--g1);flex:none;display:grid;place-items:center;font-weight:700;color:var(--mu);position:relative}
+.av.s{width:22px;height:22px;font-size:10px}.av i{position:absolute;right:-1px;bottom:-1px;width:9px;height:9px;border-radius:50%;background:var(--on);border:2px solid var(--bg)}
+.msgs{flex:1;padding:10px 12px;overflow:hidden;background:var(--card);display:flex;flex-direction:column;gap:9px}
+.m{display:flex;gap:9px}.m .t{color:var(--dim);font-size:10px;margin-left:6px}.m .a{font-weight:700}
+.m .rx{display:inline-flex;gap:4px;margin-top:3px}.rx span{background:var(--g1);border:1px solid var(--bd);border-radius:9px;padding:0 6px;font-size:11px}.rx span.me{border-color:var(--ac);background:rgba(255,214,0,.12)}
+.rp{border-left:2px solid var(--bd);padding-left:7px;color:var(--dim);font-size:11px;margin-bottom:2px}
+.day{text-align:center;color:var(--dim);font-size:10px;border-top:1px solid var(--bd);line-height:0;margin:4px 0}.day span{background:var(--card);padding:0 8px}
+.cmp{background:var(--bg);border-top:1px solid var(--line);padding:6px 8px}
+.inp{background:var(--card);border:1px solid var(--bd);border-radius:4px;padding:7px 9px;color:var(--dim)}
+.tb{display:flex;gap:4px;margin-top:5px;flex-wrap:wrap}.tb span{background:var(--g1);border:1px solid var(--bd);border-radius:3px;padding:1px 7px;color:var(--mu);font-size:11px}
+.tb .go{margin-left:auto;background:var(--ac);color:#111;font-weight:700;border-color:var(--ac)}
+.tabs{display:flex;gap:2px;padding:4px 6px 0;background:var(--deep)}.tabs span{padding:3px 10px;border-radius:4px 4px 0 0;background:var(--g2);color:var(--mu)}.tabs .on{background:var(--bg);color:var(--fg);box-shadow:inset 0 2px var(--ac)}
+.bd{background:var(--un);border-radius:9px;padding:0 5px;font-size:10px;font-weight:700;margin-left:4px}
+.side{background:var(--bg);border-right:1px solid var(--line)}.side h6{margin:8px 10px 3px;font-size:10px;color:var(--dim);text-transform:uppercase;letter-spacing:.5px}
+.ch{padding:2px 10px;color:var(--mu);display:flex;gap:6px}.ch.on{background:var(--hv,rgba(255,214,0,.16));color:#fff}.ch.u{color:#fff;font-weight:700}.ch .bd{margin-left:auto}
+.rail{width:52px;background:var(--deep);display:flex;flex-direction:column;align-items:center;gap:7px;padding:8px 0}.rail .av{border-radius:14px;width:38px;height:38px}.rail .on{border-radius:11px;box-shadow:-5px 0 0 -2px var(--ac);background:#3a4263;color:#fff}
+.mem{width:170px;background:var(--bg);border-left:1px solid var(--line);padding:4px 0}.mem div.p{display:flex;gap:7px;align-items:center;padding:3px 10px}
+.mem h6{margin:8px 10px 3px;font-size:10px;color:var(--dim)}
+.cap{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 0}.cap span{border:1px dashed var(--bd);border-radius:3px;padding:1px 6px;color:var(--lk);font-size:11px}
+.phones{display:flex;gap:26px;flex-wrap:wrap;align-items:flex-start}
+.ph{width:300px;height:600px;border:7px solid #05060a;border-radius:30px;background:var(--bg);overflow:hidden;display:flex;flex-direction:column;position:relative}
+.ph .top{background:linear-gradient(var(--g1),var(--g2));padding:8px 10px;display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--line)}
+.ph .bar{display:flex;border-top:1px solid var(--line);background:var(--deep)}.ph .bar span{flex:1;text-align:center;padding:7px 0;color:var(--dim);font-size:10px}.ph .bar .on{color:var(--ac)}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--g2);border-top:1px solid var(--ac);border-radius:14px 14px 0 0;padding:10px;box-shadow:0 -8px 20px #0008}
+.sheet .it{padding:6px 4px;border-bottom:1px solid var(--line);color:var(--mu)}
+.lab{font-size:11px;color:var(--dim);margin:0 0 6px}
+table{border-collapse:collapse;font-size:12px;max-width:1100px}td,th{border:1px solid var(--bd);padding:4px 9px;text-align:left}th{background:var(--g1);color:var(--ac)}code{color:var(--lk)}
+.pill{display:inline-block;background:var(--g1);border:1px solid var(--bd);border-radius:3px;padding:0 5px;color:var(--lk);font-size:10px;margin-left:5px}
+
+.ph{width:310px;height:640px;border:8px solid #05060a;border-radius:34px;background:linear-gradient(160deg,#2a3150,#1b2036 60%,#222842);overflow:hidden;display:flex;flex-direction:column;position:relative;font-size:13px}
+.sb{display:flex;justify-content:space-between;padding:6px 16px 2px;font-size:10px;font-weight:700;color:var(--mu);background:#0b0d16}
+.ph .top{background:linear-gradient(#232940,#171b2b);padding:8px 10px;display:flex;gap:9px;align-items:center;border-bottom:1px solid var(--line)}
+.ph .top .ic{color:var(--mu);font-size:17px}.ph .top b{font-size:14px;display:block}
+.ph .top .av{border-radius:7px;border:1px solid var(--bd);background:#14182a;width:34px;height:34px}
+.dot{width:11px;height:11px;border-radius:50%;flex:none;background:radial-gradient(circle at 35% 30%,#fff9,transparent 40%),var(--c,#3fc24b);box-shadow:0 0 0 1px #0006}
+.av .dot{position:absolute;right:-4px;bottom:-4px;width:12px;height:12px}
+.ph .bar{display:flex;border-top:1px solid var(--line);background:linear-gradient(#1d2236,#12151f);padding:5px 4px 4px}
+.ph .bar span{flex:1;text-align:center;padding:3px 0 2px;color:var(--dim);font-size:10px;position:relative}
+.ph .bar span:before{content:"";display:block;width:16px;height:16px;border-radius:50%;margin:0 auto 2px;background:var(--ic,#555)}
+.ph .bar .on{color:#fff;font-weight:700;background:#0c0e17;border:1px solid var(--bd);border-radius:14px}
+.ph .bar .bd{position:absolute;top:-1px;right:14px;margin:0}
+.gh{margin:8px 8px 2px;padding:7px 10px;border:1px solid var(--bd);border-radius:9px;background:linear-gradient(#323953,#1f2438);display:flex;gap:8px;align-items:center}
+.gh i{font-style:normal;border:1px solid #fff;border-radius:3px;width:15px;height:15px;line-height:12px;text-align:center;font-size:12px}.gh em{margin-left:auto;font-style:normal;color:var(--dim)}
+.cr{display:flex;gap:10px;align-items:center;padding:7px 18px;min-height:48px}.cr b{display:block;font-size:14px}.cr small{color:var(--dim);font-size:11px;display:block}
+.cr .nb{margin-left:auto;background:var(--ac);color:#111;border-radius:50%;min-width:20px;height:20px;display:grid;place-items:center;font-weight:700;font-size:11px;padding:0 4px}
+.cr .nb.r{background:var(--un);color:#fff}
+.meb{margin:8px;padding:8px;border:1px solid var(--line);border-radius:9px;background:#141828;display:flex;gap:10px;align-items:center}
+.bb{margin:6px 10px;padding:6px 8px 7px;border:1px solid #3a4263;border-radius:16px 16px 16px 4px;max-width:235px;background:rgba(255,255,255,.03)}
+.bb.o{margin-left:auto;border-color:#8a7424;border-radius:16px 16px 4px 16px}
+.bb h5{margin:0 0 3px;font-size:12px;display:flex;gap:10px;justify-content:space-between}.bb h5 span{color:#5aa3ff;font-weight:400;font-size:10px}
+.bb div.t2{background:rgba(255,255,255,.06);border-radius:7px;padding:5px 7px}
+.q{border-left:3px solid var(--ac);background:#14182a;border-radius:0 6px 6px 0;padding:3px 8px;margin:0 10px 4px;font-size:11px}
+.tl{display:flex;border-top:1px solid var(--line);background:linear-gradient(#232940,#171b2b)}.tl span{flex:1;text-align:center;padding:7px 0;color:var(--mu);border-right:1px solid var(--line);font-size:14px}
+.pin{display:flex;gap:6px;padding:7px 8px 9px;align-items:center;background:#12151f}.pin .inp{flex:1;border-radius:14px;background:#090b12;padding:8px 12px}.pin .go{width:38px;height:36px;border-radius:9px;background:linear-gradient(#f9d84a,#d4a017);color:#111;display:grid;place-items:center;font-weight:700}
+.hb{height:3px;width:90px;border-radius:2px;background:#5a6078;margin:0 auto 4px}
+.sh{position:absolute;left:0;right:0;bottom:0;background:#101420;border:1px solid #4a5370;border-bottom:0;border-radius:18px 18px 0 0;padding:8px 10px 14px;box-shadow:0 -10px 24px #000a}
+.sh .hd{width:40px;height:4px;border-radius:2px;background:#5a6078;margin:0 auto 8px}
+.qa{display:flex;gap:8px;margin:8px 0}.qa div{flex:1;text-align:center;font-size:10px;color:var(--mu)}.qa div:before{content:attr(data-i);display:block;border:1px solid var(--bd);border-radius:10px;background:linear-gradient(#323953,#1f2438);color:var(--ac);padding:8px 0;margin-bottom:3px;font-size:16px}
+.sh .it{padding:11px 6px;color:#fff;border-bottom:1px solid #1c2030;display:flex;gap:12px;font-size:14px}.sh .it i{font-style:normal;width:20px;color:var(--mu)}
+.dr{position:absolute;top:0;bottom:0;left:0;width:258px;background:#171b2b;border-right:1px solid var(--ac);box-shadow:8px 0 24px #000c;display:flex}
+.dr .rail{width:46px;background:#0b0d16}.dr .rail .av{width:36px;height:36px}
+.scrim{position:absolute;inset:0;background:#0007}
+.lab{font-size:12px;color:var(--mu);margin:0 0 6px;width:310px}.lab b{color:var(--ac)}
+</style></head><body>
+<h1>Hejka IM – nowy widok rozmowy (propozycje)</h1>
+<p class="n">Jedna rama, trzy układy. Ten sam model wiadomości i te same miejsca (<code>głowa</code>, <code>drzewo kontekstu</code>, <code>strumień</code>, <code>uczestnicy</code>, <code>pole pisania</code>); dodatek opisuje tylko <b>zdolności</b> (odpowiedzi, reakcje, wątki, kanały, głos…) – widok pokazuje elementy, które dodatek zgłosił, resztę ukrywa. Kolory z <code>--hk-*</code>, więc skórki działają bez zmian.</p>
+
+<h2>A. Desktop – rozmowa 1:1 (zakładki, uniwersalny szkielet)</h2>
+<p class="n">Zakładki zostają (jak w AQQ). Nowe: nagłówek rozmowy z zdolnościami dodatku (sieć, stan, opis), odpowiedź cytująca, reakcje, jednolity pasek akcji. Dla sieci bez reakcji – po prostu ich nie ma.</p>
+<div class="win" style="width:900px;height:430px">
+ <div class="title"><b>Rozmowa</b><span class="dim">– Ania Kowalska · ania@jabber.pl</span></div>
+ <div class="tabs"><span class="on">Ania <b class="bd" style="background:none;color:var(--on)">●</b></span><span>Piotr <b class="bd">2</b></span><span>#hejka</span><span>GG: 4812…</span></div>
+ <div style="display:flex;align-items:center;gap:10px;padding:6px 10px;background:var(--g2);border-bottom:1px solid var(--line)">
+  <div class="av">A<i></i></div><div><b>Ania Kowalska</b> <span class="pill">XMPP</span><div class="dim">Dostępna · „na kawie ☕” · pisze…</div></div>
+  <div style="margin-left:auto" class="tb"><span>📞 Zadzwoń</span><span>🎥 Wideo</span><span>🔍 Szukaj</span><span>🕘 Historia</span><span>⋯</span></div></div>
+ <div class="row"><div class="msgs">
+  <div class="day"><span>Dzisiaj</span></div>
+  <div class="m"><div class="av s">A</div><div><span class="a" style="color:#8fd">Ania</span><span class="t">12:04</span><div>Pasuje Ci jutro 10:00 na rozmowę o wydaniu?</div></div></div>
+  <div class="m"><div class="av s" style="background:#3a4263">J</div><div><span class="a" style="color:var(--ac)">Ja</span><span class="t">12:05 ✓✓</span><div class="rp">↩ Ania: Pasuje Ci jutro 10:00…</div><div>Tak, wyślę Ci zaproszenie z linkiem.</div><div class="rx"><span class="me">👍 1</span></div></div></div>
+  <div class="m"><div class="av s">A</div><div><span class="a" style="color:#8fd">Ania</span><span class="t">12:06</span><div>📎 <span style="color:var(--lk)">agenda.pdf</span> <span class="dim">(84 KB)</span></div></div></div>
+ </div></div>
+ <div class="cmp"><div class="inp">Napisz wiadomość…</div><div class="tb"><span>😊 Emotki</span><span>📎 Plik</span><span>🎤 Nagraj</span><span>⚡ Uwaga</span><span>🧹 Gumka</span><span class="go">Wyślij ↵</span></div></div>
+</div>
+<div class="cap"><span>capabilities: reply</span><span>reactions</span><span>attachments</span><span>voice-message</span><span>call</span><span>typing</span><span>receipts</span></div>
+
+<h2>B. Mobilny – ta sama rama w języku mobilnej listy kontaktów</h2>
+<p class="n">Wzór: ekrany S1–S6 z <code>docs/projekt/telefon.html</code> (skórka Standard, <code>touch.modern</code>): dolny pasek widoków (Menu · Kontakty · Czaty · Powiadomienia) z wklęsłym polem aktywnego widoku, karta „Ja”, nagłówki grup jako zaokrąglone pigułki z ± i licznikiem, wiersze 48 px ze stanem po lewej i żółtą odznaką nieprzeczytanych, arkusz akcji z szybkimi przyciskami, odpowiedź gestem w prawo, Wyślij złoty. Rozmowa grupowa używa <b>tych samych</b> elementów: serwery to „grupy” w widoku Czaty, kategorie kanałów to nagłówki grup, a szyna z lewej wysuwa się tylko wewnątrz kanału.</p>
+<div class="phones">
+ <div><p class="lab"><b>1 · Czaty</b> – serwery i pokoje (jak lista kontaktów)</p><div class="ph"><div class="sb"><span>12:41</span><span>▲ ◉ 86%</span></div>
+  <div class="meb"><div class="av" style="border-radius:7px;width:40px;height:40px">J<span class="dot" style="--c:#ffd600"></span></div><div style="flex:1"><b>Jan</b> <span class="dim">Dostępny</span><div class="mu" style="border-top:1px solid var(--line);margin-top:3px;padding-top:3px">w podróży</div></div><span style="font-size:18px">🔍</span></div>
+  <div class="gh"><i>−</i>Hejka IM<span class="pill">Discord</span><em>(2/4)</em><span class="dot"></span></div>
+  <div class="cr"><span class="dot" style="--c:#8e929f"></span><div><b style="color:#fff"># ogólny</b></div></div>
+  <div class="cr"><span class="dot"></span><div><b># wydania</b><small>Jan: Tak, gotowe w gałęzi…</small></div><span class="nb">3</span></div>
+  <div class="cr"><span class="dot"></span><div><b># pomoc</b><small>@Jan Czy zdążysz…</small></div><span class="nb r">@1</span></div>
+  <div class="gh"><i>−</i>Pokoje XMPP<span class="pill">XMPP</span><em>(1/2)</em><span class="dot"></span></div>
+  <div class="cr"><span class="dot"></span><div><b>hejka@conference.jabber.pl</b><small>12 uczestników</small></div></div>
+  <div class="gh"><i>+</i>Wiadomości prywatne<em>(4/11)</em><span class="dot"></span></div>
+  <div style="flex:1"></div><div class="bar"><span style="--ic:#ffd600" class="">Menu</span><span style="--ic:#4aa3ff" class="">Kontakty</span><span style="--ic:#e5484d" class="on">Czaty</span><span style="--ic:#f0b429" class="">Powiadomienia<b class=bd>3</b></span></div></div></div>
+ <div><p class="lab"><b>2 · Kanał</b> – ta sama rozmowa, nagłówek jak w S6</p><div class="ph"><div class="sb"><span>12:41</span><span>▲ ◉ 86%</span></div>
+  <div class="top"><span class="ic">☰</span><div style="flex:1"><b># wydania</b><span class="dim" style="font-size:11px">Hejka IM · 4 online</span></div><span class="ic">🧵</span><span class="ic">👥</span></div>
+  <div style="flex:1;overflow:hidden;padding-top:4px">
+   <div class="bb"><h5>Marek <span>11:40</span></h5><div class="t2">Wydanie 0.9.5 – testujemy dziś wieczorem.</div><div class="rx" style="margin-top:4px"><span style="border-color:var(--ac);background:#3a3410">🎉 3</span><span>👀 1</span></div></div>
+   <div class="bb"><h5>Kasia <span>11:52</span></h5><div class="t2"><div class="rp">↩ Marek: Wydanie 0.9.5…</div>Czy <span style="color:var(--ac)">@Jan</span> zdąży z poprawką?</div><div style="color:var(--lk);margin-top:4px;font-size:11px">🧵 4 odpowiedzi</div></div>
+   <div class="day" style="margin:8px 12px"><span style="color:var(--un);background:#1f2338">Nowe wiadomości</span></div>
+   <div class="bb o"><h5>Jan <span>12:14</span></h5><div class="t2">Tak, gotowe w gałęzi.</div></div></div>
+  <div class="tl"><span>☺</span><span>📂</span><span>🕘</span><span>@</span><span>🎞</span></div>
+  <div class="pin"><div class="inp">Napisz w #wydania</div><div class="go">➤</div></div></div></div>
+ <div><p class="lab"><b>3 · Kontekst</b> – ☰ lub gest w prawo od krawędzi</p><div class="ph"><div class="sb"><span>12:41</span><span>▲ ◉ 86%</span></div>
+  <div class="top"><span class="ic">☰</span><b># wydania</b></div><div style="flex:1"></div><div class="scrim"></div>
+  <div class="dr"><div class="rail"><div style="display:flex;flex-direction:column;align-items:center;gap:8px;padding-top:34px"><div class="av on" style="background:#3a4263;color:#fff;border-radius:11px;box-shadow:-4px 0 0 -1px var(--ac)">H</div><div class="av" style="border-radius:14px">R<b class="bd" style="position:absolute;right:-3px;bottom:-3px;margin:0">4</b></div><div class="av" style="border-radius:14px">G</div><div class="av" style="border-radius:14px">＋</div></div></div>
+   <div style="flex:1;padding-top:30px;overflow:hidden"><div style="padding:4px 12px 2px;font-weight:700;font-size:14px">Hejka IM ▾</div>
+   <div class="gh" style="margin:6px 6px 0"><i>−</i>Rozmowy<em>(4)</em></div>
+   <div class="cr" style="padding:6px 10px;min-height:40px"><span class="mu"># ogólny</span></div>
+   <div class="cr" style="padding:6px 10px;min-height:40px;background:rgba(255,214,0,.14);border-radius:6px;margin:0 6px"><b># wydania</b><span class="nb">3</span></div>
+   <div class="cr" style="padding:6px 10px;min-height:40px"><b># pomoc</b><span class="nb r">@1</span></div>
+   <div class="cr" style="padding:2px 10px 2px 26px;min-height:34px"><span class="mu">🧵 błąd logowania</span></div>
+   <div class="gh" style="margin:6px 6px 0"><i>−</i>Głosowe<em>(1)</em></div>
+   <div class="cr" style="padding:6px 10px;min-height:40px"><span class="mu">🔊 Salon · Marek</span></div></div></div></div></div>
+ <div><p class="lab"><b>4 · Rozmowa 1:1</b> – S6, bez zmian dla dodatków bez zdolności</p><div class="ph"><div class="sb"><span>12:41</span><span>▲ ◉ 86%</span></div>
+  <div class="top"><span class="ic">‹</span><div class="av">A<span class="dot"></span></div><div style="flex:1"><b>Ania</b><span class="dim" style="font-size:11px">pisze…</span></div><span class="ic">🪪</span></div>
+  <div style="flex:1;overflow:hidden;padding-top:4px">
+   <div class="bb"><h5>Ania <span>12:30</span></h5><div class="t2">Cześć! Będziesz dziś na obiedzie?</div></div>
+   <div class="bb o"><h5>Jan <span>12:31</span></h5><div class="t2">Raczej tak, koło 18</div></div>
+   <div style="display:flex;align-items:center;gap:6px"><div class="av s" style="margin-left:8px;background:#0b0d16;color:var(--ac);border:1px solid var(--bd)">↩</div><div class="bb" style="margin:6px 0"><h5>Ania <span>12:38</span></h5><div class="t2">Weź po drodze chleb 🙂</div></div></div>
+   <div style="text-align:center;margin-top:6px"><span style="background:#0b0d16;border:1px solid var(--bd);border-radius:12px;padding:2px 9px;font-size:10px">w prawo = Odpowiedź</span></div></div>
+  <div class="tl"><span>☺</span><span>📂</span><span>🕘</span><span>🔔</span><span>🪪</span></div>
+  <div class="q"><b style="color:var(--ac)">Ania</b><span style="float:right">×</span><br>Weź po drodze chleb 🙂</div>
+  <div class="pin"><div class="inp">Wiadomość</div><div class="go">➤</div></div></div></div>
+ <div><p class="lab"><b>5 · Arkusz akcji wiadomości</b> – długie dotknięcie (jak S4)</p><div class="ph"><div class="sb"><span>12:41</span><span>▲ ◉ 86%</span></div>
+  <div class="top"><span class="ic">‹</span><div class="av">A</div><b>Ania</b></div><div style="flex:1;opacity:.4"><div class="bb"><h5>Ania <span>12:38</span></h5><div class="t2">Weź po drodze chleb 🙂</div></div></div><div class="scrim"></div>
+  <div class="sh"><div class="hd"></div><div style="display:flex;gap:16px;font-size:22px;padding:2px 6px 4px"><span>👍</span><span>❤️</span><span>😂</span><span>😮</span><span class="dim">＋</span></div><div style="margin:2px 6px 0;font-size:10px;color:var(--dim)">reakcje – tylko gdy dodatek ma <code>reactions</code></div>
+   <div class="qa"><div data-i="↩">Odpowiedz</div><div data-i="🧵">Wątek</div><div data-i="📋">Kopiuj</div><div data-i="📂">Archiwum</div></div>
+   <div class="it"><i>✎</i>Edytuj</div><div class="it"><i>📌</i>Przypnij</div><div class="it" style="color:#ff7a7a;border:0"><i>🗑</i>Usuń…</div></div></div></div>
+</div>
+<div class="cap"><span>widok „Czaty” = grupy → serwery/pokoje</span><span>przyciski szybkie = zdolności dodatku</span><span>skórki: te same zmienne --hk-*</span></div>
+<h2>C. Rozmowa grupowa – serwer (Discord) i każda sieć z pokojami</h2>
+<p class="n">Cztery kolumny, wszystkie zwijalne: <b>szyna serwerów/kont</b> → <b>drzewo kanałów</b> (kategorie, wątki, nieprzeczytane, wzmianki) → <b>strumień</b> → <b>uczestnicy</b> (role, stan). Pokój XMPP/IRC to ten sam układ z jedną pozycją w szynie i płaskim drzewem. Wzorowane na zachowaniu RustCord (nieprzeczytane, wzmianki, wątki, wyciszenia) – bez kodu.</p>
+<div class="win" style="width:1060px;height:520px">
+ <div class="title"><b>Rozmowa</b><span class="dim">– Hejka · #wydania</span><span class="pill">Discord</span></div>
+ <div class="row">
+  <div class="rail"><div class="av on">H</div><div class="av">R<b class="bd" style="position:absolute;right:-3px;bottom:-3px">4</b></div><div class="av">G</div><div style="height:1px;width:26px;background:var(--bd)"></div><div class="av">＋</div></div>
+  <div class="side" style="width:190px"><div style="padding:8px 10px;border-bottom:1px solid var(--line);font-weight:700">Hejka IM ▾</div>
+   <h6>▾ Informacje</h6><div class="ch"># ogłoszenia</div><div class="ch"># zasady</div>
+   <h6>▾ Rozmowy</h6><div class="ch"># ogólny</div><div class="ch on u"># wydania</div><div class="ch u"># pomoc <b class="bd">3</b></div><div class="ch" style="padding-left:24px">🧵 błąd logowania</div><div class="ch" style="color:var(--dim)"># offtop 🔕</div>
+   <h6>▾ Głosowe</h6><div class="ch">🔊 Salon</div><div class="ch" style="padding-left:24px"><span class="av s" style="width:16px;height:16px;font-size:8px">M</span> Marek</div></div>
+  <div style="flex:1;display:flex;flex-direction:column;min-width:0">
+   <div style="padding:6px 12px;background:var(--g2);border-bottom:1px solid var(--line);display:flex;gap:8px"><b># wydania</b><span class="dim">Plan i uwagi do wydań · przypięte: 2</span><span style="margin-left:auto" class="mu">🧵 Wątki 📌 🔔 🔍 👥</span></div>
+   <div class="msgs">
+    <div class="day"><span>Dzisiaj</span></div>
+    <div class="m"><div class="av s" style="background:#6b3fa0;color:#fff">M</div><div><span class="a" style="color:#c9a0ff">Marek</span> <span class="pill">Moderator</span><span class="t">11:40</span><div>Wydanie 0.9.5 – testujemy dziś wieczorem.</div><div class="rx"><span class="me">🎉 3</span><span>👀 1</span></div></div></div>
+    <div class="m"><div class="av s" style="background:#2f7a4a;color:#fff">K</div><div><span class="a" style="color:#7fe0a0">Kasia</span><span class="t">11:52</span><div class="rp">↩ Marek: Wydanie 0.9.5…</div><div>Czy <span style="background:rgba(255,214,0,.2);color:var(--ac);padding:0 3px;border-radius:3px">@Jan</span> zdąży z poprawką?</div><div style="margin-top:4px;color:var(--lk)">🧵 Odpowiedzi w wątku: 4 · ostatnia 12:10</div></div></div>
+    <div class="day" style="border-color:var(--un)"><span style="color:var(--un)">Nowe wiadomości</span></div>
+    <div class="m"><div class="av s" style="background:#3a4263">J</div><div><span class="a" style="color:var(--ac)">Jan</span><span class="t">12:14</span><div>Tak, gotowe w gałęzi. <span style="color:var(--lk)">https://…/pull/42</span></div><div style="border-left:3px solid var(--ac);background:var(--g1);padding:4px 8px;margin-top:3px;border-radius:0 4px 4px 0"><b>Pull #42</b><div class="dim">Poprawka logowania · 3 pliki</div></div></div></div>
+   </div>
+   <div class="cmp"><div class="inp">Napisz w #wydania…</div><div class="tb"><span>😊</span><span>📎 Plik</span><span>@ Wzmianka</span><span>GIF</span><span>🧵 Wątek</span><span class="go">Wyślij ↵</span></div></div>
+  </div>
+  <div class="mem"><h6>MODERATORZY — 1</h6><div class="p"><div class="av s">M<i></i></div>Marek</div><h6>CZŁONKOWIE — 3</h6><div class="p"><div class="av s">J<i></i></div>Jan</div><div class="p"><div class="av s">K<i style="background:#f0b429"></i></div>Kasia</div><div class="p dim"><div class="av s">O</div>Olek</div></div>
+ </div>
+</div>
+<div class="cap"><span>capabilities: spaces</span><span>channels</span><span>categories</span><span>threads</span><span>members+roles</span><span>mentions</span><span>mute</span><span>unread-marker</span><span>pins</span></div>
+
+<h2>C2. Rozmowa grupowa – pokój XMPP (MUC)</h2>
+<p class="n">Ten sam układ, ale dodatek zgłasza mniej: <b>bez szyny serwerów</b> (jeden serwer konferencji), <b>płaskie drzewo</b> pokoi z konta (zamiast kategorii), zakładki zostają jak w AQQ. Uczestnicy mają role i afiliacje MUC (moderator, uczestnik, gość), w strumieniu są wpisy stanu („wszedł”, „wyszedł”, „zmienił nick”), temat pokoju i akcje <code>/me</code>. Brak reakcji i wątków, więc ich przycisków nie ma. Dodatkowo: wiadomość prywatna do uczestnika, zaproszenie, konfiguracja pokoju (dla właściciela).</p>
+<div class="phones" style="align-items:flex-start">
+<div class="win" style="width:900px;height:500px">
+ <div class="title"><b>Rozmowa</b><span class="dim">– hejka@conference.jabber.pl</span><span class="pill">XMPP · pokój</span></div>
+ <div class="tabs"><span>Ania</span><span class="on">#hejka <b class="bd">●</b></span><span>#rust <b class="bd">5</b></span></div>
+ <div style="padding:5px 10px;background:var(--g2);border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:center">
+  <div class="av" style="border-radius:7px">#</div><div><b>#hejka</b> <span class="pill">12 uczestników</span> <span class="pill">publiczny</span> <span class="pill">nick: Jan</span><div class="dim">Temat: Hejka IM – wydanie 0.9.5, testy w piątek · ustawił Marek</div></div>
+  <div style="margin-left:auto" class="tb"><span>🔍 Szukaj</span><span>🕘 Historia</span><span>✉ Zaproś</span><span>⚙ Pokój ▾</span><span>👥</span></div></div>
+ <div class="row">
+  <div class="msgs" style="gap:6px">
+   <div class="day"><span>Dzisiaj</span></div>
+   <div class="dim" style="text-align:center;font-size:11px">— historia pokoju (ostatnie 20 wiadomości) —</div>
+   <div class="m"><div><span class="a" style="color:#c9a0ff">Marek</span><span class="t">11:40</span> Wydanie 0.9.5 – testujemy w piątek.</div></div>
+   <div class="m"><div><span class="a" style="color:#7fe0a0">Kasia</span><span class="t">11:52</span> <span style="background:rgba(255,214,0,.2);color:var(--ac);padding:0 3px;border-radius:3px">Jan:</span> zdążysz z poprawką logowania?</div></div>
+   <div class="dim" style="font-size:11px;padding-left:2px">→ Olek wszedł do pokoju · 12:03</div>
+   <div class="m"><div><span class="a" style="color:var(--ac)">Jan</span><span class="t">12:14 ✓</span> Tak, gotowe w gałęzi: <span style="color:var(--lk)">https://…/pull/42</span></div></div>
+   <div class="m"><div style="color:#e8a0ff;font-style:italic">* Olek robi kawę <span class="t" style="font-style:normal">12:15</span></div></div>
+   <div class="dim" style="font-size:11px;padding-left:2px">⇄ Kasia zmienia nick na Kasia_mobil · 12:16 &nbsp; ← Piotr wyszedł (zamknął aplikację) · 12:18</div>
+  </div>
+  <div class="mem" style="width:190px"><div style="padding:6px 10px;border-bottom:1px solid var(--line);color:var(--mu)">Uczestnicy <span class="dim">(12)</span></div>
+   <h6>▾ WŁAŚCICIELE I MODERATORZY — 2</h6><div class="p"><div class="av s">M<i></i></div>Marek <span class="pill" style="margin:0">★</span></div><div class="p"><div class="av s">A<i></i></div>Admin <span class="pill" style="margin:0">◆</span></div>
+   <h6>▾ UCZESTNICY — 8</h6><div class="p"><div class="av s">J<i></i></div>Jan <span class="dim">(Ty)</span></div><div class="p"><div class="av s">K<i style="background:#f0b429"></i></div>Kasia_mobil</div><div class="p"><div class="av s">O<i></i></div>Olek</div><div class="p dim">… jeszcze 5</div>
+   <h6>▾ GOŚCIE — 2</h6><div class="p dim"><div class="av s">?</div>anonim-4821</div></div>
+ </div>
+ <div class="cmp"><div class="inp">Napisz do #hejka…  (Tab – dokończ nick)</div><div class="tb"><span>😊 Emotki</span><span>📎 Plik</span><span>@ Nick</span><span>🧹 Gumka</span><span class="go">Wyślij ↵</span></div></div>
+</div>
+<div><p class="lab" style="width:310px"><b>Mobilnie</b> · pokój XMPP (widok Czaty → pokój)</p><div class="ph"><div class="sb"><span>12:41</span><span>▲ ◉ 86%</span></div>
+  <div class="top"><span class="ic">‹</span><div class="av">#</div><div style="flex:1"><b>#hejka</b><span class="dim" style="font-size:11px">12 uczestników</span></div><span class="ic">👥</span></div>
+  <div style="padding:5px 10px;background:#12151f;color:var(--mu);font-size:11px;border-bottom:1px solid var(--line)">Temat: wydanie 0.9.5, testy w piątek ▾</div>
+  <div style="flex:1;overflow:hidden;padding-top:2px">
+   <div class="bb"><h5>Marek <span>11:40</span></h5><div class="t2">Wydanie 0.9.5 – testujemy w piątek.</div></div>
+   <div class="bb"><h5>Kasia <span>11:52</span></h5><div class="t2"><span style="color:var(--ac)">Jan:</span> zdążysz z poprawką?</div></div>
+   <div class="dim" style="text-align:center;font-size:10px;margin:6px">→ Olek wszedł · 12:03</div>
+   <div class="bb o"><h5>Jan <span>12:14</span></h5><div class="t2">Tak, gotowe w gałęzi.</div></div>
+   <div style="color:#e8a0ff;font-style:italic;text-align:center;font-size:11px;margin-top:6px">* Olek robi kawę</div></div>
+  <div class="tl"><span>☺</span><span>📂</span><span>🕘</span><span>@</span><span>✉</span></div>
+  <div class="pin"><div class="inp">Napisz do #hejka</div><div class="go">➤</div></div></div></div>
+</div>
+<div class="cap"><span>capabilities: subject</span><span>occupants+roles</span><span>presence-notices</span><span>action /me</span><span>private-message</span><span>invite</span><span>history</span><span>room-config</span></div>
+<h2>Jak to jest „uniwersalne dla dodatków”</h2>
+<table><tr><th>Miejsce w widoku</th><th>Co daje dodatek (opis, nie HTML)</th><th>Gdy brak</th></tr>
+<tr><td>Szyna (spaces)</td><td>lista przestrzeni: <code>id, nazwa, ikona, unread, mentions</code></td><td>szyna ukryta (1:1, jedno konto)</td></tr>
+<tr><td>Drzewo kontekstu</td><td>węzły: <code>kategoria / kanał / wątek / głosowy</code>, stany <code>unread, muted, mentions</code></td><td>tylko zakładki (jak dziś)</td></tr>
+<tr><td>Strumień</td><td>wiadomości z polami <code>reply_to, reactions, attachments, embeds, thread, edited</code></td><td>zwykła wiadomość tekstowa</td></tr>
+<tr><td>Uczestnicy</td><td><code>członek, rola (kolor/grupa), stan</code></td><td>panel ukryty</td></tr>
+<tr><td>Pole pisania</td><td>zdolności → przyciski paska (<code>reply, mention, upload, voice, gif…</code>)</td><td>sam tekst + Wyślij</td></tr>
+</table>
+<p class="n" style="margin-top:10px">Skórki (HTML/CSS) dostają nowe nieobowiązkowe miejsca <code>hk-slot</code>: <code>rail</code>, <code>context</code>, <code>members</code> – obecne <code>compose</code>, <code>send</code>, <code>voice</code> zostają, więc istniejące skórki nadal działają.</p>
+</body></html>

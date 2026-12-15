@@ -1290,7 +1290,7 @@ const Hejka = (() => {
       };
       box.addEventListener("pointerdown", (ev) => {
         s = null;
-        if (!swipesOn() || !ev.isPrimary || ev.button !== 0 || inEdge(ev.clientX) || editable(ev.target)) return;
+        if (!swipesOn() || !ev.isPrimary || ev.button !== 0 || inEdge(ev.clientX) || ev.hejkaEdge || editable(ev.target)) return;
         const el = ev.target instanceof Element ? ev.target.closest(item) : null;
         if (!el || !box.contains(el) || (enabled && !enabled(el))) return;
         s = { el, id: ev.pointerId, x: ev.clientX, y: ev.clientY, dx: 0, locked: false, under: null, side: null, armed: false };
@@ -1375,7 +1375,7 @@ const Hejka = (() => {
       box.dataset.hkTouch = "pan-y";
       box.addEventListener("pointerdown", (ev) => {
         s = null;
-        if (!swipesOn() || !ev.isPrimary || ev.button !== 0 || inEdge(ev.clientX) || editable(ev.target)) return;
+        if (!swipesOn() || !ev.isPrimary || ev.button !== 0 || inEdge(ev.clientX) || ev.hejkaEdge || editable(ev.target)) return;
         if (skip && ev.target instanceof Element && ev.target.closest(skip)) return;
         s = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, locked: false };
       });
@@ -1416,6 +1416,51 @@ const Hejka = (() => {
       };
       box.addEventListener("pointerup", end);
       box.addEventListener("pointercancel", end);
+    }
+
+    /**
+     * Przesunięcie od pasa przy krawędzi (etap 12c – szuflada rozmów, panel uczestników): start w pasie
+     * `EDGE`…`EDGE + band` px od lewej (`side: "left"`, ruch w prawo) albo prawej krawędzi (ruch w lewo), po
+     * progu i puszczeniu – `run()`. Skrajne `EDGE` px zostają systemowemu Wstecz. Dotyk z pasa nie uruchamia
+     * przesunięć wierszy ani widoków (`ev.hejkaEdge`) – słuchacz w fazie przechwytywania.
+     */
+    function edge(box, { side, band = 36, run, enabled }) {
+      let s = null;
+      const dir = side === "left" ? 1 : -1;
+      const inBand = (x) => (side === "left" ? x >= EDGE && x < EDGE + band
+        : x <= innerWidth - EDGE && x > innerWidth - EDGE - band);
+      box.addEventListener("pointerdown", (ev) => {
+        s = null;
+        if (!swipesOn() || !ev.isPrimary || ev.button !== 0 || !inBand(ev.clientX) || editable(ev.target)) return;
+        if (enabled && !enabled()) return;
+        ev.hejkaEdge = true;
+        s = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, locked: false };
+      }, true);
+      box.addEventListener("pointermove", (ev) => {
+        if (!s || ev.pointerId !== s.id) return;
+        const dx = (ev.clientX - s.x) * dir;
+        const dy = ev.clientY - s.y;
+        if (!s.locked) {
+          if ((Math.abs(dy) > SLOP && Math.abs(dy) >= Math.abs(dx)) || dx < -SLOP) { s = null; return; }
+          if (dx < SWIPE_MIN / 2 || dx < Math.abs(dy) * 1.3) return;
+          s.locked = true;
+          cancelHold();
+        }
+        ev.preventDefault();
+      }, true);
+      const end = (ev) => {
+        if (!s || ev.pointerId !== s.id) return;
+        const st = s;
+        s = null;
+        if (!st.locked) return;
+        swallow();
+        if (ev.type === "pointerup" && (ev.clientX - st.x) * dir >= SWIPE_ACT * 0.6) {
+          vibrate(8);
+          run();
+        }
+      };
+      box.addEventListener("pointerup", end, true);
+      box.addEventListener("pointercancel", end, true);
     }
 
     /** Przeciąganie pionowe (uchwyt arkusza): `move(dy)` w trakcie, `end(dy, v)` – v w px/ms. */
@@ -1488,7 +1533,7 @@ const Hejka = (() => {
       el.addEventListener("pointercancel", up);
     }
 
-    return { modern, swipesOn, reduced, vibrate, swipe, flick, drag, pinch, cancelHold, swallow, EDGE };
+    return { modern, swipesOn, reduced, vibrate, swipe, flick, edge, drag, pinch, cancelHold, swallow, EDGE };
   })();
 
   // ---------------------------------------------------------------- paczki dodatków

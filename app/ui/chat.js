@@ -75,6 +75,7 @@ function renderTabs() {
   // Przy wielu kartach (zwężonych do najmniejszej szerokości) aktywna ma być widoczna.
   const active = $("#tab-strip .tab.active");
   if (active) active.scrollIntoView({ block: "nearest", inline: "nearest" });
+  renderContext();
 }
 
 // Pasek kart bez widocznego suwaka – kółko myszy przewija go w poziomie.
@@ -126,6 +127,15 @@ function lineNode(c, line, prev, link) {
     name: who, jid: room ? `${c.jid}/${line.resource || ""}` : line.incoming ? c.jid : "",
     direction: dir, "nick-color": room ? nickColor(who) : "",
   });
+  const action = !line.retracted && meAction(line.body);
+  if (action !== null && action !== false) {
+    return fragment("message-info", {
+      values, data: { line: String(line.id) },
+      on: { contextmenu: room ? null : (ev) => lineMenu(c, line, ev) },
+      slots: { text: [h("span", { class: "msg-action-who" }, `* ${who} `), ...bodyNodes(c, action, link)] },
+      cls: `msg action ${dir}${line.history ? " history" : ""}`,
+    });
+  }
   const text = line.retracted
     ? [h("span", { class: "msg-retracted" }, "Wiadomość wycofana")]
     : [quoteNode(c, line), ...bodyNodes(c, line.body, link), attachmentNode(c, line), reactionsNode(c, line)];
@@ -834,8 +844,12 @@ function renderRoom() {
   const room = c && c.room;
   $("#room-head").hidden = !room;
   $("#occupants").hidden = !room;
-  document.querySelector("[data-tool=room]").hidden = !room;
-  document.querySelector("[data-tool=occupants]").hidden = !room;
+  setTool("room", !room);
+  setTool("occupants", !room);
+  // Nagłówek rozmowy: zaproszenie w pokoju (nie po wyjściu), wizytówka rozmówcy (nie pokój, nie sieć bez
+  // wizytówek – konferencja), „Historia” także w pokoju.
+  setTool("invite", !room || !room.joined);
+  setTool("vcard", !c || !!room);
   if (!room) showOccupants(false);
   // Prośba o uwagę (XEP-0224) – tylko rozmowa z kontaktem; wyłączona w ustawieniach – nieaktywna.
   const att = document.querySelector("[data-tool=attention]");
@@ -845,18 +859,19 @@ function renderRoom() {
   // (WebRTC ma okno rozmowy, nie to okno).
   const net = c && Hejka.protocolOf(c.jid);
   const calls = !!c && !room && !c.net && (!net || Hejka.hasFeature(net, "calls"));
-  for (const t of ["call", "call-video"]) document.querySelector(`[data-tool=${t}]`).hidden = !calls;
+  for (const t of ["call", "call-video"]) setTool(t, !calls);
   if (!room) return;
   $("#room-head").textContent = room.joined
     ? room.subject ? `Temat: ${room.subject}` : "Brak tematu"
     : "Nie jesteś w tym pokoju";
-  // Konferencja sieci z wtyczki nie ma tematu – pasek tylko po wyjściu z niej.
-  if (c.net && room.joined && !room.subject) $("#room-head").hidden = true;
+  // Konferencja sieci z wtyczki nie ma tematu – pasek tylko po wyjściu z niej. Nowy widok: pokój bez tematu –
+  // bez paska (nagłówek mówi, że jesteśmy w pokoju).
+  if ((c.net || convOn()) && room.joined && !room.subject) $("#room-head").hidden = true;
   const list = Object.values(room.occupants).sort((a, b) =>
     (ROLE_ORDER[a.role] ?? 3) - (ROLE_ORDER[b.role] ?? 3) || a.nick.localeCompare(b.nick, "pl"));
   $("#occupants-head").textContent = `Uczestnicy (${list.length})`;
   // Uczestnicy ze szablonu skórki `occupant`; klasy roli i „me” dokłada program.
-  $("#occupant-list").replaceChildren(...list.map((o) => {
+  const rows = list.map((o) => {
     const el = fragment("occupant", {
       values: { nick: roomName(c, o.nick), jid: o.jid || "", role: o.role, "role-name": ROLE_NAMES[o.role] || "",
         "affiliation-name": AFF_NAMES[o.affiliation] || "", state: o.availability, "status-text": o.status || "" },
@@ -873,8 +888,10 @@ function renderRoom() {
     });
     Hejka.moreButton(el, el, "Polecenia uczestnika");
     if (!el.title) el.title = [roomName(c, o.nick), c.net ? `${o.nick}@${c.net}` : null, o.jid, AFF_NAMES[o.affiliation], ROLE_NAMES[o.role], o.status].filter(Boolean).join("\n");
-    return el;
-  }));
+    if (convOn()) markOccupant(el, c, o);
+    return { el, o };
+  });
+  $("#occupant-list").replaceChildren(...(convOn() ? occupantGroups(c, rows) : rows.map((r) => r.el)));
 }
 
 // Telefon: dotknięcie wiadomości otwiera jej menu (jak przytrzymanie – odpowiednik bez gestu; „⋮” przy każdej
@@ -936,6 +953,23 @@ function occupantMenu(c, o, x, y) {
   ].filter((x) => x !== undefined), x, y);
 }
 
+/** Zaproszenie do pokoju (Jabber – adres i wiadomość) albo konferencji sieci z wtyczki (login kontaktu). */
+async function inviteToRoom(c) {
+  const p = c.net && Hejka.roomProtocolOf(c.jid);
+  if (p) {
+    const v = await ask({ title: `Konferencja ${p.name}`, fields: [
+      { name: "id", label: `${p.login.label}:`, max: p.login.max || 64 }] });
+    if (v && v.id.trim()) {
+      invoke("room_invite", { account: c.account, room: c.jid, jid: `${v.id.trim()}@${c.net}`, reason: "" }).catch(notice);
+    }
+    return;
+  }
+  const v = await ask({ title: "Zaproś do pokoju", fields: [
+    { name: "jid", label: "Identyfikator kontaktu:", placeholder: "nazwa@serwer" },
+    { name: "reason", label: "Wiadomość:", value: "" }] });
+  if (v) invoke("room_invite", { account: c.account, room: c.jid, jid: v.jid, reason: v.reason }).catch(notice);
+}
+
 async function roomMenu(x, y) {
   const c = current();
   if (!c || !c.room) return;
@@ -947,13 +981,7 @@ async function roomMenu(x, y) {
   // login kontaktu sieci; po wyjściu wraca się tylko z nowego zaproszenia.
   if (p) {
     return popup([
-      { label: "Zaproś do konferencji…", disabled: !joined, action: async () => {
-        const v = await ask({ title: `Konferencja ${p.name}`, fields: [
-          { name: "id", label: `${p.login.label}:`, max: p.login.max || 64 }] });
-        if (v && v.id.trim()) {
-          invoke("room_invite", { account: c.account, room: c.jid, jid: `${v.id.trim()}@${c.net}`, reason: "" }).catch(notice);
-        }
-      } },
+      { label: "Zaproś do konferencji…", disabled: !joined, action: () => inviteToRoom(c) },
       null,
       joined ? { label: "Opuść konferencję", icon: "quit", action: () => closeTab(c) } : undefined,
     ].filter((x) => x !== undefined), x, y);
@@ -963,12 +991,7 @@ async function roomMenu(x, y) {
       const v = await ask({ title: "Temat pokoju", fields: [{ name: "subject", label: "Temat:", value: c.room.subject, max: 1024 }] });
       if (v) invoke("room_subject", { account: c.account, room: c.jid, subject: v.subject }).catch(notice);
     } },
-    { label: "Zaproś do pokoju…", disabled: !joined, action: async () => {
-      const v = await ask({ title: "Zaproś do pokoju", fields: [
-        { name: "jid", label: "Identyfikator kontaktu:", placeholder: "nazwa@serwer" },
-        { name: "reason", label: "Wiadomość:", value: "" }] });
-      if (v) invoke("room_invite", { account: c.account, room: c.jid, jid: v.jid, reason: v.reason }).catch(notice);
-    } },
+    { label: "Zaproś do pokoju…", disabled: !joined, action: () => inviteToRoom(c) },
     { label: "Konfiguracja pokoju…", icon: "settings", disabled: !joined || !owner,
       action: () => invoke("open_room_config", { account: c.account, room: c.jid }).catch(notice) },
     { label: "Dodaj do ulubionych…", icon: "favorite", action: () => invoke("open_service", { window: "favorites", target: { account: c.account, jid: c.jid } }).catch(notice) },
@@ -991,6 +1014,8 @@ function renderMessages() {
     c.lines.forEach((l, i) => {
       if (c.first_unread && l.id === c.first_unread && i > 0) nodes.push(newMessagesNode());
       if (pairs.hidden.has(l.id)) return;
+      const day = dayNode(l, prev);
+      if (day) nodes.push(day);
       nodes.push(lineNode(c, l, prev, pairs.links.get(l.id)));
       prev = l;
     });
@@ -1059,6 +1084,7 @@ function renderStatus() {
   document.title = title;
   appWindow.setTitle(title).catch(() => {});
   Hejka.setFrameIcon(c ? tabStatus(c) : null); // własna ramka: ikona stanu rozmówcy
+  renderHead();
 }
 
 /** Tytuł pokoju: konferencja sieci z wtyczki – „Konferencja GG: uczestnicy” (wzór: „Konferencja GG”), Jabber – adres. */
@@ -1066,6 +1092,231 @@ function roomTitle(c) {
   const p = c.net && Hejka.roomProtocolOf(c.jid);
   return p ? `Konferencja ${p.name}: ${c.name}` : `Pokój ${c.jid}`;
 }
+
+// ------------------------------------------------------------------ nowy widok rozmowy (etap 12c)
+// Nagłówek rozmowy (rozmówca albo pokój, sieć, stan i opis albo „pisze…”, akcje), dni w treści, uczestnicy
+// pokoju według ról, na telefonie „‹”, „☰” z rozmowami i pokojami z boku i gesty od krawędzi. Opcja
+// `chat.header` (Ustawienia → Rozmowa); wyłączona – okno jak we wzorze. Nazwy i opisy – tylko textContent.
+
+const convOn = () => !view.settings || !view.settings.chat || view.settings.chat.header !== false;
+const isMobile = () => document.documentElement.classList.contains("mobile");
+/** Przyciski polecenia `name` w nagłówku i na pasku narzędzi. */
+function setTool(name, hidden) {
+  document.querySelectorAll(`[data-tool=${name}]`).forEach((b) => { b.hidden = hidden; });
+}
+function applyConv() {
+  document.documentElement.toggleAttribute("data-hk-conv", convOn());
+}
+const people = (n) => (n === 1 ? "1 uczestnik" : `${n} uczestników`);
+
+/** Sieć rozmowy: nazwa sieci z wtyczki albo Jabber (XMPP). */
+function netName(c) {
+  const p = c.room ? c.net && Hejka.roomProtocolOf(c.jid) : Hejka.protocolOf(c.jid);
+  return p ? p.name : "XMPP";
+}
+
+function renderHead() {
+  applyConv();
+  const c = current();
+  const head = $("#conv-head");
+  head.hidden = !convOn() || !c;
+  if (head.hidden) return;
+  const room = c.room;
+  const plugin = room && c.net && Hejka.roomProtocolOf(c.jid);
+  $("#conv-avatar").replaceChildren(room
+    ? h("span", { class: "avatar conv-room", "aria-hidden": "true" }, "#")
+    : Hejka.avatarNode(c.jid.split("/")[0], "avatar conv-av"),
+  Hejka.stateDot(tabStatus(c), c.jid));
+  $("#conv-name").textContent = room && !plugin ? `#${c.jid.split("@")[0]}` : c.name;
+  $("#conv-net").textContent = room && !plugin ? `${netName(c)} · pokój` : netName(c);
+  let sub;
+  if (room) {
+    const n = Object.keys(room.occupants).length;
+    sub = !room.joined ? "Nie jesteś w tym pokoju"
+      : [people(n), plugin ? "" : `pseudonim: ${room.nick}`].filter(Boolean).join(" · ");
+  } else {
+    const typing = c.typing && view.settings && view.settings.chat.show_typing ? CHAT_STATES[c.typing] : "";
+    sub = [Hejka.stateName(c.availability), c.status ? `„${c.status}”` : "", c.typing === "composing" ? typing : ""]
+      .filter(Boolean).join(" · ");
+  }
+  $("#conv-sub").textContent = sub;
+  head.title = room ? c.jid : [c.name, c.jid, c.status].filter(Boolean).join("\n");
+  head.classList.toggle("room", !!room);
+  head.classList.toggle("composing", !room && c.typing === "composing");
+  $("#conv-context").hidden = view.chats.length < 2 && !room;
+}
+
+// Telefon: „‹” = Wstecz okna listy (najpierw warstwy tej strony – arkusz, panel, szuflada).
+$("#conv-back").addEventListener("click", () => {
+  if (Hejka.back()) return;
+  try { if (window.parent !== window && window.parent.__hejkaBack) return void window.parent.__hejkaBack(); } catch {}
+  appWindow.close();
+});
+// Temat pokoju w jednym wierszu – dotknięcie albo kliknięcie rozwija cały (nowy widok).
+$("#room-head").addEventListener("click", () => {
+  if (convOn()) $("#room-head").classList.toggle("expanded");
+});
+
+/** Polecenia „⋯” nagłówka: rozmowa – wizytówka, archiwum, dodanie do listy, uwaga; pokój – menu pokoju. */
+function moreMenu(c, x, y) {
+  if (c.room) return roomMenu(x, y);
+  const bare = c.jid.split("/")[0];
+  const attention = !c.jid.includes("/") && !(view.settings && view.settings.chat.allow_attention === false);
+  popup([
+    { label: "Wizytówka", icon: "vcard", action: () => invoke("open_vcard", { account: c.account, jid: bare }).catch(notice) },
+    { label: "Archiwum rozmów", icon: "history", action: () => invoke("open_archive", { account: c.account, jid: c.jid }).catch(notice) },
+    { label: "Znajdź w rozmowie…", icon: "search", action: () => openFind() },
+    c.stranger ? { label: "Dodaj do listy kontaktów", icon: "contact-add",
+      action: () => invoke("chat_add_contact", { account: c.account, jid: c.jid, name: c.name }).catch(notice) } : undefined,
+    attention ? { label: "Poproś o uwagę", icon: "attention", action: () => document.querySelector("#toolbar [data-tool=attention]")?.click() } : undefined,
+    null,
+    { label: "Zamknij zakładkę", icon: "close", action: () => closeTab(c) },
+  ].filter((x) => x !== undefined), x, y);
+}
+
+/** Uczestnik (nowy widok): znak właściciela ★ albo administratora ◆ i „(Ty)” przy pseudonimie. */
+function markOccupant(el, c, o) {
+  const nick = el.querySelector(".occ-nick") || el;
+  const mark = o.affiliation === "owner" ? "★" : o.affiliation === "admin" ? "◆" : "";
+  if (o.nick === c.room.nick) nick.append(h("span", { class: "occ-me" }, " (Ty)"));
+  if (mark) nick.after(h("span", { class: "occ-aff", title: AFF_NAMES[o.affiliation] }, mark));
+}
+
+/** Zwinięte grupy uczestników (do końca działania okna). */
+const occupantFolds = new Set();
+/** Uczestnicy w grupach (wzór: lista według ról w klientach z pokojami): moderatorzy, uczestnicy, goście. */
+function occupantGroups(c, rows) {
+  const groups = [
+    ["moderator", "Właściciele i moderatorzy", (o) => o.role === "moderator"],
+    ["participant", "Uczestnicy", (o) => o.role === "participant" || (o.role !== "moderator" && o.role !== "visitor")],
+    ["visitor", "Goście", (o) => o.role === "visitor"],
+  ];
+  const out = [];
+  for (const [id, label, test] of groups) {
+    const list = rows.filter((r) => test(r.o));
+    if (!list.length) continue;
+    const folded = occupantFolds.has(id);
+    out.push(h("li", { class: `occ-group${folded ? " folded" : ""}`, role: "button", tabindex: "0",
+      "aria-expanded": String(!folded), onclick: () => {
+        if (occupantFolds.has(id)) occupantFolds.delete(id); else occupantFolds.add(id);
+        renderRoom();
+      } }, `${folded ? "▸" : "▾"} ${label} — ${list.length}`));
+    if (!folded) out.push(...list.map((r) => r.el));
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- szuflada rozmów (telefon, etap 12c B)
+// Rozmowy i pokoje z boku: szyna kont (gdy rozmowy są z kilku kont) i drzewo – pokoje i rozmowy wybranego
+// konta, stan, nieprzeczytane. Otwiera „☰” albo przesunięcie w prawo zaczęte 24–60 px od lewej krawędzi
+// (skrajne 24 px – systemowe Wstecz); zamyka dotknięcie tła, przesunięcie w lewo albo Wstecz.
+
+let contextAccount = null;
+const contextOpen = () => document.body.classList.contains("context-open");
+
+function showContext(on) {
+  if (on === contextOpen()) return;
+  if (on) {
+    const c = current();
+    contextAccount = c ? c.account : null;
+    showOccupants(false);
+  }
+  $("#context").hidden = !on;
+  document.body.classList.toggle("context-open", on);
+  if (on) renderContext();
+}
+
+function renderContext() {
+  if (!contextOpen()) return;
+  const accounts = [...new Set(view.chats.map((c) => c.account))];
+  if (!accounts.includes(contextAccount)) contextAccount = accounts[0] ?? null;
+  $("#context").classList.toggle("with-rail", accounts.length > 1);
+  $("#context-rail").replaceChildren(...(accounts.length > 1 ? accounts.map((a) => {
+    const jid = view.ownJids[a] || "";
+    const unread = view.chats.filter((c) => c.account === a && (c.unread || c.fresh)).length;
+    return h("button", { type: "button", class: `rail-item${a === contextAccount ? " active" : ""}`, title: jid,
+      onclick: () => { contextAccount = a; renderContext(); } },
+    h("span", { class: "rail-name" }, (jid.split("@")[0] || "?").slice(0, 2)),
+    unread ? h("span", { class: "rail-badge" }, String(unread)) : null);
+  }) : []));
+  const mine = view.chats.filter((c) => c.account === contextAccount);
+  const section = (label, list) => (list.length ? [
+    h("div", { class: "ctx-head" }, `${label} (${list.length})`),
+    ...list.map((c) => h("button", {
+      type: "button", class: `ctx-item${key(c) === view.active ? " active" : ""}${c.unread || c.fresh ? " unread" : ""}`,
+      title: c.jid, onclick: () => { showContext(false); activate(key(c)); },
+    }, c.room ? h("span", { class: "ctx-hash", "aria-hidden": "true" }, "#") : Hejka.stateDot(c.availability, c.jid),
+    h("span", { class: "ctx-name" }, c.name),
+    c.unread ? h("span", { class: "ctx-badge" }, String(c.unread)) : c.fresh ? h("span", { class: "ctx-badge fresh" }, "•") : null)),
+  ] : []);
+  const own = view.ownJids[contextAccount] || "";
+  $("#context-tree").replaceChildren(
+    h("div", { class: "ctx-title" }, own || "Rozmowy"),
+    ...section("Pokoje", mine.filter((c) => c.room)),
+    ...section("Rozmowy", mine.filter((c) => !c.room)),
+    h("button", { type: "button", class: "ctx-item ctx-join", onclick: () => {
+      showContext(false);
+      invoke("open_room_join", { target: null }).catch(notice);
+    } }, h("span", { class: "ctx-hash", "aria-hidden": "true" }, "＋"), h("span", { class: "ctx-name" }, "Dołącz do pokoju…")));
+}
+
+$("#conv-context").addEventListener("click", (ev) => { ev.stopPropagation(); showContext(!contextOpen()); });
+$("#context").addEventListener("click", (ev) => { if (ev.target === ev.currentTarget) showContext(false); });
+Hejka.onBack(() => {
+  if (!contextOpen()) return false;
+  showContext(false);
+  return true;
+});
+// Gesty (tylko nowy interfejs telefonu z włączonymi przesunięciami): od lewej krawędzi – szuflada, od prawej –
+// uczestnicy pokoju; przesunięcie w lewo po otwartej szufladzie i w prawo po panelu uczestników – zamknięcie.
+Hejka.touch.edge(document.body, { side: "left", enabled: () => convOn() && !contextOpen(), run: () => showContext(true) });
+Hejka.touch.edge(document.body, { side: "right", enabled: () => convOn() && !!current()?.room && !contextOpen(),
+  run: () => showOccupants(true) });
+Hejka.touch.flick($("#context"), { run: (d) => { if (d > 0) showContext(false); }, follow: () => $("#context-tree") });
+Hejka.touch.flick($("#occupants"), { run: (d) => { if (d < 0) showOccupants(false); }, follow: () => null });
+
+// ---------------------------------------------------------------- treść: dni, /me, dokańczanie pseudonimu
+
+/** Kreska dnia przed pierwszą wiadomością dnia (nowy widok). */
+const dayKey = (t) => { const d = new Date(t * 1000); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
+function dayNode(line, prev) {
+  if (!convOn() || (prev && dayKey(prev.time) === dayKey(line.time))) return null;
+  return h("div", { class: "day-sep", role: "separator" }, h("span", {}, smartDate(line.time)));
+}
+
+/** Akcja `/me` (XEP-0245, wzór: znacznik akcji w szablonach wiadomości): „* nadawca reszta”. */
+const meAction = (body) => (typeof body === "string" && body.startsWith("/me ") ? body.slice(4) : null);
+
+// Tab w pokoju: dokończenie pseudonimu przed kursorem (kolejne Tab – następny pasujący), na początku – „nick: ”.
+const completion = { base: null, start: 0, list: [], i: 0 };
+$("#input").addEventListener("keydown", (ev) => {
+  if (ev.key !== "Tab" || ev.ctrlKey || ev.altKey || ev.metaKey) {
+    if (ev.key !== "Shift") completion.base = null;
+    return;
+  }
+  const c = current();
+  if (!c || !c.room) return;
+  const input = ev.currentTarget;
+  const pos = input.selectionStart;
+  if (completion.base === null) {
+    const before = input.value.slice(0, pos);
+    const start = before.search(/[^\s]*$/);
+    const word = before.slice(start).toLowerCase();
+    const list = Object.keys(c.room.occupants).filter((n) => n !== c.room.nick && n.toLowerCase().startsWith(word))
+      .sort((a, b) => a.localeCompare(b, "pl"));
+    if (!word || !list.length) return;
+    Object.assign(completion, { base: input.value, start, end: pos, list, i: 0 });
+  } else {
+    completion.i = (completion.i + (ev.shiftKey ? completion.list.length - 1 : 1)) % completion.list.length;
+  }
+  ev.preventDefault();
+  const nick = completion.list[completion.i];
+  const tail = completion.start === 0 ? ": " : " ";
+  const v = completion.base;
+  input.value = v.slice(0, completion.start) + nick + tail + v.slice(completion.end);
+  const caret = completion.start + nick.length + tail.length;
+  input.setSelectionRange(caret, caret);
+}, true);
 
 function activate(k) {
   if (view.active !== k) {
@@ -1206,6 +1457,8 @@ function appendLine(c, line) {
       renderStatus();
       return;
     }
+    const day = dayNode(line, prev);
+    if (day) box.append(day);
     box.append(lineNode(c, line, prev));
     while (box.children.length > 500) box.firstElementChild.remove();
     // Własna wiadomość zawsze przewija na dół; przychodząca – tylko gdy widok był przy dole.
@@ -1223,7 +1476,19 @@ document.addEventListener("click", (ev) => {
   const c = current();
   if (b.dataset.tool === "file" && c) $("#file-pick").click();
   if (b.dataset.tool === "voice" && c) toggleVoice(c);
-  if (b.dataset.tool === "occupants") showOccupants(!document.body.classList.contains("occupants-open"));
+  if (b.dataset.tool === "occupants") {
+    // Telefon – panel nad rozmową; komputer (nowy widok) – kolumna obok rozmowy zwijana tym przyciskiem.
+    if (document.documentElement.classList.contains("mobile")) showOccupants(!document.body.classList.contains("occupants-open"));
+    else document.body.classList.toggle("occupants-hidden");
+  }
+  if (b.dataset.tool === "find" && c) openFind();
+  if (b.dataset.tool === "vcard" && c) invoke("open_vcard", { account: c.account, jid: c.jid.split("/")[0] }).catch(notice);
+  if (b.dataset.tool === "invite" && c && c.room) inviteToRoom(c);
+  if (b.dataset.tool === "more" && c) {
+    ev.stopPropagation();
+    const r = b.getBoundingClientRect();
+    moreMenu(c, r.right, r.bottom);
+  }
   if (b.dataset.tool === "voice-cancel") stopVoice(false);
   if (b.dataset.tool === "voice-send") sendVoiceDraft();
   if (b.dataset.tool === "voice-discard") closeVoiceDraft();
@@ -1242,7 +1507,8 @@ document.addEventListener("click", (ev) => {
   if (b.dataset.tool === "room") {
     ev.stopPropagation();
     const r = b.getBoundingClientRect();
-    roomMenu(r.left, r.top - 4 - 22 * 5);
+    // Przycisk w nagłówku – menu pod nim, na pasku narzędzi – nad nim.
+    roomMenu(r.left, b.closest("#conv-head") ? r.bottom : r.top - 4 - 22 * 5);
   }
   if (b.dataset.tool === "emots") {
     ev.stopPropagation();
@@ -1461,6 +1727,7 @@ listen("settings-changed", async () => {
   renderRoom();
   rerender();
 });
+applyConv();
 listen("addons-changed", rerender);
 
 window.addEventListener("focus", () => {
@@ -1571,10 +1838,10 @@ pluginsUi();
 // zostać w #bottom, bo pusty pojemnik znika tylko bez elementów (inaczej wolne 120 px pod paskiem stanu).
 // Każdy element #bottom musi być miejscem – pilnuje test `skeleton_containers_hold_only_slots` (hejka-theme).
 Hejka.defineSkeleton("chat-body", {
-  notices: $("#notices"), topic: $("#room-head"), messages: $("#middle"), tabs: $("#tabs"),
+  notices: $("#notices"), head: $("#conv-head"), topic: $("#room-head"), messages: $("#middle"), tabs: $("#tabs"),
   compose: $("#compose-note"), voice: $("#voice-preview"), input: $("#input"), send: $("#touch-send"),
   toolbar: $("#toolbar"), chatbar: $("#chatbar"),
-}, { compose: { before: "input" }, voice: { before: "input" }, send: "input" });
+}, { head: { before: "topic" }, compose: { before: "input" }, voice: { before: "input" }, send: "input" });
 Hejka.onTemplates(() => {
   refreshMessages();
   renderRoom();

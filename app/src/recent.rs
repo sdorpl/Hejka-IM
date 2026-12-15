@@ -70,6 +70,7 @@ pub fn init(app: &AppHandle) {
         m.recent = loaded;
         m.events = events;
         m.recent_bodies = settings.chat.archive;
+        m.room_notices = settings.chat.room_notices;
         m.event_kinds = settings.notify.events;
         m.recent_dirty = !settings.chat.remember_unread && existed;
     }
@@ -154,6 +155,7 @@ pub fn settings_changed(app: &AppHandle) {
         let net = app.state::<Net>();
         let mut m = net.model();
         m.recent_bodies = settings.chat.archive;
+        m.room_notices = settings.chat.room_notices;
         m.set_event_kinds(settings.notify.events);
     }
     touch(app);
