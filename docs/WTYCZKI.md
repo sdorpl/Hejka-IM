@@ -437,7 +437,7 @@ komunikatem „ta funkcja nie jest jeszcze dostępna”.
   zaproszenie” (`contact-add` z `invite: true`), `room-list` (od 0.9.3, wymaga `rooms`) – lista pokoi sieci
   w widoku „Czaty” (niżej, „Lista pokoi”). Od programu 0.9.4: `corrections`, `retraction`, `reactions`,
   `replies` – poprawki, wycofania, reakcje i odpowiedzi w rozmowach, `history` – zaległe wiadomości z serwera
-  sieci do archiwum, `store` – magazyn konta, `calls` – rozmowy głosowe i wideo (niżej, „Od programu 0.9.4”). Od
+  sieci do archiwum, a od 0.9.6 także starsze przy przewijaniu w górę, `store` – magazyn konta, `calls` – rozmowy głosowe i wideo (niżej, „Od programu 0.9.4”). Od
   programu 0.9.5: `channels` (wymaga `room-list`) – drzewo kanałów w oknie rozmowy (niżej, „Drzewo kanałów”). Bez funkcji
   na liście program jej nie proponuje (menu kontaktu – szare), a sesja odrzuca jej akcje. `typing` i `blocking`
   wtyczki API 1–2 mają bez wpisu; w API 3 trzeba je podać.
@@ -599,7 +599,7 @@ wiedzieć, czemu nic się nie otworzyło).
 | `file-error` | 3 | `transfer`, `text` | transfer nieudany (błąd w oknie Transfery plików) |
 | `room-joined` | 3 | `room` (identyfikator jak login), `title` (do 200 znaków, może nie być), `participants` (loginy, do 100); od 0.9.2 `nick` – własny pseudonim w pokoju (bez – login konta) | sesja jest w konferencji – okno pokoju programu; drugi raz – nowi uczestnicy i tytuł |
 | `room-participant` | 3 | `room`, `id`, `present`; od 0.9.2 `nick` – nazwa wyświetlana uczestnika (do 64 znaków; powtórzona u innej osoby – z loginem w nawiasie; bez – login) | uczestnik doszedł albo wyszedł |
-| `room-message` | 3 | `room`, `from`, `body`, `time` jak w `message`; `sent: true` zamiast `from` – własna z innego programu; od 0.9.2 `nick` jak w `room-participant` (nowa nazwa zmienia wpis na liście uczestników) | wiadomość w konferencji (okno pokoju, archiwum) |
+| `room-message` | 3 | `room`, `from`, `body`, `time` jak w `message`; `sent: true` zamiast `from` – własna z innego programu; od 0.9.2 `nick` jak w `room-participant` (nowa nazwa zmienia wpis na liście uczestników); od 0.9.6 `id` jak w `message` – granica starszych wiadomości | wiadomość w konferencji (okno pokoju, archiwum) |
 | `room-left` | 3 | `room`, `reason` (może nie być) | sesja nie jest już w konferencji |
 | `room-invitation` | 3 | `room`, `from`, `text` (może nie być) | zaproszenie – program pyta użytkownika (zdarzenie `room-invite-reply`); wtyczka, która wchodzi sama (ustawienie sieci), wysyła od razu `room-joined` |
 | `keypair-create` | 3 | `request` (własny numer), `kind` (`rsa-oaep-2048`) | program liczy parę kluczy RSA-2048 (natywnie, losowość systemu) – wynik `keypair`; najwyżej 4 klucze naraz na sesję (od 0.9.2) |
@@ -858,6 +858,22 @@ a odpowiedź idzie jako zwykłe `send-message`.
 `history-sync` `{after}` – punkt z ostatniej synchronizacji (`null` – pierwsza). Wtyczka przysyła wiadomości
 `history-message` `{from | to, body, time, id}` (program dopisuje do archiwum te, których nie ma – po `id`) i na
 końcu `history-done` `{last, ok}` – nowy punkt (do 256 znaków ASCII bez spacji), `ok: false` – serwer odmówił.
+Wtyczka, która zaległe dostarcza sama, odpowiada od razu `history-done` `{last: null, ok: true}`.
+
+**Starsze wiadomości przy przewijaniu w górę** (ta sama funkcja `history`, od programu 0.9.6): gdy użytkownik
+przewinie rozmowę albo konferencję sieci na samą górę, program wysyła `history-request`, a wtyczka odpowiada jedną
+akcją `history-page` z tym samym `request`. Okno czeka do 20 s. Starszy program zdarzenia nie wysyła – wtyczka
+nie musi sprawdzać wersji.
+
+| Zdarzenie / akcja | Pola | Działanie |
+|---|---|---|
+| zdarzenie `history-request` | `request`, `to` (kontakt) albo `room` (konferencja), `before` (`{time, id}` najstarszego pokazanego wiersza – `time` w sekundach, `id` albo `null`; `null` – rozmowa bez wierszy), `limit` (50) | prośba o najwyżej `limit` wiadomości starszych niż `before` |
+| akcja `history-page` | `request`, `items` (do 100, od najstarszej: `from` albo `sent: true`, `body`, `time`, `id`; w konferencji `nick`; obrazki jak w `message`), `more` (`true` – są jeszcze starsze) albo `error` (powód dla użytkownika) | wiersze nad pokazanymi; `more: false` – „Początek rozmowy” |
+
+`id` własnej wiadomości wysłanej z programu to identyfikator programu z `send-message` – w `before` może przyjść
+każdy z nich, a w `items` wtyczka podaje identyfikator programu, gdy go zna (program pomija wiadomości już
+pokazane – po `id`, a własne i bez `id` także po treści i czasie). Zła pozycja jest pomijana, odpowiedź na nieznaną
+prośbę – odrzucana. Strona jest tylko w oknie (karta mieści 500 wierszy) – do archiwum programu nie trafia.
 
 **Stan własny z sieci.** Akcja `own-status` `{status, description}` – stan konta zmieniony w innym programie
 (np. w kliencie WWW sieci): program pokazuje go jako stan tego konta i nie odsyła go do sieci; `unavailable`

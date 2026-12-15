@@ -252,6 +252,14 @@ pub enum Command {
     /// [`Event::ArchiveSynced`]); `None` – z ostatnich dni. Wiadomości przychodzą jako
     /// [`Event::ArchivedMessage`].
     SyncArchive { after: Option<String> },
+    /// Starsze wiadomości rozmowy albo konferencji sieci wtyczki (funkcja `history`, przewijanie
+    /// w górę): przed wiadomością `before` (`None` – najnowsze). Odpowiedź –
+    /// [`Event::HistoryPage`] z tym samym `request`. Połączenie XMPP go nie zna (pomija).
+    RequestHistory {
+        request: u32,
+        jid: String,
+        before: Option<HistoryBefore>,
+    },
     /// Zapis zakładki pokoju na serwerze (XEP-0402, na starszych serwerach XEP-0048); po
     /// pobraniu zakładek – bez tego nic nie robi.
     SetBookmark(Bookmark),
@@ -502,6 +510,26 @@ pub struct MessageIds {
     pub mid: String,
 }
 
+/// Najstarszy pokazany wiersz rozmowy – granica strony historii ([`Command::RequestHistory`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct HistoryBefore {
+    /// Czas wiersza (sekundy od 1970, UTC).
+    pub time: i64,
+    /// Identyfikator wiadomości; pusty – nieznany.
+    pub id: String,
+}
+
+/// Wiadomość ze strony historii sieci wtyczki.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct HistoryLine {
+    pub incoming: bool,
+    /// Pseudonim nadawcy w konferencji; w rozmowie – pusty.
+    pub nick: String,
+    pub body: String,
+    pub time: i64,
+    pub ids: MessageIds,
+}
+
 /// Obrazek własnego awatara (sprawdzany przed wysłaniem: rodzaj i limit).
 #[derive(Debug, Clone)]
 pub struct AvatarImage {
@@ -709,6 +737,12 @@ pub enum Event {
     /// Koniec synchronizacji z archiwum serwera: `last` – punkt dla następnej (identyfikator
     /// archiwum); `ok` – `false`, gdy serwer nie ma archiwum albo odmówił.
     ArchiveSynced { last: Option<String>, ok: bool },
+    /// Strona historii na prośbę [`Command::RequestHistory`]: wiadomości od najstarszej i czy są
+    /// jeszcze starsze; błąd – powód dla użytkownika.
+    HistoryPage {
+        request: u32,
+        result: Result<(Vec<HistoryLine>, bool), String>,
+    },
     /// Zakładki pokojów na serwerze – cała lista, po pobraniu i po każdej zmianie (także
     /// z innego urządzenia).
     Bookmarks { rooms: Vec<Bookmark> },
@@ -779,6 +813,8 @@ pub enum Event {
         body: String,
         time: Option<i64>,
         truncated: bool,
+        /// Identyfikator wiadomości w sieci wtyczki (`id` akcji `room-message`); XMPP – pusty.
+        ids: MessageIds,
     },
     /// Temat pokoju (`nick` – kto zmienił; pusty – pokój).
     RoomSubject {

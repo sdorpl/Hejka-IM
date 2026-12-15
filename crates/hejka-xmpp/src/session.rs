@@ -394,6 +394,8 @@ pub(crate) async fn run(
                 }
                 Some(Command::SetConsole(on)) => s.console = on,
                 Some(Command::SyncArchive { after }) => s.sync_archive(after).await,
+                // Tylko sieci wtyczek (funkcja `history`) – program nie wysyła tego kontom Jabbera.
+                Some(Command::RequestHistory { .. }) => {}
                 Some(Command::SetBookmark(b)) => s.set_bookmark(b).await,
                 Some(Command::RemoveBookmark { room }) => s.remove_bookmark(&room).await,
                 Some(Command::SetInactive(inactive)) => {

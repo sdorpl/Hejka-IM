@@ -307,6 +307,7 @@
       ".voice-play": "przycisk odtwórz / wstrzymaj (klasa .playing w trakcie)",
       ".voice-bar": "słupek falki nagrania (wysokość – zmienna --level, odegrany – klasa .played)",
       ".voice-time": "czas nagrania „bieżący / całość”",
+      ".older-messages": "pasek starszych wiadomości z serwera sieci nad najstarszym wierszem (klasy loading, end, full, error)",
       ".new-messages": "kreska „Nowe wiadomości” przed pierwszą nieprzeczytaną wiadomością",
       "#touch-send": "Przycisk „Wyślij” obok pola pisania (nowy interfejs telefonu; poza nim ukryty)",
       "#conv-head": "nagłówek rozmowy (nowy widok rozmowy, [data-hk-conv]): awatar, nazwa, sieć, stan i akcje; klasy room, composing",

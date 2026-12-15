@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 use std::sync::{Mutex, MutexGuard};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use hejka_core::account::{AccountId, TlsMode};
 use hejka_core::contact::{self, Availability, ChatState};
@@ -18,6 +18,10 @@ use hejka_core::archive::{Amend, Archive, Kind, KnownIds, Message};
 use crate::model::{ChatLine, ConnState, Conversation, Model, RoomState, STRANGERS, Ui};
 use crate::state::{AppState, SettingsPatch};
 
+/// Odpowiedź sieci na prośbę o starsze wiadomości: strona i czy są jeszcze starsze.
+type HistoryResult = Result<(Vec<hejka_xmpp::HistoryLine>, bool), String>;
+type HistoryWait = tokio::sync::oneshot::Sender<HistoryResult>;
+
 /// Stan sieciowy aplikacji.
 #[derive(Default)]
 pub struct Net {
@@ -28,6 +32,9 @@ pub struct Net {
     /// Na czas synchronizacji z archiwum serwera: identyfikatory wiadomości zapisanych w rozmowach
     /// (wczytane raz na rozmówcę, uzupełniane przy każdym zapisie).
     synced: Mutex<BTreeMap<(AccountId, String), KnownIds>>,
+    /// Prośby o starsze wiadomości z sieci ([`chat_history_older`]) czekające na odpowiedź.
+    history: Mutex<BTreeMap<(AccountId, u32), HistoryWait>>,
+    history_seq: std::sync::atomic::AtomicU32,
     vcard_target: Mutex<Option<VCardTarget>>,
     /// Okno konsoli XML jest otwarte.
     console: std::sync::atomic::AtomicBool,
@@ -272,6 +279,13 @@ pub fn connect(app: &AppHandle, account: AccountId) {
                 }
                 hejka_xmpp::Event::ArchiveSynced { last, ok } => {
                     archive_sync_done(&app, account, last.as_deref(), *ok);
+                    continue;
+                }
+                hejka_xmpp::Event::HistoryPage { request, result } => {
+                    let wait = lock(&app.state::<Net>().history).remove(&(account, *request));
+                    if let Some(w) = wait {
+                        let _ = w.send(result.clone());
+                    }
                     continue;
                 }
                 hejka_xmpp::Event::Corrected {
@@ -615,6 +629,23 @@ fn sync_server_archive(app: &AppHandle, account: AccountId) {
 /// Wiadomość wycofana przez nadawcę – w historii z archiwum.
 const RETRACTED: &str = "(wiadomość wycofana)";
 
+/// Wpis archiwum → wiersz rozmowy.
+fn old_line(e: hejka_core::archive::Entry) -> crate::model::OldLine {
+    crate::model::OldLine {
+        time: e.time,
+        incoming: e.incoming,
+        body: if e.retracted {
+            RETRACTED.to_owned()
+        } else {
+            e.body
+        },
+        ids: hejka_xmpp::MessageIds {
+            sid: e.sid,
+            mid: e.mid,
+        },
+    }
+}
+
 /// Ostatnie wiadomości z archiwum do świeżo otwartej rozmowy.
 fn load_history(app: &AppHandle, account: AccountId, jid: &str) {
     let state = app.state::<AppState>();
@@ -631,17 +662,7 @@ fn load_history(app: &AppHandle, account: AccountId, jid: &str) {
         .state::<Net>()
         .archive(&state, |ar| ar.recent(account, &peer, n))
         .unwrap_or_default();
-    let lines = recent
-        .into_iter()
-        .map(|e| {
-            let body = if e.retracted {
-                RETRACTED.to_owned()
-            } else {
-                e.body
-            };
-            (e.time, e.incoming, body)
-        })
-        .collect();
+    let lines = recent.into_iter().map(old_line).collect();
     app.state::<Net>().model().add_history(account, jid, lines);
 }
 
@@ -2371,18 +2392,87 @@ pub fn chat_load_previous(app: AppHandle, account: u32, jid: String) -> Result<u
             ar.conversation_before(account, &jid, before, crate::model::MAX_LINES)
         })
         .map_err(|e| e.to_string())?;
-    let lines = entries
-        .into_iter()
-        .map(|e| {
-            let body = if e.retracted {
-                RETRACTED.to_owned()
-            } else {
-                e.body
-            };
-            (e.time, e.incoming, body)
-        })
-        .collect();
+    let lines = entries.into_iter().map(old_line).collect();
     Ok(net.model().prepend_history(account, &jid, lines))
+}
+
+/// Najdłuższe czekanie na starsze wiadomości z sieci.
+const HISTORY_TIMEOUT: Duration = Duration::from_secs(20);
+
+/// Wynik [`chat_history_older`] dla okna rozmowy.
+#[derive(Serialize)]
+pub struct OlderLines {
+    /// Dołożone wiersze.
+    added: usize,
+    /// Sieć ma jeszcze starsze wiadomości.
+    more: bool,
+    /// Zakładka ma już najwięcej wierszy ([`crate::model::MAX_LINES`]).
+    full: bool,
+}
+
+/// Przewinięcie rozmowy albo konferencji sieci wtyczki na samą górę (funkcja `history`, ponad
+/// wzór): strona starszych wiadomości z serwera sieci nad pokazanymi wierszami.
+#[tauri::command]
+pub async fn chat_history_older(
+    app: AppHandle,
+    account: u32,
+    jid: String,
+) -> Result<OlderLines, String> {
+    let account = account_id(&app.state::<AppState>(), account)?;
+    let jid = peer_jid(&jid)?;
+    if !crate::protocols::features_of(&app, account.0)
+        .is_some_and(|f| f.iter().any(|x| x == "history"))
+    {
+        return Err("Ta sieć nie ma historii na serwerze.".into());
+    }
+    let (request, rx) = {
+        let net = app.state::<Net>();
+        let before = net
+            .model()
+            .oldest_line(account, &jid)
+            .ok_or("Nie ma takiej rozmowy.")?;
+        if net.model().history_room(account, &jid) == 0 {
+            return Ok(OlderLines {
+                added: 0,
+                more: false,
+                full: true,
+            });
+        }
+        let request = net
+            .history_seq
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            & 0x7fff_ffff;
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        lock(&net.history).insert((account, request), tx);
+        let sent = net.send(
+            account,
+            Command::RequestHistory {
+                request,
+                jid: jid.clone(),
+                before,
+            },
+        );
+        if let Err(e) = sent {
+            lock(&net.history).remove(&(account, request));
+            return Err(e);
+        }
+        (request, rx)
+    };
+    let answer = tokio::time::timeout(HISTORY_TIMEOUT, rx).await;
+    let net = app.state::<Net>();
+    lock(&net.history).remove(&(account, request));
+    let (lines, more) = match answer {
+        Ok(Ok(r)) => r?,
+        Ok(Err(_)) => return Err("Konto się rozłączyło.".into()),
+        Err(_) => return Err("Sieć nie odpowiedziała na prośbę o starsze wiadomości.".into()),
+    };
+    let mut model = net.model();
+    let added = model.prepend_page(account, &jid, lines);
+    Ok(OlderLines {
+        added,
+        more,
+        full: model.history_room(account, &jid) == 0,
+    })
 }
 
 #[tauri::command]

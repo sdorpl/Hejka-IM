@@ -1985,14 +1985,15 @@ cat >"$out/przekaznik/addon.json" <<'JSON'
 {"format": 1, "kind": "plugin", "id": "przekaznik", "name": "Przekaźnik", "version": "1.0",
  "plugin": {"api": 3, "module": "relay.wasm",
   "protocol": {"name": "Przekaźnik", "domain": "demo", "login": {"label": "Login", "digits": false, "max": 32},
-   "limits": {"message": 20, "description": 30}, "features": ["rooms", "room-list", "images", "files", "vcard", "typing", "blocking", "calls", "reactions", "channels"],
+   "limits": {"message": 20, "description": 30}, "features": ["rooms", "room-list", "images", "files", "vcard", "typing", "blocking", "calls", "reactions", "channels", "history"],
    "conversation": ["spaces", "threads", "voice", "mentions", "mute"],
    "uri": "demo", "copy": "login"}}}
 JSON
 python3 -I "$root/tools/pack-addon.py" "$out/przekaznik" "$out/przekaznik.hjk" >/dev/null
 python3 -I "$root/tools/pack-addon.py" "$root/docs/przyklady/zaczep-odpowiedz" "$out/zaczep-odpowiedz.hjk" >/dev/null
 from=$(($(wc -l <"$out/app.log" 2>/dev/null || echo 0) + 1))
-relay_port=17001
+# Wolny port – stały bywa zajęty przez inny program użytkownika.
+relay_port="$(python3 -I -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
 rm -f "$out/relay.log"
 python3 -I "$root/tools/relay-peer.py" "$relay_port" "$out/relay.log" 2>"$out/relay-peer.err" &
 relay_pid=$!
@@ -2099,6 +2100,21 @@ locate "Konferencja Przekaźnik: #c2 – Serwer testowy"
 $X resize "$WID" 760 460
 sleep 1
 shot 85d2-kanal-drzewo
+# Starsze wiadomości z serwera sieci (API 3 „history”, od 0.9.6): kółko w górę na początku rozmowy – pasek
+# „Wczytywanie…”, potem strona nad wierszami bez przesunięcia widoku; druga strona – początek rozmowy.
+grep -q '"event": "history-request"' "$out/relay.log" && fail "history-request bez przewinięcia"
+$X wheel $((WX + 450)) $((WY + 200)) -1
+sleep 0.5
+shot 85d3-kanal-historia-wczytywanie
+sleep 2
+shot 85d4-kanal-historia
+$X wheel $((WX + 450)) $((WY + 200)) -40
+sleep 3
+$X wheel $((WX + 450)) $((WY + 200)) -40
+sleep 1
+shot 85d5-kanal-poczatek
+[ "$(grep '"event": "history-request"' "$out/relay.log" | grep -c '"room": "c2"')" = 2 ] \
+    || fail "history-request: dwie strony kanału, nie więcej"
 $X resize "$WID" 460 336
 sleep 0.5
 $X key ctrl+w

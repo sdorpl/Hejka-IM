@@ -1618,7 +1618,8 @@ async fn api3_rooms() {
             nick: "ala".into(),
             body: "Cześć wszystkim".into(),
             time: None,
-            truncated: false
+            truncated: false,
+            ids: Default::default()
         }
     );
     peer.act(
@@ -3364,4 +3365,129 @@ async fn api3_calls_need_feature() {
     ));
     handle.send(Command::Disconnect);
     until(&mut rx, |e| *e == Event::Closed).await;
+}
+
+/// Starsze wiadomości przy przewijaniu w górę (`history-request` → `history-page`, od 0.9.6).
+#[tokio::test]
+async fn api3_history_pages() {
+    use hejka_xmpp::HistoryBefore;
+    let mut cfg = config(3, None);
+    cfg.features = ["history", "rooms"].map(String::from).to_vec();
+    let (handle, mut rx, mut peer) = online(cfg).await;
+    let ask = |request, jid: &str, before| {
+        handle.send(Command::RequestHistory {
+            request,
+            jid: jid.into(),
+            before,
+        })
+    };
+    ask(
+        1,
+        "bob@demo",
+        Some(HistoryBefore {
+            time: 1_700_000_000,
+            id: "n-9".into(),
+        }),
+    );
+    assert_eq!(
+        peer.event("history-request").await,
+        json!({ "request": 1, "to": "bob", "limit": 50,
+                "before": { "time": 1_700_000_000, "id": "n-9" } })
+    );
+    peer.act(
+        "history-page",
+        json!({ "request": 1, "more": true, "items": [
+            { "sent": true, "body": "druga", "time": 1_600_000_100, "id": "n-2" },
+            { "from": "bob", "body": "pierw\u{7}sza", "time": 1_600_000_000, "id": "n-1" },
+            { "from": "bob", "body": "bez czasu", "id": "n-3" },
+            { "from": "bob", "body": "zły id", "time": 1_600_000_000, "id": "a b" },
+            { "from": "zły@adres", "body": " ", "time": 1_600_000_000 }
+        ] }),
+    );
+    let page = |e: Event| match e {
+        Event::HistoryPage { request, result } => (request, result),
+        e => panic!("{e:?}"),
+    };
+    let is_page = |e: &Event| matches!(e, Event::HistoryPage { .. });
+    let (n, r) = page(until(&mut rx, is_page).await);
+    let (lines, more) = r.unwrap();
+    assert!(n == 1 && more);
+    let got: Vec<_> = lines
+        .iter()
+        .map(|l| (l.incoming, l.body.as_str(), l.ids.mid.as_str()))
+        .collect();
+    assert_eq!(got, [(true, "pierwsza", "n-1"), (false, "druga", "n-2")]);
+    // Druga odpowiedź na tę samą prośbę – odrzucona; konferencja, w której sesji nie ma – błąd od razu.
+    peer.act("history-page", json!({ "request": 1, "items": [] }));
+    ask(2, "k1@rooms.demo", None);
+    let (n, r) = page(until(&mut rx, is_page).await);
+    assert!(n == 2 && r.is_err());
+    peer.act(
+        "room-joined",
+        json!({ "room": "k1", "nick": "Ja sam", "participants": ["ala"] }),
+    );
+    until(&mut rx, |e| matches!(e, Event::RoomJoined { .. })).await;
+    ask(3, "k1@rooms.demo", None);
+    assert_eq!(
+        peer.event("history-request").await,
+        json!({ "request": 3, "room": "k1", "before": null, "limit": 50 })
+    );
+    peer.act(
+        "history-page",
+        json!({ "request": 3, "items": [
+            { "from": "ala", "nick": "Ala N.", "body": "hej", "time": 1_600_000_000, "id": "r-1" },
+            { "sent": true, "body": "cześć", "time": 1_600_000_001, "id": "r-2" }
+        ] }),
+    );
+    let (_, r) = page(until(&mut rx, is_page).await);
+    let (lines, more) = r.unwrap();
+    assert!(!more);
+    assert_eq!(
+        (lines[0].nick.as_str(), lines[0].incoming),
+        ("Ala N.", true)
+    );
+    assert_eq!(
+        (lines[1].nick.as_str(), lines[1].incoming),
+        ("Ja sam", false)
+    );
+    // Błąd sieci i zła strona – okno dostaje powód, nie czeka.
+    for (n, answer) in [
+        (4, json!({ "request": 4, "error": "brak\u{7} dostępu" })),
+        (5, json!({ "request": 5, "items": vec![json!({}); 101] })),
+        (6, json!({ "request": 6 })),
+    ] {
+        ask(n, "bob@demo", None);
+        peer.event("history-request").await;
+        peer.act("history-page", answer);
+        let (got, r) = page(until(&mut rx, is_page).await);
+        assert!(got == n && r.is_err(), "{n}: {r:?}");
+    }
+    // Identyfikator wiadomości w konferencji.
+    peer.act(
+        "room-message",
+        json!({ "room": "k1", "from": "ala", "body": "x", "id": "r-9" }),
+    );
+    let Event::RoomMessage { ids, .. } =
+        until(&mut rx, |e| matches!(e, Event::RoomMessage { .. })).await
+    else {
+        unreachable!()
+    };
+    assert_eq!(ids.mid, "r-9");
+}
+
+#[tokio::test]
+async fn api3_history_needs_feature() {
+    let (handle, mut rx, _peer) = online(config(3, None)).await;
+    handle.send(Command::RequestHistory {
+        request: 1,
+        jid: "bob@demo".into(),
+        before: None,
+    });
+    assert!(matches!(
+        until(&mut rx, |e| matches!(e, Event::HistoryPage { .. })).await,
+        Event::HistoryPage {
+            request: 1,
+            result: Err(_)
+        }
+    ));
 }

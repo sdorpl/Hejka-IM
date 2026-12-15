@@ -390,29 +390,30 @@ usunięcie oznacza nową wersję, a stara nazwa działa jeszcze co najmniej prze
   obrazka)), `.attachment-image` (podgląd obrazka z odnośnika), `.attachment-voice` (karta wiadomości głosowej
   (odtwarzacz)), `.voice-play` (przycisk odtwórz / wstrzymaj (klasa .playing w trakcie)), `.voice-bar` (słupek falki
   nagrania (wysokość – zmienna --level, odegrany – klasa .played)), `.voice-time` (czas nagrania „bieżący / całość”),
-  `.new-messages` (kreska „Nowe wiadomości” przed pierwszą nieprzeczytaną wiadomością), `#touch-send` (Przycisk
-  „Wyślij” obok pola pisania (nowy interfejs telefonu; poza nim ukryty)), `#conv-head` (nagłówek rozmowy (nowy widok
-  rozmowy, [data-hk-conv]): awatar, nazwa, sieć, stan i akcje; klasy room, composing), `#conv-back` („‹” nagłówka –
-  Wstecz (tylko telefon)), `#conv-context` („☰” nagłówka – szuflada rozmów i pokoi (tylko telefon)), `.conv-nav`
-  (przyciski „‹” i „☰” nagłówka), `#conv-avatar` (awatar rozmówcy albo znak pokoju z ikoną stanu), `.conv-room` (znak
-  „#” pokoju w miejscu awatara), `#conv-info` (nazwa, sieć i stan w nagłówku), `#conv-title` (wiersz nazwy i sieci),
-  `#conv-name` (nazwa rozmówcy albo pokoju), `#conv-net` (sieć rozmowy (XMPP, nazwa sieci z dodatku)), `#conv-sub`
-  (stan i opis rozmówcy albo liczba uczestników i pseudonim w pokoju), `#conv-actions` (przyciski akcji nagłówka
-  (data-tool: call, call-video, find, history, invite, room, vcard, occupants, more)), `.conv-more` („⋯” – pozostałe
-  polecenia rozmowy), `#context` (szuflada rozmów i pokoi na telefonie (z przyciemnionym tłem; klasa with-rail – z
-  szyną kont)), `#context-rail` (szyna kont w szufladzie), `#context-tree` (pokoje i rozmowy konta w szufladzie),
-  `.rail-item` (konto na szynie (klasa active – wybrane)), `.rail-badge` (liczba rozmów z nieprzeczytanymi przy
-  koncie), `.ctx-title` (nagłówek szuflady (konto)), `.ctx-head` (nagłówek sekcji szuflady (Pokoje, Rozmowy) – pigułka
-  jak nagłówek grupy), `.ctx-item` (rozmowa albo pokój w szufladzie (klasy active, unread)), `.ctx-hash` (znak pokoju
-  albo „＋” w wierszu szuflady), `.ctx-name` (nazwa w wierszu szuflady), `.ctx-badge` (licznik nieprzeczytanych w
-  wierszu szuflady (klasa fresh – sam znak „nowe”)), `.ctx-join` („Dołącz do pokoju…” w szufladzie), `.ctx-muted`
-  (znak wyciszonego kanału (drzewo kanałów sieci z dodatku)), `.mention` (plakietka wzmianek „@N” w drzewie kanałów (z
-  .ctx-badge)), `.thread` (wątek w drzewie kanałów (z .ctx-item)), `.voice` (kanał głosowy w drzewie kanałów (z
-  .ctx-item; bez wejścia)), `.channel` (kanał w drzewie kanałów (z .ctx-item)), `.muted` (wyciszony kanał w drzewie
-  kanałów (z .ctx-item)), `.occ-group` (nagłówek grupy uczestników według roli (klasa folded – zwinięta)), `.occ-aff`
-  (znak przynależności uczestnika: ★ właściciel, ◆ administrator), `.occ-me` („(Ty)” przy własnym pseudonimie),
-  `.day-sep` (kreska dnia przed pierwszą wiadomością dnia (nowy widok rozmowy)), `.msg-action-who` („* nadawca” akcji
-  /me (wiadomość z klasą action)).
+  `.older-messages` (pasek starszych wiadomości z serwera sieci nad najstarszym wierszem (klasy loading, end, full,
+  error)), `.new-messages` (kreska „Nowe wiadomości” przed pierwszą nieprzeczytaną wiadomością), `#touch-send`
+  (Przycisk „Wyślij” obok pola pisania (nowy interfejs telefonu; poza nim ukryty)), `#conv-head` (nagłówek rozmowy
+  (nowy widok rozmowy, [data-hk-conv]): awatar, nazwa, sieć, stan i akcje; klasy room, composing), `#conv-back` („‹”
+  nagłówka – Wstecz (tylko telefon)), `#conv-context` („☰” nagłówka – szuflada rozmów i pokoi (tylko telefon)),
+  `.conv-nav` (przyciski „‹” i „☰” nagłówka), `#conv-avatar` (awatar rozmówcy albo znak pokoju z ikoną stanu),
+  `.conv-room` (znak „#” pokoju w miejscu awatara), `#conv-info` (nazwa, sieć i stan w nagłówku), `#conv-title`
+  (wiersz nazwy i sieci), `#conv-name` (nazwa rozmówcy albo pokoju), `#conv-net` (sieć rozmowy (XMPP, nazwa sieci z
+  dodatku)), `#conv-sub` (stan i opis rozmówcy albo liczba uczestników i pseudonim w pokoju), `#conv-actions`
+  (przyciski akcji nagłówka (data-tool: call, call-video, find, history, invite, room, vcard, occupants, more)),
+  `.conv-more` („⋯” – pozostałe polecenia rozmowy), `#context` (szuflada rozmów i pokoi na telefonie (z przyciemnionym
+  tłem; klasa with-rail – z szyną kont)), `#context-rail` (szyna kont w szufladzie), `#context-tree` (pokoje i rozmowy
+  konta w szufladzie), `.rail-item` (konto na szynie (klasa active – wybrane)), `.rail-badge` (liczba rozmów z
+  nieprzeczytanymi przy koncie), `.ctx-title` (nagłówek szuflady (konto)), `.ctx-head` (nagłówek sekcji szuflady
+  (Pokoje, Rozmowy) – pigułka jak nagłówek grupy), `.ctx-item` (rozmowa albo pokój w szufladzie (klasy active,
+  unread)), `.ctx-hash` (znak pokoju albo „＋” w wierszu szuflady), `.ctx-name` (nazwa w wierszu szuflady),
+  `.ctx-badge` (licznik nieprzeczytanych w wierszu szuflady (klasa fresh – sam znak „nowe”)), `.ctx-join` („Dołącz do
+  pokoju…” w szufladzie), `.ctx-muted` (znak wyciszonego kanału (drzewo kanałów sieci z dodatku)), `.mention`
+  (plakietka wzmianek „@N” w drzewie kanałów (z .ctx-badge)), `.thread` (wątek w drzewie kanałów (z .ctx-item)),
+  `.voice` (kanał głosowy w drzewie kanałów (z .ctx-item; bez wejścia)), `.channel` (kanał w drzewie kanałów (z
+  .ctx-item)), `.muted` (wyciszony kanał w drzewie kanałów (z .ctx-item)), `.occ-group` (nagłówek grupy uczestników
+  według roli (klasa folded – zwinięta)), `.occ-aff` (znak przynależności uczestnika: ★ właściciel, ◆ administrator),
+  `.occ-me` („(Ty)” przy własnym pseudonimie), `.day-sep` (kreska dnia przed pierwszą wiadomością dnia (nowy widok
+  rozmowy)), `.msg-action-who` („* nadawca” akcji /me (wiadomość z klasą action)).
 - Okno `archive`: `#peers` (rozmówcy), `#days` (dni), `#view-head` (nagłówek dnia), `#messages` (wiadomości dnia),
   `#archive-bar` (pasek wyszukiwania i przycisków), `.msg` (wiadomość), `.msg-head` (nagłówek wiadomości), `.msg-who`
   (nadawca), `.msg-peer` (rozmówca (przy wynikach szukania)), `.msg-time` (czas), `.msg-body` (treść).

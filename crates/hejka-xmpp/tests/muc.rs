@@ -193,7 +193,8 @@ async fn create_configure_talk_and_destroy() {
             nick: "Jan".into(),
             body: "Cześć wszystkim".into(),
             time: None,
-            truncated: false
+            truncated: false,
+            ids: Default::default()
         }
     );
     wait_for(

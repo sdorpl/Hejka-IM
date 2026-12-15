@@ -284,6 +284,19 @@ body.shake { animation: hk-shake 0.6s ease-in-out; }
   border-top: 1px solid currentColor;
 }
 
+/* Starsze wiadomości z serwera sieci z dodatku – pasek nad najstarszym wierszem. */
+.older-messages {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 4px;
+  font-size: 0.85em;
+  text-align: center;
+  opacity: 0.75;
+}
+.older-messages.error { opacity: 1; color: var(--hk-unread, #d92d20); }
+
 /* Nowy interfejs telefonu (etap 13 E, `touch-modern`): pole pisania z przyciskiem „Wyślij” (≥ 48 px) w jednym
    rzędzie, pasek narzędzi (emotki, plik…) pod nim z polami 48 px; wysokość dolnej części według treści. */
 #touch-send { display: none; }

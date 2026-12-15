@@ -28,6 +28,8 @@ hejka-xmpp = { path = "../crates/hejka-xmpp" }
 base64 = "0.22"
 # wykonawca wtyczek WASM (wtyczki protokołowe, np. Gadu-Gadu)
 hejka-wasm = { path = "../crates/hejka-wasm" }
+# czekanie polecenia okna na odpowiedź sieci (starsze wiadomości); już w drzewie przez tauri, MIT
+tokio = { version = "1", features = ["sync", "time"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 serde.workspace = true
 serde_json.workspace = true

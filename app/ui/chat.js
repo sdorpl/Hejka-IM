@@ -267,12 +267,86 @@ async function loadPrevious(c) {
   $("#messages").scrollTop = 0;
 }
 
+// Starsze wiadomości z serwera sieci (API 3 `history`, ponad wzór; od 0.9.6): przewinięcie na samą górę rozmowy
+// albo konferencji sieci z dodatku dokłada stronę nad wierszami. Konta Jabbera – bez zmian (archiwum, jak wzór).
+// Stan na rozmowę (klucz karty): "loading", "end" (nie ma starszych), "full" (najwięcej wierszy w karcie),
+// "error" + opis; brak – można wczytywać.
+const older = new Map();
+const hasOlder = (c) => Boolean(c && Hejka.hasFeature(c.room ? Hejka.roomProtocolOf(c.jid) : Hejka.protocolOf(c.jid), "history"));
+
+/** Pasek nad najstarszym wierszem: wczytywanie, początek rozmowy, błąd z ponowieniem. */
+function olderNode(c) {
+  const st = hasOlder(c) && older.get(key(c));
+  if (!st) return null;
+  const text = {
+    loading: "Wczytywanie starszych wiadomości…",
+    end: "Początek rozmowy",
+    full: "Więcej wierszy ta karta nie pokaże – starsze wiadomości są w programie sieci.",
+    error: `Nie wczytano starszych wiadomości: ${st.text || ""}`,
+  }[st.state];
+  return h("div", { class: `older-messages ${st.state}`, role: "status" }, h("span", {}, text),
+    st.state === "error" ? h("button", { type: "button", class: "button", onclick: () => loadOlder(c, true) }, "Ponów") : null);
+}
+function showOlder() {
+  const box = $("#messages");
+  const before = box.scrollHeight;
+  box.querySelector(".older-messages")?.remove();
+  const c = current();
+  const node = c && olderNode(c);
+  if (node) box.prepend(node);
+  // Pasek nie przesuwa czytanych wierszy (przy samej górze – widać go).
+  if (box.scrollTop > 0) box.scrollTop += box.scrollHeight - before;
+}
+
+async function loadOlder(c, again) {
+  const k = key(c);
+  if (!hasOlder(c) || (older.has(k) && !again) || older.get(k)?.state === "loading") return;
+  older.set(k, { state: "loading" });
+  showOlder();
+  let next = null;
+  try {
+    const r = await invoke("chat_history_older", { account: c.account, jid: c.jid });
+    if (r.full) next = { state: "full" };
+    else if (!r.more) next = { state: "end" };
+    if (r.added) view.chats = await invoke("chat_list");
+  } catch (e) {
+    next = { state: "error", text: String(e) };
+  }
+  if (next) older.set(k, next);
+  else older.delete(k);
+  if (key(current() || {}) !== k) return;
+  // Wiersze czytane przed wczytaniem zostają na swoim miejscu na ekranie.
+  const box = $("#messages");
+  const fromEnd = box.scrollHeight - box.scrollTop;
+  renderMessages();
+  stickToEnd = false;
+  box.scrollTop = box.scrollHeight - fromEnd;
+}
+{
+  const box = $("#messages");
+  const top = () => { const c = current(); if (c && box.scrollTop < 40) loadOlder(c); };
+  // `scroll` (suwak, klawiatura) – tylko ruch w górę przy tym samym układzie: zmiana rozmiaru okna, przerysowanie
+  // i inna karta też dają to zdarzenie, a nie są prośbą użytkownika. Kółko i przeciągnięcie palcem – także gdy
+  // wiersze mieszczą się bez przewijania.
+  let last = [0, 0, 0];
+  box.addEventListener("scroll", () => {
+    const now = [box.scrollTop, box.scrollHeight, box.clientHeight];
+    if (now[0] < last[0] && now[1] === last[1] && now[2] === last[2]) top();
+    last = now;
+  }, { passive: true });
+  box.addEventListener("wheel", (ev) => { if (ev.deltaY < 0) top(); }, { passive: true });
+  let y = null;
+  box.addEventListener("touchstart", (ev) => { y = ev.touches.length === 1 ? ev.touches[0].clientY : null; }, { passive: true });
+  box.addEventListener("touchmove", (ev) => { if (y !== null && ev.touches[0].clientY - y > 40) { y = null; top(); } }, { passive: true });
+}
+
 // Menu pustego miejsca podglądu rozmowy (wiersze mają własne).
 $("#messages").addEventListener("contextmenu", (ev) => {
   const c = current();
-  if (!c || c.room || ev.target.closest("[data-line]")) return;
+  if (!c || (c.room && !hasOlder(c)) || ev.target.closest("[data-line]")) return;
   ev.preventDefault();
-  popup([loadPreviousItem(c), { label: "Znajdź w rozmowie…", icon: "search", action: () => openFind() }], ev.clientX, ev.clientY);
+  popup([hasOlder(c) ? { label: "Wczytaj starsze wiadomości", icon: "history", action: () => loadOlder(c, true) } : null,
+    c.room ? null : loadPreviousItem(c), { label: "Znajdź w rozmowie…", icon: "search", action: () => openFind() }].filter(Boolean), ev.clientX, ev.clientY);
 });
 
 // ---------------------------------------------------------------- gesty (etap 13 D, nowy interfejs telefonu)
@@ -1010,6 +1084,8 @@ function renderMessages() {
   const box = $("#messages");
   const nodes = [];
   if (c) {
+    const top = olderNode(c);
+    if (top) nodes.push(top);
     const pairs = mediaPairs(c);
     let prev = null;
     c.lines.forEach((l, i) => {
@@ -1465,6 +1541,7 @@ async function closeTab(c) {
   }
   const i = view.chats.indexOf(c);
   view.chats.splice(i, 1);
+  older.delete(key(c));
   if (!view.chats.length) return appWindow.close();
   if (key(c) === view.active) view.active = key(view.chats[Math.min(i, view.chats.length - 1)]);
   render();
@@ -1783,6 +1860,7 @@ listen("chat-tab-closed", ({ account, jid }) => {
   if (key(c) === view.active) stopTyping();
   const i = view.chats.indexOf(c);
   view.chats.splice(i, 1);
+  older.delete(key(c));
   if (!view.chats.length) return appWindow.close();
   if (key(c) === view.active) view.active = key(view.chats[Math.min(i, view.chats.length - 1)]);
   render();

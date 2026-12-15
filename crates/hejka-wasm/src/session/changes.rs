@@ -91,7 +91,7 @@ impl Session {
         }
     }
 
-    fn need(&self, feature: &str) -> Result<(), String> {
+    pub(super) fn need(&self, feature: &str) -> Result<(), String> {
         if self.has(feature) {
             Ok(())
         } else {

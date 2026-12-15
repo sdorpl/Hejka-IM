@@ -12,6 +12,8 @@ po nim nagraniem „glos.wav” (odtwarzacz w oknie rozmowy). Lista pokoi (API 3
 folder „Serwer testowy” i pokój „#hol”, w folderze – kanały w dwóch kategoriach; „room-join” – wejście
 z pseudonimami uczestników („nick”). Drzewo kanałów (funkcja „channels”, od 0.9.5): po wejściu do „#c2” dwie
 przestrzenie, kategorie, kanały z nieprzeczytanymi i wzmianką, wyciszony kanał, wątek i kanał głosowy.
+Starsze wiadomości przy przewijaniu w górę (funkcja „history”, od 0.9.6): na pierwsze „history-request”
+30 wiadomości i „more”, na drugie – 5 ostatnich.
 
 Użycie: relay-peer.py PORT DZIENNIK
 """
@@ -20,6 +22,7 @@ import json
 import socket
 import struct
 import sys
+import time
 import zlib
 
 
@@ -86,6 +89,7 @@ def main():
     while True:
         conn, _ = srv.accept()
         buf = b""
+        pages = {}  # ile stron historii dostała rozmowa albo konferencja
         with conn, open(log, "a", encoding="utf-8") as out:
             while True:
                 data = conn.recv(65536)
@@ -139,6 +143,18 @@ def main():
                                      {"id": "c2", "name": "#pomoc", "group": "Ogólne"},
                                      {"id": "c3", "name": "#gry", "group": "Rozrywka", "topic": "Wieczorem"}]
                         send(conn, "room-list", {"request": d["request"], "items": items})
+                    if msg.get("event") == "history-request":
+                        d = msg["data"]
+                        pages[d.get("room") or d["to"]] = page = pages.get(d.get("room") or d["to"], 0) + 1
+                        start = (d["before"] or {"time": int(time.time())})["time"]
+                        count = 30 if page == 1 else 5
+                        items = [{"from": "bot", "nick": "Bot z serwera", "id": f"h{page}-{i}",
+                                  "time": start - (count - i) * 400,
+                                  "body": f"Starsza wiadomość {i + 1} ze strony {page}"} for i in range(count)]
+                        items[3] = {"sent": True, "body": "Moja dawna odpowiedź", "id": f"h{page}-3",
+                                    "time": items[3]["time"]}
+                        time.sleep(1.5)  # okno pokazuje „Wczytywanie…”
+                        send(conn, "history-page", {"request": d["request"], "items": items, "more": page == 1})
                     if msg.get("event") == "room-join":
                         room = msg["data"]["room"]
                         send(conn, "room-joined", {"room": room, "title": f"#{room} – Serwer testowy",

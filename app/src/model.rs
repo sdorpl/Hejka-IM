@@ -101,6 +101,44 @@ pub struct ChatLine {
     pub my_reactions: Vec<String>,
 }
 
+/// Wiersz z archiwum programu do pokazania w rozmowie.
+#[derive(Clone, Debug, Default)]
+pub struct OldLine {
+    pub time: i64,
+    pub incoming: bool,
+    pub body: String,
+    /// Identyfikatory z archiwum – granica strony historii z sieci i zmiany wiadomości.
+    pub ids: hejka_xmpp::MessageIds,
+}
+
+impl From<(i64, bool, String)> for OldLine {
+    fn from((time, incoming, body): (i64, bool, String)) -> Self {
+        Self {
+            time,
+            incoming,
+            body,
+            ..Self::default()
+        }
+    }
+}
+
+impl From<OldLine> for ChatLine {
+    fn from(l: OldLine) -> Self {
+        Self {
+            time: l.time,
+            incoming: l.incoming,
+            body: l.body,
+            ids: l.ids,
+            history: true,
+            ..Self::default()
+        }
+    }
+}
+
+/// Najstarszy wiersz i strona historii: wiadomość bez znanego identyfikatora sieci to ta sama, gdy ma
+/// ten sam kierunek, nadawcę i treść, a czas różni się najwyżej o tyle sekund (zegary sieci i programu).
+const SAME_LINE_WINDOW: i64 = 120;
+
 /// Cytat odpowiedzi: wiadomość, na którą odpowiedziano.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Quote {
@@ -965,25 +1003,17 @@ impl Model {
 
     /// Wstawia na początek pustej rozmowy wiersze z archiwum `(czas, przychodzący, treść)`.
     /// Rozmowa, która ma już wiersze, zostaje bez zmian.
-    pub fn add_history(&mut self, account: AccountId, jid: &str, lines: Vec<(i64, bool, String)>) {
+    pub fn add_history<L: Into<OldLine>>(&mut self, account: AccountId, jid: &str, lines: Vec<L>) {
         let Some(i) = self.chat_index(account, jid) else {
             return;
         };
         if !self.chats[i].lines.is_empty() {
             return;
         }
-        for (time, incoming, body) in lines.into_iter().take(MAX_LINES) {
+        for l in lines.into_iter().take(MAX_LINES) {
+            let mut line = ChatLine::from(l.into());
             self.next_line += 1;
-            let line = ChatLine {
-                id: self.next_line,
-                time,
-                incoming,
-                body,
-                resource: String::new(),
-                history: true,
-                system: false,
-                ..Default::default()
-            };
+            line.id = self.next_line;
             self.chats[i].lines.push_back(line);
         }
         // Kreska „Nowe wiadomości” przed pierwszą nieprzeczytaną (ostatnie przychodzące z archiwum).
@@ -1015,11 +1045,11 @@ impl Model {
 
     /// „Wczytaj ostatnią rozmowę”: wiersze z archiwum (od najstarszego) przed bieżącymi, do
     /// [`MAX_LINES`] w zakładce. Wynik – liczba dołożonych.
-    pub fn prepend_history(
+    pub fn prepend_history<L: Into<OldLine>>(
         &mut self,
         account: AccountId,
         jid: &str,
-        lines: Vec<(i64, bool, String)>,
+        lines: Vec<L>,
     ) -> usize {
         let Some(i) = self.chat_index(account, jid) else {
             return 0;
@@ -1027,19 +1057,86 @@ impl Model {
         let room = MAX_LINES.saturating_sub(self.chats[i].lines.len());
         let skip = lines.len().saturating_sub(room);
         let mut added = 0;
-        for (time, incoming, body) in lines.into_iter().skip(skip).rev() {
+        for l in lines.into_iter().skip(skip).rev() {
+            let mut line = ChatLine::from(l.into());
+            self.next_line += 1;
+            line.id = self.next_line;
+            self.chats[i].lines.push_front(line);
+            added += 1;
+        }
+        added
+    }
+
+    /// Najstarszy wiersz zakładki (rozmowy albo konferencji) – granica strony historii z sieci;
+    /// `Some(None)` – zakładka bez wiadomości, `None` – bez zakładki.
+    pub fn oldest_line(
+        &self,
+        account: AccountId,
+        jid: &str,
+    ) -> Option<Option<hejka_xmpp::HistoryBefore>> {
+        let c = &self.chats[self.chat_index(account, jid)?];
+        Some(
+            c.lines
+                .iter()
+                .find(|l| !l.system)
+                .map(|l| hejka_xmpp::HistoryBefore {
+                    time: l.time,
+                    id: l.ids.mid.clone(),
+                }),
+        )
+    }
+
+    /// Wolne miejsce na starsze wiersze w zakładce (do [`MAX_LINES`]).
+    pub fn history_room(&self, account: AccountId, jid: &str) -> usize {
+        self.chat_index(account, jid)
+            .map_or(0, |i| MAX_LINES.saturating_sub(self.chats[i].lines.len()))
+    }
+
+    /// Strona historii z sieci (od najstarszej) nad wierszami zakładki, bez wiadomości już
+    /// pokazanych; przy braku miejsca – najnowsze ze strony. Wynik – liczba dołożonych.
+    pub fn prepend_page(
+        &mut self,
+        account: AccountId,
+        jid: &str,
+        lines: Vec<hejka_xmpp::HistoryLine>,
+    ) -> usize {
+        let Some(i) = self.chat_index(account, jid) else {
+            return 0;
+        };
+        let shown = &self.chats[i].lines;
+        let same = |l: &hejka_xmpp::HistoryLine, s: &ChatLine| {
+            if !l.ids.mid.is_empty() && l.ids.mid == s.ids.mid {
+                return true;
+            }
+            // Przychodząca z identyfikatorem sieci – tylko po nim; własna wysłana z programu ma
+            // identyfikator programu, a starsze wiersze archiwum nie mają żadnego.
+            let by_id = l.incoming && !l.ids.mid.is_empty() && !s.ids.mid.is_empty();
+            !by_id
+                && !s.system
+                && l.incoming == s.incoming
+                && l.body == s.body
+                && (s.resource.is_empty() || l.nick.is_empty() || l.nick == s.resource)
+                && (l.time - s.time).abs() <= SAME_LINE_WINDOW
+        };
+        let fresh: Vec<hejka_xmpp::HistoryLine> = lines
+            .into_iter()
+            .filter(|l| !shown.iter().any(|s| same(l, s)))
+            .collect();
+        let room = MAX_LINES.saturating_sub(shown.len());
+        let skip = fresh.len().saturating_sub(room);
+        let added = fresh.len() - skip;
+        for l in fresh.into_iter().skip(skip).rev() {
             self.next_line += 1;
             self.chats[i].lines.push_front(ChatLine {
                 id: self.next_line,
-                time,
-                incoming,
-                body,
-                resource: String::new(),
+                time: l.time,
+                incoming: l.incoming,
+                body: l.body,
+                resource: l.nick,
                 history: true,
-                system: false,
+                ids: l.ids,
                 ..Default::default()
             });
-            added += 1;
         }
         added
     }
@@ -1180,8 +1277,10 @@ impl Model {
             // Archiwum serwera trafia wprost do archiwum programu (`net`), nie do okien.
             // Zakładki pokojów – do ustawień (`bookmarks`), nie do okien. Rozszerzenia XMPP
             // wtyczek – tylko do wtyczek (`plugins`).
+            // Strona historii – odpowiedź na polecenie okna (`net::chat_history_older`).
             Event::ArchivedMessage { .. }
             | Event::ArchiveSynced { .. }
+            | Event::HistoryPage { .. }
             | Event::Bookmarks { .. }
             | Event::PluginIq { .. }
             | Event::PluginIqResult { .. }
@@ -1637,6 +1736,7 @@ impl Model {
                 body,
                 time,
                 truncated,
+                ids,
             } => {
                 let Some(i) = self.chat_index(account, &room) else {
                     return ui;
@@ -1652,6 +1752,7 @@ impl Model {
                         resource: nick,
                         history: time.is_some(),
                         system: false,
+                        ids,
                         ..Default::default()
                     },
                 );
@@ -2594,6 +2695,7 @@ mod tests {
                 body: "spam".into(),
                 time: None,
                 truncated: false,
+                ids: Default::default(),
             },
             1,
         );
@@ -2630,6 +2732,7 @@ mod tests {
                 body: "stara".into(),
                 time: Some(1),
                 truncated: false,
+                ids: Default::default(),
             },
             3,
         );
@@ -2641,6 +2744,7 @@ mod tests {
                 body: "moja".into(),
                 time: None,
                 truncated: false,
+                ids: Default::default(),
             },
             3,
         );
@@ -2652,6 +2756,7 @@ mod tests {
                 body: "nowa".into(),
                 time: None,
                 truncated: false,
+                ids: Default::default(),
             },
             4,
         );
@@ -2902,6 +3007,7 @@ mod tests {
             body: body.into(),
             time: None,
             truncated: false,
+            ids: Default::default(),
         };
         m.apply(A, msg("Ola", "ruch"), 2);
         m.apply(A, msg("Ola", "Janek, kawa?"), 3);
@@ -2983,6 +3089,69 @@ mod tests {
         assert_eq!(m.chats[0].lines[0].body, "3");
         // Bez zakładki – bez polecenia.
         assert_eq!(m.oldest_line_time(A, "nie@x"), None);
+    }
+
+    #[test]
+    fn network_page_goes_before_lines_without_repeats() {
+        use hejka_xmpp::{HistoryLine, MessageIds};
+        let ids = |id: &str| MessageIds {
+            sid: id.into(),
+            mid: id.into(),
+        };
+        let page = |id: &str, incoming: bool, body: &str, time: i64| HistoryLine {
+            incoming,
+            nick: String::new(),
+            body: body.into(),
+            time,
+            ids: ids(id),
+        };
+        let mut m = Model::default();
+        assert_eq!(m.oldest_line(A, "ola@x"), None);
+        m.open_chat(A, "ola@x");
+        assert_eq!(m.oldest_line(A, "ola@x"), Some(None));
+        m.add_history(
+            A,
+            "ola@x",
+            vec![
+                // Własna z programu: identyfikator programu, nie sieci.
+                OldLine {
+                    time: 100,
+                    incoming: false,
+                    body: "ja".into(),
+                    ids: ids("program-1"),
+                },
+                OldLine {
+                    time: 101,
+                    incoming: true,
+                    body: "ok".into(),
+                    ids: ids("n-5"),
+                },
+            ],
+        );
+        let first = m.oldest_line(A, "ola@x").unwrap().unwrap();
+        assert_eq!((first.time, first.id.as_str()), (100, "program-1"));
+        let added = m.prepend_page(
+            A,
+            "ola@x",
+            vec![
+                page("n-2", true, "ok", 90), // ta sama treść, inna wiadomość – zostaje
+                page("n-3", false, "dawna", 95),
+                page("n-4", false, "ja", 98), // własna już pokazana
+                page("n-5", true, "ok", 101), // pokazana (po identyfikatorze)
+            ],
+        );
+        assert_eq!(added, 2);
+        let bodies: Vec<&str> = m.chats[0].lines.iter().map(|l| l.body.as_str()).collect();
+        assert_eq!(bodies, ["ok", "dawna", "ja", "ok"]);
+        assert!(m.chats[0].lines[0].history);
+        // Pełna zakładka – najnowsze ze strony, potem brak miejsca.
+        let many = (0..MAX_LINES as i64)
+            .map(|t| page(&format!("s-{t}"), true, &format!("s{t}"), t - 1000))
+            .collect();
+        assert_eq!(m.prepend_page(A, "ola@x", many), MAX_LINES - 4);
+        assert_eq!(m.history_room(A, "ola@x"), 0);
+        assert_eq!(m.chats[0].lines[0].body, "s4");
+        assert_eq!(m.prepend_page(A, "nie@x", vec![page("q", true, "q", 1)]), 0);
     }
 
     #[test]

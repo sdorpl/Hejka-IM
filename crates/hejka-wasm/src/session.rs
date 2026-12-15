@@ -36,6 +36,7 @@ mod cookies;
 mod dialog;
 mod directory;
 mod files;
+mod history;
 mod httpreq;
 mod images;
 mod keypair;
@@ -478,6 +479,8 @@ struct Session {
     store: store::AccountStore,
     /// Rozmowy głosowe i wideo sesji (`call-*`).
     calls: calls::Calls,
+    /// Prośby o starsze wiadomości bez odpowiedzi (`history-request`).
+    history: history::Pending,
 }
 
 /// Kanał zdarzeń sesji (jak z `hejka_xmpp::spawn`).
@@ -542,6 +545,7 @@ async fn run(
         extras: hejka_xmpp::Extras::default(),
         store: store::AccountStore::default(),
         calls: calls::Calls::new(),
+        history: history::Pending::default(),
     };
     s.store = store::AccountStore::new(s.cfg.store.clone());
     let mut start = start_message(&s.cfg, utc_offset_minutes());
@@ -879,6 +883,20 @@ impl Session {
             Command::SyncArchive { after } => match self.history_sync(after) {
                 Some(ev) => ev,
                 None => return,
+            },
+            // Przewijanie rozmowy w górę – starsze wiadomości z sieci (`history`).
+            Command::RequestHistory {
+                request,
+                jid,
+                before,
+            } => match self.history_request(request, &jid, before) {
+                Ok(ev) => ev,
+                Err(e) => {
+                    return self.emit(Event::HistoryPage {
+                        request,
+                        result: Err(e),
+                    });
+                }
             },
             Command::SetPresence {
                 availability: Availability::Invisible,
@@ -1920,6 +1938,7 @@ impl Session {
             "store-get" | "store-set" | "store-keys" => self.store_action(name, args)?,
             "message-correct" | "message-retract" | "message-react" | "history-message"
             | "history-done" | "own-status" | "random-get" => self.change_action(name, args)?,
+            "history-page" => self.history_page(args)?,
             "open" | "open-url" => self.open_action(name, args)?,
             "dialog-close" => {
                 let request = u32_arg(args, "request").ok_or("brak „request”")?;

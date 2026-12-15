@@ -145,6 +145,12 @@ jak we wzorze, bez żadnej z poniższych zmian poza `/me`.
   jako grupy-pigułki (−/+ i liczba kanałów z nowymi) zamiast folderów usługi pokoi. Zakładki zostają (pytanie
   z makiety rozstrzygnięte: drzewo nie zastępuje zakładek). Przypiętych wiadomości API nie ma – ☐.
   Zrzuty: `85d2-kanal-drzewo`, `85e-czaty-drzewo-kanalow` (scenariusz `siec-wtyczki`).
+- **Starsze wiadomości z serwera sieci z dodatku** (API 3 `history`, po 0.9.5; ponad wzór): przewinięcie rozmowy
+  albo konferencji na samą górę (także kółko i przeciągnięcie palcem, gdy wiersze mieszczą się bez przewijania,
+  oraz „Wczytaj starsze wiadomości” w menu pustego miejsca) prosi sieć o stronę 50 wiadomości. Nad wierszami
+  pasek (`.older-messages`): „Wczytywanie…”, „Początek rozmowy”, błąd z „Ponów”, karta pełna (500 wierszy).
+  Czytane wiersze nie skaczą. Strona jest tylko w oknie – w archiwum zostaje to, co odebrał program. Konta
+  Jabbera – jak wzór („Wczytaj ostatnią rozmowę” z archiwum). Zrzuty: `85d3`–`85d5` (scenariusz `siec-wtyczki`).
 
 ### Poprawki interfejsu (etap 12a, 2026-12-15)
 

@@ -34,7 +34,7 @@ const MAX_TITLE: usize = 200;
 const MAX_NICK: usize = 64;
 
 /// Pseudonim z akcji (`nick`, przycięty); brak albo pusty – `None`.
-fn nick_arg(args: &Value) -> Option<String> {
+pub(super) fn nick_arg(args: &Value) -> Option<String> {
     let n = contact::clean_text(args.get("nick")?.as_str()?, MAX_NICK);
     let n = n.trim();
     (!n.is_empty()).then(|| n.to_owned())
@@ -68,7 +68,7 @@ impl Session {
     }
 
     /// Pseudonim uczestnika `id` w pokoju `room` (własny – klucz pusty).
-    fn nick_of(&self, room: &str, id: &str) -> String {
+    pub(super) fn nick_of(&self, room: &str, id: &str) -> String {
         let key = if id == self.cfg.login { "" } else { id };
         self.room_nicks
             .get(room)
@@ -198,6 +198,7 @@ impl Session {
                     body: body.clone(),
                     time: None,
                     truncated: false,
+                    ids: hejka_xmpp::MessageIds::default(),
                 });
                 Some(self.event("room-send", json!({ "room": id, "body": body })))
             }
@@ -351,6 +352,7 @@ impl Session {
                 if body.trim().is_empty() {
                     return Ok(());
                 }
+                let ids = self.message_ids(args)?;
                 // `sent: true` – własna wiadomość wysłana z innego programu na tym koncie.
                 let nick = if args.get("sent").and_then(Value::as_bool) == Some(true) {
                     self.nick_of(&id, &self.cfg.login)
@@ -365,6 +367,7 @@ impl Session {
                     body,
                     time: sent_time(args)?,
                     truncated,
+                    ids,
                 });
             }
             "room-left" => {

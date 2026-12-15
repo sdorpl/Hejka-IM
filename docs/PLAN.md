@@ -1825,6 +1825,14 @@ commit w programie, potem w `Hejka-GG`):
      dla Jabbera (`session/calls.rs` tłumaczy polecenia `Call*` i zdarzenia; przycisk i menu kontaktu dla sieci
      z `calls`). Testy `api3_calls`, `api3_calls_need_feature`. ☐ Silnik głosu Discorda (UDP/RTP, DAVE) – nie
      WebRTC, osobna decyzja; EmLan – sygnalizacja przez TCP sieci lokalnej (etap 9c C).
+   - ✅ **Starsze wiadomości przy przewijaniu w górę** (2026-12-15, zlecenie użytkownika – punkt P4 planu dodatku
+     Discord; program po 0.9.5, opis w SDK „od 0.9.6”): zdarzenie `history-request` (rozmowa albo konferencja,
+     najstarszy wiersz) → akcja `history-page` (sesja – `session/history.rs`; polecenie okna `chat_history_older`,
+     czekanie do 20 s). Ponad wzór i tylko w sieciach z funkcją `history`; konta Jabbera bez zmian („Wczytaj
+     ostatnią rozmowę”). Decyzja: strona trafia do okna, nie do archiwum – własne wiadomości mają w archiwum
+     identyfikator programu, więc by się powtórzyły. Także `id` w `room-message`. Testy `api3_history_pages`,
+     `api3_history_needs_feature`, `network_page_goes_before_lines_without_repeats`, zrzuty `siec-wtyczki`
+     85d3–85d5.
    - ✅ Okno rozmowy: „Odpowiedz”, „Popraw”, „Wycofaj” i reakcje dla rozmów sieci wtyczki tylko z jej funkcją.
    - ☐ Poprawki, wycofania i reakcje w konferencjach sieci (model ma je tylko dla rozmów, także w XMPP).
    - ◐ Dodatki na nowym API (2026-12-14, bez wydania): ✅ Discord 1.12.0 (WebSocket programu, losowość, czas,

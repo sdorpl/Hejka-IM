@@ -822,6 +822,7 @@ impl Session {
                             body,
                             time: delay_time(m),
                             truncated,
+                            ids: crate::MessageIds::default(),
                         });
                     }
                 } else if let Some((_, subject)) = m.get_best_subject(vec!["pl", ""]) {
