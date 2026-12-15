@@ -236,6 +236,9 @@ pub enum Place {
     /// API 3 (program 0.8.5): przycisk na stronie wtyczki w oknie „Dodatki” – działania
     /// konfiguracyjne, które nie zaśmiecają menu programu (`group` – nagłówek grupy przycisków).
     Settings,
+    /// API 3 (program 0.9.6), tylko wtyczki sieci: menu wiadomości w rozmowie albo konferencji
+    /// tej sieci – identyfikator wiadomości z sieci w zdarzeniu `command` (np. „Przypnij”).
+    Message,
 }
 
 /// Polecenie wtyczki (pozycja menu albo przycisk). Kliknięcie daje wtyczce zdarzenie `command`.
@@ -1230,17 +1233,24 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
             )));
         }
         let what = format!("polecenie „{}”", c.id);
-        let api3 = matches!(c.place, Place::Contacts | Place::Text | Place::Settings)
-            || c.icon.is_some()
+        let api3 = matches!(
+            c.place,
+            Place::Contacts | Place::Text | Place::Settings | Place::Message
+        ) || c.icon.is_some()
             || c.group.is_some();
         if api3 && raw.api < 3 {
             return Err(bad(format!(
-                "{what}: miejsca „contacts”, „text” i „settings”, „icon” i „group” wymagają API w wersji 3"
+                "{what}: miejsca „contacts”, „text”, „settings” i „message”, „icon” i „group” wymagają API w wersji 3"
             )));
         }
         if protocol.is_some() && matches!(c.place, Place::Contacts | Place::Text) {
             return Err(bad(format!(
                 "{what}: miejsca „contacts” i „text” – tylko wtyczki JS"
+            )));
+        }
+        if protocol.is_none() && c.place == Place::Message {
+            return Err(bad(format!(
+                "{what}: miejsce „message” – tylko wtyczki sieci"
             )));
         }
         if let Some(i) = c.icon.as_ref().filter(|i| !raw.icons.contains_key(*i)) {
@@ -2080,6 +2090,26 @@ mod tests {
             &wasm_files(),
         );
         assert!(bad_subject.is_err(), "subject bez rooms");
+        // Miejsce „message” (0.9.6) – tylko wtyczki sieci.
+        let (net_msg, _) = load(
+            &manifest(
+                r#"{"api":3,"module":"gg.wasm","protocol":{"name":"N","domain":"n","login":{"label":"L"}},
+                    "commands":[{"id":"pin","label":"Przypnij","place":"message"}]}"#,
+            ),
+            &wasm_files(),
+        )
+        .unwrap();
+        assert_eq!(net_msg.commands[0].place, Place::Message);
+        let js_msg = load(
+            &manifest(
+                r#"{"api":3,"script":"plugin.js","commands":[{"id":"pin","label":"P","place":"message"}]}"#,
+            ),
+            &files(b"1;"),
+        );
+        assert!(
+            js_msg.is_err_and(|e| e.to_string().contains("tylko wtyczki sieci")),
+            "message we wtyczce JS"
+        );
         assert!(p.has("rooms") && !p.has("files"));
         assert!(p.lacks("typing") && p.api == 3);
         assert_eq!((p.uri.as_deref(), p.copy_login), (Some("gg"), true));

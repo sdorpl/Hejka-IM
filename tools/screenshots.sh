@@ -1987,7 +1987,8 @@ cat >"$out/przekaznik/addon.json" <<'JSON'
   "protocol": {"name": "Przekaźnik", "domain": "demo", "login": {"label": "Login", "digits": false, "max": 32},
    "limits": {"message": 20, "description": 30}, "features": ["rooms", "room-list", "images", "files", "vcard", "typing", "blocking", "calls", "reactions", "channels", "history", "subject"],
    "conversation": ["spaces", "threads", "voice", "mentions", "mute"],
-   "uri": "demo", "copy": "login"}}}
+   "uri": "demo", "copy": "login"},
+  "commands": [{"id": "przypnij", "label": "Przypnij wiadomość", "place": "message"}]}}
 JSON
 python3 -I "$root/tools/pack-addon.py" "$out/przekaznik" "$out/przekaznik.hjk" >/dev/null
 python3 -I "$root/tools/pack-addon.py" "$root/docs/przyklady/zaczep-odpowiedz" "$out/zaczep-odpowiedz.hjk" >/dev/null
@@ -2123,12 +2124,16 @@ click 575 19                     # „Pokój ▾”
 shot 85d7-kanal-menu-pokoju
 $X key Escape
 sleep 0.3
-# Menu wiersza w konferencji sieci z reakcjami (API 3, od 0.9.6): wiersze ze strony historii – bez reakcji.
+# Menu wiersza w konferencji sieci (API 3, od 0.9.6): polecenie wtyczki „Przypnij wiadomość” (miejsce
+# `message`); wiersze ze strony historii – bez reakcji.
 $X rclick $((WX + 450)) $((WY + 200))
 sleep 0.5
 shot 85d6-kanal-menu-wiersza
-$X key Escape
-sleep 0.3
+click 540 243                    # „Przypnij wiadomość” – zdarzenie `command` z pokojem i wiadomością
+sleep 1
+grep '"event": "command"' "$out/relay.log" | grep '"room": "c2"' | grep -q '"message": "h' \
+    || fail "polecenie z menu wiadomości bez pokoju albo identyfikatora wiadomości"
+$X move $((WX + 300)) $((WY + 150))   # wskaźnik w oknie także po zmniejszeniu – fokus zostaje
 $X resize "$WID" 460 336
 sleep 0.5
 $X key ctrl+w

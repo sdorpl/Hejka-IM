@@ -161,6 +161,8 @@ function lineNode(c, line, prev, link) {
 // konferencje sieci z wtyczki z tymi funkcjami; każde włączane w Ustawieniach.
 
 const REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
+/** Polecenia włączonych wtyczek (`plugin_ui`) – wczytuje je `loadPluginTools` niżej. */
+let pluginCommands = [];
 /** Rozszerzenie rozmów włączone w ustawieniach; z rozmową `c` sieci wtyczki – także gdy sieć ma
  * funkcję o tej nazwie (`protocol.features`: `replies`, `corrections`, `retraction`, `reactions`). */
 const chatOpt = (name, c) => {
@@ -205,7 +207,8 @@ function react(c, line, reaction) {
 }
 
 /** Menu wiersza w pokoju – tylko konferencja sieci z wtyczki, która zmienia wiadomości. */
-const roomLineMenu = (c) => ["corrections", "retraction", "reactions"].some((f) => chatOpt(f, c));
+const roomLineMenu = (c) => ["corrections", "retraction", "reactions"].some((f) => chatOpt(f, c))
+  || pluginCommands.some((x) => x.place === "message" && x.domain && x.domain === netDomain(c));
 
 /** Ostatni własny wiersz bieżącej sesji (do poprawki). */
 function lastOwn(c) {
@@ -246,7 +249,7 @@ function lineMenu(c, line, ev) {
   // API 3: polecenia wtyczek dla zaznaczonego tekstu wiadomości (bez zaznaczenia – cała treść).
   if (!line.retracted) {
     const sel = String(window.getSelection() || "").trim();
-    items.push(...pluginTextItems(sel || line.body));
+    items.push(...pluginTextItems(sel || line.body), ...pluginMessageItems(c, line));
   }
   items.push(null, c.room ? null : loadPreviousItem(c), { label: "Znajdź w rozmowie…", icon: "search", action: () => openFind() });
   popup(items.filter((x, i) => x !== null || items[i - 1] !== null), ev.clientX, ev.clientY, {
@@ -941,6 +944,7 @@ function renderRoom() {
   const net = c && Hejka.protocolOf(c.jid);
   const calls = !!c && !room && !c.net && (!net || Hejka.hasFeature(net, "calls"));
   for (const t of ["call", "call-video"]) setTool(t, !calls);
+  pluginToolsFor(c);
   if (!room) return;
   $("#room-head").textContent = room.joined
     ? room.subject ? `Temat: ${room.subject}` : "Brak tematu"
@@ -1957,26 +1961,43 @@ listen("chat-prefill", takePrefill);
 // Przyciski wtyczek na pasku narzędzi (polecenia z opisu wtyczki; napisy tylko jako tekst). API 3: ikona
 // z paczki wtyczki, polecenia z tym samym `group` – jeden przycisk z menu; polecenia miejsca „text” – w menu
 // pola pisania i wiadomości (pluginTextItems).
-let pluginCommands = [];
 function runPlugin(c, extra = {}) {
   const cur = current();
   if (!cur) return;
   invoke("plugin_command", { id: c.plugin, command: c.id, account: cur.account, jid: cur.jid,
-    contacts: null, text: extra.text ?? null }).catch(notice);
+    contacts: null, text: extra.text ?? null, line: extra.line ?? null }).catch(notice);
+}
+/** Domena sieci z wtyczki rozmowy albo konferencji `c` (null – Jabber). */
+function netDomain(c) {
+  const p = c && (c.room ? Hejka.roomProtocolOf(c.jid) : Hejka.protocolOf(c.jid));
+  return p ? p.domain : null;
+}
+/** Polecenia wtyczki sieci (`domain`) – tylko w jej rozmowach i konferencjach; reszta – wszędzie. */
+const forChat = (cmd, c) => !cmd.domain || cmd.domain === netDomain(c);
+/** API 3 (0.9.6): polecenia wtyczki sieci z menu wiadomości (`message`) dla wiersza `line`. */
+function pluginMessageItems(c, line) {
+  const list = pluginCommands.filter((x) => x.place === "message" && forChat(x, c));
+  return list.length ? [null, ...pluginMenuItems(list, { line: line.id })] : [];
+}
+/** Przyciski wtyczek na pasku – polecenia sieci tylko w jej oknach. */
+function pluginToolsFor(c) {
+  document.querySelectorAll("#toolbar .plugin-tool[data-domain]").forEach((b) => {
+    b.hidden = b.dataset.domain !== netDomain(c);
+  });
 }
 /** Pozycje menu z poleceń wtyczek; grupy (`group`) – podmenu. */
 function pluginMenuItems(list, extra) {
   const out = [];
   const groups = new Map();
   for (const c of list) {
-    const it = { label: c.label, img: c.icon || null, title: c.plugin_name, action: () => runPlugin(c, extra) };
+    const it = { label: c.label, img: c.icon || null, title: c.plugin_name, domain: c.domain || null, action: () => runPlugin(c, extra) };
     if (!c.group) {
       out.push(it);
       continue;
     }
     const k = `${c.plugin}\n${c.group}`;
     if (!groups.has(k)) {
-      const g = { label: c.group, title: c.plugin_name, sub: [] };
+      const g = { label: c.group, title: c.plugin_name, domain: c.domain || null, sub: [] };
       groups.set(k, g);
       out.push(g);
     }
@@ -2000,13 +2021,15 @@ async function loadPluginTools() {
   }
   const list = pluginCommands.filter((c) => c.place === "chat");
   document.querySelectorAll("#toolbar .plugin-tool").forEach((b) => b.remove());
+  const data = (it) => (it.domain ? { domain: it.domain } : {});
   $("#toolbar").append(...pluginMenuItems(list, {}).map((it) => (it.sub
-    ? h("button", { type: "button", class: "plugin-tool has-menu", title: it.title, onclick: (ev) => {
+    ? h("button", { type: "button", class: "plugin-tool has-menu", title: it.title, dataset: data(it), onclick: (ev) => {
       const r = ev.currentTarget.getBoundingClientRect();
       popup(it.sub, r.left, r.bottom);
     } }, `${it.label} ▾`)
-    : h("button", { type: "button", class: "plugin-tool", title: it.title, onclick: it.action },
+    : h("button", { type: "button", class: "plugin-tool", title: it.title, dataset: data(it), onclick: it.action },
       it.img ? h("img", { class: "plugin-tool-img", src: it.img, alt: "" }) : null, it.label))));
+  pluginToolsFor(current());
 }
 // Znaczki wtyczek przy kartach (API 3, tab-badge): krótki tekst albo ikona z paczki wtyczki.
 let badges = [];

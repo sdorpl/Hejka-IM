@@ -3735,9 +3735,26 @@ fn command_extra(
     }
 }
 
+/// Adres z okna dla polecenia wtyczki sieci `domain`: `("contact", login)` kontaktu albo – od
+/// 0.9.6 – `("room", pokój)` konferencji (`<pokój>@rooms.<domena>`); inny adres – błąd.
+fn network_target<'a>(
+    domain: &str,
+    name: &str,
+    jid: &'a str,
+) -> Result<(&'static str, &'a str), String> {
+    if let Some(room) = jid.strip_suffix(&format!("@rooms.{domain}")) {
+        return Ok(("room", room));
+    }
+    jid.strip_suffix(&format!("@{domain}"))
+        .map(|c| ("contact", c))
+        .ok_or_else(|| format!("To polecenie dotyczy kontaktów sieci {name}"))
+}
+
 /// Polecenie wtyczki kliknięte w menu albo na pasku okna rozmów; `contacts` – zaznaczone
 /// kontakty (miejsce `contacts`), `text` – tekst pola pisania albo wiadomości (miejsce `text`).
+/// Argumenty przychodzą z okna jako pola obiektu (komenda Tauri), stąd ich liczba.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub fn plugin_command(
     app: AppHandle,
     id: String,
@@ -3746,6 +3763,7 @@ pub fn plugin_command(
     jid: Option<String>,
     contacts: Option<Vec<ContactRef>>,
     text: Option<String>,
+    line: Option<u64>,
 ) -> Result<(), String> {
     if !is_valid_addon_id(&id) || !is_valid_addon_id(&command) {
         return Err("Nieprawidłowe polecenie wtyczki".into());
@@ -3788,17 +3806,29 @@ pub fn plugin_command(
     };
     // Wtyczka protokołowa (API 2): polecenie idzie do sesji jej kont w rdzeniu.
     if let Some(proto) = &p.protocol {
-        let data = match (&jid, account) {
+        let mut data = match (&jid, account) {
             (Some(j), Some(a)) => {
-                let local = j
-                    .strip_suffix(&format!("@{}", proto.domain))
-                    .ok_or_else(|| {
-                        format!("To polecenie dotyczy kontaktów sieci {}", proto.name)
-                    })?;
-                json!({ "command": command, "contact": local, "account": a })
+                let (key, local) = network_target(&proto.domain, &proto.name, j)?;
+                json!({ "command": command, key: local, "account": a })
             }
             _ => json!({ "command": command }),
         };
+        // Menu wiadomości (od 0.9.6): identyfikator wiadomości z sieci z wiersza okna.
+        if cmd.place == Place::Message {
+            let (Some(j), Some(a)) = (&jid, account) else {
+                return Err("Brak rozmowy dla polecenia".into());
+            };
+            let l = line
+                .and_then(|n| {
+                    app.state::<crate::net::Net>()
+                        .model()
+                        .line(AccountId(a), j, n)
+                })
+                .filter(|l| !l.system && !l.retracted && !l.ids.mid.is_empty())
+                .ok_or("Ta wiadomość nie ma identyfikatora sieci")?;
+            data["message"] = json!(l.ids.mid);
+            data["sent"] = json!(!l.incoming);
+        }
         let target = account.map(AccountId);
         if crate::net::protocol_send(
             &app,
@@ -3878,6 +3908,9 @@ pub struct UiCommand {
     icon: Option<String>,
     /// API 3: podmenu.
     group: Option<String>,
+    /// Domena sieci wtyczki protokołowej – okno pokazuje jej polecenia `chat` i `message` tylko
+    /// w rozmowach i konferencjach tej sieci.
+    domain: Option<String>,
 }
 
 /// Polecenia włączonych wtyczek (menu Program, menu kontaktu, pasek okna rozmów).
@@ -3914,6 +3947,7 @@ pub fn plugin_ui(plugins: State<'_, Plugins>) -> Vec<UiCommand> {
                     place: c.place,
                     icon: c.icon.and_then(|i| icons.get(&i).cloned()),
                     group: c.group,
+                    domain: p.protocol.as_ref().map(|pr| pr.domain.clone()),
                 });
             }
         }
@@ -4663,6 +4697,10 @@ mod tests {
                 { "account": 2, "jid": "jan@x.pl" }
             ] })
         );
+        assert_eq!(network_target("n", "N", "ola@n"), Ok(("contact", "ola")));
+        assert_eq!(network_target("n", "N", "c2@rooms.n"), Ok(("room", "c2")));
+        assert!(network_target("n", "N", "ola@x.pl").is_err());
+        assert!(network_target("n", "N", "c2@rooms.x.pl").is_err());
         assert!(command_extra(Place::Contacts, None, None).is_err());
         assert!(command_extra(Place::Contacts, Some(vec![]), None).is_err());
         assert!(command_extra(Place::Contacts, Some(vec![c(1, "ola@x.pl/dom")]), None).is_err());

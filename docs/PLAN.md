@@ -1847,6 +1847,12 @@ commit w programie, potem w `Hejka-GG`):
      (`room`, `subject`, `from`) → `Event::RoomSubject`; funkcja `subject` (wymaga `rooms`) – „Zmień temat…”
      w menu konferencji, `SetRoomSubject` → zdarzenie `room-subject`; nowy temat pokazuje dopiero akcja sieci.
      Testy `api3_room_subject`, wczytanie opisu (`subject` bez `rooms` – błąd).
+   - ✅ **Polecenia wtyczek sieci w konferencjach i na wiadomościach** (2026-12-15, punkt P10 dodatku Discord;
+     „od 0.9.6”): miejsce `chat` w oknie konferencji sieci daje `room` zamiast `contact`; nowe miejsce `message`
+     (tylko wtyczki sieci) – pozycja menu wiersza z `message` (identyfikator z modelu po numerze wiersza – okno
+     identyfikatorów nie zna) i `sent`; przyciski `chat` i polecenia `message` sieci – tylko w jej oknach
+     (`domain` w `plugin_ui`). Na tym wtyczka buduje własne okna (`dialog`): przypięte, wyszukiwanie, ankiety,
+     przekazywanie. Testy: wczytanie opisu (`message` we wtyczce JS – błąd), `network_target`; zrzut 85d6.
    - ◐ Dodatki na nowym API (2026-12-14, bez wydania): ✅ Discord 1.12.0 (WebSocket programu, losowość, czas,
      zmiany wiadomości w rozmowach, stan z innego klienta, `silent`, `PATCH` nazw znajomych, pliki do
      konferencji; `libdiscord-rs` – tryb `host_ws`, `send_reply`), ✅ EmLan 1.2.0 (rozmowy `call-*` –
