@@ -534,6 +534,10 @@ pub struct NotifySettings {
     pub on_online: bool,
     /// Rodzaje zdarzeń w widoku „Powiadomienia” i w jego liczniku (etap 11).
     pub events: crate::events::EventKinds,
+    /// Telefon (etap 12d, ponad wzór): nadawca i treść wiadomości w powiadomieniu także na zablokowanym
+    /// ekranie; wyłączone – tam tylko „Nowa wiadomość”. Nie-logiczna wartość – włączone.
+    #[serde(deserialize_with = "bool_or_true")]
+    pub lock_screen_content: bool,
 }
 
 impl Default for NotifySettings {
@@ -544,6 +548,7 @@ impl Default for NotifySettings {
             on_message: true,
             on_online: false,
             events: crate::events::EventKinds::default(),
+            lock_screen_content: true,
         }
     }
 }
@@ -1237,6 +1242,18 @@ mod tests {
         assert!(!old.publish_tune && !old.remember);
         let on: StatusSettings = serde_json::from_str(r#"{"publish_tune":true}"#).unwrap();
         assert!(on.publish_tune);
+    }
+
+    #[test]
+    fn lock_screen_content_defaults_on() {
+        assert!(NotifySettings::default().lock_screen_content);
+        // Stary plik bez pola i wartość nie-logiczna – włączone; wyłączone – zostaje.
+        let old: NotifySettings = serde_json::from_str(r#"{"popups":true}"#).unwrap();
+        assert!(old.lock_screen_content);
+        let bad: NotifySettings = serde_json::from_str(r#"{"lock_screen_content":"nie"}"#).unwrap();
+        assert!(bad.lock_screen_content);
+        let off: NotifySettings = serde_json::from_str(r#"{"lock_screen_content":false}"#).unwrap();
+        assert!(!off.lock_screen_content);
     }
 
     #[test]

@@ -44,10 +44,12 @@ class ConnectedArgs {
  *    MediaStore, Android 10+ bez uprawnień); zwraca adres `content://`, na starszych – pusty (plik zostaje).
  *  - `openFile` – odebrany plik w programie systemu (`content://` z Pobranych albo plik programu przez kopię
  *    w `cache` i FileProvider); `openDownloads` – systemowe Pobrane („Folder odebranych”).
- *  - `setBackEnabled` – czy okno ma co zamknąć systemowym Wstecz (inaczej – podgląd powrotu do pulpitu).
+ *  - `setBackEnabled` – czy okno ma co zamknąć systemowym Wstecz (inaczej Wstecz od razu schodzi do pulpitu).
  *  - `setPushHandler` / `setPushEnabled` – powiadomienia push UnifiedPush ([PushBridge], `app/src/push.rs`).
  *  - `setTapHandler` – kanał rdzenia dla dotknięć powiadomień o wiadomościach: identyfikator powiadomienia
  *    (`NotificationId` w intencji wtyczki powiadomień Tauri) wraca do rdzenia, który otwiera rozmowę.
+ *  - `showMessage` / `cancelMessage` / `messageNotice` / `setMessageHandler` – powiadomienia o wiadomościach
+ *    z odpowiedzią i „Oznacz jako przeczytane” ([MessageNotifier]); akcje wracają kanałem do rdzenia.
  */
 @InvokeArg
 class BackArgs {
@@ -88,12 +90,39 @@ class PushEnabledArgs {
   var enabled: Boolean = false
 }
 
+@InvokeArg
+class MessageArgs {
+  /** Identyfikator powiadomienia rozmowy (rdzeń, od 1000). */
+  var id: Int = 0
+  var title: String? = null
+  var sender: String? = null
+  var text: String? = null
+  /** Plik awatara w katalogu danych programu (pusty – bez awatara). */
+  var avatar: String? = null
+  var room: Boolean = false
+  /** Treść na zablokowanym ekranie (Ustawienia → Powiadomienia). */
+  var showContent: Boolean = true
+}
+
+@InvokeArg
+class MessageIdArgs {
+  var id: Int = 0
+  var text: String? = null
+}
+
 @TauriPlugin
 class ConnectionPlugin(private val activity: Activity) : Plugin(activity) {
   @Volatile private var lastBatteryRequest = 0L
   private var tapChannel: Channel? = null
   /** Dotknięcie sprzed ustawienia kanału (start aktywności z powiadomienia). */
   private var pendingTap: Int? = null
+
+  /**
+   * Bieżąca aktywność: Tauri tworzy plugin raz, z pierwszą aktywnością, i po jej odtworzeniu (zmiana czcionki
+   * albo skali ekranu) zostawia w [activity] starą, zniszczoną – okna systemu otwiera się z bieżącej.
+   */
+  private val act: Activity
+    get() = MainActivity.current() ?: activity
 
   override fun load(webView: WebView) {
     super.load(webView)
@@ -147,6 +176,8 @@ class ConnectionPlugin(private val activity: Activity) : Plugin(activity) {
     if (id == Int.MIN_VALUE) return
     // Bez usuwania danych z intencji – czyta je też wtyczka powiadomień (zamyka powiadomienie); powtórka
     // tej samej intencji niczego nie otwiera drugi raz (rdzeń zapomina identyfikator po użyciu).
+    // Powiadomienie rozmowy znika po dotknięciu – jego wiersze też.
+    if (id >= 1000) MessageNotifier.cancel(act, id)
     val ch = tapChannel
     if (ch == null) {
       pendingTap = id
@@ -177,14 +208,50 @@ class ConnectionPlugin(private val activity: Activity) : Plugin(activity) {
   @Command
   fun setPushHandler(invoke: Invoke) {
     val args = invoke.parseArgs(PushHandlerArgs::class.java)
-    PushBridge.attach(activity.applicationContext, args.handler)
+    PushBridge.attach(act.applicationContext, args.handler)
     invoke.resolve()
   }
 
   @Command
   fun setPushEnabled(invoke: Invoke) {
     val args = invoke.parseArgs(PushEnabledArgs::class.java)
-    PushBridge.setEnabled(activity.applicationContext, args.enabled)
+    PushBridge.setEnabled(act.applicationContext, args.enabled)
+    invoke.resolve()
+  }
+
+  @Command
+  fun setMessageHandler(invoke: Invoke) {
+    val args = invoke.parseArgs(TapHandlerArgs::class.java)
+    MessageNotifier.attach(args.handler)
+    invoke.resolve()
+  }
+
+  @Command
+  fun showMessage(invoke: Invoke) {
+    val args = invoke.parseArgs(MessageArgs::class.java)
+    if (args.id < 1000) {
+      invoke.reject("nieprawidłowy identyfikator powiadomienia")
+      return
+    }
+    val ret = JSObject()
+    ret.put(
+      "shown",
+      MessageNotifier.show(act, args.id, args.title, args.sender, args.text, args.avatar, args.room, args.showContent)
+    )
+    invoke.resolve(ret)
+  }
+
+  @Command
+  fun cancelMessage(invoke: Invoke) {
+    val args = invoke.parseArgs(MessageIdArgs::class.java)
+    if (args.id >= 1000) MessageNotifier.cancel(act, args.id)
+    invoke.resolve()
+  }
+
+  @Command
+  fun messageNotice(invoke: Invoke) {
+    val args = invoke.parseArgs(MessageIdArgs::class.java)
+    if (args.id >= 1000 && !args.text.isNullOrBlank()) MessageNotifier.notice(act, args.id, args.text!!)
     invoke.resolve()
   }
 
@@ -192,14 +259,14 @@ class ConnectionPlugin(private val activity: Activity) : Plugin(activity) {
   @Command
   fun setBackEnabled(invoke: Invoke) {
     val args = invoke.parseArgs(BackArgs::class.java)
-    MainActivity.setBackEnabled(activity, args.enabled)
+    MainActivity.setBackEnabled(args.enabled)
     invoke.resolve()
   }
 
   @Command
   fun setConnected(invoke: Invoke) {
     val args = invoke.parseArgs(ConnectedArgs::class.java)
-    MainActivity.setConnectionWanted(activity, args.connected, args.text)
+    MainActivity.setConnectionWanted(act, args.connected, args.text)
     invoke.resolve()
   }
 
@@ -213,7 +280,7 @@ class ConnectionPlugin(private val activity: Activity) : Plugin(activity) {
     }
     try {
       // "wt" – nadpisanie od początku (bez resztek dłuższego pliku).
-      val out = activity.contentResolver.openOutputStream(uri, "wt")
+      val out = act.contentResolver.openOutputStream(uri, "wt")
       if (out == null) {
         invoke.reject("system nie otworzył pliku do zapisu")
         return
@@ -234,7 +301,7 @@ class ConnectionPlugin(private val activity: Activity) : Plugin(activity) {
       return
     }
     try {
-      val input = activity.contentResolver.openInputStream(uri)
+      val input = act.contentResolver.openInputStream(uri)
       if (input == null) {
         invoke.reject("system nie otworzył pliku")
         return
@@ -253,7 +320,7 @@ class ConnectionPlugin(private val activity: Activity) : Plugin(activity) {
         }
       }
       var name = ""
-      activity.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+      act.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
         ?.use { c -> if (c.moveToFirst()) name = c.getString(0) ?: "" }
       val ret = JSObject()
       ret.put("name", name)
@@ -266,7 +333,7 @@ class ConnectionPlugin(private val activity: Activity) : Plugin(activity) {
 
   /** Plik programu: tylko wewnątrz katalogu danych (rdzeń podaje własne ścieżki – druga linia obrony). */
   private fun ownFile(path: String): File? {
-    val base = File(activity.applicationInfo.dataDir).canonicalPath + File.separator
+    val base = File(act.applicationInfo.dataDir).canonicalPath + File.separator
     val f = File(path)
     return if (f.isFile && f.canonicalPath.startsWith(base)) f else null
   }
@@ -289,7 +356,7 @@ class ConnectionPlugin(private val activity: Activity) : Plugin(activity) {
       invoke.resolve(ret)
       return
     }
-    val resolver = activity.contentResolver
+    val resolver = act.contentResolver
     val values = ContentValues().apply {
       put(MediaStore.MediaColumns.DISPLAY_NAME, args.name.ifEmpty { src.name })
       put(MediaStore.MediaColumns.MIME_TYPE, mimeOf(args.name.ifEmpty { src.name }))
@@ -324,7 +391,7 @@ class ConnectionPlugin(private val activity: Activity) : Plugin(activity) {
       val mime: String
       if (args.target.startsWith("content://")) {
         uri = Uri.parse(args.target)
-        mime = activity.contentResolver.getType(uri) ?: mimeOf(args.name)
+        mime = act.contentResolver.getType(uri) ?: mimeOf(args.name)
       } else {
         val src = ownFile(args.target)
         if (src == null) {
@@ -332,15 +399,15 @@ class ConnectionPlugin(private val activity: Activity) : Plugin(activity) {
           return
         }
         // Katalog danych nie jest udostępniany – kopia w cache (ścieżka „cache-path” FileProvidera).
-        val dir = File(activity.cacheDir, "open").apply { mkdirs() }
+        val dir = File(act.cacheDir, "open").apply { mkdirs() }
         val copy = File(dir, src.name)
         src.copyTo(copy, overwrite = true)
-        uri = FileProvider.getUriForFile(activity, activity.packageName + ".fileprovider", copy)
+        uri = FileProvider.getUriForFile(act, act.packageName + ".fileprovider", copy)
         mime = mimeOf(src.name)
       }
       val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-      activity.startActivity(intent)
+      act.startActivity(intent)
       invoke.resolve()
     } catch (e: ActivityNotFoundException) {
       invoke.reject("brak programu, który otworzy ten plik")
@@ -352,7 +419,7 @@ class ConnectionPlugin(private val activity: Activity) : Plugin(activity) {
   @Command
   fun openDownloads(invoke: Invoke) {
     try {
-      activity.startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+      act.startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
       invoke.resolve()
     } catch (e: ActivityNotFoundException) {
       invoke.reject("brak programu do przeglądania Pobranych")
@@ -362,7 +429,7 @@ class ConnectionPlugin(private val activity: Activity) : Plugin(activity) {
   @Command
   fun batteryStatus(invoke: Invoke) {
     val ret = JSObject()
-    ret.put("unrestricted", (activity as? MainActivity)?.isIgnoringBatteryOptimizations() ?: true)
+    ret.put("unrestricted", (act as? MainActivity)?.isIgnoringBatteryOptimizations() ?: true)
     invoke.resolve(ret)
   }
 
@@ -371,7 +438,7 @@ class ConnectionPlugin(private val activity: Activity) : Plugin(activity) {
     val now = SystemClock.elapsedRealtime()
     if (now - lastBatteryRequest >= 3000) {
       lastBatteryRequest = now
-      activity.runOnUiThread { (activity as? MainActivity)?.requestIgnoreBatteryOptimizations() }
+      act.runOnUiThread { (act as? MainActivity)?.requestIgnoreBatteryOptimizations() }
     }
     invoke.resolve()
   }

@@ -113,12 +113,13 @@ cp -rf "$root/app/icons/android/." "$gen/app/src/main/res/"
 # Aktywność (paski systemu, Wstecz, bateria), usługa połączenia w tle i plugin, przez który włącza ją
 # rdzeń w Ruście (packaging/android/*.kt).
 src_dir="$gen/app/src/main/java/pl/hejka/im"
-for f in MainActivity ConnectionService ConnectionPlugin HejkaPushService; do
+for f in MainActivity ConnectionService ConnectionPlugin HejkaPushService MessageNotifier; do
     cp -f "$root/packaging/android/$f.kt" "$src_dir/$f.kt"
 done
-# Starszy app/gen/android (sprzed powiadomień push) – usługi wstawiane od nowa.
-if grep -q "Hejka IM: usługa pierwszoplanowa" "$manifest" && ! grep -q "HejkaPushService" "$manifest"; then
-    awk '/<!-- Hejka IM: usługa pierwszoplanowa/ { skip = 1 } skip && /<\/service>/ { skip = 0; next } !skip' \
+# Starszy app/gen/android (sprzed akcji powiadomień o wiadomościach) – wpisy programu przed </application>
+# (od usługi połączenia do końca) wstawiane od nowa.
+if grep -q "Hejka IM: usługa pierwszoplanowa" "$manifest" && ! grep -q "MessageActionReceiver" "$manifest"; then
+    awk '/<!-- Hejka IM: usługa pierwszoplanowa/ { skip = 1 } /^ *<\/application>/ { skip = 0 } !skip' \
         "$manifest" >"$manifest.tmp" && mv "$manifest.tmp" "$manifest"
 fi
 if ! grep -q "Hejka IM: usługa pierwszoplanowa" "$manifest"; then
@@ -149,6 +150,19 @@ grep -q "enableOnBackInvokedCallback" "$manifest" \
     || sed -i 's|^\( *\)<application$|&\n\1    android:enableOnBackInvokedCallback="true"|' "$manifest"
 grep -q "enableOnBackInvokedCallback" "$manifest" || {
     echo "Nie udało się włączyć enableOnBackInvokedCallback w $manifest" >&2
+    exit 1
+}
+
+# Zmiana czcionki, skali ekranu, pogrubienia tekstu, kierunku pisma i kolorów systemu bez odtwarzania aktywności
+# (etap 12d M1.2): Tauri (2.11) nie obsługuje odtworzenia – pluginy trzymają starą aktywność, a wry przy
+# niszczeniu WebView wysyła z głównego wątku do kolejki, którą opróżnia tylko ten wątek (zablokowanie na
+# stałe – ANR). WebView przelicza układ sam, skalę tekstu ustawia MainActivity.onConfigurationChanged.
+extra_config="fontScale|density|fontWeightAdjustment|layoutDirection|colorMode|navigation|touchscreen"
+if ! grep -q 'android:configChanges="[^"]*fontScale' "$manifest"; then
+    sed -i "s#\(android:configChanges=\"[^\"]*\)\"#\1|$extra_config\"#" "$manifest"
+fi
+grep -q 'android:configChanges="[^"]*fontScale' "$manifest" || {
+    echo "Nie udało się dopisać configChanges do $manifest" >&2
     exit 1
 }
 

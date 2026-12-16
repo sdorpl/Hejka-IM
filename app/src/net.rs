@@ -2493,13 +2493,59 @@ pub async fn chat_history_older(
     })
 }
 
+/// Odpowiedź z powiadomienia o wiadomości (telefon, etap 12d M1.3): wysłana jak z okna rozmowy (te same
+/// sprawdzenia i filtry wtyczek w [`chat_send`]), wiersz trafia do okna rozmów, a rozmowa jest przeczytana.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub(crate) async fn reply_from_notification(
+    app: AppHandle,
+    account: u32,
+    jid: String,
+    text: String,
+) -> Result<(), String> {
+    {
+        let state = app.state::<AppState>();
+        let id = account_id(&state, account)?;
+        let net = app.state::<Net>();
+        let fresh = !net
+            .model()
+            .chats
+            .iter()
+            .any(|c| c.account == account && c.jid == jid);
+        if fresh {
+            net.model().open_chat(id, &jid);
+            load_history(&app, id, &jid);
+        }
+    }
+    if let Some(line) = chat_send(app.clone(), account, jid.clone(), text, None).await? {
+        emit(
+            &app,
+            vec![Ui::ChatLine {
+                account,
+                jid: jid.clone(),
+                line,
+                open: false,
+            }],
+        );
+    }
+    tabs_changed(&app);
+    // Powiadomienie zostaje – z odpowiedzią na końcu (system czeka na jego odświeżenie po odpowiedzi).
+    mark_read(&app, account, jid);
+    Ok(())
+}
+
 #[tauri::command]
 pub fn chat_read(app: AppHandle, account: u32, jid: String) {
+    crate::platform::message_seen(&app, account, &jid);
+    mark_read(&app, account, jid);
+}
+
+/// Rozmowa przeczytana: licznik, znacznik „przeczytane” (XEP-0333) i potwierdzenie sieci wtyczki.
+fn mark_read(app: &AppHandle, account: u32, jid: String) {
     let state = app.state::<AppState>();
     let net = app.state::<Net>();
     let account = AccountId(account);
     net.model().mark_read(account, &jid);
-    crate::recent::touch(&app);
+    crate::recent::touch(app);
     // Sieci wtyczek (np. GG) potwierdzają przeczytanie serwerowi – zdarzenie `chat-read`.
     let _ = net.send(account, Command::MarkRead { jid: jid.clone() });
     // Znacznik „przeczytane” (XEP-0333) – dla ostatniej wiadomości, która o niego prosi.

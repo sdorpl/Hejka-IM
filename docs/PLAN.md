@@ -2713,9 +2713,37 @@ w widoku (Wstecz cofa poziom), wiersze 56–72 px, akcja główna, formularz pe�
 kontaktu, lista przestawiana, kreator krokowy, karta profilu, krótki komunikat; zmienne skórki z wartościami
 domyślnymi w `skin-contract.json`. Każde okno – funkcja `mobileLayout()` w swoim JS.
 
-- ☐ **M1 – błędy krytyczne Androida** (oba interfejsy): Wstecz kończy proces z usługą połączenia; ANR po
-  zmianie skali czcionki; puste powiadomienie bez akcji (`MessagingStyle`, „Odpowiedz”, „Oznacz jako
-  przeczytane”, kanał z wyskakiwaniem); awatar z systemowego wyboru zdjęć („nie jest obrazkiem”).
+- ◐ **M1 – błędy krytyczne Androida** (oba interfejsy; 2026-12-16, emulator Android 16 x86_64, kopia
+  `pl.hejka.im.test`, serwer testowy; ☐ telefon ARM):
+  - ✅ M1.1 Wstecz na dnie stosu schodzi do pulpitu (`moveTaskToBack`), program kończy tylko „Zakończ”. Przyczyna:
+    przy oknie bez warstw obsługę Wstecz dostawał system, a ten kończy aktywność uruchomioną nie z ikony
+    (powiadomienie, „Udostępnij”, `xmpp:`) – a z nią proces, usługę i połączenie („FORTIFY … destroyed mutex” to
+    już sprzątanie przy `exit` – zostaje przy „Zakończ”, kod wyjścia 0). Obsługa Wstecz w `MainActivity` zawsze
+    włączona, `main.js` zgłasza tylko, czy jest co zamknąć; przy okazji M4.7 – Wstecz najpierw zamyka menu, potem
+    kasuje zaznaczenie. Sprawdzone: Wstecz (klawisz i gest od krawędzi) na liście w obu interfejsach, także po
+    starcie z `xmpp:` – proces i usługa żyją, wiadomość dochodzi jako powiadomienie; menu zaznaczenia → Wstecz
+    zamyka menu, drugie – zaznaczenie.
+  - ✅ M1.2 ANR po odtworzeniu aktywności: stos z `adb bugreport` (`/data/anr` z przeglądu) – główny wątek
+    w `WryActivity.onDestroy` → `Rust.onWebviewDestroy` → `MainPipe::send` czeka na miejsce w kolejce wry
+    (8 miejsc), którą opróżnia tylko on sam (błąd wry 0.55). Aktywność nie jest już odtwarzana przy zmianie
+    czcionki, skali ekranu, pogrubienia, kierunku pisma i kolorów (`configChanges` – `tools/build-android.sh`);
+    skalę tekstu WebView ustawia `MainActivity.onConfigurationChanged`, otwarte widoki wczytują się od nowa
+    (WebView zmienia skalę tylko w nowych ramkach); plugin bierze bieżącą aktywność (Tauri zostawia w nim
+    pierwszą). Sprawdzone: 2× (1,0→1,3→1,0) z otwartymi Ustawieniami i rozmową – bez odtworzenia i ANR, tekst
+    w widokach się zmienia; `wm density` – układ przeliczony.
+  - ✅ M1.3 Powiadomienie o wiadomości: `MessagingStyle` z nadawcą, treścią i awatarem, jedno na rozmowę
+    (kolejne wiadomości dopisane), grupa, nowy kanał „Wiadomości” z wyskakiwaniem (`IMPORTANCE_HIGH`), akcje
+    „Odpowiedz” (wysłanie przez rdzeń jak z okna rozmowy; akcja sprawdzana – `parse_notify_action`, test)
+    i „Oznacz jako przeczytane”; opcja „Pokazuj nadawcę i treść wiadomości na zablokowanym ekranie”
+    (Ustawienia → Powiadomienia, telefon, domyślnie włączona; `notify.lock_screen_content`, test). Sprawdzone:
+    rozwinięte powiadomienie, odpowiedź dociera do rozmówcy i jest w rozmowie, „przeczytane” zeruje licznik,
+    zablokowany ekran (PIN) z opcją wł. – treść, wył. – „Nowa wiadomość”, po odblokowaniu – pełna treść.
+  - ◐ M1.4 Awatar z systemowego wyboru zdjęć: błąd nie powtórzył się w tej budowie (ten sam PNG z przeglądu
+    i drugi, 16-bitowe, przez wybór zdjęć – kadrowanie i „Ustaw jako awatar” działają); przyczyny nie ustalono
+    (logi przeglądu z tej chwili się nie zachowały, możliwy związek z wcześniejszym odtworzeniem aktywności –
+    M1.2). Edytor wczytuje teraz zdjęcie drugą drogą, gdy dekodowanie pliku zawiedzie (bajty wprost jak przy
+    wysyłaniu w rozmowie, typ z treści, `<img>`), i odróżnia plik nieczytelny od nie-obrazka. ☐ Sprawdzenie
+    na telefonie.
 - ☐ **Domyślne ustawienia:** współczesne wiadomości włączone; opcje treści na zablokowanym ekranie i wariantu emotek.
 - ☐ **R0 – fundament:** komponenty, spięcie z Wstecz systemu, scenariusz zrzutów okien telefonu, dwa okna próbne.
 - ☐ **R1 – pytania i formularze:** okna pytań, kreator konta, Dodaj kontakt / Wyślij do / Zaproś (wybór
@@ -2752,7 +2780,8 @@ Jeden kod z komputerami; różnice okien w `app/src/platform.rs`, opis budowy i 
   stronę widoku, a najstarszy widok, który wypada ze stosu, znika też z ekranu. Sprawdzone na emulatorze
   (Android 16, `settings put system font_scale`) – przed poprawką rozmowa się nie otwierała, po – otwiera się
   z listy, gestem i z „Powiadomień”. ☐ Sprawdzenie na telefonie POCO (telefon odłączony przy poprawce).
-- ✅ Systemowe Wstecz: menu, okno dialogowe, widok, a na liście bez warstw – program schodzi do tła.
+- ✅ Systemowe Wstecz: menu, okno dialogowe, widok, zaznaczenie, a na liście bez warstw – program schodzi do
+  pulpitu z działającym połączeniem (etap 12d M1.1 – wcześniej system kończył aktywność uruchomioną nie z ikony).
 - ✅ Odstęp od pasków systemu i klawiatury ekranowej (Android 15+ rysuje program pod paskami).
 - ✅ Połączenie w tle: usługa pierwszoplanowa `ConnectionService` (typ `specialUse`, ciche stałe powiadomienie
   ze stanem kont – „Łączenie…”, „Brak połączenia – ponawianie próby”, „Połączono…”, „Połączono 1 z 2 kont,
@@ -2761,7 +2790,8 @@ Jeden kod z komputerami; różnice okien w `app/src/platform.rs`, opis budowy i 
   „Działanie w tle”.
 - ✅ Powiadomienia: dymki na telefonie jako powiadomienia systemu (`tauri-plugin-notification`, jednobarwna mała
   ikona `ic_stat_hejka`); zgoda – pytanie przy pierwszym starcie; wiadomość do widoku rozmowy na wierzchu też
-  powiadamia, gdy program jest w tle.
+  powiadamia, gdy program jest w tle. Wiadomości od etapu 12d M1.3 – własne powiadomienie rozmowy
+  (`MessageNotifier.kt`: nadawca, treść, „Odpowiedz”, „Oznacz jako przeczytane”, kanał z wyskakiwaniem).
 - ✅ Dotyk: dotknięcie kontaktu otwiera rozmowę, przytrzymanie – menu; większe pola menu i listy; bez skrótów
   klawiszowych w menu i opcji tylko dla komputerów (zasobnik); archiwum w jednej kolumnie.
 - ✅ Wydanie testowe 0.1.0 (APK release podpisany kluczem spoza repo) – sprawdzone 2026-12-07 na emulatorze

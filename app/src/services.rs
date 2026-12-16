@@ -1254,6 +1254,33 @@ pub fn message_popup(app: &AppHandle, account: u32, jid: &str, body: &str) {
         .model()
         .roster
         .display_name(AccountId(account), jid);
+    // Telefon: powiadomienie rozmowy z nadawcą, treścią, awatarem i odpowiedzią (etap 12d M1.3).
+    #[cfg(mobile)]
+    {
+        if !settings.popups {
+            return;
+        }
+        crate::addons::play(app, "notification");
+        let title = contact::clean_text(&name, 120);
+        let text = contact::clean_text(
+            &hejka_core::recent::image_marks_as_text(body),
+            MAX_POPUP_TEXT,
+        );
+        crate::platform::notify_message(
+            app,
+            crate::platform::MessageNote {
+                account,
+                jid,
+                title: &title,
+                sender: &title,
+                text: &text,
+                avatar: crate::files::avatar_path(app, jid),
+                room: false,
+                show_content: settings.lock_screen_content,
+            },
+        );
+    }
+    #[cfg(desktop)]
     popup(app, &name, body, Some((account, jid.to_owned())));
 }
 

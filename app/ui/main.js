@@ -2296,6 +2296,14 @@ function prewarmChat() {
   $("#view-frames").append(warmChat);
 }
 if (WARM_CHAT) window.addEventListener("load", () => setTimeout(prewarmChat, 1500), { once: true });
+// Zmiana czcionki systemu (Android, MainActivity.onConfigurationChanged – bez odtwarzania aktywności): WebView
+// zmienia skalę tekstu w stronie okna głównego i w ramkach tworzonych później, więc otwarte ramki widoków
+// wczytują się od nowa (dane trzyma rdzeń; niezapisane zmiany w formularzu widoku przepadają).
+window.__hejkaFontScale = () => {
+  for (const f of document.querySelectorAll("#view-frames iframe")) {
+    try { f.contentWindow.location.reload(); } catch {}
+  }
+};
 
 /** Wsunięcie widoku z prawej (nowy interfejs telefonu, etap 13 D – stos widoków). */
 function slideIn(v) {
@@ -2368,8 +2376,8 @@ document.addEventListener("visibilitychange", () => {
   invoke("app_visible", { visible: !document.hidden }).catch(() => {});
 });
 
-// „Wstecz z podglądem” (Android 13+, etap 12b D): rdzeń włącza obsługę Wstecz programu tylko, gdy jest co zamknąć
-// (to samo, co sprawdza `__hejkaBack`); na samej liście system schodzi do pulpitu i pokazuje podgląd gestu.
+// Systemowe Wstecz (Android): rdzeń przekazuje aktywności, czy okno ma co zamknąć (to samo, co sprawdza
+// `__hejkaBack`); gdy nie – Wstecz od razu schodzi do pulpitu z działającym połączeniem (MainActivity.kt).
 if (WARM_CHAT) {
   let last = null;
   let queued = false;
@@ -2390,7 +2398,7 @@ if (WARM_CHAT) {
   setInterval(check, 1000);
 }
 
-/** Systemowe Wstecz (MainActivity.kt): `false` – nic do zamknięcia, program schodzi do tła. */
+/** Systemowe Wstecz (MainActivity.kt): `false` – nic do zamknięcia, program schodzi do pulpitu (nie kończy się). */
 window.__hejkaBack = () => {
   const top = views[views.length - 1];
   if (top) {
@@ -2399,11 +2407,11 @@ window.__hejkaBack = () => {
     if (!handled) closeView(top.label);
     return true;
   }
-  // Nowy interfejs telefonu: arkusz – najpierw rozwinięta sekcja, potem arkusz (Hejka.back).
-  if (selectMode) { clearMulti(); return true; }
-  if (Hejka.touch.modern() && Hejka.back()) return true;
+  // Najpierw warstwy nad listą: menu, arkusz (w nowym interfejsie – najpierw rozwinięta sekcja), menu
+  // podręczne, okno pytania (Hejka.back); dopiero potem zaznaczenie kontaktów.
   if (compact.open || document.querySelector(".menu.open")) { closeMenus(); return true; }
   if (Hejka.back()) return true;
+  if (selectMode) { clearMulti(); return true; }
   // Widok „Czaty”: najpierw folder wyżej (np. z kanałów serwera Discorda do serwerów), potem kontakty.
   if (window.HejkaRooms && window.HejkaRooms.shown()) { if (!window.HejkaRooms.up()) window.HejkaRooms.hide(); return true; }
   if (window.HejkaEvents && window.HejkaEvents.shown()) { window.HejkaEvents.hide(); return true; }

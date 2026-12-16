@@ -1758,6 +1758,23 @@ pub fn avatars_map(app: AppHandle) -> BTreeMap<String, String> {
         .unwrap_or_default()
 }
 
+/// Plik awatara adresu na dysku (powiadomienie o wiadomości na telefonie) – tylko sprawdzony obrazek.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub fn avatar_path(app: &AppHandle, jid: &str) -> Option<PathBuf> {
+    let files = app.state::<Files>();
+    let hash = files
+        .with_avatars(app, |s| {
+            let h = s.hash_of(jid)?.to_owned();
+            s.get(&h).map(|_| h)
+        })
+        .flatten()?;
+    Some(
+        app.state::<AppState>()
+            .data_path(AvatarStore::DIR)
+            .join(hash),
+    )
+}
+
 /// Obrazek awatara o skrócie jako `data:`.
 #[tauri::command]
 pub fn avatar_image(app: AppHandle, hash: String) -> Result<String, String> {

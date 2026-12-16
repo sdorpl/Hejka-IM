@@ -2265,8 +2265,18 @@ i odrzucania zaproszeń z tej strony wzoru program nie ma.
   do poprzedniego bez utraty wpisanych zmian; ponowne otwarcie okna, które już jest na stosie, przenosi je na
   wierzch. „Zamknij”/„OK”/„Anuluj” w oknie zamykają widok. Zamknięcie widoku rozmowy zamyka zakładki jak
   zamknięcie okna rozmów na komputerze. Najwięcej 8 widoków – najstarszy znika (ze stosu i z ekranu).
-- Odtworzenie aktywności przy żywym procesie (zmiana wielkości czcionki albo skali ekranu w systemie, system
-  zwolnił pamięć programu w tle, a usługa połączenia trzyma proces): strona okna głównego wczytuje się od nowa,
+- Zmiana wielkości czcionki, skali ekranu, pogrubienia tekstu, kierunku pisma albo kolorów systemu (etap 12d M1.2,
+  2026-12-16): aktywność nie jest odtwarzana (`configChanges`) – układ przelicza WebView, skalę tekstu ustawia
+  `MainActivity` (`textZoom` z czcionki systemu), a otwarte widoki wczytują się od nowa, żeby ją przejęły (stos
+  widoków, lista, połączenie i stan rozmów zostają; niezapisane zmiany w formularzu widoku przepadają). Powód:
+  przy odtworzeniu wry niszczy stary WebView, wysyłając z głównego wątku do kolejki o 8 miejscach, którą
+  opróżnia tylko ten wątek – gdy kolejka była pełna (zdarzenia rdzenia do okna), główny wątek czekał na siebie
+  na stałe (ANR po drugiej zmianie czcionki z otwartymi Ustawieniami; stos z `adb bugreport`:
+  `WryActivity.onDestroy` → `Rust.onWebviewDestroy` → `MainPipe::send` → `crossbeam_channel … send`). Tauri
+  2.11 nie obsługuje też odtworzenia w pluginach (zostają przy pierwszej aktywności) – plugin programu bierze
+  bieżącą aktywność od `MainActivity`.
+- Odtworzenie aktywności przy żywym procesie z innego powodu (system zwolnił pamięć programu w tle, a usługa
+  połączenia trzyma proces): strona okna głównego wczytuje się od nowa,
   wszystkie widoki są zamknięte (rozmowa – razem z zakładkami), lista i połączenie zostają. Do 0.7.1 rdzeń
   pamiętał wtedy widoki sprzed odtworzenia i „otwarcie” rozmowy tylko przenosiło nieistniejący widok na
   wierzch – rozmowa nie otwierała się ani z listy, ani z „Powiadomień”, ani z powiadomienia systemu aż do
@@ -2276,8 +2286,12 @@ i odrzucania zaproszeń z tej strony wzoru program nie ma.
 - Widok rozmowy czeka gotowy: ~1,5 s po starcie (i po każdym zamknięciu rozmowy) okno główne wczytuje ukrytą
   ramkę rozmowy poza stosem widoków; otwarcie rozmowy ją przejmuje (bez wczytywania strony, skórki i emotikon)
   i dociąga rozmowy z rdzenia. Na komputerze (także w teście trybu telefonu) – bez zmian, rozmowa to okno.
-- Wstecz systemu: najpierw menu, okno dialogowe albo podmenu, potem widok; na liście bez warstw program schodzi
-  do tła (nie kończy się – połączenie trwa). Warstwy w widoku (arkusz akcji wiadomości, pytanie „Wycofaj”,
+- Wstecz systemu: najpierw menu, okno dialogowe albo podmenu, potem widok, potem tryb zaznaczania kontaktów
+  (od etapu 12d M4.7 – wcześniej Wstecz kasowało zaznaczenie, a otwarte menu zostawało); na liście bez warstw
+  program schodzi do pulpitu (nie kończy się – połączenie i usługa trwają, wiadomości dochodzą); kończy go
+  tylko „Zakończ” (etap 12d M1.1, decyzja użytkownika 2026-12-16). Do 0.9.6 Wstecz na dnie stosu oddawał
+  obsługę systemowi, a ten kończy aktywność uruchomioną nie z ikony (z powiadomienia, „Udostępnij”, adresu
+  `xmpp:`) – razem z nią proces, usługę i połączenie. Warstwy w widoku (arkusz akcji wiadomości, pytanie „Wycofaj”,
   podmenu) zamyka ramka widoku przez `window.hejkaBack` – do 0.7.1 okno listy szukało `Hejka` w ramce (stała,
   nie właściwość `window`), więc Wstecz od razu zamykało cały widok (sprawdzone na emulatorze 2026-12-10).
   Gest Wstecz od krawędzi (nawigacja gestami) działa tak samo; podglądu „Wstecz z podglądem” nie ma – wywołanie
@@ -2286,6 +2300,23 @@ i odrzucania zaproszeń z tej strony wzoru program nie ma.
   dotyczy otwartego widoku); dymki – jako powiadomienia systemu z tytułem i treścią dymka. Dotknięcie
   powiadomienia o wiadomości otwiera rozmowę z nadawcą (jak kliknięcie dymka); powiadomienie sprzed ponownego
   uruchomienia programu otwiera tylko program.
+- Powiadomienie o wiadomości (etap 12d M1.3, 2026-12-16; ponad wzór): jedno na rozmowę – kolejne wiadomości
+  dopisują się (do 8 wierszy, styl rozmowy systemu z nadawcą, treścią i awatarem kontaktu), kanał „Wiadomości”
+  z wyskakiwaniem (nowy kanał – ważności starego „default” program nie podniesie; zostaje dla próśb
+  o autoryzację i komunikatów wtyczek), powiadomienia rozmów zebrane w grupę. Akcje: **„Odpowiedz”** – pole
+  odpowiedzi w powiadomieniu; odpowiedź idzie jak z okna rozmowy (te same sprawdzenia i filtry wtyczek), trafia
+  do rozmowy i archiwum, rozmowa staje się przeczytana, a powiadomienie zostaje z odpowiedzią „Ty” na końcu
+  (błąd – wiersz „Nie wysłano: …” w powiadomieniu); **„Oznacz jako przeczytane”** – jak przeczytanie rozmowy
+  w programie (licznik, znacznik „przeczytane”), powiadomienie znika. Przeczytanie rozmowy w programie też je
+  zdejmuje. Akcja z powiadomienia to obce dane: znana nazwa, identyfikator powiadomienia rozmowy, niepusta
+  treść, limit długości (`platform::parse_notify_action`, testy).
+- Treść na zablokowanym ekranie (etap 12d, decyzja użytkownika 2026-12-16): Ustawienia → Powiadomienia →
+  „Pokazuj nadawcę i treść wiadomości na zablokowanym ekranie” (tylko telefon, domyślnie włączone; wartość
+  nie-logiczna w pliku – włączone). Wyłączona: powiadomienie ma `VISIBILITY_PRIVATE` z wersją publiczną
+  „Hejka IM – Nowa wiadomość”, a ponieważ system przy domyślnym „pokazuj poufne treści” i tak pokazałby treść
+  (kanału z wymuszonym ukryciem program nie utworzy – system pomija tę cechę kanału od programu), po wygaszeniu
+  ekranu powiadomienia rozmów dostają treść zastępczą bez nadawcy, treści i „Odpowiedz”, a po odblokowaniu –
+  pełną (program sprawdza odblokowanie co sekundę po włączeniu ekranu; `USER_PRESENT` nie docierał na emulatorze).
 - Działanie w tle: dopóki konto łączy się, jest połączone albo czeka na ponowienie, stałe ciche powiadomienie trzyma
   program przy życiu i mówi, w jakim stanie są konta: „Łączenie…”, „Brak połączenia – ponawianie próby”,
   „Połączono – rozmowy docierają także w tle”, przy kilku kontach „Połączono 2 konta – …” albo „Połączono 1 z 2
@@ -2330,15 +2361,20 @@ i odrzucania zaproszeń z tej strony wzoru program nie ma.
   kolumna, zakładki przewijane), konsola XML (pole strofy nad „Wyślij”), zablokowani (lista nad przyciskami),
   ustawienia (strony nie wychodzą za prawą krawędź – `fieldset` z `min-width: 0`, wiersze przycisków zawijane)
   – pola, przyciski, zakładki, przełączniki i wiersze list ≥ 44 px. Kadrowanie awatara: szczypanie dwoma
-  palcami zmienia skalę (ten sam suwak co kółko myszy) na każdym telefonie.
+  palcami zmienia skalę (ten sam suwak co kółko myszy) na każdym telefonie. Zdjęcie z systemowego wyboru zdjęć
+  (etap 12d M1.4): gdy dekodowanie samego pliku zawiedzie, edytor czyta jego bajty wprost (jak wysyłanie obrazka
+  w rozmowie), rozpoznaje typ z treści (PNG, JPEG, GIF, WebP) i próbuje jeszcze elementem `<img>`; pusty albo
+  nieczytelny plik – komunikat „Nie można odczytać wybranego pliku…” zamiast „nie jest obrazkiem”.
 
 ### Wstecz z podglądem i „Udostępnij do Hejki” (etap 12b, 2026-12-15)
 
-- **Wstecz z podglądem** (Android 13+): manifest z `enableOnBackInvokedCallback`, a obsługa Wstecz programu
-  (`MainActivity`) jest włączona tylko, gdy okno listy ma co zamknąć – widok, arkusz, menu, okno pytania, tryb
-  zaznaczania, szukajkę, widok „Czaty” albo „Powiadomienia” (`main.js` zgłasza zmianę – komenda `back_state`).
-  Na samej liście kontaktów system schodzi do pulpitu sam i pokazuje podgląd gestu. Podgląd zamykania warstw
-  programu (postęp gestu) – nie ma (WebView nie dostaje postępu).
+- **Wstecz z podglądem** (Android 13+): manifest z `enableOnBackInvokedCallback`; `main.js` zgłasza, czy okno
+  listy ma co zamknąć – widok, arkusz, menu, okno pytania, tryb zaznaczania, szukajkę, widok „Czaty” albo
+  „Powiadomienia” (komenda `back_state`). Od etapu 12d M1.1 obsługa Wstecz programu (`MainActivity`) jest zawsze
+  włączona: gdy nie ma czego zamknąć, program sam schodzi do pulpitu (`moveTaskToBack`) – bez systemowego
+  podglądu powrotu do pulpitu (system pokazuje go tylko, gdy obsługę oddaje się jemu, a wtedy kończy aktywność
+  uruchomioną nie z ikony). Podgląd zamykania warstw programu (postęp gestu) – nie ma (WebView nie dostaje
+  postępu).
 - **Udostępnij do Hejki:** filtr intencji `SEND` / `SEND_MULTIPLE` (dowolny typ) na aktywności głównej;
   `ConnectionPlugin` przekazuje tekst i adresy `content://` rdzeniowi (`share.rs`: tekst jak wiadomość, do 10
   plików, tylko `content://`, pliki do limitu wysyłki – czytane przez system i przygotowane jak z wyboru pliku).

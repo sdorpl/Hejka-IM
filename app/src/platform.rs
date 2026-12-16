@@ -927,6 +927,82 @@ impl Taps {
         let i = self.chats.iter().position(|(k, _)| *k == id)?;
         self.chats.remove(i).map(|(_, chat)| chat)
     }
+
+    /// Identyfikator powiadomienia rozmowy: ten sam dla kolejnych wiadomości (jedno powiadomienie na
+    /// rozmowę, etap 12d M1.3), nowy – gdy rozmowa go nie ma.
+    fn chat_id(&mut self, chat: (u32, String)) -> i32 {
+        match self.id_of(&chat) {
+            Some(id) => id,
+            None => self.add(Some(chat)),
+        }
+    }
+
+    /// Identyfikator powiadomienia rozmowy, jeśli jest.
+    fn id_of(&self, chat: &(u32, String)) -> Option<i32> {
+        self.chats
+            .iter()
+            .rev()
+            .find(|(_, c)| c.as_ref() == Some(chat))
+            .map(|(id, _)| *id)
+    }
+
+    /// Zapomina powiadomienie rozmowy; jego identyfikator, jeśli było.
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    fn take_chat(&mut self, chat: &(u32, String)) -> Option<i32> {
+        let id = self.id_of(chat)?;
+        self.take(id);
+        Some(id)
+    }
+
+    /// Rozmowa powiadomienia (bez zapominania – akcja „Odpowiedz” może przyjść kilka razy).
+    fn chat_of(&self, id: i32) -> Option<(u32, String)> {
+        self.chats
+            .iter()
+            .find(|(k, _)| *k == id)
+            .and_then(|(_, c)| c.clone())
+    }
+}
+
+/// Akcja z powiadomienia o wiadomości (Android, `MessageNotifier.kt`) – obce dane z systemu.
+#[derive(Debug, PartialEq, Eq)]
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub(crate) enum NotifyAction {
+    /// „Odpowiedz” – treść wpisana w powiadomieniu.
+    Reply { id: i32, text: String },
+    /// „Oznacz jako przeczytane”.
+    Read { id: i32 },
+}
+
+/// Najdłuższa wiadomość kanału akcji (treść odpowiedzi sprawdza dalej `chat_send`).
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+const MAX_ACTION_JSON: usize = 64 * 1024;
+
+/// Akcja z powiadomienia: znana nazwa, identyfikator powiadomienia rozmowy (od [`FIRST_TAP_ID`]),
+/// niepusta odpowiedź; inaczej – `None` (nic się nie dzieje).
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub(crate) fn parse_notify_action(json: &str) -> Option<NotifyAction> {
+    #[derive(serde::Deserialize)]
+    struct Raw {
+        action: String,
+        id: i32,
+        #[serde(default)]
+        text: Option<String>,
+    }
+    if json.len() > MAX_ACTION_JSON {
+        return None;
+    }
+    let raw: Raw = serde_json::from_str(json).ok()?;
+    if raw.id < FIRST_TAP_ID {
+        return None;
+    }
+    match raw.action.as_str() {
+        "reply" => {
+            let text = raw.text?.trim().to_owned();
+            (!text.is_empty()).then_some(NotifyAction::Reply { id: raw.id, text })
+        }
+        "read" => Some(NotifyAction::Read { id: raw.id }),
+        _ => None,
+    }
 }
 
 /// Dotknięte powiadomienie (Android, `ConnectionPlugin.kt`): okno główne przechodzi do widoku
@@ -968,6 +1044,92 @@ pub fn notify(app: &AppHandle, title: &str, body: &str, chat: Option<(u32, Strin
         b = b.icon("ic_stat_hejka");
     }
     b.show().is_ok()
+}
+
+/// Powiadomienie o wiadomości w rozmowie (telefon, etap 12d M1.3): nadawca, treść, awatar, „Odpowiedz”
+/// i „Oznacz jako przeczytane”; kolejne wiadomości rozmowy dopisują się do tego samego powiadomienia.
+/// `false` – nic nie pokazano (bez zgody użytkownika).
+#[cfg_attr(desktop, allow(dead_code))]
+pub struct MessageNote<'a> {
+    pub account: u32,
+    pub jid: &'a str,
+    /// Nazwa rozmowy (kontakt albo pokój).
+    pub title: &'a str,
+    /// Nadawca (w rozmowie – jak tytuł).
+    pub sender: &'a str,
+    pub text: &'a str,
+    /// Plik awatara nadawcy (katalog danych programu).
+    pub avatar: Option<std::path::PathBuf>,
+    pub room: bool,
+    /// Treść także na zablokowanym ekranie (Ustawienia → Powiadomienia).
+    pub show_content: bool,
+}
+
+#[cfg_attr(desktop, allow(dead_code))]
+pub fn notify_message(app: &AppHandle, note: MessageNote<'_>) -> bool {
+    #[cfg(target_os = "android")]
+    {
+        use tauri_plugin_notification::{NotificationExt, PermissionState};
+        if !matches!(
+            app.notification().permission_state(),
+            Ok(PermissionState::Granted)
+        ) {
+            return false;
+        }
+        let id = lock(&TAPS).chat_id((note.account, note.jid.to_owned()));
+        android::show_message(app, id, &note)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        notify(
+            app,
+            note.title,
+            note.text,
+            Some((note.account, note.jid.to_owned())),
+        )
+    }
+}
+
+/// Rozmowa przeczytana w programie – jej powiadomienie znika (Android).
+pub fn message_seen(app: &AppHandle, account: u32, jid: &str) {
+    #[cfg(target_os = "android")]
+    {
+        let id = lock(&TAPS).take_chat(&(account, jid.to_owned()));
+        if let Some(id) = id {
+            android::cancel_message(app, id);
+        }
+    }
+    #[cfg(not(target_os = "android"))]
+    let _ = (app, account, jid);
+}
+
+/// Akcja z powiadomienia o wiadomości: odpowiedź wysłana jak z okna rozmowy (błąd – w powiadomieniu),
+/// „przeczytane” – jak przeczytanie rozmowy w programie.
+#[cfg(target_os = "android")]
+fn notification_action(app: &AppHandle, action: NotifyAction) {
+    match action {
+        NotifyAction::Reply { id, text } => {
+            let Some((account, jid)) = lock(&TAPS).chat_of(id) else {
+                android::message_notice(app, id, "Nie wysłano – otwórz rozmowę w programie.");
+                return;
+            };
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                if let Err(e) =
+                    crate::net::reply_from_notification(app.clone(), account, jid, text).await
+                {
+                    android::message_notice(&app, id, &format!("Nie wysłano: {e}"));
+                }
+            });
+        }
+        NotifyAction::Read { id } => {
+            let chat = lock(&TAPS).take(id).flatten();
+            if let Some((account, jid)) = chat {
+                crate::net::chat_read(app.clone(), account, jid);
+                let _ = app.emit("roster-changed", ());
+            }
+        }
+    }
 }
 
 /// Android: usługa pierwszoplanowa `ConnectionService` (`packaging/android/`) trzyma proces przy życiu,
@@ -1035,6 +1197,22 @@ mod android {
                     "setShareHandler",
                     serde_json::json!({ "handler": shares }),
                 );
+                // Akcje powiadomień o wiadomościach (Odpowiedz, Oznacz jako przeczytane) – obce dane.
+                let action_app = app.clone();
+                let actions: Channel<serde_json::Value> = Channel::new(move |body| {
+                    if let InvokeResponseBody::Json(json) = body
+                        && let Some(action) = super::parse_notify_action(&json)
+                    {
+                        let app = action_app.clone();
+                        // Wysłanie czeka na rdzeń i Kotlina – poza wątkiem kanału.
+                        std::thread::spawn(move || super::notification_action(&app, action));
+                    }
+                    Ok(())
+                });
+                let _ = handle.run_mobile_plugin::<serde_json::Value>(
+                    "setMessageHandler",
+                    serde_json::json!({ "handler": actions }),
+                );
                 app.manage(Connection {
                     handle,
                     last: Mutex::new(None),
@@ -1101,6 +1279,62 @@ mod android {
                 let _ = handle.run_mobile_plugin::<serde_json::Value>(
                     "setPushEnabled",
                     serde_json::json!({ "enabled": enabled }),
+                );
+            });
+        }
+    }
+
+    #[derive(serde::Deserialize)]
+    struct Shown {
+        shown: bool,
+    }
+
+    /// Powiadomienie o wiadomości (`MessageNotifier.kt`); `false` – system go nie pokazał.
+    pub fn show_message(app: &AppHandle, id: i32, note: &super::MessageNote<'_>) -> bool {
+        let Some(handle) = plugin(app) else {
+            return false;
+        };
+        let avatar = note
+            .avatar
+            .as_ref()
+            .and_then(|p| p.to_str())
+            .unwrap_or_default();
+        handle
+            .run_mobile_plugin::<Shown>(
+                "showMessage",
+                serde_json::json!({
+                    "id": id,
+                    "title": note.title,
+                    "sender": note.sender,
+                    "text": note.text,
+                    "avatar": avatar,
+                    "room": note.room,
+                    "showContent": note.show_content,
+                }),
+            )
+            .is_ok_and(|r| r.shown)
+    }
+
+    /// Zdejmuje powiadomienie rozmowy.
+    pub fn cancel_message(app: &AppHandle, id: i32) {
+        if let Some(handle) = plugin(app) {
+            std::thread::spawn(move || {
+                let _ = handle.run_mobile_plugin::<serde_json::Value>(
+                    "cancelMessage",
+                    serde_json::json!({ "id": id }),
+                );
+            });
+        }
+    }
+
+    /// Komunikat programu w powiadomieniu rozmowy (np. odpowiedź niewysłana).
+    pub fn message_notice(app: &AppHandle, id: i32, text: &str) {
+        if let Some(handle) = plugin(app) {
+            let text = text.to_owned();
+            std::thread::spawn(move || {
+                let _ = handle.run_mobile_plugin::<serde_json::Value>(
+                    "messageNotice",
+                    serde_json::json!({ "id": id, "text": text }),
                 );
             });
         }
@@ -1850,6 +2084,64 @@ mod tests {
         assert_eq!(t.chats.len(), MAX_TAPS);
         t.next = i32::MAX;
         assert_eq!(t.add(None), FIRST_TAP_ID);
+    }
+
+    #[test]
+    fn message_notifications_are_one_per_chat() {
+        let mut t = Taps::default();
+        let ola = (1, "ola@hejka.test".to_owned());
+        let a = t.chat_id(ola.clone());
+        assert_eq!(
+            t.chat_id(ola.clone()),
+            a,
+            "kolejna wiadomość – to samo powiadomienie"
+        );
+        let b = t.chat_id((1, "ewa@hejka.test".into()));
+        assert_ne!(a, b);
+        // „Odpowiedz” nie zapomina rozmowy, przeczytanie w programie – tak.
+        assert_eq!(t.chat_of(a), Some(ola.clone()));
+        assert_eq!(t.chat_of(a), Some(ola.clone()));
+        assert_eq!(t.chat_of(-1), None);
+        assert_eq!(t.take_chat(&ola), Some(a));
+        assert_eq!(t.take_chat(&ola), None);
+        assert_eq!(t.chat_of(a), None);
+        assert_ne!(t.chat_id(ola), a, "po przeczytaniu – nowe powiadomienie");
+    }
+
+    #[test]
+    fn notification_actions_from_system_are_checked() {
+        assert_eq!(
+            parse_notify_action(r#"{"action":"reply","id":1000,"text":"  Hej  "}"#),
+            Some(NotifyAction::Reply {
+                id: 1000,
+                text: "Hej".into()
+            })
+        );
+        assert_eq!(
+            parse_notify_action(r#"{"action":"read","id":1001}"#),
+            Some(NotifyAction::Read { id: 1001 })
+        );
+        // Pusta odpowiedź, obca akcja, identyfikator spoza powiadomień rozmów, zły JSON, za długie.
+        assert_eq!(
+            parse_notify_action(r#"{"action":"reply","id":1000,"text":" "}"#),
+            None
+        );
+        assert_eq!(parse_notify_action(r#"{"action":"reply","id":1000}"#), None);
+        assert_eq!(
+            parse_notify_action(r#"{"action":"delete","id":1000}"#),
+            None
+        );
+        assert_eq!(parse_notify_action(r#"{"action":"read","id":1}"#), None);
+        assert_eq!(
+            parse_notify_action(r#"{"action":"read","id":"1000"}"#),
+            None
+        );
+        assert_eq!(parse_notify_action("nie json"), None);
+        let long = format!(
+            r#"{{"action":"reply","id":1000,"text":"{}"}}"#,
+            "x".repeat(MAX_ACTION_JSON)
+        );
+        assert_eq!(parse_notify_action(&long), None);
     }
 
     #[test]

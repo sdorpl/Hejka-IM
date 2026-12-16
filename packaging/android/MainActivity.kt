@@ -2,9 +2,9 @@
 package pl.hejka.im
 
 import android.annotation.SuppressLint
-import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -13,6 +13,8 @@ import android.provider.Settings
 import android.util.Log
 import android.view.View
 import android.webkit.WebView
+import java.lang.ref.WeakReference
+import kotlin.math.roundToInt
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.core.view.ViewCompat
@@ -27,33 +29,62 @@ class MainActivity : TauriActivity() {
   companion object {
     private const val TAG = "HejkaIM"
 
+    /**
+     * Bieżąca aktywność. Tauri rejestruje pluginy raz, z pierwszą aktywnością – po jej odtworzeniu (zmiana
+     * czcionki, skali ekranu) plugin trzyma starą, zniszczoną; polecenia rdzenia idą więc do tej.
+     */
+    @Volatile private var current: WeakReference<MainActivity>? = null
+
+    fun current(): MainActivity? = current?.get()
+
     /** Stan żądany przez rdzeń: któreś konto łączy się, jest połączone albo czeka na ponowienie. */
     @Volatile var connectionWanted = false
       private set
 
-    fun setConnectionWanted(activity: Activity, wanted: Boolean, text: String?) {
+    fun setConnectionWanted(context: Context, wanted: Boolean, text: String?) {
       if (wanted != connectionWanted) Log.i(TAG, "połączenie w tle: $wanted")
       connectionWanted = wanted
-      if (!text.isNullOrBlank()) ConnectionService.setStatus(activity, text)
-      activity.runOnUiThread { (activity as? MainActivity)?.syncService() }
+      if (!text.isNullOrBlank()) ConnectionService.setStatus(context, text)
+      current()?.let { a -> a.runOnUiThread { a.syncService() } }
     }
 
-    /**
-     * „Wstecz z podglądem” (Android 13+, `enableOnBackInvokedCallback`): obsługa Wstecz programu włączona tylko,
-     * gdy okno ma co zamknąć (widok, arkusz, menu, okno pytania – zgłasza `main.js`). Wyłączona – system sam
-     * schodzi do pulpitu i pokazuje podgląd tego gestu.
-     */
-    fun setBackEnabled(activity: Activity, enabled: Boolean) {
-      activity.runOnUiThread { (activity as? MainActivity)?.backCallback?.isEnabled = enabled }
+    /** Okno ma co zamknąć systemowym Wstecz (zgłasza `main.js`); inaczej Wstecz od razu schodzi do pulpitu. */
+    @Volatile private var backWanted = false
+
+    fun setBackEnabled(enabled: Boolean) {
+      backWanted = enabled
     }
   }
 
   private var webViewRef: WebView? = null
-  private var backCallback: OnBackPressedCallback? = null
 
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
     webViewRef = webView
+    applyFontScale(resources.configuration)
+  }
+
+  /**
+   * Czcionka, skala ekranu i inne zmiany systemu bez odtwarzania aktywności (`configChanges`, dopisuje
+   * `tools/build-android.sh`): Tauri nie obsługuje odtworzenia, a wry przy niszczeniu WebView potrafi
+   * zablokować główny wątek na stałe (ANR, etap 12d M1.2). Układ WebView przelicza sam; skalę tekstu bierze
+   * z systemu tylko przy tworzeniu – tu ustawiana od nowa. Nowa skala obejmuje stronę okna głównego i ramki
+   * utworzone później – otwarte ramki widoków `main.js` wczytuje od nowa (`window.__hejkaFontScale`).
+   */
+  override fun onConfigurationChanged(newConfig: Configuration) {
+    super.onConfigurationChanged(newConfig)
+    if (applyFontScale(newConfig)) {
+      webViewRef?.evaluateJavascript("window.__hejkaFontScale&&window.__hejkaFontScale()", null)
+    }
+  }
+
+  /** Skala tekstu WebView z czcionki systemu; `true` – zmieniona. */
+  private fun applyFontScale(config: Configuration): Boolean {
+    val zoom = (config.fontScale * 100f).roundToInt().coerceIn(50, 300)
+    val settings = webViewRef?.settings ?: return false
+    if (settings.textZoom == zoom) return false
+    settings.textZoom = zoom
+    return true
   }
 
   /**
@@ -121,8 +152,10 @@ class MainActivity : TauriActivity() {
   }
 
   override fun onDestroy() {
-    // Aktywność zamknięta na dobre (np. usunięta z ostatnich) – rdzeń kończy się razem z nią.
-    if (isFinishing) ConnectionService.stop(this)
+    if (current?.get() === this) current = null
+    // Aktywność zamknięta na dobre (usunięta z ostatnich) – rdzeń kończy się razem z nią. Odtworzenie
+    // (zmiana konfiguracji) i Wstecz (zejście do pulpitu, [onCreate]) usługi nie zatrzymują.
+    if (isFinishing && !isChangingConfigurations) ConnectionService.stop(this)
     super.onDestroy()
   }
 
@@ -142,10 +175,17 @@ class MainActivity : TauriActivity() {
       WindowInsetsCompat.CONSUMED
     }
 
+    current = WeakReference(this)
+
+    // Systemowe Wstecz (także „Wstecz z podglądem”): obsługa programu zawsze włączona, żeby system nigdy
+    // nie wołał finish() – aktywność uruchomiona nie z ikony (powiadomienie, „Udostępnij”, `xmpp:`) system
+    // na dnie stosu kończy, a z nią proces i połączenie. Najpierw okno (`window.__hejkaBack` w `main.js`
+    // zamyka menu, arkusz, okno pytania albo widok), a gdy nie ma czego zamknąć – zejście do pulpitu
+    // z działającym połączeniem. Program kończy tylko „Zakończ”.
     val callback = object : OnBackPressedCallback(true) {
       override fun handleOnBackPressed() {
         val wv = webViewRef
-        if (wv == null) {
+        if (wv == null || !backWanted) {
           moveTaskToBack(true)
           return
         }
@@ -156,7 +196,6 @@ class MainActivity : TauriActivity() {
         }
       }
     }
-    backCallback = callback
     onBackPressedDispatcher.addCallback(this, callback)
   }
 }

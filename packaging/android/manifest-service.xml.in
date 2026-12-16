@@ -15,3 +15,7 @@
                 <action android:name="org.unifiedpush.android.connector.PUSH_EVENT" />
             </intent-filter>
         </service>
+        <!-- Hejka IM: akcje powiadomień o wiadomościach – Odpowiedz, Oznacz jako przeczytane (packaging/android/MessageNotifier.kt) -->
+        <receiver
+            android:name=".MessageActionReceiver"
+            android:exported="false" />

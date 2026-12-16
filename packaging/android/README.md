@@ -24,10 +24,13 @@ Co w kodzie jest pod Androida:
 - `packaging/android/*.kt` (kopiuje skrypt): `MainActivity` (odstęp od pasków i klawiatury, Wstecz, usługa,
   bateria), `ConnectionService` (usługa pierwszoplanowa, treść powiadomienia ze stanem kont), `ConnectionPlugin`
   (plugin `hejka-connection` wołany tylko z rdzenia: usługa, bateria, zapis do dokumentu `content://`, odebrane
-  pliki do Pobranych `Download/Hejka IM` i ich otwieranie, kanał dotknięć powiadomień, kanał udostępnień
-  i włączanie obsługi Wstecz); wpis usługi – `manifest-service.xml.in`, filtry „Udostępnij do Hejki”
-  (`SEND`, `SEND_MULTIPLE`) – `manifest-share.xml.in`; `android:enableOnBackInvokedCallback="true"` („Wstecz
-  z podglądem”, Android 13+) – skrypt dopisuje do `<application>`.
+  pliki do Pobranych `Download/Hejka IM` i ich otwieranie, kanał dotknięć powiadomień, kanał udostępnień,
+  stan Wstecz i powiadomienia rozmów), `HejkaPushService` (UnifiedPush), `MessageNotifier` (powiadomienia
+  rozmów z odpowiedzią i odbiorca ich akcji); wpisy usług i odbiorcy – `manifest-service.xml.in`, filtry
+  „Udostępnij do Hejki” (`SEND`, `SEND_MULTIPLE`) – `manifest-share.xml.in`;
+  `android:enableOnBackInvokedCallback="true"` („Wstecz z podglądem”, Android 13+) – skrypt dopisuje do
+  `<application>`, a do `configChanges` aktywności – `fontScale|density|fontWeightAdjustment|layoutDirection|
+  colorMode|navigation|touchscreen` (bez odtwarzania aktywności – „Widoki zamiast okien”).
 - `app/tauri.conf.json`: adresy `xmpp:` jako intencja (`tauri-plugin-deep-link`, `mobile`).
 - Rdzeń (`hejka-core`, `hejka-theme`, `hejka-xmpp`) kompiluje się na Androida bez zmian.
 
@@ -134,7 +137,16 @@ telefonie wysyła do okna głównego zdarzenie `view-open`, a `main.js` („Wido
 początek): `getCurrentWindow().close()` zamyka widok, `setTitle()` zmienia tytuł paska, nasłuchy zdarzeń giną
 razem z ramką. Zdarzenia do okien rdzeń wysyła przez `platform::emit_to` – na telefonie do okna głównego, gdy widok
 jest otwarty. Zamknięcie widoku wraca do rdzenia komendą `view_closed` (sprzątanie jak po zamknięciu okna).
-Systemowe Wstecz woła `window.__hejkaBack()` (`MainActivity.kt`).
+Systemowe Wstecz woła `window.__hejkaBack()` (`MainActivity.kt`); obsługa Wstecz w aktywności jest zawsze
+włączona – gdy okno nie ma czego zamknąć (`main.js` → `back_state`), program schodzi do pulpitu
+(`moveTaskToBack`), nigdy `finish()` (system kończy tak aktywność uruchomioną nie z ikony – z procesem i usługą).
+
+Zmiana czcionki, skali ekranu, pogrubienia tekstu, kierunku pisma i kolorów systemu nie odtwarza aktywności
+(`configChanges` dopisywane do manifestu przez `tools/build-android.sh`): Tauri 2.11 nie obsługuje odtworzenia
+(pluginy zostają przy pierwszej aktywności – `ConnectionPlugin` bierze bieżącą od `MainActivity`), a wry 0.55
+przy niszczeniu WebView potrafi zablokować główny wątek na stałe (wysyła z niego do kolejki o 8 miejscach,
+którą opróżnia tylko ten wątek – ANR). Skalę tekstu WebView ustawia `MainActivity.onConfigurationChanged`
+(`textZoom`), a ramki widoków wczytują się od nowa (`window.__hejkaFontScale` w `main.js`).
 
 ## Połączenie w tle i powiadomienia
 
@@ -164,6 +176,19 @@ wiadomość do widoku rozmowy na wierzchu też powiadamia, gdy program jest w tl
 Dotknięcie powiadomienia o wiadomości: wtyczka powiadomień Tauri wznawia aktywność z intencją
 (`NotificationId`), `ConnectionPlugin` przekazuje identyfikator kanałem do rdzenia, a ten otwiera rozmowę
 zapamiętaną dla tego powiadomienia (tylko własne, 32 ostatnie).
+
+Wiadomości w rozmowach (etap 12d M1.3) mają własne powiadomienie – `MessageNotifier.kt` (plugin: `showMessage`,
+`cancelMessage`, `messageNotice`, `setMessageHandler`): jedno na rozmowę (identyfikator od rdzenia, ten sam dla
+kolejnych wiadomości), `MessagingStyle` z nadawcą, treścią i awatarem (plik z katalogu danych programu), grupa
+z podsumowaniem, kanał `hejka_messages` z `IMPORTANCE_HIGH` (nowy – ważności istniejącego kanału „default”
+wtyczki Tauri nie da się podnieść; ten zostaje dla pozostałych zdarzeń). Akcje „Odpowiedz” (`RemoteInput`,
+`PendingIntent` z `FLAG_MUTABLE` do jawnego odbiorcy) i „Oznacz jako przeczytane” odbiera `MessageActionReceiver`
+(manifest, `exported="false"`) i przekazuje kanałem do rdzenia (`platform::parse_notify_action` sprawdza je jak
+obce dane; odpowiedź – `net::reply_from_notification`, jak z okna rozmowy). Gdy rdzenia nie ma (system uruchomił
+proces tylko dla akcji), w powiadomieniu – „Nie wysłano – Hejka IM nie działa…”. Opcja „treść na zablokowanym
+ekranie” (wyłączona): `VISIBILITY_PRIVATE` z wersją publiczną, a ponieważ przy domyślnym ustawieniu systemu
+(„pokazuj poufne treści”) to nie wystarcza – po wygaszeniu ekranu treść zastępcza, po odblokowaniu pełna
+(odbiornik `SCREEN_OFF`/`SCREEN_ON`/`USER_PRESENT` w kodzie i sprawdzanie `KeyguardManager` co sekundę).
 
 Sprawdzenie na emulatorze (wersja debug; dane w `/data/data/pl.hejka.im/`):
 
