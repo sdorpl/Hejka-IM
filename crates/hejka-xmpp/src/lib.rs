@@ -13,6 +13,7 @@ pub mod dns;
 pub mod http;
 pub mod news;
 pub mod register;
+mod sasl_login;
 pub mod sdp;
 mod session;
 pub mod stream;

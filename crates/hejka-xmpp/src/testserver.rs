@@ -41,6 +41,7 @@ mod mam;
 mod muc;
 mod push;
 mod register;
+mod scram;
 mod services;
 
 pub use register::CAPTCHA_ANSWER;
@@ -90,6 +91,10 @@ struct Shared {
     /// Wersje list kontaktów (XEP-0237) i liczba wysłanych pełnych list.
     roster_vers: HashMap<String, u64>,
     roster_full: u64,
+    /// Logowanie tylko przez PLAIN (bez SCRAM) – test zapasowej drogi klienta.
+    plain_only: bool,
+    /// Udane logowania: użytkownik i mechanizm SASL.
+    logins: Vec<(String, String)>,
     /// Powiadomienia push (XEP-0357): włączone bramki według nazwy użytkownika i wysłane
     /// powiadomienia (użytkownik, węzeł).
     push: HashMap<String, Vec<push::Registration>>,
@@ -310,6 +315,21 @@ impl TestServer {
         files.iter().map(|(k, v)| (k.clone(), v.clone())).collect()
     }
 
+    /// Mechanizmy SASL udanych logowań konta `local`, po kolei.
+    pub fn login_mechanisms(&self, local: &str) -> Vec<String> {
+        lock(&self.shared)
+            .logins
+            .iter()
+            .filter(|(l, _)| l == local)
+            .map(|(_, m)| m.clone())
+            .collect()
+    }
+
+    /// Logowanie tylko przez PLAIN (serwer nie ogłasza SCRAM).
+    pub fn set_plain_only(&self, on: bool) {
+        lock(&self.shared).plain_only = on;
+    }
+
     /// Powiadomienia push (XEP-0357) wysłane dla konta `local` – węzły bramek po kolei.
     pub fn pushes(&self, local: &str) -> Vec<String> {
         lock(&self.shared)
@@ -413,6 +433,10 @@ async fn serve(tcp: TcpStream, shared: Arc<Mutex<Shared>>) -> io::Result<()> {
     let s = s.send_header(header(&domain, "s1")).await?;
     let mut features = StreamFeatures::default();
     features.sasl_mechanisms.insert("PLAIN".to_owned());
+    if !lock(&shared).plain_only {
+        features.sasl_mechanisms.insert("SCRAM-SHA-1".to_owned());
+        features.sasl_mechanisms.insert("SCRAM-SHA-256".to_owned());
+    }
     features
         .others
         .push(Element::builder("register", "http://jabber.org/features/iq-register").build());
@@ -431,11 +455,20 @@ async fn serve(tcp: TcpStream, shared: Arc<Mutex<Shared>>) -> io::Result<()> {
         if !el.is("auth", ns::SASL) {
             continue;
         }
-        let ok = Auth::try_from(el)
-            .ok()
-            .and_then(|a| check_plain(&shared, &a.data));
+        let name = el.attr("mechanism").unwrap_or_default().to_owned();
+        let ok = match Auth::try_from(el) {
+            Ok(a) if name == "PLAIN" => check_plain(&shared, &a.data).map(|l| (l, Vec::new())),
+            Ok(a) if !lock(&shared).plain_only => {
+                let users = scram::Users(lock(&shared).users.clone());
+                match scram::mechanism(&name, users) {
+                    Some(mut m) => scram_exchange(&mut s, m.as_mut(), &a.data).await?,
+                    None => None,
+                }
+            }
+            _ => None,
+        };
         match ok {
-            Some(local) => break local,
+            Some((l, data)) => break (l, data, name),
             None => {
                 let failure = Element::builder("failure", ns::SASL)
                     .append(Element::builder("not-authorized", ns::SASL).build())
@@ -445,7 +478,9 @@ async fn serve(tcp: TcpStream, shared: Arc<Mutex<Shared>>) -> io::Result<()> {
             }
         }
     };
-    let success = Element::builder("success", ns::SASL).build();
+    let (local, success_data, mechanism) = local;
+    lock(&shared).logins.push((local.clone(), mechanism));
+    let success = Element::from(tokio_xmpp::parsers::sasl::Success { data: success_data });
     let s = s.accept_reset(&success).await?;
     let s = s.send_header(header(&domain, "s2")).await?;
     let mut features = StreamFeatures {
@@ -620,6 +655,33 @@ async fn serve(tcp: TcpStream, shared: Arc<Mutex<Shared>>) -> io::Result<()> {
         session_end(&shared, &me);
     }
     result
+}
+
+/// Wymiana SCRAM po `<auth>`: wyzwania i odpowiedzi do sukcesu (nazwa użytkownika i podpis
+/// serwera) albo odmowy (`None`).
+async fn scram_exchange(
+    s: &mut Stream,
+    m: &mut (dyn sasl::server::Mechanism + Send),
+    initial: &[u8],
+) -> io::Result<Option<(String, Vec<u8>)>> {
+    let mut data = initial.to_vec();
+    loop {
+        match scram::step(m, &data) {
+            Ok(Ok(done)) => return Ok(Some(done)),
+            Ok(Err(challenge)) => {
+                let c = tokio_xmpp::parsers::sasl::Challenge { data: challenge };
+                s.send(&Element::from(c)).await?;
+                let Some(el) = next_element(s).await else {
+                    return Ok(None);
+                };
+                match tokio_xmpp::parsers::sasl::Response::try_from(el) {
+                    Ok(r) => data = r.data,
+                    Err(_) => return Ok(None),
+                }
+            }
+            Err(()) => return Ok(None),
+        }
+    }
 }
 
 /// Koniec sesji: wyjście z pokojów, obecność „niedostępny” do kontaktów.

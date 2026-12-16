@@ -1686,6 +1686,15 @@ a wiadomości wysłane w tej chwili mogły zginąć. Hejka – ponad wzór, bez 
   odebrać”. Treść od bramki nie jest czytana. Publicznej bramki XEP-0357 → UnifiedPush nie ma (stan 2026-12):
   istniejące (p2 Conversations, Openfire Push Server) prowadzą do FCM/APNS – bramka to decyzja użytkownika (PLAN).
 
+### Logowanie SASL (ponad AQQ – etap 8b, część E, 2026-12-16)
+
+Kolejność mechanizmów: SCRAM-SHA-256-PLUS, SCRAM-SHA-1-PLUS (wiązanie kanału `tls-exporter`, tylko TLS 1.3 i tylko
+gdy serwer w `sasl-channel-binding` – XEP-0440 – ogłasza ten typ albo nie ogłasza żadnego), SCRAM-SHA-256,
+SCRAM-SHA-1 (nagłówek GS2 `y`, gdy program umie wiązać, a serwer nie ogłasza `-PLUS` – serwer wykryje usunięcie
+`-PLUS` po drodze), PLAIN. Używany jest pierwszy ogłoszony; odmowa serwera kończy próby (stan „błąd logowania”),
+bez przechodzenia na słabszy mechanizm. Odpowiedź sukcesu SCRAM musi zawierać poprawny podpis serwera – inaczej
+logowanie się nie udaje (serwer nie znał hasła). SASL2, Bind2 i FAST – jeszcze nie (PLAN, etap 8b E).
+
 ### Archiwum na serwerze (ponad AQQ – etap 8b, część C, 2026-12-09)
 
 Wzór nie pobierał historii z serwera – archiwum było tylko lokalne. Hejka uzupełnia je z archiwum serwera

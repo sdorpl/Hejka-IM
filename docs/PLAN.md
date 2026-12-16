@@ -1195,8 +1195,19 @@ zasobów (przeniesiony), reszta – własna.
 
 - ☐ **Szyfrowanie OMEMO (XEP-0384)** – wymaga nowej zależności (np. `vodozemac` albo implementacja Signal
   Protocol na licencji zgodnej z GPL-3.0); decyzja użytkownika w „Otwarte decyzje”.
-- ☐ Logowanie: SCRAM z wiązaniem kanału (`-PLUS`), SASL2 + Bind2 (XEP-0388, XEP-0386) i szybkie ponowne logowanie
-  (FAST, XEP-0484) – dziś SCRAM-SHA-1/256 i PLAIN z biblioteki `sasl`.
+- ◐ Logowanie: SCRAM z wiązaniem kanału (`-PLUS`), SASL2 + Bind2 (XEP-0388, XEP-0386) i szybkie ponowne logowanie
+  (FAST, XEP-0484). ✅ SCRAM-PLUS (2026-12-16, `hejka-xmpp/src/sasl_login.rs`): własny wybór mechanizmu zamiast
+  `client_login` z `tokio-xmpp` – `-PLUS` z wiązaniem `tls-exporter` (TLS 1.3), gdy serwer ogłasza ten typ
+  (XEP-0440), potem SCRAM bez wiązania (flaga `y`, gdy serwer nie ogłasza `-PLUS`), na końcu PLAIN; wcześniej przy
+  TLS 1.3 serwer z samym SCRAM (bez `-PLUS`) dostawał hasło przez PLAIN. Podpis serwera SCRAM sprawdzany. Serwer
+  testowy loguje SCRAM-SHA-1/256 (serwerowa część `sasl`) i – na życzenie – tylko PLAIN (test
+  `login_prefers_scram_and_falls_back_to_plain`); prawdziwe konta (test `live_login`, `--ignored`, 2026-12-16):
+  jix.im (ejabberd, TLS 1.3, SCRAM-SHA-1-PLUS) i jabster.pl (tylko PLAIN) – logowanie działa. ☐ SASL2, Bind2,
+  FAST: `tokio-xmpp` 6 (najnowszy) nie ma klienta SASL2, a `StanzaStream` sam wiąże zasób i wznawia sesję po
+  restarcie strumienia – SASL2 bez restartu i Bind2 wymagają zmian w bibliotece (łata/rozwidlenie `tokio-xmpp`
+  albo czekanie na wydanie z SASL2 – decyzja użytkownika); `xmpp-parsers` ma już elementy `sasl2`, `bind2`,
+  `fast`. Serwery kont użytkownika (jix.im, jabster.pl) SASL2 nie ogłaszają (sprawdzone 2026-12-16), więc
+  korzyść dziś – żadna.
 
 Kolejność: A (zgodność 1:1, najpierw carbons i opóźnione wiadomości), B, C, D, E. Każda pozycja to nowa strofa,
 więc w tym samym commicie walidacja na granicy danych, test na serwerze testowym (`testserver`) i wpis w

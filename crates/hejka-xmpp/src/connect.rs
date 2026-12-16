@@ -363,11 +363,16 @@ fn login<C: ServerConnector>(
             .unwrap_or_default();
         let (stream, binding) = connector.connect(&jid, ns::JABBER_CLIENT, timeouts).await?;
         let (features, stream) = stream.recv_features().await?;
-        let creds = Credentials::default()
-            .with_username(username)
-            .with_password(password)
-            .with_channel_binding(binding);
-        let stream = tokio_xmpp::client_login(stream, features.sasl_mechanisms, creds).await?;
+        let stream = crate::sasl_login::authenticate(
+            stream,
+            &features.sasl_mechanisms,
+            features.sasl_cb.as_ref(),
+            Credentials::default()
+                .with_username(username)
+                .with_password(password),
+            binding,
+        )
+        .await?;
         let header = StreamHeader {
             to: Some(Cow::Owned(jid.domain().as_str().to_owned())),
             from: None,

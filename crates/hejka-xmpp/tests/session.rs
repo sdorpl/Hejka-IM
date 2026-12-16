@@ -2124,3 +2124,22 @@ async fn push_enable_notify_and_disable() {
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(server.pushes("jan").len(), 1);
 }
+
+#[tokio::test]
+async fn login_prefers_scram_and_falls_back_to_plain() {
+    let server = server().await;
+    let (jan, mut jan_rx) = login(&server, "jan", "tajne").await;
+    assert_eq!(server.login_mechanisms("jan"), ["SCRAM-SHA-256"]);
+    jan.send(Command::Disconnect);
+    wait_for(&mut jan_rx, "Closed", |e| *e == Event::Closed).await;
+    // Złe hasło przy SCRAM – odmowa, bez ponawiania.
+    let (_h, mut rx) = spawn(config(&server, "jan", "zle")).unwrap();
+    wait_for(&mut rx, "AuthFailed", |e| {
+        matches!(e, Event::AuthFailed { .. })
+    })
+    .await;
+    // Serwer z samym PLAIN – droga zapasowa.
+    server.set_plain_only(true);
+    let (_jan, _rx) = login(&server, "jan", "tajne").await;
+    assert_eq!(server.login_mechanisms("jan"), ["SCRAM-SHA-256", "PLAIN"]);
+}
