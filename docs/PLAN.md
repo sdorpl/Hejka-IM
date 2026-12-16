@@ -2685,6 +2685,55 @@ przesunięcie w prawo zaczęte ≥ 24 px od lewej krawędzi (skrajny pas zostaje
 - Rozstrzygnięte 2026-12-15: zakładki zostają obok drzewa; uczestnicy na telefonie – panel z prawej (gest od
   prawej krawędzi i 👥); zdolności w API wtyczek – tak.
 
+### 12d – widoki telefonu: przepisanie okien komputerowych na układ mobilny ☐ (plan 2026-12-16)
+
+Zlecenie użytkownika 2026-12-16: przegląd wszystkich widoków na emulatorze (0.9.6, Android 16, ok. 50 widoków)
+i plan przepisania okien komputerowych na układ mobilny. Przegląd i zrzuty – `target/mobile-review/`
+(`PLAN-MOBILNY.md` – inwentarz i błędy, `PLAN-PRZEPISANIA.md` – wzorce i układ docelowy każdego okna; poza repo).
+Ponad AQQ (AQQ nie miał wersji na telefon) – odstępstwa do `docs/ANALIZA.md` § Android.
+
+**Decyzje użytkownika 2026-12-16:**
+- Nowe układy okien **tylko w nowym interfejsie telefonu** (`html.touch-modern`, eksperyment); domyślny interfejs
+  telefonu i komputer bez zmian; nowy interfejs zostaje opcją.
+- „Współczesne wiadomości” (potwierdzenia, poprawki, odpowiedzi, reakcje, wycofanie) **domyślnie włączone wszędzie**
+  – odstępstwo od AQQ, wyłączane w Ustawieniach → Rozmowa.
+- Wstecz na dnie stosu = przejście na pulpit z utrzymaniem połączenia; program kończy tylko „Zakończ”.
+- Ustawienia na telefonie zapisują się od razu, bez OK/Anuluj/Zastosuj.
+- „Czaty”: przełącznik **„Moje | Przeglądaj”** – „Moje” = ostatnie rozmowy i pokoje, w których jestem, od
+  najnowszej, z nieprzeczytanymi (etap 11); „Przeglądaj” = dzisiejsza przeglądarka pokoi i serwerów dodatków.
+- Powiadomienie: akcja „Odpowiedz” i treść na zablokowanym ekranie (opcja w Ustawieniach → Powiadomienia).
+- Emotki: oba warianty – znak emoji albo kod tekstowy (opcja w Ustawieniach → Emotikony).
+- Archiwum na telefonie: rozmówca → cała historia jako jedna przewijana rozmowa z nagłówkami dat (bez poziomu dni).
+- Narzędzia zaawansowane (Konsola XML, Przeglądarka usług, Ad-Hoc, Transporty): tylko doprowadzone do
+  używalności i zebrane w menu telefonu pod „Zaawansowane”, bez pełnego przepisania.
+
+**Podejście:** te same okna i ta sama logika; układ mobilny ze wspólnych komponentów (`app/ui/mobile.js`,
+`app/ui/mobile.css`, aktywne tylko pod `touch-modern`) – pasek widoku z akcjami i „⋮”, nawigacja poziomów
+w widoku (Wstecz cofa poziom), wiersze 56–72 px, akcja główna, formularz pełnoekranowy, arkusz pytania, wybór
+kontaktu, lista przestawiana, kreator krokowy, karta profilu, krótki komunikat; zmienne skórki z wartościami
+domyślnymi w `skin-contract.json`. Każde okno – funkcja `mobileLayout()` w swoim JS.
+
+- ☐ **M1 – błędy krytyczne Androida** (oba interfejsy): Wstecz kończy proces z usługą połączenia; ANR po
+  zmianie skali czcionki; puste powiadomienie bez akcji (`MessagingStyle`, „Odpowiedz”, „Oznacz jako
+  przeczytane”, kanał z wyskakiwaniem); awatar z systemowego wyboru zdjęć („nie jest obrazkiem”).
+- ☐ **Domyślne ustawienia:** współczesne wiadomości włączone; opcje treści na zablokowanym ekranie i wariantu emotek.
+- ☐ **R0 – fundament:** komponenty, spięcie z Wstecz systemu, scenariusz zrzutów okien telefonu, dwa okna próbne.
+- ☐ **R1 – pytania i formularze:** okna pytań, kreator konta, Dodaj kontakt / Wyślij do / Zaproś (wybór
+  kontaktu), Forma doręczenia, okna wtyczek (`forms.js`).
+- ☐ **R2 – listy z akcjami:** Dodatki, instalator dodatku, awatary, transfery, źródła powiadomień, sortowanie.
+- ☐ **R3 – nawigacja wielopoziomowa:** Archiwum (jedna historia z datami), Ustawienia (Wstecz do pulpitu, zapis od
+  razu, ukryte strony komputerowe), Konta.
+- ☐ **R4 – profil:** wizytówka kontaktu jako karta, moja wizytówka, kadrowanie awatara.
+- ☐ **R5 – narzędzia:** import/eksport, certyfikat, zadania, ulubione, wygląd; Konsola, Usługi, Ad-Hoc,
+  Transporty – używalne, pod „Zaawansowane”.
+- ☐ **R6 – „Czaty”: Moje | Przeglądaj.**
+- ☐ **M3 – rozmowa** (po R0, równolegle): bez samoczynnej klawiatury, błąd wysyłki w rozmowie, ☰ zawsze
+  widoczny, poziomo z klawiaturą, emotki, wiadomość głosowa.
+- ☐ **R7 – sprzątanie:** reguły `.mobile` z plików okien do `mobile.css`, skórki przykładowe na telefonie, test
+  na telefonie ARM.
+- **Kolejność:** M1 → domyślne ustawienia → R0 → R1 → R2 → R3 → R4 → R5 → R6 → R7; M3 równolegle po R0. Po każdym
+  etapie zrzuty zmienionych okien i test na emulatorze (`-gpu host`, kopia `pl.hejka.im.test`, serwer testowy).
+
 ## Android ◐
 
 Jeden kod z komputerami; różnice okien w `app/src/platform.rs`, opis budowy i działania –
