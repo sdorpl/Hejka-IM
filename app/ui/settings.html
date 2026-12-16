@@ -256,6 +256,16 @@
         <label class="check"><input type="checkbox" data-setting="emoticons.strict"> Restrykcyjnie (bez emotek wewnątrz wyrażeń)</label>
       </fieldset>
       <fieldset>
+        <legend>Wybór emotki</legend>
+        <label class="check">Wstawiaj do wiadomości:
+          <select data-setting="emoticons.insert">
+            <option value="auto">automatycznie (na telefonie znak emoji, na komputerze kod)</option>
+            <option value="code">kod tekstowy, np. :)</option>
+            <option value="char">znak emoji, np. 🙂</option>
+          </select></label>
+        <p class="help">Dotyczy okna wyboru emotek. Znak emoji wstawiają tylko emotki, które go mają (np. zestaw wbudowany) – emotki obrazkowe zawsze wstawiają kod.</p>
+      </fieldset>
+      <fieldset>
         <legend>Aktywne zestawy emotikon (wyżej – ważniejszy)</legend>
         <ul id="emot-list" class="pick-list addons"></ul>
         <div class="row">

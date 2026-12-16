@@ -2744,7 +2744,11 @@ domyślnymi w `skin-contract.json`. Każde okno – funkcja `mobileLayout()` w s
     M1.2). Edytor wczytuje teraz zdjęcie drugą drogą, gdy dekodowanie pliku zawiedzie (bajty wprost jak przy
     wysyłaniu w rozmowie, typ z treści, `<img>`), i odróżnia plik nieczytelny od nie-obrazka. ☐ Sprawdzenie
     na telefonie.
-- ☐ **Domyślne ustawienia:** współczesne wiadomości włączone; opcje treści na zablokowanym ekranie i wariantu emotek.
+- ✅ **Domyślne ustawienia** (2026-12-17): współczesne wiadomości domyślnie włączone (`chat.read_markers`,
+  `corrections`, `replies`, `reactions`, `retraction`; zapisane wcześniej wartości zostają); treść na zablokowanym
+  ekranie – opcja z M1.3 (domyślnie wł.); wariant emotek – „Wstawiaj do wiadomości” (Ustawienia → Emotikony,
+  `emoticons.insert`: automatycznie – na telefonie znak emoji, na komputerze kod; kod; znak), testy
+  `modern_messages_default_on`, `emoticon_insert_variant`.
 - ☐ **R0 – fundament:** komponenty, spięcie z Wstecz systemu, scenariusz zrzutów okien telefonu, dwa okna próbne.
 - ☐ **R1 – pytania i formularze:** okna pytań, kreator konta, Dodaj kontakt / Wyślij do / Zaproś (wybór
   kontaktu), Forma doręczenia, okna wtyczek (`forms.js`).

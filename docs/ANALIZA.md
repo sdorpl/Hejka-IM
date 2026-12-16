@@ -308,7 +308,10 @@ jak we wzorze, bez żadnej z poniższych zmian poza `/me`.
   najdłuższego wyzwalacza wewnątrz słów, słowa wyglądające na adres (`http(s)://`, `www.`, `xmpp:`) bez zmian;
   „Restrykcyjnie” – emotka tylko między odstępami albo znakami interpunkcji. Okno wyboru (wzór 362×208) jest
   warstwą o wysokości 208 px nad polem wpisywania, na całą szerokość okna; zamyka je wybór, Esc, kliknięcie poza
-  nią i ponowne „Emotki”.
+  nią i ponowne „Emotki”. Wybór wstawia pierwszy wyzwalacz (jak wzór) albo – ponad wzór, etap 12d,
+  2026-12-16 – znak emoji: opcja „Wstawiaj do wiadomości” (Ustawienia → Emotikony, `emoticons.insert`):
+  automatycznie (domyślnie – na telefonie znak, na komputerze kod), kod albo znak; emotki obrazkowe zawsze
+  wstawiają kod.
 - Dźwięki gra okno listy (zawsze otwarte). Domyślnie wyciszone „Wysłana wiadomość” i „Wysłana wiadomość
   w pokoju”. Dla pokoju „przychodząca” to wiadomość innego uczestnika, „wysłana” – odtwarzana przy wysłaniu
   (kopia od pokoju nie gra drugi raz).
@@ -1752,8 +1755,9 @@ i urządzenia konta widzą te same pokoje, a zmiany z nich trafiają do Hejki.
 ### Współczesne wiadomości (ponad AQQ – etap 8b, część D, 2026-12-09)
 
 Wzór znał tylko zwykłe wiadomości (i potwierdzenie doręczenia). Hejka obsługuje pięć rozszerzeń, każde
-włączane osobno w Ustawienia → Rozmowy → „Współczesne wiadomości”; **domyślnie wszystkie są wyłączone**, więc
-program zachowuje się jak wzór. Program ogłasza rozmówcom (możliwości klienta, XEP-0115) tylko włączone.
+włączane osobno w Ustawienia → Rozmowy → „Współczesne wiadomości”. Do 2026-12-16 domyślnie wyłączone (zachowanie
+jak wzór); od etapu 12d **domyślnie wszystkie są włączone** – odstępstwo od wzoru (decyzja użytkownika). Dotyczy
+nowych ustawień i braku klucza w pliku – zapisane wcześniej wartości (także `false`) zostają. Program ogłasza rozmówcom (możliwości klienta, XEP-0115) tylko włączone.
 
 - **Przeczytane (XEP-0333):** nasze wiadomości proszą o znacznik; rozmówca, który przeczytał, oznacza wiadomość
   i wcześniejsze – „✓✓” przy czasie (klasa `.displayed`). Znacznik wysyłamy, gdy rozmowa jest na wierzchu i okno ma

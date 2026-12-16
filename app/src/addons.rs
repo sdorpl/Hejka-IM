@@ -734,6 +734,8 @@ pub struct EmoticonsView {
     in_chat: bool,
     in_descriptions: bool,
     strict: bool,
+    /// Co wstawia okno wyboru emotek (`auto` – według platformy, rozstrzyga okno).
+    insert: hejka_core::settings::EmoticonInsert,
     sets: Vec<EmoticonSet>,
 }
 
@@ -762,6 +764,7 @@ pub fn emoticons_view(state: State<'_, AppState>, addons: State<'_, Addons>) -> 
         in_chat: e.in_chat,
         in_descriptions: e.in_descriptions,
         strict: e.strict,
+        insert: e.insert,
         sets,
     }
 }

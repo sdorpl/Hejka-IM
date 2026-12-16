@@ -1136,7 +1136,7 @@ const Hejka = (() => {
       const codes = [...map.keys()].sort((a, b) => b.length - a.length);
       emots = { ...v, map, codes };
       return emots;
-    }).catch(() => (emots = { in_chat: false, in_descriptions: false, strict: false, sets: [], map: new Map(), codes: [] }));
+    }).catch(() => (emots = { in_chat: false, in_descriptions: false, strict: false, insert: "auto", sets: [], map: new Map(), codes: [] }));
     return emotsLoading;
   }
   const emoticons = () => (emots ? Promise.resolve(emots) : emotsLoading || loadEmoticons());

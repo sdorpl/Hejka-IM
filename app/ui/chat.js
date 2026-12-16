@@ -1771,7 +1771,9 @@ document.addEventListener("keydown", (ev) => {
 
 // ------------------------------------------------------------------ wybór emotki
 // Warstwa „Wybierz emotkę…” na polu wpisywania (wzór: okno wyboru emotek 362×208): zakładka
-// na każdy włączony zestaw, kliknięcie wstawia pierwszy wyzwalacz i zamyka warstwę.
+// na każdy włączony zestaw, kliknięcie wstawia pierwszy wyzwalacz i zamyka warstwę. Ponad wzór
+// (etap 12d): opcja „emoticons.insert” – zamiast wyzwalacza znak emoji (emotki ze znakiem; „auto” –
+// znak na telefonie, kod na komputerze jak wzór).
 
 let pickerSet = 0;
 async function toggleEmoticonPicker() {
@@ -1780,6 +1782,7 @@ async function toggleEmoticonPicker() {
   const e = await Hejka.emoticons();
   if (!e.sets.length) return notice("Nie ma włączonych zestawów emotikon (Ustawienia → Emotikony).");
   pickerSet = Math.min(pickerSet, e.sets.length - 1);
+  const asChar = e.insert === "char" || (e.insert !== "code" && document.documentElement.classList.contains("mobile"));
   const grid = h("div", { class: "emots-grid" });
   const tabs = h("div", { class: "emots-tabs" }, h("span", {}, "Zestawy:"),
     e.sets.map((set, i) => h("button", { type: "button", class: i === pickerSet ? "active" : null,
@@ -1787,7 +1790,7 @@ async function toggleEmoticonPicker() {
   function fill() {
     tabs.querySelectorAll("button").forEach((b, i) => b.classList.toggle("active", i === pickerSet));
     grid.replaceChildren(...e.sets[pickerSet].items.map((item) =>
-      h("button", { type: "button", title: item.codes.join("  "), onclick: () => insertCode(item.codes[0]) },
+      h("button", { type: "button", title: item.codes.join("  "), onclick: () => insertCode(asChar && item.text ? item.text : item.codes[0]) },
         emoticonNode(item.codes[0], item))));
   }
   fill();

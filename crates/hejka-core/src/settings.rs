@@ -788,6 +788,31 @@ pub struct EmoticonSettings {
     pub strict: bool,
     /// Włączone zestawy, od najwyższego priorytetu.
     pub sets: Vec<String>,
+    /// Co wstawia okno wyboru emotek (etap 12d, ponad wzór).
+    pub insert: EmoticonInsert,
+}
+
+/// Co wstawia do pola pisania okno wyboru emotek (etap 12d, ponad wzór – decyzja użytkownika
+/// 2026-12-16: oba warianty). `Auto` – według platformy: na komputerze kod tekstowy (jak wzór),
+/// na telefonie znak emoji. `Char` dotyczy tylko emotek ze znakiem – obrazkowe zawsze wstawiają kod.
+/// Odczyt z pliku jest tolerancyjny: nieznana wartość to [`EmoticonInsert::Auto`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase", from = "String")]
+pub enum EmoticonInsert {
+    #[default]
+    Auto,
+    Code,
+    Char,
+}
+
+impl From<String> for EmoticonInsert {
+    fn from(v: String) -> Self {
+        match v.as_str() {
+            "code" => Self::Code,
+            "char" => Self::Char,
+            _ => Self::Auto,
+        }
+    }
 }
 
 impl Default for EmoticonSettings {
@@ -797,6 +822,7 @@ impl Default for EmoticonSettings {
             in_descriptions: true,
             strict: false,
             sets: vec!["standard".into()],
+            insert: EmoticonInsert::Auto,
         }
     }
 }
@@ -898,9 +924,9 @@ pub struct ChatSettings {
     pub recent_lines: u32,
     /// Prośby o uwagę (XEP-0224) w obie strony: wyłączone – nie przyjmujemy ich i sami nie wysyłamy.
     pub allow_attention: bool,
-    /// Rozszerzenia ponad wzór (domyślnie wyłączone – zachowanie jak we wzorze): znaczniki
-    /// „przeczytane” (XEP-0333), poprawianie (XEP-0308), odpowiedzi z cytatem (XEP-0461),
-    /// reakcje (XEP-0444), wycofywanie (XEP-0424).
+    /// Rozszerzenia ponad wzór (domyślnie włączone – odstępstwo od wzoru, decyzja użytkownika
+    /// 2026-12-16, etap 12d): znaczniki „przeczytane” (XEP-0333), poprawianie (XEP-0308),
+    /// odpowiedzi z cytatem (XEP-0461), reakcje (XEP-0444), wycofywanie (XEP-0424).
     pub read_markers: bool,
     pub corrections: bool,
     pub replies: bool,
@@ -961,11 +987,11 @@ impl Default for ChatSettings {
             archive: true,
             recent_lines: 10,
             allow_attention: true,
-            read_markers: false,
-            corrections: false,
-            replies: false,
-            reactions: false,
-            retraction: false,
+            read_markers: true,
+            corrections: true,
+            replies: true,
+            reactions: true,
+            retraction: true,
             remember_unread: true,
             notifications_view: true,
             recent_chats: 50,
@@ -1242,6 +1268,37 @@ mod tests {
         assert!(!old.publish_tune && !old.remember);
         let on: StatusSettings = serde_json::from_str(r#"{"publish_tune":true}"#).unwrap();
         assert!(on.publish_tune);
+    }
+
+    #[test]
+    fn modern_messages_default_on() {
+        let c = ChatSettings::default();
+        assert!(c.read_markers && c.corrections && c.replies && c.reactions && c.retraction);
+        let old: Settings = serde_json::from_str(r#"{"chat":{"send_on_enter":true}}"#).unwrap();
+        assert!(old.chat.read_markers && old.chat.retraction);
+        let off: Settings = serde_json::from_str(r#"{"chat":{"reactions":false}}"#).unwrap();
+        assert!(!off.chat.reactions && off.chat.replies);
+    }
+
+    #[test]
+    fn emoticon_insert_variant() {
+        assert_eq!(EmoticonSettings::default().insert, EmoticonInsert::Auto);
+        let old: Settings = serde_json::from_str(r#"{"emoticons":{"strict":true}}"#).unwrap();
+        assert_eq!(old.emoticons.insert, EmoticonInsert::Auto);
+        for (raw, want) in [
+            ("code", EmoticonInsert::Code),
+            ("char", EmoticonInsert::Char),
+            ("emoji", EmoticonInsert::Auto),
+            ("", EmoticonInsert::Auto),
+        ] {
+            let s: Settings =
+                serde_json::from_str(&format!(r#"{{"emoticons":{{"insert":"{raw}"}}}}"#)).unwrap();
+            assert_eq!(s.emoticons.insert, want, "{raw}");
+        }
+        assert_eq!(
+            serde_json::to_value(EmoticonInsert::Char).unwrap(),
+            serde_json::json!("char")
+        );
     }
 
     #[test]
