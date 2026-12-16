@@ -119,6 +119,15 @@ impl Net {
         }
     }
 
+    /// Polecenie dla sesji konta także w trakcie łączenia (np. odpowiedź z okna wtyczki sieci przy
+    /// logowaniu); błąd, gdy sesji nie ma.
+    pub(crate) fn send_session(&self, account: AccountId, cmd: Command) -> Result<(), String> {
+        match self.handle(account) {
+            Some(h) if h.send(cmd) => Ok(()),
+            _ => Err("Brak połączenia z serwerem".into()),
+        }
+    }
+
     /// Polecenie dla połączenia konta; błąd, gdy konto nie jest połączone.
     pub(crate) fn send(&self, account: AccountId, cmd: Command) -> Result<(), String> {
         // Sesja czekająca na wznowienie (XEP-0198) przyjmuje polecenia do kolejki.
@@ -2798,6 +2807,30 @@ fn settings_page(page: &str) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Odpowiedź z okna wtyczki trafia do sesji konta jeszcze w trakcie łączenia (logowanie wtyczki
+    /// sieci), a zwykłe polecenie – dopiero do połączonego konta; bez sesji – błąd.
+    #[test]
+    fn session_commands_reach_connecting_account() {
+        let net = Net::default();
+        let reply = || Command::Plugin {
+            name: "dialog-reply".into(),
+            data: serde_json::json!({ "request": 2, "button": "ok", "values": {} }),
+        };
+        assert!(net.send_session(AccountId(1), reply()).is_err());
+        let (h, mut rx) = Handle::channel();
+        lock(&net.handles).insert(AccountId(1), h);
+        // Konto łączy się (bez stanu „połączone” w modelu).
+        assert!(net.send(AccountId(1), reply()).is_err());
+        assert!(rx.try_recv().is_err());
+        net.send_session(AccountId(1), reply()).unwrap();
+        assert!(
+            matches!(rx.try_recv(), Ok(Command::Plugin { name, .. }) if name == "dialog-reply")
+        );
+        // Sesja zakończona (odbiornik porzucony) – błąd, nie panika.
+        drop(rx);
+        assert!(net.send_session(AccountId(1), reply()).is_err());
+    }
 
     #[test]
     fn net_groups_name_accounts_of_one_network_by_login() {

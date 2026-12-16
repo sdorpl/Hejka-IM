@@ -1673,7 +1673,11 @@ commit w programie, potem w `Hejka-GG`):
    i do 100 wierszy) i zdarzenie `dialog-reply` (`request`, `button`, wartości pól). Okno programu w stylu skórki,
    bez HTML wtyczki (rdzeń składa okno z danych, tekst ze znakami ucieczki), najwyżej jedno okno wtyczki naraz na
    konto. Dla GG: **lista aktywnych sesji** (tabela: adres, program, czas logowania; przycisk „Wyloguj”) – wzór
-   karta „Aktywne sesje”, i zapytanie o zaproszenie do konferencji.
+   karta „Aktywne sesje”, i zapytanie o zaproszenie do konferencji. Poprawka 2026-12-16 (telefon, dodatek
+   Discord): odpowiedź z okna idzie do sesji konta także w trakcie łączenia (`Net::send_session`) – okna
+   logowania wtyczki pojawiają się, zanim konto jest połączone; wcześniej odpowiedź przepadała, a każde
+   następne okno było odrzucane („okno wtyczki już jest otwarte”). Test `session_commands_reach_connecting_account`,
+   sprawdzone na emulatorze (ANALIZA „Odpowiedź z okna wtyczki w trakcie łączenia”).
 2. ✅ **Konferencje (pokoje) w sieci wtyczki** (2026-12-10 program ✅; część GG ✅ 2026-12-11 – dodatek 3.2, `rooms.rs` repozytorium GG; konferencje sprzed zalogowania otwierają się dopiero przy nowej wiadomości – `hejka-wasm` `session/rooms.rs`, test
    sesji `api3_rooms`, polecenie „Konferencja <sieć>…” w menu kontaktu i kilku kontaktów, zaproszenie jako
    pytanie bez okna dołączania, zrzut 84f scenariusza `siec-wtyczki`; w listach programu (widok „Powiadomienia”,

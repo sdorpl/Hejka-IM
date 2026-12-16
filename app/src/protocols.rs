@@ -675,8 +675,12 @@ pub fn plugin_dialog_reply(
     if !known {
         return Ok(());
     }
-    // Konto rozłączone – sesji z tym oknem już nie ma, odpowiedź nie ma dokąd trafić.
-    let _ = app.state::<crate::net::Net>().send(
+    // Do sesji konta także w trakcie łączenia: wtyczka sieci pyta oknem przy logowaniu (sposób
+    // logowania, kod weryfikacji), zanim konto jest połączone. Wcześniej odpowiedź szła tylko do
+    // połączonego konta – przepadała, sesja dalej uważała okno za otwarte i każde następne okno
+    // wtyczki kończyło się błędem „okno wtyczki już jest otwarte”. Konto rozłączone – sesji z tym
+    // oknem już nie ma, odpowiedź nie ma dokąd trafić.
+    let _ = app.state::<crate::net::Net>().send_session(
         hejka_core::account::AccountId(account),
         hejka_xmpp::Command::Plugin {
             name: "dialog-reply".into(),

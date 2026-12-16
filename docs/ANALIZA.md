@@ -1028,6 +1028,20 @@ i serwisy (SMS: `AddSMSGate`, `RemoveSMSGate`, `RenameSMSGate`, `SMSSupported`, 
 wystarcza); `LoadLastConv` (historię karty wczytuje program); `Attachments`, `LangCodeChanged`,
 `System/BeforeUnload` (Worker jest zatrzymywany bez zdarzenia – dane trzymane od razu w `storage`).
 
+### Odpowiedź z okna wtyczki w trakcie łączenia (2026-12-16)
+
+Zgłoszenie: na telefonie dodatek Discord często kończył się błędem „okno wtyczki już jest otwarte (najpierw
+„dialog-close”)”. Odtworzone na emulatorze (konto Discord bez sieci, więc bez łączenia z Discordem): dodatek
+pyta o sposób logowania, zanim konto jest połączone; po „OK” okno znikało, następne okno (E-mail i hasło)
+się nie pojawiało, a „Zaloguj” kończyło się tym błędem. Przyczyna: `plugin_dialog_reply` wysyłał odpowiedź
+przez `Net::send`, który przyjmuje polecenia tylko dla połączonego konta – odpowiedź przepadała bez śladu,
+sesja wtyczki dalej uważała okno za otwarte i odrzucała każde następne (dziennik sesji: brak `dialog-reply`,
+potem `akcja dialog: okno wtyczki już jest otwarte`). Ten sam błąd był na komputerze; na telefonie częstszy,
+bo tam konto częściej łączy się od nowa (zmiana sieci, praca w tle). Teraz odpowiedź (i „Anuluj” po zamknięciu
+okna) idzie do sesji konta, jeśli ta istnieje (`Net::send_session`); dodatek Discord 1.15.1 ponadto zamyka
+poprzednie okno przed nowym. Sprawdzone na emulatorze: po „OK” okno E-mail, „Zaloguj” przy otwartym oknie
+i po Wstecz – nowe okno bez błędu.
+
 ### Nazwa dodawanego kontaktu sieci wtyczki (2026-12-12)
 
 Kontakt sieci z wtyczki dodany bez nazwy (okno „Dodaj kontakt” albo zaproszenie z okna rozmowy z obcym)
