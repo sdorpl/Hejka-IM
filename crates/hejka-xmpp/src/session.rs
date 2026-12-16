@@ -37,6 +37,7 @@ pub(crate) mod jingle;
 mod mam;
 pub(crate) mod muc;
 pub(crate) mod profile;
+pub mod push;
 pub(crate) mod services;
 
 use crate::connect::{Link, Status};
@@ -99,6 +100,8 @@ enum Pending {
     /// Rozmowa (numer): zapytanie Jingle RTP; serwery STUN/TURN (XEP-0215).
     CallIq(u32),
     ExtDisco(u32),
+    /// Włączenie (`true`) albo wyłączenie powiadomień push (XEP-0357).
+    Push(bool),
 }
 
 /// Najwięcej zapytań IQ czekających naraz (ochrona przed rozrostem przy cichym serwerze).
@@ -175,6 +178,8 @@ struct Session {
     jingle: jingle::Transfers,
     /// Rozmowy głosowe i wideo.
     calls: calls::Calls,
+    /// Powiadomienia push (XEP-0357): żądane i włączone na serwerze w tym połączeniu.
+    push: push::Push,
     ev: mpsc::UnboundedSender<Event>,
 }
 
@@ -246,6 +251,7 @@ pub(crate) async fn run(
         register_forms: HashMap::new(),
         jingle: jingle::Transfers::new(jingle_tx),
         calls: calls::Calls::new(),
+        push: push::Push::default(),
         ev,
     };
 
@@ -309,6 +315,7 @@ pub(crate) async fn run(
                     s.enable_carbons().await;
                     s.files_online().await;
                     s.rejoin_rooms().await;
+                    s.push_online().await;
                     s.resend(resend).await;
                 }
                 Some(StreamEvent::Stream(Connectivity::Suspended)) => {
@@ -451,6 +458,8 @@ pub(crate) async fn run(
                     s.call_candidate(call, &mid, &candidate).await
                 }
                 Some(Command::CallServers { call }) => s.call_servers(call).await,
+                Some(Command::SetPush(target)) => s.set_push(target).await,
+                Some(Command::Ping) => s.ping_server().await,
                 Some(Command::FetchAvatar { .. } | Command::PublishAvatar(_)) => {}
                 Some(Command::Submit { query, jid, answer, legacy }) if s.online => {
                     s.submit(query, &jid, answer, legacy).await;
@@ -883,6 +892,7 @@ impl Session {
                 Some(Pending::AdHoc(jid, node)) => self.adhoc_result(jid, node, payload),
                 Some(Pending::SelfPing(room)) => self.self_ping_result(room, None).await,
                 Some(Pending::Mam) => self.mam_result(payload).await,
+                Some(Pending::Push(enable)) => self.push_result(enable, None),
                 Some(Pending::Bookmarks(store)) => self.bookmarks_result(store, payload).await,
                 Some(Pending::BookmarkSet) => {}
                 Some(Pending::Plugin(request)) => self.plugin_iq_result(request, payload),
@@ -994,6 +1004,7 @@ impl Session {
                 Some(Pending::AdHoc(jid, node)) => self.adhoc_error(jid, node, &error),
                 Some(Pending::SelfPing(room)) => self.self_ping_result(room, Some(&error)).await,
                 Some(Pending::Mam) => self.mam_error(&error).await,
+                Some(Pending::Push(enable)) => self.push_result(enable, Some(&error)),
                 Some(Pending::Bookmarks(store)) => self.bookmarks_error(store, &error).await,
                 // Serwer nie przyjął zmiany – przy następnym połączeniu lista z serwera ją pokaże.
                 Some(Pending::BookmarkSet) => {}

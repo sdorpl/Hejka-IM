@@ -470,6 +470,31 @@ pub struct ProxySettings {
 pub struct NetworkSettings {
     pub proxy: ProxySettings,
     pub trusted_certs: Vec<String>,
+    /// Bramka powiadomień push (XEP-0357, Android): adres usługi bez zasobu (`push.example.org`);
+    /// pusty – bez push, stałe połączenie w usłudze w tle.
+    pub push_gateway: String,
+}
+
+/// Adres bramki push: domena albo `nazwa@domena`, małe litery, cyfry, `.`, `-`, `_`, do 255 znaków.
+pub fn valid_push_gateway(s: &str) -> bool {
+    let (local, domain) = s.split_once('@').unwrap_or(("x", s));
+    let part = |p: &str, dots: bool| {
+        !p.is_empty()
+            && p.chars().all(|c| {
+                c.is_ascii_lowercase()
+                    || c.is_ascii_digit()
+                    || c == '-'
+                    || c == '_'
+                    || (dots && c == '.')
+            })
+    };
+    s.len() <= 255
+        && part(local, true)
+        && part(domain, true)
+        && domain.contains('.')
+        && !domain.starts_with('.')
+        && !domain.ends_with('.')
+        && !domain.contains("..")
 }
 
 /// Zapamiętane opisy (lista w oknie zmiany opisu).
@@ -1062,6 +1087,12 @@ impl Settings {
         if p.host.is_empty() || p.port == 0 {
             p.kind = ProxyKind::None;
         }
+        let gw = self.network.push_gateway.trim().to_lowercase();
+        self.network.push_gateway = if valid_push_gateway(&gw) {
+            gw
+        } else {
+            String::new()
+        };
         let certs = &mut self.network.trusted_certs;
         certs.iter_mut().for_each(|c| *c = c.trim().to_uppercase());
         certs.retain(|c| is_fingerprint(c));
@@ -1171,6 +1202,32 @@ pub fn clean_group_list(list: &mut Vec<String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn push_gateway_is_checked() {
+        for ok in ["push.example.org", "up@push.example.org", "p-2.x_y.pl"] {
+            assert!(valid_push_gateway(ok), "{ok}");
+        }
+        for bad in [
+            "",
+            "example",
+            "push.example.org/zasob",
+            ".x.pl",
+            "x..pl",
+            "a@b@c.pl",
+            "Push.pl",
+            "x .pl",
+        ] {
+            assert!(!valid_push_gateway(bad), "{bad}");
+        }
+        let mut s = Settings::default();
+        s.network.push_gateway = "  Push.Example.ORG ".into();
+        s.sanitize();
+        assert_eq!(s.network.push_gateway, "push.example.org");
+        s.network.push_gateway = "zła bramka".into();
+        s.sanitize();
+        assert_eq!(s.network.push_gateway, "");
+    }
 
     #[test]
     fn tune_publishing_is_off_by_default() {

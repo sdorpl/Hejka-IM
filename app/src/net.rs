@@ -253,6 +253,9 @@ pub fn connect(app: &AppHandle, account: AccountId) {
     lock(&net.resource_chats).insert(account, chats.clone());
     handle.send(Command::ResourceChats(chats));
     lock(&net.handles).insert(account, handle);
+    if acc.protocol.is_none() {
+        crate::push::on_connect(app, account, &acc.jid);
+    }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         while let Some(ev) = rx.recv().await {
@@ -538,6 +541,11 @@ fn archive_amend(
     }
 }
 
+/// Stan kont zmieniony poza modelem (push): usługa w tle i okna.
+pub(crate) fn accounts_changed(app: &AppHandle) {
+    emit(app, vec![Ui::AccountsChanged]);
+}
+
 /// Włączone rozszerzenia wiadomości z ustawień rozmowy.
 pub(crate) fn extras_of(c: &hejka_core::settings::ChatSettings) -> hejka_xmpp::Extras {
     hejka_xmpp::Extras {
@@ -794,8 +802,9 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
             }
             Ui::AccountsChanged => {
                 crate::tray::refresh(app);
-                let status =
-                    crate::platform::background_text(app.state::<Net>().model().conn.values());
+                let status = crate::platform::background_text(
+                    app.state::<Net>().model().background_states(),
+                );
                 crate::platform::set_background_connection(app, status);
                 app.emit("accounts-changed", ())
             }

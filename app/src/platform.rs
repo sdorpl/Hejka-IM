@@ -1072,6 +1072,40 @@ mod android {
         });
     }
 
+    /// Kanał powiadomień push (UnifiedPush, `HejkaPushService.kt`): adres od dystrybutora
+    /// i obudzenia – obce dane, sprawdza `push::parse`. Po wczytaniu stanu programu.
+    pub fn push_attach(app: &AppHandle) {
+        let Some(handle) = plugin(app) else {
+            return;
+        };
+        let push_app = app.clone();
+        let pushes: Channel<serde_json::Value> = Channel::new(move |body| {
+            if let InvokeResponseBody::Json(json) = body
+                && let Some(msg) = crate::push::parse(&json)
+            {
+                let app = push_app.clone();
+                std::thread::spawn(move || crate::push::from_system(&app, msg));
+            }
+            Ok(())
+        });
+        let _ = handle.run_mobile_plugin::<serde_json::Value>(
+            "setPushHandler",
+            serde_json::json!({ "handler": pushes }),
+        );
+    }
+
+    /// Rejestracja w dystrybutorze UnifiedPush (`true`) albo wyrejestrowanie.
+    pub fn set_push(app: &AppHandle, enabled: bool) {
+        if let Some(handle) = plugin(app) {
+            std::thread::spawn(move || {
+                let _ = handle.run_mobile_plugin::<serde_json::Value>(
+                    "setPushEnabled",
+                    serde_json::json!({ "enabled": enabled }),
+                );
+            });
+        }
+    }
+
     #[derive(serde::Deserialize)]
     struct Battery {
         unrestricted: bool,
@@ -1334,12 +1368,31 @@ pub fn set_background_connection(app: &AppHandle, status: Option<String>) {
     let _ = (app, status);
 }
 
+/// Android: powiadomienia push potrzebne (bramka w ustawieniach) – rejestracja w dystrybutorze
+/// UnifiedPush, inaczej wyrejestrowanie. Na komputerach nic nie robi.
+pub fn set_push(app: &AppHandle, enabled: bool) {
+    #[cfg(target_os = "android")]
+    android::set_push(app, enabled);
+    #[cfg(not(target_os = "android"))]
+    let _ = (app, enabled);
+}
+
+/// Android: kanał powiadomień push z systemu (po wczytaniu stanu programu).
+pub fn push_attach(app: &AppHandle) {
+    #[cfg(target_os = "android")]
+    android::push_attach(app);
+    #[cfg(not(target_os = "android"))]
+    let _ = app;
+}
+
 #[derive(Serialize)]
 pub struct Background {
     /// Ustawienie dotyczy tego systemu (Android).
     supported: bool,
     /// System nie usypia programu (wyjątek od optymalizacji baterii).
     unrestricted: bool,
+    /// Powiadomienia push: bramka, dystrybutor, tryb kont.
+    push: crate::push::Status,
 }
 
 /// Ustawienia → Ogólne → „Działanie w tle” (Android): czy program ma wyjątek od oszczędzania baterii.
@@ -1351,14 +1404,15 @@ pub async fn background_status(app: AppHandle) -> Background {
         Background {
             supported: unrestricted.is_some(),
             unrestricted: unrestricted.unwrap_or(false),
+            push: crate::push::status(&app),
         }
     }
     #[cfg(not(target_os = "android"))]
     {
-        let _ = app;
         Background {
-            supported: false,
+            supported: crate::platform::test_phone(),
             unrestricted: false,
+            push: crate::push::status(&app),
         }
     }
 }

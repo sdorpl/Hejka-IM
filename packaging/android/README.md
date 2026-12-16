@@ -146,6 +146,15 @@ jeszcze pozwala) i w `onResume`. Wyjątek od oszczędzania baterii (Doze): syste
 starcie usługi, potem przycisk w Ustawienia → Ogólne → „Działanie w tle” (komendy `background_status`,
 `background_request` → plugin; JS nie ma dostępu do pluginu).
 
+Powiadomienia push (etap 8b B): z bramką w Ustawienia → Ogólne → „Działanie w tle” program rejestruje się
+w dystrybutorze UnifiedPush telefonu (`HejkaPushService.kt`, łącznik `org.unifiedpush.android:connector`, Apache-2.0
+– dopisywany do `app/build.gradle.kts` przez `tools/build-android.sh`), a adres od dystrybutora przekazuje serwerom
+kont (XEP-0357, `app/src/push.rs`). Konta z push nie trzymają usługi pierwszoplanowej; obudzenie przez dystrybutora
+– ping serwerów i wznowienie sesji, proces zamknięty – powiadomienie „Nowe wiadomości”. Sprawdzenie na emulatorze:
+ntfy z F-Droid jako dystrybutor (emulator potrzebuje sieci: `adb shell svc wifi enable`), serwer testowy z bramką
+`push.hejka.test` (polecenia na wejściu: `cut jan` – zerwanie sesji, `pushes jan` – wysłane powiadomienia),
+`adb shell am freeze pl.hejka.im.test` – proces zamrożony jak po zejściu z ekranu.
+
 Treść stałego powiadomienia usługi liczy rdzeń ze stanu kont (`platform::background_text`: „Łączenie…”,
 „Brak połączenia – ponawianie próby”, „Połączono…”, „Połączono 1 z 2 kont, 1 ponawia próbę”) i wysyła razem
 z poleceniem `setConnected`; działająca usługa podmienia powiadomienie od razu.

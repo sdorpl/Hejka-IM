@@ -22,6 +22,7 @@ mod news;
 mod platform;
 mod plugins;
 mod protocols;
+mod push;
 mod recent;
 mod register;
 mod room_list;
@@ -127,6 +128,7 @@ pub fn run() {
             app.manage(auto::Idle::default());
             app.manage(state);
             app.manage(net::Net::default());
+            app.manage(push::Push::default());
             app.manage(services::Services::default());
             app.manage(protocols::Dialogs::default());
             app.manage(register::Registrations::default());
@@ -139,6 +141,7 @@ pub fn run() {
             app.manage(platform::Views::default());
             platform::ask_notifications(app.handle());
             platform::init_dns();
+            push::init(app.handle());
             app.manage(impexp::Tasks::default());
             app.manage(files::Files::default());
             files::clean_temp(app.handle());

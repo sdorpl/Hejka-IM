@@ -1673,6 +1673,18 @@ a wiadomości wysłane w tej chwili mogły zginąć. Hejka – ponad wzór, bez 
 - Sprawdzanie obecności w pokojach (XEP-0410): po 7,5 min ciszy w pokoju program pinguje własny adres w pokoju;
   odpowiedź „nie ma cię” (np. usługa pokojów się zrestartowała) = ponowne wejście z tym samym pseudonimem, bez
   historii; serwer bez pingu do uczestników albo chwilowo nieosiągalny – bez zmian.
+- Powiadomienia push na Androidzie (XEP-0357 + UnifiedPush, 2026-12-16): Ustawienia → Ogólne → „Działanie w tle”,
+  pole „Bramka powiadomień push” (adres usługi XEP-0357, domyślnie puste). Z bramką program rejestruje się
+  w dystrybutorze UnifiedPush telefonu (np. ntfy), dostaje adres `https://…` i po każdym połączeniu konta Jabbera
+  wysyła serwerowi `enable` (bramka, węzeł – 32 znaki skrótu SHA-256 adresu i konta, adres UnifiedPush w polu
+  `endpoint` formularza `pubsub#publish-options` – umowa z bramką, XEP-0357 zostawia ją bramce). Tryb konta sam:
+  serwer przyjął `enable` – powiadomienia push (konto nie trzyma usługi pierwszoplanowej, stałe powiadomienie
+  „Połączono” znika, gdy wszystkie konta mają push); inaczej stałe połączenie jak dotąd. Strona pokazuje tryb
+  każdego konta z powodem (brak bramki, brak dystrybutora, serwer bez XEP-0357…). Powiadomienie od dystrybutora
+  budzi program: rdzeń pinguje serwery kont z push (zerwane łącze – wznowienie sesji XEP-0198 i wiadomości z kolejki
+  serwera jako zwykłe powiadomienia); proces zamknięty przez system – powiadomienie „Nowe wiadomości – dotknij, aby
+  odebrać”. Treść od bramki nie jest czytana. Publicznej bramki XEP-0357 → UnifiedPush nie ma (stan 2026-12):
+  istniejące (p2 Conversations, Openfire Push Server) prowadzą do FCM/APNS – bramka to decyzja użytkownika (PLAN).
 
 ### Archiwum na serwerze (ponad AQQ – etap 8b, część C, 2026-12-09)
 

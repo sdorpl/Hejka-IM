@@ -24,6 +24,7 @@ pub fn settings_update(app: AppHandle, patch: SettingsPatch) -> Result<Settings,
     crate::addons::check_patch(&app.state::<crate::addons::Addons>(), &patch)?;
     let skin = patch.skin.is_some() || patch.appearance.is_some();
     let chat = patch.chat.is_some();
+    let gateway_before = app.state::<AppState>().settings().network.push_gateway;
     let notify = patch.notify.is_some();
     let touch_before = app.state::<AppState>().settings().touch;
     let tune_before = app.state::<AppState>().settings().statuses.publish_tune;
@@ -37,6 +38,9 @@ pub fn settings_update(app: AppHandle, patch: SettingsPatch) -> Result<Settings,
     }
     if chat {
         net::apply_extras(&app);
+    }
+    if settings.network.push_gateway != gateway_before {
+        crate::push::apply(&app);
     }
     if chat || notify {
         crate::recent::settings_changed(&app);

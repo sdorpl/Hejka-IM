@@ -8,6 +8,9 @@
 //! `kontakt00001@<domena>` w 20 grupach; polecenia ze standardowego wejścia, jedno w wierszu:
 //! `online N` – N pierwszych kontaktów dostępnych naraz, `burst N` – N obecności ze zmienionym stanem
 //! i opisem, `offline N` – N niedostępnych. Każde polecenie wypisuje czas wysłania (ms od 1970).
+//! Zawsze (także bez `--roster`): `cut nazwa` – zerwanie połączeń konta z sesją czekającą na
+//! wznowienie (XEP-0198; jak telefon uśpiony bez sieci), `pushes nazwa` – wysłane powiadomienia push
+//! (XEP-0357; bramka `push.<domena>` wywołuje adres UnifiedPush z `enable`).
 
 use std::io::BufRead;
 use std::net::SocketAddr;
@@ -120,7 +123,7 @@ async fn run() -> Result<(), String> {
     }
     println!("Serwer testowy XMPP: {} (domena {domain})", server.addr());
     let server = Arc::new(server);
-    if roster > 0 {
+    {
         let (server, domain) = (Arc::clone(&server), domain.clone());
         std::thread::spawn(move || perf_commands(&server, &owner, &domain, roster));
     }
@@ -137,6 +140,18 @@ fn perf_commands(server: &TestServer, owner: &str, domain: &str, roster: usize) 
     let mut round = 0usize;
     for line in std::io::stdin().lock().lines() {
         let Ok(line) = line else { break };
+        let mut it = line.split_whitespace();
+        match (it.next(), it.next()) {
+            (Some("cut"), Some(name)) => {
+                println!("cut {name}: {}", server.cut(name, true));
+                continue;
+            }
+            (Some("pushes"), Some(name)) => {
+                println!("pushes {name}: {:?}", server.pushes(name));
+                continue;
+            }
+            _ => {}
+        }
         let mut it = line.split_whitespace();
         let (Some(cmd), Some(n)) = (it.next(), it.next().and_then(|n| n.parse::<usize>().ok()))
         else {

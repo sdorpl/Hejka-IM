@@ -88,6 +88,18 @@ async fn serve_http(s: tokio::net::TcpStream, uploads: Uploads) -> std::io::Resu
                 .as_bytes()
                 .to_vec()
         }
+        // Adres UnifiedPush bramki serwera testowego (XEP-0357, `testserver/push.rs`): zapis treści.
+        "POST" if length <= 4096 => {
+            let mut body = vec![0u8; length as usize];
+            r.read_exact(&mut body).await?;
+            uploads
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(format!("POST {path}"), body);
+            "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n"
+                .as_bytes()
+                .to_vec()
+        }
         "GET" => match uploads.lock().unwrap_or_else(|e| e.into_inner()).get(&path) {
             Some(body) => {
                 let mut v = format!(

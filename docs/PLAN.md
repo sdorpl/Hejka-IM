@@ -1137,8 +1137,19 @@ zasobów (przeniesiony), reszta – własna.
   (nie „błąd logowania”), koniec prób, komunikat jak w AQQ („Utracono połączenie z serwerem Jabbera.” / „Nazwa
   serwera:” / „Powód:” z tekstem serwera) tylko, gdy serwer podał powód. Zasób domyślny stały (`Hejka`, wzór:
   `AQQ`) – jak w AQQ zmienia się go w ustawieniach konta.
-- ☐ **Powiadomienia na Androidzie w tle (push XEP-0357 i usługa w tle)** – wszystkie decyzje podjęte 2026-12-09,
-  gotowe do pracy.
+- ◐ **Powiadomienia na Androidzie w tle (push XEP-0357 i usługa w tle)** – wszystkie decyzje podjęte 2026-12-09.
+  Stan 2026-12-16: ✅ usługa pierwszoplanowa (tryb 3, od etapu 8b); ✅ XEP-0357 w `hejka-xmpp` (`Command::SetPush`,
+  `Event::Push`, włączenie po każdym połączeniu, `Command::Ping` po obudzeniu; serwer testowy z bramką
+  `push.<domena>` wywołującą adres UnifiedPush, test `push_enable_notify_and_disable`); ✅ UnifiedPush na Androidzie
+  (`HejkaPushService.kt`, łącznik 3.3.6, `app/src/push.rs`): pole „Bramka powiadomień push” w Ustawienia → Ogólne →
+  „Działanie w tle”, tryb każdego konta z powodem, konta z push nie trzymają usługi; sprawdzone na emulatorze
+  (kopia `pl.hejka.im.test`, dystrybutor ntfy z F-Droid i ntfy.sh, proces zamrożony `am freeze` i zerwana sesja –
+  wiadomość dotarła jako zwykłe powiadomienie; proces zamknięty – powiadomienie „Nowe wiadomości – dotknij, aby
+  odebrać”). ☐ **bramka** – publicznej bramki XEP-0357 → UnifiedPush nie ma (p2 Conversations i Openfire Push
+  Server prowadzą do FCM/APNS), więc decyzja użytkownika: własna bramka (np. mały komponent XMPP na serwerze
+  konta, umowa – pole `endpoint` w opcjach publikacji, `docs/ANALIZA.md`) albo moduł serwera; do tego czasu push
+  działa tylko z bramką podaną ręcznie. ☐ **FCM** – wymaga projektu Firebase użytkownika
+  (`google-services.json`, klucz serwera dla bramki) – kod nie powstał, kluczy nie zgadujemy. ☐ test na telefonie.
   - **Tryb – osobno dla każdego konta, wybierany sam i pokazywany użytkownikowi** (pierwszy, który zadziała):
     1. **UnifiedPush** (sposób główny; otwarty standard, bez Google, zgodny z GPL i F-Droid) – gdy telefon ma
        dystrybutor (np. ntfy);

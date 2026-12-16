@@ -826,7 +826,16 @@ async function loadBackground() {
     ? "System nie usypia programu – wiadomości docierają także przy wyłączonym ekranie."
     : "System może uśpić program przy wyłączonym ekranie (oszczędzanie baterii).";
   $("#background-request").disabled = b.unrestricted;
+  // Tryb każdego konta Jabbera: powiadomienia push albo stałe połączenie (z powodem) – tylko tekst.
+  const list = $("#background-push");
+  list.replaceChildren(...(b.push?.accounts || []).map((a) => {
+    const li = document.createElement("li");
+    li.textContent = `${a.jid}: ${a.reason}`;
+    return li;
+  }));
 }
+listen("accounts-changed", () => loadBackground());
+listen("settings-changed", () => loadBackground());
 $("#background-request").addEventListener("click", () => invoke("background_request").catch(notice));
 document.addEventListener("visibilitychange", () => { if (!document.hidden) loadBackground(); });
 

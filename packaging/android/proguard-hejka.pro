@@ -4,3 +4,4 @@
 # (NoSuchMethodError, wydanie 0.8.7). Zachowujemy własne klasy i klasy Tauri.
 -keep class pl.hejka.im.** { *; }
 -keep class app.tauri.** { *; }
+-keep class org.unifiedpush.** { *; }

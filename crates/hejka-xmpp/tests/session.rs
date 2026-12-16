@@ -2049,3 +2049,78 @@ async fn contact_resources_priority_and_resource_chat() {
     .await;
     assert!(matches!(ev, Event::Message { ref from, .. } if from == "ola@hejka.test"));
 }
+
+#[tokio::test]
+async fn push_enable_notify_and_disable() {
+    let server = server().await;
+    let (jan, mut jan_rx) = login(&server, "jan", "tajne").await;
+    let endpoint = format!("{}/up/jan-telefon", server.http_base());
+    let target = hejka_xmpp::PushTarget {
+        service: "push.hejka.test".into(),
+        node: "wezel-1".into(),
+        endpoint: endpoint.clone(),
+    };
+    // Zły adres z zewnątrz – odrzucony przed wysłaniem.
+    jan.send(Command::SetPush(Some(hejka_xmpp::PushTarget {
+        service: "push.hejka.test/zasob".into(),
+        ..target.clone()
+    })));
+    wait_for(&mut jan_rx, "odrzucona bramka", |e| {
+        matches!(e, Event::Push(hejka_xmpp::PushState::Unsupported(_)))
+    })
+    .await;
+    jan.send(Command::SetPush(Some(target.clone())));
+    wait_for(&mut jan_rx, "push włączony", |e| {
+        *e == Event::Push(hejka_xmpp::PushState::Enabled)
+    })
+    .await;
+
+    // Połączony Jan – bez powiadomień.
+    let (ola, mut ola_rx) = login(&server, "ola", "haslo").await;
+    ola.send(message("jan@hejka.test", "Jesteś?", "o1"));
+    wait_for(&mut jan_rx, "wiadomość", |e| {
+        matches!(e, Event::Message { .. })
+    })
+    .await;
+    assert!(server.pushes("jan").is_empty());
+
+    // Jan rozłączony – serwer budzi go przez bramkę i adres UnifiedPush.
+    jan.send(Command::Disconnect);
+    wait_for(&mut jan_rx, "Closed", |e| *e == Event::Closed).await;
+    ola.send(message("jan@hejka.test", "Obudź się", "o2"));
+    let woke = async {
+        loop {
+            if server
+                .uploaded()
+                .iter()
+                .any(|(k, _)| k == "POST /up/jan-telefon")
+            {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    };
+    tokio::time::timeout(WAIT, woke)
+        .await
+        .expect("bramka nie wywołała adresu UnifiedPush");
+    assert_eq!(server.pushes("jan"), vec!["wezel-1".to_owned()]);
+
+    // Po ponownym połączeniu program włącza push sam; wyłączenie – koniec powiadomień.
+    let (jan, mut jan_rx) = login(&server, "jan", "tajne").await;
+    jan.send(Command::SetPush(Some(target)));
+    wait_for(&mut jan_rx, "push włączony", |e| {
+        *e == Event::Push(hejka_xmpp::PushState::Enabled)
+    })
+    .await;
+    jan.send(Command::SetPush(None));
+    wait_for(&mut jan_rx, "push wyłączony", |e| {
+        *e == Event::Push(hejka_xmpp::PushState::Disabled)
+    })
+    .await;
+    jan.send(Command::Disconnect);
+    wait_for(&mut jan_rx, "Closed", |e| *e == Event::Closed).await;
+    ola.send(message("jan@hejka.test", "Cisza", "o3"));
+    wait_for(&mut ola_rx, "echo", |_| true).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(server.pushes("jan").len(), 1);
+}

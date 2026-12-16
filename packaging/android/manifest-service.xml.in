@@ -7,3 +7,11 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Utrzymywanie połączenia komunikatora XMPP, żeby wiadomości docierały, gdy aplikacja jest w tle" />
         </service>
+        <!-- Hejka IM: powiadomienia push UnifiedPush (packaging/android/HejkaPushService.kt) -->
+        <service
+            android:name=".HejkaPushService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="org.unifiedpush.android.connector.PUSH_EVENT" />
+            </intent-filter>
+        </service>

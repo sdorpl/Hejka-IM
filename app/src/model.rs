@@ -362,6 +362,8 @@ pub struct Model {
     /// Konta z zerwanym połączeniem, których sesja czeka na wznowienie (XEP-0198): lista
     /// kontaktów zostaje, wiadomości idą do kolejki.
     pub suspended: BTreeSet<AccountId>,
+    /// Stan powiadomień push kont (XEP-0357; Android): włączone – usługa w tle niepotrzebna.
+    pub push: BTreeMap<AccountId, hejka_xmpp::PushState>,
     /// Ostatnie rozmowy i trwałe nieprzeczytane (etap 11); zapis – `net.rs`, gdy `recent_dirty`.
     pub recent: Recent,
     pub recent_dirty: bool,
@@ -929,10 +931,21 @@ impl Model {
         Some(mid)
     }
 
+    /// Stany kont, dla których program musi trzymać połączenie w tle (Android: usługa
+    /// pierwszoplanowa) – bez kont z włączonymi powiadomieniami push (XEP-0357).
+    pub fn background_states(&self) -> Vec<&ConnState> {
+        self.conn
+            .iter()
+            .filter(|(a, _)| self.push.get(a) != Some(&hejka_xmpp::PushState::Enabled))
+            .map(|(_, s)| s)
+            .collect()
+    }
+
     /// Usuwa wszystko, co dotyczy usuniętego konta.
     pub fn forget_account(&mut self, account: AccountId) {
         self.roster.remove_account(account);
         self.conn.remove(&account);
+        self.push.remove(&account);
         self.chats.retain(|c| c.account != account.0);
         self.auth_requests.retain(|(a, ..)| *a != account);
         self.blocked.remove(&account);
@@ -1286,6 +1299,10 @@ impl Model {
             | Event::PluginIqResult { .. }
             | Event::PluginExtension { .. }
             | Event::RosterCache(_) => {}
+            Event::Push(state) => {
+                self.push.insert(account, state);
+                ui.push(Ui::AccountsChanged);
+            }
             Event::Suspended => {
                 self.suspended.insert(account);
                 self.conn.insert(account, ConnState::Connecting);

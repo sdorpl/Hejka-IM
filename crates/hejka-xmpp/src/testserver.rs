@@ -39,6 +39,7 @@ mod bookmarks;
 mod files;
 mod mam;
 mod muc;
+mod push;
 mod register;
 mod services;
 
@@ -89,6 +90,10 @@ struct Shared {
     /// Wersje list kontaktów (XEP-0237) i liczba wysłanych pełnych list.
     roster_vers: HashMap<String, u64>,
     roster_full: u64,
+    /// Powiadomienia push (XEP-0357): włączone bramki według nazwy użytkownika i wysłane
+    /// powiadomienia (użytkownik, węzeł).
+    push: HashMap<String, Vec<push::Registration>>,
+    pushes: Vec<(String, String)>,
 }
 
 /// Sesja czekająca na wznowienie.
@@ -303,6 +308,22 @@ impl TestServer {
         let st = lock(&self.shared);
         let files = st.uploads.lock().unwrap_or_else(|e| e.into_inner());
         files.iter().map(|(k, v)| (k.clone(), v.clone())).collect()
+    }
+
+    /// Powiadomienia push (XEP-0357) wysłane dla konta `local` – węzły bramek po kolei.
+    pub fn pushes(&self, local: &str) -> Vec<String> {
+        lock(&self.shared)
+            .pushes
+            .iter()
+            .filter(|(l, _)| l == local)
+            .map(|(_, n)| n.clone())
+            .collect()
+    }
+
+    /// Adres bazowy serwera HTTP serwera testowego (adresy UnifiedPush bramki `push.<domena>`
+    /// w testach: `<adres>/up/…`; odebrane – w [`Self::uploaded`] pod kluczem `POST /up/…`).
+    pub fn http_base(&self) -> String {
+        lock(&self.shared).http_base.clone()
     }
 
     /// Zrywa połączenia konta `local` (jak utrata sieci w telefonie). `keep` – sesje z Stream
@@ -757,6 +778,9 @@ fn handle(shared: &Mutex<Shared>, me: &FullJid, el: Element) -> Option<Element> 
         if let Some(reply) = services::iq(&mut lock(shared), me, &iq) {
             return reply;
         }
+        if let Some(reply) = push::iq(&mut lock(shared), me, &iq) {
+            return reply;
+        }
         return handle_iq(shared, me, iq);
     }
     if el.is("presence", ns::JABBER_CLIENT) {
@@ -862,6 +886,11 @@ fn handle(shared: &Mutex<Shared>, me: &FullJid, el: Element) -> Option<Element> 
                     let _ = s.tx.send(carbon(jid, false, &m));
                 }
             }
+        }
+        drop(st);
+        // Adresat bez żywego połączenia – powiadomienie push (XEP-0357).
+        if !m.bodies.is_empty() && to.domain().as_str() == lock(shared).domain {
+            push::notify(&mut lock(shared), &target);
         }
     }
     None

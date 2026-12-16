@@ -61,6 +61,9 @@
         <p id="background-state" class="help"></p>
         <p class="help">Połączenie trzyma powiadomienie „Połączono”. Bez wyjątku od oszczędzania baterii system po kilkunastu minutach bez ekranu odcina programowi sieć i wiadomości przestają docierać.</p>
         <button type="button" class="button" id="background-request">Wyłącz oszczędzanie baterii dla Hejka IM…</button>
+        <label class="check">Bramka powiadomień push <input type="text" maxlength="255" data-setting="network.push_gateway" data-text placeholder="push.example.org" autocomplete="off" spellcheck="false"></label>
+        <p class="help">Z bramką i dystrybutorem UnifiedPush w telefonie (np. ntfy) serwer konta budzi program powiadomieniem (XEP-0357) – bez stałego powiadomienia „Połączono”. Konto, którego serwer tego nie obsługuje, zostaje przy stałym połączeniu.</p>
+        <ul id="background-push" class="help"></ul>
       </fieldset>
     </section>
 

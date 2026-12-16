@@ -113,9 +113,14 @@ cp -rf "$root/app/icons/android/." "$gen/app/src/main/res/"
 # Aktywność (paski systemu, Wstecz, bateria), usługa połączenia w tle i plugin, przez który włącza ją
 # rdzeń w Ruście (packaging/android/*.kt).
 src_dir="$gen/app/src/main/java/pl/hejka/im"
-for f in MainActivity ConnectionService ConnectionPlugin; do
+for f in MainActivity ConnectionService ConnectionPlugin HejkaPushService; do
     cp -f "$root/packaging/android/$f.kt" "$src_dir/$f.kt"
 done
+# Starszy app/gen/android (sprzed powiadomień push) – usługi wstawiane od nowa.
+if grep -q "Hejka IM: usługa pierwszoplanowa" "$manifest" && ! grep -q "HejkaPushService" "$manifest"; then
+    awk '/<!-- Hejka IM: usługa pierwszoplanowa/ { skip = 1 } skip && /<\/service>/ { skip = 0; next } !skip' \
+        "$manifest" >"$manifest.tmp" && mv "$manifest.tmp" "$manifest"
+fi
 if ! grep -q "Hejka IM: usługa pierwszoplanowa" "$manifest"; then
     # wpis <service> tuż przed </application>
     awk -v f="$root/packaging/android/manifest-service.xml.in" \
@@ -146,6 +151,16 @@ grep -q "enableOnBackInvokedCallback" "$manifest" || {
     echo "Nie udało się włączyć enableOnBackInvokedCallback w $manifest" >&2
     exit 1
 }
+
+# Powiadomienia push: łącznik UnifiedPush (Apache-2.0; zależność zatwierdzona 2026-12-09, PLAN etap 8b B).
+gradle_app="$gen/app/build.gradle.kts"
+if ! grep -q "org.unifiedpush.android:connector" "$gradle_app"; then
+    sed -i 's|^dependencies {|&\n    implementation("org.unifiedpush.android:connector:3.3.6")|' "$gradle_app"
+    grep -q "org.unifiedpush.android:connector" "$gradle_app" || {
+        echo "Nie udało się dopisać łącznika UnifiedPush do $gradle_app" >&2
+        exit 1
+    }
+fi
 
 # Reguły R8 dla wydania: klasy wołane z Rusta przez JNI zostają (proguard-hejka.pro).
 cp -f "$root/packaging/android/proguard-hejka.pro" "$gen/app/proguard-hejka.pro"

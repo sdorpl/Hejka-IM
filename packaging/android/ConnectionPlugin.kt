@@ -45,6 +45,7 @@ class ConnectedArgs {
  *  - `openFile` – odebrany plik w programie systemu (`content://` z Pobranych albo plik programu przez kopię
  *    w `cache` i FileProvider); `openDownloads` – systemowe Pobrane („Folder odebranych”).
  *  - `setBackEnabled` – czy okno ma co zamknąć systemowym Wstecz (inaczej – podgląd powrotu do pulpitu).
+ *  - `setPushHandler` / `setPushEnabled` – powiadomienia push UnifiedPush ([PushBridge], `app/src/push.rs`).
  *  - `setTapHandler` – kanał rdzenia dla dotknięć powiadomień o wiadomościach: identyfikator powiadomienia
  *    (`NotificationId` w intencji wtyczki powiadomień Tauri) wraca do rdzenia, który otwiera rozmowę.
  */
@@ -75,6 +76,16 @@ class FileArgs {
 @InvokeArg
 class TapHandlerArgs {
   lateinit var handler: Channel
+}
+
+@InvokeArg
+class PushHandlerArgs {
+  lateinit var handler: Channel
+}
+
+@InvokeArg
+class PushEnabledArgs {
+  var enabled: Boolean = false
 }
 
 @TauriPlugin
@@ -156,6 +167,24 @@ class ConnectionPlugin(private val activity: Activity) : Plugin(activity) {
     tapChannel = args.handler
     pendingTap?.let { args.handler.send(tapEvent(it)) }
     pendingTap = null
+    invoke.resolve()
+  }
+
+  /**
+   * Powiadomienia push (UnifiedPush, [PushBridge]): kanał rdzenia dla adresu od dystrybutora i obudzeń;
+   * `setPushEnabled` – bramka w ustawieniach: rejestracja w dystrybutorze albo wyrejestrowanie.
+   */
+  @Command
+  fun setPushHandler(invoke: Invoke) {
+    val args = invoke.parseArgs(PushHandlerArgs::class.java)
+    PushBridge.attach(activity.applicationContext, args.handler)
+    invoke.resolve()
+  }
+
+  @Command
+  fun setPushEnabled(invoke: Invoke) {
+    val args = invoke.parseArgs(PushEnabledArgs::class.java)
+    PushBridge.setEnabled(activity.applicationContext, args.enabled)
     invoke.resolve()
   }
 

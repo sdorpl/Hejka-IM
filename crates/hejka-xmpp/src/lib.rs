@@ -399,9 +399,17 @@ pub enum Command {
     },
     /// Serwery STUN/TURN serwera konta (XEP-0215) – wynik w [`Event::CallServers`].
     CallServers { call: u32 },
+    /// Powiadomienia push (XEP-0357): włączenie na serwerze konta (od razu albo po połączeniu),
+    /// `None` – wyłączenie. Wynik w [`Event::Push`].
+    SetPush(Option<PushTarget>),
+    /// Sprawdzenie połączenia teraz (XEP-0199) – po obudzeniu przez powiadomienie push: zerwane
+    /// łącze wychodzi od razu i sesja wznawia się (XEP-0198), zamiast czekać na okresowy ping.
+    Ping,
     /// Zakończenie połączenia.
     Disconnect,
 }
+
+pub use session::push::{PushState, PushTarget, push_node};
 
 /// Serwer STUN/TURN z serwera konta (XEP-0215) – dla WebRTC w oknie rozmowy.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -916,6 +924,8 @@ pub enum Event {
         notes: Vec<AdHocNote>,
         form: Option<Box<Form>>,
     },
+    /// Stan powiadomień push konta (XEP-0357) po [`Command::SetPush`] albo po połączeniu.
+    Push(PushState),
     /// Komenda Ad-Hoc się nie udała.
     AdHocFailed {
         jid: String,
