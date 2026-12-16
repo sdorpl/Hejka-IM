@@ -140,3 +140,13 @@ html.mobile .page select, html.mobile .page input[type=text], html.mobile .page 
 html.mobile #settings-bar { height: auto; min-height: 56px; padding: 6px 10px; }
 html.mobile #settings-bar .button { min-height: 44px; }
 html.mobile table.keys td, html.mobile table.keys th { white-space: normal; overflow-wrap: anywhere; }
+
+/* Nowy interfejs telefonu (etap 12d M2.5): Dźwięki – „Graj” w jednej linii, ≥ 44 px; pola tekstowe, liczbowe
+   i listy wyboru ≥ 44 px, w wierszu z podpisem na resztę szerokości (Proxy: Serwer, Port, Użytkownik, Hasło). */
+html.touch-modern .pick-list.sounds li { gap: 8px; }
+html.touch-modern .pick-list.sounds .check { flex: 1 1 auto; min-width: 0; }
+html.touch-modern .pick-list.sounds .button.small { flex: none; min-width: 64px; min-height: 44px; white-space: nowrap; }
+html.touch-modern .page :is(input[type=text], input[type=password], input[type=number], input:not([type]), select),
+html.touch-modern input.small { min-height: 44px; font-size: 15px; }
+html.touch-modern input.small { width: 88px; }
+html.touch-modern .page label.check > :is(input[type=text], input[type=password], select) { flex: 1 1 160px; min-width: 0; }

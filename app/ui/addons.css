@@ -93,3 +93,17 @@ body.install-window { gap: 8px; }
 .mobile #details .row.field input { width: auto; min-height: 40px; }
 .mobile #details .card { padding: 10px 12px; }
 .mobile #bar .button { min-height: 40px; min-width: 120px; }
+
+/* Nowy interfejs telefonu (etap 12d M2.1): Skórki, Emotikony i Dźwięki jak „Wtyczki” – lista na całą szerokość,
+   „Zainstaluj z pliku…” i „Usuń” w rzędzie pod nią, opis pod spodem; całe okno przewijane (bez drugiego paska
+   przewijania w opisie), lista wtyczek wyższa. Zakładki rodzajów przewijane w bok, ≥ 44 px. */
+html.touch-modern body.addons-window { overflow-y: auto; }
+html.touch-modern #kinds { flex: none; overflow-x: auto; scrollbar-width: none; }
+html.touch-modern #kinds button { flex: none; min-height: 44px; padding: 0 14px; }
+html.touch-modern .addons-window #body { flex: none; flex-direction: column; gap: 6px; }
+html.touch-modern .addons-window #list { flex: none; min-height: 96px; max-height: 45vh; }
+html.touch-modern .addons-window.plugin-kind #list { max-height: 30vh; }
+html.touch-modern .addons-window #list li { min-height: 48px; align-items: center; }
+html.touch-modern .addons-window #details { flex: none; max-height: none; overflow: visible; }
+html.touch-modern .addons-window #bar .hint { display: none; }
+html.touch-modern .addons-window #body .side .button { min-height: 44px; }

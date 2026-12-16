@@ -53,7 +53,8 @@ gg|Sieć GG
 wyglad|Wygląd systemowy, skórki, „Dostosuj wygląd”
 linie|Skórka z szablonami HTML „Linie”: opcje, menu, uszkodzony szablon, ekran powitalny
 ramka|Własna ramka okien
-telefon|Telefon na komputerze (HEJKA_TEST_PHONE): nowy interfejs wyłączony i włączony, arkusze, gesty'
+telefon|Telefon na komputerze (HEJKA_TEST_PHONE): nowy interfejs wyłączony i włączony, arkusze, gesty
+telefon-okna|Telefon, nowy interfejs: okna komputerowe na telefonie (etap 12d M2) – Dodatki, pytania, stopki, Import/eksport, Dźwięki, Usługi'
 keys="$(echo "$scenarios" | cut -d'|' -f1)"
 bin="$root/target/release/hejka-im"
 only=""
@@ -2740,8 +2741,7 @@ else
 fi
 }
 
-# Telefon na komputerze (HEJKA_TEST_PHONE – tylko z osobnym katalogiem danych): wąskie okno, klasa „mobile”
-sc_telefon() {
+# Pomocnicze trybu telefonu (scenariusze „telefon” i „telefon-okna”).
 PHONE_ROW=${PHONE_ROW:-148}      # wiersz kontaktu „ola” w widoku „Kontakty” (y, dolny pasek widoków)
 SECTION_Y=${SECTION_Y:-600}      # nagłówek sekcji „Kontakty” w arkuszu menu przewiniętym do końca (wygląd systemowy)
 # Ustawienia testu telefonu: bez ramki skórki; $1 – nowy interfejs (true/false), $2 – wygląd systemowy
@@ -2767,6 +2767,8 @@ drag() { $X drag $((WX + $1)) $((WY + $2)) $((WX + $3)) $((WY + $4)) "${5:-300}"
 # Dolny pasek (wariant B): Menu, Kontakty, Czaty, Powiadomienia – środki przycisków.
 NAV_Y=648
 nav() { case "$1" in menu) click 45 $NAV_Y ;; kontakty) click 135 $NAV_Y ;; czaty) click 225 $NAV_Y ;; *) click 315 $NAV_Y ;; esac; }
+# Telefon na komputerze (HEJKA_TEST_PHONE – tylko z osobnym katalogiem danych): wąskie okno, klasa „mobile”
+sc_telefon() {
 echo "Telefon: nowy interfejs wyłączony – jak w 0.6.0 (menu kompaktowe spod przycisku)"
 phone_start false false true
 shot t01-telefon-stary
@@ -2941,6 +2943,105 @@ for skin_dir in "$root"/docs/przyklady/*/; do
     wait_window "Hejka IM"
 done
 echo "Telefon: koniec – zwykłe okno"
+kill "$pid" 2>/dev/null || true
+wait "$pid" 2>/dev/null || true
+python3 -I -c 'import json,sys; p=sys.argv[1]; s=json.load(open(p)); s.pop("touch",None); json.dump(s,open(p,"w"))' \
+    "$HEJKA_DATA_DIR/settings.json"
+start_app
+}
+
+# Nowy interfejs telefonu: okna komputerowe w układzie telefonu (etap 12d M2).
+sc_telefon_okna() {
+# Pozycja zakładki „Program” arkusza menu przewiniętego do końca (y): okno otwiera dotknięcie pozycji.
+prog_item() { nav menu; sleep 0.8; wheel 180 500 10; click 120 "$1"; }
+phone_start true false true
+echo "Telefon (nowy): Dodatki – Skórki jak Wtyczki: lista na całą szerokość, przyciski pod nią"
+prog_item 450
+wait_window "Dodatki"
+shot w01-dodatki-skorki
+$X key Escape
+wait_window "Hejka IM"
+echo "Telefon (nowy): Transfery plików – stopka zawijana, bez „Zamknij” (Wstecz paska widoku)"
+prog_item 354
+wait_window "Transfery plików"
+shot w02-transfery
+$X key Escape
+wait_window "Hejka IM"
+echo "Telefon (nowy): Dostosuj swoje awatary – lista, Zmień/Usuń pod nią"
+prog_item 402
+wait_window "Dostosuj"
+shot w03-awatary
+$X key Escape
+wait_window "Hejka IM"
+echo "Telefon (nowy): Ustawienia → Dźwięki – „Graj” w jednej linii, ≥ 44 px"
+prog_item 210
+wait_window "Ustawienia"
+wheel 180 400 10                 # pulpit ustawień przewinięty do końca
+click 100 538                    # „Dźwięki”
+sleep 1
+shot w13-ustawienia-dzwieki
+$X key Escape
+wait_window "Hejka IM"
+echo "Telefon (nowy): Ustawienia → Proxy – pola ≥ 44 px na resztę wiersza"
+prog_item 210
+wait_window "Ustawienia"
+wheel 180 400 10
+click 100 294                    # „Proxy”
+sleep 1
+shot w14-ustawienia-proxy
+$X key Escape
+wait_window "Hejka IM"
+echo "Telefon (nowy): Dodatki – Wtyczki"
+prog_item 450
+wait_window "Dodatki"
+click 287 30
+sleep 0.5
+shot w01b-dodatki-wtyczki
+$X key Escape
+wait_window "Hejka IM"
+echo "Telefon (nowy): Dodaj kontakt – okno pytania jako arkusz"
+nav menu
+click 137 285                    # szybkie polecenie „Dodaj kontakt”
+sleep 1
+shot w07-dodaj-kontakt
+$X key Escape
+sleep 0.5
+# Zakładka „Kontakty” arkusza menu przewiniętego do końca: pozycja (y) otwiera okno.
+contacts_item() { nav menu; sleep 0.8; click 180 381; wheel 180 500 10; click 120 "$1"; }
+echo "Telefon (nowy): Sortowanie – okno pytania z listami, Wyżej/Niżej ≥ 44 px"
+contacts_item 147
+sleep 1
+shot w08-sortowanie
+$X key Escape
+sleep 0.5
+echo "Telefon (nowy): Import i eksport – zakładki z odstępami"
+contacts_item 546
+wait_window "Import"
+shot w09-import-eksport
+$X key Escape
+wait_window "Hejka IM"
+echo "Telefon (nowy): Przeglądarka usług – narzędzia w jednym rzędzie, adres na całą szerokość"
+prog_item 306                    # rozwinięcie sekcji „Zaawansowane”
+sleep 0.8
+click 120 407
+wait_window "Przeglądarka usług"
+shot w10-uslugi
+$X key Escape
+wait_window "Hejka IM"
+echo "Telefon (nowy): Transporty – kreator ze stopką ≥ 44 px"
+prog_item 254                    # sekcja „Zaawansowane” zostaje rozwinięta – Transporty
+
+wait_window "Transport"
+shot w11-transporty
+$X key Escape
+wait_window "Hejka IM"
+echo "Telefon (nowy): Komendy Ad-Hoc"
+prog_item 302
+wait_window "Komendy"
+shot w12-adhoc
+$X key Escape
+wait_window "Hejka IM"
+echo "Telefon (nowy): koniec – zwykłe okno"
 kill "$pid" 2>/dev/null || true
 wait "$pid" 2>/dev/null || true
 python3 -I -c 'import json,sys; p=sys.argv[1]; s=json.load(open(p)); s.pop("touch",None); json.dump(s,open(p,"w"))' \

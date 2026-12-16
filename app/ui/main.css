@@ -987,6 +987,41 @@ html.touch-modern .ev-list .event-row { min-height: 56px; align-items: center; b
 html.touch-modern .event-row > .status-dot, html.touch-modern .event-row > .ev-icon { margin-top: 0; }
 html.touch-modern .ev-filter .button, html.touch-modern #rooms-view .button { min-height: 44px; }
 html.touch-modern .touch-nav-item.active { font-weight: normal; }
+/* Napis dolnego paska przy dużej czcionce systemu (130 %): pole na całą szerokość przycisku, więc wielokropek
+   zamiast wyjścia poza ekran („Powiadomienia”). */
+html.touch-modern .touch-nav-label { align-self: stretch; text-align: center; }
+
+/* F. Okna komputerowe na telefonie (etap 12d M2): menu i arkusze nieprzezroczyste, okna pytań jak arkusz,
+   stopki okien zawijane, „Zamknij” dublujące „‹” paska widoku ukryte. */
+/* Warstwy nad listą zawsze z pełnym tłem – skórki (też wbudowana) dają menu tło lekko przezroczyste, a na
+   telefonie prześwitujące wiersze listy utrudniały czytanie. Obrazy tła skórki zostają nad kolorem. */
+html.touch-modern :is(.touch-sheet, dialog, .undo-bar),
+html.touch-modern .popup:not(.sub),
+html.touch-modern .menu-items:not(.sub):not(.touch-sheet *) { background-color: var(--hk-card) !important; }
+html.touch-modern .view-close { display: none; }
+/* Okna pytań (`Hejka.ask`, kreator konta, Sortowanie, O programie): przewijane, pola i przyciski ≥ 44 px. */
+html.touch-modern dialog { overflow-y: auto; overscroll-behavior: contain; }
+html.touch-modern dialog textarea { min-height: 88px; font-size: 16px; }
+html.touch-modern dialog label.check { min-height: 44px; margin-bottom: 4px; }
+html.touch-modern dialog label.check input { flex: none; width: 22px; height: 22px; }
+html.touch-modern dialog .pick-list { max-height: 30vh; }
+html.touch-modern dialog .pick-list li { display: flex; align-items: center; min-height: 44px; padding: 0 10px; }
+html.touch-modern dialog .row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+html.touch-modern dialog .row .button { flex: 1 1 0; min-height: 44px; }
+html.touch-modern dialog.wizard .choice { min-height: 56px; }
+html.touch-modern dialog.wizard .eye { width: 44px; }
+html.touch-modern dialog.wizard input[type="search"] { min-height: 44px; font-size: 16px; }
+html.touch-modern dialog.wizard label.server { padding: 10px; }
+html.touch-modern dialog.wizard .server-list { max-height: 40vh; }
+html.touch-modern dialog .link-button { min-height: 44px; }
+/* Stopki okien (Transfery, Źródła powiadomień, Archiwum, Dodatki, okna usług): zawijane w ekranie,
+   przyciski ≥ 44 px bez łamania napisu. */
+html.touch-modern :is(#transfer-bar, #archive-bar, #avatar-bar, #delivery-bar, #bar, .room-window > footer) {
+  flex-wrap: wrap; height: auto; }
+html.touch-modern :is(#transfer-bar, #archive-bar, #avatar-bar, #delivery-bar, #bar, .room-window > footer) .button {
+  flex: 1 1 auto; min-width: 0; min-height: 44px; white-space: nowrap; }
+html.touch-modern :is(#transfer-bar, #archive-bar, #avatar-bar, #delivery-bar, #bar, .room-window > footer) .spacer {
+  display: none; }
 /* Pytanie o odbiór rozmowy audio/video (okno główne) i przycisk „Odrzuć”/„Zakończ”. */
 dialog.call-ask { width: min(320px, calc(100vw - 24px)); }
 dialog.call-ask .dim { color: var(--hk-dim); }

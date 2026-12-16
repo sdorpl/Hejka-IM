@@ -2463,3 +2463,25 @@ i odrzucania zaproszeń z tej strony wzoru program nie ma.
   uwaga, historia) w jednym rzędzie pod nim z polami 48 px. Na listach wiersze kontaktów i nagłówki grup ≥ 48 px,
   wiersze „Powiadomień” 56 px, przełączniki „Wszystkie / Nieprzeczytane” i przyciski „Czatów” 44 px; napisy
   dolnego paska bez pogrubienia (wybrany – kolor i pole), więc „Powiadomienia” mieszczą się w 90 px.
+  Przy dużej czcionce systemu (130 %) napis zajmuje całą szerokość przycisku i kończy się wielokropkiem
+  (etap 12d M2.8 – wcześniej wychodził poza ekran).
+- Okna komputerowe w nowym interfejsie (etap 12d M2, 2026-12-17 – szybkie poprawki przed przepisaniem okien R0–R7;
+  domyślny interfejs telefonu i komputer bez zmian, decyzja użytkownika P1):
+  - Menu, arkusze, okna pytań i pasek „Cofnij” zawsze z pełnym tłem (`--hk-card`): skórki – także wbudowana –
+    dają menu tło lekko przezroczyste (np. `rgba(16, 19, 29, 0.94)`), a na telefonie prześwitywały spod niego
+    wiersze listy. Obrazy tła skórki zostają nad kolorem.
+  - Przyciski „Zamknij” powtarzające „‹” paska widoku (klasa `view-close`: Dodatki, Transfery, Źródła
+    powiadomień, Dostosuj swoje awatary, Archiwum, Przeglądarka usług, Import i eksport, Wyszukaj kontakty) są
+    ukryte; „Anuluj” w oknach z zapisem (OK/Anuluj) zostaje.
+  - Stopki okien zawijane w ekranie, przyciski ≥ 44 px bez łamania napisu; okna pytań (arkusz od dołu)
+    przewijane, pola, pola wyboru, listy i przyciski (np. Sortowanie – „Wyżej/Niżej”) ≥ 44 px.
+  - Dodatki: Skórki, Emotikony i Dźwięki jak Wtyczki – lista na całą szerokość, „Zainstaluj z pliku…” i „Usuń”
+    w rzędzie pod nią, opis pod spodem, całe okno przewijane; lista wtyczek do 30 % ekranu (było 96 px).
+  - Dostosuj swoje awatary: lista na całą szerokość, „Zmień/Usuń” pod nią.
+  - Ustawienia → Dźwięki: „Graj” w jednej linii (≥ 64×44 px); pola tekstowe, liczbowe i listy wyboru stron ≥ 44 px,
+    w wierszu z podpisem na resztę szerokości (Proxy).
+  - Przeglądarka usług, Transporty, Ad-Hoc: przyciski narzędzi w jednym rzędzie przewijanym w bok, adres i węzeł
+    na całą szerokość pod podpisami, „Przeglądaj” pod nimi.
+- Import i eksport kontaktów (wszędzie, poprawka 2026-12-17): zakładki okna mają identyfikator `#tabs` jak pasek
+  widoków okna głównego, więc dostawały jego reguły (przyciski po 42 px, tło paska) i napisy się zlepiały
+  („ImportEksport Inne”); `services.css` przywraca w oknach usług wygląd zakładek.

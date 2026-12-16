@@ -2749,6 +2749,15 @@ domyślnymi w `skin-contract.json`. Każde okno – funkcja `mobileLayout()` w s
   ekranie – opcja z M1.3 (domyślnie wł.); wariant emotek – „Wstawiaj do wiadomości” (Ustawienia → Emotikony,
   `emoticons.insert`: automatycznie – na telefonie znak emoji, na komputerze kod; kod; znak), testy
   `modern_messages_default_on`, `emoticon_insert_variant`.
+- ✅ **M2 – szybkie poprawki okien komputerowych** (2026-12-17, tylko nowy interfejs `touch-modern`; z
+  `PLAN-MOBILNY.md`, przed przepisaniem R0–R7): menu, arkusze i okna pytań nieprzezroczyste (skórki dawały menu
+  tło `rgba`), „Zamknij” dublujące „‹” ukryte (`view-close`), stopki zawijane z przyciskami ≥ 44 px, okna pytań
+  przewijane z polami i przyciskami ≥ 44 px, Dodatki (Skórki/Emotikony/Dźwięki) jak Wtyczki – lista na całą
+  szerokość, przyciski pod nią, lista wtyczek wyższa, Dostosuj swoje awatary w jednej kolumnie, Dźwięki – „Graj”
+  bez łamania, pola ustawień ≥ 44 px, Usługi/Transporty/Ad-Hoc – narzędzia w jednym przewijanym rzędzie i adres
+  na całą szerokość, napis dolnego paska z wielokropkiem przy dużej czcionce. Import i eksport – zakładki
+  poprawione wszędzie (kolizja `#tabs` z paskiem widoków). Scenariusz zrzutów `telefon-okna`. ☐ Sprawdzenie na
+  emulatorze i telefonie (czcionka 130 %).
 - ☐ **R0 – fundament:** komponenty, spięcie z Wstecz systemu, scenariusz zrzutów okien telefonu, dwa okna próbne.
 - ☐ **R1 – pytania i formularze:** okna pytań, kreator konta, Dodaj kontakt / Wyślij do / Zaproś (wybór
   kontaktu), Forma doręczenia, okna wtyczek (`forms.js`).

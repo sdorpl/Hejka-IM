@@ -94,3 +94,12 @@ body.news-sources-window { display: flex; flex-direction: column; height: 100%; 
 .news-sources-window .t-main { display: flex; flex-direction: column; min-width: 0; }
 .news-sources-window .t-main span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .news-sources-window .transfer.dim b { color: var(--hk-dim); }
+
+/* Nowy interfejs telefonu (etap 12d M2.3): „Dostosuj swoje awatary” – lista na całą szerokość, Zmień/Usuń
+   w rzędzie pod nią („Zamknij” – Wstecz paska widoku). */
+html.touch-modern body.profile-avatar-window { display: flex; flex-direction: column; }
+html.touch-modern #profile-body { flex-direction: column; }
+html.touch-modern .profile-side { width: auto; flex-direction: row; }
+html.touch-modern .profile-side .button { flex: 1 1 0; min-height: 44px; }
+html.touch-modern .profile-side .spacer { display: none; }
+html.touch-modern #profile-list li { height: auto; min-height: 56px; }

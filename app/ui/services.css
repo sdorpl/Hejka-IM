@@ -164,3 +164,20 @@ html[data-hk-opt-animations="off"] .busy-reel { left: 50%; transform: translateX
 .mobile .range input[type=range] { top: 8px; height: 28px; }
 .mobile .range input[type=range]::-webkit-slider-thumb { width: 28px; height: 28px; margin-top: 0; }
 @media (prefers-reduced-motion: reduce) { .symbols .symbol { transition: none; } }
+
+/* Zakładki okna (Import i eksport): `#tabs` to też pasek widoków okna głównego (main.css – przyciski po 42 px,
+   tło paska), więc w oknie bez tych reguł – napisy się zlepiały. */
+.room-window #tabs.tabs { height: auto; padding: 0; gap: 2px; align-items: stretch; background: none; border-bottom: 0; }
+.room-window #tabs.tabs button { width: auto; padding: 3px 10px; border: 1px solid var(--hk-card-border); border-bottom: 0;
+  border-radius: 0; background: var(--hk-bg); }
+.room-window #tabs.tabs button.active { background: var(--hk-card); color: var(--hk-fg); }
+html.mobile .room-window #tabs.tabs button { flex: none; min-height: 44px; padding: 0 14px; }
+
+/* Nowy interfejs telefonu (etap 12d M2.6): Przeglądarka usług, Transporty, Ad-Hoc – przyciski narzędzi w jednym
+   rzędzie przewijanym w bok, pola adresu na całą szerokość, wybór konta i pola ≥ 44 px. */
+html.touch-modern .room-window .toolbar { flex: none; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+html.touch-modern .room-window .toolbar .button { flex: none; white-space: nowrap; }
+html.touch-modern .room-window .addr { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 8px; }
+html.touch-modern .room-window .addr .button { grid-column: 1 / -1; min-height: 44px; }
+html.touch-modern .room-window .addr input { min-height: 44px; font-size: 15px; }
+html.touch-modern .room-window .field select, html.touch-modern .room-window select { min-height: 44px; }
