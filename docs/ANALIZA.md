@@ -1554,6 +1554,15 @@ do `gg.wasm` i uruchamiany przez wykonawcę WASM w rdzeniu (`crates/hejka-wasm`,
   - *Rejestracja w kliencie* – przez centrum logowania (`/api/account` z hasłem, potem telefon, kod SMS
     i obrazek reCAPTCHA); Hejka zostaje przy stronie rejestracji w przeglądarce. Klient ma też klucze usług
     zewnętrznych (reklamy, wyszukiwarka GIF-ów, analityka) – w repozytorium ich nie zapisujemy i nie używamy.
+- **Dodatek 3.16.0 (2026-12-16)** – przeczytanie i usuwanie wiadomości jak w kliencie GG: wiadomość przychodząca
+  ma w programie identyfikator sieci (`mid`); potwierdzenie przeczytania od rozmówcy (0xb1) – znacznik
+  „przeczytana” przy ostatniej własnej wiadomości o `mid` nie większym; przeczytanie w innym programie na tym
+  numerze (0x9a) – rozmowa bez znacznika nieprzeczytanych (`read-elsewhere`); usunięcie przez nadawcę (0xb3 albo
+  zaległa wiadomość z flagą 0x08000000 – klient GG pokazuje wtedy „Message deleted”) – wiersz znika (wycofanie
+  jak w XMPP); usunięcie własnej z menu wiadomości (przy włączonym wycofywaniu) – `TEXT_DELETE` z `mid` i `cid`
+  z potwierdzenia serwera (bez potwierdzenia – komunikat). Okno „Prywatność konta GG…” (polecenie na stronie
+  dodatku) – przełączniki sekcji „Prywatność” klienta GG odczytane ze slotu ustawień konta, zapis tylko zmian.
+  Obrazek z okna konferencji idzie do konferencji (dane dostaje każdy uczestnik, który poprosi).
 
 ## Sieć IRC – dodatek z wtyczką WASM (ponad AQQ; bez wzoru)
 
