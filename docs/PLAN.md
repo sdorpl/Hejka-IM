@@ -2242,6 +2242,18 @@ okna) i na Androidzie (emulator albo telefon, kopia `pl.hejka.im.test`).
   jak e-mail albo telefon (`protocol.login.email`), nagłówki `Origin` i `Referer`, pseudonimy uczestników
   konferencji; okno rozmowy nie wraca do kreski „nowe” przy przerysowaniu (przewijanie w ruchliwych pokojach);
   pakiety Linux x86_64 (tar.gz, deb, AppImage) i Android (APK arm – aarch64 i armv7, APK x86_64).
+  Wydanie 0.9.6 (2026-12-16): API 3 wtyczek sieci – starsze wiadomości z sieci przy przewijaniu w górę
+  (`history-request`/`history-page`), poprawki, wycofania i reakcje w konferencjach, temat konferencji w obie strony
+  (`room-subject`, funkcja `subject`), polecenia wtyczek w oknie konferencji i w menu wiadomości (miejsce `message`),
+  obrazki sieci poza kontaktami (awatar konta, konferencje, przestrzenie drzewa kanałów, uczestnicy – `kind`) i ikony
+  poleceń z zestawu programu; okna otwierane 1,25 raza większe niż we wzorze (w granicach ekranu); dymki na Waylandzie
+  w prawym dolnym rogu (layer-shell, 24a597d); okna wtyczek: odpowiedź w trakcie łączenia konta (5486040) i nowe okno
+  zaraz po zamknięciu poprzedniego bez „Anuluj” (0c69907); wtyczka z wyjątkiem przy starcie – stan „błąd przy
+  starcie” (6e9fcb7); Android: powiadomienia push XEP-0357 + UnifiedPush z bramką z ustawień (b700573); logowanie
+  SCRAM-PLUS bez przechodzenia na PLAIN (66b75bf); dodatki wydania: Discord 1.15.2 (ponowne logowanie bez dublowania
+  okien), GG 3.16.0 (przeczytanie i usuwanie wiadomości, prywatność konta, obrazki w konferencjach), IRC, EmLan;
+  pakiety Linux x86_64 (tar.gz, deb, AppImage), Windows x86_64 (zip i NSIS) i Android (APK arm – aarch64 i armv7,
+  APK x86_64).
   Wydanie 0.9.5 (2026-12-15): nowy widok rozmowy (nagłówek z siecią, stanem i poleceniami, dni, `/me`, uczestnicy
   pokoju według ról, wejścia i wyjścia w pokoju, Tab dokańcza pseudonim; na telefonie szuflada rozmów i gesty od
   krawędzi), API 3 wtyczek: drzewo kanałów (`channels`, `protocol.conversation`) – kolumna kanałów i przestrzenie
