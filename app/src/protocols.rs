@@ -529,6 +529,11 @@ pub struct Dialogs(
     std::sync::Mutex<Vec<(u32, String, serde_json::Value)>>,
     /// Okno pokazane w oknie programu (konto, `request`) – zamknięcie okna to jego „Anuluj”.
     std::sync::Mutex<Option<(u32, u64)>>,
+    /// Okno programu zamyka sam program (wtyczka zamknęła ostatnie okno, `dialog-close`) – jego
+    /// zamknięcie nie jest „Anuluj”. Bez tego nowe okno wtyczki, które przyszło, zanim okno
+    /// programu się zamknęło (np. „Zaloguj się ponownie…” przy otwartym oknie logowania), dostawało
+    /// „Anuluj”, a wtyczka kończyła logowanie błędem.
+    std::sync::atomic::AtomicBool,
 );
 
 /// Okno wtyczki dla okna programu.
@@ -566,6 +571,14 @@ pub fn dialog_set(app: &AppHandle, account: u32, plugin: &str, view: Option<&ser
         }
         (list.is_empty(), pos.is_none())
     };
+    if empty {
+        let d = app.state::<Dialogs>();
+        *crate::net::lock(&d.inner().1) = None;
+        // Tylko gdy okno programu jest – inaczej znacznik czekałby na zamknięcie innego okna.
+        if crate::platform::is_open(app, "plugin-dialog") {
+            d.inner().2.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
     let _ = crate::platform::emit_to(app, "plugin-dialog", "plugin-dialog", ());
     if empty {
         return crate::platform::close(app, "plugin-dialog");
@@ -614,11 +627,26 @@ pub fn plugin_dialog(app: AppHandle) -> Option<DialogView> {
     })
 }
 
+/// Okno wtyczki, które dostaje „Anuluj” przy zamknięciu okna programu: pokazane – chyba że okno
+/// zamknął sam program (wtyczka zamknęła swoje okno; pokazane może już być następne).
+fn cancelled_on_close(by_program: bool, shown: Option<(u32, u64)>) -> Option<(u32, u64)> {
+    shown.filter(|_| !by_program)
+}
+
 /// Okno programu zamknięte (✕, Escape po ostatniej odpowiedzi): pokazane okno wtyczki dostaje
 /// „Anuluj”; czekają inne – okno programu otwiera się dla następnego.
 pub fn dialog_window_closed(app: &AppHandle) {
-    let Some((account, request)) = crate::net::lock(&app.state::<Dialogs>().inner().1).take()
-    else {
+    let by_program = app
+        .state::<Dialogs>()
+        .inner()
+        .2
+        .swap(false, std::sync::atomic::Ordering::SeqCst);
+    let shown = crate::net::lock(&app.state::<Dialogs>().inner().1).take();
+    let Some((account, request)) = cancelled_on_close(by_program, shown) else {
+        // Zamknięte przez program – nic do anulowania; nowe okno wtyczki czeka – okno od nowa.
+        if !dialogs(app).is_empty() {
+            open_dialog_window(app, true);
+        }
         return;
     };
     if let Ok(request) = u32::try_from(request) {
@@ -811,6 +839,14 @@ mod tests {
         assert!(check_message_limit("żółw", Some(("GG".into(), 4))).is_ok());
         let e = check_message_limit("żółwie", Some(("GG".into(), 4))).unwrap_err();
         assert!(e.contains("najwyżej 4 znaków"), "{e}");
+    }
+
+    /// Zamknięcie okna programu: „Anuluj” tylko, gdy zamknął je użytkownik.
+    #[test]
+    fn closing_window_cancels_only_user_close() {
+        assert_eq!(cancelled_on_close(false, Some((2, 7))), Some((2, 7)));
+        assert_eq!(cancelled_on_close(true, Some((2, 8))), None);
+        assert_eq!(cancelled_on_close(false, None), None);
     }
 
     /// Odpowiedź z okna wtyczki: tylko przyciski z listy stałych i pola tekstowe w limicie.

@@ -2252,11 +2252,14 @@ function revealViews() {
   if (top) $("#view-title").textContent = top.title;
 }
 
-function closeView(label) {
+// `fromCore` – zamknięcie zlecił rdzeń (`view-close`): widok już zdjął ze stosu, więc bez `view_closed`.
+// Odesłane `view_closed` przychodziło po otwarciu nowego widoku o tej samej nazwie (np. okno wtyczki
+// zamknięte i od razu otwarte następne) i zamykało w rdzeniu ten nowy – nowe okno wtyczki dostawało „Anuluj”.
+function closeView(label, fromCore = false) {
   const i = views.findIndex((v) => v.label === label);
   if (i < 0) return;
   const [v] = views.splice(i, 1);
-  invoke("view_closed", { label }).catch(() => {});
+  if (!fromCore) invoke("view_closed", { label }).catch(() => {});
   // Zamknięta rozmowa – zapas na następne otwarcie, gdy telefon już nie animuje widoków.
   if (label === "chat") setTimeout(prewarmChat, 1500);
   // Nowy interfejs telefonu: zamykany widok wysuwa się w prawo nad odsłoniętym (bez animacji – od razu).
@@ -2330,7 +2333,7 @@ listen("view-open", ({ label, title, url }) => {
   revealViews();
   slideIn(v);
 });
-listen("view-close", closeView);
+listen("view-close", (label) => closeView(label, true));
 
 window.addEventListener("message", (ev) => {
   const d = ev.data;

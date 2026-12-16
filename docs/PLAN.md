@@ -1711,7 +1711,10 @@ commit w programie, potem w `Hejka-GG`):
    Discord): odpowiedź z okna idzie do sesji konta także w trakcie łączenia (`Net::send_session`) – okna
    logowania wtyczki pojawiają się, zanim konto jest połączone; wcześniej odpowiedź przepadała, a każde
    następne okno było odrzucane („okno wtyczki już jest otwarte”). Test `session_commands_reach_connecting_account`,
-   sprawdzone na emulatorze (ANALIZA „Odpowiedź z okna wtyczki w trakcie łączenia”).
+   sprawdzone na emulatorze (ANALIZA „Odpowiedź z okna wtyczki w trakcie łączenia”). Druga poprawka tego dnia:
+   okno wtyczki zamknięte przez wtyczkę i od razu otwarte następne – następne nie dostaje już „Anuluj” (telefon:
+   `view-close` od rdzenia nie wraca jako `view_closed`; komputer – znacznik zamknięcia przez program), test
+   `closing_window_cancels_only_user_close`.
 2. ✅ **Konferencje (pokoje) w sieci wtyczki** (2026-12-10 program ✅; część GG ✅ 2026-12-11 – dodatek 3.2, `rooms.rs` repozytorium GG; konferencje sprzed zalogowania otwierają się dopiero przy nowej wiadomości – `hejka-wasm` `session/rooms.rs`, test
    sesji `api3_rooms`, polecenie „Konferencja <sieć>…” w menu kontaktu i kilku kontaktów, zaproszenie jako
    pytanie bez okna dołączania, zrzut 84f scenariusza `siec-wtyczki`; w listach programu (widok „Powiadomienia”,

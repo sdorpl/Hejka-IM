@@ -1042,6 +1042,15 @@ okna) idzie do sesji konta, jeśli ta istnieje (`Net::send_session`); dodatek Di
 poprzednie okno przed nowym. Sprawdzone na emulatorze: po „OK” okno E-mail, „Zaloguj” przy otwartym oknie
 i po Wstecz – nowe okno bez błędu.
 
+Dalszy ciąg (2026-12-16, dodatek 1.15.2): „Zaloguj się ponownie…” przy otwartym oknie logowania kończyło się
+„Nie zalogowano do Discorda” – nowe okno dostawało „Anuluj”. Na telefonie rdzeń zamyka widok okna wtyczki sam
+(`dialog-close`) i zaraz otwiera nowy pod tą samą nazwą, a strona okna głównego po zamknięciu ramki odsyłała
+`view_closed` – docierało po otwarciu nowego widoku i zamykało w rdzeniu właśnie ten nowy (z „Anuluj” dla
+pokazanego już okna). Teraz zamknięcie zlecone przez rdzeń (`view-close`) nie jest odsyłane, a zamknięcie okna
+programu, które zarządził sam program (wtyczka zamknęła ostatnie okno), nie jest „Anuluj” dla następnego (na
+komputerze okno zamyka się asynchronicznie – znacznik w `Dialogs`). Sprawdzone na emulatorze: trzy „Zaloguj się
+ponownie…” pod rząd – jedno okno, „OK” – okno e-mail, „Anuluj” – okno znika i nie wraca.
+
 ### Nazwa dodawanego kontaktu sieci wtyczki (2026-12-12)
 
 Kontakt sieci z wtyczki dodany bez nazwy (okno „Dodaj kontakt” albo zaproszenie z okna rozmowy z obcym)
