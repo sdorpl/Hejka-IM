@@ -505,7 +505,8 @@ w `hejka-theme`, test, opis w `docs/DODATKI.md`, zrzut okna.
   kolumnach (części kontraktu `.dashboard`, `.category`; stan `.some`), wiersz pokoju w „Czatach” z ikoną, liczbą
   osób i zieloną kropką; przycisk i menu kompaktowe jak belka Standard. Zrzuty podglądu odświeżone. Bez zmian:
   data „Dzisiaj, gg:mm:ss” (tekst programu – arkusz nie zmienia formatu), awatar w nagłówku wiadomości (etap 6),
-  wzmianka w przerywanej ramce (program nie oznacza wzmianek – ☐ z funkcją wzmianek).
+  wzmianka w przerywanej ramce (program liczy wzmianki – licznik karty pokoju i drzewa kanałów, `mentions`
+  w `chat.js` – ale nie oznacza wiersza wiadomości; ☐ klasa wiersza z wzmianką).
 - ✅ **„Dostosuj wygląd”** (wzór `frmThemeOptions` 771×478; AQQ-RS `app/src/theme_options.rs`,
   `app/ui/theme_options.*`): przycisk „Dostosuj…” na stronie Skórki, zakładki „Ogólne” / „Aktywna skórka”, opcje
   programu `settings.appearance` (nagłówek konta, pasek stanu i lista zakładek rozmowy, efekty, animacje; awatary
@@ -919,7 +920,7 @@ Model: wtyczki JS w Web Workerze (decyzja 2026-12-07). Opis zachowania i wynik s
     karty wczytuje program).
   - ✅ **Wielo-kontowość i stany kierowane:** `set-status` z `account` (jak menu konta) i `to` (stan kierowany,
     `hejka-xmpp` `Command::DirectedPresence`, tylko konta Jabber); zdarzenie `account-disconnected` (`status.read`).
-  - ☐ **Rozszerzenia XMPP/IQ** (wzór `SendXML`, `Interpret/XML`, `SetAgent`) – przeniesione do API 3 (niżej, punkt
+  - ✅ **Rozszerzenia XMPP/IQ** (wzór `SendXML`, `Interpret/XML`, `SetAgent`) – zrobione w API 3 (niżej, punkt
     8); warstwa innych sieci – wtyczki protokołowe (wyżej) i API 3 wtyczek protokołowych (etap 9).
   - ✅ **Rozszerzenia deklaratywnego UI i pomocników:** `command-update` (napis, ukrycie własnych poleceń),
     `contact-tooltip` (wiersz tekstu w podpowiedzi kontaktu), `play-sound` (dźwięki zdarzeń programu, uprawnienie
@@ -930,7 +931,7 @@ Model: wtyczki JS w Web Workerze (decyzja 2026-12-07). Opis zachowania i wynik s
   - ✖ Funkcje SDK AQQ zależne od WinAPI/VCL (przezroczystość i chowanie okien za krawędź, manipulacja paskiem tytułu
     i zasobnikiem, diody LED klawiatury) – nieprzenośne na Linux/Android i poza piaskownicą.
 
-### Rozbudowa SDK wtyczek – API 3: braki względem SDK AQQ 3.0 ☐
+### Rozbudowa SDK wtyczek – API 3: braki względem SDK AQQ 3.0 ✅ (punkty 1–8, 10–11; 9 ✖)
 
 Przegląd wszystkich 277 usług SDK wzoru (2026-12-10) – zestawienie i powody ✖ w `docs/ANALIZA.md` „SDK wzoru
 a API Hejki – zestawienie braków”. Ta sama zasada co przy API 2: **wersja 3** w `addon.json` wspólna z API 3
@@ -1246,7 +1247,7 @@ rdzeń z `../Hejka-IM`). Scenariusz okna „gg” – gdy jest paczka z `tools/b
   z opisu dodatku: rejestracja i przypomnienie hasła działają (2026-12-11, przekierowania na
   `login.gg.pl/pl/register2/create-gg` i `/pl/password/remind`, od dodatku 3.5.1 te adresy wprost); „Moje
   konto” – `https://www.gg.pl/` (dodatek 3.5.1; dawny `https://login.gg.pl/` – 404; ustawienia konta są
-  w kliencie WWW po zalogowaniu); zalogowana strona bez hasła (`mobileauthorize`) – ☐ niżej, zmiana API.
+  w kliencie WWW po zalogowaniu); zalogowana strona bez hasła (`mobileauthorize`) – ✅ dodatek 3.6 (niżej, „Strona konta GG zalogowana”).
 - ✅ Sprawdzenie na prawdziwym serwerze GG (2026-12-11, numer testowy użytkownika, lista ponad 3600 kontaktów;
   test `real_account` w `tests/host.rs` repozytorium GG, uruchamiany ręcznie, hasło tylko w środowisku procesu):
   ✅ logowanie przez hub i serwer TLS, lista z serwera i stany kontaktów (wtyczka mieści się w limicie pracy),
@@ -1294,7 +1295,7 @@ rdzeń z `../Hejka-IM`). Scenariusz okna „gg” – gdy jest paczka z `tools/b
   serwer potwierdza zapis, ale potem zwraca 1 kontakt (lista ma źródło w usłudze `contacter.mpa.gg.pl`,
   ANALIZA). ☐ Odtworzenie listy konta testowego z kopii – przez oficjalny klient GG albo usługę listy
   z `IMTOKEN` (zmiana API, decyzja użytkownika).
-- ☐ Pliki GG: GG 11 przesyła je przez Dysk GG (`GG112TransferInfo` z adresem `drive://…`, usługa HTTP
+- ✅ (dodatek 3.11.0, na prawdziwym serwerze 3.11.1; API 3 punkt 4 niżej) Pliki GG: GG 11 przesyła je przez Dysk GG (`GG112TransferInfo` z adresem `drive://…`, usługa HTTP
   z tokenem `IMTOKEN`) – formatu usługi nie ma w opisie libgadu; `files` zostaje niezadeklarowane. Sprawdzone
   2026-12-11: serwer przysyła po logowaniu `IMTOKEN` (0x8c), `ACCESS_INFO`, `OPTIONS` (klucze konta)
   i `EVENT110` (powiadomienia JSON). Analiza klienta GG na Androida (2026-12-11, `docs/ANALIZA.md` § „Sieć GG”,
@@ -1310,8 +1311,9 @@ rdzeń z `../Hejka-IM`). Scenariusz okna „gg” – gdy jest paczka z `tools/b
   Uzgodnić z równoległą pracą nad stroną konta gg.pl.
 - ✅ (dodatek 3.6) Błędy zaproszeń do konferencji GG (z analizy klienta GG, mała, z testem): pakiet 0x47 od serwera to kod
   błędu (1 uprawnienia, 2 klient, 3 serwer, 16 „zapraszany nie ma Cię na liście”, 32 już zaproszony) –
-  dodatek dziś go pomija; komunikat w oknie konferencji. ☐ Usuwanie uczestnika (0x53) i tworzenie od razu
-  z uczestnikami (`CliConferenceCreateInvite` 0xb0) – do rozważenia po teście konferencji numerem testowym.
+  dodatek dziś go pomija; komunikat w oknie konferencji. ✅ Tworzenie od razu
+  z uczestnikami (`CliConferenceCreateInvite` 0xb0, dodatek na bibliotece gadu – `rooms.rs`). ☐ Usuwanie
+  uczestnika (0x53) – do rozważenia po teście konferencji numerem testowym.
 - ✅ (dodatek 3.6) Stare zaproszenie DCC7 (0x20) – odrzucić pakietem 0x22 (powód 6) jak klient GG, żeby nadawca nie czekał
   (mała, z testem).
 - ◐ Przeczytanie i usuwanie wiadomości GG (dodatek 3.16.0, 2026-12-16, niżej „Rozbudowa…”, krok 1). ☐ czy serwer
@@ -1467,7 +1469,7 @@ potem sprawdzenie numerem testowym użytkownika (tylko za jego zgodą, bez pisan
   zaproszony” bez komunikatu) – komunikat programu (wiersza informacji w oknie pokoju wtyczka sieci nie ma);
   `SrvError` (0x9f) – potwierdzenie rodzaju 5 i błąd przy wysłanej wiadomości o tym numerze (inne – dziennik).
   ☐ numerem testowym: zaproszenie osoby bez wzajemnej znajomości (kod 16).
-- ☐ Konferencje: tworzenie od razu z uczestnikami (0xb0), usunięcie uczestnika (0x53, w menu uczestnika – gdy
+- ◐ Konferencje: ✅ tworzenie od razu z uczestnikami (0xb0, `rooms.rs`); ☐ usunięcie uczestnika (0x53, w menu uczestnika – gdy
   mamy uprawnienia), informacja „X dodał/usunął Y” z 0x9e (wiersz informacji w rozmowie). Mała–średnia.
 - ✅ Dodatek 3.6: odrzucenie DCC7 (0x20 → 0x22: nadawca, identyfikator, powód 6 – układ z klienta GG).
 - ✅ Ustawienia prywatności konta (dodatek 3.16.0, 2026-12-16): polecenie „Prywatność konta GG…” na stronie
@@ -1482,12 +1484,14 @@ potem sprawdzenie numerem testowym użytkownika (tylko za jego zgodą, bez pisan
   własnej („Wycofaj”, `TEXT_DELETE` z `mid`/`cid` z potwierdzenia serwera; funkcja `retraction`). Test
   `read_markers_and_deleted_messages`. ☐ konferencje (0xb5/0xb6 – wiadomości konferencji bez identyfikatorów sieci
   w programie); ☐ numerem testowym.
-- ☐ Odbiór SMS z bramki GG (`SrvSms`) i wiadomości głosowych (`SrvMedia` – na razie wiersz „wiadomość głosowa
-  (n s)” z odnośnikiem; odtwarzanie po kroku 2). Mała.
+- ◐ Odbiór SMS z bramki GG (`SrvSms`) i wiadomości głosowych (`SrvMedia` – na razie wiersz „wiadomość głosowa
+  (n s)” z odnośnikiem; odtwarzanie po kroku 2). Mała. ✅ wiadomości głosowe z Dysku GG – odtwarzacz w rozmowie
+  (dodatek 3.13.0, niżej); ☐ SMS z bramki (dodatek pomija `SrvSms`).
 
 **Krok 2 – usługi z tokenem (po kroku 0)**
-- ☐ Pliki przez Dysk GG: wysyłanie (`PUT /me/sfpfile/OUTBOX/<nazwa>` → `/me/publink` → odnośnik wiadomością),
-  odbiór – nazwa, rozmiar i „Zapisz” z `attachments`; deklaracja `files`. Średnia.
+- ✅ Pliki przez Dysk GG: wysyłanie (`PUT /me/sfpfile/OUTBOX/<nazwa>` → `/me/publink` → odnośnik wiadomością),
+  odbiór – nazwa, rozmiar i „Zapisz” z `attachments`; deklaracja `files`. Średnia. Zrobione w dodatku 3.11.0
+  (prawdziwy serwer – 3.11.1), API 3 punkt 4.
 - ✅ Dodatek 3.6: zalogowana strona konta – polecenie „Moje konto GG na stronie (zalogowane)…” (menu Program):
   `POST login.mpa.gg.pl/sessionToken/user,<numer>` z tokenem → `result.token` (sprawdzany: litery, cyfry,
   `-_.~`) → `open-url` `login.gg.pl/mobileauthorize?target=profile&code=…&userId=…`; adres statyczny
@@ -1833,7 +1837,8 @@ commit w programie, potem w `Hejka-GG`):
 10. ✅ **Przeczytane w innym programie** (2026-12-14, program 0.9.3): akcja `read-elsewhere` (`from` albo
    `room` – tylko konferencja, w której jesteśmy) → zdarzenie sesji `ReadElsewhere`; model zeruje licznik karty
    i listy ostatnich (bez zwrotnego `chat-read`), okno rozmów odświeża karty. Testy `api3_acks_and_attention`,
-   `api3_rooms`, `read_elsewhere_clears_unread_once`. Dodatki: ✅ Discord (`MESSAGE_ACK`), GG, IRC – ☐.
+   `api3_rooms`, `read_elsewhere_clears_unread_once`. Dodatki: ✅ Discord (`MESSAGE_ACK`), ✅ GG (3.16.0,
+   `read-elsewhere`), IRC – ☐.
 11. ✅ **Strefa czasowa dla wtyczek** (2026-12-14, program 0.9.3): `start` → `host.utc_offset` (minuty od UTC,
    przycięte do UTC−14…+14) – daty z sieci w czasie lokalnym (Discord `<t:…>`). Test `start_gives_host_utc_offset`.
 12. ✅ **Powiadomienia z sieci wtyczek** (2026-12-14, program 0.9.3): wtyczka protokołowa API 3 może prosić o `news`
@@ -1971,7 +1976,7 @@ Dodatek „Sieć EmLan” – **osobne repozytorium `Hejka-EmLan`** (`emlan.wasm
 - ☐ Test okna i z Mirandą NG w prawdziwej sieci lokalnej; Android – odbiór rozgłoszeń przy uśpionym ekranie
   (blokada multicast Wi-Fi).
 
-### Rozbudowa EmLan (zlecenie użytkownika 2026-12-14) ☐
+### Rozbudowa EmLan (zlecenie użytkownika 2026-12-14) ◐ (C ✅; A, B ☐)
 
 EmLanProto nie ma szyfrowania, rozmów ani grup – to **rozszerzenia Hejki**, zgodne wstecz: nowe pola pakietu UDP
 (kody od 32; Miranda pomija nieznane pola) i nowe ramki TCP tylko po ogłoszeniu możliwości w pakiecie stanu
@@ -2004,7 +2009,8 @@ test w symulowanej sieci i w wykonawcy programu.
   - Obecność w pokoju z obecności komputerów (niedostępny > 22 s – wychodzi z listy obecnych, nie z pokoju);
     pokoje zapamiętane w danych dodatku i wznawiane po połączeniu.
   - Program: istniejące API `rooms` (room-joined/participant/message, zaproszenia) – bez zmian.
-- ☐ **C. Rozmowy audio/video.**
+- ✅ **C. Rozmowy audio/video** (dodatek EmLan 1.2.0, 2026-12-14; API `calls` programu 0.9.4 – `Hejka-EmLan/src/calls.rs`;
+  sygnalizacja w polu pakietu EmLan `MCODE_HEJKA_CALL`, jawnie – kanału Noise z A jeszcze nie ma).
   - Sygnalizacja przez EmLan (TCP, po A – w kanale Noise): oferta/odpowiedź SDP i kandydaci ICE, dzwonienie,
     odrzucenie, rozłączenie – odpowiedniki stanów Jingle z etapu 10.
   - Media robi program – ta sama ścieżka co rozmowy XMPP (WebRTC okna rozmowy; Linux – GStreamer `webrtcbin`):
@@ -2317,8 +2323,7 @@ okna) i na Androidzie (emulator albo telefon, kopia `pl.hejka.im.test`).
   edytor awatara (podgląd), powiadomienia w programie, uczestnicy pokoju, Centrum akcji, okna wtyczek; obrazek
   dowolnych proporcji przycinany do środka (`object-fit: cover`), nigdy rozciągany. Wspólna klasa i zmienna CSS
   w kontrakcie skórek zamiast stylów w każdym oknie; skórka bez ustawienia – kwadrat.
-- ☐ **Android – przebudowane menu:** przeniesione do 12b (B, C) – razem z gestami i resztą interfejsu
-  dotykowego.
+- ✅ **Android – przebudowane menu:** przeniesione do 12b i zrobione tam (B – menu kompaktowe, C – arkusze akcji).
 
 ### 12b – telefon: interfejs dotykowy, menu kompaktowe i gesty ◐ (dawny etap 13)
 
