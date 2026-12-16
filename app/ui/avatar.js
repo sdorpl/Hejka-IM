@@ -152,6 +152,54 @@ async function encode() {
 
 // ------------------------------------------------------------------ wczytanie
 
+/** Rodzaj obrazka z pierwszych bajtów (PNG, JPEG, GIF, WebP) – plik z systemu bywa bez typu. */
+function sniffType(b) {
+  const at = (i, ...v) => v.every((x, k) => b[i + k] === x);
+  if (at(0, 0x89, 0x50, 0x4e, 0x47)) return "image/png";
+  if (at(0, 0xff, 0xd8, 0xff)) return "image/jpeg";
+  if (at(0, 0x47, 0x49, 0x46, 0x38)) return "image/gif";
+  if (at(0, 0x52, 0x49, 0x46, 0x46) && at(8, 0x57, 0x45, 0x42, 0x50)) return "image/webp";
+  return "";
+}
+
+/**
+ * Obrazek z wybranego pliku. Telefon (etap 12d M1.4): plik z systemowego wyboru zdjęć (`content://`) bywa
+ * bez typu albo czytany leniwie – gdy dekodowanie samego pliku zawiedzie, bajty są czytane wprost (jak przy
+ * wysyłaniu obrazka w rozmowie), typ rozpoznany z treści, a na końcu próbuje element `<img>`.
+ * Błąd: `"read"` – systemu nie dał treści, `"decode"` – to nie obrazek.
+ */
+async function decodeImage(file) {
+  try {
+    const bmp = await createImageBitmap(file);
+    if (bmp.width && bmp.height) return bmp;
+  } catch {}
+  let bytes;
+  try {
+    bytes = new Uint8Array(await file.arrayBuffer());
+  } catch {
+    throw new Error("read");
+  }
+  if (!bytes.length) throw new Error("read");
+  if (bytes.length > MAX_INPUT) throw new Error("big");
+  const blob = new Blob([bytes], { type: sniffType(bytes) || file.type || "" });
+  try {
+    const bmp = await createImageBitmap(blob);
+    if (bmp.width && bmp.height) return bmp;
+  } catch {}
+  const url = URL.createObjectURL(blob);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    if (!img.naturalWidth || !img.naturalHeight) throw new Error("decode");
+    return await createImageBitmap(img);
+  } catch {
+    throw new Error("decode");
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 $("#load").addEventListener("click", () => $("#file").click());
 $("#file").addEventListener("change", async () => {
   const file = $("#file").files[0];
@@ -159,15 +207,15 @@ $("#file").addEventListener("change", async () => {
   if (!file) return;
   if (file.size > MAX_INPUT) return notice("Wybrany plik jest zbyt duży.");
   try {
-    const bmp = await createImageBitmap(file);
-    if (!bmp.width || !bmp.height) throw new Error("pusty");
-    view.img = bmp;
+    view.img = await decodeImage(file);
     view.off = { x: 0, y: 0 };
     $("#scale").value = 50;
     $("#rotate").value = 0;
     render();
-  } catch {
-    notice("Wybrany plik nie jest obrazkiem lub jest uszkodzony.");
+  } catch (e) {
+    if (e.message === "big") notice("Wybrany plik jest zbyt duży.");
+    else if (e.message === "read") notice("Nie można odczytać wybranego pliku – wybierz go jeszcze raz albo z innego miejsca.");
+    else notice("Wybrany plik nie jest obrazkiem lub jest uszkodzony.");
   }
 });
 
