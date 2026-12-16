@@ -59,7 +59,8 @@ i 2 – z własnym zestawem zdarzeń i akcji (niżej, „Wtyczki protokołowe (W
   `addon.json`, a rysuje je program – tylko jako tekst. Wtyczka nie dostarcza HTML ani CSS.
 - Program pilnuje wtyczki: co kilka sekund sprawdza, czy odpowiada; zawieszona (np. pętla bez końca) jest
   zatrzymywana i wyłączana z komunikatem. Wyjątek w wtyczce nie psuje programu ani innych wtyczek – trafia do stanu
-  wtyczki w menedżerze. Zbyt wiele wiadomości (ponad 50 na sekundę) albo za duża wiadomość (ponad 64 KiB) – też
+  wtyczki w menedżerze. Wyjątek albo błąd składni już przy wykonaniu skryptu (najwyższy poziom, poza obsługą
+  zdarzeń) – wtyczka jest zatrzymywana ze stanem „błąd przy starcie” i komunikatem błędu. Zbyt wiele wiadomości (ponad 50 na sekundę) albo za duża wiadomość (ponad 64 KiB) – też
   zatrzymanie albo odrzucenie.
 - Tryb awaryjny: `hejka-im --bez-wtyczek` uruchamia program bez wtyczek. Gdy poprzednie uruchomienie przerwało się
   w trakcie startu wtyczek, program pyta przy następnym starcie, co zrobić z wtyczką, która nie zdążyła się
@@ -332,11 +333,12 @@ Każda wiadomość ma pole `api` (program wysyła `3`, przyjmuje `1`–`3`) – 
 - Program → wtyczka: `{api, type: "start", plugin, settings, context}`, `{api, type: "event", name, data}`,
   `{api, type: "ping", n}`, `{api, type: "result", id, ok, value | error}`, `{api, type: "filter", request,
   phase, data}` (API 2).
-- Wtyczka → program: `{api, type: "pong", n}`, `{api, type: "action", id, name, args}`,
+- Wtyczka → program: `{api, type: "loaded"}` (dopisuje program po skrypcie wtyczki), `{api, type: "pong", n}`, `{api, type: "action", id, name, args}`,
   `{api, type: "error", text}`, `{api, type: "filter-result", request, body, cancel}` (API 2).
 
-Pierwsza odpowiedź na `ping` oznacza, że skrypt się wykonał (wtyczka „działa”); brak odpowiedzi przez 10 s po
-starcie albo 8 s później – wtyczka zawieszona.
+Pierwsza odpowiedź na `ping` po `loaded` oznacza, że skrypt się wykonał (wtyczka „działa”); `pong` bez `loaded`
+albo błąd przed `loaded` – skrypt przerwany, wtyczka zatrzymana ze stanem „błąd przy starcie”; brak odpowiedzi
+przez 10 s po starcie albo 8 s później – wtyczka zawieszona.
 
 ## Cykl życia
 

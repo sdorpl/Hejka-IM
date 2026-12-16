@@ -189,6 +189,8 @@ pub enum RunState {
     Starting,
     Running,
     Error,
+    /// Skrypt wtyczki nie wykonał się do końca (wyjątek najwyższego poziomu, błąd składni) – zatrzymana.
+    Failed,
     Hung,
     Flood,
     Stopped,
@@ -3098,12 +3100,16 @@ pub fn plugin_report(
     }
     if matches!(
         state,
-        RunState::Starting | RunState::Hung | RunState::Flood | RunState::Stopped
+        RunState::Starting
+            | RunState::Failed
+            | RunState::Hung
+            | RunState::Flood
+            | RunState::Stopped
     ) && plugins.clear_runtime_ui(&id)
     {
         ui_changed(&app);
     }
-    if state == RunState::Error && !message.is_empty() {
+    if matches!(state, RunState::Error | RunState::Failed) && !message.is_empty() {
         eprintln!("Hejka IM: wtyczka {id}: {message}");
     }
     lock(&plugins.runtime).insert(id, Runtime { state, message });
@@ -4308,6 +4314,15 @@ pub fn plugin_fix(app: AppHandle, choice: FixChoice) -> Result<(), String> {
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn run_state_failed_from_window() {
+        // Stan zgłaszany przez okno listy po przerwanym skrypcie wtyczki.
+        let s: RunState = serde_json::from_value(json!("failed")).unwrap();
+        assert_eq!(s, RunState::Failed);
+        assert_eq!(serde_json::to_value(s).unwrap(), json!("failed"));
+        assert!(serde_json::from_value::<RunState>(json!("Failed")).is_err());
+    }
 
     fn req(name: &str, args: Value) -> Value {
         json!({ "api": 1, "name": name, "args": args })

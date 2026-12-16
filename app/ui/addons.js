@@ -11,7 +11,7 @@ const [hashKind, hashPick] = location.hash.slice(1).split(":");
 const view = { kind: KINDS.includes(hashKind) ? hashKind : "skin", list: [], picked: hashPick || null,
   safe: null };
 
-const STATES = { starting: "uruchamia się", running: "działa", error: "błąd", hung: "zawieszona – wyłączona",
+const STATES = { starting: "uruchamia się", running: "działa", error: "błąd", failed: "błąd przy starcie – zatrzymana", hung: "zawieszona – wyłączona",
   flood: "zalew wiadomości – wyłączona", stopped: "zatrzymana" };
 const PLACES = { program: "menu Program", contact: "menu kontaktu", chat: "okno rozmów",
   contacts: "menu zaznaczonych kontaktów", text: "menu tekstu w oknie rozmowy", settings: "strona wtyczki" };

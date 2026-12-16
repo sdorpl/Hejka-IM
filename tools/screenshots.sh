@@ -1356,6 +1356,13 @@ const tries = [
 for (const t of tries) { try { const r = t(); if (r && r.catch) r.catch(() => {}); } catch (_) { /* zablokowane */ } }
 hejka.log("próba sieci zakończona");
 JS
+# Wyjątek najwyższego poziomu skryptu – stan „błąd przy starcie” z komunikatem, nie „działa”.
+mkdir -p "$out/wyjatek"
+cat >"$out/wyjatek/addon.json" <<'JSON'
+{"format": 1, "kind": "plugin", "id": "wyjatek", "name": "Wyjątek", "plugin": {"api": 1, "script": "plugin.js"}}
+JSON
+echo 'throw new Error("zepsuta wtyczka");' >"$out/wyjatek/plugin.js"
+python3 -I "$root/tools/pack-addon.py" "$out/wyjatek" "$out/wyjatek.hjk" >/dev/null
 python3 -I "$root/tools/pack-addon.py" "$out/petla" "$out/petla.hjk" >/dev/null
 python3 -I "$root/tools/pack-addon.py" "$out/siec" "$out/siec.hjk" >/dev/null
 python3 -I -m http.server 15388 --bind 127.0.0.1 --directory "$out/siec" 2>"$out/siec-http.log" >/dev/null &
@@ -1370,6 +1377,22 @@ sleep 4
 grep -q 'wtyczka siec: próba sieci zakończona' "$out/app.log" || fail "wtyczka próby sieci nie uruchomiła się"
 kill "$http_pid" 2>/dev/null || true
 if grep -q "GET" "$out/siec-http.log"; then fail "wtyczka dotarła do sieci: $(cat "$out/siec-http.log")"; fi
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+start_app "$out/wyjatek.hjk"
+wait_window "Instalator dodatków"
+click 160 120
+$X key Return
+sleep 4
+grep -q 'wtyczka wyjatek: .*zepsuta wtyczka' "$out/app.log" || fail "wyjątek przy starcie wtyczki bez komunikatu"
+click 30 12
+click 60 203                     # „Dodatki…” – stan wtyczki z wyjątkiem
+wait_window "Dodatki"
+click 255 18                     # zakładka „Wtyczki”
+sleep 0.5
+shot 70a-wyjatek-przy-starcie
+$X key Escape
+sleep 1
 kill "$pid"
 wait "$pid" 2>/dev/null || true
 start_app "$out/petla.hjk"

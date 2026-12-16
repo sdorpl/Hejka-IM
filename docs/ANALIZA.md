@@ -867,7 +867,7 @@ użytkownika 2026-12-07 – wtyczki JS w Web Workerze teraz, WASM później. SDK
 - **Okna.** Menedżer wtyczek to zakładka „Wtyczki” okna „Dodatki” (Program → „Dodatki…”; do 2026-12-07 także
   podmenu Program → Wtyczki → „Menedżer wtyczek…” – usunięte jako powtórzenie „Dodatków”, wzór AQQ 3.0 ma w menu
   Program jedną pozycję „Dodatki dla AQQ”):
-  lista ze stanem (działa, wyłączona, błąd, zawieszona), na stronie wtyczki (od 0.8.5 w kartach) nagłówek
+  lista ze stanem (działa, wyłączona, błąd, błąd przy starcie, zawieszona), na stronie wtyczki (od 0.8.5 w kartach) nagłówek
   z przełącznikiem „Włączona”, karta „Stan” (stan wtyczki, ostatni komunikat `log`, u wtyczki sieci stan każdego
   połączonego konta z akcji `info` – np. GG Premium), „Ustawienia” (pola w grupach `group` z opisami `help`,
   przełączniki zamiast pól wyboru, zapis od razu – bez „Zapisz ustawienia”), „Działania” (przyciski poleceń

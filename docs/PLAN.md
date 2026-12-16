@@ -2800,8 +2800,10 @@ Jeden kod z komputerami; różnice okien w `app/src/platform.rs`, opis budowy i 
   trafia na zamkniętą stronę – `WebPage::resetInputMethodStateAfterBlur`, ślad z rdzenia). Objaw: po „Dołącz do
   pokoju” → OK lista i rozmowa czarne, okno pokoju bez treści (scenariusz `pokoje`). `common.js` przed `close()`
   i `destroy()` zdejmuje fokus i czeka 30 ms.
-- ☐ Wtyczka, która rzuca wyjątek od razu przy starcie (poza obsługą zdarzeń), zostaje w stanie „działa” bez
-  komunikatu – błąd najwyższego poziomu skryptu Workera nie trafia do `report`.
+- ✅ Wtyczka, która rzuca wyjątek od razu przy starcie (poza obsługą zdarzeń), zostawała w stanie „działa” bez
+  komunikatu – błąd z `onerror` Workera nadpisywała pierwsza odpowiedź na `ping` (2026-12-16). Program dopisuje
+  po skrypcie znak `loaded`; błąd przed nim albo `pong` bez niego – wtyczka zatrzymana, stan „błąd przy starcie”
+  (`failed`) z komunikatem i wierszem (scenariusz `wtyczki`, wtyczka „Wyjątek”).
 - ✅ DNS na Androidzie: `hickory-resolver` czyta serwery DNS przez kontekst Androida (`ndk-context`), którego
   Tauri 2.11 (`tao` 0.35) nie ustawia (wcześniej panika, 255be12). Program ustawia go raz przy starcie
   (`platform::init_dns`: JavaVM i aktywność z `tao`, globalna referencja do kontekstu aplikacji przez `jni`

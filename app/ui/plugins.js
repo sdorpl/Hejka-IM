@@ -250,6 +250,7 @@ const HejkaPlugins = (() => {
   }
   const PRELUDE = `(${prelude.toString()})();\n`;
   const PRELUDE_LINES = PRELUDE.split("\n").length - 1;
+  const LOADED = `\n;self.postMessage({ api: ${API}, type: "loaded" });\n`;
 
   function report(id, state, message = "") {
     invoke("plugin_report", { id, state, message: String(message).slice(0, 300) }).catch(() => {});
@@ -268,7 +269,9 @@ const HejkaPlugins = (() => {
 
   function start(p) {
     if (workers.has(p.id)) stop(p.id, "stopped");
-    const blob = new Blob([PRELUDE, p.source, "\n"], { type: "text/javascript" });
+    // Zakończenie skryptu: znak „loaded” po wykonaniu najwyższego poziomu wtyczki. Wyjątek albo błąd
+    // składni w skrypcie – znaku nie ma i wtyczka kończy się stanem „failed” z komunikatem błędu.
+    const blob = new Blob([PRELUDE, p.source, LOADED], { type: "text/javascript" });
     const url = URL.createObjectURL(blob);
     let worker;
     try {
@@ -279,15 +282,18 @@ const HejkaPlugins = (() => {
       return;
     }
     const now = Date.now();
-    const w = { id: p.id, sig: p.sig, worker, url, ready: false, pingN: 0, waiting: null, last: now,
-      started: now, second: now, count: 0 };
+    const w = { id: p.id, sig: p.sig, worker, url, loaded: false, ready: false, pingN: 0, waiting: null,
+      last: now, started: now, second: now, count: 0 };
     workers.set(p.id, w);
     worker.onmessage = (ev) => onMessage(w, ev.data);
     worker.onmessageerror = () => fail(w, "Wiadomość od wtyczki nie dała się odczytać");
     worker.onerror = (ev) => {
       ev.preventDefault();
       const line = ev.lineno ? ` (wiersz ${Math.max(1, ev.lineno - PRELUDE_LINES)})` : "";
-      fail(w, `${ev.message || "Błąd wtyczki"}${line}`);
+      const text = `${ev.message || "Błąd wtyczki"}${line}`;
+      // Błąd przed końcem skryptu (wyjątek najwyższego poziomu, błąd składni) – wtyczka nie wystartowała.
+      if (!w.loaded) return stop(w.id, "failed", text);
+      fail(w, text);
     };
     report(p.id, "starting");
     worker.postMessage({ api: API, type: "start", settings: p.settings, context: p.context,
@@ -331,7 +337,13 @@ const HejkaPlugins = (() => {
     if (!m || typeof m !== "object" || m.api !== API) {
       return fail(w, `Nieobsługiwana wersja API wiadomości (program zna wersję ${API})`);
     }
+    if (m.type === "loaded") {
+      w.loaded = true;
+      return;
+    }
     if (m.type === "pong") {
+      // Skrypt nie doszedł do końca, a błąd nie przyszedł przez `onerror` (np. przechwycony przez wtyczkę).
+      if (!w.loaded) return stop(w.id, "failed", "Skrypt wtyczki nie wykonał się do końca");
       if (w.waiting && m.n === w.waiting.n) {
         w.waiting = null;
         w.last = now;
