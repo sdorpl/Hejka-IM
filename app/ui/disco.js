@@ -212,3 +212,8 @@ async function start(t) {
 
 listen("service-target", start);
 invoke("service_target", { window: "disco" }).then(start).catch(notice);
+
+// ------------------------------------------------------------------ układ telefonu (etap 12d R5)
+// Narzędzie zaawansowane: pasek widoku i dotychczasowa treść (adres, drzewo usług, dane, polecenia).
+Hejka.m.whenActive(() => Hejka.m.adopt({ title: "Przeglądarka usług",
+  actions: [{ icon: "refresh", label: "Odśwież", run: () => $("#refresh").click() }] }));

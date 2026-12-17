@@ -176,6 +176,19 @@ Hejka.m = (() => {
     new MutationObserver(sync).observe(html, { attributes: true, attributeFilter: ["class"] });
   }
 
+  /**
+   * Okno narzędziowe bez własnego układu telefonu (etap 12d R5): pasek widoku (K0) z tytułem i akcjami, a pod nim
+   * dotychczasowa treść okna (bez `#notices`, skryptów i okien pytań) – używalna, nie przepisana.
+   * Zwraca widok (`view`) – jego pierwszy poziom ma tę treść.
+   */
+  function adopt({ title, actions, onClose } = {}) {
+    const body = [...document.body.children].filter((el) => el.id !== "notices"
+      && !["SCRIPT", "DIALOG", "TEMPLATE"].includes(el.tagName) && !el.classList.contains("m-root"));
+    const v = view({ onClose });
+    v.push({ title, actions, body: h("div", { class: "m-adopt" }, body) });
+    return v;
+  }
+
   // ------------------------------------------------------------ K2: lista
   /**
    * Lista z wierszami ≥ 56 px. `row(item)` → {title, sub, icon, avatar (JID), open(), menu() → pozycje,
@@ -597,5 +610,5 @@ Hejka.m = (() => {
     else snackbar(text);
   }
 
-  return { active, whenActive, view, list, reorder, snackbarAfterClose, primary, ask, confirm, snackbar, layer, closeTop, form, pickContact, typedAddress };
+  return { active, whenActive, view, adopt, list, reorder, snackbarAfterClose, primary, ask, confirm, snackbar, layer, closeTop, form, pickContact, typedAddress };
 })();

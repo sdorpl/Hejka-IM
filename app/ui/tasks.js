@@ -56,3 +56,7 @@ document.addEventListener("keydown", (ev) => {
 });
 Hejka.listen("tasks-changed", load);
 load();
+
+// ------------------------------------------------------------------ układ telefonu (etap 12d R5)
+// Pasek widoku i dotychczasowa treść (postęp, lista zadań, Wykonaj).
+Hejka.m.whenActive(() => Hejka.m.adopt({ title: "Zadania" }));

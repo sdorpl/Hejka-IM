@@ -11,6 +11,8 @@ const NS_SEARCH = "jabber:iq:search";
 
 const view = { account: null, directories: [], directory: null, legacy: false, reader: null, results: null, picked: -1, probing: new Set() };
 const status = (t) => { $("#status").textContent = t; };
+/** Układ telefonu (etap 12d R2) – {renderResults}; null na komputerze. */
+let phone = null;
 
 function renderDirectories() {
   const sel = $("#directory");
@@ -39,7 +41,7 @@ function addDirectory(jid) {
 
 function renderResults() {
   const r = view.results;
-  if (!r) { $("#head").replaceChildren(); $("#rows").replaceChildren(); return; }
+  if (!r) { $("#head").replaceChildren(); $("#rows").replaceChildren(); if (phone) phone.renderResults(); return; }
   $("#head").replaceChildren(h("tr", {}, r.columns.map(([, label]) => h("th", {}, label))));
   $("#rows").replaceChildren(...r.rows.map((row, i) => h("tr", {
     class: i === view.picked ? "picked" : null,
@@ -47,21 +49,22 @@ function renderResults() {
     onopen: () => { view.picked = i; addPicked(); },
   }, row.map((cell) => h("td", {}, cell)))));
   $("#add").disabled = view.picked < 0;
+  if (phone) phone.renderResults();
 }
 
 /** JID i pseudonim zaznaczonego wyniku. */
-function pickedContact() {
+function pickedContact(index = view.picked) {
   const r = view.results;
-  if (!r || view.picked < 0) return null;
-  const row = r.rows[view.picked];
+  if (!r || index < 0 || index >= r.rows.length) return null;
+  const row = r.rows[index];
   const col = (names) => r.columns.findIndex(([v]) => names.includes(v.toLowerCase()));
   const j = col(["jid"]);
   const n = col(["nick", "nickname", "name", "first"]);
   return { jid: j >= 0 ? row[j] : "", name: n >= 0 ? row[n] : "" };
 }
 
-async function addPicked() {
-  const c = pickedContact();
+async function addPicked(index = view.picked) {
+  const c = pickedContact(index);
   if (!c || !c.jid) return notice("Wynik nie ma identyfikatora.");
   const v = await ask({ title: "Dodaj kontakt", fields: [
     { name: "jid", label: "Identyfikator:", value: c.jid },
@@ -71,9 +74,10 @@ async function addPicked() {
   try {
     await invoke("contact_add", { account: view.account, jid: v.jid.trim(), name: v.name.trim() || null, group: null });
     // Sieć z wtyczki (np. GG) nie musi mieć próśb o dodanie.
-    notice(netOf(v.jid.trim()) ? `Dodano ${v.jid.trim()}.` : `Dodano ${v.jid.trim()} – wysłano prośbę o autoryzację.`);
+    const done = netOf(v.jid.trim()) ? `Dodano ${v.jid.trim()}.` : `Dodano ${v.jid.trim()} – wysłano prośbę o autoryzację.`;
+    if (phone) Hejka.m.snackbar(done); else notice(done);
   } catch (e) {
-    notice(e);
+    if (phone) Hejka.m.snackbar(String(e)); else notice(e);
   }
 }
 
@@ -132,7 +136,7 @@ $("#clear").addEventListener("click", () => {
   renderResults();
   status("");
 });
-$("#add").addEventListener("click", addPicked);
+$("#add").addEventListener("click", () => addPicked());
 $("#account").addEventListener("change", () => start({ account: Number($("#account").value), jid: "" }));
 $("#close").addEventListener("click", () => appWindow.close());
 document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && !ev.target.closest("dialog")) appWindow.close(); });
@@ -161,6 +165,34 @@ async function start(t) {
     notice(e);
   }
 }
+
+// ------------------------------------------------------------------ układ telefonu (etap 12d R2)
+// Poziom 1: konto (przy kilku), sposób wyszukiwania, formularz katalogu i „Szukaj” (K3). Wyniki – poziom wyżej
+// jako lista (K2): dotknięcie dodaje kontakt (to samo pytanie co „Dodaj kontakt”).
+function mobileLayout() {
+  const M = Hejka.m;
+  const mv = M.view();
+  const results = M.list({ label: "Wyniki", empty: { text: "Brak wyników" }, row: ({ row, i }) => {
+    const c = pickedContact(i);
+    const title = (c && (c.name || c.jid)) || row.filter(Boolean).join(" · ");
+    const sub = c && c.name && c.jid ? c.jid : "";
+    return { title, sub, avatar: c && c.jid ? c.jid : null, icon: "contact-add", open: () => addPicked(i) };
+  } });
+  const form = h("div", { class: "m-search-form" }, $("#account"), $("#directory").closest("label"), $("#form"), $("#status"));
+  mv.push({ title: "Wyszukaj kontakty", body: [form, M.primary({ label: "Szukaj", icon: "search",
+    run: () => $("#form").requestSubmit() })],
+    actions: [{ icon: "delete", label: "Wyczyść", run: () => $("#clear").click() }] });
+  phone = {
+    renderResults() {
+      const rows = view.results ? view.results.rows : [];
+      results.update(rows.map((row, i) => ({ row, i })));
+      if (!view.results) { if (mv.depth() > 1) mv.reset(); return; }
+      if (mv.depth() < 2) mv.push({ title: `Wyniki (${rows.length})`, body: [results.el] });
+      else mv.top().setTitle(`Wyniki (${rows.length})`);
+    },
+  };
+}
+Hejka.m.whenActive(mobileLayout);
 
 listen("service-target", start);
 invoke("service_target", { window: "search" }).then(start).catch(notice);

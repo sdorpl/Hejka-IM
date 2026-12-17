@@ -172,3 +172,7 @@ async function start(t) {
 
 listen("service-target", start);
 invoke("service_target", { window: "adhoc" }).then(start).catch(notice);
+
+// ------------------------------------------------------------------ układ telefonu (etap 12d R5)
+// Narzędzie zaawansowane: pasek widoku i dotychczasowa treść (lista komend, formularz, Wykonaj).
+Hejka.m.whenActive(() => Hejka.m.adopt({ title: "Komendy Ad-Hoc" }));

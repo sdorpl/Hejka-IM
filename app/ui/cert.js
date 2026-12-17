@@ -38,3 +38,7 @@ $("#cancel").addEventListener("click", () => answer("cancel"));
 document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") answer("cancel"); });
 listen("cert-pending", load);
 load();
+
+// ------------------------------------------------------------------ układ telefonu (etap 12d R5)
+// Pasek widoku („‹” = Anuluj) i dane certyfikatu z przyciskami decyzji jak dotąd.
+Hejka.m.whenActive(() => Hejka.m.adopt({ title: "Certyfikat serwera", onClose: () => answer("cancel") }));

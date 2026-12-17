@@ -6,6 +6,7 @@ const appWindow = window.__TAURI__.window.getCurrentWindow();
 
 const view = { peers: [], peer: null, days: [], day: null, entries: [], hits: [], hit: -1 };
 const same = (a, b) => a && b && a.account === b.account && a.jid === b.jid;
+let phone = null;
 
 function fmtDate(secs) {
   const d = new Date(secs * 1000);
@@ -28,6 +29,7 @@ function renderPeers() {
     onclick: () => pickPeer(p),
   }, p.kind === "room" ? "# " : "", p.name, " ", h("span", { class: "peer-count" }, `(${p.count})`))));
   if (!view.peers.length) $("#peers").replaceChildren(h("li", { class: "empty" }, "Archiwum jest puste"));
+  if (phone) phone.renderPeers();
 }
 
 async function pickPeer(p) {
@@ -82,6 +84,7 @@ function renderEntries() {
   $("#messages").replaceChildren(...(p ? view.entries.map((e) => entryNode(e, p.name)) : []));
   $("#messages").scrollTop = $("#messages").scrollHeight;
   appWindow.setTitle(p ? `Historia - ${p.name}` : "Historia").catch(() => {});
+  if (phone) phone.renderEntries();
 }
 
 // ------------------------------------------------------------------ wyszukiwarka
@@ -167,7 +170,7 @@ async function selectTarget(t) {
   if (!t) return;
   await loadPeers();
   const p = view.peers.find((x) => x.account === t.account && x.jid === t.jid);
-  if (p) pickPeer(p);
+  if (p) (phone ? phone.open(p) : pickPeer(p));
   else notice("Brak archiwum rozmów z tym kontaktem.");
 }
 
@@ -175,10 +178,55 @@ listen("archive-select", selectTarget);
 
 Hejka.onTemplates(renderEntries);
 
+
+// ------------------------------------------------------------------ układ telefonu (etap 12d R3)
+// Poziom 1: rozmówcy (K2). Poziom 2: rozmowa wybranego dnia z datą w nagłówku – w pasku „Wybierz dzień” (arkusz z datami)
+// i „⋮” z Usuń; te same dane i polecenia co na komputerze.
+function mobileLayout() {
+  const M = Hejka.m;
+  const mv = M.view();
+  const peers = M.list({
+    label: "Rozmówcy",
+    row: (p) => ({ title: (p.kind === "room" ? "# " : "") + p.name, sub: `${p.jid} · ${p.count}`,
+      avatar: p.kind === "room" ? null : p.jid, icon: "archive", open: () => openPeer(p) }),
+    empty: { text: "Archiwum jest puste" },
+  });
+  const dayHead = h("h2", { class: "m-section" });
+  const msgs = $("#messages"); // ta sama lista co na komputerze – renderEntries ją wypełnia
+  let level = null;
+
+  function pickDaySheet() {
+    Hejka.popup(view.days.map((d) => ({ label: d, checked: d === view.day, action: () => pickDay(d) })),
+      0, 0, { head: { name: "Wybierz dzień" } });
+  }
+  async function openPeer(p) {
+    level = mv.push({ title: p.name, body: [dayHead, msgs],
+      actions: [{ icon: "history", label: "Wybierz dzień", run: pickDaySheet }],
+      menu: () => [{ label: "Usuń historię…", icon: "delete", danger: true, action: () => $("#delete").click() }],
+      onLeave: () => { if (mv.top() !== level) level = null; } }); // po zdjęciu poziomu
+    await pickPeer(p);
+  }
+  phone = {
+    open(p) { mv.reset(); openPeer(p); },
+    renderPeers() {
+      peers.update(view.peers);
+      if (level && !view.peers.some((p) => same(p, view.peer))) mv.reset();
+    },
+    renderEntries() {
+      dayHead.textContent = view.day || "";
+      msgs.scrollTop = msgs.scrollHeight;
+    },
+  };
+  mv.push({ title: "Historia", body: [peers.el],
+    actions: [{ icon: "refresh", label: "Odśwież", run: () => $("#refresh").click() }] });
+  phone.renderPeers();
+}
+Hejka.m.whenActive(mobileLayout);
+
 (async () => {
   await Hejka.skinReady;
   await loadPeers();
   const t = await invoke("archive_take_target").catch(() => null);
   if (t) selectTarget(t);
-  else if (view.peers.length) pickPeer(view.peers[0]);
+  else if (view.peers.length && !phone) pickPeer(view.peers[0]);
 })();

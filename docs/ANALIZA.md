@@ -2624,3 +2624,19 @@ i odrzucania zaproszeń z tej strony wzoru program nie ma.
     w pasku; „Odśwież” w pasku listy, „Dodaj źródło…” – akcja główna z arkuszem rodzaju (kanał RSS/Atom,
     skrzynka IMAP); edytory jako formularze na cały ekran (K4).
   - Formularz na cały ekran (K4) działa też w oknach z układem telefonu (wcześniej tylko w oknie głównym).
+  - Wyszukaj kontakty: konto (przy kilku), sposób wyszukiwania i formularz katalogu, „Szukaj” jako akcja główna;
+    wyniki – poziom wyżej jako lista („Wyniki (n)”), dotknięcie wyniku – pytanie „Dodaj kontakt” jak na komputerze,
+    wynik dodania – krótki komunikat; Wstecz z wyników wraca do formularza.
+- Nawigacja wielopoziomowa, profil i narzędzia na telefonie (etap 12d R3–R5, 2026-12-17; tylko nowy interfejs):
+  - Ustawienia: pulpit kategorii jako lista z ikonami, strona – poziom wyżej z nazwą w pasku (Wstecz wraca do
+    pulpitu; „Dodatki…” z wnętrza strony też jako poziom). Każda zmiana opcji zapisuje się od razu (krótkie
+    opóźnienie dla pól i suwaków, zaległy zapis przed zamknięciem okna) – bez OK/Anuluj/Zastosuj (decyzja
+    użytkownika 2026-12-16; na komputerze bez zmian). Skróty klawiaturowe i Powiązania – ukryte na telefonie.
+  - Archiwum (Historia): rozmówcy jako lista (liczba wpisów w podtytule) → rozmowa dnia z datą w nagłówku,
+    „Wybierz dzień” w pasku (arkusz dat, bieżący zaznaczony) i „Usuń historię…” w „⋮”; archiwum otwarte
+    z kontaktu – od razu na jego rozmowie, Wstecz do listy rozmówców. Usunięcie całej historii wraca do listy.
+  - Wizytówka: karta na cały ekran, zakładki (Ogólne, Dom i praca, Opis) jako sekcje jedna pod drugą; przy własnej
+    i kilku kontach – wybór konta; w pasku „Zapisz” (tylko własna, edytowalna) i „Pobierz dane z serwera”.
+  - Edytor awatara, certyfikat serwera, Zadania, Konsola XML, Przeglądarka usług, Komendy Ad-Hoc
+    (`Hejka.m.adopt`): pasek widoku z tytułem i najważniejszą akcją nad dotychczasową treścią okna (kolumna,
+    przyciski zawijane, bez „Zamknij”/„Anuluj” – zamyka Wstecz; certyfikat: Wstecz = Anuluj, czyli bez połączenia).

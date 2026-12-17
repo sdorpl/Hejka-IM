@@ -150,3 +150,7 @@ html.touch-modern .page :is(input[type=text], input[type=password], input[type=n
 html.touch-modern input.small { min-height: 44px; font-size: 15px; }
 html.touch-modern input.small { width: 88px; }
 html.touch-modern .page label.check > :is(input[type=text], input[type=password], select) { flex: 1 1 160px; min-width: 0; }
+
+/* Telefon (nowy interfejs, etap 12d R3): nazwa strony jest w pasku widoku – bez powtórzenia nad treścią. */
+html.touch-modern .m-level > .page > h1:first-child { display: none; }
+html.touch-modern .m-level > .page { padding: 4px 12px calc(12px + env(safe-area-inset-bottom)); }

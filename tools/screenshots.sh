@@ -55,7 +55,8 @@ linie|Skórka z szablonami HTML „Linie”: opcje, menu, uszkodzony szablon, ek
 ramka|Własna ramka okien
 telefon|Telefon na komputerze (HEJKA_TEST_PHONE): nowy interfejs wyłączony i włączony, arkusze, gesty
 telefon-okna|Telefon, nowy interfejs: okna komputerowe na telefonie (etap 12d M2) – Dodatki, pytania, stopki, Import/eksport, Dźwięki, Usługi
-telefon-widoki|Telefon, nowy interfejs: okna przepisane na układ telefonu (etap 12d R0–R7) – Lista zablokowanych, Zmień opis, wybór kontaktu, Dodaj kontakt, kreator konta, Dodatki, instalator, awatary, transfery, źródła, sortowanie'
+telefon-widoki|Telefon, nowy interfejs: okna przepisane na układ telefonu (etap 12d R0–R7) – Lista zablokowanych, Zmień opis, wybór kontaktu, Dodaj kontakt, kreator konta, Dodatki, instalator, awatary, transfery, źródła, sortowanie
+telefon-narzedzia|Telefon, nowy interfejs: Ustawienia z zapisem od razu, Archiwum, Wizytówka, narzędzia zaawansowane (etap 12d R3–R5)'
 keys="$(echo "$scenarios" | cut -d'|' -f1)"
 bin="$root/target/release/hejka-im"
 only=""
@@ -3279,6 +3280,111 @@ cat >"$HEJKA_DATA_DIR/accounts.json" <<JSON
 JSON
 printf '{"passwords": {"1": "jan"}}' >"$HEJKA_DATA_DIR/secrets.json"
 python3 -I -c 'import json,sys; p=sys.argv[1]; s=json.load(open(p)); s.pop("touch",None); s.pop("statuses",None); json.dump(s,open(p,"w"))' \
+    "$HEJKA_DATA_DIR/settings.json"
+start_app
+}
+
+sc_telefon_narzedzia() {
+item() { nav menu; sleep 0.8; wheel 180 500 10; click 120 "$1"; }
+# Wpis w archiwum (rozmowa z ola) – przed startem w trybie telefonu, w zwykłym oknie.
+python3 -I "$root/tools/xmpp-peer.py" "$port" ola ola hejka.test --message jan@hejka.test "Wpis do archiwum" 2 --stay 6 \
+    >"$out/peer-archiwum.log" 2>&1 || true
+sleep 1
+phone_start true false true
+echo "Telefon (układ telefonu, R3): menu – pozycje okien (zrzut pomocniczy)"
+nav menu
+sleep 0.8
+wheel 180 500 10
+shot x00-menu
+$X key Escape
+sleep 0.8
+echo "Telefon (układ telefonu, R3): Ustawienia – pulpit jako lista, strona poziom wyżej, zapis od razu"
+item 210
+wait_window "Ustawienia"
+shot x01-ustawienia
+click 120 88                     # „Ogólne”
+sleep 1
+shot x02-ustawienia-ogolne
+click 38 192                     # „Kontakty sieci z dodatków… w osobnej grupie” – bez OK/Zastosuj
+sleep 1.5
+python3 -I -c 'import json,sys; s=json.load(open(sys.argv[1])); sys.exit(0 if s.get("net_groups") is True else 1)' \
+    "$HEJKA_DATA_DIR/settings.json" || fail "zmiana opcji na telefonie nie zapisała się od razu"
+click 38 192                     # z powrotem
+sleep 1.5
+$X key Escape                    # Wstecz – pulpit
+sleep 1
+shot x03-ustawienia-wstecz
+locate "Ustawienia" || fail "Wstecz ze strony zamknęło Ustawienia"
+$X key Escape
+wait_window "Hejka IM"
+echo "Telefon (układ telefonu, R4): Moja wizytówka – karta na cały ekran, Zapisz/Pobierz w pasku"
+item 157
+wait_window "Wizytówka"
+sleep 1.5
+shot x05-wizytowka
+$X key Escape
+wait_window "Hejka IM"
+echo "Telefon (układ telefonu, R5): Przeglądarka usług – pasek widoku i dotychczasowa treść"
+item 306                         # rozwinięcie sekcji „Zaawansowane”
+sleep 0.5
+shot x09-menu-zaawansowane
+click 120 407
+wait_window "Przeglądarka usług"
+sleep 1.5
+shot x10-uslugi
+echo "Telefon (układ telefonu, R2): Wyszukaj kontakty – formularz katalogu, „Szukaj”, wyniki poziom wyżej"
+click 120 378                    # „Katalog użytkowników”
+sleep 1
+click 308 86                     # „Wyszukaj”
+wait_window "Wyszukiwanie kontaktów"
+sleep 2
+shot x13-wyszukaj
+click 180 640                    # „Szukaj” (akcja główna)
+sleep 2
+shot x14-wyszukaj-wyniki
+$X key Escape                    # Wstecz – formularz
+sleep 1
+locate "Wyszukiwanie kontaktów" || fail "Wstecz z wyników zamknęło wyszukiwarkę"
+$X key Escape
+sleep 1
+wait_window "Przeglądarka usług"
+$X key Escape
+wait_window "Hejka IM"
+echo "Telefon (układ telefonu, R5): Konsola XML i Komendy Ad-Hoc – pasek widoku nad dotychczasową treścią"
+item 154                         # sekcja „Zaawansowane” zostaje rozwinięta (jak w telefon-okna) – Konsola XML
+wait_window "Konsola XML"
+sleep 1
+shot x11-konsola
+$X key Escape
+wait_window "Hejka IM"
+item 302                         # Komendy Ad-Hoc
+wait_window "Komendy"
+sleep 1.5
+shot x12-adhoc
+$X key Escape
+wait_window "Hejka IM"
+echo "Telefon (układ telefonu, R3): Archiwum z arkusza kontaktu – od razu rozmowa, Wstecz do rozmówców"
+nav kontakty
+sleep 0.8
+hold 150 "$PHONE_ROW"            # tryb zaznaczania
+click 330 590                    # „⋮” paska zaznaczenia – arkusz kontaktu
+sleep 1
+shot x20-kontakt-arkusz
+click 180 230                    # szybkie polecenie „Archiwum”
+wait_window "Historia"
+sleep 1.5
+shot x21-archiwum
+$X key Escape                    # Wstecz – do listy rozmówców, okno zostaje
+sleep 1
+shot x22-archiwum-rozmowcy
+locate "Historia" || fail "Wstecz z rozmowy zamknęło Archiwum"
+$X key Escape
+wait_window "Hejka IM"
+$X key Escape                    # koniec trybu zaznaczania
+sleep 0.8
+kill "$pid" 2>/dev/null || true
+wait "$pid" 2>/dev/null || true
+python3 -I -c 'import json,sys; p=sys.argv[1]; s=json.load(open(p)); s.pop("touch",None); json.dump(s,open(p,"w"))' \
     "$HEJKA_DATA_DIR/settings.json"
 start_app
 }

@@ -2826,14 +2826,23 @@ domyślnymi w `skin-contract.json`. Każde okno – funkcja `mobileLayout()` w s
   Transfery; Awatary; Sortowanie z arkuszem i przeciągnięciem – zapis sprawdzany w `settings.json`; Źródła –
   pusta lista, arkusz rodzaju, formularz, lista, strona; Instalator wtyczki z uprawnieniami – instalacja
   sprawdzana; Wtyczki – przełącznik w wierszu wyłącza wtyczkę, sprawdzane w `plugins.json`); komputer –
-  `pliki`, `dodatki`. Lista zablokowanych – już na K0/K2 (R0). ☐ Wyszukaj kontakty – przejście na K0/K2 dla spójności (działa
-  w dotychczasowym układzie); ☐ Emulator (dodatek
+  `pliki`, `dodatki`. Lista zablokowanych – już na K0/K2 (R0). ✅ Wyszukaj kontakty (2026-12-17): formularz katalogu z K3 „Szukaj”, wyniki
+  poziom wyżej jako K2 – dotknięcie dodaje kontakt (zrzuty x13–x14); ☐ Emulator (dodatek
   GG/Discord instalowany i wyłączany, przeciąganie „≡” palcem); ☐ telefon ARM.
-- ☐ **R3 – nawigacja wielopoziomowa:** Archiwum (jedna historia z datami), Ustawienia (Wstecz do pulpitu, zapis od
-  razu, ukryte strony komputerowe), Konta.
-- ☐ **R4 – profil:** wizytówka kontaktu jako karta, moja wizytówka, kadrowanie awatara.
-- ☐ **R5 – narzędzia:** import/eksport, certyfikat, zadania, ulubione, wygląd; Konsola, Usługi, Ad-Hoc,
-  Transporty – używalne, pod „Zaawansowane”.
+- ◐ **R3 – nawigacja wielopoziomowa** (2026-12-17, tylko `touch-modern`): Ustawienia – pulpit kategorii jako
+  lista K2, strona poziom wyżej (Wstecz wraca do pulpitu, odnośniki „Dodatki…” ze strony też jako poziom), zmiany
+  opcji zapisują się od razu (bez OK/Zastosuj; zaległy zapis przed zamknięciem), strony tylko komputerowe (Skróty
+  klawiaturowe, Powiązania) ukryte; Konta – dotychczasowa strona w poziomie. Archiwum – rozmówcy (K2) → rozmowa
+  dnia (data w nagłówku) z „Wybierz dzień” w pasku (arkusz dat) i „⋮” Usuń; otwarcie archiwum kontaktu od razu na
+  jego rozmowie. Zrzuty: `telefon-narzedzia` x01–x03, x20–x22 (zapis opcji od razu sprawdzany w `settings.json`,
+  Wstecz ze strony i z rozmowy nie zamyka okna). ☐ Archiwum jako jedna przewijana historia z nagłówkami dat
+  (decyzja P8 – teraz dzień po dniu); ☐ emulator.
+- ◐ **R4 – profil:** wizytówka na cały ekran (zakładki jako sekcje, wybór konta przy własnej, „Zapisz” tylko
+  przy własnej i „Pobierz dane z serwera” w K0); edytor awatara – pasek widoku z „Ustaw jako awatar” nad
+  dotychczasową treścią. Zrzut x05. ☐ kadrowanie gestem (szczypanie); ☐ emulator.
+- ◐ **R5 – narzędzia:** `Hejka.m.adopt` – pasek widoku nad dotychczasową treścią okna (kolumna, stopka zawijana,
+  bez „Zamknij”): certyfikat („‹” = Anuluj), Zadania, Konsola XML („Wyczyść” w K0), Usługi („Odśwież” w K0),
+  Ad-Hoc. Zrzuty x10–x12. ☐ import/eksport, ulubione, wygląd, Transporty; ☐ emulator.
 - ☐ **R6 – „Czaty”: Moje | Przeglądaj.**
 - ✅ **M3 – rozmowa** (2026-12-17, przed R0 na prośbę użytkownika; tylko nowy interfejs `touch-modern`, poza
   nazwą pokoju). Sprawdzone na emulatorze (Android 16, kopia `pl.hejka.im.test`, serwer testowy): rozmowa

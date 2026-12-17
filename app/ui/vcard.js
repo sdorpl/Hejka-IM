@@ -5,6 +5,7 @@ const { invoke, listen, $, h, notice } = Hejka;
 const appWindow = window.__TAURI__.window.getCurrentWindow();
 
 const view = { target: null, accounts: [], card: null, saving: false };
+let phone = null;
 const own = () => view.target && !view.target.jid;
 const fields = () => document.querySelectorAll("[data-f]");
 
@@ -60,6 +61,7 @@ async function show(target) {
   $("#photo-change").hidden = readonly || Boolean(p && !Hejka.hasFeature(p, "avatar"));
   Hejka.fillAvatar($("#photo"), $("#jid").value);
   fill({});
+  if (phone) phone.render(readonly);
   request();
 }
 
@@ -105,6 +107,34 @@ $("#ok").addEventListener("click", async () => {
   }
 });
 document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") appWindow.close(); });
+
+
+// ------------------------------------------------------------------ układ telefonu (etap 12d R4)
+// Karta na cały ekran: wszystkie zakładki jedna pod drugą (nagłówki sekcji), wybór konta przy własnej wizytówce,
+// w pasku „Zapisz” (tylko własna, edytowalna) i „Pobierz dane z serwera”. Te same pola i ten sam zapis co na komputerze.
+function mobileLayout() {
+  const M = Hejka.m;
+  const mv = M.view();
+  const card = $("#card");
+  const names = Object.fromEntries([...document.querySelectorAll("#tabs [data-tab]")]
+    .map((b) => [b.dataset.tab, b.textContent.trim()]));
+  for (const page of card.querySelectorAll("section.page")) {
+    page.hidden = false;
+    page.before(h("h2", { class: "m-section" }, names[page.dataset.page] || ""));
+  }
+  const level = mv.push({ title: "Wizytówka", body: [$("#account-pick"), $("#wait"), h("div", { class: "m-card-form" }, card)] });
+  phone = {
+    render(readonly) {
+      level.setTitle(own() ? "Moja wizytówka" : "Wizytówka");
+      level.actions = [
+        readonly ? null : { icon: "save", label: "Zapisz", run: () => $("#ok").click() },
+        { icon: "refresh", label: "Pobierz dane z serwera", run: () => $("#grab").click() },
+      ].filter(Boolean);
+      level.refresh();
+    },
+  };
+}
+Hejka.m.whenActive(mobileLayout);
 
 (async () => {
   try {

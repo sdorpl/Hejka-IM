@@ -181,3 +181,7 @@ html.touch-modern .room-window .addr { display: grid; grid-template-columns: aut
 html.touch-modern .room-window .addr .button { grid-column: 1 / -1; min-height: 44px; }
 html.touch-modern .room-window .addr input { min-height: 44px; font-size: 15px; }
 html.touch-modern .room-window .field select, html.touch-modern .room-window select { min-height: 44px; }
+
+/* Telefon (nowy interfejs, etap 12d R2): formularz katalogu w kolumnie. */
+html.touch-modern .m-search-form { display: flex; flex-direction: column; gap: 8px; padding: 8px 16px; }
+html.touch-modern .m-search-form select, html.touch-modern .m-search-form input { min-height: 40px; }

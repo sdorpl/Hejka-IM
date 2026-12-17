@@ -28,3 +28,6 @@ body.archive-window { display: flex; flex-direction: column; }
 
 /* Nowy interfejs telefonu (etap 12d M2.3): pole szukania w stopce ≥ 44 px (stopka zawijana – main.css). */
 html.touch-modern #seek { min-height: 44px; font-size: 15px; }
+
+/* Telefon (nowy interfejs, etap 12d R3): rozmowa dnia na całym poziomie pod nagłówkiem z datą. */
+html.touch-modern .m-level > #messages { flex: 1; min-height: 0; overflow-y: auto; border: 0; padding: 0 8px 8px; }

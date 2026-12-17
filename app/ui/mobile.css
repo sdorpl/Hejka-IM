@@ -253,6 +253,14 @@ html.touch-modern .m-level > #details label.check input { width: 22px; height: 2
 /* Instalator dodatku – opis paczki na cały ekran, uprawnienia czytelnym pismem, przełącznik włączenia. */
 .m-install { display: flex; flex-direction: column; gap: 10px; padding: 12px 0 8px; font-size: 15px; }
 .m-install > :not(.m-list, .m-section) { margin-left: 16px; margin-right: 16px; }
+/* R5: dotychczasowa treść okna narzędziowego pod paskiem widoku – w kolumnie, przyciski stopki zawijane. */
+.m-adopt { display: flex; flex-direction: column; gap: 8px; padding: 8px 12px calc(12px + env(safe-area-inset-bottom));
+  min-height: 100%; box-sizing: border-box; }
+.m-adopt .split { flex-direction: column; }
+.m-adopt .split > .panel { width: auto !important; }
+.m-adopt footer, .m-adopt .toolbar, .m-adopt nav, .m-adopt header { flex-wrap: wrap; gap: 6px; }
+.m-adopt footer .button, .m-adopt .toolbar .button { min-height: 44px; }
+.m-adopt .view-close, .m-adopt #close, .m-adopt #cancel { display: none; }
 .m-install #head h1 { font-size: 20px; }
 .m-install #description { flex: none; min-height: 0; max-height: none; overflow: visible; }
 .m-install .warn { font-size: 13px; }

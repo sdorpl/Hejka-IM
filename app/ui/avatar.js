@@ -287,3 +287,8 @@ $("#save").addEventListener("click", async () => {
 });
 $("#cancel").addEventListener("click", () => appWindow.close());
 document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") appWindow.close(); });
+
+// ------------------------------------------------------------------ układ telefonu (etap 12d R4)
+// Pasek widoku z „Zapisz”; podgląd, narzędzia i format jak dotąd (przesuwanie palcem – zdarzenia wskaźnika).
+Hejka.m.whenActive(() => Hejka.m.adopt({ title: "Edytor awatara",
+  actions: [{ icon: "save", label: "Ustaw jako awatar", run: () => { if (!$("#save").disabled) $("#save").click(); } }] }));

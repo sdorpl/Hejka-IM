@@ -55,3 +55,8 @@ $("#raw").focus();
 document.addEventListener("keydown", (ev) => {
   if (ev.key === "Escape") window.__TAURI__.window.getCurrentWindow().close();
 });
+
+// ------------------------------------------------------------------ układ telefonu (etap 12d R5)
+// Narzędzie zaawansowane: pasek widoku z „Wyczyść”, dziennik i pole wysyłki jak dotąd.
+Hejka.m.whenActive(() => Hejka.m.adopt({ title: "Konsola XML",
+  actions: [{ icon: "delete", label: "Wyczyść", run: () => $("#clear").click() }] }));
