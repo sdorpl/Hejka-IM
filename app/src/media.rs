@@ -401,17 +401,55 @@ fn audio_out(pipe: &gst::Pipeline) -> Result<(gst::Element, Option<gst::Pad>), S
 }
 
 /// Obraz rozmówcy → klatki JPEG do okna (najwyżej [`REMOTE_FPS`] na sekundę).
+///
+/// Bez `videorate`: klatki z dekodera RTP nie mają czasu trwania, a `videorate drop-only` GStreamera 1.24
+/// (Ubuntu 24.04) przerywa wtedy cały proces asercją `GST_BUFFER_DURATION_IS_VALID`. Nadmiarowe klatki
+/// odrzuca [`limit_fps`] po znaczniku czasu – przed skalowaniem i kodowaniem JPEG.
 fn video_out(sink: SinkFn) -> Result<(gst::Element, Option<gst::Pad>), String> {
     let desc = format!(
-        "queue max-size-buffers=2 leaky=downstream ! videoconvert ! videorate drop-only=true \
-         max-rate={REMOTE_FPS} ! videoscale ! video/x-raw,width={REMOTE_WIDTH},pixel-aspect-ratio=1/1 ! \
+        "queue max-size-buffers=2 leaky=downstream ! videoconvert name=hkremoteconv ! \
+         videoscale ! video/x-raw,width={REMOTE_WIDTH},pixel-aspect-ratio=1/1 ! \
          videoconvert ! jpegenc quality=75 ! appsink name=hkremote"
     );
     let bin = gst::parse::bin_from_description(&desc, true).map_err(|e| e.to_string())?;
+    if let Some(pad) = bin
+        .by_name("hkremoteconv")
+        .and_then(|c| c.static_pad("sink"))
+    {
+        limit_fps(&pad, REMOTE_FPS);
+    }
     if let Some(s) = bin.by_name("hkremote") {
         frames_to(&s, true, sink);
     }
     Ok((bin.upcast(), None))
+}
+
+/// Najwyżej `fps` klatek na sekundę przez `pad`: klatka bliżej poprzedniej przepuszczonej niż 1/`fps` s
+/// (po PTS) jest odrzucana; klatki bez PTS przechodzą.
+fn limit_fps(pad: &gst::Pad, fps: i32) {
+    let gap = gst::ClockTime::SECOND / u64::try_from(fps.max(1)).unwrap_or(1);
+    let last = Mutex::new(None::<gst::ClockTime>);
+    pad.add_probe(gst::PadProbeType::BUFFER, move |_, info| {
+        let Some(pts) = info.buffer().and_then(|b| b.pts()) else {
+            return gst::PadProbeReturn::Ok;
+        };
+        let mut last = last.lock().unwrap_or_else(|e| e.into_inner());
+        if keep_frame(*last, pts, gap) {
+            *last = Some(pts);
+            gst::PadProbeReturn::Ok
+        } else {
+            gst::PadProbeReturn::Drop
+        }
+    });
+}
+
+/// Czy przepuścić klatkę o `pts` po ostatniej przepuszczonej `last` przy odstępie `gap` (także po cofnięciu
+/// znacznika czasu – np. nowy strumień – zaczyna od nowa).
+fn keep_frame(last: Option<gst::ClockTime>, pts: gst::ClockTime, gap: gst::ClockTime) -> bool {
+    match last {
+        None => true,
+        Some(l) => pts < l || pts - l >= gap,
+    }
 }
 
 /// Klatki z `appsink` do okna (bez czekania na zegar, stare klatki odrzucane).
@@ -1075,6 +1113,17 @@ mod tests {
             wait(&rx, &|o| matches!(o, TestOut::Ended(None))),
             "koniec dźwięku próbnego"
         );
+    }
+
+    #[test]
+    fn frame_limit_keeps_spaced_frames() {
+        let ms = gst::ClockTime::from_mseconds;
+        let gap = ms(100);
+        assert!(keep_frame(None, ms(0), gap));
+        assert!(!keep_frame(Some(ms(0)), ms(40), gap));
+        assert!(keep_frame(Some(ms(0)), ms(100), gap));
+        // Znacznik czasu cofnięty (nowy strumień) – od nowa.
+        assert!(keep_frame(Some(ms(5000)), ms(10), gap));
     }
 
     #[test]
