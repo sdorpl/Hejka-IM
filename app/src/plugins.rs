@@ -1,5 +1,5 @@
 //! Host wtyczek (etap 8; wzór zachowania – host wtyczek programu-wzoru, `frmFix`). Format
-//! wtyczki – `docs/WTYCZKI.md`, opis w `addon.json` sprawdza `hejka_theme::plugin`.
+//! wtyczki – `Hejka-IM-SDK/Hejka-IM-SDK/docs/WTYCZKI.md`, opis w `addon.json` sprawdza `hejka_theme::plugin`.
 //!
 //! Skrypt wtyczki działa w osobnym Web Workerze okna listy (`app/ui/plugins.js`), bez DOM i bez
 //! mostu Tauri. Wtyczka dostaje **zdarzenia** (wysyła je rdzeń – [`dispatch`] – tylko do wtyczek

@@ -1,5 +1,5 @@
 //! Hejka IM – dodatki: skórki (zmienne CSS i arkusz), zestawy emotikon, zestawy dźwięków,
-//! wtyczki (skrypt z uprawnieniami, `docs/WTYCZKI.md`) oraz paczki dodatków `.hjk` (archiwum ZIP z opisem `addon.json`). Format jest opisany
+//! wtyczki (skrypt z uprawnieniami, `Hejka-IM-SDK/Hejka-IM-SDK/docs/WTYCZKI.md`) oraz paczki dodatków `.hjk` (archiwum ZIP z opisem `addon.json`). Format jest opisany
 //! dla autorów w `docs/DODATKI.md`.
 //!
 //! Wszystko, co przychodzi z paczki albo z katalogu dodatków, jest obce: opis, ścieżki,

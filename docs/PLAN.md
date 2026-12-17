@@ -852,8 +852,16 @@ Model: wtyczki JS w Web Workerze (decyzja 2026-12-07). Opis zachowania i wynik s
   `tools/sdk-site.py`, `--check` – czy aktualna: indeks wszystkich zdarzeń i akcji JS i WASM z filtrem, pełny kod
   przykładów); test przykładów i test okna (instalacja, menedżer, polecenia, autoodpowiedź przez
   serwer testowy, zatrzymanie pętli bez końca, próba sieci, „Wykryto problem”).
+- ✅ SDK w osobnym repozytorium `Hejka-IM-SDK` (2026-12-17, https://github.com/sdorpl/Hejka-IM-SDK, lokalnie
+  `../Hejka-IM-SDK`): opis API `docs/WTYCZKI.md` (od tej chwili tylko tam), strona `docs/sdk.html` z generatorem
+  `tools/sdk-site.py`, format paczki `docs/PACZKA.md`, `tools/pack-addon.py`, przykłady wtyczek JS
+  (`examples/`, przeniesione z `docs/przyklady/`) i WASM (`hello-plugin`, `przekaznik` z `build.sh`) – do pisania
+  wtyczek nie trzeba kodu programu; SDK nie zawiera kopii skrzynek programu. W programie zostają skórki
+  i emotki przykładowe (`docs/przyklady/`, wbudowane) i `crates/hejka-net-demo` jako moduł testów hosta.
+  Test `hejka-theme` `sdk_plugin_examples_install_and_load` i scenariusze zrzutów wtyczek czytają przykłady
+  z SDK (`../Hejka-IM-SDK` albo `HEJKA_SDK`); bez SDK obok test wtyczek wypisuje ostrzeżenie i nic nie sprawdza.
 - ◐ Wykonawca WASM w rdzeniu – wtyczki protokołowe (inne sieci), `crates/hejka-wasm` na `wasmi` (decyzja
-  2026-12-08). Opis ABI, zdarzeń i akcji – `docs/WTYCZKI.md` § „Wtyczki protokołowe (WASM)”.
+  2026-12-08). Opis ABI, zdarzeń i akcji – SDK, `docs/WTYCZKI.md` § „Wtyczki protokołowe (WASM)”.
   - ✅ **Host WASM:** moduł `.wasm` z paczki `.hjk` (`plugin.module`, tylko binarny, do 8 MiB) w piaskownicy `wasmi`:
     pamięć do 64 MiB, paliwo na każde zdarzenie (5 mld, ok. 1,5 s; zawieszenie = przerwanie i stan „błąd”
     w menedżerze), do 16 384 akcji i 2 MiB na wiadomość; jedyny import – `hejka.send`. Tryb awaryjny i wyłączenie wtyczki rozłączają jej

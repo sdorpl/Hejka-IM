@@ -135,7 +135,7 @@ jak we wzorze, bez żadnej z poniższych zmian poza `/me`.
 - Zrzuty: `07-rozmowa`, `20-pokoj` (scenariusze `rozmowa`, `pokoje`), `t12`, `t13`, `t23-telefon-naglowek-menu`,
   `t24-telefon-szuflada` (scenariusz `telefon`).
 - **Drzewo kanałów sieci z dodatku (C, API 3 `channels`, program 0.9.5):** wtyczka podaje dane – przestrzenie,
-  kategorie, kanały, wątki, kanały głosowe z nieprzeczytanymi, wzmiankami i wyciszeniem (opis – `docs/WTYCZKI.md`
+  kategorie, kanały, wątki, kanały głosowe z nieprzeczytanymi, wzmiankami i wyciszeniem (opis – SDK, `docs/WTYCZKI.md`
   „Drzewo kanałów”; granica danych – `hejka_core::channels`, do 2000 węzłów, rodzaj zgodny ze zdolnościami
   `protocol.conversation`, rodzic przed dzieckiem; drzewo znika po rozłączeniu). Okno rozmowy: na komputerze
   kolumna z lewej strony rozmowy, gdy konto bieżącej rozmowy ma drzewo (szyna przestrzeni, zwijane kategorie,
@@ -816,7 +816,7 @@ Wzór (ANALIZA AQQ-RS, „Wtyczki: zachowanie hosta”) ładował biblioteki DLL
 na powiadomienia (`HookEvent`), ok. 270 usług wołanych po nazwie (`CallService`), pozycje menu i przyciski paska
 tworzone przez wtyczkę, okno „Wykryto problem” po nieudanym starcie. Hejka bierze z tego zakres (zdarzenia,
 usługi-akcje, polecenia w menu i na pasku, menedżer, instalacja z paczki, tryb awaryjny), nie model: decyzja
-użytkownika 2026-12-07 – wtyczki JS w Web Workerze teraz, WASM później. SDK dla autorów – `docs/WTYCZKI.md`.
+użytkownika 2026-12-07 – wtyczki JS w Web Workerze teraz, WASM później. SDK dla autorów – osobne repozytorium `Hejka-IM-SDK` (`docs/WTYCZKI.md`, przykłady w `examples/`; od 2026-12-17).
 
 - **Wykonanie.** Każda wtyczka to osobny Worker okna listy (okno istnieje przez cały czas, na Androidzie też),
   tworzony z adresu `blob:` – skrypt hosta (obiekt `hejka`) i skrypt wtyczki w jednym blobie. CSP okien dostało
@@ -1626,7 +1626,7 @@ wtyczek protokołowych, a zachowanie dopasowuje do okien programu.
 ## Sieć EmLan – dodatek z wtyczką WASM (ponad AQQ; wzór protokołu – EmLanProto z Mirandy NG)
 
 Czat w sieci lokalnej bez serwera (repozytorium `Hejka-EmLan`, etap 9c PLAN). Pierwsza wtyczka na sieci
-lokalnej z API 3 (`protocol.lan`, `docs/WTYCZKI.md`).
+lokalnej z API 3 (`protocol.lan`, SDK `docs/WTYCZKI.md`).
 
 - **Konto:** login to nazwa, pod którą widzą nas inne komputery (do 40 znaków); hasła sieć nie ma (pole puste).
   Połączenie = gniazdo UDP i nasłuch TCP na porcie 34074 i rozgłoszenie z prośbą o stan. Port zajęty (inny

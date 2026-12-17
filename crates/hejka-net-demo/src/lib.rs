@@ -1,6 +1,6 @@
 //! Przykładowa wtyczka protokołowa Hejka IM („Przekaźnik”): najmniejsza sieć, jaką da się
-//! zbudować na API wtyczek protokołowych – wzór dla autorów i moduł testów hosta
-//! (`hejka-wasm`, `session/tests.rs`).
+//! zbudować na API wtyczek protokołowych – moduł testów hosta (`hejka-wasm`, `session/tests.rs`);
+//! dla autorów ta sama wtyczka jest w SDK (`Hejka-IM-SDK`, `examples/przekaznik`).
 //!
 //! Sieć mówi wierszami JSON przez jedno gniazdo TCP. Każde zdarzenie programu (poza gniazdami
 //! i zegarami) idzie do serwera jako `{"event": nazwa, "data": dane}`, a każdy wiersz serwera

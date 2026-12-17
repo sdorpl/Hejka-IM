@@ -2,7 +2,7 @@
 //! opisane w `addon.json`. Opis i skrypt pochodzą z paczki, więc przechodzą walidację z limitami;
 //! okna rysują polecenia i pola same (tylko tekst), wtyczka nie dostarcza HTML.
 //!
-//! Format dla autorów – `docs/WTYCZKI.md`. Wykonanie (Web Worker okna listy) i sprawdzanie akcji
+//! Format dla autorów – `Hejka-IM-SDK/Hejka-IM-SDK/docs/WTYCZKI.md`. Wykonanie (Web Worker okna listy) i sprawdzanie akcji
 //! są w aplikacji (`app/src/plugins.rs`); ten moduł nie zależy od sposobu wykonania, żeby ten
 //! sam opis posłużył później wykonawcy WASM.
 
@@ -21,7 +21,7 @@ pub const MIN_API: u32 = 1;
 /// Wersja API wtyczek protokołowych (WASM) – protokół wiadomości modułu. API 1 – połączenie,
 /// cała lista, stany, wiadomości i pisanie; API 2 dodaje edycję listy, prośby o dodanie,
 /// blokowanie, „Niewidoczny”, wiadomości z innych urządzeń, awatary, polecenia, powiadomienia,
-/// dane wtyczki i klienta HTTP; API 3 – okna dialogowe wtyczki (`docs/WTYCZKI.md`,
+/// dane wtyczki i klienta HTTP; API 3 – okna dialogowe wtyczki (`Hejka-IM-SDK/Hejka-IM-SDK/docs/WTYCZKI.md`,
 /// „Wtyczki protokołowe (WASM)”).
 pub const PROTOCOL_API: u32 = 3;
 /// Uprawnienia, o które może prosić wtyczka protokołowa API 2 (API 1 – tylko `network`; API 3 – także

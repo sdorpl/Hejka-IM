@@ -75,16 +75,17 @@ tools/screenshots.sh target/release/hejka-im
 
 - `crates/hejka-core`: model danych, konta, kontakty, ustawienia, zapis atomowy plików.
 - `crates/hejka-theme`: dodatki – skórki, zestawy emotikon i dźwięków, wtyczki (opis i skrypt), paczki `.hjk`
-  (odczyt ZIP z limitami, instalacja atomowa). Format dla autorów: `docs/DODATKI.md`, wtyczki – `docs/WTYCZKI.md`,
-  przykłady w `docs/przyklady/`; strony HTML: `docs/index.html` (poradnik) i `docs/sdk.html` (SDK wtyczek,
-  generowana z `docs/WTYCZKI.md`: `python3 -I tools/sdk-site.py`, `--check` – czy aktualna).
+  (odczyt ZIP z limitami, instalacja atomowa). Format dla autorów: `docs/DODATKI.md` (skórki, emotikony, dźwięki; przykłady
+  w `docs/przyklady/`, strona `docs/index.html`). Wtyczki – **osobne repozytorium SDK** `Hejka-IM-SDK`
+  (https://github.com/sdorpl/Hejka-IM-SDK, lokalnie `../Hejka-IM-SDK`): opis API `docs/WTYCZKI.md`, strona
+  `docs/sdk.html`, przykłady wtyczek JS i WASM w `examples/` – do pisania wtyczek nie trzeba kodu programu.
 - Wtyczki działają w Web Workerach okna listy (`app/ui/plugins.js`), akcje sprawdza i wykonuje rdzeń
   (`app/src/plugins.rs`); `hejka-im --bez-wtyczek` uruchamia program bez wtyczek.
 - `crates/hejka-wasm`: wykonawca wtyczek protokołowych WASM (`wasmi`, limity pamięci i czasu) i sesja konta
   innej sieci (API 1 i 2) – gniazda TCP/TLS tylko do adresów z opisu wtyczki, HTTPS tylko do hostów
-  `plugin.http` (`docs/WTYCZKI.md` § „Wtyczki protokołowe”).
-- `crates/hejka-net-demo`: przykładowa wtyczka protokołowa „Przekaźnik” (Rust → WASM) – wzór dla autorów i moduł
-  testów hosta `hejka-wasm` (API 1 i 2). Prawdziwa sieć – dodatek GG w repozytorium `Hejka-GG`.
+  `plugin.http` (SDK, `docs/WTYCZKI.md` § „Wtyczki protokołowe”).
+- `crates/hejka-net-demo`: wtyczka protokołowa „Przekaźnik” (Rust → WASM) – moduł testów hosta `hejka-wasm`
+  (API 1 i 2); wersja dla autorów wtyczek – `examples/przekaznik` w SDK. Prawdziwa sieć – dodatek GG w repozytorium `Hejka-GG`.
 - `crates/hejka-xmpp`: połączenie Jabber/XMPP (`tokio-xmpp`; własny łącznik TLS z obsługą proxy HTTP/SOCKS
   i zaufanych certyfikatów), usługi (przeglądarka usług, wyszukiwanie, transporty, zmiana hasła) i serwer
   testowy.

@@ -1,7 +1,7 @@
 # Dodatki Hejka IM – format dla autorów
 
 Hejka IM ma cztery rodzaje dodatków: **skórki**, **zestawy emotikon**, **zestawy dźwięków** i **wtyczki**
-(skrypt z uprawnieniami – osobny opis w `docs/WTYCZKI.md`). Dodatek to katalog
+(skrypt z uprawnieniami – osobny opis w `Hejka-IM-SDK/Hejka-IM-SDK/docs/WTYCZKI.md`). Dodatek to katalog
 z plikiem `addon.json` i plikami, do których opis się odwołuje. Do rozpowszechniania pakuje się go w **paczkę
 `.hjk`**, czyli zwykłe archiwum ZIP (odpowiednik paczek `.aqq`). Pliki mogą leżeć w korzeniu archiwum albo
 w jednym katalogu najwyższego poziomu (spakowany katalog dodatku).

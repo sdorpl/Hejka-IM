@@ -75,6 +75,8 @@ for a in "$@"; do
 done
 case "$bin" in /*) ;; *) bin="$root/$bin" ;; esac  # część testu startuje program z innego katalogu
 out="$root/target/screenshots"
+# Przykłady wtyczek – repozytorium SDK obok (albo HEJKA_SDK).
+sdk="${HEJKA_SDK:-$root/../Hejka-IM-SDK}"
 [ -x "$bin" ] || { echo "Brak $bin – najpierw cargo build --release -p hejka-app" >&2; exit 1; }
 server_bin="$(dirname "$bin")/hejka-xmpp-testserver"
 [ -x "$server_bin" ] || { echo "Brak $server_bin – cargo build -p hejka-xmpp --features testserver" >&2; exit 1; }
@@ -1269,7 +1271,7 @@ sleep 1
 # Wtyczki: instalacja, polecenia, autoodpowiedź, menedżer, pętla, tryb awaryjny
 sc_wtyczki() {
 echo "Wtyczki: instalacja, polecenia, autoodpowiedź, menedżer"
-python3 -I "$root/tools/pack-addon.py" "$root/docs/przyklady/autoodpowiedz" "$out/autoodpowiedz.hjk" >/dev/null
+python3 -I "$root/tools/pack-addon.py" "$sdk/examples/autoodpowiedz" "$out/autoodpowiedz.hjk" >/dev/null
 kill "$pid"
 wait "$pid" 2>/dev/null || true
 cat >"$HEJKA_DATA_DIR/accounts.json" <<JSON
@@ -1429,11 +1431,11 @@ python3 -I -c 'import json,sys; p=json.load(open(sys.argv[1]))["plugins"]; sys.e
 if [ -f "$HEJKA_DATA_DIR/plugins-start.json" ]; then fail "znacznik startu wtyczek nie został usunięty"; fi
 }
 
-# Wtyczki API 2 (przykład docs/przyklady/statystyki): lista kontaktów, karty rozmów, dopisek
+# Wtyczki API 2 (przykład Hejka-IM-SDK examples/statystyki): lista kontaktów, karty rozmów, dopisek
 # w podpowiedzi kontaktu, zmiana napisu polecenia, zaznaczony kontakt
 sc_wtyczki_api2() {
 echo "Wtyczki API 2: instalacja, zdarzenia kart i wiadomości, dopisek w podpowiedzi, zmiana polecenia"
-python3 -I "$root/tools/pack-addon.py" "$root/docs/przyklady/statystyki" "$out/statystyki.hjk" >/dev/null
+python3 -I "$root/tools/pack-addon.py" "$sdk/examples/statystyki" "$out/statystyki.hjk" >/dev/null
 # app.log narasta między przebiegami – sprawdzamy tylko wiersze tego scenariusza.
 from=$(($(wc -l <"$out/app.log" 2>/dev/null || echo 0) + 1))
 logged() { tail -n "+$from" "$out/app.log" | grep -q "wtyczka statystyki: $1"; }
@@ -1493,12 +1495,12 @@ python3 -I -c 'import json,sys; f=sys.argv[1]; d=json.load(open(f)); d["plugins"
 start_app
 }
 
-# Filtry wiadomości (API 2, przykład docs/przyklady/skroty): rozwinięcie skrótu w wiadomości
+# Filtry wiadomości (API 2, przykład Hejka-IM-SDK examples/skroty): rozwinięcie skrótu w wiadomości
 # przychodzącej (archiwum – oryginał), przed wysłaniem (rozmówca dostaje rozwinięcie) i zatrzymanie
 # wiadomości zaczętej od „//” (tekst zostaje w polu, nic nie wychodzi).
 sc_wtyczki_filtr() {
 echo "Wtyczki API 2: filtry wiadomości"
-python3 -I "$root/tools/pack-addon.py" "$root/docs/przyklady/skroty" "$out/skroty.hjk" >/dev/null
+python3 -I "$root/tools/pack-addon.py" "$sdk/examples/skroty" "$out/skroty.hjk" >/dev/null
 from=$(($(wc -l <"$out/app.log" 2>/dev/null || echo 0) + 1))
 logged() { tail -n "+$from" "$out/app.log" | grep -q "wtyczka skroty: $1"; }
 kill "$pid"
@@ -1547,11 +1549,11 @@ python3 -I -c 'import json,sys; f=sys.argv[1]; d=json.load(open(f)); d["plugins"
 start_app
 }
 
-# Wtyczki API 3 (przykład docs/przyklady/konta): konta programu z gotowością listy, prośba o uwagę
+# Wtyczki API 3 (przykład Hejka-IM-SDK examples/konta): konta programu z gotowością listy, prośba o uwagę
 # od kontaktu (zdarzenie „attention”) i do kontaktu z menu kontaktu (akcja „attention-send”).
 sc_wtyczki_api3() {
 echo "Wtyczki API 3: konta, gotowość listy, prośba o uwagę"
-python3 -I "$root/tools/pack-addon.py" "$root/docs/przyklady/konta" "$out/konta.hjk" >/dev/null
+python3 -I "$root/tools/pack-addon.py" "$sdk/examples/konta" "$out/konta.hjk" >/dev/null
 from=$(($(wc -l <"$out/app.log" 2>/dev/null || echo 0) + 1))
 logged() { tail -n "+$from" "$out/app.log" | grep -q "wtyczka konta: $1"; }
 kill "$pid"
@@ -1602,10 +1604,10 @@ kill "$pid"
 wait "$pid" 2>/dev/null || true
 python3 -I -c 'import json,sys; f=sys.argv[1]; d=json.load(open(f)); d["plugins"]["konta"]["enabled"]=False; json.dump(d, open(f,"w"))' \
     "$HEJKA_DATA_DIR/plugins.json"
-# Okno rozmowy (przykład docs/przyklady/niewyslane): „draft” w „tab-closed”, „chat-info”, „tab-badge”
+# Okno rozmowy (przykład Hejka-IM-SDK examples/niewyslane): „draft” w „tab-closed”, „chat-info”, „tab-badge”
 # z ikoną z paczki.
 echo "Wtyczki API 3: niewysłany tekst, wiersz informacji, znaczek karty"
-python3 -I "$root/tools/pack-addon.py" "$root/docs/przyklady/niewyslane" "$out/niewyslane.hjk" >/dev/null
+python3 -I "$root/tools/pack-addon.py" "$sdk/examples/niewyslane" "$out/niewyslane.hjk" >/dev/null
 from=$(($(wc -l <"$out/app.log" 2>/dev/null || echo 0) + 1))
 logged() { tail -n "+$from" "$out/app.log" | grep -q "wtyczka niewyslane: $1"; }
 start_app "$out/niewyslane.hjk"
@@ -1647,11 +1649,11 @@ python3 -I -c 'import json,sys; f=sys.argv[1]; d=json.load(open(f)); d["plugins"
 start_app
 }
 
-# Wtyczki API 3 – wygląd poleceń i listy (przykład docs/przyklady/gwiazdki): ikony z paczki, podmenu
+# Wtyczki API 3 – wygląd poleceń i listy (przykład Hejka-IM-SDK examples/gwiazdki): ikony z paczki, podmenu
 # („group”), miejsca „contacts” (Ctrl+klik – kilka kontaktów) i „text”, znaczek kontaktu „contact-badge”.
 sc_wtyczki_polecenia() {
 echo "Wtyczki API 3: ikony i podmenu poleceń, zaznaczone kontakty, menu tekstu, znaczek kontaktu"
-python3 -I "$root/tools/pack-addon.py" "$root/docs/przyklady/gwiazdki" "$out/gwiazdki.hjk" >/dev/null
+python3 -I "$root/tools/pack-addon.py" "$sdk/examples/gwiazdki" "$out/gwiazdki.hjk" >/dev/null
 from=$(($(wc -l <"$out/app.log" 2>/dev/null || echo 0) + 1))
 logged() { tail -n "+$from" "$out/app.log" | grep -q "wtyczka gwiazdki: $1"; }
 kill "$pid"
@@ -1726,11 +1728,11 @@ python3 -I -c 'import json,sys; f=sys.argv[1]; d=json.load(open(f)); d["plugins"
 start_app
 }
 
-# Wtyczki API 3 – otwieranie okien i stron (przykład docs/przyklady/otwieranie): „open” ze stałą listą okien,
+# Wtyczki API 3 – otwieranie okien i stron (przykład Hejka-IM-SDK examples/otwieranie): „open” ze stałą listą okien,
 # „open-url” tylko po kliknięciu polecenia. Przeglądarka systemu podmieniona na zapis adresu (xdg-open w PATH).
 sc_wtyczki_otwieranie() {
 echo "Wtyczki API 3: okna programu i strona po poleceniu"
-python3 -I "$root/tools/pack-addon.py" "$root/docs/przyklady/otwieranie" "$out/otwieranie.hjk" >/dev/null
+python3 -I "$root/tools/pack-addon.py" "$sdk/examples/otwieranie" "$out/otwieranie.hjk" >/dev/null
 from=$(($(wc -l <"$out/app.log" 2>/dev/null || echo 0) + 1))
 logged() { tail -n "+$from" "$out/app.log" | grep -q "wtyczka otwieranie: $1"; }
 kill "$pid"
@@ -1788,11 +1790,11 @@ python3 -I -c 'import json,sys; f=sys.argv[1]; d=json.load(open(f)); d["plugins"
 start_app
 }
 
-# Wtyczki API 3 – własne odnośniki w treści (przykład docs/przyklady/zgloszenia): wzorce w instalatorze,
+# Wtyczki API 3 – własne odnośniki w treści (przykład Hejka-IM-SDK examples/zgloszenia): wzorce w instalatorze,
 # odnośniki w oknie rozmowy, klik otwiera adres (przeglądarka podmieniona).
 sc_wtyczki_odnosniki() {
 echo "Wtyczki API 3: własne odnośniki w treści rozmowy"
-python3 -I "$root/tools/pack-addon.py" "$root/docs/przyklady/zgloszenia" "$out/zgloszenia.hjk" >/dev/null
+python3 -I "$root/tools/pack-addon.py" "$sdk/examples/zgloszenia" "$out/zgloszenia.hjk" >/dev/null
 from=$(($(wc -l <"$out/app.log" 2>/dev/null || echo 0) + 1))
 logged() { tail -n "+$from" "$out/app.log" | grep -q "wtyczka zgloszenia: $1"; }
 kill "$pid"
@@ -1826,11 +1828,11 @@ python3 -I -c 'import json,sys; f=sys.argv[1]; d=json.load(open(f)); d["plugins"
 start_app
 }
 
-# Wtyczki API 3 – słuchany utwór i filtr opisu (przykład docs/przyklady/utwor): bez zgody w Ustawieniach
+# Wtyczki API 3 – słuchany utwór i filtr opisu (przykład Hejka-IM-SDK examples/utwor): bez zgody w Ustawieniach
 # utwór nie trafia do kontaktów; opis z „{utwor}” uzupełnia filtr „status”.
 sc_wtyczki_stany() {
 echo "Wtyczki API 3: słuchany utwór, filtr opisu stanu"
-python3 -I "$root/tools/pack-addon.py" "$root/docs/przyklady/utwor" "$out/utwor.hjk" >/dev/null
+python3 -I "$root/tools/pack-addon.py" "$sdk/examples/utwor" "$out/utwor.hjk" >/dev/null
 from=$(($(wc -l <"$out/app.log" 2>/dev/null || echo 0) + 1))
 logged() { tail -n "+$from" "$out/app.log" | grep -q "wtyczka utwor: $1"; }
 kill "$pid"
@@ -1882,11 +1884,11 @@ python3 -I -c 'import json,sys; f=sys.argv[1]; d=json.load(open(f)); d["statuses
 start_app
 }
 
-# Wtyczki API 3 – rozszerzenia XMPP (przykład docs/przyklady/pukanie): element wtyczki w wiadomości
+# Wtyczki API 3 – rozszerzenia XMPP (przykład Hejka-IM-SDK examples/pukanie): element wtyczki w wiadomości
 # w obie strony i odpowiedź wtyczki na zapytanie IQ; drugi klient wypisuje otrzymane strofy.
 sc_wtyczki_xmpp() {
 echo "Wtyczki API 3: własne rozszerzenie XMPP"
-python3 -I "$root/tools/pack-addon.py" "$root/docs/przyklady/pukanie" "$out/pukanie.hjk" >/dev/null
+python3 -I "$root/tools/pack-addon.py" "$sdk/examples/pukanie" "$out/pukanie.hjk" >/dev/null
 from=$(($(wc -l <"$out/app.log" 2>/dev/null || echo 0) + 1))
 logged() { tail -n "+$from" "$out/app.log" | grep -q "wtyczka pukanie: $1"; }
 kill "$pid"
@@ -1930,12 +1932,12 @@ python3 -I -c 'import json,sys; f=sys.argv[1]; d=json.load(open(f)); d["plugins"
 start_app
 }
 
-# Wtyczki API 3 – wiadomości między wtyczkami (przykłady docs/przyklady/zaczep-*): polecenie jednej
+# Wtyczki API 3 – wiadomości między wtyczkami (przykłady Hejka-IM-SDK examples/zaczep-*): polecenie jednej
 # wtyczki rozgłasza „przyklad/ping”, druga odpowiada „przyklad/pong”; nadawcę wpisuje program.
 sc_wtyczki_zaczepy() {
 echo "Wtyczki API 3: wiadomości między wtyczkami"
 for p in zaczep-odpowiedz zaczep-pytanie; do
-    python3 -I "$root/tools/pack-addon.py" "$root/docs/przyklady/$p" "$out/$p.hjk" >/dev/null
+    python3 -I "$root/tools/pack-addon.py" "$sdk/examples/$p" "$out/$p.hjk" >/dev/null
 done
 from=$(($(wc -l <"$out/app.log" 2>/dev/null || echo 0) + 1))
 logged() { tail -n "+$from" "$out/app.log" | grep -q "wtyczka $1"; }
@@ -1966,11 +1968,11 @@ json.dump(d, open(f,"w"))' "$HEJKA_DATA_DIR/plugins.json"
 start_app
 }
 
-# Wtyczki API 3 – źródła powiadomień (przykład docs/przyklady/nowosci): wpisy wtyczki w widoku
+# Wtyczki API 3 – źródła powiadomień (przykład Hejka-IM-SDK examples/nowosci): wpisy wtyczki w widoku
 # „Powiadomienia”, „Odśwież wpisy wtyczek”, klik otwiera stronę wpisu (przeglądarka podmieniona).
 sc_wtyczki_nowosci() {
 echo "Wtyczki API 3: źródło powiadomień"
-python3 -I "$root/tools/pack-addon.py" "$root/docs/przyklady/nowosci" "$out/nowosci.hjk" >/dev/null
+python3 -I "$root/tools/pack-addon.py" "$sdk/examples/nowosci" "$out/nowosci.hjk" >/dev/null
 from=$(($(wc -l <"$out/app.log" 2>/dev/null || echo 0) + 1))
 logged() { tail -n "+$from" "$out/app.log" | grep -q "wtyczka nowosci: $1"; }
 kill "$pid"
@@ -2022,7 +2024,7 @@ cat >"$out/przekaznik/addon.json" <<'JSON'
   "commands": [{"id": "przypnij", "label": "Przypnij wiadomość", "place": "message", "icon": "favorite"}]}}
 JSON
 python3 -I "$root/tools/pack-addon.py" "$out/przekaznik" "$out/przekaznik.hjk" >/dev/null
-python3 -I "$root/tools/pack-addon.py" "$root/docs/przyklady/zaczep-odpowiedz" "$out/zaczep-odpowiedz.hjk" >/dev/null
+python3 -I "$root/tools/pack-addon.py" "$sdk/examples/zaczep-odpowiedz" "$out/zaczep-odpowiedz.hjk" >/dev/null
 from=$(($(wc -l <"$out/app.log" 2>/dev/null || echo 0) + 1))
 # Wolny port – stały bywa zajęty przez inny program użytkownika.
 relay_port="$(python3 -I -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
@@ -3217,7 +3219,7 @@ python3 -I -c 'import json,sys; s=json.load(open(sys.argv[1]))["sort"]; sys.exit
 $X key Escape
 sleep 0.8
 echo "Telefon (układ telefonu, R2): Instalator dodatku – uprawnienia jako lista, przełącznik, akcja główna"
-python3 -I "$root/tools/pack-addon.py" "$root/docs/przyklady/autoodpowiedz" "$out/r2-autoodpowiedz.hjk" >/dev/null
+python3 -I "$root/tools/pack-addon.py" "$sdk/examples/autoodpowiedz" "$out/r2-autoodpowiedz.hjk" >/dev/null
 kill "$pid" 2>/dev/null || true
 wait "$pid" 2>/dev/null || true
 HEJKA_TEST_PHONE=1 start_app "$out/r2-autoodpowiedz.hjk"

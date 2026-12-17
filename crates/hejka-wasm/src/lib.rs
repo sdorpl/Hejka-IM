@@ -3,7 +3,7 @@
 //! i tłumaczenie na zdarzenia konta znane z `hejka-xmpp`.
 //!
 //! Protokół wiadomości (JSON, `api` 1–3) ma tę samą postać co dla wtyczek JS; opis dla autorów –
-//! `docs/WTYCZKI.md`, „Wtyczki protokołowe (WASM)”.
+//! `Hejka-IM-SDK/Hejka-IM-SDK/docs/WTYCZKI.md`, „Wtyczki protokołowe (WASM)”.
 
 pub mod sandbox;
 pub mod session;

@@ -1,4 +1,5 @@
-//! Przykładowe dodatki z `docs/przyklady/` (wzór dla autorów) muszą przechodzić walidację.
+//! Przykładowe dodatki muszą przechodzić walidację: skórki i emotki z `docs/przyklady/` (wbudowane w program),
+//! wtyczki z repozytorium SDK (`../Hejka-IM-SDK/examples`, inne miejsce – zmienna `HEJKA_SDK`).
 
 use std::fs;
 use std::path::Path;
@@ -41,19 +42,6 @@ fn examples_install_and_load() {
         ("srebrna-7", Kind::Skin),
         ("linie", Kind::Skin),
         ("emotki-kropki", Kind::Emoticons),
-        ("autoodpowiedz", Kind::Plugin),
-        ("statystyki", Kind::Plugin),
-        ("skroty", Kind::Plugin),
-        ("konta", Kind::Plugin),
-        ("niewyslane", Kind::Plugin),
-        ("gwiazdki", Kind::Plugin),
-        ("otwieranie", Kind::Plugin),
-        ("zgloszenia", Kind::Plugin),
-        ("utwor", Kind::Plugin),
-        ("pukanie", Kind::Plugin),
-        ("zaczep-pytanie", Kind::Plugin),
-        ("zaczep-odpowiedz", Kind::Plugin),
-        ("nowosci", Kind::Plugin),
     ] {
         let pkg = Package::read(&pack(&root.join(dir))).unwrap_or_else(|e| panic!("{dir}: {e}"));
         assert_eq!(pkg.manifest.kind, kind);
@@ -102,6 +90,48 @@ fn examples_install_and_load() {
             .unwrap()
             .starts_with("data:image/svg+xml;base64,")
     );
+    let _ = fs::remove_dir_all(lib.root());
+}
+
+/// Katalog przykładów repozytorium SDK; `None` – repozytorium nie ma obok (wtedy test wtyczek nic nie sprawdza).
+fn sdk_examples() -> Option<std::path::PathBuf> {
+    let root = std::env::var_os("HEJKA_SDK")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../Hejka-IM-SDK"));
+    let dir = root.join("examples");
+    dir.is_dir().then_some(dir)
+}
+
+#[test]
+fn sdk_plugin_examples_install_and_load() {
+    let Some(root) = sdk_examples() else {
+        eprintln!(
+            "UWAGA: brak repozytorium Hejka-IM-SDK obok (ani HEJKA_SDK) – przykłady wtyczek niesprawdzone"
+        );
+        return;
+    };
+    let lib = Library::new(
+        std::env::temp_dir().join(format!("hejka-sdk-examples-{}", std::process::id())),
+    );
+    for dir in [
+        "autoodpowiedz",
+        "statystyki",
+        "skroty",
+        "konta",
+        "niewyslane",
+        "gwiazdki",
+        "otwieranie",
+        "zgloszenia",
+        "utwor",
+        "pukanie",
+        "zaczep-pytanie",
+        "zaczep-odpowiedz",
+        "nowosci",
+    ] {
+        let pkg = Package::read(&pack(&root.join(dir))).unwrap_or_else(|e| panic!("{dir}: {e}"));
+        assert_eq!(pkg.manifest.kind, Kind::Plugin);
+        lib.install(&pkg).unwrap();
+    }
     // Przykład API 1 działa bez zmian obok przykładu API 2.
     let (_, plugin, source) = lib.plugin("autoodpowiedz").unwrap();
     assert_eq!(plugin.api, hejka_theme::plugin::MIN_API);

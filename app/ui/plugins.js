@@ -3,7 +3,7 @@
 // z blob: dziedziczy CSP okna (bez sieci, bez eval). Wiadomości od wtyczki są obce: okno sprawdza
 // wersję API, rozmiar i częstotliwość, a akcje przekazuje do rdzenia (plugin_action), który
 // sprawdza uprawnienia i dopiero wykonuje. Zawieszona wtyczka (brak odpowiedzi na ping) jest
-// zatrzymywana (terminate) i wyłączana. Protokół – docs/WTYCZKI.md.
+// zatrzymywana (terminate) i wyłączana. Protokół – Hejka-IM-SDK/docs/WTYCZKI.md.
 "use strict";
 
 const HejkaPlugins = (() => {

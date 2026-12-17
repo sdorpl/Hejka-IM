@@ -8,7 +8,7 @@ description: Pakowanie i wydawanie dodatków Hejka IM (.hjk) – przykłady, sk�
 1. **Manifest `addon.json`** (opis: `docs/DODATKI.md`): `format`, `kind`, `id`, `name`, `version` (≤ 32 znaki).
    Podbij `version` przed wydaniem; nazwa paczki: `<id>-<wersja>.hjk`.
 2. **Zgodność z programem:** jeśli dodatek używa funkcji nowszej wersji programu, sprawdza `host.version`
-   w zdarzeniu `start` i działa łagodnie na starszym (opis w `docs/WTYCZKI.md`). W notce wydania napisz,
+   w zdarzeniu `start` i działa łagodnie na starszym (opis w `Hejka-IM-SDK/Hejka-IM-SDK/docs/WTYCZKI.md`). W notce wydania napisz,
    od której wersji programu działa nowa funkcja.
 3. **Budowa:**
    - Zwykły katalog dodatku: `python3 -I tools/pack-addon.py <katalog> <id>-<wersja>.hjk`.
