@@ -2134,6 +2134,12 @@ locate "Konferencja Przekaźnik: #c2 – Serwer testowy"
 $X resize "$WID" 760 460
 sleep 1
 shot 85d2-kanal-drzewo
+# Wiele serwerów (relay-peer.py: 30 przestrzeni): szyna przewija się kółkiem, nie wychodzi poza okno.
+$X wheel $((WX + 22)) $((WY + 250)) 40
+sleep 0.5
+shot 85d2b-kanal-szyna-przewinieta
+$X wheel $((WX + 22)) $((WY + 250)) -40
+sleep 0.3
 # Starsze wiadomości z serwera sieci (API 3 „history”, od 0.9.6): kółko w górę na początku rozmowy – pasek
 # „Wczytywanie…”, potem strona nad wierszami bez przesunięcia widoku; druga strona – początek rozmowy.
 grep -q '"event": "history-request"' "$out/relay.log" && fail "history-request bez przewinięcia"

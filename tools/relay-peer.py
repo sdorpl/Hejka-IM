@@ -183,7 +183,9 @@ def main():
                                 {"id": "cat2", "kind": "category", "parent": "srv1", "name": "Rozrywka"},
                                 {"id": "c3", "kind": "channel", "parent": "cat2", "name": "gry", "unread": 9, "muted": True},
                                 {"id": "v1", "kind": "voice", "parent": "cat2", "name": "Salon"},
-                                {"id": "g1", "kind": "channel", "parent": "srv2", "name": "turnieje"}]})
+                                {"id": "g1", "kind": "channel", "parent": "srv2", "name": "turnieje"}] + [
+                                # Wiele serwerów – szyna dłuższa niż okno przewija się, nie rozciąga go.
+                                {"id": f"srv{i}", "kind": "space", "name": f"Serwer {i}"} for i in range(3, 31)]})
                             # Obrazki spoza kontaktów (API 3, od 0.9.6): przestrzeń i konferencja.
                             for kind, oid, rgb in (("space", "srv1", (88, 101, 242)), ("room", "c2", (59, 165, 93))):
                                 send(conn, "avatar", {"kind": kind, "id": oid, "version": "v1",
