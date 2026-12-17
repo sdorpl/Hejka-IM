@@ -419,6 +419,11 @@ html[data-hk-conv]:not(.mobile) #occupants { width: 170px; }
 .msg.action { font-style: italic; color: var(--hk-muted); }
 .msg.action .msg-body::before { content: none; }
 .msg-action-who { font-weight: bold; }
+.fmt-bold { font-weight: bold; }
+.fmt-italic { font-style: italic; }
+.fmt-underline { text-decoration: underline; }
+.fmt-strike { text-decoration: line-through; }
+.fmt-underline.fmt-strike { text-decoration: underline line-through; }
 
 /* Telefon: nagłówek zastępuje pasek widoku okna listy (main.css), przyciski 44 px, same ikony. */
 html.mobile[data-hk-conv] #conv-head { min-height: 52px; padding: 4px 4px 4px 2px; gap: 6px; }

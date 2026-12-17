@@ -139,6 +139,7 @@ pub(super) fn extra_of(m: &Message, ex: &Extras) -> (MessageExtra, Option<(Strin
         markable: ex.markers && child(m, "markable", NS_MARKERS).is_some(),
         reply_to: String::new(),
         silent: false,
+        styles: Vec::new(),
     };
     if ex.replies
         && let Some(id) = child(m, "reply", NS_REPLY).and_then(target)

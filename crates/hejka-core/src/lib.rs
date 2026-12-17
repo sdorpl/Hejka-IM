@@ -7,6 +7,7 @@ pub mod channels;
 pub mod contact;
 pub mod contacts_io;
 pub mod events;
+pub mod format;
 pub mod jid;
 pub mod media;
 pub mod mp4_flat;

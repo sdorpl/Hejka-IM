@@ -111,18 +111,21 @@ impl Session {
         let body = v.get("body").and_then(Value::as_str).ok_or("brak „body”")?;
         let (body, _) = clean_message(body);
         // Obrazki jak w `message`; wpisany przez rozmówcę znacznik obrazka staje się tekstem.
-        let body = self.with_images(v, &body)?;
+        let clean = body;
+        let body = self.with_images(v, &clean)?;
         if body.trim().is_empty() {
             return Err("pusta wiadomość".into());
         }
         let time = sent_time(v)?.ok_or("zły albo brak „time”")?;
         let ids: MessageIds = self.message_ids(v)?;
+        let styles = self.styles(v, &clean, &body)?;
         Ok(HistoryLine {
             incoming,
             nick,
             body,
             time,
             ids,
+            styles,
         })
     }
 }

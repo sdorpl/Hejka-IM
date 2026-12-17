@@ -360,7 +360,7 @@ pub const LINK_KINDS: [&str; 3] = ["register", "password", "account"];
 /// kanałów sieci w oknie rozmowy (akcja `channels`, wymaga `room-list`; zdolności –
 /// `protocol.conversation`). Od 0.9.6 `subject` – temat konferencji zmieniany z okna pokoju
 /// (zdarzenie `room-subject`; wymaga `rooms`).
-pub const PROTOCOL_FEATURES: [&str; 18] = [
+pub const PROTOCOL_FEATURES: [&str; 19] = [
     "rooms",
     "images",
     "files",
@@ -379,6 +379,7 @@ pub const PROTOCOL_FEATURES: [&str; 18] = [
     "calls",
     "channels",
     "subject",
+    "formatting",
 ];
 /// Zdolności rozmów sieci (`protocol.conversation`, API 3, od 0.9.5) – wymagają funkcji `channels`.
 pub const CONVERSATION_CAPS: [&str; 5] = ["spaces", "threads", "voice", "mentions", "mute"];

@@ -963,12 +963,9 @@ impl Session {
             Command::SendMessage { to, body, id } => {
                 let Some(to) = self.target(&to) else { return };
                 // API 3: identyfikator wiadomości dla `message-ack` i `message-error`.
-                match id.filter(|i| self.v3() && hejka_xmpp::valid_message_id(i)) {
-                    Some(id) => {
-                        self.event("send-message", json!({ "to": to, "body": body, "id": id }))
-                    }
-                    None => self.event("send-message", json!({ "to": to, "body": body })),
-                }
+                let id = id.filter(|i| self.v3() && hejka_xmpp::valid_message_id(i));
+                let ev = self.send_message_event(&to, &body, id.as_deref());
+                self.event("send-message", ev)
             }
             // Sieć bez wizytówek (API 3 bez `vcard`): od razu pusta – okno nie czeka.
             Command::RequestVCard { jid } if self.lacks("vcard") => {
@@ -1552,13 +1549,16 @@ impl Session {
                     .ok_or("brak „body”")?;
                 let (body, truncated) = clean_message(body);
                 // API 3: obrazki w wiadomości (`images`).
-                let body = self.with_images(args, &body)?;
+                let clean = body;
+                let body = self.with_images(args, &clean)?;
                 if body.trim().is_empty() {
                     return Ok(());
                 }
-                // API 3 (od 0.9.4): identyfikator wiadomości w sieci, odpowiedź, bez powiadomienia.
+                // API 3 (od 0.9.4): identyfikator wiadomości w sieci, odpowiedź, bez powiadomienia;
+                // od 0.9.8 – formatowanie (`styles`).
                 let ids = self.message_ids(args)?;
-                let extra = self.message_extra(args);
+                let styles = self.styles(args, &clean, &body)?;
+                let extra = self.message_extra(args, styles);
                 // API 2: wiadomość wysłana z innego programu na tym samym koncie.
                 if self.v2() && args.get("sent").and_then(Value::as_bool) == Some(true) {
                     let id = str_id(args, "to")?;

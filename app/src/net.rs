@@ -2202,9 +2202,23 @@ pub async fn chat_send(
         },
     };
     net.send(account, cmd)?;
+    // Sieć z `formatting` (od 0.9.8): okno pokazuje tekst bez znaczników, ze stylami (sesja
+    // wtyczki robi z nich zakresy dla sieci tak samo).
+    let formatting = crate::protocols::features_of(&app, account.0)
+        .is_some_and(|f| f.iter().any(|x| x == "formatting"));
+    let (shown, styles) = if formatting {
+        hejka_core::format::from_markup(&clean)
+    } else {
+        (clean, Vec::new())
+    };
     let (mut line, _) = net
         .model()
-        .push_line(account, &jid, false, clean, String::new(), now());
+        .push_line(account, &jid, false, shown, String::new(), now());
+    if !styles.is_empty() {
+        net.model()
+            .change_line_by_id(account, &jid, line.id, |l| l.styles.clone_from(&styles));
+        line.styles = styles;
+    }
     line.ids.mid.clone_from(&stanza);
     net.model().set_stanza(account, &jid, line.id, stanza);
     if let Some(t) = target {

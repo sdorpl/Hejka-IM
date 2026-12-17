@@ -1619,7 +1619,8 @@ async fn api3_rooms() {
             body: "Cześć wszystkim".into(),
             time: None,
             truncated: false,
-            ids: Default::default()
+            ids: Default::default(),
+            extra: Default::default()
         }
     );
     peer.act(
@@ -3740,4 +3741,70 @@ async fn api3_history_needs_feature() {
             result: Err(_)
         }
     ));
+}
+
+/// API 3 (0.9.8): formatowanie (`styles`, funkcja `formatting`) w obie strony i `silent`
+/// w `room-message`; złe zakresy – akcja odrzucona.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_formatting_and_silent_rooms() {
+    let mut cfg = config(3, None);
+    cfg.features = ["formatting", "rooms"].map(String::from).to_vec();
+    let (handle, mut rx, mut peer) = online(cfg).await;
+    peer.act(
+        "message",
+        json!({ "from": "bob", "body": "zły", "styles": [{ "start": 0, "end": 1, "color": "red" }] }),
+    );
+    peer.act(
+        "message",
+        json!({ "from": "bob", "body": "Ala ma kota",
+                "styles": [{ "start": 0, "end": 3, "bold": true }, { "start": 7, "end": 99, "color": "#00FF00" }] }),
+    );
+    let Event::Message { body, extra, .. } =
+        until(&mut rx, |e| matches!(e, Event::Message { .. })).await
+    else {
+        unreachable!()
+    };
+    assert_eq!(body, "Ala ma kota");
+    assert_eq!(extra.styles.len(), 2);
+    assert!(extra.styles[0].bold);
+    assert_eq!(
+        (extra.styles[1].end, extra.styles[1].color.as_deref()),
+        (11, Some("#00ff00"))
+    );
+    handle.send(Command::SendMessage {
+        to: "bob@demo".into(),
+        body: "**Ala** ma _kota_".into(),
+        id: None,
+    });
+    let sent = peer.event("send-message").await;
+    assert_eq!(sent["body"], "Ala ma kota");
+    assert_eq!(
+        sent["styles"],
+        json!([{ "start": 0, "end": 3, "bold": true }, { "start": 7, "end": 11, "italic": true }])
+    );
+    peer.act(
+        "room-joined",
+        json!({ "room": "k1", "participants": ["ala"] }),
+    );
+    peer.act(
+        "room-message",
+        json!({ "room": "k1", "from": "ala", "body": "cicho", "silent": true,
+                "styles": [{ "start": 0, "end": 5, "strike": true }] }),
+    );
+    let Event::RoomMessage { extra, .. } =
+        until(&mut rx, |e| matches!(e, Event::RoomMessage { .. })).await
+    else {
+        unreachable!()
+    };
+    assert!(extra.silent && extra.styles[0].strike);
+    handle.send(Command::SendRoomMessage {
+        room: "k1@rooms.demo".into(),
+        body: "~~nie~~ tak".into(),
+    });
+    let sent = peer.event("room-send").await;
+    assert_eq!(sent["body"], "nie tak");
+    assert_eq!(
+        sent["styles"],
+        json!([{ "start": 0, "end": 3, "strike": true }])
+    );
 }

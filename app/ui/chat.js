@@ -149,7 +149,8 @@ function lineNode(c, line, prev, link) {
   }
   const text = line.retracted
     ? [h("span", { class: "msg-retracted" }, "Wiadomość wycofana")]
-    : [quoteNode(c, line), ...bodyNodes(c, line.body, link), attachmentNode(c, line), reactionsNode(c, line)];
+    : [quoteNode(c, line), ...(line.styles ? styledNodes(line.body, line.styles) : bodyNodes(c, line.body, link)),
+      attachmentNode(c, line), reactionsNode(c, line)];
   const el = fragment(next ? [nextName, ...names] : names, {
     values,
     data: { line: String(line.id) },
@@ -460,7 +461,7 @@ function startCompose(c, line, mode) {
   const excerpt = line.body.length > 80 ? `${line.body.slice(0, 80)}…` : line.body;
   $("#compose-text").textContent = mode === "edit" ? "Poprawiasz wiadomość" : `Odpowiedź na: ${excerpt}`;
   $("#compose-note").hidden = false;
-  if (mode === "edit") $("#input").value = line.body;
+  if (mode === "edit") $("#input").value = line.styles ? stylesToMarkup(line.body, line.styles) : line.body;
   $("#input").focus();
 }
 
@@ -714,6 +715,70 @@ function bodyNodes(c, body, link) {
   }
   if (last < body.length) out.push(withEmoticons(body.slice(last), "chat"));
   return out;
+}
+
+/** Sieć z formatowaniem wiadomości (`formatting`, od 0.9.8): style w oknie, znaczniki w polu pisania. */
+const formattingNet = (c) => !!c && Hejka.hasFeature(c.room ? Hejka.roomProtocolOf(c.jid) : Hejka.protocolOf(c.jid), "formatting");
+
+/** Treść ze stylami (`styles`: zakresy w znakach – pogrubienie, kursywa, podkreślenie, przekreślenie, kolor).
+ * Każdy kawałek między granicami zakresów to `span` z klasami stylów; odnośniki i emotikony jak w zwykłej treści. */
+function styledNodes(body, styles) {
+  const chars = Array.from(body || "");
+  const cuts = new Set([0, chars.length]);
+  for (const s of styles) {
+    cuts.add(Math.min(s.start, chars.length));
+    cuts.add(Math.min(s.end, chars.length));
+  }
+  const points = [...cuts].sort((a, b) => a - b);
+  const out = [];
+  for (let k = 0; k + 1 < points.length; k += 1) {
+    const [a, b] = [points[k], points[k + 1]];
+    if (a >= b) continue;
+    const text = chars.slice(a, b).join("");
+    const on = styles.filter((s) => s.start <= a && s.end >= b);
+    if (!on.length) {
+      out.push(withEmoticons(text, "chat"));
+      continue;
+    }
+    const cls = ["bold", "italic", "underline", "strike"].filter((f) => on.some((s) => s[f])).map((f) => `fmt-${f}`);
+    const color = [...on].reverse().find((s) => s.color);
+    const span = h("span", { class: cls.join(" ") }, withEmoticons(text, "chat"));
+    if (color) span.style.color = color.color;
+    out.push(span);
+  }
+  return out;
+}
+
+/** Zakresy jako znaczniki pola pisania (poprawka własnej wiadomości) – jak `format::to_markup` programu. */
+function stylesToMarkup(body, styles) {
+  const marks = (s) => {
+    let o = s.color ? `{${s.color}}` : "";
+    let c = s.color ? "{/}" : "";
+    for (const [on, m] of [[s.bold, "**"], [s.italic, "_"], [s.underline, "__"], [s.strike, "~~"]]) {
+      if (on) {
+        o += m;
+        c = m + c;
+      }
+    }
+    return [o, c];
+  };
+  const chars = Array.from(body || "");
+  let out = "";
+  for (let i = 0; i <= chars.length; i += 1) {
+    for (const s of [...styles].reverse()) if (s.end === i) out += marks(s)[1];
+    for (const s of styles) if (s.start === i) out += marks(s)[0];
+    if (i < chars.length) out += chars[i];
+  }
+  return out;
+}
+
+/** Ctrl+B / Ctrl+I / Ctrl+U / Ctrl+S w polu pisania sieci z `formatting`: znaczniki wokół zaznaczenia. */
+function wrapSelection(input, mark) {
+  const [a, b] = [input.selectionStart, input.selectionEnd];
+  const v = input.value;
+  input.value = v.slice(0, a) + mark + v.slice(a, b) + mark + v.slice(b);
+  input.setSelectionRange(a + mark.length, b + mark.length);
+  input.dispatchEvent(new Event("input"));
 }
 
 /** Karta pod wiadomością-odnośnikiem: nazwa pliku, „Pobierz” i (dla obrazków, gdy opcja włączona) podgląd. */
@@ -1794,6 +1859,11 @@ $("#input").addEventListener("input", () => {
 });
 
 $("#input").addEventListener("keydown", (ev) => {
+  const mark = { b: "**", i: "_", u: "__", s: "~~" }[(ev.ctrlKey || ev.metaKey) && !ev.altKey && !ev.shiftKey ? ev.key.toLowerCase() : ""];
+  if (mark && formattingNet(current())) {
+    ev.preventDefault();
+    return wrapSelection(ev.currentTarget, mark);
+  }
   if (ev.key === "Escape" && view.compose) {
     ev.preventDefault();
     return cancelCompose();

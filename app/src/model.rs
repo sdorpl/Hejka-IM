@@ -99,6 +99,10 @@ pub struct ChatLine {
     pub their_reactions: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub my_reactions: Vec<String>,
+    /// Zakresy stylów treści (sieć wtyczki z `formatting`, od 0.9.8) – okno je pokazuje;
+    /// archiwum trzyma sam tekst.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub styles: Vec<hejka_core::format::Span>,
 }
 
 /// Wiersz z archiwum programu do pokazania w rozmowie.
@@ -795,10 +799,12 @@ impl Model {
             l.markable = extra.markable;
             l.silent = extra.silent;
             l.reply.clone_from(&reply);
+            l.styles.clone_from(&extra.styles);
         }
         line.markable = extra.markable;
         line.silent = extra.silent;
         line.reply = reply;
+        line.styles.clone_from(&extra.styles);
     }
 
     /// Cytat wiadomości o identyfikatorze `mid` (pusty tekst – nie ma jej w rozmowie).
@@ -1148,6 +1154,7 @@ impl Model {
                 resource: l.nick,
                 history: true,
                 ids: l.ids,
+                styles: l.styles,
                 ..Default::default()
             });
         }
@@ -1754,11 +1761,13 @@ impl Model {
                 time,
                 truncated,
                 ids,
+                extra,
             } => {
                 let Some(i) = self.chat_index(account, &room) else {
                     return ui;
                 };
                 let own = self.chats[i].room.as_ref().map(|r| r.nick.as_str()) == Some(&nick);
+                let silent = extra.silent;
                 let line = self.append(
                     i,
                     ChatLine {
@@ -1770,6 +1779,8 @@ impl Model {
                         history: time.is_some(),
                         system: false,
                         ids,
+                        silent,
+                        styles: extra.styles,
                         ..Default::default()
                     },
                 );
@@ -1796,7 +1807,8 @@ impl Model {
                         self.chats[i].first_unread = 0;
                     } else {
                         // Licznik tylko ze wzmianką pseudonimu; reszta – sam znak „nowe”.
-                        let mention = mentions(&body, &room_nick);
+                        // Wiadomość `silent` (wyciszony kanał sieci wtyczki) – bez licznika.
+                        let mention = !silent && mentions(&body, &room_nick);
                         let bump = if mention { Bump::Count } else { Bump::Mark };
                         self.note_recent(
                             account,
@@ -2347,6 +2359,7 @@ mod tests {
                     markable: true,
                     reply_to: "s1".into(),
                     silent: false,
+                    styles: Vec::new(),
                 },
             },
             3,
@@ -2713,6 +2726,7 @@ mod tests {
                 time: None,
                 truncated: false,
                 ids: Default::default(),
+                extra: Default::default(),
             },
             1,
         );
@@ -2750,6 +2764,7 @@ mod tests {
                 time: Some(1),
                 truncated: false,
                 ids: Default::default(),
+                extra: Default::default(),
             },
             3,
         );
@@ -2762,6 +2777,7 @@ mod tests {
                 time: None,
                 truncated: false,
                 ids: Default::default(),
+                extra: Default::default(),
             },
             3,
         );
@@ -2774,6 +2790,7 @@ mod tests {
                 time: None,
                 truncated: false,
                 ids: Default::default(),
+                extra: Default::default(),
             },
             4,
         );
@@ -3025,6 +3042,7 @@ mod tests {
             time: None,
             truncated: false,
             ids: Default::default(),
+            extra: Default::default(),
         };
         m.apply(A, msg("Ola", "ruch"), 2);
         m.apply(A, msg("Ola", "Janek, kawa?"), 3);
@@ -3121,6 +3139,7 @@ mod tests {
             body: body.into(),
             time,
             ids: ids(id),
+            styles: Vec::new(),
         };
         let mut m = Model::default();
         assert_eq!(m.oldest_line(A, "ola@x"), None);

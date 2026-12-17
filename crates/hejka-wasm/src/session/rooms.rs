@@ -197,18 +197,28 @@ impl Session {
                 // Identyfikator własnej wiadomości (API 3): wtyczka wiąże go z numerem z sieci,
                 // a poprawki, wycofania i reakcje z okna pokoju go podają.
                 let mid = super::changes::new_message_id();
+                // Sieć z `formatting` (od 0.9.8): znaczniki pola pisania → tekst i zakresy.
+                let (body, styles) = self.outgoing_styles(body);
+                let mut ev = json!({ "room": id, "body": body, "id": mid });
+                if !styles.is_empty() {
+                    ev["styles"] = hejka_core::format::to_json(&styles);
+                }
                 self.emit(Event::RoomMessage {
                     room: room.clone(),
                     nick: self.nick_of(&id, &self.cfg.login),
-                    body: body.clone(),
+                    body,
                     time: None,
                     truncated: false,
                     ids: hejka_xmpp::MessageIds {
                         sid: mid.clone(),
                         mid: mid.clone(),
                     },
+                    extra: hejka_xmpp::MessageExtra {
+                        styles,
+                        ..Default::default()
+                    },
                 });
-                Some(self.event("room-send", json!({ "room": id, "body": body, "id": mid })))
+                Some(self.event("room-send", ev))
             }
             // Temat z okna pokoju (od 0.9.6) – sieć z funkcją `subject`; zmianę potwierdza
             // akcja `room-subject` sieci.
@@ -361,12 +371,19 @@ impl Session {
                     .get("body")
                     .and_then(Value::as_str)
                     .ok_or("brak „body”")?;
-                let (body, truncated) = clean_message(body);
-                let body = self.with_images(args, &body)?;
+                let (clean, truncated) = clean_message(body);
+                let body = self.with_images(args, &clean)?;
                 if body.trim().is_empty() {
                     return Ok(());
                 }
                 let ids = self.message_ids(args)?;
+                // Od 0.9.8: formatowanie (`styles`) i `silent` – bez dźwięku i otwierania okna.
+                let styles = self.styles(args, &clean, &body)?;
+                let extra = hejka_xmpp::MessageExtra {
+                    styles,
+                    silent: self.v3() && args.get("silent").and_then(Value::as_bool) == Some(true),
+                    ..Default::default()
+                };
                 // `sent: true` – własna wiadomość wysłana z innego programu na tym koncie.
                 let nick = if args.get("sent").and_then(Value::as_bool) == Some(true) {
                     self.nick_of(&id, &self.cfg.login)
@@ -382,6 +399,7 @@ impl Session {
                     time: sent_time(args)?,
                     truncated,
                     ids,
+                    extra,
                 });
             }
             // Temat konferencji z sieci (od 0.9.6): `subject` (pusty – bez tematu), `from` – kto

@@ -482,6 +482,9 @@ pub struct MessageExtra {
     /// Bez powiadomienia: bez dźwięku, dymka i otwierania okna (sieć wtyczki, np. wyciszona
     /// rozmowa – akcja `message` z `silent: true`, API 3). Wiersz trafia do rozmowy i archiwum.
     pub silent: bool,
+    /// Zakresy stylów treści (sieć wtyczki z funkcją `formatting`, pole `styles`, od 0.9.8);
+    /// XMPP – puste.
+    pub styles: Vec<hejka_core::format::Span>,
 }
 
 /// Wiadomość rozszerzona do wysłania ([`Command::SendExtra`]). Identyfikatory wiadomości to
@@ -537,6 +540,8 @@ pub struct HistoryLine {
     pub body: String,
     pub time: i64,
     pub ids: MessageIds,
+    /// Zakresy stylów (sieć wtyczki z `formatting`); XMPP – puste.
+    pub styles: Vec<hejka_core::format::Span>,
 }
 
 /// Obrazek własnego awatara (sprawdzany przed wysłaniem: rodzaj i limit).
@@ -824,6 +829,8 @@ pub enum Event {
         truncated: bool,
         /// Identyfikator wiadomości w sieci wtyczki (`id` akcji `room-message`); XMPP – pusty.
         ids: MessageIds,
+        /// Dodatki sieci wtyczki (`silent`, `styles`; od 0.9.8); XMPP – domyślne.
+        extra: MessageExtra,
     },
     /// Temat pokoju (`nick` – kto zmienił; pusty – pokój).
     RoomSubject {

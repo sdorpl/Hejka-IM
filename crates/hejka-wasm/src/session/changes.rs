@@ -74,9 +74,59 @@ impl Session {
         })
     }
 
-    /// Dodatki wiadomości z akcji `message` (API 3): `silent` i `reply_to` (funkcja `replies`).
-    pub(super) fn message_extra(&self, args: &Value) -> MessageExtra {
-        let mut extra = MessageExtra::default();
+    /// Zakresy stylów z pola `styles` (funkcja `formatting`, od 0.9.8) dla oczyszczonej treści
+    /// `clean`; `body` – treść po wstawieniu obrazków: gdy obrazki ją zmieniły, pozycje by się
+    /// rozjechały, więc wiadomość idzie bez stylów.
+    pub(super) fn styles(
+        &self,
+        args: &Value,
+        clean: &str,
+        body: &str,
+    ) -> Result<Vec<hejka_core::format::Span>, String> {
+        if args.get("styles").is_none_or(Value::is_null) {
+            return Ok(Vec::new());
+        }
+        if !self.v3() || !self.has("formatting") {
+            return Err("sieć bez funkcji „formatting” w protocol.features".into());
+        }
+        let spans = hejka_core::format::from_json(args.get("styles"), clean)?;
+        Ok(if clean == body { spans } else { Vec::new() })
+    }
+
+    /// Treść do wysłania: w sieci z `formatting` znaczniki pola pisania (`**`, `_`, `__`, `~~`,
+    /// `{#rrggbb}`) stają się zakresami stylów; w innych sieciach treść bez zmian.
+    pub(super) fn outgoing_styles(&self, body: &str) -> (String, Vec<hejka_core::format::Span>) {
+        if self.v3() && self.has("formatting") {
+            hejka_core::format::from_markup(body)
+        } else {
+            (body.to_owned(), Vec::new())
+        }
+    }
+
+    /// Zdarzenie `send-message`: treść i, w sieci z `formatting`, zakresy stylów.
+    pub(super) fn send_message_event(&self, to: &str, body: &str, id: Option<&str>) -> Value {
+        let (body, styles) = self.outgoing_styles(body);
+        let mut ev = json!({ "to": to, "body": body });
+        if let Some(id) = id {
+            ev["id"] = json!(id);
+        }
+        if !styles.is_empty() {
+            ev["styles"] = hejka_core::format::to_json(&styles);
+        }
+        ev
+    }
+
+    /// Dodatki wiadomości z akcji `message` (API 3): `silent`, `reply_to` (funkcja `replies`)
+    /// i zakresy stylów (sprawdzone przez [`Self::styles`]).
+    pub(super) fn message_extra(
+        &self,
+        args: &Value,
+        styles: Vec<hejka_core::format::Span>,
+    ) -> MessageExtra {
+        let mut extra = MessageExtra {
+            styles,
+            ..MessageExtra::default()
+        };
         if !self.v3() {
             return extra;
         }
@@ -203,6 +253,8 @@ impl Session {
                 if body.trim().is_empty() {
                     return Ok(());
                 }
+                // Archiwum programu trzyma sam tekst: style tylko sprawdzone (granica danych).
+                self.styles(args, &body, &body)?;
                 let time = sent_time(args)?.ok_or("zły albo brak „time”")?;
                 let id = message_id(args, "id")?;
                 self.emit(Event::ArchivedMessage {
@@ -308,10 +360,7 @@ impl Session {
                 None
             }
             Outgoing::Reply { body, reply_to, .. } => {
-                let mut ev = json!({ "to": to, "body": body });
-                if let Some(id) = id {
-                    ev["id"] = json!(id);
-                }
+                let mut ev = self.send_message_event(&to, &body, id.as_deref());
                 // Sieć bez odpowiedzi – zwykła wiadomość (cytat jest w oknie programu).
                 if self.has("replies") {
                     ev["reply_to"] = json!(reply_to);
@@ -320,7 +369,14 @@ impl Session {
             }
             Outgoing::Correction { body, replaces } if self.has("corrections") => Some(self.event(
                 "correct-message",
-                with(json!({ "id": replaces, "body": body })),
+                with({
+                    let (body, styles) = self.outgoing_styles(&body);
+                    let mut ev = json!({ "id": replaces, "body": body });
+                    if !styles.is_empty() {
+                        ev["styles"] = hejka_core::format::to_json(&styles);
+                    }
+                    ev
+                }),
             )),
             Outgoing::Retraction { target } if self.has("retraction") => {
                 Some(self.event("retract-message", with(json!({ "id": target }))))
