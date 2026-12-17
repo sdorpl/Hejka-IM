@@ -35,6 +35,37 @@ pub const FIELD_DEFAULT: usize = 200;
 pub const FIELD_MAX: usize = 1000;
 /// Największy obrazek okna (bajty po dekodowaniu base64) – od 0.8.4 jak awatar kontaktu.
 pub const MAX_IMAGE: usize = 256 * 1024;
+/// Najwięcej pól obrazka (`kind: "image"`, od 0.9.8) w jednym oknie i ich łączny rozmiar.
+pub const MAX_FIELD_IMAGES: usize = 6;
+pub const MAX_FIELD_IMAGES_BYTES: usize = 1024 * 1024;
+
+/// Obrazek okna z base64: PNG, JPEG, GIF albo WebP do [`MAX_IMAGE`] – ta sama granica co awatary.
+fn dialog_image(d: &str, what: &str) -> Result<(Value, usize), String> {
+    if d.len() > MAX_IMAGE * 4 / 3 + 4 {
+        return Err(format!(
+            "{what}: obrazek większy niż {} KiB",
+            MAX_IMAGE / 1024
+        ));
+    }
+    let data = B64
+        .decode(d)
+        .map_err(|_| format!("{what}: zły obrazek (base64)"))?;
+    let kind = sniff(&data)
+        .filter(|k| {
+            matches!(
+                k,
+                ImageKind::Png | ImageKind::Jpeg | ImageKind::Gif | ImageKind::Webp
+            )
+        })
+        .filter(|_| data.len() <= MAX_IMAGE)
+        .ok_or(format!(
+            "{what}: obrazek PNG, JPEG, GIF albo WebP do 256 KiB"
+        ))?;
+    Ok((
+        json!({ "type": kind.mime(), "data": B64.encode(&data) }),
+        data.len(),
+    ))
+}
 /// Animacje oczekiwania z puli programu (`busy`): `draw` – losowanie (przewijające się sylwetki
 /// osób), `wait` – wirujące koło.
 pub const BUSY: &[&str] = &["draw", "wait"];
@@ -238,6 +269,7 @@ impl Dialog {
         let mut choices = Vec::new();
         let mut ranges = Vec::new();
         let mut field_views = Vec::new();
+        let (mut images, mut image_bytes) = (0usize, 0usize);
         if let Some(list) = args.get("fields").filter(|f| !f.is_null()) {
             let list = list.as_array().ok_or("„fields”: lista pól")?;
             if list.len() > MAX_FIELDS {
@@ -257,10 +289,38 @@ impl Dialog {
                     Some("password") => "password",
                     Some("choice") => "choice",
                     Some("range") => "range",
+                    Some("image") => "image",
                     Some(_) => {
-                        return Err("pole: „kind” – text, password, choice albo range".into());
+                        return Err(
+                            "pole: „kind” – text, password, choice, range albo image".into()
+                        );
                     }
                 };
+                // Pole obrazka (od 0.9.8): tylko do oglądania (np. galeria zdjęć profilu) – bez
+                // wartości w odpowiedzi; `data` – obrazek w base64.
+                if kind == "image" {
+                    let d = f
+                        .get("data")
+                        .and_then(Value::as_str)
+                        .ok_or("pole obrazka: brak „data”")?;
+                    let (image, len) = dialog_image(d, "pole obrazka")?;
+                    images += 1;
+                    image_bytes += len;
+                    if images > MAX_FIELD_IMAGES || image_bytes > MAX_FIELD_IMAGES_BYTES {
+                        return Err(format!(
+                            "najwięcej {MAX_FIELD_IMAGES} pól obrazka, razem do {} KiB",
+                            MAX_FIELD_IMAGES_BYTES / 1024
+                        ));
+                    }
+                    field_views.push(json!({
+                        "name": name,
+                        "label": line(f, "label", MAX_LABEL),
+                        "kind": kind,
+                        "image": image,
+                        "options": [],
+                    }));
+                    continue;
+                }
                 // Pole przedziału (program 0.8.5): dwa suwaki „od–do” w granicach `min`–`max`.
                 if kind == "range" {
                     let num = |k: &str| f.get(k).and_then(Value::as_i64);
@@ -376,22 +436,7 @@ impl Dialog {
 
         let image = match args.get("image") {
             None | Some(Value::Null) => Value::Null,
-            Some(Value::String(d)) => {
-                if d.len() > MAX_IMAGE * 4 / 3 + 4 {
-                    return Err(format!("obrazek większy niż {} KiB", MAX_IMAGE / 1024));
-                }
-                let data = B64.decode(d).map_err(|_| "zły „image” (base64)")?;
-                let kind = sniff(&data)
-                    .filter(|k| {
-                        matches!(
-                            k,
-                            ImageKind::Png | ImageKind::Jpeg | ImageKind::Gif | ImageKind::Webp
-                        )
-                    })
-                    .filter(|_| data.len() <= MAX_IMAGE)
-                    .ok_or("„image”: obrazek PNG, JPEG, GIF albo WebP do 256 KiB")?;
-                json!({ "type": kind.mime(), "data": B64.encode(&data) })
-            }
+            Some(Value::String(d)) => dialog_image(d, "„image”")?.0,
             Some(_) => return Err("zły „image”".into()),
         };
 
@@ -592,6 +637,27 @@ mod tests {
         ];
         for args in bad {
             assert!(Dialog::parse(&args).is_err(), "{args}");
+        }
+    }
+
+    /// Pola obrazka (0.9.8): tylko do oglądania, bez wartości w odpowiedzi; limit liczby
+    /// i rodzaju obrazka.
+    #[test]
+    fn image_fields() {
+        let img =
+            |n: usize| json!({ "name": format!("z{n}"), "kind": "image", "data": B64.encode(GIF) });
+        let d =
+            Dialog::parse(&json!({ "request": 2, "fields": [img(1), img(2), { "name": "opis" }] }))
+                .unwrap();
+        assert_eq!(d.view["fields"][0]["image"]["type"], "image/gif");
+        assert_eq!(d.fields.len(), 1);
+        let too_many: Vec<Value> = (0..=MAX_FIELD_IMAGES).map(img).collect();
+        for bad in [
+            json!({ "request": 1, "fields": too_many }),
+            json!({ "request": 1, "fields": [{ "name": "a", "kind": "image" }] }),
+            json!({ "request": 1, "fields": [{ "name": "a", "kind": "image", "data": B64.encode(b"<svg/>") }] }),
+        ] {
+            assert!(Dialog::parse(&bad).is_err(), "{bad}");
         }
     }
 

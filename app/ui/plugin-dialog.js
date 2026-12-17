@@ -93,6 +93,16 @@ function show(v, fresh) {
     const label = el("label", f.label || f.name);
     label.className = "field";
     let input;
+    // Pole obrazka (od 0.9.8): tylko do oglądania, bez wartości w odpowiedzi.
+    if (f.kind === "image") {
+      label.className = "field image-field";
+      const img = el("img");
+      img.alt = f.label || "";
+      img.src = `data:${f.image.type};base64,${f.image.data}`;
+      label.append(img);
+      form.append(label);
+      continue;
+    }
     if (f.kind === "choice" && (f.symbols || []).length) {
       // Wybór przyciskami z symbolami (np. ♀ ♂ ⚥): duży znak i napis pod nim; wartość w ukrytym polu.
       label.className = "field symbols-field";

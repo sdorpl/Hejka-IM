@@ -125,6 +125,9 @@ html[data-hk-avatar="circle"] .busy-frame { border-radius: 50%; }
    w jednym rzędzie, najważniejszy (pierwszy) z prawej jak dotąd. */
 .mobile .plugin-content { font-size: 15px; }
 .mobile #fields input, .mobile #fields select { min-height: 40px; font-size: 15px; }
+/* Pole obrazka okna wtyczki (od 0.9.8): galeria – obrazki w szeregu, bez rozciągania. */
+#fields .image-field { display: inline-flex; flex-direction: column; gap: 4px; margin: 0 8px 8px 0; vertical-align: top; }
+#fields .image-field img { max-width: 160px; max-height: 160px; object-fit: contain; border-radius: 4px; }
 .mobile #buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .mobile #buttons button { flex: 1 1 0; min-width: 96px; min-height: 44px; font-size: 15px; }
 .mobile .plugin-card h2 { font-size: 1.4em; }
