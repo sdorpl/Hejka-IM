@@ -2167,6 +2167,14 @@ pub async fn chat_send(
     crate::protocols::check_message_limit(&clean, crate::protocols::message_limit(&app, account))?;
     let state = app.state::<AppState>();
     let net = app.state::<Net>();
+    // Konferencja tylko do odczytu (sieć wtyczki, od 0.9.8) – tekst zostaje w polu pisania.
+    if let Some(why) = net.model().room_readonly(account, &jid) {
+        return Err(if why.is_empty() {
+            "W tej konferencji nie możesz pisać".into()
+        } else {
+            format!("W tej konferencji nie możesz pisać: {why}")
+        });
+    }
     // Pokój odsyła wiadomość wszystkim, także nadawcy – wiersz powstaje z tej kopii.
     if net.model().is_room(account, &jid) {
         net.send(

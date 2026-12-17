@@ -174,6 +174,10 @@ pub struct RoomState {
     /// Nowe pseudonimy po zmianie – ich obecność to nie wejście do pokoju.
     #[serde(skip)]
     pub renamed: Vec<String>,
+    /// Konferencja sieci wtyczki tylko do odczytu (od 0.9.8): powód (może być pusty); `None` –
+    /// można pisać. Okno wyłącza pole pisania, wysyłka jest odrzucana.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub readonly: Option<String>,
 }
 
 /// Ile sekund po własnym wejściu obecności uczestników to lista obecnych, nie wejścia.
@@ -437,6 +441,12 @@ impl Model {
             .get(nick)?
             .jid
             .clone()
+    }
+
+    /// Powód, dla którego w konferencji nie można pisać (`Some`, może być pusty), albo `None`.
+    pub fn room_readonly(&self, account: AccountId, jid: &str) -> Option<String> {
+        let i = self.chat_index(account, jid)?;
+        self.chats[i].room.as_ref()?.readonly.clone()
     }
 
     pub fn is_room(&self, account: AccountId, jid: &str) -> bool {
@@ -1875,6 +1885,18 @@ impl Model {
                     account: account.0,
                     room,
                 });
+            }
+            Event::RoomReadOnly { room, reason } => {
+                let Some(state) = self.room_mut(account, &room) else {
+                    return ui;
+                };
+                if state.readonly != reason {
+                    state.readonly = reason;
+                    ui.push(Ui::RoomChanged {
+                        account: account.0,
+                        room,
+                    });
+                }
             }
             Event::RoomConfig { room, form } => ui.push(Ui::RoomConfig {
                 account: account.0,

@@ -3808,3 +3808,28 @@ async fn api3_formatting_and_silent_rooms() {
         json!([{ "start": 0, "end": 3, "strike": true }])
     );
 }
+
+/// API 3 (0.9.8): konferencja tylko do odczytu – `readonly` w `room-joined` (powód, true,
+/// false); zła wartość – akcja odrzucona.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_room_readonly() {
+    let mut cfg = config(3, None);
+    cfg.features = vec!["rooms".into()];
+    let (_handle, mut rx, peer) = online(cfg).await;
+    peer.act("room-joined", json!({ "room": "k1", "readonly": 5 }));
+    peer.act(
+        "room-joined",
+        json!({ "room": "k1", "readonly": "Brak uprawnień\u{7}" }),
+    );
+    let ev = until(&mut rx, |e| matches!(e, Event::RoomReadOnly { .. })).await;
+    assert_eq!(
+        ev,
+        Event::RoomReadOnly {
+            room: "k1@rooms.demo".into(),
+            reason: Some("Brak uprawnień".into())
+        }
+    );
+    peer.act("room-joined", json!({ "room": "k1", "readonly": false }));
+    let ev = until(&mut rx, |e| matches!(e, Event::RoomReadOnly { .. })).await;
+    assert!(matches!(ev, Event::RoomReadOnly { reason: None, .. }));
+}

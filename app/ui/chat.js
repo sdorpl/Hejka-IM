@@ -1119,6 +1119,16 @@ function renderRoom() {
   const calls = !!c && !room && !c.net && (!net || Hejka.hasFeature(net, "calls"));
   for (const t of ["call", "call-video"]) setTool(t, !calls);
   pluginToolsFor(c);
+  // Konferencja tylko do odczytu (sieć wtyczki, od 0.9.8): pole pisania wyłączone z powodem w podpowiedzi.
+  const input = $("#input");
+  const ro = room && room.joined && typeof room.readonly === "string";
+  if (ro || input.dataset.readonly) {
+    input.disabled = !!ro;
+    if (ro && !input.dataset.readonly) input.dataset.placeholder = input.placeholder;
+    input.placeholder = ro ? room.readonly || "W tej konferencji nie możesz pisać" : input.dataset.placeholder || "";
+    if (ro) input.dataset.readonly = "1";
+    else delete input.dataset.readonly;
+  }
   if (!room) return;
   $("#room-head").textContent = room.joined
     ? room.subject ? `Temat: ${room.subject}` : "Brak tematu"

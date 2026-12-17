@@ -832,6 +832,12 @@ pub enum Event {
         /// Dodatki sieci wtyczki (`silent`, `styles`; od 0.9.8); XMPP – domyślne.
         extra: MessageExtra,
     },
+    /// Konferencja sieci wtyczki tylko do odczytu (`Some` – powód, może być pusty) albo znów
+    /// z pisaniem (`None`); akcja `room-joined` z polem `readonly` (od 0.9.8).
+    RoomReadOnly {
+        room: String,
+        reason: Option<String>,
+    },
     /// Temat pokoju (`nick` – kto zmienił; pusty – pokój).
     RoomSubject {
         room: String,

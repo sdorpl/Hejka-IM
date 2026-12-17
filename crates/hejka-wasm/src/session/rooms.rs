@@ -301,6 +301,15 @@ impl Session {
                         ));
                     }
                 };
+                // Tylko do odczytu (od 0.9.8): `readonly` – true albo powód (napis), false – znów
+                // z pisaniem; bez pola – bez zmian.
+                let readonly = match args.get("readonly") {
+                    None | Some(Value::Null) => None,
+                    Some(Value::Bool(false)) => Some(None),
+                    Some(Value::Bool(true)) => Some(Some(String::new())),
+                    Some(Value::String(_)) => Some(Some(reason(args, "readonly"))),
+                    Some(_) => return Err("„readonly”: true, false albo powód".into()),
+                };
                 self.invites.remove(&id);
                 self.rooms.insert(id.clone());
                 if fresh {
@@ -329,6 +338,12 @@ impl Session {
                             new_nick: None,
                         });
                     }
+                }
+                if let Some(reason) = readonly {
+                    self.emit(Event::RoomReadOnly {
+                        room: room.clone(),
+                        reason,
+                    });
                 }
                 let title = args
                     .get("title")
