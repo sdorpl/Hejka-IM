@@ -52,8 +52,16 @@ if [ "$gate" = 1 ]; then
     cargo fmt --check
     tools/sync-agents.sh --check
     cargo clippy --all-targets -q -- -D warnings
-    cargo test -q 2>&1 | grep -E '^test result' |
-        awk '{ok += $4; bad += $6} END {print "testy: " ok " ok, " bad " błędów"; exit (bad > 0 || ok == 0)}'
+    mkdir -p target
+    tests_log="target/build-linux-tests.log"
+    cargo test -q >"$tests_log" 2>&1 || true
+    grep -E '^test result' "$tests_log" |
+        awk '{ok += $4; bad += $6} END {print "testy: " ok " ok, " bad " błędów"; exit (bad > 0 || ok == 0)}' || {
+        echo "BŁĄD: testy – końcówka $tests_log:" >&2
+        grep -E -A15 '^failures:|panicked|^error(\[|:)' "$tests_log" | head -60 >&2 || true
+        tail -40 "$tests_log" >&2
+        exit 1
+    }
 fi
 
 step "3. Budowa wydania"
