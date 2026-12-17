@@ -103,3 +103,6 @@ html.touch-modern .profile-side { width: auto; flex-direction: row; }
 html.touch-modern .profile-side .button { flex: 1 1 0; min-height: 44px; }
 html.touch-modern .profile-side .spacer { display: none; }
 html.touch-modern #profile-list li { height: auto; min-height: 56px; }
+/* Stopka Transferów: „Usuń zakończone” z „▾” jako jeden przycisk dzielony – strzałka nie kurczy się do zera. */
+html.touch-modern #transfer-bar .split { flex: 1 1 auto; display: flex; }
+html.touch-modern #transfer-bar .split .split-arrow { flex: none; min-width: 44px; }

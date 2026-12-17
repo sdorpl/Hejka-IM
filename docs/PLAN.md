@@ -2756,8 +2756,11 @@ domyślnymi w `skin-contract.json`. Każde okno – funkcja `mobileLayout()` w s
   szerokość, przyciski pod nią, lista wtyczek wyższa, Dostosuj swoje awatary w jednej kolumnie, Dźwięki – „Graj”
   bez łamania, pola ustawień ≥ 44 px, Usługi/Transporty/Ad-Hoc – narzędzia w jednym przewijanym rzędzie i adres
   na całą szerokość, napis dolnego paska z wielokropkiem przy dużej czcionce. Import i eksport – zakładki
-  poprawione wszędzie (kolizja `#tabs` z paskiem widoków). Scenariusz zrzutów `telefon-okna`. ☐ Sprawdzenie na
-  emulatorze i telefonie (czcionka 130 %).
+  poprawione wszędzie (kolizja `#tabs` z paskiem widoków). Scenariusz zrzutów `telefon-okna`. Sprawdzone na
+  emulatorze (Android 16, kopia `pl.hejka.im.test`, serwer testowy): kreator konta, arkusz menu, Dodatki,
+  Transfery (przy okazji „▾” przy „Usuń zakończone” ściśnięte do 15 px – teraz 44 px), Awatary, Import i eksport,
+  Sortowanie, Dźwięki, Proxy, Przeglądarka usług; czcionka 130 % – „Powiadomienia” mieszczą się, 150 % –
+  „Powiadomi…”. ☐ Sprawdzenie na telefonie ARM.
 - ☐ **R0 – fundament:** komponenty, spięcie z Wstecz systemu, scenariusz zrzutów okien telefonu, dwa okna próbne.
 - ☐ **R1 – pytania i formularze:** okna pytań, kreator konta, Dodaj kontakt / Wyślij do / Zaproś (wybór
   kontaktu), Forma doręczenia, okna wtyczek (`forms.js`).
