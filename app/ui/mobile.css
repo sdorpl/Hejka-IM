@@ -8,7 +8,7 @@ html.touch-modern .m-root { display: flex; flex-direction: column; flex: 1; min-
 /* Okno z układem mobilnym: pod `touch-modern` znika układ komputerowy, zostają warstwy (arkusze, pytania,
    menu, komunikaty). */
 html.touch-modern body.m-built { padding: 0; gap: 0; }
-html.touch-modern body.m-built > :not(.m-root, .sheet-layer, .undo-bar, dialog, .popup, .tooltip, #notices, script) {
+html.touch-modern body.m-built > :not(.m-root, .m-layer, .sheet-layer, .undo-bar, dialog, .popup, .tooltip, #notices, script) {
   display: none !important; }
 
 /* K0 – pasek widoku: „‹”, tytuł (albo pole szukania), do dwóch akcji ikonowych i „⋮”. */
@@ -220,3 +220,52 @@ html.touch-modern .m-root .m-actions .button:is([data-button=ok], [data-button=y
   border-color: var(--hk-m-primary-bg, var(--hk-accent)); }
 /* Krok bez „Dalej” (wybór rodzaju konta) – bez pustego pasa u dołu. */
 html.touch-modern dialog.m-wizard .buttons:not(:has(> :not([hidden], .m-wiz-nav))) { display: none; }
+
+/* ------------------------------------------------------------ etap 12d R2 */
+/* K2 – wiersz z błędem (dodatek z błędem, transfer przerwany, źródło z błędem): podtytuł w kolorze błędu. */
+.m-row-error .m-row-sub { color: var(--hk-error); }
+/* K2 – pasek postępu pod podtytułem (transfery). */
+.m-row-progress { width: 100%; height: 4px; margin-top: 4px; accent-color: var(--hk-accent); }
+.m-row:has(.m-row-progress) { max-height: none; }
+
+/* K7 – lista przestawiana: uchwyt „≡” (przeciąganie palcem), wiersz przeciągany nad pozostałymi. */
+.m-handle { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 40px;
+  min-height: var(--hk-m-touch, 48px); margin-left: -12px; font-size: 22px; color: var(--hk-dim); cursor: grab; }
+.m-reorder-row { position: relative; background: var(--hk-bg); transition: transform 0.12s ease-out; }
+.m-reorder-row.m-dragging { z-index: 2; transition: none; background: var(--hk-row-hover);
+  box-shadow: 0 4px 12px var(--hk-shadow); }
+@media (prefers-reduced-motion: reduce) { .m-reorder-row { transition: none; } }
+
+/* Dodatki – strona dodatku na poziomie widoku (ten sam `#details` co na komputerze, bez ramki i limitu). */
+html.touch-modern .m-level > #details { flex: none; max-height: none; overflow: visible; margin: 0; padding: 12px 16px 24px;
+  background: none; border: 0; white-space: normal; display: flex; flex-direction: column; gap: 10px; font-size: 15px; }
+html.touch-modern .m-level > #details .title { font-size: 18px; color: var(--hk-accent); }
+html.touch-modern .m-level > #details .facts dd { word-break: break-word; }
+html.touch-modern .m-level > #details .desc { white-space: pre-wrap; }
+html.touch-modern .m-level > #details .row { min-height: var(--hk-m-touch, 48px); }
+html.touch-modern .m-level > #details .row.field { flex-direction: column; align-items: stretch; }
+html.touch-modern .m-level > #details .row.field input { width: auto; min-height: var(--hk-m-touch, 48px); font-size: 16px; }
+html.touch-modern .m-level > #details .button.action { align-self: stretch; min-height: var(--hk-m-touch, 48px); text-align: center; }
+html.touch-modern .m-level > #details details.more summary { min-height: var(--hk-m-touch, 48px); display: flex; align-items: center; }
+html.touch-modern .m-level > #details label.check { min-height: var(--hk-m-touch, 48px); }
+html.touch-modern .m-level > #details label.check input { width: 22px; height: 22px; }
+
+/* Instalator dodatku – opis paczki na cały ekran, uprawnienia czytelnym pismem, przełącznik włączenia. */
+.m-install { display: flex; flex-direction: column; gap: 10px; padding: 12px 0 8px; font-size: 15px; }
+.m-install > :not(.m-list, .m-section) { margin-left: 16px; margin-right: 16px; }
+.m-install #head h1 { font-size: 20px; }
+.m-install #description { flex: none; min-height: 0; max-height: none; overflow: visible; }
+.m-install .warn { font-size: 13px; }
+.m-install .m-install-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-height: var(--hk-m-touch, 48px); font-size: 16px; color: var(--hk-fg); }
+.m-install .m-install-toggle input { order: 2; }
+.m-install .m-row { max-height: none; }
+.m-install .m-row-sub { white-space: normal; overflow-wrap: anywhere; }
+
+/* Sortowanie (okno główne) – warstwa z dwiema listami przestawianymi. */
+.m-sort .m-layer-body { display: flex; flex-direction: column; }
+/* K2 – wiersz z dłuższym tekstem zawijanym (np. błąd źródła powiadomień). */
+.m-row-wrap { max-height: none; }
+.m-row-wrap .m-row-title { white-space: normal; overflow-wrap: anywhere; }
+.m-install #facts { margin: 0 16px; }
+.m-install #facts dd { word-break: break-word; }

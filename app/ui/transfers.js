@@ -64,6 +64,7 @@ function render() {
   $("#transfer-status").textContent = inc || out
     ? `Transfery: przychodzące ${inc}, wychodzące ${out}`
     : "Brak aktywnych transferów.";
+  if (phone) phone.render();
 }
 
 const done = (t) => ["finished", "aborted", "failure"].includes(t.state);
@@ -74,14 +75,71 @@ function run(t) {
 }
 
 function menu(t, x, y) {
-  popup([
+  popup(menuItems(t), x, y);
+}
+
+/** Polecenia pozycji – menu kontekstowe na komputerze, „⋮”/przytrzymanie wiersza na telefonie. */
+function menuItems(t) {
+  return [
     { label: "Uruchom", icon: "open", bold: true, disabled: !openable(t), action: () => run(t) },
     { label: "Otwórz lokalizację pliku", icon: "search", disabled: !openable(t),
       action: () => invoke("transfer_reveal", { id: t.id }).catch(notice) },
     null,
-    { label: done(t) ? "Usuń" : "Przerwij", icon: "delete",
+    { label: done(t) ? "Usuń" : "Przerwij", icon: "delete", danger: !done(t),
       action: () => invoke("transfer_remove", { id: t.id }).catch(notice) },
-  ], x, y);
+  ];
+}
+
+/** Pozycja „Zawsze usuwaj przy zamykaniu okna” (przełączana). */
+function autoClearItem() {
+  const on = Boolean(view.settings && view.settings.transfers && view.settings.transfers.auto_clear);
+  return { label: "Zawsze usuwaj zakończone przy zamykaniu okna", checked: on, action: async () => {
+    try {
+      const t = { ...(view.settings.transfers || {}), auto_clear: !on };
+      view.settings = await invoke("settings_update", { patch: { transfers: t } });
+    } catch (e) { notice(e); }
+  } };
+}
+
+// Układ telefonu (nowy interfejs, etap 12d R2 – mobile.js): lista (K2) z paskiem postępu w wierszu, dotknięcie
+// otwiera odebrany plik (inaczej – polecenia), „⋮” Uruchom/Otwórz lokalizację/Usuń albo Przerwij; w pasku
+// widoku „Folder odebranych” i „Usuń zakończone”, w „⋮” paska – usuwanie przy zamykaniu. Wstecz zamyka okno
+// (z usunięciem zakończonych, gdy włączone).
+let phone = null;
+function mobileLayout() {
+  const M = Hejka.m;
+  const mv = M.view({ onClose: () => close() });
+  const status = h("h2", { class: "m-section" });
+  const list = M.list({
+    label: "Transfery plików",
+    row: (t) => {
+      const pct = t.state === "finished" ? 100 : t.size ? Math.min(100, Math.round((t.done * 100) / t.size)) : 0;
+      return {
+        title: t.name, icon: t.incoming ? "down" : "up",
+        sub: `${STATES[t.state] || t.state} · ${info(t)}`,
+        extra: done(t) ? null : h("progress", { class: "m-row-progress", max: 100, value: pct, "aria-label": `Postęp: ${pct}%` }),
+        cls: t.state === "failure" || t.state === "aborted" ? "m-row-error" : "",
+        open: openable(t) ? () => run(t) : null,
+        menu: () => menuItems(t),
+        head: { name: t.name, sub: info(t) },
+      };
+    },
+    empty: { text: "Brak plików. Tu pojawią się pliki wysyłane i odbierane w rozmowach." },
+  });
+  mv.push({ title: "Transfery plików", body: [status, list.el],
+    actions: [
+      { icon: "open", label: "Folder odebranych", run: () => invoke("incoming_folder_open").catch(notice) },
+      { icon: "delete", label: "Usuń zakończone", run: () => invoke("transfers_clear_done").catch(notice) },
+    ],
+    menu: () => [autoClearItem()] });
+  phone = {
+    render() {
+      status.textContent = $("#transfer-status").textContent;
+      status.hidden = !view.list.length; // pusta lista ma własny napis
+      list.update(view.list.slice().reverse());
+    },
+  };
+  phone.render();
 }
 
 async function load() {
@@ -93,13 +151,7 @@ $("#incoming-folder").addEventListener("click", () => invoke("incoming_folder_op
 $("#clear-done").addEventListener("click", () => invoke("transfers_clear_done").catch(notice));
 $("#clear-menu").addEventListener("click", (ev) => {
   const r = ev.currentTarget.getBoundingClientRect();
-  const on = Boolean(view.settings && view.settings.transfers && view.settings.transfers.auto_clear);
-  popup([{ label: "Zawsze usuwaj przy zamykaniu okna", checked: on, action: async () => {
-    try {
-      const t = { ...(view.settings.transfers || {}), auto_clear: !on };
-      view.settings = await invoke("settings_update", { patch: { transfers: t } });
-    } catch (e) { notice(e); }
-  } }], r.left, r.bottom);
+  popup([{ ...autoClearItem(), label: "Zawsze usuwaj przy zamykaniu okna" }], r.left, r.bottom);
 });
 
 async function close() {
@@ -118,6 +170,7 @@ document.addEventListener("keydown", (ev) => {
   }
 });
 
+Hejka.m.whenActive(mobileLayout);
 listen("transfers-changed", load);
 (async () => {
   view.settings = await invoke("settings_get").catch(() => null);

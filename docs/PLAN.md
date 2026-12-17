@@ -2812,7 +2812,23 @@ domyślnymi w `skin-contract.json`. Każde okno – funkcja `mobileLayout()` w s
   Forma doręczenia z obrazkiem → „Plik”; zaproszenie do pokoju „Ogólny” (wybór, wiadomość, komunikat); „Udostępnij
   do Hejki” (tekst w polu rozmowy). ☐ Okna z formularzami serwera (`forms.js` – konfiguracja pokoju, Wyszukaj,
   Ad-Hoc, Transporty) – przy R2/R3/R5; ☐ telefon ARM.
-- ☐ **R2 – listy z akcjami:** Dodatki, instalator dodatku, awatary, transfery, źródła powiadomień, sortowanie.
+- ◐ **R2 – listy z akcjami** (2026-12-17, tylko nowy interfejs `touch-modern`): K7 lista przestawiana
+  (`Hejka.m.reorder` – uchwyt „≡” z przeciąganiem, „Wyżej/Niżej” w „⋮”, Alt+↑/↓); K2 – wiersz z paskiem postępu
+  (`extra`), z błędem (`m-row-error`), zawijany (`m-row-wrap`), przełącznik wyłączony; komunikat po zamknięciu
+  okna w oknie głównym (`snackbarAfterClose`, wiadomość `snack`); formularz K4 także w oknach z układem telefonu.
+  Okna: Dodatki (Rodzaje → lista z przełącznikiem wtyczki i „⋮” Szczegóły/Usuń → strona dodatku, „Zainstaluj
+  z pliku…” jako K3, strona wtyczki z polecenia „open”), Instalator (opis na cały ekran, uprawnienia jako lista,
+  przełącznik „Włącz po instalacji”, K3 „Zainstaluj”, K10 w oknie głównym), Moje awatary (K2 z awatarami, „⋮”
+  Zmień/Usuń, K3 „Ustaw awatar…”), Transfery (postęp w wierszu, „⋮” Uruchom/Otwórz lokalizację/Usuń|Przerwij,
+  akcje w K0), Źródła powiadomień (K1 lista → strona źródła, Edytuj/Usuń/Odśwież w K0, K3 „Dodaj źródło…” z
+  arkuszem rodzaju, edytory K4), Sortowanie (warstwa z dwiema listami K7, zapis od razu, „Dodaj grupę…”).
+  Komputer bez zmian (napisy pytań też). Zrzuty: `telefon-widoki` v20–v35 (Dodatki – rodzaje, skórki, strona;
+  Transfery; Awatary; Sortowanie z arkuszem i przeciągnięciem – zapis sprawdzany w `settings.json`; Źródła –
+  pusta lista, arkusz rodzaju, formularz, lista, strona; Instalator wtyczki z uprawnieniami – instalacja
+  sprawdzana; Wtyczki – przełącznik w wierszu wyłącza wtyczkę, sprawdzane w `plugins.json`); komputer –
+  `pliki`, `dodatki`. Lista zablokowanych – już na K0/K2 (R0). ☐ Wyszukaj kontakty – przejście na K0/K2 dla spójności (działa
+  w dotychczasowym układzie); ☐ Emulator (dodatek
+  GG/Discord instalowany i wyłączany, przeciąganie „≡” palcem); ☐ telefon ARM.
 - ☐ **R3 – nawigacja wielopoziomowa:** Archiwum (jedna historia z datami), Ustawienia (Wstecz do pulpitu, zapis od
   razu, ukryte strony komputerowe), Konta.
 - ☐ **R4 – profil:** wizytówka kontaktu jako karta, moja wizytówka, kadrowanie awatara.

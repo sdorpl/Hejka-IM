@@ -55,7 +55,7 @@ linie|Skórka z szablonami HTML „Linie”: opcje, menu, uszkodzony szablon, ek
 ramka|Własna ramka okien
 telefon|Telefon na komputerze (HEJKA_TEST_PHONE): nowy interfejs wyłączony i włączony, arkusze, gesty
 telefon-okna|Telefon, nowy interfejs: okna komputerowe na telefonie (etap 12d M2) – Dodatki, pytania, stopki, Import/eksport, Dźwięki, Usługi
-telefon-widoki|Telefon, nowy interfejs: okna przepisane na układ telefonu (etap 12d R0–R7) – Lista zablokowanych, Zmień opis, wybór kontaktu, Dodaj kontakt, kreator konta'
+telefon-widoki|Telefon, nowy interfejs: okna przepisane na układ telefonu (etap 12d R0–R7) – Lista zablokowanych, Zmień opis, wybór kontaktu, Dodaj kontakt, kreator konta, Dodatki, instalator, awatary, transfery, źródła, sortowanie'
 keys="$(echo "$scenarios" | cut -d'|' -f1)"
 bin="$root/target/release/hejka-im"
 only=""
@@ -3126,6 +3126,122 @@ sleep 0.8
 shot v17-kreator-wstecz
 $X key Escape                    # Wstecz na pierwszym kroku – Anuluj
 sleep 0.8
+echo "Telefon (układ telefonu, R2): Dodatki – rodzaje, lista z przełącznikiem, strona dodatku"
+r2_prog_item() { nav menu; sleep 0.8; wheel 180 500 10; click 120 "$1"; }
+r2_prog_item 450                 # „Dodatki…”
+wait_window "Dodatki"
+shot v20-dodatki-rodzaje
+click 150 88                     # „Skórki”
+sleep 1
+shot v21-dodatki-skorki
+click 150 88                     # pierwsza skórka – strona dodatku
+sleep 1
+shot v22-dodatki-skorka
+$X key Escape                    # Wstecz – lista
+sleep 0.8
+$X key Escape                    # Wstecz – rodzaje
+sleep 0.8
+locate "Dodatki" || fail "Wstecz zamknęło Dodatki zamiast cofnąć poziom"
+$X key Escape
+wait_window "Hejka IM"
+echo "Telefon (układ telefonu, R2): Transfery plików – lista, akcje w pasku"
+r2_prog_item 354
+wait_window "Transfery plików"
+shot v23-transfery
+$X key Escape
+wait_window "Hejka IM"
+echo "Telefon (układ telefonu, R2): Moje awatary – konta jako lista, akcja główna"
+r2_prog_item 402
+wait_window "Dostosuj"
+shot v24-awatary
+click 150 88                     # „⋮”/dotknięcie wiersza – edytor; tu przytrzymanie zastępuje „⋮”
+sleep 1
+locate "Awatar" && { $X key Escape; sleep 0.8; }
+locate "Dostosuj" && $X key Escape
+wait_window "Hejka IM"
+echo "Telefon (układ telefonu, R2): Sortowanie – listy przestawiane, zapis od razu"
+widok_kontakty 147
+sleep 1
+shot v25-sortowanie
+click 150 124                    # „Stan kontaktu” – arkusz z „Wyżej/Niżej”
+sleep 1
+shot v26-sortowanie-menu
+$X key Escape
+sleep 0.5
+$X key Escape                    # Wstecz – zamyka Sortowanie
+sleep 0.8
+echo "Telefon (układ telefonu, R2): Źródła powiadomień – lista, dodawanie, strona źródła"
+nav powiadomienia
+sleep 1
+click 335 28                     # „⚙” – Źródła powiadomień
+wait_window "Źródła powiadomień"
+shot v27-zrodla-puste
+click 180 640                    # „Dodaj źródło…” – arkusz z rodzajem
+sleep 1
+shot v28-zrodla-rodzaj
+click 120 600                    # „Kanał RSS lub Atom” – formularz na cały ekran
+sleep 1.5
+$X type "https://kanal.invalid/rss.xml"
+$X key Tab
+$X type "Kanal testowy"
+sleep 0.3
+shot v29-zrodla-formularz
+click 330 28                     # „OK” w pasku
+sleep 3
+shot v30-zrodla-lista
+click 120 88                     # źródło – strona źródła
+sleep 1
+shot v31-zrodlo
+$X key Escape                    # Wstecz – lista
+sleep 0.8
+locate "Źródła powiadomień" || fail "Wstecz zamknęło Źródła zamiast cofnąć poziom"
+$X key Escape
+wait_window "Hejka IM"
+nav kontakty
+sleep 0.5
+echo "Telefon (układ telefonu, R2): Sortowanie – przeciągnięcie uchwytu „≡” przestawia i zapisuje od razu"
+widok_kontakty 147
+sleep 1
+drag 24 124 24 190 600           # „Stan kontaktu” pod „Nazwa kontaktu”
+sleep 1
+shot v32-sortowanie-przestawione
+python3 -I -c 'import json,sys; s=json.load(open(sys.argv[1]))["sort"]; sys.exit(0 if s[:2]==["name","status"] else 1)' \
+    "$HEJKA_DATA_DIR/settings.json" || fail "przeciągnięcie w Sortowaniu nie zapisało kolejności"
+$X key Escape
+sleep 0.8
+echo "Telefon (układ telefonu, R2): Instalator dodatku – uprawnienia jako lista, przełącznik, akcja główna"
+python3 -I "$root/tools/pack-addon.py" "$root/docs/przyklady/autoodpowiedz" "$out/r2-autoodpowiedz.hjk" >/dev/null
+kill "$pid" 2>/dev/null || true
+wait "$pid" 2>/dev/null || true
+HEJKA_TEST_PHONE=1 start_app "$out/r2-autoodpowiedz.hjk"
+wait_window "Instalator dodatków"
+sleep 1
+shot v33-instalator
+wheel 180 400 10                 # uprawnienia niżej
+shot v33b-instalator-uprawnienia
+click 180 640                    # „Zainstaluj”
+sleep 2
+[ -f "$HEJKA_DATA_DIR/addons/plugins/autoodpowiedz/plugin.js" ] || fail "wtyczka nie zainstalowana z instalatora telefonu"
+wait_window "Hejka IM"
+echo "Telefon (układ telefonu, R2): Dodatki – Wtyczki z przełącznikiem, wyłączenie, strona wtyczki"
+r2_prog_item 450
+wait_window "Dodatki"
+click 150 256                    # „Wtyczki”
+sleep 1
+shot v34-dodatki-wtyczki
+click 249 90                     # przełącznik pierwszej wtyczki – wyłącza
+sleep 1.5
+python3 -I -c 'import json,sys; p=json.load(open(sys.argv[1]))["plugins"]; sys.exit(0 if not p["autoodpowiedz"]["enabled"] else 1)' \
+    "$HEJKA_DATA_DIR/plugins.json" || fail "przełącznik w wierszu nie wyłączył wtyczki"
+click 150 88                     # strona wtyczki
+sleep 1
+shot v35-dodatki-wtyczka
+$X key Escape
+sleep 0.5
+$X key Escape
+sleep 0.5
+$X key Escape
+wait_window "Hejka IM"
 echo "Telefon (układ telefonu): dwa konta – poziomy w widoku, Wstecz cofa poziom"
 cat >"$HEJKA_DATA_DIR/accounts.json" <<JSON
 {"accounts": [{"id": 1, "jid": "jan@hejka.test", "resource": "Hejka", "priority": 0,

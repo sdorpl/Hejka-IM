@@ -1444,6 +1444,7 @@ const sortDraft = { sort: [], order: [], pick: { keys: 0, groups: -1 } };
 const SORT_NAMES = { status: "Stan kontaktu", name: "Nazwa kontaktu" };
 
 function openSort() {
+  if (Hejka.m.active()) return sortLayer();
   sortDraft.sort = [...view.settings.sort];
   for (const k of Object.keys(SORT_NAMES)) if (!sortDraft.sort.includes(k)) sortDraft.sort.push(k);
   sortDraft.order = [...view.settings.group_order];
@@ -1504,6 +1505,53 @@ $("#sort-form").addEventListener("submit", async (ev) => {
     err(e);
   }
 });
+
+// Nowy interfejs telefonu (etap 12d R2): Sortowanie na cały ekran – dwie listy przestawiane (K7: uchwyt „≡”,
+// „Wyżej/Niżej” w „⋮”), grupy z „Usuń z kolejności” w „⋮” i „Dodaj grupę” jako akcja główna; każda zmiana
+// zapisuje się od razu (jak ustawienia na telefonie), bez OK/Anuluj.
+function sortLayer() {
+  const M = Hejka.m;
+  const keys = [...view.settings.sort];
+  for (const k of Object.keys(SORT_NAMES)) if (!keys.includes(k)) keys.push(k);
+  let order = [...view.settings.group_order];
+  async function save(patch) {
+    try {
+      view.settings = await invoke("settings_update", { patch });
+      refreshRoster();
+    } catch (e) {
+      M.snackbar(String(e));
+    }
+  }
+  const keyList = M.reorder({
+    label: "Kolejność sortowania",
+    row: (k) => ({ title: SORT_NAMES[k] || k }),
+    change: (next) => save({ sort: next }),
+  });
+  const groupList = M.reorder({
+    label: "Kolejność grup",
+    row: (g) => ({ title: g, menu: () => [null, { label: "Usuń z kolejności", icon: "delete", danger: true,
+      action: () => { order = order.filter((x) => x !== g); groupList.update(order); save({ group_order: order }); } }] }),
+    change: (next) => { order = next; save({ group_order: next }); },
+    empty: { text: "Grupy w kolejności alfabetycznej. Dodaj grupę, żeby ustawić ją wyżej." },
+  });
+  keyList.update(keys);
+  groupList.update(order);
+  async function addGroup() {
+    const left = view.overview.groups.filter((g) => !order.includes(g));
+    if (!left.length) return M.snackbar(view.overview.groups.length ? "Wszystkie grupy są już na liście." : "Nie posiadasz żadnych grup.");
+    const v = await M.ask({ title: "Dodaj grupę", ok: "Dodaj",
+      fields: [{ name: "g", label: "Grupa", type: "select", options: left.map((g) => [g, g]) }] });
+    if (!v || !left.includes(v.g)) return;
+    order = [...order, v.g];
+    groupList.update(order);
+    save({ group_order: order });
+  }
+  M.layer({ title: "Sortowanie", cls: "m-sort", parts: [
+    h("h2", { class: "m-section" }, "Sortuj kontakty według"), keyList.el,
+    h("h2", { class: "m-section" }, "Kolejność grup"), groupList.el,
+    M.primary({ label: "Dodaj grupę…", icon: "group-add", run: addGroup }),
+  ] });
+}
 
 // ------------------------------------------------------------------ szukajka
 
@@ -2433,6 +2481,9 @@ window.addEventListener("message", (ev) => {
   } else if (typeof d.title === "string" && d.title) {
     v.title = d.title;
     revealViews();
+  } else if (typeof d.snack === "string" && d.snack.trim()) {
+    // Wynik działania okna, które się właśnie zamyka (etap 12d R2, `Hejka.m.snackbarAfterClose`).
+    snackbar(d.snack.trim().slice(0, 300));
   }
 });
 

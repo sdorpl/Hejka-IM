@@ -239,7 +239,17 @@
       ".m-progress": "pasek postępu kreatora",
       ".m-progress-fill": "wypełnienie paska postępu kreatora",
       ".m-wiz-nav": "„Wstecz”/„Anuluj” kreatora – na telefonie ukryte (zastępuje je „‹” paska)",
-      ".m-actions": "przyciski okna wtyczki u dołu na całą szerokość (domyślny – w kolorze akcji głównej)"
+      ".m-actions": "przyciski okna wtyczki u dołu na całą szerokość (domyślny – w kolorze akcji głównej)",
+      ".m-row-error": "wiersz listy z błędem – podtytuł w kolorze błędu (etap 12d R2)",
+      ".m-row-wrap": "wiersz listy z tytułem zawijanym (np. błąd źródła powiadomień)",
+      ".m-row-progress": "pasek postępu w wierszu listy (transfery plików)",
+      ".m-reorder": "lista przestawiana (też .m-list): uchwyt „≡” i „Wyżej/Niżej” w „⋮”",
+      ".m-reorder-row": "wiersz listy przestawianej (też .m-row)",
+      ".m-handle": "uchwyt „≡” wiersza listy przestawianej – przeciąganie palcem",
+      ".m-dragging": "wiersz przestawiany w trakcie przeciągania",
+      ".m-install": "instalator dodatku w układzie telefonu: opis paczki, uprawnienia, przełącznik",
+      ".m-install-toggle": "przełącznik „Włącz po instalacji” instalatora",
+      ".m-sort": "Sortowanie w układzie telefonu (warstwa z listami przestawianymi)"
     },
     "list": {
       "#top": "góra okna: pasek menu, widoki, karta konta",

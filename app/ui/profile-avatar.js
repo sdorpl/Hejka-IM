@@ -22,14 +22,56 @@ function render() {
   const off = !a || Boolean(p && !Hejka.hasFeature(p, "avatar"));
   $("#change").disabled = off;
   $("#remove").disabled = off;
+  if (phone) phone.render();
 }
 
 const picked = () => view.accounts[view.picked];
+/** Konto sieci wtyczki bez zapisu awatara. */
+const noAvatar = (a) => { const p = Hejka.protocolOf(a.jid); return Boolean(p && !Hejka.hasFeature(p, "avatar")); };
 
 function change() {
   const a = picked();
   if (a && !$("#change").disabled) invoke("open_avatar_editor", { account: a.id }).catch(notice);
 }
+
+// Układ telefonu (nowy interfejs, etap 12d R2 – mobile.js): konta z awatarami jako lista (K2) – dotknięcie
+// otwiera edytor, „⋮” Zmień/Usuń; „Ustaw awatar…” jako akcja główna (K3; przy kilku kontach – wybór konta).
+let phone = null;
+function mobileLayout() {
+  const M = Hejka.m;
+  const mv = M.view();
+  const edit = (a) => invoke("open_avatar_editor", { account: a.id }).catch((e) => M.snackbar(String(e)));
+  async function drop(a) {
+    if (!(await confirm("Usuń awatar", `Usunąć awatar konta ${Hejka.accountName(a.jid)} z serwera?`, "Usuń", "Anuluj"))) return;
+    try {
+      await invoke("avatar_remove", { account: a.id });
+      M.snackbar("Awatar usunięty");
+    } catch (e) {
+      M.snackbar(String(e));
+    }
+  }
+  const list = M.list({
+    label: "Konta",
+    row: (a) => noAvatar(a)
+      ? { title: Hejka.accountName(a.jid), sub: "Ta sieć nie pozwala zmienić awatara", avatar: a.jid, disabled: true }
+      : { title: Hejka.accountName(a.jid), sub: "Dotknij, aby zmienić", avatar: a.jid, open: () => edit(a),
+        head: { jid: a.jid, name: Hejka.accountName(a.jid) },
+        menu: () => [{ label: "Zmień…", icon: "edit", bold: true, action: () => edit(a) },
+          { label: "Usuń", icon: "delete", danger: true, action: () => drop(a) }] },
+    empty: { text: "Brak kont." },
+  });
+  function pick() {
+    const can = view.accounts.filter((a) => !noAvatar(a));
+    if (can.length === 1) return edit(can[0]);
+    if (!can.length) return M.snackbar("Żadne konto nie pozwala zmienić awatara");
+    Hejka.popup(can.map((a) => ({ label: Hejka.accountName(a.jid), icon: "account", action: () => edit(a) })), 0, 0,
+      { head: { name: "Ustaw awatar dla konta" } });
+  }
+  mv.push({ title: "Moje awatary", body: [list.el, M.primary({ label: "Ustaw awatar…", icon: "avatar", run: pick })] });
+  phone = { render: () => list.update(view.accounts) };
+  phone.render();
+}
+Hejka.m.whenActive(mobileLayout);
 
 $("#change").addEventListener("click", change);
 $("#remove").addEventListener("click", async () => {

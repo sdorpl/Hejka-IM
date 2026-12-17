@@ -179,8 +179,8 @@ Hejka.m = (() => {
   // ------------------------------------------------------------ K2: lista
   /**
    * Lista z wierszami ≥ 56 px. `row(item)` → {title, sub, icon, avatar (JID), open(), menu() → pozycje,
-   * head (nagłówek arkusza akcji, jak w `Hejka.popup`), toggle: {checked, change(on)}, disabled (wiersz
-   * wyszarzony, bez działania)}. Dotknięcie – `open`,
+   * head (nagłówek arkusza akcji, jak w `Hejka.popup`), toggle: {checked, change(on), disabled}, disabled (wiersz
+   * wyszarzony, bez działania), extra (węzeł pod podtytułem, np. pasek postępu – R2), cls (dodatkowa klasa)}. Dotknięcie – `open`,
    * a bez niego menu; przytrzymanie i „⋮” – menu. `empty` – {text, action: {label, run}} dla pustej listy
    * (akcja tylko wtedy, gdy poziom nie ma akcji głównej K3 z tym samym poleceniem).
    * Zwraca {el, update(items)}.
@@ -204,11 +204,11 @@ Hejka.m = (() => {
         const lead = r.avatar ? Hejka.avatarNode(r.avatar, "avatar m-row-avatar")
           : h("span", { class: "m-row-icon", "data-icon": r.icon || null, "aria-hidden": "true" });
         const text = h("div", { class: "m-row-text" }, h("div", { class: "m-row-title" }, r.title),
-          r.sub ? h("div", { class: "m-row-sub" }, r.sub) : null);
+          r.sub ? h("div", { class: "m-row-sub" }, r.sub) : null, r.extra || null);
         const end = h("div", { class: "m-row-end" });
         if (r.toggle) {
           const sw = h("input", { type: "checkbox", class: "m-switch", role: "switch", checked: !!r.toggle.checked,
-            "aria-label": r.title });
+            disabled: !!r.toggle.disabled, "aria-label": r.title });
           sw.addEventListener("click", (ev) => ev.stopPropagation());
           sw.addEventListener("change", () => r.toggle.change(sw.checked));
           end.append(sw);
@@ -222,7 +222,7 @@ Hejka.m = (() => {
             } }, "⋮"));
         }
         if (r.open && !r.disabled) end.append(h("span", { class: "m-row-chevron", "aria-hidden": "true" }, "›"));
-        const li = h("li", { class: r.disabled ? "m-row m-row-disabled" : "m-row", tabindex: r.disabled ? "-1" : "0",
+        const li = h("li", { class: ["m-row", r.disabled ? "m-row-disabled" : "", r.cls || ""].join(" ").trim(), tabindex: r.disabled ? "-1" : "0",
           role: "button", "aria-disabled": r.disabled ? "true" : null }, lead, text, end);
         li.addEventListener("click", (ev) => {
           if (r.disabled) return;
@@ -242,6 +242,91 @@ Hejka.m = (() => {
     return { el: ul, update };
   }
 
+  // ------------------------------------------------------------ K7: lista przestawiana (etap 12d R2)
+  /**
+   * Lista z kolejnością: uchwyt „≡” w wierszu (przeciąganie palcem – `Hejka.touch.drag`) i w „⋮” „Wyżej/Niżej”
+   * (widoczny odpowiednik gestu) oraz pozycje `row(item).menu()`. `row(item)` → {title, sub, icon, menu()}.
+   * `change(items, index)` – nowa kolejność (index – nowe miejsce przestawionego), `empty` – jak w `list`.
+   * Zwraca {el, update(items)}.
+   */
+  function reorder({ row, change, empty, label = "" } = {}) {
+    const ul = h("ul", { class: "m-list m-reorder", role: "list", "aria-label": label || null });
+    let items = [];
+    function moveTo(i, j) {
+      j = Math.max(0, Math.min(items.length - 1, j));
+      if (i === j || i < 0 || i >= items.length) return;
+      const next = [...items];
+      const [x] = next.splice(i, 1);
+      next.splice(j, 0, x);
+      update(next);
+      change(next, j);
+      const li = ul.children[j];
+      if (li) li.focus({ preventScroll: true });
+    }
+    function update(list) {
+      items = [...list];
+      if (!items.length) {
+        ul.replaceChildren(h("li", { class: "m-empty" }, h("p", {}, empty && empty.text ? empty.text : "Brak pozycji"),
+          empty && empty.action ? h("button", { type: "button", class: "button m-empty-action",
+            onclick: () => empty.action.run() }, empty.action.label) : null));
+        return;
+      }
+      ul.replaceChildren(...items.map((item, i) => {
+        const r = row(item);
+        const menu = () => [
+          { label: "Wyżej", icon: "up", disabled: i === 0, action: () => moveTo(i, i - 1) },
+          { label: "Niżej", icon: "down", disabled: i === items.length - 1, action: () => moveTo(i, i + 1) },
+          ...(r.menu ? r.menu() : []),
+        ];
+        const handle = h("span", { class: "m-handle", "aria-hidden": "true", title: "Przeciągnij, aby przestawić" }, "≡");
+        const more = h("button", { type: "button", class: "m-row-more", "aria-label": `Więcej poleceń: ${r.title}`,
+          title: "Więcej poleceń", onclick: (ev) => {
+            ev.stopPropagation();
+            const b = ev.currentTarget.getBoundingClientRect();
+            Hejka.popup(menu(), b.right, b.bottom);
+          } }, "⋮");
+        const li = h("li", { class: "m-row m-reorder-row", tabindex: "0", role: "listitem" }, handle,
+          r.icon ? h("span", { class: "m-row-icon", "data-icon": r.icon, "aria-hidden": "true" }) : null,
+          h("div", { class: "m-row-text" }, h("div", { class: "m-row-title" }, r.title),
+            r.sub ? h("div", { class: "m-row-sub" }, r.sub) : null),
+          h("div", { class: "m-row-end" }, more));
+        li.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          Hejka.popup(menu(), ev.clientX, ev.clientY);
+        });
+        li.addEventListener("contextmenu", (ev) => { ev.preventDefault(); Hejka.popup(menu(), ev.clientX, ev.clientY); });
+        // Klawiatura fizyczna: Alt+↑/↓ przestawia (jak „Wyżej/Niżej”).
+        li.addEventListener("keydown", (ev) => {
+          if (ev.altKey && ev.key === "ArrowUp") { ev.preventDefault(); moveTo(i, i - 1); }
+          else if (ev.altKey && ev.key === "ArrowDown") { ev.preventDefault(); moveTo(i, i + 1); }
+          else if (ev.key === "Enter") li.click();
+        });
+        // Przeciąganie za uchwyt: wiersz idzie za palcem, sąsiednie robią mu miejsce; puszczenie – nowe miejsce.
+        let step = 56;
+        const target = (dy) => Math.max(0, Math.min(items.length - 1, i + Math.round(dy / step)));
+        Hejka.touch.drag(handle, {
+          move(dy) {
+            step = li.offsetHeight || 56;
+            li.classList.add("m-dragging");
+            li.style.transform = `translateY(${dy}px)`;
+            const j = target(dy);
+            [...ul.children].forEach((x, k) => {
+              if (x === li) return;
+              const shift = j > i && k > i && k <= j ? -step : j < i && k < i && k >= j ? step : 0;
+              x.style.transform = shift ? `translateY(${shift}px)` : "";
+            });
+          },
+          end(dy) {
+            [...ul.children].forEach((x) => { x.style.transform = ""; x.classList.remove("m-dragging"); });
+            moveTo(i, target(dy));
+          },
+        });
+        return li;
+      }));
+    }
+    return { el: ul, update };
+  }
+
   // ------------------------------------------------------------ K3: akcja główna
   /** Wyraźny przycisk u dołu poziomu (pełna szerokość) albo – z `fab` – pływający okrągły „+”. */
   function primary({ label, icon, run, fab = false }) {
@@ -249,8 +334,10 @@ Hejka.m = (() => {
       return h("button", { type: "button", class: "m-fab", "aria-label": label, title: label,
         "data-icon": icon || null, onclick: () => run() }, icon ? null : "+");
     }
+    // Bez przekazania kliknięcia do dokumentu – to zamyka menu, a akcja może właśnie otworzyć arkusz (R2).
     return h("div", { class: "m-primary-box" },
-      h("button", { type: "button", class: "button m-primary", "data-icon": icon || null, onclick: () => run() }, label));
+      h("button", { type: "button", class: "button m-primary", "data-icon": icon || null,
+        onclick: (ev) => { ev.stopPropagation(); run(); } }, label));
   }
 
   // ------------------------------------------------------------ K5: arkusz pytania
@@ -501,5 +588,14 @@ Hejka.m = (() => {
     snack = me;
   }
 
-  return { active, whenActive, view, list, primary, ask, confirm, snackbar, layer, closeTop, form, pickContact, typedAddress };
+  /**
+   * Komunikat po zamknięciu okna (np. „Zainstalowano…”): widok w ramce prosi okno główne o krótki pasek
+   * (main.js, `snack`); osobne okno (komputer, test trybu telefonu) – krótki komunikat tutaj.
+   */
+  function snackbarAfterClose(text) {
+    if (viewLabel) tellParent({ snack: String(text).slice(0, 300) });
+    else snackbar(text);
+  }
+
+  return { active, whenActive, view, list, reorder, snackbarAfterClose, primary, ask, confirm, snackbar, layer, closeTop, form, pickContact, typedAddress };
 })();

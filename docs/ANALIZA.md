@@ -2594,3 +2594,33 @@ i odrzucania zaproszeń z tej strony wzoru program nie ma.
   - Klawiatura w arkuszu widoku (zgłoszenie z R0): na emulatorze (Android 16) klawiatura pokazuje się w arkuszu
     ramki widoku zarówno po dotknięciu, jak i przy fokusie z kodu – arkusz stoi nad klawiaturą; zrzut bez arkusza
     zaraz po dotknięciu to stara klatka ekranu, nie błąd.
+- Listy z akcjami na telefonie (etap 12d R2, 2026-12-17; tylko nowy interfejs):
+  - Lista przestawiana (K7, `Hejka.m.reorder`): wiersz z uchwytem „≡” – przeciągnięcie palcem przesuwa wiersz,
+    sąsiednie robią mu miejsce, puszczenie ustawia nowe miejsce; ten sam ruch bez gestu – „Wyżej/Niżej” w „⋮”
+    wiersza i w arkuszu po dotknięciu (klawiatura fizyczna: Alt+↑/↓).
+  - Sortowanie (Kontakty → Sortowanie…): na cały ekran zamiast okna pytania – „Sortuj kontakty według” i
+    „Kolejność grup” jako listy przestawiane, grupa z „Usuń z kolejności” w „⋮”, „Dodaj grupę…” jako akcja główna
+    (arkusz z wyborem grupy); każda zmiana zapisuje się od razu i od razu przestawia listę kontaktów, bez OK.
+  - Dodatki: poziomy Rodzaje (Skórki, Emotikony, Dźwięki, Wtyczki) → lista dodatków rodzaju (wersja i autor albo
+    „wbudowany”; wtyczka – stan i przełącznik „Włączona” w wierszu; „⋮” Szczegóły/Usuń) → strona dodatku (ta sama
+    co na komputerze – opis, a dla wtyczki stan, ustawienia, działania, źródła powiadomień, uprawnienia; „Usuń”
+    w „⋮” paska). „Zainstaluj z pliku…” – akcja główna list. Strona wtyczki otwierana poleceniem wtyczki („open”)
+    albo z menu ikony sieci – od razu na poziomie wtyczki; usunięty dodatek – powrót do listy z komunikatem.
+  - Instalator dodatku: opis paczki na cały ekran (nagłówek, dane, opis, ostrzeżenia), „Włącz po instalacji” jako
+    przełącznik, uprawnienia wtyczki jako lista czytelnym pismem (z serwerami przy sieci, https i XMPP) pod
+    napisem „Uprawnienia – instalacja oznacza zgodę”, „Zainstaluj” jako akcja główna; Wstecz = Anuluj. Po
+    instalacji okno się zamyka, a okno główne pokazuje krótki komunikat „Zainstalowano: <nazwa>” (widok w ramce
+    prosi o niego okno główne – wiadomość `snack`, tekst do 300 znaków).
+  - Moje awatary (Dostosuj swoje awatary): konta z awatarami jako lista – dotknięcie otwiera edytor awatara,
+    „⋮” Zmień…/Usuń (z pytaniem i komunikatem); konto sieci bez zmiany awatara – wiersz wyszarzony z napisem
+    „Ta sieć nie pozwala zmienić awatara”; „Ustaw awatar…” – akcja główna (przy kilku kontach arkusz z kontem).
+  - Transfery plików: lista od najnowszych z paskiem postępu w wierszu (trwające), stanem, rozmiarem, prędkością
+    i czasem do końca w podtytule; dotknięcie odebranego pliku go otwiera, „⋮”/przytrzymanie – Uruchom, Otwórz
+    lokalizację pliku, Usuń (albo Przerwij); w pasku „Folder odebranych” i „Usuń zakończone”, w „⋮” paska –
+    „Zawsze usuwaj zakończone przy zamykaniu okna”. Wstecz zamyka okno jak „Zamknij” (z usunięciem zakończonych,
+    gdy włączone).
+  - Źródła powiadomień: lista źródeł (rodzaj i stan; przełącznik włączenia w wierszu) → strona źródła
+    (sprawdzanie z przełącznikiem, stan z pełnym błędem, rodzaj, adres kanału albo skrzynka) z „Edytuj” i „Usuń”
+    w pasku; „Odśwież” w pasku listy, „Dodaj źródło…” – akcja główna z arkuszem rodzaju (kanał RSS/Atom,
+    skrzynka IMAP); edytory jako formularze na cały ekran (K4).
+  - Formularz na cały ekran (K4) działa też w oknach z układem telefonu (wcześniej tylko w oknie głównym).

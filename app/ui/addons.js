@@ -52,6 +52,7 @@ function render() {
   }
   const a = view.list.find((x) => x.id === view.picked);
   $("#remove").disabled = !a || a.builtin;
+  if (phone) phone.render();
   if (!a) {
     $("#details").replaceChildren();
     return;
@@ -214,8 +215,85 @@ async function saveSettings(a, p) {
   }
 }
 
+// Układ telefonu (nowy interfejs, etap 12d R2 – mobile.js): poziomy Rodzaje → lista dodatków rodzaju (K2:
+// wtyczka z przełącznikiem „Włączona”, „⋮” – Szczegóły/Usuń) → strona dodatku (ta sama co na komputerze –
+// `#details` przeniesiony na poziom); „Zainstaluj z pliku…” jako akcja główna (K3). Wstecz cofa poziom.
+const KIND_NAMES = { skin: "Skórki", emoticons: "Emotikony", sounds: "Dźwięki", plugin: "Wtyczki" };
+const KIND_ICONS = { skin: "skin", emoticons: "emoticons", sounds: "sound", plugin: "addons" };
+let phone = null;
+function mobileLayout() {
+  const M = Hejka.m;
+  const mv = M.view();
+  const install = () => M.primary({ label: "Zainstaluj z pliku…", icon: "open", run: () => Hejka.pickPackage() });
+  const kinds = M.list({
+    label: "Rodzaje dodatków",
+    row: (k) => ({ title: KIND_NAMES[k], icon: KIND_ICONS[k], open: () => openKind(k) }),
+  });
+  kinds.update(KINDS);
+  const subOf = (a) => (a.error ? a.error : a.builtin ? "wbudowany" : a.plugin ? `${a.version ? `${a.version} · ` : ""}${stateText(a.plugin)}`
+    : [a.version, a.author].filter(Boolean).join(" · "));
+  const menuOf = (a) => [
+    { label: "Szczegóły", icon: "about", bold: true, action: () => openAddon(a) },
+    ...(a.builtin ? [] : [null, { label: "Usuń", icon: "delete", danger: true, action: () => removeAddon(a) }]),
+  ];
+  const addons = M.list({
+    label: "Dodatki",
+    row: (a) => ({
+      title: a.name, sub: subOf(a), icon: KIND_ICONS[view.kind], cls: a.error || a.plugin?.state === "error" ? "m-row-error" : "",
+      open: () => openAddon(a), menu: () => menuOf(a),
+      head: { name: a.name, sub: [KIND_NAMES[view.kind], a.version].filter(Boolean).join(" ") },
+      toggle: a.plugin ? { checked: a.plugin.enabled, disabled: !!a.error, change: (on) => setEnabled(a, on) } : null,
+    }),
+    empty: { text: "Brak dodatków tego rodzaju. Dodatek instaluje się z paczki .hjk." },
+  });
+  const details = $("#details");
+  const home = details.parentNode;
+  function openKind(k) {
+    view.kind = k;
+    view.picked = null;
+    addons.update([]);
+    mv.push({ title: KIND_NAMES[k], body: [addons.el, install()] });
+    load();
+  }
+  function openAddon(a) {
+    view.picked = a.id;
+    render();
+    mv.push({ title: a.name, body: [details], menu: () => menuOf(a).slice(1).filter(Boolean),
+      onLeave: () => home.append(details) });
+  }
+  async function removeAddon(a) {
+    if (!await confirm("Usuń dodatek", `Czy na pewno usunąć „${a.name}”?`, "Usuń", "Anuluj")) return;
+    try {
+      await invoke("addon_remove", { kind: view.kind, id: a.id });
+      M.snackbar(`Usunięto: ${a.name}`);
+    } catch (e) {
+      M.snackbar(String(e));
+    }
+  }
+  phone = {
+    render() {
+      if (mv.depth() < 2) return;
+      addons.update(view.list);
+      const want = phone.pending && view.list.find((x) => x.id === phone.pending);
+      if (want) { phone.pending = null; if (mv.depth() === 2) openAddon(want); return; }
+      // Strona dodatku, którego już nie ma (usunięty) – z powrotem do listy.
+      if (mv.depth() > 2 && !view.list.some((x) => x.id === view.picked)) mv.pop();
+    },
+    /** Strona rodzaju (i dodatku `id`) – adres „#rodzaj:id” albo akcja „open” wtyczki. */
+    go(kind, id) {
+      mv.reset();
+      openKind(kind);
+      if (id) phone.pending = id;
+    },
+    pending: null,
+  };
+  mv.push({ title: "Dodatki", body: [kinds.el, install()] });
+  if (hashKind && KINDS.includes(hashKind)) phone.go(hashKind, hashPick || null);
+}
+
 function setKind(kind) {
   if (!KINDS.includes(kind)) return;
+  if (phone) return phone.go(kind);
   view.kind = kind;
   view.picked = null;
   load();
@@ -240,11 +318,13 @@ $("#close").addEventListener("click", () => appWindow.close());
 document.addEventListener("keydown", (ev) => {
   if (ev.key === "Escape" && !document.querySelector("dialog[open]")) appWindow.close();
 });
+Hejka.m.whenActive(mobileLayout);
 listen("addons-changed", load);
 listen("plugins-changed", load);
 listen("plugins-state", () => { if (view.kind === "plugin") load(); });
 listen("addons-tab", setKind);
 listen("addons-pick", (id) => {
+  if (phone) return phone.go("plugin", id);
   view.kind = "plugin";
   view.picked = id;
   load();

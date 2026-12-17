@@ -15,6 +15,7 @@ async function load() {
   if (!p) {
     $("#name").textContent = "Brak paczki do zainstalowania";
     $("#install").disabled = true;
+    if (phone) phone.render(null);
     return;
   }
   const a = p.info;
@@ -45,7 +46,8 @@ async function load() {
   // API 3: własne odnośniki w treści rozmów (wzorzec → adres).
   ...(a.links || []).map((l) => h("li", { class: "link-rule" }, `Odnośnik w rozmowach: ${l}`)));
   $("#install").disabled = false;
-  $("#install").focus();
+  if (phone) phone.render(p);
+  else $("#install").focus();
 }
 
 $("#install").addEventListener("click", async () => {
@@ -54,6 +56,7 @@ $("#install").addEventListener("click", async () => {
     const activate = $("#activate").checked;
     const info = await invoke("addon_install", { activate });
     if (activate && info.kind === "skin") await offerSuggested(info);
+    if (phone) Hejka.m.snackbarAfterClose(`Zainstalowano: ${info.name || $("#name").textContent}`);
     appWindow.close();
   } catch (e) {
     notice(e);
@@ -73,6 +76,52 @@ async function offerSuggested(info) {
     notice(e);
   }
 }
+
+// Układ telefonu (nowy interfejs, etap 12d R2 – mobile.js): opis paczki na cały ekran – nagłówek, dane,
+// opis, uprawnienia wtyczki jako lista czytelnym pismem (K2), „Włącz po instalacji” jako przełącznik,
+// „Zainstaluj” jako akcja główna (K3), po instalacji krótki komunikat w oknie głównym (K10); Wstecz = Anuluj.
+let phone = null;
+function mobileLayout() {
+  const M = Hejka.m;
+  const mv = M.view({ onClose: () => $("#cancel").click() });
+  const perms = M.list({
+    label: "Uprawnienia wtyczki",
+    row: (x) => x, // wiersze gotowe (render)
+    empty: { text: "Wtyczka nie prosi o żadne uprawnienia." },
+  });
+  const permsHead = h("h2", { class: "m-section", hidden: true }, "Uprawnienia – instalacja oznacza zgodę");
+  const go = M.primary({ label: "Zainstaluj", icon: "save", run: () => $("#install").click() });
+  const goButton = go.querySelector("button");
+  const activate = $("#activate").closest("label");
+  activate.classList.add("m-install-toggle");
+  $("#activate").classList.add("m-switch");
+  $("#activate").setAttribute("role", "switch");
+  const body = h("div", { class: "m-install" }, $("#head"), $("#facts"), $("#description"), $("#replace"), $("#warnings"),
+    activate, permsHead, perms.el, document.querySelector(".install-window > p.warn"));
+  mv.push({ title: "Instalacja dodatku", body: [body, go] });
+  const detail = (p, x) => {
+    const list = x.id === "network" ? p.info.network : x.id === "http" ? p.info.http : x.id === "xmpp" ? p.info.xmpp : null;
+    return (list || []).join(", ");
+  };
+  phone = {
+    render(p) {
+      goButton.disabled = !p;
+      const plugin = p && p.info.kind === "plugin";
+      permsHead.hidden = !plugin;
+      perms.el.hidden = !plugin;
+      if (!plugin) return;
+      perms.update([
+        ...p.permissions.map((x) => ({ title: x.label, sub: detail(p, x), icon: "privacy", cls: "m-row-wrap" })),
+        ...(p.info.links || []).map((l) => ({ title: "Odnośnik w rozmowach", sub: l, icon: "link", cls: "m-row-wrap" })),
+      ]);
+    },
+  };
+  goButton.disabled = $("#install").disabled;
+  new MutationObserver(() => { goButton.disabled = $("#install").disabled; })
+    .observe($("#install"), { attributes: true, attributeFilter: ["disabled"] });
+  load(); // układ mógł powstać po wczytaniu paczki – uprawnienia jeszcze raz, już na liście
+}
+Hejka.m.whenActive(mobileLayout);
 
 $("#cancel").addEventListener("click", () => { invoke("addon_cancel").catch(() => {}); appWindow.close(); });
 document.addEventListener("keydown", (ev) => {

@@ -366,7 +366,14 @@ usunięcie oznacza nową wersję, a stara nazwa działa jeszcze co najmniej prze
   wybrany – aria-checked=true), `.m-wizard` (kreator krokowy na cały ekran (okno dialog; kreator konta, rejestracja na
   serwerze)), `.m-progress` (pasek postępu kreatora), `.m-progress-fill` (wypełnienie paska postępu kreatora),
   `.m-wiz-nav` („Wstecz”/„Anuluj” kreatora – na telefonie ukryte (zastępuje je „‹” paska)), `.m-actions` (przyciski
-  okna wtyczki u dołu na całą szerokość (domyślny – w kolorze akcji głównej)).
+  okna wtyczki u dołu na całą szerokość (domyślny – w kolorze akcji głównej)), `.m-row-error` (wiersz listy z błędem –
+  podtytuł w kolorze błędu (etap 12d R2)), `.m-row-wrap` (wiersz listy z tytułem zawijanym (np. błąd źródła
+  powiadomień)), `.m-row-progress` (pasek postępu w wierszu listy (transfery plików)), `.m-reorder` (lista
+  przestawiana (też .m-list): uchwyt „≡” i „Wyżej/Niżej” w „⋮”), `.m-reorder-row` (wiersz listy przestawianej (też
+  .m-row)), `.m-handle` (uchwyt „≡” wiersza listy przestawianej – przeciąganie palcem), `.m-dragging` (wiersz
+  przestawiany w trakcie przeciągania), `.m-install` (instalator dodatku w układzie telefonu: opis paczki,
+  uprawnienia, przełącznik), `.m-install-toggle` (przełącznik „Włącz po instalacji” instalatora), `.m-sort`
+  (Sortowanie w układzie telefonu (warstwa z listami przestawianymi)).
 - Okno `list`: `#top` (góra okna: pasek menu, widoki, karta konta), `#menubar` (pasek menu), `#tabs` (pasek widoków
   (Kontakty, Czaty, Powiadomienia)), `#compact-btn` (przycisk menu kompaktowego (ikona stanu; widoczny w stylu
   Kompaktowym)), `#compact-menu` (menu kompaktowe (Program, Kontakty, Pomoc)), `.compact-tabs` (zakładki menu
