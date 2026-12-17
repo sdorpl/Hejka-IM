@@ -355,7 +355,7 @@ async function changeStatus(a) {
   const st = view.settings.statuses;
   if (Hejka.m.active()) return changeStatusSheet(a, st);
   const v = await ask({
-    title: a ? `Zmień opis – ${a.jid}` : "Zmień opis",
+    title: a ? `Zmień opis – ${Hejka.accountName(a.jid)}` : "Zmień opis",
     fields: [
       { name: "recent", label: "Zapamiętane opisy", type: "select", value: "",
         options: [["", st.recent.length ? "— wybierz —" : "— brak —"], ...st.recent.map((r) => [r, r.length > 60 ? `${r.slice(0, 60)}…` : r]),
@@ -374,7 +374,7 @@ async function changeStatus(a) {
 async function changeStatusSheet(a, st) {
   let clear = false;
   const v = await Hejka.m.ask({
-    title: a ? `Zmień opis – ${a.jid}` : "Zmień opis",
+    title: a ? `Zmień opis – ${Hejka.accountName(a.jid)}` : "Zmień opis",
     ok: "Zapisz",
     fields: [
       { name: "status", label: "Opis", type: "textarea", value: a ? a.status : view.overview.status, max: 1024 },
@@ -1361,11 +1361,22 @@ async function addContact(account, jid, preset = {}) {
   if (!accounts.length) return notice("Brak połączenia z serwerem");
   const inviteNets = [...new Set(accounts.map((a) => Hejka.protocolOf(a.jid))
     .filter((p) => Hejka.hasFeature(p, "invite")).map((p) => p.name))];
-  const v = await ask({
+  // Nowy interfejs telefonu (etap 12d R1): formularz na cały ekran (K4); rozmówcy spoza listy z ostatnich
+  // rozmów jako gotowe adresy do dotknięcia.
+  const modern = Hejka.m.active();
+  const strangers = modern && !jid ? await recentStrangers(accounts) : [];
+  const v = await (modern ? Hejka.m.form : ask)({
     title: "Dodaj kontakt",
     fields: [
+      strangers.length ? { type: "choices", label: "Ostatnio pisali (spoza listy)",
+        options: strangers.map((r, i) => [String(i), r.name && r.name !== r.jid ? `${r.name} (${r.jid})` : r.jid]),
+        onpick: (i, form) => {
+          const r = strangers[Number(i)];
+          form.elements.jid.value = r.jid;
+          if (form.elements.account) form.elements.account.value = String(r.account);
+        } } : null,
       accounts.length > 1 ? { name: "account", label: "Konto", type: "select", value: account,
-        options: accounts.map((a) => [a.id, a.jid]) } : null,
+        options: accounts.map((a) => [a.id, Hejka.accountName(a.jid)]) } : null,
       { name: "jid", label: "Identyfikator", value: jid || "", placeholder: "nazwa@serwer.pl", max: 3071 },
       { name: "name", label: "Nazwa (opcjonalnie)", max: 256, value: preset.name || "" },
       { name: "group", label: "Grupa", type: "select", value: preset.group || "Kontakty",
@@ -1390,13 +1401,28 @@ async function addContact(account, jid, preset = {}) {
   if (v) notice(`Dodano ${v.jid} – wysłano prośbę o autoryzację.`);
 }
 
+/** Rozmówcy spoza listy kontaktów z ostatnich rozmów kont `accounts` (do „Dodaj kontakt” na telefonie). */
+async function recentStrangers(accounts) {
+  const known = new Set(view.groups.flatMap((g) => g.contacts).map((c) => `${c.account}|${c.jid}`));
+  const rows = await invoke("recent_list").catch(() => []);
+  return rows.filter((r) => r.kind === "chat" && accounts.some((a) => a.id === r.account)
+    && !known.has(`${r.account}|${r.jid}`)).slice(0, 8);
+}
+
 async function messageTo() {
   const accounts = onlineAccounts();
   if (!accounts.length) return notice("Brak połączenia z serwerem");
+  // Nowy interfejs telefonu (etap 12d R1): wybór kontaktu (K6) – ostatnie rozmowy, kontakty, wpisany adres.
+  if (Hejka.m.active()) {
+    const c = await Hejka.m.pickContact({ title: "Nowa rozmowa", accounts, focus: true });
+    if (!c) return;
+    window.__hejkaWriteAt = Date.now();
+    return invoke("chat_open", { account: c.account, jid: c.jid }).catch(err);
+  }
   await ask({
     title: "Wyślij wiadomość do…",
     fields: [
-      accounts.length > 1 ? { name: "account", label: "Konto", type: "select", options: accounts.map((a) => [a.id, a.jid]) } : null,
+      accounts.length > 1 ? { name: "account", label: "Konto", type: "select", options: accounts.map((a) => [a.id, Hejka.accountName(a.jid)]) } : null,
       { name: "jid", label: "Identyfikator", placeholder: "nazwa@serwer.pl", max: 3071 },
     ].filter(Boolean),
     ok: "Rozmowa",
@@ -2437,7 +2463,7 @@ if (WARM_CHAT) {
   let last = null;
   let queued = false;
   const canBack = () => views.length > 0 || selectMode || compact.open
-    || !!document.querySelector(".touch-sheet, .popup.root, dialog[open], .menu.open")
+    || !!document.querySelector(".touch-sheet, .popup.root, dialog[open], .menu.open, .m-layer")
     || !!(window.HejkaRooms && window.HejkaRooms.shown()) || !!(window.HejkaEvents && window.HejkaEvents.shown())
     || !$("#seek").hidden;
   const check = () => {
@@ -2455,6 +2481,8 @@ if (WARM_CHAT) {
 
 /** Systemowe Wstecz (MainActivity.kt): `false` – nic do zamknięcia, program schodzi do pulpitu (nie kończy się). */
 window.__hejkaBack = () => {
+  // Warstwa na cały ekran nad widokami (wybór kontaktu, formularz – mobile.js) – najpierw ona (i jej arkusz).
+  if (document.querySelector("body > .m-layer") && Hejka.back()) return true;
   const top = views[views.length - 1];
   if (top) {
     let handled = false;
@@ -2525,6 +2553,14 @@ async function askShare() {
     }
     const what = [p.text ? `„${p.text.length > 80 ? `${p.text.slice(0, 80)}…` : p.text}”` : "",
       p.files ? `plików: ${p.files}` : ""].filter(Boolean).join(", ");
+    // Nowy interfejs telefonu (etap 12d R1): wybór kontaktu (K6) z ostatnimi rozmowami i wpisanym adresem.
+    if (Hejka.m.active()) {
+      const picked = await Hejka.m.pickContact({ title: "Udostępnij do…", note: `Do kogo wysłać ${what}?`,
+        accounts: view.overview.accounts.map((a) => ({ id: a.id, jid: a.jid })), account: (onlineAccounts()[0] || {}).id });
+      if (!picked) { invoke("share_cancel").catch(() => {}); return; }
+      await invoke("share_deliver", { account: picked.account, jid: picked.jid });
+      return;
+    }
     const list = all.slice(0, 300);
     const v = await ask({ title: "Udostępnij do Hejki", text: `Do kogo wysłać ${what}?`, ok: "Dalej",
       fields: [{ name: "to", label: "Rozmowa z:", type: "select", value: "0",

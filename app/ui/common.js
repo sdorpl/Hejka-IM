@@ -207,8 +207,41 @@ const Hejka = (() => {
     return form;
   }
 
+  /**
+   * Nowy interfejs telefonu (etap 12d R1, arkusz pytania K5): to samo pytanie jako arkusz od dołu – wszystkie
+   * okna pytań programu (`ask`, `confirm`). Wstecz, tło i przeciągnięcie uchwytu = Anuluj. Wygląd – mobile.css.
+   */
+  function askSheet(opts) {
+    return new Promise((resolve) => {
+      let done = false;
+      let sh = null;
+      const finish = (v) => {
+        if (done) return;
+        done = true;
+        if (sh) sh.close("done");
+        resolve(v);
+      };
+      const form = askForm(opts, finish);
+      sh = sheet({ cls: "m-ask", label: opts.title || "", parts: [form], onClose: () => finish(null) });
+      // Pole do pisania dostaje fokus (klawiatura) tylko przy jednym polu tekstowym – przy kilku użytkownik
+      // wybiera sam.
+      const typed = form.querySelectorAll("input:not([type=checkbox]), textarea");
+      if (typed.length === 1) focusField(typed[0], true);
+    });
+  }
+
+  /**
+   * Fokus pola z klawiaturą ekranową (arkusz pytania, formularz i wybór kontaktu na telefonie). Klawiatura
+   * pokazuje się także w widoku-ramce Androida (sprawdzone na emulatorze, etap 12d R1).
+   */
+  function focusField(input, select = false) {
+    input.focus();
+    if (select && input.select) input.select();
+  }
+
   /** Okno dialogowe z polami; zwraca obiekt wartości albo null (Anuluj). */
   function ask(opts) {
+    if (touch.modern()) return askSheet(opts);
     return new Promise((resolve) => {
       let done = false;
       const finish = (v) => {
@@ -579,7 +612,11 @@ const Hejka = (() => {
     }
     const layer = document.querySelector(".popup.root, .menu.open, dialog[open]");
     if (!layer) return backHandlers.some((fn) => { try { return fn() === true; } catch { return false; } });
-    if (layer.matches("dialog")) layer.close();
+    if (layer.matches("dialog")) {
+      // Nowy interfejs (etap 12d R1): Wstecz jak Esc – okno samo decyduje (pytanie = Anuluj, kreator – krok
+      // wstecz); bez obsługi – zamknięcie.
+      if (!touch.modern() || layer.dispatchEvent(new Event("cancel", { cancelable: true }))) layer.close();
+    }
     else if (layer.matches(".menu")) {
       layer.classList.remove("open");
       const items = layer.querySelector(".menu-items");
@@ -1762,6 +1799,14 @@ const Hejka = (() => {
     const at = bare.lastIndexOf("@");
     return (at >= 0 ? bare.slice(0, at) : bare).replace(/\\40/g, "@");
   }
+  /**
+   * Nazwa konta do pokazania na listach: konto sieci z wtyczki – „<sieć> <login>” (np. „Discord ola@example.org”
+   * zamiast `ola\\40example.org@discord`), Jabber – adres.
+   */
+  function accountName(jid) {
+    const p = protocolOf(jid);
+    return p ? `${p.name} ${accountLogin(jid)}` : String(jid || "");
+  }
   /** Sieć z wtyczki konferencji `…@rooms.<domena>` (API 3) albo null. */
   function roomProtocolOf(jid) {
     const bare = String(jid || "").split("/")[0];
@@ -1850,9 +1895,9 @@ const Hejka = (() => {
   listen("plugins-changed", loadProtocols);
   listen("addons-changed", loadProtocols);
 
-  return { setNoticeSink, noticeBar, openEvent, moreButton, onBack, touch, sheet, closeSheet, refreshIcons, setFrameIcon, invoke, listen, $, h, pickPackage, STATES, stateName, CHAT_STATES, notice, ask, askForm, confirm, popup, closePopups, back, time,
+  return { setNoticeSink, noticeBar, openEvent, moreButton, onBack, touch, sheet, closeSheet, refreshIcons, setFrameIcon, invoke, listen, $, h, pickPackage, STATES, stateName, CHAT_STATES, notice, ask, askForm, focusField, confirm, popup, closePopups, back, time,
     smartDate, emoticons, withEmoticons, emoticonNode, skinReady, fragment, hasTemplate, onTemplates, defineSkeleton,
-    avatarNode, fillAvatar, onAvatars, netOf, protocolOf, accountLogin, roomProtocolOf, hasFeature, stateDot, loadProtocols, protocolsReady,
+    avatarNode, fillAvatar, onAvatars, netOf, protocolOf, accountLogin, accountName, roomProtocolOf, hasFeature, stateDot, loadProtocols, protocolsReady,
     protocolLink, protocolLinkFields, registerAccount,
     protocols: () => protocols };
 })();

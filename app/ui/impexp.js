@@ -55,7 +55,7 @@ async function loadAccounts() {
   }
   const sel = $("#account");
   const before = sel.value;
-  sel.replaceChildren(...view.accounts.map((a) => h("option", { value: a.id, selected: String(a.id) === before }, a.jid)));
+  sel.replaceChildren(...view.accounts.map((a) => h("option", { value: a.id, selected: String(a.id) === before }, Hejka.accountName(a.jid))));
   $("#account-row").hidden = view.accounts.length < 2;
 }
 
@@ -89,7 +89,7 @@ async function copyFrom() {
   const v = await ask({
     title: "Kopiuj kontakty",
     text: `Kontakty trafią na konto ${view.accounts.find((a) => a.id === account()).jid}.`,
-    fields: [{ name: "from", label: "Z konta", type: "select", value: others[0].id, options: others.map((a) => [a.id, a.jid]) }],
+    fields: [{ name: "from", label: "Z konta", type: "select", value: others[0].id, options: others.map((a) => [a.id, Hejka.accountName(a.jid)]) }],
     ok: "Dalej",
   });
   if (v) await invoke("impexp_copy", { from: Number(v.from), to: account() });

@@ -354,7 +354,19 @@ usunięcie oznacza nową wersję, a stara nazwa działa jeszcze co najmniej prze
   `.m-fab` (pływający przycisk akcji głównej), `.m-ask` (arkusz pytania (na .touch-sheet; formularz jak w oknie
   pytania)), `.ask-choices` (lista gotowych wartości w pytaniu (np. zapamiętane opisy); napis – .ask-choices-label),
   `.ask-choices-label` (napis listy gotowych wartości), `.ask-choice` (gotowa wartość do dotknięcia), `.m-snack`
-  (krótki komunikat w oknie z układem telefonu (z .undo-bar i .snackbar)).
+  (krótki komunikat w oknie z układem telefonu (z .undo-bar i .snackbar)), `.m-row-disabled` (wiersz listy wyłączony
+  (wyszarzony, bez działania)), `.m-section` (nagłówek sekcji listy układu telefonu (np. „Ostatnie rozmowy”)),
+  `.m-layer` (warstwa na cały ekran z paskiem widoku (formularz, wybór kontaktu; etap 12d R1)), `.m-layer-body`
+  (przewijana treść warstwy na cały ekran), `.m-bar-text` (akcja paska z napisem zamiast ikony (np. „Dodaj”; też
+  .m-bar-action)), `.m-form` (formularz na cały ekran (warstwa; etykiety nad polami 48 px, wykonanie w pasku)),
+  `.m-pick` (wybór kontaktu (warstwa): pole szukania/adresu, ostatnie rozmowy, kontakty), `.m-pick-head` (góra wyboru
+  kontaktu: napis, pole, konta, błąd), `.m-pick-note` (napis nad polem wyboru kontaktu (np. co jest udostępniane)),
+  `.m-pick-field` (pole „Szukaj albo wpisz adres”), `.m-pick-error` (błąd wpisanego adresu), `.m-pick-typed` (wiersz
+  wpisanego adresu (druga droga wyboru)), `.m-chips` (rząd żetonów wyboru (np. konto)), `.m-chip` (żeton wyboru;
+  wybrany – aria-checked=true), `.m-wizard` (kreator krokowy na cały ekran (okno dialog; kreator konta, rejestracja na
+  serwerze)), `.m-progress` (pasek postępu kreatora), `.m-progress-fill` (wypełnienie paska postępu kreatora),
+  `.m-wiz-nav` („Wstecz”/„Anuluj” kreatora – na telefonie ukryte (zastępuje je „‹” paska)), `.m-actions` (przyciski
+  okna wtyczki u dołu na całą szerokość (domyślny – w kolorze akcji głównej)).
 - Okno `list`: `#top` (góra okna: pasek menu, widoki, karta konta), `#menubar` (pasek menu), `#tabs` (pasek widoków
   (Kontakty, Czaty, Powiadomienia)), `#compact-btn` (przycisk menu kompaktowego (ikona stanu; widoczny w stylu
   Kompaktowym)), `#compact-menu` (menu kompaktowe (Program, Kontakty, Pomoc)), `.compact-tabs` (zakładki menu
@@ -511,7 +523,8 @@ przeszkadzać), `--hk-scroll-thumb` (pasek przewijania – suwak), `--hk-scroll-
 wychodząca), `--hk-m-bar-bg` (układ telefonu – tło paska widoku (domyślnie gradient paska menu)), `--hk-m-row-height`
 (układ telefonu – najmniejsza wysokość wiersza listy (domyślnie 56px)), `--hk-m-touch` (układ telefonu – najmniejszy
 cel dotyku (domyślnie 48px)), `--hk-m-primary-bg` (układ telefonu – tło akcji głównej (domyślnie --hk-accent)),
-`--hk-m-primary-fg` (układ telefonu – napis akcji głównej (domyślnie --hk-bg-deep)).
+`--hk-m-primary-fg` (układ telefonu – napis akcji głównej (domyślnie --hk-bg-deep)), `--hk-m-section-fg` (układ
+telefonu – nagłówek sekcji listy (domyślnie --hk-accent)).
 
 **Szablony** (opis działania – „Szablony HTML” wyżej):
 

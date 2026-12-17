@@ -13,7 +13,7 @@ async function loadAccounts() {
   }
   const sel = $("#account");
   const keep = sel.value;
-  sel.replaceChildren(...accounts.map((a) => h("option", { value: a.id }, a.jid)));
+  sel.replaceChildren(...accounts.map((a) => h("option", { value: a.id }, Hejka.accountName(a.jid))));
   if (keep && accounts.some((a) => String(a.id) === keep)) sel.value = keep;
 }
 

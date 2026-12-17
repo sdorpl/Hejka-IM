@@ -1060,13 +1060,17 @@ pub(crate) fn group_name(name: &str) -> Result<String, String> {
 
 // ---------------------------------------------------------------- komendy: lista i stany
 
+/// Lista kontaktów do okna listy; `all` – także rozłączeni i grupy „tylko dostępni” (wybór kontaktu na
+/// telefonie, etap 12d R1), niezależnie od ustawienia „Pokazuj rozłączonych”.
 #[tauri::command]
 pub fn roster_view(
     app: AppHandle,
     state: State<'_, AppState>,
     net: State<'_, Net>,
     filter: Option<String>,
+    all: Option<bool>,
 ) -> Vec<GroupView> {
+    let all = all.unwrap_or(false);
     let s = state.settings();
     let account_groups = if s.net_groups {
         let logins: BTreeMap<u32, String> = state
@@ -1087,11 +1091,11 @@ pub fn roster_view(
     };
     let filter: Option<String> = filter.map(|f| f.chars().take(256).collect());
     let opts = ViewOptions {
-        show_offline: s.show_offline,
+        show_offline: s.show_offline || all,
         sort: &s.sort,
         group_order: &s.group_order,
         collapsed: &s.collapsed_groups,
-        online_groups: &s.online_groups,
+        online_groups: if all { &[] } else { &s.online_groups },
         extra_groups: &s.extra_groups,
         filter: filter.as_deref(),
         vip: &s.marks.vip,
@@ -3026,6 +3030,34 @@ mod tests {
         assert!(bare_jid("ola@hejka.test").is_ok());
         assert!(bare_jid("").is_err());
         assert!(bare_jid("ola@").is_err());
+    }
+
+    /// Adres wpisany ręcznie w wyborze kontaktu (etap 12d R1) idzie do `chat_open`, `contact_add`,
+    /// `room_invite` i `share_deliver` – granica danych sprawdzana w rdzeniu.
+    #[test]
+    fn typed_addresses_are_checked() {
+        assert_eq!(peer_jid("  Ola@Hejka.Test ").unwrap(), "Ola@hejka.test");
+        assert_eq!(
+            peer_jid("ola@hejka.test/Telefon").unwrap(),
+            "ola@hejka.test/Telefon"
+        );
+        assert_eq!(
+            bare_jid("123456@gg.hejka.test").unwrap(),
+            "123456@gg.hejka.test"
+        );
+        for bad in [
+            "@hejka.test",
+            "ola@",
+            "ola@@hejka.test",
+            "o la@hejka.test",
+            "ola@hej ka.test",
+            "ola\u{0}@hejka.test",
+        ] {
+            assert!(peer_jid(bad).is_err(), "{bad:?}");
+        }
+        assert!(peer_jid("ola@hejka.test/").is_err());
+        assert!(bare_jid(&format!("{}@hejka.test", "a".repeat(1100))).is_err());
+        assert!(bare_jid(&format!("ola@{}", "a".repeat(1100))).is_err());
     }
 
     #[test]

@@ -43,7 +43,7 @@ document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") appWindo
 (async () => {
   try {
     defaults = await invoke("room_defaults");
-    $("#account").replaceChildren(...defaults.accounts.map(([id, jid]) => h("option", { value: id }, jid)));
+    $("#account").replaceChildren(...defaults.accounts.map(([id, jid]) => h("option", { value: id }, Hejka.accountName(jid))));
     $("#nick").value = defaults.nick;
     $("#server").value = defaults.server;
     // Propozycja identyfikatora jak we wzorze: „Pokój-NNNN”.

@@ -14,7 +14,7 @@ function render() {
       role: "option", class: i === view.picked ? "picked" : null, "aria-selected": String(i === view.picked),
       onclick: () => { view.picked = i; render(); },
       onopen: change,
-    }, Hejka.avatarNode(a.jid, "avatar"), h("span", { class: "profile-jid" }, a.jid))));
+    }, Hejka.avatarNode(a.jid, "avatar"), h("span", { class: "profile-jid" }, Hejka.accountName(a.jid)))));
   }
   // Konto sieci wtyczki bez zapisu awatara (`protocol.features` bez `avatar`) – przyciski szare.
   const a = picked();

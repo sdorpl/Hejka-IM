@@ -62,12 +62,12 @@ function mobileLayout() {
   });
   const accountList = M.list({
     label: "Konta",
-    row: (a) => ({ title: a.jid, icon: "account", open: () => openAccount(a) }),
+    row: (a) => ({ title: Hejka.accountName(a.jid), icon: "account", open: () => openAccount(a) }),
     empty: { text: "Brak konta." },
   });
   const accountTitle = () => {
     const a = view.accounts.find((x) => x.id === view.account);
-    return view.accounts.length > 1 && a ? a.jid : "Lista zablokowanych";
+    return view.accounts.length > 1 && a ? Hejka.accountName(a.jid) : "Lista zablokowanych";
   };
   const blockedLevel = () => ({ title: accountTitle(), body: [blockedList.el,
     M.primary({ label: "Zablokuj…", icon: "block", run: () => addBlocked() })] });
@@ -136,10 +136,11 @@ listen("blocklist-changed", (account) => { if (account === view.account) load();
 (async () => {
   try {
     view.accounts = await invoke("accounts_list");
+    await Hejka.protocolsReady; // nazwy kont sieci z wtyczek (`accountName`)
   } catch (e) {
     notice(e);
   }
-  $("#account").replaceChildren(...view.accounts.map((a) => h("option", { value: a.id }, a.jid)));
+  $("#account").replaceChildren(...view.accounts.map((a) => h("option", { value: a.id }, Hejka.accountName(a.jid))));
   $("#account-pick").hidden = view.accounts.length < 2;
   if (view.accounts.length) view.account = view.accounts[0].id;
   view.loaded = true;

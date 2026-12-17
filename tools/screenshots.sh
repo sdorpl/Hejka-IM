@@ -55,7 +55,7 @@ linie|Skórka z szablonami HTML „Linie”: opcje, menu, uszkodzony szablon, ek
 ramka|Własna ramka okien
 telefon|Telefon na komputerze (HEJKA_TEST_PHONE): nowy interfejs wyłączony i włączony, arkusze, gesty
 telefon-okna|Telefon, nowy interfejs: okna komputerowe na telefonie (etap 12d M2) – Dodatki, pytania, stopki, Import/eksport, Dźwięki, Usługi
-telefon-widoki|Telefon, nowy interfejs: okna przepisane na układ telefonu (etap 12d R0–R7) – Lista zablokowanych, Zmień opis'
+telefon-widoki|Telefon, nowy interfejs: okna przepisane na układ telefonu (etap 12d R0–R7) – Lista zablokowanych, Zmień opis, wybór kontaktu, Dodaj kontakt, kreator konta'
 keys="$(echo "$scenarios" | cut -d'|' -f1)"
 bin="$root/target/release/hejka-im"
 only=""
@@ -3053,6 +3053,8 @@ sc_telefon_widoki() {
 # Pozycja w zakładce „Kontakty” arkusza menu przewiniętego do końca (y) – jak `contacts_item` w telefon-okna;
 # $2 – położenie zakładki (przy kilku kontach niżej).
 widok_kontakty() { nav menu; sleep 0.8; click 180 "${2:-381}"; wheel 180 500 10; click 120 "$1"; }
+# Pozycja (y) zakładki „Program” arkusza menu (bez przewijania).
+prog_menu_item() { nav menu; sleep 0.8; click 120 "$1"; }
 python3 -I -c 'import json,sys; p=sys.argv[1]; s=json.load(open(p)); st=s.setdefault("statuses",{})
 st["recent"]=["Na spotkaniu do 15:00","W podróży – odpiszę wieczorem"]; json.dump(s,open(p,"w"))' \
     "$HEJKA_DATA_DIR/settings.json"
@@ -3085,6 +3087,44 @@ click 315 154                    # „✎” w nagłówku arkusza menu
 sleep 1
 shot v06-zmien-opis
 $X key Escape                    # Wstecz – Anuluj
+sleep 1.5
+echo "Telefon (układ telefonu, R1): Nowa rozmowa – wybór kontaktu (ostatnie rozmowy, kontakty, wpisany adres)"
+nav menu
+sleep 0.8
+click 47 285                     # szybkie polecenie „Nowa rozmowa”
+sleep 1.5
+shot v10-nowa-rozmowa
+$X type "nowy"
+sleep 0.5
+shot v11-nowa-rozmowa-zly-adres  # bez „@” – wiersz z błędem
+$X type "@hejka.test"
+sleep 0.5
+shot v12-nowa-rozmowa-adres
+$X key Escape                    # Wstecz – zamyka wybór
+sleep 0.8
+locate "Hejka IM" || fail "Wstecz z wyboru kontaktu zamknęło program"
+echo "Telefon (układ telefonu, R1): Dodaj kontakt – formularz na cały ekran"
+nav menu
+sleep 0.8
+click 137 285                    # szybkie polecenie „Dodaj kontakt”
+sleep 1.5
+shot v13-dodaj-kontakt
+click 330 30                     # „Dodaj” w pasku bez adresu – błąd nad polami
+sleep 1
+shot v14-dodaj-kontakt-blad
+$X key Escape
+sleep 0.8
+echo "Telefon (układ telefonu, R1): Dodaj konto – kreator krokowy na cały ekran"
+prog_menu_item 538               # „Dodaj konto…”
+sleep 1.5
+shot v15-kreator-wybor
+click 180 150                    # „Mam już konto Jabber”
+sleep 1
+shot v16-kreator-logowanie
+$X key Escape                    # Wstecz – poprzedni krok
+sleep 0.8
+shot v17-kreator-wstecz
+$X key Escape                    # Wstecz na pierwszym kroku – Anuluj
 sleep 0.8
 echo "Telefon (układ telefonu): dwa konta – poziomy w widoku, Wstecz cofa poziom"
 cat >"$HEJKA_DATA_DIR/accounts.json" <<JSON

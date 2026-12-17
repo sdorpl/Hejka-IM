@@ -2562,3 +2562,35 @@ i odrzucania zaproszeń z tej strony wzoru program nie ma.
   - Zmień opis (okno próbne pytania): arkusz z polem opisu na górze, zapamiętanymi opisami jako listą do dotknięcia
     (dotknięcie wpisuje opis do pola), odnośnikiem „Wyczyść zapamiętane opisy” i „Automatycznie archiwizuj nowe
     opisy”; „Zapisz” zamiast „OK”. Zapis jak dotąd (ten sam kod).
+- Pytania i formularze na telefonie (etap 12d R1, 2026-12-17; tylko nowy interfejs):
+  - Każde okno pytania programu (pytania, potwierdzenia, „Dodaj grupę”, „Zmiana nazwy” itd., we wszystkich oknach)
+    jest arkuszem od dołu jak „Zmień opis”; Wstecz przy zwykłym oknie dialogowym (kreator, rejestracja, pytanie
+    o połączenie) działa jak Esc tego okna, a nie samo zamknięcie bez odpowiedzi.
+  - Formularz na cały ekran (K4): pasek z „‹” (Anuluj), tytułem i przyciskiem wykonania (np. „Dodaj”), etykiety
+    nad polami 48 px, błąd sprawdzenia na górze formularza. „Dodaj kontakt” – formularz z polami jak okno pytania
+    i z „Ostatnio pisali (spoza listy)” – adresy z ostatnich rozmów do dotknięcia (wpisują adres i konto).
+  - Wybór kontaktu (K6) zamiast pola adresu: „Nowa rozmowa”/„Wyślij wiadomość do…”, „Udostępnij do Hejki”
+    (z napisem, co jest udostępniane) i „Zaproś do pokoju” (także konferencja sieci z wtyczki). Na górze pole
+    „Szukaj albo wpisz adres” (przy kilku kontach – żetony kont), niżej „Ostatnie rozmowy” (do 8) i „Kontakty”
+    (wszyscy z listy, także rozłączeni i z grup „tylko dostępni”; dostępni pierwsi). Wpisany tekst zawęża listy
+    i jest wierszem „Wpisany adres” (dla konta sieci z wtyczki sam login – domena konta dopisana; bez „@” przy
+    Jabberze – napis „Adres ma postać nazwa@serwer”); Enter – jedyny pasujący kontakt, a bez takiego – adres.
+    Adres sprawdza dalej rdzeń jak dotąd. Zaproszenie do pokoju: po wyborze – arkusz z wiadomością, potem
+    komunikat „Wysłano zaproszenie”.
+  - Kreator „Dodaj konto” i rejestracja na serwerze (K8): na cały ekran, w pasku „‹” i tytuł kroku, pod nim
+    pasek postępu (wybór → dane → formularz serwera), „Dalej”/„Dodaj konto”/„Zarejestruj” u dołu na całą
+    szerokość; „‹” i Wstecz – krok wstecz, na pierwszym – Anuluj (na komputerze Esc nadal zamyka kreator).
+    Klawiatura nie wyskakuje sama na każdym kroku – pole dostaje fokus po dotknięciu.
+  - Forma doręczenia: pasek „Wyślij jako” („‹” i Wstecz = Anuluj – przygotowane pliki są usuwane), podgląd
+    obrazka, plik z „◀ ▶” przy kilku, formy (Obrazek, Plik, Odnośnik, Bezpośrednio) jako wiersze z opisem –
+    dotknięcie wysyła; forma, której konto nie przyjmuje, jest wyszarzona.
+  - Okno wtyczki: pasek z tytułem okna wtyczki, treść (tekst, obrazek, tabela, karta, pola z etykietami nad
+    polami 48 px), przyciski u dołu na całą szerokość – OK/Tak/Akceptuj w kolorze akcji głównej; „‹” i Wstecz =
+    Anuluj (jak ✕ okna).
+  - Konta sieci z wtyczek na listach i w wyborach konta (Lista zablokowanych, Dodaj kontakt, Nowa rozmowa, Import,
+    Konsola, Usługi, Wyszukaj, pokoje, „Powiadomienia”, okno wtyczki) jako „<sieć> <login>” (np. „Discord
+    ola@example.org”) zamiast adresu `ola\40example.org@discord`; konta Jabbera – adres jak dotąd (także na
+    komputerze).
+  - Klawiatura w arkuszu widoku (zgłoszenie z R0): na emulatorze (Android 16) klawiatura pokazuje się w arkuszu
+    ramki widoku zarówno po dotknięciu, jak i przy fokusie z kodu – arkusz stoi nad klawiaturą; zrzut bez arkusza
+    zaraz po dotknięciu to stara klatka ekranu, nie błąd.

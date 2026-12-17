@@ -137,11 +137,13 @@
       if (r.event) cls.push("event");
       if (view.picked === key(r)) cls.push("picked");
       const el = Hejka.fragment("event", {
-        values: { name: r.name, when: when(r.time), text, kind: r.kind,
+        // Konto sieci z wtyczki bez nazwy (zdarzenie konta, np. „Nie zalogowano”): „Discord ola@example.org”
+        // zamiast adresu z `\40` (etap 12d R1).
+        values: { name: String(r.name).includes("\\40") && Hejka.protocolOf(r.name) ? Hejka.accountName(r.name) : r.name, when: when(r.time), text, kind: r.kind,
           unread: !r.event && r.unread ? String(r.unread) : "" },
         slots: {
           icon: icon(r),
-          account: r.account_name ? h("span", { class: "ev-account" }, r.account_name) : null,
+          account: r.account_name ? h("span", { class: "ev-account" }, Hejka.accountName(r.account_name)) : null,
           count,
         },
         cls: cls.join(" "),

@@ -141,7 +141,7 @@ async function start(t) {
   try {
     const accounts = await invoke("online_accounts");
     const sel = $("#account");
-    sel.replaceChildren(...accounts.map(([id, jid]) => h("option", { value: id }, jid)));
+    sel.replaceChildren(...accounts.map(([id, jid]) => h("option", { value: id }, Hejka.accountName(jid))));
     sel.hidden = accounts.length < 2;
     if (!accounts.length) return status("Połącz się z serwerem.");
     const acc = accounts.find(([id]) => t && id === t.account) || accounts[0];

@@ -5,7 +5,7 @@ const { invoke, listen, $, h, notice } = Hejka;
 const appWindow = window.__TAURI__.window.getCurrentWindow();
 
 function fillAccounts(accounts, pick) {
-  $("#account").replaceChildren(...accounts.map(([id, jid]) => h("option", { value: id, selected: id === pick }, jid)));
+  $("#account").replaceChildren(...accounts.map(([id, jid]) => h("option", { value: id, selected: id === pick }, Hejka.accountName(jid))));
   $("#account-pick").hidden = accounts.length < 2;
 }
 

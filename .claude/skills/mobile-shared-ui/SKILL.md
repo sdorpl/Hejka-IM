@@ -23,7 +23,8 @@ description: Wspólne UI dla desktopu (Linux, Windows, macOS) i Androida w app/u
   połączenie zostaje; wyjście tylko przez „Zakończ”.
 - „Czaty” = przełącznik „Moje | Przeglądaj”; archiwum = jedna przewijana historia z nagłówkami dat.
 - Plan przepisania widoków: `docs/PLAN.md` § 12d. Komponenty układu telefonu (R0): `app/ui/mobile.js` (`Hejka.m`:
-  `view`/`push`/`pop`, `list`, `primary`, `ask`, `snackbar`) + `mobile.css`; okno dołącza oba pliki i buduje układ
+  `view`/`push`/`pop`, `list`, `primary`, `ask`, `snackbar`; R1: `form` – K4, `pickContact` – K6, `layer`;
+  kreator K8 w `forms.js`) + `mobile.css` (dołączony w każdym oknie – pytania `Hejka.ask` są arkuszami); okno dołącza oba pliki i buduje układ
   w `mobileLayout()` przez `Hejka.m.whenActive(...)`. Zrzuty: scenariusz `telefon-widoki`.
 
 ## Zasady

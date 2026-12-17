@@ -30,7 +30,7 @@ function status(text) { $("#status").textContent = text; }
 async function loadAccounts(preferred) {
   const accounts = await invoke("online_accounts");
   const sel = $("#account");
-  sel.replaceChildren(...accounts.map(([id, jid]) => h("option", { value: id }, jid)));
+  sel.replaceChildren(...accounts.map(([id, jid]) => h("option", { value: id }, Hejka.accountName(jid))));
   sel.hidden = accounts.length < 2;
   if (preferred && accounts.some(([id]) => id === preferred)) sel.value = String(preferred);
   view.account = accounts.length ? Number(sel.value) : null;

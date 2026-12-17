@@ -2776,8 +2776,30 @@ domyślnymi w `skin-contract.json`. Każde okno – funkcja `mobileLayout()` w s
   żyje); Zmień opis z klawiaturą nad arkuszem, Wstecz – najpierw klawiatura, potem arkusz. ☐ Przegląd okien „?”
   z `PLAN-PRZEPISANIA.md` § 4 (Certyfikat, Zadania, Ulubione, Wygląd, Rejestracja, okna wtyczek) – przy R1/R5;
   ☐ telefon ARM.
-- ☐ **R1 – pytania i formularze:** okna pytań, kreator konta, Dodaj kontakt / Wyślij do / Zaproś (wybór
-  kontaktu), Forma doręczenia, okna wtyczek (`forms.js`).
+- ✅ **R1 – pytania i formularze** (2026-12-17, tylko nowy interfejs `touch-modern`): nowe komponenty w `mobile.js` –
+  K4 formularz na cały ekran (`Hejka.m.form`, te same opcje co `ask`, wykonanie w pasku, błąd nad polami), K6 wybór
+  kontaktu (`Hejka.m.pickContact` – pole „Szukaj albo wpisz adres”, ostatnie rozmowy, wszyscy z listy także
+  rozłączeni – `roster_view` z `all`, wpisany adres jako wiersz, żetony kont; `typedAddress` – login sieci z wtyczki
+  dostaje domenę konta), warstwa na cały ekran (`layer`, Wstecz okna głównego zamyka ją przed widokami), K8 kreator
+  krokowy (`forms.js` – okno na cały ekran, „‹” = krok wstecz, pasek postępu, „Dalej” u dołu), wiersz wyłączony
+  i nagłówek sekcji w K2. Okna: wszystkie pytania programu (`Hejka.ask`/`confirm`) jako arkusz K5 (`mobile.css`
+  w każdym oknie; Wstecz przy oknie dialogowym = Esc okna); Dodaj kontakt – K4 z rozmówcami spoza listy z ostatnich
+  rozmów; Nowa rozmowa / Wyślij wiadomość do, Udostępnij do…, Zaproś do pokoju (też konferencja sieci z wtyczki) –
+  K6 (zaproszenie z wiadomością w arkuszu i komunikatem); Dodaj konto i rejestracja na serwerze – K8; Forma
+  doręczenia – podgląd, plik, formy jako wiersze z opisem (wyłączone wyszarzone), Wstecz = Anuluj; okno wtyczki –
+  K0 + K4, przyciski na całą szerokość, domyślny jak akcja główna, Wstecz = Anuluj. Zaległości R0: (a) klawiatura
+  w arkuszu widoku-ramki – nie powtórzyła się (emulator: dotknięcie i fokus z kodu w ramce Listy zablokowanych
+  pokazują klawiaturę; arkusz nad nią), bez zmian w `MainActivity`; (b) konta sieci z wtyczek jako „<sieć> <login>”
+  (`Hejka.accountName`) na listach kont, w wyborach konta, w „Powiadomieniach” i w oknie wtyczki. Test granicy
+  danych: `typed_addresses_are_checked` (adres wpisany ręcznie idzie do `chat_open`/`contact_add`/`room_invite`/
+  `share_deliver`). Zrzuty: `telefon-widoki` (v10–v17: wybór kontaktu, zły i dobry adres, Dodaj kontakt z błędem,
+  kreator – wybór, logowanie, Wstecz), komputer bez zmian – `konto`, `zablokowani`, `pliki`, `siec-wtyczki`; okno
+  wtyczki w trybie telefonu – jednorazowym przebiegiem `siec-wtyczki` z telefonem. Sprawdzone na emulatorze
+  (Android 16, kopia `pl.hejka.im.test`, serwer testowy): Nowa rozmowa z klawiaturą, adres wpisany → rozmowa;
+  Dodaj kontakt – błąd, Wstecz (klawiatura, potem formularz); kreator – krok, Wstecz do wyboru, Wstecz zamyka;
+  Forma doręczenia z obrazkiem → „Plik”; zaproszenie do pokoju „Ogólny” (wybór, wiadomość, komunikat); „Udostępnij
+  do Hejki” (tekst w polu rozmowy). ☐ Okna z formularzami serwera (`forms.js` – konfiguracja pokoju, Wyszukaj,
+  Ad-Hoc, Transporty) – przy R2/R3/R5; ☐ telefon ARM.
 - ☐ **R2 – listy z akcjami:** Dodatki, instalator dodatku, awatary, transfery, źródła powiadomień, sortowanie.
 - ☐ **R3 – nawigacja wielopoziomowa:** Archiwum (jedna historia z datami), Ustawienia (Wstecz do pulpitu, zapis od
   razu, ukryte strony komputerowe), Konta.

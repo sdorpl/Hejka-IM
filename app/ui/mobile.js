@@ -4,7 +4,8 @@
 // zostaje jedna – komponenty dostają dane i akcje z okna.
 //
 // K0 pasek widoku, K1 poziomy w widoku (Wstecz cofa poziom), K2 lista z wierszami 56–72 px, K3 akcja główna,
-// K5 arkusz pytania, K10 krótki komunikat. Wygląd – mobile.css (zmienne `--hk-m-*` ze skin-contract.json).
+// K5 arkusz pytania, K10 krótki komunikat; od R1 – K4 formularz na cały ekran, K6 wybór kontaktu (na warstwie
+// na cały ekran); K8 kreator krokowy – w forms.js. Wygląd – mobile.css (zmienne `--hk-m-*` ze skin-contract.json).
 "use strict";
 
 Hejka.m = (() => {
@@ -178,7 +179,8 @@ Hejka.m = (() => {
   // ------------------------------------------------------------ K2: lista
   /**
    * Lista z wierszami ≥ 56 px. `row(item)` → {title, sub, icon, avatar (JID), open(), menu() → pozycje,
-   * head (nagłówek arkusza akcji, jak w `Hejka.popup`), toggle: {checked, change(on)}}. Dotknięcie – `open`,
+   * head (nagłówek arkusza akcji, jak w `Hejka.popup`), toggle: {checked, change(on)}, disabled (wiersz
+   * wyszarzony, bez działania)}. Dotknięcie – `open`,
    * a bez niego menu; przytrzymanie i „⋮” – menu. `empty` – {text, action: {label, run}} dla pustej listy
    * (akcja tylko wtedy, gdy poziom nie ma akcji głównej K3 z tym samym poleceniem).
    * Zwraca {el, update(items)}.
@@ -219,9 +221,11 @@ Hejka.m = (() => {
               showMenu(r, b.right, b.bottom);
             } }, "⋮"));
         }
-        if (r.open) end.append(h("span", { class: "m-row-chevron", "aria-hidden": "true" }, "›"));
-        const li = h("li", { class: "m-row", tabindex: "0", role: "button" }, lead, text, end);
+        if (r.open && !r.disabled) end.append(h("span", { class: "m-row-chevron", "aria-hidden": "true" }, "›"));
+        const li = h("li", { class: r.disabled ? "m-row m-row-disabled" : "m-row", tabindex: r.disabled ? "-1" : "0",
+          role: "button", "aria-disabled": r.disabled ? "true" : null }, lead, text, end);
         li.addEventListener("click", (ev) => {
+          if (r.disabled) return;
           if (r.open) return r.open();
           ev.stopPropagation(); // kliknięcie na dokumencie zamyka menu – to właśnie otwierane
           showMenu(r, ev.clientX, ev.clientY);
@@ -250,34 +254,236 @@ Hejka.m = (() => {
   }
 
   // ------------------------------------------------------------ K5: arkusz pytania
+  // Od R1 każde pytanie programu (`Hejka.ask`/`confirm`, common.js) jest pod `touch-modern` arkuszem – tu tylko
+  // nazwy dla okien budujących układ telefonu.
+  const ask = (opts) => Hejka.ask(opts);
+  const confirm = (title, text, ok = "Tak", cancel = "Nie") => Hejka.confirm(title, text, ok, cancel);
+
+  // ------------------------------------------------------------ warstwa pełnoekranowa (K4, K6)
+  // Warstwa nad całym oknem (także nad widokami w oknie głównym): pasek K0 z „‹” i tytułem, treść przewijana.
+  // Wstecz systemu, „‹” i Esc zamykają najwyższą warstwę (po arkuszu i menu, przed poziomami widoku –
+  // obsługa zarejestrowana przed `view()`).
+  const layers = [];
+  Hejka.onBack(() => {
+    const top = layers[layers.length - 1];
+    if (!top) return false;
+    top.cancel();
+    return true;
+  });
+  window.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Escape" || !layers.length || ev.defaultPrevented) return;
+    if (document.querySelector("dialog[open], .sheet-layer")) return;
+    ev.preventDefault();
+    ev.stopImmediatePropagation();
+    layers[layers.length - 1].cancel();
+  }, true);
+
   /**
-   * Pytanie jako arkusz od dołu – te same opcje i wynik co `Hejka.ask` (wartości albo null). Wstecz, tło
-   * i przeciągnięcie uchwytu = Anuluj. Poza nowym interfejsem – zwykłe okno pytania.
+   * `layer({ title, cls, parts, actions, onCancel })` – {el, body, close(), setTitle(t)}. `actions` – do dwóch
+   * akcji paska {label, icon, run, cls}; bez ikony – przycisk z napisem (np. „Zapisz”). `onCancel` – „‹”/Wstecz.
    */
-  function ask(opts) {
+  function layer({ title = "", cls = "", parts = [], actions = [], onCancel }) {
+    const back = h("button", { type: "button", class: "m-bar-back", "aria-label": "Wstecz", title: "Wstecz" }, "‹");
+    const head = h("h1", { class: "m-bar-title" }, title);
+    const tools = h("div", { class: "m-bar-tools" }, actions.slice(0, 2).map((a) => h("button", {
+      type: "button", class: `m-bar-action${a.icon ? "" : " m-bar-text"} ${a.cls || ""}`.trim(), "data-icon": a.icon || null,
+      "aria-label": a.label, title: a.label, onclick: () => a.run() }, a.icon ? null : a.label)));
+    const body = h("div", { class: "m-layer-body" }, parts);
+    const el = h("div", { class: `m-layer ${cls}`.trim(), role: "dialog", "aria-modal": "true", "aria-label": title || null },
+      h("header", { class: "m-bar" }, back, head, tools), body);
+    const me = {
+      el, body,
+      cancel: () => { if (onCancel) onCancel(); else me.close(); },
+      close() {
+        const i = layers.indexOf(me);
+        if (i >= 0) layers.splice(i, 1);
+        el.remove();
+      },
+      setTitle(t) { head.textContent = String(t); },
+    };
+    back.addEventListener("click", () => me.cancel());
+    layers.push(me);
+    document.body.append(el);
+    if (!Hejka.touch.reduced()) el.classList.add("view-in");
+    return me;
+  }
+  /** Zamyka najwyższą warstwę (Wstecz okna głównego); `false` – żadnej nie było. */
+  function closeTop() {
+    const top = layers[layers.length - 1];
+    if (!top) return false;
+    top.cancel();
+    return true;
+  }
+
+  // ------------------------------------------------------------ K4: formularz pełnoekranowy
+  /**
+   * Formularz na cały ekran – te same opcje i wynik co `Hejka.ask` (wartości albo null): etykiety nad polami
+   * 48 px, przycisk wykonania („OK”, np. „Dodaj”) w pasku, „‹”/Wstecz = Anuluj, błąd walidacji nad polami
+   * przewijany do widoku. Poza nowym interfejsem – zwykłe okno pytania.
+   */
+  function form(opts) {
     if (!active()) return Hejka.ask(opts);
     return new Promise((resolve) => {
       let done = false;
-      let sh = null;
+      let ly = null;
       const finish = (v) => {
         if (done) return;
         done = true;
-        if (sh) sh.close("done");
+        if (ly) ly.close();
         resolve(v);
       };
-      const form = Hejka.askForm(opts, finish);
-      sh = Hejka.sheet({ cls: "m-ask", label: opts.title || "", parts: [form], onClose: () => finish(null) });
-      // Pole do pisania dostaje fokus (klawiatura) tylko przy jednym polu tekstowym – jak w pytaniu „Dodaj”;
-      // przy kilku polach użytkownik wybiera sam.
-      const typed = form.querySelectorAll("input:not([type=checkbox]), textarea");
-      if (typed.length === 1) {
-        typed[0].focus();
-        if (typed[0].select) typed[0].select();
-      }
+      const f = Hejka.askForm({ ...opts, cancel: null }, finish);
+      const err = f.querySelector(".error");
+      // Błąd zaraz pod paskiem (pola mogą być przewinięte, klawiatura zasłania dół).
+      if (err) f.prepend(err);
+      ly = layer({ title: opts.title || "", cls: "m-form", parts: [f], onCancel: () => finish(null),
+        actions: [{ label: opts.ok || "OK", cls: "m-bar-ok", run: () => f.requestSubmit() }] });
+      new MutationObserver(() => { if (err.textContent) err.scrollIntoView({ block: "nearest" }); })
+        .observe(err, { childList: true, characterData: true, subtree: true });
+      const first = [...f.querySelectorAll("input:not([type=checkbox]), textarea")].find((x) => !x.value);
+      if (first && opts.focus !== false) Hejka.focusField(first);
     });
   }
-  const confirm = (title, text, ok = "Tak", cancel = "Nie") =>
-    ask({ title, text, ok, cancel }).then((v) => v !== null);
+
+  // ------------------------------------------------------------ K6: wybór kontaktu
+  /** Najdłuższy adres wpisany ręcznie (jak pole „Identyfikator” – 3071 znaków, granica rdzenia). */
+  const MAX_ADDRESS = 3071;
+  /**
+   * Adres wpisany ręcznie dla konta `accountJid`: bez spacji wokół i przedrostka `xmpp:`; konto sieci z wtyczki
+   * bez „@” w tekście – login sieci, dopisywana domena konta (jak zaproszenie do konferencji). Zwraca adres
+   * albo {error}. Pełne sprawdzenie (znaki, części adresu) – w rdzeniu (komenda, do której idzie adres).
+   */
+  function typedAddress(text, accountJid) {
+    let t = String(text || "").trim().replace(/^xmpp:/i, "");
+    if (!t) return { error: "Wpisz adres" };
+    if (t.length > MAX_ADDRESS) return { error: "Adres jest za długi" };
+    if (/\s/.test(t)) return { error: "Adres nie może zawierać spacji" };
+    const net = Hejka.netOf(accountJid);
+    if (!t.includes("@")) {
+      if (!net) return { error: "Adres ma postać nazwa@serwer" };
+      t = `${t}@${net}`;
+    }
+    return t;
+  }
+
+  /**
+   * Pełnoekranowy wybór kontaktu: pole „Szukaj albo wpisz adres”, ostatnie rozmowy na górze, potem kontakty
+   * (dostępni pierwsi); wpisany adres – wiersz „Wpisz adres: …” (druga droga, `typed`).
+   * Opcje: `title`, `note` (napis pod polem), `accounts` – konta [{id, jid}] (wybór konta dla wpisanego adresu,
+   * filtr kontaktów), `account` – konto wybrane na starcie, `only(c)` – filtr kontaktów, `typed` – zgoda na adres
+   * wpisany ręcznie (domyślnie tak), `recent` – ostatnie rozmowy (domyślnie tak).
+   * Wynik: {account, jid, name, typed} albo null. Poza nowym interfejsem – null (okno woła zwykłe pytanie).
+   */
+  function pickContact(opts = {}) {
+    if (!active()) return Promise.resolve(null);
+    const accounts = opts.accounts || [];
+    const allowTyped = opts.typed !== false && accounts.length > 0;
+    return new Promise((resolve) => {
+      let done = false;
+      let ly = null;
+      const finish = (v) => {
+        if (done) return;
+        done = true;
+        if (ly) ly.close();
+        resolve(v);
+      };
+      let account = accounts.some((a) => a.id === opts.account) ? opts.account : (accounts[0] || {}).id;
+      const field = h("input", { type: "search", class: "m-pick-field", maxlength: MAX_ADDRESS, autocomplete: "off",
+        autocapitalize: "off", spellcheck: "false", enterkeyhint: "go",
+        placeholder: allowTyped ? "Szukaj albo wpisz adres" : "Szukaj", "aria-label": allowTyped ? "Szukaj albo wpisz adres" : "Szukaj" });
+      const err = h("p", { class: "error m-pick-error", role: "alert" });
+      const chips = accounts.length > 1 ? h("div", { class: "m-chips", role: "radiogroup", "aria-label": "Konto" }) : null;
+      const drawChips = () => {
+        if (!chips) return;
+        chips.replaceChildren(...accounts.map((a) => h("button", { type: "button", class: "m-chip", role: "radio",
+          "aria-checked": String(a.id === account), onclick: () => { account = a.id; drawChips(); draw(); } },
+        Hejka.accountName(a.jid))));
+      };
+      const typedList = list({ label: "Wpisany adres", row: (r) => r });
+      const typedRow = h("div", { class: "m-pick-typed", hidden: true }, typedList.el);
+      const recentHead = h("h2", { class: "m-section" }, "Ostatnie rozmowy");
+      const recentList = list({ label: "Ostatnie rozmowy", row: (c) => contactRow(c) });
+      const allHead = h("h2", { class: "m-section" }, "Kontakty");
+      const allList = list({ label: "Kontakty", row: (c) => contactRow(c),
+        empty: { text: allowTyped ? "Brak kontaktów – wpisz adres w polu u góry." : "Brak kontaktów." } });
+      const parts = [h("div", { class: "m-pick-head" }, opts.note ? h("p", { class: "m-pick-note" }, opts.note) : null,
+        field, chips, err), typedRow, recentHead, recentList.el, allHead, allList.el];
+      ly = layer({ title: opts.title || "Wybierz kontakt", cls: "m-pick", parts, onCancel: () => finish(null) });
+
+      let contacts = [];
+      let recent = [];
+      let loaded = false;
+      const many = () => accounts.length > 1;
+      const accountOf = (id) => accounts.find((a) => a.id === id);
+      function contactRow(c) {
+        const a = accountOf(c.account);
+        const sub = [c.name !== c.jid ? c.jid : "", many() && a ? Hejka.accountName(a.jid) : ""].filter(Boolean).join(" · ");
+        return { title: c.name || c.jid, sub, avatar: c.jid,
+          open: () => finish({ account: c.account, jid: c.jid, name: c.name || c.jid, typed: false }) };
+      }
+      const matches = (c, q) => !q || `${c.name} ${c.jid}`.toLowerCase().includes(q);
+      const allowed = (c) => (!accounts.length || accounts.some((a) => a.id === c.account)) && (!opts.only || opts.only(c));
+      function draw() {
+        const q = field.value.trim().toLowerCase();
+        err.textContent = "";
+        const r = recent.filter((c) => matches(c, q)).slice(0, 8);
+        const seen = new Set(r.map((c) => `${c.account}|${c.jid}`));
+        const rest = contacts.filter((c) => matches(c, q) && (q || !seen.has(`${c.account}|${c.jid}`))).slice(0, 300);
+        recentHead.hidden = !r.length;
+        recentList.el.hidden = !r.length;
+        recentList.update(r);
+        allHead.hidden = !rest.length;
+        // Pusta lista z napisem tylko po wczytaniu, bez wpisanego tekstu i bez ostatnich rozmów.
+        allList.el.hidden = !rest.length && (!loaded || !!q || !!r.length);
+        allList.update(rest);
+        const t = field.value.trim();
+        typedRow.hidden = !(allowTyped && t);
+        if (!typedRow.hidden) {
+          const acc = accountOf(account);
+          const addr = typedAddress(t, acc ? acc.jid : "");
+          const ok = typeof addr === "string";
+          typedList.update([{ title: ok ? addr : t, icon: "message", open: pickTyped,
+            sub: ok ? `Wpisany adres${many() && acc ? ` · ${Hejka.accountName(acc.jid)}` : ""}` : addr.error }]);
+        }
+      }
+      function pickTyped() {
+        const acc = accountOf(account);
+        const addr = typedAddress(field.value, acc ? acc.jid : "");
+        if (typeof addr !== "string") { err.textContent = addr.error; return; }
+        finish({ account, jid: addr, name: addr, typed: true });
+      }
+      field.addEventListener("input", draw);
+      field.addEventListener("keydown", (ev) => {
+        if (ev.key !== "Enter") return;
+        ev.preventDefault();
+        // Enter: jedyny pasujący kontakt, a bez takiego – wpisany adres.
+        const q = field.value.trim().toLowerCase();
+        const keys = new Set();
+        const one = [...recent, ...contacts].filter((c) => matches(c, q) && !keys.has(`${c.account}|${c.jid}`)
+          && keys.add(`${c.account}|${c.jid}`));
+        if (q && one.length === 1) finish({ account: one[0].account, jid: one[0].jid, name: one[0].name, typed: false });
+        else if (allowTyped && q) pickTyped();
+      });
+      drawChips();
+      draw();
+      // Dane: wszyscy z listy kontaktów (także rozłączeni) i ostatnie rozmowy (z rozmówcami spoza listy).
+      Promise.all([
+        opts.contacts ? Promise.resolve(opts.contacts) : Hejka.invoke("roster_view", { filter: null, all: true })
+          .then((groups) => groups.flatMap((g) => g.contacts)).catch(() => []),
+        opts.recent === false ? Promise.resolve([]) : Hejka.invoke("recent_list").catch(() => []),
+      ]).then(([cs, rs]) => {
+        const seen = new Set();
+        contacts = cs.filter((c) => allowed(c) && !seen.has(`${c.account}|${c.jid}`) && seen.add(`${c.account}|${c.jid}`));
+        contacts.sort((x, y) => Number(x.availability === "unavailable") - Number(y.availability === "unavailable")
+          || (x.name || x.jid).localeCompare(y.name || y.jid, "pl"));
+        recent = rs.filter((r) => r.kind === "chat").map((r) => ({ account: r.account, jid: r.jid, name: r.name,
+          availability: r.availability })).filter(allowed);
+        loaded = true;
+        draw();
+      });
+      if (opts.focus) Hejka.focusField(field);
+    });
+  }
 
   // ------------------------------------------------------------ K10: krótki komunikat
   let snack = null;
@@ -295,5 +501,5 @@ Hejka.m = (() => {
     snack = me;
   }
 
-  return { active, whenActive, view, list, primary, ask, confirm, snackbar };
+  return { active, whenActive, view, list, primary, ask, confirm, snackbar, layer, closeTop, form, pickContact, typedAddress };
 })();

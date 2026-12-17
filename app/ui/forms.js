@@ -119,6 +119,25 @@ const HejkaForms = (() => {
   }
 
   /**
+   * Kreator na telefonie (nowy interfejs, K8): okno `dlg` na cały ekran z paskiem („‹” – `onBack`, tytuł `title`
+   * przeniesiony do paska) i paskiem postępu. Zwraca `progress(część 0…1)` albo null poza nowym interfejsem.
+   */
+  function wizardChrome(dlg, form, title, onBack) {
+    if (!Hejka.touch.modern()) return null;
+    dlg.classList.add("m-wizard");
+    title.classList.add("m-bar-title");
+    const fill = h("span", { class: "m-progress-fill" });
+    form.prepend(h("header", { class: "m-bar" },
+      h("button", { type: "button", class: "m-bar-back", "aria-label": "Wstecz", title: "Wstecz", onclick: onBack }, "‹"),
+      title), h("div", { class: "m-progress", role: "progressbar", "aria-label": "Postęp" }, fill));
+    return (part) => {
+      const p = Math.max(0, Math.min(1, part));
+      fill.style.width = `${Math.round(p * 100)}%`;
+      fill.parentElement.setAttribute("aria-valuenow", String(Math.round(p * 100)));
+    };
+  }
+
+  /**
    * Kreator „Dodaj konto” (wzór: kreator kont – „Chcę założyć nowe konto Jabber” / „Chcę dodać już
    * istniejące konto”, rozwinięty): wybór → logowanie istniejącym kontem albo założenie nowego na
    * serwerze z listy (rejestracja w programie, XEP-0077) – oraz sieci z wtyczek protokołowych.
@@ -130,13 +149,21 @@ const HejkaForms = (() => {
       const lead = h("p", { class: "text" });
       const body = h("div", { class: "wizard-body" });
       const err = h("p", { class: "error", role: "alert" });
-      const back = h("button", { type: "button", class: "button" }, "Wstecz");
+      const back = h("button", { type: "button", class: "button m-wiz-nav" }, "Wstecz");
       const next = h("button", { type: "submit", class: "button default" }, "Dalej");
-      const cancel = h("button", { type: "button", class: "button", onclick: () => finish(null) }, "Anuluj");
+      const cancel = h("button", { type: "button", class: "button m-wiz-nav", onclick: () => finish(null) }, "Anuluj");
       const form = h("form", { method: "dialog", novalidate: true },
         title, lead, body, err, h("div", { class: "buttons" }, back, next, cancel));
       const dlg = h("dialog", { class: "ask wizard" }, form);
       const history = [];
+      // Nowy interfejs telefonu (etap 12d R1, kreator krokowy K8): okno na cały ekran, pasek z „‹” (krok wstecz,
+      // na pierwszym – Anuluj) i tytułem kroku, pasek postępu, „Dalej” u dołu na całą szerokość; Wstecz systemu
+      // jak „‹”. Kroki i ich logika te same.
+      const progress = wizardChrome(dlg, form, title, () => stepBack());
+      const stepBack = () => {
+        if (history.length > 1) back.click();
+        else finish(null);
+      };
       let submit = null;
       let busy = false;
       let done = false;
@@ -160,8 +187,10 @@ const HejkaForms = (() => {
         next.hidden = !onSubmit;
         next.textContent = okLabel;
         back.hidden = history.length < 2;
+        if (progress) progress(history.length / (history.includes("servers") ? 3 : 2));
         const first = body.querySelector("input:not([type=checkbox]):not([type=radio]), select, .choice");
-        if (first) first.focus();
+        // Telefon: bez samoczynnej klawiatury na każdym kroku – pole dostaje fokus po dotknięciu.
+        if (first && !(progress && first.matches("input, select"))) first.focus();
       }
       const steps = {};
       back.addEventListener("click", () => {
@@ -321,7 +350,11 @@ const HejkaForms = (() => {
           next.disabled = false;
         }
       });
-      dlg.addEventListener("cancel", (ev) => { ev.preventDefault(); finish(null); });
+      dlg.addEventListener("cancel", (ev) => {
+        ev.preventDefault();
+        if (progress) stepBack();
+        else finish(null);
+      });
       document.body.append(dlg);
       dlg.showModal();
       steps.choose();
@@ -349,15 +382,18 @@ const HejkaForms = (() => {
           h("button", { type: "button", class: "link-button", onclick: () => invoke("open_url", { url: f.web }).catch((e) => { err.textContent = String(e); }) },
             "Otwórz stronę rejestracji"), " Po utworzeniu konta możesz je dodać do programu."] : []));
         const input = reader.first();
-        if (input) input.focus();
+        if (input && !progress) input.focus();
       }
       const el = h("form", { method: "dialog", novalidate: true },
         h("h1", {}, `Nowe konto na ${server}`), box, web,
         h("label", { class: "check" }, connect, " Połącz po założeniu konta"), err,
         h("div", { class: "buttons" },
           h("button", { type: "submit", class: "button" }, "Zarejestruj"), fresh,
-          h("button", { type: "button", class: "button", onclick: () => finish(null) }, "Anuluj")));
+          h("button", { type: "button", class: "button m-wiz-nav", onclick: () => finish(null) }, "Anuluj")));
       const dlg = h("dialog", { class: "ask register-dialog" }, el);
+      // Telefon (nowy interfejs): trzeci krok kreatora – na cały ekran, „‹” = Anuluj (powrót do wyboru serwera).
+      const progress = wizardChrome(dlg, el, el.querySelector("h1"), () => finish(null));
+      if (progress) progress(1);
       let done = false;
       function finish(v) {
         if (done) return;

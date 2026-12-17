@@ -64,7 +64,8 @@ function show(v, fresh) {
   const title = d.title || `Wtyczka „${v.plugin}”`;
   document.title = title;
   appWindow.setTitle(title).catch(() => {});
-  $("#source").textContent = `Wtyczka „${v.plugin}” – konto ${v.jid}`;
+  if (dialogLevel) dialogLevel.setTitle(title);
+  $("#source").textContent = `Wtyczka „${v.plugin}” – konto ${Hejka.accountName(v.jid)}`;
   $("#text").textContent = d.text;
   $("#text").hidden = !d.text;
   // Obrazek karty jest jej awatarem; bez karty – zwykły obrazek okna (np. kod do przepisania).
@@ -188,8 +189,24 @@ function show(v, fresh) {
   }
   setWaiting(!!d.waiting);
   const first = form.querySelector("input:not([type=hidden]), select, .symbol[aria-checked=true]");
-  if (first) first.focus();
+  // Telefon (nowy interfejs): bez samoczynnej klawiatury – pole do pisania dostaje fokus dopiero po dotknięciu.
+  if (first && !(dialogLevel && first.matches("input"))) first.focus();
 }
+
+// ------------------------------------------------------------------ układ telefonu (etap 12d R1)
+// Nowy interfejs telefonu: pasek widoku (K0) z tytułem okna wtyczki, treść jako formularz na cały ekran (K4 –
+// etykiety nad polami 48 px), przyciski u dołu na całą szerokość – domyślny (OK/Tak/Akceptuj) wyróżniony jak
+// akcja główna (K3). „‹” i Wstecz = „Anuluj” (jak ✕ okna). Te same węzły i ta sama odpowiedź.
+/** Poziom widoku w układzie telefonu (tytuł okna wtyczki); null – układ komputerowy. */
+let dialogLevel = null;
+function mobileLayout() {
+  const v = Hejka.m.view({ onClose: () => answer("cancel") });
+  const footer = $("#buttons");
+  footer.classList.add("m-actions");
+  dialogLevel = v.push({ title: document.title, body: [$("#source"), $("#content"), footer] });
+  Hejka.onBack(() => { if (v.depth() > 1) return false; answer("cancel"); return true; });
+}
+Hejka.m.whenActive(mobileLayout);
 
 async function load() {
   let v;

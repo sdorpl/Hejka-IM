@@ -2,7 +2,7 @@
 // Obrazek / Plik / URL / Bezpośrednio (Jingle – rozwinięcie wzoru). Chmura (Dropbox, OneDrive) – ✖ (usługi zewnętrzne, docs/PLAN.md).
 "use strict";
 
-const { invoke, listen, $, notice } = Hejka;
+const { invoke, listen, $, h, notice } = Hejka;
 const appWindow = window.__TAURI__.window.getCurrentWindow();
 const view = { target: null, i: 0, sent: new Set(), info: null };
 
@@ -47,6 +47,7 @@ async function render() {
       notice(e);
     }
   }
+  if (deliveryForms) deliveryForms();
 }
 
 async function send(delivery) {
@@ -86,6 +87,30 @@ document.addEventListener("keydown", (ev) => {
   if (ev.key === "Escape") cancel();
   if (ev.key === "Enter" && !$("#as-image").disabled) send("image");
 });
+
+// ------------------------------------------------------------------ układ telefonu (etap 12d R1)
+// Nowy interfejs telefonu: pasek widoku (K0, „‹” = Anuluj), podgląd na górze, plik z „◀ ▶” przy kilku, formy
+// doręczenia jako wiersze listy (K2) z opisem – dotknięcie wysyła. Te same przyciski i ta sama wysyłka.
+/** Odświeża wiersze form doręczenia (po `render`); null – bez układu telefonu. */
+let deliveryForms = null;
+const DELIVERY_FORMS = [
+  ["image", "#as-image", "Obrazek", "Podgląd w rozmowie", "avatar"],
+  ["file", "#as-file", "Plik", "Do pobrania przez rozmówcę", "save"],
+  ["url", "#as-url", "Odnośnik (URL)", "Adres pliku na serwerze w treści wiadomości", "link"],
+  ["direct", "#as-direct", "Bezpośrednio", "Do rozmówcy bez serwera plików – musi być połączony", "transfers"],
+];
+function mobileLayout() {
+  const v = Hejka.m.view({ onClose: cancel });
+  const forms = Hejka.m.list({ label: "Wyślij jako", row: ([kind, sel, title, sub, icon]) => ({ title, sub, icon,
+    disabled: $(sel).disabled, open: () => send(kind) }) });
+  v.push({ title: "Wyślij jako", body: [$("#delivery-warn"), $("#delivery-preview"), $("#delivery-file"),
+    h("h2", { class: "m-section" }, "Wyślij jako"), forms.el] });
+  // Wstecz systemu na dnie – jak „‹”: Anuluj (pliki przygotowane do wysyłki są usuwane).
+  Hejka.onBack(() => { if (v.depth() > 1) return false; cancel(); return true; });
+  deliveryForms = () => forms.update(DELIVERY_FORMS.filter(([, sel]) => !$(sel).hidden));
+  deliveryForms();
+}
+Hejka.m.whenActive(mobileLayout);
 
 async function load() {
   view.target = await invoke("delivery_target").catch(() => null);

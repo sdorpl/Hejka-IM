@@ -1150,6 +1150,7 @@ function occupantMenu(c, o, x, y) {
 /** Zaproszenie do pokoju (Jabber – adres i wiadomość) albo konferencji sieci z wtyczki (login kontaktu). */
 async function inviteToRoom(c) {
   const p = c.net && Hejka.roomProtocolOf(c.jid);
+  if (Hejka.m.active()) return inviteToRoomPicker(c, p);
   if (p) {
     const v = await ask({ title: `Konferencja ${p.name}`, fields: [
       { name: "id", label: `${p.login.label}:`, max: p.login.max || 64 }] });
@@ -1162,6 +1163,25 @@ async function inviteToRoom(c) {
     { name: "jid", label: "Identyfikator kontaktu:", placeholder: "nazwa@serwer" },
     { name: "reason", label: "Wiadomość:", value: "" }] });
   if (v) invoke("room_invite", { account: c.account, room: c.jid, jid: v.jid, reason: v.reason }).catch(notice);
+}
+
+/** Nowy interfejs telefonu (etap 12d R1): zaproszenie przez wybór kontaktu (K6) – kontakty konta (sieci pokoju),
+ *  ostatnie rozmowy i wpisany adres (konferencja sieci z wtyczki – login sieci); potem wiadomość w arkuszu. */
+async function inviteToRoomPicker(c, p) {
+  const own = view.ownJids[c.account] || "";
+  const picked = await Hejka.m.pickContact({ title: p ? `Konferencja ${p.name}` : "Zaproś do pokoju",
+    accounts: [{ id: c.account, jid: own }],
+    only: (x) => (p ? Hejka.netOf(x.jid) === c.net : !Hejka.netOf(x.jid)) });
+  if (!picked) return;
+  let reason = "";
+  if (!p) {
+    const v = await ask({ title: "Zaproś do pokoju", text: `Zaproszenie dla ${picked.name}.`, ok: "Zaproś",
+      fields: [{ name: "reason", label: "Wiadomość (opcjonalnie)", value: "" }] });
+    if (!v) return;
+    reason = v.reason;
+  }
+  invoke("room_invite", { account: c.account, room: c.jid, jid: picked.jid, reason })
+    .then(() => Hejka.m.snackbar(`Wysłano zaproszenie: ${picked.name}`)).catch(notice);
 }
 
 async function roomMenu(x, y) {
