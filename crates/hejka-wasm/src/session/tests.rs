@@ -251,12 +251,13 @@ impl Peer {
             .unwrap();
     }
 
-    /// Następne zdarzenie programu o tej nazwie (inne pomija).
+    /// Następne zdarzenie programu o tej nazwie (inne pomija). Limit 60 s: klucz RSA-2048 w wydaniu
+    /// debugowym przy równoległych testach (CI) potrafi powstawać kilkanaście sekund.
     async fn event(&mut self, name: &str) -> Value {
         loop {
-            let v = tokio::time::timeout(Duration::from_secs(10), self.lines.recv())
+            let v = tokio::time::timeout(Duration::from_secs(60), self.lines.recv())
                 .await
-                .unwrap_or_else(|_| panic!("zdarzenie „{name}” w 10 s"))
+                .unwrap_or_else(|_| panic!("zdarzenie „{name}” w 60 s"))
                 .expect("połączenie");
             if v["event"] == name {
                 return v["data"].clone();
@@ -2235,15 +2236,23 @@ async fn api3_user_files() {
     );
 
     // Wybór pliku: tekst UTF-8 (bez BOM), inne kodowanie – base64, rezygnacja, błąd, za duży.
-    let open = |handle: &Handle, peer: &Peer, request: u32| {
-        command(handle);
+    // Kolejność jak u użytkownika: polecenie dotarło do wtyczki (zdarzenie „command”), dopiero potem prośba
+    // o okno, a odpowiedź programu – po jej obsłużeniu (synchronizacja przez „storage”). Polecenie i akcja idą
+    // różnymi kanałami – bez czekania prośba bywa (wolniejsza maszyna) przed poleceniem i jest słusznie odrzucana.
+    async fn open(handle: &Handle, peer: &mut Peer, request: u32) {
+        handle.send(Command::Plugin {
+            name: "command".into(),
+            data: json!({ "command": "eksport" }),
+        });
+        peer.event("command").await;
         peer.act(
             "open-file",
             json!({ "request": request, "title": "Import\nlisty" }),
         );
-    };
-    open(&handle, &peer, 4);
-    peer.event("command").await;
+        peer.act("storage-get", json!({ "key": "x" }));
+        peer.event("storage").await;
+    }
+    open(&handle, &mut peer, 4).await;
     reply(
         &handle,
         "open-file-reply",
@@ -2253,8 +2262,7 @@ async fn api3_user_files() {
     assert_eq!(r["text"], "Zażółć");
     assert!(!r["name"].as_str().unwrap().contains('\\'));
     assert_eq!(host.opens.lock().unwrap()[0], (4, "Import listy".into()));
-    open(&handle, &peer, 5);
-    peer.event("command").await;
+    open(&handle, &mut peer, 5).await;
     reply(
         &handle,
         "open-file-reply",
@@ -2263,12 +2271,10 @@ async fn api3_user_files() {
     let r = peer.event("open-file-reply").await;
     assert_eq!(r["data"], B64.encode([0xb9u8, 0xea]));
     assert!(r.get("text").is_none());
-    open(&handle, &peer, 6);
-    peer.event("command").await;
+    open(&handle, &mut peer, 6).await;
     reply(&handle, "open-file-reply", json!({ "request": 6 }));
     assert_eq!(peer.event("open-file-reply").await, json!({ "request": 6 }));
-    open(&handle, &peer, 7);
-    peer.event("command").await;
+    open(&handle, &mut peer, 7).await;
     let big = B64.encode(vec![b'a'; MAX_USER_FILE + 1]);
     reply(
         &handle,
@@ -3031,6 +3037,13 @@ async fn api3_message_changes() {
         reactions: true,
         retraction: true,
     }));
+    // Polecenia sesji idą po kolei: zdarzenie „command” = rozszerzenia już ustawione (wiadomość wtyczki idzie
+    // innym kanałem i bez tego bywa obsłużona wcześniej).
+    handle.send(Command::Plugin {
+        name: "command".into(),
+        data: json!({ "command": "sync" }),
+    });
+    peer.event("command").await;
     peer.act(
         "message",
         json!({ "from": "bob", "body": "Cześć", "id": "n-1", "silent": true, "reply_to": "m-0" }),
