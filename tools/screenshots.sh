@@ -3382,6 +3382,43 @@ $X key Escape
 wait_window "Hejka IM"
 $X key Escape                    # koniec trybu zaznaczania
 sleep 0.8
+echo "Telefon (układ telefonu, R6): Czaty – „Moje” (pokoje i ostatnie rozmowy) i „Przeglądaj” (pokoje serwera)"
+nav czaty
+sleep 1.5
+shot x30-czaty-moje
+click 307 125                    # „⋮” wiersza ola – arkusz akcji
+sleep 1
+shot x32a-czaty-moje-menu
+click 120 647                    # „Usuń z ostatnich”
+sleep 1.5
+shot x32-czaty-moje-pusta
+click 180 200                    # „Przeglądaj pokoje” (akcja pustej listy)
+sleep 3
+shot x31-czaty-przegladaj
+click 190 127                    # pokój „Ogólny”
+sleep 0.5
+click 160 587                    # „Dołącz”
+wait_window "Dołącz do pokoju"
+sleep 1
+shot x34-czaty-dolacz
+click 88 649                     # „OK” – nazwa pokoju podana z listy
+sleep 3
+# Okno główne na wierzch – okno rozmów zostaje otwarte (jego zamknięcie wychodzi ze wszystkich pokoi).
+locate "Hejka IM"
+$X raise "$WID"
+sleep 1
+nav czaty
+sleep 1.5
+click 90 30                      # „Moje” (widok pamięta ostatnią zakładkę – tu „Przeglądaj”)
+sleep 1.5
+shot x33-czaty-moje-pokoj
+click 307 125                    # „⋮” pokoju – „Opuść pokój”
+sleep 1
+click 120 647                    # „Opuść pokój”
+sleep 2
+shot x35-czaty-opuszczony
+nav kontakty
+sleep 0.8
 kill "$pid" 2>/dev/null || true
 wait "$pid" 2>/dev/null || true
 python3 -I -c 'import json,sys; p=sys.argv[1]; s=json.load(open(p)); s.pop("touch",None); json.dump(s,open(p,"w"))' \

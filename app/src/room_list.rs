@@ -48,6 +48,16 @@ pub struct RoomListInfo {
     own: Vec<String>,
     /// Pokoje, w których jesteśmy.
     joined: Vec<String>,
+    /// Te same pokoje z kontem i nazwą – zakładka „Moje” widoku „Czaty” na telefonie (etap 12d R6).
+    rooms: Vec<JoinedRoom>,
+}
+
+/// Pokój, w którym jesteśmy: konto, adres, nazwa jak w ostatnich rozmowach.
+#[derive(Debug, Serialize)]
+pub struct JoinedRoom {
+    account: u32,
+    jid: String,
+    name: String,
 }
 
 /// Serwery do wyboru: każde połączone konto Jabber, konta sieci dodatków z listą pokoi (usługa
@@ -136,12 +146,25 @@ pub fn room_list_info(
 ) -> RoomListInfo {
     let online = online_accounts(&app, &state, &net);
     let settings = state.settings().room_list;
+    let nets = crate::net::account_nets(&app);
     let mut own = Vec::new();
     let mut joined = Vec::new();
-    for c in &net.model().chats {
+    let mut rooms = Vec::new();
+    let m = net.model();
+    for c in &m.chats {
         let Some(room) = &c.room else { continue };
         if room.joined {
             joined.push(c.jid.clone());
+            rooms.push(JoinedRoom {
+                account: c.account,
+                jid: c.jid.clone(),
+                name: crate::net::room_list_name(
+                    &m,
+                    AccountId(c.account),
+                    &c.jid,
+                    nets.get(&c.account),
+                ),
+            });
         }
         let mine = room
             .occupants
@@ -156,6 +179,7 @@ pub fn room_list_info(
         filter: settings.filter,
         own,
         joined,
+        rooms,
     }
 }
 

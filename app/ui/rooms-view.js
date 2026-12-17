@@ -62,6 +62,8 @@
       $("#rooms-view").hidden = false;
       setTab("rooms");
     }
+    // Nowy interfejs telefonu, zakładka „Moje” (etap 12d R6): bez przeglądania serwera – to dopiero w „Przeglądaj”.
+    if (mine && mine.on()) return mine.load();
     try {
       await loadSources(true);
     } catch (e) {
@@ -659,6 +661,87 @@
 
   // Zmiana skórki – wiersze pokoi od nowa ze szablonu `room`.
   Hejka.onTemplates(() => { if (shown() && view.info) render(); });
+
+  // ---------------------------------------------------------------- telefon: „Moje | Przeglądaj” (etap 12d R6)
+  // Tylko nowy interfejs (`touch-modern`). „Moje” – pokoje, w których jesteś, i ostatnie rozmowy (K2: dotknięcie
+  // otwiera, „⋮” – Opuść pokój / Usuń z ostatnich); „Przeglądaj” – dotychczasowa lista pokoi serwera albo sieci
+  // dodatku, bez zmian. Wybrana zakładka – tylko w pamięci strony (na czas działania programu).
+  /** Zakładka „Moje” – {on(), load()}; null poza nowym interfejsem. */
+  let mine = null;
+  Hejka.m.whenActive(() => {
+    const M = Hejka.m;
+    const BROWSE_PARTS = [".rv-top", "#rv-path", ".rv-middle", ".rv-bottom"];
+    let mode = "mine";
+    let browsed = false; // „Przeglądaj” już wczytane w tym pokazaniu widoku
+    const tabs = h("div", { id: "rv-tabs", class: "ev-filter", role: "tablist", "aria-label": "Czaty" },
+      [["mine", "Moje"], ["browse", "Przeglądaj"]].map(([k, label]) => h("button", { type: "button", class: "button",
+        role: "tab", "data-rv-tab": k, onclick: () => setMode(k) }, label)));
+    const roomsHead = h("h2", { class: "m-section" }, "Pokoje");
+    const rooms = M.list({ label: "Pokoje", row: (r) => ({ title: r.name, sub: r.sub, icon: "rooms",
+      open: () => invoke("recent_open", { account: r.account, jid: r.jid, room: true }).catch(notice),
+      menu: () => [{ label: "Opuść pokój", icon: "delete", danger: true,
+        action: () => { invoke("chat_close", { account: r.account, jid: r.jid, draft: null }); setTimeout(load, 300); } }] }) });
+    const chatsHead = h("h2", { class: "m-section" }, "Ostatnie rozmowy");
+    const chats = M.list({ label: "Ostatnie rozmowy", row: (c) => ({ title: c.unread ? `${c.name} (${c.unread})` : c.name,
+      sub: c.preview || c.jid, avatar: c.kind === "room" ? null : c.jid, icon: "rooms",
+      cls: c.unread ? "m-row-unread" : "",
+      open: () => invoke("recent_open", { account: c.account, jid: c.jid, room: c.kind === "room" }).catch(notice),
+      menu: () => [{ label: "Usuń z ostatnich", icon: "delete",
+        action: () => invoke("recent_remove", { account: c.account, jid: c.jid }).catch(notice) }] }) });
+    const empty = M.list({ label: "Moje czaty", row: (r) => r, empty: { text: "Nie jesteś w żadnym pokoju i nie masz "
+      + "ostatnich rozmów. Pokoje serwera i sieci dodatków znajdziesz w „Przeglądaj”.",
+      action: { label: "Przeglądaj pokoje", run: () => setMode("browse") } } });
+    const box = h("div", { id: "rv-mine", class: "rv-mine" }, roomsHead, rooms.el, chatsHead, chats.el, empty.el);
+    $("#rooms-view").prepend(tabs, box);
+
+    function setMode(k) {
+      mode = k;
+      for (const b of tabs.children) {
+        const on = b.dataset.rvTab === k;
+        b.classList.toggle("active", on);
+        b.setAttribute("aria-selected", String(on));
+      }
+      box.hidden = k !== "mine";
+      BROWSE_PARTS.forEach((sel) => $(sel).classList.toggle("rv-off", k === "mine"));
+      if (!shown()) return;
+      if (k === "mine") { stop(); load(); }
+      else if (!browsed) { browsed = true; loadSources(true).catch(notice); }
+    }
+    let seq = 0;
+    async function load() {
+      const n = ++seq;
+      const [info, recent] = await Promise.all([invoke("room_list_info").catch(() => null),
+        invoke("recent_list").catch(() => [])]);
+      if (n !== seq) return;
+      const joined = info ? info.rooms : [];
+      const key = (x) => `${x.account}|${low(x.jid)}`;
+      const inRooms = new Set(joined.map(key));
+      const many = new Set(joined.map((r) => r.account)).size > 1;
+      // Pokój z ostatnich rozmów – podtytuł z początkiem ostatniej wiadomości.
+      const last = new Map(recent.map((c) => [key(c), c]));
+      rooms.update(joined.map((r) => {
+        const c = last.get(key(r));
+        const acc = c && c.account_name && many ? Hejka.accountName(c.account_name) : "";
+        return { ...r, sub: [c ? c.preview : "", acc].filter(Boolean).join(" · ") || r.jid };
+      }));
+      const rest = recent.filter((c) => !inRooms.has(key(c)));
+      chats.update(rest);
+      roomsHead.hidden = rooms.el.hidden = !joined.length;
+      chatsHead.hidden = chats.el.hidden = !rest.length;
+      empty.el.hidden = joined.length > 0 || rest.length > 0;
+      empty.update([]);
+    }
+    mine = { on: () => mode === "mine", load };
+    // Widok pokazany na „Przeglądaj” – serwer wczytuje `show()`; schowany – następne „Przeglądaj” wczyta od nowa.
+    const observer = new MutationObserver(() => {
+      if (!shown()) browsed = false;
+      else if (mode === "browse") browsed = true; // `show()` wczytuje serwer sam
+    });
+    observer.observe($("#rooms-view"), { attributes: true, attributeFilter: ["hidden"] });
+    listen("recent-changed", () => { if (shown() && mode === "mine") load(); });
+    listen("accounts-changed", () => { if (shown() && mode === "mine") load(); });
+    setMode("mine");
+  });
 
   /** Dla main.js: menu „Czaty”, systemowe Wstecz. */
   window.HejkaRooms = { show, hide, shown, up: () => shown() && up() };

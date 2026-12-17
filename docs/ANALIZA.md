@@ -2640,3 +2640,14 @@ i odrzucania zaproszeń z tej strony wzoru program nie ma.
   - Edytor awatara, certyfikat serwera, Zadania, Konsola XML, Przeglądarka usług, Komendy Ad-Hoc
     (`Hejka.m.adopt`): pasek widoku z tytułem i najważniejszą akcją nad dotychczasową treścią okna (kolumna,
     przyciski zawijane, bez „Zamknij”/„Anuluj” – zamyka Wstecz; certyfikat: Wstecz = Anuluj, czyli bez połączenia).
+- Widok „Czaty” na telefonie (etap 12d R6, 2026-12-17; tylko nowy interfejs, decyzja użytkownika 2026-12-16):
+  - Na górze przełącznik „Moje | Przeglądaj”; na starcie „Moje”, potem widok pamięta ostatnią zakładkę (do końca
+    działania programu, nie w ustawieniach).
+  - „Moje”: sekcja „Pokoje” – pokoje, w których jesteś (podtytuł: początek ostatniej wiadomości albo adres),
+    i „Ostatnie rozmowy” – jak w widoku „Powiadomienia” (nieprzeczytane z liczbą i pogrubione), bez pokoi z pierwszej
+    sekcji. Dotknięcie otwiera rozmowę albo pokój (wejście z zapamiętanym pseudonimem); „⋮”/przytrzymanie –
+    „Opuść pokój” albo „Usuń z ostatnich” (archiwum zostaje). Lista odświeża się przy zmianie ostatnich rozmów
+    i kont. Pusta – napis i „Przeglądaj pokoje”.
+  - „Przeglądaj”: dotychczasowa lista pokoi serwera Jabber albo sieci dodatku (wybór serwera, foldery, Dołącz,
+    Utwórz, Odśwież) – bez zmian; serwer jest przeglądany dopiero po wejściu w tę zakładkę.
+  - Zamknięcie okna rozmów wychodzi ze wszystkich pokoi (jak dotąd) – pokój znika wtedy z „Moje”.

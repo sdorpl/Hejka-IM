@@ -1032,3 +1032,8 @@ dialog.call-ask .dim { color: var(--hk-dim); }
    tekst w dwóch wierszach zamiast ucinania. */
 .undo-bar.snackbar { z-index: 47; }
 .undo-bar.snackbar .undo-text { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+
+/* Widok „Czaty” na telefonie (nowy interfejs, etap 12d R6): „Moje | Przeglądaj”. */
+#rv-tabs { flex: none; }
+.rv-mine { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -6px; }
+.rv-mine .m-row-unread .m-row-title { font-weight: bold; }

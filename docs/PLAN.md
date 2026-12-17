@@ -2843,7 +2843,13 @@ domyślnymi w `skin-contract.json`. Każde okno – funkcja `mobileLayout()` w s
 - ◐ **R5 – narzędzia:** `Hejka.m.adopt` – pasek widoku nad dotychczasową treścią okna (kolumna, stopka zawijana,
   bez „Zamknij”): certyfikat („‹” = Anuluj), Zadania, Konsola XML („Wyczyść” w K0), Usługi („Odśwież” w K0),
   Ad-Hoc. Zrzuty x10–x12. ☐ import/eksport, ulubione, wygląd, Transporty; ☐ emulator.
-- ☐ **R6 – „Czaty”: Moje | Przeglądaj.**
+- ◐ **R6 – „Czaty”: Moje | Przeglądaj** (2026-12-17, tylko `touch-modern`): przełącznik nad widokiem „Czaty”.
+  „Moje” – pokoje, w których jesteś (`room_list_info.rooms`: konto, adres, nazwa), i ostatnie rozmowy
+  (`recent_list`, bez pokoi z pierwszej sekcji) jako listy K2: dotknięcie otwiera (`recent_open`), „⋮” – Opuść
+  pokój / Usuń z ostatnich; pusta lista z akcją „Przeglądaj pokoje”. „Przeglądaj” – dotychczasowa lista pokoi
+  serwera i sieci dodatków bez zmian (wczytywana dopiero po wejściu w zakładkę). Ostatnia zakładka pamiętana do
+  końca działania programu. Zrzuty: `telefon-narzedzia` x30–x35 (rozmowa, usunięcie z ostatnich, pusta lista,
+  Przeglądaj, dołączenie do pokoju, pokój w „Moje”, Opuść pokój). ☐ emulator; ☐ telefon ARM.
 - ✅ **M3 – rozmowa** (2026-12-17, przed R0 na prośbę użytkownika; tylko nowy interfejs `touch-modern`, poza
   nazwą pokoju). Sprawdzone na emulatorze (Android 16, kopia `pl.hejka.im.test`, serwer testowy): rozmowa
   z listy bez klawiatury, gest „Napisz” z klawiaturą, „☰” i brak zakładek przy jednej rozmowie, zakładki przy
