@@ -45,4 +45,14 @@ description: Budowanie paczek dla Linux, Android i Windows oraz zasady commitowa
 - Dodawaj pliki jawnie (`git add ścieżka`), nigdy `git add -A`. W drzewie bywa równoległa praca (np. skórki) –
   przed commitem wspólnych plików (`docs/PLAN.md`, `docs/DODATKI.md`) sprawdź `git diff <plik>` i dodaj tylko własne fragmenty.
 - Nie commituj `target/`, `app/gen/`, `*.AppImage`, `*.apk`, `*.aab`, `*.hjk` z katalogu głównego, zrzutów ani sekretów.
-- Repo tylko lokalne – bez `origin` i bez pushowania.
+- Repozytorium na GitHubie: `origin` = https://github.com/sdorpl/Hejka-IM (publiczne) – push `main` po zielonej bramce.
+
+## Wydanie na GitHubie
+
+- `.github/workflows/release.yml` buduje te same paczki skryptami `tools/build-*.sh` (Linux: deb, tar.gz,
+  AppImage; Windows: zip i instalator – kompilacja skrośna; Android: APK `_arm` i `_x86_64`).
+- Wydanie: podbij wersję (`Cargo.toml` i `app/tauri.conf.json`), commit, `git tag v<wersja>`,
+  `git push origin main v<wersja>` → wydanie GitHub z paczkami i `SHA256SUMS.txt`. Tag musi się zgadzać z wersją.
+- Próba bez wydania: Actions → „Wydanie” → Run workflow (albo `gh api -X POST repos/sdorpl/Hejka-IM/actions/workflows/release.yml/dispatches -f ref=main`) – paczki jako artefakty.
+- Podpis APK: sekrety repozytorium `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`,
+  `ANDROID_KEY_PASSWORD` (bez nich APK `_unsigned`). Dodatki (`.hjk`) dalej lokalnie – skill `addon-release`.
