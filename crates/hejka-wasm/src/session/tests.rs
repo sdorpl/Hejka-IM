@@ -41,6 +41,7 @@ fn demo_module() -> Arc<Vec<u8>> {
 /// Usługi programu w teście: zapisane powiadomienia i dane wtyczki w pamięci.
 #[derive(Default)]
 struct TestHost {
+    views: Mutex<Vec<(String, Option<Value>)>>,
     notes: Mutex<Vec<(String, String)>>,
     data: Mutex<HashMap<String, String>>,
     /// Okna wtyczki (`None` – zamknięcie).
@@ -168,6 +169,13 @@ impl PluginHost for TestHost {
             .lock()
             .unwrap()
             .push(dialog.map(|d| d.view.clone()));
+        Ok(())
+    }
+    fn view(&self, id: &str, view: Option<&Value>) -> Result<(), String> {
+        self.views
+            .lock()
+            .unwrap()
+            .push((id.to_owned(), view.cloned()));
         Ok(())
     }
 }
@@ -3877,5 +3885,82 @@ async fn api3_suggestions() {
                 description: "Ala Nowak".into()
             }]
         }
+    );
+}
+
+/// API 3 (0.9.8): widoki wtyczki – treść sprawdzona, limit widoków, działania tylko z treści
+/// otwartego widoku, zamknięcie przez użytkownika i na końcu sesji.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_views() {
+    let host = Arc::new(TestHost::default());
+    let mut cfg = config(3, None);
+    cfg.host = Some(host.clone());
+    let (handle, _rx, mut peer) = online(cfg).await;
+    peer.act(
+        "view-open",
+        json!({ "view": "zle", "blocks": [{ "kind": "html" }] }),
+    );
+    peer.act(
+        "view-open",
+        json!({ "view": "przypiete", "title": "Przypięte\u{7}", "blocks": [
+            { "kind": "text", "style": "heading", "text": "Kanał" },
+            { "kind": "list", "id": "lista", "items": [{ "id": "m1", "label": "Ala: cześć" }] },
+            { "kind": "table", "id": "t", "columns": ["Kto"], "rows": [["x", "nadmiar"], { "id": "r1", "cells": ["y"] }] },
+            { "kind": "fields", "fields": [{ "name": "szukaj", "max": 5 }] },
+            { "kind": "buttons", "buttons": [{ "id": "szukaj", "label": "Szukaj" }] }
+        ] }),
+    );
+    for i in 0..4 {
+        peer.act(
+            "view-open",
+            json!({ "view": format!("v{i}"), "blocks": [] }),
+        );
+    }
+    peer.act("storage-get", json!({ "key": "x" }));
+    peer.event("storage").await;
+    {
+        let views = host.views.lock().unwrap();
+        assert_eq!(views.len(), 4, "zły widok odrzucony, piąty ponad limit");
+        let v = views[0].1.as_ref().unwrap();
+        assert_eq!(v["title"], "Przypięte");
+        assert_eq!(v["blocks"][2]["rows"][0]["cells"], json!(["x"]));
+    }
+    let act = |data: Value| Command::Plugin {
+        name: "view-event".into(),
+        data,
+    };
+    handle.send(act(
+        json!({ "view": "przypiete", "block": "lista", "item": "m9" }),
+    ));
+    handle.send(act(json!({ "view": "przypiete", "action": "usun" })));
+    handle.send(act(
+        json!({ "view": "przypiete", "action": "szukaj", "values": { "inne": "x" } }),
+    ));
+    handle.send(act(
+        json!({ "view": "przypiete", "action": "szukaj", "values": { "szukaj": "abcdefgh" } }),
+    ));
+    let ev = peer.event("view-event").await;
+    assert_eq!(
+        ev,
+        json!({ "view": "przypiete", "action": "szukaj", "values": { "szukaj": "abcde" } })
+    );
+    handle.send(act(
+        json!({ "view": "przypiete", "block": "t", "item": "r1" }),
+    ));
+    assert_eq!(peer.event("view-event").await["item"], "r1");
+    handle.send(Command::Plugin {
+        name: "view-closed".into(),
+        data: json!({ "view": "przypiete" }),
+    });
+    assert_eq!(
+        peer.event("view-closed").await,
+        json!({ "view": "przypiete" })
+    );
+    peer.act("view-close", json!({ "view": "v0" }));
+    peer.act("storage-get", json!({ "key": "x" }));
+    peer.event("storage").await;
+    assert_eq!(
+        host.views.lock().unwrap().last(),
+        Some(&("v0".to_owned(), None))
     );
 }

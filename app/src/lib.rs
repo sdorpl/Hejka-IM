@@ -70,6 +70,7 @@ pub(crate) fn window_closed(app: &tauri::AppHandle, label: &str) {
         "transfers" => files::transfers_closed(app),
         "call" => calls::window_closed(app),
         "plugin-dialog" => protocols::dialog_window_closed(app),
+        "plugin-view" => protocols::view_window_closed(app),
         // Próby kamery i mikrofonu kończą się z oknem ustawień.
         "settings" => devices::stop(app),
         _ => {}
@@ -131,6 +132,7 @@ pub fn run() {
             app.manage(push::Push::default());
             app.manage(services::Services::default());
             app.manage(protocols::Dialogs::default());
+            app.manage(protocols::Views::default());
             app.manage(register::Registrations::default());
             app.manage(calls::Calls::default());
             app.manage(devices::DeviceTests::default());
@@ -446,6 +448,9 @@ pub fn run() {
             services::cert_answer,
             protocols::plugin_dialog,
             protocols::plugin_dialog_reply,
+            protocols::plugin_views,
+            protocols::plugin_view_event,
+            protocols::plugin_view_close,
             services::account_password_change,
             services::service_query,
             services::service_submit,

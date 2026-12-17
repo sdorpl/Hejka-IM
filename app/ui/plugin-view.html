@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="pl" data-hk-window="plugin-view">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Wtyczka</title>
+  <link rel="stylesheet" href="main.css">
+  <link rel="stylesheet" href="room.css">
+  <link rel="stylesheet" href="services.css">
+  <link rel="stylesheet" href="mobile.css">
+  <script src="common.js" defer></script>
+  <script src="mobile.js" defer></script>
+  <script src="plugin-view.js" defer></script>
+</head>
+<!-- Widoki wtyczek sieci (API 3, od 0.9.8): okno z zakładkami, po jednej na widok. Treść składa program
+     z bloków sprawdzonych w rdzeniu (tekst, lista, tabela, galeria, pola, przyciski) – bez HTML wtyczki. -->
+<body class="room-window plugin-view-window">
+  <div id="notices" aria-live="polite"></div>
+  <nav id="view-tabs" class="view-tabs" hidden></nav>
+  <p class="dim" id="source"></p>
+  <div id="view" class="plugin-content plugin-view"></div>
+</body>
+</html>

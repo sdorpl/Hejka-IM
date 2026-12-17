@@ -28,6 +28,7 @@
     "impexp",
     "tasks",
     "plugin-dialog",
+    "plugin-view",
     "splash",
     "transfers",
     "delivery",

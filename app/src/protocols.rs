@@ -757,9 +757,218 @@ fn reply_data(
     Ok(serde_json::json!({ "request": request, "button": button, "values": values }))
 }
 
+// ---------------------------------------------------------------- widoki wtyczek (API 3, od 0.9.8)
+
+/// Najwięcej widoków wtyczek naraz (wszystkie konta; sesja pilnuje swojego limitu).
+const MAX_VIEWS: usize = 32;
+/// Okno widoków – rozmiar na komputerze.
+const VIEW_SIZE: (f64, f64) = (560.0, 520.0);
+const VIEW_MIN_SIZE: (f64, f64) = (360.0, 280.0);
+
+/// Otwarte widoki wtyczek: (konto, wtyczka, identyfikator, treść sprawdzona w `hejka-wasm`). Jedno
+/// okno programu (na Androidzie – widok) pokazuje je w zakładkach.
+#[derive(Default)]
+pub struct Views(std::sync::Mutex<Vec<(u32, String, String, serde_json::Value)>>);
+
+fn views(
+    app: &AppHandle,
+) -> std::sync::MutexGuard<'_, Vec<(u32, String, String, serde_json::Value)>> {
+    crate::net::lock(&app.state::<Views>().inner().0)
+}
+
+/// Pokazuje albo podmienia (`Some`) albo zamyka (`None`) widok `id` wtyczki konta `account`.
+pub fn view_set(
+    app: &AppHandle,
+    account: u32,
+    plugin: &str,
+    id: &str,
+    view: Option<&serde_json::Value>,
+) -> Result<(), String> {
+    let (empty, fresh) = {
+        let mut list = views(app);
+        let pos = list
+            .iter()
+            .position(|(a, _, v, _)| *a == account && v == id);
+        match (view, pos) {
+            (Some(v), Some(i)) => list[i].3 = v.clone(),
+            (Some(_), None) if list.len() >= MAX_VIEWS => {
+                return Err("za dużo widoków wtyczek naraz".into());
+            }
+            (Some(v), None) => list.push((account, plugin.to_owned(), id.to_owned(), v.clone())),
+            (None, Some(i)) => {
+                list.remove(i);
+            }
+            (None, None) => return Ok(()),
+        }
+        (list.is_empty(), pos.is_none() && view.is_some())
+    };
+    let _ = crate::platform::emit_to(
+        app,
+        "plugin-view",
+        "plugin-views",
+        serde_json::json!({ "account": account, "view": id, "fresh": fresh }),
+    );
+    if empty {
+        crate::platform::close(app, "plugin-view");
+        return Ok(());
+    }
+    if fresh {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            let win = crate::platform::Win {
+                label: "plugin-view",
+                title: "Wtyczka",
+                url: "plugin-view.html".into(),
+                size: VIEW_SIZE,
+                min_size: VIEW_MIN_SIZE,
+            };
+            if let Err(e) = crate::platform::open(&app, win, true) {
+                let _ = tauri::Emitter::emit(&app, "notice", e);
+            }
+        });
+    }
+    Ok(())
+}
+
+/// Widok dla okna: konto, adres konta, wtyczka i treść.
+#[derive(Debug, Clone, Serialize)]
+pub struct ViewEntry {
+    pub account: u32,
+    pub jid: String,
+    pub plugin: String,
+    pub view: serde_json::Value,
+}
+
+/// Otwarte widoki wtyczek (okno widoków).
+#[tauri::command]
+pub fn plugin_views(app: AppHandle) -> Vec<ViewEntry> {
+    let accounts = app.state::<crate::state::AppState>().accounts();
+    views(&app)
+        .iter()
+        .map(|(account, plugin, _, view)| ViewEntry {
+            account: *account,
+            jid: accounts
+                .iter()
+                .find(|a| a.id == *account)
+                .map(|a| a.jid.clone())
+                .unwrap_or_default(),
+            plugin: plugin.clone(),
+            view: view.clone(),
+        })
+        .collect()
+}
+
+/// Działanie w widoku: przycisk `action` albo element `item` bloku `block`, wartości pól. Sesja
+/// sprawdza je z treścią widoku; tu – kształt i rozmiar (dane z okna są obce).
+#[tauri::command]
+pub fn plugin_view_event(
+    app: AppHandle,
+    account: u32,
+    view: String,
+    block: Option<String>,
+    item: Option<String>,
+    action: Option<String>,
+    values: Option<serde_json::Map<String, serde_json::Value>>,
+) -> Result<(), String> {
+    let data = view_event_data(&view, block, item, action, values.unwrap_or_default())?;
+    if !views(&app)
+        .iter()
+        .any(|(a, _, v, _)| *a == account && *v == view)
+    {
+        return Ok(());
+    }
+    app.state::<crate::net::Net>().send_session(
+        hejka_core::account::AccountId(account),
+        hejka_xmpp::Command::Plugin {
+            name: "view-event".into(),
+            data,
+        },
+    )
+}
+
+fn view_event_data(
+    view: &str,
+    block: Option<String>,
+    item: Option<String>,
+    action: Option<String>,
+    values: serde_json::Map<String, serde_json::Value>,
+) -> Result<serde_json::Value, String> {
+    let short = |s: &str| s.len() <= 32 && !s.is_empty();
+    if !short(view)
+        || [&block, &item, &action]
+            .iter()
+            .any(|x| x.as_deref().is_some_and(|s| !short(s)))
+        || values.len() > hejka_wasm::session::VIEW_MAX_FIELDS
+        || values.iter().any(|(k, v)| {
+            !short(k)
+                || v.as_str()
+                    .is_none_or(|s| s.chars().count() > hejka_wasm::session::VIEW_FIELD_MAX)
+        })
+    {
+        return Err("Nieprawidłowe działanie widoku".into());
+    }
+    let mut d = serde_json::json!({ "view": view, "values": values });
+    for (k, v) in [("block", block), ("item", item), ("action", action)] {
+        if let Some(v) = v {
+            d[k] = serde_json::Value::String(v);
+        }
+    }
+    Ok(d)
+}
+
+/// Widok zamknięty przez użytkownika (✕ zakładki) – wtyczka dostaje `view-closed`.
+#[tauri::command]
+pub fn plugin_view_close(app: AppHandle, account: u32, view: String) -> Result<(), String> {
+    view_closed_by_user(&app, account, &view);
+    Ok(())
+}
+
+fn view_closed_by_user(app: &AppHandle, account: u32, view: &str) {
+    let _ = view_set(app, account, "", view, None);
+    let _ = app.state::<crate::net::Net>().send_session(
+        hejka_core::account::AccountId(account),
+        hejka_xmpp::Command::Plugin {
+            name: "view-closed".into(),
+            data: serde_json::json!({ "view": view }),
+        },
+    );
+}
+
+/// Okno widoków zamknięte (✕ okna, „Wstecz” na telefonie): wszystkie widoki się zamykają.
+pub fn view_window_closed(app: &AppHandle) {
+    let open: Vec<(u32, String)> = views(app)
+        .iter()
+        .map(|(a, _, v, _)| (*a, v.clone()))
+        .collect();
+    for (account, view) in open {
+        view_closed_by_user(app, account, &view);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn view_events_from_window_are_checked() {
+        let ok = view_event_data(
+            "v1",
+            Some("lista".into()),
+            Some("m1".into()),
+            None,
+            Default::default(),
+        )
+        .unwrap();
+        assert_eq!(ok["item"], "m1");
+        let long = "x".repeat(hejka_wasm::session::VIEW_FIELD_MAX + 1);
+        let mut values = serde_json::Map::new();
+        values.insert("pole".into(), serde_json::Value::String(long));
+        assert!(view_event_data("v1", None, None, Some("ok".into()), values).is_err());
+        assert!(view_event_data("", None, None, Some("ok".into()), Default::default()).is_err());
+        assert!(
+            view_event_data("v1", None, Some("y".repeat(40)), None, Default::default()).is_err()
+        );
+    }
 
     fn gg() -> (String, bool, Protocol) {
         let p = Protocol {

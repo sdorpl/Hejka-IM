@@ -40,7 +40,7 @@ pub const MAX_FIELD_IMAGES: usize = 6;
 pub const MAX_FIELD_IMAGES_BYTES: usize = 1024 * 1024;
 
 /// Obrazek okna z base64: PNG, JPEG, GIF albo WebP do [`MAX_IMAGE`] – ta sama granica co awatary.
-fn dialog_image(d: &str, what: &str) -> Result<(Value, usize), String> {
+pub(super) fn dialog_image(d: &str, what: &str) -> Result<(Value, usize), String> {
     if d.len() > MAX_IMAGE * 4 / 3 + 4 {
         return Err(format!(
             "{what}: obrazek większy niż {} KiB",
@@ -110,7 +110,7 @@ pub fn range_value(v: &str, lo: i64, hi: i64) -> Option<(i64, i64)> {
     ((lo..=hi).contains(&a) && (lo..=hi).contains(&b) && a <= b).then_some((a, b))
 }
 
-fn line(args: &Value, key: &str, max: usize) -> String {
+pub(super) fn line(args: &Value, key: &str, max: usize) -> String {
     args.get(key)
         .and_then(Value::as_str)
         .map(|t| contact::clean_text(t, max))
@@ -118,7 +118,7 @@ fn line(args: &Value, key: &str, max: usize) -> String {
 }
 
 /// Tekst w wielu wierszach (bez innych znaków sterujących), do `max` znaków.
-fn lines(t: &str, max: usize) -> String {
+pub(super) fn lines(t: &str, max: usize) -> String {
     t.chars()
         .filter(|c| *c == '\n' || !c.is_control())
         .take(max)
@@ -168,7 +168,7 @@ fn card(v: &Value) -> Result<Value, String> {
     Ok(json!({ "name": name, "details": details }))
 }
 
-fn valid_field_name(n: &str) -> bool {
+pub(super) fn valid_field_name(n: &str) -> bool {
     !n.is_empty()
         && n.len() <= MAX_FIELD_NAME
         && n.bytes()

@@ -188,3 +188,25 @@ html.touch-modern .room-window .field select, html.touch-modern .room-window sel
 /* Telefon (nowy interfejs, etap 12d R2): formularz katalogu w kolumnie. */
 html.touch-modern .m-search-form { display: flex; flex-direction: column; gap: 8px; padding: 8px 16px; }
 html.touch-modern .m-search-form select, html.touch-modern .m-search-form input { min-height: 40px; }
+
+/* Widoki wtyczek sieci (od 0.9.8): zakładki, lista z wyborem, galeria, przyciski. */
+.view-tabs { display: flex; gap: 2px; overflow-x: auto; border-bottom: 1px solid var(--hk-card-border); padding: 4px 6px 0; }
+.view-tab { display: inline-flex; gap: 6px; align-items: center; background: none; color: var(--hk-muted); border: 1px solid transparent;
+  border-bottom: none; border-radius: 4px 4px 0 0; padding: 3px 8px; cursor: pointer; white-space: nowrap; font: inherit; }
+.view-tab.active { color: var(--hk-fg); background: var(--hk-card); border-color: var(--hk-card-border); }
+.view-tab-close { opacity: 0.6; }
+.view-tab-close:hover { opacity: 1; }
+.plugin-view { flex: 1 1 auto; padding: 8px; }
+.view-list { list-style: none; margin: 0; padding: 0; }
+.view-item { display: flex; gap: 8px; align-items: center; padding: 4px 6px; border-radius: 4px; cursor: pointer; }
+.view-item:hover, .view-item:focus { background: var(--hk-hover); outline: none; }
+.view-item img { width: 32px; height: 32px; object-fit: cover; border-radius: 4px; flex: none; }
+.view-item-text { display: flex; flex-direction: column; min-width: 0; }
+.view-item-desc { font-size: 0.9em; overflow: hidden; text-overflow: ellipsis; }
+table.results tr.pickable { cursor: pointer; }
+table.results tr.pickable:hover td { background: var(--hk-hover); }
+.view-gallery { display: flex; flex-wrap: wrap; gap: 8px; }
+.view-gallery figure { margin: 0; display: flex; flex-direction: column; gap: 2px; }
+.view-gallery img { max-width: 180px; max-height: 180px; object-fit: contain; border-radius: 4px; }
+.view-buttons { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.mobile .view-item { min-height: 44px; }

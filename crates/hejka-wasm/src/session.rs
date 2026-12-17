@@ -48,6 +48,7 @@ mod rooms;
 mod store;
 mod suggest;
 mod userfile;
+mod views;
 mod ws;
 
 pub use open::Open;
@@ -68,6 +69,8 @@ pub use rooms::{MAX_INVITES as ROOM_MAX_INVITES, MAX_PARTICIPANTS, MAX_ROOMS};
 pub use store::{
     MAX_KEYS as STORE_MAX_KEYS, MAX_TOTAL as STORE_MAX_TOTAL, MAX_VALUE as STORE_MAX_VALUE,
 };
+/// Widoki wtyczki (od 0.9.8): najwięcej pól i najdłuższa wartość pola (sprawdza też program).
+pub use views::{MAX_VIEW_FIELDS as VIEW_MAX_FIELDS, VIEW_FIELD_MAX};
 /// Największa wiadomość WebSocket (`ws-*`, API 3, od 0.9.4).
 pub use ws::MAX_MESSAGE as WS_MAX_MESSAGE;
 
@@ -136,6 +139,13 @@ pub trait PluginHost: Send + Sync {
     fn dialog(&self, dialog: Option<&Dialog>) -> Result<(), String> {
         let _ = dialog;
         Err("okna wtyczki niedostępne".into())
+    }
+    /// Widok wtyczki (API 3, od 0.9.8; treść sprawdzona w [`views`]): `Some` – otwórz albo podmień
+    /// treść widoku `id` tej sesji, `None` – zamknij go. Działania wracają poleceniem
+    /// [`Command::Plugin`] `view-event`, zamknięcie przez użytkownika – `view-closed`.
+    fn view(&self, id: &str, view: Option<&Value>) -> Result<(), String> {
+        let _ = (id, view);
+        Err("widoki wtyczki niedostępne".into())
     }
     /// Nowe hasło konta tej sesji (API 3, `account-password`) do magazynu haseł programu – sesja
     /// przekazuje tylko hasło wpisane przez użytkownika w polu hasła okna wtyczki.
@@ -461,6 +471,8 @@ struct Session {
     /// Prośba o podpowiedzi pola pisania, na którą czeka okno (`suggest`, od 0.9.8) – tylko na
     /// nią przyjmowana jest akcja `suggestions`.
     suggest_pending: Option<u32>,
+    /// Otwarte widoki wtyczki (`view-open`, od 0.9.8) – identyfikator → sprawdzona treść.
+    views: HashMap<String, views::View>,
     /// Okno pliku czeka na użytkownika.
     user_file: Option<userfile::UserFile>,
     /// Chwila ostatniego polecenia użytkownika albo odpowiedzi w oknie wtyczki – po niej jedno
@@ -538,6 +550,7 @@ async fn run(
         transfers: HashMap::new(),
         file_grant: None,
         suggest_pending: None,
+        views: HashMap::new(),
         user_file: None,
         gesture: None,
         keys: keypair::Keys::default(),
@@ -787,6 +800,7 @@ impl Session {
                 });
             }
             self.close_dialog();
+            self.close_views();
             self.files_closed();
             self.emit(Event::Closed);
         }
@@ -1118,6 +1132,15 @@ impl Session {
                         eprintln!("wtyczka {}: dialog-reply: {e}", self.cfg.plugin);
                         return;
                     }
+                }
+            }
+            // Widoki wtyczki (od 0.9.8): działanie i zamknięcie przez użytkownika.
+            Command::Plugin { name, data }
+                if self.v3() && matches!(name.as_str(), "view-event" | "view-closed") =>
+            {
+                match self.view_command(&name, &data) {
+                    Some(ev) => ev,
+                    None => return,
                 }
             }
             // Podpowiedzi pola pisania (od 0.9.8): fragment po znaku z `protocol.suggest`.
@@ -1959,6 +1982,7 @@ impl Session {
             // Przeczytane w innym programie na tym koncie: rozmowa (`from`) albo konferencja
             // (`room`, w której jesteśmy). Nieznaną konferencję pomijamy po cichu.
             "suggestions" => self.suggestions(args)?,
+            "view-open" | "view-close" => self.view_action(name, args)?,
             "read-elsewhere" => {
                 let peer = match (args.get("from"), args.get("room")) {
                     (Some(_), None) => self.jid(str_id(args, "from")?),

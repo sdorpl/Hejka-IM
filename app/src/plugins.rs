@@ -2036,6 +2036,10 @@ impl hejka_wasm::PluginHost for ProtocolHost {
         crate::protocols::dialog_set(&self.app, self.account, &name, dialog.map(|d| &d.view));
         Ok(())
     }
+    fn view(&self, id: &str, view: Option<&Value>) -> Result<(), String> {
+        let name = self.name();
+        crate::protocols::view_set(&self.app, self.account, &name, id, view)
+    }
 }
 
 /// Zapis klucza w danych wtyczki z limitami.
