@@ -1834,6 +1834,44 @@ pub async fn image_preview(app: AppHandle, account: u32, url: String) -> Result<
     Ok(d)
 }
 
+/// Nagranie z odnośnika w rozmowie (wiadomość głosowa z serwera plików XMPP – np. z innego klienta albo
+/// z tego programu) jako `data:` do odtwarzacza z falą: tylko nagranie (po treści i nazwie z adresu), do
+/// [`MAX_VOICE_PREVIEW`]; ostatnie podglądy w pamięci (wspólnej z obrazkami).
+#[tauri::command]
+pub async fn audio_preview(app: AppHandle, account: u32, url: String) -> Result<String, String> {
+    let files = app.state::<Files>();
+    if let Some((_, d)) = lock(&files.previews).iter().find(|(u, _)| *u == url) {
+        return Ok(d.clone());
+    }
+    let opts = options(&app, account);
+    let (data, _) = http::fetch(&url, MAX_VOICE_PREVIEW, &opts).await?;
+    let d = audio_data_url(&data, &url).ok_or("To nie jest nagranie")?;
+    let mut p = lock(&files.previews);
+    if p.len() >= MAX_PREVIEWS {
+        p.pop_front();
+    }
+    p.push_back((url, d.clone()));
+    Ok(d)
+}
+
+/// Najwięcej bajtów nagrania pobieranego do odtwarzacza w rozmowie (kilka minut mowy z zapasem).
+const MAX_VOICE_PREVIEW: usize = 8 * 1024 * 1024;
+
+/// Bajty nagrania jako `data:` – rodzaj po treści, nazwa pliku z adresu rozstrzyga kontener MP4/WebM.
+fn audio_data_url(data: &[u8], url: &str) -> Option<String> {
+    if data.is_empty() || data.len() > MAX_VOICE_PREVIEW {
+        return None;
+    }
+    let path = url.split(['?', '#']).next().unwrap_or(url);
+    let name = path.rsplit('/').next().unwrap_or(path);
+    let kind = media::sniff_audio(data, name)?;
+    Some(format!(
+        "data:{};base64,{}",
+        kind.mime(),
+        base64::Engine::encode(&base64::engine::general_purpose::STANDARD, data)
+    ))
+}
+
 /// Przypisanie adresów do skrótów awatarów (lista kontaktów, rozmowa, wizytówka).
 #[tauri::command]
 pub fn avatars_map(app: AppHandle) -> BTreeMap<String, String> {
@@ -1951,6 +1989,23 @@ pub async fn open_avatar_editor(app: AppHandle, account: u32) -> Result<(), Stri
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn audio_preview_only_recordings() {
+        let mut m4a = vec![0, 0, 0, 0x18];
+        m4a.extend_from_slice(b"ftypM4A ");
+        m4a.extend_from_slice(&[0; 8]);
+        let d = super::audio_data_url(&m4a, "https://u.example/3/1797468041368.m4a?x=1").unwrap();
+        assert!(d.starts_with("data:audio/"), "{d}");
+        assert!(super::audio_data_url(b"OggS\0\0", "https://u.example/a.ogg").is_some());
+        // Obrazek, pusty plik, film WebM bez rozszerzenia nagrania – nie.
+        assert!(super::audio_data_url(b"\x89PNG\r\n\x1a\n", "https://u.example/a.m4a").is_none());
+        assert!(super::audio_data_url(b"", "https://u.example/a.m4a").is_none());
+        assert!(
+            super::audio_data_url(&[0x1a, 0x45, 0xdf, 0xa3, 0], "https://u.example/film.mkv")
+                .is_none()
+        );
+    }
 
     /// Wysyłka do testu ponowienia: własny plik tymczasowy przez serwer plików, nieudana.
     fn failed_upload(delivery: Option<super::Delivery>) -> super::Transfer {

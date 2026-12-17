@@ -1182,6 +1182,21 @@ okrągły ▶/⏸, falka z 40 słupków (średnia głośność odcinka z `decode
 część odegrana kolorem akcentu, przewijanie kliknięciem albo przeciągnięciem po falce, czas „0:01 / 0:03”;
 naraz gra jedno nagranie. Klasy w kontrakcie skórek (`.attachment-voice`, `.voice-play`, `.voice-bar`, `.voice-time`).
 
+Wiadomości głosowe XMPP i odsłuch nagrania (poprawka 2026-12-17, zgłoszenie użytkownika z emulatora):
+- Odnośnik z serwera plików kończący się rozszerzeniem nagrania (`.m4a`, `.mp3`, `.ogg`, `.oga`, `.opus`, `.wav`,
+  `.aac`, `.webm`, `.weba` – np. głosówka wysłana z tego programu albo z innego klienta XMPP) – w rozmowie ten sam
+  odtwarzacz z falką i „Pobierz” zamiast karty pliku. Nagranie pobiera rdzeń (`audio_preview` – ustawienia HTTP
+  konta, do 8 MiB, tylko nagranie po treści i nazwie z adresu, test `audio_preview_only_recordings`), ostatnie
+  podglądy w pamięci jak obrazki. Gdy pobranie albo rozpoznanie zawiedzie – karta pliku jak dotąd; wyłączone
+  „podglądy obrazków” (Ustawienia → Transfery) – tylko karta, bez pobierania.
+- Falka nie rysowała się wcale: wysokości słupków szły atrybutem `style` (blokuje go CSP okna) i dane
+  do `decodeAudioData` przez `fetch(data:…)` (CSP `connect-src` tego nie dopuszcza) – teraz słupki przez CSSOM,
+  a bajty z adresu `data:` dekodowane w oknie.
+- Odsłuch nagrania przed wysłaniem (pasek nad polem pisania) – ten sam odtwarzacz z falką; wcześniej `<audio>`
+  z adresem `blob:`, którego CSP okna (`media-src`) nie dopuszcza – podgląd stał na „0:00 / 0:00” i nie grał.
+- Wąski dymek (telefon 360–411 px): przycisk, falka, czas i „Pobierz” nachodziły na siebie – falka się zwęża
+  (słupki ucięte, nie pod czasem), na telefonie ciaśniejsze słupki i „Pobierz” jako ⤓ (napis w podpowiedzi).
+
 Dysk GG – odnośnik `https://www.gg.pl/dysk/<id>/<nazwa>` (prawdziwy serwer, 2026-12-13): bezpośredni plik
 `https://p.gg.pl/p/d/<id>/<nazwa>` bez ciasteczka daje 403 `{"errorMsg":"publink managed page not visited"}` –
 strona pliku ładuje ramkę `https://p.gg.pl/p/c/<id>/<nazwa>` (`edbox_cookie_path`), która ustawia ciasteczko

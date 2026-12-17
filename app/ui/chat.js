@@ -48,7 +48,7 @@ async function load() {
 /** Rozmowa ostatnio pokazana przez `render` (przerysowanie tej samej – bez przewijania). */
 var shown = null;
 
-/** Nazwy pokojów z serwera (disco#info) – nagłówek i karty (`roomTitle`, `tabName`; etap 12d M3.8). */
+/** Nazwy pokojów z serwera (disco#info) – nagłówek i karty (`roomHeadName`, `tabName`; etap 12d M3.8). */
 const roomTitles = new Map();
 
 function render() {
@@ -499,6 +499,7 @@ function replaceLine(c, line) {
 /** Wiadomość będąca samym odnośnikiem http(s) (wysyłka plików XEP-0363/0066 – adres w treści). */
 const LONE_URL = /^https?:\/\/[^\s<>"]{1,2040}$/i;
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp)$/i;
+const AUDIO_EXT = /\.(m4a|mp3|ogg|oga|opus|wav|aac|webm|weba)$/i;
 
 function urlFileName(url) {
   try {
@@ -547,12 +548,21 @@ const VOICE_BARS = 40;
 const fmtClock = (s) => (Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}` : "0:00");
 
 /** Poziomy 0…1 dla `VOICE_BARS` słupków (średnia bezwzględna w odcinku, wyrównana do najgłośniejszego). */
+/** Bajty adresu `data:` (base64) – bez `fetch`, którego CSP okna (`connect-src`) dla `data:` nie dopuszcza. */
+function dataUrlBytes(src) {
+  const comma = src.indexOf(",");
+  const bin = atob(src.slice(comma + 1));
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out.buffer;
+}
+
 async function voiceLevels(src) {
   const Ctx = window.AudioContext || window.webkitAudioContext;
-  if (!Ctx) return null;
+  if (!Ctx || typeof src !== "string" || !src.startsWith("data:")) return null;
   const ctx = new Ctx();
   try {
-    const buf = await ctx.decodeAudioData(await (await fetch(src)).arrayBuffer());
+    const buf = await ctx.decodeAudioData(dataUrlBytes(src));
     const data = buf.getChannelData(0);
     const step = Math.max(1, Math.floor(data.length / VOICE_BARS));
     const out = [];
@@ -571,11 +581,17 @@ async function voiceLevels(src) {
 
 let playingVoice = null;
 
-function voicePlayer(name, link) {
+/** Odtwarzacz nagrania z falą: `source` – plik sieci z dodatku (nazwa w pamięci programu), odnośnik HTTP
+ *  (`{ url, account }` – `audio_preview`) albo gotowy adres `data:` (świeże nagranie przed wysłaniem). */
+function voicePlayer(source, link, fallback) {
   const audio = h("audio", { preload: "metadata" });
   const play = h("button", { type: "button", class: "voice-play", title: "Odtwórz", disabled: true });
-  const bars = h("div", { class: "voice-wave" },
-    Array.from({ length: VOICE_BARS }, () => h("span", { class: "voice-bar", style: "--level: 0.12" })));
+  // Wysokość słupka przez CSSOM – atrybut `style` blokuje CSP okna (fala była płaska).
+  const bars = h("div", { class: "voice-wave" }, Array.from({ length: VOICE_BARS }, () => {
+    const bar = h("span", { class: "voice-bar" });
+    bar.style.setProperty("--level", "0.12");
+    return bar;
+  }));
   const clock = h("span", { class: "voice-time" }, "0:00");
   let duration = NaN;
   const paint = () => {
@@ -615,7 +631,10 @@ function voicePlayer(name, link) {
   audio.addEventListener("timeupdate", paint);
   audio.addEventListener("loadedmetadata", paint);
   const node = h("div", { class: "voice-player" }, audio, play, bars, clock, link ? downloadButton(link) : null);
-  invoke("chat_media", { name })
+  const load = typeof source === "string" && source.startsWith("data:") ? Promise.resolve(source)
+    : typeof source === "string" ? invoke("chat_media", { name: source })
+      : invoke("audio_preview", { account: source.account, url: source.url });
+  load
     .then((src) => {
       audio.src = src;
       play.disabled = false;
@@ -627,7 +646,7 @@ function voicePlayer(name, link) {
       w.levels.forEach((v, i) => bars.children[i].style.setProperty("--level", (0.12 + 0.88 * v).toFixed(3)));
       paint();
     })
-    .catch(() => { node.replaceWith(h("span", { class: "dim" }, "[nagranie niedostępne]")); });
+    .catch(() => { node.replaceWith(fallback ? fallback() : h("span", { class: "dim" }, "[nagranie niedostępne]")); });
   return node;
 }
 
@@ -708,12 +727,29 @@ function attachmentNode(c, line) {
     return null;
   }
   const name = urlFileName(url);
+  const previews = !view.settings || !view.settings.transfers || view.settings.transfers.image_previews !== false;
+  // Nagranie (wiadomość głosowa z serwera plików) – odtwarzacz z falą i „Pobierz”; gdy pobranie albo
+  // rozpoznanie zawiedzie – zwykła karta pliku. Bez podglądów w ustawieniach – tylko karta (bez pobierania).
+  if (previews && AUDIO_EXT.test(path)) {
+    const wrap = h("div", { class: "attachment attachment-voice" });
+    // Zapas: karta pliku w miejsce całego dymku odtwarzacza (bez ramki w ramce).
+    wrap.append(voicePlayer({ account: c.account, url }, { c, url }, () => {
+      const card = fileCard(c, url, name);
+      queueMicrotask(() => wrap.replaceWith(card));
+      return document.createTextNode("");
+    }));
+    return wrap;
+  }
+  return fileCard(c, url, name, previews && IMAGE_EXT.test(path));
+}
+
+/** Karta pliku z odnośnika: nazwa, „Pobierz” i (obrazek) podgląd. */
+function fileCard(c, url, name, image = false) {
   const card = h("div", { class: "attachment" },
     h("span", { class: "attachment-name", title: url }, name),
     h("button", { type: "button", class: "button attachment-get", title: "Pobierz do folderu odebranych",
       onclick: () => invoke("file_download", { account: c.account, jid: c.jid, url }).catch(notice) }, "Pobierz"));
-  const previews = !view.settings || !view.settings.transfers || view.settings.transfers.image_previews !== false;
-  if (previews && IMAGE_EXT.test(path)) {
+  if (image) {
     const img = h("img", { class: "attachment-image", alt: name, hidden: true });
     card.prepend(img);
     invoke("image_preview", { account: c.account, url })
@@ -876,9 +912,18 @@ function finishVoice(v) {
   if (voice === v) voice = null;
   if (v.keep && v.chunks.length) {
     const blob = new Blob(v.chunks, { type: v.type.split(";")[0] });
-    voiceDraft = { c: v.c, blob, ext: v.ext, url: URL.createObjectURL(blob) };
-    $("#voice-audio").src = voiceDraft.url;
+    voiceDraft = { c: v.c, blob, ext: v.ext };
     $("#voice-preview").hidden = false;
+    // Odsłuch tym samym odtwarzaczem co w rozmowie (fala, przewijanie) – z adresu `data:`: CSP okna nie
+    // dopuszcza `blob:` w odtwarzaczu (dawniej podgląd stał na „0:00 / 0:00”).
+    if (!v.send) {
+      const d = voiceDraft;
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (voiceDraft === d) $("#voice-draft").replaceChildren(voicePlayer(String(reader.result)));
+      };
+      reader.readAsDataURL(blob);
+    }
   }
   voiceUi(false);
   if (v.send && voiceDraft) sendVoiceDraft();
@@ -888,10 +933,9 @@ function finishVoice(v) {
 function closeVoiceDraft() {
   const d = voiceDraft;
   voiceDraft = null;
-  $("#voice-audio").pause();
-  $("#voice-audio").removeAttribute("src");
+  $("#voice-draft audio")?.pause();
+  $("#voice-draft").replaceChildren();
   $("#voice-preview").hidden = true;
-  if (d) URL.revokeObjectURL(d.url);
   voiceUi(false);
   return d;
 }
@@ -1319,7 +1363,7 @@ function netName(c) {
 
 // Nazwa pokoju w nagłówku (etap 12d M3.8): z ulubionych, a bez niej – z serwera (disco#info, tożsamość
 // „conference”; jedno zapytanie na pokój i okno); dopóki jej nie ma albo jest taka jak adres – „#pokój”.
-function roomTitle(c) {
+function roomHeadName(c) {
   const local = c.jid.split("@")[0];
   const fav = ((view.settings && view.settings.favorite_rooms) || []).find((f) => f.room === c.jid && f.name);
   if (fav) return fav.name;
@@ -1357,7 +1401,7 @@ function renderHead() {
       plugin ? imageOver(c.jid.split("/")[0], "conv-room-av") : null)
     : Hejka.avatarNode(c.jid.split("/")[0], "avatar conv-av"),
   Hejka.stateDot(tabStatus(c), c.jid));
-  $("#conv-name").textContent = room && !plugin ? roomTitle(c) : c.name;
+  $("#conv-name").textContent = room && !plugin ? roomHeadName(c) : c.name;
   $("#conv-net").textContent = room && !plugin ? `${netName(c)} · pokój` : netName(c);
   let sub;
   if (room) {

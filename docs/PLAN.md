@@ -2795,9 +2795,16 @@ domyślnymi w `skin-contract.json`. Każde okno – funkcja `mobileLayout()` w s
   - ✅ M3.6 Emotki: panel nad polem pisania (nie na nim), zostaje otwarty po wyborze (kilka emotek, bez
     klawiatury), zestawy i komórki ≥ 44 px; znak emoji zamiast kodu – opcja „Wstawiaj do wiadomości” (wcześniej).
   - ✅ M3.7 Wiadomość głosowa: pasek nagrywania nad polem – migająca kropka, czas, „Anuluj”, „Odsłuchaj”,
-    „Wyślij” (od razu); odsłuch – odtwarzacz i „Wyślij/Usuń” ≥ 44 px; pole pisania zostaje widoczne.
+    „Wyślij” (od razu); odsłuch – odtwarzacz i „Wyślij/Usuń” ≥ 44 px; pole pisania zostaje widoczne. Poprawka
+    (zgłoszenie 2026-12-17, wszędzie): odsłuch nie grał (`blob:` poza CSP), falka się nie rysowała (atrybut `style`
+    i `fetch(data:)` poza CSP), głosówka XMPP była kartą pliku `.m4a` – teraz odtwarzacz z falką także dla
+    odnośników z serwera plików (`audio_preview`) i przy odsłuchu przed wysłaniem; w wąskim dymku falka bez
+    nachodzenia na czas, „Pobierz” na telefonie jako ⤓. Sprawdzone na emulatorze (nagranie `.wav` z tonem i `.m4a`
+    z mikrofonu – fala, odtwarzanie, odsłuch) i zrzutem 84h2 (nagranie sieci z dodatku).
   - ✅ M3.8 Pusta rozmowa – „Napisz pierwszą wiadomość.” (pokój – „Brak wiadomości w tym pokoju.”); nagłówek
     pokoju (wszędzie): nazwa z ulubionych albo z serwera (disco#info, tożsamość „conference”) zamiast „#adres”.
+    Poprawka 2026-12-17: funkcja nagłówka miała tę samą nazwę co tytuł okna pokoju (`roomTitle`) i go
+    zastąpiła (okno „#k1” zamiast „Konferencja …” – scenariusz `siec-wtyczki`); teraz `roomHeadName`.
   - ✅ M3.9 Pasy pod paskiem stanu i nawigacji w kolorze góry i dołu widoku, ikony jasne/ciemne według tła
     (`system_bars`, `MainActivity.setBarColors`; test `bar_colors_only_hex_rgb`); bez nowego interfejsu – motyw.
 - ☐ **R7 – sprzątanie:** reguły `.mobile` z plików okien do `mobile.css`, skórki przykładowe na telefonie, test

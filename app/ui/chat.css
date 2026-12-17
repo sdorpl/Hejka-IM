@@ -164,7 +164,7 @@ html.touch-modern #stranger-bar .close { min-width: 40px; min-height: 40px; }
 #toolbar button:hover { border-color: var(--hk-card-border); }
 #voice-preview { flex: none; display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-bottom: 1px solid var(--hk-card-border); }
 #voice-preview[hidden] { display: none; }
-#voice-audio { flex: 1; min-width: 0; height: 32px; }
+#voice-draft { flex: 1; min-width: 0; }
 #toolbar button.recording { color: #c62828; border-color: currentColor; }
 #voice-time { align-self: center; padding: 0 4px; font-variant-numeric: tabular-nums; }
 /* Przyciski wtyczek to sam napis (bez ikony) – widoczne także w skórkach z paskiem samych ikon. */
@@ -258,6 +258,13 @@ html[data-hk-opt-glow="off"] #toolbar button:hover { border-color: transparent; 
 .voice-bar.played { background: var(--hk-accent); opacity: 1; }
 .voice-time { flex: none; font-size: 0.85em; color: var(--hk-dim); font-variant-numeric: tabular-nums; }
 .voice-player .attachment-get { flex: none; }
+/* Wąski dymek: falka zwęża się (słupki ucięte, nie pod czasem); telefon – ciaśniejsze słupki, „Pobierz” jako ⤓
+   (pełny napis w podpowiedzi) – na ekranie 360–411 px przycisk, falka, czas i „Pobierz” nachodziły na siebie. */
+.voice-wave { overflow: hidden; }
+.attachment-voice .voice-wave { min-width: 0; }
+html.mobile .voice-wave { gap: 1px; }
+html.mobile .voice-player .attachment-get { width: 40px; min-height: 36px; padding: 0; font-size: 0; }
+html.mobile .voice-player .attachment-get::before { content: "⤓"; font-size: 18px; line-height: 1; }
 
 /* Prośba o uwagę (XEP-0224): okno nie może się przesunąć w WebView, więc trzęsie się jego treść. */
 @keyframes hk-shake {
@@ -521,7 +528,7 @@ html.touch-modern #voice-rec .rec-label { flex: 1 1 60%; color: var(--hk-muted);
 /* Przyciski w drugim wierszu (etykieta zajmuje resztę pierwszego) – „Odsłuchaj” nie jest ucinane. */
 html.touch-modern #voice-rec .button { flex: 1 1 28%; min-width: 0; min-height: 44px; }
 html.touch-modern #voice-rec [data-tool=voice-send-now] { background: var(--hk-accent); border-color: var(--hk-accent); color: var(--hk-bg); }
-html.touch-modern #voice-audio { flex: 1 1 100%; height: 40px; }
+html.touch-modern #voice-draft { flex: 1 1 100%; }
 html.touch-modern #voice-preview > .button { flex: 1 1 0; min-height: 44px; }
 html.touch-modern :is(#voice-cancel, #voice-time) { display: none !important; }
 @media (prefers-reduced-motion: reduce) { html.touch-modern #voice-rec .rec-dot { animation: none; } }

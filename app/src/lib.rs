@@ -348,6 +348,7 @@ pub fn run() {
             files::transfers_active,
             files::transfer_remove,
             files::transfer_retry,
+            files::audio_preview,
             files::transfers_clear_done,
             files::transfer_open,
             files::transfer_reveal,
