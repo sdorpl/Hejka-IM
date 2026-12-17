@@ -544,6 +544,17 @@ pub struct HistoryLine {
     pub styles: Vec<hejka_core::format::Span>,
 }
 
+/// Podpowiedź pola pisania od wtyczki sieci (akcja `suggestions`, od 0.9.8): `label` – co widać
+/// na liście, `insert` – tekst wstawiany w miejsce wpisanego fragmentu, `description` – opis pod
+/// etykietą (może być pusty).
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
+pub struct Suggestion {
+    pub label: String,
+    pub insert: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub description: String,
+}
+
 /// Obrazek własnego awatara (sprawdzany przed wysłaniem: rodzaj i limit).
 #[derive(Debug, Clone)]
 pub struct AvatarImage {
@@ -831,6 +842,11 @@ pub enum Event {
         ids: MessageIds,
         /// Dodatki sieci wtyczki (`silent`, `styles`; od 0.9.8); XMPP – domyślne.
         extra: MessageExtra,
+    },
+    /// Podpowiedzi pola pisania na prośbę `request` (sieć wtyczki, od 0.9.8).
+    Suggestions {
+        request: u32,
+        items: Vec<Suggestion>,
     },
     /// Konferencja sieci wtyczki tylko do odczytu (`Some` – powód, może być pusty) albo znów
     /// z pisaniem (`None`); akcja `room-joined` z polem `readonly` (od 0.9.8).

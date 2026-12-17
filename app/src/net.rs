@@ -915,6 +915,14 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
                 app.emit("auth-request", AuthRequestPayload { account, jid, nick })
             }
             Ui::Notice(text) => app.emit("notice", text),
+            Ui::Suggestions {
+                account,
+                request,
+                items,
+            } => app.emit(
+                "chat-suggestions",
+                serde_json::json!({ "account": account, "request": request, "items": items }),
+            ),
             Ui::VCard { account, jid, card } => {
                 crate::platform::emit_to(app, "vcard", "vcard", VCardPayload { account, jid, card })
             }
@@ -2243,6 +2251,34 @@ pub async fn chat_send(
     crate::addons::play(&app, "message_out");
     crate::plugins::message_out(&app, account.0, &jid, &line.body, None);
     Ok(Some(line))
+}
+
+/// Podpowiedzi pola pisania (sieć wtyczki z `protocol.suggest`, od 0.9.8): fragment `text` po
+/// znaku `trigger` w rozmowie albo konferencji `jid`; lista wraca zdarzeniem `chat-suggestions`
+/// z tym samym `request`. Sieć bez tego znaku – błąd; resztę sprawdza sesja wtyczki.
+#[tauri::command]
+pub fn chat_suggest(
+    app: AppHandle,
+    account: u32,
+    jid: String,
+    trigger: String,
+    text: String,
+    request: u32,
+) -> Result<(), String> {
+    let account = account_id(&app.state::<AppState>(), account)?;
+    let jid = peer_jid(&jid)?;
+    let net = app.state::<Net>();
+    let triggers = crate::protocols::suggest_of(&app, account.0);
+    if !triggers.iter().any(|t| *t == trigger) {
+        return Err("Ta sieć nie podpowiada po tym znaku".into());
+    }
+    net.send(
+        account,
+        Command::Plugin {
+            name: "suggest".into(),
+            data: serde_json::json!({ "jid": jid, "trigger": trigger, "text": text, "request": request }),
+        },
+    )
 }
 
 /// Wiadomość wysłana przez wtyczkę (akcja `send-message`, sprawdzona w `plugins.rs`): tylko

@@ -3833,3 +3833,49 @@ async fn api3_room_readonly() {
     let ev = until(&mut rx, |e| matches!(e, Event::RoomReadOnly { .. })).await;
     assert!(matches!(ev, Event::RoomReadOnly { reason: None, .. }));
 }
+
+/// API 3 (0.9.8): podpowiedzi pola pisania – zdarzenie `suggest` i akcja `suggestions` tylko na
+/// czekającą prośbę, z limitami.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_suggestions() {
+    let (handle, mut rx, mut peer) = online(config(3, None)).await;
+    let ask = |request: u32, text: &str| Command::Plugin {
+        name: "suggest".into(),
+        data: json!({ "jid": "bob@demo", "trigger": "@", "text": text, "request": request }),
+    };
+    handle.send(ask(1, "zły tekst"));
+    handle.send(ask(2, "al"));
+    let ev = peer.event("suggest").await;
+    assert_eq!(
+        ev,
+        json!({ "to": "bob", "trigger": "@", "text": "al", "request": 2 })
+    );
+    let items: Vec<Value> = (0..21)
+        .map(|i| json!({ "label": format!("a{i}"), "insert": "@a" }))
+        .collect();
+    peer.act(
+        "suggestions",
+        json!({ "request": 1, "items": [{ "label": "x", "insert": "x" }] }),
+    );
+    peer.act("suggestions", json!({ "request": 2, "items": items }));
+    peer.act(
+        "suggestions",
+        json!({ "request": 2, "items": [{ "label": "", "insert": "x" }] }),
+    );
+    peer.act(
+        "suggestions",
+        json!({ "request": 2, "items": [{ "label": "Ala\u{7}", "insert": "@ala", "description": "Ala Nowak" }] }),
+    );
+    let ev = until(&mut rx, |e| matches!(e, Event::Suggestions { .. })).await;
+    assert_eq!(
+        ev,
+        Event::Suggestions {
+            request: 2,
+            items: vec![hejka_xmpp::Suggestion {
+                label: "Ala".into(),
+                insert: "@ala".into(),
+                description: "Ala Nowak".into()
+            }]
+        }
+    );
+}

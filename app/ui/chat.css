@@ -539,3 +539,11 @@ html.touch-modern #voice-draft { flex: 1 1 100%; }
 html.touch-modern #voice-preview > .button { flex: 1 1 0; min-height: 44px; }
 html.touch-modern :is(#voice-cancel, #voice-time) { display: none !important; }
 @media (prefers-reduced-motion: reduce) { html.touch-modern #voice-rec .rec-dot { animation: none; } }
+
+/* Podpowiedzi wtyczki sieci w polu pisania (od 0.9.8): lista nad polem. */
+.suggest-list { position: fixed; z-index: 50; max-height: 240px; overflow-y: auto; background: var(--hk-card);
+  color: var(--hk-fg); border: 1px solid var(--hk-card-border); border-radius: 6px; box-shadow: 0 4px 16px #0003; padding: 2px; }
+.suggest-item { display: flex; gap: 8px; align-items: baseline; padding: 4px 8px; border-radius: 4px; cursor: pointer; }
+.suggest-item.selected, .suggest-item:hover { background: var(--hk-hover); }
+.suggest-desc { font-size: 0.85em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mobile .suggest-item { min-height: 40px; align-items: center; }

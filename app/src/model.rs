@@ -313,6 +313,12 @@ pub enum Ui {
         account: u32,
         room: String,
     },
+    /// Podpowiedzi pola pisania od wtyczki sieci (od 0.9.8).
+    Suggestions {
+        account: u32,
+        request: u32,
+        items: Vec<hejka_xmpp::Suggestion>,
+    },
     RoomAffiliations {
         account: u32,
         room: String,
@@ -1886,6 +1892,11 @@ impl Model {
                     room,
                 });
             }
+            Event::Suggestions { request, items } => ui.push(Ui::Suggestions {
+                account: account.0,
+                request,
+                items,
+            }),
             Event::RoomReadOnly { room, reason } => {
                 let Some(state) = self.room_mut(account, &room) else {
                     return ui;

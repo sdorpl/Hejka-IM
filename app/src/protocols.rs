@@ -49,6 +49,8 @@ pub struct ProtocolView {
     pub menu: Vec<MenuToggle>,
     /// Zdolności rozmów (`protocol.conversation`, od 0.9.5) – co okno pokazuje z drzewa kanałów.
     pub conversation: Vec<String>,
+    /// Znaki podpowiedzi pola pisania (`protocol.suggest`, od 0.9.8).
+    pub suggest: Vec<String>,
 }
 
 /// Ustawienie tak/nie wtyczki w menu ikony sieci (wzór: „Tylko dla znajomych” w menu stanów GG).
@@ -77,6 +79,7 @@ pub fn protocol_list(plugins: State<'_, Plugins>) -> Vec<ProtocolView> {
             invisible: p.invisible,
             features: p.features,
             conversation: p.conversation,
+            suggest: p.suggest,
             api: p.api,
             uri: p.uri,
             copy_login: p.copy_login,
@@ -133,6 +136,13 @@ pub(crate) fn protocol_of(app: &AppHandle, account: u32) -> Option<(String, Prot
         .into_iter()
         .find(|(id, _, _)| *id == plugin)
         .map(|(id, _, p)| (id, p))
+}
+
+/// Znaki podpowiedzi pola pisania sieci konta (`protocol.suggest`, od 0.9.8); Jabber – pusta.
+pub fn suggest_of(app: &AppHandle, account: u32) -> Vec<String> {
+    protocol_of(app, account)
+        .map(|(_, p)| p.suggest)
+        .unwrap_or_default()
 }
 
 /// Funkcje sieci konta (`protocol.features`) albo `None` – konto Jabber (także konto wtyczki, której
@@ -764,6 +774,7 @@ mod tests {
             network: Vec::new(),
             lan: Vec::new(),
             conversation: Vec::new(),
+            suggest: Vec::new(),
             icons: BTreeMap::new(),
             links: BTreeMap::from([("register".into(), "https://login.gg.pl/register/".into())]),
             invisible: true,

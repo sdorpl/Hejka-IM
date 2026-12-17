@@ -384,6 +384,7 @@ pub const PROTOCOL_FEATURES: [&str; 19] = [
     "subject",
     "formatting",
 ];
+pub use hejka_core::contact::SUGGEST_TRIGGERS;
 /// Zdolności rozmów sieci (`protocol.conversation`, API 3, od 0.9.5) – wymagają funkcji `channels`.
 pub const CONVERSATION_CAPS: [&str; 5] = ["spaces", "threads", "voice", "mentions", "mute"];
 /// Najwięcej własnych nagłówków żądań (`plugin.headers`, API 3, od 0.9.4).
@@ -527,6 +528,9 @@ pub struct Protocol {
     /// Zdolności rozmów (`protocol.conversation`, API 3, od 0.9.5; [`CONVERSATION_CAPS`]) – co
     /// okno rozmowy pokazuje z drzewa kanałów (przestrzenie, wątki, głosowe, wzmianki, wyciszenia).
     pub conversation: Vec<String>,
+    /// Znaki podpowiedzi w polu pisania (`protocol.suggest`, API 3, od 0.9.8;
+    /// [`SUGGEST_TRIGGERS`]): wpisany po nim fragment trafia do wtyczki (zdarzenie `suggest`).
+    pub suggest: Vec<String>,
 }
 
 /// Najwięcej portów sieci lokalnej (`protocol.lan`).
@@ -857,6 +861,8 @@ struct RawProtocol {
     lan: Vec<u16>,
     #[serde(default)]
     conversation: Vec<String>,
+    #[serde(default)]
+    suggest: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -1195,6 +1201,9 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
         }
         if !p.lan.is_empty() && raw.api < 3 {
             return Err(bad("protocol.lan wymaga API w wersji 3"));
+        }
+        if !p.suggest.is_empty() && raw.api < 3 {
+            return Err(bad("protocol.suggest wymaga API w wersji 3"));
         }
         if !p.lan.is_empty() && !permissions.contains(&Permission::Network) {
             return Err(bad("protocol.lan wymaga uprawnienia „network”"));
@@ -1678,6 +1687,17 @@ fn protocol(raw: RawProtocol) -> Result<Protocol, Error> {
     if !conversation.is_empty() && !features.iter().any(|f| f == "channels") {
         return Err(bad("protocol.conversation: wymaga funkcji „channels”"));
     }
+    let mut suggest: Vec<String> = Vec::new();
+    for t in raw.suggest {
+        if !SUGGEST_TRIGGERS.contains(&t.as_str()) || suggest.contains(&t) {
+            return Err(bad(format!(
+                "protocol.suggest: znak spoza {} albo powtórzony „{}”",
+                SUGGEST_TRIGGERS.join(" "),
+                clean_text(&t, 8, false)
+            )));
+        }
+        suggest.push(t);
+    }
     let uri = match raw.uri {
         None => None,
         Some(u) => {
@@ -1763,6 +1783,7 @@ fn protocol(raw: RawProtocol) -> Result<Protocol, Error> {
         directory: raw.directory,
         lan,
         conversation,
+        suggest,
     })
 }
 
@@ -2195,6 +2216,20 @@ mod tests {
             r#","features":["rooms","room-list","channels"],"conversation":["voice","voice"]"#,
         ] {
             assert!(load_p(bad).is_err(), "{bad}");
+        }
+        // Podpowiedzi w polu pisania (0.9.8): znaki z listy, bez powtórzeń.
+        let with_suggest = |extra: &str| {
+            load(
+                &manifest(&format!(
+                    r#"{{"api":3,"module":"gg.wasm","protocol":{{"name":"N","domain":"n","login":{{"label":"L"}}{extra}}}}}"#
+                )),
+                &wasm_files(),
+            )
+        };
+        let (p, _) = with_suggest(r#","suggest":["@","/"]"#).unwrap();
+        assert_eq!(p.protocol.unwrap().suggest, ["@", "/"]);
+        for bad in [r#","suggest":["!"]"#, r#","suggest":["@","@"]"#] {
+            assert!(with_suggest(bad).is_err(), "{bad}");
         }
     }
 

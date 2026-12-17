@@ -1868,7 +1868,90 @@ function stopTyping() {
   view.typingSent = null;
 }
 
+/** Podpowiedzi wtyczki sieci w polu pisania (`protocol.suggest`, od 0.9.8): fragment po znaku (`@`, `/`, `:`, `#`)
+ * idzie do wtyczki, lista wraca zdarzeniem `chat-suggestions`; strzałki wybierają, Enter/Tab wstawia, Esc zamyka. */
+const suggest = { request: 0, token: null, items: [], i: 0, timer: 0, box: null };
+function suggestTriggers(c) {
+  const p = c && (c.room ? Hejka.roomProtocolOf(c.jid) : Hejka.protocolOf(c.jid));
+  return p && p.suggest && p.suggest.length ? p.suggest : null;
+}
+function suggestToken(input, triggers) {
+  if (input.selectionStart !== input.selectionEnd) return null;
+  const pos = input.selectionStart;
+  const m = /(^|\s)(\S)([^\s]{0,64})$/u.exec(input.value.slice(0, pos));
+  if (!m || !triggers.includes(m[2])) return null;
+  return { trigger: m[2], text: m[3], start: pos - m[2].length - m[3].length, end: pos };
+}
+function closeSuggest() {
+  clearTimeout(suggest.timer);
+  suggest.token = null;
+  suggest.items = [];
+  if (suggest.box) suggest.box.hidden = true;
+}
+function renderSuggest() {
+  if (!suggest.box) {
+    suggest.box = h("div", { class: "suggest-list", role: "listbox" });
+    document.body.append(suggest.box);
+  }
+  const box = suggest.box;
+  if (!suggest.token || !suggest.items.length) return (box.hidden = true);
+  const r = $("#input").getBoundingClientRect();
+  Object.assign(box.style, { left: `${r.left}px`, bottom: `${window.innerHeight - r.top + 4}px`, width: `${r.width}px` });
+  box.replaceChildren(...suggest.items.map((it, k) => h("div", {
+    class: k === suggest.i ? "suggest-item selected" : "suggest-item", role: "option",
+    onmousedown: (ev) => { ev.preventDefault(); applySuggest(k); },
+  }, h("span", { class: "suggest-label" }, it.label), it.description ? h("span", { class: "suggest-desc dim" }, it.description) : "")));
+  box.hidden = false;
+}
+function applySuggest(k) {
+  const it = suggest.items[k];
+  const t = suggest.token;
+  const input = $("#input");
+  if (!it || !t) return closeSuggest();
+  const v = input.value;
+  const after = v.slice(t.end);
+  const insert = it.insert + (after.startsWith(" ") ? "" : " ");
+  input.value = v.slice(0, t.start) + insert + after;
+  const pos = t.start + insert.length;
+  input.setSelectionRange(pos, pos);
+  closeSuggest();
+  input.focus();
+}
+function askSuggest() {
+  const c = current();
+  const triggers = suggestTriggers(c);
+  const t = triggers && suggestToken($("#input"), triggers);
+  if (!t) return closeSuggest();
+  suggest.token = t;
+  clearTimeout(suggest.timer);
+  suggest.timer = setTimeout(() => {
+    suggest.request = (suggest.request + 1) % 1000000000;
+    invoke("chat_suggest", { account: c.account, jid: c.jid, trigger: t.trigger, text: t.text, request: suggest.request })
+      .catch(() => closeSuggest());
+  }, 200);
+}
+listen("chat-suggestions", ({ request, items }) => {
+  if (request !== suggest.request || !suggest.token) return;
+  suggest.items = items || [];
+  suggest.i = 0;
+  renderSuggest();
+});
+// Klawisze listy podpowiedzi przed resztą obsługi pola (faza przechwytywania u rodzica).
+$("#input").parentElement.addEventListener("keydown", (ev) => {
+  if (ev.target !== $("#input") || !suggest.token || !suggest.items.length || !suggest.box || suggest.box.hidden) return;
+  const n = suggest.items.length;
+  if (ev.key === "ArrowDown" || ev.key === "ArrowUp") suggest.i = (suggest.i + (ev.key === "ArrowDown" ? 1 : n - 1)) % n;
+  else if (ev.key === "Enter" || ev.key === "Tab") applySuggest(suggest.i);
+  else if (ev.key === "Escape") closeSuggest();
+  else return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  if (suggest.token) renderSuggest();
+}, true);
+$("#input").addEventListener("blur", () => setTimeout(closeSuggest, 150));
+
 $("#input").addEventListener("input", () => {
+  askSuggest();
   if (!$("#input").value) return stopTyping();
   sendTyping("composing");
   clearTimeout(view.typingTimer);

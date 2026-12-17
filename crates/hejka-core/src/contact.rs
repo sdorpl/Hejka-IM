@@ -116,6 +116,10 @@ pub fn clean_status(s: &str) -> String {
         .to_owned()
 }
 
+/// Znaki, po których pole pisania prosi wtyczkę sieci o podpowiedzi (`protocol.suggest`, API 3,
+/// od 0.9.8): wzmianki, polecenia, emoji, kanały.
+pub const SUGGEST_TRIGGERS: [&str; 4] = ["@", "/", ":", "#"];
+
 /// Treść wiadomości: usuwa znaki sterujące poza `\n` i `\t`, przycina do [`MAX_MESSAGE`] bajtów
 /// na granicy znaku. Zwraca też, czy przycięto.
 pub fn clean_message(s: &str) -> (String, bool) {

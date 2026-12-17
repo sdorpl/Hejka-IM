@@ -320,6 +320,7 @@ pub fn run() {
             share::share_cancel,
             net::channels_get,
             net::chat_send,
+            net::chat_suggest,
             net::chat_typing,
             net::chat_attention,
             net::chat_read,

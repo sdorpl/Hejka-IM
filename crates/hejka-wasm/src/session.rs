@@ -46,6 +46,7 @@ mod open;
 mod room_list;
 mod rooms;
 mod store;
+mod suggest;
 mod userfile;
 mod ws;
 
@@ -457,6 +458,9 @@ struct Session {
     /// Chwila ostatniego polecenia użytkownika – do [`userfile::GRANT`] po nim wtyczka może
     /// poprosić o jedno okno pliku.
     file_grant: Option<Instant>,
+    /// Prośba o podpowiedzi pola pisania, na którą czeka okno (`suggest`, od 0.9.8) – tylko na
+    /// nią przyjmowana jest akcja `suggestions`.
+    suggest_pending: Option<u32>,
     /// Okno pliku czeka na użytkownika.
     user_file: Option<userfile::UserFile>,
     /// Chwila ostatniego polecenia użytkownika albo odpowiedzi w oknie wtyczki – po niej jedno
@@ -533,6 +537,7 @@ async fn run(
         invites: HashSet::new(),
         transfers: HashMap::new(),
         file_grant: None,
+        suggest_pending: None,
         user_file: None,
         gesture: None,
         keys: keypair::Keys::default(),
@@ -1113,6 +1118,13 @@ impl Session {
                         eprintln!("wtyczka {}: dialog-reply: {e}", self.cfg.plugin);
                         return;
                     }
+                }
+            }
+            // Podpowiedzi pola pisania (od 0.9.8): fragment po znaku z `protocol.suggest`.
+            Command::Plugin { name, data } if self.v3() && name == "suggest" => {
+                match self.suggest_request(&data) {
+                    Some(ev) => ev,
+                    None => return,
                 }
             }
             // Nowa konferencja z wybranymi kontaktami i odmowa zaproszenia (API 3, `rooms`).
@@ -1946,6 +1958,7 @@ impl Session {
             }
             // Przeczytane w innym programie na tym koncie: rozmowa (`from`) albo konferencja
             // (`room`, w której jesteśmy). Nieznaną konferencję pomijamy po cichu.
+            "suggestions" => self.suggestions(args)?,
             "read-elsewhere" => {
                 let peer = match (args.get("from"), args.get("room")) {
                     (Some(_), None) => self.jid(str_id(args, "from")?),

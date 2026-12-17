@@ -479,6 +479,7 @@ mod tests {
             network: Vec::new(),
             lan: Vec::new(),
             conversation: Vec::new(),
+            suggest: Vec::new(),
             icons: Default::default(),
             links: Default::default(),
             invisible: false,
