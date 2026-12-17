@@ -7,7 +7,7 @@ Licencja: **GPL-3.0** (`LICENSE`). Język rozmowy, dokumentacji i UI: **polski**
 <!-- tylko-claude -->
 ## Zasady pracy (oszczędność tokenów i anty-pętla)
 
-- **Nie czytaj całych plików** – najpierw `rg`/`grep`, potem `view_file` tylko na potrzebny zakres linii.
+- **Nie czytaj całych plików** – najpierw `rg`/`grep`, potem czytaj tylko potrzebny zakres linii.
 - **Testuj wąsko w trakcie pracy:** uruchamiaj wyłącznie `cargo check -p <crate>` lub `cargo test -p <crate> <nazwa_testu>`.
 - **Pełną bramkę uruchom RAZ na końcu** (przed oddaniem zadania / commitem): `tools/gate.sh` (wypisuje `GATE OK` lub pierwsze 30 linii błędu).
 - **Limit prób (STOP przy zapętleniu):** maksymalnie **3 próby** naprawy tego samego błędu kompilacji, testu lub UI. Jeśli po 3. próbie nadal nie działa – **zatrzymaj się**, opisz błąd i zaproponuj użytkownikowi dalsze kroki zamiast zgadywać dalej.
@@ -25,10 +25,8 @@ Licencja: **GPL-3.0** (`LICENSE`). Język rozmowy, dokumentacji i UI: **polski**
 - **Dokumentacja razem z kodem:** zmiana zachowania = aktualizacja `docs/PLAN.md` (✅/◐/☐/✖) i `docs/ANALIZA.md`.
 
 <!-- tylko-claude -->
-## Skille (ładuj tylko gdy potrzebne)
+## Skille
 
-- Zmiany w oknach / CSS / JS -> `.claude/skills/screenshots/SKILL.md`
-- Budowanie paczek / wydania / commity -> `.claude/skills/build-release/SKILL.md`
-- Analiza zachowania AQQ (DFM, `.lng`, REA) -> `.claude/skills/aqq-analysis/SKILL.md`
-- Zlecanie zadań Gemini (`agy-delegate`) -> `.claude/skills/gemini-delegate/SKILL.md`
+Skille projektu są w `.claude/skills/` i ładują się same po opisie (nie trzeba ich tu wymieniać).
+Przebieg etapu planu: `stage-workflow`; wydanie: `build-release` + `release-hosting`; telefon: `phone-testing`.
 <!-- /tylko-claude -->

@@ -1,15 +1,34 @@
 ---
 name: mobile-shared-ui
-description: Tworzenie i dostosowanie wspólnego UI dla desktopu (Linux, Windows, macOS) i mobile (Android) w app/ui/. Używaj przy zmianach layoutu, nawigacji i responsywności.
+description: Wspólne UI dla desktopu (Linux, Windows, macOS) i Androida w app/ui/ oraz różnice platform w Tauri 2 (app/src/platform.rs, app/capabilities/). Używaj przy zmianach layoutu, nawigacji, responsywności, okien i uprawnień.
 ---
 
-# Wspólne UI Desktop + Mobile (`app/ui/`)
+# Wspólne UI Desktop + Android
 
-1. **Jedna baza UI (`app/ui/`):** unikaj duplikowania widoków HTML/JS osobno dla Androida – stosuj responsywny CSS (media queries, safe-area insets, elastyczne kontenery) oraz klasy platformowe.
-2. **Różnice okien:** Tauri na Androidzie działa w jednym oknie, a na desktopie w wielu oknach – logikę otwierania/zarządzania oknami izoluj w `app/src/platform.rs`, a po stronie JS sprawdzaj tryb okna zamiast zakładać desktopowe multi-window.
-3. **Ergonomia dotyku i klawiatury:**
-   - Elementy interaktywne min. 40–44 px wysokości/celu dotyku w trybie mobilnym.
-   - Brak polegania wyłącznie na `:hover` lub prawym przycisku myszy (zapewnij akcje kontekstowe także pod dotyk).
-4. **Testy po zmianie:**
-   - Desktop: `tools/screenshots.sh <scenariusz_zmienionego_okna>`
-   - Android: `tools/build-android.sh --debug --target aarch64` (tylko gdy wymagana weryfikacja mobilna).
+## Platformy (Tauri 2)
+
+- `crates/` bez zależności od OS; różnice okien i platform tylko w `app/src/platform.rs`.
+- Uprawnienia Tauri: `app/capabilities/`. Kod Androida (Kotlin): `packaging/android/*.kt`.
+- Desktop ma wiele okien, Android jedno – okna to „widoki” na stosie (`views_*` w rdzeniu). JS sprawdza tryb
+  okna, nie zakłada multi-window. Systemowe Wstecz = `window.__hejkaBack()`.
+- Kompilacja: `cargo check -p hejka-app`.
+
+## Nowe UI telefonu (decyzje użytkownika – nie pytaj ponownie)
+
+- Nowe układy telefonu **wyłącznie** pod `html.touch-modern` (opcja `touch.modern`, domyślnie wyłączona).
+  Domyślne UI telefonu i wygląd na PC bez zmian.
+- Pasek widoków na dole; menu kompaktowe jako rozwijane sekcje; bez „pociągnij, by odświeżyć”;
+  przesunięcie kontaktu w prawo = Napisz, w lewo = wizytówka.
+- Ustawienia na telefonie zapisują się od razu (bez OK/Zastosuj). Wstecz na dnie stosu = ekran główny,
+  połączenie zostaje; wyjście tylko przez „Zakończ”.
+- „Czaty” = przełącznik „Moje | Przeglądaj”; archiwum = jedna przewijana historia z nagłówkami dat.
+- Plan przepisania widoków: `docs/PLAN.md` § 12d.
+
+## Zasady
+
+1. Jedna baza `app/ui/` – bez osobnych widoków HTML/JS dla Androida; responsywny CSS, safe-area, klasy platformowe.
+2. Cele dotyku min. 44 px; nic tylko pod `:hover` lub prawym przyciskiem (akcje kontekstowe także pod dotyk).
+3. W ramkach widoków CSP blokuje inline `<style>` – style w plikach CSS.
+4. Testy po zmianie:
+   - Desktop: `tools/screenshots.sh <scenariusz>` (skill `screenshots`; scenariusze telefonu np. `telefon`, `telefon-okna`).
+   - Android: emulator x86_64 – skill `phone-testing`.

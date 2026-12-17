@@ -1,21 +1,25 @@
 ---
 name: wasm-plugins
-description: Praca nad hostem wtyczek WASM (crates/hejka-wasm/) oraz budowaniem wtyczek GG/IRC/EMLAN. Używaj przy zmianach w API wtyczek i skryptach build-*.sh.
+description: Praca nad hostem wtyczek (WASM w crates/hejka-wasm/, JS w Web Workerze), API wtyczek i budowaniem dodatków GG/IRC/EMLAN/Discord. Używaj przy zmianach w API wtyczek i skryptach build-*.sh.
 ---
 
-# Wtyczki WASM (`hejka-wasm`)
+# Wtyczki (`hejka-wasm`, API wtyczek)
 
 - **Testy hosta wtyczek:**
   ```bash
-  cargo test -p hejka-wasm
+  cargo test -p hejka-wasm <nazwa_testu>
   ```
   *(W `Cargo.toml` `wasmi` ma `opt-level = 3` w profilu `dev`, żeby testy nie trwały minut).*
-- **Budowanie i pakowanie wtyczek:**
-  - `tools/build-gg.sh`
-  - `tools/build-irc.sh`
-  - `tools/build-emlan.sh`
-  - `tools/pack-addon.py`
+- **Dodatki sieci żyją w osobnych repozytoriach** (budowane do wspólnego `target/`):
+  - GG: `../Hejka-GG` (na `../libgadu-rs`) – `tools/build-gg.sh` (`HEJKA_GG_DIR` zmienia ścieżkę; buduje też `hejka-gg-testserver`).
+  - IRC: `../Hejka-IRC` – `tools/build-irc.sh`; EMLAN: `tools/build-emlan.sh`.
+  - Discord: `../Hejka-Discord` (na `../libdiscord-rs`).
+  - Budowa dodatku podbija jego `Cargo.lock` do wersji Hejka IM – cofnij tę zmianę w repo dodatku.
+  - Pakowanie i wydanie dodatku: skill `addon-release`.
+- **Wtyczka testowa „Przekaźnik”:** `crates/hejka-net-demo` + serwer `tools/relay-peer.py` (scenariusze w `tools/screenshots.sh`).
+- **Zmiana API:** opis w `docs/WTYCZKI.md`, potem `python3 -I tools/sdk-site.py` (→ `docs/sdk.html`).
+  Nowe pola/akcje są rozpoznawalne po `host.version` w zdarzeniu `start` – wpisz, od której wersji programu działają.
 - **Zasady:**
-  - Wtyczki mają działać na każdej platformie (w tym Android).
+  - Wtyczki mają działać na każdej platformie (w tym Android); API niezależne od sposobu uruchamiania (JS/WASM).
   - Błąd lub panika wtyczki nie może zamykać okna ani połączenia aplikacji.
-  - Każda wiadomość mostu WASM przechodzi walidację na granicy danych.
+  - Każda wiadomość mostu wtyczki przechodzi walidację na granicy danych (+ test).

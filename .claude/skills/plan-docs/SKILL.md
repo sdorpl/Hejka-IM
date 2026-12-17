@@ -9,8 +9,11 @@ description: Praca z dużymi dokumentami projektu (docs/PLAN.md, docs/ANALIZA.md
    ```bash
    grep -n '^#' docs/PLAN.md
    ```
-   Potem wczytaj wyłącznie potrzebny zakres linii (`StartLine` / `EndLine`).
+   Potem czytaj wyłącznie potrzebny zakres linii.
 2. **Aktualizuj razem z kodem:**
    - Zmiana zachowania funkcji = aktualizacja statusu w `docs/PLAN.md` (`✅` / `◐` / `☐` / `✖`) oraz opisu w `docs/ANALIZA.md`.
    - Zmiana budowy lub obsługiwanych platform = aktualizacja `README.md`.
+   - Zmiana API wtyczek = `docs/WTYCZKI.md` + `python3 -I tools/sdk-site.py` (generuje `docs/sdk.html`, nie edytuj go ręcznie).
+   - Zmiana formatu dodatków / skórek = `docs/DODATKI.md` (kontrakt skórek: `tools/skin-contract-doc.py`).
 3. **Odstępstwa od AQQ:** każde odstępstwo od wzorca AQQ 3.0.2.82 wymaga krótkiego uzasadnienia w `docs/PLAN.md`.
+4. **Cudze fragmenty:** w `docs/PLAN.md` bywają niezacommitowane zmiany równoległej pracy – commituj tylko własne.
