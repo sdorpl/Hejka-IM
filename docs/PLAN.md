@@ -860,6 +860,9 @@ Model: wtyczki JS w Web Workerze (decyzja 2026-12-07). Opis zachowania i wynik s
   i emotki przykładowe (`docs/przyklady/`, wbudowane) i `crates/hejka-net-demo` jako moduł testów hosta.
   Test `hejka-theme` `sdk_plugin_examples_install_and_load` i scenariusze zrzutów wtyczek czytają przykłady
   z SDK (`../Hejka-IM-SDK` albo `HEJKA_SDK`); bez SDK obok test wtyczek wypisuje ostrzeżenie i nic nie sprawdza.
+  Synchronizacja (2026-12-17): `tools/sync-sdk.py` kopiuje do SDK `tools/pack-addon.py` i „Przekaźnika”
+  (`crates/hejka-net-demo/src/lib.rs` → `examples/przekaznik/src/lib.rs`), wpisuje wersję programu i API wtyczek
+  (README SDK, `Cargo.toml` Przekaźnika) i odświeża `docs/sdk.html`; `--check` w `tools/gate.sh` (bez SDK – ostrzeżenie).
 - ◐ Wykonawca WASM w rdzeniu – wtyczki protokołowe (inne sieci), `crates/hejka-wasm` na `wasmi` (decyzja
   2026-12-08). Opis ABI, zdarzeń i akcji – SDK, `docs/WTYCZKI.md` § „Wtyczki protokołowe (WASM)”.
   - ✅ **Host WASM:** moduł `.wasm` z paczki `.hjk` (`plugin.module`, tylko binarny, do 8 MiB) w piaskownicy `wasmi`:

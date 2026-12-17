@@ -18,5 +18,6 @@ run_step "cargo fmt --check" cargo fmt --check
 run_step "cargo clippy" cargo clippy --all-targets -- -D warnings
 run_step "cargo test" cargo test
 run_step "sync-agents --check" tools/sync-agents.sh --check
+run_step "sync-sdk --check" python3 -I tools/sync-sdk.py --check
 
 echo "GATE OK"

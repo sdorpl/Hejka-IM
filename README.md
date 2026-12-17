@@ -79,6 +79,8 @@ tools/screenshots.sh target/release/hejka-im
   w `docs/przyklady/`, strona `docs/index.html`). Wtyczki – **osobne repozytorium SDK** `Hejka-IM-SDK`
   (https://github.com/sdorpl/Hejka-IM-SDK, lokalnie `../Hejka-IM-SDK`): opis API `docs/WTYCZKI.md`, strona
   `docs/sdk.html`, przykłady wtyczek JS i WASM w `examples/` – do pisania wtyczek nie trzeba kodu programu.
+  Części wspólne (narzędzie paczek, „Przekaźnik”, wersja programu i API) odświeża w SDK
+  `python3 -I tools/sync-sdk.py`; bramka sprawdza zgodność (`--check`).
 - Wtyczki działają w Web Workerach okna listy (`app/ui/plugins.js`), akcje sprawdza i wykonuje rdzeń
   (`app/src/plugins.rs`); `hejka-im --bez-wtyczek` uruchamia program bez wtyczek.
 - `crates/hejka-wasm`: wykonawca wtyczek protokołowych WASM (`wasmi`, limity pamięci i czasu) i sesja konta

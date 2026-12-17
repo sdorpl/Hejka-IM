@@ -17,7 +17,8 @@ description: Praca nad hostem wtyczek (WASM w crates/hejka-wasm/, JS w Web Worke
   - Budowa dodatku podbija jego `Cargo.lock` do wersji Hejka IM – cofnij tę zmianę w repo dodatku.
   - Pakowanie i wydanie dodatku: skill `addon-release`.
 - **Wtyczka testowa „Przekaźnik”:** `crates/hejka-net-demo` + serwer `tools/relay-peer.py` (scenariusze w `tools/screenshots.sh`).
-- **Zmiana API:** opis w `../Hejka-IM-SDK/docs/WTYCZKI.md`, potem tam `python3 -I tools/sdk-site.py` (→ `docs/sdk.html`); przykłady wtyczek – `../Hejka-IM-SDK/examples/` (test `hejka-theme` `sdk_plugin_examples_install_and_load`).
+- **Zmiana API:** opis w `../Hejka-IM-SDK/docs/WTYCZKI.md`, potem tam `python3 -I tools/sdk-site.py` (→ `docs/sdk.html`); przykłady wtyczek – `../Hejka-IM-SDK/examples/` (test `hejka-theme` `sdk_plugin_examples_install_and_load`). Zmiana `crates/hejka-net-demo`, `tools/pack-addon.py`,
+  wersji programu albo `plugin::API` → `python3 -I tools/sync-sdk.py` i commit w SDK (bramka sprawdza `--check`).
   Nowe pola/akcje są rozpoznawalne po `host.version` w zdarzeniu `start` – wpisz, od której wersji programu działają.
 - **Zasady:**
   - Wtyczki mają działać na każdej platformie (w tym Android); API niezależne od sposobu uruchamiania (JS/WASM).

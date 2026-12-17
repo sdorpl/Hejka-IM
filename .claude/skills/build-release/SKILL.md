@@ -8,6 +8,7 @@ description: Budowanie paczek dla Linux, Android i Windows oraz zasady commitowa
 ## Przed wydaniem
 
 - Wersja zgodna w `Cargo.toml` (`[workspace.package].version`) i `app/tauri.conf.json`.
+- Po podbiciu wersji: `python3 -I tools/sync-sdk.py` (wersja programu w SDK) i commit w `../Hejka-IM-SDK`.
 - Buduj z czystego drzewa. Gdy w głównym drzewie są cudze, niezacommitowane zmiany – osobny worktree
   (np. `/srv/build/hejka-wt-<wersja>`, `target` jako dowiązanie do wspólnego katalogu budowy); świeży worktree
   nie ma wygenerowanych plików `app/gen/android` – skopiuj je z głównego drzewa.
