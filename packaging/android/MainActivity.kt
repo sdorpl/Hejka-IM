@@ -5,6 +5,12 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ColorFilter
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -19,6 +25,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 
 /**
  * Aktywność Hejka IM: odstęp od pasków systemu i klawiatury ekranowej, systemowe Wstecz (najpierw okno –
@@ -57,6 +64,45 @@ class MainActivity : TauriActivity() {
   }
 
   private var webViewRef: WebView? = null
+
+  /**
+   * Pasy pod paskiem stanu i nawigacji (odstęp treści od pasków – tło widoku treści): górna połowa kolorem
+   * górnej części widoku, dolna – dolnej; ikony systemu jasne albo ciemne według jasności koloru (etap 12d M3.9).
+   */
+  private class SplitColor(var top: Int, var bottom: Int) : Drawable() {
+    private val paint = Paint()
+    override fun draw(canvas: Canvas) {
+      val b = bounds
+      val mid = b.top + b.height() / 2
+      paint.color = top
+      canvas.drawRect(b.left.toFloat(), b.top.toFloat(), b.right.toFloat(), mid.toFloat(), paint)
+      paint.color = bottom
+      canvas.drawRect(b.left.toFloat(), mid.toFloat(), b.right.toFloat(), b.bottom.toFloat(), paint)
+    }
+    override fun setAlpha(alpha: Int) {}
+    override fun setColorFilter(colorFilter: ColorFilter?) {}
+    @Deprecated("Drawable API") override fun getOpacity(): Int = PixelFormat.OPAQUE
+  }
+
+  private fun isLight(rgb: Int): Boolean =
+    (0.299 * Color.red(rgb) + 0.587 * Color.green(rgb) + 0.114 * Color.blue(rgb)) > 150
+
+  fun setBarColors(top: Int, bottom: Int) {
+    val t = Color.rgb(Color.red(top), Color.green(top), Color.blue(top))
+    val b = Color.rgb(Color.red(bottom), Color.green(bottom), Color.blue(bottom))
+    findViewById<View>(android.R.id.content).background = SplitColor(t, b)
+    val c = WindowInsetsControllerCompat(window, window.decorView)
+    c.isAppearanceLightStatusBars = isLight(t)
+    c.isAppearanceLightNavigationBars = isLight(b)
+  }
+
+  fun resetBarColors() {
+    findViewById<View>(android.R.id.content).background = null
+    val c = WindowInsetsControllerCompat(window, window.decorView)
+    val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    c.isAppearanceLightStatusBars = !night
+    c.isAppearanceLightNavigationBars = !night
+  }
 
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)

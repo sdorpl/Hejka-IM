@@ -2771,8 +2771,35 @@ domyślnymi w `skin-contract.json`. Każde okno – funkcja `mobileLayout()` w s
 - ☐ **R5 – narzędzia:** import/eksport, certyfikat, zadania, ulubione, wygląd; Konsola, Usługi, Ad-Hoc,
   Transporty – używalne, pod „Zaawansowane”.
 - ☐ **R6 – „Czaty”: Moje | Przeglądaj.**
-- ☐ **M3 – rozmowa** (po R0, równolegle): bez samoczynnej klawiatury, błąd wysyłki w rozmowie, ☰ zawsze
-  widoczny, poziomo z klawiaturą, emotki, wiadomość głosowa.
+- ✅ **M3 – rozmowa** (2026-12-17, przed R0 na prośbę użytkownika; tylko nowy interfejs `touch-modern`, poza
+  nazwą pokoju). Sprawdzone na emulatorze (Android 16, kopia `pl.hejka.im.test`, serwer testowy): rozmowa
+  z listy bez klawiatury, gest „Napisz” z klawiaturą, „☰” i brak zakładek przy jednej rozmowie, zakładki przy
+  dwóch, napis pustej rozmowy, emotki nad polem, błąd wysyłki z „Ponów” (wysłane po udostępnieniu serwera plików),
+  pasek nagrywania (Anuluj, Odsłuchaj, Wyślij), pokój „Ogólny” z serwera, krótki pasek komunikatu, ciemne pasy
+  pod paskami systemu; poziomo z klawiaturą i bez. ☐ Telefon ARM.
+  - ✅ M3.1 Bez samoczynnej klawiatury: pole dostaje fokus tylko po „Napisz” (polecenie, gest w prawo, „Nowa
+    rozmowa” – znacznik `__hejkaWriteAt` okna głównego, ważny 5 s, kasowany po udanym fokusie, bo wczytana
+    zawczasu ramka bywa jeszcze ukryta) albo dotknięciu pola; nie przy dotknięciu wiersza, powiadomieniu ani
+    zmianie zakładki. Osobne okno rozmowy (komputer, test telefonu na komputerze) – jak dotąd.
+  - ✖ M3.2 „Wyślij” w starym interfejsie – nie (decyzja P1: zmiany tylko w nowym; tam „Wyślij” już jest).
+  - ✅ M3.3 Wysyłane pliki w rozmowie: dymek z postępem, a po błędzie – „Nie wysłano: …” z „Ponów” i „Usuń”.
+    Nieudana wysyłka przez serwer plików zachowuje plik tymczasowy (`Transfer.retry`) do ponowienia
+    (`transfer_retry`), usunięcia wpisu albo następnego uruchomienia; test `failed_server_uploads_keep_file_for_retry`.
+    Komunikaty okna głównego także jako krótki pasek na dole ekranu (4 s, nad widokami); wpis w „Powiadomieniach”
+    zostaje.
+  - ✅ M3.4 „☰” w nagłówku rozmowy zawsze (także przy jednej rozmowie) – odpowiednik gestu od krawędzi.
+  - ✅ M3.5 Jedna rozmowa – bez paska zakładek (Znajdź / Zamknij zakładkę w „⋯”), bez stopki z godziną. Poziomo:
+    363 px z przeglądu to ekran bez klawiatury (stary interfejs z zakładkami i stopką) – w nowym mieści wiadomości,
+    pole i narzędzia; z klawiaturą zostaje ok. 126 px i działa dotychczasowy układ niski (< 320 px) – próg bez
+    zmian (emulator, 2026-12-17).
+  - ✅ M3.6 Emotki: panel nad polem pisania (nie na nim), zostaje otwarty po wyborze (kilka emotek, bez
+    klawiatury), zestawy i komórki ≥ 44 px; znak emoji zamiast kodu – opcja „Wstawiaj do wiadomości” (wcześniej).
+  - ✅ M3.7 Wiadomość głosowa: pasek nagrywania nad polem – migająca kropka, czas, „Anuluj”, „Odsłuchaj”,
+    „Wyślij” (od razu); odsłuch – odtwarzacz i „Wyślij/Usuń” ≥ 44 px; pole pisania zostaje widoczne.
+  - ✅ M3.8 Pusta rozmowa – „Napisz pierwszą wiadomość.” (pokój – „Brak wiadomości w tym pokoju.”); nagłówek
+    pokoju (wszędzie): nazwa z ulubionych albo z serwera (disco#info, tożsamość „conference”) zamiast „#adres”.
+  - ✅ M3.9 Pasy pod paskiem stanu i nawigacji w kolorze góry i dołu widoku, ikony jasne/ciemne według tła
+    (`system_bars`, `MainActivity.setBarColors`; test `bar_colors_only_hex_rgb`); bez nowego interfejsu – motyw.
 - ☐ **R7 – sprzątanie:** reguły `.mobile` z plików okien do `mobile.css`, skórki przykładowe na telefonie, test
   na telefonie ARM.
 - **Kolejność:** M1 → domyślne ustawienia → R0 → R1 → R2 → R3 → R4 → R5 → R6 → R7; M3 równolegle po R0. Po każdym

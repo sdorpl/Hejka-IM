@@ -651,6 +651,33 @@ pub fn back_state(app: AppHandle, enabled: bool) {
     let _ = (app, enabled);
 }
 
+/// Kolor `#rrggbb` (małe albo wielkie litery) jako 0xRRGGBB; inny zapis – `None`.
+fn bar_color(s: &str) -> Option<i32> {
+    let hex = s.strip_prefix('#')?;
+    if hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    i32::from_str_radix(hex, 16).ok()
+}
+
+/// Kolory pod paskiem stanu i nawigacji zgodne z widokiem (nowy interfejs telefonu, etap 12d M3.9):
+/// `top`, `bottom` – `#rrggbb`; oba puste – wygląd motywu. Tylko Android; na komputerze – nic.
+#[tauri::command]
+pub fn system_bars(app: AppHandle, top: String, bottom: String) -> Result<(), String> {
+    let colors = match (top.is_empty(), bottom.is_empty()) {
+        (true, true) => None,
+        _ => Some((
+            bar_color(&top).ok_or("Nieprawidłowy kolor")?,
+            bar_color(&bottom).ok_or("Nieprawidłowy kolor")?,
+        )),
+    };
+    #[cfg(target_os = "android")]
+    android::set_bars(&app, colors);
+    #[cfg(not(target_os = "android"))]
+    let _ = (app, colors);
+    Ok(())
+}
+
 /// Widok zamknięty w oknie głównym (Wstecz, „Zamknij” w widoku) – tylko Android.
 #[tauri::command]
 pub fn view_closed(app: AppHandle, label: String) {
@@ -1345,6 +1372,19 @@ mod android {
         unrestricted: bool,
     }
 
+    /// Kolory pasów pod paskami systemu (`MainActivity.setBarColors`); `None` – wygląd motywu.
+    pub fn set_bars(app: &AppHandle, colors: Option<(i32, i32)>) {
+        if let Some(handle) = plugin(app) {
+            std::thread::spawn(move || {
+                let args = match colors {
+                    Some((top, bottom)) => serde_json::json!({ "top": top, "bottom": bottom }),
+                    None => serde_json::json!({ "reset": true }),
+                };
+                let _ = handle.run_mobile_plugin::<serde_json::Value>("setBarColors", args);
+            });
+        }
+    }
+
     /// Obsługa Wstecz programu włączona albo nie (`MainActivity.setBackEnabled`).
     pub fn set_back(app: &AppHandle, enabled: bool) {
         if let Some(handle) = plugin(app) {
@@ -1816,6 +1856,24 @@ pub fn set_unread_badge(app: &AppHandle, messages: u32, events: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bar_colors_only_hex_rgb() {
+        assert_eq!(bar_color("#1a1f30"), Some(0x1a1f30));
+        assert_eq!(bar_color("#FFFFFF"), Some(0xffffff));
+        for bad in [
+            "",
+            "1a1f30",
+            "#1a1f3",
+            "#1a1f300",
+            "#1a1g30",
+            "rgb(1,2,3)",
+            "#+1a1f3",
+            "# 1a1f3",
+        ] {
+            assert_eq!(bar_color(bad), None, "{bad}");
+        }
+    }
 
     #[test]
     fn opening_size_scaled_and_bounded() {

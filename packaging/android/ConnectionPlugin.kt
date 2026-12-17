@@ -56,6 +56,14 @@ class BackArgs {
   var enabled: Boolean = true
 }
 
+/** Kolory pasów pod paskiem stanu i nawigacji (0xRRGGBB); `reset` – wygląd motywu aktywności. */
+@InvokeArg
+class BarColorsArgs {
+  var top: Int = 0
+  var bottom: Int = 0
+  var reset: Boolean = false
+}
+
 @InvokeArg
 class WriteContentArgs {
   var uri: String = ""
@@ -260,6 +268,16 @@ class ConnectionPlugin(private val activity: Activity) : Plugin(activity) {
   fun setBackEnabled(invoke: Invoke) {
     val args = invoke.parseArgs(BackArgs::class.java)
     MainActivity.setBackEnabled(args.enabled)
+    invoke.resolve()
+  }
+
+  /** Kolory pod paskami systemu zgodne z widokiem (nowy interfejs telefonu, etap 12d M3.9). */
+  @Command
+  fun setBarColors(invoke: Invoke) {
+    val args = invoke.parseArgs(BarColorsArgs::class.java)
+    MainActivity.current()?.let { a ->
+      a.runOnUiThread { if (args.reset) a.resetBarColors() else a.setBarColors(args.top, args.bottom) }
+    }
     invoke.resolve()
   }
 

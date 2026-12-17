@@ -85,6 +85,9 @@ pub struct Transfer {
     pub started: i64,
     /// Bajty na sekundę (średnio od początku).
     pub speed: u64,
+    /// Nieudana wysyłka przez serwer plików z zachowanym plikiem – okno rozmowy pokazuje „Ponów”
+    /// (`transfer_retry`; etap 12d M3.3).
+    pub retry: bool,
     #[serde(skip)]
     delivery: Option<Delivery>,
     #[serde(skip)]
@@ -164,7 +167,11 @@ impl Files {
         while list.len() >= MAX_TRANSFERS {
             match list.iter().position(|t| t.state.done()) {
                 Some(i) => {
-                    list.remove(i);
+                    if let Some(t) = list.remove(i)
+                        && t.retry
+                    {
+                        cleanup(&t);
+                    }
                 }
                 None => break,
             }
@@ -411,12 +418,77 @@ fn fail(app: &AppHandle, id: u64, reason: &str) {
     let t = files.update(id, |t| {
         t.state = TransferState::Failure;
         t.error = reason.to_owned();
+        t.retry = keeps_for_retry(t) && t.path.as_deref().is_some_and(|p| Path::new(p).is_file());
     });
     if let Some(t) = t {
-        cleanup(&t);
+        if !t.retry {
+            cleanup(&t);
+        }
         let _ = app.emit("notice", format!("{}: {reason}", t.name));
     }
     changed(app);
+}
+
+/// Czy nieudana wysyłka zachowuje plik do ponowienia: własny plik tymczasowy wysyłany przez serwer plików
+/// (obrazek, plik, adres). Odbiór, wysyłka bezpośrednia i pliki sieci z wtyczek – bez ponowienia. Plik
+/// znika przy usunięciu wpisu, przy ponowieniu albo przy następnym uruchomieniu (`clean_temp`).
+fn keeps_for_retry(t: &Transfer) -> bool {
+    !t.incoming
+        && t.temp
+        && t.state == TransferState::Failure
+        && matches!(
+            t.delivery,
+            Some(Delivery::Image | Delivery::File | Delivery::Url)
+        )
+}
+
+/// Ponawia nieudaną wysyłkę (okno rozmowy, „Ponów”): ten sam plik, rozmówca i forma doręczenia, nowy wpis
+/// transferu w miejsce starego.
+#[tauri::command]
+pub fn transfer_retry(app: AppHandle, id: u64) -> Result<(), String> {
+    let files = app.state::<Files>();
+    let old = {
+        let mut list = lock(&files.transfers);
+        let i = list
+            .iter()
+            .position(|t| t.id == id && t.retry)
+            .ok_or("Tej wysyłki nie można ponowić")?;
+        list.remove(i).ok_or("Tej wysyłki nie można ponowić")?
+    };
+    let (Some(path), Some(delivery)) = (old.path.clone(), old.delivery) else {
+        return Err("Tej wysyłki nie można ponowić".into());
+    };
+    let path = PathBuf::from(path);
+    let mut head = Vec::with_capacity(64);
+    let read = std::fs::File::open(&path).and_then(|f| {
+        use std::io::Read;
+        f.take(64).read_to_end(&mut head)
+    });
+    if read.is_err() {
+        changed(&app);
+        return Err("Plik do ponownej wysyłki już nie istnieje".into());
+    }
+    let new_id = files.next_id();
+    lock(&files.staged).insert(
+        new_id,
+        Staged {
+            id: new_id,
+            name: old.name.clone(),
+            size: old.size,
+            image: media::sniff(&head),
+            too_big: false,
+            path,
+        },
+    );
+    changed(&app);
+    file_send(
+        app.clone(),
+        old.account,
+        old.jid.clone(),
+        new_id,
+        delivery,
+        None,
+    )
 }
 
 fn cleanup(t: &Transfer) {
@@ -764,6 +836,7 @@ pub fn file_send(
         url: None,
         started: now(),
         speed: 0,
+        retry: false,
         delivery: Some(delivery),
         clock: None,
         temp: true,
@@ -916,6 +989,7 @@ pub fn file_download(app: AppHandle, account: u32, jid: String, url: String) -> 
         url: Some(url.clone()),
         started: now(),
         speed: 0,
+        retry: false,
         delivery: None,
         clock: Some(Instant::now()),
         temp: false,
@@ -1006,8 +1080,11 @@ pub fn transfer_remove(app: AppHandle, id: u64) {
         return;
     }
     let mut list = lock(&files.transfers);
-    if let Some(i) = list.iter().position(|t| t.id == id && t.state.done()) {
-        list.remove(i);
+    if let Some(i) = list.iter().position(|t| t.id == id && t.state.done())
+        && let Some(t) = list.remove(i)
+        && t.retry
+    {
+        cleanup(&t);
     }
     drop(list);
     changed(&app);
@@ -1016,7 +1093,12 @@ pub fn transfer_remove(app: AppHandle, id: u64) {
 /// Usuwa z listy zakończone transfery (wzór: „Usuń zakończone”).
 #[tauri::command]
 pub fn transfers_clear_done(app: AppHandle) {
-    lock(&app.state::<Files>().transfers).retain(|t| !t.state.done());
+    lock(&app.state::<Files>().transfers).retain(|t| {
+        if t.state.done() && t.retry {
+            cleanup(t);
+        }
+        !t.state.done()
+    });
     changed(&app);
 }
 
@@ -1284,6 +1366,7 @@ pub fn plugin_file_offer(
         url: None,
         started: now(),
         speed: 0,
+        retry: false,
         delivery: None,
         clock: None,
         temp: true,
@@ -1645,6 +1728,7 @@ fn send_plugin_file(
         url: None,
         started: now(),
         speed: 0,
+        retry: false,
         delivery: Some(Delivery::File),
         clock: None,
         temp: true,
@@ -1690,6 +1774,7 @@ fn send_direct_file(
         url: None,
         started: now(),
         speed: 0,
+        retry: false,
         delivery: Some(Delivery::Direct),
         clock: None,
         temp: true,
@@ -1866,6 +1951,49 @@ pub async fn open_avatar_editor(app: AppHandle, account: u32) -> Result<(), Stri
 
 #[cfg(test)]
 mod tests {
+
+    /// Wysyłka do testu ponowienia: własny plik tymczasowy przez serwer plików, nieudana.
+    fn failed_upload(delivery: Option<super::Delivery>) -> super::Transfer {
+        super::Transfer {
+            id: 1,
+            incoming: false,
+            account: 1,
+            jid: "ola@hejka.test".into(),
+            name: "a.png".into(),
+            size: 3,
+            done: 0,
+            state: super::TransferState::Failure,
+            error: "Błąd połączenia".into(),
+            path: Some("/nie/ma".into()),
+            url: None,
+            started: 0,
+            speed: 0,
+            retry: false,
+            delivery,
+            clock: None,
+            temp: true,
+        }
+    }
+
+    #[test]
+    fn failed_server_uploads_keep_file_for_retry() {
+        use super::{Delivery, TransferState, keeps_for_retry};
+        for d in [Delivery::Image, Delivery::File, Delivery::Url] {
+            assert!(keeps_for_retry(&failed_upload(Some(d))));
+        }
+        // Wysyłka bezpośrednia, bez formy doręczenia, odbiór, plik użytkownika, inny stan – bez ponowienia.
+        assert!(!keeps_for_retry(&failed_upload(Some(Delivery::Direct))));
+        assert!(!keeps_for_retry(&failed_upload(None)));
+        let mut t = failed_upload(Some(Delivery::File));
+        t.incoming = true;
+        assert!(!keeps_for_retry(&t));
+        let mut t = failed_upload(Some(Delivery::File));
+        t.temp = false;
+        assert!(!keeps_for_retry(&t));
+        let mut t = failed_upload(Some(Delivery::File));
+        t.state = TransferState::Aborted;
+        assert!(!keeps_for_retry(&t));
+    }
 
     #[test]
     fn network_images_only_of_its_domain() {

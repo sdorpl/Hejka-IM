@@ -2485,3 +2485,35 @@ i odrzucania zaproszeń z tej strony wzoru program nie ma.
 - Import i eksport kontaktów (wszędzie, poprawka 2026-12-17): zakładki okna mają identyfikator `#tabs` jak pasek
   widoków okna głównego, więc dostawały jego reguły (przyciski po 42 px, tło paska) i napisy się zlepiały
   („ImportEksport Inne”); `services.css` przywraca w oknach usług wygląd zakładek.
+- Rozmowa w nowym interfejsie (etap 12d M3, 2026-12-17):
+  - Klawiatura nie wyskakuje sama: przy otwarciu rozmowy pole pisania dostaje fokus tylko po „Napisz”
+    (polecenie w menu kontaktu, gest wiersza w prawo, „Nowa rozmowa”) – okno główne zostawia znacznik czasu
+    (`__hejkaWriteAt`, ważny 5 s), który czyta ramka rozmowy i kasuje po udanym fokusie (ramka wczytana zawczasu
+    bywa jeszcze ukryta – fokus ukrytego pola przepada, więc znacznik czeka na pokazanie widoku). Krótkie
+    przesunięcie system bierze za dotknięcie – rozmowa otwiera się wtedy do czytania. Dotknięcie wiersza, powiadomienie
+    i zmiana zakładki otwierają rozmowę do czytania; klawiatura – po dotknięciu pola.
+  - Wysyłane pliki bieżącej rozmowy – dymki po prawej na końcu wiadomości: nazwa, „Przygotowanie wysyłki…” albo
+    „Wysyłanie… 45%” z paskiem, po błędzie „Nie wysłano: <powód>” z „Ponów” i „Usuń”. Nieudana wysyłka przez
+    serwer plików (obrazek, plik, adres) zachowuje swój plik tymczasowy – „Ponów” (`transfer_retry`) wysyła go
+    jeszcze raz tą samą formą do tego samego rozmówcy (nowy wpis w Transferach), „Usuń” (albo usunięcie wpisu
+    w Transferach, „Usuń zakończone”) kasuje plik; przy starcie programu katalog plików tymczasowych i tak jest
+    czyszczony. Wysyłka bezpośrednia (Jingle) i pliki sieci z wtyczek – bez „Ponów”.
+  - Komunikaty okna głównego (błąd wysyłki, „Nie ma ostatnio zamkniętych zakładek.”) – także krótki pasek na
+    dole ekranu na 4 s, nad otwartym widokiem; wpis w „Powiadomieniach” zostaje.
+  - Nagłówek: „☰” zawsze (także przy jednej rozmowie). Przy jednej rozmowie bez paska zakładek, zawsze bez stopki
+    z godziną („pisze…” jest w nagłówku). Poziomo bez klawiatury widać wiadomości, pole i narzędzia; z klawiaturą
+    (ok. 126 px) – dotychczasowy układ niski (wiadomości, pole, „Wyślij”).
+  - Pusta rozmowa – napis „Napisz pierwszą wiadomość.” (pokój: „Brak wiadomości w tym pokoju.”).
+  - Emotki: panel nad polem pisania (dawniej przykrywał pole), po wyborze zostaje otwarty i nie wywołuje
+    klawiatury – można wstawić kilka; zamyka go dotknięcie poza panelem. Zestawy i komórki ≥ 44 px.
+  - Wiadomość głosowa: przycisk mikrofonu otwiera nad polem pasek nagrywania – migająca czerwona kropka, czas,
+    „Anuluj” (nagranie przepada), „Odsłuchaj” (zatrzymanie i odsłuch z „Wyślij/Usuń”), „Wyślij” (zatrzymanie
+    i wysyłka od razu). Limit długości jak dotąd. Mikrofon potrafi się włączać kilka sekund – kolejne dotknięcie
+    w tym czasie nie zaczyna drugiego nagrania (wszędzie).
+  - Pasek stanu i nawigacji systemu (Android 15+ rysuje program pod nimi): pasy pod nimi w kolorze góry i dołu
+    tego, co widać (nagłówek rozmowy, pasek widoku, dolny pasek – także ze skórki), ikony systemu jasne na
+    ciemnym tle i ciemne na jasnym; sprawdzane co 0,7 s, zmiana wysyłana do `MainActivity` (`system_bars`).
+    Wyłączenie nowego interfejsu przywraca wygląd motywu.
+- Nagłówek pokoju (nowy widok rozmowy, wszędzie – 2026-12-17): nazwa pokoju z ulubionych, a bez niej – z serwera
+  (disco#info pokoju, tożsamość „conference”, jedno zapytanie na pokój i okno), ta sama nazwa na karcie; do
+  odpowiedzi i gdy nazwa to sam adres – „#adres” (karta – nazwa rozmowy) jak dotąd.

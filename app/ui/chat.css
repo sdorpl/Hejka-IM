@@ -312,6 +312,13 @@ html.touch-modern #touch-send:disabled { opacity: 0.45; }
 html.touch-modern #toolbar { height: auto; gap: 4px; padding: 2px 4px; overflow-x: auto; }
 html.touch-modern #toolbar button { min-width: 48px; min-height: 44px; }
 html.touch-modern #tabs { height: 44px; }
+/* Nowy widok rozmowy w nowym interfejsie (etap 12d M3.5): przy jednej rozmowie bez paska zakładek (Znajdź
+   i Zamknij zakładkę są w „⋯” nagłówka, rozmowy – w „☰”), bez stopki z godziną („pisze…” jest w nagłówku). */
+html.touch-modern[data-hk-conv] body.single-chat #tabs, html.touch-modern[data-hk-conv] #chatbar { display: none; }
+/* Pusta rozmowa (etap 12d M3.8): napis na środku pola wiadomości – tylko w nowym interfejsie. */
+.empty-chat { display: none; }
+html.touch-modern .empty-chat { display: flex; align-items: center; justify-content: center; min-height: 60%;
+  padding: 24px; color: var(--hk-dim); font-size: 15px; text-align: center; }
 
 /* Telefon (oba interfejsy): zakładki z „×” i listą zakładek do dotknięcia (odpowiedniki Ctrl+W, Ctrl+Tab – lista
    zakładek zawsze widoczna), lista uczestników pokoju jako panel z przycisku „Uczestnicy”. */
@@ -478,3 +485,43 @@ html:not(.mobile) .ctx-item { min-height: 24px; padding: 0 10px; gap: 6px; font-
 html:not(.mobile) .ctx-item.thread { padding-left: 28px; }
 html:not(.mobile) .ctx-item:hover:not(:disabled) { background: var(--hk-card); color: var(--hk-fg); }
 html:not(.mobile) .ctx-badge { min-width: 16px; height: 16px; font-size: 10px; }
+
+/* Wysyłane pliki w rozmowie (nowy interfejs telefonu, etap 12d M3.3): dymek po prawej z nazwą, postępem albo
+   błędem i „Ponów”/„Usuń” (chat.js, `renderSending`). */
+.sending-box { display: none; }
+html.touch-modern .sending-box { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; padding: 4px 8px 8px; }
+html.touch-modern .sending { max-width: 85%; min-width: 60%; padding: 8px 10px; border: 1px solid var(--hk-card-border);
+  border-radius: 12px 12px 4px 12px; background: var(--hk-card); }
+html.touch-modern .sending.failed { border-color: var(--hk-error); }
+html.touch-modern .sending-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: bold; }
+html.touch-modern .sending-state { color: var(--hk-muted); font-size: 13px; overflow-wrap: anywhere; }
+html.touch-modern .sending.failed .sending-state { color: var(--hk-error); }
+html.touch-modern .sending-bar { height: 4px; margin-top: 6px; border-radius: 2px; background: var(--hk-bg-deep); overflow: hidden; }
+html.touch-modern .sending-bar > span { display: block; height: 100%; background: var(--hk-accent); }
+html.touch-modern .sending-actions { display: flex; gap: 8px; margin-top: 8px; }
+html.touch-modern .sending-actions .button { flex: 1 1 0; min-height: 44px; }
+
+/* Panel emotek w nowym interfejsie telefonu (etap 12d M3.6): nad polem pisania (chat.js), zestawy i komórki ≥ 44 px. */
+html.touch-modern #emots { height: min(260px, 45vh); border-radius: 12px 12px 0 0; }
+html.touch-modern .emots-tabs { height: 44px; overflow-x: auto; scrollbar-width: none; }
+html.touch-modern .emots-tabs button { flex: none; min-height: 36px; padding: 0 12px; }
+html.touch-modern .emots-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 4px; }
+html.touch-modern .emots-grid button { min-width: 44px; height: 44px; font-size: 24px; }
+
+/* Wiadomość głosowa w nowym interfejsie telefonu (etap 12d M3.7): nagrywanie – pasek nad polem pisania z czerwoną
+   kropką, czasem, „Anuluj”, „Odsłuchaj” i „Wyślij” (przyciski ≥ 44 px); odsłuch – odtwarzacz i „Wyślij/Usuń”
+   ≥ 44 px. Pole pisania zostaje widoczne (dolna część według treści). */
+html.touch-modern #voice-preview { flex-wrap: wrap; gap: 8px; padding: 8px; }
+html.touch-modern #voice-preview.recording > :not(#voice-rec) { display: none; }
+html.touch-modern #voice-rec:not([hidden]) { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+html.touch-modern #voice-rec .rec-dot { flex: none; width: 12px; height: 12px; border-radius: 50%; background: #e5484d;
+  animation: hk-blink 1s steps(2, start) infinite; }
+html.touch-modern #voice-rec-time { font-size: 18px; font-weight: bold; font-variant-numeric: tabular-nums; }
+html.touch-modern #voice-rec .rec-label { flex: 1 1 60%; color: var(--hk-muted); }
+/* Przyciski w drugim wierszu (etykieta zajmuje resztę pierwszego) – „Odsłuchaj” nie jest ucinane. */
+html.touch-modern #voice-rec .button { flex: 1 1 28%; min-width: 0; min-height: 44px; }
+html.touch-modern #voice-rec [data-tool=voice-send-now] { background: var(--hk-accent); border-color: var(--hk-accent); color: var(--hk-bg); }
+html.touch-modern #voice-audio { flex: 1 1 100%; height: 40px; }
+html.touch-modern #voice-preview > .button { flex: 1 1 0; min-height: 44px; }
+html.touch-modern :is(#voice-cancel, #voice-time) { display: none !important; }
+@media (prefers-reduced-motion: reduce) { html.touch-modern #voice-rec .rec-dot { animation: none; } }

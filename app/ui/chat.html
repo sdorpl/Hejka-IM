@@ -49,6 +49,15 @@
     </nav>
     <div id="compose-note" hidden><span id="compose-text"></span><button type="button" id="compose-cancel" title="Anuluj (Esc)">×</button></div>
     <div id="voice-preview" hidden>
+      <!-- Nowy interfejs telefonu: pasek nagrywania (etap 12d M3.7) – czas, Anuluj, Odsłuchaj, Wyślij. -->
+      <div id="voice-rec" hidden>
+        <span class="rec-dot" aria-hidden="true"></span>
+        <span id="voice-rec-time" role="timer">0:00</span>
+        <span class="rec-label">Nagrywanie</span>
+        <button type="button" data-tool="voice-cancel" class="button" title="Przerwij nagrywanie i usuń nagranie">Anuluj</button>
+        <button type="button" data-tool="voice-stop" class="button" title="Zatrzymaj i odsłuchaj przed wysłaniem">Odsłuchaj</button>
+        <button type="button" data-tool="voice-send-now" class="button" title="Zatrzymaj i od razu wyślij">Wyślij</button>
+      </div>
       <audio id="voice-audio" controls preload="auto"></audio>
       <button type="button" data-tool="voice-send" class="button" title="Wyślij nagranie do rozmówcy">Wyślij</button>
       <button type="button" data-tool="voice-discard" class="button" title="Usuń nagranie bez wysyłania">Usuń</button>

@@ -48,6 +48,9 @@ async function load() {
 /** Rozmowa ostatnio pokazana przez `render` (przerysowanie tej samej – bez przewijania). */
 var shown = null;
 
+/** Nazwy pokojów z serwera (disco#info) – nagłówek i karty (`roomTitle`, `tabName`; etap 12d M3.8). */
+const roomTitles = new Map();
+
 function render() {
   shown = view.active;
   renderTabs();
@@ -59,7 +62,14 @@ function render() {
 
 const tabStatus = (c) => (c.room ? (c.room.joined ? "available" : "unavailable") : c.availability);
 
+/** Nazwa na karcie: pokój XMPP z nazwą z serwera (nagłówek, `roomTitles`) – ta nazwa, inaczej nazwa rozmowy. */
+function tabName(c) {
+  return (c.room && !c.net && roomTitles.get(c.jid.toLowerCase())) || c.name;
+}
+
 function renderTabs() {
+  // Jedna rozmowa: nowy interfejs telefonu chowa pasek zakładek (chat.css; etap 12d M3.5).
+  document.body.classList.toggle("single-chat", view.chats.length < 2);
   $("#tab-strip").replaceChildren(...view.chats.map((c) => {
     const k = key(c);
     return h("div", {
@@ -68,7 +78,7 @@ function renderTabs() {
       onauxclick: (ev) => { if (ev.button === 1) closeTab(c); },
     },
     Hejka.stateDot(tabStatus(c), c.jid),
-    h("span", { class: "tab-name" }, c.unread ? `${c.name} (${c.unread})` : c.name),
+    h("span", { class: "tab-name" }, c.unread ? `${tabName(c)} (${c.unread})` : tabName(c)),
     ...tabBadges(c),
     h("button", { type: "button", class: "tab-close", title: "Zamknij",
       onclick: (ev) => { ev.stopPropagation(); closeTab(c); } }, "×"));
@@ -415,6 +425,34 @@ listen("chat-font-changed", (p) => {
 });
 // Włączenie albo wyłączenie nowego interfejsu (klasa `touch-modern`) – od razu.
 new MutationObserver(applyChatFont).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+
+/** Fokus pola pisania przy otwarciu rozmowy albo zmianie zakładki. Telefon w nowym interfejsie (etap 12d M3.1):
+ *  klawiatura nie wyskakuje sama – pole dostaje fokus tylko po „Napisz” (polecenie, gest w prawo, „Nowa
+ *  rozmowa” – okno główne zostawia znacznik `__hejkaWriteAt`, ważny 5 s, zużywany raz) albo dotknięciu pola. */
+function autoFocus() {
+  // Tylko rozmowa w ramce widoku (Android); osobne okno (komputer, test telefonu na komputerze) – jak dotąd.
+  let framed = false;
+  try { framed = window.parent !== window && !!window.frameElement; } catch {}
+  if (!framed || !document.documentElement.classList.contains("touch-modern")) {
+    $("#input").focus();
+    return;
+  }
+  // Znacznik kasowany dopiero po udanym fokusie: wczytana zawczasu, jeszcze ukryta ramka (fokus ukrytego pola
+  // przepada) zostawia go dla `hejkaViewShown`; przy wsuwaniu widoku – ponowienia do 1,5 s.
+  const fresh = () => {
+    try { return Date.now() - (Number(window.parent.__hejkaWriteAt) || 0) < 5000; } catch { return false; }
+  };
+  let tries = 0;
+  const attempt = () => {
+    if (!fresh()) return;
+    const input = $("#input");
+    input.focus();
+    if (document.activeElement === input) {
+      try { window.parent.__hejkaWriteAt = 0; } catch {}
+    } else if (++tries < 15) setTimeout(attempt, 100);
+  };
+  attempt();
+}
 
 /** Odpowiedź albo poprawka: pasek nad polem wpisywania. */
 function startCompose(c, line, mode) {
@@ -763,7 +801,15 @@ $('[data-tool="voice"]').hidden = !(window.MediaRecorder && navigator.mediaDevic
 /** Nagranie zatrzymane, czeka na odsłuch: rozmowa, dane, rozszerzenie i adres `blob:` odtwarzacza. */
 let voiceDraft = null;
 
+const modernUi = () => document.documentElement.classList.contains("touch-modern");
+
 function voiceUi(on) {
+  // Nowy interfejs telefonu (etap 12d M3.7): nagrywanie jako wyraźny pasek nad polem pisania (pole zostaje).
+  const bar = modernUi() && on;
+  $("#voice-rec").hidden = !bar;
+  $("#voice-preview").classList.toggle("recording", bar);
+  if (bar) $("#voice-preview").hidden = false;
+  else if (!voiceDraft) $("#voice-preview").hidden = true;
   $('[data-tool="voice"]').classList.toggle("recording", on);
   $('[data-tool="voice"]').title = on ? "Zatrzymaj nagrywanie (potem odsłuch, wyślij albo usuń)" : "Nagraj wiadomość głosową (kliknij ponownie – zatrzymaj i odsłuchaj)";
   $('[data-tool="voice"]').disabled = !!voiceDraft;
@@ -771,10 +817,23 @@ function voiceUi(on) {
   $("#voice-time").hidden = !on;
 }
 
+/** Mikrofon się włącza (zgoda, urządzenie – na telefonie potrafi to trwać kilka sekund): drugie dotknięcie nie
+ *  zaczyna drugiego nagrania. */
+let voiceStarting = false;
+
 /** Start nagrania do bieżącej rozmowy albo jego zatrzymanie (do odsłuchu). */
 async function toggleVoice(c) {
   if (voice) return stopVoice(true);
-  if (voiceDraft) return;
+  if (voiceDraft || voiceStarting) return;
+  voiceStarting = true;
+  try {
+    await startVoice(c);
+  } finally {
+    voiceStarting = false;
+  }
+}
+
+async function startVoice(c) {
   const info = await invoke("file_upload_info", { account: c.account }).catch(() => null);
   if (!info || !info.file) return notice("Ta rozmowa nie przyjmuje plików – nie można wysłać nagrania.");
   const pick = VOICE_TYPES.find(([t]) => MediaRecorder.isTypeSupported(t));
@@ -792,18 +851,21 @@ async function toggleVoice(c) {
   v.timer = setInterval(() => {
     const s = Math.floor((Date.now() - v.start) / 1000);
     $("#voice-time").textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+    $("#voice-rec-time").textContent = $("#voice-time").textContent;
     if (Date.now() - v.start >= MAX_VOICE_MS) stopVoice(true);
   }, 250);
   voice = v;
   $("#voice-time").textContent = "0:00";
+  $("#voice-rec-time").textContent = "0:00";
   voiceUi(true);
   rec.start(1000);
 }
 
-/** Zatrzymanie nagrywania: `keep` – nagranie do odsłuchu, inaczej przepada. */
-function stopVoice(keep) {
+/** Zatrzymanie nagrywania: `keep` – nagranie do odsłuchu, inaczej przepada; `send` – od razu wysłane. */
+function stopVoice(keep, send = false) {
   if (!voice) return;
   voice.keep = keep;
+  voice.send = keep && send;
   if (voice.rec.state !== "inactive") voice.rec.stop();
 }
 
@@ -819,6 +881,7 @@ function finishVoice(v) {
     $("#voice-preview").hidden = false;
   }
   voiceUi(false);
+  if (v.send && voiceDraft) sendVoiceDraft();
 }
 
 /** Zamknięcie paska odsłuchu (po wysłaniu albo usunięciu). */
@@ -1112,6 +1175,11 @@ function renderMessages() {
       nodes.push(lineNode(c, l, prev, pairs.links.get(l.id)));
       prev = l;
     });
+    // Pusta rozmowa – zachęta zamiast pustego pola (widoczna tylko w nowym interfejsie telefonu, chat.css; M3.8).
+    if (!nodes.length) {
+      nodes.push(h("div", { class: "empty-chat", role: "status" },
+        c.room ? "Brak wiadomości w tym pokoju." : "Napisz pierwszą wiadomość."));
+    }
   }
   box.replaceChildren(...nodes);
   const mark = box.querySelector(".new-messages");
@@ -1120,7 +1188,48 @@ function renderMessages() {
     box.scrollTop = mark.offsetTop - 8;
     stickToEnd = false;
   } else scrollToEnd();
+  renderSending();
 }
+
+// Wysyłane pliki bieżącej rozmowy (nowy interfejs telefonu, etap 12d M3.3): postęp i błąd wysyłki w rozmowie –
+// dymek na końcu wiadomości z „Ponów” (rdzeń zachował plik – `transfer_retry`) i „Usuń”; wcześniej błąd był
+// tylko w „Powiadomieniach”. Na komputerze i w starym interfejsie – jak dotąd (okno Transfery).
+var sendingList = []; // var – renderMessages może zadziałać przed tym wierszem
+function sendingOn() { return document.documentElement.classList.contains("touch-modern"); }
+async function loadSending() {
+  if (!sendingOn()) return;
+  sendingList = await invoke("transfers_list").catch(() => []);
+  renderSending();
+}
+function renderSending() {
+  const box = $("#messages");
+  box.querySelector(".sending-box")?.remove();
+  const c = current();
+  if (!c || !sendingOn()) return;
+  const bare = (j) => String(j || "").split("/")[0].toLowerCase();
+  const mine = sendingList.filter((t) => !t.incoming && t.account === c.account && bare(t.jid) === bare(c.jid)
+    && (t.state === "negotiation" || t.state === "active" || t.state === "failure"));
+  if (!mine.length) return;
+  const atEnd = stickToEnd;
+  box.append(h("div", { class: "sending-box" }, ...mine.map((t) => {
+    const failed = t.state === "failure";
+    const pct = t.size ? Math.min(100, Math.floor((t.done / t.size) * 100)) : 0;
+    const fill = h("span");
+    fill.style.width = `${pct}%`; // przez CSSOM – atrybut style blokuje CSP
+    return h("div", { class: `sending${failed ? " failed" : ""}`, role: "status" },
+      h("div", { class: "sending-name" }, t.name),
+      h("div", { class: "sending-state" }, failed ? `Nie wysłano: ${t.error || "błąd"}`
+        : t.state === "negotiation" ? "Przygotowanie wysyłki…" : `Wysyłanie… ${pct}%`),
+      failed ? null : h("div", { class: "sending-bar" }, fill),
+      failed ? h("div", { class: "sending-actions" },
+        t.retry ? h("button", { type: "button", class: "button",
+          onclick: () => invoke("transfer_retry", { id: t.id }).catch(notice) }, "Ponów") : null,
+        h("button", { type: "button", class: "button", onclick: () => invoke("transfer_remove", { id: t.id }).catch(notice) },
+          "Usuń")) : null);
+  })));
+  if (atEnd) scrollToEnd();
+}
+listen("transfers-changed", loadSending);
 
 // Przewijanie na dół jak we wzorze: widok przy dole (≤ 40 px) zostaje przy dole, gdy przybywa treści (nowa
 // wiadomość, wczytany obrazek albo podgląd odnośnika) albo gdy pole rozmowy maleje (rosnące pole pisania, pasek
@@ -1208,6 +1317,32 @@ function netName(c) {
   return p ? p.name : "XMPP";
 }
 
+// Nazwa pokoju w nagłówku (etap 12d M3.8): z ulubionych, a bez niej – z serwera (disco#info, tożsamość
+// „conference”; jedno zapytanie na pokój i okno); dopóki jej nie ma albo jest taka jak adres – „#pokój”.
+function roomTitle(c) {
+  const local = c.jid.split("@")[0];
+  const fav = ((view.settings && view.settings.favorite_rooms) || []).find((f) => f.room === c.jid && f.name);
+  if (fav) return fav.name;
+  const k = c.jid.toLowerCase();
+  if (!roomTitles.has(k)) {
+    roomTitles.set(k, "");
+    invoke("service_query", { account: c.account, query: "disco_info", jid: c.jid, node: null }).catch(() => {});
+  }
+  const name = roomTitles.get(k);
+  return name && name.toLowerCase() !== local.toLowerCase() ? name : `#${local}`;
+}
+listen("service-event", (p) => {
+  if (!p || p.type !== "disco_info" || typeof p.jid !== "string" || p.node) return;
+  const k = p.jid.toLowerCase();
+  if (roomTitles.get(k) !== "") return;
+  const id = (Array.isArray(p.identities) ? p.identities : []).find((i) => i && i.category === "conference" && i.name);
+  const name = id ? String(id.name).replace(/\s+/g, " ").trim().slice(0, 100) : "";
+  if (!name) return;
+  roomTitles.set(k, name);
+  renderHead();
+  renderTabs();
+});
+
 function renderHead() {
   applyConv();
   const c = current();
@@ -1222,7 +1357,7 @@ function renderHead() {
       plugin ? imageOver(c.jid.split("/")[0], "conv-room-av") : null)
     : Hejka.avatarNode(c.jid.split("/")[0], "avatar conv-av"),
   Hejka.stateDot(tabStatus(c), c.jid));
-  $("#conv-name").textContent = room && !plugin ? `#${c.jid.split("@")[0]}` : c.name;
+  $("#conv-name").textContent = room && !plugin ? roomTitle(c) : c.name;
   $("#conv-net").textContent = room && !plugin ? `${netName(c)} · pokój` : netName(c);
   let sub;
   if (room) {
@@ -1239,7 +1374,9 @@ function renderHead() {
   head.classList.toggle("room", !!room);
   head.classList.toggle("composing", !room && c.typing === "composing");
   // „☰”: telefon – szuflada (kilka rozmów, pokój albo drzewo kanałów), komputer – kolumna drzewa kanałów.
-  $("#conv-context").hidden = isMobile() ? view.chats.length < 2 && !room && !treeHere() : !treeHere();
+  // Nowy interfejs telefonu: zawsze – widoczny odpowiednik gestu od krawędzi (etap 12d M3.4).
+  const modern = document.documentElement.classList.contains("touch-modern");
+  $("#conv-context").hidden = isMobile() ? !modern && view.chats.length < 2 && !room && !treeHere() : !treeHere();
 }
 
 // Telefon: „‹” = Wstecz okna listy (najpierw warstwy tej strony – arkusz, panel, szuflada).
@@ -1549,7 +1686,7 @@ function activate(k) {
     invoke("chat_read", { account: c.account, jid: c.jid }).catch(() => {});
   }
   render();
-  $("#input").focus();
+  autoFocus();
 }
 
 async function closeTab(c) {
@@ -1667,9 +1804,12 @@ function appendLine(c, line) {
       renderStatus();
       return;
     }
+    box.querySelector(".empty-chat")?.remove();
+    const sending = box.querySelector(".sending-box");
     const day = dayNode(line, prev);
     if (day) box.append(day);
     box.append(lineNode(c, line, prev));
+    if (sending) box.append(sending); // dymki wysyłanych plików zostają na końcu
     while (box.children.length > 500) box.firstElementChild.remove();
     // Własna wiadomość zawsze przewija na dół; przychodząca – tylko gdy widok był przy dole.
     if (!line.incoming) stickToEnd = true;
@@ -1700,6 +1840,8 @@ document.addEventListener("click", (ev) => {
     moreMenu(c, r.right, r.bottom);
   }
   if (b.dataset.tool === "voice-cancel") stopVoice(false);
+  if (b.dataset.tool === "voice-stop") stopVoice(true);
+  if (b.dataset.tool === "voice-send-now") stopVoice(true, true);
   if (b.dataset.tool === "voice-send") sendVoiceDraft();
   if (b.dataset.tool === "voice-discard") closeVoiceDraft();
   if (b.dataset.tool === "attention" && c) {
@@ -1799,7 +1941,9 @@ async function toggleEmoticonPicker() {
   const r = $("#input").getBoundingClientRect();
   layer.style.left = "0px";
   layer.style.width = `${innerWidth}px`;
-  layer.style.bottom = `${innerHeight - r.bottom}px`;
+  // Nowy interfejs telefonu (etap 12d M3.6): panel nad polem pisania, nie na nim – widać, co się wstawia.
+  const modern = document.documentElement.classList.contains("touch-modern");
+  layer.style.bottom = `${innerHeight - (modern ? r.top : r.bottom)}px`;
   document.body.append(layer);
 }
 
@@ -1810,6 +1954,12 @@ function insertCode(code) {
   const text = (before && !/\s$/.test(before) ? " " : "") + code + " ";
   input.value = before + text + value.slice(b);
   input.selectionStart = input.selectionEnd = a + text.length;
+  // Nowy interfejs telefonu: panel zostaje (kilka emotek po kolei), bez fokusu – klawiatura nie zasłania panelu;
+  // zdarzenie pola jak przy pisaniu (stan „pisze…”).
+  if (document.documentElement.classList.contains("touch-modern")) {
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    return;
+  }
   $("#emots")?.remove();
   input.focus();
 }
@@ -2082,10 +2232,10 @@ Hejka.onTemplates(() => {
   renderRoom();
 });
 
-const started = Hejka.emoticons().then(load).then(() => { $("#input").focus(); takePrefill(); });
+const started = Hejka.emoticons().then(load).then(() => { autoFocus(); takePrefill(); loadSending(); });
 // Telefon: strona wczytana zawczasu w ukrytej ramce (main.js, prewarmChat) – przy otwarciu widoku
 // rozmowy dociąga rozmowy z rdzenia (zdarzenia rozmów rdzeń wysyła tylko do otwartego widoku).
-window.hejkaViewShown = () => started.then(load).then(() => { $("#input").focus(); takePrefill(); });
+window.hejkaViewShown = () => started.then(load).then(() => { autoFocus(); takePrefill(); });
 
 // Pasek narzędzi w wąskim oknie: gdy przyciski z napisami (skórka z napisami) się nie mieszczą, zostają same
 // ikony – żaden przycisk nie jest ucięty (pełna nazwa w podpowiedzi).

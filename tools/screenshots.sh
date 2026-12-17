@@ -2842,11 +2842,8 @@ drag 40 300 260 300
 shot t24-telefon-szuflada
 click 345 300
 sleep 0.3
-echo "Telefon: lista zakładek – odpowiedniki Ctrl+F i Ctrl+W (Znajdź w rozmowie, Zamknij zakładkę)"
-click "${TABLIST_X:-334}" "${TABLIST_Y:-521}"
-shot t21-telefon-lista-zakladek
-$X key Escape
-sleep 0.3
+echo "Telefon: jedna rozmowa – bez paska zakładek i stopki z godziną (Znajdź i Zamknij zakładkę w „⋯” nagłówka)"
+shot t21-telefon-jedna-rozmowa
 echo "Telefon: niski ekran (klawiatura przy dzielonym ekranie) – bez zakładek i narzędzi, pole i „Wyślij” widoczne"
 full_h="$(xwininfo -id "$WID" | awk '/Height:/ {print $2}')"
 $X resize "$WID" 360 260

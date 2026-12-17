@@ -27,7 +27,20 @@ const view = {
 const err = (e) => notice(e);
 // Komunikaty okna głównego (ostrzeżenia, wyniki poleceń) – wpisy widoku „Powiadomienia” zamiast
 // pasków; rodzaj wyłączony w ustawieniach albo błąd – pasek jak dawniej.
+// Nowy interfejs telefonu (etap 12d M3.3): dodatkowo krótki pasek na dole ekranu (4 s, także nad otwartym
+// widokiem, np. błąd wysyłki pliku w rozmowie) – wpis w „Powiadomieniach” zostaje jako historia.
+let snack = null;
+function snackbar(text) {
+  if (!document.documentElement.classList.contains("touch-modern")) return;
+  snack?.bar.remove();
+  clearTimeout(snack?.timer);
+  const bar = h("div", { class: "undo-bar snackbar", role: "status" }, h("span", { class: "undo-text" }, text),
+    h("button", { type: "button", class: "undo-button", onclick: () => bar.remove() }, "OK"));
+  document.body.append(bar);
+  snack = { bar, timer: setTimeout(() => bar.remove(), 4000) };
+}
 Hejka.setNoticeSink((text) => {
+  snackbar(text);
   invoke("notice_add", { text })
     .then((added) => { if (!added) Hejka.noticeBar(text); })
     .catch(() => Hejka.noticeBar(text));
@@ -973,6 +986,13 @@ function resourceItems(c, resources) {
  * Dwuklik (telefon: dotknięcie) kontaktu: zakładka z kontaktem otwarta – przejście do niej; jeden dostępny zasób
  * albo żaden – rozmowa z kontaktem; kilka – menu zasobów przy kursorze (`x`, `y`; bez nich – rozmowa z kontaktem).
  */
+/** „Napisz”: rozmowa z fokusem pola pisania – na telefonie w nowym interfejsie klawiatura otwiera się tylko
+ *  po tym zamiarze (znacznik czyta chat.js, `autoFocus`; etap 12d M3.1), nie po samym dotknięciu wiersza. */
+function writeChat(c) {
+  window.__hejkaWriteAt = Date.now();
+  openChat(c);
+}
+
 async function openChat(c, x, y) {
   if (x !== undefined) {
     const t = await chatTargets(c);
@@ -1023,7 +1043,7 @@ async function contactMenu(c, g, x, y) {
   const noBlock = Boolean(p && (p.api < 2 || (p.api >= 3 && !Hejka.hasFeature(p, "blocking"))));
   const login = p ? c.jid.split("@")[0] : c.jid;
   popup([
-    { label: "Wiadomość", icon: "message", bold: true, quick: !many, quickLabel: "Napisz", action: () => openChat(c),
+    { label: "Wiadomość", icon: "message", bold: true, quick: !many, quickLabel: "Napisz", action: () => writeChat(c),
       sub: many ? [{ label: "Do kontaktu", action: () => openChat(c) }, null, ...resourceItems(c, targets.resources)] : undefined },
     c.unread ? { label: "Oznacz jako przeczytane", action: () => invoke("unread_mark_read", { account: c.account, jid: c.jid }).catch(err) } : undefined,
     // Rozmowa głosowa i wideo (wzór: „Rozmowa głosowa” w menu kontaktu) – kontakty Jabber i sieci
@@ -1353,6 +1373,7 @@ async function messageTo() {
     ok: "Rozmowa",
     validate: async (v) => {
       try {
+        window.__hejkaWriteAt = Date.now();
         await invoke("chat_open", { account: Number(v.account || accounts[0].id), jid: v.jid });
         return null;
       } catch (e) {
@@ -1824,7 +1845,7 @@ function touchGestures() {
   Hejka.touch.swipe($("#list"), {
     item: ".contact",
     enabled: () => !selectMode, // w trybie zaznaczania wiersz się nie przesuwa (dotknięcie zaznacza)
-    right: { label: "Napisz", icon: "message", run: (el) => { const c = contactOfRow(el); if (c) openChat(c); } },
+    right: { label: "Napisz", icon: "message", run: (el) => { const c = contactOfRow(el); if (c) writeChat(c); } },
     left: { label: "Wizytówka", icon: "vcard", run: (el) => {
       const c = contactOfRow(el);
       if (c) invoke("open_vcard", { account: c.account, jid: c.jid }).catch(err);
@@ -2497,3 +2518,44 @@ async function startView() {
   }
 }
 startView().then(askShare);
+
+// ------------------------------------------------------------------ paski systemu (Android, etap 12d M3.9)
+// Nowy interfejs telefonu: pasy pod paskiem stanu i nawigacji w kolorze tego, co jest u góry i u dołu ekranu
+// (nagłówek rozmowy, pasek widoku, dolny pasek – także w ramce widoku i skórce), ikony systemu jasne albo
+// ciemne według tła (`system_bars`). Sprawdzane co 0,7 s, wysyłane tylko po zmianie; bez nowego interfejsu –
+// wygląd motywu.
+(() => {
+  if (!/Android/i.test(navigator.userAgent)) return;
+  const hex = (n) => n.toString(16).padStart(2, "0");
+  /** Pierwszy nieprzezroczysty kolor tła (albo pierwszy kolor gradientu) od elementu w górę – `#rrggbb`. */
+  function colorAt(doc, x, y, depth = 0) {
+    let el = doc.elementFromPoint(x, y);
+    if (el && el.tagName === "IFRAME" && depth < 2) {
+      const r = el.getBoundingClientRect();
+      try { return colorAt(el.contentDocument, x - r.left, y - r.top, depth + 1); } catch { /* inne źródło */ }
+    }
+    for (; el; el = el.parentElement) {
+      const st = getComputedStyle(el);
+      for (const src of [st.backgroundColor, st.backgroundImage]) {
+        const m = /rgba?\(\s*(\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/.exec(src || "");
+        if (m && (m[4] === undefined || Number(m[4]) > 0.5)) return `#${hex(+m[1])}${hex(+m[2])}${hex(+m[3])}`;
+      }
+    }
+    return "";
+  }
+  let last = null;
+  setInterval(() => {
+    if (document.hidden) return;
+    const modern = document.documentElement.classList.contains("touch-modern");
+    let next = "|";
+    if (modern) {
+      const top = colorAt(document, innerWidth / 2, 1) || "";
+      const bottom = colorAt(document, innerWidth / 2, innerHeight - 2) || top;
+      if (top) next = `${top}|${bottom}`;
+    }
+    if (next === last || (last === null && next === "|")) return;
+    last = next;
+    const [top, bottom] = next.split("|");
+    invoke("system_bars", { top, bottom }).catch(() => {});
+  }, 700);
+})();
