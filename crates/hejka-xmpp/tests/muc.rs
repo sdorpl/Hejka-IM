@@ -194,7 +194,8 @@ async fn create_configure_talk_and_destroy() {
             body: "Cześć wszystkim".into(),
             time: None,
             truncated: false,
-            ids: Default::default()
+            ids: Default::default(),
+            extra: Default::default()
         }
     );
     wait_for(

@@ -2269,7 +2269,7 @@ pub fn chat_suggest(
     let jid = peer_jid(&jid)?;
     let net = app.state::<Net>();
     let triggers = crate::protocols::suggest_of(&app, account.0);
-    if !triggers.iter().any(|t| *t == trigger) {
+    if !triggers.contains(&trigger) {
         return Err("Ta sieć nie podpowiada po tym znaku".into());
     }
     net.send(
