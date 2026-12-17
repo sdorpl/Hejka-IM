@@ -1926,6 +1926,48 @@ commit w programie, potem w `Hejka-GG`):
      uczestników w wierszach konferencji sieci (skórki z miejscem „avatar”). `icon` polecenia – także nazwa ikony
      z zestawu programu (`set_icon` w `plugin_ui`). Testy `api3_avatar_kinds`, `network_images_only_of_its_domain`,
      wczytanie opisu; zrzut 85d2.
+   - ◐ **API dla dodatków GG i Discord – „od 0.9.8”** (2026-12-17, zlecenie użytkownika po przeglądzie
+     `libgadu-rs` i `libdiscord-rs`; braki wspólne obu dodatków; dodatki jeszcze z tego nie korzystają):
+     - ✅ **Formatowanie wiadomości** – funkcja `formatting`: pole `styles` (zakresy w znakach: `start`, `end`,
+       `bold`, `italic`, `underline`, `strike`, `color` `#rrggbb`; do 256, przycinane do treści) w `message`,
+       `room-message`, stronach `history-page`; w `history-message` tylko sprawdzane (archiwum trzyma sam tekst).
+       Program wysyła `styles` w `send-message`, `room-send` i `correct-message`. Pole pisania nie ma edytora:
+       znaczniki `**pogrubienie**`, `_kursywa_`, `__podkreślenie__`, `~~przekreślenie~~`, `{#rrggbb}kolor{/}`
+       (Ctrl+B/I/U/S wstawiają je wokół zaznaczenia), program zamienia je na zakresy (`hejka_core::format`) – tylko
+       w sieciach z `formatting`, gdzie indziej treść bez zmian. Okno pokazuje style; poprawka własnej wiadomości
+       wraca do pola ze znacznikami. Obrazki zmieniające treść – wiadomość bez stylów (pozycje by się rozjechały).
+       ◐ Archiwum i podgląd poprawionej własnej wiadomości bez stylów; XMPP (XEP-0393/0394) – ☐. Testy
+       `markup_to_spans_and_back`, `styles_from_plugin_are_checked`, `api3_formatting_and_silent_rooms`.
+     - ✅ **`silent` w `room-message`** – bez dźwięku, otwierania okna i licznika wzmianek (wyciszony kanał). Test jak wyżej.
+     - ✅ **Miejsce poleceń `participant`** (tylko wtyczki sieci) – menu uczestnika na liście konferencji; zdarzenie
+       `command` z `room`, `participant` (login sieci uczestnika z listy pokoju) i `nick`. Test wczytania opisu.
+     - ✅ **Pole obrazka w `dialog`** – `kind: "image"`, `data` (PNG/JPEG/GIF/WebP do 256 KiB, najwyżej 6 w oknie,
+       razem 1 MiB), tylko do oglądania (galeria), bez wartości w odpowiedzi. Test `image_fields`.
+     - ✅ **Konferencja tylko do odczytu** – `readonly` w `room-joined` (`true`, `false` albo powód); okno wyłącza
+       pole pisania z powodem w podpowiedzi, program odrzuca wysyłkę. Test `api3_room_readonly`.
+     - ✅ **Podpowiedzi w polu pisania** – `protocol.suggest` (znaki `@ / : #`): okno wysyła fragment po znaku
+       (`chat_suggest` → zdarzenie `suggest` z `to`/`room`, `trigger`, `text`, `request`), wtyczka odpowiada akcją
+       `suggestions` (`request`, `items`: `label`, `insert`, `description`; do 20) – liczy się tylko odpowiedź na
+       ostatnią prośbę; lista nad polem (strzałki, Enter/Tab, Esc). Testy `api3_suggestions`, wczytanie opisu.
+     - ✅ **Widoki wtyczki** – akcje `view-open` (`view`, `title`, `blocks`; otwarcie albo podmiana treści) i
+       `view-close`; zdarzenia `view-event` (`view`, `action` przycisku albo `block` + `item`, `values` pól) i
+       `view-closed`. Bloki: `text` (`heading`/`normal`/`dim`), `list` (elementy z obrazkiem i opisem, wybór),
+       `table` (wiersze z `id` do wyboru), `images` (galeria), `fields` (tekst, `multiline`), `buttons`. Limity: 4
+       widoki na sesję (32 w programie), 24 bloki, 200 elementów, 500 wierszy, 16 obrazków do 2 MiB. Jedno okno
+       programu z zakładkami (Android – widok w stosie); zamknięcie zakładki – `view-closed`, koniec sesji zamyka
+       widoki. **Decyzja: treść deklaratywna, nie HTML wtyczki w piaskownicy** – Tauri 2 nie gwarantuje na wszystkich
+       silnikach (WebKitGTK, WebView2, Android WebView), że ramka `sandbox` bez `allow-same-origin` nie dostanie
+       skryptów IPC programu; ostra CSP dla `srcdoc` i most `postMessage` to druga ścieżka kodu z danymi obcymi do
+       sprawdzenia na każdej platformie, a skrypt wtyczki w oknie omija piaskownicę WASM/Web Workera. Bloki
+       pokrywają potrzeby GG i Discorda (przypięte, wyszukiwanie, ankiety, galeria, urządzenia konta); HTML –
+       do ponownej oceny, gdy zabraknie bloku. Testy `api3_views`, `view_events_from_window_are_checked`.
+     - ✖ **Captcha (hCaptcha) w oknie programu** – nie robimy: klucz witryny hCaptcha jest przypisany do domeny sieci
+       (discord.com), widżet na stronie programu (`tauri://`, `http://tauri.localhost`) odmawia działania. Działałby
+       tylko w oknie WebView z prawdziwą stroną sieci – to obca strona z dostępem do okna programu (uprawnienia
+       `remote` Tauri, wstrzykiwanie skryptu w cudzą domenę, osobna aktywność na Androidzie), czyli ryzyko większe
+       niż korzyść, i bez gwarancji, że sieć nie uzna tego za automat. Propozycja: zostaje komunikat z przyczyną
+       i logowanie kodem QR (Discord) albo dokończenie w przeglądarce; wrócić, jeśli sieć da captchę na osobnej
+       stronie (adres zwrotny) – wtedy `open-url` + kod wklejany w `dialog`.
    - ◐ Dodatki na nowym API (2026-12-14, bez wydania): ✅ Discord 1.12.0 (WebSocket programu, losowość, czas,
      zmiany wiadomości w rozmowach, stan z innego klienta, `silent`, `PATCH` nazw znajomych, pliki do
      konferencji; `libdiscord-rs` – tryb `host_ws`, `send_reply`), ✅ EmLan 1.2.0 (rozmowy `call-*` –

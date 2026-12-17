@@ -946,6 +946,17 @@ użytkownika 2026-12-07 – wtyczki JS w Web Workerze teraz, WASM później. SDK
   wersję, a sesja zamienia ją na klucz pamięci awatarów (SHA-1 z adresu i wersji) – pamięć awatarów programu
   rozpoznaje obrazek po kluczu jak po skrócie, więc nie trzeba osobnego spisu wersji ani danych wtyczki (te mają
   limit 64 KiB). Zwykłe HTTP – tylko z hostów `plain` wtyczki protokołowej, port 80, bez adresów lokalnych.
+- **API dla dodatków GG i Discord („od 0.9.8”, 2026-12-17).** Wspólne braki obu sieci, ponad wzór:
+  formatowanie (funkcja `formatting` – zakresy stylów w znakach, `hejka_core::format`; pole pisania zna tylko
+  znaczniki `** _ __ ~~ {#rrggbb}…{/}`, które program zamienia na zakresy, bo edytor z formatowaniem to osobny
+  komponent okna dla każdej platformy; archiwum trzyma sam tekst, żeby nie zmieniać jego formatu), `silent`
+  w konferencjach, miejsce poleceń `participant`, pola obrazka okna, konferencje tylko do odczytu, podpowiedzi
+  w polu pisania (`protocol.suggest`, odpowiedź tylko na ostatnią prośbę – stara przychodząca po nowej literze nie
+  podmienia listy) i widoki wtyczki (`view-open`). Widoki są deklaratywne jak `dialog`: program składa okno
+  z bloków sprawdzonych w rdzeniu i przyjmuje z okna tylko przyciski i elementy z treści otwartego widoku – HTML
+  wtyczki w ramce `sandbox` odrzucony, bo izolacji od IPC Tauri nie da się zapewnić tak samo na WebKitGTK,
+  WebView2 i Android WebView. Captcha w oknie programu – odrzucona (klucz hCaptcha przypisany do domeny sieci;
+  działałaby tylko obca strona w WebView programu). Szczegóły i testy – `docs/PLAN.md`, etap 9.
 
 ### SDK wzoru a API Hejki – zestawienie braków (2026-12-10)
 
