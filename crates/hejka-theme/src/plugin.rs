@@ -239,6 +239,9 @@ pub enum Place {
     /// API 3 (program 0.9.6), tylko wtyczki sieci: menu wiadomości w rozmowie albo konferencji
     /// tej sieci – identyfikator wiadomości z sieci w zdarzeniu `command` (np. „Przypnij”).
     Message,
+    /// API 3 (program 0.9.8), tylko wtyczki sieci: menu uczestnika na liście konferencji tej
+    /// sieci – `room` i login uczestnika (`participant`) w zdarzeniu `command` (np. „Wyrzuć”).
+    Participant,
 }
 
 /// Polecenie wtyczki (pozycja menu albo przycisk). Kliknięcie daje wtyczce zdarzenie `command`.
@@ -1236,12 +1239,12 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
         let what = format!("polecenie „{}”", c.id);
         let api3 = matches!(
             c.place,
-            Place::Contacts | Place::Text | Place::Settings | Place::Message
+            Place::Contacts | Place::Text | Place::Settings | Place::Message | Place::Participant
         ) || c.icon.is_some()
             || c.group.is_some();
         if api3 && raw.api < 3 {
             return Err(bad(format!(
-                "{what}: miejsca „contacts”, „text”, „settings” i „message”, „icon” i „group” wymagają API w wersji 3"
+                "{what}: miejsca „contacts”, „text”, „settings”, „message” i „participant”, „icon” i „group” wymagają API w wersji 3"
             )));
         }
         if protocol.is_some() && matches!(c.place, Place::Contacts | Place::Text) {
@@ -1249,9 +1252,9 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
                 "{what}: miejsca „contacts” i „text” – tylko wtyczki JS"
             )));
         }
-        if protocol.is_none() && c.place == Place::Message {
+        if protocol.is_none() && matches!(c.place, Place::Message | Place::Participant) {
             return Err(bad(format!(
-                "{what}: miejsce „message” – tylko wtyczki sieci"
+                "{what}: miejsca „message” i „participant” – tylko wtyczki sieci"
             )));
         }
         // Ikona z paczki (`plugin.icons`) albo – od 0.9.6 – z zestawu programu (nazwa z kontraktu
@@ -2134,6 +2137,26 @@ mod tests {
         assert!(
             js_msg.is_err_and(|e| e.to_string().contains("tylko wtyczki sieci")),
             "message we wtyczce JS"
+        );
+        // Miejsce „participant” (0.9.8) – też tylko wtyczki sieci.
+        let (net_who, _) = load(
+            &manifest(
+                r#"{"api":3,"module":"gg.wasm","protocol":{"name":"N","domain":"n","login":{"label":"L"}},
+                    "commands":[{"id":"kick","label":"Wyrzuć","place":"participant"}]}"#,
+            ),
+            &wasm_files(),
+        )
+        .unwrap();
+        assert_eq!(net_who.commands[0].place, Place::Participant);
+        assert!(
+            load(
+                &manifest(
+                    r#"{"api":3,"script":"plugin.js","commands":[{"id":"k","label":"K","place":"participant"}]}"#,
+                ),
+                &files(b"1;"),
+            )
+            .is_err_and(|e| e.to_string().contains("tylko wtyczki sieci")),
+            "participant we wtyczce JS"
         );
         assert!(p.has("rooms") && !p.has("files"));
         assert!(p.lacks("typing") && p.api == 3);

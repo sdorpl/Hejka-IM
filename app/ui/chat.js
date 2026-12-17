@@ -1209,7 +1209,14 @@ function occupantMenu(c, o, x, y) {
         if (await confirm("Zbanuj", `Czy na pewno zbanować ${o.nick} w tym pokoju?`)) setAff("outcast");
       } },
     ] } : undefined,
+    ...pluginParticipantItems(c, o),
   ].filter((x) => x !== undefined), x, y);
+}
+
+/** API 3 (od 0.9.8): polecenia wtyczki sieci w menu uczestnika konferencji (miejsce „participant”). */
+function pluginParticipantItems(c, o) {
+  const list = pluginCommands.filter((x) => x.place === "participant" && forChat(x, c));
+  return list.length && o.jid ? [null, ...pluginMenuItems(list, { participant: o.nick })] : [];
 }
 
 /** Zaproszenie do pokoju (Jabber – adres i wiadomość) albo konferencji sieci z wtyczki (login kontaktu). */
@@ -2261,7 +2268,7 @@ function runPlugin(c, extra = {}) {
   const cur = current();
   if (!cur) return;
   invoke("plugin_command", { id: c.plugin, command: c.id, account: cur.account, jid: cur.jid,
-    contacts: null, text: extra.text ?? null, line: extra.line ?? null }).catch(notice);
+    contacts: null, text: extra.text ?? null, line: extra.line ?? null, participant: extra.participant ?? null }).catch(notice);
 }
 /** Domena sieci z wtyczki rozmowy albo konferencji `c` (null – Jabber). */
 function netDomain(c) {

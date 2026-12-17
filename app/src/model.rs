@@ -427,6 +427,18 @@ impl Model {
         self.chats[i].room.as_mut()
     }
 
+    /// Adres uczestnika `nick` pokoju `room` (konferencja sieci wtyczki – login@domena).
+    pub fn occupant_jid(&self, account: AccountId, room: &str, nick: &str) -> Option<String> {
+        let i = self.chat_index(account, room)?;
+        self.chats[i]
+            .room
+            .as_ref()?
+            .occupants
+            .get(nick)?
+            .jid
+            .clone()
+    }
+
     pub fn is_room(&self, account: AccountId, jid: &str) -> bool {
         self.chat_index(account, jid)
             .is_some_and(|i| self.chats[i].room.is_some())

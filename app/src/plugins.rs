@@ -3770,6 +3770,7 @@ pub fn plugin_command(
     contacts: Option<Vec<ContactRef>>,
     text: Option<String>,
     line: Option<u64>,
+    participant: Option<String>,
 ) -> Result<(), String> {
     if !is_valid_addon_id(&id) || !is_valid_addon_id(&command) {
         return Err("Nieprawidłowe polecenie wtyczki".into());
@@ -3834,6 +3835,28 @@ pub fn plugin_command(
                 .ok_or("Ta wiadomość nie ma identyfikatora sieci")?;
             data["message"] = json!(l.ids.mid);
             data["sent"] = json!(!l.incoming);
+        }
+        // Menu uczestnika konferencji (od 0.9.8): login uczestnika z listy pokoju.
+        if cmd.place == Place::Participant {
+            let (Some(j), Some(a)) = (&jid, account) else {
+                return Err("Brak konferencji dla polecenia".into());
+            };
+            if data.get("room").is_none() {
+                return Err("To polecenie dotyczy uczestników konferencji".into());
+            }
+            let nick = participant
+                .filter(|n| !n.is_empty() && n.len() <= 256)
+                .ok_or("Brak uczestnika dla polecenia")?;
+            let who = app
+                .state::<crate::net::Net>()
+                .model()
+                .occupant_jid(AccountId(a), j, &nick)
+                .ok_or("Tego uczestnika nie ma już w konferencji")?;
+            let ("contact", login) = network_target(&proto.domain, &proto.name, &who)? else {
+                return Err("Ten uczestnik nie ma loginu sieci".into());
+            };
+            data["participant"] = json!(login);
+            data["nick"] = json!(nick);
         }
         let target = account.map(AccountId);
         if crate::net::protocol_send(
