@@ -145,64 +145,81 @@ const Hejka = (() => {
     while (box.children.length > 5) box.firstElementChild.remove();
   }
 
+  /**
+   * Formularz pytania (pola, błąd, OK/Anuluj) – wspólny dla okna dialogowego (`ask`) i arkusza pytania
+   * nowego interfejsu telefonu (`Hejka.m.ask`, mobile.js). `finish(values|null)` – wynik; zwraca formularz.
+   * Pole `choices` – lista gotowych wartości do dotknięcia (`onpick(value, form)`; na telefonie zamiast listy
+   * rozwijanej).
+   */
+  function askForm({ title, text, fields = [], ok = "OK", cancel = "Anuluj", validate }, finish) {
+    const err = h("p", { class: "error", role: "alert" });
+    const inputs = fields.map((f) => {
+      let input;
+      // Odnośnik (np. strona sieci) – przycisk bez wysyłania formularza.
+      if (f.type === "link") {
+        return h("button", { type: "button", class: "link-button", onclick: f.onclick }, f.label);
+      }
+      if (f.type === "choices") {
+        if (!f.options.length) return null;
+        return h("div", { class: "ask-choices", role: "group", "aria-label": f.label }, h("div", { class: "ask-choices-label" }, f.label),
+          f.options.map(([v, label]) => h("button", { type: "button", class: "ask-choice",
+            onclick: (ev) => f.onpick(v, ev.currentTarget.form) }, label)));
+      }
+      if (f.type === "select") {
+        input = h("select", { name: f.name }, f.options.map(([v, label]) =>
+          h("option", { value: v, selected: String(v) === String(f.value) }, label)));
+        if (f.onchange) input.addEventListener("change", () => f.onchange(input.value, input.form));
+      } else if (f.type === "checkbox") {
+        input = h("input", { name: f.name, type: "checkbox", checked: !!f.value });
+        return h("label", { class: "check" }, input, " ", f.label);
+      } else if (f.type === "textarea") {
+        input = h("textarea", { name: f.name, rows: 5, maxlength: f.max || 65536 });
+        input.value = f.value || "";
+      } else {
+        input = h("input", { name: f.name, type: f.type || "text", maxlength: f.max || 1024,
+          placeholder: f.placeholder, autocomplete: "off" });
+        input.value = f.value || "";
+      }
+      return h("label", {}, f.label, input);
+    });
+    const form = h("form", { method: "dialog", novalidate: true },
+      h("h1", {}, title), (Array.isArray(text) ? text : text ? [text] : []).map((t) => h("p", { class: "text" }, t)),
+      inputs, err,
+      h("div", { class: "buttons" },
+        h("button", { type: "submit", class: "button", value: "ok" }, ok),
+        cancel ? h("button", { type: "button", class: "button", onclick: () => finish(null) }, cancel) : null));
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const values = {};
+      for (const el of form.elements) {
+        if (!el.name) continue;
+        values[el.name] = el.type === "checkbox" ? el.checked : el.value;
+      }
+      if (validate) {
+        const msg = await validate(values);
+        if (msg) {
+          err.textContent = String(msg);
+          return;
+        }
+      }
+      finish(values);
+    });
+    return form;
+  }
+
   /** Okno dialogowe z polami; zwraca obiekt wartości albo null (Anuluj). */
-  function ask({ title, text, fields = [], ok = "OK", cancel = "Anuluj", validate }) {
+  function ask(opts) {
     return new Promise((resolve) => {
-      const err = h("p", { class: "error", role: "alert" });
-      const inputs = fields.map((f) => {
-        let input;
-        // Odnośnik (np. strona sieci) – przycisk bez wysyłania formularza.
-        if (f.type === "link") {
-          return h("button", { type: "button", class: "link-button", onclick: f.onclick }, f.label);
-        }
-        if (f.type === "select") {
-          input = h("select", { name: f.name }, f.options.map(([v, label]) =>
-            h("option", { value: v, selected: String(v) === String(f.value) }, label)));
-          if (f.onchange) input.addEventListener("change", () => f.onchange(input.value, input.form));
-        } else if (f.type === "checkbox") {
-          input = h("input", { name: f.name, type: "checkbox", checked: !!f.value });
-          return h("label", { class: "check" }, input, " ", f.label);
-        } else if (f.type === "textarea") {
-          input = h("textarea", { name: f.name, rows: 5, maxlength: f.max || 65536 });
-          input.value = f.value || "";
-        } else {
-          input = h("input", { name: f.name, type: f.type || "text", maxlength: f.max || 1024,
-            placeholder: f.placeholder, autocomplete: "off" });
-          input.value = f.value || "";
-        }
-        return h("label", {}, f.label, input);
-      });
-      const form = h("form", { method: "dialog", novalidate: true },
-        h("h1", {}, title), (Array.isArray(text) ? text : text ? [text] : []).map((t) => h("p", { class: "text" }, t)),
-        inputs, err,
-        h("div", { class: "buttons" },
-          h("button", { type: "submit", class: "button", value: "ok" }, ok),
-          cancel ? h("button", { type: "button", class: "button", onclick: () => finish(null) }, cancel) : null));
-      const dlg = h("dialog", { class: "ask" }, form);
       let done = false;
-      function finish(v) {
+      const finish = (v) => {
         if (done) return;
         done = true;
         dlg.close();
         dlg.remove();
         resolve(v);
-      }
-      form.addEventListener("submit", async (ev) => {
-        ev.preventDefault();
-        const values = {};
-        for (const el of form.elements) {
-          if (!el.name) continue;
-          values[el.name] = el.type === "checkbox" ? el.checked : el.value;
-        }
-        if (validate) {
-          const msg = await validate(values);
-          if (msg) {
-            err.textContent = String(msg);
-            return;
-          }
-        }
-        finish(values);
-      });
+      };
+      const form = askForm(opts, finish);
+      const dlg = h("dialog", { class: "ask" }, form);
       dlg.addEventListener("cancel", (ev) => { ev.preventDefault(); finish(null); });
       document.body.append(dlg);
       dlg.showModal();
@@ -1833,7 +1850,7 @@ const Hejka = (() => {
   listen("plugins-changed", loadProtocols);
   listen("addons-changed", loadProtocols);
 
-  return { setNoticeSink, noticeBar, openEvent, moreButton, onBack, touch, sheet, closeSheet, refreshIcons, setFrameIcon, invoke, listen, $, h, pickPackage, STATES, stateName, CHAT_STATES, notice, ask, confirm, popup, closePopups, back, time,
+  return { setNoticeSink, noticeBar, openEvent, moreButton, onBack, touch, sheet, closeSheet, refreshIcons, setFrameIcon, invoke, listen, $, h, pickPackage, STATES, stateName, CHAT_STATES, notice, ask, askForm, confirm, popup, closePopups, back, time,
     smartDate, emoticons, withEmoticons, emoticonNode, skinReady, fragment, hasTemplate, onTemplates, defineSkeleton,
     avatarNode, fillAvatar, onAvatars, netOf, protocolOf, accountLogin, roomProtocolOf, hasFeature, stateDot, loadProtocols, protocolsReady,
     protocolLink, protocolLinkFields, registerAccount,

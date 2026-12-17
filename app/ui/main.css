@@ -692,6 +692,8 @@ dialog input:focus { outline: 1px solid var(--hk-accent-muted); }
 html.mobile[data-hk-low] #view-bar { display: none; }
 /* Nowy widok rozmowy (etap 12c): rozmowa ma własny nagłówek z „‹”. */
 html.mobile[data-hk-conv] #views[data-top="chat"] #view-bar { display: none; }
+/* Okno z układem telefonu (etap 12d R0, mobile.js): własny pasek widoku z „‹”, tytułem i akcjami. */
+html.touch-modern #views[data-own-bar] #view-bar { display: none; }
 
 /* Telefon: większe pola dotyku na liście i w menu */
 .mobile { --hk-font: 14px/1.35 "Roboto", "DejaVu Sans", sans-serif; }

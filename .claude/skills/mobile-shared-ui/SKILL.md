@@ -22,7 +22,9 @@ description: Wspólne UI dla desktopu (Linux, Windows, macOS) i Androida w app/u
 - Ustawienia na telefonie zapisują się od razu (bez OK/Zastosuj). Wstecz na dnie stosu = ekran główny,
   połączenie zostaje; wyjście tylko przez „Zakończ”.
 - „Czaty” = przełącznik „Moje | Przeglądaj”; archiwum = jedna przewijana historia z nagłówkami dat.
-- Plan przepisania widoków: `docs/PLAN.md` § 12d.
+- Plan przepisania widoków: `docs/PLAN.md` § 12d. Komponenty układu telefonu (R0): `app/ui/mobile.js` (`Hejka.m`:
+  `view`/`push`/`pop`, `list`, `primary`, `ask`, `snackbar`) + `mobile.css`; okno dołącza oba pliki i buduje układ
+  w `mobileLayout()` przez `Hejka.m.whenActive(...)`. Zrzuty: scenariusz `telefon-widoki`.
 
 ## Zasady
 

@@ -353,6 +353,7 @@ async function setAccountPresence(a, availability, status) {
 /** Zmiana opisu wszystkich kont albo – z `a` – jednego konta. */
 async function changeStatus(a) {
   const st = view.settings.statuses;
+  if (Hejka.m.active()) return changeStatusSheet(a, st);
   const v = await ask({
     title: a ? `Zmień opis – ${a.jid}` : "Zmień opis",
     fields: [
@@ -365,6 +366,34 @@ async function changeStatus(a) {
     ],
   });
   if (v === null) return;
+  applyStatusChange(a, st, v);
+}
+
+/** Nowy interfejs telefonu (etap 12d R0, arkusz pytania K5): pole opisu na górze, zapamiętane opisy jako lista
+ *  do dotknięcia (zamiast listy rozwijanej), „Wyczyść zapamiętane” jako odnośnik. */
+async function changeStatusSheet(a, st) {
+  let clear = false;
+  const v = await Hejka.m.ask({
+    title: a ? `Zmień opis – ${a.jid}` : "Zmień opis",
+    ok: "Zapisz",
+    fields: [
+      { name: "status", label: "Opis", type: "textarea", value: a ? a.status : view.overview.status, max: 1024 },
+      { type: "choices", label: "Zapamiętane opisy", options: st.recent.map((r) => [r, r.length > 60 ? `${r.slice(0, 60)}…` : r]),
+        onpick: (value, form) => { form.elements.status.value = value; form.elements.status.focus(); } },
+      ...(st.recent.length ? [{ type: "link", label: "Wyczyść zapamiętane opisy", onclick: (ev) => {
+        clear = true;
+        const box = ev.currentTarget.form.querySelector(".ask-choices");
+        if (box) box.remove();
+        ev.currentTarget.remove();
+      } }] : []),
+      { name: "remember", label: "Automatycznie archiwizuj nowe opisy", type: "checkbox", value: st.remember },
+    ],
+  });
+  if (v === null) return;
+  applyStatusChange(a, st, { ...v, recent: clear ? "__clear__" : "" });
+}
+
+async function applyStatusChange(a, st, v) {
   const statuses = { ...st, remember: v.remember, recent: v.recent === "__clear__" ? [] : st.recent };
   if (statuses.remember !== st.remember || v.recent === "__clear__") {
     try {
@@ -2270,6 +2299,8 @@ function revealViews() {
   views.forEach((v) => { v.frame.hidden = v !== top; });
   $("#views").hidden = !top;
   $("#views").dataset.top = top ? top.label : "";
+  // Okno z własnym paskiem widoku (układ telefonu, mobile.js – „‹”, tytuł, akcje): pasek okna głównego znika.
+  $("#views").toggleAttribute("data-own-bar", !!(top && top.ownBar));
   if (top) $("#view-title").textContent = top.title;
 }
 
@@ -2370,7 +2401,10 @@ window.addEventListener("message", (ev) => {
   const v = views.find((x) => x.label === d.hejkaView && x.frame.contentWindow === ev.source);
   if (!v) return;
   if (d.close) closeView(v.label);
-  else if (typeof d.title === "string" && d.title) {
+  else if (typeof d.ownBar === "boolean") {
+    v.ownBar = d.ownBar;
+    revealViews();
+  } else if (typeof d.title === "string" && d.title) {
     v.title = d.title;
     revealViews();
   }

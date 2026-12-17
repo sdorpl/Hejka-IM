@@ -70,7 +70,9 @@ Do tego część zależna od rodzaju (niżej). Plik w UTF-8, do 256 KiB.
   `--hk-backdrop` (cień, tło pod oknem dialogowym), `--hk-link`, `--hk-notice-bg` (tło komunikatu),
   `--hk-avatar-fg`/`--hk-avatar-bg` (awatar zastępczy), `--hk-chatty`, `--hk-away`, `--hk-xa`, `--hk-busy`
   (kropki stanów), `--hk-scroll-thumb`/`--hk-scroll-track` (paski przewijania), `--hk-console-bg`,
-  `--hk-xml-in`, `--hk-xml-out` (konsola XML).
+  `--hk-xml-in`, `--hk-xml-out` (konsola XML). Układ telefonu (nowy interfejs, od 0.9.7 – etap 12d):
+  `--hk-m-bar-bg` (pasek widoku), `--hk-m-row-height` (wiersz listy), `--hk-m-touch` (cel dotyku),
+  `--hk-m-primary-bg`/`--hk-m-primary-fg` (akcja główna) – bez nich program bierze wartości z barw skórki.
 - **`stylesheet`** – opcjonalny arkusz CSS (do 256 KiB) dokładany do każdego okna. Obrazki tylko z katalogu
   skórki: `background: url(obrazki/tlo.png)` (PNG, GIF, JPEG, WebP, SVG; do 1 MiB, razem do 4 MiB) – program
   wstawia je do arkusza. **Niedozwolone:** `@import`, adresy z sieci i bezwzględne, znak `\` (wpisz sam znak
@@ -336,7 +338,23 @@ usunięcie oznacza nową wersję, a stara nazwa działa jeszcze co najmniej prze
   `.undo-text` (Napis paska „Cofnij”), `.undo-button` (Przycisk „Cofnij”), `.row-more` (Przycisk „⋮” w wierszu na
   telefonie (oba interfejsy) – otwiera menu wiersza jak przytrzymanie), `.popup-head` (Nagłówek obiektu w zwykłym menu
   na telefonie (razem z .object-head i .sheet-head)), `.sheet-tip` (Wiersz z podpowiedzi kontaktu w nagłówku menu na
-  telefonie (autoryzacja, zasoby, dopiski wtyczek)).
+  telefonie (autoryzacja, zasoby, dopiski wtyczek)), `.m-root` (korzeń układu telefonu okna (nowy interfejs, etap 12d;
+  mobile.js) – pasek widoku i poziomy; okno ma klasę m-built na <body>), `.m-bar` (pasek widoku układu telefonu: „‹”,
+  tytuł, akcje, „⋮”), `.m-bar-back` („‹” paska widoku – Wstecz (cofa poziom, na dnie zamyka okno)), `.m-bar-title`
+  (tytuł paska widoku (bieżący poziom)), `.m-bar-tools` (akcje paska widoku (do dwóch ikon i „⋮”)), `.m-bar-action`
+  (akcja ikonowa paska widoku (data-icon; „⋮” – też .m-bar-more)), `.m-bar-more` („⋮” paska widoku – pozostałe
+  polecenia w arkuszu akcji), `.m-bar-search` (pole szukania w pasku widoku (zamiast tytułu, po dotknięciu lupy)),
+  `.m-levels` (pojemnik poziomów widoku), `.m-level` (poziom widoku (przewijany; widoczny tylko bieżący)), `.m-list`
+  (lista układu telefonu), `.m-row` (wiersz listy (56–72 px)), `.m-row-icon` (ikona wiersza (data-icon) w kółku),
+  `.m-row-avatar` (awatar wiersza (też .avatar)), `.m-row-text` (tytuł i podtytuł wiersza), `.m-row-title` (tytuł
+  wiersza), `.m-row-sub` (podtytuł wiersza), `.m-row-end` (koniec wiersza: przełącznik, „⋮”, „›”), `.m-row-more` („⋮”
+  wiersza – menu jak przytrzymanie), `.m-row-chevron` („›” wiersza otwierającego poziom), `.m-switch` (przełącznik w
+  wierszu), `.m-empty` (pusta lista: napis i przycisk akcji), `.m-empty-action` (przycisk akcji pustej listy),
+  `.m-primary-box` (miejsce akcji głównej u dołu poziomu), `.m-primary` (akcja główna (przycisk na całą szerokość)),
+  `.m-fab` (pływający przycisk akcji głównej), `.m-ask` (arkusz pytania (na .touch-sheet; formularz jak w oknie
+  pytania)), `.ask-choices` (lista gotowych wartości w pytaniu (np. zapamiętane opisy); napis – .ask-choices-label),
+  `.ask-choices-label` (napis listy gotowych wartości), `.ask-choice` (gotowa wartość do dotknięcia), `.m-snack`
+  (krótki komunikat w oknie z układem telefonu (z .undo-bar i .snackbar)).
 - Okno `list`: `#top` (góra okna: pasek menu, widoki, karta konta), `#menubar` (pasek menu), `#tabs` (pasek widoków
   (Kontakty, Czaty, Powiadomienia)), `#compact-btn` (przycisk menu kompaktowego (ikona stanu; widoczny w stylu
   Kompaktowym)), `#compact-menu` (menu kompaktowe (Program, Kontakty, Pomoc)), `.compact-tabs` (zakładki menu
@@ -490,7 +508,10 @@ wybrana), `--hk-shadow` (cień), `--hk-backdrop` (tło pod oknem dialogowym), `-
 (stan chętny do rozmowy), `--hk-away` (stan zaraz wracam), `--hk-xa` (stan nieosiągalny), `--hk-busy` (stan nie
 przeszkadzać), `--hk-scroll-thumb` (pasek przewijania – suwak), `--hk-scroll-track` (pasek przewijania – tło),
 `--hk-console-bg` (tło konsoli XML), `--hk-xml-in` (konsola – strofa przychodząca), `--hk-xml-out` (konsola – strofa
-wychodząca).
+wychodząca), `--hk-m-bar-bg` (układ telefonu – tło paska widoku (domyślnie gradient paska menu)), `--hk-m-row-height`
+(układ telefonu – najmniejsza wysokość wiersza listy (domyślnie 56px)), `--hk-m-touch` (układ telefonu – najmniejszy
+cel dotyku (domyślnie 48px)), `--hk-m-primary-bg` (układ telefonu – tło akcji głównej (domyślnie --hk-accent)),
+`--hk-m-primary-fg` (układ telefonu – napis akcji głównej (domyślnie --hk-bg-deep)).
 
 **Szablony** (opis działania – „Szablony HTML” wyżej):
 

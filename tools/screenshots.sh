@@ -54,7 +54,8 @@ wyglad|Wygląd systemowy, skórki, „Dostosuj wygląd”
 linie|Skórka z szablonami HTML „Linie”: opcje, menu, uszkodzony szablon, ekran powitalny
 ramka|Własna ramka okien
 telefon|Telefon na komputerze (HEJKA_TEST_PHONE): nowy interfejs wyłączony i włączony, arkusze, gesty
-telefon-okna|Telefon, nowy interfejs: okna komputerowe na telefonie (etap 12d M2) – Dodatki, pytania, stopki, Import/eksport, Dźwięki, Usługi'
+telefon-okna|Telefon, nowy interfejs: okna komputerowe na telefonie (etap 12d M2) – Dodatki, pytania, stopki, Import/eksport, Dźwięki, Usługi
+telefon-widoki|Telefon, nowy interfejs: okna przepisane na układ telefonu (etap 12d R0–R7) – Lista zablokowanych, Zmień opis'
 keys="$(echo "$scenarios" | cut -d'|' -f1)"
 bin="$root/target/release/hejka-im"
 only=""
@@ -3042,6 +3043,80 @@ echo "Telefon (nowy): koniec – zwykłe okno"
 kill "$pid" 2>/dev/null || true
 wait "$pid" 2>/dev/null || true
 python3 -I -c 'import json,sys; p=sys.argv[1]; s=json.load(open(p)); s.pop("touch",None); json.dump(s,open(p,"w"))' \
+    "$HEJKA_DATA_DIR/settings.json"
+start_app
+}
+
+# Okna przepisane na układ telefonu (etap 12d, mobile.js): po jednym zrzucie na okno i poziom. Kolejne etapy
+# (R1–R7) dopisują tu swoje okna.
+sc_telefon_widoki() {
+# Pozycja w zakładce „Kontakty” arkusza menu przewiniętego do końca (y) – jak `contacts_item` w telefon-okna;
+# $2 – położenie zakładki (przy kilku kontach niżej).
+widok_kontakty() { nav menu; sleep 0.8; click 180 "${2:-381}"; wheel 180 500 10; click 120 "$1"; }
+python3 -I -c 'import json,sys; p=sys.argv[1]; s=json.load(open(p)); st=s.setdefault("statuses",{})
+st["recent"]=["Na spotkaniu do 15:00","W podróży – odpiszę wieczorem"]; json.dump(s,open(p,"w"))' \
+    "$HEJKA_DATA_DIR/settings.json"
+phone_start true false true
+echo "Telefon (układ telefonu): Lista zablokowanych – pusta lista, pasek widoku, akcja główna"
+widok_kontakty 297
+wait_window "Lista zablokowanych"
+shot v01-zablokowani-pusta
+echo "Telefon (układ telefonu): Zablokuj… – arkusz pytania"
+click 180 640                    # „Zablokuj…” (akcja główna u dołu)
+sleep 1
+shot v02-zablokuj-arkusz
+$X type "spam@hejka.test"
+$X key Return
+sleep 1.5
+shot v03-zablokowani-lista       # od razu na serwerze, komunikat z „Cofnij” nad akcją główną
+echo "Telefon (układ telefonu): wiersz – arkusz akcji z „Odblokuj”"
+click 150 88
+sleep 1
+shot v04-zablokowany-menu
+click 120 647                    # „Odblokuj”
+sleep 1.5
+shot v05-odblokowano
+$X key Escape                    # Wstecz na dnie – zamyka okno
+wait_window "Hejka IM"
+echo "Telefon (układ telefonu): Zmień opis – arkusz pytania z zapamiętanymi opisami"
+nav menu
+sleep 0.8
+click 315 154                    # „✎” w nagłówku arkusza menu
+sleep 1
+shot v06-zmien-opis
+$X key Escape                    # Wstecz – Anuluj
+sleep 0.8
+echo "Telefon (układ telefonu): dwa konta – poziomy w widoku, Wstecz cofa poziom"
+cat >"$HEJKA_DATA_DIR/accounts.json" <<JSON
+{"accounts": [{"id": 1, "jid": "jan@hejka.test", "resource": "Hejka", "priority": 0,
+  "host": "127.0.0.1", "port": $port, "auto_connect": true, "tls": "none"},
+ {"id": 2, "jid": "ola@hejka.test", "resource": "Hejka", "priority": 0,
+  "host": "127.0.0.1", "port": $port, "auto_connect": true, "tls": "none"}]}
+JSON
+printf '{"passwords": {"1": "jan", "2": "ola"}}' >"$HEJKA_DATA_DIR/secrets.json"
+phone_start true false true
+sleep 2
+widok_kontakty 297 429          # zakładka „Kontakty” niżej – nad nią wybór konta
+wait_window "Lista zablokowanych"
+shot v07-zablokowani-konta
+click 150 88                     # pierwsze konto – poziom niżej
+sleep 1
+shot v08-zablokowani-konto
+$X key Escape                    # Wstecz – z powrotem do kont, okno zostaje
+sleep 1
+shot v09-zablokowani-wstecz
+locate "Lista zablokowanych" || fail "Wstecz zamknęło okno zamiast cofnąć poziom"
+$X key Escape
+wait_window "Hejka IM"
+echo "Telefon (układ telefonu): koniec – jedno konto, zwykłe okno"
+kill "$pid" 2>/dev/null || true
+wait "$pid" 2>/dev/null || true
+cat >"$HEJKA_DATA_DIR/accounts.json" <<JSON
+{"accounts": [{"id": 1, "jid": "jan@hejka.test", "resource": "Hejka", "priority": 0,
+  "host": "127.0.0.1", "port": $port, "auto_connect": true, "tls": "none"}]}
+JSON
+printf '{"passwords": {"1": "jan"}}' >"$HEJKA_DATA_DIR/secrets.json"
+python3 -I -c 'import json,sys; p=sys.argv[1]; s=json.load(open(p)); s.pop("touch",None); s.pop("statuses",None); json.dump(s,open(p,"w"))' \
     "$HEJKA_DATA_DIR/settings.json"
 start_app
 }

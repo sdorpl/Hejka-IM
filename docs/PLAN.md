@@ -2685,7 +2685,7 @@ przesunięcie w prawo zaczęte ≥ 24 px od lewej krawędzi (skrajny pas zostaje
 - Rozstrzygnięte 2026-12-15: zakładki zostają obok drzewa; uczestnicy na telefonie – panel z prawej (gest od
   prawej krawędzi i 👥); zdolności w API wtyczek – tak.
 
-### 12d – widoki telefonu: przepisanie okien komputerowych na układ mobilny ☐ (plan 2026-12-16)
+### 12d – widoki telefonu: przepisanie okien komputerowych na układ mobilny ◐ (plan 2026-12-16)
 
 Zlecenie użytkownika 2026-12-16: przegląd wszystkich widoków na emulatorze (0.9.6, Android 16, ok. 50 widoków)
 i plan przepisania okien komputerowych na układ mobilny. Przegląd i zrzuty – `target/mobile-review/`
@@ -2761,7 +2761,21 @@ domyślnymi w `skin-contract.json`. Każde okno – funkcja `mobileLayout()` w s
   Transfery (przy okazji „▾” przy „Usuń zakończone” ściśnięte do 15 px – teraz 44 px), Awatary, Import i eksport,
   Sortowanie, Dźwięki, Proxy, Przeglądarka usług; czcionka 130 % – „Powiadomienia” mieszczą się, 150 % –
   „Powiadomi…”. ☐ Sprawdzenie na telefonie ARM.
-- ☐ **R0 – fundament:** komponenty, spięcie z Wstecz systemu, scenariusz zrzutów okien telefonu, dwa okna próbne.
+- ✅ **R0 – fundament** (2026-12-17, tylko nowy interfejs `touch-modern`): komponenty `app/ui/mobile.js` +
+  `mobile.css` (`Hejka.m`): K0 pasek widoku w oknie (`view`, „‹”, tytuł, do 2 akcji, „⋮”, szukanie na żądanie;
+  okno główne chowa wtedy swój pasek – `ownBar`), K1 poziomy (`push/pop`; Wstecz systemu, „‹” i Esc: arkusz →
+  szukanie → poziom → okno), K2 lista (`list`, wiersze 56–72 px, „⋮”/przytrzymanie = arkusz akcji), K3 akcja główna
+  (`primary`), K5 arkusz pytania (`ask`/`confirm` na wspólnym `Hejka.askForm`, pole `choices`), K10 krótki
+  komunikat z „Cofnij” (`snackbar`); zmienne skórki `--hk-m-*` i części `.m-*` dopisane do kontraktu (wersja 1,
+  `docs/DODATKI.md`). Okna próbne: Lista zablokowanych (K0/K1/K2/K3/K5/K10 – kilka kont jako poziom, zmiany od razu
+  na serwerze z „Cofnij”) i Zmień opis (K5 – zapamiętane opisy do dotknięcia). Scenariusz zrzutów `telefon-widoki`
+  (pusta lista, arkusz „Zablokuj”, lista z komunikatem, arkusz akcji, odblokowanie, Zmień opis, dwa konta: poziom
+  i Wstecz do kont); komputer bez zmian – scenariusz `zablokowani`. Sprawdzone na emulatorze (Android 16, kopia
+  `pl.hejka.im.test`, serwer testowy, dwa konta): pasek okna głównego ukryty, poziom konta, „Zablokuj…” z arkuszem
+  i klawiaturą, „⋮” → „Odblokuj”, komunikat, Wstecz systemu i „‹” cofają poziom, na dnie zamykają widok (proces
+  żyje); Zmień opis z klawiaturą nad arkuszem, Wstecz – najpierw klawiatura, potem arkusz. ☐ Przegląd okien „?”
+  z `PLAN-PRZEPISANIA.md` § 4 (Certyfikat, Zadania, Ulubione, Wygląd, Rejestracja, okna wtyczek) – przy R1/R5;
+  ☐ telefon ARM.
 - ☐ **R1 – pytania i formularze:** okna pytań, kreator konta, Dodaj kontakt / Wyślij do / Zaproś (wybór
   kontaktu), Forma doręczenia, okna wtyczek (`forms.js`).
 - ☐ **R2 – listy z akcjami:** Dodatki, instalator dodatku, awatary, transfery, źródła powiadomień, sortowanie.

@@ -1,9 +1,9 @@
-// Lista zablokowanych: zmiany zbierane w oknie, „OK” wysyła je na serwer (XEP-0191).
+// Lista zablokowanych: zmiany zbierane w oknie, „OK” wysyła je na serwer (XEP-0191); w układzie telefonu – od razu.
 "use strict";
 
 const { invoke, listen, $, h, notice, ask } = Hejka;
 const appWindow = window.__TAURI__.window.getCurrentWindow();
-const view = { accounts: [], account: null, server: [], list: [], picked: -1 };
+const view = { accounts: [], account: null, server: [], list: [], picked: -1, loaded: false };
 
 async function load() {
   try {
@@ -22,6 +22,7 @@ function render() {
     class: i === view.picked ? "picked" : null, onclick: () => { view.picked = i; render(); },
   }, j)));
   if (!view.list.length) $("#list").replaceChildren(h("li", { class: "empty" }, "Nikt nie jest zablokowany"));
+  if (phone) phone.render();
 }
 
 $("#add").addEventListener("click", async () => {
@@ -40,6 +41,79 @@ $("#remove").addEventListener("click", () => {
   view.picked = Math.min(view.picked, view.list.length - 1);
   render();
 });
+
+// Układ telefonu (nowy interfejs, etap 12d R0 – mobile.js): przy kilku kontach poziom „Konta” → lista konta;
+// lista (K2) z „⋮” Odblokuj, „Zablokuj…” jako akcja główna (K3) z arkuszem pytania (K5). Zmiana idzie na serwer
+// od razu (jak ustawienia na telefonie) z krótkim komunikatem i „Cofnij” (K10) – bez OK/Anuluj.
+let phone = null;
+function mobileLayout() {
+  const M = Hejka.m;
+  const mv = M.view();
+  const blockedList = M.list({
+    label: "Zablokowani",
+    row: (jid) => ({
+      title: jid,
+      sub: jid.includes("@") ? "" : "Cały serwer",
+      icon: "block",
+      menu: () => [{ label: "Odblokuj", icon: "delete", danger: true, action: () => setBlocked(jid, false) }],
+      head: { name: jid, sub: jid.includes("@") ? "Zablokowany kontakt" : "Zablokowany serwer" },
+    }),
+    empty: { text: "Nikt nie jest zablokowany" },
+  });
+  const accountList = M.list({
+    label: "Konta",
+    row: (a) => ({ title: a.jid, icon: "account", open: () => openAccount(a) }),
+    empty: { text: "Brak konta." },
+  });
+  const accountTitle = () => {
+    const a = view.accounts.find((x) => x.id === view.account);
+    return view.accounts.length > 1 && a ? a.jid : "Lista zablokowanych";
+  };
+  const blockedLevel = () => ({ title: accountTitle(), body: [blockedList.el,
+    M.primary({ label: "Zablokuj…", icon: "block", run: () => addBlocked() })] });
+  function openAccount(a) {
+    view.account = a.id;
+    $("#account").value = String(a.id);
+    view.list = [];
+    blockedList.update([]);
+    mv.push(blockedLevel());
+    load();
+  }
+  /** Blokada albo odblokowanie od razu na serwerze; „Cofnij” odwraca zmianę. */
+  async function setBlocked(jid, block, undo = true) {
+    try {
+      await invoke("blocked_set", { account: view.account, jids: [jid], block });
+    } catch (e) {
+      return M.snackbar(String(e));
+    }
+    M.snackbar(block ? `Zablokowano: ${jid}` : `Odblokowano: ${jid}`,
+      undo ? { action: { label: "Cofnij", run: () => setBlocked(jid, !block, false) } } : {});
+    load();
+  }
+  async function addBlocked() {
+    const v = await M.ask({ title: "Zablokuj", text: "Kontakt albo cały serwer – nie dostaniesz od nich wiadomości.",
+      ok: "Zablokuj", fields: [{ name: "jid", label: "Identyfikator albo serwer", max: 3071, placeholder: "nazwa@serwer.pl" }],
+      validate: (v) => (v.jid.trim() ? null : "Podaj identyfikator") });
+    if (!v) return;
+    const jid = v.jid.trim();
+    if (view.server.includes(jid)) return M.snackbar(`${jid} jest już zablokowany`);
+    setBlocked(jid, true);
+  }
+  phone = {
+    render() { blockedList.update(view.list); },
+    /** Konta znane – pierwszy poziom: lista kont (kilka) albo od razu zablokowani jedynego konta. */
+    accounts() {
+      if (view.accounts.length !== 1) {
+        accountList.update(view.accounts);
+        mv.push({ title: "Lista zablokowanych", body: [accountList.el] });
+      } else {
+        mv.push(blockedLevel());
+      }
+    },
+  };
+  if (view.loaded) phone.accounts();
+}
+Hejka.m.whenActive(mobileLayout);
 
 $("#ok").addEventListener("click", async () => {
   const added = view.list.filter((j) => !view.server.includes(j));
@@ -67,7 +141,9 @@ listen("blocklist-changed", (account) => { if (account === view.account) load();
   }
   $("#account").replaceChildren(...view.accounts.map((a) => h("option", { value: a.id }, a.jid)));
   $("#account-pick").hidden = view.accounts.length < 2;
+  if (view.accounts.length) view.account = view.accounts[0].id;
+  view.loaded = true;
+  if (phone) phone.accounts();
   if (!view.accounts.length) return notice("Brak konta.");
-  view.account = view.accounts[0].id;
   load();
 })();

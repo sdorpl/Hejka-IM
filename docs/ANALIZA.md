@@ -2532,3 +2532,33 @@ i odrzucania zaproszeń z tej strony wzoru program nie ma.
 - Nagłówek pokoju (nowy widok rozmowy, wszędzie – 2026-12-17): nazwa pokoju z ulubionych, a bez niej – z serwera
   (disco#info pokoju, tożsamość „conference”, jedno zapytanie na pokój i okno), ta sama nazwa na karcie; do
   odpowiedzi i gdy nazwa to sam adres – „#adres” (karta – nazwa rozmowy) jak dotąd.
+- Układ telefonu okien (etap 12d R0, 2026-12-17 – fundament przepisania okien komputerowych; tylko nowy interfejs):
+  - Wspólne komponenty w `app/ui/mobile.js` i `mobile.css` (`Hejka.m`), czynne tylko pod `html.touch-modern`;
+    okno, które je ma, buduje z nich swój układ w funkcji `mobileLayout()` z tych samych danych i akcji (logika
+    okna zostaje jedna), a jego układ komputerowy znika (`body.m-built`). Na komputerze i w domyślnym interfejsie
+    telefonu okna bez zmian; włączenie nowego interfejsu przy otwartym oknie buduje układ od razu.
+  - Pasek widoku w oknie (K0): „‹”, tytuł bieżącego poziomu, do dwóch akcji ikonowych, „⋮” z resztą poleceń
+    (arkusz akcji), lupa z polem szukania na żądanie. Okno z takim paskiem zgłasza go oknu głównemu (`ownBar`),
+    które chowa wtedy swój pasek widoku – bez dwóch „‹” jeden nad drugim.
+  - Poziomy w oknie (K1): Wstecz systemu, „‹” i Esc najpierw zamykają arkusz/menu, potem pole szukania, potem
+    cofają poziom (z przesunięciem w prawo), dopiero na pierwszym poziomie zamykają okno; Wstecz na dnie stosu
+    widoków – pulpit jak dotąd (M1.1).
+  - Lista (K2): wiersze 56–72 px z ikoną albo awatarem, tytułem, podtytułem, przełącznikiem, „⋮” albo „›”;
+    dotknięcie otwiera poziom (albo menu wiersza, gdy nie ma czego otwierać), przytrzymanie i „⋮” – to samo menu
+    jako arkusz akcji z nagłówkiem obiektu; pusta lista – napis (z przyciskiem, gdy poziom nie ma akcji głównej).
+  - Akcja główna (K3): przycisk na całą szerokość u dołu poziomu w kolorze wyróżnienia (albo pływający „+”).
+  - Arkusz pytania (K5): te same pytania co okno pytania (`Hejka.askForm` – wspólny formularz), ale jako arkusz
+    od dołu z uchwytem; Wstecz, dotknięcie tła i przeciągnięcie w dół = Anuluj; „Anuluj” i przycisk wykonania
+    obok siebie po 48 px; klawiatura sama tylko przy jednym polu do pisania. Pole „gotowe wartości” (`choices`)
+    – lista do dotknięcia zamiast listy rozwijanej.
+  - Krótki komunikat (K10): wynik działania u dołu na 4 s z opcjonalnym „Cofnij”, nad akcją główną, pod arkuszami.
+  - Zmienne skórki `--hk-m-bar-bg`, `--hk-m-row-height`, `--hk-m-touch`, `--hk-m-primary-bg`, `--hk-m-primary-fg`
+    (kontrakt w wersji 1 – tylko dopisane, jak części `.m-*`); bez nich – barwy skórki.
+  - Lista zablokowanych (okno próbne listy): przy kilku kontach najpierw lista kont („›”), dotknięcie – zablokowani
+    tego konta z adresem konta w tytule; przy jednym koncie od razu zablokowani. Wiersz: adres, „Cały serwer” przy
+    samej domenie, „⋮”/dotknięcie – „Odblokuj”. „Zablokuj…” – akcja główna z arkuszem pytania. Odstępstwo od okna
+    komputerowego (zmiany zbierane, zapis „OK”): na telefonie zmiana idzie na serwer od razu, z komunikatem
+    „Zablokowano/Odblokowano: <adres>” i „Cofnij” (jak zapis ustawień od razu – decyzja 2026-12-16).
+  - Zmień opis (okno próbne pytania): arkusz z polem opisu na górze, zapamiętanymi opisami jako listą do dotknięcia
+    (dotknięcie wpisuje opis do pola), odnośnikiem „Wyczyść zapamiętane opisy” i „Automatycznie archiwizuj nowe
+    opisy”; „Zapisz” zamiast „OK”. Zapis jak dotąd (ten sam kod).
