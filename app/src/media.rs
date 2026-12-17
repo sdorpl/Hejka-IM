@@ -350,11 +350,16 @@ fn camera_available() -> bool {
     any
 }
 
+/// Obraz próbny zamiast kamery (testy, `HEJKA_TEST_AUDIO`). Stała liczba klatek: bez niej `videotestsrc`
+/// negocjuje 0/1 (klatki bez czasu trwania), a `videorate` GStreamera 1.24 (Ubuntu 24.04) przerywa wtedy proces
+/// asercją `GST_BUFFER_DURATION_IS_VALID`.
+const TEST_VIDEO_SRC: &str = "videotestsrc is-live=true pattern=ball ! video/x-raw,framerate=30/1";
+
 /// Wysyłanie obrazu: kamera → 640×480 → VP8 → RTP; odgałęzienie – podgląd w rogu okna (JPEG).
 fn video_send_bin(camera: &str) -> Result<gst::Bin, String> {
     let chosen = device_desc(DeviceKind::Camera, camera);
     let src = if test_audio() {
-        "videotestsrc is-live=true pattern=ball"
+        TEST_VIDEO_SRC
     } else {
         chosen.as_deref().unwrap_or("autovideosrc")
     };
@@ -873,7 +878,7 @@ impl MediaTest {
     pub fn camera(camera: &str, sink: TestSink) -> Result<Self, String> {
         let chosen = device_desc(DeviceKind::Camera, camera);
         let src = if test_audio() {
-            "videotestsrc is-live=true pattern=ball".to_owned()
+            TEST_VIDEO_SRC.to_owned()
         } else {
             chosen.unwrap_or_else(|| "autovideosrc".into())
         };
