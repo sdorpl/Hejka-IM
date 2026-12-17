@@ -2248,6 +2248,18 @@ okna) i na Androidzie (emulator albo telefon, kopia `pl.hejka.im.test`).
   jak e-mail albo telefon (`protocol.login.email`), nagłówki `Origin` i `Referer`, pseudonimy uczestników
   konferencji; okno rozmowy nie wraca do kreski „nowe” przy przerysowaniu (przewijanie w ruchliwych pokojach);
   pakiety Linux x86_64 (tar.gz, deb, AppImage) i Android (APK arm – aarch64 i armv7, APK x86_64).
+  Wydanie 0.9.7 (2026-12-17): telefon (etap 12d) – Android: Wstecz na dnie stosu schodzi do pulpitu z działającym
+  połączeniem, bez ANR przy zmianie czcionki i skali ekranu, powiadomienia o wiadomościach z nadawcą i treścią,
+  „Odpowiedz” i „Oznacz jako przeczytane”, treść na zablokowanym ekranie (opcja); współczesne wiadomości domyślnie
+  włączone, wariant wstawiania emotek; nowy interfejs telefonu: okna komputerowe w układzie telefonu (M2 – menu
+  i arkusze nieprzezroczyste, stopki, Dodatki, Dźwięki, Usługi), rozmowa (M3 – bez samoczynnej klawiatury, błąd
+  wysyłki z „Ponów”, emotki nad polem, pasek nagrywania, pasy pod paskami systemu w kolorze widoku), wspólne
+  komponenty okien telefonu z poziomami i Wstecz (R0 – Lista zablokowanych, Zmień opis), pytania i formularze
+  (R1 – arkusze pytań, formularz na cały ekran, wybór kontaktu, kreator konta, Forma doręczenia, okno wtyczki);
+  wszędzie: wiadomości głosowe z serwera plików XMPP z odtwarzaczem i falką (wcześniej plik `.m4a`), falka
+  odtwarzacza i odsłuch nagrania (CSP), nazwa pokoju z serwera w nagłówku, zakładki Import i eksport, nazwy kont
+  sieci z wtyczek zamiast surowego JID; pakiety Linux x86_64 (tar.gz, deb, AppImage), Windows x86_64 (zip i NSIS)
+  i Android (APK arm – aarch64 i armv7, APK x86_64).
   Wydanie 0.9.6 (2026-12-16): API 3 wtyczek sieci – starsze wiadomości z sieci przy przewijaniu w górę
   (`history-request`/`history-page`), poprawki, wycofania i reakcje w konferencjach, temat konferencji w obie strony
   (`room-subject`, funkcja `subject`), polecenia wtyczek w oknie konferencji i w menu wiadomości (miejsce `message`),
