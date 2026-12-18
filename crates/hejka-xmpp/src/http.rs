@@ -539,6 +539,166 @@ pub async fn put_file(
     }
 }
 
+/// Pole tekstowe formularza `multipart/form-data` ([`post_file_form`]): nazwa – litery, cyfry,
+/// `-`, `_`, `.` (do 64), wartość – bez znaków sterujących poza tabulatorem (do 4096 bajtów).
+pub fn form_field_ok(name: &str, value: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 64
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+        && value.len() <= 4096
+        && !value.chars().any(|c| c.is_control() && c != '\t')
+}
+
+/// Granica części formularza: 24 losowe bajty szesnastkowo (systemowe źródło losowości).
+fn form_boundary() -> String {
+    use ring::rand::SecureRandom;
+    let mut b = [0u8; 24];
+    if ring::rand::SystemRandom::new().fill(&mut b).is_err() {
+        // Awaryjnie – czas; granica i tak musi tylko nie wystąpić w treści.
+        let t = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        b[..16].copy_from_slice(&t.to_le_bytes());
+    }
+    let hex: String = b.iter().map(|x| format!("{x:02x}")).collect();
+    format!("----HejkaIM{hex}")
+}
+
+/// Nazwa pliku w nagłówku części: bez cudzysłowów, ukośników odwrotnych i znaków sterujących.
+fn form_file_name(name: &str) -> String {
+    let n: String = name
+        .chars()
+        .filter(|c| !c.is_control() && *c != '"' && *c != '\\')
+        .take(200)
+        .collect();
+    if n.trim().is_empty() {
+        "plik".into()
+    } else {
+        n
+    }
+}
+
+/// Wysyła plik `path` (`size` bajtów) jako pole `file_field` formularza `multipart/form-data`
+/// (wzór: usługi wymiany plików, np. przycisk „Wyślij” na ich stronie) żądaniem `POST` albo `PUT`,
+/// z polami tekstowymi `fields` przed plikiem i nagłówkami `headers` (zasady jak w [`request`];
+/// `Content-Type` ustawia ta funkcja). Plik czytany porcjami – w pamięci jest tylko porcja.
+/// Tylko `https://` (chyba że `opts.allow_local` – serwer testowy). Odpowiedź z każdym kodem,
+/// treść do `max` bajtów; przekierowanie zwraca się jako odpowiedź (bez podążania za nim).
+#[allow(clippy::too_many_arguments)]
+pub async fn post_file_form(
+    method: &str,
+    url: &str,
+    headers: &[(String, String)],
+    fields: &[(String, String)],
+    file_field: &str,
+    path: &Path,
+    file_name: &str,
+    size: u64,
+    content_type: &str,
+    max: usize,
+    opts: &Options,
+    cancel: &Cancel,
+    progress: &(dyn Fn(u64) + Send + Sync),
+) -> Result<Response, String> {
+    if !matches!(method, "POST" | "PUT") {
+        return Err("Formularz z plikiem – tylko POST albo PUT".into());
+    }
+    let url = Url::parse(url)?;
+    if !url.https && !opts.allow_local {
+        return Err("Wysyłanie pliku tylko przez https://".into());
+    }
+    if !form_field_ok(file_field, "") || fields.iter().any(|(n, v)| !form_field_ok(n, v)) {
+        return Err("Nieprawidłowe pole formularza".into());
+    }
+    let content_type = if content_type_ok(content_type) {
+        content_type
+    } else {
+        "application/octet-stream"
+    };
+    let boundary = form_boundary();
+    let mut pre = String::new();
+    for (n, v) in fields {
+        pre.push_str(&format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"{n}\"\r\n\r\n{v}\r\n"
+        ));
+    }
+    pre.push_str(&format!(
+        "--{boundary}\r\nContent-Disposition: form-data; name=\"{file_field}\"; filename=\"{}\"\r\nContent-Type: {content_type}\r\n\r\n",
+        form_file_name(file_name)
+    ));
+    let post = format!("\r\n--{boundary}--\r\n");
+    let total = pre.len() as u64 + size + post.len() as u64;
+    let mut req = format!(
+        "{method} {} HTTP/1.1\r\nHost: {}\r\nUser-Agent: Hejka IM\r\nAccept-Encoding: identity\r\nConnection: close\r\nContent-Type: multipart/form-data; boundary={boundary}\r\nContent-Length: {total}\r\n",
+        url.target,
+        url.host_header()
+    );
+    for (n, v) in headers {
+        let lower = n.to_ascii_lowercase();
+        if !header_name_ok(n)
+            || !header_value_ok(v)
+            || matches!(
+                lower.as_str(),
+                "host"
+                    | "content-length"
+                    | "content-type"
+                    | "connection"
+                    | "transfer-encoding"
+                    | "accept-encoding"
+                    | "user-agent"
+            )
+        {
+            return Err(format!(
+                "Niedozwolony nagłówek żądania „{}”",
+                n.chars().take(64).collect::<String>()
+            ));
+        }
+        req.push_str(&format!("{n}: {v}\r\n"));
+    }
+    req.push_str("\r\n");
+    let mut file = tokio::fs::File::open(path)
+        .await
+        .map_err(|e| format!("Nie można otworzyć pliku: {e}"))?;
+    let mut stream = open(&url, opts).await?;
+    timed(stream.write_all(req.as_bytes()), IO_TIMEOUT).await?;
+    timed(stream.write_all(pre.as_bytes()), IO_TIMEOUT).await?;
+    let mut sent: u64 = 0;
+    let mut buf = vec![0u8; CHUNK];
+    while sent < size {
+        if cancel.is_cancelled() {
+            return Err(CANCELLED.into());
+        }
+        let want = (size - sent).min(CHUNK as u64) as usize;
+        let n = timed(file.read(&mut buf[..want]), IO_TIMEOUT).await?;
+        if n == 0 {
+            return Err("Plik zmienił się w trakcie wysyłania".into());
+        }
+        timed(stream.write_all(&buf[..n]), IO_TIMEOUT).await?;
+        sent += n as u64;
+        progress(sent);
+    }
+    timed(stream.write_all(post.as_bytes()), IO_TIMEOUT).await?;
+    timed(stream.flush(), IO_TIMEOUT).await?;
+    let mut r = BufReader::new(stream);
+    let head = read_head(&mut r).await?;
+    let mut data = Vec::new();
+    if !(head.status < 200 || head.status == 204 || head.status == 304) {
+        let mut sink = |b: &[u8]| {
+            data.extend_from_slice(b);
+            Ok(())
+        };
+        read_body(&mut r, &head, max as u64, cancel, &mut sink).await?;
+    }
+    Ok(Response {
+        status: head.status,
+        headers: head.headers,
+        data,
+    })
+}
+
 /// Wynik pobrania.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fetched {
@@ -1024,6 +1184,110 @@ mod tests {
         .await
         .unwrap_err();
         assert!(e.contains("http") || e.contains("lokalnej"), "{e}");
+    }
+
+    #[tokio::test]
+    async fn file_form_streams_multipart() {
+        let dir = std::env::temp_dir().join(format!("hejka-http-form-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("a.bin");
+        std::fs::write(&path, b"ZAWARTOSC").unwrap();
+        let (base, h) = server(
+            b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 11\r\n\r\n{\"ok\":true}"
+                .to_vec(),
+        )
+        .await;
+        let seen = std::sync::Mutex::new(0u64);
+        let r = post_file_form(
+            "POST",
+            &format!("{base}/uploadfile"),
+            &[("Authorization".into(), "Bearer t".into())],
+            &[("folderId".into(), "abc".into())],
+            "file",
+            &path,
+            "zdj\"ęcie.jpg",
+            9,
+            "image/jpeg",
+            1024,
+            &local(),
+            &Cancel::default(),
+            &|n| *seen.lock().unwrap() = n,
+        )
+        .await
+        .unwrap();
+        assert_eq!(r.status, 200);
+        assert_eq!(r.data, b"{\"ok\":true}");
+        assert_eq!(*seen.lock().unwrap(), 9);
+        let req = String::from_utf8(h.await.unwrap()).unwrap();
+        assert!(req.starts_with("POST /uploadfile HTTP/1.1\r\n"));
+        assert!(req.contains("Authorization: Bearer t\r\n"));
+        let b = req
+            .split("boundary=")
+            .nth(1)
+            .and_then(|x| x.split("\r\n").next())
+            .unwrap()
+            .to_owned();
+        let body = req.split_once("\r\n\r\n").unwrap().1;
+        let len: usize = req
+            .split("Content-Length: ")
+            .nth(1)
+            .and_then(|x| x.split("\r\n").next())
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert_eq!(body.len(), len);
+        assert!(body.starts_with(&format!(
+            "--{b}\r\nContent-Disposition: form-data; name=\"folderId\"\r\n\r\nabc\r\n"
+        )));
+        assert!(body.contains(
+            "name=\"file\"; filename=\"zdjęcie.jpg\"\r\nContent-Type: image/jpeg\r\n\r\nZAWARTOSC\r\n"
+        ));
+        assert!(body.ends_with(&format!("\r\n--{b}--\r\n")));
+        // Zakazane nagłówki i pola, bez https – odmowa przed połączeniem.
+        for (hd, fl) in [
+            (vec![("Content-Type".to_owned(), "x/y".to_owned())], vec![]),
+            (vec![("Host".to_owned(), "a".to_owned())], vec![]),
+            (vec![], vec![("a\"b".to_owned(), "1".to_owned())]),
+            (vec![], vec![("a".to_owned(), "1\r\n2".to_owned())]),
+        ] {
+            let (base, _h) = server(b"HTTP/1.1 200 OK\r\n\r\n".to_vec()).await;
+            let e = post_file_form(
+                "POST",
+                &base,
+                &hd,
+                &fl,
+                "file",
+                &path,
+                "a",
+                9,
+                "",
+                64,
+                &local(),
+                &Cancel::default(),
+                &|_| {},
+            )
+            .await
+            .unwrap_err();
+            assert!(e.contains("Niedozwolony") || e.contains("pole"), "{e}");
+        }
+        let e = post_file_form(
+            "POST",
+            "http://example.org/",
+            &[],
+            &[],
+            "file",
+            &path,
+            "a",
+            9,
+            "",
+            64,
+            &Options::default(),
+            &Cancel::default(),
+            &|_| {},
+        )
+        .await
+        .unwrap_err();
+        assert!(e.contains("https"), "{e}");
     }
 
     #[tokio::test]

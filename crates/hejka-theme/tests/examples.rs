@@ -170,3 +170,31 @@ fn sdk_plugin_examples_install_and_load() {
     assert_eq!(plugin.links.len(), 2);
     let _ = fs::remove_dir_all(lib.root());
 }
+
+/// Wtyczka „Gofile” (`../Hejka-IM-Gofile/gofile`, inne miejsce – `HEJKA_GOFILE`): forma doręczenia
+/// plików (`plugin.upload`, od 0.9.9) musi przechodzić walidację opisu.
+#[test]
+fn gofile_plugin_installs() {
+    let dir = std::env::var_os("HEJKA_GOFILE")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| {
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../Hejka-IM-Gofile/gofile")
+        });
+    if !dir.is_dir() {
+        eprintln!(
+            "UWAGA: brak repozytorium Hejka-IM-Gofile obok (ani HEJKA_GOFILE) – wtyczka niesprawdzona"
+        );
+        return;
+    }
+    let lib =
+        Library::new(std::env::temp_dir().join(format!("hejka-gofile-{}", std::process::id())));
+    let pkg = Package::read(&pack(&dir)).unwrap_or_else(|e| panic!("gofile: {e}"));
+    lib.install(&pkg).unwrap();
+    let (_, plugin, source) = lib.plugin("gofile").unwrap();
+    assert_eq!(
+        plugin.upload.as_ref().map(|u| u.label.as_str()),
+        Some("Gofile")
+    );
+    assert!(plugin.http_allowed("upload.gofile.io"));
+    assert!(source.contains("hejka.upload.send(") && source.contains("hejka.upload.done("));
+}

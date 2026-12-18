@@ -1116,6 +1116,23 @@ pub enum Action {
         payload: Option<hejka_xmpp::XmlElement>,
         error: bool,
     },
+    /// Forma doręczenia wtyczki (od 0.9.9): wysłanie pliku formularzem na serwer z `plugin.http`.
+    FileUploadSend {
+        upload: u64,
+        host: String,
+        request: crate::files::UploadRequest,
+    },
+    /// Odnośnik do wysłanego pliku – program wysyła go rozmówcy.
+    FileUploadDone {
+        upload: u64,
+        url: String,
+        text: Option<String>,
+    },
+    /// Wysyłka nieudana (powód dla użytkownika).
+    FileUploadError {
+        upload: u64,
+        text: String,
+    },
 }
 
 /// Okno programu otwierane przez wtyczkę (`open`, API 3).
@@ -1167,6 +1184,9 @@ impl Action {
                 Permission::Xmpp
             }
             Action::NewsSource { .. } | Action::NewsItem { .. } => Permission::News,
+            Action::FileUploadSend { .. }
+            | Action::FileUploadDone { .. }
+            | Action::FileUploadError { .. } => Permission::FilesUpload,
             Action::AccountsList => Permission::StatusRead,
             Action::AttentionSend { .. } => Permission::MessagesSend,
             Action::ChatInfo { .. } => Permission::ChatInfo,
@@ -1382,6 +1402,49 @@ fn http_url(raw: &str) -> Result<(String, String), String> {
         return Err("„url”: nazwa serwera, nie adres IP".into());
     }
     Ok((url.to_string(), url.host.to_ascii_lowercase()))
+}
+
+/// Numer wysyłki formą wtyczki (`upload` ze zdarzenia `file-upload`).
+fn upload_arg(args: &Value) -> Result<u64, String> {
+    args.get("upload")
+        .and_then(Value::as_u64)
+        .ok_or_else(|| "brak „upload” (numer wysyłki ze zdarzenia „file-upload”)".into())
+}
+
+/// Obiekt `{ nazwa: tekst }` z argumentu (do `max` wpisów, każdy sprawdzony przez `ok`).
+fn string_map(
+    args: &Value,
+    key: &str,
+    max: usize,
+    ok: impl Fn(&str, &str) -> bool,
+) -> Result<Vec<(String, String)>, String> {
+    match args.get(key) {
+        None | Some(Value::Null) => Ok(Vec::new()),
+        Some(Value::Object(m)) if m.len() <= max => m
+            .iter()
+            .map(|(k, v)| match v.as_str() {
+                Some(v) if ok(k, v) => Ok((k.clone(), v.to_owned())),
+                // Bez wartości w komunikacie – może to być token.
+                _ => Err(format!(
+                    "„{key}”: niedozwolony wpis „{}”",
+                    contact::clean_text(k, 64)
+                )),
+            })
+            .collect(),
+        Some(Value::Object(_)) => Err(format!("„{key}”: najwyżej {max} wpisów")),
+        Some(_) => Err(format!("„{key}”: obiekt {{ nazwa: tekst }}")),
+    }
+}
+
+/// Nagłówki żądania `file-upload-send`: `Authorization`, `Accept`, `Accept-Language` i `X-*`
+/// (bez `X-Forwarded-*` i `X-Real-IP`) – reszta należy do programu.
+fn upload_header_ok(name: &str) -> bool {
+    let n = name.to_ascii_lowercase();
+    let token =
+        !n.is_empty() && n.len() <= 64 && n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
+    token
+        && (matches!(n.as_str(), "authorization" | "accept" | "accept-language")
+            || (n.starts_with("x-") && !n.starts_with("x-forwarded-") && n != "x-real-ip"))
 }
 
 /// Sprawdza akcję wtyczki: wersja API, rozmiar, nazwa, argumenty i uprawnienie.
@@ -1762,6 +1825,71 @@ pub fn parse_action(granted: &[Permission], request: &Value) -> Result<Action, S
                 _ => return Err("„phase”: „send”, „display” albo „status”".into()),
             },
         },
+        "file-upload-send" => {
+            let (url, host) = http_url(
+                &text_arg(a, "url", hejka_xmpp::http::MAX_URL, true)?.unwrap_or_default(),
+            )?;
+            let method = match text_arg(a, "method", 8, false)?.as_deref() {
+                None | Some("POST") => "POST",
+                Some("PUT") => "PUT",
+                Some(_) => return Err("„method”: POST albo PUT".into()),
+            };
+            let field = text_arg(a, "field", 64, false)?.unwrap_or_else(|| "file".into());
+            if !hejka_xmpp::http::form_field_ok(&field, "") {
+                return Err("„field”: litery, cyfry, „-”, „_”, „.” (do 64)".into());
+            }
+            let form = string_map(a, "form", crate::files::MAX_UPLOAD_FORM, |k, v| {
+                hejka_xmpp::http::form_field_ok(k, v)
+            })?;
+            let headers = string_map(a, "headers", crate::files::MAX_UPLOAD_HEADERS, |k, v| {
+                upload_header_ok(k) && hejka_xmpp::http::header_value_ok(v)
+            })
+            .map_err(|e| e.replace("wpis", "nagłówek"))?;
+            let max = match a.get("max") {
+                None | Some(Value::Null) => HTTP_DEFAULT,
+                Some(v) => v
+                    .as_u64()
+                    .filter(|n| (1..=HTTP_MAX as u64).contains(n))
+                    .ok_or_else(|| format!("„max”: od 1 do {HTTP_MAX} bajtów"))?
+                    as usize,
+            };
+            Action::FileUploadSend {
+                upload: upload_arg(a)?,
+                host,
+                request: crate::files::UploadRequest {
+                    method: method.into(),
+                    url,
+                    field,
+                    form,
+                    headers,
+                    max,
+                },
+            }
+        }
+        "file-upload-done" => {
+            let (url, _) = http_url(&text_arg(a, "url", 2048, true)?.unwrap_or_default())?;
+            let text = text_arg(a, "text", MAX_INFO, false)?
+                .map(|t| contact::clean_text(&t, MAX_INFO))
+                .filter(|t| !t.trim().is_empty());
+            Action::FileUploadDone {
+                upload: upload_arg(a)?,
+                url,
+                text,
+            }
+        }
+        "file-upload-error" => {
+            let text = contact::clean_text(
+                &text_arg(a, "text", MAX_MESSAGE, true)?.unwrap_or_default(),
+                MAX_MESSAGE,
+            );
+            if text.trim().is_empty() {
+                return Err("„text” nie może być pusty".into());
+            }
+            Action::FileUploadError {
+                upload: upload_arg(a)?,
+                text,
+            }
+        }
         "http-get" | "http-post" => {
             let (url, host) = http_url(
                 &text_arg(a, "url", hejka_xmpp::http::MAX_URL, true)?.unwrap_or_default(),
@@ -2105,6 +2233,54 @@ fn emit_event(app: &AppHandle, recipients: Vec<String>, name: &'static str, data
             data,
         },
     );
+}
+
+/// Forma doręczenia wtyczki w oknie „Forma doręczenia” (`plugin.upload`, od 0.9.9).
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+pub struct UploadForm {
+    pub plugin: String,
+    pub label: String,
+    pub description: String,
+}
+
+/// Formy doręczenia włączonych wtyczek z uprawnieniem `files.upload` (według identyfikatora).
+pub fn upload_forms(app: &AppHandle) -> Vec<UploadForm> {
+    let Some(plugins) = app.try_state::<Plugins>() else {
+        return Vec::new();
+    };
+    plugins
+        .recipients(Some(Permission::FilesUpload), None)
+        .into_iter()
+        .filter_map(|id| {
+            let (_, p, _) = plugins.lib.plugin(&id).ok()?;
+            let u = p.upload?;
+            Some(UploadForm {
+                plugin: id,
+                label: u.label,
+                description: u.description,
+            })
+        })
+        .collect()
+}
+
+/// Zdarzenie wysyłki formą wtyczki – tylko dla tej wtyczki, gdy nadal ma `files.upload`.
+pub fn upload_event(app: &AppHandle, plugin: &str, name: &'static str, data: Value) {
+    let Some(plugins) = app.try_state::<Plugins>() else {
+        return;
+    };
+    let to: Vec<String> = plugins
+        .recipients(Some(Permission::FilesUpload), None)
+        .into_iter()
+        .filter(|id| id == plugin)
+        .collect();
+    emit_event(app, to, name, data);
+}
+
+/// Nazwa wtyczki z opisu (do komunikatów); nieznana – identyfikator.
+pub fn plugin_name(app: &AppHandle, id: &str) -> String {
+    app.try_state::<Plugins>()
+        .and_then(|p| p.lib.plugin(id).ok().map(|(m, _, _)| m.name))
+        .unwrap_or_else(|| id.to_owned())
 }
 
 /// Wiadomość przychodząca (rozmowa, nie pokój).
@@ -3567,6 +3743,28 @@ async fn execute(app: &AppHandle, id: &str, action: Action) -> Result<Value, Str
         Action::HttpGet { url, host, max } => {
             http_call(app, &plugins, id, &url, &host, max, None).await
         }
+        Action::FileUploadSend {
+            upload,
+            host,
+            request,
+        } => {
+            let (_, p, _) = plugins.lib.plugin(id).map_err(|e| e.to_string())?;
+            if !p.http_allowed(&host) {
+                return Err(format!(
+                    "serwer „{}” nie jest na liście „http” wtyczki",
+                    contact::clean_text(&host, 80)
+                ));
+            }
+            crate::files::plugin_upload_send(app, id, upload, request).await
+        }
+        Action::FileUploadDone { upload, url, text } => {
+            crate::files::plugin_upload_done(app, id, upload, &url, text.as_deref())?;
+            Ok(Value::Null)
+        }
+        Action::FileUploadError { upload, text } => {
+            crate::files::plugin_upload_error(app, id, upload, &text)?;
+            Ok(Value::Null)
+        }
         Action::HttpPost {
             url,
             host,
@@ -4900,6 +5098,107 @@ mod tests {
         assert!(!p.take_gesture("a", t + Duration::from_secs(6)));
         p.gesture("a", t);
         assert!(!p.take_gesture("b", t));
+    }
+
+    #[test]
+    fn file_upload_actions_are_checked() {
+        let up = &[Permission::FilesUpload];
+        let ok = req(
+            "file-upload-send",
+            json!({ "upload": 5, "url": "https://upload.gofile.io/uploadfile",
+                    "form": { "folderId": "abc" }, "headers": { "Authorization": "Bearer t" } }),
+        );
+        assert!(parse_action(&[], &ok).unwrap_err().contains("files.upload"));
+        match parse_action(up, &ok).unwrap() {
+            Action::FileUploadSend {
+                upload,
+                host,
+                request,
+            } => {
+                assert_eq!(upload, 5);
+                assert_eq!(host, "upload.gofile.io");
+                assert_eq!(request.method, "POST");
+                assert_eq!(request.field, "file");
+                assert_eq!(request.form, [("folderId".to_owned(), "abc".to_owned())]);
+                assert_eq!(request.headers.len(), 1);
+                assert_eq!(request.max, HTTP_DEFAULT);
+            }
+            other => panic!("{other:?}"),
+        }
+        for (args, why) in [
+            (json!({ "url": "https://a.example/" }), "upload"),
+            (json!({ "upload": 1, "url": "http://a.example/" }), "https"),
+            (json!({ "upload": 1, "url": "https://10.0.0.1/" }), "IP"),
+            (
+                json!({ "upload": 1, "url": "https://a.example/", "method": "GET" }),
+                "POST",
+            ),
+            (
+                json!({ "upload": 1, "url": "https://a.example/", "field": "a b" }),
+                "field",
+            ),
+            (
+                json!({ "upload": 1, "url": "https://a.example/", "form": { "a": "1\r\n2" } }),
+                "form",
+            ),
+            (
+                json!({ "upload": 1, "url": "https://a.example/", "headers": { "Cookie": "x" } }),
+                "headers",
+            ),
+            (
+                json!({ "upload": 1, "url": "https://a.example/", "headers": { "X-Forwarded-For": "x" } }),
+                "headers",
+            ),
+            (
+                json!({ "upload": 1, "url": "https://a.example/", "max": 0 }),
+                "max",
+            ),
+        ] {
+            let e = parse_action(up, &req("file-upload-send", args.clone())).unwrap_err();
+            assert!(e.contains(why), "{args}: {e}");
+        }
+        assert!(upload_header_ok("X-Api-Key") && upload_header_ok("accept"));
+        assert!(!upload_header_ok("Host") && !upload_header_ok("x-real-ip"));
+        let done = parse_action(
+            up,
+            &req(
+                "file-upload-done",
+                json!({ "upload": 5, "url": "https://gofile.io/d/Ab1", "text": "Plik" }),
+            ),
+        )
+        .unwrap();
+        assert_eq!(
+            done,
+            Action::FileUploadDone {
+                upload: 5,
+                url: "https://gofile.io/d/Ab1".into(),
+                text: Some("Plik".into())
+            }
+        );
+        for args in [
+            json!({ "upload": 5, "url": "javascript:alert(1)" }),
+            json!({ "upload": 5, "url": "http://gofile.io/d/x" }),
+            json!({ "url": "https://gofile.io/d/x" }),
+        ] {
+            assert!(
+                parse_action(up, &req("file-upload-done", args.clone())).is_err(),
+                "{args}"
+            );
+        }
+        assert!(
+            parse_action(
+                up,
+                &req("file-upload-error", json!({ "upload": 5, "text": " " }))
+            )
+            .is_err()
+        );
+        assert!(
+            parse_action(
+                up,
+                &req("file-upload-error", json!({ "upload": 5, "text": "Limit" }))
+            )
+            .is_ok()
+        );
     }
 
     #[test]

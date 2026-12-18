@@ -2172,6 +2172,16 @@ Zestawienie formularzy i tekstów (`TFRMTRANSFERS.dfm`, `TFRMDELIVERYTYPE.dfm`, 
   `PUT`, potem wiadomość. „Obrazek” i „Plik” wysyłają odnośnik w treści z `jabber:x:oob` (jak Conversations
   i Gajim – inne programy pokazują podgląd), „URL” – sam odnośnik tekstem. Wysłana wiadomość trafia do archiwum
   jak zwykła.
+- **Formy doręczenia wtyczek** (od 0.9.9; w miejsce chmur wzoru – Dropbox, OneDrive): wtyczka JS z `plugin.upload`
+  i uprawnieniem `files.upload` ma przycisk w „Formie doręczenia” (za formami programu; telefon – wiersz listy).
+  Gdy jest choć jedna taka forma, okno otwiera się także dla samych plików. Wybór: wpis w „Transferach plików”
+  i zdarzenie `file-upload` → wtyczka podaje adres i pola (`file-upload-send`) → program wysyła plik formularzem
+  `multipart/form-data` (`hejka-xmpp::http::post_file_form`: porcjami, losowa granica, tylko `https://`, host
+  z `plugin.http`, bez przekierowań; nagłówki tylko `Authorization`, `Accept`, `Accept-Language`, `X-*`) i oddaje
+  odpowiedź → wtyczka podaje odnośnik (`file-upload-done`) → wiadomość „tekst wtyczki + odnośnik” (albo „nazwa
+  (rozmiar): odnośnik”) idzie jak forma „URL” (rozmowa i pokój, archiwum). Każdy krok wtyczki – 60 s (strażnik
+  w `files.rs`, także przerwanie z okna transferów → `file-upload-cancel`); błąd – komunikat i „Ponów” z tą samą
+  wtyczką. Treść pliku nie przechodzi przez Workera wtyczki.
 - **Klient HTTP** (`hejka-xmpp::http`): `http` i `https` (rustls, certyfikaty systemu jak połączenie XMPP),
   przekierowania do 3, bez przejścia z `https` na `http`, limity czasu i rozmiaru, proxy z ustawień. Adresy
   lokalne i prywatne (pętla, sieci prywatne, link-local) są zablokowane – wyjątek tylko dla kont bez TLS (serwer

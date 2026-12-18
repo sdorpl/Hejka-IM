@@ -210,6 +210,14 @@ const HejkaPlugins = (() => {
         get: (url, max) => call("http-get", { url, max }),
         post: (url, body, type, max) => call("http-post", { url, body, type, max }),
       }),
+      // Od 0.9.9 (uprawnienie files.upload, opis plugin.upload): forma doręczenia plików.
+      // Zdarzenie „file-upload” { upload, account, jid, room, name, size, type } → send (program
+      // wysyła plik formularzem, wynik { status, type, body }) → done (odnośnik do rozmówcy) albo error.
+      upload: Object.freeze({
+        send: (upload, url, opts) => call("file-upload-send", Object.assign({}, opts || {}, { upload, url })),
+        done: (upload, url, text) => call("file-upload-done", { upload, url, text }),
+        error: (upload, text) => call("file-upload-error", { upload, text }),
+      }),
     });
     Object.defineProperty(self, "hejka", { value: hejka, writable: false, configurable: false });
     self.addEventListener("message", (ev) => {

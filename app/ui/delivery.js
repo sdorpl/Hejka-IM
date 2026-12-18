@@ -1,5 +1,7 @@
 // Forma doręczenia (wzór: frmDeliveryType): podgląd obrazka, nawigacja po plikach, „Wyślij jako:”
-// Obrazek / Plik / URL / Bezpośrednio (Jingle – rozwinięcie wzoru). Chmura (Dropbox, OneDrive) – ✖ (usługi zewnętrzne, docs/PLAN.md).
+// Obrazek / Plik / URL / Bezpośrednio (Jingle – rozwinięcie wzoru). Chmura (Dropbox, OneDrive) – nie w programie, ale
+// wtyczki JS mogą dodać własne formy (`plugin.upload`, od 0.9.9 – np. usługa wymiany plików): przyciski za formami
+// programu; rozmówca dostaje odnośnik od wtyczki.
 "use strict";
 
 const { invoke, listen, $, h, notice } = Hejka;
@@ -38,6 +40,7 @@ async function render() {
   $("#as-file").disabled = !info.file;
   $("#as-url").disabled = !info.url;
   $("#as-direct").hidden = !info.direct;
+  pluginButtons(info.plugins || []);
   const img = $("#delivery-image");
   img.removeAttribute("src");
   if (f.image && !f.too_big) {
@@ -50,14 +53,27 @@ async function render() {
   if (deliveryForms) deliveryForms();
 }
 
-async function send(delivery) {
+/** Przyciski form doręczenia wtyczek (napis z opisu wtyczki, opis w podpowiedzi). */
+function pluginButtons(forms) {
+  const box = $("#as-plugins");
+  const key = forms.map((f) => f.plugin).join(",");
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  box.replaceChildren(...forms.map((f) => h("button", {
+    type: "button", class: "button", "data-plugin": f.plugin,
+    title: f.description || `Forma doręczenia wtyczki „${f.label}”`,
+    onclick: () => send("plugin", f.plugin),
+  }, f.label)));
+}
+
+async function send(delivery, plugin) {
   const t = view.target;
   // Jeden wybór dla wszystkich plików (Obrazek – tylko obrazki; pozostałe jako plik).
   for (const f of t.files) {
     if (view.sent.has(f.id)) continue;
     const d = delivery === "image" && (!f.image || f.too_big) ? "file" : delivery;
     try {
-      await invoke("file_send", { account: t.account, jid: t.jid, id: f.id, delivery: d });
+      await invoke("file_send", { account: t.account, jid: t.jid, id: f.id, delivery: d, plugin: plugin || null });
       view.sent.add(f.id);
     } catch (e) {
       notice(e);
@@ -102,12 +118,18 @@ const DELIVERY_FORMS = [
 function mobileLayout() {
   const v = Hejka.m.view({ onClose: cancel });
   const forms = Hejka.m.list({ label: "Wyślij jako", row: ([kind, sel, title, sub, icon]) => ({ title, sub, icon,
-    disabled: $(sel).disabled, open: () => send(kind) }) });
+    disabled: $(sel) ? $(sel).disabled : false,
+    open: () => (kind.startsWith("plugin:") ? send("plugin", kind.slice(7)) : send(kind)) }) });
   v.push({ title: "Wyślij jako", body: [$("#delivery-warn"), $("#delivery-preview"), $("#delivery-file"),
     h("h2", { class: "m-section" }, "Wyślij jako"), forms.el] });
   // Wstecz systemu na dnie – jak „‹”: Anuluj (pliki przygotowane do wysyłki są usuwane).
   Hejka.onBack(() => { if (v.depth() > 1) return false; cancel(); return true; });
-  deliveryForms = () => forms.update(DELIVERY_FORMS.filter(([, sel]) => !$(sel).hidden));
+  deliveryForms = () => forms.update([
+    ...DELIVERY_FORMS.filter(([, sel]) => !$(sel).hidden),
+    // Formy wtyczek (od 0.9.9) – te same przyciski co na komputerze.
+    ...((view.info && view.info.plugins) || []).map((f) => ["plugin:" + f.plugin,
+      `#as-plugins [data-plugin="${f.plugin}"]`, f.label, f.description || "Forma doręczenia wtyczki", "link"]),
+  ]);
   deliveryForms();
 }
 Hejka.m.whenActive(mobileLayout);

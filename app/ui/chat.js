@@ -832,10 +832,12 @@ function fileCard(c, url, name, image = false) {
 /** Limit plików wysyłanych naraz (wzór FileTransferDropLimit). */
 const MAX_BATCH = 10;
 
-/** Po przygotowaniu plików: są obrazki – okno „Forma doręczenia”; same pliki – wysyłka od razu. */
+/** Po przygotowaniu plików: są obrazki albo formy doręczenia wtyczek (`plugin.upload`, od 0.9.9) – okno
+ *  „Forma doręczenia”; same pliki – wysyłka od razu. */
 async function deliver(c, staged) {
   if (!staged.length) return;
-  if (staged.some((f) => f.image)) {
+  const info = await invoke("file_upload_info", { account: c.account }).catch(() => null);
+  if (staged.some((f) => f.image) || (info && info.plugins && info.plugins.length)) {
     return invoke("open_delivery", { account: c.account, jid: c.jid, ids: staged.map((f) => f.id) }).catch(notice);
   }
   for (const f of staged) {

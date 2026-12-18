@@ -767,7 +767,15 @@ zależności: własny klient HTTP/1.1 (`hejka-xmpp::http`, tokio + rustls), SHA-
   wysyłania SI) – `docs/ANALIZA.md`.
 - ✖ Przechwytywanie ekranu (`frmPos`): WebView nie ma przenośnego dostępu do ekranu (Wayland, Android) – zamiast
   tego wklejanie obrazka ze schowka.
-- ✖ Wysyłka przez chmurę (Dropbox, OneDrive w `frmDeliveryType`) – usługi zewnętrzne z kontami użytkownika.
+- ✖ Wysyłka przez chmurę (Dropbox, OneDrive w `frmDeliveryType`) – usługi zewnętrzne z kontami użytkownika
+  (w programie). Zamiast tego:
+- ✅ **Formy doręczenia wtyczek JS** (2026-12-18, od 0.9.9): `plugin.upload` + uprawnienie `files.upload` – przycisk
+  wtyczki w „Formie doręczenia” (gdy jest forma wtyczki, okno otwiera się także dla zwykłych plików), zdarzenie
+  `file-upload`, akcje `file-upload-send` (program wysyła plik `multipart/form-data` na host z `plugin.http`,
+  porcjami, z postępem i przerwaniem; wtyczka nie widzi treści), `file-upload-done` (odnośnik do rozmówcy jak
+  wiadomość z okna, rozmowa i pokój), `file-upload-error`; po 60 s na krok wtyczki, do 16 wysyłek naraz, „Ponów”.
+  Pierwsza wtyczka – „Gofile” (repozytorium `Hejka-IM-Gofile`). Testy `api3_upload_form`,
+  `file_form_streams_multipart`, `file_upload_actions_are_checked`, `plugin_upload_*`, `gofile_plugin_installs`.
 
 ## Etap 7 – wiele kont, import/eksport, odnośniki ✅
 
