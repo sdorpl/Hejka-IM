@@ -148,7 +148,7 @@ function render() {
     return t;
   }));
   document.title = v.view.title || "Wtyczka";
-  $("#source").textContent = `${v.plugin} – ${v.jid}`;
+  $("#source").textContent = `${v.plugin} – ${Hejka.accountShort(v.jid)}`;
   // Wpisane wartości pól zostają po odświeżeniu tego samego widoku przez wtyczkę.
   const typed = values();
   $("#view").replaceChildren(...v.view.blocks.map((b) => block(v, b)));

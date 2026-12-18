@@ -1805,7 +1805,12 @@ const Hejka = (() => {
    */
   function accountName(jid) {
     const p = protocolOf(jid);
-    return p ? `${p.name} ${accountLogin(jid)}` : String(jid || "");
+    return p ? `${p.name} ${accountLogin(jid)}` : accountShort(jid);
+  }
+  /** Adres konta do pokazania bez opisu sieci: login z „@” (`ola\\40example.org@discord` → `ola@example.org`), inaczej adres. */
+  function accountShort(jid) {
+    const s = String(jid || "");
+    return s.split("/")[0].includes("\\40") ? accountLogin(s) : s;
   }
   /** Sieć z wtyczki konferencji `…@rooms.<domena>` (API 3) albo null. */
   function roomProtocolOf(jid) {
@@ -1897,7 +1902,7 @@ const Hejka = (() => {
 
   return { setNoticeSink, noticeBar, openEvent, moreButton, onBack, touch, sheet, closeSheet, refreshIcons, setFrameIcon, invoke, listen, $, h, pickPackage, STATES, stateName, CHAT_STATES, notice, ask, askForm, focusField, confirm, popup, closePopups, back, time,
     smartDate, emoticons, withEmoticons, emoticonNode, skinReady, fragment, hasTemplate, onTemplates, defineSkeleton,
-    avatarNode, fillAvatar, onAvatars, netOf, protocolOf, accountLogin, accountName, roomProtocolOf, hasFeature, stateDot, loadProtocols, protocolsReady,
+    avatarNode, fillAvatar, onAvatars, netOf, protocolOf, accountLogin, accountName, accountShort, roomProtocolOf, hasFeature, stateDot, loadProtocols, protocolsReady,
     protocolLink, protocolLinkFields, registerAccount,
     protocols: () => protocols };
 })();

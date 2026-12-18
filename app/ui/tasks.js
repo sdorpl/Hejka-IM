@@ -26,7 +26,7 @@ async function load() {
     $("#run").disabled = true;
     return;
   }
-  $("#title").textContent = `${v.title} – konto ${v.account}`;
+  $("#title").textContent = `${v.title} – konto ${Hejka.accountShort(v.account)}`;
   $("#progress").max = Math.max(1, v.total);
   $("#progress").value = v.done;
   $("#tasks").replaceChildren(...v.tasks.map((t) => {
