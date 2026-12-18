@@ -2071,6 +2071,20 @@ function placeSubMenu(wrap) {
   });
 }
 document.querySelectorAll(".sub-menu").forEach((s) => s.addEventListener("mouseenter", () => placeSubMenu(s)));
+// Grupy poleceń wtyczek (plugins.js, `renderProgramMenu`) powstają po starcie i przy każdej zmianie wtyczek –
+// obsługa przez delegację; bez niej grupa w arkuszu menu telefonu nie rozwijała się po dotknięciu.
+const pluginCommandsBox = document.getElementById("plugin-commands");
+pluginCommandsBox?.addEventListener("click", (ev) => {
+  const b = ev.target instanceof Element ? ev.target.closest(".sub-menu > .has-sub") : null;
+  if (!b || !pluginCommandsBox.contains(b)) return;
+  ev.stopPropagation();
+  b.parentElement.classList.toggle("open");
+  placeSubMenu(b.parentElement);
+});
+pluginCommandsBox?.addEventListener("mouseover", (ev) => {
+  const s = ev.target instanceof Element ? ev.target.closest(".sub-menu") : null;
+  if (s && !(ev.relatedTarget instanceof Node && s.contains(ev.relatedTarget))) placeSubMenu(s);
+});
 
 /** Ulubione pokoje w podmenu Pokoje rozmów (wejście – okno dołączania z adresem). */
 async function renderFavoriteRooms() {
