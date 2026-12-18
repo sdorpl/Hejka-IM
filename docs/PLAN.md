@@ -942,6 +942,19 @@ Model: wtyczki JS w Web Workerze (decyzja 2026-12-07). Opis zachowania i wynik s
   - ✖ Funkcje SDK AQQ zależne od WinAPI/VCL (przezroczystość i chowanie okien za krawędź, manipulacja paskiem tytułu
     i zasobnikiem, diody LED klawiatury) – nieprzenośne na Linux/Android i poza piaskownicą.
 
+### Błędy znalezione przy dodatku Discord 1.17 (2026-12-18) ◐
+
+Sprawdzenie dodatku Discord 1.17.0/1.17.1 na emulatorze z programem 0.9.8 (szczegóły –
+`../Hejka-Discord/docs/PLAN.md`, „Poprawki 1.17.1”).
+- ✅ Nagłówek okien wtyczki (`plugin-view`, zadania) pokazywał adres konta z `\40` zamiast „@” – `Hejka.accountShort`
+  (65d974c).
+- ☐ Aktualizacja dodatku z pliku przy działającej wtyczce sieci nie uruchamia jej od nowa – do restartu programu
+  działa stara wersja (Android, 0.9.8).
+- ☐ Najwyżej 4 widoki wtyczki naraz (`MAX_VIEWS`): piąty się nie otwiera, a użytkownik nie dostaje komunikatu
+  (tylko dziennik) – komunikat albo zamknięcie najstarszego widoku.
+- ☐ Dziennik wtyczki na Androidzie tylko w logcat (`RustStdoutStderr`) – brak podglądu w programie utrudnia
+  szukanie cichych błędów (np. „Zapisane wiadomości” Discorda).
+
 ### Rozbudowa SDK wtyczek – API 3: braki względem SDK AQQ 3.0 ✅ (punkty 1–8, 10–11; 9 ✖)
 
 Przegląd wszystkich 277 usług SDK wzoru (2026-12-10) – zestawienie i powody ✖ w `docs/ANALIZA.md` „SDK wzoru
