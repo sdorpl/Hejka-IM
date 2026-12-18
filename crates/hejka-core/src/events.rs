@@ -141,6 +141,18 @@ pub struct News {
     /// `https://…` albo pusty.
     #[serde(default)]
     pub url: String,
+    /// Rozmowa w programie, którą otwiera klik (od 0.9.9; wpis wtyczki sieci) – przed adresem.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open: Option<NewsTarget>,
+}
+
+/// Cel wpisu w programie: konto i rozmowa z kontaktem albo pokój.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NewsTarget {
+    pub account: u32,
+    pub jid: String,
+    #[serde(default)]
+    pub room: bool,
 }
 
 /// Identyfikator źródła: małe litery ASCII, cyfry, `-`, `_`, 1–[`MAX_NEWS_SOURCE_ID`].
@@ -186,6 +198,10 @@ impl News {
             icon: self.icon.clone(),
             title: line(&self.title, MAX_NEWS_TITLE),
             url: self.url.trim().to_owned(),
+            open: self
+                .open
+                .clone()
+                .filter(|t| t.account != 0 && valid_peer(&t.jid) && !t.jid.contains('/')),
         };
         let icon_ok = n.icon.len() <= 64
             && n.icon
@@ -239,6 +255,14 @@ impl Events {
                     || self.items.iter().any(|x| x.id == e.id)
                 {
                     continue;
+                }
+                let mut n = n;
+                // Cel na usuniętym koncie – zostaje sam wpis (z adresem, jeśli jest).
+                if n.open
+                    .as_ref()
+                    .is_some_and(|t| !known.contains(&AccountId(t.account)))
+                {
+                    n.open = None;
                 }
                 e.news = Some(n);
                 e.password = None;
@@ -534,7 +558,45 @@ mod tests {
             icon: String::new(),
             title: title.into(),
             url: url.into(),
+            open: None,
         }
+    }
+
+    /// Od 0.9.9: wpis wtyczki sieci otwiera pokój na koncie; zły cel znika, cel z usuniętego
+    /// konta – też (po odczycie).
+    #[test]
+    fn plugin_news_target_is_checked_and_dropped_with_account() {
+        let target = |account: u32, jid: &str| NewsTarget {
+            account,
+            jid: jid.into(),
+            room: true,
+        };
+        let mut ev = Events::default();
+        let with = |t: NewsTarget, title: &str| News {
+            open: Some(t),
+            ..news("rss", title, "https://x.pl/1")
+        };
+        let a = ev
+            .add_news(&with(target(A.0, "70@rooms.discord"), "a"), "", NOW, NOW)
+            .unwrap();
+        assert_eq!(
+            ev.get(a).unwrap().news.as_ref().unwrap().open,
+            Some(target(A.0, "70@rooms.discord"))
+        );
+        for (t, title) in [
+            (target(0, "70@rooms.discord"), "b"),
+            (target(A.0, "zły adres@x"), "c"),
+            (target(A.0, "70@rooms.discord/nick"), "d"),
+        ] {
+            let n = ev.add_news(&with(t, title), "", NOW, NOW).unwrap();
+            assert_eq!(ev.get(n).unwrap().news.as_ref().unwrap().open, None);
+        }
+        let mut copy = ev.clone();
+        copy.sanitize(&[], NOW);
+        assert_eq!(copy.get(a).unwrap().news.as_ref().unwrap().open, None);
+        let mut kept = ev.clone();
+        kept.sanitize(&[A], NOW);
+        assert!(kept.get(a).unwrap().news.as_ref().unwrap().open.is_some());
     }
 
     #[test]

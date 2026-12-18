@@ -1100,6 +1100,8 @@ pub enum Action {
         text: String,
         time: Option<i64>,
         url: String,
+        /// Rozmowa w programie (od 0.9.9) – tylko od sesji konta wtyczki sieci (`room`).
+        open: Option<hejka_core::events::NewsTarget>,
     },
     /// Zaczep na wiadomości innych wtyczek o tej nazwie (wzór `HookEvent`).
     HookRegister {
@@ -1612,6 +1614,7 @@ pub fn parse_action(granted: &[Permission], request: &Value) -> Result<Action, S
                 text: text_arg(a, "text", MAX_TEXT, false)?.unwrap_or_default(),
                 time,
                 url,
+                open: None,
             }
         }
         "hook-register" => Action::HookRegister {
@@ -1871,7 +1874,15 @@ impl Drop for ProtocolHost {
 impl hejka_wasm::PluginHost for ProtocolHost {
     fn news(&self, name: &str, args: &Value) -> Result<(), String> {
         let req = json!({ "api": 3, "name": name, "args": args });
-        let action = parse_action(&self.granted, &req)?;
+        let mut action = parse_action(&self.granted, &req)?;
+        // Cel w programie ustala sesja (`target` z adresem pokoju tej sieci) – konto tej sesji.
+        if let (Action::NewsItem { open, .. }, Some(t)) = (&mut action, args.get("target")) {
+            *open = t["jid"].as_str().map(|jid| hejka_core::events::NewsTarget {
+                account: self.account,
+                jid: jid.to_owned(),
+                room: t["room"].as_bool().unwrap_or(false),
+            });
+        }
         let (app, id) = (self.app.clone(), self.id.clone());
         tauri::async_runtime::spawn(async move {
             if let Err(e) = execute(&app, &id, action).await {
@@ -3257,6 +3268,7 @@ async fn execute(app: &AppHandle, id: &str, action: Action) -> Result<Value, Str
             text,
             time,
             url,
+            open,
         } => {
             let Some((name, icon)) = lock(&plugins.news)
                 .get(&(id.to_owned(), source.clone()))
@@ -3279,6 +3291,7 @@ async fn execute(app: &AppHandle, id: &str, action: Action) -> Result<Value, Str
                 icon,
                 title,
                 url,
+                open,
             };
             let now = crate::net::now();
             let added = {
@@ -5269,6 +5282,19 @@ mod tests {
             (title.as_str(), time, url.as_str()),
             ("Wersja 1.0", Some(1_800_000_000), "https://hejka.example/1")
         );
+        // Cel w programie – tylko od sesji wtyczki sieci (`ProtocolHost::news`), nie z argumentów.
+        let Action::NewsItem { open, .. } = parse_action(
+            n,
+            &req(
+                "news-item",
+                json!({ "source": "rss", "title": "a", "room": "70",
+                        "target": { "jid": "70@rooms.discord", "room": true } }),
+            ),
+        )
+        .unwrap() else {
+            panic!()
+        };
+        assert_eq!(open, None);
         for bad in [
             json!({ "source": "rss", "title": "" }),
             json!({ "source": "rss", "title": "a", "url": "http://x.pl" }),

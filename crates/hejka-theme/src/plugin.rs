@@ -50,6 +50,9 @@ pub const MAX_LINK_FIELDS: usize = 3;
 pub const MAX_COMMANDS: usize = 16;
 /// Najwięcej poleceń wtyczki API 3 – z podmenu (`group`) mieszczą się w menu bez zalewania go.
 pub const MAX_COMMANDS_API3: usize = 32;
+/// Najwięcej działań na stronie wtyczki (`place: "settings"`, API 3, od 0.9.9) – liczone osobno,
+/// bo nie trafiają do menu.
+pub const MAX_SETTINGS_COMMANDS: usize = 16;
 pub const MAX_FIELDS: usize = 32;
 /// Najdłuższa wartość tekstowego pola ustawień (znaki).
 pub const MAX_TEXT_VALUE: usize = 2000;
@@ -1234,8 +1237,18 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
     } else {
         MAX_COMMANDS
     };
-    if raw.commands.len() > max_commands {
+    let on_page = raw
+        .commands
+        .iter()
+        .filter(|c| raw.api >= 3 && c.place == Place::Settings)
+        .count();
+    if raw.commands.len() - on_page > max_commands {
         return Err(bad(format!("najwięcej {max_commands} poleceń")));
+    }
+    if on_page > MAX_SETTINGS_COMMANDS {
+        return Err(bad(format!(
+            "najwięcej {MAX_SETTINGS_COMMANDS} działań na stronie wtyczki („settings”)"
+        )));
     }
     let mut commands: Vec<Command> = Vec::new();
     for c in raw.commands {
@@ -2353,6 +2366,22 @@ mod tests {
         };
         assert!(many(3, MAX_COMMANDS_API3).is_ok());
         assert!(many(3, MAX_COMMANDS_API3 + 1).is_err());
+        // Działania strony wtyczki (od 0.9.9) – poza limitem menu, z własnym limitem.
+        let mixed = |menu: usize, page: usize| {
+            let c: Vec<String> = (0..menu)
+                .map(|i| format!(r#"{{"id":"c{i}","label":"C","place":"program"}}"#))
+                .chain(
+                    (0..page).map(|i| format!(r#"{{"id":"s{i}","label":"S","place":"settings"}}"#)),
+                )
+                .collect();
+            with(&format!(
+                r#"{{"api":3,"script":"plugin.js","commands":[{}]}}"#,
+                c.join(",")
+            ))
+        };
+        assert!(mixed(MAX_COMMANDS_API3, MAX_SETTINGS_COMMANDS).is_ok());
+        assert!(mixed(MAX_COMMANDS_API3 + 1, 0).is_err());
+        assert!(mixed(0, MAX_SETTINGS_COMMANDS + 1).is_err());
         assert!(many(2, MAX_COMMANDS + 1).is_err());
         for (plugin, why) in [
             (

@@ -478,11 +478,20 @@ pub async fn event_open(app: AppHandle, id: u64) -> Result<(), String> {
         }
         EventKind::FileDone => crate::files::open_transfers(app).await,
         EventKind::Error => crate::net::open_settings(app, Some("accounts".to_owned())).await,
-        // Wpis wtyczki: strona w przeglądarce (adres sprawdzony przy dodaniu i przy odczycie).
-        EventKind::News => match entry.news.map(|n| n.url).filter(|u| !u.is_empty()) {
-            Some(url) => crate::services::open_url(app, url),
-            None => Ok(()),
-        },
+        // Wpis wtyczki: rozmowa w programie (wtyczka sieci, od 0.9.9), inaczej strona w
+        // przeglądarce (adres sprawdzony przy dodaniu i przy odczycie).
+        EventKind::News => {
+            let Some(n) = entry.news else { return Ok(()) };
+            // Konto rozłączone – komunikat programu, bez odsyłania do strony sieci.
+            if let Some(t) = n.open {
+                return recent_open(app, t.account, t.jid, t.room).await;
+            }
+            if n.url.is_empty() {
+                Ok(())
+            } else {
+                crate::services::open_url(app, n.url)
+            }
+        }
     }
 }
 

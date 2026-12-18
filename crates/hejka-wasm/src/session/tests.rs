@@ -734,6 +734,7 @@ async fn notify_queue_keeps_everything() {
 async fn api3_news_to_program() {
     let host = Arc::new(TestHost::default());
     let mut cfg = config(3, None);
+    cfg.features = vec!["rooms".into()];
     cfg.host = Some(host.clone());
     let (handle, mut rx, peer) = online(cfg).await;
     peer.act(
@@ -744,8 +745,14 @@ async fn api3_news_to_program() {
         "news-item",
         json!({ "source": "wzmianki", "title": "#ogolny" }),
     );
+    // Od 0.9.9: `room` – cel w programie (adres pokoju tej sieci); `target` wtyczki – precz.
+    peer.act(
+        "news-item",
+        json!({ "source": "wzmianki", "title": "#inny", "room": "70",
+                "target": { "jid": "obcy@x.pl" } }),
+    );
     for _ in 0..500 {
-        if host.notes.lock().unwrap().len() >= 2 {
+        if host.notes.lock().unwrap().len() >= 3 {
             break;
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
@@ -754,6 +761,12 @@ async fn api3_news_to_program() {
     assert_eq!(notes[0].0, "news-source");
     assert_eq!(notes[1].0, "news-item");
     assert!(notes[1].1.contains("#ogolny"));
+    assert!(!notes[1].1.contains("target"));
+    let third: Value = serde_json::from_str(&notes[2].1).unwrap();
+    assert!(third.get("room").is_none());
+    assert_eq!(third["target"]["room"], true);
+    let jid = third["target"]["jid"].as_str().unwrap();
+    assert!(jid.starts_with("70@rooms."), "{jid}");
     handle.send(Command::Disconnect);
     until(&mut rx, |e| *e == Event::Closed).await;
 

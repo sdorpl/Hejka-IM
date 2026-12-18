@@ -955,6 +955,18 @@ Sprawdzenie dodatku Discord 1.17.0/1.17.1 na emulatorze z programem 0.9.8 (szcze
 - ☐ Dziennik wtyczki na Androidzie tylko w logcat (`RustStdoutStderr`) – brak podglądu w programie utrudnia
   szukanie cichych błędów (np. „Zapisane wiadomości” Discorda).
 
+### Wpisy „Powiadomień” do rozmowy w programie, działania strony wtyczki (od 0.9.9) ✅
+
+Prośba użytkownika (2026-12-18): wzmianka Discorda w „Powiadomieniach” otwierała aplikację Discord zamiast
+wiadomości w Hejce; sekcje „Konto Discord” na stronę wtyczki jak „Konto GG”.
+- ✅ `news-item` wtyczki sieci (WASM) przyjmuje `room` – konferencję tej sieci; sesja zamienia go na cel
+  (konto sesji, adres `<pokój>@rooms.<domena>`; `target` od samej wtyczki – precz), rdzeń trzyma go we wpisie
+  (`events::NewsTarget`, cel z usuniętego konta znika przy odczycie). Klik: rozmowa w programie jak z listy
+  ostatnich (`recent_open` – pokój otwarty na wierzch, inaczej wejście, czyli `room-join` do wtyczki); konto
+  rozłączone – komunikat, bez strony sieci. Wpisy bez celu – adres w przeglądarce jak dotąd.
+- ✅ Polecenia `place: "settings"` (strona wtyczki w „Dodatkach”) poza limitem 32 poleceń menu API 3 –
+  własny limit 16 (`MAX_SETTINGS_COMMANDS`).
+
 ### Rozbudowa SDK wtyczek – API 3: braki względem SDK AQQ 3.0 ✅ (punkty 1–8, 10–11; 9 ✖)
 
 Przegląd wszystkich 277 usług SDK wzoru (2026-12-10) – zestawienie i powody ✖ w `docs/ANALIZA.md` „SDK wzoru

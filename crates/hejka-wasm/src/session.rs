@@ -231,6 +231,31 @@ pub trait PluginHost: Send + Sync {
     }
 }
 
+impl Session {
+    /// Argumenty wpisu „Powiadomień” dla programu: `room` wtyczki (konferencja tej sieci, od
+    /// 0.9.9) – `target` z adresem pokoju; `target` od samej wtyczki – precz (cel ustala sesja).
+    fn news_args(&self, name: &str, args: &Value) -> Result<Value, String> {
+        let mut args = args.clone();
+        if name != "news-item" {
+            return Ok(args);
+        }
+        let Some(obj) = args.as_object_mut() else {
+            return Ok(args);
+        };
+        obj.remove("target");
+        if let Some(room) = obj.remove("room") {
+            let id = room.as_str().filter(|r| valid_id(r)).ok_or("zły „room”")?;
+            if self.rooms_on() {
+                obj.insert(
+                    "target".into(),
+                    json!({ "jid": self.room_jid(id), "room": true }),
+                );
+            }
+        }
+        Ok(args)
+    }
+}
+
 /// Najwięcej wierszy stanu wtyczki (`info`) i ich długości.
 pub const MAX_INFO_ROWS: usize = 12;
 pub const MAX_INFO_LABEL: usize = 64;
@@ -1799,7 +1824,7 @@ impl Session {
                     .host
                     .clone()
                     .ok_or("widok powiadomień niedostępny")?;
-                host.news(name, args)?;
+                host.news(name, &self.news_args(name, args)?)?;
             }
             "info" => {
                 let rows = info_rows(args)?;
