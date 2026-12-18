@@ -73,6 +73,8 @@ pub(crate) fn window_closed(app: &tauri::AppHandle, label: &str) {
         "plugin-view" => protocols::view_window_closed(app),
         // Próby kamery i mikrofonu kończą się z oknem ustawień.
         "settings" => devices::stop(app),
+        // Podgląd kolorystyki bez OK/Zastosuj – okna wracają do zapisanej.
+        "appearance" => addons::preview_closed(app),
         _ => {}
     }
 }
@@ -402,6 +404,7 @@ pub fn run() {
             addons::addon_list,
             addons::addon_remove,
             addons::skin_style,
+            addons::skin_colors_preview,
             addons::emoticons_view,
             addons::sounds_view,
             addons::sound_test,

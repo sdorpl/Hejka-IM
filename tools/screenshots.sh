@@ -2499,7 +2499,7 @@ wait_window "Hejka IM"
 click 30 12
 click 60 65                      # „Ustawienia”
 wait_window "Ustawienia"
-click 620 63                     # „Skórki” – włączona „Nocny granat” nie ma zrzutów
+click 111 284                    # pulpit → „Skórki” – włączona „Nocny granat” nie ma zrzutów
 sleep 1
 shot 88a-skorki-bez-podgladu
 click 200 115                    # „Standardowy” (tylko szkic – Esc niżej nie zapisuje) – zrzut listy
@@ -2514,9 +2514,10 @@ shot 90-dostosuj-wyglad
 click 32 392                     # „Kompaktowy”
 click 597 353                    # suwak „Barwa” – w środku
 click 402 141                    # „Wyświetlaj przycisk z listą zakładek” – wyłączone
-sleep 0.5
-shot 91-dostosuj-zmiany
-click 549 518                    # „OK” – zapis i zamknięcie
+sleep 1
+shot 91-dostosuj-zmiany          # kolorystyka na żywo w oknach pod spodem (bez zapisu)
+[ "$(look | cut -d' ' -f2)" = 0 ] || fail "podgląd kolorystyki zapisał ustawienia przed OK: $(look)"
+click 497 518                    # „OK” – zapis i zamknięcie
 sleep 1
 [ "$(look | cut -d' ' -f1)" = compact ] || fail "styl Kompaktowy nie zapisany: $(look)"
 [ "$(look | cut -d' ' -f2)" != 0 ] || fail "kolorystyka nie zapisana: $(look)"
@@ -3317,6 +3318,22 @@ $X key Escape                    # Wstecz – pulpit
 sleep 1
 shot x03-ustawienia-wstecz
 locate "Ustawienia" || fail "Wstecz ze strony zamknęło Ustawienia"
+echo "Telefon: Skórki – wybór z listy zapisuje się bez OK/Zastosuj"
+skin_now() { python3 -I -c 'import json,sys; s=json.load(open(sys.argv[1])); print(s.get("skin",""), s.get("appearance",{}).get("system",False))' "$HEJKA_DATA_DIR/settings.json"; }
+click 120 535                    # „Skórki”
+sleep 1.5
+shot x04-ustawienia-skorki
+$X move $((WX + 150)) $((WY + 200))   # fokus idzie za kursorem (Xvfb bez menedżera okien)
+sleep 0.5
+click 150 190                    # „Grafitowa” – bez OK/Zastosuj
+sleep 2
+[ "$(skin_now)" = "grafitowa False" ] || fail "wybór skórki na telefonie nie zapisał się: $(skin_now)"
+shot x04a-ustawienia-skorka-zmieniona
+click 120 140                    # z powrotem „Standardowy”
+sleep 2
+[ "$(skin_now)" = "standard False" ] || fail "powrót skórki na telefonie nie zapisał się: $(skin_now)"
+$X key Escape
+sleep 1
 $X key Escape
 wait_window "Hejka IM"
 echo "Telefon (układ telefonu, R4): Moja wizytówka – karta na cały ekran, Zapisz/Pobierz w pasku"

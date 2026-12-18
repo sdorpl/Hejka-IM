@@ -955,6 +955,13 @@ Sprawdzenie dodatku Discord 1.17.0/1.17.1 na emulatorze z programem 0.9.8 (szcze
 - ☐ Dziennik wtyczki na Androidzie tylko w logcat (`RustStdoutStderr`) – brak podglądu w programie utrudnia
   szukanie cichych błędów (np. „Zapisane wiadomości” Discorda).
 
+### Podgląd kolorystyki skórki na żywo (od 0.9.9) ✅
+
+Prośba użytkownika (2026-12-19): suwaki „Kolorystyka stylizacji okien” w „Dostosuj wygląd” zmieniały wygląd
+dopiero po Zastosuj. Teraz okna przeliczają skórkę od razu (`skin_colors_preview` – kolorystyka chwilowa
+w rdzeniu, bez zapisu ustawień); OK/Zastosuj zapisuje, Anuluj i zamknięcie okna wracają do zapisanej.
+Zrzut `wyglad` 91 (sprawdza, że przed OK plik ustawień jest bez zmian).
+
 ### Wpisy „Powiadomień” do rozmowy w programie, działania strony wtyczki (od 0.9.9) ✅
 
 Prośba użytkownika (2026-12-18): wzmianka Discorda w „Powiadomieniach” otwierała aplikację Discord zamiast
@@ -2921,8 +2928,11 @@ domyślnymi w `skin-contract.json`. Każde okno – funkcja `mobileLayout()` w s
   opcji zapisują się od razu (bez OK/Zastosuj; zaległy zapis przed zamknięciem), strony tylko komputerowe (Skróty
   klawiaturowe, Powiązania) ukryte; Konta – dotychczasowa strona w poziomie. Archiwum – rozmówcy (K2) → rozmowa
   dnia (data w nagłówku) z „Wybierz dzień” w pasku (arkusz dat) i „⋮” Usuń; otwarcie archiwum kontaktu od razu na
-  jego rozmowie. Zrzuty: `telefon-narzedzia` x01–x03, x20–x22 (zapis opcji od razu sprawdzany w `settings.json`,
-  Wstecz ze strony i z rozmowy nie zamyka okna). ☐ Archiwum jako jedna przewijana historia z nagłówkami dat
+  jego rozmowie. Zrzuty: `telefon-narzedzia` x01–x04a, x20–x22 (zapis opcji od razu sprawdzany w `settings.json`,
+  Wstecz ze strony i z rozmowy nie zamyka okna). ✅ Poprawka 2026-12-19: zapis od razu obejmuje też zmiany spoza
+  pól `data-setting` (lista skórek, wygląd systemowy, emotikony, dźwięki zdarzeń, urządzenia) – wybrana skórka
+  na telefonie nie zmieniała się; po zapisie listy rysowane od nowa (wiersze pamiętały porzucony szkic, więc
+  dotknięcie innej skórki ginęło – także na komputerze po „Zastosuj”); sprawdzane zrzutem x04a. ☐ Archiwum jako jedna przewijana historia z nagłówkami dat
   (decyzja P8 – teraz dzień po dniu); ☐ emulator.
 - ◐ **R4 – profil:** wizytówka na cały ekran (zakładki jako sekcje, wybór konta przy własnej, „Zapisz” tylko
   przy własnej i „Pobierz dane z serwera” w K0); edytor awatara – pasek widoku z „Ustaw jako awatar” nad

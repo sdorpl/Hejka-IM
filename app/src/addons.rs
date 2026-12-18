@@ -32,6 +32,9 @@ pub struct Addons {
     /// a przeliczenie dużych obrazków PNG trwa. Klucz: skórka, wygląd systemowy, kolorystyka;
     /// instalacja i usunięcie dodatku czyszczą pamięć (`changed`).
     styles: Mutex<Option<(StyleKey, Style, Vec<String>)>>,
+    /// Kolorystyka na podgląd z okna „Dostosuj wygląd” (suwaki na żywo, bez zapisu ustawień);
+    /// zapis wyglądu albo zamknięcie okna ją zdejmuje.
+    preview_colors: Mutex<Option<SkinColors>>,
 }
 
 type StyleKey = (String, bool, SkinColors);
@@ -49,7 +52,18 @@ impl Addons {
             pending: Mutex::new(None),
             played: Mutex::new(HashMap::new()),
             styles: Mutex::new(None),
+            preview_colors: Mutex::new(None),
         }
+    }
+
+    /// Kolorystyka dla okien: podgląd z suwaków, inaczej zapisana w ustawieniach.
+    fn colors(&self, saved: SkinColors) -> SkinColors {
+        lock(&self.preview_colors).unwrap_or(saved)
+    }
+
+    /// Zdejmuje podgląd kolorystyki; `true` – był.
+    pub fn clear_preview(&self) -> bool {
+        lock(&self.preview_colors).take().is_some()
     }
 
     /// Skórka dla okien z pamięci albo wczytana i przeliczona (`build`) i zapamiętana.
@@ -587,8 +601,9 @@ pub fn current_frame(app: &AppHandle) -> Option<u32> {
     }
     let addons = app.state::<Addons>();
     let id = settings.skin;
-    let (style, _) = addons.cached_style((id.clone(), ap.system, ap.colors), || {
-        load_window_style(&addons.lib, &id, ap.system, ap.colors)
+    let colors = addons.colors(ap.colors);
+    let (style, _) = addons.cached_style((id.clone(), ap.system, colors), || {
+        load_window_style(&addons.lib, &id, ap.system, colors)
     });
     style.frame.then(|| {
         if style.frame_transparent && crate::platform::composited() {
@@ -597,6 +612,25 @@ pub fn current_frame(app: &AppHandle) -> Option<u32> {
             0
         }
     })
+}
+
+/// Podgląd kolorystyki skórki na żywo (suwaki okna „Dostosuj wygląd”): okna przeliczają skórkę
+/// z tymi wartościami bez zapisu ustawień; `None` – powrót do zapisanej kolorystyki.
+#[tauri::command]
+pub fn skin_colors_preview(app: AppHandle, colors: Option<SkinColors>) {
+    let addons = app.state::<Addons>();
+    // Wartości z okna sprowadzone do zakresu jak przy odczycie pliku ustawień (`SkinColors`).
+    let before = std::mem::replace(&mut *lock(&addons.preview_colors), colors);
+    if before != colors {
+        let _ = app.emit("skin-changed", ());
+    }
+}
+
+/// Okno „Dostosuj wygląd” zamknięte: niezapisany podgląd kolorystyki znika.
+pub(crate) fn preview_closed(app: &AppHandle) {
+    if app.state::<Addons>().clear_preview() {
+        let _ = app.emit("skin-changed", ());
+    }
 }
 
 /// Skórka bieżąca dla okien; uszkodzona – wygląd domyślny i komunikat.
@@ -609,8 +643,8 @@ pub fn skin_style(app: AppHandle, window: tauri::WebviewWindow) -> WindowStyle {
     let fluent_support = crate::platform::fluent_support();
     let fluent = crate::platform::effective_fluent(&settings.appearance, fluent_support);
     let system = settings.appearance.system;
-    let colors = settings.appearance.colors;
     let addons = app.state::<Addons>();
+    let colors = addons.colors(settings.appearance.colors);
     let id = settings.skin;
     let (style, problems) = addons.cached_style((id.clone(), system, colors), || {
         load_window_style(&addons.lib, &id, system, colors)

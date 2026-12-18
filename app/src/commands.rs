@@ -32,7 +32,12 @@ pub fn settings_update(app: AppHandle, patch: SettingsPatch) -> Result<Settings,
         .favorite_rooms
         .is_some()
         .then(|| app.state::<AppState>().settings().favorite_rooms);
+    let appearance = patch.appearance.is_some();
     let mut settings = app.state::<AppState>().update_settings(patch)?;
+    // Zapisany wygląd zastępuje podgląd kolorystyki z okna „Dostosuj wygląd”.
+    if appearance {
+        app.state::<crate::addons::Addons>().clear_preview();
+    }
     if let Some(old) = favorites {
         settings = crate::bookmarks::favorites_edited(&app, &old)?;
     }

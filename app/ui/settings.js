@@ -63,6 +63,7 @@ document.querySelectorAll("[data-setting]").forEach((el) => {
 
 async function apply() {
   const d = view.draft;
+  const sent = JSON.stringify(d);
   try {
     // Czcionkę rozmowy zmienia szczypanie w oknie rozmowy – zostaje bieżąca, nie ta z otwarcia Ustawień.
     const now = await invoke("settings_get").catch(() => null);
@@ -73,14 +74,20 @@ async function apply() {
         statuses: d.statuses, hide_on_close: d.hide_on_close, show_splash: d.show_splash, appearance: d.appearance, touch,
         skin: d.skin !== view.settings.skin ? d.skin : undefined },
     });
-    view.draft = structuredClone(view.settings);
+    // Szkic zmieniony w trakcie zapisu (telefon: dotknięcie zaraz po poprzednim) – zostaje, zapisze go następny
+    // zapis. Inaczej nowy szkic z zapisanych ustawień i listy narysowane od nowa: wiersze list (skórki, emotikony,
+    // dźwięki) pamiętają szkic z chwili rysowania – zmiana trafiłaby do porzuconego i zaraz by zniknęła.
+    if (JSON.stringify(view.draft) === sent) {
+      view.draft = structuredClone(view.settings);
+      renderOptions();
+      renderSecurity();
+      renderAddons();
+    }
     const pw = $("#proxy-password");
     if (pw.value) {
       await invoke("proxy_password_set", { password: pw.value });
       pw.value = "";
     }
-    renderOptions();
-    renderSecurity();
     return true;
   } catch (e) {
     notice(e);
@@ -856,18 +863,23 @@ const PHONE_HIDDEN_PAGES = new Set(["hotkeys", "links"]);
 function mobileLayout() {
   const M = Hejka.m;
   let timer = 0;
+  // Szkic inny niż zapisane ustawienia – nie tylko pola `data-setting`: lista skórek i wygląd systemowy,
+  // zestawy emotikon i ich kolejność, dźwięki zdarzeń, urządzenia, wyczyszczone listy, hasło pośrednika.
+  const dirty = () => !!view.draft && (JSON.stringify(view.draft) !== JSON.stringify(view.settings)
+    || !!$("#proxy-password").value);
   const flush = async () => {
-    if (!timer) return true;
     clearTimeout(timer);
     timer = 0;
-    return apply();
+    return dirty() ? apply() : true;
   };
-  // Po zapisie zmiany do szkicu (słuchacz wyżej) – zapis z krótkim opóźnieniem, by suwaki i pola nie zapisywały
-  // przy każdym znaku; przed zamknięciem okna zaległy zapis idzie od razu.
-  document.querySelectorAll("[data-setting]").forEach((el) => el.addEventListener("change", () => {
+  // Po każdej zmianie i dotknięciu (słuchacze stron zmieniły już szkic) – zapis z krótkim opóźnieniem, by suwaki
+  // i pola nie zapisywały przy każdym znaku; przed zamknięciem okna zaległy zapis idzie od razu.
+  const later = () => {
     clearTimeout(timer);
-    timer = setTimeout(() => { timer = 0; apply(); }, 400);
-  }));
+    timer = setTimeout(() => { timer = 0; if (dirty()) apply(); }, 400);
+  };
+  document.addEventListener("change", later);
+  document.addEventListener("click", later);
   const mv = M.view({ onClose: async () => { await flush(); appWindow.close(); } });
   const pages = [...document.querySelectorAll("#page-dashboard .link[data-page]")]
     .filter((b) => !PHONE_HIDDEN_PAGES.has(b.dataset.page))

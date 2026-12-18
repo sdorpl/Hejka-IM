@@ -652,7 +652,10 @@ domyślne (ze zrzutu 27b).
   zapisałby tylko pierwszą klatkę), limity 4096 px na bok, 4 Mpx i 24 MiB pamięci dekodera – sprawdzane
   z nagłówka, przed przydziałem bufora. GIF, JPEG, WebP i SVG zostają bez zmian (SVG można by przeliczać jak
   arkusz – kolory w tekście – jeśli skórki będą ich używać). Skórka może wyłączyć suwaki
-  (`skin.recolor: false`, wzór – AQQ-RS `elements.rs` `disable_hue_controls`).
+  (`skin.recolor: false`, wzór – AQQ-RS `elements.rs` `disable_hue_controls`). Od 0.9.9 suwaki działają na
+  żywo: okna przeliczają skórkę z wartościami suwaków (komenda `skin_colors_preview`, najwyżej co 150 ms) bez
+  zapisu ustawień; OK/Zastosuj zapisuje, Anuluj i zamknięcie okna (`window_closed` „appearance”) wracają do
+  zapisanej kolorystyki.
 - **Styl okna głównego**: Normalny i Kompaktowy – menu Program / Kontakty / Pomoc pod jednym przyciskiem
   z ikoną stanu, z zakładkami u góry (AQQ-RS `app/ui/app.js` `showCompactMenu`, `syncCompactIcon`; tam w pasku
   tytułu, u nas w oknie, dopóki ramka jest systemowa). Na wąskich ekranach i Androidzie Kompaktowy może być

@@ -1665,6 +1665,14 @@ mod tests {
         )
         .unwrap();
         assert_eq!(s.appearance.colors, SkinColors::new(5, -100, 100));
+        // Podgląd z okna „Dostosuj wygląd” (komenda `skin_colors_preview`) – te same zasady, `null` – bez podglądu.
+        let p: Option<SkinColors> =
+            serde_json::from_str(r#"{"hue":-10,"saturation":250,"brightness":"x"}"#).unwrap();
+        assert_eq!(p, Some(SkinColors::new(350, 100, 0)));
+        assert_eq!(
+            serde_json::from_str::<Option<SkinColors>>("null").unwrap(),
+            None
+        );
         let s: Settings = serde_json::from_str(
             r#"{"appearance":{"colors":{"hue":"czerwony","saturation":null,"x":1}}}"#,
         )

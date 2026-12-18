@@ -122,16 +122,41 @@ document.querySelectorAll("input[name=main-style]").forEach((r) => r.addEventLis
   render();
 }));
 $("#custom-frame").addEventListener("change", () => { view.draft.frame = $("#custom-frame").checked; render(); });
+// Podgląd kolorystyki na żywo: okna przeliczają skórkę z wartościami suwaków bez zapisu ustawień
+// (przeliczenie obrazków PNG trwa – najwyżej co 150 ms, ostatnia wartość zawsze dochodzi). OK/Zastosuj
+// zapisuje, Anuluj i zamknięcie okna wracają do zapisanej kolorystyki.
+const live = { timer: 0, sent: null };
+function previewColors() {
+  if (live.timer) return;
+  live.timer = setTimeout(() => {
+    live.timer = 0;
+    const c = view.draft.colors;
+    const same = JSON.stringify(c) === JSON.stringify(view.saved.colors);
+    const want = same ? null : { ...c };
+    if (JSON.stringify(want) === JSON.stringify(live.sent)) return;
+    live.sent = want;
+    invoke("skin_colors_preview", { colors: want }).catch(notice);
+  }, 150);
+}
+function dropPreview() {
+  clearTimeout(live.timer);
+  live.timer = 0;
+  if (live.sent === null) return Promise.resolve();
+  live.sent = null;
+  return invoke("skin_colors_preview", { colors: null }).catch(() => {});
+}
 for (const k of SLIDERS) {
   const el = $(`#${k}`);
   el.addEventListener("input", () => {
     view.draft.colors[k] = clampInt(el.value, Number(el.min), Number(el.max));
     render();
+    previewColors();
   });
 }
 $("#defaults").addEventListener("click", () => {
   view.draft.colors = { hue: 0, saturation: 0, brightness: 0 };
   render();
+  previewColors();
 });
 
 document.querySelectorAll("#sheets [data-sheet]").forEach((b) => b.addEventListener("click", () => {
@@ -153,6 +178,10 @@ async function apply() {
     if (JSON.stringify(view.draft.skin) !== JSON.stringify(view.saved.skin)) {
       await invoke("skin_options_set", { values: view.draft.skin });
     }
+    // Zapis wyglądu zdejmuje podgląd w rdzeniu – okno nie musi go cofać.
+    clearTimeout(live.timer);
+    live.timer = 0;
+    live.sent = null;
     view.saved = structuredClone(view.draft);
     render();
     return true;
@@ -164,7 +193,8 @@ async function apply() {
 
 $("#apply").addEventListener("click", apply);
 $("#ok").addEventListener("click", async () => { if (await apply()) appWindow.close(); });
-$("#cancel").addEventListener("click", () => appWindow.close());
+// Anuluj – od razu bez podglądu; zamknięcie krzyżykiem albo Wstecz zdejmuje go rdzeń (`window_closed`).
+$("#cancel").addEventListener("click", async () => { await dropPreview(); appWindow.close(); });
 // Skórka zmieniona gdzie indziej (Ustawienia, instalator) – blokada kolorystyki mogła się zmienić.
 listen("skin-changed", () => { if (view.draft && JSON.stringify(view.draft) === JSON.stringify(view.saved)) load(); });
 
