@@ -172,6 +172,14 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+      # Niepodpisanego APK Android nie instaluje („pakiet jest nieprawidłowy”) – do wydania tylko podpisane.
+      - name: Bez niepodpisanych APK
+        run: |
+          for f in dist/*_unsigned*.apk; do
+            [ -e "$f" ] || continue
+            echo "::warning::Pomijam $(basename "$f") – brak sekretów klucza (ANDROID_KEYSTORE_*); podpisz lokalnie i dołącz ręcznie"
+            rm -f "$f"
+          done
       - name: Sumy kontrolne
         run: cd dist && sha256sum * >SHA256SUMS.txt && cat SHA256SUMS.txt
       - name: Wydanie
