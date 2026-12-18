@@ -167,8 +167,9 @@ html.touch-modern #stranger-bar .close { min-width: 40px; min-height: 40px; }
 #voice-draft { flex: 1; min-width: 0; }
 #toolbar button.recording { color: #c62828; border-color: currentColor; }
 #voice-time { align-self: center; padding: 0 4px; font-variant-numeric: tabular-nums; }
-/* Przyciski wtyczek to sam napis (bez ikony) – widoczne także w skórkach z paskiem samych ikon. */
-#toolbar button.plugin-tool { font-size: inherit; }
+/* Przyciski wtyczek bez ikony z zestawu to sam napis – widoczne także w skórkach z paskiem samych ikon; z ikoną
+   (polecenie albo grupa poleceń z `icon` z zestawu programu) – jak wbudowane narzędzia. */
+#toolbar button.plugin-tool:not([data-icon]) { font-size: inherit; }
 
 #chatbar {
   flex: none;
@@ -350,8 +351,8 @@ html.mobile[data-hk-low] #input { flex: none; min-height: 40px; max-height: 40vh
 html.mobile[data-hk-low] #messages { min-height: 32px; }
 html.mobile #toolbar [data-tool=occupants] { order: -1; }
 /* Wąskie okno (chat.js): same ikony zamiast ikon z napisami. */
-#toolbar.tight button[data-icon]:not(.plugin-tool) { font-size: 0 !important; padding: 0 4px; }
-#toolbar.tight button[data-icon]:not(.plugin-tool)::before { margin-right: 0; }
+#toolbar.tight button[data-icon] { font-size: 0 !important; padding: 0 4px; }
+#toolbar.tight button[data-icon]::before { margin-right: 0; }
 
 /* ------------------------------------------------------------------ nowy widok rozmowy (etap 12c)
    Nagłówek rozmowy, kreski dni, akcje /me, uczestnicy według ról; na telefonie „‹”, „☰” i szuflada rozmów.

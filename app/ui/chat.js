@@ -2393,11 +2393,14 @@ function pluginMenuItems(list, extra) {
     }
     const k = `${c.plugin}\n${c.group}`;
     if (!groups.has(k)) {
-      const g = { label: c.group, title: c.plugin_name, domain: c.domain || null, sub: [] };
+      // Ikona grupy – pierwsza ikona z zestawu programu wśród jej poleceń (przycisk jak wbudowane narzędzia).
+      const g = { label: c.group, title: c.plugin_name, domain: c.domain || null, icon: undefined, sub: [] };
       groups.set(k, g);
       out.push(g);
     }
-    groups.get(k).sub.push(it);
+    const g = groups.get(k);
+    if (!g.icon && it.icon) g.icon = it.icon;
+    g.sub.push(it);
   }
   return out;
 }
@@ -2419,7 +2422,9 @@ async function loadPluginTools() {
   document.querySelectorAll("#toolbar .plugin-tool").forEach((b) => b.remove());
   const data = (it) => (it.domain ? { domain: it.domain } : {});
   $("#toolbar").append(...pluginMenuItems(list, {}).map((it) => (it.sub
-    ? h("button", { type: "button", class: "plugin-tool has-menu", title: it.title, dataset: data(it), onclick: (ev) => {
+    ? h("button", { type: "button", class: "plugin-tool has-menu", title: `${it.label} – ${it.title}`, dataset: data(it), "data-icon": it.icon || null, onclick: (ev) => {
+      // Bez tego kliknięcie dochodzi do `document`, który zamyka menu zaraz po otwarciu (common.js).
+      ev.stopPropagation();
       const r = ev.currentTarget.getBoundingClientRect();
       popup(it.sub, r.left, r.bottom);
     } }, `${it.label} ▾`)
