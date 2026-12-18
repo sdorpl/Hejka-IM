@@ -2301,6 +2301,15 @@ okna) i na Androidzie (emulator albo telefon, kopia `pl.hejka.im.test`).
   jak e-mail albo telefon (`protocol.login.email`), nagłówki `Origin` i `Referer`, pseudonimy uczestników
   konferencji; okno rozmowy nie wraca do kreski „nowe” przy przerysowaniu (przewijanie w ruchliwych pokojach);
   pakiety Linux x86_64 (tar.gz, deb, AppImage) i Android (APK arm – aarch64 i armv7, APK x86_64).
+  Wydanie 0.9.8 (2026-12-18): telefon (etap 12d, nowy interfejs) – listy z akcjami i listy przestawiane (R2:
+  Dodatki, instalator, Moje awatary, Transfery, Źródła powiadomień, Sortowanie, Wyszukaj kontakty), Ustawienia
+  z zapisem od razu, Archiwum i wizytówka na cały ekran, narzędzia zaawansowane z paskiem widoku (R3–R5), „Czaty:
+  Moje | Przeglądaj” (R6); API wtyczek (opis w SDK): formatowanie wiadomości i ciche wiadomości w konferencjach,
+  polecenia w menu uczestnika, obrazki w oknach wtyczek, konferencje tylko do odczytu, podpowiedzi w polu pisania,
+  widoki wtyczek; SDK wtyczek w osobnym repozytorium `Hejka-IM-SDK`; rozmowy wideo na Linuksie z GStreamerem 1.24
+  (Ubuntu 24.04) bez przerwania programu przy obrazie rozmówcy; paczki budowane na GitHubie
+  (`.github/workflows/release.yml`) – Linux x86_64 (tar.gz, deb, AppImage), Windows x86_64 (zip i NSIS)
+  i Android (APK arm – aarch64 i armv7, APK x86_64).
   Wydanie 0.9.7 (2026-12-17): telefon (etap 12d) – Android: Wstecz na dnie stosu schodzi do pulpitu z działającym
   połączeniem, bez ANR przy zmianie czcionki i skali ekranu, powiadomienia o wiadomościach z nadawcą i treścią,
   „Odpowiedz” i „Oznacz jako przeczytane”, treść na zablokowanym ekranie (opcja); współczesne wiadomości domyślnie
