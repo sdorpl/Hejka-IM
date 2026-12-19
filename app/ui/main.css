@@ -1037,3 +1037,6 @@ dialog.call-ask .dim { color: var(--hk-dim); }
 #rv-tabs { flex: none; }
 .rv-mine { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -6px; }
 .rv-mine .m-row-unread .m-row-title { font-weight: bold; }
+/* Pytanie o kilka plików od kontaktów: przewijana lista z zaznaczeniem. */
+dialog .offer-list, .m-ask .offer-list { display: flex; flex-direction: column; max-height: 50vh; overflow-y: auto; margin-bottom: 8px; }
+dialog .offer-list label.check { overflow-wrap: anywhere; }

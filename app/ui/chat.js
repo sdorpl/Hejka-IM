@@ -1588,13 +1588,13 @@ function renderMessages() {
 var sendingList = []; // var – renderMessages może zadziałać przed tym wierszem
 function sendingOn() { return document.documentElement.classList.contains("touch-modern"); }
 async function loadSending() {
-  if (!sendingOn()) return;
   sendingList = await invoke("transfers_list").catch(() => []);
   renderSending();
 }
 function renderSending() {
   const box = $("#messages");
   box.querySelector(".sending-box")?.remove();
+  renderOffers();
   const c = current();
   if (!c || !sendingOn()) return;
   const bare = (j) => String(j || "").split("/")[0].toLowerCase();
@@ -1621,6 +1621,41 @@ function renderSending() {
   if (atEnd) scrollToEnd();
 }
 listen("transfers-changed", loadSending);
+
+// Pliki od rozmówcy czekające na odpowiedź (komputer i telefon): jeden dymek zamiast osobnych pytań – jeden plik:
+// nazwa, rozmiar, „Przyjmij”/„Odrzuć”; kilka: „N plików” z listą nazw i „Przyjmij wszystkie”/„Odrzuć wszystkie”
+// (`plugin_file_answer_many`). Odpowiedź tu zamyka też pytanie w oknie głównym i odwrotnie.
+function offerSize(n) {
+  const v = n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`;
+  return v.replace(".", ",");
+}
+// „2 pliki”, „5 plików”, „22 pliki”, „12 plików”.
+function filesWord(n) {
+  const d = n % 10, dd = n % 100;
+  return d >= 2 && d <= 4 && !(dd >= 12 && dd <= 14) ? "pliki" : "plików";
+}
+function renderOffers() {
+  const box = $("#messages");
+  box.querySelector(".offer-box")?.remove();
+  const c = current();
+  if (!c || c.room) return;
+  const bare = (j) => String(j || "").split("/")[0].toLowerCase();
+  const mine = sendingList.filter((t) => t.incoming && t.offer && t.account === c.account && bare(t.jid) === bare(c.jid));
+  if (!mine.length) return;
+  const ids = mine.map((t) => t.id);
+  const answer = (accept) => invoke("plugin_file_answer_many", { ids, accept }).catch(notice);
+  const one = mine.length === 1;
+  const total = mine.reduce((n, t) => n + (t.size || 0), 0);
+  const atEnd = stickToEnd;
+  box.append(h("div", { class: "offer-box", role: "group", "aria-label": "Pliki do przyjęcia" },
+    h("div", { class: "offer" },
+      h("div", { class: "offer-title" }, one ? "Rozmówca chce wysłać ci plik" : `${mine.length} ${filesWord(mine.length)} od rozmówcy (razem ${offerSize(total)})`),
+      h("ul", { class: "offer-files" }, mine.map((t) => h("li", { title: t.name }, `${t.name} (${offerSize(t.size)})`))),
+      h("div", { class: "offer-actions" },
+        h("button", { type: "button", class: "button", "data-icon": "down", onclick: () => answer(true) }, one ? "Przyjmij" : "Przyjmij wszystkie"),
+        h("button", { type: "button", class: "button", onclick: () => answer(false) }, one ? "Odrzuć" : "Odrzuć wszystkie")))));
+  if (atEnd) scrollToEnd();
+}
 
 // Przewijanie na dół jak we wzorze: widok przy dole (≤ 40 px) zostaje przy dole, gdy przybywa treści (nowa
 // wiadomość, wczytany obrazek albo podgląd odnośnika) albo gdy pole rozmowy maleje (rosnące pole pisania, pasek

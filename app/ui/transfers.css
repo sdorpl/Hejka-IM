@@ -23,6 +23,14 @@ body.transfers-window { display: flex; flex-direction: column; height: 100%; mar
 #transfer-bar .spacer { flex: 1; }
 .split { display: inline-flex; }
 .split .split-arrow { min-width: 0; padding-left: 4px; padding-right: 4px; }
+/* Pliki od kontaktów czekające na odpowiedź – zbiorcze „Przyjmij wszystkie”/„Odrzuć wszystkie”. */
+.offer-bar { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--hk-card-border);
+  background: var(--hk-hover); font-weight: bold; }
+.offer-bar[hidden] { display: none; }
+.offer-bar .spacer { flex: 1; }
+html.touch-modern .offer-bar { flex-wrap: wrap; margin: 8px; border: 1px solid var(--hk-accent); border-radius: 12px; }
+html.touch-modern .offer-bar .spacer { flex-basis: 100%; height: 0; }
+html.touch-modern .offer-bar .button { flex: 1 1 0; min-height: 44px; }
 .status-line { padding: 3px 8px; border-top: 1px solid var(--hk-card-border); color: var(--hk-dim); font-size: 0.92em; }
 
 /* Forma doręczenia (wzór: frmDeliveryType – podgląd, plik z nawigacją, „Wyślij jako:”). */
