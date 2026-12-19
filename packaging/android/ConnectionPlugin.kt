@@ -50,6 +50,8 @@ class ConnectedArgs {
  *    (`NotificationId` w intencji wtyczki powiadomień Tauri) wraca do rdzenia, który otwiera rozmowę.
  *  - `showMessage` / `cancelMessage` / `messageNotice` / `setMessageHandler` – powiadomienia o wiadomościach
  *    z odpowiedzią i „Oznacz jako przeczytane” ([MessageNotifier]); akcje wracają kanałem do rdzenia.
+ *  - `showCall` / `cancelCall` – powiadomienie o przychodzącej rozmowie z „Odbierz” i „Odrzuć” ([CallNotifier]);
+ *    „Odbierz” otwiera aktywność z [CallNotifier.EXTRA_ANSWER], a odebranie idzie kanałem akcji do rdzenia.
  */
 @InvokeArg
 class BackArgs {
@@ -113,6 +115,14 @@ class MessageArgs {
 }
 
 @InvokeArg
+class CallArgs {
+  var name: String? = null
+  var video: Boolean = false
+  /** Plik awatara dzwoniącego w katalogu danych programu (pusty – bez awatara). */
+  var avatar: String? = null
+}
+
+@InvokeArg
 class MessageIdArgs {
   var id: Int = 0
   var text: String? = null
@@ -134,12 +144,25 @@ class ConnectionPlugin(private val activity: Activity) : Plugin(activity) {
 
   override fun load(webView: WebView) {
     super.load(webView)
-    activity.intent?.let { onTap(it); onShare(it) }
+    activity.intent?.let { onTap(it); onShare(it); onCallAnswer(it) }
   }
 
   override fun onNewIntent(intent: Intent) {
     onTap(intent)
     onShare(intent)
+    onCallAnswer(intent)
+  }
+
+  /**
+   * „Odbierz” z powiadomienia o rozmowie: odebranie do rdzenia (kanał akcji powiadomień). Znacznik zdejmowany
+   * z intencji – odtworzona aktywność nie odbiera drugi raz. Bez kanału (rdzeń jeszcze nie gotowy) ekran
+   * przychodzącej rozmowy i tak jest w oknie głównym.
+   */
+  private fun onCallAnswer(intent: Intent) {
+    if (!intent.getBooleanExtra(CallNotifier.EXTRA_ANSWER, false)) return
+    intent.removeExtra(CallNotifier.EXTRA_ANSWER)
+    CallNotifier.cancel(act)
+    MessageNotifier.send("call-answer", 0, null)
   }
 
   private var shareChannel: Channel? = null
@@ -247,6 +270,19 @@ class ConnectionPlugin(private val activity: Activity) : Plugin(activity) {
       MessageNotifier.show(act, args.id, args.title, args.sender, args.text, args.avatar, args.room, args.showContent)
     )
     invoke.resolve(ret)
+  }
+
+  @Command
+  fun showCall(invoke: Invoke) {
+    val args = invoke.parseArgs(CallArgs::class.java)
+    CallNotifier.show(act, args.name, args.video, args.avatar)
+    invoke.resolve()
+  }
+
+  @Command
+  fun cancelCall(invoke: Invoke) {
+    CallNotifier.cancel(act)
+    invoke.resolve()
   }
 
   @Command

@@ -155,7 +155,11 @@ object MessageNotifier {
   }
 
   /** Awatar z pliku programu (rdzeń podaje ścieżkę w katalogu danych) – okrągły, do ikony nadawcy. */
-  private fun avatar(context: Context, path: String?): IconCompat? {
+  private fun avatar(context: Context, path: String?): IconCompat? =
+    avatarBitmap(context, path)?.let { IconCompat.createWithBitmap(it) }
+
+  /** Okrągły awatar z pliku programu (tylko katalog danych programu, do 1 MiB) – także [CallNotifier]. */
+  internal fun avatarBitmap(context: Context, path: String?): Bitmap? {
     if (path.isNullOrEmpty()) return null
     return try {
       val base = File(context.applicationInfo.dataDir).canonicalPath + File.separator
@@ -174,7 +178,7 @@ object MessageNotifier {
       val clip = Path().apply { addCircle(size / 2f, size / 2f, size / 2f, Path.Direction.CW) }
       canvas.clipPath(clip)
       canvas.drawBitmap(src, (size - src.width) / 2f, (size - src.height) / 2f, Paint(Paint.FILTER_BITMAP_FLAG))
-      IconCompat.createWithBitmap(out)
+      out
     } catch (e: Exception) {
       null
     }
@@ -360,9 +364,15 @@ object MessageNotifier {
   }
 }
 
-/** Akcje powiadomień o wiadomościach (manifest: `exported="false"` – tylko intencje programu). */
+/** Akcje powiadomień o wiadomościach i „Odrzuć” rozmowy (manifest: `exported="false"` – tylko intencje programu). */
 class MessageActionReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
+    // „Odrzuć” z powiadomienia o przychodzącej rozmowie ([CallNotifier]) – bez identyfikatora rozmowy.
+    if (intent.action == CallNotifier.ACTION_DECLINE) {
+      MessageNotifier.send("call-decline", 0, null)
+      CallNotifier.cancel(context)
+      return
+    }
     val id = intent.getIntExtra(MessageNotifier.EXTRA_ID, Int.MIN_VALUE)
     if (id == Int.MIN_VALUE) return
     when (intent.action) {

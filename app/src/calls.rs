@@ -34,6 +34,17 @@ const OUT_BASE: u32 = 0x8000_0000;
 const RING_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
 /// Powód końca rozmowy bez odbioru.
 const NO_ANSWER: &str = "Rozmówca nie odebrał rozmowy.";
+/// Jak długo dzwoni rozmowa przychodząca bez odpowiedzi – trochę dłużej niż u dzwoniącego (on odwołuje
+/// zaproszenie po minucie); potem okienko znika, a rozmowa jest odrzucona jako nieodebrana.
+const INCOMING_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(70);
+/// Powód końca rozmowy przychodzącej bez odpowiedzi.
+const MISSED: &str = "Nie odebrano rozmowy.";
+/// Okienko przychodzącej rozmowy (komputer; na telefonie – ekran w oknie głównym i powiadomienie).
+#[cfg(desktop)]
+pub const RING_WINDOW: &str = "ringing";
+/// Wielkość okienka przychodzącej rozmowy.
+#[cfg(desktop)]
+const RING_SIZE: (f64, f64) = (300.0, 380.0);
 
 /// Stan rozmowy (do okna).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -153,20 +164,12 @@ pub fn on_event(app: &AppHandle, account: u32, ev: Event) {
             });
             drop(g);
             crate::addons::play(app, "call_in");
-            let _ = app.emit_to(
-                "main",
-                "call-incoming",
-                json!({ "id": id, "jid": from, "name": name, "video": video }),
-            );
-            crate::platform::notify(
-                app,
-                "Rozmowa audio/video",
-                &format!(
-                    "{name} dzwoni{}",
-                    if video { " (rozmowa wideo)" } else { "" }
-                ),
-                None,
-            );
+            show_ringing(app, id, &from, &name, video);
+            let app2 = app.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(INCOMING_TIMEOUT);
+                missed(&app2, id);
+            });
         }
         Event::CallProceed { call } if current_of(app, account, call) => {
             set_state(app, CallState::Connecting);
@@ -196,13 +199,122 @@ pub fn on_event(app: &AppHandle, account: u32, ev: Event) {
 }
 
 fn set_state(app: &AppHandle, state: CallState) {
-    if let Some(c) = lock(&app.state::<Calls>().current).as_mut() {
+    let calls = app.state::<Calls>();
+    let was_ringing = {
+        let mut g = lock(&calls.current);
+        let Some(c) = g.as_mut() else { return };
+        let was = c.incoming && c.state == CallState::Ringing;
         c.state = state;
+        was
+    };
+    if was_ringing && state != CallState::Ringing {
+        hide_ringing(app);
     }
     let _ = app.emit("call-changed", ());
 }
 
-/// Koniec rozmowy: okno pokazuje powód (wzór: „Zakończono.”), główne chowa pytanie o odbiór.
+/// Przychodząca rozmowa: okienko z „Odbierz” i „Odrzuć” (komputer) albo ekran w oknie głównym
+/// i powiadomienie systemu z tymi akcjami (telefon). Okienko samo czyta rozmowę (`call_current`).
+fn show_ringing(app: &AppHandle, id: u64, jid: &str, name: &str, video: bool) {
+    #[cfg(desktop)]
+    {
+        let _ = (id, jid, name, video);
+        if app.get_webview_window(RING_WINDOW).is_some() {
+            // Okienko po poprzedniej rozmowie jeszcze się zamyka – niech wczyta nową.
+            let _ = app.emit_to(RING_WINDOW, "call-changed", ());
+        } else {
+            crate::services::corner_window(
+                app,
+                RING_WINDOW,
+                "ringing.html",
+                "Przychodząca rozmowa",
+                RING_SIZE,
+            );
+        }
+    }
+    #[cfg(mobile)]
+    {
+        let _ = app.emit_to(
+            "main",
+            "call-incoming",
+            json!({ "id": id, "jid": jid, "name": name, "video": video }),
+        );
+        // Program na ekranie – sam ekran rozmowy (bez drugiego dzwonka z powiadomienia).
+        if crate::platform::in_background() {
+            crate::platform::notify_call(app, name, video, crate::files::avatar_path(app, jid));
+        }
+    }
+}
+
+/// Telefon: program zszedł z ekranu albo na niego wrócił w czasie dzwonienia – powiadomienie z „Odbierz”
+/// i „Odrzuć” w tle, sam ekran przychodzącej rozmowy na ekranie.
+#[cfg(mobile)]
+pub fn visibility_changed(app: &AppHandle, visible: bool) {
+    let ringing = lock(&app.state::<Calls>().current)
+        .as_ref()
+        .filter(|c| c.incoming && c.state == CallState::Ringing)
+        .map(|c| (c.jid.clone(), c.name.clone(), c.video));
+    let Some((jid, name, video)) = ringing else {
+        return;
+    };
+    if visible {
+        crate::platform::cancel_call(app);
+    } else {
+        crate::platform::notify_call(app, &name, video, crate::files::avatar_path(app, &jid));
+    }
+}
+
+/// Koniec dzwonienia (odebrana, odrzucona, rozłączona przez dzwoniącego, nieodebrana).
+fn hide_ringing(app: &AppHandle) {
+    #[cfg(desktop)]
+    crate::platform::close(app, RING_WINDOW);
+    #[cfg(mobile)]
+    crate::platform::cancel_call(app);
+}
+
+/// Przychodząca `id` nadal dzwoni po [`INCOMING_TIMEOUT`]: odrzucenie, komunikat o nieodebranej.
+fn missed(app: &AppHandle, id: u64) {
+    let calls = app.state::<Calls>();
+    let c = {
+        let g = lock(&calls.current);
+        if !still_ringing(g.as_ref(), id, true) {
+            return;
+        }
+        g.clone()
+    };
+    if let Some(c) = c {
+        let _ = send(
+            app,
+            &c,
+            Command::CallHangup {
+                call: c.call,
+                reject: true,
+            },
+        );
+        ended(app, MISSED);
+        let _ = app.emit("notice", format!("Nieodebrana rozmowa od {}.", c.name));
+    }
+}
+
+/// Odpowiedź na dzwoniącą rozmowę spoza okien (akcje powiadomienia na telefonie).
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub fn answer_ringing(app: &AppHandle, accept: bool) {
+    let id = lock(&app.state::<Calls>().current)
+        .as_ref()
+        .filter(|c| c.incoming && c.state == CallState::Ringing)
+        .map(|c| c.id);
+    let Some(id) = id else { return };
+    let r = if accept {
+        call_accept(app.clone(), app.state::<Calls>(), id)
+    } else {
+        call_hangup(app.clone(), app.state::<Calls>(), id)
+    };
+    if let Err(e) = r {
+        let _ = app.emit("notice", e);
+    }
+}
+
+/// Koniec rozmowy: okno pokazuje powód (wzór: „Zakończono.”), okienko przychodzącej rozmowy znika.
 fn ended(app: &AppHandle, reason: &str) {
     let was = lock(&app.state::<Calls>().current)
         .as_ref()
@@ -293,9 +405,9 @@ pub fn call_start(app: AppHandle, account: u32, jid: String, video: bool) -> Res
     Ok(id)
 }
 
-/// Wychodząca `id` nadal czeka na odbiór (koniec czasu dzwonienia).
-fn unanswered(c: Option<&CallInfo>, id: u64) -> bool {
-    c.is_some_and(|c| c.id == id && !c.incoming && c.state == CallState::Ringing)
+/// Rozmowa `id` (wychodząca albo przychodząca – `incoming`) nadal dzwoni (koniec czasu dzwonienia).
+fn still_ringing(c: Option<&CallInfo>, id: u64, incoming: bool) -> bool {
+    c.is_some_and(|c| c.id == id && c.incoming == incoming && c.state == CallState::Ringing)
 }
 
 /// Koniec czasu dzwonienia: odwołanie zaproszenia i koniec rozmowy z komunikatem.
@@ -303,7 +415,7 @@ fn ring_timeout(app: &AppHandle, id: u64) {
     let calls = app.state::<Calls>();
     let c = {
         let g = lock(&calls.current);
-        if !unanswered(g.as_ref(), id) {
+        if !still_ringing(g.as_ref(), id, false) {
             return;
         }
         g.clone()
@@ -427,7 +539,7 @@ pub fn call_ring(app: AppHandle, calls: State<'_, Calls>) {
     }
 }
 
-/// Bieżąca rozmowa (okno główne: pytanie o odbiór po ponownym wczytaniu).
+/// Bieżąca rozmowa (okienko przychodzącej rozmowy, ekran przychodzącej rozmowy telefonu po ponownym wczytaniu).
 #[tauri::command]
 pub fn call_current(calls: State<'_, Calls>) -> Option<CallInfo> {
     lock(&calls.current).clone()
@@ -710,7 +822,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_unanswered_outgoing_call_times_out() {
+    fn only_still_ringing_call_times_out() {
         let c = CallInfo {
             id: 3,
             account: 1,
@@ -723,19 +835,32 @@ mod tests {
             ready: true,
             queue: VecDeque::new(),
         };
-        assert!(unanswered(Some(&c), 3));
+        assert!(still_ringing(Some(&c), 3, false));
         // Inna (nowsza) rozmowa, brak rozmowy, odebrana, zakończona, przychodząca – bez zmian.
-        assert!(!unanswered(Some(&c), 2));
-        assert!(!unanswered(None, 3));
+        assert!(!still_ringing(Some(&c), 2, false));
+        assert!(!still_ringing(None, 3, false));
         for state in [CallState::Connecting, CallState::Ended] {
-            assert!(!unanswered(Some(&CallInfo { state, ..c.clone() }), 3));
+            assert!(!still_ringing(
+                Some(&CallInfo { state, ..c.clone() }),
+                3,
+                false
+            ));
         }
-        assert!(!unanswered(
+        assert!(!still_ringing(Some(&c), 3, true));
+        // Przychodząca, która dzwoni – nieodebrana po czasie; odebrana albo odrzucona – nie.
+        let inc = CallInfo {
+            incoming: true,
+            ..c
+        };
+        assert!(still_ringing(Some(&inc), 3, true));
+        assert!(!still_ringing(Some(&inc), 3, false));
+        assert!(!still_ringing(
             Some(&CallInfo {
-                incoming: true,
-                ..c
+                state: CallState::Connecting,
+                ..inc
             }),
-            3
+            3,
+            true
         ));
     }
 

@@ -1025,8 +1025,6 @@ html.touch-modern :is(#transfer-bar, #archive-bar, #avatar-bar, #delivery-bar, #
 html.touch-modern :is(#transfer-bar, #archive-bar, #avatar-bar, #delivery-bar, #bar, .room-window > footer) .spacer {
   display: none; }
 /* Pytanie o odbiór rozmowy audio/video (okno główne) i przycisk „Odrzuć”/„Zakończ”. */
-dialog.call-ask { width: min(320px, calc(100vw - 24px)); }
-dialog.call-ask .dim { color: var(--hk-dim); }
 .button.call-end { background: linear-gradient(180deg, #c0392b, #8e2a20); border-color: #e5484d; color: #fff; }
 /* Krótki komunikat działania (etap 12d M3.3, main.js `snackbar`): jak pasek „Cofnij”, także nad widokami;
    tekst w dwóch wierszach zamiast ucinania. */

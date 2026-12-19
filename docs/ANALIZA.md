@@ -2332,6 +2332,18 @@ Zestawienie formularzy i tekstów (`TFRMTRANSFERS.dfm`, `TFRMDELIVERYTYPE.dfm`, 
 - Brak odbioru (2026-12-13, ponad wzór – wzór czekał bez końca): wychodząca dzwoni najwyżej 60 s (jak
   Conversations), potem koniec z komunikatem „Rozmówca nie odebrał rozmowy.” i odwołanie zaproszenia (XEP-0353
   `retract`), więc pytanie „Odbierz/Odrzuć” u rozmówcy znika.
+- Przychodząca rozmowa (2026-12-19, ponad wzór – wzór pytał oknem „Odbierz/Odrzuć” jak każde pytanie; do tej
+  pory Hejka – pytaniem w oknie listy kontaktów): jak w komunikatorach osobne okienko (komputer: `ringing.html`
+  bez ramki, na wierzchu, w prawym dolnym rogu – na Waylandzie przypięte layer-shell jak dymek; nie zabiera
+  skupienia, więc pisanie w innym oknie nie odbierze rozmowy klawiszem) z awatarem i falami dzwonka, nazwą,
+  rodzajem rozmowy, czerwonym „Odrzuć” i zielonym „Odbierz” (ikony białe – kształt ikony skórki jako maska).
+  Telefon: ekran na całe okno główne (`.ring-overlay`, także po wczytaniu strony od nowa), Wstecz nie odpowiada
+  na rozmowę (program schodzi do pulpitu, dzwoni dalej); gdy program jest w tle albo ekran zablokowany –
+  powiadomienie kategorii „rozmowa” z „Odrzuć” (odbiorca akcji) i „Odbierz” (otwiera program – Android 12+ nie
+  pozwala otwierać aktywności z odbiorcy), pełnoekranowa intencja (`USE_FULL_SCREEN_INTENT`), dzwonek kanału
+  powtarzany do odpowiedzi; na ekranie – samo okno (bez drugiego dzwonka). Akcje wracają kanałem akcji
+  powiadomień do rdzenia (`NotifyAction::Call`), który odpowiada tylko rozmowie, która właśnie dzwoni.
+  Nieodebrana po 70 s (dłużej niż minuta dzwoniącego) – odrzucenie i komunikat „Nieodebrana rozmowa od …”.
 
 ### Kamera i mikrofon w ustawieniach (wzór: strona „Rozmowa Audio/Video” okna ustawień, 2026-12-15)
 

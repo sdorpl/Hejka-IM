@@ -38,6 +38,7 @@ pliki|Pliki i awatary
 pliki-zbiorczo|Zbiorcze przyjmowanie plików: kilka propozycji naraz – pytanie w oknie głównym, dymek w rozmowie, pasek w „Transferach plików”
 rozmowy-zrodla|Rozmowa audio/video (pasek rozmowy, okno rozmowy) i źródła powiadomień (RSS/Atom, poczta IMAP)
 rozmowa-wideo|Rozmowa wideo z drugim klientem (Linux – GStreamer): obraz rozmówcy, podgląd, wyłączenie kamery
+rozmowa-przychodzaca|Przychodząca rozmowa: okienko „Odbierz”/„Odrzuć” (dzwoni drugi klient), odrzucenie, rozłączenie przez dzwoniącego
 wtyczki|Wtyczki: instalacja, polecenia, autoodpowiedź, menedżer, pętla, tryb awaryjny
 wtyczki-api2|Wtyczki API 2: lista kontaktów, karty rozmów, dopisek w podpowiedzi, zmiana polecenia
 wtyczki-filtr|Wtyczki API 2: filtry wiadomości przed wysłaniem i przed wyświetleniem (przykład „Skróty”)
@@ -1318,6 +1319,41 @@ wait_window "ola@hejka.test"
 click 200 260
 $X key ctrl+w
 sleep 1
+}
+
+# Przychodząca rozmowa: Ola (test `media::call_answering_peer` z HEJKA_CALL_PEER_DIAL) dzwoni – osobne okienko
+# w rogu ekranu z awatarem, nazwą, „Odrzuć” i „Odbierz”; odrzucenie zamyka okienko, druga rozmowa – okienko
+# znika samo, gdy Ola się rozłączy.
+sc_rozmowa_przychodzaca() {
+echo "Przychodząca rozmowa"
+HEJKA_CALL_PEER="ola@hejka.test:ola" HEJKA_CALL_PEER_PORT="$port" HEJKA_CALL_PEER_SECS=60 \
+    HEJKA_CALL_PEER_DIAL="jan@hejka.test" \
+    cargo test -q -p hejka-app --lib call_answering_peer -- --ignored --exact media::tests::call_answering_peer \
+    >"$out/call-peer.log" 2>&1 &
+peer_pid=$!
+i=0
+until grep -q 'running 1 test' "$out/call-peer.log" 2>/dev/null; do
+    i=$((i + 1))
+    [ "$i" -lt 600 ] || fail "drugi klient (rozmowa) nie wystartował"
+    sleep 1
+done
+wait_window "Przychodząca rozmowa"
+sleep 1.5                        # awatar i fale dzwonka
+shot 96-przychodzaca-rozmowa
+xwininfo -root -tree | grep -q '"Rozmowa audio/video' && fail "okno rozmowy otwarte bez odbioru"
+click 83 312                     # „Odrzuć”
+sleep 1.5
+xwininfo -root -tree | grep -q '"Przychodząca rozmowa' && fail "okienko nie zniknęło po odrzuceniu"
+wait_window "Przychodząca rozmowa" # druga rozmowa – Ola rozłącza się po 6 s
+i=0
+while xwininfo -root -tree | grep -q '"Przychodząca rozmowa'; do
+    i=$((i + 1))
+    [ "$i" -lt 15 ] || fail "okienko nie zniknęło po rozłączeniu przez dzwoniącego"
+    sleep 1
+done
+kill "$peer_pid" 2>/dev/null || true
+pkill -f 'hejka_app_lib-.*call_answering_peer' 2>/dev/null || true
+wait_window "Hejka IM"
 }
 
 # Wtyczki: instalacja, polecenia, autoodpowiedź, menedżer, pętla, tryb awaryjny

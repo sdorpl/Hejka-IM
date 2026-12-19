@@ -2169,8 +2169,16 @@ Wzór: `frmVOIP` („Rozmowa audio/video”, 432×360), `frmSourceAdd` („Źró
   (XEP-0176), DTLS-SRTP (XEP-0320), BUNDLE (XEP-0338), rtcp-fb/rozszerzenia/źródła (XEP-0293/0294/0339), serwery
   STUN/TURN z serwera konta (XEP-0215). Media – WebRTC w oknie rozmowy, rdzeń przekłada SDP ↔ Jingle
   (`hejka-xmpp::sdp`, limity i ochrona przed wstrzyknięciem linii). Wejścia: „Zadzwoń”/„Wideo” na pasku okna
-  rozmów, „Rozmowa głosowa”/„Rozmowa wideo” w menu kontaktu. Przychodząca – pytanie „Odbierz/Odrzuć” w oknie
-  głównym z dzwonkiem co 3 s (dźwięki „Przychodząca/Zakończona rozmowa głosowa”) i powiadomienie systemu. Okno:
+  rozmów, „Rozmowa głosowa”/„Rozmowa wideo” w menu kontaktu. Przychodząca (od 2026-12-19, prośba użytkownika –
+  zamiast pytania w oknie listy kontaktów): na komputerze osobne okienko bez ramki na wierzchu w prawym dolnym
+  rogu (`ringing.html`, 300×380, nie zabiera skupienia) – awatar dzwoniącego z falami, nazwa, JID, rodzaj
+  (głosowa/wideo), duże „Odrzuć” (czerwone) i „Odbierz” (zielone), Esc = Odrzuć; na telefonie (stary i nowy
+  interfejs) – ekran na całe okno główne z tymi przyciskami, a w tle powiadomienie systemu z „Odbierz”
+  i „Odrzuć” (kanał „Rozmowy głosowe i wideo”, dzwonek systemu, pełnoekranowa intencja na zablokowanym ekranie
+  – `CallNotifier.kt`). Dzwonek co 3 s (dźwięki „Przychodząca/Zakończona rozmowa głosowa”). Okienko, ekran
+  i powiadomienie znikają po odebraniu, odrzuceniu, rozłączeniu przez dzwoniącego i po 70 s bez odpowiedzi
+  (odrzucenie, komunikat „Nieodebrana rozmowa od …”). Odbiór otwiera okno rozmowy jak dotąd. Scenariusz
+  `rozmowa-przychodzaca` (dzwoni drugi klient – `media::call_answering_peer` z `HEJKA_CALL_PEER_DIAL`). Okno:
   rozmówca, czas, obraz rozmówcy i własny w rogu, Głośność, Wycisz, Kamera, Zakończ. Jedna rozmowa naraz –
   kolejna odrzucana sama (wzór „automatycznie odrzucona”). Linux: WebKitGTK z Debiana nie ma WebRTC – dźwięk
   natywnie przez GStreamer `webrtcbin` (`media.rs`: Opus, tłumienie echa `webrtcdsp`, ICE/DTLS z GStreamera;
