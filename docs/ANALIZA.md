@@ -1213,6 +1213,14 @@ Wiadomości głosowe XMPP i odsłuch nagrania (poprawka 2026-12-17, zgłoszenie 
 - Wąski dymek (telefon 360–411 px): przycisk, falka, czas i „Pobierz” nachodziły na siebie – falka się zwęża
   (słupki ucięte, nie pod czasem), na telefonie ciaśniejsze słupki i „Pobierz” jako ⤓ (napis w podpowiedzi).
 
+Powiększenie i pobieranie obrazków (ponad wzór, 2026-12-19, prośba użytkownika): obrazek w dymku (podgląd odnośnika
+z serwera plików, `{image:…}` i `{media:…}` sieci wtyczek) otwiera się kliknięciem na całe okno (`#image-viewer`,
+dopasowany do okna; kliknięcie obrazka – rozmiar rzeczywisty z przewijaniem; tło, ✕, Esc albo Wstecz – zamyka).
+W rogu obrazka ⤓ jak przy wiadomości głosowej (karta odnośnika ma już „Pobierz”, więc tam ⤓ tylko w powiększeniu):
+plik z odnośnikiem – `file_download`, obrazek z pamięci programu – `chat_file_save` (kopia do folderu odebranych
+jako `obrazek-<8 znaków skrótu>.<rozszerzenie>`, na telefonie dalej do systemowych Pobranych; tylko nazwy nadane
+przez rdzeń – test `stored_chat_file_accepts_core_names_only`).
+
 Dysk GG – odnośnik `https://www.gg.pl/dysk/<id>/<nazwa>` (prawdziwy serwer, 2026-12-13): bezpośredni plik
 `https://p.gg.pl/p/d/<id>/<nazwa>` bez ciasteczka daje 403 `{"errorMsg":"publink managed page not visited"}` –
 strona pliku ładuje ramkę `https://p.gg.pl/p/c/<id>/<nazwa>` (`edbox_cookie_path`), która ustawia ciasteczko

@@ -744,6 +744,9 @@ zależności: własny klient HTTP/1.1 (`hejka-xmpp::http`, tokio + rustls), SHA-
   Pobrane/Hejka IM, na telefonie – systemowe Pobrane/Hejka IM, Android 7–9 – katalog danych/Odebrane; do 1 GB,
   wolna nazwa), obrazki z podglądem (do 8 MB,
   rodzaj po treści; opcja `transfers.image_previews`, domyślnie włączona – bez strony w Ustawieniach).
+- ✅ Obrazek w rozmowie (podgląd odnośnika, obrazek sieci wtyczki, odebrany plik) – kliknięcie otwiera go na całe okno
+  (kliknięcie obrazka – rozmiar rzeczywisty; tło, ✕, Esc, Wstecz – zamyka); ⤓ na obrazku i w powiększeniu pobiera go
+  do folderu odebranych (obrazki z pamięci programu – komenda `chat_file_save`, 2026-12-19).
 - ✅ Transfery plików (`frmTransfers`, 450×563, Program → „Transfery plików”): lista z kierunkiem, stanem
   (Negocjacja, W trakcie, Zakończono, Przerwano, Błąd połączenia), postępem i prędkością; menu pozycji (Uruchom,
   Otwórz lokalizację pliku, Przerwij albo Usuń), „Folder odebranych”, „Usuń zakończone ▾” z „Zawsze usuwaj przy

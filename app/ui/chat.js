@@ -520,15 +520,82 @@ const MEDIA_MARK = /^\{media:([0-9a-f]{40}\.(png|jpg|gif|webp|m4a|mp3|ogg|wav|aa
 function mediaNode(name, ext, link) {
   const audio = !/^(png|jpg|gif|webp)$/.test(ext);
   if (audio) return h("div", { class: "attachment attachment-voice" }, voicePlayer(name, link));
-  const el = h("img", { class: "attachment-image chat-image", alt: "Obrazek", hidden: true });
-  invoke("chat_media", { name })
-    .then((src) => {
-      el.src = src;
-      el.hidden = false;
-    })
-    .catch(() => { el.replaceWith(h("span", { class: "dim" }, "[obrazek niedostępny]")); });
-  return h("div", { class: "attachment" }, el, link ? downloadButton(link) : null);
+  const save = link ? () => downloadFrom(link.c, link.url) : () => saveStored(name, true);
+  return h("div", { class: "attachment" }, chatImage(() => invoke("chat_media", { name }), save));
 }
+
+// ------------------------------------------------------------------ obrazki: powiększenie i pobieranie
+// Ponad wzór: kliknięcie obrazka w rozmowie otwiera go na całe okno (kliknięcie obrazka – rozmiar
+// rzeczywisty i z powrotem, tło, ✕, Esc albo Wstecz – zamyka); ⤓ jak przy wiadomości głosowej.
+
+const downloadFrom = (c, url) => invoke("file_download", { account: c.account, jid: c.jid, url }).catch(notice);
+
+/** Obrazek z pamięci programu (`{image:}` / `{media:}`) do folderu odebranych. */
+function saveStored(name, media) {
+  invoke("chat_file_save", { name, media })
+    .then((file) => notice(`Zapisano ${file} w folderze odebranych.`))
+    .catch(notice);
+}
+
+/** Przycisk ⤓ (pełny napis w podpowiedzi). */
+function saveIcon(save, cls) {
+  return h("button", { type: "button", class: `button ${cls}`, title: "Pobierz do folderu odebranych", "aria-label": "Pobierz",
+    onclick: (ev) => {
+      ev.stopPropagation();
+      save();
+    } }, "⤓");
+}
+
+/** Obrazek w dymku: `load()` daje adres `data:`; `save` – pobieranie (⤓ na obrazku, gdy `icon`, i w powiększeniu);
+ *  `missing` – napis, gdy obrazka nie ma (bez niego – nic). */
+function chatImage(load, save, { alt = "Obrazek", icon = true, missing = "[obrazek niedostępny]" } = {}) {
+  const img = h("img", { class: "attachment-image chat-image", alt, title: "Powiększ" });
+  img.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    openImage(img.src, alt, save);
+  });
+  const box = h("div", { class: "attachment-image-box", hidden: true },
+    h("span", { class: "attachment-image-frame" }, img, save && icon ? saveIcon(save, "image-get") : null));
+  load()
+    .then((src) => {
+      img.src = src;
+      box.hidden = false;
+    })
+    .catch(() => { if (missing) box.replaceWith(h("span", { class: "dim" }, missing)); });
+  return box;
+}
+
+function closeImage() {
+  const v = document.getElementById("image-viewer");
+  if (!v) return false;
+  v.remove();
+  return true;
+}
+
+function openImage(src, alt, save) {
+  if (!src) return;
+  closeImage();
+  const img = h("img", { src, alt, title: "Rozmiar rzeczywisty" });
+  const node = h("div", { id: "image-viewer", role: "dialog", "aria-label": alt, onclick: closeImage }, img,
+    h("div", { class: "image-viewer-tools" },
+      save ? saveIcon(save, "image-viewer-get") : null,
+      h("button", { type: "button", class: "button", title: "Zamknij (Esc)", "aria-label": "Zamknij", onclick: closeImage }, "✕")));
+  img.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    node.classList.toggle("actual");
+    img.title = node.classList.contains("actual") ? "Dopasuj do okna" : "Rozmiar rzeczywisty";
+  });
+  document.body.append(node);
+}
+
+// Esc zamyka powiększenie przed innymi obsługami (lista podpowiedzi, cytat, okno).
+document.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape" && closeImage()) {
+    ev.preventDefault();
+    ev.stopImmediatePropagation();
+  }
+}, true);
+Hejka.onBack(closeImage);
 
 /** „Pobierz” dla pliku połączonego z odnośnikiem (do folderu odebranych, jak karta odnośnika). */
 function downloadButton(link) {
@@ -699,14 +766,9 @@ function bodyNodes(c, body, link) {
   let last = 0;
   for (const m of body.matchAll(IMAGE_MARK)) {
     if (m.index > last) out.push(withEmoticons(body.slice(last, m.index), "chat"));
-    const img = h("img", { class: "attachment-image chat-image", alt: "Obrazek", hidden: true });
-    invoke("chat_image", { name: m[1] })
-      .then((src) => {
-        img.src = src;
-        img.hidden = false;
-      })
-      .catch(() => { img.replaceWith(h("span", { class: "dim" }, "[obrazek niedostępny]")); });
-    out.push(h("div", { class: "attachment" }, img));
+    const name = m[1];
+    out.push(h("div", { class: "attachment" },
+      chatImage(() => invoke("chat_image", { name }), () => saveStored(name, false))));
     last = m.index + m[0].length;
   }
   if (last < body.length) out.push(withEmoticons(body.slice(last), "chat"));
@@ -809,17 +871,10 @@ function fileCard(c, url, name, image = false) {
   const card = h("div", { class: "attachment" },
     h("span", { class: "attachment-name", title: url }, name),
     h("button", { type: "button", class: "button attachment-get", title: "Pobierz do folderu odebranych",
-      onclick: () => invoke("file_download", { account: c.account, jid: c.jid, url }).catch(notice) }, "Pobierz"));
-  if (image) {
-    const img = h("img", { class: "attachment-image", alt: name, hidden: true });
-    card.prepend(img);
-    invoke("image_preview", { account: c.account, url })
-      .then((src) => {
-        img.src = src;
-        img.hidden = false;
-      })
-      .catch(() => {});
-  }
+      onclick: () => downloadFrom(c, url) }, "Pobierz"));
+  // Podgląd obrazka – „Pobierz” już jest w karcie, więc ⤓ tylko w powiększeniu.
+  if (image) card.prepend(chatImage(() => invoke("image_preview", { account: c.account, url }), () => downloadFrom(c, url),
+    { alt: name, icon: false, missing: "" }));
   return card;
 }
 

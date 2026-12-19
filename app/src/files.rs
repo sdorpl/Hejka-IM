@@ -2017,6 +2017,48 @@ pub fn chat_media(app: AppHandle, name: String) -> Result<String, String> {
     ))
 }
 
+/// Katalog kopii i nazwa w folderze odebranych dla obrazka albo nagrania z pamięci programu
+/// (`{image:…}` – obrazki wiadomości, `{media:…}` – odebrane pliki); nazwa spoza rdzenia – `None`.
+fn stored_chat_file(name: &str, in_media: bool) -> Option<(&'static str, String)> {
+    let (hash, ext) = name.split_once('.')?;
+    let (dir, prefix) = if in_media {
+        let prefix = match media::ChatMedia::from_name(name)? {
+            media::ChatMedia::Image(_) => "obrazek",
+            media::ChatMedia::Audio(_) => "nagranie",
+        };
+        (media::CHAT_MEDIA_DIR, prefix)
+    } else {
+        if !media::is_chat_image_name(name) {
+            return None;
+        }
+        (media::CHAT_IMAGES_DIR, "obrazek")
+    };
+    Some((dir, format!("{prefix}-{}.{ext}", &hash[..8])))
+}
+
+/// Obrazek albo nagranie z pamięci programu do folderu odebranych (przycisk ⤓ przy obrazku w rozmowie);
+/// zwraca nazwę zapisanego pliku. Telefon: dalej do systemowych Pobranych.
+#[tauri::command]
+pub async fn chat_file_save(app: AppHandle, name: String, media: bool) -> Result<String, String> {
+    let (dir, file) = stored_chat_file(&name, media).ok_or("Nieprawidłowa nazwa pliku")?;
+    let src = app.state::<AppState>().data_path(dir).join(&name);
+    let data = std::fs::read(&src).map_err(|_| "Pliku nie ma w pamięci programu".to_owned())?;
+    let dest = hejka_core::media::free_path(&incoming_dir(&app)?, &file);
+    hejka_core::store::write_atomic(&dest, &data).map_err(|e| format!("Błąd zapisu: {e}"))?;
+    let saved = dest
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or(file);
+    let path = dest.to_string_lossy().into_owned();
+    let (handle, shown) = (app.clone(), saved.clone());
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::platform::publish_download(&handle, &path, &shown)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    Ok(saved)
+}
+
 /// Odpowiedź użytkownika na plik od kontaktu sieci wtyczki.
 #[tauri::command]
 pub fn plugin_file_answer(app: AppHandle, id: u64, accept: bool) -> Result<(), String> {
@@ -2443,6 +2485,23 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn stored_chat_file_accepts_core_names_only() {
+        let hash = "0123456789abcdef0123456789abcdef01234567";
+        assert_eq!(
+            stored_chat_file(&format!("{hash}.png"), false),
+            Some((media::CHAT_IMAGES_DIR, "obrazek-01234567.png".into()))
+        );
+        assert_eq!(
+            stored_chat_file(&format!("{hash}.ogg"), true),
+            Some((media::CHAT_MEDIA_DIR, "nagranie-01234567.ogg".into()))
+        );
+        assert_eq!(stored_chat_file(&format!("{hash}.ogg"), false), None);
+        assert_eq!(stored_chat_file("../etc/passwd.png", false), None);
+        assert_eq!(stored_chat_file(&format!("../{hash}.png"), true), None);
+        assert_eq!(stored_chat_file(&format!("{hash}.exe"), true), None);
+    }
 
     #[test]
     fn plugin_voice_flag_only_for_recordings() {

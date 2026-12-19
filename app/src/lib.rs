@@ -437,6 +437,7 @@ pub fn run() {
             protocols::protocol_room_answer,
             files::chat_image,
             files::chat_media,
+            files::chat_file_save,
             files::plugin_file_answer,
             plugins::plugin_set_enabled,
             plugins::plugin_news_set,

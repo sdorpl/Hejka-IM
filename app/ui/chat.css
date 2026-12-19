@@ -236,7 +236,24 @@ html[data-hk-opt-glow="off"] #toolbar button:hover { border-color: transparent; 
 /* Wiadomość-odnośnik do pliku: karta z nazwą, „Pobierz” i podglądem obrazka. */
 .attachment { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 4px; padding: 4px 6px;
   box-sizing: border-box; max-width: min(340px, 100%); border: 1px solid var(--hk-card-border); border-radius: 3px; background: var(--hk-card); }
-.attachment-image { display: block; flex-basis: 100%; max-width: 100%; max-height: 240px; object-fit: contain; }
+.attachment-image { display: block; max-width: 100%; max-height: 240px; object-fit: contain; cursor: zoom-in; }
+/* Obrazek w dymku: ramka na szerokość obrazka, ⤓ w jego rogu (jak „Pobierz” przy wiadomości głosowej). */
+.attachment-image-box { flex-basis: 100%; min-width: 0; }
+.attachment-image-box[hidden] { display: none; }
+.attachment-image-frame { position: relative; display: inline-block; max-width: 100%; vertical-align: top; }
+.attachment .button.image-get { position: absolute; right: 4px; bottom: 4px; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55); color: #fff; font-size: 18px; line-height: 1; cursor: pointer; opacity: 0.85; }
+.attachment .button.image-get:hover, .attachment .button.image-get:focus-visible { opacity: 1; }
+html.mobile .attachment .button.image-get { width: 40px; height: 40px; font-size: 20px; }
+/* Powiększenie obrazka na całe okno (nad wszystkim, także menu i podpowiedziami). */
+#image-viewer { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center;
+  overflow: auto; background: rgba(0, 0, 0, 0.88); cursor: zoom-out; }
+#image-viewer > img { max-width: 100%; max-height: 100%; object-fit: contain; cursor: zoom-in; }
+#image-viewer.actual { display: block; }
+#image-viewer.actual > img { max-width: none; max-height: none; cursor: zoom-out; }
+.image-viewer-tools { position: fixed; top: max(8px, env(safe-area-inset-top)); right: 8px; display: flex; gap: 8px; }
+#image-viewer .image-viewer-tools .button { width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%;
+  background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 20px; line-height: 1; cursor: pointer; }
 .attachment-audio { display: block; flex-basis: 100%; max-width: 100%; min-width: 220px; }
 .attachment-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .attachment-get { padding: 1px 8px; }
