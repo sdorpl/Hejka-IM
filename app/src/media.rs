@@ -1193,8 +1193,12 @@ mod tests {
                     other.remote(&back, who == 'a').unwrap()
                 }
                 Out::Candidate { mid, line } => {
-                    let el = hejka_xmpp::sdp::candidate_to_jingle(&line, "c")
-                        .expect("kandydat → Jingle");
+                    // Jak sesja (`session/calls.rs`): kandydat, którego Jingle nie zapisze (np. koniec
+                    // zbierania albo adres z zasięgiem na maszynie CI), jest pomijany – zostają inne.
+                    let Some(el) = hejka_xmpp::sdp::candidate_to_jingle(&line, "c") else {
+                        eprintln!("{who}: pominięty kandydat {line:?}");
+                        continue;
+                    };
                     let back = hejka_xmpp::sdp::candidate_to_sdp(&el).expect("Jingle → kandydat");
                     other.candidate(&mid, &back)
                 }
