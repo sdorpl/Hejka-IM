@@ -779,6 +779,11 @@ zależności: własny klient HTTP/1.1 (`hejka-xmpp::http`, tokio + rustls), SHA-
   zgoda w oknie głównym (wzór `frmTransferAuth`), lista „Transfery plików”, skrót pliku sprawdzany. Testy
   `hejka-xmpp/tests/jingle.rs`, scenariusz zrzutów `pliki`. Odstępstwa (bez własnych kandydatów SOCKS5, bez
   wysyłania SI) – `docs/ANALIZA.md`.
+- ✅ Zbiorcze przyjmowanie plików (2026-12-19): kilka propozycji plików (XMPP i sieci wtyczek, od jednego albo wielu
+  kontaktów) – jedno pytanie w oknie głównym z zaznaczaniem („Przyjmij wszystkie” / „Przyjmij zaznaczone” /
+  „Odrzuć wszystkie”), dymek „N plików od rozmówcy” w oknie rozmowy (komputer i telefon), pasek i zaznaczanie
+  (Ctrl/Shift) w „Transferach plików”. Komenda `plugin_file_answer_many` (do 200 pozycji, tylko czekające na
+  odpowiedź; test `bulk_answer_takes_only_pending_offers`).
 - ✖ Przechwytywanie ekranu (`frmPos`): WebView nie ma przenośnego dostępu do ekranu (Wayland, Android) – zamiast
   tego wklejanie obrazka ze schowka.
 - ✖ Wysyłka przez chmurę (Dropbox, OneDrive w `frmDeliveryType`) – usługi zewnętrzne z kontami użytkownika.

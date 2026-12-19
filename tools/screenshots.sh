@@ -35,6 +35,7 @@ rejestracja|Rejestracja nowego konta Jabber z obrazkiem do przepisania (CAPTCHA)
 ustawienia|Ustawienia: powiadomienia, proxy, bezpieczeństwo; zapamiętane opisy
 konta|Wiele kont, zasoby własnego konta, import i eksport kontaktów
 pliki|Pliki i awatary
+pliki-zbiorczo|Zbiorcze przyjmowanie plików: kilka propozycji naraz – pytanie w oknie głównym, dymek w rozmowie, pasek w „Transferach plików”
 rozmowy-zrodla|Rozmowa audio/video (pasek rozmowy, okno rozmowy) i źródła powiadomień (RSS/Atom, poczta IMAP)
 rozmowa-wideo|Rozmowa wideo z drugim klientem (Linux – GStreamer): obraz rozmówcy, podgląd, wyłączenie kamery
 wtyczki|Wtyczki: instalacja, polecenia, autoodpowiedź, menedżer, pętla, tryb awaryjny
@@ -1169,6 +1170,55 @@ $X type "jan"                    # kontakt jan na liście konta ola – awatar p
 sleep 1
 shot 62h-lista-z-awatarami
 $X key Escape
+}
+
+# Zbiorcze przyjmowanie plików: drugi klient proponuje kilka plików naraz (SI, XEP-0096, bez przesyłania danych) –
+# jedno pytanie w oknie głównym, dymek „N plików od rozmówcy” w oknie rozmowy, pasek w „Transferach plików”.
+sc_pliki_zbiorczo() {
+echo "Zbiorcze przyjmowanie plików"
+wait_window "Hejka IM"
+click 150 300                    # lista (fokus)
+$X type "ola"
+sleep 0.5
+$X key Return
+wait_window "ola@hejka.test"
+si_offer() {
+    echo "<iq type='set' to='jan@hejka.test/Hejka' id='si$1'><si xmlns='http://jabber.org/protocol/si' id='s$1'" \
+        "profile='http://jabber.org/protocol/si/profile/file-transfer'><file" \
+        "xmlns='http://jabber.org/protocol/si/profile/file-transfer' name='$2' size='$3'/><feature" \
+        "xmlns='http://jabber.org/protocol/feature-neg'><x xmlns='jabber:x:data' type='form'><field var='stream-method'" \
+        "type='list-single'><option><value>http://jabber.org/protocol/ibb</value></option></field></x></feature></si></iq>"
+}
+python3 -I "$root/tools/xmpp-peer.py" "$port" ola ola hejka.test --resource Peer --stay 70 \
+    --stanza 2 "$(si_offer 1 zdjecie-1.jpg 245760)" --stanza 2 "$(si_offer 2 zdjecie-2.jpg 312000)" \
+    --stanza 2 "$(si_offer 3 notatki.pdf 81920)" \
+    --stanza 35 "$(si_offer 4 umowa.pdf 120000)" --stanza 35 "$(si_offer 5 plan.odt 64000)" \
+    >"$out/peer-pliki.log" 2>&1 &
+peer_pid=$!
+sleep 7
+locate "Hejka IM"
+shot 62i-pytanie-pliki-zbiorczo   # „Przyjęcie plików”: trzy pliki z zaznaczeniem
+locate "ola@hejka.test"
+shot 62j-rozmowa-pliki-zbiorczo   # dymek „3 pliki od rozmówcy”: Przyjmij wszystkie / Odrzuć wszystkie
+locate "Hejka IM"
+click 37 346                     # odznaczenie „notatki.pdf” – „Przyjmij zaznaczone (2)”
+shot 62k-pytanie-zaznaczone
+locate "ola@hejka.test"
+click 95 165                     # „Przyjmij wszystkie” w dymku rozmowy – pytanie w oknie głównym znika
+sleep 1
+locate "Hejka IM"
+shot 62l-po-przyjeciu
+locate "ola@hejka.test"
+click 200 260                    # fokus okna rozmów (pole wpisywania)
+$X key ctrl+w                    # zamknięcie jedynej zakładki zamyka okno rozmów (zasłania listę)
+wait_window "Hejka IM"
+click 30 12
+click 60 131                     # „Transfery plików”
+wait_window "Transfery plików"
+sleep 18                         # druga porcja propozycji (dwa pliki) – pasek „Pliki do przyjęcia: 2”
+shot 62m-transfery-do-przyjecia
+kill "$peer_pid" 2>/dev/null || true
+wait "$peer_pid" 2>/dev/null || true
 }
 
 # Rozmowa audio/video (pasek rozmowy, okno rozmowy) i źródła powiadomień (RSS/Atom, poczta IMAP)

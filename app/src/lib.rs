@@ -440,6 +440,7 @@ pub fn run() {
             files::chat_media,
             files::chat_file_save,
             files::plugin_file_answer,
+            files::plugin_file_answer_many,
             plugins::plugin_set_enabled,
             plugins::plugin_news_set,
             plugins::news_fetch,

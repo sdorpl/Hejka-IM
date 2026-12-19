@@ -14,6 +14,12 @@
 </head>
 <body class="transfers-window">
   <div id="notices" aria-live="polite"></div>
+  <div id="offer-bar" class="offer-bar" role="group" aria-label="Pliki do przyjęcia" hidden>
+    <span id="offer-count"></span>
+    <span class="spacer"></span>
+    <button type="button" class="button" id="offer-accept" data-icon="down">Przyjmij wszystkie</button>
+    <button type="button" class="button" id="offer-reject">Odrzuć wszystkie</button>
+  </div>
   <ul id="transfers" class="transfer-list" tabindex="0"></ul>
   <footer id="transfer-bar">
     <button type="button" class="button" id="incoming-folder" data-icon="open">Folder odebranych</button>

@@ -1179,6 +1179,20 @@ Przyjmij / Odrzuć), bo Hejka nie ma jeszcze okna `frmTransferAuth` (bezpośredn
 Sesja pilnuje, by porcje przychodziły tylko po zgodzie i nie ponad zgłoszony rozmiar, a `file-done` odbioru –
 dopiero po wszystkich bajtach; do 8 transferów naraz, plik do 1 GiB.
 
+Zbiorcze przyjmowanie plików (2026-12-19, poza wzorem – `frmTransferAuth` pytało o każdy plik osobno). Propozycje
+plików (sieci wtyczek i XMPP – Jingle/SI) mają na liście transferów znacznik „czeka na odpowiedź” (`offer`). Okno
+główne zbiera propozycje (krótkie opóźnienie, by kilka plików naraz dało jedno pytanie): jeden plik – jak dotąd
+„Przyjęcie pliku” (Przyjmij / Odrzuć); kilka – „Przyjęcie plików” z listą zaznaczonych pozycji (nazwa, rozmiar,
+nadawca przy kilku kontaktach), „Przyjmij wszystkie” (po odznaczeniu – „Przyjmij zaznaczone (N)”, odznaczone są
+odrzucane) i „Odrzuć wszystkie”; nowa propozycja albo odpowiedź w innym oknie odświeża pytanie z zachowaniem
+odznaczeń. Okno rozmowy (komputer i telefon) pokazuje pod wiadomościami dymek plików od rozmówcy – jeden plik:
+Przyjmij / Odrzuć, kilka: „N plików od rozmówcy” z listą i „Przyjmij wszystkie” / „Odrzuć wszystkie”. „Transfery
+plików”: stan „Czeka na przyjęcie”, pasek „Pliki do przyjęcia: N” z przyciskami zbiorczymi, w menu pozycji
+Przyjmij / Odrzuć, a przy kilku zaznaczonych (Ctrl/Shift + kliknięcie, Ctrl+A) – „Przyjmij zaznaczone”. Komenda
+`plugin_file_answer_many(ids, accept)`: lista niepusta, do 200 pozycji, bez powtórzeń, tylko przychodzące
+propozycje wciąż czekające na odpowiedź (reszta pomijana); odpowiedź „zajmuje” propozycję pod blokadą listy, więc
+dwa okna nie odpowiedzą na ten sam plik dwa razy.
+
 Odebrane obrazki i nagrania w oknie rozmowy (2026-12-12, poza wzorem – AQQ pokazywało tylko pozycję w oknie
 transferów): plik rozpoznany po zawartości jako obrazek albo nagranie (M4A, MP3, Ogg, WAV, AAC, WebM z rozszerzeniem `.webm`) do 16 MiB dostaje
 kopię w katalogu danych (`media/<SHA-1>.<rozszerzenie>`) i wiersz rozmowy od kontaktu ze znacznikiem

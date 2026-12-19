@@ -562,6 +562,17 @@ html.touch-modern .sending-bar > span { display: block; height: 100%; background
 html.touch-modern .sending-actions { display: flex; gap: 8px; margin-top: 8px; }
 html.touch-modern .sending-actions .button { flex: 1 1 0; min-height: 44px; }
 
+/* Pliki od rozmówcy czekające na odpowiedź (komputer i telefon): dymek po lewej z listą i „Przyjmij (wszystkie)” /
+   „Odrzuć (wszystkie)” (chat.js, `renderOffers`). */
+.offer-box { display: flex; padding: 4px 8px 8px; }
+.offer { max-width: 85%; min-width: 50%; padding: 8px 10px; border: 1px solid var(--hk-accent);
+  border-radius: 4px 12px 12px 12px; background: var(--hk-card); }
+.offer-title { font-weight: bold; }
+.offer-files { margin: 4px 0 0; padding-left: 18px; max-height: 9em; overflow-y: auto; color: var(--hk-muted); font-size: 0.92em; }
+.offer-files li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.offer-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+html.touch-modern .offer-actions .button { flex: 1 1 0; min-height: 44px; }
+
 /* Panel emotek w nowym interfejsie telefonu (etap 12d M3.6): nad polem pisania (chat.js), zestawy i komórki ≥ 44 px. */
 html.touch-modern #emots { height: min(260px, 45vh); border-radius: 12px 12px 0 0; }
 html.touch-modern .emots-tabs { height: 44px; overflow-x: auto; scrollbar-width: none; }

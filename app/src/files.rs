@@ -97,6 +97,9 @@ pub struct Transfer {
     /// Nieudana wysyłka przez serwer plików z zachowanym plikiem – okno rozmowy pokazuje „Ponów”
     /// (`transfer_retry`; etap 12d M3.3).
     pub retry: bool,
+    /// Plik od kontaktu czeka na odpowiedź użytkownika (Przyjmij/Odrzuć, także zbiorczo –
+    /// `plugin_file_answer_many`).
+    pub offer: bool,
     #[serde(skip)]
     delivery: Option<Delivery>,
     #[serde(skip)]
@@ -911,6 +914,7 @@ pub fn file_send(
         started: now(),
         speed: 0,
         retry: false,
+        offer: false,
         delivery: Some(delivery),
         clock: None,
         temp: true,
@@ -1089,6 +1093,7 @@ pub fn file_send_plugin(
         started: now(),
         speed: 0,
         retry: false,
+        offer: false,
         delivery: None,
         clock: None,
         temp: true,
@@ -1437,6 +1442,7 @@ pub fn file_download(app: AppHandle, account: u32, jid: String, url: String) -> 
         started: now(),
         speed: 0,
         retry: false,
+        offer: false,
         delivery: None,
         clock: Some(Instant::now()),
         temp: false,
@@ -1915,6 +1921,7 @@ pub fn plugin_file_offer(
         started: now(),
         speed: 0,
         retry: false,
+        offer: true,
         delivery: None,
         clock: None,
         temp: true,
@@ -1992,6 +1999,7 @@ pub fn plugin_file_end(app: &AppHandle, account: u32, transfer: u32, result: Res
         Err(e) => {
             let aborted = matches!(e.as_str(), "odrzucony" | "przerwany");
             files.update(id, |t| {
+                t.offer = false;
                 t.state = if aborted {
                     TransferState::Aborted
                 } else {
@@ -2230,24 +2238,59 @@ pub async fn chat_file_save(app: AppHandle, name: String, media: bool) -> Result
     Ok(saved)
 }
 
-/// Odpowiedź użytkownika na plik od kontaktu sieci wtyczki.
-#[tauri::command]
-pub fn plugin_file_answer(app: AppHandle, id: u64, accept: bool) -> Result<(), String> {
+/// Najwięcej plików w jednej odpowiedzi zbiorczej (tyle, ile mieści lista transferów).
+const MAX_ANSWER_IDS: usize = MAX_TRANSFERS;
+
+/// Pliki do odpowiedzi zbiorczej: lista niepusta i nie dłuższa niż `MAX_ANSWER_IDS`; bez powtórzeń
+/// i tylko przychodzące propozycje czekające na odpowiedź – już przyjęte, odrzucone, zakończone
+/// albo nieznane są pomijane.
+fn pending_offers(list: &VecDeque<Transfer>, ids: &[u64]) -> Result<Vec<u64>, String> {
+    if ids.is_empty() {
+        return Err("Nie wybrano plików".into());
+    }
+    if ids.len() > MAX_ANSWER_IDS {
+        return Err(format!("Za dużo plików naraz (najwięcej {MAX_ANSWER_IDS})"));
+    }
+    let mut seen = HashSet::new();
+    Ok(ids
+        .iter()
+        .copied()
+        .filter(|id| seen.insert(*id))
+        .filter(|id| {
+            list.iter().any(|t| {
+                t.id == *id && t.incoming && t.offer && t.state == TransferState::Negotiation
+            })
+        })
+        .collect())
+}
+
+/// Odpowiedź na jedną propozycję pliku; `Ok(false)` – na ten plik już odpowiedziano (np. w innym
+/// oknie). Zdarzenie `transfers-changed` wysyła wołający.
+fn answer_offer(app: &AppHandle, id: u64, accept: bool) -> Result<bool, String> {
     let files = app.state::<Files>();
     let (account, transfer) = lock(&files.plugin)
         .iter()
         .find(|(_, v)| **v == id)
         .map(|(k, _)| *k)
         .ok_or("Nie ma takiego pliku")?;
-    if accept {
-        files.update(id, |t| {
+    // Odpowiedź „zajmuje” propozycję pod blokadą listy – drugie okno nie odpowie jeszcze raz.
+    let mut claimed = false;
+    files.update(id, |t| {
+        if !t.offer {
+            return;
+        }
+        claimed = true;
+        t.offer = false;
+        if accept {
             t.state = TransferState::Active;
             t.clock = Some(Instant::now());
-        });
-        changed(&app);
+        }
+    });
+    if !claimed {
+        return Ok(false);
     }
     // Konto XMPP – bezpośrednie przesyłanie w sesji (Jingle, SI); sieć wtyczki – przez wtyczkę.
-    let cmd = if crate::protocols::features_of(&app, account).is_none() {
+    let cmd = if crate::protocols::features_of(app, account).is_none() {
         Command::FileAnswer { transfer, accept }
     } else {
         Command::Plugin {
@@ -2258,13 +2301,53 @@ pub fn plugin_file_answer(app: AppHandle, id: u64, accept: bool) -> Result<(), S
     let sent = app.state::<Net>().send(AccountId(account), cmd);
     if sent.is_err() {
         plugin_file_end(
-            &app,
+            app,
             account,
             transfer,
             Err("Brak połączenia z serwerem".into()),
         );
     }
-    sent
+    sent.map(|()| true)
+}
+
+/// Odpowiedź użytkownika na plik od kontaktu (sieć wtyczki albo XMPP – Jingle, SI).
+#[tauri::command]
+pub fn plugin_file_answer(app: AppHandle, id: u64, accept: bool) -> Result<(), String> {
+    let r = answer_offer(&app, id, accept);
+    changed(&app);
+    r.map(|_| ())
+}
+
+/// Zbiorcza odpowiedź na kilka plików naraz (Przyjmij/Odrzuć wszystkie albo zaznaczone – okno
+/// główne, okno rozmowy, Transfery plików). Zwraca liczbę plików, na które odpowiedziano; pierwszy
+/// błąd (np. konto rozłączone) – po próbie odpowiedzi na wszystkie.
+#[tauri::command]
+pub fn plugin_file_answer_many(
+    app: AppHandle,
+    ids: Vec<u64>,
+    accept: bool,
+) -> Result<usize, String> {
+    let ids = {
+        let files = app.state::<Files>();
+        let list = lock(&files.transfers);
+        pending_offers(&list, &ids)?
+    };
+    let mut answered = 0;
+    let mut first_err = None;
+    for id in ids {
+        match answer_offer(&app, id, accept) {
+            Ok(true) => answered += 1,
+            Ok(false) => {}
+            Err(e) => {
+                first_err.get_or_insert(e);
+            }
+        }
+    }
+    changed(&app);
+    match first_err {
+        Some(e) => Err(e),
+        None => Ok(answered),
+    }
 }
 
 /// Przerywa transfer sieci wtyczki (Transfery plików → „Przerwij”); `false` – to nie taki transfer.
@@ -2320,6 +2403,7 @@ fn send_plugin_file(
         started: now(),
         speed: 0,
         retry: false,
+        offer: false,
         delivery: Some(Delivery::File),
         clock: None,
         temp: true,
@@ -2367,6 +2451,7 @@ fn send_direct_file(
         started: now(),
         speed: 0,
         retry: false,
+        offer: false,
         delivery: Some(Delivery::Direct),
         clock: None,
         temp: true,
@@ -2626,6 +2711,7 @@ mod tests {
             started: 0,
             speed: 0,
             retry: false,
+            offer: false,
             delivery,
             clock: None,
             temp: true,
@@ -2695,6 +2781,37 @@ mod tests {
     }
 
     /// Numery wysyłek programu w sesji wtyczki – zawsze z puli programu (od `FILE_OUT_BASE`).
+    #[test]
+    fn bulk_answer_takes_only_pending_offers() {
+        use super::{TransferState, pending_offers};
+        let offer = |id: u64, state: TransferState, offer: bool, incoming: bool| super::Transfer {
+            id,
+            incoming,
+            offer,
+            state,
+            ..failed_upload(None)
+        };
+        let list: std::collections::VecDeque<_> = [
+            offer(1, TransferState::Negotiation, true, true),
+            offer(2, TransferState::Negotiation, true, true),
+            // już przyjęty, odrzucony (czeka na koniec), zakończony, wychodzący
+            offer(3, TransferState::Active, false, true),
+            offer(4, TransferState::Negotiation, false, true),
+            offer(5, TransferState::Aborted, true, true),
+            offer(6, TransferState::Negotiation, true, false),
+        ]
+        .into_iter()
+        .collect();
+        assert_eq!(
+            pending_offers(&list, &[1, 2, 3, 4, 5, 6, 2, 99]).unwrap(),
+            vec![1, 2]
+        );
+        assert!(pending_offers(&list, &[]).is_err());
+        let many: Vec<u64> = (0..=super::MAX_ANSWER_IDS as u64).collect();
+        assert!(pending_offers(&list, &many).is_err());
+        assert!(pending_offers(&list, &many[1..]).is_ok());
+    }
+
     #[test]
     fn plugin_transfer_numbers_stay_in_program_range() {
         let base = hejka_wasm::session::FILE_OUT_BASE;

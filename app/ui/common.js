@@ -117,9 +117,10 @@ const Hejka = (() => {
    * Formularz pytania (pola, błąd, OK/Anuluj) – wspólny dla okna dialogowego (`ask`) i arkusza pytania
    * nowego interfejsu telefonu (`Hejka.m.ask`, mobile.js). `finish(values|null)` – wynik; zwraca formularz.
    * Pole `choices` – lista gotowych wartości do dotknięcia (`onpick(value, form)`; na telefonie zamiast listy
-   * rozwijanej).
+   * rozwijanej). `init(form, finish)` – dostęp do gotowego formularza (np. zmiana napisu przycisku, zamknięcie
+   * pytania z zewnątrz).
    */
-  function askForm({ title, text, fields = [], ok = "OK", cancel = "Anuluj", validate }, finish) {
+  function askForm({ title, text, fields = [], ok = "OK", cancel = "Anuluj", validate, init }, finish) {
     const err = h("p", { class: "error", role: "alert" });
     const inputs = fields.map((f) => {
       let input;
@@ -172,6 +173,7 @@ const Hejka = (() => {
       }
       finish(values);
     });
+    if (init) init(form, finish);
     return form;
   }
 

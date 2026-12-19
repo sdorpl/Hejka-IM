@@ -1,15 +1,38 @@
 // Transfery plików (wzór: frmTransfers): lista wysyłanych i pobieranych plików z postępem, menu
-// pozycji (Uruchom, Otwórz lokalizację pliku, Usuń), „Folder odebranych”, „Usuń zakończone”.
+// pozycji (Uruchom, Otwórz lokalizację pliku, Usuń), „Folder odebranych”, „Usuń zakończone”. Pliki od kontaktów
+// czekające na odpowiedź: pasek „Przyjmij wszystkie”/„Odrzuć wszystkie”, w menu pozycji Przyjmij/Odrzuć, a przy
+// kilku zaznaczonych (Ctrl/Shift + kliknięcie) – „Przyjmij zaznaczone”/„Odrzuć zaznaczone”.
 "use strict";
 
 const { invoke, listen, $, h, notice, popup } = Hejka;
 const appWindow = window.__TAURI__.window.getCurrentWindow();
-const view = { list: [], picked: null, settings: null };
+const view = { list: [], picked: null, marked: new Set(), settings: null };
 
 const STATES = {
   negotiation: "Negocjacja", active: "W trakcie", finished: "Zakończono", aborted: "Przerwano",
   failure: "Błąd połączenia",
 };
+const stateName = (t) => (t.offer ? "Czeka na przyjęcie" : STATES[t.state] || t.state);
+const offered = () => view.list.filter((t) => t.incoming && t.offer);
+const answer = (ids, accept) => {
+  if (ids.length) invoke("plugin_file_answer_many", { ids, accept }).catch(notice);
+};
+
+/** Kliknięcie wiersza: zwykłe – jedna pozycja; Ctrl – dodaje/usuwa z zaznaczenia; Shift – zakres. */
+function pick(t, ev) {
+  if (ev && (ev.ctrlKey || ev.metaKey)) {
+    if (!view.marked.size && view.picked != null) view.marked.add(view.picked);
+    if (view.marked.has(t.id)) view.marked.delete(t.id); else view.marked.add(t.id);
+  } else if (ev && ev.shiftKey && view.picked != null) {
+    const order = view.list.slice().reverse().map((x) => x.id);
+    const [a, b] = [order.indexOf(view.picked), order.indexOf(t.id)].sort((x, y) => x - y);
+    view.marked = new Set(order.slice(a, b + 1));
+  } else {
+    view.marked.clear();
+  }
+  view.picked = t.id;
+  render();
+}
 
 function size(n) {
   if (n < 1024) return `${n} B`;
@@ -45,20 +68,28 @@ function render() {
     box.replaceChildren(...view.list.slice().reverse().map((t) => {
       const pct = t.size ? Math.min(100, Math.round((t.done * 100) / t.size)) : 0;
       return h("li", {
-        class: `transfer${view.picked === t.id ? " picked" : ""}`,
+        class: `transfer${view.picked === t.id || view.marked.has(t.id) ? " picked" : ""}`,
         dataset: { state: t.state, id: t.id },
         title: t.url || t.path || "",
-        onclick: () => { view.picked = t.id; render(); },
+        onclick: (ev) => pick(t, ev),
         onopen: () => run(t),
-        oncontextmenu: (ev) => { ev.preventDefault(); view.picked = t.id; render(); menu(t, ev.clientX, ev.clientY); },
+        oncontextmenu: (ev) => {
+          ev.preventDefault();
+          if (!view.marked.has(t.id)) { view.marked.clear(); view.picked = t.id; }
+          render();
+          menu(t, ev.clientX, ev.clientY);
+        },
       },
       h("span", { class: "transfer-icon" }, t.incoming ? "⬇" : "⬆"),
       h("span", { class: "transfer-name" }, t.name),
-      h("span", { class: "transfer-state" }, STATES[t.state] || t.state),
+      h("span", { class: "transfer-state" }, stateName(t)),
       h("progress", { max: 100, value: t.state === "finished" ? 100 : pct }),
       h("span", { class: "transfer-info" }, info(t)));
     }).map((li) => Hejka.moreButton(li, li, "Polecenia transferu")));
   }
+  const waiting = offered();
+  $("#offer-bar").hidden = !waiting.length;
+  $("#offer-count").textContent = `Pliki do przyjęcia: ${waiting.length}`;
   const inc = view.list.filter((t) => t.incoming && !done(t)).length;
   const out = view.list.filter((t) => !t.incoming && !done(t)).length;
   $("#transfer-status").textContent = inc || out
@@ -80,6 +111,15 @@ function menu(t, x, y) {
 
 /** Polecenia pozycji – menu kontekstowe na komputerze, „⋮”/przytrzymanie wiersza na telefonie. */
 function menuItems(t) {
+  if (t.offer) {
+    const marked = view.list.filter((x) => x.offer && view.marked.has(x.id)).map((x) => x.id);
+    const many = marked.length > 1 && marked.includes(t.id);
+    const ids = many ? marked : [t.id];
+    return [
+      { label: many ? `Przyjmij zaznaczone (${ids.length})` : "Przyjmij", icon: "down", bold: true, action: () => answer(ids, true) },
+      { label: many ? `Odrzuć zaznaczone (${ids.length})` : "Odrzuć", icon: "delete", danger: true, action: () => answer(ids, false) },
+    ];
+  }
   return [
     { label: "Uruchom", icon: "open", bold: true, disabled: !openable(t), action: () => run(t) },
     { label: "Otwórz lokalizację pliku", icon: "search", disabled: !openable(t),
@@ -110,13 +150,15 @@ function mobileLayout() {
   const M = Hejka.m;
   const mv = M.view({ onClose: () => close() });
   const status = h("h2", { class: "m-section" });
+  // Pliki czekające na odpowiedź – ten sam pasek co na komputerze (przeniesiony nad listę widoku).
+  const offerBar = $("#offer-bar");
   const list = M.list({
     label: "Transfery plików",
     row: (t) => {
       const pct = t.state === "finished" ? 100 : t.size ? Math.min(100, Math.round((t.done * 100) / t.size)) : 0;
       return {
         title: t.name, icon: t.incoming ? "down" : "up",
-        sub: `${STATES[t.state] || t.state} · ${info(t)}`,
+        sub: `${stateName(t)} · ${info(t)}`,
         extra: done(t) ? null : h("progress", { class: "m-row-progress", max: 100, value: pct, "aria-label": `Postęp: ${pct}%` }),
         cls: t.state === "failure" || t.state === "aborted" ? "m-row-error" : "",
         open: openable(t) ? () => run(t) : null,
@@ -126,7 +168,7 @@ function mobileLayout() {
     },
     empty: { text: "Brak plików. Tu pojawią się pliki wysyłane i odbierane w rozmowach." },
   });
-  mv.push({ title: "Transfery plików", body: [status, list.el],
+  mv.push({ title: "Transfery plików", body: [offerBar, status, list.el],
     actions: [
       { icon: "open", label: "Folder odebranych", run: () => invoke("incoming_folder_open").catch(notice) },
       { icon: "delete", label: "Usuń zakończone", run: () => invoke("transfers_clear_done").catch(notice) },
@@ -144,9 +186,12 @@ function mobileLayout() {
 
 async function load() {
   view.list = await invoke("transfers_list").catch(() => []);
+  for (const id of view.marked) if (!view.list.some((t) => t.id === id)) view.marked.delete(id);
   render();
 }
 
+$("#offer-accept").addEventListener("click", () => answer(offered().map((t) => t.id), true));
+$("#offer-reject").addEventListener("click", () => answer(offered().map((t) => t.id), false));
 $("#incoming-folder").addEventListener("click", () => invoke("incoming_folder_open").catch(notice));
 $("#clear-done").addEventListener("click", () => invoke("transfers_clear_done").catch(notice));
 $("#clear-menu").addEventListener("click", (ev) => {
@@ -164,6 +209,11 @@ $("#close").addEventListener("click", close);
 document.addEventListener("keydown", (ev) => {
   if (ev.key === "Escape" && !document.querySelector(".popup")) close();
   if (ev.key === "Delete" && view.picked != null) invoke("transfer_remove", { id: view.picked }).catch(notice);
+  if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "a") {
+    ev.preventDefault();
+    view.marked = new Set(view.list.map((t) => t.id));
+    render();
+  }
   if (ev.key === "Enter" && view.picked != null) {
     const t = view.list.find((x) => x.id === view.picked);
     if (t) run(t);

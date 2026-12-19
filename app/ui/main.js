@@ -2261,13 +2261,100 @@ listen("room-invitation", async ({ account, room, from, reason, password }) => {
     invoke("open_room_join", { target: { account, room, password: password || "" } }).catch(err);
   }
 });
-// Plik od kontaktu sieci z wtyczki (API 3, `files`; wzór: okno zgody na transfer `frmTransferAuth`).
-listen("plugin-file-offer", async ({ id, jid, name, size }) => {
+// Pliki od kontaktów (XMPP – Jingle/SI, sieci z wtyczek – API 3 `files`; wzór: okno zgody na transfer
+// `frmTransferAuth`). Wszystkie czekające propozycje w jednym pytaniu: jeden plik – Przyjmij/Odrzuć; kilka (od
+// jednego kontaktu albo od wielu) – lista z zaznaczeniem, „Przyjmij wszystkie” (po odznaczeniu – „Przyjmij
+// zaznaczone”, reszta odrzucona) i „Odrzuć wszystkie” (`plugin_file_answer_many`). Nowa propozycja albo
+// odpowiedź w innym oknie (rozmowa, Transfery plików) odświeża pytanie; niezaznaczone pozycje zostają odznaczone.
+const offers = { timer: null, open: null, answering: new Set(), unchecked: new Set() };
+function offerSize(size) {
   const kb = size < 1024 ? `${size} B` : size < 1048576 ? `${(size / 1024).toFixed(1)} KB` : `${(size / 1048576).toFixed(1)} MB`;
-  const accept = await confirm("Przyjęcie pliku",
-    [`${jid} chce wysłać ci plik:`, `${name} (${kb.replace(".", ",")})`, "Czy chcesz go przyjąć?"], "Przyjmij", "Odrzuć");
-  invoke("plugin_file_answer", { id, accept }).catch(err);
-});
+  return kb.replace(".", ",");
+}
+function scheduleOffers() {
+  clearTimeout(offers.timer);
+  offers.timer = setTimeout(showOffers, 250); // kilka plików naraz – jedno pytanie
+}
+async function answerOffers(ids, accept) {
+  if (!ids.length) return;
+  ids.forEach((id) => offers.answering.add(id));
+  try {
+    await invoke("plugin_file_answer_many", { ids, accept });
+  } catch (e) {
+    err(e);
+  } finally {
+    ids.forEach((id) => offers.answering.delete(id));
+  }
+}
+async function showOffers() {
+  const list = (await invoke("transfers_list").catch(() => []))
+    .filter((t) => t.incoming && t.offer && !offers.answering.has(t.id));
+  const ids = list.map((t) => t.id);
+  if (offers.open) {
+    const same = ids.length === offers.open.ids.length && ids.every((id) => offers.open.ids.includes(id));
+    if (!same) offers.open.refresh();
+    return;
+  }
+  if (!ids.length) return;
+  const state = { ids, refresh: null, again: false };
+  offers.open = state;
+  let answer;
+  if (list.length === 1) {
+    const [t] = list;
+    answer = ask({ title: "Przyjęcie pliku", ok: "Przyjmij", cancel: "Odrzuć",
+      text: [`${t.jid} chce wysłać ci plik:`, `${t.name} (${offerSize(t.size)})`, "Czy chcesz go przyjąć?"],
+      init: (_form, finish) => { state.refresh = () => { state.again = true; finish(null); }; } })
+      .then((v) => ({ accept: v ? ids : [], reject: v ? [] : ids }));
+  } else {
+    const senders = new Set(list.map((t) => t.jid));
+    const total = list.reduce((n, t) => n + (t.size || 0), 0);
+    const text = senders.size === 1
+      ? `${list[0].jid} chce wysłać ci pliki (${list.length}, razem ${offerSize(total)}):`
+      : `Kontakty chcą wysłać ci pliki (${list.length}, razem ${offerSize(total)}):`;
+    answer = ask({
+      title: "Przyjęcie plików", ok: "Przyjmij wszystkie", cancel: "Odrzuć wszystkie",
+      text: [text, "Odznaczone pliki zostaną odrzucone."],
+      fields: list.map((t) => ({ type: "checkbox", name: `f${t.id}`, value: !offers.unchecked.has(t.id),
+        label: `${t.name} (${offerSize(t.size)})${senders.size > 1 ? ` – ${t.jid}` : ""}` })),
+      init: (form, finish) => {
+        state.refresh = () => {
+          for (const input of form.querySelectorAll(".offer-list input")) {
+            const id = Number(input.name.slice(1));
+            if (input.checked) offers.unchecked.delete(id); else offers.unchecked.add(id);
+          }
+          state.again = true;
+          finish(null);
+        };
+        const boxes = [...form.querySelectorAll("label.check")];
+        const listBox = h("div", { class: "offer-list" });
+        boxes[0].before(listBox);
+        listBox.append(...boxes);
+        const ok = form.querySelector("button[type=submit]");
+        const relabel = () => {
+          const checked = form.querySelectorAll(".offer-list input:checked").length;
+          ok.textContent = checked === list.length ? "Przyjmij wszystkie" : `Przyjmij zaznaczone (${checked})`;
+          ok.disabled = checked === 0;
+        };
+        form.addEventListener("change", relabel);
+        relabel();
+      },
+    }).then((v) => {
+      if (!v) return { accept: [], reject: ids };
+      return { accept: ids.filter((id) => v[`f${id}`]), reject: ids.filter((id) => !v[`f${id}`]) };
+    });
+  }
+  const { accept, reject } = await answer;
+  offers.open = null;
+  if (state.again) {
+    // Odświeżenie (nowy plik albo odpowiedź w innym oknie) – bez odpowiedzi; zapamiętane odznaczenia.
+    scheduleOffers();
+    return;
+  }
+  offers.unchecked.clear();
+  await Promise.all([answerOffers(accept, true), answerOffers(reject, false)]);
+}
+listen("plugin-file-offer", scheduleOffers);
+listen("transfers-changed", () => { if (offers.open) scheduleOffers(); });
 // Rozmowa audio/video (wzór: „Odbierz” / „Odrzuć”): pytanie z dzwonkiem powtarzanym co 3 s, aż
 // rozmówca się rozłączy albo użytkownik odpowie.
 let ringing = null;
