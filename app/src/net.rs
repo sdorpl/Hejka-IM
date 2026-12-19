@@ -368,6 +368,12 @@ pub fn connect(app: &AppHandle, account: AccountId) {
                 }
             }
             let roster_loaded = matches!(ev, hejka_xmpp::Event::Roster(_));
+            let touch_tabs = !matches!(
+                ev,
+                hejka_xmpp::Event::Presence { .. }
+                    | hejka_xmpp::Event::RosterChanged { .. }
+                    | hejka_xmpp::Event::ChatState { .. }
+            );
             let ui = app.state::<Net>().model().apply(account, ev, now());
             // Zdarzenia wtyczek po zmianie modelu: wtyczka od razu widzi nową listę.
             if roster_loaded {
@@ -394,8 +400,10 @@ pub fn connect(app: &AppHandle, account: AccountId) {
             }
             let ui = filter_display(&app, account, ui).await;
             emit(&app, ui);
-            tabs_changed(&app);
-            crate::recent::touch(&app);
+            if touch_tabs {
+                tabs_changed(&app);
+                crate::recent::touch(&app);
+            }
             if online {
                 crate::services::account_online(&app, account);
                 sync_server_archive(&app, account);
@@ -814,11 +822,34 @@ async fn filter_display(app: &AppHandle, account: AccountId, mut ui: Vec<Ui>) ->
     ui
 }
 
+/// Grupuje częste zmiany listy kontaktów (np. przy logowaniu do Discorda), żeby nie zalewać UI.
+fn schedule_roster_changed(app: &AppHandle) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::Duration;
+
+    static ROSTER_PENDING: AtomicBool = AtomicBool::new(false);
+    if ROSTER_PENDING
+        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+        .is_err()
+    {
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(60)).await;
+        ROSTER_PENDING.store(false, Ordering::SeqCst);
+        let _ = app.emit("roster-changed", ());
+    });
+}
+
 /// Zdarzenia modelu → zdarzenia Tauri dla okien.
 fn emit(app: &AppHandle, ui: Vec<Ui>) {
     for u in ui {
         let _ = match u {
-            Ui::RosterChanged => app.emit("roster-changed", ()),
+            Ui::RosterChanged => {
+                schedule_roster_changed(app);
+                Ok(())
+            }
             Ui::ContactOnline { account, jid } => {
                 crate::addons::play(app, "contact_online");
                 crate::services::online_popup(app, account, &jid);

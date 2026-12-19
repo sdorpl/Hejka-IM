@@ -838,8 +838,30 @@ impl Session {
                 self.queue.clear();
                 return;
             }
-            match self.instance.deliver(&msg) {
+            let started = Instant::now();
+            let result = if tokio::runtime::Handle::try_current()
+                .is_ok_and(|h| h.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread)
+            {
+                tokio::task::block_in_place(|| self.instance.deliver(&msg))
+            } else {
+                self.instance.deliver(&msg)
+            };
+            match result {
                 Ok(actions) => {
+                    let elapsed = started.elapsed();
+                    if elapsed >= Duration::from_millis(50) {
+                        let ev = msg
+                            .get("event")
+                            .or_else(|| msg.get("type"))
+                            .and_then(Value::as_str)
+                            .unwrap_or("?");
+                        eprintln!(
+                            "hejka-wasm: wolna obsługa zdarzenia „{ev}” w „{}”: {} ms, {} akcji",
+                            self.cfg.name,
+                            elapsed.as_millis(),
+                            actions.len()
+                        );
+                    }
                     for a in actions {
                         self.action(a);
                         if self.closed {
