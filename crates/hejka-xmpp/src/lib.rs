@@ -79,6 +79,9 @@ pub struct Config {
     pub network: Network,
     /// Zapamiętana lista kontaktów z wersją (XEP-0237) – z ostatniego [`Event::RosterCache`].
     pub roster: Option<RosterCache>,
+    /// Zapisane klucze i sesje OMEMO tego konta – z ostatniego [`Event::OmemoState`]; `None` –
+    /// nowe urządzenie OMEMO.
+    pub omemo: Option<Vec<u8>>,
 }
 
 /// Sieć: serwer pośredniczący i zaufane certyfikaty (wspólne dla kont).
@@ -181,6 +184,18 @@ pub enum Command {
         to: String,
         body: String,
         id: Option<String>,
+    },
+    /// Rozmówcy (adresy bez zasobu), do których wiadomości idą zaszyfrowane OMEMO – zastępuje
+    /// poprzednią listę. Bez kluczy rozmówcy wiadomość nie wychodzi (błąd), nigdy jawnie.
+    SetOmemo(Vec<String>),
+    /// Urządzenia OMEMO adresu (pobiera listę i klucze) – odpowiedź [`Event::OmemoDevices`].
+    /// Własny adres – także to urządzenie.
+    OmemoDevices { jid: String },
+    /// Zaufanie do urządzenia OMEMO adresu; potem [`Event::OmemoDevices`].
+    OmemoTrust {
+        jid: String,
+        device: u32,
+        trust: OmemoTrust,
     },
     /// Wiadomość rozszerzona (część D etapu 8b): odpowiedź, poprawka, wycofanie, reakcje,
     /// znacznik „przeczytane”. `id` – identyfikator nowej strofy (odpowiedź, poprawka).
@@ -485,6 +500,40 @@ pub struct MessageExtra {
     /// Zakresy stylów treści (sieć wtyczki z funkcją `formatting`, pole `styles`, od 0.9.8);
     /// XMPP – puste.
     pub styles: Vec<hejka_core::format::Span>,
+    /// Wiadomość odszyfrowana OMEMO.
+    pub encrypted: bool,
+    /// Zaszyfrowana z urządzenia, któremu nie ufamy (odrzuconego albo niesprawdzonego, gdy
+    /// kontakt ma sprawdzone urządzenie).
+    pub untrusted: bool,
+}
+
+/// Zaufanie do urządzenia OMEMO.
+pub use hejka_omemo::Trust as OmemoTrust;
+
+/// Zapis kluczy OMEMO ([`Event::OmemoState`]) – w `Debug` bez treści (klucze prywatne nie trafiają
+/// do logów).
+#[derive(Clone, PartialEq, Eq)]
+pub struct OmemoBlob(pub Vec<u8>);
+
+impl fmt::Debug for OmemoBlob {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "OmemoBlob(<{} B>)", self.0.len())
+    }
+}
+
+/// Urządzenie OMEMO adresu ([`Event::OmemoDevices`]).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct OmemoDevice {
+    pub device: u32,
+    /// Odcisk klucza; pusty – klucza jeszcze nie pobrano.
+    pub fingerprint: String,
+    pub trust: OmemoTrust,
+    /// Dostaje wiadomości (zasady BTBV, zob. `hejka-omemo`).
+    pub trusted: bool,
+    /// Jest na liście urządzeń adresu (inaczej – znane z dawnej sesji).
+    pub active: bool,
+    /// To urządzenie (ten program).
+    pub own: bool,
 }
 
 /// Wiadomość rozszerzona do wysłania ([`Command::SendExtra`]). Identyfikatory wiadomości to
@@ -712,6 +761,14 @@ pub enum Event {
         sent: Option<i64>,
         ids: MessageIds,
         extra: MessageExtra,
+    },
+    /// Klucze i sesje OMEMO się zmieniły – aplikacja zapisuje je (plik prywatny) i podaje
+    /// w [`Config::omemo`] przy następnym połączeniu.
+    OmemoState(OmemoBlob),
+    /// Urządzenia OMEMO adresu (odpowiedź na [`Command::OmemoDevices`] i po zmianie zaufania).
+    OmemoDevices {
+        jid: String,
+        devices: Vec<OmemoDevice>,
     },
     /// Wiadomość wysłana z innego połączenia własnego konta – kopia od serwera (carbons,
     /// XEP-0280). `to` jak `from` w [`Event::Message`]: kontakt bez zasobu albo „pokój/pseudonim”.
@@ -1106,6 +1163,7 @@ mod tests {
             security,
             network: Network::default(),
             roster: None,
+            omemo: None,
         }
     }
 

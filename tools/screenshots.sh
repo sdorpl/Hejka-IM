@@ -36,6 +36,7 @@ ustawienia|Ustawienia: powiadomienia, proxy, bezpieczeństwo; zapamiętane opisy
 konta|Wiele kont, zasoby własnego konta, import i eksport kontaktów
 pliki|Pliki i awatary
 pliki-zbiorczo|Zbiorcze przyjmowanie plików: kilka propozycji naraz – pytanie w oknie głównym, dymek w rozmowie, pasek w „Transferach plików”
+omemo|Szyfrowanie OMEMO: zaszyfrowana wiadomość od drugiego klienta, włączenie szyfrowania, odpowiedź, okno „Klucze OMEMO”
 rozmowy-zrodla|Rozmowa audio/video (pasek rozmowy, okno rozmowy) i źródła powiadomień (RSS/Atom, poczta IMAP)
 rozmowa-wideo|Rozmowa wideo z drugim klientem (Linux – GStreamer): obraz rozmówcy, podgląd, wyłączenie kamery
 rozmowa-przychodzaca|Przychodząca rozmowa: okienko „Odbierz”/„Odrzuć” (dzwoni drugi klient), odrzucenie, rozłączenie przez dzwoniącego
@@ -1175,6 +1176,53 @@ $X key Escape
 
 # Zbiorcze przyjmowanie plików: drugi klient proponuje kilka plików naraz (SI, XEP-0096, bez przesyłania danych) –
 # jedno pytanie w oknie głównym, dymek „N plików od rozmówcy” w oknie rozmowy, pasek w „Transferach plików”.
+# Szyfrowanie OMEMO (etap 8b E): drugi klient z OMEMO (przykład omemo-peer z hejka-xmpp) pisze zaszyfrowane,
+# program odszyfrowuje (kłódka), włączenie szyfrowania w rozmowie, odpowiedź szyfrowana – drugi klient
+# potwierdza odbiór, okno „Klucze OMEMO” z odciskami.
+sc_omemo() {
+echo "Szyfrowanie OMEMO"
+peer_bin="$(dirname "$bin")/examples/omemo-peer"
+[ -x "$peer_bin" ] || fail "brak $peer_bin – cargo build --release -p hejka-xmpp --example omemo-peer"
+wait_window "Hejka IM"
+click 150 300                    # lista (fokus)
+$X type "ola"
+sleep 0.5
+$X key Return
+wait_window "ola@hejka.test"
+"$peer_bin" "$port" ola ola hejka.test jan@hejka.test "Cześć! Ta wiadomość jest zaszyfrowana." 4 60 \
+    >"$out/peer-omemo.log" 2>&1 &
+peer_pid=$!
+sleep 8
+grep -q "WYSŁANO" "$out/peer-omemo.log" || fail "drugi klient nie wysłał wiadomości: $(cat "$out/peer-omemo.log")"
+locate "ola@hejka.test"
+shot 63a-omemo-odebrana          # wiersz z kłódką
+click 180 305                    # kłódka na pasku – szyfrowanie włączone
+sleep 1
+grep -q '"ola@hejka.test"' "$HEJKA_DATA_DIR/omemo/rozmowy.json" || fail "szyfrowanie rozmowy nie zapisane"
+[ "$(stat -c %a "$HEJKA_DATA_DIR/omemo/1.json")" = 600 ] || fail "klucze OMEMO nie w pliku prywatnym"
+shot 63b-omemo-wlaczone
+click 200 260                    # pole wpisywania
+$X type "Odpowiadam szyfrowanie"
+$X key Return
+sleep 4                          # drugi klient odszyfrowuje i odpowiada „Dostałam: …”
+grep -q "ODEBRANO jan@hejka.test: Odpowiadam szyfrowanie \[zaszyfrowana\]" "$out/peer-omemo.log" \
+    || fail "drugi klient nie odszyfrował odpowiedzi: $(cat "$out/peer-omemo.log")"
+grep -q "Odpowiadam szyfrowanie" "$out/app.log" && fail "treść wiadomości w dzienniku programu"
+shot 63c-omemo-odpowiedz
+click 437 19                     # „⋯” w nagłówku
+sleep 0.5
+shot 63d-omemo-menu
+click 360 138                    # „Klucze OMEMO…”
+wait_window "Klucze OMEMO"
+sleep 2                          # urządzenia od sesji (lista i klucze z serwera)
+shot 63e-omemo-klucze
+click 270 212                    # „Sprawdzone” przy pierwszym urządzeniu – pozostałe przestają dostawać wiadomości
+sleep 1
+shot 63f-omemo-sprawdzone
+grep -q '"trust":"verified"' "$HEJKA_DATA_DIR/omemo/1.json" || fail "zaufanie nie zapisane"
+wait "$peer_pid" 2>/dev/null || true
+}
+
 sc_pliki_zbiorczo() {
 echo "Zbiorcze przyjmowanie plików"
 wait_window "Hejka IM"

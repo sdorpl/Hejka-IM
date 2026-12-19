@@ -174,7 +174,7 @@ pub fn frame_of(label: &str) -> Frame {
         },
         "appearance" | "addon-install" | "vcard" | "blocked" | "room-join" | "room-create"
         | "room-config" | "cert" | "register" | "favorites" | "adhoc" | "impexp" | "tasks"
-        | "delivery" | "avatar" | "profile-avatar" | "plugin-dialog" => Frame::DIALOG,
+        | "delivery" | "avatar" | "profile-avatar" | "plugin-dialog" | "omemo" => Frame::DIALOG,
         _ => Frame::SIZEABLE,
     }
 }
@@ -2102,6 +2102,7 @@ mod tests {
             "addon-install",
             "vcard",
             "blocked",
+            "omemo",
             "room-join",
             "room-create",
             "room-config",

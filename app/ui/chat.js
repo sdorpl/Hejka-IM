@@ -167,7 +167,8 @@ function lineNode(c, line, prev, link, group) {
         : line.incoming ? c.jid : view.ownJids[c.account] || "", "avatar msg-avatar"),
     },
     cls: `msg ${dir}${line.history ? " history" : ""}${next ? " next" : ""}${line.delivered ? " delivered" : ""}`
-      + `${line.displayed ? " displayed" : ""}${line.edited ? " edited" : ""}${line.retracted ? " retracted" : ""}`,
+      + `${line.displayed ? " displayed" : ""}${line.edited ? " edited" : ""}${line.retracted ? " retracted" : ""}`
+      + `${line.encrypted ? " encrypted" : ""}${line.untrusted ? " untrusted" : ""}`,
   });
   return el;
 }
@@ -1393,6 +1394,7 @@ function renderRoom() {
   const net = c && Hejka.protocolOf(c.jid);
   const calls = !!c && !room && !c.net && (!net || Hejka.hasFeature(net, "calls"));
   for (const t of ["call", "call-video"]) setTool(t, !calls);
+  renderOmemo(c);
   pluginToolsFor(c);
   // Konferencja tylko do odczytu (sieć wtyczki, od 0.9.8): pole pisania wyłączone z powodem w podpowiedzi.
   const input = $("#input");
@@ -1847,6 +1849,47 @@ $("#room-head").addEventListener("click", () => {
   if (convOn()) $("#room-head").classList.toggle("expanded");
 });
 
+// ------------------------------------------------------------------ szyfrowanie OMEMO (konta Jabbera)
+
+/** Stan szyfrowania rozmów (klucz rozmowy → włączone), pobierany przy pokazaniu rozmowy. */
+const omemoOn = new Map();
+/** Rozmowa z kontaktem konta Jabbera (bez pokoju, sieci wtyczki i rozmowy z jednym zasobem). */
+const omemoFor = (c) => !!c && !c.room && !c.net && !Hejka.protocolOf(c.jid) && !c.jid.includes("/");
+
+function paintOmemo(on) {
+  document.querySelectorAll("[data-tool=omemo]").forEach((b) => {
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-pressed", String(on));
+    b.title = on ? "Szyfrowanie OMEMO włączone – kliknij, aby wyłączyć" : "Szyfrowanie OMEMO wyłączone – kliknij, aby włączyć";
+  });
+  $("#input").classList.toggle("encrypted", on);
+}
+
+function renderOmemo(c) {
+  const ok = omemoFor(c);
+  setTool("omemo", !ok);
+  if (!ok) return paintOmemo(false);
+  const k = key(c);
+  if (omemoOn.has(k)) return paintOmemo(omemoOn.get(k));
+  paintOmemo(false);
+  invoke("omemo_chat_get", { account: c.account, jid: c.jid }).then((on) => {
+    omemoOn.set(k, on);
+    if (current() === c) paintOmemo(on);
+  }).catch(() => {});
+}
+
+function toggleOmemo(c) {
+  const on = !omemoOn.get(key(c));
+  invoke("omemo_chat_set", { account: c.account, jid: c.jid, on }).catch(notice);
+}
+
+listen("omemo-chat", ({ account, jid, on }) => {
+  const k = `${account}|${jid}`;
+  omemoOn.set(k, on);
+  const c = current();
+  if (c && key(c) === k) paintOmemo(on);
+});
+
 /** Polecenia „⋯” nagłówka: rozmowa – wizytówka, archiwum, dodanie do listy, uwaga; pokój – menu pokoju. */
 function moreMenu(c, x, y) {
   if (c.room) return roomMenu(x, y);
@@ -1859,6 +1902,8 @@ function moreMenu(c, x, y) {
     c.stranger ? { label: "Dodaj do listy kontaktów", icon: "contact-add",
       action: () => invoke("chat_add_contact", { account: c.account, jid: c.jid, name: c.name }).catch(notice) } : undefined,
     attention ? { label: "Poproś o uwagę", icon: "attention", action: () => document.querySelector("#toolbar [data-tool=attention]")?.click() } : undefined,
+    omemoFor(c) ? { label: "Klucze OMEMO…", icon: "notice-secure",
+      action: () => invoke("open_omemo", { account: c.account, jid: c.jid }).catch(notice) } : undefined,
     null,
     { label: "Zamknij zakładkę", icon: "close", action: () => closeTab(c) },
   ].filter((x) => x !== undefined), x, y);
@@ -2390,6 +2435,7 @@ document.addEventListener("click", (ev) => {
   if (b.dataset.tool === "voice-send-now") stopVoice(true, true);
   if (b.dataset.tool === "voice-send") sendVoiceDraft();
   if (b.dataset.tool === "voice-discard") closeVoiceDraft();
+  if (b.dataset.tool === "omemo" && c) toggleOmemo(c);
   if (b.dataset.tool === "attention" && c) {
     invoke("chat_attention", { account: c.account, jid: c.jid })
       .then((line) => appendLine(c, line))

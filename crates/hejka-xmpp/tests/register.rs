@@ -79,6 +79,7 @@ async fn new_account_then_login() {
         security: Security::PlainLocal,
         network: Default::default(),
         roster: None,
+        omemo: None,
     })
     .unwrap();
     let online = async {

@@ -13,6 +13,7 @@
     "console",
     "vcard",
     "blocked",
+    "omemo",
     "room-join",
     "room-create",
     "room-config",

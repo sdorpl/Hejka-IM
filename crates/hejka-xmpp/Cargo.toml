@@ -18,6 +18,8 @@ required-features = ["testserver"]
 
 [dependencies]
 hejka-core = { path = "../hejka-core" }
+# Szyfrowanie OMEMO 0.3 na libsignal (AGPL-3.0-only – zob. crates/hejka-omemo/Cargo.toml).
+hejka-omemo = { path = "../hejka-omemo" }
 base64 = "0.22"
 # czas kontaktu (XEP-0202) i znaczniki czasu – ta sama wersja co w hejka-core
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }

@@ -24,6 +24,10 @@ Oznaczenia: ✅ jest, ◐ częściowo, ☐ do zrobienia, ✖ pomijamy (powód w 
 
 ## Otwarte decyzje (użytkownika)
 
+- ✅ Szyfrowanie OMEMO (2026-12-19): libsignal (signalapp, AGPL-3.0-only) w wydaniu v0.74.1 – zgodność
+  z Conversations, Gajimem i Dino (OMEMO 0.3 = format Signal z X3DH). Program z OMEMO podlega warunkom AGPL-3.0
+  (GPL-3.0 §13). Odrzucone: `vodozemac` (Olm/Megolm z Matriksa – niezgodny z OMEMO), własne OMEMO 2 i 0.3.
+
 - ✅ Model wtyczek (2026-12-07): wtyczki JS w Web Workerze teraz, WASM później. API (zdarzenia, akcje,
   uprawnienia, wersjonowany protokół wiadomości) jest niezależne od wykonawcy, żeby wykonawca WASM w rdzeniu
   obsłużył te same wtyczki. Odrzucone: natywne `.so`/`.dll` z C ABI (bez Androida, bez piaskownicy).
@@ -55,7 +59,7 @@ Oznaczenia: ✅ jest, ◐ częściowo, ☐ do zrobienia, ✖ pomijamy (powód w 
 - ◐ XMPP ponad AQQ (etap 8b, części B–E): zakres przyjęty 2026-12-08 (rozszerzenia wiadomości z części D – każde
   z opcją wyłączenia, domyślnie wyłączone); powiadomienia na Androidzie rozstrzygnięte 2026-12-09 (UnifiedPush,
   zapasowo FCM, bez push – usługa w tle; bramka serwera, a bez niej publiczna; zależności zatwierdzone – opis
-  w części B); otwarte: zależność dla szyfrowania OMEMO.
+  w części B); zależność OMEMO rozstrzygnięta 2026-12-19 – libsignal (AGPL-3.0, opis w części E).
 - ✅ Nieprzeczytane i ostatnie rozmowy (etap 11, 2026-12-08): zamknięcie zakładki oglądanej choć raz =
   przeczytane, zamkniętej bez oglądania – nie; widok „Powiadomienia” na pasku widoków (centrum powiadomień)
   z licznikiem nieodczytanych zdarzeń; na Androidzie widok startowy – Powiadomienia.
@@ -1309,8 +1313,19 @@ zasobów (przeniesiony), reszta – własna.
 
 ### E. Bezpieczeństwo (ponad AQQ)
 
-- ☐ **Szyfrowanie OMEMO (XEP-0384)** – wymaga nowej zależności (np. `vodozemac` albo implementacja Signal
-  Protocol na licencji zgodnej z GPL-3.0); decyzja użytkownika w „Otwarte decyzje”.
+- ◐ **Szyfrowanie OMEMO (XEP-0384)** (2026-12-19) – OMEMO 0.3 (`eu.siacs.conversations.axolotl`, zgodne
+  z Conversations, Gajimem, Dino) na libsignal v0.74.1 (AGPL-3.0, decyzja użytkownika 2026-12-19; ostatnie wydanie
+  z sesjami X3DH bez Kyber). ✅ skrzynka `crates/hejka-omemo` (klucze, 100 kluczy wstępnych z uzupełnianiem,
+  AES-128-GCM treści, zaufanie BTBV, zapis stanu; testy dwóch urządzeń, wersji wiadomości 3, starszego układu
+  wektora 16 B); ✅ sesja `hejka-xmpp/src/session/omemo.rs` (lista urządzeń i pakiet w PEP z dostępem otwartym,
+  `devicelist+notify`, kolejka wiadomości czekających na klucze, odszyfrowanie na żywo, kopii z innych połączeń
+  i archiwum serwera z pomijaniem powtórek; bez kluczy rozmówcy wiadomość **nie wychodzi**; adres pliku tylko
+  w zaszyfrowanej treści; test `tests/omemo.rs`); ✅ program: klucze w `omemo/<konto>.json` (plik prywatny),
+  przełącznik kłódki w rozmowie (pasek i nagłówek), kłódka przy wiadomościach, okno „Klucze OMEMO” (odciski,
+  Sprawdzone / Odrzuć / Bez oceny), scenariusz zrzutów `omemo` z rozmówcą `examples/omemo-peer.rs`.
+  ☐ Sprawdzenie z prawdziwym Conversations/Gajimem; ☐ pliki zaszyfrowane (`aesgcm://`); ☐ OMEMO w pokojach
+  (MUC); ☐ domknięcie sesji pustą wiadomością po kluczu wstępnym; ☐ kłódka w archiwum programu; ☐ OMEMO 2
+  (`urn:xmpp:omemo:2`); ☐ szyfrowanie domyślnie dla nowych rozmów (opcja).
 - ◐ Logowanie: SCRAM z wiązaniem kanału (`-PLUS`), SASL2 + Bind2 (XEP-0388, XEP-0386) i szybkie ponowne logowanie
   (FAST, XEP-0484). ✅ SCRAM-PLUS (2026-12-16, `hejka-xmpp/src/sasl_login.rs`): własny wybór mechanizmu zamiast
   `client_login` z `tokio-xmpp` – `-PLUS` z wiązaniem `tls-exporter` (TLS 1.3), gdy serwer ogłasza ten typ

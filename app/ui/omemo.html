@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="pl" data-hk-window="omemo">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Klucze OMEMO</title>
+  <link rel="stylesheet" href="main.css">
+  <link rel="stylesheet" href="omemo.css">
+  <link rel="stylesheet" href="mobile.css">
+  <script src="views.js" defer></script>
+  <script src="common.js" defer></script>
+  <script src="mobile.js" defer></script>
+  <script type="module" src="lit.js"></script>
+  <script src="omemo.js" defer></script>
+</head>
+<body class="omemo-window">
+  <div id="notices" aria-live="polite"></div>
+  <main id="body">
+    <label class="check"><input type="checkbox" id="on"> <span id="on-label">Szyfruj rozmowę (OMEMO)</span></label>
+    <p class="help">Wiadomości odczytają tylko urządzenia z listy poniżej. Gdy rozmówca nie ma kluczy OMEMO, wiadomość nie zostanie wysłana. Porównaj odciski z rozmówcą (np. osobiście) i oznacz sprawdzone – wtedy nowe, niesprawdzone urządzenia nie dostaną wiadomości.</p>
+    <h2 id="peer-head">Urządzenia rozmówcy</h2>
+    <ul id="peer" class="omemo-list"></ul>
+    <h2>Twoje urządzenia</h2>
+    <ul id="own" class="omemo-list"></ul>
+  </main>
+  <footer id="bar">
+    <button type="button" class="button" id="refresh">Odśwież</button>
+    <button type="button" class="button" id="close">Zamknij</button>
+  </footer>
+</body>
+</html>

@@ -36,6 +36,7 @@ pub(crate) mod files;
 pub(crate) mod jingle;
 mod mam;
 pub(crate) mod muc;
+mod omemo;
 pub(crate) mod profile;
 pub mod push;
 pub(crate) mod services;
@@ -102,6 +103,12 @@ enum Pending {
     ExtDisco(u32),
     /// Włączenie (`true`) albo wyłączenie powiadomień push (XEP-0357).
     Push(bool),
+    /// OMEMO: lista urządzeń adresu, pakiet kluczy urządzenia, publikacja własnych węzłów.
+    OmemoList(BareJid),
+    OmemoBundle(BareJid, u32),
+    /// Publikacja własnego węzła OMEMO; `Some` – z ustawieniami węzła (przy odmowie serwera –
+    /// ponownie bez nich: węzeł, pozycja).
+    OmemoPublish(Option<(String, Element)>),
 }
 
 /// Najwięcej zapytań IQ czekających naraz (ochrona przed rozrostem przy cichym serwerze).
@@ -180,6 +187,8 @@ struct Session {
     calls: calls::Calls,
     /// Powiadomienia push (XEP-0357): żądane i włączone na serwerze w tym połączeniu.
     push: push::Push,
+    /// Szyfrowanie OMEMO (klucze, listy urządzeń, kolejka wiadomości czekających na klucze).
+    omemo: omemo::State,
     ev: mpsc::UnboundedSender<Event>,
 }
 
@@ -209,6 +218,10 @@ pub(crate) async fn run(
         return;
     };
     let (jingle_tx, mut jingle_rx) = mpsc::unbounded_channel();
+    let (omemo, omemo_note) = omemo::State::new(cfg.omemo.as_deref());
+    if let Some(note) = omemo_note {
+        let _ = ev.send(Event::Error(note));
+    }
     let mut s = Session {
         stream,
         me,
@@ -252,6 +265,7 @@ pub(crate) async fn run(
         jingle: jingle::Transfers::new(jingle_tx),
         calls: calls::Calls::new(),
         push: push::Push::default(),
+        omemo,
         ev,
     };
 
@@ -317,6 +331,7 @@ pub(crate) async fn run(
                     s.rejoin_rooms().await;
                     s.push_online().await;
                     s.resend(resend).await;
+                    s.omemo_online().await;
                 }
                 Some(StreamEvent::Stream(Connectivity::Suspended)) => {
                     s.online = false;
@@ -336,7 +351,10 @@ pub(crate) async fn run(
                     s.emit(Event::Resumed { jid: s.bound.clone() });
                     s.csi_nudge().await;
                 }
-                Some(StreamEvent::Stanza(stanza)) => s.handle(stanza).await,
+                Some(StreamEvent::Stanza(stanza)) => {
+                    s.handle(stanza).await;
+                    s.omemo_flush().await;
+                }
             },
             cmd = cmds.recv() => match cmd {
                 None | Some(Command::Disconnect) => return s.quit(String::new()).await,
@@ -365,6 +383,12 @@ pub(crate) async fn run(
                     s.send_message(&to, &body, id).await
                 }
                 Some(Command::SendExtra { to, id, kind }) => s.send_extra(&to, id, kind).await,
+                Some(Command::SetOmemo(peers)) => s.omemo_set_peers(&peers).await,
+                Some(Command::OmemoDevices { jid }) => s.omemo_devices(&jid).await,
+                Some(Command::OmemoTrust { jid, device, trust }) => {
+                    s.omemo_trust(&jid, device, trust);
+                    s.omemo_flush().await;
+                }
                 Some(Command::SetExtras(ex)) => s.set_extras(ex).await,
                 Some(Command::SetPluginNamespaces(ns)) => s.set_plugin_namespaces(ns).await,
                 Some(Command::PluginIq {
@@ -488,7 +512,10 @@ pub(crate) async fn run(
                 }
             },
             Some(io) = jingle_rx.recv() => s.jingle_io(io).await,
-            _ = tick.tick() => s.room_self_ping(keepalive * 5).await,
+            _ = tick.tick() => {
+                s.omemo_tick();
+                s.room_self_ping(keepalive * 5).await;
+            }
         }
     }
 }
@@ -678,8 +705,16 @@ impl Session {
         self.send_tracked(msg).await;
     }
 
-    /// Wiadomość z treścią: przy Stream Management zapamiętana do potwierdzenia przez serwer.
+    /// Wiadomość z treścią; do rozmówcy z szyfrowaniem OMEMO – przez kolejkę OMEMO.
     async fn send_tracked(&mut self, msg: Message) {
+        if self.omemo_send(&msg).await {
+            return;
+        }
+        self.send_tracked_raw(msg).await;
+    }
+
+    /// Wiadomość z treścią: przy Stream Management zapamiętana do potwierdzenia przez serwer.
+    async fn send_tracked_raw(&mut self, msg: Message) {
         if self.console {
             self.emit(Event::Xml {
                 incoming: false,
@@ -893,6 +928,11 @@ impl Session {
                 Some(Pending::SelfPing(room)) => self.self_ping_result(room, None).await,
                 Some(Pending::Mam) => self.mam_result(payload).await,
                 Some(Pending::Push(enable)) => self.push_result(enable, None),
+                Some(Pending::OmemoList(jid)) => self.omemo_list_result(jid, payload).await,
+                Some(Pending::OmemoBundle(jid, dev)) => {
+                    self.omemo_bundle_result(jid, dev, payload).await
+                }
+                Some(Pending::OmemoPublish(_)) => {}
                 Some(Pending::Bookmarks(store)) => self.bookmarks_result(store, payload).await,
                 Some(Pending::BookmarkSet) => {}
                 Some(Pending::Plugin(request)) => self.plugin_iq_result(request, payload),
@@ -1005,6 +1045,9 @@ impl Session {
                 Some(Pending::SelfPing(room)) => self.self_ping_result(room, Some(&error)).await,
                 Some(Pending::Mam) => self.mam_error(&error).await,
                 Some(Pending::Push(enable)) => self.push_result(enable, Some(&error)),
+                Some(Pending::OmemoList(jid)) => self.omemo_list_error(jid).await,
+                Some(Pending::OmemoBundle(jid, dev)) => self.omemo_bundle_error(jid, dev).await,
+                Some(Pending::OmemoPublish(retry)) => self.omemo_publish_error(retry, &error).await,
                 Some(Pending::Bookmarks(store)) => self.bookmarks_error(store, &error).await,
                 // Serwer nie przyjął zmiany – przy następnym połączeniu lista z serwera ją pokaże.
                 Some(Pending::BookmarkSet) => {}
@@ -1270,20 +1313,35 @@ impl Session {
         });
     }
 
-    async fn handle_message(&mut self, m: Message) {
+    async fn handle_message(&mut self, mut m: Message) {
         if self.mam_message_in(&m) {
             return;
         }
-        if let Some((sent, inner)) = self.carbon_of(&m) {
+        if let Some((sent, mut inner)) = self.carbon_of(&m) {
             if self.jmi_in(&inner, Some(sent)).await {
                 return;
             }
-            return self.carbon_in(sent, inner);
+            let sender = if sent {
+                Some(self.me.clone())
+            } else {
+                inner.from.as_ref().map(|f| f.to_bare())
+            };
+            let opened = match sender {
+                Some(sender) => self.omemo_open(&mut inner, &sender, false),
+                None => omemo::Opened::Plain,
+            };
+            if matches!(opened, omemo::Opened::Drop) {
+                return;
+            }
+            return self.carbon_in(sent, inner, opened.marks());
         }
         if self.jmi_in(&m, None).await {
             return;
         }
         self.plugin_extensions(m.from.as_ref(), &m.payloads, false);
+        if self.omemo_message_in(&m).await {
+            return;
+        }
         if self.room_message_in(&m)
             || self.bookmarks_message_in(&m)
             || self.pep_message_in(&m)
@@ -1298,6 +1356,10 @@ impl Session {
             return; // czaty grupowe i błędy – w pokojach
         }
         let Some(from) = m.from.clone() else { return };
+        let opened = self.omemo_open(&mut m, &from.to_bare(), false);
+        if matches!(opened, omemo::Opened::Drop) {
+            return;
+        }
         let peer = self.peer_of(&from);
         if m.payloads.iter().any(|p| p.is("attention", ns::ATTENTION)) {
             self.emit(Event::Attention { from: peer.clone() });
@@ -1345,10 +1407,11 @@ impl Session {
         if self.special_in(&m, &peer, true) {
             return;
         }
-        let (extra, body) = extras::extra_of(&m, &self.extras);
+        let (mut extra, body) = extras::extra_of(&m, &self.extras);
         let Some((body, truncated)) = body else {
             return;
         };
+        (extra.encrypted, extra.untrusted) = opened.marks();
         self.emit(Event::Message {
             from: peer,
             resource,
@@ -1435,7 +1498,7 @@ impl Session {
 
     /// Kopia z innego połączenia konta: wysłana – [`Event::MessageSent`], odebrana – zwykła
     /// wiadomość. Stany pisania i prośby o uwagę z kopii pomijamy (dotyczą tamtego połączenia).
-    fn carbon_in(&mut self, sent: bool, m: Message) {
+    fn carbon_in(&mut self, sent: bool, m: Message, (encrypted, untrusted): (bool, bool)) {
         if !matches!(m.type_, MessageType::Chat | MessageType::Normal) {
             return;
         }
@@ -1451,7 +1514,8 @@ impl Session {
         if self.special_in(&m, &to, !sent) {
             return;
         }
-        let (extra, body) = extras::extra_of(&m, &self.extras);
+        let (mut extra, body) = extras::extra_of(&m, &self.extras);
+        (extra.encrypted, extra.untrusted) = (encrypted, untrusted);
         let Some((body, truncated)) = body else {
             return;
         };

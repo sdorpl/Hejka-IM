@@ -25,6 +25,7 @@ async fn live_login() {
         security: Security::StartTls,
         network: Default::default(),
         roster: None,
+        omemo: None,
     };
     let (h, mut rx) = spawn(cfg).unwrap();
     let online = tokio::time::timeout(Duration::from_secs(40), async {

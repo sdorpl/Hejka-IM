@@ -103,6 +103,12 @@ pub struct ChatLine {
     /// archiwum trzyma sam tekst.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub styles: Vec<hejka_core::format::Span>,
+    /// Wiadomość szyfrowana OMEMO (kłódka; klasa `.encrypted`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub encrypted: bool,
+    /// Zaszyfrowana z niezaufanego urządzenia (klasa `.untrusted`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub untrusted: bool,
 }
 
 /// Wiersz z archiwum programu do pokazania w rozmowie.
@@ -828,7 +834,11 @@ impl Model {
             l.silent = extra.silent;
             l.reply.clone_from(&reply);
             l.styles.clone_from(&extra.styles);
+            l.encrypted = extra.encrypted;
+            l.untrusted = extra.untrusted;
         }
+        line.encrypted = extra.encrypted;
+        line.untrusted = extra.untrusted;
         line.markable = extra.markable;
         line.silent = extra.silent;
         line.reply = reply;
@@ -1333,6 +1343,8 @@ impl Model {
             | Event::PluginIq { .. }
             | Event::PluginIqResult { .. }
             | Event::PluginExtension { .. }
+            | Event::OmemoState(_)
+            | Event::OmemoDevices { .. }
             | Event::RosterCache(_) => {}
             Event::Push(state) => {
                 self.push.insert(account, state);
@@ -2410,8 +2422,7 @@ mod tests {
                 extra: hejka_xmpp::MessageExtra {
                     markable: true,
                     reply_to: "s1".into(),
-                    silent: false,
-                    styles: Vec::new(),
+                    ..Default::default()
                 },
             },
             3,

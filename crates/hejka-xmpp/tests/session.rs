@@ -35,6 +35,7 @@ fn config(server: &TestServer, local: &str, password: &str) -> Config {
         security: Security::PlainLocal,
         network: Default::default(),
         roster: None,
+        omemo: None,
     }
 }
 
@@ -211,6 +212,7 @@ async fn unreachable_server_reports_retry_and_disconnect_stops() {
         security: Security::PlainLocal,
         network: Default::default(),
         roster: None,
+        omemo: None,
     };
     let (h, mut rx) = spawn(cfg).unwrap();
     let ev = wait_for(&mut rx, "Retrying", |e| matches!(e, Event::Retrying { .. })).await;

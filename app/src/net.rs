@@ -225,6 +225,7 @@ pub fn connect(app: &AppHandle, account: AccountId) {
                 security,
                 network: crate::services::network(app),
                 roster,
+                omemo: crate::omemo::load_state(app, account),
             };
             // `spawn` z hejka-xmpp potrzebuje środowiska tokio – to samo, na którym działa Tauri.
             let rt = tauri::async_runtime::handle();
@@ -258,6 +259,7 @@ pub fn connect(app: &AppHandle, account: AccountId) {
     lock(&net.handles).insert(account, handle);
     if acc.protocol.is_none() {
         crate::push::on_connect(app, account, &acc.jid);
+        crate::omemo::session_started(app, account);
     }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
@@ -319,6 +321,14 @@ pub fn connect(app: &AppHandle, account: AccountId) {
                     let path = roster_cache_path(&app.state::<AppState>(), account);
                     // Błąd zapisu nie przeszkadza: następnym razem serwer przyśle całą listę.
                     let _ = cache.save(&path);
+                    continue;
+                }
+                hejka_xmpp::Event::OmemoState(blob) => {
+                    crate::omemo::save_state(&app, account, &blob.0);
+                    continue;
+                }
+                hejka_xmpp::Event::OmemoDevices { jid, devices } => {
+                    crate::omemo::devices_in(&app, account, jid, devices);
                     continue;
                 }
                 hejka_xmpp::Event::Bookmarks { rooms } => {
@@ -2307,6 +2317,16 @@ pub async fn chat_send(
     }
     line.ids.mid.clone_from(&stanza);
     net.model().set_stanza(account, &jid, line.id, stanza);
+    // Rozmowa z szyfrowaniem OMEMO: wiersz z kłódką (bez kluczy rozmówcy sesja nie wyśle
+    // wiadomości i zgłosi błąd).
+    if app
+        .state::<crate::omemo::Omemo>()
+        .enabled(&app, account, &jid)
+    {
+        net.model()
+            .change_line_by_id(account, &jid, line.id, |l| l.encrypted = true);
+        line.encrypted = true;
+    }
     if let Some(t) = target {
         let quote = crate::model::Quote {
             line: t.id,

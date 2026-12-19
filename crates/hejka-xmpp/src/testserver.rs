@@ -268,6 +268,20 @@ impl TestServer {
         mam::add(&mut lock(&self.shared), owner, from, to, body, time)
     }
 
+    /// Wiadomości w archiwum konta `owner` jako XML – to, co serwer zobaczył (np. czy treść
+    /// była zaszyfrowana).
+    pub fn archived_xml(&self, owner: &str) -> Vec<String> {
+        lock(&self.shared)
+            .archives
+            .get(owner)
+            .map(|a| {
+                a.iter()
+                    .map(|(_, _, m)| String::from(&Element::from(m.clone())))
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
     /// Rejestracja nowego konta i w bramce GG z obrazkiem do przepisania (odpowiedź
     /// [`CAPTCHA_ANSWER`]).
     pub fn require_captcha(&self, on: bool) {

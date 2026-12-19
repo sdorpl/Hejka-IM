@@ -155,7 +155,7 @@ impl Session {
         true
     }
 
-    fn archived(&self, m: Message, archive_id: String, time: Option<i64>) {
+    fn archived(&mut self, mut m: Message, archive_id: String, time: Option<i64>) {
         if !matches!(m.type_, MessageType::Chat | MessageType::Normal) {
             return; // pokoje mają własne archiwum; nagłówki i błędy – pomijamy
         }
@@ -167,6 +167,15 @@ impl Session {
         if peer.to_bare() == self.me {
             return; // między własnymi połączeniami
         }
+        let sender = from.to_bare();
+        let peer = peer.clone();
+        if matches!(
+            self.omemo_open(&mut m, &sender, true),
+            super::omemo::Opened::Drop
+        ) {
+            return;
+        }
+        let peer = &peer;
         let Some((body, _)) = message_body(&m) else {
             return;
         };

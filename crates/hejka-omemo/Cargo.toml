@@ -1,0 +1,24 @@
+[package]
+name = "hejka-omemo"
+description = "Hejka IM – szyfrowanie OMEMO 0.3 (XEP-0384, eu.siacs.conversations.axolotl) na libsignal"
+version.workspace = true
+edition.workspace = true
+# Skrzynka łączy się z libsignal (AGPL-3.0-only) – program z OMEMO podlega warunkom AGPL-3.0
+# (GPL-3.0 §13 pozwala na takie połączenie; decyzja użytkownika 2026-12-19).
+license = "AGPL-3.0-only"
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+# Signal Protocol (X3DH + Double Ratchet). v0.74.1 to ostatnie wydanie, które zakłada i przyjmuje
+# sesje X3DH bez kluczy Kyber (od v0.75.0 tylko PQXDH) – a OMEMO 0.3 (Conversations, Gajim, Dino)
+# to właśnie X3DH. Budowa wymaga `protoc` (zmienna PROTOC).
+libsignal-protocol = { git = "https://github.com/signalapp/libsignal", tag = "v0.74.1" }
+# Treść wiadomości: AES-128-GCM (jak Conversations); ta sama wersja `rand` co w libsignal.
+aes-gcm = "0.10"
+rand = "0.9"
+futures = "0.3"
+async-trait = "0.1"
+base64 = "0.22"
+serde.workspace = true
+serde_json.workspace = true

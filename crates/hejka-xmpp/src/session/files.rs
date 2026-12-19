@@ -533,7 +533,7 @@ impl Session {
 
     /// Wiadomość z odnośnikiem do pliku: treść to adres, `jabber:x:oob` – ten sam adres (XEP-0066;
     /// tak robią inne programy, więc rozmówca zobaczy obrazek albo odnośnik).
-    pub(crate) async fn send_attachment(&self, to: &str, url: &str, room: bool) {
+    pub(crate) async fn send_attachment(&mut self, to: &str, url: &str, room: bool) {
         if crate::http::Url::parse(url).is_err() {
             return self.emit(Event::Error("Nieprawidłowy adres pliku".into()));
         }
@@ -558,7 +558,12 @@ impl Session {
             url.to_owned(),
         );
         msg.payloads.push(oob);
-        self.send(msg).await;
+        if room {
+            self.send(msg).await;
+        } else {
+            // Rozmówca z szyfrowaniem OMEMO – adres w zaszyfrowanej treści.
+            self.send_tracked(msg).await;
+        }
     }
 
     /// Powiadomienie PEP o awatarze kontaktu; `true` – obsłużone.

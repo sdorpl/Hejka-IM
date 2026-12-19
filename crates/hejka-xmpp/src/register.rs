@@ -120,6 +120,7 @@ impl Registration {
             security,
             network,
             roster: None,
+            omemo: None,
         }
         .validate()
         .map_err(|e| e.0)?;

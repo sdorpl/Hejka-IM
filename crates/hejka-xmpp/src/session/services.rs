@@ -238,6 +238,8 @@ pub(crate) const FEATURES: &[&str] = &[
     "urn:xmpp:jingle:apps:dtls:0",
     "urn:xmpp:jingle:apps:grouping:0",
     "urn:xmpp:jingle-message:0",
+    // Szyfrowanie OMEMO 0.3 – powiadomienia o listach urządzeń kontaktów.
+    "eu.siacs.conversations.axolotl.devicelist+notify",
 ];
 
 impl Session {

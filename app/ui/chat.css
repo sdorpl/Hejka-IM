@@ -76,6 +76,13 @@ html.touch-modern #stranger-bar .close { min-width: 40px; min-height: 40px; }
 .msg.out.displayed .msg-time::after { content: " ✓✓"; }
 /* Współczesne wiadomości (ponad wzór): poprawiona, wycofana, cytat odpowiedzi, reakcje. */
 .msg.edited:not(.retracted) .msg-body::after { content: " (poprawiona)"; color: var(--hk-dim); font-size: 11px; }
+/* Szyfrowanie OMEMO: kłódka przy czasie wiadomości; z niezaufanego urządzenia – ostrzeżenie. */
+/* (przed czasem – za czasem są znaczki doręczenia ✓ / ✓✓). */
+.msg.encrypted .msg-time::before { content: "🔒 "; font-size: 10px; }
+.msg.encrypted.untrusted .msg-time::before { content: "🔓⚠ "; }
+.msg.untrusted .msg-body { text-decoration: underline dotted var(--hk-dim); }
+[data-tool=omemo].on, #conv-actions [data-tool=omemo].on { color: var(--hk-accent, #2a8a3a); font-weight: bold; }
+#input.encrypted { box-shadow: inset 0 0 0 1px var(--hk-accent, #2a8a3a); }
 .msg-retracted { color: var(--hk-dim); font-style: italic; }
 .msg-quote {
   display: block;

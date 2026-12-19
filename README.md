@@ -2,7 +2,8 @@
 
 Komunikator Jabber/XMPP w Ruście, wzorowany na AQQ 3.0. Funkcje są odwzorowane 1:1 w zachowaniu, wygląd ma własne
 grafiki. Działa na Linuksie, Windows i Androidzie (Tauri 2). Sieć Gadu-Gadu – jako dodatek (wtyczka WebAssembly, protokół GG 11).
-Licencja: GPL-3.0-or-later (`LICENSE`).
+Licencja: GPL-3.0-or-later (`LICENSE`). Szyfrowanie OMEMO korzysta z libsignal (AGPL-3.0-only), więc program
+w całości podlega warunkom AGPL-3.0 (GPL-3.0 §13 pozwala na takie połączenie).
 
 Stan prac i kolejność etapów: `docs/PLAN.md`; ustalenia o zachowaniu okien: `docs/ANALIZA.md`.
 

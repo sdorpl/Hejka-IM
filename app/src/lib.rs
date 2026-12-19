@@ -19,6 +19,7 @@ mod mic;
 pub mod model;
 pub mod net;
 mod news;
+mod omemo;
 mod platform;
 mod plugins;
 mod protocols;
@@ -131,6 +132,7 @@ pub fn run() {
             app.manage(auto::Idle::default());
             app.manage(state);
             app.manage(net::Net::default());
+            app.manage(omemo::Omemo::default());
             app.manage(push::Push::default());
             app.manage(services::Services::default());
             app.manage(protocols::Dialogs::default());
@@ -361,6 +363,12 @@ pub fn run() {
             files::transfer_reveal,
             files::incoming_folder_open,
             files::open_transfers,
+            omemo::omemo_chat_get,
+            omemo::omemo_chat_set,
+            omemo::omemo_devices,
+            omemo::omemo_trust,
+            omemo::open_omemo,
+            omemo::omemo_target,
             files::image_preview,
             files::avatars_map,
             files::avatar_image,

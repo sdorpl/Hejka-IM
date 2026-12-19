@@ -39,7 +39,7 @@ jobs:
             libfuse2t64 xdg-utils libwebkit2gtk-4.1-dev libsoup-3.0-dev librsvg2-dev \
             libayatana-appindicator3-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
             libgstreamer-plugins-bad1.0-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
-            gstreamer1.0-plugins-bad gstreamer1.0-nice
+            gstreamer1.0-plugins-bad gstreamer1.0-nice protobuf-compiler
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ env.RUST_VERSION }}
@@ -74,7 +74,9 @@ jobs:
         run: |
           sudo apt-get update
           # appindicator – pakowacz Tauri na Linuksie sprawdza ją także przy instalatorze Windows.
-          sudo apt-get install -y --no-install-recommends clang llvm lld nsis zip libayatana-appindicator3-dev
+          # protoc – libsignal (szyfrowanie OMEMO) generuje kod z plików .proto przy budowie.
+          sudo apt-get install -y --no-install-recommends clang llvm lld nsis zip libayatana-appindicator3-dev \
+            protobuf-compiler
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ env.RUST_VERSION }}
@@ -105,6 +107,8 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+      - name: protoc (libsignal – szyfrowanie OMEMO)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends protobuf-compiler
       - uses: android-actions/setup-android@v3
         with:
           packages: platform-tools platforms;android-36 build-tools;35.0.0 ndk;28.2.13676358

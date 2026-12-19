@@ -1861,6 +1861,39 @@ SCRAM-SHA-1 (nagłówek GS2 `y`, gdy program umie wiązać, a serwer nie ogłasz
 bez przechodzenia na słabszy mechanizm. Odpowiedź sukcesu SCRAM musi zawierać poprawny podpis serwera – inaczej
 logowanie się nie udaje (serwer nie znał hasła). SASL2, Bind2 i FAST – jeszcze nie (PLAN, etap 8b E).
 
+### Szyfrowanie OMEMO (ponad AQQ – etap 8b, część E, 2026-12-19)
+
+OMEMO 0.3 (XEP-0384 w wersji `eu.siacs.conversations.axolotl` – ta, którą mają Conversations, Gajim i Dino) na
+libsignal v0.74.1 (AGPL-3.0; od v0.75 libsignal przyjmuje tylko PQXDH z Kyberem, a OMEMO 0.3 to X3DH).
+Wiadomości mają wersję 3 w górnych bitach pierwszego bajtu (dolne – wersja biblioteki; programy OMEMO sprawdzają
+tylko górne).
+
+- **Urządzenie.** Przy pierwszym połączeniu konto dostaje losowy numer urządzenia (1…2³¹−1), klucz tożsamości,
+  podpisany klucz wstępny i 100 kluczy wstępnych. Stan (klucze, sesje, znane urządzenia z zaufaniem) program
+  zapisuje w `omemo/<konto>.json` – plik prywatny (`0600`), zapis atomowy; uszkodzony plik – komunikat i nowe
+  urządzenie. Po każdym połączeniu: własna lista urządzeń z PEP (bez tego urządzenia – dopisanie i publikacja),
+  publikacja pakietu kluczy (`…bundles:<numer>`, dostęp otwarty; serwer odrzuca ustawienia węzła – ponowienie
+  bez nich). Zużyty klucz wstępny jest od razu zastępowany i pakiet publikowany ponownie.
+- **Włączenie.** Kłódka na pasku rozmowy i w nagłówku (nowy widok), w „⋯” – „Klucze OMEMO…”. Tylko rozmowy
+  z kontaktami kont Jabbera (bez pokojów, sieci wtyczek i rozmów z jednym zasobem). Lista rozmów z szyfrowaniem:
+  `omemo/rozmowy.json`. Domyślnie wyłączone.
+- **Wysyłanie.** Wiadomość do rozmówcy z szyfrowaniem czeka, aż przyjdą listy urządzeń (jego i własna) oraz
+  pakiety kluczy urządzeń bez sesji (do 30 s). Szyfrowana jest dla zaufanych urządzeń rozmówcy i własnych innych;
+  treść zastępcza: „Ta wiadomość jest zaszyfrowana OMEMO – Twój program jej nie odczyta.”, z `<encryption>`
+  (XEP-0380) i `<store/>` (XEP-0334). Bez sesji z żadnym urządzeniem rozmówcy – komunikat „Wiadomość do … nie
+  została wysłana…” i wiadomość **nie wychodzi** jawnie. Odpowiedzi i poprawki są szyfrowane tak samo;
+  reakcje, wycofania i znaczniki – nie (jak w Conversations). Odnośnik do pliku (HTTP File Upload) idzie
+  w zaszyfrowanej treści, bez jawnego `jabber:x:oob`; sam plik na serwerze nie jest jeszcze szyfrowany.
+- **Odbiór.** Odszyfrowanie na żywo, w kopiach z innych połączeń konta (carbons) i w archiwum serwera (MAM).
+  Wiadomości już odszyfrowane (archiwum powtarza je po połączeniu), własne z tego urządzenia i wymiany kluczy
+  bez treści są pomijane. Wiadomość bez klucza dla tego urządzenia albo nie do odszyfrowania – wiersz
+  „🔒 Nie udało się odszyfrować wiadomości OMEMO: …” (w archiwum serwera – pomijana). Wiersz odszyfrowanej
+  wiadomości ma kłódkę przy czasie; z niezaufanego urządzenia – „🔓⚠” i podkreślenie.
+- **Zaufanie (BTBV, jak Conversations).** Nowe urządzenie jest zaufane, dopóki kontakt nie ma żadnego
+  sprawdzonego. Okno „Klucze OMEMO”: przełącznik szyfrowania, urządzenia rozmówcy i własne z odciskami
+  (64 znaki szesnastkowe w grupach po 8 – jak w Conversations), „Sprawdzone” / „Odrzuć” / „Bez oceny”.
+  Urządzenie odrzucone nie dostaje wiadomości; gdy kontakt ma sprawdzone urządzenie, nowe niesprawdzone też nie.
+
 ### Archiwum na serwerze (ponad AQQ – etap 8b, część C, 2026-12-09)
 
 Wzór nie pobierał historii z serwera – archiwum było tylko lokalne. Hejka uzupełnia je z archiwum serwera
