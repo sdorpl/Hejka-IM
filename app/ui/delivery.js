@@ -18,6 +18,14 @@ function size(n) {
 
 const current = () => view.target && view.target.files[view.i];
 
+/** Obrazek do wysłania formą „Obrazek”: sieć wtyczki (od 0.9.12) – do `image_input` (większy niż jej limit
+ *  program zmniejsza przed wysłaniem); konto XMPP – do limitu podglądu i serwera. */
+function imageFits(f, info) {
+  if (!f.image) return false;
+  if (info.image_input) return f.size <= info.image_input;
+  return !(f.too_big || (info.max_size && !info.file && f.size > info.max_size));
+}
+
 async function render() {
   const f = current();
   if (!f) return;
@@ -31,12 +39,11 @@ async function render() {
     ? `${size(f.size)} · plik ${view.i + 1} z ${view.target.files.length}`
     : size(f.size);
   $("#delivery-icon").textContent = f.image ? "🖼" : "📄";
-  $("#delivery-warn").hidden = !f.too_big;
   // Formy, które konto przyjmuje (sieć z wtyczki – bez URL, obrazki i pliki według jej funkcji).
   const info = view.info || { image: true, file: true, url: true };
-  const tooBig = f.too_big || (info.max_size && !info.file && f.size > info.max_size);
-  $("#as-image").disabled = !f.image || tooBig || !info.image;
-  $("#as-file").disabled = !info.file;
+  $("#as-image").disabled = !imageFits(f, info) || !info.image;
+  $("#delivery-warn").hidden = !f.image || imageFits(f, info);
+  $("#as-file").disabled = !info.file || Boolean(info.file_max && f.size > info.file_max);
   $("#as-url").disabled = !info.url;
   $("#as-direct").hidden = !info.direct;
   // Bez żadnej formy programu (np. sieć bez plików) zostają formy wtyczek.
@@ -60,19 +67,21 @@ const ALBUM_MAX = 10;
 const ALBUM_IMAGE_MAX = 1024 * 1024;
 const ALBUM_BYTES_MAX = 4 * 1024 * 1024;
 
-/** Kolejka albumów: obrazki po kolei, każdy album do `ALBUM_MAX` sztuk i `ALBUM_BYTES_MAX` bajtów. */
-function albumChunks(files) {
+/** Kolejka albumów: obrazki po kolei, każdy album do `ALBUM_MAX` sztuk i `ALBUM_BYTES_MAX` bajtów. Obrazek
+ *  ponad limit sieci liczy się jako limit – program zmniejsza go przed wysłaniem. */
+function albumChunks(files, imageMax) {
   const out = [];
   let cur = [];
   let bytes = 0;
   for (const f of files) {
-    if (cur.length && (cur.length >= ALBUM_MAX || bytes + f.size > ALBUM_BYTES_MAX)) {
+    const n = Math.min(f.size, imageMax);
+    if (cur.length && (cur.length >= ALBUM_MAX || bytes + n > ALBUM_BYTES_MAX)) {
       out.push(cur);
       cur = [];
       bytes = 0;
     }
     cur.push(f);
-    bytes += f.size;
+    bytes += n;
   }
   if (cur.length) out.push(cur);
   return out;
@@ -83,8 +92,8 @@ async function send(delivery) {
   // Sieć z funkcją `image-album` (od 0.9.10): obrazki formą „Obrazek” – kolejka albumów (do 10 obrazków
   // i 4 MiB każdy), wysyłanych po kolei; album z jednego obrazka idzie zwykłą wysyłką niżej.
   if (delivery === "image" && view.info && view.info.album) {
-    const images = t.files.filter((f) => !view.sent.has(f.id) && f.image && !f.too_big && f.size <= ALBUM_IMAGE_MAX);
-    for (const chunk of albumChunks(images)) {
+    const images = t.files.filter((f) => !view.sent.has(f.id) && imageFits(f, view.info));
+    for (const chunk of albumChunks(images, view.info.image_max || ALBUM_IMAGE_MAX)) {
       if (chunk.length < 2) continue;
       const ids = chunk.map((f) => f.id);
       try {
@@ -100,7 +109,7 @@ async function send(delivery) {
   // { plugin }: każdy plik osobną wysyłką tej wtyczki.
   for (const f of t.files) {
     if (view.sent.has(f.id)) continue;
-    const d = delivery === "image" && (!f.image || f.too_big) ? "file" : delivery;
+    const d = delivery === "image" && !imageFits(f, view.info || {}) ? "file" : delivery;
     try {
       if (typeof d === "object") {
         await invoke("file_send_plugin", { account: t.account, jid: t.jid, id: f.id, plugin: d.plugin });

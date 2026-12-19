@@ -1172,6 +1172,25 @@ obrazki przychodzą bez pytania, więc trafiają do katalogu danych jak awatary,
 Wysyłanie – ta sama „Forma doręczenia” co dla Jabbera; dla sieci wtyczki dostępne są tylko formy z jej funkcji
 („Obrazek” z `images`, „Plik” z `files`, „URL” – nigdy).
 
+Limity wysyłki i zmniejszanie obrazków (program 0.9.12, prośba użytkownika – GG przyjmuje obrazki do 1 MB):
+wtyczka podaje w części `send_limits` opisu dodatku (na najwyższym poziomie, nie w `plugin.protocol` – starszy
+program odrzuca nieznane pola protokołu, a nieznane części opisu pomija, więc ten sam dodatek działa też z nim)
+największy obrazek (`image`, bajty, 16 KiB–1 MiB) i plik (`file`, 1 KiB–100 MiB; sprawdza `hejka-theme`, tylko
+wtyczka protokołowa API 3); bez nich – limity programu (1 MiB, 100 MiB). Obrazek ponad limit sieci program zmniejsza
+przed wysłaniem (`hejka_core::shrink`, crate `image`): obrót z EXIF, przezroczystość na białym tle, JPEG – dłuższy
+bok do 2560 px i jakość 85→50, potem coraz mniejszy obraz (najmniej 256 px), aż zmieści się w limicie; nazwa dla
+sieci dostaje `.jpg`, animacja GIF – pierwsza klatka. Zmniejszane są obrazki do 32 MiB (większe – tylko „Plik”),
+dekoder ograniczony wymiarami (16384 px) i pamięcią (512 MiB). Okno „Forma doręczenia” proponuje „Obrazek” dla
+takich obrazków (`image_input` w `file_upload_info`), a „Plik” tylko do `file_max`; album liczy obrazek ponad
+limit jako limit, łączny rozmiar sprawdzany po zmniejszeniu. Testy: `hejka-core` `shrink::tests`, `hejka-theme`
+`protocol_send_limits`, program `plugin_send_limits_capped_by_program`.
+
+Zawieszanie przy wysyłaniu kilku plików (2026-12-19, zgłoszenie użytkownika): komendy `file_stage`,
+`file_staged_preview`, `file_send`, `file_send_plugin` i `file_send_images` były synchroniczne, więc Tauri
+wykonywał je w wątku okien – zapis każdego pliku z `fsync`, odczyt i base64 kilku plików po kolei zatrzymywały
+wszystkie okna. Teraz są `#[tauri::command(async)]` (pula wątków), a pliki upuszczone na okno rozmów program
+czyta w osobnym wątku.
+
 ### Pliki sieci wtyczki (API 3, 2026-12-10)
 
 Wzór: wtyczka sieci dostawała ścieżkę pliku (`SendFile`) i zgłaszała stan transferu do okna transferów

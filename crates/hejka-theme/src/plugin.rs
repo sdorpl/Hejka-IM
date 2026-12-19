@@ -585,7 +585,20 @@ pub struct ProtocolLimits {
     pub message: Option<usize>,
     /// Najdłuższy opis stanu (znaki, 1–1024) – dłuższy program przycina.
     pub description: Option<usize>,
+    /// Największy wysyłany obrazek (`send_limits.image`, bajty, [`MIN_LIMIT_IMAGE`]–[`MAX_LIMIT_IMAGE`]; od 0.9.12) –
+    /// większy program zmniejsza przed wysłaniem (`hejka_core::shrink`). `None` – limit programu.
+    pub image: Option<u64>,
+    /// Największy wysyłany plik (`send_limits.file`, bajty, [`MIN_LIMIT_FILE`]–[`MAX_LIMIT_FILE`]; od 0.9.12) – większego
+    /// program nie proponuje formą „Plik”. `None` – limit programu.
+    pub file: Option<u64>,
 }
+
+/// Zakres `send_limits.image` (bajty): limit programu dla obrazków sieci wtyczek to 1 MiB.
+pub const MIN_LIMIT_IMAGE: u64 = 16 * 1024;
+pub const MAX_LIMIT_IMAGE: u64 = 1024 * 1024;
+/// Zakres `send_limits.file` (bajty): limit programu dla wysyłanych plików to 100 MiB.
+pub const MIN_LIMIT_FILE: u64 = 1024;
+pub const MAX_LIMIT_FILE: u64 = 100 * 1024 * 1024;
 
 impl Protocol {
     /// Sprawdza identyfikator konta wpisany przez użytkownika; zwraca go oczyszczonego.
@@ -907,6 +920,39 @@ struct RawLimits {
     description: Option<usize>,
 }
 
+/// Limity wysyłki (`send_limits` na najwyższym poziomie opisu, od 0.9.12) – poza `plugin.protocol`,
+/// bo starszy program odrzuca nieznane pola w `protocol`, a nieznane części opisu pomija: ten sam
+/// dodatek działa wtedy także ze starszym programem (z limitami programu).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawSendLimits {
+    #[serde(default)]
+    image: Option<u64>,
+    #[serde(default)]
+    file: Option<u64>,
+}
+
+/// Sprawdza `send_limits` z opisu dodatku: (obrazek, plik) w bajtach.
+fn send_limits(v: &serde_json::Value) -> Result<(Option<u64>, Option<u64>), Error> {
+    let l: RawSendLimits =
+        serde_json::from_value(v.clone()).map_err(|e| bad(format!("send_limits: {e}")))?;
+    if l.image
+        .is_some_and(|n| !(MIN_LIMIT_IMAGE..=MAX_LIMIT_IMAGE).contains(&n))
+    {
+        return Err(bad(format!(
+            "send_limits.image: od {MIN_LIMIT_IMAGE} do {MAX_LIMIT_IMAGE} bajtów"
+        )));
+    }
+    if l.file
+        .is_some_and(|n| !(MIN_LIMIT_FILE..=MAX_LIMIT_FILE).contains(&n))
+    {
+        return Err(bad(format!(
+            "send_limits.file: od {MIN_LIMIT_FILE} do {MAX_LIMIT_FILE} bajtów"
+        )));
+    }
+    Ok((l.image, l.file))
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawPlugin {
@@ -1124,7 +1170,7 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
         ),
         None => None,
     };
-    let protocol = match (wasm, raw.protocol) {
+    let mut protocol = match (wasm, raw.protocol) {
         (true, Some(p)) => Some(Protocol {
             api: raw.api,
             ..protocol(p)?
@@ -1133,6 +1179,20 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
         (false, Some(_)) => return Err(bad("„protocol” – tylko dla wtyczki WASM („module”)")),
         (false, None) => None,
     };
+    if let Some(v) = m.section("send_limits") {
+        let (image, file) = send_limits(v)?;
+        match protocol.as_mut() {
+            Some(p) if raw.api >= 3 => {
+                p.limits.image = image;
+                p.limits.file = file;
+            }
+            _ => {
+                return Err(bad(
+                    "send_limits – tylko dla wtyczki protokołowej API w wersji 3",
+                ));
+            }
+        }
+    }
     let mut permissions = Vec::new();
     for p in &raw.permissions {
         let perm = Permission::ALL
@@ -1734,6 +1794,8 @@ fn protocol(raw: RawProtocol) -> Result<Protocol, Error> {
             ProtocolLimits {
                 message: l.message,
                 description: l.description,
+                image: None,
+                file: None,
             }
         }
     };
@@ -2146,6 +2208,57 @@ mod tests {
         );
     }
 
+    /// Limity wysyłki sieci (`send_limits` poza `plugin`, od 0.9.12): obrazek i plik w bajtach; zły zakres,
+    /// nieznane pole, API 2 albo wtyczka bez sieci – odmowa. Starszy program tę część pomija (bez
+    /// `deny_unknown_fields` na najwyższym poziomie opisu) – ten sam dodatek działa i tam.
+    #[test]
+    fn protocol_send_limits() {
+        let proto = r#""protocol":{"name":"N","domain":"n","login":{"label":"L"}}"#;
+        let with = |api: u32, limits: &str| {
+            Manifest::parse(
+                format!(
+                    r#"{{"format":1,"kind":"plugin","id":"p","name":"P","send_limits":{limits},
+                    "plugin":{{"api":{api},"module":"gg.wasm",{proto}}}}}"#
+                )
+                .as_bytes(),
+            )
+            .unwrap()
+        };
+        let (p, _) = load(
+            &with(3, r#"{"image":1048576,"file":26214400}"#),
+            &wasm_files(),
+        )
+        .unwrap();
+        let l = p.protocol.unwrap().limits;
+        assert_eq!((l.image, l.file), (Some(1_048_576), Some(26_214_400)));
+        assert_eq!((l.message, l.description), (None, None));
+        for (api, bad_limits) in [
+            (3, r#"{"image":2097152}"#),
+            (3, r#"{"image":100}"#),
+            (3, r#"{"file":0}"#),
+            (3, r#"{"file":209715200}"#),
+            (3, r#"{"obrazki":1}"#),
+            (2, r#"{"image":1048576}"#),
+        ] {
+            assert!(
+                load(&with(api, bad_limits), &wasm_files()).is_err(),
+                "{bad_limits}"
+            );
+        }
+        let js = Manifest::parse(
+            br#"{"format":1,"kind":"plugin","id":"p","name":"P","send_limits":{"image":1048576},
+            "plugin":{"api":3,"script":"plugin.js"}}"#,
+        )
+        .unwrap();
+        let files = Mem(BTreeMap::from([("plugin.js".to_owned(), b"1".to_vec())]));
+        assert!(
+            load(&js, &files)
+                .unwrap_err()
+                .to_string()
+                .contains("send_limits")
+        );
+    }
+
     /// Wtyczka protokołowa API 3 (od 0.9.4): własne nagłówki żądań i nowe funkcje sieci.
     #[test]
     fn protocol_plugin_headers_and_features() {
@@ -2285,7 +2398,9 @@ mod tests {
             p.limits,
             ProtocolLimits {
                 message: Some(1989),
-                description: Some(255)
+                description: Some(255),
+                image: None,
+                file: None,
             }
         );
     }

@@ -17,6 +17,7 @@ pub mod roster;
 pub mod roster_cache;
 pub mod servers;
 pub mod settings;
+pub mod shrink;
 pub mod store;
 pub mod uri;
 pub mod vcard;

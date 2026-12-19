@@ -695,7 +695,7 @@ fn outgoing_line(app: &AppHandle, account: AccountId, jid: &str, body: &str) {
 
 /// Plik z okna (surowe bajty; nazwa w nagłówku `x-name`, zakodowana jak w adresie). Zwraca opis do
 /// okna „Forma doręczenia”. Za duży – odmowa.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn file_stage(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<Staged, String> {
     let data = crate::platform::invoke_bytes(request.body(), MAX_SEND as usize)?;
     let name = request
@@ -745,6 +745,13 @@ pub(crate) fn stage_bytes(app: &AppHandle, name: &str, data: &[u8]) -> Result<St
 /// (`files-dropped`) i otwiera „Formę doręczenia” dla bieżącej rozmowy. Ponad limit – odrzucone
 /// (wzór `FileTransferDropLimit`).
 pub fn dropped(app: &AppHandle, paths: &[PathBuf]) {
+    // Czytanie i zapis plików (do 100 MiB każdy, z `fsync`) poza wątkiem okien – inaczej okna stają.
+    let app = app.clone();
+    let paths = paths.to_vec();
+    std::thread::spawn(move || dropped_files(&app, &paths));
+}
+
+fn dropped_files(app: &AppHandle, paths: &[PathBuf]) {
     let mut out = Vec::new();
     for p in paths.iter().filter(|p| p.is_file()) {
         if out.len() >= MAX_BATCH {
@@ -790,7 +797,7 @@ pub fn transfers_closed(app: &AppHandle) {
 }
 
 /// Podgląd pliku czekającego na wysłanie (okno „Forma doręczenia”) – tylko obrazki, jako `data:`.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn file_staged_preview(files: State<'_, Files>, id: u64) -> Result<String, String> {
     let s = lock(&files.staged)
         .get(&id)
@@ -835,7 +842,7 @@ fn flatten_recording(staged: &mut Staged) {
 
 /// Wysyła plik czekający na wysłanie do rozmówcy (albo pokoju) wybraną formą; `voice` – nagranie
 /// z okna rozmowy (sieć wtyczki dostaje `voice: true` w `file-send`, XMPP – zwykły plik).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn file_send(
     app: AppHandle,
     account: u32,
@@ -861,6 +868,14 @@ pub fn file_send(
                 send_plugin_image(&app, account, &jid, &staged)
             }
             Delivery::File if features.iter().any(|f| f == "files") => {
+                let max = plugin_send_limits(&app, account).1;
+                if staged.size > max {
+                    let _ = std::fs::remove_file(&staged.path);
+                    return Err(format!(
+                        "Plik jest za duży – sieć przyjmuje do {}",
+                        media::human_size(max)
+                    ));
+                }
                 send_plugin_file(&app, account, &jid, &staged, voice == Some(true))
             }
             _ => {
@@ -952,6 +967,30 @@ pub struct UploadInfo {
     pub direct_max: u64,
     /// Kilka obrazków naraz jedną wiadomością (`file_send_images`) – sieć wtyczki z `image-album`.
     pub album: bool,
+    /// Sieć wtyczki: największy obrazek po zmniejszeniu (`protocol.limits.image`, od 0.9.12) i największy
+    /// obrazek, który program zmniejsza; większy obrazek program zmniejsza przed wysłaniem.
+    pub image_max: Option<u64>,
+    pub image_input: Option<u64>,
+    /// Sieć wtyczki: największy plik formą „Plik” (`protocol.limits.file`, od 0.9.12).
+    pub file_max: Option<u64>,
+}
+
+/// Limity wysyłki do sieci wtyczki konta: obrazek (bajty, po zmniejszeniu; do
+/// [`media::MAX_CHAT_IMAGE`]) i plik (do [`MAX_SEND`]) – z `protocol.limits` wtyczki, bez nich limity
+/// programu.
+pub(crate) fn plugin_send_limits(app: &AppHandle, account: u32) -> (usize, u64) {
+    let limits = crate::protocols::protocol_of(app, account)
+        .map(|(_, p)| p.limits)
+        .unwrap_or_default();
+    send_limits(limits.image, limits.file)
+}
+
+fn send_limits(image: Option<u64>, file: Option<u64>) -> (usize, u64) {
+    let max_image = media::MAX_CHAT_IMAGE as u64;
+    (
+        image.map_or(max_image, |n| n.min(max_image)) as usize,
+        file.map_or(MAX_SEND, |n| n.min(MAX_SEND)),
+    )
 }
 
 #[tauri::command]
@@ -960,13 +999,18 @@ pub fn file_upload_info(app: AppHandle, account: u32) -> UploadInfo {
     if let Some(features) = crate::protocols::features_of(&app, account) {
         let image = features.iter().any(|f| f == "images");
         let file = features.iter().any(|f| f == "files");
+        let (image_max, file_max) = plugin_send_limits(&app, account);
+        let image_input = hejka_core::shrink::MAX_SHRINK_INPUT as u64;
         return UploadInfo {
             available: image || file,
-            max_size: Some(if file {
-                MAX_SEND
-            } else {
-                media::MAX_CHAT_IMAGE as u64
+            max_size: Some(match (image, file) {
+                (true, true) => file_max.max(image_input),
+                (false, true) => file_max,
+                _ => image_input,
             }),
+            image_max: image.then_some(image_max as u64),
+            image_input: image.then_some(image_input),
+            file_max: file.then_some(file_max),
             image,
             file,
             url: false,
@@ -986,6 +1030,9 @@ pub fn file_upload_info(app: AppHandle, account: u32) -> UploadInfo {
             direct: true,
             direct_max: MAX_SEND,
             album: false,
+            image_max: None,
+            image_input: None,
+            file_max: None,
         },
         None => UploadInfo {
             available: true,
@@ -996,6 +1043,9 @@ pub fn file_upload_info(app: AppHandle, account: u32) -> UploadInfo {
             direct: true,
             direct_max: MAX_SEND,
             album: false,
+            image_max: None,
+            image_input: None,
+            file_max: None,
         },
     }
 }
@@ -1047,7 +1097,7 @@ pub fn delivery_target(files: State<'_, Files>) -> Option<DeliveryTarget> {
 /// Wysyła plik czekający na wysłanie formą doręczenia wtyczki `plugin` (API 3, od 0.9.10): wpis
 /// transferu (Negocjacja) i zdarzenie `file-upload` tylko dla tej wtyczki. Dalej prowadzi ją wtyczka
 /// akcjami `file-upload-send` i `file-upload-done`/`-error`, każdą w ciągu 60 s.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn file_send_plugin(
     app: AppHandle,
     account: u32,
@@ -1708,21 +1758,40 @@ pub fn chat_image(app: AppHandle, name: String) -> Result<String, String> {
     Ok(data_url(kind, &data))
 }
 
-/// Obrazek czekający na wysłanie do sieci wtyczki: dane (plik tymczasowy usunięty), sprawdzone –
-/// obrazek do [`media::MAX_CHAT_IMAGE`] – i nazwa kopii w pamięci obrazków (`<SHA-1>.<ext>`).
-fn plugin_image_data(staged: &Staged) -> Result<(Vec<u8>, String), String> {
+/// Obrazek czekający na wysłanie do sieci wtyczki (plik tymczasowy usunięty): dane w limicie sieci
+/// `max` (większy obrazek program zmniejsza – [`hejka_core::shrink`]), nazwa dla sieci (po zmianie na
+/// JPEG – z rozszerzeniem `.jpg`) i nazwa kopii w pamięci obrazków (`<SHA-1>.<ext>`).
+fn plugin_image_data(staged: &Staged, max: usize) -> Result<PluginImage, String> {
     let data = std::fs::read(&staged.path).map_err(|e| e.to_string());
     let _ = std::fs::remove_file(&staged.path);
-    let data = data?;
-    let kind = media::sniff(&data).ok_or("To nie jest obrazek")?;
-    if data.len() > media::MAX_CHAT_IMAGE {
-        return Err(format!(
-            "Obrazek jest za duży – sieć przyjmuje do {}",
-            media::human_size(media::MAX_CHAT_IMAGE as u64)
-        ));
-    }
+    let before = media::sniff(data.as_deref().unwrap_or_default());
+    let (data, kind) = hejka_core::shrink::fit_image(data?, max.min(media::MAX_CHAT_IMAGE))?;
+    let file = if before == Some(kind) {
+        staged.name.clone()
+    } else {
+        with_ext(&staged.name, kind.ext())
+    };
     let name = format!("{}.{}", hejka_xmpp::sha1_hex(&data), kind.ext());
-    Ok((data, name))
+    Ok(PluginImage { data, file, name })
+}
+
+/// Obrazek gotowy do wysłania do sieci wtyczki ([`plugin_image_data`]).
+struct PluginImage {
+    data: Vec<u8>,
+    /// Nazwa pliku dla sieci.
+    file: String,
+    /// Nazwa kopii w pamięci obrazków.
+    name: String,
+}
+
+/// Nazwa pliku z innym rozszerzeniem (`zdjęcie.png` → `zdjęcie.jpg`; bez rozszerzenia – dopisane).
+fn with_ext(name: &str, ext: &str) -> String {
+    let stem = match name.rsplit_once('.') {
+        Some((stem, _)) if !stem.is_empty() => stem,
+        _ => name,
+    };
+    let stem = if stem.is_empty() { "obrazek" } else { stem };
+    format!("{stem}.{ext}")
 }
 
 fn b64(data: &[u8]) -> String {
@@ -1737,10 +1806,10 @@ fn send_plugin_image(
     jid: &str,
     staged: &Staged,
 ) -> Result<(), String> {
-    let (data, name) = plugin_image_data(staged)?;
-    save_chat_image(app, &name, &data)?;
-    let data = serde_json::json!({ "to": jid, "name": staged.name, "data": b64(&data) });
-    plugin_image_line(app, account, jid, "send-image", data, &[name])
+    let img = plugin_image_data(staged, plugin_send_limits(app, account).0)?;
+    save_chat_image(app, &img.name, &img.data)?;
+    let data = serde_json::json!({ "to": jid, "name": img.file, "data": b64(&img.data) });
+    plugin_image_line(app, account, jid, "send-image", data, &[img.name])
 }
 
 /// Zdarzenie obrazków do wtyczki i wiersz rozmowy z ich znacznikami (jeden po drugim).
@@ -1782,7 +1851,7 @@ fn plugin_image_line(
 /// (od 0.9.10, okno „Forma doręczenia”, forma „Obrazek”): jedno zdarzenie `send-images`
 /// (2 do [`hejka_wasm::session::MAX_ALBUM`] obrazków), kopie w pamięci obrazków i jeden wiersz
 /// rozmowy ze znacznikami wszystkich obrazków.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn file_send_images(
     app: AppHandle,
     account: u32,
@@ -1814,29 +1883,28 @@ pub fn file_send_images(
         }
         .into());
     }
-    if list.iter().map(|s| s.size).sum::<u64>() > hejka_wasm::session::MAX_ALBUM_BYTES as u64 {
-        for s in &list {
-            let _ = std::fs::remove_file(&s.path);
-        }
-        return Err(format!(
-            "Obrazki jednej wiadomości razem do {} MiB",
-            hejka_wasm::session::MAX_ALBUM_BYTES / (1024 * 1024)
-        ));
-    }
+    // Każdy obrazek w limicie sieci (większy – zmniejszony); łączny rozmiar – po zmniejszeniu.
+    let max = plugin_send_limits(&app, account).0;
     let mut images = Vec::with_capacity(list.len());
     let mut names = Vec::with_capacity(list.len());
     let mut err = None;
     for s in &list {
-        match plugin_image_data(s) {
-            Ok((data, name)) => {
-                images.push((s.name.clone(), data));
-                names.push(name);
+        match plugin_image_data(s, max) {
+            Ok(img) => {
+                images.push((img.file, img.data));
+                names.push(img.name);
             }
-            Err(e) => err = err.or(Some(e)),
+            Err(e) => err = err.or(Some(format!("{}: {e}", s.name))),
         }
     }
     if let Some(e) = err {
         return Err(e);
+    }
+    if images.iter().map(|(_, d)| d.len()).sum::<usize>() > hejka_wasm::session::MAX_ALBUM_BYTES {
+        return Err(format!(
+            "Obrazki jednej wiadomości razem do {} MiB",
+            hejka_wasm::session::MAX_ALBUM_BYTES / (1024 * 1024)
+        ));
     }
     for ((_, data), name) in images.iter().zip(&names) {
         save_chat_image(&app, name, data)?;
@@ -2667,6 +2735,32 @@ pub async fn open_avatar_editor(app: AppHandle, account: u32) -> Result<(), Stri
 
 #[cfg(test)]
 mod tests {
+
+    /// Limity wysyłki sieci wtyczki (`protocol.limits.image`, `.file`) – nie ponad limity programu.
+    #[test]
+    fn plugin_send_limits_capped_by_program() {
+        use super::{MAX_SEND, media::MAX_CHAT_IMAGE, send_limits};
+        assert_eq!(send_limits(None, None), (MAX_CHAT_IMAGE, MAX_SEND));
+        assert_eq!(
+            send_limits(Some(500_000), Some(25 << 20)),
+            (500_000, 25 << 20)
+        );
+        assert_eq!(
+            send_limits(Some(1 << 30), Some(1 << 40)),
+            (MAX_CHAT_IMAGE, MAX_SEND)
+        );
+    }
+
+    /// Obrazek zmieniony na JPEG – nazwa z rozszerzeniem `.jpg`.
+    #[test]
+    fn shrunk_image_name_gets_new_extension() {
+        use super::with_ext;
+        assert_eq!(with_ext("zdjęcie.png", "jpg"), "zdjęcie.jpg");
+        assert_eq!(with_ext("a.b.webp", "jpg"), "a.b.jpg");
+        assert_eq!(with_ext("plik", "jpg"), "plik.jpg");
+        assert_eq!(with_ext(".png", "jpg"), ".png.jpg");
+        assert_eq!(with_ext("", "jpg"), "obrazek.jpg");
+    }
 
     #[test]
     fn album_needs_two_to_ten_distinct_images() {
