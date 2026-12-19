@@ -571,10 +571,24 @@ function saveIcon(save, cls) {
     } }, "⤓");
 }
 
-/** Obrazek dymku albo galerii: `load()` daje adres `data:` (wołane raz, wynik zapamiętany), `save` – pobieranie. */
-function imageItem(load, save, alt = "Obrazek") {
+/** Obrazek dymku albo galerii: `load()` daje adres `data:` (wołane raz, wynik zapamiętany), `save` – pobieranie;
+ *  `thumb()` – mała miniatura do paska galerii (liczona w programie; bez niej – pełny obrazek). */
+function imageItem(load, save, alt = "Obrazek", thumb = null) {
   let pending = null;
-  return { alt, save, src: () => (pending ||= load()) };
+  let small = null;
+  const src = () => (pending ||= load());
+  return { alt, save, src, thumb: thumb ? () => (small ||= thumb().catch(() => src())) : src };
+}
+
+/** Miniatura z programu: `kind` – `media` / `image` / `url` (z kontem). */
+const thumbOf = (kind, name, account) => () => invoke("image_thumb", { kind, name, account });
+
+/** Obrazek dostał adres: animacja ładowania (`loading` na `el`) gaśnie, gdy obrazek jest gotowy do pokazania. */
+function loaded(img, src, el = img, still = () => true) {
+  img.src = src;
+  const done = () => { if (still()) el.classList.remove("loading"); };
+  if (img.decode) img.decode().then(done, done);
+  else done();
 }
 
 /** Obrazek w dymku: ⤓ na obrazku, gdy `icon` (i zawsze w powiększeniu); `missing` – napis, gdy obrazka
@@ -585,29 +599,31 @@ function chatImage(item, { icon = true, missing = "[obrazek niedostępny]" } = {
     ev.stopPropagation();
     openImage([item], 0);
   });
-  const box = h("div", { class: "attachment-image-box", hidden: true },
-    h("span", { class: "attachment-image-frame" }, img, item.save && icon ? saveIcon(item.save, "image-get") : null));
+  const frame = h("span", { class: "attachment-image-frame loading" }, img, item.save && icon ? saveIcon(item.save, "image-get") : null);
+  const box = h("div", { class: "attachment-image-box" }, frame);
   item.src()
-    .then((src) => {
-      img.src = src;
-      box.hidden = false;
-    })
-    .catch(() => { if (missing) box.replaceWith(h("span", { class: "dim" }, missing)); });
+    .then((src) => loaded(img, src, frame))
+    .catch(() => {
+      if (missing) box.replaceWith(h("span", { class: "dim" }, missing));
+      else box.remove();
+    });
   return box;
 }
 
 /** Obrazek na miejscu `img` z elementu galerii; brak – napis zamiast. */
-function showItem(img, item, failed) {
+function showItem(img, item, failed, holder = img) {
   img.removeAttribute("src");
   img.alt = item.alt;
   img.classList.remove("missing");
+  holder.classList.add("loading");
+  const still = () => img.dataset.want === String(item.n);
   item.src()
     .then((src) => {
-      if (img.dataset.want !== String(item.n)) return;
-      img.src = src;
+      if (still()) loaded(img, src, holder, still);
     })
     .catch(() => {
-      if (img.dataset.want !== String(item.n)) return;
+      if (!still()) return;
+      holder.classList.remove("loading");
       img.classList.add("missing");
       if (failed) failed();
     });
@@ -621,18 +637,38 @@ function galleryNode(items) {
   const img = h("img", { class: "attachment-image gallery-main", alt: "", title: "Powiększ" });
   const count = h("span", { class: "gallery-count" });
   const save = saveIcon(() => items[at].save(), "image-get");
-  const thumbs = items.map((it, n) => {
-    const t = h("img", { alt: it.alt });
-    it.src().then((src) => { t.src = src; }).catch(() => { t.classList.add("missing"); });
-    return h("button", { type: "button", class: "gallery-thumb", title: `Obrazek ${n + 1}`,
-      onclick: (ev) => {
-        ev.stopPropagation();
-        go(n);
-      } }, t);
-  });
+  // Miniatury małe (liczone w programie) i dopiero, gdy pasek je pokazuje – kilkadziesiąt zdjęć nie zawiesza okna.
+  const loadThumb = (b) => {
+    if (b.dataset.asked) return;
+    b.dataset.asked = "1";
+    const t = b.firstChild;
+    items[Number(b.dataset.n)].thumb()
+      .then((src) => loaded(t, src, b))
+      .catch(() => {
+        b.classList.remove("loading");
+        t.classList.add("missing");
+      });
+  };
+  const thumbs = items.map((it, n) => h("button", { type: "button", class: "gallery-thumb loading", title: `Obrazek ${n + 1}`,
+    "data-n": String(n), onclick: (ev) => {
+      ev.stopPropagation();
+      go(n);
+    } }, h("img", { alt: it.alt })));
+  const strip = h("div", { class: "gallery-thumbs" }, ...thumbs);
+  if (typeof IntersectionObserver === "function") {
+    const seen = new IntersectionObserver((entries) => {
+      for (const e of entries) {
+        if (!e.isIntersecting) continue;
+        seen.unobserve(e.target);
+        loadThumb(e.target);
+      }
+    }, { root: strip, rootMargin: "0px 120px" });
+    thumbs.forEach((b) => seen.observe(b));
+  } else thumbs.forEach(loadThumb);
+  const stage = h("div", { class: "gallery-stage" });
   const go = (n) => {
     at = (n + items.length) % items.length;
-    showItem(img, items[at]);
+    showItem(img, items[at], null, stage);
     count.textContent = `${at + 1} / ${items.length}`;
     thumbs.forEach((t, i) => t.classList.toggle("active", i === at));
     if (thumbs[at].scrollIntoView) thumbs[at].scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -647,10 +683,8 @@ function galleryNode(items) {
     openImage(items, at, go);
   });
   swipe(img, (d) => go(at + d));
-  const node = h("div", { class: "attachment attachment-gallery" },
-    h("div", { class: "gallery-stage" }, img, arrow("gallery-prev", "Poprzedni obrazek", -1),
-      arrow("gallery-next", "Następny obrazek", 1), count, save),
-    h("div", { class: "gallery-thumbs" }, ...thumbs));
+  stage.append(img, arrow("gallery-prev", "Poprzedni obrazek", -1), arrow("gallery-next", "Następny obrazek", 1), count, save);
+  const node = h("div", { class: "attachment attachment-gallery" }, stage, strip);
   go(0);
   return node;
 }
@@ -688,7 +722,7 @@ function openImage(items, at, moved) {
     at = (n + items.length) % items.length;
     node.classList.remove("actual");
     node.setAttribute("aria-label", items[at].alt);
-    showItem(img, items[at]);
+    showItem(img, items[at], null, node);
     count.textContent = `${at + 1} / ${items.length}`;
     if (moved) moved(at);
   };
@@ -740,7 +774,8 @@ function lineImage(c, line, link) {
   if (m) {
     if (mediaKind(m[2]) !== "image") return null;
     const name = m[1];
-    return imageItem(() => invoke("chat_media", { name }), link ? () => downloadFrom(link.c, link.url) : () => saveStored(name, true));
+    return imageItem(() => invoke("chat_media", { name }), link ? () => downloadFrom(link.c, link.url) : () => saveStored(name, true),
+      "Obrazek", thumbOf("media", name));
   }
   m = LONE_IMAGE.exec(body);
   if (m) return storedImage(m[1]);
@@ -750,11 +785,13 @@ function lineImage(c, line, link) {
   } catch {
     return null;
   }
-  return imageItem(() => invoke("image_preview", { account: c.account, url: body }), () => downloadFrom(c, body), urlFileName(body));
+  return imageItem(() => invoke("image_preview", { account: c.account, url: body }), () => downloadFrom(c, body), urlFileName(body),
+    thumbOf("url", body, c.account));
 }
 
 /** Obrazek z pamięci obrazków programu (znacznik `{image:}`). */
-const storedImage = (name) => imageItem(() => invoke("chat_image", { name }), () => saveStored(name, false));
+const storedImage = (name) => imageItem(() => invoke("chat_image", { name }), () => saveStored(name, false), "Obrazek",
+  thumbOf("image", name));
 
 /** Wiersz z samymi znacznikami kilku obrazków (album sieci: `send-images` albo wiadomość odebrana z kilkoma
  *  obrazkami) – lista obrazków, inaczej `null`. */

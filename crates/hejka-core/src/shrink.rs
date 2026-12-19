@@ -45,6 +45,36 @@ pub fn fit_image(data: Vec<u8>, max: usize) -> Result<(Vec<u8>, ImageKind), Stri
     shrink(&rgb, max).map(|out| (out, ImageKind::Jpeg))
 }
 
+/// Najdłuższy bok miniatury ([`thumbnail`]).
+pub const MAX_THUMB_EDGE: u32 = 512;
+
+/// Miniatura obrazka (pasek galerii w rozmowie): JPEG o dłuższym boku najwyżej `edge` (16–[`MAX_THUMB_EDGE`]),
+/// obrót z EXIF, przezroczystość na białym tle. Mniejszy obrazek – bez powiększania.
+pub fn thumbnail(data: &[u8], edge: u32) -> Result<Vec<u8>, String> {
+    media::sniff(data).ok_or("To nie jest obrazek")?;
+    if data.len() > MAX_SHRINK_INPUT {
+        return Err("Obrazek jest za duży na miniaturę".into());
+    }
+    let edge = edge.clamp(16, MAX_THUMB_EDGE);
+    let rgb = decode(data)?;
+    let (w, h) = rgb.dimensions();
+    let longest = w.max(h).max(1);
+    let scaled;
+    let img = if longest > edge {
+        let nw = ((u64::from(w) * u64::from(edge)) / u64::from(longest)).max(1) as u32;
+        let nh = ((u64::from(h) * u64::from(edge)) / u64::from(longest)).max(1) as u32;
+        scaled = image::imageops::thumbnail(&rgb, nw, nh);
+        &scaled
+    } else {
+        &rgb
+    };
+    let mut out = Vec::new();
+    JpegEncoder::new_with_quality(&mut out, 80)
+        .encode_image(img)
+        .map_err(|e| format!("Nie można zrobić miniatury: {e}"))?;
+    Ok(out)
+}
+
 fn decode(data: &[u8]) -> Result<RgbImage, String> {
     let bad = |e: image::ImageError| format!("Nie można odczytać obrazka: {e}");
     let mut reader = ImageReader::new(Cursor::new(data))
@@ -135,6 +165,19 @@ mod tests {
         img.write_to(&mut Cursor::new(&mut out), image::ImageFormat::Png)
             .unwrap();
         out
+    }
+
+    #[test]
+    fn thumbnail_small_jpeg_keeps_aspect() {
+        let out = thumbnail(&noisy_png(1200, 600, true), 160).unwrap();
+        assert_eq!(media::sniff(&out), Some(ImageKind::Jpeg));
+        let img = image::load_from_memory(&out).unwrap();
+        assert_eq!((img.width(), img.height()), (160, 80));
+        // Mniejszy obrazek – bez powiększania; nie-obrazek – błąd.
+        let small =
+            image::load_from_memory(&thumbnail(&noisy_png(40, 20, false), 160).unwrap()).unwrap();
+        assert_eq!((small.width(), small.height()), (40, 20));
+        assert!(thumbnail(b"not an image", 160).is_err());
     }
 
     #[test]

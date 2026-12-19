@@ -829,6 +829,10 @@ zależności: własny klient HTTP/1.1 (`hejka-xmpp::http`, tokio + rustls), SHA-
   wiadomość z kilkoma obrazkami (2026-12-19). Więcej obrazków – kolejka albumów (każdy do 10 obrazków i 4 MiB,
   wysyłane po kolei); odbiór do 10 obrazków w wiadomości (wcześniej 4), wtyczka dosyła resztę kolejnymi
   wiadomościami. ✅ Dodatki: GG 3.17.0, Discord 1.19.0 (niewydane).
+  ✅ Galeria z kilkudziesięcioma obrazkami nie zawiesza okna (Linux, 25 obrazków, 2026-12-19): miniatury liczy
+  program (komenda `image_thumb`, JPEG 160 px, najwyżej dwie naraz, poza wątkiem głównym, pamięć 256 miniatur),
+  pasek ładuje je dopiero, gdy je pokazuje; `chat_image`/`chat_media` czytają pliki poza wątkiem głównym.
+  Obrazek jeszcze w drodze – animacja ładowania (połysk w dymku, galerii i miniaturach, kółko w powiększeniu).
 - ✅ Limity wysyłki sieci wtyczki i zmniejszanie obrazków (program 0.9.12, 2026-12-19): `send_limits.image`
   i `.file` (bajty, część opisu dodatku pomijana przez starszy program – zgodność wstecz) – obrazek ponad limit sieci program zmniejsza do niego przed wysłaniem (JPEG, `hejka_core::shrink`),
   plik ponad limit nie idzie formą „Plik”. GG 3.19.0 (niewydany): obrazek 1 MiB, plik 100 MiB. ✅ Okna nie stają

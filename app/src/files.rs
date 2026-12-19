@@ -155,6 +155,8 @@ pub struct Files {
     cancels: Mutex<HashMap<u64, Cancel>>,
     staged: Mutex<HashMap<u64, Staged>>,
     previews: Mutex<VecDeque<(String, String)>>,
+    /// Miniatury galerii: (źródło:nazwa, `data:`), najwyżej [`MAX_THUMBS`].
+    thumbs: Mutex<VecDeque<(String, String)>>,
     next: AtomicU64,
     /// Cel okna „Forma doręczenia”: konto, rozmówca, pliki.
     delivery: Mutex<Option<DeliveryTarget>>,
@@ -1791,20 +1793,39 @@ pub fn save_chat_image(app: &AppHandle, name: &str, data: &[u8]) -> Result<(), S
 }
 
 /// Obrazek z wiadomości sieci wtyczki dla okna rozmowy (`data:`); nazwa – tylko nadana przez rdzeń.
+/// Odczyt poza wątkiem głównym (galeria woła po kilkadziesiąt obrazków naraz).
 #[tauri::command]
-pub fn chat_image(app: AppHandle, name: String) -> Result<String, String> {
-    if !media::is_chat_image_name(&name) {
+pub async fn chat_image(app: AppHandle, name: String) -> Result<String, String> {
+    blocking(move || {
+        let (kind, data) = read_chat_image(&app, &name)?;
+        Ok(data_url(kind, &data))
+    })
+    .await
+}
+
+/// Bajty obrazka z pamięci obrazków programu (`{image:}`) i jego rodzaj.
+fn read_chat_image(app: &AppHandle, name: &str) -> Result<(media::ImageKind, Vec<u8>), String> {
+    if !media::is_chat_image_name(name) {
         return Err("Nieprawidłowa nazwa obrazka".into());
     }
     let path = app
         .state::<AppState>()
         .data_path(media::CHAT_IMAGES_DIR)
-        .join(&name);
+        .join(name);
     let data = std::fs::read(&path).map_err(|_| "Obrazka nie ma w pamięci programu".to_owned())?;
     let kind = media::sniff(&data)
         .filter(|_| data.len() <= media::MAX_CHAT_IMAGE)
         .ok_or("To nie jest obrazek")?;
-    Ok(data_url(kind, &data))
+    Ok((kind, data))
+}
+
+/// Praca na plikach i obrazkach w wątku puli (nie w wątku głównym okna).
+async fn blocking<T: Send + 'static>(
+    f: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// Obrazek czekający na wysłanie do sieci wtyczki (plik tymczasowy usunięty): dane w limicie sieci
@@ -2333,26 +2354,114 @@ fn media_line(app: &AppHandle, account: u32, jid: &str, file: &str, incoming: bo
 }
 
 /// Odebrany obrazek albo nagranie dla okna rozmowy (`data:`); nazwa – tylko nadana przez rdzeń.
+/// Odczyt poza wątkiem głównym.
 #[tauri::command]
-pub fn chat_media(app: AppHandle, name: String) -> Result<String, String> {
-    let kind = media::ChatMedia::from_name(&name).ok_or("Nieprawidłowa nazwa pliku")?;
+pub async fn chat_media(app: AppHandle, name: String) -> Result<String, String> {
+    blocking(move || {
+        let (kind, data) = read_chat_media(&app, &name)?;
+        Ok(format!(
+            "data:{};base64,{}",
+            kind.mime(),
+            base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &data)
+        ))
+    })
+    .await
+}
+
+/// Bajty odebranego obrazka albo nagrania z pamięci programu (`{media:}`) i jego rodzaj.
+fn read_chat_media(app: &AppHandle, name: &str) -> Result<(media::ChatMedia, Vec<u8>), String> {
+    let kind = media::ChatMedia::from_name(name).ok_or("Nieprawidłowa nazwa pliku")?;
     let path = app
         .state::<AppState>()
         .data_path(media::CHAT_MEDIA_DIR)
-        .join(&name);
+        .join(name);
     let data = std::fs::read(&path).map_err(|_| "Pliku nie ma w pamięci programu".to_owned())?;
-    let ok = match media::sniff_chat_media(&data, &name) {
+    let ok = match media::sniff_chat_media(&data, name) {
         Some(found) => found.ext() == kind.ext(),
         None => false,
     };
     if !ok {
         return Err("Uszkodzony plik".into());
     }
-    Ok(format!(
-        "data:{};base64,{}",
-        kind.mime(),
-        base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &data)
-    ))
+    Ok((kind, data))
+}
+
+/// Źródło miniatury galerii: `media` – `{media:}`, `image` – `{image:}`, `url` – odnośnik do obrazka.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ThumbSource {
+    Media,
+    Image,
+    Url,
+}
+
+impl ThumbSource {
+    fn parse(kind: &str) -> Result<Self, String> {
+        match kind {
+            "media" => Ok(Self::Media),
+            "image" => Ok(Self::Image),
+            "url" => Ok(Self::Url),
+            _ => Err("Nieznane źródło miniatury".into()),
+        }
+    }
+}
+
+/// Dłuższy bok miniatury w pasku galerii (z zapasem na ekrany o wysokiej gęstości).
+const THUMB_EDGE: u32 = 160;
+/// Miniatury trzymane w pamięci (każda kilka KiB).
+const MAX_THUMBS: usize = 256;
+/// Miniatury liczone naraz (reszta czeka) – kilkadziesiąt dużych zdjęć nie zajmuje całej pamięci.
+static THUMB_QUEUE: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
+
+/// Miniatura obrazka do paska galerii (`data:` JPEG o dłuższym boku [`THUMB_EDGE`]): pełny obrazek nie
+/// trafia do okna, dekodowanie i zmniejszanie poza wątkiem głównym, najwyżej dwie naraz.
+#[tauri::command]
+pub async fn image_thumb(
+    app: AppHandle,
+    kind: String,
+    name: String,
+    account: Option<u32>,
+) -> Result<String, String> {
+    let source = ThumbSource::parse(&kind)?;
+    if name.is_empty() || name.len() > 4096 {
+        return Err("Nieprawidłowa nazwa obrazka".into());
+    }
+    let key = format!("{kind}:{name}");
+    if let Some((_, d)) = lock(&app.state::<Files>().thumbs)
+        .iter()
+        .find(|(k, _)| *k == key)
+    {
+        return Ok(d.clone());
+    }
+    let _turn = THUMB_QUEUE.acquire().await.map_err(|e| e.to_string())?;
+    let data = match source {
+        ThumbSource::Url => {
+            let account = account.ok_or("Brak konta")?;
+            let opts = options(&app, account);
+            http::fetch(&name, MAX_PREVIEW, &opts).await?.0
+        }
+        _ => Vec::new(),
+    };
+    let handle = app.clone();
+    let d = blocking(move || {
+        let data = match source {
+            ThumbSource::Media => match read_chat_media(&handle, &name)? {
+                (media::ChatMedia::Image(_), data) => data,
+                _ => return Err("To nie jest obrazek".into()),
+            },
+            ThumbSource::Image => read_chat_image(&handle, &name)?.1,
+            ThumbSource::Url => data,
+        };
+        let jpeg = hejka_core::shrink::thumbnail(&data, THUMB_EDGE)?;
+        Ok(data_url(media::ImageKind::Jpeg, &jpeg))
+    })
+    .await?;
+    let files = app.state::<Files>();
+    let mut t = lock(&files.thumbs);
+    if t.len() >= MAX_THUMBS {
+        t.pop_front();
+    }
+    t.push_back((key, d.clone()));
+    Ok(d)
 }
 
 /// Katalog kopii i nazwa w folderze odebranych dla obrazka albo nagrania z pamięci programu
@@ -2828,6 +2937,16 @@ pub async fn open_avatar_editor(app: AppHandle, account: u32) -> Result<(), Stri
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn thumb_source_only_known_kinds() {
+        use super::ThumbSource;
+        assert_eq!(ThumbSource::parse("media"), Ok(ThumbSource::Media));
+        assert_eq!(ThumbSource::parse("image"), Ok(ThumbSource::Image));
+        assert_eq!(ThumbSource::parse("url"), Ok(ThumbSource::Url));
+        assert!(ThumbSource::parse("file").is_err());
+        assert!(ThumbSource::parse("").is_err());
+    }
 
     #[test]
     fn staged_images_lose_metadata() {

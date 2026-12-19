@@ -377,6 +377,7 @@ pub fn run() {
             omemo::open_omemo,
             omemo::omemo_target,
             files::image_preview,
+            files::image_thumb,
             files::avatars_map,
             files::avatar_image,
             files::avatar_set,

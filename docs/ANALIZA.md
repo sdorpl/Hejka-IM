@@ -1322,6 +1322,14 @@ bez cytatu, stylów i wycofania) tego samego kierunku i nadawcy, do 90 s od popr
 wiersza: duży obrazek, ‹ › (i przesunięcie palcem), licznik „2 / 4”, ⤓ bieżącego obrazka, miniatury. Kliknięcie –
 powiększenie z ‹ ›, ←/→ i licznikiem; galeria idzie za nim. Archiwum bez zmian (wiersze osobno). Menu wiersza
 (odpowiedź, wycofanie) dotyczy pierwszego obrazka grupy.
+Miniatury galerii (2026-12-19, zgłoszenie: zawieszenie przy 25 obrazkach na Linuksie): wcześniej każda miniatura
+ładowała pełny obrazek (`data:` do 8 MiB przez IPC, dekodowanie w pełnym rozmiarze), a `chat_image`/`chat_media`
+były komendami synchronicznymi (wątek główny). Teraz pasek woła `image_thumb` (`kind`: `media` / `image` / `url`
+z `account`; inne źródło – błąd, test `thumb_source_only_known_kinds`) dopiero dla miniatur widocznych w pasku
+(IntersectionObserver); program dekoduje obrazek w wątku puli (`hejka_core::shrink::thumbnail`, limity dekodera
+jak przy zmniejszaniu, test `thumbnail_small_jpeg_keeps_aspect`), najwyżej dwa naraz, i oddaje JPEG o dłuższym
+boku 160 px. Błąd miniatury – pełny obrazek. Do czasu pokazania obrazka jego miejsce ma animację ładowania
+(klasa `loading`; bez ruchu przy `prefers-reduced-motion`).
 
 Album (program 0.9.10, prośba użytkownika): sieć wtyczki z funkcją `image-album` (wymaga `images`; sprawdza
 `hejka-theme`) dostaje kilka obrazków wysłanych naraz formą „Obrazek” jednym zdarzeniem `send-images`
