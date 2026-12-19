@@ -747,6 +747,11 @@ zależności: własny klient HTTP/1.1 (`hejka-xmpp::http`, tokio + rustls), SHA-
 - ✅ Obrazek w rozmowie (podgląd odnośnika, obrazek sieci wtyczki, odebrany plik) – kliknięcie otwiera go na całe okno
   (kliknięcie obrazka – rozmiar rzeczywisty; tło, ✕, Esc, Wstecz – zamyka); ⤓ na obrazku i w powiększeniu pobiera go
   do folderu odebranych (obrazki z pamięci programu – komenda `chat_file_save`, 2026-12-19).
+- ✅ Kilka obrazków wysłanych razem (osobne wiadomości tej samej osoby, do 90 s jedna po drugiej, bez tekstu między nimi)
+  – jeden dymek z pokazem slajdów (‹ ›, przesunięcie palcem, licznik, miniatury, ⤓ bieżącego obrazka; powiększenie
+  z ‹ › i ←/→). ☐ Wysyłka kilku obrazków jedną wiadomością sieci (np. Discord) – potrzebne rozszerzenie API wtyczek.
+- ✅ Poprawka: odebrany obrazek sieci z wtyczki pokazywał tekst `{media:…}`, gdy wiersz wyrysował się przed wczytaniem
+  listy sieci (start, wtyczka uruchamiana od nowa) – znacznik rozpoznawany bez niej (2026-12-19).
 - ✅ Transfery plików (`frmTransfers`, 450×563, Program → „Transfery plików”): lista z kierunkiem, stanem
   (Negocjacja, W trakcie, Zakończono, Przerwano, Błąd połączenia), postępem i prędkością; menu pozycji (Uruchom,
   Otwórz lokalizację pliku, Przerwij albo Usuń), „Folder odebranych”, „Usuń zakończone ▾” z „Zawsze usuwaj przy

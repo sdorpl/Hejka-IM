@@ -1221,6 +1221,18 @@ plik z odnośnikiem – `file_download`, obrazek z pamięci programu – `chat_f
 jako `obrazek-<8 znaków skrótu>.<rozszerzenie>`, na telefonie dalej do systemowych Pobranych; tylko nazwy nadane
 przez rdzeń – test `stored_chat_file_accepts_core_names_only`).
 
+Galeria (2026-12-19, prośba użytkownika): sieci i XMPP wysyłają każdy obrazek osobną wiadomością, więc okno łączy
+kolejne wiersze z samym obrazkiem (`{media:…}` obrazka, `{image:…}`, odnośnik do obrazka przy włączonych podglądach;
+bez cytatu, stylów i wycofania) tego samego kierunku i nadawcy, do 90 s od poprzedniego, w jeden dymek pierwszego
+wiersza: duży obrazek, ‹ › (i przesunięcie palcem), licznik „2 / 4”, ⤓ bieżącego obrazka, miniatury. Kliknięcie –
+powiększenie z ‹ ›, ←/→ i licznikiem; galeria idzie za nim. Archiwum bez zmian (wiersze osobno). Menu wiersza
+(odpowiedź, wycofanie) dotyczy pierwszego obrazka grupy.
+
+Tekst `{media:…}` zamiast obrazka (poprawka 2026-12-19, zgłoszenie użytkownika): okno pokazywało obrazek tylko dla
+kontaktu sieci z wczytanej listy sieci (`protocol_list`); wiersz wyrysowany przed nią albo w czasie ponownego
+uruchamiania wtyczki zostawał tekstem. Znacznik nadaje tylko rdzeń, więc rozpoznawany jest bez listy sieci,
+a po jej wczytaniu rozmowa rysuje się od nowa (obrazki `{image:…}`).
+
 Dysk GG – odnośnik `https://www.gg.pl/dysk/<id>/<nazwa>` (prawdziwy serwer, 2026-12-13): bezpośredni plik
 `https://p.gg.pl/p/d/<id>/<nazwa>` bez ciasteczka daje 403 `{"errorMsg":"publink managed page not visited"}` –
 strona pliku ładuje ramkę `https://p.gg.pl/p/c/<id>/<nazwa>` (`edbox_cookie_path`), która ustawia ciasteczko

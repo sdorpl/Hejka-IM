@@ -27,6 +27,8 @@ async function load() {
     applyChatFont();
     view.ownJids = Object.fromEntries(accounts.map((a) => [a.id, a.jid]));
     Hejka.protocolsReady.then(loadTrees);
+    // Obrazki sieci z wtyczek (`images`) zależą od listy sieci – wiersze wyrysowane przed nią od nowa.
+    Hejka.protocolsReady.then(() => { if (current()) refreshMessages(); });
   } catch (e) {
     notice(e);
   }
@@ -120,7 +122,7 @@ function isNext(c, line, prev) {
     && prev.incoming === line.incoming && Math.abs(line.time - prev.time) < NEXT_WITHIN);
 }
 
-function lineNode(c, line, prev, link) {
+function lineNode(c, line, prev, link, group) {
   const values = { time: time(line.time), date: smartDate(line.time) };
   if (line.system) {
     return fragment("message-info", { values, slots: { text: line.body }, cls: "msg system" });
@@ -149,6 +151,7 @@ function lineNode(c, line, prev, link) {
   }
   const text = line.retracted
     ? [h("span", { class: "msg-retracted" }, "Wiadomość wycofana")]
+    : group ? [galleryNode(group), reactionsNode(c, line)]
     : [quoteNode(c, line), ...(line.styles ? styledNodes(line.body, line.styles) : bodyNodes(c, line.body, link)),
       attachmentNode(c, line), reactionsNode(c, line)];
   const el = fragment(next ? [nextName, ...names] : names, {
@@ -521,12 +524,14 @@ function mediaNode(name, ext, link) {
   const audio = !/^(png|jpg|gif|webp)$/.test(ext);
   if (audio) return h("div", { class: "attachment attachment-voice" }, voicePlayer(name, link));
   const save = link ? () => downloadFrom(link.c, link.url) : () => saveStored(name, true);
-  return h("div", { class: "attachment" }, chatImage(() => invoke("chat_media", { name }), save));
+  return h("div", { class: "attachment" }, chatImage(imageItem(() => invoke("chat_media", { name }), save)));
 }
 
-// ------------------------------------------------------------------ obrazki: powiększenie i pobieranie
+// ------------------------------------------------------------------ obrazki: powiększenie, pobieranie, galeria
 // Ponad wzór: kliknięcie obrazka w rozmowie otwiera go na całe okno (kliknięcie obrazka – rozmiar
 // rzeczywisty i z powrotem, tło, ✕, Esc albo Wstecz – zamyka); ⤓ jak przy wiadomości głosowej.
+// Kilka obrazków wysłanych razem (osobne wiadomości tej samej osoby, jedna po drugiej) – jeden dymek
+// z pokazem slajdów (‹ ›, licznik, miniatury), ⤓ pobiera bieżący obrazek; powiększenie też przewija.
 
 const downloadFrom = (c, url) => invoke("file_download", { account: c.account, jid: c.jid, url }).catch(notice);
 
@@ -546,17 +551,23 @@ function saveIcon(save, cls) {
     } }, "⤓");
 }
 
-/** Obrazek w dymku: `load()` daje adres `data:`; `save` – pobieranie (⤓ na obrazku, gdy `icon`, i w powiększeniu);
- *  `missing` – napis, gdy obrazka nie ma (bez niego – nic). */
-function chatImage(load, save, { alt = "Obrazek", icon = true, missing = "[obrazek niedostępny]" } = {}) {
-  const img = h("img", { class: "attachment-image chat-image", alt, title: "Powiększ" });
+/** Obrazek dymku albo galerii: `load()` daje adres `data:` (wołane raz, wynik zapamiętany), `save` – pobieranie. */
+function imageItem(load, save, alt = "Obrazek") {
+  let pending = null;
+  return { alt, save, src: () => (pending ||= load()) };
+}
+
+/** Obrazek w dymku: ⤓ na obrazku, gdy `icon` (i zawsze w powiększeniu); `missing` – napis, gdy obrazka
+ *  nie ma (pusty – nic). */
+function chatImage(item, { icon = true, missing = "[obrazek niedostępny]" } = {}) {
+  const img = h("img", { class: "attachment-image chat-image", alt: item.alt, title: "Powiększ" });
   img.addEventListener("click", (ev) => {
     ev.stopPropagation();
-    openImage(img.src, alt, save);
+    openImage([item], 0);
   });
   const box = h("div", { class: "attachment-image-box", hidden: true },
-    h("span", { class: "attachment-image-frame" }, img, save && icon ? saveIcon(save, "image-get") : null));
-  load()
+    h("span", { class: "attachment-image-frame" }, img, item.save && icon ? saveIcon(item.save, "image-get") : null));
+  item.src()
     .then((src) => {
       img.src = src;
       box.hidden = false;
@@ -565,37 +576,193 @@ function chatImage(load, save, { alt = "Obrazek", icon = true, missing = "[obraz
   return box;
 }
 
+/** Obrazek na miejscu `img` z elementu galerii; brak – napis zamiast. */
+function showItem(img, item, failed) {
+  img.removeAttribute("src");
+  img.alt = item.alt;
+  img.classList.remove("missing");
+  item.src()
+    .then((src) => {
+      if (img.dataset.want !== String(item.n)) return;
+      img.src = src;
+    })
+    .catch(() => {
+      if (img.dataset.want !== String(item.n)) return;
+      img.classList.add("missing");
+      if (failed) failed();
+    });
+  img.dataset.want = String(item.n);
+}
+
+/** Kilka obrazków w jednym dymku – pokaz slajdów. */
+function galleryNode(items) {
+  items.forEach((it, n) => { it.n = n; });
+  let at = 0;
+  const img = h("img", { class: "attachment-image gallery-main", alt: "", title: "Powiększ" });
+  const count = h("span", { class: "gallery-count" });
+  const save = saveIcon(() => items[at].save(), "image-get");
+  const thumbs = items.map((it, n) => {
+    const t = h("img", { alt: it.alt });
+    it.src().then((src) => { t.src = src; }).catch(() => { t.classList.add("missing"); });
+    return h("button", { type: "button", class: "gallery-thumb", title: `Obrazek ${n + 1}`,
+      onclick: (ev) => {
+        ev.stopPropagation();
+        go(n);
+      } }, t);
+  });
+  const go = (n) => {
+    at = (n + items.length) % items.length;
+    showItem(img, items[at]);
+    count.textContent = `${at + 1} / ${items.length}`;
+    thumbs.forEach((t, i) => t.classList.toggle("active", i === at));
+    if (thumbs[at].scrollIntoView) thumbs[at].scrollIntoView({ block: "nearest", inline: "nearest" });
+  };
+  const arrow = (cls, label, d) => h("button", { type: "button", class: `button gallery-arrow ${cls}`, title: label, "aria-label": label,
+    onclick: (ev) => {
+      ev.stopPropagation();
+      go(at + d);
+    } }, d < 0 ? "‹" : "›");
+  img.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    openImage(items, at, go);
+  });
+  swipe(img, (d) => go(at + d));
+  const node = h("div", { class: "attachment attachment-gallery" },
+    h("div", { class: "gallery-stage" }, img, arrow("gallery-prev", "Poprzedni obrazek", -1),
+      arrow("gallery-next", "Następny obrazek", 1), count, save),
+    h("div", { class: "gallery-thumbs" }, ...thumbs));
+  go(0);
+  return node;
+}
+
+/** Przesunięcie palcem w bok po `el` (co najmniej 40 px): `fn(-1)` – poprzedni, `fn(1)` – następny. */
+function swipe(el, fn) {
+  let x0 = null;
+  el.addEventListener("touchstart", (ev) => { x0 = ev.touches.length === 1 ? ev.touches[0].clientX : null; }, { passive: true });
+  el.addEventListener("touchend", (ev) => {
+    if (x0 === null) return;
+    const dx = ev.changedTouches[0].clientX - x0;
+    x0 = null;
+    if (Math.abs(dx) >= 40) fn(dx < 0 ? 1 : -1);
+  }, { passive: true });
+}
+
+let viewerKeys = null;
 function closeImage() {
   const v = document.getElementById("image-viewer");
   if (!v) return false;
   v.remove();
+  viewerKeys = null;
   return true;
 }
 
-function openImage(src, alt, save) {
-  if (!src) return;
+/** Powiększenie obrazka `items[at]`; przy kilku – ‹ ›, ←/→ i przesunięcie palcem; `moved(n)` – galeria idzie za nim. */
+function openImage(items, at, moved) {
   closeImage();
-  const img = h("img", { src, alt, title: "Rozmiar rzeczywisty" });
-  const node = h("div", { id: "image-viewer", role: "dialog", "aria-label": alt, onclick: closeImage }, img,
-    h("div", { class: "image-viewer-tools" },
-      save ? saveIcon(save, "image-viewer-get") : null,
+  items.forEach((it, n) => { it.n = n; });
+  const many = items.length > 1;
+  const img = h("img", { alt: "", title: "Rozmiar rzeczywisty" });
+  const count = h("span", { class: "image-viewer-count", hidden: !many });
+  const node = h("div", { id: "image-viewer", role: "dialog", onclick: closeImage });
+  const go = (n) => {
+    at = (n + items.length) % items.length;
+    node.classList.remove("actual");
+    node.setAttribute("aria-label", items[at].alt);
+    showItem(img, items[at]);
+    count.textContent = `${at + 1} / ${items.length}`;
+    if (moved) moved(at);
+  };
+  const arrow = (cls, label, d) => h("button", { type: "button", class: `button image-viewer-arrow ${cls}`, title: label,
+    "aria-label": label, onclick: (ev) => {
+      ev.stopPropagation();
+      go(at + d);
+    } }, d < 0 ? "‹" : "›");
+  node.append(img,
+    many ? arrow("prev", "Poprzedni obrazek (←)", -1) : "",
+    many ? arrow("next", "Następny obrazek (→)", 1) : "",
+    h("div", { class: "image-viewer-tools", onclick: (ev) => ev.stopPropagation() }, count,
+      items.some((it) => it.save) ? saveIcon(() => items[at].save && items[at].save(), "image-viewer-get") : null,
       h("button", { type: "button", class: "button", title: "Zamknij (Esc)", "aria-label": "Zamknij", onclick: closeImage }, "✕")));
   img.addEventListener("click", (ev) => {
     ev.stopPropagation();
     node.classList.toggle("actual");
     img.title = node.classList.contains("actual") ? "Dopasuj do okna" : "Rozmiar rzeczywisty";
   });
+  if (many) swipe(node, (d) => go(at + d));
+  viewerKeys = many ? (d) => go(at + d) : null;
   document.body.append(node);
+  go(at);
 }
 
-// Esc zamyka powiększenie przed innymi obsługami (lista podpowiedzi, cytat, okno).
+// Esc zamyka powiększenie przed innymi obsługami (lista podpowiedzi, cytat, okno); ←/→ – sąsiednie obrazki.
 document.addEventListener("keydown", (ev) => {
-  if (ev.key === "Escape" && closeImage()) {
-    ev.preventDefault();
-    ev.stopImmediatePropagation();
-  }
+  if (!document.getElementById("image-viewer")) return;
+  if (ev.key === "Escape") closeImage();
+  else if ((ev.key === "ArrowLeft" || ev.key === "ArrowRight") && viewerKeys) viewerKeys(ev.key === "ArrowLeft" ? -1 : 1);
+  else return;
+  ev.preventDefault();
+  ev.stopImmediatePropagation();
 }, true);
 Hejka.onBack(closeImage);
+
+// Grupy obrazków: wiersz z samym obrazkiem (znacznik `{media:}` / `{image:}` albo odnośnik do obrazka), ten sam
+// kierunek i nadawca, do `GROUP_WITHIN` s od poprzedniego – razem w galerii pierwszego wiersza.
+const GROUP_WITHIN = 90;
+const LONE_IMAGE = /^\{image:([0-9a-f]{40}\.(?:png|jpg|gif|webp))\}$/;
+
+const imagePreviews = () => !view.settings || !view.settings.transfers || view.settings.transfers.image_previews !== false;
+
+/** Obrazek wiersza zawierającego tylko obrazek (z `link` – odnośnik pary do pobrania) albo `null`. */
+function lineImage(c, line, link) {
+  if (!line || line.system || line.retracted || line.styles || line.reply) return null;
+  const body = (line.body || "").trim();
+  let m = MEDIA_MARK.exec(body);
+  if (m) {
+    if (mediaKind(m[2]) !== "image") return null;
+    const name = m[1];
+    return imageItem(() => invoke("chat_media", { name }), link ? () => downloadFrom(link.c, link.url) : () => saveStored(name, true));
+  }
+  m = LONE_IMAGE.exec(body);
+  if (m) {
+    const name = m[1];
+    return imageItem(() => invoke("chat_image", { name }), () => saveStored(name, false));
+  }
+  if (!LONE_URL.test(body) || !imagePreviews()) return null;
+  try {
+    if (!IMAGE_EXT.test(new URL(body).pathname)) return null;
+  } catch {
+    return null;
+  }
+  return imageItem(() => invoke("image_preview", { account: c.account, url: body }), () => downloadFrom(c, body), urlFileName(body));
+}
+
+/** Czy `line` może dołączyć do grupy obrazków, którą kończy `prev`. */
+function groupsWith(c, prev, line) {
+  return Boolean(prev && lineImage(c, prev) && lineImage(c, line) && prev.incoming === line.incoming
+    && (prev.resource || "") === (line.resource || "") && Math.abs(line.time - prev.time) <= GROUP_WITHIN);
+}
+
+/** Grupy w rozmowie (bez wierszy schowanych w parach): `first` – id pierwszego → elementy galerii,
+ *  `hidden` – id pozostałych. */
+function imageGroups(c, pairs) {
+  const first = new Map();
+  const hidden = new Set();
+  let run = [];
+  const close = () => {
+    if (run.length > 1) {
+      first.set(run[0].id, run.map((l) => lineImage(c, l, pairs.links.get(l.id))));
+      run.slice(1).forEach((l) => hidden.add(l.id));
+    }
+    run = [];
+  };
+  for (const l of c.lines) {
+    if (pairs.hidden.has(l.id)) continue;
+    if (!(run.length && groupsWith(c, run[run.length - 1], l))) close();
+    if (lineImage(c, l)) run.push(l);
+  }
+  close();
+  return { first, hidden };
+}
 
 /** „Pobierz” dla pliku połączonego z odnośnikiem (do folderu odebranych, jak karta odnośnika). */
 function downloadButton(link) {
@@ -739,7 +906,7 @@ function mediaOf(line) {
 function mediaPairs(c) {
   const links = new Map();
   const hidden = new Set();
-  if (c.room || !Hejka.protocolOf(c.jid)) return { links, hidden };
+  if (c.room) return { links, hidden };
   c.lines.forEach((l, i) => {
     const kind = mediaOf(l);
     if (!kind) return;
@@ -759,16 +926,18 @@ function mediaPairs(c) {
 
 /** Treść wiadomości z emotikonami; w rozmowach sieci z obrazkami – znaczniki zamienione na obrazki. */
 function bodyNodes(c, body, link) {
-  const media = body && !c.room && Hejka.protocolOf(c.jid) ? MEDIA_MARK.exec(body) : null;
+  // Znacznik nadaje tylko rdzeń (plik w pamięci programu) – bez czekania na listę sieci z wtyczek: wiersz
+  // wyrysowany przed jej wczytaniem (start, wtyczka uruchamiana od nowa) zostawał tekstem znacznika.
+  const media = body ? MEDIA_MARK.exec(body.trim()) : null;
   if (media) return [mediaNode(media[1], media[2], link)];
-  if (!body || !imagesNet(c) || !body.includes("{image:")) return [withEmoticons(body, "chat")];
+  if (!body || !body.includes("{image:") || !(imagesNet(c) || LONE_IMAGE.test(body.trim()))) return [withEmoticons(body, "chat")];
   const out = [];
   let last = 0;
   for (const m of body.matchAll(IMAGE_MARK)) {
     if (m.index > last) out.push(withEmoticons(body.slice(last, m.index), "chat"));
     const name = m[1];
     out.push(h("div", { class: "attachment" },
-      chatImage(() => invoke("chat_image", { name }), () => saveStored(name, false))));
+      chatImage(imageItem(() => invoke("chat_image", { name }), () => saveStored(name, false)))));
     last = m.index + m[0].length;
   }
   if (last < body.length) out.push(withEmoticons(body.slice(last), "chat"));
@@ -873,8 +1042,8 @@ function fileCard(c, url, name, image = false) {
     h("button", { type: "button", class: "button attachment-get", title: "Pobierz do folderu odebranych",
       onclick: () => downloadFrom(c, url) }, "Pobierz"));
   // Podgląd obrazka – „Pobierz” już jest w karcie, więc ⤓ tylko w powiększeniu.
-  if (image) card.prepend(chatImage(() => invoke("image_preview", { account: c.account, url }), () => downloadFrom(c, url),
-    { alt: name, icon: false, missing: "" }));
+  if (image) card.prepend(chatImage(imageItem(() => invoke("image_preview", { account: c.account, url }), () => downloadFrom(c, url), name),
+    { icon: false, missing: "" }));
   return card;
 }
 
@@ -1370,13 +1539,14 @@ function renderMessages() {
     const top = olderNode(c);
     if (top) nodes.push(top);
     const pairs = mediaPairs(c);
+    const groups = imageGroups(c, pairs);
     let prev = null;
     c.lines.forEach((l, i) => {
       if (c.first_unread && l.id === c.first_unread && i > 0) nodes.push(newMessagesNode());
-      if (pairs.hidden.has(l.id)) return;
+      if (pairs.hidden.has(l.id) || groups.hidden.has(l.id)) return;
       const day = dayNode(l, prev);
       if (day) nodes.push(day);
-      nodes.push(lineNode(c, l, prev, pairs.links.get(l.id)));
+      nodes.push(lineNode(c, l, prev, pairs.links.get(l.id), groups.first.get(l.id)));
       prev = l;
     });
     // Pusta rozmowa – zachęta zamiast pustego pola (widoczna tylko w nowym interfejsie telefonu, chat.css; M3.8).
@@ -2090,7 +2260,8 @@ function appendLine(c, line) {
   if (key(c) === view.active) {
     const box = $("#messages");
     // Plik i jego odnośnik (para – `mediaPairs`): cały widok od nowa, żeby powstał jeden dymek.
-    if (prev && ((mediaOf(line) && linkOf(prev)) || (linkOf(line) && mediaOf(prev)))) {
+    // Kolejny obrazek tej samej osoby – do galerii poprzedniego dymka.
+    if (prev && ((mediaOf(line) && linkOf(prev)) || (linkOf(line) && mediaOf(prev)) || groupsWith(c, prev, line))) {
       if (!line.incoming) stickToEnd = true;
       refreshMessages();
       renderStatus();
