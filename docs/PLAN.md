@@ -768,6 +768,8 @@ zależności: własny klient HTTP/1.1 (`hejka-xmpp::http`, tokio + rustls), SHA-
 - ✖ Przechwytywanie ekranu (`frmPos`): WebView nie ma przenośnego dostępu do ekranu (Wayland, Android) – zamiast
   tego wklejanie obrazka ze schowka.
 - ✖ Wysyłka przez chmurę (Dropbox, OneDrive w `frmDeliveryType`) – usługi zewnętrzne z kontami użytkownika.
+  Zamiast tego od 0.9.10 formy doręczenia wtyczek (`plugin.upload`, np. wtyczka „Gofile”) – niżej, „Forma
+  doręczenia plików wtyczki”.
 
 ## Etap 7 – wiele kont, import/eksport, odnośniki ✅
 
@@ -961,6 +963,27 @@ Prośba użytkownika (2026-12-19): suwaki „Kolorystyka stylizacji okien” w �
 dopiero po Zastosuj. Teraz okna przeliczają skórkę od razu (`skin_colors_preview` – kolorystyka chwilowa
 w rdzeniu, bez zapisu ustawień); OK/Zastosuj zapisuje, Anuluj i zamknięcie okna wracają do zapisanej.
 Zrzut `wyglad` 91 (sprawdza, że przed OK plik ustawień jest bez zmian).
+
+### Forma doręczenia plików wtyczki (od 0.9.10) ✅
+
+Zgłoszenie użytkownika (2026-12-19): wtyczka „Gofile” (repozytorium `Hejka-IM-Gofile`) nie instalowała się
+na 0.9.9 („unknown field `upload`”) – jej API było opisane tylko w gałęzi SDK, program go nie miał.
+- ✅ Opis wtyczki: pole `plugin.upload` (`label` do 32 znaków, `description` do 120) razem z uprawnieniem
+  `files.upload` (API 3, tylko wtyczki JS, wymaga listy `http`); instalator pokazuje uprawnienie i hosty.
+- ✅ Okno „Forma doręczenia”: przyciski form włączonych wtyczek za formami programu (na telefonie – wiersze
+  listy); przy formie wtyczki okno otwiera się dla każdego pliku (nie tylko obrazków) i dla każdego konta, także
+  bez serwera plików i w sieciach bez plików (limit programu 100 MiB).
+- ✅ Przebieg: zdarzenie `file-upload` tylko dla tej wtyczki → `file-upload-send` (program wysyła plik
+  `multipart/form-data` – `hejka_xmpp::http::upload_form`, porcjami, z postępem i przerwaniem, tylko `https` na
+  host z `plugin.http`, bez przekierowań; wtyczka nie widzi treści pliku, dostaje odpowiedź z każdym kodem) →
+  `file-upload-done` (wiadomość „tekst” + odnośnik albo „nazwa, rozmiar: odnośnik”; wiersz w rozmowie
+  i archiwum, w pokoju z kopii serwera) albo `file-upload-error` („wtyczka: powód” i „Ponów”). Każdy krok
+  wtyczki do 60 s, inaczej „wtyczka nie odpowiedziała na czas”; najwyżej 16 wysyłek naraz; „Usuń” w oknie
+  transferów przerywa i wysyła `file-upload-cancel`; „Ponów” – tą samą formą.
+- ✅ Testy: `api3_upload_form` (opis), `upload_form_sends_multipart_and_returns_any_status` (klient HTTP),
+  `file_upload_actions_are_checked` (granica akcji), `plugin_upload_message_and_retry`; test okna
+  `wtyczki-pliki` (wtyczka „Gofile”, serwer testowy zamiast gofile.io przez `HEJKA_TEST_PLUGIN_HTTP`).
+  `tools/screenshots.sh` przyjmuje osobny katalog wyników (`HEJKA_SCREENSHOTS_OUT`) dla równoległych przebiegów.
 
 ### Wpisy „Powiadomień” do rozmowy w programie, działania strony wtyczki (od 0.9.9) ✅
 

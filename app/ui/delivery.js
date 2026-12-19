@@ -1,10 +1,11 @@
 // Forma doręczenia (wzór: frmDeliveryType): podgląd obrazka, nawigacja po plikach, „Wyślij jako:”
-// Obrazek / Plik / URL / Bezpośrednio (Jingle – rozwinięcie wzoru). Chmura (Dropbox, OneDrive) – ✖ (usługi zewnętrzne, docs/PLAN.md).
+// Obrazek / Plik / URL / Bezpośrednio (Jingle – rozwinięcie wzoru). Chmura (Dropbox, OneDrive) – ✖ (usługi zewnętrzne, docs/PLAN.md);
+// zamiast niej formy doręczenia wtyczek (od 0.9.10, `plugin.upload`) – za formami programu.
 "use strict";
 
 const { invoke, listen, $, h, notice } = Hejka;
 const appWindow = window.__TAURI__.window.getCurrentWindow();
-const view = { target: null, i: 0, sent: new Set(), info: null };
+const view = { target: null, i: 0, sent: new Set(), info: null, forms: [] };
 
 function size(n) {
   if (n < 1024) return `${n} B`;
@@ -38,6 +39,10 @@ async function render() {
   $("#as-file").disabled = !info.file;
   $("#as-url").disabled = !info.url;
   $("#as-direct").hidden = !info.direct;
+  // Bez żadnej formy programu (np. sieć bez plików) zostają formy wtyczek.
+  if (!info.available && view.forms.length) {
+    for (const sel of ["#as-image", "#as-file", "#as-url"]) $(sel).disabled = true;
+  }
   const img = $("#delivery-image");
   img.removeAttribute("src");
   if (f.image && !f.too_big) {
@@ -52,12 +57,17 @@ async function render() {
 
 async function send(delivery) {
   const t = view.target;
-  // Jeden wybór dla wszystkich plików (Obrazek – tylko obrazki; pozostałe jako plik).
+  // Jeden wybór dla wszystkich plików (Obrazek – tylko obrazki; pozostałe jako plik). Forma wtyczki –
+  // { plugin }: każdy plik osobną wysyłką tej wtyczki.
   for (const f of t.files) {
     if (view.sent.has(f.id)) continue;
     const d = delivery === "image" && (!f.image || f.too_big) ? "file" : delivery;
     try {
-      await invoke("file_send", { account: t.account, jid: t.jid, id: f.id, delivery: d });
+      if (typeof d === "object") {
+        await invoke("file_send_plugin", { account: t.account, jid: t.jid, id: f.id, plugin: d.plugin });
+      } else {
+        await invoke("file_send", { account: t.account, jid: t.jid, id: f.id, delivery: d });
+      }
       view.sent.add(f.id);
     } catch (e) {
       notice(e);
@@ -107,10 +117,27 @@ function mobileLayout() {
     h("h2", { class: "m-section" }, "Wyślij jako"), forms.el] });
   // Wstecz systemu na dnie – jak „‹”: Anuluj (pliki przygotowane do wysyłki są usuwane).
   Hejka.onBack(() => { if (v.depth() > 1) return false; cancel(); return true; });
-  deliveryForms = () => forms.update(DELIVERY_FORMS.filter(([, sel]) => !$(sel).hidden));
+  deliveryForms = () => forms.update(DELIVERY_FORMS.concat(pluginForms()).filter(([, sel]) => !$(sel).hidden));
   deliveryForms();
 }
 Hejka.m.whenActive(mobileLayout);
+
+/** Wiersze form wtyczek dla układu telefonu (jak DELIVERY_FORMS). */
+function pluginForms() {
+  return view.forms.map((f, i) => [{ plugin: f.plugin }, `#as-plugin-${i}`, f.label, f.description || "Forma doręczenia wtyczki", "transfers"]);
+}
+
+/** Przyciski form doręczenia wtyczek w pasku „Wyślij jako:” – za formami programu. */
+function showPluginForms() {
+  for (const b of document.querySelectorAll(".delivery-plugin")) b.remove();
+  const before = $("#delivery-bar .spacer");
+  view.forms.forEach((f, i) => {
+    const b = h("button", { type: "button", class: "button delivery-plugin", id: `as-plugin-${i}`,
+      title: f.description || f.label }, f.label);
+    b.addEventListener("click", () => send({ plugin: f.plugin }));
+    before.before(b);
+  });
+}
 
 async function load() {
   view.target = await invoke("delivery_target").catch(() => null);
@@ -118,6 +145,8 @@ async function load() {
   view.sent = new Set();
   if (!view.target) { appWindow.close(); return; }
   view.info = await invoke("file_upload_info", { account: view.target.account }).catch(() => null);
+  view.forms = await invoke("plugin_upload_forms").catch(() => []);
+  showPluginForms();
   render();
 }
 listen("delivery-target", load);

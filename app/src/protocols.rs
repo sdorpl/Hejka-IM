@@ -508,7 +508,7 @@ fn test_plugin_http_from(
     (data_dir.is_some_and(|d| !d.is_empty()) && a.ip().is_loopback() && a.port() != 0).then_some(a)
 }
 
-fn test_plugin_http() -> Option<std::net::SocketAddr> {
+pub(crate) fn test_plugin_http() -> Option<std::net::SocketAddr> {
     if cfg!(mobile) {
         return None;
     }

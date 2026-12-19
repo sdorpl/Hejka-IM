@@ -1118,6 +1118,25 @@ pub enum Action {
         payload: Option<hejka_xmpp::XmlElement>,
         error: bool,
     },
+    /// Forma doręczenia (od 0.9.10): program wysyła plik wysyłki `upload` formularzem na `url`.
+    FileUploadSend {
+        upload: u64,
+        url: String,
+        host: String,
+        form: hejka_xmpp::http::Form,
+        max: usize,
+    },
+    /// Koniec wysyłki: rozmówca dostaje `text` i odnośnik `url`.
+    FileUploadDone {
+        upload: u64,
+        url: String,
+        text: Option<String>,
+    },
+    /// Wysyłka nieudana – komunikat z powodem i „Ponów”.
+    FileUploadError {
+        upload: u64,
+        text: String,
+    },
 }
 
 /// Okno programu otwierane przez wtyczkę (`open`, API 3).
@@ -1163,6 +1182,9 @@ impl Action {
             Action::Tab { .. } => Permission::TabsWrite,
             Action::PlaySound { .. } => Permission::Sound,
             Action::HttpGet { .. } | Action::HttpPost { .. } => Permission::Http,
+            Action::FileUploadSend { .. }
+            | Action::FileUploadDone { .. }
+            | Action::FileUploadError { .. } => Permission::FilesUpload,
             Action::FilterRegister { phase } => phase.permission(),
             Action::NowPlaying(_) => Permission::Tune,
             Action::XmppIq { .. } | Action::XmppMessage { .. } | Action::XmppIqReply { .. } => {
@@ -1384,6 +1406,57 @@ fn http_url(raw: &str) -> Result<(String, String), String> {
         return Err("„url”: nazwa serwera, nie adres IP".into());
     }
     Ok((url.to_string(), url.host.to_ascii_lowercase()))
+}
+
+/// Numer wysyłki formy doręczenia (`upload`).
+fn upload_arg(args: &Value) -> Result<u64, String> {
+    args.get("upload")
+        .and_then(Value::as_u64)
+        .ok_or_else(|| "„upload” musi być numerem wysyłki".into())
+}
+
+/// Nagłówek żądania formy doręczenia: `Authorization`, `Accept`, `Accept-Language` albo `X-*`.
+fn upload_header_ok(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    let token = !name.is_empty()
+        && name.len() <= 64
+        && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
+    token
+        && (matches!(
+            lower.as_str(),
+            "authorization" | "accept" | "accept-language"
+        ) || (lower.starts_with("x-") && lower.len() > 2 && !lower.starts_with("x-forwarded")))
+}
+
+/// Pary `{ nazwa: tekst }` (pola formularza albo nagłówki) – najwyżej `limit`, każda sprawdzona.
+fn pairs_arg(
+    args: &Value,
+    key: &str,
+    limit: usize,
+    ok: impl Fn(&str, &str) -> bool,
+) -> Result<Vec<(String, String)>, String> {
+    let map = match args.get(key) {
+        None | Some(Value::Null) => return Ok(Vec::new()),
+        Some(Value::Object(m)) => m,
+        Some(_) => return Err(format!("„{key}” musi być obiektem {{ nazwa: tekst }}")),
+    };
+    if map.len() > limit {
+        return Err(format!("„{key}”: najwięcej {limit} wpisów"));
+    }
+    map.iter()
+        .map(|(n, v)| {
+            let v = v.as_str().ok_or_else(|| {
+                format!("„{key}.{}” musi być tekstem", contact::clean_text(n, 40))
+            })?;
+            if !ok(n, v) {
+                return Err(format!(
+                    "„{key}”: niedozwolony wpis „{}”",
+                    contact::clean_text(n, 40)
+                ));
+            }
+            Ok((n.clone(), v.to_owned()))
+        })
+        .collect()
 }
 
 /// Sprawdza akcję wtyczki: wersja API, rozmiar, nazwa, argumenty i uprawnienie.
@@ -1804,6 +1877,77 @@ pub fn parse_action(granted: &[Permission], request: &Value) -> Result<Action, S
                 }
             }
         }
+        "file-upload-send" => {
+            let (url, host) = http_url(
+                &text_arg(a, "url", hejka_xmpp::http::MAX_URL, true)?.unwrap_or_default(),
+            )?;
+            let method = match text_arg(a, "method", 8, false)?.as_deref() {
+                None | Some("POST") => "POST",
+                Some("PUT") => "PUT",
+                Some(_) => return Err("„method”: „POST” albo „PUT”".into()),
+            };
+            let field = text_arg(a, "field", 64, false)?.unwrap_or_else(|| "file".into());
+            if !hejka_xmpp::http::form_field_ok(&field) {
+                return Err("„field”: litery, cyfry, „-”, „_”, „.”, do 64 znaków".into());
+            }
+            let fields = pairs_arg(a, "form", 16, |n, v| {
+                hejka_xmpp::http::form_field_ok(n) && v.len() <= 4096
+            })?;
+            let headers = pairs_arg(a, "headers", 8, |n, v| {
+                upload_header_ok(n) && hejka_xmpp::http::header_value_ok(v)
+            })?;
+            let max = match a.get("max") {
+                None | Some(Value::Null) => HTTP_DEFAULT,
+                Some(v) => v
+                    .as_u64()
+                    .filter(|n| (1..=HTTP_MAX as u64).contains(n))
+                    .ok_or_else(|| format!("„max”: od 1 do {HTTP_MAX} bajtów"))?
+                    as usize,
+            };
+            Action::FileUploadSend {
+                upload: upload_arg(a)?,
+                url,
+                host,
+                form: hejka_xmpp::http::Form {
+                    method: method.into(),
+                    field,
+                    fields,
+                    headers,
+                    file_name: String::new(),
+                    content_type: String::new(),
+                },
+                max,
+            }
+        }
+        "file-upload-done" => {
+            let url = text_arg(a, "url", hejka_xmpp::http::MAX_URL, true)?
+                .unwrap_or_default()
+                .trim()
+                .to_owned();
+            if !hejka_xmpp::http::Url::parse(&url).is_ok_and(|u| u.https) {
+                return Err("„url”: tylko adres https://".into());
+            }
+            let text = text_arg(a, "text", 500, false)?
+                .map(|t| contact::clean_text(&t, 500))
+                .filter(|t| !t.trim().is_empty());
+            Action::FileUploadDone {
+                upload: upload_arg(a)?,
+                url,
+                text,
+            }
+        }
+        "file-upload-error" => {
+            let text =
+                contact::clean_text(&text_arg(a, "text", 300, true)?.unwrap_or_default(), 300);
+            Action::FileUploadError {
+                upload: upload_arg(a)?,
+                text: if text.trim().is_empty() {
+                    "wysyłka nieudana".into()
+                } else {
+                    text
+                },
+            }
+        }
         other => {
             return Err(format!(
                 "nieznana akcja „{}”",
@@ -2100,6 +2244,44 @@ pub fn dispatch(
         return;
     };
     emit_event(app, plugins.recipients(perm, except), name, data);
+}
+
+/// Forma doręczenia wtyczki w oknie „Forma doręczenia” (API 3, od 0.9.10).
+#[derive(Debug, Clone, Serialize)]
+pub struct UploadFormView {
+    pub plugin: String,
+    pub label: String,
+    pub description: String,
+}
+
+/// Formy doręczenia włączonych wtyczek z zatwierdzonym `files.upload` (według identyfikatora).
+pub fn upload_forms(app: &AppHandle) -> Vec<UploadFormView> {
+    let Some(plugins) = app.try_state::<Plugins>() else {
+        return Vec::new();
+    };
+    plugins
+        .recipients(Some(Permission::FilesUpload), None)
+        .into_iter()
+        .filter_map(|id| {
+            let (_, p, _) = plugins.lib.plugin(&id).ok()?;
+            let u = p.upload?;
+            Some(UploadFormView {
+                plugin: id,
+                label: u.label,
+                description: u.description,
+            })
+        })
+        .collect()
+}
+
+#[tauri::command]
+pub fn plugin_upload_forms(app: AppHandle) -> Vec<UploadFormView> {
+    upload_forms(&app)
+}
+
+/// Zdarzenie formy doręczenia (`file-upload`, `file-upload-cancel`) tylko dla wtyczki `id`.
+pub fn upload_event(app: &AppHandle, id: &str, name: &'static str, data: Value) {
+    emit_event(app, vec![id.to_owned()], name, data);
 }
 
 /// Zdarzenie dla wskazanych wtyczek (okno listy przekazuje je do ich Workerów).
@@ -3580,6 +3762,41 @@ async fn execute(app: &AppHandle, id: &str, action: Action) -> Result<Value, Str
         Action::HttpGet { url, host, max } => {
             http_call(app, &plugins, id, &url, &host, max, None).await
         }
+        Action::FileUploadSend {
+            upload,
+            url,
+            host,
+            form,
+            max,
+        } => {
+            let (_, p, _) = plugins.lib.plugin(id).map_err(|e| e.to_string())?;
+            if !p.http_allowed(&host) {
+                return Err(format!(
+                    "serwer „{}” nie jest na liście „http” wtyczki",
+                    contact::clean_text(&host, 80)
+                ));
+            }
+            let r = crate::files::plugin_upload_send(app, id, upload, &url, form, max).await?;
+            Ok(json!({
+                "status": r.status,
+                "type": r.headers.iter().find(|(n, _)| n == "content-type")
+                    .map(|(_, v)| v.chars().take(255).collect::<String>()),
+                "body": String::from_utf8_lossy(&r.data),
+            }))
+        }
+        Action::FileUploadDone { upload, url, text } => {
+            crate::files::plugin_upload_done(app, id, upload, &url, text.as_deref())?;
+            Ok(Value::Null)
+        }
+        Action::FileUploadError { upload, text } => {
+            let name = plugins
+                .lib
+                .plugin(id)
+                .map(|(m, _, _)| m.name)
+                .unwrap_or_else(|_| id.to_owned());
+            crate::files::plugin_upload_error(app, id, upload, &format!("{name}: {text}"))?;
+            Ok(Value::Null)
+        }
         Action::HttpPost {
             url,
             host,
@@ -4366,6 +4583,119 @@ mod tests {
 
     fn req(name: &str, args: Value) -> Value {
         json!({ "api": 1, "name": name, "args": args })
+    }
+
+    #[test]
+    fn file_upload_actions_are_checked() {
+        let up = &[Permission::FilesUpload];
+        let ok = req(
+            "file-upload-send",
+            json!({ "upload": 7, "url": "https://upload.gofile.io/uploadfile",
+                "form": { "folderId": "abc" }, "headers": { "Authorization": "Bearer t" } }),
+        );
+        assert!(parse_action(&[], &ok).unwrap_err().contains("files.upload"));
+        match parse_action(up, &ok).unwrap() {
+            Action::FileUploadSend {
+                upload,
+                host,
+                form,
+                max,
+                ..
+            } => {
+                assert_eq!(
+                    (upload, host.as_str(), max),
+                    (7, "upload.gofile.io", HTTP_DEFAULT)
+                );
+                assert_eq!(
+                    (form.method.as_str(), form.field.as_str()),
+                    ("POST", "file")
+                );
+                assert_eq!(form.fields, [("folderId".to_owned(), "abc".to_owned())]);
+                assert_eq!(
+                    form.headers,
+                    [("Authorization".to_owned(), "Bearer t".to_owned())]
+                );
+            }
+            a => panic!("{a:?}"),
+        }
+        for bad in [
+            json!({ "url": "https://a.example/" }),
+            json!({ "upload": 1, "url": "http://a.example/" }),
+            json!({ "upload": 1, "url": "https://127.0.0.1/" }),
+            json!({ "upload": 1, "url": "https://a.example/", "method": "GET" }),
+            json!({ "upload": 1, "url": "https://a.example/", "field": "a b" }),
+            json!({ "upload": 1, "url": "https://a.example/", "headers": { "Cookie": "a" } }),
+            json!({ "upload": 1, "url": "https://a.example/", "headers": { "Host": "b" } }),
+            json!({ "upload": 1, "url": "https://a.example/", "headers": { "X-Forwarded-For": "b" } }),
+            json!({ "upload": 1, "url": "https://a.example/", "headers": { "X-A": "a\r\nB: c" } }),
+            json!({ "upload": 1, "url": "https://a.example/", "form": { "a\"": "b" } }),
+            json!({ "upload": 1, "url": "https://a.example/", "form": { "a": 1 } }),
+            json!({ "upload": 1, "url": "https://a.example/", "max": 0 }),
+        ] {
+            assert!(
+                parse_action(up, &req("file-upload-send", bad.clone())).is_err(),
+                "{bad}"
+            );
+        }
+        let many: serde_json::Map<String, Value> =
+            (0..17).map(|i| (format!("p{i}"), json!("v"))).collect();
+        assert!(
+            parse_action(
+                up,
+                &req(
+                    "file-upload-send",
+                    json!({ "upload": 1, "url": "https://a.example/", "form": many })
+                )
+            )
+            .is_err()
+        );
+        assert_eq!(
+            parse_action(
+                up,
+                &req(
+                    "file-upload-done",
+                    json!({ "upload": 3, "url": "https://gofile.io/d/Ab1", "text": "  " })
+                )
+            )
+            .unwrap(),
+            Action::FileUploadDone {
+                upload: 3,
+                url: "https://gofile.io/d/Ab1".into(),
+                text: None
+            }
+        );
+        assert!(
+            parse_action(
+                up,
+                &req(
+                    "file-upload-done",
+                    json!({ "upload": 3, "url": "javascript:alert(1)" })
+                )
+            )
+            .is_err()
+        );
+        assert!(
+            parse_action(
+                up,
+                &req(
+                    "file-upload-done",
+                    json!({ "upload": 3, "url": "https://a.example/", "text": "x".repeat(501) })
+                )
+            )
+            .is_err()
+        );
+        assert_eq!(
+            parse_action(
+                up,
+                &req("file-upload-error", json!({ "upload": 3, "text": "limit" }))
+            )
+            .unwrap(),
+            Action::FileUploadError {
+                upload: 3,
+                text: "limit".into()
+            }
+        );
+        assert!(parse_action(up, &req("file-upload-error", json!({ "upload": 3 }))).is_err());
     }
 
     #[test]

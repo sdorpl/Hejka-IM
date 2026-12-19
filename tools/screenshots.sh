@@ -48,6 +48,7 @@ wtyczki-stany|Wtyczki API 3: słuchany utwór, filtr opisu stanu („Słuchany u
 wtyczki-xmpp|Wtyczki API 3: własne rozszerzenie XMPP („Pukanie”)
 wtyczki-zaczepy|Wtyczki API 3: wiadomości między wtyczkami („Zaczepy”)
 wtyczki-nowosci|Wtyczki API 3: źródło powiadomień w widoku „Powiadomienia” („Nowości”)
+wtyczki-pliki|Wtyczki API 3: forma doręczenia plików wtyczki („Gofile” z ../Hejka-IM-Gofile, serwer testowy zamiast gofile.io)
 siec-wtyczki|Wtyczka protokołowa API 3: okno wtyczki z polem, obrazkiem i tabelą, zaczepy z wtyczką JS („Przekaźnik”)
 gg|Sieć GG
 wyglad|Wygląd systemowy, skórki, „Dostosuj wygląd”
@@ -74,7 +75,8 @@ for a in "$@"; do
     esac
 done
 case "$bin" in /*) ;; *) bin="$root/$bin" ;; esac  # część testu startuje program z innego katalogu
-out="$root/target/screenshots"
+# Osobny katalog wyników (HEJKA_SCREENSHOTS_OUT) – dwa przebiegi naraz nie mieszają zrzutów i danych.
+out="${HEJKA_SCREENSHOTS_OUT:-$root/target/screenshots}"
 # Przykłady wtyczek – repozytorium SDK obok (albo HEJKA_SDK).
 sdk="${HEJKA_SDK:-$root/../Hejka-IM-SDK}"
 [ -x "$bin" ] || { echo "Brak $bin – najpierw cargo build --release -p hejka-app" >&2; exit 1; }
@@ -2002,6 +2004,93 @@ kill "$pid"
 wait "$pid" 2>/dev/null || true
 grep -q 'Wpis numer 2' "$HEJKA_DATA_DIR/events.json" || fail "wpisy wtyczki nie zapisane w events.json"
 python3 -I -c 'import json,sys; f=sys.argv[1]; d=json.load(open(f)); d["plugins"]["nowosci"]["enabled"]=False; json.dump(d, open(f,"w"))' \
+    "$HEJKA_DATA_DIR/plugins.json"
+start_app
+}
+
+# Forma doręczenia plików wtyczki (od 0.9.10): wtyczka „Gofile” (repozytorium ../Hejka-IM-Gofile albo
+# HEJKA_GOFILE) wysyła plik przez program na serwer testowy (HEJKA_TEST_PLUGIN_HTTP – zamiast gofile.io),
+# rozmówca dostaje odnośnik. Bez repozytorium wtyczki scenariusz jest pomijany.
+sc_wtyczki_pliki() {
+echo "Wtyczki API 3: forma doręczenia plików"
+gofile="${HEJKA_GOFILE:-$root/../Hejka-IM-Gofile}"
+if [ ! -f "$gofile/gofile/addon.json" ]; then
+    echo "Uwaga: brak $gofile – scenariusz „wtyczki-pliki” pominięty" >&2
+    return 0
+fi
+python3 -I "$root/tools/pack-addon.py" "$gofile/gofile" "$out/gofile.hjk" >/dev/null
+from=$(($(wc -l <"$out/app.log" 2>/dev/null || echo 0) + 1))
+logged() { tail -n "+$from" "$out/app.log" | grep -q "$1"; }
+# Serwer testowy usługi: przyjmuje formularz z plikiem, zapisuje, co dostał, i odpowiada jak gofile.io.
+up_port=$((20000 + $$ % 20000))
+rm -f "$out/gofile-zadanie.txt"
+python3 -I - "$up_port" "$out/gofile-zadanie.txt" <<'PY' &
+import http.server, json, sys
+port, log = int(sys.argv[1]), sys.argv[2]
+class H(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+        with open(log, "w") as f:
+            f.write(f"{self.command} {self.path} {self.headers.get('Host')} {self.headers.get('Content-Type')}\n")
+            f.write(f"plik={b'filename=\"a.png\"' in body} png={b'\x89PNG' in body} dlugosc={len(body)}\n")
+        out = json.dumps({"status": "ok", "data": {"downloadPage": "https://gofile.io/d/Test123", "code": "Test123"}}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(out)))
+        self.end_headers()
+        self.wfile.write(out)
+    def log_message(self, *a):
+        pass
+http.server.HTTPServer(("127.0.0.1", port), H).serve_forever()
+PY
+up_pid=$!
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+fake_home="$out/dom"
+mkdir -p "$fake_home/.config/glib-2.0/settings"
+[ -f "$fake_home/a.png" ] || convert -size 320x200 gradient:'#f0a030'-'#6040c0' "$fake_home/a.png"
+cat >"$fake_home/.config/glib-2.0/settings/keyfile" <<'INI'
+[org/gtk/settings/file-chooser]
+startup-mode='cwd'
+window-size=(750, 545)
+INI
+real_home="$HOME"
+cd "$fake_home"
+export HOME="$fake_home" GSETTINGS_BACKEND=keyfile HEJKA_TEST_PLUGIN_HTTP="127.0.0.1:$up_port"
+start_app "$out/gofile.hjk"
+export HOME="$real_home"
+unset GSETTINGS_BACKEND
+cd "$root"
+wait_window "Instalator dodatków"
+shot 84a-gofile-instalator
+click 160 120
+$X key Return
+sleep 3
+grep -q '"files.upload"' "$HEJKA_DATA_DIR/plugins.json" || fail "wtyczka „Gofile” nie zainstalowana z uprawnieniem files.upload"
+wait_window "Hejka IM"
+click 150 300                    # lista (fokus)
+$X type "ola"
+sleep 0.5
+$X key Return
+wait_window "ola@hejka.test"
+click 72 303                     # „Wyślij plik”
+pick_first_file
+wait_window "Forma doręczenia"
+shot 84b-gofile-forma-doreczenia
+click 52 357                     # „Gofile” – forma wtyczki (drugi wiersz paska)
+sleep 4
+grep -q 'POST /uploadfile upload.gofile.io multipart/form-data' "$out/gofile-zadanie.txt" 2>/dev/null \
+    || fail "program nie wysłał pliku formularzem na serwer wtyczki"
+grep -q 'plik=True png=True' "$out/gofile-zadanie.txt" || fail "formularz bez pliku a.png"
+logged 'wtyczka gofile: wysłano a.png' || fail "wtyczka nie dostała odpowiedzi serwera"
+locate "ola@hejka.test"
+shot 84c-gofile-odnosnik-wyslany
+grep -rq 'https://gofile.io/d/Test123' "$HEJKA_DATA_DIR/archive" 2>/dev/null || fail "wiadomość z odnośnikiem nie zapisana w archiwum"
+kill "$up_pid" 2>/dev/null || true
+unset HEJKA_TEST_PLUGIN_HTTP
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+python3 -I -c 'import json,sys; f=sys.argv[1]; d=json.load(open(f)); d["plugins"]["gofile"]["enabled"]=False; json.dump(d, open(f,"w"))' \
     "$HEJKA_DATA_DIR/plugins.json"
 start_app
 }

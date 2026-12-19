@@ -2175,6 +2175,18 @@ Zestawienie formularzy i tekstów (`TFRMTRANSFERS.dfm`, `TFRMDELIVERYTYPE.dfm`, 
   `PUT`, potem wiadomość. „Obrazek” i „Plik” wysyłają odnośnik w treści z `jabber:x:oob` (jak Conversations
   i Gajim – inne programy pokazują podgląd), „URL” – sam odnośnik tekstem. Wysłana wiadomość trafia do archiwum
   jak zwykła.
+- **Formy doręczenia wtyczek** (od 0.9.10; rozwinięcie wzoru w miejsce chmur Dropbox/OneDrive z
+  `frmDeliveryType`): wtyczka JS z `plugin.upload` i uprawnieniem `files.upload` dodaje przycisk do „Formy
+  doręczenia”; przy takiej wtyczce okno otwiera się także dla zwykłych plików. Wybór → wpis transferu
+  (Negocjacja) i `file-upload` tylko dla tej wtyczki; wtyczka podaje adres, pole pliku, pola formularza
+  i nagłówki (`Authorization`, `Accept`, `Accept-Language`, `X-*`), a plik wysyła program
+  (`http::upload_form` – `multipart/form-data` z losową granicą, nazwa pliku oczyszczona, `Content-Type` po
+  treści i nazwie, bez przekierowań, tylko `https` na host z `plugin.http`). Wtyczka nigdy nie dostaje treści
+  pliku, tylko odpowiedź serwera; odnośnik z `file-upload-done` (tylko `https`) program wysyła jak zwykłą
+  wiadomość z okna. Granice: każdy krok wtyczki do 60 s, 16 wysyłek naraz, akcje tylko dla własnych wysyłek
+  i w dobrej kolejności (`file-upload-send` raz). Domyślny tekst bez nawiasu („nazwa, rozmiar: odnośnik”) – „B)”
+  w „(1,3 KB)” zamieniało się w emotkę. Test okna: `HEJKA_TEST_PLUGIN_HTTP` kieruje wysyłkę na lokalny serwer
+  (jak dla wtyczek sieci – tylko z osobnym katalogiem danych).
 - **Klient HTTP** (`hejka-xmpp::http`): `http` i `https` (rustls, certyfikaty systemu jak połączenie XMPP),
   przekierowania do 3, bez przejścia z `https` na `http`, limity czasu i rozmiaru, proxy z ustawień. Adresy
   lokalne i prywatne (pętla, sieci prywatne, link-local) są zablokowane – wyjątek tylko dla kont bez TLS (serwer

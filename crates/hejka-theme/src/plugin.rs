@@ -122,10 +122,14 @@ pub enum Permission {
     /// API 3: źródła powiadomień – wpisy w widoku „Powiadomienia” (`news-source`, `news-item`).
     #[serde(rename = "news")]
     News,
+    /// API 3 (od 0.9.10): własna forma doręczenia plików (`plugin.upload`) – program wysyła plik
+    /// na host z listy `http` (`file-upload-send`), wtyczka podaje odnośnik dla rozmówcy.
+    #[serde(rename = "files.upload")]
+    FilesUpload,
 }
 
 impl Permission {
-    pub const ALL: [Permission; 20] = [
+    pub const ALL: [Permission; 21] = [
         Permission::MessagesRead,
         Permission::MessagesSend,
         Permission::ContactsRead,
@@ -146,6 +150,7 @@ impl Permission {
         Permission::Tune,
         Permission::Xmpp,
         Permission::News,
+        Permission::FilesUpload,
     ];
 
     /// Najniższa wersja API, w której wtyczka może prosić o to uprawnienie.
@@ -158,7 +163,11 @@ impl Permission {
             | Permission::Sound
             | Permission::Http
             | Permission::MessagesFilter => 2,
-            Permission::ChatInfo | Permission::Tune | Permission::Xmpp | Permission::News => 3,
+            Permission::ChatInfo
+            | Permission::Tune
+            | Permission::Xmpp
+            | Permission::News
+            | Permission::FilesUpload => 3,
             _ => 1,
         }
     }
@@ -186,6 +195,7 @@ impl Permission {
             Permission::Tune => "tune",
             Permission::Xmpp => "xmpp",
             Permission::News => "news",
+            Permission::FilesUpload => "files.upload",
         }
     }
 
@@ -213,6 +223,9 @@ impl Permission {
             Permission::ChatInfo => "Dopisywanie informacji w oknie rozmowy",
             Permission::Tune => "Pokazywanie kontaktom słuchanego utworu",
             Permission::News => "Wpisy w widoku „Powiadomienia” (np. nowości z kanałów)",
+            Permission::FilesUpload => {
+                "Wysyłanie plików, które wybierzesz, na serwery z listy niżej (forma doręczenia)"
+            }
             Permission::Xmpp => {
                 "Własne rozszerzenia XMPP: zapytania i dane w wiadomościach (przestrzenie niżej)"
             }
@@ -654,7 +667,22 @@ pub struct Plugin {
     /// ([`hejka_core::xmpp_ns`]); razem z uprawnieniem `xmpp`.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub xmpp: Vec<String>,
+    /// Własna forma doręczenia plików (`plugin.upload`, API 3, od 0.9.10) – razem z `files.upload`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub upload: Option<UploadForm>,
 }
+
+/// Forma doręczenia wtyczki w oknie „Forma doręczenia”: napis przycisku i podpowiedź.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct UploadForm {
+    pub label: String,
+    pub description: String,
+}
+
+/// Najdłuższy napis formy doręczenia wtyczki.
+pub const MAX_UPLOAD_LABEL: usize = 32;
+/// Najdłuższy opis formy doręczenia wtyczki.
+pub const MAX_UPLOAD_DESCRIPTION: usize = 120;
 
 /// Własny odnośnik (wzór `RegExp` wtyczek): słowo pasujące do `pattern` okno rozmowy pokazuje jako
 /// odnośnik do `url` z wartościami pól wstawionymi w miejsca `{pole}`. Wzorzec to tekst dosłowny
@@ -903,6 +931,16 @@ struct RawPlugin {
     links: Vec<RawLink>,
     #[serde(default)]
     xmpp: Option<RawXmpp>,
+    #[serde(default)]
+    upload: Option<RawUpload>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawUpload {
+    label: String,
+    #[serde(default)]
+    description: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -1402,7 +1440,35 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
             "uprawnienie „xmpp” i lista „xmpp.namespaces” muszą występować razem",
         ));
     }
+    let upload = match raw.upload {
+        None => None,
+        Some(_) if raw.api < 3 => return Err(bad("plugin.upload wymaga API w wersji 3")),
+        Some(_) if protocol.is_some() => return Err(bad("plugin.upload – tylko wtyczki JS")),
+        Some(u) => {
+            let label = clean_text(&u.label, MAX_UPLOAD_LABEL, false);
+            if label.is_empty() {
+                return Err(bad("plugin.upload: brak napisu („label”)"));
+            }
+            if http.is_empty() {
+                return Err(bad(
+                    "plugin.upload wymaga listy hostów „http” (pliki idą tylko na te hosty)",
+                ));
+            }
+            let description = clean_text(
+                u.description.as_deref().unwrap_or_default(),
+                MAX_UPLOAD_DESCRIPTION,
+                false,
+            );
+            Some(UploadForm { label, description })
+        }
+    };
+    if upload.is_none() != !permissions.contains(&Permission::FilesUpload) {
+        return Err(bad(
+            "uprawnienie „files.upload” i pole „upload” muszą występować razem",
+        ));
+    }
     let plugin = Plugin {
+        upload,
         xmpp,
         links,
         icons,
@@ -2465,6 +2531,71 @@ mod tests {
             .unwrap_err()
             .to_string()
             .contains("najwięcej")
+        );
+    }
+
+    #[test]
+    fn api3_upload_form() {
+        let with = |api: u32, perms: &str, rest: &str| {
+            load(
+                &manifest(&format!(
+                    r#"{{"api":{api},"script":"plugin.js","permissions":{perms}{rest}}}"#
+                )),
+                &files(b"1;"),
+            )
+            .map(|(p, _)| p)
+        };
+        let ok = r#","http":["*.gofile.io"],"upload":{"label":"Gofile","description":"Plik na gofile.io"}"#;
+        let p = with(3, r#"["files.upload","http"]"#, ok).unwrap();
+        let u = p.upload.unwrap();
+        assert_eq!(
+            (u.label.as_str(), u.description.as_str()),
+            ("Gofile", "Plik na gofile.io")
+        );
+        assert!(p.permissions.contains(&Permission::FilesUpload));
+        // Sam napis wystarcza; za długi jest skracany.
+        let long = format!(
+            r#","http":["a.example"],"upload":{{"label":"{}"}}"#,
+            "x".repeat(40)
+        );
+        let u = with(3, r#"["files.upload","http"]"#, &long)
+            .unwrap()
+            .upload
+            .unwrap();
+        assert_eq!(u.label.chars().count(), MAX_UPLOAD_LABEL);
+        assert!(u.description.is_empty());
+        for (api, perms, rest, why) in [
+            (2, r#"["files.upload","http"]"#, ok, "uprawnienie"),
+            (3, r#"["http"]"#, ok, "razem"),
+            (
+                3,
+                r#"["files.upload","http"]"#,
+                r#","http":["a.example"]"#,
+                "razem",
+            ),
+            (
+                3,
+                r#"["files.upload"]"#,
+                r#","upload":{"label":"X"}"#,
+                "http",
+            ),
+            (
+                3,
+                r#"["files.upload","http"]"#,
+                r#","http":["a.example"],"upload":{"label":" "}"#,
+                "napisu",
+            ),
+        ] {
+            let e = with(api, perms, rest).unwrap_err().to_string();
+            assert!(e.contains(why), "{rest}: {e}");
+        }
+        assert!(
+            with(
+                3,
+                r#"["files.upload","http"]"#,
+                r#","http":["a.example"],"upload":{"label":"X","url":"y"}"#
+            )
+            .is_err()
         );
     }
 

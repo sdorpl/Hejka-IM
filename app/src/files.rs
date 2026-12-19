@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use hejka_core::account::{AccountId, TlsMode};
 use hejka_core::media::{self, AvatarStore};
@@ -36,6 +36,9 @@ pub const MAX_BATCH: usize = 10;
 const MAX_TRANSFERS: usize = 200;
 /// Podglądy obrazków trzymane w pamięci.
 const MAX_PREVIEWS: usize = 24;
+/// Formy doręczenia wtyczek (od 0.9.10): najwięcej wysyłek naraz i czas wtyczki na każdy krok.
+const MAX_PLUGIN_UPLOADS: usize = 16;
+const PLUGIN_UPLOAD_WAIT: Duration = Duration::from_secs(60);
 
 /// Stan transferu (wzór: `Const.lng` – Negocjacja, W trakcie, Zakończono, Przerwano, Błąd połączenia).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -95,6 +98,28 @@ pub struct Transfer {
     /// Plik tymczasowy do usunięcia po wysłaniu.
     #[serde(skip)]
     temp: bool,
+    /// Forma doręczenia wtyczki (od 0.9.10): jej identyfikator – „Ponów” wysyła tą samą formą.
+    #[serde(skip)]
+    via: Option<String>,
+}
+
+/// Krok wysyłki formą doręczenia wtyczki.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum UploadStep {
+    /// Po `file-upload` – czeka na `file-upload-send`.
+    Waiting,
+    /// Program wysyła plik.
+    Sending,
+    /// Plik wysłany – czeka na `file-upload-done` albo `file-upload-error`.
+    Sent,
+}
+
+/// Wysyłka formą doręczenia wtyczki: wtyczka, krok i jego numer (do sprawdzenia limitu czasu).
+#[derive(Clone, Debug)]
+struct PluginUpload {
+    plugin: String,
+    step: UploadStep,
+    seq: u64,
 }
 
 /// Plik przekazany przez okno, czekający na wybór formy doręczenia.
@@ -126,6 +151,8 @@ pub struct Files {
     delivery: Mutex<Option<DeliveryTarget>>,
     /// Transfery sieci wtyczek (API 3, `files`): (konto, numer w sesji wtyczki) → numer na liście.
     plugin: Mutex<HashMap<(u32, u32), u64>>,
+    /// Wysyłki formą doręczenia wtyczek (od 0.9.10): numer transferu → stan.
+    uploads: Mutex<HashMap<u64, PluginUpload>>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -436,10 +463,11 @@ fn keeps_for_retry(t: &Transfer) -> bool {
     !t.incoming
         && t.temp
         && t.state == TransferState::Failure
-        && matches!(
-            t.delivery,
-            Some(Delivery::Image | Delivery::File | Delivery::Url)
-        )
+        && (t.via.is_some()
+            || matches!(
+                t.delivery,
+                Some(Delivery::Image | Delivery::File | Delivery::Url)
+            ))
 }
 
 /// Ponawia nieudaną wysyłkę (okno rozmowy, „Ponów”): ten sam plik, rozmówca i forma doręczenia, nowy wpis
@@ -455,9 +483,12 @@ pub fn transfer_retry(app: AppHandle, id: u64) -> Result<(), String> {
             .ok_or("Tej wysyłki nie można ponowić")?;
         list.remove(i).ok_or("Tej wysyłki nie można ponowić")?
     };
-    let (Some(path), Some(delivery)) = (old.path.clone(), old.delivery) else {
+    let Some(path) = old.path.clone() else {
         return Err("Tej wysyłki nie można ponowić".into());
     };
+    if old.via.is_none() && old.delivery.is_none() {
+        return Err("Tej wysyłki nie można ponowić".into());
+    }
     let path = PathBuf::from(path);
     let mut head = Vec::with_capacity(64);
     let read = std::fs::File::open(&path).and_then(|f| {
@@ -481,14 +512,20 @@ pub fn transfer_retry(app: AppHandle, id: u64) -> Result<(), String> {
         },
     );
     changed(&app);
-    file_send(
-        app.clone(),
-        old.account,
-        old.jid.clone(),
-        new_id,
-        delivery,
-        None,
-    )
+    match (old.via, old.delivery) {
+        (Some(plugin), _) => {
+            file_send_plugin(app.clone(), old.account, old.jid.clone(), new_id, plugin)
+        }
+        (None, Some(delivery)) => file_send(
+            app.clone(),
+            old.account,
+            old.jid.clone(),
+            new_id,
+            delivery,
+            None,
+        ),
+        (None, None) => Err("Tej wysyłki nie można ponowić".into()),
+    }
 }
 
 fn cleanup(t: &Transfer) {
@@ -602,16 +639,26 @@ fn send_link(app: &AppHandle, t: &Transfer, url: &str) {
         return;
     }
     if !room {
-        let (line, _) =
-            net.model()
-                .push_line(account, &t.jid, false, url.to_owned(), String::new(), now());
-        crate::net::archive_outgoing(app, account, &t.jid, &line);
-        let _ = app.emit(
-            "chat-line",
-            serde_json::json!({ "account": t.account, "jid": t.jid, "line": line }),
-        );
+        outgoing_line(app, account, &t.jid, url);
     }
     crate::addons::play(app, "message_out");
+}
+
+/// Wiersz wysłanej wiadomości w rozmowie i archiwum (pokój dostaje go z kopii od serwera).
+fn outgoing_line(app: &AppHandle, account: AccountId, jid: &str, body: &str) {
+    let (line, _) = app.state::<Net>().model().push_line(
+        account,
+        jid,
+        false,
+        body.to_owned(),
+        String::new(),
+        now(),
+    );
+    crate::net::archive_outgoing(app, account, jid, &line);
+    let _ = app.emit(
+        "chat-line",
+        serde_json::json!({ "account": account.0, "jid": jid, "line": line }),
+    );
 }
 
 // ---------------------------------------------------------------- komendy: wysyłanie
@@ -840,6 +887,7 @@ pub fn file_send(
         delivery: Some(delivery),
         clock: None,
         temp: true,
+        via: None,
     };
     files.push(t);
     changed(&app);
@@ -958,6 +1006,331 @@ pub fn delivery_target(files: State<'_, Files>) -> Option<DeliveryTarget> {
     lock(&files.delivery).clone()
 }
 
+// ---------------------------------------------------------------- formy doręczenia wtyczek
+
+/// Wysyła plik czekający na wysłanie formą doręczenia wtyczki `plugin` (API 3, od 0.9.10): wpis
+/// transferu (Negocjacja) i zdarzenie `file-upload` tylko dla tej wtyczki. Dalej prowadzi ją wtyczka
+/// akcjami `file-upload-send` i `file-upload-done`/`-error`, każdą w ciągu 60 s.
+#[tauri::command]
+pub fn file_send_plugin(
+    app: AppHandle,
+    account: u32,
+    jid: String,
+    id: u64,
+    plugin: String,
+) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let account_id = crate::net::account_id(&state, account)?;
+    let jid = crate::net::peer_jid(&jid)?;
+    let files = app.state::<Files>();
+    let staged = lock(&files.staged)
+        .remove(&id)
+        .ok_or("Nie ma takiego pliku")?;
+    let refuse = |e: String| {
+        let _ = std::fs::remove_file(&staged.path);
+        Err(e)
+    };
+    if !crate::plugins::upload_forms(&app)
+        .iter()
+        .any(|f| f.plugin == plugin)
+    {
+        return refuse("Ta forma doręczenia nie jest dostępna (wtyczka wyłączona?)".into());
+    }
+    if lock(&files.uploads).len() >= MAX_PLUGIN_UPLOADS {
+        return refuse(format!(
+            "Za dużo wysyłek formami wtyczek naraz (najwięcej {MAX_PLUGIN_UPLOADS})"
+        ));
+    }
+    let room = app.state::<Net>().model().is_room(account_id, &jid);
+    files.push(Transfer {
+        id,
+        incoming: false,
+        account,
+        jid: jid.clone(),
+        name: staged.name.clone(),
+        size: staged.size,
+        done: 0,
+        state: TransferState::Negotiation,
+        error: String::new(),
+        path: Some(staged.path.to_string_lossy().into_owned()),
+        url: None,
+        started: now(),
+        speed: 0,
+        retry: false,
+        delivery: None,
+        clock: None,
+        temp: true,
+        via: Some(plugin.clone()),
+    });
+    let seq = files.next_id();
+    lock(&files.uploads).insert(
+        id,
+        PluginUpload {
+            plugin: plugin.clone(),
+            step: UploadStep::Waiting,
+            seq,
+        },
+    );
+    changed(&app);
+    crate::plugins::upload_event(
+        &app,
+        &plugin,
+        "file-upload",
+        serde_json::json!({
+            "upload": id,
+            "account": account,
+            "jid": jid,
+            "room": room,
+            "name": staged.name,
+            "size": staged.size,
+            "type": content_type(&staged.name, staged.image),
+        }),
+    );
+    upload_deadline(&app, id, seq);
+    Ok(())
+}
+
+/// Po 60 s krok wysyłki o numerze `seq` (czekanie na wtyczkę) wciąż trwa – wysyłka nieudana.
+fn upload_deadline(app: &AppHandle, id: u64, seq: u64) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(PLUGIN_UPLOAD_WAIT).await;
+        let files = app.state::<Files>();
+        let late = {
+            let mut uploads = lock(&files.uploads);
+            let late = uploads
+                .get(&id)
+                .is_some_and(|u| u.seq == seq && u.step != UploadStep::Sending);
+            if late {
+                uploads.remove(&id);
+            }
+            late
+        };
+        if late {
+            fail(&app, id, "wtyczka nie odpowiedziała na czas");
+        }
+    });
+}
+
+/// Wysyłka `upload` wtyczki `plugin` w kroku `step` – przejście do `next` z nowym numerem kroku.
+fn upload_step(
+    files: &Files,
+    plugin: &str,
+    upload: u64,
+    step: UploadStep,
+    next: Option<UploadStep>,
+) -> Result<u64, String> {
+    let mut uploads = lock(&files.uploads);
+    let u = uploads
+        .get_mut(&upload)
+        .filter(|u| u.plugin == plugin)
+        .ok_or("Nie ma takiej wysyłki (zakończona albo nie tej wtyczki)")?;
+    if u.step != step {
+        return Err(match u.step {
+            UploadStep::Waiting => "Plik nie został jeszcze wysłany (file-upload-send)",
+            UploadStep::Sending => "Plik jest właśnie wysyłany",
+            UploadStep::Sent => "Plik został już wysłany (file-upload-send raz na wysyłkę)",
+        }
+        .into());
+    }
+    let seq = files.next_id();
+    match next {
+        Some(n) => {
+            u.step = n;
+            u.seq = seq;
+        }
+        None => {
+            uploads.remove(&upload);
+        }
+    }
+    Ok(seq)
+}
+
+/// `file-upload-send`: program wysyła plik formularzem na adres wtyczki (host już sprawdzony
+/// z `plugin.http`), z postępem w oknie transferów; wynik – odpowiedź serwera z każdym kodem.
+pub async fn plugin_upload_send(
+    app: &AppHandle,
+    plugin: &str,
+    upload: u64,
+    url: &str,
+    mut form: http::Form,
+    max: usize,
+) -> Result<http::Response, String> {
+    let files = app.state::<Files>();
+    upload_step(
+        &files,
+        plugin,
+        upload,
+        UploadStep::Waiting,
+        Some(UploadStep::Sending),
+    )?;
+    let Some(t) = files.update(upload, |t| {
+        t.state = TransferState::Active;
+        t.clock = Some(Instant::now());
+    }) else {
+        lock(&files.uploads).remove(&upload);
+        return Err("Nie ma takiej wysyłki".into());
+    };
+    changed(app);
+    let cancel = lock(&files.cancels).entry(upload).or_default().clone();
+    let path = PathBuf::from(t.path.clone().unwrap_or_default());
+    let head = std::fs::File::open(&path)
+        .and_then(|f| {
+            use std::io::Read;
+            let mut b = Vec::with_capacity(64);
+            f.take(64).read_to_end(&mut b).map(|_| b)
+        })
+        .unwrap_or_default();
+    form.file_name = t.name.clone();
+    form.content_type = content_type(&t.name, media::sniff(&head)).into();
+    let opts = Options {
+        proxy: crate::services::network(app).proxy,
+        allow_local: false,
+        no_redirects: true,
+        // Test okna (osobny katalog danych): serwer usług HTTP zamiast hosta z adresu.
+        connect_to: crate::protocols::test_plugin_http(),
+    };
+    let last = Mutex::new(Instant::now());
+    let progress = |n: u64| progress(app, upload, n, &last);
+    let res = http::upload_form(url, &form, &path, t.size, max, &opts, &cancel, &progress).await;
+    lock(&files.cancels).remove(&upload);
+    match res {
+        Ok(r) => {
+            let seq = upload_step(
+                &files,
+                plugin,
+                upload,
+                UploadStep::Sending,
+                Some(UploadStep::Sent),
+            )?;
+            files.update(upload, |t| t.done = t.size);
+            changed(app);
+            upload_deadline(app, upload, seq);
+            Ok(r)
+        }
+        Err(e) if cancel.is_cancelled() => {
+            lock(&files.uploads).remove(&upload);
+            aborted(app, upload, &e);
+            crate::plugins::upload_event(
+                app,
+                plugin,
+                "file-upload-cancel",
+                serde_json::json!({ "upload": upload }),
+            );
+            Err(e)
+        }
+        Err(e) => {
+            lock(&files.uploads).remove(&upload);
+            fail(app, upload, &e);
+            Err(e)
+        }
+    }
+}
+
+/// `file-upload-done`: koniec wysyłki i wiadomość z odnośnikiem do rozmówcy – „`text`” i odnośnik
+/// w drugim wierszu, bez `text` – „nazwa, rozmiar: odnośnik” (bez nawiasu – „B)” to emotka).
+pub fn plugin_upload_done(
+    app: &AppHandle,
+    plugin: &str,
+    upload: u64,
+    url: &str,
+    text: Option<&str>,
+) -> Result<(), String> {
+    let files = app.state::<Files>();
+    upload_step(&files, plugin, upload, UploadStep::Sent, None)?;
+    let t = files
+        .update(upload, |t| {
+            t.state = TransferState::Finished;
+            t.done = t.size;
+            t.url = Some(url.to_owned());
+        })
+        .ok_or("Nie ma takiej wysyłki")?;
+    cleanup(&t);
+    changed(app);
+    let body = upload_message(&t.name, t.size, url, text);
+    let account = AccountId(t.account);
+    let net = app.state::<Net>();
+    let room = net.model().is_room(account, &t.jid);
+    let cmd = if room {
+        Command::SendRoomMessage {
+            room: t.jid.clone(),
+            body: body.clone(),
+        }
+    } else {
+        Command::SendMessage {
+            to: t.jid.clone(),
+            body: body.clone(),
+            id: None,
+        }
+    };
+    if let Err(e) = net.send(account, cmd) {
+        let _ = app.emit("notice", format!("{}: {e}", t.name));
+        return Err(e);
+    }
+    if !room {
+        outgoing_line(app, account, &t.jid, &body);
+    }
+    crate::addons::play(app, if room { "room_out" } else { "message_out" });
+    Ok(())
+}
+
+/// Treść wiadomości z odnośnikiem formy doręczenia wtyczki.
+fn upload_message(name: &str, size: u64, url: &str, text: Option<&str>) -> String {
+    match text.map(str::trim).filter(|t| !t.is_empty()) {
+        Some(t) => format!("{t}\n{url}"),
+        None => format!("{name}, {}: {url}", media::human_size(size)),
+    }
+}
+
+/// `file-upload-error`: wysyłka nieudana – komunikat „wtyczka: powód” i „Ponów” w oknie rozmowy.
+pub fn plugin_upload_error(
+    app: &AppHandle,
+    plugin: &str,
+    upload: u64,
+    reason: &str,
+) -> Result<(), String> {
+    let files = app.state::<Files>();
+    let step = lock(&files.uploads)
+        .get(&upload)
+        .filter(|u| u.plugin == plugin)
+        .map(|u| u.step)
+        .ok_or("Nie ma takiej wysyłki (zakończona albo nie tej wtyczki)")?;
+    if step == UploadStep::Sending {
+        return Err("Plik jest właśnie wysyłany".into());
+    }
+    upload_step(&files, plugin, upload, step, None)?;
+    fail(app, upload, reason);
+    Ok(())
+}
+
+/// Przerwanie w oknie transferów wysyłki wtyczki, która czeka na wtyczkę (nie w trakcie wysyłania –
+/// to przerywa `cancels`): koniec wysyłki i `file-upload-cancel` dla wtyczki.
+fn plugin_upload_cancel(app: &AppHandle, id: u64) -> bool {
+    let Some(u) = lock(&app.state::<Files>().uploads).remove(&id) else {
+        return false;
+    };
+    aborted(app, id, "Przerwano");
+    crate::plugins::upload_event(
+        app,
+        &u.plugin,
+        "file-upload-cancel",
+        serde_json::json!({ "upload": id }),
+    );
+    true
+}
+
+/// Transfer przerwany przez użytkownika: stan, usunięcie pliku tymczasowego, odświeżenie okien.
+fn aborted(app: &AppHandle, id: u64, reason: &str) {
+    let t = app.state::<Files>().update(id, |t| {
+        t.state = TransferState::Aborted;
+        t.error = reason.to_owned();
+    });
+    if let Some(t) = t {
+        cleanup(&t);
+    }
+    changed(app);
+}
+
 // ---------------------------------------------------------------- komendy: pobieranie i lista
 
 /// Pobiera plik z odnośnika w rozmowie do folderu odebranych.
@@ -993,6 +1366,7 @@ pub fn file_download(app: AppHandle, account: u32, jid: String, url: String) -> 
         delivery: None,
         clock: Some(Instant::now()),
         temp: false,
+        via: None,
     });
     let cancel = lock(&files.cancels).entry(id).or_default().clone();
     changed(&app);
@@ -1077,6 +1451,9 @@ pub fn transfer_remove(app: AppHandle, id: u64) {
         return;
     }
     if plugin_file_cancel(&app, id) {
+        return;
+    }
+    if plugin_upload_cancel(&app, id) {
         return;
     }
     let mut list = lock(&files.transfers);
@@ -1370,6 +1747,7 @@ pub fn plugin_file_offer(
         delivery: None,
         clock: None,
         temp: true,
+        via: None,
     });
     lock(&files.plugin).insert((account, transfer), id);
     changed(app);
@@ -1732,6 +2110,7 @@ fn send_plugin_file(
         delivery: Some(Delivery::File),
         clock: None,
         temp: true,
+        via: None,
     });
     lock(&files.plugin).insert((account, transfer), id);
     changed(app);
@@ -1778,6 +2157,7 @@ fn send_direct_file(
         delivery: Some(Delivery::Direct),
         clock: None,
         temp: true,
+        via: None,
     });
     lock(&files.plugin).insert((account, transfer), id);
     changed(app);
@@ -2027,6 +2407,7 @@ mod tests {
             delivery,
             clock: None,
             temp: true,
+            via: None,
         }
     }
 
@@ -2098,6 +2479,22 @@ mod tests {
         );
         // Rozszerzenie nie przesądza o obrazku – decyduje treść.
         assert_eq!(content_type("a.png", None), "application/octet-stream");
+    }
+
+    #[test]
+    fn plugin_upload_message_and_retry() {
+        assert_eq!(
+            upload_message("a.pdf", 2048, "https://gofile.io/d/X", None),
+            "a.pdf, 2,0 KB: https://gofile.io/d/X"
+        );
+        assert_eq!(
+            upload_message("a.pdf", 1, "https://gofile.io/d/X", Some(" Plik: ")),
+            "Plik:\nhttps://gofile.io/d/X"
+        );
+        let mut t = failed_upload(None);
+        assert!(!keeps_for_retry(&t));
+        t.via = Some("gofile".into());
+        assert!(keeps_for_retry(&t));
     }
 
     #[test]

@@ -539,6 +539,183 @@ pub async fn put_file(
     }
 }
 
+/// Formularz z plikiem dla [`upload_form`] (forma doręczenia wtyczki): metoda `POST` albo `PUT`,
+/// nazwa pola pliku, pola tekstowe przed plikiem i własne nagłówki.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Form {
+    pub method: String,
+    pub field: String,
+    pub fields: Vec<(String, String)>,
+    pub headers: Vec<(String, String)>,
+    /// Nazwa pliku w `Content-Disposition` (oczyszczana).
+    pub file_name: String,
+    pub content_type: String,
+}
+
+/// Nazwa pola formularza: litery, cyfry, `-`, `_`, `.`, `[`, `]`; 1–64 znaki.
+pub fn form_field_ok(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 64
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"-_.[]".contains(&b))
+}
+
+/// Nazwa pliku do `Content-Disposition`: bez znaków sterujących, `"` i `\`, do 200 znaków.
+fn disposition_name(name: &str) -> String {
+    let n: String = name
+        .chars()
+        .filter(|c| !c.is_control())
+        .map(|c| if c == '"' || c == '\\' { '_' } else { c })
+        .take(200)
+        .collect();
+    if n.trim().is_empty() {
+        "plik".into()
+    } else {
+        n
+    }
+}
+
+/// Granica części: 32 losowe cyfry szesnastkowe (treść pliku jej nie przewidzi).
+fn boundary() -> Result<String, String> {
+    use ring::rand::SecureRandom;
+    let mut b = [0u8; 16];
+    ring::rand::SystemRandom::new()
+        .fill(&mut b)
+        .map_err(|_| "Brak liczb losowych")?;
+    Ok(format!(
+        "----HejkaIM{}",
+        b.iter().map(|x| format!("{x:02x}")).collect::<String>()
+    ))
+}
+
+/// Wysyła plik `path` (`size` bajtów) formularzem `multipart/form-data` (`form`) – porcjami,
+/// z postępem i przerwaniem. Bez przekierowań; odpowiedź z każdym kodem (ocenia wywołujący), treść do
+/// `max` bajtów. Nagłówki `Host`, `Content-Type`, `Content-Length`, `Connection`, kodowanie i
+/// ciasteczka ustawia ta funkcja – podane są błędem.
+#[allow(clippy::too_many_arguments)]
+pub async fn upload_form(
+    url: &str,
+    form: &Form,
+    path: &Path,
+    size: u64,
+    max: usize,
+    opts: &Options,
+    cancel: &Cancel,
+    progress: &(dyn Fn(u64) + Send + Sync),
+) -> Result<Response, String> {
+    let url = Url::parse(url)?;
+    if !url.https && !opts.allow_local {
+        return Err("Adres wysyłania bez szyfrowania (http) – niedozwolony".into());
+    }
+    if !matches!(form.method.as_str(), "POST" | "PUT") {
+        return Err("Nieobsługiwana metoda wysyłania".into());
+    }
+    if !form_field_ok(&form.field) {
+        return Err("Nieprawidłowa nazwa pola pliku".into());
+    }
+    let boundary = boundary()?;
+    let mut pre = String::new();
+    for (n, v) in &form.fields {
+        if !form_field_ok(n) || v.len() > 4096 {
+            return Err(format!(
+                "Nieprawidłowe pole formularza „{}”",
+                n.chars().take(64).collect::<String>()
+            ));
+        }
+        pre.push_str(&format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"{n}\"\r\n\r\n{v}\r\n"
+        ));
+    }
+    let ct = if form.content_type.is_empty()
+        || form.content_type.len() > 255
+        || form
+            .content_type
+            .chars()
+            .any(|c| c.is_control() || c == ';')
+    {
+        "application/octet-stream"
+    } else {
+        form.content_type.as_str()
+    };
+    pre.push_str(&format!(
+        "--{boundary}\r\nContent-Disposition: form-data; name=\"{}\"; filename=\"{}\"\r\nContent-Type: {ct}\r\n\r\n",
+        form.field,
+        disposition_name(&form.file_name)
+    ));
+    let post = format!("\r\n--{boundary}--\r\n");
+    let length = pre.len() as u64 + size + post.len() as u64;
+    let mut req = format!(
+        "{} {} HTTP/1.1\r\nHost: {}\r\nUser-Agent: Hejka IM\r\nAccept-Encoding: identity\r\nContent-Type: multipart/form-data; boundary={boundary}\r\nContent-Length: {length}\r\nConnection: close\r\n",
+        form.method,
+        url.target,
+        url.host_header()
+    );
+    for (n, v) in &form.headers {
+        let lower = n.to_ascii_lowercase();
+        if !header_name_ok(n)
+            || !header_value_ok(v)
+            || matches!(
+                lower.as_str(),
+                "host"
+                    | "content-length"
+                    | "content-type"
+                    | "connection"
+                    | "transfer-encoding"
+                    | "accept-encoding"
+                    | "user-agent"
+                    | "cookie"
+                    | "expect"
+            )
+        {
+            return Err(format!(
+                "Niedozwolony nagłówek żądania „{}”",
+                n.chars().take(64).collect::<String>()
+            ));
+        }
+        req.push_str(&format!("{n}: {v}\r\n"));
+    }
+    req.push_str("\r\n");
+    let mut file = tokio::fs::File::open(path)
+        .await
+        .map_err(|e| format!("Nie można otworzyć pliku: {e}"))?;
+    let mut stream = open(&url, opts).await?;
+    timed(stream.write_all(req.as_bytes()), IO_TIMEOUT).await?;
+    timed(stream.write_all(pre.as_bytes()), IO_TIMEOUT).await?;
+    let mut sent: u64 = 0;
+    let mut buf = vec![0u8; CHUNK];
+    while sent < size {
+        if cancel.is_cancelled() {
+            return Err(CANCELLED.into());
+        }
+        let want = (size - sent).min(CHUNK as u64) as usize;
+        let n = timed(file.read(&mut buf[..want]), IO_TIMEOUT).await?;
+        if n == 0 {
+            return Err("Plik zmienił się w trakcie wysyłania".into());
+        }
+        timed(stream.write_all(&buf[..n]), IO_TIMEOUT).await?;
+        sent += n as u64;
+        progress(sent);
+    }
+    timed(stream.write_all(post.as_bytes()), IO_TIMEOUT).await?;
+    timed(stream.flush(), IO_TIMEOUT).await?;
+    let mut r = BufReader::new(stream);
+    let head = read_head(&mut r).await?;
+    let mut data = Vec::new();
+    if !(head.status < 200 || head.status == 204 || head.status == 304) {
+        let mut sink = |b: &[u8]| {
+            data.extend_from_slice(b);
+            Ok(())
+        };
+        read_body(&mut r, &head, max as u64, cancel, &mut sink).await?;
+    }
+    Ok(Response {
+        status: head.status,
+        headers: head.headers,
+        data,
+    })
+}
+
 /// Wynik pobrania.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fetched {
@@ -963,6 +1140,134 @@ mod tests {
             no_redirects: false,
             connect_to: None,
         }
+    }
+
+    #[tokio::test]
+    async fn upload_form_sends_multipart_and_returns_any_status() {
+        let dir = std::env::temp_dir().join(format!("hejka-http-form-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("a.txt");
+        std::fs::write(&path, b"zawartosc").unwrap();
+        let form = Form {
+            method: "POST".into(),
+            field: "file".into(),
+            fields: vec![("folderId".into(), "abc".into())],
+            headers: vec![("Authorization".into(), "Bearer t".into())],
+            file_name: "zły\"plik\r\n.txt".into(),
+            content_type: "text/plain".into(),
+        };
+        let (base, h) =
+            server(b"HTTP/1.1 200 OK\r\nContent-Length: 15\r\n\r\n{\"status\":\"ok\"}".to_vec())
+                .await;
+        let seen = std::sync::Mutex::new(0u64);
+        let r = upload_form(
+            &format!("{base}/uploadfile"),
+            &form,
+            &path,
+            9,
+            1024,
+            &local(),
+            &Cancel::default(),
+            &|n| *seen.lock().unwrap() = n,
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            (r.status, r.data.as_slice()),
+            (200, &b"{\"status\":\"ok\"}"[..])
+        );
+        assert_eq!(*seen.lock().unwrap(), 9);
+        let req = String::from_utf8(h.await.unwrap()).unwrap();
+        assert!(req.starts_with("POST /uploadfile HTTP/1.1\r\n"));
+        assert!(req.contains("Authorization: Bearer t\r\n"));
+        let b = req
+            .split("boundary=")
+            .nth(1)
+            .and_then(|r| r.split("\r\n").next())
+            .unwrap()
+            .to_owned();
+        let body = req.split_once("\r\n\r\n").unwrap().1;
+        let len: usize = req
+            .split("Content-Length: ")
+            .nth(1)
+            .and_then(|r| r.split("\r\n").next())
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert_eq!(body.len(), len);
+        assert!(body.starts_with(&format!(
+            "--{b}\r\nContent-Disposition: form-data; name=\"folderId\"\r\n\r\nabc\r\n"
+        )));
+        assert!(body.contains("name=\"file\"; filename=\"zły_plik.txt\"\r\nContent-Type: text/plain\r\n\r\nzawartosc\r\n"));
+        assert!(body.ends_with(&format!("\r\n--{b}--\r\n")));
+        // Kod błędu też jest odpowiedzią (ocenia wtyczka).
+        let (base, _h) =
+            server(b"HTTP/1.1 429 Too Many\r\nContent-Length: 2\r\n\r\nno".to_vec()).await;
+        let r = upload_form(
+            &format!("{base}/u"),
+            &form,
+            &path,
+            9,
+            1024,
+            &local(),
+            &Cancel::default(),
+            &|_| {},
+        )
+        .await
+        .unwrap();
+        assert_eq!(r.status, 429);
+        // Złe wejście: nagłówek zastrzeżony, pole, metoda, adres bez szyfrowania.
+        for f in [
+            Form {
+                headers: vec![("Content-Type".into(), "x".into())],
+                ..form.clone()
+            },
+            Form {
+                headers: vec![("X-A".into(), "a\r\nB: c".into())],
+                ..form.clone()
+            },
+            Form {
+                field: "a b".into(),
+                ..form.clone()
+            },
+            Form {
+                fields: vec![("a\"".into(), "b".into())],
+                ..form.clone()
+            },
+            Form {
+                method: "GET".into(),
+                ..form.clone()
+            },
+        ] {
+            assert!(
+                upload_form(
+                    "http://127.0.0.1:9/u",
+                    &f,
+                    &path,
+                    9,
+                    10,
+                    &local(),
+                    &Cancel::default(),
+                    &|_| {}
+                )
+                .await
+                .is_err()
+            );
+        }
+        let e = upload_form(
+            "http://example.org/u",
+            &form,
+            &path,
+            9,
+            10,
+            &Options::default(),
+            &Cancel::default(),
+            &|_| {},
+        )
+        .await
+        .unwrap_err();
+        assert!(e.contains("bez szyfrowania"));
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[tokio::test]
