@@ -378,8 +378,9 @@ pub const LINK_KINDS: [&str; 3] = ["register", "password", "account"];
 /// (wtyczka przenosi sygnalizację `call-*`, media prowadzi program). Od 0.9.5 `channels` – drzewo
 /// kanałów sieci w oknie rozmowy (akcja `channels`, wymaga `room-list`; zdolności –
 /// `protocol.conversation`). Od 0.9.6 `subject` – temat konferencji zmieniany z okna pokoju
-/// (zdarzenie `room-subject`; wymaga `rooms`).
-pub const PROTOCOL_FEATURES: [&str; 19] = [
+/// (zdarzenie `room-subject`; wymaga `rooms`). Od 0.9.10 `image-album` – kilka obrazków wysłanych
+/// naraz idzie do wtyczki jednym zdarzeniem `send-images` (wymaga `images`).
+pub const PROTOCOL_FEATURES: [&str; 20] = [
     "rooms",
     "images",
     "files",
@@ -399,6 +400,7 @@ pub const PROTOCOL_FEATURES: [&str; 19] = [
     "channels",
     "subject",
     "formatting",
+    "image-album",
 ];
 pub use hejka_core::contact::SUGGEST_TRIGGERS;
 /// Zdolności rozmów sieci (`protocol.conversation`, API 3, od 0.9.5) – wymagają funkcji `channels`.
@@ -1750,6 +1752,9 @@ fn protocol(raw: RawProtocol) -> Result<Protocol, Error> {
     if features.iter().any(|f| f == "subject") && !features.iter().any(|f| f == "rooms") {
         return Err(bad("protocol.features: „subject” wymaga „rooms”"));
     }
+    if features.iter().any(|f| f == "image-album") && !features.iter().any(|f| f == "images") {
+        return Err(bad("protocol.features: „image-album” wymaga „images”"));
+    }
     if features.iter().any(|f| f == "channels") && !features.iter().any(|f| f == "room-list") {
         return Err(bad("protocol.features: „channels” wymaga „room-list”"));
     }
@@ -2198,6 +2203,21 @@ mod tests {
             &wasm_files(),
         );
         assert!(bad_subject.is_err(), "subject bez rooms");
+        let bad_album = load(
+            &manifest(
+                r#"{"api":3,"module":"gg.wasm","protocol":{"name":"N","domain":"n","login":{"label":"L"},"features":["image-album"]}}"#,
+            ),
+            &wasm_files(),
+        );
+        assert!(bad_album.is_err(), "image-album bez images");
+        let (album, _) = load(
+            &manifest(
+                r#"{"api":3,"module":"gg.wasm","protocol":{"name":"N","domain":"n","login":{"label":"L"},"features":["images","image-album"]}}"#,
+            ),
+            &wasm_files(),
+        )
+        .unwrap();
+        assert_eq!(album.protocol.unwrap().features, ["images", "image-album"]);
         // Ikona polecenia z zestawu programu (0.9.6); nieznana nazwa – błąd.
         let (with_set, _) = load(
             &manifest(

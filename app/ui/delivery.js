@@ -55,8 +55,28 @@ async function render() {
   if (deliveryForms) deliveryForms();
 }
 
+/** Najwięcej obrazków jednej wiadomości i największy obrazek sieci wtyczki (`send-images`). */
+const ALBUM_MAX = 10;
+const ALBUM_IMAGE_MAX = 1024 * 1024;
+
 async function send(delivery) {
   const t = view.target;
+  // Sieć z funkcją `image-album` (od 0.9.10): kilka obrazków formą „Obrazek” – jedną wiadomością.
+  if (delivery === "image" && view.info && view.info.album) {
+    const ids = t.files
+      .filter((f) => !view.sent.has(f.id) && f.image && !f.too_big && f.size <= ALBUM_IMAGE_MAX)
+      .map((f) => f.id)
+      .slice(0, ALBUM_MAX);
+    if (ids.length >= 2) {
+      try {
+        await invoke("file_send_images", { account: t.account, jid: t.jid, ids });
+        for (const id of ids) view.sent.add(id);
+      } catch (e) {
+        notice(e);
+        return;
+      }
+    }
+  }
   // Jeden wybór dla wszystkich plików (Obrazek – tylko obrazki; pozostałe jako plik). Forma wtyczki –
   // { plugin }: każdy plik osobną wysyłką tej wtyczki.
   for (const f of t.files) {

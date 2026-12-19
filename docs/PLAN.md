@@ -749,7 +749,10 @@ zależności: własny klient HTTP/1.1 (`hejka-xmpp::http`, tokio + rustls), SHA-
   do folderu odebranych (obrazki z pamięci programu – komenda `chat_file_save`, 2026-12-19).
 - ✅ Kilka obrazków wysłanych razem (osobne wiadomości tej samej osoby, do 90 s jedna po drugiej, bez tekstu między nimi)
   – jeden dymek z pokazem slajdów (‹ ›, przesunięcie palcem, licznik, miniatury, ⤓ bieżącego obrazka; powiększenie
-  z ‹ › i ←/→). ☐ Wysyłka kilku obrazków jedną wiadomością sieci (np. Discord) – potrzebne rozszerzenie API wtyczek.
+  z ‹ › i ←/→). ✅ Wysyłka kilku obrazków jedną wiadomością sieci (np. Discord) – program 0.9.10: funkcja
+  `image-album` w `protocol.features` i zdarzenie `send-images` (2–10 obrazków naraz z okna „Forma doręczenia”,
+  komenda `file_send_images`), jeden wiersz rozmowy z kilkoma znacznikami `{image:…}` – galeria; także odebrana
+  wiadomość z kilkoma obrazkami (2026-12-19). ◐ Dodatki GG i Discord – dostosowanie w osobnych pracach.
 - ✅ Poprawka: odebrany obrazek sieci z wtyczki pokazywał tekst `{media:…}`, gdy wiersz wyrysował się przed wczytaniem
   listy sieci (start, wtyczka uruchamiana od nowa) – znacznik rozpoznawany bez niej (2026-12-19).
 - ✅ Transfery plików (`frmTransfers`, 450×563, Program → „Transfery plików”): lista z kierunkiem, stanem

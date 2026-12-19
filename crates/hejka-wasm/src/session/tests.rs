@@ -1858,6 +1858,14 @@ async fn api3_images() {
         data: json!({ "to": "bob@demo", "name": "a.svg", "data": B64.encode("<svg/>") }),
     });
     assert!(matches!(next(&mut rx).await, Event::Error(_)));
+    // Bez `image-album` – `send-images` odrzucone.
+    handle.send(Command::Plugin {
+        name: "send-images".into(),
+        data: json!({ "to": "bob@demo", "images": [
+            { "name": "a.png", "data": B64.encode(&png) },
+            { "name": "b.png", "data": B64.encode(&png) }] }),
+    });
+    assert!(matches!(next(&mut rx).await, Event::Error(_)));
     handle.send(Command::Disconnect);
     until(&mut rx, |e| *e == Event::Closed).await;
 
@@ -1872,6 +1880,52 @@ async fn api3_images() {
         panic!("wiadomość")
     };
     assert_eq!(body, "{image:a}");
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+}
+
+/// Kilka obrazków jedną wiadomością (API 3, `image-album`, od 0.9.10): jedno zdarzenie
+/// `send-images`; zła liczba, nie-obrazek, za duży obrazek, zły adres – błąd.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_image_album() {
+    let png = B64.encode(b"\x89PNG\r\n\x1a\nobrazek");
+    let gif = B64.encode(b"GIF89a-obrazek");
+    let mut cfg = config(3, None);
+    cfg.features = vec!["images".into(), "image-album".into()];
+    let (handle, mut rx, mut peer) = online(cfg).await;
+    let img = |n: &str, d: &str| json!({ "name": n, "data": d });
+    let mut big = b"\x89PNG\r\n\x1a\n".to_vec();
+    big.resize(hejka_core::media::MAX_CHAT_IMAGE + 1, 0);
+    let big = B64.encode(&big);
+    let bad = [
+        json!({ "to": "bob@demo", "images": [img("a.png", &png)] }),
+        json!({ "to": "bob@demo", "images": vec![img("a.png", &png); 11] }),
+        json!({ "to": "bob@demo", "images": [img("a.png", &png), img("b.svg", &B64.encode("<svg/>"))] }),
+        json!({ "to": "bob@demo", "images": [img("a.png", &png), img("b.png", &big)] }),
+        json!({ "to": "bob@inna", "images": [img("a.png", &png), img("b.png", &png)] }),
+        json!({ "to": "bob@demo", "images": "x" }),
+    ];
+    for data in bad {
+        handle.send(Command::Plugin {
+            name: "send-images".into(),
+            data,
+        });
+        assert!(matches!(next(&mut rx).await, Event::Error(_)));
+    }
+    handle.send(Command::Plugin {
+        name: "send-images".into(),
+        data: json!({ "to": "bob@demo", "images": [img("zdjęcie/1.png", &png), img("b.gif", &gif)] }),
+    });
+    let ev = peer.event("send-images").await;
+    assert_eq!(ev["to"].as_str(), Some("bob"));
+    let list = ev["images"].as_array().unwrap();
+    assert_eq!(list.len(), 2);
+    assert_eq!(
+        (list[0]["type"].as_str(), list[1]["type"].as_str()),
+        (Some("image/png"), Some("image/gif"))
+    );
+    assert_eq!(list[1]["data"].as_str(), Some(gif.as_str()));
+    assert!(!list[0]["name"].as_str().unwrap().contains('/'));
     handle.send(Command::Disconnect);
     until(&mut rx, |e| *e == Event::Closed).await;
 }

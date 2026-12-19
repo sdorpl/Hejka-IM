@@ -1020,7 +1020,7 @@ konta (`Account/Events`, `Account/RunEvent` z `ACCOUNT_EVENT_CHANGEPASS`).
 | `Contacts/AckMsg`, `System/Error` | wysłana wiadomość nie ma numeru – brak doręczenia i błędu przy wiadomości | ✅ `send-message` z `id`; akcje `message-ack` (`id`, `delivered`/`read`), `message-error` (`id`, `text` – w oknie rozmowy przy wiadomości) |
 | `MaxMsgLength`, `MaxStatusLength` | program nie zna limitów sieci | ✅ `protocol.limits` (`message`, `description` – znaki); zbyt długiej wiadomości okno rozmowy nie wysyła, opis stanu – przycięty |
 | `System/Chat`, `Chat/Open` (konferencje sieci) | rozmowy wieloosobowe innej sieci | ✅ `protocol.features: ["rooms"]`, zdarzenia `room-create`/`-send`/`-invite`/`-leave`/`-invite-reply`, akcje `room-joined`/`-participant`/`-message`/`-left`/`-invitation` – okno pokoju programu pod adresem `<id>@rooms.<domena>` (niżej, „Konferencje sieci wtyczki”) |
-| `SendPic`, `SendPic/SizeCheck`, `GetNewCacheItemPath` (obrazki w wiadomości) | obrazki innej sieci | ✅ `protocol.features: ["images"]`, `images` w akcji `message`, zdarzenie `send-image`; pamięć obrazków programu zamiast ścieżki od wtyczki (niżej, „Obrazki w wiadomościach sieci wtyczki”) |
+| `SendPic`, `SendPic/SizeCheck`, `GetNewCacheItemPath` (obrazki w wiadomości) | obrazki innej sieci | ✅ `protocol.features: ["images"]`, `images` w akcji `message`, zdarzenie `send-image` (od 0.9.10 z `image-album` kilka naraz – `send-images`); pamięć obrazków programu zamiast ścieżki od wtyczki (niżej, „Obrazki w wiadomościach sieci wtyczki”) |
 | `SendFile`, `Transfer/Status/Change` (pliki) | przesyłanie plików innej sieci | ✅ `protocol.features: ["files"]`, akcje `file-offer`/`-data`/`-next`/`-done`/`-error`, zdarzenia `file-accept`/`-reject`/`-send`/`-read`/`-cancel`; okno „Transfery plików” i pytanie „Przyjęcie pliku” (niżej, „Pliki sieci wtyczki”) |
 | `Query`, `OnlineCheck`, `IsAgentEnabled` | program nie wie, czego sieć nie umie (dziś komunikat po fakcie) | ✅ `protocol.features` (`rooms`, `images`, `files`, `vcard`, `typing`, `blocking`) – menu kontaktu sieci: „Wizytówka”, „Zablokuj” i zapytania XMPP z „Więcej” wyszarzone z góry; `typing` i `blocking` w API 3 trzeba podać (API 1–2 mają je bez wpisu) |
 | `ResVCard` (wtyczka) | wizytówka kontaktu innej sieci | ✅ zdarzenie `vcard-get`, akcja `vcard` (pola jak w oknie wizytówki); zapis własnej – `vcard-set`/`vcard-saved` (`vcard`) |
@@ -1227,6 +1227,16 @@ bez cytatu, stylów i wycofania) tego samego kierunku i nadawcy, do 90 s od popr
 wiersza: duży obrazek, ‹ › (i przesunięcie palcem), licznik „2 / 4”, ⤓ bieżącego obrazka, miniatury. Kliknięcie –
 powiększenie z ‹ ›, ←/→ i licznikiem; galeria idzie za nim. Archiwum bez zmian (wiersze osobno). Menu wiersza
 (odpowiedź, wycofanie) dotyczy pierwszego obrazka grupy.
+
+Album (program 0.9.10, prośba użytkownika): sieć wtyczki z funkcją `image-album` (wymaga `images`; sprawdza
+`hejka-theme`) dostaje kilka obrazków wysłanych naraz formą „Obrazek” jednym zdarzeniem `send-images`
+(`to` albo `room`, `images` – 2 do 10 obrazków `{ name, type, data }`, każdy sprawdzony jak w `send-image`: do
+1 MiB, PNG/JPEG/GIF/WebP po treści; zła liczba, nie-obrazek, zły adres – błąd sesji, test `api3_image_album`).
+Okno „Forma doręczenia” wysyła obrazki partii komendą `file_send_images` (`album` w `file_upload_info`), resztę
+plików jak dotąd; program zapisuje kopie w pamięci obrazków i dodaje jeden wiersz rozmowy ze znacznikami
+`{image:…}` jeden po drugim. Okno rozmowy pokazuje wiersz z samymi znacznikami kilku obrazków (także odebraną
+wiadomość z kilkoma obrazkami, np. GG) jako galerię; może on dołączyć do sąsiedniej grupy pojedynczych obrazków.
+Sieć bez `image-album` albo jeden obrazek – osobne `send-image`.
 
 Tekst `{media:…}` zamiast obrazka (poprawka 2026-12-19, zgłoszenie użytkownika): okno pokazywało obrazek tylko dla
 kontaktu sieci z wczytanej listy sieci (`protocol_list`); wiersz wyrysowany przed nią albo w czasie ponownego

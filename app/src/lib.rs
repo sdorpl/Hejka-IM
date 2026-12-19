@@ -346,6 +346,7 @@ pub fn run() {
             files::file_unstage,
             files::file_send,
             files::file_send_plugin,
+            files::file_send_images,
             files::file_upload_info,
             files::open_delivery,
             files::delivery_target,

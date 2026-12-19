@@ -919,6 +919,8 @@ pub struct UploadInfo {
     /// Bezpośrednio do rozmówcy (Jingle) – tylko konta XMPP; plik do `direct_max`.
     pub direct: bool,
     pub direct_max: u64,
+    /// Kilka obrazków naraz jedną wiadomością (`file_send_images`) – sieć wtyczki z `image-album`.
+    pub album: bool,
 }
 
 #[tauri::command]
@@ -939,6 +941,7 @@ pub fn file_upload_info(app: AppHandle, account: u32) -> UploadInfo {
             url: false,
             direct: false,
             direct_max: 0,
+            album: image && features.iter().any(|f| f == "image-album"),
         };
     }
     // Konto XMPP: serwer plików (gdy jest) i zawsze bezpośrednio do rozmówcy (Jingle).
@@ -951,6 +954,7 @@ pub fn file_upload_info(app: AppHandle, account: u32) -> UploadInfo {
             url: true,
             direct: true,
             direct_max: MAX_SEND,
+            album: false,
         },
         None => UploadInfo {
             available: true,
@@ -960,6 +964,7 @@ pub fn file_upload_info(app: AppHandle, account: u32) -> UploadInfo {
             url: false,
             direct: true,
             direct_max: MAX_SEND,
+            album: false,
         },
     }
 }
@@ -1628,14 +1633,9 @@ pub fn chat_image(app: AppHandle, name: String) -> Result<String, String> {
     Ok(data_url(kind, &data))
 }
 
-/// Obrazek z okna rozmowy do kontaktu sieci wtyczki (forma „Obrazek”): zdarzenie `send-image` do
-/// wtyczki, kopia w pamięci obrazków i wiersz rozmowy ze znacznikiem obrazka.
-fn send_plugin_image(
-    app: &AppHandle,
-    account: u32,
-    jid: &str,
-    staged: &Staged,
-) -> Result<(), String> {
+/// Obrazek czekający na wysłanie do sieci wtyczki: dane (plik tymczasowy usunięty), sprawdzone –
+/// obrazek do [`media::MAX_CHAT_IMAGE`] – i nazwa kopii w pamięci obrazków (`<SHA-1>.<ext>`).
+fn plugin_image_data(staged: &Staged) -> Result<(Vec<u8>, String), String> {
     let data = std::fs::read(&staged.path).map_err(|e| e.to_string());
     let _ = std::fs::remove_file(&staged.path);
     let data = data?;
@@ -1647,28 +1647,53 @@ fn send_plugin_image(
         ));
     }
     let name = format!("{}.{}", hejka_xmpp::sha1_hex(&data), kind.ext());
+    Ok((data, name))
+}
+
+fn b64(data: &[u8]) -> String {
+    base64::Engine::encode(&base64::engine::general_purpose::STANDARD, data)
+}
+
+/// Obrazek z okna rozmowy do kontaktu sieci wtyczki (forma „Obrazek”): zdarzenie `send-image` do
+/// wtyczki, kopia w pamięci obrazków i wiersz rozmowy ze znacznikiem obrazka.
+fn send_plugin_image(
+    app: &AppHandle,
+    account: u32,
+    jid: &str,
+    staged: &Staged,
+) -> Result<(), String> {
+    let (data, name) = plugin_image_data(staged)?;
     save_chat_image(app, &name, &data)?;
+    let data = serde_json::json!({ "to": jid, "name": staged.name, "data": b64(&data) });
+    plugin_image_line(app, account, jid, "send-image", data, &[name])
+}
+
+/// Zdarzenie obrazków do wtyczki i wiersz rozmowy z ich znacznikami (jeden po drugim).
+fn plugin_image_line(
+    app: &AppHandle,
+    account: u32,
+    jid: &str,
+    event: &str,
+    data: serde_json::Value,
+    names: &[String],
+) -> Result<(), String> {
     let net = app.state::<Net>();
     let id = AccountId(account);
     net.send(
         id,
         Command::Plugin {
-            name: "send-image".into(),
-            data: serde_json::json!({
-                "to": jid,
-                "name": staged.name,
-                "data": base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &data),
-            }),
+            name: event.into(),
+            data,
         },
     )?;
-    let (line, _) = net.model().push_line(
-        id,
-        jid,
-        false,
-        format!("{{image:{name}}}"),
-        String::new(),
-        now(),
-    );
+    let body = names
+        .iter()
+        .map(|n| format!("{{image:{n}}}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let (line, _) = net
+        .model()
+        .push_line(id, jid, false, body, String::new(), now());
     crate::net::archive_outgoing(app, id, jid, &line);
     let _ = app.emit(
         "chat-line",
@@ -1676,6 +1701,74 @@ fn send_plugin_image(
     );
     crate::addons::play(app, "message_out");
     Ok(())
+}
+
+/// Kilka obrazków naraz do kontaktu albo konferencji sieci wtyczki z funkcją `image-album`
+/// (od 0.9.10, okno „Forma doręczenia”, forma „Obrazek”): jedno zdarzenie `send-images`
+/// (2 do [`hejka_wasm::session::MAX_ALBUM`] obrazków), kopie w pamięci obrazków i jeden wiersz
+/// rozmowy ze znacznikami wszystkich obrazków.
+#[tauri::command]
+pub fn file_send_images(
+    app: AppHandle,
+    account: u32,
+    jid: String,
+    ids: Vec<u64>,
+) -> Result<(), String> {
+    let jid = crate::net::peer_jid(&jid)?;
+    if !album_ids_ok(&ids) {
+        return Err(format!(
+            "Od 2 do {} obrazków w jednej wiadomości",
+            hejka_wasm::session::MAX_ALBUM
+        ));
+    }
+    let files = app.state::<Files>();
+    let list: Vec<Staged> = {
+        let mut staged = lock(&files.staged);
+        ids.iter().filter_map(|i| staged.remove(i)).collect()
+    };
+    let album = crate::protocols::features_of(&app, account)
+        .is_some_and(|f| f.iter().any(|x| x == "images") && f.iter().any(|x| x == "image-album"));
+    if !album || list.len() != ids.len() {
+        for s in &list {
+            let _ = std::fs::remove_file(&s.path);
+        }
+        return Err(if album {
+            "Nie ma takiego pliku"
+        } else {
+            "Ta sieć nie przyjmuje kilku obrazków w jednej wiadomości."
+        }
+        .into());
+    }
+    let mut images = Vec::with_capacity(list.len());
+    let mut names = Vec::with_capacity(list.len());
+    let mut err = None;
+    for s in &list {
+        match plugin_image_data(s) {
+            Ok((data, name)) => {
+                images.push((s.name.clone(), data));
+                names.push(name);
+            }
+            Err(e) => err = err.or(Some(e)),
+        }
+    }
+    if let Some(e) = err {
+        return Err(e);
+    }
+    for ((_, data), name) in images.iter().zip(&names) {
+        save_chat_image(&app, name, data)?;
+    }
+    let images: Vec<serde_json::Value> = images
+        .iter()
+        .map(|(n, d)| serde_json::json!({ "name": n, "data": b64(d) }))
+        .collect();
+    let data = serde_json::json!({ "to": jid, "images": images });
+    plugin_image_line(&app, account, &jid, "send-images", data, &names)
+}
+
+/// Liczba obrazków jednej wiadomości (2 do `MAX_ALBUM`), bez powtórzeń.
+fn album_ids_ok(ids: &[u64]) -> bool {
+    let mut seen = std::collections::HashSet::new();
+    (2..=hejka_wasm::session::MAX_ALBUM).contains(&ids.len()) && ids.iter().all(|i| seen.insert(*i))
 }
 
 // ---------------------------------------------------------------- pliki sieci wtyczek (API 3, `files`)
@@ -2411,6 +2504,15 @@ pub async fn open_avatar_editor(app: AppHandle, account: u32) -> Result<(), Stri
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn album_needs_two_to_ten_distinct_images() {
+        assert!(super::album_ids_ok(&[1, 2]));
+        assert!(super::album_ids_ok(&(1..=10).collect::<Vec<_>>()));
+        assert!(!super::album_ids_ok(&[1]));
+        assert!(!super::album_ids_ok(&(1..=11).collect::<Vec<_>>()));
+        assert!(!super::album_ids_ok(&[3, 3]));
+    }
 
     #[test]
     fn audio_preview_only_recordings() {

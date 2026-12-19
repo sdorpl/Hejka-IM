@@ -6,7 +6,9 @@
 //! przez program pod nazwą `<SHA-1>.<rozszerzenie>` (nie od nadawcy) i zamienia znaczniki na
 //! `{image:<ta nazwa>}` – okno rozmowy pokazuje w ich miejscu obrazek. Obrazek bez znacznika
 //! trafia na koniec treści; znacznik bez obrazka (także wpisany przez rozmówcę) przestaje być
-//! znacznikiem. W drugą stronę program wysyła obrazek z okna rozmowy zdarzeniem `send-image`.
+//! znacznikiem. W drugą stronę program wysyła obrazek z okna rozmowy zdarzeniem `send-image`,
+//! a kilka obrazków wysłanych naraz do sieci z funkcją `image-album` (od 0.9.10) – jednym
+//! zdarzeniem `send-images`.
 
 use base64::Engine;
 use hejka_core::media::{self, MAX_CHAT_IMAGE};
@@ -16,6 +18,8 @@ use super::{B64, Session};
 
 /// Najwięcej obrazków w jednej wiadomości.
 pub const MAX_IMAGES: usize = 4;
+/// Najwięcej obrazków w jednym zdarzeniu `send-images` (funkcja `image-album`, od 0.9.10).
+pub const MAX_ALBUM: usize = 10;
 /// Największy obrazek (bajty).
 pub const MAX_IMAGE: usize = MAX_CHAT_IMAGE;
 /// Najdłuższa nazwa obrazka od wtyczki (znacznik w treści).
@@ -177,6 +181,42 @@ impl Session {
             "send-image",
             json!({ key: to, "name": name, "type": kind.mime(), "data": raw }),
         ))
+    }
+
+    /// `send-images` z okna rozmowy (funkcja `image-album`, od 0.9.10): `to` – kontakt albo
+    /// konferencja sieci, `images` – 2 do [`MAX_ALBUM`] obrazków (`name`, `data` w base64), każdy
+    /// sprawdzony jak w `send-image`. Wtyczka dostaje je jedną wiadomością sieci.
+    pub(super) fn send_images(&self, data: &Value) -> Result<Value, String> {
+        if !self.images_on() || !self.has("image-album") {
+            return Err(format!(
+                "Sieć {} nie przyjmuje kilku obrazków w jednej wiadomości",
+                self.cfg.name
+            ));
+        }
+        let (key, to) = data
+            .get("to")
+            .and_then(Value::as_str)
+            .and_then(|j| self.send_target(j))
+            .ok_or("Nieprawidłowy adres odbiorcy obrazków")?;
+        let list = match data.get("images") {
+            Some(Value::Array(a)) if (2..=MAX_ALBUM).contains(&a.len()) => a,
+            _ => return Err(format!("Od 2 do {MAX_ALBUM} obrazków w jednej wiadomości")),
+        };
+        let mut images = Vec::with_capacity(list.len());
+        for i in list {
+            let name = i
+                .get("name")
+                .and_then(Value::as_str)
+                .map(media::safe_file_name)
+                .unwrap_or_default();
+            let raw = i
+                .get("data")
+                .and_then(Value::as_str)
+                .ok_or("Brak danych obrazka")?;
+            let (_, kind) = decode(raw, None)?;
+            images.push(json!({ "name": name, "type": kind.mime(), "data": raw }));
+        }
+        Ok(self.event("send-images", json!({ key: to, "images": images })))
     }
 }
 

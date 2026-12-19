@@ -723,10 +723,7 @@ function lineImage(c, line, link) {
     return imageItem(() => invoke("chat_media", { name }), link ? () => downloadFrom(link.c, link.url) : () => saveStored(name, true));
   }
   m = LONE_IMAGE.exec(body);
-  if (m) {
-    const name = m[1];
-    return imageItem(() => invoke("chat_image", { name }), () => saveStored(name, false));
-  }
+  if (m) return storedImage(m[1]);
   if (!LONE_URL.test(body) || !imagePreviews()) return null;
   try {
     if (!IMAGE_EXT.test(new URL(body).pathname)) return null;
@@ -736,21 +733,41 @@ function lineImage(c, line, link) {
   return imageItem(() => invoke("image_preview", { account: c.account, url: body }), () => downloadFrom(c, body), urlFileName(body));
 }
 
+/** Obrazek z pamięci obrazków programu (znacznik `{image:}`). */
+const storedImage = (name) => imageItem(() => invoke("chat_image", { name }), () => saveStored(name, false));
+
+/** Wiersz z samymi znacznikami kilku obrazków (album sieci: `send-images` albo wiadomość odebrana z kilkoma
+ *  obrazkami) – lista obrazków, inaczej `null`. */
+const ALBUM_LINE = /^(?:\s*\{image:[0-9a-f]{40}\.(?:png|jpg|gif|webp)\}){2,}\s*$/;
+function lineAlbum(line) {
+  if (!line || line.system || line.retracted || line.styles || line.reply) return null;
+  const body = line.body || "";
+  if (!ALBUM_LINE.test(body)) return null;
+  return [...body.matchAll(/\{image:([0-9a-f]{40}\.(?:png|jpg|gif|webp))\}/g)].map((m) => storedImage(m[1]));
+}
+
+/** Obrazki wiersza z samymi obrazkami (jeden albo album) albo `null`. */
+function lineImages(c, line, link) {
+  const one = lineImage(c, line, link);
+  return one ? [one] : lineAlbum(line);
+}
+
 /** Czy `line` może dołączyć do grupy obrazków, którą kończy `prev`. */
 function groupsWith(c, prev, line) {
-  return Boolean(prev && lineImage(c, prev) && lineImage(c, line) && prev.incoming === line.incoming
+  return Boolean(prev && lineImages(c, prev) && lineImages(c, line) && prev.incoming === line.incoming
     && (prev.resource || "") === (line.resource || "") && Math.abs(line.time - prev.time) <= GROUP_WITHIN);
 }
 
 /** Grupy w rozmowie (bez wierszy schowanych w parach): `first` – id pierwszego → elementy galerii,
- *  `hidden` – id pozostałych. */
+ *  `hidden` – id pozostałych. Wiersz z kilkoma obrazkami (album) jest galerią także sam. */
 function imageGroups(c, pairs) {
   const first = new Map();
   const hidden = new Set();
   let run = [];
   const close = () => {
-    if (run.length > 1) {
-      first.set(run[0].id, run.map((l) => lineImage(c, l, pairs.links.get(l.id))));
+    const items = run.flatMap((l) => lineImages(c, l, pairs.links.get(l.id)));
+    if (items.length > 1) {
+      first.set(run[0].id, items);
       run.slice(1).forEach((l) => hidden.add(l.id));
     }
     run = [];
@@ -758,7 +775,7 @@ function imageGroups(c, pairs) {
   for (const l of c.lines) {
     if (pairs.hidden.has(l.id)) continue;
     if (!(run.length && groupsWith(c, run[run.length - 1], l))) close();
-    if (lineImage(c, l)) run.push(l);
+    if (lineImages(c, l)) run.push(l);
   }
   close();
   return { first, hidden };
