@@ -48,7 +48,15 @@ pub struct VCard {
     pub org_name: String,
     pub org_unit: String,
     pub title: String,
+    /// Role osoby w konferencji, z której otwarto wizytówkę (sieć wtyczki, od 0.9.14; np. role
+    /// na serwerze Discorda) – tylko do odczytu, do [`MAX_ROLES`] po [`MAX_ROLE`] znaków.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub roles: Vec<String>,
 }
+
+/// Najwięcej ról w wizytówce i najdłuższa nazwa roli.
+pub const MAX_ROLES: usize = 20;
+pub const MAX_ROLE: usize = 64;
 
 fn field(s: &mut String) {
     *s = clean_text(s, MAX_FIELD);
@@ -110,6 +118,14 @@ impl VCard {
             }
         }
         self.emails = emails;
+        let mut roles = Vec::new();
+        for r in self.roles.drain(..) {
+            let r = clean_text(&r, MAX_ROLE);
+            if !r.is_empty() && !roles.contains(&r) && roles.len() < MAX_ROLES {
+                roles.push(r);
+            }
+        }
+        self.roles = roles;
         self.home.clean();
         self.work.clean();
     }

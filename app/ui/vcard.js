@@ -20,6 +20,10 @@ function setPath(obj, path, value) {
 
 function fill(card) {
   view.card = card;
+  // Role w konferencji, z której otwarto wizytówkę (sieć wtyczki, od 0.9.14) – tylko do odczytu.
+  const roles = Array.isArray(card.roles) ? card.roles : [];
+  $("#roles").value = roles.join(", ");
+  $("#roles-row").hidden = !roles.length;
   for (const el of fields()) {
     const v = getPath(card, el.dataset.f);
     el.value = Array.isArray(v) ? v.join("\n") : (v ?? "");
@@ -60,15 +64,27 @@ async function show(target) {
   // Awatar z pamięci awatarów programu (XEP-0153/0084); własny – „Zmień awatar…” otwiera edytor.
   $("#photo-change").hidden = readonly || Boolean(p && !Hejka.hasFeature(p, "avatar"));
   Hejka.fillAvatar($("#photo"), $("#jid").value);
+  showBanner(p, target.jid);
   fill({});
   if (phone) phone.render(readonly);
   request();
 }
 
+/** Obrazek tła osoby sieci wtyczki (od 0.9.14): obrazek rodzaju `banner` w pamięci awatarów
+ * (`<id>@banners.<domena sieci>`); brak – bez paska. */
+async function showBanner(p, jid) {
+  const el = $("#banner");
+  el.hidden = true;
+  const at = (jid || "").indexOf("@");
+  if (!p || at < 1) return;
+  await Hejka.fillAvatar(el, `${jid.slice(0, at)}@banners.${jid.slice(at + 1)}`);
+  el.hidden = el.classList.contains("empty");
+}
+
 async function request() {
   $("#wait").hidden = false;
   try {
-    await invoke("vcard_request", { account: view.target.account, jid: view.target.jid });
+    await invoke("vcard_request", { account: view.target.account, jid: view.target.jid, room: view.target.room || null });
   } catch (e) {
     $("#wait").hidden = true;
     notice(e);

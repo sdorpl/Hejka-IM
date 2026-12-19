@@ -1102,6 +1102,9 @@ pub enum Action {
         url: String,
         /// Rozmowa w programie (od 0.9.9) – tylko od sesji konta wtyczki sieci (`room`).
         open: Option<hejka_core::events::NewsTarget>,
+        /// Klucz wpisu (`key`, od 0.9.14) i konto sesji – przeczytanie wraca do wtyczki sieci.
+        notify: Option<hejka_core::events::NewsKey>,
+        key: Option<String>,
     },
     /// Zaczep na wiadomości innych wtyczek o tej nazwie (wzór `HookEvent`).
     HookRegister {
@@ -1681,6 +1684,15 @@ pub fn parse_action(granted: &[Permission], request: &Value) -> Result<Action, S
                         .ok_or("„time”: sekundy od 1970 r.")?,
                 ),
             };
+            let key = match a.get("key") {
+                None | Some(Value::Null) => None,
+                Some(v) => Some(
+                    v.as_str()
+                        .filter(|k| hejka_core::events::valid_news_key(k))
+                        .ok_or("„key”: do 64 znaków – litery, cyfry, . _ : -")?
+                        .to_owned(),
+                ),
+            };
             Action::NewsItem {
                 source,
                 title,
@@ -1688,6 +1700,8 @@ pub fn parse_action(granted: &[Permission], request: &Value) -> Result<Action, S
                 time,
                 url,
                 open: None,
+                notify: None,
+                key,
             }
         }
         "hook-register" => Action::HookRegister {
@@ -2025,6 +2039,13 @@ impl hejka_wasm::PluginHost for ProtocolHost {
                 account: self.account,
                 jid: jid.to_owned(),
                 room: t["room"].as_bool().unwrap_or(false),
+            });
+        }
+        // Klucz wpisu (od 0.9.14) – przeczytanie wraca do sesji tego konta (`news-read`).
+        if let Action::NewsItem { notify, key, .. } = &mut action {
+            *notify = key.take().map(|key| hejka_core::events::NewsKey {
+                account: self.account,
+                key,
             });
         }
         let (app, id) = (self.app.clone(), self.id.clone());
@@ -3013,7 +3034,7 @@ async fn open_window(app: &AppHandle, id: &str, target: OpenTarget) -> Result<()
             crate::archive::open_archive(app.clone(), Some(account), Some(jid)).await
         }
         OpenTarget::VCard { account, jid } => {
-            crate::net::open_vcard(app.clone(), account, Some(jid)).await
+            crate::net::open_vcard(app.clone(), account, Some(jid), None).await
         }
         OpenTarget::AddContact { account, jid } => {
             if let Some(a) = account {
@@ -3451,6 +3472,8 @@ async fn execute(app: &AppHandle, id: &str, action: Action) -> Result<Value, Str
             time,
             url,
             open,
+            notify,
+            ..
         } => {
             let Some((name, icon)) = lock(&plugins.news)
                 .get(&(id.to_owned(), source.clone()))
@@ -3474,6 +3497,7 @@ async fn execute(app: &AppHandle, id: &str, action: Action) -> Result<Value, Str
                 title,
                 url,
                 open,
+                notify,
             };
             let now = crate::net::now();
             let added = {
@@ -3611,6 +3635,7 @@ async fn execute(app: &AppHandle, id: &str, action: Action) -> Result<Value, Str
                 acc,
                 hejka_xmpp::Command::RequestVCard {
                     jid: Some(jid.clone()),
+                    room: None,
                 },
             )?;
             let card = tauri::async_runtime::spawn_blocking(move || rx.recv_timeout(VCARD_WAIT))
@@ -5625,7 +5650,22 @@ mod tests {
             panic!()
         };
         assert_eq!(open, None);
+        // Klucz wpisu (od 0.9.14) – konto ustala sesja wtyczki sieci, nie argumenty.
+        let Action::NewsItem { key, notify, .. } = parse_action(
+            n,
+            &req(
+                "news-item",
+                json!({ "source": "rss", "title": "a", "key": "1234:5678" }),
+            ),
+        )
+        .unwrap() else {
+            panic!()
+        };
+        assert_eq!((key.as_deref(), notify), (Some("1234:5678"), None));
         for bad in [
+            json!({ "source": "rss", "title": "a", "key": "" }),
+            json!({ "source": "rss", "title": "a", "key": "a b" }),
+            json!({ "source": "rss", "title": "a", "key": 5 }),
             json!({ "source": "rss", "title": "" }),
             json!({ "source": "rss", "title": "a", "url": "http://x.pl" }),
             json!({ "source": "rss", "title": "a", "url": "javascript:alert(1)" }),

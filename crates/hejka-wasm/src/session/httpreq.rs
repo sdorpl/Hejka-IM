@@ -244,12 +244,40 @@ impl Session {
                 Body::File(transfer, size)
             }
         };
+        // Zapis treści wprost do przyjętego odbioru pliku (od 0.9.14): bez limitu „max” i base64.
+        let save = match args.get("save") {
+            None | Some(Value::Null) => None,
+            Some(_) => {
+                let transfer = u32_arg(args, "save").ok_or("zły „save” (numer transferu)")?;
+                if !self.files_on() {
+                    return Err("„save” tylko w sieci z funkcją „files”".into());
+                }
+                if method != "GET" {
+                    return Err("„save” tylko z GET".into());
+                }
+                if !self.transfers.contains_key(&transfer) {
+                    return Err("„save”: nie ma takiego transferu".into());
+                }
+                Some(transfer)
+            }
+        };
         if self.http.contains(&id) {
             return Err(format!("prośba {id} już trwa"));
         }
         if self.http.len() >= MAX_HTTP {
             return Err(format!("najwięcej {MAX_HTTP} pobrań naraz"));
         }
+        let save = match save {
+            Some(transfer) => {
+                let left = self
+                    .transfers
+                    .get_mut(&transfer)
+                    .ok_or("„save”: nie ma takiego transferu")?
+                    .start_saving()?;
+                Some((transfer, left))
+            }
+            None => None,
+        };
         // Ciasteczka ze słoika sesji (od 0.9.4) – wtyczka ich nie podaje i nie dostaje.
         if args.get("cookies").and_then(Value::as_bool) == Some(true) {
             if let Some(c) = self.jar.header(&url) {
@@ -269,6 +297,35 @@ impl Session {
             no_redirects: true,
             connect_to: self.cfg.http_test,
         };
+        if let Some((transfer, left)) = save {
+            let Some(host) = host_api else {
+                self.http.retain(|r| *r != id);
+                self.saving_done(transfer, 0);
+                return Err("pliki niedostępne".into());
+            };
+            tokio::spawn(async move {
+                let mut written = 0u64;
+                let r = {
+                    let mut sink = |b: &[u8]| {
+                        host.file_data(transfer, b)?;
+                        written += b.len() as u64;
+                        Ok(())
+                    };
+                    let cancel = http::Cancel::default();
+                    let save = http::Save {
+                        max: left,
+                        cancel: &cancel,
+                        sink: &mut sink,
+                    };
+                    http::request_saved(&method, &url, &headers, &[], max, &opts, save).await
+                };
+                let r = r.map(|(resp, _)| resp);
+                let _ = tx
+                    .send(SocketEvent::HttpSaved(id, transfer, r, written))
+                    .await;
+            });
+            return Ok(());
+        }
         tokio::spawn(async move {
             let data = match body {
                 Body::Bytes(b) => Ok(b),

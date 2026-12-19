@@ -553,6 +553,10 @@ button.ctx-head { display: block; width: calc(100% - 16px); text-align: left; fo
 .ctx-muted { flex: none; font-size: 0.85em; }
 .ctx-badge.mention { background: var(--hk-unread, #d92d20); color: #fff; }
 .rail-item.unread .rail-name { color: var(--hk-fg); }
+/* Folder przestrzeni na szynie (od 0.9.14). */
+.rail-folder { display: flex; flex-direction: column; align-items: center; gap: 6px; flex: none; }
+.rail-folder.open { padding: 4px 0; border-radius: 16px; background: color-mix(in srgb, var(--hk-accent) 12%, transparent); }
+.rail-folder-head .rail-name { font-size: 18px; }
 /* Komputer: drzewo jako kolumna z lewej strony rozmowy (zwijana „☰” w nagłówku), bez przyciemnienia. */
 html:not(.mobile) #context { position: static; inset: auto; z-index: auto; flex: none; background: none; }
 html:not(.mobile) #context-rail { width: 50px; gap: 6px; padding: 8px 0; border-right: 1px solid var(--hk-card-border); }

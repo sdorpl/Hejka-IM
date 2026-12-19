@@ -51,8 +51,13 @@ pub(super) fn new_message_id() -> String {
     format!("r{hex}")
 }
 
+/// Identyfikator wiadomości z okna (odpowiedź z pokoju) – ten sam warunek co z akcji.
+pub(super) fn id_ok(id: &str) -> bool {
+    hejka_xmpp::valid_message_id(id)
+}
+
 /// Identyfikator wiadomości z akcji (`key`), sprawdzony.
-fn message_id(args: &Value, key: &str) -> Result<String, String> {
+pub(super) fn message_id(args: &Value, key: &str) -> Result<String, String> {
     args.get(key)
         .and_then(Value::as_str)
         .filter(|i| hejka_xmpp::valid_message_id(i))

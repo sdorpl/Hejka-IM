@@ -420,11 +420,18 @@
     const branch = (n) => [row(n), ...(kids.get(n.id) || []).filter((t) => t.kind === "thread").map(row)];
     const body = (list) => list.flatMap((n) => (n.kind === "category"
       ? [h("li", { class: "rv-group" }, n.name), ...(kids.get(n.id) || []).flatMap(branch)]
-      : n.kind === "space" ? [] : branch(n)));
+      : n.kind === "space" || n.kind === "folder" ? [] : branch(n)));
     const fresh = (n) => (kids.get(n.id) || []).reduce((t, x) => t + (x.kind !== "category" && (x.unread && !x.muted || x.mentions) ? 1 : 0) + fresh(x), 0);
     const roots = kids.get("") || [];
     const out = body(roots);
-    for (const sp of roots.filter((n) => n.kind === "space")) {
+    // Przestrzenie na początku i w folderach (od 0.9.14) – folder jako nagłówek nad swoimi.
+    const spaceRoots = roots.flatMap((n) => (n.kind === "folder"
+      ? [n, ...(kids.get(n.id) || []).filter((x) => x.kind === "space")] : n.kind === "space" ? [n] : []));
+    for (const sp of spaceRoots) {
+      if (sp.kind === "folder") {
+        out.push(h("li", { class: "rv-group rv-folder" }, `📁 ${sp.name}`));
+        continue;
+      }
       const folded = view.folds.has(sp.id);
       const all = (kids.get(sp.id) || []).reduce((t, x) => t + (x.kind === "category" ? (kids.get(x.id) || []).length : 1), 0);
       const k = fresh(sp);

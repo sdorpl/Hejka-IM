@@ -182,6 +182,7 @@ async fn create_configure_talk_and_destroy() {
     jan.send(Command::SendRoomMessage {
         room: ROOM.into(),
         body: "Cześć wszystkim".into(),
+        reply_to: String::new(),
     });
     let ev = wait_for(&mut ola_rx, "RoomMessage", |e| {
         matches!(e, Event::RoomMessage { .. })
@@ -265,6 +266,7 @@ async fn create_configure_talk_and_destroy() {
     jan.send(Command::SendRoomMessage {
         room: ROOM.into(),
         body: "halo".into(),
+        reply_to: String::new(),
     });
     wait_for(&mut jan_rx, "Error", |e| matches!(e, Event::Error(_))).await;
 }
@@ -282,6 +284,7 @@ async fn history_invitation_nick_change_and_leave() {
     jan.send(Command::SendRoomMessage {
         room: room.into(),
         body: "pierwsza".into(),
+        reply_to: String::new(),
     });
     wait_for(&mut jan_rx, "RoomMessage", |e| {
         matches!(e, Event::RoomMessage { .. })

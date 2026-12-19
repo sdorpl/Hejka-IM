@@ -121,6 +121,9 @@ const NOTIFY_GAP: Duration = Duration::from_secs(1);
 const NOTIFY_QUEUE: usize = 8;
 /// Jak długo okno wtyczki zostaje otwarte po przycisku z `keep`, czekając na następne okno.
 const KEEP_WAIT: Duration = Duration::from_secs(10);
+/// Czas wtyczki na sprzątanie po usunięciu konta z programu (`account-removed`, od 0.9.14) –
+/// np. unieważnienie tokenu w sieci; potem `disconnect` i koniec sesji.
+pub const LEAVE_WAIT: Duration = Duration::from_secs(3);
 /// Najdłuższy klucz danych wtyczki (sprawdza go też program).
 const MAX_STORAGE_KEY: usize = 64;
 /// Czas wiadomości zaległej: nie starszy niż 2000-01-01 i nie z przyszłości (z zapasem 5 min).
@@ -425,6 +428,9 @@ enum SocketEvent {
     Http(u32, Result<(Vec<u8>, Option<String>), String>),
     /// Wynik `http-request` (API 3): kod, nagłówki i treść albo błąd połączenia.
     HttpRequest(u32, Result<hejka_xmpp::http::Response, String>),
+    /// Wynik `http-request` z zapisem do odbioru pliku (`save`): prośba, transfer, odpowiedź
+    /// i bajty zapisane do pliku (także przy błędzie w połowie).
+    HttpSaved(u32, u32, Result<hejka_xmpp::http::Response, String>, u64),
     /// Klucz policzony dla `keypair-create` (API 3): numer prośby i klucz albo błąd.
     Keypair(u32, Box<Result<rsa::RsaPrivateKey, String>>),
     /// Sieć lokalna (`protocol.lan`): pakiet UDP odebrany na porcie od adresu.
@@ -474,6 +480,9 @@ struct Session {
     /// Okno zostawione otwarte po przycisku z `keep` (numer prośby, termin): czeka na następną
     /// akcję `dialog` albo `dialog-close`; po terminie program je zamyka.
     kept: Option<(u32, Instant)>,
+    /// Konto usunięte z programu (`account-removed`): koniec sesji o tej chwili; do tego czasu
+    /// zdarzenia nie idą do okien (konta już nie ma).
+    leaving: Option<Instant>,
     /// Hasła wpisane przez użytkownika w ostatniej odpowiedzi okna – jedyne, które wtyczka może
     /// zapisać akcją `account-password`.
     typed_passwords: Vec<String>,
@@ -566,6 +575,7 @@ async fn run(
         search_seq: 0,
         dialog: None,
         kept: None,
+        leaving: None,
         typed_passwords: Vec::new(),
         network_grant: None,
         rooms: HashSet::new(),
@@ -666,6 +676,7 @@ impl Session {
         let kept = self.kept.map(|(_, at)| at);
         note.into_iter()
             .chain(kept)
+            .chain(self.leaving)
             .chain(self.store.save_at())
             .chain(self.calls_due())
             .min()
@@ -677,6 +688,10 @@ impl Session {
             self.store_save();
         }
         self.calls_chores(now);
+        if self.leaving.is_some_and(|at| at <= now) {
+            self.leaving = None;
+            return self.command(Command::Disconnect);
+        }
         if self.kept.is_some_and(|(_, at)| at <= now) {
             // Wtyczka nie podała następnego okna – okno programu się zamyka.
             self.close_dialog();
@@ -716,6 +731,10 @@ impl Session {
     }
 
     fn emit(&self, ev: Event) {
+        // Po usunięciu konta okna już go nie znają – tylko koniec sesji.
+        if self.leaving.is_some() && ev != Event::Closed {
+            return;
+        }
         let _ = self.events.send(ev);
     }
 
@@ -769,7 +788,8 @@ impl Session {
     /// Część adresu przed `@` – tylko dla adresów tej sieci.
     /// Adres obrazka z akcji `avatar-hint`/`avatar`: kontakt (`id`), a od 0.9.6 (API 3) `kind`:
     /// `own` – własne konto (bez `id`), `room` – konferencja (`<id>@rooms.<domena>`), `space` –
-    /// przestrzeń drzewa kanałów (`<id>@spaces.<domena>`).
+    /// przestrzeń drzewa kanałów (`<id>@spaces.<domena>`); od 0.9.14 `banner` – obrazek tła
+    /// wizytówki osoby (`<id>@banners.<domena>`).
     fn avatar_jid(&self, args: &Value) -> Result<String, String> {
         match args.get("kind").and_then(Value::as_str) {
             None | Some("contact") => Ok(self.jid(str_id(args, "id")?)),
@@ -781,7 +801,13 @@ impl Session {
                 str_id(args, "id")?,
                 self.cfg.domain
             )),
-            Some(_) => Err("zły „kind” (contact, own, room, space)".into()),
+            // Obrazek tła wizytówki osoby (od 0.9.14).
+            Some("banner") => Ok(format!(
+                "{}@banners.{}",
+                str_id(args, "id")?,
+                self.cfg.domain
+            )),
+            Some(_) => Err("zły „kind” (contact, own, room, space, banner)".into()),
         }
     }
 
@@ -801,6 +827,8 @@ impl Session {
             "room"
         } else if domain.eq_ignore_ascii_case(&format!("spaces.{d}")) {
             "space"
+        } else if domain.eq_ignore_ascii_case(&format!("banners.{d}")) {
+            "banner"
         } else {
             return None;
         };
@@ -1034,7 +1062,7 @@ impl Session {
                 self.event("send-message", ev)
             }
             // Sieć bez wizytówek (API 3 bez `vcard`): od razu pusta – okno nie czeka.
-            Command::RequestVCard { jid } if self.lacks("vcard") => {
+            Command::RequestVCard { jid, .. } if self.lacks("vcard") => {
                 return self.emit(Event::VCard {
                     jid,
                     card: Box::default(),
@@ -1054,7 +1082,7 @@ impl Session {
                 ev
             }
             // Wizytówka kontaktu (API 3); własna – identyfikator konta.
-            Command::RequestVCard { jid } if self.v3() => {
+            Command::RequestVCard { jid, room } if self.v3() => {
                 let id = match jid {
                     Some(jid) => {
                         let Some(id) = self.target(&jid) else { return };
@@ -1062,7 +1090,16 @@ impl Session {
                     }
                     None => self.cfg.login.clone(),
                 };
-                self.event("vcard-get", json!({ "id": id }))
+                let mut ev = json!({ "id": id });
+                // Konferencja, z której otwarto wizytówkę (od 0.9.14) – tylko ta, w której sesja jest.
+                if let Some(r) = room
+                    .as_deref()
+                    .and_then(|r| self.room_local(r))
+                    .filter(|r| self.rooms.contains(*r))
+                {
+                    ev["room"] = json!(r);
+                }
+                self.event("vcard-get", ev)
             }
             Command::SendAttention { to } if self.v3() => {
                 let Some(id) = self.target(&to) else { return };
@@ -1191,6 +1228,32 @@ impl Session {
                 }
             }
             // Podpowiedzi pola pisania (od 0.9.8): fragment po znaku z `protocol.suggest`.
+            // Konto usunięte z programu (od 0.9.14): wtyczka może się wylogować z sieci; po
+            // `connection` ze stanem `closed` albo po [`LEAVE_WAIT`] – zwykłe `disconnect` i koniec.
+            Command::Plugin { name, .. } if self.v3() && name == "account-removed" => {
+                if self.leaving.is_some() {
+                    return;
+                }
+                self.leaving = Some(Instant::now() + LEAVE_WAIT);
+                self.event("account-removed", json!({}))
+            }
+            // Starsze API – zwykłe rozłączenie.
+            Command::Plugin { name, .. } if name == "account-removed" => {
+                return self.command(Command::Disconnect);
+            }
+            // Wpis „Powiadomień” z kluczem przeczytany w programie (od 0.9.14).
+            Command::Plugin { name, data } if self.v3() && name == "news-read" => {
+                let (Some(source), Some(key)) = (data["source"].as_str(), data["key"].as_str())
+                else {
+                    return;
+                };
+                if !hejka_core::events::valid_news_source(source)
+                    || !hejka_core::events::valid_news_key(key)
+                {
+                    return;
+                }
+                self.event("news-read", json!({ "source": source, "key": key }))
+            }
             Command::Plugin { name, data } if self.v3() && name == "suggest" => {
                 match self.suggest_request(&data) {
                     Some(ev) => ev,
@@ -1373,6 +1436,22 @@ impl Session {
                     );
                 }
                 self.event("http-response", httpreq::response(id, result))
+            }
+            SocketEvent::HttpSaved(id, transfer, result, written) => {
+                self.http.retain(|r| *r != id);
+                if let Some(url) = self.cookie_requests.remove(&id)
+                    && let Ok(r) = &result
+                {
+                    self.jar.store(
+                        &url,
+                        r.headers.iter().map(|(n, v)| (n.as_str(), v.as_str())),
+                    );
+                }
+                let complete = self.saving_done(transfer, written);
+                let mut data = httpreq::response(id, result);
+                data["saved"] = json!(written);
+                data["complete"] = json!(complete);
+                self.event("http-response", data)
             }
             SocketEvent::Keypair(id, key) => match self.keys.done(id, *key) {
                 Some(data) => self.event("keypair", data),

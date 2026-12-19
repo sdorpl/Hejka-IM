@@ -269,7 +269,14 @@ pub fn unread_mark_all_read(app: AppHandle, account: Option<u32>) -> Result<(), 
     let state = app.state::<AppState>();
     let account = account.map(|a| account_id(&state, a)).transpose()?;
     let net = app.state::<Net>();
+    // Wpisy wtyczek nie mają konta – przeczytane tylko przy „wszystkie”.
+    let keys = if account.is_none() {
+        news_keys(&net.model().events, |_| true)
+    } else {
+        Vec::new()
+    };
     let read = net.model().mark_all_read(account);
+    send_news_read(&app, keys);
     for (account, jid) in read {
         let _ = net.send(account, hejka_xmpp::Command::MarkRead { jid });
     }
@@ -431,9 +438,49 @@ pub fn notice_add(app: AppHandle, text: String) -> Result<bool, String> {
     Ok(added)
 }
 
+/// Nieprzeczytane wpisy wtyczek sieci z kluczem (`news-item` z `key`, od 0.9.14), które spełniają
+/// `pick`: konto sesji, źródło i klucz – do zdarzenia `news-read`.
+fn news_keys(
+    events: &Events,
+    pick: impl Fn(&events::EventEntry) -> bool,
+) -> Vec<(u32, String, String)> {
+    events
+        .items()
+        .iter()
+        .filter(|e| !e.read && pick(e))
+        .filter_map(|e| {
+            let n = e.news.as_ref()?;
+            let k = n.notify.as_ref()?;
+            Some((k.account, n.source.clone(), k.key.clone()))
+        })
+        .collect()
+}
+
+/// Wpisy przeczytane w widoku „Powiadomienia” – do sesji kont wtyczek sieci (`news-read`); konto
+/// rozłączone – nic (wtyczka zna stan z sieci po połączeniu).
+fn send_news_read(app: &AppHandle, keys: Vec<(u32, String, String)>) {
+    let net = app.state::<Net>();
+    for (account, source, key) in keys {
+        let _ = net.send(
+            AccountId(account),
+            hejka_xmpp::Command::Plugin {
+                name: "news-read".into(),
+                data: serde_json::json!({ "source": source, "key": key }),
+            },
+        );
+    }
+}
+
 #[tauri::command]
 pub fn event_mark_read(app: AppHandle, id: u64) {
-    app.state::<Net>().model().edit_events(|e| e.mark_read(id));
+    let keys = {
+        let net = app.state::<Net>();
+        let mut m = net.model();
+        let keys = news_keys(&m.events, |e| e.id == id);
+        m.edit_events(|e| e.mark_read(id));
+        keys
+    };
+    send_news_read(&app, keys);
     touch(&app);
 }
 
@@ -456,9 +503,12 @@ pub async fn event_open(app: AppHandle, id: u64) -> Result<(), String> {
             .get(id)
             .cloned()
             .ok_or("Nie ma takiego zdarzenia.")?;
+        let keys = news_keys(&m.events, |e| e.id == id);
         m.edit_events(|e| e.mark_read(id));
-        entry
+        (entry, keys)
     };
+    let (entry, keys) = entry;
+    send_news_read(&app, keys);
     touch(&app);
     match entry.kind {
         EventKind::Auth | EventKind::Notice => Ok(()),

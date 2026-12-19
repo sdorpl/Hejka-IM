@@ -155,6 +155,9 @@ pub struct Quote {
     /// Wiersz w rozmowie (0 – spoza okna, np. starsza niż historia).
     pub line: u64,
     pub incoming: bool,
+    /// Autor w pokoju (pseudonim; od 0.9.14) – okno pokazuje go zamiast nazwy rozmowy.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub who: String,
     /// Początek treści (do [`QUOTE_LEN`] znaków); pusty – wiadomości nie ma w rozmowie.
     pub text: String,
 }
@@ -847,17 +850,21 @@ impl Model {
 
     /// Cytat wiadomości o identyfikatorze `mid` (pusty tekst – nie ma jej w rozmowie).
     pub fn quote(&self, account: AccountId, jid: &str, mid: &str) -> Quote {
-        self.chat_index(account, jid)
-            .and_then(|i| {
-                self.chats[i]
-                    .lines
-                    .iter()
-                    .rev()
-                    .find(|l| !l.system && l.ids.mid == mid)
-            })
+        let Some(chat) = self.chat_index(account, jid).map(|i| &self.chats[i]) else {
+            return Quote::default();
+        };
+        chat.lines
+            .iter()
+            .rev()
+            .find(|l| !l.system && l.ids.mid == mid)
             .map(|l| Quote {
                 line: l.id,
                 incoming: l.incoming,
+                who: if chat.room.is_some() {
+                    l.resource.clone()
+                } else {
+                    String::new()
+                },
                 text: l.body.chars().take(QUOTE_LEN).collect(),
             })
             .unwrap_or_default()
@@ -1815,6 +1822,9 @@ impl Model {
                 };
                 let own = self.chats[i].room.as_ref().map(|r| r.nick.as_str()) == Some(&nick);
                 let silent = extra.silent;
+                // Odpowiedź w konferencji sieci wtyczki (od 0.9.14) – cytat z autorem.
+                let reply = (!extra.reply_to.is_empty())
+                    .then(|| self.quote(account, &room, &extra.reply_to));
                 let line = self.append(
                     i,
                     ChatLine {
@@ -1828,6 +1838,7 @@ impl Model {
                         ids,
                         silent,
                         styles: extra.styles,
+                        reply,
                         ..Default::default()
                     },
                 );

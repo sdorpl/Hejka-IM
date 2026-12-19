@@ -764,7 +764,7 @@ zależności: własny klient HTTP/1.1 (`hejka-xmpp::http`, tokio + rustls), SHA-
   i kolejka: na serwer plików 2 wysyłki naraz, formami wtyczek 2 naraz – reszta czeka na liście transferów).
 - ✅ Forma doręczenia (`frmDeliveryType`, 541×379) przy obrazkach: podgląd, poprzedni/następny plik, „Wyślij jako:”
   Obrazek (odnośnik z podglądem) / Plik / URL (sam adres tekstem) / Anuluj; obrazek ponad limit – tylko Plik i URL.
-- ✅ Odbiór: wiadomość będąca samym odnośnikiem `http(s)` – karta z nazwą pliku i „Pobierz” (do folderu odebranych:
+- ✅ Odbiór: wiadomość będąca samym odnośnikiem `http(s)` do pliku (ścieżka z rozszerzeniem spoza stron WWW, od 2026-12-19 – strony bez karty) – karta z nazwą pliku i „Pobierz” (do folderu odebranych:
   Pobrane/Hejka IM, na telefonie – systemowe Pobrane/Hejka IM, Android 7–9 – katalog danych/Odebrane; do 1 GB,
   wolna nazwa), obrazki z podglądem (do 8 MB,
   rodzaj po treści; opcja `transfers.image_previews`, domyślnie włączona – Ustawienia → Rozmowy).
@@ -1900,7 +1900,7 @@ commit w programie, potem w `Hejka-GG`):
    `{image:<name>}` zamieniany przez okno rozmowy na obrazek z pliku pobranych); program → wtyczka:
    `send-image` (`to`, `name`, `type`, `data`) z przycisku obrazka w oknie rozmowy (dziś „Ta sieć nie obsługuje
    wysyłania plików”). Dla GG: obrazki w treści GG 11 (`<img name>`, prośba i odpowiedź z obrazkiem).
-4. ◐ **Przesyłanie plików** (2026-12-10 program ✅; część GG ◐ 2026-12-12 – **wysyłanie** ✅ w dodatku (funkcja `files`): jak klient GG – `PUT` do `OUTBOX` Dysku GG z treścią z programu (`http-request` z `file`), publiczny odnośnik (`/me/publink`), odnośnik wiadomością; kroki z biblioteki gadu `services::drive`; testy `file_goes_through_gg_drive` i w hoście programu `api3_file_through_gg_drive`, serwer testowy z Dyskiem GG; odebrane załączniki Dysku GG – w rozmowie nazwa, rozmiar i odnośnik (dodatek 3.11.0); ◐ 2026-12-12 obrazki i wiadomości głosowe z Dysku GG pokazane w rozmowie (obrazek / odtwarzacz) – `media` w akcji `message` (program 0.8.7, test sesji `api3_message_media`), dodatek 3.13 podaje `directDownloadLink` (test `voice_and_images_go_to_the_program`); ☐ prawdziwy serwer: host i dostęp `directDownloadLink` niesprawdzone (dodatek zakłada `drive.gg.pl` / `*.mpa.gg.pl`); odebrane przez `file-offer` obrazki i nagrania (do 16 MiB) też w rozmowie – zrzut 84h2; ☐ pobieranie w programie (`file-offer`) – odpowiedź `http-request` ma limit 1 MiB i nie przyjmuje `Range`, trzeba rozszerzyć API; ✅ prawdziwy serwer (numer testowy, 2026-12-12, test `real_drive_and_notices`): Dysk GG wymaga `User-Agent` w formacie klienta GG (`GG-Android/4.39.16 (OS;…) (HWD;…)`, z prawdziwym systemem) – program 0.8.6 przepuszcza `User-Agent` w `http-request`, dodatek 3.11.1; ścieżka z `X-Gged-Target-Path` dekodowana (libgadu-rs); odnośnik `www.gg.pl/dysk/…` działa – funkcja `files` w `protocol.features`, `hejka-wasm`
+4. ◐ **Przesyłanie plików** (2026-12-10 program ✅; część GG ◐ 2026-12-12 – **wysyłanie** ✅ w dodatku (funkcja `files`): jak klient GG – `PUT` do `OUTBOX` Dysku GG z treścią z programu (`http-request` z `file`), publiczny odnośnik (`/me/publink`), odnośnik wiadomością; kroki z biblioteki gadu `services::drive`; testy `file_goes_through_gg_drive` i w hoście programu `api3_file_through_gg_drive`, serwer testowy z Dyskiem GG; odebrane załączniki Dysku GG – w rozmowie nazwa, rozmiar i odnośnik (dodatek 3.11.0); ◐ 2026-12-12 obrazki i wiadomości głosowe z Dysku GG pokazane w rozmowie (obrazek / odtwarzacz) – `media` w akcji `message` (program 0.8.7, test sesji `api3_message_media`), dodatek 3.13 podaje `directDownloadLink` (test `voice_and_images_go_to_the_program`); ☐ prawdziwy serwer: host i dostęp `directDownloadLink` niesprawdzone (dodatek zakłada `drive.gg.pl` / `*.mpa.gg.pl`); odebrane przez `file-offer` obrazki i nagrania (do 16 MiB) też w rozmowie – zrzut 84h2; ✅ pobieranie w programie (`file-offer`, 2026-12-19): API – `http-request` z `save` (od 0.9.14) zapisuje treść odpowiedzi 2xx wprost do przyjętego odbioru (bez limitu 1 MiB, wynik `saved`/`complete`; test `api3_http_request_saves_to_file`), dodatek GG 3.22.0 zgłasza pliki i filmy z załączników z rozmiarem i wznawia przerwane pobranie z `Range` (test `drive_files_are_offered_and_saved_by_the_program`); ☐ prawdziwy serwer; ✅ prawdziwy serwer (numer testowy, 2026-12-12, test `real_drive_and_notices`): Dysk GG wymaga `User-Agent` w formacie klienta GG (`GG-Android/4.39.16 (OS;…) (HWD;…)`, z prawdziwym systemem) – program 0.8.6 przepuszcza `User-Agent` w `http-request`, dodatek 3.11.1; ścieżka z `X-Gged-Target-Path` dekodowana (libgadu-rs); odnośnik `www.gg.pl/dysk/…` działa – funkcja `files` w `protocol.features`, `hejka-wasm`
    `session/files.rs`, test sesji `api3_files`, zrzut 84h i odebrany plik w scenariuszu `siec-wtyczki`.
    Decyzje: XMPP w Hejce nie ma okna zgody na transfer (pliki przez serwer, Jingle ☐), więc pytanie
    „Przyjęcie pliku” (Przyjmij / Odrzuć – wzór `frmTransferAuth`) jest w oknie głównym, a transfer od razu na
@@ -2060,6 +2060,20 @@ commit w programie, potem w `Hejka-GG`):
      uczestników w wierszach konferencji sieci (skórki z miejscem „avatar”). `icon` polecenia – także nazwa ikony
      z zestawu programu (`set_icon` w `plugin_ui`). Testy `api3_avatar_kinds`, `network_images_only_of_its_domain`,
      wczytanie opisu; zrzut 85d2.
+   - ✅ **API dla dodatków GG i Discord – „od 0.9.14”** (2026-12-19, zlecenie użytkownika: GG pkt 2, Discord pkt 4):
+     - ✅ `http-request` z `save` – treść do przyjętego odbioru pliku, bez limitu 1 MiB (test `api3_http_request_saves_to_file`).
+     - ✅ Odpowiedzi w konferencjach – „Odpowiedz” w oknie pokoju sieci z `replies`, `room-send`/`room-message`
+       z `reply_to`, cytat z pseudonimem autora (test `api3_room_replies`).
+     - ✅ `account-removed` – usunięcie konta z programu odróżnione od rozłączenia; wtyczka ma 3 s na wylogowanie,
+       okna nie dostają już zdarzeń (test `api3_account_removed_gives_time_to_log_out`).
+     - ✅ `news-item` z `key` → `news-read` po przeczytaniu wpisu „Powiadomień” (klik, oznaczenie, „wszystkie”;
+       test `api3_news_read_goes_to_plugin`).
+     - ✅ Wizytówka: `vcard-get` z `room` (uczestnik konferencji – nowe „Wizytówka” w menu uczestnika), `roles`
+       w karcie, obrazek tła `avatar-hint` z `kind: "banner"` (test `api3_vcard_room_roles_and_banner`).
+     - ✅ Foldery przestrzeni – węzeł `folder` w drzewie kanałów (szyna: zwijany folder; widok „Czaty” – nagłówek),
+       bez nowej zdolności – zgodność manifestu ze starszym programem.
+     - ✅ Dowolna reakcja – „Inna reakcja…” (emoji albo `:nazwa:` własnego emoji serwera; wtyczka ją tłumaczy).
+     - Bez dymków dla wyciszonych kanałów – program miał już `silent` w `room-message` (0.9.8); brakowało dodatku.
    - ◐ **API dla dodatków GG i Discord – „od 0.9.8”** (2026-12-17, zlecenie użytkownika po przeglądzie
      `libgadu-rs` i `libdiscord-rs`; braki wspólne obu dodatków; dodatki jeszcze z tego nie korzystają):
      - ✅ **Formatowanie wiadomości** – funkcja `formatting`: pole `styles` (zakresy w znakach: `start`, `end`,

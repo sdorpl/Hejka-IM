@@ -2265,11 +2265,20 @@ pub async fn chat_send(
     }
     // Pokój odsyła wiadomość wszystkim, także nadawcy – wiersz powstaje z tej kopii.
     if net.model().is_room(account, &jid) {
+        // Odpowiedź w konferencji sieci wtyczki (od 0.9.14) – identyfikator wiadomości z sieci;
+        // pokoje XMPP go pomijają.
+        let reply_to = reply
+            .filter(|_| state.settings().chat.replies)
+            .and_then(|id| net.model().line(account, &jid, id))
+            .filter(|l| !l.system && !l.retracted)
+            .map(|l| l.ids.mid)
+            .unwrap_or_default();
         net.send(
             account,
             Command::SendRoomMessage {
                 room: jid,
                 body: clean,
+                reply_to,
             },
         )?;
         crate::addons::play(&app, "room_out");
@@ -2331,6 +2340,7 @@ pub async fn chat_send(
         let quote = crate::model::Quote {
             line: t.id,
             incoming: t.incoming,
+            who: String::new(),
             text: t.body.chars().take(crate::model::QUOTE_LEN).collect(),
         };
         net.model()
@@ -3274,17 +3284,27 @@ pub fn console_send(
 pub struct VCardTarget {
     account: u32,
     jid: Option<String>,
+    /// Konferencja sieci wtyczki, z której otwarto wizytówkę uczestnika (od 0.9.14).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    room: Option<String>,
 }
 
 /// Okno wizytówki: kontaktu albo własnej (`jid` `None`).
 #[tauri::command]
-pub async fn open_vcard(app: AppHandle, account: u32, jid: Option<String>) -> Result<(), String> {
+pub async fn open_vcard(
+    app: AppHandle,
+    account: u32,
+    jid: Option<String>,
+    room: Option<String>,
+) -> Result<(), String> {
     let state = app.state::<AppState>();
     let account = account_id(&state, account)?;
     let jid = jid.map(|j| bare_jid(&j)).transpose()?;
+    let room = room.map(|r| bare_jid(&r)).transpose()?;
     let target = VCardTarget {
         account: account.0,
         jid,
+        room,
     };
     *lock(&app.state::<Net>().vcard_target) = Some(target.clone());
     let _ = crate::platform::emit_to(&app, "vcard", "vcard-target", target);
@@ -3309,10 +3329,16 @@ pub fn vcard_request(
     net: State<'_, Net>,
     account: u32,
     jid: Option<String>,
+    room: Option<String>,
 ) -> Result<(), String> {
     let account = account_id(&state, account)?;
     let jid = jid.map(|j| bare_jid(&j)).transpose()?;
-    net.send(account, Command::RequestVCard { jid })
+    // Konferencja (od 0.9.14) – tylko przy wizytówce kontaktu; sesja sprawdza, czy w niej jest.
+    let room = room
+        .filter(|_| jid.is_some())
+        .map(|r| bare_jid(&r))
+        .transpose()?;
+    net.send(account, Command::RequestVCard { jid, room })
 }
 
 /// Zapis własnej wizytówki; pola z okna – nieznane odrzucane przy deserializacji, reszta przycinana.

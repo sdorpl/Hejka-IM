@@ -35,12 +35,29 @@ pub(super) struct Transfer {
     done: u64,
     /// Odbiór przyjęty przez użytkownika (wysyłka – zawsze).
     accepted: bool,
+    /// Odbiór zapisywany wprost z odpowiedzi `http-request` (`save`, od 0.9.14) – bez `file-data`.
+    saving: bool,
 }
 
 impl Transfer {
     /// Kierunek, rozmiar i bajty już przekazane (`http-request` z plikiem).
     pub(super) fn state(&self) -> (bool, u64, u64) {
         (self.incoming, self.size, self.done)
+    }
+    /// Bajty brakujące do końca przyjętego odbioru, który żądanie HTTP wtyczki zapisze wprost
+    /// (`save`); transfer czeka na wynik żądania.
+    pub(super) fn start_saving(&mut self) -> Result<u64, String> {
+        if !self.incoming || !self.accepted {
+            return Err("„save”: transfer nie jest przyjętym odbiorem".into());
+        }
+        if self.saving {
+            return Err("„save”: transfer już zapisuje inne żądanie".into());
+        }
+        if self.done >= self.size {
+            return Err("„save”: plik już jest pełny".into());
+        }
+        self.saving = true;
+        Ok(self.size - self.done)
     }
     /// Plik wysyłki przeczytany w całości przez żądanie HTTP wtyczki.
     pub(super) fn mark_read(&mut self, size: u64) {
@@ -69,6 +86,22 @@ impl Session {
         {
             host.file_end(transfer, result);
         }
+    }
+
+    /// Wynik żądania z zapisem do odbioru (`save`): dopisane bajty; pełny plik – koniec transferu
+    /// jak po `file-done`. Zwraca, czy plik jest pełny. Błąd żądania nie kończy transferu –
+    /// wtyczka może dokończyć (`Range`) albo zgłosić `file-error`.
+    pub(super) fn saving_done(&mut self, transfer: u32, written: u64) -> bool {
+        let Some(t) = self.transfers.get_mut(&transfer) else {
+            return false;
+        };
+        t.saving = false;
+        t.done = (t.done + written).min(t.size);
+        let full = t.done == t.size;
+        if full {
+            self.file_end(transfer, Ok(()));
+        }
+        full
     }
 
     /// Koniec sesji – trwające transfery kończą się błędem.
@@ -142,6 +175,7 @@ impl Session {
                         size,
                         done: 0,
                         accepted: true,
+                        saving: false,
                     },
                 );
                 let mut ev = json!({ "transfer": id, key: to, "name": name, "size": size });
@@ -198,6 +232,7 @@ impl Session {
                         size,
                         done: 0,
                         accepted: false,
+                        saving: false,
                     },
                 );
             }
@@ -207,6 +242,9 @@ impl Session {
                     .get(&id)
                     .filter(|t| t.incoming && t.accepted)
                     .ok_or("transfer nie jest przyjęty")?;
+                if t.saving {
+                    return Err("transfer zapisuje żądanie „http-request” („save”)".into());
+                }
                 let data = args
                     .get("data")
                     .and_then(Value::as_str)

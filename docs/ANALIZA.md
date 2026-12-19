@@ -1127,6 +1127,26 @@ zaznaczania kontaktów (`TfrmCreateChat`: „Zaznacz kontakty, które chcesz zap
 „Zaproś”): Hejka – pozycja „Konferencja <sieć>…” w menu ikony sieci na pasku stanu, okno z polami do
 zaznaczenia (kontakty konta z listy, dostępni pierwsi, do 60) obok dotychczasowych poleceń w menu kontaktu.
 
+### Dodatki API 3 dla GG i Discorda (program 0.9.14, 2026-12-19)
+
+- **Pobieranie do pliku** – `http-request` z `save` zapisuje treść odpowiedzi 2xx wprost do przyjętego odbioru
+  (program woła `file_data` porcjami z wątku żądania); wtyczka dostaje `saved`/`complete`, przerwane pobranie
+  wznawia z `Range`. Odbiór w czasie zapisu nie przyjmuje `file-data`.
+- **Odpowiedzi w konferencjach** – `SendRoomMessage` niesie `reply_to` (identyfikator wiersza z sieci); sesja
+  przepuszcza go tylko w sieci z `rooms` i `replies` przy włączonych odpowiedziach; cytat w pokoju pokazuje
+  pseudonim autora (`Quote.who`).
+- **Usunięcie konta** – `account_remove` wysyła do sesji wtyczki `account-removed` zamiast `Disconnect`; sesja
+  przestaje wysyłać zdarzenia do okien (konta już nie ma), czeka na `connection: closed` albo 3 s.
+- **Przeczytane wpisy** – wpis wtyczki sieci z `key` pamięta konto sesji (`News.notify`); oznaczenie jako
+  przeczytany wysyła `news-read` tylko do połączonej sesji tego konta.
+- **Wizytówka z konferencji** – `RequestVCard.room` (tylko konferencja, w której sesja jest); `VCard.roles`
+  (do 20, tylko odczyt); obrazek tła jako pseudo-awatar `<id>@banners.<domena>` – ta sama pamięć awatarów i prośba
+  `avatar-get` z `kind: "banner"`.
+- **Foldery przestrzeni** – `Kind::Folder` w `channels.rs` (bez rodzica, wymaga `spaces`), przestrzeń może mieć
+  folder za rodzica; nowej zdolności nie ma, bo starszy program odrzuciłby manifest z nieznaną zdolnością.
+- **Własne emoji w reakcjach** – reakcja to tekst do 64 bajtów, więc `:nazwa:` przechodzi bez zmian rdzenia;
+  okno dostało „Inna reakcja…”.
+
 ### Lista pokoi sieci wtyczki w widoku „Czaty” (API 3 `room-list`, 2026-12-14)
 
 Ponad wzór (AQQ miał w „Czatach” tylko serwery Jabbera, a konferencje GG – w oknie wtyczki): jeden wzór listy
@@ -1551,6 +1571,9 @@ do `gg.wasm` i uruchamiany przez wykonawcę WASM w rdzeniu (`crates/hejka-wasm`,
   - *Hejka – żądania usług z tokenem (program 0.8.3).* Wtyczki protokołowe dostały akcję `http-request` (API 3:
     metoda, nagłówki, formularz, plik z transferu programu, kod i nagłówki odpowiedzi); `Authorization` program
     przepuszcza tylko po HTTPS – jak klient GG, który tokenu po HTTP nie wysyła.
+    Od 0.9.14 `save` (numer przyjętego odbioru pliku): treść odpowiedzi 2xx program zapisuje wprost do pliku
+    odbioru zamiast oddawać ją wtyczce w base64 (dotąd limit 1 MiB) – odebrane pliki Dysku GG pobiera program,
+    wtyczka dostaje tylko `saved` i `complete` i wznawia przerwane pobranie z `Range`.
     Do tego `open-url`/`open` (strona albo okno rozmowy po działaniu użytkownika) i w oknie wtyczki własne napisy
     przycisków i pole wyboru – okno losowania rozmówcy składa się z nich bez własnego HTML.
   - *Hejka – odpowiedzi wtyczki na polecenie nie przepadają (program 0.8.4, zgłoszenie „losowanie nie reaguje”,
@@ -2363,6 +2386,8 @@ Zestawienie formularzy i tekstów (`TFRMTRANSFERS.dfm`, `TFRMDELIVERYTYPE.dfm`, 
 - **Odbiór.** Wiadomość będąca samym odnośnikiem `http(s)` dostaje kartę: nazwa z adresu, „Pobierz” (do folderu
   odebranych, wolna nazwa, plik `.part` → zmiana nazwy po pobraniu) i podgląd obrazka (rozszerzenie obrazka;
   rodzaj sprawdzany po treści, do 8 MB, pamięć ostatnich 24 podglądów). Odnośnik pozostaje zwykłym odnośnikiem.
+  Od 2026-12-19 karta tylko dla adresu pliku – ścieżka kończy się nazwą z rozszerzeniem spoza stron WWW
+  (`.html`, `.php`, `.aspx`…); zwykłe strony (`/`, `/watch?v=…`, `/news/2026`) zostają samym odnośnikiem.
 - **Odbiór na Androidzie** (2026-12-08): pobrany plik przechodzi z katalogu danych programu do systemowych
   Pobranych, `Download/Hejka IM` (MediaStore, Android 10+ bez uprawnień; `ConnectionPlugin.kt`
   `publishDownload`), transfer zapamiętuje adres `content://` (rdzeń sprawdza go – `platform::check_content_uri`).

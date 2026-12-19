@@ -904,6 +904,20 @@ pub async fn request(
     max: usize,
     opts: &Options,
 ) -> Result<Response, String> {
+    request_inner(method, url, headers, body, max, opts, None)
+        .await
+        .map(|(r, _)| r)
+}
+
+async fn request_inner(
+    method: &str,
+    url: &str,
+    headers: &[(String, String)],
+    body: &[u8],
+    max: usize,
+    opts: &Options,
+    save: Option<Save<'_>>,
+) -> Result<(Response, u64), String> {
     if !METHODS.contains(&method) {
         return Err("Nieobsługiwana metoda żądania".into());
     }
@@ -960,18 +974,62 @@ pub async fn request(
     let head = read_head(&mut r).await?;
     let mut data = Vec::new();
     // Bez treści: 1xx, 204, 304 (inaczej czekalibyśmy na zamknięcie połączenia).
-    if !(head.status < 200 || head.status == 204 || head.status == 304) {
-        let mut sink = |b: &[u8]| {
-            data.extend_from_slice(b);
-            Ok(())
-        };
-        read_body(&mut r, &head, max as u64, &Cancel::default(), &mut sink).await?;
-    }
-    Ok(Response {
-        status: head.status,
-        headers: head.headers,
-        data,
-    })
+    let streamed = if has_body(head.status) {
+        if (200..300).contains(&head.status)
+            && let Some(Save {
+                max: limit,
+                cancel,
+                sink,
+            }) = save
+        {
+            read_body(&mut r, &head, limit, cancel, sink).await?
+        } else {
+            let mut sink = |b: &[u8]| {
+                data.extend_from_slice(b);
+                Ok(())
+            };
+            read_body(&mut r, &head, max as u64, &Cancel::default(), &mut sink).await?;
+            0
+        }
+    } else {
+        0
+    };
+    Ok((
+        Response {
+            status: head.status,
+            headers: head.headers,
+            data,
+        },
+        streamed,
+    ))
+}
+
+/// Treść odpowiedzi 1xx, 204 i 304 – zawsze pusta.
+fn has_body(status: u16) -> bool {
+    !(status < 200 || status == 204 || status == 304)
+}
+
+/// Zapis treści odpowiedzi 2xx [`request_saved`] poza pamięcią: porcje do `sink`, razem do `max`
+/// bajtów, przerwanie przez `cancel`.
+pub struct Save<'a> {
+    pub max: u64,
+    pub cancel: &'a Cancel,
+    pub sink: &'a mut (dyn FnMut(&[u8]) -> Result<(), String> + Send),
+}
+
+/// Jak [`request`], ale treść odpowiedzi z kodem 2xx idzie porcjami do `save` (duży plik bez
+/// trzymania w pamięci); treść innych kodów (powód błędu usługi) – w [`Response::data`], do `max`
+/// bajtów. Zwraca odpowiedź i liczbę bajtów oddanych do `save`.
+pub async fn request_saved(
+    method: &str,
+    url: &str,
+    headers: &[(String, String)],
+    body: &[u8],
+    max: usize,
+    opts: &Options,
+    save: Save<'_>,
+) -> Result<(Response, u64), String> {
+    request_inner(method, url, headers, body, max, opts, Some(save)).await
 }
 
 /// Pobiera do pliku `dest`: najpierw `dest.part`, po całości – zmiana nazwy (bez połówek plików).

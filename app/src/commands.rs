@@ -128,8 +128,22 @@ pub fn account_move(app: AppHandle, id: u32, up: bool) -> Result<bool, String> {
 
 #[tauri::command]
 pub fn account_remove(app: AppHandle, id: u32) -> Result<(), String> {
+    // Sieć z wtyczki dostaje `account-removed` (od 0.9.14) – może się wylogować, np. unieważnić
+    // token; sesja kończy się sama po chwili. Jabber – zwykłe rozłączenie.
+    let plugin = app
+        .state::<AppState>()
+        .account_with_password(AccountId(id))
+        .is_some_and(|(a, _)| a.protocol.is_some());
     app.state::<AppState>().remove_account(id)?;
-    net::disconnect(&app, AccountId(id));
+    match app.state::<net::Net>().handle(AccountId(id)) {
+        Some(h) if plugin => {
+            let _ = h.send(hejka_xmpp::Command::Plugin {
+                name: "account-removed".into(),
+                data: serde_json::json!({}),
+            });
+        }
+        _ => net::disconnect(&app, AccountId(id)),
+    }
     let _ = std::fs::remove_file(net::roster_cache_path(
         &app.state::<AppState>(),
         AccountId(id),

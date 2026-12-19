@@ -287,7 +287,12 @@ pub enum Command {
     /// Strofa wpisana w konsoli (sprawdzana: [`console::parse_raw`]).
     SendRaw(String),
     /// Pobranie wizytówki; `None` – własnej.
-    RequestVCard { jid: Option<String> },
+    /// Wizytówka kontaktu (`None` – własna); `room` – konferencja sieci wtyczki, z której ją
+    /// otwarto (od 0.9.14, wtyczka może dodać role osoby w niej); XMPP go pomija.
+    RequestVCard {
+        jid: Option<String>,
+        room: Option<String>,
+    },
     /// Zapis własnej wizytówki (pola są oczyszczane przed wysłaniem).
     PublishVCard(Box<VCard>),
     /// Pobranie listy zablokowanych (XEP-0191).
@@ -304,7 +309,13 @@ pub enum Command {
     /// Wyjście z pokoju.
     LeaveRoom { room: String },
     /// Wiadomość do wszystkich w pokoju.
-    SendRoomMessage { room: String, body: String },
+    /// Wiadomość do pokoju; `reply_to` – identyfikator wiadomości, na którą to odpowiedź (konferencja
+    /// sieci wtyczki z `replies`, od 0.9.14; pusty – zwykła wiadomość, pokoje XMPP go pomijają).
+    SendRoomMessage {
+        room: String,
+        body: String,
+        reply_to: String,
+    },
     /// Zmiana tematu pokoju.
     SetRoomSubject { room: String, subject: String },
     /// Pobranie formularza konfiguracji pokoju (właściciel).

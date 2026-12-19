@@ -1055,9 +1055,13 @@ async fn api3_vcard() {
     let (handle, mut rx, mut peer) = online(cfg).await;
     handle.send(Command::RequestVCard {
         jid: Some("bob@demo".into()),
+        room: None,
     });
     assert_eq!(peer.event("vcard-get").await, json!({ "id": "bob" }));
-    handle.send(Command::RequestVCard { jid: None });
+    handle.send(Command::RequestVCard {
+        jid: None,
+        room: None,
+    });
     assert_eq!(peer.event("vcard-get").await, json!({ "id": "ja" }));
     peer.act("vcard", json!({ "id": "bob", "card": { "html": "<b>" } }));
     peer.act(
@@ -1694,6 +1698,7 @@ async fn api3_rooms() {
     handle.send(Command::SendRoomMessage {
         room: "k1@rooms.demo".into(),
         body: "Hej".into(),
+        reply_to: String::new(),
     });
     assert!(matches!(
         next(&mut rx).await,
@@ -1797,6 +1802,7 @@ async fn api3_rooms() {
     handle.send(Command::SendRoomMessage {
         room: "k1@rooms.demo".into(),
         body: "x".into(),
+        reply_to: String::new(),
     });
     assert!(matches!(next(&mut rx).await, Event::RoomError { .. }));
     handle.send(Command::Disconnect);
@@ -2201,6 +2207,7 @@ async fn api3_features_vcard_typing_blocking() {
     let (handle, mut rx, mut peer) = online(config(3, None)).await;
     handle.send(Command::RequestVCard {
         jid: Some("bob@demo".into()),
+        room: None,
     });
     assert_eq!(
         next(&mut rx).await,
@@ -2578,6 +2585,110 @@ async fn api3_http_request() {
     sync(&peer);
     peer.event("storage").await;
     assert_eq!(host.ends.lock().unwrap().pop(), Some((out, Ok(()))));
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+}
+
+/// `http-request` z `save` (od 0.9.14): treść odpowiedzi 2xx idzie wprost do przyjętego odbioru
+/// pliku, ponad limit `max` (plik większy niż 1 MiB, dwie porcje z `Range`); pełny plik kończy
+/// transfer. Odmowy: transfer nieprzyjęty, metoda inna niż GET.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_http_request_saves_to_file() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let host = Arc::new(TestHost::default());
+    let size = 1024 * 1024 + 300_000usize;
+    let file: Vec<u8> = (0..size).map(|i| (i % 251) as u8).collect();
+    let first = 1024 * 1024;
+    let mut r1 = format!(
+        "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 0-{}/{size}\r\nContent-Length: {first}\r\n\r\n",
+        first - 1
+    )
+    .into_bytes();
+    r1.extend_from_slice(&file[..first]);
+    let mut r2 = format!(
+        "HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\n\r\n",
+        size - first
+    )
+    .into_bytes();
+    r2.extend_from_slice(&file[first..]);
+    let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = l.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        let mut heads = Vec::new();
+        for reply in [r1, r2] {
+            let (mut s, _) = l.accept().await.unwrap();
+            let mut req = Vec::new();
+            let mut buf = [0u8; 4096];
+            while !req.windows(4).any(|w| w == b"\r\n\r\n") {
+                let n = s.read(&mut buf).await.unwrap();
+                if n == 0 {
+                    break;
+                }
+                req.extend_from_slice(&buf[..n]);
+            }
+            s.write_all(&reply).await.unwrap();
+            s.shutdown().await.ok();
+            heads.push(String::from_utf8_lossy(&req).into_owned());
+        }
+        heads
+    });
+    let mut cfg = config(3, None);
+    cfg.host = Some(host.clone());
+    cfg.features = vec!["files".into()];
+    cfg.http = vec!["drive.example.com".into()];
+    cfg.http_test = Some(addr);
+    let (handle, mut rx, mut peer) = online(cfg).await;
+    peer.act(
+        "file-offer",
+        json!({ "transfer": 9, "from": "ala", "name": "duży.bin", "size": size }),
+    );
+    // Przed zgodą użytkownika i z metodą inną niż GET – odmowa.
+    peer.act(
+        "http-request",
+        json!({ "request": 1, "method": "GET", "url": "https://drive.example.com/f", "save": 9 }),
+    );
+    let r = peer.event("http-response").await;
+    assert_eq!((&r["request"], &r["ok"]), (&json!(1), &json!(false)), "{r}");
+    handle.send(Command::Plugin {
+        name: "file-answer".into(),
+        data: json!({ "transfer": 9, "accept": true }),
+    });
+    peer.event("file-accept").await;
+    peer.act(
+        "http-request",
+        json!({ "request": 2, "method": "DELETE", "url": "https://drive.example.com/f", "save": 9 }),
+    );
+    let r = peer.event("http-response").await;
+    assert_eq!((&r["request"], &r["ok"]), (&json!(2), &json!(false)), "{r}");
+    peer.act(
+        "http-request",
+        json!({ "request": 3, "method": "GET", "url": "https://drive.example.com/f",
+                "headers": { "Range": format!("bytes=0-{}", first - 1) }, "save": 9 }),
+    );
+    let r = peer.event("http-response").await;
+    assert_eq!(r["status"], 206, "{r}");
+    assert_eq!(r["saved"], first);
+    assert_eq!(r["complete"], false);
+    assert_eq!(r["data"], "");
+    peer.act(
+        "http-request",
+        json!({ "request": 4, "method": "GET", "url": "https://drive.example.com/f",
+                "headers": { "Range": format!("bytes={first}-") }, "save": 9 }),
+    );
+    let r = peer.event("http-response").await;
+    assert_eq!(
+        (&r["saved"], &r["complete"]),
+        (&json!(size - first), &json!(true)),
+        "{r}"
+    );
+    assert!(host.received.lock().unwrap()[&9] == file);
+    assert_eq!(host.ends.lock().unwrap().pop(), Some((9, Ok(()))));
+    let heads = server.await.unwrap();
+    assert!(
+        heads[1].contains(&format!("Range: bytes={first}-\r\n")),
+        "{}",
+        heads[1]
+    );
     handle.send(Command::Disconnect);
     until(&mut rx, |e| *e == Event::Closed).await;
 }
@@ -3366,6 +3477,158 @@ async fn api3_message_changes() {
     until(&mut rx, |e| *e == Event::Closed).await;
 }
 
+/// Odpowiedzi w konferencjach (od 0.9.14, `rooms` + `replies`): odpowiedź z okna pokoju idzie do
+/// wtyczki z `reply_to` i własny wiersz niesie cytat; wiadomość uczestnika z `reply_to` – też;
+/// zły identyfikator – pominięty.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_room_replies() {
+    let mut cfg = config(3, None);
+    cfg.features = ["replies", "rooms"].map(String::from).to_vec();
+    let (handle, mut rx, mut peer) = online(cfg).await;
+    handle.send(Command::SetExtras(hejka_xmpp::Extras {
+        replies: true,
+        ..Default::default()
+    }));
+    peer.act(
+        "room-joined",
+        json!({ "room": "k1", "participants": ["bob"] }),
+    );
+    until(&mut rx, |e| matches!(e, Event::RoomJoined { .. })).await;
+    handle.send(Command::SendRoomMessage {
+        room: "k1@rooms.demo".into(),
+        body: "Tak".into(),
+        reply_to: "n-1".into(),
+    });
+    let Event::RoomMessage { extra, .. } =
+        until(&mut rx, |e| matches!(e, Event::RoomMessage { .. })).await
+    else {
+        unreachable!()
+    };
+    assert_eq!(extra.reply_to, "n-1");
+    let sent = peer.event("room-send").await;
+    assert_eq!(sent["reply_to"], "n-1", "{sent}");
+    handle.send(Command::SendRoomMessage {
+        room: "k1@rooms.demo".into(),
+        body: "Nie".into(),
+        reply_to: "zły identyfikator\n".into(),
+    });
+    let sent = peer.event("room-send").await;
+    assert!(sent.get("reply_to").is_none(), "{sent}");
+    peer.act(
+        "room-message",
+        json!({ "room": "k1", "from": "bob", "body": "A ja nie", "id": "n-2", "reply_to": "n-1" }),
+    );
+    let ev = until(
+        &mut rx,
+        |e| matches!(e, Event::RoomMessage { body, .. } if body == "A ja nie"),
+    )
+    .await;
+    let Event::RoomMessage { extra, .. } = ev else {
+        unreachable!()
+    };
+    assert_eq!(extra.reply_to, "n-1");
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+}
+
+/// Usunięcie konta z programu (od 0.9.14): wtyczka dostaje `account-removed`, jej akcje nie idą już
+/// do okien, a po `connection` ze stanem `closed` (albo [`super::LEAVE_WAIT`]) sesja się kończy.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_account_removed_gives_time_to_log_out() {
+    let (handle, mut rx, mut peer) = online(config(3, None)).await;
+    let start = std::time::Instant::now();
+    handle.send(Command::Plugin {
+        name: "account-removed".into(),
+        data: json!({}),
+    });
+    peer.event("account-removed").await;
+    peer.act("message", json!({ "from": "bob", "body": "po usunięciu" }));
+    peer.act("connection", json!({ "state": "closed" }));
+    let ev = next(&mut rx).await;
+    assert_eq!(ev, Event::Closed, "przed końcem nic do okien");
+    assert!(
+        start.elapsed() < super::LEAVE_WAIT,
+        "„closed” kończy od razu"
+    );
+    // Bez odpowiedzi wtyczki – koniec po czasie.
+    let (handle, mut rx, mut peer) = online(config(3, None)).await;
+    let start = std::time::Instant::now();
+    handle.send(Command::Plugin {
+        name: "account-removed".into(),
+        data: json!({}),
+    });
+    peer.event("account-removed").await;
+    peer.event("disconnect").await;
+    assert_eq!(next(&mut rx).await, Event::Closed);
+    assert!(start.elapsed() >= super::LEAVE_WAIT - std::time::Duration::from_millis(100));
+}
+
+/// Wpis „Powiadomień” z kluczem przeczytany w programie (od 0.9.14) – zdarzenie `news-read`;
+/// zły klucz albo źródło – pominięte.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_news_read_goes_to_plugin() {
+    let (handle, mut rx, mut peer) = online(config(3, None)).await;
+    for data in [
+        json!({ "source": "Złe", "key": "1" }),
+        json!({ "source": "mentions", "key": "a b" }),
+        json!({ "source": "mentions", "key": "70:81" }),
+    ] {
+        handle.send(Command::Plugin {
+            name: "news-read".into(),
+            data,
+        });
+    }
+    let ev = peer.event("news-read").await;
+    assert_eq!(ev, json!({ "source": "mentions", "key": "70:81" }));
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+}
+
+/// Wizytówka z konferencji (od 0.9.14): `vcard-get` z `room` tylko dla konferencji sesji, role
+/// w karcie oczyszczone; obrazek tła – rodzaj `banner` (`<id>@banners.<domena>`).
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_vcard_room_roles_and_banner() {
+    let mut cfg = config(3, None);
+    cfg.features = ["vcard", "rooms"].map(String::from).to_vec();
+    let (handle, mut rx, mut peer) = online(cfg).await;
+    peer.act(
+        "room-joined",
+        json!({ "room": "k1", "participants": ["bob"] }),
+    );
+    until(&mut rx, |e| matches!(e, Event::RoomJoined { .. })).await;
+    for room in ["k9@rooms.demo", "k1@rooms.demo"] {
+        handle.send(Command::RequestVCard {
+            jid: Some("bob@demo".into()),
+            room: Some(room.into()),
+        });
+    }
+    assert_eq!(peer.event("vcard-get").await, json!({ "id": "bob" }));
+    assert_eq!(
+        peer.event("vcard-get").await,
+        json!({ "id": "bob", "room": "k1" })
+    );
+    peer.act(
+        "vcard",
+        json!({ "id": "bob", "card": { "full_name": "Bob", "roles": ["Admin", "Admin", " ", "Mod\u{7}"] } }),
+    );
+    let Event::VCard { card, .. } = until(&mut rx, |e| matches!(e, Event::VCard { .. })).await
+    else {
+        unreachable!()
+    };
+    assert_eq!(card.roles, vec!["Admin".to_owned(), "Mod".to_owned()]);
+    peer.act(
+        "avatar-hint",
+        json!({ "kind": "banner", "id": "bob", "hash": "0123456789abcdef0123456789abcdef01234567" }),
+    );
+    let ev = until(&mut rx, |e| matches!(e, Event::AvatarHint { .. })).await;
+    assert!(
+        matches!(&ev, Event::AvatarHint { jid, .. } if jid == "bob@banners.demo"),
+        "{ev:?}"
+    );
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+}
+
 /// API 3 (0.9.6): poprawki, wycofania i reakcje w konferencjach – własna wiadomość z okna dostaje
 /// identyfikator (`room-send` z `id`), zmiany z sieci niosą `room`, polecenia okna pokoju – `room`;
 /// konferencja, w której sesji nie ma, i odpowiedź z okna pokoju – odrzucone.
@@ -3392,6 +3655,7 @@ async fn api3_room_message_changes() {
     handle.send(Command::SendRoomMessage {
         room: "k1@rooms.demo".into(),
         body: "Hej".into(),
+        reply_to: String::new(),
     });
     let Event::RoomMessage { ids, .. } =
         until(&mut rx, |e| matches!(e, Event::RoomMessage { .. })).await
@@ -3974,6 +4238,7 @@ async fn api3_formatting_and_silent_rooms() {
     handle.send(Command::SendRoomMessage {
         room: "k1@rooms.demo".into(),
         body: "~~nie~~ tak".into(),
+        reply_to: String::new(),
     });
     let sent = peer.event("room-send").await;
     assert_eq!(sent["body"], "nie tak");

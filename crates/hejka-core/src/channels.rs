@@ -20,14 +20,18 @@ pub const MAX_COUNT: u32 = 9999;
 
 /// Zdolności rozmów sieci (`protocol.conversation`): `spaces` – przestrzenie (szyna z lewej),
 /// `threads` – wątki pod kanałami, `voice` – kanały głosowe (tylko widoczne), `mentions` – liczba
-/// wzmianek, `mute` – wyciszone kanały. Kategorie i kanały ma każda sieć z funkcją `channels`.
+/// wzmianek, `mute` – wyciszone kanały. Kategorie i kanały ma każda sieć z funkcją `channels`;
+/// foldery przestrzeni (od 0.9.14) – każda ze `spaces` (bez nowej zdolności: manifest dodatku
+/// zostaje zgodny ze starszym programem, wtyczka wysyła foldery według `host.version`).
 pub const CAPABILITIES: [&str; 5] = ["spaces", "threads", "voice", "mentions", "mute"];
 
 /// Rodzaj węzła.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
-    /// Przestrzeń (serwer, społeczność) – tylko na początku drzewa.
+    /// Folder przestrzeni na szynie (od 0.9.14; np. foldery serwerów Discorda) – tylko na początku.
+    Folder,
+    /// Przestrzeń (serwer, społeczność) – na początku drzewa albo w folderze.
     Space,
     /// Kategoria (nagłówek grupy kanałów).
     Category,
@@ -102,9 +106,9 @@ pub fn parse(items: &Value, caps: &[String]) -> Result<Vec<Node>, String> {
             .get("kind")
             .cloned()
             .and_then(|k| serde_json::from_value(k).ok())
-            .ok_or_else(|| bad("„kind”: space, category, channel, thread albo voice"))?;
+            .ok_or_else(|| bad("„kind”: folder, space, category, channel, thread albo voice"))?;
         let needs = match kind {
-            Kind::Space => Some("spaces"),
+            Kind::Folder | Kind::Space => Some("spaces"),
             Kind::Thread => Some("threads"),
             Kind::Voice => Some("voice"),
             Kind::Category | Kind::Channel => None,
@@ -132,7 +136,8 @@ pub fn parse(items: &Value, caps: &[String]) -> Result<Vec<Node>, String> {
             ),
         };
         let fits = match kind {
-            Kind::Space => parent_kind.is_none(),
+            Kind::Folder => parent_kind.is_none(),
+            Kind::Space => matches!(parent_kind, None | Some(Kind::Folder)),
             Kind::Category => matches!(parent_kind, None | Some(Kind::Space)),
             Kind::Channel | Kind::Voice => {
                 matches!(parent_kind, None | Some(Kind::Space | Kind::Category))
@@ -195,6 +200,26 @@ mod tests {
         assert!(nodes[4].muted && !nodes[4].kind.joinable());
         assert_eq!(nodes[5].name.chars().count(), MAX_NAME);
         assert_eq!(nodes[5].unread, MAX_COUNT);
+
+        // Foldery (od 0.9.14): przestrzeń w folderze; kanał w folderze i folder bez zdolności – odrzucone.
+        let folders = json!([
+            { "id": "f1", "kind": "folder", "name": "Gry" },
+            { "id": "s1", "kind": "space", "parent": "f1", "name": "Serwer" },
+            { "id": "ch1", "kind": "channel", "parent": "s1", "name": "ogólny" }
+        ]);
+        assert_eq!(
+            parse(&folders, &all).unwrap()[1].parent.as_deref(),
+            Some("f1")
+        );
+        assert!(parse(&folders, &caps(&["threads"])).is_err());
+        assert!(
+            parse(
+                &json!([{ "id": "f1", "kind": "folder", "name": "G" },
+                        { "id": "c", "kind": "channel", "parent": "f1", "name": "x" }]),
+                &all
+            )
+            .is_err()
+        );
 
         // Bez zdolności: przestrzeń odrzucona, wzmianki i wyciszenie pominięte.
         let none = caps(&[]);

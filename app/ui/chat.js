@@ -174,8 +174,8 @@ function lineNode(c, line, prev, link, group) {
 }
 
 // ------------------------------------------------------------------ współczesne wiadomości (ponad wzór)
-// Odpowiedzi, poprawki, wycofanie, reakcje – rozmowy z kontaktem, a od 0.9.6 (bez odpowiedzi) także
-// konferencje sieci z wtyczki z tymi funkcjami; każde włączane w Ustawieniach.
+// Odpowiedzi, poprawki, wycofanie, reakcje – rozmowy z kontaktem, a od 0.9.6 także konferencje sieci
+// z wtyczki z tymi funkcjami (odpowiedzi od 0.9.14); każde włączane w Ustawieniach.
 
 const REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
 /** Polecenia włączonych wtyczek (`plugin_ui`) – wczytuje je `loadPluginTools` niżej. */
@@ -185,7 +185,7 @@ let pluginCommands = [];
 const chatOpt = (name, c) => {
   if (!(view.settings && view.settings.chat[name])) return false;
   // Pokój: tylko konferencja sieci z wtyczki (pokoje Jabbera – bez zmian wiadomości).
-  if (c && c.room) return name !== "replies" && Hejka.hasFeature(Hejka.roomProtocolOf(c.jid), name);
+  if (c && c.room) return Hejka.hasFeature(Hejka.roomProtocolOf(c.jid), name);
   const p = c && Hejka.protocolOf(c.jid);
   return !p || Hejka.hasFeature(p, name);
 };
@@ -194,7 +194,8 @@ const chatOpt = (name, c) => {
 function quoteNode(c, line) {
   const q = line.reply;
   if (!q) return null;
-  const who = q.incoming ? c.name : "Ja";
+  // Pokój – autor cytowanej wiadomości (pseudonim), rozmowa – nazwa rozmówcy.
+  const who = !q.incoming ? "Ja" : c.room ? (q.who || "uczestnik") : c.name;
   const text = q.text || "wiadomość spoza okna rozmowy";
   return h("div", {
     class: "msg-quote", title: `${who}: ${text}`,
@@ -224,7 +225,7 @@ function react(c, line, reaction) {
 }
 
 /** Menu wiersza w pokoju – tylko konferencja sieci z wtyczki, która zmienia wiadomości. */
-const roomLineMenu = (c) => ["corrections", "retraction", "reactions"].some((f) => chatOpt(f, c))
+const roomLineMenu = (c) => ["replies", "corrections", "retraction", "reactions"].some((f) => chatOpt(f, c))
   || pluginCommands.some((x) => x.place === "message" && x.domain && x.domain === netDomain(c));
 
 /** Ostatni własny wiersz bieżącej sesji (do poprawki). */
@@ -246,6 +247,13 @@ function lineMenu(c, line, ev) {
   const reactions = REACTIONS.map((r) => ({
     label: r, checked: (line.my_reactions || []).includes(r), action: () => react(c, line, r),
   }));
+  // Dowolna reakcja (od 0.9.14): inne emoji albo `:nazwa:` – własne emoji serwera sieci wtyczki (np. Discord).
+  const other = { label: "Inna reakcja…", action: async () => {
+    const v = await ask({ title: "Reakcja", fields: [
+      { name: "r", label: "Emoji albo :nazwa: własnego emoji serwera", max: 64 }] });
+    const r = v && v.r.trim();
+    if (r) react(c, line, r);
+  } };
   const items = [
     chatOpt("replies", c) && live ? { label: "Odpowiedz", icon: "message", quick: true,
       action: () => startCompose(c, line, "reply") } : undefined,
@@ -256,7 +264,8 @@ function lineMenu(c, line, ev) {
         invoke("chat_retract", { account: c.account, jid: c.jid, line: line.id }).catch(notice);
       }
     } } : undefined,
-    chatOpt("reactions", c) && live && !sheet ? { label: "Reakcja", sub: reactions } : undefined,
+    chatOpt("reactions", c) && live && !sheet ? { label: "Reakcja", sub: [...reactions, null, other] } : undefined,
+    chatOpt("reactions", c) && live && sheet ? other : undefined,
   ].filter(Boolean);
   if (!line.retracted) {
     if (items.length) items.push(null);
@@ -383,7 +392,7 @@ function lineOf(el) {
   const l = c && c.lines.find((x) => String(x.id) === el.dataset.line);
   return c && l ? { c, l } : null;
 }
-const canReply = (c, l) => !c.room && chatOpt("replies", c) && !l.system && !l.history && !l.retracted;
+const canReply = (c, l) => chatOpt("replies", c) && !l.system && !l.history && !l.retracted;
 
 // Wiadomość w prawo – odpowiedź z cytatem (odpowiednik: „Odpowiedz” w arkuszu wiadomości).
 Hejka.touch.swipe($("#messages"), {
@@ -501,6 +510,17 @@ function replaceLine(c, line) {
 const LONE_URL = /^https?:\/\/[^\s<>"]{1,2040}$/i;
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp)$/i;
 const AUDIO_EXT = /\.(m4a|mp3|ogg|oga|opus|wav|aac|webm|weba)$/i;
+/** Ostatni człon ścieżki z rozszerzeniem pliku (1–8 znaków, nie sama kropka). */
+const FILE_EXT = /\/[^/]*[^/.]\.([a-z0-9]{1,8})$/i;
+/** Rozszerzenia stron WWW – odnośnik do strony, nie plik do pobrania. */
+const PAGE_EXT = /^(html?|xhtml|php\d?|aspx?|jspx?|cgi|pl|shtml|cfm)$/i;
+
+/** Odnośnik wygląda na plik (ścieżka kończy się nazwą z rozszerzeniem spoza stron WWW) – tylko
+ * wtedy karta „Pobierz” pod wiadomością; zwykłe strony (`/`, `/watch`, `.html`) zostają odnośnikiem. */
+function fileLikePath(path) {
+  const m = FILE_EXT.exec(path || "");
+  return !!m && !PAGE_EXT.test(m[1]);
+}
 
 function urlFileName(url) {
   try {
@@ -1056,6 +1076,7 @@ function attachmentNode(c, line) {
   } catch {
     return null;
   }
+  if (!fileLikePath(path)) return null;
   const name = urlFileName(url);
   const previews = !view.settings || !view.settings.transfers || view.settings.transfers.image_previews !== false;
   // Nagranie (wiadomość głosowa z serwera plików) – odtwarzacz z falą i „Pobierz”; gdy pobranie albo
@@ -1486,6 +1507,9 @@ function occupantMenu(c, o, x, y) {
     { label: p ? `Kopiuj ${p.login.label.charAt(0).toLowerCase()}${p.login.label.slice(1)}` : "Kopiuj pseudonim", icon: "copy",
       action: () => navigator.clipboard.writeText(o.nick).catch(() => {}) },
     o.jid ? { label: "Kopiuj identyfikator", action: () => navigator.clipboard.writeText(o.jid).catch(() => {}) } : undefined,
+    // Wizytówka uczestnika konferencji sieci wtyczki (od 0.9.14) – z konferencją, np. role na serwerze.
+    p && o.jid ? { label: "Wizytówka", icon: "vcard", action: () =>
+      invoke("open_vcard", { account: c.account, jid: o.jid.split("/")[0], room: c.jid }).catch(notice) } : undefined,
     admin && o.jid ? null : undefined,
     admin && o.jid ? { label: "Przynależność", sub: [
       { label: "Członek", checked: o.affiliation === "member", action: () => setAff("member") },
@@ -1954,6 +1978,9 @@ const contextOpen = () => document.body.classList.contains("context-open");
 // rozmowy ma drzewo; „☰” ją chowa), na telefonie – szuflada.
 const trees = {};
 const spaceOf = {};
+/** Foldery szyny rozwinięte i zwinięte przez użytkownika (`konto|folder`, od 0.9.14). */
+const railOpen = new Set();
+const railShut = new Set();
 const foldedCats = new Set();
 const accountDomain = (a) => (view.ownJids[a] || "").split("@")[1] || "";
 const nodeRoom = (a, n) => `${n.id}@rooms.${accountDomain(a)}`;
@@ -2056,11 +2083,14 @@ function renderTree(account, tree, mobile) {
   // Przestrzeń bieżącego kanału (idąc w górę drzewa) – wybrana, gdy użytkownik nie wybrał innej.
   let here = c && c.account === account ? byId.get(c.jid.split("@")[0]) : null;
   while (here && here.kind !== "space") here = here.parent ? byId.get(here.parent) : null;
-  const spaces = kids.get("")?.filter((n) => n.kind === "space") || [];
+  // Przestrzenie na początku drzewa i w folderach (od 0.9.14) – w kolejności sieci.
+  const roots = kids.get("") || [];
+  const spaces = roots.flatMap((n) => (n.kind === "folder" ? (kids.get(n.id) || []).filter((x) => x.kind === "space")
+    : n.kind === "space" ? [n] : []));
   if (spaces.length && !spaces.some((x) => x.id === spaceOf[account])) spaceOf[account] = here ? here.id : spaces[0].id;
   const space = spaces.length ? byId.get(spaceOf[account]) : null;
   const sum = (n, f) => (kids.get(n.id) || []).reduce((t, x) => t + f(x) + sum(x, f), 0);
-  const rail = spaces.length ? spaces.map((sp) => {
+  const railItem = (sp) => {
     const mentions = sum(sp, (x) => x.mentions);
     const unread = sum(sp, (x) => (x.muted ? 0 : x.unread));
     return h("button", { type: "button", class: `rail-item${sp === space ? " active" : ""}${unread ? " unread" : ""}`,
@@ -2068,7 +2098,27 @@ function renderTree(account, tree, mobile) {
     h("span", { class: "rail-name" }, [...sp.name].slice(0, 2).join("")),
     imageOver(spaceImage(account, sp), "rail-av"),
     mentions ? h("span", { class: "rail-badge" }, String(Math.min(mentions, 99))) : null);
-  }) : mobile && new Set(view.chats.map((x) => x.account)).size > 1
+  };
+  // Folder (od 0.9.14): zwinięty – jeden przycisk z sumą wzmianek; rozwinięty – ramka z przestrzeniami.
+  // Folder z wybraną przestrzenią jest rozwinięty, dopóki użytkownik go nie zwinie.
+  const railFolder = (f) => {
+    const inner = (kids.get(f.id) || []).filter((x) => x.kind === "space");
+    const fk = `${account}|${f.id}`;
+    const open = railOpen.has(fk) || (inner.includes(space) && !railShut.has(fk));
+    const toggle = () => {
+      if (open) { railOpen.delete(fk); railShut.add(fk); } else { railShut.delete(fk); railOpen.add(fk); }
+      renderContext();
+    };
+    const mentions = inner.reduce((t, sp) => t + sum(sp, (x) => x.mentions), 0);
+    const unread = inner.some((sp) => sum(sp, (x) => (x.muted ? 0 : x.unread)) > 0);
+    const head = h("button", { type: "button", class: `rail-item rail-folder-head${unread && !open ? " unread" : ""}`,
+      title: open ? `${f.name} – zwiń folder` : `${f.name} – folder (${inner.length})`, "aria-expanded": String(open), onclick: toggle },
+    h("span", { class: "rail-name" }, open ? "▾" : "📁"),
+    !open && mentions ? h("span", { class: "rail-badge" }, String(Math.min(mentions, 99))) : null);
+    return h("div", { class: `rail-folder${open ? " open" : ""}` }, head, ...(open ? inner.map(railItem) : []));
+  };
+  const rail = spaces.length ? roots.filter((n) => n.kind === "space" || n.kind === "folder")
+    .map((n) => (n.kind === "folder" ? railFolder(n) : railItem(n))) : mobile && new Set(view.chats.map((x) => x.account)).size > 1
     ? [...new Set(view.chats.map((x) => x.account))].map(accountRailItem) : [];
   $("#context").classList.toggle("with-rail", rail.length > 0);
   $("#context-rail").replaceChildren(...rail);
@@ -2093,7 +2143,7 @@ function renderTree(account, tree, mobile) {
       : n.unread && !n.muted ? h("span", { class: "ctx-badge" }, String(n.unread)) : null);
   };
   const withThreads = (n) => [row(n), ...(kids.get(n.id) || []).filter((t) => t.kind === "thread").map(row)];
-  const top = space ? kids.get(space.id) || [] : (kids.get("") || []).filter((n) => n.kind !== "space");
+  const top = space ? kids.get(space.id) || [] : (kids.get("") || []).filter((n) => n.kind !== "space" && n.kind !== "folder");
   const out = [h("div", { class: "ctx-title" }, space ? space.name : view.ownJids[account] || "Kanały")];
   for (const n of top) {
     if (n.kind !== "category") { out.push(...withThreads(n)); continue; }

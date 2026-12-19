@@ -47,6 +47,11 @@ impl Session {
         self.v3() && self.cfg.features.iter().any(|f| f == "rooms")
     }
 
+    /// Odpowiedzi w konferencjach (od 0.9.14): sieć z `rooms` i `replies`, odpowiedzi włączone.
+    pub(super) fn room_replies(&self) -> bool {
+        self.rooms_on() && self.has("replies") && self.extras.replies
+    }
+
     pub(super) fn room_jid(&self, id: &str) -> String {
         format!("{id}@rooms.{}", self.cfg.domain)
     }
@@ -193,7 +198,7 @@ impl Session {
                 });
                 Some(self.event("room-leave", json!({ "room": id })))
             }
-            Command::SendRoomMessage { body, .. } => {
+            Command::SendRoomMessage { body, reply_to, .. } => {
                 // Identyfikator własnej wiadomości (API 3): wtyczka wiąże go z numerem z sieci,
                 // a poprawki, wycofania i reakcje z okna pokoju go podają.
                 let mid = super::changes::new_message_id();
@@ -203,6 +208,13 @@ impl Session {
                 if !styles.is_empty() {
                     ev["styles"] = hejka_core::format::to_json(&styles);
                 }
+                // Odpowiedź z okna pokoju (od 0.9.14) – sieć z `replies`, identyfikator z sieci.
+                let reply_to = if self.room_replies() && super::changes::id_ok(reply_to) {
+                    ev["reply_to"] = json!(reply_to);
+                    reply_to.clone()
+                } else {
+                    String::new()
+                };
                 self.emit(Event::RoomMessage {
                     room: room.clone(),
                     nick: self.nick_of(&id, &self.cfg.login),
@@ -215,6 +227,7 @@ impl Session {
                     },
                     extra: hejka_xmpp::MessageExtra {
                         styles,
+                        reply_to,
                         ..Default::default()
                     },
                 });
@@ -394,11 +407,17 @@ impl Session {
                 let ids = self.message_ids(args)?;
                 // Od 0.9.8: formatowanie (`styles`) i `silent` – bez dźwięku i otwierania okna.
                 let styles = self.styles(args, &clean, &body)?;
-                let extra = hejka_xmpp::MessageExtra {
+                let mut extra = hejka_xmpp::MessageExtra {
                     styles,
                     silent: self.v3() && args.get("silent").and_then(Value::as_bool) == Some(true),
                     ..Default::default()
                 };
+                // Od 0.9.14: odpowiedź (`reply_to`) w konferencji sieci z `replies`.
+                if self.room_replies()
+                    && let Ok(to) = super::changes::message_id(args, "reply_to")
+                {
+                    extra.reply_to = to;
+                }
                 // `sent: true` – własna wiadomość wysłana z innego programu na tym koncie.
                 let nick = if args.get("sent").and_then(Value::as_bool) == Some(true) {
                     self.nick_of(&id, &self.cfg.login)

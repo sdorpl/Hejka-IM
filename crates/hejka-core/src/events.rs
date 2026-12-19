@@ -144,6 +144,27 @@ pub struct News {
     /// Rozmowa w programie, którą otwiera klik (od 0.9.9; wpis wtyczki sieci) – przed adresem.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub open: Option<NewsTarget>,
+    /// Klucz wtyczki sieci (od 0.9.14): przeczytanie wpisu wraca do sesji konta (`news-read`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notify: Option<NewsKey>,
+}
+
+/// Konto, którego sesja dostaje `news-read`, i klucz wpisu nadany przez wtyczkę.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NewsKey {
+    pub account: u32,
+    pub key: String,
+}
+
+/// Najdłuższy klucz wpisu wtyczki sieci.
+pub const MAX_NEWS_KEY: usize = 64;
+
+/// Klucz wpisu: 1–[`MAX_NEWS_KEY`] znaków ASCII – litery, cyfry, `.`, `_`, `:`, `-`.
+pub fn valid_news_key(key: &str) -> bool {
+    (1..=MAX_NEWS_KEY).contains(&key.len())
+        && key
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b':' | b'-'))
 }
 
 /// Cel wpisu w programie: konto i rozmowa z kontaktem albo pokój.
@@ -202,6 +223,10 @@ impl News {
                 .open
                 .clone()
                 .filter(|t| t.account != 0 && valid_peer(&t.jid) && !t.jid.contains('/')),
+            notify: self
+                .notify
+                .clone()
+                .filter(|k| k.account != 0 && valid_news_key(&k.key)),
         };
         let icon_ok = n.icon.len() <= 64
             && n.icon
@@ -558,6 +583,7 @@ mod tests {
             icon: String::new(),
             title: title.into(),
             url: url.into(),
+            notify: None,
             open: None,
         }
     }

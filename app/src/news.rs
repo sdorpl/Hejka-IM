@@ -504,6 +504,7 @@ fn apply(app: &AppHandle, id: &str, result: Result<Checked, String>) {
                             title: title.clone(),
                             url: url.clone(),
                             open: None,
+                            notify: None,
                         };
                         e.add_news(&item, text, time.unwrap_or(now), now);
                     }

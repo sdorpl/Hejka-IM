@@ -433,7 +433,7 @@ pub(crate) async fn run(
                     s.tap.set_inactive(inactive);
                     s.csi_nudge().await;
                 }
-                Some(Command::RequestVCard { jid }) if s.online => s.request_vcard(jid.as_deref()).await,
+                Some(Command::RequestVCard { jid, .. }) if s.online => s.request_vcard(jid.as_deref()).await,
                 Some(Command::PublishVCard(card)) if s.online => s.publish_vcard(*card).await,
                 Some(Command::RequestBlocklist) if s.online => s.request_blocklist(false).await,
                 Some(Command::SetBlocked { jids, block }) if s.online => s.set_blocked(&jids, block).await,
@@ -441,7 +441,7 @@ pub(crate) async fn run(
                     s.join_room(&room, &nick, password, history).await;
                 }
                 Some(Command::LeaveRoom { room }) => s.leave_room(&room).await,
-                Some(Command::SendRoomMessage { room, body }) => s.send_room_message(&room, &body).await,
+                Some(Command::SendRoomMessage { room, body, .. }) => s.send_room_message(&room, &body).await,
                 Some(Command::SetRoomSubject { room, subject }) => s.set_room_subject(&room, &subject).await,
                 Some(Command::RequestRoomConfig { room }) => s.request_room_config(&room).await,
                 Some(Command::SubmitRoomConfig { room, answer }) => s.submit_room_config(&room, answer).await,

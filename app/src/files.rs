@@ -662,6 +662,7 @@ fn send_link(app: &AppHandle, t: &Transfer, url: &str) {
         Some(Delivery::Url) if room => Command::SendRoomMessage {
             room: t.jid.clone(),
             body: url.to_owned(),
+            reply_to: String::new(),
         },
         Some(Delivery::Url) => Command::SendMessage {
             to: t.jid.clone(),
@@ -1429,6 +1430,7 @@ pub fn plugin_upload_done(
         Command::SendRoomMessage {
             room: t.jid.clone(),
             body: body.clone(),
+            reply_to: String::new(),
         }
     } else {
         Command::SendMessage {

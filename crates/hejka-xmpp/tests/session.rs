@@ -515,7 +515,10 @@ async fn vcards_are_fetched_and_published() {
     let (ola, mut ola_rx) = login(&server, "ola", "haslo").await;
 
     // Brak wizytówki – pusta, bez błędu.
-    jan.send(Command::RequestVCard { jid: None });
+    jan.send(Command::RequestVCard {
+        jid: None,
+        room: None,
+    });
     let Event::VCard { jid, card } =
         wait_for(&mut jan_rx, "pusta", |e| matches!(e, Event::VCard { .. })).await
     else {
@@ -536,6 +539,7 @@ async fn vcards_are_fetched_and_published() {
 
     jan.send(Command::RequestVCard {
         jid: Some("ola@hejka.test".into()),
+        room: None,
     });
     let Event::VCard { jid, card } = wait_for(&mut jan_rx, "Oli", |e| {
         matches!(e, Event::VCard { jid: Some(_), .. })

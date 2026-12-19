@@ -342,7 +342,9 @@ fn open(app: &AppHandle, text: &str) -> Result<(), OpenError> {
             let account = online_account(app).ok_or(Wait)?;
             let app = app.clone();
             tauri::async_runtime::spawn(async move {
-                if let Err(e) = crate::net::open_vcard(app.clone(), account.0, Some(u.jid)).await {
+                if let Err(e) =
+                    crate::net::open_vcard(app.clone(), account.0, Some(u.jid), None).await
+                {
                     notice(&app, e);
                 }
             });
