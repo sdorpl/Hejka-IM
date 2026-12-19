@@ -287,7 +287,22 @@ ustawienia: Proxy, Bezpieczeństwo, Skróty klawiaturowe.
   okno listy – tak samo przy pierwszym uruchomieniu (zapisany rozmiar użytkownika bez zmian). Odstępstwo od wzoru:
   treść Hejki (czcionka i odstępy skórek) nie mieści się w rozmiarach AQQ. Scenariusze zrzutów klikają we
   współrzędne dla rozmiarów wzoru – `HEJKA_TEST_WINDOW_SCALE=1` w `tools/screenshots.sh` (inna wartość pokazuje
-  rozmiary domyślne). Test `opening_size_scaled_and_bounded`.
+  rozmiary domyślne). Test `opening_size_scaled_and_bounded`. 2026-12-19 (prośba użytkownika): skala 1,5,
+  okno rozmów domyślnie 864×486 (16:9, `CHAT_SIZE`), za duże na ekran – zmniejszane z zachowaniem proporcji.
+- ✅ **Zapamiętane rozmiary i położenie okien** (2026-12-19, ponad wzór): wszystkie okna komputera poza listą
+  (osobno, `main_window`), dymkiem, dzwonieniem i ekranem powitalnym – `settings.windows` (etykieta → rozmiar treści
+  bez własnej ramki i położenie w px logicznych), zapis przy zamykaniu okna i przy wyjściu z programu, rozmiar
+  tylko dla okien o zmiennym rozmiarze, położenie tylko gdy trafia na któryś ekran; zminimalizowane – bez zapisu,
+  zmaksymalizowane – tylko położenie. Granice w `Settings::sanitize` (etykiety `a-z0-9-`, 64 okna).
+- ✅ **Dymki systemu** (2026-12-19, prośba użytkownika): na komputerze domyślnie powiadomienia pulpitu
+  (`app/src/sysnotify.rs`): Linux – D-Bus `org.freedesktop.Notifications` (KDE Plasma, GNOME; kliknięcie otwiera
+  rozmowę, treść bez znaczników), Windows – powiadomienia WinRT z kliknięciem, macOS – Centrum powiadomień.
+  Opcja `notify.system` (Ustawienia → Powiadomienia); wyłączona albo bez usługi powiadomień – dymek programu
+  w prawym dolnym rogu. Test okien – `HEJKA_TEST_OWN_POPUPS=1` (dymek programu). ☐ Sprawdzenie na Windows i GNOME.
+- ✅ **Logo „H!…”** (2026-12-19, prośba użytkownika): w dymku pochylony napis „H!” i trzy kropki – skrót nazwy
+  Hejka IM (`app/icons/src/make_icon.py`, wszystkie ikony i strona). Ikona Androida maskowalna: tło – pełny granat,
+  pierwszy plan – sam dymek w bezpiecznym kole 66/108 dp, warstwa jednobarwna (ikony motywowe Androida 13+),
+  okrągła dla starszych systemów (`make_icon.py --android`). ☐ Sprawdzenie na telefonie.
 - ✅ **Wszystkie skórki w programie** (2026-12-08): przykładowe skórki z `docs/przyklady/` są wbudowane obok
   „Standardowego” (`hejka-theme` `build.rs` → `bundled`, bez kopiowania do katalogu danych; sprawdzane przy
   użyciu jak paczka, test – każda skórka przykładowa wbudowana, poprawna, z podglądami). Nie da się ich usunąć;

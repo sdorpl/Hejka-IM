@@ -53,7 +53,7 @@ pub fn test_phone() -> bool {
 /// Hejki (czcionka i odstępy skórek) potrzebuje więcej miejsca, więc okno otwiera się tyle razy
 /// większe (zgłoszenie użytkownika 2026-12-15). Najmniejszy rozmiar okna bez zmian.
 #[cfg_attr(mobile, allow(dead_code))]
-pub const WINDOW_SCALE: f64 = 1.25;
+pub const WINDOW_SCALE: f64 = 1.5;
 
 /// Część ekranu, której okno najwyżej zajmuje przy otwarciu.
 #[cfg_attr(mobile, allow(dead_code))]
@@ -76,6 +76,16 @@ fn test_window_scale_from(
         .filter(|f| (0.5..=3.0).contains(f))
 }
 
+/// Test okna: `HEJKA_TEST_OWN_POPUPS` – dymki programu zamiast systemowych (z osobnym katalogiem danych).
+pub const TEST_OWN_POPUPS_ENV: &str = "HEJKA_TEST_OWN_POPUPS";
+
+/// Dymki programu wymuszone w teście okien (zmienna i niepusty katalog danych).
+#[cfg_attr(mobile, allow(dead_code))]
+pub fn test_own_popups() -> bool {
+    std::env::var_os(TEST_OWN_POPUPS_ENV).is_some_and(|v| v == "1")
+        && std::env::var_os(crate::DATA_DIR_ENV).is_some_and(|d| !d.is_empty())
+}
+
 /// Skala domyślnych rozmiarów okien ([`WINDOW_SCALE`] albo testowa).
 #[cfg_attr(mobile, allow(dead_code))]
 pub fn window_scale() -> f64 {
@@ -89,8 +99,12 @@ pub fn window_scale() -> f64 {
     })
 }
 
+/// Domyślny rozmiar okna rozmów: 16:9 (decyzja użytkownika 2026-12-19) – zamiast rozmiaru wzoru razy skala.
+#[cfg_attr(mobile, allow(dead_code))]
+pub const CHAT_SIZE: (f64, f64) = (864.0, 486.0);
+
 /// Rozmiar otwieranego okna: rozmiar ze wzoru razy `scale`, nie mniejszy niż `min` i nie większy niż
-/// [`MAX_SCREEN_SHARE`] ekranu `screen` (gdy znany).
+/// [`MAX_SCREEN_SHARE`] ekranu `screen` (gdy znany) – zmniejszany z zachowaniem proporcji.
 #[cfg_attr(mobile, allow(dead_code))]
 pub fn opening_size(
     base: (f64, f64),
@@ -98,13 +112,27 @@ pub fn opening_size(
     scale: f64,
     screen: Option<(f64, f64)>,
 ) -> (f64, f64) {
-    let mut w = (base.0 * scale).round();
-    let mut h = (base.1 * scale).round();
+    let mut w = base.0 * scale;
+    let mut h = base.1 * scale;
     if let Some((sw, sh)) = screen {
-        w = w.min((sw * MAX_SCREEN_SHARE).floor());
-        h = h.min((sh * MAX_SCREEN_SHARE).floor());
+        let fit = ((sw * MAX_SCREEN_SHARE) / w)
+            .min((sh * MAX_SCREEN_SHARE) / h)
+            .min(1.0);
+        w *= fit;
+        h *= fit;
     }
-    (w.max(min.0), h.max(min.1))
+    (w.floor().max(min.0), h.floor().max(min.1))
+}
+
+/// Rozmiar ze wzoru dla okna `label` przed skalą `scale`: okno rozmów – [`CHAT_SIZE`] (poza testem okien
+/// ze skalą wzoru – scenariusze zrzutów klikają we współrzędne rozmiaru wzoru).
+#[cfg_attr(mobile, allow(dead_code))]
+fn base_size(label: &str, size: (f64, f64), scale: f64) -> (f64, f64) {
+    if label == "chat" && scale == WINDOW_SCALE {
+        (CHAT_SIZE.0 / scale, CHAT_SIZE.1 / scale)
+    } else {
+        size
+    }
 }
 
 /// Rozmiar ekranu głównego (px logiczne), gdy system go podaje.
@@ -390,6 +418,78 @@ impl Views {
     }
 }
 
+/// Okna, których rozmiar i położenie program pamięta ([`hejka_core::settings::Settings::windows`]): wszystkie
+/// okna komputera poza listą (zapisywaną osobno), dymkiem, okienkiem dzwonienia i ekranem powitalnym.
+#[cfg_attr(mobile, allow(dead_code))]
+pub fn remembered(label: &str) -> bool {
+    !matches!(label, "main" | "popup" | "ringing" | "splash")
+        && hejka_core::settings::valid_window_label(label)
+        && !is_phone()
+}
+
+/// Zapisuje rozmiar treści (bez własnej ramki) i położenie okna – przy zamykaniu i wyjściu z programu.
+/// Zminimalizowane – bez zapisu; zmaksymalizowane – tylko położenie (rozmiar sprzed maksymalizacji zostaje).
+#[cfg(desktop)]
+pub fn remember_window(app: &AppHandle, w: &tauri::Window) {
+    let label = w.label();
+    if !remembered(label) || w.is_minimized().unwrap_or(false) {
+        return;
+    }
+    let (Ok(size), Ok(pos), Ok(scale)) = (w.inner_size(), w.outer_position(), w.scale_factor())
+    else {
+        return;
+    };
+    let state = app.state::<crate::state::AppState>();
+    let old = state.settings().windows.get(label).cloned();
+    let size = size.to_logical::<f64>(scale);
+    let pos = pos.to_logical::<f64>(scale);
+    let (ew, eh) = if framed() && has_frame(label) {
+        frame_extra()
+    } else {
+        (0.0, 0.0)
+    };
+    let (width, height) = match (&old, w.is_maximized().unwrap_or(false)) {
+        (Some(o), true) => (o.width, o.height),
+        _ => (
+            (size.width - ew).max(1.0).round() as u32,
+            (size.height - eh).max(1.0).round() as u32,
+        ),
+    };
+    let g = hejka_core::settings::WindowGeometry {
+        width,
+        height,
+        x: Some(pos.x.round() as i32),
+        y: Some(pos.y.round() as i32),
+    };
+    if let Err(e) = state.save_window(label, g) {
+        eprintln!("Hejka IM: nie zapisano położenia okna {label}: {e}");
+    }
+}
+
+/// Zapis wszystkich otwartych okien (wyjście z programu – okna znikają bez zamykania).
+#[cfg(desktop)]
+pub fn remember_all_windows(app: &AppHandle) {
+    for w in app.webview_windows().values() {
+        remember_window(app, &w.as_ref().window());
+    }
+}
+
+/// Punkt (px logiczne) na którymś z ekranów – zapamiętane położenie po odłączeniu monitora pomijamy.
+#[cfg(desktop)]
+fn on_screen(app: &AppHandle, x: f64, y: f64) -> bool {
+    let Ok(monitors) = app.available_monitors() else {
+        return false;
+    };
+    // Kawałek paska tytułu musi być widoczny (lewy górny róg okna z marginesem).
+    let (px, py) = (x + 40.0, y + 16.0);
+    monitors.iter().any(|m| {
+        let s = m.scale_factor();
+        let p = m.position().to_logical::<f64>(s);
+        let z = m.size().to_logical::<f64>(s);
+        px >= p.x && py >= p.y && px < p.x + z.width && py < p.y + z.height
+    })
+}
+
 /// Okno do zbudowania (dane własne – budowa może przejść do wątku głównego).
 #[cfg(desktop)]
 #[derive(Clone)]
@@ -410,7 +510,32 @@ fn window_builder<'a>(
 ) -> tauri::WebviewWindowBuilder<'a, tauri::Wry, AppHandle> {
     let frame = frame_of(&spec.label);
     // Rozmiar ze wzoru – większy o skalę okien, w granicach ekranu.
-    let base = opening_size(spec.size, spec.min_size, window_scale(), screen_size(app));
+    let scale = window_scale();
+    // Zapamiętane okno: rozmiar treści (okno o zmiennym rozmiarze) i położenie, gdy jest na ekranie.
+    let saved = remembered(&spec.label)
+        .then(|| {
+            app.state::<crate::state::AppState>()
+                .settings()
+                .windows
+                .get(&spec.label)
+                .cloned()
+        })
+        .flatten();
+    let base = match &saved {
+        Some(g) if frame.resizable => (
+            f64::from(g.width).max(spec.min_size.0),
+            f64::from(g.height).max(spec.min_size.1),
+        ),
+        _ => opening_size(
+            base_size(&spec.label, spec.size, scale),
+            spec.min_size,
+            scale,
+            screen_size(app),
+        ),
+    };
+    let position = saved
+        .and_then(|g| Some((f64::from(g.x?), f64::from(g.y?))))
+        .filter(|(x, y)| on_screen(app, *x, *y));
     // Rozmiar stały = rozmiar okna (najmniejszy nie ma znaczenia).
     let min = if frame.resizable { spec.min_size } else { base };
     // Własna ramka: treść ma ten sam rozmiar co przy ramce systemu.
@@ -441,6 +566,10 @@ fn window_builder<'a>(
         b.initialization_script(TEST_PHONE_SCRIPT)
     } else {
         b
+    };
+    let b = match position {
+        Some((x, y)) if !test_phone() => b.position(x, y),
+        _ => b,
     };
     // Tło WebView może być przezroczyste: efekt Fluent za oknem (Windows) i przezroczysta ramka
     // skórki (`skin.frame_transparent`). Przezroczystości nie da się włączyć po utworzeniu okna, więc
@@ -1992,9 +2121,22 @@ mod tests {
             opening_size((460.0, 336.0), (300.0, 200.0), 1.25, None),
             (575.0, 420.0)
         );
+        // Za duże na ekran – zmniejszone z zachowaniem proporcji (szerokość 921 = 90% z 1024).
         assert_eq!(
             opening_size((895.0, 523.0), (780.0, 500.0), 1.25, Some((1024.0, 600.0))),
-            (921.0, 540.0)
+            (921.0, 538.0)
+        );
+        // Okno rozmów 16:9 przy domyślnej skali; w teście okien ze skalą wzoru – rozmiar wzoru.
+        let b = base_size("chat", (460.0, 336.0), WINDOW_SCALE);
+        let (w, h) = opening_size(b, (300.0, 200.0), WINDOW_SCALE, None);
+        assert_eq!((w, h), CHAT_SIZE);
+        assert!((w / h - 16.0 / 9.0).abs() < 0.01);
+        let (w, h) = opening_size(b, (300.0, 200.0), WINDOW_SCALE, Some((1280.0, 500.0)));
+        assert!((w / h - 16.0 / 9.0).abs() < 0.01 && h <= 450.0);
+        assert_eq!(base_size("chat", (460.0, 336.0), 1.0), (460.0, 336.0));
+        assert_eq!(
+            base_size("vcard", (678.0, 430.0), WINDOW_SCALE),
+            (678.0, 430.0)
         );
         assert_eq!(
             opening_size((895.0, 523.0), (780.0, 600.0), 1.25, Some((800.0, 500.0))),

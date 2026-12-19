@@ -111,6 +111,8 @@ export HEJKA_DATA_DIR="$out/data"
 # Scenariusze klikają we współrzędne liczone dla rozmiarów okien ze wzoru – bez skali okien programu
 # (inna wartość, np. `HEJKA_TEST_WINDOW_SCALE=1.25`, pokazuje okna w rozmiarze domyślnym).
 export HEJKA_TEST_WINDOW_SCALE="${HEJKA_TEST_WINDOW_SCALE:-1}"
+# Dymki programu zamiast systemowych – inaczej pojawiałyby się na pulpicie użytkownika (szyna D-Bus sesji).
+export HEJKA_TEST_OWN_POPUPS=1
 # Rozmowy audio (etap 10, Linux – GStreamer): ton zamiast mikrofonu, bez głośnika (Xvfb bez dźwięku).
 export HEJKA_TEST_CALL_AUDIO=1
 rm -rf "$HEJKA_DATA_DIR"

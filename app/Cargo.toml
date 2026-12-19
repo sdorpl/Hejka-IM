@@ -49,6 +49,16 @@ tauri-plugin-notification = "2"
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-single-instance = "2"
 
+# Dymki systemu na komputerze z kliknięciem otwierającym rozmowę (decyzja użytkownika 2026-12-19): Linux –
+# D-Bus `org.freedesktop.Notifications` (KDE Plasma, GNOME), macOS – Centrum powiadomień (MIT/Apache-2.0).
+# Ta sama wersja, której używa już tauri-plugin-notification – bez nowych skrzynek.
+[target.'cfg(all(unix, not(any(target_os = "android", target_os = "ios"))))'.dependencies]
+notify-rust = "4"
+
+# Windows: powiadomienia WinRT z obsługą kliknięcia (MIT/Apache-2.0; ta sama wersja co w notify-rust).
+[target.'cfg(target_os = "windows")'.dependencies]
+tauri-winrt-notification = "0.7"
+
 # Kontekst Androida (JavaVM + Context) dla `hickory-resolver` – odczyt serwerów DNS systemu (rekordy SRV);
 # Tauri 2.11 / tao 0.35 go nie ustawia. MIT OR Apache-2.0, https://github.com/rust-windowing/android-ndk-rs
 # (decyzja użytkownika 2026-12-07).

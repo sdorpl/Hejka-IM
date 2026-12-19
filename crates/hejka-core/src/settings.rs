@@ -86,6 +86,9 @@ pub struct Settings {
     /// nie (jak AQQ-RS).
     pub show_splash: bool,
     pub main_window: WindowGeometry,
+    /// Rozmiar treści i położenie pozostałych okien komputera (etykieta okna → geometria; ponad wzór,
+    /// decyzja użytkownika 2026-12-19). Położenie w px logicznych.
+    pub windows: BTreeMap<String, WindowGeometry>,
     /// Opcje skórek (zakładka „Aktywna skórka” okna „Dostosuj wygląd”), osobno dla każdej skórki.
     pub skin_options: SkinOptionValues,
     /// Telefon: nowy interfejs dotykowy (etap 13, eksperyment) i jego opcje.
@@ -526,6 +529,10 @@ impl Default for StatusSettings {
 pub struct NotifySettings {
     /// Dymki w ogóle.
     pub popups: bool,
+    /// Komputer: dymki systemu (Windows, KDE Plasma, GNOME – położenie wybiera system) zamiast własnego
+    /// okienka w prawym dolnym rogu; bez usługi powiadomień – własne. Domyślnie włączone (2026-12-19).
+    #[serde(deserialize_with = "bool_or_true")]
+    pub system: bool,
     /// Czas wyświetlania (sekundy, 1–60).
     pub seconds: u32,
     /// Dymek przy wiadomości, gdy okno rozmów nie jest aktywne.
@@ -544,6 +551,7 @@ impl Default for NotifySettings {
     fn default() -> Self {
         Self {
             popups: true,
+            system: true,
             seconds: 6,
             on_message: true,
             on_online: false,
@@ -1007,6 +1015,18 @@ impl Default for ChatSettings {
     }
 }
 
+/// Najwięcej zapamiętanych okien ([`Settings::windows`]) i granice ich rozmiaru (px logiczne).
+pub const MAX_WINDOWS: usize = 64;
+pub const WINDOW_SIZE: (u32, u32) = (100, 10_000);
+
+/// Etykieta okna programu: 1–40 znaków `a-z 0-9 -` (np. „chat”, „room-join”).
+pub fn valid_window_label(label: &str) -> bool {
+    (1..=40).contains(&label.len())
+        && label
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
 /// Rozmiar i położenie okna. Położenie `None` – okno ustawia system.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -1047,6 +1067,7 @@ impl Default for Settings {
             hide_on_close: false,
             show_splash: false,
             main_window: WindowGeometry::default(),
+            windows: BTreeMap::new(),
             skin_options: SkinOptionValues::default(),
             touch: TouchSettings::default(),
         }
@@ -1217,6 +1238,22 @@ impl Settings {
         if g.x.is_some_and(|x| x.abs() > FAR) || g.y.is_some_and(|y| y.abs() > FAR) {
             g.x = None;
             g.y = None;
+        }
+        // Inne okna: tylko etykiety programu, rozmiar w granicach, najwyżej MAX_WINDOWS pozycji.
+        self.windows.retain(|label, _| valid_window_label(label));
+        while self.windows.len() > MAX_WINDOWS {
+            let Some(k) = self.windows.keys().next_back().cloned() else {
+                break;
+            };
+            self.windows.remove(&k);
+        }
+        for g in self.windows.values_mut() {
+            g.width = g.width.clamp(WINDOW_SIZE.0, WINDOW_SIZE.1);
+            g.height = g.height.clamp(WINDOW_SIZE.0, WINDOW_SIZE.1);
+            if g.x.is_some_and(|x| x.abs() > FAR) || g.y.is_some_and(|y| y.abs() > FAR) {
+                g.x = None;
+                g.y = None;
+            }
         }
         *self != before
     }
@@ -1476,6 +1513,21 @@ mod tests {
         assert_eq!(s.main_window.width, MAIN_WIDTH.0);
         assert_eq!(s.main_window.height, MAIN_HEIGHT.1);
         assert_eq!((s.main_window.x, s.main_window.y), (None, None));
+        let mut s: Settings = serde_json::from_str(
+            r#"{"windows":{"chat":{"width":5,"height":600,"x":10,"y":20},"../zle":{"width":300,"height":300},
+               "vcard":{"width":400,"height":300,"x":9999999,"y":0}}}"#,
+        )
+        .unwrap();
+        s.sanitize();
+        assert_eq!(s.windows.len(), 2);
+        assert_eq!(s.windows["chat"].width, WINDOW_SIZE.0);
+        assert_eq!(s.windows["chat"].x, Some(10));
+        assert_eq!(s.windows["vcard"].x, None);
+        assert!(
+            valid_window_label("room-join")
+                && !valid_window_label("Chat")
+                && !valid_window_label("")
+        );
         assert!(!Settings::default().clone().sanitize());
     }
 

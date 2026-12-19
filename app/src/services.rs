@@ -1126,8 +1126,13 @@ pub fn popup(app: &AppHandle, title: &str, text: &str, chat: Option<(u32, String
     let shown = crate::platform::notify(app, &view.title, &view.text, chat);
     #[cfg(desktop)]
     let shown = {
-        let _ = chat;
-        popup_window(app, view);
+        // Dymek systemu (położenie i wygląd systemu); bez usługi powiadomień – własny w rogu ekranu.
+        let system = settings.system
+            && !crate::platform::test_own_popups()
+            && crate::sysnotify::show(app, &view.title, &view.text, view.seconds, chat);
+        if !system {
+            popup_window(app, view);
+        }
         true
     };
     shown

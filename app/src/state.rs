@@ -242,6 +242,27 @@ impl AppState {
         Ok(next)
     }
 
+    /// Zapamiętuje rozmiar treści i położenie innego okna (przy zamykaniu, etykieta okna).
+    pub fn save_window(
+        &self,
+        label: &str,
+        geometry: hejka_core::settings::WindowGeometry,
+    ) -> Result<(), String> {
+        let mut st = self.lock();
+        let mut next = st.settings.clone();
+        next.windows.insert(label.to_owned(), geometry);
+        next.sanitize();
+        if next == st.settings {
+            return Ok(());
+        }
+        if st.locked.settings {
+            return Err(locked_msg(DataDir::SETTINGS));
+        }
+        st.data.save_settings(&next).map_err(|e| e.to_string())?;
+        st.settings = next;
+        Ok(())
+    }
+
     /// Zapamiętuje rozmiar i położenie okna listy (przy zamykaniu).
     pub fn save_main_window(&self, width: u32, height: u32, x: i32, y: i32) -> Result<(), String> {
         let mut st = self.lock();

@@ -276,6 +276,8 @@ pub fn quit(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         crate::remember_main_window(&w.as_ref().window());
     }
+    #[cfg(desktop)]
+    crate::platform::remember_all_windows(app);
     app.exit(0);
 }
 

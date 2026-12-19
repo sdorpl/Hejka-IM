@@ -483,6 +483,22 @@ i budowę DOM piszemy od nowa, bo AQQ-RS składa napis HTML.
 Rozmiary okien we wzorze pochodzą z formularzy (piksele przy 96 dpi i czcionce 8 pt). Okna Hejki mają większą
 czcionkę i odstępy skórek, więc w tych rozmiarach były ciasne. Program otwiera je 1,25 raza większe, najwyżej na
 90% ekranu; najmniejszy rozmiar okna i rozmiar zapisany przez użytkownika (okno listy) się nie zmieniają.
+Od 2026-12-19 skala wynosi 1,5, a okno rozmów ma domyślnie proporcje 16:9 (864×486); okno za duże na ekran jest
+zmniejszane z zachowaniem proporcji. Rozmiar i położenie każdego okna (poza listą, która ma własny zapis, dymkiem,
+okienkiem dzwonienia i ekranem powitalnym) program zapamiętuje przy jego zamknięciu i przy wyjściu z programu
+i używa przy następnym otwarciu – położenie tylko, gdy trafia na podłączony ekran (na Waylandzie położenie
+wybiera kompozytor).
+
+### Dymki systemu (2026-12-19)
+
+Na komputerze dymki są domyślnie powiadomieniami pulpitu – system pokazuje je w swoim miejscu (KDE Plasma
+i Windows – prawy dolny róg, GNOME – u góry), z historią i trybem „Nie przeszkadzać”. Linux: D-Bus
+`org.freedesktop.Notifications` z nazwą „Hejka IM”, ikoną i plikiem `.desktop` `hejka-im`, kategorią `im.received`;
+kliknięcie dymka (działanie „default”) otwiera rozmowę; treść ma zabezpieczone znaki `& < >` (KDE i GNOME
+rozumieją znaczniki). Windows: powiadomienie WinRT (zainstalowany program – identyfikator `pl.hejka.im`),
+kliknięcie otwiera rozmowę; ponad 10 s – długie powiadomienie. Czas wyświetlania na Linuksie – z ustawień.
+Ustawienia → Powiadomienia: „Używaj powiadomień systemu” (domyślnie włączone); wyłączone albo gdy usługa
+powiadomień nie odpowiada – dymek programu w prawym dolnym rogu (jak niżej).
 
 ### Dymek w rogu ekranu na Waylandzie (2026-12-15)
 

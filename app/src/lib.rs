@@ -32,6 +32,8 @@ mod services;
 mod share;
 mod splash;
 pub mod state;
+#[cfg(desktop)]
+mod sysnotify;
 mod tray;
 mod userfile;
 
@@ -244,6 +246,11 @@ pub fn run() {
                     api.prevent_close();
                     let _ = window.hide();
                 }
+            }
+            // Inne okna: rozmiar i położenie do następnego otwarcia.
+            #[cfg(desktop)]
+            if window.label() != "main" && matches!(event, WindowEvent::CloseRequested { .. }) {
+                platform::remember_window(window.app_handle(), window);
             }
             // Zmiana motywu systemu – zabarwienie Acrylic na Windows 10 idzie za motywem.
             if matches!(event, WindowEvent::ThemeChanged(_))
