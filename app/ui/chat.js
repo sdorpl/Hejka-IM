@@ -1094,9 +1094,9 @@ const uploadForms = () => invoke("plugin_upload_forms").catch(() => []);
 
 /** Po przygotowaniu plików: są obrazki albo formy wtyczek – okno „Forma doręczenia”; same pliki –
  * wysyłka od razu. */
-async function deliver(c, staged) {
+async function deliver(c, staged, forms) {
   if (!staged.length) return;
-  if (staged.some((f) => f.image) || (await uploadForms()).length) {
+  if (staged.some((f) => f.image) || (forms || await uploadForms()).length) {
     return invoke("open_delivery", { account: c.account, jid: c.jid, ids: staged.map((f) => f.id) }).catch(notice);
   }
   for (const f of staged) {
@@ -1110,13 +1110,17 @@ async function deliver(c, staged) {
   }
 }
 
+/** Ile plików z okna przygotowujemy naraz (jak `STAGE_PARALLEL` w programie). */
+const STAGE_PARALLEL = 4;
+
 /** Pliki z wyboru albo schowka (bajty z okna – działa też na Androidzie). */
 async function sendFiles(list) {
   const c = current();
   if (!c || !list.length) return;
-  const info = await invoke("file_upload_info", { account: c.account }).catch(() => null);
+  const [info, forms] = await Promise.all([
+    invoke("file_upload_info", { account: c.account }).catch(() => null), uploadForms()]);
   // Forma doręczenia wtyczki działa dla każdego konta – także bez serwera plików (limit programu 100 MiB).
-  const viaPlugin = (await uploadForms()).length > 0;
+  const viaPlugin = forms.length > 0;
   if (!viaPlugin && (!info || !info.available)) {
     return notice(Hejka.protocolOf(c.jid) || Hejka.roomProtocolOf(c.jid)
       ? "Ta sieć nie obsługuje wysyłania plików ani obrazków."
@@ -1127,24 +1131,31 @@ async function sendFiles(list) {
     notice(`Najwięcej ${MAX_BATCH} plików naraz. Reszta plików została odrzucona.`);
     files = files.slice(0, MAX_BATCH);
   }
-  const staged = [];
   // Konto XMPP: plik ponad limit serwera idzie bezpośrednio do rozmówcy (Jingle).
   const limit = viaPlugin ? 100 * 1024 * 1024
     : info.direct ? Math.max(info.max_size || 0, info.direct_max) : info.max_size;
-  for (const f of files) {
-    if (limit && f.size > limit) {
-      notice(`${f.name}: plik jest za duży – limit to ${Math.floor(limit / 1024)} KB`);
-      continue;
-    }
+  files = files.filter((f) => {
+    if (!limit || f.size <= limit) return true;
+    notice(`${f.name}: plik jest za duży – limit to ${Math.floor(limit / 1024)} KB`);
+    return false;
+  });
+  const stage = async (f) => {
     try {
       const bytes = new Uint8Array(await f.arrayBuffer());
       const name = f.name || (f.type === "image/png" ? "obrazek.png" : "plik");
-      staged.push(await invoke("file_stage", bytes, { headers: { "x-name": encodeURIComponent(name) } }));
+      return await invoke("file_stage", bytes, { headers: { "x-name": encodeURIComponent(name) } });
     } catch (e) {
       notice(`${f.name}: ${e}`);
+      return null;
     }
+  };
+  // Po kilka plików naraz (program przygotowuje je w osobnych wątkach), kolejność zostaje.
+  const staged = [];
+  for (let i = 0; i < files.length; i += STAGE_PARALLEL) {
+    const part = await Promise.all(files.slice(i, i + STAGE_PARALLEL).map(stage));
+    staged.push(...part.filter(Boolean));
   }
-  deliver(c, staged);
+  deliver(c, staged, forms);
 }
 
 // ------------------------------------------------------------------ wiadomość głosowa

@@ -390,15 +390,25 @@ pub fn on_event(app: &AppHandle, account: u32, ev: Event) {
             name,
             size,
         } => {
-            if let Err(e) = plugin_file_offer(app, account, transfer, &from, &name, size) {
-                let _ = app.emit("notice", e);
-                let _ = app.state::<Net>().send(
-                    AccountId(account),
-                    Command::FileAnswer {
-                        transfer,
-                        accept: false,
-                    },
-                );
+            let auto = auto_accept(app, account, &from, &name, size);
+            match file_offer(app, account, transfer, &from, &name, size, !auto) {
+                Ok(id) if auto => {
+                    if let Err(e) = answer_offer(app, id, true) {
+                        let _ = app.emit("notice", e);
+                    }
+                    changed(app);
+                }
+                Ok(_) => {}
+                Err(e) => {
+                    let _ = app.emit("notice", e);
+                    let _ = app.state::<Net>().send(
+                        AccountId(account),
+                        Command::FileAnswer {
+                            transfer,
+                            accept: false,
+                        },
+                    );
+                }
             }
         }
         Event::FileData { transfer, data } => {
@@ -740,7 +750,10 @@ pub(crate) fn stage_bytes(app: &AppHandle, name: &str, data: &[u8]) -> Result<St
     }
     let id = files.next_id();
     let path = temp_dir(app)?.join(format!("wysylka-{id}"));
-    hejka_core::store::write_atomic(&path, data).map_err(|e| e.to_string())?;
+    // Plik tymczasowy (usuwany po wysłaniu i przy starcie) – bez `fsync`: zapis atomowy z `fsync`
+    // kosztuje dziesiątki ms na plik i to on opóźniał okno „Forma doręczenia” przy kilku plikach.
+    // Plik trafia do `staged` dopiero po pełnym zapisie, więc nikt nie czyta go w połowie.
+    std::fs::write(&path, data).map_err(|e| format!("Błąd zapisu: {e}"))?;
     let image = media::sniff(data);
     let staged = Staged {
         id,
@@ -764,41 +777,62 @@ pub fn dropped(app: &AppHandle, paths: &[PathBuf]) {
     std::thread::spawn(move || dropped_files(&app, &paths));
 }
 
+/// Ile plików przygotowujemy naraz (czytanie, usuwanie metadanych, zapis kopii).
+const STAGE_PARALLEL: usize = 4;
+
 fn dropped_files(app: &AppHandle, paths: &[PathBuf]) {
+    let mut files: Vec<&PathBuf> = paths.iter().filter(|p| p.is_file()).collect();
+    if files.len() > MAX_BATCH {
+        let _ = app.emit(
+            "notice",
+            format!("Najwięcej {MAX_BATCH} plików naraz. Reszta plików została odrzucona."),
+        );
+        files.truncate(MAX_BATCH);
+    }
+    // Po kilka plików naraz (kolejność zostaje) – przy wielu zdjęciach okno pokazuje się szybciej.
     let mut out = Vec::new();
-    for p in paths.iter().filter(|p| p.is_file()) {
-        if out.len() >= MAX_BATCH {
-            let _ = app.emit(
-                "notice",
-                format!("Najwięcej {MAX_BATCH} plików naraz. Reszta plików została odrzucona."),
-            );
-            break;
-        }
-        let name = p
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let read = std::fs::metadata(p)
-            .map_err(|e| e.to_string())
-            .and_then(|m| {
-                if m.len() > MAX_SEND {
-                    Err(format!(
-                        "Plik jest za duży (limit {})",
-                        media::human_size(MAX_SEND)
-                    ))
-                } else {
-                    std::fs::read(p).map_err(|e| e.to_string())
-                }
-            });
-        match read.and_then(|d| stage_bytes(app, &name, &d)) {
-            Ok(s) => out.push(s),
-            Err(e) => {
-                let _ = app.emit("notice", format!("{name}: {e}"));
-            }
-        }
+    for chunk in files.chunks(STAGE_PARALLEL) {
+        let staged: Vec<Option<Staged>> = std::thread::scope(|sc| {
+            let handles: Vec<_> = chunk
+                .iter()
+                .map(|p| sc.spawn(move || dropped_one(app, p)))
+                .collect();
+            handles
+                .into_iter()
+                .map(|h| h.join().ok().flatten())
+                .collect()
+        });
+        out.extend(staged.into_iter().flatten());
     }
     if !out.is_empty() {
         let _ = app.emit_to("chat", "files-dropped", out);
+    }
+}
+
+/// Jeden upuszczony plik do wysłania; błąd – komunikat i `None`.
+fn dropped_one(app: &AppHandle, p: &Path) -> Option<Staged> {
+    let name = p
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let read = std::fs::metadata(p)
+        .map_err(|e| e.to_string())
+        .and_then(|m| {
+            if m.len() > MAX_SEND {
+                Err(format!(
+                    "Plik jest za duży (limit {})",
+                    media::human_size(MAX_SEND)
+                ))
+            } else {
+                std::fs::read(p).map_err(|e| e.to_string())
+            }
+        });
+    match read.and_then(|d| stage_bytes(app, &name, &d)) {
+        Ok(s) => Some(s),
+        Err(e) => {
+            let _ = app.emit("notice", format!("{name}: {e}"));
+            None
+        }
     }
 }
 
@@ -1983,6 +2017,45 @@ pub fn plugin_file_offer(
     name: &str,
     size: u64,
 ) -> Result<(), String> {
+    file_offer(app, account, transfer, from, name, size, true).map(|_| ())
+}
+
+/// Obrazek albo nagranie (wiadomość głosowa) od kontaktu z autoryzacją (widzimy jego stan) –
+/// przyjmowane bez pytania, gdy włączone `transfers.auto_accept_media`.
+fn auto_accept(app: &AppHandle, account: u32, from: &str, name: &str, size: u64) -> bool {
+    if !app
+        .state::<AppState>()
+        .settings()
+        .transfers
+        .auto_accept_media
+        || !media::offer_is_chat_media(name, size)
+    {
+        return false;
+    }
+    let bare = from.split('/').next().unwrap_or(from);
+    app.state::<Net>()
+        .model()
+        .roster
+        .get(AccountId(account), bare)
+        .is_some_and(|c| {
+            matches!(
+                c.subscription,
+                hejka_core::contact::Subscription::To | hejka_core::contact::Subscription::Both
+            )
+        })
+}
+
+/// Propozycja pliku na liście transferów; `ask` – okno główne pyta o przyjęcie (inaczej przyjmuje
+/// wołający). Zwraca numer transferu.
+fn file_offer(
+    app: &AppHandle,
+    account: u32,
+    transfer: u32,
+    from: &str,
+    name: &str,
+    size: u64,
+    ask: bool,
+) -> Result<u64, String> {
     let files = app.state::<Files>();
     let id = files.next_id();
     let path = temp_dir(app)?.join(format!("odbior-{id}"));
@@ -2009,6 +2082,9 @@ pub fn plugin_file_offer(
         via: None,
     });
     lock(&files.plugin).insert((account, transfer), id);
+    if !ask {
+        return Ok(id);
+    }
     changed(app);
     crate::addons::play(app, "transfer");
     let _ = app.emit_to(
@@ -2016,7 +2092,7 @@ pub fn plugin_file_offer(
         "plugin-file-offer",
         serde_json::json!({ "id": id, "account": account, "jid": from, "name": media::safe_file_name(name), "size": size }),
     );
-    Ok(())
+    Ok(id)
 }
 
 /// Porcja przyjmowanego pliku – dopisana do pliku tymczasowego.

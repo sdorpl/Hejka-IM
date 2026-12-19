@@ -1216,6 +1216,12 @@ Przyjmij / Odrzuć), bo Hejka nie ma jeszcze okna `frmTransferAuth` (bezpośredn
 Sesja pilnuje, by porcje przychodziły tylko po zgodzie i nie ponad zgłoszony rozmiar, a `file-done` odbioru –
 dopiero po wszystkich bajtach; do 8 transferów naraz, plik do 1 GiB.
 
+Obrazki i nagrania bez pytania (2026-12-19, poza wzorem – jak Conversations i klient GG): propozycja pliku
+XMPP (Jingle/SI) od kontaktu, którego stan widzimy (subskrypcja „to” albo „both”), z rozszerzeniem obrazka
+(png, jpg, gif, webp) albo nagrania (m4a, mp3, ogg, opus, wav, aac, webm) i rozmiarem do 16 MB
+(`MAX_CHAT_MEDIA`) jest przyjmowana od razu, bez dźwięku i okna zgody; po odbiorze rodzaj i tak ustala treść.
+Opcja `transfers.auto_accept_media` (domyślnie włączona). Sieci wtyczek decydują same.
+
 Zbiorcze przyjmowanie plików (2026-12-19, poza wzorem – `frmTransferAuth` pytało o każdy plik osobno). Propozycje
 plików (sieci wtyczek i XMPP – Jingle/SI) mają na liście transferów znacznik „czeka na odpowiedź” (`offer`). Okno
 główne zbiera propozycje (krótkie opóźnienie, by kilka plików naraz dało jedno pytanie): jeden plik – jak dotąd
@@ -2279,7 +2285,8 @@ Zestawienie formularzy i tekstów (`TFRMTRANSFERS.dfm`, `TFRMDELIVERYTYPE.dfm`, 
 
 - **Wysyłanie.** Plik trafia do programu jako bajty (wybór w oknie, schowek – działa też na Androidzie) albo jako
   ścieżka (upuszczenie na okno rozmów); program kopiuje go do katalogu tymczasowego (`transfers/` w danych, czyszczony przy
-  starcie) i czeka na formę doręczenia. Są wśród plików obrazki – okno „Forma doręczenia” (jeden wybór dla
+  starcie; zwykły zapis bez `fsync` – to kopia robocza, po 4 pliki naraz, by okno pokazało się od razu jak w GG)
+  i czeka na formę doręczenia. Są wśród plików obrazki – okno „Forma doręczenia” (jeden wybór dla
   wszystkich; obrazek większy niż 8 MB – tylko Plik/URL, napis „Zbyt duży rozmiar – wysyłka tylko w formie pliku
   lub jako URL”), same pliki – od razu jako „Plik”. Wysyłka: przydział miejsca z usługi serwera (XEP-0363),
   `PUT`, potem wiadomość. „Obrazek” i „Plik” wysyłają odnośnik w treści z `jabber:x:oob` (jak Conversations

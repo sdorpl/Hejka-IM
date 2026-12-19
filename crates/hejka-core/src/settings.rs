@@ -963,6 +963,9 @@ pub struct TransferSettings {
     pub auto_clear: bool,
     /// Obrazki z odnośników w rozmowie pokazywane od razu (pobierane z serwera nadawcy).
     pub image_previews: bool,
+    /// Obrazki i nagrania (wiadomości głosowe) przesyłane bezpośrednio (XMPP: Jingle, SI) przez
+    /// kontakty z autoryzacją przyjmowane bez pytania – w limicie [`crate::media::MAX_CHAT_MEDIA`].
+    pub auto_accept_media: bool,
 }
 
 impl Default for TransferSettings {
@@ -970,6 +973,7 @@ impl Default for TransferSettings {
         Self {
             auto_clear: false,
             image_previews: true,
+            auto_accept_media: true,
         }
     }
 }

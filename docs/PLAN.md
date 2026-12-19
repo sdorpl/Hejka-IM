@@ -748,7 +748,7 @@ zależności: własny klient HTTP/1.1 (`hejka-xmpp::http`, tokio + rustls), SHA-
 - ✅ Odbiór: wiadomość będąca samym odnośnikiem `http(s)` – karta z nazwą pliku i „Pobierz” (do folderu odebranych:
   Pobrane/Hejka IM, na telefonie – systemowe Pobrane/Hejka IM, Android 7–9 – katalog danych/Odebrane; do 1 GB,
   wolna nazwa), obrazki z podglądem (do 8 MB,
-  rodzaj po treści; opcja `transfers.image_previews`, domyślnie włączona – bez strony w Ustawieniach).
+  rodzaj po treści; opcja `transfers.image_previews`, domyślnie włączona – Ustawienia → Rozmowy).
 - ✅ Obrazek w rozmowie (podgląd odnośnika, obrazek sieci wtyczki, odebrany plik) – kliknięcie otwiera go na całe okno
   (kliknięcie obrazka – rozmiar rzeczywisty; tło, ✕, Esc, Wstecz – zamyka); ⤓ na obrazku i w powiększeniu pobiera go
   do folderu odebranych (obrazki z pamięci programu – komenda `chat_file_save`, 2026-12-19).
@@ -797,6 +797,13 @@ zależności: własny klient HTTP/1.1 (`hejka-xmpp::http`, tokio + rustls), SHA-
   zgoda w oknie głównym (wzór `frmTransferAuth`), lista „Transfery plików”, skrót pliku sprawdzany. Testy
   `hejka-xmpp/tests/jingle.rs`, scenariusz zrzutów `pliki`. Odstępstwa (bez własnych kandydatów SOCKS5, bez
   wysyłania SI) – `docs/ANALIZA.md`.
+- ✅ Obrazki i wiadomości głosowe bez pytania (2026-12-19): propozycja Jingle/SI od kontaktu z autoryzacją
+  (subskrypcja „to”/„both”) z rozszerzeniem obrazka albo nagrania i do 16 MB przyjmowana od razu; opcja
+  `transfers.auto_accept_media` (domyślnie włączona) w Ustawieniach → Rozmowy → „Obrazki i pliki od kontaktów”
+  (tam też `transfers.image_previews`).
+- ✅ Szybsze przyjmowanie plików do wysłania (2026-12-19): kopia tymczasowa bez `fsync`, po 4 pliki naraz
+  (upuszczone – wątki programu, wybrane/wklejone – równoległe `file_stage`); okno „Forma doręczenia” bez
+  kilkusekundowego „myślenia” przy kilku zdjęciach.
 - ✅ Zbiorcze przyjmowanie plików (2026-12-19): kilka propozycji plików (XMPP i sieci wtyczek, od jednego albo wielu
   kontaktów) – jedno pytanie w oknie głównym z zaznaczaniem („Przyjmij wszystkie” / „Przyjmij zaznaczone” /
   „Odrzuć wszystkie”), dymek „N plików od rozmówcy” w oknie rozmowy (komputer i telefon), pasek i zaznaczanie

@@ -70,7 +70,7 @@ async function apply() {
     const touch = d.touch ? { ...d.touch, chat_font: now?.touch?.chat_font ?? d.touch.chat_font } : undefined;
     view.settings = await invoke("settings_update", {
       patch: { show_offline: d.show_offline, net_groups: d.net_groups, show_descriptions: d.show_descriptions, chat: d.chat,
-        auto: d.auto, emoticons: d.emoticons, sounds: d.sounds, media: d.media, notify: d.notify, network: d.network,
+        auto: d.auto, emoticons: d.emoticons, sounds: d.sounds, media: d.media, notify: d.notify, network: d.network, transfers: d.transfers,
         statuses: d.statuses, hide_on_close: d.hide_on_close, show_splash: d.show_splash, appearance: d.appearance, touch,
         skin: d.skin !== view.settings.skin ? d.skin : undefined },
     });

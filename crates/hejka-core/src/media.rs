@@ -232,6 +232,35 @@ pub fn sniff_chat_media(data: &[u8], name: &str) -> Option<ChatMedia> {
         .or_else(|| sniff_audio(data, name).map(ChatMedia::Audio))
 }
 
+/// Propozycja pliku (tylko nazwa i rozmiar, przed odbiorem) wygląda na obrazek albo nagranie
+/// w limicie [`MAX_CHAT_MEDIA`] – do przyjęcia bez pytania. Rodzaj po odbiorze i tak ustala
+/// [`sniff_chat_media`] (z treści).
+pub fn offer_is_chat_media(name: &str, size: u64) -> bool {
+    if size == 0 || size > MAX_CHAT_MEDIA as u64 {
+        return false;
+    }
+    let ext = name
+        .rsplit_once('.')
+        .map(|(_, e)| e.to_ascii_lowercase())
+        .unwrap_or_default();
+    matches!(
+        ext.as_str(),
+        "png"
+            | "jpg"
+            | "jpeg"
+            | "gif"
+            | "webp"
+            | "m4a"
+            | "mp3"
+            | "ogg"
+            | "oga"
+            | "opus"
+            | "wav"
+            | "aac"
+            | "webm"
+    )
+}
+
 impl ChatMedia {
     pub fn ext(&self) -> &'static str {
         match self {
@@ -530,6 +559,13 @@ mod tests {
         ));
         assert!(sniff_chat_media(b"", "a.mp3").is_none());
         assert!(sniff_chat_media(&vec![b'O'; MAX_CHAT_MEDIA + 1], "a").is_none());
+        assert!(offer_is_chat_media("IMG_1.JPG", 3_000_000));
+        assert!(offer_is_chat_media("1734.m4a", 40_000));
+        assert!(!offer_is_chat_media("film.mp4", 1000));
+        assert!(!offer_is_chat_media("program.exe", 1000));
+        assert!(!offer_is_chat_media("jpg", 1000));
+        assert!(!offer_is_chat_media("a.png", 0));
+        assert!(!offer_is_chat_media("a.png", MAX_CHAT_MEDIA as u64 + 1));
     }
 
     #[test]
