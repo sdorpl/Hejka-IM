@@ -43,6 +43,9 @@ pub struct Net {
     /// Otwarte zakładki z pełnym adresem (np. rozmowa z jednym zasobem kontaktu) – ostatnio
     /// przekazane połączeniom kont.
     resource_chats: Mutex<BTreeMap<AccountId, Vec<String>>>,
+    /// Konta do połączenia od nowa zaraz po zakończeniu bieżącej sesji (nowa wersja wtyczki sieci –
+    /// [`reconnect_protocol`]).
+    reconnect: Mutex<std::collections::BTreeSet<AccountId>>,
 }
 
 pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -401,7 +404,11 @@ pub fn connect(app: &AppHandle, account: AccountId) {
                 break;
             }
         }
-        lock(&app.state::<Net>().handles).remove(&account);
+        let net = app.state::<Net>();
+        lock(&net.handles).remove(&account);
+        if lock(&net.reconnect).remove(&account) {
+            connect(&app, account);
+        }
     });
 }
 
@@ -719,6 +726,35 @@ pub fn disconnect_protocol(app: &AppHandle, plugin: &str) {
             .is_some_and(|(a, _)| a.protocol.as_deref() == Some(plugin))
         {
             disconnect(app, id);
+        }
+    }
+}
+
+/// Łączy od nowa połączone (i łączące się) konta sieci z wtyczki `plugin`: sesja wczytuje moduł
+/// wtyczki przy łączeniu, więc po instalacji nowej wersji stara sesja działałaby na starym module –
+/// polecenia nowej wersji (np. działania na stronie wtyczki) trafiałyby w próżnię.
+pub fn reconnect_protocol(app: &AppHandle, plugin: &str) {
+    let state = app.state::<AppState>();
+    let net = app.state::<Net>();
+    for id in state.account_ids() {
+        let ours = state
+            .account_with_password(id)
+            .is_some_and(|(a, _)| a.protocol.as_deref() == Some(plugin));
+        if !ours || net.handle(id).is_none() {
+            continue;
+        }
+        // Znacznik przed rozłączeniem: koniec sesji (pętla zdarzeń w `connect`) łączy od nowa.
+        lock(&net.reconnect).insert(id);
+        match net.handle(id) {
+            Some(h) => {
+                h.send(Command::Disconnect);
+            }
+            // Sesja skończyła się w międzyczasie – znacznik nikt już nie zdejmie.
+            None => {
+                if lock(&net.reconnect).remove(&id) {
+                    connect(app, id);
+                }
+            }
         }
     }
 }

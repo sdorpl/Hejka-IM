@@ -996,6 +996,11 @@ wiadomości w Hejce; sekcje „Konto Discord” na stronę wtyczki jak „Konto 
   rozłączone – komunikat, bez strony sieci. Wpisy bez celu – adres w przeglądarce jak dotąd.
 - ✅ Polecenia `place: "settings"` (strona wtyczki w „Dodatkach”) poza limitem 32 poleceń menu API 3 –
   własny limit 16 (`MAX_SETTINGS_COMMANDS`).
+- ✅ Poprawka (2026-12-19, zgłoszenie: działania Discorda 1.18 na stronie wtyczki nie reagowały na telefonie):
+  sesja konta sieci wczytuje moduł wtyczki przy łączeniu, a instalacja nowej wersji go nie podmieniała – stary
+  moduł (1.17) pomijał nieznane polecenia. Teraz instalacja wtyczki łączy jej połączone konta od nowa
+  (`net::reconnect_protocol`). Układ telefonu: błąd działania (np. „Konto sieci … nie jest połączone”) jako
+  snackbar – pasek komunikatów okna był poza poziomem strony dodatku i nic nie było widać.
 
 ### Rozbudowa SDK wtyczek – API 3: braki względem SDK AQQ 3.0 ✅ (punkty 1–8, 10–11; 9 ✖)
 

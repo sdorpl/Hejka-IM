@@ -877,12 +877,14 @@ użytkownika 2026-12-07 – wtyczki JS w Web Workerze teraz, WASM później. SDK
   z przełącznikiem „Włączona”, karta „Stan” (stan wtyczki, ostatni komunikat `log`, u wtyczki sieci stan każdego
   połączonego konta z akcji `info` – np. GG Premium), „Ustawienia” (pola w grupach `group` z opisami `help`,
   przełączniki zamiast pól wyboru, zapis od razu – bez „Zapisz ustawienia”), „Działania” (przyciski poleceń
-  z miejscem `settings`, w grupach; nieaktywne, gdy wtyczka nie działa), „Źródła powiadomień” i zwinięte
+  z miejscem `settings`, w grupach; nieaktywne, gdy wtyczka nie działa; na telefonie błąd działania jako
+  snackbar), „Źródła powiadomień” i zwinięte
   „Szczegóły i uprawnienia” (autor, licencja, opis, uprawnienia z polami do odebrania, serwery, polecenia
   w innych oknach) – rysuje je program, tylko tekst. Menu ikony sieci z wtyczki ma „Ustawienia sieci …”
   (strona wtyczki). Odstępstwo od wzoru: wtyczka GG AQQ ma działania konta i listy w menu programu i ikony –
   Hejka trzyma je na stronie dodatku (zlecenie użytkownika 2026-12-12), w menu zostaje losowanie rozmówcy. Ustawienia → Dodatki: wtyczki z polem „włączona”, „Ustawienia…” i „Usuń”. Instalator
-  pokazuje uprawnienia („instalacja oznacza zgodę”) i „Włącz wtyczkę po instalacji”. Polecenia: menu Program
+  pokazuje uprawnienia („instalacja oznacza zgodę”) i „Włącz wtyczkę po instalacji”; nowa wersja wtyczki sieci
+  łączy jej połączone konta od nowa (sesja działa na module wczytanym przy łączeniu). Polecenia: menu Program
   wprost (nad „Dodatki…”, jak pozycje wtyczek w AQQ), koniec menu kontaktu, przyciski na końcu paska okna rozmów.
 - **Stan.** `plugins.json`: włączona, zatwierdzone uprawnienia, wartości ustawień, dane wtyczki (`storage`,
   do 256 kluczy i 64 KiB), powód wyłączenia; zapis atomowy, uszkodzony plik odkładany na bok. Usunięcie wtyczki

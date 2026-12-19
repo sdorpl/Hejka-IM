@@ -263,6 +263,8 @@ pub fn addon_install(app: AppHandle, activate: bool) -> Result<AddonInfo, String
         app.state::<crate::plugins::Plugins>()
             .installed(&info, activate)?;
         crate::plugins::changed(&app);
+        // Nowa wersja wtyczki sieci: konta połączone na starym module łączą się od nowa.
+        crate::net::reconnect_protocol(&app, &info.id);
     } else if activate {
         let state = app.state::<AppState>();
         let s = state.settings();

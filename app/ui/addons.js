@@ -3,7 +3,10 @@
 // i pól pochodzą z paczek – tylko textContent (Hejka.h), bez HTML wtyczki.
 "use strict";
 
-const { invoke, listen, $, h, notice, confirm } = Hejka;
+const { invoke, listen, $, h, confirm } = Hejka;
+// Układ telefonu: pasek komunikatów okna (#notices) zostaje poza poziomami widoku (strona dodatku
+// przenosi `#details` na poziom), więc błąd działania nie byłby widoczny – zamiast niego snackbar.
+const notice = (e) => (phone ? Hejka.m.snackbar(String(e)) : Hejka.notice(e));
 const appWindow = window.__TAURI__.window.getCurrentWindow();
 const KINDS = ["skin", "emoticons", "sounds", "plugin"];
 // Adres „#rodzaj” albo „#plugin:identyfikator” (strona wtyczki – akcja „open” wtyczki, API 3).
