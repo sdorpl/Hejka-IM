@@ -751,6 +751,57 @@ w `hejka-theme`, test, opis w `docs/DODATKI.md`, zrzut okna.
   obce”; ramki obrazkowe dymków i poświata – `border-image` w arkuszu
   (przykład w skórce wzorcowej).
 
+## Etap 5c – kompozycja podmienia każdą ikonę ☐ (zlecenie użytkownika 2026-12-19)
+
+Cel: autor kompozycji (skórki) może podmienić **każdą** ikonę widoczną w Hejka IM na własną, kładąc w katalogu
+ikon kompozycji plik o tej samej nazwie co ikona w programie albo w dodatku. Dziś (`skin.icon_set`, `skin.icons`
+– etap 5) da się podmienić tylko ikony ze spisu kontraktu (`app/ui/icons/`, PNG/SVG). Nie da się podmienić ikon
+stanów sieci z dodatków (słoneczko GG, znak Discorda, „#” IRC, monitor EmLan), ikon własnych wtyczek (polecenia,
+znaczki kart i kontaktów, źródła powiadomień) ani grafik spoza spisu.
+
+Proponowany układ katalogu (do ustalenia z użytkownikiem, punkt F):
+
+```
+ikony/                         ← skin.icon_set (jak dziś)
+  settings.svg                 ikona programu: nazwa ze spisu „Ikony” (kontrakt), np. state-away, call, view-contacts
+  state-connecting.gif         nowy format: GIF (także animowany)
+  dodatki/
+    gg/                        identyfikator dodatku z jego addon.json
+      available.png            ikona stanu sieci: klucz z protocol.icons (available, away, busy, invisible, connecting…)
+      cmd-roulette.svg         ikona własna wtyczki: klucz z plugin.icons
+    discord/away.gif
+```
+
+Kolejność wyboru ikony: `skin.icons` → plik w `icon_set` → ikona dodatku (dla ikon dodatków) → ikona wbudowana.
+Polecenia wtyczek, które używają nazw ikon programu (`icon: "search"` – od 0.9.6), zmieniają się razem z ikoną
+programu bez osobnego pliku.
+
+- ☐ **A. Spis wszystkich ikon.** Przegląd `app/ui/` i `app/src/` pod kątem grafik spoza kontraktu (np. `img/`,
+  ikona okna i zasobnika, znak nieprzeczytanej, zastępczy awatar, ikony typów plików w transferach) i dopisanie ich
+  do spisu „Ikony” w `app/ui/skin-contract.json` (z `tools/skin-contract-doc.py` → `docs/DODATKI.md`). Ikona
+  zasobnika i okna to obraz systemowy (Rust, `app/src/platform.rs`) – osobny podpunkt: PNG w rozmiarach systemu,
+  na Androidzie bez zmian (ikona aplikacji jest częścią APK).
+- ☐ **B. Ikony dodatków w kompozycji.** `hejka-theme`: wczytanie `icon_set/dodatki/<id>/<klucz>.<rozszerzenie>`
+  (identyfikator jak `is_valid_addon_id`, klucz jak w `plugin.icons`/`protocol.icons`; brak `..`, dowiązań
+  i podkatalogów głębiej), a w programie podmiana w `protocol_icons` / `plugin_icons` (`app/src/plugins.rs`), na
+  pasku stanu, w menu sieci, w liście kontaktów, w oknie rozmów i w „Powiadomieniach”. Ikony dla dodatków, których
+  nie ma zainstalowanych, są pomijane bez błędu (kompozycja może przygotować ikony na zapas).
+- ☐ **C. Format GIF.** Obok PNG i SVG także GIF (z animacją – wzór: animowane „Łączenie” w kompozycjach AQQ):
+  rozpoznanie po zawartości, limit jak PNG (64 KiB), limit klatek i wymiarów (np. do 64×64 px, do 100 klatek), test
+  na uszkodzonym i zbyt dużym pliku. Gdy są dwa pliki o tej samej nazwie – wygrywa SVG, potem PNG, potem GIF.
+- ☐ **D. Wygoda autora.** Polecenie „Zapisz szablon ikon…” na stronie skórki w oknie „Dodatki” – zapisuje do
+  wybranego katalogu wszystkie bieżące ikony programu i zainstalowanych dodatków pod właściwymi nazwami (punkt
+  wyjścia do rysowania); `tools/icon-sheet.py` pokazuje też ikony dodatków; podgląd skórki pokazuje podmienione
+  ikony.
+- ☐ **E. Granice i testy.** Wspólny limit obrazków skórki (podnieść, jeśli zestaw z ikonami dodatków się nie
+  zmieści – do ustalenia), limit liczby plików w `dodatki/`, odmowa instalacji przy błędnym pliku (jak dziś),
+  testy w `hejka-theme` (nazwy, ścieżki, format, kolejność wyboru) i zrzut z przykładową skórką (np. „Srebrna 7”
+  z ikonami GG). Dokumentacja: `docs/DODATKI.md` (sekcja `icon_set`), SDK (`Hejka-IM-SDK/docs/PACZKA.md`),
+  `docs/ANALIZA.md`.
+- ☐ **F. Decyzje użytkownika:** ostateczny układ katalogu (podkatalog `dodatki/<id>/` czy płaskie nazwy
+  `<id>.<klucz>`), czy GIF może być animowany, czy kompozycja może podmienić ikonę zasobnika i okna, limity
+  rozmiaru.
+
 ## Etap 6 – pliki i obrazki ✅
 
 `frmTransfers`, `frmTransferAuth`, `frmDeliveryType` (HTTP File Upload XEP-0363, Jingle/SI), `frmPos`, awatary
