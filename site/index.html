@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="Hejka IM – wolny komunikator Jabber/XMPP dla Linuksa, Windows i Androida. Skórki, wtyczki, sieci GG, IRC i inne jako dodatki.">
+  <title>Hejka IM – komunikator Jabber/XMPP</title>
+  <link rel="icon" href="assets/img/favicon.png">
+  <link rel="stylesheet" href="assets/site.css">
+  <script src="assets/site.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-in">
+      <a class="brand" href="#"><img src="assets/img/logo.png" alt="" width="32" height="32"> Hejka IM</a>
+      <nav class="menu" aria-label="Nawigacja">
+        <a href="#funkcje">Funkcje</a>
+        <a href="#zrzuty">Zrzuty</a>
+        <a href="#dodatki">Dodatki</a>
+        <a href="#tworcy">Dla twórców</a>
+        <a href="#pobierz">Pobierz</a>
+        <a href="https://github.com/sdorpl/Hejka-IM">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="wrap hero-in">
+        <div>
+          <h1>Komunikator, który pamięta, jak wyglądał dobry komunikator.</h1>
+          <p class="lead">
+            <strong>Hejka IM</strong> to wolny komunikator Jabber/XMPP napisany w Ruście. Klasyczna lista kontaktów,
+            okno rozmów z kartami, skórki i emotikony – a pod spodem współczesne XMPP: archiwum na serwerze,
+            rozmowy głosowe i wideo, wiele urządzeń. Inne sieci (Gadu-Gadu, IRC, Discord) dokładasz jako dodatki.
+          </p>
+          <div class="cta">
+            <a class="btn primary" href="https://github.com/sdorpl/Hejka-IM/releases/latest">Pobierz najnowszą wersję</a>
+            <a class="btn" href="#tworcy">Napisz wtyczkę lub skórkę</a>
+          </div>
+          <p class="platforms">Linux · Windows 10/11 · Android · licencja GPL-3.0</p>
+        </div>
+        <figure class="hero-shot">
+          <img src="assets/img/windows-acrylic.webp" alt="Lista kontaktów i okno rozmów Hejka IM w Windows 10" width="1040" height="720">
+        </figure>
+      </div>
+    </section>
+
+    <section id="funkcje" class="wrap">
+      <h2>Co potrafi</h2>
+      <div class="cards">
+        <article class="card">
+          <h3>Lista kontaktów i rozmowy</h3>
+          <p>Grupy, opisy, stany, wyszukiwanie na liście, okno rozmów z kartami, stany pisania, potwierdzenia
+            doręczenia, emotikony, archiwum rozmów z wyszukiwaniem.</p>
+        </article>
+        <article class="card">
+          <h3>Pokoje (konferencje)</h3>
+          <p>Rozmowy grupowe MUC z listą uczestników, zaproszeniami, ulubionymi pokojami synchronizowanymi
+            z serwerem i historią.</p>
+        </article>
+        <article class="card">
+          <h3>Rozmowy głosowe i wideo</h3>
+          <p>Jingle z ICE, DTLS-SRTP i serwerami STUN/TURN konta – zgodne z Conversations, Dino i Gajimem.
+            Dzwonienie na wszystkie urządzenia rozmówcy.</p>
+        </article>
+        <article class="card">
+          <h3>Pliki i obrazki</h3>
+          <p>HTTP File Upload, przesyłanie bezpośrednie (Jingle, SOCKS5), obrazki w rozmowie z podglądem
+            i pokazem slajdów, wiadomości głosowe.</p>
+        </article>
+        <article class="card">
+          <h3>Wiele kont i urządzeń</h3>
+          <p>Do 32 kont naraz, kopie wiadomości z innych urządzeń (Carbons), archiwum MAM, wznawianie sesji
+            po utracie zasięgu, import i eksport ustawień.</p>
+        </article>
+        <article class="card">
+          <h3>Współczesne wiadomości</h3>
+          <p>Poprawianie, wycofywanie, odpowiedzi z cytatem, reakcje i znaczniki „przeczytane” – każde
+            z osobną opcją do wyłączenia.</p>
+        </article>
+        <article class="card">
+          <h3>Usługi XMPP</h3>
+          <p>Wizytówki i awatary, rejestracja kont, przeglądarka usług, transporty, komendy ad-hoc, konsola XML,
+            lista zablokowanych, źródła powiadomień (RSS/Atom, poczta IMAP).</p>
+        </article>
+        <article class="card">
+          <h3>Bezpieczeństwo</h3>
+          <p>TLS z weryfikacją certyfikatów (także bezpośrednie TLS), logowanie SCRAM z wiązaniem kanału,
+            proxy, hasła poza plikiem ustawień, zapis danych odporny na awarie.</p>
+        </article>
+        <article class="card">
+          <h3>Telefon</h3>
+          <p>Na Androidzie – dotykowy układ z dolnym paskiem, gestami i powiadomieniami push (XEP-0357,
+            UnifiedPush). Te same konta, skórki i dodatki co na komputerze.</p>
+        </article>
+      </div>
+
+      <details class="xeps">
+        <summary>Obsługiwane rozszerzenia XMPP (XEP)</summary>
+        <p>
+          0004 Formularze · 0012 Ostatnia aktywność · 0030 Odkrywanie usług · 0045 Pokoje · 0047 IBB ·
+          0048/0402 Zakładki · 0050 Komendy ad-hoc · 0054 vCard · 0055 Wyszukiwanie · 0065 SOCKS5 ·
+          0066 Odnośniki do plików · 0077 Rejestracja · 0084/0153 Awatary · 0085 Stany pisania ·
+          0092 Wersja · 0115 Możliwości · 0184 Potwierdzenia · 0191 Blokowanie · 0198 Zarządzanie strumieniem ·
+          0199 Ping · 0203 Opóźnione wiadomości · 0215 STUN/TURN · 0224 Zaczepka · 0158/0231 CAPTCHA ·
+          0234 Pliki Jingle · 0280 Carbons · 0308 Poprawki · 0313 MAM ·
+          0333 Przeczytane · 0352 Stan klienta · 0353/0167/0176/0320/0338 Rozmowy audio/wideo · 0357 Push ·
+          0359 Identyfikatory · 0363 HTTP File Upload · 0368 Bezpośrednie TLS · 0424 Wycofanie · 0440 Wiązanie kanału ·
+          0444 Reakcje · 0461 Odpowiedzi
+        </p>
+        <p class="muted">Szyfrowanie OMEMO jest w planach. Szczegółowy stan prac – <a href="https://github.com/sdorpl/Hejka-IM/blob/main/docs/PLAN.md">docs/PLAN.md</a>.</p>
+      </details>
+    </section>
+
+    <section id="zrzuty" class="band">
+      <div class="wrap">
+        <h2>Zrzuty ekranu</h2>
+        <p class="muted">Kliknij, żeby powiększyć.</p>
+        <h3>Komputer</h3>
+        <div class="gallery wide">
+          <a href="assets/img/windows-full.webp" class="shot"><img src="assets/img/windows-full.webp" alt="Pulpit Windows 10 z listą kontaktów i oknem rozmów Hejka IM" loading="lazy" width="1600" height="900"><span>Windows 10 – lista, rozmowa, pokój</span></a>
+          <a href="assets/img/skorki/standard-2-6-modern-lista.webp" class="shot"><img src="assets/img/skorki/standard-2-6-modern-lista.webp" alt="Lista kontaktów w skórce Standard 2.6-modern" loading="lazy" width="312" height="668"><span>Lista kontaktów</span></a>
+          <a href="assets/img/skorki/standard-2-6-modern-rozmowa.webp" class="shot"><img src="assets/img/skorki/standard-2-6-modern-rozmowa.webp" alt="Okno rozmów w skórce Standard 2.6-modern" loading="lazy" width="462" height="364"><span>Okno rozmów</span></a>
+        </div>
+        <h3>Android</h3>
+        <div class="gallery phones">
+          <a href="assets/img/tel-lista.webp" class="shot"><img src="assets/img/tel-lista.webp" alt="Lista kontaktów na telefonie" loading="lazy" width="540" height="1200"><span>Kontakty</span></a>
+          <a href="assets/img/tel-rozmowa.webp" class="shot"><img src="assets/img/tel-rozmowa.webp" alt="Rozmowa na telefonie" loading="lazy" width="540" height="1200"><span>Rozmowa</span></a>
+          <a href="assets/img/tel-pokoj.webp" class="shot"><img src="assets/img/tel-pokoj.webp" alt="Rozmowa w pokoju na telefonie" loading="lazy" width="540" height="1200"><span>Pokój</span></a>
+          <a href="assets/img/tel-emotki.webp" class="shot"><img src="assets/img/tel-emotki.webp" alt="Wybór emotikon na telefonie" loading="lazy" width="540" height="1200"><span>Emotikony</span></a>
+          <a href="assets/img/tel-skorki.webp" class="shot"><img src="assets/img/tel-skorki.webp" alt="Wybór skórki w ustawieniach na telefonie" loading="lazy" width="540" height="1200"><span>Skórki</span></a>
+          <a href="assets/img/tel-dodatki.webp" class="shot"><img src="assets/img/tel-dodatki.webp" alt="Okno dodatków na telefonie" loading="lazy" width="540" height="1200"><span>Dodatki</span></a>
+        </div>
+      </div>
+    </section>
+
+    <section id="dodatki" class="wrap">
+      <h2>Dodatki</h2>
+      <p>
+        Wszystko, co nie jest rdzeniem programu, to dodatek – jedna paczka <code>.hjk</code>, którą instaluje się
+        otwarciem pliku albo z okna „Dodatki”. Instalator pokazuje, czego dodatek potrzebuje, zanim cokolwiek
+        zainstaluje.
+      </p>
+      <div class="cards four">
+        <article class="card">
+          <h3>Skórki</h3>
+          <p>Kolory, grafiki, własny CSS i szablony HTML okien. W programie są gotowe skórki jasne i ciemne,
+            a skórkę zmienia się bez ponownego uruchomienia.</p>
+        </article>
+        <article class="card">
+          <h3>Emotikony i dźwięki</h3>
+          <p>Zestawy emotek (obrazki, SVG, animacje) i zestawy dźwięków zdarzeń.</p>
+        </article>
+        <article class="card">
+          <h3>Wtyczki</h3>
+          <p>Skrypty JS w odizolowanym wątku: polecenia w menu, filtry wiadomości, karty w oknie rozmów,
+            własne strony ustawień – tylko w granicach przyznanych uprawnień.</p>
+        </article>
+        <article class="card">
+          <h3>Sieci</h3>
+          <p>Wtyczki protokołowe WebAssembly dodają inne sieci: <strong>Gadu-Gadu</strong> (protokół GG 11,
+            biblioteka <a href="https://github.com/sdorpl/libgadu-rs">libgadu-rs</a>), <strong>IRC</strong>,
+            <strong>Discord</strong>, <strong>EmLan</strong> (czat w sieci lokalnej).</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="band">
+      <div class="wrap">
+        <h2>Skórki z zestawu przykładów</h2>
+        <p class="muted">Podglądy generowane przez program z paczek w <code>docs/przyklady/</code> – każda z nich może posłużyć za punkt wyjścia do własnej.</p>
+        <div class="skins">
+          <figure><a href="assets/img/skorki/standard-0-3-lista.webp" class="shot"><img src="assets/img/skorki/standard-0-3-lista.webp" alt="Skórka Standard 0.3" loading="lazy" width="312" height="668"></a><figcaption>Standard 0.3</figcaption></figure>
+          <figure><a href="assets/img/skorki/grafitowa-lista.webp" class="shot"><img src="assets/img/skorki/grafitowa-lista.webp" alt="Skórka Grafitowa" loading="lazy" width="312" height="668"></a><figcaption>Grafitowa</figcaption></figure>
+          <figure><a href="assets/img/skorki/neonowa-lista.webp" class="shot"><img src="assets/img/skorki/neonowa-lista.webp" alt="Skórka Neonowa" loading="lazy" width="312" height="668"></a><figcaption>Neonowa</figcaption></figure>
+          <figure><a href="assets/img/skorki/rozana-lista.webp" class="shot"><img src="assets/img/skorki/rozana-lista.webp" alt="Skórka Różana" loading="lazy" width="312" height="668"></a><figcaption>Różana</figcaption></figure>
+          <figure><a href="assets/img/skorki/srebrna-7-lista.webp" class="shot"><img src="assets/img/skorki/srebrna-7-lista.webp" alt="Skórka Srebrna 7" loading="lazy" width="312" height="668"></a><figcaption>Srebrna 7</figcaption></figure>
+          <figure><a href="assets/img/skorki/nocny-granat-lista.webp" class="shot"><img src="assets/img/skorki/nocny-granat-lista.webp" alt="Skórka Nocny granat" loading="lazy" width="310" height="640"></a><figcaption>Nocny granat</figcaption></figure>
+          <figure><a href="assets/img/skorki/linie-lista.webp" class="shot"><img src="assets/img/skorki/linie-lista.webp" alt="Skórka Linie" loading="lazy" width="310" height="640"></a><figcaption>Linie (szablony HTML)</figcaption></figure>
+        </div>
+      </div>
+    </section>
+
+    <section id="tworcy" class="wrap">
+      <h2>Dla twórców</h2>
+      <div class="dev">
+        <article class="card big">
+          <h3>SDK wtyczek</h3>
+          <p>
+            Pełny opis API wtyczek (wersje 1–3): <code>addon.json</code>, uprawnienia, wszystkie zdarzenia
+            i akcje obiektu <code>hejka</code>, limity oraz wtyczki protokołowe WASM w Ruście. Nie potrzebujesz
+            kodu programu – wtyczka rozmawia z nim komunikatami JSON.
+          </p>
+          <ul>
+            <li><strong>Wtyczka JS</strong> – <code>plugin.js</code> w Web Workerze, bez kompilacji.</li>
+            <li><strong>Wtyczka protokołowa</strong> – moduł <code>.wasm</code> dodający nową sieć.</li>
+            <li>Kilkanaście działających przykładów i narzędzie do pakowania <code>.hjk</code>.</li>
+          </ul>
+          <div class="cta">
+            <a class="btn primary" href="sdk.html">Dokumentacja SDK</a>
+            <a class="btn" href="https://github.com/sdorpl/Hejka-IM-SDK">Repozytorium SDK</a>
+          </div>
+        </article>
+        <article class="card big">
+          <h3>Skórki, emotikony, dźwięki</h3>
+          <p>
+            Poradnik twórcy dodatków: budowa paczki <code>.hjk</code>, wspólny opis <code>addon.json</code>,
+            zmienne CSS <code>--hk-*</code>, szablony HTML i szkielety okien, kontrakt skórek oraz zestawy
+            emotikon i dźwięków – z kompletnymi przykładami do skopiowania.
+          </p>
+          <ul>
+            <li>Najprościej: same zmienne kolorów w <code>addon.json</code>.</li>
+            <li>Dalej: własny arkusz CSS i grafiki.</li>
+            <li>Pełna kontrola: szablony HTML okien.</li>
+          </ul>
+          <div class="cta">
+            <a class="btn primary" href="skorki.html">Poradnik tworzenia skórek</a>
+            <a class="btn" href="https://github.com/sdorpl/Hejka-IM/tree/main/docs/przyklady">Przykładowe skórki</a>
+          </div>
+        </article>
+      </div>
+
+      <div class="code-pair">
+        <figure class="code">
+          <figcaption>addon.json</figcaption>
+<pre><code>{
+  "format": 1,
+  "kind": "plugin",
+  "id": "autoodpowiedz",
+  "name": "Autoodpowiedź",
+  "version": "1.0",
+  "plugin": {
+    "api": 1,
+    "script": "plugin.js",
+    "permissions": ["messages.read", "messages.send",
+                    "status.read", "storage"]
+  }
+}</code></pre>
+        </figure>
+        <figure class="code">
+          <figcaption>plugin.js</figcaption>
+<pre><code>let status = "available";
+
+hejka.on("own-status", (s) =&gt; {
+  status = s.status;
+});
+
+hejka.on("message-in", async (m) =&gt; {
+  if (status !== "extended_away") return;
+  await hejka.sendMessage(m.from,
+    "Jestem nieobecny – odpiszę później.",
+    m.account);
+});</code></pre>
+        </figure>
+      </div>
+      <p class="muted">Pakowanie: <code>python3 tools/pack-addon.py katalog/ autoodpowiedz.hjk</code> – i plik można otworzyć w Hejce.</p>
+    </section>
+
+    <section id="pobierz" class="band">
+      <div class="wrap">
+        <h2>Pobierz</h2>
+        <p>Paczki każdej wersji są w <a href="https://github.com/sdorpl/Hejka-IM/releases">wydaniach na GitHubie</a> (z sumami SHA-256).</p>
+        <div class="cards three">
+          <article class="card">
+            <h3>Linux</h3>
+            <p>Pakiet <code>.deb</code> (Debian, Ubuntu), <code>AppImage</code> albo archiwum <code>tar.gz</code> – x86_64.
+              Rozmowy audio/wideo korzystają z GStreamera.</p>
+          </article>
+          <article class="card">
+            <h3>Windows</h3>
+            <p>Instalator <code>setup.exe</code> albo przenośny <code>zip</code> z jednym plikiem programu.
+              Windows 10 i 11 (WebView2).</p>
+          </article>
+          <article class="card">
+            <h3>Android</h3>
+            <p>Plik <code>APK</code> dla telefonów (ARM) i emulatorów (x86_64).</p>
+          </article>
+        </div>
+        <div class="cta center">
+          <a class="btn primary" href="https://github.com/sdorpl/Hejka-IM/releases/latest">Najnowsze wydanie</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap foot">
+    <p>Hejka IM – wolne oprogramowanie na licencji <a href="https://github.com/sdorpl/Hejka-IM/blob/main/LICENSE">GPL-3.0-or-later</a>.
+      Kod: <a href="https://github.com/sdorpl/Hejka-IM">github.com/sdorpl/Hejka-IM</a>.</p>
+  </footer>
+
+  <dialog id="lightbox" aria-label="Powiększony zrzut ekranu">
+    <form method="dialog"><button class="close" aria-label="Zamknij">×</button></form>
+    <img alt="">
+    <p class="caption"></p>
+  </dialog>
+</body>
+</html>

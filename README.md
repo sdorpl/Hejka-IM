@@ -18,6 +18,7 @@ cargo build --release -p hejka-app     # program: target/release/hejka-im
 cargo test                             # testy rdzenia i aplikacji
 tools/screenshots.sh                   # test okna na Xvfb, zrzuty w target/screenshots/
 tools/skin-previews.sh                 # zrzuty podglądu skórek (docs/przyklady/*/podglad/)
+tools/build-site.sh                    # witryna hejka-im.github.io (site/ + poradnik skórek + SDK) do target/site/
 python3 -I tools/icon-sheet.py         # arkusz ikon wbudowanych do oceny (target/screenshots/ikony.html)
 ```
 
