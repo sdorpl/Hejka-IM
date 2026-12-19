@@ -55,19 +55,38 @@ async function render() {
   if (deliveryForms) deliveryForms();
 }
 
-/** Najwięcej obrazków jednej wiadomości i największy obrazek sieci wtyczki (`send-images`). */
+/** Najwięcej obrazków jednej wiadomości, największy obrazek i łączny rozmiar albumu sieci wtyczki (`send-images`). */
 const ALBUM_MAX = 10;
 const ALBUM_IMAGE_MAX = 1024 * 1024;
+const ALBUM_BYTES_MAX = 4 * 1024 * 1024;
+
+/** Kolejka albumów: obrazki po kolei, każdy album do `ALBUM_MAX` sztuk i `ALBUM_BYTES_MAX` bajtów. */
+function albumChunks(files) {
+  const out = [];
+  let cur = [];
+  let bytes = 0;
+  for (const f of files) {
+    if (cur.length && (cur.length >= ALBUM_MAX || bytes + f.size > ALBUM_BYTES_MAX)) {
+      out.push(cur);
+      cur = [];
+      bytes = 0;
+    }
+    cur.push(f);
+    bytes += f.size;
+  }
+  if (cur.length) out.push(cur);
+  return out;
+}
 
 async function send(delivery) {
   const t = view.target;
-  // Sieć z funkcją `image-album` (od 0.9.10): kilka obrazków formą „Obrazek” – jedną wiadomością.
+  // Sieć z funkcją `image-album` (od 0.9.10): obrazki formą „Obrazek” – kolejka albumów (do 10 obrazków
+  // i 4 MiB każdy), wysyłanych po kolei; album z jednego obrazka idzie zwykłą wysyłką niżej.
   if (delivery === "image" && view.info && view.info.album) {
-    const ids = t.files
-      .filter((f) => !view.sent.has(f.id) && f.image && !f.too_big && f.size <= ALBUM_IMAGE_MAX)
-      .map((f) => f.id)
-      .slice(0, ALBUM_MAX);
-    if (ids.length >= 2) {
+    const images = t.files.filter((f) => !view.sent.has(f.id) && f.image && !f.too_big && f.size <= ALBUM_IMAGE_MAX);
+    for (const chunk of albumChunks(images)) {
+      if (chunk.length < 2) continue;
+      const ids = chunk.map((f) => f.id);
       try {
         await invoke("file_send_images", { account: t.account, jid: t.jid, ids });
         for (const id of ids) view.sent.add(id);

@@ -62,7 +62,7 @@ pub use dialog::{
 /// Limity przesyłania plików sieci wtyczki (numery transferów programu od `OUT_BASE`).
 pub use files::{CHUNK as FILE_CHUNK, MAX_FILE, MAX_TRANSFERS, OUT_BASE as FILE_OUT_BASE};
 /// Limity obrazków w wiadomości sieci wtyczki.
-pub use images::{MAX_ALBUM, MAX_IMAGE, MAX_IMAGES};
+pub use images::{MAX_ALBUM, MAX_ALBUM_BYTES, MAX_IMAGE, MAX_IMAGES};
 /// Limity konferencji sieci wtyczki (pokoje sesji, zaproszenia, uczestnicy w akcji).
 pub use rooms::{MAX_INVITES as ROOM_MAX_INVITES, MAX_PARTICIPANTS, MAX_ROOMS};
 /// Limity magazynu konta (`store-*`, API 3, od 0.9.4).

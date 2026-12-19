@@ -737,7 +737,8 @@ zależności: własny klient HTTP/1.1 (`hejka-xmpp::http`, tokio + rustls), SHA-
 - ✅ Wysyłanie plików przez serwer (HTTP File Upload, XEP-0363): usługa szukana w `disco#items` domeny konta (limit
   rozmiaru z formularza), przydział miejsca, `PUT` z nagłówkami przydziału (tylko `Authorization`, `Cookie`,
   `Expires`), wiadomość z adresem w treści i `jabber:x:oob` (XEP-0066). Okno rozmowy: „Wyślij plik” na pasku
-  narzędzi, wklejony obrazek, pliki upuszczone na okno (do 10 naraz – wzór `FileTransferDropLimit`, do 100 MB).
+  narzędzi, wklejony obrazek, pliki upuszczone na okno (do 100 MB; wzór `FileTransferDropLimit` odrzucał ponad 10 – od 0.9.10 do 50 w partii
+  i kolejka: na serwer plików 2 wysyłki naraz, formami wtyczek 2 naraz – reszta czeka na liście transferów).
 - ✅ Forma doręczenia (`frmDeliveryType`, 541×379) przy obrazkach: podgląd, poprzedni/następny plik, „Wyślij jako:”
   Obrazek (odnośnik z podglądem) / Plik / URL (sam adres tekstem) / Anuluj; obrazek ponad limit – tylko Plik i URL.
 - ✅ Odbiór: wiadomość będąca samym odnośnikiem `http(s)` – karta z nazwą pliku i „Pobierz” (do folderu odebranych:
@@ -752,7 +753,9 @@ zależności: własny klient HTTP/1.1 (`hejka-xmpp::http`, tokio + rustls), SHA-
   z ‹ › i ←/→). ✅ Wysyłka kilku obrazków jedną wiadomością sieci (np. Discord) – program 0.9.10: funkcja
   `image-album` w `protocol.features` i zdarzenie `send-images` (2–10 obrazków naraz z okna „Forma doręczenia”,
   komenda `file_send_images`), jeden wiersz rozmowy z kilkoma znacznikami `{image:…}` – galeria; także odebrana
-  wiadomość z kilkoma obrazkami (2026-12-19). ◐ Dodatki GG i Discord – dostosowanie w osobnych pracach.
+  wiadomość z kilkoma obrazkami (2026-12-19). Więcej obrazków – kolejka albumów (każdy do 10 obrazków i 4 MiB,
+  wysyłane po kolei); odbiór do 10 obrazków w wiadomości (wcześniej 4), wtyczka dosyła resztę kolejnymi
+  wiadomościami. ✅ Dodatki: GG 3.17.0, Discord 1.19.0 (niewydane).
 - ✅ Poprawka: odebrany obrazek sieci z wtyczki pokazywał tekst `{media:…}`, gdy wiersz wyrysował się przed wczytaniem
   listy sieci (start, wtyczka uruchamiana od nowa) – znacznik rozpoznawany bez niej (2026-12-19).
 - ✅ Transfery plików (`frmTransfers`, 450×563, Program → „Transfery plików”): lista z kierunkiem, stanem

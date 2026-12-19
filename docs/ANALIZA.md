@@ -1238,6 +1238,14 @@ plików jak dotąd; program zapisuje kopie w pamięci obrazków i dodaje jeden w
 wiadomość z kilkoma obrazkami, np. GG) jako galerię; może on dołączyć do sąsiedniej grupy pojedynczych obrazków.
 Sieć bez `image-album` albo jeden obrazek – osobne `send-image`.
 
+Limity i kolejka (2026-12-19, decyzja użytkownika po sprawdzeniu oryginalnego GG – bez limitu liczby obrazków):
+odbiór do 10 obrazków w akcji `message` (`MAX_IMAGES`, wcześniej 4; akcja wtyczki do 6 MiB, więc wtyczka dzieli
+większe wiadomości na kolejne – dodatek GG 3.17.0 po 10 obrazków i 4 MiB, dla programu ≤ 0.9.9 po 4 i 1400 KiB).
+Wysyłka: `send-images` razem do 4 MiB (`MAX_ALBUM_BYTES`); okno „Forma doręczenia” dzieli obrazki na kolejne
+albumy (do 10 sztuk i 4 MiB) wysyłane po kolei. Partia do 50 plików (`MAX_BATCH`, wcześniej 10 – nadmiar
+odrzucany); wysyłki na serwer plików czekają w kolejce (2 naraz, semafor), formy doręczenia wtyczek też
+(`upload_queue`, 2 naraz, do 200 czekających; przerwanie w oknie transferów usuwa z kolejki).
+
 Tekst `{media:…}` zamiast obrazka (poprawka 2026-12-19, zgłoszenie użytkownika): okno pokazywało obrazek tylko dla
 kontaktu sieci z wczytanej listy sieci (`protocol_list`); wiersz wyrysowany przed nią albo w czasie ponownego
 uruchamiania wtyczki zostawał tekstem. Znacznik nadaje tylko rdzeń, więc rozpoznawany jest bez listy sieci,

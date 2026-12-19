@@ -1897,7 +1897,12 @@ async fn api3_image_album() {
     let mut big = b"\x89PNG\r\n\x1a\n".to_vec();
     big.resize(hejka_core::media::MAX_CHAT_IMAGE + 1, 0);
     let big = B64.encode(&big);
+    // Pięć obrazków po 1 MiB – razem ponad `MAX_ALBUM_BYTES` (program dzieli takie partie).
+    let mut full = b"\x89PNG\r\n\x1a\n".to_vec();
+    full.resize(hejka_core::media::MAX_CHAT_IMAGE, 0);
+    let full = B64.encode(&full);
     let bad = [
+        json!({ "to": "bob@demo", "images": vec![img("a.png", &full); 5] }),
         json!({ "to": "bob@demo", "images": [img("a.png", &png)] }),
         json!({ "to": "bob@demo", "images": vec![img("a.png", &png); 11] }),
         json!({ "to": "bob@demo", "images": [img("a.png", &png), img("b.svg", &B64.encode("<svg/>"))] }),

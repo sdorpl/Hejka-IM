@@ -16,10 +16,14 @@ use serde_json::{Value, json};
 
 use super::{B64, Session};
 
-/// Najwięcej obrazków w jednej wiadomości.
-pub const MAX_IMAGES: usize = 4;
+/// Najwięcej obrazków w jednej wiadomości od wtyczki (od 0.9.10; wcześniej 4). Więcej – wtyczka
+/// dosyła kolejnymi wiadomościami (okno łączy je w jedną galerię).
+pub const MAX_IMAGES: usize = 10;
 /// Najwięcej obrazków w jednym zdarzeniu `send-images` (funkcja `image-album`, od 0.9.10).
 pub const MAX_ALBUM: usize = 10;
+/// Łączny rozmiar obrazków jednego `send-images` (surowe bajty; w base64 ok. 5,4 MiB – mieści się
+/// w wiadomości programu do wtyczki). Większa partia – program dzieli ją na kolejne albumy.
+pub const MAX_ALBUM_BYTES: usize = 4 * 1024 * 1024;
 /// Największy obrazek (bajty).
 pub const MAX_IMAGE: usize = MAX_CHAT_IMAGE;
 /// Najdłuższa nazwa obrazka od wtyczki (znacznik w treści).
@@ -203,6 +207,7 @@ impl Session {
             _ => return Err(format!("Od 2 do {MAX_ALBUM} obrazków w jednej wiadomości")),
         };
         let mut images = Vec::with_capacity(list.len());
+        let mut total = 0usize;
         for i in list {
             let name = i
                 .get("name")
@@ -213,7 +218,14 @@ impl Session {
                 .get("data")
                 .and_then(Value::as_str)
                 .ok_or("Brak danych obrazka")?;
-            let (_, kind) = decode(raw, None)?;
+            let (bytes, kind) = decode(raw, None)?;
+            total += bytes.len();
+            if total > MAX_ALBUM_BYTES {
+                return Err(format!(
+                    "Obrazki jednej wiadomości razem do {} MiB",
+                    MAX_ALBUM_BYTES / (1024 * 1024)
+                ));
+            }
             images.push(json!({ "name": name, "type": kind.mime(), "data": raw }));
         }
         Ok(self.event("send-images", json!({ key: to, "images": images })))

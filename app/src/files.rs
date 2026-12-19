@@ -30,14 +30,20 @@ pub const MAX_SEND: u64 = 100 * 1024 * 1024;
 pub const MAX_DOWNLOAD: u64 = 1024 * 1024 * 1024;
 /// Największy obrazek pokazywany w rozmowie (podgląd z odnośnika).
 pub const MAX_PREVIEW: usize = 8 * 1024 * 1024;
-/// Najwięcej plików wysyłanych naraz (wzór: `FileTransferDropLimit` – 10).
-pub const MAX_BATCH: usize = 10;
+/// Najwięcej plików jednej partii (wzór `FileTransferDropLimit` odrzucał ponad 10; od 0.9.10 –
+/// kolejka: wysyłki idą po [`UPLOADS_AT_ONCE`] naraz, obrazki sieci – kolejnymi albumami).
+pub const MAX_BATCH: usize = 50;
+/// Wysyłki na serwer plików (HTTP File Upload) naraz; reszta czeka w kolejce.
+const UPLOADS_AT_ONCE: usize = 2;
+static UPLOAD_QUEUE: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(UPLOADS_AT_ONCE);
 /// Najwięcej transferów na liście okna.
 const MAX_TRANSFERS: usize = 200;
 /// Podglądy obrazków trzymane w pamięci.
 const MAX_PREVIEWS: usize = 24;
-/// Formy doręczenia wtyczek (od 0.9.10): najwięcej wysyłek naraz i czas wtyczki na każdy krok.
-const MAX_PLUGIN_UPLOADS: usize = 16;
+/// Formy doręczenia wtyczek (od 0.9.10): wysyłki naraz (reszta czeka w kolejce – `upload_queue`),
+/// najwięcej czekających i czas wtyczki na każdy krok.
+const PLUGIN_UPLOADS_AT_ONCE: usize = 2;
+const MAX_PLUGIN_QUEUE: usize = MAX_BATCH * 4;
 const PLUGIN_UPLOAD_WAIT: Duration = Duration::from_secs(60);
 
 /// Stan transferu (wzór: `Const.lng` – Negocjacja, W trakcie, Zakończono, Przerwano, Błąd połączenia).
@@ -153,6 +159,16 @@ pub struct Files {
     plugin: Mutex<HashMap<(u32, u32), u64>>,
     /// Wysyłki formą doręczenia wtyczek (od 0.9.10): numer transferu → stan.
     uploads: Mutex<HashMap<u64, PluginUpload>>,
+    /// Wysyłki formą doręczenia wtyczek czekające na swoją kolej (najstarsza pierwsza).
+    upload_queue: Mutex<VecDeque<QueuedUpload>>,
+}
+
+/// Wysyłka formą doręczenia wtyczki w kolejce: zdarzenie `file-upload` czeka na wolne miejsce.
+#[derive(Clone, Debug)]
+struct QueuedUpload {
+    id: u64,
+    plugin: String,
+    event: serde_json::Value,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -551,6 +567,17 @@ fn upload(app: &AppHandle, id: u64, put: String, get: String, headers: Vec<(Stri
     let opts = options(app, t.account);
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
+        // Kolejka: najwyżej `UPLOADS_AT_ONCE` wysyłek naraz (semafor nie jest zamykany).
+        let _slot = UPLOAD_QUEUE.acquire().await;
+        if cancel.is_cancelled() {
+            let files = app.state::<Files>();
+            lock(&files.cancels).remove(&id);
+            if let Some(t) = files.update(id, |t| t.state = TransferState::Aborted) {
+                cleanup(&t);
+            }
+            changed(&app);
+            return;
+        }
         let path = PathBuf::from(t.path.clone().unwrap_or_default());
         let last = Mutex::new(Instant::now());
         let progress = |n: u64| progress(&app, id, n, &last);
@@ -720,7 +747,7 @@ pub fn dropped(app: &AppHandle, paths: &[PathBuf]) {
         if out.len() >= MAX_BATCH {
             let _ = app.emit(
                 "notice",
-                "Limit jednorazowo wysyłanych plików wynosi 10. Reszta plików została odrzucona.",
+                format!("Najwięcej {MAX_BATCH} plików naraz. Reszta plików została odrzucona."),
             );
             break;
         }
@@ -1041,9 +1068,9 @@ pub fn file_send_plugin(
     {
         return refuse("Ta forma doręczenia nie jest dostępna (wtyczka wyłączona?)".into());
     }
-    if lock(&files.uploads).len() >= MAX_PLUGIN_UPLOADS {
+    if lock(&files.upload_queue).len() >= MAX_PLUGIN_QUEUE {
         return refuse(format!(
-            "Za dużo wysyłek formami wtyczek naraz (najwięcej {MAX_PLUGIN_UPLOADS})"
+            "Za dużo wysyłek formami wtyczek w kolejce (najwięcej {MAX_PLUGIN_QUEUE})"
         ));
     }
     let room = app.state::<Net>().model().is_room(account_id, &jid);
@@ -1067,21 +1094,10 @@ pub fn file_send_plugin(
         temp: true,
         via: Some(plugin.clone()),
     });
-    let seq = files.next_id();
-    lock(&files.uploads).insert(
+    lock(&files.upload_queue).push_back(QueuedUpload {
         id,
-        PluginUpload {
-            plugin: plugin.clone(),
-            step: UploadStep::Waiting,
-            seq,
-        },
-    );
-    changed(&app);
-    crate::plugins::upload_event(
-        &app,
-        &plugin,
-        "file-upload",
-        serde_json::json!({
+        plugin,
+        event: serde_json::json!({
             "upload": id,
             "account": account,
             "jid": jid,
@@ -1090,9 +1106,55 @@ pub fn file_send_plugin(
             "size": staged.size,
             "type": content_type(&staged.name, staged.image),
         }),
-    );
-    upload_deadline(&app, id, seq);
+    });
+    changed(&app);
+    pump_plugin_uploads(&app);
     Ok(())
+}
+
+/// Kolejka form doręczenia wtyczek: następne wysyłki ruszają, gdy trwa mniej niż
+/// [`PLUGIN_UPLOADS_AT_ONCE`] (wołane po dodaniu i po każdym końcu wysyłki).
+fn pump_plugin_uploads(app: &AppHandle) {
+    let files = app.state::<Files>();
+    loop {
+        let next = {
+            let mut uploads = lock(&files.uploads);
+            if uploads.len() >= PLUGIN_UPLOADS_AT_ONCE {
+                return;
+            }
+            let Some(q) = lock(&files.upload_queue).pop_front() else {
+                return;
+            };
+            let seq = files.next_id();
+            uploads.insert(
+                q.id,
+                PluginUpload {
+                    plugin: q.plugin.clone(),
+                    step: UploadStep::Waiting,
+                    seq,
+                },
+            );
+            (q, seq)
+        };
+        let (q, seq) = next;
+        crate::plugins::upload_event(app, &q.plugin, "file-upload", q.event);
+        upload_deadline(app, q.id, seq);
+    }
+}
+
+/// Wysyłka formą wtyczki jeszcze w kolejce – usunięta (przerwanie w oknie transferów).
+fn unqueue_plugin_upload(app: &AppHandle, id: u64) -> bool {
+    let files = app.state::<Files>();
+    let found = {
+        let mut queue = lock(&files.upload_queue);
+        let before = queue.len();
+        queue.retain(|q| q.id != id);
+        queue.len() != before
+    };
+    if found {
+        aborted(app, id, "Przerwano");
+    }
+    found
 }
 
 /// Po 60 s krok wysyłki o numerze `seq` (czekanie na wtyczkę) wciąż trwa – wysyłka nieudana.
@@ -1113,6 +1175,7 @@ fn upload_deadline(app: &AppHandle, id: u64, seq: u64) {
         };
         if late {
             fail(&app, id, "wtyczka nie odpowiedziała na czas");
+            pump_plugin_uploads(&app);
         }
     });
 }
@@ -1174,6 +1237,7 @@ pub async fn plugin_upload_send(
         t.clock = Some(Instant::now());
     }) else {
         lock(&files.uploads).remove(&upload);
+        pump_plugin_uploads(app);
         return Err("Nie ma takiej wysyłki".into());
     };
     changed(app);
@@ -1216,6 +1280,7 @@ pub async fn plugin_upload_send(
         Err(e) if cancel.is_cancelled() => {
             lock(&files.uploads).remove(&upload);
             aborted(app, upload, &e);
+            pump_plugin_uploads(app);
             crate::plugins::upload_event(
                 app,
                 plugin,
@@ -1227,6 +1292,7 @@ pub async fn plugin_upload_send(
         Err(e) => {
             lock(&files.uploads).remove(&upload);
             fail(app, upload, &e);
+            pump_plugin_uploads(app);
             Err(e)
         }
     }
@@ -1243,6 +1309,7 @@ pub fn plugin_upload_done(
 ) -> Result<(), String> {
     let files = app.state::<Files>();
     upload_step(&files, plugin, upload, UploadStep::Sent, None)?;
+    pump_plugin_uploads(app);
     let t = files
         .update(upload, |t| {
             t.state = TransferState::Finished;
@@ -1305,6 +1372,7 @@ pub fn plugin_upload_error(
     }
     upload_step(&files, plugin, upload, step, None)?;
     fail(app, upload, reason);
+    pump_plugin_uploads(app);
     Ok(())
 }
 
@@ -1312,9 +1380,10 @@ pub fn plugin_upload_error(
 /// to przerywa `cancels`): koniec wysyłki i `file-upload-cancel` dla wtyczki.
 fn plugin_upload_cancel(app: &AppHandle, id: u64) -> bool {
     let Some(u) = lock(&app.state::<Files>().uploads).remove(&id) else {
-        return false;
+        return unqueue_plugin_upload(app, id);
     };
     aborted(app, id, "Przerwano");
+    pump_plugin_uploads(app);
     crate::plugins::upload_event(
         app,
         &u.plugin,
@@ -1738,6 +1807,15 @@ pub fn file_send_images(
             "Ta sieć nie przyjmuje kilku obrazków w jednej wiadomości."
         }
         .into());
+    }
+    if list.iter().map(|s| s.size).sum::<u64>() > hejka_wasm::session::MAX_ALBUM_BYTES as u64 {
+        for s in &list {
+            let _ = std::fs::remove_file(&s.path);
+        }
+        return Err(format!(
+            "Obrazki jednej wiadomości razem do {} MiB",
+            hejka_wasm::session::MAX_ALBUM_BYTES / (1024 * 1024)
+        ));
     }
     let mut images = Vec::with_capacity(list.len());
     let mut names = Vec::with_capacity(list.len());

@@ -1066,8 +1066,8 @@ function fileCard(c, url, name, image = false) {
 
 // ------------------------------------------------------------------ pliki: wysyłanie
 
-/** Limit plików wysyłanych naraz (wzór FileTransferDropLimit). */
-const MAX_BATCH = 10;
+/** Najwięcej plików jednej partii (wzór FileTransferDropLimit miał 10; od 0.9.10 kolejka – rdzeń `MAX_BATCH`). */
+const MAX_BATCH = 50;
 
 /** Formy doręczenia włączonych wtyczek (od 0.9.10) – przy nich okno „Forma doręczenia” zawsze. */
 const uploadForms = () => invoke("plugin_upload_forms").catch(() => []);
@@ -1104,7 +1104,7 @@ async function sendFiles(list) {
   }
   let files = [...list];
   if (files.length > MAX_BATCH) {
-    notice("Limit jednorazowo wysyłanych plików wynosi 10. Reszta plików została odrzucona.");
+    notice(`Najwięcej ${MAX_BATCH} plików naraz. Reszta plików została odrzucona.`);
     files = files.slice(0, MAX_BATCH);
   }
   const staged = [];
