@@ -759,17 +759,16 @@ ikon kompozycji plik o tej samej nazwie co ikona w programie albo w dodatku. Dzi
 stanów sieci z dodatków (słoneczko GG, znak Discorda, „#” IRC, monitor EmLan), ikon własnych wtyczek (polecenia,
 znaczki kart i kontaktów, źródła powiadomień) ani grafik spoza spisu.
 
-Proponowany układ katalogu (do ustalenia z użytkownikiem, punkt F):
+Układ katalogu (decyzja użytkownika 2026-12-19: podkatalog z nazwą dodatku wprost w katalogu ikon kompozycji):
 
 ```
-ikony/                         ← skin.icon_set (jak dziś)
+icons/                         ← skin.icon_set (nazwę katalogu wybiera kompozycja, jak dziś)
   settings.svg                 ikona programu: nazwa ze spisu „Ikony” (kontrakt), np. state-away, call, view-contacts
-  state-connecting.gif         nowy format: GIF (także animowany)
-  dodatki/
-    gg/                        identyfikator dodatku z jego addon.json
-      available.png            ikona stanu sieci: klucz z protocol.icons (available, away, busy, invisible, connecting…)
-      cmd-roulette.svg         ikona własna wtyczki: klucz z plugin.icons
-    discord/away.gif
+  state-connecting.gif         nowy format: GIF
+  gg/                          dodatek: podkatalog nazwany identyfikatorem z jego addon.json (gg, irc, emlan, discord…)
+    available.png              ikona stanu sieci: klucz z protocol.icons (available, away, busy, invisible, connecting…)
+    cmd-roulette.svg           ikona własna wtyczki: klucz z plugin.icons
+  discord/away.gif
 ```
 
 Kolejność wyboru ikony: `skin.icons` → plik w `icon_set` → ikona dodatku (dla ikon dodatków) → ikona wbudowana.
@@ -781,7 +780,7 @@ programu bez osobnego pliku.
   do spisu „Ikony” w `app/ui/skin-contract.json` (z `tools/skin-contract-doc.py` → `docs/DODATKI.md`). Ikona
   zasobnika i okna to obraz systemowy (Rust, `app/src/platform.rs`) – osobny podpunkt: PNG w rozmiarach systemu,
   na Androidzie bez zmian (ikona aplikacji jest częścią APK).
-- ☐ **B. Ikony dodatków w kompozycji.** `hejka-theme`: wczytanie `icon_set/dodatki/<id>/<klucz>.<rozszerzenie>`
+- ☐ **B. Ikony dodatków w kompozycji.** `hejka-theme`: wczytanie `icon_set/<id>/<klucz>.<rozszerzenie>`
   (identyfikator jak `is_valid_addon_id`, klucz jak w `plugin.icons`/`protocol.icons`; brak `..`, dowiązań
   i podkatalogów głębiej), a w programie podmiana w `protocol_icons` / `plugin_icons` (`app/src/plugins.rs`), na
   pasku stanu, w menu sieci, w liście kontaktów, w oknie rozmów i w „Powiadomieniach”. Ikony dla dodatków, których
@@ -794,13 +793,13 @@ programu bez osobnego pliku.
   wyjścia do rysowania); `tools/icon-sheet.py` pokazuje też ikony dodatków; podgląd skórki pokazuje podmienione
   ikony.
 - ☐ **E. Granice i testy.** Wspólny limit obrazków skórki (podnieść, jeśli zestaw z ikonami dodatków się nie
-  zmieści – do ustalenia), limit liczby plików w `dodatki/`, odmowa instalacji przy błędnym pliku (jak dziś),
+  zmieści – do ustalenia), limit liczby plików w podkatalogach dodatków, odmowa instalacji przy błędnym pliku (jak dziś),
   testy w `hejka-theme` (nazwy, ścieżki, format, kolejność wyboru) i zrzut z przykładową skórką (np. „Srebrna 7”
   z ikonami GG). Dokumentacja: `docs/DODATKI.md` (sekcja `icon_set`), SDK (`Hejka-IM-SDK/docs/PACZKA.md`),
   `docs/ANALIZA.md`.
-- ☐ **F. Decyzje użytkownika:** ostateczny układ katalogu (podkatalog `dodatki/<id>/` czy płaskie nazwy
-  `<id>.<klucz>`), czy GIF może być animowany, czy kompozycja może podmienić ikonę zasobnika i okna, limity
-  rozmiaru.
+- ◐ **F. Decyzje użytkownika:** ✅ układ – podkatalog nazwany identyfikatorem dodatku wprost w katalogu ikon
+  (`icons/gg/`; identyfikator, nie nazwa wyświetlana – bez spacji i polskich znaków; 2026-12-19). ☐ czy GIF może
+  być animowany, ☐ czy kompozycja może podmienić ikonę zasobnika i okna, ☐ limity rozmiaru.
 
 ## Etap 6 – pliki i obrazki ✅
 
