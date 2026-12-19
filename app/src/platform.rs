@@ -179,9 +179,10 @@ pub fn frame_of(label: &str) -> Frame {
     }
 }
 
-/// Okna bez ramki w ogóle (dymek – `bsNone` wzoru, ekran powitalny): własnej ramki nie dostają.
+/// Okna bez ramki w ogóle (dymek – `bsNone` wzoru, ekran powitalny, okienko przychodzącej rozmowy):
+/// własnej ramki nie dostają.
 pub fn has_frame(label: &str) -> bool {
-    !matches!(label, "popup" | "splash")
+    !matches!(label, "popup" | "splash" | "ringing")
 }
 
 /// O tyle okno z własną ramką jest większe od treści (px logiczne): obramowanie 1 px z każdej strony
@@ -561,6 +562,8 @@ pub fn app_visible(app: AppHandle, visible: bool) {
     let was = VISIBLE.swap(visible, std::sync::atomic::Ordering::Relaxed);
     if was != visible {
         app.state::<crate::net::Net>().set_inactive(!visible);
+        #[cfg(mobile)]
+        crate::calls::visibility_changed(&app, visible);
     }
 }
 
@@ -998,6 +1001,9 @@ pub(crate) enum NotifyAction {
     Reply { id: i32, text: String },
     /// „Oznacz jako przeczytane”.
     Read { id: i32 },
+    /// „Odbierz” / „Odrzuć” z powiadomienia o przychodzącej rozmowie (`CallNotifier.kt`) – dotyczy
+    /// rozmowy, która właśnie dzwoni (identyfikatora nie ma).
+    Call { accept: bool },
 }
 
 /// Najdłuższa wiadomość kanału akcji (treść odpowiedzi sprawdza dalej `chat_send`).
@@ -1019,6 +1025,11 @@ pub(crate) fn parse_notify_action(json: &str) -> Option<NotifyAction> {
         return None;
     }
     let raw: Raw = serde_json::from_str(json).ok()?;
+    match raw.action.as_str() {
+        "call-answer" => return Some(NotifyAction::Call { accept: true }),
+        "call-decline" => return Some(NotifyAction::Call { accept: false }),
+        _ => {}
+    }
     if raw.id < FIRST_TAP_ID {
         return None;
     }
@@ -1156,7 +1167,48 @@ fn notification_action(app: &AppHandle, action: NotifyAction) {
                 let _ = app.emit("roster-changed", ());
             }
         }
+        NotifyAction::Call { accept } => crate::calls::answer_ringing(app, accept),
     }
+}
+
+/// Powiadomienie o przychodzącej rozmowie (telefon): dzwoniący, rodzaj, awatar, „Odbierz” i „Odrzuć”,
+/// na zablokowanym ekranie – ekran rozmowy (Android, `CallNotifier.kt`). Znika z [`cancel_call`].
+#[cfg_attr(desktop, allow(dead_code))]
+pub fn notify_call(app: &AppHandle, name: &str, video: bool, avatar: Option<std::path::PathBuf>) {
+    #[cfg(target_os = "android")]
+    android::show_call(app, name, video, avatar);
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = avatar;
+        notify(
+            app,
+            "Przychodząca rozmowa",
+            &call_kind_text(name, video),
+            None,
+        );
+    }
+}
+
+/// Tekst powiadomienia o przychodzącej rozmowie.
+#[cfg_attr(target_os = "android", allow(dead_code))]
+fn call_kind_text(name: &str, video: bool) -> String {
+    format!(
+        "{name} – {}",
+        if video {
+            "rozmowa wideo"
+        } else {
+            "rozmowa głosowa"
+        }
+    )
+}
+
+/// Koniec dzwonienia – powiadomienie o przychodzącej rozmowie znika.
+#[cfg_attr(desktop, allow(dead_code))]
+pub fn cancel_call(app: &AppHandle) {
+    #[cfg(target_os = "android")]
+    android::cancel_call(app);
+    #[cfg(not(target_os = "android"))]
+    let _ = app;
 }
 
 /// Android: usługa pierwszoplanowa `ConnectionService` (`packaging/android/`) trzyma proces przy życiu,
@@ -1340,6 +1392,29 @@ mod android {
                 }),
             )
             .is_ok_and(|r| r.shown)
+    }
+
+    /// Powiadomienie o przychodzącej rozmowie (`CallNotifier.kt`).
+    pub fn show_call(app: &AppHandle, name: &str, video: bool, avatar: Option<std::path::PathBuf>) {
+        if let Some(handle) = plugin(app) {
+            let args = serde_json::json!({
+                "name": name,
+                "video": video,
+                "avatar": avatar.as_ref().and_then(|p| p.to_str()).unwrap_or_default(),
+            });
+            std::thread::spawn(move || {
+                let _ = handle.run_mobile_plugin::<serde_json::Value>("showCall", args);
+            });
+        }
+    }
+
+    /// Zdejmuje powiadomienie o przychodzącej rozmowie.
+    pub fn cancel_call(app: &AppHandle) {
+        if let Some(handle) = plugin(app) {
+            std::thread::spawn(move || {
+                let _ = handle.run_mobile_plugin::<serde_json::Value>("cancelCall", ());
+            });
+        }
     }
 
     /// Zdejmuje powiadomienie rozmowy.
@@ -2195,6 +2270,15 @@ mod tests {
             None
         );
         assert_eq!(parse_notify_action("nie json"), None);
+        // Akcje powiadomienia o przychodzącej rozmowie – bez identyfikatora rozmowy z listy.
+        assert_eq!(
+            parse_notify_action(r#"{"action":"call-answer","id":0}"#),
+            Some(NotifyAction::Call { accept: true })
+        );
+        assert_eq!(
+            parse_notify_action(r#"{"action":"call-decline","id":0}"#),
+            Some(NotifyAction::Call { accept: false })
+        );
         let long = format!(
             r#"{{"action":"reply","id":1000,"text":"{}"}}"#,
             "x".repeat(MAX_ACTION_JSON)

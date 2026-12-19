@@ -1,0 +1,62 @@
+/* Przychodząca rozmowa (ringing.js): okienko na komputerze (ringing.html, 300×380, bez ramki, na wierzchu)
+   i ekran na całe okno główne telefonu (.ring-overlay w main.js). Kolory przycisków stałe – zielony
+   „Odbierz”, czerwony „Odrzuć” – jak w komunikatorach; tło i tekst ze skórki. */
+body.ring-window { margin: 0; height: 100vh; overflow: hidden; user-select: none; -webkit-user-select: none;
+  background: var(--hk-bg-deep); border: 1px solid var(--hk-line); box-sizing: border-box; }
+
+.ring-screen { box-sizing: border-box; height: 100%; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 4px; padding: 14px 16px 18px; color: var(--hk-fg); text-align: center;
+  background: radial-gradient(circle at 50% 30%, var(--hk-bg) 0%, var(--hk-bg-deep) 75%); }
+.ring-kind { margin: 0 0 6px; color: var(--hk-muted); font-size: 12px; }
+
+/* Awatar z dwiema falami rozchodzącymi się co 2 s (dzwonek). */
+.ring-avatar { position: relative; width: 104px; height: 104px; margin: 14px 0 12px; flex: none; }
+.ring-initial, .ring-photo { position: absolute; inset: 0; border-radius: 50%; }
+.ring-initial { display: flex; align-items: center; justify-content: center; font-size: 44px; font-weight: 600;
+  color: #fff; background: linear-gradient(160deg, var(--hk-accent, #4a7bd0), var(--hk-accent-muted, #2c4a80)); }
+.ring-photo.empty { display: none; }
+.ring-wave { position: absolute; inset: 0; border-radius: 50%; border: 2px solid #2ea043; opacity: 0;
+  animation: ring-wave 2s ease-out infinite; }
+.ring-wave-late { animation-delay: 1s; }
+@keyframes ring-wave {
+  0% { transform: scale(1); opacity: .8; }
+  100% { transform: scale(1.6); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .ring-wave { animation: none; opacity: .5; transform: scale(1.12); } }
+
+.ring-name { margin: 0; max-width: 100%; font-size: 18px; font-weight: 600; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; }
+.ring-jid { margin: 0; max-width: 100%; color: var(--hk-dim); font-size: 11px; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; }
+.ring-status { margin: 2px 0 0; color: var(--hk-muted); font-size: 12px; animation: ring-blink 1.5s ease-in-out infinite; }
+@keyframes ring-blink { 50% { opacity: .45; } }
+
+.ring-buttons { display: flex; justify-content: space-around; align-self: stretch; margin-top: auto; padding-top: 16px; }
+.ring-button { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 88px; padding: 0;
+  border: 0; background: none; color: var(--hk-fg); font: inherit; font-size: 13px; cursor: pointer; }
+.ring-button:disabled { opacity: .5; cursor: default; }
+.ring-circle { display: flex; align-items: center; justify-content: center; width: 60px; height: 60px; border-radius: 50%;
+  color: #fff; box-shadow: 0 3px 10px rgba(0, 0, 0, .35); transition: transform .1s, filter .1s; }
+.ring-circle::before { content: ""; width: 26px; height: 26px; background: #fff;
+  -webkit-mask: var(--ring-icon) center / contain no-repeat; mask: var(--ring-icon) center / contain no-repeat; }
+.ring-answer .ring-circle { background: linear-gradient(180deg, #3fb950, #238636); }
+.ring-decline .ring-circle { background: linear-gradient(180deg, #e5534b, #b62324); }
+.ring-answer:not(:disabled) .ring-circle { animation: ring-nudge 2s ease-in-out infinite; }
+@keyframes ring-nudge { 0%, 70%, 100% { transform: none; } 78% { transform: rotate(-12deg); } 86% { transform: rotate(12deg); } }
+.ring-button:not(:disabled):hover .ring-circle { filter: brightness(1.12); }
+.ring-button:not(:disabled):active .ring-circle { transform: scale(.94); }
+.ring-button:focus-visible .ring-circle { outline: 2px solid var(--hk-accent); outline-offset: 3px; }
+
+/* Telefon: ekran na całe okno główne (nad widokami i paskami), większe przyciski – cele dotyku. */
+.ring-overlay { position: fixed; inset: 0; z-index: 10000; display: flex; flex-direction: column;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: var(--hk-bg-deep); }
+.ring-overlay .ring-screen { flex: 1; padding: 32px 24px 48px; }
+.ring-overlay .ring-kind { font-size: 15px; }
+.ring-overlay .ring-avatar { width: 148px; height: 148px; margin: 32px 0 20px; }
+.ring-overlay .ring-initial { font-size: 64px; }
+.ring-overlay .ring-name { font-size: 26px; }
+.ring-overlay .ring-jid, .ring-overlay .ring-status { font-size: 14px; }
+.ring-overlay .ring-circle { width: 76px; height: 76px; }
+.ring-overlay .ring-circle::before { width: 32px; height: 32px; }
+.ring-overlay .ring-label { font-size: 15px; }

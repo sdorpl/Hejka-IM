@@ -2268,42 +2268,38 @@ listen("plugin-file-offer", async ({ id, jid, name, size }) => {
     [`${jid} chce wysłać ci plik:`, `${name} (${kb.replace(".", ",")})`, "Czy chcesz go przyjąć?"], "Przyjmij", "Odrzuć");
   invoke("plugin_file_answer", { id, accept }).catch(err);
 });
-// Rozmowa audio/video (wzór: „Odbierz” / „Odrzuć”): pytanie z dzwonkiem powtarzanym co 3 s, aż
-// rozmówca się rozłączy albo użytkownik odpowie.
+// Przychodząca rozmowa audio/video na telefonie (wzór: „Odbierz” / „Odrzuć”): ekran na całe okno główne
+// (ringing.js) z dzwonkiem powtarzanym co 3 s, aż rozmówca się rozłączy, minie czas albo użytkownik odpowie.
+// Na komputerze to samo pokazuje osobne okienko (`ringing.html`, tworzy je rdzeń) – tu nic nie przychodzi.
 let ringing = null;
 function stopRinging() {
   if (!ringing) return;
   clearInterval(ringing.timer);
-  ringing.dlg.close();
-  ringing.dlg.remove();
+  ringing.el.remove();
   ringing = null;
 }
-listen("call-incoming", ({ id, name, jid, video }) => {
+function showRinging(c) {
+  if (ringing && ringing.id === c.id) return;
   stopRinging();
-  const answer = (accept) => {
-    stopRinging();
-    invoke(accept ? "call_accept" : "call_hangup", { id }).catch(err);
-  };
-  const dlg = h("dialog", { class: "ask call-ask" }, h("form", { method: "dialog" },
-    h("h1", {}, "Rozmowa audio/video"),
-    h("p", { class: "text" }, `${name} dzwoni${video ? " – rozmowa wideo" : " – rozmowa głosowa"}.`),
-    name !== jid ? h("p", { class: "text dim" }, jid) : null,
-    h("div", { class: "buttons" },
-      h("button", { type: "button", class: "button", "data-icon": video ? "call-video" : "call", onclick: () => answer(true) }, "Odbierz"),
-      h("button", { type: "button", class: "button call-end", "data-icon": "call-end", onclick: () => answer(false) }, "Odrzuć"))));
-  dlg.addEventListener("cancel", (ev) => { ev.preventDefault(); answer(false); });
-  document.body.append(dlg);
-  dlg.showModal();
-  ringing = { id, dlg, timer: setInterval(() => invoke("call_current").then((c) => {
-    if (!c || c.id !== id || c.state !== "ringing") stopRinging();
+  const el = h("div", { class: "ring-overlay" }, HejkaRinging.screen(c, (accept) => {
+    invoke(accept ? "call_accept" : "call_hangup", { id: c.id }).catch(err).finally(stopRinging);
+  }));
+  document.body.append(el);
+  ringing = { id: c.id, el, timer: setInterval(() => invoke("call_current").then((n) => {
+    if (!HejkaRinging.isRinging(n) || n.id !== c.id) stopRinging();
     else window.dispatchEvent(new CustomEvent("hejka-ring"));
   }).catch(stopRinging), 3000) };
-});
+}
+listen("call-incoming", ({ id, name, jid, video }) => showRinging({ id, name, jid, video }));
 listen("call-changed", () => {
   if (!ringing) return;
-  invoke("call_current").then((c) => { if (!c || c.id !== ringing.id || c.state !== "ringing") stopRinging(); })
+  invoke("call_current").then((c) => { if (!HejkaRinging.isRinging(c) || c.id !== ringing.id) stopRinging(); })
     .catch(stopRinging);
 });
+// Strona wczytana od nowa w czasie dzwonienia (Android: odtworzona aktywność, start z powiadomienia).
+if (document.documentElement.classList.contains("mobile")) {
+  invoke("call_current").then((c) => { if (HejkaRinging.isRinging(c)) showRinging(c); }).catch(() => {});
+}
 listen("settings-changed", () => { refreshAll(); loadSounds(); });
 listen("addons-changed", () => { refreshAll(); loadSounds(); });
 listen("skin-changed", () => loadSounds()); // dźwięki skórki
@@ -2411,10 +2407,10 @@ document.addEventListener("visibilitychange", () => {
 if (WARM_CHAT) {
   let last = null;
   let queued = false;
-  const canBack = () => views.count() > 0 || selectMode || compact.open
+  const canBack = () => !ringing && (views.count() > 0 || selectMode || compact.open
     || !!document.querySelector(".touch-sheet, .popup.root, dialog[open], .menu.open, .m-layer")
     || !!(window.HejkaRooms && window.HejkaRooms.shown()) || !!(window.HejkaEvents && window.HejkaEvents.shown())
-    || !$("#seek").hidden;
+    || !$("#seek").hidden);
   const check = () => {
     queued = false;
     const can = canBack();
@@ -2430,6 +2426,9 @@ if (WARM_CHAT) {
 
 /** Systemowe Wstecz (MainActivity.kt): `false` – nic do zamknięcia, program schodzi do pulpitu (nie kończy się). */
 window.__hejkaBack = () => {
+  // Przychodząca rozmowa: Wstecz nie odpowiada na nią – program schodzi do pulpitu, dzwoni dalej
+  // (powiadomienie z „Odbierz” i „Odrzuć”).
+  if (ringing) return false;
   // Warstwa na cały ekran nad widokami (wybór kontaktu, formularz – mobile.js) – najpierw ona (i jej arkusz).
   if (document.querySelector("body > .m-layer") && Hejka.back()) return true;
   if (views.back()) return true;

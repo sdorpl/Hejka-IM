@@ -94,10 +94,11 @@ gen="gen/android"
 
 # Uprawnienia: sieć (XMPP), powiadomienia (Android 13+; zgodę pobiera tauri-plugin-notification),
 # usługa pierwszoplanowa utrzymująca połączenie w tle (typ specialUse od Androida 14) i pytanie
-# o wyjątek od oszczędzania baterii; krótka wibracja przy gestach nowego interfejsu telefonu (etap 13). Mikrofon (RECORD_AUDIO, MODIFY_AUDIO_SETTINGS) – nagranie wiadomości głosowej w oknie rozmowy i rozmowy audio/video; kamera (CAMERA) – rozmowy wideo; system pyta o zgodę przy pierwszym użyciu.
+# o wyjątek od oszczędzania baterii; krótka wibracja przy gestach nowego interfejsu telefonu (etap 13). Mikrofon (RECORD_AUDIO, MODIFY_AUDIO_SETTINGS) – nagranie wiadomości głosowej w oknie rozmowy i rozmowy audio/video; kamera (CAMERA) – rozmowy wideo; system pyta o zgodę przy pierwszym użyciu. Ekran przychodzącej rozmowy na zablokowanym telefonie (USE_FULL_SCREEN_INTENT, CallNotifier.kt).
 manifest="$gen/app/src/main/AndroidManifest.xml"
 for p in ACCESS_NETWORK_STATE POST_NOTIFICATIONS FOREGROUND_SERVICE FOREGROUND_SERVICE_SPECIAL_USE \
-         REQUEST_IGNORE_BATTERY_OPTIMIZATIONS VIBRATE RECORD_AUDIO MODIFY_AUDIO_SETTINGS CAMERA; do
+         REQUEST_IGNORE_BATTERY_OPTIMIZATIONS VIBRATE RECORD_AUDIO MODIFY_AUDIO_SETTINGS CAMERA \
+         USE_FULL_SCREEN_INTENT; do
     if ! grep -q "android.permission.$p" "$manifest"; then
         sed -i "s|^\( *\)<uses-permission android:name=\"android.permission.INTERNET\" />|&\n\1<uses-permission android:name=\"android.permission.$p\" />|" "$manifest"
     fi
@@ -113,7 +114,7 @@ cp -rf "$root/app/icons/android/." "$gen/app/src/main/res/"
 # Aktywność (paski systemu, Wstecz, bateria), usługa połączenia w tle i plugin, przez który włącza ją
 # rdzeń w Ruście (packaging/android/*.kt).
 src_dir="$gen/app/src/main/java/pl/hejka/im"
-for f in MainActivity ConnectionService ConnectionPlugin HejkaPushService MessageNotifier; do
+for f in MainActivity ConnectionService ConnectionPlugin HejkaPushService MessageNotifier CallNotifier; do
     cp -f "$root/packaging/android/$f.kt" "$src_dir/$f.kt"
 done
 # Starszy app/gen/android (sprzed akcji powiadomień o wiadomościach) – wpisy programu przed </application>

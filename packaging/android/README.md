@@ -26,7 +26,7 @@ Co w kodzie jest pod Androida:
   (plugin `hejka-connection` wołany tylko z rdzenia: usługa, bateria, zapis do dokumentu `content://`, odebrane
   pliki do Pobranych `Download/Hejka IM` i ich otwieranie, kanał dotknięć powiadomień, kanał udostępnień,
   stan Wstecz i powiadomienia rozmów), `HejkaPushService` (UnifiedPush), `MessageNotifier` (powiadomienia
-  rozmów z odpowiedzią i odbiorca ich akcji); wpisy usług i odbiorcy – `manifest-service.xml.in`, filtry
+  rozmów z odpowiedzią i odbiorca ich akcji), `CallNotifier` (powiadomienie o przychodzącej rozmowie); wpisy usług i odbiorcy – `manifest-service.xml.in`, filtry
   „Udostępnij do Hejki” (`SEND`, `SEND_MULTIPLE`) – `manifest-share.xml.in`;
   `android:enableOnBackInvokedCallback="true"` („Wstecz z podglądem”, Android 13+) – skrypt dopisuje do
   `<application>`, a do `configChanges` aktywności – `fontScale|density|fontWeightAdjustment|layoutDirection|
@@ -89,7 +89,8 @@ kopiuje go do `target/dist/hejka-im_<wersja>_android_<tryb>.apk` (release podpis
 Manifest (dopisuje skrypt): `INTERNET` (szablon), `ACCESS_NETWORK_STATE`, `POST_NOTIFICATIONS` (Android 13+),
 `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, `VIBRATE` (gesty
 nowego interfejsu telefonu, `navigator.vibrate`), `RECORD_AUDIO` i `MODIFY_AUDIO_SETTINGS` (nagranie wiadomości głosowej
-w oknie rozmowy i rozmowy audio/video – Android pyta o zgodę przy pierwszym użyciu), `CAMERA` (rozmowy wideo) i usługa
+w oknie rozmowy i rozmowy audio/video – Android pyta o zgodę przy pierwszym użyciu), `CAMERA` (rozmowy wideo),
+`USE_FULL_SCREEN_INTENT` (ekran przychodzącej rozmowy na zablokowanym telefonie) i usługa
 `ConnectionService`. Ikony – `app/icons/android/` (z `app/icons/src/make_icon.py`; mała ikona powiadomień
 `drawable-*/ic_stat_hejka.png` – `make_icon.py --status app/icons/android`). Identyfikator `pl.hejka.im`, nazwa i wersja –
 z `app/tauri.conf.json` (`versionCode` liczy Tauri: 1000000 × major + 1000 × minor + patch).
@@ -189,6 +190,13 @@ proces tylko dla akcji), w powiadomieniu – „Nie wysłano – Hejka IM nie dz
 ekranie” (wyłączona): `VISIBILITY_PRIVATE` z wersją publiczną, a ponieważ przy domyślnym ustawieniu systemu
 („pokazuj poufne treści”) to nie wystarcza – po wygaszeniu ekranu treść zastępcza, po odblokowaniu pełna
 (odbiornik `SCREEN_OFF`/`SCREEN_ON`/`USER_PRESENT` w kodzie i sprawdzanie `KeyguardManager` co sekundę).
+
+Przychodząca rozmowa (2026-12-19) – `CallNotifier.kt` (plugin: `showCall`, `cancelCall`): pokazywane przez rdzeń
+tylko, gdy program jest w tle (na ekranie – ekran rozmowy w oknie głównym, `ringing.js`), znika z końcem
+dzwonienia. Kanał `hejka_calls` (`IMPORTANCE_HIGH`, dzwonek systemu, `FLAG_INSISTENT`), kategoria `CALL`,
+pełnoekranowa intencja do `MainActivity`, awatar dzwoniącego. „Odrzuć” – `MessageActionReceiver`
+(`CALL_DECLINE`) → kanał akcji (`call-decline`); „Odbierz” – intencja aktywności z `CALL_ANSWER`, którą
+`ConnectionPlugin` zamienia na `call-answer` w kanale akcji (rdzeń: `NotifyAction::Call`, `calls::answer_ringing`).
 
 Sprawdzenie na emulatorze (wersja debug; dane w `/data/data/pl.hejka.im/`):
 

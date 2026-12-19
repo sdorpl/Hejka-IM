@@ -1492,7 +1492,9 @@ mod tests {
     }
     /// Drugi klient do scenariusza zrzutów `rozmowa-wideo` (tylko ręcznie): loguje się na serwer
     /// testowy (`HEJKA_CALL_PEER=jid:hasło`, `HEJKA_CALL_PEER_PORT`), odbiera rozmowy – ton i obraz
-    /// próbny – i działa `HEJKA_CALL_PEER_SECS` sekund.
+    /// próbny – i działa `HEJKA_CALL_PEER_SECS` sekund. Z `HEJKA_CALL_PEER_DIAL=jid` sam dzwoni (scenariusz
+    /// `rozmowa-przychodzaca`): po 2 s rozmowa głosowa 1 (do odrzucenia w okienku), po jej końcu rozmowa 2,
+    /// którą po 6 s rozłącza sam (okienko ma zniknąć bez odpowiedzi).
     #[test]
     #[ignore]
     fn call_answering_peer() {
@@ -1514,6 +1516,7 @@ mod tests {
             std::env::set_var("HEJKA_TEST_CALL_AUDIO", "1");
             std::env::set_var(crate::DATA_DIR_ENV, std::env::temp_dir());
         }
+        let dial = std::env::var("HEJKA_CALL_PEER_DIAL").ok();
         let rt = tokio::runtime::Runtime::new().unwrap();
         rt.block_on(async move {
             let (h, mut rx) = spawn(Config {
@@ -1533,6 +1536,15 @@ mod tests {
             let (tx, mut out) = tokio::sync::mpsc::unbounded_channel::<Out>();
             let mut native: Option<Native> = None;
             let (mut call, mut video) = (0u32, false);
+            // Polecenia z opóźnieniem (dzwonienie, rozłączenie).
+            let (sched, mut planned) = tokio::sync::mpsc::unbounded_channel::<Command>();
+            let later = |secs: u64, cmd: Command| {
+                let sched = sched.clone();
+                tokio::spawn(async move {
+                    tokio::time::sleep(std::time::Duration::from_secs(secs)).await;
+                    let _ = sched.send(cmd);
+                });
+            };
             let end = tokio::time::sleep(std::time::Duration::from_secs(secs));
             tokio::pin!(end);
             loop {
@@ -1544,8 +1556,16 @@ mod tests {
                                 availability: hejka_core::contact::Availability::Available,
                                 status: String::new(),
                             });
+                            if let Some(to) = dial.clone() {
+                                later(2, Command::CallStart { call: 1, to, video: false });
+                            }
                         }
-                        Event::CallIncoming { call: c, video: v, .. } => {
+                        Event::CallEnded { call: 1, .. } if dial.is_some() => {
+                            let to = dial.clone().unwrap_or_default();
+                            later(3, Command::CallStart { call: 2, to, video: false });
+                            later(9, Command::CallHangup { call: 2, reject: false });
+                        }
+                        Event::CallIncoming { call: c, video: v, .. } if dial.is_none() => {
                             (call, video) = (c, v);
                             h.send(Command::CallAccept { call });
                         }
@@ -1567,6 +1587,7 @@ mod tests {
                         Event::Closed => break,
                         _ => {}
                     },
+                    Some(cmd) = planned.recv() => { h.send(cmd); }
                     Some(o) = out.recv() => match o {
                         Out::Sdp(sdp) => {
                             h.send(Command::CallSdp { call, sdp });

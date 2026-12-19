@@ -1162,12 +1162,25 @@ fn popup_window(app: &AppHandle, view: PopupView) {
         let _ = app.emit_to("popup", "popup", view);
         return;
     }
+    corner_window(app, "popup", "popup.html", "Powiadomienie", POPUP);
+}
+
+/// Małe okno bez ramki na wierzchu, w prawym dolnym rogu ekranu (dymek, przychodząca rozmowa – `calls.rs`).
+/// Nie zabiera skupienia (pisanie w innym oknie trwa dalej).
+#[cfg(desktop)]
+pub(crate) fn corner_window(
+    app: &AppHandle,
+    label: &'static str,
+    url: &'static str,
+    title: &'static str,
+    size: (f64, f64),
+) {
     let app = app.clone();
     // Okno tworzone poza wywołaniem zdarzenia (pętla okien).
     tauri::async_runtime::spawn(async move {
-        let mut b = WebviewWindowBuilder::new(&app, "popup", WebviewUrl::App("popup.html".into()))
-            .title("Powiadomienie")
-            .inner_size(POPUP.0, POPUP.1)
+        let mut b = WebviewWindowBuilder::new(&app, label, WebviewUrl::App(url.into()))
+            .title(title)
+            .inner_size(size.0, size.1)
             .resizable(false)
             .focused(false)
             .decorations(false)
@@ -1181,11 +1194,11 @@ fn popup_window(app: &AppHandle, view: PopupView) {
         }
         if let Ok(Some(m)) = app.primary_monitor() {
             let scale = m.scale_factor();
-            let size = m.size().to_logical::<f64>(scale);
+            let screen = m.size().to_logical::<f64>(scale);
             let pos = m.position().to_logical::<f64>(scale);
             b = b.position(
-                pos.x + size.width - POPUP.0 - 16.0,
-                pos.y + size.height - POPUP.1 - 56.0,
+                pos.x + screen.width - size.0 - 16.0,
+                pos.y + screen.height - size.1 - 56.0,
             );
         }
         match b.build() {
@@ -1208,7 +1221,7 @@ fn popup_window(app: &AppHandle, view: PopupView) {
             #[cfg(not(target_os = "linux"))]
             Ok(_) => {}
             Err(e) => {
-                let _ = app.emit("notice", format!("Nie można pokazać dymka: {e}"));
+                let _ = app.emit("notice", format!("Nie można pokazać okna „{title}”: {e}"));
             }
         }
     });
