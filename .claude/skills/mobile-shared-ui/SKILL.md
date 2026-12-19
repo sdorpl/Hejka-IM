@@ -15,7 +15,8 @@ description: Wspólne UI dla desktopu (Linux, Windows, macOS) i Androida w app/u
   `tell`, `ownBar`, `snackAfterClose`, `onBack`, `back`, `writeFresh`), w oknie głównym `HejkaViews.host`.
   Bez nowych `window.parent.*` i `postMessage` w plikach okien.
 - Szablony: Lit (`<script type="module" src="lit.js">` przed skryptem okna, `Lit.html` + `Lit.render` do DOM okna,
-  bez Shadow DOM i `unsafeHTML`).
+  bez Shadow DOM i `unsafeHTML`). **Obowiązkowo w każdym nowym oknie i widoku** (zasada z `CLAUDE.md`); `h()` tylko
+  w starych oknach do czasu ich przepisania (lista w `docs/PLAN.md`, etap 12d R8).
 - Kompilacja: `cargo check -p hejka-app`.
 
 ## Nowe UI telefonu (decyzje użytkownika – nie pytaj ponownie)

@@ -3204,6 +3204,46 @@ Jeden kod z komputerami; różnice okien w `app/src/platform.rs`, opis budowy i 
   - ✅ Lit 3.3.3 (BSD-3-Clause) bez bundlera: `app/ui/vendor/lit-all.min.js` + moduł `app/ui/lit.js` (`window.Lit`
     bez funkcji surowego HTML); tylko `html` + `render` do zwykłego DOM okna (bez Shadow DOM – działają skórki i CSP).
     Pierwsze okno: lista w „Liście zablokowanych” (`blocked.js`). ☐ kolejne okna przy przebudowie.
+  - ☐ **Lista do przepisania na Lit** (spis 2026-12-19; w nawiasie – liczba wywołań `h()` w pliku). Zasada:
+    funkcje `render*()`, które czyszczą kontener (`replaceChildren`) i składają go z `h()`, zamieniamy na jeden
+    szablon `html` + `render` (`repeat` z kluczem dla list). **Nie** przepisujemy szkieletów skórek
+    (`templates/*.html`, `Hejka.fragment()` – kontakt, grupa, konto, wiadomości, uczestnik, pokój, zdarzenie,
+    dymek, podpowiedź): to kontrakt skórek; Lit buduje tylko kontener i wstawia gotowe węzły z `fragment()`.
+    1. Wspólne części (najpierw – używa ich wiele okien):
+       - ☐ `forms.js` (89) – formularze danych XEP-0004 (`HejkaForms.render`: komendy ad-hoc, rejestracja,
+         wyszukiwanie w katalogu, ustawienia pokoju) i ich `show()`.
+       - ☐ `common.js` (71) – `askForm`/`ask`, `popup` (menu i podmenu), `actionSheet`, `sheet`, `objectHead`,
+         `noticeBar`, `buildFrame` (własna ramka okna, przyciski ramki). Bez `h()` samego (zostaje dla drobnych węzłów).
+       - ☐ `mobile.js` (59) – pasek dolny (`drawBar`), `list()` (wspólna lista sekcji telefonu), szuflada / arkusze.
+       - ☐ `plugin-dialog.js`, `plugin-view.js` – własne `createElement` zamiast `h()`; okna i strony wtyczek
+         (treść od wtyczki – tylko tekst i atrybuty, nigdy surowy HTML).
+    2. Okna małe (szybkie, jeden `render`):
+       - ☐ `search.js` (10) – katalogi i wyniki; ☐ `transfers.js` (9) – lista transferów (często odświeżana –
+         największy zysk z `repeat`); ☐ `news-sources.js` (7); ☐ `addon-install.js` (7); ☐ `disco.js` (6) –
+         drzewo usług; ☐ `archive.js` (6) – lista rozmów i wiadomości (wiadomości przez `fragment()`);
+         ☐ `impexp.js` (5); ☐ `appearance.js` (5); ☐ `register.js` (4); ☐ `favorites.js` (4); ☐ `console.js` (4);
+         ☐ `adhoc.js` (4); ☐ `plugins.js` (4); ☐ `vcard.js` (3); ☐ `tasks.js` (3); ☐ `room-config.js` (3);
+         ☐ `profile-avatar.js` (3); ☐ `delivery.js` (2); ☐ `room-join.js`, `room-create.js` (1); ☐ `popup.js` (1).
+       - ☐ `ringing.js` (15) – okienko połączenia przychodzącego (desktop) i ekran na telefonie.
+    3. Okna średnie:
+       - ☐ `addons.js` (51) – lista dodatków i karta wtyczki (`render`, `renderPlugin`).
+       - ☐ `settings.js` (28) – strony ustawień: `renderOptions`, `renderMedia`, `renderFluent`, `renderAddons`/
+         `renderAllAddons`, `renderSkinPreview`, `renderAccounts`, `renderSecurity`, `renderAssociations`.
+       - ☐ `chat-find.js` (29) – wyszukiwanie w rozmowie i lista poleceń (`renderActions`).
+       - ☐ `events-view.js` (12) – widok „Powiadomienia” (`render`, `rowHead`; wiersze przez `fragment("event")`).
+       - ☐ `rooms-view.js` (29) – przeglądarka pokoi: ścieżka, drzewo, serwery (`renderPath`, `renderTree`,
+         `renderServers`; pokoje przez `fragment("room")`).
+    4. Okna duże (na końcu, po kawałku, każdy z osobnym zrzutem / sprawdzeniem na emulatorze):
+       - ☐ `main.js` (75) – okno główne: `renderHeader`, `renderAccountCard`, `renderResources`, `renderUnreadSum`,
+         `renderAuthRequests`, `renderSort`, `renderCompactLabel`, `renderFavoriteRooms`, `showOffers`,
+         `showTip`; lista kontaktów (`renderRoster`/`fillChunk` – wczytywanie porcjami i wydajność z gałęzi
+         roster-perf muszą zostać; najpierw pomiar przed i po).
+       - ☐ `chat.js` (119) – okno rozmowy: `renderTabs`, `renderHead`, `renderStatus`, `renderStranger`,
+         `renderRoom`/`showOccupants`, `renderSending`, `renderOffers`, `renderContext`, `renderTree` (drzewo
+         kanałów wtyczek), `renderSuggest`; lista wiadomości (`renderMessages`, `showOlder`, `refreshMessages`)
+         – na końcu, dymki zostają na `fragment()`, a przewijanie i dociąganie historii bez zmian.
+    Poza listą (bez ręcznego DOM albo rysowanie na płótnie): `splash.js`, `cert.js`, `call.js`, `avatar.js`,
+    `views.js`, `lit.js`.
   „Działanie w tle”.
 - ✅ Powiadomienia: dymki na telefonie jako powiadomienia systemu (`tauri-plugin-notification`, jednobarwna mała
   ikona `ic_stat_hejka`); zgoda – pytanie przy pierwszym starcie; wiadomość do widoku rozmowy na wierzchu też
