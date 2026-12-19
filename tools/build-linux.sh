@@ -4,18 +4,19 @@
 #   2. bramka jakości (fmt, clippy, testy, AGENTS.md),
 #   3. budowa wydania (program i serwer testowy do testu okna),
 #   4. pakiety w target/dist/: hejka-im_<wersja>_amd64.deb, hejka-im-<wersja>-linux-x86_64.tar.gz
-#      i Hejka-IM_<wersja>_amd64.AppImage (pakowacz Tauri + linuxdeploy; kopia w katalogu głównym),
+#      Hejka-IM_<wersja>_amd64.AppImage (pakowacz Tauri + linuxdeploy; kopia w katalogu głównym)
+#      i hejka-im-<wersja>-1.x86_64.rpm dla Fedory (pakowacz Tauri, bez rpmbuild),
 #   5. próba okna ze zrzutami (Xvfb, osobny katalog danych; scenariusz „konto”) – target/screenshots/;
 #      pełny przebieg wszystkich scenariuszy tylko z --full-test,
 #   6. (--install) instalacja dla bieżącego użytkownika w ~/.local (bez sudo).
 #
-# Użycie: tools/build-linux.sh [--install] [--skip-gate] [--skip-test] [--full-test] [--no-appimage]
+# Użycie: tools/build-linux.sh [--install] [--skip-gate] [--skip-test] [--full-test] [--no-appimage] [--no-rpm]
 # Na podstawie AQQ-RS (tools/build-linux.sh), MIT.
 set -eu
 
 cd "$(dirname "$0")/.."
 root="$(pwd)"
-install=0 gate=1 test=1 full=0 appimage=1
+install=0 gate=1 test=1 full=0 appimage=1 rpm=1
 for a in "$@"; do
     case "$a" in
         --install) install=1 ;;
@@ -23,7 +24,8 @@ for a in "$@"; do
         --skip-test) test=0 ;;
         --full-test) full=1 ;;
         --no-appimage) appimage=0 ;;
-        -h | --help) sed -n '2,12p' "$0"; exit 0 ;;
+        --no-rpm) rpm=0 ;;
+        -h | --help) sed -n '2,13p' "$0"; exit 0 ;;
         *) echo "Nieznana opcja: $a" >&2; exit 2 ;;
     esac
 done
@@ -107,29 +109,53 @@ dpkg-deb --root-owner-group --build "$pkg" >/dev/null
 tar -C "$pkg/usr" -czf "$dist/hejka-im-$version-linux-x86_64.tar.gz" bin share
 ls -la "$dist"/*.deb "$dist"/*.tar.gz
 
-if [ "$appimage" = 1 ]; then
-    # AppImage przez pakowacz Tauri (bundle w tauri.conf.json jest wyłączony – włączamy go tylko tutaj).
-    # linuxdeploy pobiera Tauri przy pierwszym użyciu do ~/.cache/tauri. GStreamer razem z wtyczkami
-    # (`bundleMediaFramework`): dołączona biblioteka GStreamera szuka wtyczek tylko obok siebie, więc bez
-    # nich WebKit nie odtwarza dźwięków (proces strony pada – puste okno), a rozmowy audio nie działają.
-    if cargo tauri --version >/dev/null 2>&1; then
-        # Wtyczka GStreamera linuxdeploy wymaga `patchelf` w PATH; bez pakietu systemowego – kopia
-        # z linuxdeploy pobranego przez Tauri (~/.cache/tauri).
-        if ! command -v patchelf >/dev/null; then
-            ld_img="$(ls "$HOME"/.cache/tauri/linuxdeploy-*x86_64.AppImage 2>/dev/null | head -1)"
-            [ -n "$ld_img" ] || { echo "Brak programu: patchelf (apt install patchelf)" >&2; exit 1; }
-            pe_dir="$(mktemp -d)"
-            (cd "$pe_dir" && "$ld_img" --appimage-extract usr/bin/patchelf >/dev/null)
-            PATH="$pe_dir/squashfs-root/usr/bin:$PATH"
-            export PATH
-        fi
-        (cd app && NO_STRIP=true cargo tauri build --bundles appimage \
-            --config '{"bundle":{"active":true,"targets":["appimage"],"category":"SocialNetworking","linux":{"appimage":{"bundleMediaFramework":true}}}}') \
-            >"$dist/appimage-build.log" 2>&1 || {
-            echo "BŁĄD: budowa AppImage – zob. $dist/appimage-build.log" >&2
-            tail -20 "$dist/appimage-build.log" >&2
-            exit 1
-        }
+# Paczki pakowacza Tauri (bundle w tauri.conf.json jest wyłączony – włączamy go tylko tutaj):
+# AppImage i RPM w jednym przebiegu `cargo tauri build`.
+bundles=""
+[ "$appimage" = 1 ] && bundles="appimage"
+[ "$rpm" = 1 ] && bundles="${bundles:+$bundles,}rpm"
+if [ -n "$bundles" ] && ! cargo tauri --version >/dev/null 2>&1; then
+    echo "Pomijam paczki $bundles: brak cargo-tauri (cargo install tauri-cli --version \"^2\" --locked)" >&2
+    bundles=""
+fi
+if [ -n "$bundles" ]; then
+    # AppImage: linuxdeploy pobiera Tauri przy pierwszym użyciu do ~/.cache/tauri. GStreamer razem
+    # z wtyczkami (`bundleMediaFramework`): dołączona biblioteka GStreamera szuka wtyczek tylko obok
+    # siebie, więc bez nich WebKit nie odtwarza dźwięków (proces strony pada – puste okno), a rozmowy
+    # audio nie działają. Zacinanie WebKitGTK w AppImage (DMA-BUF) program wyłącza sam przy starcie
+    # (`WEBKIT_DISABLE_DMABUF_RENDERER=1`, gdy jest zmienna `APPIMAGE` – app/src/platform.rs).
+    # Wtyczka GStreamera linuxdeploy wymaga `patchelf` w PATH; bez pakietu systemowego – kopia
+    # z linuxdeploy pobranego przez Tauri (~/.cache/tauri).
+    if [ "$appimage" = 1 ] && ! command -v patchelf >/dev/null; then
+        ld_img="$(ls "$HOME"/.cache/tauri/linuxdeploy-*x86_64.AppImage 2>/dev/null | head -1)"
+        [ -n "$ld_img" ] || { echo "Brak programu: patchelf (apt install patchelf)" >&2; exit 1; }
+        pe_dir="$(mktemp -d)"
+        (cd "$pe_dir" && "$ld_img" --appimage-extract usr/bin/patchelf >/dev/null)
+        PATH="$pe_dir/squashfs-root/usr/bin:$PATH"
+        export PATH
+    fi
+    # RPM (Fedora; pakowacz Tauri, bez rpmbuild): zależności jak w .deb, nazwy pakietów Fedory.
+    # Biblioteki zasobnika pakowacz i tak dopisuje jako wymagane (libayatana-appindicator3.so.1).
+    # „Recommends” – warstwa powłoki i wtyczki GStreamera do rozmów.
+    rpm_conf='"rpm":{"release":"1","desktopTemplate":"../packaging/linux/hejka-im.desktop",
+        "depends":["webkit2gtk4.1","gtk3","libayatana-appindicator-gtk3","gstreamer1","gstreamer1-plugins-base",
+            "gstreamer1-plugins-bad-free-libs"],
+        "recommends":["gtk-layer-shell","gstreamer1-plugins-good",
+            "gstreamer1-plugins-bad-free","libnice-gstreamer1","xdg-utils"]}'
+    (cd app && NO_STRIP=true cargo tauri build --bundles "$bundles" \
+        --config '{"bundle":{"active":true,"category":"SocialNetworking","linux":{"appimage":{"bundleMediaFramework":true},'"$rpm_conf"'}}}') \
+        >"$dist/tauri-build.log" 2>&1 || {
+        echo "BŁĄD: budowa paczek $bundles – zob. $dist/tauri-build.log" >&2
+        tail -20 "$dist/tauri-build.log" >&2
+        exit 1
+    }
+    if [ "$rpm" = 1 ]; then
+        rpm_file="$(ls -t target/release/bundle/rpm/*.rpm | head -1)"
+        rpm_name="hejka-im-${version}-1.x86_64.rpm"
+        install -m 644 "$rpm_file" "$dist/$rpm_name"
+        ls -la "$dist/$rpm_name"
+    fi
+    if [ "$appimage" = 1 ]; then
         img="$(ls -t target/release/bundle/appimage/*.AppImage | head -1)"
         name="Hejka-IM_${version}_amd64.AppImage"
         install -m 755 "$img" "$dist/$name"
@@ -154,8 +180,6 @@ if [ "$appimage" = 1 ]; then
             rm -rf "$smoke"
             echo "AppImage: okno listy się pokazuje"
         fi
-    else
-        echo "Pomijam AppImage: brak cargo-tauri (cargo install tauri-cli --version \"^2\" --locked)" >&2
     fi
 fi
 

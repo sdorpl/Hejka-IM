@@ -50,6 +50,12 @@ decyzje własne, okno po oknie. Stan funkcji – `docs/PLAN.md`.
   a wiersze są uzgadniane w miejscu: nowy, zmieniony albo przesunięty wiersz to jedna–dwie operacje, nie podmiana
   całej listy. Pomiar (2000 kontaktów, 500 dostępnych, Xvfb): przy ~50 zmianach stanu na sekundę proces okna
   zajmował cały rdzeń, a menu otwierało się po 1–2 s; po zmianie – ok. 20% rdzenia (przy ~5/s ok. 10%).
+- **AppImage a DMA-BUF** (2026-12-19, własne). WebKitGTK uruchomiony z AppImage (biblioteki z paczki, sterownik
+  grafiki z systemu) zacinał okna przy renderowaniu przez DMA-BUF; `.deb` tego nie miał. Program sam ustawia
+  `WEBKIT_DISABLE_DMABUF_RENDERER=1` na początku `run()` (`platform::init_process`, przed WebView – procesy
+  WebKita dziedziczą środowisko), tylko gdy jest zmienna `APPIMAGE` i użytkownik nie ustawił własnej wartości
+  (także `0` albo pustej). Wybrane zamiast skryptu `AppRun`: działa niezależnie od tego, jak linuxdeploy
+  generuje punkt startu, i jest sprawdzane testem. `.deb`, `.rpm` i `.tar.gz` – bez zmian.
 - **Pasek przewijania listy.** WebKitGTK (Linux) rysuje pasek nakładkowy na treści – zasłaniał licznik
   i przycisk grupy. Gdy pasek nie zajmuje miejsca (próba przy starcie, poza telefonem), lista dostaje własny
   pasek 8 px w kolorach skórki, obok treści.

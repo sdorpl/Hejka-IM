@@ -738,6 +738,17 @@ pub fn invoke_bytes(
     Ok(bytes)
 }
 
+/// Zmienna WebKitGTK wyłączająca renderowanie przez DMA-BUF.
+#[cfg(target_os = "linux")]
+const DMABUF_ENV: &str = "WEBKIT_DISABLE_DMABUF_RENDERER";
+
+/// Czy wyłączyć DMA-BUF: program uruchomiony z AppImage (`APPIMAGE` ustawia środowisko AppImage),
+/// a użytkownik nie ustawił zmiennej sam (także pustej – wtedy szanujemy jego wybór).
+#[cfg(any(target_os = "linux", test))]
+fn needs_dmabuf_off(appimage: Option<&std::ffi::OsStr>, current: Option<&std::ffi::OsStr>) -> bool {
+    appimage.is_some_and(|a| !a.is_empty()) && current.is_none()
+}
+
 /// Przygotowanie procesu – na samym początku `run()`, zanim powstaną inne wątki.
 ///
 /// Android nie ma `/etc/ssl`: `rustls-native-certs` (TLS do serwera XMPP) czyta wtedy urzędy
@@ -752,6 +763,17 @@ pub fn init_process() {
     // Odczyt DNS systemu czeka na kontekst Androida ([`init_dns`]).
     #[cfg(target_os = "android")]
     hejka_xmpp::dns::set_mode(hejka_xmpp::dns::Mode::Pending);
+    // AppImage: WebKitGTK z dołączonymi bibliotekami (Mesa/GBM systemu) zacina się przy renderowaniu
+    // przez DMA-BUF – wyłączamy go, zanim powstanie WebView (procesy WebKita dziedziczą środowisko).
+    // Tylko gdy użytkownik sam nie ustawił zmiennej; paczek .deb/.rpm/.tar.gz to nie dotyczy.
+    #[cfg(target_os = "linux")]
+    if needs_dmabuf_off(
+        std::env::var_os("APPIMAGE").as_deref(),
+        std::env::var_os(DMABUF_ENV).as_deref(),
+    ) {
+        // SAFETY: wywołane na początku `run()`, zanim program uruchomi inne wątki.
+        unsafe { std::env::set_var(DMABUF_ENV, "1") };
+    }
     // Windows: program okienkowy nie ma konsoli – panika przy starcie znikałaby bez śladu.
     #[cfg(windows)]
     {
@@ -1856,6 +1878,19 @@ pub fn set_unread_badge(app: &AppHandle, messages: u32, events: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dmabuf_off_only_in_appimage_without_user_choice() {
+        use std::ffi::OsStr;
+        let img = Some(OsStr::new("/home/u/Hejka-IM.AppImage"));
+        assert!(needs_dmabuf_off(img, None));
+        // Wybór użytkownika (także 0 albo pusty) zostaje.
+        assert!(!needs_dmabuf_off(img, Some(OsStr::new("0"))));
+        assert!(!needs_dmabuf_off(img, Some(OsStr::new(""))));
+        // Bez AppImage (deb, rpm, tar.gz) – bez zmian.
+        assert!(!needs_dmabuf_off(None, None));
+        assert!(!needs_dmabuf_off(Some(OsStr::new("")), None));
+    }
 
     #[test]
     fn bar_colors_only_hex_rgb() {

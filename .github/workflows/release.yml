@@ -27,7 +27,7 @@ env:
 
 jobs:
   linux:
-    name: Linux (deb, tar.gz, AppImage)
+    name: Linux (deb, rpm, tar.gz, AppImage)
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -60,6 +60,7 @@ jobs:
           if-no-files-found: error
           path: |
             target/dist/*.deb
+            target/dist/*.rpm
             target/dist/*.tar.gz
             target/dist/*.AppImage
 

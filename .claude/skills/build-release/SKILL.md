@@ -19,10 +19,14 @@ description: Budowanie paczek dla Linux, Android i Windows oraz zasady commitowa
   ```bash
   cargo build --release -p hejka-app   # wynik: target/release/hejka-im
   ```
-- **Paczki Linux (deb, tar.gz, AppImage w `target/dist/`):**
+- **Paczki Linux (deb, rpm, tar.gz, AppImage w `target/dist/`):**
   ```bash
-  tools/build-linux.sh [--install] [--skip-gate] [--skip-test] [--full-test] [--no-appimage]
+  tools/build-linux.sh [--install] [--skip-gate] [--skip-test] [--full-test] [--no-appimage] [--no-rpm]
   ```
+  RPM dla Fedory (`hejka-im-<wersja>-1.x86_64.rpm`) i AppImage robi pakowacz Tauri w jednym przebiegu
+  (`cargo tauri build --bundles appimage,rpm`; RPM bez `rpmbuild`). Sprawdzenie RPM bez systemowego `rpm`:
+  kontener `docker run --rm -v target/dist:/d fedora:latest dnf install -y /d/hejka-im-*.rpm`.
+  AppImage: `WEBKIT_DISABLE_DMABUF_RENDERER=1` ustawia sam program przy starcie (zmienna `APPIMAGE`).
   Domyślnie test okna to tylko scenariusz `konto`; wszystkie scenariusze wyłącznie z `--full-test` na prośbę.
 - **Android (APK/AAB):**
   ```bash
@@ -49,7 +53,7 @@ description: Budowanie paczek dla Linux, Android i Windows oraz zasady commitowa
 
 ## Wydanie na GitHubie
 
-- `.github/workflows/release.yml` buduje te same paczki skryptami `tools/build-*.sh` (Linux: deb, tar.gz,
+- `.github/workflows/release.yml` buduje te same paczki skryptami `tools/build-*.sh` (Linux: deb, rpm, tar.gz,
   AppImage; Windows: zip i instalator – kompilacja skrośna; Android: APK `_arm` i `_x86_64`).
 - Wydanie: podbij wersję (`Cargo.toml` i `app/tauri.conf.json`), commit, `git tag v<wersja>`,
   `git push origin main v<wersja>` → wydanie GitHub z paczkami i `SHA256SUMS.txt`. Tag musi się zgadzać z wersją.
