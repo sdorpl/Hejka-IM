@@ -262,6 +262,18 @@ html.mobile .attachment .button.image-get { width: 40px; height: 40px; font-size
   cursor: pointer; }
 #image-viewer .button.image-viewer-arrow.prev { left: 8px; }
 #image-viewer .button.image-viewer-arrow.next { right: 8px; }
+/* Obrazki w drodze (od 0.9.11): kafelek z pulsującą kroplą, aż sieć dośle obrazek. */
+.attachment.image-wait-row { gap: 4px; }
+.image-wait { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 96px; height: 72px;
+  border-radius: 3px; background: var(--hk-bg-deep); }
+.image-wait-drop { width: 18px; height: 18px; border-radius: 0 50% 50% 50%; transform: rotate(45deg); background: var(--hk-accent);
+  opacity: 0.8; animation: image-wait-drop 1.2s ease-in-out infinite; }
+@keyframes image-wait-drop {
+  0%, 100% { transform: translateY(-6px) rotate(45deg) scale(0.85); opacity: 0.45; }
+  50% { transform: translateY(4px) rotate(45deg) scale(1); opacity: 0.95; }
+}
+@media (prefers-reduced-motion: reduce) { .image-wait-drop { animation: none; } }
+html.mobile .image-wait { width: 112px; height: 84px; }
 #image-viewer > img.missing, .gallery-main.missing { min-width: 160px; min-height: 120px; background: var(--hk-bg-deep); }
 
 /* Kilka obrazków razem – jeden dymek z pokazem slajdów: obrazek, ‹ ›, licznik, ⤓ bieżącego, miniatury. */

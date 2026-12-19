@@ -1541,6 +1541,13 @@ impl Model {
                 });
                 ui.extend(changed);
             }
+            Event::ImagesFilled { peer, id, images } => {
+                // Obrazki doładowane przez sieć wtyczki (od 0.9.11) – nie poprawka, bez „edited”.
+                let changed = self.change_line(account, &peer, true, &id, |l| {
+                    l.body = hejka_core::media::fill_waiting(&l.body, &images);
+                });
+                ui.extend(changed);
+            }
             Event::Retracted { peer, incoming, id } => {
                 let changed = self.change_line(account, &peer, incoming, &id, |l| {
                     l.body.clear();
@@ -2466,6 +2473,22 @@ mod tests {
             5,
         );
         assert!(none.is_empty());
+        // Obrazek doładowany (od 0.9.11): znacznik oczekujący zamieniony, bez „edited” na nowo.
+        m.change_line(A, "ola@x", true, "o1", |l| {
+            l.body = "{image-wait:k1}".into();
+            l.edited = false;
+        });
+        let ui = m.apply(
+            A,
+            Event::ImagesFilled {
+                peer: "ola@x".into(),
+                id: "o1".into(),
+                images: vec![("k1".into(), None)],
+            },
+            5,
+        );
+        assert!(matches!(&ui[0], Ui::LineChanged { line, .. }
+            if line.body == "[obrazek niedostępny]" && !line.edited));
         let ui = m.apply(
             A,
             Event::Reacted {

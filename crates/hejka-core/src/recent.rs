@@ -145,9 +145,18 @@ pub fn valid_peer(peer: &str) -> bool {
 }
 
 /// Znaczniki obrazków sieci z wtyczki (`{image:<SHA-1>.<rozszerzenie>}`, API 3 `images`) jako
-/// „[obrazek]” – podgląd, powiadomienie i dymek nie pokazują nazwy pliku z katalogu danych.
+/// „[obrazek]” – podgląd, powiadomienie i dymek nie pokazują nazwy pliku z katalogu danych. Tak samo
+/// znaczniki obrazków jeszcze w drodze (`{image-wait:<nazwa>}`, od 0.9.11).
 pub fn image_marks_as_text(body: &str) -> String {
     const OPEN: &str = "{image:";
+    let mut waiting = body.to_owned();
+    for name in crate::media::waiting_names(body) {
+        waiting = waiting.replace(
+            &format!("{}{name}}}", crate::media::IMAGE_WAIT_MARK),
+            "[obrazek]",
+        );
+    }
+    let body = waiting.as_str();
     let mut out = String::with_capacity(body.len());
     let mut rest = body;
     while let Some(at) = rest.find(OPEN) {
@@ -564,6 +573,10 @@ mod tests {
         assert_eq!(
             image_marks_as_text(&format!("{{image:{{image:{hash}.gif}}")),
             "{image:[obrazek]"
+        );
+        assert_eq!(
+            image_marks_as_text("Patrz {image-wait:ab12}{image-wait:x/y}"),
+            "Patrz [obrazek]{image-wait:x/y}"
         );
     }
 

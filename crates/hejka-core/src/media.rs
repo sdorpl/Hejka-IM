@@ -77,6 +77,60 @@ pub fn is_chat_image_name(name: &str) -> bool {
         .is_some_and(|(hash, ext)| is_hash(hash) && matches!(ext, "png" | "jpg" | "gif" | "webp"))
 }
 
+/// Znacznik obrazka, który sieć wtyczki jeszcze dociąga (od programu 0.9.11): `{image-wait:<nazwa
+/// od wtyczki>}` – okno rozmowy pokazuje w jego miejscu zastępnik ładowania, a gdy wtyczka dośle
+/// obrazek (akcja `message-images`), znacznik zamienia się na `{image:<plik>}` albo na
+/// [`IMAGE_UNAVAILABLE`].
+pub const IMAGE_WAIT_MARK: &str = "{image-wait:";
+/// Napis w miejscu obrazka, który nie przyszedł.
+pub const IMAGE_UNAVAILABLE: &str = "[obrazek niedostępny]";
+/// Najdłuższa nazwa obrazka od wtyczki (znaczniki w treści).
+pub const MAX_PLUGIN_IMAGE_NAME: usize = 64;
+
+/// Nazwa obrazka od wtyczki: litery i cyfry ASCII, `.`, `_`, `-`, do [`MAX_PLUGIN_IMAGE_NAME`].
+pub fn is_plugin_image_name(n: &str) -> bool {
+    !n.is_empty()
+        && n.len() <= MAX_PLUGIN_IMAGE_NAME
+        && n.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+}
+
+/// Treść z doładowanymi obrazkami: każdy znacznik `{image-wait:<nazwa>}` z `filled` zamieniony na
+/// `{image:<plik>}` (plik – nazwa rdzenia, [`is_chat_image_name`]) albo – bez pliku albo z plikiem
+/// spoza rdzenia – na [`IMAGE_UNAVAILABLE`]. Pozostałe znaczniki zostają (obrazek jeszcze w drodze).
+pub fn fill_waiting(body: &str, filled: &[(String, Option<String>)]) -> String {
+    let mut out = body.to_owned();
+    for (name, file) in filled {
+        if !is_plugin_image_name(name) {
+            continue;
+        }
+        let mark = format!("{IMAGE_WAIT_MARK}{name}}}");
+        let with = match file {
+            Some(f) if is_chat_image_name(f) => format!("{{image:{f}}}"),
+            _ => IMAGE_UNAVAILABLE.to_owned(),
+        };
+        out = out.replace(&mark, &with);
+    }
+    out
+}
+
+/// Nazwy obrazków czekających w treści (znaczniki `{image-wait:<nazwa>}` z poprawną nazwą).
+pub fn waiting_names(body: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut rest = body;
+    while let Some(at) = rest.find(IMAGE_WAIT_MARK) {
+        let after = &rest[at + IMAGE_WAIT_MARK.len()..];
+        match after.split_once('}') {
+            Some((name, tail)) if is_plugin_image_name(name) => {
+                out.push(name);
+                rest = tail;
+            }
+            _ => rest = after,
+        }
+    }
+    out
+}
+
 /// Największy odebrany plik (obrazek ponad [`MAX_CHAT_IMAGE`] albo nagranie) pokazywany w oknie rozmowy.
 pub const MAX_CHAT_MEDIA: usize = 16 * 1024 * 1024;
 /// Katalog kopii odebranych obrazków i nagrań pokazywanych w rozmowie (w katalogu danych programu).
@@ -413,6 +467,25 @@ pub fn human_size(bytes: u64) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn waiting_images_filled() {
+        let hash = "0123456789abcdef0123456789abcdef01234567";
+        let body = "Zobacz {image-wait:a1}{image-wait:b2} i {image-wait:z/z}";
+        assert_eq!(waiting_names(body), vec!["a1", "b2"]);
+        let filled = vec![
+            ("a1".to_owned(), Some(format!("{hash}.png"))),
+            ("b2".to_owned(), Some("../x.png".to_owned())),
+        ];
+        assert_eq!(
+            fill_waiting(body, &filled),
+            format!("Zobacz {{image:{hash}.png}}[obrazek niedostępny] i {{image-wait:z/z}}")
+        );
+        // Nieznana nazwa i zła nazwa – bez zmian.
+        let other = vec![("c3".to_owned(), None), ("z/z".to_owned(), None)];
+        assert_eq!(fill_waiting(body, &other), body);
+        assert!(waiting_names("{image-wait:").is_empty());
+    }
+
     #[test]
     fn chat_image_names_come_only_from_the_core() {
         let h = "0123456789abcdef0123456789abcdef01234567";

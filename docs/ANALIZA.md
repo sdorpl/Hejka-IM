@@ -1266,6 +1266,25 @@ albumy (do 10 sztuk i 4 MiB) wysyłane po kolei. Partia do 50 plików (`MAX_BATC
 odrzucany); wysyłki na serwer plików czekają w kolejce (2 naraz, semafor), formy doręczenia wtyczek też
 (`upload_queue`, 2 naraz, do 200 czekających; przerwanie w oknie transferów usuwa z kolejki).
 
+Obrazki doładowywane (program 0.9.11, prośba użytkownika – „najpierw wiadomość z kroplą, potem zdjęcie”, jak
+w oryginalnym GG): klient GG na Androida pokazuje tekst wiadomości od razu, prosi o każdy zapowiedziany obrazek (do
+1 MiB, bez limitu liczby) i dokłada obrazek, gdy przyjdzie. W API wtyczek: akcja `message` od rozmówcy z `id`
+niesie `images_wait` (do 256 nazw, `MAX_WAITING`), a treść znaczniki `{image-wait:<nazwa>}` (brakujące – na
+końcu; spoza listy – tekst `[obrazek …]`; bez `id` albo z `sent` – błąd). Akcja `message-images` (`from`, `id`,
+`images` – do 10 obrazków jak w `message`, `missing` – nazwy, które nie przyjdą) zapisuje obrazki i daje zdarzenie
+`ImagesFilled`; model (`change_line`) i archiwum (`Amend::Fill`) zamieniają znaczniki funkcją
+`hejka_core::media::fill_waiting` – obrazek `{image:…}` albo „[obrazek niedostępny]”, bez znaku poprawki. Okno
+rozmowy rysuje w miejscu znaczników oczekujących kafelki z pulsującą kroplą (`waitNode`, bez animacji przy
+`prefers-reduced-motion`); wiersz z nierozstrzygniętym znacznikiem starszy niż 5 minut (program zamknięty
+w trakcie) – napis „[obrazek niedostępny]”. Podgląd, powiadomienie, dymek: „[obrazek]”
+(`image_marks_as_text`). Testy: `api3_images_wait`, `waiting_images_filled`, `modern_message_events_change_lines`,
+`server_archive_ids_order_and_sync_point`. Dodatek GG 3.18.0 korzysta z tego przy programie ≥ 0.9.11 (starszy –
+wiadomość wstrzymana jak dotąd) i prosi o wszystkie obrazki wiadomości (granica biblioteki gadu: 256 obrazków,
+64 MiB naraz). Zrywanie połączenia przy wysyłaniu wielu obrazków: klient GG na Androida własne obrazki wysyła
+przez Dysk GG (kolejka, 2 wysyłki naraz), Hejka – jak klienci GG na komputer – zapowiada je w wiadomości
+i odsyła dane na prośbę odbiorcy porcjami po 1900 B; wszystkie porcje kilku obrazków naraz (tysiące pakietów)
+serwer brał za zalew. Biblioteka gadu odsyła je teraz kolejką: 8 pakietów co 250 ms (ok. 60 KB/s).
+
 Tekst `{media:…}` zamiast obrazka (poprawka 2026-12-19, zgłoszenie użytkownika): okno pokazywało obrazek tylko dla
 kontaktu sieci z wczytanej listy sieci (`protocol_list`); wiersz wyrysowany przed nią albo w czasie ponownego
 uruchamiania wtyczki zostawał tekstem. Znacznik nadaje tylko rdzeń, więc rozpoznawany jest bez listy sieci,
