@@ -48,8 +48,9 @@ pub const LINK_FIELDS: [&str; 2] = ["liczba", "slowo"];
 pub const MAX_LINK_FIELDS: usize = 3;
 /// Najwięcej poleceń i pól ustawień jednej wtyczki.
 pub const MAX_COMMANDS: usize = 16;
-/// Najwięcej poleceń wtyczki API 3 – z podmenu (`group`) mieszczą się w menu bez zalewania go.
-pub const MAX_COMMANDS_API3: usize = 32;
+/// Najwięcej poleceń wtyczki API 3 – z podmenu (`group`) mieszczą się w menu bez zalewania go
+/// (do 0.9.13 – 32; od 0.9.14 – 96, wtyczki sieci z wieloma poleceniami miejsc, np. Discord).
+pub const MAX_COMMANDS_API3: usize = 96;
 /// Najwięcej działań na stronie wtyczki (`place: "settings"`, API 3, od 0.9.9) – liczone osobno,
 /// bo nie trafiają do menu.
 pub const MAX_SETTINGS_COMMANDS: usize = 16;

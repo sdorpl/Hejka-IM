@@ -2124,6 +2124,8 @@ commit w programie, potem w `Hejka-GG`):
      - ✅ Foldery przestrzeni – węzeł `folder` w drzewie kanałów (szyna: zwijany folder; widok „Czaty” – nagłówek),
        bez nowej zdolności – zgodność manifestu ze starszym programem.
      - ✅ Dowolna reakcja – „Inna reakcja…” (emoji albo `:nazwa:` własnego emoji serwera; wtyczka ją tłumaczy).
+     - ✅ Najwięcej poleceń wtyczki API 3 (bez działań `settings`): 96 zamiast 32 (zlecenie użytkownika
+       2026-12-19; Discord miał 32). Starszy program odrzuci opis z ponad 32 poleceniami.
      - Bez dymków dla wyciszonych kanałów – program miał już `silent` w `room-message` (0.9.8); brakowało dodatku.
    - ◐ **API dla dodatków GG i Discord – „od 0.9.8”** (2026-12-17, zlecenie użytkownika po przeglądzie
      `libgadu-rs` i `libdiscord-rs`; braki wspólne obu dodatków; dodatki jeszcze z tego nie korzystają):

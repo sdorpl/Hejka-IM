@@ -1144,6 +1144,8 @@ zaznaczenia (kontakty konta z listy, dostępni pierwsi, do 60) obok dotychczasow
   `avatar-get` z `kind: "banner"`.
 - **Foldery przestrzeni** – `Kind::Folder` w `channels.rs` (bez rodzica, wymaga `spaces`), przestrzeń może mieć
   folder za rodzica; nowej zdolności nie ma, bo starszy program odrzuciłby manifest z nieznaną zdolnością.
+- **Limit poleceń** – `MAX_COMMANDS_API3` 96 (było 32): menu i tak grupuje polecenia (`group`), a polecenia
+  `chat`/`message`/`participant` wtyczki sieci widać tylko w jej oknach.
 - **Własne emoji w reakcjach** – reakcja to tekst do 64 bajtów, więc `:nazwa:` przechodzi bez zmian rdzenia;
   okno dostało „Inna reakcja…”.
 
