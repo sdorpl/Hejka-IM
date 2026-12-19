@@ -765,6 +765,9 @@ zależności: własny klient HTTP/1.1 (`hejka-xmpp::http`, tokio + rustls), SHA-
   plik ponad limit nie idzie formą „Plik”. GG 3.19.0 (niewydany): obrazek 1 MiB, plik 100 MiB. ✅ Okna nie stają
   przy wysyłaniu kilku plików (komendy plików poza wątkiem okien, upuszczone pliki w osobnym wątku).
   ☐ Sprawdzenie w działającym programie i na telefonie.
+- ✅ Zdjęcia bez metadanych (po 0.9.12, niewydane, 2026-12-19): każdy wysyłany obrazek (wszystkie sieci i formy
+  doręczenia) i własny awatar tracą EXIF (zostaje orientacja), XMP, IPTC i teksty PNG – `hejka_core::strip`,
+  w `stage_bytes`. ◐ Drugi obraz doklejony w JPEG (MPF) – bez zmian. ☐ Sprawdzenie zdjęciem z telefonu.
 - ✅ Obrazki doładowywane jak w kliencie GG (program 0.9.11, API wtyczek): wiadomość od razu, w miejscu obrazków
   kropla (zastępnik ładowania), obrazki podmieniane w tym samym wierszu, gdy przyjdą – `images_wait` w akcji
   `message`, znaczniki `{image-wait:…}`, akcja `message-images` (`images`, `missing` → „[obrazek niedostępny]”),

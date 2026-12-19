@@ -1185,6 +1185,18 @@ takich obrazków (`image_input` w `file_upload_info`), a „Plik” tylko do `fi
 limit jako limit, łączny rozmiar sprawdzany po zmniejszeniu. Testy: `hejka-core` `shrink::tests`, `hejka-theme`
 `protocol_send_limits`, program `plugin_send_limits_capped_by_program`.
 
+Usuwanie metadanych zdjęć (po 0.9.12, niewydane, 2026-12-19, prośba użytkownika – jak klient GG na Androida przed wysłaniem
+zdjęcia): każdy obrazek (JPEG, PNG, WebP) traci metadane, zanim trafi do kolejki wysyłki – w `stage_bytes`
+(`files.rs`, funkcja `send_copy`), przez które przechodzi każdy plik: wybrany, upuszczony, wklejony, udostępniony
+z Androida; potem idzie dowolną siecią i formą doręczenia (HTTP File Upload, Jingle, wtyczki, album, ponowienie
+wysyłki – ta sama, już czysta kopia). Także własny awatar (`set_avatar`). Moduł `hejka_core::strip` (kod własny
+z libgadu-rs, crate'y `img-parts` – MIT/Apache-2.0 i `kamadak-exif` – BSD-2-Clause): z EXIF zostaje tylko
+orientacja (`Orientation`), znikają położenie GPS, aparat, program, autor, numery seryjne, daty, opisy i miniatura;
+z JPEG także XMP, APP13 (IPTC) i komentarze (profil barw i JFIF/Adobe zostają), z PNG `eXIf`, teksty i `tIME`,
+z WebP `EXIF` i `XMP `. Piksele bajt w bajt, treść nierozpoznana albo uszkodzona – bez zmian. Obrazki zmniejszane
+(`shrink`) i tak wychodzą jako nowy JPEG bez metadanych. Nie dotyczy: drugiego obrazu doklejonego w JPEG (MPF,
+np. mapa głębi w części telefonów). Testy: `hejka-core` `strip::tests`, program `staged_images_lose_metadata`.
+
 Zawieszanie przy wysyłaniu kilku plików (2026-12-19, zgłoszenie użytkownika): komendy `file_stage`,
 `file_staged_preview`, `file_send`, `file_send_plugin` i `file_send_images` były synchroniczne, więc Tauri
 wykonywał je w wątku okien – zapis każdego pliku z `fsync`, odczyt i base64 kilku plików po kolei zatrzymywały

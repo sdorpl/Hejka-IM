@@ -19,6 +19,7 @@ pub mod servers;
 pub mod settings;
 pub mod shrink;
 pub mod store;
+pub mod strip;
 pub mod uri;
 pub mod vcard;
 pub mod xmpp_ns;

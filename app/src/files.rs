@@ -707,7 +707,20 @@ pub fn file_stage(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<St
     stage_bytes(&app, &name, &data)
 }
 
+/// Treść do wysłania: obrazek bez metadanych (położenie, aparat, autor, daty – zostaje orientacja),
+/// zanim trafi do kolejki – każda sieć i forma doręczenia (serwer plików, Jingle, wtyczki) dostaje
+/// już czystą kopię. Inne pliki – bez zmian.
+fn send_copy(data: &[u8]) -> std::borrow::Cow<'_, [u8]> {
+    if media::sniff(data).is_some() {
+        std::borrow::Cow::Owned(hejka_core::strip::strip_metadata(data.to_vec()))
+    } else {
+        std::borrow::Cow::Borrowed(data)
+    }
+}
+
 pub(crate) fn stage_bytes(app: &AppHandle, name: &str, data: &[u8]) -> Result<Staged, String> {
+    let data = send_copy(data);
+    let data = &data[..];
     let size = data.len() as u64;
     if size == 0 {
         return Err("Plik jest pusty".into());
@@ -2681,6 +2694,8 @@ fn set_avatar(app: &AppHandle, account: u32, data: Vec<u8>, w: u32, h: u32) -> R
     if media::check_avatar(&data).is_none() {
         return Err("Wybrany plik nie jest obrazkiem lub jest uszkodzony.".into());
     }
+    // Awatar widzą wszyscy kontakty – bez metadanych zdjęcia (położenie, aparat, autor).
+    let data = hejka_core::strip::strip_metadata(data);
     let dim = |v: u32| {
         u16::try_from(v)
             .ok()
@@ -2735,6 +2750,21 @@ pub async fn open_avatar_editor(app: AppHandle, account: u32) -> Result<(), Stri
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn staged_images_lose_metadata() {
+        // JPEG z segmentem XMP (położenie) – znika; zwykły plik – bez zmian.
+        let xmp = b"http://ns.adobe.com/xap/1.0/\0<x:xmpmeta>GPS 52.2,21.0</x:xmpmeta>";
+        let mut jpg = vec![0xff, 0xd8, 0xff, 0xe1];
+        jpg.extend_from_slice(&u16::try_from(xmp.len() + 2).unwrap().to_be_bytes());
+        jpg.extend_from_slice(xmp);
+        jpg.extend_from_slice(&[0xff, 0xda, 0x00, 0x02, 1, 2, 3, 0xff, 0xd9]);
+        let out = super::send_copy(&jpg);
+        assert!(out.len() < jpg.len(), "{out:?}");
+        assert!(!out.windows(3).any(|w| w == b"GPS"));
+        let txt = b"GPS 52.2,21.0".to_vec();
+        assert_eq!(&super::send_copy(&txt)[..], &txt[..]);
+    }
 
     /// Limity wysyłki sieci wtyczki (`protocol.limits.image`, `.file`) – nie ponad limity programu.
     #[test]
