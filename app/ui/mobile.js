@@ -15,12 +15,7 @@ Hejka.m = (() => {
   const active = () => html.classList.contains("touch-modern");
   const currentWindow = () => window.__TAURI__.window.getCurrentWindow();
   // Android: widok w ramce okna głównego – ten ma własny pasek z „‹” i tytułem; okno z paskiem K0 prosi o jego
-  // ukrycie (main.js, `ownBar`). Na komputerze (test trybu telefonu) okno jest osobne – nie ma czego ukrywać.
-  let viewLabel = null;
-  try { viewLabel = window.parent !== window ? window.frameElement?.dataset.view || null : null; } catch { /* inne źródło */ }
-  const tellParent = (msg) => {
-    if (viewLabel) window.parent.postMessage({ hejkaView: viewLabel, ...msg }, location.origin);
-  };
+  // ukrycie (views.js, `HejkaView.ownBar`). Na komputerze (test trybu telefonu) okno jest osobne – nie ma czego ukrywać.
 
   /** Wykonuje `build()` raz, gdy nowy interfejs jest (albo stanie się) włączony; zwraca `true`, gdy już działa. */
   function whenActive(build) {
@@ -171,7 +166,7 @@ Hejka.m = (() => {
   function mount(root) {
     document.body.append(root);
     document.body.classList.add("m-built");
-    const sync = () => tellParent({ ownBar: active() });
+    const sync = () => HejkaView.ownBar(active());
     sync();
     new MutationObserver(sync).observe(html, { attributes: true, attributeFilter: ["class"] });
   }
@@ -603,10 +598,10 @@ Hejka.m = (() => {
 
   /**
    * Komunikat po zamknięciu okna (np. „Zainstalowano…”): widok w ramce prosi okno główne o krótki pasek
-   * (main.js, `snack`); osobne okno (komputer, test trybu telefonu) – krótki komunikat tutaj.
+   * (views.js, `HejkaView.snackAfterClose`); osobne okno (komputer, test trybu telefonu) – krótki komunikat tutaj.
    */
   function snackbarAfterClose(text) {
-    if (viewLabel) tellParent({ snack: String(text).slice(0, 300) });
+    if (HejkaView.inFrame) HejkaView.snackAfterClose(String(text).slice(0, 300));
     else snackbar(text);
   }
 

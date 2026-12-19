@@ -11,6 +11,11 @@ description: Wspólne UI dla desktopu (Linux, Windows, macOS) i Androida w app/u
 - Uprawnienia Tauri: `app/capabilities/`. Kod Androida (Kotlin): `packaging/android/*.kt`.
 - Desktop ma wiele okien, Android jedno – okna to „widoki” na stosie (`views_*` w rdzeniu). JS sprawdza tryb
   okna, nie zakłada multi-window. Systemowe Wstecz = `window.__hejkaBack()`.
+- Nawigacja widoków tylko w `app/ui/views.js` (wczytywany przed `common.js`): w stronie `HejkaView` (`inFrame`,
+  `tell`, `ownBar`, `snackAfterClose`, `onBack`, `back`, `writeFresh`), w oknie głównym `HejkaViews.host`.
+  Bez nowych `window.parent.*` i `postMessage` w plikach okien.
+- Szablony: Lit (`<script type="module" src="lit.js">` przed skryptem okna, `Lit.html` + `Lit.render` do DOM okna,
+  bez Shadow DOM i `unsafeHTML`).
 - Kompilacja: `cargo check -p hejka-app`.
 
 ## Nowe UI telefonu (decyzje użytkownika – nie pytaj ponownie)

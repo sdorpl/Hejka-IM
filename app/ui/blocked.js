@@ -17,11 +17,13 @@ async function load() {
   render();
 }
 
+// Lista – szablon Lit (lit.js): przy każdej zmianie cały szablon, Lit poprawia w DOM tylko to, co się zmieniło.
 function render() {
-  $("#list").replaceChildren(...view.list.map((j, i) => h("li", {
-    class: i === view.picked ? "picked" : null, onclick: () => { view.picked = i; render(); },
-  }, j)));
-  if (!view.list.length) $("#list").replaceChildren(h("li", { class: "empty" }, "Nikt nie jest zablokowany"));
+  const { html, render: draw, repeat, classMap } = Lit;
+  draw(view.list.length
+    ? repeat(view.list, (j) => j, (j, i) => html`<li class=${classMap({ picked: i === view.picked })}
+        @click=${() => { view.picked = i; render(); }}>${j}</li>`)
+    : html`<li class="empty">Nikt nie jest zablokowany</li>`, $("#list"));
   if (phone) phone.render();
 }
 

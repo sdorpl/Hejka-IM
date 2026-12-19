@@ -1018,7 +1018,7 @@ function resourceItems(c, resources) {
 /** „Napisz”: rozmowa z fokusem pola pisania – na telefonie w nowym interfejsie klawiatura otwiera się tylko
  *  po tym zamiarze (znacznik czyta chat.js, `autoFocus`; etap 12d M3.1), nie po samym dotknięciu wiersza. */
 function writeChat(c) {
-  window.__hejkaWriteAt = Date.now();
+  views.markWrite();
   openChat(c);
 }
 
@@ -1416,7 +1416,7 @@ async function messageTo() {
   if (Hejka.m.active()) {
     const c = await Hejka.m.pickContact({ title: "Nowa rozmowa", accounts, focus: true });
     if (!c) return;
-    window.__hejkaWriteAt = Date.now();
+    views.markWrite();
     return invoke("chat_open", { account: c.account, jid: c.jid }).catch(err);
   }
   await ask({
@@ -1428,7 +1428,7 @@ async function messageTo() {
     ok: "Rozmowa",
     validate: async (v) => {
       try {
-        window.__hejkaWriteAt = Date.now();
+        views.markWrite();
         await invoke("chat_open", { account: Number(v.account || accounts[0].id), jid: v.jid });
         return null;
       } catch (e) {
@@ -2373,133 +2373,17 @@ function playSound(id) {
 loadSounds();
 
 // ------------------------------------------------------------------ widoki (Android)
-// Okna programu na telefonie: ramki na stosie nad listą kontaktów (rdzeń – platform.rs). Widok
-// otwarty z innego przykrywa go, Wstecz odsłania poprzedni w stanie, w jakim był. Na podstawie
-// AQQ-RS (app/ui/app.js, „mobileViews”), MIT.
-
-const views = [];
+// Okna programu na telefonie: ramki na stosie nad listą kontaktów – stos, ramki i wiadomości ramek w views.js
+// (`HejkaViews.host`). Tutaj tylko miejsca w oknie głównym i to, co okno robi przy otwarciu widoku.
+const WARM_CHAT = /Android/i.test(navigator.userAgent);
+const views = HejkaViews.host({
+  layer: $("#views"), frames: $("#view-frames"), title: $("#view-title"), warmChat: WARM_CHAT,
+  onOpen: () => closeMenus(),
+  onSnack: (text) => snackbar(text),
+});
 // Strona okna głównego wczytana od nowa (Android odtworzył aktywność, proces żył dalej): ramek nie ma, więc
 // rdzeń zeruje swój stos widoków – inaczej uważałby np. rozmowę za otwartą i jej nie otwierał.
 if (MOBILE) invoke("views_reset").catch(() => {});
-
-function revealViews() {
-  const top = views[views.length - 1];
-  views.forEach((v) => { v.frame.hidden = v !== top; });
-  $("#views").hidden = !top;
-  $("#views").dataset.top = top ? top.label : "";
-  // Okno z własnym paskiem widoku (układ telefonu, mobile.js – „‹”, tytuł, akcje): pasek okna głównego znika.
-  $("#views").toggleAttribute("data-own-bar", !!(top && top.ownBar));
-  if (top) $("#view-title").textContent = top.title;
-}
-
-// `fromCore` – zamknięcie zlecił rdzeń (`view-close`): widok już zdjął ze stosu, więc bez `view_closed`.
-// Odesłane `view_closed` przychodziło po otwarciu nowego widoku o tej samej nazwie (np. okno wtyczki
-// zamknięte i od razu otwarte następne) i zamykało w rdzeniu ten nowy – nowe okno wtyczki dostawało „Anuluj”.
-function closeView(label, fromCore = false) {
-  const i = views.findIndex((v) => v.label === label);
-  if (i < 0) return;
-  const [v] = views.splice(i, 1);
-  if (!fromCore) invoke("view_closed", { label }).catch(() => {});
-  // Zamknięta rozmowa – zapas na następne otwarcie, gdy telefon już nie animuje widoków.
-  if (label === "chat") setTimeout(prewarmChat, 1500);
-  // Nowy interfejs telefonu: zamykany widok wysuwa się w prawo nad odsłoniętym (bez animacji – od razu).
-  if (Hejka.touch.modern() && !Hejka.touch.reduced() && !v.frame.hidden) {
-    // Pod spodem inny widok – wysuwa się ramka; ostatni widok – cała warstwa widoków (z tytułem).
-    const top = views[views.length - 1];
-    const moving = top ? v.frame : $("#views");
-    if (top) top.frame.hidden = false;
-    moving.classList.add("view-out");
-    const done = () => {
-      if (!v.frame.isConnected) return;
-      v.frame.remove();
-      moving.classList.remove("view-out");
-      revealViews();
-    };
-    moving.addEventListener("animationend", done, { once: true });
-    setTimeout(done, 400);
-    return;
-  }
-  v.frame.remove();
-  revealViews();
-}
-
-// Okno rozmowy wczytane zawczasu (telefon): ukryta ramka `chat.html` poza stosem widoków. Pierwsze
-// otwarcie rozmowy bierze gotową stronę (bez wczytywania skryptów, skórki i emotikon – na emulatorze
-// ~1,9 s), a widok tylko dociąga rozmowy (`hejkaViewShown` w chat.js). Po zamknięciu rozmowy – nowa ramka.
-// Tylko Android – w teście trybu telefonu na komputerze rozmowa to osobne okno.
-const WARM_CHAT = /Android/i.test(navigator.userAgent);
-let warmChat = null;
-function prewarmChat() {
-  if (!WARM_CHAT || warmChat || views.some((v) => v.label === "chat")) return;
-  warmChat = h("iframe", { class: "view-frame", title: "Rozmowa", hidden: true, dataset: { view: "chat" } });
-  warmChat.src = "chat.html";
-  $("#view-frames").append(warmChat);
-}
-if (WARM_CHAT) window.addEventListener("load", () => setTimeout(prewarmChat, 1500), { once: true });
-// Zmiana czcionki systemu (Android, MainActivity.onConfigurationChanged – bez odtwarzania aktywności): WebView
-// zmienia skalę tekstu w stronie okna głównego i w ramkach tworzonych później, więc otwarte ramki widoków
-// wczytują się od nowa (dane trzyma rdzeń; niezapisane zmiany w formularzu widoku przepadają).
-window.__hejkaFontScale = () => {
-  for (const f of document.querySelectorAll("#view-frames iframe")) {
-    try { f.contentWindow.location.reload(); } catch {}
-  }
-};
-
-/** Wsunięcie widoku z prawej (nowy interfejs telefonu, etap 13 D – stos widoków). */
-function slideIn(v) {
-  if (!Hejka.touch.modern() || Hejka.touch.reduced()) return;
-  // Pierwszy widok – cała warstwa (z tytułem), kolejny – sama ramka nad poprzednim.
-  const el = views.length === 1 ? $("#views") : v.frame;
-  el.classList.remove("view-in");
-  void el.offsetWidth;
-  el.classList.add("view-in");
-  el.addEventListener("animationend", () => el.classList.remove("view-in"), { once: true });
-}
-
-// Rdzeń podaje stronę zawsze: ramka powstaje, gdy jej nie ma, choćby rdzeń uważał widok za otwarty.
-listen("view-open", ({ label, title, url }) => {
-  let v = views.find((x) => x.label === label);
-  if (v) {
-    views.splice(views.indexOf(v), 1);
-    views.push(v);
-  } else if (label === "chat" && url === "chat.html" && warmChat?.isConnected) {
-    const frame = warmChat;
-    warmChat = null;
-    frame.title = title;
-    views.push(v = { label, title, frame });
-    try { frame.contentWindow.hejkaViewShown?.(); } catch {}
-  // Adres z kotwicą „#rodzaj” albo „#plugin:identyfikator” (strona wtyczki, np. „Ustawienia GG…”).
-  } else if (typeof url === "string" && /^[a-z-]+\.html(#[a-z0-9-]*(:[a-z0-9_-]{1,64})?)?$/.test(url)) {
-    const frame = h("iframe", { class: "view-frame", title, dataset: { view: label } });
-    frame.src = url;
-    $("#view-frames").append(frame);
-    views.push(v = { label, title, frame });
-  } else {
-    return;
-  }
-  closeMenus();
-  revealViews();
-  slideIn(v);
-});
-listen("view-close", (label) => closeView(label, true));
-
-window.addEventListener("message", (ev) => {
-  const d = ev.data;
-  if (ev.origin !== location.origin || !d || typeof d.hejkaView !== "string") return;
-  const v = views.find((x) => x.label === d.hejkaView && x.frame.contentWindow === ev.source);
-  if (!v) return;
-  if (d.close) closeView(v.label);
-  else if (typeof d.ownBar === "boolean") {
-    v.ownBar = d.ownBar;
-    revealViews();
-  } else if (typeof d.title === "string" && d.title) {
-    v.title = d.title;
-    revealViews();
-  } else if (typeof d.snack === "string" && d.snack.trim()) {
-    // Wynik działania okna, które się właśnie zamyka (etap 12d R2, `Hejka.m.snackbarAfterClose`).
-    snackbar(d.snack.trim().slice(0, 300));
-  }
-});
 
 $("#select-cancel").addEventListener("click", clearMulti);
 // Tryb zaznaczania kończy wybrane polecenie (menu albo arkusz zaznaczonych) i przejście do innego widoku.
@@ -2527,7 +2411,7 @@ document.addEventListener("visibilitychange", () => {
 if (WARM_CHAT) {
   let last = null;
   let queued = false;
-  const canBack = () => views.length > 0 || selectMode || compact.open
+  const canBack = () => views.count() > 0 || selectMode || compact.open
     || !!document.querySelector(".touch-sheet, .popup.root, dialog[open], .menu.open, .m-layer")
     || !!(window.HejkaRooms && window.HejkaRooms.shown()) || !!(window.HejkaEvents && window.HejkaEvents.shown())
     || !$("#seek").hidden;
@@ -2548,13 +2432,7 @@ if (WARM_CHAT) {
 window.__hejkaBack = () => {
   // Warstwa na cały ekran nad widokami (wybór kontaktu, formularz – mobile.js) – najpierw ona (i jej arkusz).
   if (document.querySelector("body > .m-layer") && Hejka.back()) return true;
-  const top = views[views.length - 1];
-  if (top) {
-    let handled = false;
-    try { handled = !!top.frame.contentWindow.hejkaBack?.(); } catch {}
-    if (!handled) closeView(top.label);
-    return true;
-  }
+  if (views.back()) return true;
   // Najpierw warstwy nad listą: menu, arkusz (w nowym interfejsie – najpierw rozwinięta sekcja), menu
   // podręczne, okno pytania (Hejka.back); dopiero potem zaznaczenie kontaktów.
   if (compact.open || document.querySelector(".menu.open")) { closeMenus(); return true; }

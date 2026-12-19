@@ -2412,6 +2412,17 @@ i odrzucania zaproszeń z tej strony wzoru program nie ma.
   `ConnectionPlugin` przekazuje tekst i adresy `content://` rdzeniowi (`share.rs`: tekst jak wiadomość, do 10
   plików, tylko `content://`, pliki do limitu wysyłki – czytane przez system i przygotowane jak z wyboru pliku).
   Okno listy pyta „Do kogo wysłać…?” (kontakty z nieprzeczytanymi i dostępni na górze); wybrana rozmowa
+
+### Budowa interfejsu: moduł widoków i szablony Lit (etap 12d R8, 2026-12-19 – własne)
+
+- Okna to zwykłe HTML, CSS i JS w `app/ui/` (Tauri 2, bez bundlera). Nawigacja między oknami ma jedno miejsce –
+  `app/ui/views.js`: na komputerze okna otwiera rdzeń jako osobne okna systemu, na telefonie te same strony są
+  ramkami na stosie okna głównego (`HejkaViews.host`), a strona okna rozmawia z oknem głównym tylko przez
+  `HejkaView` (tytuł, zamknięcie, własny pasek, komunikat po zamknięciu, Wstecz, znacznik „Napisz”). Okno główne
+  przyjmuje wiadomości tylko od ramki tego widoku z tego samego źródła; adres widoku – tylko plik okna z kotwicą.
+- Szablony okien: Lit (lit-html) – `Lit.html` + `Lit.render` do DOM okna. Wartości trafiają do DOM jako tekst
+  (jak `textContent`), funkcje surowego HTML nie są udostępniane, bez Shadow DOM i stylów w kodzie (skórki, CSP
+  `style-src 'self'`). Okna przechodzą na Lit stopniowo – pierwsza lista „Listy zablokowanych”.
   dostaje tekst w polu pisania (bez wysyłania) i pliki do wysyłki (obrazki – okno „Forma doręczenia”).
   Anulowanie usuwa przygotowane pliki. Test – `share::tests`.
 

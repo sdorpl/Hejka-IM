@@ -432,24 +432,20 @@ new MutationObserver(applyChatFont).observe(document.documentElement, { attribut
  *  rozmowa” – okno główne zostawia znacznik `__hejkaWriteAt`, ważny 5 s, zużywany raz) albo dotknięciu pola. */
 function autoFocus() {
   // Tylko rozmowa w ramce widoku (Android); osobne okno (komputer, test telefonu na komputerze) – jak dotąd.
-  let framed = false;
-  try { framed = window.parent !== window && !!window.frameElement; } catch {}
-  if (!framed || !document.documentElement.classList.contains("touch-modern")) {
+  if (!HejkaView.inFrame || !document.documentElement.classList.contains("touch-modern")) {
     $("#input").focus();
     return;
   }
   // Znacznik kasowany dopiero po udanym fokusie: wczytana zawczasu, jeszcze ukryta ramka (fokus ukrytego pola
   // przepada) zostawia go dla `hejkaViewShown`; przy wsuwaniu widoku – ponowienia do 1,5 s.
-  const fresh = () => {
-    try { return Date.now() - (Number(window.parent.__hejkaWriteAt) || 0) < 5000; } catch { return false; }
-  };
+  const fresh = () => HejkaView.writeFresh();
   let tries = 0;
   const attempt = () => {
     if (!fresh()) return;
     const input = $("#input");
     input.focus();
     if (document.activeElement === input) {
-      try { window.parent.__hejkaWriteAt = 0; } catch {}
+      HejkaView.writeUsed();
     } else if (++tries < 15) setTimeout(attempt, 100);
   };
   attempt();
@@ -1528,7 +1524,7 @@ function renderHead() {
 // Telefon: „‹” = Wstecz okna listy (najpierw warstwy tej strony – arkusz, panel, szuflada).
 $("#conv-back").addEventListener("click", () => {
   if (Hejka.back()) return;
-  try { if (window.parent !== window && window.parent.__hejkaBack) return void window.parent.__hejkaBack(); } catch {}
+  if (HejkaView.inFrame && HejkaView.back()) return;
   appWindow.close();
 });
 // Temat pokoju w jednym wierszu – dotknięcie albo kliknięcie rozwija cały (nowy widok).
@@ -2472,7 +2468,7 @@ Hejka.onTemplates(() => {
 });
 
 const started = Hejka.emoticons().then(load).then(() => { autoFocus(); takePrefill(); loadSending(); });
-// Telefon: strona wczytana zawczasu w ukrytej ramce (main.js, prewarmChat) – przy otwarciu widoku
+// Telefon: strona wczytana zawczasu w ukrytej ramce (views.js, `prewarmChat`) – przy otwarciu widoku
 // rozmowy dociąga rozmowy z rdzenia (zdarzenia rozmów rdzeń wysyła tylko do otwartego widoku).
 window.hejkaViewShown = () => started.then(load).then(() => { autoFocus(); takePrefill(); });
 

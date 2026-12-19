@@ -3013,6 +3013,17 @@ Jeden kod z komputerami; różnice okien w `app/src/platform.rs`, opis budowy i 
   ze stanem kont – „Łączenie…”, „Brak połączenia – ponawianie próby”, „Połączono…”, „Połączono 1 z 2 kont,
   1 ponawia próbę”; treść liczy rdzeń, `platform::background_text`), włączana przez rdzeń, dopóki któreś konto
   łączy się albo jest połączone; pytanie o wyjątek od oszczędzania baterii raz, potem Ustawienia → Ogólne →
+- ◐ **R8 – szablony Lit i jeden moduł widoków** (zlecenie użytkownika 2026-12-19; bez wydania):
+  - ✅ Nawigacja widoków w jednym pliku `app/ui/views.js`: `HejkaView` (strona – ramka widoku, podmiana API Tauri
+    na API okna głównego, tytuł, własny pasek, komunikat po zamknięciu, Wstecz strony, znacznik „Napisz”) i
+    `HejkaViews.host` (stos ramek okna głównego, animacje, zapas rozmowy, wiadomości ramek, Wstecz widoku na
+    wierzchu). Z `main.js`, `common.js`, `mobile.js` i `chat.js` zniknęły bezpośrednie `window.parent.*` i
+    `postMessage`; `views.js` wczytuje każde okno przed `common.js`. Zachowanie bez zmian. Sprawdzone: zrzuty
+    `zablokowani`, `telefon-widoki`; stos ramek – test strony w Chrome (otwarcie, kolejność, zły adres, tytuł,
+    pasek, komunikat, Wstecz najpierw w ramce, `close()` przez API Tauri, zamknięcie przez rdzeń). ☐ emulator.
+  - ✅ Lit 3.3.3 (BSD-3-Clause) bez bundlera: `app/ui/vendor/lit-all.min.js` + moduł `app/ui/lit.js` (`window.Lit`
+    bez funkcji surowego HTML); tylko `html` + `render` do zwykłego DOM okna (bez Shadow DOM – działają skórki i CSP).
+    Pierwsze okno: lista w „Liście zablokowanych” (`blocked.js`). ☐ kolejne okna przy przebudowie.
   „Działanie w tle”.
 - ✅ Powiadomienia: dymki na telefonie jako powiadomienia systemu (`tauri-plugin-notification`, jednobarwna mała
   ikona `ic_stat_hejka`); zgoda – pytanie przy pierwszym starcie; wiadomość do widoku rozmowy na wierzchu też

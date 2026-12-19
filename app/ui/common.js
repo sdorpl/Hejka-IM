@@ -24,39 +24,7 @@
   if (W.prototype.destroy) W.prototype.destroy = wrap(W.prototype.destroy);
 })();
 
-// Android: okna programu są widokami – ramkami w oknie głównym (main.js, „Widoki”). Strona w ramce
-// korzysta z API Tauri okna głównego; „własne okno” to widok: close() zamyka widok (Wstecz do
-// poprzedniego), setTitle() zmienia tytuł paska widoku. Nasłuchy zdarzeń giną razem z ramką.
-// Na podstawie AQQ-RS (app/ui/skin.js), MIT.
-(() => {
-  let parentApi = null;
-  try {
-    if (window.parent !== window && window.parent.__TAURI__ && window.frameElement?.dataset.view) {
-      parentApi = window.parent.__TAURI__;
-    }
-  } catch {
-    return; // ramka z innego źródła – bez dostępu do okna głównego
-  }
-  if (!parentApi) return;
-  const label = window.frameElement.dataset.view;
-  const tell = (msg) => window.parent.postMessage({ hejkaView: label, ...msg }, location.origin);
-  const view = Object.create(parentApi.window.getCurrentWindow());
-  view.label = label;
-  view.close = () => (tell({ close: true }), Promise.resolve());
-  view.setTitle = (t) => (tell({ title: String(t).slice(0, 80) }), Promise.resolve());
-  const unlisten = [];
-  const listen = async (name, fn, opts) => {
-    const u = await parentApi.event.listen(name, fn, opts);
-    unlisten.push(u);
-    return u;
-  };
-  window.addEventListener("pagehide", () => unlisten.splice(0).forEach((u) => { try { u(); } catch {} }));
-  window.__TAURI__ = Object.assign({}, parentApi, {
-    window: Object.assign({}, parentApi.window, { getCurrentWindow: () => view }),
-    event: Object.assign({}, parentApi.event, { listen }),
-  });
-  try { window.__TAURI_INTERNALS__ = window.parent.__TAURI_INTERNALS__; } catch {}
-})();
+// Android: okna programu są widokami – ramkami w oknie głównym; API Tauri ramki podmienia views.js (`HejkaView`).
 
 /** Ekran dotykowy telefonu (Android) – układ jednego okna z widokami. W teście okna na komputerze
  *  tryb telefonu włącza rdzeń (`platform::test_phone`, znacznik przed skryptami strony). */
@@ -1906,6 +1874,6 @@ const Hejka = (() => {
     protocolLink, protocolLinkFields, registerAccount,
     protocols: () => protocols };
 })();
-// Systemowe Wstecz w widoku (Android): okno listy woła `hejkaBack` ramki, żeby najpierw zamknąć jej arkusz,
-// podmenu albo okno pytania. `const Hejka` nie jest właściwością `window`, więc rodzic nie widzi go wprost.
-window.hejkaBack = () => Hejka.back();
+// Systemowe Wstecz w widoku (Android): okno główne woła Wstecz ramki (views.js), żeby najpierw zamknąć jej arkusz,
+// podmenu albo okno pytania.
+HejkaView.onBack(() => Hejka.back());
