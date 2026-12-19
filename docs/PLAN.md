@@ -756,6 +756,12 @@ zależności: własny klient HTTP/1.1 (`hejka-xmpp::http`, tokio + rustls), SHA-
   wiadomość z kilkoma obrazkami (2026-12-19). Więcej obrazków – kolejka albumów (każdy do 10 obrazków i 4 MiB,
   wysyłane po kolei); odbiór do 10 obrazków w wiadomości (wcześniej 4), wtyczka dosyła resztę kolejnymi
   wiadomościami. ✅ Dodatki: GG 3.17.0, Discord 1.19.0 (niewydane).
+- ✅ Obrazki doładowywane jak w kliencie GG (program 0.9.11, API wtyczek): wiadomość od razu, w miejscu obrazków
+  kropla (zastępnik ładowania), obrazki podmieniane w tym samym wierszu, gdy przyjdą – `images_wait` w akcji
+  `message`, znaczniki `{image-wait:…}`, akcja `message-images` (`images`, `missing` → „[obrazek niedostępny]”),
+  zdarzenie modelu `ImagesFilled`, zmiana archiwum `Amend::Fill`; do 256 obrazków w wiadomości, bez limitu jednej
+  akcji (2026-12-19). ✅ Dodatek GG 3.18.0 (niewydany): bez wstrzymywania wiadomości, odpowiedzi na prośby
+  o obrazki kolejką z ograniczeniem tempa (biblioteka gadu) – wysłanie wielu obrazków nie zrywa połączenia.
 - ✅ Poprawka: odebrany obrazek sieci z wtyczki pokazywał tekst `{media:…}`, gdy wiersz wyrysował się przed wczytaniem
   listy sieci (start, wtyczka uruchamiana od nowa) – znacznik rozpoznawany bez niej (2026-12-19).
 - ✅ Transfery plików (`frmTransfers`, 450×563, Program → „Transfery plików”): lista z kierunkiem, stanem

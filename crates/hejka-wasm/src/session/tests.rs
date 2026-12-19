@@ -1884,6 +1884,87 @@ async fn api3_images() {
     until(&mut rx, |e| *e == Event::Closed).await;
 }
 
+/// Obrazki doładowywane (od 0.9.11): wiadomość od razu z `images_wait` i znacznikami oczekującymi,
+/// potem `message-images` – obrazek zapisany i [`Event::ImagesFilled`]; obce znaczniki oczekujące
+/// przestają nimi być; bez `id` – odrzucone.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_images_wait() {
+    let png = b"\x89PNG\r\n\x1a\nobrazek".to_vec();
+    let name = format!("{}.png", hejka_xmpp::sha1_hex(&png));
+    let host = Arc::new(TestHost::default());
+    let mut cfg = config(3, None);
+    cfg.host = Some(host.clone());
+    cfg.features = vec!["images".into()];
+    let (handle, mut rx, peer) = online(cfg).await;
+    // Bez `id` – odrzucone; obrazek naraz w `images` i `images_wait` – też.
+    peer.act(
+        "message",
+        json!({ "from": "ala", "body": "x", "images_wait": ["k1"] }),
+    );
+    peer.act(
+        "message",
+        json!({ "from": "ala", "id": "m0", "body": "x", "images_wait": ["k1"],
+                "images": [{ "name": "k1", "data": B64.encode(&png) }] }),
+    );
+    peer.act(
+        "message",
+        json!({ "from": "ala", "id": "m1", "body": "Patrz {image-wait:k1} {image-wait:obcy}",
+                "images_wait": ["k1", "k2"] }),
+    );
+    let Event::Message { body, ids, .. } = next(&mut rx).await else {
+        panic!("wiadomość")
+    };
+    assert_eq!(
+        body,
+        "Patrz {image-wait:k1} [obrazek obcy]\n{image-wait:k2}"
+    );
+    assert_eq!(ids.mid, "m1");
+    assert!(host.images.lock().unwrap().is_empty());
+    peer.act(
+        "message-images",
+        json!({ "from": "ala", "id": "m1", "images": [{ "name": "k1", "type": "image/png", "data": B64.encode(&png) }] }),
+    );
+    let ev = next(&mut rx).await;
+    assert_eq!(
+        ev,
+        Event::ImagesFilled {
+            peer: "ala@demo".into(),
+            id: "m1".into(),
+            images: vec![("k1".into(), Some(name.clone()))],
+        }
+    );
+    assert_eq!(host.images.lock().unwrap().len(), 1);
+    peer.act(
+        "message-images",
+        json!({ "from": "ala", "id": "m1", "missing": ["k2"] }),
+    );
+    assert_eq!(
+        next(&mut rx).await,
+        Event::ImagesFilled {
+            peer: "ala@demo".into(),
+            id: "m1".into(),
+            images: vec![("k2".into(), None)],
+        }
+    );
+    // Pusta, zła nazwa, zły identyfikator – błąd (bez zdarzenia).
+    peer.act("message-images", json!({ "from": "ala", "id": "m1" }));
+    peer.act(
+        "message-images",
+        json!({ "from": "ala", "id": "m1", "missing": ["a/b"] }),
+    );
+    peer.act(
+        "message-images",
+        json!({ "from": "ala", "id": "", "missing": ["k2"] }),
+    );
+    peer.act("message", json!({ "from": "ala", "body": "koniec" }));
+    let Event::Message { body, .. } = next(&mut rx).await else {
+        panic!("wiadomość")
+    };
+    assert_eq!(body, "koniec");
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+}
+
 /// Kilka obrazków jedną wiadomością (API 3, `image-album`, od 0.9.10): jedno zdarzenie
 /// `send-images`; zła liczba, nie-obrazek, za duży obrazek, zły adres – błąd.
 #[tokio::test(flavor = "multi_thread")]

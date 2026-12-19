@@ -152,7 +152,7 @@ function lineNode(c, line, prev, link, group) {
   const text = line.retracted
     ? [h("span", { class: "msg-retracted" }, "Wiadomość wycofana")]
     : group ? [galleryNode(group), reactionsNode(c, line)]
-    : [quoteNode(c, line), ...(line.styles ? styledNodes(line.body, line.styles) : bodyNodes(c, line.body, link)),
+    : [quoteNode(c, line), ...(line.styles ? styledNodes(line.body, line.styles) : bodyNodes(c, line.body, link, line)),
       attachmentNode(c, line), reactionsNode(c, line)];
   const el = fragment(next ? [nextName, ...names] : names, {
     values,
@@ -513,7 +513,6 @@ function urlFileName(url) {
 
 // Obrazki w wiadomościach sieci z wtyczki (API 3, `images`): znacznik `{image:<SHA-1>.<rozszerzenie>}`
 // w treści – nazwę nadaje rdzeń, obrazek leży w pamięci programu (komenda `chat_image`).
-const IMAGE_MARK = /\{image:([0-9a-f]{40}\.(?:png|jpg|gif|webp))\}/g;
 const imagesNet = (c) => Hejka.hasFeature(c.room ? Hejka.roomProtocolOf(c.jid) : Hejka.protocolOf(c.jid), "images");
 
 // Odebrane pliki sieci z wtyczki (obrazek albo nagranie): znacznik `{media:<SHA-1>.<rozszerzenie>}` –
@@ -941,20 +940,41 @@ function mediaPairs(c) {
   return { links, hidden };
 }
 
-/** Treść wiadomości z emotikonami; w rozmowach sieci z obrazkami – znaczniki zamienione na obrazki. */
-function bodyNodes(c, body, link) {
+// Obrazki w drodze (od 0.9.11): znacznik `{image-wait:<nazwa od wtyczki>}` – sieć dociąga obrazek po wiadomości
+// (jak klient GG: najpierw wiadomość z kroplą, potem zdjęcie). W jego miejscu kropla z animacją; gdy obrazek
+// przyjdzie, program podmienia znacznik w tym samym wierszu (`chat-line-changed`). Wiersz starszy niż
+// `WAIT_STALE` s (program zamknięty w trakcie) – napis zamiast kropli.
+const ANY_MARK = /\{image:([0-9a-f]{40}\.(?:png|jpg|gif|webp))\}|((?:\s*\{image-wait:[A-Za-z0-9._-]{1,64}\})+)/g;
+const WAIT_STALE = 300;
+
+/** Zastępnik `n` obrazków w drodze (kropla). */
+function waitNode(n, line) {
+  if (line && line.time && Date.now() / 1000 - line.time > WAIT_STALE) return h("span", { class: "dim" }, "[obrazek niedostępny]");
+  const label = n > 1 ? `Obrazki w drodze (${n})…` : "Obrazek w drodze…";
+  return h("div", { class: "attachment image-wait-row", role: "img", "aria-label": label, title: label },
+    ...Array.from({ length: n }, () => h("span", { class: "image-wait" }, h("span", { class: "image-wait-drop" }))));
+}
+
+/** Treść wiadomości z emotikonami; w rozmowach sieci z obrazkami – znaczniki zamienione na obrazki
+ *  (obrazki w drodze – kropla; `line` – wiersz, do sprawdzenia, czy nie za stary). */
+function bodyNodes(c, body, link, line) {
   // Znacznik nadaje tylko rdzeń (plik w pamięci programu) – bez czekania na listę sieci z wtyczek: wiersz
   // wyrysowany przed jej wczytaniem (start, wtyczka uruchamiana od nowa) zostawał tekstem znacznika.
   const media = body ? MEDIA_MARK.exec(body.trim()) : null;
   if (media) return [mediaNode(media[1], media[2], link)];
-  if (!body || !body.includes("{image:") || !(imagesNet(c) || LONE_IMAGE.test(body.trim()))) return [withEmoticons(body, "chat")];
+  const marks = body && (body.includes("{image:") || body.includes("{image-wait:"));
+  if (!marks || !(imagesNet(c) || LONE_IMAGE.test(body.trim()))) return [withEmoticons(body, "chat")];
   const out = [];
   let last = 0;
-  for (const m of body.matchAll(IMAGE_MARK)) {
+  for (const m of body.matchAll(ANY_MARK)) {
     if (m.index > last) out.push(withEmoticons(body.slice(last, m.index), "chat"));
     const name = m[1];
-    out.push(h("div", { class: "attachment" },
-      chatImage(imageItem(() => invoke("chat_image", { name }), () => saveStored(name, false)))));
+    if (name) {
+      out.push(h("div", { class: "attachment" },
+        chatImage(imageItem(() => invoke("chat_image", { name }), () => saveStored(name, false)))));
+    } else {
+      out.push(waitNode((m[2].match(/\{image-wait:/g) || []).length, line));
+    }
     last = m.index + m[0].length;
   }
   if (last < body.length) out.push(withEmoticons(body.slice(last), "chat"));

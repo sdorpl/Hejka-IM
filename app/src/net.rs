@@ -312,6 +312,9 @@ pub fn connect(app: &AppHandle, account: AccountId) {
                 hejka_xmpp::Event::Retracted { peer, incoming, id } => {
                     archive_amend(&app, account, peer, *incoming, id, Amend::Retract)
                 }
+                hejka_xmpp::Event::ImagesFilled { peer, id, images } => {
+                    archive_amend(&app, account, peer, true, id, Amend::Fill(images))
+                }
                 hejka_xmpp::Event::RosterCache(cache) => {
                     let path = roster_cache_path(&app.state::<AppState>(), account);
                     // Błąd zapisu nie przeszkadza: następnym razem serwer przyśle całą listę.

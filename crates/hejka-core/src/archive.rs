@@ -72,6 +72,9 @@ pub enum Amend<'a> {
     Edit(&'a str),
     /// Wycofanie – treść usunięta.
     Retract,
+    /// Obrazki doładowane przez sieć wtyczki (od 0.9.11): znaczniki `{image-wait:<nazwa>}` zamienione
+    /// według [`crate::media::fill_waiting`]; to nie poprawka – bez znacznika `edited`.
+    Fill(&'a [(String, Option<String>)]),
 }
 
 /// Wiadomość do zapisania.
@@ -403,6 +406,9 @@ impl Archive {
                 Amend::Retract => {
                     e.body.clear();
                     e.retracted = true;
+                }
+                Amend::Fill(filled) => {
+                    e.body = crate::media::fill_waiting(&e.body, filled);
                 }
             }
             let mut new = serde_json::to_vec(&e).map_err(|err| StoreError::Corrupt {
@@ -846,6 +852,19 @@ mod tests {
         let all = ar.messages(A, "ola@x").unwrap();
         let e = all.iter().find(|e| e.mid == "o1").unwrap();
         assert!(e.edited && e.body == "na żywo!");
+        // Doładowany obrazek: znacznik oczekujący zamieniony, bez zmiany `edited`.
+        assert!(
+            ar.amend(A, "ola@x", true, "o1", Amend::Edit("x {image-wait:k1}"))
+                .unwrap()
+        );
+        let filled = [("k1".to_owned(), None)];
+        assert!(
+            ar.amend(A, "ola@x", true, "o1", Amend::Fill(&filled))
+                .unwrap()
+        );
+        let all = ar.messages(A, "ola@x").unwrap();
+        let e = all.iter().find(|e| e.mid == "o1").unwrap();
+        assert_eq!(e.body, "x [obrazek niedostępny]");
         assert!(
             std::fs::read_to_string(&file)
                 .unwrap()

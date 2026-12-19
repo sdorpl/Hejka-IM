@@ -1615,9 +1615,11 @@ impl Session {
                     .and_then(Value::as_str)
                     .ok_or("brak „body”")?;
                 let (body, truncated) = clean_message(body);
-                // API 3: obrazki w wiadomości (`images`).
+                // API 3: obrazki w wiadomości (`images`); od 0.9.11 w wiadomości od rozmówcy także
+                // obrazki doładowywane (`images_wait`, potem akcja `message-images`).
                 let clean = body;
-                let body = self.with_images(args, &clean)?;
+                let own = self.v2() && args.get("sent").and_then(Value::as_bool) == Some(true);
+                let body = self.with_images_wait(args, &clean, !own)?;
                 if body.trim().is_empty() {
                     return Ok(());
                 }
@@ -2053,6 +2055,7 @@ impl Session {
             "message-correct" | "message-retract" | "message-react" | "history-message"
             | "history-done" | "own-status" | "random-get" => self.change_action(name, args)?,
             "history-page" => self.history_page(args)?,
+            "message-images" => self.message_images(args)?,
             "open" | "open-url" => self.open_action(name, args)?,
             "dialog-close" => {
                 let request = u32_arg(args, "request").ok_or("brak „request”")?;

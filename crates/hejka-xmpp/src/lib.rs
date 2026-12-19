@@ -735,6 +735,15 @@ pub enum Event {
         replaces: String,
         body: String,
     },
+    /// Obrazki wiadomości `id` od rozmówcy `peer` doładowane przez sieć wtyczki (od 0.9.11): każda
+    /// para – nazwa ze znacznika `{image-wait:<nazwa>}` i plik obrazka zapisany przez program
+    /// (`None` – obrazek nie przyszedł). Treść wiersza zmienia
+    /// `hejka_core::media::fill_waiting`; to nie poprawka (bez znacznika „poprawiona”).
+    ImagesFilled {
+        peer: String,
+        id: String,
+        images: Vec<(String, Option<String>)>,
+    },
     /// Wycofana wiadomość `id` (XEP-0424, [`Extras::retraction`]).
     Retracted {
         peer: String,
