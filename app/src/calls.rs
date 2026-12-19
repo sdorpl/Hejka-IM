@@ -305,7 +305,7 @@ pub fn answer_ringing(app: &AppHandle, accept: bool) {
         .map(|c| c.id);
     let Some(id) = id else { return };
     let r = if accept {
-        call_accept(app.clone(), app.state::<Calls>(), id)
+        accept_call(app, id)
     } else {
         call_hangup(app.clone(), app.state::<Calls>(), id)
     };
@@ -347,8 +347,16 @@ fn send(app: &AppHandle, c: &CallInfo, cmd: Command) -> Result<(), String> {
 // ---------------------------------------------------------------- komendy
 
 /// Rozpoczęcie rozmowy z kontaktem (okno rozmów, menu kontaktu).
+///
+/// Komenda asynchroniczna, jak każda otwierająca okno: synchroniczna działa w wątku głównym, a na
+/// Windows WebView2 tworzone stamtąd się zakleszcza (okno zostaje białym prostokątem bez ramki).
 #[tauri::command]
-pub fn call_start(app: AppHandle, account: u32, jid: String, video: bool) -> Result<u64, String> {
+pub async fn call_start(
+    app: AppHandle,
+    account: u32,
+    jid: String,
+    video: bool,
+) -> Result<u64, String> {
     let state = app.state::<AppState>();
     let account_id = crate::net::account_id(&state, account)?;
     // Sieć wtyczki – tylko z funkcją `calls` (sygnalizację przenosi wtyczka, media – to okno).
@@ -433,16 +441,20 @@ fn ring_timeout(app: &AppHandle, id: u64) {
     }
 }
 
-/// Odebranie rozmowy przychodzącej – okno rozmowy.
+/// Odebranie rozmowy przychodzącej – okno rozmowy (asynchronicznie, jak [`call_start`]).
 #[tauri::command]
-pub fn call_accept(app: AppHandle, calls: State<'_, Calls>, id: u64) -> Result<(), String> {
-    let c = current(&calls, id)?;
+pub async fn call_accept(app: AppHandle, id: u64) -> Result<(), String> {
+    accept_call(&app, id)
+}
+
+/// Odebranie rozmowy `id`: stan „łączenie” i okno rozmowy.
+fn accept_call(app: &AppHandle, id: u64) -> Result<(), String> {
+    let c = current(&app.state::<Calls>(), id)?;
     if !c.incoming || c.state != CallState::Ringing {
         return Err("Tej rozmowy nie można już odebrać".into());
     }
-    set_state(&app, CallState::Connecting);
-    open_window(&app)?;
-    Ok(())
+    set_state(app, CallState::Connecting);
+    open_window(app)
 }
 
 /// Odrzucenie albo zakończenie rozmowy.
