@@ -90,8 +90,12 @@ Oznaczenia: ✅ jest, ◐ częściowo, ☐ do zrobienia, ✖ pomijamy (powód w 
 - ✅ Połączenie w aplikacji (komendy, stan konta w oknie) – zrobione w etapie 1.
 - ✅ `tools/build-linux.sh` (na podstawie AQQ-RS): wymagania, zgodność wersji `Cargo.toml` i `tauri.conf.json`,
   bramka, wydanie, pakiety w `target/dist/` (`.deb`, `.tar.gz` z `bin`/`share`, AppImage przez pakowacz Tauri –
-  z GStreamerem i jego wtyczkami oraz próbą uruchomienia paczki pod Xvfb od 2026-12-13), test okna, `--install`
-  do `~/.local`. Wpis menu `packaging/linux/hejka-im.desktop` (bez przejmowania adresów
+  z GStreamerem i jego wtyczkami oraz próbą uruchomienia paczki pod Xvfb od 2026-12-13; RPM dla Fedory
+  `hejka-im-<wersja>-1.x86_64.rpm` przez pakowacz Tauri od 2026-12-19 – zależności `webkit2gtk4.1`, `gtk3`,
+  zasobnik, GStreamer, zalecane `gtk-layer-shell` i wtyczki rozmów; także w wydaniu na GitHubie), test okna,
+  `--install` do `~/.local`. AppImage (2026-12-19): program uruchomiony z AppImage (zmienna `APPIMAGE`) ustawia
+  przy starcie `WEBKIT_DISABLE_DMABUF_RENDERER=1`, gdy użytkownik jej nie ustawił – naprawia zacinanie okien
+  (`.deb`, `.rpm`, `.tar.gz` bez zmian). Wpis menu `packaging/linux/hejka-im.desktop` (bez przejmowania adresów
   `xmpp:` – to robi Ustawienia → Powiązania).
 - ✅ `tools/build-android.sh` (APK/AAB, debug/release, wybór architektur, podpis wydania spoza repo):
   `app/gen/android` generowany i poprawiany przez skrypt (uprawnienia `ACCESS_NETWORK_STATE`,

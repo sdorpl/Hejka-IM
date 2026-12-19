@@ -6,6 +6,18 @@ Licencja: GPL-3.0-or-later (`LICENSE`).
 
 Stan prac i kolejność etapów: `docs/PLAN.md`; ustalenia o zachowaniu okien: `docs/ANALIZA.md`.
 
+## Instalacja
+
+Paczki są w wydaniach na GitHubie (https://github.com/sdorpl/Hejka-IM/releases):
+
+- **Debian, Ubuntu, Mint:** `sudo apt install ./hejka-im_<wersja>_amd64.deb`
+- **Fedora (i inne dystrybucje z RPM):** `sudo dnf install ./hejka-im-<wersja>-1.x86_64.rpm`
+- **Inne Linuksy:** `Hejka-IM_<wersja>_amd64.AppImage` (`chmod +x`, uruchomienie bez instalacji) albo archiwum
+  `hejka-im-<wersja>-linux-x86_64.tar.gz`. AppImage sam wyłącza renderowanie WebKitGTK przez DMA-BUF
+  (`WEBKIT_DISABLE_DMABUF_RENDERER=1`, gdy zmienna nie jest ustawiona) – bez tego okna potrafiły się zacinać.
+- **Windows:** instalator `hejka-im-<wersja>-windows-x86_64-setup.exe` albo `.zip`.
+- **Android:** APK `_arm` (telefony) albo `_x86_64` (emulator).
+
 ## Budowa
 
 Wymagania (Linux): Rust ≥ 1.88, WebKitGTK 4.1 i biblioteki Tauri 2 (`libwebkit2gtk-4.1-dev`, `libgtk-3-dev`,
@@ -25,12 +37,12 @@ python3 -I tools/icon-sheet.py         # arkusz ikon wbudowanych do oceny (targe
 Pakiety dla Linuksa – całość od bramki do testu okna:
 
 ```bash
-tools/build-linux.sh [--install] [--skip-gate] [--skip-test] [--no-appimage]
+tools/build-linux.sh [--install] [--skip-gate] [--skip-test] [--no-appimage] [--no-rpm]
 ```
 
 Wynik w `target/dist/`: `hejka-im_<wersja>_amd64.deb`, archiwum `hejka-im-<wersja>-linux-x86_64.tar.gz`
-i `Hejka-IM_<wersja>_amd64.AppImage` (AppImage wymaga `tauri-cli`; przy pierwszej budowie pakowacz pobiera
-`linuxdeploy`). `--install` kopiuje program, wpis menu i ikonę do `~/.local` (bez sudo).
+`Hejka-IM_<wersja>_amd64.AppImage` i `hejka-im-<wersja>-1.x86_64.rpm` dla Fedory (AppImage i RPM wymagają
+`tauri-cli`; przy pierwszej budowie pakowacz pobiera `linuxdeploy`; RPM powstaje bez `rpmbuild`). `--install` kopiuje program, wpis menu i ikonę do `~/.local` (bez sudo).
 
 Windows x86_64 – kompilacja skrośna na Linuksie: `tools/build-windows.sh` (`cargo-xwin`, LLVM: `clang`,
 `llvm-ar`, `makensis` z pakietu `nsis`); wynik `target/dist/hejka-im-<wersja>-windows-x86_64.zip` z jednym
