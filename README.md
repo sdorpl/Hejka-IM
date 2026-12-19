@@ -1,7 +1,10 @@
 # Hejka IM
 
 Komunikator Jabber/XMPP w Ruście, wzorowany na AQQ 3.0. Funkcje są odwzorowane 1:1 w zachowaniu, wygląd ma własne
-grafiki. Działa na Linuksie, Windows i Androidzie (Tauri 2). Sieć Gadu-Gadu – jako dodatek (wtyczka WebAssembly, protokół GG 11).
+grafiki. Działa na Linuksie, Windows i Androidzie (Tauri 2). Inne sieci – jako dodatki (wtyczki WebAssembly): Gadu-Gadu
+(protokół GG 11, `../Hejka-GG`), Discord (`../Hejka-Discord`), IRC (`../Hejka-IRC`); wysyłka plików przez Gofile
+(`../Hejka-IM-Gofile`). Autorzy dodatków: `docs/DODATKI.md` (format paczek, skórki) i Hejka-IM-SDK (API wtyczek).
+Strona projektu: https://hejka-im.github.io/.
 Licencja: GPL-3.0-or-later (`LICENSE`). Szyfrowanie OMEMO korzysta z libsignal (AGPL-3.0-only), więc program
 w całości podlega warunkom AGPL-3.0 (GPL-3.0 §13 pozwala na takie połączenie).
 
