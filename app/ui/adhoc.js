@@ -23,10 +23,12 @@ const view = {
 const status = (t) => { $("#status").textContent = t; };
 const same = (p, c) => c && p.jid === c.jid && p.node === c.node;
 
+// Uwagi i lista komend – szablony Lit (lit.js).
 function notes(list) {
-  const box = $("#notes");
-  if (!list.length) return box.replaceChildren(h("p", { class: "wait" }, "Brak dodatkowej informacji."));
-  box.replaceChildren(...list.map((n) => h("p", { class: n.kind }, n.text)));
+  const { html, render, repeat } = Lit;
+  render(list.length
+    ? repeat(list, (_, i) => i, (n) => html`<p class=${n.kind}>${n.text}</p>`)
+    : html`<p class="wait">Brak dodatkowej informacji.</p>`, $("#notes"));
 }
 
 function buttons() {
@@ -45,12 +47,13 @@ function reset() {
 }
 
 function renderCommands() {
-  $("#commands").replaceChildren(...view.commands.map((c, i) => h("li", {
-    class: i === view.picked ? "picked" : null,
-    title: c.node,
-    onclick: () => { view.picked = i; renderCommands(); buttons(); },
-    onopen: () => { view.picked = i; renderCommands(); execute(); },
-  }, c.name || c.node)));
+  const { html, render, repeat, nothing } = Lit;
+  render(repeat(view.commands, (c, i) => `${c.jid}\0${c.node}\0${i}`, (c, i) => html`<li
+    class=${i === view.picked ? "picked" : nothing}
+    title=${c.node}
+    @click=${() => { view.picked = i; renderCommands(); buttons(); if (Hejka.openEvent() === "click") execute(); }}
+    @dblclick=${() => { if (Hejka.openEvent() === "dblclick") { view.picked = i; renderCommands(); execute(); } }}
+    >${c.name || c.node}</li>`), $("#commands"));
 }
 
 async function send(action, answer) {
@@ -170,6 +173,7 @@ async function start(t) {
   }
 }
 
+notes([]);
 listen("service-target", start);
 invoke("service_target", { window: "adhoc" }).then(start).catch(notice);
 

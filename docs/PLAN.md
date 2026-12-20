@@ -3232,9 +3232,11 @@ Jeden kod z komputerami; różnice okien w `app/src/platform.rs`, opis budowy i 
        - ☐ `search.js` (10) – katalogi i wyniki; ☐ `transfers.js` (9) – lista transferów (często odświeżana –
          największy zysk z `repeat`); ☐ `news-sources.js` (7); ☐ `addon-install.js` (7); ☐ `disco.js` (6) –
          drzewo usług; ☐ `archive.js` (6) – lista rozmów i wiadomości (wiadomości przez `fragment()`);
-         ☐ `impexp.js` (5); ☐ `appearance.js` (5); ☐ `register.js` (4); ☐ `favorites.js` (4); ☐ `console.js` (4);
-         ☐ `adhoc.js` (4); ☐ `plugins.js` (4); ☐ `vcard.js` (3); ☐ `tasks.js` (3); ☐ `room-config.js` (3);
-         ☐ `profile-avatar.js` (3); ☐ `delivery.js` (2); ☐ `room-join.js`, `room-create.js` (1); ☐ `popup.js` (1).
+         ✅ `impexp.js` (5); ✅ `appearance.js` (5); ✅ `register.js` (4); ✅ `favorites.js` (4); ✅ `console.js` (4);
+         ✅ `adhoc.js` (4); ☐ `plugins.js` (4); ✅ `vcard.js` (3); ✅ `tasks.js` (3); ✅ `room-config.js` (3);
+         ✅ `profile-avatar.js` (3); ✅ `delivery.js` (2); ✅ `room-join.js`, `room-create.js` (1); ✖ `popup.js` (1) – sam szablon skórki `toast` (`fragment()`), zostaje.
+         Przepisane 2026-12-20 (gałąź `lit`): listy przez `repeat`, pasek „Wyślij jako” w `delivery.js` z formami
+         wtyczek w jednym szablonie; pojedyncze komunikaty w `#form` (wypełnia `forms.js`) zostają na `h()`.
        - ☐ `ringing.js` (15) – okienko połączenia przychodzącego (desktop) i ekran na telefonie.
     3. Okna średnie:
        - ☐ `addons.js` (51) – lista dodatków i karta wtyczki (`render`, `renderPlugin`).

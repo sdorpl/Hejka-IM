@@ -3,7 +3,7 @@
 // na serwer, „Zakończ” zamyka okno. Teksty pozycji pochodzą z pliku – tylko textContent (Hejka.h).
 "use strict";
 
-const { invoke, $, h, notice } = Hejka;
+const { invoke, $, notice } = Hejka;
 const appWindow = window.__TAURI__.window.getCurrentWindow();
 
 const STATES = {
@@ -29,12 +29,15 @@ async function load() {
   $("#title").textContent = `${v.title} – konto ${Hejka.accountShort(v.account)}`;
   $("#progress").max = Math.max(1, v.total);
   $("#progress").value = v.done;
-  $("#tasks").replaceChildren(...v.tasks.map((t) => {
+  // Lista zadań – szablon Lit (lit.js).
+  const { html, render, repeat } = Lit;
+  render(repeat(v.tasks, (t, i) => `${i}\0${t.text}`, (t) => {
     const [label, cls] = STATES[t.state] || [t.state, ""];
-    return h("li", { class: `task ${t.state}` },
-      h("div", { class: "task-text" }, t.text),
-      h("div", { class: `task-state ${cls}` }, label));
-  }));
+    return html`<li class=${`task ${t.state}`}>
+      <div class="task-text">${t.text}</div>
+      <div class=${`task-state ${cls}`}>${label}</div>
+    </li>`;
+  }), $("#tasks"));
   const failed = v.tasks.filter((t) => t.state === "failed").length;
   $("#summary").textContent = v.finished
     ? `Wykonano ${v.done - failed} z ${v.total}${failed ? `, ${failed} bez potwierdzenia` : ""}.`

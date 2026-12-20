@@ -35,19 +35,22 @@ const TABS = {
 
 const view = { tab: "import", picked: 0, accounts: [] };
 
+// Lista możliwości i kont – szablony Lit (lit.js).
 function render() {
+  const { html, render: draw, repeat, nothing } = Lit;
   const tab = TABS[view.tab];
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === view.tab));
   $("#lead").textContent = tab.lead;
   $("#run").textContent = tab.run;
-  $("#options").replaceChildren(...tab.options.map((o, i) => h("li", {
-    class: i === view.picked ? "picked" : null,
-    onclick: () => { view.picked = i; render(); },
-    onopen: () => { view.picked = i; run(); },
-  }, h("b", {}, o.label), h("div", { class: "dim" }, o.desc))));
+  draw(repeat(tab.options, (o) => `${view.tab}:${o.id}`, (o, i) => html`<li
+    class=${i === view.picked ? "picked" : nothing}
+    @click=${() => { view.picked = i; render(); if (Hejka.openEvent() === "click") run(); }}
+    @dblclick=${() => { if (Hejka.openEvent() === "dblclick") { view.picked = i; run(); } }}
+    ><b>${o.label}</b><div class="dim">${o.desc}</div></li>`), $("#options"));
 }
 
 async function loadAccounts() {
+  const { html, render: draw, repeat } = Lit;
   try {
     view.accounts = await invoke("accounts_list");
   } catch (e) {
@@ -55,7 +58,9 @@ async function loadAccounts() {
   }
   const sel = $("#account");
   const before = sel.value;
-  sel.replaceChildren(...view.accounts.map((a) => h("option", { value: a.id, selected: String(a.id) === before }, Hejka.accountName(a.jid))));
+  draw(repeat(view.accounts, (a) => a.id, (a) =>
+    html`<option value=${a.id} ?selected=${String(a.id) === before}>${Hejka.accountName(a.jid)}</option>`), sel);
+  if (before && view.accounts.some((a) => String(a.id) === before)) sel.value = before;
   $("#account-row").hidden = view.accounts.length < 2;
 }
 

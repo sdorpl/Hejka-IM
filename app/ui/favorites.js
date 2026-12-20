@@ -3,17 +3,20 @@
 // (rdzeń sprawdza adresy i pseudonimy, błędne wpisy odrzuca).
 "use strict";
 
-const { invoke, listen, $, h, notice } = Hejka;
+const { invoke, listen, $, notice } = Hejka;
 const appWindow = window.__TAURI__.window.getCurrentWindow();
 
 const view = { rooms: [], picked: -1 };
 const FIELDS = ["name", "room", "nick"];
 
+// Lista ulubionych pokoi – szablon Lit (lit.js).
 function render() {
-  $("#rooms").replaceChildren(...view.rooms.map((r, i) => h("li", {
-    class: i === view.picked ? "picked" : null, onclick: () => pick(i) },
-  h("b", {}, r.name || r.room || "Nowy pokój"), r.name ? h("span", { class: "dim" }, ` – ${r.room}`) : null,
-  r.autojoin ? h("span", { class: "dim" }, " (po połączeniu)") : null)));
+  const { html, render: draw, repeat, nothing } = Lit;
+  draw(repeat(view.rooms, (_, i) => i, (r, i) => html`<li
+    class=${i === view.picked ? "picked" : nothing}
+    @click=${() => pick(i)}><b>${r.name || r.room || "Nowy pokój"}</b>${r.name
+      ? html`<span class="dim"> – ${r.room}</span>` : nothing}${r.autojoin
+      ? html`<span class="dim"> (po połączeniu)</span>` : nothing}</li>`), $("#rooms"));
   $("#remove").disabled = view.picked < 0;
   $("#edit").disabled = view.picked < 0;
 }

@@ -21,12 +21,15 @@ function show(page) {
   $("#unregister").disabled = !(page === "form" && view.registered);
 }
 
+// Lista transportów – szablon Lit (lit.js).
 function renderGateways() {
-  $("#gateways").replaceChildren(...view.gateways.map((g) => h("li", {
-    class: g.jid === $("#gateway").value ? "picked" : null,
-    onclick: () => { $("#gateway").value = g.jid; renderGateways(); },
-    onopen: () => { $("#gateway").value = g.jid; openForm(g.jid); },
-  }, g.name || g.jid, g.name ? h("span", { class: "dim" }, ` – ${g.jid}`) : null)));
+  const { html, render, repeat, nothing } = Lit;
+  const picked = $("#gateway").value;
+  render(repeat(view.gateways, (g) => g.jid, (g) => html`<li
+    class=${g.jid === picked ? "picked" : nothing}
+    @click=${() => { $("#gateway").value = g.jid; renderGateways(); if (Hejka.openEvent() === "click") openForm(g.jid); }}
+    @dblclick=${() => { if (Hejka.openEvent() === "dblclick") { $("#gateway").value = g.jid; openForm(g.jid); } }}
+    >${g.name || g.jid}${g.name ? html`<span class="dim"> – ${g.jid}</span>` : nothing}</li>`), $("#gateways"));
 }
 
 async function openForm(jid) {

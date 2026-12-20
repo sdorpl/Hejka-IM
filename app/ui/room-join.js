@@ -1,11 +1,14 @@
 // Okno „Dołącz do pokoju rozmów”: pokój, pseudonim, hasło, ostatnie wiadomości z serwera.
 "use strict";
 
-const { invoke, listen, $, h, notice } = Hejka;
+const { invoke, listen, $, notice } = Hejka;
 const appWindow = window.__TAURI__.window.getCurrentWindow();
 
+// Lista kont – szablon Lit (lit.js).
 function fillAccounts(accounts, pick) {
-  $("#account").replaceChildren(...accounts.map(([id, jid]) => h("option", { value: id, selected: id === pick }, Hejka.accountName(jid))));
+  const { html, render, repeat } = Lit;
+  render(repeat(accounts, ([id]) => id, ([id, jid]) =>
+    html`<option value=${id} ?selected=${id === pick}>${Hejka.accountName(jid)}</option>`), $("#account"));
   $("#account-pick").hidden = accounts.length < 2;
 }
 

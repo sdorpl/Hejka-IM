@@ -3,7 +3,7 @@
 // i rozsyła „skin-changed” – okna przeliczają skórkę bez restartu).
 "use strict";
 
-const { invoke, listen, $, h, notice } = Hejka;
+const { invoke, listen, $, notice } = Hejka;
 const appWindow = window.__TAURI__.window.getCurrentWindow();
 const SLIDERS = ["hue", "saturation", "brightness"];
 const view = { saved: null, draft: null };
@@ -58,23 +58,20 @@ async function load() {
   render();
 }
 
-/** Pola zakładki „Aktywna skórka” z opisu skórki: włącz / wyłącz albo lista wyboru. */
+/** Pola zakładki „Aktywna skórka” z opisu skórki: włącz / wyłącz albo lista wyboru (szablon Lit). */
 function buildSkinOptions() {
-  const box = $("#skin-options");
-  box.replaceChildren(...view.skinOptions.map((o) => {
+  const { html, render: draw, repeat } = Lit;
+  draw(repeat(view.skinOptions, (o) => o.id, (o) => {
     if (o.type === "bool") {
-      const input = h("input", { type: "checkbox", "data-skin-opt": o.id });
-      input.addEventListener("change", () => { view.draft.skin[o.id] = input.checked; render(); });
-      return h("label", { class: "check" }, input, ` ${o.label}`);
+      return html`<label class="check"><input type="checkbox" data-skin-opt=${o.id}
+        @change=${(ev) => { view.draft.skin[o.id] = ev.target.checked; render(); }}> ${o.label}</label>`;
     }
-    const select = h("select", { "data-skin-opt": o.id },
-      o.choices.map(([id, label]) => h("option", { value: id }, label)));
-    select.addEventListener("change", () => {
-      if (o.choices.some(([id]) => id === select.value)) view.draft.skin[o.id] = select.value;
-      render();
-    });
-    return h("label", { class: "choice" }, `${o.label} `, select);
-  }));
+    return html`<label class="choice">${o.label} <select data-skin-opt=${o.id}
+      @change=${(ev) => {
+        if (o.choices.some(([id]) => id === ev.target.value)) view.draft.skin[o.id] = ev.target.value;
+        render();
+      }}>${repeat(o.choices, ([id]) => id, ([id, label]) => html`<option value=${id}>${label}</option>`)}</select></label>`;
+  }), $("#skin-options"));
   $("#skin-options-none").hidden = view.skinOptions.length > 0;
 }
 

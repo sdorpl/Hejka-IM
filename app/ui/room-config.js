@@ -26,17 +26,17 @@ function renderForm(form) {
 
 // ------------------------------------------------------------------ powiązania
 
+// Lista powiązań – szablon Lit (lit.js).
 function renderAff() {
-  const items = [];
-  for (const [a, title] of AFF) {
-    items.push(h("li", { class: "head" }, title));
-    for (const jid of view.aff[a] || []) {
+  const { html, render, repeat, nothing } = Lit;
+  render(repeat(AFF, ([a]) => a, ([a, title]) => html`
+    <li class="head">${title}</li>
+    ${repeat(view.aff[a] || [], (jid) => jid, (jid) => {
       const picked = view.picked && view.picked.jid === jid && view.picked.affiliation === a;
-      items.push(h("li", { class: picked ? "picked" : null,
-        onclick: () => { view.picked = { jid, affiliation: a }; renderAff(); } }, jid));
-    }
-  }
-  $("#aff-list").replaceChildren(...items);
+      return html`<li class=${picked ? "picked" : nothing}
+        @click=${() => { view.picked = { jid, affiliation: a }; renderAff(); }}>${jid}</li>`;
+    })}
+  `), $("#aff-list"));
 }
 
 function changeAff(jid, affiliation) {
