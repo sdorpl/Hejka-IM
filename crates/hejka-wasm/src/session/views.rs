@@ -8,6 +8,12 @@
 //! `view-close`. Zdarzenia: `view-event` (przycisk, wybrany element listy albo wiersz tabeli,
 //! wartości pól) i `view-closed` (zamknięte przez użytkownika). Odpowiedź z okna jest obca: sesja
 //! przyjmuje tylko przyciski i elementy z treści otwartego widoku.
+//!
+//! Od 0.9.15: blok `section` (tytuł) dzieli widok na sekcje – okno pokazuje je z nawigacją z boku
+//! (np. ustawienia serwera), do [`MAX_BLOCKS`] bloków; pole z `options` (wybór z listy) albo
+//! `check` (przełącznik, wartość „1” albo pusta), pole z `send: true` wysyła `view-event`
+//! z `field` od razu po zmianie; przycisk z `danger: true` – w kolorze ostrzeżenia. Starszy
+//! program odrzuca blok `section` – wtyczka sprawdza wersję programu.
 
 use std::collections::{HashMap, HashSet};
 
@@ -20,7 +26,11 @@ use super::dialog::{dialog_image, line, lines, valid_field_name};
 /// Najwięcej otwartych widoków jednej sesji (konta).
 pub const MAX_VIEWS: usize = 4;
 /// Najwięcej bloków w widoku.
-pub const MAX_BLOCKS: usize = 24;
+pub const MAX_BLOCKS: usize = 64;
+/// Najwięcej pól całego widoku (pola są w kilku blokach, np. w sekcjach).
+pub const MAX_VIEW_VALUES: usize = 32;
+/// Najwięcej pozycji wyboru pola.
+pub const MAX_VIEW_OPTIONS: usize = 50;
 /// Najwięcej elementów listy i wierszy tabeli.
 pub const MAX_ITEMS: usize = 200;
 pub const MAX_VIEW_ROWS: usize = 500;
@@ -53,6 +63,10 @@ pub struct View {
     items: HashMap<String, HashSet<String>>,
     /// Pola: nazwa → najdłuższa wartość.
     fields: HashMap<String, usize>,
+    /// Pola wyboru i przełączniki: nazwa → dozwolone wartości.
+    choices: HashMap<String, HashSet<String>>,
+    /// Pola wysyłane od razu po zmianie (`send`).
+    sends: HashSet<String>,
 }
 
 fn id_of(v: &Value, key: &str, what: &str) -> Result<String, String> {
@@ -87,6 +101,8 @@ impl View {
             buttons: HashSet::new(),
             items: HashMap::new(),
             fields: HashMap::new(),
+            choices: HashMap::new(),
+            sends: HashSet::new(),
         };
         let mut ids: HashSet<String> = HashSet::new();
         let (mut images, mut image_bytes) = (0usize, 0usize);
@@ -115,6 +131,13 @@ impl View {
                 Ok(id)
             };
             let view_block = match kind {
+                "section" => {
+                    let title = line(b, "title", MAX_VIEW_LABEL);
+                    if title.is_empty() {
+                        return Err("sekcja: brak „title”".into());
+                    }
+                    json!({ "kind": "section", "title": title })
+                }
                 "text" => {
                     let style = match b.get("style").and_then(Value::as_str) {
                         None | Some("normal") => "normal",
@@ -224,13 +247,60 @@ impl View {
                         if v.fields.insert(name.clone(), max).is_some() {
                             return Err(format!("pole „{name}” powtórzone"));
                         }
+                        if v.fields.len() > MAX_VIEW_VALUES {
+                            return Err(format!("widok: najwięcej {MAX_VIEW_VALUES} pól"));
+                        }
+                        let value = f
+                            .get("value")
+                            .and_then(Value::as_str)
+                            .map(|t| lines(t, max))
+                            .unwrap_or_default();
+                        let check = f.get("check").and_then(Value::as_bool) == Some(true);
+                        let mut options = Vec::new();
+                        if let Some(o) = f.get("options").filter(|o| !o.is_null()) {
+                            let o = o
+                                .as_array()
+                                .filter(|o| !o.is_empty() && o.len() <= MAX_VIEW_OPTIONS)
+                                .ok_or(format!(
+                                    "pole „{name}”: „options” – od 1 do {MAX_VIEW_OPTIONS}"
+                                ))?;
+                            let mut allowed = HashSet::new();
+                            for it in o {
+                                let val = it
+                                    .get("value")
+                                    .and_then(Value::as_str)
+                                    .filter(|x| x.chars().count() <= max)
+                                    .ok_or(format!("pole „{name}”: pozycja bez „value”"))?;
+                                if !allowed.insert(val.to_owned()) {
+                                    return Err(format!("pole „{name}”: „{val}” powtórzone"));
+                                }
+                                let label = line(it, "label", MAX_VIEW_LABEL);
+                                options.push(json!({ "value": val,
+                                    "label": if label.is_empty() { val.to_owned() } else { label } }));
+                            }
+                            v.choices.insert(name.clone(), allowed);
+                        } else if check {
+                            v.choices
+                                .insert(name.clone(), ["1".to_owned(), String::new()].into());
+                        }
+                        if let Some(allowed) = v.choices.get(&name)
+                            && !allowed.contains(&value)
+                        {
+                            return Err(format!("pole „{name}”: wartość spoza wyboru"));
+                        }
+                        if f.get("send").and_then(Value::as_bool) == Some(true) {
+                            v.sends.insert(name.clone());
+                        }
                         out.push(json!({
                             "name": name,
                             "label": line(f, "label", MAX_VIEW_LABEL),
-                            "value": f.get("value").and_then(Value::as_str)
-                                .map(|t| lines(t, max)).unwrap_or_default(),
+                            "value": value,
                             "max": max,
                             "multiline": f.get("multiline").and_then(Value::as_bool) == Some(true),
+                            "options": if options.is_empty() { Value::Null } else { json!(options) },
+                            "check": check && options.is_empty(),
+                            "send": v.sends.contains(&name),
+                            "description": line(f, "description", MAX_VIEW_DESC),
                         }));
                     }
                     json!({ "kind": "fields", "fields": out })
@@ -243,13 +313,15 @@ impl View {
                         if label.is_empty() || !v.buttons.insert(id.clone()) {
                             return Err(format!("przycisk „{id}”: brak „label” albo powtórzony"));
                         }
-                        out.push(json!({ "id": id, "label": label }));
+                        let danger = btn.get("danger").and_then(Value::as_bool) == Some(true);
+                        out.push(json!({ "id": id, "label": label, "danger": danger }));
                     }
                     json!({ "kind": "buttons", "buttons": out })
                 }
                 _ => {
                     return Err(
-                        "blok: „kind” – text, list, table, images, fields albo buttons".into(),
+                        "blok: „kind” – section, text, list, table, images, fields albo buttons"
+                            .into(),
                     );
                 }
             };
@@ -269,10 +341,24 @@ impl View {
                     .get(k)
                     .ok_or(format!("nieznane pole „{}”", contact::clean_text(k, 32)))?;
                 let t = val.as_str().ok_or("wartość pola – tekst")?;
+                if self.choices.get(k).is_some_and(|c| !c.contains(t)) {
+                    return Err("wartość pola spoza wyboru".into());
+                }
                 values.insert(k.clone(), Value::String(lines(t, *max)));
             }
         }
         let mut ev = json!({ "view": id, "values": values });
+        if let Some(f) = data.get("field").filter(|f| !f.is_null()) {
+            let f = f.as_str().filter(|f| self.sends.contains(*f));
+            let f = f.ok_or("pole bez „send”")?;
+            if data.get("action").is_some_and(|a| !a.is_null())
+                || data.get("item").is_some_and(|i| !i.is_null())
+            {
+                return Err("działanie widoku: pole albo przycisk albo element".into());
+            }
+            ev["field"] = json!(f);
+            return Ok(ev);
+        }
         match (data.get("action").and_then(Value::as_str), data.get("item")) {
             (Some(a), None) if self.buttons.contains(a) => ev["action"] = json!(a),
             (None, Some(Value::String(item))) => {
@@ -339,6 +425,98 @@ impl Session {
             for id in ids {
                 let _ = host.view(&id, None);
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn view(blocks: Value) -> Result<View, String> {
+        View::parse(&json!({ "view": "s", "title": "Serwer", "blocks": blocks })).map(|(_, v)| v)
+    }
+
+    /// Sekcje, wybór, przełącznik, pole wysyłane po zmianie, przycisk ostrzegawczy (od 0.9.15).
+    #[test]
+    fn sections_choices_switches_and_sent_fields() {
+        let v = view(json!([
+            { "kind": "section", "title": "Powiadomienia" },
+            { "kind": "fields", "fields": [
+                { "name": "level", "label": "Powiadomienia", "value": "mentions", "send": true,
+                  "options": [{ "value": "all", "label": "Wszystkie" }, { "value": "mentions" }] },
+                { "name": "mute", "check": true, "value": "", "send": true },
+                { "name": "nick", "value": "Ola" }
+            ] },
+            { "kind": "section", "title": "Opuść" },
+            { "kind": "buttons", "buttons": [{ "id": "leave", "label": "Opuść serwer", "danger": true }] }
+        ]))
+        .unwrap();
+        let b = &v.view["blocks"];
+        assert_eq!(b[0], json!({ "kind": "section", "title": "Powiadomienia" }));
+        assert_eq!(
+            b[1]["fields"][0]["options"][1],
+            json!({ "value": "mentions", "label": "mentions" })
+        );
+        assert_eq!(
+            (
+                b[1]["fields"][1]["check"].as_bool(),
+                b[1]["fields"][2]["send"].as_bool()
+            ),
+            (Some(true), Some(false))
+        );
+        assert_eq!(b[3]["buttons"][0]["danger"], true);
+        // Zmiana pola z `send` – zdarzenie z `field`.
+        let ev = v
+            .event(
+                "s",
+                &json!({ "field": "mute", "values": { "mute": "1", "level": "all", "nick": "x" } }),
+            )
+            .unwrap();
+        assert_eq!(
+            ev,
+            json!({ "view": "s", "field": "mute",
+            "values": { "mute": "1", "level": "all", "nick": "x" } })
+        );
+        // Pole bez `send`, wartość spoza wyboru, pole razem z przyciskiem – odrzucone.
+        assert!(
+            v.event("s", &json!({ "field": "nick", "values": {} }))
+                .is_err()
+        );
+        assert!(
+            v.event(
+                "s",
+                &json!({ "action": "leave", "values": { "level": "zle" } })
+            )
+            .is_err()
+        );
+        assert!(
+            v.event(
+                "s",
+                &json!({ "action": "leave", "values": { "mute": "tak" } })
+            )
+            .is_err()
+        );
+        assert!(
+            v.event(
+                "s",
+                &json!({ "field": "mute", "action": "leave", "values": {} })
+            )
+            .is_err()
+        );
+        assert!(
+            v.event("s", &json!({ "action": "leave", "values": {} }))
+                .is_ok()
+        );
+        // Złe opisy: sekcja bez tytułu, wartość spoza wyboru, pusty wybór, powtórzona pozycja.
+        for bad in [
+            json!([{ "kind": "section" }]),
+            json!([{ "kind": "fields", "fields": [{ "name": "a", "value": "x", "options": [{ "value": "y" }] }] }]),
+            json!([{ "kind": "fields", "fields": [{ "name": "a", "options": [] }] }]),
+            json!([{ "kind": "fields", "fields": [{ "name": "a", "value": "y", "options": [{ "value": "y" }, { "value": "y" }] }] }]),
+            json!([{ "kind": "fields", "fields": [{ "name": "a", "check": true, "value": "tak" }] }]),
+        ] {
+            assert!(view(bad.clone()).is_err(), "{bad}");
         }
     }
 }

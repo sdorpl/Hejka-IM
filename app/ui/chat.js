@@ -177,7 +177,6 @@ function lineNode(c, line, prev, link, group) {
 // Odpowiedzi, poprawki, wycofanie, reakcje – rozmowy z kontaktem, a od 0.9.6 także konferencje sieci
 // z wtyczki z tymi funkcjami (odpowiedzi od 0.9.14); każde włączane w Ustawieniach.
 
-const REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
 /** Polecenia włączonych wtyczek (`plugin_ui`) – wczytuje je `loadPluginTools` niżej. */
 let pluginCommands = [];
 /** Rozszerzenie rozmów włączone w ustawieniach; z rozmową `c` sieci wtyczki – także gdy sieć ma
@@ -213,14 +212,29 @@ function reactionsNode(c, line) {
   const counts = new Map();
   for (const r of all) counts.set(r, (counts.get(r) || 0) + 1);
   const mine = new Set(line.my_reactions || []);
+  const can = reactable(c, line);
   return h("div", { class: "msg-reactions" }, [...counts].map(([r, n]) => h("button", {
-    type: "button", class: mine.has(r) ? "mine" : "", disabled: !chatOpt("reactions", c) || line.history,
+    type: "button", class: mine.has(r) ? "mine" : "", disabled: !can,
     title: mine.has(r) ? "Wycofaj reakcję" : "Dodaj reakcję",
     onclick: () => react(c, line, r),
-  }, n > 1 ? `${r} ${n}` : r)));
+  }, n > 1 ? `${r} ${n}` : r)),
+  // Szybkie dodanie innej reakcji (wzór: Discord) – okno wyboru.
+  can ? h("button", { type: "button", class: "react-add", title: "Dodaj reakcję",
+    onclick: () => pickReaction(c, line) }, "☺+") : null);
+}
+
+/** Można reagować: wiersz bieżący albo z historii sieci z identyfikatorem wiadomości (od 0.9.15). */
+const reactable = (c, line) => chatOpt("reactions", c) && !line.retracted && !line.system
+  && (!line.history || !!line.has_id);
+
+/** Okno wyboru reakcji dla wiersza. */
+function pickReaction(c, line) {
+  HejkaReactions.picker((r) => react(c, line, r), line.my_reactions || []);
 }
 
 function react(c, line, reaction) {
+  // Dodanie (nie wycofanie) liczy się do „Często używane”.
+  if (!(line.my_reactions || []).includes(reaction)) HejkaReactions.record(reaction);
   invoke("chat_react", { account: c.account, jid: c.jid, line: line.id, reaction }).catch(notice);
 }
 
@@ -242,18 +256,12 @@ function lineMenu(c, line, ev) {
   ev.preventDefault();
   const live = !line.history && !line.retracted;
   const own = !line.incoming && live;
-  // Nowy interfejs telefonu: arkusz akcji z reakcjami w pierwszym rzędzie zamiast podmenu „Reakcja”.
-  const sheet = Hejka.touch.modern();
-  const reactions = REACTIONS.map((r) => ({
+  // Szybkie reakcje (wzór: Discord): rząd najczęściej używanych emoji nad pozycjami menu (komputer i telefon),
+  // na końcu „☺+” – okno wyboru z wyszukiwaniem (także `:nazwa:` własnego emoji serwera sieci wtyczki).
+  const reactions = [...HejkaReactions.frequent(5).map((r) => ({
     label: r, checked: (line.my_reactions || []).includes(r), action: () => react(c, line, r),
-  }));
-  // Dowolna reakcja (od 0.9.14): inne emoji albo `:nazwa:` – własne emoji serwera sieci wtyczki (np. Discord).
-  const other = { label: "Inna reakcja…", action: async () => {
-    const v = await ask({ title: "Reakcja", fields: [
-      { name: "r", label: "Emoji albo :nazwa: własnego emoji serwera", max: 64 }] });
-    const r = v && v.r.trim();
-    if (r) react(c, line, r);
-  } };
+  })), { label: "☺+", title: "Inna reakcja", action: () => pickReaction(c, line) }];
+  const other = { label: "Inna reakcja…", action: () => pickReaction(c, line) };
   const items = [
     chatOpt("replies", c) && live ? { label: "Odpowiedz", icon: "message", quick: true,
       action: () => startCompose(c, line, "reply") } : undefined,
@@ -264,8 +272,7 @@ function lineMenu(c, line, ev) {
         invoke("chat_retract", { account: c.account, jid: c.jid, line: line.id }).catch(notice);
       }
     } } : undefined,
-    chatOpt("reactions", c) && live && !sheet ? { label: "Reakcja", sub: [...reactions, null, other] } : undefined,
-    chatOpt("reactions", c) && live && sheet ? other : undefined,
+    reactable(c, line) ? other : undefined,
   ].filter(Boolean);
   if (!line.retracted) {
     if (items.length) items.push(null);
@@ -281,7 +288,7 @@ function lineMenu(c, line, ev) {
   popup(items.filter((x, i) => x !== null || items[i - 1] !== null), ev.clientX, ev.clientY, {
     head: { name: c.room ? roomName(c, line.resource) || "?" : line.incoming ? c.name || c.jid : "Ja", sub: `${smartDate(line.time)} ${time(line.time)}`.trim(),
       desc: line.retracted ? "" : line.body || "" },
-    chips: sheet && chatOpt("reactions", c) && live ? reactions : null,
+    chips: reactable(c, line) ? reactions : null,
   });
 }
 

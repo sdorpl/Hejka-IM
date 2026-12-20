@@ -2127,6 +2127,17 @@ commit w programie, potem w `Hejka-GG`):
      - ✅ Foldery przestrzeni – węzeł `folder` w drzewie kanałów (szyna: zwijany folder; widok „Czaty” – nagłówek),
        bez nowej zdolności – zgodność manifestu ze starszym programem.
      - ✅ Dowolna reakcja – „Inna reakcja…” (emoji albo `:nazwa:` własnego emoji serwera; wtyczka ją tłumaczy).
+     - ✅ **Widoki wtyczek z sekcjami** (2026-12-20, program 0.9.15; okno przeniesione na Lit): blok `section`
+       (nawigacja z boku, na telefonie zakładki), pola `options`/`check`/`send`/`description`, przyciski `danger`,
+       do 64 bloków i 32 pól; zdarzenie `view-event` z `field`. Pierwsze użycie – okno serwera Discorda 1.20.2.
+     - ✅ **Reakcje w historii sieci** (2026-12-20, program 0.9.15): pozycja `history-page` z opcjonalnym
+       `reactions: {their, mine}`; na wierszach historii z identyfikatorem można reagować (`has_id` wiersza).
+       Discord 1.20.2 wypełnia pole i podaje reakcje na żywo w kanałach serwerów.
+     - ✅ **Szybkie reakcje** (zlecenie użytkownika 2026-12-20, wzór: klient Discorda; wszystkie rozmowy z reakcjami):
+       rząd 5 najczęściej używanych emoji (liczone lokalnie, `localStorage`) nad menu wiadomości także na komputerze
+       (zamiast podmenu „Reakcja”), „☺+” przy reakcjach pod wiadomością i w rzędzie – okno wyboru (Lit,
+       `chat-reactions.js`): wyszukiwanie po polskich słowach, „Często używane”, grupy, Enter z `:nazwa:` – własne
+       emoji serwera. ☐ obrazki własnych emoji serwera w oknie wyboru – wymaga API programu (Discord etap 17).
      - ✅ Najwięcej poleceń wtyczki API 3 (bez działań `settings`): 96 zamiast 32 (zlecenie użytkownika
        2026-12-19; Discord miał 32). Starszy program odrzuci opis z ponad 32 poleceniami.
      - Bez dymków dla wyciszonych kanałów – program miał już `silent` w `room-message` (0.9.8); brakowało dodatku.

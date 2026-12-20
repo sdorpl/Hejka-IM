@@ -237,7 +237,7 @@ const Hejka = (() => {
   /**
    * Menu kontekstowe z pozycji: {label, action, disabled, bold, img, state, sub:[…]} albo null (separator). Nowy interfejs
    * telefonu – arkusz akcji od dołu (`actionSheet`); `opts` działa tylko tam: `head` – nagłówek obiektu
-   * {jid, name, state, sub, desc}, `chips` – rząd szybkich wyborów (np. reakcje) {label, checked, action};
+   * {jid, name, state, sub, desc}, `chips` – rząd szybkich wyborów (np. reakcje) {label, checked, title, action} – także w menu komputera;
    * pozycje z `quick` (najwyżej 4, `quickLabel` – krótszy napis) idą do siatki szybkich poleceń, `danger` –
    * w kolorze ostrzeżenia.
    */
@@ -284,6 +284,13 @@ const Hejka = (() => {
         const b = ev.target instanceof Element ? ev.target.closest("button[role=menuitem]") : null;
         if (b && menu.contains(b)) hoverItem(b);
       });
+    }
+    // Rząd szybkich wyborów (np. reakcje) nad pozycjami – także na komputerze.
+    if (opts.chips && opts.chips.length) {
+      const row = h("div", { class: "popup-chips", role: "group" }, opts.chips.map((c) => h("button", {
+        type: "button", class: c.checked ? "active" : null, "aria-pressed": String(!!c.checked), title: c.title || null,
+        onclick: (ev) => { ev.stopPropagation(); closePopups(); if (c.action) c.action(); } }, c.label)));
+      menu.prepend(row);
     }
     // Telefon (zwykłe menu): nagłówek obiektu nad pozycjami – podpowiedzi (najechania) tam nie ma.
     if (opts.head && html.classList.contains("mobile")) {

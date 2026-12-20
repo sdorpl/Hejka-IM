@@ -119,6 +119,27 @@ impl Session {
         let time = sent_time(v)?.ok_or("zły albo brak „time”")?;
         let ids: MessageIds = self.message_ids(v)?;
         let styles = self.styles(v, &clean, &body)?;
+        // Od 0.9.15: `reactions: {their: [...], mine: [...]}` – tylko sieć z funkcją `reactions`.
+        let reactions = |key: &str| -> Vec<String> {
+            let mut out: Vec<String> = Vec::new();
+            if !self.has("reactions") {
+                return out;
+            }
+            let list = v
+                .get("reactions")
+                .and_then(|r| r.get(key))
+                .and_then(Value::as_array);
+            for r in list.into_iter().flatten().filter_map(Value::as_str) {
+                if let Some(r) = hejka_xmpp::clean_reaction(r)
+                    && !out.contains(&r)
+                    && out.len() < hejka_xmpp::MAX_REACTIONS
+                {
+                    out.push(r);
+                }
+            }
+            out
+        };
+        let (their_reactions, my_reactions) = (reactions("their"), reactions("mine"));
         Ok(HistoryLine {
             incoming,
             nick,
@@ -126,6 +147,8 @@ impl Session {
             time,
             ids,
             styles,
+            their_reactions,
+            my_reactions,
         })
     }
 }

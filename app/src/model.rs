@@ -51,6 +51,10 @@ pub enum ConnState {
     },
 }
 
+fn has_mid<S: serde::Serializer>(ids: &hejka_xmpp::MessageIds, s: S) -> Result<S::Ok, S::Error> {
+    s.serialize_bool(!ids.mid.is_empty())
+}
+
 /// Jeden wiersz rozmowy.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct ChatLine {
@@ -72,8 +76,9 @@ pub struct ChatLine {
     /// Rozmówca potwierdził doręczenie (klasa `.delivered` wiersza).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub delivered: bool,
-    /// Stałe identyfikatory wiadomości (XEP-0359) – do archiwum, rozpoznania kopii z MAM.
-    #[serde(skip)]
+    /// Stałe identyfikatory wiadomości (XEP-0359) – do archiwum, rozpoznania kopii z MAM. Okno
+    /// dostaje tylko `has_id` – czy wiersz ma identyfikator nadawcy (reakcje na wierszach historii).
+    #[serde(rename = "has_id", serialize_with = "has_mid")]
     pub ids: hejka_xmpp::MessageIds,
     /// Rozmówca przeczytał (XEP-0333; klasa `.displayed`).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -1200,6 +1205,8 @@ impl Model {
                 history: true,
                 ids: l.ids,
                 styles: l.styles,
+                their_reactions: l.their_reactions,
+                my_reactions: l.my_reactions,
                 ..Default::default()
             });
         }
@@ -3230,6 +3237,7 @@ mod tests {
             time,
             ids: ids(id),
             styles: Vec::new(),
+            ..Default::default()
         };
         let mut m = Model::default();
         assert_eq!(m.oldest_line(A, "ola@x"), None);

@@ -210,3 +210,19 @@ table.results tr.pickable:hover td { background: var(--hk-hover); }
 .view-gallery img { max-width: 180px; max-height: 180px; object-fit: contain; border-radius: 4px; }
 .view-buttons { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 .mobile .view-item { min-height: 44px; }
+/* Sekcje widoku wtyczki (od 0.9.15): nawigacja z boku, na telefonie zakładki u góry. */
+.view-sections { display: flex; gap: 12px; align-items: flex-start; }
+.view-section-nav { flex: none; display: flex; flex-direction: column; gap: 2px; width: 170px; position: sticky; top: 0; }
+.view-section-nav button { padding: 6px 10px; border: 0; border-radius: 6px; background: none; color: var(--hk-muted);
+  text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.view-section-nav button:hover { background: var(--hk-hover); color: var(--hk-fg); }
+.view-section-nav button.active { background: var(--hk-card); color: var(--hk-fg); font-weight: bold; }
+.view-section { flex: 1; min-width: 0; }
+.view-section-title { margin: 4px 0 8px; font-size: 16px; }
+.plugin-view .field-check { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.plugin-view .field-check .field-desc { flex-basis: 100%; }
+.plugin-view .field-desc { display: block; font-size: 12px; font-weight: normal; }
+.view-buttons .button.danger { color: var(--hk-error, #e5484d); border-color: currentColor; }
+html.mobile .view-sections { flex-direction: column; gap: 6px; }
+html.mobile .view-section-nav { flex-direction: row; width: auto; overflow-x: auto; position: static; max-width: 100%; }
+html.mobile .view-section-nav button { flex: none; border-radius: 16px; border: 1px solid var(--hk-card-border); }

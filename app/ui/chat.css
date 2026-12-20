@@ -644,3 +644,19 @@ html.touch-modern :is(#voice-cancel, #voice-time) { display: none !important; }
 .suggest-item.selected, .suggest-item:hover { background: var(--hk-hover); }
 .suggest-desc { font-size: 0.85em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mobile .suggest-item { min-height: 40px; align-items: center; }
+.msg-reactions button.react-add { color: var(--hk-dim); }
+.msg-reactions button:disabled { cursor: default; }
+/* Okno wyboru reakcji (chat-reactions.js). */
+.reaction-picker-back { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center;
+  background: rgba(0, 0, 0, 0.35); }
+.reaction-picker { display: flex; flex-direction: column; width: min(380px, 94vw); max-height: min(440px, 80vh);
+  padding: 8px; border: 1px solid var(--hk-card-border); border-radius: 10px; background: var(--hk-card); color: var(--hk-fg); }
+.reaction-picker input { margin-bottom: 6px; }
+.reaction-sections { overflow-y: auto; }
+.reaction-sections h4 { margin: 6px 2px 2px; font-size: 12px; color: var(--hk-dim); }
+.reaction-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); gap: 2px; }
+.reaction-grid button { height: 36px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: none;
+  font-size: 22px; line-height: 1; }
+.reaction-grid button:hover { background: var(--hk-hover); }
+.reaction-grid button.mine { border-color: var(--hk-accent); }
+.reaction-empty { margin: 8px 2px; color: var(--hk-dim); }

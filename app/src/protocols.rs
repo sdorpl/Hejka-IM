@@ -861,6 +861,7 @@ pub fn plugin_views(app: AppHandle) -> Vec<ViewEntry> {
 /// Działanie w widoku: przycisk `action` albo element `item` bloku `block`, wartości pól. Sesja
 /// sprawdza je z treścią widoku; tu – kształt i rozmiar (dane z okna są obce).
 #[tauri::command]
+#[allow(clippy::too_many_arguments)] // komenda Tauri – pola okna osobno
 pub fn plugin_view_event(
     app: AppHandle,
     account: u32,
@@ -869,8 +870,16 @@ pub fn plugin_view_event(
     item: Option<String>,
     action: Option<String>,
     values: Option<serde_json::Map<String, serde_json::Value>>,
+    field: Option<String>,
 ) -> Result<(), String> {
-    let data = view_event_data(&view, block, item, action, values.unwrap_or_default())?;
+    let mut data = view_event_data(&view, block, item, action, values.unwrap_or_default())?;
+    // Od 0.9.15: pole z `send` zmienione w oknie (sesja sprawdza, czy pole ma `send`).
+    if let Some(f) = field {
+        if f.is_empty() || f.len() > 32 {
+            return Err("Nieprawidłowe działanie widoku".into());
+        }
+        data["field"] = serde_json::Value::String(f);
+    }
     if !views(&app)
         .iter()
         .any(|(a, _, v, _)| *a == account && *v == view)

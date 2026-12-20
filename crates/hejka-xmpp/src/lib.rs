@@ -602,6 +602,9 @@ pub struct HistoryLine {
     pub ids: MessageIds,
     /// Zakresy stylów (sieć wtyczki z `formatting`); XMPP – puste.
     pub styles: Vec<hejka_core::format::Span>,
+    /// Reakcje innych i własne (pole `reactions` pozycji `history-page`, od 0.9.15).
+    pub their_reactions: Vec<String>,
+    pub my_reactions: Vec<String>,
 }
 
 /// Podpowiedź pola pisania od wtyczki sieci (akcja `suggestions`, od 0.9.8): `label` – co widać

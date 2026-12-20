@@ -1147,7 +1147,10 @@ zaznaczenia (kontakty konta z listy, dostępni pierwsi, do 60) obok dotychczasow
 - **Limit poleceń** – `MAX_COMMANDS_API3` 96 (było 32): menu i tak grupuje polecenia (`group`), a polecenia
   `chat`/`message`/`participant` wtyczki sieci widać tylko w jej oknach.
 - **Własne emoji w reakcjach** – reakcja to tekst do 64 bajtów, więc `:nazwa:` przechodzi bez zmian rdzenia;
-  okno dostało „Inna reakcja…”.
+  okno dostało „Inna reakcja…”. Od 2026-12-20 „Inna reakcja…” i „☺+” otwierają okno wyboru emoji z wyszukiwaniem
+  i „Często używane”, a menu wiadomości ma rząd szybkich reakcji (najczęściej używane) – wzór: Discord.
+- **Widoki wtyczek (0.9.15)** – okno widoku (Lit) dzieli treść na sekcje (`section`), ma wybór, przełączniki
+  i pola zapisywane od razu (`send`) – ustawienia jednego obiektu sieci (np. serwera Discorda) w jednym oknie.
 
 ### Lista pokoi sieci wtyczki w widoku „Czaty” (API 3 `room-list`, 2026-12-14)
 

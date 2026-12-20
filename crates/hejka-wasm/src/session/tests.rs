@@ -4395,3 +4395,44 @@ async fn api3_views() {
         Some(&("v0".to_owned(), None))
     );
 }
+
+/// Reakcje na stronie historii (`reactions: {their, mine}`, od 0.9.15) – tylko z funkcją `reactions`.
+#[tokio::test]
+async fn api3_history_page_reactions() {
+    for with in [true, false] {
+        let mut cfg = config(3, None);
+        let mut f = vec!["history"];
+        if with {
+            f.push("reactions");
+        }
+        cfg.features = f.into_iter().map(String::from).collect();
+        let (handle, mut rx, mut peer) = online(cfg).await;
+        handle.send(Command::RequestHistory {
+            request: 1,
+            jid: "bob@demo".into(),
+            before: None,
+        });
+        peer.event("history-request").await;
+        peer.act(
+            "history-page",
+            json!({ "request": 1, "items": [
+                { "from": "bob", "body": "hej", "time": 1_600_000_000, "id": "n-1",
+                  "reactions": { "their": ["🔥", "🔥", ":kaptur:"], "mine": ["❤️"] } },
+                { "from": "bob", "body": "zła", "time": 1_600_000_001, "id": "n-2", "reactions": 5 }
+            ] }),
+        );
+        let r = until(&mut rx, |e| matches!(e, Event::HistoryPage { .. })).await;
+        let Event::HistoryPage { result, .. } = r else {
+            unreachable!()
+        };
+        let (lines, _) = result.unwrap();
+        assert_eq!(lines.len(), 2);
+        if with {
+            assert_eq!(lines[0].their_reactions, ["🔥", ":kaptur:"]);
+            assert_eq!(lines[0].my_reactions, ["❤️"]);
+        } else {
+            assert!(lines[0].their_reactions.is_empty() && lines[0].my_reactions.is_empty());
+        }
+        assert!(lines[1].their_reactions.is_empty());
+    }
+}
