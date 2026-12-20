@@ -516,9 +516,12 @@ html.mobile #conv-name { font-size: 15px; }
 html.mobile #conv-actions button { min-width: 44px; min-height: 44px; padding: 0; font-size: 0 !important; }
 html.mobile #conv-actions button::before { margin-right: 0; }
 html.mobile #conv-actions .conv-more { font-size: 20px !important; }
-/* Na telefonie w nagłówku tylko polecenia z makiety: uczestnicy (pokój), wizytówka (rozmowa) i „⋯”. */
-html.mobile #conv-actions :is([data-tool=call], [data-tool=call-video], [data-tool=find], [data-tool=history],
+/* Na telefonie w nagłówku: uczestnicy (pokój), rozmowa głosowa i wideo (rozmowa z kontaktem – jak w innych
+   komunikatorach) i „⋯”; wizytówka, szukanie i historia – w menu „⋯”. */
+html.mobile #conv-actions :is([data-tool=vcard], [data-tool=find], [data-tool=history],
   [data-tool=invite], [data-tool=room]) { display: none; }
+/* Wąski ekran: znaczek sieci ustępuje nazwie rozmówcy (przyciski rozmowy zabierają miejsce). */
+@media (max-width: 420px) { html.mobile #conv-net { display: none; } }
 html.mobile[data-hk-conv] #room-head { padding: 6px 12px; }
 html.mobile[data-hk-conv] #room-head::after { content: " ▾"; color: var(--hk-dim); }
 html.mobile[data-hk-conv] #room-head.expanded::after { content: " ▴"; }

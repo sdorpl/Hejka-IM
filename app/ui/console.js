@@ -1,11 +1,23 @@
 // Konsola XML: podgląd strof (hasła maskuje rdzeń) i wysyłanie własnych. Tylko textContent.
 "use strict";
 
-const { invoke, listen, $, h, notice, time } = Hejka;
+const { invoke, listen, $, notice, time } = Hejka;
 const MAX_ENTRIES = 2000;
 let accounts = [];
+let entries = [];
+let nextId = 1;
+
+// Lista kont i dziennik XML – szablony Lit (lit.js).
+function renderLog() {
+  const { html, render, repeat } = Lit;
+  render(repeat(entries, (e) => e.id, (e) => html`<div class=${`xml ${e.incoming ? "in" : "out"}`}>
+    <div class="xml-head">${time(e.time)} ${e.incoming ? "◀ od serwera" : "▶ do serwera"} (${jidOf(e.account)})</div>
+    <div class="xml-body">${e.xml}</div>
+  </div>`), $("#log"));
+}
 
 async function loadAccounts() {
+  const { html, render, repeat } = Lit;
   try {
     accounts = await invoke("accounts_list");
   } catch (e) {
@@ -13,8 +25,9 @@ async function loadAccounts() {
   }
   const sel = $("#account");
   const keep = sel.value;
-  sel.replaceChildren(...accounts.map((a) => h("option", { value: a.id }, Hejka.accountName(a.jid))));
+  render(repeat(accounts, (a) => a.id, (a) => html`<option value=${a.id}>${Hejka.accountName(a.jid)}</option>`), sel);
   if (keep && accounts.some((a) => String(a.id) === keep)) sel.value = keep;
+  renderLog();
 }
 
 function jidOf(id) {
@@ -26,10 +39,9 @@ listen("console-xml", ({ account, incoming, xml, time: t }) => {
   if ($("#pause").checked) return;
   const log = $("#log");
   const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
-  log.append(h("div", { class: `xml ${incoming ? "in" : "out"}` },
-    h("div", { class: "xml-head" }, `${time(t)} ${incoming ? "◀ od serwera" : "▶ do serwera"} (${jidOf(account)})`),
-    h("div", { class: "xml-body" }, xml)));
-  while (log.children.length > MAX_ENTRIES) log.firstElementChild.remove();
+  entries.push({ id: nextId++, account, incoming, xml, time: t });
+  if (entries.length > MAX_ENTRIES) entries.splice(0, entries.length - MAX_ENTRIES);
+  renderLog();
   if (atEnd) log.scrollTop = log.scrollHeight;
 });
 
@@ -48,7 +60,7 @@ $("#send").addEventListener("click", send);
 $("#raw").addEventListener("keydown", (ev) => {
   if (ev.key === "Enter" && ev.ctrlKey) { ev.preventDefault(); send(); }
 });
-$("#clear").addEventListener("click", () => $("#log").replaceChildren());
+$("#clear").addEventListener("click", () => { entries = []; renderLog(); });
 listen("accounts-changed", loadAccounts);
 loadAccounts();
 $("#raw").focus();

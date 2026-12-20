@@ -991,7 +991,13 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
                     Some(n) => format!("{n} ({jid})"),
                     None => jid.clone(),
                 };
-                crate::services::popup(app, "Prośba o autoryzację", &who, None);
+                // Komputer: osobne okienko próśb (`prompts.rs`) zamiast dymka; telefon – dymek i karta
+                // w oknie głównym.
+                if crate::prompts::separate() {
+                    crate::prompts::show(app, crate::prompts::AUTH);
+                } else {
+                    crate::services::popup(app, "Prośba o autoryzację", &who, None);
+                }
                 app.emit("auth-request", AuthRequestPayload { account, jid, nick })
             }
             Ui::Notice(text) => app.emit("notice", text),
@@ -1589,6 +1595,7 @@ pub fn contact_request_auth(
 /// Odpowiedź na prośbę o autoryzację; `add_back` – dodaj też kontakt do swojej listy.
 #[tauri::command]
 pub fn auth_answer(
+    app: AppHandle,
     state: State<'_, AppState>,
     net: State<'_, Net>,
     account: u32,
@@ -1607,6 +1614,8 @@ pub fn auth_answer(
     )?;
     // Pseudonim z prośby (XEP-0172) – nazwa kontaktu dodawanego w zamian.
     let nick = net.model().take_auth_request(account, &jid);
+    let left = net.model().auth_requests.len();
+    crate::prompts::auth_answered(&app, left);
     if grant && add_back && net.model().roster.get(account, &jid).is_none() {
         net.send(
             account,

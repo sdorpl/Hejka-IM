@@ -24,11 +24,13 @@ async function loadPeers() {
 
 function renderPeers() {
   const many = new Set(view.peers.map((p) => p.account)).size > 1;
-  $("#peers").replaceChildren(...view.peers.map((p) => h("li", {
-    class: same(p, view.peer) ? "picked" : null, title: many ? `${p.jid} (konto ${p.account_jid})` : p.jid,
-    onclick: () => pickPeer(p),
-  }, p.kind === "room" ? "# " : "", p.name, " ", h("span", { class: "peer-count" }, `(${p.count})`))));
-  if (!view.peers.length) $("#peers").replaceChildren(h("li", { class: "empty" }, "Archiwum jest puste"));
+  // Rozmówcy i dni – szablony Lit (lit.js); wiadomości zostają ze szablonów skórki (`fragment()`).
+  const { html, render: draw, repeat, nothing } = Lit;
+  draw(view.peers.length
+    ? repeat(view.peers, (p) => `${p.account}\0${p.jid}`, (p) => html`<li class=${same(p, view.peer) ? "picked" : nothing}
+      title=${many ? `${p.jid} (konto ${p.account_jid})` : p.jid} @click=${() => pickPeer(p)}
+      >${p.kind === "room" ? "# " : ""}${p.name} <span class="peer-count">(${p.count})</span></li>`)
+    : html`<li class="empty">Archiwum jest puste</li>`, $("#peers"));
   if (phone) phone.renderPeers();
 }
 
@@ -49,9 +51,9 @@ async function pickPeer(p) {
 }
 
 function renderDays() {
-  $("#days").replaceChildren(...view.days.map((d) => h("li", {
-    class: d === view.day ? "picked" : null, onclick: () => pickDay(d),
-  }, d)));
+  const { html, render: draw, repeat, nothing } = Lit;
+  draw(repeat(view.days, (d) => d, (d) => html`<li class=${d === view.day ? "picked" : nothing}
+    @click=${() => pickDay(d)}>${d}</li>`), $("#days"));
 }
 
 async function pickDay(d) {

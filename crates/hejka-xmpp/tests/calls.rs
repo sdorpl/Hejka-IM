@@ -255,3 +255,46 @@ async fn propose_from_stranger_without_media_is_ignored() {
     assert_eq!(from, "x@hejka.test");
     assert!(!video);
 }
+
+/// Rozmowa na wybrane urządzenie rozmówcy (adres z zasobem): dzwoni tylko ono, drugie urządzenie milczy.
+#[tokio::test]
+async fn call_to_chosen_resource_rings_only_that_device() {
+    let server = server().await;
+    let (_ola, mut ola_rx) = online(&server, "ola", "haslo").await;
+    let mut second = config(&server, "ola", "haslo");
+    second.resource = "Druga".into();
+    let (ola2, mut ola2_rx) = spawn(second).unwrap();
+    wait_for(&mut ola2_rx, "Online", |e| {
+        matches!(e, Event::Online { .. })
+    })
+    .await;
+    ola2.send(Command::SetPresence {
+        availability: Availability::Available,
+        status: String::new(),
+    });
+    let (jan, _jan_rx) = online(&server, "jan", "tajne").await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+
+    jan.send(Command::CallStart {
+        call: CALL,
+        to: "ola@hejka.test/Druga".into(),
+        video: false,
+    });
+    wait_for(&mut ola2_rx, "dzwoni na wybranym urządzeniu", |e| {
+        matches!(e, Event::CallIncoming { .. })
+    })
+    .await;
+    let other = tokio::time::timeout(Duration::from_millis(800), async {
+        while let Some(ev) = ola_rx.recv().await {
+            if matches!(ev, Event::CallIncoming { .. }) {
+                return true;
+            }
+        }
+        false
+    })
+    .await;
+    assert!(
+        !matches!(other, Ok(true)),
+        "zadzwoniło też drugie urządzenie"
+    );
+}

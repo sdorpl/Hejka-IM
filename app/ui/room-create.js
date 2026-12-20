@@ -1,7 +1,7 @@
 // Okno „Utwórz nowy pokój rozmów”: konto, identyfikator, pseudonim, serwer pokoi.
 "use strict";
 
-const { invoke, listen, $, h, notice } = Hejka;
+const { invoke, listen, $, notice } = Hejka;
 const appWindow = window.__TAURI__.window.getCurrentWindow();
 let defaults = { accounts: [] };
 
@@ -43,7 +43,10 @@ document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") appWindo
 (async () => {
   try {
     defaults = await invoke("room_defaults");
-    $("#account").replaceChildren(...defaults.accounts.map(([id, jid]) => h("option", { value: id }, Hejka.accountName(jid))));
+    const { html, render, repeat } = Lit;
+    // Lista kont – szablon Lit (lit.js).
+    render(repeat(defaults.accounts, ([id]) => id, ([id, jid]) =>
+      html`<option value=${id}>${Hejka.accountName(jid)}</option>`), $("#account"));
     $("#nick").value = defaults.nick;
     $("#server").value = defaults.server;
     // Propozycja identyfikatora jak we wzorze: „Pokój-NNNN”.

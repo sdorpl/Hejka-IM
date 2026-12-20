@@ -158,7 +158,9 @@ Hejka.m.whenActive(mobileLayout);
   } catch (e) {
     notice(e);
   }
-  $("#account").replaceChildren(...view.accounts.map((a) => h("option", { value: a.id }, a.jid)));
+  // Lista kont – szablon Lit (lit.js).
+  const { html, render, repeat } = Lit;
+  render(repeat(view.accounts, (a) => a.id, (a) => html`<option value=${a.id}>${a.jid}</option>`), $("#account"));
   const t = await invoke("vcard_target").catch(() => null);
   if (t) show(t);
 })();

@@ -72,7 +72,7 @@ fn api() -> Option<&'static Api> {
 /// Przypina jeszcze niepokazane okno do prawego dolnego rogu ekranu z odstępem `margin` (px
 /// logiczne) – nad oknami, bez zabierania klawiatury; `false` – nie da się (okno zostaje zwykłe).
 /// Okno nie może być jeszcze zrealizowane (przed pierwszym pokazaniem). Wywoływać w wątku GTK.
-pub fn pin_bottom_right(window: &gtk::Window, margin: i32) -> bool {
+pub fn pin_bottom_right(window: &gtk::Window, margin: i32, bottom: i32) -> bool {
     use gtk::glib::translate::ToGlibPtr;
     use gtk::prelude::WidgetExt;
     let Some(api) = api() else {
@@ -92,7 +92,7 @@ pub fn pin_bottom_right(window: &gtk::Window, margin: i32) -> bool {
         (api.set_anchor)(ptr, EDGE_RIGHT, 1);
         (api.set_anchor)(ptr, EDGE_BOTTOM, 1);
         (api.set_margin)(ptr, EDGE_RIGHT, margin);
-        (api.set_margin)(ptr, EDGE_BOTTOM, margin);
+        (api.set_margin)(ptr, EDGE_BOTTOM, bottom);
         (api.set_keyboard_mode)(ptr, KEYBOARD_NONE);
     }
     true

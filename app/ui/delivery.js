@@ -41,15 +41,9 @@ async function render() {
   $("#delivery-icon").textContent = f.image ? "🖼" : "📄";
   // Formy, które konto przyjmuje (sieć z wtyczki – bez URL, obrazki i pliki według jej funkcji).
   const info = view.info || { image: true, file: true, url: true };
-  $("#as-image").disabled = !imageFits(f, info) || !info.image;
   $("#delivery-warn").hidden = !f.image || imageFits(f, info);
-  $("#as-file").disabled = !info.file || Boolean(info.file_max && f.size > info.file_max);
-  $("#as-url").disabled = !info.url;
-  $("#as-direct").hidden = !info.direct;
-  // Bez żadnej formy programu (np. sieć bez plików) zostają formy wtyczek.
-  if (!info.available && view.forms.length) {
-    for (const sel of ["#as-image", "#as-file", "#as-url"]) $(sel).disabled = true;
-  }
+  renderBar();
+  if (deliveryForms) deliveryForms();
   const img = $("#delivery-image");
   img.removeAttribute("src");
   if (f.image && !f.too_big) {
@@ -59,7 +53,6 @@ async function render() {
       notice(e);
     }
   }
-  if (deliveryForms) deliveryForms();
 }
 
 /** Najwięcej obrazków jednej wiadomości, największy obrazek i łączny rozmiar albumu sieci wtyczki (`send-images`). */
@@ -131,11 +124,6 @@ async function cancel() {
   appWindow.close();
 }
 
-$("#as-image").addEventListener("click", () => send("image"));
-$("#as-file").addEventListener("click", () => send("file"));
-$("#as-url").addEventListener("click", () => send("url"));
-$("#as-direct").addEventListener("click", () => send("direct"));
-$("#delivery-cancel").addEventListener("click", cancel);
 $("#delivery-prev").addEventListener("click", () => { view.i = Math.max(0, view.i - 1); render(); });
 $("#delivery-next").addEventListener("click", () => {
   view.i = Math.min(view.target.files.length - 1, view.i + 1);
@@ -145,6 +133,34 @@ document.addEventListener("keydown", (ev) => {
   if (ev.key === "Escape") cancel();
   if (ev.key === "Enter" && !$("#as-image").disabled) send("image");
 });
+
+/** Pasek form doręczenia (programu i wtyczek) – szablon Lit (lit.js). */
+function renderBar() {
+  const { html, render: draw, repeat } = Lit;
+  const f = current();
+  const info = view.info || { image: true, file: true, url: true };
+  // Bez żadnej formy programu (np. sieć bez plików) zostają formy wtyczek.
+  const noBuiltIn = !info.available && view.forms.length > 0;
+  const imgDisabled = f ? (!imageFits(f, info) || !info.image || noBuiltIn) : false;
+  const fileDisabled = f ? (!info.file || Boolean(info.file_max && f.size > info.file_max) || noBuiltIn) : false;
+  const urlDisabled = f ? (!info.url || noBuiltIn) : false;
+  const directHidden = f ? !info.direct : false;
+  draw(html`
+    <span>Wyślij jako:</span>
+    <button type="button" class="button" id="as-image" ?disabled=${imgDisabled} @click=${() => send("image")}>Obrazek</button>
+    <button type="button" class="button" id="as-file" ?disabled=${fileDisabled} @click=${() => send("file")}>Plik</button>
+    <button type="button" class="button" id="as-url" ?disabled=${urlDisabled} @click=${() => send("url")}>URL</button>
+    <button type="button" class="button" id="as-direct" ?hidden=${directHidden}
+      title="Bezpośrednio do rozmówcy, bez serwera plików (rozmówca musi być połączony)"
+      @click=${() => send("direct")}>Bezpośrednio</button>
+    ${repeat(view.forms, (p) => p.plugin, (p, i) => html`<button type="button" class="button delivery-plugin"
+      id=${`as-plugin-${i}`} title=${p.description || p.label}
+      @click=${() => send({ plugin: p.plugin })}>${p.label}</button>`)}
+    <span class="spacer"></span>
+    <button type="button" class="button" id="delivery-cancel" @click=${cancel}>Anuluj</button>
+  `, $("#delivery-bar"));
+}
+renderBar();
 
 // ------------------------------------------------------------------ układ telefonu (etap 12d R1)
 // Nowy interfejs telefonu: pasek widoku (K0, „‹” = Anuluj), podgląd na górze, plik z „◀ ▶” przy kilku, formy
@@ -175,18 +191,6 @@ function pluginForms() {
   return view.forms.map((f, i) => [{ plugin: f.plugin }, `#as-plugin-${i}`, f.label, f.description || "Forma doręczenia wtyczki", "transfers"]);
 }
 
-/** Przyciski form doręczenia wtyczek w pasku „Wyślij jako:” – za formami programu. */
-function showPluginForms() {
-  for (const b of document.querySelectorAll(".delivery-plugin")) b.remove();
-  const before = $("#delivery-bar .spacer");
-  view.forms.forEach((f, i) => {
-    const b = h("button", { type: "button", class: "button delivery-plugin", id: `as-plugin-${i}`,
-      title: f.description || f.label }, f.label);
-    b.addEventListener("click", () => send({ plugin: f.plugin }));
-    before.before(b);
-  });
-}
-
 async function load() {
   view.target = await invoke("delivery_target").catch(() => null);
   view.i = 0;
@@ -194,7 +198,6 @@ async function load() {
   if (!view.target) { appWindow.close(); return; }
   view.info = await invoke("file_upload_info", { account: view.target.account }).catch(() => null);
   view.forms = await invoke("plugin_upload_forms").catch(() => []);
-  showPluginForms();
   render();
 }
 listen("delivery-target", load);

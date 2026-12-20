@@ -2359,6 +2359,22 @@ Wzór: `frmVOIP` („Rozmowa audio/video”, 432×360), `frmSourceAdd` („Źró
   Edycja, Usuń, Odśwież; lista w `news.json`. Pierwsze pobranie kanału – trzy najnowsze wpisy, skrzynki – tylko
   punkt odniesienia (bez zasypania widoku). Testy `hejka-xmpp/tests/news.rs` (udawany serwer IMAP), `news.rs`.
   ✖ Facebook, Twitter, Blip, YouTube, Instagram ze wzoru – zamknięte API serwisów.
+- ✅ **Okno rozmowy audio/wideo od nowa, widok na telefonie, wybór urządzenia** (2026-12-20, prośba użytkownika):
+  scena z obrazem rozmówcy albo dużym awatarem, okrągłe przyciski (Mikrofon, Zakończ na środku, Kamera), suwak
+  głośności, koniec z czasem rozmowy – szablon Lit (`call.js`), ten sam układ na telefonie (większe cele dotyku);
+  przyciski rozmowy w nagłówku widoku rozmowy na telefonie (dotąd ukryte – nie dało się zadzwonić z rozmowy).
+  Wybór urządzenia przy kilku zasobach (menu kontaktu, przyciski rozmowy) – zaproszenie na pełny adres bez kopii
+  XEP-0280 (`hejka-xmpp`, test `call_to_chosen_resource_rings_only_that_device`; serwer testowy respektuje
+  `<private/>`). Scenariusze: `rozmowy-zrodla`, `rozmowa-wideo` (prawdziwa rozmowa z obrazem), `zasoby` (wybór
+  „Dom” – zaproszenie tylko do niego), nowy `telefon-rozmowa`. ☐ emulator Androida.
+- ✅ **Okienka próśb poza oknem listy** (2026-12-20, prośba użytkownika – jak okienko przychodzącej rozmowy): na
+  komputerze przyjęcie plików, zaproszenia do pokoi (XMPP) i konferencji sieci z wtyczek oraz prośby o autoryzację
+  są osobnymi okienkami bez ramki w prawym dolnym rogu, na wierzchu, bez zabierania skupienia (`prompts.rs`,
+  `offers.html`/`invitation.html`/`auth-request.html` + `prompts.js` na Lit). Okienka same czytają dane
+  (`transfers_list`, `overview`, kolejka zaproszeń w rdzeniu – `invitations_list`), odświeżają się po zdarzeniach,
+  a zamyka je rdzeń, gdy nie ma już o co pytać. Kilka naraz – jedno nad drugim (także nad dymkiem i dzwonieniem).
+  Telefon bez zmian (pytania w oknie głównym). Scenariusze `pliki-zbiorczo` i `profil` (prośba i zaproszenie od
+  drugiego klienta). ☐ `siec-wtyczki` (plik od kontaktu sieci – okienko) nie przechodzi wcześniej (menu wiadomości).
 
 ## Etap 11 – nieprzeczytane i ostatnie rozmowy ◐
 
@@ -3234,13 +3250,18 @@ Jeden kod z komputerami; różnice okien w `app/src/platform.rs`, opis budowy i 
        - ☐ `plugin-dialog.js`, `plugin-view.js` – własne `createElement` zamiast `h()`; okna i strony wtyczek
          (treść od wtyczki – tylko tekst i atrybuty, nigdy surowy HTML).
     2. Okna małe (szybkie, jeden `render`):
-       - ☐ `search.js` (10) – katalogi i wyniki; ☐ `transfers.js` (9) – lista transferów (często odświeżana –
-         największy zysk z `repeat`); ☐ `news-sources.js` (7); ☐ `addon-install.js` (7); ☐ `disco.js` (6) –
-         drzewo usług; ☐ `archive.js` (6) – lista rozmów i wiadomości (wiadomości przez `fragment()`);
-         ☐ `impexp.js` (5); ☐ `appearance.js` (5); ☐ `register.js` (4); ☐ `favorites.js` (4); ☐ `console.js` (4);
-         ☐ `adhoc.js` (4); ☐ `plugins.js` (4); ☐ `vcard.js` (3); ☐ `tasks.js` (3); ☐ `room-config.js` (3);
-         ☐ `profile-avatar.js` (3); ☐ `delivery.js` (2); ☐ `room-join.js`, `room-create.js` (1); ☐ `popup.js` (1).
-       - ☐ `ringing.js` (15) – okienko połączenia przychodzącego (desktop) i ekran na telefonie.
+       - ✅ `search.js` (10) – katalogi i wyniki; ✅ `transfers.js` (9) – lista transferów (często odświeżana –
+         największy zysk z `repeat`); ✅ `news-sources.js` (7); ✅ `addon-install.js` (7); ✅ `disco.js` (6) –
+         drzewo usług; ✅ `archive.js` (6) – lista rozmów i dni (wiadomości zostają przez `fragment()`);
+         ✅ `impexp.js` (5); ✅ `appearance.js` (5); ✅ `register.js` (4); ✅ `favorites.js` (4); ✅ `console.js` (4);
+         ✅ `adhoc.js` (4); ✅ `plugins.js` (4); ✅ `vcard.js` (3); ✅ `tasks.js` (3); ✅ `room-config.js` (3);
+         ✅ `profile-avatar.js` (3); ✅ `delivery.js` (2); ✅ `room-join.js`, `room-create.js` (1); ✖ `popup.js` (1) – sam szablon skórki `toast` (`fragment()`), zostaje.
+         Przepisane 2026-12-20 (gałąź `lit`): listy przez `repeat`, pasek „Wyślij jako” w `delivery.js` z formami
+         wtyczek w jednym szablonie; pojedyncze komunikaty w `#form` (wypełnia `forms.js`) zostają na `h()`.
+         Druga paczka 2026-12-20: transfery (przycisk „⋮” telefonu w szablonie – `Hejka.moreFire`), wyszukiwanie,
+         źródła, instalator, usługi, archiwum, polecenia wtyczek w menu Program, ekran dzwonienia (okno główne
+         wczytuje `lit.js`). Uwaga: `render()` Lit nie czyści kontenera – kontener w HTML ma być pusty.
+       - ✅ `ringing.js` (15) – okienko połączenia przychodzącego (desktop) i ekran na telefonie.
     3. Okna średnie:
        - ☐ `addons.js` (51) – lista dodatków i karta wtyczki (`render`, `renderPlugin`).
        - ☐ `settings.js` (28) – strony ustawień: `renderOptions`, `renderMedia`, `renderFluent`, `renderAddons`/

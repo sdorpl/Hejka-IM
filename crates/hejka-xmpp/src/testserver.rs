@@ -945,7 +945,12 @@ fn handle(shared: &Mutex<Shared>, me: &FullJid, el: Element) -> Option<Element> 
         {
             return None;
         }
-        let chat = m.type_ == MessageType::Chat;
+        // `<private/>` (XEP-0280) – bez kopii dla innych sesji.
+        let chat = m.type_ == MessageType::Chat
+            && !m
+                .payloads
+                .iter()
+                .any(|p| p.is("private", "urn:xmpp:carbons:2"));
         for (jid, s) in &st.sessions {
             let hit = match to.try_as_full() {
                 Ok(full) => jid == full,

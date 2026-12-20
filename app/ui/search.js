@@ -16,7 +16,8 @@ let phone = null;
 
 function renderDirectories() {
   const sel = $("#directory");
-  sel.replaceChildren(...view.directories.map((d) => h("option", { value: d }, d)));
+  const { html, render: draw, repeat } = Lit;
+  draw(repeat(view.directories, (d) => d, (d) => html`<option value=${d}>${d}</option>`), sel);
   if (view.directory) sel.value = view.directory;
 }
 
@@ -39,15 +40,17 @@ function addDirectory(jid) {
   if (!view.directory) chooseDirectory(jid);
 }
 
+// Wyniki – szablon Lit (lit.js): nagłówek z kolumn formularza, wiersze z komórkami.
 function renderResults() {
+  const { html, render: draw, nothing } = Lit;
   const r = view.results;
-  if (!r) { $("#head").replaceChildren(); $("#rows").replaceChildren(); if (phone) phone.renderResults(); return; }
-  $("#head").replaceChildren(h("tr", {}, r.columns.map(([, label]) => h("th", {}, label))));
-  $("#rows").replaceChildren(...r.rows.map((row, i) => h("tr", {
-    class: i === view.picked ? "picked" : null,
-    onclick: () => { view.picked = i; renderResults(); },
-    onopen: () => { view.picked = i; addPicked(); },
-  }, row.map((cell) => h("td", {}, cell)))));
+  if (!r) { draw(nothing, $("#head")); draw(nothing, $("#rows")); if (phone) phone.renderResults(); return; }
+  const open = Hejka.openEvent();
+  draw(html`<tr>${r.columns.map(([, label]) => html`<th>${label}</th>`)}</tr>`, $("#head"));
+  draw(r.rows.map((row, i) => html`<tr class=${i === view.picked ? "picked" : nothing}
+    @click=${() => { view.picked = i; renderResults(); if (open === "click") addPicked(); }}
+    @dblclick=${() => { if (open === "dblclick") { view.picked = i; addPicked(); } }}
+    >${row.map((cell) => html`<td>${cell}</td>`)}</tr>`), $("#rows"));
   $("#add").disabled = view.picked < 0;
   if (phone) phone.renderResults();
 }
@@ -145,7 +148,8 @@ async function start(t) {
   try {
     const accounts = await invoke("online_accounts");
     const sel = $("#account");
-    sel.replaceChildren(...accounts.map(([id, jid]) => h("option", { value: id }, Hejka.accountName(jid))));
+    const { html, render: draw, repeat } = Lit;
+    draw(repeat(accounts, ([id]) => id, ([id, jid]) => html`<option value=${id}>${Hejka.accountName(jid)}</option>`), sel);
     sel.hidden = accounts.length < 2;
     if (!accounts.length) return status("Połącz się z serwerem.");
     const acc = accounts.find(([id]) => t && id === t.account) || accounts[0];

@@ -10,6 +10,7 @@
   <script src="views.js" defer></script>
   <script src="common.js" defer></script>
   <script src="mobile.js" defer></script>
+  <script type="module" src="lit.js"></script>
   <script src="delivery.js" defer></script>
 </head>
 <body class="delivery-window">
@@ -25,14 +26,6 @@
     <button type="button" class="button" id="delivery-prev" title="Poprzedni plik">◀</button>
     <button type="button" class="button" id="delivery-next" title="Następny plik">▶</button>
   </div>
-  <footer id="delivery-bar">
-    <span>Wyślij jako:</span>
-    <button type="button" class="button" id="as-image">Obrazek</button>
-    <button type="button" class="button" id="as-file">Plik</button>
-    <button type="button" class="button" id="as-url">URL</button>
-    <button type="button" class="button" id="as-direct" title="Bezpośrednio do rozmówcy, bez serwera plików (rozmówca musi być połączony)">Bezpośrednio</button>
-    <span class="spacer"></span>
-    <button type="button" class="button" id="delivery-cancel">Anuluj</button>
-  </footer>
+  <footer id="delivery-bar"></footer>
 </body>
 </html>

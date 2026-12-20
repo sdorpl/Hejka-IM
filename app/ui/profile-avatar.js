@@ -1,21 +1,25 @@
 // Własne awatary kont: lista kont z awatarami; „Zmień” otwiera edytor, „Usuń” zdejmuje awatar z serwera.
 "use strict";
 
-const { invoke, $, h, notice, confirm } = Hejka;
+const { invoke, $, notice, confirm } = Hejka;
 const appWindow = window.__TAURI__.window.getCurrentWindow();
 const view = { accounts: [], picked: 0 };
 
+// Lista kont z awatarami – szablon Lit (lit.js); awatar wypełniany raz na JID (ref).
 function render() {
-  const list = $("#profile-list");
-  if (!view.accounts.length) {
-    list.replaceChildren(h("li", { class: "empty" }, "Brak kont"));
-  } else {
-    list.replaceChildren(...view.accounts.map((a, i) => h("li", {
-      role: "option", class: i === view.picked ? "picked" : null, "aria-selected": String(i === view.picked),
-      onclick: () => { view.picked = i; render(); },
-      onopen: change,
-    }, Hejka.avatarNode(a.jid, "avatar"), h("span", { class: "profile-jid" }, Hejka.accountName(a.jid)))));
-  }
+  const { html, render: draw, repeat, nothing, ref } = Lit;
+  draw(view.accounts.length
+    ? repeat(view.accounts, (a) => a.id, (a, i) => html`<li
+        role="option"
+        class=${i === view.picked ? "picked" : nothing}
+        aria-selected=${String(i === view.picked)}
+        @click=${() => { view.picked = i; render(); if (Hejka.openEvent() === "click") change(); }}
+        @dblclick=${() => { if (Hejka.openEvent() === "dblclick") change(); }}>
+        <span class="avatar avatar-img empty" aria-hidden="true"
+          ${ref((el) => { if (el && (el.dataset.avatarJid ?? null) !== (a.jid || "")) Hejka.fillAvatar(el, a.jid); })}></span>
+        <span class="profile-jid">${Hejka.accountName(a.jid)}</span>
+      </li>`)
+    : html`<li class="empty">Brak kont</li>`, $("#profile-list"));
   // Konto sieci wtyczki bez zapisu awatara (`protocol.features` bez `avatar`) – przyciski szare.
   const a = picked();
   const p = a && Hejka.protocolOf(a.jid);

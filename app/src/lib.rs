@@ -22,6 +22,7 @@ mod news;
 mod omemo;
 mod platform;
 mod plugins;
+mod prompts;
 mod protocols;
 mod push;
 mod recent;
@@ -74,6 +75,7 @@ pub(crate) fn window_closed(app: &tauri::AppHandle, label: &str) {
         "call" => calls::window_closed(app),
         "plugin-dialog" => protocols::dialog_window_closed(app),
         "plugin-view" => protocols::view_window_closed(app),
+        prompts::OFFERS | prompts::INVITATION | prompts::AUTH => prompts::window_closed(app, label),
         // Próby kamery i mikrofonu kończą się z oknem ustawień.
         "settings" => devices::stop(app),
         // Podgląd kolorystyki bez OK/Zastosuj – okna wracają do zapisanej.
@@ -141,6 +143,7 @@ pub fn run() {
             app.manage(protocols::Views::default());
             app.manage(register::Registrations::default());
             app.manage(calls::Calls::default());
+            app.manage(prompts::Prompts::default());
             app.manage(devices::DeviceTests::default());
             app.manage(share::Shares::default());
             app.manage(news::News::default());
@@ -277,6 +280,9 @@ pub fn run() {
             register::account_register_submit,
             register::account_register_close,
             register::account_register_servers,
+            prompts::prompt_show,
+            prompts::invitations_list,
+            prompts::invitation_done,
             calls::call_start,
             calls::call_accept,
             calls::call_hangup,

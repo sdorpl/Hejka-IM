@@ -31,6 +31,8 @@ use crate::{Event, IceServer};
 pub(crate) const NS_JMI: &str = "urn:xmpp:jingle-message:0";
 pub(crate) const NS_EXTDISCO: &str = "urn:xmpp:extdisco:2";
 const NS_HINTS: &str = "urn:xmpp:hints";
+/// Kopie wiadomości (XEP-0280) – `<private/>` wyłącza kopię dla innych urządzeń.
+const NS_CARBONS: &str = "urn:xmpp:carbons:2";
 /// Najwięcej rozmów naraz na koncie.
 pub const MAX_CALLS: usize = 4;
 /// Najwięcej serwerów STUN/TURN przekazanych do okna.
@@ -176,11 +178,24 @@ impl Session {
     }
 
     async fn jmi_send(&mut self, to: Jid, payload: Element) {
+        self.jmi_send_with(to, payload, false).await;
+    }
+
+    /// `private` – bez kopii dla innych urządzeń adresata (XEP-0280): zaproszenie na wybrane urządzenie
+    /// rozmówcy dzwoni tylko na nim. Odpowiedzi (`proceed`, `reject`) zostają z kopiami – po nich moje
+    /// inne urządzenia przestają dzwonić („Odebrano na innym urządzeniu”).
+    async fn jmi_send_with(&mut self, to: Jid, payload: Element, private: bool) {
         let mut m = Message::new(Some(to));
         m.type_ = MessageType::Chat;
         m.id = Some(tokio_xmpp::parsers::message::Id(self.new_id()));
         m.payloads.push(payload);
         m.payloads.push(Element::builder("store", NS_HINTS).build());
+        if private {
+            m.payloads
+                .push(Element::builder("private", NS_CARBONS).build());
+            m.payloads
+                .push(Element::builder("no-copy", NS_HINTS).build());
+        }
         self.send(m).await;
     }
 
@@ -197,9 +212,11 @@ impl Session {
         if !self.online {
             return fail(self, "Brak połączenia z serwerem");
         }
-        let Ok(bare) = to.trim().parse::<BareJid>() else {
+        // Adres bez zasobu – dzwonią wszystkie urządzenia rozmówcy (XEP-0353); z zasobem – tylko wybrane.
+        let Ok(target) = to.trim().parse::<Jid>() else {
             return fail(self, "Nieprawidłowy adres rozmówcy");
         };
+        let bare = target.to_bare();
         if self.calls.map.len() >= MAX_CALLS || self.calls.map.contains_key(&call) {
             return fail(self, "Zbyt wiele rozmów naraz");
         }
@@ -225,7 +242,8 @@ impl Session {
                 ice: HashMap::new(),
             },
         );
-        self.jmi_send(Jid::from(bare), propose.build()).await;
+        let device = target.resource().is_some();
+        self.jmi_send_with(target, propose.build(), device).await;
     }
 
     /// Odebranie rozmowy.

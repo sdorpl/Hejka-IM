@@ -416,6 +416,12 @@ function accountJid(id) {
 
 function renderAuthRequests() {
   const box = $("#auth-requests");
+  // Komputer: prośby w osobnym okienku w rogu ekranu (prompts.rs, prompts.js) – także te czekające od startu.
+  if (!document.documentElement.classList.contains("mobile")) {
+    box.replaceChildren();
+    if (view.overview.auth_requests.length) invoke("prompt_show", { label: "auth-request" }).catch(() => {});
+    return;
+  }
   box.replaceChildren(...view.overview.auth_requests.map((r) => h("div", { class: "auth-request" },
     // Pseudonim z prośby (XEP-0172) – zostanie nazwą kontaktu dodanego w zamian.
     h("p", {}, r.nick ? [h("b", {}, r.nick), ` (${r.jid})`] : h("b", {}, r.jid), " prosi o autoryzację",
@@ -1011,6 +1017,18 @@ function resourceItems(c, resources) {
   }));
 }
 
+/** Pozycja „Rozmowa głosowa/wideo”: przy kilku dostępnych zasobach – podmenu z wyborem urządzenia. */
+function callItem(c, resources, video) {
+  const call = (jid) => invoke("call_start", { account: c.account, jid, video }).catch(err);
+  const item = { label: video ? "Rozmowa wideo" : "Rozmowa głosowa", icon: video ? "call-video" : "call", action: () => call(c.jid) };
+  if (resources.length < 2) return item;
+  return { ...item, sub: [
+    { label: "Wszystkie urządzenia", bold: true, action: () => call(c.jid) },
+    null,
+    ...resources.slice(0, 20).map((r) => ({ label: r.resource, state: r.availability, action: () => call(`${c.jid}/${r.resource}`) })),
+  ] };
+}
+
 /**
  * Dwuklik (telefon: dotknięcie) kontaktu: zakładka z kontaktem otwarta – przejście do niej; jeden dostępny zasób
  * albo żaden – rozmowa z kontaktem; kilka – menu zasobów przy kursorze (`x`, `y`; bez nich – rozmowa z kontaktem).
@@ -1077,8 +1095,9 @@ async function contactMenu(c, g, x, y) {
     c.unread ? { label: "Oznacz jako przeczytane", action: () => invoke("unread_mark_read", { account: c.account, jid: c.jid }).catch(err) } : undefined,
     // Rozmowa głosowa i wideo (wzór: „Rozmowa głosowa” w menu kontaktu) – kontakty Jabber i sieci
     // wtyczki z funkcją `calls`.
-    !p || Hejka.hasFeature(p, "calls") ? { label: "Rozmowa głosowa", icon: "call", action: () => invoke("call_start", { account: c.account, jid: c.jid, video: false }).catch(err) } : undefined,
-    !p || Hejka.hasFeature(p, "calls") ? { label: "Rozmowa wideo", icon: "call-video", action: () => invoke("call_start", { account: c.account, jid: c.jid, video: true }).catch(err) } : undefined,
+    // Kilka dostępnych zasobów: podmenu „Wszystkie urządzenia” (dzwonią wszystkie) albo jedno urządzenie.
+    !p || Hejka.hasFeature(p, "calls") ? callItem(c, targets.resources, false) : undefined,
+    !p || Hejka.hasFeature(p, "calls") ? callItem(c, targets.resources, true) : undefined,
     null,
     { label: "Archiwum", icon: "history", quick: true, action: () => invoke("open_archive", { account: c.account, jid: c.jid }).catch(err) },
     { label: "Wizytówka", icon: "vcard", quick: true, disabled: noVcard, action: () => invoke("open_vcard", { account: c.account, jid: c.jid }).catch(err) },
@@ -2262,7 +2281,8 @@ listen("room-invitation", async ({ account, room, from, reason, password }) => {
   }
 });
 // Pliki od kontaktów (XMPP – Jingle/SI, sieci z wtyczek – API 3 `files`; wzór: okno zgody na transfer
-// `frmTransferAuth`). Wszystkie czekające propozycje w jednym pytaniu: jeden plik – Przyjmij/Odrzuć; kilka (od
+// `frmTransferAuth`). Tylko telefon – na komputerze pyta okienko w rogu ekranu (prompts.rs, prompts.js);
+// tak samo zaproszenia do pokoi (wyżej). Wszystkie czekające propozycje w jednym pytaniu: jeden plik – Przyjmij/Odrzuć; kilka (od
 // jednego kontaktu albo od wielu) – lista z zaznaczeniem, „Przyjmij wszystkie” (po odznaczeniu – „Przyjmij
 // zaznaczone”, reszta odrzucona) i „Odrzuć wszystkie” (`plugin_file_answer_many`). Nowa propozycja albo
 // odpowiedź w innym oknie (rozmowa, Transfery plików) odświeża pytanie; niezaznaczone pozycje zostają odznaczone.

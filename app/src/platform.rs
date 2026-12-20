@@ -210,7 +210,7 @@ pub fn frame_of(label: &str) -> Frame {
 /// Okna bez ramki w ogóle (dymek – `bsNone` wzoru, ekran powitalny, okienko przychodzącej rozmowy):
 /// własnej ramki nie dostają.
 pub fn has_frame(label: &str) -> bool {
-    !matches!(label, "popup" | "splash" | "ringing")
+    !matches!(label, "popup" | "splash" | "ringing") && !crate::prompts::is_prompt(label)
 }
 
 /// O tyle okno z własną ramką jest większe od treści (px logiczne): obramowanie 1 px z każdej strony
@@ -423,6 +423,7 @@ impl Views {
 #[cfg_attr(mobile, allow(dead_code))]
 pub fn remembered(label: &str) -> bool {
     !matches!(label, "main" | "popup" | "ringing" | "splash")
+        && !crate::prompts::is_prompt(label)
         && hejka_core::settings::valid_window_label(label)
         && !is_phone()
 }
