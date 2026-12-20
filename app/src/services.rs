@@ -1167,7 +1167,7 @@ fn popup_window(app: &AppHandle, view: PopupView) {
         let _ = app.emit_to("popup", "popup", view);
         return;
     }
-    corner_window(app, "popup", "popup.html", "Powiadomienie", POPUP);
+    corner_window(app, "popup", "popup.html", "Powiadomienie", POPUP, 0.0);
 }
 
 /// Małe okno bez ramki na wierzchu, w prawym dolnym rogu ekranu (dymek, przychodząca rozmowa – `calls.rs`).
@@ -1179,6 +1179,7 @@ pub(crate) fn corner_window(
     url: &'static str,
     title: &'static str,
     size: (f64, f64),
+    lift: f64,
 ) {
     let app = app.clone();
     // Okno tworzone poza wywołaniem zdarzenia (pętla okien).
@@ -1203,7 +1204,7 @@ pub(crate) fn corner_window(
             let pos = m.position().to_logical::<f64>(scale);
             b = b.position(
                 pos.x + screen.width - size.0 - 16.0,
-                pos.y + screen.height - size.1 - 56.0,
+                pos.y + screen.height - size.1 - 56.0 - lift,
             );
         }
         match b.build() {
@@ -1215,7 +1216,11 @@ pub(crate) fn corner_window(
                     // przypięcie do prawego dolnego rogu; X11 – położenie z `position`.
                     if let Ok(gw) = shown.gtk_window() {
                         use gtk::prelude::Cast;
-                        crate::layer_shell::pin_bottom_right(gw.upcast_ref(), POPUP_MARGIN);
+                        crate::layer_shell::pin_bottom_right(
+                            gw.upcast_ref(),
+                            POPUP_MARGIN,
+                            POPUP_MARGIN + lift as i32,
+                        );
                     }
                     let _ = shown.show();
                 });

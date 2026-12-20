@@ -176,6 +176,16 @@ print(max(xs[0] - 6, 1) if xs else 0)' "$out/.toolbar.png" "$1")"
     click "$tx" "$1"
 }
 
+# Czeka do 10 s, aż zniknie okno o tytule zaczynającym się od $1 (okienka w rogu ekranu zamykają się same).
+wait_gone() {
+    gone=0
+    while locate "$1"; do
+        gone=$((gone + 1))
+        [ "$gone" -lt 20 ] || return 1
+        sleep 0.5
+    done
+}
+
 # Czeka do 20 s na okno o tytule zaczynającym się od $1.
 wait_window() {
     waited=0
@@ -873,16 +883,31 @@ P="<iq type='set' id='pub1'><pubsub xmlns='http://jabber.org/protocol/pubsub'><p
 python3 -I "$root/tools/xmpp-peer.py" "$port" ola ola hejka.test --stay 25 \
     --stanza 2 "$P/nick'><item id='current'><nick xmlns='http://jabber.org/protocol/nick'>Olka</nick></item></publish></pubsub></iq>" \
     --stanza 3 "$P/tune'><item id='current'><tune xmlns='http://jabber.org/protocol/tune'><artist>Yes</artist><title>Roundabout</title><source>Fragile</source><length>510</length></tune></item></publish></pubsub></iq>" \
+    --stanza 3 "<presence to='jan@hejka.test' type='unsubscribe'/>" \
     --stanza 4 "<presence to='jan@hejka.test' type='subscribe'><nick xmlns='http://jabber.org/protocol/nick'>Olka</nick></presence>" \
+    --stanza 5 "<message to='jan@hejka.test'><x xmlns='jabber:x:conference' jid='kawiarnia@conference.hejka.test' reason='Wpadnij na kawę'/></message>" \
     >"$out/peer-profil.log" 2>&1 &
 peer_pid=$!
 wait_window "Hejka IM"
 sleep 7
 shot 50-profil-lista
-$X move $((WX + 80)) $((WY + 252))    # najechanie na kontakt (pod ramką prośby o autoryzację)
+$X move $((WX + 80)) $((WY + 182))    # najechanie na kontakt (prośba o autoryzację – osobne okienko)
 sleep 2
 shot 51-profil-podpowiedz
 $X move $((WX + 300)) $((WY + 20))
+echo "Okienka próśb w rogu ekranu: autoryzacja i zaproszenie (jedno nad drugim)"
+wait_window "Prośba o autoryzację"
+shot 52-okienko-autoryzacja
+wait_window "Zaproszenie"
+shot 53-okienko-zaproszenie
+import -window root "$out/54-rog-ekranu.png"   # oba okienka jedno nad drugim, bez zasłaniania
+echo "  zrzut: $out/54-rog-ekranu.png"
+locate "Prośba o autoryzację"
+click 62 72                      # „Autoryzuj” – prośba załatwiona, okienko znika
+wait_gone "Prośba o autoryzację" || fail "okienko autoryzacji zostało po odpowiedzi"
+locate "Zaproszenie"
+click 250 180                    # „Odrzuć” – zaproszenie załatwione, okienko znika
+wait_gone "Zaproszenie" || fail "okienko zaproszenia zostało po odpowiedzi"
 wait "$peer_pid" 2>/dev/null || true
 }
 
@@ -1247,18 +1272,12 @@ python3 -I "$root/tools/xmpp-peer.py" "$port" ola ola hejka.test --resource Peer
     >"$out/peer-pliki.log" 2>&1 &
 peer_pid=$!
 sleep 7
-locate "Hejka IM"
-shot 62i-pytanie-pliki-zbiorczo   # „Przyjęcie plików”: trzy pliki z zaznaczeniem
+locate "Przyjęcie plików" || fail "brak okienka „Przyjęcie plików” w rogu ekranu"
+shot 62i-pytanie-pliki-zbiorczo   # okienko w rogu ekranu (prompts.rs); obrazki przyjęte same – czeka notatki.pdf
 locate "ola@hejka.test"
-shot 62j-rozmowa-pliki-zbiorczo   # dymek „3 pliki od rozmówcy”: Przyjmij wszystkie / Odrzuć wszystkie
-locate "Hejka IM"
-click 37 346                     # odznaczenie „notatki.pdf” – „Przyjmij zaznaczone (2)”
-shot 62k-pytanie-zaznaczone
-locate "ola@hejka.test"
-click 95 165                     # „Przyjmij wszystkie” w dymku rozmowy – pytanie w oknie głównym znika
-sleep 1
-locate "Hejka IM"
-shot 62l-po-przyjeciu
+shot 62j-rozmowa-pliki-zbiorczo   # ta sama propozycja w dymku rozmowy
+click 65 107                     # „Przyjmij” w dymku rozmowy – okienko w rogu znika samo
+wait_gone "Przyjęcie plików" || fail "okienko przyjęcia plików zostało po odpowiedzi w rozmowie"
 locate "ola@hejka.test"
 click 200 260                    # fokus okna rozmów (pole wpisywania)
 $X key ctrl+w                    # zamknięcie jedynej zakładki zamyka okno rozmów (zasłania listę)
@@ -1268,6 +1287,10 @@ click 60 131                     # „Transfery plików”
 wait_window "Transfery plików"
 sleep 18                         # druga porcja propozycji (dwa pliki) – pasek „Pliki do przyjęcia: 2”
 shot 62m-transfery-do-przyjecia
+wait_window "Przyjęcie plików"
+shot 62n-okienko-dwa-pliki       # dwa pliki z zaznaczeniem: „Przyjmij wszystkie” / „Odrzuć wszystkie”
+click 290 240                    # „Przyjmij wszystkie”
+wait_gone "Przyjęcie plików" || fail "okienko przyjęcia plików zostało po „Przyjmij wszystkie”: $(xwininfo -root -tree | grep -c "Przyjęcie plików") okien"
 kill "$peer_pid" 2>/dev/null || true
 wait "$peer_pid" 2>/dev/null || true
 }
@@ -2424,16 +2447,16 @@ grep -q '"body": "Krotka"' "$out/relay.log" || fail "wiadomość w limicie sieci
 sleep 1
 [ -n "$(ls "$HEJKA_DATA_DIR/obrazki/"*.png 2>/dev/null)" ] || fail "obrazek z wiadomości sieci nie zapisany"
 shot 84g-obrazek-sieci
-locate "Hejka IM"                # pytanie o plik od kontaktu sieci (API 3, files) w oknie głównym
+wait_window "Przyjęcie plików"    # pytanie o plik od kontaktu sieci (API 3, files) – okienko w rogu ekranu
 shot 84h-plik-sieci-pytanie
-click 165 381                    # „Przyjmij”
+click 310 240                    # „Przyjmij”
 sleep 2
 grep -q '"event": "file-accept"' "$out/relay.log" || fail "zgoda na plik nie dotarła do wtyczki sieci"
 received="$(find "$out/dom-siec" "$HEJKA_DATA_DIR" -name 'notatka.txt' 2>/dev/null | head -1)"
 [ -n "$received" ] || fail "plik od kontaktu sieci nie zapisany"
 grep -q 'Notatka z sieci' "$received" || fail "zła zawartość pliku od kontaktu sieci"
-locate "Hejka IM"                # drugie pytanie: nagranie „glos.wav”
-click 165 381                    # „Przyjmij”
+wait_window "Przyjęcie plików"    # drugie pytanie: nagranie „glos.wav”
+click 310 240                    # „Przyjmij”
 sleep 2
 [ -n "$(ls "$HEJKA_DATA_DIR/media/"*.wav 2>/dev/null)" ] || fail "nagranie od kontaktu sieci bez kopii dla rozmowy"
 locate "Bot sieci"

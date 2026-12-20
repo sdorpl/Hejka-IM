@@ -1252,8 +1252,8 @@ Wzór: wtyczka sieci dostawała ścieżkę pliku (`SendFile`) i zgłaszała stan
 (`file-data`), a zapis robi program (plik tymczasowy w katalogu danych, po `file-done` – folder odebranych,
 wolna nazwa, na Androidzie – systemowe Pobrane). Pozycje transferów sieci wtyczki są na tej samej liście okna
 „Transfery plików” (Negocjacja → W trakcie → Zakończono / Przerwano / Błąd połączenia), „Przerwij” wysyła
-wtyczce `file-cancel`. Zgoda na plik – pytanie „Przyjęcie pliku” w oknie głównym (od kogo, nazwa, rozmiar;
-Przyjmij / Odrzuć), bo Hejka nie ma jeszcze okna `frmTransferAuth` (bezpośrednie przesyłanie XMPP – ☐ w PLAN).
+wtyczce `file-cancel`. Zgoda na plik – na komputerze okienko „Przyjęcie pliku” w rogu ekranu (od 2026-12-20,
+niżej „Okienka próśb”), na telefonie pytanie w oknie głównym (od kogo, nazwa, rozmiar; Przyjmij / Odrzuć).
 Sesja pilnuje, by porcje przychodziły tylko po zgodzie i nie ponad zgłoszony rozmiar, a `file-done` odbioru –
 dopiero po wszystkich bajtach; do 8 transferów naraz, plik do 1 GiB.
 
@@ -2030,6 +2030,17 @@ kontaktu to **osobna informacja**, nie opis – na liście „słucha …”, w 
   „Źródło:” (album) i „Czas trwania: m:ss”. Pusty `<tune/>` albo rozłączenie kontaktu – utwór znika. Pola
   oczyszczone i przycięte do 128 znaków, czas trwania tylko 1–65535 s. Własnego utworu program nie publikuje
   (wzór czytał odtwarzacze Windows – w AQQ-RS ✖); „gra w” (gry) – też nie.
+- **Okienka próśb** (2026-12-20, poza wzorem – AQQ pytał oknami dialogowymi, Hejka dotąd w oknie listy): na
+  komputerze przyjęcie plików, zaproszenie do pokoju / konferencji sieci wtyczki i prośba o autoryzację to osobne
+  okienka w prawym dolnym rogu ekranu, na wierzchu, bez ramki i bez zabierania skupienia – jak okienko
+  przychodzącej rozmowy. Pliki: jeden – Przyjmij / Odrzuć, kilka – lista z zaznaczeniem („Przyjmij wszystkie”,
+  „Przyjmij zaznaczone (N)”, „Odrzuć wszystkie”), „Później” zamyka okienko (pliki czekają w „Transferach plików”).
+  Zaproszenia – kolejka w rdzeniu (do 32, ten sam pokój zastępuje poprzednie), okienko pokazuje najstarsze
+  („1 z N”): Dołącz (pokój XMPP – okno dołączania z hasłem z zaproszenia; konferencja sieci – odpowiedź do
+  wtyczki) / Odrzuć. Autoryzacje – wszystkie czekające jedna pod drugą (Autoryzuj dodaje kontakt w zamian),
+  także te czekające od startu programu; ramka nad listą kontaktów zostaje tylko na telefonie. Okienko zamyka
+  rdzeń, gdy nie ma już o co pytać (odpowiedź w okienku, w rozmowie albo w „Transferach plików”). Kilka okienek
+  naraz staje jedno nad drugim. Telefon – pytania w oknie głównym jak dotąd.
 - **Pseudonim** z prośby o autoryzację (`<nick/>` w `subscribe`): w ramce prośby „Pseudonim (adres) prosi
   o autoryzację”, w dymku tak samo; „Autoryzuj” dodaje kontakt w zamian z pseudonimem jako nazwą. Pseudonim z PEP
   (`http://jabber.org/protocol/nick`) – nazwa kontaktu na liście, gdy lista z serwera nazwy nie podaje (nazwa

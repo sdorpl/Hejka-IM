@@ -230,6 +230,15 @@ impl Files {
 
 fn changed(app: &AppHandle) {
     let _ = app.emit("transfers-changed", ());
+    // Okienko przyjęcia plików (komputer) – zamyka je rdzeń, gdy żaden plik już nie czeka na odpowiedź.
+    if app.get_webview_window(crate::prompts::OFFERS).is_some() {
+        let waiting = lock(&app.state::<Files>().transfers)
+            .iter()
+            .any(|t| t.incoming && t.offer);
+        if !waiting {
+            crate::platform::close(app, crate::prompts::OFFERS);
+        }
+    }
 }
 
 /// Ustawienia połączenia HTTP konta: pośrednik jak dla XMPP; adresy lokalne tylko dla konta bez
@@ -2110,6 +2119,11 @@ fn file_offer(
     }
     changed(app);
     crate::addons::play(app, "transfer");
+    // Komputer: osobne okienko przyjęcia plików (`prompts.rs`); telefon – pytanie w oknie głównym.
+    if crate::prompts::separate() {
+        crate::prompts::show(app, crate::prompts::OFFERS);
+        return Ok(id);
+    }
     let _ = app.emit_to(
         "main",
         "plugin-file-offer",

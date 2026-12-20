@@ -229,6 +229,7 @@ fn show_ringing(app: &AppHandle, id: u64, jid: &str, name: &str, video: bool) {
                 "ringing.html",
                 "Przychodząca rozmowa",
                 RING_SIZE,
+                0.0,
             );
         }
     }

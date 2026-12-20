@@ -1,0 +1,17 @@
+/* Okienka próśb (prompts.js): przyjęcie plików, zaproszenia, prośby o autoryzację – komputer, róg ekranu,
+   bez ramki, rozmiar z rdzenia (prompts.rs). Wygląd jak dymek powiadomienia: karta skórki z obramowaniem. */
+body.prompt { margin: 0; height: 100vh; box-sizing: border-box; overflow: hidden;
+  border: 1px solid var(--hk-card-border); background: var(--hk-card); }
+#prompt { height: 100%; box-sizing: border-box; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+.prompt-head { display: flex; align-items: center; gap: 6px; }
+.prompt-head b { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--hk-accent); }
+.prompt-count { color: var(--hk-muted); }
+.prompt-text { margin: 0; overflow-wrap: anywhere; }
+.prompt-reason { color: var(--hk-muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+/* Lista (pliki, prośby) zajmuje resztę okienka i przewija się sama. */
+.prompt-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.prompt-list .auth-request { margin: 0 0 4px; }
+.prompt-list .auth-request .row { margin-bottom: 0; }
+.prompt-buttons { margin-top: auto; display: flex; align-items: center; gap: 6px; }
+.prompt-buttons .spacer { flex: 1; }
+.prompt-buttons .button.default { border-color: var(--hk-accent); }

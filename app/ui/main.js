@@ -416,6 +416,12 @@ function accountJid(id) {
 
 function renderAuthRequests() {
   const box = $("#auth-requests");
+  // Komputer: prośby w osobnym okienku w rogu ekranu (prompts.rs, prompts.js) – także te czekające od startu.
+  if (!document.documentElement.classList.contains("mobile")) {
+    box.replaceChildren();
+    if (view.overview.auth_requests.length) invoke("prompt_show", { label: "auth-request" }).catch(() => {});
+    return;
+  }
   box.replaceChildren(...view.overview.auth_requests.map((r) => h("div", { class: "auth-request" },
     // Pseudonim z prośby (XEP-0172) – zostanie nazwą kontaktu dodanego w zamian.
     h("p", {}, r.nick ? [h("b", {}, r.nick), ` (${r.jid})`] : h("b", {}, r.jid), " prosi o autoryzację",
@@ -2262,7 +2268,8 @@ listen("room-invitation", async ({ account, room, from, reason, password }) => {
   }
 });
 // Pliki od kontaktów (XMPP – Jingle/SI, sieci z wtyczek – API 3 `files`; wzór: okno zgody na transfer
-// `frmTransferAuth`). Wszystkie czekające propozycje w jednym pytaniu: jeden plik – Przyjmij/Odrzuć; kilka (od
+// `frmTransferAuth`). Tylko telefon – na komputerze pyta okienko w rogu ekranu (prompts.rs, prompts.js);
+// tak samo zaproszenia do pokoi (wyżej). Wszystkie czekające propozycje w jednym pytaniu: jeden plik – Przyjmij/Odrzuć; kilka (od
 // jednego kontaktu albo od wielu) – lista z zaznaczeniem, „Przyjmij wszystkie” (po odznaczeniu – „Przyjmij
 // zaznaczone”, reszta odrzucona) i „Odrzuć wszystkie” (`plugin_file_answer_many`). Nowa propozycja albo
 // odpowiedź w innym oknie (rozmowa, Transfery plików) odświeża pytanie; niezaznaczone pozycje zostają odznaczone.

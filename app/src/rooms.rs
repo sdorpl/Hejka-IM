@@ -590,17 +590,31 @@ pub(crate) fn emit(app: &AppHandle, u: Ui) -> tauri::Result<()> {
             from,
             reason,
             password,
-        } => app.emit_to(
-            "main",
-            "room-invitation",
-            InvitationPayload {
+        } => {
+            // Komputer: osobne okienko zaproszeń (`prompts.rs`); telefon – pytanie w oknie głównym.
+            let inv = crate::prompts::Invitation {
+                id: 0,
                 account,
                 room,
                 from,
                 reason,
                 password,
-            },
-        ),
+            };
+            if crate::prompts::invitation(app, inv.clone()) {
+                return Ok(());
+            }
+            app.emit_to(
+                "main",
+                "room-invitation",
+                InvitationPayload {
+                    account: inv.account,
+                    room: inv.room,
+                    from: inv.from,
+                    reason: inv.reason,
+                    password: inv.password,
+                },
+            )
+        }
         Ui::RoomPassword {
             account,
             room,

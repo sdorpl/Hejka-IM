@@ -2354,6 +2354,14 @@ Wzór: `frmVOIP` („Rozmowa audio/video”, 432×360), `frmSourceAdd` („Źró
   Edycja, Usuń, Odśwież; lista w `news.json`. Pierwsze pobranie kanału – trzy najnowsze wpisy, skrzynki – tylko
   punkt odniesienia (bez zasypania widoku). Testy `hejka-xmpp/tests/news.rs` (udawany serwer IMAP), `news.rs`.
   ✖ Facebook, Twitter, Blip, YouTube, Instagram ze wzoru – zamknięte API serwisów.
+- ✅ **Okienka próśb poza oknem listy** (2026-12-20, prośba użytkownika – jak okienko przychodzącej rozmowy): na
+  komputerze przyjęcie plików, zaproszenia do pokoi (XMPP) i konferencji sieci z wtyczek oraz prośby o autoryzację
+  są osobnymi okienkami bez ramki w prawym dolnym rogu, na wierzchu, bez zabierania skupienia (`prompts.rs`,
+  `offers.html`/`invitation.html`/`auth-request.html` + `prompts.js` na Lit). Okienka same czytają dane
+  (`transfers_list`, `overview`, kolejka zaproszeń w rdzeniu – `invitations_list`), odświeżają się po zdarzeniach,
+  a zamyka je rdzeń, gdy nie ma już o co pytać. Kilka naraz – jedno nad drugim (także nad dymkiem i dzwonieniem).
+  Telefon bez zmian (pytania w oknie głównym). Scenariusze `pliki-zbiorczo` i `profil` (prośba i zaproszenie od
+  drugiego klienta). ☐ `siec-wtyczki` (plik od kontaktu sieci – okienko) nie przechodzi wcześniej (menu wiadomości).
 
 ## Etap 11 – nieprzeczytane i ostatnie rozmowy ◐
 
