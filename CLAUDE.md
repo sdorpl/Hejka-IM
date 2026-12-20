@@ -30,6 +30,6 @@ Licencja: **GPL-3.0** (`LICENSE`). Język rozmowy, dokumentacji i UI: **polski**
 
 Skille projektu są w `.claude/skills/` i ładują się same po opisie (nie trzeba ich tu wymieniać).
 Przebieg etapu planu: `stage-workflow`; wydanie: `build-release` + `release-hosting`; telefon: `phone-testing`.
-Szukanie w kodzie: `graphify` – gdy istnieje `graphify-out/`, pytania o strukturę i powiązania kieruj najpierw do grafu (`graphify query`), dopiero potem `rg`; graf odświeżaj `graphify update`.
+Szukanie w kodzie: `graphify` – gdy istnieje `graphify-out/`, pytania o strukturę i powiązania kieruj najpierw do grafu (`graphify query`), dopiero potem `rg`; graf odświeża się sam po commicie, checkoutcie i merge (hooki `graphify hook install` w `.git/hooks/`, lokalne); ręcznie: `graphify update`.
 Zadania masowe i mechaniczne: `gemini-delegate` (`agy-delegate`, Claude weryfikuje wynik).
 <!-- /tylko-claude -->
