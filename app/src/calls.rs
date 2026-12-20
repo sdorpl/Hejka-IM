@@ -96,6 +96,12 @@ pub const FRAME_SCHEME: &str = "hejkaframe";
 fn name_of(app: &AppHandle, account: u32, jid: &str) -> String {
     let net = app.state::<Net>();
     let model = net.model();
+    // Rozmowa z wybranym urządzeniem kontaktu („kontakt/zasób”) – nazwa kontaktu; zasób pokazuje adres.
+    if let Some((bare, _)) = jid.split_once('/')
+        && model.roster.get(AccountId(account), bare).is_some()
+    {
+        return model.roster.display_name(AccountId(account), bare);
+    }
     crate::net::peer_name(&model, AccountId(account), None, jid)
 }
 
@@ -105,8 +111,8 @@ fn open_window(app: &AppHandle) -> Result<(), String> {
         label: crate::mic::CALL_WINDOW,
         title: "Rozmowa audio/video",
         url: "call.html".into(),
-        size: (432.0, 360.0),
-        min_size: (360.0, 300.0),
+        size: (420.0, 520.0),
+        min_size: (340.0, 420.0),
     };
     crate::platform::open(app, win, true).map(|_| ())
 }

@@ -1,27 +1,86 @@
-/* Okno „Rozmowa audio/video” (wzór frmVOIP, 432×360): nagłówek z rozmówcą i czasem, obraz rozmówcy
-   z własnym w rogu, pasek z głośnością, wyciszeniem, kamerą i „Zakończ”. */
-body.call-window { display: flex; flex-direction: column; height: 100%; margin: 0; }
-#call-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 8px;
-  background: linear-gradient(var(--hk-group-top), var(--hk-group-bot)); border-bottom: 1px solid var(--hk-line); }
-#call-avatar { width: 32px; height: 32px; flex: none; }
-.call-who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.call-who b { color: var(--hk-accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.call-who .dim, #call-jid { color: var(--hk-dim); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#call-time { flex: none; font-variant-numeric: tabular-nums; color: var(--hk-muted); }
-#call-stage { flex: 1; min-height: 0; position: relative; display: flex; align-items: center; justify-content: center;
-  background: var(--hk-bg-deep); overflow: hidden; }
-#remote-video, #remote-frame { width: 100%; height: 100%; object-fit: contain; background: #000; }
-#local-video, #local-frame { position: absolute; right: 8px; bottom: 8px; width: 28%; max-width: 160px; aspect-ratio: 4 / 3;
-  object-fit: cover; background: #000; border: 1px solid var(--hk-card-border); border-radius: 3px; }
+/* Okno „Rozmowa audio/video” (call.js; wzór frmVOIP – rozmówca, czas, głośność, „Zakończ”, w układzie
+   dzisiejszych komunikatorów): ciemna scena na całe okno – obraz rozmówcy (albo duży awatar z nazwą i stanem),
+   własny obraz w rogu, okrągłe przyciski na dole. Ten sam układ na komputerze i telefonie (większe cele dotyku,
+   marginesy wcięć ekranu). Kolory „Zakończ” stałe (czerwony) – jak okienko dzwonienia (ringing.css). */
+body.call-window { margin: 0; height: 100vh; overflow: hidden; color: var(--hk-fg); background: var(--hk-bg-deep);
+  user-select: none; -webkit-user-select: none; }
+#call-stage { position: relative; height: 100%; overflow: hidden;
+  background: radial-gradient(circle at 50% 32%, var(--hk-bg) 0%, var(--hk-bg-deep) 75%); }
+
+/* Obraz rozmówcy – cała scena; własny – w prawym górnym rogu (nie zasłania przycisków). */
+#remote-video, #remote-frame { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+#local-video, #local-frame { position: absolute; top: 12px; right: 12px; z-index: 2; width: 26%; min-width: 96px;
+  max-width: 180px; aspect-ratio: 4 / 3; object-fit: cover; background: #000; border-radius: 10px;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, .45); }
 #remote-video[hidden], #local-video[hidden], #remote-frame[hidden], #local-frame[hidden] { display: none; }
-.call-status { position: absolute; inset: auto 0 40% 0; margin: 0; padding: 0 12px; text-align: center;
-  color: var(--hk-muted); font-size: 14px; pointer-events: none; }
-.call-status:empty { display: none; }
-#call-bar { flex: none; display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-top: 1px solid var(--hk-line); }
-.call-volume { display: flex; align-items: center; gap: 6px; color: var(--hk-muted); }
-.call-volume input { width: 90px; }
-#call-bar .spacer { flex: 1; }
-#mute[aria-pressed="true"], #camera[aria-pressed="true"] { border-color: var(--hk-accent-muted); color: var(--hk-accent); }
-.mobile #call-bar { padding: 10px; gap: 10px; }
-.mobile #call-bar .button { padding: 10px 14px; }
+
+#call-ui { position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+
+/* Rozmówca na środku (bez obrazu rozmówcy): awatar (fale – dzwonimy), nazwa, adres z zasobem, stan albo czas. */
+.call-info { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 4px; padding: 16px; text-align: center; }
+.call-info .ring-avatar { width: 112px; height: 112px; margin: 0 0 14px; }
+.call-info .ring-initial { font-size: 46px; }
+.call-info:not(.calling) .ring-wave { animation: none; opacity: 0; }
+.call-name { margin: 0; max-width: 100%; font-size: 20px; font-weight: 600; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; }
+.call-jid { margin: 0; max-width: 100%; color: var(--hk-dim); font-size: 12px; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; }
+.call-state { margin: 6px 0 0; color: var(--hk-muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+.call-info.calling .call-state { animation: ring-blink 1.5s ease-in-out infinite; }
+.call-info.ended .call-state { color: var(--hk-fg); white-space: pre-line; }
+
+/* Z obrazem rozmówcy: nazwa i czas w półprzezroczystym pasku u góry, środek wolny. */
+.call-top { flex: none; display: flex; align-items: center; gap: 8px; margin: 10px; padding: 6px 12px; align-self: flex-start;
+  max-width: calc(100% - 220px); border-radius: 18px; background: rgba(0, 0, 0, .45); color: #fff; }
+.call-top b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.call-top span { font-variant-numeric: tabular-nums; opacity: .85; }
+.call-spacer { flex: 1; }
+
+/* Przyciski: okrągłe, z ikoną i podpisem; przełączniki (mikrofon, kamera) – jasne, gdy wyłączone. */
+.call-controls { flex: none; display: flex; align-items: flex-start; justify-content: center; gap: 28px; padding: 10px 16px 18px;
+  background: linear-gradient(transparent, rgba(0, 0, 0, .35)); }
+.call-button { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 72px; padding: 0; border: 0;
+  background: none; color: var(--hk-fg); font: inherit; font-size: 12px; cursor: pointer; }
+.has-video .call-button { color: #fff; }
+.call-button:disabled { opacity: .45; cursor: default; }
+.call-circle { display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 50%;
+  background: rgba(255, 255, 255, .14); box-shadow: 0 3px 10px rgba(0, 0, 0, .3); transition: transform .1s, filter .1s; }
+.call-circle::before { content: ""; width: 24px; height: 24px; background: currentColor;
+  -webkit-mask: var(--call-icon) center / contain no-repeat; mask: var(--call-icon) center / contain no-repeat; }
+/* Kółka różnej wielkości na jednej osi, podpis w jednej linii. */
+.call-circle { margin: 4px 0; }
+.call-end .call-circle, .call-close .call-circle { margin: 0; }
+.call-label { white-space: nowrap; }
+.call-button[aria-pressed="true"] .call-circle { background: #f0f3f6; color: #1f2328; }
+.call-end .call-circle, .call-close .call-circle { width: 60px; height: 60px; color: #fff; background: linear-gradient(180deg, #e5534b, #b62324); }
+.call-close .call-circle { color: #fff; background: var(--hk-accent-muted, #2c4a80); }
+.call-button:not(:disabled):hover .call-circle { filter: brightness(1.15); }
+.call-button:not(:disabled):active .call-circle { transform: scale(.94); }
+.call-button:focus-visible .call-circle { outline: 2px solid var(--hk-accent); outline-offset: 3px; }
+
+/* Głośność rozmówcy (komputer): cichy wiersz nad przyciskami, „Zakończ” zostaje na środku. */
+.call-volume { flex: none; align-self: center; display: flex; align-items: center; gap: 8px; margin-bottom: 2px; padding: 4px 10px;
+  border-radius: 14px; background: rgba(0, 0, 0, .25); opacity: .8; }
+.call-volume:hover, .call-volume:focus-within { opacity: 1; }
+.call-volume-icon { width: 16px; height: 16px; background: currentColor;
+  -webkit-mask: var(--call-icon) center / contain no-repeat; mask: var(--call-icon) center / contain no-repeat; }
+.has-video .call-volume { color: #fff; }
+.call-volume input { width: 120px; margin: 0; }
+/* Puste miejsce po kamerze (rozmowa głosowa) – przyciski symetryczne. */
+.call-slot { visibility: hidden; }
+
+/* Telefon: widok na całe okno główne, większe przyciski; głośność – przyciskami telefonu. */
+.mobile .call-info .ring-avatar { width: 148px; height: 148px; }
+.mobile .call-info .ring-initial { font-size: 64px; }
+.mobile .call-name { font-size: 26px; }
+.mobile .call-jid, .mobile .call-state { font-size: 15px; }
+.mobile .call-controls { gap: 22px; padding: 16px 16px 36px; }
+.mobile .call-circle { width: 64px; height: 64px; }
+.mobile .call-end .call-circle, .mobile .call-close .call-circle { width: 72px; height: 72px; }
+.mobile .call-button { width: 84px; }
+.mobile .call-button { font-size: 13px; }
 .mobile .call-volume { display: none; }
+.mobile .call-top { max-width: calc(100% - 160px); }
+.mobile #local-video, .mobile #local-frame { width: 30%; min-width: 0; max-width: 140px; aspect-ratio: 3 / 4; }

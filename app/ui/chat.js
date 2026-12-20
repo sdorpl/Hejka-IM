@@ -2536,8 +2536,8 @@ document.addEventListener("click", (ev) => {
       .catch(notice);
   }
   if ((b.dataset.tool === "call" || b.dataset.tool === "call-video") && c) {
-    invoke("call_start", { account: c.account, jid: c.jid.split("/")[0], video: b.dataset.tool === "call-video" })
-      .catch(notice);
+    ev.stopPropagation();
+    startCall(c, b.dataset.tool === "call-video", b.getBoundingClientRect());
   }
   if (b.dataset.tool === "history" && c) {
     invoke("open_archive", { account: c.account, jid: c.jid }).catch(notice);
@@ -2940,3 +2940,20 @@ window.hejkaViewShown = () => started.then(load).then(() => { autoFocus(); takeP
   new ResizeObserver(fit).observe(bar);
   new MutationObserver(fit).observe(bar, { subtree: true, attributes: true, attributeFilter: ["hidden"], childList: true });
 })();
+
+/**
+ * Rozmowa głosowa/wideo z paska rozmowy: rozmowa z wybranym zasobem („kontakt/zasób”) – na ten zasób; z kontaktem
+ * przy kilku dostępnych zasobach – menu przy przycisku: „Wszystkie urządzenia” (dzwonią wszystkie) albo jedno.
+ */
+async function startCall(c, video, r) {
+  const call = (jid) => invoke("call_start", { account: c.account, jid, video }).catch(notice);
+  if (c.jid.includes("/") || Hejka.protocolOf(c.jid)) return call(c.jid);
+  const t = await invoke("contact_chat_targets", { account: c.account, jid: c.jid }).catch(() => null);
+  const res = (t && t.resources) || [];
+  if (res.length < 2) return call(c.jid);
+  popup([
+    { label: "Wszystkie urządzenia", icon: video ? "call-video" : "call", bold: true, action: () => call(c.jid) },
+    null,
+    ...res.slice(0, 20).map((x) => ({ label: x.resource, state: x.availability, action: () => call(`${c.jid}/${x.resource}`) })),
+  ], r.left, r.bottom, { head: { jid: c.jid, name: video ? "Rozmowa wideo – urządzenie" : "Rozmowa głosowa – urządzenie" } });
+}

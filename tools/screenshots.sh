@@ -60,7 +60,8 @@ ramka|Własna ramka okien
 telefon|Telefon na komputerze (HEJKA_TEST_PHONE): nowy interfejs wyłączony i włączony, arkusze, gesty
 telefon-okna|Telefon, nowy interfejs: okna komputerowe na telefonie (etap 12d M2) – Dodatki, pytania, stopki, Import/eksport, Dźwięki, Usługi
 telefon-widoki|Telefon, nowy interfejs: okna przepisane na układ telefonu (etap 12d R0–R7) – Lista zablokowanych, Zmień opis, wybór kontaktu, Dodaj kontakt, kreator konta, Dodatki, instalator, awatary, transfery, źródła, sortowanie
-telefon-narzedzia|Telefon, nowy interfejs: Ustawienia z zapisem od razu, Archiwum, Wizytówka, narzędzia zaawansowane (etap 12d R3–R5)'
+telefon-narzedzia|Telefon, nowy interfejs: Ustawienia z zapisem od razu, Archiwum, Wizytówka, narzędzia zaawansowane (etap 12d R3–R5)
+telefon-rozmowa|Telefon, nowy interfejs: rozmowa głosowa – widok rozmowy na całe okno (awatar, stan, przyciski)'
 keys="$(echo "$scenarios" | cut -d'|' -f1)"
 bin="$root/target/release/hejka-im"
 only=""
@@ -693,11 +694,11 @@ sleep 1
 # priorytet pierwszy, pogrubiony), menu kontaktu – podmenu „Wiadomość”, wybór – zakładka „kontakt/zasób”.
 sc_zasoby() {
 echo "Zasoby kontaktu"
-python3 -I "$root/tools/xmpp-peer.py" "$port" ola ola hejka.test --resource Dom --priority 1 --stay 40 \
+python3 -I "$root/tools/xmpp-peer.py" "$port" ola ola hejka.test --resource Dom --priority 1 --stay 70 --print-stanzas \
     >"$out/peer-dom.log" 2>&1 &
 dom_pid=$!
 python3 -I "$root/tools/xmpp-peer.py" "$port" ola ola hejka.test --resource Praca --priority 10 --status "w biurze" \
-    --message jan@hejka.test "Pisze z pracy" 15 --stay 40 >"$out/peer-praca.log" 2>&1 &
+    --message jan@hejka.test "Pisze z pracy" 15 --stay 70 --print-stanzas >"$out/peer-praca.log" 2>&1 &
 praca_pid=$!
 sleep 3
 wait_window "Hejka IM"
@@ -722,6 +723,26 @@ sleep 4                               # wiadomość z „Praca” trafia do tej 
 shot 43c-zasoby-rozmowa-z-zasobem
 $X key ctrl+w
 sleep 0.5
+wait_window "Hejka IM"
+click 150 500                         # fokus listy (puste miejsce)
+$X rclick $((WX + 80)) $((WY + 166))
+sleep 0.7
+$X move $((WX + 110)) $((WY + 200))   # „Rozmowa głosowa” (wiadomość z „Praca” przeczytana) – podmenu urządzeń
+sleep 0.7
+shot 43d-zasoby-rozmowa-urzadzenie
+$X click $((WX + 150)) $((WY + 285))  # „Dom” – zaproszenie do rozmowy tylko na to urządzenie
+wait_window "Rozmowa audio/video"
+sleep 2
+shot 43e-zasoby-rozmowa-dom
+grep -q "propose" "$out/peer-dom.log" || fail "zaproszenie do rozmowy nie dotarło do zasobu „Dom”"
+grep -q "propose" "$out/peer-praca.log" && fail "zaproszenie do rozmowy trafiło też do zasobu „Praca”"
+for _ in 1 2; do
+    locate "Rozmowa audio/video" || break
+    click 210 450                # „Zakończ”, potem „Zamknij”
+    sleep 1
+done
+xwininfo -root -tree | grep -q '"Rozmowa audio/video' && fail "okno rozmowy nie zamknęło się"
+wait_window "Hejka IM"
 kill "$dom_pid" "$praca_pid" 2>/dev/null || true
 wait "$dom_pid" "$praca_pid" 2>/dev/null || true
 locate
@@ -1306,16 +1327,16 @@ sleep 0.5
 $X key Return
 wait_window "ola@hejka.test"
 shot 90-pasek-rozmowy
-click 180 306                    # „Zadzwoń” na pasku rozmowy (skórka wbudowana – scenariusz osobno)
+click 256 19                     # „Rozmowa głosowa” w nagłówku rozmowy
 wait_window "Rozmowa audio/video"
 $X raise "$WID"                  # bez menedżera okien okno rozmów (nowa wiadomość) potrafi je zasłonić
 sleep 2
 shot 90a-okno-rozmowy            # „Dzwonię…” (Ola nie odbiera – serwer testowy bez drugiego klienta)
-# „Zakończ”, potem „Zamknij” (WebKitGTK bez WebRTC – okno kończy rozmowę samo i ma już „Zamknij”).
+# „Zakończ”, potem „Zamknij” (WebKitGTK bez WebRTC – okno kończy rozmowę samo i ma już „Zamknij” w tym miejscu).
 for _ in 1 2; do
     xwininfo -root -tree | grep -q '"Rozmowa audio/video' || break
     locate "Rozmowa audio/video" && $X raise "$WID"
-    click 368 340
+    click 210 450                # „Zakończ”, potem „Zamknij” (to samo miejsce, środek na dole)
     sleep 1
 done
 xwininfo -root -tree | grep -q '"Rozmowa audio/video' && fail "okno rozmowy nie zamknęło się"
@@ -1366,23 +1387,23 @@ $X type "ola"
 sleep 0.5
 $X key Return
 wait_window "ola@hejka.test"
-click 212 306                    # „Wideo” na pasku rozmowy
+click 286 19                     # „Rozmowa wideo” w nagłówku rozmowy
 wait_window "Rozmowa audio/video"
 # Bez menedżera okien okno rozmów przykrywa okno rozmowy – rozmowa obok, na wolnym miejscu.
-$X place "$WID" 340 340
+$X place "$WID" 380 100
 sleep 6                          # odbiór, ICE, pierwsze klatki
 locate "Rozmowa audio/video"
 $X raise "$WID"
 sleep 0.5
 shot 95-rozmowa-wideo            # obraz rozmówcy i własny w rogu, czas rozmowy
 grep -q 'native-error' "$out/app.log" && fail "błąd obiegu rozmowy"
-click 300 340                    # „Kamera” – wyłączenie własnego obrazu
+click 310 454                    # „Kamera” – wyłączenie własnego obrazu
 sleep 1
 shot 95a-rozmowa-wideo-bez-kamery
 for _ in 1 2; do
     locate "Rozmowa audio/video" || break
     $X raise "$WID"
-    click 368 340                # „Zakończ”, potem „Zamknij”
+    click 210 450                # „Zakończ”, potem „Zamknij” (to samo miejsce, środek na dole)
     sleep 1
 done
 xwininfo -root -tree | grep -q '"Rozmowa audio/video' && fail "okno rozmowy nie zamknęło się"
@@ -3686,6 +3707,42 @@ sleep 2
 shot x35-czaty-opuszczony
 nav kontakty
 sleep 0.8
+kill "$pid" 2>/dev/null || true
+wait "$pid" 2>/dev/null || true
+python3 -I -c 'import json,sys; p=sys.argv[1]; s=json.load(open(p)); s.pop("touch",None); json.dump(s,open(p,"w"))' \
+    "$HEJKA_DATA_DIR/settings.json"
+start_app
+}
+
+# Telefon: rozmowa głosowa z widoku rozmowy – widok rozmowy na całe okno (Ola nie odbiera – serwer testowy).
+sc_telefon_rozmowa() {
+echo "Telefon (nowy interfejs): rozmowa głosowa – widok rozmowy"
+python3 -I "$root/tools/xmpp-peer.py" "$port" ola ola hejka.test --resource Telefon --stay 60 >"$out/peer-tel-rozmowa.log" 2>&1 &
+peer_pid=$!
+phone_start true false true
+nav kontakty
+sleep 1
+shot x40-telefon-kontakty
+click 100 150                    # ola – rozmowa
+wait_window "ola@hejka.test"
+shot x41-telefon-czat
+click 333 26                     # „⋯” – polecenia rozmowy
+sleep 1
+shot x42-telefon-czat-menu
+$X key Escape
+sleep 0.5
+click 197 26                     # „Rozmowa głosowa” w nagłówku
+wait_window "Rozmowa audio/video"
+sleep 1
+shot x43-telefon-rozmowa         # widok rozmowy: awatar z falami, „Dzwonię…”, Mikrofon / Zakończ
+for _ in 1 2; do
+    locate "Rozmowa audio/video" || break
+    click 180 585                # „Zakończ”, potem „Zamknij” (to samo miejsce)
+    sleep 1
+done
+xwininfo -root -tree | grep -q '"Rozmowa audio/video' && fail "widok rozmowy nie zamknął się"
+kill "$peer_pid" 2>/dev/null || true
+wait "$peer_pid" 2>/dev/null || true
 kill "$pid" 2>/dev/null || true
 wait "$pid" 2>/dev/null || true
 python3 -I -c 'import json,sys; p=sys.argv[1]; s=json.load(open(p)); s.pop("touch",None); json.dump(s,open(p,"w"))' \

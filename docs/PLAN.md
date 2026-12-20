@@ -2354,6 +2354,14 @@ Wzór: `frmVOIP` („Rozmowa audio/video”, 432×360), `frmSourceAdd` („Źró
   Edycja, Usuń, Odśwież; lista w `news.json`. Pierwsze pobranie kanału – trzy najnowsze wpisy, skrzynki – tylko
   punkt odniesienia (bez zasypania widoku). Testy `hejka-xmpp/tests/news.rs` (udawany serwer IMAP), `news.rs`.
   ✖ Facebook, Twitter, Blip, YouTube, Instagram ze wzoru – zamknięte API serwisów.
+- ✅ **Okno rozmowy audio/wideo od nowa, widok na telefonie, wybór urządzenia** (2026-12-20, prośba użytkownika):
+  scena z obrazem rozmówcy albo dużym awatarem, okrągłe przyciski (Mikrofon, Zakończ na środku, Kamera), suwak
+  głośności, koniec z czasem rozmowy – szablon Lit (`call.js`), ten sam układ na telefonie (większe cele dotyku);
+  przyciski rozmowy w nagłówku widoku rozmowy na telefonie (dotąd ukryte – nie dało się zadzwonić z rozmowy).
+  Wybór urządzenia przy kilku zasobach (menu kontaktu, przyciski rozmowy) – zaproszenie na pełny adres bez kopii
+  XEP-0280 (`hejka-xmpp`, test `call_to_chosen_resource_rings_only_that_device`; serwer testowy respektuje
+  `<private/>`). Scenariusze: `rozmowy-zrodla`, `rozmowa-wideo` (prawdziwa rozmowa z obrazem), `zasoby` (wybór
+  „Dom” – zaproszenie tylko do niego), nowy `telefon-rozmowa`. ☐ emulator Androida.
 - ✅ **Okienka próśb poza oknem listy** (2026-12-20, prośba użytkownika – jak okienko przychodzącej rozmowy): na
   komputerze przyjęcie plików, zaproszenia do pokoi (XMPP) i konferencji sieci z wtyczek oraz prośby o autoryzację
   są osobnymi okienkami bez ramki w prawym dolnym rogu, na wierzchu, bez zabierania skupienia (`prompts.rs`,

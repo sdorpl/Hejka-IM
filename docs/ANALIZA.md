@@ -2463,9 +2463,22 @@ Zestawienie formularzy i tekstów (`TFRMTRANSFERS.dfm`, `TFRMDELIVERYTYPE.dfm`, 
   (jego serwer i tak uczestniczy w rozmowie; jix.im ma `_stun._udp` → `xmpp.jix.im:3478`). Bez tego strona
   bez STUN znała tylko adresy w sieci lokalnej i rozmowa między dwoma sieciami za routerami kończyła się
   błędem ICE, mimo poprawnej sygnalizacji (sprawdzone na jix.im ↔ jabster.pl).
-- **Okno:** jak wzór plus „Wycisz” i „Kamera”; bez „Zrób zdjęcie” i „Aby móc mówić przytrzymaj CTRL” (tryb
-  krótkofalówki wzoru – zbędny przy WebRTC z tłumieniem echa). Koniec – powód w oknie, „Zakończ” zmienia się na
-  „Zamknij”; zamknięcie okna kończy rozmowę.
+- **Okno:** treść wzoru (rozmówca, adres, stan, czas, głośność, „Zakończ”) plus „Wycisz” i „Kamera”; bez „Zrób
+  zdjęcie” i „Aby móc mówić przytrzymaj CTRL” (tryb krótkofalówki wzoru – zbędny przy WebRTC z tłumieniem echa).
+  Układ (2026-12-20, prośba użytkownika – przebudowa okna i widoku na telefonie) jak w dzisiejszych
+  komunikatorach: ciemna scena na całe okno (420×520, pionowo); bez obrazu rozmówcy – duży awatar (fale, gdy
+  dzwonimy), nazwa, adres (z zasobem, gdy dzwonimy na wybrane urządzenie), stan albo czas; z obrazem – obraz
+  rozmówcy na całej scenie, nazwa i czas w półprzezroczystym pasku u góry, własny obraz w prawym górnym rogu.
+  Na dole okrągłe przyciski: Mikrofon (wyciszony – jasne kółko), czerwone „Zakończ” zawsze na środku, Kamera
+  (gdy jest obraz), nad nimi suwak głośności (na telefonie – przyciski telefonu). Koniec – powód i czas rozmowy,
+  w miejscu „Zakończ” – „Zamknij”; zamknięcie okna kończy rozmowę. Telefon – ten sam widok na całe okno, większe
+  przyciski, marginesy wcięć ekranu; w nagłówku widoku rozmowy z kontaktem „Rozmowa głosowa” i „Rozmowa wideo”
+  (wizytówka przeszła do „⋯”, znaczek sieci na wąskim ekranie ustępuje nazwie).
+- **Wybór urządzenia** (2026-12-20, poza wzorem – AQQ dzwonił do zasobu z najwyższym priorytetem): przy kilku
+  dostępnych zasobach kontaktu „Rozmowa głosowa/wideo” w menu kontaktu i przyciski w nagłówku rozmowy dają wybór
+  „Wszystkie urządzenia” (zaproszenie XEP-0353 na adres bez zasobu – dzwonią wszystkie) albo jedno urządzenie
+  (zaproszenie na pełny adres z `<private/>` i `<no-copy/>` – bez kopii XEP-0280 dla pozostałych urządzeń,
+  dzwoni tylko wybrane). Rozmowa z zakładką „kontakt/zasób” dzwoni od razu na ten zasób.
 - **Granice danych:** wiadomości dzwonienia tylko od rozmówcy rozmowy; SDP z okna do 64 KiB, kandydat do 1 KiB;
   z sieci – limity treści, ładunków i kandydatów, wartości bez znaków sterujących (nie da się dopisać linii
   SDP); najwyżej 4 rozmowy na konto w rdzeniu, jedna w programie.

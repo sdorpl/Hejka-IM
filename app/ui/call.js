@@ -1,6 +1,8 @@
-// Rozmowa audio/video (wzór: frmVOIP – „Rozmawiasz z:”, czas rozmowy, „Głośność”, „Zakończ”).
+// Rozmowa audio/video (wzór: frmVOIP – „Rozmawiasz z:”, czas rozmowy, „Głośność”, „Zakończ”; układ jak
+// w dzisiejszych komunikatorach – scena z obrazem rozmówcy albo dużym awatarem, okrągłe przyciski).
 // Media – WebRTC w tym oknie; sygnalizacja przez rdzeń (Jingle RTP, XEP-0353): oferta, odpowiedź
 // i kandydaci idą komendami `call_sdp` / `call_candidate`, od rozmówcy – zdarzeniem „call-event”.
+// Rozmówca, stan i przyciski – szablon Lit ze stanu `ui` (lit.js); elementy mediów są stałe w call.html.
 "use strict";
 
 const { invoke, listen, $, notice } = Hejka;
@@ -25,15 +27,76 @@ const view = {
   native: false,
 };
 
+/** Stan widoku: rozmówca, napis stanu, czas, przełączniki i to, czy widać obraz rozmówcy. */
+const ui = {
+  name: "", jid: "", avatar: null,
+  status: "Łączenie…", time: "", outgoing: false,
+  muted: false, cameraOff: false, hasCamera: false, volume: 100, remoteVideo: false,
+};
+
+/** Okrągły przycisk z ikoną (maska ze zmiennej `--hk-icon-<nazwa>`, jak okienko dzwonienia – CSP bez `style`). */
+function button({ cls = "", icon, label, title, pressed, disabled, onClick }) {
+  const { html, ref, nothing } = Lit;
+  return html`<button type="button" class=${`call-button ${cls}`} title=${title || label} aria-label=${title || label}
+    aria-pressed=${pressed === undefined ? nothing : String(pressed)} ?disabled=${disabled} @click=${onClick}>
+    <span class="call-circle" aria-hidden="true"
+      ${ref((el) => { if (el) el.style.setProperty("--call-icon", `var(--hk-icon-${icon})`); })}></span>
+    <span class="call-label">${label}</span>
+  </button>`;
+}
+
+function draw() {
+  const { html, render, nothing } = Lit;
+  const ended = view.ended;
+  const calling = !ended && !view.started && ui.outgoing;
+  const state = ended || !view.started ? ui.status : ui.time;
+  const initial = (String(ui.name || "?").trim().match(/\p{L}|\p{N}/u) || ["?"])[0].toUpperCase();
+  document.body.classList.toggle("has-video", ui.remoteVideo && !ended);
+  render(html`
+    ${ui.remoteVideo && !ended
+      ? html`<header class="call-top"><b>${ui.name}</b><span>${state}</span></header><div class="call-spacer"></div>`
+      : html`<section class=${`call-info${calling ? " calling" : ""}${ended ? " ended" : ""}`}>
+        <div class="ring-avatar" aria-hidden="true"><span class="ring-wave"></span><span class="ring-wave ring-wave-late"></span><span
+          class="ring-initial">${initial}</span>${ui.avatar || nothing}</div>
+        <h1 class="call-name" title=${ui.name}>${ui.name}</h1>
+        ${ui.jid && ui.jid !== ui.name ? html`<p class="call-jid" title=${ui.jid}>${ui.jid}</p>` : nothing}
+        <p class="call-state" aria-live="polite">${state}</p>
+      </section>`}
+    ${ended ? nothing : html`<label class="call-volume" title="Głośność rozmówcy"><span class="call-volume-icon" aria-hidden="true"
+        ${Lit.ref((el) => { if (el) el.style.setProperty("--call-icon", "var(--hk-icon-sound)"); })}></span>
+      <input type="range" min="0" max="100" .value=${String(ui.volume)} aria-label="Głośność rozmówcy" @input=${setVolume}></label>`}
+    <footer class="call-controls">${ended
+      ? button({ cls: "call-close", icon: "close", label: "Zamknij", onClick: () => appWindow.close() })
+      : html`
+        ${button({ icon: ui.muted ? "mic-off" : "microphone", label: ui.muted ? "Wyciszony" : "Mikrofon",
+          title: ui.muted ? "Włącz mikrofon" : "Wycisz mikrofon", pressed: ui.muted, onClick: toggleMute })}
+        ${button({ cls: "call-end", icon: "call-end", label: "Zakończ", title: "Zakończ rozmowę", onClick: hangup })}
+        ${ui.hasCamera ? button({ icon: ui.cameraOff ? "camera-off" : "call-video", label: "Kamera",
+          title: ui.cameraOff ? "Włącz kamerę" : "Wyłącz kamerę", pressed: ui.cameraOff, onClick: toggleCamera })
+          : html`<span class="call-button call-slot" aria-hidden="true"></span>`}`}
+    </footer>`, $("#call-ui"));
+}
+
 function status(text) {
-  $("#call-status").textContent = text;
+  ui.status = text;
+  draw();
 }
 
 function tick() {
   if (!view.started) return;
   const s = Math.floor((Date.now() - view.started) / 1000);
   const p = (n) => String(n).padStart(2, "0");
-  $("#call-time").textContent = `${p(Math.floor(s / 3600))}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}`;
+  ui.time = `${p(Math.floor(s / 3600))}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}`;
+  draw();
+}
+
+/** Rozmowa połączona: licznik czasu od teraz. */
+function connected() {
+  if (!view.started) {
+    view.started = Date.now();
+    view.timer = setInterval(tick, 500);
+  }
+  tick();
 }
 
 /** Serwery STUN/TURN konta (XEP-0215) → `iceServers` WebRTC. */
@@ -90,6 +153,8 @@ function setupPeer() {
     if (ev.track.kind === "video") {
       $("#remote-video").srcObject = stream;
       $("#remote-video").hidden = false;
+      ui.remoteVideo = true;
+      draw();
     } else {
       $("#remote-audio").srcObject = stream;
       // Głośnik z ustawień – gdy widok umie wybrać wyjście (`setSinkId`).
@@ -99,11 +164,7 @@ function setupPeer() {
   pc.onconnectionstatechange = () => {
     const s = pc.connectionState;
     if (s === "connected") {
-      status("");
-      if (!view.started) {
-        view.started = Date.now();
-        view.timer = setInterval(tick, 500);
-      }
+      connected();
     } else if (s === "failed") {
       finish("Błąd połączenia. Rozmowa głosowa nie mogła zostać nawiązana.", true);
     } else if (s === "disconnected") {
@@ -135,9 +196,14 @@ function showFrame(ev) {
   const which = ev.remote ? "remote" : "local";
   const img = ev.remote ? $("#remote-frame") : $("#local-frame");
   if (!Number.isSafeInteger(ev.seq) || frameLoading[which]) return;
-  if (!ev.remote && $("#camera").getAttribute("aria-pressed") === "true") return;
+  if (!ev.remote && ui.cameraOff) return;
   frameLoading[which] = true;
-  img.onload = () => { frameLoading[which] = false; img.hidden = false; };
+  img.onload = () => {
+    frameLoading[which] = false;
+    if (view.ended) return;
+    img.hidden = false;
+    if (ev.remote && !ui.remoteVideo) { ui.remoteVideo = true; draw(); }
+  };
   img.onerror = () => { frameLoading[which] = false; };
   img.src = `hejkaframe://localhost/${which}?${ev.seq}`;
 }
@@ -190,7 +256,8 @@ async function handleNative(ev) {
     case "servers": {
       const camera = await invoke("call_native_start", { id, servers: ev.servers || [] });
       view.ready = true;
-      $("#camera").hidden = !(view.call.video && camera);
+      ui.hasCamera = Boolean(view.call.video && camera);
+      draw();
       for (const q of view.queue.splice(0)) await handleNative(q);
       break;
     }
@@ -209,11 +276,7 @@ async function handleNative(ev) {
       break;
     case "native-state":
       if (ev.state === "connected") {
-        status("");
-        if (!view.started) {
-          view.started = Date.now();
-          view.timer = setInterval(tick, 500);
-        }
+        connected();
       } else if (ev.state === "failed") {
         finish("Błąd połączenia. Rozmowa głosowa nie mogła zostać nawiązana.", true);
       } else if (ev.state === "disconnected") {
@@ -232,8 +295,7 @@ async function handleNative(ev) {
 
 function nativeControls() {
   if (!view.native || !view.call || view.ended) return;
-  invoke("call_native_controls", { id: view.call.id, mute: $("#mute").getAttribute("aria-pressed") === "true",
-    cameraOff: $("#camera").getAttribute("aria-pressed") === "true", volume: Number($("#volume").value) })
+  invoke("call_native_controls", { id: view.call.id, mute: ui.muted, cameraOff: ui.cameraOff, volume: ui.volume })
     .catch(() => {});
 }
 
@@ -244,13 +306,14 @@ async function start() {
   const hasVideo = view.local.getVideoTracks().length > 0;
   $("#local-video").srcObject = view.local;
   $("#local-video").hidden = !hasVideo;
-  $("#camera").hidden = !hasVideo;
+  ui.hasCamera = hasVideo;
+  draw();
   setupPeer();
   view.ready = true;
   for (const ev of view.queue.splice(0)) await handle(ev);
 }
 
-/** Koniec rozmowy: powód w oknie (wzór: „Zakończono.”), WebRTC i urządzenia zwolnione. */
+/** Koniec rozmowy: powód w oknie (wzór: „Zakończono.”), WebRTC i urządzenia zwolnione; zostaje „Zamknij”. */
 function finish(reason, hangup) {
   if (view.ended) return;
   view.ended = true;
@@ -258,56 +321,44 @@ function finish(reason, hangup) {
   if (view.pc) view.pc.close();
   if (view.local) view.local.getTracks().forEach((t) => t.stop());
   clearInterval(view.timer);
-  status(reason || "Zakończono.");
-  $("#remote-video").hidden = true;
-  $("#local-video").hidden = true;
-  $("#remote-frame").hidden = true;
-  $("#local-frame").hidden = true;
-  $("#hangup").textContent = "Zamknij";
-  $("#mute").disabled = true;
-  $("#camera").disabled = true;
+  for (const id of ["#remote-video", "#local-video", "#remote-frame", "#local-frame"]) $(id).hidden = true;
+  ui.status = `${reason || "Zakończono."}${view.started && ui.time ? `\nCzas rozmowy: ${ui.time}` : ""}`;
+  draw();
 }
 
-$("#hangup").addEventListener("click", () => {
+function hangup() {
   if (view.ended) { appWindow.close(); return; }
   finish("Rozmowa głosowa została zakończona.", true);
-});
-$("#mute").addEventListener("click", () => {
+}
+
+function toggleMute() {
+  if (!view.native && !view.local) return;
+  ui.muted = !ui.muted;
+  if (view.native) nativeControls();
+  else view.local.getAudioTracks().forEach((t) => { t.enabled = !ui.muted; });
+  draw();
+}
+
+function toggleCamera() {
+  if (!view.native && !view.local) return;
+  ui.cameraOff = !ui.cameraOff;
   if (view.native) {
-    const muted = $("#mute").getAttribute("aria-pressed") !== "true";
-    $("#mute").setAttribute("aria-pressed", String(muted));
-    $("#mute").title = muted ? "Włącz mikrofon" : "Wycisz mikrofon";
+    $("#local-frame").hidden = ui.cameraOff;
     nativeControls();
-    return;
+  } else {
+    view.local.getVideoTracks().forEach((t) => { t.enabled = !ui.cameraOff; });
+    $("#local-video").hidden = ui.cameraOff;
   }
-  if (!view.local) return;
-  const muted = $("#mute").getAttribute("aria-pressed") !== "true";
-  view.local.getAudioTracks().forEach((t) => { t.enabled = !muted; });
-  $("#mute").setAttribute("aria-pressed", String(muted));
-  $("#mute").title = muted ? "Włącz mikrofon" : "Wycisz mikrofon";
-});
-$("#camera").addEventListener("click", () => {
-  if (view.native) {
-    const off = $("#camera").getAttribute("aria-pressed") !== "true";
-    $("#camera").setAttribute("aria-pressed", String(off));
-    $("#camera").title = off ? "Włącz kamerę" : "Wyłącz kamerę";
-    $("#local-frame").hidden = off;
-    nativeControls();
-    return;
-  }
-  if (!view.local) return;
-  const off = $("#camera").getAttribute("aria-pressed") !== "true";
-  view.local.getVideoTracks().forEach((t) => { t.enabled = !off; });
-  $("#camera").setAttribute("aria-pressed", String(off));
-  $("#camera").title = off ? "Włącz kamerę" : "Wyłącz kamerę";
-  $("#local-video").hidden = off;
-});
-$("#volume").addEventListener("input", (ev) => {
+  draw();
+}
+
+function setVolume(ev) {
+  ui.volume = Number(ev.target.value);
   nativeControls();
-  const v = Number(ev.target.value) / 100;
-  $("#remote-audio").volume = v;
-  $("#remote-video").volume = v;
-});
+  $("#remote-audio").volume = ui.volume / 100;
+  $("#remote-video").volume = ui.volume / 100;
+}
+
 document.addEventListener("keydown", (ev) => {
   if (ev.key === "Escape" && view.ended) appWindow.close();
 });
@@ -330,18 +381,21 @@ async function load() {
   try {
     r = await invoke("call_ready");
   } catch (e) {
+    view.ended = true;
     status(String(e));
     return;
   }
   view.call = r.call;
-  $("#call-name").textContent = r.call.name;
-  $("#call-jid").textContent = r.call.jid;
-  Hejka.fillAvatar($("#call-avatar"), r.call.jid).catch(() => {});
+  ui.name = r.call.name;
+  ui.jid = r.call.jid;
+  ui.outgoing = !r.call.incoming;
+  ui.avatar = Hejka.avatarNode(r.call.jid.split("/")[0], "ring-photo");
   document.title = `Rozmowa audio/video – ${r.call.name}`;
-  status(r.call.incoming ? "Łączenie…" : "Dzwonię…");
+  status(r.call.incoming ? "Łączenie…" : r.call.video ? "Dzwonię (wideo)…" : "Dzwonię…");
   // Najpierw zdarzenia z kolejki, potem bieżące – po kolei, jedno po drugim.
   for (const ev of r.events) run(ev);
   for (const ev of early.splice(0)) run(ev);
   live = true;
 }
+draw();
 load();
