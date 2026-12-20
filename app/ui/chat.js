@@ -1688,9 +1688,19 @@ function renderMessages() {
 // tylko w „Powiadomieniach”. Na komputerze i w starym interfejsie – jak dotąd (okno Transfery).
 var sendingList = []; // var – renderMessages może zadziałać przed tym wierszem
 function sendingOn() { return document.documentElement.classList.contains("touch-modern"); }
+// Zdarzenia „transfers-changed” w trakcie pobierania listy – jedno kolejne pobranie zamiast kilku.
+let sendingLoading = null;
+let sendingAgain = false;
 async function loadSending() {
-  sendingList = await invoke("transfers_list").catch(() => []);
-  renderSending();
+  if (sendingLoading) { sendingAgain = true; return sendingLoading; }
+  sendingLoading = (async () => {
+    do {
+      sendingAgain = false;
+      sendingList = await invoke("transfers_list").catch(() => []);
+    } while (sendingAgain);
+    renderSending();
+  })();
+  try { await sendingLoading; } finally { sendingLoading = null; }
 }
 function renderSending() {
   const box = $("#messages");

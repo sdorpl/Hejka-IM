@@ -877,6 +877,11 @@ zależności: własny klient HTTP/1.1 (`hejka-xmpp::http`, tokio + rustls), SHA-
 - ✅ Szybsze przyjmowanie plików do wysłania (2026-12-19): kopia tymczasowa bez `fsync`, po 4 pliki naraz
   (upuszczone – wątki programu, wybrane/wklejone – równoległe `file_stage`); okno „Forma doręczenia” bez
   kilkusekundowego „myślenia” przy kilku zdjęciach.
+- ✅ Szybsza wysyłka wielu plików (2026-12-20): rodzaj pliku przed wysyłką na serwer plików rozpoznawany
+  z pierwszych 16 bajtów (wcześniej program czytał cały plik, do 100 MiB); odświeżanie okien w trakcie
+  transferów najwyżej co 250 ms łącznie dla wszystkich (wcześniej osobno dla każdej wysyłki, a pliki sieci
+  wtyczek i Jingle – po każdym MiB); okno rozmowy i „Transfery plików” łączą kolejne pobrania listy.
+  Test `file_head_reads_only_the_start`.
 - ✅ Zbiorcze przyjmowanie plików (2026-12-19): kilka propozycji plików (XMPP i sieci wtyczek, od jednego albo wielu
   kontaktów) – jedno pytanie w oknie głównym z zaznaczaniem („Przyjmij wszystkie” / „Przyjmij zaznaczone” /
   „Odrzuć wszystkie”), dymek „N plików od rozmówcy” w oknie rozmowy (komputer i telefon), pasek i zaznaczanie

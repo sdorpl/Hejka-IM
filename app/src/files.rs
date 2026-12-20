@@ -594,16 +594,8 @@ fn upload(app: &AppHandle, id: u64, put: String, get: String, headers: Vec<(Stri
             return;
         }
         let path = PathBuf::from(t.path.clone().unwrap_or_default());
-        let last = Mutex::new(Instant::now());
-        let progress = |n: u64| progress(&app, id, n, &last);
-        let ct = content_type(
-            &t.name,
-            media::sniff(
-                &std::fs::read(&path)
-                    .map(|d| d[..d.len().min(16)].to_vec())
-                    .unwrap_or_default(),
-            ),
-        );
+        let progress = |n: u64| progress(&app, id, n);
+        let ct = content_type(&t.name, media::sniff(&file_head(&path)));
         let res =
             http::put_file(&put, &headers, &path, t.size, ct, &opts, &cancel, &progress).await;
         let files = app.state::<Files>();
@@ -635,8 +627,35 @@ fn upload(app: &AppHandle, id: u64, put: String, get: String, headers: Vec<(Stri
     });
 }
 
-/// Postęp – zdarzenie do okien najwyżej co 250 ms.
-fn progress(app: &AppHandle, id: u64, n: u64, last: &Mutex<Instant>) {
+/// Początek pliku (do 16 bajtów) – do rozpoznania rodzaju bez czytania całego pliku (do 100 MiB).
+fn file_head(path: &Path) -> Vec<u8> {
+    use std::io::Read;
+    let mut head = Vec::with_capacity(16);
+    if let Ok(f) = std::fs::File::open(path) {
+        let _ = f.take(16).read_to_end(&mut head);
+    }
+    head
+}
+
+/// Ostatnie zdarzenie postępu – wspólne dla wszystkich transferów, żeby kilka wysyłek naraz nie
+/// mnożyło odświeżeń okien (każde pobiera całą listę i rysuje ją od nowa).
+static LAST_PROGRESS: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// Zdarzenie postępu do okien najwyżej co 250 ms (łącznie dla wszystkich transferów). Początek
+/// i koniec transferu zgłaszają się osobno przez [`changed`].
+fn progress_changed(app: &AppHandle) {
+    {
+        let mut l = lock(&LAST_PROGRESS);
+        if l.is_some_and(|l| l.elapsed().as_millis() < 250) {
+            return;
+        }
+        *l = Some(Instant::now());
+    }
+    changed(app);
+}
+
+/// Postęp wysyłki lub pobierania HTTP.
+fn progress(app: &AppHandle, id: u64, n: u64) {
     let files = app.state::<Files>();
     files.update(id, |t| {
         t.done = n;
@@ -647,11 +666,7 @@ fn progress(app: &AppHandle, id: u64, n: u64, last: &Mutex<Instant>) {
             }
         }
     });
-    let mut l = lock(last);
-    if l.elapsed().as_millis() >= 250 {
-        *l = Instant::now();
-        changed(app);
-    }
+    progress_changed(app);
 }
 
 /// Wiadomość z odnośnikiem po wysłaniu (Obrazek/Plik – z `jabber:x:oob`, URL – sam tekst) i wiersz
@@ -1364,8 +1379,7 @@ pub async fn plugin_upload_send(
         // Test okna (osobny katalog danych): serwer usług HTTP zamiast hosta z adresu.
         connect_to: crate::protocols::test_plugin_http(),
     };
-    let last = Mutex::new(Instant::now());
-    let progress = |n: u64| progress(app, upload, n, &last);
+    let progress = |n: u64| progress(app, upload, n);
     let res = http::upload_form(url, &form, &path, t.size, max, &opts, &cancel, &progress).await;
     lock(&files.cancels).remove(&upload);
     match res {
@@ -1555,8 +1569,7 @@ pub fn file_download(app: AppHandle, account: u32, jid: String, url: String) -> 
     let opts = options(&app, account);
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        let last = Mutex::new(Instant::now());
-        let progress = |n: u64| progress(&app, id, n, &last);
+        let progress = |n: u64| progress(&app, id, n);
         let res = http::download(&url, &dest, MAX_DOWNLOAD, &opts, &cancel, &progress).await;
         let files = app.state::<Files>();
         lock(&files.cancels).remove(&id);
@@ -2011,9 +2024,7 @@ fn plugin_progress(app: &AppHandle, id: u64, done: u64) {
             }
         }
     });
-    if done >> 20 != done.saturating_sub(hejka_wasm::session::FILE_CHUNK as u64) >> 20 {
-        changed(app);
-    }
+    progress_changed(app);
 }
 
 /// Transfer sieci wtyczki: numer na liście i plik na dysku.
@@ -3099,6 +3110,24 @@ mod tests {
                 .get("voice")
                 .is_none()
         );
+    }
+
+    /// Rodzaj pliku do wysłania – tylko z początku pliku; brak pliku albo krótki plik bez awarii.
+    #[test]
+    fn file_head_reads_only_the_start() {
+        let dir = std::env::temp_dir().join(format!("hejka-file-head-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let big = dir.join("duzy.png");
+        let mut data = b"\x89PNG\r\n\x1a\n".to_vec();
+        data.resize(1 << 20, 7);
+        std::fs::write(&big, &data).unwrap();
+        assert_eq!(file_head(&big), data[..16]);
+        assert_eq!(media::sniff(&file_head(&big)), media::sniff(&data));
+        let small = dir.join("maly");
+        std::fs::write(&small, b"abc").unwrap();
+        assert_eq!(file_head(&small), b"abc");
+        assert!(file_head(&dir.join("nie-ma")).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Numery wysyłek programu w sesji wtyczki – zawsze z puli programu (od `FILE_OUT_BASE`).

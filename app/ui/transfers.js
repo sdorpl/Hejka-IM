@@ -184,10 +184,20 @@ function mobileLayout() {
   phone.render();
 }
 
+// Zdarzenia „transfers-changed” w trakcie pobierania listy – jedno kolejne pobranie zamiast kilku.
+let loading = null;
+let loadAgain = false;
 async function load() {
-  view.list = await invoke("transfers_list").catch(() => []);
-  for (const id of view.marked) if (!view.list.some((t) => t.id === id)) view.marked.delete(id);
-  render();
+  if (loading) { loadAgain = true; return loading; }
+  loading = (async () => {
+    do {
+      loadAgain = false;
+      view.list = await invoke("transfers_list").catch(() => []);
+    } while (loadAgain);
+    for (const id of view.marked) if (!view.list.some((t) => t.id === id)) view.marked.delete(id);
+    render();
+  })();
+  try { await loading; } finally { loading = null; }
 }
 
 $("#offer-accept").addEventListener("click", () => answer(offered().map((t) => t.id), true));
