@@ -26,13 +26,17 @@ pub const AUTH: &str = "auth-request";
 
 /// Okno zlecone, ale jeszcze nie utworzone (tworzenie jest asynchroniczne): przez tyle czasu nie
 /// zlecamy drugiego – dwa okna o tej samej nazwie rozjeżdżały się (zamykało się nie to, które widać).
+#[cfg_attr(mobile, allow(dead_code))]
 const OPENING: Duration = Duration::from_secs(5);
 
 /// Najwięcej czekających zaproszeń.
 pub const MAX_INVITATIONS: usize = 32;
 
+#[cfg(desktop)]
 const OFFERS_SIZE: (f64, f64) = (360.0, 260.0);
+#[cfg(desktop)]
 const INVITATION_SIZE: (f64, f64) = (360.0, 200.0);
+#[cfg(desktop)]
 const AUTH_SIZE: (f64, f64) = (360.0, 200.0);
 
 /// Okienka próśb – wszystkie trzy (dla ramek, pamiętania rozmiaru i uprawnień).
@@ -60,12 +64,13 @@ pub struct Prompts {
 }
 
 impl Prompts {
-    /// Czy zlecić utworzenie okienka `label` (nie było zlecone w ciągu [`OPENING`]).
     /// Okienko już jest albo zostało zamknięte – zlecenie nieaktualne.
     fn opened(&self, label: &str) {
         lock(&self.opening).remove(label);
     }
 
+    /// Czy zlecić utworzenie okienka `label` (nie było zlecone w ciągu [`OPENING`]).
+    #[cfg_attr(mobile, allow(dead_code))]
     fn start_opening(&self, label: &'static str, now: Instant) -> bool {
         let mut o = lock(&self.opening);
         if o.get(label)
@@ -98,6 +103,15 @@ pub fn separate() -> bool {
 
 /// Pokazuje okienko `label` albo – gdy już jest – każe mu wczytać dane od nowa.
 pub fn show(app: &AppHandle, label: &'static str) {
+    // Telefon: okienek nie ma (pytania w oknie głównym – `separate`).
+    #[cfg(mobile)]
+    let _ = (app, label);
+    #[cfg(desktop)]
+    show_window(app, label);
+}
+
+#[cfg(desktop)]
+fn show_window(app: &AppHandle, label: &'static str) {
     if app.get_webview_window(label).is_some() {
         app.state::<Prompts>().opened(label);
         let _ = app.emit_to(label, "prompt-changed", ());
@@ -120,12 +134,15 @@ pub fn window_closed(app: &AppHandle, label: &str) {
     app.state::<Prompts>().opened(label);
 }
 
+#[cfg(desktop)]
 /// Okienka w rogu ekranu (dymek, dzwonienie, prośby) – nowe okienko prośby staje nad tymi, które już są,
 /// zamiast je zasłaniać.
 const CORNER: [&str; 5] = ["popup", crate::calls::RING_WINDOW, OFFERS, INVITATION, AUTH];
 /// Odstęp między okienkami w rogu.
+#[cfg(desktop)]
 const GAP: f64 = 8.0;
 
+#[cfg(desktop)]
 fn lift(app: &AppHandle, label: &str) -> f64 {
     CORNER
         .iter()
