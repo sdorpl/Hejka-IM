@@ -98,7 +98,8 @@ pub fn read(bytes: &[u8]) -> Result<Vec<Entry>, Error> {
     }
 
     let mut out: Vec<Entry> = Vec::with_capacity(total);
-    let mut seen: Vec<String> = Vec::with_capacity(total);
+    let mut seen: std::collections::HashSet<String> =
+        std::collections::HashSet::with_capacity(total);
     let mut sum = 0usize;
     let mut pos = cd_off;
     for _ in 0..total {
@@ -130,10 +131,9 @@ pub fn read(bytes: &[u8]) -> Result<Vec<Entry>, Error> {
         let path = clean_path(&name)
             .ok_or_else(|| Error::Package(format!("niedozwolona ścieżka w paczce: {name}")))?;
         let lower = path.to_lowercase();
-        if seen.contains(&lower) {
+        if !seen.insert(lower) {
             return Err(Error::Package(format!("plik {path} powtarza się w paczce")));
         }
-        seen.push(lower);
         if size > MAX_ENTRY_BYTES || comp > MAX_ENTRY_BYTES {
             return Err(Error::Package(format!(
                 "plik {path} jest za duży (najwięcej {} MiB)",

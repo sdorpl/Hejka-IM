@@ -271,14 +271,17 @@ impl Recolor {
     /// i obrazki `url("data:image/png;base64,…")`; reszta bez zmian.
     fn css_value(&self, value: &str) -> String {
         let mut out = String::with_capacity(value.len());
+        // Małe litery raz dla całej wartości: `to_ascii_lowercase` nie zmienia długości,
+        // więc `lower_all[pos..]` odpowiada bajt w bajt `rest`.
+        let lower_all = value.to_ascii_lowercase();
         let mut rest = value;
         while !rest.is_empty() {
-            let lower = rest.to_ascii_lowercase();
+            let lower = &lower_all[value.len() - rest.len()..];
             if lower.starts_with("url(") {
                 let end = rest.find(')').map_or(rest.len(), |e| e + 1);
                 out.push_str(&self.url(&rest[..end]));
                 rest = &rest[end..];
-            } else if let Some(len) = color_fn_len(&lower) {
+            } else if let Some(len) = color_fn_len(lower) {
                 out.push_str(&self.color_fn(&rest[..len]));
                 rest = &rest[len..];
             } else if rest.starts_with('#') {
@@ -507,6 +510,15 @@ mod tests {
             ..Style::default()
         };
         assert_eq!(r.style(&s2).css, "a { color: rgb(0 255 0 / 50%) }");
+        // Znaki spoza ASCII przed kolorem i wielkie litery – pozycje się nie rozjeżdżają.
+        let s3 = Style {
+            css: "a { font-family: \"Zażółć\" RGB(255,0,0) #F00 }".into(),
+            ..Style::default()
+        };
+        assert_eq!(
+            r.style(&s3).css,
+            "a { font-family: \"Zażółć\" RGB(0, 255, 0) #00ff00 }"
+        );
     }
 
     #[test]
