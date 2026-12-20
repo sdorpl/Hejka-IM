@@ -6,17 +6,15 @@
 "use strict";
 
 (() => {
-  const { h, avatarNode } = Hejka;
+  const { avatarNode } = Hejka;
 
   /**
    * Kółko przycisku z białą ikoną: kształt ikony (wbudowanej albo ze skórki, `--hk-icon-<nazwa>` z common.js)
-   * jako maska – także kolorowa ikona skórki jest biała na zielonym i czerwonym.
+   * jako maska – także kolorowa ikona skórki jest biała na zielonym i czerwonym. Zmienna CSS przez CSSOM
+   * (`ref`), bo CSP nie dopuszcza atrybutu `style`.
    */
-  function circle(icon) {
-    const el = h("span", { class: "ring-circle", "aria-hidden": "true" });
-    el.style.setProperty("--ring-icon", `var(--hk-icon-${icon})`);
-    return el;
-  }
+  const circle = (icon) => Lit.html`<span class="ring-circle" aria-hidden="true"
+    ${Lit.ref((el) => { if (el) el.style.setProperty("--ring-icon", `var(--hk-icon-${icon})`); })}></span>`;
 
   /** Pierwsza litera nazwy – zamiast pustego awatara. */
   const initial = (s) => (String(s || "?").trim().match(/\p{L}|\p{N}/u) || ["?"])[0].toUpperCase();
@@ -35,20 +33,24 @@
     };
     const name = c.name || c.jid;
     const kind = c.video ? "Przychodząca rozmowa wideo" : "Przychodząca rozmowa głosowa";
-    const root = h("section", { class: "ring-screen", role: "alertdialog", "aria-label": `${kind}: ${name}` },
-      h("p", { class: "ring-kind", "data-icon": c.video ? "call-video" : "call" }, kind),
-      h("div", { class: "ring-avatar", "aria-hidden": "true" },
-        h("span", { class: "ring-wave" }), h("span", { class: "ring-wave ring-wave-late" }),
-        h("span", { class: "ring-initial" }, initial(name)),
-        avatarNode(c.jid, "ring-photo")),
-      h("h1", { class: "ring-name", title: name }, name),
-      name !== c.jid ? h("p", { class: "ring-jid", title: c.jid }, c.jid) : null,
-      h("p", { class: "ring-status" }, "dzwoni…"),
-      h("div", { class: "ring-buttons" },
-        h("button", { type: "button", class: "ring-button ring-decline", "aria-label": "Odrzuć rozmowę", onclick: () => pick(false) },
-          circle("call-end"), h("span", { class: "ring-label" }, "Odrzuć")),
-        h("button", { type: "button", class: "ring-button ring-answer", "aria-label": "Odbierz rozmowę", onclick: () => pick(true) },
-          circle(c.video ? "call-video" : "call"), h("span", { class: "ring-label" }, "Odbierz"))));
+    // Ekran – szablon Lit (lit.js), rysowany raz do fragmentu; wywołujący wstawia gotowy węzeł.
+    const { html, render, nothing } = Lit;
+    const box = document.createDocumentFragment();
+    render(html`<section class="ring-screen" role="alertdialog" aria-label=${`${kind}: ${name}`}>
+      <p class="ring-kind" data-icon=${c.video ? "call-video" : "call"}>${kind}</p>
+      <div class="ring-avatar" aria-hidden="true"><span class="ring-wave"></span><span class="ring-wave ring-wave-late"></span><span
+        class="ring-initial">${initial(name)}</span>${avatarNode(c.jid, "ring-photo")}</div>
+      <h1 class="ring-name" title=${name}>${name}</h1>
+      ${name !== c.jid ? html`<p class="ring-jid" title=${c.jid}>${c.jid}</p>` : nothing}
+      <p class="ring-status">dzwoni…</p>
+      <div class="ring-buttons">
+        <button type="button" class="ring-button ring-decline" aria-label="Odrzuć rozmowę" @click=${() => pick(false)}
+          >${circle("call-end")}<span class="ring-label">Odrzuć</span></button>
+        <button type="button" class="ring-button ring-answer" aria-label="Odbierz rozmowę" @click=${() => pick(true)}
+          >${circle(c.video ? "call-video" : "call")}<span class="ring-label">Odbierz</span></button>
+      </div>
+    </section>`, box);
+    const root = box.querySelector(".ring-screen");
     return root;
   }
 

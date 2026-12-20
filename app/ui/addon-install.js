@@ -22,14 +22,16 @@ async function load() {
   $("#kind").textContent = p.kind_label;
   $("#name").textContent = a.name;
   $("#version").textContent = a.version ? `wersja ${a.version}` : "";
-  $("#facts").replaceChildren(...[
+  // Fakty, ostrzeżenia i uprawnienia – szablony Lit (lit.js).
+  const { html, render: draw, repeat } = Lit;
+  draw([
     ["Sieć", a.protocol], ["Autor", a.author], ["Licencja", a.license], ["Identyfikator", a.id], ["Plik", p.file],
     ["Zawartość", `${p.files} ${p.files === 1 ? "plik" : "plików"}, ${size(p.bytes)}`],
-  ].filter(([, v]) => v).flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]));
+  ].filter(([, v]) => v).map(([k, v]) => html`<dt>${k}</dt><dd>${v}</dd>`), $("#facts"));
   $("#description").textContent = a.description || "Autor nie dodał opisu.";
   $("#replace").hidden = p.replaces === null || p.replaces === undefined;
   $("#replace").textContent = `Zastąpi zainstalowaną wersję${p.replaces ? ` ${p.replaces}` : ""}.`;
-  $("#warnings").replaceChildren(...(a.warnings || []).map((w) => h("p", { class: "warn" }, w)));
+  draw((a.warnings || []).map((w) => html`<p class="warn">${w}</p>`), $("#warnings"));
   $("#activate-label").textContent = ACTIVATE[a.kind];
   // Wtyczka: uprawnienia z opisu – instalacja oznacza zgodę (można je potem odebrać w menedżerze).
   const plugin = a.kind === "plugin";
@@ -39,12 +41,12 @@ async function load() {
     ? "Uprawnienia wtyczki (instalacja oznacza zgodę):"
     : "Wtyczka nie prosi o żadne uprawnienia.";
   // Wtyczka sieci: lista serwerów, z którymi może się łączyć (uprawnienie „network”).
-  $("#permissions").replaceChildren(...p.permissions.map((x) => h("li", { title: x.id }, x.label,
-    x.id === "network" && (a.network || []).length ? `: ${a.network.join(", ")}` : "",
-    x.id === "http" && (a.http || []).length ? `: ${a.http.join(", ")}` : "",
-    x.id === "xmpp" && (a.xmpp || []).length ? `: ${a.xmpp.join(", ")}` : "")),
-  // API 3: własne odnośniki w treści rozmów (wzorzec → adres).
-  ...(a.links || []).map((l) => h("li", { class: "link-rule" }, `Odnośnik w rozmowach: ${l}`)));
+  const extra = (x) => (x.id === "network" && (a.network || []).length ? `: ${a.network.join(", ")}` : "")
+    + (x.id === "http" && (a.http || []).length ? `: ${a.http.join(", ")}` : "")
+    + (x.id === "xmpp" && (a.xmpp || []).length ? `: ${a.xmpp.join(", ")}` : "");
+  draw(html`${repeat(p.permissions, (x) => x.id, (x) => html`<li title=${x.id}>${x.label}${extra(x)}</li>`)}${
+    // API 3: własne odnośniki w treści rozmów (wzorzec → adres).
+    (a.links || []).map((l) => html`<li class="link-rule">Odnośnik w rozmowach: ${l}</li>`)}`, $("#permissions"));
   $("#install").disabled = false;
   if (phone) phone.render(p);
   else $("#install").focus();

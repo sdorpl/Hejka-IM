@@ -60,33 +60,36 @@ function info(t) {
   return parts.join(" · ");
 }
 
+// Lista transferów – szablon Lit (lit.js): przy częstym odświeżaniu postępu Lit zmienia tylko liczby i paski.
 function render() {
-  const box = $("#transfers");
-  if (!view.list.length) {
-    box.replaceChildren(h("li", { class: "empty" }, "Brak plików."));
-  } else {
-    box.replaceChildren(...view.list.slice().reverse().map((t) => {
-      const pct = t.size ? Math.min(100, Math.round((t.done * 100) / t.size)) : 0;
-      return h("li", {
-        class: `transfer${view.picked === t.id || view.marked.has(t.id) ? " picked" : ""}`,
-        dataset: { state: t.state, id: t.id },
-        title: t.url || t.path || "",
-        onclick: (ev) => pick(t, ev),
-        onopen: () => run(t),
-        oncontextmenu: (ev) => {
-          ev.preventDefault();
-          if (!view.marked.has(t.id)) { view.marked.clear(); view.picked = t.id; }
-          render();
-          menu(t, ev.clientX, ev.clientY);
-        },
-      },
-      h("span", { class: "transfer-icon" }, t.incoming ? "⬇" : "⬆"),
-      h("span", { class: "transfer-name" }, t.name),
-      h("span", { class: "transfer-state" }, stateName(t)),
-      h("progress", { max: 100, value: t.state === "finished" ? 100 : pct }),
-      h("span", { class: "transfer-info" }, info(t)));
-    }).map((li) => Hejka.moreButton(li, li, "Polecenia transferu")));
-  }
+  const { html, render: draw, repeat } = Lit;
+  const phone = document.documentElement.classList.contains("mobile");
+  const open = Hejka.openEvent();
+  const row = (t) => {
+    const pct = t.size ? Math.min(100, Math.round((t.done * 100) / t.size)) : 0;
+    return html`<li class=${`transfer${view.picked === t.id || view.marked.has(t.id) ? " picked" : ""}`}
+      data-state=${t.state} data-id=${t.id} title=${t.url || t.path || ""}
+      @click=${(ev) => { pick(t, ev); if (open === "click") run(t); }}
+      @dblclick=${() => { if (open === "dblclick") run(t); }}
+      @contextmenu=${(ev) => {
+        ev.preventDefault();
+        if (!view.marked.has(t.id)) { view.marked.clear(); view.picked = t.id; }
+        render();
+        menu(t, ev.clientX, ev.clientY);
+      }}>
+      <span class="transfer-icon">${t.incoming ? "⬇" : "⬆"}</span>
+      <span class="transfer-name">${t.name}</span>
+      <span class="transfer-state">${stateName(t)}</span>
+      <progress max="100" .value=${t.state === "finished" ? 100 : pct}></progress>
+      <span class="transfer-info">${info(t)}</span>
+      ${phone ? html`<button type="button" class="row-more" title="Polecenia transferu" aria-label="Polecenia transferu"
+        @click=${(ev) => Hejka.moreFire(ev, ev.currentTarget.closest("li"))}
+        @dblclick=${(ev) => ev.stopPropagation()}>⋮</button>` : ""}
+    </li>`;
+  };
+  draw(view.list.length
+    ? repeat(view.list.slice().reverse(), (t) => t.id, row)
+    : html`<li class="empty">Brak plików.</li>`, $("#transfers"));
   const waiting = offered();
   $("#offer-bar").hidden = !waiting.length;
   $("#offer-count").textContent = `Pliki do przyjęcia: ${waiting.length}`;

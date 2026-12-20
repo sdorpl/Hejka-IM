@@ -428,17 +428,19 @@ const Hejka = (() => {
   function moreButton(row, into = row, label = "Więcej poleceń") {
     if (!html.classList.contains("mobile") || !row || !into) return row;
     const b = h("button", { type: "button", class: "row-more", title: label, "aria-label": label }, "⋮");
-    b.addEventListener("click", (ev) => {
-      ev.stopPropagation(); // ani wybór wiersza, ani zamknięcie otwieranego menu kliknięciem na dokumencie
-      ev.preventDefault();
-      const r = b.getBoundingClientRect();
-      const e = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.left, clientY: r.bottom, button: 2 });
-      e.hejkaHold = true;
-      row.dispatchEvent(e);
-    });
+    b.addEventListener("click", (ev) => moreFire(ev, row));
     b.addEventListener("dblclick", (ev) => ev.stopPropagation());
     into.append(b);
     return row;
+  }
+  /** Kliknięcie „⋮” (też z szablonów Lit: `@click=${(ev) => Hejka.moreFire(ev, wiersz)}`): `contextmenu` w wierszu. */
+  function moreFire(ev, row) {
+    ev.stopPropagation(); // ani wybór wiersza, ani zamknięcie otwieranego menu kliknięciem na dokumencie
+    ev.preventDefault();
+    const r = ev.currentTarget.getBoundingClientRect();
+    const e = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.left, clientY: r.bottom, button: 2 });
+    e.hejkaHold = true;
+    row.dispatchEvent(e);
   }
   function closePopups() {
     document.querySelectorAll(".popup.root").forEach((m) => m.remove());
@@ -1877,7 +1879,7 @@ const Hejka = (() => {
   listen("plugins-changed", loadProtocols);
   listen("addons-changed", loadProtocols);
 
-  return { setNoticeSink, noticeBar, openEvent, moreButton, onBack, touch, sheet, closeSheet, refreshIcons, setFrameIcon, invoke, listen, $, h, pickPackage, STATES, stateName, CHAT_STATES, notice, ask, askForm, focusField, confirm, popup, closePopups, back, time,
+  return { setNoticeSink, noticeBar, openEvent, moreButton, moreFire, onBack, touch, sheet, closeSheet, refreshIcons, setFrameIcon, invoke, listen, $, h, pickPackage, STATES, stateName, CHAT_STATES, notice, ask, askForm, focusField, confirm, popup, closePopups, back, time,
     smartDate, emoticons, withEmoticons, emoticonNode, skinReady, fragment, hasTemplate, onTemplates, defineSkeleton,
     avatarNode, fillAvatar, onAvatars, netOf, protocolOf, accountLogin, accountName, accountShort, roomProtocolOf, hasFeature, stateDot, loadProtocols, protocolsReady,
     protocolLink, protocolLinkFields, registerAccount,

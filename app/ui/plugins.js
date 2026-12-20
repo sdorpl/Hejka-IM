@@ -478,16 +478,14 @@ const HejkaPlugins = (() => {
     const box = document.getElementById("plugin-commands");
     if (!box) return;
     const list = commands.filter((c) => c.place === "program");
-    const button = (it, cls) => Hejka.h("button", { type: "button", role: "menuitem", class: cls || null,
-      onclick: it.action && ((ev) => {
-        ev.stopPropagation();
-        closeMenus();
-        it.action();
-      }) }, it.img ? Hejka.h("img", { class: "menu-img", src: it.img, alt: "" }) : null, it.label);
-    box.replaceChildren(...menuItems(list, () => ({})).map((it) => (it.sub
-      ? Hejka.h("div", { class: "sub-menu" }, button(it, "has-sub"),
-        Hejka.h("div", { class: "menu-items sub", role: "menu" }, it.sub.map((x) => button(x))))
-      : button(it))));
+    // Szablon Lit (lit.js); obrazek polecenia tylko jako `src` (adres od wtyczki, bez surowego HTML).
+    const { html, render, nothing } = Lit;
+    const button = (it, cls) => html`<button type="button" role="menuitem" class=${cls || nothing}
+      @click=${it.action ? (ev) => { ev.stopPropagation(); closeMenus(); it.action(); } : nothing}
+      >${it.img ? html`<img class="menu-img" src=${it.img} alt="">` : nothing}${it.label}</button>`;
+    render(menuItems(list, () => ({})).map((it) => (it.sub
+      ? html`<div class="sub-menu">${button(it, "has-sub")}<div class="menu-items sub" role="menu">${it.sub.map((x) => button(x))}</div></div>`
+      : button(it))), box);
     box.hidden = !list.length;
   }
 

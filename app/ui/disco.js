@@ -4,7 +4,7 @@
 // Wizytówka (vcard-temp). Dane z sieci – tylko textContent.
 "use strict";
 
-const { invoke, listen, $, h, notice } = Hejka;
+const { invoke, listen, $, notice } = Hejka;
 const appWindow = window.__TAURI__.window.getCurrentWindow();
 
 const NS = {
@@ -30,31 +30,33 @@ function status(text) { $("#status").textContent = text; }
 async function loadAccounts(preferred) {
   const accounts = await invoke("online_accounts");
   const sel = $("#account");
-  sel.replaceChildren(...accounts.map(([id, jid]) => h("option", { value: id }, Hejka.accountName(jid))));
+  const { html, render: draw, repeat } = Lit;
+  draw(repeat(accounts, ([id]) => id, ([id, jid]) => html`<option value=${id}>${Hejka.accountName(jid)}</option>`), sel);
   sel.hidden = accounts.length < 2;
   if (preferred && accounts.some(([id]) => id === preferred)) sel.value = String(preferred);
   view.account = accounts.length ? Number(sel.value) : null;
   return accounts;
 }
 
+// Drzewo usług – szablon Lit (lit.js): adres na górze, pod nim jego usługi.
 function render() {
-  const items = [];
+  const { html, render: draw, repeat, nothing } = Lit;
+  const open = Hejka.openEvent();
+  // Wiersz: kliknięcie wybiera, otwarcie (dwuklik; na telefonie dotknięcie) przegląda usługę.
+  const row = (cls, k, jid, node, title, body) => html`<li class=${`${cls}${view.picked === k ? " picked" : ""}`}
+    title=${title || nothing}
+    @click=${() => { pick(k); if (open === "click") browse(jid, node, true); }}
+    @dblclick=${() => { if (open === "dblclick") browse(jid, node, true); }}>${body}</li>`;
+  let tree = nothing;
   if (view.root) {
     const info = view.info.get(key(view.root.jid, view.root.node));
     const name = info && info.identities[0] && info.identities[0].name;
-    const k = key(view.root.jid, view.root.node);
-    items.push(h("li", { class: `root${view.picked === k ? " picked" : ""}`, onclick: () => pick(k),
-      onopen: () => browse(view.root.jid, view.root.node, true) },
-      name ? `${name} (${view.root.jid})` : view.root.jid));
-    for (const it of view.items) {
-      const k2 = key(it.jid, it.node);
-      items.push(h("li", { class: `child${view.picked === k2 ? " picked" : ""}`, title: it.jid,
-        onclick: () => pick(k2), onopen: () => browse(it.jid, it.node, true) },
-        it.name || it.jid, it.name ? h("span", { class: "dim" }, ` – ${it.jid}`) : null,
-        it.node ? h("span", { class: "dim" }, ` [${it.node}]`) : null));
-    }
+    tree = html`${row("root", key(view.root.jid, view.root.node), view.root.jid, view.root.node, null,
+      name ? `${name} (${view.root.jid})` : view.root.jid)}${repeat(view.items, (it, i) => `${i}\0${key(it.jid, it.node)}`, (it) =>
+      row("child", key(it.jid, it.node), it.jid, it.node, it.jid, html`${it.name || it.jid}${it.name
+        ? html`<span class="dim"> – ${it.jid}</span>` : nothing}${it.node ? html`<span class="dim"> [${it.node}]</span>` : nothing}`))}`;
   }
-  $("#tree").replaceChildren(...items);
+  draw(tree, $("#tree"));
   details();
 }
 
@@ -73,8 +75,11 @@ function details() {
   $("#d-category").textContent = id.category || "";
   $("#d-type").textContent = id.kind || "";
   const features = info ? info.features : [];
-  $("#features").replaceChildren(...features.map((f) => h("li", { title: "Dwuklik kopiuje",
-    onopen: () => navigator.clipboard.writeText(f).catch(() => {}) }, f)));
+  const { html, render: draw } = Lit;
+  const open = Hejka.openEvent();
+  const copy = (f) => navigator.clipboard.writeText(f).catch(() => {});
+  draw(features.map((f) => html`<li title="Dwuklik kopiuje"
+    @click=${() => { if (open === "click") copy(f); }} @dblclick=${() => { if (open === "dblclick") copy(f); }}>${f}</li>`), $("#features"));
   const has = (ns) => features.includes(ns);
   const rootInfo = view.root && view.info.get(key(view.root.jid, view.root.node));
   const rootMuc = rootInfo && rootInfo.features.includes(NS.muc);

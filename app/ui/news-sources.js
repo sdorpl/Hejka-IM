@@ -3,7 +3,7 @@
 // IMAP”). Wpisy źródeł trafiają do widoku „Powiadomienia”.
 "use strict";
 
-const { invoke, listen, $, h, ask, confirm, notice } = Hejka;
+const { invoke, listen, $, ask, confirm, notice } = Hejka;
 const appWindow = window.__TAURI__.window.getCurrentWindow();
 const view = { list: [], picked: null };
 
@@ -16,26 +16,22 @@ const stateOf = (s) => (!s.enabled ? "Wyłączone" : s.error ? `Błąd: ${s.erro
 
 function render() {
   if (view.picked && !picked()) view.picked = null;
-  const box = $("#sources");
-  if (!view.list.length) {
-    box.replaceChildren(h("li", { class: "empty" }, "Brak źródeł. Dodaj kanał RSS/Atom albo skrzynkę pocztową."));
-  } else {
-    box.replaceChildren(...view.list.map((s) => {
+  // Lista źródeł – szablon Lit (lit.js).
+  const { html, render: draw, repeat } = Lit;
+  draw(view.list.length
+    ? repeat(view.list, (s) => s.id, (s) => {
       const what = s.kind === "rss" ? s.url : `${s.user} @ ${s.host}:${s.port}`;
       const state = !s.enabled ? "Wyłączone"
         : s.error ? `Błąd: ${s.error}`
         : s.kind === "mail" ? `Nieprzeczytane: ${s.unseen}` : "Działa";
-      const li = h("li", { class: `transfer${s.id === view.picked ? " picked" : ""}${s.enabled ? "" : " dim"}`, tabindex: -1,
-        onclick: () => { view.picked = s.id; render(); },
-        ondblclick: () => edit(s) },
-        h("span", { class: "t-icon", "data-icon": s.kind === "rss" ? "link" : "message", "aria-hidden": "true" }),
-        h("span", { class: "t-main" },
-          h("b", {}, s.name),
-          h("span", { class: "dim" }, `${s.kind === "rss" ? "RSS/Atom" : "Poczta IMAP"} · ${what}`),
-          h("span", { class: s.error && s.enabled ? "error" : "dim" }, state)));
-      return li;
-    }));
-  }
+      return html`<li class=${`transfer${s.id === view.picked ? " picked" : ""}${s.enabled ? "" : " dim"}`} tabindex="-1"
+        @click=${() => { view.picked = s.id; render(); }} @dblclick=${() => edit(s)}>
+        <span class="t-icon" data-icon=${s.kind === "rss" ? "link" : "message"} aria-hidden="true"></span>
+        <span class="t-main"><b>${s.name}</b><span class="dim">${s.kind === "rss" ? "RSS/Atom" : "Poczta IMAP"} · ${what}</span><span
+          class=${s.error && s.enabled ? "error" : "dim"}>${state}</span></span>
+      </li>`;
+    })
+    : html`<li class="empty">Brak źródeł. Dodaj kanał RSS/Atom albo skrzynkę pocztową.</li>`, $("#sources"));
   const s = picked();
   $("#toggle").disabled = !s;
   $("#toggle").textContent = s && !s.enabled ? "Włącz" : "Wyłącz";
