@@ -4,8 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <meta name="description" content="Hejka IM – wolny komunikator Jabber/XMPP dla Linuksa, Windows i Androida. Skórki, wtyczki, sieci GG, IRC i inne jako dodatki.">
+  <meta name="description" content="Hejka IM – wolny komunikator Jabber/XMPP dla Linuksa, Windows i Androida. Szyfrowanie OMEMO, rozmowy audio/wideo, skórki, wtyczki, sieci GG, IRC i Discord jako dodatki.">
   <title>Hejka IM – komunikator Jabber/XMPP</title>
+  <meta property="og:title" content="Hejka IM – komunikator Jabber/XMPP">
+  <meta property="og:description" content="Wolny komunikator Jabber/XMPP dla Linuksa, Windows i Androida: klasyczna lista kontaktów, skórki, OMEMO, rozmowy audio/wideo i sieci GG, IRC, Discord jako dodatki.">
+  <meta property="og:image" content="https://hejka-im.github.io/assets/img/windows-acrylic.webp">
+  <meta property="og:url" content="https://hejka-im.github.io/">
+  <meta property="og:type" content="website">
   <link rel="icon" href="assets/img/favicon.png">
   <link rel="stylesheet" href="assets/site.css">
   <script src="assets/site.js" defer></script>
@@ -33,13 +38,13 @@
           <p class="lead">
             <strong>Hejka IM</strong> to wolny komunikator Jabber/XMPP napisany w Ruście. Klasyczna lista kontaktów,
             okno rozmów z kartami, skórki i emotikony – a pod spodem współczesne XMPP: archiwum na serwerze,
-            rozmowy głosowe i wideo, wiele urządzeń. Inne sieci (Gadu-Gadu, IRC, Discord) dokładasz jako dodatki.
+            rozmowy głosowe i wideo, szyfrowanie OMEMO, wiele urządzeń. Inne sieci (Gadu-Gadu, IRC, Discord) dokładasz jako dodatki.
           </p>
           <div class="cta">
-            <a class="btn primary" href="https://github.com/sdorpl/Hejka-IM/releases/latest">Pobierz najnowszą wersję</a>
+            <a class="btn primary" href="https://github.com/sdorpl/Hejka-IM/releases/latest">Pobierz najnowszą wersję<span class="ver" data-latest></span></a>
             <a class="btn" href="#tworcy">Napisz wtyczkę lub skórkę</a>
           </div>
-          <p class="platforms">Linux · Windows 10/11 · Android · licencja GPL-3.0</p>
+          <p class="platforms">Linux (deb, rpm, AppImage) · Windows 10/11 · Android · wolne oprogramowanie</p>
         </div>
         <figure class="hero-shot">
           <img src="assets/img/windows-acrylic.webp" alt="Lista kontaktów i okno rozmów Hejka IM w Windows 10" width="1040" height="720">
@@ -53,7 +58,7 @@
         <article class="card">
           <h3>Lista kontaktów i rozmowy</h3>
           <p>Grupy, opisy, stany, wyszukiwanie na liście, okno rozmów z kartami, stany pisania, potwierdzenia
-            doręczenia, emotikony, archiwum rozmów z wyszukiwaniem.</p>
+            doręczenia, emotikony, archiwum rozmów z wyszukiwaniem. Okna pamiętają swój rozmiar i położenie.</p>
         </article>
         <article class="card">
           <h3>Pokoje (konferencje)</h3>
@@ -63,12 +68,12 @@
         <article class="card">
           <h3>Rozmowy głosowe i wideo</h3>
           <p>Jingle z ICE, DTLS-SRTP i serwerami STUN/TURN konta – zgodne z Conversations, Dino i Gajimem.
-            Dzwonienie na wszystkie urządzenia rozmówcy.</p>
+            Dzwonienie na wszystkie urządzenia rozmówcy albo na wybrane, osobne okno połączenia przychodzącego.</p>
         </article>
         <article class="card">
           <h3>Pliki i obrazki</h3>
-          <p>HTTP File Upload, przesyłanie bezpośrednie (Jingle, SOCKS5), obrazki w rozmowie z podglądem
-            i pokazem slajdów, wiadomości głosowe.</p>
+          <p>HTTP File Upload, przesyłanie bezpośrednie (Jingle, SOCKS5), wiele plików naraz, obrazki w rozmowie
+            z podglądem, galerią i pokazem slajdów, wiadomości głosowe. Zdjęcia tracą metadane (EXIF, GPS) przed wysłaniem.</p>
         </article>
         <article class="card">
           <h3>Wiele kont i urządzeń</h3>
@@ -77,8 +82,8 @@
         </article>
         <article class="card">
           <h3>Współczesne wiadomości</h3>
-          <p>Poprawianie, wycofywanie, odpowiedzi z cytatem, reakcje i znaczniki „przeczytane” – każde
-            z osobną opcją do wyłączenia.</p>
+          <p>Poprawianie, wycofywanie, odpowiedzi z cytatem, reakcje (także szybkie, jednym kliknięciem)
+            i znaczniki „przeczytane” – każde z osobną opcją do wyłączenia.</p>
         </article>
         <article class="card">
           <h3>Usługi XMPP</h3>
@@ -86,9 +91,10 @@
             lista zablokowanych, źródła powiadomień (RSS/Atom, poczta IMAP).</p>
         </article>
         <article class="card">
-          <h3>Bezpieczeństwo</h3>
-          <p>TLS z weryfikacją certyfikatów (także bezpośrednie TLS), logowanie SCRAM z wiązaniem kanału,
-            proxy, hasła poza plikiem ustawień, zapis danych odporny na awarie.</p>
+          <h3>Szyfrowanie i bezpieczeństwo</h3>
+          <p>Szyfrowanie end-to-end OMEMO (zgodne z Conversations, Dino i Gajimem) z oknem kluczy i odcisków,
+            TLS z weryfikacją certyfikatów, logowanie SCRAM z wiązaniem kanału, proxy, hasła poza plikiem
+            ustawień, zapis danych odporny na awarie.</p>
         </article>
         <article class="card">
           <h3>Telefon</h3>
@@ -107,10 +113,10 @@
           0199 Ping · 0203 Opóźnione wiadomości · 0215 STUN/TURN · 0224 Zaczepka · 0158/0231 CAPTCHA ·
           0234 Pliki Jingle · 0280 Carbons · 0308 Poprawki · 0313 MAM ·
           0333 Przeczytane · 0352 Stan klienta · 0353/0167/0176/0320/0338 Rozmowy audio/wideo · 0357 Push ·
-          0359 Identyfikatory · 0363 HTTP File Upload · 0368 Bezpośrednie TLS · 0424 Wycofanie · 0440 Wiązanie kanału ·
+          0359 Identyfikatory · 0363 HTTP File Upload · 0368 Bezpośrednie TLS · 0384 OMEMO · 0424 Wycofanie · 0440 Wiązanie kanału ·
           0444 Reakcje · 0461 Odpowiedzi
         </p>
-        <p class="muted">Szyfrowanie OMEMO jest w planach. Szczegółowy stan prac – <a href="https://github.com/sdorpl/Hejka-IM/blob/main/docs/PLAN.md">docs/PLAN.md</a>.</p>
+        <p class="muted">OMEMO działa w rozmowach jeden na jeden; szyfrowane pliki i OMEMO w pokojach są w planach. Szczegółowy stan prac – <a href="https://github.com/sdorpl/Hejka-IM/blob/main/docs/PLAN.md">docs/PLAN.md</a>.</p>
       </details>
     </section>
 
@@ -265,7 +271,7 @@ hejka.on("message-in", async (m) =&gt; {
         <div class="cards three">
           <article class="card">
             <h3>Linux</h3>
-            <p>Pakiet <code>.deb</code> (Debian, Ubuntu), <code>AppImage</code> albo archiwum <code>tar.gz</code> – x86_64.
+            <p>Pakiet <code>.deb</code> (Debian, Ubuntu), <code>.rpm</code> (Fedora), <code>AppImage</code> albo archiwum <code>tar.gz</code> – x86_64.
               Rozmowy audio/wideo korzystają z GStreamera.</p>
           </article>
           <article class="card">
@@ -275,18 +281,19 @@ hejka.on("message-in", async (m) =&gt; {
           </article>
           <article class="card">
             <h3>Android</h3>
-            <p>Plik <code>APK</code> dla telefonów (ARM) i emulatorów (x86_64).</p>
+            <p>Podpisany plik <code>APK</code> dla telefonów (ARM) i emulatorów (x86_64). Kolejne wersje instalują się na poprzednie.</p>
           </article>
         </div>
         <div class="cta center">
-          <a class="btn primary" href="https://github.com/sdorpl/Hejka-IM/releases/latest">Najnowsze wydanie</a>
+          <a class="btn primary" href="https://github.com/sdorpl/Hejka-IM/releases/latest">Najnowsze wydanie<span class="ver" data-latest></span></a>
         </div>
       </div>
     </section>
   </main>
 
   <footer class="wrap foot">
-    <p>Hejka IM – wolne oprogramowanie na licencji <a href="https://github.com/sdorpl/Hejka-IM/blob/main/LICENSE">GPL-3.0-or-later</a>.
+    <p>Hejka IM – wolne oprogramowanie na licencji <a href="https://github.com/sdorpl/Hejka-IM/blob/main/LICENSE">GPL-3.0-or-later</a>;
+      szyfrowanie OMEMO korzysta z libsignal (AGPL-3.0), więc program w całości podlega warunkom AGPL-3.0.
       Kod: <a href="https://github.com/sdorpl/Hejka-IM">github.com/sdorpl/Hejka-IM</a>.</p>
   </footer>
 

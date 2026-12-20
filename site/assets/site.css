@@ -55,6 +55,8 @@ section.wrap, .band > .wrap { padding-block: 4rem; }
 .btn:hover { border-color: var(--accent); }
 .btn.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
 .btn.primary:hover { filter: brightness(1.08); }
+.ver:not(:empty)::before { content: " "; }
+.ver { font-weight: 500; opacity: .85; }
 
 /* Karty */
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 1.1rem; margin-top: 1.6rem; }
@@ -79,8 +81,9 @@ section.wrap, .band > .wrap { padding-block: 4rem; }
 .shot:hover img { transform: translateY(-3px); }
 .shot span { display: block; margin-top: .45rem; text-align: center; }
 
-.skins { display: flex; gap: 1.2rem; overflow-x: auto; padding: 1rem .2rem 1.2rem; scroll-snap-type: x mandatory; }
-.skins figure { margin: 0; flex: 0 0 170px; scroll-snap-align: start; }
+.skins { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 1.2rem; padding-top: 1rem; }
+.skins figure { margin: 0; }
+.skins img { aspect-ratio: 312 / 668; object-fit: cover; object-position: top; width: 100%; }
 .skins figcaption { text-align: center; color: var(--muted); font-size: .9rem; margin-top: .5rem; }
 
 /* Twórcy */
@@ -104,6 +107,11 @@ section.wrap, .band > .wrap { padding-block: 4rem; }
   .hero-in, .dev, .code-pair { grid-template-columns: 1fr; }
   .gallery.wide { grid-template-columns: 1fr 1fr; }
   .gallery.wide .shot:first-child { grid-column: 1 / -1; }
-  .menu { gap: .8rem; font-size: .95rem; }
+  .top-in { flex-wrap: nowrap; }
+  .brand { flex: none; }
+  .menu { gap: .9rem; font-size: .95rem; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
+    mask-image: linear-gradient(to right, #000 85%, transparent); padding-right: 1.5rem; }
+  .menu::-webkit-scrollbar { display: none; }
+  .menu a { white-space: nowrap; }
   section.wrap, .band > .wrap { padding-block: 2.8rem; }
 }
