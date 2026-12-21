@@ -1674,7 +1674,124 @@ const Hejka = (() => {
       el.addEventListener("pointercancel", up);
     }
 
-    return { modern, swipesOn, reduced, vibrate, swipe, flick, edge, drag, pinch, cancelHold, swallow, EDGE };
+    /**
+     * Szuflada przy krawędzi (szuflada rozmów, panel uczestników – 2026-12-21): panel idzie za palcem od pasa
+     * przy krawędzi (otwieranie) i po otwartej warstwie (zamykanie), puszczenie domyka sprężyną z szybkością
+     * palca – szybki krótki ruch też wystarcza; animację można złapać w połowie. Rozpoznanie gestu –
+     * `@use-gesture/vanilla` (`HejkaGesture.DragGesture`), sprężyna – Motion (`HejkaMotion.animate`), oba
+     * w `vendor/` (MIT). Bez nich, przy wyłączonych animacjach albo przesunięciach – bez ruchu za palcem.
+     *
+     * Położenie trafia do zmiennych CSS warstwy: `--drawer-x` (px; 0 – otwarta, ±szerokość – zamknięta)
+     * i `--drawer-p` (0…1, np. przyciemnienie tła). `layer()` – warstwa (cel gestu zamykania), `width()` –
+     * szerokość panelu, `show()` / `hide()` – stan widoczności (bez animacji), `enabled()` – czy wolno otworzyć
+     * gestem, `band` – szerokość pasa przy krawędzi (poza strefą systemowego Wstecz). Zwraca `open()`, `close()`
+     * i `isOpen()` (stan docelowy – także w trakcie animacji).
+     */
+    function drawer({ side, layer, width, show, hide, enabled, band = 36, body = document.body }) {
+      const dir = side === "left" ? 1 : -1; // znak ruchu otwierającego
+      const st = { p: 0, target: 0, anim: null, shown: false };
+      const libs = () => window.HejkaMotion && window.HejkaGesture;
+      const apply = (p) => {
+        st.p = p;
+        const el = layer();
+        const w = width() || 300;
+        // Ponad pełne otwarcie – opór (najwyżej ~12 px).
+        const over = p > 1 ? Math.min(12, (p - 1) * w * 0.25) : 0;
+        el.style.setProperty("--drawer-x", `${(Math.min(p, 1) - 1) * w * dir + over * dir}px`);
+        el.style.setProperty("--drawer-p", String(Math.max(0, Math.min(1, p))));
+      };
+      const reveal = () => {
+        if (st.shown) return;
+        st.shown = true;
+        layer().classList.add("drawer-live");
+        show();
+        apply(st.p); // w tej samej klatce – bez mignięcia otwartego panelu
+      };
+      const settle = () => {
+        st.anim = null;
+        const el = layer();
+        el.classList.remove("drawer-moving");
+        if (st.target === 0) {
+          st.shown = false;
+          el.classList.remove("drawer-live");
+          el.style.removeProperty("--drawer-x");
+          el.style.removeProperty("--drawer-p");
+          hide();
+        }
+      };
+      /** Do `target` (0/1); `v` – szybkość w jednostkach postępu na sekundę (z palca). */
+      function go(target, v = 0) {
+        st.target = target;
+        st.anim?.stop();
+        if (target === 1) reveal();
+        if (!st.shown) return;
+        if (!libs() || reduced()) {
+          apply(target);
+          settle();
+          return;
+        }
+        layer().classList.add("drawer-moving");
+        st.anim = window.HejkaMotion.animate(st.p, target, {
+          type: "spring", stiffness: 420, damping: 40, mass: 1, velocity: v,
+          restDelta: 0.002, restSpeed: 0.02,
+          onUpdate: apply,
+          onComplete: settle,
+        });
+      }
+      /** Puszczenie: kierunek z szybkości (szybki ruch), inaczej – czy minięto połowę. */
+      function release(vx) {
+        const w = width() || 300;
+        const vOpen = vx * dir; // px/ms w stronę otwierania
+        const target = vOpen > 0.4 ? 1 : vOpen < -0.4 ? 0 : st.p > 0.5 ? 1 : 0; // 400 dp/s jak DrawerLayout
+        if (target === 1 && st.p < 1) vibrate(8);
+        go(target, (vOpen * 1000) / w);
+        swallow();
+      }
+
+      if (libs()) {
+        const { DragGesture } = window.HejkaGesture;
+        const inBand = (x) => (side === "left" ? x >= EDGE && x < EDGE + band : x <= innerWidth - EDGE && x > innerWidth - EDGE - band);
+        // Otwieranie od pasa przy krawędzi: znacznik dla przesunięć wierszy i widoków (te nie startują).
+        body.addEventListener("pointerdown", (ev) => {
+          if (swipesOn() && ev.isPrimary && inBand(ev.clientX) && !st.shown && (!enabled || enabled())) ev.hejkaEdge = true;
+        }, true);
+        let from = null; // postęp na początku gestu; null – ten gest nie dotyczy szuflady
+        const handler = ({ first, last, movement: [mx], velocity: [vx], direction: [dx], initial: [x0], event, cancel, tap }) => {
+          if (first) {
+            from = null;
+            if (!swipesOn() || tap || editable(event.target)) return cancel();
+            const opening = !st.shown && inBand(x0) && (!enabled || enabled());
+            const closing = st.shown && layer().contains(event.target);
+            if (!opening && !closing) return cancel();
+            st.anim?.stop();
+            cancelHold();
+            from = st.shown ? st.p : 0;
+            reveal();
+            layer().classList.add("drawer-moving");
+          }
+          if (from === null) return;
+          const w = width() || 300;
+          apply(Math.max(0, from + (mx * dir) / w));
+          if (last) {
+            const f = from;
+            from = null;
+            // Bez ruchu (np. dotknięcie po warstwie) – zostaje, jak było.
+            if (Math.abs(mx) < 4) { go(f >= 0.5 ? 1 : 0); return; }
+            release(vx * dx);
+          }
+        };
+        const config = { axis: "x", filterTaps: true, threshold: 10, pointer: { capture: false } };
+        new DragGesture(body, handler, config);
+      }
+
+      return {
+        open: () => go(1),
+        close: () => go(0),
+        isOpen: () => st.target === 1,
+      };
+    }
+
+    return { modern, swipesOn, reduced, vibrate, swipe, flick, edge, drag, pinch, drawer, cancelHold, swallow, EDGE };
   })();
 
   // ---------------------------------------------------------------- paczki dodatków

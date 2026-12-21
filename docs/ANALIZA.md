@@ -133,7 +133,16 @@ jak we wzorze, bez żadnej z poniższych zmian poza `/me`.
   telefonu z włączonymi przesunięciami; każdy ma widoczny odpowiednik): przesunięcie w prawo zaczęte 24–60 px od
   lewej krawędzi – szuflada („☰”); w pokoju przesunięcie w lewo od prawej krawędzi – uczestnicy („Uczestnicy”),
   w prawo po panelu – zamknięcie. Skrajne 24 px zostają systemowemu Wstecz (decyzja użytkownika 2026-12-15), dotyk
-  z pasa krawędzi nie uruchamia odpowiedzi przesunięciem wiadomości (`Hejka.touch.edge`, `ev.hejkaEdge`).
+  z pasa krawędzi nie uruchamia odpowiedzi przesunięciem wiadomości (`ev.hejkaEdge`). Od 2026-12-21 (prośba
+  użytkownika – reakcja na przeciąganie; decyzja: gotowe biblioteki Motion i @use-gesture) szuflada i panel
+  uczestników idą za palcem (`Hejka.touch.drawer`): od pasa przy krawędzi i po otwartej warstwie (także po tle),
+  tło ciemnieje razem z ruchem; po puszczeniu kierunek z szybkości palca (próg 0,4 px/ms jak DrawerLayout
+  Androida – szybki krótki ruch wystarcza), inaczej – czy minięto połowę; domknięcie sprężyną z szybkością palca,
+  animację można złapać palcem w połowie; przeciągnięcie za pełne otwarcie – opór (do 12 px). „☰”, „Uczestnicy”,
+  dotknięcie tła i Wstecz – ta sama animacja. Przy wyłączonych animacjach albo przesunięciach – bez ruchu (od razu).
+  Biblioteki w `app/ui/vendor/` (MIT): Motion 15.0.3 (`animate` ze sprężyną) i @use-gesture/vanilla 10.3.1
+  (`DragGesture`: oś, odróżnienie dotknięcia od przeciągnięcia, szybkość), zebrane esbuild do plików IIFE
+  (`HejkaMotion`, `HejkaGesture`) – bez narzędzia do budowania w programie.
   Odpowiedź gestem w prawo, arkusz wiadomości z reakcjami i szczypanie – bez zmian (etap 12b D).
 - Skórki: nowe klasy i stany w kontrakcie (`#conv-*`, `#context*`, `.ctx-*`, `.rail-*`, `.occ-group`, `.occ-aff`,
   `.day-sep`, `.action`, `[data-hk-conv]`); kolory z `--hk-*`, więc skórki bez nowych reguł mają czytelny wygląd.
@@ -2214,8 +2223,8 @@ Androidzie) wraca.
   bez zmian.
   Bez „pliku przychodzącego” – pliki przychodzą jako odnośniki w wiadomości (rozmowa w widoku); bez „wiadomości
   od nieznajomego” – program nie ma jeszcze blokowania nieznajomych (wiadomość i tak jest rozmową w widoku).
-- **Telefon** (2026-12-10): widok po uruchomieniu – `chat.start_view` („auto” – na telefonie Powiadomienia, na
-  komputerze Kontakty jak wzór; opcja w Ustawienia → Rozmowa tylko na telefonie). Stuknięcie w powiadomienie
+- **Telefon** (2026-12-10): widok po uruchomieniu – `chat.start_view` („auto” – Kontakty jak wzór, od 2026-12-21
+  także na telefonie – prośba użytkownika; wcześniej Powiadomienia; opcja w Ustawienia → Rozmowa tylko na telefonie). Stuknięcie w powiadomienie
   systemu przełącza okno główne na „Powiadomienia”, a powiadomienie o wiadomości otwiera też rozmowę – Wstecz
   z rozmowy wraca do widoku. Powiadomienie bez rozmowy (np. prośba o autoryzację) – sam widok.
 - **Rodzaje zdarzeń** (Ustawienia → Powiadomienia → „Widok „Powiadomienia””, `notify.events`, domyślnie wszystkie):

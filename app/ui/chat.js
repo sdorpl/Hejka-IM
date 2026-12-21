@@ -1522,13 +1522,22 @@ $("#messages").addEventListener("click", (ev) => {
 
 // Telefon: lista uczestników nie mieści się obok rozmowy – osobny panel z przycisku „Uczestnicy” (pasek
 // narzędzi), zamykany „×”, dotknięciem rozmowy albo Wstecz. Na komputerze panel stoi obok jak dotąd.
+/** Panel uczestników otwarty albo właśnie się otwiera (stan docelowy). */
+const occupantsOpen = () => (occDrawer && isMobile() ? occDrawer.isOpen() : document.body.classList.contains("occupants-open"));
+
 function showOccupants(on) {
+  // Telefon: panel wysuwa się (i chowa) sprężyną, także za palcem (`occDrawer`, niżej).
+  if (occDrawer && isMobile()) {
+    if (on) occDrawer.open();
+    else occDrawer.close();
+    return;
+  }
   document.body.classList.toggle("occupants-open", on);
 }
 $("#occupants-close").addEventListener("click", () => showOccupants(false));
 $("#messages").addEventListener("click", () => showOccupants(false));
 Hejka.onBack(() => {
-  if (!document.body.classList.contains("occupants-open")) return false;
+  if (!occupantsOpen()) return false;
   showOccupants(false);
   return true;
 });
@@ -2025,7 +2034,11 @@ function occupantGroups(c, rows) {
 // (skrajne 24 px – systemowe Wstecz); zamyka dotknięcie tła, przesunięcie w lewo albo Wstecz.
 
 let contextAccount = null;
-const contextOpen = () => document.body.classList.contains("context-open");
+// Szuflady telefonu (`Hejka.touch.drawer`, tworzone niżej; `var` – funkcje wyżej wołane są też przed nimi).
+var ctxDrawer = null; // eslint-disable-line no-var
+var occDrawer = null; // eslint-disable-line no-var
+/** Szuflada rozmów otwarta albo właśnie się otwiera (stan docelowy). */
+const contextOpen = () => (ctxDrawer ? ctxDrawer.isOpen() : document.body.classList.contains("context-open"));
 
 // Drzewo kanałów sieci z dodatku (API 3 `channels`, etap 12c C): konto → węzły z rdzenia (`channels_get`),
 // wybrana przestrzeń konta, zwinięte kategorie. Na komputerze – kolumna obok rozmowy (gdy konto bieżącej
@@ -2068,6 +2081,16 @@ function showContext(on) {
     return;
   }
   if (on === contextOpen()) return;
+  if (ctxDrawer) {
+    if (on) ctxDrawer.open();
+    else ctxDrawer.close();
+    return;
+  }
+  setContextShown(on);
+}
+
+/** Szuflada rozmów widoczna albo schowana (bez animacji; telefon). */
+function setContextShown(on) {
   if (on) {
     const c = current();
     contextAccount = c ? c.account : null;
@@ -2221,11 +2244,25 @@ Hejka.onBack(() => {
 });
 // Gesty (tylko nowy interfejs telefonu z włączonymi przesunięciami): od lewej krawędzi – szuflada, od prawej –
 // uczestnicy pokoju; przesunięcie w lewo po otwartej szufladzie i w prawo po panelu uczestników – zamknięcie.
-Hejka.touch.edge(document.body, { side: "left", enabled: () => convOn() && !contextOpen(), run: () => showContext(true) });
-Hejka.touch.edge(document.body, { side: "right", enabled: () => convOn() && !!current()?.room && !contextOpen(),
-  run: () => showOccupants(true) });
-Hejka.touch.flick($("#context"), { run: (d) => { if (d > 0) showContext(false); }, follow: () => $("#context-tree") });
-Hejka.touch.flick($("#occupants"), { run: (d) => { if (d < 0) showOccupants(false); }, follow: () => null });
+// Obie idą za palcem i domykają się sprężyną (`Hejka.touch.drawer`); przyciski i Wstecz – ta sama animacja.
+if (isMobile()) {
+  ctxDrawer = Hejka.touch.drawer({
+    side: "left",
+    layer: () => $("#context"),
+    width: () => $("#context-tree").getBoundingClientRect().right,
+    show: () => setContextShown(true),
+    hide: () => setContextShown(false),
+    enabled: () => convOn() && !contextOpen(),
+  });
+  occDrawer = Hejka.touch.drawer({
+    side: "right",
+    layer: () => $("#occupants"),
+    width: () => $("#occupants").offsetWidth,
+    show: () => document.body.classList.add("occupants-open"),
+    hide: () => document.body.classList.remove("occupants-open"),
+    enabled: () => convOn() && !!current()?.room && !contextOpen(),
+  });
+}
 
 // ---------------------------------------------------------------- treść: dni, /me, dokańczanie pseudonimu
 
@@ -2523,7 +2560,7 @@ document.addEventListener("click", (ev) => {
   if (b.dataset.tool === "voice" && c) toggleVoice(c);
   if (b.dataset.tool === "occupants") {
     // Telefon – panel nad rozmową; komputer (nowy widok) – kolumna obok rozmowy zwijana tym przyciskiem.
-    if (document.documentElement.classList.contains("mobile")) showOccupants(!document.body.classList.contains("occupants-open"));
+    if (document.documentElement.classList.contains("mobile")) showOccupants(!occupantsOpen());
     else document.body.classList.toggle("occupants-hidden");
   }
   if (b.dataset.tool === "find" && c) openFind();

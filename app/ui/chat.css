@@ -558,10 +558,12 @@ html.mobile[data-hk-low] #conv-sub { display: none; }
   color: var(--hk-bg); font-size: 11px; font-weight: bold; display: grid; place-items: center; }
 .ctx-badge.fresh { min-width: 10px; height: 10px; padding: 0; font-size: 0; }
 .ctx-join { color: var(--hk-link); }
-@keyframes hk-drawer-in { from { transform: translateX(-100%); } to { transform: none; } }
-html.mobile #context:not([hidden]) > * { animation: hk-drawer-in 0.2s ease-out; }
-@media (prefers-reduced-motion: reduce) { html.mobile #context:not([hidden]) > * { animation: none; } }
-html[data-hk-opt-animations="off"] #context:not([hidden]) > * { animation: none; }
+/* Szuflady telefonu (2026-12-21): położenie z `Hejka.touch.drawer` – `--drawer-x` (px) przesuwa panel,
+   `--drawer-p` (0…1) przyciemnia tło; idą za palcem i domykają się sprężyną (Motion). Bez skryptu – na miejscu. */
+html.mobile #context > * { transform: translateX(var(--drawer-x, 0px)); }
+html.mobile #context { background: rgba(0, 0, 0, calc(0.45 * var(--drawer-p, 1))); }
+html.mobile #occupants { transform: translateX(var(--drawer-x, 0px)); }
+html.mobile .drawer-moving, html.mobile .drawer-moving > * { will-change: transform; }
 
 /* Drzewo kanałów (etap 12c C): kategorie jako zwijane nagłówki, wątki wcięte, głosowe bez wejścia, wyciszone
    przyciemnione, wzmianki – czerwona plakietka „@N”. */

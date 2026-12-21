@@ -2625,12 +2625,12 @@ async function askShare() {
 }
 listen("share-received", askShare);
 
-/** Widok po uruchomieniu (etap 11): „auto” – na telefonie Powiadomienia, na komputerze Kontakty (jak wzór). */
+/** Widok po uruchomieniu (etap 11): „auto” – Kontakty (jak wzór; na telefonie od 2026-12-21, wcześniej Powiadomienia). */
 async function startView() {
   await refreshAll();
   const s = view.settings || {};
   const chat = s.chat || {};
-  const want = chat.start_view === "auto" || !chat.start_view ? (MOBILE ? "events" : "contacts") : chat.start_view;
+  const want = chat.start_view === "auto" || !chat.start_view ? "contacts" : chat.start_view;
   const tab = $("#tabs [data-tab=events]");
   if (want === "events" && chat.notifications_view !== false && tab && !tab.hidden && window.HejkaEvents) {
     window.HejkaEvents.show();

@@ -246,8 +246,8 @@ impl From<String> for ContactSort {
     }
 }
 
-/// Widok okna głównego po uruchomieniu (etap 11, ponad wzór). `Auto` – według platformy: na komputerze
-/// Kontakty (jak wzór), na telefonie Powiadomienia (decyzja użytkownika 2026-12-08). Odczyt z pliku
+/// Widok okna głównego po uruchomieniu (etap 11, ponad wzór). `Auto` – Kontakty (jak wzór; na telefonie
+/// od 2026-12-21 też, prośba użytkownika – wcześniej Powiadomienia, decyzja 2026-12-08). Odczyt z pliku
 /// jest tolerancyjny: nieznana wartość to [`StartView::Auto`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase", from = "String")]
