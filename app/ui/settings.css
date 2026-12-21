@@ -165,3 +165,5 @@ html.touch-modern .m-level > .page { padding: 4px 12px calc(12px + env(safe-area
   .ice-row { flex-direction: column; align-items: stretch; }
   .ice-fields { grid-template-columns: 1fr; }
 }
+.ice-provider { display: flex; gap: 8px; align-items: center; margin: 0 0 4px; }
+.ice-provider-fields { grid-template-columns: 1fr 1fr; margin: 0 0 6px; }

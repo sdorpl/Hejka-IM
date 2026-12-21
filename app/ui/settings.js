@@ -88,6 +88,12 @@ async function apply() {
       await invoke("proxy_password_set", { password: pw.value });
       pw.value = "";
     }
+    const ts = $("#turn-secret");
+    if (ts && ts.value) {
+      await invoke("turn_secret_set", { secret: ts.value });
+      ts.value = "";
+      loadTurnProviders();
+    }
     return true;
   } catch (e) {
     notice(e);
@@ -351,8 +357,69 @@ function renderIceServers() {
     <button type="button" class="button ice-add" ?disabled=${ice.rows.length >= MAX_ICE}
       @click=${() => { ice.rows.push(row()); redraw(); }}>Dodaj serwer</button>`,
   $("#media-servers"));
-  render(iceFields(ice.fallback, "Zapasowy serwer TURN", "turn:zapasowy.example.org:3478"), $("#media-fallback-turn"));
+  renderFallback();
 }
+
+/** Dostawcy zapasowego TURN (z rdzenia) i stan sekretu; `check` – wynik przycisku „Sprawdź”. */
+const turn = { providers: [], hasSecret: false, check: "", checking: false };
+
+async function loadTurnProviders() {
+  try {
+    const r = await invoke("turn_providers");
+    turn.providers = r.providers || [];
+    turn.hasSecret = r.has_secret === true;
+  } catch (e) {
+    notice(e);
+  }
+  renderFallback();
+}
+
+async function checkTurn() {
+  turn.checking = true;
+  turn.check = "Zapisuję ustawienia i pobieram dane…";
+  renderFallback();
+  try {
+    if (!(await apply())) throw new Error("Nie udało się zapisać ustawień");
+    const urls = await invoke("turn_check");
+    turn.check = `Działa – otrzymane serwery: ${urls.join(", ")}`;
+  } catch (e) {
+    turn.check = String(e.message || e);
+  }
+  turn.checking = false;
+  renderFallback();
+}
+
+/** Zapasowy TURN: wybór dostawcy; własny – adres, login, hasło; dostawca – identyfikator i sekret. */
+function renderFallback() {
+  if (!window.Lit || !view.draft || !ice.fallback) return;
+  const { html, render, nothing } = Lit;
+  const m = view.draft.media;
+  const id = m.fallback_provider || "custom";
+  const p = turn.providers.find((x) => x.id === id) || { id: "custom", name: "Własny serwer", note: "" };
+  const list = turn.providers.length ? turn.providers : [p];
+  const pick = (ev) => { m.fallback_provider = ev.target.value; turn.check = ""; renderFallback(); };
+  render(html`
+    <label class="ice-provider">Dostawca <select aria-label="Dostawca zapasowego serwera TURN" @change=${pick}>
+      ${list.map((x) => html`<option value=${x.id} ?selected=${x.id === id}>${x.name}</option>`)}
+    </select></label>
+    <p class="help">${p.note}${p.site ? html` Klucz zakłada się na stronie dostawcy:
+      <a href=${p.site} @click=${(ev) => { ev.preventDefault(); invoke("open_url", { url: p.site }).catch(notice); }}>${p.site}</a>.
+      Przed każdą ponowioną rozmową Hejka pobiera od dostawcy dane ważne 10 minut; klucz zostaje w programie.` : nothing}</p>
+    ${id === "custom" ? iceFields(ice.fallback, "Zapasowy serwer TURN", "turn:zapasowy.example.org:3478") : html`
+      <div class="ice-fields ice-provider-fields">
+        <label>${p.key_label} <input type="text" spellcheck="false" autocomplete="off" .value=${m.fallback_key || ""}
+          @input=${(ev) => { m.fallback_key = ev.target.value.trim(); }}></label>
+        <label>${p.secret_label} <input id="turn-secret" type="password" autocomplete="new-password"
+          placeholder=${turn.hasSecret ? "zapisany – puste pole bez zmian" : ""}></label>
+      </div>
+      <p class="help">${turn.hasSecret ? "Sekret jest zapisany." : "Sekret nie jest zapisany."}
+        <button type="button" class="button" ?disabled=${turn.checking || !m.fallback_key} @click=${checkTurn}>Sprawdź</button>
+        ${turn.hasSecret ? html`<button type="button" class="button" @click=${async () => {
+          await invoke("turn_secret_set", { secret: "" }).catch(notice); loadTurnProviders(); }}>Usuń sekret</button>` : nothing}</p>
+      ${turn.check ? html`<p class="help" aria-live="polite">${turn.check}</p>` : nothing}`}`,
+  $("#media-fallback-turn"));
+}
+loadTurnProviders();
 
 $("#media-fallback").addEventListener("change", (ev) => { view.draft.media.fallback_stun = ev.target.checked; });
 $("#media-mic-test").addEventListener("click", () => (media.running === "microphone" ? stopMediaTest() : startMediaTest("microphone")));
@@ -925,7 +992,7 @@ function mobileLayout() {
   // Szkic inny niż zapisane ustawienia – nie tylko pola `data-setting`: lista skórek i wygląd systemowy,
   // zestawy emotikon i ich kolejność, dźwięki zdarzeń, urządzenia, wyczyszczone listy, hasło pośrednika.
   const dirty = () => !!view.draft && (JSON.stringify(view.draft) !== JSON.stringify(view.settings)
-    || !!$("#proxy-password").value);
+    || !!$("#proxy-password").value || !!$("#turn-secret")?.value);
   const flush = async () => {
     clearTimeout(timer);
     timer = 0;

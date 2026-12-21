@@ -341,6 +341,9 @@ pub struct Secrets {
     /// Hasła skrzynek pocztowych źródeł powiadomień (identyfikator źródła → hasło).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     mail: BTreeMap<String, Secret>,
+    /// Sekret dostawcy zapasowego TURN (`media.fallback_provider`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    turn: Option<Secret>,
 }
 
 impl Secrets {
@@ -364,6 +367,15 @@ impl Secrets {
     /// Ustawia hasło pośrednika; puste usuwa.
     pub fn set_proxy_password(&mut self, secret: Secret) {
         self.proxy = (!secret.is_empty()).then_some(secret);
+    }
+
+    pub fn turn_secret(&self) -> Option<&Secret> {
+        self.turn.as_ref().filter(|s| !s.is_empty())
+    }
+
+    /// Ustawia sekret dostawcy TURN; pusty usuwa.
+    pub fn set_turn_secret(&mut self, secret: Secret) {
+        self.turn = (!secret.is_empty()).then_some(secret);
     }
 
     /// Hasło skrzynki źródła powiadomień `source`.

@@ -880,8 +880,13 @@ pub struct MediaSettings {
     /// Gdy żadne źródło nie dało STUN/TURN – publiczny STUN [`FALLBACK_STUN`].
     pub fallback_stun: bool,
     /// Zapasowy serwer TURN: używany tylko po nieudanej rozmowie, gdy okno rozmowy samo ją ponawia
-    /// (ponowne połączenie przez ten serwer). Pusty adres – brak.
+    /// (ponowne połączenie przez ten serwer). Pusty adres – brak. Tylko dla dostawcy `custom`.
     pub fallback_turn: IceEntry,
+    /// Dostawca zapasowego TURN ([`crate::turn::PROVIDERS`]): `custom` – [`Self::fallback_turn`],
+    /// inny – dane pobierane przed rozmową kluczem użytkownika (sekret w `secrets.json`).
+    pub fallback_provider: String,
+    /// Identyfikator u dostawcy (klucz, projekt, aplikacja, SID, kanał – [`crate::turn::key_ok`]).
+    pub fallback_key: String,
 }
 
 impl Default for MediaSettings {
@@ -893,6 +898,8 @@ impl Default for MediaSettings {
             ice_servers: Vec::new(),
             fallback_stun: true,
             fallback_turn: IceEntry::default(),
+            fallback_provider: "custom".into(),
+            fallback_key: String::new(),
         }
     }
 }
@@ -1031,6 +1038,15 @@ impl MediaSettings {
                 password: clean(&t.password),
             },
             _ => IceEntry::default(),
+        };
+        if crate::turn::Provider::from_id(&self.fallback_provider).is_none() {
+            self.fallback_provider = "custom".into();
+        }
+        let key = self.fallback_key.trim();
+        self.fallback_key = if crate::turn::key_ok(key) {
+            key.to_owned()
+        } else {
+            String::new()
         };
     }
 }
@@ -1714,6 +1730,27 @@ mod tests {
         };
         s.media.sanitize();
         assert_eq!(s.media.fallback_turn.url, "turns:x.org:443");
+    }
+
+    #[test]
+    fn fallback_provider_checked() {
+        let mut s = Settings::default();
+        assert_eq!(s.media.fallback_provider, "custom");
+        s.media.fallback_provider = "nieznany".into();
+        s.media.fallback_key = "a/../b".into();
+        s.media.sanitize();
+        assert_eq!(s.media.fallback_provider, "custom");
+        assert_eq!(s.media.fallback_key, "");
+        s.media.fallback_provider = "cloudflare".into();
+        s.media.fallback_key = " key-1 ".into();
+        s.media.sanitize();
+        assert_eq!(
+            (
+                s.media.fallback_provider.as_str(),
+                s.media.fallback_key.as_str()
+            ),
+            ("cloudflare", "key-1")
+        );
     }
 
     #[test]

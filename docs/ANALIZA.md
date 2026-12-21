@@ -2477,6 +2477,16 @@ Zestawienie formularzy i tekstów (`TFRMTRANSFERS.dfm`, `TFRMDELIVERYTYPE.dfm`, 
   pokazuje serwer i odliczanie, „Połącz teraz” i „Nie ponawiaj”; informacja o tym, co widzi właściciel serwera,
   jest przy polu w ustawieniach. Pola serwerów (2026-12-21): adres, login i hasło (ukryte) osobno, lista
   z „Dodaj serwer”/„Usuń” (szablon Lit); do szkicu trafiają tylko wiersze z adresem `stun:`/`turn:`/`turns:`.
+  Dostawcy zapasowego TURN (2026-12-21, prośba użytkownika; `hejka_core::turn`): oprócz własnego serwera
+  Cloudflare Realtime TURN, rstream, Metered, Twilio i Xirsys – przed rozmową ponowioną program pobiera świeże
+  dane (ważne 10 min) kluczem użytkownika: identyfikator w `media.fallback_key`, sekret w `secrets.json`
+  (`turn`, polecenie `turn_secret_set`). Wspólnego klucza projektu nie ma i być nie może: dostawcy wymagają
+  trzymania sekretu po stronie serwera, a Hejka nie ma własnego serwera – każdy użytkownik zużywa własny limit.
+  Zapytanie przez pośrednika z ustawień, bez przekierowań, limit 10 s i 64 KiB; odpowiedź obca – tylko poprawne
+  adresy `stun:`/`turn:`/`turns:`, najwyżej 8, wymagany TURN z danymi logowania; błąd bez adresu zapytania
+  (Metered ma klucz w adresie). Nieudane pobranie – rozmowa idzie bez zapasu, okno pokazuje powód. Przycisk
+  „Sprawdź” w ustawieniach (`turn_check`) pobiera dane i pokazuje adresy. ExpressTURN (darmowy: stałe dane,
+  1000 GB) – jako „Własny serwer”; jego dane czasowe wymagają HMAC z sekretem planu płatnego – pominięte.
   Okno zakończonej rozmowy zostawione na ekranie wczytuje się od nowa przy nowej rozmowie (`call-changed`) –
   wcześniej nie wysyłało `call_ready` i blokowało przyjęcie następnej rozmowy. Diagnoza 2026-12-21: rozmowa wi-fi ↔ sieć komórkowa (IPv6 + 464XLAT,
   NAT operatora) wymaga przekaźnika; TURN jix.im przydziela adresy, ale nie przekazuje ruchu (strona serwera).

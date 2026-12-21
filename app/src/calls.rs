@@ -13,6 +13,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use hejka_core::account::AccountId;
+use hejka_core::settings::IceEntry;
 use hejka_xmpp::{Command, Event};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -205,18 +206,35 @@ pub fn on_event(app: &AppHandle, account: u32, ev: Event) {
             let relay = lock(&app.state::<Calls>().current)
                 .as_ref()
                 .is_some_and(|c| c.relay);
-            let servers = merge_servers(&media, servers, relay);
-            let reachable = hejka_xmpp::has_stun(&servers);
-            // Zapasowy TURN do zaproponowania po nieudanej rozmowie (nazwa serwera do pytania).
-            let fallback = (!relay)
-                .then(|| hejka_core::settings::parse_ice_url(&media.fallback_turn.url))
-                .flatten()
-                .map(|u| u.host);
-            to_window(
-                app,
-                json!({ "kind": "servers", "servers": servers, "reachable": reachable,
-                        "fallback": fallback, "relay": relay }),
-            );
+            if !relay {
+                // Zapasowy TURN do ponowienia po nieudanej rozmowie (nazwa serwera albo dostawcy).
+                let fallback = fallback_name(app, &media);
+                send_servers(
+                    app,
+                    merge_servers(&media, servers, &[]),
+                    false,
+                    fallback,
+                    None,
+                );
+                return;
+            }
+            // Rozmowa ponowiona: zapasowy TURN na początku – od dostawcy pobierany teraz (świeże dane).
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                let (extra, error) = match fallback_servers(&app, &media).await {
+                    Ok(l) => (l, None),
+                    Err(e) => (Vec::new(), Some(e)),
+                };
+                if current_of(&app, account, call) {
+                    send_servers(
+                        &app,
+                        merge_servers(&media, servers, &extra),
+                        true,
+                        None,
+                        error,
+                    );
+                }
+            });
         }
         Event::CallEnded { call, reason } if current_of(app, account, call) => {
             ended(app, &reason);
@@ -225,13 +243,125 @@ pub fn on_event(app: &AppHandle, account: u32, ev: Event) {
     }
 }
 
-/// Serwery rozmowy: (w rozmowie ponowionej po nieudanym zestawieniu – `relay` – najpierw zapasowy TURN), własne
-/// z ustawień, potem z serwera konta albo DNS; gdy żadne nie jest STUN/TURN
+/// Serwery do okna rozmowy; `error` – nieudane pobranie danych zapasowego TURN (okno pokaże powód).
+fn send_servers(
+    app: &AppHandle,
+    servers: Vec<hejka_xmpp::IceServer>,
+    relay: bool,
+    fallback: Option<String>,
+    error: Option<String>,
+) {
+    let reachable = hejka_xmpp::has_stun(&servers);
+    to_window(
+        app,
+        json!({ "kind": "servers", "servers": servers, "reachable": reachable,
+                "fallback": fallback, "relay": relay, "fallback_error": error }),
+    );
+}
+
+/// Nazwa zapasowego TURN, gdy jest ustawiony: host własnego serwera albo nazwa dostawcy (z kluczem
+/// i sekretem).
+fn fallback_name(app: &AppHandle, media: &hejka_core::settings::MediaSettings) -> Option<String> {
+    use hejka_core::turn::Provider;
+    match Provider::from_id(&media.fallback_provider)? {
+        Provider::Custom => {
+            hejka_core::settings::parse_ice_url(&media.fallback_turn.url).map(|u| u.host)
+        }
+        p => (!media.fallback_key.is_empty() && app.state::<AppState>().turn_secret().is_some())
+            .then(|| p.info().name.to_owned()),
+    }
+}
+
+/// Limit czasu pobrania danych od dostawcy TURN.
+const TURN_FETCH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// Zapasowy TURN rozmowy ponowionej: własny z ustawień albo świeże dane od dostawcy
+/// ([`hejka_core::turn`]); sekret tylko w nagłówku (albo w adresie – Metered), nie w komunikatach.
+async fn fallback_servers(
+    app: &AppHandle,
+    media: &hejka_core::settings::MediaSettings,
+) -> Result<Vec<IceEntry>, String> {
+    use hejka_core::turn::{self, Auth, Provider};
+    let p = Provider::from_id(&media.fallback_provider).unwrap_or(Provider::Custom);
+    if p == Provider::Custom {
+        return Ok(vec![media.fallback_turn.clone()]);
+    }
+    let secret = app
+        .state::<AppState>()
+        .turn_secret()
+        .ok_or_else(|| format!("{}: brak zapisanego sekretu", p.info().name))?;
+    let req = turn::request(p, &media.fallback_key, secret.expose())?;
+    let mut headers = vec![("Accept".to_owned(), "application/json".to_owned())];
+    match &req.auth {
+        Auth::None => {}
+        Auth::Bearer(t) => headers.push(("Authorization".into(), format!("Bearer {t}"))),
+        Auth::Basic(u, pw) => {
+            use base64::Engine;
+            let b = base64::engine::general_purpose::STANDARD.encode(format!("{u}:{pw}"));
+            headers.push(("Authorization".into(), format!("Basic {b}")));
+        }
+    }
+    if let Some(t) = req.content_type {
+        headers.push(("Content-Type".into(), t.into()));
+    }
+    let opts = hejka_xmpp::http::Options {
+        proxy: crate::services::network(app).proxy,
+        allow_local: false,
+        no_redirects: true,
+        connect_to: None,
+    };
+    let fut = hejka_xmpp::http::request(
+        req.method,
+        &req.url,
+        &headers,
+        &req.body,
+        turn::MAX_RESPONSE,
+        &opts,
+    );
+    let name = p.info().name;
+    // Błąd połączenia bez szczegółów: komunikat mógłby zawierać adres z kluczem (Metered).
+    let resp = match tokio::time::timeout(TURN_FETCH_TIMEOUT, fut).await {
+        Err(_) => return Err(format!("{name}: brak odpowiedzi")),
+        Ok(Err(_)) => return Err(format!("{name}: brak połączenia z serwerem dostawcy")),
+        Ok(Ok(r)) => r,
+    };
+    turn::parse(p, resp.status, &resp.data)
+}
+
+/// Sprawdzenie dostawcy z ustawień (przycisk „Sprawdź” w ustawieniach): adresy otrzymanych serwerów.
+#[tauri::command]
+pub async fn turn_check(app: AppHandle) -> Result<Vec<String>, String> {
+    let media = app.state::<AppState>().settings().media;
+    if media.fallback_provider == "custom" {
+        return Err("Sprawdzenie dotyczy dostawcy z kluczem".into());
+    }
+    fallback_servers(&app, &media)
+        .await
+        .map(|l| l.into_iter().map(|e| e.url).collect())
+}
+
+/// Dostawcy zapasowego TURN i czy sekret jest zapisany.
+#[tauri::command]
+pub fn turn_providers(state: State<'_, AppState>) -> Value {
+    json!({ "providers": hejka_core::turn::PROVIDERS, "has_secret": state.turn_secret().is_some() })
+}
+
+/// Sekret dostawcy zapasowego TURN (pusty – usuwa).
+#[tauri::command]
+pub fn turn_secret_set(state: State<'_, AppState>, secret: String) -> Result<(), String> {
+    if secret.chars().count() > 512 || secret.chars().any(char::is_control) {
+        return Err("Nieprawidłowy sekret".into());
+    }
+    state.set_turn_secret(secret.trim().to_owned())
+}
+
+/// Serwery rozmowy: (w rozmowie ponowionej po nieudanym zestawieniu najpierw zapasowy TURN – `extra`),
+/// własne z ustawień, potem z serwera konta albo DNS; gdy żadne nie jest STUN/TURN
 /// ([`hejka_xmpp::has_stun`]) i zapas jest włączony – publiczny STUN.
 fn merge_servers(
     media: &hejka_core::settings::MediaSettings,
     found: Vec<hejka_xmpp::IceServer>,
-    relay: bool,
+    extra: &[IceEntry],
 ) -> Vec<hejka_xmpp::IceServer> {
     use hejka_core::settings::{FALLBACK_STUN, parse_ice_url};
     let to_ice = |url: &str, user: &str, pass: &str| {
@@ -248,11 +378,9 @@ fn merge_servers(
             }
         })
     };
-    let fallback = &media.fallback_turn;
-    let mut out: Vec<hejka_xmpp::IceServer> = relay
-        .then(|| to_ice(&fallback.url, &fallback.username, &fallback.password))
-        .flatten()
-        .into_iter()
+    let mut out: Vec<hejka_xmpp::IceServer> = extra
+        .iter()
+        .filter_map(|e| to_ice(&e.url, &e.username, &e.password))
         .chain(
             media
                 .ice_servers
@@ -993,7 +1121,7 @@ mod ice_tests {
             }],
             ..Default::default()
         };
-        let out = merge_servers(&m, vec![server("stun", "s.example.org")], false);
+        let out = merge_servers(&m, vec![server("stun", "s.example.org")], &[]);
         assert_eq!(out.len(), 2);
         assert_eq!(out[0].kind, "turn");
         assert_eq!(out[0].username.as_deref(), Some("u"));
@@ -1003,21 +1131,21 @@ mod ice_tests {
     #[test]
     fn fallback_only_without_stun() {
         let m = MediaSettings::default();
-        let out = merge_servers(&m, Vec::new(), false);
+        let out = merge_servers(&m, Vec::new(), &[]);
         assert_eq!(out.len(), 1);
         assert_eq!(out[0].host, "stun.l.google.com");
         assert!(has_stun(&out));
-        let out = merge_servers(&m, vec![server("stun", "s.example.org")], false);
+        let out = merge_servers(&m, vec![server("stun", "s.example.org")], &[]);
         assert_eq!(out.len(), 1);
         let m = MediaSettings {
             fallback_stun: false,
             ..Default::default()
         };
-        assert!(!has_stun(&merge_servers(&m, Vec::new(), false)));
+        assert!(!has_stun(&merge_servers(&m, Vec::new(), &[])));
     }
 
     #[test]
-    fn fallback_turn_only_after_consent() {
+    fn fallback_turn_only_on_retry() {
         let m = MediaSettings {
             fallback_turn: IceEntry {
                 url: "turn:relay.example.org:3478".into(),
@@ -1028,11 +1156,11 @@ mod ice_tests {
         };
         let found = vec![server("stun", "s.example.org")];
         assert!(
-            merge_servers(&m, found.clone(), false)
+            merge_servers(&m, found.clone(), &[])
                 .iter()
                 .all(|s| s.host != "relay.example.org")
         );
-        let out = merge_servers(&m, found, true);
+        let out = merge_servers(&m, found, std::slice::from_ref(&m.fallback_turn));
         assert_eq!(out[0].host, "relay.example.org");
         assert_eq!(out[0].password.as_deref(), Some("p"));
     }

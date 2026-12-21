@@ -448,6 +448,17 @@ impl AppState {
         self.lock().secrets.proxy_password().cloned()
     }
 
+    /// Sekret dostawcy zapasowego TURN.
+    pub fn turn_secret(&self) -> Option<Secret> {
+        self.lock().secrets.turn_secret().cloned()
+    }
+
+    /// Zapisuje sekret dostawcy TURN (pusty usuwa).
+    pub fn set_turn_secret(&self, secret: String) -> Result<(), String> {
+        let secret = Secret::new(secret).map_err(|e| e.to_string())?;
+        self.edit_secrets(|s| s.set_turn_secret(secret))
+    }
+
     pub fn has_proxy_password(&self) -> bool {
         self.lock().secrets.proxy_password().is_some()
     }

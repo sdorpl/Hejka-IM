@@ -279,6 +279,9 @@ async function handle(ev) {
   if (view.ended) return;
   if (ev.kind === "native-frame") { showFrame(ev); return; }
   if (ev.kind === "servers") view.fallback = typeof ev.fallback === "string" ? ev.fallback.slice(0, 120) : "";
+  if (ev.kind === "servers" && typeof ev.fallback_error === "string") {
+    notice(`Zapasowy serwer TURN niedostępny – ${ev.fallback_error.slice(0, 200)}`);
+  }
   if (ev.kind === "servers" && ev.reachable === false) {
     notice("Brak serwera STUN/TURN – rozmowa połączy się tylko w tej samej sieci. Serwer można dodać w ustawieniach „Kamera i mikrofon”.");
   }

@@ -2338,7 +2338,9 @@ Wzór: `frmVOIP` („Rozmowa audio/video”, 432×360), `frmSourceAdd` („Źró
   GStreamer – poprawny przekład serwerów (IPv6, jeden STUN, TURN z `transport`). ✅ 2026-12-21: własne serwery
   STUN/TURN w ustawieniach, zapasowy STUN Google (wyłączalny), ostrzeżenie w oknie rozmowy bez STUN/TURN. ✅ 2026-12-21: zapasowy TURN
   z ustawień, używany po nieudanym połączeniu – okno samo ponawia rozmowę przez niego (bez pytania, „Nie ponawiaj”);
-  pola serwerów: adres, login, hasło osobno; okno zakończonej rozmowy nie blokuje nowej. ◐ Telefon: okno rozmowy
+  pola serwerów: adres, login, hasło osobno; okno zakończonej rozmowy nie blokuje nowej. ✅ 2026-12-21: dostawcy
+  zapasowego TURN z danymi pobieranymi przed ponowieniem (Cloudflare, rstream, Metered, Twilio, Xirsys; klucz
+  użytkownika, „Sprawdź”) – ☐ sprawdzenie z prawdziwym kluczem. ◐ Telefon: okno rozmowy
   na zablokowanym ekranie (z włączeniem ekranu) przez cały czas rozmowy – ☐ sprawdzenie na urządzeniu. Sprawdzone 2026-12-14 na
   prawdziwych kontach jix.im ↔ jabster.pl w obie strony (test `media::real_accounts_call`, ręczny, bez adresów
   lokalnych – jak dwie sieci za routerami): zestawienie i dźwięk w obie strony. ☐ sprawdzenie z prawdziwym
