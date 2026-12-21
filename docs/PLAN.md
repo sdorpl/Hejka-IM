@@ -2335,7 +2335,8 @@ Wzór: `frmVOIP` („Rozmowa audio/video”, 432×360), `frmSourceAdd` („Źró
   bez odbioru dzwoniła bez końca – po 60 s koniec („Rozmówca nie odebrał rozmowy.”) i odwołanie zaproszenia
   (pytanie u rozmówcy znika); awatar rozmówcy w oknie rozmowy. Poprawka 2026-12-14 (rozmowa między serwerami
   się nie zestawiała): serwer konta bez STUN (jabster.pl) – STUN z DNS `_stun._udp` domeny konta albo rozmówcy;
-  GStreamer – poprawny przekład serwerów (IPv6, jeden STUN, TURN z `transport`). Sprawdzone 2026-12-14 na
+  GStreamer – poprawny przekład serwerów (IPv6, jeden STUN, TURN z `transport`). ✅ 2026-12-21: własne serwery
+  STUN/TURN w ustawieniach, zapasowy STUN Google (wyłączalny), ostrzeżenie w oknie rozmowy bez STUN/TURN. Sprawdzone 2026-12-14 na
   prawdziwych kontach jix.im ↔ jabster.pl w obie strony (test `media::real_accounts_call`, ręczny, bez adresów
   lokalnych – jak dwie sieci za routerami): zestawienie i dźwięk w obie strony. ☐ sprawdzenie z prawdziwym
   klientem (Conversations/Dino) i między dwoma komputerami w różnych sieciach; ☐ widok rozmowy

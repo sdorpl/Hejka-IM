@@ -29,7 +29,7 @@ use tokio_xmpp::stanzastream::{
 mod adhoc;
 mod blocking;
 mod bookmarks;
-mod calls;
+pub(crate) mod calls;
 mod extensions;
 pub(crate) mod extras;
 pub(crate) mod files;

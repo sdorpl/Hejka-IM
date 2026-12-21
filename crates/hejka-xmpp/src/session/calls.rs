@@ -98,7 +98,7 @@ fn stun_servers(records: impl Iterator<Item = (u16, String, u16)>) -> Vec<IceSer
 }
 
 /// Lista serwerów ma STUN albo TURN (inaczej rozmowa przez dwa routery się nie zestawi).
-fn has_stun(servers: &[IceServer]) -> bool {
+pub fn has_stun(servers: &[IceServer]) -> bool {
     servers
         .iter()
         .any(|s| matches!(s.kind.as_str(), "stun" | "turn" | "turns"))

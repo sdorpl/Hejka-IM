@@ -337,6 +337,17 @@
         </div>
         <div class="row"><button type="button" class="button" id="media-camera-test">Przetestuj, zobacz jak cię widzą rozmówcy</button></div>
       </fieldset>
+      <fieldset>
+        <legend>Serwery połączeń (STUN/TURN)</legend>
+        <p class="help">Pomagają zestawić rozmowę przez router. Używane przed serwerami podanymi przez serwer
+          konta. Jeden serwer w wierszu: <code>adres [użytkownik hasło]</code>, np.
+          <code>turn:turn.example.org:3478?transport=udp jan tajne</code> albo <code>stun:stun.example.org</code>.
+          Najwyżej 8 serwerów, błędne wiersze są pomijane.</p>
+        <textarea id="media-ice" rows="4" spellcheck="false" autocomplete="off"
+          aria-label="Własne serwery STUN/TURN"></textarea>
+        <label class="check"><input type="checkbox" id="media-fallback"> Gdy nie ma innego serwera, użyj
+          publicznego STUN Google (<code>stun.l.google.com</code>)</label>
+      </fieldset>
       <p id="media-status" class="help" aria-live="polite"></p>
     </section>
 

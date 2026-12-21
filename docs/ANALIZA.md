@@ -2463,6 +2463,11 @@ Zestawienie formularzy i tekstów (`TFRMTRANSFERS.dfm`, `TFRMDELIVERYTYPE.dfm`, 
   (jego serwer i tak uczestniczy w rozmowie; jix.im ma `_stun._udp` → `xmpp.jix.im:3478`). Bez tego strona
   bez STUN znała tylko adresy w sieci lokalnej i rozmowa między dwoma sieciami za routerami kończyła się
   błędem ICE, mimo poprawnej sygnalizacji (sprawdzone na jix.im ↔ jabster.pl).
+  Od 2026-12-21 (prośba użytkownika): własne serwery STUN/TURN w ustawieniach „Kamera i mikrofon”
+  (`media.ice_servers`, do 8, adres `stun:`/`turn:`/`turns:` sprawdzany w `parse_ice_url`) – przed
+  serwerami konta i DNS; zapasowy publiczny STUN Google (`media.fallback_stun`, domyślnie włączony) tylko
+  wtedy, gdy żadne źródło nie dało STUN/TURN (`hejka_xmpp::has_stun`) – wtedy Google zna adres IP
+  użytkownika; brak STUN/TURN mimo to – okno rozmowy ostrzega, że połączy się tylko w sieci lokalnej.
 - **Okno:** treść wzoru (rozmówca, adres, stan, czas, głośność, „Zakończ”) plus „Wycisz” i „Kamera”; bez „Zrób
   zdjęcie” i „Aby móc mówić przytrzymaj CTRL” (tryb krótkofalówki wzoru – zbędny przy WebRTC z tłumieniem echa).
   Układ (2026-12-20, prośba użytkownika – przebudowa okna i widoku na telefonie) jak w dzisiejszych

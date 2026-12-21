@@ -211,6 +211,9 @@ function showFrame(ev) {
 async function handle(ev) {
   if (view.ended) return;
   if (ev.kind === "native-frame") { showFrame(ev); return; }
+  if (ev.kind === "servers" && ev.reachable === false) {
+    notice("Brak serwera STUN/TURN – rozmowa połączy się tylko w tej samej sieci. Serwer można dodać w ustawieniach „Kamera i mikrofon”.");
+  }
   if (!view.ready && !["servers", "ended", "native-state", "native-error"].includes(ev.kind)) { view.queue.push(ev); return; }
   try {
     if (view.native) return await handleNative(ev);

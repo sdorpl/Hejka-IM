@@ -143,6 +143,12 @@ async function loadMedia() {
 function renderMedia() {
   if (!view.draft) return;
   view.draft.media ||= { microphone: "", speaker: "", camera: "" };
+  const m = view.draft.media;
+  if (document.activeElement !== $("#media-ice")) {
+    $("#media-ice").value = (m.ice_servers || [])
+      .map((e) => [e.url, e.username, e.password].filter(Boolean).join(" ")).join("\n");
+  }
+  $("#media-fallback").checked = m.fallback_stun !== false;
   for (const sel of document.querySelectorAll(".media-device")) {
     const kind = sel.dataset.kind;
     const cur = view.draft.media[kind] || "";
@@ -296,6 +302,12 @@ document.querySelectorAll(".media-device").forEach((sel) => sel.addEventListener
   view.draft.media[sel.dataset.kind] = sel.value;
   stopMediaTest();
 }));
+/** Wiersze „adres [użytkownik hasło]” → serwery STUN/TURN (sprawdza je rdzeń przy zapisie). */
+$("#media-ice").addEventListener("input", (ev) => {
+  view.draft.media.ice_servers = ev.target.value.split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 8)
+    .map((l) => { const [url, username = "", password = ""] = l.split(/\s+/); return { url, username, password }; });
+});
+$("#media-fallback").addEventListener("change", (ev) => { view.draft.media.fallback_stun = ev.target.checked; });
 $("#media-mic-test").addEventListener("click", () => (media.running === "microphone" ? stopMediaTest() : startMediaTest("microphone")));
 $("#media-camera-test").addEventListener("click", () => (media.running === "camera" ? stopMediaTest() : startMediaTest("camera")));
 $("#media-speaker-test").addEventListener("click", () => startMediaTest("speaker"));

@@ -37,6 +37,7 @@ use tokio::sync::mpsc;
 pub use custom::{XmlElement, XmlNode};
 pub use hejka_core::roster_cache::RosterCache;
 pub use register::{Registered, Registration, RegistrationFailure, RegistrationForm};
+pub use session::calls::has_stun;
 pub use session::extras::{MAX_REACTIONS, clean_reaction, clean_reactions};
 pub use session::files::sha1_hex;
 pub use session::profile::{MAX_NICK, MAX_TUNE_FIELD, MAX_TUNE_URI, clean_tune, clean_tune_uri};

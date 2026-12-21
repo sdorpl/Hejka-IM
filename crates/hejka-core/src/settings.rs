@@ -869,12 +869,117 @@ pub const MAX_DEVICE_ID: usize = 256;
 /// stronie „Rozmowa Audio/Video” – tam tylko kamera, tu także mikrofon i głośnik). Puste – urządzenie
 /// domyślne systemu. Identyfikator zależy od obiegu mediów: na Linuksie nazwa urządzenia GStreamera,
 /// gdzie indziej `deviceId` widoku (WebRTC); nieznany przy rozmowie – domyślne urządzenie.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct MediaSettings {
     pub microphone: String,
     pub speaker: String,
     pub camera: String,
+    /// Własne serwery STUN/TURN (przed serwerami z serwera konta i DNS).
+    pub ice_servers: Vec<IceEntry>,
+    /// Gdy żadne źródło nie dało STUN/TURN – publiczny STUN [`FALLBACK_STUN`].
+    pub fallback_stun: bool,
+}
+
+impl Default for MediaSettings {
+    fn default() -> Self {
+        Self {
+            microphone: String::new(),
+            speaker: String::new(),
+            camera: String::new(),
+            ice_servers: Vec::new(),
+            fallback_stun: true,
+        }
+    }
+}
+
+/// Zapasowy publiczny serwer STUN (Google).
+pub const FALLBACK_STUN: &str = "stun:stun.l.google.com:19302";
+/// Najwięcej własnych serwerów STUN/TURN.
+pub const MAX_ICE_SERVERS: usize = 8;
+
+/// Własny serwer STUN/TURN: adres `stun:`/`turn:`/`turns:` (`host[:port][?transport=udp|tcp]`),
+/// dla TURN login i hasło.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct IceEntry {
+    pub url: String,
+    pub username: String,
+    pub password: String,
+}
+
+/// Rozłożony adres serwera STUN/TURN.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct IceUrl {
+    /// `stun`, `turn` albo `turns`.
+    pub kind: String,
+    pub host: String,
+    pub port: Option<u16>,
+    /// `udp` albo `tcp` (tylko TURN).
+    pub transport: Option<String>,
+}
+
+fn ice_host_ok(h: &str) -> bool {
+    !h.is_empty()
+        && h.len() <= 253
+        && h.chars()
+            .all(|c| c.is_ascii_alphanumeric() || ".-:".contains(c))
+        && !h.starts_with(['.', '-'])
+}
+
+/// Adres `stun:host[:port]`, `turn[s]:host[:port][?transport=udp|tcp]` (także z `//`, IPv6
+/// w nawiasach). Inny – `None`.
+pub fn parse_ice_url(url: &str) -> Option<IceUrl> {
+    let url = url.trim();
+    if url.len() > 300 {
+        return None;
+    }
+    let (kind, rest) = url.split_once(':')?;
+    let kind = kind.to_ascii_lowercase();
+    if !matches!(kind.as_str(), "stun" | "turn" | "turns") {
+        return None;
+    }
+    let rest = rest.strip_prefix("//").unwrap_or(rest);
+    let (addr, query) = match rest.split_once('?') {
+        Some((a, q)) => (a, Some(q)),
+        None => (rest, None),
+    };
+    let transport = match query {
+        None => None,
+        Some(q) => match q.to_ascii_lowercase().strip_prefix("transport=") {
+            Some(t @ ("udp" | "tcp")) if kind != "stun" => Some(t.to_owned()),
+            _ => return None,
+        },
+    };
+    let (host, port) = if let Some(v6) = addr.strip_prefix('[') {
+        let (h, after) = v6.split_once(']')?;
+        let port = match after {
+            "" => None,
+            p => Some(p.strip_prefix(':')?),
+        };
+        if !h.contains(':') {
+            return None;
+        }
+        (h, port)
+    } else {
+        match addr.split_once(':') {
+            Some((h, p)) => (h, Some(p)),
+            None => (addr, None),
+        }
+    };
+    if !ice_host_ok(host) || (!addr.starts_with('[') && host.contains(':')) {
+        return None;
+    }
+    let port = match port {
+        None => None,
+        Some(p) => Some(p.parse::<u16>().ok().filter(|p| *p != 0)?),
+    };
+    Some(IceUrl {
+        kind,
+        host: host.to_ascii_lowercase(),
+        port,
+        transport,
+    })
 }
 
 impl MediaSettings {
@@ -892,6 +997,28 @@ impl MediaSettings {
         for f in [&mut self.microphone, &mut self.speaker, &mut self.camera] {
             *f = Self::clean_id(f);
         }
+        let clean = |v: &str| {
+            if v.chars().count() > 256 || v.chars().any(|c| c.is_control()) {
+                String::new()
+            } else {
+                v.trim().to_owned()
+            }
+        };
+        let mut list: Vec<IceEntry> = Vec::new();
+        for e in std::mem::take(&mut self.ice_servers) {
+            if list.len() >= MAX_ICE_SERVERS || parse_ice_url(&e.url).is_none() {
+                continue;
+            }
+            let e = IceEntry {
+                url: e.url.trim().to_owned(),
+                username: clean(&e.username),
+                password: clean(&e.password),
+            };
+            if !list.iter().any(|x| x.url == e.url) {
+                list.push(e);
+            }
+        }
+        self.ice_servers = list;
     }
 }
 
@@ -1499,6 +1626,62 @@ mod tests {
         // Stary plik bez sekcji – urządzenia domyślne.
         let old: Settings = serde_json::from_str("{}").unwrap();
         assert_eq!(old.media, MediaSettings::default());
+        assert!(old.media.fallback_stun);
+    }
+
+    #[test]
+    fn ice_urls_are_parsed_and_checked() {
+        let u = parse_ice_url("turn:Turn.Example.org:3478?transport=tcp").unwrap();
+        assert_eq!(
+            (
+                u.kind.as_str(),
+                u.host.as_str(),
+                u.port,
+                u.transport.as_deref()
+            ),
+            ("turn", "turn.example.org", Some(3478), Some("tcp"))
+        );
+        let u = parse_ice_url("stun://[2001:db8::1]:3478").unwrap();
+        assert_eq!((u.host.as_str(), u.port), ("2001:db8::1", Some(3478)));
+        assert!(parse_ice_url(FALLBACK_STUN).is_some());
+        assert!(parse_ice_url("turns:example.org").is_some());
+        for bad in [
+            "http://x.org",
+            "stun:",
+            "stun:x.org:0",
+            "stun:x.org:99999",
+            "stun:x.org?transport=udp",
+            "turn:x.org?transport=sctp",
+            "turn:a b.org",
+            "stun:2001:db8::1",
+            "turn:user@x.org",
+        ] {
+            assert!(parse_ice_url(bad).is_none(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn ice_servers_are_cleaned() {
+        let mut s = Settings::default();
+        s.media.ice_servers = vec![
+            IceEntry {
+                url: " turn:x.org ".into(),
+                username: "u".into(),
+                password: "p\u{0}".into(),
+            },
+            IceEntry {
+                url: "turn:x.org".into(),
+                ..Default::default()
+            },
+            IceEntry {
+                url: "ftp:x.org".into(),
+                ..Default::default()
+            },
+        ];
+        s.media.sanitize();
+        assert_eq!(s.media.ice_servers.len(), 1);
+        assert_eq!(s.media.ice_servers[0].url, "turn:x.org");
+        assert_eq!(s.media.ice_servers[0].password, "");
     }
 
     #[test]

@@ -195,13 +195,56 @@ pub fn on_event(app: &AppHandle, account: u32, ev: Event) {
             );
         }
         Event::CallServers { call, servers } if current_of(app, account, call) => {
-            to_window(app, json!({ "kind": "servers", "servers": servers }));
+            let media = app.state::<AppState>().settings().media;
+            let servers = merge_servers(&media, servers);
+            let reachable = hejka_xmpp::has_stun(&servers);
+            to_window(
+                app,
+                json!({ "kind": "servers", "servers": servers, "reachable": reachable }),
+            );
         }
         Event::CallEnded { call, reason } if current_of(app, account, call) => {
             ended(app, &reason);
         }
         _ => {}
     }
+}
+
+/// Serwery rozmowy: najpierw własne z ustawień, potem z serwera konta albo DNS; gdy żadne nie jest
+/// STUN/TURN ([`hejka_xmpp::has_stun`]) i zapas jest włączony – publiczny STUN.
+fn merge_servers(
+    media: &hejka_core::settings::MediaSettings,
+    found: Vec<hejka_xmpp::IceServer>,
+) -> Vec<hejka_xmpp::IceServer> {
+    use hejka_core::settings::{FALLBACK_STUN, parse_ice_url};
+    let to_ice = |url: &str, user: &str, pass: &str| {
+        parse_ice_url(url).map(|u| {
+            let turn = u.kind != "stun";
+            let opt = |v: &str| (turn && !v.is_empty()).then(|| v.to_owned());
+            hejka_xmpp::IceServer {
+                kind: u.kind,
+                host: u.host,
+                port: u.port,
+                transport: u.transport,
+                username: opt(user),
+                password: opt(pass),
+            }
+        })
+    };
+    let mut out: Vec<hejka_xmpp::IceServer> = media
+        .ice_servers
+        .iter()
+        .filter_map(|e| to_ice(&e.url, &e.username, &e.password))
+        .collect();
+    for s in found {
+        if !out.contains(&s) {
+            out.push(s);
+        }
+    }
+    if media.fallback_stun && !hejka_xmpp::has_stun(&out) {
+        out.extend(to_ice(FALLBACK_STUN, "", ""));
+    }
+    out
 }
 
 fn set_state(app: &AppHandle, state: CallState) {
@@ -886,5 +929,56 @@ mod tests {
     #[test]
     fn outgoing_numbers_have_bit_31() {
         assert_eq!(OUT_BASE | (5u64 as u32 & 0x7fff_ffff), 0x8000_0005);
+    }
+}
+
+#[cfg(test)]
+mod ice_tests {
+    use super::merge_servers;
+    use hejka_core::settings::{IceEntry, MediaSettings};
+    use hejka_xmpp::{IceServer, has_stun};
+
+    fn server(kind: &str, host: &str) -> IceServer {
+        IceServer {
+            kind: kind.into(),
+            host: host.into(),
+            port: None,
+            transport: None,
+            username: None,
+            password: None,
+        }
+    }
+
+    #[test]
+    fn own_servers_first_then_found() {
+        let m = MediaSettings {
+            ice_servers: vec![IceEntry {
+                url: "turn:t.example.org:3478?transport=udp".into(),
+                username: "u".into(),
+                password: "p".into(),
+            }],
+            ..Default::default()
+        };
+        let out = merge_servers(&m, vec![server("stun", "s.example.org")]);
+        assert_eq!(out.len(), 2);
+        assert_eq!(out[0].kind, "turn");
+        assert_eq!(out[0].username.as_deref(), Some("u"));
+        assert_eq!(out[1].host, "s.example.org");
+    }
+
+    #[test]
+    fn fallback_only_without_stun() {
+        let m = MediaSettings::default();
+        let out = merge_servers(&m, Vec::new());
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].host, "stun.l.google.com");
+        assert!(has_stun(&out));
+        let out = merge_servers(&m, vec![server("stun", "s.example.org")]);
+        assert_eq!(out.len(), 1);
+        let m = MediaSettings {
+            fallback_stun: false,
+            ..Default::default()
+        };
+        assert!(!has_stun(&merge_servers(&m, Vec::new())));
     }
 }
