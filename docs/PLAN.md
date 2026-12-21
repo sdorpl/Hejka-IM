@@ -1230,7 +1230,7 @@ tylko ze zmiennych `--hk-*`.
 - ✅ **D3 – budowniczowie widoków:** moduł JS `hejka-ui.js` (dla wtyczek JS: `ui.section()`, `ui.fields()`,
   `ui.list()`…, sprawdza granice przed wysłaniem) i skrzynka Rust `hejka-ui` (typy `serde` bloków i zdarzeń,
   budowniczy z granicami w typach) dla wtyczek WASM – Discord, GG i IRC przechodzą z ręcznego `json!` na nią.
-  Zrobione: `js/hejka-ui.js` (wstawiany przez `.prepend` i `pack-addon.py`) i `rust/hejka-ui`. Dodatki sieci na nią nie przeszły – osobne zadanie.
+  Zrobione: `js/hejka-ui.js` (wstawiany przez `.prepend` i `pack-addon.py`) i `rust/hejka-ui`. Dodatki sieci: IRC 1.4.0 i EmLan 1.3.0 składają widoki przez `rust/hejka-ui`, wtyczki Gofile 1.1.0 i Makra 2.0.0 przez `js/hejka-ui.js`.
 - ✅ **D4 – przykłady i przewodnik:** w SDK przykłady „Ustawienia dodatku” (`form`), „Lista ze szczegółami”
   (`master-detail`), „Kreator konta” (`wizard`), „Panel administracji” (`settings`); w `docs/WTYCZKI.md` rozdział
   „Widoki – przewodnik” (kiedy `dialog`, kiedy widok, który szkielet, wzorce zapisu od razu i paskiem).
@@ -1410,6 +1410,8 @@ na 0.9.9 („unknown field `upload`”) – jej API było opisane tylko w gałę
   `file_upload_actions_are_checked` (granica akcji), `plugin_upload_message_and_retry`; test okna
   `wtyczki-pliki` (wtyczka „Gofile”, serwer testowy zamiast gofile.io przez `HEJKA_TEST_PLUGIN_HTTP`).
   `tools/screenshots.sh` przyjmuje osobny katalog wyników (`HEJKA_SCREENSHOTS_OUT`) dla równoległych przebiegów.
+- ✅ Wtyczka „Gofile” 1.1.0 (2026-12-22, wymaga 0.9.20): okno „Pliki na Gofile” (`master-detail`) z wysłanymi
+  plikami i odnośnikami, w danych wtyczki.
 
 ### Wpisy „Powiadomień” do rozmowy w programie, działania strony wtyczki (od 0.9.9) ✅
 
@@ -2528,6 +2530,10 @@ i w oknie (`tools/window-test.sh` repozytorium IRC – kopia programu, osobny ka
 - ✅ Test okna (2026-12-12, program 0.8.5 z drzewa roboczego): instalacja, nowe konto (Sieć: IRC, pole „Nick”),
   logowanie SASL, menu ikony sieci z podmenu „IRC”, okno wejścia, okno kanału z tematem i uczestnikami,
   rozmowa na kanale z archiwum, wyjście, lista kanałów.
+- ✅ Dodatek 1.4.0 (2026-12-22): „Lista kanałów” i „Polecenie IRC” (z odpowiedziami serwera) jako widoki od
+  programu 0.9.20, starszy – okna dialogowe; na kanałach identyfikatory i reakcje (od 0.9.6), odpowiedzi (od 0.9.14), temat
+  przez `room-subject`, prawdziwe nicki uczestników. ☐ Test okna z programem 0.9.20
+  (`tools/window-test.sh` repozytorium IRC klika jeszcze w dawne okno listy kanałów).
 - ☐ Sprawdzenie na prawdziwej sieci (np. Libera.Chat) – tylko za zgodą użytkownika (testy łączą się wyłącznie
   z serwerem testowym).
 - ☐ Decyzje użytkownika: jedno konto na nick (adres `nick@irc` nie zawiera sieci – drugie konto z tym samym
@@ -2554,6 +2560,8 @@ Dodatek „Sieć EmLan” – **osobne repozytorium `Hejka-EmLan`** (`emlan.wasm
 - ✅ Pliki w obie strony (dodatek 1.1.0): każdy plik oferty EmLan to osobny transfer programu z pytaniem,
   wznawianie u odbiorcy; polecenia w menu Program → EmLan (komputery w sieci, odświeżenie, rozmowa z adresem
   IP) i w menu kontaktu (pobranie opisu); własne ikony stanów sieci i poleceń.
+- ✅ Dodatek 1.3.0 (2026-12-22): „Komputery w sieci” jako widok od programu 0.9.20 – tabela odświeża się sama,
+  menu wiersza (rozmowa, opis, dodanie do kontaktów); starszy program – okno dialogowe.
 - ☐ Test okna i z Mirandą NG w prawdziwej sieci lokalnej; Android – odbiór rozgłoszeń przy uśpionym ekranie
   (blokada multicast Wi-Fi).
 
