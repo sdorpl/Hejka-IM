@@ -242,3 +242,47 @@ html.mobile .view-switch:checked::after { left: 20px; }
 html.mobile .view-sections { flex-direction: column; gap: 6px; }
 html.mobile .view-section-nav { flex-direction: row; width: auto; overflow-x: auto; position: static; max-width: 100%; }
 html.mobile .view-section-nav button { flex: none; border-radius: 16px; border: 1px solid var(--hk-card-border); }
+/* Widoki dodatków 2 (od 0.9.20): grupy, ikony i liczniki działów, pasek zapisu, bogatsze listy, przycisk główny.
+   Kolory wyłącznie ze zmiennych skórki – okno wtyczki ubiera się jak okna programu. */
+.view-nav-group { margin: 10px 10px 2px; font-size: 11px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.04em;
+  color: var(--hk-muted); }
+.view-nav-group:first-child { margin-top: 0; }
+.view-section-nav button { display: flex; align-items: center; gap: 6px; }
+.view-nav-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.view-nav-icon { flex: none; width: 1.3em; text-align: center; }
+.view-section-nav button.danger { color: var(--hk-error); }
+.view-count { flex: none; padding: 0 6px; border-radius: 9px; font-size: 11px; line-height: 17px; background: var(--hk-accent-muted);
+  color: var(--hk-fg); white-space: nowrap; }
+.view-buttons .button.primary, .view-savebar .button.primary { background: var(--hk-accent); border-color: var(--hk-accent);
+  color: var(--hk-card); font-weight: bold; }
+/* Pole zmienione, jeszcze niezapisane (pasek zapisu) – kreska z lewej. */
+.plugin-view .field.view-changed { box-shadow: inset 3px 0 0 var(--hk-away); padding-left: 8px; }
+.view-savebar { position: fixed; left: 12px; right: 12px; bottom: 12px; z-index: 5; display: flex; align-items: center; gap: 8px;
+  padding: 8px 10px; border: 1px solid var(--hk-card-border); border-radius: 6px; background: var(--hk-card);
+  box-shadow: 0 2px 10px var(--hk-shadow); }
+.plugin-view:has(.view-savebar) { padding-bottom: 64px; }
+.view-savebar-text { flex: 1; min-width: 0; }
+.view-undo { background: none; }
+/* Lista: filtr, nagłówki kategorii, wcięcia, kropka koloru, ikona, licznik, przełącznik, menu, strzałka, uchwyt. */
+.view-filter { display: block; box-sizing: border-box; width: 100%; margin: 0 0 6px; }
+.view-item-header { cursor: default; margin-top: 6px; font-size: 11px; font-weight: bold; text-transform: uppercase;
+  letter-spacing: 0.04em; color: var(--hk-muted); }
+.view-item-header:hover, .view-item-header:focus { background: none; }
+.view-item-selected { background: var(--hk-pick); }
+.view-indent-1 { padding-left: 22px; }
+.view-indent-2 { padding-left: 38px; }
+.view-indent-3 { padding-left: 54px; }
+.view-item-text { flex: 1; }
+.view-dot { flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--view-color, var(--hk-muted)); }
+.view-item-icon { flex: none; width: 1.3em; text-align: center; color: var(--hk-muted); }
+.view-chev { flex: none; color: var(--hk-muted); font-size: 18px; line-height: 1; }
+.view-more { flex: none; border: 0; background: none; color: var(--hk-muted); padding: 0 6px; font-size: 16px; cursor: pointer;
+  border-radius: 4px; }
+.view-more:hover { background: var(--hk-hover); color: var(--hk-fg); }
+.view-handle { flex: none; cursor: grab; color: var(--hk-dim); touch-action: none; user-select: none; padding: 0 2px; }
+.view-item.view-dragging { position: relative; z-index: 2; background: var(--hk-card); box-shadow: 0 2px 8px var(--hk-shadow); }
+.view-empty { margin: 6px 0; }
+/* Telefon bez nowego interfejsu: przycisk główny na całą szerokość. */
+html.mobile .view-buttons .button.primary { flex: 1 1 100%; min-height: 44px; }
+html.mobile .view-item { min-height: 48px; }
+html.mobile .view-more { min-width: 44px; min-height: 44px; }

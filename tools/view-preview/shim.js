@@ -1,0 +1,73 @@
+// Podgląd widoku wtyczki (tools/view-preview): udawany Tauri dla prawdziwego plugin-view.js programu.
+// Widoki – z pliku JSON (`?file=…`): wynik `hejka-view-check --json` (sprawdzony przez rdzeń programu) albo
+// lista takich wyników. Zdarzenia okna (`view-event`, `view-closed`) idą do strony podglądu (postMessage).
+"use strict";
+(() => {
+  const q = new URLSearchParams(location.search);
+  const phone = q.get("mode") === "phone";
+  if (phone) {
+    window.__HEJKA_TEST_PHONE__ = true;
+    try { localStorage.setItem("hk-appearance", JSON.stringify({ touch: { modern: true } })); } catch { /* bez zapisu */ }
+  }
+  const listeners = {};
+  let views = [];
+  const post = (msg) => { if (parent !== window) parent.postMessage({ frame: phone ? "phone" : "desk", ...msg }, "*"); };
+  const ready = fetch(q.get("file") || "view.json").then((r) => r.json()).then((data) => {
+    const list = Array.isArray(data) ? data : [data];
+    views = list.map((v) => (v.view && typeof v.view === "object" ? { account: 1, jid: "konto@siec", plugin: "Wtyczka", ...v }
+      : { account: 1, jid: "konto@siec", plugin: "Wtyczka", view: v }));
+  }).catch((e) => post({ type: "error", text: String(e) }));
+  const emit = (name, payload) => (listeners[name] || []).forEach((cb) => cb({ payload }));
+  async function invoke(cmd, args) {
+    await ready;
+    switch (cmd) {
+      case "plugin_views":
+        return views;
+      case "plugin_view_event": {
+        const data = Object.fromEntries(Object.entries(args).filter(([k, v]) => v !== null && k !== "account"));
+        post({ type: "event", name: "view-event", data });
+        return null;
+      }
+      case "plugin_view_close":
+        views = views.filter((v) => v.view.view !== args.view);
+        post({ type: "event", name: "view-closed", data: { view: args.view } });
+        emit("plugin-views", null);
+        return null;
+      default:
+        throw new Error(`podgląd: bez polecenia ${cmd}`);
+    }
+  }
+  class Win {
+    close() { post({ type: "closed" }); }
+    onCloseRequested() { return Promise.resolve(() => {}); }
+  }
+  window.__TAURI__ = {
+    core: { invoke },
+    event: { listen: async (name, cb) => { (listeners[name] ||= []).push(cb); return () => {}; } },
+    window: { Window: Win, getCurrentWindow: () => new Win() },
+  };
+  // Kroki po wczytaniu (zrzuty bez klikania): `?do=click:<selektor>|input:<selektor>::<tekst>|…`.
+  addEventListener("load", () => {
+    const steps = (q.get("do") || "").split("|").filter(Boolean);
+    let t = 400;
+    for (const st of steps) {
+      setTimeout(() => {
+        const [kind, rest] = [st.slice(0, st.indexOf(":")), st.slice(st.indexOf(":") + 1)];
+        if (kind === "click") document.querySelector(rest)?.click();
+        if (kind === "input") {
+          const i = rest.indexOf("::");
+          const el = document.querySelector(rest.slice(0, i));
+          if (el) { el.value = rest.slice(i + 2); el.dispatchEvent(new Event("input", { bubbles: true })); }
+        }
+      }, t);
+      t += 200;
+    }
+  });
+  // Strona podglądu może podmienić widoki (np. po zmianie pliku) – `{type: "views", views}`.
+  addEventListener("message", (e) => {
+    if (e.data && e.data.type === "views") {
+      views = e.data.views;
+      emit("plugin-views", null);
+    }
+  });
+})();

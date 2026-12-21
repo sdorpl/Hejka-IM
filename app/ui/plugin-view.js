@@ -3,6 +3,10 @@
 // Od 0.9.15 (szablony Lit): sekcje (blok `section`) z nawigacją z boku – na telefonie rząd zakładek u góry
 // (wzór: ustawienia serwera w kliencie Discorda), pola wyboru (`options`), przełączniki (`check`), pola
 // wysyłane od razu po zmianie (`send` → `view-event` z `field`), przyciski ostrzegawcze (`danger`).
+// Od 0.9.20 („Widoki dodatków 2”): grupy, ikony i liczniki sekcji (telefon `touch-modern`: poziom 0 – lista
+// działów, poziom 1 – dział), pasek niezapisanych zmian (`commit: "bar"` → `action: "save"`), bogatsze listy
+// (kolor, ikona, licznik, wcięcie, nagłówki, przełącznik w wierszu, menu „⋮”, filtr, przeciąganie), przycisk
+// główny (`primary`).
 // Dane sprawdził rdzeń; Lit wstawia je jako tekst. Działania idą do wtyczki („view-event”), zamknięcie
 // zakładki – „view-closed”.
 "use strict";
@@ -13,15 +17,21 @@ const appWindow = window.__TAURI__.window.getCurrentWindow();
 let list = [];
 /** Pokazany widok: „konto/identyfikator”. */
 let active = null;
-/** Stan okna na widok: wpisane wartości pól, ostatnie wartości od wtyczki, wybrana sekcja. */
+/** Stan okna na widok: wpisane wartości pól, ostatnie wartości od wtyczki, wybrana sekcja, filtry list,
+ *  przełączniki i kolejność zmienione w oknie (do odpowiedzi wtyczki). */
 const state = new Map();
+/** Układ telefonu (`touch-modern`) – poziomy widoku; `null` na komputerze. */
+let phone = null;
 
 const keyOf = (v) => `${v.account}/${v.view.view}`;
 const fieldsOf = (v) => v.view.blocks.filter((b) => b.kind === "fields").flatMap((b) => b.fields);
+/** Pola z paskiem zapisu (`commit: "bar"`) bez `send`. */
+const barFieldsOf = (v) => v.view.blocks.filter((b) => b.kind === "fields" && b.commit === "bar")
+  .flatMap((b) => b.fields).filter((f) => !f.send);
 
 function stateOf(v) {
   const k = keyOf(v);
-  if (!state.has(k)) state.set(k, { typed: {}, server: {}, section: 0 });
+  if (!state.has(k)) state.set(k, { typed: {}, server: {}, section: 0, msection: null, filter: {}, local: {} });
   const s = state.get(k);
   // Wartość, którą wtyczka zmieniła, zastępuje wpisaną; pozostałe wpisane zostają po odświeżeniu.
   for (const f of fieldsOf(v)) {
@@ -31,6 +41,15 @@ function stateOf(v) {
   return s;
 }
 
+/** Stan zmieniony w oknie (przełącznik, kolejność) – do czasu, aż wtyczka przyśle inną wartość. */
+function localValue(s, key, server) {
+  const l = s.local[key];
+  if (l && l.server === server) return l.value;
+  delete s.local[key];
+  return server;
+}
+const setLocal = (s, key, server, value) => { s.local[key] = { server, value }; };
+
 /** Wartości pól widoku (wszystkich sekcji, także niepokazanych). */
 function values(v) {
   const s = stateOf(v);
@@ -39,62 +58,179 @@ function values(v) {
   return out;
 }
 
+/** Zmienione, niezapisane pola paska zapisu. */
+function dirty(v) {
+  const s = stateOf(v);
+  return barFieldsOf(v).filter((f) => (s.typed[f.name] ?? f.value) !== f.value);
+}
+
 async function send(v, extra) {
   try {
     await invoke("plugin_view_event", { account: v.account, view: v.view.view, block: null, item: null, action: null,
-      field: null, values: values(v), ...extra });
+      field: null, value: null, menu: null, order: null, values: values(v), ...extra });
   } catch (e) {
     notice(e);
   }
 }
 
 const imageSrc = (img) => `data:${img.type};base64,${img.data}`;
+/** Kolor z danych (rdzeń sprawdził `#rrggbb`) – przez CSSOM, bo CSP nie dopuszcza atrybutu `style`. */
+const colorVar = (name, color) => Lit.ref((el) => { if (el) el.style.setProperty(name, color || ""); });
+const isMobile = () => document.documentElement.classList.contains("mobile");
 
-function field(v, f) {
-  const { html } = Lit;
+function field(v, f, bar) {
+  const { html, classMap } = Lit;
   const s = stateOf(v);
   const value = s.typed[f.name] ?? f.value;
+  const collect = bar && !f.send; // zmiana czeka na „Zapisz” paska
   const set = (val, now) => {
     s.typed[f.name] = val;
     if (now && f.send) send(v, { field: f.name });
+    if (collect) render();
   };
+  const changed = collect && value !== f.value;
   const desc = f.description ? html`<span class="dim field-desc">${f.description}</span>` : Lit.nothing;
   if (f.check) {
     // Etykieta po lewej, przełącznik po prawej, opis pod spodem (A0 – nie kolumna `label.field`).
-    return html`<label class="field field-check">
+    return html`<label class=${classMap({ field: true, "field-check": true, "view-changed": changed })}>
       <span class="field-check-label">${f.label || f.name}</span>
       <input type="checkbox" class="view-switch" role="switch" .checked=${value === "1"}
         @change=${(e) => set(e.target.checked ? "1" : "", true)}>${desc}</label>`;
   }
   if (f.options) {
-    return html`<label class="field">${f.label || f.name}
+    return html`<label class=${classMap({ field: true, "view-changed": changed })}>${f.label || f.name}
       <select .value=${value} @change=${(e) => set(e.target.value, true)}>
         ${f.options.map((o) => html`<option value=${o.value} ?selected=${o.value === value}>${o.label}</option>`)}
       </select>${desc}</label>`;
   }
-  // Tekst: zmiana wysyłana po opuszczeniu pola (Enter w jednym wierszu też).
+  // Tekst: zmiana wysyłana po opuszczeniu pola (Enter w jednym wierszu też); w pasku zapisu – od razu licznik.
+  const onInput = (e) => { if (collect) set(e.target.value); else s.typed[f.name] = e.target.value; };
   const input = f.multiline
-    ? html`<textarea maxlength=${f.max} .value=${value} @input=${(e) => set(e.target.value)}
+    ? html`<textarea maxlength=${f.max} .value=${Lit.live(value)} @input=${onInput}
         @change=${(e) => set(e.target.value, true)}></textarea>`
-    : html`<input type="text" autocomplete="off" maxlength=${f.max} .value=${value}
-        @input=${(e) => set(e.target.value)} @change=${(e) => set(e.target.value, true)}>`;
-  return html`<label class="field">${f.label || f.name}${input}${desc}</label>`;
+    : html`<input type="text" autocomplete="off" maxlength=${f.max} .value=${Lit.live(value)}
+        @input=${onInput} @change=${(e) => set(e.target.value, true)}>`;
+  return html`<label class=${classMap({ field: true, "view-changed": changed })}>${f.label || f.name}${input}${desc}</label>`;
+}
+
+/** Menu „⋮” elementu: na komputerze rozwijane, na telefonie arkusz (`Hejka.popup`). */
+function menuButton(v, blockId, it, entries) {
+  const { html } = Lit;
+  return html`<button type="button" class="view-more" aria-label=${`Więcej: ${it.label}`} title="Więcej"
+    @click=${(ev) => {
+      ev.stopPropagation();
+      const r = ev.currentTarget.getBoundingClientRect();
+      Hejka.popup(entries.map((label, i) => ({ label, action: () => send(v, { block: blockId, item: it.id, menu: i }) })),
+        r.right, r.bottom, { head: { name: it.label } });
+    }}>⋮</button>`;
+}
+
+function filterBox(b, s) {
+  const { html } = Lit;
+  return html`<input type="search" class="view-filter" placeholder=${b.filter} aria-label=${b.filter}
+    .value=${Lit.live(s.filter[b.id] || "")} @input=${(e) => { s.filter[b.id] = e.target.value; render(); }}>`;
+}
+
+/** Przestawienie elementu listy (przeciąganie za uchwyt, Alt+↑/↓) – kolejność od razu do wtyczki. */
+function moveItem(v, b, items, from, to) {
+  to = Math.max(0, Math.min(items.length - 1, to));
+  if (from === to) return;
+  const ids = items.map((it) => it.id);
+  const [x] = ids.splice(from, 1);
+  ids.splice(to, 0, x);
+  setLocal(stateOf(v), `order:${b.id}`, b.items.map((it) => it.id).join(","), ids);
+  render();
+  send(v, { block: b.id, order: ids });
+}
+
+/** Uchwyt przeciągania (mysz i palec): wiersz idzie za wskaźnikiem, po puszczeniu – nowe miejsce. */
+function dragHandle(v, b, items, i) {
+  const { html } = Lit;
+  let start = null;
+  const row = (ev) => ev.currentTarget.closest(".view-item");
+  const down = (ev) => {
+    if (ev.button !== 0) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    start = { y: ev.clientY, id: ev.pointerId };
+    try { ev.currentTarget.setPointerCapture(ev.pointerId); } catch { /* wskaźnik już puszczony */ }
+  };
+  const move = (ev) => {
+    if (!start || ev.pointerId !== start.id) return;
+    const r = row(ev);
+    if (r) { r.classList.add("view-dragging"); r.style.transform = `translateY(${ev.clientY - start.y}px)`; }
+  };
+  const up = (ev) => {
+    if (!start || ev.pointerId !== start.id) return;
+    const r = row(ev);
+    const by = Math.round((ev.clientY - start.y) / ((r && r.offsetHeight) || 40));
+    if (r) { r.classList.remove("view-dragging"); r.style.transform = ""; }
+    start = null;
+    if (by) moveItem(v, b, items, i, i + by);
+  };
+  return html`<span class="view-handle" title="Przeciągnij, aby przestawić (Alt+↑/↓)" aria-hidden="true"
+    @pointerdown=${down} @pointermove=${move} @pointerup=${up} @pointercancel=${up}
+    @click=${(e) => e.stopPropagation()}>⠿</span>`;
+}
+
+function listBlock(v, b) {
+  const { html, nothing, classMap } = Lit;
+  const s = stateOf(v);
+  const ordered = localValue(s, `order:${b.id}`, b.items.map((it) => it.id).join(","));
+  let items = b.items;
+  if (Array.isArray(ordered)) {
+    const by = new Map(b.items.map((it) => [it.id, it]));
+    items = ordered.map((id) => by.get(id)).filter(Boolean);
+  }
+  const q = (s.filter[b.id] || "").toLowerCase();
+  const shown = q ? items.filter((it) => !it.header && `${it.label} ${it.description || ""}`.toLowerCase().includes(q))
+    : items;
+  const pick = (it) => { if (!it.header) send(v, { block: b.id, item: it.id }); };
+  const toggle = (it, on) => {
+    const val = on ? "1" : "";
+    setLocal(s, `toggle:${b.id}:${it.id}`, it.toggle, val);
+    send(v, { block: b.id, item: it.id, value: val });
+  };
+  const row = (it) => {
+    const i = items.indexOf(it);
+    const tg = it.toggle === null || it.toggle === undefined ? null : localValue(s, `toggle:${b.id}:${it.id}`, it.toggle);
+    return html`<li class=${classMap({ "view-item": true, "view-item-header": !!it.header,
+        "view-item-selected": !!it.selected, [`view-indent-${it.indent}`]: !!it.indent })}
+      tabindex=${it.header ? -1 : 0} aria-current=${it.selected ? "true" : nothing}
+      @click=${() => pick(it)}
+      @keydown=${(ev) => {
+        if (ev.key === "Enter") pick(it);
+        else if (b.reorder && !q && ev.altKey && (ev.key === "ArrowUp" || ev.key === "ArrowDown")) {
+          ev.preventDefault();
+          moveItem(v, b, items, i, i + (ev.key === "ArrowUp" ? -1 : 1));
+        }
+      }}>
+      ${b.reorder && !q ? dragHandle(v, b, items, i) : nothing}
+      ${it.color ? html`<span class="view-dot" ${colorVar("--view-color", it.color)}></span>` : nothing}
+      ${it.icon ? html`<span class="view-item-icon" aria-hidden="true">${it.icon}</span>` : nothing}
+      ${it.image ? html`<img src=${imageSrc(it.image)} alt=${it.label}>` : nothing}
+      <div class="view-item-text"><span class="view-item-label">${it.label}</span>
+        ${it.description ? html`<span class="dim view-item-desc">${it.description}</span>` : nothing}</div>
+      ${it.badge ? html`<span class="view-count">${it.badge}</span>` : nothing}
+      ${tg !== null ? html`<input type="checkbox" class="view-switch" role="switch" aria-label=${it.label}
+        .checked=${tg === "1"} @click=${(e) => e.stopPropagation()} @change=${(e) => toggle(it, e.target.checked)}>` : nothing}
+      ${it.menu ? menuButton(v, b.id, it, it.menu) : nothing}
+      ${it.open ? html`<span class="view-chev" aria-hidden="true">›</span>` : nothing}
+    </li>`;
+  };
+  return html`${b.filter ? filterBox(b, s) : nothing}
+    ${shown.length ? html`<ul class="view-list">${Lit.repeat(shown, (it) => it.id, row)}</ul>`
+      : html`<p class="dim view-empty">${q ? "Nic nie pasuje." : b.empty || "Brak pozycji."}</p>`}`;
 }
 
 function block(v, b) {
-  const { html, nothing } = Lit;
+  const { html, nothing, classMap } = Lit;
   switch (b.kind) {
     case "text":
       return b.style === "heading" ? html`<h2 class="plugin-text">${b.text}</h2>`
         : html`<p class=${b.style === "dim" ? "dim plugin-text" : "plugin-text"}>${b.text}</p>`;
     case "list":
-      return html`<ul class="view-list">${Lit.repeat(b.items, (it) => it.id, (it) => html`
-        <li class="view-item" tabindex="0" @click=${() => send(v, { block: b.id, item: it.id })}
-          @keydown=${(ev) => { if (ev.key === "Enter") send(v, { block: b.id, item: it.id }); }}>
-          ${it.image ? html`<img src=${imageSrc(it.image)} alt=${it.label}>` : nothing}
-          <div class="view-item-text"><span class="view-item-label">${it.label}</span>
-            ${it.description ? html`<span class="dim view-item-desc">${it.description}</span>` : nothing}</div>
-        </li>`)}</ul>`;
+      return listBlock(v, b);
     case "table":
       return html`<div class="panel"><div class="box"><table class="results">
         <thead><tr>${b.columns.map((c) => html`<th>${c}</th>`)}</tr></thead>
@@ -107,63 +243,168 @@ function block(v, b) {
         ${it.label ? html`<figcaption class="dim">${it.label}</figcaption>` : nothing}</figure>`)}</div>`;
     case "fields":
       return html`<form class="form" novalidate @submit=${(ev) => ev.preventDefault()}>
-        ${b.fields.map((f) => field(v, f))}</form>`;
+        ${b.fields.map((f) => field(v, f, b.commit === "bar"))}</form>`;
     case "buttons":
       return html`<footer class="view-buttons">${b.buttons.map((btn) => html`<button type="button"
-        class=${btn.danger ? "button danger" : "button"} @click=${() => send(v, { action: btn.id })}>${btn.label}</button>`)}
+        class=${classMap({ button: true, danger: !!btn.danger, primary: !!btn.primary })}
+        @click=${() => send(v, { action: btn.id })}>${btn.label}</button>`)}
       </footer>`;
     default:
       return nothing;
   }
 }
 
-/** Bloki przed pierwszą sekcją (zawsze widoczne) i sekcje `{title, blocks}`. */
+/** Bloki przed pierwszą sekcją (zawsze widoczne) i sekcje `{title, group, icon, badge, danger, blocks}`. */
 function split(blocks) {
   const head = [];
   const sections = [];
   for (const b of blocks) {
-    if (b.kind === "section") sections.push({ title: b.title, blocks: [] });
+    if (b.kind === "section") sections.push({ ...b, blocks: [] });
     else (sections.length ? sections[sections.length - 1].blocks : head).push(b);
   }
   return { head, sections };
 }
 
-function content(v) {
+/** Pasek niezapisanych zmian: „Cofnij” tylko w oknie, „Zapisz” – `save` z wartościami zmienionych pól. */
+function saveBar(v) {
   const { html, nothing } = Lit;
+  const d = dirty(v);
+  if (!d.length) return nothing;
+  const s = stateOf(v);
+  const short = isMobile();
+  const undo = () => { for (const f of d) s.typed[f.name] = f.value; render(); };
+  const save = () => {
+    const changed = {};
+    for (const f of d) changed[f.name] = s.typed[f.name];
+    send(v, { action: "save", values: changed });
+  };
+  return html`<div class="view-savebar" role="status">
+    <span class="view-savebar-text">${short ? `Zmiany: ${d.length}` : `Masz niezapisane zmiany (${d.length})`}</span>
+    <button type="button" class="button view-undo" @click=${undo}>Cofnij</button>
+    <button type="button" class="button primary" @click=${save}>${short ? "Zapisz" : "Zapisz zmiany"}</button></div>`;
+}
+
+/** Nawigacja sekcji z nagłówkami grup (komputer i telefon bez `touch-modern`). */
+function sectionNav(sections, s, pick) {
+  const { html, nothing, classMap } = Lit;
+  let last = "";
+  return html`<nav class="view-section-nav" role="tablist">${sections.map((x, i) => {
+    const head = x.group && x.group !== last ? html`<h3 class="view-nav-group">${x.group}</h3>` : nothing;
+    last = x.group || "";
+    return html`${head}<button type="button" role="tab" aria-selected=${String(i === s.section)}
+      class=${classMap({ active: i === s.section, danger: !!x.danger })} @click=${() => pick(i)}>
+      ${x.icon ? html`<span class="view-nav-icon" aria-hidden="true">${x.icon}</span>` : nothing}
+      <span class="view-nav-title">${x.title}</span>
+      ${x.badge ? html`<span class="view-count">${x.badge}</span>` : nothing}</button>`;
+  })}</nav>`;
+}
+
+function content(v) {
+  const { html } = Lit;
   const { head, sections } = split(v.view.blocks);
-  if (!sections.length) return head.map((b) => block(v, b));
+  if (!sections.length) return html`${head.map((b) => block(v, b))}${saveBar(v)}`;
   const s = stateOf(v);
   if (s.section >= sections.length) s.section = 0;
   const pick = (i) => { s.section = i; render(); $("#view").scrollTop = 0; };
   return html`${head.map((b) => block(v, b))}
     <div class="view-sections">
-      <nav class="view-section-nav" role="tablist">${sections.map((x, i) => html`<button type="button" role="tab"
-        aria-selected=${String(i === s.section)} class=${i === s.section ? "active" : ""}
-        @click=${() => pick(i)}>${x.title}</button>`)}</nav>
+      ${sectionNav(sections, s, pick)}
       <section class="view-section" role="tabpanel">
         <h2 class="view-section-title">${sections[s.section].title}</h2>
         ${sections[s.section].blocks.map((b) => block(v, b))}
       </section>
-    </div>${nothing}`;
+    </div>${saveBar(v)}`;
+}
+
+function tabsRow() {
+  const { html } = Lit;
+  return Lit.repeat(list, keyOf, (x) => html`<button type="button"
+      class=${keyOf(x) === active ? "view-tab active" : "view-tab"} @click=${() => switchTo(keyOf(x))}>
+      ${x.view.title || x.plugin}<span class="view-tab-close" title="Zamknij"
+        @click=${(ev) => { ev.stopPropagation(); closeView(x); }}>×</span></button>`);
+}
+
+function switchTo(key) {
+  active = key;
+  if (phone) phone.reset();
+  render();
 }
 
 function render() {
-  const { html } = Lit;
   const v = list.find((x) => keyOf(x) === active) || list[0];
   if (!v) return;
   active = keyOf(v);
+  document.title = v.view.title || "Wtyczka";
+  if (phone) return phone.render(v);
   const tabs = $("#view-tabs");
   tabs.hidden = list.length < 2;
-  Lit.render(Lit.repeat(list, keyOf, (x) => html`<button type="button"
-      class=${keyOf(x) === active ? "view-tab active" : "view-tab"} @click=${() => { active = keyOf(x); render(); }}>
-      ${x.view.title || x.plugin}<span class="view-tab-close" title="Zamknij"
-        @click=${(ev) => { ev.stopPropagation(); closeView(x); }}>×</span></button>`), tabs);
-  document.title = v.view.title || "Wtyczka";
+  Lit.render(tabsRow(), tabs);
   $("#source").textContent = `${v.plugin} – ${Hejka.accountShort(v.jid)}`;
   Lit.render(content(v), $("#view"));
 }
 
+// ------------------------------------------------------------ telefon (`touch-modern`)
+/** Poziom 0: (zakładki widoków), bloki przed sekcjami i lista działów w grupach (wiersze K2: ikona, licznik,
+ *  „›”); poziom 1: dział. „‹” w pasku K0 (i Wstecz) cofa poziom, na dnie zamyka okno. */
+function mobileLayout() {
+  const mv = Hejka.m.view();
+  const level0 = document.createElement("div");
+  level0.className = "plugin-content plugin-view view-m-level";
+  const level1 = document.createElement("div");
+  level1.className = "plugin-content plugin-view view-m-level";
+  let lv0 = null;
+  let lv1 = null;
+  const current = () => list.find((x) => keyOf(x) === active);
+  function body0(v) {
+    const { html, nothing, classMap } = Lit;
+    const { head, sections } = split(v.view.blocks);
+    let last = null;
+    const rows = sections.map((x, i) => {
+      const cap = x.group !== last && (x.group || last !== null) ? html`<h3 class="view-m-group">${x.group}</h3>` : nothing;
+      last = x.group;
+      return html`${cap}<div class=${classMap({ "view-m-row": true, danger: !!x.danger })} role="button" tabindex="0"
+        @click=${() => openSection(i)} @keydown=${(e) => { if (e.key === "Enter") openSection(i); }}>
+        <span class="view-m-icon" aria-hidden="true">${x.icon}</span>
+        <span class="view-m-title">${x.title}</span>
+        ${x.badge ? html`<span class="view-count">${x.badge}</span>` : nothing}
+        <span class="view-chev" aria-hidden="true">›</span></div>`;
+    });
+    return html`${list.length > 1 ? html`<nav class="view-tabs">${tabsRow()}</nav>` : nothing}
+      <p class="dim view-source">${v.plugin} – ${Hejka.accountShort(v.jid)}</p>
+      ${head.map((b) => block(v, b))}<div class="view-m-sections">${rows}</div>${saveBar(v)}`;
+  }
+  function openSection(i) {
+    const v = current();
+    if (!v) return;
+    stateOf(v).msection = i;
+    lv1 = mv.push({ title: "", body: level1 });
+    phone.render(v);
+    level1.scrollTop = 0;
+  }
+  phone = {
+    render(v) {
+      const { sections } = split(v.view.blocks);
+      const s = stateOf(v);
+      if (mv.depth() < 2) s.msection = null;
+      if (s.msection !== null && s.msection >= sections.length) { s.msection = null; mv.reset(); }
+      if (lv0) lv0.setTitle(v.view.title || v.plugin);
+      Lit.render(body0(v), level0);
+      if (s.msection !== null && lv1) {
+        lv1.setTitle(sections[s.msection].title);
+        Lit.render(Lit.html`${sections[s.msection].blocks.map((b) => block(v, b))}${saveBar(v)}`, level1);
+      }
+    },
+    reset() { mv.reset(); },
+  };
+  // Powrót na poziom 0 (Wstecz z działu) – rysuje listę działów od nowa.
+  lv0 = mv.push({ title: "Wtyczka", body: level0, onShow: () => { const v = current(); if (v) phone.render(v); } });
+  if (list.length) render();
+}
+
 async function closeView(v) {
+  // Niezapisane zmiany paska zapisu – pytanie przed zamknięciem.
+  if (dirty(v).length && !await Hejka.confirm("Niezapisane zmiany",
+    `Widok „${v.view.title || v.plugin}” ma niezapisane zmiany. Zamknąć bez zapisu?`, "Zamknij", "Anuluj")) return;
   try {
     await invoke("plugin_view_close", { account: v.account, view: v.view.view });
   } catch (e) {
@@ -181,12 +422,16 @@ async function load(ev) {
   // Stan zamkniętych widoków nie jest potrzebny.
   for (const k of [...state.keys()]) if (!list.some((x) => keyOf(x) === k)) state.delete(k);
   const p = ev && ev.payload;
-  if (p && p.fresh) active = `${p.account}/${p.view}`;
+  if (p && p.fresh) {
+    const k = `${p.account}/${p.view}`;
+    if (k !== active && phone) phone.reset();
+    active = k;
+  }
   render();
 }
 
 document.addEventListener("keydown", (ev) => {
-  if (ev.key === "Escape") {
+  if (ev.key === "Escape" && !ev.defaultPrevented && !document.querySelector("dialog[open], .popup")) {
     const v = list.find((x) => keyOf(x) === active);
     if (v) {
       ev.preventDefault();
@@ -195,4 +440,5 @@ document.addEventListener("keydown", (ev) => {
   }
 });
 listen("plugin-views", (payload) => load({ payload }));
+Hejka.m.whenActive(mobileLayout);
 load();

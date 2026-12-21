@@ -1175,7 +1175,20 @@ zaznaczenia (kontakty konta z listy, dostępni pierwsi, do 60) obok dotychczasow
 - **Widoki dodatków 2 (od 0.9.20, `docs/PLAN.md` „Widoki dodatków 2”)** – rozbudowa okna widoku pod makietę
   ustawień serwera Discorda (nr 1). Przełącznik pola `check` (A0): etykieta z lewej, przełącznik z prawej, opis
   pod spodem (wcześniej reguła `.room-window label.field` stawiała go w kolumnie nad etykietą); na telefonie
-  wiersz co najmniej 48 px.
+  wiersz co najmniej 48 px. Sekcje mają grupy, ikony, liczniki i działy ostrzegawcze (A1) – na telefonie
+  (`touch-modern`) widok zaczyna się listą działów w grupach (poziom 0, wiersze jak K2), dział to poziom 1 paska K0
+  (`mobileLayout()` okna przez `Hejka.m.whenActive`). Pasek zapisu (A3): pola bloku `commit: "bar"` bez `send`
+  okno zbiera (stan `typed`/`server` w `stateOf()`), zmienione mają żółtą kreskę (`--hk-away`), „Zapisz” wysyła
+  `save` tylko z wartościami zmienionych pól, zamknięcie z niezapisanymi pyta (`Hejka.confirm`). Elementy listy (A8):
+  kolor (kropka przez CSSOM – CSP okna nie dopuszcza atrybutu `style`), ikona (jeden grafem – `unicode-segmentation`),
+  licznik, wcięcie, nagłówki bez wyboru, przełącznik w wierszu, menu „⋮” (`Hejka.popup` – na telefonie arkusz;
+  do wtyczki numer pozycji, nie napis, żeby tłumaczenie etykiet nie zmieniało działania), filtr w oknie, przeciąganie
+  za uchwyt (zdarzenia wskaźnika – mysz i palec; Alt+↑/↓) z kolejnością wszystkich elementów, którą rdzeń sprawdza
+  jako permutację. Przełącznik i kolejność zmienione w oknie trzymają się do czasu, aż wtyczka przyśle inną wartość
+  (bez migania przy odświeżeniu innego widoku). Przycisk główny (A12) w kolorze akcentu. Podgląd okna bez budowania
+  programu: `tools/view-preview/` (prawdziwy `plugin-view.js` w ramkach komputera i telefonu, udawany Tauri,
+  `shot.sh` – zrzut przez Chrome bez okna) i `hejka-view-check` (ten sam walidator co program, `--json` – postać
+  dla okna).
 
 ### Lista pokoi sieci wtyczki w widoku „Czaty” (API 3 `room-list`, 2026-12-14)
 

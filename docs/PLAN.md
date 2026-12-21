@@ -1113,7 +1113,7 @@ tylko ze zmiennych `--hk-*`.
   (`flex-direction: column`) jest silniejsza niż `.plugin-view .field-check`. Poprawka w CSS: etykieta po lewej,
   przełącznik po prawej, opis pod spodem; na telefonie wiersz co najmniej 48 px. Wyłapała to makieta nr 2
   (prawdziwy `plugin-view.js` i CSS 0.9.18).
-- ☐ **A1 – grupy i znaczniki sekcji (P1):** `section` dostaje `group` (nagłówek grupy w nawigacji, do 40 znaków),
+- ✅ **A1 – grupy i znaczniki sekcji (P1):** `section` dostaje `group` (nagłówek grupy w nawigacji, do 40 znaków),
   `icon` (1 znak / emoji), `badge` (do 8 znaków, np. „5”, „18/50”) i `danger` (czerwona pozycja, np. „Usuń serwer”).
   Komputer: nagłówki grup w pasku z boku. Telefon (`touch-modern`): zamiast rzędu „chipów” – poziom 0 z listą działów
   w grupach (wiersze K2 z ikoną, licznikiem i „›”), dział jako poziom K1, „‹” w pasku K0 wraca (własna
@@ -1123,7 +1123,7 @@ tylko ze zmiennych `--hk-*`.
   okruszki „‹ Role / Redakcja” i zakładki; telefon: poziom K1 z rzędem zakładek przyklejonym u góry. „‹” wysyła
   `view-event` z `action: "back"`, zmiana zakładki – `tab` (numer). Podmiana treści tym samym `view` jak dziś.
   Zastępuje drugi widok typu `server-edit` (mniej zakładek okna, limit 4 widoków przestaje przeszkadzać).
-- ☐ **A3 – pasek niezapisanych zmian (P3):** blok `fields` z `commit: "bar"` – zmiany pól bez `send` zbierane w oknie
+- ✅ **A3 – pasek niezapisanych zmian (P3):** blok `fields` z `commit: "bar"` – zmiany pól bez `send` zbierane w oknie
   (stan `typed` już jest w `stateOf()`), pływający pasek „Masz niezapisane zmiany (N) – Cofnij / Zapisz zmiany”
   (telefon: „Zmiany: N – Cofnij / Zapisz” nad paskiem systemu), zmienione pole z żółtą kreską. „Zapisz” wysyła
   `view-event` z `action: "save"` i `values` zmienionych pól; „Cofnij” – tylko w oknie. Zamknięcie z niezapisanymi
@@ -1140,7 +1140,7 @@ tylko ze zmiennych `--hk-*`.
   plik wybiera użytkownik.
 - ☐ **A7 – wybór jako karty (P7):** `options` z `choice: "cards"` i `description` przy możliwości (do 120 znaków) –
   karty radiowe (np. poziom weryfikacji).
-- ☐ **A8 – bogatsze elementy listy (P8):** element: `color` (`#rrggbb` – kropka), `icon` (1 znak), `badge`,
+- ✅ **A8 – bogatsze elementy listy (P8):** element: `color` (`#rrggbb` – kropka), `icon` (1 znak), `badge`,
   `indent` (0–3), `header` (nagłówek kategorii, bez wyboru), `toggle` (`"1"`/`""` – przełącznik w wierszu, zmiana od
   razu: `view-event` z `block`, `item`, `value`), `selected`, `menu` (do 8 pozycji: menu „⋮” – na komputerze
   rozwijane, na telefonie arkusz `Hejka.sheet()`; `view-event` z `block`, `item`, `action` = numer pozycji),
@@ -1155,7 +1155,7 @@ tylko ze zmiennych `--hk-*`.
   limitem 32 pól (Discord ma ~50 uprawnień; nadpisania kanałów). Wystarczy też na listy zgód w innych dodatkach.
 - ☐ **A11 – blok ostrzeżenia (P11):** `notice` – `tone: "info" | "warn" | "error"`, `text`, do 2 przycisków
   (`view-event` z `action`). Np. „nagły napływ nowych członków – Wstrzymaj zaproszenia”.
-- ☐ **A12 – przycisk główny (P12):** `buttons[].primary` – wyróżniony (kolor akcentu), na telefonie na całą szerokość.
+- ✅ **A12 – przycisk główny (P12):** `buttons[].primary` – wyróżniony (kolor akcentu), na telefonie na całą szerokość.
 - ☐ **A13 – suwaki i symbole w polach widoku** (z oceny okna losowania GG, 2026-12-21): pole `range` (dwa suwaki,
   `min`, `max`, wartość „od,do” – ta sama walidacja `range_value` co w `dialog`) i `options` ze `style: "symbols"`
   (duże przyciski z symbolem do 4 znaków, do 6 możliwości; na telefonie cele 48 px). Dziś są tylko w `dialog`.

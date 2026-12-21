@@ -1,0 +1,45 @@
+{ "view": "server", "title": "Telewizja BTB – ustawienia serwera", "blocks": [
+  { "kind": "section", "title": "Przegląd", "group": "Ustawienia", "icon": "⚙" },
+  { "kind": "fields", "commit": "bar", "fields": [
+    { "name": "name", "label": "Nazwa serwera", "value": "Telewizja BTB", "max": 100 },
+    { "name": "desc", "label": "Opis", "value": "Serwer widzów kanału BTB", "multiline": true },
+    { "name": "boost", "label": "Pasek postępu wzmocnień", "check": true, "value": "1",
+      "description": "Pokazuje postęp wzmocnień serwera na liście kanałów." }
+  ] },
+  { "kind": "text", "style": "heading", "text": "Powiadomienia" },
+  { "kind": "fields", "fields": [
+    { "name": "notify", "label": "Domyślne powiadomienia", "value": "mentions", "send": true,
+      "options": [{ "value": "all", "label": "Wszystkie wiadomości" }, { "value": "mentions", "label": "Tylko @wzmianki" }] }
+  ] },
+  { "kind": "section", "title": "Role", "group": "Ustawienia", "icon": "🛡", "badge": "5" },
+  { "kind": "text", "text": "Role porządkują członków i nadają im uprawnienia." },
+  { "kind": "buttons", "buttons": [{ "id": "role-new", "label": "Utwórz rolę", "primary": true }] },
+  { "kind": "list", "id": "roles", "filter": "Szukaj ról", "reorder": true, "empty": "Brak ról", "items": [
+    { "id": "admin", "label": "Administrator", "color": "#e91e63", "badge": "2", "open": true, "menu": ["Edytuj", "Kopiuj identyfikator", "Usuń"] },
+    { "id": "red", "label": "Redakcja", "color": "#3498db", "badge": "7", "open": true, "selected": true, "menu": ["Edytuj", "Usuń"] },
+    { "id": "mod", "label": "Moderatorzy", "color": "#2ecc71", "badge": "4", "open": true },
+    { "id": "vip", "label": "Widzowie VIP", "color": "#f1c40f", "badge": "31", "open": true }
+  ] },
+  { "kind": "section", "title": "Kanały", "group": "Ustawienia", "icon": "#" },
+  { "kind": "list", "id": "channels", "reorder": true, "items": [
+    { "id": "c-text", "label": "Kanały tekstowe", "header": true },
+    { "id": "ogolny", "label": "ogólny", "icon": "#", "indent": 1, "open": true },
+    { "id": "ogloszenia", "label": "ogłoszenia", "icon": "📢", "indent": 1, "open": true },
+    { "id": "c-voice", "label": "Kanały głosowe", "header": true },
+    { "id": "studio", "label": "Studio", "icon": "🔊", "indent": 1, "open": true }
+  ] },
+  { "kind": "section", "title": "AutoMod", "group": "Moderacja", "icon": "🤖", "badge": "3" },
+  { "kind": "list", "id": "rules", "items": [
+    { "id": "spam", "label": "Blokuj spam", "description": "Podejrzane odnośniki i powtórzenia", "toggle": "1", "open": true },
+    { "id": "words", "label": "Zakazane słowa", "description": "12 słów", "toggle": "", "open": true },
+    { "id": "mentions", "label": "Masowe wzmianki", "description": "Więcej niż 5 @ w wiadomości", "toggle": "1", "open": true }
+  ] },
+  { "kind": "section", "title": "Członkowie", "group": "Zarządzanie użytkownikami", "icon": "👥", "badge": "1240" },
+  { "kind": "list", "id": "members", "filter": "Szukaj członków", "items": [
+    { "id": "m1", "label": "Ola", "description": "Redakcja, Moderatorzy", "menu": ["Role…", "Pseudonim…", "Wycisz czasowo…", "Wyrzuć…", "Zbanuj…"] },
+    { "id": "m2", "label": "Kuba", "description": "Widzowie VIP", "menu": ["Role…", "Pseudonim…", "Wycisz czasowo…", "Wyrzuć…", "Zbanuj…"] }
+  ] },
+  { "kind": "section", "title": "Usuń serwer", "icon": "🗑", "danger": true },
+  { "kind": "text", "text": "Usunięcia serwera nie da się cofnąć." },
+  { "kind": "buttons", "buttons": [{ "id": "delete", "label": "Usuń serwer", "danger": true }] }
+] }

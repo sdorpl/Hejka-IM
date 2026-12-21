@@ -871,6 +871,9 @@ pub fn plugin_view_event(
     action: Option<String>,
     values: Option<serde_json::Map<String, serde_json::Value>>,
     field: Option<String>,
+    value: Option<String>,
+    menu: Option<u32>,
+    order: Option<Vec<String>>,
 ) -> Result<(), String> {
     let mut data = view_event_data(&view, block, item, action, values.unwrap_or_default())?;
     // Od 0.9.15: pole z `send` zmienione w oknie (sesja sprawdza, czy pole ma `send`).
@@ -880,6 +883,9 @@ pub fn plugin_view_event(
         }
         data["field"] = serde_json::Value::String(f);
     }
+    // Od 0.9.20: przełącznik w wierszu (`value`), pozycja menu „⋮” (`menu`), nowa kolejność
+    // (`order`) – sesja sprawdza je z treścią widoku; tu tylko kształt i rozmiar.
+    view_event_extra(&mut data, value, menu, order)?;
     if !views(&app)
         .iter()
         .any(|(a, _, v, _)| *a == account && *v == view)
@@ -923,6 +929,36 @@ fn view_event_data(
         }
     }
     Ok(d)
+}
+
+fn view_event_extra(
+    data: &mut serde_json::Value,
+    value: Option<String>,
+    menu: Option<u32>,
+    order: Option<Vec<String>>,
+) -> Result<(), String> {
+    let bad = || "Nieprawidłowe działanie widoku".to_string();
+    if let Some(v) = value {
+        if v.chars().count() > 16 {
+            return Err(bad());
+        }
+        data["value"] = serde_json::Value::String(v);
+    }
+    if let Some(m) = menu {
+        if m >= 64 {
+            return Err(bad());
+        }
+        data["menu"] = serde_json::json!(m);
+    }
+    if let Some(o) = order {
+        if o.len() > hejka_wasm::session::VIEW_MAX_ITEMS
+            || o.iter().any(|i| i.is_empty() || i.len() > 32)
+        {
+            return Err(bad());
+        }
+        data["order"] = serde_json::json!(o);
+    }
+    Ok(())
 }
 
 /// Widok zamknięty przez użytkownika (✕ zakładki) – wtyczka dostaje `view-closed`.
@@ -977,6 +1013,28 @@ mod tests {
         assert!(
             view_event_data("v1", None, Some("y".repeat(40)), None, Default::default()).is_err()
         );
+    }
+
+    /// Od 0.9.20: przełącznik w wierszu, pozycja menu i kolejność – kształt i rozmiar.
+    #[test]
+    fn api3_views_window_extras_are_checked() {
+        let mut d = serde_json::json!({ "view": "v" });
+        view_event_extra(
+            &mut d,
+            Some("1".into()),
+            Some(3),
+            Some(vec!["a".into(), "b".into()]),
+        )
+        .unwrap();
+        assert_eq!(
+            d,
+            serde_json::json!({ "view": "v", "value": "1", "menu": 3, "order": ["a", "b"] })
+        );
+        assert!(view_event_extra(&mut d, Some("x".repeat(17)), None, None).is_err());
+        assert!(view_event_extra(&mut d, None, Some(64), None).is_err());
+        assert!(view_event_extra(&mut d, None, None, Some(vec![String::new()])).is_err());
+        let many = vec!["a".to_string(); hejka_wasm::session::VIEW_MAX_ITEMS + 1];
+        assert!(view_event_extra(&mut d, None, None, Some(many)).is_err());
     }
 
     fn gg() -> (String, bool, Protocol) {

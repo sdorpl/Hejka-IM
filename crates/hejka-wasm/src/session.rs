@@ -70,7 +70,9 @@ pub use store::{
     MAX_KEYS as STORE_MAX_KEYS, MAX_TOTAL as STORE_MAX_TOTAL, MAX_VALUE as STORE_MAX_VALUE,
 };
 /// Widoki wtyczki (od 0.9.8): najwięcej pól i najdłuższa wartość pola (sprawdza też program).
-pub use views::{MAX_VIEW_VALUES as VIEW_MAX_FIELDS, VIEW_FIELD_MAX};
+pub use views::{
+    MAX_ITEMS as VIEW_MAX_ITEMS, MAX_VIEW_VALUES as VIEW_MAX_FIELDS, VIEW_FIELD_MAX, View,
+};
 /// Największa wiadomość WebSocket (`ws-*`, API 3, od 0.9.4).
 pub use ws::MAX_MESSAGE as WS_MAX_MESSAGE;
 
