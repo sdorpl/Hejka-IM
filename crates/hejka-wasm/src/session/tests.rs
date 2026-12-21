@@ -203,6 +203,7 @@ fn config(api: u64, server: Option<(String, u16)>) -> Config {
         features: Vec::new(),
         lan: Vec::new(),
         conversation: Vec::new(),
+        ui: None,
         http_test: None,
         headers: Vec::new(),
         store: None,

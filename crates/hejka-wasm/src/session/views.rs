@@ -27,12 +27,16 @@
 //! z `file` – okno wybiera plik, tu sprawdzany jest typ po zawartości i rozmiar. `view-patch` podmienia
 //! bloki o podanych `id`; `busy: "wait"` – blok albo przycisk czeka na odpowiedź wtyczki. Szkielety okna
 //! (`layout`: `sections`, `settings`, `form`, `master-detail`, `wizard`) i bloki układu (`row`, `card`,
-//! `collapse`, `divider`) – rysuje je program, wtyczka podaje bloki do miejsc.
+//! `collapse`, `divider`) – rysuje je program, wtyczka podaje bloki do miejsc. Z kontraktem okien
+//! (`ui-contract.json`) bloki, elementy list, wiersze i przyciski mają `part`, `state` i `vars`, a bloki
+//! i elementy list – `hook` (szablon ze skórki albo wtyczki) ze znacznikami `markers`.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as B64;
+use hejka_core::plugin_ui::{self, ViewUi};
 use hejka_core::{contact, media};
 use serde_json::{Map, Value, json};
 use unicode_segmentation::UnicodeSegmentation;
@@ -79,6 +83,8 @@ pub const MAX_VIEW_ICON_BYTES: usize = 32;
 /// Menu „⋮” elementu: najwięcej pozycji i znaków pozycji.
 pub const MAX_VIEW_MENU: usize = 8;
 pub const MAX_VIEW_MENU_LABEL: usize = 40;
+/// Stany z kontraktu wtyczki na jednym elemencie (`state`, rozdzielone odstępem).
+pub const MAX_VIEW_STATES: usize = 4;
 /// Najgłębsze wcięcie elementu listy.
 pub const MAX_VIEW_INDENT: u64 = 3;
 /// Najwięcej zakładek podstrony (`tabs`); bloki zakładek liczą się do [`MAX_BLOCKS`].
@@ -367,7 +373,9 @@ fn icon(v: &Value, what: &str) -> Result<String, String> {
 }
 
 /// Stan sprawdzania jednego widoku: identyfikatory bloków, obrazki i to, co okno może odesłać.
-struct Ctx {
+struct Ctx<'a> {
+    /// Kontrakt okien wtyczki – `part`, `state`, `vars` i `hook` tylko z niego.
+    ui: Option<&'a ViewUi>,
     v: View,
     ids: HashSet<String>,
     images: usize,
@@ -378,7 +386,130 @@ struct Ctx {
     depth: usize,
 }
 
-impl Ctx {
+impl Ctx<'_> {
+    /// Wygląd z kontraktu wtyczki (od 0.9.20): część, stan, wartości zmiennych `runtime` i – gdy `hooks` –
+    /// hook ze znacznikami. Znaczniki o nazwach pól elementu (`label`, `badge`, `title`…) wypełniają się same.
+    fn decorate(&self, v: &Value, out: &mut Value, what: &str, hooks: bool) -> Result<(), String> {
+        let given = |k: &str| v.get(k).filter(|x| !x.is_null());
+        if !["part", "state", "vars", "hook", "markers"]
+            .iter()
+            .any(|k| given(k).is_some())
+        {
+            return Ok(());
+        }
+        let ui = self.ui(what)?;
+        if let Some(p) = given("part") {
+            let p = p
+                .as_str()
+                .filter(|p| ui.contract.parts.contains_key(*p))
+                .ok_or(format!("{what}: „part” spoza kontraktu okien"))?;
+            out["part"] = json!(plugin_ui::part_name(&ui.plugin, p));
+        }
+        if let Some(st) = given("state") {
+            let st: Vec<&str> = st.as_str().unwrap_or("?").split_whitespace().collect();
+            if st.len() > MAX_VIEW_STATES || st.iter().any(|s| !ui.contract.states.contains_key(*s))
+            {
+                return Err(format!(
+                    "{what}: „state” spoza kontraktu okien albo więcej niż {MAX_VIEW_STATES}"
+                ));
+            }
+            if !st.is_empty() {
+                out["state"] = json!(st.join(" "));
+            }
+        }
+        if let Some(vars) = given("vars") {
+            let vars = vars.as_object().ok_or(format!("{what}: „vars” – obiekt"))?;
+            let mut set = Map::new();
+            for (name, value) in vars {
+                let short: String = contact::clean_text(name, 32);
+                let var = ui
+                    .contract
+                    .variables
+                    .get(name)
+                    .filter(|v| v.runtime)
+                    .ok_or(format!(
+                        "{what}: „vars”: „{short}” – nie ma jej w kontrakcie albo nie ma „runtime”"
+                    ))?;
+                let text = match value {
+                    Value::String(s) => s.clone(),
+                    Value::Number(n) => n.to_string(),
+                    _ => String::new(),
+                };
+                let value = plugin_ui::check_runtime(var.kind, &text)
+                    .ok_or(format!("{what}: „vars”: zła wartość „{short}”"))?;
+                set.insert(plugin_ui::var_name(&ui.plugin, name), json!(value));
+            }
+            out["vars"] = Value::Object(set);
+        }
+        if let Some(h) = given("hook") {
+            let h = h
+                .as_str()
+                .filter(|h| hooks && ui.contract.hooks.contains_key(*h))
+                .ok_or(format!("{what}: „hook” spoza kontraktu okien"))?;
+            if out.get("id").is_none_or(Value::is_null) {
+                return Err(format!("{what}: „hook” wymaga „id”"));
+            }
+            out["hook"] = json!(h);
+            out["values"] = self.markers(h, v, out, what)?;
+        } else if given("markers").is_some() && !v.get("busy").is_some_and(Value::is_string) {
+            return Err(format!("{what}: „markers” bez „hook”"));
+        }
+        Ok(())
+    }
+
+    fn ui(&self, what: &str) -> Result<&ViewUi, String> {
+        self.ui.ok_or(format!(
+            "{what}: „part”, „state”, „vars” i „hook” – tylko z kontraktem okien (część „ui” opisu dodatku)"
+        ))
+    }
+
+    /// Wartości znaczników hooka: z pól elementu o tej samej nazwie i z `markers` wtyczki.
+    fn markers(&self, hook: &str, v: &Value, out: &Value, what: &str) -> Result<Value, String> {
+        let ui = self.ui(what)?;
+        let known = ui.contract.hooks.get(hook).map(|h| &h.markers);
+        let known = known.ok_or(format!("{what}: hook spoza kontraktu okien"))?;
+        let mut values = Map::new();
+        for name in known.keys() {
+            if let Some(t) = out.get(name).and_then(Value::as_str) {
+                values.insert(name.clone(), json!(t));
+            }
+        }
+        if let Some(m) = v.get("markers").filter(|m| !m.is_null()) {
+            let m = m.as_object().ok_or(format!("{what}: „markers” – obiekt"))?;
+            for (name, value) in m {
+                let short = contact::clean_text(name, 32);
+                let text = value
+                    .as_str()
+                    .filter(|_| known.contains_key(name))
+                    .ok_or(format!(
+                        "{what}: „markers”: „{short}” spoza hooka albo nie tekst"
+                    ))?;
+                values.insert(name.clone(), json!(lines(text, MAX_VIEW_DESC)));
+            }
+        }
+        Ok(Value::Object(values))
+    }
+
+    /// Oczekiwanie bloku: koło programu (`wait`) albo hook wtyczki z własną animacją.
+    fn busy_block(&self, b: &Value, out: &mut Value) -> Result<(), String> {
+        let name = match b.get("busy") {
+            None | Some(Value::Null) => return Ok(()),
+            Some(Value::String(n)) => n,
+            Some(_) => return Err("blok: „busy” – „wait” albo hook wtyczki".into()),
+        };
+        if name != plugin_ui::BUSY_WAIT {
+            if !self.ui.is_some_and(|u| u.contract.hooks.contains_key(name)) {
+                return Err("blok: „busy” – „wait” albo hook z kontraktu okien".into());
+            }
+            if out.get("id").is_none() {
+                return Err("blok: „busy” z hookiem wymaga „id”".into());
+            }
+            out["values"] = self.markers(name, b, out, "blok")?;
+        }
+        out["busy"] = json!(name);
+        Ok(())
+    }
+
     fn image(&mut self, d: &Value, what: &str) -> Result<Value, String> {
         let d = d.as_str().ok_or(format!("{what}: obrazek w base64"))?;
         let (img, len) = dialog_image(d, what)?;
@@ -412,9 +543,8 @@ impl Ctx {
         if out.get("id").is_none() && b.get("id").is_some_and(|i| !i.is_null()) {
             out["id"] = json!(self.block_id(b)?);
         }
-        if busy(b, "blok")? {
-            out["busy"] = json!("wait");
-        }
+        self.decorate(b, &mut out, "blok", true)?;
+        self.busy_block(b, &mut out)?;
         Ok(out)
     }
 
@@ -531,7 +661,7 @@ impl Ctx {
             if !header {
                 pick.insert(item.clone());
             }
-            items.push(json!({
+            let mut o = json!({
                 "id": item,
                 "label": label,
                 "description": line(it, "description", MAX_VIEW_DESC),
@@ -545,7 +675,9 @@ impl Ctx {
                 "selected": !header && flag(it, "selected"),
                 "menu": if menu.is_empty() { Value::Null } else { json!(menu) },
                 "open": !header && flag(it, "open"),
-            }));
+            });
+            self.decorate(it, &mut o, &format!("element „{item}”"), true)?;
+            items.push(o);
         }
         let reorder = flag(b, "reorder");
         if reorder {
@@ -610,7 +742,9 @@ impl Ctx {
                     _ => String::new(),
                 })
                 .collect();
-            rows.push(json!({ "id": row_id, "cells": cells, "image": img }));
+            let mut o = json!({ "id": row_id, "cells": cells, "image": img });
+            self.decorate(r, &mut o, "wiersz tabeli", false)?;
+            rows.push(o);
         }
         self.v.items.insert(id.clone(), seen);
         if !menus.is_empty() {
@@ -1068,6 +1202,7 @@ impl Ctx {
                 o["file"] = btn["file"].clone();
                 o["max_bytes"] = json!(max);
             }
+            self.decorate(btn, &mut o, &what, false)?;
             out.push(o);
         }
         Ok(out)
@@ -1137,6 +1272,11 @@ impl View {
     /// Widok z akcji `view-open`: `view` (identyfikator), `title`, `blocks`, od 0.9.20 `back`
     /// (podstrona z powrotem) i `tabs` (zakładki; `blocks` – wtedy opcjonalne, nad zakładkami).
     pub fn parse(args: &Value) -> Result<(String, View), String> {
+        Self::parse_ui(args, None)
+    }
+
+    /// Jak [`View::parse`], z kontraktem okien wtyczki.
+    pub fn parse_ui(args: &Value, ui: Option<&ViewUi>) -> Result<(String, View), String> {
         let id = id_of(args, "view", "widok")?;
         let title = line(args, "title", MAX_VIEW_TITLE);
         let none = Vec::new();
@@ -1148,6 +1288,7 @@ impl View {
             list(args, "blocks", MAX_BLOCKS, "widok")?
         };
         let mut cx = Ctx {
+            ui,
             v: View::default(),
             ids: HashSet::new(),
             images: 0,
@@ -1190,7 +1331,7 @@ impl View {
 
     /// `view-patch`: podmienia bloki o tych samych `id` (także w zakładkach) i sprawdza cały widok od
     /// nowa – te same limity co przy otwarciu. Blok bez `id` albo spoza widoku – odmowa całości.
-    fn patched(&self, args: &Value) -> Result<View, String> {
+    fn patched(&self, args: &Value, ui: Option<&ViewUi>) -> Result<View, String> {
         let mut new = HashMap::new();
         for b in list(args, "blocks", MAX_BLOCKS, "zmiana widoku")? {
             let id = id_of(b, "id", "blok")?;
@@ -1203,7 +1344,7 @@ impl View {
         if let Some(id) = new.keys().next() {
             return Err(format!("zmiana widoku: brak bloku „{id}”"));
         }
-        View::parse(&source).map(|(_, v)| v)
+        View::parse_ui(&source, ui).map(|(_, v)| v)
     }
 
     /// Działanie z okna → dane `view-event`. Okno podaje `values` i jedno z: `field` (pole z
@@ -1380,9 +1521,25 @@ impl View {
 /// Otwarte widoki jednego właściciela – konta wtyczki sieci (sesja) albo wtyczki bez konta (skrypt JS, od
 /// 0.9.20). Bez stanu sesji: treść pokazuje i zamyka funkcja `show` podana przez program.
 #[derive(Debug, Default)]
-pub struct ViewSet(HashMap<String, View>);
+pub struct ViewSet {
+    open: HashMap<String, View>,
+    /// Kontrakt okien wtyczki (sekcja `ui` opisu dodatku); `None` – wtyczka go nie ma.
+    ui: Option<Arc<ViewUi>>,
+}
 
 impl ViewSet {
+    pub fn new(ui: Option<Arc<ViewUi>>) -> Self {
+        Self {
+            open: HashMap::new(),
+            ui,
+        }
+    }
+
+    /// Kontrakt po ponownym wczytaniu wtyczki (otwarte widoki zostają do następnej treści).
+    pub fn set_ui(&mut self, ui: Option<Arc<ViewUi>>) {
+        self.ui = ui;
+    }
+
     /// `view-open`, `view-patch` (od 0.9.20) i `view-close`. `show(widok, treść)` pokazuje treść w oknie
     /// programu (`None` – zamyka). Zwraca widok zamknięty z powodu limitu [`MAX_VIEWS`] – wtyczka
     /// dostaje o nim `view-closed`.
@@ -1394,7 +1551,7 @@ impl ViewSet {
     ) -> Result<Option<String>, String> {
         if name == "view-close" {
             let id = id_of(args, "view", "widok")?;
-            if self.0.remove(&id).is_some() {
+            if self.open.remove(&id).is_some() {
                 show(&id, None)?;
             }
             return Ok(None);
@@ -1402,30 +1559,33 @@ impl ViewSet {
         let (id, mut view) = if name == "view-patch" {
             let id = id_of(args, "view", "widok")?;
             // Użytkownik mógł właśnie zamknąć widok (`view-closed` w drodze) – zmiana przepada bez błędu.
-            let Some(old) = self.0.get(&id) else {
+            let Some(old) = self.open.get(&id) else {
                 return Ok(None);
             };
-            let view = old.patched(args)?;
+            let view = old.patched(args, self.ui.as_deref())?;
             (id, view)
         } else {
-            View::parse(args)?
+            View::parse_ui(args, self.ui.as_deref())?
         };
-        (view.opened, view.rev) = match self.0.get(&id) {
+        (view.opened, view.rev) = match self.open.get(&id) {
             Some(old) => (old.opened, old.rev + 1),
-            None => (self.0.values().map(|v| v.opened).max().unwrap_or(0) + 1, 1),
+            None => (
+                self.open.values().map(|v| v.opened).max().unwrap_or(0) + 1,
+                1,
+            ),
         };
         view.view["rev"] = json!(view.rev);
         // Ponad limit: zamyka się najstarszy widok wtyczki, a ona dostaje `view-closed`.
         let mut dropped = None;
-        if !self.0.contains_key(&id)
-            && self.0.len() >= MAX_VIEWS
+        if !self.open.contains_key(&id)
+            && self.open.len() >= MAX_VIEWS
             && let Some(old) = self
-                .0
+                .open
                 .iter()
                 .min_by_key(|(_, v)| v.opened)
                 .map(|(id, _)| id.clone())
         {
-            self.0.remove(&old);
+            self.open.remove(&old);
             let _ = show(&old, None);
             dropped = Some(old);
         }
@@ -1433,7 +1593,7 @@ impl ViewSet {
         // z powodu limitu wtyczka i tak musi się dowiedzieć.
         match show(&id, Some(&view.view)) {
             Ok(()) => {
-                self.0.insert(id, view);
+                self.open.insert(id, view);
                 Ok(dropped)
             }
             Err(e) if dropped.is_none() => Err(e),
@@ -1454,7 +1614,7 @@ impl ViewSet {
         window: &Value,
         mut show: impl FnMut(&str, Option<&Value>) -> Result<(), String>,
     ) -> Result<Option<String>, String> {
-        if let Some(v) = self.0.get(id) {
+        if let Some(v) = self.open.get(id) {
             show(id, Some(&v.view))?;
             return Ok(None);
         }
@@ -1468,15 +1628,15 @@ impl ViewSet {
     pub fn event(&mut self, name: &str, data: &Value) -> Option<Result<Value, String>> {
         let id = data.get("view").and_then(Value::as_str)?;
         if name == "view-closed" {
-            self.0.remove(id)?;
+            self.open.remove(id)?;
             return Some(Ok(json!({ "view": id })));
         }
-        Some(self.0.get(id)?.event(id, data))
+        Some(self.open.get(id)?.event(id, data))
     }
 
     /// Zapomina wszystkie widoki (koniec sesji albo wtyczki); zwraca ich identyfikatory.
     pub fn clear(&mut self) -> Vec<String> {
-        self.0.drain().map(|(id, _)| id).collect()
+        self.open.drain().map(|(id, _)| id).collect()
     }
 }
 
@@ -2104,9 +2264,12 @@ mod api3_views2 {
         assert_eq!(v.view["tabs"][0]["blocks"][0]["busy"], "wait");
         assert_eq!(v.view["tabs"][0]["blocks"][1]["buttons"][0]["busy"], "wait");
         let p = v
-            .patched(&json!({ "view": "s", "blocks": [
+            .patched(
+                &json!({ "view": "s", "blocks": [
                 { "kind": "list", "id": "m", "items": [{ "id": "ola", "label": "Ola" }] },
-                { "kind": "notice", "id": "info", "text": "nowy" }] }))
+                { "kind": "notice", "id": "info", "text": "nowy" }] }),
+                None,
+            )
             .unwrap();
         assert_eq!(p.view["blocks"][0]["kind"], "notice");
         assert!(p.view["tabs"][0]["blocks"][0].get("busy").is_none());
@@ -2120,8 +2283,11 @@ mod api3_views2 {
         );
         // Kolejna zmiana widzi poprzednią.
         assert!(
-            p.patched(&json!({ "blocks": [{ "kind": "text", "id": "info", "text": "x" }] }))
-                .is_ok()
+            p.patched(
+                &json!({ "blocks": [{ "kind": "text", "id": "info", "text": "x" }] }),
+                None
+            )
+            .is_ok()
         );
         for bad in [
             json!({}),
@@ -2131,7 +2297,7 @@ mod api3_views2 {
             json!({ "blocks": [{ "kind": "text", "id": "info" }, { "kind": "text", "id": "info" }] }),
             json!({ "blocks": [{ "kind": "buttons", "id": "info", "buttons": [{ "id": "go", "label": "drugi" }] }] }),
         ] {
-            assert!(v.patched(&bad).is_err(), "{bad}");
+            assert!(v.patched(&bad, None).is_err(), "{bad}");
         }
         assert!(view(json!([{ "kind": "text", "text": "a", "busy": "draw" }])).is_err());
     }
@@ -2158,8 +2324,11 @@ mod api3_views2 {
         .unwrap();
         assert!(v.event("s", &json!({ "action": "go" })).is_ok());
         assert!(
-            v.patched(&json!({ "blocks": [{ "kind": "divider", "id": "b" }] }))
-                .is_ok()
+            v.patched(
+                &json!({ "blocks": [{ "kind": "divider", "id": "b" }] }),
+                None
+            )
+            .is_ok()
         );
 
         let wizard = |step: Value| {
@@ -2192,7 +2361,10 @@ mod api3_views2 {
         );
         // Zmiana bloku wewnątrz karty w rzędzie.
         let p = v
-            .patched(&json!({ "blocks": [{ "kind": "text", "id": "t", "text": "b" }] }))
+            .patched(
+                &json!({ "blocks": [{ "kind": "text", "id": "t", "text": "b" }] }),
+                None,
+            )
             .unwrap();
         assert_eq!(p.view["blocks"][0]["blocks"][0]["blocks"][0]["text"], "b");
         let card = |inner: Value| json!({ "kind": "card", "blocks": [inner] });
@@ -2291,7 +2463,10 @@ mod api3_views2 {
             json!({ "mode": "own", "width": 1600, "height": 240, "icon": "logo" })
         );
         let p = v
-            .patched(&json!({ "blocks": [{ "kind": "text", "id": "t", "text": "y" }] }))
+            .patched(
+                &json!({ "blocks": [{ "kind": "text", "id": "t", "text": "y" }] }),
+                None,
+            )
             .unwrap();
         assert_eq!(p.view["window"], v.view["window"]);
         for tab in [
@@ -2339,5 +2514,115 @@ mod api3_views2 {
         })
         .unwrap();
         assert_eq!(last["title"], "Gotowe");
+    }
+}
+
+#[cfg(test)]
+mod api3_ui {
+    use super::*;
+
+    fn ui() -> ViewUi {
+        let c = json!({ "version": 1,
+            "variables": { "role": { "type": "color", "default": "red", "runtime": true },
+                "gap": { "type": "length", "default": "1px" } },
+            "parts": { "row": "" }, "states": { "active": "", "muted": "" },
+            "hooks": { "row": { "markers": { "label": "", "badge": "", "extra": "" } },
+                "reel": { "markers": { "text": "" } } } });
+        ViewUi {
+            plugin: "role".into(),
+            contract: plugin_ui::Contract::parse(c.to_string().as_bytes()).unwrap(),
+        }
+    }
+
+    fn view(block: Value, ui: Option<&ViewUi>) -> Result<Value, String> {
+        View::parse_ui(&json!({ "view": "s", "blocks": [block] }), ui)
+            .map(|(_, v)| v.view["blocks"][0].clone())
+    }
+
+    #[test]
+    fn api3_ui_parts_states_vars_and_hooks() {
+        let ui = ui();
+        let list = |it: Value| {
+            let mut o = json!({ "id": "a", "label": "Moderator", "badge": "3" });
+            o.as_object_mut()
+                .unwrap()
+                .extend(it.as_object().unwrap().clone());
+            json!({ "kind": "list", "id": "l", "items": [o] })
+        };
+        let b = view(
+            list(
+                json!({ "part": "row", "state": "active muted", "vars": { "role": "#AABBCC" },
+                "hook": "row", "markers": { "extra": "{{label}} <b>" } }),
+            ),
+            Some(&ui),
+        )
+        .unwrap();
+        let it = &b["items"][0];
+        assert_eq!(
+            (&it["part"], &it["state"]),
+            (&json!("role.row"), &json!("active muted"))
+        );
+        assert_eq!(it["vars"], json!({ "--px-role-role": "#aabbcc" }));
+        // Znaczniki: z pól elementu i z `markers`, zawsze dosłowny tekst.
+        assert_eq!(
+            it["values"],
+            json!({ "label": "Moderator", "badge": "3", "extra": "{{label}} <b>" })
+        );
+        for bad in [
+            json!({ "part": "inna" }),
+            json!({ "part": "role.row" }),
+            json!({ "state": "active zle" }),
+            json!({ "state": 1 }),
+            json!({ "vars": { "role": "red" } }),
+            json!({ "vars": { "role": "#aabbcc;x:y" } }),
+            json!({ "vars": { "gap": "2px" } }),
+            json!({ "vars": { "--hk-bg": "#aabbcc" } }),
+            json!({ "vars": [] }),
+            json!({ "hook": "brak" }),
+            json!({ "hook": "row", "markers": { "inny": "x" } }),
+            json!({ "hook": "row", "markers": { "extra": 1 } }),
+            json!({ "markers": { "extra": "x" } }),
+        ] {
+            assert!(view(list(bad.clone()), Some(&ui)).is_err(), "{bad}");
+        }
+        // Wtyczka bez kontraktu.
+        assert!(view(list(json!({ "part": "row" })), None).is_err());
+        assert!(view(list(json!({})), None).is_ok());
+        // Przycisk: część tak, hook nie.
+        let btn = |k: &str, v: &str| json!({ "kind": "buttons", "buttons": [{ "id": "a", "label": "A", k: v }] });
+        assert!(view(btn("part", "row"), Some(&ui)).is_ok());
+        assert!(view(btn("hook", "row"), Some(&ui)).is_err());
+    }
+
+    #[test]
+    fn api3_ui_busy_hook() {
+        let ui = ui();
+        let b = |busy: &str| json!({ "kind": "text", "id": "t", "text": "Szukam…", "busy": busy, "part": "row" });
+        let ok = view(b("reel"), Some(&ui)).unwrap();
+        assert_eq!(
+            (&ok["busy"], &ok["values"]),
+            (&json!("reel"), &json!({ "text": "Szukam…" }))
+        );
+        assert_eq!(view(b("wait"), Some(&ui)).unwrap()["busy"], "wait");
+        assert!(view(b("inne"), Some(&ui)).is_err());
+        assert!(view(json!({ "kind": "text", "text": "a", "busy": "reel" }), None).is_err());
+    }
+
+    /// `view-patch` sprawdza zmienione bloki z tym samym kontraktem.
+    #[test]
+    fn api3_ui_patch() {
+        let mut set = ViewSet::new(Some(Arc::new(ui())));
+        let mut last = Value::Null;
+        let mut act = |set: &mut ViewSet, name: &str, part: &str| {
+            let args = json!({ "view": "s", "blocks": [{ "kind": "text", "id": "t", "text": "x", "part": part }] });
+            set.action(name, &args, |_, v| {
+                last = v.cloned().unwrap_or_default();
+                Ok(())
+            })
+        };
+        assert!(act(&mut set, "view-open", "row").is_ok());
+        assert!(act(&mut set, "view-patch", "inna").is_err());
+        assert!(act(&mut set, "view-patch", "row").is_ok());
+        assert_eq!(last["blocks"][0]["part"], "role.row");
     }
 }

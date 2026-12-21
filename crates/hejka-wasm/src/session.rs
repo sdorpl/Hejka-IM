@@ -360,6 +360,8 @@ pub struct Config {
     pub lan: Vec<u16>,
     /// Zdolności rozmów sieci (`protocol.conversation`, od 0.9.5) – rodzaje węzłów akcji `channels`.
     pub conversation: Vec<String>,
+    /// Kontrakt okien wtyczki (sekcja `ui` opisu, od 0.9.20) – sprawdza widoki.
+    pub ui: Option<Arc<hejka_core::plugin_ui::ViewUi>>,
     /// Tylko testy: żądania HTTP wtyczki idą zwykłym TCP pod ten adres (serwer testowy usług),
     /// po tych samych sprawdzeniach adresu i hosta. Program – tylko w teście okna
     /// (`HEJKA_TEST_PLUGIN_HTTP` z osobnym katalogiem danych), zwykle `None`.
@@ -561,6 +563,7 @@ async fn run(
     events: mpsc::UnboundedSender<Event>,
 ) {
     let (sock_tx, mut sock_rx) = mpsc::channel(64);
+    let views = views::ViewSet::new(cfg.ui.clone());
     let mut s = Session {
         cfg,
         instance,
@@ -588,7 +591,7 @@ async fn run(
         transfers: HashMap::new(),
         file_grant: None,
         suggest_pending: None,
-        views: views::ViewSet::default(),
+        views,
         user_file: None,
         gesture: None,
         keys: keypair::Keys::default(),

@@ -15,3 +15,5 @@ serde_json.workspace = true
 base64 = "0.22"
 flate2 = "1"
 png = { version = "0.18", default-features = false }
+# Arkusze okien wtyczek (`plugin_css.rs`) – ta sama wersja co w drzewie zależności Tauri (MPL-2.0).
+cssparser = "0.36"

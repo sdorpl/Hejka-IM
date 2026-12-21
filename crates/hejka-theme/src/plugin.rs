@@ -1492,6 +1492,10 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
     }
     // `opens` (od 0.9.20) – poza `plugin`, żeby starszy program dodatek nadal przyjął (nieznane sekcje
     // pomija, a nieznane pole polecenia byłoby błędem).
+    // Kontrakt okien i wygląd domyślny (od 0.9.20) – błąd odrzuca paczkę; używa ich `Library::plugin_ui`.
+    if crate::plugin_ui::load(m, files)?.is_some() && raw.api < 3 {
+        return Err(bad("„ui” wymaga API w wersji 3"));
+    }
     if let Some(v) = m.section("opens") {
         opens(v, raw.api, &mut commands)?;
         if protocol.is_none() && !permissions.contains(&Permission::UiWindows) {

@@ -207,7 +207,7 @@ fn percent_decode(s: &str) -> String {
 pub fn addon_pending(addons: State<'_, Addons>) -> Option<PendingView> {
     let pending = lock(&addons.pending);
     let p = pending.as_ref()?;
-    let info = p.package.info();
+    let info = addons.lib.package_info(&p.package);
     let (files, bytes) = p.package.size();
     let replaces = addons
         .lib
@@ -677,6 +677,73 @@ pub fn skin_style(app: AppHandle, window: tauri::WebviewWindow) -> WindowStyle {
     }
 }
 
+/// Wygląd okien wtyczki `id` (od 0.9.20): domyślny z jej paczki i część bieżącej skórki. Okna pytają
+/// o niego przy otwarciu widoku i po zmianie skórki (także podglądzie kolorystyki).
+#[tauri::command]
+pub fn plugin_view_style(
+    app: AppHandle,
+    id: String,
+) -> Result<hejka_theme::plugin_ui::PluginStyle, String> {
+    if !is_valid_addon_id(&id) {
+        return Err("Niedozwolony identyfikator wtyczki".into());
+    }
+    let addons = app.state::<Addons>();
+    let Some(ui) = addons.lib.plugin_ui(&id).map_err(|e| e.to_string())? else {
+        return Ok(Default::default());
+    };
+    let settings = app.state::<AppState>().settings();
+    let system = settings.appearance.system;
+    let colors = addons.colors(settings.appearance.colors);
+    let skin = settings.skin;
+    let (style, _) = addons.cached_style((skin.clone(), system, colors), || {
+        load_window_style(&addons.lib, &skin, system, colors)
+    });
+    Ok(hejka_theme::plugin_ui::style(&ui, style.plugins.get(&id)).0)
+}
+
+/// „Zapisz kontrakt…” na stronie wtyczki: kontrakt okien (`ui-contract.json`) dla twórcy skórki.
+#[tauri::command]
+pub fn plugin_contract_save(app: AppHandle, id: String) -> Result<(), String> {
+    use crate::impexp::{Target, save_target};
+    use tauri_plugin_dialog::DialogExt;
+    if !is_valid_addon_id(&id) {
+        return Err("Niedozwolony identyfikator wtyczki".into());
+    }
+    let ui = app
+        .state::<Addons>()
+        .lib
+        .plugin_ui(&id)
+        .map_err(|e| e.to_string())?
+        .ok_or("Ta wtyczka nie ma kontraktu okien")?;
+    let body = serde_json::to_string_pretty(&ui.contract).map_err(|e| e.to_string())? + "\n";
+    let handle = app.clone();
+    app.dialog()
+        .file()
+        .set_title("Zapisz kontrakt okien")
+        .add_filter("Kontrakt okien (JSON)", &["json"])
+        .set_file_name(format!("{id}-ui-contract.json"))
+        .save_file(move |path| {
+            let Some(path) = path else { return };
+            // Zapis poza wątkiem okna dialogowego – na Androidzie czeka na Kotlina.
+            std::thread::spawn(move || {
+                let result = match save_target(path) {
+                    Some(Target::Path(p)) => hejka_core::store::write_atomic(&p, body.as_bytes())
+                        .map_err(|e| e.to_string()),
+                    Some(Target::Content(uri)) => {
+                        crate::platform::write_content_uri(&handle, &uri, &body)
+                    }
+                    None => Err("zapis do tego miejsca nie jest obsługiwany".to_owned()),
+                };
+                let text = match result {
+                    Ok(()) => "Zapisano kontrakt okien wtyczki".to_owned(),
+                    Err(e) => format!("Nie udało się zapisać kontraktu: {e}"),
+                };
+                let _ = handle.emit("notice", text);
+            });
+        });
+    Ok(())
+}
+
 /// Skórka dla okien: wczytana (wygląd systemowy – bez skórki) i przeliczona według kolorystyki.
 /// Problemy skórki idą w odpowiedzi `skin_style` (okno listy pokazuje je jako komunikaty): zdarzenie
 /// wysłane przy starcie przepadłoby, bo okno pyta o skórkę, zanim zacznie słuchać komunikatów.
@@ -1035,6 +1102,7 @@ mod tests {
             error: error.map(Into::into),
             previews: Vec::new(),
             suggests: Default::default(),
+            ui: None,
         };
         let emoticons = [
             info(Kind::Emoticons, "standard", None),

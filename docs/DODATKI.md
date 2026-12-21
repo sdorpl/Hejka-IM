@@ -257,6 +257,46 @@ Standard „2.6-modern” AQQ-RS – `Contacts/Body.htm`, `Item.htm`, `Group.htm
 - **Odporność.** Szablon zainstalowanej skórki, który uszkodzi się na dysku, zastępuje wbudowany (komunikat
   w oknie głównym); błąd przy budowie pojedynczej pozycji – ta pozycja z szablonu wbudowanego.
 
+### Okna wtyczek w skórkach (od programu 0.9.20)
+
+Wtyczka może wystawić **kontrakt swoich okien** (`ui-contract.json`): zmienne, części, stany i hooki – fragmenty, które
+skórka może zbudować po swojemu. Zobaczysz go w oknie „Dodatki” na stronie wtyczki, „Dla twórców skórek”; „Zapisz
+kontrakt…” daje plik. Skórka odpowiada sekcją najwyższego poziomu `plugins` – **obok** `skin`, bo starszy program
+nieznane sekcje pomija, a nieznane pole w `skin` odrzuca:
+
+```json
+"plugins": {
+  "panel": {
+    "contract": 1,
+    "sheet": "wtyczki/panel.css",
+    "templates": { "role-row": "wtyczki/rola.html" },
+    "variables": { "role-bg": "#13283d", "role-gap": "12px" }
+  }
+}
+```
+
+- Klucz to identyfikator wtyczki, `contract` – wersja jej kontraktu, dla której robiłeś skórkę. Wtyczki, której
+  użytkownik nie ma, program nie szuka.
+- **Zmienne** podajesz krótką nazwą; w arkuszu to `var(--px-<wtyczka>-<nazwa>)`. Rodzaje: `color`, `length`, `number`,
+  `font`, `image` (`url(plik.png)` z paczki skórki). Zła wartość jest pomijana z ostrzeżeniem.
+- **Arkusz** celuje w `[data-hk-part="<wtyczka>.<część>"]`, `[data-hk-state~="<stan>"]`, `[data-hk-view="<widok>"]`
+  i własne klasy `sk-…` z szablonów. Program sam ogranicza go do okien tej wtyczki, a jego reguły wygrywają
+  z jej wyglądem domyślnym – `!important` nie jest potrzebne. Części spoza kontraktu – ostrzeżenie w instalatorze.
+- **Szablony** hooków – te same zasady co wyżej („Szablony HTML”); znaczniki, miejsca (`content`, `image`, `toggle`,
+  `menu`, `handle`) i akcje (`select`, `menu`, `toggle`, `open`) podaje kontrakt. Bez wymaganego znacznika albo
+  z nieznanym – przy tej samej wersji kontraktu instalator odrzuca skórkę, przy innej szablon jest pomijany i widać
+  wygląd wtyczki.
+- **Animacje**: `@keyframes <wtyczka>-…`, do 10 s i 20 powtórzeń; bez końca (`infinite`) tylko w selektorze
+  z `[data-hk-busy]` (czekanie). Przy ograniczeniu ruchu w systemie program je wyłącza.
+
+Przykład: `docs/przyklady/nocny-granat/` ubiera okno przykładowej wtyczki „Panel klubu” z SDK. Podgląd bez
+instalowania – ze skórką i bez niej:
+
+```bash
+UI=../Hejka-IM-SDK/examples/panel SKIN=moja-skorka tools/view-preview/shot.sh widok.json zrzut.png
+hejka-view-check --ui ../Hejka-IM-SDK/examples/panel --skin moja-skorka   # same ostrzeżenia i błędy
+```
+
 <!-- kontrakt:początek -->
 ### Kontrakt skórek (wersja 1)
 
@@ -489,13 +529,16 @@ włączone)), `.retracted` (wiadomość wycofana przez nadawcę (XEP-0424; zamia
 tej samej osoby (do 5 minut)), `.mobile` (ekran dotykowy (na <html>)), `[data-status]` (stan: available, chatty, away,
 extended_away, busy, unavailable, connecting), `[data-hk-window]` (okno (na <html>), nazwy z „windows”),
 `[data-hk-appearance]` (wygląd systemowy (na <html>) – arkusz skórki wtedy nie działa), `.found` (wiadomość znaleziona
-(Historia)), `[data-hk-skeleton]` (okno ma szkielet ze skórki (na <html>)), `[data-hk-frame]` (okno ma własną ramkę
-skórki (na <html>)), `[data-hk-active]` (okno aktywne: true, false (na <html>, przy własnej ramce)),
-`[data-hk-maximized]` (okno zmaksymalizowane (na <html>, przy własnej ramce)), `[data-hk-transparent]` (ramka
-przezroczysta: tło <html> przezroczyste (na <html>, skin.frame_transparent przy własnej ramce)), `[data-hk-shadow]`
-(okno z cieniem ramki (na <html>, skin.frame_shadow); --hk-sh – margines cienia w px (0 po maksymalizacji)),
-`[data-hk-avatar]` (kształt awatarów (na <html>): square, circle (skin.avatar)), `.nick-N` (kolor pseudonimu w pokoju:
-.nick-1 … .nick-24), `[data-hk-main-style]` (styl okna głównego (na <html>): normal, compact),
+(Historia)), `[data-hk-plugin]` (okno widoku wtyczki: identyfikator dodatku (skórka celuje w nie sekcją „plugins”, od
+0.9.20)), `[data-hk-view]` (widok wtyczki (razem z data-hk-plugin)), `[data-hk-part]` (część z kontraktu okien wtyczki
+(wtyczka.nazwa)), `[data-hk-state]` (stany z kontraktu okien wtyczki (rozdzielone odstępem)), `[data-hk-busy]`
+(czekanie na wtyczkę (tylko tu animacje bez końca)), `[data-hk-skeleton]` (okno ma szkielet ze skórki (na <html>)),
+`[data-hk-frame]` (okno ma własną ramkę skórki (na <html>)), `[data-hk-active]` (okno aktywne: true, false (na <html>,
+przy własnej ramce)), `[data-hk-maximized]` (okno zmaksymalizowane (na <html>, przy własnej ramce)),
+`[data-hk-transparent]` (ramka przezroczysta: tło <html> przezroczyste (na <html>, skin.frame_transparent przy własnej
+ramce)), `[data-hk-shadow]` (okno z cieniem ramki (na <html>, skin.frame_shadow); --hk-sh – margines cienia w px (0 po
+maksymalizacji)), `[data-hk-avatar]` (kształt awatarów (na <html>): square, circle (skin.avatar)), `.nick-N` (kolor
+pseudonimu w pokoju: .nick-1 … .nick-24), `[data-hk-main-style]` (styl okna głównego (na <html>): normal, compact),
 `[data-hk-compact-menu]` (układ menu kompaktowego (na <html>): tabs, submenus), `[data-icon]` (ikona przed elementem
 (::before): nazwa z „Ikony”, obrazek w zmiennej --hk-icon-<nazwa>), `[data-hk-opt-avatars]` (opcja awatarów na liście
 (na <html>): off, always, selected), `[data-hk-opt-empty-avatars]` (puste awatary (na <html>): show, hide),

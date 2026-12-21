@@ -510,7 +510,9 @@ impl<'a> Parser<'a> {
                 .find("}}")
                 .ok_or_else(|| self.err("niezamknięty znacznik {{"))?;
             let name = after[..close].trim();
-            if !self.spec.markers.contains_key(name) {
+            let known = self.spec.markers.contains_key(name)
+                || (self.spec.any_marker && hejka_core::plugin_ui::is_name(name));
+            if !known {
                 return Err(self.err(format!("nieznany znacznik {{{{{name}}}}}")));
             }
             self.markers += 1;

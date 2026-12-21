@@ -229,6 +229,15 @@ impl Recolor {
         for tree in out.templates.values_mut() {
             self.node(tree);
         }
+        for p in out.plugins.values_mut() {
+            for (_, value) in &mut p.variables {
+                *value = self.css_value(value);
+            }
+            p.sheet.css = self.css(&p.sheet.css);
+            for tree in p.templates.values_mut() {
+                self.node(tree);
+            }
+        }
         out
     }
 

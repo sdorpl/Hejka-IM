@@ -12,6 +12,8 @@ pub mod emoticons;
 pub mod icons;
 pub mod library;
 pub mod plugin;
+pub mod plugin_css;
+pub mod plugin_ui;
 pub mod recolor;
 pub mod skin;
 pub mod skin_options;

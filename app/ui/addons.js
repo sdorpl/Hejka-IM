@@ -166,7 +166,37 @@ function renderPlugin(a, p) {
       (a.xmpp || []).length ? h("div", { class: "meta" }, `Rozszerzenia XMPP: ${a.xmpp.join(", ")}`) : "",
       elsewhere.length ? h("div", { class: "meta" }, `Polecenia w oknach: ${elsewhere
         .map((c) => `${c.label} (${PLACES[c.place]})`).join(", ")}`) : ""),
+    a.ui ? contractCard(a) : "",
   );
+}
+
+const VAR_TYPES = { color: "kolor", length: "długość", number: "liczba", font: "czcionka", image: "obrazek" };
+/** „Dla twórców skórek” (od 0.9.20): kontrakt okien wtyczki – co skórka może zmienić sekcją `plugins`. Szablon Lit,
+ *  bo pojemnik jest odnawiany razem ze stroną; napisy pochodzą z paczki. */
+function contractCard(a) {
+  const box = h("div", { class: "contract" });
+  const { html, nothing } = Lit;
+  const c = a.ui;
+  const rows = (title, map, name, extra) => {
+    const all = Object.entries(map || {});
+    return all.length ? html`<div class="group">${title}</div><dl class="facts contract-list">${all.map(([k, v]) => html`<dt><code>${name(k)}</code></dt>
+      <dd>${typeof v === "string" ? v : v.description}${extra ? extra(v) : nothing}</dd>`)}</dl>` : nothing;
+  };
+  const names = (o) => Object.keys(o || {});
+  const variable = (v) => html`<div class="meta">${VAR_TYPES[v.type] || v.type}, domyślnie <code>${v.default}</code>${v.runtime
+    ? " – wartość podaje też wtyczka" : ""}</div>`;
+  const hook = (v) => html`<div class="meta">${[
+    ["znaczniki", names(v.markers).map((m) => `{{${m}}}`)], ["miejsca", names(v.slots)], ["akcje", names(v.actions)], ["wymagane", v.required || []],
+  ].filter(([, l]) => l.length).map(([t, l]) => `${t}: ${l.join(", ")}`).join("; ")}</div>`;
+  Lit.render(html`<details class="card more"><summary>Dla twórców skórek</summary>
+    <div class="meta">Wersja kontraktu okien: ${c.version}. Skórka zmienia te okna sekcją „plugins” opisu dodatku.</div>
+    ${rows("Zmienne", c.variables, (k) => `--px-${a.id}-${k}`, variable)}
+    ${rows("Części", c.parts, (k) => `${a.id}.${k}`)}
+    ${rows("Stany", c.states, (k) => k)}
+    ${rows("Hooki (szablony)", c.hooks, (k) => k, hook)}
+    <button type="button" class="button action" @click=${() => invoke("plugin_contract_save", { id: a.id }).catch(notice)}>Zapisz kontrakt…</button>
+  </details>`, box);
+  return box;
 }
 
 async function runCommand(a, c) {

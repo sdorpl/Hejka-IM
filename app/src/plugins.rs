@@ -306,6 +306,17 @@ pub struct Plugins {
     windows: Mutex<HashMap<String, PluginWindows>>,
 }
 
+/// Kontrakt okien zainstalowanej wtyczki; brak albo uszkodzony – `None` (paczkę sprawdziła instalacja).
+pub fn view_ui(lib: &Library, id: &str) -> Option<std::sync::Arc<hejka_core::plugin_ui::ViewUi>> {
+    match lib.plugin_ui(id) {
+        Ok(ui) => ui.map(|u| std::sync::Arc::new(u.view_ui())),
+        Err(e) => {
+            eprintln!("Hejka IM: wtyczka {id}: {e}");
+            None
+        }
+    }
+}
+
 /// Okno (`dialog`) i widoki jednej wtyczki JS – jak w sesji wtyczki sieci.
 #[derive(Default)]
 struct PluginWindows {
@@ -317,6 +328,14 @@ struct PluginWindows {
 }
 
 impl PluginWindows {
+    /// Okna wtyczki z kontraktem okien (sekcja `ui` opisu) – nim sprawdzane są jej widoki.
+    fn new(lib: &Library, id: &str) -> Self {
+        Self {
+            views: hejka_wasm::session::ViewSet::new(view_ui(lib, id)),
+            ..Self::default()
+        }
+    }
+
     /// Czy `dialog` może się pokazać: nowe okno tylko po zamknięciu poprzedniego, ten sam `request` –
     /// odświeżenie.
     fn dialog_free(&self, request: u32) -> Result<(), String> {
@@ -3481,7 +3500,9 @@ fn window_action(app: &AppHandle, id: &str, name: &str, args: &Value) -> Result<
         if !plugins.record(id).is_some_and(|r| r.enabled) {
             return Err("Wtyczka nie jest włączona".into());
         }
-        let w = windows.entry(id.to_owned()).or_default();
+        let w = windows
+            .entry(id.to_owned())
+            .or_insert_with(|| PluginWindows::new(&plugins.lib, id));
         match name {
             "dialog" => {
                 let d = hejka_wasm::Dialog::parse(args)?;
@@ -3539,7 +3560,7 @@ fn open_placeholder(app: &AppHandle, id: &str, opens: &hejka_theme::plugin::Open
     let name = plugin_name(&plugins, id);
     let r = lock(&plugins.windows)
         .entry(id.to_owned())
-        .or_default()
+        .or_insert_with(|| PluginWindows::new(&plugins.lib, id))
         .views
         .placeholder(&opens.view, title, &json!(opens.window), |v, content| {
             crate::protocols::view_set(app, &owner, id, &name, v, content)

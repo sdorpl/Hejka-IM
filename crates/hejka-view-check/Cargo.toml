@@ -1,0 +1,13 @@
+[package]
+name = "hejka-view-check"
+description = "Hejka IM – sprawdzanie widoków i wyglądu okien wtyczek (narzędzie SDK)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+hejka-theme = { path = "../hejka-theme" }
+hejka-wasm = { path = "../hejka-wasm" }
+serde_json.workspace = true

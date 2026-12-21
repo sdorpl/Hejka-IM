@@ -2379,10 +2379,20 @@ name = "hejka-theme"
 version = "0.9.19"
 dependencies = [
  "base64 0.22.1",
+ "cssparser",
  "flate2",
  "hejka-core",
  "png 0.18.1",
  "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "hejka-view-check"
+version = "0.9.19"
+dependencies = [
+ "hejka-theme",
+ "hejka-wasm",
  "serde_json",
 ]
 

@@ -52,6 +52,9 @@ pub struct TemplateSpec {
     /// Szkielet okna: miejsca nieobowiązkowe (bez nich program wstawia element w swoje miejsce).
     #[serde(default)]
     pub optional: Vec<String>,
+    /// Dowolna poprawna nazwa znacznika – szablon skórki dla okien wtyczki, zanim znany jest jej kontrakt.
+    #[serde(skip)]
+    pub any_marker: bool,
 }
 
 /// Rodzaj ikony: stan (kolorowy obrazek) albo akcja (maska w kolorze tekstu).

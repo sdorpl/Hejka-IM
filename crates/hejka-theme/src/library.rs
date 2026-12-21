@@ -68,6 +68,9 @@ pub struct AddonInfo {
     /// Skórka: polecane zestawy emotikon i dźwięków (`skin.suggests`).
     #[serde(skip_serializing_if = "skin::Suggests::is_empty")]
     pub suggests: skin::Suggests,
+    /// Wtyczka: kontrakt okien (sekcja `ui`, od 0.9.20) – strona „Dla twórców skórek”.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ui: Option<hejka_core::plugin_ui::Contract>,
 }
 
 impl AddonInfo {
@@ -91,15 +94,21 @@ impl AddonInfo {
             error: None,
             previews: Vec::new(),
             suggests: skin::Suggests::default(),
+            ui: None,
         }
     }
 
-    /// Opis z wynikiem próbnego wczytania (błąd albo uprawnienia wtyczki).
-    fn checked(m: &Manifest, files: &dyn Files) -> Self {
+    /// Opis z wynikiem próbnego wczytania (błąd albo uprawnienia wtyczki); `lib` – zainstalowane wtyczki,
+    /// z których kontraktami porównuje się skórkę.
+    fn checked(m: &Manifest, files: &dyn Files, lib: Option<&Library>) -> Self {
         let mut info = Self::from_manifest(m);
         if m.kind == Kind::Plugin {
             match plugin::load(m, files) {
                 Ok((p, _)) => {
+                    info.ui = crate::plugin_ui::load(m, files)
+                        .ok()
+                        .flatten()
+                        .map(|u| u.contract);
                     info.permissions = p.permissions;
                     info.links = p.links.iter().map(|l| l.label()).collect();
                     info.xmpp = p.xmpp.clone();
@@ -133,6 +142,9 @@ impl AddonInfo {
             match skin::load(m, files) {
                 Ok(style) => {
                     info.warnings = skin_warnings(&style);
+                    if let Some(lib) = lib {
+                        info.warnings.extend(lib.plugin_warnings(&style));
+                    }
                     info.previews = style.previews.into_keys().collect();
                     info.suggests = style.suggests;
                 }
@@ -172,6 +184,7 @@ impl AddonInfo {
             error: None,
             previews: Vec::new(),
             suggests: skin::Suggests::default(),
+            ui: None,
         }
     }
 }
@@ -249,7 +262,7 @@ impl Package {
     }
 
     pub fn info(&self) -> AddonInfo {
-        AddonInfo::checked(&self.manifest, self)
+        AddonInfo::checked(&self.manifest, self, None)
     }
 
     /// Liczba plików i ich łączny rozmiar.
@@ -281,6 +294,34 @@ impl Files for DirFiles {
         let data = fs::read(&path).ok()?;
         (data.len() <= max).then_some(data)
     }
+}
+
+/// Dodatek w katalogu roboczym autora (narzędzia SDK) – sprawdzany jak zainstalowany.
+fn open_dir(dir: &Path, kind: Kind) -> Result<(Manifest, DirFiles), Error> {
+    let files = DirFiles(dir.to_path_buf());
+    let bytes = files
+        .read(MANIFEST, MAX_MANIFEST_BYTES)
+        .ok_or_else(|| Error::Package(format!("brak pliku {MANIFEST} w {}", dir.display())))?;
+    let m = Manifest::parse(&bytes)?;
+    if m.kind != kind {
+        return Err(Error::Package(format!(
+            "{}: inny rodzaj dodatku",
+            dir.display()
+        )));
+    }
+    Ok((m, files))
+}
+
+/// Kontrakt okien i wygląd domyślny wtyczki z katalogu roboczego autora.
+pub fn plugin_ui_from_dir(dir: &Path) -> Result<Option<crate::plugin_ui::PluginUi>, Error> {
+    let (m, files) = open_dir(dir, Kind::Plugin)?;
+    crate::plugin_ui::load(&m, &files)
+}
+
+/// Skórka z katalogu roboczego autora.
+pub fn skin_from_dir(dir: &Path) -> Result<Style, Error> {
+    let (m, files) = open_dir(dir, Kind::Skin)?;
+    skin::load(&m, &files)
 }
 
 /// Katalog dodatków.
@@ -359,7 +400,7 @@ impl Library {
                     continue;
                 }
                 let info = match self.load_manifest(kind, &name) {
-                    Ok((m, files)) => AddonInfo::checked(&m, &files),
+                    Ok((m, files)) => AddonInfo::checked(&m, &files, Some(self)),
                     Err(Error::NotFound) => continue,
                     Err(e) => AddonInfo {
                         kind,
@@ -380,6 +421,7 @@ impl Library {
                         error: Some(e.to_string()),
                         previews: Vec::new(),
                         suggests: skin::Suggests::default(),
+                        ui: None,
                     },
                 };
                 out.push(info);
@@ -391,7 +433,7 @@ impl Library {
                     continue;
                 }
                 let mut info = match bundled::skin(id) {
-                    Some(Ok((m, files))) => AddonInfo::checked(&m, &files),
+                    Some(Ok((m, files))) => AddonInfo::checked(&m, &files, Some(self)),
                     Some(Err(e)) => {
                         let mut info = AddonInfo::builtin(kind);
                         info.id = id.to_owned();
@@ -465,6 +507,15 @@ impl Library {
                 m.name
             )));
         }
+        if m.kind == Kind::Skin {
+            for (id, part) in &skin::load(m, pkg)?.plugins {
+                if let Ok(Some(ui)) = self.plugin_ui(id)
+                    && let Some(e) = crate::plugin_ui::template_error(&ui, part)
+                {
+                    return Err(Error::Package(e));
+                }
+            }
+        }
         let kind_dir = self.kind_dir(m.kind);
         fs::create_dir_all(&kind_dir).map_err(|e| io(e, &kind_dir))?;
         let stamp = format!(
@@ -521,7 +572,7 @@ impl Library {
         if let Ok(d) = fs::File::open(kind_dir) {
             let _ = d.sync_all();
         }
-        Ok(AddonInfo::checked(m, &DirFiles(target)))
+        Ok(AddonInfo::checked(m, &DirFiles(target), Some(self)))
     }
 
     /// Usuwa zainstalowany dodatek.
@@ -619,6 +670,29 @@ impl Library {
     ) -> Result<std::collections::BTreeMap<String, (&'static str, Vec<u8>)>, Error> {
         let (m, files) = self.load_manifest(Kind::Plugin, id)?;
         plugin::load_own_icons(&m, &files)
+    }
+
+    /// Kontrakt okien i wygląd domyślny wtyczki (sekcja `ui`, od 0.9.20); `None` – wtyczka go nie ma.
+    pub fn plugin_ui(&self, id: &str) -> Result<Option<crate::plugin_ui::PluginUi>, Error> {
+        let (m, files) = self.load_manifest(Kind::Plugin, id)?;
+        crate::plugin_ui::load(&m, &files)
+    }
+
+    /// Opis paczki z uwagami o oknach zainstalowanych wtyczek (instalator).
+    pub fn package_info(&self, pkg: &Package) -> AddonInfo {
+        AddonInfo::checked(&pkg.manifest, pkg, Some(self))
+    }
+
+    /// Czego skórka nie zmieni w oknach zainstalowanych wtyczek; wtyczka, której nie ma, jest pomijana.
+    fn plugin_warnings(&self, style: &Style) -> Vec<String> {
+        let mut out = Vec::new();
+        for (id, part) in &style.plugins {
+            if let Ok(Some(ui)) = self.plugin_ui(id) {
+                let (_, notes) = crate::plugin_ui::style(&ui, Some(part));
+                out.extend(notes.iter().map(|n| format!("Okna wtyczki „{id}”: {n}.")));
+            }
+        }
+        out
     }
 
     /// Wtyczka WASM: opis, część wtyczki i bajty modułu.
@@ -850,5 +924,54 @@ mod tests {
         lib.cleanup();
         assert!(!lib.root().join("skins/.work-x").exists());
         let _ = fs::remove_dir_all(lib.root());
+    }
+
+    /// Skórka z częścią dla okien wtyczki: bez wtyczki – bez uwag, z nią – uwagi albo odmowa.
+    #[test]
+    fn api3_ui_skin_and_installed_plugin() {
+        let root = temp("okna-wtyczki");
+        let lib = Library::new(&root);
+        let pack = |files: &[(&str, &str)]| {
+            let list: Vec<(&str, &[u8])> = files.iter().map(|(p, d)| (*p, d.as_bytes())).collect();
+            Package::read(&zip::write(&list, true)).unwrap()
+        };
+        let skin = |template: &str| {
+            pack(&[
+                (
+                    MANIFEST,
+                    r#"{"format":1,"kind":"skin","id":"s","name":"S","skin":{"variables":{"--hk-bg":"red"}},
+                    "plugins":{"p":{"sheet":"p.css","templates":{"row":"row.html"}}}}"#,
+                ),
+                ("p.css", "[data-hk-part=\"p.brak\"] { margin: 0 }"),
+                ("row.html", template),
+            ])
+        };
+        assert!(
+            lib.install(&skin("<div>{{inny}}</div>"))
+                .unwrap()
+                .warnings
+                .is_empty()
+        );
+        let plugin = pack(&[
+            (
+                MANIFEST,
+                r#"{"format":1,"kind":"plugin","id":"p","name":"P","plugin":{"api":3,"script":"p.js"},
+                "ui":{"contract":"c.json"}}"#,
+            ),
+            ("p.js", "1"),
+            (
+                "c.json",
+                r#"{"version":1,"hooks":{"row":{"markers":{"label":""},"required":["label"]}}}"#,
+            ),
+        ]);
+        assert_eq!(lib.install(&plugin).unwrap().ui.unwrap().version, 1);
+        assert_eq!(lib.plugin_ui("p").unwrap().unwrap().contract.hooks.len(), 1);
+        let bad = skin("<div>{{inny}}</div>");
+        assert!(lib.install(&bad).is_err());
+        assert_eq!(lib.package_info(&bad).warnings.len(), 2);
+        let ok = lib.install(&skin("<div>{{label}}</div>")).unwrap();
+        assert_eq!(ok.warnings.len(), 1, "{:?}", ok.warnings);
+        assert_eq!(lib.skin("s").unwrap().plugins.len(), 1);
+        let _ = fs::remove_dir_all(root);
     }
 }

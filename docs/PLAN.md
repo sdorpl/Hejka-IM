@@ -1236,22 +1236,22 @@ da się zmienić – deklaruje zmienne i hooki (miejsca na szablony), czyli wła
 programu (etap 5b: zmienne `--hk-*`, części, stany, szablony `{{znacznik}}`, `<hk-slot>`, `data-hk-action`) –
 te same zasady bezpieczeństwa: bez skryptów, ścisły podzbiór HTML i CSS sprawdzany w `hejka-theme`.
 
-- ☐ **E1 – kontrakt okien wtyczki:** w manifeście sekcja najwyższego poziomu `ui` (zgodność wstecz – starszy program
+- ✅ **E1 – kontrakt okien wtyczki:** w manifeście sekcja najwyższego poziomu `ui` (zgodność wstecz – starszy program
   ją pomija) z plikiem `ui-contract.json` w paczce: `version` (liczba, podnoszona przy zmianach niezgodnych),
   `variables`, `parts`, `states`, `hooks`. Nazwy w przestrzeni wtyczki: zmienna `--px-<wtyczka>-<nazwa>`, część
   i hook `<wtyczka>.<nazwa>` – nie kolidują z programem ani z inną wtyczką. Rdzeń sprawdza przy instalacji (limity:
   64 zmienne, 64 części, 32 hooki; nazwy `[a-z0-9-]`); błąd – odmowa instalacji z nazwą pola.
-- ☐ **E2 – zmienne:** każda z typem (`color`, `length`, `number`, `font`, `image` – obrazek z paczki skórki),
+- ✅ **E2 – zmienne:** każda z typem (`color`, `length`, `number`, `font`, `image` – obrazek z paczki skórki),
   wartością domyślną i opisem dla twórcy skórki; domyślne mogą odwoływać się do zmiennych programu
   (`var(--hk-accent)`), więc bez skórki okno wtyczki pasuje do bieżącej kompozycji. Wtyczka może ustawić **wartość
   w czasie działania** tylko dla zmiennych oznaczonych `runtime: true` – pole `vars` w bloku albo elemencie
   (`view-open`/`view-patch`, np. kolor roli w wierszu); rdzeń sprawdza typ (kolor `#rrggbb`, długość w `px`/`em`
   w granicach), nic poza wartością zmiennej.
-- ☐ **E3 – części i stany:** blok albo element widoku może mieć `part` (nazwa z kontraktu wtyczki) i `state`
+- ✅ **E3 – części i stany:** blok albo element widoku może mieć `part` (nazwa z kontraktu wtyczki) i `state`
   (np. `active`, `muted`, `danger`); okno dodaje `data-hk-part` i `data-hk-state`, a całe okno widoku –
   `data-hk-plugin="<wtyczka>"` i `data-hk-view="<view>"`. Skórka celuje tylko w części z kontraktu – reguły spoza
   niego instalator zgłasza (jak dziś `AddonInfo.warnings`).
-- ☐ **E4 – hooki (miejsca na szablony):** hook to nazwany fragment okna, który kompozycja może zastąpić własnym
+- ✅ **E4 – hooki (miejsca na szablony):** hook to nazwany fragment okna, który kompozycja może zastąpić własnym
   szablonem – np. `discord.role-row` (wiersz roli), `discord.server-header` (karta serwera), `discord.channel-row`.
   Wtyczka deklaruje dla hooka **znaczniki** (`{{label}}`, `{{badge}}`, `{{color}}`… – zawsze tekst ze znakami
   ucieczki), **wymagane** znaczniki, dozwolone **akcje** (`data-hk-action`: `select`, `menu`, `toggle`, `open` –
@@ -1259,23 +1259,24 @@ te same zasady bezpieczeństwa: bez skryptów, ścisły podzbiór HTML i CSS spr
   program (przełącznik, menu „⋮”, obrazek). W widoku element listy/bloku wskazuje hook polem `hook`. Bez szablonu
   w skórce – wbudowany wygląd programu (ten sam co bez hooka). Budowa przez `Hejka.fragment()` z drzewa
   sprawdzonego w rdzeniu – bez `innerHTML`; limity jak szablonów skórek (16 KiB, głębokość 32, 512 węzłów).
-- ☐ **E5 – domyślny wygląd od twórcy wtyczki (opcjonalnie):** paczka wtyczki może mieć `ui/default.css` i szablony
+- ✅ **E5 – domyślny wygląd od twórcy wtyczki (opcjonalnie):** paczka wtyczki może mieć `ui/default.css` i szablony
   domyślne hooków. CSS sprawdzany tym samym walidatorem co arkusze skórek (bez `@import`, `url()` tylko do plików
   paczki, selektory tylko z częściami i stanami wtyczki, zawsze w zasięgu `[data-hk-plugin="<wtyczka>"]`).
   Kolejność: CSS programu → domyślny wtyczki → skórka; skórka zawsze wygrywa.
   Animacje: dozwolone `@keyframes`, `animation`, `transition` (także w arkuszach skórek dla okien wtyczek); czas
   pojedynczej animacji do 10 s, nieskończone (`infinite`) tylko w części z `busy`; `prefers-reduced-motion` –
   program wyłącza animacje wtyczek.
-- ☐ **E6 – po stronie skórki:** w `addon.json` skórki sekcja `skin.plugins` – `"<wtyczka>": {contract: <wersja>,
+- ✅ **E6 – po stronie skórki:** w `addon.json` skórki sekcja najwyższego poziomu `plugins` (nie `skin.plugins`: starszy
+  program odrzuca nieznane pola `skin`) – `"<wtyczka>": {contract: <wersja>,
   sheet: "plik.css", templates: {"<hook>": "plik.html"}, variables: {…}}`. Brak wtyczki na komputerze – część
   pomijana bez błędu; wyższa wersja kontraktu wtyczki niż w skórce – ostrzeżenie w „Dodatkach” i wygląd domyślny
   dla hooków, których skórka nie zna; usunięty hook – jego szablon pomijany. Zmiana skórki przełącza też okna wtyczek
   na żywo (jak podgląd kolorystyki od 0.9.9).
-- ☐ **E7 – dla twórców skórek:** w „Dodatkach” na stronie wtyczki zakładka „Dla skórek” – lista zmiennych z typem,
+- ✅ **E7 – dla twórców skórek:** w „Dodatkach” na stronie wtyczki zakładka „Dla skórek” – lista zmiennych z typem,
   wartością domyślną i opisem, części, stany i hooki ze znacznikami; „Zapisz kontrakt…” do pliku. W `DODATKI.md`
   rozdział „Okna wtyczek w skórkach”; skórka wzorcowa dostaje przykład dla wtyczki przykładowej z SDK. Podgląd
   w SDK (D1) wczytuje skórkę i pokazuje okno wtyczki ze skórką i bez niej.
-- ☐ **E8 – dla twórców wtyczek:** w SDK `ui-contract.json` w przykładach (D4), `hejka-view-check` (D2) sprawdza też
+- ✅ **E8 – dla twórców wtyczek:** w SDK `ui-contract.json` w przykładach (D4), `hejka-view-check` (D2) sprawdza też
   kontrakt i to, że widok używa tylko zadeklarowanych części, stanów, hooków i zmiennych; `hejka-ui` (D3) daje typy
   z nazwami z kontraktu. Przewodnik: co wystawiać (kolory i odstępy – zawsze; hooki – dla powtarzalnych wierszy
   i nagłówków), jak zmieniać wersję kontraktu bez psucia skórek.
@@ -1283,6 +1284,11 @@ te same zasady bezpieczeństwa: bez skryptów, ścisły podzbiór HTML i CSS spr
   części – ostrzeżenie, szablon bez wymaganego znacznika – odmowa, wartości ze znakami ucieczki – także `{{`
   w danych sieci), `vars` z niedozwoloną wartością – odrzucone, okno bez skórki i ze skórką (zrzuty komputer
   i telefon), zmiana skórki na żywo, starszy program z nowym dodatkiem i odwrotnie.
+
+- **Zrobione (2026-12-21):** `hejka-core::plugin_ui` (kontrakt, wartości), `hejka-theme::{plugin_css, plugin_ui}` (CSS
+  przez `cssparser`, zasięg, szablony, sekcje `ui` i `plugins`), `View::parse_ui`, `plugin_view_style`, karta „Dla twórców
+  skórek”, osobna skrzynka `hejka-view-check` (`--ui`, `--skin`, `--style`), podgląd ze skórką i bez, przykład „Panel
+  klubu” z SDK ubrany w skórce „Nocny granat”. W CSS wtyczki `position` tylko `static`, `relative`, `absolute`.
 
 #### Kolejność i zgodność
 

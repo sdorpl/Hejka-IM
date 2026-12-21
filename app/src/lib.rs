@@ -484,6 +484,8 @@ pub fn run() {
             protocols::plugin_views,
             protocols::plugin_view_event,
             protocols::plugin_view_close,
+            addons::plugin_view_style,
+            addons::plugin_contract_save,
             services::account_password_change,
             services::service_query,
             services::service_submit,

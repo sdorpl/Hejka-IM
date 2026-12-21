@@ -1,0 +1,6 @@
+/* Okna wtyczki przykładowej „Panel klubu” z SDK (sekcja `plugins` w addon.json) – części, stany i zmienne z jej kontraktu. */
+[data-hk-part="panel.role"] { border-left: 3px solid var(--px-panel-role-color); border-radius: 0; }
+.sk-rola { display: flex; align-items: center; gap: var(--px-panel-role-gap); }
+.sk-rola-tekst { flex: 1; display: flex; flex-direction: column; }
+.sk-rola-tekst small { color: var(--hk-muted); }
+[data-hk-state~="full"] .sk-rola-tekst b { color: var(--hk-accent); }

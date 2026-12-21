@@ -445,6 +445,7 @@ pub fn spawn(app: &AppHandle, acc: &Account, password: Secret) -> Result<(Handle
     });
     let cfg = hejka_wasm::Config {
         plugin: id.clone(),
+        ui: crate::plugins::view_ui(&app.state::<crate::addons::Addons>().lib, &id),
         name: name.clone(),
         version: start.version,
         module: Arc::new(start.module),
@@ -838,6 +839,8 @@ const VIEW_WINDOW: &str = "plugin-view";
 /// Otwarty widok wtyczki.
 struct OpenView {
     owner: Owner,
+    /// Identyfikator dodatku – jego wygląd okien (`plugin_view_style`).
+    addon: String,
     /// Nazwa dodatku (do pokazania).
     plugin: String,
     id: String,
@@ -924,6 +927,7 @@ pub fn view_set(
                 (window, size, icon) = view_window(owner, addon, id, v);
                 list.push(OpenView {
                     owner: owner.clone(),
+                    addon: addon.to_owned(),
                     plugin: plugin.to_owned(),
                     id: id.to_owned(),
                     window: window.clone(),
@@ -999,6 +1003,8 @@ pub struct ViewEntry {
     pub account: Option<u32>,
     pub addon: Option<String>,
     pub jid: String,
+    /// Dodatek, do którego należy widok (także konta sieci) – po nim okno pyta o wygląd.
+    pub source: String,
     pub plugin: String,
     pub view: serde_json::Value,
 }
@@ -1014,6 +1020,7 @@ pub fn plugin_views(app: AppHandle, window: tauri::Window) -> Vec<ViewEntry> {
             account: v.owner.account(),
             addon: v.owner.addon(),
             jid: v.owner.jid(&accounts),
+            source: v.addon.clone(),
             plugin: v.plugin.clone(),
             view: v.view.clone(),
         })

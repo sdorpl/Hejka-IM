@@ -119,6 +119,9 @@ pub struct Style {
     /// Ekran powitalny (`skin.splash`) – obrazek czyta `Library::skin_splash`.
     #[serde(skip)]
     pub splash: Option<crate::splash::Splash>,
+    /// Wygląd okien wtyczek (sekcja `plugins`, od 0.9.20) – do okien idzie osobno ([`crate::plugin_ui::style`]).
+    #[serde(skip)]
+    pub plugins: BTreeMap<String, crate::plugin_ui::SkinPlugin>,
 }
 
 /// Układ menu kompaktowego (wzór: menu kompaktowe kompozycji AQQ 3.0 – z zakładkami „Program”,
@@ -479,7 +482,21 @@ fn load_with(m: &Manifest, files: &dyn Files, strict: bool) -> Result<Style, Err
             }
             None => None,
         };
-    if variables.is_empty() && css.is_empty() && section.templates.is_empty() && icons.is_empty() {
+    // Uszkodzona część dla okien wtyczek nie psuje zainstalowanej skórki.
+    let plugins = match crate::plugin_ui::load_skin(m, files, &mut images) {
+        Ok(p) => p,
+        Err(e) if strict => return Err(e),
+        Err(e) => {
+            template_errors.push(e.to_string());
+            BTreeMap::new()
+        }
+    };
+    if variables.is_empty()
+        && css.is_empty()
+        && section.templates.is_empty()
+        && icons.is_empty()
+        && plugins.is_empty()
+    {
         return Err(Error::Package(
             "skórka nie ma zmiennych, arkusza, szablonów ani ikon".into(),
         ));
@@ -527,11 +544,12 @@ fn load_with(m: &Manifest, files: &dyn Files, strict: bool) -> Result<Style, Err
         options,
         suggests,
         splash,
+        plugins,
     })
 }
 
 /// Sprawdza arkusz i zamienia `url(obrazek)` na `data:`; `dir` – katalog arkusza w dodatku.
-fn process_css(
+pub(crate) fn process_css(
     css: &str,
     dir: &str,
     files: &dyn Files,

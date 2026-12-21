@@ -11,6 +11,7 @@ pub mod format;
 pub mod jid;
 pub mod media;
 pub mod mp4_flat;
+pub mod plugin_ui;
 pub mod recent;
 pub mod room;
 pub mod roster;

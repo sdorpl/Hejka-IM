@@ -1193,8 +1193,7 @@ zaznaczenia (kontakty konta z listy, dostępni pierwsi, do 60) obok dotychczasow
   blok `perms` z przełącznikiem albo trzema stanami, osobny limit 100 pozycji w widoku.
   Pola (A4, A5, A7, A13): kolor z paletą, liczba, przedział i wybór kartami albo symbolami – rdzeń trzyma postać wartości
   (`Rule`) i tak samo sprawdza dane wtyczki i odpowiedź okna; symbole i przedział mają kształt z `dialog`. Tabela (A9):
-  wspólne menu wierszy z `id` i obrazek w pierwszej kolumnie. `notice` (A11) i `person` (A14 – `card` z `dialog`;
-  `part`/`hook` dojdą z E3/E4). Pliki (A6): zwykły wybór pliku
+  wspólne menu wierszy z `id` i obrazek w pierwszej kolumnie. `notice` (A11) i `person` (A14 – `card` z `dialog`). Pliki (A6): zwykły wybór pliku
   systemu (`<input type=file>`, także Android), typ po zawartości (`media::sniff`, `sniff_audio`), do 4 MiB; program
   sprawdza plik od razu (błąd w oknie), sesja – jeszcze rodzaj i limit z widoku. `view-patch` (B3) podmienia bloki
   w zapamiętanych argumentach `view-open` i sprawdza cały widok od nowa – jedna walidacja, te same limity; różnicę
@@ -1215,6 +1214,16 @@ zaznaczenia (kontakty konta z listy, dostępni pierwsi, do 60) obok dotychczasow
   programu: `tools/view-preview/` (prawdziwy `plugin-view.js` w ramkach komputera i telefonu, udawany Tauri,
   `shot.sh` – zrzut przez Chrome bez okna) i `hejka-view-check` (ten sam walidator co program, `--json` – postać
   dla okna).
+- **Skórkowanie okien wtyczek (od 0.9.20, PLAN „Widoki dodatków 2”, część E)** – wtyczka wystawia kontrakt
+  (`ui-contract.json`, sekcja `ui`), skórka odpowiada sekcją `plugins`. Obie są na najwyższym poziomie opisu, bo starsze
+  programy odrzucają nieznane pola w `plugin` i `skin`, a nieznane sekcje pomijają. Nazwy w plikach są krótkie, przestrzeń
+  wtyczki dokłada program (`--px-<wtyczka>-…`, `<wtyczka>.<część>`), więc dwie wtyczki nie wejdą sobie w drogę. CSS czyta
+  `cssparser` (parser Firefoksa) – program składa arkusz od nowa z zasięgiem `[data-hk-plugin="…"]`; arkusz skórki
+  dostaje wagę identyfikatora, więc wygrywa bez `!important`. Arkusz wtyczki jest obcy: błąd odrzuca paczkę; w skórce ta
+  sama rzecz jest ostrzeżeniem. Animacje bez końca tylko w `[data-hk-busy]`; `position: fixed` wtyczki – odrzucone, a widok
+  jest przewijany albo przycięty, więc treść nie zakryje reszty okna (nie `contain: paint` – pasek zapisu jest `fixed`).
+  Hook = szablon jak w skórkach (`Hejka.hook` na `buildTree`); węzeł zostaje między odświeżeniami, dopóki nie zmieni się
+  szablon albo wartości, żeby animacja nie zaczynała się od nowa. Zmiana skórki przełącza otwarte okna (`skin-changed`).
 
 ### Lista pokoi sieci wtyczki w widoku „Czaty” (API 3 `room-list`, 2026-12-14)
 
