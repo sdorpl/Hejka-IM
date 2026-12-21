@@ -43,7 +43,7 @@
       setTab("events");
     }
     await load();
-    $("#ev-list").focus();
+    if (shown()) $("#ev-list").focus({ preventScroll: true }); // widok może jeszcze wsuwać się za palcem
   }
 
   /** Chowa widok; `next` – widok, na który przechodzimy (inny niż Kontakty sam pokazuje swoje części). */

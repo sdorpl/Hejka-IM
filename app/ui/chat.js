@@ -2247,6 +2247,8 @@ if (isMobile()) {
   ctxDrawer = Hejka.touch.drawer({
     side: "left",
     layer: () => $("#context"),
+    panels: () => $("#context").children,
+    scrim: 0.45,
     width: () => $("#context-tree").getBoundingClientRect().right,
     show: () => setContextShown(true),
     hide: () => setContextShown(false),

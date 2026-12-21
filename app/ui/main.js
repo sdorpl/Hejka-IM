@@ -1803,7 +1803,7 @@ function sheetHead() {
     : jabber.length ? combinedState(jabber) : combinedState();
   const avatar = Hejka.avatarNode(first ? first.jid : "", "avatar sheet-avatar");
   const net = a && Hejka.protocolOf(a.jid);
-  return h("div", { class: "sheet-head me-sheet-head" },
+  return Hejka.touch.still(h("div", { class: "sheet-head me-sheet-head" },
     h("span", { class: "sheet-avatar-box" }, avatar, Hejka.stateDot(state, first ? first.jid : "")),
     h("div", { class: "sheet-title" },
       h("div", { class: "sheet-name" }, net ? sheetAccountName(a) : first ? first.jid.split("@")[0] : "Ja"),
@@ -1815,7 +1815,7 @@ function sheetHead() {
         ev.stopPropagation();
         closeMenus();
         changeStatus(a || undefined);
-      } }));
+      } })));
 }
 
 /** Rząd stanów (jedno dotknięcie zmienia stan) i – przy kilku kontach – wybór konta, którego dotyczy;
@@ -1885,6 +1885,26 @@ function compactSheet(box) {
   compact.sheet = sh;
 }
 
+/**
+ * Pierwszy arkusz po starcie klatkował (do 200 ms na klatkę): karta graficzna rysuje gradienty, maski ikon i cień
+ * pierwszy raz. Kopia arkusza menu, prawie przezroczysta i bez dotyku, wsuwa się raz zawczasu, gdy program stoi
+ * (z animacją – bez niej warstwy rysują się inaczej i pierwsze otwarcie nadal klatkowało).
+ */
+function warmSheet() {
+  if (!Hejka.touch.modern() || Hejka.touch.reduced() || document.hidden || !$("#views").hidden || page
+    || document.querySelector(".sheet-layer, .menu.open, dialog[open]")) return;
+  const menu = $("#compact-menu").cloneNode(true);
+  menu.hidden = false;
+  const layer = h("div", { class: "sheet-layer", "aria-hidden": "true" }, h("div", { class: "sheet-scrim" }),
+    h("div", { class: "touch-sheet menu-sheet" }, h("div", { class: "sheet-handle" }),
+      h("div", { class: "sheet-body" }, sheetHead(), ...sheetStates(() => {}), sheetQuick(), menu)));
+  layer.inert = true;
+  Object.assign(layer.style, { opacity: "0.01", pointerEvents: "none" });
+  document.body.append(layer);
+  setTimeout(() => layer.remove(), 500);
+}
+setTimeout(() => (window.requestIdleCallback || setTimeout)(warmSheet), 4000);
+
 /** Dolny pasek widoków (wariant B) albo przycisk menu z nazwą konta u góry (wariant A), lupa. */
 function touchLayout() {
   const html = document.documentElement;
@@ -1905,7 +1925,7 @@ function touchLayout() {
       item("contacts", "view-contacts", "Kontakty"), item("rooms", "view-rooms", "Czaty"),
       item("events", "view-notifications", "Powiadomienia"));
     document.body.append(nav);
-    Hejka.touch.flick(nav, { run: stepView, follow: currentPane });
+    Hejka.touch.flick(nav, { page: beginPage, follow: currentPane });
     Hejka.refreshIcons();
   } else if (!bottom && nav) {
     nav.remove();
@@ -1942,21 +1962,77 @@ function currentPane() {
   const tab = $("#tabs [data-tab].active");
   return tab ? $(VIEW_PANES[tab.dataset.tab]) : null;
 }
-function stepView(dir) {
+/** Części okna, które zmieniają się przy przełączeniu widoku (nagłówek „Ja”, listy). */
+const PAGE_PARTS = "#me, #auth-requests, #list, #seek, #statusbar, #rooms-view, #events-view";
+let page = null; // przełączanie w toku (ruch albo dojazd)
+/**
+ * Sąsiedni widok na czas gestu (`Hejka.touch.flick`): przełącza od razu, a części odchodzące zostają na ekranie
+ * w swoich miejscach (`position: fixed`), więc oba widoki idą za palcem. Rezygnacja – powrót do poprzedniego.
+ */
+function beginPage(dir) {
   const tabs = [...document.querySelectorAll("#tabs [data-tab]")].filter((b) => !b.hidden);
   const i = tabs.findIndex((b) => b.classList.contains("active"));
   const next = tabs[i + dir];
-  if (i < 0 || !next) return;
+  if (i < 0 || !next) return null;
+  if (page) page.finish();
   closeMenus();
+  const measure = () => new Map([...document.querySelectorAll(PAGE_PARTS)].map((el) => [el, el.getBoundingClientRect()])
+    .filter(([, r]) => r.width && r.height));
+  const before = measure();
+  const display = new Map([...before.keys()].map((el) => [el, getComputedStyle(el).display]));
   next.click();
-  // Wsunięcie nowego widoku od strony gestu (bez animacji przy „ogranicz ruch”).
-  const pane = $(VIEW_PANES[next.dataset.tab]);
-  if (!pane || Hejka.touch.reduced()) return;
-  pane.classList.remove("view-slide-next", "view-slide-prev");
-  void pane.offsetWidth;
-  pane.classList.add(dir > 0 ? "view-slide-next" : "view-slide-prev");
-  pane.addEventListener("animationend", () => pane.classList.remove("view-slide-next", "view-slide-prev"), { once: true });
+  const after = measure();
+  const leaving = [...before.keys()].filter((el) => !after.has(el));
+  const entering = [...after.keys()].filter((el) => !before.has(el));
+  const styled = ["display", "position", "left", "top", "width", "height", "margin", "box-sizing", "transform"];
+  const old = new Map(leaving.concat(entering).map((el) => [el, el.style.cssText]));
+  for (const el of leaving) {
+    const r = before.get(el);
+    const v = [display.get(el), "fixed", `${r.left}px`, `${r.top}px`, `${r.width}px`, `${r.height}px`, "0", "border-box", "none"];
+    styled.forEach((name, k) => el.style.setProperty(name, v[k], name === "transform" ? "" : "important"));
+  }
+  for (const el of old.keys()) el.classList.add("flicking");
+  const width = innerWidth;
+  let at = 0;
+  const x = (el, dx) => `translateX(${dx + (after.has(el) ? dir * width : 0)}px)`;
+  const move = (dx) => {
+    at = dx;
+    for (const el of old.keys()) el.style.transform = x(el, dx);
+  };
+  move(0);
+  let runs = [];
+  let ended = false;
+  let go = false;
+  const me = {
+    width,
+    move,
+    end(ok, v) {
+      go = ok;
+      const to = ok ? -dir * width : 0;
+      const ms = Math.max(120, Math.min(260, Math.abs(to - at) / Math.max(v, 0.8)));
+      const from = at;
+      let left = old.size;
+      const done = () => { if (--left <= 0) me.finish(); };
+      move(to);
+      runs = [...old.keys()].map((el) => Hejka.touch.glide(el, x(el, from), x(el, to), { ms, done }));
+    },
+    finish() {
+      if (ended) return;
+      ended = true;
+      if (page === me) page = null;
+      for (const [el, style] of old) {
+        el.classList.remove("flicking");
+        el.style.cssText = style; // nie setAttribute – blokuje je CSP okien
+      }
+      runs.forEach((r) => r.finish());
+      if (!go) tabs[i].click();
+    },
+  };
+  page = me;
+  return me;
 }
+// Nowe dotknięcie w trakcie dojazdu: widok od razu na miejscu, dotknięcie trafia w to, co widać.
+document.addEventListener("pointerdown", () => { if (page) page.finish(); }, true);
 
 /**
  * Wiersz kontaktu: w prawo – Napisz (rozmowa z fokusem w polu pisania), w lewo – Wizytówka (decyzja 4);
@@ -1974,9 +2050,9 @@ function touchGestures() {
     } },
   });
   // Całe okno poza wierszami z własnymi przesunięciami (kontakty, Powiadomienia), arkuszami, widokami
-  // i polami – przełączanie widoków; za palcem idzie bieżący widok.
+  // i polami – przełączanie widoków; bieżący i sąsiedni idą za palcem.
   Hejka.touch.flick(document.body, {
-    run: stepView,
+    page: beginPage,
     skip: ".contact, .event-row, .sheet-layer, #views, dialog, .popup, .undo-bar, #touch-nav",
     follow: currentPane,
   });

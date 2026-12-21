@@ -3292,6 +3292,8 @@ przesunięcie w prawo zaczęte ≥ 24 px od lewej krawędzi (skrajny pas zostaje
   ✅ POCO: szuflada od pasa przy krawędzi, nie ze strefy 24 px, Wstecz zamyka szufladę; ☐ panel uczestników
   gestem od prawej krawędzi (pokój); ✅ 2026-12-21: szuflada i panel uczestników za palcem, sprężyna z szybkością
   palca, przerywalna animacja (Motion + @use-gesture; test dotyku w Chrome przez CDP); ☐ sprawdzenie na telefonie;
+  ✅ 2026-12-21: gesty i animacje po badaniu na emulatorze – zamykanie szuflad gestem, sąsiedni widok za palcem,
+  arkusz za nagłówek, płynne pierwsze otwarcie arkusza, nowy widok nad poprzednim (`docs/ANALIZA.md`); ☐ telefon;
   ✅ 2026-12-21: widok po uruchomieniu na telefonie – Kontakty (było: Powiadomienia); arkusz akcji wiadomości bez „Wątek” i „Przypnij” – sieć nie ma ich w API) **B. Telefon** (`touch.modern`): dolny pasek widoków; widok „Czaty” – serwery i pokoje jako grupy jak na
   liście kontaktów (pigułki ±, wiersze 48 px, żółta odznaka, czerwona dla wzmianek); kanał z nagłówkiem jak
   w rozmowie 1:1, ☰ wysuwa kontekst (szyna + drzewo), uczestnicy z 👥; arkusz akcji wiadomości (reakcje,

@@ -561,12 +561,12 @@ stylować pod nim), `[data-hk-touch-bar]` (pasek widoków nowego interfejsu tele
 `[data-hk-swipes]` (gesty przesuwania nowego interfejsu telefonu (na <html>): on, off), `.touch-press` (element pod
 palcem (odpowiedź przy dotknięciu, nowy interfejs telefonu)), `.swiping` (wiersz przesuwany palcem (transform ustawia
 program)), `.armed` (przesunięcie za progiem – puszczenie wykona akcję (na wierszu i .swipe-under)), `.flicking`
-(Obszar przesuwany w bok (przełączanie widoków), w trakcie gestu), `.view-slide-next` (Widok wsuwany po przesunięciu w
-lewo (następny); .view-slide-prev – w prawo (poprzedni)), `.view-slide-prev` (Widok wsuwany po przesunięciu w prawo
-(poprzedni)), `.view-in` (Widok (ramka albo warstwa widoków) wsuwany z prawej przy otwarciu), `.view-out` (Widok
-wysuwany w prawo przy Wstecz), `[data-hk-low]` (niski ekran telefonu (na <html>; < 320 px, np. klawiatura przy
-dzielonym ekranie) – program chowa paski), `.occupants-open` (panel uczestników pokoju otwarty na telefonie (na <body>
-okna rozmowy)).
+(Części okna idące za palcem przy przełączaniu widoków (odchodzące i wchodzące), do końca dojazdu), `.view-slide-next`
+(Nieużywane od 0.9.20 – sąsiedni widok idzie za palcem (.flicking)), `.view-slide-prev` (Nieużywane od 0.9.20 –
+sąsiedni widok idzie za palcem (.flicking)), `.view-in` (Widok (ramka albo warstwa widoków) wsuwany z prawej przy
+otwarciu), `.view-out` (Widok wysuwany w prawo przy Wstecz), `[data-hk-low]` (niski ekran telefonu (na <html>; < 320
+px, np. klawiatura przy dzielonym ekranie) – program chowa paski), `.occupants-open` (panel uczestników pokoju otwarty
+na telefonie (na <body> okna rozmowy)).
 
 **Zmienne:** `--hk-sh` (margines cienia ramki w px (ustawia program, skórka tylko czyta; 0 bez cienia i po
 maksymalizacji)), `--hk-frame-shadow` (cień ramki ze skin.frame_shadow (ustawia program, skórka tylko czyta)),

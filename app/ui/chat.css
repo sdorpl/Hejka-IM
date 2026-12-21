@@ -558,12 +558,12 @@ html.mobile[data-hk-low] #conv-sub { display: none; }
   color: var(--hk-bg); font-size: 11px; font-weight: bold; display: grid; place-items: center; }
 .ctx-badge.fresh { min-width: 10px; height: 10px; padding: 0; font-size: 0; }
 .ctx-join { color: var(--hk-link); }
-/* Szuflady telefonu (2026-12-21): położenie z `Hejka.touch.drawer` – `--drawer-x` (px) przesuwa panel,
-   `--drawer-p` (0…1) przyciemnia tło; idą za palcem i domykają się sprężyną (Motion). Bez skryptu – na miejscu. */
-html.mobile #context > * { transform: translateX(var(--drawer-x, 0px)); }
-html.mobile #context { background: rgba(0, 0, 0, calc(0.45 * var(--drawer-p, 1))); }
-html.mobile #occupants { transform: translateX(var(--drawer-x, 0px)); }
-html.mobile .drawer-moving, html.mobile .drawer-moving > * { will-change: transform; }
+/* Szuflady telefonu (2026-12-21): `Hejka.touch.drawer` przesuwa panele (`transform`) i przyciemnia tło wprost
+   na elementach; idą za palcem i domykają się sprężyną (Motion). Bez skryptu – na miejscu. */
+html.mobile #context.drawer-moving > *, html.mobile #occupants.drawer-moving { will-change: transform; }
+/* `touch-action` liczy się do najbliższego przewijanego elementu – listy w panelach i pole pisania mają własny
+   (bez niego przeglądarka zabierała ruch w bok i szuflady nie dało się zamknąć gestem). */
+html.touch-modern :is(#context-tree, #context-rail, #occupant-list, #input) { touch-action: pan-y; }
 
 /* Drzewo kanałów (etap 12c C): kategorie jako zwijane nagłówki, wątki wcięte, głosowe bez wejścia, wyciszone
    przyciemnione, wzmianki – czerwona plakietka „@N”. */

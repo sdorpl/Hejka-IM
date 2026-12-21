@@ -144,6 +144,19 @@ jak we wzorze, bez żadnej z poniższych zmian poza `/me`.
   (`DragGesture`: oś, odróżnienie dotknięcia od przeciągnięcia, szybkość), zebrane esbuild do plików IIFE
   (`HejkaMotion`, `HejkaGesture`) – bez narzędzia do budowania w programie.
   Odpowiedź gestem w prawo, arkusz wiadomości z reakcjami i szczypanie – bez zmian (etap 12b D).
+  Gesty i animacje telefonu – badanie i poprawki 2026-12-21 (emulator, prawdziwe dotknięcia `adb input`, CPU ×4):
+  - Szuflada przesuwa panele wprost (`transform`), nie dziedziczoną zmienną CSS – ta przeliczała style każdego
+    wiersza w każdej klatce (300 wierszy, 60 klatek: 1287 ms → 19 ms). `touch-action: pan-y` musi mieć każdy
+    przewijany element z gestem w bok (liczy się do najbliższego przewijanego) – bez tego WebView zabierał ruch
+    (`pointercancel`) i szuflady ani panelu uczestników nie dało się zamknąć gestem, a z „Czatów” przejść dalej.
+  - Widoki Kontakty / Czaty / Powiadomienia: bieżący i sąsiedni idą za palcem (`Hejka.touch.flick`, `beginPage`
+    w `main.js`), puszczenie po 1/3 szerokości albo szybkim ruchu (0,3 px/ms) przełącza, inaczej powrót; bez
+    sąsiada – opór. Wiersze i widoki ruszają od zera, bez przeskoku o próg rozpoznania.
+  - Arkusz: zamykanie także za nagłówek, tło jaśnieje z ruchem, powrót sprężysty. Nowy widok i poziom ustawień
+    wsuwają się nad widocznym poprzednim. Pierwszy arkusz po starcie rysowany raz zawczasu (`warmSheet`) –
+    najdłuższa klatka przy pierwszym otwarciu 117–200 ms → 17–33 ms.
+  - Dojazdy (`Hejka.touch.glide`) – Web Animations zamiast Motion: liczy je kompozytor. WebView przez ~0,2 s po
+    przesunięciu sam nie wysyła kliknięcia; uchwyt i nagłówek arkusza mają `touch.still`, żeby nie trwało to dłużej.
 - Skórki: nowe klasy i stany w kontrakcie (`#conv-*`, `#context*`, `.ctx-*`, `.rail-*`, `.occ-group`, `.occ-aff`,
   `.day-sep`, `.action`, `[data-hk-conv]`); kolory z `--hk-*`, więc skórki bez nowych reguł mają czytelny wygląd.
   W skórce „Linie” (szkielet bez miejsca `head`) nagłówek stoi przed tematem pokoju, czyli pod zakładkami.
