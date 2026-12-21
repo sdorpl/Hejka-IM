@@ -141,7 +141,30 @@ async function media() {
 }
 
 /** Typ kandydata z linii SDP (`typ host|srflx|prflx|relay`). */
-const candType = (line) => (/ typ (\w+)/.exec(line || "") || [])[1] || "?";
+const candType = (line) => {
+  const f = String(line || "").split(" ");
+  const t = (/ typ (\w+)/.exec(line || "") || [])[1] || "?";
+  return `${t}${f[4] && f[4].includes(":") ? "6" : f[4] && f[4].endsWith(".local") ? "m" : "4"}`;
+};
+
+/** Pary kandydatów z `getStats` (najwyżej 6): typy, stan, wysłane sprawdzenia / odpowiedzi. */
+async function pairsText(pc) {
+  try {
+    const st = await pc.getStats();
+    const c = {};
+    st.forEach((r) => { if (r.type === "local-candidate" || r.type === "remote-candidate") c[r.id] = r; });
+    const fam = (r) => (r && r.address && r.address.includes(":") ? "6" : "4");
+    const out = [];
+    st.forEach((r) => {
+      if (r.type !== "candidate-pair" || out.length >= 6) return;
+      const l = c[r.localCandidateId], rm = c[r.remoteCandidateId];
+      out.push(`${l ? l.candidateType + fam(l) : "?"}→${rm ? rm.candidateType + fam(rm) : "?"} ${r.state} ${r.requestsSent || 0}/${r.responsesReceived || 0}/${r.requestsReceived || 0}`);
+    });
+    return out.length ? ` Pary (wysł./odp./odebr.): ${out.join("; ")}.` : " Brak par adresów.";
+  } catch {
+    return "";
+  }
+}
 const diag = { local: {}, remote: {}, errors: new Set() };
 
 /** Krótka diagnoza ICE do komunikatu o błędzie: serwery, kandydaci obu stron, błędy serwerów. */
@@ -197,7 +220,7 @@ function setupPeer() {
     if (s === "connected") {
       connected();
     } else if (s === "failed") {
-      finish(`Błąd połączenia. Rozmowa głosowa nie mogła zostać nawiązana. ${diagText()}`, true);
+      pairsText(pc).then((pairs) => finish(`Błąd połączenia. Rozmowa głosowa nie mogła zostać nawiązana. ${diagText()}${pairs}`, true));
     } else if (s === "disconnected") {
       status("Połączenie przerwane – próba wznowienia…");
     }
