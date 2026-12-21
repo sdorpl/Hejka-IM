@@ -1354,6 +1354,15 @@ fn call_kind_text(name: &str, video: bool) -> String {
     )
 }
 
+/// Telefon: trwa rozmowa – okno programu na zablokowanym ekranie i włączenie ekranu (`MainActivity.kt`).
+#[cfg_attr(desktop, allow(dead_code))]
+pub fn call_on_lock_screen(app: &AppHandle, on: bool) {
+    #[cfg(target_os = "android")]
+    android::call_on_lock_screen(app, on);
+    #[cfg(not(target_os = "android"))]
+    let _ = (app, on);
+}
+
 /// Koniec dzwonienia – powiadomienie o przychodzącej rozmowie znika.
 #[cfg_attr(desktop, allow(dead_code))]
 pub fn cancel_call(app: &AppHandle) {
@@ -1556,6 +1565,18 @@ mod android {
             });
             std::thread::spawn(move || {
                 let _ = handle.run_mobile_plugin::<serde_json::Value>("showCall", args);
+            });
+        }
+    }
+
+    /// Okno na zablokowanym ekranie na czas rozmowy.
+    pub fn call_on_lock_screen(app: &AppHandle, on: bool) {
+        if let Some(handle) = plugin(app) {
+            std::thread::spawn(move || {
+                let _ = handle.run_mobile_plugin::<serde_json::Value>(
+                    "setCallScreen",
+                    serde_json::json!({ "enabled": on }),
+                );
             });
         }
     }

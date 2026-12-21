@@ -879,7 +879,7 @@ pub struct MediaSettings {
     pub ice_servers: Vec<IceEntry>,
     /// Gdy żadne źródło nie dało STUN/TURN – publiczny STUN [`FALLBACK_STUN`].
     pub fallback_stun: bool,
-    /// Zapasowy serwer TURN: używany tylko po nieudanej rozmowie i za zgodą użytkownika
+    /// Zapasowy serwer TURN: używany tylko po nieudanej rozmowie, gdy okno rozmowy samo ją ponawia
     /// (ponowne połączenie przez ten serwer). Pusty adres – brak.
     pub fallback_turn: IceEntry,
 }

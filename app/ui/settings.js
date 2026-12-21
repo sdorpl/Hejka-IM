@@ -144,15 +144,8 @@ function renderMedia() {
   if (!view.draft) return;
   view.draft.media ||= { microphone: "", speaker: "", camera: "" };
   const m = view.draft.media;
-  if (document.activeElement !== $("#media-ice")) {
-    $("#media-ice").value = (m.ice_servers || [])
-      .map((e) => [e.url, e.username, e.password].filter(Boolean).join(" ")).join("\n");
-  }
   $("#media-fallback").checked = m.fallback_stun !== false;
-  if (document.activeElement !== $("#media-fallback-turn")) {
-    const t = m.fallback_turn || {};
-    $("#media-fallback-turn").value = [t.url, t.username, t.password].filter(Boolean).join(" ");
-  }
+  renderIceServers();
   for (const sel of document.querySelectorAll(".media-device")) {
     const kind = sel.dataset.kind;
     const cur = view.draft.media[kind] || "";
@@ -306,15 +299,61 @@ document.querySelectorAll(".media-device").forEach((sel) => sel.addEventListener
   view.draft.media[sel.dataset.kind] = sel.value;
   stopMediaTest();
 }));
-/** Wiersze „adres [użytkownik hasło]” → serwery STUN/TURN (sprawdza je rdzeń przy zapisie). */
-$("#media-ice").addEventListener("input", (ev) => {
-  view.draft.media.ice_servers = ev.target.value.split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 8)
-    .map((l) => { const [url, username = "", password = ""] = l.split(/\s+/); return { url, username, password }; });
-});
-$("#media-fallback-turn").addEventListener("input", (ev) => {
-  const [url = "", username = "", password = ""] = ev.target.value.trim().split(/\s+/);
-  view.draft.media.fallback_turn = { url, username, password };
-});
+const MAX_ICE = 8;
+/** Wiersze pól serwerów (z kluczem dla `repeat`) – osobno od szkicu: pusty albo niedokończony wiersz zostaje
+ *  w oknie, a do szkicu (i zapisu) trafiają tylko wpisy z adresem `stun:`/`turn:`/`turns:` (resztę sprawdza rdzeń). */
+const ice = { rows: null, fallback: null, seq: 0 };
+const ICE_URL = /^(stun|turns?):\S+$/i;
+const iceEntry = ({ url, username, password }) => ({ url: url.trim(), username, password });
+
+function iceSync() {
+  const m = view.draft.media;
+  m.ice_servers = ice.rows.filter((r) => ICE_URL.test(r.url.trim())).slice(0, MAX_ICE).map(iceEntry);
+  const t = ice.fallback;
+  m.fallback_turn = /^turns?:\S+$/i.test(t.url.trim()) ? iceEntry(t) : { url: "", username: "", password: "" };
+}
+
+/** Pola jednego serwera STUN/TURN: adres, login, hasło (ukryte). */
+function iceFields(e, label, placeholder) {
+  const { html } = Lit;
+  const set = (key) => (ev) => { e[key] = key === "url" ? ev.target.value : ev.target.value.trim(); iceSync(); };
+  return html`<div class="ice-fields">
+    <label>Adres <input type="text" spellcheck="false" autocomplete="off" placeholder=${placeholder}
+      aria-label=${`${label} – adres`} .value=${e.url} @input=${set("url")}></label>
+    <label>Login <input type="text" spellcheck="false" autocomplete="off" aria-label=${`${label} – login`}
+      .value=${e.username} @input=${set("username")}></label>
+    <label>Hasło <input type="password" autocomplete="new-password" aria-label=${`${label} – hasło`}
+      .value=${e.password} @input=${set("password")}></label>
+  </div>`;
+}
+
+/** Własne serwery (lista z dodawaniem i usuwaniem) i zapasowy TURN – szablony Lit. */
+function renderIceServers() {
+  if (!window.Lit || !view.draft) return;
+  const { html, render, repeat } = Lit;
+  const m = view.draft.media;
+  const row = (e) => ({ key: ++ice.seq, url: e?.url || "", username: e?.username || "", password: e?.password || "" });
+  // Wiersze od nowa tylko przy pierwszym rysowaniu albo gdy szkic przyszedł inny niż w polach (np. z innego okna).
+  if (!ice.rows || JSON.stringify(ice.rows.filter((r) => ICE_URL.test(r.url.trim())).map(iceEntry))
+    !== JSON.stringify(m.ice_servers || [])) {
+    ice.rows = (m.ice_servers || []).map(row);
+  }
+  if (!ice.fallback || (ice.fallback.url.trim() !== (m.fallback_turn?.url || "") && m.fallback_turn?.url)) {
+    ice.fallback = row(m.fallback_turn);
+  }
+  const redraw = () => { iceSync(); renderIceServers(); };
+  render(html`
+    ${repeat(ice.rows, (r) => r.key, (r, i) => html`<div class="ice-row">
+      ${iceFields(r, `Serwer ${i + 1}`, "turn:serwer.example.org:3478")}
+      <button type="button" class="button ice-remove" title="Usuń ten serwer"
+        @click=${() => { ice.rows.splice(i, 1); redraw(); }}>Usuń</button>
+    </div>`)}
+    <button type="button" class="button ice-add" ?disabled=${ice.rows.length >= MAX_ICE}
+      @click=${() => { ice.rows.push(row()); redraw(); }}>Dodaj serwer</button>`,
+  $("#media-servers"));
+  render(iceFields(ice.fallback, "Zapasowy serwer TURN", "turn:zapasowy.example.org:3478"), $("#media-fallback-turn"));
+}
+
 $("#media-fallback").addEventListener("change", (ev) => { view.draft.media.fallback_stun = ev.target.checked; });
 $("#media-mic-test").addEventListener("click", () => (media.running === "microphone" ? stopMediaTest() : startMediaTest("microphone")));
 $("#media-camera-test").addEventListener("click", () => (media.running === "camera" ? stopMediaTest() : startMediaTest("camera")));

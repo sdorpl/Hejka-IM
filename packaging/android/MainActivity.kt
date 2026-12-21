@@ -2,6 +2,7 @@
 package pl.hejka.im
 
 import android.annotation.SuppressLint
+import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -18,6 +19,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.util.Log
 import android.view.View
+import android.view.WindowManager
 import android.webkit.WebView
 import java.lang.ref.WeakReference
 import kotlin.math.roundToInt
@@ -61,7 +63,37 @@ class MainActivity : TauriActivity() {
     fun setBackEnabled(enabled: Boolean) {
       backWanted = enabled
     }
+
+    /**
+     * Trwa rozmowa (dzwoni, łączy się albo jest połączona): okno pokazuje się na zablokowanym ekranie
+     * i włącza ekran – jak systemowy telefon i komunikatory. Po rozmowie znowu tylko po odblokowaniu.
+     */
+    @Volatile var callOnLockScreen = false
+      private set
+
+    fun setCallOnLockScreen(on: Boolean) {
+      if (on == callOnLockScreen) return
+      callOnLockScreen = on
+      current()?.let { a -> a.runOnUiThread { a.applyLockScreen() } }
+    }
   }
+
+  /** Flagi okna według [callOnLockScreen] (od Androida 8.1 metody aktywności, wcześniej flagi okna). */
+  fun applyLockScreen() {
+    val on = callOnLockScreen
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+      setShowWhenLocked(on)
+      setTurnScreenOn(on)
+    } else {
+      @Suppress("DEPRECATION")
+      val flags = WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+      if (on) window.addFlags(flags) else window.clearFlags(flags)
+    }
+  }
+
+  /** Okno widać ponad blokadą ekranu (rozmowa) – reszta programu dopiero po odblokowaniu. */
+  private fun overLockScreen(): Boolean =
+    callOnLockScreen && (getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked
 
   private var webViewRef: WebView? = null
 
@@ -222,6 +254,7 @@ class MainActivity : TauriActivity() {
     }
 
     current = WeakReference(this)
+    applyLockScreen()
 
     // Systemowe Wstecz (także „Wstecz z podglądem”): obsługa programu zawsze włączona, żeby system nigdy
     // nie wołał finish() – aktywność uruchomiona nie z ikony (powiadomienie, „Udostępnij”, `xmpp:`) system
@@ -231,7 +264,8 @@ class MainActivity : TauriActivity() {
     val callback = object : OnBackPressedCallback(true) {
       override fun handleOnBackPressed() {
         val wv = webViewRef
-        if (wv == null || !backWanted) {
+        // Na zablokowanym ekranie Wstecz wraca do blokady (rozmowa trwa), nie do list programu.
+        if (wv == null || !backWanted || overLockScreen()) {
           moveTaskToBack(true)
           return
         }

@@ -280,6 +280,12 @@ class ConnectionPlugin(private val activity: Activity) : Plugin(activity) {
   }
 
   @Command
+  fun setCallScreen(invoke: Invoke) {
+    MainActivity.setCallOnLockScreen(invoke.parseArgs(PushEnabledArgs::class.java).enabled)
+    invoke.resolve()
+  }
+
+  @Command
   fun cancelCall(invoke: Invoke) {
     CallNotifier.cancel(act)
     invoke.resolve()

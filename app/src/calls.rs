@@ -66,7 +66,7 @@ pub struct CallInfo {
     pub video: bool,
     pub incoming: bool,
     pub state: CallState,
-    /// Rozmowa ponowiona za zgodą użytkownika przez zapasowy serwer TURN.
+    /// Rozmowa ponowiona (po nieudanym zestawieniu) przez zapasowy serwer TURN.
     #[serde(skip)]
     relay: bool,
     #[serde(skip)]
@@ -174,6 +174,8 @@ pub fn on_event(app: &AppHandle, account: u32, ev: Event) {
             });
             drop(g);
             crate::addons::play(app, "call_in");
+            // Przed powiadomieniem: jego pełnoekranowe otwarcie pokaże program już nad blokadą ekranu.
+            crate::platform::call_on_lock_screen(app, true);
             show_ringing(app, id, &from, &name, video);
             let app2 = app.clone();
             std::thread::spawn(move || {
@@ -223,7 +225,7 @@ pub fn on_event(app: &AppHandle, account: u32, ev: Event) {
     }
 }
 
-/// Serwery rozmowy: (w rozmowie ponowionej za zgodą – `relay` – najpierw zapasowy TURN), własne
+/// Serwery rozmowy: (w rozmowie ponowionej po nieudanym zestawieniu – `relay` – najpierw zapasowy TURN), własne
 /// z ustawień, potem z serwera konta albo DNS; gdy żadne nie jest STUN/TURN
 /// ([`hejka_xmpp::has_stun`]) i zapas jest włączony – publiczny STUN.
 fn merge_servers(
@@ -281,6 +283,13 @@ fn set_state(app: &AppHandle, state: CallState) {
     if was_ringing && state != CallState::Ringing {
         hide_ringing(app);
     }
+    changed(app);
+}
+
+/// Zmiana rozmowy: okna czytają ją od nowa; telefon pokazuje program na zablokowanym ekranie,
+/// dopóki rozmowa trwa.
+fn changed(app: &AppHandle) {
+    crate::platform::call_on_lock_screen(app, in_call(app));
     let _ = app.emit("call-changed", ());
 }
 
@@ -479,7 +488,7 @@ pub async fn call_start(
         ended(&app, &e);
         return Err(e);
     }
-    let _ = app.emit("call-changed", ());
+    changed(&app);
     let app2 = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(RING_TIMEOUT);
@@ -882,7 +891,6 @@ pub fn call_native_controls(
 }
 
 /// Trwa rozmowa (dzwoni albo połączona) – urządzeń nie sprawdzamy w ustawieniach.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub fn in_call(app: &AppHandle) -> bool {
     lock(&app.state::<Calls>().current)
         .as_ref()

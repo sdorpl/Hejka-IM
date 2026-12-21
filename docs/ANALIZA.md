@@ -2469,10 +2469,16 @@ Zestawienie formularzy i tekstów (`TFRMTRANSFERS.dfm`, `TFRMDELIVERYTYPE.dfm`, 
   wtedy, gdy żadne źródło nie dało STUN/TURN (`hejka_xmpp::has_stun`) – wtedy Google zna adres IP
   użytkownika; brak STUN/TURN mimo to – okno rozmowy ostrzega, że połączy się tylko w sieci lokalnej.
   Zapasowy serwer TURN (2026-12-21, `media.fallback_turn`): nie wbudowany (publiczne TURN wymagają konta
-  albo są tylko do testów – brak wiarygodnego bez klucza), wpisuje go użytkownik; okno rozmowy proponuje go
-  wyłącznie po nieudanym zestawieniu („Błąd połączenia…”), z nazwą serwera i informacją, że ruch przejdzie przez
-  niego – dopiero przycisk „Połącz przez zapasowy serwer” (zgoda) dzwoni ponownie (`call_start` z `relay`),
-  a rdzeń stawia ten TURN na początku listy. Diagnoza 2026-12-21: rozmowa wi-fi ↔ sieć komórkowa (IPv6 + 464XLAT,
+  albo są tylko do testów – brak wiarygodnego bez klucza), wpisuje go użytkownik; używany wyłącznie po nieudanym
+  zestawieniu („Błąd połączenia…” albo rozłączenie w trakcie łączenia). Od 2026-12-21 (prośba użytkownika – zgoda
+  w oknie rozmowy przeszkadzała) okno ponawia samo, bez pytania (`call_start` z `relay`; rdzeń stawia ten TURN
+  na początku listy i w rozmowie z `relay` go już nie proponuje – jedno ponowienie): dzwoniący po 2 s, odbierający
+  po 8 s, chyba że rozmówca zadzwoni wcześniej (nowa rozmowa odwołuje odliczanie – bez dwóch rozmów naraz). Okno
+  pokazuje serwer i odliczanie, „Połącz teraz” i „Nie ponawiaj”; informacja o tym, co widzi właściciel serwera,
+  jest przy polu w ustawieniach. Pola serwerów (2026-12-21): adres, login i hasło (ukryte) osobno, lista
+  z „Dodaj serwer”/„Usuń” (szablon Lit); do szkicu trafiają tylko wiersze z adresem `stun:`/`turn:`/`turns:`.
+  Okno zakończonej rozmowy zostawione na ekranie wczytuje się od nowa przy nowej rozmowie (`call-changed`) –
+  wcześniej nie wysyłało `call_ready` i blokowało przyjęcie następnej rozmowy. Diagnoza 2026-12-21: rozmowa wi-fi ↔ sieć komórkowa (IPv6 + 464XLAT,
   NAT operatora) wymaga przekaźnika; TURN jix.im przydziela adresy, ale nie przekazuje ruchu (strona serwera).
 - **Okno:** treść wzoru (rozmówca, adres, stan, czas, głośność, „Zakończ”) plus „Wycisz” i „Kamera”; bez „Zrób
   zdjęcie” i „Aby móc mówić przytrzymaj CTRL” (tryb krótkofalówki wzoru – zbędny przy WebRTC z tłumieniem echa).
@@ -2522,6 +2528,11 @@ Zestawienie formularzy i tekstów (`TFRMTRANSFERS.dfm`, `TFRMDELIVERYTYPE.dfm`, 
   pozwala otwierać aktywności z odbiorcy), pełnoekranowa intencja (`USE_FULL_SCREEN_INTENT`), dzwonek kanału
   powtarzany do odpowiedzi; na ekranie – samo okno (bez drugiego dzwonka). Akcje wracają kanałem akcji
   powiadomień do rdzenia (`NotifyAction::Call`), który odpowiada tylko rozmowie, która właśnie dzwoni.
+  Od 2026-12-21 (prośba użytkownika – jak systemowy telefon i komunikatory): przez cały czas rozmowy (dzwonienie,
+  łączenie, rozmowa) rdzeń włącza `MainActivity` tryb „nad blokadą” (`setShowWhenLocked` + `setTurnScreenOn`,
+  przed Androidem 8.1 flagi okna; polecenie `setCallScreen`) – ekran przychodzącej rozmowy i okno rozmowy widać
+  bez odblokowania, ekran się włącza. Koniec rozmowy wyłącza tryb (program znowu za blokadą). Na zablokowanym
+  ekranie systemowe Wstecz schodzi do blokady (rozmowa trwa), a nie do list programu.
   Nieodebrana po 70 s (dłużej niż minuta dzwoniącego) – odrzucenie i komunikat „Nieodebrana rozmowa od …”.
 
 ### Kamera i mikrofon w ustawieniach (wzór: strona „Rozmowa Audio/Video” okna ustawień, 2026-12-15)

@@ -2337,7 +2337,9 @@ Wzór: `frmVOIP` („Rozmowa audio/video”, 432×360), `frmSourceAdd` („Źró
   się nie zestawiała): serwer konta bez STUN (jabster.pl) – STUN z DNS `_stun._udp` domeny konta albo rozmówcy;
   GStreamer – poprawny przekład serwerów (IPv6, jeden STUN, TURN z `transport`). ✅ 2026-12-21: własne serwery
   STUN/TURN w ustawieniach, zapasowy STUN Google (wyłączalny), ostrzeżenie w oknie rozmowy bez STUN/TURN. ✅ 2026-12-21: zapasowy TURN
-  z ustawień, proponowany po nieudanym połączeniu i używany tylko za zgodą (ponowne połączenie przez niego). Sprawdzone 2026-12-14 na
+  z ustawień, używany po nieudanym połączeniu – okno samo ponawia rozmowę przez niego (bez pytania, „Nie ponawiaj”);
+  pola serwerów: adres, login, hasło osobno; okno zakończonej rozmowy nie blokuje nowej. ◐ Telefon: okno rozmowy
+  na zablokowanym ekranie (z włączeniem ekranu) przez cały czas rozmowy – ☐ sprawdzenie na urządzeniu. Sprawdzone 2026-12-14 na
   prawdziwych kontach jix.im ↔ jabster.pl w obie strony (test `media::real_accounts_call`, ręczny, bez adresów
   lokalnych – jak dwie sieci za routerami): zestawienie i dźwięk w obie strony. ☐ sprawdzenie z prawdziwym
   klientem (Conversations/Dino) i między dwoma komputerami w różnych sieciach; ☐ widok rozmowy

@@ -65,12 +65,14 @@ function draw() {
     ${ended ? nothing : html`<label class="call-volume" title="Głośność rozmówcy"><span class="call-volume-icon" aria-hidden="true"
         ${Lit.ref((el) => { if (el) el.style.setProperty("--call-icon", "var(--hk-icon-sound)"); })}></span>
       <input type="range" min="0" max="100" .value=${String(ui.volume)} aria-label="Głośność rozmówcy" @input=${setVolume}></label>`}
-    ${ended && view.retry ? html`<p class="call-retry">Możesz spróbować ponownie przez zapasowy serwer TURN
-      <b>${view.fallback}</b>. Dźwięk i obraz (zaszyfrowane) przejdą wtedy przez ten serwer, a jego właściciel zobaczy,
-      że rozmawiasz i z jakiego adresu.</p>` : nothing}
+    ${ended && view.retry ? html`<p class="call-retry">Ponawiam połączenie przez zapasowy serwer TURN
+      <b>${view.fallback}</b>${view.retryIn ? ` za ${view.retryIn} s` : "…"}. Dźwięk i obraz (zaszyfrowane) przejdą
+      przez ten serwer.</p>` : nothing}
     <footer class="call-controls">${ended
-      ? html`${view.retry ? button({ cls: "call-retry-button", icon: "call", label: "Połącz przez zapasowy serwer",
+      ? html`${view.retry ? button({ cls: "call-retry-button", icon: "call", label: "Połącz teraz",
           title: `Zadzwoń ponownie przez ${view.fallback}`, onClick: retryRelay }) : nothing}
+        ${view.retry ? button({ icon: "close", label: "Nie ponawiaj", title: "Nie łącz przez zapasowy serwer",
+          onClick: cancelRetry }) : nothing}
         ${button({ cls: "call-close", icon: "close", label: "Zamknij", onClick: () => appWindow.close() })}`
       : html`
         ${button({ icon: ui.muted ? "mic-off" : "microphone", label: ui.muted ? "Wyciszony" : "Mikrofon",
@@ -391,6 +393,7 @@ function finish(reason, hangup) {
   view.retry = Boolean(view.fallback && view.call && !view.started && !view.userEnded
     && ((hangup && /^Błąd połączenia/.test(reason || "")) || view.connecting));
   if (hangup && view.call) invoke("call_hangup", { id: view.call.id }).catch(() => {});
+  if (view.retry) scheduleRetry();
   if (view.pc) view.pc.close();
   if (view.local) view.local.getTracks().forEach((t) => t.stop());
   clearInterval(view.timer);
@@ -399,9 +402,29 @@ function finish(reason, hangup) {
   draw();
 }
 
-/** Zgoda użytkownika: ta sama rozmowa jeszcze raz, z zapasowym serwerem TURN (okno od nowa). */
+/** Samoczynne ponowienie przez zapasowy TURN. Dzwoniący ponawia od razu; odbierający czeka dłużej,
+ *  bo zwykle to dzwoniący oddzwania (nowa rozmowa w tym czasie odwołuje odliczanie – bez dwóch
+ *  rozmów naraz). Rozmowa przez zapasowy serwer nie ponawia się już (rdzeń nie podaje wtedy `fallback`). */
+function scheduleRetry() {
+  view.retryIn = view.call.incoming ? 8 : 2;
+  view.retryTimer = setInterval(() => {
+    view.retryIn -= 1;
+    if (view.retryIn <= 0) retryRelay();
+    else draw();
+  }, 1000);
+}
+
+function cancelRetry() {
+  clearInterval(view.retryTimer);
+  view.retry = false;
+  draw();
+}
+
+/** Ta sama rozmowa jeszcze raz, z zapasowym serwerem TURN (okno od nowa). */
 async function retryRelay() {
   const c = view.call;
+  clearInterval(view.retryTimer);
+  if (!view.retry) return;
   view.retry = false;
   draw();
   try {
@@ -465,6 +488,17 @@ async function load() {
   const early = [];
   let live = false;
   await listen("call-event", (ev) => (live ? run(ev) : early.push(ev)));
+  // Okno zakończonej rozmowy zostawione na ekranie: nowa rozmowa (wychodząca albo odebrana) wczytuje je
+  // od nowa – inaczej nie wysłałoby `call_ready` (odebrania) i nowa rozmowa by się nie zestawiła.
+  await listen("call-changed", async () => {
+    if (!view.ended) return;
+    const c = await invoke("call_current").catch(() => null);
+    // Rozmówca już oddzwania (np. sam przez zapasowy serwer) – własne ponowienie odwołane.
+    if (c && view.retry && (!view.call || c.id !== view.call.id) && c.state !== "ended") cancelRetry();
+    if (c && (!view.call || c.id !== view.call.id) && c.state !== "ended" && !(c.incoming && c.state === "ringing")) {
+      location.reload();
+    }
+  });
   let r;
   try {
     r = await invoke("call_ready");
