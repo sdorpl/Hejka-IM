@@ -1173,6 +1173,8 @@ impl Default for ChatSettings {
 
 /// Najwięcej zapamiętanych okien ([`Settings::windows`]) i granice ich rozmiaru (px logiczne).
 pub const MAX_WINDOWS: usize = 64;
+/// Początek etykiety osobnego okna widoku wtyczki (`window.mode: "own"`, od 0.9.20).
+pub const PLUGIN_WINDOW: &str = "plugin-view-";
 pub const WINDOW_SIZE: (u32, u32) = (100, 10_000);
 
 /// Etykieta okna programu: 1–40 znaków `a-z 0-9 -` (np. „chat”, „room-join”).
@@ -1398,7 +1400,14 @@ impl Settings {
         // Inne okna: tylko etykiety programu, rozmiar w granicach, najwyżej MAX_WINDOWS pozycji.
         self.windows.retain(|label, _| valid_window_label(label));
         while self.windows.len() > MAX_WINDOWS {
-            let Some(k) = self.windows.keys().next_back().cloned() else {
+            // Najpierw okna widoków wtyczek – wtyczka z wieloma widokami nie wypycha okien programu.
+            let Some(k) = self
+                .windows
+                .keys()
+                .find(|k| k.starts_with(PLUGIN_WINDOW))
+                .or_else(|| self.windows.keys().next_back())
+                .cloned()
+            else {
                 break;
             };
             self.windows.remove(&k);
@@ -1781,6 +1790,14 @@ mod tests {
                 && !valid_window_label("")
         );
         assert!(!Settings::default().clone().sanitize());
+        // Okna widoków wtyczek znikają pierwsze – nie wypychają okien programu.
+        let g = s.windows["chat"].clone();
+        for i in 0..MAX_WINDOWS {
+            s.windows.insert(format!("{PLUGIN_WINDOW}{i}"), g.clone());
+        }
+        s.sanitize();
+        assert_eq!(s.windows.len(), MAX_WINDOWS);
+        assert!(s.windows.contains_key("chat") && s.windows.contains_key("vcard"));
     }
 
     #[test]

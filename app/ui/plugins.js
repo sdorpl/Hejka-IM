@@ -13,6 +13,8 @@ const HejkaPlugins = (() => {
   const PONG_TIMEOUT = 8000; // brak odpowiedzi tak długo – wtyczka zawieszona
   const START_TIMEOUT = 10000; // pierwszy pong (koniec wykonania skryptu) najpóźniej po tym czasie
   const MAX_MESSAGE = 64 * 1024; // największa wiadomość od wtyczki (JSON)
+  const MAX_WINDOW_MESSAGE = 4 * 1024 * 1024; // okna i widoki (od 0.9.20) – z obrazkami; jak w rdzeniu
+  const WINDOW_ACTIONS = new Set(["dialog", "dialog-close", "view-open", "view-patch", "view-close"]);
   const MAX_PER_SECOND = 50; // więcej wiadomości na sekundę – zalew, wtyczka zatrzymana
 
   /** @type {Map<string, any>} */
@@ -217,6 +219,15 @@ const HejkaPlugins = (() => {
         done: (upload, url, text) => call("file-upload-done", { upload, url, text }),
         error: (upload, text) => call("file-upload-error", { upload, text }),
       }),
+      // Od programu 0.9.20 (uprawnienie ui.windows): okno z pytaniem – zdarzenie „dialog-reply” – i widoki –
+      // „view-event”, „view-closed”. Treść jak w akcjach dialog i view-open wtyczek sieci.
+      dialog: (request, content) => call("dialog", Object.assign({}, content, { request })),
+      closeDialog: (request) => call("dialog-close", { request }),
+      views: Object.freeze({
+        open: (view, content) => call("view-open", Object.assign({}, content, { view })),
+        patch: (view, blocks) => call("view-patch", { view, blocks }),
+        close: (view) => call("view-close", { view }),
+      }),
     });
     Object.defineProperty(self, "hejka", { value: hejka, writable: false, configurable: false });
     self.addEventListener("message", (ev) => {
@@ -340,7 +351,8 @@ const HejkaPlugins = (() => {
     } catch (_) {
       size = Infinity;
     }
-    if (!(size <= MAX_MESSAGE)) return fail(w, "Wiadomość od wtyczki jest za duża – pominięta");
+    const max = m && m.type === "action" && WINDOW_ACTIONS.has(m.name) ? MAX_WINDOW_MESSAGE : MAX_MESSAGE;
+    if (!(size <= max)) return fail(w, "Wiadomość od wtyczki jest za duża – pominięta");
     if (!m || typeof m !== "object" || m.api !== API) {
       return fail(w, `Nieobsługiwana wersja API wiadomości (program zna wersję ${API})`);
     }

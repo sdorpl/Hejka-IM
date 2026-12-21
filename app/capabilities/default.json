@@ -34,6 +34,7 @@
     "tasks",
     "plugin-dialog",
     "plugin-view",
+    "plugin-view-*",
     "splash",
     "transfers",
     "delivery",

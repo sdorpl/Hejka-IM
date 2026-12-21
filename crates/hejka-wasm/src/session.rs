@@ -71,7 +71,7 @@ pub use store::{
 };
 /// Widoki wtyczki (od 0.9.8): najwięcej pól i najdłuższa wartość pola (sprawdza też program).
 pub use views::{
-    MAX_ITEMS as VIEW_MAX_ITEMS, MAX_VIEW_VALUES as VIEW_MAX_FIELDS, VIEW_FIELD_MAX, View,
+    MAX_ITEMS as VIEW_MAX_ITEMS, MAX_VIEW_VALUES as VIEW_MAX_FIELDS, VIEW_FIELD_MAX, View, ViewSet,
     view_file,
 };
 /// Największa wiadomość WebSocket (`ws-*`, API 3, od 0.9.4).
@@ -123,7 +123,7 @@ const NOTIFY_GAP: Duration = Duration::from_secs(1);
 /// Najwięcej powiadomień w kolejce; następne dołączają się do ostatniego (nic nie przepada).
 const NOTIFY_QUEUE: usize = 8;
 /// Jak długo okno wtyczki zostaje otwarte po przycisku z `keep`, czekając na następne okno.
-const KEEP_WAIT: Duration = Duration::from_secs(10);
+pub const KEEP_WAIT: Duration = Duration::from_secs(10);
 /// Czas wtyczki na sprzątanie po usunięciu konta z programu (`account-removed`, od 0.9.14) –
 /// np. unieważnienie tokenu w sieci; potem `disconnect` i koniec sesji.
 pub const LEAVE_WAIT: Duration = Duration::from_secs(3);
@@ -509,7 +509,7 @@ struct Session {
     /// nią przyjmowana jest akcja `suggestions`.
     suggest_pending: Option<u32>,
     /// Otwarte widoki wtyczki (`view-open`, od 0.9.8) – identyfikator → sprawdzona treść.
-    views: HashMap<String, views::View>,
+    views: views::ViewSet,
     /// Okno pliku czeka na użytkownika.
     user_file: Option<userfile::UserFile>,
     /// Chwila ostatniego polecenia użytkownika albo odpowiedzi w oknie wtyczki – po niej jedno
@@ -588,7 +588,7 @@ async fn run(
         transfers: HashMap::new(),
         file_grant: None,
         suggest_pending: None,
-        views: HashMap::new(),
+        views: views::ViewSet::default(),
         user_file: None,
         gesture: None,
         keys: keypair::Keys::default(),
@@ -1336,9 +1336,17 @@ impl Session {
             // Polecenie wtyczki i nowe wartości ustawień – tylko te dwa zdarzenia z programu;
             // API 3 – także wiadomości zaczepów od innych wtyczek.
             // Polecenie użytkownika – po nim wtyczka API 3 może otworzyć jedno okno pliku.
-            Command::Plugin { name, data } if v2 && name == "command" => {
+            Command::Plugin { name, mut data } if v2 && name == "command" => {
                 self.file_grant = Some(Instant::now());
                 self.gesture = Some(Instant::now());
+                // Od 0.9.20: polecenie z `opens` – widok od razu, wtyczka go wypełni.
+                if let Some(o) = data.as_object_mut().and_then(|d| d.remove("opens"))
+                    && self.v3()
+                    && let Some(id) = o["view"].as_str()
+                {
+                    let title = o["title"].as_str().unwrap_or_default();
+                    self.view_placeholder(id, title, &o["window"]);
+                }
                 self.event(&name, data)
             }
             Command::Plugin { name, data }

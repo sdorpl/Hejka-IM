@@ -364,7 +364,7 @@ html.mobile .view-card-option { min-height: 56px; }
 .plugin-view[data-layout="form"] > * { box-sizing: border-box; width: 100%; max-width: 560px; margin-inline: auto; }
 .plugin-view[data-layout="form"] > .view-savebar { width: auto; max-width: none; }
 .view-md { display: grid; grid-template-columns: minmax(160px, 1fr) minmax(0, 2fr); gap: 14px; align-items: start; }
-.view-master { min-width: 0; padding-right: 10px; border-right: 1px solid var(--hk-card-border); }
+.view-master { display: grid; gap: 8px; align-content: start; min-width: 0; padding-right: 10px; border-right: 1px solid var(--hk-card-border); }
 .view-detail { min-width: 0; }
 .view-steps { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0 0 12px; padding: 0 0 10px; list-style: none;
   border-bottom: 1px solid var(--hk-card-border); }

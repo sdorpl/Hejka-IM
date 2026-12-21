@@ -30,6 +30,7 @@
     "tasks",
     "plugin-dialog",
     "plugin-view",
+    "plugin-view-*",
     "transfers",
     "delivery",
     "avatar",

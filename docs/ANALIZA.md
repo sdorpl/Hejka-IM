@@ -1204,7 +1204,14 @@ zaznaczenia (kontakty konta z listy, dostępni pierwsi, do 60) obok dotychczasow
   poziom otwierany wyborem elementu, „‹” zamyka go samo okno), `wizard` (`steps`, `step`; Wstecz systemu – poprzedni
   krok). Bloki układu (C2) na CSS grid i `<details>`, bez bibliotek; limit bloków liczy też zagnieżdżone. `required`
   (C3) pilnuje tylko okno – wtyczka i tak sprawdza. Wygląd według skórki standardowej: nagłówki stron i zakładki jak
-  w Ustawieniach i oknie pokoju, belki grup i liczniki jak na liście kontaktów, „chipy” jak w Powiadomieniach. Podgląd okna bez budowania
+  w Ustawieniach i oknie pokoju, belki grup i liczniki jak na liście kontaktów, „chipy” jak w Powiadomieniach. 
+  Okna dla wtyczek JS (B1): zbiór widoków (`ViewSet`) i `Dialog` w `hejka-wasm` nie zależą od sesji – sesja sieci
+  i `plugins.rs` używają tego samego walidatora i limitów; właściciel okna (`Owner`) to konto albo wtyczka. Skrypt
+  potrzebuje `ui.windows` (sieci mają okna z natury), jego akcje okien mają limit 4 MiB zamiast 16 KiB (obrazki);
+  zatrzymanie, wyłączenie i ponowny start skryptu zamyka jego okna. Osobne okno (B2): etykieta to stały skrót
+  dodatku, konta i widoku – po niej program pamięta położenie; przy pełnej pamięci okien (64) znikają najpierw okna
+  wtyczek. Na Androidzie `window` nic nie zmienia. `opens` (B5) – poza częścią `plugin`, bo starsze programy odrzucają
+  nieznane pola poleceń; szkielet z kołem pokazuje rdzeń, zanim wtyczka dostanie `command`. Podgląd okna bez budowania
   programu: `tools/view-preview/` (prawdziwy `plugin-view.js` w ramkach komputera i telefonu, udawany Tauri,
   `shot.sh` – zrzut przez Chrome bez okna) i `hejka-view-check` (ten sam walidator co program, `--json` – postać
   dla okna).

@@ -102,6 +102,10 @@ const LAYOUTS: &[&str] = &["sections", "settings", "form", "master-detail", "wiz
 /// Z zapasem na base64 mieści się w limicie wiadomości dla wtyczki (6 MiB, `sandbox.rs`).
 pub const MAX_VIEW_FILE: usize = 4 * 1024 * 1024;
 /// Wartości uprawnienia w trybie `toggle` i `tri`.
+/// Rozmiar osobnego okna widoku (`window`) – granice podpowiedzi wtyczki (px logiczne).
+pub const VIEW_WINDOW_WIDTH: (u64, u64) = (320, 1600);
+pub const VIEW_WINDOW_HEIGHT: (u64, u64) = (240, 1200);
+
 const PERM_TOGGLE: &[&str] = &["1", ""];
 const PERM_TRI: &[&str] = &["allow", "inherit", "deny"];
 
@@ -293,6 +297,40 @@ fn list<'a>(v: &'a Value, key: &str, max: usize, what: &str) -> Result<&'a Vec<V
         return Err(format!("{what}: „{key}” – najwyżej {max}"));
     }
     Ok(l)
+}
+
+/// `window` w `view-open` (od 0.9.20): `mode: "own"` – osobne okno na komputerze z podpowiedzią rozmiaru
+/// (przyciętą do granic) i ikoną z `plugin.icons`; `"tab"` albo brak – zakładka wspólnego okna (`None`).
+fn own_window(args: &Value) -> Result<Option<Value>, String> {
+    let Some(w) = args.get("window").filter(|w| !w.is_null()) else {
+        return Ok(None);
+    };
+    if !w.is_object() {
+        return Err("widok: „window” – obiekt".into());
+    }
+    match w.get("mode").and_then(Value::as_str) {
+        None | Some("tab") => return Ok(None),
+        Some("own") => {}
+        Some(_) => return Err("widok: „window.mode” – „tab” albo „own”".into()),
+    }
+    let size = |key: &str, (min, max): (u64, u64)| match w.get(key).filter(|v| !v.is_null()) {
+        None => Ok(None),
+        Some(v) => v
+            .as_u64()
+            .map(|n| Some(n.clamp(min, max)))
+            .ok_or(format!("widok: „window.{key}” – liczba całkowita")),
+    };
+    let mut out = json!({ "mode": "own" });
+    if let Some(n) = size("width", VIEW_WINDOW_WIDTH)? {
+        out["width"] = json!(n);
+    }
+    if let Some(n) = size("height", VIEW_WINDOW_HEIGHT)? {
+        out["height"] = json!(n);
+    }
+    if w.get("icon").is_some_and(|i| !i.is_null()) {
+        out["icon"] = json!(id_of(w, "icon", "okno widoku")?);
+    }
+    Ok(Some(out))
 }
 
 /// Pole `true`/`false` (brak – `false`).
@@ -1141,6 +1179,9 @@ impl View {
             view["tabs"] = json!(tabs);
         }
         cx.layout(args, &mut view)?;
+        if let Some(w) = own_window(args)? {
+            view["window"] = w;
+        }
         let mut v = cx.v;
         v.view = view;
         v.source = args.clone();
@@ -1336,71 +1377,151 @@ impl View {
     }
 }
 
-impl Session {
-    /// `view-open`, `view-patch` (od 0.9.20) i `view-close`.
-    pub(super) fn view_action(&mut self, name: &str, args: &Value) -> Result<(), String> {
-        let host = self.cfg.host.clone().ok_or("widoki wtyczki niedostępne")?;
+/// Otwarte widoki jednego właściciela – konta wtyczki sieci (sesja) albo wtyczki bez konta (skrypt JS, od
+/// 0.9.20). Bez stanu sesji: treść pokazuje i zamyka funkcja `show` podana przez program.
+#[derive(Debug, Default)]
+pub struct ViewSet(HashMap<String, View>);
+
+impl ViewSet {
+    /// `view-open`, `view-patch` (od 0.9.20) i `view-close`. `show(widok, treść)` pokazuje treść w oknie
+    /// programu (`None` – zamyka). Zwraca widok zamknięty z powodu limitu [`MAX_VIEWS`] – wtyczka
+    /// dostaje o nim `view-closed`.
+    pub fn action(
+        &mut self,
+        name: &str,
+        args: &Value,
+        mut show: impl FnMut(&str, Option<&Value>) -> Result<(), String>,
+    ) -> Result<Option<String>, String> {
         if name == "view-close" {
             let id = id_of(args, "view", "widok")?;
-            if self.views.remove(&id).is_some() {
-                host.view(&id, None)?;
+            if self.0.remove(&id).is_some() {
+                show(&id, None)?;
             }
-            return Ok(());
+            return Ok(None);
         }
         let (id, mut view) = if name == "view-patch" {
             let id = id_of(args, "view", "widok")?;
             // Użytkownik mógł właśnie zamknąć widok (`view-closed` w drodze) – zmiana przepada bez błędu.
-            let Some(old) = self.views.get(&id) else {
-                return Ok(());
+            let Some(old) = self.0.get(&id) else {
+                return Ok(None);
             };
             let view = old.patched(args)?;
             (id, view)
         } else {
             View::parse(args)?
         };
-        (view.opened, view.rev) = match self.views.get(&id) {
+        (view.opened, view.rev) = match self.0.get(&id) {
             Some(old) => (old.opened, old.rev + 1),
-            None => (
-                self.views.values().map(|v| v.opened).max().unwrap_or(0) + 1,
-                1,
-            ),
+            None => (self.0.values().map(|v| v.opened).max().unwrap_or(0) + 1, 1),
         };
         view.view["rev"] = json!(view.rev);
         // Ponad limit: zamyka się najstarszy widok wtyczki, a ona dostaje `view-closed`.
-        if !self.views.contains_key(&id)
-            && self.views.len() >= MAX_VIEWS
+        let mut dropped = None;
+        if !self.0.contains_key(&id)
+            && self.0.len() >= MAX_VIEWS
             && let Some(old) = self
-                .views
+                .0
                 .iter()
                 .min_by_key(|(_, v)| v.opened)
                 .map(|(id, _)| id.clone())
         {
+            self.0.remove(&old);
+            let _ = show(&old, None);
+            dropped = Some(old);
+        }
+        // Odmowa programu (za dużo widoków wszystkich wtyczek) – widok się nie otwiera, ale o zamkniętym
+        // z powodu limitu wtyczka i tak musi się dowiedzieć.
+        match show(&id, Some(&view.view)) {
+            Ok(()) => {
+                self.0.insert(id, view);
+                Ok(dropped)
+            }
+            Err(e) if dropped.is_none() => Err(e),
+            Err(e) => {
+                eprintln!("widok „{id}”: {e}");
+                Ok(dropped)
+            }
+        }
+    }
+
+    /// Widok ze szkieletem i kołem czekania (`opens` w opisie dodatku, od 0.9.20) – pokazany od razu po
+    /// kliknięciu polecenia, zanim wtyczka przyśle treść. Otwarty widok zostaje, jaki jest – `show`
+    /// dostaje jego treść, żeby okno wyszło na wierzch.
+    pub fn placeholder(
+        &mut self,
+        id: &str,
+        title: &str,
+        window: &Value,
+        mut show: impl FnMut(&str, Option<&Value>) -> Result<(), String>,
+    ) -> Result<Option<String>, String> {
+        if let Some(v) = self.0.get(id) {
+            show(id, Some(&v.view))?;
+            return Ok(None);
+        }
+        let args = json!({ "view": id, "title": title, "window": window,
+            "blocks": [{ "kind": "text", "id": "czekaj", "text": "Wczytywanie…", "busy": "wait" }] });
+        self.action("view-open", &args, show)
+    }
+
+    /// Z okna programu: `view-event` (działanie) albo `view-closed` (zamknięcie przez użytkownika) →
+    /// dane zdarzenia dla wtyczki. `None` – nieznany widok; błąd – działanie spoza jego treści.
+    pub fn event(&mut self, name: &str, data: &Value) -> Option<Result<Value, String>> {
+        let id = data.get("view").and_then(Value::as_str)?;
+        if name == "view-closed" {
+            self.0.remove(id)?;
+            return Some(Ok(json!({ "view": id })));
+        }
+        Some(self.0.get(id)?.event(id, data))
+    }
+
+    /// Zapomina wszystkie widoki (koniec sesji albo wtyczki); zwraca ich identyfikatory.
+    pub fn clear(&mut self) -> Vec<String> {
+        self.0.drain().map(|(id, _)| id).collect()
+    }
+}
+
+impl Session {
+    pub(super) fn view_action(&mut self, name: &str, args: &Value) -> Result<(), String> {
+        let host = self.cfg.host.clone().ok_or("widoki wtyczki niedostępne")?;
+        let dropped = self.views.action(name, args, |id, v| host.view(id, v))?;
+        self.view_dropped(dropped);
+        Ok(())
+    }
+
+    /// Polecenie z `opens` (od 0.9.20): widok ze szkieletem, zanim wtyczka odpowie na `command`.
+    pub(super) fn view_placeholder(&mut self, id: &str, title: &str, window: &Value) {
+        let Some(host) = self.cfg.host.clone() else {
+            return;
+        };
+        match self
+            .views
+            .placeholder(id, title, window, |id, v| host.view(id, v))
+        {
+            Ok(dropped) => self.view_dropped(dropped),
+            Err(e) => eprintln!("wtyczka {}: opens: {e}", self.cfg.plugin),
+        }
+    }
+
+    fn view_dropped(&mut self, dropped: Option<String>) {
+        if let Some(old) = dropped {
             eprintln!(
                 "wtyczka {}: najwięcej {MAX_VIEWS} widoków naraz – zamknięto „{old}”",
                 self.cfg.plugin
             );
-            self.views.remove(&old);
-            host.view(&old, None)?;
             let ev = self.event("view-closed", json!({ "view": old }));
             self.queue.push_back(ev);
         }
-        host.view(&id, Some(&view.view))?;
-        self.views.insert(id, view);
-        Ok(())
     }
 
-    /// Z okna programu: `view-event` (działanie) albo `view-closed` (zamknięcie przez
-    /// użytkownika). Nieznany widok albo działanie spoza jego treści – pomijane.
+    /// Z okna programu: `view-event` albo `view-closed`. Nieznany widok albo działanie spoza jego
+    /// treści – pomijane.
     pub(super) fn view_command(&mut self, name: &str, data: &Value) -> Option<Value> {
-        let id = data.get("view").and_then(Value::as_str)?.to_owned();
-        if name == "view-closed" {
-            self.views.remove(&id)?;
-            return Some(self.event("view-closed", json!({ "view": id })));
-        }
-        match self.views.get(&id)?.event(&id, data) {
+        match self.views.event(name, data)? {
             Ok(ev) => {
-                self.gesture = Some(tokio::time::Instant::now());
-                Some(self.event("view-event", ev))
+                if name == "view-event" {
+                    self.gesture = Some(tokio::time::Instant::now());
+                }
+                Some(self.event(name, ev))
             }
             Err(e) => {
                 eprintln!("wtyczka {}: view-event: {e}", self.cfg.plugin);
@@ -1411,7 +1532,7 @@ impl Session {
 
     /// Koniec sesji: okna widoków się zamykają.
     pub(super) fn close_views(&mut self) {
-        let ids: Vec<String> = self.views.drain().map(|(id, _)| id).collect();
+        let ids = self.views.clear();
         if let Some(host) = &self.cfg.host {
             for id in ids {
                 let _ = host.view(&id, None);
@@ -2095,5 +2216,128 @@ mod api3_views2 {
         ] {
             assert!(parse(bad.clone()).is_err(), "{bad}");
         }
+    }
+
+    /// Od 0.9.20 (B1): zbiór widoków bez sesji – limit, zmiana, zdarzenia i zamknięcie.
+    #[test]
+    fn api3_views_set_without_session() {
+        let mut set = ViewSet::default();
+        let mut shown: Vec<(String, bool)> = Vec::new();
+        let open = |id: &str| {
+            json!({ "view": id, "title": id, "blocks": [
+            { "kind": "buttons", "id": "p", "buttons": [{ "id": "ok", "label": "OK" }] }] })
+        };
+        for id in ["a", "b", "c", "d"] {
+            let r = set.action("view-open", &open(id), |i, v| {
+                shown.push((i.into(), v.is_some()));
+                Ok(())
+            });
+            assert_eq!(r, Ok(None));
+        }
+        // Piąty zamyka najstarszy.
+        let r = set.action("view-open", &open("e"), |i, v| {
+            shown.push((i.into(), v.is_some()));
+            Ok(())
+        });
+        assert_eq!(r, Ok(Some("a".into())));
+        assert_eq!(shown[4..], [("a".into(), false), ("e".into(), true)]);
+        // Odmowa programu – widoku nie ma.
+        set.action("view-close", &json!({ "view": "e" }), |_, _| Ok(()))
+            .unwrap();
+        assert!(
+            set.action("view-open", &open("f"), |_, _| Err("pełno".into()))
+                .is_err()
+        );
+        assert!(
+            set.event("view-event", &json!({ "view": "f", "action": "ok" }))
+                .is_none()
+        );
+        let ev = set.event(
+            "view-event",
+            &json!({ "view": "b", "action": "ok", "values": {} }),
+        );
+        assert_eq!(ev.unwrap().unwrap()["action"], "ok");
+        assert!(
+            set.event(
+                "view-event",
+                &json!({ "view": "b", "action": "zle", "values": {} })
+            )
+            .unwrap()
+            .is_err()
+        );
+        assert_eq!(
+            set.event("view-closed", &json!({ "view": "b" })),
+            Some(Ok(json!({ "view": "b" })))
+        );
+        assert!(set.event("view-closed", &json!({ "view": "b" })).is_none());
+        let mut left = set.clear();
+        left.sort();
+        assert_eq!(left, ["c", "d"]);
+    }
+
+    /// Od 0.9.20 (B2): osobne okno – rozmiar w granicach, zły opis odrzucony, zmiana go nie gubi.
+    #[test]
+    fn api3_views_own_window() {
+        let args = |w: Value| {
+            json!({ "view": "v", "title": "T", "window": w,
+            "blocks": [{ "kind": "text", "id": "t", "text": "x" }] })
+        };
+        let v = View::parse(&args(json!({ "mode": "own", "width": 9000, "height": 10,
+            "icon": "logo" })))
+        .unwrap()
+        .1;
+        assert_eq!(
+            v.view["window"],
+            json!({ "mode": "own", "width": 1600, "height": 240, "icon": "logo" })
+        );
+        let p = v
+            .patched(&json!({ "blocks": [{ "kind": "text", "id": "t", "text": "y" }] }))
+            .unwrap();
+        assert_eq!(p.view["window"], v.view["window"]);
+        for tab in [
+            json!(null),
+            json!({}),
+            json!({ "mode": "tab", "width": 500 }),
+        ] {
+            assert!(
+                View::parse(&args(tab))
+                    .unwrap()
+                    .1
+                    .view
+                    .get("window")
+                    .is_none()
+            );
+        }
+        for bad in [
+            json!("own"),
+            json!({ "mode": "x" }),
+            json!({ "mode": "own", "width": "5" }),
+            json!({ "mode": "own", "icon": "../x" }),
+        ] {
+            assert!(View::parse(&args(bad)).is_err());
+        }
+    }
+
+    /// Od 0.9.20 (B5): widok ze szkieletem do odpowiedzi wtyczki; otwartego nie podmienia.
+    #[test]
+    fn api3_views_placeholder() {
+        let mut set = ViewSet::default();
+        let mut last = Value::Null;
+        set.placeholder("ust", "Ustawienia", &json!({ "mode": "own" }), |_, v| {
+            last = v.cloned().unwrap_or_default();
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(last["title"], "Ustawienia");
+        assert_eq!(last["window"]["mode"], "own");
+        assert_eq!(last["blocks"][0]["busy"], "wait");
+        let open = json!({ "view": "ust", "title": "Gotowe", "blocks": [] });
+        set.action("view-open", &open, |_, _| Ok(())).unwrap();
+        set.placeholder("ust", "Ustawienia", &json!({ "mode": "own" }), |_, v| {
+            last = v.cloned().unwrap_or_default();
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(last["title"], "Gotowe");
     }
 }

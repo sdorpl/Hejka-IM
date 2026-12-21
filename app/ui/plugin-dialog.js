@@ -65,7 +65,7 @@ function show(v, fresh) {
   document.title = title;
   appWindow.setTitle(title).catch(() => {});
   if (dialogLevel) dialogLevel.setTitle(title);
-  $("#source").textContent = `Wtyczka „${v.plugin}” – konto ${Hejka.accountName(v.jid)}`;
+  $("#source").textContent = `Wtyczka „${v.plugin}”${v.jid ? ` – konto ${Hejka.accountName(v.jid)}` : ""}`;
   $("#text").textContent = d.text;
   $("#text").hidden = !d.text;
   // Obrazek karty jest jej awatarem; bez karty – zwykły obrazek okna (np. kod do przepisania).
@@ -229,7 +229,7 @@ async function load() {
     current = null;
     return appWindow.close();
   }
-  const same = current && current.account === v.account && current.dialog.request === v.dialog.request;
+  const same = current && current.account === v.account && current.addon === v.addon && current.dialog.request === v.dialog.request;
   // To samo okno (odświeżenie przez wtyczkę bez zmian, czekanie po „keep”) – wpisane wartości zostają.
   if (same && shape(current.dialog) === shape(v.dialog)) {
     current = v;
@@ -249,9 +249,9 @@ async function answer(button) {
     values[input.dataset.name] = input.value;
   }
   // „current” zostaje do następnego „load” – okno po „keep” czeka z tą samą zawartością (bez ponownego wejścia).
-  const { account, dialog } = current;
+  const { account, addon, dialog } = current;
   try {
-    await invoke("plugin_dialog_reply", { account, request: dialog.request, button, values });
+    await invoke("plugin_dialog_reply", { account, addon, request: dialog.request, button, values });
   } catch (e) {
     notice(e);
   }

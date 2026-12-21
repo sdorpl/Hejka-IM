@@ -41,7 +41,7 @@
       case "plugin_views":
         return views;
       case "plugin_view_event": {
-        const data = Object.fromEntries(Object.entries(args).filter(([k, v]) => v !== null && k !== "account"));
+        const data = Object.fromEntries(Object.entries(args).filter(([k, v]) => v !== null && v !== undefined && k !== "account" && k !== "addon"));
         post({ type: "event", name: "view-event", data });
         answer(args);
         return null;
@@ -56,6 +56,7 @@
     }
   }
   class Win {
+    setTitle() { return Promise.resolve(); }
     close() { post({ type: "closed" }); }
     onCloseRequested() { return Promise.resolve(() => {}); }
   }

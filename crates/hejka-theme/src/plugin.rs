@@ -127,10 +127,14 @@ pub enum Permission {
     /// na host z listy `http` (`file-upload-send`), wtyczka podaje odnośnik dla rozmówcy.
     #[serde(rename = "files.upload")]
     FilesUpload,
+    /// API 3 (od 0.9.20): własne okna wtyczki JS – `dialog` i widoki (`view-open`). Wtyczki sieci mają je
+    /// bez uprawnienia.
+    #[serde(rename = "ui.windows")]
+    UiWindows,
 }
 
 impl Permission {
-    pub const ALL: [Permission; 21] = [
+    pub const ALL: [Permission; 22] = [
         Permission::MessagesRead,
         Permission::MessagesSend,
         Permission::ContactsRead,
@@ -152,6 +156,7 @@ impl Permission {
         Permission::Xmpp,
         Permission::News,
         Permission::FilesUpload,
+        Permission::UiWindows,
     ];
 
     /// Najniższa wersja API, w której wtyczka może prosić o to uprawnienie.
@@ -168,7 +173,8 @@ impl Permission {
             | Permission::Tune
             | Permission::Xmpp
             | Permission::News
-            | Permission::FilesUpload => 3,
+            | Permission::FilesUpload
+            | Permission::UiWindows => 3,
             _ => 1,
         }
     }
@@ -197,6 +203,7 @@ impl Permission {
             Permission::Xmpp => "xmpp",
             Permission::News => "news",
             Permission::FilesUpload => "files.upload",
+            Permission::UiWindows => "ui.windows",
         }
     }
 
@@ -227,6 +234,7 @@ impl Permission {
             Permission::FilesUpload => {
                 "Wysyłanie plików, które wybierzesz, na serwery z listy niżej (forma doręczenia)"
             }
+            Permission::UiWindows => "Własne okna i pytania (treść podaje wtyczka)",
             Permission::Xmpp => {
                 "Własne rozszerzenia XMPP: zapytania i dane w wiadomościach (przestrzenie niżej)"
             }
@@ -273,6 +281,59 @@ pub struct Command {
     /// API 3: podmenu (przycisk z menu na pasku okna rozmów) – napis wspólny dla poleceń grupy.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub group: Option<String>,
+    /// API 3 (od 0.9.20): widok pokazywany od razu po kliknięciu (`opens` w opisie dodatku).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub opens: Option<Opens>,
+}
+
+/// Widok polecenia (`opens`, od 0.9.20): `"widok"` albo `{ "view", "window" }`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "RawOpens")]
+pub struct Opens {
+    pub view: String,
+    /// Jak `window` akcji `view-open` – okno pokazuje się od razu tam, gdzie będzie treść wtyczki.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub window: Option<OpensWindow>,
+}
+
+/// Osobne okno albo zakładka; granice rozmiaru pilnuje `hejka-wasm` (ta sama ścieżka co `view-open`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OpensWindow {
+    pub mode: OpensMode,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum OpensMode {
+    Tab,
+    Own,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum RawOpens {
+    View(String),
+    Full {
+        view: String,
+        #[serde(default)]
+        window: Option<OpensWindow>,
+    },
+}
+
+impl From<RawOpens> for Opens {
+    fn from(r: RawOpens) -> Self {
+        let (view, window) = match r {
+            RawOpens::View(view) => (view, None),
+            RawOpens::Full { view, window } => (view, window),
+        };
+        Self { view, window }
+    }
 }
 
 /// Rodzaj pola ustawień.
@@ -933,6 +994,32 @@ struct RawSendLimits {
     file: Option<u64>,
 }
 
+/// `opens` z opisu dodatku (od 0.9.20): polecenie → widok, który program pokazuje od razu po kliknięciu.
+fn opens(v: &serde_json::Value, api: u32, commands: &mut [Command]) -> Result<(), Error> {
+    let map: BTreeMap<String, Opens> =
+        serde_json::from_value(v.clone()).map_err(|e| bad(format!("opens: {e}")))?;
+    if api < 3 {
+        return Err(bad("„opens” wymaga API w wersji 3"));
+    }
+    for (command, target) in map {
+        let view = &target.view;
+        let what = clean_text(&command, 40, false);
+        let c = commands
+            .iter_mut()
+            .find(|c| c.id == command)
+            .ok_or_else(|| bad(format!("opens: nie ma polecenia „{what}”")))?;
+        let ok = (1..=32).contains(&view.len())
+            && view
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
+        if !ok {
+            return Err(bad(format!("opens: „{what}” – zły identyfikator widoku")));
+        }
+        c.opens = Some(target);
+    }
+    Ok(())
+}
+
 /// Sprawdza `send_limits` z opisu dodatku: (obrazek, plik) w bajtach.
 fn send_limits(v: &serde_json::Value) -> Result<(Option<u64>, Option<u64>), Error> {
     let l: RawSendLimits =
@@ -1400,7 +1487,16 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
             place: c.place,
             icon: c.icon,
             group,
+            opens: None,
         });
+    }
+    // `opens` (od 0.9.20) – poza `plugin`, żeby starszy program dodatek nadal przyjął (nieznane sekcje
+    // pomija, a nieznane pole polecenia byłoby błędem).
+    if let Some(v) = m.section("opens") {
+        opens(v, raw.api, &mut commands)?;
+        if protocol.is_none() && !permissions.contains(&Permission::UiWindows) {
+            return Err(bad("„opens” wymaga uprawnienia „ui.windows”"));
+        }
     }
     if raw.settings.len() > MAX_FIELDS {
         return Err(bad(format!("najwięcej {MAX_FIELDS} pól ustawień")));
@@ -3092,6 +3188,53 @@ mod tests {
             };
             let e = load(&manifest(&plugin), files).unwrap_err().to_string();
             assert!(e.contains(why), "{plugin}: {e}");
+        }
+    }
+
+    /// Od 0.9.20: `ui.windows` (tylko wtyczki JS API 3) i `opens` – widok polecenia.
+    #[test]
+    fn api3_windows_and_opens() {
+        let load = |opens: &str, plugin: &str| {
+            let m = Manifest::parse(
+                format!(
+                    r#"{{"format":1,"kind":"plugin","id":"p","name":"P",{opens}"plugin":{plugin}}}"#
+                )
+                .as_bytes(),
+            )
+            .unwrap();
+            super::load(&m, &files(b"1")).map(|(p, _)| p)
+        };
+        let js = |api: u32, perms: &str| {
+            format!(
+                r#"{{"api":{api},"script":"plugin.js","permissions":[{perms}],
+                    "commands":[{{"id":"ust","label":"Ustawienia","place":"program"}}]}}"#
+            )
+        };
+        let ok = load(r#""opens":{"ust":"glowny"},"#, &js(3, r#""ui.windows""#)).unwrap();
+        assert_eq!(ok.permissions, [Permission::UiWindows]);
+        assert_eq!(ok.commands[0].opens.as_ref().unwrap().view, "glowny");
+        let own = load(
+            r#""opens":{"ust":{"view":"glowny","window":{"mode":"own","width":700}}},"#,
+            &js(3, r#""ui.windows""#),
+        )
+        .unwrap();
+        let w = own.commands[0].opens.clone().unwrap().window.unwrap();
+        assert_eq!(
+            (w.mode, w.width, w.height),
+            (OpensMode::Own, Some(700), None)
+        );
+        for (opens, plugin) in [
+            ("", js(2, r#""ui.windows""#)),
+            (r#""opens":{"ust":"glowny"},"#, js(3, "")),
+            (r#""opens":{"inne":"glowny"},"#, js(3, r#""ui.windows""#)),
+            (r#""opens":{"ust":"../x"},"#, js(3, r#""ui.windows""#)),
+            (
+                r#""opens":{"ust":{"view":"glowny","window":{"mode":"x"}}},"#,
+                js(3, r#""ui.windows""#),
+            ),
+            (r#""opens":["ust"],"#, js(3, r#""ui.windows""#)),
+        ] {
+            assert!(load(opens, &plugin).is_err(), "{opens} {plugin}");
         }
     }
 }

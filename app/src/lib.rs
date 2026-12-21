@@ -74,7 +74,7 @@ pub(crate) fn window_closed(app: &tauri::AppHandle, label: &str) {
         "transfers" => files::transfers_closed(app),
         "call" => calls::window_closed(app),
         "plugin-dialog" => protocols::dialog_window_closed(app),
-        "plugin-view" => protocols::view_window_closed(app),
+        l if protocols::is_view_window(l) => protocols::view_window_closed(app, l),
         prompts::OFFERS | prompts::INVITATION | prompts::AUTH => prompts::window_closed(app, label),
         // Próby kamery i mikrofonu kończą się z oknem ustawień.
         "settings" => devices::stop(app),

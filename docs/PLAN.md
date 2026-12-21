@@ -1164,13 +1164,17 @@ tylko ze zmiennych `--hk-*`.
 
 #### B. Własne okna i widoki dodatków (dla twórców wtyczek)
 
-- ☐ **B1 – widoki i `dialog` dla każdej wtyczki:** dziś tylko wtyczki sieci (WASM, sesja konta). Walidator widoku
+- ✅ **B1 – widoki i `dialog` dla każdej wtyczki:** dziś tylko wtyczki sieci (WASM, sesja konta). Walidator widoku
   wydzielony z `hejka-wasm/src/session/views.rs` do wspólnego modułu (bez stanu sesji), używany też przez wtyczki JS
   (Web Worker, `app/src/plugins.rs`) i WASM bez sieci. Nowe uprawnienie `ui.windows` (instalator je pokazuje).
   Widok wtyczki bez konta – właścicielem jest wtyczka; limit 4 widoki na wtyczkę.
-- ☐ **B2 – osobne okno zamiast zakładki:** `view-open` z `window: {mode: "tab" | "own", width, height}` (rozmiar
+  Zrobione: `ViewSet` w `hejka-wasm` (sesja i `plugins.rs`), `Owner` w `protocols.rs`, `hejka.dialog`/`hejka.views`
+  w skrypcie, akcja okna do 4 MiB. WASM bez sieci nie istnieje – każda wtyczka WASM opisuje sieć, więc dotyczy to JS.
+- ✅ **B2 – osobne okno zamiast zakładki:** `view-open` z `window: {mode: "tab" | "own", width, height}` (rozmiar
   tylko jako podpowiedź, w granicach 320–1600 × 240–1200). `own` – na komputerze osobne okno (pozycja i rozmiar
   zapamiętane przez program jak inne okna), na Androidzie zawsze widok w stosie. Tytuł okna i ikona z dodatku.
+  Zrobione: etykieta `plugin-view-<skrót>` stała między uruchomieniami, `window.icon` – PNG z `plugin.icons`; okno
+  ustala się przy otwarciu widoku (zmiana `window` później nie przenosi go).
 - ✅ **B3 – podmiana części widoku:** akcja `view-patch` (`view`, `blocks` z `id` – podmienia tylko bloki o tych
   identyfikatorach). Okno nie traci przewinięcia, wpisanego tekstu ani wybranej sekcji; wtyczka nie wysyła 64 bloków
   po każdym przełączniku. Blok bez `id` – tylko w `view-open`.
@@ -1178,9 +1182,11 @@ tylko ze zmiennych `--hk-*`.
   wtyczki) – np. pobieranie listy członków; `view-event` z przycisku z `busy` blokuje go do następnego `view-patch`.
   Rodzaj z puli programu (`busy: "wait"`); własną animację (np. losowanie GG) daje dodatek przez E4/E5 –
   `busy: "<hook>"` wskazuje hook wtyczki z jej szablonem i CSS.
-- ☐ **B5 – otwieranie z programu:** polecenie z manifestu może wskazać widok (`opens: "<view>"`) – program od razu
+- ✅ **B5 – otwieranie z programu:** polecenie z manifestu może wskazać widok (`opens: "<view>"`) – program od razu
   pokazuje okno ze szkieletem (B6) i `busy`, wtyczka dostaje `command` i wypełnia treść. Strona dodatku w oknie
   „Dodatki” może mieć przycisk „Otwórz…” do widoku (zamiast samych pól ustawień).
+  Zrobione: `opens` jest sekcją najwyższego poziomu `addon.json` (polecenie → widok albo `{view, window}`), nie polem
+  polecenia – starszy program odrzuciłby dodatek z nieznanym polem w `plugin.commands`, a nieznane sekcje pomija.
 - ✅ **B6 – komunikat przy przekroczeniu `MAX_VIEWS`** (z listy błędów wyżej) – zamiast cichego odrzucenia: zamknięcie
   najstarszego widoku tej wtyczki z `view-closed` i wpis w dzienniku wtyczki.
 

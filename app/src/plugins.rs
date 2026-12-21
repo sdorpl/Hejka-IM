@@ -34,12 +34,16 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::model::ConnState;
 use crate::net::{Net, lock};
+use crate::protocols::Owner;
 use crate::state::AppState;
 
 /// Argument uruchomienia: start bez wtyczek (tryb awaryjny).
 pub const SAFE_MODE_ARG: &str = "--bez-wtyczek";
 /// Największa akcja wtyczki (JSON) i najdłuższy tekst w akcji.
 pub const MAX_ACTION_BYTES: usize = 16 * 1024;
+/// Największa akcja z oknem albo widokiem (`dialog`, `view-open`, `view-patch`): do 2 MiB obrazków w base64
+/// i treść (granice treści sprawdza `hejka-wasm`). To samo w `app/ui/plugins.js`.
+pub const MAX_WINDOW_ACTION_BYTES: usize = 4 * 1024 * 1024;
 const MAX_TEXT: usize = 2000;
 /// Dane wtyczki (`storage`): klucze, klucz, wartość, razem.
 const MAX_KEYS: usize = 256;
@@ -298,6 +302,59 @@ pub struct Plugins {
     /// API 3: stan kont wtyczek sieci na stronie wtyczki (`info`): (wtyczka, konto) → wiersze.
     status: Mutex<BTreeMap<(String, u32), InfoRows>>,
     news: Mutex<BTreeMap<(String, String), (String, String)>>,
+    /// API 3 (od 0.9.20): okna i widoki wtyczek JS (`ui.windows`).
+    windows: Mutex<HashMap<String, PluginWindows>>,
+}
+
+/// Okno (`dialog`) i widoki jednej wtyczki JS – jak w sesji wtyczki sieci.
+#[derive(Default)]
+struct PluginWindows {
+    views: hejka_wasm::session::ViewSet,
+    dialog: Option<hejka_wasm::Dialog>,
+    /// Okno po przycisku z `keep` czeka na następne: `request` i numer czekania (dla terminu).
+    kept: Option<(u32, u64)>,
+    waits: u64,
+}
+
+impl PluginWindows {
+    /// Czy `dialog` może się pokazać: nowe okno tylko po zamknięciu poprzedniego, ten sam `request` –
+    /// odświeżenie.
+    fn dialog_free(&self, request: u32) -> Result<(), String> {
+        if self.dialog.as_ref().is_some_and(|d| d.request != request) {
+            return Err("okno wtyczki już jest otwarte (najpierw „dialog-close”)".into());
+        }
+        Ok(())
+    }
+
+    fn has_dialog(&self, request: u32) -> bool {
+        self.dialog.as_ref().is_some_and(|d| d.request == request)
+            || self.kept.is_some_and(|(r, _)| r == request)
+    }
+
+    /// Odpowiedź z okna → dane `dialog-reply` i numer czekania, gdy okno zostaje (`keep`).
+    fn dialog_reply(&mut self, data: &Value) -> Result<(Value, Option<u64>), String> {
+        let Some(dialog) = &self.dialog else {
+            // Okno czekające po `keep` zamknięte przez użytkownika – wtyczka dostaje „cancel”.
+            let (request, _) = self
+                .kept
+                .filter(|(r, _)| data["button"] == "cancel" && data["request"] == *r)
+                .ok_or("okna już nie ma")?;
+            self.kept = None;
+            let reply = json!({ "request": request, "button": "cancel", "values": {} });
+            return Ok((reply, None));
+        };
+        let reply = dialog.reply(data)?;
+        let keep = reply["button"].as_str().is_some_and(|b| dialog.keeps(b));
+        let request = dialog.request;
+        self.dialog = None;
+        self.kept = None;
+        if !keep {
+            return Ok((reply, None));
+        }
+        self.waits += 1;
+        self.kept = Some((request, self.waits));
+        Ok((reply, Some(self.waits)))
+    }
 }
 
 /// Wynik zapytania IQ wtyczki: element odpowiedzi albo warunek błędu.
@@ -485,6 +542,7 @@ impl Plugins {
             news: Mutex::new(BTreeMap::new()),
             status: Mutex::new(BTreeMap::new()),
             gestures: Mutex::new(HashMap::new()),
+            windows: Mutex::new(HashMap::new()),
             tune: Mutex::new(TuneState::default()),
         }
     }
@@ -940,9 +998,24 @@ impl Plugins {
 
 // ---------------------------------------------------------------- akcje (granica danych)
 
+/// Akcje okien i widoków wtyczki JS (od 0.9.20, `ui.windows`).
+const WINDOW_ACTIONS: [&str; 5] = [
+    "dialog",
+    "dialog-close",
+    "view-open",
+    "view-patch",
+    "view-close",
+];
+
 /// Akcja wtyczki po sprawdzeniu.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Action {
+    /// Od 0.9.20: okno albo widok – treść sprawdza `hejka-wasm` przy wykonaniu (zmiana zależy od otwartego
+    /// widoku).
+    Window {
+        name: &'static str,
+        args: Value,
+    },
     SendMessage {
         account: Option<u32>,
         to: String,
@@ -1170,6 +1243,7 @@ impl Action {
     pub fn permission(&self) -> Option<Permission> {
         Some(match self {
             Action::SendMessage { .. } => Permission::MessagesSend,
+            Action::Window { .. } => Permission::UiWindows,
             Action::Notify { .. } => Permission::Notify,
             Action::SetStatus { .. } => Permission::StatusWrite,
             Action::InsertText { .. } => Permission::ChatInsert,
@@ -1467,11 +1541,16 @@ pub fn parse_action(granted: &[Permission], request: &Value) -> Result<Action, S
     let size = serde_json::to_vec(request)
         .map(|v| v.len())
         .unwrap_or(usize::MAX);
-    if size > MAX_ACTION_BYTES {
-        return Err(format!(
-            "akcja jest za duża (najwięcej {} KiB)",
-            MAX_ACTION_BYTES / 1024
-        ));
+    let max = if request["name"]
+        .as_str()
+        .is_some_and(|n| WINDOW_ACTIONS.contains(&n))
+    {
+        MAX_WINDOW_ACTION_BYTES
+    } else {
+        MAX_ACTION_BYTES
+    };
+    if size > max {
+        return Err(format!("akcja jest za duża (najwięcej {} KiB)", max / 1024));
     }
     let req: Request =
         serde_json::from_value(request.clone()).map_err(|e| format!("zła akcja: {e}"))?;
@@ -1485,7 +1564,12 @@ pub fn parse_action(granted: &[Permission], request: &Value) -> Result<Action, S
     if !(a.is_object() || a.is_null()) {
         return Err("argumenty akcji muszą być obiektem".into());
     }
+    let window = WINDOW_ACTIONS.iter().find(|n| **n == req.name);
     let action = match req.name.as_str() {
+        _ if let Some(name) = window => Action::Window {
+            name,
+            args: req.args.clone(),
+        },
         "send-message" => Action::SendMessage {
             account: account_arg(a)?,
             to: text_arg(a, "to", 3071, true)?.unwrap_or_default(),
@@ -2208,13 +2292,18 @@ impl hejka_wasm::PluginHost for ProtocolHost {
     }
 
     fn dialog(&self, dialog: Option<&hejka_wasm::Dialog>) -> Result<(), String> {
-        let name = self.name();
-        crate::protocols::dialog_set(&self.app, self.account, &name, dialog.map(|d| &d.view));
-        Ok(())
+        crate::protocols::dialog_set(
+            &self.app,
+            &Owner::Account(self.account),
+            &self.name(),
+            dialog.map(|d| &d.view),
+        )
     }
+
     fn view(&self, id: &str, view: Option<&Value>) -> Result<(), String> {
         let name = self.name();
-        crate::protocols::view_set(&self.app, self.account, &name, id, view)
+        let owner = Owner::Account(self.account);
+        crate::protocols::view_set(&self.app, &owner, &self.id, &name, id, view)
     }
 }
 
@@ -3323,9 +3412,11 @@ pub fn plugin_report(
             | RunState::Hung
             | RunState::Flood
             | RunState::Stopped
-    ) && plugins.clear_runtime_ui(&id)
-    {
-        ui_changed(&app);
+    ) {
+        close_windows(&app, &id);
+        if plugins.clear_runtime_ui(&id) {
+            ui_changed(&app);
+        }
     }
     if matches!(state, RunState::Error | RunState::Failed) && !message.is_empty() {
         eprintln!("Hejka IM: wtyczka {id}: {message}");
@@ -3360,9 +3451,186 @@ pub async fn plugin_action(app: AppHandle, id: String, request: Value) -> Result
     execute(&app, &id, action).await
 }
 
+/// Nazwa wtyczki z opisu (do okien programu).
+fn plugin_name(plugins: &Plugins, id: &str) -> String {
+    plugins
+        .lib
+        .plugin(id)
+        .map(|(m, _, _)| m.name)
+        .unwrap_or_else(|_| id.to_owned())
+}
+
+/// Ikona PNG `name` z `plugin.icons` (ikona osobnego okna widoku).
+#[cfg(desktop)]
+pub fn own_icon_png(app: &AppHandle, id: &str, name: &str) -> Option<Vec<u8>> {
+    let mut icons = app.try_state::<Plugins>()?.lib.plugin_own_icons(id).ok()?;
+    icons
+        .remove(name)
+        .filter(|(mime, _)| *mime == "image/png")
+        .map(|(_, bytes)| bytes)
+}
+
+/// Okna i widoki wtyczki JS (od 0.9.20): te same dane i granice co w sesji wtyczki sieci.
+fn window_action(app: &AppHandle, id: &str, name: &str, args: &Value) -> Result<(), String> {
+    let plugins = app.state::<Plugins>();
+    let owner = Owner::Plugin(id.to_owned());
+    let title = plugin_name(&plugins, id);
+    let dropped = {
+        let mut windows = lock(&plugins.windows);
+        // Akcja w drodze przy wyłączaniu – okna wtyczki już zamknięte (`close_windows` po zapisie stanu).
+        if !plugins.record(id).is_some_and(|r| r.enabled) {
+            return Err("Wtyczka nie jest włączona".into());
+        }
+        let w = windows.entry(id.to_owned()).or_default();
+        match name {
+            "dialog" => {
+                let d = hejka_wasm::Dialog::parse(args)?;
+                w.dialog_free(d.request)?;
+                crate::protocols::dialog_set(app, &owner, &title, Some(&d.view))?;
+                w.dialog = Some(d);
+                w.kept = None;
+                None
+            }
+            "dialog-close" => {
+                let request = args["request"]
+                    .as_u64()
+                    .and_then(|r| u32::try_from(r).ok())
+                    .ok_or("brak „request”")?;
+                if w.has_dialog(request) {
+                    w.dialog = None;
+                    w.kept = None;
+                    crate::protocols::dialog_set(app, &owner, &title, None)?;
+                }
+                None
+            }
+            _ => w.views.action(name, args, |view, content| {
+                crate::protocols::view_set(app, &owner, id, &title, view, content)
+            })?,
+        }
+    };
+    view_dropped(app, id, dropped);
+    Ok(())
+}
+
+/// Widok zamknięty z powodu limitu – wtyczka dostaje `view-closed`.
+fn view_dropped(app: &AppHandle, id: &str, dropped: Option<String>) {
+    if let Some(view) = dropped {
+        eprintln!("Hejka IM: wtyczka {id}: za dużo widoków naraz – zamknięto „{view}”");
+        emit_event(
+            app,
+            vec![id.to_owned()],
+            "view-closed",
+            json!({ "view": view }),
+        );
+    }
+}
+
+/// Polecenie z `opens` (od 0.9.20): widok ze szkieletem od razu, zanim wtyczka odpowie na `command`.
+fn open_placeholder(app: &AppHandle, id: &str, opens: &hejka_theme::plugin::Opens, title: &str) {
+    let plugins = app.state::<Plugins>();
+    if !plugins
+        .recipients(Some(Permission::UiWindows), None)
+        .iter()
+        .any(|p| p == id)
+    {
+        return;
+    }
+    let owner = Owner::Plugin(id.to_owned());
+    let name = plugin_name(&plugins, id);
+    let r = lock(&plugins.windows)
+        .entry(id.to_owned())
+        .or_default()
+        .views
+        .placeholder(&opens.view, title, &json!(opens.window), |v, content| {
+            crate::protocols::view_set(app, &owner, id, &name, v, content)
+        });
+    match r {
+        Ok(dropped) => view_dropped(app, id, dropped),
+        Err(e) => eprintln!("Hejka IM: wtyczka {id}: opens: {e}"),
+    }
+}
+
+/// Zdarzenie okna wtyczki JS (`view-event`, `view-closed`, `dialog-reply`) – sprawdzone z treścią, którą
+/// podała wtyczka; działanie spoza niej jest pomijane.
+pub fn window_event(app: &AppHandle, id: &str, name: &str, data: &Value) {
+    let plugins = app.state::<Plugins>();
+    let mut wait = None;
+    let (event, result) = {
+        let mut windows = lock(&plugins.windows);
+        let Some(w) = windows.get_mut(id) else {
+            return;
+        };
+        match name {
+            "dialog-reply" => (
+                "dialog-reply",
+                w.dialog_reply(data).map(|(reply, n)| {
+                    wait = n;
+                    reply
+                }),
+            ),
+            "view-event" | "view-closed" => {
+                let Some(r) = w.views.event(name, data) else {
+                    return;
+                };
+                (
+                    if name == "view-event" {
+                        "view-event"
+                    } else {
+                        "view-closed"
+                    },
+                    r,
+                )
+            }
+            _ => return,
+        }
+    };
+    match result {
+        Ok(ev) => {
+            if event != "view-closed" {
+                plugins.gesture(id, Instant::now());
+            }
+            emit_event(app, vec![id.to_owned()], event, ev);
+        }
+        Err(e) => eprintln!("Hejka IM: wtyczka {id}: {event}: {e}"),
+    }
+    // `keep`: okno czeka na następne najwyżej [`KEEP_WAIT`] – potem program je zamyka.
+    if let Some(n) = wait {
+        let (app, id) = (app.clone(), id.to_owned());
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(hejka_wasm::session::KEEP_WAIT).await;
+            let plugins = app.state::<Plugins>();
+            let mut windows = lock(&plugins.windows);
+            if let Some(w) = windows.get_mut(&id)
+                && w.kept.is_some_and(|(_, k)| k == n)
+            {
+                w.kept = None;
+                let _ = crate::protocols::dialog_set(&app, &Owner::Plugin(id.clone()), "", None);
+            }
+        });
+    }
+}
+
+/// Zatrzymana albo wyłączona wtyczka: jej okna i widoki się zamykają (bez zdarzeń).
+fn close_windows(app: &AppHandle, id: &str) {
+    let Some(mut w) = lock(&app.state::<Plugins>().windows).remove(id) else {
+        return;
+    };
+    let owner = Owner::Plugin(id.to_owned());
+    if w.dialog.is_some() || w.kept.is_some() {
+        let _ = crate::protocols::dialog_set(app, &owner, "", None);
+    }
+    for view in w.views.clear() {
+        let _ = crate::protocols::view_set(app, &owner, id, "", &view, None);
+    }
+}
+
 async fn execute(app: &AppHandle, id: &str, action: Action) -> Result<Value, String> {
     let plugins = app.state::<Plugins>();
     match action {
+        Action::Window { name, args } => {
+            window_action(app, id, name, &args)?;
+            Ok(Value::Null)
+        }
         Action::SendMessage { account, to, body } => {
             let account = match account {
                 Some(a) => a,
@@ -4117,6 +4385,11 @@ pub fn plugin_command(
             data["participant"] = json!(login);
             data["nick"] = json!(nick);
         }
+        // Od 0.9.20: widok polecenia (`opens`) pokazuje sesja – ona pilnuje widoków konta.
+        if let Some(o) = &cmd.opens {
+            let title = opens_title(&cmd.label);
+            data["opens"] = json!({ "view": o.view, "title": title, "window": o.window });
+        }
         let target = account.map(AccountId);
         if crate::net::protocol_send(
             &app,
@@ -4133,6 +4406,9 @@ pub fn plugin_command(
         return Ok(());
     }
     plugins.gesture(&id, Instant::now());
+    if let Some(o) = &cmd.opens {
+        open_placeholder(&app, &id, o, opens_title(&cmd.label));
+    }
     let _ = app.emit_to(
         "main",
         "plugin-event",
@@ -4149,6 +4425,11 @@ pub fn plugin_command(
         },
     );
     Ok(())
+}
+
+/// Tytuł widoku z nazwy polecenia („Notatki…” → „Notatki”).
+fn opens_title(label: &str) -> &str {
+    label.trim_end_matches(['…', '.', ' '])
 }
 
 /// Własny odnośnik włączonej wtyczki dla okien rozmowy (API 3, `plugin.links`).
@@ -4461,6 +4742,7 @@ pub fn plugin_set_enabled(app: AppHandle, id: String, enabled: bool) -> Result<(
     if !enabled {
         lock(&plugins.runtime).remove(&id);
         plugins.clear_runtime_ui(&id);
+        close_windows(&app, &id);
         crate::net::disconnect_protocol(&app, &id);
     }
     changed(&app);
@@ -4771,6 +5053,44 @@ mod tests {
         }
         // „log” bez uprawnień.
         assert!(parse_action(none, &req("log", json!({ "text": "a\u{7}b" }))).is_ok());
+    }
+
+    /// Od 0.9.20: okna i widoki wtyczki JS – uprawnienie, większy limit akcji, okno z `keep`.
+    #[test]
+    fn api3_views_for_scripts() {
+        let ui = &[Permission::UiWindows];
+        let req = |name: &str, args: Value| json!({ "api": 3, "name": name, "args": args });
+        let big = "y".repeat(MAX_ACTION_BYTES);
+        for name in WINDOW_ACTIONS {
+            let r = req(name, json!({ "view": "v", "pad": big }));
+            assert!(parse_action(&[], &r).unwrap_err().contains("ui.windows"));
+            assert!(
+                matches!(parse_action(ui, &r), Ok(Action::Window { name: n, .. }) if n == name)
+            );
+        }
+        let huge = "y".repeat(MAX_WINDOW_ACTION_BYTES);
+        assert!(parse_action(ui, &req("view-open", json!({ "pad": huge }))).is_err());
+
+        let mut w = PluginWindows::default();
+        let open = |request: u32| {
+            hejka_wasm::Dialog::parse(&json!({ "request": request, "title": "T", "text": "x",
+                "buttons": ["ok", "cancel"], "keep": ["ok"] }))
+            .unwrap()
+        };
+        w.dialog = Some(open(1));
+        assert!(w.dialog_free(1).is_ok() && w.dialog_free(2).is_err());
+        let reply = |b: &str| json!({ "request": 1, "button": b, "values": {} });
+        let (r, wait) = w.dialog_reply(&reply("ok")).unwrap();
+        assert_eq!((r["button"].as_str(), wait), (Some("ok"), Some(1)));
+        // Czeka na następne okno: tylko „Anuluj”, potem nic.
+        assert!(w.has_dialog(1) && w.dialog_free(2).is_ok());
+        assert!(w.dialog_reply(&reply("ok")).is_err());
+        assert_eq!(
+            w.dialog_reply(&reply("cancel")).unwrap().0["button"],
+            "cancel"
+        );
+        assert!(!w.has_dialog(1) && w.dialog_reply(&reply("cancel")).is_err());
+        assert_eq!(opens_title("Notatki…"), "Notatki");
     }
 
     #[test]

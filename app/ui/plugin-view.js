@@ -19,7 +19,7 @@ const { invoke, listen, $, notice } = Hejka;
 const appWindow = window.__TAURI__.window.getCurrentWindow();
 
 let list = [];
-/** Pokazany widok: „konto/identyfikator”. */
+/** Pokazany widok: „konto albo dodatek/identyfikator”. */
 let active = null;
 /** Stan okna na widok: wpisane wartości pól, ostatnie wartości od wtyczki, wybrana sekcja, filtry list,
  *  przełączniki i kolejność zmienione w oknie (do odpowiedzi wtyczki). */
@@ -27,7 +27,10 @@ const state = new Map();
 /** Układ telefonu (`touch-modern`) – poziomy widoku; `null` na komputerze. */
 let phone = null;
 
-const keyOf = (v) => `${v.account}/${v.view.view}`;
+const viewKey = (o, view) => `${o.addon || o.account}/${view}`;
+const keyOf = (v) => viewKey(v, v.view.view);
+/** „Wtyczka – konto”; wtyczka bez konta (od 0.9.20) – sama nazwa. */
+const sourceOf = (v) => (v.jid ? `${v.plugin} – ${Hejka.accountShort(v.jid)}` : v.plugin);
 /** Wszystkie bloki widoku, także z niepokazanych zakładek podstrony. */
 const blocksOf = (v) => flat([...v.view.blocks, ...(v.view.tabs || []).flatMap((t) => t.blocks),
   ...(v.view.detail ? v.view.detail.blocks : [])]);
@@ -107,7 +110,7 @@ function dirty(v) {
 
 async function send(v, extra) {
   try {
-    await invoke("plugin_view_event", { account: v.account, view: v.view.view, block: null, item: null, action: null,
+    await invoke("plugin_view_event", { account: v.account, addon: v.addon, view: v.view.view, block: null, item: null, action: null,
       field: null, value: null, menu: null, order: null, tab: null, file: null, remove: null, values: values(v), ...extra });
     return true;
   } catch (e) {
@@ -705,12 +708,16 @@ function render() {
   const v = list.find((x) => keyOf(x) === active) || list[0];
   if (!v) return;
   active = keyOf(v);
-  document.title = v.view.title || "Wtyczka";
+  const title = v.view.title || "Wtyczka";
+  if (document.title !== title) {
+    document.title = title;
+    appWindow.setTitle(title).catch(() => {});
+  }
   if (phone) return phone.render(v);
   const tabs = $("#view-tabs");
   tabs.hidden = list.length < 2;
   Lit.render(tabsRow(), tabs);
-  $("#source").textContent = `${v.plugin} – ${Hejka.accountShort(v.jid)}`;
+  $("#source").textContent = sourceOf(v);
   $("#view").dataset.layout = v.view.layout || (isSub(v) ? $("#view").dataset.layout || "" : "sections");
   Lit.render(content(v), $("#view"));
   const s = stateOf(v);
@@ -753,7 +760,7 @@ function mobileLayout() {
     const { html, nothing, classMap } = Lit;
     const { head, sections } = split(v.view.blocks);
     const top = html`${list.length > 1 ? html`<nav class="view-tabs">${tabsRow()}</nav>` : nothing}
-      <p class="dim view-source">${v.plugin} – ${Hejka.accountShort(v.jid)}</p>${header(v.view.header)}`;
+      <p class="dim view-source">${sourceOf(v)}</p>${header(v.view.header)}`;
     if (v.view.steps) return html`${top}${wizard(v)}`;
     if (v.view.tabs) return html`${top}${subBody(v)}${saveBar(v)}`;
     let last = null;
@@ -824,7 +831,7 @@ async function closeView(v) {
   // Niezapisane zmiany paska zapisu – pytanie przed zamknięciem.
   if (!await mayDiscard(v, `Widok „${v.view.title || v.plugin}” ma niezapisane zmiany. Zamknąć bez zapisu?`, "Zamknij")) return;
   try {
-    await invoke("plugin_view_close", { account: v.account, view: v.view.view });
+    await invoke("plugin_view_close", { account: v.account, addon: v.addon, view: v.view.view });
   } catch (e) {
     notice(e);
   }
@@ -841,7 +848,7 @@ async function load(ev) {
   for (const k of [...state.keys()]) if (!list.some((x) => keyOf(x) === k)) state.delete(k);
   const p = ev && ev.payload;
   if (p && p.fresh) {
-    const k = `${p.account}/${p.view}`;
+    const k = viewKey(p, p.view);
     if (k !== active && phone) phone.reset();
     active = k;
   }

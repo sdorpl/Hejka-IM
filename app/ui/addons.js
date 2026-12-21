@@ -118,6 +118,8 @@ function card(title, ...children) {
 function renderPlugin(a, p) {
   const problems = [a.error, p.disabled_reason, p.state === "error" ? p.message : ""].filter(Boolean);
   const actions = p.commands.filter((c) => c.place === "settings");
+  // Od 0.9.20: polecenia menu z własnym widokiem (`opens`) – przycisk „Otwórz…” przy działaniach.
+  const windows = p.commands.filter((c) => c.place === "program" && c.opens);
   const elsewhere = p.commands.filter((c) => c.place !== "settings");
   const running = p.enabled && !view.safe && (p.state === "running" || p.wasm);
   const status = (p.status || []).map((s) => h("div", { class: "account" },
@@ -140,7 +142,8 @@ function renderPlugin(a, p) {
         : `Konto sieci ${a.protocol} dodasz w Ustawieniach → Konta.`) : ""),
     p.fields.length ? card("Ustawienia", h("div", { id: "plugin-settings", class: "rows" },
       ...grouped(p.fields, (f) => settingField(a, p, f)))) : "",
-    actions.length ? card("Działania", ...grouped(actions, (c) => h("button", { type: "button", class: "button action",
+    actions.length || windows.length ? card("Działania", ...windows.map((c) => h("button", { type: "button",
+      class: "button action", disabled: !running, onclick: () => runCommand(a, c) }, `Otwórz: ${c.label}`)), ...grouped(actions, (c) => h("button", { type: "button", class: "button action",
       disabled: !running, onclick: () => runCommand(a, c) }, c.label)),
     !running ? h("div", { class: "meta" }, "Działania są dostępne, gdy wtyczka działa.") : "") : "",
     (p.news || []).length ? card("Źródła powiadomień", h("div", { class: "rows" }, ...p.news.map((n) =>

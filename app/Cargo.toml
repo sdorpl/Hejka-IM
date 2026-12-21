@@ -34,7 +34,8 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 serde.workspace = true
 serde_json.workspace = true
 # tray-icon – zasobnik systemowy (tylko komputery; decyzja użytkownika 2026-12-06)
-tauri = { version = "2", features = ["tray-icon"] }
+# image-png – ikona osobnego okna widoku wtyczki (PNG z `plugin.icons`)
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
 # otwieranie adresów w przeglądarce systemu (odnośniki, wyszukiwarki; decyzja użytkownika 2026-12-06)
 tauri-plugin-opener = "2"
 # okna „Zapisz jako”/„Otwórz” systemu (eksport kontaktów; decyzja użytkownika 2026-12-07)

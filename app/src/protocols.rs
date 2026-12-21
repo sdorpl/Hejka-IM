@@ -527,18 +527,78 @@ pub(crate) fn test_plugin_http() -> Option<std::net::SocketAddr> {
 
 // ---------------------------------------------------------------- okna wtyczek (API 3)
 
-/// Najwięcej okien wtyczek czekających naraz (po jednym na konto).
+/// Właściciel okna albo widoku wtyczki: konto sieci (sesja wtyczki WASM) albo – od 0.9.20 – sama
+/// wtyczka (skrypt JS z uprawnieniem `ui.windows`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Owner {
+    Account(u32),
+    Plugin(String),
+}
+
+impl Owner {
+    /// Z argumentów okna: `account` albo `addon` (identyfikator dodatku).
+    fn from_window(account: Option<u32>, addon: Option<String>) -> Result<Self, String> {
+        match (account, addon) {
+            (Some(a), None) => Ok(Self::Account(a)),
+            (None, Some(id)) if hejka_core::settings::is_valid_addon_id(&id) => {
+                Ok(Self::Plugin(id))
+            }
+            _ => Err("Nieprawidłowe okno wtyczki".into()),
+        }
+    }
+
+    fn account(&self) -> Option<u32> {
+        match self {
+            Self::Account(a) => Some(*a),
+            Self::Plugin(_) => None,
+        }
+    }
+
+    fn addon(&self) -> Option<String> {
+        match self {
+            Self::Account(_) => None,
+            Self::Plugin(id) => Some(id.clone()),
+        }
+    }
+
+    /// Adres konta do pokazania w oknie (wtyczka bez konta – pusty).
+    fn jid(&self, accounts: &[crate::state::AccountView]) -> String {
+        self.account()
+            .and_then(|id| accounts.iter().find(|a| a.id == id))
+            .map(|a| a.jid.clone())
+            .unwrap_or_default()
+    }
+
+    /// Zdarzenie okna do właściciela: sesja konta (także w trakcie łączenia) albo skrypt wtyczki.
+    fn send(&self, app: &AppHandle, name: &str, data: serde_json::Value) -> Result<(), String> {
+        match self {
+            Self::Account(a) => app.state::<crate::net::Net>().send_session(
+                hejka_core::account::AccountId(*a),
+                hejka_xmpp::Command::Plugin {
+                    name: name.into(),
+                    data,
+                },
+            ),
+            Self::Plugin(id) => {
+                crate::plugins::window_event(app, id, name, &data);
+                Ok(())
+            }
+        }
+    }
+}
+
+/// Najwięcej okien wtyczek czekających naraz (po jednym na konto albo wtyczkę bez konta).
 const MAX_DIALOGS: usize = 16;
 /// Okno wtyczki – rozmiar na komputerze.
 const DIALOG_SIZE: (f64, f64) = (460.0, 400.0);
 
-/// Okna wtyczek protokołowych czekające na odpowiedź: konto → (nazwa wtyczki, dane okna
+/// Okna wtyczek czekające na odpowiedź: właściciel → (nazwa wtyczki, dane okna
 /// sprawdzone w `hejka-wasm`). Okno programu pokazuje pierwsze; po odpowiedzi – następne.
 #[derive(Default)]
 pub struct Dialogs(
-    std::sync::Mutex<Vec<(u32, String, serde_json::Value)>>,
-    /// Okno pokazane w oknie programu (konto, `request`) – zamknięcie okna to jego „Anuluj”.
-    std::sync::Mutex<Option<(u32, u64)>>,
+    std::sync::Mutex<Vec<(Owner, String, serde_json::Value)>>,
+    /// Okno pokazane w oknie programu (właściciel, `request`) – zamknięcie okna to jego „Anuluj”.
+    std::sync::Mutex<Option<(Owner, u64)>>,
     /// Okno programu zamyka sam program (wtyczka zamknęła ostatnie okno, `dialog-close`) – jego
     /// zamknięcie nie jest „Anuluj”. Bez tego nowe okno wtyczki, które przyszło, zanim okno
     /// programu się zamknęło (np. „Zaloguj się ponownie…” przy otwartym oknie logowania), dostawało
@@ -549,35 +609,39 @@ pub struct Dialogs(
 /// Okno wtyczki dla okna programu.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct DialogView {
-    pub account: u32,
-    /// Adres konta (żeby było widać, którego konta okno dotyczy).
+    /// Konto sieci; `None` – wtyczka bez konta (`addon`).
+    pub account: Option<u32>,
+    pub addon: Option<String>,
+    /// Adres konta (żeby było widać, którego konta okno dotyczy); wtyczka bez konta – pusty.
     pub jid: String,
     pub plugin: String,
     pub dialog: serde_json::Value,
 }
 
-fn dialogs(app: &AppHandle) -> std::sync::MutexGuard<'_, Vec<(u32, String, serde_json::Value)>> {
+fn dialogs(app: &AppHandle) -> std::sync::MutexGuard<'_, Vec<(Owner, String, serde_json::Value)>> {
     crate::net::lock(&app.state::<Dialogs>().inner().0)
 }
 
-/// Pokazuje, odświeża (`Some`) albo zamyka (`None`) okno wtyczki konta `account`.
-pub fn dialog_set(app: &AppHandle, account: u32, plugin: &str, view: Option<&serde_json::Value>) {
+/// Pokazuje, odświeża (`Some`) albo zamyka (`None`) okno wtyczki właściciela `owner`.
+pub fn dialog_set(
+    app: &AppHandle,
+    owner: &Owner,
+    plugin: &str,
+    view: Option<&serde_json::Value>,
+) -> Result<(), String> {
     let (empty, fresh) = {
         let mut list = dialogs(app);
-        let pos = list.iter().position(|(a, _, _)| *a == account);
+        let pos = list.iter().position(|(o, _, _)| o == owner);
         match (view, pos) {
-            (Some(v), Some(i)) => list[i] = (account, plugin.to_owned(), v.clone()),
+            (Some(v), Some(i)) => list[i] = (owner.clone(), plugin.to_owned(), v.clone()),
             (Some(v), None) if list.len() < MAX_DIALOGS => {
-                list.push((account, plugin.to_owned(), v.clone()));
+                list.push((owner.clone(), plugin.to_owned(), v.clone()));
             }
-            (Some(_), None) => {
-                eprintln!("wtyczka {plugin}: za dużo okien wtyczek naraz");
-                return;
-            }
+            (Some(_), None) => return Err("za dużo okien wtyczek naraz".into()),
             (None, Some(i)) => {
                 list.remove(i);
             }
-            (None, None) => return,
+            (None, None) => return Ok(()),
         }
         (list.is_empty(), pos.is_none())
     };
@@ -591,11 +655,13 @@ pub fn dialog_set(app: &AppHandle, account: u32, plugin: &str, view: Option<&ser
     }
     let _ = crate::platform::emit_to(app, "plugin-dialog", "plugin-dialog", ());
     if empty {
-        return crate::platform::close(app, "plugin-dialog");
+        crate::platform::close(app, "plugin-dialog");
+        return Ok(());
     }
     // Nowe okno – na wierzch; odświeżone (np. karta po przycisku z „keep”, gdy wtyczka otwiera
     // rozmowę) zostaje, gdzie jest: na telefonie pod rozmową, do której przeszedł użytkownik.
     open_dialog_window(app, fresh);
+    Ok(())
 }
 
 fn open_dialog_window(app: &AppHandle, focus: bool) {
@@ -620,18 +686,12 @@ pub fn plugin_dialog(app: AppHandle) -> Option<DialogView> {
     let first = dialogs(&app).first().cloned();
     *crate::net::lock(&app.state::<Dialogs>().inner().1) = first
         .as_ref()
-        .map(|(a, _, d)| (*a, d["request"].as_u64().unwrap_or(0)));
-    let (account, plugin, dialog) = first?;
-    let jid = app
-        .state::<crate::state::AppState>()
-        .accounts()
-        .into_iter()
-        .find(|a| a.id == account)
-        .map(|a| a.jid)
-        .unwrap_or_default();
+        .map(|(o, _, d)| (o.clone(), d["request"].as_u64().unwrap_or(0)));
+    let (owner, plugin, dialog) = first?;
     Some(DialogView {
-        account,
-        jid,
+        account: owner.account(),
+        addon: owner.addon(),
+        jid: owner.jid(&app.state::<crate::state::AppState>().accounts()),
         plugin,
         dialog,
     })
@@ -639,7 +699,7 @@ pub fn plugin_dialog(app: AppHandle) -> Option<DialogView> {
 
 /// Okno wtyczki, które dostaje „Anuluj” przy zamknięciu okna programu: pokazane – chyba że okno
 /// zamknął sam program (wtyczka zamknęła swoje okno; pokazane może już być następne).
-fn cancelled_on_close(by_program: bool, shown: Option<(u32, u64)>) -> Option<(u32, u64)> {
+fn cancelled_on_close(by_program: bool, shown: Option<(Owner, u64)>) -> Option<(Owner, u64)> {
     shown.filter(|_| !by_program)
 }
 
@@ -652,7 +712,7 @@ pub fn dialog_window_closed(app: &AppHandle) {
         .2
         .swap(false, std::sync::atomic::Ordering::SeqCst);
     let shown = crate::net::lock(&app.state::<Dialogs>().inner().1).take();
-    let Some((account, request)) = cancelled_on_close(by_program, shown) else {
+    let Some((owner, request)) = cancelled_on_close(by_program, shown) else {
         // Zamknięte przez program – nic do anulowania; nowe okno wtyczki czeka – okno od nowa.
         if !dialogs(app).is_empty() {
             open_dialog_window(app, true);
@@ -660,9 +720,9 @@ pub fn dialog_window_closed(app: &AppHandle) {
         return;
     };
     if let Ok(request) = u32::try_from(request) {
-        let _ = plugin_dialog_reply(
-            app.clone(),
-            account,
+        let _ = dialog_reply(
+            app,
+            &owner,
             request,
             "cancel".into(),
             serde_json::Map::new(),
@@ -678,7 +738,19 @@ pub fn dialog_window_closed(app: &AppHandle) {
 #[tauri::command]
 pub fn plugin_dialog_reply(
     app: AppHandle,
-    account: u32,
+    account: Option<u32>,
+    addon: Option<String>,
+    request: u32,
+    button: String,
+    values: serde_json::Map<String, serde_json::Value>,
+) -> Result<(), String> {
+    let owner = Owner::from_window(account, addon)?;
+    dialog_reply(&app, &owner, request, button, values)
+}
+
+fn dialog_reply(
+    app: &AppHandle,
+    owner: &Owner,
     request: u32,
     button: String,
     values: serde_json::Map<String, serde_json::Value>,
@@ -686,15 +758,15 @@ pub fn plugin_dialog_reply(
     let data = reply_data(request, &button, values)?;
     {
         let mut shown = crate::net::lock(&app.state::<Dialogs>().inner().1);
-        if *shown == Some((account, u64::from(request))) {
+        if *shown == Some((owner.clone(), u64::from(request))) {
             *shown = None;
         }
     }
     let known = {
-        let mut list = dialogs(&app);
+        let mut list = dialogs(app);
         let pos = list
             .iter()
-            .position(|(a, _, d)| *a == account && d["request"] == request);
+            .position(|(o, _, d)| o == owner && d["request"] == request);
         match pos {
             // Przycisk z `keep` (od 0.8.4): okno zostaje i czeka na następne okno wtyczki
             // (sesja zamknie je sama, gdy wtyczka nic nie poda).
@@ -709,7 +781,7 @@ pub fn plugin_dialog_reply(
             None => false,
         }
     };
-    let _ = crate::platform::emit_to(&app, "plugin-dialog", "plugin-dialog", ());
+    let _ = crate::platform::emit_to(app, "plugin-dialog", "plugin-dialog", ());
     if !known {
         return Ok(());
     }
@@ -718,13 +790,7 @@ pub fn plugin_dialog_reply(
     // połączonego konta – przepadała, sesja dalej uważała okno za otwarte i każde następne okno
     // wtyczki kończyło się błędem „okno wtyczki już jest otwarte”. Konto rozłączone – sesji z tym
     // oknem już nie ma, odpowiedź nie ma dokąd trafić.
-    let _ = app.state::<crate::net::Net>().send_session(
-        hejka_core::account::AccountId(account),
-        hejka_xmpp::Command::Plugin {
-            name: "dialog-reply".into(),
-            data,
-        },
-    );
+    let _ = owner.send(app, "dialog-reply", data);
     Ok(())
 }
 
@@ -765,95 +831,191 @@ const MAX_VIEWS: usize = 32;
 const VIEW_SIZE: (f64, f64) = (560.0, 520.0);
 const VIEW_MIN_SIZE: (f64, f64) = (360.0, 280.0);
 
-/// Otwarte widoki wtyczek: (konto, wtyczka, identyfikator, treść sprawdzona w `hejka-wasm`). Jedno
-/// okno programu (na Androidzie – widok) pokazuje je w zakładkach.
-#[derive(Default)]
-pub struct Views(std::sync::Mutex<Vec<(u32, String, String, serde_json::Value)>>);
+/// Wspólne okno widoków (zakładki); osobne okna (`window.mode: "own"`) mają etykiety
+/// [`hejka_core::settings::PLUGIN_WINDOW`] i skrót.
+const VIEW_WINDOW: &str = "plugin-view";
 
-fn views(
-    app: &AppHandle,
-) -> std::sync::MutexGuard<'_, Vec<(u32, String, String, serde_json::Value)>> {
+/// Otwarty widok wtyczki.
+struct OpenView {
+    owner: Owner,
+    /// Nazwa dodatku (do pokazania).
+    plugin: String,
+    id: String,
+    /// Okno programu, w którym jest widok – ustalone przy otwarciu.
+    window: String,
+    /// Treść sprawdzona w `hejka-wasm`.
+    view: serde_json::Value,
+}
+
+/// Otwarte widoki wtyczek. Wspólne okno pokazuje swoje w zakładkach, osobne – tylko swój; na Androidzie
+/// wszystkie są w jednym widoku programu.
+#[derive(Default)]
+pub struct Views(std::sync::Mutex<Vec<OpenView>>);
+
+fn views(app: &AppHandle) -> std::sync::MutexGuard<'_, Vec<OpenView>> {
     crate::net::lock(&app.state::<Views>().inner().0)
 }
 
-/// Pokazuje albo podmienia (`Some`) albo zamyka (`None`) widok `id` wtyczki konta `account`.
+/// Czy etykieta to okno widoków wtyczek (wspólne albo osobne).
+pub fn is_view_window(label: &str) -> bool {
+    label == VIEW_WINDOW || label.starts_with(hejka_core::settings::PLUGIN_WINDOW)
+}
+
+/// Etykieta osobnego okna widoku: ta sama po ponownym uruchomieniu programu (po niej program pamięta
+/// rozmiar i położenie), więc skrót o stałym wyniku (FNV-1a), nie `DefaultHasher`.
+fn own_window_label(owner: &Owner, addon: &str, id: &str) -> String {
+    let key = format!("{addon}\n{}\n{id}", owner.account().unwrap_or_default());
+    let hash = key.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+    });
+    format!("{}{hash:016x}", hejka_core::settings::PLUGIN_WINDOW)
+}
+
+/// Okno nowego widoku: etykieta, rozmiar i ikona. Rozmiar to tylko podpowiedź wtyczki (granice sprawdza
+/// `hejka-wasm`); zapamiętany przez program ma pierwszeństwo.
+fn view_window(
+    owner: &Owner,
+    addon: &str,
+    id: &str,
+    view: &serde_json::Value,
+) -> (String, (f64, f64), Option<String>) {
+    let w = &view["window"];
+    if cfg!(mobile) || w["mode"] != "own" {
+        return (VIEW_WINDOW.into(), VIEW_SIZE, None);
+    }
+    let size = (
+        w["width"].as_f64().unwrap_or(VIEW_SIZE.0),
+        w["height"].as_f64().unwrap_or(VIEW_SIZE.1),
+    );
+    (
+        own_window_label(owner, addon, id),
+        size,
+        w["icon"].as_str().map(str::to_owned),
+    )
+}
+
+/// Pokazuje albo podmienia (`Some`) albo zamyka (`None`) widok `id` właściciela `owner` – dodatku `addon`
+/// o nazwie `plugin`.
 pub fn view_set(
     app: &AppHandle,
-    account: u32,
+    owner: &Owner,
+    addon: &str,
     plugin: &str,
     id: &str,
     view: Option<&serde_json::Value>,
 ) -> Result<(), String> {
-    let (empty, fresh) = {
+    let mut size = VIEW_SIZE;
+    let mut icon = None;
+    let (window, empty, fresh) = {
         let mut list = views(app);
-        let pos = list
-            .iter()
-            .position(|(a, _, v, _)| *a == account && v == id);
-        match (view, pos) {
-            (Some(v), Some(i)) => list[i].3 = v.clone(),
+        let pos = list.iter().position(|v| v.owner == *owner && v.id == id);
+        let (window, fresh) = match (view, pos) {
+            (Some(v), Some(i)) => {
+                // Ta sama treść (`rev` rośnie z każdą zmianą) – polecenie `opens` otwartego widoku: na wierzch.
+                let again = list[i].view == *v;
+                list[i].view = v.clone();
+                (list[i].window.clone(), again)
+            }
             (Some(_), None) if list.len() >= MAX_VIEWS => {
                 return Err("za dużo widoków wtyczek naraz".into());
             }
-            (Some(v), None) => list.push((account, plugin.to_owned(), id.to_owned(), v.clone())),
-            (None, Some(i)) => {
-                list.remove(i);
+            (Some(v), None) => {
+                let window;
+                (window, size, icon) = view_window(owner, addon, id, v);
+                list.push(OpenView {
+                    owner: owner.clone(),
+                    plugin: plugin.to_owned(),
+                    id: id.to_owned(),
+                    window: window.clone(),
+                    view: v.clone(),
+                });
+                (window, true)
             }
+            (None, Some(i)) => (list.remove(i).window, false),
             (None, None) => return Ok(()),
-        }
-        (list.is_empty(), pos.is_none() && view.is_some())
+        };
+        let empty = !list.iter().any(|v| v.window == window);
+        (window, empty, fresh)
     };
     let _ = crate::platform::emit_to(
         app,
-        "plugin-view",
+        &window,
         "plugin-views",
-        serde_json::json!({ "account": account, "view": id, "fresh": fresh }),
+        serde_json::json!({ "account": owner.account(), "addon": owner.addon(), "view": id, "fresh": fresh }),
     );
     if empty {
-        crate::platform::close(app, "plugin-view");
+        crate::platform::close(app, &window);
         return Ok(());
     }
     if fresh {
-        let app = app.clone();
+        let title = view
+            .and_then(|v| v["title"].as_str())
+            .filter(|t| window != VIEW_WINDOW && !t.is_empty())
+            .unwrap_or("Wtyczka")
+            .to_owned();
+        let (app, addon) = (app.clone(), addon.to_owned());
         tauri::async_runtime::spawn(async move {
             let win = crate::platform::Win {
-                label: "plugin-view",
-                title: "Wtyczka",
+                label: &window,
+                title: &title,
                 url: "plugin-view.html".into(),
-                size: VIEW_SIZE,
-                min_size: VIEW_MIN_SIZE,
+                size,
+                min_size: (VIEW_MIN_SIZE.0.min(size.0), VIEW_MIN_SIZE.1.min(size.1)),
             };
             if let Err(e) = crate::platform::open(&app, win, true) {
                 let _ = tauri::Emitter::emit(&app, "notice", e);
             }
+            #[cfg(desktop)]
+            if let Some(name) = icon {
+                set_view_icon(&app, &window, &addon, &name);
+            }
+            #[cfg(mobile)]
+            let _ = (icon, addon);
         });
     }
     Ok(())
 }
 
-/// Widok dla okna: konto, adres konta, wtyczka i treść.
+/// Ikona osobnego okna widoku – obrazek PNG `name` z `plugin.icons`. Inny rodzaj albo brak – ikona programu.
+#[cfg(desktop)]
+fn set_view_icon(app: &AppHandle, window: &str, addon: &str, name: &str) {
+    let Some(png) = crate::plugins::own_icon_png(app, addon, name) else {
+        eprintln!("wtyczka {addon}: okno widoku – brak ikony PNG „{name}”");
+        return;
+    };
+    match tauri::image::Image::from_bytes(&png) {
+        Ok(image) => {
+            if let Some(w) = app.get_webview_window(window) {
+                let _ = w.set_icon(image);
+            }
+        }
+        Err(e) => eprintln!("wtyczka {addon}: ikona „{name}”: {e}"),
+    }
+}
+
+/// Widok dla okna: konto (albo wtyczka bez konta – `addon`), adres konta, nazwa wtyczki i treść.
 #[derive(Debug, Clone, Serialize)]
 pub struct ViewEntry {
-    pub account: u32,
+    pub account: Option<u32>,
+    pub addon: Option<String>,
     pub jid: String,
     pub plugin: String,
     pub view: serde_json::Value,
 }
 
-/// Otwarte widoki wtyczek (okno widoków).
+/// Widoki okna, które pyta (na Androidzie okno jest jedno – wszystkie).
 #[tauri::command]
-pub fn plugin_views(app: AppHandle) -> Vec<ViewEntry> {
+pub fn plugin_views(app: AppHandle, window: tauri::Window) -> Vec<ViewEntry> {
     let accounts = app.state::<crate::state::AppState>().accounts();
     views(&app)
         .iter()
-        .map(|(account, plugin, _, view)| ViewEntry {
-            account: *account,
-            jid: accounts
-                .iter()
-                .find(|a| a.id == *account)
-                .map(|a| a.jid.clone())
-                .unwrap_or_default(),
-            plugin: plugin.clone(),
-            view: view.clone(),
+        .filter(|v| cfg!(mobile) || v.window == window.label())
+        .map(|v| ViewEntry {
+            account: v.owner.account(),
+            addon: v.owner.addon(),
+            jid: v.owner.jid(&accounts),
+            plugin: v.plugin.clone(),
+            view: v.view.clone(),
         })
         .collect()
 }
@@ -864,7 +1026,8 @@ pub fn plugin_views(app: AppHandle) -> Vec<ViewEntry> {
 #[allow(clippy::too_many_arguments)] // komenda Tauri – pola okna osobno
 pub fn plugin_view_event(
     app: AppHandle,
-    account: u32,
+    account: Option<u32>,
+    addon: Option<String>,
     view: String,
     block: Option<String>,
     item: Option<String>,
@@ -878,6 +1041,7 @@ pub fn plugin_view_event(
     file: Option<serde_json::Value>,
     remove: Option<bool>,
 ) -> Result<(), String> {
+    let owner = Owner::from_window(account, addon)?;
     let mut data = view_event_data(&view, block, item, action, values.unwrap_or_default())?;
     // Od 0.9.15: pole z `send` zmienione w oknie (sesja sprawdza, czy pole ma `send`).
     if let Some(f) = field {
@@ -898,19 +1062,10 @@ pub fn plugin_view_event(
     if remove == Some(true) {
         data["remove"] = serde_json::json!(true);
     }
-    if !views(&app)
-        .iter()
-        .any(|(a, _, v, _)| *a == account && *v == view)
-    {
+    if !views(&app).iter().any(|v| v.owner == owner && v.id == view) {
         return Ok(());
     }
-    app.state::<crate::net::Net>().send_session(
-        hejka_core::account::AccountId(account),
-        hejka_xmpp::Command::Plugin {
-            name: "view-event".into(),
-            data,
-        },
-    )
+    owner.send(&app, "view-event", data)
 }
 
 fn view_event_data(
@@ -982,30 +1137,30 @@ fn view_event_extra(
 
 /// Widok zamknięty przez użytkownika (✕ zakładki) – wtyczka dostaje `view-closed`.
 #[tauri::command]
-pub fn plugin_view_close(app: AppHandle, account: u32, view: String) -> Result<(), String> {
-    view_closed_by_user(&app, account, &view);
+pub fn plugin_view_close(
+    app: AppHandle,
+    account: Option<u32>,
+    addon: Option<String>,
+    view: String,
+) -> Result<(), String> {
+    view_closed_by_user(&app, &Owner::from_window(account, addon)?, &view);
     Ok(())
 }
 
-fn view_closed_by_user(app: &AppHandle, account: u32, view: &str) {
-    let _ = view_set(app, account, "", view, None);
-    let _ = app.state::<crate::net::Net>().send_session(
-        hejka_core::account::AccountId(account),
-        hejka_xmpp::Command::Plugin {
-            name: "view-closed".into(),
-            data: serde_json::json!({ "view": view }),
-        },
-    );
+fn view_closed_by_user(app: &AppHandle, owner: &Owner, view: &str) {
+    let _ = view_set(app, owner, "", "", view, None);
+    let _ = owner.send(app, "view-closed", serde_json::json!({ "view": view }));
 }
 
-/// Okno widoków zamknięte (✕ okna, „Wstecz” na telefonie): wszystkie widoki się zamykają.
-pub fn view_window_closed(app: &AppHandle) {
-    let open: Vec<(u32, String)> = views(app)
+/// Okno widoków `label` zamknięte (✕ okna, „Wstecz” na telefonie): zamykają się wszystkie jego widoki.
+pub fn view_window_closed(app: &AppHandle, label: &str) {
+    let open: Vec<(Owner, String)> = views(app)
         .iter()
-        .map(|(a, _, v, _)| (*a, v.clone()))
+        .filter(|v| v.window == label)
+        .map(|v| (v.owner.clone(), v.id.clone()))
         .collect();
-    for (account, view) in open {
-        view_closed_by_user(app, account, &view);
+    for (owner, view) in open {
+        view_closed_by_user(app, &owner, &view);
     }
 }
 
@@ -1032,6 +1187,31 @@ mod tests {
         assert!(
             view_event_data("v1", None, Some("y".repeat(40)), None, Default::default()).is_err()
         );
+    }
+
+    /// Od 0.9.20 (B1, B2): właściciel z okna i okno widoku – stała etykieta w granicach pamięci okien.
+    #[test]
+    fn api3_views_owner_and_window() {
+        assert_eq!(Owner::from_window(Some(3), None), Ok(Owner::Account(3)));
+        let js = Owner::from_window(None, Some("notatki".into())).unwrap();
+        assert_eq!(js, Owner::Plugin("notatki".into()));
+        for (a, p) in [(None, None), (Some(1), Some("x")), (None, Some("../x"))] {
+            assert!(Owner::from_window(a, p.map(String::from)).is_err());
+        }
+        let own = serde_json::json!({ "window": { "mode": "own", "width": 400, "icon": "logo" } });
+        let (label, size, icon) = view_window(&js, "notatki", "v", &own);
+        assert_eq!(size, (400.0, VIEW_SIZE.1));
+        assert_eq!(icon.as_deref(), Some("logo"));
+        assert!(is_view_window(&label) && hejka_core::settings::valid_window_label(&label));
+        assert_eq!(label, view_window(&js, "notatki", "v", &own).0);
+        assert_ne!(label, view_window(&js, "notatki", "w", &own).0);
+        assert_ne!(
+            label,
+            view_window(&Owner::Account(1), "notatki", "v", &own).0
+        );
+        let tab = view_window(&js, "notatki", "v", &serde_json::json!({}));
+        assert_eq!(tab, (VIEW_WINDOW.to_owned(), VIEW_SIZE, None));
+        assert!(!is_view_window("plugin-dialog"));
     }
 
     /// Od 0.9.20: przełącznik w wierszu, pozycja menu i kolejność – kształt i rozmiar.
@@ -1152,8 +1332,11 @@ mod tests {
     /// Zamknięcie okna programu: „Anuluj” tylko, gdy zamknął je użytkownik.
     #[test]
     fn closing_window_cancels_only_user_close() {
-        assert_eq!(cancelled_on_close(false, Some((2, 7))), Some((2, 7)));
-        assert_eq!(cancelled_on_close(true, Some((2, 8))), None);
+        assert_eq!(
+            cancelled_on_close(false, Some((Owner::Account(2), 7))),
+            Some((Owner::Account(2), 7))
+        );
+        assert_eq!(cancelled_on_close(true, Some((Owner::Account(2), 8))), None);
         assert_eq!(cancelled_on_close(false, None), None);
     }
 
