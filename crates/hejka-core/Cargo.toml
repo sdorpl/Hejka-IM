@@ -16,3 +16,6 @@ mp4 = "0.14"
 img-parts = "0.4.2"
 kamadak-exif = "0.6.2"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp"] }
+# Zasady odmiany przez liczby (CLDR) dla tłumaczeń interfejsu – projekt Fluent, MIT/Apache-2.0.
+intl_pluralrules = "7"
+unic-langid = "0.9"

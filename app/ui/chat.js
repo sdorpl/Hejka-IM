@@ -1477,7 +1477,7 @@ function renderRoom() {
   // bez paska (nagłówek mówi, że jesteśmy w pokoju).
   if ((c.net || convOn()) && room.joined && !room.subject) $("#room-head").hidden = true;
   const list = Object.values(room.occupants).sort((a, b) =>
-    (ROLE_ORDER[a.role] ?? 3) - (ROLE_ORDER[b.role] ?? 3) || a.nick.localeCompare(b.nick, "pl"));
+    (ROLE_ORDER[a.role] ?? 3) - (ROLE_ORDER[b.role] ?? 3) || a.nick.localeCompare(b.nick, I18n.language));
   $("#occupants-head").textContent = `Uczestnicy (${list.length})`;
   // Uczestnicy ze szablonu skórki `occupant`; klasy roli i „me” dokłada program.
   const rows = list.map((o) => {
@@ -2290,7 +2290,7 @@ $("#input").addEventListener("keydown", (ev) => {
     const start = before.search(/[^\s]*$/);
     const word = before.slice(start).toLowerCase();
     const list = Object.keys(c.room.occupants).filter((n) => n !== c.room.nick && n.toLowerCase().startsWith(word))
-      .sort((a, b) => a.localeCompare(b, "pl"));
+      .sort((a, b) => a.localeCompare(b, I18n.language));
     if (!word || !list.length) return;
     Object.assign(completion, { base: input.value, start, end: pos, list, i: 0 });
   } else {

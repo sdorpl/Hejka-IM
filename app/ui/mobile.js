@@ -570,7 +570,7 @@ Hejka.m = (() => {
         const seen = new Set();
         contacts = cs.filter((c) => allowed(c) && !seen.has(`${c.account}|${c.jid}`) && seen.add(`${c.account}|${c.jid}`));
         contacts.sort((x, y) => Number(x.availability === "unavailable") - Number(y.availability === "unavailable")
-          || (x.name || x.jid).localeCompare(y.name || y.jid, "pl"));
+          || (x.name || x.jid).localeCompare(y.name || y.jid, I18n.language));
         recent = rs.filter((r) => r.kind === "chat").map((r) => ({ account: r.account, jid: r.jid, name: r.name,
           availability: r.availability })).filter(allowed);
         loaded = true;

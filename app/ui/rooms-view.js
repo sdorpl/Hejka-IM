@@ -327,7 +327,7 @@
   /** Czytelniejsza nazwa: podkreślenia jako spacje, wielka pierwsza litera. */
   function normalizeName(n) {
     const t = n.replace(/_+/g, " ").trim();
-    return t ? t[0].toLocaleUpperCase("pl") + t.slice(1) : t;
+    return t ? t[0].toLocaleUpperCase(I18n.language) + t.slice(1) : t;
   }
 
   const roomName = (r) => r.name || r.jid.split("@")[0];
@@ -346,7 +346,7 @@
       })
       // Sieć dodatku – kolejność sieci (np. kanały Discorda w kategoriach); XMPP – najliczniejsze.
       .sort((a, b) => (view.source && view.source.net ? a.order - b.order
-        : (b.occupants || 0) - (a.occupants || 0) || roomName(a).localeCompare(roomName(b), "pl")));
+        : (b.occupants || 0) - (a.occupants || 0) || roomName(a).localeCompare(roomName(b), I18n.language)));
   }
 
   /** Wiersz folderu (szablon `room`, klasa rv-folder): dotknięcie albo dwuklik – wejście. */

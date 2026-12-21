@@ -1184,7 +1184,8 @@ pub(crate) fn corner_window(
     let app = app.clone();
     // Okno tworzone poza wywołaniem zdarzenia (pętla okien).
     tauri::async_runtime::spawn(async move {
-        let mut b = WebviewWindowBuilder::new(&app, label, WebviewUrl::App(url.into()))
+        let b = WebviewWindowBuilder::new(&app, label, WebviewUrl::App(url.into()));
+        let mut b = crate::i18n::with_language(b)
             .title(title)
             .inner_size(size.0, size.1)
             .resizable(false)
@@ -1337,32 +1338,25 @@ pub fn online_popup(app: &AppHandle, account: u32, jid: &str) {
         let model = net.model();
         let name = model.roster.display_name(AccountId(account), jid);
         let (a, s) = model.roster.presence(AccountId(account), jid);
-        (
-            name,
-            if s.is_empty() {
-                state_name(a).to_owned()
-            } else {
-                s
-            },
-        )
+        (name, if s.is_empty() { state_name(a) } else { s })
     };
     popup(
         app,
-        &format!("{name} jest dostępny(-a)"),
+        &tr!("{name} jest dostępny(-a)", name = name),
         &status,
         Some((account, jid.to_owned())),
     );
 }
 
-fn state_name(a: Availability) -> &'static str {
+fn state_name(a: Availability) -> String {
     match a {
-        Availability::Available => "Połączony",
-        Availability::Chatty => "Wolny",
-        Availability::Away => "Oddalony",
-        Availability::ExtendedAway => "Nieobecny",
-        Availability::Busy => "Nie przeszkadzać",
-        Availability::Invisible => "Niewidoczny",
-        Availability::Unavailable => "Rozłączony",
+        Availability::Available => tr!("Połączony"),
+        Availability::Chatty => tr!("Wolny"),
+        Availability::Away => tr!("Oddalony"),
+        Availability::ExtendedAway => tr!("Nieobecny"),
+        Availability::Busy => tr!("Nie przeszkadzać"),
+        Availability::Invisible => tr!("Niewidoczny"),
+        Availability::Unavailable => tr!("Rozłączony"),
     }
 }
 

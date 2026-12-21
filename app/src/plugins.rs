@@ -3247,7 +3247,7 @@ pub fn plugin_host_start(app: AppHandle) -> HostStart {
         let mut context = json!({ "app": {
             "name": app.package_info().name,
             "version": app.package_info().version.to_string(),
-            "language": "pl",
+            "language": hejka_core::i18n::language(),
             "platform": std::env::consts::OS,
             "api": API,
         } });

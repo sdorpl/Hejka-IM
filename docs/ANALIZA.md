@@ -2733,6 +2733,16 @@ i odrzucania zaproszeń z tej strony wzoru program nie ma.
   dostaje tekst w polu pisania (bez wysyłania) i pliki do wysyłki (obrazki – okno „Forma doręczenia”).
   Anulowanie usuwa przygotowane pliki. Test – `share::tests`.
 
+### Wielojęzyczność (2026-12-21 – własne)
+
+- Językiem źródłowym jest polski, kluczem tłumaczenia – polski tekst; bez wpisu zostaje polski. Jeden katalog
+  `app/lang/<kod>.json` służy rdzeniowi (`hejka_core::i18n`, `tr!`, `trn!`) i oknom (`app/ui/i18n.js`, `tr`, `trn`);
+  odmiana przez liczby według CLDR. Katalog jest sprawdzany przy wczytaniu (rozmiar, te same pola `{…}`, forma
+  `other`); zły – program zostaje przy polskim.
+- Rdzeń ustawia język przy starcie i wstawia katalog każdemu oknu przed skryptami strony; ramki telefonu biorą go
+  z okna głównego. Teksty z plików HTML tłumaczą się same. Program ma na razie tylko polski, więc wybór „Język”
+  w ustawieniach jest ukryty. Zasady i dodawanie języka: `docs/TLUMACZENIA.md`.
+
 ### Nowy interfejs telefonu (etap 13, eksperyment – ponad wzór)
 
 - Opcja Ustawienia → Ogólne → „Telefon” (tylko na telefonie): „Nowy interfejs telefonu (eksperyment)”

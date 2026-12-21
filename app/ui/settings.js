@@ -33,6 +33,9 @@ async function load() {
   try {
     view.settings = await invoke("settings_get");
     view.draft = structuredClone(view.settings);
+    const languages = await invoke("languages");
+    $("#language select").replaceChildren(...languages.map((l) => h("option", { value: l.code }, l.name)));
+    $("#language").hidden = languages.length < 2;
   } catch (e) {
     notice(e);
   }
@@ -69,7 +72,7 @@ async function apply() {
     const now = await invoke("settings_get").catch(() => null);
     const touch = d.touch ? { ...d.touch, chat_font: now?.touch?.chat_font ?? d.touch.chat_font } : undefined;
     view.settings = await invoke("settings_update", {
-      patch: { show_offline: d.show_offline, net_groups: d.net_groups, show_descriptions: d.show_descriptions, chat: d.chat,
+      patch: { language: d.language, show_offline: d.show_offline, net_groups: d.net_groups, show_descriptions: d.show_descriptions, chat: d.chat,
         auto: d.auto, emoticons: d.emoticons, sounds: d.sounds, media: d.media, notify: d.notify, network: d.network, transfers: d.transfers,
         statuses: d.statuses, hide_on_close: d.hide_on_close, show_splash: d.show_splash, appearance: d.appearance, touch,
         skin: d.skin !== view.settings.skin ? d.skin : undefined },

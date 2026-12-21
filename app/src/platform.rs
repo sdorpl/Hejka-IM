@@ -563,6 +563,7 @@ fn window_builder<'a>(
     .minimizable(frame.minimizable)
     .maximizable(frame.maximizable)
     .focused(spec.focus);
+    let b = crate::i18n::with_language(b);
     let b = if test_phone() {
         b.initialization_script(TEST_PHONE_SCRIPT)
     } else {
