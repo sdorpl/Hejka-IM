@@ -1099,6 +1099,11 @@ pola `options`/`check`/`send`/`multiline`/`description`; 64 bloki, 32 pola, 8 p�
 (`../Hejka-Discord/docs/makiety/ustawienia-serwera-0.9.18/`) pokazuje, co da się zrobić bez zmian – z obejściami
 („✅/⬜” w etykietach list zamiast przełączników, `server-edit` zamiast podstron, adres https zamiast pliku).
 
+**Dodatek Discord (2026-12-21):** okno serwera przeniesione na te widoki – dodatek 1.22.0, gałąź `ui-api` w
+`../Hejka-Discord` (5a5ab30); program przed 0.9.20 dostaje okno z 1.21.0. Niesprawdzone: prawdziwe konto, telefon,
+Windows. Do decyzji użytkownika: zdarzenie o zmianie działu (dziś rzadsze działy pobiera przycisk „Pokaż”), hook
+w nagłówku okna (`header`).
+
 **Zasady wspólne dla całego podrozdziału.** Decyzja z API 3 zostaje: **treść deklaratywna, bez HTML i skryptów
 wtyczki** – program składa okno z bloków sprawdzonych w rdzeniu, Lit wstawia dane jako tekst. Każde nowe pole jest
 opcjonalne, nowy blok – tylko dla programu, który go zna (wtyczka sprawdza `host.version`); starszy program pomija
