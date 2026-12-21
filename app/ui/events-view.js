@@ -16,7 +16,11 @@
     unreadOnly: false,
     picked: null, // klucz "konto|jid"
     loading: 0,
+    cat: "all", // filtr nowego interfejsu telefonu ([CATS])
+    groups: new Set(), // rozwinięte grupy „dostępny” (klucz sekcji)
   };
+  /** Nowy interfejs telefonu: sekcje, filtry-pigułki, awatary, akcje w wierszu (2026-12-21). */
+  const modern = () => Hejka.touch.modern() && !!window.Lit;
   /** Wiersze usunięte przesunięciem – czekają na „Cofnij” (klucz → licznik czasu). */
   const pending = new Map();
   const key = (r) => (r.event ? `e${r.id}` : `${r.account}|${r.jid}`);
@@ -83,8 +87,24 @@
     notice: "notice-warning",
   };
 
+  /** Filtry nowego interfejsu telefonu (pigułki nad listą). */
+  const CATS = [
+    { id: "all", label: "Wszystkie", test: () => true },
+    { id: "unread", label: "Nieprzeczytane", test: (r) => unread(r) },
+    { id: "messages", label: "Wiadomości", test: (r) => !r.event },
+    { id: "requests", label: "Prośby", test: (r) => r.event && (r.kind === "auth" || r.kind === "invite") },
+    { id: "files", label: "Pliki", test: (r) => r.event && r.kind === "file-done" },
+    { id: "news", label: "Źródła", test: (r) => r.event && r.kind === "news" },
+  ];
+  const catOf = (id) => CATS.find((c) => c.id === id) || CATS[0];
+
+  function live() {
+    return pending.size ? view.rows.filter((r) => !pending.has(key(r))) : view.rows;
+  }
+
   function visible() {
-    const rows = pending.size ? view.rows.filter((r) => !pending.has(key(r))) : view.rows;
+    const rows = live();
+    if (modern()) return rows.filter(catOf(view.cat).test);
     return view.unreadOnly ? rows.filter(unread) : rows;
   }
 
@@ -117,6 +137,8 @@
   }
 
   function render() {
+    if (modern()) return renderModern();
+    unLit($("#ev-list"));
     const list = visible();
     if (view.picked && !list.some((r) => key(r) === view.picked)) view.picked = null;
     const box = $("#ev-list");
@@ -162,6 +184,169 @@
       if (!el.title && r.url) el.title = r.url;
       return el;
     }));
+    const cur = box.querySelector(".picked");
+    if (cur) cur.scrollIntoView({ block: "nearest" });
+  }
+
+  // ---------------------------------------------------------------- nowy interfejs telefonu (Lit)
+
+  /** Lista rysowana raz szablonem Lit, raz zwykłym DOM – przy przejściu Lit zaczyna od czystego miejsca. */
+  function unLit(el) {
+    if (el._$litPart$) { el._$litPart$ = undefined; el.replaceChildren(); }
+  }
+
+  /** Sekcje: nieprzeczytane („Nowe”), potem według dnia (lista jest już w tym porządku). */
+  function sections(list) {
+    const day = (t) => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
+    const today = day(Date.now());
+    const out = [];
+    for (const r of list) {
+      const t = (r.time || 0) * 1000;
+      const title = unread(r) ? "Nowe" : t >= today ? "Dzisiaj" : t >= today - 86400000 ? "Wczoraj" : "Wcześniej";
+      let s = out[out.length - 1];
+      if (!s || s.title !== title) out.push((s = { title, items: [] }));
+      // Kolejne „Daj mi znać” w sekcji – jeden wiersz „N kontaktów jest dostępnych” (rozwijany).
+      const last = s.items[s.items.length - 1];
+      if (r.event && r.kind === "online" && last && (last.online || (last.event && last.kind === "online"))) {
+        if (last.online) last.rows.push(r);
+        else s.items[s.items.length - 1] = { online: true, key: `g-${title}`, rows: [last, r] };
+      } else s.items.push(r);
+    }
+    return out;
+  }
+
+  const initial = (name) => (String(name || "?").trim()[0] || "?").toUpperCase();
+  const plural = (n) => (n === 1 ? "kontakt jest dostępny" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)
+    ? "kontakty są dostępne" : "kontaktów jest dostępnych");
+
+  /** Początek wiersza: awatar według ustawień wyglądu (kształt skórki, „Pokazuj awatary”, „Ukryj puste”),
+   *  a gdy awatar jest schowany – kropka stanu albo ikona rodzaju jak dotąd (`.ev-fallback`, main.css). */
+  function lead(r) {
+    const { html, ref } = Lit;
+    const person = r.jid && (!r.event ? r.kind !== "room" : ["auth", "auth-revoked", "online", "file-done"].includes(r.kind));
+    if (!person) {
+      const name = r.event ? EVENT_ICONS[r.kind] || "notice-info" : "rooms";
+      const img = r.event && r.kind === "news" && typeof r.icon === "string" && r.icon.startsWith("data:image/")
+        ? html`<img class="ev-plugin-icon" src=${r.icon} alt="">` : html`<span class="ev-icon" data-icon=${name} aria-hidden="true"></span>`;
+      return html`<span class="ev-lead"><span class="ev-tile ${r.kind === "error" ? "warn" : ""}">${img}</span></span>`;
+    }
+    const status = !r.event ? r.availability || "unavailable" : r.kind === "online" ? "available" : null;
+    const net = Hejka.netOf(r.jid);
+    const dot = status ? html`<span class="status-dot ev-dot" data-status=${status} data-net=${net || Lit.nothing}></span>` : Lit.nothing;
+    const badge = r.event && r.kind !== "online"
+      ? html`<span class="ev-kind" data-icon=${EVENT_ICONS[r.kind] || "notice-info"} aria-hidden="true"></span>` : Lit.nothing;
+    return html`<span class="ev-lead">
+      <span class="avatar ev-avatar avatar-img empty" data-initial=${initial(r.name)} aria-hidden="true"
+        ${ref((el) => { if (el && el.dataset.avatarJid !== r.jid) Hejka.fillAvatar(el, r.jid); })}></span>
+      <span class="ev-fallback">${status ? html`<span class="status-dot" data-status=${status} data-net=${net || Lit.nothing}></span>`
+        : html`<span class="ev-icon" data-icon=${EVENT_ICONS[r.kind] || "notice-info"} aria-hidden="true"></span>`}</span>
+      ${dot}${badge}</span>`;
+  }
+
+  /** Akcje w wierszu – te same polecenia co menu i okna, bez otwierania wiersza. */
+  function rowActions(r) {
+    const { html } = Lit;
+    const b = (label, run, primary = false) => html`<button type="button" class="ev-act ${primary ? "primary" : ""}"
+      @click=${(ev) => { ev.stopPropagation(); run(); }}>${label}</button>`;
+    let list = [];
+    if (r.event && r.kind === "auth" && !r.read) {
+      list = [b("Akceptuj", () => answer(r, true), true), b("Odrzuć", () => answer(r, false))];
+    } else if (r.event && r.kind === "invite" && !r.read) list = [b("Dołącz", () => open(r), true)];
+    else if (r.event && r.kind === "file-done") list = [b("Transfery", () => open(r))];
+    else if (r.event && r.kind === "error") {
+      list = [b("Połącz teraz", () => invoke("account_connect", { id: r.account, online: true })
+        .then(() => markRead(r)).catch(notice))];
+    }
+    return list.length ? html`<span class="ev-acts">${list}</span>` : Lit.nothing;
+  }
+
+  /** Prośba o autoryzację z wiersza: odpowiedź (z dodaniem w zamian przy zgodzie), wpis znika z widoku. */
+  async function answer(r, grant) {
+    try {
+      await invoke("auth_answer", { account: r.account, jid: r.jid, grant, addBack: grant });
+      await invoke("event_remove", { id: r.id });
+    } catch (e) {
+      notice(e);
+    }
+    load();
+  }
+
+  function rowT(r, sub = false) {
+    const { html, classMap } = Lit;
+    const text = r.event ? r.text : r.preview ? (r.outgoing ? `Ty: ${r.preview}` : r.preview) : "";
+    const count = r.event ? null : r.unread > 0 ? (r.unread > 999 ? "999+" : String(r.unread)) : r.fresh ? "•" : null;
+    const name = String(r.name).includes("\\40") && Hejka.protocolOf(r.name) ? Hejka.accountName(r.name) : r.name;
+    const cls = { "event-row": true, [`event-${r.kind}`]: true, unread: unread(r), out: !!r.outgoing,
+      room: r.kind === "room" || r.kind === "invite", event: !!r.event, picked: view.picked === key(r), sub };
+    return html`<li class=${classMap(cls)} data-key=${key(r)} data-account=${String(r.account)} data-jid=${r.jid || ""}
+      title=${r.jid || r.url || ""}
+      @click=${() => { pick(r); open(r); }}
+      @contextmenu=${(ev) => { ev.preventDefault(); pick(r); menu(r, ev.clientX, ev.clientY); }}>
+      ${lead(r)}
+      <span class="ev-text">
+        <span class="ev-head"><span class="ev-name">${name}</span>
+          ${r.account_name ? html`<span class="ev-account">${Hejka.accountName(r.account_name)}</span>` : Lit.nothing}
+          <span class="ev-time">${when(r.time)}</span></span>
+        <span class="ev-line"><span class="ev-preview">${text}</span>
+          ${count ? html`<span class="unread-count ${count === "•" ? "fresh" : ""}">${count}</span>` : Lit.nothing}</span>
+        ${rowActions(r)}
+      </span></li>`;
+  }
+
+  function groupT(g) {
+    const { html, repeat } = Lit;
+    const open = view.groups.has(g.key);
+    const names = g.rows.map((r) => r.name || r.jid);
+    const toggle = () => { if (open) view.groups.delete(g.key); else view.groups.add(g.key); render(); };
+    return html`<li class="ev-group ${open ? "open" : ""}">
+        <button type="button" class="ev-group-head" aria-expanded=${String(open)} @click=${toggle}>
+          <span class="ev-lead ev-stack">${g.rows.slice(0, 2).map((r) => html`<span class="avatar ev-avatar avatar-img empty"
+            data-initial=${initial(r.name)} aria-hidden="true"
+            ${Lit.ref((el) => { if (el && el.dataset.avatarJid !== r.jid) Hejka.fillAvatar(el, r.jid); })}></span>`)}
+            <span class="ev-fallback"><span class="status-dot" data-status="available"></span></span></span>
+          <span class="ev-text"><span class="ev-head"><span class="ev-name">${g.rows.length} ${plural(g.rows.length)}</span>
+            <span class="ev-time">${when(g.rows[0].time)}</span></span>
+            <span class="ev-line"><span class="ev-preview">${names.slice(0, 3).join(", ")}${names.length > 3 ? "…" : ""} · „Daj mi znać”</span></span></span>
+          <span class="ev-chevron" aria-hidden="true"></span>
+        </button></li>
+      ${open ? repeat(g.rows, key, (r) => rowT(r, true)) : Lit.nothing}`;
+  }
+
+  function renderModern() {
+    const { html, render: draw, repeat } = Lit;
+    const all = live();
+    // Nagłówek z tytułem i przyciskami, pod nim pigułki: liczba wszystkich, w pozostałych – nieprzeczytane.
+    const chip = (c) => {
+      const n = c.id === "all" ? all.length : all.filter((r) => c.test(r) && unread(r)).length;
+      const on = view.cat === c.id;
+      return html`<button type="button" class="ev-chip ${on ? "on" : ""}" aria-pressed=${String(on)}
+        @click=${() => { view.cat = c.id; render(); }}>${c.label}${n ? html` · ${n}` : Lit.nothing}</button>`;
+    };
+    draw(html`<div class="ev-bar"><h1 class="ev-title">Powiadomienia</h1>
+        <button type="button" class="ev-tool" data-icon="mark-read" aria-label="Oznacz wszystkie jako przeczytane"
+          title="Oznacz wszystkie jako przeczytane"
+          @click=${() => invoke("unread_mark_all_read", { account: null }).catch(notice)}></button>
+        <button type="button" class="ev-tool" data-icon="settings" aria-label="Źródła powiadomień" title="Źródła powiadomień"
+          @click=${() => invoke("open_news_sources").catch(notice)}></button></div>
+      <div class="ev-chips" role="group" aria-label="Pokaż">${CATS.map(chip)}</div>`, $("#ev-top"));
+    const list = visible();
+    if (view.picked && !list.some((r) => key(r) === view.picked)) view.picked = null;
+    const box = $("#ev-list");
+    if (!box._$litPart$) box.replaceChildren();
+    if (!list.length) {
+      const unreadOnly = view.cat === "unread";
+      draw(html`<li class="ev-empty-state">
+        <span class="ev-empty-icon" data-icon="view-notifications" aria-hidden="true"></span>
+        <b>${unreadOnly ? "Wszystko przeczytane" : "Brak powiadomień"}</b>
+        <span>${unreadOnly ? "Nowe wiadomości, prośby i pliki pojawią się tutaj. Starsze są w filtrze „Wszystkie”."
+          : view.cat === "all" ? "Rozmowy i zdarzenia pojawią się tutaj." : "W tym filtrze nic nie ma."}</span>
+        ${view.cat !== "all" ? html`<button type="button" class="ev-act" @click=${() => { view.cat = "all"; render(); }}>Pokaż wszystkie</button>` : Lit.nothing}
+      </li>`, box);
+      return;
+    }
+    draw(html`${repeat(sections(list), (s) => s.title, (s) => html`
+      <li class="ev-section" role="presentation">${s.title}</li>
+      ${repeat(s.items, (it) => (it.online ? it.key : key(it)), (it) => (it.online ? groupT(it) : rowT(it)))}`)}`, box);
     const cur = box.querySelector(".picked");
     if (cur) cur.scrollIntoView({ block: "nearest" });
   }
@@ -353,6 +538,12 @@
   listen("settings-changed", applyOption);
   applyOption();
 
+  // Nowy awatar kontaktu – wiersze telefonu wczytują go od nowa.
+  Hejka.onAvatars(() => {
+    if (!shown() || !modern()) return;
+    document.querySelectorAll("#events-view .ev-avatar").forEach((el) => { el.dataset.avatarJid = ""; });
+    render();
+  });
   // Zmiana skórki – wiersze od nowa ze szablonu `event`.
   Hejka.onTemplates(() => { if (shown()) render(); });
 

@@ -2794,7 +2794,19 @@ i odrzucania zaproszeń z tej strony wzoru program nie ma.
   w kolejności przycisków (Kontakty → Czaty → Powiadomienia), nowy widok wsuwa się od strony gestu. Wiersz
   „Powiadomień” w prawo – „Oznacz jako przeczytane” (tylko nieprzeczytany), w lewo – „Usuń z widoku”: wiersz
   znika od razu, pasek „Cofnij” nad dolnym paskiem przez 5 s, dopiero potem polecenie idzie do rdzenia (zamknięcie
-  programu w tym czasie – wiersz zostaje). Wiadomość w prawo – odpowiedź z cytatem (jak „Odpowiedz”; tylko
+  programu w tym czasie – wiersz zostaje). Widok „Powiadomień” w nowym interfejsie (2026-12-21, projekt
+  zaakceptowany przez użytkownika – kanwa „Hejka IM – nowy widok Powiadomień (telefon)”; szablon Lit, nie
+  szablon skórki `event`): tytuł z „Oznacz wszystkie jako przeczytane” i „Źródła powiadomień”; filtry-pigułki
+  Wszystkie (liczba wszystkich), Nieprzeczytane, Wiadomości, Prośby (autoryzacja, zaproszenie), Pliki, Źródła
+  (wpisy wtyczek) – przy nich liczba nieprzeczytanych; sekcje Nowe (nieprzeczytane) / Dzisiaj / Wczoraj /
+  Wcześniej; awatar według ustawień wyglądu jak na liście kontaktów (kształt ze skórki, „Wyświetlaj awatary”
+  zawsze / przy zaznaczonym / wcale, „Nie wyświetlaj pustych awatarów”) z kropką stanu i plakietką rodzaju
+  zdarzenia, a gdy awatar schowany – kropka stanu albo ikona jak w starym widoku; pokoje i zdarzenia bez
+  kontaktu – kafelek z ikoną. Akcje w wierszu (te same polecenia co gdzie indziej): prośba – „Akceptuj”
+  (z dodaniem w zamian) i „Odrzuć”, potem wpis znika; zaproszenie – „Dołącz”; plik – „Transfery”; błąd
+  połączenia – „Połącz teraz”. Kolejne „Daj mi znać” w sekcji – jeden rozwijany wiersz „N kontaktów jest
+  dostępnych”. Pusty filtr – „Wszystko przeczytane” / „Brak powiadomień” z „Pokaż wszystkie”. Na komputerze
+  i w starym interfejsie telefonu – bez zmian. Wiadomość w prawo – odpowiedź z cytatem (jak „Odpowiedz”; tylko
   rozmowa, nie pokój, przy włączonych odpowiedziach). Szczypanie w rozmowie – wielkość wiadomości 80–160 %
   co 5 % (`touch.chat_font`, rdzeń przycina zakres; powiększenie całego podglądu, więc szablon skórki
   z czcionką w pikselach też rośnie); poza nowym interfejsem zawsze 100 %. Widoki (okna na stosie) wsuwają się

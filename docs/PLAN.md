@@ -3022,6 +3022,10 @@ i plan przepisania okien komputerowych na układ mobilny. Przegląd i zrzuty –
 (`PLAN-MOBILNY.md` – inwentarz i błędy, `PLAN-PRZEPISANIA.md` – wzorce i układ docelowy każdego okna; poza repo).
 Ponad AQQ (AQQ nie miał wersji na telefon) – odstępstwa do `docs/ANALIZA.md` § Android.
 
+- ✅ (2026-12-21) Widok Powiadomień w nowym interfejsie według zaakceptowanego projektu: sekcje, filtry-pigułki,
+  awatary według ustawień wyglądu, akcje w wierszu, grupa „dostępny”, pusty stan (Lit; zrzuty
+  `telefon-powiadomienia` t30–t34); ☐ telefon; ☐ „Oznacz jako nieprzeczytane” z projektu (potrzebuje rdzenia).
+
 **Decyzje użytkownika 2026-12-16:**
 - Nowe układy okien **tylko w nowym interfejsie telefonu** (`html.touch-modern`, eksperyment); domyślny interfejs
   telefonu i komputer bez zmian; nowy interfejs zostaje opcją.

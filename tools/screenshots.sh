@@ -61,7 +61,8 @@ telefon|Telefon na komputerze (HEJKA_TEST_PHONE): nowy interfejs wyłączony i w
 telefon-okna|Telefon, nowy interfejs: okna komputerowe na telefonie (etap 12d M2) – Dodatki, pytania, stopki, Import/eksport, Dźwięki, Usługi
 telefon-widoki|Telefon, nowy interfejs: okna przepisane na układ telefonu (etap 12d R0–R7) – Lista zablokowanych, Zmień opis, wybór kontaktu, Dodaj kontakt, kreator konta, Dodatki, instalator, awatary, transfery, źródła, sortowanie
 telefon-narzedzia|Telefon, nowy interfejs: Ustawienia z zapisem od razu, Archiwum, Wizytówka, narzędzia zaawansowane (etap 12d R3–R5)
-telefon-rozmowa|Telefon, nowy interfejs: rozmowa głosowa – widok rozmowy na całe okno (awatar, stan, przyciski)'
+telefon-rozmowa|Telefon, nowy interfejs: rozmowa głosowa – widok rozmowy na całe okno (awatar, stan, przyciski)
+telefon-powiadomienia|Telefon, nowy interfejs: widok Powiadomień – sekcje, pigułki, awatary według ustawień, akcje w wierszu, grupa „dostępny”'
 keys="$(echo "$scenarios" | cut -d'|' -f1)"
 bin="$root/target/release/hejka-im"
 only=""
@@ -3159,7 +3160,7 @@ shot t14-telefon-gest-czaty
 drag 300 400 80 400
 shot t15-telefon-gest-powiadomienia
 echo "Telefon: wiersz Powiadomień w lewo – usunięcie z paskiem „Cofnij”"
-drag 300 "${EV_ROW:-85}" 80 "${EV_ROW:-85}"
+drag 300 "${EV_ROW:-190}" 80 "${EV_ROW:-190}"
 shot t16-telefon-cofnij
 click 310 "${UNDO_Y:-584}"           # „Cofnij” – wiersz wraca
 shot t17-telefon-cofniete
@@ -3748,6 +3749,66 @@ wait "$pid" 2>/dev/null || true
 python3 -I -c 'import json,sys; p=sys.argv[1]; s=json.load(open(p)); s.pop("touch",None); json.dump(s,open(p,"w"))' \
     "$HEJKA_DATA_DIR/settings.json"
 start_app
+}
+
+# Telefon: widok Powiadomień w nowym interfejsie (2026-12-21) – dane jak w „powiadomienia” plus zaproszenie
+# i trzy „Daj mi znać” (grupa); awatary: domyślnie, potem „Pokazuj awatary: wcale” (kropki i ikony).
+sc_telefon_powiadomienia() {
+echo "Telefon (nowy interfejs): widok Powiadomień"
+kill "$pid" 2>/dev/null || true
+wait "$pid" 2>/dev/null || true
+now="$(date +%s)"
+python3 -I - "$HEJKA_DATA_DIR" "$now" <<'PY'
+import json, sys
+d, now = sys.argv[1], int(sys.argv[2])
+recent = {"accounts": {"1": [
+    {"jid": "ola@hejka.test", "time": now - 60, "preview": "Mam pytanie o jutro", "unread": 2,
+     "unread_first": now - 120, "unread_last": now - 60},
+    {"jid": "kawa@conference.hejka.test", "kind": "room", "time": now - 300, "preview": "ewa: kto idzie?", "fresh": True},
+    {"jid": "ewa@hejka.test", "time": now - 3600, "outgoing": True, "preview": "Do jutra!"}]}}
+json.dump(recent, open(f"{d}/recent.json", "w"), ensure_ascii=False)
+items = [
+    {"id": 1, "account": 1, "kind": "auth", "jid": "nowy@hejka.test", "text": "Prośba o autoryzację – Nowy", "time": now - 30},
+    {"id": 2, "account": 1, "kind": "invite", "jid": "kawa@conference.hejka.test", "text": "ola zaprasza do pokoju „kawa”",
+     "time": now - 900},
+    {"id": 3, "account": 1, "kind": "file-done", "jid": "ola@hejka.test", "text": "Odebrano plik zdjecie.jpg",
+     "time": now - 7200, "read": True},
+    {"id": 4, "account": 1, "kind": "online", "jid": "ola@hejka.test", "text": "Kontakt jest dostępny", "time": now - 90000, "read": True},
+    {"id": 5, "account": 1, "kind": "online", "jid": "ewa@hejka.test", "text": "Kontakt jest dostępny", "time": now - 91000, "read": True},
+    {"id": 6, "account": 1, "kind": "online", "jid": "jan@hejka.test", "text": "Kontakt jest dostępny", "time": now - 92000, "read": True},
+    {"id": 7, "account": 1, "kind": "error", "jid": "", "text": "Odrzucono logowanie: złe hasło", "time": now - 200000, "read": True}]
+json.dump({"items": items, "next_id": 7}, open(f"{d}/events.json", "w"), ensure_ascii=False)
+PY
+avatars() {
+    python3 -I -c 'import json,sys; p=sys.argv[1]; s=json.load(open(p)); o=s.setdefault("appearance",{}).setdefault("options",{})
+o["avatars"]=sys.argv[2]=="on"; o["avatars_selected_only"]=False; json.dump(s,open(p,"w"))' "$HEJKA_DATA_DIR/settings.json" "$1"
+}
+phone_settings true false true
+avatars on
+HEJKA_TEST_PHONE=1 start_app
+sleep 2
+nav powiadomienia
+sleep 1.5
+shot t30-telefon-powiadomienia
+wheel 180 400 5
+shot t31-telefon-powiadomienia-nizej
+click 180 "${GROUP_Y:-470}"          # grupa „3 kontakty są dostępne” – rozwinięcie
+sleep 0.5
+shot t32-telefon-powiadomienia-grupa
+wheel 180 300 -10
+click 235 "${CHIP_Y:-82}"            # pigułka „Nieprzeczytane”
+sleep 0.5
+shot t33-telefon-powiadomienia-nieprzeczytane
+echo "Telefon: Powiadomienia bez awatarów (Pokazuj awatary: wcale) – kropki stanu i ikony"
+kill "$pid" 2>/dev/null || true
+wait "$pid" 2>/dev/null || true
+phone_settings true false true
+avatars off
+HEJKA_TEST_PHONE=1 start_app
+sleep 2
+nav powiadomienia
+sleep 1.5
+shot t34-telefon-powiadomienia-bez-awatarow
 }
 
 # Scenariusze, które muszą przebiec wcześniej (paczki, skórki, stan danych); „polaczenie” – zawsze,
