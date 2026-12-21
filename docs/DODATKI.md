@@ -20,6 +20,7 @@ szkielety okna głównego i rozmów, grupy jako linie, dymki, menu kompaktowe w 
 Wszystkie skórki z `docs/przyklady/` są wbudowane w program (także `srebrna-7`, `standard-0-3`, `neonowa`,
 `rozana`, `grafitowa`); paczka o tym samym identyfikatorze zastępuje wbudowaną w tej samej albo nowszej wersji. Paczkę
 z katalogu robi `python3 -I tools/pack-addon.py <katalog> <paczka.hjk>` (albo dowolny program do ZIP).
+Plik `.prepend` w katalogu wtyczki JS wskazuje skrypt wstawiany w paczce przed jej skrypt (np. `js/hejka-ui.js` z SDK).
 
 ## Opis `addon.json`
 

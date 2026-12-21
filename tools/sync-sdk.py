@@ -5,6 +5,7 @@ Program jest źródłem dla części SDK, które muszą się z nim zgadzać:
 - pliki wspólne – kopiowane bajt w bajt (`SHARED`): narzędzie paczek i wtyczka „Przekaźnik”
   (w programie moduł testów hosta, w SDK przykład dla autorów);
 - wersja programu i API wtyczek – w README SDK i w `Cargo.toml` przykładu „Przekaźnik”;
+- podgląd widoków `tools/view-preview/` z oknem widoku programu (`PREVIEW_UI`);
 - strona `docs/sdk.html` SDK – aktualna względem `docs/WTYCZKI.md` (generator SDK `tools/sdk-site.py`).
 
 Opis API (`docs/WTYCZKI.md`) i przykłady wtyczek żyją tylko w SDK – zmienia się je tam (osobny commit w SDK).
@@ -30,6 +31,21 @@ SHARED = [
     ("tools/pack-addon.py", "tools/pack-addon.py"),
     ("crates/hejka-net-demo/src/lib.rs", "examples/przekaznik/src/lib.rs"),
 ]
+
+
+# Podgląd widoku wtyczki (`tools/view-preview`) z oknem, skryptami i stylami programu. Kopia odświeża się przy
+# każdej synchronizacji, ale odbieganie nie zatrzymuje bramki: zmiana stylu w programie nie wymaga od razu
+# commitu w SDK (wystarczy przy wydaniu).
+PREVIEW_UI = ["main.css", "room.css", "services.css", "mobile.css", "views.js", "common.js", "mobile.js", "lit.js",
+              "plugin-view.js", "vendor/lit-all.min.js", "vendor/LICENSE-lit.txt"]
+
+
+def preview_files() -> list[tuple[str, str]]:
+    base = "tools/view-preview"
+    own = [p for p in sorted((ROOT / base).rglob("*"))
+           if p.is_file() and "hejka" not in p.relative_to(ROOT / base).parts and not p.name.startswith(".")]
+    return [(str(p.relative_to(ROOT)), str(p.relative_to(ROOT))) for p in own] + [
+        (f"app/ui/{n}", f"{base}/hejka/{n}") for n in PREVIEW_UI]
 
 
 def program_version() -> str:
@@ -67,15 +83,24 @@ def main() -> int:
         raise SystemExit(msg)
 
     diffs: list[str] = []
-    for src, dst in SHARED:
+    stale = 0
+    preview = preview_files()
+    for src, dst in SHARED + preview:
         data = (ROOT / src).read_bytes()
         target = SDK / dst
         if target.is_file() and target.read_bytes() == data:
+            continue
+        if check and (src, dst) in preview:
+            stale += 1
             continue
         diffs.append(f"{dst} ≠ {src}")
         if not check:
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
+            target.chmod((ROOT / src).stat().st_mode & 0o777)
+    if stale:
+        print(f"UWAGA: podgląd widoków w SDK – {stale} plików starszych niż w programie (tools/sync-sdk.py)",
+              file=sys.stderr)
 
     version, api = program_version(), plugin_api()
     for rel, pattern, value in stamps(version, api):

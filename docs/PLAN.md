@@ -1212,18 +1212,22 @@ tylko ze zmiennych `--hk-*`.
 
 #### D. Narzędzia w SDK (`../Hejka-IM-SDK`)
 
-- ☐ **D1 – podgląd widoku w przeglądarce:** `tools/view-preview/` – prawdziwy `plugin-view.js` i CSS programu
+- ✅ **D1 – podgląd widoku w przeglądarce:** `tools/view-preview/` – prawdziwy `plugin-view.js` i CSS programu
   (kopiowane przez `tools/sync-sdk.py`), widok z pliku JSON obok siebie na komputerze i telefonie, dziennik
   `view-event`, liczniki granic (bloki, pola, obrazki) – na wzór makiety nr 2 (`shim.js` + udawany rdzeń). Twórca
   widzi okno bez budowania programu i bez telefonu.
-- ☐ **D2 – sprawdzanie widoku:** `hejka-view-check plik.json` (mała binarka z tego samego walidatora co B1) – te same
+  Zrobione: podgląd w programie i w SDK (`PREVIEW_UI` w `tools/sync-sdk.py`; starsza kopia w SDK to tylko ostrzeżenie bramki).
+- ✅ **D2 – sprawdzanie widoku:** `hejka-view-check plik.json` (mała binarka z tego samego walidatora co B1) – te same
   komunikaty błędów co program; w SDK test przykładów.
-- ☐ **D3 – budowniczowie widoków:** moduł JS `hejka-ui.js` (dla wtyczek JS: `ui.section()`, `ui.fields()`,
+  Zrobione: SDK instaluje go z repozytorium programu (`cargo install --git`), bez kopii walidatora; `tools/check-views.mjs` sprawdza przykłady.
+- ✅ **D3 – budowniczowie widoków:** moduł JS `hejka-ui.js` (dla wtyczek JS: `ui.section()`, `ui.fields()`,
   `ui.list()`…, sprawdza granice przed wysłaniem) i skrzynka Rust `hejka-ui` (typy `serde` bloków i zdarzeń,
   budowniczy z granicami w typach) dla wtyczek WASM – Discord, GG i IRC przechodzą z ręcznego `json!` na nią.
-- ☐ **D4 – przykłady i przewodnik:** w SDK przykłady „Ustawienia dodatku” (`form`), „Lista ze szczegółami”
+  Zrobione: `js/hejka-ui.js` (wstawiany przez `.prepend` i `pack-addon.py`) i `rust/hejka-ui`. Dodatki sieci na nią nie przeszły – osobne zadanie.
+- ✅ **D4 – przykłady i przewodnik:** w SDK przykłady „Ustawienia dodatku” (`form`), „Lista ze szczegółami”
   (`master-detail`), „Kreator konta” (`wizard`), „Panel administracji” (`settings`); w `docs/WTYCZKI.md` rozdział
   „Widoki – przewodnik” (kiedy `dialog`, kiedy widok, który szkielet, wzorce zapisu od razu i paskiem).
+  Zrobione: `examples/notatnik` (`master-detail`, `form`), `panel` (`settings`), `kreator` (`wizard`) i rozdział „Widoki – przewodnik”.
 
 #### E. Skórkowanie okien wtyczek – zmienne i hooki twórcy wtyczki dla kompozycji
 

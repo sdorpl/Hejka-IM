@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
 # Zrzut okna widoku wtyczki bez budowania programu: tools/view-preview/shot.sh widok.json wynik [desk|phone] [kroki]
 # `widok.json` – argumenty `view-open` (sprawdzane przez hejka-view-check), `kroki` – jak `?do=` w shim.js.
-# Wymaga google-chrome (albo CHROME=…) i hejka-view-check (cargo run -p hejka-wasm --bin hejka-view-check).
+# Wymaga google-chrome (albo CHROME=…) i hejka-view-check (w programie buduje go cargo, w SDK – docs/WTYCZKI.md, „Widoki – przewodnik”).
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 in=$1; out=$2; mode=${3:-desk}; steps=${4:-}
-check=${HEJKA_VIEW_CHECK:-"cargo run -q -p hejka-wasm --bin hejka-view-check --"}
+# W repozytorium programu walidator buduje cargo, w SDK – zainstalowany `hejka-view-check`.
+check=hejka-view-check
+[ -d "$here/../../crates/hejka-wasm" ] && check="cargo run -q -p hejka-wasm --bin hejka-view-check --"
+check=${HEJKA_VIEW_CHECK:-$check}
+in=$(realpath "$in")
 tmp="$here/.shot-$$.json"
 trap 'rm -f "$tmp"; [ -n "${srv:-}" ] && kill "$srv" 2>/dev/null' EXIT
 (cd "$here/../.." && $check --json "$in") > "$tmp"
