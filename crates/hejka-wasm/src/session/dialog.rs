@@ -137,7 +137,7 @@ fn body(args: &Value) -> String {
 
 /// Karta osoby (`card`): niepusta nazwa i do [`MAX_DETAILS`] par `[etykieta, wartość]`
 /// (wartość – tekst albo liczba, w wielu wierszach; pary z pustą wartością są pomijane).
-fn card(v: &Value) -> Result<Value, String> {
+pub(super) fn card(v: &Value) -> Result<Value, String> {
     let name = v
         .get("name")
         .and_then(Value::as_str)

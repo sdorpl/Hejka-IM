@@ -312,3 +312,35 @@ html.mobile .view-more { min-width: 44px; min-height: 44px; }
 .view-tri button.view-tri-allow.active { background: var(--hk-online); color: var(--hk-card); }
 html.mobile .view-perm { min-height: 48px; }
 html.mobile .view-tri button { width: 44px; height: 44px; }
+/* Pola grupowe (kolor, przedział, karty, symbole) – kolumna jak `label.field`, ale bez etykiety obejmującej przyciski. */
+.view-group-field { display: flex; flex-direction: column; gap: 4px; }
+.view-color { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.view-color input[type=color] { flex: none; width: 46px; height: 34px; padding: 2px; border: 1px solid var(--hk-card-border);
+  border-radius: 5px; background: var(--hk-bg); cursor: pointer; }
+.view-palette { display: flex; flex-wrap: wrap; gap: 6px; max-width: 280px; }
+.view-swatch { width: 20px; height: 20px; padding: 0; border: 1px solid var(--hk-card-border); border-radius: 4px;
+  background: var(--view-color); cursor: pointer; }
+.view-swatch[aria-pressed="true"] { outline: 2px solid var(--hk-fg); outline-offset: 1px; }
+.view-cards { display: flex; flex-direction: column; gap: 6px; }
+.view-card-option { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--hk-card-border);
+  border-radius: 6px; background: var(--hk-card); color: var(--hk-fg); text-align: left; cursor: pointer; }
+.view-card-option:hover { background: var(--hk-hover); }
+.view-card-option[aria-checked="true"] { border-color: var(--hk-accent); }
+.view-card-mark { flex: none; box-sizing: border-box; width: 16px; height: 16px; border: 2px solid var(--hk-muted); border-radius: 50%; }
+.view-card-option[aria-checked="true"] .view-card-mark { border: 5px solid var(--hk-accent); }
+.view-card-text { min-width: 0; }
+.view-card-label, .view-card-desc { display: block; }
+.view-card-desc { font-size: 12px; }
+.view-row-menu { width: 1%; text-align: right; }
+.view-cell-image { width: 24px; height: 24px; margin-right: 6px; object-fit: contain; vertical-align: middle; }
+.view-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--hk-card-border);
+  border-left: 4px solid var(--hk-accent); border-radius: 4px; background: var(--hk-card); }
+.view-notice .plugin-text { flex: 1 1 220px; margin: 0; }
+.view-notice-warn { border-left-color: var(--hk-away); }
+.view-notice-error { border-left-color: var(--hk-error); }
+.view-notice-buttons { display: flex; gap: 6px; }
+html.mobile .view-swatch { width: 34px; height: 34px; }
+html.mobile .view-color input[type=color] { width: 56px; height: 48px; }
+html.mobile .view-card-option { min-height: 56px; }
+.plugin-view input:is([type=number], [type=search]) { padding: 3px 5px; border: 1px solid var(--hk-card-border); border-radius: 3px;
+  background: var(--hk-bg); color: var(--hk-fg); font: inherit; }

@@ -20,7 +20,10 @@
 //! (kolor, ikona, licznik, wcięcie, nagłówek, przełącznik w wierszu, menu „⋮”, filtr, przeciąganie);
 //! przycisk główny (`primary`). Nowe pola są opcjonalne – starszy program je pomija. Podstrona: widok
 //! z `back` (tytuł powrotu → `action: "back"`) i `tabs` (zakładki z blokami → `tab` z numerem). Blok
-//! `perms` – uprawnienia w grupach: przełącznik albo trzy stany (`allow`, `inherit`, `deny`).
+//! `perms` – uprawnienia w grupach: przełącznik albo trzy stany (`allow`, `inherit`, `deny`). Pola: kolor
+//! (`color`, `palette`), liczba (`number`), przedział (`range`), wybór kartami (`choice: "cards"`) albo
+//! symbolami (`style: "symbols"`). Tabela: `rowMenu` i obrazek wiersza. Bloki `notice` (ostrzeżenie
+//! z przyciskami) i `person` (karta osoby).
 
 use std::collections::{HashMap, HashSet};
 
@@ -29,7 +32,9 @@ use serde_json::{Map, Value, json};
 use unicode_segmentation::UnicodeSegmentation;
 
 use super::Session;
-use super::dialog::{dialog_image, line, lines, valid_field_name};
+use super::dialog::{
+    MAX_SYMBOL, RANGE_LIMIT, card, dialog_image, line, lines, range_value, valid_field_name,
+};
 
 /// Najwięcej otwartych widoków jednej sesji (konta).
 pub const MAX_VIEWS: usize = 4;
@@ -75,9 +80,74 @@ pub const MAX_VIEW_TABS: usize = 8;
 /// Blok uprawnień: najwięcej pozycji w widoku (poza limitem pól) i grup w bloku.
 pub const MAX_VIEW_PERMS: usize = 100;
 pub const MAX_VIEW_PERM_GROUPS: usize = 20;
+/// Kolory palety pola koloru.
+pub const MAX_VIEW_PALETTE: usize = 20;
+/// Możliwości pola z symbolami (`style: "symbols"`) i przyciski ostrzeżenia (`notice`).
+pub const MAX_VIEW_SYMBOLS: usize = 6;
+pub const MAX_NOTICE_BUTTONS: usize = 2;
 /// Wartości uprawnienia w trybie `toggle` i `tri`.
 const PERM_TOGGLE: &[&str] = &["1", ""];
 const PERM_TRI: &[&str] = &["allow", "inherit", "deny"];
+
+/// Od 0.9.20: pole z wartością o ustalonej postaci.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Rule {
+    /// `#rrggbb`.
+    Color,
+    /// Liczba całkowita w granicach.
+    Number(i64, i64),
+    /// Przedział „od,do” w granicach.
+    Range(i64, i64),
+}
+
+impl Rule {
+    /// Wartość w postaci dla wtyczki i okna; `None` – zła.
+    fn check(self, t: &str) -> Option<String> {
+        match self {
+            Rule::Color => is_color(t).then(|| t.to_ascii_lowercase()),
+            Rule::Number(lo, hi) => t
+                .trim()
+                .parse::<i64>()
+                .ok()
+                .filter(|n| (lo..=hi).contains(n))
+                .map(|n| n.to_string()),
+            Rule::Range(lo, hi) => range_value(t, lo, hi).map(|(a, b)| format!("{a},{b}")),
+        }
+    }
+}
+
+fn is_color(c: &str) -> bool {
+    c.len() == 7 && c.starts_with('#') && c.bytes().skip(1).all(|b| b.is_ascii_hexdigit())
+}
+
+/// Granice `min` < `max` pola liczby i przedziału.
+fn bounds(v: &Value, what: &str) -> Result<(i64, i64), String> {
+    let num = |k: &str| v.get(k).and_then(Value::as_i64);
+    match (num("min"), num("max")) {
+        (Some(lo), Some(hi)) if lo < hi && lo >= -RANGE_LIMIT && hi <= RANGE_LIMIT => Ok((lo, hi)),
+        _ => Err(format!(
+            "{what}: „min” < „max”, liczby całkowite w granicach ±{RANGE_LIMIT}"
+        )),
+    }
+}
+
+/// Pozycje menu „⋮” (element listy albo wspólne dla wierszy tabeli); brak – pusta lista.
+fn menu(v: &Value, key: &str, what: &str) -> Result<Vec<String>, String> {
+    let Some(m) = v.get(key).filter(|m| !m.is_null()) else {
+        return Ok(Vec::new());
+    };
+    m.as_array()
+        .filter(|m| !m.is_empty() && m.len() <= MAX_VIEW_MENU)
+        .ok_or(format!("{what}: „{key}” – od 1 do {MAX_VIEW_MENU} pozycji"))?
+        .iter()
+        .map(|e| {
+            e.as_str()
+                .map(|e| contact::clean_text(e, MAX_VIEW_MENU_LABEL))
+                .filter(|e| !e.is_empty())
+                .ok_or(format!("{what}: pozycja menu – niepusty tekst"))
+        })
+        .collect()
+}
 
 /// Sprawdzony widok: dane dla okna programu i to, co okno może odesłać.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -108,6 +178,8 @@ pub struct View {
     tabs: usize,
     /// Blok uprawnień → (dozwolone wartości, pozycje).
     perms: HashMap<String, (&'static [&'static str], HashSet<String>)>,
+    /// Pola koloru, liczby i przedziału: nazwa → postać wartości.
+    rules: HashMap<String, Rule>,
 }
 
 fn id_of(v: &Value, key: &str, what: &str) -> Result<String, String> {
@@ -142,9 +214,7 @@ pub fn view_color(v: &Value, key: &str, what: &str) -> Result<Option<String>, St
         None | Some(Value::Null) => Ok(None),
         Some(c) => c
             .as_str()
-            .filter(|c| {
-                c.len() == 7 && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit())
-            })
+            .filter(|c| is_color(c))
             .map(|c| Some(c.to_ascii_lowercase()))
             .ok_or(format!("{what}: „{key}” – kolor #rrggbb")),
     }
@@ -217,11 +287,21 @@ impl Ctx {
             }
             "fields" => self.fields(b),
             "perms" => self.perms(b),
+            "notice" => self.notice(b),
+            "person" => {
+                let mut c = card(b).map_err(|e| format!("osoba: {}", e.replace("card", "person")))?;
+                c["kind"] = json!("person");
+                c["image"] = match b.get("image") {
+                    None | Some(Value::Null) => Value::Null,
+                    Some(d) => self.image(d, "osoba")?,
+                };
+                Ok(c)
+            }
             "buttons" => {
                 Ok(json!({ "kind": "buttons", "buttons": self.buttons(b, MAX_VIEW_BUTTONS)? }))
             }
             _ => Err(
-                "blok: „kind” – section, text, list, table, images, fields, perms albo buttons"
+                "blok: „kind” – section, text, list, table, images, fields, perms, notice, person albo buttons"
                     .into(),
             ),
         }
@@ -263,21 +343,10 @@ impl Ctx {
                 }
                 Some(_) => return Err(format!("element „{item}”: „toggle” – „1” albo „”")),
             };
-            let mut menu = Vec::new();
-            if let Some(m) = it.get("menu").filter(|m| !m.is_null()) {
-                let m = m
-                    .as_array()
-                    .filter(|m| !header && !m.is_empty() && m.len() <= MAX_VIEW_MENU)
-                    .ok_or(format!(
-                        "element „{item}”: „menu” – od 1 do {MAX_VIEW_MENU} pozycji"
-                    ))?;
-                for e in m {
-                    let e = e
-                        .as_str()
-                        .map(|e| contact::clean_text(e, MAX_VIEW_MENU_LABEL))
-                        .filter(|e| !e.is_empty())
-                        .ok_or(format!("element „{item}”: pozycja menu – niepusty tekst"))?;
-                    menu.push(e);
+            let menu = menu(it, "menu", &format!("element „{item}”"))?;
+            if !menu.is_empty() {
+                if header {
+                    return Err(format!("element „{item}”: nagłówek bez „menu”"));
                 }
                 menus.insert(item.clone(), menu.len());
             }
@@ -327,10 +396,14 @@ impl Ctx {
         if columns.is_empty() {
             return Err("tabela: co najmniej jedna kolumna".into());
         }
+        // Od 0.9.20: menu „⋮” wspólne dla wierszy z `id` i obrazek w pierwszej kolumnie.
+        let row_menu = menu(b, "rowMenu", "tabela")?;
+        let mut menus = HashMap::new();
         let mut seen = HashSet::new();
         let mut rows = Vec::new();
         for r in list(b, "rows", MAX_VIEW_ROWS, "tabela")? {
             // Wiersz: lista komórek albo `{ "id", "cells" }` – wiersz do wyboru.
+            let mut img = Value::Null;
             let (row_id, cells) = match r {
                 Value::Array(c) => (Value::Null, c),
                 Value::Object(_) => {
@@ -342,6 +415,12 @@ impl Ctx {
                         .get("cells")
                         .and_then(Value::as_array)
                         .ok_or("wiersz tabeli: „cells” – lista")?;
+                    if let Some(d) = r.get("image").filter(|d| !d.is_null()) {
+                        img = self.image(d, "wiersz tabeli")?;
+                    }
+                    if !row_menu.is_empty() {
+                        menus.insert(rid.clone(), row_menu.len());
+                    }
                     (Value::String(rid), c)
                 }
                 _ => return Err("tabela: wiersz – lista albo obiekt".into()),
@@ -353,10 +432,38 @@ impl Ctx {
                     _ => String::new(),
                 })
                 .collect();
-            rows.push(json!({ "id": row_id, "cells": cells }));
+            rows.push(json!({ "id": row_id, "cells": cells, "image": img }));
         }
         self.v.items.insert(id.clone(), seen);
-        Ok(json!({ "kind": "table", "id": id, "columns": columns, "rows": rows }))
+        if !menus.is_empty() {
+            self.v.menus.insert(id.clone(), menus);
+        }
+        Ok(
+            json!({ "kind": "table", "id": id, "columns": columns, "rows": rows,
+            "rowMenu": if row_menu.is_empty() { Value::Null } else { json!(row_menu) } }),
+        )
+    }
+
+    /// Ostrzeżenie (od 0.9.20): `tone`, `text`, do [`MAX_NOTICE_BUTTONS`] przycisków.
+    fn notice(&mut self, b: &Value) -> Result<Value, String> {
+        let tone = match b.get("tone") {
+            None | Some(Value::Null) => "info",
+            Some(t) => t
+                .as_str()
+                .filter(|t| ["info", "warn", "error"].contains(t))
+                .ok_or("ostrzeżenie: „tone” – info, warn albo error")?,
+        };
+        let text = b
+            .get("text")
+            .and_then(Value::as_str)
+            .map(|t| lines(t, MAX_VIEW_TEXT))
+            .filter(|t| !t.is_empty())
+            .ok_or("ostrzeżenie: brak „text”")?;
+        let buttons = match b.get("buttons") {
+            None | Some(Value::Null) => Vec::new(),
+            _ => self.buttons(b, MAX_NOTICE_BUTTONS)?,
+        };
+        Ok(json!({ "kind": "notice", "tone": tone, "text": text, "buttons": buttons }))
     }
 
     /// Uprawnienia (od 0.9.20): grupy pozycji z przełącznikiem (`toggle`) albo trzema stanami (`tri`).
@@ -453,7 +560,37 @@ impl Ctx {
     fn field(&mut self, f: &Value) -> Result<Value, String> {
         let v = &mut self.v;
         let name = id_of(f, "name", "pole")?;
+        let given = |k: &str| f.get(k).is_some_and(|x| !x.is_null());
+        // Od 0.9.20: kolor, liczba, przedział – wartość o ustalonej postaci.
+        let what = format!("pole „{name}”");
+        let color = flag(f, "color");
+        let range = flag(f, "range");
+        let kinds = [color, range, given("number"), given("options")];
+        if kinds.iter().filter(|k| **k).count() > 1
+            || (flag(f, "check") && kinds[..3].contains(&true))
+        {
+            return Err(format!("{what}: jeden rodzaj pola naraz"));
+        }
+        let mut step = 1;
+        let rule = if color {
+            Some(Rule::Color)
+        } else if range {
+            let (lo, hi) = bounds(f, &what)?;
+            Some(Rule::Range(lo, hi))
+        } else if let Some(n) = f.get("number").filter(|n| !n.is_null()) {
+            let (lo, hi) = bounds(n, &what)?;
+            if let Some(st) = n.get("step").filter(|s| !s.is_null()) {
+                step = st
+                    .as_i64()
+                    .filter(|s| (1..=hi - lo).contains(s))
+                    .ok_or(format!("{what}: „step” – od 1 do {}", hi - lo))?;
+            }
+            Some(Rule::Number(lo, hi))
+        } else {
+            None
+        };
         let max = match f.get("max") {
+            _ if rule.is_some() => 32,
             None | Some(Value::Null) => VIEW_FIELD_DEFAULT,
             Some(m) => m
                 .as_u64()
@@ -472,6 +609,34 @@ impl Ctx {
             .and_then(Value::as_str)
             .map(|t| lines(t, max))
             .unwrap_or_default();
+        let value = match rule {
+            None => value,
+            Some(rule) => {
+                let given = match f.get("value") {
+                    Some(Value::Number(n)) => n.to_string(),
+                    _ => value,
+                };
+                v.rules.insert(name.clone(), rule);
+                rule.check(&given).ok_or(format!(
+                    "{what}: zła „value” (kolor, liczba albo przedział w granicach)"
+                ))?
+            }
+        };
+        let mut palette = Vec::new();
+        if color && given("palette") {
+            for c in list(f, "palette", MAX_VIEW_PALETTE, &what)? {
+                let c = c
+                    .as_str()
+                    .filter(|c| is_color(c))
+                    .ok_or(format!("{what}: „palette” – kolory #rrggbb"))?;
+                palette.push(c.to_ascii_lowercase());
+            }
+        }
+        let cards = match f.get("choice") {
+            None | Some(Value::Null) => false,
+            Some(Value::String(c)) if c == "cards" && given("options") => true,
+            Some(_) => return Err(format!("{what}: „choice” – tylko „cards” pola z „options”")),
+        };
         let check = flag(f, "check");
         let mut options = Vec::new();
         if let Some(o) = f.get("options").filter(|o| !o.is_null()) {
@@ -492,14 +657,42 @@ impl Ctx {
                     return Err(format!("pole „{name}”: „{val}” powtórzone"));
                 }
                 let label = line(it, "label", MAX_VIEW_LABEL);
-                options.push(json!({ "value": val,
-                    "label": if label.is_empty() { val.to_owned() } else { label } }));
+                let mut o = json!({ "value": val,
+                    "label": if label.is_empty() { val.to_owned() } else { label } });
+                let desc = line(it, "description", MAX_VIEW_LABEL);
+                if !desc.is_empty() {
+                    o["description"] = json!(desc);
+                }
+                options.push(o);
             }
             v.choices.insert(name.clone(), allowed);
         } else if check {
             v.choices
                 .insert(name.clone(), ["1".to_owned(), String::new()].into());
         }
+        // Symbole możliwości (jak w `dialog`): tyle, ile `options`.
+        let symbols: Vec<String> = match f.get("style") {
+            None | Some(Value::Null) => Vec::new(),
+            Some(Value::String(s)) if s == "symbols" && !options.is_empty() && !cards => {
+                let l = list(f, "symbols", MAX_VIEW_SYMBOLS, &what)?;
+                if l.len() != options.len() {
+                    return Err(format!("{what}: „symbols” – tyle, ile „options”"));
+                }
+                l.iter()
+                    .map(|s| {
+                        s.as_str()
+                            .map(|s| contact::clean_text(s, MAX_SYMBOL))
+                            .filter(|s| !s.is_empty())
+                            .ok_or(format!("{what}: „symbols” – niepuste napisy"))
+                    })
+                    .collect::<Result<_, _>>()?
+            }
+            Some(_) => {
+                return Err(format!(
+                    "{what}: „style” – tylko „symbols” pola z „options”"
+                ));
+            }
+        };
         if let Some(allowed) = v.choices.get(&name)
             && !allowed.contains(&value)
         {
@@ -508,7 +701,7 @@ impl Ctx {
         if flag(f, "send") {
             v.sends.insert(name.clone());
         }
-        Ok(json!({
+        let mut out = json!({
             "name": name,
             "label": line(f, "label", MAX_VIEW_LABEL),
             "value": value,
@@ -518,7 +711,25 @@ impl Ctx {
             "check": check && options.is_empty(),
             "send": v.sends.contains(&name),
             "description": line(f, "description", MAX_VIEW_DESC),
-        }))
+        });
+        match rule {
+            Some(Rule::Color) => {
+                out["color"] = json!(true);
+                out["palette"] = json!(palette);
+            }
+            Some(Rule::Number(lo, hi)) => {
+                out["number"] = json!({ "min": lo, "max": hi, "step": step });
+            }
+            Some(Rule::Range(lo, hi)) => out["range"] = json!({ "min": lo, "max": hi }),
+            None => {}
+        }
+        if cards {
+            out["choice"] = json!("cards");
+        }
+        if !symbols.is_empty() {
+            out["symbols"] = json!(symbols);
+        }
+        Ok(out)
     }
 
     /// Przyciski (`buttons` bloku): `id`, `label`, `danger`, od 0.9.20 `primary`.
@@ -630,7 +841,11 @@ impl View {
                 if self.choices.get(k).is_some_and(|c| !c.contains(t)) {
                     return Err("wartość pola spoza wyboru".into());
                 }
-                values.insert(k.clone(), Value::String(lines(t, *max)));
+                let t = match self.rules.get(k) {
+                    Some(rule) => rule.check(t).ok_or("zła wartość pola")?,
+                    None => lines(t, *max),
+                };
+                values.insert(k.clone(), Value::String(t));
             }
         }
         let mut ev = json!({ "view": id, "values": values });
@@ -1171,6 +1386,115 @@ mod api3_views2 {
             json!([{ "kind": "perms", "id": "a", "groups": [{ "items": items(0, 1) }, { "items": items(0, 1) }] }]),
             json!([{ "kind": "perms", "id": "a", "groups": [{ "items": items(0, 60) }] },
                    { "kind": "perms", "id": "b", "groups": [{ "items": items(0, 41) }] }]),
+        ] {
+            assert!(view(bad.clone()).is_err(), "{bad}");
+        }
+    }
+
+    /// A4, A5, A13: kolor, liczba, przedział; A7: karty; A13: symbole.
+    #[test]
+    fn api3_views_field_kinds() {
+        let one = |f: Value| view(json!([{ "kind": "fields", "fields": [f] }]));
+        let v = view(json!([{ "kind": "fields", "fields": [
+            { "name": "c", "color": true, "value": "#FF0000", "palette": ["#00FF00"] },
+            { "name": "n", "number": { "min": 0, "max": 99, "step": 5 }, "value": 10 },
+            { "name": "r", "range": true, "min": 16, "max": 120, "value": "18,30" },
+            { "name": "k", "choice": "cards", "value": "low", "options": [
+                { "value": "none", "label": "Brak", "description": "Bez ograniczeń" }, { "value": "low" }] },
+            { "name": "g", "style": "symbols", "symbols": ["♀", "♂"], "value": "f",
+              "options": [{ "value": "f", "label": "Kobiety" }, { "value": "m", "label": "Mężczyźni" }] }
+        ] }]))
+        .unwrap();
+        let f = &v.view["blocks"][0]["fields"];
+        assert_eq!(
+            (f[0]["value"].as_str(), &f[0]["palette"]),
+            (Some("#ff0000"), &json!(["#00ff00"]))
+        );
+        assert_eq!(
+            (f[1]["value"].as_str(), &f[1]["number"]),
+            (Some("10"), &json!({ "min": 0, "max": 99, "step": 5 }))
+        );
+        assert_eq!(f[2]["range"], json!({ "min": 16, "max": 120 }));
+        assert_eq!(f[3]["choice"], "cards");
+        assert_eq!(f[3]["options"][0]["description"], "Bez ograniczeń");
+        assert_eq!(f[4]["symbols"], json!(["♀", "♂"]));
+        // Okno może odesłać tylko wartość we właściwej postaci.
+        let v = view(json!([
+            { "kind": "fields", "commit": "bar", "fields": [
+                { "name": "c", "color": true, "value": "#ff0000" },
+                { "name": "n", "number": { "min": 0, "max": 99 }, "value": "10" },
+                { "name": "r", "range": true, "min": 16, "max": 120, "value": "18,30" }] }
+        ]))
+        .unwrap();
+        for (ok, vals) in [
+            (true, json!({ "c": "#ABCDEF", "n": "99", "r": "16,120" })),
+            (false, json!({ "c": "red" })),
+            (false, json!({ "c": "#ąbcd" })),
+            (false, json!({ "n": "100" })),
+            (false, json!({ "n": "" })),
+            (false, json!({ "r": "30,18" })),
+        ] {
+            let got = v.event("s", &json!({ "action": "save", "values": vals }));
+            assert_eq!(got.is_ok(), ok, "{vals}");
+        }
+        for bad in [
+            json!({ "name": "a", "color": true }),
+            json!({ "name": "a", "color": true, "value": "#ff0000", "palette": ["x"] }),
+            json!({ "name": "a", "color": true, "value": "#ff0000", "palette": vec!["#000000"; MAX_VIEW_PALETTE + 1] }),
+            json!({ "name": "a", "color": true, "number": { "min": 0, "max": 1 }, "value": "1" }),
+            json!({ "name": "a", "color": true, "check": true, "value": "#ff0000" }),
+            json!({ "name": "a", "number": { "min": 5, "max": 5 }, "value": 5 }),
+            json!({ "name": "a", "number": { "min": 0, "max": 2_000_000 }, "value": 5 }),
+            json!({ "name": "a", "number": { "min": 0, "max": 9, "step": 0 }, "value": 5 }),
+            json!({ "name": "a", "number": { "min": 0, "max": 9 }, "value": 10 }),
+            json!({ "name": "a", "range": true, "min": 0, "max": 9, "value": "5" }),
+            json!({ "name": "a", "choice": "cards" }),
+            json!({ "name": "a", "choice": "x", "value": "b", "options": [{ "value": "b" }] }),
+            json!({ "name": "a", "style": "symbols", "value": "x" }),
+            json!({ "name": "a", "style": "symbols", "symbols": [], "value": "b", "options": [{ "value": "b" }] }),
+        ] {
+            assert!(one(bad.clone()).is_err(), "{bad}");
+        }
+    }
+
+    /// A9: menu wierszy i obrazek; A11: ostrzeżenie; A14: karta osoby.
+    #[test]
+    fn api3_views_table_menu_notice_person() {
+        let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+        let v = view(json!([
+            { "kind": "table", "id": "t", "columns": ["Emoji"], "rowMenu": ["Zmień", "Usuń"], "rows": [
+                { "id": "e1", "cells": [":ok:"], "image": png }, ["bez id"]] },
+            { "kind": "notice", "tone": "warn", "text": "Nagły napływ", "buttons": [{ "id": "pause", "label": "Wstrzymaj" }] },
+            { "kind": "person", "name": "Ola", "image": png, "details": [["Wiek", 20]] }
+        ]))
+        .unwrap();
+        let b = &v.view["blocks"];
+        assert_eq!(b[0]["rowMenu"], json!(["Zmień", "Usuń"]));
+        assert_eq!(b[0]["rows"][0]["image"]["type"], "image/png");
+        assert_eq!(b[1]["tone"], "warn");
+        assert_eq!(
+            (b[2]["name"].as_str(), &b[2]["details"]),
+            (Some("Ola"), &json!([["Wiek", "20"]]))
+        );
+        assert_eq!(
+            v.event("s", &json!({ "block": "t", "item": "e1", "menu": 1 }))
+                .unwrap()["action"],
+            1
+        );
+        assert!(v.event("s", &json!({ "action": "pause" })).is_ok());
+        assert!(
+            v.event("s", &json!({ "block": "t", "item": "e1", "menu": 2 }))
+                .is_err()
+        );
+        let button = |i: usize| json!({ "id": format!("b{i}"), "label": "x" });
+        for bad in [
+            json!([{ "kind": "table", "id": "t", "columns": ["a"], "rows": [], "rowMenu": [] }]),
+            json!([{ "kind": "table", "id": "t", "columns": ["a"], "rows": [{ "id": "a", "cells": [], "image": "???" }] }]),
+            json!([{ "kind": "notice", "text": "" }]),
+            json!([{ "kind": "notice", "text": "a", "tone": "zly" }]),
+            json!([{ "kind": "notice", "text": "a", "buttons": [button(0), button(1), button(2)] }]),
+            json!([{ "kind": "person" }]),
+            json!([{ "kind": "person", "name": "a", "details": vec![json!(["a", "b"]); 13] }]),
         ] {
             assert!(view(bad.clone()).is_err(), "{bad}");
         }

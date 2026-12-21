@@ -1128,9 +1128,9 @@ tylko ze zmiennych `--hk-*`.
   (telefon: „Zmiany: N – Cofnij / Zapisz” nad paskiem systemu), zmienione pole z żółtą kreską. „Zapisz” wysyła
   `view-event` z `action: "save"` i `values` zmienionych pól; „Cofnij” – tylko w oknie. Zamknięcie z niezapisanymi
   zmianami – pytanie (`Hejka.confirm`).
-- ☐ **A4 – pole koloru (P4):** `color: true`, wartość `#rrggbb` (rdzeń sprawdza), opcjonalnie `palette` (do 20
+- ✅ **A4 – pole koloru (P4):** `color: true`, wartość `#rrggbb` (rdzeń sprawdza), opcjonalnie `palette` (do 20
   kolorów). Okno: próbka + `<input type=color>` + paleta.
-- ☐ **A5 – pole liczby (P5):** `number: {min, max, step}` (całkowite w zakresie ±1 000 000, rdzeń sprawdza wartość
+- ✅ **A5 – pole liczby (P5):** `number: {min, max, step}` (całkowite w zakresie ±1 000 000, rdzeń sprawdza wartość
   i granice); okno `<input type=number>`, na telefonie klawiatura numeryczna.
 - ☐ **A6 – obrazek z pliku (P6):** pole `image: "round" | "banner" | "square"` (podgląd + „Wybierz plik…” / „Usuń”)
   i przycisk z `file: "image" | "audio"`. Program otwiera okno wyboru pliku (Android – selektor systemu,
@@ -1138,7 +1138,7 @@ tylko ze zmiennych `--hk-*`.
   wtyczka może podać mniejszy `max_bytes`), wysyła `view-event` z `field`/`action` i `file: {name, type, data}`
   (base64). Wartość pola w widoku – obrazek podglądu od wtyczki (jak w `images`). Uprawnienie: brak nowego –
   plik wybiera użytkownik.
-- ☐ **A7 – wybór jako karty (P7):** `options` z `choice: "cards"` i `description` przy możliwości (do 120 znaków) –
+- ✅ **A7 – wybór jako karty (P7):** `options` z `choice: "cards"` i `description` przy możliwości (do 120 znaków) –
   karty radiowe (np. poziom weryfikacji).
 - ✅ **A8 – bogatsze elementy listy (P8):** element: `color` (`#rrggbb` – kropka), `icon` (1 znak), `badge`,
   `indent` (0–3), `header` (nagłówek kategorii, bez wyboru), `toggle` (`"1"`/`""` – przełącznik w wierszu, zmiana od
@@ -1147,19 +1147,19 @@ tylko ze zmiennych `--hk-*`.
   `open` (strzałka „›”). Blok: `filter` (podpowiedź pola szukania; filtrowanie w oknie, bez wtyczki), `reorder`
   (przeciąganie, `@use-gesture` jest w programie; po upuszczeniu `view-event` z `block` i `order: [id…]`;
   rdzeń sprawdza, że to permutacja elementów bloku), `empty` (tekst pustej listy).
-- ☐ **A9 – menu wiersza tabeli i obrazek w komórce (P9):** `rowMenu` (wspólne pozycje dla wierszy, zdarzenie jak
+- ✅ **A9 – menu wiersza tabeli i obrazek w komórce (P9):** `rowMenu` (wspólne pozycje dla wierszy, zdarzenie jak
   w A8), `image` w wierszu (pierwsza kolumna, liczy się do obrazków widoku).
 - ✅ **A10 – blok uprawnień (P10):** `perms` – `groups: [{title, items: [{id, label, description, value}]}]`,
   `mode: "toggle"` (wartość `"1"`/`""`) albo `"tri"` (`allow`/`inherit`/`deny` – trzy przyciski ✕ / ／ / ✓),
   `filter`. Zmiana od razu (`view-event` z `block`, `item`, `value`). Osobny limit: do 100 pozycji w widoku, poza
   limitem 32 pól (Discord ma ~50 uprawnień; nadpisania kanałów). Wystarczy też na listy zgód w innych dodatkach.
-- ☐ **A11 – blok ostrzeżenia (P11):** `notice` – `tone: "info" | "warn" | "error"`, `text`, do 2 przycisków
+- ✅ **A11 – blok ostrzeżenia (P11):** `notice` – `tone: "info" | "warn" | "error"`, `text`, do 2 przycisków
   (`view-event` z `action`). Np. „nagły napływ nowych członków – Wstrzymaj zaproszenia”.
 - ✅ **A12 – przycisk główny (P12):** `buttons[].primary` – wyróżniony (kolor akcentu), na telefonie na całą szerokość.
-- ☐ **A13 – suwaki i symbole w polach widoku** (z oceny okna losowania GG, 2026-12-21): pole `range` (dwa suwaki,
+- ✅ **A13 – suwaki i symbole w polach widoku** (z oceny okna losowania GG, 2026-12-21): pole `range` (dwa suwaki,
   `min`, `max`, wartość „od,do” – ta sama walidacja `range_value` co w `dialog`) i `options` ze `style: "symbols"`
   (duże przyciski z symbolem do 4 znaków, do 6 możliwości; na telefonie cele 48 px). Dziś są tylko w `dialog`.
-- ☐ **A14 – blok `person`** (karta osoby, przeniesiona z `card` w `dialog`): obrazek albo sylwetka programu, nazwa,
+- ✅ **A14 – blok `person`** (karta osoby, przeniesiona z `card` w `dialog`): obrazek albo sylwetka programu, nazwa,
   do 12 par „etykieta – wartość”, opcjonalnie `part`/`hook` (E3/E4), żeby dodatek i skórka mogły zmienić układ.
 
 #### B. Własne okna i widoki dodatków (dla twórców wtyczek)

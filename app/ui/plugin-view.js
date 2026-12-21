@@ -7,7 +7,8 @@
 // działów, poziom 1 – dział), pasek niezapisanych zmian (`commit: "bar"` → `action: "save"`), bogatsze listy
 // (kolor, ikona, licznik, wcięcie, nagłówki, przełącznik w wierszu, menu „⋮”, filtr, przeciąganie), przycisk
 // główny (`primary`), podstrony (`back` → `action: "back"`, `tabs` → `tab` z numerem; telefon: następny poziom),
-// uprawnienia (`perms`: przełącznik albo trzy stany).
+// uprawnienia (`perms`: przełącznik albo trzy stany), pola koloru, liczby, przedziału, wybór kartami i symbolami,
+// menu i obrazki wierszy tabeli, ostrzeżenie (`notice`), karta osoby (`person`).
 // Dane sprawdził rdzeń; Lit wstawia je jako tekst. Działania idą do wtyczki („view-event”), zamknięcie
 // zakładki – „view-closed”.
 "use strict";
@@ -115,6 +116,37 @@ function field(v, f, bar) {
       <input type="checkbox" class="view-switch" role="switch" .checked=${value === "1"}
         @change=${(e) => set(e.target.checked ? "1" : "", true)}>${desc}</label>`;
   }
+  const cls = (extra) => classMap({ field: true, "view-changed": changed, ...extra });
+  const name = f.label || f.name;
+  if (f.color) return colorField(f, value, set, cls({ "view-group-field": true }), desc);
+  if (f.range) return rangeField(f, value, set, cls({ "view-group-field": true, "range-field": true }), desc);
+  if (f.number) {
+    const { min, max, step } = f.number;
+    const ok = (t) => /^-?\d+$/.test(t.trim()) && Number(t) >= min && Number(t) <= max;
+    return html`<label class=${cls({})}>${name}<input type="number" inputmode=${min < 0 ? "text" : "numeric"} min=${min}
+      max=${max} step=${step} .value=${Lit.live(value)} @change=${(e) => {
+        // Poza granicami albo nie liczba – najbliższa dozwolona albo poprzednia wartość.
+        const n = Math.round(Number(e.target.value));
+        const t = e.target.value.trim();
+        const next = ok(t) ? String(Number(t)) : t && Number.isFinite(n) ? String(Math.min(max, Math.max(min, n))) : value;
+        e.target.value = next;
+        if (next !== value) set(next, true);
+      }}>${desc}</label>`;
+  }
+  if (f.options && (f.symbols || f.choice === "cards")) {
+    const cards = !f.symbols;
+    return html`<div class=${cls({ "view-group-field": true })}><span class="view-field-name">${name}</span>
+      <div class=${cards ? "view-cards" : "symbols"} role="radiogroup" aria-label=${name}
+        @keydown=${radioKeys}>${f.options.map((o, i) => html`<button type="button" role="radio"
+        class=${cards ? "view-card-option" : "symbol"} aria-checked=${String(o.value === value)}
+        tabindex=${o.value === value ? 0 : -1}
+        @click=${() => { if (o.value !== value) { set(o.value, true); render(); } }}>
+        ${cards ? html`<span class="view-card-mark" aria-hidden="true"></span><span class="view-card-text">
+            <span class="view-card-label">${o.label}</span>${o.description
+              ? html`<span class="dim view-card-desc">${o.description}</span>` : Lit.nothing}</span>`
+          : html`<span class="sym" aria-hidden="true">${f.symbols[i]}</span><span>${o.label}</span>`}</button>`)}
+      </div>${desc}</div>`;
+  }
   if (f.options) {
     return html`<label class=${classMap({ field: true, "view-changed": changed })}>${f.label || f.name}
       <select .value=${value} @change=${(e) => set(e.target.value, true)}>
@@ -129,6 +161,52 @@ function field(v, f, bar) {
     : html`<input type="text" autocomplete="off" maxlength=${f.max} .value=${Lit.live(value)}
         @input=${onInput} @change=${(e) => set(e.target.value, true)}>`;
   return html`<label class=${classMap({ field: true, "view-changed": changed })}>${f.label || f.name}${input}${desc}</label>`;
+}
+
+/** Strzałki w grupie przycisków wyboru (role `radio`): następna/poprzednia możliwość. */
+function radioKeys(ev) {
+  const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[ev.key];
+  if (!by) return;
+  const all = [...ev.currentTarget.querySelectorAll("[role=radio]")];
+  const next = all[(all.indexOf(ev.target) + by + all.length) % all.length];
+  ev.preventDefault();
+  next.focus();
+  next.click();
+}
+
+/** Kolor: próbka z wyborem systemu, paleta i zapis `#rrggbb`. */
+function colorField(f, value, set, cls, desc) {
+  const { html, nothing } = Lit;
+  const name = f.label || f.name;
+  const pick = (c) => { if (c !== value) { set(c, true); render(); } };
+  return html`<div class=${cls}><span class="view-field-name">${name}</span><div class="view-color">
+    <input type="color" aria-label=${name} .value=${Lit.live(value)} @change=${(e) => pick(e.target.value.toLowerCase())}>
+    ${f.palette.length ? html`<div class="view-palette" role="group" aria-label=${`${name} – paleta`}>${f.palette.map((c) => html`<button
+      type="button" class="view-swatch" title=${c} aria-label=${c} aria-pressed=${String(c === value)}
+      ${colorVar("--view-color", c)} @click=${() => pick(c)}></button>`)}</div>` : nothing}
+    <code class="dim">${value}</code></div>${desc}</div>`;
+}
+
+/** Przedział „od–do” na dwóch suwakach jednej osi (jak w oknie `dialog`); wartość „od,do”. */
+function rangeField(f, value, set, cls, desc) {
+  const { html } = Lit;
+  const name = f.label || f.name;
+  const { min, max } = f.range;
+  const [a, b] = value.split(",").map(Number);
+  const pct = (n) => ((n - min) / (max - min)) * 100;
+  const move = (ev, low) => {
+    // Suwaki się nie mijają: „od” kończy się na „do” i odwrotnie.
+    const n = low ? Math.min(Number(ev.target.value), b) : Math.max(Number(ev.target.value), a);
+    ev.target.value = n;
+    set(low ? `${n},${b}` : `${a},${n}`, ev.type === "change");
+    render();
+  };
+  const slider = (low) => html`<input type="range" min=${min} max=${max} step="1" .value=${Lit.live(String(low ? a : b))}
+    aria-label=${`${name} – ${low ? "od" : "do"}`} @input=${(e) => move(e, low)} @change=${(e) => move(e, low)}>`;
+  return html`<div class=${cls}><span class="view-field-name">${name}<span class="range-value">${a} – ${b}</span></span>
+    <div class="range"><div class="range-fill" ${Lit.ref((el) => {
+      if (el) { el.style.left = `${pct(a)}%`; el.style.right = `${100 - pct(b)}%`; }
+    })}></div>${slider(true)}${slider(false)}</div>${desc}</div>`;
 }
 
 /** Menu „⋮” elementu: na komputerze rozwijane, na telefonie arkusz (`Hejka.popup`). */
@@ -275,8 +353,13 @@ function permsBlock(v, b) {
       : html`<p class="dim view-empty">${q ? "Nic nie pasuje." : "Brak pozycji."}</p>`}`;
 }
 
+function button(v, btn) {
+  return Lit.html`<button type="button" class=${Lit.classMap({ button: true, danger: !!btn.danger, primary: !!btn.primary })}
+    @click=${() => send(v, { action: btn.id })}>${btn.label}</button>`;
+}
+
 function block(v, b) {
-  const { html, nothing, classMap } = Lit;
+  const { html, nothing } = Lit;
   switch (b.kind) {
     case "text":
       return b.style === "heading" ? html`<h2 class="plugin-text">${b.text}</h2>`
@@ -285,10 +368,23 @@ function block(v, b) {
       return listBlock(v, b);
     case "table":
       return html`<div class="panel"><div class="box"><table class="results">
-        <thead><tr>${b.columns.map((c) => html`<th>${c}</th>`)}</tr></thead>
+        <thead><tr>${b.columns.map((c) => html`<th>${c}</th>`)}${b.rowMenu ? html`<th class="view-row-menu"></th>` : nothing}</tr></thead>
         <tbody>${b.rows.map((r) => html`<tr class=${r.id ? "pickable" : ""}
           @click=${() => { if (r.id) send(v, { block: b.id, item: r.id }); }}>
-          ${r.cells.map((c) => html`<td>${c}</td>`)}</tr>`)}</tbody></table></div></div>`;
+          ${r.cells.map((c, i) => html`<td>${i === 0 && r.image
+            ? html`<img class="view-cell-image" src=${imageSrc(r.image)} alt="">` : nothing}${c}</td>`)}
+          ${b.rowMenu ? html`<td class="view-row-menu">${r.id
+            ? menuButton(v, b.id, { id: r.id, label: r.cells[0] || "" }, b.rowMenu) : nothing}</td>` : nothing}</tr>`)}
+        </tbody></table></div></div>`;
+    case "notice":
+      return html`<div class="view-notice view-notice-${b.tone}" role=${b.tone === "info" ? "note" : "alert"}>
+        <p class="plugin-text">${b.text}</p>${b.buttons.length ? html`<div class="view-notice-buttons">
+          ${b.buttons.map((btn) => button(v, btn))}</div>` : nothing}</div>`;
+    case "person":
+      return html`<div class="plugin-card"><div class="avatar card-photo">${b.image
+          ? html`<img src=${imageSrc(b.image)} alt=${b.name}>` : nothing}</div>
+        <div class="card-body"><h2>${b.name}</h2>${b.details.length ? html`<dl>${b.details.map(([l, x]) => html`<dt>${l}</dt><dd>${x}</dd>`)}</dl>`
+          : nothing}</div></div>`;
     case "images":
       return html`<div class="view-gallery">${b.images.map((it) => html`<figure>
         <img src=${imageSrc(it.image)} alt=${it.label || ""}>
@@ -299,10 +395,7 @@ function block(v, b) {
     case "perms":
       return permsBlock(v, b);
     case "buttons":
-      return html`<footer class="view-buttons">${b.buttons.map((btn) => html`<button type="button"
-        class=${classMap({ button: true, danger: !!btn.danger, primary: !!btn.primary })}
-        @click=${() => send(v, { action: btn.id })}>${btn.label}</button>`)}
-      </footer>`;
+      return html`<footer class="view-buttons">${b.buttons.map((btn) => button(v, btn))}</footer>`;
     default:
       return nothing;
   }

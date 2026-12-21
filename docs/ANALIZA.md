@@ -1190,7 +1190,11 @@ zaznaczenia (kontakty konta z listy, dostępni pierwsi, do 60) obok dotychczasow
   zostają z boku (okno pamięta je z poprzedniej treści; wybór działu wysyła `back`), na telefonie poziom nad działem.
   „‹” tylko prosi wtyczkę o powrót, treść podmienia ona; brak odpowiedzi – drugie „‹” (po 1,5 s) zamyka widok.
   Wpisane wartości należą do strony (role mają te same nazwy pól) – porzucenie niezapisanych pyta. Uprawnienia (A10):
-  blok `perms` z przełącznikiem albo trzema stanami, osobny limit 100 pozycji w widoku. Podgląd okna bez budowania
+  blok `perms` z przełącznikiem albo trzema stanami, osobny limit 100 pozycji w widoku.
+  Pola (A4, A5, A7, A13): kolor z paletą, liczba, przedział i wybór kartami albo symbolami – rdzeń trzyma postać wartości
+  (`Rule`) i tak samo sprawdza dane wtyczki i odpowiedź okna; symbole i przedział mają kształt z `dialog`. Tabela (A9):
+  wspólne menu wierszy z `id` i obrazek w pierwszej kolumnie. `notice` (A11) i `person` (A14 – `card` z `dialog`;
+  `part`/`hook` dojdą z E3/E4). Podgląd okna bez budowania
   programu: `tools/view-preview/` (prawdziwy `plugin-view.js` w ramkach komputera i telefonu, udawany Tauri,
   `shot.sh` – zrzut przez Chrome bez okna) i `hejka-view-check` (ten sam walidator co program, `--json` – postać
   dla okna).
