@@ -222,6 +222,7 @@ function setupPeer() {
   };
   pc.onconnectionstatechange = () => {
     const s = pc.connectionState;
+    if (s === "connecting") view.connecting = true;
     if (s === "connected") {
       connected();
     } else if (s === "failed") {
@@ -386,7 +387,9 @@ function finish(reason, hangup) {
   if (view.ended) return;
   view.ended = true;
   // Nieudane zestawienie (nie odrzucenie ani rozłączenie) – propozycja zapasowego TURN, gdy jest w ustawieniach.
-  view.retry = Boolean(hangup && view.fallback && view.call && /^Błąd połączenia/.test(reason || ""));
+  // Także gdy rozmówca rozłączył w trakcie łączenia (jego strona pierwsza uznała połączenie za nieudane).
+  view.retry = Boolean(view.fallback && view.call && !view.started && !view.userEnded
+    && ((hangup && /^Błąd połączenia/.test(reason || "")) || view.connecting));
   if (hangup && view.call) invoke("call_hangup", { id: view.call.id }).catch(() => {});
   if (view.pc) view.pc.close();
   if (view.local) view.local.getTracks().forEach((t) => t.stop());
@@ -412,6 +415,7 @@ async function retryRelay() {
 
 function hangup() {
   if (view.ended) { appWindow.close(); return; }
+  view.userEnded = true;
   finish("Rozmowa głosowa została zakończona.", true);
 }
 
