@@ -189,7 +189,8 @@ jak we wzorze, bez żadnej z poniższych zmian poza `/me`.
   `batch::tests`.
 - **Kształt awatara** (`skin.avatar`): wspólna klasa `.avatar` (koło przy `data-hk-avatar="circle"`, obrazek
   przycięty do środka) także w oknie rozmowy audio/video; ramka kadrowania w edytorze awatara w kształcie
-  awatarów skórki (zapisany obrazek zawsze kwadratowy).
+  awatarów skórki (zapisany obrazek zawsze kwadratowy). Okna wtyczek poznają kształt ze zmiennej
+  `--hk-avatar-radius` (od 0.9.20: `50%` przy kole, przy kwadracie nie istnieje) – np. kafelki losowania GG.
 
 ## Ustawienia (wzór: `frmSettings`)
 

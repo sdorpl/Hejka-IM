@@ -537,13 +537,14 @@ extended_away, busy, unavailable, connecting), `[data-hk-window]` (okno (na <htm
 przy własnej ramce)), `[data-hk-maximized]` (okno zmaksymalizowane (na <html>, przy własnej ramce)),
 `[data-hk-transparent]` (ramka przezroczysta: tło <html> przezroczyste (na <html>, skin.frame_transparent przy własnej
 ramce)), `[data-hk-shadow]` (okno z cieniem ramki (na <html>, skin.frame_shadow); --hk-sh – margines cienia w px (0 po
-maksymalizacji)), `[data-hk-avatar]` (kształt awatarów (na <html>): square, circle (skin.avatar)), `.nick-N` (kolor
-pseudonimu w pokoju: .nick-1 … .nick-24), `[data-hk-main-style]` (styl okna głównego (na <html>): normal, compact),
-`[data-hk-compact-menu]` (układ menu kompaktowego (na <html>): tabs, submenus), `[data-icon]` (ikona przed elementem
-(::before): nazwa z „Ikony”, obrazek w zmiennej --hk-icon-<nazwa>), `[data-hk-opt-avatars]` (opcja awatarów na liście
-(na <html>): off, always, selected), `[data-hk-opt-empty-avatars]` (puste awatary (na <html>): show, hide),
-`[data-hk-opt-jid]` (JID na liście (na <html>): off, always, selected), `[data-hk-opt-header]` (karta konta nad listą
-(na <html>): on, off), `[data-hk-opt-contacts-button]` (przycisk „Kontakty” na pasku widoków (na <html>): on, off),
+maksymalizacji)), `[data-hk-avatar]` (kształt awatarów (na <html>): square, circle (skin.avatar); przy circle program
+ustawia oknom wtyczek --hk-avatar-radius: 50%), `.nick-N` (kolor pseudonimu w pokoju: .nick-1 … .nick-24),
+`[data-hk-main-style]` (styl okna głównego (na <html>): normal, compact), `[data-hk-compact-menu]` (układ menu
+kompaktowego (na <html>): tabs, submenus), `[data-icon]` (ikona przed elementem (::before): nazwa z „Ikony”, obrazek w
+zmiennej --hk-icon-<nazwa>), `[data-hk-opt-avatars]` (opcja awatarów na liście (na <html>): off, always, selected),
+`[data-hk-opt-empty-avatars]` (puste awatary (na <html>): show, hide), `[data-hk-opt-jid]` (JID na liście (na <html>):
+off, always, selected), `[data-hk-opt-header]` (karta konta nad listą (na <html>): on, off),
+`[data-hk-opt-contacts-button]` (przycisk „Kontakty” na pasku widoków (na <html>): on, off),
 `[data-hk-opt-chat-statusbar]` (pasek stanu okna rozmowy (na <html>): on, off), `[data-hk-opt-chat-tab-list]`
 (przycisk listy zakładek okna rozmowy (na <html>): on, off), `[data-hk-conv]` (nowy widok rozmowy włączony (na <html>
 okna rozmowy i okna listy; Ustawienia → Rozmowa)), `.action` (wiadomość-akcja /me (szablon message-info z klasami msg

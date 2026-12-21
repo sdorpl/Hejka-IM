@@ -508,7 +508,7 @@
     "[data-hk-maximized]": "okno zmaksymalizowane (na <html>, przy własnej ramce)",
     "[data-hk-transparent]": "ramka przezroczysta: tło <html> przezroczyste (na <html>, skin.frame_transparent przy własnej ramce)",
     "[data-hk-shadow]": "okno z cieniem ramki (na <html>, skin.frame_shadow); --hk-sh – margines cienia w px (0 po maksymalizacji)",
-    "[data-hk-avatar]": "kształt awatarów (na <html>): square, circle (skin.avatar)",
+    "[data-hk-avatar]": "kształt awatarów (na <html>): square, circle (skin.avatar); przy circle program ustawia oknom wtyczek --hk-avatar-radius: 50%",
     ".nick-N": "kolor pseudonimu w pokoju: .nick-1 … .nick-24",
     "[data-hk-main-style]": "styl okna głównego (na <html>): normal, compact",
     "[data-hk-compact-menu]": "układ menu kompaktowego (na <html>): tabs, submenus",
