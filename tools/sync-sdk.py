@@ -36,8 +36,8 @@ SHARED = [
 # Podgląd widoku wtyczki (`tools/view-preview`) z oknem, skryptami i stylami programu. Kopia odświeża się przy
 # każdej synchronizacji, ale odbieganie nie zatrzymuje bramki: zmiana stylu w programie nie wymaga od razu
 # commitu w SDK (wystarczy przy wydaniu).
-PREVIEW_UI = ["main.css", "room.css", "services.css", "mobile.css", "views.js", "common.js", "mobile.js", "lit.js",
-              "plugin-view.js", "vendor/lit-all.min.js", "vendor/LICENSE-lit.txt"]
+PREVIEW_UI = ["main.css", "room.css", "services.css", "mobile.css", "i18n.js", "views.js", "common.js", "mobile.js",
+              "lit.js", "plugin-view.js", "vendor/lit-all.min.js", "vendor/LICENSE-lit.txt"]
 
 
 def preview_files() -> list[tuple[str, str]]:
