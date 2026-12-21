@@ -84,7 +84,7 @@ zmniejszony do 720×1600. Na stronie trzeba wtedy poprawić `width` i `height`.
      (`Alt`+`Print Screen`, PNG) i przesłać plikiem; obraz z okna RustDeska jest skompresowany.
 6. ☐ **Obróbka.** PNG bez strat zostaje poza repozytorium, na stronę idzie WebP:
    `magick zrzut.png -strip -quality 90 plik.webp`. Cel: do 150 KB na plik, do 1,5 MB na całą galerię.
-7. ☐ **Strona.** Dopisać nowe pliki w `index.html`, poprawić rozmiary i opisy `alt`, uruchomić `tools/build-site.sh`
+7. ☐ **Strona.** Dopisać nowe pliki w `index.html` i `en/index.html`, poprawić rozmiary i opisy `alt`, uruchomić `tools/build-site.sh`
    (przerywa, gdy brakuje pliku), obejrzeć stronę przy 390, 820 i 1360 px.
 8. ☐ **Publikacja.** Commit i push, potem `gh workflow run pages.yml -R Hejka-IM/hejka-im.github.io`
    (bez tego strona przebuduje się sama raz na dobę).

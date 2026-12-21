@@ -55,7 +55,11 @@ p.titlebar { padding-inline: 1.75rem; }
 
 /* Spis treści = lista kontaktów */
 .roster { position: sticky; top: var(--top); max-height: calc(100vh - 3rem); overflow-y: auto; }
-.brand { text-decoration: none; padding: .35rem .6rem; font-size: .87rem; }
+.brand-bar { justify-content: space-between; padding: 0 .3rem 0 .6rem; font-size: .87rem; }
+.brand { display: flex; align-items: center; gap: .5rem; padding: .35rem 0; color: inherit; text-decoration: none; }
+/* Flaga drugiego języka w miejscu przycisków okna */
+.lang { padding: 5px; border: 1px solid transparent; border-radius: 3px; }
+.lang:hover { border-color: #8a92ad; background: var(--button); }
 .me { display: flex; align-items: center; gap: .65rem; margin: 6px; padding: .55rem .6rem; font-size: .87rem; line-height: 1.45;
   background: linear-gradient(180deg, #181c2b, #0d1018); border: 1px solid #2c3247; border-radius: 6px; }
 .me img { flex: none; }
