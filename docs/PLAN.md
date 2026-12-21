@@ -1186,7 +1186,7 @@ tylko ze zmiennych `--hk-*`.
 
 #### C. Szkielety i układ okien („formowanie UI”)
 
-- ☐ **C1 – szkielety (`layout` w `view-open`):** program ma gotowe układy, wtyczka podaje tylko bloki do miejsc:
+- ✅ **C1 – szkielety (`layout` w `view-open`):** program ma gotowe układy, wtyczka podaje tylko bloki do miejsc:
   - `sections` – dziś (nawigacja z boku / rząd na telefonie);
   - `settings` – układ makiety nr 1: karta nagłówka (`header`: obrazek, tytuł, podtytuł), grupy działów (A1),
     podstrony (A2), pasek zapisu (A3); telefon: lista działów → dział → podstrona;
@@ -1195,12 +1195,12 @@ tylko ze zmiennych `--hk-*`.
   - `form` – jedna kolumna z polami i paskiem zapisu (ustawienia dodatku, profil);
   - `wizard` – kroki z „Wstecz / Dalej / Zakończ” (`step`, `steps`), np. logowanie i konfiguracja konta sieci.
   Nieznany `layout` – `sections`. Szkielety rysuje program (Lit, `app/ui/views.js`), wtyczka nie wpływa na HTML.
-- ☐ **C2 – bloki układu:** `row` (2–3 bloki obok siebie, na telefonie pod sobą), `card` (ramka z tytułem i
+- ✅ **C2 – bloki układu:** `row` (2–3 bloki obok siebie, na telefonie pod sobą), `card` (ramka z tytułem i
   opcjonalnym przyciskiem w nagłówku), `collapse` (zwijana grupa z tytułem; stan pamięta okno), `divider`.
   Zagnieżdżenie najwyżej 2 poziomy; bloki wewnątrz liczą się do limitu bloków.
-- ☐ **C3 – pola w układzie:** `inline` (pola obok siebie w jednym rzędzie – filtry), `width: "s" | "m" | "l"`,
+- ✅ **C3 – pola w układzie:** `inline` (pola obok siebie w jednym rzędzie – filtry), `width: "s" | "m" | "l"`,
   `placeholder`, `required` (okno nie wyśle „Zapisz” z pustym polem; wtyczka i tak sprawdza).
-- ☐ **C4 – skórki:** klasy `view-*` szkieletów i bloków jako część kontraktu skórek (`app/ui/skin-contract.json`,
+- ✅ **C4 – skórki:** klasy `view-*` szkieletów i bloków jako część kontraktu skórek (`app/ui/skin-contract.json`,
   okno `plugin-view`) – skórka może stylować okna dodatków tak jak okna programu; zmienne `--hk-*` w każdej regule.
   Własne zmienne i miejsca konkretnej wtyczki – część E.
 

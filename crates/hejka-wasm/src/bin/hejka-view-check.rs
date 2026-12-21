@@ -8,29 +8,26 @@ use std::process::ExitCode;
 use hejka_wasm::session::View;
 use serde_json::Value;
 
-fn count(view: &Value) -> (usize, usize, usize) {
-    let mut blocks = Vec::new();
-    for b in view["blocks"].as_array().into_iter().flatten() {
-        blocks.push(b);
+/// Bloki (także w zakładkach, szczegółach i blokach układu), pola i obrazki – to, co liczy się do limitów.
+fn count(v: &Value) -> (usize, usize, usize) {
+    match v {
+        Value::Array(l) => l.iter().map(count).fold((0, 0, 0), add),
+        Value::Object(m) => {
+            let own = (
+                usize::from(m.contains_key("kind")),
+                m.get("fields")
+                    .and_then(Value::as_array)
+                    .map_or(0, Vec::len),
+                usize::from(m.contains_key("type") && m.contains_key("data")),
+            );
+            m.values().map(count).fold(own, add)
+        }
+        _ => (0, 0, 0),
     }
-    for t in view["tabs"].as_array().into_iter().flatten() {
-        blocks.extend(t["blocks"].as_array().into_iter().flatten());
-    }
-    let fields = blocks
-        .iter()
-        .filter_map(|b| b["fields"].as_array())
-        .map(Vec::len)
-        .sum();
-    let images = blocks
-        .iter()
-        .map(|b| {
-            b["images"].as_array().map_or(0, Vec::len)
-                + b["items"]
-                    .as_array()
-                    .map_or(0, |i| i.iter().filter(|it| !it["image"].is_null()).count())
-        })
-        .sum();
-    (blocks.len(), fields, images)
+}
+
+fn add(a: (usize, usize, usize), b: (usize, usize, usize)) -> (usize, usize, usize) {
+    (a.0 + b.0, a.1 + b.1, a.2 + b.2)
 }
 
 fn main() -> ExitCode {

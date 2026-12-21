@@ -1199,7 +1199,12 @@ zaznaczenia (kontakty konta z listy, dostępni pierwsi, do 60) obok dotychczasow
   sprawdza plik od razu (błąd w oknie), sesja – jeszcze rodzaj i limit z widoku. `view-patch` (B3) podmienia bloki
   w zapamiętanych argumentach `view-open` i sprawdza cały widok od nowa – jedna walidacja, te same limity; różnicę
   w oknie nakłada Lit. `busy` (B4): koło zamiast bloku albo zablokowany przycisk do następnej treści (`rev`), najwyżej
-  30 s. Ponad 4 widoki (B6) zamyka się najstarszy z `view-closed`. Podgląd okna bez budowania
+  30 s. Ponad 4 widoki (B6) zamyka się najstarszy z `view-closed`.
+  Szkielety (C1): `settings` (nagłówek nad działami), `form` (jedna kolumna), `master-detail` (`detail`; na telefonie
+  poziom otwierany wyborem elementu, „‹” zamyka go samo okno), `wizard` (`steps`, `step`; Wstecz systemu – poprzedni
+  krok). Bloki układu (C2) na CSS grid i `<details>`, bez bibliotek; limit bloków liczy też zagnieżdżone. `required`
+  (C3) pilnuje tylko okno – wtyczka i tak sprawdza. Wygląd według skórki standardowej: nagłówki stron i zakładki jak
+  w Ustawieniach i oknie pokoju, belki grup i liczniki jak na liście kontaktów, „chipy” jak w Powiadomieniach. Podgląd okna bez budowania
   programu: `tools/view-preview/` (prawdziwy `plugin-view.js` w ramkach komputera i telefonu, udawany Tauri,
   `shot.sh` – zrzut przez Chrome bez okna) i `hejka-view-check` (ten sam walidator co program, `--json` – postać
   dla okna).

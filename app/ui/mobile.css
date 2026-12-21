@@ -300,3 +300,8 @@ html.touch-modern .m-level > #details label.check input { width: 22px; height: 2
 .view-m-level .view-subtabs button { min-height: 40px; padding: 0 14px; border: 1px solid var(--hk-card-border); border-radius: 20px; }
 .view-m-level .view-subtabs button.active { border-color: var(--hk-accent); background: var(--hk-accent-muted); }
 .m-root .plugin-view label.view-perm { flex-direction: row; align-items: center; gap: 12px; }
+/* „Chipy” podstrony i listy działów jak w Powiadomieniach (skórka standardowa). */
+.view-m-level .view-subtabs { background: var(--hk-bg); }
+.view-m-level .view-subtabs button { border-bottom: 1px solid var(--hk-card-border); border-radius: 20px; }
+.view-m-level .view-subtabs button.active { background: var(--hk-accent); border-color: var(--hk-accent); color: var(--hk-bg-deep); font-weight: bold; }
+.view-m-group { color: var(--hk-m-section-fg, var(--hk-muted)); }

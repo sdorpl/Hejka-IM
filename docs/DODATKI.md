@@ -299,6 +299,7 @@ usunięcie oznacza nową wersję, a stara nazwa działa jeszcze co najmniej prze
 | forma doręczenia wysyłanych plików | `delivery` | `.delivery-window` |
 | edytor własnego awatara | `avatar` | `.avatar-window` |
 | własne awatary kont | `profile-avatar` | `.profile-avatar-window` |
+| widoki dodatków (ustawienia, listy, kreatory) | `plugin-view` | `.plugin-view-window` |
 
 **Części:**
 
@@ -463,6 +464,16 @@ usunięcie oznacza nową wersję, a stara nazwa działa jeszcze co najmniej prze
   failure; klasa picked – zaznaczony), `.transfer-icon` (ikona kierunku albo rodzaju pliku), `.transfer-name` (nazwa
   pliku), `.transfer-state` (stan transferu), `.transfer-info` (rozmówca, rozmiar i prędkość), `#transfer-bar` (pasek
   przycisków pod listą).
+- Okno `plugin-view`: `.plugin-view` (treść widoku; szkielet w atrybucie data-layout (sections, settings, form,
+  master-detail, wizard)), `.view-header` (nagłówek okna (obrazek, tytuł, podtytuł)), `.view-section-nav` (nawigacja
+  działów z boku), `.view-nav-group` (nagłówek grupy działów i uprawnień), `.view-section-title` (tytuł działu albo
+  podstrony), `.view-crumbs` (okruszki podstrony), `.view-subtabs` (zakładki podstrony), `.view-count` (licznik działu
+  albo elementu), `.view-list` (lista), `.view-item` (element listy), `.view-item-header` (nagłówek kategorii na
+  liście), `.view-item-selected` (wyróżniony element listy), `.view-switch` (przełącznik), `.view-perm` (wiersz
+  uprawnienia), `.view-tri` (trzy stany uprawnienia), `.view-card` (karta z tytułem), `.view-collapse` (zwijana
+  grupa), `.view-notice` (ostrzeżenie), `.view-card-option` (wybór jako karta), `.view-savebar` (pasek niezapisanych
+  zmian), `.view-changed` (pole zmienione, niezapisane), `.view-master` (lista układu master-detail), `.view-detail`
+  (szczegóły układu master-detail), `.view-steps` (kroki kreatora).
 
 **Stany:** `.selected` (pozycja zaznaczona (kontakt, wiersz)), `.active` (zakładka albo widok wybrany), `.open` (menu
 rozwinięte), `.picked` (pozycja wybrana w liście), `.checked` (pozycja menu zaznaczona), `.unread` (zakładka, kontakt

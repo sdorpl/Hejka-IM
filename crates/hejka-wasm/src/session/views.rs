@@ -25,7 +25,9 @@
 //! symbolami (`style: "symbols"`). Tabela: `rowMenu` i obrazek wiersza. Bloki `notice` (ostrzeżenie
 //! z przyciskami) i `person` (karta osoby). Plik użytkownika: pole `image` (kształt podglądu) i przycisk
 //! z `file` – okno wybiera plik, tu sprawdzany jest typ po zawartości i rozmiar. `view-patch` podmienia
-//! bloki o podanych `id`; `busy: "wait"` – blok albo przycisk czeka na odpowiedź wtyczki.
+//! bloki o podanych `id`; `busy: "wait"` – blok albo przycisk czeka na odpowiedź wtyczki. Szkielety okna
+//! (`layout`: `sections`, `settings`, `form`, `master-detail`, `wizard`) i bloki układu (`row`, `card`,
+//! `collapse`, `divider`) – rysuje je program, wtyczka podaje bloki do miejsc.
 
 use std::collections::{HashMap, HashSet};
 
@@ -89,6 +91,13 @@ pub const MAX_VIEW_PALETTE: usize = 20;
 /// Możliwości pola z symbolami (`style: "symbols"`) i przyciski ostrzeżenia (`notice`).
 pub const MAX_VIEW_SYMBOLS: usize = 6;
 pub const MAX_NOTICE_BUTTONS: usize = 2;
+/// Zagnieżdżenie bloków układu (`row`, `card`, `collapse`) i bloki obok siebie w `row`.
+pub const MAX_VIEW_NEST: usize = 2;
+pub const MAX_VIEW_ROW: usize = 3;
+/// Kroki kreatora (`wizard`).
+pub const MAX_VIEW_STEPS: usize = 10;
+/// Szkielety okna; nieznany – `sections`.
+const LAYOUTS: &[&str] = &["sections", "settings", "form", "master-detail", "wizard"];
 /// Plik z okna widoku (pole `image`, przycisk z `file`) – granica i wartość domyślna `max_bytes`.
 /// Z zapasem na base64 mieści się w limicie wiadomości dla wtyczki (6 MiB, `sandbox.rs`).
 pub const MAX_VIEW_FILE: usize = 4 * 1024 * 1024;
@@ -255,6 +264,8 @@ pub struct View {
     file_fields: HashMap<String, usize>,
     /// Przyciski z wyborem pliku: identyfikator → (rodzaj, największy plik).
     file_buttons: HashMap<String, (FileKind, usize)>,
+    /// Kreator: (bieżący krok od 0, liczba kroków) – okno może wysłać `next`, `finish`, `back`.
+    wizard: Option<(usize, usize)>,
     /// Argumenty `view-open` po zmianach `view-patch` – kolejna zmiana sprawdza cały widok od nowa.
     source: Value,
     /// Kolejność otwarcia w sesji (przy przekroczeniu limitu zamyka się najstarszy).
@@ -324,6 +335,9 @@ struct Ctx {
     images: usize,
     image_bytes: usize,
     perms: usize,
+    /// Bloki całego widoku (także w zakładkach i blokach układu) i bieżące zagnieżdżenie.
+    count: usize,
+    depth: usize,
 }
 
 impl Ctx {
@@ -352,6 +366,10 @@ impl Ctx {
 
     /// Blok; `id` (dla `view-patch`) i `busy` może mieć każdy rodzaj.
     fn block(&mut self, b: &Value) -> Result<Value, String> {
+        self.count += 1;
+        if self.count > MAX_BLOCKS {
+            return Err(format!("widok: najwięcej {MAX_BLOCKS} bloków"));
+        }
         let mut out = self.kind(b)?;
         if out.get("id").is_none() && b.get("id").is_some_and(|i| !i.is_null()) {
             out["id"] = json!(self.block_id(b)?);
@@ -381,6 +399,34 @@ impl Ctx {
             "fields" => self.fields(b),
             "perms" => self.perms(b),
             "notice" => self.notice(b),
+            "row" => {
+                let blocks = self.nested(b, MAX_VIEW_ROW, "rząd")?;
+                if blocks.len() < 2 {
+                    return Err(format!("rząd: od 2 do {MAX_VIEW_ROW} bloków"));
+                }
+                Ok(json!({ "kind": "row", "blocks": blocks }))
+            }
+            "card" => {
+                let button = match b.get("button") {
+                    None | Some(Value::Null) => Value::Null,
+                    Some(btn) => self.buttons(&json!({ "buttons": [btn] }), 1)?.remove(0),
+                };
+                let blocks = self.nested(b, MAX_BLOCKS, "karta")?;
+                Ok(
+                    json!({ "kind": "card", "title": line(b, "title", MAX_VIEW_LABEL),
+                    "button": button, "blocks": blocks }),
+                )
+            }
+            "collapse" => {
+                let title = line(b, "title", MAX_VIEW_LABEL);
+                if title.is_empty() {
+                    return Err("zwijana grupa: brak „title”".into());
+                }
+                let blocks = self.nested(b, MAX_BLOCKS, "zwijana grupa")?;
+                Ok(json!({ "kind": "collapse", "title": title, "open": flag(b, "open"),
+                    "blocks": blocks }))
+            }
+            "divider" => Ok(json!({ "kind": "divider" })),
             "person" => {
                 let mut c = card(b).map_err(|e| format!("osoba: {}", e.replace("card", "person")))?;
                 c["kind"] = json!("person");
@@ -394,7 +440,8 @@ impl Ctx {
                 Ok(json!({ "kind": "buttons", "buttons": self.buttons(b, MAX_VIEW_BUTTONS)? }))
             }
             _ => Err(
-                "blok: „kind” – section, text, list, table, images, fields, perms, notice, person albo buttons"
+                "blok: „kind” – section, text, list, table, images, fields, perms, notice, person, buttons, \
+                 row, card, collapse albo divider"
                     .into(),
             ),
         }
@@ -609,28 +656,98 @@ impl Ctx {
         )
     }
 
-    /// Bloki podstrony (`tabs`) – bez sekcji, bo zakładki same dzielą widok.
-    fn tabs(&mut self, args: &Value, mut count: usize) -> Result<Vec<Value>, String> {
+    /// Bloki wewnątrz bloku układu, zakładki albo szczegółów – bez sekcji, bo dzielą one cały widok.
+    fn inner(&mut self, v: &Value, max: usize, what: &str) -> Result<Vec<Value>, String> {
+        let mut out = Vec::new();
+        for b in list(v, "blocks", max, what)? {
+            if b.get("kind").and_then(Value::as_str) == Some("section") {
+                return Err(format!("{what}: bez bloku „section”"));
+            }
+            out.push(self.block(b)?);
+        }
+        Ok(out)
+    }
+
+    fn nested(&mut self, v: &Value, max: usize, what: &str) -> Result<Vec<Value>, String> {
+        if self.depth >= MAX_VIEW_NEST {
+            return Err(format!(
+                "{what}: najwyżej {MAX_VIEW_NEST} poziomy zagnieżdżenia"
+            ));
+        }
+        self.depth += 1;
+        let out = self.inner(v, max, what);
+        self.depth -= 1;
+        out
+    }
+
+    fn tabs(&mut self, args: &Value) -> Result<Vec<Value>, String> {
         let mut out = Vec::new();
         for t in list(args, "tabs", MAX_VIEW_TABS, "widok")? {
             let title = line(t, "title", MAX_VIEW_GROUP);
             if title.is_empty() {
                 return Err("zakładka: brak „title”".into());
             }
-            let mut blocks = Vec::new();
-            for b in list(t, "blocks", MAX_BLOCKS, "zakładka")? {
-                count += 1;
-                if count > MAX_BLOCKS {
-                    return Err(format!("widok: najwięcej {MAX_BLOCKS} bloków"));
-                }
-                if b.get("kind").and_then(Value::as_str) == Some("section") {
-                    return Err("zakładka: bez bloku „section”".into());
-                }
-                blocks.push(self.block(b)?);
-            }
-            out.push(json!({ "title": title, "blocks": blocks }));
+            out.push(json!({ "title": title, "blocks": self.inner(t, MAX_BLOCKS, "zakładka")? }));
         }
         Ok(out)
+    }
+
+    /// Szkielet okna i jego miejsca: `header`, `detail` (master-detail), `step`/`steps` (wizard).
+    fn layout(&mut self, args: &Value, view: &mut Value) -> Result<(), String> {
+        let layout = args
+            .get("layout")
+            .and_then(Value::as_str)
+            .filter(|l| LAYOUTS.contains(l))
+            .unwrap_or("sections");
+        if layout != "sections" {
+            view["layout"] = json!(layout);
+        }
+        if let Some(h) = args.get("header").filter(|h| !h.is_null()) {
+            let title = line(h, "title", MAX_VIEW_TITLE);
+            if title.is_empty() {
+                return Err("nagłówek: brak „title”".into());
+            }
+            let img = match h.get("image") {
+                None | Some(Value::Null) => Value::Null,
+                Some(d) => self.image(d, "nagłówek")?,
+            };
+            view["header"] = json!({ "title": title, "image": img,
+                "subtitle": line(h, "subtitle", MAX_VIEW_LABEL) });
+        }
+        if !["master-detail", "wizard"].contains(&layout) {
+            return Ok(());
+        }
+        let section = view["blocks"]
+            .as_array()
+            .is_some_and(|l| l.iter().any(|b| b["kind"] == "section"));
+        if section || view.get("tabs").is_some() || view.get("back").is_some() {
+            return Err(format!("układ „{layout}”: bez „section”, „tabs” i „back”"));
+        }
+        if layout == "master-detail" {
+            if let Some(d) = args.get("detail").filter(|d| !d.is_null()) {
+                view["detail"] = json!({ "title": line(d, "title", MAX_VIEW_TITLE),
+                    "blocks": self.inner(d, MAX_BLOCKS, "szczegóły")? });
+            }
+            return Ok(());
+        }
+        let steps = list(args, "steps", MAX_VIEW_STEPS, "kreator")?
+            .iter()
+            .map(|t| {
+                t.as_str()
+                    .map(|t| contact::clean_text(t, MAX_VIEW_GROUP))
+                    .filter(|t| !t.is_empty())
+                    .ok_or("kreator: „steps” – niepuste tytuły kroków")
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let step = args
+            .get("step")
+            .and_then(Value::as_u64)
+            .filter(|n| *n < steps.len() as u64)
+            .ok_or("kreator: „step” – numer kroku od 0")? as usize;
+        self.v.wizard = Some((step, steps.len()));
+        view["steps"] = json!(steps);
+        view["step"] = json!(step);
+        Ok(())
     }
 
     fn fields(&mut self, b: &Value) -> Result<Value, String> {
@@ -643,11 +760,30 @@ impl Ctx {
         self.v.save |= bar;
         let mut out = Vec::new();
         for f in list(b, "fields", MAX_VIEW_FIELDS, "pola")? {
-            out.push(self.field(f)?);
+            let mut o = self.field(f)?;
+            match f.get("width") {
+                None | Some(Value::Null) => {}
+                Some(Value::String(w)) if ["s", "m", "l"].contains(&w.as_str()) => {
+                    o["width"] = json!(w);
+                }
+                Some(_) => return Err("pole: „width” – s, m albo l".into()),
+            }
+            let hint = line(f, "placeholder", MAX_VIEW_LABEL);
+            if !hint.is_empty() {
+                o["placeholder"] = json!(hint);
+            }
+            if flag(f, "required") {
+                o["required"] = json!(true);
+            }
+            out.push(o);
         }
-        Ok(
-            json!({ "kind": "fields", "fields": out, "commit": if bar { json!("bar") } else { Value::Null } }),
-        )
+        let mut out = json!({ "kind": "fields", "fields": out,
+            "commit": if bar { json!("bar") } else { Value::Null } });
+        // Od 0.9.20: `inline` – pola obok siebie (np. filtry).
+        if flag(b, "inline") {
+            out["inline"] = json!(true);
+        }
+        Ok(out)
     }
 
     fn field(&mut self, f: &Value) -> Result<Value, String> {
@@ -928,7 +1064,7 @@ fn text(b: &Value) -> Result<Value, String> {
     Ok(json!({ "kind": "text", "style": style, "text": text }))
 }
 
-/// Podmienia bloki w `blocks` i `tabs[].blocks` (dane sprawdzone przy otwarciu widoku).
+/// Podmienia bloki w `blocks` (także zagnieżdżone), `tabs[].blocks` i `detail.blocks` (dane sprawdzone przy otwarciu widoku).
 fn replace_blocks(v: &mut Value, new: &mut HashMap<String, &Value>) {
     for b in v
         .get_mut("blocks")
@@ -942,6 +1078,8 @@ fn replace_blocks(v: &mut Value, new: &mut HashMap<String, &Value>) {
             .and_then(|i| new.remove(i))
         {
             *b = n.clone();
+        } else {
+            replace_blocks(b, new);
         }
     }
     for t in v
@@ -951,6 +1089,9 @@ fn replace_blocks(v: &mut Value, new: &mut HashMap<String, &Value>) {
         .flatten()
     {
         replace_blocks(t, new);
+    }
+    if let Some(d) = v.get_mut("detail") {
+        replace_blocks(d, new);
     }
 }
 
@@ -974,6 +1115,8 @@ impl View {
             images: 0,
             image_bytes: 0,
             perms: 0,
+            count: 0,
+            depth: 0,
         };
         let mut out = Vec::with_capacity(blocks.len());
         for b in blocks {
@@ -983,21 +1126,23 @@ impl View {
             if out.iter().any(|b| b["kind"] == "section") {
                 return Err("widok: „tabs” bez bloków „section”".into());
             }
-            cx.tabs(args, out.len())?
+            cx.tabs(args)?
         } else {
             Vec::new()
         };
         let back = line(args, "back", MAX_VIEW_GROUP);
-        let mut v = cx.v;
-        v.view = json!({ "view": id, "title": title, "blocks": out });
+        let mut view = json!({ "view": id, "title": title, "blocks": out });
         if !back.is_empty() {
-            v.back = true;
-            v.view["back"] = json!(back);
+            cx.v.back = true;
+            view["back"] = json!(back);
         }
         if !tabs.is_empty() {
-            v.tabs = tabs.len();
-            v.view["tabs"] = json!(tabs);
+            cx.v.tabs = tabs.len();
+            view["tabs"] = json!(tabs);
         }
+        cx.layout(args, &mut view)?;
+        let mut v = cx.v;
+        v.view = view;
         v.source = args.clone();
         Ok((id, v))
     }
@@ -1170,7 +1315,10 @@ impl View {
                 if !has("block")
                     && ((self.buttons.contains(a) && !self.file_buttons.contains_key(a))
                         || (a == "save" && self.save)
-                        || (a == "back" && self.back)) =>
+                        || (a == "back"
+                            && (self.back || self.wizard.is_some_and(|(n, _)| n > 0)))
+                        || (a == "next" && self.wizard.is_some_and(|(n, all)| n + 1 < all))
+                        || (a == "finish" && self.wizard.is_some_and(|(n, all)| n + 1 == all))) =>
             {
                 ev["action"] = json!(a)
             }
@@ -1865,5 +2013,87 @@ mod api3_views2 {
             assert!(v.patched(&bad).is_err(), "{bad}");
         }
         assert!(view(json!([{ "kind": "text", "text": "a", "busy": "draw" }])).is_err());
+    }
+
+    /// C1: szkielety – nagłówek, szczegóły, kreator; C2: bloki układu; C3: pola w układzie.
+    #[test]
+    fn api3_views_layouts() {
+        let parse = |v: Value| View::parse(&v).map(|(_, v)| v);
+        let text = json!({ "kind": "text", "text": "a" });
+        let v = parse(json!({ "view": "s", "layout": "settings", "header": { "title": "BTB", "subtitle": "213 online" },
+            "blocks": [{ "kind": "section", "title": "a" }, text] }))
+        .unwrap();
+        assert_eq!(
+            (&v.view["layout"], &v.view["header"]["subtitle"]),
+            (&json!("settings"), &json!("213 online"))
+        );
+        // Nieznany szkielet – zwykły widok.
+        let v = parse(json!({ "view": "s", "layout": "cube", "blocks": [] })).unwrap();
+        assert!(v.view.get("layout").is_none());
+
+        let v = parse(json!({ "view": "s", "layout": "master-detail",
+            "blocks": [{ "kind": "list", "id": "l", "items": [{ "id": "a", "label": "a" }] }],
+            "detail": { "title": "A", "blocks": [{ "kind": "buttons", "id": "b", "buttons": [{ "id": "go", "label": "x" }] }] } }))
+        .unwrap();
+        assert!(v.event("s", &json!({ "action": "go" })).is_ok());
+        assert!(
+            v.patched(&json!({ "blocks": [{ "kind": "divider", "id": "b" }] }))
+                .is_ok()
+        );
+
+        let wizard = |step: Value| {
+            parse(
+                json!({ "view": "s", "layout": "wizard", "steps": ["Konto", "Gotowe"], "step": step, "blocks": [text] }),
+            )
+        };
+        let (first, last) = (wizard(json!(0)).unwrap(), wizard(json!(1)).unwrap());
+        for (v, ok) in [(&first, [true, false, false]), (&last, [false, true, true])] {
+            for (a, ok) in ["next", "finish", "back"].iter().zip(ok) {
+                assert_eq!(v.event("s", &json!({ "action": a })).is_ok(), ok, "{a}");
+            }
+        }
+        assert!(wizard(json!(2)).is_err() && wizard(Value::Null).is_err());
+
+        let v = view(json!([
+            { "kind": "row", "blocks": [
+                { "kind": "card", "title": "Karta", "button": { "id": "edit", "label": "Zmień" }, "blocks": [{ "kind": "text", "id": "t", "text": "a" }] },
+                { "kind": "collapse", "title": "Więcej", "open": true, "blocks": [] }] },
+            { "kind": "divider" },
+            { "kind": "fields", "inline": true, "fields": [
+                { "name": "q", "width": "s", "placeholder": "Szukaj", "required": true }] }
+        ]))
+        .unwrap();
+        assert!(v.event("s", &json!({ "action": "edit" })).is_ok());
+        let f = &v.view["blocks"][2]["fields"][0];
+        assert_eq!(
+            (&f["width"], &f["placeholder"], &f["required"]),
+            (&json!("s"), &json!("Szukaj"), &json!(true))
+        );
+        // Zmiana bloku wewnątrz karty w rzędzie.
+        let p = v
+            .patched(&json!({ "blocks": [{ "kind": "text", "id": "t", "text": "b" }] }))
+            .unwrap();
+        assert_eq!(p.view["blocks"][0]["blocks"][0]["blocks"][0]["text"], "b");
+        let card = |inner: Value| json!({ "kind": "card", "blocks": [inner] });
+        assert!(view(json!([card(card(text.clone()))])).is_ok());
+        for bad in [
+            json!([card(card(card(text.clone())))]),
+            json!([{ "kind": "row", "blocks": [text] }]),
+            json!([{ "kind": "row", "blocks": [text, text, text, text] }]),
+            json!([{ "kind": "collapse", "blocks": [] }]),
+            json!([card(json!({ "kind": "section", "title": "a" }))]),
+            json!([{ "kind": "card", "blocks": vec![text.clone(); MAX_BLOCKS] }]), // karta też jest blokiem
+            json!([{ "kind": "fields", "fields": [{ "name": "q", "width": "xl" }] }]),
+        ] {
+            assert!(view(bad.clone()).is_err(), "{bad}");
+        }
+        for bad in [
+            json!({ "view": "s", "layout": "wizard", "steps": [], "step": 0, "blocks": [] }),
+            json!({ "view": "s", "layout": "wizard", "steps": ["a"], "step": 0, "back": "x", "blocks": [] }),
+            json!({ "view": "s", "layout": "master-detail", "blocks": [{ "kind": "section", "title": "a" }] }),
+            json!({ "view": "s", "header": {}, "blocks": [] }),
+        ] {
+            assert!(parse(bad.clone()).is_err(), "{bad}");
+        }
     }
 }
