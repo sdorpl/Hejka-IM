@@ -27,4 +27,9 @@ touch "$OUT/.nojekyll"
 for page in index.html skorki.html sdk.html; do
   [[ -s "$OUT/$page" ]] || { echo "Pusta strona: $page" >&2; exit 1; }
 done
+# Każdy plik z assets/, do którego odwołuje się strona główna albo jej arkusz, musi istnieć (nazwy zrzutów – docs/ZRZUTY-WITRYNY.md).
+{ grep -oE 'assets/[A-Za-z0-9_./-]+' "$OUT/index.html"
+  grep -oE 'ikony/[a-z-]+\.svg' "$OUT/assets/site.css" | sed 's|^|assets/|'; } | sort -u | while read -r file; do
+  [[ -s "$OUT/$file" ]] || { echo "Brak pliku: $file" >&2; exit 1; }
+done
 echo "Witryna: $OUT ($(du -sh "$OUT" | cut -f1))"
