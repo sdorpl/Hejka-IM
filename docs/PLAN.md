@@ -1310,7 +1310,10 @@ pozostałości – zostają.
 
 **Pozostałości w programie (do usunięcia):**
 
-- ☐ **G1 – okno losowania GG.** Animacja „losowanie” (`busy: "draw"` w `dialog`, CSS `.busy-reel` w `services.css`)
+- ◐ **G1 – okno losowania GG.** (2026-12-21: dodatek GG 3.23.0, gałąź `ui-api` w `../Hejka-GG` – losowanie, sesje
+  i prywatność na widokach z kontraktem okien, krótkie pytania zostają w `dialog`; program przed 0.9.20 dostaje okna
+  dialogowe. Zostało przy wydaniu 0.9.20: scenariusz `gg` w `tools/screenshots.sh` ma współrzędne starych okien; potem
+  `busy: "draw"` jak niżej.) Animacja „losowanie” (`busy: "draw"` w `dialog`, CSS `.busy-reel` w `services.css`)
   powstała tylko dla GG. Potrzebne (dopisane do „Widoków dodatków 2”):
   - **A13** – pola widoku `range` (dwa suwaki, wartość „od,do”, ta sama walidacja `range_value` co w `dialog`)
     i `options` ze `style: "symbols"` (duże przyciski z symbolem, do 6);
