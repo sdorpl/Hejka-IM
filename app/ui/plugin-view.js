@@ -60,9 +60,11 @@ function field(v, f) {
   };
   const desc = f.description ? html`<span class="dim field-desc">${f.description}</span>` : Lit.nothing;
   if (f.check) {
+    // Etykieta po lewej, przełącznik po prawej, opis pod spodem (A0 – nie kolumna `label.field`).
     return html`<label class="field field-check">
-      <input type="checkbox" .checked=${value === "1"} @change=${(e) => set(e.target.checked ? "1" : "", true)}>
-      <span>${f.label || f.name}</span>${desc}</label>`;
+      <span class="field-check-label">${f.label || f.name}</span>
+      <input type="checkbox" class="view-switch" role="switch" .checked=${value === "1"}
+        @change=${(e) => set(e.target.checked ? "1" : "", true)}>${desc}</label>`;
   }
   if (f.options) {
     return html`<label class="field">${f.label || f.name}

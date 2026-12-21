@@ -219,8 +219,24 @@ table.results tr.pickable:hover td { background: var(--hk-hover); }
 .view-section-nav button.active { background: var(--hk-card); color: var(--hk-fg); font-weight: bold; }
 .view-section { flex: 1; min-width: 0; }
 .view-section-title { margin: 4px 0 8px; font-size: 16px; }
-.plugin-view .field-check { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.plugin-view .field-check .field-desc { flex-basis: 100%; }
+/* Przełącznik (A0): silniej niż `.room-window label.field` (kolumna) – etykieta z lewej, przełącznik z prawej. */
+.plugin-view label.field.field-check { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 12px;
+  row-gap: 2px; flex-direction: row; }
+.plugin-view label.field.field-check .field-check-label { grid-column: 1; }
+.plugin-view label.field.field-check .view-switch { grid-column: 2; grid-row: 1; }
+.plugin-view label.field.field-check .field-desc { grid-column: 1 / -1; }
+.view-switch { appearance: none; flex: none; width: 34px; height: 18px; margin: 0; border-radius: 9px; position: relative;
+  background: var(--hk-bg); border: 1px solid var(--hk-card-border); cursor: pointer; transition: background .15s; }
+.view-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%;
+  background: var(--hk-muted); transition: left .15s, background .15s; }
+.view-switch:checked { background: var(--hk-accent); border-color: var(--hk-accent); }
+.view-switch:checked::after { left: 18px; background: var(--hk-card); }
+.view-switch:disabled { opacity: .5; cursor: default; }
+@media (prefers-reduced-motion: reduce) { .view-switch, .view-switch::after { transition: none; } }
+html.mobile .plugin-view label.field.field-check { min-height: 48px; }
+html.mobile .view-switch { width: 46px; height: 28px; border-radius: 14px; }
+html.mobile .view-switch::after { width: 22px; height: 22px; }
+html.mobile .view-switch:checked::after { left: 20px; }
 .plugin-view .field-desc { display: block; font-size: 12px; font-weight: normal; }
 .view-buttons .button.danger { color: var(--hk-error, #e5484d); border-color: currentColor; }
 html.mobile .view-sections { flex-direction: column; gap: 6px; }

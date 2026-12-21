@@ -1172,6 +1172,10 @@ zaznaczenia (kontakty konta z listy, dostępni pierwsi, do 60) obok dotychczasow
   i „Często używane”, a menu wiadomości ma rząd szybkich reakcji (najczęściej używane) – wzór: Discord.
 - **Widoki wtyczek (0.9.15)** – okno widoku (Lit) dzieli treść na sekcje (`section`), ma wybór, przełączniki
   i pola zapisywane od razu (`send`) – ustawienia jednego obiektu sieci (np. serwera Discorda) w jednym oknie.
+- **Widoki dodatków 2 (od 0.9.20, `docs/PLAN.md` „Widoki dodatków 2”)** – rozbudowa okna widoku pod makietę
+  ustawień serwera Discorda (nr 1). Przełącznik pola `check` (A0): etykieta z lewej, przełącznik z prawej, opis
+  pod spodem (wcześniej reguła `.room-window label.field` stawiała go w kolumnie nad etykietą); na telefonie
+  wiersz co najmniej 48 px.
 
 ### Lista pokoi sieci wtyczki w widoku „Czaty” (API 3 `room-list`, 2026-12-14)
 

@@ -1109,7 +1109,7 @@ tylko ze zmiennych `--hk-*`.
 
 #### A. Poprawki API widoków dla makiety nr 1 (P1–P12 z makiety)
 
-- ☐ **A0 – błąd przełącznika:** pole `check` w widoku stoi wyśrodkowane nad etykietą – `.room-window label.field`
+- ✅ **A0 – błąd przełącznika:** pole `check` w widoku stoi wyśrodkowane nad etykietą – `.room-window label.field`
   (`flex-direction: column`) jest silniejsza niż `.plugin-view .field-check`. Poprawka w CSS: etykieta po lewej,
   przełącznik po prawej, opis pod spodem; na telefonie wiersz co najmniej 48 px. Wyłapała to makieta nr 2
   (prawdziwy `plugin-view.js` i CSS 0.9.18).
