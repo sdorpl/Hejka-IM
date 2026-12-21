@@ -150,7 +150,7 @@ jak we wzorze, bez żadnej z poniższych zmian poza `/me`.
     przewijany element z gestem w bok (liczy się do najbliższego przewijanego) – bez tego WebView zabierał ruch
     (`pointercancel`) i szuflady ani panelu uczestników nie dało się zamknąć gestem, a z „Czatów” przejść dalej.
   - Widoki Kontakty / Czaty / Powiadomienia: bieżący i sąsiedni idą za palcem (`Hejka.touch.flick`, `beginPage`
-    w `main.js`), puszczenie po 1/3 szerokości albo szybkim ruchu (0,3 px/ms) przełącza, inaczej powrót; bez
+    w `main.js`), puszczenie po 1/3 szerokości albo szybkim ruchu (0,2 px/ms) przełącza, inaczej powrót; bez
     sąsiada – opór. Wiersze i widoki ruszają od zera, bez przeskoku o próg rozpoznania.
   - Arkusz: zamykanie także za nagłówek, tło jaśnieje z ruchem, powrót sprężysty. Nowy widok i poziom ustawień
     wsuwają się nad widocznym poprzednim. Pierwszy arkusz po starcie rysowany raz zawczasu (`warmSheet`) –
