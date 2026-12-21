@@ -8,7 +8,8 @@
 // (kolor, ikona, licznik, wcięcie, nagłówki, przełącznik w wierszu, menu „⋮”, filtr, przeciąganie), przycisk
 // główny (`primary`), podstrony (`back` → `action: "back"`, `tabs` → `tab` z numerem; telefon: następny poziom),
 // uprawnienia (`perms`: przełącznik albo trzy stany), pola koloru, liczby, przedziału, wybór kartami i symbolami,
-// menu i obrazki wierszy tabeli, ostrzeżenie (`notice`), karta osoby (`person`).
+// menu i obrazki wierszy tabeli, ostrzeżenie (`notice`), karta osoby (`person`), plik użytkownika (pole `image`,
+// przycisk z `file`), czekanie na wtyczkę (`busy`; `rev` widoku rośnie z każdą jej odpowiedzią).
 // Dane sprawdził rdzeń; Lit wstawia je jako tekst. Działania idą do wtyczki („view-event”), zamknięcie
 // zakładki – „view-closed”.
 "use strict";
@@ -31,19 +32,25 @@ const blocksOf = (v) => [...v.view.blocks, ...(v.view.tabs || []).flatMap((t) =>
 /** Podstrona: widok z powrotem albo zakładkami. */
 const isSub = (v) => !!(v.view.back || v.view.tabs);
 const pageOf = (v) => (isSub(v) ? `${v.view.back || ""}\n${v.view.title}` : "");
-const fieldsOf = (v) => blocksOf(v).filter((b) => b.kind === "fields").flatMap((b) => b.fields);
+const fieldsOf = (v) => blocksOf(v).filter((b) => b.kind === "fields").flatMap((b) => b.fields)
+  .filter((f) => !f.image); // pole obrazka nie ma wartości – plik idzie od razu
 /** Pola z paskiem zapisu (`commit: "bar"`) bez `send`. */
 const barFieldsOf = (v) => blocksOf(v).filter((b) => b.kind === "fields" && b.commit === "bar")
-  .flatMap((b) => b.fields).filter((f) => !f.send);
+  .flatMap((b) => b.fields).filter((f) => !f.send && !f.image);
 
 function stateOf(v) {
   const k = keyOf(v);
   if (!state.has(k)) {
     const filter = {};
     state.set(k, { typed: {}, server: {}, section: 0, msection: null, filter, mainFilter: filter, local: {},
-      page: "", tab: 0, nav: [], mainScroll: 0, scrollTo: null, backSent: 0 });
+      page: "", tab: 0, nav: [], mainScroll: 0, scrollTo: null, backSent: 0, rev: 0, waiting: new Set() });
   }
   const s = state.get(k);
+  if (s.rev !== v.view.rev) { // wtyczka odpowiedziała
+    s.rev = v.view.rev;
+    s.backSent = 0;
+    s.waiting.clear();
+  }
   // Wejście na podstronę, przejście na inną albo powrót: wpisane wartości należą do poprzedniej strony (rola A i B
   // mają te same nazwy pól); filtr i przewinięcie strony głównej wracają razem z nią.
   const page = pageOf(v);
@@ -86,10 +93,44 @@ function dirty(v) {
 async function send(v, extra) {
   try {
     await invoke("plugin_view_event", { account: v.account, view: v.view.view, block: null, item: null, action: null,
-      field: null, value: null, menu: null, order: null, tab: null, values: values(v), ...extra });
+      field: null, value: null, menu: null, order: null, tab: null, file: null, remove: null, values: values(v), ...extra });
+    return true;
   } catch (e) {
     notice(e);
+    return false;
   }
+}
+
+/** Najdłuższe czekanie na odpowiedź wtyczki – potem przycisk znowu działa. */
+const WAIT_MS = 30000;
+/** Działanie z czekaniem: `key` zostaje zablokowany, aż wtyczka przyśle nową treść widoku. */
+async function sendWaiting(v, key, extra) {
+  const s = stateOf(v);
+  const free = () => { if (s.waiting.delete(key)) render(); };
+  s.waiting.add(key);
+  render();
+  const rev = s.rev;
+  if (!await send(v, extra)) return free();
+  setTimeout(() => { if (s.rev === rev) free(); }, WAIT_MS);
+}
+
+const ACCEPT = { image: "image/png,image/jpeg,image/gif,image/webp", audio: "audio/ogg,audio/mpeg,.ogg,.mp3" };
+/** Wybór pliku (systemowy – także na Androidzie): `{name, data}` w base64; `null` – za duży albo nieczytelny. */
+function pickFile(kind, max, done) {
+  const input = Hejka.h("input", { type: "file", accept: ACCEPT[kind], hidden: true });
+  input.addEventListener("cancel", () => input.remove());
+  input.addEventListener("change", () => {
+    const file = input.files && input.files[0];
+    input.remove();
+    if (!file) return;
+    if (file.size > max) return notice(`Plik jest za duży (najwięcej ${Math.floor(max / 1024)} KiB)`);
+    const r = new FileReader();
+    r.onload = () => { const url = String(r.result); done({ name: file.name, data: url.slice(url.indexOf(",") + 1) }); };
+    r.onerror = () => notice("Nie udało się odczytać pliku");
+    r.readAsDataURL(file);
+  });
+  document.body.append(input);
+  input.click();
 }
 
 const imageSrc = (img) => `data:${img.type};base64,${img.data}`;
@@ -97,8 +138,26 @@ const imageSrc = (img) => `data:${img.type};base64,${img.data}`;
 const colorVar = (name, color) => Lit.ref((el) => { if (el) el.style.setProperty(name, color || ""); });
 const isMobile = () => document.documentElement.classList.contains("mobile");
 
+/** Obrazek z pliku: podgląd, „Wybierz plik…”, „Usuń”. */
+function imageField(v, f) {
+  const { html, nothing } = Lit;
+  const name = f.label || f.name;
+  const key = `field:${f.name}`;
+  const wait = stateOf(v).waiting.has(key);
+  const pick = () => pickFile("image", f.max_bytes, (file) => sendWaiting(v, key, { field: f.name, file }));
+  return html`<div class="field view-group-field"><span class="view-field-name">${name}</span>
+    <div class="view-image-field"><div class=${`view-image view-image-${f.image}`}>${wait
+      ? html`<span class="busy-wait view-wait" role="status" aria-label="Czekaj"></span>`
+      : f.preview ? html`<img src=${imageSrc(f.preview)} alt=${name}>` : html`<span aria-hidden="true">+</span>`}</div>
+      <div class="view-image-buttons"><button type="button" class="button" ?disabled=${wait} @click=${pick}>Wybierz plik…</button>
+      ${f.preview ? html`<button type="button" class="button" ?disabled=${wait}
+        @click=${() => sendWaiting(v, key, { field: f.name, remove: true })}>Usuń</button>` : nothing}</div></div>
+    ${f.description ? html`<span class="dim field-desc">${f.description}</span>` : nothing}</div>`;
+}
+
 function field(v, f, bar) {
   const { html, classMap } = Lit;
+  if (f.image) return imageField(v, f);
   const s = stateOf(v);
   const value = s.typed[f.name] ?? f.value;
   const collect = bar && !f.send; // zmiana czeka na „Zapisz” paska
@@ -354,12 +413,19 @@ function permsBlock(v, b) {
 }
 
 function button(v, btn) {
-  return Lit.html`<button type="button" class=${Lit.classMap({ button: true, danger: !!btn.danger, primary: !!btn.primary })}
-    @click=${() => send(v, { action: btn.id })}>${btn.label}</button>`;
+  const { html, nothing, classMap } = Lit;
+  const wait = stateOf(v).waiting.has(btn.id);
+  const act = (extra) => (btn.busy ? sendWaiting(v, btn.id, extra) : send(v, extra));
+  const click = () => (btn.file ? pickFile(btn.file, btn.max_bytes, (file) => act({ action: btn.id, file }))
+    : act({ action: btn.id }));
+  return html`<button type="button" class=${classMap({ button: true, danger: !!btn.danger, primary: !!btn.primary })}
+    ?disabled=${wait} aria-busy=${String(wait)} @click=${click}>${wait
+      ? html`<span class="busy-wait view-wait" aria-hidden="true"></span>` : nothing}${btn.label}</button>`;
 }
 
 function block(v, b) {
   const { html, nothing } = Lit;
+  if (b.busy) return html`<div class="view-busy" role="status" aria-label="Czekaj"><span class="busy-wait view-wait"></span></div>`;
   switch (b.kind) {
     case "text":
       return b.style === "heading" ? html`<h2 class="plugin-text">${b.text}</h2>`
@@ -671,7 +737,6 @@ async function load(ev) {
   if (!list.length) return appWindow.close();
   // Stan zamkniętych widoków nie jest potrzebny.
   for (const k of [...state.keys()]) if (!list.some((x) => keyOf(x) === k)) state.delete(k);
-  for (const s of state.values()) s.backSent = 0; // wtyczka odpowiedziała
   const p = ev && ev.payload;
   if (p && p.fresh) {
     const k = `${p.account}/${p.view}`;

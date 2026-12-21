@@ -875,6 +875,8 @@ pub fn plugin_view_event(
     menu: Option<u32>,
     order: Option<Vec<String>>,
     tab: Option<u32>,
+    file: Option<serde_json::Value>,
+    remove: Option<bool>,
 ) -> Result<(), String> {
     let mut data = view_event_data(&view, block, item, action, values.unwrap_or_default())?;
     // Od 0.9.15: pole z `send` zmienione w oknie (sesja sprawdza, czy pole ma `send`).
@@ -888,6 +890,14 @@ pub fn plugin_view_event(
     // (`order`), zakładka podstrony (`tab`) – sesja sprawdza je z treścią widoku; tu tylko
     // kształt i rozmiar.
     view_event_extra(&mut data, value, menu, order, tab)?;
+    // Plik wybrany w oknie (pole obrazka, przycisk z `file`): rozmiar i typ po zawartości – tu, żeby
+    // okno pokazało błąd; sesja sprawdza jeszcze rodzaj i limit z treści widoku.
+    if let Some(f) = file {
+        data["file"] = hejka_wasm::session::view_file(&f)?;
+    }
+    if remove == Some(true) {
+        data["remove"] = serde_json::json!(true);
+    }
     if !views(&app)
         .iter()
         .any(|(a, _, v, _)| *a == account && *v == view)

@@ -1132,9 +1132,9 @@ tylko ze zmiennych `--hk-*`.
   kolorów). Okno: próbka + `<input type=color>` + paleta.
 - ✅ **A5 – pole liczby (P5):** `number: {min, max, step}` (całkowite w zakresie ±1 000 000, rdzeń sprawdza wartość
   i granice); okno `<input type=number>`, na telefonie klawiatura numeryczna.
-- ☐ **A6 – obrazek z pliku (P6):** pole `image: "round" | "banner" | "square"` (podgląd + „Wybierz plik…” / „Usuń”)
+- ✅ **A6 – obrazek z pliku (P6):** pole `image: "round" | "banner" | "square"` (podgląd + „Wybierz plik…” / „Usuń”)
   i przycisk z `file: "image" | "audio"`. Program otwiera okno wyboru pliku (Android – selektor systemu,
-  `app/src/platform.rs`), sprawdza typ po zawartości (PNG/JPEG/GIF/WebP; dźwięk OGG/MP3) i rozmiar (do 8 MiB,
+  `app/src/platform.rs`), sprawdza typ po zawartości (PNG/JPEG/GIF/WebP; dźwięk OGG/MP3) i rozmiar (do 4 MiB – wiadomość do wtyczki ma limit 6 MiB, decyzja 2026-12-21;
   wtyczka może podać mniejszy `max_bytes`), wysyła `view-event` z `field`/`action` i `file: {name, type, data}`
   (base64). Wartość pola w widoku – obrazek podglądu od wtyczki (jak w `images`). Uprawnienie: brak nowego –
   plik wybiera użytkownik.
@@ -1171,17 +1171,17 @@ tylko ze zmiennych `--hk-*`.
 - ☐ **B2 – osobne okno zamiast zakładki:** `view-open` z `window: {mode: "tab" | "own", width, height}` (rozmiar
   tylko jako podpowiedź, w granicach 320–1600 × 240–1200). `own` – na komputerze osobne okno (pozycja i rozmiar
   zapamiętane przez program jak inne okna), na Androidzie zawsze widok w stosie. Tytuł okna i ikona z dodatku.
-- ☐ **B3 – podmiana części widoku:** akcja `view-patch` (`view`, `blocks` z `id` – podmienia tylko bloki o tych
+- ✅ **B3 – podmiana części widoku:** akcja `view-patch` (`view`, `blocks` z `id` – podmienia tylko bloki o tych
   identyfikatorach). Okno nie traci przewinięcia, wpisanego tekstu ani wybranej sekcji; wtyczka nie wysyła 64 bloków
   po każdym przełączniku. Blok bez `id` – tylko w `view-open`.
-- ☐ **B4 – stany oczekiwania:** `busy` przy bloku albo przycisku (koło z puli programu zamiast treści, do odpowiedzi
+- ✅ **B4 – stany oczekiwania:** `busy` przy bloku albo przycisku (koło z puli programu zamiast treści, do odpowiedzi
   wtyczki) – np. pobieranie listy członków; `view-event` z przycisku z `busy` blokuje go do następnego `view-patch`.
   Rodzaj z puli programu (`busy: "wait"`); własną animację (np. losowanie GG) daje dodatek przez E4/E5 –
   `busy: "<hook>"` wskazuje hook wtyczki z jej szablonem i CSS.
 - ☐ **B5 – otwieranie z programu:** polecenie z manifestu może wskazać widok (`opens: "<view>"`) – program od razu
   pokazuje okno ze szkieletem (B6) i `busy`, wtyczka dostaje `command` i wypełnia treść. Strona dodatku w oknie
   „Dodatki” może mieć przycisk „Otwórz…” do widoku (zamiast samych pól ustawień).
-- ☐ **B6 – komunikat przy przekroczeniu `MAX_VIEWS`** (z listy błędów wyżej) – zamiast cichego odrzucenia: zamknięcie
+- ✅ **B6 – komunikat przy przekroczeniu `MAX_VIEWS`** (z listy błędów wyżej) – zamiast cichego odrzucenia: zamknięcie
   najstarszego widoku tej wtyczki z `view-closed` i wpis w dzienniku wtyczki.
 
 #### C. Szkielety i układ okien („formowanie UI”)

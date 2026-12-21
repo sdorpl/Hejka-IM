@@ -100,6 +100,19 @@
        "description": "Członek serwera od co najmniej 10 minut"
       }
      ]
+    },
+    {
+     "name": "icon",
+     "label": "Ikona",
+     "image": "round",
+     "value": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+     "max_bytes": 262144
+    },
+    {
+     "name": "banner",
+     "label": "Tło profilu",
+     "image": "banner",
+     "description": "Najwyżej 4 MiB."
     }
    ]
   },
@@ -149,6 +162,28 @@
      "Lubię góry i kawę."
     ]
    ]
+  },
+  {
+   "kind": "buttons",
+   "buttons": [
+    {
+     "id": "emoji",
+     "label": "Dodaj emoji…",
+     "file": "image"
+    },
+    {
+     "id": "sync",
+     "label": "Odśwież",
+     "busy": "wait",
+     "primary": true
+    }
+   ]
+  },
+  {
+   "kind": "text",
+   "id": "later",
+   "text": "czeka",
+   "busy": "wait"
   }
  ]
 }

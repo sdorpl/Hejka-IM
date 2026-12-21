@@ -72,6 +72,7 @@ pub use store::{
 /// Widoki wtyczki (od 0.9.8): najwięcej pól i najdłuższa wartość pola (sprawdza też program).
 pub use views::{
     MAX_ITEMS as VIEW_MAX_ITEMS, MAX_VIEW_VALUES as VIEW_MAX_FIELDS, VIEW_FIELD_MAX, View,
+    view_file,
 };
 /// Największa wiadomość WebSocket (`ws-*`, API 3, od 0.9.4).
 pub use ws::MAX_MESSAGE as WS_MAX_MESSAGE;
@@ -2119,7 +2120,7 @@ impl Session {
             // Przeczytane w innym programie na tym koncie: rozmowa (`from`) albo konferencja
             // (`room`, w której jesteśmy). Nieznaną konferencję pomijamy po cichu.
             "suggestions" => self.suggestions(args)?,
-            "view-open" | "view-close" => self.view_action(name, args)?,
+            "view-open" | "view-patch" | "view-close" => self.view_action(name, args)?,
             "read-elsewhere" => {
                 let peer = match (args.get("from"), args.get("room")) {
                     (Some(_), None) => self.jid(str_id(args, "from")?),

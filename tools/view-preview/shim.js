@@ -13,6 +13,7 @@
   const listeners = {};
   let views = [];
   let pages = [];
+  let rev = 1;
   /** Odpowiedź „wtyczki”: inna strona tego samego widoku. */
   const answer = (args) => {
     const own = pages.filter((p) => p.view.view === args.view);
@@ -23,7 +24,7 @@
       && (blocks.find((b) => b.id === args.block)?.items || []).find((it) => it.id === args.item);
     const next = args.action === "back" ? own[0] : item && own.find((p) => p.view.title === item.label);
     if (!next) return;
-    views[at] = next;
+    views[at] = { ...next, view: { ...next.view, rev: ++rev } };
     setTimeout(() => emit("plugin-views", null), 50);
   };
   const post = (msg) => { if (parent !== window) parent.postMessage({ frame: phone ? "phone" : "desk", ...msg }, "*"); };

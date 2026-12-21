@@ -23,11 +23,15 @@
 //! `perms` – uprawnienia w grupach: przełącznik albo trzy stany (`allow`, `inherit`, `deny`). Pola: kolor
 //! (`color`, `palette`), liczba (`number`), przedział (`range`), wybór kartami (`choice: "cards"`) albo
 //! symbolami (`style: "symbols"`). Tabela: `rowMenu` i obrazek wiersza. Bloki `notice` (ostrzeżenie
-//! z przyciskami) i `person` (karta osoby).
+//! z przyciskami) i `person` (karta osoby). Plik użytkownika: pole `image` (kształt podglądu) i przycisk
+//! z `file` – okno wybiera plik, tu sprawdzany jest typ po zawartości i rozmiar. `view-patch` podmienia
+//! bloki o podanych `id`; `busy: "wait"` – blok albo przycisk czeka na odpowiedź wtyczki.
 
 use std::collections::{HashMap, HashSet};
 
-use hejka_core::contact;
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD as B64;
+use hejka_core::{contact, media};
 use serde_json::{Map, Value, json};
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -85,6 +89,9 @@ pub const MAX_VIEW_PALETTE: usize = 20;
 /// Możliwości pola z symbolami (`style: "symbols"`) i przyciski ostrzeżenia (`notice`).
 pub const MAX_VIEW_SYMBOLS: usize = 6;
 pub const MAX_NOTICE_BUTTONS: usize = 2;
+/// Plik z okna widoku (pole `image`, przycisk z `file`) – granica i wartość domyślna `max_bytes`.
+/// Z zapasem na base64 mieści się w limicie wiadomości dla wtyczki (6 MiB, `sandbox.rs`).
+pub const MAX_VIEW_FILE: usize = 4 * 1024 * 1024;
 /// Wartości uprawnienia w trybie `toggle` i `tri`.
 const PERM_TOGGLE: &[&str] = &["1", ""];
 const PERM_TRI: &[&str] = &["allow", "inherit", "deny"];
@@ -118,6 +125,70 @@ impl Rule {
 
 fn is_color(c: &str) -> bool {
     c.len() == 7 && c.starts_with('#') && c.bytes().skip(1).all(|b| b.is_ascii_hexdigit())
+}
+
+/// Rodzaj pliku, o który prosi pole albo przycisk.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum FileKind {
+    Image,
+    Audio,
+}
+
+/// Plik z okna: `{name, data}` (base64) → `{name, type, data}`; typ po zawartości (obrazek PNG, JPEG,
+/// GIF, WebP albo nagranie OGG, MP3), nazwa bez ścieżki. Program sprawdza nim plik od razu, żeby
+/// pokazać błąd użytkownikowi; sesja – jeszcze raz, z rodzajem i limitem z treści widoku.
+pub fn view_file(data: &Value) -> Result<Value, String> {
+    checked_file(data, MAX_VIEW_FILE).map(|(v, _)| v)
+}
+
+fn checked_file(data: &Value, max: usize) -> Result<(Value, FileKind), String> {
+    let too_big = || format!("Plik jest za duży (najwięcej {} KiB)", max / 1024);
+    let b64 = data.get("data").and_then(Value::as_str).unwrap_or_default();
+    if b64.len() > max / 3 * 4 + 8 {
+        return Err(too_big());
+    }
+    let bytes = B64.decode(b64).map_err(|_| "Nieczytelny plik")?;
+    if bytes.len() > max {
+        return Err(too_big());
+    }
+    let name = data
+        .get("name")
+        .and_then(Value::as_str)
+        .map(|n| media::safe_file_name(&n.chars().take(200).collect::<String>()))
+        .unwrap_or_default();
+    use media::{AudioKind, ImageKind};
+    let (mime, kind) = match (media::sniff(&bytes), media::sniff_audio(&bytes, &name)) {
+        (Some(k @ (ImageKind::Png | ImageKind::Jpeg | ImageKind::Gif | ImageKind::Webp)), _) => {
+            (k.mime(), FileKind::Image)
+        }
+        (_, Some(k @ (AudioKind::Ogg | AudioKind::Mp3))) => (k.mime(), FileKind::Audio),
+        _ => return Err("Nieobsługiwany rodzaj pliku (PNG, JPEG, GIF, WebP, OGG, MP3)".into()),
+    };
+    Ok((
+        json!({ "name": name, "type": mime, "data": B64.encode(&bytes) }),
+        kind,
+    ))
+}
+
+/// Limit pliku pola albo przycisku: `max_bytes`, domyślnie [`MAX_VIEW_FILE`].
+fn max_bytes(v: &Value, what: &str) -> Result<usize, String> {
+    match v.get("max_bytes") {
+        None | Some(Value::Null) => Ok(MAX_VIEW_FILE),
+        Some(n) => n
+            .as_u64()
+            .filter(|n| (1..=MAX_VIEW_FILE as u64).contains(n))
+            .map(|n| n as usize)
+            .ok_or(format!("{what}: „max_bytes” od 1 do {MAX_VIEW_FILE}")),
+    }
+}
+
+/// Oczekiwanie (`busy`) – na razie tylko koło z puli programu.
+fn busy(v: &Value, what: &str) -> Result<bool, String> {
+    match v.get("busy") {
+        None | Some(Value::Null) => Ok(false),
+        Some(Value::String(b)) if b == "wait" => Ok(true),
+        Some(_) => Err(format!("{what}: „busy” – tylko „wait”")),
+    }
 }
 
 /// Granice `min` < `max` pola liczby i przedziału.
@@ -180,6 +251,16 @@ pub struct View {
     perms: HashMap<String, (&'static [&'static str], HashSet<String>)>,
     /// Pola koloru, liczby i przedziału: nazwa → postać wartości.
     rules: HashMap<String, Rule>,
+    /// Pola obrazka: nazwa → największy plik.
+    file_fields: HashMap<String, usize>,
+    /// Przyciski z wyborem pliku: identyfikator → (rodzaj, największy plik).
+    file_buttons: HashMap<String, (FileKind, usize)>,
+    /// Argumenty `view-open` po zmianach `view-patch` – kolejna zmiana sprawdza cały widok od nowa.
+    source: Value,
+    /// Kolejność otwarcia w sesji (przy przekroczeniu limitu zamyka się najstarszy).
+    opened: u64,
+    /// Numer treści – okno wie, że wtyczka odpowiedziała (`busy`, „‹”).
+    rev: u64,
 }
 
 fn id_of(v: &Value, key: &str, what: &str) -> Result<String, String> {
@@ -269,7 +350,19 @@ impl Ctx {
         Ok(id)
     }
 
+    /// Blok; `id` (dla `view-patch`) i `busy` może mieć każdy rodzaj.
     fn block(&mut self, b: &Value) -> Result<Value, String> {
+        let mut out = self.kind(b)?;
+        if out.get("id").is_none() && b.get("id").is_some_and(|i| !i.is_null()) {
+            out["id"] = json!(self.block_id(b)?);
+        }
+        if busy(b, "blok")? {
+            out["busy"] = json!("wait");
+        }
+        Ok(out)
+    }
+
+    fn kind(&mut self, b: &Value) -> Result<Value, String> {
         match b.get("kind").and_then(Value::as_str).unwrap_or("") {
             "section" => section(b),
             "text" => text(b),
@@ -558,6 +651,9 @@ impl Ctx {
     }
 
     fn field(&mut self, f: &Value) -> Result<Value, String> {
+        if f.get("image").is_some_and(|i| !i.is_null()) {
+            return self.image_field(f);
+        }
         let v = &mut self.v;
         let name = id_of(f, "name", "pole")?;
         let given = |k: &str| f.get(k).is_some_and(|x| !x.is_null());
@@ -598,10 +694,10 @@ impl Ctx {
                 .ok_or(format!("pole: „max” od 1 do {VIEW_FIELD_MAX}"))?
                 as usize,
         };
-        if v.fields.insert(name.clone(), max).is_some() {
+        if v.file_fields.contains_key(&name) || v.fields.insert(name.clone(), max).is_some() {
             return Err(format!("pole „{name}” powtórzone"));
         }
-        if v.fields.len() > MAX_VIEW_VALUES {
+        if v.fields.len() + v.file_fields.len() > MAX_VIEW_VALUES {
             return Err(format!("widok: najwięcej {MAX_VIEW_VALUES} pól"));
         }
         let value = f
@@ -732,7 +828,46 @@ impl Ctx {
         Ok(out)
     }
 
-    /// Przyciski (`buttons` bloku): `id`, `label`, `danger`, od 0.9.20 `primary`.
+    /// Pole obrazka (od 0.9.20): `image` – kształt podglądu, `value` – obrazek od wtyczki (base64) albo
+    /// nic. Wybrany plik idzie od razu (`field` + `file`), „Usuń” – `field` + `remove`; w `values` go nie ma.
+    fn image_field(&mut self, f: &Value) -> Result<Value, String> {
+        let name = id_of(f, "name", "pole")?;
+        let what = format!("pole „{name}”");
+        let shape = f
+            .get("image")
+            .and_then(Value::as_str)
+            .filter(|s| ["round", "banner", "square"].contains(s))
+            .ok_or(format!("{what}: „image” – round, banner albo square"))?;
+        let given = |k: &str| f.get(k).is_some_and(|x| !x.is_null());
+        if ["color", "range", "check"].iter().any(|k| flag(f, k))
+            || given("number")
+            || given("options")
+        {
+            return Err(format!("{what}: jeden rodzaj pola naraz"));
+        }
+        let max = max_bytes(f, &what)?;
+        if self.v.fields.contains_key(&name)
+            || self.v.file_fields.insert(name.clone(), max).is_some()
+        {
+            return Err(format!("{what} powtórzone"));
+        }
+        if self.v.fields.len() + self.v.file_fields.len() > MAX_VIEW_VALUES {
+            return Err(format!("widok: najwięcej {MAX_VIEW_VALUES} pól"));
+        }
+        let preview = match f.get("value") {
+            None | Some(Value::Null) => Value::Null,
+            Some(Value::String(d)) if d.is_empty() => Value::Null,
+            Some(d) => self.image(d, &what)?,
+        };
+        Ok(
+            json!({ "name": name, "label": line(f, "label", MAX_VIEW_LABEL), "value": "",
+            "image": shape, "preview": preview, "max_bytes": max,
+            "description": line(f, "description", MAX_VIEW_DESC) }),
+        )
+    }
+
+    /// Przyciski (`buttons` bloku): `id`, `label`, `danger`, od 0.9.20 `primary`, `busy` (po kliknięciu
+    /// czeka na odpowiedź) i `file` (wybór pliku).
     fn buttons(&mut self, b: &Value, max: usize) -> Result<Vec<Value>, String> {
         let mut out = Vec::new();
         for btn in list(b, "buttons", max, "przyciski")? {
@@ -741,10 +876,25 @@ impl Ctx {
             if label.is_empty() || !self.v.buttons.insert(id.clone()) {
                 return Err(format!("przycisk „{id}”: brak „label” albo powtórzony"));
             }
-            out.push(
-                json!({ "id": id, "label": label, "danger": flag(btn, "danger"),
-                "primary": flag(btn, "primary") }),
-            );
+            let what = format!("przycisk „{id}”");
+            let mut o = json!({ "id": id, "label": label, "danger": flag(btn, "danger"),
+                "primary": flag(btn, "primary") });
+            if busy(btn, &what)? {
+                o["busy"] = json!("wait");
+            }
+            let kind = match btn.get("file") {
+                None | Some(Value::Null) => None,
+                Some(Value::String(k)) if k == "image" => Some(FileKind::Image),
+                Some(Value::String(k)) if k == "audio" => Some(FileKind::Audio),
+                Some(_) => return Err(format!("{what}: „file” – image albo audio")),
+            };
+            if let Some(kind) = kind {
+                let max = max_bytes(btn, &what)?;
+                self.v.file_buttons.insert(id, (kind, max));
+                o["file"] = btn["file"].clone();
+                o["max_bytes"] = json!(max);
+            }
+            out.push(o);
         }
         Ok(out)
     }
@@ -776,6 +926,32 @@ fn text(b: &Value) -> Result<Value, String> {
         .map(|t| lines(t, MAX_VIEW_TEXT))
         .unwrap_or_default();
     Ok(json!({ "kind": "text", "style": style, "text": text }))
+}
+
+/// Podmienia bloki w `blocks` i `tabs[].blocks` (dane sprawdzone przy otwarciu widoku).
+fn replace_blocks(v: &mut Value, new: &mut HashMap<String, &Value>) {
+    for b in v
+        .get_mut("blocks")
+        .and_then(Value::as_array_mut)
+        .into_iter()
+        .flatten()
+    {
+        if let Some(n) = b
+            .get("id")
+            .and_then(Value::as_str)
+            .and_then(|i| new.remove(i))
+        {
+            *b = n.clone();
+        }
+    }
+    for t in v
+        .get_mut("tabs")
+        .and_then(Value::as_array_mut)
+        .into_iter()
+        .flatten()
+    {
+        replace_blocks(t, new);
+    }
 }
 
 impl View {
@@ -822,7 +998,26 @@ impl View {
             v.tabs = tabs.len();
             v.view["tabs"] = json!(tabs);
         }
+        v.source = args.clone();
         Ok((id, v))
+    }
+
+    /// `view-patch`: podmienia bloki o tych samych `id` (także w zakładkach) i sprawdza cały widok od
+    /// nowa – te same limity co przy otwarciu. Blok bez `id` albo spoza widoku – odmowa całości.
+    fn patched(&self, args: &Value) -> Result<View, String> {
+        let mut new = HashMap::new();
+        for b in list(args, "blocks", MAX_BLOCKS, "zmiana widoku")? {
+            let id = id_of(b, "id", "blok")?;
+            if new.insert(id.clone(), b).is_some() {
+                return Err(format!("blok „{id}” powtórzony"));
+            }
+        }
+        let mut source = self.source.clone();
+        replace_blocks(&mut source, &mut new);
+        if let Some(id) = new.keys().next() {
+            return Err(format!("zmiana widoku: brak bloku „{id}”"));
+        }
+        View::parse(&source).map(|(_, v)| v)
     }
 
     /// Działanie z okna → dane `view-event`. Okno podaje `values` i jedno z: `field` (pole z
@@ -852,7 +1047,8 @@ impl View {
         let has = |k: &str| data.get(k).is_some_and(|x| !x.is_null());
         let only = |keys: &[&str]| {
             [
-                "field", "action", "item", "value", "menu", "order", "block", "tab",
+                "field", "action", "item", "value", "menu", "order", "block", "tab", "file",
+                "remove",
             ]
             .iter()
             .all(|k| keys.contains(k) || !has(k))
@@ -860,6 +1056,36 @@ impl View {
         let bad = || Err::<Value, String>("działanie widoku: jedno działanie naraz".into());
         let block = data.get("block").and_then(Value::as_str);
         let item = data.get("item").and_then(Value::as_str);
+        if has("file") || has("remove") {
+            // Plik wybrany przez użytkownika (pole obrazka, przycisk z `file`) albo „Usuń” pola.
+            let field = data.get("field").and_then(Value::as_str);
+            let action = data.get("action").and_then(Value::as_str);
+            let (kind, max) = match (field, action) {
+                (Some(f), None) if only(&["field", "file"]) || only(&["field", "remove"]) => {
+                    ev["field"] = json!(f);
+                    let max = self.file_fields.get(f).ok_or("pole nie przyjmuje pliku")?;
+                    (FileKind::Image, *max)
+                }
+                (None, Some(a)) if only(&["action", "file"]) => {
+                    ev["action"] = json!(a);
+                    *self
+                        .file_buttons
+                        .get(a)
+                        .ok_or("przycisk nie przyjmuje pliku")?
+                }
+                _ => return bad(),
+            };
+            if has("remove") {
+                ev["remove"] = json!(true);
+                return Ok(ev);
+            }
+            let (file, got) = checked_file(&data["file"], max)?;
+            if got != kind {
+                return Err("plik innego rodzaju".into());
+            }
+            ev["file"] = file;
+            return Ok(ev);
+        }
         if has("field") {
             if !only(&["field"]) {
                 return bad();
@@ -942,7 +1168,7 @@ impl View {
         match (data.get("action").and_then(Value::as_str), item) {
             (Some(a), None)
                 if !has("block")
-                    && (self.buttons.contains(a)
+                    && ((self.buttons.contains(a) && !self.file_buttons.contains_key(a))
                         || (a == "save" && self.save)
                         || (a == "back" && self.back)) =>
             {
@@ -963,7 +1189,7 @@ impl View {
 }
 
 impl Session {
-    /// `view-open` i `view-close`.
+    /// `view-open`, `view-patch` (od 0.9.20) i `view-close`.
     pub(super) fn view_action(&mut self, name: &str, args: &Value) -> Result<(), String> {
         let host = self.cfg.host.clone().ok_or("widoki wtyczki niedostępne")?;
         if name == "view-close" {
@@ -973,9 +1199,42 @@ impl Session {
             }
             return Ok(());
         }
-        let (id, view) = View::parse(args)?;
-        if !self.views.contains_key(&id) && self.views.len() >= MAX_VIEWS {
-            return Err(format!("najwięcej {MAX_VIEWS} widoków naraz"));
+        let (id, mut view) = if name == "view-patch" {
+            let id = id_of(args, "view", "widok")?;
+            // Użytkownik mógł właśnie zamknąć widok (`view-closed` w drodze) – zmiana przepada bez błędu.
+            let Some(old) = self.views.get(&id) else {
+                return Ok(());
+            };
+            let view = old.patched(args)?;
+            (id, view)
+        } else {
+            View::parse(args)?
+        };
+        (view.opened, view.rev) = match self.views.get(&id) {
+            Some(old) => (old.opened, old.rev + 1),
+            None => (
+                self.views.values().map(|v| v.opened).max().unwrap_or(0) + 1,
+                1,
+            ),
+        };
+        view.view["rev"] = json!(view.rev);
+        // Ponad limit: zamyka się najstarszy widok wtyczki, a ona dostaje `view-closed`.
+        if !self.views.contains_key(&id)
+            && self.views.len() >= MAX_VIEWS
+            && let Some(old) = self
+                .views
+                .iter()
+                .min_by_key(|(_, v)| v.opened)
+                .map(|(id, _)| id.clone())
+        {
+            eprintln!(
+                "wtyczka {}: najwięcej {MAX_VIEWS} widoków naraz – zamknięto „{old}”",
+                self.cfg.plugin
+            );
+            self.views.remove(&old);
+            host.view(&old, None)?;
+            let ev = self.event("view-closed", json!({ "view": old }));
+            self.queue.push_back(ev);
         }
         host.view(&id, Some(&view.view))?;
         self.views.insert(id, view);
@@ -1498,5 +1757,113 @@ mod api3_views2 {
         ] {
             assert!(view(bad.clone()).is_err(), "{bad}");
         }
+    }
+
+    /// A6: plik użytkownika – typ po zawartości, rodzaj i limit z treści widoku, „Usuń”.
+    #[test]
+    fn api3_views_user_files() {
+        let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+        let ogg = B64.encode(b"OggS1234");
+        let v = view(json!([
+            { "kind": "fields", "fields": [
+                { "name": "icon", "image": "round", "value": png }, { "name": "tiny", "image": "banner", "max_bytes": 10 }] },
+            { "kind": "buttons", "buttons": [
+                { "id": "emoji", "label": "Dodaj…", "file": "image" }, { "id": "sound", "label": "Dźwięk…", "file": "audio" }] }
+        ]))
+        .unwrap();
+        let f = &v.view["blocks"][0]["fields"];
+        assert_eq!(f[0]["preview"]["type"], "image/png");
+        assert_eq!(f[1]["preview"], Value::Null);
+        let file = |d: &str| json!({ "name": "../../a.png", "data": d });
+        let ev = v
+            .event("s", &json!({ "field": "icon", "file": file(png) }))
+            .unwrap();
+        assert_eq!(ev["file"]["type"], "image/png");
+        assert!(!ev["file"]["name"].as_str().unwrap().contains('/'));
+        for (ok, ev) in [
+            (true, json!({ "field": "icon", "remove": true })),
+            (true, json!({ "action": "emoji", "file": file(png) })),
+            (true, json!({ "action": "sound", "file": file(&ogg) })),
+            (false, json!({ "action": "sound", "file": file(png) })),
+            (false, json!({ "action": "emoji", "file": file(&ogg) })),
+            (
+                false,
+                json!({ "action": "emoji", "file": file(&B64.encode("tekst")) }),
+            ),
+            (false, json!({ "action": "emoji", "file": file("???") })),
+            (false, json!({ "action": "emoji" })), // bez wybranego pliku
+            (false, json!({ "action": "emoji", "remove": true })),
+            (false, json!({ "field": "tiny", "file": file(png) })), // ponad `max_bytes`
+            (
+                false,
+                json!({ "field": "icon", "file": file(png), "remove": true }),
+            ),
+            (
+                false,
+                json!({ "field": "icon", "action": "emoji", "file": file(png) }),
+            ),
+            (
+                false,
+                json!({ "values": { "icon": "x" }, "action": "emoji", "file": file(png) }),
+            ),
+        ] {
+            assert_eq!(v.event("s", &ev).is_ok(), ok, "{ev}");
+        }
+        let big = B64.encode(vec![0u8; MAX_VIEW_FILE + 1]);
+        assert!(view_file(&file(&big)).unwrap_err().contains("za duży"));
+        for bad in [
+            json!([{ "kind": "fields", "fields": [{ "name": "a", "image": "oval" }] }]),
+            json!([{ "kind": "fields", "fields": [{ "name": "a", "image": "round", "max_bytes": MAX_VIEW_FILE + 1 }] }]),
+            json!([{ "kind": "fields", "fields": [{ "name": "a", "image": "round" }, { "name": "a" }] }]),
+            json!([{ "kind": "fields", "fields": [{ "name": "a", "image": "round", "color": true }] }]),
+            json!([{ "kind": "buttons", "buttons": [{ "id": "a", "label": "a", "file": "video" }] }]),
+        ] {
+            assert!(view(bad.clone()).is_err(), "{bad}");
+        }
+    }
+
+    /// B3: podmiana bloków po `id` z limitami całego widoku; B4: `busy`.
+    #[test]
+    fn api3_views_patch_and_busy() {
+        let v = View::parse(&json!({ "view": "s", "title": "T",
+            "blocks": [{ "kind": "text", "id": "info", "text": "stary" }],
+            "tabs": [{ "title": "a", "blocks": [
+                { "kind": "list", "id": "m", "busy": "wait", "items": [] },
+                { "kind": "buttons", "buttons": [{ "id": "go", "label": "Go", "busy": "wait" }] }] }] }))
+        .unwrap()
+        .1;
+        assert_eq!(v.view["tabs"][0]["blocks"][0]["busy"], "wait");
+        assert_eq!(v.view["tabs"][0]["blocks"][1]["buttons"][0]["busy"], "wait");
+        let p = v
+            .patched(&json!({ "view": "s", "blocks": [
+                { "kind": "list", "id": "m", "items": [{ "id": "ola", "label": "Ola" }] },
+                { "kind": "notice", "id": "info", "text": "nowy" }] }))
+            .unwrap();
+        assert_eq!(p.view["blocks"][0]["kind"], "notice");
+        assert!(p.view["tabs"][0]["blocks"][0].get("busy").is_none());
+        assert!(
+            p.event("s", &json!({ "block": "m", "item": "ola" }))
+                .is_ok()
+        );
+        assert!(
+            v.event("s", &json!({ "block": "m", "item": "ola" }))
+                .is_err()
+        );
+        // Kolejna zmiana widzi poprzednią.
+        assert!(
+            p.patched(&json!({ "blocks": [{ "kind": "text", "id": "info", "text": "x" }] }))
+                .is_ok()
+        );
+        for bad in [
+            json!({}),
+            json!({ "blocks": [{ "kind": "text", "text": "x" }] }),
+            json!({ "blocks": [{ "kind": "text", "id": "nie-ma", "text": "x" }] }),
+            json!({ "blocks": [{ "kind": "zly", "id": "info" }] }),
+            json!({ "blocks": [{ "kind": "text", "id": "info" }, { "kind": "text", "id": "info" }] }),
+            json!({ "blocks": [{ "kind": "buttons", "id": "info", "buttons": [{ "id": "go", "label": "drugi" }] }] }),
+        ] {
+            assert!(v.patched(&bad).is_err(), "{bad}");
+        }
+        assert!(view(json!([{ "kind": "text", "text": "a", "busy": "draw" }])).is_err());
     }
 }

@@ -1194,7 +1194,12 @@ zaznaczenia (kontakty konta z listy, dostępni pierwsi, do 60) obok dotychczasow
   Pola (A4, A5, A7, A13): kolor z paletą, liczba, przedział i wybór kartami albo symbolami – rdzeń trzyma postać wartości
   (`Rule`) i tak samo sprawdza dane wtyczki i odpowiedź okna; symbole i przedział mają kształt z `dialog`. Tabela (A9):
   wspólne menu wierszy z `id` i obrazek w pierwszej kolumnie. `notice` (A11) i `person` (A14 – `card` z `dialog`;
-  `part`/`hook` dojdą z E3/E4). Podgląd okna bez budowania
+  `part`/`hook` dojdą z E3/E4). Pliki (A6): zwykły wybór pliku
+  systemu (`<input type=file>`, także Android), typ po zawartości (`media::sniff`, `sniff_audio`), do 4 MiB; program
+  sprawdza plik od razu (błąd w oknie), sesja – jeszcze rodzaj i limit z widoku. `view-patch` (B3) podmienia bloki
+  w zapamiętanych argumentach `view-open` i sprawdza cały widok od nowa – jedna walidacja, te same limity; różnicę
+  w oknie nakłada Lit. `busy` (B4): koło zamiast bloku albo zablokowany przycisk do następnej treści (`rev`), najwyżej
+  30 s. Ponad 4 widoki (B6) zamyka się najstarszy z `view-closed`. Podgląd okna bez budowania
   programu: `tools/view-preview/` (prawdziwy `plugin-view.js` w ramkach komputera i telefonu, udawany Tauri,
   `shot.sh` – zrzut przez Chrome bez okna) i `hejka-view-check` (ten sam walidator co program, `--json` – postać
   dla okna).

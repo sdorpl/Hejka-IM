@@ -344,3 +344,14 @@ html.mobile .view-color input[type=color] { width: 56px; height: 48px; }
 html.mobile .view-card-option { min-height: 56px; }
 .plugin-view input:is([type=number], [type=search]) { padding: 3px 5px; border: 1px solid var(--hk-card-border); border-radius: 3px;
   background: var(--hk-bg); color: var(--hk-fg); font: inherit; }
+/* Obrazek z pliku i czekanie na wtyczkę. */
+.view-image-field { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.view-image { flex: none; display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 72px; height: 72px;
+  overflow: hidden; border: 1px dashed var(--hk-card-border); border-radius: 6px; background: var(--hk-bg); color: var(--hk-muted); }
+.view-image-round { border-radius: 50%; }
+.view-image-banner { width: 200px; }
+.view-image img { width: 100%; height: 100%; object-fit: cover; }
+.view-image-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.view-wait { display: inline-block; box-sizing: border-box; width: 16px; height: 16px; margin: 0 6px 0 0; border-width: 2px; vertical-align: -3px; }
+.view-busy { display: flex; justify-content: center; padding: 16px; }
+.view-busy .view-wait, .view-image .view-wait { width: 32px; height: 32px; margin: 0; border-width: 4px; }

@@ -4347,14 +4347,50 @@ async fn api3_views() {
             json!({ "view": format!("v{i}"), "blocks": [] }),
         );
     }
+    assert_eq!(
+        peer.event("view-closed").await,
+        json!({ "view": "przypiete" })
+    );
     peer.act("storage-get", json!({ "key": "x" }));
     peer.event("storage").await;
     {
         let views = host.views.lock().unwrap();
-        assert_eq!(views.len(), 4, "zły widok odrzucony, piąty ponad limit");
+        // Zły widok odrzucony; piąty ponad limit – najstarszy („przypiete”) się zamyka (od 0.9.20).
+        assert_eq!(views.len(), 6);
+        assert_eq!(views[4], ("przypiete".to_owned(), None));
+        assert_eq!(views[5].0, "v3");
         let v = views[0].1.as_ref().unwrap();
         assert_eq!(v["title"], "Przypięte");
         assert_eq!(v["blocks"][2]["rows"][0]["cells"], json!(["x"]));
+        assert_eq!(v["rev"], 1);
+    }
+    // Ponownie otwarty (v0 – teraz najstarszy – ustępuje miejsca), potem zmiana jednego bloku.
+    peer.act(
+        "view-open",
+        json!({ "view": "przypiete", "title": "Przypięte", "blocks": [
+            { "kind": "text", "id": "info", "text": "a" },
+            { "kind": "list", "id": "lista", "items": [{ "id": "m1", "label": "Ala: cześć" }] },
+            { "kind": "table", "id": "t", "columns": ["Kto"], "rows": [{ "id": "r1", "cells": ["y"] }] },
+            { "kind": "fields", "fields": [{ "name": "szukaj", "max": 5 }] },
+            { "kind": "buttons", "buttons": [{ "id": "szukaj", "label": "Szukaj" }] }
+        ] }),
+    );
+    assert_eq!(peer.event("view-closed").await, json!({ "view": "v0" }));
+    peer.act(
+        "view-patch",
+        json!({ "view": "przypiete", "blocks": [{ "kind": "text", "id": "info", "text": "b" }] }),
+    );
+    // Zmiana zamkniętego widoku – pomijana.
+    peer.act("view-patch", json!({ "view": "v0", "blocks": [] }));
+    peer.act("storage-get", json!({ "key": "x" }));
+    peer.event("storage").await;
+    {
+        let views = host.views.lock().unwrap();
+        let v = views.last().unwrap().1.as_ref().unwrap();
+        assert_eq!(
+            (&v["rev"], &v["blocks"][0]["text"]),
+            (&json!(2), &json!("b"))
+        );
     }
     let act = |data: Value| Command::Plugin {
         name: "view-event".into(),
@@ -4387,12 +4423,12 @@ async fn api3_views() {
         peer.event("view-closed").await,
         json!({ "view": "przypiete" })
     );
-    peer.act("view-close", json!({ "view": "v0" }));
+    peer.act("view-close", json!({ "view": "v1" }));
     peer.act("storage-get", json!({ "key": "x" }));
     peer.event("storage").await;
     assert_eq!(
         host.views.lock().unwrap().last(),
-        Some(&("v0".to_owned(), None))
+        Some(&("v1".to_owned(), None))
     );
 }
 
