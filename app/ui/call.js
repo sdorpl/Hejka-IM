@@ -140,13 +140,44 @@ async function media() {
   }
 }
 
+/** Typ kandydata z linii SDP (`typ host|srflx|prflx|relay`). */
+const candType = (line) => (/ typ (\w+)/.exec(line || "") || [])[1] || "?";
+const diag = { local: {}, remote: {}, errors: new Set() };
+
+/** Krótka diagnoza ICE do komunikatu o błędzie: serwery, kandydaci obu stron, błędy serwerów. */
+function diagText() {
+  const count = (o) => Object.entries(o).map(([k, n]) => `${k} ${n}`).join(", ") || "brak";
+  const servers = (view.servers || [])
+    .map((s) => `${s.kind}${s.kind !== "stun" ? (s.username ? " z hasłem" : " bez hasła") : ""}`).join(", ") || "brak";
+  const errors = [...diag.errors].slice(0, 3).join("; ");
+  return `Serwery: ${servers}. Nasze adresy: ${count(diag.local)}. Adresy rozmówcy: ${count(diag.remote)}.`
+    + (errors ? ` Błędy serwerów: ${errors}.` : "");
+}
+
+/** Własny kandydat idzie dopiero po własnym opisie (inaczej rozmówca nie zna jeszcze sesji). */
+const outQueue = [];
+function sendCandidate(c) {
+  if (!view.sdpSent) { outQueue.push(c); return; }
+  invoke("call_candidate", { id: view.call.id, mid: c.mid, candidate: c.candidate }).catch(() => {});
+}
+async function sendSdp() {
+  await invoke("call_sdp", { id: view.call.id, sdp: view.pc.localDescription.sdp });
+  view.sdpSent = true;
+  for (const c of outQueue.splice(0)) sendCandidate(c);
+}
+
 function setupPeer() {
   const pc = new RTCPeerConnection({ iceServers: iceServers(view.servers), bundlePolicy: "max-bundle" });
   for (const t of view.local.getTracks()) pc.addTrack(t, view.local);
   pc.onicecandidate = (ev) => {
     if (!ev.candidate || !ev.candidate.candidate) return;
-    invoke("call_candidate", { id: view.call.id, mid: ev.candidate.sdpMid || "0", candidate: ev.candidate.candidate })
-      .catch(() => {});
+    const t = candType(ev.candidate.candidate);
+    diag.local[t] = (diag.local[t] || 0) + 1;
+    sendCandidate({ mid: ev.candidate.sdpMid || "0", candidate: ev.candidate.candidate });
+  };
+  pc.onicecandidateerror = (ev) => {
+    const host = String(ev.url || "").replace(/\?.*$/, "").slice(0, 80);
+    diag.errors.add(`${host} ${ev.errorCode || ""} ${String(ev.errorText || "").slice(0, 60)}`.trim());
   };
   pc.ontrack = (ev) => {
     const stream = ev.streams[0] || new MediaStream([ev.track]);
@@ -166,7 +197,7 @@ function setupPeer() {
     if (s === "connected") {
       connected();
     } else if (s === "failed") {
-      finish("Błąd połączenia. Rozmowa głosowa nie mogła zostać nawiązana.", true);
+      finish(`Błąd połączenia. Rozmowa głosowa nie mogła zostać nawiązana. ${diagText()}`, true);
     } else if (s === "disconnected") {
       status("Połączenie przerwane – próba wznowienia…");
     }
@@ -181,6 +212,11 @@ async function remoteDescription(type, sdp) {
 }
 
 async function addCandidate(c) {
+  if (!c.counted) {
+    c.counted = true;
+    const t = candType(c.candidate);
+    diag.remote[t] = (diag.remote[t] || 0) + 1;
+  }
   if (!view.remoteSet) { view.pending.push(c); return; }
   try {
     await view.pc.addIceCandidate({ candidate: c.candidate, sdpMid: c.mid });
@@ -226,7 +262,7 @@ async function handle(ev) {
         status("Łączenie…");
         const offer = await view.pc.createOffer();
         await view.pc.setLocalDescription(offer);
-        await invoke("call_sdp", { id: view.call.id, sdp: view.pc.localDescription.sdp });
+        await sendSdp();
         break;
       }
       case "sdp":
@@ -234,7 +270,7 @@ async function handle(ev) {
           await remoteDescription("offer", ev.sdp);
           const answer = await view.pc.createAnswer();
           await view.pc.setLocalDescription(answer);
-          await invoke("call_sdp", { id: view.call.id, sdp: view.pc.localDescription.sdp });
+          await sendSdp();
         } else {
           await remoteDescription("answer", ev.sdp);
         }
