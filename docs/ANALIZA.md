@@ -1869,6 +1869,12 @@ wtyczek protokołowych, a zachowanie dopasowuje do okien programu.
   sieci wtyczki, więc nie ma tu okna „Dołącz do pokoju”). Zamknięcie karty – `PART` i kanał zapomniany;
   wyrzucenie – komunikat z powodem. Kanały są wchodzone ponownie po połączeniu (ustawienie „Wracaj na kanały
   po połączeniu”, do 32 – limit konferencji programu).
+- **Okna** (dodatek 1.4.0): od programu 0.9.20 „Lista kanałów” to widok, który zostaje otwarty – szukanie, do 500
+  największych kanałów, kliknięcie wiersza = wejście, menu wiersza = wejście z hasłem; „Polecenie IRC” pokazuje
+  odpowiedzi serwera na bieżąco (do ok. 3800 znaków na polecenie). Wejście z hasłem i zmiana nicka to okna
+  dialogowe, bo widok nie ma pola hasła. Starszy program – same okna dialogowe.
+- **Odpowiedzi i reakcje na kanałach** (dodatek 1.4.0; reakcje od programu 0.9.6, odpowiedzi od 0.9.14; serwer z `message-tags`): `msgid`,
+  `+draft/reply` i `+draft/react` jak w rozmowach prywatnych.
 - **Wiadomości:** do 12 wierszy po ok. 380 bajtów (miejsce na przedrostek nadawcy dokładany przez serwer),
   limit programu 4000 znaków; `/me` ↔ CTCP ACTION (w rozmowie jako tekst „/me …”); polecenia `/…` wpisane
   w rozmowie wykonuje dodatek (program pokazuje je w oknie jako wysłany tekst – rozmowa nie ma miejsca na
@@ -1905,8 +1911,9 @@ lokalnej z API 3 (`protocol.lan`, SDK `docs/WTYCZKI.md`).
   („Odrzuć” = plik pominięty, nadawca przechodzi do następnego; pusty plik pomijany – program przyjmuje od 1 B).
   Wysyłany plik z okna rozmowy to oferta z jednym plikiem; odbiorca może wznowić od bajtu – dodatek czyta plik
   od początku i pomija porcje do tego miejsca. Przerwanie w „Transferach plików” zrywa całe połączenie EmLan.
-- **Menu:** Program → EmLan: „Komputery w sieci…” (okno z tabelą adres – nazwa – stan, „Odśwież” rozgłasza prośbę
-  o stan i pokazuje tabelę od nowa), „Odśwież listę komputerów”, „Rozmowa z adresem IP…” (adres w sieci
+- **Menu:** Program → EmLan: „Komputery w sieci…” (od programu 0.9.20 widok: nazwa, adres, stan, opis, tabela
+  odświeża się sama, kliknięcie – rozmowa, menu wiersza – opis i dodanie do kontaktów; starszy program – okno
+  z tabelą, w którym „Odśwież” rozgłasza prośbę o stan i pokazuje tabelę od nowa), „Odśwież listę komputerów”, „Rozmowa z adresem IP…” (adres w sieci
   lokalnej → okno rozmowy i prośba o stan do tego komputera); menu kontaktu – „Pobierz opis”.
 - **Ikony:** stany sieci – kule stanów XMPP programu ze znaczkiem monitora w prawym dolnym rogu (rysowane
   skryptem `tools/icons.py` dodatku z `app/ui/icons/state-*.svg`); polecenia – własne ikony w stylu dodatku GG.
