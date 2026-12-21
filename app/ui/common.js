@@ -60,25 +60,25 @@ const Hejka = (() => {
 
   /** Stany – kolejność i nazwy jak w menu stanów. */
   const STATES = [
-    ["available", "Połączony"],
-    ["chatty", "Wolny"],
+    ["available", tr("Połączony")],
+    ["chatty", tr("Wolny")],
     null,
-    ["away", "Oddalony"],
-    ["extended_away", "Nieobecny"],
-    ["busy", "Nie przeszkadzać"],
+    ["away", tr("Oddalony")],
+    ["extended_away", tr("Nieobecny")],
+    ["busy", tr("Nie przeszkadzać")],
     null,
-    ["unavailable", "Rozłączony"],
+    ["unavailable", tr("Rozłączony")],
   ];
   // „Niewidoczny” – tylko w menu konta sieci z wtyczki, która go ma (`protocol.invisible`).
-  const stateName = (s) => s === "invisible" ? "Niewidoczny"
-    : (STATES.find((x) => x && x[0] === s) || [s, "Rozłączony"])[1];
+  const stateName = (s) => s === "invisible" ? tr("Niewidoczny")
+    : (STATES.find((x) => x && x[0] === s) || [s, tr("Rozłączony")])[1];
 
   const CHAT_STATES = {
-    active: "Aktywny",
-    composing: "Pisze…",
-    paused: "Przestał pisać",
-    inactive: "Nieaktywny",
-    gone: "Zamknął rozmowę",
+    active: tr("Aktywny"),
+    composing: tr("Pisze…"),
+    paused: tr("Przestał pisać"),
+    inactive: tr("Nieaktywny"),
+    gone: tr("Zamknął rozmowę"),
   };
 
   /** Gdzie trafiają komunikaty okna: okno główne – widok „Powiadomienia” ([`setNoticeSink`]). */
@@ -108,7 +108,7 @@ const Hejka = (() => {
       return;
     }
     const item = h("div", { class: "notice", "data-icon": "notice-info", dataset: { text } }, text,
-      h("button", { type: "button", title: "Zamknij", onclick: () => item.remove() }, "×"));
+      h("button", { type: "button", title: tr("Zamknij"), onclick: () => item.remove() }, "×"));
     box.append(item);
     while (box.children.length > 5) box.firstElementChild.remove();
   }
@@ -120,7 +120,7 @@ const Hejka = (() => {
    * rozwijanej). `init(form, finish)` – dostęp do gotowego formularza (np. zmiana napisu przycisku, zamknięcie
    * pytania z zewnątrz).
    */
-  function askForm({ title, text, fields = [], ok = "OK", cancel = "Anuluj", validate, init }, finish) {
+  function askForm({ title, text, fields = [], ok = tr("OK"), cancel = tr("Anuluj"), validate, init }, finish) {
     const err = h("p", { class: "error", role: "alert" });
     const inputs = fields.map((f) => {
       let input;
@@ -408,9 +408,9 @@ const Hejka = (() => {
       }
       default: {
         if (ev.key.length !== 1 || !/\S/.test(ev.key)) return false;
-        const k = ev.key.toLocaleLowerCase("pl");
+        const k = ev.key.toLocaleLowerCase(I18n.language);
         const order = [...items.slice(at + 1), ...items.slice(0, at + 1)];
-        const hit = order.find((b) => b.textContent.trim().toLocaleLowerCase("pl").startsWith(k));
+        const hit = order.find((b) => b.textContent.trim().toLocaleLowerCase(I18n.language).startsWith(k));
         if (!hit) return false;
         focus(hit);
       }

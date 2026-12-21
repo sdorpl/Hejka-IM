@@ -729,7 +729,7 @@ async function conferencePicker(a, p) {
     .filter((c) => c.account === a.id && !seen.has(c.jid) && seen.add(c.jid));
   if (!list.length) return notice(`Lista kontaktów ${p.name} jest pusta.`);
   list.sort((x, y) => Number(x.availability === "unavailable") - Number(y.availability === "unavailable")
-    || x.name.localeCompare(y.name, "pl"));
+    || x.name.localeCompare(y.name, I18n.language));
   const shown = list.slice(0, MAX_PICK);
   const v = await ask({ title: `Konferencja ${p.name}`,
     text: "Zaznacz kontakty, które chcesz zaprosić do rozmowy konferencyjnej:"
@@ -776,7 +776,7 @@ function multiMenu(x, y) {
       err(e);
     }
   };
-  const inGroups = [...new Set(contacts.flatMap((c) => serverGroups(c)))].sort((a, b) => a.localeCompare(b, "pl"));
+  const inGroups = [...new Set(contacts.flatMap((c) => serverGroups(c)))].sort((a, b) => a.localeCompare(b, I18n.language));
   const toGroup = (op) => [
     { label: "Nowa grupa…", action: async () => {
       const v = await ask({ title: "Dodaj grupę", fields: [{ name: "name", label: "Nazwa grupy", max: 256 }],
@@ -2670,7 +2670,7 @@ async function askShare() {
       .filter((c) => !seen.has(`${c.account}|${c.jid}`) && seen.add(`${c.account}|${c.jid}`));
     all.sort((a, b) => (b.unread || 0) - (a.unread || 0)
       || Number(a.availability === "unavailable") - Number(b.availability === "unavailable")
-      || a.name.localeCompare(b.name, "pl"));
+      || a.name.localeCompare(b.name, I18n.language));
     if (!all.length) {
       notice("Udostępnianie: lista kontaktów jest pusta – połącz konto.");
       invoke("share_cancel").catch(() => {});

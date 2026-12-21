@@ -3402,7 +3402,7 @@ pub fn blocked_set(
 ) -> Result<(), String> {
     let account = account_id(&state, account)?;
     if jids.is_empty() || jids.len() > 1000 {
-        return Err("Podaj od 1 do 1000 adresów".into());
+        return Err(tr!("Podaj od 1 do 1000 adresów"));
     }
     let jids = jids
         .iter()
@@ -3416,7 +3416,7 @@ pub fn blocked_set(
 pub async fn open_blocked(app: AppHandle) -> Result<(), String> {
     let win = crate::platform::Win {
         label: "blocked",
-        title: "Lista zablokowanych kontaktów",
+        title: &tr!("Lista zablokowanych kontaktów"),
         url: "blocked.html".into(),
         size: (393.0, 306.0),
         min_size: (330.0, 240.0),

@@ -9,6 +9,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use hejka_core::contact::Availability;
+use hejka_core::i18n::tr;
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::net::Net;
@@ -23,23 +24,39 @@ const TRAY_ID: &str = "main";
 
 /// Stany w menu zasobnika (kolejność jak w menu stanów okna listy).
 const STATES: &[(&str, Availability, &str)] = &[
-    ("state-available", Availability::Available, "Połączony"),
-    ("state-chatty", Availability::Chatty, "Wolny"),
-    ("state-away", Availability::Away, "Oddalony"),
-    ("state-xa", Availability::ExtendedAway, "Nieobecny"),
-    ("state-busy", Availability::Busy, "Nie przeszkadzać"),
-    ("state-offline", Availability::Unavailable, "Rozłączony"),
+    (
+        "state-available",
+        Availability::Available,
+        tr_mark!("Połączony"),
+    ),
+    ("state-chatty", Availability::Chatty, tr_mark!("Wolny")),
+    ("state-away", Availability::Away, tr_mark!("Oddalony")),
+    (
+        "state-xa",
+        Availability::ExtendedAway,
+        tr_mark!("Nieobecny"),
+    ),
+    (
+        "state-busy",
+        Availability::Busy,
+        tr_mark!("Nie przeszkadzać"),
+    ),
+    (
+        "state-offline",
+        Availability::Unavailable,
+        tr_mark!("Rozłączony"),
+    ),
 ];
 
-fn state_name(a: Availability) -> &'static str {
+fn state_name(a: Availability) -> String {
     // „Niewidoczny” – tylko stan jednego konta sieci z wtyczki, nie ma go w menu zasobnika.
     if a == Availability::Invisible {
-        return "Niewidoczny";
+        return tr!("Niewidoczny");
     }
     STATES
         .iter()
         .find(|(_, s, _)| *s == a)
-        .map_or("Rozłączony", |(_, _, n)| n)
+        .map_or_else(|| tr!("Rozłączony"), |(_, _, n)| tr(n))
 }
 
 /// Tworzy ikonę w zasobniku; błąd – komunikat, program działa dalej.
@@ -47,7 +64,7 @@ pub fn create(app: &AppHandle) {
     #[cfg(desktop)]
     if let Err(e) = build(app) {
         app.state::<AppState>()
-            .push_notice(format!("Nie można utworzyć ikony w zasobniku: {e}"));
+            .push_notice(tr!("Nie można utworzyć ikony w zasobniku: {e}", e = e));
     }
     #[cfg(not(desktop))]
     let _ = app;
@@ -60,15 +77,15 @@ fn build(app: &AppHandle) -> tauri::Result<()> {
 
     let states: Vec<MenuItem<tauri::Wry>> = STATES
         .iter()
-        .map(|(id, _, name)| MenuItem::with_id(app, *id, *name, true, None::<&str>))
+        .map(|(id, _, name)| MenuItem::with_id(app, *id, tr(name), true, None::<&str>))
         .collect::<tauri::Result<_>>()?;
     let state_refs: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> = states
         .iter()
         .map(|i| i as &dyn tauri::menu::IsMenuItem<tauri::Wry>)
         .collect();
-    let state_menu = Submenu::with_items(app, "Stan", true, &state_refs)?;
+    let state_menu = Submenu::with_items(app, tr!("Stan"), true, &state_refs)?;
     // Wzór: panel zasobnika „Ostatnio zamknięte zakładki” – zasobnik Hejki to menu systemu.
-    let closed = Submenu::with_id(app, "closed", "Ostatnio zamknięte zakładki", false)?;
+    let closed = Submenu::with_id(app, "closed", tr!("Ostatnio zamknięte zakładki"), false)?;
     app.manage(ClosedMenu(closed.clone()));
     let menu = Menu::with_items(
         app,
@@ -76,17 +93,17 @@ fn build(app: &AppHandle) -> tauri::Result<()> {
             &MenuItem::with_id(
                 app,
                 "toggle",
-                "Pokaż/ukryj listę kontaktów",
+                tr!("Pokaż/ukryj listę kontaktów"),
                 true,
                 None::<&str>,
             )?,
             &PredefinedMenuItem::separator(app)?,
             &state_menu,
-            &MenuItem::with_id(app, "status", "Zmień opis…", true, None::<&str>)?,
+            &MenuItem::with_id(app, "status", tr!("Zmień opis…"), true, None::<&str>)?,
             &PredefinedMenuItem::separator(app)?,
             &closed,
             &PredefinedMenuItem::separator(app)?,
-            &MenuItem::with_id(app, "quit", "Zakończ", true, None::<&str>)?,
+            &MenuItem::with_id(app, "quit", tr!("Zakończ"), true, None::<&str>)?,
         ],
     )?;
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
@@ -231,14 +248,16 @@ static MARKED: AtomicBool = AtomicBool::new(false);
 
 fn tooltip(own: Availability, unread: u32) -> String {
     let base = format!("Hejka IM – {}", state_name(own));
-    match unread {
-        0 => base,
-        1 => format!("{base} – 1 nieprzeczytana"),
-        n if (2..=4).contains(&(n % 10)) && !(12..=14).contains(&(n % 100)) => {
-            format!("{base} – {n} nieprzeczytane")
-        }
-        n => format!("{base} – {n} nieprzeczytanych"),
+    if unread == 0 {
+        return base;
     }
+    let unread = trn!(
+        unread,
+        "{n} nieprzeczytana",
+        "{n} nieprzeczytane",
+        "{n} nieprzeczytanych"
+    );
+    format!("{base} – {unread}")
 }
 
 /// Ikona programu z czerwoną kropką w prawym górnym rogu (znak nieprzeczytanych).

@@ -23,13 +23,13 @@ function render() {
   draw(view.list.length
     ? repeat(view.list, (j) => j, (j, i) => html`<li class=${classMap({ picked: i === view.picked })}
         @click=${() => { view.picked = i; render(); }}>${j}</li>`)
-    : html`<li class="empty">Nikt nie jest zablokowany</li>`, $("#list"));
+    : html`<li class="empty">${tr("Nikt nie jest zablokowany")}</li>`, $("#list"));
   if (phone) phone.render();
 }
 
 $("#add").addEventListener("click", async () => {
-  const v = await ask({ title: "Dodaj", fields: [{ name: "jid", label: "Identyfikator albo serwer", max: 3071,
-    placeholder: "nazwa@serwer.pl" }], validate: (v) => (v.jid.trim() ? null : "Podaj identyfikator") });
+  const v = await ask({ title: tr("Dodaj"), fields: [{ name: "jid", label: tr("Identyfikator albo serwer"), max: 3071,
+    placeholder: tr("nazwa@serwer.pl") }], validate: (v) => (v.jid.trim() ? null : tr("Podaj identyfikator")) });
   if (!v) return;
   const jid = v.jid.trim();
   if (!view.list.includes(jid)) view.list.push(jid);
@@ -52,27 +52,27 @@ function mobileLayout() {
   const M = Hejka.m;
   const mv = M.view();
   const blockedList = M.list({
-    label: "Zablokowani",
+    label: tr("Zablokowani"),
     row: (jid) => ({
       title: jid,
-      sub: jid.includes("@") ? "" : "Cały serwer",
+      sub: jid.includes("@") ? "" : tr("Cały serwer"),
       icon: "block",
-      menu: () => [{ label: "Odblokuj", icon: "delete", danger: true, action: () => setBlocked(jid, false) }],
-      head: { name: jid, sub: jid.includes("@") ? "Zablokowany kontakt" : "Zablokowany serwer" },
+      menu: () => [{ label: tr("Odblokuj"), icon: "delete", danger: true, action: () => setBlocked(jid, false) }],
+      head: { name: jid, sub: jid.includes("@") ? tr("Zablokowany kontakt") : tr("Zablokowany serwer") },
     }),
-    empty: { text: "Nikt nie jest zablokowany" },
+    empty: { text: tr("Nikt nie jest zablokowany") },
   });
   const accountList = M.list({
-    label: "Konta",
+    label: tr("Konta"),
     row: (a) => ({ title: Hejka.accountName(a.jid), icon: "account", open: () => openAccount(a) }),
-    empty: { text: "Brak konta." },
+    empty: { text: tr("Brak konta.") },
   });
   const accountTitle = () => {
     const a = view.accounts.find((x) => x.id === view.account);
-    return view.accounts.length > 1 && a ? Hejka.accountName(a.jid) : "Lista zablokowanych";
+    return view.accounts.length > 1 && a ? Hejka.accountName(a.jid) : tr("Lista zablokowanych");
   };
   const blockedLevel = () => ({ title: accountTitle(), body: [blockedList.el,
-    M.primary({ label: "Zablokuj…", icon: "block", run: () => addBlocked() })] });
+    M.primary({ label: tr("Zablokuj…"), icon: "block", run: () => addBlocked() })] });
   function openAccount(a) {
     view.account = a.id;
     $("#account").value = String(a.id);
@@ -88,17 +88,17 @@ function mobileLayout() {
     } catch (e) {
       return M.snackbar(String(e));
     }
-    M.snackbar(block ? `Zablokowano: ${jid}` : `Odblokowano: ${jid}`,
-      undo ? { action: { label: "Cofnij", run: () => setBlocked(jid, !block, false) } } : {});
+    M.snackbar(block ? tr("Zablokowano: {jid}", { jid }) : tr("Odblokowano: {jid}", { jid }),
+      undo ? { action: { label: tr("Cofnij"), run: () => setBlocked(jid, !block, false) } } : {});
     load();
   }
   async function addBlocked() {
-    const v = await M.ask({ title: "Zablokuj", text: "Kontakt albo cały serwer – nie dostaniesz od nich wiadomości.",
-      ok: "Zablokuj", fields: [{ name: "jid", label: "Identyfikator albo serwer", max: 3071, placeholder: "nazwa@serwer.pl" }],
-      validate: (v) => (v.jid.trim() ? null : "Podaj identyfikator") });
+    const v = await M.ask({ title: tr("Zablokuj"), text: tr("Kontakt albo cały serwer – nie dostaniesz od nich wiadomości."),
+      ok: tr("Zablokuj"), fields: [{ name: "jid", label: tr("Identyfikator albo serwer"), max: 3071, placeholder: tr("nazwa@serwer.pl") }],
+      validate: (v) => (v.jid.trim() ? null : tr("Podaj identyfikator")) });
     if (!v) return;
     const jid = v.jid.trim();
-    if (view.server.includes(jid)) return M.snackbar(`${jid} jest już zablokowany`);
+    if (view.server.includes(jid)) return M.snackbar(tr("{jid} jest już zablokowany", { jid }));
     setBlocked(jid, true);
   }
   phone = {
@@ -107,7 +107,7 @@ function mobileLayout() {
     accounts() {
       if (view.accounts.length !== 1) {
         accountList.update(view.accounts);
-        mv.push({ title: "Lista zablokowanych", body: [accountList.el] });
+        mv.push({ title: tr("Lista zablokowanych"), body: [accountList.el] });
       } else {
         mv.push(blockedLevel());
       }
@@ -147,6 +147,6 @@ listen("blocklist-changed", (account) => { if (account === view.account) load();
   if (view.accounts.length) view.account = view.accounts[0].id;
   view.loaded = true;
   if (phone) phone.accounts();
-  if (!view.accounts.length) return notice("Brak konta.");
+  if (!view.accounts.length) return notice(tr("Brak konta."));
   load();
 })();

@@ -52,7 +52,7 @@ pub fn open_on_start(app: &AppHandle) {
                 LABEL,
                 tauri::WebviewUrl::App("splash.html".into()),
             )
-            .title("Ekran powitalny – Hejka IM")
+            .title(tr!("Ekran powitalny – Hejka IM"))
             .inner_size(400.0, 300.0)
             .resizable(false)
             .decorations(false)
@@ -61,7 +61,7 @@ pub fn open_on_start(app: &AppHandle) {
             .focused(false)
             .visible(false)
             .center();
-            if let Err(e) = b.build() {
+            if let Err(e) = crate::i18n::with_language(b).build() {
                 eprintln!("Hejka IM: ekran powitalny: {e}");
             }
         });

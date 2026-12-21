@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="main.css">
   <link rel="stylesheet" href="settings.css">
   <link rel="stylesheet" href="mobile.css">
+  <script src="i18n.js" defer></script>
   <script src="views.js" defer></script>
   <script src="common.js" defer></script>
   <script src="mobile.js" defer></script>
@@ -45,6 +46,12 @@
 
     <section id="page-general" class="page" hidden>
       <h1 data-icon="settings">Ogólne</h1>
+      <!-- Widoczne, gdy program ma więcej niż jeden język (settings.js). -->
+      <fieldset id="language" hidden>
+        <legend>Język</legend>
+        <label>Język programu <select data-setting="language"></select></label>
+        <p class="help">Zmiana działa po ponownym uruchomieniu programu.</p>
+      </fieldset>
       <fieldset>
         <legend>Lista kontaktów</legend>
         <label class="check"><input type="checkbox" data-setting="show_descriptions"> Pokazuj opisy kontaktów</label>

@@ -36,7 +36,7 @@ pub const MAX_POPUP_SECONDS: u32 = 60;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
-    /// Język interfejsu (na razie tylko „pl”).
+    /// Język interfejsu – jeden z [`crate::i18n::LANGUAGES`]; zmiana działa po ponownym uruchomieniu.
     pub language: String,
     /// Identyfikator skórki (dodatek albo wbudowana „standard”).
     pub skin: String,
@@ -1198,7 +1198,7 @@ pub struct WindowGeometry {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            language: "pl".into(),
+            language: crate::i18n::SOURCE.into(),
             skin: "standard".into(),
             appearance: AppearanceSettings::default(),
             show_offline: true,
@@ -1270,7 +1270,7 @@ impl Settings {
     pub fn sanitize(&mut self) -> bool {
         let before = self.clone();
         let defaults = Settings::default();
-        if self.language != "pl" {
+        if !crate::i18n::is_language(&self.language) {
             self.language = defaults.language;
         }
         if !is_valid_addon_id(&self.skin) {

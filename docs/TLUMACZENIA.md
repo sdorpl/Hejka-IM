@@ -1,0 +1,89 @@
+# Tłumaczenia
+
+Hejka IM ma na razie tylko język polski, witryna – polski i angielski. Ten plik opisuje, jak pisać teksty,
+żeby dało się je przetłumaczyć, i jak dodać język.
+
+Zasada wspólna: **językiem źródłowym jest polski, a kluczem tłumaczenia – sam polski tekst**. Bez tłumaczenia
+program pokazuje tekst polski, więc nic się nie psuje, gdy katalog jest niepełny. Zmiana polskiego tekstu
+to nowy klucz: stare tłumaczenie wypada przy `update` i trzeba je wpisać od nowa.
+
+## Teksty w programie
+
+| Gdzie | Jak |
+|---|---|
+| Plik HTML okna (`app/ui/*.html`) | Zwykły polski tekst. Treść i atrybuty `title`, `placeholder`, `aria-label`, `alt` tłumaczą się same. Pierwszy skrypt strony to `i18n.js`. |
+| Kod okna (`app/ui/*.js`) | `tr("Zakończ")`, `tr("Nie ma konta {jid}", { jid })` |
+| Rdzeń (`app/src`, `crates/*/src`) | `tr!("Zakończ")`, `tr!("Nie ma konta {jid}", jid = jid)` |
+| Liczby w oknie | `trn(n, "{n} kontakt", "{n} kontakty", "{n} kontaktów")` |
+| Liczby w rdzeniu | `trn!(n, "{n} kontakt", "{n} kontakty", "{n} kontaktów")` |
+| Stała z tekstem w rdzeniu | `tr_mark!("…")` przy definicji, `i18n::tr(stała)` przy użyciu |
+
+- Klucz jest zawsze napisem w cudzysłowie, nie zmienną ani szablonem z `${…}` – inaczej narzędzie go nie znajdzie
+  (pilnuje tego `tools/i18n.py check`).
+- Całe zdanie to jeden tekst z polami `{nazwa}`. Nie sklejamy zdań z kawałków: w innym języku szyk bywa inny.
+- Tłumaczymy tylko teksty programu. Nazwy kontaktów, opisy, wiadomości i komunikaty serwera zostają bez zmian.
+- Nie tłumaczymy wartości zapisywanych do plików, wysyłanych do sieci ani porównywanych w kodzie; tłumaczenie
+  dopiero przy pokazaniu.
+- Wynik `tr()` to zwykły tekst: wstawiamy go przez Lit albo `textContent`.
+- Sortowanie i porównywanie nazw: `localeCompare(b, I18n.language)`.
+- Wzór okna w całości na `tr()`: `app/ui/blocked.js`.
+
+## Katalog języka
+
+`app/lang/<kod>.json`, wbudowany w program:
+
+```json
+{
+  "language": "en",
+  "name": "English",
+  "texts": {
+    "Zakończ": "Quit",
+    "{n} kontakt|{n} kontakty|{n} kontaktów": { "one": "{n} contact", "other": "{n} contacts" }
+  }
+}
+```
+
+Kluczem odmiany są trzy polskie formy złączone `|`, a w tłumaczeniu – kategorie CLDR danego języka
+(`one`, `few`, `many`, `other`…; `other` jest wymagane). Pusty tekst znaczy „jeszcze nie przetłumaczone”.
+Tłumaczenie musi mieć te same pola `{…}` co polski tekst.
+
+## Nowy język w programie
+
+1. `python3 -I tools/i18n.py update en English` – zakłada katalog; to samo polecenie później dopisuje nowe teksty
+   i usuwa nieużywane.
+2. Wpisać tłumaczenia, sprawdzić `python3 -I tools/i18n.py check`.
+3. Dopisać język do `LANGUAGES` (`crates/hejka-core/src/i18n.rs`) i katalog do `CATALOGS` (`app/src/i18n.rs`).
+   Test pilnuje, żeby oba miejsca się zgadzały.
+
+Wybór „Język” w ustawieniach (strona „Ogólne”) pokazuje się sam, gdy języków jest więcej niż jeden. Nowy język
+działa od następnego uruchomienia. Ustawienie z nieznanym językiem wraca do polskiego.
+
+## Sprawdzanie
+
+- `tools/i18n.py report` – ile polskich tekstów w kodzie nie przechodzi jeszcze przez `tr()`.
+- `tools/i18n.py pseudo <plik.json>` – sztuczny język. Uruchomienie z nim, zawsze na osobnym katalogu danych:
+
+  ```sh
+  HEJKA_DATA_DIR=<pusty katalog> HEJKA_TEST_LANG=<plik.json> hejka-im
+  ```
+
+  Tekst bez znaczników sztucznego języka nie przechodzi przez tłumaczenia; dłuższe napisy pokazują, gdzie brakuje
+  miejsca. Bez `HEJKA_DATA_DIR` zmienna jest pomijana.
+
+## Witryna
+
+Źródłem jest polska strona `site/index.html`. Wersje w innych językach składa `site/_jezyki/build.py` (wołany przez
+`tools/build-site.sh`) z plików `site/_jezyki/<kod>.json`; klucz to polski tekst elementu razem ze znacznikami.
+
+- Zmiana treści: poprawić `site/index.html`, uruchomić `python3 -I site/_jezyki/build.py --update`, uzupełnić puste
+  teksty. Brak tłumaczenia przerywa budowę i wypisuje, czego brakuje.
+- Nowy język: plik `site/_jezyki/<kod>.json` z polami `name`, `label` (podpis flagi), `flag` i pustym `texts`, flaga
+  `site/assets/flagi/<flag>.svg`, potem jak wyżej. Odnośniki, flagi i wykrywanie języka dochodzą same.
+- Akapit tylko dla pozostałych języków: `data-poza="pl"`.
+- Poradnik skórek i dokumentacja SDK są tylko po polsku.
+
+## Czego jeszcze nie ma
+
+- Większość tekstów w `app/ui/*.js` i rdzeniu nie przechodzi jeszcze przez `tr()` (`tools/i18n.py report`).
+- Teksty w kodzie Kotlin Androida (powiadomienia usług), w szablonach skórek i w `hejka-omemo`.
+- Dodatki: wtyczka dostaje kod języka w `start.app.language`, ale API nie ma własnych katalogów tłumaczeń.

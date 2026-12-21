@@ -216,8 +216,7 @@
   }
 
   const initial = (name) => (String(name || "?").trim()[0] || "?").toUpperCase();
-  const plural = (n) => (n === 1 ? "kontakt jest dostępny" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)
-    ? "kontakty są dostępne" : "kontaktów jest dostępnych");
+  const available = (n) => trn(n, "{n} kontakt jest dostępny", "{n} kontakty są dostępne", "{n} kontaktów jest dostępnych");
 
   /** Początek wiersza: awatar według ustawień wyglądu (kształt skórki, „Pokazuj awatary”, „Ukryj puste”),
    *  a gdy awatar jest schowany – kropka stanu albo ikona rodzaju jak dotąd (`.ev-fallback`, main.css). */
@@ -304,7 +303,7 @@
             data-initial=${initial(r.name)} aria-hidden="true"
             ${Lit.ref((el) => { if (el && el.dataset.avatarJid !== r.jid) Hejka.fillAvatar(el, r.jid); })}></span>`)}
             <span class="ev-fallback"><span class="status-dot" data-status="available"></span></span></span>
-          <span class="ev-text"><span class="ev-head"><span class="ev-name">${g.rows.length} ${plural(g.rows.length)}</span>
+          <span class="ev-text"><span class="ev-head"><span class="ev-name">${available(g.rows.length)}</span>
             <span class="ev-time">${when(g.rows[0].time)}</span></span>
             <span class="ev-line"><span class="ev-preview">${names.slice(0, 3).join(", ")}${names.length > 3 ? "…" : ""} · „Daj mi znać”</span></span></span>
           <span class="ev-chevron" aria-hidden="true"></span>

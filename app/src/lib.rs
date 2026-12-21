@@ -1,5 +1,8 @@
 //! Hejka IM – aplikacja (Tauri 2). Wejście wspólne dla komputerów i Androida.
 
+#[macro_use]
+extern crate hejka_core;
+
 mod addons;
 mod archive;
 mod auto;
@@ -9,6 +12,7 @@ mod calls;
 mod commands;
 mod devices;
 mod files;
+mod i18n;
 mod impexp;
 #[cfg(target_os = "linux")]
 mod layer_shell;
@@ -132,6 +136,7 @@ pub fn run() {
                 safe_arg,
             ));
             let state = AppState::load(data);
+            i18n::init(&state.settings().language);
             app.manage(addons);
             app.manage(auto::Idle::default());
             app.manage(state);
@@ -168,6 +173,7 @@ pub fn run() {
                 .cloned()
                 .ok_or("brak okna „main” w konfiguracji")?;
             let main = tauri::WebviewWindowBuilder::from_config(app.handle(), &main_conf)?;
+            let main = i18n::with_language(main);
             #[cfg(desktop)]
             let main = if platform::test_phone() {
                 main.initialization_script(platform::TEST_PHONE_SCRIPT)
@@ -306,6 +312,7 @@ pub fn run() {
             news::news_source_remove,
             news::news_refresh,
             news::open_news_sources,
+            i18n::languages,
             commands::settings_get,
             commands::settings_update,
             commands::chat_font_set,

@@ -68,6 +68,8 @@ pub struct SettingsPatch {
     pub show_offline: Option<bool>,
     /// Kontakty sieci z dodatków w osobnej grupie (etap 12a).
     pub net_groups: Option<bool>,
+    /// Język interfejsu – jeden z `hejka_core::i18n::LANGUAGES` (działa po ponownym uruchomieniu).
+    pub language: Option<String>,
     pub skin: Option<String>,
     pub appearance: Option<AppearanceSettings>,
     pub show_descriptions: Option<bool>,
@@ -159,6 +161,12 @@ impl AppState {
         }
         if let Some(v) = patch.net_groups {
             next.net_groups = v;
+        }
+        if let Some(v) = patch.language {
+            if !hejka_core::i18n::is_language(&v) {
+                return Err(tr!("Nieznany język"));
+            }
+            next.language = v;
         }
         if let Some(skin) = patch.skin {
             if !is_valid_addon_id(&skin) {
@@ -591,6 +599,14 @@ mod tests {
             ..Default::default()
         };
         assert!(st.update_settings(bad).is_err());
+        let lang = |v: &str| SettingsPatch {
+            language: Some(v.into()),
+            ..Default::default()
+        };
+        assert_eq!(st.update_settings(lang("pl")).unwrap().language, "pl");
+        for bad in ["", "xx", "PL", "../pl"] {
+            assert!(st.update_settings(lang(bad)).is_err(), "{bad:?}");
+        }
         let again = AppState::load(DataDir::open(&root).unwrap());
         assert!(!again.settings().show_offline);
         assert!(serde_json::from_str::<SettingsPatch>(r#"{"nieznane":1}"#).is_err());
