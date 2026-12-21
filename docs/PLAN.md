@@ -317,6 +317,10 @@ ustawienia: Proxy, Bezpieczeństwo, Skróty klawiaturowe.
   własna ramka okien (szkło Windows 7 w „Srebrnej 7”), układ pasków, grup, zaznaczenia i wiadomości jak we
   wzorze, zastępczy awatar z sylwetką; opis w `docs/ANALIZA.md`. Odstępstwa: bez grafik AQQ (tła, logo, ikony
   stanów z logo).
+- ✅ **„Srebrna 7” 3.0 na wzór Windows 7 Aero** (2026-12-21): ramka Aero (szkło z połyskiem, przyciski okna
+  Windows 7), pasek widoków i zakładki rozmów na szkle, paski jak w Eksploratorze, ikony z paczki Fugue Icons
+  (CC BY 3.0); opis w `docs/ANALIZA.md`. `tools/skin-previews.sh` – okno rozmowy nie jest już czarne (bez
+  `WEBKIT_DISABLE_COMPOSITING_MODE`), stała skala okien, margines cienia ścinany tylko, gdy jest.
 - ✅ **Przezroczysta ramka i kształt awatarów** (2026-12-09): `skin.frame_transparent` – tło `<html>` przezroczyste,
   szkło i zaokrąglenia skórka rysuje na `#frame-bg` (wzór: AQQ-RS, `#sk-frame-bg`; „Srebrna 7” – szkło Windows 7
   z zaokrąglonymi rogami); okna komputera mają przezroczyste tło WebView od utworzenia (Linux – wymaga

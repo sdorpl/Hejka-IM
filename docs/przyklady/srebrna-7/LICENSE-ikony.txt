@@ -1,0 +1,14 @@
+Ikony w katalogu ikony/ (pliki PNG) pochodzą z paczki Fugue Icons:
+
+  Fugue Icons (C) 2013 Yusuke Kamiyamane. All rights reserved.
+  Licencja: Creative Commons Uznanie autorstwa 3.0 (CC BY 3.0)
+  https://creativecommons.org/licenses/by/3.0/
+  https://p.yusukekamiyamane.com/
+
+Wersja 32×32 (powiększenie 2×) z projektu fugue-2x-icons (Chris Billington,
+https://github.com/chrisjbillington/fugue-2x-icons). Pliki zapisano pod nazwami ikon
+Hejka IM (tools/srebrna7-icons.py); state-extended-away.png i state-unknown.png to
+złożenie dwóch ikon Fugue (kula stanu z nakładką minus albo pytajnikiem).
+
+Przyciski ramki okna (ikony/frame-*.svg, ramka/zamknij.svg), arkusz skin.css, szablony
+i dźwięki – rysunek i kod własny Hejka IM (MIT).

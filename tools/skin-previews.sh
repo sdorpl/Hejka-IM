@@ -32,9 +32,12 @@ if [ -z "${HEJKA_PREVIEWS_INNER:-}" ]; then
     exec xvfb-run -a -s "-screen 0 800x700x24" "$0" -b "$bin" "$@"
 fi
 
-export GDK_BACKEND=x11 WEBKIT_DISABLE_COMPOSITING_MODE=1 LIBGL_ALWAYS_SOFTWARE=1 NO_AT_BRIDGE=1
+# Bez WEBKIT_DISABLE_COMPOSITING_MODE: z nim okno rozmowy zostaje czarne (rysuje się tylko ikona tytułu).
+export GDK_BACKEND=x11 LIBGL_ALWAYS_SOFTWARE=1 NO_AT_BRIDGE=1
 X="python3 -I $root/tools/xtest.py"
 work="$(mktemp -d)"
+# Okna w rozmiarze ze wzoru (bez skali programu) – podglądy w stałym rozmiarze.
+export HEJKA_TEST_WINDOW_SCALE=1
 export HEJKA_DATA_DIR="$work/data"
 pid=""
 server_pid=""
@@ -67,8 +70,11 @@ shot() {
     tries=0
     while :; do
         import -window "$WID" "$1"
-        # Cień ramki (skin.frame_shadow) – bez kompozytora margines byłby czarny: podgląd bez niego.
-        [ "$shadow" -gt 0 ] && mogrify -shave "${shadow}x${shadow}" "$1"
+        # Cień ramki (skin.frame_shadow): czarny margines (okno przezroczyste bez kompozytora) – podgląd
+        # bez niego; bez kompozytora program zwykle rysuje ramkę bez cienia i marginesu – wtedy nic nie ścinamy.
+        if [ "$shadow" -gt 0 ] && [ "$(convert "$1" -format '%[fx:p{0,0}.r+p{0,0}.g+p{0,0}.b<0.01]' info:)" = 1 ]; then
+            mogrify -shave "${shadow}x${shadow}" "$1"
+        fi
         [ "$(convert "$1" -format %k info:)" -gt 20 ] && break
         tries=$((tries + 1))
         [ "$tries" -lt 15 ] || fail "$1 – puste okno"

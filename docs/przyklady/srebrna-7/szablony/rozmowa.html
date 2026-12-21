@@ -1,14 +1,18 @@
-<!-- Szkielet okna rozmów (chat-body) na wzór AQQ 7:
-     zakładki nad polem wpisywania, pasek narzędzi pod polem, pasek stanu na dole. -->
+<!-- Szkielet okna rozmów (chat-body) na wzór okien Windows 7: na szkle ramki zakładki rozmów,
+     niżej jasny obszar okna – wiadomości, pole wpisywania, pasek poleceń i pasek stanu. -->
 <div class="sk-rozmowa">
-  <hk-slot name="notices"></hk-slot>
-  <hk-slot name="topic"></hk-slot>
-  <hk-slot name="messages"></hk-slot>
-  <div class="sk-dol">
+  <div class="sk-szklo">
     <hk-slot name="tabs"></hk-slot>
-    <hk-slot name="voice"></hk-slot>
-    <hk-slot name="input"></hk-slot>
-    <hk-slot name="toolbar"></hk-slot>
   </div>
-  <hk-slot name="chatbar"></hk-slot>
+  <div class="sk-klient">
+    <hk-slot name="notices"></hk-slot>
+    <hk-slot name="topic"></hk-slot>
+    <hk-slot name="messages"></hk-slot>
+    <div class="sk-dol">
+      <hk-slot name="voice"></hk-slot>
+      <hk-slot name="input"></hk-slot>
+      <hk-slot name="toolbar"></hk-slot>
+    </div>
+    <hk-slot name="chatbar"></hk-slot>
+  </div>
 </div>

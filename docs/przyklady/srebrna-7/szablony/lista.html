@@ -1,14 +1,19 @@
-<!-- Szkielet okna głównego (list-body) na wzór AQQ 7. -->
+<!-- Szkielet okna głównego (list-body) na wzór okna Eksploratora Windows 7: na szkle ramki pasek
+     widoków (jak pasek adresu), niżej jasny obszar okna – menu, karta konta (jak panel szczegółów),
+     lista i pasek stanu. -->
 <div class="sk-okno">
-  <div class="sk-gora">
-    <hk-slot name="menu"></hk-slot>
+  <div class="sk-szklo">
     <hk-slot name="views"></hk-slot>
-    <hk-slot name="account"></hk-slot>
   </div>
-  <hk-slot name="notices"></hk-slot>
-  <hk-slot name="auth"></hk-slot>
-  <hk-slot name="list"></hk-slot>
-  <hk-slot name="rooms"></hk-slot>
-  <hk-slot name="seek"></hk-slot>
-  <hk-slot name="statusbar"></hk-slot>
+  <div class="sk-klient">
+    <hk-slot name="menu"></hk-slot>
+    <hk-slot name="account"></hk-slot>
+    <hk-slot name="notices"></hk-slot>
+    <hk-slot name="auth"></hk-slot>
+    <hk-slot name="list"></hk-slot>
+    <hk-slot name="rooms"></hk-slot>
+    <hk-slot name="events"></hk-slot>
+    <hk-slot name="seek"></hk-slot>
+    <hk-slot name="statusbar"></hk-slot>
+  </div>
 </div>

@@ -1,48 +1,52 @@
-/* Skórka „Srebrna 7” 2.0 dla Hejka IM – na wzór kompozycji AQQ 7 z AQQ 3.0.2.82.
-   Wzór: zrzuty oryginalnego AQQ (AQQ-RS screenshots/aqq-orig/AQQ7/) i kolory z plików kompozycji;
-   wszystko rysowane w CSS, bez grafik AQQ. Części programu tylko z kontraktu skórek v1, klasy własne –
-   z przedrostkiem sk-.
+/* Skórka „Srebrna 7” 3.0 dla Hejka IM – na wzór okien Windows 7 (Aero) i kompozycji AQQ 7 z AQQ 3.0.2.82.
+   Ramka, paski i przyciski rysowane w CSS (bez grafik Windows i AQQ); ikony – paczka Fugue Icons
+   (Yusuke Kamiyamane, CC BY 3.0, LICENSE-ikony.txt), przyciski ramki – rysunek własny (ikony/frame-*.svg,
+   ramka/zamknij.svg). Części programu tylko z kontraktu skórek v1, klasy własne – z przedrostkiem sk-.
 
-   Układ jak w AQQ 7:
-   - ramka okna jak szkło Windows 7: srebrzysto-błękitna tafla z ciemną belką tytułu, wokół treści cienka
-     jasna i ciemna linia;
-   - pod tytułem pasek z kwadratowymi przyciskami w ramkach; karta konta w jasnej ramce;
-   - grupy: trójkąt, granatowa nazwa z licznikiem i linia do prawej krawędzi; kontakt zaznaczony –
-     błękitne pole w ramce z identyfikatorem i awatarem po prawej;
-   - rozmowa: wiadomości na jasnym, chłodnym tle, awatar w ramce, nadawca na niebiesko, czas przy treści;
-     zakładki nad polem wpisywania, pasek narzędzi i pasek stanu z przegródkami. */
+   Układ jak w oknach Windows 7:
+   - ramka Aero: szkło 8 px z połyskiem i smugami, zaokrąglone rogi, ciemny tytuł w jasnej poświacie,
+     przyciski okna zwisające z górnej krawędzi (Zamknij – czerwony, szeroki);
+   - szkło wchodzi w okno (jak pasek adresu Eksploratora): w oknie głównym pasek widoków, w oknie rozmów
+     zakładki rozmów; niżej jasny obszar okna w cienkiej ciemnej linii;
+   - okno główne: menu i karta konta jak pasek poleceń i panel szczegółów Eksploratora, grupy jak grupy
+     Eksploratora (granatowa nazwa i linia), wskazanie i zaznaczenie w błękitnej ramce, pasek stanu u dołu;
+   - okno rozmów: wiadomości na bieli, pasek poleceń z kolorowymi ikonami między wiadomościami a polem
+     wpisywania, pasek stanu z przegródkami. */
 
 :root {
   color-scheme: light;
-  /* szkło ramki */
-  --sk-glass-top: #cdd9e5;
-  --sk-glass-mid: #b6c6d6;
-  --sk-glass-bot: #a8b9ca;
-  --sk-glass-edge: #3b4550;
-  --sk-glass-light: #eef3f7;
-  --sk-glass-inner: #4b525a;
-  /* paski okien */
-  --sk-bar-top: #e4ebf5;
-  --sk-bar-bot: #d3deec;
-  --sk-bar-line: #a6b2c1;
-  --sk-bar-light: #f6f9fd;
-  /* przyciski */
-  --sk-btn-border: #a1a9b4;
-  --sk-btn-top: #fafbfd;
-  --sk-btn-bot: #e3e9f1;
+  /* szkło ramki (Aero, odcień „Niebo” przygaszony do srebra) */
+  --sk-glass-top: #bdd4ee;
+  --sk-glass-mid: #95b8e0;
+  --sk-glass-bot: #86abd6;
+  --sk-glass-edge: rgba(0, 0, 0, 0.72);
+  --sk-client-edge: rgba(24, 38, 56, 0.62);
+  /* pasek poleceń i panel szczegółów Eksploratora */
+  --sk-cmd-top: #f5f9fd;
+  --sk-cmd-mid: #e8eff8;
+  --sk-cmd-bot: #dbe5f2;
+  --sk-cmd-line: #a0afc3;
+  --sk-cmd-fg: #1e395b;
+  --sk-pane-top: #f9fbfe;
+  --sk-pane-bot: #e3ebf6;
+  --sk-bar-light: #ffffff;
+  --sk-bar-line: #a0afc3;
   /* wskazanie i zaznaczenie (Windows 7) */
-  --sk-hot-top: #f3f8fe;
-  --sk-hot-bot: #e1eefc;
+  --sk-hot-top: #fafbfd;
+  --sk-hot-bot: #ebf3fd;
   --sk-hot-border: #b8d6fb;
-  --sk-sel-top: #dfecf9;
+  --sk-sel-top: #dcebfc;
   --sk-sel-bot: #c1dbfc;
-  --sk-sel-border: #7da2ce;
+  --sk-sel-border: #84acdd;
+  /* przyciski Windows 7 */
+  --sk-btn-border: #707070;
+  --sk-btn-hot-border: #3c7fb1;
   /* tekst */
-  --sk-group-fg: #1e329b;
-  --sk-group-line: #8793c0;
+  --sk-group-fg: #1e3287;
+  --sk-group-line: #c5cfe0;
   --sk-nick-in: #0066d3;
-  --sk-nick-out: #1e329b;
-  --sk-desc: #8a8a8a;
+  --sk-nick-out: #1e3287;
+  --sk-desc: #6d6d6d;
   --sk-time: #7a8594;
   scrollbar-color: #b9c3cf #f0f3f7;
   scrollbar-width: thin;
@@ -51,102 +55,176 @@
 .link { color: #0066cc; text-decoration: none; overflow-wrap: anywhere; }
 .link:hover { text-decoration: underline; }
 
-/* ---------------------------------------------------------------- ramka okna (skin.frame)
-   Szkło Windows 7: tafla 6 px wokół okna, belka 26 px z ciemnym tytułem w jasnej poświacie; treść
-   oddziela jasna i ciemna linia (wzór: ramka AQQ 7). */
+/* ---------------------------------------------------------------- ramka okna Aero (skin.frame)
+   Szkło: gradient w odcieniu nieba, jasny połysk u góry i ukośne smugi jak w Windows 7; zewnętrzna
+   ciemna linia i wewnętrzna jasna. Bez przezroczystości (brak kompozytora) to samo na tle <html>. */
 
 html[data-hk-frame] {
-  padding: 26px 6px 6px;
+  padding: 26px 8px 8px;
   border-color: var(--sk-glass-edge);
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.55) 0, rgba(255, 255, 255, 0) 13px),
-    linear-gradient(180deg, var(--sk-glass-top) 0, var(--sk-glass-mid) 40px, var(--sk-glass-bot) 100%);
+    linear-gradient(180deg, rgba(255, 255, 255, 0.6) 0, rgba(255, 255, 255, 0.12) 22px, rgba(255, 255, 255, 0) 23px),
+    linear-gradient(112deg, rgba(255, 255, 255, 0) 0 18%, rgba(255, 255, 255, 0.22) 22%, rgba(255, 255, 255, 0) 27%,
+      rgba(255, 255, 255, 0) 52%, rgba(255, 255, 255, 0.16) 57%, rgba(255, 255, 255, 0) 63%, rgba(255, 255, 255, 0) 100%),
+    linear-gradient(180deg, var(--sk-glass-top) 0, var(--sk-glass-mid) 60px, var(--sk-glass-bot) 100%);
 }
 html[data-hk-frame][data-hk-active="false"] {
-  border-color: #6d7782;
-  background: linear-gradient(180deg, #e2e8ee 0, #d3dbe3 40px, #cbd4dd 100%);
+  border-color: rgba(0, 0, 0, 0.45);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.5) 0, rgba(255, 255, 255, 0) 23px),
+    linear-gradient(180deg, #e0e8f1 0, #d2dde9 60px, #cbd7e4 100%);
 }
 html[data-hk-frame][data-hk-maximized] { padding: 26px 0 0; }
-/* Szkło przezroczyste (skin.frame_transparent): tafla na #frame-bg, przez nią widać to, co za oknem;
-   górne rogi zaokrąglone jak w Windows 7. Tło <html> wyżej zostaje na wypadek okna bez przezroczystości. */
+/* Szkło przezroczyste (skin.frame_transparent): tafla na #frame-bg, przez nią widać to, co za oknem. */
 #frame-bg {
   border: 1px solid var(--sk-glass-edge);
-  border-radius: 7px 7px 0 0;
+  border-radius: 7px 7px 4px 4px;
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.5) 0, rgba(255, 255, 255, 0) 13px),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.55) 0, rgba(255, 255, 255, 0.1) 22px, rgba(255, 255, 255, 0) 23px),
+    linear-gradient(112deg, rgba(255, 255, 255, 0) 0 18%, rgba(255, 255, 255, 0.24) 22%, rgba(255, 255, 255, 0) 27%,
+      rgba(255, 255, 255, 0) 52%, rgba(255, 255, 255, 0.18) 57%, rgba(255, 255, 255, 0) 63%, rgba(255, 255, 255, 0) 100%),
     linear-gradient(180deg,
-      color-mix(in srgb, var(--sk-glass-top) 80%, transparent) 0,
-      color-mix(in srgb, var(--sk-glass-mid) 70%, transparent) 40px,
-      color-mix(in srgb, var(--sk-glass-bot) 76%, transparent) 100%);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45), 0 2px 10px rgba(0, 0, 0, 0.55);
+      color-mix(in srgb, var(--sk-glass-top) 72%, transparent) 0,
+      color-mix(in srgb, var(--sk-glass-mid) 66%, transparent) 60px,
+      color-mix(in srgb, var(--sk-glass-bot) 74%, transparent) 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.55), 0 3px 12px rgba(0, 0, 0, 0.55);
 }
 html[data-hk-active="false"] #frame-bg {
-  border-color: #6d7782;
-  background: linear-gradient(180deg, rgba(226, 232, 238, 0.82) 0, rgba(211, 219, 227, 0.76) 40px, rgba(203, 212, 221, 0.76) 100%);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45), 0 1px 6px rgba(0, 0, 0, 0.35);
+  border-color: rgba(0, 0, 0, 0.45);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.45) 0, rgba(255, 255, 255, 0) 23px),
+    linear-gradient(180deg, rgba(224, 232, 241, 0.7) 0, rgba(210, 221, 233, 0.62) 60px, rgba(203, 215, 228, 0.66) 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.5), 0 2px 8px rgba(0, 0, 0, 0.35);
 }
 html[data-hk-maximized] #frame-bg { border-width: 0; border-radius: 0; }
+
+/* Obszar okna: cienka ciemna linia z jasną obwódką od strony szkła. W oknach ze szkieletem (lista,
+   rozmowa) linię ma dopiero .sk-klient – górna część okna (.sk-szklo) leży na szkle. */
 html[data-hk-frame] body {
   box-sizing: border-box;
-  border: 1px solid var(--sk-glass-inner);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.6);
+  border: 1px solid var(--sk-client-edge);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.55);
 }
 html[data-hk-frame][data-hk-maximized] body { border-width: 1px 0 0; box-shadow: none; }
+html[data-hk-frame][data-hk-skeleton] body { border: 0; box-shadow: none; background: transparent; }
 
 #titlebar {
-  gap: 5px;
-  padding-left: 7px;
+  gap: 6px;
+  padding-left: 9px;
   background: transparent;
   border-bottom: 0;
-  color: #15191e;
+  color: #000000;
   font-size: 12px;
 }
 #titlebar-title {
   font-weight: normal;
-  text-shadow: 0 0 6px rgba(255, 255, 255, 0.95), 0 0 2px rgba(255, 255, 255, 0.95);
+  text-shadow: 0 0 8px #ffffff, 0 0 4px #ffffff, 0 0 2px rgba(255, 255, 255, 0.9);
 }
-html[data-hk-active="false"] #titlebar { color: #5e6873; }
-#titlebar-buttons { align-self: flex-start; gap: 1px; padding-right: 2px; }
-#titlebar-buttons button {
-  width: 27px;
-  height: 19px;
-  border: 1px solid rgba(59, 69, 80, 0.55);
+html[data-hk-active="false"] #titlebar { color: #3d4650; }
+
+/* Przyciski okna Windows 7: zwisają z górnej krawędzi, wspólna ramka z zaokrąglonym dołem, szklane;
+   „Zamknij” szerszy i czerwony (w nieaktywnym oknie szklany). Znaczki białe z ciemnym obrysem. */
+#titlebar-buttons {
+  align-self: flex-start;
+  gap: 0;
+  margin-right: 4px;
+  border: 1px solid rgba(0, 0, 0, 0.62);
   border-top: 0;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.15) 50%, rgba(160, 178, 196, 0.35) 51%, rgba(255, 255, 255, 0.3) 100%);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45);
-  color: #2c3540;
+  border-radius: 0 0 5px 5px;
+  overflow: hidden;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.45);
 }
-#titlebar-min { border-radius: 0 0 0 4px; }
-#titlebar-close { width: 44px; border-radius: 0 0 4px 0; }
-#titlebar-buttons button:only-child { border-radius: 0 0 4px 4px; }
-#titlebar-buttons button::before { width: 10px; height: 10px; }
+html[data-hk-maximized] #titlebar-buttons { margin-right: 2px; }
+#titlebar-buttons button {
+  width: 26px;
+  height: 19px;
+  border: 0;
+  border-left: 1px solid rgba(0, 0, 0, 0.45);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.3) 48%, rgba(255, 255, 255, 0.06) 50%, rgba(255, 255, 255, 0.32) 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.5);
+}
+#titlebar-buttons button:first-child { border-left: 0; }
+#titlebar-buttons button::before { width: 12px; height: 12px; }
 #titlebar-buttons button:hover {
-  background: linear-gradient(180deg, #eaf4ff 0%, #b9d6f4 50%, #94bde8 51%, #cfe6fb 100%);
-  color: #0b2a4a;
+  background:
+    radial-gradient(ellipse 80% 70% at 50% 100%, rgba(120, 220, 255, 0.95) 0%, rgba(120, 220, 255, 0) 100%),
+    linear-gradient(180deg, #dff0fc 0%, #b9daf4 48%, #84b8e5 50%, #9dd3f7 100%);
+}
+#titlebar-buttons button:active {
+  background: linear-gradient(180deg, #a7c5e2 0%, #7aa6d2 48%, #4f86c0 50%, #6eb0e6 100%);
+}
+#titlebar-close { width: 45px; }
+html[data-hk-active="true"] #titlebar-close, html:not([data-hk-active]) #titlebar-close {
+  background:
+    radial-gradient(ellipse 70% 60% at 50% 100%, rgba(255, 170, 120, 0.7) 0%, rgba(255, 170, 120, 0) 100%),
+    linear-gradient(180deg, #e8a99b 0%, #d4705d 48%, #c2422b 50%, #cf5a3e 100%);
 }
 #titlebar-close:hover {
-  background: linear-gradient(180deg, #f0a597 0%, #d9533c 50%, #c03b22 51%, #e87b62 100%) !important;
-  border-color: #6b1d12;
+  background:
+    radial-gradient(ellipse 80% 70% at 50% 100%, rgba(255, 210, 120, 0.95) 0%, rgba(255, 210, 120, 0) 100%),
+    linear-gradient(180deg, #f5b9a8 0%, #e8705a 48%, #d8381e 50%, #ee6a3e 100%) !important;
   color: #ffffff !important;
 }
+#titlebar-close:active { background: linear-gradient(180deg, #c98270 0%, #b4432f 48%, #9a2610 50%, #b9452a 100%) !important; }
+/* Znaczek „Zamknij” – własny rysunek (ikona close skórki jest szara, do menu i zakładek). */
+#titlebar-close::before {
+  background: url("ramka/zamknij.svg") center / contain no-repeat !important;
+  -webkit-mask: none !important;
+  mask: none !important;
+}
 
-/* ---------------------------------------------------------------- menu */
+/* ---------------------------------------------------------------- szkło wewnątrz okna i obszar okna */
+
+.sk-okno, .sk-rozmowa {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  color: #000000;
+}
+.sk-szklo { flex: none; display: flex; flex-direction: column; }
+.sk-klient {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+}
+/* Z ramką skórki: szkło przezroczyste, obszar okna w linii jak w Windows 7. */
+html[data-hk-frame] .sk-szklo { background: transparent; }
+html[data-hk-frame] .sk-klient {
+  border: 1px solid var(--sk-client-edge);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.55);
+}
+html[data-hk-frame][data-hk-maximized] .sk-klient { border-width: 1px 0 0; box-shadow: none; }
+/* Bez ramki skórki (ramka systemu, telefon): górny pas jak pasek poleceń. */
+html:not([data-hk-frame]) .sk-szklo {
+  background: linear-gradient(180deg, var(--sk-cmd-top) 0%, var(--sk-cmd-mid) 50%, var(--sk-cmd-bot) 100%);
+  border-bottom: 1px solid var(--sk-cmd-line);
+}
+
+/* ---------------------------------------------------------------- menu (pasek menu Eksploratora) */
 
 #menubar {
-  background: linear-gradient(180deg, var(--sk-bar-light) 0%, var(--sk-bar-top) 100%);
-  border-bottom: 1px solid #c3cdd9;
+  background: linear-gradient(180deg, var(--sk-cmd-top) 0%, var(--sk-cmd-mid) 100%);
+  border-bottom: 1px solid #d5dfeb;
 }
-.menu-title { font-size: 12px; color: #1b1b1b; border: 1px solid transparent; border-radius: 2px; }
+.menu-title { font-size: 12px; color: #000000; border: 1px solid transparent; border-radius: 3px; }
 .menu-title:hover, .menu.open .menu-title {
-  color: #000000;
   border-color: var(--sk-hot-border);
   background: linear-gradient(180deg, var(--sk-hot-top) 0%, var(--sk-hot-bot) 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.7);
+}
+.menu.open .menu-title {
+  border-color: #84acdd;
+  background: linear-gradient(180deg, #e4eef9 0%, #c9ddf3 100%);
 }
 
-/* Menu jak w AQQ 7: jasne, pas ikon po lewej oddzielony linią, wskazanie w błękitnej ramce. */
+/* Menu Windows 7: jasne, pas ikon po lewej oddzielony linią, wskazanie w błękitnej ramce. */
 .menu-items, .popup, #compact-menu {
   background:
-    linear-gradient(90deg, #f1f1f1 0, #f1f1f1 27px, #e2e3e3 27px, #e2e3e3 28px, #ffffff 28px, #ffffff 29px, #fbfbfb 29px);
+    linear-gradient(90deg, #f1f1f1 0, #f1f1f1 27px, #e2e3e3 27px, #e2e3e3 28px, #ffffff 28px, #ffffff 29px, #f0f0f0 29px);
   border: 1px solid #979797;
   border-radius: 0;
   box-shadow: 2px 2px 3px rgba(0, 0, 0, 0.28);
@@ -169,78 +247,80 @@ html[data-hk-active="false"] #titlebar { color: #5e6873; }
   border-bottom: 1px solid #ffffff;
 }
 
-/* ---------------------------------------------------------------- góra okna głównego */
+/* ---------------------------------------------------------------- pasek widoków na szkle */
 
-.sk-okno {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  min-height: 0;
-  background: #ffffff;
-  color: #000000;
+.sk-okno .sk-szklo #tabs {
+  height: 36px;
+  padding: 3px 2px 4px;
+  gap: 2px;
+  background: none;
+  border: 0;
 }
-.sk-gora { flex: none; background: #ffffff; }
-
-/* Pasek widoków: kwadratowe przyciski w ramkach na błękitnoszarym pasku (wzór: pasek AQQ 7). */
-.sk-gora #tabs {
-  height: 37px;
-  padding: 3px 4px 4px;
-  gap: 3px;
-  background: linear-gradient(180deg, #d8e3f1 0%, #d3dfee 100%);
-  border-bottom: 1px solid #a2aab5;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
-}
-.sk-gora #tabs button {
-  width: 31px;
+.sk-okno .sk-szklo #tabs button {
+  width: 32px;
   height: 29px;
   padding: 0;
-  border: 1px solid var(--sk-btn-border);
-  border-radius: 2px;
-  background: linear-gradient(180deg, var(--sk-btn-top) 0%, #f2f5fa 45%, var(--sk-btn-bot) 100%);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.8);
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: none;
 }
-.sk-gora #tabs button img { width: 22px; height: 22px; }
-.sk-gora #tabs button:hover {
-  border-color: #3c7fb1;
-  background: linear-gradient(180deg, #eaf6fd 0%, #d9f0fc 45%, #bee6fd 100%);
+.sk-okno .sk-szklo #tabs button img { width: 22px; height: 22px; }
+/* Przycisk na szkle: przy wskazaniu jaśnieje (biały połysk w ciemnej linii), wciśnięty – ciemniejszy. */
+.sk-okno .sk-szklo #tabs button:hover {
+  border-color: rgba(0, 0, 0, 0.42);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0.42) 50%, rgba(255, 255, 255, 0.18) 51%, rgba(255, 255, 255, 0.5) 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.7);
 }
-.sk-gora #tabs button.active {
-  border-color: #2c628b;
-  background: linear-gradient(180deg, #e5f4fc 0%, #c4e5f6 45%, #98d1ef 100%);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25);
+.sk-okno .sk-szklo #tabs button.active {
+  border-color: rgba(0, 0, 0, 0.5);
+  background: linear-gradient(180deg, rgba(160, 196, 232, 0.65) 0%, rgba(190, 216, 242, 0.55) 50%, rgba(140, 186, 232, 0.6) 51%, rgba(200, 228, 252, 0.7) 100%);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.3), 0 0 0 1px rgba(255, 255, 255, 0.45);
+}
+html:not([data-hk-frame]) .sk-okno .sk-szklo #tabs button:hover {
+  border-color: #a8bed9;
+  background: linear-gradient(180deg, #fbfdff 0%, #e5eef9 100%);
+}
+html:not([data-hk-frame]) .sk-okno .sk-szklo #tabs button.active {
+  border-color: #84acdd;
+  background: linear-gradient(180deg, #dcebfc 0%, #c1dbfc 100%);
 }
 
 #compact-btn {
-  border: 1px solid var(--sk-btn-border);
-  border-radius: 2px;
-  background: linear-gradient(180deg, var(--sk-btn-top) 0%, var(--sk-btn-bot) 100%);
-  color: #1b1b1b;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: none;
+  color: var(--sk-cmd-fg);
 }
-#compact-btn:hover, #compact-btn[aria-expanded="true"] { border-color: #3c7fb1; }
-.compact-tabs { background: linear-gradient(180deg, var(--sk-bar-top) 0%, var(--sk-bar-bot) 100%); border-bottom: 1px solid var(--sk-bar-line); }
-.compact-tabs button { color: #1b1b1b; border-radius: 2px 2px 0 0; }
+#compact-btn:hover, #compact-btn[aria-expanded="true"] {
+  border-color: rgba(0, 0, 0, 0.42);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0.4) 100%);
+}
+.compact-tabs { background: linear-gradient(180deg, var(--sk-cmd-top) 0%, var(--sk-cmd-bot) 100%); border-bottom: 1px solid var(--sk-cmd-line); }
+.compact-tabs button { color: var(--sk-cmd-fg); border-radius: 3px 3px 0 0; }
 .compact-tabs button.active { background: #ffffff; color: #000000; }
 
-/* Karta konta: jasnoszare pole w ramce, duży awatar, nazwa szara (wzór: AQQ 7, Contacts/User.htm). */
+/* Karta konta jak panel szczegółów Eksploratora: jasny gradient, obrazek w białej ramce z cieniem. */
 #me.card {
-  gap: 8px;
-  margin: 5px 5px 3px;
-  padding: 3px;
-  background: linear-gradient(180deg, #fbfbfb 0%, #f2f3f4 100%);
-  border: 1px solid #cfd6de;
-  border-radius: 3px;
-  box-shadow: inset 0 0 0 1px #ffffff;
+  gap: 9px;
+  margin: 0;
+  padding: 6px 8px;
+  background: linear-gradient(180deg, var(--sk-pane-top) 0%, var(--sk-pane-bot) 100%);
+  border: 0;
+  border-bottom: 1px solid #c5d2e3;
+  border-radius: 0;
+  box-shadow: none;
 }
-#me.card:hover { border-color: #a9bed6; }
+#me.card:hover { background: linear-gradient(180deg, #fbfdff 0%, #e8f0fa 100%); }
 #me .avatar {
   width: 40px;
   height: 40px;
-  border: 1px solid #c9d1da;
-  border-radius: 1px;
+  border: 2px solid #ffffff;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px #9fb0c6, 1px 2px 3px rgba(0, 0, 0, 0.25);
 }
-.me-name { font-size: 13px; font-weight: normal; color: #6d6d6d; }
-.me-state { font-size: 11px; color: #8a8a8a; }
-.me-account { font-size: 11px; color: #6d6d6d; }
+.me-name { font-size: 13px; font-weight: normal; color: var(--sk-cmd-fg); }
+.me-state { font-size: 11px; color: #5a6b80; }
+.me-account { font-size: 11px; color: #5a6b80; }
 .me-resources { color: #0066cc; }
 
 /* ---------------------------------------------------------------- lista kontaktów */
@@ -264,20 +344,21 @@ html[data-hk-active="false"] #titlebar { color: #5e6873; }
   font-size: 0;
   cursor: pointer;
 }
-/* trójkąt zamiast „-”/„+”: rozwinięta – w dół w prawo, zwinięta – w prawo (wzór: Down.png/Up.png) */
+/* Trójkąty jak w drzewie Windows 7: rozwinięta – pełny ciemny trójkąt w dół w prawo, zwinięta – pusty
+   szary trójkąt w prawo (rysunek własny w data:). */
 .sk-grupa .group-toggle::before {
   content: "";
   display: block;
-  width: 0;
-  height: 0;
+  width: 9px;
+  height: 9px;
   margin: 0 auto;
-  border-style: solid;
-  border-width: 0 0 6px 6px;
-  border-color: transparent transparent #4a4a4a transparent;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9'%3E%3Cpath d='M7.5 1.5V7.5H1.5Z' fill='%23595959' stroke='%23262626' stroke-width='0.8' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 .sk-grupa .group-toggle[data-sk-switch="+"]::before {
-  border-width: 4px 0 4px 5px;
-  border-color: transparent transparent transparent #6b6b6b;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9'%3E%3Cpath d='M2.5 0.8 6.5 4.5 2.5 8.2Z' fill='%23ffffff' stroke='%23a6a6a6' stroke-width='0.9' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+.sk-grupa:hover .group-toggle[data-sk-switch="+"]::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9'%3E%3Cpath d='M2.5 0.8 6.5 4.5 2.5 8.2Z' fill='%23ffffff' stroke='%231cc4f7' stroke-width='0.9' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 .sk-grupa .group-name {
   flex: none;
@@ -295,14 +376,14 @@ html[data-hk-active="false"] #titlebar { color: #5e6873; }
   min-width: 10px;
   height: 1px;
   margin-left: 4px;
-  background: var(--sk-group-line);
+  background: linear-gradient(90deg, var(--sk-group-line) 0%, var(--sk-group-line) 60%, rgba(197, 207, 224, 0.15) 100%);
   cursor: pointer;
 }
 .sk-grupa-vis {
   flex: none;
   width: 7px;
   height: 7px;
-  border: 1px solid var(--sk-group-line);
+  border: 1px solid #a9b6cc;
   border-radius: 50%;
   background: #ffffff;
   cursor: pointer;
@@ -317,18 +398,20 @@ html[data-hk-active="false"] #titlebar { color: #5e6873; }
   padding: 2px 4px 3px;
   margin: 0 0 1px;
   border: 1px solid transparent;
-  border-radius: 2px;
+  border-radius: 3px;
 }
 .contact.sk-kontakt:hover {
   background: linear-gradient(180deg, var(--sk-hot-top) 0%, var(--sk-hot-bot) 100%);
   border-color: var(--sk-hot-border);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.6);
 }
 .contact.selected.sk-kontakt,
 .contact.sk-kontakt-wybrany {
   background: linear-gradient(180deg, var(--sk-sel-top) 0%, var(--sk-sel-bot) 100%);
   border-color: var(--sk-sel-border);
-  box-shadow: inset 0 1px 0 #ebf4fd;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.5);
 }
+.contact.selected.sk-kontakt:hover { border-color: #7da2ce; background: linear-gradient(180deg, #dcebfc 0%, #b6d3f8 100%); }
 .sk-kontakt .status-dot { flex: none; margin-top: 4px; }
 .sk-kontakt .contact-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .sk-kontakt .contact-name { font-size: 13.5px; font-weight: normal; color: #000000; line-height: 1.3; }
@@ -351,8 +434,9 @@ html[data-hk-active="false"] #titlebar { color: #5e6873; }
   width: 32px;
   height: 32px;
   margin: 1px 0;
-  border: 1px solid #b4c3d4;
-  border-radius: 1px;
+  border: 2px solid #ffffff;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px #9fb0c6;
 }
 
 .tooltip {
@@ -363,20 +447,23 @@ html[data-hk-active="false"] #titlebar { color: #5e6873; }
   box-shadow: 1px 1px 3px rgba(0, 0, 0, 0.3);
 }
 
-#seek { background: linear-gradient(180deg, var(--sk-bar-top) 0%, var(--sk-bar-bot) 100%); border-top: 1px solid var(--sk-bar-line); }
-#seek input { background: #ffffff; color: #000000; border: 1px solid #abadb3; border-top-color: #707070; border-radius: 2px; }
-#seek input:focus { border-color: #3d7bad; outline: none; }
+/* Pole „Znajdź” jak pole wyszukiwania Windows 7. */
+#seek { background: linear-gradient(180deg, var(--sk-pane-top) 0%, var(--sk-pane-bot) 100%); border-top: 1px solid #c5d2e3; }
+#seek input { background: #ffffff; color: #000000; border: 1px solid; border-color: #abadb3 #dbdfe6 #e3e9ef #e2e3ea; border-radius: 2px; }
+#seek input:hover { border-color: #5794bf #b7d5ea #c7e2f1 #c5daed; }
+#seek input:focus { border-color: #3d7bad #a4c9e3 #b7d9ed #b5cfe7; outline: none; }
 
 /* ---------------------------------------------------------------- pasek stanu okna głównego */
 
+/* Pasek stanu jak panel szczegółów Eksploratora Windows 7. */
 #statusbar {
-  min-height: 27px;
+  min-height: 28px;
   padding: 2px 5px;
-  background: linear-gradient(180deg, #e7edf5 0%, #d6e1ef 100%);
-  border-top: 1px solid var(--sk-bar-line);
-  box-shadow: inset 0 1px 0 var(--sk-bar-light);
+  background: linear-gradient(180deg, var(--sk-pane-top) 0%, var(--sk-pane-bot) 100%);
+  border-top: 1px solid #c5d2e3;
+  box-shadow: inset 0 1px 0 #ffffff;
 }
-.account-state { border: 1px solid transparent; border-radius: 2px; padding: 2px 4px; color: #1b1b1b; }
+.account-state { border: 1px solid transparent; border-radius: 3px; padding: 2px 4px; color: var(--sk-cmd-fg); }
 .account-state:hover {
   border-color: var(--sk-hot-border);
   background: linear-gradient(180deg, var(--sk-hot-top) 0%, var(--sk-hot-bot) 100%);
@@ -394,29 +481,26 @@ html[data-hk-active="false"] #titlebar { color: #5e6873; }
   border-color: #3c7fb1;
   background: linear-gradient(180deg, #eaf6fd 0%, #d9f0fc 49%, #bee6fd 50%, #a7d9f5 100%);
 }
+.button:active:not(:disabled) {
+  border-color: #2c628b;
+  background: linear-gradient(180deg, #e5f4fc 0%, #c4e5f6 49%, #98d1ef 50%, #68b3db 100%);
+  box-shadow: inset 1px 1px 1px rgba(0, 0, 0, 0.3);
+}
 
 /* ---------------------------------------------------------------- okno rozmów */
 
-.sk-rozmowa {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  min-height: 0;
-  background: #ffffff;
-  color: #000000;
-}
 .sk-rozmowa #middle { flex: 1; min-height: 0; }
 
 #room-head {
-  background: linear-gradient(180deg, var(--sk-bar-top) 0%, var(--sk-bar-bot) 100%);
+  background: linear-gradient(180deg, var(--sk-pane-top) 0%, var(--sk-pane-bot) 100%);
   color: var(--sk-group-fg);
-  border-bottom: 1px solid var(--sk-bar-line);
+  border-bottom: 1px solid #c5d2e3;
 }
 #occupants { background: #ffffff; border-left: 1px solid var(--sk-bar-line); }
 #occupants-head {
-  background: linear-gradient(180deg, var(--sk-bar-top) 0%, var(--sk-bar-bot) 100%);
+  background: linear-gradient(180deg, var(--sk-pane-top) 0%, var(--sk-pane-bot) 100%);
   color: var(--sk-group-fg);
-  border-bottom: 1px solid var(--sk-bar-line);
+  border-bottom: 1px solid #c5d2e3;
 }
 #occupant-list li { margin: 1px 2px; border: 1px solid transparent; border-radius: 2px; color: #000000; }
 #occupant-list li:hover { border-color: var(--sk-hot-border); background: var(--sk-hot-bot); }
@@ -489,89 +573,112 @@ html[data-hk-active="false"] #titlebar { color: #5e6873; }
 .msg.system .msg-body { flex: 1; color: #6b7a8c; font-weight: normal; }
 .msg.system .msg-body::before { content: none; }
 
-/* Dół okna rozmów: zakładki nad polem, pole, pasek narzędzi (wzór: AQQ 7). */
+/* Zakładki rozmów na szkle (jak karty w oknach Windows 7): nieaktywne – szklane, aktywna – jasna,
+   łączy się z obszarem okna. Przycisk listy zakładek – szklany. */
+.sk-rozmowa .sk-szklo #tabs {
+  height: 27px;
+  padding: 3px 4px 0;
+  gap: 2px;
+  background: none;
+  border: 0;
+  position: relative;
+  z-index: 1;
+  margin-bottom: -1px;
+}
+html:not([data-hk-frame]) .sk-rozmowa .sk-szklo #tabs { margin-bottom: -1px; }
+.sk-rozmowa .sk-szklo #tab-strip { gap: 2px; align-items: flex-end; }
+.sk-rozmowa .sk-szklo #tab-list {
+  order: -1;
+  width: 22px;
+  height: 20px;
+  margin: 0 3px 2px 0;
+  align-self: center;
+  border: 1px solid rgba(0, 0, 0, 0.42);
+  border-radius: 3px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.7) 0%, rgba(255, 255, 255, 0.35) 50%, rgba(255, 255, 255, 0.15) 51%, rgba(255, 255, 255, 0.45) 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.6);
+  color: var(--sk-cmd-fg);
+}
+.sk-rozmowa .sk-szklo #tab-list:hover { background: linear-gradient(180deg, #eaf6fd 0%, #bee6fd 100%); }
+.sk-rozmowa .sk-szklo .tab {
+  width: auto;
+  height: 24px;
+  max-width: 180px;
+  padding: 0 8px;
+  border: 1px solid rgba(0, 0, 0, 0.42);
+  border-bottom: 0;
+  border-radius: 4px 4px 0 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.6) 0%, rgba(255, 255, 255, 0.28) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75), inset 1px 0 0 rgba(255, 255, 255, 0.4), inset -1px 0 0 rgba(255, 255, 255, 0.4);
+  color: #000000;
+}
+.sk-rozmowa .sk-szklo .tab:hover:not(.active) { background: linear-gradient(180deg, rgba(255, 255, 255, 0.85) 0%, rgba(214, 236, 252, 0.6) 100%); }
+.sk-rozmowa .sk-szklo .tab.active {
+  height: 25px;
+  background: linear-gradient(180deg, #ffffff 0%, #f4f8fc 100%);
+  border-color: var(--sk-client-edge);
+  box-shadow: inset 0 1px 0 #ffffff;
+  color: #000000;
+  font-weight: normal;
+}
+.sk-rozmowa .sk-szklo .tab.unread .tab-name { color: #c2410c; font-weight: bold; }
+.sk-rozmowa .sk-szklo .tab-close { color: #6d7886; }
+.sk-rozmowa .sk-szklo .tab-close:hover { color: #c2422b; }
+
+/* Dół okna rozmów: pasek poleceń Eksploratora z kolorowymi ikonami, pod nim pole wpisywania. */
 .sk-dol {
   flex: none;
   display: flex;
   flex-direction: column;
-  height: 128px;
+  height: 112px;
   background: #ffffff;
-  border-top: 1px solid #9aa6b5;
 }
-.sk-dol #tabs {
-  height: 27px;
-  padding: 3px 4px 0;
-  gap: 2px;
-  background: linear-gradient(180deg, #e3eaf4 0%, #d7e2f0 100%);
-  border-bottom: 1px solid #a5b1bf;
-  box-shadow: inset 0 1px 0 var(--sk-bar-light);
-}
-.sk-dol #tab-list {
-  width: 20px;
-  height: 20px;
-  margin: 0 3px 2px 0;
-  align-self: center;
-  border: 1px solid var(--sk-btn-border);
-  border-radius: 2px;
-  background: linear-gradient(180deg, var(--sk-btn-top) 0%, var(--sk-btn-bot) 100%);
-  color: #2c4a70;
-}
-.sk-dol #tab-list:hover { border-color: #3c7fb1; }
-.sk-dol #tab-list { order: -1; }
-.sk-dol .tab {
-  width: auto;
-  max-width: 170px;
-  padding: 0 7px;
-  margin-bottom: -1px;
-  border: 1px solid transparent;
-  border-bottom: 0;
-  border-radius: 2px 2px 0 0;
-  background: none;
-  color: #1b1b1b;
-}
-.sk-dol .tab:hover:not(.active) {
-  border-color: #b5c1cf;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.9) 0%, rgba(255, 255, 255, 0.4) 100%);
-}
-.sk-dol .tab.active {
+.sk-dol #toolbar { order: -1; }
+.sk-dol #input {
+  flex: 1;
+  min-height: 0;
+  padding: 5px 6px;
   background: #ffffff;
-  border-color: #a5b1bf;
   color: #000000;
-  font-weight: normal;
 }
-.sk-dol #input { flex: 1; min-height: 0; padding: 5px 6px; background: #ffffff; color: #000000; }
 
 #toolbar {
-  height: 25px;
+  height: 27px;
   padding: 2px 4px;
-  background: linear-gradient(180deg, #e3eaf4 0%, #d6e1ef 100%);
-  border-top: 1px solid #b6c2d0;
-  box-shadow: inset 0 1px 0 var(--sk-bar-light);
+  background: linear-gradient(180deg, var(--sk-cmd-top) 0%, var(--sk-cmd-mid) 50%, var(--sk-cmd-bot) 100%);
+  border-top: 1px solid var(--sk-cmd-line);
+  border-bottom: 1px solid var(--sk-cmd-line);
+  box-shadow: inset 0 1px 0 #ffffff;
 }
 #toolbar button {
-  color: #1b1b1b;
+  color: var(--sk-cmd-fg);
   border: 1px solid transparent;
-  border-radius: 2px;
-  font-size: 11px;
+  border-radius: 3px;
+  font-size: 12px;
 }
 #toolbar button:hover {
-  border-color: #3c7fb1;
-  background: linear-gradient(180deg, #eaf6fd 0%, #d9f0fc 49%, #bee6fd 50%, #a7d9f5 100%);
+  border-color: #a8bed9;
+  background: linear-gradient(180deg, #fbfdff 0%, #e5eef9 49%, #d9e6f6 50%, #e7f0fb 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.8);
 }
-#toolbar button:active { border-color: #2c628b; background: #c4e5f6; }
+#toolbar button:active, #toolbar button[aria-pressed="true"] {
+  border-color: #7a96bc;
+  background: linear-gradient(180deg, #d7e4f4 0%, #c3d6ee 100%);
+  box-shadow: inset 1px 1px 2px rgba(0, 0, 0, 0.2);
+}
 
-/* Pasek stanu rozmowy: przegródki z ciemną i jasną kreską (wzór: pasek stanu AQQ 7). */
+/* Pasek stanu rozmowy: panel Windows 7 z przegródkami. */
 #chatbar {
   height: 23px;
   padding: 0 6px;
   gap: 8px;
-  background: linear-gradient(180deg, #e7edf5 0%, #d8e2ef 100%);
-  border-top: 1px solid var(--sk-bar-line);
-  box-shadow: inset 0 1px 0 var(--sk-bar-light);
-  color: #1b1b1b;
+  background: linear-gradient(180deg, var(--sk-pane-top) 0%, var(--sk-pane-bot) 100%);
+  border-top: 1px solid #c5d2e3;
+  box-shadow: inset 0 1px 0 #ffffff;
+  color: var(--sk-cmd-fg);
   font-size: 11.5px;
 }
-#chatbar > * + * { padding-left: 8px; box-shadow: -1px 0 0 #ffffff, -2px 0 0 #b3bfcd; }
+#chatbar > * + * { padding-left: 8px; box-shadow: -1px 0 0 #ffffff, -2px 0 0 #c0ccdb; }
 #typing:empty { display: none; }
 
 .emots-tabs button.active, .emots-grid button:hover,
@@ -623,8 +730,8 @@ html[data-hk-active="false"] #titlebar { color: #5e6873; }
   .menu-title { font-size: 14px; padding: 8px 12px; }
   .menu-items button, .popup button { padding: 10px 14px; }
 
-  .sk-gora #tabs { height: 50px; }
-  .sk-gora #tabs button { width: 44px; height: 40px; }
+  .sk-okno .sk-szklo #tabs { height: 50px; }
+  .sk-okno .sk-szklo #tabs button { width: 44px; height: 40px; }
   #me.card { padding: 8px; margin: 8px; gap: 10px; border-radius: 6px; }
   #me .avatar { width: 46px; height: 46px; }
   .me-name { font-size: 16px; }
@@ -659,8 +766,9 @@ html[data-hk-active="false"] #titlebar { color: #5e6873; }
   .sk-wiad-kolumna .msg-who { font-size: 14px; }
   .msg-time { font-size: 12px; }
 
-  .sk-dol { height: 164px; }
-  .sk-dol #tabs { height: 38px; }
+  .sk-dol { height: 140px; }
+  .sk-rozmowa .sk-szklo #tabs { height: 40px; }
+  .sk-rozmowa .sk-szklo .tab { height: 36px; }
   #toolbar { height: 40px; }
   #toolbar button { padding: 0 12px; border-radius: 6px; }
 }
