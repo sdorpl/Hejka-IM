@@ -1045,6 +1045,7 @@ pub fn plugin_view_event(
     menu: Option<u32>,
     order: Option<Vec<String>>,
     tab: Option<u32>,
+    section: Option<u32>,
     file: Option<serde_json::Value>,
     remove: Option<bool>,
 ) -> Result<(), String> {
@@ -1058,9 +1059,10 @@ pub fn plugin_view_event(
         data["field"] = serde_json::Value::String(f);
     }
     // Od 0.9.20: przełącznik w wierszu (`value`), pozycja menu „⋮” (`menu`), nowa kolejność
-    // (`order`), zakładka podstrony (`tab`) – sesja sprawdza je z treścią widoku; tu tylko
+    // (`order`), zakładka podstrony (`tab`), dział (`section`) – sesja sprawdza je z treścią widoku; tu tylko
     // kształt i rozmiar.
-    view_event_extra(&mut data, value, menu, order, tab)?;
+    view_event_extra(&mut data, value, menu, order)?;
+    view_event_place(&mut data, tab, section)?;
     // Plik wybrany w oknie (pole obrazka, przycisk z `file`): rozmiar i typ po zawartości – tu, żeby
     // okno pokazało błąd; sesja sprawdza jeszcze rodzaj i limit z treści widoku.
     if let Some(f) = file {
@@ -1110,7 +1112,6 @@ fn view_event_extra(
     value: Option<String>,
     menu: Option<u32>,
     order: Option<Vec<String>>,
-    tab: Option<u32>,
 ) -> Result<(), String> {
     let bad = || "Nieprawidłowe działanie widoku".to_string();
     if let Some(v) = value {
@@ -1133,11 +1134,22 @@ fn view_event_extra(
         }
         data["order"] = serde_json::json!(o);
     }
-    if let Some(t) = tab {
-        if t >= 64 {
-            return Err(bad());
+    Ok(())
+}
+
+/// Miejsce w widoku wybrane w oknie: numer zakładki podstrony albo działu.
+fn view_event_place(
+    data: &mut serde_json::Value,
+    tab: Option<u32>,
+    section: Option<u32>,
+) -> Result<(), String> {
+    for (key, n) in [("tab", tab), ("section", section)] {
+        if let Some(n) = n {
+            if n >= 64 {
+                return Err("Nieprawidłowe działanie widoku".into());
+            }
+            data[key] = serde_json::json!(n);
         }
-        data["tab"] = serde_json::json!(t);
     }
     Ok(())
 }
@@ -1230,19 +1242,20 @@ mod tests {
             Some("1".into()),
             Some(3),
             Some(vec!["a".into(), "b".into()]),
-            Some(2),
         )
         .unwrap();
+        view_event_place(&mut d, Some(2), Some(1)).unwrap();
         assert_eq!(
             d,
-            serde_json::json!({ "view": "v", "value": "1", "menu": 3, "order": ["a", "b"], "tab": 2 })
+            serde_json::json!({ "view": "v", "value": "1", "menu": 3, "order": ["a", "b"], "tab": 2, "section": 1 })
         );
-        assert!(view_event_extra(&mut d, Some("x".repeat(17)), None, None, None).is_err());
-        assert!(view_event_extra(&mut d, None, Some(64), None, None).is_err());
-        assert!(view_event_extra(&mut d, None, None, Some(vec![String::new()]), None).is_err());
-        assert!(view_event_extra(&mut d, None, None, None, Some(64)).is_err());
+        assert!(view_event_extra(&mut d, Some("x".repeat(17)), None, None).is_err());
+        assert!(view_event_extra(&mut d, None, Some(64), None).is_err());
+        assert!(view_event_extra(&mut d, None, None, Some(vec![String::new()])).is_err());
+        assert!(view_event_place(&mut d, Some(64), None).is_err());
+        assert!(view_event_place(&mut d, None, Some(64)).is_err());
         let many = vec!["a".to_string(); hejka_wasm::session::VIEW_MAX_ITEMS + 1];
-        assert!(view_event_extra(&mut d, None, None, Some(many), None).is_err());
+        assert!(view_event_extra(&mut d, None, None, Some(many)).is_err());
     }
 
     fn gg() -> (String, bool, Protocol) {

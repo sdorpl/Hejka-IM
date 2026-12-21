@@ -1101,8 +1101,8 @@ pola `options`/`check`/`send`/`multiline`/`description`; 64 bloki, 32 pola, 8 p�
 
 **Dodatek Discord (2026-12-21):** okno serwera przeniesione na te widoki – dodatek 1.22.0, gałąź `ui-api` w
 `../Hejka-Discord` (5a5ab30); program przed 0.9.20 dostaje okno z 1.21.0. Niesprawdzone: prawdziwe konto, telefon,
-Windows. Do decyzji użytkownika: zdarzenie o zmianie działu (dziś rzadsze działy pobiera przycisk „Pokaż”), hook
-w nagłówku okna (`header`).
+Windows. Działy pobierają dane po otwarciu (`section`). Własny układ nagłówka
+okna dla skórek – punkt E9.
 
 **Zasady wspólne dla całego podrozdziału.** Decyzja z API 3 zostaje: **treść deklaratywna, bez HTML i skryptów
 wtyczki** – program składa okno z bloków sprawdzonych w rdzeniu, Lit wstawia dane jako tekst. Każde nowe pole jest
@@ -1127,6 +1127,8 @@ tylko ze zmiennych `--hk-*`.
   (`[{title, blocks}]`, do 8 zakładek; bloki wszystkich zakładek liczą się do limitu bloków widoku). Komputer:
   okruszki „‹ Role / Redakcja” i zakładki; telefon: poziom K1 z rzędem zakładek przyklejonym u góry. „‹” wysyła
   `view-event` z `action: "back"`, zmiana zakładki – `tab` (numer). Podmiana treści tym samym `view` jak dziś.
+  Od 2026-12-21 (zgoda użytkownika) także zmiana działu strony głównej – `section` (numer od 0; pierwszy dział jest
+  otwarty od początku, więc bez zdarzenia), żeby wtyczka pobierała dane działu dopiero po jego otwarciu.
   Zastępuje drugi widok typu `server-edit` (mniej zakładek okna, limit 4 widoków przestaje przeszkadzać).
 - ✅ **A3 – pasek niezapisanych zmian (P3):** blok `fields` z `commit: "bar"` – zmiany pól bez `send` zbierane w oknie
   (stan `typed` już jest w `stateOf()`), pływający pasek „Masz niezapisane zmiany (N) – Cofnij / Zapisz zmiany”
@@ -1285,6 +1287,13 @@ te same zasady bezpieczeństwa: bez skryptów, ścisły podzbiór HTML i CSS spr
   kontrakt i to, że widok używa tylko zadeklarowanych części, stanów, hooków i zmiennych; `hejka-ui` (D3) daje typy
   z nazwami z kontraktu. Przewodnik: co wystawiać (kolory i odstępy – zawsze; hooki – dla powtarzalnych wierszy
   i nagłówków), jak zmieniać wersję kontraktu bez psucia skórek.
+- ☐ **E9 – własny układ nagłówka okna** (wpis na polecenie użytkownika 2026-12-21, na później; żadna obecna skórka
+  tego nie potrzebuje): `header` widoku przyjmuje opcjonalne `hook`, `markers`, `part`, `state` i `vars` z kontraktu,
+  jak element listy. Skórka może wtedy ułożyć górę okna po swojemu, np. w oknie serwera Discorda baner w tle, na nim
+  ikona, pod spodem nazwa i liczba osób online. Znaczniki `title` i `subtitle` oraz miejsce `image` wypełnia program;
+  bez szablonu nagłówek wygląda jak dziś. Zakres: `hejka-wasm/src/session/views.rs` (walidacja i test),
+  `plugin-view.js` (`header()` – komputer i telefon), `WTYCZKI.md` i `hejka-ui` w SDK, w dodatku Discord hook
+  `server-header` i część `server-card`. Bardzo szeroki obrazek (baner) to osobne pole – liczy się do limitu obrazków.
 - **Testy:** walidacja kontraktu (każde pole, przestrzeń nazw, limity), skórka z częścią dla wtyczki (CSS spoza
   części – ostrzeżenie, szablon bez wymaganego znacznika – odmowa, wartości ze znakami ucieczki – także `{{`
   w danych sieci), `vars` z niedozwoloną wartością – odrzucone, okno bez skórki i ze skórką (zrzuty komputer

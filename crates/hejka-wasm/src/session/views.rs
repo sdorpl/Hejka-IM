@@ -266,6 +266,8 @@ pub struct View {
     back: bool,
     /// Liczba zakładek podstrony (`tabs`) – okno może wysłać `tab` z numerem.
     tabs: usize,
+    /// Liczba działów (bloki `section`) – okno może wysłać `section` z numerem.
+    sections: usize,
     /// Blok uprawnień → (dozwolone wartości, pozycje).
     perms: HashMap<String, (&'static [&'static str], HashSet<String>)>,
     /// Pola koloru, liczby i przedziału: nazwa → postać wartości.
@@ -1309,6 +1311,7 @@ impl View {
         } else {
             Vec::new()
         };
+        cx.v.sections = out.iter().filter(|b| b["kind"] == "section").count();
         let back = line(args, "back", MAX_VIEW_GROUP);
         let mut view = json!({ "view": id, "title": title, "blocks": out });
         if !back.is_empty() {
@@ -1348,7 +1351,8 @@ impl View {
     }
 
     /// Działanie z okna → dane `view-event`. Okno podaje `values` i jedno z: `field` (pole z
-    /// `send`), `action` (przycisk, od 0.9.20 też `save` i `back`), `tab` (zakładka), `block` + `item` (wybór elementu),
+    /// `send`), `action` (przycisk, od 0.9.20 też `save` i `back`), `tab` (zakładka), `section` (dział),
+    /// `block` + `item` (wybór elementu),
     /// `block` + `item` + `value` (przełącznik w wierszu), `block` + `item` + `menu` (pozycja menu
     /// „⋮” – do wtyczki jako `action` z numerem), `block` + `order` (nowa kolejność).
     pub fn event(&self, id: &str, data: &Value) -> Result<Value, String> {
@@ -1374,8 +1378,8 @@ impl View {
         let has = |k: &str| data.get(k).is_some_and(|x| !x.is_null());
         let only = |keys: &[&str]| {
             [
-                "field", "action", "item", "value", "menu", "order", "block", "tab", "file",
-                "remove",
+                "field", "action", "item", "value", "menu", "order", "block", "tab", "section",
+                "file", "remove",
             ]
             .iter()
             .all(|k| keys.contains(k) || !has(k))
@@ -1424,16 +1428,22 @@ impl View {
             ev["field"] = json!(f);
             return Ok(ev);
         }
-        if has("tab") {
-            if !only(&["tab"]) {
+        for (key, count, what) in [
+            ("tab", self.tabs, "zakładka spoza widoku"),
+            ("section", self.sections, "dział spoza widoku"),
+        ] {
+            if !has(key) {
+                continue;
+            }
+            if !only(&[key]) {
                 return bad();
             }
             let n = data
-                .get("tab")
+                .get(key)
                 .and_then(Value::as_u64)
-                .filter(|n| *n < self.tabs as u64)
-                .ok_or("zakładka spoza widoku")?;
-            ev["tab"] = json!(n);
+                .filter(|n| *n < count as u64)
+                .ok_or(what)?;
+            ev[key] = json!(n);
             return Ok(ev);
         }
         if has("order") {
@@ -1987,6 +1997,25 @@ mod api3_views2 {
             assert_eq!(v.event("s", &ev).is_ok(), ok, "{ev}");
         }
         assert_eq!(v.event("s", &json!({ "tab": 1 })).unwrap()["tab"], 1);
+        assert!(v.event("s", &json!({ "section": 0 })).is_err());
+        // Działy strony głównej: numer w granicach, jedno działanie naraz.
+        let main = view(
+            json!([{ "kind": "text", "text": "a" }, { "kind": "section", "title": "A" },
+            { "kind": "section", "title": "B" }]),
+        )
+        .unwrap();
+        assert_eq!(
+            main.event("s", &json!({ "section": 1 })).unwrap()["section"],
+            1
+        );
+        for bad in [
+            json!({ "section": 2 }),
+            json!({ "section": -1 }),
+            json!({ "section": "B" }),
+            json!({ "section": 0, "action": "back" }),
+        ] {
+            assert!(main.event("s", &bad).is_err(), "{bad}");
+        }
         // Zwykły widok: bez powrotu i zakładek, a okno nie dostaje nowych pól.
         let plain = view(json!([{ "kind": "text", "text": "a" }])).unwrap();
         assert!(plain.view.get("back").is_none() && plain.view.get("tabs").is_none());
