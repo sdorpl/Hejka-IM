@@ -84,3 +84,7 @@ body.call-window { margin: 0; height: 100vh; overflow: hidden; color: var(--hk-f
 .mobile .call-volume { display: none; }
 .mobile .call-top { max-width: calc(100% - 160px); }
 .mobile #local-video, .mobile #local-frame { width: 30%; min-width: 0; max-width: 140px; aspect-ratio: 3 / 4; }
+/* Propozycja zapasowego serwera TURN po nieudanym połączeniu (zgoda użytkownika). */
+.call-retry { margin: 0 20px 8px; color: var(--hk-muted); font-size: 13px; text-align: center; }
+.call-retry b { color: var(--hk-fg); }
+.call-retry-button .call-circle { width: 60px; height: 60px; margin: 0; color: #fff; background: linear-gradient(180deg, #2da44e, #1a7f37); }

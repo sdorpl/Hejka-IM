@@ -66,6 +66,9 @@ pub struct CallInfo {
     pub video: bool,
     pub incoming: bool,
     pub state: CallState,
+    /// Rozmowa ponowiona za zgodą użytkownika przez zapasowy serwer TURN.
+    #[serde(skip)]
+    relay: bool,
     #[serde(skip)]
     call: u32,
     #[serde(skip)]
@@ -164,6 +167,7 @@ pub fn on_event(app: &AppHandle, account: u32, ev: Event) {
                 video,
                 incoming: true,
                 state: CallState::Ringing,
+                relay: false,
                 call,
                 ready: false,
                 queue: VecDeque::new(),
@@ -196,11 +200,20 @@ pub fn on_event(app: &AppHandle, account: u32, ev: Event) {
         }
         Event::CallServers { call, servers } if current_of(app, account, call) => {
             let media = app.state::<AppState>().settings().media;
-            let servers = merge_servers(&media, servers);
+            let relay = lock(&app.state::<Calls>().current)
+                .as_ref()
+                .is_some_and(|c| c.relay);
+            let servers = merge_servers(&media, servers, relay);
             let reachable = hejka_xmpp::has_stun(&servers);
+            // Zapasowy TURN do zaproponowania po nieudanej rozmowie (nazwa serwera do pytania).
+            let fallback = (!relay)
+                .then(|| hejka_core::settings::parse_ice_url(&media.fallback_turn.url))
+                .flatten()
+                .map(|u| u.host);
             to_window(
                 app,
-                json!({ "kind": "servers", "servers": servers, "reachable": reachable }),
+                json!({ "kind": "servers", "servers": servers, "reachable": reachable,
+                        "fallback": fallback, "relay": relay }),
             );
         }
         Event::CallEnded { call, reason } if current_of(app, account, call) => {
@@ -210,11 +223,13 @@ pub fn on_event(app: &AppHandle, account: u32, ev: Event) {
     }
 }
 
-/// Serwery rozmowy: najpierw własne z ustawień, potem z serwera konta albo DNS; gdy żadne nie jest
-/// STUN/TURN ([`hejka_xmpp::has_stun`]) i zapas jest włączony – publiczny STUN.
+/// Serwery rozmowy: (w rozmowie ponowionej za zgodą – `relay` – najpierw zapasowy TURN), własne
+/// z ustawień, potem z serwera konta albo DNS; gdy żadne nie jest STUN/TURN
+/// ([`hejka_xmpp::has_stun`]) i zapas jest włączony – publiczny STUN.
 fn merge_servers(
     media: &hejka_core::settings::MediaSettings,
     found: Vec<hejka_xmpp::IceServer>,
+    relay: bool,
 ) -> Vec<hejka_xmpp::IceServer> {
     use hejka_core::settings::{FALLBACK_STUN, parse_ice_url};
     let to_ice = |url: &str, user: &str, pass: &str| {
@@ -231,10 +246,17 @@ fn merge_servers(
             }
         })
     };
-    let mut out: Vec<hejka_xmpp::IceServer> = media
-        .ice_servers
-        .iter()
-        .filter_map(|e| to_ice(&e.url, &e.username, &e.password))
+    let fallback = &media.fallback_turn;
+    let mut out: Vec<hejka_xmpp::IceServer> = relay
+        .then(|| to_ice(&fallback.url, &fallback.username, &fallback.password))
+        .flatten()
+        .into_iter()
+        .chain(
+            media
+                .ice_servers
+                .iter()
+                .filter_map(|e| to_ice(&e.url, &e.username, &e.password)),
+        )
         .collect();
     for s in found {
         if !out.contains(&s) {
@@ -406,7 +428,9 @@ pub async fn call_start(
     account: u32,
     jid: String,
     video: bool,
+    relay: Option<bool>,
 ) -> Result<u64, String> {
+    let relay = relay.unwrap_or(false);
     let state = app.state::<AppState>();
     let account_id = crate::net::account_id(&state, account)?;
     // Sieć wtyczki – tylko z funkcją `calls` (sygnalizację przenosi wtyczka, media – to okno).
@@ -430,6 +454,7 @@ pub async fn call_start(
             video,
             incoming: false,
             state: CallState::Ringing,
+            relay,
             call: OUT_BASE | (id as u32 & 0x7fff_ffff),
             ready: false,
             queue: VecDeque::new(),
@@ -893,6 +918,7 @@ mod tests {
             video: false,
             incoming: false,
             state: CallState::Ringing,
+            relay: false,
             call: OUT_BASE | 3,
             ready: true,
             queue: VecDeque::new(),
@@ -959,7 +985,7 @@ mod ice_tests {
             }],
             ..Default::default()
         };
-        let out = merge_servers(&m, vec![server("stun", "s.example.org")]);
+        let out = merge_servers(&m, vec![server("stun", "s.example.org")], false);
         assert_eq!(out.len(), 2);
         assert_eq!(out[0].kind, "turn");
         assert_eq!(out[0].username.as_deref(), Some("u"));
@@ -969,16 +995,37 @@ mod ice_tests {
     #[test]
     fn fallback_only_without_stun() {
         let m = MediaSettings::default();
-        let out = merge_servers(&m, Vec::new());
+        let out = merge_servers(&m, Vec::new(), false);
         assert_eq!(out.len(), 1);
         assert_eq!(out[0].host, "stun.l.google.com");
         assert!(has_stun(&out));
-        let out = merge_servers(&m, vec![server("stun", "s.example.org")]);
+        let out = merge_servers(&m, vec![server("stun", "s.example.org")], false);
         assert_eq!(out.len(), 1);
         let m = MediaSettings {
             fallback_stun: false,
             ..Default::default()
         };
-        assert!(!has_stun(&merge_servers(&m, Vec::new())));
+        assert!(!has_stun(&merge_servers(&m, Vec::new(), false)));
+    }
+
+    #[test]
+    fn fallback_turn_only_after_consent() {
+        let m = MediaSettings {
+            fallback_turn: IceEntry {
+                url: "turn:relay.example.org:3478".into(),
+                username: "u".into(),
+                password: "p".into(),
+            },
+            ..Default::default()
+        };
+        let found = vec![server("stun", "s.example.org")];
+        assert!(
+            merge_servers(&m, found.clone(), false)
+                .iter()
+                .all(|s| s.host != "relay.example.org")
+        );
+        let out = merge_servers(&m, found, true);
+        assert_eq!(out[0].host, "relay.example.org");
+        assert_eq!(out[0].password.as_deref(), Some("p"));
     }
 }

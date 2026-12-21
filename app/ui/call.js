@@ -65,8 +65,13 @@ function draw() {
     ${ended ? nothing : html`<label class="call-volume" title="Głośność rozmówcy"><span class="call-volume-icon" aria-hidden="true"
         ${Lit.ref((el) => { if (el) el.style.setProperty("--call-icon", "var(--hk-icon-sound)"); })}></span>
       <input type="range" min="0" max="100" .value=${String(ui.volume)} aria-label="Głośność rozmówcy" @input=${setVolume}></label>`}
+    ${ended && view.retry ? html`<p class="call-retry">Możesz spróbować ponownie przez zapasowy serwer TURN
+      <b>${view.fallback}</b>. Dźwięk i obraz (zaszyfrowane) przejdą wtedy przez ten serwer, a jego właściciel zobaczy,
+      że rozmawiasz i z jakiego adresu.</p>` : nothing}
     <footer class="call-controls">${ended
-      ? button({ cls: "call-close", icon: "close", label: "Zamknij", onClick: () => appWindow.close() })
+      ? html`${view.retry ? button({ cls: "call-retry-button", icon: "call", label: "Połącz przez zapasowy serwer",
+          title: `Zadzwoń ponownie przez ${view.fallback}`, onClick: retryRelay }) : nothing}
+        ${button({ cls: "call-close", icon: "close", label: "Zamknij", onClick: () => appWindow.close() })}`
       : html`
         ${button({ icon: ui.muted ? "mic-off" : "microphone", label: ui.muted ? "Wyciszony" : "Mikrofon",
           title: ui.muted ? "Włącz mikrofon" : "Wycisz mikrofon", pressed: ui.muted, onClick: toggleMute })}
@@ -270,6 +275,7 @@ function showFrame(ev) {
 async function handle(ev) {
   if (view.ended) return;
   if (ev.kind === "native-frame") { showFrame(ev); return; }
+  if (ev.kind === "servers") view.fallback = typeof ev.fallback === "string" ? ev.fallback.slice(0, 120) : "";
   if (ev.kind === "servers" && ev.reachable === false) {
     notice("Brak serwera STUN/TURN – rozmowa połączy się tylko w tej samej sieci. Serwer można dodać w ustawieniach „Kamera i mikrofon”.");
   }
@@ -379,6 +385,8 @@ async function start() {
 function finish(reason, hangup) {
   if (view.ended) return;
   view.ended = true;
+  // Nieudane zestawienie (nie odrzucenie ani rozłączenie) – propozycja zapasowego TURN, gdy jest w ustawieniach.
+  view.retry = Boolean(hangup && view.fallback && view.call && /^Błąd połączenia/.test(reason || ""));
   if (hangup && view.call) invoke("call_hangup", { id: view.call.id }).catch(() => {});
   if (view.pc) view.pc.close();
   if (view.local) view.local.getTracks().forEach((t) => t.stop());
@@ -386,6 +394,20 @@ function finish(reason, hangup) {
   for (const id of ["#remote-video", "#local-video", "#remote-frame", "#local-frame"]) $(id).hidden = true;
   ui.status = `${reason || "Zakończono."}${view.started && ui.time ? `\nCzas rozmowy: ${ui.time}` : ""}`;
   draw();
+}
+
+/** Zgoda użytkownika: ta sama rozmowa jeszcze raz, z zapasowym serwerem TURN (okno od nowa). */
+async function retryRelay() {
+  const c = view.call;
+  view.retry = false;
+  draw();
+  try {
+    await invoke("call_start", { account: c.account, jid: c.jid, video: Boolean(c.video), relay: true });
+    location.reload();
+  } catch (e) {
+    ui.status = `${ui.status}\n${e.message || e}`;
+    draw();
+  }
 }
 
 function hangup() {

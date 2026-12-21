@@ -879,6 +879,9 @@ pub struct MediaSettings {
     pub ice_servers: Vec<IceEntry>,
     /// Gdy żadne źródło nie dało STUN/TURN – publiczny STUN [`FALLBACK_STUN`].
     pub fallback_stun: bool,
+    /// Zapasowy serwer TURN: używany tylko po nieudanej rozmowie i za zgodą użytkownika
+    /// (ponowne połączenie przez ten serwer). Pusty adres – brak.
+    pub fallback_turn: IceEntry,
 }
 
 impl Default for MediaSettings {
@@ -889,6 +892,7 @@ impl Default for MediaSettings {
             camera: String::new(),
             ice_servers: Vec::new(),
             fallback_stun: true,
+            fallback_turn: IceEntry::default(),
         }
     }
 }
@@ -1019,6 +1023,15 @@ impl MediaSettings {
             }
         }
         self.ice_servers = list;
+        let t = &self.fallback_turn;
+        self.fallback_turn = match parse_ice_url(&t.url) {
+            Some(u) if u.kind != "stun" => IceEntry {
+                url: t.url.trim().to_owned(),
+                username: clean(&t.username),
+                password: clean(&t.password),
+            },
+            _ => IceEntry::default(),
+        };
     }
 }
 
@@ -1682,6 +1695,25 @@ mod tests {
         assert_eq!(s.media.ice_servers.len(), 1);
         assert_eq!(s.media.ice_servers[0].url, "turn:x.org");
         assert_eq!(s.media.ice_servers[0].password, "");
+    }
+
+    #[test]
+    fn fallback_turn_must_be_turn() {
+        let mut s = Settings::default();
+        s.media.fallback_turn = IceEntry {
+            url: "stun:x.org".into(),
+            username: "u".into(),
+            password: "p".into(),
+        };
+        s.media.sanitize();
+        assert_eq!(s.media.fallback_turn, IceEntry::default());
+        s.media.fallback_turn = IceEntry {
+            url: "turns:x.org:443".into(),
+            username: "u".into(),
+            password: "p".into(),
+        };
+        s.media.sanitize();
+        assert_eq!(s.media.fallback_turn.url, "turns:x.org:443");
     }
 
     #[test]

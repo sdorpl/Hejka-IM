@@ -347,6 +347,10 @@
           aria-label="Własne serwery STUN/TURN"></textarea>
         <label class="check"><input type="checkbox" id="media-fallback"> Gdy nie ma innego serwera, użyj
           publicznego STUN Google (<code>stun.l.google.com</code>)</label>
+        <p class="help">Zapasowy serwer TURN – używany tylko wtedy, gdy rozmowa nie zestawi się inaczej, i tylko po
+          Twojej zgodzie w oknie rozmowy. Format jak wyżej, np. <code>turn:turn.example.org:3478 jan tajne</code>.</p>
+        <input type="text" id="media-fallback-turn" spellcheck="false" autocomplete="off"
+          aria-label="Zapasowy serwer TURN">
       </fieldset>
       <p id="media-status" class="help" aria-live="polite"></p>
     </section>

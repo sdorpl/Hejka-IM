@@ -149,6 +149,10 @@ function renderMedia() {
       .map((e) => [e.url, e.username, e.password].filter(Boolean).join(" ")).join("\n");
   }
   $("#media-fallback").checked = m.fallback_stun !== false;
+  if (document.activeElement !== $("#media-fallback-turn")) {
+    const t = m.fallback_turn || {};
+    $("#media-fallback-turn").value = [t.url, t.username, t.password].filter(Boolean).join(" ");
+  }
   for (const sel of document.querySelectorAll(".media-device")) {
     const kind = sel.dataset.kind;
     const cur = view.draft.media[kind] || "";
@@ -306,6 +310,10 @@ document.querySelectorAll(".media-device").forEach((sel) => sel.addEventListener
 $("#media-ice").addEventListener("input", (ev) => {
   view.draft.media.ice_servers = ev.target.value.split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 8)
     .map((l) => { const [url, username = "", password = ""] = l.split(/\s+/); return { url, username, password }; });
+});
+$("#media-fallback-turn").addEventListener("input", (ev) => {
+  const [url = "", username = "", password = ""] = ev.target.value.trim().split(/\s+/);
+  view.draft.media.fallback_turn = { url, username, password };
 });
 $("#media-fallback").addEventListener("change", (ev) => { view.draft.media.fallback_stun = ev.target.checked; });
 $("#media-mic-test").addEventListener("click", () => (media.running === "microphone" ? stopMediaTest() : startMediaTest("microphone")));

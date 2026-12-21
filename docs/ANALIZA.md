@@ -2468,6 +2468,12 @@ Zestawienie formularzy i tekstów (`TFRMTRANSFERS.dfm`, `TFRMDELIVERYTYPE.dfm`, 
   serwerami konta i DNS; zapasowy publiczny STUN Google (`media.fallback_stun`, domyślnie włączony) tylko
   wtedy, gdy żadne źródło nie dało STUN/TURN (`hejka_xmpp::has_stun`) – wtedy Google zna adres IP
   użytkownika; brak STUN/TURN mimo to – okno rozmowy ostrzega, że połączy się tylko w sieci lokalnej.
+  Zapasowy serwer TURN (2026-12-21, `media.fallback_turn`): nie wbudowany (publiczne TURN wymagają konta
+  albo są tylko do testów – brak wiarygodnego bez klucza), wpisuje go użytkownik; okno rozmowy proponuje go
+  wyłącznie po nieudanym zestawieniu („Błąd połączenia…”), z nazwą serwera i informacją, że ruch przejdzie przez
+  niego – dopiero przycisk „Połącz przez zapasowy serwer” (zgoda) dzwoni ponownie (`call_start` z `relay`),
+  a rdzeń stawia ten TURN na początku listy. Diagnoza 2026-12-21: rozmowa wi-fi ↔ sieć komórkowa (IPv6 + 464XLAT,
+  NAT operatora) wymaga przekaźnika; TURN jix.im przydziela adresy, ale nie przekazuje ruchu (strona serwera).
 - **Okno:** treść wzoru (rozmówca, adres, stan, czas, głośność, „Zakończ”) plus „Wycisz” i „Kamera”; bez „Zrób
   zdjęcie” i „Aby móc mówić przytrzymaj CTRL” (tryb krótkofalówki wzoru – zbędny przy WebRTC z tłumieniem echa).
   Układ (2026-12-20, prośba użytkownika – przebudowa okna i widoku na telefonie) jak w dzisiejszych
