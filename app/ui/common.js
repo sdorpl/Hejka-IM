@@ -1794,6 +1794,24 @@ const Hejka = (() => {
     return { modern, swipesOn, reduced, vibrate, swipe, flick, edge, drag, pinch, drawer, cancelHold, swallow, EDGE };
   })();
 
+  // ---------------------------------------------------------------- bajty plików do programu
+  /** Treść wywołania z zawartością pliku (`invoke(cmd, await fileBody(blob), …)`). Na komputerze surowe
+   *  bajty; na Androidzie IPC idzie jako JSON i `Uint8Array` stawał się obiektem „indeks → bajt”
+   *  (~10 bajtów na bajt pliku) – tam base64 z natywnego `FileReader` (program: `invoke_bytes`). */
+  const ANDROID = /Android/i.test(navigator.userAgent);
+  function fileBody(blob) {
+    if (!ANDROID) return blob.arrayBuffer().then((b) => new Uint8Array(b));
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => {
+        const url = String(r.result);
+        resolve({ b64: url.slice(url.indexOf(",") + 1) });
+      };
+      r.onerror = () => reject(r.error || new Error("read"));
+      r.readAsDataURL(blob);
+    });
+  }
+
   // ---------------------------------------------------------------- paczki dodatków
   /** Wybór pliku .hjk i otwarcie instalatora (bajty pliku w treści wywołania). */
   function pickPackage() {
@@ -1806,8 +1824,7 @@ const Hejka = (() => {
       if (!file) return;
       if (file.size > 32 * 1024 * 1024) return notice("Paczka jest za duża (najwięcej 32 MiB)");
       try {
-        const bytes = new Uint8Array(await file.arrayBuffer());
-        await window.__TAURI__.core.invoke("addon_open_bytes", bytes,
+        await window.__TAURI__.core.invoke("addon_open_bytes", await fileBody(file),
           { headers: { "x-file-name": encodeURIComponent(file.name) } });
       } catch (e) {
         notice(e);
@@ -1996,7 +2013,7 @@ const Hejka = (() => {
   listen("plugins-changed", loadProtocols);
   listen("addons-changed", loadProtocols);
 
-  return { setNoticeSink, noticeBar, openEvent, moreButton, moreFire, onBack, touch, sheet, closeSheet, refreshIcons, setFrameIcon, invoke, listen, $, h, pickPackage, STATES, stateName, CHAT_STATES, notice, ask, askForm, focusField, confirm, popup, closePopups, back, time,
+  return { setNoticeSink, noticeBar, openEvent, moreButton, moreFire, onBack, touch, sheet, closeSheet, refreshIcons, setFrameIcon, invoke, listen, $, h, pickPackage, fileBody, STATES, stateName, CHAT_STATES, notice, ask, askForm, focusField, confirm, popup, closePopups, back, time,
     smartDate, emoticons, withEmoticons, emoticonNode, skinReady, fragment, hasTemplate, onTemplates, defineSkeleton,
     avatarNode, fillAvatar, onAvatars, netOf, protocolOf, accountLogin, accountName, accountShort, roomProtocolOf, hasFeature, stateDot, loadProtocols, protocolsReady,
     protocolLink, protocolLinkFields, registerAccount,

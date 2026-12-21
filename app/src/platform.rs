@@ -829,7 +829,9 @@ pub fn bring_to_front<R: Runtime>(w: &WebviewWindow<R>) {
 
 /// Bajty z treści wywołania okna (`invoke(cmd, Uint8Array, { headers })`). Na komputerze przychodzą jako
 /// surowa treść; na Androidzie IPC idzie przez `postMessage` i bajty docierają jako tablica liczb JSON
-/// (albo obiekt „indeks → bajt”) – każda wartość spoza 0–255 to błąd, nie obcięcie.
+/// (albo obiekt „indeks → bajt”) – każda wartość spoza 0–255 to błąd, nie obcięcie. Okno na Androidzie
+/// wysyła plik jako `{ "b64": "<base64>" }` (`Hejka.fileBody`): obiekt „indeks → bajt” to ~10 bajtów JSON
+/// na bajt pliku i przy kilkudziesięciu zdjęciach przygotowanie trwało długo.
 pub fn invoke_bytes(
     body: &tauri::ipc::InvokeBody,
     max: usize,
@@ -849,6 +851,21 @@ pub fn invoke_bytes(
                     .map(byte)
                     .collect::<Option<Vec<u8>>>()
                     .ok_or("Uszkodzone dane pliku")?,
+            )
+        }
+        InvokeBody::Json(serde_json::Value::Object(map))
+            if map.len() == 1 && map.get("b64").is_some_and(|v| v.is_string()) =>
+        {
+            use base64::Engine;
+            let text = map["b64"].as_str().unwrap_or_default();
+            // Base64 to 4 znaki na 3 bajty – za długi tekst odrzucony przed dekodowaniem.
+            if text.len() / 4 * 3 > max + 3 {
+                return Err("Plik jest za duży".into());
+            }
+            Cow::Owned(
+                base64::engine::general_purpose::STANDARD
+                    .decode(text)
+                    .map_err(|_| "Uszkodzone dane pliku")?,
             )
         }
         InvokeBody::Json(serde_json::Value::Object(map)) if !map.is_empty() => {
@@ -2207,6 +2224,12 @@ mod tests {
         assert!(invoke_bytes(&InvokeBody::Raw(vec![0; 3]), 2).is_err());
         assert!(invoke_bytes(&InvokeBody::Json(json!("tekst")), 10).is_err());
         assert!(invoke_bytes(&InvokeBody::Json(json!({})), 10).is_err());
+        // Base64 z okna na Androidzie: poprawny, uszkodzony, za duży.
+        let b64 = InvokeBody::Json(json!({"b64": "AQL/"}));
+        assert_eq!(&*invoke_bytes(&b64, 10).unwrap(), &[1, 2, 255]);
+        assert!(invoke_bytes(&InvokeBody::Json(json!({"b64": "**"})), 10).is_err());
+        assert!(invoke_bytes(&InvokeBody::Json(json!({"b64": 5})), 10).is_err());
+        assert!(invoke_bytes(&InvokeBody::Json(json!({"b64": "AAAAAAAAAAAAAAAA"})), 2).is_err());
     }
 
     /// Uprawnienia ramki (przeciąganie, zmiana rozmiaru, min / max) mają tylko okna programu z ramką –

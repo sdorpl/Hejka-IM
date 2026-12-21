@@ -1207,9 +1207,8 @@ async function sendFiles(list) {
   });
   const stage = async (f) => {
     try {
-      const bytes = new Uint8Array(await f.arrayBuffer());
       const name = f.name || (f.type === "image/png" ? "obrazek.png" : "plik");
-      return await invoke("file_stage", bytes, { headers: { "x-name": encodeURIComponent(name) } });
+      return await invoke("file_stage", await Hejka.fileBody(f), { headers: { "x-name": encodeURIComponent(name) } });
     } catch (e) {
       notice(`${f.name}: ${e}`);
       return null;
@@ -1351,9 +1350,8 @@ async function sendVoiceDraft() {
   const d = closeVoiceDraft();
   if (!d) return;
   try {
-    const bytes = new Uint8Array(await d.blob.arrayBuffer());
     const name = `${Date.now()}.${d.ext}`;
-    const staged = await invoke("file_stage", bytes, { headers: { "x-name": encodeURIComponent(name) } });
+    const staged = await invoke("file_stage", await Hejka.fileBody(d.blob), { headers: { "x-name": encodeURIComponent(name) } });
     await invoke("file_send", { account: d.c.account, jid: d.c.jid, id: staged.id, delivery: "file", voice: true });
   } catch (e) {
     notice(e);

@@ -881,6 +881,9 @@ zależności: własny klient HTTP/1.1 (`hejka-xmpp::http`, tokio + rustls), SHA-
 - ✅ Szybsze przyjmowanie plików do wysłania (2026-12-19): kopia tymczasowa bez `fsync`, po 4 pliki naraz
   (upuszczone – wątki programu, wybrane/wklejone – równoległe `file_stage`); okno „Forma doręczenia” bez
   kilkusekundowego „myślenia” przy kilku zdjęciach.
+- ✅ Szybsze przyjmowanie wielu plików na Androidzie (2026-12-21): okno wysyła bajty pliku jako base64
+  (`Hejka.fileBody`, `{ "b64": … }` w `invoke_bytes`) zamiast obiektu JSON „indeks → bajt” (~10 bajtów JSON na bajt
+  pliku – przy 30 zdjęciach ponad 1 GB tekstu); dotyczy też awatara, importu kontaktów i paczek dodatków.
 - ✅ Szybsza wysyłka wielu plików (2026-12-20): rodzaj pliku przed wysyłką na serwer plików rozpoznawany
   z pierwszych 16 bajtów (wcześniej program czytał cały plik, do 100 MiB); odświeżanie okien w trakcie
   transferów najwyżej co 250 ms łącznie dla wszystkich (wcześniej osobno dla każdej wysyłki, a pliki sieci

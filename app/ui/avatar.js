@@ -275,8 +275,7 @@ $("#save").addEventListener("click", async () => {
   if (!view.blob || view.blob.size > MAX_BYTES) return;
   $("#save").disabled = true;
   try {
-    const bytes = new Uint8Array(await view.blob.arrayBuffer());
-    await invoke("avatar_set", bytes, {
+    await invoke("avatar_set", await Hejka.fileBody(view.blob), {
       headers: { "x-account": String(account), "x-width": String(OUT), "x-height": String(OUT) },
     });
     appWindow.close();

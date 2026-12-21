@@ -76,9 +76,8 @@ function importFile(csv) {
     if (!file) return;
     if (file.size > 4 * 1024 * 1024) return notice("Plik jest za duży (najwięcej 4 MiB)");
     try {
-      const bytes = new Uint8Array(await file.arrayBuffer());
       const name = csv && !/\.csv$/i.test(file.name) ? `${file.name}.csv` : file.name;
-      await window.__TAURI__.core.invoke("impexp_import_bytes", bytes,
+      await window.__TAURI__.core.invoke("impexp_import_bytes", await Hejka.fileBody(file),
         { headers: { "x-account": String(account()), "x-file-name": encodeURIComponent(name) } });
     } catch (e) {
       notice(e);

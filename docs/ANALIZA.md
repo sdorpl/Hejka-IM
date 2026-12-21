@@ -2402,7 +2402,9 @@ Zestawienie formularzy i tekstów (`TFRMTRANSFERS.dfm`, `TFRMDELIVERYTYPE.dfm`, 
 
 - **Wysyłanie.** Plik trafia do programu jako bajty (wybór w oknie, schowek – działa też na Androidzie) albo jako
   ścieżka (upuszczenie na okno rozmów); program kopiuje go do katalogu tymczasowego (`transfers/` w danych, czyszczony przy
-  starcie; zwykły zapis bez `fsync` – to kopia robocza, po 4 pliki naraz, by okno pokazało się od razu jak w GG)
+  starcie; zwykły zapis bez `fsync` – to kopia robocza, po 4 pliki naraz, by okno pokazało się od razu jak w GG;
+  na Androidzie bajty z okna idą jako base64 `{ "b64": … }` – IPC tam to JSON, a surowy `Uint8Array` stawał się
+  obiektem „indeks → bajt”, wielokrotnie większym od pliku)
   i czeka na formę doręczenia. Są wśród plików obrazki – okno „Forma doręczenia” (jeden wybór dla
   wszystkich; obrazek większy niż 8 MB – tylko Plik/URL, napis „Zbyt duży rozmiar – wysyłka tylko w formie pliku
   lub jako URL”), same pliki – od razu jako „Plik”. Wysyłka: przydział miejsca z usługi serwera (XEP-0363),
