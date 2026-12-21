@@ -168,7 +168,7 @@ if [ -n "$bundles" ]; then
         install -m 755 "$img" "$dist/$name"
         install -m 755 "$img" "$root/$name"
         # .zsync dla nazwy z wydania (zsyncmake z appimagetool robiłby go pod nazwą pakowacza Tauri).
-        rm -f target/release/bundle/appimage/*.zsync "$dist"/*.AppImage.zsync
+        rm -f target/release/bundle/appimage/*.zsync app/*.AppImage.zsync "$dist"/*.AppImage.zsync
         if [ -n "${LDAI_UPDATE_INFORMATION:-}" ]; then
             if command -v zsyncmake >/dev/null; then
                 (cd "$dist" && zsyncmake -u "$name" -o "$name.zsync" "$name" >/dev/null)
