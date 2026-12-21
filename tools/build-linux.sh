@@ -4,7 +4,8 @@
 #   2. bramka jakości (fmt, clippy, testy, AGENTS.md),
 #   3. budowa wydania (program i serwer testowy do testu okna),
 #   4. pakiety w target/dist/: hejka-im_<wersja>_amd64.deb, hejka-im-<wersja>-linux-x86_64.tar.gz
-#      Hejka-IM_<wersja>_amd64.AppImage (pakowacz Tauri + linuxdeploy; kopia w katalogu głównym)
+#      Hejka-IM_<wersja>_amd64.AppImage (pakowacz Tauri + linuxdeploy; kopia w katalogu głównym) z informacją
+#      o aktualizacji (zsync z wydań GitHub) i obok Hejka-IM_<wersja>_amd64.AppImage.zsync (gdy jest zsyncmake),
 #      i hejka-im-<wersja>-1.x86_64.rpm dla Fedory (pakowacz Tauri, bez rpmbuild),
 #   5. próba okna ze zrzutami (Xvfb, osobny katalog danych; scenariusz „konto”) – target/screenshots/;
 #      pełny przebieg wszystkich scenariuszy tylko z --full-test,
@@ -142,6 +143,12 @@ if [ -n "$bundles" ]; then
             "gstreamer1-plugins-bad-free-libs"],
         "recommends":["gtk-layer-shell","gstreamer1-plugins-good",
             "gstreamer1-plugins-bad-free","libnice-gstreamer1","xdg-utils"]}'
+    # Informacja o aktualizacji w AppImage (sekcja .upd_info): AppImageUpdate, appimaged, Gear Lever itp.
+    # biorą plik .zsync z najnowszego wydania GitHub i dociągają tylko zmienione bloki. Inne źródło –
+    # zmienna HEJKA_APPIMAGE_UPDATE (pusta – bez informacji o aktualizacji).
+    LDAI_UPDATE_INFORMATION="${HEJKA_APPIMAGE_UPDATE-gh-releases-zsync|sdorpl|Hejka-IM|latest|Hejka-IM_*_amd64.AppImage.zsync}"
+    export LDAI_UPDATE_INFORMATION
+    [ -n "$LDAI_UPDATE_INFORMATION" ] || unset LDAI_UPDATE_INFORMATION
     (cd app && NO_STRIP=true cargo tauri build --bundles "$bundles" \
         --config '{"bundle":{"active":true,"category":"SocialNetworking","linux":{"appimage":{"bundleMediaFramework":true},'"$rpm_conf"'}}}') \
         >"$dist/tauri-build.log" 2>&1 || {
@@ -160,6 +167,16 @@ if [ -n "$bundles" ]; then
         name="Hejka-IM_${version}_amd64.AppImage"
         install -m 755 "$img" "$dist/$name"
         install -m 755 "$img" "$root/$name"
+        # .zsync dla nazwy z wydania (zsyncmake z appimagetool robiłby go pod nazwą pakowacza Tauri).
+        rm -f target/release/bundle/appimage/*.zsync "$dist"/*.AppImage.zsync
+        if [ -n "${LDAI_UPDATE_INFORMATION:-}" ]; then
+            if command -v zsyncmake >/dev/null; then
+                (cd "$dist" && zsyncmake -u "$name" -o "$name.zsync" "$name" >/dev/null)
+                ls -la "$dist/$name.zsync"
+            else
+                echo "Uwaga: brak zsyncmake (apt install zsync) – AppImage bez pliku .zsync do aktualizacji" >&2
+            fi
+        fi
         ls -la "$dist/$name"
         # Próba uruchomienia paczki (Xvfb, osobny katalog danych): okno listy musi się pokazać.
         if command -v xvfb-run >/dev/null && command -v xwininfo >/dev/null; then

@@ -36,7 +36,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends build-essential pkg-config file patchelf \
-            libfuse2t64 xdg-utils libwebkit2gtk-4.1-dev libsoup-3.0-dev librsvg2-dev \
+            libfuse2t64 zsync xdg-utils libwebkit2gtk-4.1-dev libsoup-3.0-dev librsvg2-dev \
             libayatana-appindicator3-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
             libgstreamer-plugins-bad1.0-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
             gstreamer1.0-plugins-bad gstreamer1.0-nice protobuf-compiler
@@ -63,6 +63,7 @@ jobs:
             target/dist/*.rpm
             target/dist/*.tar.gz
             target/dist/*.AppImage
+            target/dist/*.AppImage.zsync
 
   windows:
     name: Windows (zip, instalator)

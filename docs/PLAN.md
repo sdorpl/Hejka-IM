@@ -100,7 +100,10 @@ Oznaczenia: ✅ jest, ◐ częściowo, ☐ do zrobienia, ✖ pomijamy (powód w 
   `--install` do `~/.local`. AppImage (2026-12-19): program uruchomiony z AppImage (zmienna `APPIMAGE`) ustawia
   przy starcie `WEBKIT_DISABLE_DMABUF_RENDERER=1`, gdy użytkownik jej nie ustawił – naprawia zacinanie okien
   (`.deb`, `.rpm`, `.tar.gz` bez zmian). Wpis menu `packaging/linux/hejka-im.desktop` (bez przejmowania adresów
-  `xmpp:` – to robi Ustawienia → Powiązania).
+  `xmpp:` – to robi Ustawienia → Powiązania). AppImage z aktualizacją zsync (2026-12-21): informacja
+  `gh-releases-zsync|sdorpl|Hejka-IM|latest|Hejka-IM_*_amd64.AppImage.zsync` w paczce (`LDAI_UPDATE_INFORMATION`,
+  inne źródło – `HEJKA_APPIMAGE_UPDATE`) i plik `.zsync` obok (`zsyncmake`, w wydaniu na GitHubie) – AppImageUpdate,
+  Gear Lever i podobne aktualizują program, pobierając tylko zmienione bloki.
 - ✅ `tools/build-android.sh` (APK/AAB, debug/release, wybór architektur, podpis wydania spoza repo):
   `app/gen/android` generowany i poprawiany przez skrypt (uprawnienia `ACCESS_NETWORK_STATE`,
   `POST_NOTIFICATIONS`, ikona z `app/icons/android`). `app/src/platform.rs` – wywołania okien tylko dla komputerów

@@ -27,6 +27,8 @@ description: Budowanie paczek dla Linux, Android i Windows oraz zasady commitowa
   (`cargo tauri build --bundles appimage,rpm`; RPM bez `rpmbuild`). Sprawdzenie RPM bez systemowego `rpm`:
   kontener `docker run --rm -v target/dist:/d fedora:latest dnf install -y /d/hejka-im-*.rpm`.
   AppImage: `WEBKIT_DISABLE_DMABUF_RENDERER=1` ustawia sam program przy starcie (zmienna `APPIMAGE`).
+  Aktualizacja zsync: skrypt osadza informację o aktualizacji (wydania GitHub, `HEJKA_APPIMAGE_UPDATE` zmienia/wyłącza)
+  i robi `Hejka-IM_<wersja>_amd64.AppImage.zsync` przez `zsyncmake` (pakiet `zsync`) – w wydaniu muszą być oba pliki.
   Domyślnie test okna to tylko scenariusz `konto`; wszystkie scenariusze wyłącznie z `--full-test` na prośbę.
 - **Android (APK/AAB):**
   ```bash
