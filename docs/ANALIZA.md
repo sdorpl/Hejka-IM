@@ -1185,7 +1185,12 @@ zaznaczenia (kontakty konta z listy, dostępni pierwsi, do 60) obok dotychczasow
   do wtyczki numer pozycji, nie napis, żeby tłumaczenie etykiet nie zmieniało działania), filtr w oknie, przeciąganie
   za uchwyt (zdarzenia wskaźnika – mysz i palec; Alt+↑/↓) z kolejnością wszystkich elementów, którą rdzeń sprawdza
   jako permutację. Przełącznik i kolejność zmienione w oknie trzymają się do czasu, aż wtyczka przyśle inną wartość
-  (bez migania przy odświeżeniu innego widoku). Przycisk główny (A12) w kolorze akcentu. Podgląd okna bez budowania
+  (bez migania przy odświeżeniu innego widoku). Przycisk główny (A12) w kolorze akcentu. Podstrona (A2): widok
+  z `back` i `tabs` – ten sam `view`, więc nie zajmuje limitu widoków; na komputerze okruszki, a działy strony głównej
+  zostają z boku (okno pamięta je z poprzedniej treści; wybór działu wysyła `back`), na telefonie poziom nad działem.
+  „‹” tylko prosi wtyczkę o powrót, treść podmienia ona; brak odpowiedzi – drugie „‹” (po 1,5 s) zamyka widok.
+  Wpisane wartości należą do strony (role mają te same nazwy pól) – porzucenie niezapisanych pyta. Uprawnienia (A10):
+  blok `perms` z przełącznikiem albo trzema stanami, osobny limit 100 pozycji w widoku. Podgląd okna bez budowania
   programu: `tools/view-preview/` (prawdziwy `plugin-view.js` w ramkach komputera i telefonu, udawany Tauri,
   `shot.sh` – zrzut przez Chrome bez okna) i `hejka-view-check` (ten sam walidator co program, `--json` – postać
   dla okna).

@@ -1118,7 +1118,7 @@ tylko ze zmiennych `--hk-*`.
   Komputer: nagłówki grup w pasku z boku. Telefon (`touch-modern`): zamiast rzędu „chipów” – poziom 0 z listą działów
   w grupach (wiersze K2 z ikoną, licznikiem i „›”), dział jako poziom K1, „‹” w pasku K0 wraca (własna
   `mobileLayout()` okna przez `Hejka.m.whenActive`, wzór `addons.js`).
-- ☐ **A2 – podstrony z zakładkami (P2):** widok może mieć `back` (tytuł powrotu, do 40 znaków) i `tabs`
+- ✅ **A2 – podstrony z zakładkami (P2):** widok może mieć `back` (tytuł powrotu, do 40 znaków) i `tabs`
   (`[{title, blocks}]`, do 8 zakładek; bloki wszystkich zakładek liczą się do limitu bloków widoku). Komputer:
   okruszki „‹ Role / Redakcja” i zakładki; telefon: poziom K1 z rzędem zakładek przyklejonym u góry. „‹” wysyła
   `view-event` z `action: "back"`, zmiana zakładki – `tab` (numer). Podmiana treści tym samym `view` jak dziś.
@@ -1149,7 +1149,7 @@ tylko ze zmiennych `--hk-*`.
   rdzeń sprawdza, że to permutacja elementów bloku), `empty` (tekst pustej listy).
 - ☐ **A9 – menu wiersza tabeli i obrazek w komórce (P9):** `rowMenu` (wspólne pozycje dla wierszy, zdarzenie jak
   w A8), `image` w wierszu (pierwsza kolumna, liczy się do obrazków widoku).
-- ☐ **A10 – blok uprawnień (P10):** `perms` – `groups: [{title, items: [{id, label, description, value}]}]`,
+- ✅ **A10 – blok uprawnień (P10):** `perms` – `groups: [{title, items: [{id, label, description, value}]}]`,
   `mode: "toggle"` (wartość `"1"`/`""`) albo `"tri"` (`allow`/`inherit`/`deny` – trzy przyciski ✕ / ／ / ✓),
   `filter`. Zmiana od razu (`view-event` z `block`, `item`, `value`). Osobny limit: do 100 pozycji w widoku, poza
   limitem 32 pól (Discord ma ~50 uprawnień; nadpisania kanałów). Wystarczy też na listy zgód w innych dodatkach.

@@ -286,3 +286,29 @@ html.mobile .view-section-nav button { flex: none; border-radius: 16px; border: 
 html.mobile .view-buttons .button.primary { flex: 1 1 100%; min-height: 44px; }
 html.mobile .view-item { min-height: 48px; }
 html.mobile .view-more { min-width: 44px; min-height: 44px; }
+/* Podstrona (od 0.9.20): okruszki „‹ Role / Redakcja” i zakładki. */
+.view-crumbs { display: flex; align-items: baseline; gap: 6px; }
+.view-back { border: 0; padding: 2px 4px; border-radius: 4px; background: none; color: var(--hk-accent); cursor: pointer; }
+.view-back:hover { background: var(--hk-hover); }
+.view-back:disabled { opacity: .5; cursor: default; }
+.view-subtabs { display: flex; gap: 2px; margin: 0 0 10px; border-bottom: 1px solid var(--hk-card-border); overflow-x: auto;
+  scrollbar-width: none; }
+.view-subtabs button { flex: none; padding: 6px 12px; border: 0; border-bottom: 2px solid transparent; background: none;
+  color: var(--hk-muted); cursor: pointer; }
+.view-subtabs button:hover { color: var(--hk-fg); }
+.view-subtabs button.active { border-bottom-color: var(--hk-accent); color: var(--hk-fg); font-weight: bold; }
+/* Uprawnienia: wiersz z przełącznikiem albo trzema stanami ✕ / ／ / ✓. */
+.view-perm-group { margin-bottom: 10px; }
+.view-perm-group .view-nav-group { margin-left: 0; }
+.view-perm { display: flex; align-items: center; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--hk-line); }
+.view-perm-text { flex: 1; min-width: 0; }
+.view-perm-label, .view-perm-desc { display: block; overflow-wrap: anywhere; }
+.view-perm-desc { font-size: 12px; }
+.view-tri { flex: none; display: flex; border: 1px solid var(--hk-card-border); border-radius: 4px; overflow: hidden; }
+.view-tri button { width: 30px; height: 26px; padding: 0; border: 0; background: var(--hk-bg); color: var(--hk-muted); cursor: pointer; }
+.view-tri button + button { border-left: 1px solid var(--hk-card-border); }
+.view-tri button.active { background: var(--hk-pick); color: var(--hk-fg); font-weight: bold; }
+.view-tri button.view-tri-deny.active { background: var(--hk-error); color: var(--hk-card); }
+.view-tri button.view-tri-allow.active { background: var(--hk-online); color: var(--hk-card); }
+html.mobile .view-perm { min-height: 48px; }
+html.mobile .view-tri button { width: 44px; height: 44px; }

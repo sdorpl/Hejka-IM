@@ -6,7 +6,8 @@
 // Od 0.9.20 („Widoki dodatków 2”): grupy, ikony i liczniki sekcji (telefon `touch-modern`: poziom 0 – lista
 // działów, poziom 1 – dział), pasek niezapisanych zmian (`commit: "bar"` → `action: "save"`), bogatsze listy
 // (kolor, ikona, licznik, wcięcie, nagłówki, przełącznik w wierszu, menu „⋮”, filtr, przeciąganie), przycisk
-// główny (`primary`).
+// główny (`primary`), podstrony (`back` → `action: "back"`, `tabs` → `tab` z numerem; telefon: następny poziom),
+// uprawnienia (`perms`: przełącznik albo trzy stany).
 // Dane sprawdził rdzeń; Lit wstawia je jako tekst. Działania idą do wtyczki („view-event”), zamknięcie
 // zakładki – „view-closed”.
 "use strict";
@@ -24,15 +25,32 @@ const state = new Map();
 let phone = null;
 
 const keyOf = (v) => `${v.account}/${v.view.view}`;
-const fieldsOf = (v) => v.view.blocks.filter((b) => b.kind === "fields").flatMap((b) => b.fields);
+/** Wszystkie bloki widoku, także z niepokazanych zakładek podstrony. */
+const blocksOf = (v) => [...v.view.blocks, ...(v.view.tabs || []).flatMap((t) => t.blocks)];
+/** Podstrona: widok z powrotem albo zakładkami. */
+const isSub = (v) => !!(v.view.back || v.view.tabs);
+const pageOf = (v) => (isSub(v) ? `${v.view.back || ""}\n${v.view.title}` : "");
+const fieldsOf = (v) => blocksOf(v).filter((b) => b.kind === "fields").flatMap((b) => b.fields);
 /** Pola z paskiem zapisu (`commit: "bar"`) bez `send`. */
-const barFieldsOf = (v) => v.view.blocks.filter((b) => b.kind === "fields" && b.commit === "bar")
+const barFieldsOf = (v) => blocksOf(v).filter((b) => b.kind === "fields" && b.commit === "bar")
   .flatMap((b) => b.fields).filter((f) => !f.send);
 
 function stateOf(v) {
   const k = keyOf(v);
-  if (!state.has(k)) state.set(k, { typed: {}, server: {}, section: 0, msection: null, filter: {}, local: {} });
+  if (!state.has(k)) {
+    const filter = {};
+    state.set(k, { typed: {}, server: {}, section: 0, msection: null, filter, mainFilter: filter, local: {},
+      page: "", tab: 0, nav: [], mainScroll: 0, scrollTo: null, backSent: 0 });
+  }
   const s = state.get(k);
+  // Wejście na podstronę, przejście na inną albo powrót: wpisane wartości należą do poprzedniej strony (rola A i B
+  // mają te same nazwy pól); filtr i przewinięcie strony głównej wracają razem z nią.
+  const page = pageOf(v);
+  if (s.page !== page) {
+    if (!s.page) s.mainScroll = $("#view").scrollTop;
+    Object.assign(s, { page, tab: 0, typed: {}, server: {}, local: {}, backSent: 0,
+      filter: page ? {} : s.mainFilter, scrollTo: page ? 0 : s.mainScroll });
+  }
   // Wartość, którą wtyczka zmieniła, zastępuje wpisaną; pozostałe wpisane zostają po odświeżeniu.
   for (const f of fieldsOf(v)) {
     if (s.server[f.name] !== f.value || !(f.name in s.typed)) s.typed[f.name] = f.value;
@@ -67,7 +85,7 @@ function dirty(v) {
 async function send(v, extra) {
   try {
     await invoke("plugin_view_event", { account: v.account, view: v.view.view, block: null, item: null, action: null,
-      field: null, value: null, menu: null, order: null, values: values(v), ...extra });
+      field: null, value: null, menu: null, order: null, tab: null, values: values(v), ...extra });
   } catch (e) {
     notice(e);
   }
@@ -223,6 +241,40 @@ function listBlock(v, b) {
       : html`<p class="dim view-empty">${q ? "Nic nie pasuje." : b.empty || "Brak pozycji."}</p>`}`;
 }
 
+/** Uprawnienia w grupach: przełącznik (`toggle`) albo ✕ / ／ / ✓ (`tri`); zmiana od razu do wtyczki. */
+const TRI = [["deny", "✕", "Odmów"], ["inherit", "／", "Dziedzicz"], ["allow", "✓", "Zezwól"]];
+function permsBlock(v, b) {
+  const { html, nothing, classMap } = Lit;
+  const s = stateOf(v);
+  const q = (s.filter[b.id] || "").toLowerCase();
+  const groups = b.groups.map((g) => ({ ...g,
+    items: q ? g.items.filter((it) => `${it.label} ${it.description}`.toLowerCase().includes(q)) : g.items }))
+    .filter((g) => g.items.length);
+  const set = (it, val) => {
+    setLocal(s, `perm:${b.id}:${it.id}`, it.value, val);
+    render();
+    send(v, { block: b.id, item: it.id, value: val });
+  };
+  const row = (it) => {
+    const val = localValue(s, `perm:${b.id}:${it.id}`, it.value);
+    const text = html`<span class="view-perm-text"><span class="view-perm-label">${it.label}</span>
+      ${it.description ? html`<span class="dim view-perm-desc">${it.description}</span>` : nothing}</span>`;
+    if (b.mode === "tri") {
+      return html`<div class="view-perm">${text}<div class="view-tri" role="radiogroup" aria-label=${it.label}>
+        ${TRI.map(([key, sign, name]) => html`<button type="button" role="radio" aria-checked=${String(val === key)}
+          aria-label=${name} title=${name} class=${classMap({ [`view-tri-${key}`]: true, active: val === key })}
+          @click=${() => { if (val !== key) set(it, key); }}>${sign}</button>`)}</div></div>`;
+    }
+    return html`<label class="view-perm">${text}<input type="checkbox" class="view-switch" role="switch"
+      .checked=${Lit.live(val === "1")} @change=${(e) => set(it, e.target.checked ? "1" : "")}></label>`;
+  };
+  return html`${b.filter ? filterBox(b, s) : nothing}
+    ${groups.length ? groups.map((g) => html`<div class="view-perm-group" role="group" aria-label=${g.title || nothing}>
+      ${g.title ? html`<h3 class="view-nav-group">${g.title}</h3>` : nothing}
+      ${Lit.repeat(g.items, (it) => it.id, row)}</div>`)
+      : html`<p class="dim view-empty">${q ? "Nic nie pasuje." : "Brak pozycji."}</p>`}`;
+}
+
 function block(v, b) {
   const { html, nothing, classMap } = Lit;
   switch (b.kind) {
@@ -244,6 +296,8 @@ function block(v, b) {
     case "fields":
       return html`<form class="form" novalidate @submit=${(ev) => ev.preventDefault()}>
         ${b.fields.map((f) => field(v, f, b.commit === "bar"))}</form>`;
+    case "perms":
+      return permsBlock(v, b);
     case "buttons":
       return html`<footer class="view-buttons">${b.buttons.map((btn) => html`<button type="button"
         class=${classMap({ button: true, danger: !!btn.danger, primary: !!btn.primary })}
@@ -299,11 +353,78 @@ function sectionNav(sections, s, pick) {
   })}</nav>`;
 }
 
+/** Porzucenie niezapisanych zmian – pytanie; `true`, gdy nie ma czego gubić albo użytkownik się zgodził. */
+async function mayDiscard(v, text, ok) {
+  return !dirty(v).length || await Hejka.confirm("Niezapisane zmiany", text, ok, "Anuluj");
+}
+
+/** „‹” podstrony: wtyczka dostaje `back` i sama podmienia treść. Gdy nie odpowiada, następne „‹” zamyka widok. */
+async function goBack(v, section) {
+  const s = stateOf(v);
+  if (s.backSent) {
+    if (Date.now() - s.backSent > 1500) closeView(v);
+    return;
+  }
+  if (!await mayDiscard(v, "Wrócić bez zapisu?", "Wróć")) return;
+  if (section !== undefined) s.section = section;
+  s.typed = {};
+  s.backSent = Date.now();
+  render();
+  send(v, { action: "back" });
+}
+
+/** Zakładki podstrony; wtyczka dostaje `tab` z numerem (np. żeby dociągnąć listę członków). */
+function subTabs(v) {
+  const { html, nothing } = Lit;
+  const tabs = v.view.tabs || [];
+  if (!tabs.length) return nothing;
+  const s = stateOf(v);
+  const pick = (i, ev) => {
+    if (i === s.tab) return;
+    s.tab = i;
+    s.scrollTo = 0;
+    render();
+    ev.target.scrollIntoView({ inline: "nearest", block: "nearest" });
+    send(v, { tab: i });
+  };
+  return html`<nav class="view-subtabs" role="tablist">${tabs.map((t, i) => html`<button type="button" role="tab"
+    aria-selected=${String(i === s.tab)} class=${i === s.tab ? "active" : ""}
+    @click=${(ev) => pick(i, ev)}>${t.title}</button>`)}</nav>`;
+}
+
+/** Treść podstrony bez okruszków: bloki stałe, zakładki, bloki wybranej zakładki. */
+function subBody(v) {
+  const { html } = Lit;
+  const s = stateOf(v);
+  const tabs = v.view.tabs || [];
+  if (s.tab >= tabs.length) s.tab = 0;
+  if (!tabs.length) return sectioned(v);
+  return html`${v.view.blocks.map((b) => block(v, b))}${subTabs(v)}
+    ${Lit.keyed(`${s.page}/${s.tab}`, html`<div role="tabpanel">${tabs[s.tab].blocks.map((b) => block(v, b))}</div>`)}`;
+}
+
+/** Podstrona na komputerze: okruszki „‹ Role / Redakcja”, działy strony głównej zostają z boku. */
+function subPage(v) {
+  const { html, nothing } = Lit;
+  const s = stateOf(v);
+  const crumbs = html`<nav class="view-crumbs" aria-label="Położenie">${v.view.back ? html`<button type="button"
+    class="view-back" ?disabled=${!!s.backSent} @click=${() => goBack(v)}>‹ ${v.view.back}</button>
+    <span class="dim" aria-hidden="true">/</span>` : nothing}<h2 class="view-section-title">${v.view.title}</h2></nav>`;
+  if (!s.nav.length || !v.view.back) return html`${crumbs}${subBody(v)}${saveBar(v)}`;
+  return html`<div class="view-sections">${sectionNav(s.nav, s, (i) => goBack(v, i))}
+    <section class="view-section">${crumbs}${subBody(v)}</section></div>${saveBar(v)}`;
+}
+
 function content(v) {
+  return isSub(v) ? subPage(v) : Lit.html`${sectioned(v)}${saveBar(v)}`;
+}
+
+function sectioned(v) {
   const { html } = Lit;
   const { head, sections } = split(v.view.blocks);
-  if (!sections.length) return html`${head.map((b) => block(v, b))}${saveBar(v)}`;
   const s = stateOf(v);
+  if (!isSub(v)) s.nav = sections;
+  if (!sections.length) return html`${head.map((b) => block(v, b))}`;
   if (s.section >= sections.length) s.section = 0;
   const pick = (i) => { s.section = i; render(); $("#view").scrollTop = 0; };
   return html`${head.map((b) => block(v, b))}
@@ -313,7 +434,7 @@ function content(v) {
         <h2 class="view-section-title">${sections[s.section].title}</h2>
         ${sections[s.section].blocks.map((b) => block(v, b))}
       </section>
-    </div>${saveBar(v)}`;
+    </div>`;
 }
 
 function tabsRow() {
@@ -341,19 +462,35 @@ function render() {
   Lit.render(tabsRow(), tabs);
   $("#source").textContent = `${v.plugin} – ${Hejka.accountShort(v.jid)}`;
   Lit.render(content(v), $("#view"));
+  const s = stateOf(v);
+  if (s.scrollTo !== null) $("#view").scrollTop = s.scrollTo;
+  s.scrollTo = null;
 }
 
 // ------------------------------------------------------------ telefon (`touch-modern`)
 /** Poziom 0: (zakładki widoków), bloki przed sekcjami i lista działów w grupach (wiersze K2: ikona, licznik,
- *  „›”); poziom 1: dział. „‹” w pasku K0 (i Wstecz) cofa poziom, na dnie zamyka okno. */
+ *  „›”); poziom 1: dział; podstrona (`back`, `tabs`) – poziom nad nimi. „‹” w pasku K0 (i Wstecz) cofa poziom,
+ *  na dnie zamyka okno; na podstronie – prosi wtyczkę o powrót (`back`), a poziom znika z jej odpowiedzią. */
 function mobileLayout() {
+  // Przed obsługą Wstecz poziomów (`Hejka.m.view`) – kolejność rejestracji to kolejność wywołania.
+  Hejka.onBack(() => {
+    const v = current();
+    if (!v || !v.view.back || !lvSub) return false;
+    goBack(v);
+    return true;
+  });
   const mv = Hejka.m.view();
   const level0 = document.createElement("div");
   level0.className = "plugin-content plugin-view view-m-level";
   const level1 = document.createElement("div");
   level1.className = "plugin-content plugin-view view-m-level";
+  const levelSub = document.createElement("div");
+  levelSub.className = "plugin-content plugin-view view-m-level";
   let lv0 = null;
   let lv1 = null;
+  let lvSub = null;
+  /** Zdejmowanie poziomów przez program – `onShow` niższego poziomu nie rysuje w trakcie. */
+  let popping = false;
   const current = () => list.find((x) => keyOf(x) === active);
   function body0(v) {
     const { html, nothing, classMap } = Lit;
@@ -385,8 +522,24 @@ function mobileLayout() {
     render(v) {
       const { sections } = split(v.view.blocks);
       const s = stateOf(v);
+      if (isSub(v)) {
+        // Poziomy pod spodem zostają, jak były – wrócą z odpowiedzią wtyczki.
+        if (!lvSub) lvSub = mv.push({ title: "", body: levelSub });
+        lvSub.setTitle(v.view.title || v.plugin);
+        Lit.render(Lit.html`${subBody(v)}${saveBar(v)}`, levelSub);
+        if (s.scrollTo !== null) levelSub.scrollTop = 0;
+        s.scrollTo = null;
+        return;
+      }
+      s.scrollTo = null;
+      if (lvSub) {
+        lvSub = null;
+        popping = true;
+        mv.pop();
+        popping = false;
+      }
       if (mv.depth() < 2) s.msection = null;
-      if (s.msection !== null && s.msection >= sections.length) { s.msection = null; mv.reset(); }
+      if (s.msection !== null && s.msection >= sections.length) { s.msection = null; phone.reset(); }
       if (lv0) lv0.setTitle(v.view.title || v.plugin);
       Lit.render(body0(v), level0);
       if (s.msection !== null && lv1) {
@@ -394,17 +547,21 @@ function mobileLayout() {
         Lit.render(Lit.html`${sections[s.msection].blocks.map((b) => block(v, b))}${saveBar(v)}`, level1);
       }
     },
-    reset() { mv.reset(); },
+    reset() {
+      popping = true;
+      lvSub = null;
+      mv.reset();
+      popping = false;
+    },
   };
   // Powrót na poziom 0 (Wstecz z działu) – rysuje listę działów od nowa.
-  lv0 = mv.push({ title: "Wtyczka", body: level0, onShow: () => { const v = current(); if (v) phone.render(v); } });
+  lv0 = mv.push({ title: "Wtyczka", body: level0, onShow: () => { const v = current(); if (v && !popping) phone.render(v); } });
   if (list.length) render();
 }
 
 async function closeView(v) {
   // Niezapisane zmiany paska zapisu – pytanie przed zamknięciem.
-  if (dirty(v).length && !await Hejka.confirm("Niezapisane zmiany",
-    `Widok „${v.view.title || v.plugin}” ma niezapisane zmiany. Zamknąć bez zapisu?`, "Zamknij", "Anuluj")) return;
+  if (!await mayDiscard(v, `Widok „${v.view.title || v.plugin}” ma niezapisane zmiany. Zamknąć bez zapisu?`, "Zamknij")) return;
   try {
     await invoke("plugin_view_close", { account: v.account, view: v.view.view });
   } catch (e) {
@@ -421,6 +578,7 @@ async function load(ev) {
   if (!list.length) return appWindow.close();
   // Stan zamkniętych widoków nie jest potrzebny.
   for (const k of [...state.keys()]) if (!list.some((x) => keyOf(x) === k)) state.delete(k);
+  for (const s of state.values()) s.backSent = 0; // wtyczka odpowiedziała
   const p = ev && ev.payload;
   if (p && p.fresh) {
     const k = `${p.account}/${p.view}`;

@@ -18,7 +18,9 @@
 //! Od 0.9.20 („Widoki dodatków 2”, `docs/PLAN.md`): grupy, ikony, liczniki i działy ostrzegawcze
 //! sekcji; pasek niezapisanych zmian (`commit: "bar"` → `action: "save"`); bogatsze elementy listy
 //! (kolor, ikona, licznik, wcięcie, nagłówek, przełącznik w wierszu, menu „⋮”, filtr, przeciąganie);
-//! przycisk główny (`primary`). Nowe pola są opcjonalne – starszy program je pomija.
+//! przycisk główny (`primary`). Nowe pola są opcjonalne – starszy program je pomija. Podstrona: widok
+//! z `back` (tytuł powrotu → `action: "back"`) i `tabs` (zakładki z blokami → `tab` z numerem). Blok
+//! `perms` – uprawnienia w grupach: przełącznik albo trzy stany (`allow`, `inherit`, `deny`).
 
 use std::collections::{HashMap, HashSet};
 
@@ -68,6 +70,14 @@ pub const MAX_VIEW_MENU: usize = 8;
 pub const MAX_VIEW_MENU_LABEL: usize = 40;
 /// Najgłębsze wcięcie elementu listy.
 pub const MAX_VIEW_INDENT: u64 = 3;
+/// Najwięcej zakładek podstrony (`tabs`); bloki zakładek liczą się do [`MAX_BLOCKS`].
+pub const MAX_VIEW_TABS: usize = 8;
+/// Blok uprawnień: najwięcej pozycji w widoku (poza limitem pól) i grup w bloku.
+pub const MAX_VIEW_PERMS: usize = 100;
+pub const MAX_VIEW_PERM_GROUPS: usize = 20;
+/// Wartości uprawnienia w trybie `toggle` i `tri`.
+const PERM_TOGGLE: &[&str] = &["1", ""];
+const PERM_TRI: &[&str] = &["allow", "inherit", "deny"];
 
 /// Sprawdzony widok: dane dla okna programu i to, co okno może odesłać.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -92,6 +102,12 @@ pub struct View {
     orders: HashMap<String, HashSet<String>>,
     /// Widok ma pola z paskiem zapisu (`commit: "bar"`) – okno może wysłać `action: "save"`.
     save: bool,
+    /// Podstrona z powrotem (`back`) – okno może wysłać `action: "back"`.
+    back: bool,
+    /// Liczba zakładek podstrony (`tabs`) – okno może wysłać `tab` z numerem.
+    tabs: usize,
+    /// Blok uprawnień → (dozwolone wartości, pozycje).
+    perms: HashMap<String, (&'static [&'static str], HashSet<String>)>,
 }
 
 fn id_of(v: &Value, key: &str, what: &str) -> Result<String, String> {
@@ -156,6 +172,7 @@ struct Ctx {
     ids: HashSet<String>,
     images: usize,
     image_bytes: usize,
+    perms: usize,
 }
 
 impl Ctx {
@@ -199,12 +216,14 @@ impl Ctx {
                 Ok(json!({ "kind": "images", "images": out }))
             }
             "fields" => self.fields(b),
+            "perms" => self.perms(b),
             "buttons" => {
                 Ok(json!({ "kind": "buttons", "buttons": self.buttons(b, MAX_VIEW_BUTTONS)? }))
             }
-            _ => {
-                Err("blok: „kind” – section, text, list, table, images, fields albo buttons".into())
-            }
+            _ => Err(
+                "blok: „kind” – section, text, list, table, images, fields, perms albo buttons"
+                    .into(),
+            ),
         }
     }
 
@@ -338,6 +357,80 @@ impl Ctx {
         }
         self.v.items.insert(id.clone(), seen);
         Ok(json!({ "kind": "table", "id": id, "columns": columns, "rows": rows }))
+    }
+
+    /// Uprawnienia (od 0.9.20): grupy pozycji z przełącznikiem (`toggle`) albo trzema stanami (`tri`).
+    fn perms(&mut self, b: &Value) -> Result<Value, String> {
+        let id = self.block_id(b)?;
+        let (mode, allowed) = match b.get("mode").and_then(Value::as_str) {
+            None if b.get("mode").is_none_or(Value::is_null) => ("toggle", PERM_TOGGLE),
+            Some("toggle") => ("toggle", PERM_TOGGLE),
+            Some("tri") => ("tri", PERM_TRI),
+            _ => return Err("uprawnienia: „mode” – toggle albo tri".into()),
+        };
+        let mut all = HashSet::new();
+        let mut groups = Vec::new();
+        for g in list(b, "groups", MAX_VIEW_PERM_GROUPS, "uprawnienia")? {
+            let mut items = Vec::new();
+            for it in list(g, "items", MAX_VIEW_PERMS, "uprawnienia")? {
+                let item = id_of(it, "id", "uprawnienie")?;
+                if !all.insert(item.clone()) {
+                    return Err(format!("uprawnienie „{item}” powtórzone"));
+                }
+                self.perms += 1;
+                if self.perms > MAX_VIEW_PERMS {
+                    return Err(format!("widok: najwięcej {MAX_VIEW_PERMS} uprawnień"));
+                }
+                let label = line(it, "label", MAX_VIEW_LABEL);
+                if label.is_empty() {
+                    return Err(format!("uprawnienie „{item}”: brak „label”"));
+                }
+                let value = it
+                    .get("value")
+                    .and_then(Value::as_str)
+                    .filter(|x| allowed.contains(x))
+                    .ok_or(format!(
+                        "uprawnienie „{item}”: „value” – jedno z: {}",
+                        allowed
+                            .iter()
+                            .map(|a| format!("„{a}”"))
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    ))?;
+                items.push(json!({ "id": item, "label": label, "value": value,
+                    "description": line(it, "description", MAX_VIEW_DESC) }));
+            }
+            groups.push(json!({ "title": line(g, "title", MAX_VIEW_LABEL), "items": items }));
+        }
+        self.v.perms.insert(id.clone(), (allowed, all));
+        Ok(
+            json!({ "kind": "perms", "id": id, "mode": mode, "groups": groups,
+            "filter": line(b, "filter", MAX_VIEW_TITLE) }),
+        )
+    }
+
+    /// Bloki podstrony (`tabs`) – bez sekcji, bo zakładki same dzielą widok.
+    fn tabs(&mut self, args: &Value, mut count: usize) -> Result<Vec<Value>, String> {
+        let mut out = Vec::new();
+        for t in list(args, "tabs", MAX_VIEW_TABS, "widok")? {
+            let title = line(t, "title", MAX_VIEW_GROUP);
+            if title.is_empty() {
+                return Err("zakładka: brak „title”".into());
+            }
+            let mut blocks = Vec::new();
+            for b in list(t, "blocks", MAX_BLOCKS, "zakładka")? {
+                count += 1;
+                if count > MAX_BLOCKS {
+                    return Err(format!("widok: najwięcej {MAX_BLOCKS} bloków"));
+                }
+                if b.get("kind").and_then(Value::as_str) == Some("section") {
+                    return Err("zakładka: bez bloku „section”".into());
+                }
+                blocks.push(self.block(b)?);
+            }
+            out.push(json!({ "title": title, "blocks": blocks }));
+        }
+        Ok(out)
     }
 
     fn fields(&mut self, b: &Value) -> Result<Value, String> {
@@ -475,28 +568,54 @@ fn text(b: &Value) -> Result<Value, String> {
 }
 
 impl View {
-    /// Widok z akcji `view-open`: `view` (identyfikator), `title`, `blocks`.
+    /// Widok z akcji `view-open`: `view` (identyfikator), `title`, `blocks`, od 0.9.20 `back`
+    /// (podstrona z powrotem) i `tabs` (zakładki; `blocks` – wtedy opcjonalne, nad zakładkami).
     pub fn parse(args: &Value) -> Result<(String, View), String> {
         let id = id_of(args, "view", "widok")?;
         let title = line(args, "title", MAX_VIEW_TITLE);
-        let blocks = list(args, "blocks", MAX_BLOCKS, "widok")?;
+        let none = Vec::new();
+        let given = |k: &str| args.get(k).is_some_and(|x| !x.is_null());
+        let has_tabs = given("tabs");
+        let blocks = if has_tabs && !given("blocks") {
+            &none
+        } else {
+            list(args, "blocks", MAX_BLOCKS, "widok")?
+        };
         let mut cx = Ctx {
             v: View::default(),
             ids: HashSet::new(),
             images: 0,
             image_bytes: 0,
+            perms: 0,
         };
         let mut out = Vec::with_capacity(blocks.len());
         for b in blocks {
             out.push(cx.block(b)?);
         }
+        let tabs = if has_tabs {
+            if out.iter().any(|b| b["kind"] == "section") {
+                return Err("widok: „tabs” bez bloków „section”".into());
+            }
+            cx.tabs(args, out.len())?
+        } else {
+            Vec::new()
+        };
+        let back = line(args, "back", MAX_VIEW_GROUP);
         let mut v = cx.v;
         v.view = json!({ "view": id, "title": title, "blocks": out });
+        if !back.is_empty() {
+            v.back = true;
+            v.view["back"] = json!(back);
+        }
+        if !tabs.is_empty() {
+            v.tabs = tabs.len();
+            v.view["tabs"] = json!(tabs);
+        }
         Ok((id, v))
     }
 
     /// Działanie z okna → dane `view-event`. Okno podaje `values` i jedno z: `field` (pole z
-    /// `send`), `action` (przycisk, od 0.9.20 też `save`), `block` + `item` (wybór elementu),
+    /// `send`), `action` (przycisk, od 0.9.20 też `save` i `back`), `tab` (zakładka), `block` + `item` (wybór elementu),
     /// `block` + `item` + `value` (przełącznik w wierszu), `block` + `item` + `menu` (pozycja menu
     /// „⋮” – do wtyczki jako `action` z numerem), `block` + `order` (nowa kolejność).
     pub fn event(&self, id: &str, data: &Value) -> Result<Value, String> {
@@ -517,9 +636,11 @@ impl View {
         let mut ev = json!({ "view": id, "values": values });
         let has = |k: &str| data.get(k).is_some_and(|x| !x.is_null());
         let only = |keys: &[&str]| {
-            ["field", "action", "item", "value", "menu", "order", "block"]
-                .iter()
-                .all(|k| keys.contains(k) || !has(k))
+            [
+                "field", "action", "item", "value", "menu", "order", "block", "tab",
+            ]
+            .iter()
+            .all(|k| keys.contains(k) || !has(k))
         };
         let bad = || Err::<Value, String>("działanie widoku: jedno działanie naraz".into());
         let block = data.get("block").and_then(Value::as_str);
@@ -533,6 +654,18 @@ impl View {
                 .filter(|f| self.sends.contains(*f))
                 .ok_or("pole bez „send”")?;
             ev["field"] = json!(f);
+            return Ok(ev);
+        }
+        if has("tab") {
+            if !only(&["tab"]) {
+                return bad();
+            }
+            let n = data
+                .get("tab")
+                .and_then(Value::as_u64)
+                .filter(|n| *n < self.tabs as u64)
+                .ok_or("zakładka spoza widoku")?;
+            ev["tab"] = json!(n);
             return Ok(ev);
         }
         if has("order") {
@@ -562,9 +695,13 @@ impl View {
             }
             let (block, item) = (block.ok_or("brak „block”")?, item.ok_or("brak „item”")?);
             let val = data.get("value").and_then(Value::as_str).unwrap_or("-");
-            if !self.toggles.get(block).is_some_and(|s| s.contains(item))
-                || !(val == "1" || val.is_empty())
-            {
+            let toggle = self.toggles.get(block).is_some_and(|s| s.contains(item))
+                && (val == "1" || val.is_empty());
+            let perm = self
+                .perms
+                .get(block)
+                .is_some_and(|(vals, s)| s.contains(item) && vals.contains(&val));
+            if !toggle && !perm {
                 return Err("przełącznik spoza widoku albo zła wartość".into());
             }
             ev["block"] = json!(block);
@@ -589,7 +726,10 @@ impl View {
         }
         match (data.get("action").and_then(Value::as_str), item) {
             (Some(a), None)
-                if !has("block") && (self.buttons.contains(a) || (a == "save" && self.save)) =>
+                if !has("block")
+                    && (self.buttons.contains(a)
+                        || (a == "save" && self.save)
+                        || (a == "back" && self.back)) =>
             {
                 ev["action"] = json!(a)
             }
@@ -907,6 +1047,130 @@ mod api3_views2 {
             json!([{ "kind": "list", "id": "l", "items": [{ "id": "a", "label": "a", "menu": [] }] }]),
             json!([{ "kind": "list", "id": "l", "items": [{ "id": "a", "label": "a", "menu": ["1","2","3","4","5","6","7","8","9"] }] }]),
             json!([{ "kind": "list", "id": "l", "items": [{ "id": "a", "label": "a", "menu": [""] }] }]),
+        ] {
+            assert!(view(bad.clone()).is_err(), "{bad}");
+        }
+    }
+
+    /// A2: podstrona – powrót i zakładki, wspólne limity i identyfikatory.
+    #[test]
+    fn api3_views_subpage_back_and_tabs() {
+        let parse = |v: Value| View::parse(&v).map(|(_, v)| v);
+        let page = json!({ "view": "s", "title": "Redakcja", "back": "Role", "tabs": [
+            { "title": "Wygląd", "blocks": [{ "kind": "fields", "commit": "bar",
+                "fields": [{ "name": "name", "value": "Redakcja" }] }] },
+            { "title": "Członkowie", "blocks": [{ "kind": "list", "id": "m",
+                "items": [{ "id": "ola", "label": "Ola" }] }] }
+        ] });
+        let v = parse(page).unwrap();
+        assert_eq!(v.view["back"], "Role");
+        assert_eq!(v.view["blocks"], json!([]));
+        assert_eq!(v.view["tabs"][1]["title"], "Członkowie");
+        for (ok, ev) in [
+            (true, json!({ "action": "back", "values": {} })),
+            (
+                true,
+                json!({ "action": "save", "values": { "name": "Nowa" } }),
+            ),
+            (true, json!({ "tab": 1, "values": {} })),
+            (
+                true,
+                json!({ "block": "m", "item": "ola", "values": { "name": "x" } }),
+            ),
+            (false, json!({ "tab": 2, "values": {} })),
+            (false, json!({ "tab": -1, "values": {} })),
+            (false, json!({ "tab": 0, "action": "back", "values": {} })),
+        ] {
+            assert_eq!(v.event("s", &ev).is_ok(), ok, "{ev}");
+        }
+        assert_eq!(v.event("s", &json!({ "tab": 1 })).unwrap()["tab"], 1);
+        // Zwykły widok: bez powrotu i zakładek, a okno nie dostaje nowych pól.
+        let plain = view(json!([{ "kind": "text", "text": "a" }])).unwrap();
+        assert!(plain.view.get("back").is_none() && plain.view.get("tabs").is_none());
+        assert!(plain.event("s", &json!({ "action": "back" })).is_err());
+        assert!(plain.event("s", &json!({ "tab": 0 })).is_err());
+        let text = json!({ "kind": "text", "text": "a" });
+        let many = |n: usize| json!(vec![text.clone(); n]);
+        for bad in [
+            json!({ "view": "s", "back": "Role" }), // ani bloków, ani zakładek
+            json!({ "view": "s", "tabs": [{ "title": "", "blocks": [] }] }),
+            json!({ "view": "s", "tabs": [{ "title": "a" }] }),
+            json!({ "view": "s", "tabs": vec![json!({ "title": "a", "blocks": [] }); MAX_VIEW_TABS + 1] }),
+            json!({ "view": "s", "tabs": [{ "title": "a", "blocks": [{ "kind": "section", "title": "b" }] }] }),
+            json!({ "view": "s", "blocks": [{ "kind": "section", "title": "b" }], "tabs": [{ "title": "a", "blocks": [] }] }),
+            // Limit bloków i niepowtarzalność identyfikatorów – wspólne dla wszystkich zakładek.
+            json!({ "view": "s", "blocks": many(2), "tabs": [{ "title": "a", "blocks": many(32) }, { "title": "b", "blocks": many(31) }] }),
+            json!({ "view": "s", "tabs": [
+                { "title": "a", "blocks": [{ "kind": "list", "id": "l", "items": [] }] },
+                { "title": "b", "blocks": [{ "kind": "list", "id": "l", "items": [] }] }] }),
+        ] {
+            assert!(parse(bad.clone()).is_err(), "{bad}");
+        }
+    }
+
+    /// A10: blok uprawnień – przełączniki i trzy stany, osobny limit pozycji.
+    #[test]
+    fn api3_views_permissions() {
+        let v = view(json!([
+            { "kind": "perms", "id": "role", "filter": "Szukaj uprawnień", "groups": [
+                { "title": "Ogólne", "items": [
+                    { "id": "view", "label": "Wyświetlanie kanałów", "description": "opis", "value": "1" },
+                    { "id": "manage", "label": "Zarządzanie kanałami", "value": "" }] }] },
+            { "kind": "perms", "id": "chan", "mode": "tri", "groups": [
+                { "items": [{ "id": "send", "label": "Wysyłanie", "value": "inherit" }] }] }
+        ]))
+        .unwrap();
+        let b = &v.view["blocks"];
+        assert_eq!(
+            (b[0]["mode"].as_str(), b[1]["mode"].as_str()),
+            (Some("toggle"), Some("tri"))
+        );
+        assert_eq!(b[0]["groups"][0]["items"][0]["value"], "1");
+        assert_eq!(
+            v.event(
+                "s",
+                &json!({ "block": "chan", "item": "send", "value": "deny" })
+            )
+            .unwrap(),
+            json!({ "view": "s", "block": "chan", "item": "send", "value": "deny", "values": {} })
+        );
+        for (ok, ev) in [
+            (
+                true,
+                json!({ "block": "role", "item": "view", "value": "" }),
+            ),
+            (
+                false,
+                json!({ "block": "role", "item": "view", "value": "deny" }),
+            ),
+            (
+                false,
+                json!({ "block": "chan", "item": "send", "value": "1" }),
+            ),
+            (
+                false,
+                json!({ "block": "chan", "item": "view", "value": "allow" }),
+            ),
+            (false, json!({ "block": "role", "item": "view" })), // samo wybranie pozycji
+        ] {
+            assert_eq!(v.event("s", &ev).is_ok(), ok, "{ev}");
+        }
+        let items = |from: usize, n: usize| -> Vec<Value> {
+            (from..from + n)
+                .map(|i| json!({ "id": format!("p{i}"), "label": "x", "value": "" }))
+                .collect()
+        };
+        assert!(view(json!([{ "kind": "perms", "id": "a", "groups": [{ "items": items(0, MAX_VIEW_PERMS) }] }])).is_ok());
+        for bad in [
+            json!([{ "kind": "perms", "groups": [] }]),
+            json!([{ "kind": "perms", "id": "a", "mode": "four", "groups": [] }]),
+            json!([{ "kind": "perms", "id": "a", "mode": 3, "groups": [] }]),
+            json!([{ "kind": "perms", "id": "a", "groups": [{ "items": [{ "id": "x", "label": "x" }] }] }]),
+            json!([{ "kind": "perms", "id": "a", "groups": [{ "items": [{ "id": "x", "value": "" }] }] }]),
+            json!([{ "kind": "perms", "id": "a", "mode": "tri", "groups": [{ "items": [{ "id": "x", "label": "x", "value": "" }] }] }]),
+            json!([{ "kind": "perms", "id": "a", "groups": [{ "items": items(0, 1) }, { "items": items(0, 1) }] }]),
+            json!([{ "kind": "perms", "id": "a", "groups": [{ "items": items(0, 60) }] },
+                   { "kind": "perms", "id": "b", "groups": [{ "items": items(0, 41) }] }]),
         ] {
             assert!(view(bad.clone()).is_err(), "{bad}");
         }

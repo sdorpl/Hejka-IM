@@ -874,6 +874,7 @@ pub fn plugin_view_event(
     value: Option<String>,
     menu: Option<u32>,
     order: Option<Vec<String>>,
+    tab: Option<u32>,
 ) -> Result<(), String> {
     let mut data = view_event_data(&view, block, item, action, values.unwrap_or_default())?;
     // Od 0.9.15: pole z `send` zmienione w oknie (sesja sprawdza, czy pole ma `send`).
@@ -884,8 +885,9 @@ pub fn plugin_view_event(
         data["field"] = serde_json::Value::String(f);
     }
     // Od 0.9.20: przełącznik w wierszu (`value`), pozycja menu „⋮” (`menu`), nowa kolejność
-    // (`order`) – sesja sprawdza je z treścią widoku; tu tylko kształt i rozmiar.
-    view_event_extra(&mut data, value, menu, order)?;
+    // (`order`), zakładka podstrony (`tab`) – sesja sprawdza je z treścią widoku; tu tylko
+    // kształt i rozmiar.
+    view_event_extra(&mut data, value, menu, order, tab)?;
     if !views(&app)
         .iter()
         .any(|(a, _, v, _)| *a == account && *v == view)
@@ -936,6 +938,7 @@ fn view_event_extra(
     value: Option<String>,
     menu: Option<u32>,
     order: Option<Vec<String>>,
+    tab: Option<u32>,
 ) -> Result<(), String> {
     let bad = || "Nieprawidłowe działanie widoku".to_string();
     if let Some(v) = value {
@@ -957,6 +960,12 @@ fn view_event_extra(
             return Err(bad());
         }
         data["order"] = serde_json::json!(o);
+    }
+    if let Some(t) = tab {
+        if t >= 64 {
+            return Err(bad());
+        }
+        data["tab"] = serde_json::json!(t);
     }
     Ok(())
 }
@@ -1024,17 +1033,19 @@ mod tests {
             Some("1".into()),
             Some(3),
             Some(vec!["a".into(), "b".into()]),
+            Some(2),
         )
         .unwrap();
         assert_eq!(
             d,
-            serde_json::json!({ "view": "v", "value": "1", "menu": 3, "order": ["a", "b"] })
+            serde_json::json!({ "view": "v", "value": "1", "menu": 3, "order": ["a", "b"], "tab": 2 })
         );
-        assert!(view_event_extra(&mut d, Some("x".repeat(17)), None, None).is_err());
-        assert!(view_event_extra(&mut d, None, Some(64), None).is_err());
-        assert!(view_event_extra(&mut d, None, None, Some(vec![String::new()])).is_err());
+        assert!(view_event_extra(&mut d, Some("x".repeat(17)), None, None, None).is_err());
+        assert!(view_event_extra(&mut d, None, Some(64), None, None).is_err());
+        assert!(view_event_extra(&mut d, None, None, Some(vec![String::new()]), None).is_err());
+        assert!(view_event_extra(&mut d, None, None, None, Some(64)).is_err());
         let many = vec!["a".to_string(); hejka_wasm::session::VIEW_MAX_ITEMS + 1];
-        assert!(view_event_extra(&mut d, None, None, Some(many)).is_err());
+        assert!(view_event_extra(&mut d, None, None, Some(many), None).is_err());
     }
 
     fn gg() -> (String, bool, Protocol) {

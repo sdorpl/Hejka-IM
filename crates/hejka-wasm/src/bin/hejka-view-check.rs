@@ -13,6 +13,9 @@ fn count(view: &Value) -> (usize, usize, usize) {
     for b in view["blocks"].as_array().into_iter().flatten() {
         blocks.push(b);
     }
+    for t in view["tabs"].as_array().into_iter().flatten() {
+        blocks.extend(t["blocks"].as_array().into_iter().flatten());
+    }
     let fields = blocks
         .iter()
         .filter_map(|b| b["fields"].as_array())
