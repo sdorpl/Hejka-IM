@@ -1,8 +1,11 @@
-// Okno rozmów z zakładkami. Treść wiadomości i nazwy – tylko textContent (Hejka.h).
+// Okno rozmów z zakładkami. Treść wiadomości i nazwy – tylko jako tekst.
+// Okno rysuje Lit; dymki wiadomości (szablony skórek `message-*`) i ich części – załączniki, galerie, reakcje,
+// odtwarzacz – zostają gotowymi elementami (`h()`): żyją dłużej niż jedno rysowanie i jest ich najwięcej.
 "use strict";
 
 const { invoke, listen, $, h, CHAT_STATES, notice, popup, ask, confirm, time, smartDate, withEmoticons, emoticonNode,
-  fragment, hasTemplate } = Hejka;
+  fragment, hasTemplate, node } = Hejka;
+const { html, render: draw, nothing } = Lit;
 const appWindow = window.__TAURI__.window.getCurrentWindow();
 
 const view = {
@@ -847,35 +850,30 @@ function openImage(items, at, moved) {
   items.forEach((it, n) => { it.n = n; });
   const many = items.length > 1;
   const img = h("img", { alt: "", title: "Rozmiar rzeczywisty" });
-  const count = h("span", { class: "image-viewer-count", hidden: !many });
-  const node = h("div", { id: "image-viewer", role: "dialog", onclick: closeImage });
   const go = (n) => {
     at = (n + items.length) % items.length;
-    node.classList.remove("actual");
-    node.setAttribute("aria-label", items[at].alt);
-    showItem(img, items[at], null, node);
-    count.textContent = `${at + 1} / ${items.length}`;
+    box.classList.remove("actual");
+    box.setAttribute("aria-label", items[at].alt);
+    showItem(img, items[at], null, box);
+    box.querySelector(".image-viewer-count").textContent = `${at + 1} / ${items.length}`;
     if (moved) moved(at);
   };
-  const arrow = (cls, label, d) => h("button", { type: "button", class: `button image-viewer-arrow ${cls}`, title: label,
-    "aria-label": label, onclick: (ev) => {
-      ev.stopPropagation();
-      go(at + d);
-    } }, d < 0 ? "‹" : "›");
-  node.append(img,
-    many ? arrow("prev", "Poprzedni obrazek (←)", -1) : "",
-    many ? arrow("next", "Następny obrazek (→)", 1) : "",
-    h("div", { class: "image-viewer-tools", onclick: (ev) => ev.stopPropagation() }, count,
-      items.some((it) => it.save) ? saveIcon(() => items[at].save && items[at].save(), "image-viewer-get") : null,
-      h("button", { type: "button", class: "button", title: "Zamknij (Esc)", "aria-label": "Zamknij", onclick: closeImage }, "✕")));
-  img.addEventListener("click", (ev) => {
+  const arrow = (cls, label, d) => html`<button type="button" class=${`button image-viewer-arrow ${cls}`} title=${label}
+    aria-label=${label} @click=${(ev) => { ev.stopPropagation(); go(at + d); }}>${d < 0 ? "‹" : "›"}</button>`;
+  const actual = (ev) => {
     ev.stopPropagation();
-    node.classList.toggle("actual");
-    img.title = node.classList.contains("actual") ? "Dopasuj do okna" : "Rozmiar rzeczywisty";
-  });
-  if (many) swipe(node, (d) => go(at + d));
+    box.classList.toggle("actual");
+    img.title = box.classList.contains("actual") ? "Dopasuj do okna" : "Rozmiar rzeczywisty";
+  };
+  img.addEventListener("click", actual);
+  const box = node(html`<div id="image-viewer" role="dialog" @click=${closeImage}>${img}${
+    many ? [arrow("prev", "Poprzedni obrazek (←)", -1), arrow("next", "Następny obrazek (→)", 1)] : nothing}<div
+    class="image-viewer-tools" @click=${(ev) => ev.stopPropagation()}><span class="image-viewer-count" ?hidden=${!many}></span>${
+    items.some((it) => it.save) ? saveIcon(() => items[at].save && items[at].save(), "image-viewer-get") : nothing}<button
+    type="button" class="button" title="Zamknij (Esc)" aria-label="Zamknij" @click=${closeImage}>✕</button></div></div>`);
+  if (many) swipe(box, (d) => go(at + d));
   viewerKeys = many ? (d) => go(at + d) : null;
-  document.body.append(node);
+  document.body.append(box);
   go(at);
 }
 
@@ -1464,7 +1462,7 @@ function finishVoice(v) {
       const d = voiceDraft;
       const reader = new FileReader();
       reader.onload = () => {
-        if (voiceDraft === d) $("#voice-draft").replaceChildren(voicePlayer(String(reader.result)));
+        if (voiceDraft === d) draw(voicePlayer(String(reader.result)), $("#voice-draft"));
       };
       reader.readAsDataURL(blob);
     }
@@ -1478,7 +1476,7 @@ function closeVoiceDraft() {
   const d = voiceDraft;
   voiceDraft = null;
   $("#voice-draft audio")?.pause();
-  $("#voice-draft").replaceChildren();
+  draw(nothing, $("#voice-draft"));
   $("#voice-preview").hidden = true;
   voiceUi(false);
   return d;
@@ -1557,22 +1555,22 @@ function renderStranger() {
   const invite = Hejka.hasFeature(net, "invite");
   const label = invite ? "Dodaj i zaproś" : "Dodaj kontakt";
   bar.hidden = false;
-  bar.replaceChildren(
-    h("span", { class: "text" }, invite
-      ? `Tego kontaktu nie ma na twojej liście ${net.name}.`
-      : "Tego kontaktu nie ma na twojej liście."),
-    h("button", { type: "button", class: "button add", onclick: async (ev) => {
-      ev.currentTarget.disabled = true;
-      try {
-        const sent = await invoke("chat_add_contact", { account: c.account, jid: c.jid, name: c.name });
-        if (sent) notice(`Wysłano zaproszenie do ${c.name}.`);
-      } catch (e) {
-        notice(e);
-        ev.currentTarget.disabled = false;
-      }
-    } }, label),
-    h("button", { type: "button", class: "close", title: "Ukryj", "aria-label": "Ukryj",
-      onclick: () => { strangerHidden.add(key(c)); renderStranger(); } }, "×"));
+  const add = async (ev) => {
+    const b = ev.currentTarget;
+    b.disabled = true;
+    try {
+      const sent = await invoke("chat_add_contact", { account: c.account, jid: c.jid, name: c.name });
+      if (sent) notice(`Wysłano zaproszenie do ${c.name}.`);
+    } catch (e) {
+      notice(e);
+      b.disabled = false;
+    }
+  };
+  // Klucz rozmowy: przycisk wyłączony po wysłaniu nie przechodzi na innego rozmówcę.
+  draw(Lit.keyed(key(c), html`<span class="text">${invite ? `Tego kontaktu nie ma na twojej liście ${net.name}.`
+    : "Tego kontaktu nie ma na twojej liście."}</span><button type="button" class="button add" @click=${add}>${label}</button><button
+    type="button" class="close" title="Ukryj" aria-label="Ukryj"
+    @click=${() => { strangerHidden.add(key(c)); renderStranger(); }}>×</button>`), bar);
 }
 
 function renderRoom() {
@@ -1643,7 +1641,7 @@ function renderRoom() {
     if (convOn()) markOccupant(el, c, o);
     return { el, o };
   });
-  $("#occupant-list").replaceChildren(...(convOn() ? occupantGroups(c, rows) : rows.map((r) => r.el)));
+  draw(convOn() ? occupantGroups(c, rows) : rows.map((r) => r.el), $("#occupant-list"));
 }
 
 // Telefon: dotknięcie wiadomości otwiera jej menu (jak przytrzymanie – odpowiednik bez gestu; „⋮” przy każdej
@@ -1797,7 +1795,7 @@ async function askSubject(c) {
 }
 
 /** Kreska „Nowe wiadomości” przed pierwszą nieprzeczytaną (etap 11). */
-const newMessagesNode = () => h("div", { class: "new-messages", role: "separator" }, h("span", {}, "Nowe wiadomości"));
+const newMessagesNode = () => node(html`<div class="new-messages" role="separator"><span>Nowe wiadomości</span></div>`);
 
 function renderMessages() {
   const c = current();
@@ -1819,8 +1817,8 @@ function renderMessages() {
     });
     // Pusta rozmowa – zachęta zamiast pustego pola (widoczna tylko w nowym interfejsie telefonu, chat.css; M3.8).
     if (!nodes.length) {
-      nodes.push(h("div", { class: "empty-chat", role: "status" },
-        c.room ? "Brak wiadomości w tym pokoju." : "Napisz pierwszą wiadomość."));
+      nodes.push(node(html`<div class="empty-chat" role="status">${c.room ? "Brak wiadomości w tym pokoju."
+        : "Napisz pierwszą wiadomość."}</div>`));
     }
   }
   box.replaceChildren(...nodes);
@@ -1863,22 +1861,20 @@ function renderSending() {
     && (t.state === "negotiation" || t.state === "active" || t.state === "failure"));
   if (!mine.length) return;
   const atEnd = stickToEnd;
-  box.append(h("div", { class: "sending-box" }, ...mine.map((t) => {
+  const remove = (t) => invoke("transfer_remove", { id: t.id }).catch(notice);
+  const retry = (t) => invoke("transfer_retry", { id: t.id }).catch(notice);
+  box.append(node(html`<div class="sending-box">${mine.map((t) => {
     const failed = t.state === "failure";
     const pct = t.size ? Math.min(100, Math.floor((t.done / t.size) * 100)) : 0;
-    const fill = h("span");
-    fill.style.width = `${pct}%`; // przez CSSOM – atrybut style blokuje CSP
-    return h("div", { class: `sending${failed ? " failed" : ""}`, role: "status" },
-      h("div", { class: "sending-name" }, t.name),
-      h("div", { class: "sending-state" }, failed ? `Nie wysłano: ${t.error || "błąd"}`
-        : t.state === "negotiation" ? "Przygotowanie wysyłki…" : `Wysyłanie… ${pct}%`),
-      failed ? null : h("div", { class: "sending-bar" }, fill),
-      failed ? h("div", { class: "sending-actions" },
-        t.retry ? h("button", { type: "button", class: "button",
-          onclick: () => invoke("transfer_retry", { id: t.id }).catch(notice) }, "Ponów") : null,
-        h("button", { type: "button", class: "button", onclick: () => invoke("transfer_remove", { id: t.id }).catch(notice) },
-          "Usuń")) : null);
-  })));
+    // Szerokość przez CSSOM – atrybut style blokuje CSP.
+    return html`<div class=${`sending${failed ? " failed" : ""}`} role="status"><div class="sending-name">${t.name}</div>
+      <div class="sending-state">${failed ? `Nie wysłano: ${t.error || "błąd"}`
+        : t.state === "negotiation" ? "Przygotowanie wysyłki…" : `Wysyłanie… ${pct}%`}</div>
+      ${failed ? html`<div class="sending-actions">${t.retry
+        ? html`<button type="button" class="button" @click=${() => retry(t)}>Ponów</button>` : nothing}<button type="button"
+        class="button" @click=${() => remove(t)}>Usuń</button></div>`
+        : html`<div class="sending-bar"><span ${Lit.ref((el) => { if (el) el.style.width = `${pct}%`; })}></span></div>`}</div>`;
+  })}</div>`));
   if (atEnd) scrollToEnd();
 }
 listen("transfers-changed", loadSending);
@@ -1908,13 +1904,13 @@ function renderOffers() {
   const one = mine.length === 1;
   const total = mine.reduce((n, t) => n + (t.size || 0), 0);
   const atEnd = stickToEnd;
-  box.append(h("div", { class: "offer-box", role: "group", "aria-label": "Pliki do przyjęcia" },
-    h("div", { class: "offer" },
-      h("div", { class: "offer-title" }, one ? "Rozmówca chce wysłać ci plik" : `${mine.length} ${filesWord(mine.length)} od rozmówcy (razem ${offerSize(total)})`),
-      h("ul", { class: "offer-files" }, mine.map((t) => h("li", { title: t.name }, `${t.name} (${offerSize(t.size)})`))),
-      h("div", { class: "offer-actions" },
-        h("button", { type: "button", class: "button", "data-icon": "down", onclick: () => answer(true) }, one ? "Przyjmij" : "Przyjmij wszystkie"),
-        h("button", { type: "button", class: "button", onclick: () => answer(false) }, one ? "Odrzuć" : "Odrzuć wszystkie")))));
+  box.append(node(html`<div class="offer-box" role="group" aria-label="Pliki do przyjęcia"><div class="offer">
+    <div class="offer-title">${one ? "Rozmówca chce wysłać ci plik"
+      : `${mine.length} ${filesWord(mine.length)} od rozmówcy (razem ${offerSize(total)})`}</div>
+    <ul class="offer-files">${mine.map((t) => html`<li title=${t.name}>${t.name} (${offerSize(t.size)})</li>`)}</ul>
+    <div class="offer-actions"><button type="button" class="button" data-icon="down" @click=${() => answer(true)}>${
+      one ? "Przyjmij" : "Przyjmij wszystkie"}</button><button type="button" class="button" @click=${() => answer(false)}>${
+      one ? "Odrzuć" : "Odrzuć wszystkie"}</button></div></div></div>`));
   if (atEnd) scrollToEnd();
 }
 
@@ -2055,12 +2051,10 @@ function renderHead() {
   if (head.hidden) return;
   const room = c.room;
   const plugin = room && c.net && Hejka.roomProtocolOf(c.jid);
-  $("#conv-avatar").replaceChildren(room
-    ? h("span", { class: "avatar conv-room", "aria-hidden": "true" }, "#",
-      // Konferencja sieci z wtyczki: obrazek z sieci (np. ikona rozmowy grupowej) nad „#”.
-      plugin ? imageOver(c.jid.split("/")[0], "conv-room-av") : null)
-    : Hejka.avatarNode(c.jid.split("/")[0], "avatar conv-av"),
-  Hejka.stateDot(tabStatus(c), c.jid));
+  // Konferencja sieci z wtyczki: obrazek z sieci (np. ikona rozmowy grupowej) nad „#”.
+  draw(html`${room ? html`<span class="avatar conv-room" aria-hidden="true">#${
+    plugin ? imageOver(c.jid.split("/")[0], "conv-room-av") : nothing}</span>`
+    : Hejka.avatarNode(c.jid.split("/")[0], "avatar conv-av")}${Hejka.stateDot(tabStatus(c), c.jid)}`, $("#conv-avatar"));
   $("#conv-name").textContent = room && !plugin ? roomHeadName(c) : c.name;
   $("#conv-net").textContent = room && !plugin ? `${netName(c)} · pokój` : netName(c);
   let sub;
@@ -2158,8 +2152,8 @@ function moreMenu(c, x, y) {
 function markOccupant(el, c, o) {
   const nick = el.querySelector(".occ-nick") || el;
   const mark = o.affiliation === "owner" ? "★" : o.affiliation === "admin" ? "◆" : "";
-  if (o.nick === c.room.nick) nick.append(h("span", { class: "occ-me" }, " (Ty)"));
-  if (mark) nick.after(h("span", { class: "occ-aff", title: AFF_NAMES[o.affiliation] }, mark));
+  if (o.nick === c.room.nick) nick.append(node(html`<span class="occ-me"> (Ty)</span>`));
+  if (mark) nick.after(node(html`<span class="occ-aff" title=${AFF_NAMES[o.affiliation] || nothing}>${mark}</span>`));
 }
 
 /** Zwinięte grupy uczestników (do końca działania okna). */
@@ -2176,11 +2170,12 @@ function occupantGroups(c, rows) {
     const list = rows.filter((r) => test(r.o));
     if (!list.length) continue;
     const folded = occupantFolds.has(id);
-    out.push(h("li", { class: `occ-group${folded ? " folded" : ""}`, role: "button", tabindex: "0",
-      "aria-expanded": String(!folded), onclick: () => {
-        if (occupantFolds.has(id)) occupantFolds.delete(id); else occupantFolds.add(id);
-        renderRoom();
-      } }, `${folded ? "▸" : "▾"} ${label} — ${list.length}`));
+    const fold = () => {
+      if (occupantFolds.has(id)) occupantFolds.delete(id); else occupantFolds.add(id);
+      renderRoom();
+    };
+    out.push(html`<li class=${`occ-group${folded ? " folded" : ""}`} role="button" tabindex="0" aria-expanded=${String(!folded)}
+      @click=${fold}>${folded ? "▸" : "▾"} ${label} — ${list.length}</li>`);
     if (!folded) out.push(...list.map((r) => r.el));
   }
   return out;
@@ -2276,7 +2271,6 @@ function renderContext() {
   box.classList.toggle("with-rail", accounts.length > 1);
   Lit.render(accounts.length > 1 ? Lit.repeat(accounts, (x) => `konto ${x}`, accountRailItem) : Lit.nothing, $("#context-rail"));
   const mine = view.chats.filter((c) => c.account === contextAccount);
-  const { html } = Lit;
   const item = (c) => html`<button type="button" title=${c.jid}
     class=${`ctx-item${key(c) === view.active ? " active" : ""}${c.unread || c.fresh ? " unread" : ""}`}
     @click=${() => { showContext(false); activate(key(c)); }}
@@ -2313,7 +2307,6 @@ const treeInputs = (account, tree) => [account, tree, view.active, view.ownJids,
 function renderTree(account, tree, mobile) {
   // Zmiana karty albo stanu rozmówcy nie zmienia drzewa (do 2000 węzłów). Telefon – szyna może mieć liczniki kont.
   if (!mobile && treeDrawn && treeInputs(account, tree).every((x, i) => x === treeDrawn[i])) return;
-  const { html } = Lit;
   const byId = new Map(tree.map((n) => [n.id, n]));
   const kids = new Map();
   for (const n of tree) {
@@ -2564,17 +2557,16 @@ function closeSuggest() {
 }
 function renderSuggest() {
   if (!suggest.box) {
-    suggest.box = h("div", { class: "suggest-list", role: "listbox" });
+    suggest.box = node(html`<div class="suggest-list" role="listbox"></div>`);
     document.body.append(suggest.box);
   }
   const box = suggest.box;
   if (!suggest.token || !suggest.items.length) return (box.hidden = true);
   const r = $("#input").getBoundingClientRect();
   Object.assign(box.style, { left: `${r.left}px`, bottom: `${window.innerHeight - r.top + 4}px`, width: `${r.width}px` });
-  box.replaceChildren(...suggest.items.map((it, k) => h("div", {
-    class: k === suggest.i ? "suggest-item selected" : "suggest-item", role: "option",
-    onmousedown: (ev) => { ev.preventDefault(); applySuggest(k); },
-  }, h("span", { class: "suggest-label" }, it.label), it.description ? h("span", { class: "suggest-desc dim" }, it.description) : "")));
+  draw(suggest.items.map((it, k) => html`<div class=${k === suggest.i ? "suggest-item selected" : "suggest-item"} role="option"
+    @mousedown=${(ev) => { ev.preventDefault(); applySuggest(k); }}><span class="suggest-label">${it.label}</span>${
+    it.description ? html`<span class="suggest-desc dim">${it.description}</span>` : nothing}</div>`), box);
   box.hidden = false;
 }
 function applySuggest(k) {
@@ -2663,9 +2655,8 @@ $("#input").addEventListener("keydown", (ev) => {
 // Nowy interfejs telefonu: przycisk „Wyślij” obok pola (CSS pokazuje go tylko pod `touch-modern`); wysyła jak
 // Enter, fokus zostaje w polu (klawiatura się nie chowa).
 {
-  const btn = h("button", { type: "button", id: "touch-send", title: "Wyślij", "aria-label": "Wyślij" }, "➤");
-  btn.addEventListener("pointerdown", (ev) => ev.preventDefault());
-  btn.addEventListener("click", () => { sendMessage(); $("#input").focus(); });
+  const btn = node(html`<button type="button" id="touch-send" title="Wyślij" aria-label="Wyślij"
+    @pointerdown=${(ev) => ev.preventDefault()} @click=${() => { sendMessage(); $("#input").focus(); }}>➤</button>`);
   $("#input").after(btn);
 }
 
@@ -2835,19 +2826,13 @@ async function toggleEmoticonPicker() {
   if (!e.sets.length) return notice("Nie ma włączonych zestawów emotikon (Ustawienia → Emotikony).");
   pickerSet = Math.min(pickerSet, e.sets.length - 1);
   const asChar = e.insert === "char" || (e.insert !== "code" && document.documentElement.classList.contains("mobile"));
-  const grid = h("div", { class: "emots-grid" });
-  const tabs = h("div", { class: "emots-tabs" }, h("span", {}, "Zestawy:"),
-    e.sets.map((set, i) => h("button", { type: "button", class: i === pickerSet ? "active" : null,
-      onclick: (ev) => { ev.stopPropagation(); pickerSet = i; fill(); } }, set.name)));
-  function fill() {
-    tabs.querySelectorAll("button").forEach((b, i) => b.classList.toggle("active", i === pickerSet));
-    grid.replaceChildren(...e.sets[pickerSet].items.map((item) =>
-      h("button", { type: "button", title: item.codes.join("  "), onclick: () => insertCode(asChar && item.text ? item.text : item.codes[0]) },
-        emoticonNode(item.codes[0], item))));
-  }
+  const layer = node(html`<div id="emots" role="dialog" aria-label="Wybierz emotkę" @click=${(ev) => ev.stopPropagation()}></div>`);
+  const fill = () => draw(html`<div class="emots-tabs"><span>Zestawy:</span>${e.sets.map((set, i) => html`<button type="button"
+      class=${i === pickerSet ? "active" : nothing} @click=${() => { pickerSet = i; fill(); }}>${set.name}</button>`)}</div>
+    ${Lit.keyed(pickerSet, html`<div class="emots-grid">${e.sets[pickerSet].items.map((item) => html`<button type="button"
+      title=${item.codes.join("  ")} @click=${() => insertCode(asChar && item.text ? item.text : item.codes[0])}>${
+      emoticonNode(item.codes[0], item)}</button>`)}</div>`)}`, layer);
   fill();
-  const layer = h("div", { id: "emots", role: "dialog", "aria-label": "Wybierz emotkę",
-    onclick: (ev) => ev.stopPropagation() }, tabs, grid);
   const r = $("#input").getBoundingClientRect();
   layer.style.left = "0px";
   layer.style.width = `${innerWidth}px`;
@@ -3126,16 +3111,17 @@ async function loadPluginTools() {
   }
   const list = pluginCommands.filter((c) => c.place === "chat");
   document.querySelectorAll("#toolbar .plugin-tool").forEach((b) => b.remove());
-  const data = (it) => (it.domain ? { domain: it.domain } : {});
-  $("#toolbar").append(...pluginMenuItems(list, {}).map((it) => (it.sub
-    ? h("button", { type: "button", class: "plugin-tool has-menu", title: `${it.label} – ${it.title}`, dataset: data(it), "data-icon": it.icon || null, onclick: (ev) => {
-      // Bez tego kliknięcie dochodzi do `document`, który zamyka menu zaraz po otwarciu (common.js).
-      ev.stopPropagation();
-      const r = ev.currentTarget.getBoundingClientRect();
-      popup(it.sub, r.left, r.bottom);
-    } }, `${it.label} ▾`)
-    : h("button", { type: "button", class: "plugin-tool", title: it.title, dataset: data(it), "data-icon": it.icon || null, onclick: it.action },
-      it.img ? h("img", { class: "plugin-tool-img", src: Hejka.iconUrl(it.img), alt: "" }) : null, it.label))));
+  // Bez zatrzymania kliknięcie dochodzi do `document`, który zamyka menu zaraz po otwarciu (common.js).
+  const open = (ev, it) => {
+    ev.stopPropagation();
+    const r = ev.currentTarget.getBoundingClientRect();
+    popup(it.sub, r.left, r.bottom);
+  };
+  // Pasek ma też stałe przyciski z HTML – polecenia wtyczek są dokładane jako gotowe elementy.
+  $("#toolbar").append(...pluginMenuItems(list, {}).map((it) => node(html`<button type="button"
+    class=${`plugin-tool${it.sub ? " has-menu" : ""}`} title=${it.sub ? `${it.label} – ${it.title}` : it.title}
+    data-domain=${it.domain || nothing} data-icon=${it.icon || nothing} @click=${(ev) => (it.sub ? open(ev, it) : it.action())}>${
+    it.sub ? `${it.label} ▾` : html`${it.img ? html`<img class="plugin-tool-img" src=${Hejka.iconUrl(it.img)} alt="">` : nothing}${it.label}`}</button>`)));
   pluginToolsFor(current());
 }
 // Znaczki wtyczek przy kartach (API 3, tab-badge): krótki tekst albo ikona z paczki wtyczki.

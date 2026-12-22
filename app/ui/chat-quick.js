@@ -5,7 +5,7 @@
 
 {
   const box = $("#messages");
-  const host = h("div", { id: "msg-quick", role: "toolbar", "aria-label": "Szybkie akcje wiadomości", hidden: true });
+  const host = node(html`<div id="msg-quick" role="toolbar" aria-label="Szybkie akcje wiadomości" hidden></div>`);
   $("#middle").append(host);
   let id = null; // `data-line` wiadomości z paskiem
   let emoji = []; // stałe, dopóki pasek stoi przy tej samej wiadomości – przyciski nie uciekają spod kursora
