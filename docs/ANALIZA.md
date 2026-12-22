@@ -1992,6 +1992,22 @@ lokalnej z API 3 (`protocol.lan`, SDK `docs/WTYCZKI.md`).
   lokalnej → okno rozmowy i prośba o stan do tego komputera); menu kontaktu – „Pobierz opis”.
 - **Ikony:** stany sieci – kule stanów XMPP programu ze znaczkiem monitora w prawym dolnym rogu (rysowane
   skryptem `tools/icons.py` dodatku z `app/ui/icons/state-*.svg`); polecenia – własne ikony w stylu dodatku GG.
+- **Szyfrowanie (1.4.0, między komputerami z dodatkiem od tej wersji):** Noise `IK` (X25519, ChaCha20-Poly1305,
+  BLAKE2s; biblioteka `snow`). Klucz publiczny i możliwości idą przy nazwie (pole pakietu `0x49`, Miranda je pomija);
+  uzgodnienie (`0x4A`) i koperty (`0x4B`) – UDP z ponawianiem do potwierdzenia i ochroną przed powtórzeniem, pliki –
+  osobny kanał Noise w połączeniu TCP. Szyfrowane: wiadomości, sygnalizacja rozmów (z odciskiem DTLS mediów), pliki
+  z nazwami i konferencje. Jawne zostają: nazwa, stan i opis stanu.
+  Klucz prywatny i klucze komputerów są w magazynie konta (`store`, plik tylko dla właściciela – ta sama ochrona co
+  `secrets.json`). Pierwszy klucz adresu jest zapamiętywany; zmiana niezweryfikowanego – ostrzeżenie w rozmowie,
+  zweryfikowanego – wiadomości nie są wysyłane ani przyjmowane. Z komputerem, który raz szyfrował, nie ma powrotu do
+  jawnego tekstu bez „Zapomnij klucz”. „Zweryfikuj komputer…” (menu kontaktu i wiersza) pokazuje numer 8×5 cyfr,
+  taki sam na obu komputerach. Ustawienie „Wymagaj szyfrowania” odcina Mirandę i starsze dodatki. Uszkodzony magazyn
+  kluczy nie jest nadpisywany – konto działa wtedy bez szyfrowania, z komunikatem.
+- **Konferencje (1.4.0):** pokój `pokoj-<16 znaków>` bez serwera, do 20 osób, zawsze szyfrowany. Każdy uczestnik ma
+  listę osób (klucz, adres, nazwa, wersja wpisu, stan); przy scalaniu wygrywa wyższa wersja wpisu, więc równoczesne
+  zaproszenia się nie gubią. Osobę określa klucz – po zmianie adresu (DHCP) zostaje w pokoju. Wiadomość idzie do
+  każdego osobno; nieobecny jej nie dostanie (nadawca widzi, do kogo nie dotarła). Każdy uczestnik może zapraszać.
+  Pokoje wracają po ponownym połączeniu.
 - **Granice danych:** pakiet UDP do 65 507 B, pola z kontrolą granic, nazwy bez znaków sterujących; program
   przyjmuje pakiety i połączenia tylko z adresów prywatnych, łącza lokalnego i pętli zwrotnej, wysyła tylko na
   nie i na `255.255.255.255`, tylko na porty z `protocol.lan`.
