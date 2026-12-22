@@ -130,14 +130,17 @@ jak we wzorze, bez żadnej z poniższych zmian poza `/me`.
   (arkusz od dołu), pozostałe polecenia w „⋯” i menu pokoju. **Szuflada rozmów** (`#context`): szyna kont, gdy
   rozmowy są z kilku kont, i drzewo – pigułki „Pokoje” i „Rozmowy” z ikoną stanu, nieprzeczytanymi i „Dołącz do
   pokoju…”; zamyka ją dotknięcie tła, przesunięcie w lewo, wybór rozmowy albo Wstecz. **Gesty** (nowy interfejs
-  telefonu z włączonymi przesunięciami; każdy ma widoczny odpowiednik): przesunięcie w prawo zaczęte 24–60 px od
+  telefonu z włączonymi przesunięciami; każdy ma widoczny odpowiednik): przesunięcie w prawo zaczęte do 60 px od
   lewej krawędzi – szuflada („☰”); w pokoju przesunięcie w lewo od prawej krawędzi – uczestnicy („Uczestnicy”),
-  w prawo po panelu – zamknięcie. Skrajne 24 px zostają systemowemu Wstecz (decyzja użytkownika 2026-12-15), dotyk
+  w prawo po panelu – zamknięcie. W skrajnych 24 px pierwszeństwo ma systemowe Wstecz (decyzja użytkownika 2026-12-15):
+  szuflada rusza tam dopiero po 24 px ruchu, gdy system nie zabrał dotyku (nawigacja trzema przyciskami), a gest
+  przerwany (`pointercancel`) wraca do stanu sprzed ruchu (2026-12-22). Dotyk
   z pasa krawędzi nie uruchamia odpowiedzi przesunięciem wiadomości (`ev.hejkaEdge`). Od 2026-12-21 (prośba
   użytkownika – reakcja na przeciąganie; decyzja: gotowe biblioteki Motion i @use-gesture) szuflada i panel
   uczestników idą za palcem (`Hejka.touch.drawer`): od pasa przy krawędzi i po otwartej warstwie (także po tle),
   tło ciemnieje razem z ruchem; po puszczeniu kierunek z szybkości palca (próg 0,4 px/ms jak DrawerLayout
-  Androida – szybki krótki ruch wystarcza), inaczej – czy minięto połowę; domknięcie sprężyną z szybkością palca,
+  Androida – szybki krótki ruch wystarcza; szybkość z ostatnich 80 ms), inaczej – czy minięto 1/3 drogi; domknięcie
+  sprężyną z szybkością palca,
   animację można złapać palcem w połowie; przeciągnięcie za pełne otwarcie – opór (do 12 px). „☰”, „Uczestnicy”,
   dotknięcie tła i Wstecz – ta sama animacja. Przy wyłączonych animacjach albo przesunięciach – bez ruchu (od razu).
   Biblioteki w `app/ui/vendor/` (MIT): Motion 15.0.3 (`animate` ze sprężyną) i @use-gesture/vanilla 10.3.1
@@ -161,7 +164,7 @@ jak we wzorze, bez żadnej z poniższych zmian poza `/me`.
   `.day-sep`, `.action`, `[data-hk-conv]`); kolory z `--hk-*`, więc skórki bez nowych reguł mają czytelny wygląd.
   W skórce „Linie” (szkielet bez miejsca `head`) nagłówek stoi przed tematem pokoju, czyli pod zakładkami.
 - Zrzuty: `07-rozmowa`, `20-pokoj` (scenariusze `rozmowa`, `pokoje`), `t12`, `t13`, `t23-telefon-naglowek-menu`,
-  `t24-telefon-szuflada` (scenariusz `telefon`).
+  `t24-telefon-szuflada`, `t24b-telefon-szuflada-krawedz` (scenariusz `telefon`).
 - **Drzewo kanałów sieci z dodatku (C, API 3 `channels`, program 0.9.5):** wtyczka podaje dane – przestrzenie,
   kategorie, kanały, wątki, kanały głosowe z nieprzeczytanymi, wzmiankami i wyciszeniem (opis – SDK, `docs/WTYCZKI.md`
   „Drzewo kanałów”; granica danych – `hejka_core::channels`, do 2000 węzłów, rodzaj zgodny ze zdolnościami

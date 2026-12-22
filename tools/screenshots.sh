@@ -2989,6 +2989,11 @@ echo "Telefon: szuflada rozmów – przesunięcie w prawo od pasa przy lewej kra
 drag 40 300 260 300
 shot t24-telefon-szuflada
 click 345 300
+sleep 0.5
+echo "Telefon: szuflada rozmów – od samej krawędzi (nawigacja trzema przyciskami), z treścią"
+drag 5 300 260 300
+shot t24b-telefon-szuflada-krawedz
+click 345 300
 sleep 0.3
 echo "Telefon: jedna rozmowa – bez paska zakładek i stopki z godziną (Znajdź i Zamknij zakładkę w „⋯” nagłówka)"
 shot t21-telefon-jedna-rozmowa

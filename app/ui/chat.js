@@ -2261,7 +2261,9 @@ function renderContext() {
   const col = !mobile && columnOn();
   document.body.classList.toggle("context-column", col);
   if (!mobile) box.hidden = !col;
-  if (mobile ? !contextOpen() : !col) return;
+  // Telefon: według widoczności, nie `contextOpen()` – warstwa ciągnięta palcem jest widoczna, zanim szuflada ma stan
+  // „otwarta” (dopiero po puszczeniu), i bez tego wysuwała się pusta.
+  if (mobile ? box.hidden : !col) return;
   const account = mobile ? contextAccount : current().account;
   const tree = trees[account] || [];
   if (tree.length) return renderTree(account, tree, mobile);

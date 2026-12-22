@@ -3434,6 +3434,9 @@ przesunięcie w prawo zaczęte ≥ 24 px od lewej krawędzi (skrajny pas zostaje
   palca, przerywalna animacja (Motion + @use-gesture; test dotyku w Chrome przez CDP); ☐ sprawdzenie na telefonie;
   ✅ 2026-12-21: gesty i animacje po badaniu na emulatorze – zamykanie szuflad gestem, sąsiedni widok za palcem,
   arkusz za nagłówek, płynne pierwsze otwarcie arkusza, nowy widok nad poprzednim (`docs/ANALIZA.md`); ☐ telefon;
+  ✅ 2026-12-22: szuflada otwierana gestem ma treść (wysuwała się pusta), ciągnięcie także od samej krawędzi przy
+  nawigacji trzema przyciskami, przerwany gest wraca (test dotyku w Chrome); ☐ telefon; ☐ nowy układ szuflady poza
+  siecią z drzewem kanałów (wariant do decyzji użytkownika);
   ✅ 2026-12-21: widok po uruchomieniu na telefonie – Kontakty (było: Powiadomienia); arkusz akcji wiadomości bez „Wątek” i „Przypnij” – sieć nie ma ich w API) **B. Telefon** (`touch.modern`): dolny pasek widoków; widok „Czaty” – serwery i pokoje jako grupy jak na
   liście kontaktów (pigułki ±, wiersze 48 px, żółta odznaka, czerwona dla wzmianek); kanał z nagłówkiem jak
   w rozmowie 1:1, ☰ wysuwa kontekst (szyna + drzewo), uczestnicy z 👥; arkusz akcji wiadomości (reakcje,
