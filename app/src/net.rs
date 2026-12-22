@@ -615,6 +615,10 @@ fn archive_synced(app: &AppHandle, account: AccountId, ev: &hejka_xmpp::Event) {
         return;
     }
     let net = app.state::<Net>();
+    let network = state
+        .accounts()
+        .iter()
+        .any(|a| a.id == account.0 && a.protocol.is_some());
     let res = net.archive(&state, |ar| -> Result<(), hejka_core::store::StoreError> {
         let msg = Message {
             kind: Kind::Chat,
@@ -630,11 +634,17 @@ fn archive_synced(app: &AppHandle, account: AccountId, ev: &hejka_xmpp::Event) {
             std::collections::btree_map::Entry::Occupied(e) => e.into_mut(),
             std::collections::btree_map::Entry::Vacant(e) => e.insert(ar.known_ids(account, peer)?),
         };
-        if known.has(&msg) {
+        // Sieć wtyczki zna własne wiadomości pod swoimi identyfikatorami (od 0.9.21).
+        let own = network && known.take_own(&msg);
+        if known.has(&msg) || own {
             return Ok(());
         }
         ar.append(account, peer, msg)?;
-        known.add(&msg);
+        if network {
+            known.insert(&ids.sid, &ids.mid);
+        } else {
+            known.add(&msg);
+        }
         Ok(())
     });
     if let Err(e) = res {
@@ -1011,6 +1021,25 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
             ),
             Ui::VCard { account, jid, card } => {
                 crate::platform::emit_to(app, "vcard", "vcard", VCardPayload { account, jid, card })
+            }
+            Ui::VCardPhoto {
+                account,
+                jid,
+                index,
+                label,
+                data,
+            } => {
+                let Some(kind) = hejka_core::media::sniff(&data) else {
+                    return;
+                };
+                let src = format!("data:{};base64,{}", kind.mime(), crate::files::b64(&data));
+                crate::platform::emit_to(
+                    app,
+                    "vcard",
+                    "vcard-photo",
+                    serde_json::json!({ "account": account, "jid": jid, "index": index,
+                        "label": label, "src": src }),
+                )
             }
             Ui::VCardSaved { account } => {
                 let _ = app.emit("notice", "Wizytówka została zapisana na serwerze.");
@@ -1937,6 +1966,9 @@ pub struct ChatView {
     /// Rozmówca spoza listy kontaktów (nie pokój, nie inne połączenie własnego konta) – okno
     /// pokazuje plakietkę „Dodaj kontakt”.
     stranger: bool,
+    /// Nie można odpisać (`reply: false` ostatniej wiadomości sieci wtyczki, od 0.9.21).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    no_reply: bool,
 }
 
 /// Najwięcej uczestników w nazwie konferencji sieci z wtyczki (reszta – „…”).
@@ -2102,7 +2134,9 @@ fn chat_view(model: &Model, c: &Conversation, net: Option<&str>) -> ChatView {
         room: c.room.clone(),
         net: room_net.map(str::to_owned),
         names,
-        stranger: c.room.is_none()
+        no_reply: c.no_reply,
+        stranger: !c.no_reply
+            && c.room.is_none()
             && !c.jid.contains('/')
             && Some(c.jid.as_str()) != own_bare
             && model
@@ -2271,6 +2305,10 @@ pub async fn chat_send(
         } else {
             format!("W tej konferencji nie możesz pisać: {why}")
         });
+    }
+    // Rozmówca, któremu sieć nie pozwala odpisać (`reply: false`, np. SMS z bramki, od 0.9.21).
+    if net.model().no_reply(account, &jid) {
+        return Err("Na te wiadomości nie można odpowiedzieć".into());
     }
     // Pokój odsyła wiadomość wszystkim, także nadawcy – wiersz powstaje z tej kopii.
     if net.model().is_room(account, &jid) {

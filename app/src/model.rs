@@ -13,7 +13,7 @@ use hejka_core::events::{EventKind, EventKinds, Events};
 use hejka_core::recent::{Bump, Note, Recent, RecentKind};
 use hejka_core::room::{Form, Occupant};
 use hejka_core::roster::{NowPlaying, RosterModel};
-use hejka_xmpp::Event;
+use hejka_xmpp::{Event, NoticeKind};
 use serde::Serialize;
 
 /// Grupa nadawców spoza listy kontaktów.
@@ -108,6 +108,13 @@ pub struct ChatLine {
     /// archiwum trzyma sam tekst.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub styles: Vec<hejka_core::format::Span>,
+    /// Rodzaj wiersza sieci wtyczki (od 0.9.21): wiadomość `sms`/`system`, a wiersz informacji
+    /// konferencji – `info`/`join`/`leave`/`error`; pusty – zwykły.
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub kind: &'static str,
+    /// Na tę wiadomość nie można odpowiedzieć.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub no_reply: bool,
     /// Wiadomość szyfrowana OMEMO (kłódka; klasa `.encrypted`).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub encrypted: bool,
@@ -167,6 +174,14 @@ pub struct Quote {
     pub text: String,
 }
 
+fn message_kind(k: hejka_xmpp::MessageKind) -> &'static str {
+    match k {
+        hejka_xmpp::MessageKind::Normal => "",
+        hejka_xmpp::MessageKind::Sms => "sms",
+        hejka_xmpp::MessageKind::System => "system",
+    }
+}
+
 /// Najdłuższy pokazywany cytat odpowiedzi (znaki).
 pub const QUOTE_LEN: usize = 120;
 
@@ -207,6 +222,8 @@ pub struct Conversation {
     pub typing: Option<ChatState>,
     /// Zakładka pokoju; `None` – rozmowa z kontaktem.
     pub room: Option<RoomState>,
+    /// Ostatnia wiadomość rozmówcy była bez możliwości odpowiedzi (`reply: false`).
+    pub no_reply: bool,
     /// Ostatnia wiadomość, dla której wysłaliśmy „przeczytane” (XEP-0333).
     #[serde(skip)]
     pub displayed_sent: String,
@@ -295,6 +312,14 @@ pub enum Ui {
         account: u32,
         jid: Option<String>,
         card: Box<hejka_core::vcard::VCard>,
+    },
+    /// Zdjęcie z galerii profilu do okna wizytówki.
+    VCardPhoto {
+        account: u32,
+        jid: Option<String>,
+        index: usize,
+        label: String,
+        data: Vec<u8>,
     },
     VCardSaved {
         account: u32,
@@ -438,6 +463,7 @@ impl Model {
             unread: self.recent.unread(account, jid) as usize,
             typing: None,
             room: None,
+            no_reply: false,
             displayed_sent: String::new(),
             viewed: false,
             first_unread: 0,
@@ -494,6 +520,18 @@ impl Model {
         text: String,
         now: i64,
     ) -> Option<Ui> {
+        self.info_line(account, jid, text, "", now)
+    }
+
+    /// Jak [`Self::system_line`], z rodzajem wiersza (klasa `notice-<rodzaj>` w oknie).
+    fn info_line(
+        &mut self,
+        account: AccountId,
+        jid: &str,
+        text: String,
+        kind: &'static str,
+        now: i64,
+    ) -> Option<Ui> {
         let i = self.chat_index(account, jid)?;
         let line = self.append(
             i,
@@ -505,6 +543,7 @@ impl Model {
                 resource: String::new(),
                 history: false,
                 system: true,
+                kind,
                 ..Default::default()
             },
         );
@@ -842,6 +881,8 @@ impl Model {
             l.silent = extra.silent;
             l.reply.clone_from(&reply);
             l.styles.clone_from(&extra.styles);
+            l.kind = message_kind(extra.kind);
+            l.no_reply = extra.no_reply;
             l.encrypted = extra.encrypted;
             l.untrusted = extra.untrusted;
         }
@@ -851,6 +892,19 @@ impl Model {
         line.silent = extra.silent;
         line.reply = reply;
         line.styles.clone_from(&extra.styles);
+        line.kind = message_kind(extra.kind);
+        line.no_reply = extra.no_reply;
+        if line.incoming
+            && let Some(i) = self.chat_index(account, jid)
+        {
+            self.chats[i].no_reply = extra.no_reply;
+        }
+    }
+
+    /// Rozmówcy nie można odpisać (sieć wtyczki, `reply: false`).
+    pub fn no_reply(&self, account: AccountId, jid: &str) -> bool {
+        self.chat_index(account, jid)
+            .is_some_and(|i| self.chats[i].no_reply)
     }
 
     /// Cytat wiadomości o identyfikatorze `mid` (pusty tekst – nie ma jej w rozmowie).
@@ -1700,6 +1754,18 @@ impl Model {
                 jid,
                 card,
             }),
+            Event::VCardPhoto {
+                jid,
+                index,
+                label,
+                data,
+            } => ui.push(Ui::VCardPhoto {
+                account: account.0,
+                jid,
+                index,
+                label,
+                data,
+            }),
             Event::VCardSaved => ui.push(Ui::VCardSaved { account: account.0 }),
             Event::Blocklist(list) => {
                 self.blocked.insert(account, list.into_iter().collect());
@@ -1922,6 +1988,34 @@ impl Model {
                     ui.push(Ui::Notice(
                         "Otrzymana wiadomość była za długa i została skrócona".into(),
                     ));
+                }
+            }
+            Event::RoomNotice {
+                room,
+                text,
+                kind,
+                nick,
+            } => {
+                let notices = self.room_notices;
+                let Some(state) = self.room_mut(account, &room) else {
+                    return ui;
+                };
+                // Wejście albo wyjście tej osoby jest już opisane – bez drugiego wiersza programu.
+                if let Some(n) = nick
+                    && state.renamed.len() < 16
+                    && !state.renamed.contains(&n)
+                {
+                    state.renamed.push(n);
+                }
+                let (kind, always) = match kind {
+                    NoticeKind::Info => ("info", true),
+                    NoticeKind::Error => ("error", true),
+                    NoticeKind::Join => ("join", false),
+                    NoticeKind::Leave => ("leave", false),
+                };
+                // Wejścia i wyjścia – jak własne wiersze programu, według `chat.room_notices`.
+                if always || notices {
+                    ui.extend(self.info_line(account, &room, text, kind, now));
                 }
             }
             Event::RoomSubject {
@@ -2812,6 +2906,34 @@ mod tests {
                 "Piotr wychodzi z pokoju (do jutra)"
             ]
         );
+        // Wiersze sieci wtyczki (`room-notice`): wejście opisane przez sieć nie daje drugiego wiersza.
+        let notice = |text: &str, kind, nick: Option<&str>| Event::RoomNotice {
+            room: room.into(),
+            text: text.into(),
+            kind,
+            nick: nick.map(str::to_owned),
+        };
+        m.apply(
+            A,
+            notice("Ola dodaje: Ewa", NoticeKind::Join, Some("Ewa")),
+            114,
+        );
+        m.apply(A, ev("Ewa", "", false, None), 114);
+        let last = m.chats[0].lines.back().unwrap();
+        assert_eq!((last.body.as_str(), last.kind), ("Ola dodaje: Ewa", "join"));
+        m.apply(A, ev("Ewa", "", true, None), 115);
+        assert_eq!(
+            m.chats[0].lines.back().unwrap().body,
+            "Ewa wychodzi z pokoju"
+        );
+        let shown = m.chats[0].lines.len();
+        m.room_notices = false;
+        m.apply(A, notice("Ola dodaje: Jurek", NoticeKind::Join, None), 115);
+        assert_eq!(m.chats[0].lines.len(), shown);
+        m.apply(A, notice("Odmowa", NoticeKind::Error, None), 115);
+        assert_eq!(m.chats[0].lines.back().unwrap().kind, "error");
+        m.chats[0].lines.truncate(shown - 2);
+        m.room_notices = true;
         // Wyłączone w ustawieniach – tylko zmiana pseudonimu.
         m.room_notices = false;
         m.apply(A, ev("Ewa", "", false, None), 120);
@@ -3397,5 +3519,35 @@ mod tests {
         assert_eq!(m.events.items().len(), 1);
         m.set_event_kinds(EventKinds::default());
         assert_eq!(m.unread_events(), 1);
+    }
+
+    /// SMS z sieci wtyczki (`kind`, `reply: false`): znaczek w wierszu i blokada odpowiedzi do
+    /// pierwszej zwykłej wiadomości.
+    #[test]
+    fn message_without_reply() {
+        let mut m = Model::default();
+        let msg = |extra| Event::Message {
+            from: "sms-48600@gg".into(),
+            resource: String::new(),
+            body: "Hej".into(),
+            truncated: false,
+            sent: None,
+            ids: Default::default(),
+            extra,
+        };
+        m.apply(
+            A,
+            msg(hejka_xmpp::MessageExtra {
+                kind: hejka_xmpp::MessageKind::Sms,
+                no_reply: true,
+                ..Default::default()
+            }),
+            1,
+        );
+        let line = m.chats[0].lines.back().unwrap();
+        assert_eq!((line.kind, line.no_reply), ("sms", true));
+        assert!(m.no_reply(A, "sms-48600@gg"));
+        m.apply(A, msg(Default::default()), 2);
+        assert!(!m.no_reply(A, "sms-48600@gg"));
     }
 }

@@ -122,10 +122,14 @@ function isNext(c, line, prev) {
     && prev.incoming === line.incoming && Math.abs(line.time - prev.time) < NEXT_WITHIN);
 }
 
+/** Znaczek nietypowej wiadomości sieci wtyczki (od 0.9.21): SMS z bramki, komunikat sieci. */
+const kindNode = (line) => (line.kind ? h("span", { class: "msg-kind" }, line.kind === "sms" ? "SMS" : "Sieć") : null);
+
 function lineNode(c, line, prev, link, group) {
   const values = { time: time(line.time), date: smartDate(line.time) };
   if (line.system) {
-    return fragment("message-info", { values, slots: { text: line.body }, cls: "msg system" });
+    return fragment("message-info", { values, slots: { text: line.body },
+      cls: `msg system${line.kind ? ` notice-${line.kind}` : ""}` });
   }
   const dir = line.incoming ? "in" : "out";
   // W pokoju nadawcą jest pseudonim (także własny); w konferencji sieci z wtyczki – nazwa z listy kontaktów.
@@ -152,7 +156,7 @@ function lineNode(c, line, prev, link, group) {
   const text = line.retracted
     ? [h("span", { class: "msg-retracted" }, "Wiadomość wycofana")]
     : group ? [galleryNode(group), reactionsNode(c, line)]
-    : [quoteNode(c, line), ...(line.styles ? styledNodes(line.body, line.styles) : bodyNodes(c, line.body, link, line)),
+    : [kindNode(line), quoteNode(c, line), ...(line.styles ? styledNodes(line.body, line.styles) : bodyNodes(c, line.body, link, line)),
       attachmentNode(c, line), reactionsNode(c, line)];
   const el = fragment(next ? [nextName, ...names] : names, {
     values,
@@ -166,7 +170,7 @@ function lineNode(c, line, prev, link, group) {
       avatar: Hejka.avatarNode(room ? (line.incoming ? occupantJid(c, line.resource) : (c.net ? view.ownJids[c.account] || "" : ""))
         : line.incoming ? c.jid : view.ownJids[c.account] || "", "avatar msg-avatar"),
     },
-    cls: `msg ${dir}${line.history ? " history" : ""}${next ? " next" : ""}${line.delivered ? " delivered" : ""}`
+    cls: `msg ${dir}${line.kind ? ` kind-${line.kind}` : ""}${line.history ? " history" : ""}${next ? " next" : ""}${line.delivered ? " delivered" : ""}`
       + `${line.displayed ? " displayed" : ""}${line.edited ? " edited" : ""}${line.retracted ? " retracted" : ""}`
       + `${line.encrypted ? " encrypted" : ""}${line.untrusted ? " untrusted" : ""}`,
   });
@@ -1487,11 +1491,15 @@ function renderRoom() {
   pluginToolsFor(c);
   // Konferencja tylko do odczytu (sieć wtyczki, od 0.9.8): pole pisania wyłączone z powodem w podpowiedzi.
   const input = $("#input");
-  const ro = room && room.joined && typeof room.readonly === "string";
+  // Tak samo rozmówca, któremu sieć nie pozwala odpisać (`no_reply`, od 0.9.21).
+  const why = c && c.no_reply ? "Na te wiadomości nie można odpowiedzieć"
+    : room && room.joined && typeof room.readonly === "string"
+      ? room.readonly || "W tej konferencji nie możesz pisać" : "";
+  const ro = !!why;
   if (ro || input.dataset.readonly) {
-    input.disabled = !!ro;
+    input.disabled = ro;
     if (ro && !input.dataset.readonly) input.dataset.placeholder = input.placeholder;
-    input.placeholder = ro ? room.readonly || "W tej konferencji nie możesz pisać" : input.dataset.placeholder || "";
+    input.placeholder = ro ? why : input.dataset.placeholder || "";
     if (ro) input.dataset.readonly = "1";
     else delete input.dataset.readonly;
   }
@@ -2760,6 +2768,14 @@ listen("chat-line", async ({ account, jid, line }) => {
   appendLine(c, line);
   if (line.incoming) {
     c.typing = null;
+    if (!line.system && !!c.no_reply !== !!line.no_reply) {
+      c.no_reply = !!line.no_reply;
+      if (c.no_reply) c.stranger = false;
+      if (c === current()) {
+        renderRoom();
+        renderStranger();
+      }
+    }
     if (key(c) === view.active && document.hasFocus()) invoke("chat_read", { account, jid }).catch(() => {});
     else {
       if (!c.first_unread && !line.history) c.first_unread = line.id;

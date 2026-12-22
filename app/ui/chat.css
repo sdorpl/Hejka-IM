@@ -53,6 +53,9 @@ html.touch-modern #stranger-bar .close { min-width: 40px; min-height: 40px; }
 .occ-nick { overflow: hidden; text-overflow: ellipsis; }
 .msg.system { color: var(--hk-dim); font-style: italic; }
 .msg.system .msg-body::before { content: "* "; }
+/* Wiersz informacji konferencji sieci wtyczki – odmowa albo błąd; znaczek SMS/komunikatu sieci. */
+.msg.system.notice-error { color: var(--hk-fg); font-weight: bold; }
+.msg-kind { margin-right: 5px; padding: 0 4px; font-size: 10px; border: 1px solid currentColor; border-radius: 3px; opacity: .8; }
 
 #messages {
   flex: 1;

@@ -17,7 +17,7 @@
 
 use hejka_core::contact::{self, Availability, clean_message};
 use hejka_core::room::{Affiliation, Occupant, Role};
-use hejka_xmpp::{Command, Event};
+use hejka_xmpp::{Command, Event, NoticeKind};
 use serde_json::{Value, json};
 
 use super::{Session, reason, sent_time, str_id, valid_id};
@@ -30,6 +30,8 @@ pub const MAX_INVITES: usize = 32;
 pub const MAX_PARTICIPANTS: usize = 100;
 /// Najdłuższy tytuł pokoju (znaki).
 const MAX_TITLE: usize = 200;
+/// Najdłuższy wiersz informacji (`room-notice`, znaki).
+const MAX_NOTICE: usize = 300;
 /// Najdłuższy temat konferencji (`room-subject`, od 0.9.6) – jak temat pokoju w oknie.
 pub const MAX_SUBJECT: usize = 1024;
 /// Najdłuższy pseudonim uczestnika (znaki).
@@ -451,6 +453,35 @@ impl Session {
                     room,
                     nick,
                     subject: contact::clean_text(subject, MAX_SUBJECT),
+                });
+            }
+            // Wiersz informacji w oknie konferencji (od 0.9.21): `text`, `kind` i – przy wejściu
+            // albo wyjściu – `id` uczestnika.
+            "room-notice" => {
+                let text = args.get("text").and_then(Value::as_str).unwrap_or_default();
+                let text = contact::clean_text(text, MAX_NOTICE);
+                if text.is_empty() {
+                    return Err("brak „text”".into());
+                }
+                let kind = match args.get("kind").and_then(Value::as_str) {
+                    None | Some("info") => NoticeKind::Info,
+                    Some("join") => NoticeKind::Join,
+                    Some("leave") => NoticeKind::Leave,
+                    Some("error") => NoticeKind::Error,
+                    Some(_) => return Err("zły „kind” (info, join, leave, error)".into()),
+                };
+                let nick = match args.get("id") {
+                    None | Some(Value::Null) => None,
+                    Some(_) if !matches!(kind, NoticeKind::Join | NoticeKind::Leave) => {
+                        return Err("„id” tylko z „kind” join albo leave".into());
+                    }
+                    Some(_) => Some(self.nick_of(&id, str_id(args, "id")?)),
+                };
+                self.emit(Event::RoomNotice {
+                    room,
+                    text,
+                    kind,
+                    nick,
                 });
             }
             "room-left" => {

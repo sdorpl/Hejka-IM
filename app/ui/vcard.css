@@ -24,6 +24,16 @@ legend { color: var(--hk-accent-muted); }
 .vcard-banner[hidden] { display: none; }
 #photo-box { display: flex; align-items: flex-end; gap: 10px; margin-bottom: 8px; }
 #photo { width: 96px; height: 96px; }
+/* Zdjęcia profilu (sieć wtyczki, od 0.9.21). */
+#photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+.photo-item { padding: 0; aspect-ratio: 1; overflow: hidden; border: 1px solid var(--hk-card-border); border-radius: 4px;
+  background: var(--hk-bg-deep); cursor: zoom-in; }
+.photo-item img { display: block; width: 100%; height: 100%; object-fit: cover; }
+#photo-view { max-width: 96vw; max-height: 96vh; padding: 6px; color: var(--hk-fg); background: var(--hk-card);
+  border: 1px solid var(--hk-card-border); border-radius: 4px; }
+#photo-view button { display: block; padding: 0; border: 0; background: none; cursor: zoom-out; }
+#photo-view img { display: block; max-width: 92vw; max-height: 80vh; }
+#photo-view p { margin: 6px 0 0; overflow-wrap: anywhere; }
 
 /* Telefon (360 px): zakładki przewijane w poziomie, jedna kolumna pól, pola i przyciski ≥ 44 px, pasek
    przycisków zawijany. */

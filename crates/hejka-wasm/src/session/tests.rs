@@ -4473,3 +4473,172 @@ async fn api3_history_page_reactions() {
         assert!(lines[1].their_reactions.is_empty());
     }
 }
+
+/// API 3 (od 0.9.21): wiersze informacji konferencji (`room-notice`), rodzaj wiadomości i `reply`.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_room_notice_and_message_kind() {
+    let mut cfg = config(3, None);
+    cfg.features = vec!["rooms".into()];
+    let (handle, mut rx, peer) = online(cfg).await;
+    // Odrzucone: konferencja, w której sesji nie ma, zły rodzaj, brak tekstu, `id` przy `info`.
+    peer.act("room-notice", json!({ "room": "k9", "text": "x" }));
+    peer.act(
+        "room-joined",
+        json!({ "room": "k1", "participants": ["bob"] }),
+    );
+    peer.act(
+        "room-notice",
+        json!({ "room": "k1", "text": "x", "kind": "inny" }),
+    );
+    peer.act("room-notice", json!({ "room": "k1", "text": " " }));
+    peer.act(
+        "room-notice",
+        json!({ "room": "k1", "text": "x", "id": "bob" }),
+    );
+    peer.act(
+        "room-notice",
+        json!({ "room": "k1", "text": format!("Bob\u{7} dodaje {}", "x".repeat(400)), "kind": "join", "id": "ewa" }),
+    );
+    let Event::RoomNotice {
+        room,
+        text,
+        kind,
+        nick,
+    } = until(&mut rx, |e| matches!(e, Event::RoomNotice { .. })).await
+    else {
+        unreachable!()
+    };
+    assert_eq!(
+        (room.as_str(), kind),
+        ("k1@rooms.demo", hejka_xmpp::NoticeKind::Join)
+    );
+    assert_eq!(nick.as_deref(), Some("ewa"));
+    assert!(text.starts_with("Bob") && text.chars().count() <= 300 && !text.contains('\u{7}'));
+
+    peer.act(
+        "message",
+        json!({ "from": "sms-48600", "body": "zły", "kind": "mms" }),
+    );
+    peer.act(
+        "message",
+        json!({ "from": "sms-48600", "body": "Hej", "kind": "sms", "reply": false }),
+    );
+    let Event::Message { body, extra, .. } =
+        until(&mut rx, |e| matches!(e, Event::Message { .. })).await
+    else {
+        unreachable!()
+    };
+    assert_eq!(body, "Hej");
+    assert_eq!(
+        (extra.kind, extra.no_reply),
+        (hejka_xmpp::MessageKind::Sms, true)
+    );
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+}
+
+/// API 3 (od 0.9.21): pola własne i galeria w wizytówce; zapis oddaje tylko pola zmienialne.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_vcard_extra_and_gallery() {
+    let mut cfg = config(3, None);
+    cfg.features = vec!["vcard".into()];
+    cfg.http = vec!["*.example.com".into()];
+    let (addr, server) =
+        http_once(b"HTTP/1.1 200 OK\r\nContent-Length: 14\r\n\r\n\x89PNG\r\n\x1a\nabcdef").await;
+    cfg.http_test = Some(addr);
+    let (handle, mut rx, mut peer) = online(cfg).await;
+    // Odrzucone w całości: host spoza listy, http://, niedozwolony nagłówek, powtórzone pole.
+    for bad in [
+        json!({ "id": "bob", "gallery": [{ "url": "https://example.net/a" }] }),
+        json!({ "id": "bob", "gallery": [{ "url": "http://g.example.com/a" }] }),
+        json!({ "id": "bob", "gallery": [{ "url": "https://g.example.com/a", "headers": { "Host": "x" } }] }),
+        json!({ "id": "bob", "extra": [{ "id": "a", "label": "A" }, { "id": "a", "label": "B" }] }),
+    ] {
+        peer.act("vcard", bad);
+    }
+    peer.act(
+        "vcard",
+        json!({ "id": "bob", "card": { "nickname": "Bob" },
+            "extra": [{ "id": "wiek", "label": "Wiek", "value": "30" }],
+            "gallery": [{ "url": "https://g.example.com/a", "label": "Morze",
+                          "headers": { "Authorization": "IMToken sekret" } }] }),
+    );
+    let Event::VCard { card, .. } = until(&mut rx, |e| matches!(e, Event::VCard { .. })).await
+    else {
+        unreachable!()
+    };
+    assert_eq!(
+        (card.nickname.as_str(), card.extra[0].value.as_str()),
+        ("Bob", "30")
+    );
+    let ev = until(&mut rx, |e| matches!(e, Event::VCardPhoto { .. })).await;
+    assert!(
+        matches!(&ev, Event::VCardPhoto { jid: Some(j), index: 0, label, data }
+            if j == "bob@demo" && label == "Morze" && data.len() == 14),
+        "{ev:?}"
+    );
+    let req = server.await.unwrap();
+    assert!(
+        req.starts_with("GET /a ") && req.contains("IMToken sekret"),
+        "{req}"
+    );
+    let field = |id: &str, editable| hejka_core::vcard::Extra {
+        id: id.into(),
+        label: id.into(),
+        value: "v".into(),
+        editable,
+    };
+    handle.send(Command::PublishVCard(Box::new(hejka_core::vcard::VCard {
+        extra: vec![field("a", true), field("b", false)],
+        ..Default::default()
+    })));
+    let ev = peer.event("vcard-set").await;
+    assert_eq!(ev["extra"], json!([{ "id": "a", "value": "v" }]));
+    assert!(ev["card"].get("extra").is_none());
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+}
+
+/// Limity rosną razem z `http.max_response`, ale nie ponad [`HTTP_LIMIT`] i nie w dół.
+#[test]
+fn http_limits_scale() {
+    use crate::sandbox::HTTP_LIMIT;
+    let base = Limits::default();
+    let same = base.with_http(1);
+    assert_eq!(
+        (same.http, same.message_size, same.memory),
+        (base.http, base.message_size, base.memory)
+    );
+    let big = base.with_http(8 * 1024 * 1024);
+    assert!(big.message_size > 8 * 1024 * 1024 / 3 * 4);
+    assert!(big.memory > base.memory);
+    assert_eq!(base.with_http(usize::MAX).http, HTTP_LIMIT);
+}
+
+/// `http.max_response` (od 0.9.21): większa odpowiedź trafia do wtyczki w całości, bez zgody – odmowa.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_http_max_response() {
+    // Moduł testowy odsyła zdarzenie akcją (znowu base64), a ta ma własny limit 6 MiB.
+    const SIZE: usize = 3 * 1024 * 1024;
+    let mut reply = format!("HTTP/1.1 200 OK\r\nContent-Length: {SIZE}\r\n\r\n").into_bytes();
+    reply.resize(reply.len() + SIZE, b'a');
+    let (addr, _server) = http_once(reply.leak()).await;
+    let req = |id: u32| json!({ "request": id, "method": "GET", "url": "https://a.example.com/", "max": SIZE });
+    let cfg = |limits| {
+        let mut cfg = config(3, None);
+        cfg.http = vec!["*.example.com".into()];
+        cfg.http_test = Some(addr);
+        cfg.limits = limits;
+        cfg
+    };
+    let (handle, _rx, mut peer) = online(cfg(Limits::default())).await;
+    peer.act("http-request", req(1));
+    assert_eq!(peer.event("http-response").await["ok"], false);
+    handle.send(Command::Disconnect);
+    let (handle, _rx, mut peer) = online(cfg(Limits::default().with_http(SIZE))).await;
+    peer.act("http-request", req(2));
+    let r = peer.event("http-response").await;
+    assert_eq!((&r["ok"], &r["status"]), (&json!(true), &json!(200)));
+    assert_eq!(B64.decode(r["data"].as_str().unwrap()).unwrap().len(), SIZE);
+    handle.send(Command::Disconnect);
+}

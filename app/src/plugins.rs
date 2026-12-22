@@ -248,6 +248,8 @@ pub struct ProtocolStart {
     pub http: Vec<String>,
     /// Hosty z `http`, z których wolno też `http://` (`plain` w opisie).
     pub http_plain: Vec<String>,
+    /// Największa odpowiedź HTTP (`http.max_response`, od 0.9.21).
+    pub http_max: Option<u32>,
     /// Własne nagłówki żądań (`plugin.headers`, API 3, od 0.9.4; małymi literami).
     pub headers: Vec<String>,
 }
@@ -975,7 +977,9 @@ impl Plugins {
             (Vec::new(), Vec::new())
         };
         let headers = p.headers;
+        let http_max = p.http_max;
         Ok(ProtocolStart {
+            http_max,
             protocol,
             granted: r.granted,
             version: m.version,

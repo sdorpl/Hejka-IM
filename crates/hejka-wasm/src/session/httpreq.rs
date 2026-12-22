@@ -20,6 +20,8 @@ use super::{
 };
 use hejka_core::contact;
 
+/// Najwięcej naraz pobrań z odpowiedzią ponad [`HTTP_MAX`].
+const MAX_BIG: usize = 2;
 /// Najwięcej nagłówków żądania.
 pub const MAX_HEADERS: usize = 16;
 /// Największa treść żądania podana wprost (`body`, `form`, `data`), bajty – mieści plik
@@ -136,38 +138,12 @@ enum Body {
 }
 
 impl Session {
-    /// `http-request`: sprawdzenie i wysłanie w tle; wynik – zdarzenie `http-response`.
-    pub(super) fn http_request(&mut self, args: &Value) -> Result<(), String> {
-        let id = u32_arg(args, "request").ok_or("brak „request”")?;
-        let method = args
-            .get("method")
-            .and_then(Value::as_str)
-            .filter(|m| http::METHODS.contains(m))
-            .ok_or("„method”: GET, POST, PUT, PATCH albo DELETE")?
-            .to_owned();
-        let url = args
-            .get("url")
-            .and_then(Value::as_str)
-            .filter(|u| u.len() <= http::MAX_URL)
-            .ok_or("zły „url”")?
-            .to_owned();
-        let max = match args.get("max") {
-            None | Some(Value::Null) => HTTP_DEFAULT,
-            Some(v) => v
-                .as_u64()
-                .filter(|n| (1..=HTTP_MAX as u64).contains(n))
-                .ok_or_else(|| format!("„max”: od 1 do {HTTP_MAX} bajtów"))?
-                as usize,
-        };
-        let (host, plain) = url_host(&url)?;
-        if !self.cfg.http.iter().any(|p| host_matches(p, &host)) {
-            return Err(format!("serwer „{host}” nie jest na liście „http” wtyczki"));
-        }
-        if plain && !self.cfg.http_plain.iter().any(|p| host_matches(p, &host)) {
-            return Err(format!(
-                "z serwera „{host}” tylko przez https:// (bez „plain” w opisie wtyczki)"
-            ));
-        }
+    /// Nagłówki żądania z akcji (`headers`): nazwy z listy programu albo z opisu wtyczki.
+    pub(super) fn request_headers(
+        &self,
+        args: &Value,
+        plain: bool,
+    ) -> Result<Vec<(String, String)>, String> {
         let mut headers: Vec<(String, String)> = Vec::new();
         match args.get("headers") {
             None | Some(Value::Null) => {}
@@ -198,6 +174,48 @@ impl Session {
             }
             Some(_) => return Err("„headers”: obiekt { nazwa: wartość }".into()),
         }
+        Ok(headers)
+    }
+
+    /// `http-request`: sprawdzenie i wysłanie w tle; wynik – zdarzenie `http-response`.
+    pub(super) fn http_request(&mut self, args: &Value) -> Result<(), String> {
+        let id = u32_arg(args, "request").ok_or("brak „request”")?;
+        let method = args
+            .get("method")
+            .and_then(Value::as_str)
+            .filter(|m| http::METHODS.contains(m))
+            .ok_or("„method”: GET, POST, PUT, PATCH albo DELETE")?
+            .to_owned();
+        let url = args
+            .get("url")
+            .and_then(Value::as_str)
+            .filter(|u| u.len() <= http::MAX_URL)
+            .ok_or("zły „url”")?
+            .to_owned();
+        let max = match args.get("max") {
+            None | Some(Value::Null) => HTTP_DEFAULT,
+            Some(v) => v
+                .as_u64()
+                .filter(|n| (1..=self.cfg.limits.http as u64).contains(n))
+                .ok_or_else(|| format!("„max”: od 1 do {} bajtów", self.cfg.limits.http))?
+                as usize,
+        };
+        // Duże odpowiedzi (`http.max_response`) leżą w pamięci w całości – najwyżej kilka naraz.
+        if max > HTTP_MAX && self.http_big.len() >= MAX_BIG {
+            return Err(format!(
+                "najwięcej {MAX_BIG} pobrania ponad {HTTP_MAX} bajtów naraz"
+            ));
+        }
+        let (host, plain) = url_host(&url)?;
+        if !self.cfg.http.iter().any(|p| host_matches(p, &host)) {
+            return Err(format!("serwer „{host}” nie jest na liście „http” wtyczki"));
+        }
+        if plain && !self.cfg.http_plain.iter().any(|p| host_matches(p, &host)) {
+            return Err(format!(
+                "z serwera „{host}” tylko przez https:// (bez „plain” w opisie wtyczki)"
+            ));
+        }
+        let mut headers = self.request_headers(args, plain)?;
         let given: Vec<&str> = ["body", "form", "data", "file"]
             .into_iter()
             .filter(|k| args.get(*k).is_some_and(|v| !v.is_null()))
@@ -289,6 +307,9 @@ impl Session {
             self.transfer_taken(transfer, size);
         }
         self.http.push(id);
+        if max > HTTP_MAX {
+            self.http_big.push(id);
+        }
         let tx = self.sock_tx.clone();
         let host_api = self.cfg.host.clone();
         let opts = http::Options {

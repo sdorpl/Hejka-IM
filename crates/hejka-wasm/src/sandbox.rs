@@ -32,6 +32,27 @@ pub struct Limits {
     pub action_size: usize,
     /// Największa wiadomość programu do wtyczki.
     pub message_size: usize,
+    /// Największa odpowiedź `http-request` (bajty; opis dodatku: `http.max_response`, od 0.9.21).
+    pub http: usize,
+}
+
+/// Najwięcej, ile może podać `http.max_response`: odpowiedź idzie do wtyczki w całości (base64
+/// w JSON), więc musi zmieścić się kilka razy w pamięci modułu. Większe pliki – `save`.
+pub const HTTP_LIMIT: usize = 16 * 1024 * 1024;
+
+impl Limits {
+    /// Limity dla wtyczki z odpowiedziami HTTP do `http` bajtów: większa wiadomość do wtyczki
+    /// i pamięć modułu (base64, rozkodowana treść i drzewo JSON).
+    pub fn with_http(mut self, http: usize) -> Self {
+        let http = http.clamp(self.http, HTTP_LIMIT);
+        let message = http / 3 * 4 + 64 * 1024;
+        if message > self.message_size {
+            self.memory += 4 * (message - self.message_size);
+            self.message_size = message;
+        }
+        self.http = http;
+        self
+    }
 }
 
 impl Default for Limits {
@@ -48,6 +69,7 @@ impl Default for Limits {
             // ucieczki JSON.
             action_size: 6 * 1024 * 1024,
             message_size: 6 * 1024 * 1024,
+            http: 1024 * 1024,
         }
     }
 }

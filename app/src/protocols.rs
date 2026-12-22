@@ -460,7 +460,7 @@ pub fn spawn(app: &AppHandle, acc: &Account, password: Secret) -> Result<(Handle
         allow,
         network: crate::services::network(app),
         settings: serde_json::Value::Object(start.settings),
-        limits: Limits::default(),
+        limits: Limits::default().with_http(start.http_max.unwrap_or(0) as usize),
         api: u64::from(start.api),
         http: start.http,
         http_plain: start.http_plain,

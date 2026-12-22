@@ -498,6 +498,28 @@ pub struct Tune {
     pub uri: String,
 }
 
+/// Rodzaj wiadomości sieci wtyczki (akcja `message`, pole `kind`, od 0.9.21).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MessageKind {
+    #[default]
+    Normal,
+    /// SMS przekazany przez sieć.
+    Sms,
+    /// Wiadomość od samej sieci (np. komunikat serwera).
+    System,
+}
+
+/// Rodzaj wiersza informacji konferencji ([`Event::RoomNotice`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum NoticeKind {
+    Info,
+    Join,
+    Leave,
+    Error,
+}
+
 /// Dodatkowe dane wiadomości z treścią.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct MessageExtra {
@@ -512,6 +534,11 @@ pub struct MessageExtra {
     /// Zakresy stylów treści (sieć wtyczki z funkcją `formatting`, pole `styles`, od 0.9.8);
     /// XMPP – puste.
     pub styles: Vec<hejka_core::format::Span>,
+    /// Nietypowa wiadomość sieci wtyczki (akcja `message` z `kind`, od 0.9.21).
+    pub kind: MessageKind,
+    /// Na tę wiadomość nie można odpowiedzieć (`reply: false`, od 0.9.21) – okno rozmowy wyłącza
+    /// pole pisania, dopóki nie przyjdzie zwykła wiadomość.
+    pub no_reply: bool,
     /// Wiadomość odszyfrowana OMEMO.
     pub encrypted: bool,
     /// Zaszyfrowana z urządzenia, któremu nie ufamy (odrzuconego albo niesprawdzonego, gdy
@@ -878,6 +905,14 @@ pub enum Event {
         jid: Option<String>,
         card: Box<VCard>,
     },
+    /// Zdjęcie z galerii profilu (sieć wtyczki, akcja `vcard` z `gallery`, od 0.9.21) – po
+    /// [`Event::VCard`] tej samej osoby; `index` – miejsce w galerii.
+    VCardPhoto {
+        jid: Option<String>,
+        index: usize,
+        label: String,
+        data: Vec<u8>,
+    },
     /// Serwer zapisał własną wizytówkę.
     VCardSaved,
     /// Lista zablokowanych.
@@ -934,6 +969,15 @@ pub enum Event {
     RoomReadOnly {
         room: String,
         reason: Option<String>,
+    },
+    /// Wiersz informacji w oknie konferencji sieci wtyczki (akcja `room-notice`, od 0.9.21).
+    /// `nick` – uczestnik, którego dotyczy wejście albo wyjście: program nie dokłada wtedy
+    /// własnego wiersza „wchodzi”/„wychodzi”.
+    RoomNotice {
+        room: String,
+        text: String,
+        kind: NoticeKind,
+        nick: Option<String>,
     },
     /// Temat pokoju (`nick` – kto zmienił; pusty – pokój).
     RoomSubject {

@@ -521,54 +521,57 @@ usunięcie oznacza nową wersję, a stara nazwa działa jeszcze co najmniej prze
 rozwinięte), `.picked` (pozycja wybrana w liście), `.checked` (pozycja menu zaznaczona), `.unread` (zakładka, kontakt
 albo nagłówek grupy z nieprzeczytanymi), `.some` („Zasoby” na karcie konta, gdy są inne połączenia (odnośnik)), `.vip`
 (kontakt ważny), `.placeholder` (napis zastępczy (np. „Wpisz opis…”)), `.in` (wiadomość przychodząca), `.out`
-(wiadomość wychodząca), `.system` (komunikat programu albo pokoju), `.history` (wiadomość z historii), `.delivered`
-(wiadomość wysłana, której doręczenie potwierdził rozmówca (XEP-0184)), `.displayed` (wiadomość wysłana, którą
-rozmówca przeczytał (XEP-0333; gdy włączone)), `.edited` (wiadomość poprawiona przez nadawcę (XEP-0308; gdy
-włączone)), `.retracted` (wiadomość wycofana przez nadawcę (XEP-0424; zamiast treści span.msg-retracted)),
-`.msg-quote` (cytat wiadomości, na którą odpowiada wiadomość (XEP-0461) – na początku miejsca text), `.msg-reactions`
-(reakcje pod treścią (XEP-0444; przyciski, własne – klasa mine) – na końcu miejsca text), `.next` (kolejna wiadomość
-tej samej osoby (do 5 minut)), `.mobile` (ekran dotykowy (na <html>)), `[data-status]` (stan: available, chatty, away,
-extended_away, busy, unavailable, connecting), `[data-hk-window]` (okno (na <html>), nazwy z „windows”),
-`[data-hk-appearance]` (wygląd systemowy (na <html>) – arkusz skórki wtedy nie działa), `.found` (wiadomość znaleziona
-(Historia)), `[data-hk-plugin]` (okno widoku wtyczki: identyfikator dodatku (skórka celuje w nie sekcją „plugins”, od
-0.9.20)), `[data-hk-view]` (widok wtyczki (razem z data-hk-plugin)), `[data-hk-part]` (część z kontraktu okien wtyczki
-(wtyczka.nazwa)), `[data-hk-state]` (stany z kontraktu okien wtyczki (rozdzielone odstępem)), `[data-hk-busy]`
-(czekanie na wtyczkę (tylko tu animacje bez końca)), `[data-hk-skeleton]` (okno ma szkielet ze skórki (na <html>)),
-`[data-hk-frame]` (okno ma własną ramkę skórki (na <html>)), `[data-hk-active]` (okno aktywne: true, false (na <html>,
-przy własnej ramce)), `[data-hk-maximized]` (okno zmaksymalizowane (na <html>, przy własnej ramce)),
-`[data-hk-transparent]` (ramka przezroczysta: tło <html> przezroczyste (na <html>, skin.frame_transparent przy własnej
-ramce)), `[data-hk-shadow]` (okno z cieniem ramki (na <html>, skin.frame_shadow); --hk-sh – margines cienia w px (0 po
-maksymalizacji)), `[data-hk-avatar]` (kształt awatarów (na <html>): square, circle (skin.avatar); przy circle program
-ustawia oknom wtyczek --hk-avatar-radius: 50%), `.nick-N` (kolor pseudonimu w pokoju: .nick-1 … .nick-24),
-`[data-hk-main-style]` (styl okna głównego (na <html>): normal, compact), `[data-hk-compact-menu]` (układ menu
-kompaktowego (na <html>): tabs, submenus), `[data-icon]` (ikona przed elementem (::before): nazwa z „Ikony”, obrazek w
-zmiennej --hk-icon-<nazwa>), `[data-hk-opt-avatars]` (opcja awatarów na liście (na <html>): off, always, selected),
-`[data-hk-opt-empty-avatars]` (puste awatary (na <html>): show, hide), `[data-hk-opt-jid]` (JID na liście (na <html>):
-off, always, selected), `[data-hk-opt-header]` (karta konta nad listą (na <html>): on, off),
-`[data-hk-opt-contacts-button]` (przycisk „Kontakty” na pasku widoków (na <html>): on, off),
-`[data-hk-opt-chat-statusbar]` (pasek stanu okna rozmowy (na <html>): on, off), `[data-hk-opt-chat-tab-list]`
-(przycisk listy zakładek okna rozmowy (na <html>): on, off), `[data-hk-conv]` (nowy widok rozmowy włączony (na <html>
-okna rozmowy i okna listy; Ustawienia → Rozmowa)), `.action` (wiadomość-akcja /me (szablon message-info z klasami msg
-action in|out)), `.expanded` (temat pokoju rozwinięty do wielu wierszy (nowy widok rozmowy)), `.folded` (grupa
-uczestników zwinięta), `.occupants-hidden` (kolumna uczestników zwinięta przyciskiem „Uczestnicy” (na <body> okna
-rozmowy, komputer)), `.context-open` (szuflada rozmów otwarta (na <body> okna rozmowy, telefon)), `.context-column`
-(kolumna drzewa kanałów widoczna obok rozmowy (na <body> okna rozmowy, komputer)), `.context-hidden` (kolumna drzewa
-kanałów schowana „☰” (na <body> okna rozmowy, komputer)), `.with-rail` (szuflada z szyną kont (rozmowy z kilku kont)),
-`.composing` (nagłówek rozmowy, gdy rozmówca pisze), `.room` (nagłówek rozmowy w pokoju), `[data-hk-opt-effects]`
-(rozszerzone efekty wizualne – cienie, poświaty (na <html>): on, off), `[data-hk-opt-glow]` (podświetlanie kontrolek
-pod kursorem (na <html>): on, off), `[data-hk-opt-animations]` (animacje i przejścia (na <html>): on, off),
-`[data-hk-skin-*]` (opcje skórki ze skin.options (na <html>): data-hk-skin-<id>="on|off|<wybór>"), `.touch-modern`
-(nowy interfejs telefonu (na <html>, obok .mobile; tylko telefon z opcją „Nowy interfejs telefonu”) – części dotykowe
-stylować pod nim), `[data-hk-touch-bar]` (pasek widoków nowego interfejsu telefonu (na <html>): bottom, top),
-`[data-hk-swipes]` (gesty przesuwania nowego interfejsu telefonu (na <html>): on, off), `.touch-press` (element pod
-palcem (odpowiedź przy dotknięciu, nowy interfejs telefonu)), `.swiping` (wiersz przesuwany palcem (transform ustawia
-program)), `.armed` (przesunięcie za progiem – puszczenie wykona akcję (na wierszu i .swipe-under)), `.flicking`
-(Części okna idące za palcem przy przełączaniu widoków (odchodzące i wchodzące), do końca dojazdu), `.view-slide-next`
-(Nieużywane od 0.9.20 – sąsiedni widok idzie za palcem (.flicking)), `.view-slide-prev` (Nieużywane od 0.9.20 –
-sąsiedni widok idzie za palcem (.flicking)), `.view-in` (Widok (ramka albo warstwa widoków) wsuwany z prawej przy
-otwarciu), `.view-out` (Widok wysuwany w prawo przy Wstecz), `[data-hk-low]` (niski ekran telefonu (na <html>; < 320
-px, np. klawiatura przy dzielonym ekranie) – program chowa paski), `.occupants-open` (panel uczestników pokoju otwarty
-na telefonie (na <body> okna rozmowy)).
+(wiadomość wychodząca), `.system` (komunikat programu albo pokoju), `.notice-info` (wiersz informacji konferencji
+sieci z wtyczki (od 0.9.21; także notice-join, notice-leave, notice-error)), `.kind-sms` (SMS przekazany przez sieć z
+wtyczki (od 0.9.21; kind-system – wiadomość od samej sieci)), `.msg-kind` (znaczek „SMS” albo „Sieć” przed treścią
+takiej wiadomości), `.history` (wiadomość z historii), `.delivered` (wiadomość wysłana, której doręczenie potwierdził
+rozmówca (XEP-0184)), `.displayed` (wiadomość wysłana, którą rozmówca przeczytał (XEP-0333; gdy włączone)), `.edited`
+(wiadomość poprawiona przez nadawcę (XEP-0308; gdy włączone)), `.retracted` (wiadomość wycofana przez nadawcę
+(XEP-0424; zamiast treści span.msg-retracted)), `.msg-quote` (cytat wiadomości, na którą odpowiada wiadomość
+(XEP-0461) – na początku miejsca text), `.msg-reactions` (reakcje pod treścią (XEP-0444; przyciski, własne – klasa
+mine) – na końcu miejsca text), `.next` (kolejna wiadomość tej samej osoby (do 5 minut)), `.mobile` (ekran dotykowy
+(na <html>)), `[data-status]` (stan: available, chatty, away, extended_away, busy, unavailable, connecting),
+`[data-hk-window]` (okno (na <html>), nazwy z „windows”), `[data-hk-appearance]` (wygląd systemowy (na <html>) –
+arkusz skórki wtedy nie działa), `.found` (wiadomość znaleziona (Historia)), `[data-hk-plugin]` (okno widoku wtyczki:
+identyfikator dodatku (skórka celuje w nie sekcją „plugins”, od 0.9.20)), `[data-hk-view]` (widok wtyczki (razem z
+data-hk-plugin)), `[data-hk-part]` (część z kontraktu okien wtyczki (wtyczka.nazwa)), `[data-hk-state]` (stany z
+kontraktu okien wtyczki (rozdzielone odstępem)), `[data-hk-busy]` (czekanie na wtyczkę (tylko tu animacje bez końca)),
+`[data-hk-skeleton]` (okno ma szkielet ze skórki (na <html>)), `[data-hk-frame]` (okno ma własną ramkę skórki (na
+<html>)), `[data-hk-active]` (okno aktywne: true, false (na <html>, przy własnej ramce)), `[data-hk-maximized]` (okno
+zmaksymalizowane (na <html>, przy własnej ramce)), `[data-hk-transparent]` (ramka przezroczysta: tło <html>
+przezroczyste (na <html>, skin.frame_transparent przy własnej ramce)), `[data-hk-shadow]` (okno z cieniem ramki (na
+<html>, skin.frame_shadow); --hk-sh – margines cienia w px (0 po maksymalizacji)), `[data-hk-avatar]` (kształt
+awatarów (na <html>): square, circle (skin.avatar); przy circle program ustawia oknom wtyczek --hk-avatar-radius:
+50%), `.nick-N` (kolor pseudonimu w pokoju: .nick-1 … .nick-24), `[data-hk-main-style]` (styl okna głównego (na
+<html>): normal, compact), `[data-hk-compact-menu]` (układ menu kompaktowego (na <html>): tabs, submenus),
+`[data-icon]` (ikona przed elementem (::before): nazwa z „Ikony”, obrazek w zmiennej --hk-icon-<nazwa>),
+`[data-hk-opt-avatars]` (opcja awatarów na liście (na <html>): off, always, selected), `[data-hk-opt-empty-avatars]`
+(puste awatary (na <html>): show, hide), `[data-hk-opt-jid]` (JID na liście (na <html>): off, always, selected),
+`[data-hk-opt-header]` (karta konta nad listą (na <html>): on, off), `[data-hk-opt-contacts-button]` (przycisk
+„Kontakty” na pasku widoków (na <html>): on, off), `[data-hk-opt-chat-statusbar]` (pasek stanu okna rozmowy (na
+<html>): on, off), `[data-hk-opt-chat-tab-list]` (przycisk listy zakładek okna rozmowy (na <html>): on, off),
+`[data-hk-conv]` (nowy widok rozmowy włączony (na <html> okna rozmowy i okna listy; Ustawienia → Rozmowa)), `.action`
+(wiadomość-akcja /me (szablon message-info z klasami msg action in|out)), `.expanded` (temat pokoju rozwinięty do
+wielu wierszy (nowy widok rozmowy)), `.folded` (grupa uczestników zwinięta), `.occupants-hidden` (kolumna uczestników
+zwinięta przyciskiem „Uczestnicy” (na <body> okna rozmowy, komputer)), `.context-open` (szuflada rozmów otwarta (na
+<body> okna rozmowy, telefon)), `.context-column` (kolumna drzewa kanałów widoczna obok rozmowy (na <body> okna
+rozmowy, komputer)), `.context-hidden` (kolumna drzewa kanałów schowana „☰” (na <body> okna rozmowy, komputer)),
+`.with-rail` (szuflada z szyną kont (rozmowy z kilku kont)), `.composing` (nagłówek rozmowy, gdy rozmówca pisze),
+`.room` (nagłówek rozmowy w pokoju), `[data-hk-opt-effects]` (rozszerzone efekty wizualne – cienie, poświaty (na
+<html>): on, off), `[data-hk-opt-glow]` (podświetlanie kontrolek pod kursorem (na <html>): on, off),
+`[data-hk-opt-animations]` (animacje i przejścia (na <html>): on, off), `[data-hk-skin-*]` (opcje skórki ze
+skin.options (na <html>): data-hk-skin-<id>="on|off|<wybór>"), `.touch-modern` (nowy interfejs telefonu (na <html>,
+obok .mobile; tylko telefon z opcją „Nowy interfejs telefonu”) – części dotykowe stylować pod nim),
+`[data-hk-touch-bar]` (pasek widoków nowego interfejsu telefonu (na <html>): bottom, top), `[data-hk-swipes]` (gesty
+przesuwania nowego interfejsu telefonu (na <html>): on, off), `.touch-press` (element pod palcem (odpowiedź przy
+dotknięciu, nowy interfejs telefonu)), `.swiping` (wiersz przesuwany palcem (transform ustawia program)), `.armed`
+(przesunięcie za progiem – puszczenie wykona akcję (na wierszu i .swipe-under)), `.flicking` (Części okna idące za
+palcem przy przełączaniu widoków (odchodzące i wchodzące), do końca dojazdu), `.view-slide-next` (Nieużywane od 0.9.20
+– sąsiedni widok idzie za palcem (.flicking)), `.view-slide-prev` (Nieużywane od 0.9.20 – sąsiedni widok idzie za
+palcem (.flicking)), `.view-in` (Widok (ramka albo warstwa widoków) wsuwany z prawej przy otwarciu), `.view-out`
+(Widok wysuwany w prawo przy Wstecz), `[data-hk-low]` (niski ekran telefonu (na <html>; < 320 px, np. klawiatura przy
+dzielonym ekranie) – program chowa paski), `.occupants-open` (panel uczestników pokoju otwarty na telefonie (na <body>
+okna rozmowy)).
 
 **Zmienne:** `--hk-sh` (margines cienia ramki w px (ustawia program, skórka tylko czyta; 0 bez cienia i po
 maksymalizacji)), `--hk-frame-shadow` (cień ramki ze skin.frame_shadow (ustawia program, skórka tylko czyta)),

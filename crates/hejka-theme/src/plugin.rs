@@ -34,6 +34,8 @@ pub const PROTOCOL_PERMISSIONS: [Permission; 4] = [
 ];
 /// Najwięcej hostów klienta HTTP wtyczki (`plugin.http`).
 pub const MAX_HTTP_HOSTS: usize = 16;
+/// Największe `http.max_response` (bajty) – jak `HTTP_LIMIT` piaskownicy (`hejka-wasm`).
+pub const MAX_HTTP_RESPONSE: u32 = 16 * 1024 * 1024;
 /// Największy skrypt wtyczki.
 pub const MAX_SCRIPT: usize = 512 * 1024;
 /// Najwięcej ikon wtyczki (`plugin.icons`, API 3).
@@ -729,6 +731,10 @@ pub struct Plugin {
     /// szyfrowania (`http://`, wpis `{"host": …, "plain": true}`) – instalator to pokazuje.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub http_plain: Vec<String>,
+    /// Największa odpowiedź `http-request` (sekcja `http` opisu, `max_response`, od 0.9.21);
+    /// `None` – limit programu (1 MiB).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub http_max: Option<u32>,
     /// Własne nagłówki żądań wtyczki protokołowej ponad listę programu (`plugin.headers`, API 3,
     /// od 0.9.4; małymi literami) – np. `authentication` usługi sieci; instalator je pokazuje.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -1333,6 +1339,22 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
             http.push(host);
         }
     }
+    // Sekcja `http` na najwyższym poziomie opisu: starszy program jej nie czyta, więc paczka
+    // instaluje się w nim z limitem 1 MiB.
+    let http_max = match m.section("http").and_then(|h| h.get("max_response")) {
+        None => None,
+        Some(_) if protocol.is_none() || raw.api < 3 => {
+            return Err(bad(
+                "http.max_response: tylko wtyczki protokołowe API w wersji 3",
+            ));
+        }
+        Some(v) => Some(
+            v.as_u64()
+                .and_then(|n| u32::try_from(n).ok())
+                .filter(|n| (1..=MAX_HTTP_RESPONSE).contains(n))
+                .ok_or_else(|| bad(format!("http.max_response: od 1 do {MAX_HTTP_RESPONSE}")))?,
+        ),
+    };
     let mut headers = Vec::new();
     if !raw.headers.is_empty() {
         if protocol.is_none() || raw.api < 3 {
@@ -1644,6 +1666,7 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
         settings,
         http,
         http_plain,
+        http_max,
         headers,
     };
     if let Some(p) = &plugin.protocol {
@@ -2768,6 +2791,45 @@ mod tests {
             .to_string()
             .contains("najwięcej")
         );
+    }
+
+    /// `http.max_response` (od 0.9.21): sekcja na najwyższym poziomie opisu, tylko protokoły API 3.
+    #[test]
+    fn http_max_response() {
+        let with = |api: u32, protocol: bool, http: &str| {
+            let plugin = if protocol {
+                format!(
+                    r#"{{"api":{api},"module":"gg.wasm","protocol":{{"name":"N","domain":"n","login":{{"label":"L"}}}}}}"#
+                )
+            } else {
+                r#"{"api":3,"script":"plugin.js"}"#.to_owned()
+            };
+            let m = Manifest::parse(
+                format!(r#"{{"format":1,"kind":"plugin","id":"p","name":"P","http":{http},"plugin":{plugin}}}"#)
+                    .as_bytes(),
+            )
+            .unwrap();
+            let files = Mem(BTreeMap::from([
+                ("gg.wasm".to_owned(), b"\0asm\x01\0\0\0".to_vec()),
+                ("plugin.js".to_owned(), b"1;".to_vec()),
+            ]));
+            load(&m, &files).map(|(p, _)| p)
+        };
+        let ok = with(3, true, r#"{"max_response":8388608,"inne":1}"#).unwrap();
+        assert_eq!(ok.http_max, Some(8_388_608));
+        assert_eq!(with(3, true, "{}").unwrap().http_max, None);
+        for (api, protocol, http) in [
+            (3, true, r#"{"max_response":0}"#),
+            (3, true, r#"{"max_response":16777217}"#),
+            (3, true, r#"{"max_response":"8"}"#),
+            (2, true, r#"{"max_response":1}"#),
+            (3, false, r#"{"max_response":1}"#),
+        ] {
+            assert!(
+                with(api, protocol, http).is_err(),
+                "{api} {protocol} {http}"
+            );
+        }
     }
 
     #[test]

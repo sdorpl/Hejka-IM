@@ -1888,7 +1888,7 @@ fn with_ext(name: &str, ext: &str) -> String {
     format!("{stem}.{ext}")
 }
 
-fn b64(data: &[u8]) -> String {
+pub(crate) fn b64(data: &[u8]) -> String {
     base64::Engine::encode(&base64::engine::general_purpose::STANDARD, data)
 }
 

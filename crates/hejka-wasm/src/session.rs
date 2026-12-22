@@ -43,6 +43,7 @@ mod keypair;
 mod lan;
 mod media;
 mod open;
+mod profile;
 mod room_list;
 mod rooms;
 mod store;
@@ -436,6 +437,8 @@ enum SocketEvent {
     /// Wynik `http-request` z zapisem do odbioru pliku (`save`): prośba, transfer, odpowiedź
     /// i bajty zapisane do pliku (także przy błędzie w połowie).
     HttpSaved(u32, u32, Result<hejka_xmpp::http::Response, String>, u64),
+    /// Zdjęcie galerii wizytówki pobrane w tle (akcja `vcard` z `gallery`).
+    Photo(Box<Event>),
     /// Klucz policzony dla `keypair-create` (API 3): numer prośby i klucz albo błąd.
     Keypair(u32, Box<Result<rsa::RsaPrivateKey, String>>),
     /// Sieć lokalna (`protocol.lan`): pakiet UDP odebrany na porcie od adresu.
@@ -466,6 +469,10 @@ struct Session {
     timers: HashMap<u32, Instant>,
     /// Pobrania HTTP w toku (identyfikatory próśb).
     http: Vec<u32>,
+    /// Z tego żądania z odpowiedzią ponad 1 MiB (`http.max_response`).
+    http_big: Vec<u32>,
+    /// Pobieranie zdjęć galerii wizytówki (jedno naraz).
+    gallery_task: Option<tokio::task::AbortHandle>,
     /// Odpowiedzi programu na akcje (dane wtyczki) – oddawane po obsłudze bieżących akcji.
     queue: VecDeque<Value>,
     last_notify: Option<Instant>,
@@ -572,6 +579,8 @@ async fn run(
         sock_tx,
         timers: HashMap::new(),
         http: Vec::new(),
+        http_big: Vec::new(),
+        gallery_task: None,
         queue: VecDeque::new(),
         last_notify: None,
         notes: VecDeque::new(),
@@ -1078,7 +1087,17 @@ impl Session {
             Command::PublishVCard(card) if self.v3() && self.has("vcard") => {
                 let mut card = *card;
                 card.clean();
-                self.event("vcard-set", json!({ "card": card }))
+                // Pola własne sieci (od 0.9.21) – osobno, tylko zmienialne: identyfikator i wartość.
+                let extra: Vec<Value> = std::mem::take(&mut card.extra)
+                    .into_iter()
+                    .filter(|e| e.editable)
+                    .map(|e| json!({ "id": e.id, "value": e.value }))
+                    .collect();
+                let mut ev = json!({ "card": card });
+                if !extra.is_empty() {
+                    ev["extra"] = json!(extra);
+                }
+                self.event("vcard-set", ev)
             }
             // Własny awatar (API 3, `avatar`): obrazek sprawdzony jeszcze raz – rodzaj i limit.
             Command::PublishAvatar(img) if self.v3() && self.has("avatar") => {
@@ -1427,6 +1446,7 @@ impl Session {
             }
             SocketEvent::Http(id, result) => {
                 self.http.retain(|r| *r != id);
+                self.http_big.retain(|r| *r != id);
                 match result {
                     Ok((data, kind)) => self.event(
                         "http-response",
@@ -1438,8 +1458,10 @@ impl Session {
                     ),
                 }
             }
+            SocketEvent::Photo(ev) => return self.emit(*ev),
             SocketEvent::HttpRequest(id, result) => {
                 self.http.retain(|r| *r != id);
+                self.http_big.retain(|r| *r != id);
                 // Ciasteczka odpowiedzi do słoika sesji (`cookies: true`) – wtyczka ich nie dostaje.
                 if let Some(url) = self.cookie_requests.remove(&id)
                     && let Ok(r) = &result
@@ -1453,6 +1475,7 @@ impl Session {
             }
             SocketEvent::HttpSaved(id, transfer, result, written) => {
                 self.http.retain(|r| *r != id);
+                self.http_big.retain(|r| *r != id);
                 if let Some(url) = self.cookie_requests.remove(&id)
                     && let Ok(r) = &result
                 {
@@ -1742,7 +1765,7 @@ impl Session {
                 // od 0.9.8 – formatowanie (`styles`).
                 let ids = self.message_ids(args)?;
                 let styles = self.styles(args, &clean, &body)?;
-                let extra = self.message_extra(args, styles);
+                let extra = self.message_extra(args, styles)?;
                 // API 2: wiadomość wysłana z innego programu na tym samym koncie.
                 if self.v2() && args.get("sent").and_then(Value::as_bool) == Some(true) {
                     let id = str_id(args, "to")?;
@@ -2066,12 +2089,16 @@ impl Session {
                         serde_json::from_value(c.clone()).map_err(|e| format!("zła „card”: {e}"))?
                     }
                 };
+                // Od 0.9.21: pola własne sieci (`extra`) i galeria zdjęć profilu (`gallery`).
+                card.extra = profile::extra(args)?;
                 card.clean();
                 let jid = (id != self.cfg.login).then(|| self.jid(id));
+                let photos = self.gallery(args)?;
                 self.emit(Event::VCard {
-                    jid,
+                    jid: jid.clone(),
                     card: Box::new(card),
                 });
+                self.fetch_gallery(jid, photos);
             }
             // Sieć zapisała własną wizytówkę (`vcard-set`).
             "vcard-saved" => {
@@ -2149,7 +2176,7 @@ impl Session {
             "file-offer" | "file-data" | "file-next" | "file-done" | "file-error" => {
                 self.file_action(name, args)?
             }
-            "room-joined" | "room-participant" | "room-message" | "room-left"
+            "room-joined" | "room-participant" | "room-message" | "room-notice" | "room-left"
             | "room-invitation" | "room-subject" => self.room_action(name, args)?,
             "room-list" => self.room_list_result(args)?,
             // Drzewo kanałów (funkcja `channels`, od 0.9.5): całe, sprawdzone w hejka-core.
@@ -2379,6 +2406,8 @@ fn start_message(cfg: &Config, utc_offset: i32) -> Value {
             "api": API,
             "version": env!("CARGO_PKG_VERSION"),
             "utc_offset": utc_offset.clamp(-MAX_UTC_OFFSET, MAX_UTC_OFFSET),
+            // Od 0.9.21: największa odpowiedź `http-request` tej wtyczki (`http.max_response`).
+            "http_max": cfg.limits.http,
         },
     })
 }

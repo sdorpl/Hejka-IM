@@ -1357,22 +1357,28 @@ pozostałości – zostają.
 
 **Czego jeszcze brakuje dodatkowi do pełnej sieci GG (API dla każdej sieci):**
 
-- ☐ **G4 – wiersze informacji w oknie pokoju:** akcja `room-notice` (`room`, `text` do 300 znaków, `kind`: `info`,
-  `join`, `leave`, `error`) – „X dołączył”, „zaproszenie odrzucone”, „nie można dodać – brak wzajemnej znajomości”.
-  Dziś wtyczka ma tylko powiadomienie albo komunikat okna. Archiwum zapisuje je jak informacje pokoju XMPP.
+- ✅ **G4 – wiersze informacji w oknie pokoju** (2026-12-22, gałąź `gg12`, od 0.9.21): akcja `room-notice` (`room`,
+  `text` do 300 znaków, `kind`: `info`, `join`, `leave`, `error`, opcjonalnie `id` uczestnika – wtedy program nie
+  dopisuje drugiego wiersza „wchodzi/wychodzi”). Dodatek GG 3.25.0: „X do konferencji dodaje: Y”, „X z konferencji
+  usuwa: Y”, odmowa zaproszenia i usunięcia. Testy `api3_room_notice_and_message_kind`, `conference_notices`.
 - ◐ **G5 – wiadomości konferencji jak rozmowy 1:1:** (2026-12-22: dodatek 3.24.0 na obecnym API –
   identyfikatory, usunięcie w obie strony, przeczytanie w innym programie; ☐ poprawki i znacznik przeczytania
   przez uczestników) identyfikatory sieci w `room-message` z przeczytaniem do
   wiadomości, usunięciem i poprawką (jak `chat-read`, `message-deleted`, `correct-message` w rozmowie) – GG
   0xb5/0xb6; sprawdzić, co już dały reakcje w kanałach (0.9.15), i uzupełnić resztę.
-- ☐ **G6 – wizytówka sieci:** `gallery` (do 16 obrazków profilu, tylko odczyt, galeria w oknie „Wizytówka”) i pola
-  własne sieci (`extra`: do 16 par „etykieta – wartość”, np. „O mnie”, zainteresowania), także do zapisu we własnej
-  wizytówce, jeśli wtyczka je oznaczy jako zmienialne.
-- ☐ **G7 – nietypowe wiadomości:** `message` z `kind: "sms"` (bramka SMS GG – inna ikona dymka, nadawca to numer
-  telefonu jako rozmówca spoza listy, bez odpowiedzi, jeśli sieć jej nie przyjmuje: `reply: false`) i
-  `kind: "system"` (wiadomość od sieci, np. GG Info).
-- ☐ **G8 – limit odpowiedzi `http-request` z manifestu:** `http.max_response` (do 64 MiB; dziś stały limit
-  programu) – usługi GG zwracają duże listy (archiwum rozmów, lista kontaktów z usługi).
+- ✅ **G6 – wizytówka sieci** (2026-12-22, gałąź `gg12`, od 0.9.21): akcja `vcard` przyjmuje obok `card` pola `extra`
+  (do 16: `id`, `label`, `value`, `editable`; zmienialne wracają w `vcard-set` jako `extra`) i `gallery` (do 16
+  zdjęć `url`, `label`, `headers`; pobiera je program z hostów `plugin.http`, do 4 MiB każde) – zakładka „Zdjęcia”
+  i powiększenie w oknie „Wizytówka”. Dodatek GG 3.25.0: wiek, płeć, wykształcenie, „O mnie” (tylko odczyt)
+  i galeria profilu. Testy `api3_vcard_extra_and_gallery`, `services_vcard_gallery`.
+- ✅ **G7 – nietypowe wiadomości** (2026-12-22, gałąź `gg12`, od 0.9.21): `message` z `kind` (`sms`, `system`) i
+  `reply: false` – oznaczenie przy wiadomości, pole pisania wyłączone. Dodatek GG 3.25.0: SMS z telefonu jako rozmowa
+  `sms-<numer>`; ☐ `system` w GG nieużywane. Testy `message_without_reply`, `sms_as_a_conversation`.
+- ✅ **G8 – limit odpowiedzi `http-request` z manifestu** (2026-12-22, gałąź `gg12`, od 0.9.21): `"http":
+  {"max_response": N}` na najwyższym poziomie `addon.json` (obok `plugin`, więc starszy program je pomija), wtyczka
+  dostaje go w `start` jako `host.http_max`. Odstępstwo: najwyżej 16 MiB zamiast 64, bo odpowiedź idzie do modułu
+  w całości (base64 w JSON) i musi się zmieścić w jego pamięci; większe pliki zapisuje `save`. Dwa pobrania ponad
+  1 MiB naraz. Testy `api3_http_max_response`, `http_limits_scale`, `services_whole_archive`.
 - ☐ **G9 – import i eksport listy kontaktów w formacie sieci:** polecenie z manifestu w „Import/eksport” (`contacts-import`
   z treścią pliku wybranego przez użytkownika, do 4 MiB; `contacts-export` – wtyczka zwraca treść i nazwę pliku,
   program zapisuje atomowo). Lista GG klienta (`.txt`/`.xml`) bez kodu GG w programie.
@@ -1991,7 +1997,7 @@ potem sprawdzenie numerem testowym użytkownika (tylko za jego zgodą, bez pisan
   `SrvError` (0x9f) – potwierdzenie rodzaju 5 i błąd przy wysłanej wiadomości o tym numerze (inne – dziennik).
   ☐ numerem testowym: zaproszenie osoby bez wzajemnej znajomości (kod 16).
 - ◐ Konferencje: ✅ tworzenie od razu z uczestnikami (0xb0, `rooms.rs`); ✅ usunięcie uczestnika (0x53, „Usuń z konferencji GG”
-  w menu uczestnika, dodatek 3.24.0; ☐ numerem testowym), ☐ informacja „X dodał/usunął Y” z 0x9e (wiersz informacji w rozmowie). Mała–średnia.
+  w menu uczestnika, dodatek 3.24.0; ☐ numerem testowym), ✅ informacja „X dodał/usunął Y” z 0x9e (3.25.0, G4). Mała–średnia.
 - ✅ Dodatek 3.6: odrzucenie DCC7 (0x20 → 0x22: nadawca, identyfikator, powód 6 – układ z klienta GG).
 - ✅ Ustawienia prywatności konta (dodatek 3.16.0, 2026-12-16): polecenie „Prywatność konta GG…” na stronie
   dodatku – okno z wartościami z serwera (slot ustawień konta, biblioteka gadu `services::privacy`): stan i opis,
@@ -2008,7 +2014,7 @@ potem sprawdzenie numerem testowym użytkownika (tylko za jego zgodą, bez pisan
 - ✅ Odbiór SMS z bramki GG (`SrvSms`) i wiadomości głosowych (`SrvMedia` – na razie wiersz „wiadomość głosowa
   (n s)” z odnośnikiem; odtwarzanie po kroku 2). Mała. ✅ wiadomości głosowe z Dysku GG – odtwarzacz w rozmowie
   (dodatek 3.13.0, niżej); ✅ SMS z bramki (dodatek 3.24.0): od numeru GG w rozmowie („SMS: …”),
-  z telefonu jako powiadomienie; osobny rodzaj dymka – G7. ☐ numerem testowym.
+  z telefonu jako powiadomienie; osobna rozmowa z oznaczeniem SMS – G7, dodatek 3.25.0. ☐ numerem testowym.
 
 **Krok 2 – usługi z tokenem (po kroku 0)**
 - ✅ Pliki przez Dysk GG: wysyłanie (`PUT /me/sfpfile/OUTBOX/<nazwa>` → `/me/publink` → odnośnik wiadomością),
@@ -2124,7 +2130,11 @@ potem sprawdzenie numerem testowym użytkownika (tylko za jego zgodą, bez pisan
   („Pobierz historię z serwera GG…”). Wymaga w programie akcji wtyczki „dopisz do archiwum” (granica + test).
   Średnio-duża. ✅ 2026-12-22 (dodatek 3.24.0, biblioteka gadu `services::archive`): starsze wiadomości rozmowy
   i konferencji po przewinięciu na górę, po 20, przez istniejącą funkcję `history` – bez zmian w programie.
-  ☐ pobranie całości, wyszukiwanie i usuwanie na serwerze; ☐ numerem testowym.
+  ✅ 2026-12-22 (dodatek 3.25.0, `src/archive_tools.rs`): „Archiwum GG…” w menu kontaktu – wyszukiwanie, pobranie
+  całej historii rozmowy (program od 0.9.21, który rozpoznaje własne wiadomości po treści i czasie –
+  `KnownIds::take_own`), usunięcie rozmowy z serwera po osobnym pytaniu; „Pobierz historię rozmów z serwera GG…”
+  na stronie dodatku – wszystkie kontakty. Bez konferencji i bez pobierania przy pierwszym połączeniu (tylko na
+  żądanie). ☐ numerem testowym – zwłaszcza układ odpowiedzi wyszukiwania i usunięcia.
 - ✅ Centrum powiadomień GG (zdarzenia `notifications/*`) → powiadomienia programu – zrobione w dodatku 3.12
   („Pozostałe powiadomienia GG”, wyżej).
 - ✅ Zaproszenia do kontaktów (`invitations.mpa.gg.pl`: wysłanie, przyjęcie, odrzucenie) – zgodnie z nagłówkiem
@@ -2137,11 +2147,11 @@ potem sprawdzenie numerem testowym użytkownika (tylko za jego zgodą, bez pisan
   i pole „Wyślij zaproszenie” w oknie „Dodaj kontakt” (`contact-add` z `invite`; testy
   `add_with_invite_is_checked`, `stranger_is_added_and_invited`, zrzut `77n-dodaj-kontakt-zaproszenie`).
   Na prawdziwym serwerze ☐.
-- ☐ Galeria zdjęć profilu kontaktu (tylko odczyt) w oknie „Wizytówka”. Stan 2026-12-16: biblioteka gadu ma
+- ◐ Galeria zdjęć profilu kontaktu (tylko odczyt) w oknie „Wizytówka”. Stan 2026-12-16: biblioteka gadu ma
   żądania (`gallery_list`), ale klient GG czyta odpowiedź przez nieopisany model, a okno „Wizytówka” nie ma
   miejsca na zdjęcia z wtyczki – potrzebny format odpowiedzi (numer testowy) i pole `photos` w akcji `vcard`
-  (zmiana API). Nie zrobione. 2026-12-22: biblioteka czyta listę zdjęć (`parse_gallery`, ☐ prawdziwa odpowiedź);
-  pokazanie czeka na G6.
+  (zmiana API). Nie zrobione. 2026-12-22: biblioteka czyta listę zdjęć (`parse_gallery`), dodatek 3.25.0
+  pokazuje ją w oknie „Wizytówka” (G6). ☐ prawdziwa odpowiedź (numer testowy).
 
 **Poza zakresem (✖, powód):** gry P2P i aplikacje zewnętrzne (`UserApp`), radio i muzyka, GIF-y (klucz
 usługi zewnętrznej klienta), reklamy, GG Premium i płatności, potwierdzenie telefonu, eksport książki
@@ -2151,7 +2161,8 @@ adresowej telefonu (dane osób trzecich), rejestracja przez SMS w programie (zos
 **„GG12” (zlecenie użytkownika 2026-12-22)** – robocza nazwa powyższego rozszerzonego zestawu w bibliotece gadu
 i dodatku; protokół sieci to nadal GG 11. Dodatek 3.24.0 i biblioteka: lokalne gałęzie `gg12`, niescalone; wymaga
 programu 0.9.10 (starszy nie zna `image-album`; opis paczki sprawdzony rdzeniem 0.9.8, 0.9.10 i 0.9.20).
-Reszta zależy od zmian API (zgoda użytkownika): G4, G6, G7, G8.
+Dodatek 3.25.0 (2026-12-22, ta sama gałąź) używa G4, G6, G7 i G8, gdy program je ma (`host.http_max`, od 0.9.21);
+w starszym działa jak 3.24.0, bez pobierania całej historii.
 
 **Decyzje użytkownika przed startem:** (1) akcja `http-request` w API 3 (krok 0) – zgoda; (2) cofnięcie „✖ awatar
 i wizytówka – OAuth”; (3) losowanie bez położenia; (4) pobieranie historii z serwera do archiwum – domyślnie

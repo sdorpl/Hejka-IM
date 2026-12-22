@@ -52,6 +52,35 @@ pub struct VCard {
     /// na serwerze Discorda) – tylko do odczytu, do [`MAX_ROLES`] po [`MAX_ROLE`] znaków.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub roles: Vec<String>,
+    /// Pola własne sieci wtyczki (od 0.9.21, akcja `vcard` z `extra`) – do [`MAX_EXTRA`].
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub extra: Vec<Extra>,
+}
+
+/// Pole własne sieci w wizytówce: identyfikator (nadaje wtyczka), etykieta i wartość;
+/// `editable` – we własnej wizytówce wartość można zmienić i zapisać.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Extra {
+    pub id: String,
+    pub label: String,
+    pub value: String,
+    pub editable: bool,
+}
+
+/// Najwięcej pól własnych sieci, najdłuższy identyfikator i etykieta.
+pub const MAX_EXTRA: usize = 16;
+pub const MAX_EXTRA_ID: usize = 32;
+pub const MAX_EXTRA_LABEL: usize = 64;
+
+impl Extra {
+    /// Identyfikator pola: litery ASCII, cyfry, `_` i `-`, do [`MAX_EXTRA_ID`].
+    pub fn id_ok(id: &str) -> bool {
+        (1..=MAX_EXTRA_ID).contains(&id.len())
+            && id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    }
 }
 
 /// Najwięcej ról w wizytówce i najdłuższa nazwa roli.
@@ -126,6 +155,16 @@ impl VCard {
             }
         }
         self.roles = roles;
+        let mut extra: Vec<Extra> = Vec::new();
+        for mut e in self.extra.drain(..) {
+            e.label = clean_text(&e.label, MAX_EXTRA_LABEL);
+            field(&mut e.value);
+            let ok = Extra::id_ok(&e.id) && !e.label.is_empty();
+            if ok && extra.len() < MAX_EXTRA && extra.iter().all(|x| x.id != e.id) {
+                extra.push(e);
+            }
+        }
+        self.extra = extra;
         self.home.clean();
         self.work.clean();
     }
@@ -157,6 +196,35 @@ mod tests {
         assert_eq!(v.emails.len(), MAX_EMAILS);
         assert_eq!(v.home.locality, "Kraków");
         assert!(VCard::default().is_empty());
+    }
+
+    #[test]
+    fn extra_fields_are_limited() {
+        let one = |id: &str, label: &str| Extra {
+            id: id.into(),
+            label: label.into(),
+            value: "a\u{7}b".into(),
+            editable: true,
+        };
+        let mut v = VCard {
+            extra: vec![
+                one("wiek", "Wiek"),
+                one("wiek", "Drugi"),
+                one("zły id", "X"),
+                one("y", " "),
+            ],
+            ..Default::default()
+        };
+        v.extra
+            .extend((0..40).map(|i| one(&format!("p{i}"), &"x".repeat(200))));
+        v.clean();
+        assert_eq!(v.extra.len(), MAX_EXTRA);
+        assert_eq!(
+            (v.extra[0].id.as_str(), v.extra[1].id.as_str()),
+            ("wiek", "p0")
+        );
+        assert!(!v.extra[0].value.contains('\u{7}'));
+        assert_eq!(v.extra[1].label.chars().count(), MAX_EXTRA_LABEL);
     }
 
     #[test]

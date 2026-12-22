@@ -4,7 +4,7 @@
 const { invoke, listen, $, h, notice } = Hejka;
 const appWindow = window.__TAURI__.window.getCurrentWindow();
 
-const view = { target: null, accounts: [], card: null, saving: false };
+const view = { target: null, accounts: [], card: null, saving: false, photos: [] };
 let phone = null;
 const own = () => view.target && !view.target.jid;
 const fields = () => document.querySelectorAll("[data-f]");
@@ -28,6 +28,42 @@ function fill(card) {
     const v = getPath(card, el.dataset.f);
     el.value = Array.isArray(v) ? v.join("\n") : (v ?? "");
   }
+  view.photos = [];
+  renderExtra();
+  renderPhotos();
+}
+
+/** Pola własne sieci wtyczki (od 0.9.21); zmienialne tylko we własnej wizytówce. */
+function renderExtra() {
+  const { html, render, repeat } = Lit;
+  const readonly = $("#card").classList.contains("readonly");
+  const list = Array.isArray(view.card.extra) ? view.card.extra : [];
+  // Klucz z wartością: nowa wizytówka zastępuje też to, co wpisano w polu.
+  render(repeat(list, (e) => `${e.id}\n${e.value}`, (e) => html`<label>${e.label}
+    <input data-extra=${e.id} .value=${e.value} ?readonly=${readonly || !e.editable}></label>`), $("#extra"));
+}
+
+/** Galeria zdjęć profilu (sieć wtyczki, od 0.9.21): zakładka pojawia się z pierwszym zdjęciem. */
+function renderPhotos() {
+  const { html, render, repeat } = Lit;
+  const none = !view.photos.length;
+  $("#photos-tab").hidden = none;
+  const page = document.querySelector('[data-page="photos"]');
+  if (phone) {
+    page.hidden = none;
+    page.previousElementSibling.hidden = none;
+  } else if (none && !page.hidden) document.querySelector('[data-tab="main"]').click();
+  render(repeat(view.photos, (p) => p.index, (p) => html`<button type="button" class="photo-item"
+    title=${p.label || "Powiększ"} @click=${() => openPhoto(p)}>
+    <img src=${p.src} alt=${p.label || `Zdjęcie ${p.index + 1}`}></button>`), $("#photos"));
+}
+
+function openPhoto(p) {
+  const { html, render } = Lit;
+  const box = $("#photo-view");
+  render(html`<button type="button" title="Zamknij" @click=${() => box.close()}>
+    <img src=${p.src} alt=${p.label || ""}></button>${p.label ? html`<p>${p.label}</p>` : null}`, box);
+  box.showModal();
 }
 
 function collect() {
@@ -36,6 +72,11 @@ function collect() {
     const v = el.dataset.f === "emails" ? el.value.split("\n").map((s) => s.trim()).filter(Boolean) : el.value;
     setPath(card, el.dataset.f, v);
   }
+  const extra = (view.card.extra || []).filter((e) => e.editable).map((e) => {
+    const el = document.querySelector(`[data-extra="${CSS.escape(e.id)}"]`);
+    return { ...e, value: el ? el.value : e.value };
+  });
+  if (extra.length) card.extra = extra;
   return card;
 }
 
@@ -97,6 +138,12 @@ listen("vcard", ({ account, jid, card }) => {
   fill(card);
 });
 
+listen("vcard-photo", ({ account, jid, index, label, src }) => {
+  if (!view.target || account !== view.target.account || (jid || null) !== (view.target.jid || null)) return;
+  view.photos = [...view.photos.filter((p) => p.index !== index), { index, label, src }].sort((a, b) => a.index - b.index);
+  renderPhotos();
+});
+
 listen("vcard-saved", (account) => {
   if (view.saving && view.target && account === view.target.account) appWindow.close();
 });
@@ -122,7 +169,7 @@ $("#ok").addEventListener("click", async () => {
     notice(e);
   }
 });
-document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") appWindow.close(); });
+document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && !$("#photo-view").open) appWindow.close(); });
 
 
 // ------------------------------------------------------------------ układ telefonu (etap 12d R4)
@@ -149,6 +196,7 @@ function mobileLayout() {
       level.refresh();
     },
   };
+  renderPhotos();
 }
 Hejka.m.whenActive(mobileLayout);
 

@@ -22,7 +22,7 @@
 
 use base64::Engine;
 use hejka_core::contact::{Availability, clean_message, clean_status};
-use hejka_xmpp::{Event, MessageExtra, MessageIds, Outgoing};
+use hejka_xmpp::{Event, MessageExtra, MessageIds, MessageKind, Outgoing};
 use rand_core::RngCore;
 use serde_json::{Value, json};
 
@@ -127,14 +127,24 @@ impl Session {
         &self,
         args: &Value,
         styles: Vec<hejka_core::format::Span>,
-    ) -> MessageExtra {
+    ) -> Result<MessageExtra, String> {
         let mut extra = MessageExtra {
             styles,
             ..MessageExtra::default()
         };
         if !self.v3() {
-            return extra;
+            return Ok(extra);
         }
+        // Od 0.9.21: rodzaj wiadomości i brak możliwości odpowiedzi.
+        extra.kind = match args.get("kind") {
+            None | Some(Value::Null) => MessageKind::Normal,
+            Some(k) => match k.as_str() {
+                Some("sms") => MessageKind::Sms,
+                Some("system") => MessageKind::System,
+                _ => return Err("zły „kind” wiadomości (sms, system)".into()),
+            },
+        };
+        extra.no_reply = args.get("reply").and_then(Value::as_bool) == Some(false);
         extra.silent = args.get("silent").and_then(Value::as_bool) == Some(true);
         if self.has("replies")
             && self.extras.replies
@@ -142,7 +152,7 @@ impl Session {
         {
             extra.reply_to = id;
         }
-        extra
+        Ok(extra)
     }
 
     /// Rozmowa, której dotyczy zmiana: `from` (od rozmówcy) albo `to` z `sent: true` (własna,

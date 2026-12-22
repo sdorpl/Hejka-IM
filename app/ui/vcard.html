@@ -20,6 +20,7 @@
     <button type="button" role="tab" class="tab active" data-tab="main">Ogólne</button>
     <button type="button" role="tab" class="tab" data-tab="home">Dom i praca</button>
     <button type="button" role="tab" class="tab" data-tab="about">Opis</button>
+    <button type="button" role="tab" class="tab" data-tab="photos" id="photos-tab" hidden>Zdjęcia</button>
     <span class="spacer"></span>
     <label id="account-pick" hidden>Konto <select id="account"></select></label>
   </nav>
@@ -78,8 +79,13 @@
     </section>
     <section class="page" data-page="about" hidden>
       <label>O mnie <textarea data-f="description" rows="10"></textarea></label>
+      <div id="extra"></div>
+    </section>
+    <section class="page" data-page="photos" hidden>
+      <div id="photos"></div>
     </section>
   </form>
+  <dialog id="photo-view"></dialog>
   <footer id="vcard-bar">
     <button type="button" class="button" id="grab">Pobierz dane z serwera</button>
     <span class="spacer"></span>

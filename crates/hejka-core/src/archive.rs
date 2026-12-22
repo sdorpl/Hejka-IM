@@ -115,7 +115,13 @@ pub struct KnownIds {
     pub mids: std::collections::HashSet<String>,
     /// Wpisy bez identyfikatorów (zapisane przed ich wprowadzeniem): kierunek i treść → czasy.
     plain: std::collections::HashMap<(bool, String), Vec<i64>>,
+    /// Własne wpisy: treść → czasy ([`KnownIds::take_own`]).
+    own: std::collections::HashMap<String, Vec<i64>>,
 }
+
+/// Własna wiadomość z archiwum sieci wtyczki to wpis programu o tej samej treści, gdy czas różni się
+/// najwyżej o tyle sekund (zegary sieci i programu).
+const OWN_WINDOW: i64 = 120;
 
 /// Wpis bez identyfikatorów uznajemy za tę samą wiadomość z archiwum serwera, gdy ma ten sam
 /// kierunek i treść, a czas różni się najwyżej o tyle sekund (czas odbioru a czas serwera).
@@ -147,9 +153,28 @@ impl KnownIds {
                 .is_some_and(|t| t.iter().any(|t| (t - m.time).abs() <= PLAIN_WINDOW))
     }
 
+    /// Własna wiadomość `m` z archiwum sieci wtyczki odpowiada wpisowi programu: sieć zna ją pod
+    /// własnym identyfikatorem, a program zapisał ją pod swoim, więc liczy się treść i czas. Każdy
+    /// wpis odpowiada najwyżej jednej wiadomości sieci – powtórzone „ok” nie giną.
+    pub fn take_own(&mut self, m: &Message) -> bool {
+        if m.incoming {
+            return false;
+        }
+        let Some(times) = self.own.get_mut(m.body) else {
+            return false;
+        };
+        let nearest = (0..times.len())
+            .min_by_key(|i| (times[*i] - m.time).abs())
+            .filter(|i| (times[*i] - m.time).abs() <= OWN_WINDOW);
+        nearest.map(|i| times.swap_remove(i)).is_some()
+    }
+
     /// Zapamiętanie zapisanej wiadomości (kolejne kopie z archiwum serwera będą pominięte).
     pub fn add(&mut self, m: &Message) {
         let (sid, mid) = (clean_id(m.sid), clean_id(m.mid));
+        if !m.incoming {
+            self.own.entry(m.body.to_owned()).or_default().push(m.time);
+        }
         if sid.is_empty() && mid.is_empty() {
             self.plain
                 .entry((m.incoming, m.body.to_owned()))
@@ -983,6 +1008,21 @@ mod tests {
         let mut again = msg(Kind::Chat, false, "", "inna treść", 5);
         again.sid = "arch-9";
         assert!(known.has(&again));
+        // Własna wiadomość pod innym identyfikatorem w sieci: jeden wpis – jedna wiadomość.
+        let mut own = msg(Kind::Chat, false, "", "ok", 5000);
+        own.mid = "hk-1";
+        ar.append(A, "ola@x", own).unwrap();
+        let mut known = ar.known_ids(A, "ola@x").unwrap();
+        let mut net = msg(Kind::Chat, false, "", "ok", 5060);
+        net.mid = "77";
+        assert!(!known.has(&net) && known.take_own(&net));
+        assert!(!known.take_own(&net));
+        let mut known = ar.known_ids(A, "ola@x").unwrap();
+        net.time = 5200;
+        assert!(!known.take_own(&net));
+        net.time = 5000;
+        net.incoming = true;
+        assert!(!known.take_own(&net));
         // Punkt synchronizacji: zapis, odczyt, nieprawidłowy – bez zmian.
         assert_eq!(ar.sync_point(A), None);
         ar.set_sync_point(A, "arch-2").unwrap();
