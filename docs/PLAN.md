@@ -3267,8 +3267,27 @@ nowych elementów okna. Proporcje – ok. 80 % pracy w programie (interfejs JS, 
     odrzucane, dwa wczytania naraz nie powtarzają wierszy (test
     `concurrent_previous_conversation_is_not_repeated`).
   - **Potwierdzenie doręczenia** dokłada klasę do jednego wiersza zamiast przerysować rozmowę.
-  - ☐ Dalej: `chat_list` bez wierszy rozmów, `room-changed`, format i blokada archiwum (długie szukanie nadal
-    wstrzymuje inne odczyty archiwum, w tym listę ostatnich rozmów), indeks listy, profil kompilacji.
+- ☐ Dalsze etapy wydajności (raport z analizy samego kodu, 2026-12-22; kolejność do potwierdzenia pomiarem):
+  - ☐ **Pomiar przed częścią 2:** czas i rozmiar odpowiedzi `chat_list` i `recent_list` na dużym koncie testowym
+    (serwer testowy `--roster N`); te same pomiary po zmianach.
+  - ☐ **Część 2 – okno rozmowy:**
+    - `roster-changed` i `room-changed` pobierają `chat_list` ze wszystkimi wierszami i uczestnikami: lekka komenda
+      bez wierszy (`chat_heads`), osobna dla jednego pokoju (`room_state`), łączenie zdarzeń co 100–250 ms;
+    - reakcja, poprawka, wycofanie i „przeczytane” podmieniają jeden wiersz zamiast przerysować do 500; jedno
+      zbiorcze zdarzenie „przeczytane” zamiast osobnego na wiadomość;
+    - pamięć obrazków rozmowy na poziomie okna, z limitem (dziś każde przerysowanie pobiera je od nowa);
+    - karty i drzewo kanałów (do 2000 węzłów): zmiana jednej karty, drzewo przez `Lit.repeat`.
+  - ☐ **Część 3 – archiwum** (dane użytkownika: zgodność z istniejącymi plikami, testy przerwanego zapisu):
+    - czytanie od końca pliku i indeks z liczbą wpisów i ostatnią datą zamiast całych plików (do 64 MiB); SQLite
+      z FTS5 – do rozważenia, osobna decyzja użytkownika;
+    - synchronizacja z serwerem: zapis całej strony i jeden `fsync` przed punktem synchronizacji;
+    - kolejka zapisu w osobnym wątku, opróżniana przy zamknięciu; poprawka wiadomości bez przepisywania pliku;
+    - długie szukanie nie może wstrzymywać innych odczytów (dziś wspólna blokada, także lista ostatnich rozmów).
+  - ☐ **Część 4 – reszta, po pomiarze:** indeks kontaktów po (konto, JID) w `hejka-core` `roster.rs` (wczytanie
+    listy jest O(n²)); moduły WASM kompilowane w tle przy starcie, wspólny skompilowany moduł; profil kompilacji
+    (`lto = "thin"`, `codegen-units = 1`); emotikony z indeksem po pierwszym znaku; klucz sortowania listy liczony
+    raz; ustawienia bez kopiowania całej struktury; odpytywanie koloru pasków i Wstecz na telefonie wstrzymane
+    w ukrytym oknie. Zapis stanu OMEMO – bez zmian bez osobnej analizy bezpieczeństwa.
 - ✅ Wydajność dużej listy (pomiar 2026-12-10, 3675 kontaktów, Linux i emulator; raport poza repo
   w `target/perf/`, serwer testowy `--roster N` i polecenia `online/burst/offline N`). Przed: przewijanie
   60 fps i szukajka < 0,2 s, ale wszystko, co dotyka całego DOM listy, trwało 0,3–0,5 s (powrót do Kontaktów,
