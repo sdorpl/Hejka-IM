@@ -306,3 +306,17 @@ html.touch-modern .m-level > #details label.check input { width: 22px; height: 2
 .view-m-level .view-subtabs button { border-bottom: 1px solid var(--hk-card-border); border-radius: 20px; }
 .view-m-level .view-subtabs button.active { background: var(--hk-accent); border-color: var(--hk-accent); color: var(--hk-bg-deep); font-weight: bold; }
 .view-m-group { color: var(--hk-m-section-fg, var(--hk-muted)); }
+
+/* Okno rozmowy – szuflada rozmów (chat-drawer.js, etap 12d M4): wspólna lista z drugim wierszem, szyna z „Wszystkie
+   rozmowy” nad przestrzeniami, licznik na „☰”. */
+.touch-modern #conv-context { position: relative; }
+.touch-modern #conv-context-badge { right: 0; bottom: auto; top: 2px; background: var(--hk-accent); color: var(--hk-bg); font-weight: bold; }
+.touch-modern #conv-context-badge[hidden] { display: none; }
+.touch-modern #context-rail { width: 62px; }
+.touch-modern #context.with-rail #context-tree { width: min(68vw, 280px); }
+.touch-modern .rail-all { display: flex; align-items: center; justify-content: center; }
+.touch-modern .rail-all[data-icon]::before { width: 22px; height: 22px; margin: 0; }
+.touch-modern .rail-all .rail-badge { background: var(--hk-accent); color: var(--hk-bg); }
+.touch-modern .rail-line { flex: none; width: 32px; border-top: 1px solid var(--hk-line); }
+.touch-modern :is(.rail-badge, #conv-context-badge).fresh { min-width: 10px; width: 10px; height: 10px; padding: 0; }
+.touch-modern .ctx-sub { display: block; overflow: hidden; text-overflow: ellipsis; color: var(--hk-dim); font-size: 13px; font-weight: normal; }

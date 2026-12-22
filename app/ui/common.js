@@ -1419,7 +1419,8 @@ const Hejka = (() => {
   // Gesty nowego interfejsu telefonu (`html.touch-modern`): przytrzymanie, przesunięcie poziome, przeciąganie
   // pionowe, szczypanie, wibracja. Na zdarzeniach wskaźnika WebView (bez zależności); `touch-action` ustawiane
   // na elemencie z gestem, nie globalnie. Na komputerze i przy wyłączonej opcji moduł nic nie robi. Strefy
-  // ≈ 24 px przy lewej i prawej krawędzi zostają systemowemu gestowi Wstecz – gest programu tam nie startuje.
+  // ≈ 24 px przy lewej i prawej krawędzi zostają systemowemu gestowi Wstecz – gest programu tam nie startuje
+  // (wyjątek: `drawer` – rusza tam dopiero, gdy system nie zabrał dotyku).
   // Każdy gest ma widoczny odpowiednik (pozycja menu albo przycisk) – gest tylko przyspiesza.
   const touch = (() => {
     const HOLD_MS = 500; // jak AQQ-RS (bridge.js)
@@ -1779,7 +1780,9 @@ const Hejka = (() => {
      * krycie, 0 – bez tła). Nie przez zmienne CSS: dziedziczona zmienna przelicza style każdego wiersza panelu
      * w każdej klatce (300 wierszy: 21 ms na klatkę zamiast 0,3 ms – pomiar 2026-12-21). `layer()` – warstwa
      * (cel gestu zamykania), `width()` – szerokość panelu (mierzona raz przy pokazaniu, bez przesunięcia), `show()` / `hide()` – stan widoczności (bez animacji), `enabled()` – czy wolno otworzyć
-     * gestem, `band` – szerokość pasa przy krawędzi (poza strefą systemowego Wstecz). Zwraca `open()`, `close()`
+     * gestem, `band` – szerokość pasa za skrajnymi 24 px. Skrajne 24 px też otwierają (nawigacja trzema przyciskami
+     * nie ma tam gestu), ale panel rusza dopiero po `EDGE_HOLD` px: przy systemowym Wstecz dotyk zabiera wcześniej
+     * system (`pointercancel`), a gest przerwany zawsze wraca do stanu sprzed ruchu. Zwraca `open()`, `close()`
      * i `isOpen()` (stan docelowy – także w trakcie animacji).
      */
     function drawer({ side, layer, panels = () => [layer()], scrim = 0, width, show, hide, enabled, band = 36,
@@ -1840,11 +1843,11 @@ const Hejka = (() => {
           onComplete: settle,
         });
       }
-      /** Puszczenie: kierunek z szybkości (szybki ruch), inaczej – czy minięto połowę. */
-      function release(vx) {
+      /** Puszczenie: kierunek z szybkości (szybki ruch), inaczej – czy minięto 1/3 drogi od stanu `f` sprzed gestu. */
+      function release(vx, f) {
         const w = st.w;
         const vOpen = vx * dir; // px/ms w stronę otwierania
-        const target = vOpen > 0.4 ? 1 : vOpen < -0.4 ? 0 : st.p > 0.5 ? 1 : 0; // 400 dp/s jak DrawerLayout
+        const target = vOpen > 0.4 ? 1 : vOpen < -0.4 ? 0 : st.p > (f >= 0.5 ? 2 / 3 : 1 / 3) ? 1 : 0; // 400 dp/s jak DrawerLayout
         if (target === 1 && st.p < 1) vibrate(8);
         go(target, (vOpen * 1000) / w);
         swallow();
@@ -1852,15 +1855,21 @@ const Hejka = (() => {
 
       if (libs()) {
         const { DragGesture } = window.HejkaGesture;
-        const inBand = (x) => (side === "left" ? x >= EDGE && x < EDGE + band : x <= innerWidth - EDGE && x > innerWidth - EDGE - band);
+        const EDGE_HOLD = 14; // ponad próg rozpoznania (10 px)
+        const fromSide = (x) => (side === "left" ? x : innerWidth - x);
+        const inBand = (x) => fromSide(x) >= 0 && fromSide(x) < EDGE + band;
         // Otwieranie od pasa przy krawędzi: znacznik dla przesunięć wierszy i widoków (te nie startują).
         body.addEventListener("pointerdown", (ev) => {
           if (swipesOn() && ev.isPrimary && inBand(ev.clientX) && !st.shown && (!enabled || enabled())) ev.hejkaEdge = true;
         }, true);
         let from = null; // postęp na początku gestu; null – ten gest nie dotyczy szuflady
-        const handler = ({ first, last, movement: [mx], velocity: [vx], direction: [dx], initial: [x0], event, cancel, tap }) => {
+        let skip = 0; // ruch pominięty, zanim panel ruszył (start przy samej krawędzi)
+        let speed = null; // szybkość z ostatnich 80 ms (jedna próbka skacze, gdy telefon gubi klatki)
+        const handler = ({ first, last, movement: [mx], xy: [x], initial: [x0], event, cancel, tap }) => {
           if (first) {
             from = null;
+            skip = 0;
+            speed = pace();
             // Pole pisania bez fokusu nie blokuje szuflady; z fokusem palec przesuwa kursor i zaznaczenie.
             const field = editable(event.target);
             if (!swipesOn() || tap || (field && field === document.activeElement)) return cancel();
@@ -1870,18 +1879,30 @@ const Hejka = (() => {
             st.anim?.stop();
             cancelHold();
             from = st.shown ? st.p : 0;
-            reveal();
-            layer().classList.add("drawer-moving");
           }
           if (from === null) return;
-          const w = st.w;
-          apply(Math.max(0, from + (mx * dir) / w));
-          if (last) {
+          const aborted = event.type === "pointercancel" || event.type === "touchcancel";
+          if (!st.shown) {
+            const hold = fromSide(x0) < EDGE ? EDGE_HOLD : 0;
+            if (aborted || mx * dir < hold) {
+              if (last) from = null;
+              else speed.add(event.timeStamp, x);
+              return;
+            }
+            skip = hold;
+            reveal();
+          }
+          layer().classList.add("drawer-moving");
+          if (!aborted) apply(Math.max(0, from + (mx * dir - skip) / st.w));
+          if (!last) speed.add(event.timeStamp, x);
+          else {
             const f = from;
             from = null;
+            // Dotyk zabrany przez system (Wstecz, przewijanie) – jak przed gestem, bez względu na szybkość.
+            if (aborted) { go(f >= 0.5 ? 1 : 0); return; }
             // Bez ruchu (np. dotknięcie po warstwie) – zostaje, jak było.
             if (Math.abs(mx) < 4) { go(f >= 0.5 ? 1 : 0); return; }
-            release(vx * dx);
+            release(speed.speed(event.timeStamp, x), f);
           }
         };
         const config = { axis: "x", filterTaps: true, threshold: 10, pointer: { capture: false } };

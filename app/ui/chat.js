@@ -2074,6 +2074,7 @@ function renderHead() {
   // „☰”: telefon – szuflada (kilka rozmów, pokój albo drzewo kanałów), komputer – kolumna drzewa kanałów.
   // Nowy interfejs telefonu: zawsze – widoczny odpowiednik gestu od krawędzi (etap 12d M3.4).
   const modern = document.documentElement.classList.contains("touch-modern");
+  drawerBadge();
   $("#conv-context").hidden = isMobile() ? !modern && view.chats.length < 2 && !room && !treeHere() : !treeHere();
 }
 
@@ -2247,6 +2248,7 @@ function setContextShown(on) {
   if (on) {
     const c = current();
     contextAccount = c ? c.account : null;
+    drawerStart();
     showOccupants(false);
   }
   $("#context").hidden = !on;
@@ -2261,7 +2263,10 @@ function renderContext() {
   const col = !mobile && columnOn();
   document.body.classList.toggle("context-column", col);
   if (!mobile) box.hidden = !col;
-  if (mobile ? !contextOpen() : !col) return;
+  // Telefon: według widoczności, nie `contextOpen()` – warstwa ciągnięta palcem jest widoczna, zanim szuflada ma stan
+  // „otwarta” (dopiero po puszczeniu), i bez tego wysuwała się pusta.
+  if (mobile ? box.hidden : !col) return;
+  if (mobile && Hejka.touch.modern()) return renderDrawer(); // chat-drawer.js
   const account = mobile ? contextAccount : current().account;
   const tree = trees[account] || [];
   if (tree.length) return renderTree(account, tree, mobile);
@@ -2303,10 +2308,8 @@ var treeDrawn = null; // var – renderContext może zadziałać przed tym wiers
 let treeFolds = 0;
 const treeInputs = (account, tree) => [account, tree, view.active, view.ownJids, spaceOf[account], treeFolds];
 
-/** Drzewo kanałów konta: szyna przestrzeni, kategorie (zwijane), kanały, wątki, głosowe. */
-function renderTree(account, tree, mobile) {
-  // Zmiana karty albo stanu rozmówcy nie zmienia drzewa (do 2000 węzłów). Telefon – szyna może mieć liczniki kont.
-  if (!mobile && treeDrawn && treeInputs(account, tree).every((x, i) => x === treeDrawn[i])) return;
+/** Budowa drzewa konta: węzły po identyfikatorze, dzieci, przestrzenie i wybrana z nich. */
+function treeParts(account, tree) {
   const byId = new Map(tree.map((n) => [n.id, n]));
   const kids = new Map();
   for (const n of tree) {
@@ -2316,14 +2319,24 @@ function renderTree(account, tree, mobile) {
   }
   const c = current();
   // Przestrzeń bieżącego kanału (idąc w górę drzewa) – wybrana, gdy użytkownik nie wybrał innej.
-  let here = c && c.account === account ? byId.get(c.jid.split("@")[0]) : null;
-  while (here && here.kind !== "space") here = here.parent ? byId.get(here.parent) : null;
+  const here = c && c.account === account ? spaceAbove(byId, c.jid.split("@")[0]) : null;
   // Przestrzenie na początku drzewa i w folderach (od 0.9.14) – w kolejności sieci.
   const roots = kids.get("") || [];
   const spaces = roots.flatMap((n) => (n.kind === "folder" ? (kids.get(n.id) || []).filter((x) => x.kind === "space")
     : n.kind === "space" ? [n] : []));
   if (spaces.length && !spaces.some((x) => x.id === spaceOf[account])) spaceOf[account] = here ? here.id : spaces[0].id;
-  const space = spaces.length ? byId.get(spaceOf[account]) : null;
+  return { byId, kids, roots, spaces, space: spaces.length ? byId.get(spaceOf[account]) : null };
+}
+
+/** Przestrzeń, w której leży węzeł `id` (idąc w górę drzewa); null – poza przestrzeniami. */
+function spaceAbove(byId, id) {
+  let n = byId.get(id);
+  while (n && n.kind !== "space") n = n.parent ? byId.get(n.parent) : null;
+  return n || null;
+}
+
+/** Szyna przestrzeni i folderów konta (szablon Lit); `space` – zaznaczona (null – żadna), `pick` – wybór. */
+function treeRail(account, { kids, roots }, space, pick) {
   const sum = (n, f) => (kids.get(n.id) || []).reduce((t, x) => t + f(x) + sum(x, f), 0);
   const badge = (n) => (n ? html`<span class="rail-badge">${Math.min(n, 99)}</span>` : null);
   const railItem = (sp) => {
@@ -2331,7 +2344,7 @@ function renderTree(account, tree, mobile) {
     const unread = sum(sp, (x) => (x.muted ? 0 : x.unread));
     const av = spaceImage(account, sp);
     return html`<button type="button" class=${`rail-item${sp === space ? " active" : ""}${unread ? " unread" : ""}`} title=${sp.name}
-      @click=${() => { spaceOf[account] = sp.id; renderContext(); }}><span class="rail-name">${[...sp.name].slice(0, 2).join("")}</span><span
+      @click=${() => pick(sp)}><span class="rail-name">${[...sp.name].slice(0, 2).join("")}</span><span
       class="rail-av image-over avatar-img empty" aria-hidden="true"
       ${Lit.ref((el) => { if (el && el.dataset.avatarJid !== av) Hejka.fillAvatar(el, av); })}></span>${badge(mentions)}</button>`;
   };
@@ -2354,26 +2367,39 @@ function renderTree(account, tree, mobile) {
       class="rail-name">${open ? "▾" : "📁"}</span>${open ? null : badge(mentions)}</button>${
       open ? Lit.repeat(inner, (x) => x.id, railItem) : null}</div>`;
   };
+  return Lit.repeat(roots.filter((n) => n.kind === "space" || n.kind === "folder"), (n) => n.id,
+    (n) => (n.kind === "folder" ? railFolder(n) : railItem(n)));
+}
+
+/** Wejście do kanału albo wątku drzewa: otwarta karta albo dołączenie. */
+function enterNode(account, n) {
+  if (!n.kind || n.kind === "voice") return;
+  if (isMobile()) showContext(false);
+  const jid = nodeRoom(account, n);
+  const open = view.chats.find((x) => x.account === account && x.jid === jid);
+  if (open) return activate(key(open));
+  invoke("room_join", { account, room: jid, nick: "Hejka", password: null, history: false }).catch(notice);
+}
+
+/** Drzewo kanałów konta: szyna przestrzeni, kategorie (zwijane), kanały, wątki, głosowe. `givenRail` – gotowa
+ *  szyna szuflady nowego interfejsu telefonu (chat-drawer.js). */
+function renderTree(account, tree, mobile, givenRail) {
+  // Zmiana karty albo stanu rozmówcy nie zmienia drzewa (do 2000 węzłów). Telefon – szyna może mieć liczniki kont.
+  if (!mobile && treeDrawn && treeInputs(account, tree).every((x, i) => x === treeDrawn[i])) return;
+  const parts = treeParts(account, tree);
+  const { kids, spaces, space } = parts;
+  const c = current();
   const chatAccounts = [...new Set(view.chats.map((x) => x.account))];
-  const rail = spaces.length ? Lit.repeat(roots.filter((n) => n.kind === "space" || n.kind === "folder"), (n) => n.id,
-    (n) => (n.kind === "folder" ? railFolder(n) : railItem(n)))
-    : mobile && chatAccounts.length > 1 ? Lit.repeat(chatAccounts, (x) => `konto ${x}`, accountRailItem) : null;
+  const rail = givenRail || (spaces.length ? treeRail(account, parts, space, (sp) => { spaceOf[account] = sp.id; renderContext(); })
+    : mobile && chatAccounts.length > 1 ? Lit.repeat(chatAccounts, (x) => `konto ${x}`, accountRailItem) : null);
   $("#context").classList.toggle("with-rail", rail !== null);
   Lit.render(rail, $("#context-rail"));
-  const enter = (n) => {
-    if (!n.kind || n.kind === "voice") return;
-    if (mobile) showContext(false);
-    const jid = nodeRoom(account, n);
-    const open = view.chats.find((x) => x.account === account && x.jid === jid);
-    if (open) return activate(key(open));
-    invoke("room_join", { account, room: jid, nick: "Hejka", password: null, history: false }).catch(notice);
-  };
   const ICON = { channel: "#", thread: "🧵", voice: "🔊" };
   const row = (n) => {
     const active = c && c.account === account && c.jid === nodeRoom(account, n);
     return html`<button type="button" ?disabled=${n.kind === "voice"}
       class=${`ctx-item ${n.kind}${active ? " active" : ""}${n.unread && !n.muted ? " unread" : ""}${n.muted ? " muted" : ""}`}
-      title=${n.kind === "voice" ? `${n.name} – kanał głosowy` : n.name} @click=${() => enter(n)}><span class="ctx-hash"
+      title=${n.kind === "voice" ? `${n.name} – kanał głosowy` : n.name} @click=${() => enterNode(account, n)}><span class="ctx-hash"
       aria-hidden="true">${ICON[n.kind] || "#"}</span><span class="ctx-name">${n.name}</span>${
       n.muted ? html`<span class="ctx-muted" title="Wyciszony">🔕</span>` : null}${
       n.mentions ? html`<span class="ctx-badge mention" title="Wzmianki">@${n.mentions}</span>`
