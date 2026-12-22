@@ -84,6 +84,8 @@ zmniejszony do 720×1600. Na stronie trzeba wtedy poprawić `width` i `height`.
    tymczasowym; skrypt `tools/site-shots.ps1` uruchamia je obok zwykłej instalacji (własny katalog danych i profil
    WebView2), zasłania pulpit tłem i robi zrzuty na miejscu, bo obraz z okna RustDeska jest skompresowany.
    - Wygląd systemowy: `Start-Backdrop jasne`, `Start-App '{"appearance":{"system":true,"fluent":"acrylic"}}'`.
+     Windows 10 maluje Acrylic także na niewidocznym brzegu okna (jasny pas 7 px); ze zrzutu usuwa go
+     `tools/site-acrylic.py`. ☐ W programie ten pas nadal widać.
    - Godziny na zrzutach to prawdziwa pora ich robienia: strefy nie da się podmienić zmienną `TZ` ani flagą WebView2.
    - Po pracy: `Stop-All` i usunięcie katalogu.
 6. ◐ **Obróbka.** PNG bez strat zostaje poza repozytorium, na stronę idzie WebP:
