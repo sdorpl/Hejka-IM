@@ -1369,8 +1369,8 @@ pozostałości – zostają.
 - ✅ **G6 – wizytówka sieci** (2026-12-22, gałąź `gg12`, od 0.9.21): akcja `vcard` przyjmuje obok `card` pola `extra`
   (do 16: `id`, `label`, `value`, `editable`; zmienialne wracają w `vcard-set` jako `extra`) i `gallery` (do 16
   zdjęć `url`, `label`, `headers`; pobiera je program z hostów `plugin.http`, do 4 MiB każde) – zakładka „Zdjęcia”
-  i powiększenie w oknie „Wizytówka”. Dodatek GG 3.25.0: wiek, płeć, wykształcenie, „O mnie” (tylko odczyt)
-  i galeria profilu. Testy `api3_vcard_extra_and_gallery`, `services_vcard_gallery`.
+  i powiększenie w oknie „Wizytówka”. Dodatek GG 3.25.0: „O mnie” (własne do zmiany), wiek, płeć, wykształcenie (tylko
+  odczyt) i galeria profilu. Testy `api3_vcard_extra_and_gallery`, `services_vcard_gallery`.
 - ✅ **G7 – nietypowe wiadomości** (2026-12-22, gałąź `gg12`, od 0.9.21): `message` z `kind` (`sms`, `system`) i
   `reply: false` – oznaczenie przy wiadomości, pole pisania wyłączone. Dodatek GG 3.25.0: SMS z telefonu jako rozmowa
   `sms-<numer>`; ☐ `system` w GG nieużywane. Testy `message_without_reply`, `sms_as_a_conversation`.

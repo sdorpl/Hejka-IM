@@ -2544,22 +2544,21 @@ sleep 1
 [ -f "$HEJKA_DATA_DIR/addons/plugins/gg/gg.wasm" ] || fail "dodatek GG nie zainstalowany"
 wait_window "Hejka IM"
 click 30 12
-click 60 88                      # „Dodaj konto…” – z wtyczką sieci okno ma wybór „Sieć”
+click 60 88                      # „Dodaj konto…” – kreator, z wtyczką sieci ma trzecią kartę „Konto GG”
 sleep 0.5
-$X key shift+Tab                 # z pola numeru do „Sieć”
-$X key Down                      # „GG”
 $X key Tab
+$X key Tab
+$X key Return
+sleep 0.3
 $X type "1234"
 $X key Tab
 $X type "tajne"
 # Bez „Łącz przy starcie”: domyślny serwer sieci to prawdziwy hub GG – test łączy się tylko
 # z serwerem testowym, wpisanym niżej.
-$X key Tab
-$X key space
-$X key shift+Tab
+click 36 312
 sleep 0.3
 shot 74-nowe-konto-gg
-$X key Return
+click 152 441                    # „Dodaj konto”
 sleep 1
 grep -q '"jid": "1234@gg"' "$HEJKA_DATA_DIR/accounts.json" || fail "konto GG nie zapisane w accounts.json"
 grep -q '"protocol": "gg"' "$HEJKA_DATA_DIR/accounts.json" || fail "konto GG bez sieci w accounts.json"
@@ -2583,17 +2582,17 @@ shot 75c-niewidoczny-gg
 click 30 12
 click 60 88                      # „Dodaj konto…” – sieć GG z odnośnikami do stron sieci
 sleep 0.5
-$X key shift+Tab
-$X key Down                      # „GG”
 $X key Tab
-$X key Tab                       # hasło
-$X key Tab                       # „Łącz przy starcie”
-$X key Tab                       # „Załóż nowe konto GG…” – okno rejestracji (strony nie otwieramy)
-$X key Return
+$X key Tab
+$X key Return                    # karta „Konto GG”
+sleep 0.3
+click 97 368                     # „Załóż nowe konto GG…” – okno rejestracji (strony nie otwieramy)
 sleep 0.5
 locate "Hejka IM"
 shot 75b-rejestracja-gg
 $X key Escape
+sleep 0.5
+$X key Escape                    # kreator pod oknem rejestracji
 sleep 0.3
 grep -q 'gadu-gadu.pl' "$out/app.log" && fail "test okna łączył się z prawdziwą siecią GG"
 # Serwer testowy nie zgłasza awatarów (pobieranie szłoby do prawdziwego avatars.gg.pl).
@@ -2608,11 +2607,45 @@ $X key Return
 sleep 3
 grep -q 'Echo: Czesc GG' "$HEJKA_DATA_DIR/archive/"*/777@gg.jsonl || fail "brak odpowiedzi z sieci GG w archiwum"
 shot 76-rozmowa-gg
+$X type "sms"                    # serwer testowy odsyła SMS z telefonu – rozmowa bez możliwości odpowiedzi
+$X key Return
+sleep 2
+$X key ctrl+w                    # zamyka „Bot Echo”, zostaje rozmowa SMS
+wait_window "sms-48600100200"
+sleep 0.5
+shot 76s-sms-gg
 $X key ctrl+w
+wait_window "Hejka IM"
+$X rclick $((WX + 60)) $((WY + 198))   # menu kontaktu „Bot Echo”: „Archiwum GG…”
+sleep 0.5
+shot 76a-menu-kontaktu-gg
+click 140 511                    # „Archiwum GG…” – okno dodatku
+wait_window "Archiwum GG"
+sleep 0.5
+click 230 125                    # „Szukany tekst”
+$X type "kaw"
+$X key Return                    # „Szukaj” – dwie z trzech wiadomości archiwum serwera testowego
+sleep 2
+wait_window "Archiwum GG"
+shot 76b-archiwum-gg
+$X key Escape
+sleep 0.5
+wait_window "Hejka IM"
+click 30 12                      # menu Program
+click 60 35                      # „Moja wizytówka” – pola sieci i zdjęcie z galerii profilu
+wait_window "Wizytówka"
+sleep 2
+shot 76w-wizytowka-gg
+click 205 24                     # „Opis” – pola sieci (tylko odczyt)
+shot 76x-wizytowka-gg-opis
+click 267 24                     # „Zdjęcia” – galeria profilu
+shot 76y-wizytowka-gg-zdjecia
+$X key Escape
+sleep 1
 wait_window "Hejka IM"
 # Katalog publiczny GG w oknie „Wyszukiwanie kontaktów” (protocol.directory – usługa „gg”).
 click 104 12                     # menu Kontakty
-click 130 337                    # „Wyszukaj kontakty…”
+click 130 313                    # „Wyszukaj kontakty…”
 wait_window "Wyszukiwanie kontaktów"
 sleep 2
 click 143 114                    # pole „Numer GG”
