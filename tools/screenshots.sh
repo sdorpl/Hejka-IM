@@ -560,16 +560,16 @@ wait_window "Hejka IM"
 click 30 12
 click 60 65                      # „Ustawienia”
 wait_window "Ustawienia"
-click 620 63                     # „Skórki”
+click 115 278                    # „Skórki”
 shot 29-ustawienia-skorki
-click 40 465                     # „Wszystkie ustawienia” (pulpit)
-click 620 87                     # „Emotikony”
+click 40 422                     # „Wszystkie ustawienia” (pulpit)
+click 115 302                    # „Emotikony”
 shot 30-ustawienia-emotikony
-click 40 465
-click 620 111                    # „Dźwięki”
+click 40 422
+click 115 326                    # „Dźwięki”
 shot 31-ustawienia-dzwieki
-click 40 465
-click 620 136                    # „Dodatki – instalacja i usuwanie”
+click 40 422
+click 115 350                    # „Dodatki – instalacja i usuwanie”
 shot 31b-ustawienia-dodatki
 $X key Escape
 sleep 1
@@ -628,7 +628,7 @@ echo "Wyszukiwanie kontaktów"
 wait_window "Hejka IM"
 click 104 12                     # menu Kontakty
 shot 36-menu-kontakty
-click 130 337                    # „Wyszukaj kontakty…”
+click 130 324                    # „Wyszukaj kontakty…”
 wait_window "Wyszukiwanie kontaktów"
 sleep 2
 click 120 120                    # pole „Pseudonim”
@@ -1033,22 +1033,22 @@ click 30 12
 click 60 65                      # „Ustawienia”
 wait_window "Ustawienia"
 shot 43-ustawienia-pulpit
-click 110 152                    # „Powiadomienia”
+click 110 130                    # „Powiadomienia”
 shot 44-ustawienia-powiadomienia
-click 40 465                     # „Wszystkie ustawienia” (pulpit)
-click 130 176                    # „Skróty klawiaturowe”
+click 40 422                     # „Wszystkie ustawienia” (pulpit)
+click 130 154                    # „Skróty klawiaturowe”
 shot 45-ustawienia-skroty
-click 40 465
-click 110 200                    # „Powiązania” (bez klikania „Otwieraj…” – zmienia ustawienia systemu)
+click 40 422
+click 110 178                    # „Powiązania” (bez klikania „Otwieraj…” – zmienia ustawienia systemu)
 shot 45b-ustawienia-powiazania
-click 40 465
-click 370 87                     # „Proxy”
+click 40 422
+click 465 82                     # „Proxy”
 shot 46-ustawienia-proxy
-click 40 465
-click 380 111                    # „Bezpieczeństwo”
+click 40 422
+click 490 106                    # „Bezpieczeństwo”
 shot 47-ustawienia-bezpieczenstwo
-click 40 465
-click 130 201                    # „Kamera i mikrofon” (urządzenia próbne – HEJKA_TEST_CALL_AUDIO)
+click 40 422
+click 130 202                    # „Kamera i mikrofon” (urządzenia próbne – HEJKA_TEST_CALL_AUDIO)
 sleep 1
 shot 47b-ustawienia-kamera-mikrofon
 click 465 140                    # lista mikrofonów: następna pozycja – urządzenie próbne
@@ -1057,7 +1057,7 @@ $X key Down
 $X key Return
 sleep 0.5
 shot 47c-ustawienia-wybrany-mikrofon
-click 725 465                    # „Zastosuj” – wybór w ustawieniach
+click 666 422                    # „Zastosuj” – wybór w ustawieniach
 sleep 1
 grep -q '"microphone": *"Mikrofon próbny"' "$HEJKA_DATA_DIR/settings.json" \
     || fail "wybrany mikrofon nie trafił do ustawień"
@@ -1141,7 +1141,7 @@ $X key ctrl+w
 echo "Import i eksport kontaktów"
 wait_window "Hejka IM"
 click 104 12                     # menu Kontakty
-click 130 360                    # „Import i eksport…”
+click 130 348                    # „Import i eksport…”
 wait_window "Import / Eksport"
 click 214 300                    # fokus okna (lista możliwości)
 shot 58-import-eksport
@@ -1899,15 +1899,15 @@ click 30 10                      # menu Program – polecenie z ikoną
 sleep 0.5
 shot 77b-polecenia-menu-program
 $X key Escape
-click 80 280                     # ola, potem Ctrl+klik – ewa (dwa zaznaczone; zaznaczony wiersz jest wyższy)
-$X ctrlclick $((WX + 80)) $((WY + 227))
+click 80 232                     # ola, potem Ctrl+klik – ewa (dwa zaznaczone; zaznaczony wiersz jest wyższy)
+$X ctrlclick $((WX + 80)) $((WY + 179))
 sleep 0.5
-$X rclick $((WX + 80)) $((WY + 227))
+$X rclick $((WX + 80)) $((WY + 179))
 sleep 0.5
-$X move $((WX + 120)) $((WY + 270))
+$X move $((WX + 120)) $((WY + 248))
 sleep 0.5
 shot 77c-polecenia-zaznaczone
-click 220 300                    # „Oznacz gwiazdką” – zdarzenie command z dwoma kontaktami, contact-badge
+click 220 276                    # „Oznacz gwiazdką” – zdarzenie command z dwoma kontaktami, contact-badge
 sleep 1
 logged 'oznaczono: 2' || fail "polecenie miejsca contacts bez dwóch kontaktów"
 shot 77d-polecenia-gwiazdki
@@ -1918,7 +1918,7 @@ sleep 1
 logged 'z gwiazdką: 2' || fail "polecenie programu nie zadziałało"
 wait_window "Hejka IM"
 $X key Escape
-click 80 300                     # ola – rozmowa, menu pola pisania z poleceniem miejsca „text”
+click 80 248                     # ola – rozmowa, menu pola pisania z poleceniem miejsca „text”
 $X key Return
 wait_window "ola@hejka.test"
 click 200 245
@@ -1936,7 +1936,7 @@ $X key ctrl+w
 sleep 1
 # Dalsze scenariusze liczą na jeden kontakt – ewa usunięta (zaznaczenie, Delete, „Tak”).
 wait_window "Hejka IM"
-click 80 227
+click 80 179
 $X key Delete
 sleep 0.5
 $X key Return
@@ -2071,7 +2071,7 @@ click 30 12
 click 60 65                      # „Ustawienia”
 wait_window "Ustawienia"
 sleep 1
-click 380 111                    # „Bezpieczeństwo”
+click 490 106                    # „Bezpieczeństwo”
 sleep 0.5
 click 39 347                     # „Pokazuj kontaktom słuchany utwór”
 sleep 0.5
@@ -2598,7 +2598,7 @@ shot 81-systemowy-jasny
 click 30 12
 click 60 65                      # „Ustawienia” – okno otwarte już w wyglądzie systemowym
 wait_window "Ustawienia"
-click 620 63                     # „Skórki” – pierwsza pozycja „Wygląd systemowy (bez skórki)”
+click 115 278                    # „Skórki” – pierwsza pozycja „Wygląd systemowy (bez skórki)”
 shot 82-systemowy-ustawienia-skorki
 $X key Escape
 sleep 1
@@ -2720,7 +2720,7 @@ wait_window "Hejka IM"
 click 30 14                      # „Program” (pasek skórki „Linie”)
 click 60 65                      # „Ustawienia”
 wait_window "Ustawienia"
-click 620 63                     # „Skórki”
+click 115 278                    # „Skórki”
 sleep 1
 click 711 57                     # „Dostosuj…”
 wait_window "Dostosuj wygląd"
@@ -2946,6 +2946,7 @@ shot t05a-telefon-zaznaczanie
 echo "Telefon: menu paska zaznaczania przy jednym kontakcie – arkusz akcji kontaktu"
 click "${SELECT_MENU_X:-330}" "${SELECT_MENU_Y:-590}"
 shot t05-telefon-przytrzymanie
+wheel 180 500 10                 # „Usuń” na końcu arkusza
 click 60 647                     # „Usuń” – pytanie zadokowane u dołu
 shot t11-telefon-pytanie
 $X key Escape                    # „Nie” – kontakt zostaje

@@ -1000,20 +1000,20 @@ function mobileLayout() {
     row: (x) => ({ title: x.label, icon: x.icon, disabled: x.btn.disabled, open: () => openPage(x.id) }) });
   list.update(pages);
 
+  const home = $("#page-dashboard").parentNode;
   function openPage(id) {
     const x = pages.find((p) => p.id === id);
     const page = $(`#page-${id}`);
     if (!x || !page) return;
     if (mv.depth() > 1) mv.reset();
-    const home = page.parentNode;
-    const next = page.nextSibling;
     showPage(id);
-    const lv = mv.push({ title: x.label, body: [page], onLeave: () => queueMicrotask(() => {
-      if (lv.el.isConnected) return; // poziom wyżej – strona zostaje
-      home.insertBefore(page, next); // z powrotem na miejsce – showPage i zapytania okna ją znajdują
+    const lv = mv.push({ title: x.label, body: [page], onGone: () => {
+      // Z powrotem na miejsce – showPage i zapytania okna ją znajdują; ta sama strona otwarta od nowa
+      // jeszcze w trakcie animacji jest już w nowym poziomie.
+      if (lv.el.contains(page)) home.append(page);
       flush();
       if (mv.depth() < 2) showPage("dashboard"); // przejście na inną stronę już ją pokazało
-    }) });
+    } });
   }
   // Odnośniki do innych stron z wnętrza strony (np. „Dodatki…”) – na telefonie jako nowy poziom.
   document.addEventListener("click", (ev) => {

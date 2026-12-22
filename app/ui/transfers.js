@@ -63,7 +63,7 @@ function info(t) {
 // Lista transferów – szablon Lit (lit.js): przy częstym odświeżaniu postępu Lit zmienia tylko liczby i paski.
 function render() {
   const { html, render: draw, repeat } = Lit;
-  const phone = document.documentElement.classList.contains("mobile");
+  const mobile = document.documentElement.classList.contains("mobile"); // nie `phone` – to układ telefonu niżej
   const open = Hejka.openEvent();
   const row = (t) => {
     const pct = t.size ? Math.min(100, Math.round((t.done * 100) / t.size)) : 0;
@@ -82,7 +82,7 @@ function render() {
       <span class="transfer-state">${stateName(t)}</span>
       <progress max="100" .value=${t.state === "finished" ? 100 : pct}></progress>
       <span class="transfer-info">${info(t)}</span>
-      ${phone ? html`<button type="button" class="row-more" title="Polecenia transferu" aria-label="Polecenia transferu"
+      ${mobile ? html`<button type="button" class="row-more" title="Polecenia transferu" aria-label="Polecenia transferu"
         @click=${(ev) => Hejka.moreFire(ev, ev.currentTarget.closest("li"))}
         @dblclick=${(ev) => ev.stopPropagation()}>⋮</button>` : ""}
     </li>`;

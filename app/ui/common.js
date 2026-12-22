@@ -491,7 +491,12 @@ const Hejka = (() => {
   document.addEventListener("click", (ev) => {
     if (!(ev.target instanceof Element && ev.target.closest(".touch-sheet"))) closePopups();
   });
-  document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") closePopups(); });
+  // Esc jak Wstecz: menu i każdy arkusz, także pytanie (= Anuluj).
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Escape") return;
+    closePopups();
+    if (!ev.defaultPrevented) closeSheet("back");
+  });
   window.addEventListener("blur", closePopups);
 
   // Arkusz od dołu (nowy interfejs telefonu, etap 13 B/C): przyciemnione tło, uchwyt, treść do ~85 % ekranu

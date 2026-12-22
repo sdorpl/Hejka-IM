@@ -41,9 +41,10 @@ Hejka.m = (() => {
   // ------------------------------------------------------------ K0 + K1: widok z paskiem i poziomami
   /**
    * Korzeń układu mobilnego okna: pasek widoku (K0) i stos poziomów (K1). Jeden na okno.
-   * `view.push({ title, body, actions, menu, search, onShow, onLeave })` – nowy poziom: `body` – treść,
+   * `view.push({ title, body, actions, menu, search, onShow, onLeave, onGone })` – nowy poziom: `body` – treść,
    * `actions` – do 2 akcji ikonowych w pasku {icon, label, run}, `menu()` – pozycje „⋮” (jak `Hejka.popup`),
    * `search` – {placeholder, input(text)} – lupa w pasku i pole na żądanie.
+   * `onLeave` – poziom zasłonięty albo cofany, `onGone` – cofnięty i już poza oknem (po animacji).
    * Wstecz (systemowe, „‹”, Esc): zamyka wyszukiwanie, potem cofa poziom, na dnie – `onClose()` albo okno.
    */
   function view({ onClose } = {}) {
@@ -101,6 +102,7 @@ Hejka.m = (() => {
     // `over` – poziom ruchomy nad nieruchomym (`m-over`, mobile.css): nowy wsuwa się z prawej nad poprzednim,
     // cofany wysuwa się i odsłania ten pod spodem.
     let finish = null; // koniec trwającego przejścia
+    const leave = (lv) => { lv.el.remove(); if (lv.onGone) lv.onGone(); };
     function show(lv, gone, prev) {
       if (finish) finish();
       for (const l of stack) l.el.hidden = l !== lv;
@@ -115,13 +117,13 @@ Hejka.m = (() => {
           if (finish !== done) return;
           finish = null;
           over.classList.remove("m-over", cls);
-          if (gone) gone.el.remove();
+          if (gone) leave(gone);
           if (prev && top() !== prev) prev.el.hidden = true;
         };
         finish = done;
         over.addEventListener("animationend", (ev) => { if (ev.target === over) done(); });
         setTimeout(done, 400);
-      } else if (gone) gone.el.remove();
+      } else if (gone) leave(gone);
       if (lv.onShow) lv.onShow();
     }
     const me = {
