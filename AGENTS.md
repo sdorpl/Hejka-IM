@@ -22,5 +22,6 @@ Licencja: **GPL-3.0** (`LICENSE`). Język rozmowy, dokumentacji i UI: **polski**
 - **Bezpieczeństwo i granice danych:** błędy przez `Result`, limity czasu, walidacja + test przy każdym nowym wejściu (strofa, komenda Tauri, opcja), zapis atomowy (`tmp` + `fsync` + `rename`), brak sekretów w logach.
 - **Gotowe biblioteki:** używaj utrzymywanych crate'ów/pakietów zgodnych z GPL-3.0 zamiast pisać od zera.
 - **Dane użytkownika:** testy wyłącznie na osobnym katalogu danych i `hejka-xmpp` `testserver`.
-- **Dokumentacja razem z kodem:** zmiana zachowania = aktualizacja `docs/PLAN.md` (✅/◐/☐/✖) i `docs/ANALIZA.md`.
+- **Dokumentacja razem z kodem:** zmiana zachowania = aktualizacja planu (✅/◐/☐/✖) i `docs/ANALIZA.md`.
+- **Plany w osobnych plikach (oszczędność tokenów):** punkty planu zmian opisujemy w pliku etapu `docs/plan/<etap>-<nazwa>.md`. W `docs/PLAN.md` jest tylko nagłówek etapu ze znakiem wykonania i odnośnik do tego pliku – bez punktów i opisów. Czytaj tylko plik swojego etapu. Szczegóły: skill `plan-docs`.
 

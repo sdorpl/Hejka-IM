@@ -8,6 +8,10 @@ z AQQ-RS. Etapy idą w kolejności sprawdzonej w AQQ-RS. Kryterium pierwszego wy
 
 Oznaczenia: ✅ jest, ◐ częściowo, ☐ do zrobienia, ✖ pomijamy (powód w nawiasie).
 
+**Układ planu** (zasada użytkownika, 2026-12-22 – oszczędność tokenów): punkty etapu są w osobnym pliku
+`docs/plan/<etap>-<nazwa>.md`, a tutaj tylko nagłówek etapu ze znakiem wykonania i odnośnik do pliku. Sekcje z punktami
+w tym pliku pochodzą sprzed tej zasady: poprawiamy w nich statusy, ale nowych planów tu nie dopisujemy.
+
 ## Decyzje (2026-12-06, pierwsza sesja)
 
 - Pisane od zera. AQQ-RS służy za wzór i źródło wiedzy, nie za bazę kodu.
