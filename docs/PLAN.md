@@ -2448,7 +2448,7 @@ commit w programie, potem w `Hejka-GG`):
      - ✅ Dowolna reakcja – „Inna reakcja…” (emoji albo `:nazwa:` własnego emoji serwera; wtyczka ją tłumaczy).
      - ✅ **Widoki wtyczek z sekcjami** (2026-12-20, program 0.9.15; okno przeniesione na Lit): blok `section`
        (nawigacja z boku, na telefonie zakładki), pola `options`/`check`/`send`/`description`, przyciski `danger`,
-       do 64 bloków i 32 pól; zdarzenie `view-event` z `field`. Pierwsze użycie – okno serwera Discorda 1.20.2.
+       do 64 bloków (od 0.9.21 do 128 – zlecenie użytkownika 2026-12-22, okno serwera Discorda doszło do 64) i 32 pól; zdarzenie `view-event` z `field`. Pierwsze użycie – okno serwera Discorda 1.20.2.
      - ✅ **Reakcje w historii sieci** (2026-12-20, program 0.9.15): pozycja `history-page` z opcjonalnym
        `reactions: {their, mine}`; na wierszach historii z identyfikatorem można reagować (`has_id` wiersza).
        Discord 1.20.2 wypełnia pole i podaje reakcje na żywo w kanałach serwerów.

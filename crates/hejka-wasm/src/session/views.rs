@@ -48,8 +48,8 @@ use super::dialog::{
 
 /// Najwięcej otwartych widoków jednej sesji (konta).
 pub const MAX_VIEWS: usize = 4;
-/// Najwięcej bloków w widoku.
-pub const MAX_BLOCKS: usize = 64;
+/// Najwięcej bloków w widoku (od 0.9.21; 0.9.15–0.9.20 – 64, starszy program – 24).
+pub const MAX_BLOCKS: usize = 128;
 /// Najwięcej pól całego widoku (pola są w kilku blokach, np. w sekcjach).
 pub const MAX_VIEW_VALUES: usize = 32;
 /// Najwięcej pozycji wyboru pola.
@@ -2031,7 +2031,7 @@ mod api3_views2 {
             json!({ "view": "s", "tabs": [{ "title": "a", "blocks": [{ "kind": "section", "title": "b" }] }] }),
             json!({ "view": "s", "blocks": [{ "kind": "section", "title": "b" }], "tabs": [{ "title": "a", "blocks": [] }] }),
             // Limit bloków i niepowtarzalność identyfikatorów – wspólne dla wszystkich zakładek.
-            json!({ "view": "s", "blocks": many(2), "tabs": [{ "title": "a", "blocks": many(32) }, { "title": "b", "blocks": many(31) }] }),
+            json!({ "view": "s", "blocks": many(2), "tabs": [{ "title": "a", "blocks": many(MAX_BLOCKS / 2) }, { "title": "b", "blocks": many(MAX_BLOCKS / 2 - 1) }] }),
             json!({ "view": "s", "tabs": [
                 { "title": "a", "blocks": [{ "kind": "list", "id": "l", "items": [] }] },
                 { "title": "b", "blocks": [{ "kind": "list", "id": "l", "items": [] }] }] }),
@@ -2396,6 +2396,9 @@ mod api3_views2 {
             )
             .unwrap();
         assert_eq!(p.view["blocks"][0]["blocks"][0]["blocks"][0]["text"], "b");
+        // Limit bloków: równo tyle przechodzi, o jeden więcej – nie.
+        assert!(view(json!(vec![text.clone(); MAX_BLOCKS])).is_ok());
+        assert!(view(json!(vec![text.clone(); MAX_BLOCKS + 1])).is_err());
         let card = |inner: Value| json!({ "kind": "card", "blocks": [inner] });
         assert!(view(json!([card(card(text.clone()))])).is_ok());
         for bad in [
