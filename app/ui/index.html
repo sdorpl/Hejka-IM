@@ -9,10 +9,11 @@
   <link rel="stylesheet" href="ringing.css">
   <script src="i18n.js" defer></script>
   <script src="views.js" defer></script>
+  <link rel="modulepreload" href="vendor/lit-all.min.js">
+  <script type="module" src="lit.js"></script>
   <script src="common.js" defer></script>
   <script src="mobile.js" defer></script>
   <script src="forms.js" defer></script>
-  <script type="module" src="lit.js"></script>
   <script src="ringing.js" defer></script>
   <script src="main.js" defer></script>
   <script src="rooms-view.js" defer></script>
@@ -103,7 +104,7 @@
            przycisk z ikoną stanu otwiera menu łączące „Program”, „Kontakty” i „Pomoc”. -->
       <button type="button" id="compact-btn" aria-haspopup="true" aria-controls="compact-menu" title="Menu"
               aria-label="Menu"><span class="status-dot" data-status="unavailable" aria-hidden="true"></span><span
-              class="compact-label">Menu</span></button>
+              class="compact-label"></span></button>
       <button type="button" role="tab" data-tab="contacts" class="active" aria-selected="true" title="Kontakty"
               aria-label="Kontakty"><img src="icons/view-contacts.svg" alt="" data-hk-icon="view-contacts"></button>
       <button type="button" role="tab" data-tab="rooms" aria-selected="false" title="Czaty – pokoje rozmów"

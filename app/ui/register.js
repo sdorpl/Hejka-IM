@@ -3,7 +3,7 @@
 // wyrejestrowuje. Otwarte z przeglądarki usług zaczyna od formularza wskazanej bramki.
 "use strict";
 
-const { invoke, listen, $, h, notice, confirm } = Hejka;
+const { invoke, listen, $, notice, confirm } = Hejka;
 const appWindow = window.__TAURI__.window.getCurrentWindow();
 const NS_REGISTER = "jabber:iq:register";
 
@@ -40,7 +40,7 @@ async function openForm(jid) {
   view.registered = false;
   $("#registered").hidden = true;
   $("#form-title").textContent = `Rejestracja w ${jid}:`;
-  $("#form").replaceChildren(h("p", { class: "wait" }, "Trwa pobieranie danych z serwera…"));
+  HejkaForms.message($("#form"), "Trwa pobieranie danych z serwera…");
   show("form");
   try {
     await invoke("service_query", { account: view.account, query: "register", jid, node: null });
@@ -91,7 +91,7 @@ listen("service-event", (p) => {
     case "failed":
       if (p.jid !== view.gateway) return;
       if (p.query === "register" && view.page === "form" && !view.reader) {
-        $("#form").replaceChildren(h("p", { class: "wait" }, `Usługa nie przyjmuje rejestracji: ${p.reason}`));
+        HejkaForms.message($("#form"), `Usługa nie przyjmuje rejestracji: ${p.reason}`);
       } else {
         notice(`Serwer odmówił: ${p.reason}`);
         if (p.query === "register" && view.captcha) openForm(view.gateway);

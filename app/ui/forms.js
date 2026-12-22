@@ -4,75 +4,82 @@
 "use strict";
 
 const HejkaForms = (() => {
-  const { h, invoke, ask } = Hejka;
+  const { invoke } = Hejka;
+  const { html, nothing, keyed } = Lit;
   const truthy = (v) => v === "1" || v === "true";
 
-  function fieldNode(f) {
-    const label = f.label || f.var;
-    let input;
-    let read;
+  /** Wartości pola formularza `f` z jego elementu `el` (rodzaj pola – XEP-0004). */
+  function valuesOf(f, el) {
     switch (f.kind) {
-      case "fixed":
-        return h("p", { class: "fixed" }, f.values.join("\n"));
-      case "hidden":
-        return { node: null, read: () => f.values, field: f };
-      case "boolean":
-        input = h("input", { type: "checkbox", checked: truthy(f.values[0]) });
-        read = () => [input.checked ? "1" : "0"];
-        return { node: h("label", { class: "check" }, input, " ", h("span", { class: f.required ? "required" : null }, label),
-          f.desc ? h("span", { class: "desc" }, ` – ${f.desc}`) : null), read, field: f };
+      case "hidden": return f.values;
+      case "boolean": return [el.checked ? "1" : "0"];
+      case "list-single":
+      case "list-multi": return [...el.selectedOptions].map((o) => o.value);
+      case "text-multi":
+      case "jid-multi": return el.value.split("\n").map((s) => s.trim()).filter(Boolean);
+      default: return el.value ? [el.value] : [];
+    }
+  }
+
+  function control(f, i) {
+    switch (f.kind) {
       case "list-single":
       case "list-multi": {
         const multi = f.kind === "list-multi";
-        input = h("select", { multiple: multi, size: multi ? Math.min(6, Math.max(2, f.options.length)) : null },
-          f.options.map((o) => h("option", { value: o.value, selected: f.values.includes(o.value) }, o.label || o.value)));
-        read = () => [...input.selectedOptions].map((o) => o.value);
-        break;
+        return html`<select data-form-field=${i} ?multiple=${multi}
+          size=${multi ? Math.min(6, Math.max(2, f.options.length)) : nothing}>${f.options.map((o) => html`<option
+            value=${o.value} ?selected=${f.values.includes(o.value)}>${o.label || o.value}</option>`)}</select>`;
       }
       case "text-multi":
       case "jid-multi":
-        input = h("textarea", { rows: 3, maxlength: 65536 });
-        input.value = f.values.join("\n");
-        read = () => input.value.split("\n").map((s) => s.trim()).filter(Boolean);
-        break;
+        return html`<textarea data-form-field=${i} rows="3" maxlength="65536" .value=${f.values.join("\n")}></textarea>`;
       default:
-        input = h("input", { type: f.kind === "text-private" ? "password" : "text", maxlength: 4096, autocomplete: "off" });
-        input.value = f.values[0] || "";
-        read = () => (input.value ? [input.value] : []);
+        return html`<input data-form-field=${i} type=${f.kind === "text-private" ? "password" : "text"} maxlength="4096"
+          autocomplete="off" .value=${f.values[0] || ""}>`;
     }
-    // Obrazek do przepisania (CAPTCHA, XEP-0158) – rodzaj i base64 sprawdzone w programie.
-    const media = f.media ? h("img", { class: "captcha", alt: "Obrazek do przepisania",
-      src: `data:${f.media.mime};base64,${f.media.data}` }) : null;
-    return { node: h("label", { class: "field" }, h("span", { class: f.required ? "required" : null }, label), media, input,
-      f.desc ? h("span", { class: "desc" }, f.desc) : null), read, field: f, input };
   }
 
+  function fieldView(f, i) {
+    if (f.kind === "fixed") return html`<p class="fixed">${f.values.join("\n")}</p>`;
+    if (f.kind === "hidden") return nothing;
+    const label = html`<span class=${f.required ? "required" : nothing}>${f.label || f.var}</span>`;
+    if (f.kind === "boolean") {
+      return html`<label class="check"><input data-form-field=${i} type="checkbox" .checked=${truthy(f.values[0])}> ${label}${f.desc
+        ? html`<span class="desc"> – ${f.desc}</span>` : nothing}</label>`;
+    }
+    // Obrazek do przepisania (CAPTCHA, XEP-0158) – rodzaj i base64 sprawdzone w programie.
+    return html`<label class="field">${label}${f.media ? html`<img class="captcha" alt="Obrazek do przepisania"
+      src=${`data:${f.media.mime};base64,${f.media.data}`}>` : nothing}${control(f, i)}${f.desc
+      ? html`<span class="desc">${f.desc}</span>` : nothing}</label>`;
+  }
+
+  /** Numer wstawionego formularza – nowy zawsze budowany od zera (wpisane wartości starego przepadają). */
+  let formNo = 0;
   /**
    * Wstawia formularz do `box`; zwraca { read() → [[pole, [wartości]]], clear() }.
    * `empty` – napis, gdy formularz nie ma pól.
    */
   function render(box, form, empty) {
-    const inputs = [];
-    const nodes = [];
-    if (form.instructions) nodes.push(h("p", { class: "instructions" }, form.instructions));
-    for (const f of form.fields) {
-      const r = fieldNode(f);
-      if (r instanceof Node) { nodes.push(r); continue; }
-      inputs.push(r);
-      if (r.node) nodes.push(r.node);
-    }
-    if (!form.fields.length && empty) nodes.push(h("p", { class: "wait" }, empty));
-    box.replaceChildren(...nodes);
+    Lit.render(keyed(++formNo, html`${form.instructions ? html`<p class="instructions">${form.instructions}</p>` : nothing}
+      ${form.fields.map(fieldView)}${!form.fields.length && empty ? html`<p class="wait">${empty}</p>` : nothing}`), box);
+    const inputs = form.fields.map((field, i) => ({ field, el: box.querySelector(`[data-form-field="${i}"]`) }))
+      .filter((x) => x.el || x.field.kind === "hidden");
     return {
-      read: () => inputs.filter((i) => i.field.var).map((i) => [i.field.var, i.read()]),
-      clear: () => inputs.forEach((i) => {
-        if (!i.input) return;
-        if (i.input.type === "checkbox") i.input.checked = false;
-        else if (i.input.tagName === "SELECT") i.input.selectedIndex = -1;
-        else i.input.value = "";
-      }),
-      first: () => (inputs.find((i) => i.input) || {}).input,
+      read: () => inputs.filter((x) => x.field.var).map((x) => [x.field.var, valuesOf(x.field, x.el)]),
+      clear: () => {
+        for (const { el, field } of inputs) {
+          if (!el || field.kind === "boolean") continue;
+          if (el.tagName === "SELECT") el.selectedIndex = -1;
+          else el.value = "";
+        }
+      },
+      first: () => (inputs.find((x) => x.el && x.field.kind !== "boolean") || {}).el,
     };
+  }
+
+  /** Komunikat w miejscu formularza (pusty – samo miejsce). Kontener jest Lit – nie czyścić go `replaceChildren`. */
+  function message(box, text) {
+    Lit.render(text ? html`<p class="wait">${text}</p>` : nothing, box);
   }
 
   const TLS_OPTIONS = [["start_tls", "STARTTLS (zalecane)"], ["direct", "TLS od początku (port 5223)"],
@@ -88,53 +95,55 @@ const HejkaForms = (() => {
     return port;
   }
 
-  function field(label, input, hint) {
-    return h("label", { class: "field" }, h("span", {}, label), input, hint ? h("span", { class: "desc" }, hint) : null);
-  }
+  const field = (label, input) => html`<label class="field"><span>${label}</span>${input}</label>`;
 
   /** Pole hasła z przyciskiem „pokaż”. */
-  function passwordField(name, label) {
-    const input = h("input", { type: "password", name, maxlength: 1024, autocomplete: "new-password" });
-    const eye = h("button", { type: "button", class: "eye", title: "Pokaż hasło", "aria-pressed": "false", onclick: () => {
+  function passwordView() {
+    const toggle = (ev) => {
+      const eye = ev.currentTarget;
+      const input = eye.previousElementSibling;
       const show = input.type === "password";
       input.type = show ? "text" : "password";
       eye.setAttribute("aria-pressed", String(show));
       eye.title = show ? "Ukryj hasło" : "Pokaż hasło";
-    } }, "👁");
-    return { input, node: h("label", { class: "field" }, h("span", {}, label), h("span", { class: "pass" }, input, eye)) };
+    };
+    return field("Hasło", html`<span class="pass"><input type="password" name="password" maxlength="1024"
+      autocomplete="new-password"><button type="button" class="eye" title="Pokaż hasło" aria-pressed="false" @click=${toggle}>👁</button></span>`);
   }
 
   /** Ustawienia połączenia (zwinięte): szyfrowanie, adres serwera, port – i dla Jabbera zasób i priorytet. */
-  function connectionBox(jabber) {
-    const tls = h("select", { name: "tls" }, TLS_OPTIONS.map(([v, l]) => h("option", { value: v }, l)));
-    const host = h("input", { type: "text", name: "host", maxlength: 253, placeholder: "puste – z DNS", autocomplete: "off" });
-    const port = h("input", { type: "text", name: "port", maxlength: 5, inputmode: "numeric",
-      placeholder: jabber ? "puste – 5222" : "puste – domyślny sieci", autocomplete: "off" });
-    const resource = h("input", { type: "text", name: "resource", maxlength: 1023, value: "Hejka", autocomplete: "off" });
-    const priority = h("input", { type: "text", name: "priority", maxlength: 4, value: "0", inputmode: "numeric", autocomplete: "off" });
-    const node = h("details", { class: "advanced" }, h("summary", {}, "Ustawienia połączenia"),
-      jabber ? field("Szyfrowanie", tls) : null, field("Adres serwera (gdy inny niż nazwa)", host), field("Port", port),
-      jabber ? field("Zasób", resource) : null, jabber ? field("Priorytet (−128…127)", priority) : null);
-    return { node, tls, host, port, resource, priority };
-  }
+  const connectionView = (jabber) => html`<details class="advanced"><summary>Ustawienia połączenia</summary>
+    ${jabber ? field("Szyfrowanie", html`<select name="tls">${TLS_OPTIONS.map(([v, l]) => html`<option value=${v}>${l}</option>`)}</select>`) : nothing}
+    ${field("Adres serwera (gdy inny niż nazwa)", html`<input type="text" name="host" maxlength="253" placeholder="puste – z DNS" autocomplete="off">`)}
+    ${field("Port", html`<input type="text" name="port" maxlength="5" inputmode="numeric" autocomplete="off"
+      placeholder=${jabber ? "puste – 5222" : "puste – domyślny sieci"}>`)}
+    ${jabber ? field("Zasób", html`<input type="text" name="resource" maxlength="1023" value="Hejka" autocomplete="off">`) : nothing}
+    ${jabber ? field("Priorytet (−128…127)", html`<input type="text" name="priority" maxlength="4" value="0" inputmode="numeric" autocomplete="off">`) : nothing}
+  </details>`;
+
+  const autoView = html`<label class="check"><input type="checkbox" name="auto" checked> Łącz przy starcie</label>`;
 
   /**
-   * Kreator na telefonie (nowy interfejs, K8): okno `dlg` na cały ekran z paskiem („‹” – `onBack`, tytuł `title`
-   * przeniesiony do paska) i paskiem postępu. Zwraca `progress(część 0…1)` albo null poza nowym interfejsem.
+   * Kreator na telefonie (nowy interfejs, K8): okno na cały ekran z paskiem („‹” – `onBack`, tytuł) i paskiem
+   * postępu (`part` 0…1); poza nim – sam tytuł.
    */
-  function wizardChrome(dlg, form, title, onBack) {
-    if (!Hejka.touch.modern()) return null;
-    dlg.classList.add("m-wizard");
-    title.classList.add("m-bar-title");
-    const fill = h("span", { class: "m-progress-fill" });
-    form.prepend(h("header", { class: "m-bar" },
-      h("button", { type: "button", class: "m-bar-back", "aria-label": "Wstecz", title: "Wstecz", onclick: onBack }, "‹"),
-      title), h("div", { class: "m-progress", role: "progressbar", "aria-label": "Postęp" }, fill));
-    return (part) => {
-      const p = Math.max(0, Math.min(1, part));
-      fill.style.width = `${Math.round(p * 100)}%`;
-      fill.parentElement.setAttribute("aria-valuenow", String(Math.round(p * 100)));
-    };
+  function titleView(phone, title, onBack, part) {
+    if (!phone) return html`<h1>${title}</h1>`;
+    const p = Math.round(Math.max(0, Math.min(1, part)) * 100);
+    // Szerokość przez właściwość – CSP nie dopuszcza atrybutu style.
+    return html`<header class="m-bar"><button type="button" class="m-bar-back" aria-label="Wstecz" title="Wstecz" @click=${onBack}>‹</button><h1
+      class="m-bar-title">${title}</h1></header>
+      <div class="m-progress" role="progressbar" aria-label="Postęp" aria-valuenow=${p}><span class="m-progress-fill"
+        ${Lit.ref((el) => { if (el) el.style.width = `${p}%`; })}></span></div>`;
+  }
+
+  /** Okno dialogowe `cls` rysowane przez `view()`; { dlg, draw, close }. */
+  function dialogOf(cls, view, onCancel) {
+    const dlg = document.createElement("dialog");
+    dlg.className = cls;
+    dlg.addEventListener("cancel", (ev) => { ev.preventDefault(); onCancel(); });
+    document.body.append(dlg);
+    return { dlg, draw: () => Lit.render(view(), dlg), close: () => { dlg.close(); dlg.remove(); } };
   }
 
   /**
@@ -145,152 +154,155 @@ const HejkaForms = (() => {
    */
   function accountWizard(nets = []) {
     return new Promise((resolve) => {
-      const title = h("h1", {});
-      const lead = h("p", { class: "text" });
-      const body = h("div", { class: "wizard-body" });
-      const err = h("p", { class: "error", role: "alert" });
-      const back = h("button", { type: "button", class: "button m-wiz-nav" }, "Wstecz");
-      const next = h("button", { type: "submit", class: "button default" }, "Dalej");
-      const cancel = h("button", { type: "button", class: "button m-wiz-nav", onclick: () => finish(null) }, "Anuluj");
-      const form = h("form", { method: "dialog", novalidate: true },
-        title, lead, body, err, h("div", { class: "buttons" }, back, next, cancel));
-      const dlg = h("dialog", { class: "ask wizard" }, form);
-      const history = [];
       // Nowy interfejs telefonu (etap 12d R1, kreator krokowy K8): okno na cały ekran, pasek z „‹” (krok wstecz,
       // na pierwszym – Anuluj) i tytułem kroku, pasek postępu, „Dalej” u dołu na całą szerokość; Wstecz systemu
       // jak „‹”. Kroki i ich logika te same.
-      const progress = wizardChrome(dlg, form, title, () => stepBack());
-      const stepBack = () => {
-        if (history.length > 1) back.click();
-        else finish(null);
-      };
-      let submit = null;
-      let busy = false;
+      const phone = Hejka.touch.modern();
+      const history = [];
+      /** Bieżący krok; `no` – kolejny numer (krok otwarty ponownie zaczyna z pustymi polami). */
+      const st = { no: 0, title: "", lead: "", body: nothing, submit: null, ok: "Dalej", error: "", busy: false };
       let done = false;
       let servers = null;
+
+      const { dlg, draw, close } = dialogOf(`ask wizard${phone ? " m-wizard" : ""}`, () => html`<form method="dialog" novalidate @submit=${onSubmit}>
+        ${titleView(phone, st.title, goBack, history.length / (history.includes("servers") ? 3 : 2))}
+        <p class="text" ?hidden=${!st.lead}>${st.lead}</p>
+        <div class="wizard-body">${keyed(st.no, st.body)}</div>
+        <p class="error" role="alert">${st.error}</p>
+        <div class="buttons">
+          <button type="button" class="button m-wiz-nav" ?hidden=${history.length < 2} @click=${stepBack}>Wstecz</button>
+          <button type="submit" class="button default" ?hidden=${!st.submit} ?disabled=${st.busy}>${st.ok}</button>
+          <button type="button" class="button m-wiz-nav" @click=${() => finish(null)}>Anuluj</button>
+        </div>
+      </form>`, () => (phone ? goBack() : finish(null)));
+      /** Pole bieżącego kroku według nazwy. */
+      const input = (name) => dlg.querySelector(`.wizard-body [name="${name}"]`);
+      const valueOf = (name) => { const el = input(name); return el ? el.value : ""; };
 
       function finish(v) {
         if (done) return;
         done = true;
-        dlg.close();
-        dlg.remove();
+        close();
         resolve(v);
       }
-      function step(name, t, text, nodes, onSubmit, okLabel = "Dalej") {
-        if (history[history.length - 1] !== name) history.push(name);
-        title.textContent = t;
-        lead.textContent = text || "";
-        lead.hidden = !text;
-        body.replaceChildren(...nodes.filter(Boolean));
-        err.textContent = "";
-        submit = onSubmit;
-        next.hidden = !onSubmit;
-        next.textContent = okLabel;
-        back.hidden = history.length < 2;
-        if (progress) progress(history.length / (history.includes("servers") ? 3 : 2));
-        const first = body.querySelector("input:not([type=checkbox]):not([type=radio]), select, .choice");
-        // Telefon: bez samoczynnej klawiatury na każdym kroku – pole dostaje fokus po dotknięciu.
-        if (first && !(progress && first.matches("input, select"))) first.focus();
-      }
-      const steps = {};
-      back.addEventListener("click", () => {
+      function stepBack() {
         history.pop();
         const prev = history.pop();
         if (prev) steps[prev]();
-      });
+      }
+      function goBack() {
+        if (history.length > 1) stepBack();
+        else finish(null);
+      }
+      function step(name, title, lead, body, submit, ok = "Dalej") {
+        if (history[history.length - 1] !== name) history.push(name);
+        Object.assign(st, { no: st.no + 1, title, lead: lead || "", body, submit, ok, error: "" });
+        draw();
+        const first = dlg.querySelector(".wizard-body :is(input:not([type=checkbox]):not([type=radio]), select, .choice)");
+        // Telefon: bez samoczynnej klawiatury na każdym kroku – pole dostaje fokus po dotknięciu.
+        if (first && !(phone && first.matches("input, select"))) first.focus();
+      }
+      async function onSubmit(ev) {
+        ev.preventDefault();
+        if (!st.submit || st.busy) return;
+        st.busy = true;
+        draw();
+        try {
+          await st.submit();
+        } catch (e) {
+          st.error = String(e);
+        } finally {
+          st.busy = false;
+          if (!done) draw();
+        }
+      }
+      const steps = {};
 
       // 1. Wybór rodzaju konta – karty.
       steps.choose = () => {
-        const card = (icon, t, d, go) => h("button", { type: "button", class: "choice", onclick: go },
-          h("span", { class: "choice-icon", "aria-hidden": "true" }, icon),
-          h("span", { class: "choice-text" }, h("b", {}, t), h("span", {}, d)));
-        step("choose", "Dodaj konto", "Co chcesz zrobić?", [
-          h("div", { class: "choices" },
-            card("🔑", "Mam już konto Jabber (XMPP)", "Zaloguj się adresem nazwa@serwer i hasłem.", () => steps.login()),
-            card("✨", "Załóż nowe konto Jabber", "Wybierz serwer z listy – konto powstanie od razu w programie.", () => steps.servers()),
-            ...nets.map((p) => card("🌐", `Konto ${p.name}`, `Sieć z dodatku ${p.name}.`, () => steps.net(p)))),
-        ], null);
+        const card = (icon, t, d, go) => html`<button type="button" class="choice" @click=${go}><span class="choice-icon"
+          aria-hidden="true">${icon}</span><span class="choice-text"><b>${t}</b><span>${d}</span></span></button>`;
+        step("choose", "Dodaj konto", "Co chcesz zrobić?", html`<div class="choices">
+          ${card("🔑", "Mam już konto Jabber (XMPP)", "Zaloguj się adresem nazwa@serwer i hasłem.", () => steps.login())}
+          ${card("✨", "Załóż nowe konto Jabber", "Wybierz serwer z listy – konto powstanie od razu w programie.", () => steps.servers())}
+          ${nets.map((p) => card("🌐", `Konto ${p.name}`, `Sieć z dodatku ${p.name}.`, () => steps.net(p)))}
+        </div>`, null);
       };
+
+      /** Dodaje konto z pól kroku i kończy kreator. */
+      async function addAccount(account) {
+        const created = await invoke("account_add", { account, password: valueOf("password") });
+        if (account.auto_connect) invoke("account_connect", { id: created, online: true }).catch(Hejka.notice);
+        finish(created);
+      }
 
       // 2a. Istniejące konto Jabber; `jid` – podpowiedź (np. po rejestracji na stronie WWW).
       steps.login = (jid = "", text = "") => {
-        const id = h("input", { type: "text", name: "jid", maxlength: 3071, placeholder: "nazwa@serwer.pl",
-          autocomplete: "username", list: "wizard-domains", value: jid });
         // Podpowiedzi domen z listy serwerów po wpisaniu „nazwa@”.
-        const domains = h("datalist", { id: "wizard-domains" });
-        id.addEventListener("input", async () => {
-          const at = id.value.indexOf("@");
-          if (at < 1) { domains.replaceChildren(); return; }
-          const list = await serverList();
-          const user = id.value.slice(0, at);
-          domains.replaceChildren(...list.map((s) => h("option", { value: `${user}@${s.domain}` })));
-        });
-        const pass = passwordField("password", "Hasło");
-        const auto = h("input", { type: "checkbox", checked: true });
-        const conn = connectionBox(true);
-        step("login", "Konto Jabber (XMPP)", text || "Podaj adres konta i hasło.", [
-          field("Identyfikator (JID)", id), domains, pass.node,
-          h("label", { class: "check" }, auto, " Łącz przy starcie"), conn.node,
-        ], async () => {
-          const priority = Number(conn.priority.value || 0);
+        const domains = Lit.createRef();
+        const suggest = async (ev) => {
+          const el = ev.currentTarget;
+          const user = el.value.slice(0, Math.max(0, el.value.indexOf("@")));
+          const list = user ? await serverList() : [];
+          if (domains.value) Lit.render(list.map((s) => html`<option value=${`${user}@${s.domain}`}></option>`), domains.value);
+        };
+        step("login", "Konto Jabber (XMPP)", text || "Podaj adres konta i hasło.", html`
+          ${field("Identyfikator (JID)", html`<input type="text" name="jid" maxlength="3071" placeholder="nazwa@serwer.pl"
+            autocomplete="username" list="wizard-domains" .value=${jid} @input=${suggest}>`)}
+          <datalist id="wizard-domains" ${Lit.ref(domains)}></datalist>
+          ${passwordView()}${autoView}${connectionView(true)}`, async () => {
+          const priority = Number(valueOf("priority") || 0);
           if (!Number.isInteger(priority) || priority < -128 || priority > 127) throw "Priorytet musi być liczbą od −128 do 127";
-          const account = { jid: id.value.trim(), resource: conn.resource.value, priority,
-            host: conn.host.value.trim() || null, port: portOf(conn.port.value), tls: conn.tls.value, auto_connect: auto.checked };
-          const created = await invoke("account_add", { account, password: pass.input.value });
-          if (account.auto_connect) invoke("account_connect", { id: created, online: true }).catch(Hejka.notice);
-          finish(created);
+          await addAccount({ jid: valueOf("jid").trim(), resource: valueOf("resource"), priority,
+            host: valueOf("host").trim() || null, port: portOf(valueOf("port")), tls: valueOf("tls"), auto_connect: input("auto").checked });
         }, "Dodaj konto");
       };
 
       // 2b. Nowe konto Jabber – wybór serwera.
       steps.servers = async () => {
         const list = await serverList();
-        const filter = h("input", { type: "search", placeholder: "Szukaj serwera…", autocomplete: "off", class: "server-filter" });
-        const other = h("input", { type: "text", maxlength: 253, placeholder: "np. serwer.pl", autocomplete: "off" });
-        const otherRadio = h("input", { type: "radio", name: "server", value: "" });
-        const conn = connectionBox(true);
-        const row = (s, i) => h("label", { class: "server", dataset: { search: `${s.domain} ${s.about}`.toLowerCase() } },
-          h("input", { type: "radio", name: "server", value: s.domain, checked: i === 0 }),
-          h("span", { class: "server-text" },
-            h("b", {}, s.domain), h("span", { class: "country" }, s.country.toUpperCase()),
-            h("span", { class: "about" }, s.about),
-            h("span", { class: `signup ${s.signup}` }, `Konto: ${SIGNUP[s.signup]}`)));
-        const pl = list.filter((s) => s.polish);
-        const rest = list.filter((s) => !s.polish);
-        const box = h("div", { class: "server-list", role: "radiogroup" },
-          h("div", { class: "server-group" }, "Polskie serwery"), pl.map((s) => row(s, list.indexOf(s))),
-          h("div", { class: "server-group" }, "Popularne serwery"), rest.map((s) => row(s, list.indexOf(s))),
-          h("div", { class: "server-group" }, "Inny serwer"),
-          h("label", { class: "server other" }, otherRadio, other));
-        other.addEventListener("focus", () => { otherRadio.checked = true; });
+        const radios = () => [...dlg.querySelectorAll(".server:not(.other)")];
+        const other = () => dlg.querySelector(".server.other");
+        const row = (s) => html`<label class="server" data-search=${`${s.domain} ${s.about}`.toLowerCase()}><input type="radio"
+          name="server" value=${s.domain} ?checked=${s === list[0]}><span class="server-text"><b>${s.domain}</b><span
+          class="country">${s.country.toUpperCase()}</span><span class="about">${s.about}</span><span
+          class=${`signup ${s.signup}`}>Konto: ${SIGNUP[s.signup]}</span></span></label>`;
         // Szukajka zawęża listę; wpisana nazwa spoza listy staje się „Innym serwerem”.
-        filter.addEventListener("input", () => {
-          const q = filter.value.trim().toLowerCase();
-          const rows = [...box.querySelectorAll(".server:not(.other)")];
+        const search = (ev) => {
+          const q = ev.currentTarget.value.trim().toLowerCase();
+          const rows = radios();
           for (const el of rows) el.hidden = !!q && !el.dataset.search.includes(q);
           const visible = rows.filter((el) => !el.hidden);
-          const picked = box.querySelector("input[name=server]:checked");
+          const picked = dlg.querySelector("input[name=server]:checked");
           if (!visible.length) {
-            otherRadio.checked = true;
-            other.value = q;
+            other().querySelector("[type=radio]").checked = true;
+            input("other").value = q;
           } else if (!picked || picked.closest(".server").hidden) {
             visible[0].querySelector("input").checked = true;
           }
-        });
+        };
         step("servers", "Nowe konto Jabber", "Wybierz serwer – adres konta będzie wyglądał jak nazwa@serwer. Serwery z listy sprawdzono 13 grudnia 2026.",
-          [filter, box, conn.node], async () => {
-            const picked = box.querySelector("input[name=server]:checked");
-            const domain = (picked && picked.value) || other.value.trim().toLowerCase();
+          html`<input type="search" placeholder="Szukaj serwera…" autocomplete="off" class="server-filter" @input=${search}>
+          <div class="server-list" role="radiogroup">
+            <div class="server-group">Polskie serwery</div>${list.filter((s) => s.polish).map(row)}
+            <div class="server-group">Popularne serwery</div>${list.filter((s) => !s.polish).map(row)}
+            <div class="server-group">Inny serwer</div>
+            <label class="server other"><input type="radio" name="server" value=""><input type="text" name="other" maxlength="253"
+              placeholder="np. serwer.pl" autocomplete="off" @focus=${() => { other().querySelector("[type=radio]").checked = true; }}></label>
+          </div>${connectionView(true)}`, async () => {
+            const picked = dlg.querySelector("input[name=server]:checked");
+            const domain = (picked && picked.value) || valueOf("other").trim().toLowerCase();
             if (!domain) throw "Wybierz serwer z listy albo wpisz jego nazwę";
             const known = list.find((s) => s.domain === domain);
             if (known && known.signup === "web") {
               await invoke("open_url", { url: known.web });
               return steps.login(`@${domain}`, `Załóż konto na otwartej stronie ${domain}, a potem wpisz tu jego adres i hasło.`);
             }
-            const port = portOf(conn.port.value);
-            lead.textContent = `Łączenie z ${domain}…`;
-            const reg = await invoke("account_register_open", { server: domain, tls: conn.tls.value,
-              host: conn.host.value.trim() || null, port });
+            const port = portOf(valueOf("port"));
+            st.lead = `Łączenie z ${domain}…`;
+            draw();
+            const reg = await invoke("account_register_open", { server: domain, tls: valueOf("tls"),
+              host: valueOf("host").trim() || null, port });
             dlg.close();
             let id = null;
             try {
@@ -306,28 +318,21 @@ const HejkaForms = (() => {
 
       // 2c. Sieć z wtyczki protokołowej (np. GG): login sieci, bez zasobu i szyfrowania.
       steps.net = (p) => {
-        const id = h("input", { type: "text", name: "jid", maxlength: p.login.max, autocomplete: "username" });
-        const pass = passwordField("password", "Hasło");
-        const auto = h("input", { type: "checkbox", checked: true });
-        const conn = connectionBox(false);
-        const links = Hejka.protocolLinkFields(p, ["register", "password"]).map((l) => h("button", { type: "button",
-          class: "link-button", onclick: async () => {
-            if (l.kind !== "register") return l.onclick();
-            dlg.close();
-            const created = await l.onclick();
-            if (created !== null && created !== undefined) return finish(created);
-            dlg.showModal();
-          } }, l.label));
-        step(`net:${p.id}`, `Konto ${p.name}`, null, [
-          field(p.login.label, id), pass.node, h("label", { class: "check" }, auto, " Łącz przy starcie"), conn.node,
-          links.length ? h("div", { class: "wizard-links" }, links) : null,
-        ], async () => {
-          const account = { jid: id.value.trim(), protocol: p.id, host: conn.host.value.trim() || null,
-            port: portOf(conn.port.value), auto_connect: auto.checked };
-          const created = await invoke("account_add", { account, password: pass.input.value });
-          if (account.auto_connect) invoke("account_connect", { id: created, online: true }).catch(Hejka.notice);
-          finish(created);
-        }, "Dodaj konto");
+        const open = async (l) => {
+          if (l.kind !== "register") return l.onclick();
+          dlg.close();
+          const created = await l.onclick();
+          if (created !== null && created !== undefined) return finish(created);
+          dlg.showModal();
+        };
+        const links = Hejka.protocolLinkFields(p, ["register", "password"]);
+        step(`net:${p.id}`, `Konto ${p.name}`, null, html`
+          ${field(p.login.label, html`<input type="text" name="jid" maxlength=${p.login.max} autocomplete="username">`)}
+          ${passwordView()}${autoView}${connectionView(false)}
+          ${links.length ? html`<div class="wizard-links">${links.map((l) => html`<button type="button" class="link-button"
+            @click=${() => open(l)}>${l.label}</button>`)}</div>` : nothing}`,
+        () => addAccount({ jid: valueOf("jid").trim(), protocol: p.id, host: valueOf("host").trim() || null,
+          port: portOf(valueOf("port")), auto_connect: input("auto").checked }), "Dodaj konto");
         steps[`net:${p.id}`] = () => steps.net(p);
       };
 
@@ -336,26 +341,7 @@ const HejkaForms = (() => {
         return servers;
       }
 
-      form.addEventListener("submit", async (ev) => {
-        ev.preventDefault();
-        if (!submit || busy) return;
-        busy = true;
-        next.disabled = true;
-        try {
-          await submit();
-        } catch (e) {
-          err.textContent = String(e);
-        } finally {
-          busy = false;
-          next.disabled = false;
-        }
-      });
-      dlg.addEventListener("cancel", (ev) => {
-        ev.preventDefault();
-        if (progress) stepBack();
-        else finish(null);
-      });
-      document.body.append(dlg);
+      draw();
       dlg.showModal();
       steps.choose();
     });
@@ -366,64 +352,66 @@ const HejkaForms = (() => {
     return new Promise((resolve) => {
       let form = first;
       let reader = null;
-      const box = h("div", { class: "form register-form" });
-      const err = h("p", { class: "error", role: "alert" });
-      const web = h("p", { class: "text" });
-      const connect = h("input", { type: "checkbox", checked: true });
-      const fresh = h("button", { type: "button", class: "button", onclick: async () => {
-        try { show(await invoke("account_register_refresh")); } catch (e) { err.textContent = String(e); }
-      } }, "Nowy obrazek");
-      function show(f) {
-        form = f;
-        reader = render(box, f.form, "Serwer nie podał pól formularza.");
-        fresh.hidden = !f.captcha;
-        // Rejestracja tylko na stronie WWW (wzór: „Alternatywnie ten serwer pozwala na utworzenie konta przy pomocy formularza WWW”).
-        web.replaceChildren(...(f.web ? ["Alternatywnie ten serwer pozwala na utworzenie konta przy pomocy formularza WWW. ",
-          h("button", { type: "button", class: "link-button", onclick: () => invoke("open_url", { url: f.web }).catch((e) => { err.textContent = String(e); }) },
-            "Otwórz stronę rejestracji"), " Po utworzeniu konta możesz je dodać do programu."] : []));
-        const input = reader.first();
-        if (input && !progress) input.focus();
-      }
-      const el = h("form", { method: "dialog", novalidate: true },
-        h("h1", {}, `Nowe konto na ${server}`), box, web,
-        h("label", { class: "check" }, connect, " Połącz po założeniu konta"), err,
-        h("div", { class: "buttons" },
-          h("button", { type: "submit", class: "button" }, "Zarejestruj"), fresh,
-          h("button", { type: "button", class: "button m-wiz-nav", onclick: () => finish(null) }, "Anuluj")));
-      const dlg = h("dialog", { class: "ask register-dialog" }, el);
+      let error = "";
       // Telefon (nowy interfejs): trzeci krok kreatora – na cały ekran, „‹” = Anuluj (powrót do wyboru serwera).
-      const progress = wizardChrome(dlg, el, el.querySelector("h1"), () => finish(null));
-      if (progress) progress(1);
+      const phone = Hejka.touch.modern();
+      const { dlg, draw, close } = dialogOf(`ask register-dialog${phone ? " m-wizard" : ""}`, () => html`<form method="dialog" novalidate @submit=${submit}>
+        ${titleView(phone, `Nowe konto na ${server}`, () => finish(null), 1)}
+        <div class="form register-form"></div>
+        ${form.web ? html`<p class="text">Alternatywnie ten serwer pozwala na utworzenie konta przy pomocy formularza WWW. <button
+          type="button" class="link-button" @click=${() => invoke("open_url", { url: form.web }).catch(fail)}>Otwórz stronę rejestracji</button>
+          Po utworzeniu konta możesz je dodać do programu.</p>` : html`<p class="text"></p>`}
+        <label class="check"><input type="checkbox" name="connect" checked> Połącz po założeniu konta</label>
+        <p class="error" role="alert">${error}</p>
+        <div class="buttons">
+          <button type="submit" class="button">Zarejestruj</button>
+          <button type="button" class="button" ?hidden=${!form.captcha} @click=${refresh}>Nowy obrazek</button>
+          <button type="button" class="button m-wiz-nav" @click=${() => finish(null)}>Anuluj</button>
+        </div>
+      </form>`, () => finish(null));
       let done = false;
+      const fail = (e) => {
+        error = String(e);
+        if (!done) draw();
+      };
       function finish(v) {
         if (done) return;
         done = true;
-        dlg.close();
-        dlg.remove();
+        close();
         resolve(v);
       }
-      el.addEventListener("submit", async (ev) => {
+      // Rejestracja tylko na stronie WWW (wzór: „Alternatywnie ten serwer pozwala na utworzenie konta przy pomocy formularza WWW”).
+      function show(f) {
+        form = f;
+        draw();
+        reader = render(dlg.querySelector(".register-form"), f.form, "Serwer nie podał pól formularza.");
+        const input = reader.first();
+        if (input && !phone) input.focus();
+      }
+      async function refresh() {
+        try { show(await invoke("account_register_refresh")); } catch (e) { fail(e); }
+      }
+      async function submit(ev) {
         ev.preventDefault();
         if (!form.form.fields.length) return;
-        err.textContent = "Trwa rejestracja…";
+        fail("Trwa rejestracja…");
         try {
-          const r = await invoke("account_register_submit", { answer: reader.read(), connect: connect.checked });
+          const r = await invoke("account_register_submit", { answer: reader.read(), connect: dlg.querySelector("[name=connect]").checked });
           if (r.account !== null && r.account !== undefined) {
             Hejka.notice(`Konto ${r.jid} zostało założone i dodane do programu.`);
             return finish(r.account);
           }
-          err.textContent = r.failure.reason;
+          fail(r.failure.reason);
           if (r.failure.form) show(r.failure.form);
         } catch (e) {
-          err.textContent = String(e);
+          fail(e);
         }
-      });
-      dlg.addEventListener("cancel", (ev) => { ev.preventDefault(); finish(null); });
-      document.body.append(dlg);
+      }
+      draw();
       dlg.showModal();
       show(form);
     });
   }
 
-  return { render, accountWizard };
+  return { render, message, accountWizard };
 })();

@@ -5,7 +5,7 @@
 // Dane z sieci – tylko textContent i value.
 "use strict";
 
-const { invoke, listen, $, h, notice, ask, netOf } = Hejka;
+const { invoke, listen, $, notice, ask, netOf } = Hejka;
 const appWindow = window.__TAURI__.window.getCurrentWindow();
 const NS_SEARCH = "jabber:iq:search";
 
@@ -25,7 +25,7 @@ async function chooseDirectory(jid) {
   view.directory = jid;
   view.reader = null;
   renderDirectories();
-  $("#form").replaceChildren(h("p", { class: "wait" }, "Pobieranie formularza…"));
+  HejkaForms.message($("#form"), "Pobieranie formularza…");
   try {
     await invoke("service_query", { account: view.account, query: "search", jid, node: null });
   } catch (e) {
@@ -111,7 +111,7 @@ listen("service-event", (p) => {
       break;
     case "failed":
       if (p.jid === view.directory && (p.query === "search")) {
-        $("#form").replaceChildren(h("p", { class: "wait" }, "Wyszukiwanie w tym katalogu jest obecnie niedostępne."));
+        HejkaForms.message($("#form"), "Wyszukiwanie w tym katalogu jest obecnie niedostępne.");
         status(p.reason);
       }
       break;
@@ -163,7 +163,7 @@ async function start(t) {
     if (t && t.jid) return addDirectory(t.jid);
     // Katalogi z usług serwera konta.
     view.domain = acc[1].split("@")[1];
-    $("#form").replaceChildren(h("p", { class: "wait" }, "Szukanie katalogów na serwerze…"));
+    HejkaForms.message($("#form"), "Szukanie katalogów na serwerze…");
     await invoke("service_query", { account: view.account, query: "disco_items", jid: view.domain, node: null });
   } catch (e) {
     notice(e);
@@ -182,7 +182,7 @@ function mobileLayout() {
     const sub = c && c.name && c.jid ? c.jid : "";
     return { title, sub, avatar: c && c.jid ? c.jid : null, icon: "contact-add", open: () => addPicked(i) };
   } });
-  const form = h("div", { class: "m-search-form" }, $("#account"), $("#directory").closest("label"), $("#form"), $("#status"));
+  const form = Hejka.node(Lit.html`<div class="m-search-form">${[$("#account"), $("#directory").closest("label"), $("#form"), $("#status")]}</div>`);
   mv.push({ title: "Wyszukaj kontakty", body: [form, M.primary({ label: "Szukaj", icon: "search",
     run: () => $("#form").requestSubmit() })],
     actions: [{ icon: "delete", label: "Wyczyść", run: () => $("#clear").click() }] });

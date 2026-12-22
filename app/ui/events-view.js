@@ -6,7 +6,8 @@
 "use strict";
 
 (() => {
-  const { invoke, listen, $, h, notice, popup } = Hejka;
+  const { invoke, listen, $, notice, popup } = Hejka;
+  const { html, render: draw, nothing, repeat, ref, classMap } = Lit;
 
   /** Części okna głównego chowane na czas widoku (jak w rooms-view.js). */
   const CONTACT_PARTS = ["#me", "#auth-requests", "#list", "#seek"];
@@ -123,35 +124,34 @@
 
   function icon(r) {
     if (r.event && r.kind === "online") {
-      return h("span", { class: "status-dot", "data-status": "available", "aria-hidden": "true" });
+      return html`<span class="status-dot" data-status="available" aria-hidden="true"></span>`;
     }
     // Wpis wtyczki – ikona źródła z paczki (adres data:), bez niej – ikona informacji.
     if (r.event && r.kind === "news" && typeof r.icon === "string" && r.icon.startsWith("data:image/")) {
-      return h("img", { class: "ev-icon ev-plugin-icon", src: Hejka.iconUrl(r.icon), alt: "" });
+      return html`<img class="ev-icon ev-plugin-icon" src=${Hejka.iconUrl(r.icon)} alt="">`;
     }
     if (r.event) {
-      return h("span", { class: "ev-icon", "data-icon": EVENT_ICONS[r.kind] || "notice-info", "aria-hidden": "true" });
+      return html`<span class="ev-icon" data-icon=${EVENT_ICONS[r.kind] || "notice-info"} aria-hidden="true"></span>`;
     }
-    if (r.kind === "room") return h("span", { class: "ev-icon", "data-icon": "rooms", "aria-hidden": "true" });
-    return h("span", { class: "status-dot", "data-status": r.availability || "unavailable", "aria-hidden": "true" });
+    if (r.kind === "room") return html`<span class="ev-icon" data-icon="rooms" aria-hidden="true"></span>`;
+    return html`<span class="status-dot" data-status=${r.availability || "unavailable"} aria-hidden="true"></span>`;
   }
 
   function render() {
     if (modern()) return renderModern();
-    unLit($("#ev-list"));
     const list = visible();
     if (view.picked && !list.some((r) => key(r) === view.picked)) view.picked = null;
     const box = $("#ev-list");
     if (!list.length) {
-      box.replaceChildren(h("li", { class: "ev-empty" },
-        view.unreadOnly ? "Brak nieprzeczytanych powiadomień" : "Brak powiadomień"));
+      draw(html`<li class="ev-empty">${view.unreadOnly ? "Brak nieprzeczytanych powiadomień" : "Brak powiadomień"}</li>`, box);
       return;
     }
-    box.replaceChildren(...list.map((r) => {
+    // Wiersz ze szablonu skórki `event`; Lit tylko układa gotowe węzły.
+    draw(list.map((r) => {
       const text = r.event ? r.text : r.preview ? (r.outgoing ? `Ja: ${r.preview}` : r.preview) : "";
       const count = r.event ? null : r.unread > 0
-        ? h("span", { class: "unread-count", title: "Nieprzeczytane" }, r.unread > 999 ? "999+" : String(r.unread))
-        : r.fresh ? h("span", { class: "unread-count fresh", title: "Nowe wiadomości" }, "•") : null;
+        ? Hejka.node(html`<span class="unread-count" title="Nieprzeczytane">${r.unread > 999 ? "999+" : String(r.unread)}</span>`)
+        : r.fresh ? Hejka.node(html`<span class="unread-count fresh" title="Nowe wiadomości">•</span>`) : null;
       const cls = ["event-row", `event-${r.kind}`];
       if (unread(r)) cls.push("unread");
       if (r.outgoing) cls.push("out");
@@ -164,8 +164,8 @@
         values: { name: String(r.name).includes("\\40") && Hejka.protocolOf(r.name) ? Hejka.accountName(r.name) : r.name, when: when(r.time), text, kind: r.kind,
           unread: !r.event && r.unread ? String(r.unread) : "" },
         slots: {
-          icon: icon(r),
-          account: r.account_name ? h("span", { class: "ev-account" }, Hejka.accountName(r.account_name)) : null,
+          icon: Hejka.node(icon(r)),
+          account: r.account_name ? Hejka.node(html`<span class="ev-account">${Hejka.accountName(r.account_name)}</span>`) : null,
           count,
         },
         cls: cls.join(" "),
@@ -183,17 +183,12 @@
       if (!el.title && r.jid) el.title = r.jid;
       if (!el.title && r.url) el.title = r.url;
       return el;
-    }));
+    }), box);
     const cur = box.querySelector(".picked");
     if (cur) cur.scrollIntoView({ block: "nearest" });
   }
 
   // ---------------------------------------------------------------- nowy interfejs telefonu (Lit)
-
-  /** Lista rysowana raz szablonem Lit, raz zwykłym DOM – przy przejściu Lit zaczyna od czystego miejsca. */
-  function unLit(el) {
-    if (el._$litPart$) { el._$litPart$ = undefined; el.replaceChildren(); }
-  }
 
   /** Sekcje: nieprzeczytane („Nowe”), potem według dnia (lista jest już w tym porządku). */
   function sections(list) {
@@ -221,7 +216,6 @@
   /** Początek wiersza: awatar według ustawień wyglądu (kształt skórki, „Pokazuj awatary”, „Ukryj puste”),
    *  a gdy awatar jest schowany – kropka stanu albo ikona rodzaju jak dotąd (`.ev-fallback`, main.css). */
   function lead(r) {
-    const { html, ref } = Lit;
     const person = r.jid && (!r.event ? r.kind !== "room" : ["auth", "auth-revoked", "online", "file-done"].includes(r.kind));
     if (!person) {
       const name = r.event ? EVENT_ICONS[r.kind] || "notice-info" : "rooms";
@@ -231,20 +225,19 @@
     }
     const status = !r.event ? r.availability || "unavailable" : r.kind === "online" ? "available" : null;
     const net = Hejka.netOf(r.jid);
-    const dot = status ? html`<span class="status-dot ev-dot" data-status=${status} data-net=${net || Lit.nothing}></span>` : Lit.nothing;
+    const dot = status ? html`<span class="status-dot ev-dot" data-status=${status} data-net=${net || nothing}></span>` : nothing;
     const badge = r.event && r.kind !== "online"
-      ? html`<span class="ev-kind" data-icon=${EVENT_ICONS[r.kind] || "notice-info"} aria-hidden="true"></span>` : Lit.nothing;
+      ? html`<span class="ev-kind" data-icon=${EVENT_ICONS[r.kind] || "notice-info"} aria-hidden="true"></span>` : nothing;
     return html`<span class="ev-lead">
       <span class="avatar ev-avatar avatar-img empty" data-initial=${initial(r.name)} aria-hidden="true"
         ${ref((el) => { if (el && el.dataset.avatarJid !== r.jid) Hejka.fillAvatar(el, r.jid); })}></span>
-      <span class="ev-fallback">${status ? html`<span class="status-dot" data-status=${status} data-net=${net || Lit.nothing}></span>`
+      <span class="ev-fallback">${status ? html`<span class="status-dot" data-status=${status} data-net=${net || nothing}></span>`
         : html`<span class="ev-icon" data-icon=${EVENT_ICONS[r.kind] || "notice-info"} aria-hidden="true"></span>`}</span>
       ${dot}${badge}</span>`;
   }
 
   /** Akcje w wierszu – te same polecenia co menu i okna, bez otwierania wiersza. */
   function rowActions(r) {
-    const { html } = Lit;
     const b = (label, run, primary = false) => html`<button type="button" class="ev-act ${primary ? "primary" : ""}"
       @click=${(ev) => { ev.stopPropagation(); run(); }}>${label}</button>`;
     let list = [];
@@ -256,7 +249,7 @@
       list = [b("Połącz teraz", () => invoke("account_connect", { id: r.account, online: true })
         .then(() => markRead(r)).catch(notice))];
     }
-    return list.length ? html`<span class="ev-acts">${list}</span>` : Lit.nothing;
+    return list.length ? html`<span class="ev-acts">${list}</span>` : nothing;
   }
 
   /** Prośba o autoryzację z wiersza: odpowiedź (z dodaniem w zamian przy zgodzie), wpis znika z widoku. */
@@ -271,7 +264,6 @@
   }
 
   function rowT(r, sub = false) {
-    const { html, classMap } = Lit;
     const text = r.event ? r.text : r.preview ? (r.outgoing ? `Ty: ${r.preview}` : r.preview) : "";
     const count = r.event ? null : r.unread > 0 ? (r.unread > 999 ? "999+" : String(r.unread)) : r.fresh ? "•" : null;
     const name = String(r.name).includes("\\40") && Hejka.protocolOf(r.name) ? Hejka.accountName(r.name) : r.name;
@@ -284,16 +276,15 @@
       ${lead(r)}
       <span class="ev-text">
         <span class="ev-head"><span class="ev-name">${name}</span>
-          ${r.account_name ? html`<span class="ev-account">${Hejka.accountName(r.account_name)}</span>` : Lit.nothing}
+          ${r.account_name ? html`<span class="ev-account">${Hejka.accountName(r.account_name)}</span>` : nothing}
           <span class="ev-time">${when(r.time)}</span></span>
         <span class="ev-line"><span class="ev-preview">${text}</span>
-          ${count ? html`<span class="unread-count ${count === "•" ? "fresh" : ""}">${count}</span>` : Lit.nothing}</span>
+          ${count ? html`<span class="unread-count ${count === "•" ? "fresh" : ""}">${count}</span>` : nothing}</span>
         ${rowActions(r)}
       </span></li>`;
   }
 
   function groupT(g) {
-    const { html, repeat } = Lit;
     const open = view.groups.has(g.key);
     const names = g.rows.map((r) => r.name || r.jid);
     const toggle = () => { if (open) view.groups.delete(g.key); else view.groups.add(g.key); render(); };
@@ -301,25 +292,24 @@
         <button type="button" class="ev-group-head" aria-expanded=${String(open)} @click=${toggle}>
           <span class="ev-lead ev-stack">${g.rows.slice(0, 2).map((r) => html`<span class="avatar ev-avatar avatar-img empty"
             data-initial=${initial(r.name)} aria-hidden="true"
-            ${Lit.ref((el) => { if (el && el.dataset.avatarJid !== r.jid) Hejka.fillAvatar(el, r.jid); })}></span>`)}
+            ${ref((el) => { if (el && el.dataset.avatarJid !== r.jid) Hejka.fillAvatar(el, r.jid); })}></span>`)}
             <span class="ev-fallback"><span class="status-dot" data-status="available"></span></span></span>
           <span class="ev-text"><span class="ev-head"><span class="ev-name">${available(g.rows.length)}</span>
             <span class="ev-time">${when(g.rows[0].time)}</span></span>
             <span class="ev-line"><span class="ev-preview">${names.slice(0, 3).join(", ")}${names.length > 3 ? "…" : ""} · „Daj mi znać”</span></span></span>
           <span class="ev-chevron" aria-hidden="true"></span>
         </button></li>
-      ${open ? repeat(g.rows, key, (r) => rowT(r, true)) : Lit.nothing}`;
+      ${open ? repeat(g.rows, key, (r) => rowT(r, true)) : nothing}`;
   }
 
   function renderModern() {
-    const { html, render: draw, repeat } = Lit;
     const all = live();
     // Nagłówek z tytułem i przyciskami, pod nim pigułki: liczba wszystkich, w pozostałych – nieprzeczytane.
     const chip = (c) => {
       const n = c.id === "all" ? all.length : all.filter((r) => c.test(r) && unread(r)).length;
       const on = view.cat === c.id;
       return html`<button type="button" class="ev-chip ${on ? "on" : ""}" aria-pressed=${String(on)}
-        @click=${() => { view.cat = c.id; render(); }}>${c.label}${n ? html` · ${n}` : Lit.nothing}</button>`;
+        @click=${() => { view.cat = c.id; render(); }}>${c.label}${n ? html` · ${n}` : nothing}</button>`;
     };
     draw(html`<div class="ev-bar"><h1 class="ev-title">Powiadomienia</h1>
         <button type="button" class="ev-tool" data-icon="mark-read" aria-label="Oznacz wszystkie jako przeczytane"
@@ -331,7 +321,6 @@
     const list = visible();
     if (view.picked && !list.some((r) => key(r) === view.picked)) view.picked = null;
     const box = $("#ev-list");
-    if (!box._$litPart$) box.replaceChildren();
     if (!list.length) {
       const unreadOnly = view.cat === "unread";
       draw(html`<li class="ev-empty-state">
@@ -339,7 +328,7 @@
         <b>${unreadOnly ? "Wszystko przeczytane" : "Brak powiadomień"}</b>
         <span>${unreadOnly ? "Nowe wiadomości, prośby i pliki pojawią się tutaj. Starsze są w filtrze „Wszystkie”."
           : view.cat === "all" ? "Rozmowy i zdarzenia pojawią się tutaj." : "W tym filtrze nic nie ma."}</span>
-        ${view.cat !== "all" ? html`<button type="button" class="ev-act" @click=${() => { view.cat = "all"; render(); }}>Pokaż wszystkie</button>` : Lit.nothing}
+        ${view.cat !== "all" ? html`<button type="button" class="ev-act" @click=${() => { view.cat = "all"; render(); }}>Pokaż wszystkie</button>` : nothing}
       </li>`, box);
       return;
     }
@@ -435,15 +424,15 @@
     }, UNDO_MS));
     render();
     hideUndo();
-    undoBar = h("div", { class: "undo-bar", role: "status" },
-      h("span", { class: "undo-text" }, `Usunięto: ${r.name || r.jid || "zdarzenie"}`),
-      h("button", { type: "button", class: "undo-button", onclick: (ev) => {
-        ev.stopPropagation();
-        clearTimeout(pending.get(k));
-        pending.delete(k);
-        hideUndo();
-        render();
-      } }, "Cofnij"));
+    const undo = (ev) => {
+      ev.stopPropagation();
+      clearTimeout(pending.get(k));
+      pending.delete(k);
+      hideUndo();
+      render();
+    };
+    undoBar = Hejka.node(html`<div class="undo-bar" role="status"><span class="undo-text">Usunięto: ${
+      r.name || r.jid || "zdarzenie"}</span><button type="button" class="undo-button" @click=${undo}>Cofnij</button></div>`);
     document.body.append(undoBar);
   }
 

@@ -10,7 +10,7 @@ body.addons-window { display: flex; flex-direction: column; padding: 8px; gap: 6
 #list li .ver { color: var(--hk-dim); }
 #list li.broken { color: var(--hk-error); }
 .side { display: flex; flex-direction: column; gap: 6px; }
-#details { min-height: 64px; padding: 6px 8px; background: var(--hk-card); border: 1px solid var(--hk-card-border); white-space: pre-wrap; color: var(--hk-muted); overflow-y: auto; max-height: 120px; }
+#details { min-height: 64px; padding: 6px 8px; background: var(--hk-card); border: 1px solid var(--hk-card-border); color: var(--hk-muted); overflow-y: auto; max-height: 150px; }
 #details .title { color: var(--hk-fg); font-weight: bold; }
 #details .facts { margin: 2px 0; display: grid; grid-template-columns: auto 1fr; gap: 1px 8px; white-space: normal; }
 #details .facts dt { color: var(--hk-muted); }
@@ -58,7 +58,7 @@ body.install-window { gap: 8px; }
 #details .button.action { align-self: flex-start; min-width: 220px; text-align: left; }
 #details details.more summary { cursor: pointer; color: var(--hk-accent-muted); font-weight: bold; }
 #details details.more[open] summary { margin-bottom: 4px; }
-#details .error { color: var(--hk-error); }
+#details .error { color: var(--hk-error); white-space: pre-wrap; }
 #details .meta { color: var(--hk-muted); }
 #details .perms { margin: 0; padding: 0; list-style: none; }
 #details label.check { display: flex; gap: 6px; align-items: center; color: var(--hk-fg); }

@@ -2,7 +2,8 @@
 // zapisują się od razu (jak we wzorze – osobne okna edycji konta).
 "use strict";
 
-const { invoke, listen, $, h, notice, ask, confirm } = Hejka;
+const { invoke, listen, $, notice, ask, confirm } = Hejka;
+const { html, render, nothing, repeat, live, classMap } = Lit;
 const appWindow = window.__TAURI__.window.getCurrentWindow();
 
 const view = { settings: null, draft: null, accounts: [], picked: -1 };
@@ -34,7 +35,7 @@ async function load() {
     view.settings = await invoke("settings_get");
     view.draft = structuredClone(view.settings);
     const languages = await invoke("languages");
-    $("#language select").replaceChildren(...languages.map((l) => h("option", { value: l.code }, l.name)));
+    render(languages.map((l) => html`<option value=${l.code}>${l.name}</option>`), $("#language select"));
     $("#language").hidden = languages.length < 2;
   } catch (e) {
     notice(e);
@@ -159,12 +160,10 @@ function renderMedia() {
     const kind = sel.dataset.kind;
     const cur = view.draft.media[kind] || "";
     const list = media.devices.filter((d) => d.kind === kind);
-    const opts = [h("option", { value: "" }, "Domyślne urządzenie systemu"),
-      ...list.map((d) => h("option", { value: d.id }, d.name))];
-    if (cur && !list.some((d) => d.id === cur)) {
-      opts.push(h("option", { value: cur }, media.native ? `${cur} (niepodłączone)` : "Zapamiętane urządzenie (niepodłączone)"));
-    }
-    sel.replaceChildren(...opts);
+    const missing = cur && !list.some((d) => d.id === cur);
+    render(html`<option value="">Domyślne urządzenie systemu</option>
+      ${list.map((d) => html`<option value=${d.id}>${d.name}</option>`)}
+      ${missing ? html`<option value=${cur}>${media.native ? `${cur} (niepodłączone)` : "Zapamiętane urządzenie (niepodłączone)"}</option>` : nothing}`, sel);
     sel.value = cur;
   }
   // Wybór głośnika w widoku – tylko z `setSinkId` (nie ma go np. w widoku Androida).
@@ -324,7 +323,6 @@ function iceSync() {
 
 /** Pola jednego serwera STUN/TURN: adres, login, hasło (ukryte). */
 function iceFields(e, label, placeholder) {
-  const { html } = Lit;
   const set = (key) => (ev) => { e[key] = key === "url" ? ev.target.value : ev.target.value.trim(); iceSync(); };
   return html`<div class="ice-fields">
     <label>Adres <input type="text" spellcheck="false" autocomplete="off" placeholder=${placeholder}
@@ -338,8 +336,7 @@ function iceFields(e, label, placeholder) {
 
 /** Własne serwery (lista z dodawaniem i usuwaniem) i zapasowy TURN – szablony Lit. */
 function renderIceServers() {
-  if (!window.Lit || !view.draft) return;
-  const { html, render, repeat } = Lit;
+  if (!view.draft) return;
   const m = view.draft.media;
   const row = (e) => ({ key: ++ice.seq, url: e?.url || "", username: e?.username || "", password: e?.password || "" });
   // Wiersze od nowa tylko przy pierwszym rysowaniu albo gdy szkic przyszedł inny niż w polach (np. z innego okna).
@@ -394,8 +391,7 @@ async function checkTurn() {
 
 /** Zapasowy TURN: wybór dostawcy; własny – adres, login, hasło; dostawca – identyfikator i sekret. */
 function renderFallback() {
-  if (!window.Lit || !view.draft || !ice.fallback) return;
-  const { html, render, nothing } = Lit;
+  if (!view.draft || !ice.fallback) return;
   const m = view.draft.media;
   const id = m.fallback_provider || "custom";
   const p = turn.providers.find((x) => x.id === id) || { id: "custom", name: "Własny serwer", note: "" };
@@ -468,28 +464,25 @@ async function loadAddons() {
   renderAddons();
 }
 
-function addonLine(a) {
-  return [h("span", { class: "addon-name" }, a.name, a.version ? ` ${a.version}` : ""),
-    h("span", { class: "addon-meta" }, a.error || [a.author, a.description].filter(Boolean).join(" – "))];
-}
+const addonLine = (a) => html`<span class="addon-name">${a.name}${a.version ? ` ${a.version}` : ""}</span>
+  <span class="addon-meta">${a.error || [a.author, a.description].filter(Boolean).join(" – ")}</span>`;
 
 const ADDON_KINDS = [["skin", "Skórki"], ["emoticons", "Emotikony"], ["sounds", "Dźwięki"], ["plugin", "Wtyczki"]];
 
 /** Strona „Dodatki”: wszystkie zainstalowane dodatki według rodzaju, z usuwaniem (bez osobnego okna). */
 function renderAllAddons() {
-  $("#addon-all").replaceChildren(...ADDON_KINDS.flatMap(([kind, title]) => [
-    h("li", { class: "kind" }, title),
-    ...(kind === "plugin" && !addons.plugin.length ? [h("li", { class: "addon-meta" }, "Brak wtyczek.")] : []),
-    ...addons[kind].map((a) => h("li", { class: a.error ? "broken" : null },
-      kind === "plugin" ? h("input", { type: "checkbox", checked: a.enabled, disabled: !!a.error, title: "Włączona",
-        onchange: (ev) => invoke("plugin_set_enabled", { id: a.id, enabled: ev.target.checked }).catch(notice) }) : null,
-      addonLine(a),
-      kind === "plugin" ? h("button", { type: "button", class: "button small",
-        onclick: () => invoke("open_addons", { kind: "plugin" }).catch(notice) }, "Ustawienia…") : null,
-      a.builtin
-        ? h("span", { class: "addon-meta builtin" }, "wbudowany")
-        : h("button", { type: "button", class: "button small", onclick: () => removeAddon(kind, a) }, "Usuń"))),
-  ]));
+  const setEnabled = (a, ev) => invoke("plugin_set_enabled", { id: a.id, enabled: ev.currentTarget.checked }).catch(notice);
+  const row = (kind, a) => html`<li class=${a.error ? "broken" : nothing}>
+    ${kind === "plugin" ? html`<input type="checkbox" title="Włączona" .checked=${live(!!a.enabled)} ?disabled=${!!a.error}
+      @change=${(ev) => setEnabled(a, ev)}>` : nothing}
+    ${addonLine(a)}
+    ${kind === "plugin" ? html`<button type="button" class="button small"
+      @click=${() => invoke("open_addons", { kind: "plugin" }).catch(notice)}>Ustawienia…</button>` : nothing}
+    ${a.builtin ? html`<span class="addon-meta builtin">wbudowany</span>`
+      : html`<button type="button" class="button small" @click=${() => removeAddon(kind, a)}>Usuń</button>`}</li>`;
+  render(ADDON_KINDS.map(([kind, title]) => html`<li class="kind">${title}</li>
+    ${kind === "plugin" && !addons.plugin.length ? html`<li class="addon-meta">Brak wtyczek.</li>` : nothing}
+    ${repeat(addons[kind], (a) => a.id, (a) => row(kind, a))}`), $("#addon-all"));
 }
 
 async function removeAddon(kind, a) {
@@ -507,23 +500,20 @@ function renderAddons() {
   const d = view.draft;
   // Pierwsza pozycja – wygląd systemowy (bez skórki); wybrana skórka zostaje zapamiętana pod spodem.
   const system = d.appearance.system;
-  const systemItem = h("li", { class: system ? "picked" : null,
-    onclick: () => { d.appearance.system = true; renderAddons(); } },
-  h("input", { type: "radio", name: "skin", checked: system, tabindex: -1 }),
-  addonLine({ name: "Wygląd systemowy (bez skórki)",
-    description: "barwy, czcionka i kontrolki systemu, jasny lub ciemny motyw według systemu" }));
-  $("#skin-list").replaceChildren(systemItem, ...addons.skin.map((a) => h("li", {
-    class: [!system && a.id === d.skin ? "picked" : "", a.error ? "broken" : ""].join(" ").trim() || null,
-    onclick: () => {
-      if (a.error) return;
-      const changed = d.skin !== a.id || d.appearance.system;
-      d.skin = a.id;
-      d.appearance.system = false;
-      renderAddons();
-      if (changed) offerSuggested(a);
-    },
-  }, h("input", { type: "radio", name: "skin", checked: !system && a.id === d.skin, disabled: !!a.error, tabindex: -1 }),
-  addonLine(a))));
+  const pickSkin = (a) => {
+    if (a.error) return;
+    const changed = d.skin !== a.id || d.appearance.system;
+    d.skin = a.id;
+    d.appearance.system = false;
+    renderAddons();
+    if (changed) offerSuggested(a);
+  };
+  const skinRow = (a, on, run) => html`<li class=${classMap({ picked: on, broken: !!a.error })} @click=${run}><input type="radio"
+    name="skin" tabindex="-1" .checked=${live(on)} ?disabled=${!!a.error}>${addonLine(a)}</li>`;
+  render(html`${skinRow({ name: "Wygląd systemowy (bez skórki)",
+    description: "barwy, czcionka i kontrolki systemu, jasny lub ciemny motyw według systemu" }, system,
+  () => { d.appearance.system = true; renderAddons(); })}
+    ${repeat(addons.skin, (a) => a.id, (a) => skinRow(a, !system && a.id === d.skin, () => pickSkin(a)))}`, $("#skin-list"));
   renderFluent();
   renderSkinPreview();
 
@@ -532,31 +522,27 @@ function renderAddons() {
   const sets = d.emoticons.sets;
   const ordered = [...sets.map((id) => addons.emoticons.find((a) => a.id === id)).filter(Boolean),
     ...addons.emoticons.filter((a) => !sets.includes(a.id))];
-  $("#emot-list").replaceChildren(...ordered.map((a) => {
-    const box = h("input", { type: "checkbox", checked: sets.includes(a.id), disabled: !!a.error,
-      onclick: (ev) => ev.stopPropagation(),
-      onchange: () => {
-        if (box.checked) sets.push(a.id); else d.emoticons.sets = sets.filter((x) => x !== a.id);
-        renderAddons();
-      } });
-    return h("li", { class: [a.id === addons.emotPicked ? "picked" : "", a.error ? "broken" : ""].join(" ").trim() || null,
-      onclick: () => { addons.emotPicked = a.id; renderAddons(); } }, box, addonLine(a));
-  }));
+  const setEmoticons = (a, on) => {
+    if (on) sets.push(a.id); else d.emoticons.sets = sets.filter((x) => x !== a.id);
+    renderAddons();
+  };
+  render(repeat(ordered, (a) => a.id, (a) => html`<li class=${classMap({ picked: a.id === addons.emotPicked, broken: !!a.error })}
+    @click=${() => { addons.emotPicked = a.id; renderAddons(); }}><input type="checkbox" .checked=${live(sets.includes(a.id))}
+    ?disabled=${!!a.error} @click=${(ev) => ev.stopPropagation()} @change=${(ev) => setEmoticons(a, ev.currentTarget.checked)}>${addonLine(a)}</li>`),
+  $("#emot-list"));
 
-  $("#sound-set").replaceChildren(...addons.sounds.filter((a) => !a.error).map((a) =>
-    h("option", { value: a.id, selected: a.id === d.sounds.set }, a.name)));
+  render(addons.sounds.filter((a) => !a.error).map((a) => html`<option value=${a.id}>${a.name}</option>`), $("#sound-set"));
+  $("#sound-set").value = d.sounds.set;
   $("#sound-skin-note").textContent = addons.skinSounds
     ? "– grają tam, gdzie wybrany zestaw nie ma swojego dźwięku"
     : "– aktywna skórka ich nie ma";
-  $("#sound-events").replaceChildren(...addons.events.map((e) => {
-    const box = h("input", { type: "checkbox", checked: !d.sounds.muted.includes(e.id),
-      onchange: () => {
-        d.sounds.muted = d.sounds.muted.filter((x) => x !== e.id);
-        if (!box.checked) d.sounds.muted.push(e.id);
-      } });
-    return h("li", {}, h("label", { class: "check" }, box, e.label),
-      h("button", { type: "button", class: "button small", onclick: () => invoke("sound_test", { event: e.id }).catch(notice) }, "Graj"));
-  }));
+  const mute = (e, on) => {
+    d.sounds.muted = d.sounds.muted.filter((x) => x !== e.id);
+    if (!on) d.sounds.muted.push(e.id);
+  };
+  render(repeat(addons.events, (e) => e.id, (e) => html`<li><label class="check"><input type="checkbox"
+    .checked=${live(!d.sounds.muted.includes(e.id))} @change=${(ev) => mute(e, ev.currentTarget.checked)}>${e.label}</label><button
+    type="button" class="button small" @click=${() => invoke("sound_test", { event: e.id }).catch(notice)}>Graj</button></li>`), $("#sound-events"));
 }
 
 document.addEventListener("click", (ev) => {
@@ -684,14 +670,16 @@ const TLS = { start_tls: "STARTTLS", direct: "TLS bezpośrednio", none: "bez szy
 function renderAccounts() {
   $("#accounts-empty").hidden = view.accounts.length > 0;
   $("#account-list").hidden = view.accounts.length === 0;
-  $("#account-list").replaceChildren(...view.accounts.map((a, i) => h("li", {
-    class: i === view.picked ? "picked" : null,
-    onclick: () => { view.picked = i; renderAccounts(); },
-    onopen: () => editAccount(a),
-  },
-  h("span", {}, accountLabel(a)),
-  h("span", { class: "account-flags" },
-    [a.auto_connect ? "łącz przy starcie" : "", a.has_password ? "" : "bez hasła"].filter(Boolean).join(", ")))));
+  // Otwarcie: dwuklik, na telefonie dotknięcie (razem z wyborem).
+  const touch = Hejka.openEvent() === "click";
+  const pick = (a, i) => {
+    view.picked = i;
+    renderAccounts();
+    if (touch) editAccount(a);
+  };
+  render(repeat(view.accounts, (a) => a.id, (a, i) => html`<li class=${i === view.picked ? "picked" : nothing} @click=${() => pick(a, i)}
+    @dblclick=${() => { if (!touch) editAccount(a); }}><span>${accountLabel(a)}</span><span class="account-flags">${[
+    a.auto_connect ? "łącz przy starcie" : "", a.has_password ? "" : "bez hasła"].filter(Boolean).join(", ")}</span></li>`), $("#account-list"));
 }
 
 const picked = () => view.accounts[view.picked];
@@ -831,8 +819,8 @@ let certPicked = -1;
 async function renderSecurity() {
   if (!view.draft) return;
   const certs = view.draft.network.trusted_certs;
-  $("#cert-list").replaceChildren(...certs.map((c, i) => h("li", { class: i === certPicked ? "picked" : null,
-    onclick: () => { certPicked = i; renderSecurity(); } }, h("span", { class: "mono" }, c))));
+  render(certs.map((c, i) => html`<li class=${i === certPicked ? "picked" : nothing}
+    @click=${() => { certPicked = i; renderSecurity(); }}><span class="mono">${c}</span></li>`), $("#cert-list"));
   $("#cert-empty").hidden = certs.length > 0;
   $("#cert-remove").disabled = certPicked < 0;
   $("#cert-clear").disabled = !certs.length;
@@ -963,12 +951,7 @@ async function loadBackground() {
     : "System może uśpić program przy wyłączonym ekranie (oszczędzanie baterii).";
   $("#background-request").disabled = b.unrestricted;
   // Tryb każdego konta Jabbera: powiadomienia push albo stałe połączenie (z powodem) – tylko tekst.
-  const list = $("#background-push");
-  list.replaceChildren(...(b.push?.accounts || []).map((a) => {
-    const li = document.createElement("li");
-    li.textContent = `${a.jid}: ${a.reason}`;
-    return li;
-  }));
+  render((b.push?.accounts || []).map((a) => html`<li>${a.jid}: ${a.reason}</li>`), $("#background-push"));
 }
 listen("accounts-changed", () => loadBackground());
 listen("settings-changed", () => loadBackground());

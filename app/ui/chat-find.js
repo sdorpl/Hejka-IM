@@ -62,12 +62,8 @@ function findNext(reverse) {
 
 function openFind() {
   if ($("#find")) { $("#find-text").select(); return; }
-  const text = h("input", { type: "text", id: "find-text", maxlength: 256, autocomplete: "off", value: find.text });
-  const whole = h("input", { type: "checkbox", checked: find.whole });
-  const caseS = h("input", { type: "checkbox", checked: find.caseSensitive });
-  const up = h("input", { type: "radio", name: "find-dir", checked: find.up });
-  const down = h("input", { type: "radio", name: "find-dir", checked: !find.up });
   const apply = () => {
+    const [whole, caseS, up] = form.querySelectorAll('input[type="checkbox"], input[value="up"]');
     if (find.text !== text.value) find.line = -1;
     find.text = text.value;
     find.whole = whole.checked;
@@ -75,16 +71,17 @@ function openFind() {
     find.up = up.checked;
   };
   const close = () => { $("#find")?.remove(); $("#input").focus(); };
-  const form = h("form", { id: "find", class: "layer", novalidate: true, onsubmit: (ev) => { ev.preventDefault(); apply(); findNext(false); } },
-    h("label", { class: "row" }, "Znajdź:", text),
-    h("div", { class: "row" },
-      h("label", {}, whole, " Tylko całe wyrazy"),
-      h("label", {}, caseS, " Uwzględnij wielkość liter"),
-      h("span", { class: "dir" }, "Kierunek:", h("label", {}, up, " W górę"), h("label", {}, down, " W dół"))),
-    h("div", { class: "row buttons" },
-      h("button", { type: "submit", class: "button" }, "Znajdź następny"),
-      h("button", { type: "button", class: "button", onclick: close }, "Anuluj")));
-  form.addEventListener("keydown", (ev) => { if (ev.key === "Escape") { ev.stopPropagation(); close(); } });
+  const form = Hejka.node(html`<form id="find" class="layer" novalidate
+    @submit=${(ev) => { ev.preventDefault(); apply(); findNext(false); }}
+    @keydown=${(ev) => { if (ev.key === "Escape") { ev.stopPropagation(); close(); } }}>
+    <label class="row">Znajdź:<input type="text" id="find-text" maxlength="256" autocomplete="off" .value=${find.text}></label>
+    <div class="row"><label><input type="checkbox" .checked=${find.whole}> Tylko całe wyrazy</label>
+      <label><input type="checkbox" .checked=${find.caseSensitive}> Uwzględnij wielkość liter</label>
+      <span class="dir">Kierunek:<label><input type="radio" name="find-dir" value="up" .checked=${find.up}> W górę</label><label><input
+        type="radio" name="find-dir" value="down" .checked=${!find.up}> W dół</label></span></div>
+    <div class="row buttons"><button type="submit" class="button">Znajdź następny</button><button type="button" class="button"
+      @click=${close}>Anuluj</button></div></form>`);
+  const text = form.querySelector("#find-text");
   document.body.append(form);
   text.focus();
   text.select();
@@ -123,11 +120,11 @@ async function refreshActions() {
 function actionItem(x) {
   if (x.kind === "contact") {
     const c = x.c;
-    return [Hejka.stateDot(c.availability, c.jid), " ", c.name,
-      c.name !== c.jid ? h("span", { class: "dim" }, ` – ${c.jid}`) : null];
+    return html`${Hejka.stateDot(c.availability, c.jid)} ${c.name}${c.name !== c.jid
+      ? html`<span class="dim"> – ${c.jid}</span>` : nothing}`;
   }
-  if (x.kind === "engine") return [h("b", {}, x.e.name), h("span", { class: "dim" }, ` – ${x.e.description}`)];
-  return [x.n.length > 200 ? `${x.n.slice(0, 200)}…` : x.n];
+  if (x.kind === "engine") return html`<b>${x.e.name}</b><span class="dim"> – ${x.e.description}</span>`;
+  return x.n.length > 200 ? `${x.n.slice(0, 200)}…` : x.n;
 }
 
 const PLACEHOLDERS = [
@@ -148,21 +145,21 @@ function renderActions() {
   $("#actions .layer-title").textContent = `Centrum akcji - ${MODES[action.mode]}`;
   $$("#action-modes button").forEach((b, i) => b.classList.toggle("active", i === action.mode));
   $("#action-text").placeholder = PLACEHOLDERS[action.mode];
-  box.replaceChildren(...action.list.map((x, i) => h("li", {
-    class: i === action.picked ? "picked" : null,
-    title: x.kind === "note" ? x.n : null,
-    onclick: () => { action.picked = i; renderActions(); },
-    onopen: () => runAction(i),
-    oncontextmenu: (ev) => {
-      ev.preventDefault();
-      action.picked = i;
-      renderActions();
-      if (action.mode === 0) sortMenu(ev.clientX, ev.clientY);
-      else noteMenu(ev.clientX, ev.clientY);
-    },
-  }, ...actionItem(x))).map((li) => Hejka.moreButton(li)));
+  const pick = (i) => { action.picked = i; renderActions(); };
+  const menu = (ev, i) => {
+    ev.preventDefault();
+    pick(i);
+    if (action.mode === 0) sortMenu(ev.clientX, ev.clientY);
+    else noteMenu(ev.clientX, ev.clientY);
+  };
+  const touch = Hejka.openEvent() === "click";
+  draw(action.list.length ? action.list.map((x, i) => html`<li class=${i === action.picked ? "picked" : nothing}
+      title=${x.kind === "note" ? x.n : nothing} @click=${() => { pick(i); if (touch) runAction(i); }}
+      @dblclick=${() => { if (!touch) runAction(i); }} @contextmenu=${(ev) => menu(ev, i)}>${actionItem(x)}${touch
+      ? html`<button type="button" class="row-more" title="Więcej poleceń" aria-label="Więcej poleceń"
+        @click=${(ev) => Hejka.moreFire(ev, ev.currentTarget.parentNode)}>⋮</button>` : nothing}</li>`)
+    : html`<li class="dim">${emptyText()}</li>`, box);
   box.children[action.picked]?.scrollIntoView({ block: "nearest" });
-  if (!action.list.length) box.append(h("li", { class: "dim" }, emptyText()));
 }
 
 function closeActions() {
@@ -270,13 +267,14 @@ function openActions(mode = 0, text = "") {
   }
   action.mode = mode;
   action.picked = 0;
-  const input = h("input", { type: "text", id: "action-text", maxlength: 1000, autocomplete: "off", value: text });
-  const layer = h("div", { id: "actions", class: "layer", role: "dialog", "aria-label": "Centrum akcji" },
-    h("div", { class: "layer-title" }),
-    h("div", { id: "action-modes" }, MODES.map((m, i) =>
-      h("button", { type: "button", title: `F${i + 1}`, onclick: () => { setMode(i); input.focus(); } }, m))),
-    h("ul", { id: "action-list", class: "list" }),
-    h("div", { class: "row" }, input, h("button", { type: "button", class: "button", onclick: closeActions }, "Anuluj")));
+  const layer = Hejka.node(html`<div id="actions" class="layer" role="dialog" aria-label="Centrum akcji">
+    <div class="layer-title"></div>
+    <div id="action-modes">${MODES.map((m, i) => html`<button type="button" title=${`F${i + 1}`}
+      @click=${() => { setMode(i); input.focus(); }}>${m}</button>`)}</div>
+    <ul id="action-list" class="list"></ul>
+    <div class="row"><input type="text" id="action-text" maxlength="1000" autocomplete="off" .value=${text}><button type="button"
+      class="button" @click=${closeActions}>Anuluj</button></div></div>`);
+  const input = layer.querySelector("#action-text");
   input.addEventListener("input", () => { if (action.mode !== 1) refreshActions(); });
   // Klawisze warstwy nie trafiają do okna (F3 nie szuka dalej w rozmowie).
   layer.addEventListener("keydown", (ev) => {

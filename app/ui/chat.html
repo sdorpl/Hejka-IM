@@ -14,9 +14,10 @@
        do jednego pliku (`--bundle --minify --format=iife --global-name=HejkaMotion|HejkaGesture`). -->
   <script src="vendor/motion.min.js" defer></script>
   <script src="vendor/use-gesture.min.js" defer></script>
+  <link rel="modulepreload" href="vendor/lit-all.min.js">
+  <script type="module" src="lit.js"></script>
   <script src="common.js" defer></script>
   <script src="mobile.js" defer></script>
-  <script type="module" src="lit.js"></script>
   <script src="chat-reactions.js" defer></script>
   <script src="chat.js" defer></script>
   <script src="chat-find.js" defer></script>

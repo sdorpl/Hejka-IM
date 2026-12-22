@@ -4,7 +4,7 @@
 // Napisy i pola z sieci – tylko textContent (forms.js).
 "use strict";
 
-const { invoke, listen, $, h, notice } = Hejka;
+const { invoke, listen, $, notice } = Hejka;
 const appWindow = window.__TAURI__.window.getCurrentWindow();
 const NS_COMMANDS = "http://jabber.org/protocol/commands";
 const MAX_COMMANDS = 200;
@@ -42,7 +42,7 @@ function reset() {
   view.actions = [];
   view.def = null;
   view.reader = null;
-  $("#form").replaceChildren();
+  HejkaForms.message($("#form"), "");
   buttons();
 }
 
@@ -76,7 +76,7 @@ async function execute() {
   reset();
   view.current = c;
   notes([]);
-  $("#form").replaceChildren(h("p", { class: "wait" }, "Trwa pobieranie danych z serwera…"));
+  HejkaForms.message($("#form"), "Trwa pobieranie danych z serwera…");
   await send("execute");
 }
 
@@ -107,11 +107,11 @@ listen("service-event", (p) => {
         view.actions = p.actions;
         view.def = p.default;
         view.reader = p.form ? HejkaForms.render($("#form"), p.form, "") : null;
-        if (!p.form) $("#form").replaceChildren();
+        if (!p.form) HejkaForms.message($("#form"), "");
       } else {
         // Wynik (formularz typu „result” – do odczytu) i koniec sesji.
         if (p.form) HejkaForms.render($("#form"), p.form, "");
-        else $("#form").replaceChildren();
+        else HejkaForms.message($("#form"), "");
         if (p.status === "completed") {
           if (!p.notes.length) notes([{ kind: "info", text: "Polecenie zostało wykonane." }]);
           status("Polecenie zostało wykonane.");
@@ -127,7 +127,7 @@ listen("service-event", (p) => {
       if (!same(p, view.current)) return;
       status("");
       notes([{ kind: "error", text: `Serwer odmówił: ${p.reason}` }]);
-      $("#form").replaceChildren();
+      HejkaForms.message($("#form"), "");
       view.session = null;
       view.reader = null;
       buttons();

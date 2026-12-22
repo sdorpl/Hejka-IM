@@ -1,9 +1,10 @@
 // Okno „Dodatki”: zainstalowane skórki, zestawy emotikon i dźwięków oraz wtyczki (menedżer wtyczek:
 // włączanie, uprawnienia, ustawienia, stan); instalacja z pliku i usuwanie. Opisy, nazwy poleceń
-// i pól pochodzą z paczek – tylko textContent (Hejka.h), bez HTML wtyczki.
+// i pól pochodzą z paczek – wstawia je Lit jako tekst, bez HTML wtyczki.
 "use strict";
 
-const { invoke, listen, $, h, confirm } = Hejka;
+const { invoke, listen, $, confirm } = Hejka;
+const { html, render: draw, nothing, repeat, keyed, live, noChange, classMap } = Lit;
 // Układ telefonu: pasek komunikatów okna (#notices) zostaje poza poziomami widoku (strona dodatku
 // przenosi `#details` na poziom), więc błąd działania nie byłby widoczny – zamiast niego snackbar.
 const notice = (e) => (phone ? Hejka.m.snackbar(String(e)) : Hejka.notice(e));
@@ -44,138 +45,119 @@ function stateText(p) {
 function render() {
   document.body.classList.toggle("plugin-kind", view.kind === "plugin");
   document.querySelectorAll("#kinds button").forEach((b) => b.classList.toggle("active", b.dataset.kind === view.kind));
-  $("#list").replaceChildren(...view.list.map((a) => h("li", {
-    class: [a.id === view.picked ? "picked" : "", a.error || a.plugin?.state === "error" ? "broken" : ""]
-      .join(" ").trim() || null,
-    onclick: () => { view.picked = a.id; render(); },
-  }, h("span", {}, a.name),
-  h("span", { class: "ver" }, a.builtin ? "wbudowany" : a.plugin ? stateText(a.plugin) : a.version))));
-  if (!view.list.length && view.kind === "plugin") {
-    $("#list").append(h("li", { class: "empty" }, "Brak wtyczek. Wtyczkę instaluje się z paczki .hjk."));
-  }
+  draw(view.list.length || view.kind !== "plugin"
+    ? repeat(view.list, (a) => a.id, (a) => html`<li
+      class=${classMap({ picked: a.id === view.picked, broken: !!(a.error || a.plugin?.state === "error") })}
+      @click=${() => { view.picked = a.id; render(); }}><span>${a.name}</span><span class="ver">${
+      a.builtin ? "wbudowany" : a.plugin ? stateText(a.plugin) : a.version}</span></li>`)
+    : html`<li class="empty">Brak wtyczek. Wtyczkę instaluje się z paczki .hjk.</li>`, $("#list"));
   const a = view.list.find((x) => x.id === view.picked);
   $("#remove").disabled = !a || a.builtin;
   if (phone) phone.render();
-  if (!a) {
-    $("#details").replaceChildren();
-    return;
-  }
-  if (a.plugin) {
-    renderPlugin(a, a.plugin);
-    return;
-  }
-  $("#details").replaceChildren(
-    h("div", { class: "title" }, a.name),
-    a.error ? h("div", { class: "error" }, a.error) : "",
-    facts([["Wersja", a.version], ["Autor", a.author], ["Licencja", a.license], ["Identyfikator", a.id]]),
-    a.description ? h("p", { class: "desc" }, a.description) : "",
-  );
+  // Klucz: inny dodatek to nowe pola i zwinięte szczegóły, odświeżenie tego samego ich nie rusza.
+  draw(a ? keyed(`${view.kind}:${a.id}`, a.plugin ? pluginPage(a, a.plugin) : addonPage(a)) : nothing, $("#details"));
+  view.shown = a?.id;
 }
+
+const addonPage = (a) => html`<div class="title">${a.name}</div>
+  ${a.error ? html`<div class="error">${a.error}</div>` : nothing}
+  ${facts([["Wersja", a.version], ["Autor", a.author], ["Licencja", a.license], ["Identyfikator", a.id]])}
+  ${a.description ? html`<p class="desc">${a.description}</p>` : nothing}
+  ${view.kind === "skin" && !phone ? html`<button type="button" class="button action"
+    title="Lista wszystkich ikon programu i zainstalowanych dodatków, które skórka może podmienić"
+    @click=${() => invoke("skin_icons_template").catch(notice)}>Zapisz szablon ikon…</button>` : nothing}`;
 
 /** Opis dodatku jako pary „nazwa – wartość” (jak w instalatorze); puste wartości pominięte. */
-function facts(rows) {
-  return h("dl", { class: "facts" }, ...rows.filter(([, v]) => v)
-    .flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]));
-}
+const facts = (rows) => html`<dl class="facts">${rows.filter(([, v]) => v)
+  .map(([k, v]) => html`<dt>${k}</dt><dd>${v}</dd>`)}</dl>`;
 
 /** Pole ustawień: przełącznik, liczba albo tekst; zmiana zapisuje się od razu (tekst – po chwili). */
+let saveTimer = 0;
 function settingField(a, p, f) {
-  const v = p.values[f.id];
-  const save = () => saveSettings(a, p);
-  let input;
+  const save = () => { clearTimeout(saveTimer); saveSettings(a, p); };
+  const text = html`<span class="label">${f.label}${f.help ? html`<small class="help">${f.help}</small>` : nothing}</span>`;
   if (f.type === "bool") {
-    input = h("input", { type: "checkbox", class: "switch", "data-field": f.id, checked: !!v, onchange: save });
-  } else {
-    let timer = 0;
-    input = h("input", { type: f.type === "number" ? "number" : "text", "data-field": f.id, value: String(v ?? ""),
-      min: f.type === "number" ? f.min : null, max: f.type === "number" ? f.max : null,
-      maxlength: f.type === "text" ? f.max : null,
-      oninput: () => { clearTimeout(timer); timer = setTimeout(save, 700); }, onchange: save });
+    return html`<label class="row toggle">${text}<input type="checkbox" class="switch" data-field=${f.id}
+      .checked=${live(!!p.values[f.id])} @change=${save}></label>`;
   }
-  const text = h("span", { class: "label" }, f.label, f.help ? h("small", { class: "help" }, f.help) : "");
-  return h("label", { class: f.type === "bool" ? "row toggle" : "row field" },
-    ...(f.type === "bool" ? [text, input] : [text, input]));
+  const number = f.type === "number";
+  // Odświeżenie strony (np. zmiana stanu konta) nie nadpisuje pola, w którym ktoś pisze.
+  const typing = document.activeElement?.dataset?.field === f.id && view.shown === a.id;
+  return html`<label class="row field">${text}<input type=${number ? "number" : "text"} data-field=${f.id}
+    min=${number ? f.min ?? nothing : nothing} max=${number ? f.max ?? nothing : nothing}
+    maxlength=${number ? nothing : f.max ?? nothing} .value=${typing ? noChange : String(p.values[f.id] ?? "")}
+    @input=${() => { clearTimeout(saveTimer); saveTimer = setTimeout(save, 700); }} @change=${save}></label>`;
 }
 
 /** Elementy z nagłówkami grup (`group`) – bez grupy na początku, potem grupy w kolejności z opisu. */
-function grouped(items, draw) {
-  const order = [];
+function grouped(items, row) {
   const groups = new Map();
   for (const it of items) {
     const g = it.group || "";
-    if (!groups.has(g)) { groups.set(g, []); order.push(g); }
+    if (!groups.has(g)) groups.set(g, []);
     groups.get(g).push(it);
   }
-  return order.flatMap((g) => [g ? h("div", { class: "group" }, g) : "", ...groups.get(g).map(draw)]);
+  return [...groups].map(([g, list]) => html`${g ? html`<div class="group">${g}</div>` : nothing}${list.map(row)}`);
 }
 
-function card(title, ...children) {
-  return h("section", { class: "card" }, title ? h("h2", {}, title) : "", ...children);
-}
+const card = (title, body) => html`<section class="card"><h2>${title}</h2>${body}</section>`;
+const meta = (text) => html`<div class="meta">${text}</div>`;
 
 /** Strona wtyczki: nagłówek z włączeniem, stan (także kont sieci – `info`), ustawienia z grupami
  * i działaniami (polecenia `settings`), szczegóły z uprawnieniami (rysowane przez program). */
-function renderPlugin(a, p) {
+function pluginPage(a, p) {
   const problems = [a.error, p.disabled_reason, p.state === "error" ? p.message : ""].filter(Boolean);
   const actions = p.commands.filter((c) => c.place === "settings");
   // Od 0.9.20: polecenia menu z własnym widokiem (`opens`) – przycisk „Otwórz…” przy działaniach.
   const windows = p.commands.filter((c) => c.place === "program" && c.opens);
   const elsewhere = p.commands.filter((c) => c.place !== "settings");
   const running = p.enabled && !view.safe && (p.state === "running" || p.wasm);
-  const status = (p.status || []).map((s) => h("div", { class: "account" },
-    h("div", { class: "group" }, s.account), facts(s.rows)));
-  $("#details").replaceChildren(
-    h("header", { class: "plugin-head" },
-      h("div", { class: "title" }, a.name, a.version ? h("span", { class: "ver" }, ` ${a.version}`) : ""),
-      h("label", { class: "row toggle" }, h("span", { class: "label" }, "Włączona"),
-        h("input", { type: "checkbox", class: "switch", id: "plugin-enabled", checked: p.enabled,
-          disabled: !!a.error, onchange: (ev) => setEnabled(a, ev.target.checked) }))),
-    view.safe ? h("div", { class: "error" }, view.safe.reason === "argument"
+  const status = p.status || [];
+  const action = (c, label) => html`<button type="button" class="button action" ?disabled=${!running}
+    @click=${() => runCommand(a, c)}>${label}</button>`;
+  const list = (title, all, sep = ", ") => (all?.length ? meta(`${title}: ${all.join(sep)}`) : nothing);
+  return html`<header class="plugin-head">
+      <div class="title">${a.name}${a.version ? html`<span class="ver"> ${a.version}</span>` : nothing}</div>
+      <label class="row toggle"><span class="label">Włączona</span><input type="checkbox" class="switch" id="plugin-enabled"
+        .checked=${live(!!p.enabled)} ?disabled=${!!a.error} @change=${(ev) => setEnabled(a, ev.currentTarget.checked)}></label>
+    </header>
+    ${view.safe ? html`<div class="error">${view.safe.reason === "argument"
       ? "Tryb awaryjny (--bez-wtyczek): wtyczki nie są uruchamiane."
-      : "Tryb awaryjny: wybierz rozwiązanie w oknie „Wykryto problem”.") : "",
-    ...problems.map((t) => h("div", { class: "error" }, t)),
-    card("Stan", facts([["Wtyczka", stateText(p)]]),
-      p.state !== "error" && p.message ? h("div", { class: "meta" }, `Ostatni komunikat: ${p.message}`) : "",
-      ...status,
-      a.protocol && !status.length ? h("div", { class: "meta" }, p.enabled
-        ? `Stan konta pojawi się po połączeniu z siecią ${a.protocol}.`
-        : `Konto sieci ${a.protocol} dodasz w Ustawieniach → Konta.`) : ""),
-    p.fields.length ? card("Ustawienia", h("div", { id: "plugin-settings", class: "rows" },
-      ...grouped(p.fields, (f) => settingField(a, p, f)))) : "",
-    actions.length || windows.length ? card("Działania", ...windows.map((c) => h("button", { type: "button",
-      class: "button action", disabled: !running, onclick: () => runCommand(a, c) }, `Otwórz: ${c.label}`)), ...grouped(actions, (c) => h("button", { type: "button", class: "button action",
-      disabled: !running, onclick: () => runCommand(a, c) }, c.label)),
-    !running ? h("div", { class: "meta" }, "Działania są dostępne, gdy wtyczka działa.") : "") : "",
-    (p.news || []).length ? card("Źródła powiadomień", h("div", { class: "rows" }, ...p.news.map((n) =>
-      h("label", { class: "row toggle" }, h("span", { class: "label" }, n.name),
-        h("input", { type: "checkbox", class: "switch", "data-news": n.id, checked: n.enabled,
-          onchange: (ev) => setNews(a, n.id, ev.target.checked) }))))) : "",
-    h("details", { class: "card more" }, h("summary", {}, "Szczegóły i uprawnienia"),
-      facts([["Autor", a.author], ["Licencja", a.license], ["Identyfikator", a.id],
-        ["Rodzaj", p.wasm ? "wtyczka sieci (WASM)" : "skrypt JS"], ["API", p.api ? String(p.api) : ""]]),
-      a.description ? h("p", { class: "desc" }, a.description) : "",
-      h("div", { class: "group" }, "Uprawnienia"),
-      p.permissions.length
-        ? h("ul", { class: "perms" }, ...p.permissions.map((perm) => h("li", {}, h("label", { class: "check" },
-          h("input", { type: "checkbox", "data-perm": perm.id, checked: perm.granted, onchange: () => grant(a) }),
-          perm.label))))
-        : h("div", { class: "meta" }, "Wtyczka nie prosi o żadne uprawnienia."),
-      (a.network || []).length ? h("div", { class: "meta" }, `Serwery: ${a.network.join(", ")}`) : "",
-      (a.http || []).length ? h("div", { class: "meta" }, `Pobieranie i wysyłanie (https): ${a.http.join(", ")}`) : "",
-      (a.links || []).length ? h("div", { class: "meta" }, `Odnośniki w rozmowach: ${a.links.join("; ")}`) : "",
-      (a.xmpp || []).length ? h("div", { class: "meta" }, `Rozszerzenia XMPP: ${a.xmpp.join(", ")}`) : "",
-      elsewhere.length ? h("div", { class: "meta" }, `Polecenia w oknach: ${elsewhere
-        .map((c) => `${c.label} (${PLACES[c.place]})`).join(", ")}`) : ""),
-    a.ui ? contractCard(a) : "",
-  );
+      : "Tryb awaryjny: wybierz rozwiązanie w oknie „Wykryto problem”."}</div>` : nothing}
+    ${problems.map((t) => html`<div class="error">${t}</div>`)}
+    ${card("Stan", html`${facts([["Wtyczka", stateText(p)]])}
+      ${p.state !== "error" && p.message ? meta(`Ostatni komunikat: ${p.message}`) : nothing}
+      ${status.map((s) => html`<div class="account"><div class="group">${s.account}</div>${facts(s.rows)}</div>`)}
+      ${a.protocol && !status.length ? meta(p.enabled ? `Stan konta pojawi się po połączeniu z siecią ${a.protocol}.`
+    : `Konto sieci ${a.protocol} dodasz w Ustawieniach → Konta.`) : nothing}`)}
+    ${p.fields.length ? card("Ustawienia", html`<div id="plugin-settings" class="rows">${
+      grouped(p.fields, (f) => settingField(a, p, f))}</div>`) : nothing}
+    ${actions.length || windows.length ? card("Działania", html`${windows.map((c) => action(c, `Otwórz: ${c.label}`))}
+      ${grouped(actions, (c) => action(c, c.label))}
+      ${running ? nothing : meta("Działania są dostępne, gdy wtyczka działa.")}`) : nothing}
+    ${(p.news || []).length ? card("Źródła powiadomień", html`<div class="rows">${p.news.map((n) => html`<label
+      class="row toggle"><span class="label">${n.name}</span><input type="checkbox" class="switch" data-news=${n.id}
+      .checked=${live(!!n.enabled)} @change=${(ev) => setNews(a, n.id, ev.currentTarget.checked)}></label>`)}</div>`) : nothing}
+    <details class="card more"><summary>Szczegóły i uprawnienia</summary>
+      ${facts([["Autor", a.author], ["Licencja", a.license], ["Identyfikator", a.id],
+    ["Rodzaj", p.wasm ? "wtyczka sieci (WASM)" : "skrypt JS"], ["API", p.api ? String(p.api) : ""]])}
+      ${a.description ? html`<p class="desc">${a.description}</p>` : nothing}
+      <div class="group">Uprawnienia</div>
+      ${p.permissions.length ? html`<ul class="perms">${p.permissions.map((perm) => html`<li><label class="check"><input
+        type="checkbox" data-perm=${perm.id} .checked=${live(!!perm.granted)} @change=${() => grant(a)}>${perm.label}</label></li>`)}</ul>`
+    : meta("Wtyczka nie prosi o żadne uprawnienia.")}
+      ${list("Serwery", a.network)}
+      ${list("Pobieranie i wysyłanie (https)", a.http)}
+      ${list("Odnośniki w rozmowach", a.links, "; ")}
+      ${list("Rozszerzenia XMPP", a.xmpp)}
+      ${list("Polecenia w oknach", elsewhere.map((c) => `${c.label} (${PLACES[c.place]})`))}
+    </details>
+    ${a.ui ? contractCard(a) : nothing}`;
 }
 
 const VAR_TYPES = { color: "kolor", length: "długość", number: "liczba", font: "czcionka", image: "obrazek" };
-/** „Dla twórców skórek” (od 0.9.20): kontrakt okien wtyczki – co skórka może zmienić sekcją `plugins`. Szablon Lit,
- *  bo pojemnik jest odnawiany razem ze stroną; napisy pochodzą z paczki. */
+/** „Dla twórców skórek” (od 0.9.20): kontrakt okien wtyczki – co skórka może zmienić sekcją `plugins`. */
 function contractCard(a) {
-  const box = h("div", { class: "contract" });
-  const { html, nothing } = Lit;
   const c = a.ui;
   const rows = (title, map, name, extra) => {
     const all = Object.entries(map || {});
@@ -188,15 +170,14 @@ function contractCard(a) {
   const hook = (v) => html`<div class="meta">${[
     ["znaczniki", names(v.markers).map((m) => `{{${m}}}`)], ["miejsca", names(v.slots)], ["akcje", names(v.actions)], ["wymagane", v.required || []],
   ].filter(([, l]) => l.length).map(([t, l]) => `${t}: ${l.join(", ")}`).join("; ")}</div>`;
-  Lit.render(html`<details class="card more"><summary>Dla twórców skórek</summary>
+  return html`<div class="contract"><details class="card more"><summary>Dla twórców skórek</summary>
     <div class="meta">Wersja kontraktu okien: ${c.version}. Skórka zmienia te okna sekcją „plugins” opisu dodatku.</div>
     ${rows("Zmienne", c.variables, (k) => `--px-${a.id}-${k}`, variable)}
     ${rows("Części", c.parts, (k) => `${a.id}.${k}`)}
     ${rows("Stany", c.states, (k) => k)}
     ${rows("Hooki (szablony)", c.hooks, (k) => k, hook)}
     <button type="button" class="button action" @click=${() => invoke("plugin_contract_save", { id: a.id }).catch(notice)}>Zapisz kontrakt…</button>
-  </details>`, box);
-  return box;
+  </details></div>`;
 }
 
 async function runCommand(a, c) {

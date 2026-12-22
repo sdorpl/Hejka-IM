@@ -3,7 +3,7 @@
 // tylko textContent i value.
 "use strict";
 
-const { invoke, listen, $, h, notice, ask, confirm } = Hejka;
+const { invoke, listen, $, notice, ask, confirm } = Hejka;
 const appWindow = window.__TAURI__.window.getCurrentWindow();
 
 const AFF = [["owner", "Właściciele"], ["admin", "Administratorzy"], ["member", "Członkowie"], ["outcast", "Zbanowani"]];
@@ -117,7 +117,7 @@ async function start(t) {
   view.aff = {};
   view.changes = [];
   appWindow.setTitle(`Konfiguracja pokoju - ${t.room}`).catch(() => {});
-  $("#form").replaceChildren(h("p", { class: "wait" }, "Pobieranie ustawień pokoju…"));
+  HejkaForms.message($("#form"), "Pobieranie ustawień pokoju…");
   renderAff();
   try {
     await invoke("room_config_request", { account: t.account, room: t.room });

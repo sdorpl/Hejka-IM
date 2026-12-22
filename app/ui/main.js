@@ -1,7 +1,10 @@
-// Okno listy kontaktów (wzór: okno główne programu-wzoru). Dane z sieci – tylko przez textContent (Hejka.h).
+// Okno listy kontaktów (wzór: okno główne programu-wzoru). Dane z sieci – tylko jako tekst.
+// Widok rysuje Lit; zwykłe `h()` zostaje w liście kontaktów (sekcje, porcje i drobne części wierszy ze szablonów
+// skórek): przy tysiącach wierszy szablon Lit na każdą kropkę i licznik kosztuje więcej niż gotowy element.
 "use strict";
 
-const { invoke, listen, $, h, STATES, stateName, notice, ask, confirm, popup, withEmoticons, fragment } = Hejka;
+const { invoke, listen, $, h, STATES, stateName, notice, ask, confirm, popup, withEmoticons, fragment, node } = Hejka;
+const { html, render: draw, nothing } = Lit;
 const STRANGERS = "Spoza listy";
 const MOBILE = document.documentElement.classList.contains("mobile");
 
@@ -34,8 +37,8 @@ function snackbar(text) {
   if (!document.documentElement.classList.contains("touch-modern")) return;
   snack?.bar.remove();
   clearTimeout(snack?.timer);
-  const bar = h("div", { class: "undo-bar snackbar", role: "status" }, h("span", { class: "undo-text" }, text),
-    h("button", { type: "button", class: "undo-button", onclick: () => bar.remove() }, "OK"));
+  const bar = node(html`<div class="undo-bar snackbar" role="status"><span class="undo-text">${text}</span><button type="button"
+    class="undo-button" @click=${() => bar.remove()}>OK</button></div>`);
   document.body.append(bar);
   snack = { bar, timer: setTimeout(() => bar.remove(), 4000) };
 }
@@ -233,7 +236,7 @@ function renderHeader() {
   renderResources();
 
   const bar = $("#statusbar");
-  bar.replaceChildren(...view.overview.accounts.map((a) => {
+  draw(view.overview.accounts.map((a) => {
     const s = a.conn.state === "online" ? a.own
       : a.conn.state === "connecting" || a.conn.state === "retrying" ? "connecting" : "unavailable";
     const p = Hejka.protocolOf(a.jid);
@@ -241,10 +244,9 @@ function renderHeader() {
     const title = `${who}: ${connText(a.conn)}${a.conn.state === "online" ? ` – ${stateName(a.own)}` : ""}`
       + (a.status ? `\n${a.status}` : "");
     // Konto sieci z wtyczki: ikona sieci (np. słoneczko GG) w kolorze stanu i od razu wybór stanu.
-    return h("button", { type: "button", class: `account-state${p ? " net" : ""}`, title,
-      onclick: (ev) => { ev.stopPropagation(); (p ? netMenu : accountMenu)(a, ev.clientX, ev.clientY); } },
-    Hejka.stateDot(s, a.jid));
-  }));
+    return html`<button type="button" class=${`account-state${p ? " net" : ""}`} title=${title}
+      @click=${(ev) => { ev.stopPropagation(); (p ? netMenu : accountMenu)(a, ev.clientX, ev.clientY); }}>${Hejka.stateDot(s, a.jid)}</button>`;
+  }), bar);
   // Nowy interfejs z dolnym paskiem: stan kont Jabber pokazują karta „Ja” i arkusz menu, a konta sieci
   // z wtyczek (np. GG) zostają na pasku stanu – sam pasek znika tylko, gdy takich kont nie ma.
   bar.classList.toggle("has-net", view.overview.accounts.some((a) => Hejka.protocolOf(a.jid)));
@@ -431,17 +433,14 @@ function renderAuthRequests() {
   const box = $("#auth-requests");
   // Komputer: prośby w osobnym okienku w rogu ekranu (prompts.rs, prompts.js) – także te czekające od startu.
   if (!document.documentElement.classList.contains("mobile")) {
-    box.replaceChildren();
     if (view.overview.auth_requests.length) invoke("prompt_show", { label: "auth-request" }).catch(() => {});
     return;
   }
-  box.replaceChildren(...view.overview.auth_requests.map((r) => h("div", { class: "auth-request" },
-    // Pseudonim z prośby (XEP-0172) – zostanie nazwą kontaktu dodanego w zamian.
-    h("p", {}, r.nick ? [h("b", {}, r.nick), ` (${r.jid})`] : h("b", {}, r.jid), " prosi o autoryzację",
-      view.accounts.length > 1 ? ` (konto ${accountJid(r.account)})` : ""),
-    h("div", { class: "row" },
-      h("button", { type: "button", class: "button", onclick: () => answerAuth(r, true) }, "Autoryzuj"),
-      h("button", { type: "button", class: "button", onclick: () => answerAuth(r, false) }, "Odrzuć")))));
+  draw(view.overview.auth_requests.map((r) => html`<div class="auth-request">
+    <p>${r.nick ? html`<b>${r.nick}</b> (${r.jid})` : html`<b>${r.jid}</b>`} prosi o autoryzację${
+      view.accounts.length > 1 ? ` (konto ${accountJid(r.account)})` : nothing}</p>
+    <div class="row"><button type="button" class="button" @click=${() => answerAuth(r, true)}>Autoryzuj</button><button
+      type="button" class="button" @click=${() => answerAuth(r, false)}>Odrzuć</button></div></div>`), box);
 }
 
 async function answerAuth(r, grant) {
@@ -897,10 +896,8 @@ document.addEventListener("hejka-addon-icons", loadContactBadges);
 function tuneTip(t) {
   if (!t) return null;
   const len = t.length ? `${Math.floor(t.length / 60)}:${String(t.length % 60).padStart(2, "0")}` : "";
-  return h("div", { class: "tip-tune" },
-    h("div", {}, `Słucha: ${t.title}`),
-    t.source ? h("div", { class: "dim" }, `Źródło: ${t.source}`) : null,
-    len ? h("div", { class: "dim" }, `Czas trwania: ${len}`) : null);
+  return node(html`<div class="tip-tune"><div>Słucha: ${t.title}</div>${t.source ? html`<div class="dim">Źródło: ${t.source}</div>` : nothing}${
+    len ? html`<div class="dim">Czas trwania: ${len}</div>` : nothing}</div>`);
 }
 
 function contactNode(c, g, showDesc) {
@@ -1179,10 +1176,10 @@ const TIP_SUB = { none: "Brak", to: "Do", from: "Od", both: "Obustronna" };
 /** Zasoby kontaktu i dopiski wtyczek z `contact_tip` – w podpowiedzi i (telefon) w nagłówku menu kontaktu. */
 function tipResources(info) {
   const res = Array.isArray(info.resources) ? info.resources.slice(0, 20) : [];
-  return [...(res.length ? [h("div", { class: "dim" }, "Zasoby:"),
-    ...res.map(([r, a, st]) => h("div", { class: "tip-res" }, `${r} – ${stateName(a)}${st ? `: ${st}` : ""}`))] : []),
+  return [...(res.length ? [html`<div class="dim">Zasoby:</div>`,
+    ...res.map(([r, a, st]) => html`<div class="tip-res">${r} – ${stateName(a)}${st ? `: ${st}` : ""}</div>`)] : []),
   // Dopiski wtyczek (API 2) – tylko tekst, z nazwą wtyczki w podpowiedzi.
-  ...(info.plugins || []).map((p) => h("div", { class: "tip-plugin", title: p.plugin }, p.text))];
+  ...(info.plugins || []).map((p) => html`<div class="tip-plugin" title=${p.plugin}>${p.text}</div>`)].map(node);
 }
 /** Telefon: podpowiedzi (najechania) nie ma – zasoby i autoryzacja dochodzą do nagłówka otwartego menu kontaktu. */
 function tipIntoHead(c) {
@@ -1190,7 +1187,7 @@ function tipIntoHead(c) {
   if (!head) return;
   invoke("contact_tip", { account: c.account, jid: c.jid }).then((info) => {
     if (!info || !head.isConnected) return;
-    head.append(h("div", { class: "sheet-tip" }, `Autoryzacja: ${TIP_SUB[info.subscription] || info.subscription}`),
+    head.append(node(html`<div class="sheet-tip">Autoryzacja: ${TIP_SUB[info.subscription] || info.subscription}</div>`),
       ...tipResources(info).map((el) => (el.classList.add("sheet-tip"), el)));
     // Zwykłe menu urosło o dopisane wiersze – dalej w całości na ekranie.
     const menu = head.closest(".popup.root");
@@ -1220,7 +1217,7 @@ async function showTip(c, el) {
     values: { name: info.name, jid: info.jid, state: c.availability, "state-name": stateName(c.availability),
       "status-text": c.status || "", subscription: TIP_SUB[info.subscription] || info.subscription },
     slots: {
-      status: [c.status ? h("div", { class: "tip-status" }, c.status) : null, tuneTip(c.tune)],
+      status: [c.status ? node(html`<div class="tip-status">${c.status}</div>`) : null, tuneTip(c.tune)],
       resources: tipResources(info),
     },
     cls: "tooltip",
@@ -1487,9 +1484,9 @@ function openSort() {
 }
 
 function renderSort() {
-  const list = (ul, items, label, which) => ul.replaceChildren(...items.map((it, i) =>
-    h("li", { class: i === sortDraft.pick[which] ? "picked" : null,
-      onclick: () => { sortDraft.pick[which] = i; renderSort(); } }, label(it))));
+  const pick = (which, i) => { sortDraft.pick[which] = i; renderSort(); };
+  const list = (ul, items, label, which) => draw(items.map((it, i) => html`<li
+    class=${i === sortDraft.pick[which] ? "picked" : nothing} @click=${() => pick(which, i)}>${label(it)}</li>`), ul);
   list($("#sort-keys"), sortDraft.sort, (k) => SORT_NAMES[k] || k, "keys");
   list($("#sort-groups"), sortDraft.order, (g) => g, "groups");
 }
@@ -1579,11 +1576,9 @@ function sortLayer() {
     groupList.update(order);
     save({ group_order: order });
   }
-  M.layer({ title: "Sortowanie", cls: "m-sort", parts: [
-    h("h2", { class: "m-section" }, "Sortuj kontakty według"), keyList.el,
-    h("h2", { class: "m-section" }, "Kolejność grup"), groupList.el,
-    M.primary({ label: "Dodaj grupę…", icon: "group-add", run: addGroup }),
-  ] });
+  const head = (text) => node(html`<h2 class="m-section">${text}</h2>`);
+  M.layer({ title: "Sortowanie", cls: "m-sort", parts: [head("Sortuj kontakty według"), keyList.el, head("Kolejność grup"), groupList.el,
+    M.primary({ label: "Dodaj grupę…", icon: "group-add", run: addGroup })] });
 }
 
 // ------------------------------------------------------------------ szukajka
@@ -1730,28 +1725,27 @@ function openCompact() {
     m.items.hidden = false;
     into.append(m.items);
   };
-  host.replaceChildren();
+  host.replaceChildren(); // przenoszone listy paska menu (gotowe elementy), nie Lit
   // Nowy interfejs telefonu w wyglądzie systemowym – zawsze sekcje rozwijane w miejscu (decyzja użytkownika
   // 2026-12-10); skórki wybierają układ same (`skin.compact_menu`).
-  const html = document.documentElement;
-  const sections = html.dataset.hkCompactMenu === "submenus"
-    || (Hejka.touch.modern() && html.dataset.hkAppearance === "system");
+  const root = document.documentElement;
+  const sections = root.dataset.hkCompactMenu === "submenus"
+    || (Hejka.touch.modern() && root.dataset.hkAppearance === "system");
   if (sections) {
     tabs.hidden = true;
-    tabs.replaceChildren();
+    draw(nothing, tabs);
     const [first, ...rest] = menus;
     take(first, host);
-    const hr = h("hr");
+    const hr = node(html`<hr>`);
     host.append(hr);
     compact.extra.push(hr);
     for (const m of rest) {
-      const head = h("button", { type: "button", role: "menuitem", class: "has-sub" }, m.title);
-      const wrap = h("div", { class: "sub-menu" }, head);
-      head.addEventListener("click", (ev) => {
+      const open = (ev) => {
         ev.stopPropagation();
         wrap.classList.toggle("open");
         placeSubMenu(wrap);
-      });
+      };
+      const wrap = node(html`<div class="sub-menu"><button type="button" role="menuitem" class="has-sub" @click=${open}>${m.title}</button></div>`);
       wrap.addEventListener("mouseenter", () => placeSubMenu(wrap));
       host.append(wrap);
       compact.extra.push(wrap);
@@ -1769,8 +1763,8 @@ function openCompact() {
         b.setAttribute("aria-selected", String(j === i));
       });
     };
-    tabs.replaceChildren(...menus.map((m, i) => h("button", { type: "button", role: "tab",
-      onclick: (ev) => { ev.stopPropagation(); show(i); } }, m.title)));
+    draw(menus.map((m, i) => html`<button type="button" role="tab"
+      @click=${(ev) => { ev.stopPropagation(); show(i); }}>${m.title}</button>`), tabs);
     show(0);
   }
   renderFavoriteRooms();
@@ -1817,19 +1811,17 @@ function sheetHead() {
     : jabber.length ? combinedState(jabber) : combinedState();
   const avatar = Hejka.avatarNode(first ? first.jid : "", "avatar sheet-avatar");
   const net = a && Hejka.protocolOf(a.jid);
-  return Hejka.touch.still(h("div", { class: "sheet-head me-sheet-head" },
-    h("span", { class: "sheet-avatar-box" }, avatar, Hejka.stateDot(state, first ? first.jid : "")),
-    h("div", { class: "sheet-title" },
-      h("div", { class: "sheet-name" }, net ? sheetAccountName(a) : first ? first.jid.split("@")[0] : "Ja"),
-      h("div", { class: "sheet-sub" },
-        [state === "connecting" ? "Łączenie…" : stateName(state), first ? first.jid : ""].filter(Boolean).join(" · ")),
-      h("div", { class: "sheet-desc" }, (a ? a.status : view.overview.status) || "")),
-    h("button", { type: "button", class: "sheet-edit", "data-icon": "edit", title: "Zmień opis…", "aria-label": "Zmień opis…",
-      onclick: (ev) => {
-        ev.stopPropagation();
-        closeMenus();
-        changeStatus(a || undefined);
-      } })));
+  const edit = (ev) => {
+    ev.stopPropagation();
+    closeMenus();
+    changeStatus(a || undefined);
+  };
+  return Hejka.touch.still(node(html`<div class="sheet-head me-sheet-head">
+    <span class="sheet-avatar-box">${avatar}${Hejka.stateDot(state, first ? first.jid : "")}</span>
+    <div class="sheet-title"><div class="sheet-name">${net ? sheetAccountName(a) : first ? first.jid.split("@")[0] : "Ja"}</div>
+      <div class="sheet-sub">${[state === "connecting" ? "Łączenie…" : stateName(state), first ? first.jid : ""].filter(Boolean).join(" · ")}</div>
+      <div class="sheet-desc">${(a ? a.status : view.overview.status) || ""}</div></div>
+    <button type="button" class="sheet-edit" data-icon="edit" title="Zmień opis…" aria-label="Zmień opis…" @click=${edit}></button></div>`));
 }
 
 /** Rząd stanów (jedno dotknięcie zmienia stan) i – przy kilku kontach – wybór konta, którego dotyczy;
@@ -1839,20 +1831,21 @@ function sheetStates(rebuild) {
   const a = sheetTarget();
   const p = a && Hejka.protocolOf(a.jid);
   const own = a ? (a.conn.state === "online" ? a.own : "unavailable") : view.overview.own;
-  const row = h("div", { class: "sheet-states", role: "group", "aria-label": "Stan" },
-    (p ? netStates(p) : STATES).filter(Boolean).map(([s, label]) => h("button", { type: "button",
-      class: own === s ? "active" : null, title: label, "aria-label": label, "aria-pressed": String(own === s),
-      onclick: (ev) => {
-        ev.stopPropagation();
-        closeMenus();
-        if (a) setAccountPresence(a, s, a.status); else setPresence(s, view.overview.status);
-      } }, Hejka.stateDot(s, a ? a.jid : "", { "aria-hidden": "true" }))));
-  if (accounts.length < 2) return [row];
-  const chip = (id, label) => h("button", { type: "button", class: sheetAccount === id ? "active" : null,
-    "aria-pressed": String(sheetAccount === id),
-    onclick: (ev) => { ev.stopPropagation(); sheetAccount = id; rebuild(); } }, label);
-  return [h("div", { class: "sheet-accounts", role: "group", "aria-label": "Konto" },
-    chip(null, "Wszystkie konta"), accounts.map((x) => chip(x.id, sheetAccountName(x)))), row];
+  const set = (ev, s) => {
+    ev.stopPropagation();
+    closeMenus();
+    if (a) setAccountPresence(a, s, a.status); else setPresence(s, view.overview.status);
+  };
+  const row = html`<div class="sheet-states" role="group" aria-label="Stan">${
+    (p ? netStates(p) : STATES).filter(Boolean).map(([s, label]) => html`<button type="button" class=${own === s ? "active" : nothing}
+      title=${label} aria-label=${label} aria-pressed=${String(own === s)}
+      @click=${(ev) => set(ev, s)}>${Hejka.stateDot(s, a ? a.jid : "", { "aria-hidden": "true" })}</button>`)}</div>`;
+  if (accounts.length < 2) return row;
+  const chip = (id, label) => html`<button type="button" class=${sheetAccount === id ? "active" : nothing}
+    aria-pressed=${String(sheetAccount === id)}
+    @click=${(ev) => { ev.stopPropagation(); sheetAccount = id; rebuild(); }}>${label}</button>`;
+  return html`<div class="sheet-accounts" role="group" aria-label="Konto">${chip(null, "Wszystkie konta")}${
+    accounts.map((x) => chip(x.id, sheetAccountName(x)))}</div>${row}`;
 }
 
 /** Polecenia sieci konta, którego dotyczy arkusz (jak w menu ikony sieci): „Zmień awatar…” (funkcja `avatar`)
@@ -1860,28 +1853,28 @@ function sheetStates(rebuild) {
 function sheetNet() {
   const a = sheetTarget();
   const p = a && Hejka.protocolOf(a.jid);
-  if (!p) return [];
+  if (!p) return nothing;
   const items = [
     ...(Hejka.hasFeature(p, "avatar") ? [{ label: "Zmień awatar…",
       action: () => invoke("open_avatar_editor", { account: a.id }).catch(err) }] : []),
     ...netCommands(p).flatMap((it) => it.sub || [it]),
     { label: `Ustawienia ${p.name}…`, action: () => invoke("open_plugin_settings", { id: p.id }).catch(err) },
   ];
-  return [h("div", { class: "sheet-net", role: "group", "aria-label": `Polecenia sieci ${p.name}` },
-    items.map((it) => h("button", { type: "button", onclick: (ev) => {
-      ev.stopPropagation();
-      closeMenus();
-      it.action();
-    } }, it.img ? h("img", { class: "menu-img", src: Hejka.iconUrl(it.img), alt: "" }) : null, it.label)))];
+  const run = (ev, it) => {
+    ev.stopPropagation();
+    closeMenus();
+    it.action();
+  };
+  return html`<div class="sheet-net" role="group" aria-label=${`Polecenia sieci ${p.name}`}>${items.map((it) => html`<button type="button"
+    @click=${(ev) => run(ev, it)}>${it.img ? html`<img class="menu-img" src=${Hejka.iconUrl(it.img)} alt="">` : nothing}${it.label}</button>`)}</div>`;
 }
 
 /** Szybkie polecenia arkusza menu – te same akcje (`data-action`) co w pasku menu. */
 function sheetQuick() {
-  const q = (action, icon, label) => h("button", { type: "button", "data-action": action },
-    h("span", { class: "quick-icon", "data-icon": icon, "aria-hidden": "true" }), h("span", { class: "quick-label" }, label));
-  return h("div", { class: "sheet-quick" },
-    q("message-to", "message", "Nowa rozmowa"), q("add-contact", "contact-add", "Dodaj kontakt"),
-    q("seek", "search", "Szukaj"), q("room-join", "rooms", "Dołącz do pokoju"));
+  const q = (action, icon, label) => html`<button type="button" data-action=${action}><span class="quick-icon" data-icon=${icon}
+    aria-hidden="true"></span><span class="quick-label">${label}</span></button>`;
+  return html`<div class="sheet-quick">${q("message-to", "message", "Nowa rozmowa")}${q("add-contact", "contact-add", "Dodaj kontakt")}${
+    q("seek", "search", "Szukaj")}${q("room-join", "rooms", "Dołącz do pokoju")}</div>`;
 }
 
 function compactSheet(box) {
@@ -1890,8 +1883,8 @@ function compactSheet(box) {
   box.before(compact.mark);
   box.style.left = "";
   box.style.top = "";
-  const top = h("div", { class: "sheet-top" });
-  const fill = () => top.replaceChildren(sheetHead(), ...sheetStates(fill), ...sheetNet(), sheetQuick());
+  const top = node(html`<div class="sheet-top"></div>`);
+  const fill = () => draw(html`${sheetHead()}${sheetStates(fill)}${sheetNet()}${sheetQuick()}`, top);
   fill();
   // Arkusz zamknięty sam (tło, uchwyt, Wstecz, inny arkusz) – menu wraca na miejsce jak przy closeMenus.
   const sh = Hejka.sheet({ cls: "menu-sheet", label: "Menu", parts: [top, box],
@@ -1909,9 +1902,9 @@ function warmSheet() {
     || document.querySelector(".sheet-layer, .menu.open, dialog[open]")) return;
   const menu = $("#compact-menu").cloneNode(true);
   menu.hidden = false;
-  const layer = h("div", { class: "sheet-layer", "aria-hidden": "true" }, h("div", { class: "sheet-scrim" }),
-    h("div", { class: "touch-sheet menu-sheet" }, h("div", { class: "sheet-handle" }),
-      h("div", { class: "sheet-body" }, sheetHead(), ...sheetStates(() => {}), sheetQuick(), menu)));
+  const layer = node(html`<div class="sheet-layer" aria-hidden="true"><div class="sheet-scrim"></div>
+    <div class="touch-sheet menu-sheet"><div class="sheet-handle"></div>
+      <div class="sheet-body">${sheetHead()}${sheetStates(() => {})}${sheetQuick()}${menu}</div></div></div>`);
   layer.inert = true;
   Object.assign(layer.style, { opacity: "0.01", pointerEvents: "none" });
   document.body.append(layer);
@@ -1921,23 +1914,19 @@ setTimeout(() => (window.requestIdleCallback || setTimeout)(warmSheet), 4000);
 
 /** Dolny pasek widoków (wariant B) albo przycisk menu z nazwą konta u góry (wariant A), lupa. */
 function touchLayout() {
-  const html = document.documentElement;
   const modern = Hejka.touch.modern();
-  const bottom = modern && html.dataset.hkTouchBar === "bottom";
+  const bottom = modern && document.documentElement.dataset.hkTouchBar === "bottom";
   let nav = $("#touch-nav");
   if (bottom && !nav) {
-    const item = (tab, icon, label) => h("button", { type: "button", class: "touch-nav-item", dataset: { tab },
-      "aria-label": label, onclick: (ev) => { ev.stopPropagation(); closeMenus(); $(`#tabs [data-tab=${tab}]`)?.click(); } },
-    h("span", { class: "touch-nav-pill" }, h("img", { src: `icons/${icon}.svg`, alt: "", "data-hk-icon": icon }),
-      tab === "events" ? h("span", { class: "view-badge", hidden: true }) : null),
-    h("span", { class: "touch-nav-label" }, label));
-    const menu = h("button", { type: "button", class: "touch-nav-item touch-nav-menu", "aria-label": "Menu",
-      "aria-haspopup": "true", onclick: (ev) => { ev.stopPropagation(); if (compact.open) closeMenus(); else openCompact(); } },
-    h("span", { class: "touch-nav-pill" }, h("span", { class: "status-dot", dataset: { status: "unavailable" } })),
-    h("span", { class: "touch-nav-label" }, "Menu"));
-    nav = h("nav", { id: "touch-nav", "aria-label": "Widok" }, menu,
-      item("contacts", "view-contacts", "Kontakty"), item("rooms", "view-rooms", "Czaty"),
-      item("events", "view-notifications", "Powiadomienia"));
+    const go = (ev, tab) => { ev.stopPropagation(); closeMenus(); $(`#tabs [data-tab=${tab}]`)?.click(); };
+    const item = (tab, icon, label) => html`<button type="button" class="touch-nav-item" data-tab=${tab} aria-label=${label}
+      @click=${(ev) => go(ev, tab)}><span class="touch-nav-pill"><img src=${`icons/${icon}.svg`} alt="" data-hk-icon=${icon}>${
+      tab === "events" ? html`<span class="view-badge" hidden></span>` : nothing}</span><span class="touch-nav-label">${label}</span></button>`;
+    const menu = (ev) => { ev.stopPropagation(); if (compact.open) closeMenus(); else openCompact(); };
+    nav = node(html`<nav id="touch-nav" aria-label="Widok"><button type="button" class="touch-nav-item touch-nav-menu" aria-label="Menu"
+      aria-haspopup="true" @click=${menu}><span class="touch-nav-pill"><span class="status-dot" data-status="unavailable"></span></span><span
+      class="touch-nav-label">Menu</span></button>${item("contacts", "view-contacts", "Kontakty")}${
+      item("rooms", "view-rooms", "Czaty")}${item("events", "view-notifications", "Powiadomienia")}</nav>`);
     document.body.append(nav);
     Hejka.touch.flick(nav, { page: beginPage, follow: currentPane });
     Hejka.refreshIcons();
@@ -1947,8 +1936,8 @@ function touchLayout() {
   // Lupa (szukajka listy): na górnym pasku „Ja” (wariant B) albo na pasku widoków (wariant A).
   let lupa = $("#touch-search");
   if (modern) {
-    lupa ||= h("button", { type: "button", id: "touch-search", "data-action": "seek", "data-icon": "search",
-      title: "Znajdź na liście", "aria-label": "Znajdź na liście" });
+    lupa ||= node(html`<button type="button" id="touch-search" data-action="seek" data-icon="search" title="Znajdź na liście"
+      aria-label="Znajdź na liście"></button>`);
     const into = bottom ? $("#me") : $("#tabs");
     if (lupa.parentNode !== into) into.append(lupa);
   } else if (lupa) {
@@ -2101,13 +2090,13 @@ function renderCompactLabel() {
   const label = $("#compact-btn .compact-label");
   if (!label) return;
   if (!Hejka.touch.modern()) {
-    if (label.textContent !== "Menu") label.replaceChildren("Menu");
+    draw(tr("Menu"), label);
     return;
   }
   const jabber = jabberAccounts(view.overview.accounts);
   const all = combinedState();
-  label.replaceChildren(h("span", { class: "compact-name" }, jabber[0] ? jabber[0].jid.split("@")[0] : "Menu"),
-    h("span", { class: "compact-state" }, all === "connecting" ? "Łączenie…" : stateName(all)));
+  draw(html`<span class="compact-name">${jabber[0] ? jabber[0].jid.split("@")[0] : "Menu"}</span><span
+    class="compact-state">${all === "connecting" ? "Łączenie…" : stateName(all)}</span>`, label);
 }
 
 $("#compact-btn").addEventListener("click", (ev) => {
@@ -2204,12 +2193,13 @@ async function renderFavoriteRooms() {
   } catch {
     return;
   }
-  box.replaceChildren(...view.settings.favorite_rooms.map((r) => h("button", { type: "button", role: "menuitem",
-    title: r.room, onclick: (ev) => {
-      ev.stopPropagation();
-      closeMenus();
-      invoke("open_room_join", { target: { account: null, room: r.room, password: "" } }).catch(err);
-    } }, r.name || r.room)));
+  const enter = (ev, r) => {
+    ev.stopPropagation();
+    closeMenus();
+    invoke("open_room_join", { target: { account: null, room: r.room, password: "" } }).catch(err);
+  };
+  draw(view.settings.favorite_rooms.map((r) => html`<button type="button" role="menuitem" title=${r.room}
+    @click=${(ev) => enter(ev, r)}>${r.name || r.room}</button>`), box);
   box.hidden = !view.settings.favorite_rooms.length;
 }
 
@@ -2436,7 +2426,7 @@ async function showOffers() {
           finish(null);
         };
         const boxes = [...form.querySelectorAll("label.check")];
-        const listBox = h("div", { class: "offer-list" });
+        const listBox = node(html`<div class="offer-list"></div>`);
         boxes[0].before(listBox);
         listBox.append(...boxes);
         const ok = form.querySelector("button[type=submit]");
@@ -2478,9 +2468,9 @@ function stopRinging() {
 function showRinging(c) {
   if (ringing && ringing.id === c.id) return;
   stopRinging();
-  const el = h("div", { class: "ring-overlay" }, HejkaRinging.screen(c, (accept) => {
+  const el = node(html`<div class="ring-overlay">${HejkaRinging.screen(c, (accept) => {
     invoke(accept ? "call_accept" : "call_hangup", { id: c.id }).catch(err).finally(stopRinging);
-  }));
+  })}</div>`);
   document.body.append(el);
   ringing = { id: c.id, el, timer: setInterval(() => invoke("call_current").then((n) => {
     if (!HejkaRinging.isRinging(n) || n.id !== c.id) stopRinging();
