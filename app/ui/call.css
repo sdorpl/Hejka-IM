@@ -70,20 +70,6 @@ body.call-window { margin: 0; height: 100vh; overflow: hidden; color: var(--hk-f
 .call-volume input { width: 120px; margin: 0; }
 /* Puste miejsce po kamerze (rozmowa głosowa) – przyciski symetryczne. */
 .call-slot { visibility: hidden; }
-
-/* Telefon: widok na całe okno główne, większe przyciski; głośność – przyciskami telefonu. */
-.mobile .call-info .ring-avatar { width: 148px; height: 148px; }
-.mobile .call-info .ring-initial { font-size: 64px; }
-.mobile .call-name { font-size: 26px; }
-.mobile .call-jid, .mobile .call-state { font-size: 15px; }
-.mobile .call-controls { gap: 22px; padding: 16px 16px 36px; }
-.mobile .call-circle { width: 64px; height: 64px; }
-.mobile .call-end .call-circle, .mobile .call-close .call-circle { width: 72px; height: 72px; }
-.mobile .call-button { width: 84px; }
-.mobile .call-button { font-size: 13px; }
-.mobile .call-volume { display: none; }
-.mobile .call-top { max-width: calc(100% - 160px); }
-.mobile #local-video, .mobile #local-frame { width: 30%; min-width: 0; max-width: 140px; aspect-ratio: 3 / 4; }
 /* Propozycja zapasowego serwera TURN po nieudanym połączeniu (zgoda użytkownika). */
 .call-retry { margin: 0 20px 8px; color: var(--hk-muted); font-size: 13px; text-align: center; }
 .call-retry b { color: var(--hk-fg); }

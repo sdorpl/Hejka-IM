@@ -13,6 +13,3 @@ body.omemo-window { display: flex; flex-direction: column; padding: 8px; gap: 8p
 .omemo-list li.verified .omemo-meta { color: inherit; font-weight: bold; }
 .omemo-list li .button.on { font-weight: bold; }
 #bar { display: flex; justify-content: flex-end; gap: 6px; }
-
-/* Telefon: przyciski ≥ 44 px. */
-html.mobile .omemo-list li .button, html.mobile #bar .button { min-height: 44px; flex: 1 1 0; }

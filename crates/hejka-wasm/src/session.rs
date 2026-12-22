@@ -718,7 +718,7 @@ impl Session {
             if let Some(host) = &self.cfg.host
                 && let Err(e) = host.notify(&title, &text)
             {
-                eprintln!("wtyczka {}: notify: {e}", self.cfg.plugin);
+                hejka_core::plugin_log::push(&self.cfg.plugin, &format!("notify: {e}"));
             }
         }
     }
@@ -898,11 +898,13 @@ impl Session {
                             .or_else(|| msg.get("type"))
                             .and_then(Value::as_str)
                             .unwrap_or("?");
-                        eprintln!(
-                            "hejka-wasm: wolna obsługa zdarzenia „{ev}” w „{}”: {} ms, {} akcji",
-                            self.cfg.name,
-                            elapsed.as_millis(),
-                            actions.len()
+                        hejka_core::plugin_log::push(
+                            &self.cfg.plugin,
+                            &format!(
+                                "wolna obsługa zdarzenia „{ev}”: {} ms, {} akcji",
+                                elapsed.as_millis(),
+                                actions.len()
+                            ),
                         );
                     }
                     for a in actions {
@@ -1238,7 +1240,10 @@ impl Session {
                         self.event("dialog-reply", reply)
                     }
                     Err(e) => {
-                        eprintln!("wtyczka {}: dialog-reply: {e}", self.cfg.plugin);
+                        hejka_core::plugin_log::push(
+                            &self.cfg.plugin,
+                            &format!("dialog-reply: {e}"),
+                        );
                         return;
                     }
                 }
@@ -1630,7 +1635,7 @@ impl Session {
         let args = a.get("args").unwrap_or(&empty);
         if let Err(e) = self.run_action(name, args) {
             // Zła akcja nie zatrzymuje sesji – trafia do dziennika.
-            eprintln!("wtyczka {}: akcja {name}: {e}", self.cfg.plugin);
+            hejka_core::plugin_log::push(&self.cfg.plugin, &format!("akcja {name}: {e}"));
             self.action_refused(name, args, &e);
         }
     }
@@ -1785,7 +1790,7 @@ impl Session {
                     _ if !self.v3() => Vec::new(),
                     Ok(l) => l,
                     Err(e) => {
-                        eprintln!("wtyczka {}: {e}", self.cfg.plugin);
+                        hejka_core::plugin_log::push(&self.cfg.plugin, &e.to_string());
                         Vec::new()
                     }
                 };
@@ -1818,10 +1823,11 @@ impl Session {
             "error" => {
                 let text = reason(args, "text");
                 if !text.is_empty() {
+                    hejka_core::plugin_log::push(&self.cfg.plugin, &format!("błąd: {text}"));
                     self.emit(Event::Error(text));
                 }
             }
-            "log" => eprintln!("wtyczka {}: {}", self.cfg.plugin, reason(args, "text")),
+            "log" => hejka_core::plugin_log::push(&self.cfg.plugin, &reason(args, "text")),
             other if self.v2() => return self.action_v2(other, args),
             other => return Err(format!("nieznana akcja „{other}”")),
         }

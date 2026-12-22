@@ -134,8 +134,8 @@ Sprawdzenie dodatku Discord 1.17.0/1.17.1 na emulatorze z programem 0.9.8 (szcze
   2026-12-22 w oknie na Linuksie: GG 3.23.0 → 3.26.0 na serwerze testowym.
 - ✅ Najwyżej 4 widoki wtyczki naraz (`MAX_VIEWS`): piąty się nie otwierał bez komunikatu – od 0.9.20 zamyka się
   najstarszy widok, a wtyczka dostaje `view-closed` (B6 w „Widokach dodatków 2”, 1b69cd0).
-- ☐ Dziennik wtyczki na Androidzie tylko w logcat (`RustStdoutStderr`) – brak podglądu w programie utrudnia
-  szukanie cichych błędów (np. „Zapisane wiadomości” Discorda).
+- ✅ Dziennik wtyczki w programie (2026-12-22): karta „Dziennik” na stronie wtyczki sieci (także na telefonie) zamiast
+  samego logcat; wpisy wtyczki, jej błędy i start sesji. API wtyczek bez zmian.
 
 ### Podgląd kolorystyki skórki na żywo (od 0.9.9) ✅
 

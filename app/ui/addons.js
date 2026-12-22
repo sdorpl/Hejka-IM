@@ -152,7 +152,53 @@ function pluginPage(a, p) {
       ${list("Rozszerzenia XMPP", a.xmpp)}
       ${list("Polecenia w oknach", elsewhere.map((c) => `${c.label} (${PLACES[c.place]})`))}
     </details>
+    ${logCard(a)}
     ${a.ui ? contractCard(a) : nothing}`;
+}
+
+// Dziennik wtyczki: wpisy z rdzenia od startu programu. Czytany tylko przy rozwiniętej karcie, co 2 s.
+const journal = { id: null, list: [], timer: 0 };
+const logLine = (e) => `${Hejka.time(e.time)} ${e.text}${e.count > 1 ? ` (×${e.count})` : ""}`;
+function logCard(a) {
+  const list = journal.id === a.id ? journal.list : [];
+  const copy = () => navigator.clipboard.writeText(list.map(logLine).join("\n"))
+    .catch(() => notice(tr("Nie udało się skopiować do schowka")));
+  const clear = () => invoke("plugin_log_clear", { id: a.id }).then(() => readLog(a.id), notice);
+  return html`<details class="card more" id="plugin-log" @toggle=${(ev) => followLog(a.id, ev.currentTarget)}>
+    <summary>${tr("Dziennik")}</summary>
+    ${list.length ? html`<ol class="log" tabindex="0" aria-label=${tr("Dziennik wtyczki")}>${
+      repeat(list, (e) => e.id, (e) => html`<li>${logLine(e)}</li>`)}</ol>
+      <div class="meta">${tr("Przed wysłaniem komuś sprawdź, czy wpisy nie zawierają adresów ani treści.")}</div>
+      <div class="buttons"><button type="button" class="button" @click=${copy}>${tr("Kopiuj")}</button>
+        <button type="button" class="button" @click=${clear}>${tr("Wyczyść")}</button></div>`
+    : meta(tr("Brak wpisów od uruchomienia programu."))}
+  </details>`;
+}
+
+async function readLog(id) {
+  const box = $("#plugin-log .log");
+  const atEnd = !box || box.scrollHeight - box.scrollTop - box.clientHeight < 30;
+  const list = await invoke("plugin_log", { id });
+  const same = journal.id === id && list.length === journal.list.length
+    && list.every((e, i) => e.id === journal.list[i].id && e.count === journal.list[i].count);
+  if (same || id !== view.picked) return;
+  journal.id = id;
+  journal.list = list;
+  render();
+  const now = $("#plugin-log .log");
+  if (now && atEnd) now.scrollTop = now.scrollHeight;
+}
+
+function followLog(id, el) {
+  clearInterval(journal.timer);
+  if (!el.open) return;
+  const tick = () => {
+    // Inna strona (klucz w `render` tworzy nową kartę) albo zamknięta – koniec czytania.
+    if (!el.isConnected || !el.open) { clearInterval(journal.timer); return; }
+    if (!document.hidden && el.offsetParent) readLog(id).catch(() => clearInterval(journal.timer));
+  };
+  journal.timer = setInterval(tick, 2000);
+  readLog(id).catch(notice);
 }
 
 const VAR_TYPES = { color: "kolor", length: "długość", number: "liczba", font: "czcionka", image: "obrazek" };

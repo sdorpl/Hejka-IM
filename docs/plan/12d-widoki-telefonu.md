@@ -196,8 +196,10 @@ domyślnymi w `skin-contract.json`. Każde okno – funkcja `mobileLayout()` w s
     zastąpiła (okno „#k1” zamiast „Konferencja …” – scenariusz `siec-wtyczki`); teraz `roomHeadName`.
   - ✅ M3.9 Pasy pod paskiem stanu i nawigacji w kolorze góry i dołu widoku, ikony jasne/ciemne według tła
     (`system_bars`, `MainActivity.setBarColors`; test `bar_colors_only_hex_rgb`); bez nowego interfejsu – motyw.
-- ☐ **R7 – sprzątanie:** reguły `.mobile` z plików okien do `mobile.css`, skórki przykładowe na telefonie, test
-  na telefonie ARM.
+- ◐ **R7 – sprzątanie:** ✅ reguły telefonu z plików okien w `mobile.css` (2026-12-22; wyliczone style okien przed
+  i po bez różnic; w `main.css` zostały reguły wspólne, bo nie każde okno wczytuje `mobile.css`), ✅ skórki
+  przykładowe w układzie telefonu na komputerze (poprawiony kontrast pasków i zakładek „Różanej” 2.2);
+  ☐ test na telefonie ARM.
 - **Kolejność:** M1 → domyślne ustawienia → R0 → R1 → R2 → R3 → R4 → R5 → R6 → R7; M3 równolegle po R0. Po każdym
   etapie zrzuty zmienionych okien i test na emulatorze (`-gpu host`, kopia `pl.hejka.im.test`, serwer testowy).
 - ✅ **R8 – szablony Lit i jeden moduł widoków** (zlecenie użytkownika 2026-12-19; wydane od 0.9.17):

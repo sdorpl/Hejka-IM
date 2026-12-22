@@ -3055,11 +3055,19 @@ i odrzucania zaproszeń z tej strony wzoru program nie ma.
 - Nagłówek pokoju (nowy widok rozmowy, wszędzie – 2026-12-17): nazwa pokoju z ulubionych, a bez niej – z serwera
   (disco#info pokoju, tożsamość „conference”, jedno zapytanie na pokój i okno), ta sama nazwa na karcie; do
   odpowiedzi i gdy nazwa to sam adres – „#adres” (karta – nazwa rozmowy) jak dotąd.
+- Dziennik wtyczki (2026-12-22): karta „Dziennik” na stronie wtyczki z modułem WASM w oknie Dodatki, zwinięta. Wpisy
+  akcji `log`, błędy (`error`), start i nieudany start sesji, zbyt długa obsługa zdarzenia. Trzymane tylko w pamięci
+  (`hejka_core::plugin_log`): do 200 wpisów na wtyczkę i 500 znaków na wpis, powtórzenia liczone w jednym wierszu;
+  znikają po zamknięciu programu i po usunięciu wtyczki. Otwarta karta odświeża się co 2 s; „Kopiuj” i „Wyczyść”.
+  Treść pisze autor wtyczki, więc obok jest prośba o sprawdzenie jej przed wysłaniem komuś. Wpisy idą też jak dotąd
+  na standardowe wyjście błędów (Android: logcat).
 - Układ telefonu okien (etap 12d R0, 2026-12-17 – fundament przepisania okien komputerowych; tylko nowy interfejs):
   - Wspólne komponenty w `app/ui/mobile.js` i `mobile.css` (`Hejka.m`), czynne tylko pod `html.touch-modern`;
     okno, które je ma, buduje z nich swój układ w funkcji `mobileLayout()` z tych samych danych i akcji (logika
     okna zostaje jedna), a jego układ komputerowy znika (`body.m-built`). Na komputerze i w domyślnym interfejsie
     telefonu okna bez zmian; włączenie nowego interfejsu przy otwartym oknie buduje układ od razu.
+  - Reguły telefonu okien (`.mobile`, `.touch-modern`) są w `mobile.css`, w sekcji na okno, a nie w arkuszu okna
+    (R7, 2026-12-22); ogólne selektory zawęża `:where([data-hk-window="…"])`, które nie zmienia ich wagi.
   - Pasek widoku w oknie (K0): „‹”, tytuł bieżącego poziomu, do dwóch akcji ikonowych, „⋮” z resztą poleceń
     (arkusz akcji), lupa z polem szukania na żądanie. Okno z takim paskiem zgłasza go oknu głównemu (`ownBar`),
     które chowa wtedy swój pasek widoku – bez dwóch „‹” jeden nad drugim.

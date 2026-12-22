@@ -469,6 +469,8 @@ pub fn run() {
             plugins::plugin_links,
             plugins::plugin_upload_forms,
             plugins::plugin_list,
+            plugins::plugin_log,
+            plugins::plugin_log_clear,
             protocols::protocol_list,
             protocols::protocol_link_open,
             protocols::protocol_room_create,

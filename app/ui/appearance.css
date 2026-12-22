@@ -38,5 +38,3 @@ body.appearance-window { display: flex; flex-direction: column; gap: 8px; paddin
   .sliders label { grid-template-columns: 1fr 40px; }
   .sliders input { grid-column: 1 / -1; grid-row: 2; }
 }
-.mobile #bar .button { min-height: 40px; }
-.mobile .sliders input { min-height: 36px; }

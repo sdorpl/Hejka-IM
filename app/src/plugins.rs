@@ -325,7 +325,7 @@ pub fn view_ui(lib: &Library, id: &str) -> Option<std::sync::Arc<hejka_core::plu
     match lib.plugin_ui(id) {
         Ok(ui) => ui.map(|u| std::sync::Arc::new(u.view_ui())),
         Err(e) => {
-            eprintln!("Hejka IM: wtyczka {id}: {e}");
+            hejka_core::plugin_log::push(id, &e.to_string());
             None
         }
     }
@@ -917,6 +917,7 @@ impl Plugins {
         self.save(&next)?;
         *store = next;
         lock(&self.runtime).remove(id);
+        hejka_core::plugin_log::clear(id);
         self.clear_runtime_ui(id);
         Ok(())
     }
@@ -2211,7 +2212,7 @@ impl hejka_wasm::PluginHost for ProtocolHost {
         let (app, id) = (self.app.clone(), self.id.clone());
         tauri::async_runtime::spawn(async move {
             if let Err(e) = execute(&app, &id, action).await {
-                eprintln!("Hejka IM: wtyczka {id}: {e}");
+                hejka_core::plugin_log::push(&id, &e.to_string());
             }
         });
         Ok(())
@@ -2347,7 +2348,7 @@ impl hejka_wasm::PluginHost for ProtocolHost {
         let (app, id) = (self.app.clone(), self.id.clone());
         tauri::async_runtime::spawn(async move {
             if let Err(e) = open_window(&app, &id, target).await {
-                eprintln!("Hejka IM: wtyczka {id}: okno: {e}");
+                hejka_core::plugin_log::push(&id, &format!("okno: {e}"));
             }
         });
         Ok(())
@@ -3515,7 +3516,7 @@ pub fn plugin_report(
         }
     }
     if matches!(state, RunState::Error | RunState::Failed) && !message.is_empty() {
-        eprintln!("Hejka IM: wtyczka {id}: {message}");
+        hejka_core::plugin_log::push(&id, &message);
     }
     lock(&plugins.runtime).insert(id, Runtime { state, message });
     let _ = app.emit("plugins-state", ());
@@ -3616,7 +3617,7 @@ fn window_action(app: &AppHandle, id: &str, name: &str, args: &Value) -> Result<
 /// Widok zamknięty z powodu limitu – wtyczka dostaje `view-closed`.
 fn view_dropped(app: &AppHandle, id: &str, dropped: Option<String>) {
     if let Some(view) = dropped {
-        eprintln!("Hejka IM: wtyczka {id}: za dużo widoków naraz – zamknięto „{view}”");
+        hejka_core::plugin_log::push(id, &format!("za dużo widoków naraz – zamknięto „{view}”"));
         emit_event(
             app,
             vec![id.to_owned()],
@@ -3647,7 +3648,7 @@ fn open_placeholder(app: &AppHandle, id: &str, opens: &hejka_theme::plugin::Open
         });
     match r {
         Ok(dropped) => view_dropped(app, id, dropped),
-        Err(e) => eprintln!("Hejka IM: wtyczka {id}: opens: {e}"),
+        Err(e) => hejka_core::plugin_log::push(id, &format!("opens: {e}")),
     }
 }
 
@@ -3692,7 +3693,7 @@ pub fn window_event(app: &AppHandle, id: &str, name: &str, data: &Value) {
             }
             emit_event(app, vec![id.to_owned()], event, ev);
         }
-        Err(e) => eprintln!("Hejka IM: wtyczka {id}: {event}: {e}"),
+        Err(e) => hejka_core::plugin_log::push(id, &format!("{event}: {e}")),
     }
     // `keep`: okno czeka na następne najwyżej [`KEEP_WAIT`] – potem program je zamyka.
     if let Some(n) = wait {
@@ -3959,7 +3960,7 @@ async fn execute(app: &AppHandle, id: &str, action: Action) -> Result<Value, Str
             Ok(Value::Null)
         }
         Action::Log { text } => {
-            eprintln!("Hejka IM: wtyczka {id}: {text}");
+            hejka_core::plugin_log::push(id, &text);
             let mut rt = lock(&plugins.runtime);
             if let Some(r) = rt.get_mut(id) {
                 r.message = text;
@@ -4672,6 +4673,24 @@ pub struct NewsSourceView {
 pub struct PluginsView {
     safe: Option<Safe>,
     plugins: Vec<PluginView>,
+}
+
+/// Dziennik wtyczki (ostatnie wpisy od startu programu) – strona dodatku.
+#[tauri::command]
+pub fn plugin_log(id: String) -> Result<Vec<hejka_core::plugin_log::Entry>, String> {
+    if !is_valid_addon_id(&id) {
+        return Err("Nieprawidłowy identyfikator wtyczki".into());
+    }
+    Ok(hejka_core::plugin_log::entries(&id))
+}
+
+#[tauri::command]
+pub fn plugin_log_clear(id: String) -> Result<(), String> {
+    if !is_valid_addon_id(&id) {
+        return Err("Nieprawidłowy identyfikator wtyczki".into());
+    }
+    hejka_core::plugin_log::clear(&id);
+    Ok(())
 }
 
 #[tauri::command]
