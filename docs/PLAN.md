@@ -1082,8 +1082,9 @@ Sprawdzenie dodatku Discord 1.17.0/1.17.1 na emulatorze z programem 0.9.8 (szcze
 `../Hejka-Discord/docs/PLAN.md`, „Poprawki 1.17.1”).
 - ✅ Nagłówek okien wtyczki (`plugin-view`, zadania) pokazywał adres konta z `\40` zamiast „@” – `Hejka.accountShort`
   (65d974c).
-- ☐ Aktualizacja dodatku z pliku przy działającej wtyczce sieci nie uruchamia jej od nowa – do restartu programu
-  działa stara wersja (Android, 0.9.8).
+- ✅ Aktualizacja dodatku z pliku przy działającej wtyczce sieci nie uruchamiała jej od nowa (Android, 0.9.8) – od
+  0.9.10 konta tej sieci łączą się od nowa na nowym module (`net::reconnect_protocol`, 714da89); sprawdzone
+  2026-12-22 w oknie na Linuksie: GG 3.23.0 → 3.26.0 na serwerze testowym.
 - ✅ Najwyżej 4 widoki wtyczki naraz (`MAX_VIEWS`): piąty się nie otwierał bez komunikatu – od 0.9.20 zamyka się
   najstarszy widok, a wtyczka dostaje `view-closed` (B6 w „Widokach dodatków 2”, 1b69cd0).
 - ☐ Dziennik wtyczki na Androidzie tylko w logcat (`RustStdoutStderr`) – brak podglądu w programie utrudnia
