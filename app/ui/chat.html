@@ -19,6 +19,7 @@
   <script src="common.js" defer></script>
   <script src="mobile.js" defer></script>
   <script src="chat-reactions.js" defer></script>
+  <script src="chat-drawer.js" defer></script>
   <script src="chat.js" defer></script>
   <script src="chat-find.js" defer></script>
   <script src="chat-quick.js" defer></script>
@@ -28,7 +29,7 @@
   <!-- Nagłówek rozmowy (etap 12c): rozmówca albo pokój, sieć, stan i akcje; „‹” i „☰” – tylko telefon. -->
   <header id="conv-head" hidden>
     <button type="button" id="conv-back" class="conv-nav mobile-only" title="Wstecz" aria-label="Wstecz">‹</button>
-    <button type="button" id="conv-context" class="conv-nav" title="Rozmowy, pokoje i kanały" aria-label="Rozmowy, pokoje i kanały">☰</button>
+    <button type="button" id="conv-context" class="conv-nav" title="Rozmowy, pokoje i kanały" aria-label="Rozmowy, pokoje i kanały">☰<span id="conv-context-badge" class="rail-badge" hidden></span></button>
     <span id="conv-avatar"></span>
     <div id="conv-info">
       <div id="conv-title"><span id="conv-name"></span><span id="conv-net"></span></div>

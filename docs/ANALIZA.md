@@ -125,6 +125,14 @@ jak we wzorze, bez żadnej z poniższych zmian poza `/me`.
   wpisów: lista obecnych, którą serwer wysyła zaraz po naszym wejściu (2 s od wejścia – XEP-0045 nie ma znacznika
   końca listy, a program dostaje ją z bufora wejścia), zmiana samego stanu obecnego uczestnika i powrót pod
   nowym pseudonimem po jego zmianie (zostaje wpis „zmienia pseudonim”). Test – `model::room_presence_notices_skip_listing_and_renames`.
+- **Szuflada nowego interfejsu telefonu** (`chat-drawer.js`, od 2026-12-22, decyzja użytkownika – wariant C): służy do
+  przechodzenia między rozmowami wszystkich sieci. Wspólna lista łączy `recent_list`, otwarte zakładki i kanały ze
+  wzmianką: „Nieprzeczytane (n)” i „Ostatnie” (do 30 i wszystkie otwarte), pod nazwą – sieć (z loginem, gdy kont tej
+  sieci jest kilka), serwer i ostatnia wiadomość; niżej „Nowa rozmowa…” i „Dołącz do pokoju…”. Kanały są na liście, gdy
+  są otwarte, niedawne albo ze wzmianką; wyciszone – tylko otwarte (węższa wersja „tylko wzmianki”: stała
+  `DRAWER_CHANNELS`). Szyna jest tylko przy koncie z drzewem kanałów: „Wszystkie rozmowy”, kreska i przestrzenie. Z kanału
+  szuflada otwiera się na drzewie jego przestrzeni, z innych rozmów – na wspólnej liście. „☰” ma licznik nowych
+  w pozostałych rozmowach (kropka – nowe w pokojach bez wzmianki). Stary interfejs telefonu i komputer – bez zmian.
 - **Telefon (B):** nagłówek zastępuje pasek widoku okna listy (`#views[data-top=chat]`), z „‹” (Wstecz – najpierw
   warstwy rozmowy) i – przy kilku rozmowach albo w pokoju – „☰”; w nagłówku tylko Uczestnicy / Wizytówka i „⋯”
   (arkusz od dołu), pozostałe polecenia w „⋯” i menu pokoju. **Szuflada rozmów** (`#context`): szyna kont, gdy
