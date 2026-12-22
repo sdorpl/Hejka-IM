@@ -845,7 +845,7 @@ zależności: własny klient HTTP/1.1 (`hejka-xmpp::http`, tokio + rustls), SHA-
   plik ponad limit nie idzie formą „Plik”. GG 3.19.0 (niewydany): obrazek 1 MiB, plik 100 MiB. ✅ Okna nie stają
   przy wysyłaniu kilku plików (komendy plików poza wątkiem okien, upuszczone pliki w osobnym wątku).
   ☐ Sprawdzenie w działającym programie i na telefonie.
-- ✅ Zdjęcia bez metadanych (po 0.9.12, niewydane, 2026-12-19): każdy wysyłany obrazek (wszystkie sieci i formy
+- ✅ Zdjęcia bez metadanych (2026-12-19, od 0.9.13): każdy wysyłany obrazek (wszystkie sieci i formy
   doręczenia) i własny awatar tracą EXIF (zostaje orientacja), XMP, IPTC i teksty PNG – `hejka_core::strip`,
   w `stage_bytes`. ◐ Drugi obraz doklejony w JPEG (MPF) – bez zmian. ☐ Sprawdzenie zdjęciem z telefonu.
 - ✅ Obrazki doładowywane jak w kliencie GG (program 0.9.11, API wtyczek): wiadomość od razu, w miejscu obrazków
@@ -1084,12 +1084,12 @@ Sprawdzenie dodatku Discord 1.17.0/1.17.1 na emulatorze z programem 0.9.8 (szcze
   (65d974c).
 - ☐ Aktualizacja dodatku z pliku przy działającej wtyczce sieci nie uruchamia jej od nowa – do restartu programu
   działa stara wersja (Android, 0.9.8).
-- ☐ Najwyżej 4 widoki wtyczki naraz (`MAX_VIEWS`): piąty się nie otwiera, a użytkownik nie dostaje komunikatu
-  (tylko dziennik) – komunikat albo zamknięcie najstarszego widoku.
+- ✅ Najwyżej 4 widoki wtyczki naraz (`MAX_VIEWS`): piąty się nie otwierał bez komunikatu – od 0.9.20 zamyka się
+  najstarszy widok, a wtyczka dostaje `view-closed` (B6 w „Widokach dodatków 2”, 1b69cd0).
 - ☐ Dziennik wtyczki na Androidzie tylko w logcat (`RustStdoutStderr`) – brak podglądu w programie utrudnia
   szukanie cichych błędów (np. „Zapisane wiadomości” Discorda).
 
-### Widoki dodatków 2 – okno ustawień serwera, własne okna, szkielety układu i skórki okien wtyczek ☐ (zlecenie użytkownika 2026-12-21)
+### Widoki dodatków 2 – okno ustawień serwera, własne okna, szkielety układu i skórki okien wtyczek ◐ (zlecenie użytkownika 2026-12-21; A–D i E1–E8 ✅ w 0.9.20, zostało E9)
 
 Źródło: makieta nr 1 „Ustawienia serwera” dodatku Discord (`../Hejka-Discord/docs/makiety/ustawienia-serwera/`,
 README – „Potrzeby programu”; wdrożenie po stronie dodatku – `../Hejka-Discord/docs/PLAN.md`, etap 18 „Wdrożenie
@@ -1099,7 +1099,7 @@ pola `options`/`check`/`send`/`multiline`/`description`; 64 bloki, 32 pola, 8 p�
 (`../Hejka-Discord/docs/makiety/ustawienia-serwera-0.9.18/`) pokazuje, co da się zrobić bez zmian – z obejściami
 („✅/⬜” w etykietach list zamiast przełączników, `server-edit` zamiast podstron, adres https zamiast pliku).
 
-**Dodatek Discord (2026-12-21):** okno serwera przeniesione na te widoki – dodatek 1.22.0, gałąź `ui-api` w
+**Dodatek Discord (2026-12-21):** okno serwera przeniesione na te widoki – dodatek 1.22.0 w
 `../Hejka-Discord` (5a5ab30); program przed 0.9.20 dostaje okno z 1.21.0. Niesprawdzone: prawdziwe konto, telefon,
 Windows. Działy pobierają dane po otwarciu (`section`). Własny układ nagłówka
 okna dla skórek – punkt E9.
@@ -1313,7 +1313,7 @@ zmienne, części) → E4 (hooki) → E5, E6 → E7, E8 → D1–D4 (D1 można z
 E7/E8 razem z D). Każda zmiana API – przed wdrożeniem dokładny opis i zgoda użytkownika;
 sprawdzenie zgodności z poprzednim wydaniem programu (nowy dodatek na starym programie i odwrotnie).
 
-### Sieć w całości w dodatku – usunięcie pozostałości GG z programu ☐ (zlecenie użytkownika 2026-12-21)
+### Sieć w całości w dodatku – usunięcie pozostałości GG z programu ◐ (zlecenie użytkownika 2026-12-21; G4, G6–G8 ✅, G1, G5, G10 ◐, G2, G3, G9 ☐)
 
 Cel: program nie ma kodu ani wyglądu „pod GG” – wszystko, co dotyczy sieci GG, jest w dodatku (`../Hejka-GG`),
 a program daje tylko ogólne API, z którego może skorzystać każda sieć. Przegląd z 2026-12-21: protokół, logika
@@ -1324,10 +1324,10 @@ pozostałości – zostają.
 
 **Pozostałości w programie (do usunięcia):**
 
-- ◐ **G1 – okno losowania GG.** (2026-12-21: dodatek GG 3.23.0, gałąź `ui-api` w `../Hejka-GG` – losowanie, sesje
+- ◐ **G1 – okno losowania GG.** (2026-12-21: dodatek GG 3.23.0 – losowanie, sesje
   i prywatność na widokach z kontraktem okien, krótkie pytania zostają w `dialog`; program przed 0.9.20 dostaje okna
-  dialogowe. Zostało przy wydaniu 0.9.20: scenariusz `gg` w `tools/screenshots.sh` ma współrzędne starych okien; potem
-  `busy: "draw"` jak niżej.) Animacja „losowanie” (`busy: "draw"` w `dialog`, CSS `.busy-reel` w `services.css`)
+  dialogowe. Scenariusz `gg` w `tools/screenshots.sh` dostosowany do części telefonu – 79a8b9d, 9d4551a.
+  ☐ Zostało: część telefonu scenariusza i `busy: "draw"` jak niżej.) Animacja „losowanie” (`busy: "draw"` w `dialog`, CSS `.busy-reel` w `services.css`)
   powstała tylko dla GG; w widoku wygląda tak samo, a kafelki biorą kształt awatarów skórki ze zmiennej programu
   `--hk-avatar-radius` (✅ 2026-12-21, API okien wtyczek). Potrzebne (dopisane do „Widoków dodatków 2”):
   - **A13** – pola widoku `range` (dwa suwaki, wartość „od,do”, ta sama walidacja `range_value` co w `dialog`)
@@ -1357,7 +1357,7 @@ pozostałości – zostają.
 
 **Czego jeszcze brakuje dodatkowi do pełnej sieci GG (API dla każdej sieci):**
 
-- ✅ **G4 – wiersze informacji w oknie pokoju** (2026-12-22, gałąź `gg12`, od 0.9.21): akcja `room-notice` (`room`,
+- ✅ **G4 – wiersze informacji w oknie pokoju** (2026-12-22, od 0.9.21): akcja `room-notice` (`room`,
   `text` do 300 znaków, `kind`: `info`, `join`, `leave`, `error`, opcjonalnie `id` uczestnika – wtedy program nie
   dopisuje drugiego wiersza „wchodzi/wychodzi”). Dodatek GG 3.25.0: „X dodaje do konferencji: Y”, „X usuwa
   z konferencji: Y”, odmowa zaproszenia i usunięcia. Testy `api3_room_notice_and_message_kind`, `conference_notices`.
@@ -1366,16 +1366,16 @@ pozostałości – zostają.
   przez uczestników) identyfikatory sieci w `room-message` z przeczytaniem do
   wiadomości, usunięciem i poprawką (jak `chat-read`, `message-deleted`, `correct-message` w rozmowie) – GG
   0xb5/0xb6; sprawdzić, co już dały reakcje w kanałach (0.9.15), i uzupełnić resztę.
-- ✅ **G6 – wizytówka sieci** (2026-12-22, gałąź `gg12`, od 0.9.21): akcja `vcard` przyjmuje obok `card` pola `extra`
+- ✅ **G6 – wizytówka sieci** (2026-12-22, od 0.9.21): akcja `vcard` przyjmuje obok `card` pola `extra`
   (do 16: `id`, `label`, `value`, `editable`; zmienialne wracają w `vcard-set` jako `extra`) i `gallery` (do 16
   zdjęć `url`, `label`, `headers`; pobiera je program z hostów `plugin.http`, do 4 MiB każde) – zakładka „Zdjęcia”
   i powiększenie w oknie „Wizytówka”. Dodatek GG 3.25.0: „O mnie” (własne do zmiany), wiek, płeć, wykształcenie (tylko
   odczyt) i galeria profilu. Testy `api3_vcard_extra_and_gallery`, `services_vcard_gallery`.
-- ✅ **G7 – nietypowe wiadomości** (2026-12-22, gałąź `gg12`, od 0.9.21): `message` z `kind` (`sms`, `system`) i
+- ✅ **G7 – nietypowe wiadomości** (2026-12-22, od 0.9.21): `message` z `kind` (`sms`, `system`) i
   `reply: false` – oznaczenie przy wiadomości, pole pisania wyłączone. Dodatek GG 3.25.0: SMS z telefonu jako rozmowa
   `sms-<numer>` pod nazwą „SMS +<numer>” (pole `nick` – nazwa rozmówcy spoza listy, zgoda użytkownika 2026-12-22);
   `system` w GG nieużywane. Testy `message_without_reply`, `sms_as_a_conversation`.
-- ✅ **G8 – limit odpowiedzi `http-request` z manifestu** (2026-12-22, gałąź `gg12`, od 0.9.21): `"http":
+- ✅ **G8 – limit odpowiedzi `http-request` z manifestu** (2026-12-22, od 0.9.21): `"http":
   {"max_response": N}` na najwyższym poziomie `addon.json` (obok `plugin`, więc starszy program je pomija), wtyczka
   dostaje go w `start` jako `host.http_max`. Odstępstwo: najwyżej 16 MiB zamiast 64, bo odpowiedź idzie do modułu
   w całości (base64 w JSON) i musi się zmieścić w jego pamięci; większe pliki zapisuje `save`. Dwa pobrania ponad
@@ -1383,8 +1383,9 @@ pozostałości – zostają.
 - ☐ **G9 – import i eksport listy kontaktów w formacie sieci:** polecenie z manifestu w „Import/eksport” (`contacts-import`
   z treścią pliku wybranego przez użytkownika, do 4 MiB; `contacts-export` – wtyczka zwraca treść i nazwę pliku,
   program zapisuje atomowo). Lista GG klienta (`.txt`/`.xml`) bez kodu GG w programie.
-- ☐ **G10 – okna dodatku:** strona konta, ustawienia, Premium, Dysk GG, archiwum z serwera i losowanie jako widoki
-  z szablonami i skórkami („Widoki dodatków 2” A–E) zamiast ciągów okien `dialog`.
+- ◐ **G10 – okna dodatku** jako widoki z szablonami i skórkami („Widoki dodatków 2” A–E) zamiast ciągów okien
+  `dialog`: ✅ losowanie, aktywne sesje, prywatność (dodatek 3.23.0, `Hejka-GG/src/views.rs`); ☐ strona konta,
+  ustawienia, Premium, Dysk GG, archiwum z serwera.
 
 **Kolejność:** G3 (same narzędzia, bez API) → A13/A14/B4/E5 i G1 → G2 → G4, G5 → G6–G9 → G10 razem z dalszymi
 punktami „Widoków dodatków 2”. Każda zmiana API – dokładny opis i zgoda użytkownika przed wdrożeniem; nowe pola
@@ -1890,7 +1891,7 @@ rdzeń z `../Hejka-IM`). Scenariusz okna „gg” – gdy jest paczka z `tools/b
   `NS_VIEWED`; bez szablonu – tekst zastępczy o dodaniu, inne tylko w dzienniku; każde raz na sesję. Test
   `general_notifications_from_templates`. ☐ Szablony i słowniki na prawdziwym serwerze (numer testowy).
 
-### Formatowanie wiadomości GG (pogrubienie, kursywa, podkreślenie, kolor) ✅ (zlecenie użytkownika 2026-12-12; dodatek 3.24.0, gałąź `gg12`)
+### Formatowanie wiadomości GG (pogrubienie, kursywa, podkreślenie, kolor) ✅ (zlecenie użytkownika 2026-12-12; dodatek 3.24.0)
 
 - ✅ 2026-12-22: program ma już odcinki formatowania (`styles`), więc dodatek 3.24.0 przekazuje je w obie strony, w rozmowach
   i konferencjach (biblioteka gadu: `richtext::Span`); ustawienie „Pokazuj formatowanie wiadomości GG”.
@@ -2160,9 +2161,9 @@ adresowej telefonu (dane osób trzecich), rejestracja przez SMS w programie (zos
 (`vc.gg.pl` – najwyżej odnośnik), mobilny wariant logowania (obecne działa).
 
 **„GG12” (zlecenie użytkownika 2026-12-22)** – robocza nazwa powyższego rozszerzonego zestawu w bibliotece gadu
-i dodatku; protokół sieci to nadal GG 11. Dodatek 3.24.0 i biblioteka: lokalne gałęzie `gg12`, niescalone; wymaga
+i dodatku; protokół sieci to nadal GG 11. Dodatek 3.24.0 i biblioteka: scalone do `main` 2026-12-22; wymaga
 programu 0.9.10 (starszy nie zna `image-album`; opis paczki sprawdzony rdzeniem 0.9.8, 0.9.10 i 0.9.20).
-Dodatek 3.25.0 (2026-12-22, ta sama gałąź) używa G4, G6, G7 i G8, gdy program je ma (`host.http_max`, od 0.9.21);
+Dodatek 3.25.0 (2026-12-22) używa G4, G6, G7 i G8, gdy program je ma (`host.http_max`, od 0.9.21);
 w starszym działa jak 3.24.0, bez pobierania całej historii.
 
 **Decyzje użytkownika przed startem:** (1) akcja `http-request` w API 3 (krok 0) – zgoda; (2) cofnięcie „✖ awatar
@@ -3677,7 +3678,7 @@ Jeden kod z komputerami; różnice okien w `app/src/platform.rs`, opis budowy i 
   ze stanem kont – „Łączenie…”, „Brak połączenia – ponawianie próby”, „Połączono…”, „Połączono 1 z 2 kont,
   1 ponawia próbę”; treść liczy rdzeń, `platform::background_text`), włączana przez rdzeń, dopóki któreś konto
   łączy się albo jest połączone; pytanie o wyjątek od oszczędzania baterii raz, potem Ustawienia → Ogólne →
-- ◐ **R8 – szablony Lit i jeden moduł widoków** (zlecenie użytkownika 2026-12-19; bez wydania):
+- ◐ **R8 – szablony Lit i jeden moduł widoków** (zlecenie użytkownika 2026-12-19; wydane od 0.9.17):
   - ✅ Nawigacja widoków w jednym pliku `app/ui/views.js`: `HejkaView` (strona – ramka widoku, podmiana API Tauri
     na API okna głównego, tytuł, własny pasek, komunikat po zamknięciu, Wstecz strony, znacznik „Napisz”) i
     `HejkaViews.host` (stos ramek okna głównego, animacje, zapas rozmowy, wiadomości ramek, Wstecz widoku na
@@ -3688,7 +3689,7 @@ Jeden kod z komputerami; różnice okien w `app/src/platform.rs`, opis budowy i 
   - ✅ Lit 3.3.3 (BSD-3-Clause) bez bundlera: `app/ui/vendor/lit-all.min.js` + moduł `app/ui/lit.js` (`window.Lit`
     bez funkcji surowego HTML); tylko `html` + `render` do zwykłego DOM okna (bez Shadow DOM – działają skórki i CSP).
     Pierwsze okno: lista w „Liście zablokowanych” (`blocked.js`). ☐ kolejne okna przy przebudowie.
-  - ☐ **Lista do przepisania na Lit** (spis 2026-12-19; w nawiasie – liczba wywołań `h()` w pliku). Zasada:
+  - ◐ **Lista do przepisania na Lit** (spis 2026-12-19, stan sprawdzony 2026-12-22; w nawiasie – liczba wywołań `h()` w pliku). Zasada:
     funkcje `render*()`, które czyszczą kontener (`replaceChildren`) i składają go z `h()`, zamieniamy na jeden
     szablon `html` + `render` (`repeat` z kluczem dla list). **Nie** przepisujemy szkieletów skórek
     (`templates/*.html`, `Hejka.fragment()` – kontakt, grupa, konto, wiadomości, uczestnik, pokój, zdarzenie,
@@ -3699,7 +3700,7 @@ Jeden kod z komputerami; różnice okien w `app/src/platform.rs`, opis budowy i 
        - ☐ `common.js` (71) – `askForm`/`ask`, `popup` (menu i podmenu), `actionSheet`, `sheet`, `objectHead`,
          `noticeBar`, `buildFrame` (własna ramka okna, przyciski ramki). Bez `h()` samego (zostaje dla drobnych węzłów).
        - ☐ `mobile.js` (59) – pasek dolny (`drawBar`), `list()` (wspólna lista sekcji telefonu), szuflada / arkusze.
-       - ☐ `plugin-dialog.js`, `plugin-view.js` – własne `createElement` zamiast `h()`; okna i strony wtyczek
+       - ◐ okna i strony wtyczek: ✅ `plugin-view.js` na Lit; ☐ `plugin-dialog.js` – własne `createElement`
          (treść od wtyczki – tylko tekst i atrybuty, nigdy surowy HTML).
     2. Okna małe (szybkie, jeden `render`):
        - ✅ `search.js` (10) – katalogi i wyniki; ✅ `transfers.js` (9) – lista transferów (często odświeżana –
@@ -3715,11 +3716,11 @@ Jeden kod z komputerami; różnice okien w `app/src/platform.rs`, opis budowy i 
          wczytuje `lit.js`). Uwaga: `render()` Lit nie czyści kontenera – kontener w HTML ma być pusty.
        - ✅ `ringing.js` (15) – okienko połączenia przychodzącego (desktop) i ekran na telefonie.
     3. Okna średnie:
-       - ☐ `addons.js` (51) – lista dodatków i karta wtyczki (`render`, `renderPlugin`).
-       - ☐ `settings.js` (28) – strony ustawień: `renderOptions`, `renderMedia`, `renderFluent`, `renderAddons`/
+       - ◐ `addons.js` (51) – ✅ karta „Dla twórców skórek”; ☐ lista dodatków i karta wtyczki (`render`, `renderPlugin`).
+       - ◐ `settings.js` (28) – ✅ serwery STUN/TURN; ☐ strony ustawień: `renderOptions`, `renderMedia`, `renderFluent`, `renderAddons`/
          `renderAllAddons`, `renderSkinPreview`, `renderAccounts`, `renderSecurity`, `renderAssociations`.
        - ☐ `chat-find.js` (29) – wyszukiwanie w rozmowie i lista poleceń (`renderActions`).
-       - ☐ `events-view.js` (12) – widok „Powiadomienia” (`render`, `rowHead`; wiersze przez `fragment("event")`).
+       - ◐ `events-view.js` (12) – ✅ nowy widok telefonu (`renderModern`); ☐ widok „Powiadomienia” (`render`, `rowHead`; wiersze przez `fragment("event")`).
        - ☐ `rooms-view.js` (29) – przeglądarka pokoi: ścieżka, drzewo, serwery (`renderPath`, `renderTree`,
          `renderServers`; pokoje przez `fragment("room")`).
     4. Okna duże (na końcu, po kawałku, każdy z osobnym zrzutem / sprawdzeniem na emulatorze):
@@ -3727,9 +3728,10 @@ Jeden kod z komputerami; różnice okien w `app/src/platform.rs`, opis budowy i 
          `renderAuthRequests`, `renderSort`, `renderCompactLabel`, `renderFavoriteRooms`, `showOffers`,
          `showTip`; lista kontaktów (`renderRoster`/`fillChunk` – wczytywanie porcjami i wydajność z gałęzi
          roster-perf muszą zostać; najpierw pomiar przed i po).
-       - ☐ `chat.js` (119) – okno rozmowy: `renderTabs`, `renderHead`, `renderStatus`, `renderStranger`,
-         `renderRoom`/`showOccupants`, `renderSending`, `renderOffers`, `renderContext`, `renderTree` (drzewo
-         kanałów wtyczek), `renderSuggest`; lista wiadomości (`renderMessages`, `showOlder`, `refreshMessages`)
+       - ◐ `chat.js` (119) – okno rozmowy: ✅ `renderTabs`, `renderContext`, `renderTree` (drzewo kanałów
+         wtyczek) – 2026-12-22; ☐ `renderHead`, `renderStatus`, `renderStranger`,
+         `renderRoom`/`showOccupants`, `renderSending`, `renderOffers`,
+         `renderSuggest`; lista wiadomości (`renderMessages`, `showOlder`, `refreshMessages`)
          – na końcu, dymki zostają na `fragment()`, a przewijanie i dociąganie historii bez zmian.
     Poza listą (bez ręcznego DOM albo rysowanie na płótnie): `splash.js`, `cert.js`, `call.js`, `avatar.js`,
     `views.js`, `lit.js`.
@@ -3899,7 +3901,9 @@ Program na razie tylko po polsku, gotowy do dodania języków; zasady – `docs/
   (ukryte przy jednym), teksty z plików HTML, menu zasobnika, stany, okno „Lista zablokowanych” jako wzór.
 - ✅ Narzędzie `tools/i18n.py` (`update`, `pseudo`, `report`, `check`) i krok w bramce.
 - ✅ Witryna: polska strona źródłowa, angielska składana z `site/_jezyki/en.json`, wykrywanie języka i flagi.
-- ☐ Pozostałe teksty okien i rdzenia przez `tr()` – po połączeniu gałęzi `ui-api` i gestów, okno po oknie.
+- ☐ Pozostałe teksty okien i rdzenia przez `tr()`, okno po oknie – gałęzie `ui-api` i gestów są już scalone, nic nie
+  blokuje. Stan 2026-12-22 (`tools/i18n.py report`): 586 tekstów objętych
+  tłumaczeniem, zostało ok. 2357 napisów (liczone tylko te z polskimi literami).
 - ☐ Teksty Androida (Kotlin), szablony skórek, `hejka-omemo`; tłumaczenia dodatków (zmiana API – do uzgodnienia).
 - ☐ Pierwszy język poza polskim.
 
