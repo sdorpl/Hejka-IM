@@ -35,11 +35,13 @@ Skille są w `.claude/skills/`, subagenci w `.claude/agents/`. Użytkownik zgodz
 |---|---|---|
 | Początek zadania z `docs/PLAN.md` | `stage-workflow` | drobna poprawka spoza planu |
 | Szukanie wymagające przejrzenia więcej niż 3–4 plików (też `../AQQ-RS/`) | `zwiad` (Haiku) | jeden symbol lub znany plik – `rg` |
+| Przed pierwszą zmianą w `app/ui/` (okno, widok, styl) | `ui-dev` | sama literówka w tekście |
 | Po zmianie w `app/ui/`, komendzie Tauri lub `hejka-theme`, przed bramką | `sprawdz-okno` (Sonnet) | zmiana nie wpływa na wygląd ani działanie okna |
 | Po większej zmianie zachowania, przed bramką | `dokumentuj` (Sonnet) | jeden status lub zdanie – popraw sam |
 | Budowanie paczek z podbitą i zacommitowaną wersją | agent `wydawca` (Sonnet) | publikacja, tag, push – główna sesja za zgodą użytkownika |
 | Commit, wydanie | `build-release`; dodatki: `addon-release` | – |
 | Wysyłka na gofile | `release-hosting` | bez wyraźnej prośby użytkownika |
+| Pytanie o koszt lub zużycie tokenów | `tokeny` | – |
 | Zadania masowe i mechaniczne | `gemini-delegate` | dokumentacja, szukanie w kodzie, małe zadania |
 
 Pozostałe skille (`tauri-ipc`, `theme-skin-dev`, `wasm-plugins`, `xmpp-testing`, `mobile-shared-ui`, `phone-testing`, `aqq-analysis`) uruchom przed pierwszą zmianą w obszarze z ich opisu.

@@ -5,6 +5,8 @@ description: Wspólne UI dla desktopu (Linux, Windows, macOS) i Androida w app/u
 
 # Wspólne UI Desktop + Android
 
+Wzorce okien, wspólne funkcje i kolory: skill `ui-dev`. Tu tylko telefon i różnice platform.
+
 ## Platformy (Tauri 2)
 
 - `crates/` bez zależności od OS; różnice okien i platform tylko w `app/src/platform.rs`.
