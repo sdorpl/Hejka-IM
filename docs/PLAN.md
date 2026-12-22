@@ -3295,12 +3295,30 @@ nowych elementów okna. Proporcje – ok. 80 % pracy w programie (interfejs JS, 
     - naprawione przy okazji: wycofana ostatnia reakcja zostawała na ekranie do ponownego wczytania rozmowy;
     - obrazki rozmowy w pamięci okna (do 200 pozycji i 32 MB, wypadają najdawniej używane);
     - pasek kart i kolumna / szuflada rozmów na Lit (`Lit.repeat`); drzewo nie jest liczone, gdy się nie zmieniło.
-  - ☐ **Część 3 – archiwum** (dane użytkownika: zgodność z istniejącymi plikami, testy przerwanego zapisu):
-    - czytanie od końca pliku i indeks z liczbą wpisów i ostatnią datą zamiast całych plików (do 64 MiB); SQLite
-      z FTS5 – do rozważenia, osobna decyzja użytkownika;
-    - synchronizacja z serwerem: zapis całej strony i jeden `fsync` przed punktem synchronizacji;
-    - kolejka zapisu w osobnym wątku, opróżniana przy zamknięciu; poprawka wiadomości bez przepisywania pliku;
-    - długie szukanie nie może wstrzymywać innych odczytów (dziś wspólna blokada, także lista ostatnich rozmów).
+  - ✅ **Część 3 – archiwum** (2026-12-22; `hejka-core` `archive.rs`, `archive/blocks.rs`, `app` `archive_writer.rs`;
+    opis – `docs/ANALIZA.md` § Archiwum). Format plików bez zmian. Pomiar (`cargo test --release -p hejka-core
+    --test archive_perf -- --ignored --nocapture`; 200 rozmów po 5 tys. wpisów i jedna 250 tys., razem 244 MiB, mediana, ms):
+
+    | Pomiar | Przed | Po |
+    |---|---|---|
+    | lista rozmówców: pierwszy raz / po ponownym uruchomieniu / kolejny raz | 1312 / 1322 / 1741 | 774 / 2,6 / 1,9 |
+    | ostatnie 50 wiadomości (5 tys. / 250 tys. w rozmowie) | 5,2 / 266 | 0,2 / 0,1 |
+    | starsza strona (5 tys. / 250 tys.) | 5,1 / 271 | 0,2 / 0,8 |
+    | jeden dzień (5 tys. / 250 tys.) | 6,3 / 310 | 1,7 / 1,8 |
+    | lista dni (5 tys. / 250 tys.) | 6,6 / 324 | 4,0 / 207 |
+    | poprawka wiadomości (5 tys. / 250 tys.) | 18 / 248 | 10 / 137 |
+    | szukanie w całym archiwum: rzadki / częsty tekst | 2956 / 3378 | 99 / 11 |
+    | pierwsze dopisanie po uruchomieniu (250 tys.) | 265 | 0,5 |
+    | 100 wiadomości z synchronizacji | 100 × `fsync` po ok. 2,7 | 5,8 (jeden `fsync`) |
+
+    - ✅ skorowidz bloków plików (`archive-index.json`): liczba wpisów i zakres czasu co 64 KiB, odczyt od najnowszych;
+    - ✅ synchronizacja z serwerem: jeden `fsync` przed punktem synchronizacji; gdy zapis się nie udał, punkt zostaje;
+    - ✅ kolejka zapisu w osobnym wątku, opróżniana przy zamykaniu (najwyżej 5 s);
+    - ✅ odczyty bez wspólnej blokady: długie szukanie nie wstrzymuje innych ani zapisu;
+    - ✅ urwany ostatni wiersz (przerwany zapis) nie zabiera już następnej wiadomości;
+    - ✖ poprawka bez przepisywania pliku: dopisywane „zmiany” byłyby niezrozumiałe dla starszych wersji programu,
+      a wycofana treść zostawałaby na dysku. Plik dalej jest przepisywany, ale poza oknem i bez rozbioru całości;
+    - ☐ SQLite z FTS5 – osobna decyzja użytkownika; po pomiarze szukania (0,1 s na 244 MiB) wygląda na zbędne.
   - ☐ **Część 4 – reszta, po pomiarze:** indeks kontaktów po (konto, JID) w `hejka-core` `roster.rs` (wczytanie
     listy jest O(n²)); moduły WASM kompilowane w tle przy starcie, wspólny skompilowany moduł; profil kompilacji
     (`lto = "thin"`, `codegen-units = 1`); emotikony z indeksem po pierwszym znaku; klucz sortowania listy liczony

@@ -3,7 +3,7 @@
 //!
 //! Komendy czytające pliki archiwum są `async` (poza wątkiem okien – duże archiwum nie zatrzymuje
 //! programu), więc odpowiedzi mogą przyjść w innej kolejności niż prośby: okno odrzuca spóźnione.
-//! Blokada archiwum jest zawsze zwalniana przed wzięciem blokady modelu.
+//! Odczyt archiwum czeka na zlecone wcześniej zapisy ([`Net::archive`]), więc nigdy z blokadą modelu.
 
 use chrono::Local;
 use hejka_core::account::AccountId;

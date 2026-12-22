@@ -27,7 +27,12 @@ type HistoryWait = tokio::sync::oneshot::Sender<HistoryResult>;
 pub struct Net {
     model: Mutex<Model>,
     handles: Mutex<BTreeMap<AccountId, Handle>>,
-    archive: Mutex<Option<Archive>>,
+    archive: std::sync::OnceLock<Archive>,
+    /// Zapisy do archiwum czekające na dysk.
+    archive_writer: crate::archive_writer::Writer,
+    /// Konta, którym w bieżącej synchronizacji nie zapisała się wiadomość z archiwum serwera – punkt
+    /// synchronizacji zostaje, więc przyjdzie jeszcze raz.
+    sync_failed: Mutex<std::collections::BTreeSet<AccountId>>,
     archive_target: Mutex<Option<(u32, String)>>,
     /// Na czas synchronizacji z archiwum serwera: identyfikatory wiadomości zapisanych w rozmowach
     /// (wczytane raz na rozmówcę, uzupełniane przy każdym zapisie).
@@ -59,6 +64,9 @@ pub(crate) fn now() -> i64 {
         .unwrap_or(0)
 }
 
+/// Najdłuższe czekanie na zapis archiwum przy zamykaniu programu.
+const ARCHIVE_CLOSE: std::time::Duration = std::time::Duration::from_secs(5);
+
 impl Net {
     /// Program w tle albo na wierzchu – stan dla serwerów wszystkich kont (CSI, XEP-0352).
     pub(crate) fn set_inactive(&self, inactive: bool) {
@@ -79,11 +87,29 @@ impl Net {
         lock(&self.archive_target).take()
     }
 
-    /// Archiwum (otwierane przy pierwszym użyciu w katalogu danych).
-    pub fn archive<R>(&self, state: &AppState, f: impl FnOnce(&mut Archive) -> R) -> R {
-        let mut guard = lock(&self.archive);
-        let ar = guard.get_or_insert_with(|| Archive::new(state.data_path("archive")));
-        f(ar)
+    /// Archiwum (otwierane przy pierwszym użyciu w katalogu danych) po wykonaniu zapisów zleconych do
+    /// tej chwili. Długi odczyt nie wstrzymuje innych. Nie wołać z blokadą `synced` ani modelu.
+    pub fn archive<R>(&self, state: &AppState, f: impl FnOnce(&Archive) -> R) -> R {
+        self.archive_writer.wait();
+        f(self.archive_now(state))
+    }
+
+    /// Archiwum bez czekania na kolejkę – dla samych zapisów.
+    fn archive_now(&self, state: &AppState) -> &Archive {
+        self.archive
+            .get_or_init(|| Archive::new(state.data_path("archive")))
+    }
+
+    /// Przy zamykaniu programu: dokańcza i utrwala zapisy archiwum (z limitem czasu – uszkodzony
+    /// dysk nie zatrzyma zamykania).
+    pub fn close_archive(&self) {
+        if !self.archive_writer.flush(ARCHIVE_CLOSE) {
+            eprintln!("Hejka IM: archiwum nie zapisało wszystkiego na czas");
+            return;
+        }
+        if let Some(Err(e)) = self.archive.get().map(Archive::save_indexes) {
+            eprintln!("Hejka IM: nie zapisano skorowidza archiwum: {e}");
+        }
     }
 
     /// Konta z połączeniem (także w trakcie łączenia).
@@ -291,7 +317,7 @@ pub fn connect(app: &AppHandle, account: AccountId) {
                     crate::plugins::own_status(&app, Some(account.0), *availability, status);
                 }
                 hejka_xmpp::Event::ArchivedMessage { .. } => {
-                    archive_synced(&app, account, &ev);
+                    archive_synced(&app, account, ev);
                     continue;
                 }
                 hejka_xmpp::Event::ArchiveSynced { last, ok } => {
@@ -513,15 +539,45 @@ pub(crate) fn archive_outgoing(app: &AppHandle, account: AccountId, jid: &str, l
     archive_line(app, account, jid, Kind::Chat, line);
 }
 
+/// Komunikat o błędzie archiwum. Z osobnego zadania: wątek zapisu nie może czekać na okna, bo one
+/// mogą czekać na niego.
+fn archive_error(app: &AppHandle, text: String) {
+    eprintln!("Hejka IM: {text}");
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let _ = app.emit("notice", text);
+    });
+}
+
+/// Zleca zapis w archiwum: wykona się w osobnym wątku, w kolejności zleceń.
+fn archive_write(app: &AppHandle, job: impl FnOnce(&AppHandle, &Net, &Archive) + Send + 'static) {
+    let (sync, app) = (app.clone(), app.clone());
+    let writer = app.clone();
+    writer.state::<Net>().archive_writer.push(
+        move || {
+            let net = sync.state::<Net>();
+            if let Err(e) = net.archive_now(&sync.state::<AppState>()).sync() {
+                // Nie wiadomo, co z ostatnich wiadomości jest na dysku, a powtórzone utrwalenie może
+                // się „udać” mimo straty – trwające synchronizacje nie zapiszą punktu.
+                lock(&net.sync_failed).extend(net.accounts());
+                archive_error(&sync, format!("Nie zapisano wiadomości w archiwum: {e}"));
+            }
+        },
+        move || {
+            let net = app.state::<Net>();
+            job(&app, &net, net.archive_now(&app.state::<AppState>()));
+        },
+    );
+}
+
 /// Zapis wiersza rozmowy w archiwum (gdy włączone). Błąd zapisu – komunikat, rozmowa trwa dalej.
 fn archive_line(app: &AppHandle, account: AccountId, jid: &str, kind: Kind, line: &ChatLine) {
-    let state = app.state::<AppState>();
-    if !state.settings().chat.archive {
+    if !app.state::<AppState>().settings().chat.archive {
         return;
     }
     let peer = app.state::<Net>().model().archive_peer(account, jid);
-    let jid = peer.as_str();
-    let res = app.state::<Net>().archive(&state, |ar| {
+    let line = line.clone();
+    archive_write(app, move |app, net, ar| {
         let msg = Message {
             kind,
             incoming: line.incoming,
@@ -531,17 +587,22 @@ fn archive_line(app: &AppHandle, account: AccountId, jid: &str, kind: Kind, line
             sid: &line.ids.sid,
             mid: &line.ids.mid,
         };
-        let res = ar.append(account, jid, msg);
-        if res.is_ok()
-            && let Some(k) = lock(&app.state::<Net>().synced).get_mut(&(account, jid.to_owned()))
-        {
-            k.add(&msg);
+        match ar.append(account, &peer, msg) {
+            Ok(_) => {
+                if let Some(k) = lock(&net.synced).get_mut(&(account, peer)) {
+                    k.add(&msg);
+                }
+            }
+            Err(e) => archive_error(app, format!("Nie zapisano wiadomości w archiwum: {e}")),
         }
-        res
     });
-    if let Err(e) = res {
-        let _ = app.emit("notice", format!("Nie zapisano wiadomości w archiwum: {e}"));
-    }
+}
+
+/// Zmiana wiadomości w archiwum ([`Amend`]) z własną treścią – na czas czekania w kolejce.
+enum OwnedAmend {
+    Edit(String),
+    Retract,
+    Fill(Vec<(String, Option<String>)>),
 }
 
 /// Poprawka albo wycofanie wiadomości w archiwum (gdy włączone).
@@ -553,20 +614,26 @@ fn archive_amend(
     mid: &str,
     change: Amend<'_>,
 ) {
-    let state = app.state::<AppState>();
-    if !state.settings().chat.archive {
+    if !app.state::<AppState>().settings().chat.archive {
         return;
     }
     let peer = app.state::<Net>().model().archive_peer(account, jid);
-    let res = app
-        .state::<Net>()
-        .archive(&state, |ar| ar.amend(account, &peer, incoming, mid, change));
-    if let Err(e) = res {
-        let _ = app.emit(
-            "notice",
-            format!("Nie zmieniono wiadomości w archiwum: {e}"),
-        );
-    }
+    let mid = mid.to_owned();
+    let change = match change {
+        Amend::Edit(body) => OwnedAmend::Edit(body.to_owned()),
+        Amend::Retract => OwnedAmend::Retract,
+        Amend::Fill(images) => OwnedAmend::Fill(images.to_vec()),
+    };
+    archive_write(app, move |app, _, ar| {
+        let change = match &change {
+            OwnedAmend::Edit(body) => Amend::Edit(body),
+            OwnedAmend::Retract => Amend::Retract,
+            OwnedAmend::Fill(images) => Amend::Fill(images),
+        };
+        if let Err(e) = ar.amend(account, &peer, incoming, &mid, change) {
+            archive_error(app, format!("Nie zmieniono wiadomości w archiwum: {e}"));
+        }
+    });
 }
 
 /// Stan kont zmieniony poza modelem (push): usługa w tle i okna.
@@ -598,7 +665,7 @@ pub(crate) fn apply_extras(app: &AppHandle) {
 
 /// Wiadomość z archiwum serwera (XEP-0313): do archiwum programu, jeśli jej tam jeszcze nie ma.
 /// Okna rozmów nie zmienia – rozmowa pokaże ją przy następnym otwarciu, na swoim miejscu w czasie.
-fn archive_synced(app: &AppHandle, account: AccountId, ev: &hejka_xmpp::Event) {
+fn archive_synced(app: &AppHandle, account: AccountId, ev: hejka_xmpp::Event) {
     let hejka_xmpp::Event::ArchivedMessage {
         peer,
         incoming,
@@ -614,58 +681,71 @@ fn archive_synced(app: &AppHandle, account: AccountId, ev: &hejka_xmpp::Event) {
     if !state.settings().chat.archive {
         return;
     }
-    let net = app.state::<Net>();
     let network = state
         .accounts()
         .iter()
         .any(|a| a.id == account.0 && a.protocol.is_some());
-    let res = net.archive(&state, |ar| -> Result<(), hejka_core::store::StoreError> {
+    archive_write(app, move |app, net, ar| {
         let msg = Message {
             kind: Kind::Chat,
-            incoming: *incoming,
-            sender: resource,
-            body,
-            time: *time,
+            incoming,
+            sender: &resource,
+            body: &body,
+            time,
             sid: &ids.sid,
             mid: &ids.mid,
         };
-        let mut synced = lock(&net.synced);
-        let known = match synced.entry((account, peer.clone())) {
-            std::collections::btree_map::Entry::Occupied(e) => e.into_mut(),
-            std::collections::btree_map::Entry::Vacant(e) => e.insert(ar.known_ids(account, peer)?),
-        };
-        // Sieć wtyczki zna własne wiadomości pod swoimi identyfikatorami (od 0.9.21).
-        let own = network && known.take_own(&msg);
-        if known.has(&msg) || own {
-            return Ok(());
+        if let Err(e) = store_synced(ar, &mut lock(&net.synced), account, &peer, &msg, network) {
+            lock(&net.sync_failed).insert(account);
+            archive_error(app, format!("Nie zapisano wiadomości w archiwum: {e}"));
         }
-        ar.append(account, peer, msg)?;
-        if network {
-            known.insert(&ids.sid, &ids.mid);
-        } else {
-            known.add(&msg);
-        }
-        Ok(())
     });
-    if let Err(e) = res {
-        let _ = app.emit("notice", format!("Nie zapisano wiadomości w archiwum: {e}"));
-    }
 }
 
-/// Koniec synchronizacji z archiwum serwera: punkt dla następnej, pamięć identyfikatorów – zwolniona.
-fn archive_sync_done(app: &AppHandle, account: AccountId, last: Option<&str>, ok: bool) {
-    let net = app.state::<Net>();
-    lock(&net.synced).retain(|(a, _), _| *a != account);
-    let state = app.state::<AppState>();
-    if let (true, Some(last)) = (ok, last)
-        && state.settings().chat.archive
-        && let Err(e) = net.archive(&state, |ar| ar.set_sync_point(account, last))
-    {
-        let _ = app.emit(
-            "notice",
-            format!("Nie zapisano stanu archiwum serwera: {e}"),
-        );
+/// Zapis wiadomości z archiwum serwera, jeśli nie ma jej w rozmowie; `synced` – znane identyfikatory
+/// (wczytane raz na rozmówcę).
+fn store_synced(
+    ar: &Archive,
+    synced: &mut BTreeMap<(AccountId, String), KnownIds>,
+    account: AccountId,
+    peer: &str,
+    msg: &Message<'_>,
+    network: bool,
+) -> Result<(), hejka_core::store::StoreError> {
+    let known = match synced.entry((account, peer.to_owned())) {
+        std::collections::btree_map::Entry::Occupied(e) => e.into_mut(),
+        std::collections::btree_map::Entry::Vacant(e) => e.insert(ar.known_ids(account, peer)?),
+    };
+    // Sieć wtyczki zna własne wiadomości pod swoimi identyfikatorami (od 0.9.21).
+    let own = network && known.take_own(msg);
+    if known.has(msg) || own {
+        return Ok(());
     }
+    ar.append(account, peer, *msg)?;
+    if network {
+        known.insert(msg.sid, msg.mid);
+    } else {
+        known.add(msg);
+    }
+    Ok(())
+}
+
+/// Koniec synchronizacji z archiwum serwera: punkt dla następnej (po utrwaleniu wiadomości na dysku;
+/// gdy któraś się nie zapisała – bez zmian), pamięć identyfikatorów – zwolniona.
+fn archive_sync_done(app: &AppHandle, account: AccountId, last: Option<&str>, ok: bool) {
+    let last = last
+        .filter(|_| ok && app.state::<AppState>().settings().chat.archive)
+        .map(str::to_owned);
+    archive_write(app, move |app, net, ar| {
+        lock(&net.synced).retain(|(a, _), _| *a != account);
+        let failed = lock(&net.sync_failed).remove(&account);
+        if let Some(last) = last
+            && !failed
+            && let Err(e) = ar.set_sync_point(account, &last)
+        {
+            archive_error(app, format!("Nie zapisano stanu archiwum serwera: {e}"));
+        }
+    });
 }
 
 /// Po połączeniu: pobranie z archiwum serwera wiadomości od ostatniej synchronizacji (gdy archiwum
@@ -678,6 +758,7 @@ fn sync_server_archive(app: &AppHandle, account: AccountId) {
     let net = app.state::<Net>();
     let after = net.archive(&state, |ar| ar.sync_point(account));
     lock(&net.synced).retain(|(a, _), _| *a != account);
+    lock(&net.sync_failed).remove(&account);
     let _ = net.send(account, Command::SyncArchive { after });
 }
 

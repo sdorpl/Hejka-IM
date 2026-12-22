@@ -5,6 +5,7 @@ extern crate hejka_core;
 
 mod addons;
 mod archive;
+mod archive_writer;
 mod auto;
 mod batch;
 mod bookmarks;
@@ -254,6 +255,8 @@ pub fn run() {
                 if tray::hide_on_close(window.app_handle()) {
                     api.prevent_close();
                     let _ = window.hide();
+                } else {
+                    window.state::<net::Net>().close_archive();
                 }
             }
             // Inne okna: rozmiar i położenie do następnego otwarcia.

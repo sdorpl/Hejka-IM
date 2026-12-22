@@ -230,6 +230,19 @@ jak we wzorze, bez żadnej z poniższych zmian poza `/me`.
   i wiadomości poprzedniego znikają od razu, a „Usuń” czeka na wczytanie dni. Dzień wczytany w czasie szukania
   nie przykrywa wyników.
 - Rozmowa otwarta po raz pierwszy w sesji pokazuje ostatnie wiadomości z archiwum przygaszone (opcja w Rozmowie).
+- **Skorowidz** (`archive-index.json` konta, 2026-12-22): plik rozmowy podzielony na bloki pełnych wierszy (ok. 64 KiB),
+  przy każdym liczba wpisów i zakres czasu – bez treści wiadomości. Ostatnie wiadomości, strona, dzień i lista rozmówców
+  czytają tylko potrzebne bloki. Wiadomości z archiwum serwera stoją na końcu pliku mimo starszego czasu, więc o kolejności
+  decyduje czas w blokach, nie miejsce w pliku. Skorowidz jest pochodną: przed każdym użyciem porównywany z plikiem
+  (długość, skrót ostatnich 4 KiB), dopisane wiersze są doczytywane, a przy niezgodności powstaje od nowa – starsza
+  wersja programu może pisać do tego samego archiwum. Zapisywany po otwarciu listy rozmówców i przy zamykaniu.
+- **Szukanie** porównuje surowe wiersze wyrażeniem bez wielkości liter i rozbiera tylko pasujące; bloki starsze niż
+  tysięczny wynik są pomijane.
+- **Zapis** w osobnym wątku, w kolejności zleceń; `fsync` po opróżnieniu kolejki (przy ciągłym napływie co sekundę) i zawsze
+  przed punktem synchronizacji z serwerem. Odczyt czeka na zapisy zlecone przed nim. Zamykanie programu czeka na zapis
+  najwyżej 5 s. Wiadomość odebrana ułamek sekundy przed zanikiem zasilania może więc nie być jeszcze na dysku.
+- Limit 64 MiB na rozmowę zniknął (dotąd większy plik blokował listę rozmówców i dopisywanie). Czas na liście
+  rozmówców to najnowsza wiadomość, nie ostatnio dopisana.
 
 ## Konsola XML (wzór: `frmConsole`)
 
@@ -2074,6 +2087,7 @@ Wzór nie pobierał historii z serwera – archiwum było tylko lokalne. Hejka u
   synchronizacji (identyfikator ostatniej pobranej wiadomości, `server-archive.json` w katalogu konta archiwum).
   Serwer nie zna punktu (wyczyszczone archiwum) – od daty, jak za pierwszym razem.
 - Ile: strony po 100, najwyżej 20 stron na połączenie; co zostanie, pobierze następna synchronizacja.
+- Punkt synchronizacji zapisuje się dopiero po utrwaleniu wiadomości na dysku; gdy któraś się nie zapisała, zostaje poprzedni.
 - Co: tylko rozmowy (`chat`, `normal`) z treścią; wynik przyjmujemy tylko od własnego serwera (nadawca – własny
   identyfikator bez zasobu albo brak) i tylko z identyfikatorem naszego zapytania.
 - Bez dubli: każda wiadomość w archiwum ma stały identyfikator serwera (`stanza-id` – tylko nadany przez własny
