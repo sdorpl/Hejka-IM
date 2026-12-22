@@ -27,14 +27,22 @@ use crate::state::AppState;
 
 /// Okna usług i ich rozmiary (wzory).
 const WINDOWS: &[(&str, &str, (f64, f64))] = &[
-    ("cert", "Weryfikacja certyfikatu", (456.0, 284.0)),
-    ("disco", "Przeglądarka usług", (657.0, 424.0)),
-    ("search", "Wyszukiwanie kontaktów", (755.0, 424.0)),
-    ("register", "Transporty", (433.0, 393.0)),
-    ("favorites", "Ulubione pokoje rozmów", (393.0, 431.0)),
-    ("adhoc", "Komendy Ad-Hoc", (703.0, 347.0)),
-    ("impexp", "Import / Eksport kontaktów", (428.0, 373.0)),
-    ("tasks", "Lista zadań", (418.0, 321.0)),
+    ("cert", tr_mark!("Weryfikacja certyfikatu"), (456.0, 284.0)),
+    ("disco", tr_mark!("Przeglądarka usług"), (657.0, 424.0)),
+    ("search", tr_mark!("Wyszukiwanie kontaktów"), (755.0, 424.0)),
+    ("register", tr_mark!("Transporty"), (433.0, 393.0)),
+    (
+        "favorites",
+        tr_mark!("Ulubione pokoje rozmów"),
+        (393.0, 431.0),
+    ),
+    ("adhoc", tr_mark!("Komendy Ad-Hoc"), (703.0, 347.0)),
+    (
+        "impexp",
+        tr_mark!("Import / Eksport kontaktów"),
+        (428.0, 373.0),
+    ),
+    ("tasks", tr_mark!("Lista zadań"), (418.0, 321.0)),
 ];
 /// Dymek powiadomienia.
 #[cfg(desktop)]
@@ -237,7 +245,7 @@ pub fn proxy_status(state: State<'_, AppState>) -> ProxyStatus {
 #[tauri::command]
 pub fn proxy_password_set(state: State<'_, AppState>, password: String) -> Result<(), String> {
     if password.chars().count() > 256 {
-        return Err("Hasło jest za długie".into());
+        return Err(tr!("Hasło jest za długie"));
     }
     state.set_proxy_password(password)
 }
@@ -258,7 +266,7 @@ pub fn cert_answer(app: AppHandle, action: String) -> Result<(), String> {
         return Ok(());
     };
     if !hejka_core::settings::is_fingerprint(&cert.sha256) {
-        return Err("Nieprawidłowy odcisk certyfikatu".into());
+        return Err(tr!("Nieprawidłowy odcisk certyfikatu"));
     }
     match action.as_str() {
         "once" => {
@@ -272,7 +280,7 @@ pub fn cert_answer(app: AppHandle, action: String) -> Result<(), String> {
             })?;
         }
         "cancel" => return Ok(()),
-        _ => return Err("Nieznana decyzja".into()),
+        _ => return Err(tr!("Nieznana decyzja")),
     }
     crate::net::connect(&app, account);
     Ok(())
@@ -291,10 +299,10 @@ pub fn account_password_change(
 ) -> Result<(), String> {
     let account = account_id(&state, account)?;
     if password.is_empty() {
-        return Err("Podaj nowe hasło".into());
+        return Err(tr!("Podaj nowe hasło"));
     }
     if password.chars().any(char::is_control) {
-        return Err("Hasło zawiera niedozwolone znaki".into());
+        return Err(tr!("Hasło zawiera niedozwolone znaki"));
     }
     let secret = Secret::new(password).map_err(|e| e.to_string())?;
     net.send(
@@ -322,9 +330,9 @@ pub fn account_unregister(
         .into_iter()
         .find(|a| a.id == account.0)
         .map(|a| a.jid)
-        .ok_or("Nie ma takiego konta")?;
+        .ok_or_else(|| tr!("Nie ma takiego konta"))?;
     if net.handle(account).is_none() {
-        return Err("Połącz konto, żeby usunąć je z serwera".into());
+        return Err(tr!("Połącz konto, żeby usunąć je z serwera"));
     }
     let domain = jid
         .rsplit_once('@')
@@ -358,10 +366,21 @@ fn unregister_answer(app: &AppHandle, account: u32, service: &str, error: Option
         return false;
     }
     let text = match error {
-        Some(reason) => format!("Nie udało się usunąć konta {jid} z serwera: {reason}"),
+        Some(reason) => tr!(
+            "Nie udało się usunąć konta {jid} z serwera: {reason}",
+            jid = jid,
+            reason = reason
+        ),
         None => match crate::commands::account_remove(app.clone(), account) {
-            Ok(()) => format!("Konto {jid} zostało usunięte z serwera i z programu."),
-            Err(e) => format!("Konto {jid} usunięto z serwera, ale nie z programu: {e}"),
+            Ok(()) => tr!(
+                "Konto {jid} zostało usunięte z serwera i z programu.",
+                jid = jid
+            ),
+            Err(e) => tr!(
+                "Konto {jid} usunięto z serwera, ale nie z programu: {error}",
+                jid = jid,
+                error = e
+            ),
         },
     };
     let _ = app.emit("notice", text);
@@ -373,7 +392,7 @@ fn unregister_answer(app: &AppHandle, account: u32, service: &str, error: Option
 fn service_jid(jid: &str) -> Result<String, String> {
     let jid = jid.trim();
     if jid.is_empty() {
-        return Err("Wprowadź adres serwera.".into());
+        return Err(tr!("Wprowadź adres serwera."));
     }
     // Sam serwer (usługa), adres bez zasobu albo pełny adres klienta (z zasobem).
     let (bare, res) = match jid.split_once('/') {
@@ -397,7 +416,7 @@ fn service_jid(jid: &str) -> Result<String, String> {
 fn clean_node(node: Option<String>) -> Result<Option<String>, String> {
     match node.map(|n| n.trim().to_owned()).filter(|n| !n.is_empty()) {
         Some(n) if n.chars().count() > MAX_NODE || n.chars().any(char::is_control) => {
-            Err("Nieprawidłowy węzeł".into())
+            Err(tr!("Nieprawidłowy węzeł"))
         }
         n => Ok(n),
     }
@@ -441,7 +460,7 @@ pub(crate) fn check_answer(answer: &[(String, Vec<String>)]) -> Result<(), Strin
                     .any(|v| v.chars().count() > hejka_core::room::MAX_FIELD_TEXT)
         });
     if bad {
-        Err("Nieprawidłowy formularz".into())
+        Err(tr!("Nieprawidłowy formularz"))
     } else {
         Ok(())
     }
@@ -460,7 +479,7 @@ pub fn service_submit(
 ) -> Result<(), String> {
     let account = account_id(&state, account)?;
     if !matches!(query, Query::Search | Query::Register) {
-        return Err("Nieprawidłowe zapytanie".into());
+        return Err(tr!("Nieprawidłowe zapytanie"));
     }
     check_answer(&answer)?;
     net.send(
@@ -483,14 +502,14 @@ fn check_adhoc(
     session: Option<String>,
     action: AdHocAction,
 ) -> Result<(String, Option<String>), String> {
-    let node = clean_node(Some(node))?.ok_or("Nieprawidłowa komenda")?;
+    let node = clean_node(Some(node))?.ok_or_else(|| tr!("Nieprawidłowa komenda"))?;
     let session = session.filter(|s| !s.is_empty());
     let bad = match &session {
         Some(s) => s.len() > MAX_ADHOC_SESSION || s.chars().any(char::is_control),
         None => action != AdHocAction::Execute,
     };
     if bad {
-        return Err("Nieprawidłowa sesja komendy".into());
+        return Err(tr!("Nieprawidłowa sesja komendy"));
     }
     Ok((node, session))
 }
@@ -532,7 +551,7 @@ fn best_resource(net: &Net, account: AccountId, jid: &str) -> Result<Option<Stri
         model.conn.get(&account),
         Some(crate::model::ConnState::Online { .. })
     ) {
-        return Err("Połącz się z serwerem.".into());
+        return Err(tr!("Połącz się z serwerem."));
     }
     Ok(model
         .roster
@@ -554,7 +573,7 @@ pub async fn contact_adhoc(
     let id = account_id(&state, account)?;
     let jid = bare_jid(&jid)?;
     let full = best_resource(&net, id, &jid)?
-        .ok_or("Kontakt jest niedostępny – komendy ma tylko połączony klient.")?;
+        .ok_or_else(|| tr!("Kontakt jest niedostępny – komendy ma tylko połączony klient."))?;
     let target = Target {
         account: Some(account),
         jid: full,
@@ -577,17 +596,19 @@ pub fn contact_query(
     let target = match (query, best) {
         (Query::Version, Some(full)) => full,
         (Query::Version, None) => {
-            return Err(
-                "Kontakt jest niedostępny – wersję programu zna tylko połączony klient.".into(),
-            );
+            return Err(tr!(
+                "Kontakt jest niedostępny – wersję programu zna tylko połączony klient."
+            ));
         }
         (Query::Time, Some(full)) => full,
         (Query::Time, None) => {
-            return Err("Kontakt jest niedostępny – czas zna tylko połączony klient.".into());
+            return Err(tr!(
+                "Kontakt jest niedostępny – czas zna tylko połączony klient."
+            ));
         }
         (Query::LastActivity, Some(full)) => full,
         (Query::LastActivity, None) => jid,
-        _ => return Err("Nieprawidłowe zapytanie".into()),
+        _ => return Err(tr!("Nieprawidłowe zapytanie")),
     };
     net.send(
         account,
@@ -604,10 +625,10 @@ fn duration_text(secs: u64) -> String {
     let (d, h, m, s) = (secs / 86_400, secs / 3600 % 24, secs / 60 % 60, secs % 60);
     let mut parts = Vec::new();
     if d > 0 {
-        parts.push(format!("{d} dn."));
+        parts.push(tr!("{d} dn.", d = d));
     }
     if h > 0 {
-        parts.push(format!("{h} godz."));
+        parts.push(tr!("{h} godz.", h = h));
     }
     if m > 0 && d == 0 {
         parts.push(format!("{m} min"));
@@ -623,7 +644,7 @@ fn entity_time_text(jid: &str, utc: i64, offset: i32) -> String {
     use chrono::{FixedOffset, TimeZone};
     let tz = FixedOffset::east_opt(offset).unwrap_or_else(|| FixedOffset::east_opt(0).unwrap());
     let Some(local) = tz.timestamp_opt(utc, 0).single() else {
-        return format!("{jid}: nieprawidłowy czas");
+        return tr!("{jid}: nieprawidłowy czas", jid = jid);
     };
     let (sign, abs) = if offset < 0 {
         ('-', -offset)
@@ -635,12 +656,19 @@ fn entity_time_text(jid: &str, utc: i64, offset: i32) -> String {
     let skew = if skew < 2 {
         String::new()
     } else {
-        format!(", różnica z Twoim zegarem: {}", duration_text(skew))
+        let time = tr!(
+            "różnica z Twoim zegarem: {time}",
+            time = duration_text(skew)
+        );
+        format!(", {time}")
     };
-    format!(
-        "{jid} – czas: {} ({zone}){skew}",
-        local.format("%Y-%m-%d %H:%M:%S")
-    )
+    let time = tr!(
+        "{jid} – czas: {time} ({zone})",
+        jid = jid,
+        time = local.format("%Y-%m-%d %H:%M:%S"),
+        zone = zone
+    );
+    format!("{time}{skew}")
 }
 
 /// Tekst wyniku wersji albo aktywności (komunikat w oknie głównym).
@@ -652,14 +680,25 @@ fn info_text(ev: &Event) -> Option<String> {
             version,
             os,
         } => Some(if name.is_empty() && version.is_empty() {
-            format!("Brak danych o wersji oprogramowania kontaktu {jid}.")
+            tr!(
+                "Brak danych o wersji oprogramowania kontaktu {jid}.",
+                jid = jid
+            )
         } else {
             let os = if os.is_empty() {
                 String::new()
             } else {
-                format!(", system: {os}")
+                format!(", {}", tr!("system: {os}", os = os))
             };
-            format!("{jid} – program: {name} {version}{os}")
+            {
+                let app = tr!(
+                    "{jid} – program: {name} {version}",
+                    jid = jid,
+                    name = name,
+                    version = version
+                );
+                format!("{app}{os}")
+            }
         }),
         Event::LastActivity {
             jid,
@@ -668,17 +707,17 @@ fn info_text(ev: &Event) -> Option<String> {
         } => {
             let online = jid.contains('/');
             let when = match (seconds, online) {
-                (Some(0), true) => "aktywny teraz".to_owned(),
-                (Some(s), true) => format!("bezczynny od {}", duration_text(*s)),
-                (Some(s), false) => format!("rozłączony {} temu", duration_text(*s)),
-                (None, _) => "brak danych".to_owned(),
+                (Some(0), true) => tr!("aktywny teraz"),
+                (Some(s), true) => tr!("bezczynny od {time}", time = duration_text(*s)),
+                (Some(s), false) => tr!("rozłączony {time} temu", time = duration_text(*s)),
+                (None, _) => tr!("brak danych"),
             };
             let status = if status.is_empty() {
                 String::new()
             } else {
                 format!(" („{status}”)")
             };
-            Some(format!("Ostatnia aktywność {jid}: {when}{status}"))
+            Some(tr!("Ostatnia aktywność {jid}: {when}", jid = jid, when = when) + &status)
         }
         Event::EntityTime { jid, utc, offset } => Some(entity_time_text(jid, *utc, *offset)),
         _ => None,
@@ -696,10 +735,10 @@ fn open(app: &AppHandle, label: &str) -> Result<(), String> {
     let (_, title, size) = WINDOWS
         .iter()
         .find(|(l, _, _)| *l == label)
-        .ok_or("Nieznane okno")?;
+        .ok_or_else(|| tr!("Nieznane okno"))?;
     let win = crate::platform::Win {
         label,
-        title,
+        title: &hejka_core::i18n::tr(title),
         url: format!("{label}.html"),
         size: *size,
         min_size: (size.0.min(400.0), size.1.min(280.0)),
@@ -718,7 +757,7 @@ pub async fn open_service(
         window.as_str(),
         "disco" | "search" | "register" | "favorites" | "adhoc"
     ) {
-        return Err("Nieznane okno".into());
+        return Err(tr!("Nieznane okno"));
     }
     let target = target.unwrap_or_default();
     lock(&app.state::<Services>().targets).insert(window.clone(), target.clone());
@@ -942,12 +981,12 @@ pub(crate) fn check_url(url: &str) -> Result<String, String> {
     let scheme = ["http://", "https://"]
         .iter()
         .find(|s| lower.starts_with(**s))
-        .ok_or("Można otwierać tylko adresy http:// i https://")?;
+        .ok_or_else(|| tr!("Można otwierać tylko adresy http:// i https://"))?;
     if url.len() > MAX_URL
         || url.len() == scheme.len()
         || url.chars().any(|c| c.is_whitespace() || c.is_control())
     {
-        return Err("Nieprawidłowy adres".into());
+        return Err(tr!("Nieprawidłowy adres"));
     }
     Ok(url.to_owned())
 }
@@ -959,7 +998,7 @@ pub fn open_url(app: AppHandle, url: String) -> Result<(), String> {
     let url = check_url(&url)?;
     app.opener()
         .open_url(url, None::<&str>)
-        .map_err(|e| format!("Nie można otworzyć przeglądarki: {e}"))
+        .map_err(|e| tr!("Nie można otworzyć przeglądarki: {error}", error = e))
 }
 
 // Wyszukiwarki centrum akcji – na podstawie AQQ-RS (`app/src/find_action.rs`), MIT.
@@ -970,32 +1009,32 @@ const MAX_QUERY: usize = 1000;
 /// Wyszukiwarki trybu „Szukaj”: nazwa, opis, strona główna, adres wyszukiwania (zapytanie na końcu).
 const ENGINES: [(&str, &str, &str, &str); 5] = [
     (
-        "Wyszukiwarka Google",
-        "Wyszukaj w Google",
+        tr_mark!("Wyszukiwarka Google"),
+        tr_mark!("Wyszukaj w Google"),
         "https://www.google.pl",
         "https://www.google.pl/search?q=",
     ),
     (
         "Wikipedia",
-        "Encyklopedia internetowa",
+        tr_mark!("Encyklopedia internetowa"),
         "https://pl.wikipedia.org",
         "https://pl.wikipedia.org/wiki/Specjalna:Szukaj?search=",
     ),
     (
-        "Serwis YouTube",
-        "Wyszukaj filmy",
+        tr_mark!("Serwis YouTube"),
+        tr_mark!("Wyszukaj filmy"),
         "https://www.youtube.com",
         "https://www.youtube.com/results?search_query=",
     ),
     (
         "Allegro.pl",
-        "Wyszukaj na aukcjach",
+        tr_mark!("Wyszukaj na aukcjach"),
         "https://allegro.pl",
         "https://allegro.pl/listing?string=",
     ),
     (
         "Ceneo.pl",
-        "Porównywarka cen",
+        tr_mark!("Porównywarka cen"),
         "https://www.ceneo.pl",
         "https://www.ceneo.pl/;szukaj-",
     ),
@@ -1019,9 +1058,11 @@ fn encode_query(q: &str) -> String {
 /// Adres wyszukiwarki: pusty tekst – strona główna.
 fn engine_url(engine: usize, text: &str) -> Result<String, String> {
     if text.chars().count() > MAX_QUERY || text.chars().any(|c| c.is_control() && c != '\n') {
-        return Err("Nieprawidłowy tekst do wyszukania".into());
+        return Err(tr!("Nieprawidłowy tekst do wyszukania"));
     }
-    let e = ENGINES.get(engine).ok_or("Nieznana wyszukiwarka")?;
+    let e = ENGINES
+        .get(engine)
+        .ok_or_else(|| tr!("Nieznana wyszukiwarka"))?;
     Ok(if text.trim().is_empty() {
         e.2.to_owned()
     } else {
@@ -1031,8 +1072,8 @@ fn engine_url(engine: usize, text: &str) -> Result<String, String> {
 
 #[derive(Serialize)]
 pub struct Engine {
-    name: &'static str,
-    description: &'static str,
+    name: String,
+    description: String,
 }
 
 #[tauri::command]
@@ -1040,8 +1081,8 @@ pub fn web_engines() -> Vec<Engine> {
     ENGINES
         .iter()
         .map(|e| Engine {
-            name: e.0,
-            description: e.1,
+            name: hejka_core::i18n::tr(e.0),
+            description: hejka_core::i18n::tr(e.1),
         })
         .collect()
 }
@@ -1087,7 +1128,7 @@ pub fn notes_list(state: State<'_, AppState>) -> Result<Vec<String>, String> {
 #[tauri::command]
 pub fn notes_save(state: State<'_, AppState>, notes: Vec<String>) -> Result<Vec<String>, String> {
     if notes.len() > MAX_NOTES * 2 {
-        return Err("Za dużo wlepek".into());
+        return Err(tr!("Za dużo wlepek"));
     }
     let notes = clean_notes(notes);
     hejka_core::store::save_json(
@@ -1145,8 +1186,18 @@ pub fn popup(app: &AppHandle, title: &str, text: &str, chat: Option<(u32, String
 pub fn plugin_popup(app: &AppHandle, plugin: &str, title: &str, text: &str) {
     let text = plugin_popup_text(title, text);
     let on_screen = cfg!(mobile) && !crate::platform::in_background();
-    if on_screen || !popup(app, &format!("Wtyczka „{plugin}”"), &text, None) {
-        let _ = app.emit("notice", format!("Wtyczka „{plugin}”: {text}"));
+    if on_screen
+        || !popup(
+            app,
+            &tr!("Wtyczka „{plugin}”", plugin = plugin),
+            &text,
+            None,
+        )
+    {
+        let _ = app.emit(
+            "notice",
+            tr!("Wtyczka „{plugin}”: {text}", plugin = plugin, text = text),
+        );
     }
 }
 
@@ -1167,7 +1218,14 @@ fn popup_window(app: &AppHandle, view: PopupView) {
         let _ = app.emit_to("popup", "popup", view);
         return;
     }
-    corner_window(app, "popup", "popup.html", "Powiadomienie", POPUP, 0.0);
+    corner_window(
+        app,
+        "popup",
+        "popup.html",
+        &tr!("Powiadomienie"),
+        POPUP,
+        0.0,
+    );
 }
 
 /// Małe okno bez ramki na wierzchu, w prawym dolnym rogu ekranu (dymek, przychodząca rozmowa – `calls.rs`).
@@ -1177,16 +1235,17 @@ pub(crate) fn corner_window(
     app: &AppHandle,
     label: &'static str,
     url: &'static str,
-    title: &'static str,
+    title: &str,
     size: (f64, f64),
     lift: f64,
 ) {
     let app = app.clone();
+    let title = title.to_owned();
     // Okno tworzone poza wywołaniem zdarzenia (pętla okien).
     tauri::async_runtime::spawn(async move {
         let b = WebviewWindowBuilder::new(&app, label, WebviewUrl::App(url.into()));
         let mut b = crate::i18n::with_language(b)
-            .title(title)
+            .title(&title)
             .inner_size(size.0, size.1)
             .resizable(false)
             .focused(false)
@@ -1232,7 +1291,14 @@ pub(crate) fn corner_window(
             #[cfg(not(target_os = "linux"))]
             Ok(_) => {}
             Err(e) => {
-                let _ = app.emit("notice", format!("Nie można pokazać okna „{title}”: {e}"));
+                let _ = app.emit(
+                    "notice",
+                    tr!(
+                        "Nie można pokazać okna „{title}”: {error}",
+                        title = title,
+                        error = e
+                    ),
+                );
             }
         }
     });
@@ -1320,7 +1386,7 @@ pub fn online_popup(app: &AppHandle, account: u32, jid: &str) {
             AccountId(account),
             hejka_core::events::EventKind::Online,
             jid,
-            "Kontakt jest już dostępny („Daj mi znać”)",
+            &tr!("Kontakt jest już dostępny („Daj mi znać”)"),
             None,
             crate::net::now(),
         );
@@ -1437,10 +1503,11 @@ pub fn emit(app: &AppHandle, account: u32, ev: Event) {
                 })
                 .transpose();
             let text = match saved {
-                Ok(Some(true)) => "Hasło zostało zmienione na serwerze i zapamiętane.".to_owned(),
-                Ok(_) => "Hasło zostało zmienione na serwerze.".to_owned(),
-                Err(e) => format!(
-                    "Hasło zostało zmienione na serwerze, ale nie udało się go zapamiętać: {e}"
+                Ok(Some(true)) => tr!("Hasło zostało zmienione na serwerze i zapamiętane."),
+                Ok(_) => tr!("Hasło zostało zmienione na serwerze."),
+                Err(e) => tr!(
+                    "Hasło zostało zmienione na serwerze, ale nie udało się go zapamiętać: {error}",
+                    error = e
                 ),
             };
             let _ = app.emit("notice", text);
@@ -1456,15 +1523,24 @@ pub fn emit(app: &AppHandle, account: u32, ev: Event) {
         }
         Event::QueryFailed { jid, query, reason } => match query {
             Query::Version | Query::LastActivity | Query::Time => {
-                let what = match query {
-                    Query::Version => "wersji programu",
-                    Query::Time => "czasu",
-                    _ => "ostatniej aktywności",
+                let text = match query {
+                    Query::Version => tr!(
+                        "Nie udało się pobrać wersji programu {jid}: {reason}",
+                        jid = jid,
+                        reason = reason
+                    ),
+                    Query::Time => tr!(
+                        "Nie udało się pobrać czasu {jid}: {reason}",
+                        jid = jid,
+                        reason = reason
+                    ),
+                    _ => tr!(
+                        "Nie udało się pobrać ostatniej aktywności {jid}: {reason}",
+                        jid = jid,
+                        reason = reason
+                    ),
                 };
-                let _ = app.emit(
-                    "notice",
-                    format!("Nie udało się pobrać {what} {jid}: {reason}"),
-                );
+                let _ = app.emit("notice", text);
                 return;
             }
             _ => ServicePayload::Failed {

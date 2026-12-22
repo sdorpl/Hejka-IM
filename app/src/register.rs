@@ -59,7 +59,7 @@ pub async fn account_register_open(
     let domain = hejka_core::jid::normalize_domain(server.trim()).map_err(|e| e.to_string())?;
     let host = host.map(|h| h.trim().to_owned()).filter(|h| !h.is_empty());
     if port == Some(0) {
-        return Err("Port musi być liczbą od 1 do 65535".into());
+        return Err(tr!("Port musi być liczbą od 1 do 65535"));
     }
     let mut slot = regs.0.lock().await;
     *slot = None;
@@ -90,7 +90,9 @@ pub async fn account_register_refresh(
     regs: State<'_, Registrations>,
 ) -> Result<RegistrationForm, String> {
     let mut slot = regs.0.lock().await;
-    let (reg, _) = slot.as_mut().ok_or("Rejestracja została przerwana")?;
+    let (reg, _) = slot
+        .as_mut()
+        .ok_or_else(|| tr!("Rejestracja została przerwana"))?;
     reg.fetch().await
 }
 
@@ -104,7 +106,9 @@ pub async fn account_register_submit(
 ) -> Result<Outcome, String> {
     crate::services::check_answer(&answer)?;
     let mut slot = regs.0.lock().await;
-    let (reg, draft) = slot.as_mut().ok_or("Rejestracja została przerwana")?;
+    let (reg, draft) = slot
+        .as_mut()
+        .ok_or_else(|| tr!("Rejestracja została przerwana"))?;
     let done = match reg.submit(answer).await {
         Ok(done) => done,
         Err(failure) => {

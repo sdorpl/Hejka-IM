@@ -147,11 +147,11 @@ fn show_window(app: &AppHandle, label: &'static str) {
         return;
     }
     let (url, title, size) = match label {
-        OFFERS => ("offers.html", "Przyjęcie plików", OFFERS_SIZE),
-        INVITATION => ("invitation.html", "Zaproszenie", INVITATION_SIZE),
-        _ => ("auth-request.html", "Prośba o autoryzację", AUTH_SIZE),
+        OFFERS => ("offers.html", tr!("Przyjęcie plików"), OFFERS_SIZE),
+        INVITATION => ("invitation.html", tr!("Zaproszenie"), INVITATION_SIZE),
+        _ => ("auth-request.html", tr!("Prośba o autoryzację"), AUTH_SIZE),
     };
-    crate::services::corner_window(app, label, url, title, size, lift(app, label));
+    crate::services::corner_window(app, label, url, &title, size, lift(app, label));
 }
 
 /// Nazwa okienka próśb jako stała; inne okno – `None`.
@@ -212,7 +212,7 @@ pub fn close_empty(app: &AppHandle, label: &'static str) {
 /// Okienko prosi o zamknięcie siebie: puste albo „Później” (`empty` = false).
 #[tauri::command]
 pub fn prompt_close(window: tauri::WebviewWindow, empty: bool) -> Result<(), String> {
-    let label = known(window.label()).ok_or("To nie jest okienko próśb.")?;
+    let label = known(window.label()).ok_or_else(|| tr!("To nie jest okienko próśb."))?;
     close(window.app_handle(), label, empty);
     Ok(())
 }
@@ -256,7 +256,7 @@ pub fn prompt_show(app: AppHandle, label: String) -> Result<(), String> {
         OFFERS => OFFERS,
         INVITATION => INVITATION,
         AUTH => AUTH,
-        _ => return Err("Nieznane okienko próśb.".into()),
+        _ => return Err(tr!("Nieznane okienko próśb.")),
     };
     if separate() {
         show(&app, label);

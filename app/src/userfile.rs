@@ -41,10 +41,10 @@ pub fn save(app: &AppHandle, account: u32, plugin: &str, request: u32, name: &st
     let mut dialog = app
         .dialog()
         .file()
-        .set_title(format!("Zapisz plik – {plugin}"))
+        .set_title(tr!("Zapisz plik – {plugin}", plugin = plugin))
         .set_file_name(name);
     if let Some(ext) = extension(name) {
-        dialog = dialog.add_filter(format!("Plik .{ext}"), &[ext]);
+        dialog = dialog.add_filter(tr!("Plik .{ext}", ext = ext), &[ext]);
     }
     let handle = app.clone();
     let text = text.to_owned();
@@ -66,7 +66,7 @@ pub fn save(app: &AppHandle, account: u32, plugin: &str, request: u32, name: &st
                 Some(Target::Content(uri)) => {
                     crate::platform::write_content_uri(&handle, &uri, &text)
                 }
-                None => Err("zapis do tego miejsca nie jest obsługiwany".to_owned()),
+                None => Err(tr!("zapis do tego miejsca nie jest obsługiwany")),
             };
             let data = match result {
                 Ok(()) => json!({ "request": request, "saved": true }),
@@ -85,9 +85,9 @@ fn read_limited(path: &Path, max: usize) -> Result<Vec<u8>, String> {
         .read_to_end(&mut data)
         .map_err(|e| e.to_string())?;
     if data.len() > max {
-        return Err(format!(
-            "plik jest za duży (najwięcej {} MiB)",
-            max / 1024 / 1024
+        return Err(tr!(
+            "plik jest za duży (najwięcej {max} MiB)",
+            max = max / 1024 / 1024
         ));
     }
     Ok(data)
@@ -97,7 +97,7 @@ fn read_limited(path: &Path, max: usize) -> Result<Vec<u8>, String> {
 pub fn open(app: &AppHandle, account: u32, plugin: &str, request: u32, title: &str) {
     use tauri_plugin_dialog::{DialogExt, FilePath};
     let title = if title.is_empty() {
-        format!("Otwórz plik – {plugin}")
+        tr!("Otwórz plik – {plugin}", plugin = plugin)
     } else {
         title.to_owned()
     };

@@ -106,6 +106,7 @@ impl Addons {
 pub struct PendingView {
     file: String,
     info: AddonInfo,
+    #[serde(serialize_with = "hejka_core::i18n::serialize_tr")]
     kind_label: &'static str,
     files: usize,
     bytes: usize,
@@ -118,6 +119,7 @@ pub struct PendingView {
 #[derive(Serialize)]
 pub struct PermissionLabel {
     id: &'static str,
+    #[serde(serialize_with = "hejka_core::i18n::serialize_tr")]
     label: &'static str,
 }
 
@@ -145,7 +147,7 @@ fn open_package(app: &AppHandle, file: &str, bytes: &[u8]) -> Result<(), String>
         app,
         crate::platform::Win {
             label: "addon-install",
-            title: "Instalator dodatków",
+            title: &tr!("Instalator dodatków"),
             url: "addon-install.html".into(),
             size: (321.0, 427.0),
             min_size: (321.0, 427.0),
@@ -162,9 +164,9 @@ pub fn open_package_file(app: &AppHandle, path: &Path) {
         .map_err(|e| e.to_string())
         .and_then(|m| {
             if m.len() > MAX_PACKAGE_BYTES as u64 {
-                Err(format!(
-                    "paczka jest za duża (najwięcej {} MiB)",
-                    MAX_PACKAGE_BYTES / 1024 / 1024
+                Err(tr!(
+                    "paczka jest za duża (najwięcej {max} MiB)",
+                    max = MAX_PACKAGE_BYTES / 1024 / 1024
                 ))
             } else {
                 std::fs::read(path).map_err(|e| e.to_string())
@@ -181,9 +183,9 @@ pub fn open_package_file(app: &AppHandle, path: &Path) {
 pub fn addon_open_bytes(app: AppHandle, request: Request<'_>) -> Result<(), String> {
     let bytes = crate::platform::invoke_bytes(request.body(), MAX_PACKAGE_BYTES + 1)?;
     if bytes.len() > MAX_PACKAGE_BYTES {
-        return Err(format!(
-            "Paczka jest za duża (najwięcej {} MiB)",
-            MAX_PACKAGE_BYTES / 1024 / 1024
+        return Err(tr!(
+            "Paczka jest za duża (najwięcej {max} MiB)",
+            max = MAX_PACKAGE_BYTES / 1024 / 1024
         ));
     }
     let name = request
@@ -262,7 +264,7 @@ pub fn addon_install(app: AppHandle, activate: bool) -> Result<AddonInfo, String
     let addons = app.state::<Addons>();
     let pending = lock(&addons.pending)
         .take()
-        .ok_or("Brak paczki do zainstalowania")?;
+        .ok_or_else(|| tr!("Brak paczki do zainstalowania"))?;
     let info = match addons.lib.install(&pending.package) {
         Ok(info) => info,
         Err(e) => {
@@ -372,7 +374,7 @@ pub fn addon_list(addons: State<'_, Addons>, kind: Kind) -> Vec<AddonInfo> {
 #[tauri::command]
 pub fn addon_remove(app: AppHandle, kind: Kind, id: String) -> Result<(), String> {
     if !is_valid_addon_id(&id) {
-        return Err("Nieprawidłowy identyfikator dodatku".into());
+        return Err(tr!("Nieprawidłowy identyfikator dodatku"));
     }
     app.state::<Addons>().lib.remove(kind, &id)?;
     if kind == Kind::Plugin {
@@ -416,7 +418,7 @@ pub fn check_patch(addons: &Addons, patch: &SettingsPatch) -> Result<(), String>
     if let Some(skin) = &patch.skin
         && !addons.lib.exists(Kind::Skin, skin)
     {
-        return Err(format!("Nie ma skórki „{skin}”"));
+        return Err(tr!("Nie ma skórki „{skin}”", skin = skin));
     }
     if let Some(e) = &patch.emoticons
         && let Some(id) = e
@@ -424,16 +426,16 @@ pub fn check_patch(addons: &Addons, patch: &SettingsPatch) -> Result<(), String>
             .iter()
             .find(|id| !addons.lib.exists(Kind::Emoticons, id))
     {
-        return Err(format!("Nie ma zestawu emotikon „{id}”"));
+        return Err(tr!("Nie ma zestawu emotikon „{id}”", id = id));
     }
     if let Some(s) = &patch.sounds
         && !addons.lib.exists(Kind::Sounds, &s.set)
     {
-        return Err(format!("Nie ma zestawu dźwięków „{}”", s.set));
+        return Err(tr!("Nie ma zestawu dźwięków „{name}”", name = s.set));
     }
     // Opcje skórki zapisuje tylko `skin_options_set` – sprawdza je z opisem skórki.
     if patch.skin_options.is_some() {
-        return Err("Opcje skórki zmienia okno „Dostosuj wygląd”".into());
+        return Err(tr!("Opcje skórki zmienia okno „Dostosuj wygląd”"));
     }
     Ok(())
 }
@@ -448,14 +450,14 @@ pub fn skin_options_set(
     let state = app.state::<AppState>();
     let settings = state.settings();
     if settings.appearance.system {
-        return Err("Przy wyglądzie systemowym skórka nie działa".into());
+        return Err(tr!("Przy wyglądzie systemowym skórka nie działa"));
     }
     let id = settings.skin.clone();
     let style = app
         .state::<Addons>()
         .lib
         .skin(&id)
-        .map_err(|e| format!("Skórka „{id}”: {e}"))?;
+        .map_err(|e| tr!("Skórka „{id}”: {error}", id = id, error = e))?;
     let all = merge_skin_options(&settings.skin_options, &id, &style.options, &values)?;
     state.update_settings(SettingsPatch {
         skin_options: Some(all),
@@ -529,10 +531,12 @@ fn apply_sets(settings: &hejka_core::settings::Settings, sets: &[SuggestedSet]) 
 
 fn skin_suggestions(app: &AppHandle, id: &str) -> Result<Vec<SuggestedSet>, String> {
     if !is_valid_addon_id(id) {
-        return Err("Nieprawidłowy identyfikator skórki".into());
+        return Err(tr!("Nieprawidłowy identyfikator skórki"));
     }
     let lib = &app.state::<Addons>().lib;
-    let style = lib.skin(id).map_err(|e| format!("Skórka „{id}”: {e}"))?;
+    let style = lib
+        .skin(id)
+        .map_err(|e| tr!("Skórka „{id}”: {error}", id = id, error = e))?;
     Ok(suggested_sets(
         &style.suggests,
         &lib.list(Kind::Emoticons),
@@ -736,7 +740,7 @@ pub fn plugin_view_style(
     id: String,
 ) -> Result<hejka_theme::plugin_ui::PluginStyle, String> {
     if !is_valid_addon_id(&id) {
-        return Err("Niedozwolony identyfikator wtyczki".into());
+        return Err(tr!("Niedozwolony identyfikator wtyczki"));
     }
     let addons = app.state::<Addons>();
     let Some(ui) = addons.lib.plugin_ui(&id).map_err(|e| e.to_string())? else {
@@ -758,20 +762,20 @@ pub fn plugin_contract_save(app: AppHandle, id: String) -> Result<(), String> {
     use crate::impexp::{Target, save_target};
     use tauri_plugin_dialog::DialogExt;
     if !is_valid_addon_id(&id) {
-        return Err("Niedozwolony identyfikator wtyczki".into());
+        return Err(tr!("Niedozwolony identyfikator wtyczki"));
     }
     let ui = app
         .state::<Addons>()
         .lib
         .plugin_ui(&id)
         .map_err(|e| e.to_string())?
-        .ok_or("Ta wtyczka nie ma kontraktu okien")?;
+        .ok_or_else(|| tr!("Ta wtyczka nie ma kontraktu okien"))?;
     let body = serde_json::to_string_pretty(&ui.contract).map_err(|e| e.to_string())? + "\n";
     let handle = app.clone();
     app.dialog()
         .file()
-        .set_title("Zapisz kontrakt okien")
-        .add_filter("Kontrakt okien (JSON)", &["json"])
+        .set_title(tr!("Zapisz kontrakt okien"))
+        .add_filter(tr!("Kontrakt okien (JSON)"), &["json"])
         .set_file_name(format!("{id}-ui-contract.json"))
         .save_file(move |path| {
             let Some(path) = path else { return };
@@ -783,11 +787,11 @@ pub fn plugin_contract_save(app: AppHandle, id: String) -> Result<(), String> {
                     Some(Target::Content(uri)) => {
                         crate::platform::write_content_uri(&handle, &uri, &body)
                     }
-                    None => Err("zapis do tego miejsca nie jest obsługiwany".to_owned()),
+                    None => Err(tr!("zapis do tego miejsca nie jest obsługiwany")),
                 };
                 let text = match result {
-                    Ok(()) => "Zapisano kontrakt okien wtyczki".to_owned(),
-                    Err(e) => format!("Nie udało się zapisać kontraktu: {e}"),
+                    Ok(()) => tr!("Zapisano kontrakt okien wtyczki"),
+                    Err(e) => tr!("Nie udało się zapisać kontraktu: {error}", error = e),
                 };
                 let _ = handle.emit("notice", text);
             });
@@ -810,15 +814,17 @@ fn load_window_style(
     } else {
         match lib.skin(id) {
             Ok(s) => {
-                problems.extend(
-                    s.template_errors
-                        .iter()
-                        .map(|e| format!("Skórka „{id}”: {e} – użyto szablonu wbudowanego")),
-                );
+                problems.extend(s.template_errors.iter().map(|e| {
+                    tr!(
+                        "Skórka „{id}”: {error} – użyto szablonu wbudowanego",
+                        id = id,
+                        error = e
+                    )
+                }));
                 s
             }
             Err(e) => {
-                problems.push(format!("Skórka „{id}”: {e}"));
+                problems.push(tr!("Skórka „{id}”: {error}", id = id, error = e));
                 Style::default()
             }
         }
@@ -843,15 +849,15 @@ pub fn skin_preview(
     addons
         .lib
         .skin_preview(&id, &kind)
-        .map_err(|e| format!("Podgląd skórki „{id}”: {e}"))
+        .map_err(|e| tr!("Podgląd skórki „{id}”: {error}", id = id, error = e))
 }
 
 fn check_preview_request(id: &str, kind: &str) -> Result<(), String> {
     if !is_valid_addon_id(id) {
-        return Err("Niedozwolony identyfikator skórki".into());
+        return Err(tr!("Niedozwolony identyfikator skórki"));
     }
     if !hejka_theme::skin::PREVIEW_KINDS.contains(&kind) {
-        return Err(format!("Nieznany rodzaj podglądu „{kind}”"));
+        return Err(tr!("Nieznany rodzaj podglądu „{kind}”", kind = kind));
     }
     Ok(())
 }
@@ -864,7 +870,7 @@ pub async fn open_appearance(app: AppHandle) -> Result<(), String> {
         &app,
         crate::platform::Win {
             label: "appearance",
-            title: "Dostosuj wygląd",
+            title: &tr!("Dostosuj wygląd"),
             url: "appearance.html".into(),
             size: (771.0, 540.0),
             min_size: (420.0, 360.0),
@@ -944,7 +950,7 @@ pub fn sounds_view(app: AppHandle) -> SoundsView {
         BTreeMap::new()
     } else {
         lib.skin_sounds(&settings.skin).unwrap_or_else(|e| {
-            let _ = app.emit_to("main", "notice", format!("Dźwięki skórki: {e}"));
+            let _ = app.emit_to("main", "notice", tr!("Dźwięki skórki: {error}", error = e));
             BTreeMap::new()
         })
     };
@@ -953,7 +959,11 @@ pub fn sounds_view(app: AppHandle) -> SoundsView {
     match lib.sounds(&s.set) {
         Ok(f) => files.extend(f),
         Err(e) => {
-            let _ = app.emit_to("main", "notice", format!("Dźwięki „{}”: {e}", s.set));
+            let _ = app.emit_to(
+                "main",
+                "notice",
+                tr!("Dźwięki „{name}”: {error}", name = s.set, error = e),
+            );
         }
     }
     SoundsView {
@@ -993,7 +1003,7 @@ pub fn sound_test(app: AppHandle, event: String) -> Result<(), String> {
     let e = sounds::EVENTS
         .iter()
         .find(|e| e.id == event)
-        .ok_or("Nieznane zdarzenie")?;
+        .ok_or_else(|| tr!("Nieznane zdarzenie"))?;
     app.emit_to("main", "play-sound", e.id)
         .map_err(|e| e.to_string())
 }
@@ -1019,7 +1029,7 @@ pub async fn open_addons(app: AppHandle, kind: Option<Kind>) -> Result<(), Strin
         &app,
         crate::platform::Win {
             label: "addons",
-            title: "Dodatki",
+            title: &tr!("Dodatki"),
             url,
             size: (560.0, 600.0),
             min_size: (420.0, 360.0),
@@ -1033,14 +1043,14 @@ pub async fn open_addons(app: AppHandle, kind: Option<Kind>) -> Result<(), Strin
 /// z `settings` (API 3).
 pub async fn open_plugin_page(app: AppHandle, id: &str) -> Result<(), String> {
     if !is_valid_addon_id(id) {
-        return Err("Nieprawidłowy identyfikator wtyczki".into());
+        return Err(tr!("Nieprawidłowy identyfikator wtyczki"));
     }
     let _ = crate::platform::emit_to(&app, "addons", "addons-pick", id.to_owned());
     crate::platform::open(
         &app,
         crate::platform::Win {
             label: "addons",
-            title: "Dodatki",
+            title: &tr!("Dodatki"),
             url: format!("addons.html#plugin:{id}"),
             size: (560.0, 600.0),
             min_size: (420.0, 360.0),

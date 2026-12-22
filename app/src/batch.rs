@@ -118,7 +118,7 @@ pub fn contacts_batch(
     op: Op,
 ) -> Result<String, String> {
     if targets.is_empty() || targets.len() > MAX_BATCH {
-        return Err(format!("Zaznacz od 1 do {MAX_BATCH} kontaktów"));
+        return Err(tr!("Zaznacz od 1 do {max} kontaktów", max = MAX_BATCH));
     }
     let op = match op {
         Op::Move { group } => Op::Move {
@@ -198,19 +198,20 @@ pub fn contacts_batch(
             }
         }
     }
-    let mut text = format!("Wykonano dla kontaktów: {done}");
+    let mut parts = vec![tr!("Wykonano dla kontaktów: {done}", done = done)];
     if skipped > 0 {
-        text.push_str(&format!(
-            "; pominięte (bez zmian albo sieć tego nie obsługuje): {skipped}"
+        parts.push(tr!(
+            "pominięte (bez zmian albo sieć tego nie obsługuje): {skipped}",
+            skipped = skipped
         ));
     }
     if failed > 0 {
-        text.push_str(&format!(
-            "; nie udało się (brak połączenia konta): {failed}"
+        parts.push(tr!(
+            "nie udało się (brak połączenia konta): {failed}",
+            failed = failed
         ));
     }
-    text.push('.');
-    Ok(text)
+    Ok(format!("{}.", parts.join("; ")))
 }
 
 #[cfg(test)]

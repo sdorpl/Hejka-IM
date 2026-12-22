@@ -153,7 +153,7 @@ impl Net {
     pub(crate) fn send_session(&self, account: AccountId, cmd: Command) -> Result<(), String> {
         match self.handle(account) {
             Some(h) if h.send(cmd) => Ok(()),
-            _ => Err("Brak połączenia z serwerem".into()),
+            _ => Err(tr!("Brak połączenia z serwerem")),
         }
     }
 
@@ -167,7 +167,7 @@ impl Net {
         };
         match self.handle(account) {
             Some(h) if online && h.send(cmd) => Ok(()),
-            _ => Err("Brak połączenia z serwerem".into()),
+            _ => Err(tr!("Brak połączenia z serwerem")),
         }
     }
 }
@@ -192,9 +192,9 @@ pub fn connect(app: &AppHandle, account: AccountId) {
     let Some(password) = password else {
         return emit(
             app,
-            vec![Ui::Notice(format!(
-                "Konto {}: brak zapamiętanego hasła",
-                acc.jid
+            vec![Ui::Notice(tr!(
+                "Konto {jid}: brak zapamiętanego hasła",
+                jid = acc.jid
             ))],
         );
     };
@@ -261,7 +261,16 @@ pub fn connect(app: &AppHandle, account: AccountId) {
     };
     let (handle, mut rx) = match spawned {
         Ok(x) => x,
-        Err(e) => return emit(app, vec![Ui::Notice(format!("Konto {}: {e}", acc.jid))]),
+        Err(e) => {
+            return emit(
+                app,
+                vec![Ui::Notice(tr!(
+                    "Konto {jid}: {error}",
+                    jid = acc.jid,
+                    error = e
+                ))],
+            );
+        }
     };
     handle.send(Command::SetPresence {
         availability: own,
@@ -560,7 +569,10 @@ fn archive_write(app: &AppHandle, job: impl FnOnce(&AppHandle, &Net, &Archive) +
                 // Nie wiadomo, co z ostatnich wiadomości jest na dysku, a powtórzone utrwalenie może
                 // się „udać” mimo straty – trwające synchronizacje nie zapiszą punktu.
                 lock(&net.sync_failed).extend(net.accounts());
-                archive_error(&sync, format!("Nie zapisano wiadomości w archiwum: {e}"));
+                archive_error(
+                    &sync,
+                    tr!("Nie zapisano wiadomości w archiwum: {error}", error = e),
+                );
             }
         },
         move || {
@@ -593,7 +605,10 @@ fn archive_line(app: &AppHandle, account: AccountId, jid: &str, kind: Kind, line
                     k.add(&msg);
                 }
             }
-            Err(e) => archive_error(app, format!("Nie zapisano wiadomości w archiwum: {e}")),
+            Err(e) => archive_error(
+                app,
+                tr!("Nie zapisano wiadomości w archiwum: {error}", error = e),
+            ),
         }
     });
 }
@@ -631,7 +646,10 @@ fn archive_amend(
             OwnedAmend::Fill(images) => Amend::Fill(images),
         };
         if let Err(e) = ar.amend(account, &peer, incoming, &mid, change) {
-            archive_error(app, format!("Nie zmieniono wiadomości w archiwum: {e}"));
+            archive_error(
+                app,
+                tr!("Nie zmieniono wiadomości w archiwum: {error}", error = e),
+            );
         }
     });
 }
@@ -697,7 +715,10 @@ fn archive_synced(app: &AppHandle, account: AccountId, ev: hejka_xmpp::Event) {
         };
         if let Err(e) = store_synced(ar, &mut lock(&net.synced), account, &peer, &msg, network) {
             lock(&net.sync_failed).insert(account);
-            archive_error(app, format!("Nie zapisano wiadomości w archiwum: {e}"));
+            archive_error(
+                app,
+                tr!("Nie zapisano wiadomości w archiwum: {error}", error = e),
+            );
         }
     });
 }
@@ -743,7 +764,10 @@ fn archive_sync_done(app: &AppHandle, account: AccountId, last: Option<&str>, ok
             && !failed
             && let Err(e) = ar.set_sync_point(account, &last)
         {
-            archive_error(app, format!("Nie zapisano stanu archiwum serwera: {e}"));
+            archive_error(
+                app,
+                tr!("Nie zapisano stanu archiwum serwera: {error}", error = e),
+            );
         }
     });
 }
@@ -763,7 +787,7 @@ fn sync_server_archive(app: &AppHandle, account: AccountId) {
 }
 
 /// Wiadomość wycofana przez nadawcę – w historii z archiwum.
-const RETRACTED: &str = "(wiadomość wycofana)";
+const RETRACTED: &str = tr_mark!("(wiadomość wycofana)");
 
 /// Wpis archiwum → wiersz rozmowy.
 fn old_line(e: hejka_core::archive::Entry) -> crate::model::OldLine {
@@ -771,7 +795,7 @@ fn old_line(e: hejka_core::archive::Entry) -> crate::model::OldLine {
         time: e.time,
         incoming: e.incoming,
         body: if e.retracted {
-            RETRACTED.to_owned()
+            hejka_core::i18n::tr(RETRACTED)
         } else {
             e.body
         },
@@ -1099,7 +1123,7 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
                 crate::services::popup(
                     app,
                     &name,
-                    crate::model::ATTENTION_IN,
+                    &hejka_core::i18n::tr(crate::model::ATTENTION_IN),
                     Some((account, jid.clone())),
                 );
                 if !crate::platform::is_open(app, "chat") {
@@ -1124,7 +1148,7 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
                 if crate::prompts::separate() {
                     crate::prompts::show(app, crate::prompts::AUTH);
                 } else {
-                    crate::services::popup(app, "Prośba o autoryzację", &who, None);
+                    crate::services::popup(app, &tr!("Prośba o autoryzację"), &who, None);
                 }
                 app.emit("auth-request", AuthRequestPayload { account, jid, nick })
             }
@@ -1160,7 +1184,7 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
                 )
             }
             Ui::VCardSaved { account } => {
-                let _ = app.emit("notice", "Wizytówka została zapisana na serwerze.");
+                let _ = app.emit("notice", tr!("Wizytówka została zapisana na serwerze."));
                 crate::platform::emit_to(app, "vcard", "vcard-saved", account)
             }
             Ui::BlocklistChanged { account } => app.emit("blocklist-changed", account),
@@ -1263,13 +1287,16 @@ struct AuthRequestPayload {
 pub(crate) fn open_chat_window(app: &AppHandle, focus: bool) {
     let win = crate::platform::Win {
         label: "chat",
-        title: "Rozmowa",
+        title: &tr!("Rozmowa"),
         url: "chat.html".into(),
         size: (460.0, 336.0),
         min_size: (300.0, 200.0),
     };
     if let Err(e) = crate::platform::open(app, win, focus) {
-        let _ = app.emit("notice", format!("Nie można otworzyć okna rozmów: {e}"));
+        let _ = app.emit(
+            "notice",
+            tr!("Nie można otworzyć okna rozmów: {error}", error = e),
+        );
     }
 }
 
@@ -1280,7 +1307,7 @@ pub(crate) fn account_id(state: &AppState, id: u32) -> Result<AccountId, String>
     state
         .account_with_password(id)
         .map(|_| id)
-        .ok_or_else(|| "Nie ma takiego konta".to_owned())
+        .ok_or_else(|| tr!("Nie ma takiego konta"))
 }
 
 pub(crate) fn bare_jid(jid: &str) -> Result<String, String> {
@@ -1302,7 +1329,7 @@ pub(crate) fn peer_jid(jid: &str) -> Result<String, String> {
 pub(crate) fn group_name(name: &str) -> Result<String, String> {
     let name = contact::clean_text(name, contact::MAX_NAME);
     if name.is_empty() {
-        return Err("Podaj nazwę grupy".into());
+        return Err(tr!("Podaj nazwę grupy"));
     }
     Ok(name)
 }
@@ -1514,7 +1541,7 @@ pub(crate) fn account_presence_apply(
     let app = app.clone();
     let account = account_id(&app.state::<AppState>(), id)?;
     if availability == Availability::Invisible && !crate::protocols::has_invisible(&app, account) {
-        return Err("Ta sieć nie ma stanu „Niewidoczny”".into());
+        return Err(tr!("Ta sieć nie ma stanu „Niewidoczny”"));
     }
     let status = contact::clean_status(&status);
     crate::services::remember_status(&app.state::<AppState>(), &status);
@@ -1559,7 +1586,7 @@ pub(crate) fn presence_apply(app: &AppHandle, availability: Availability, status
     if availability == Availability::Invisible {
         let _ = app.emit(
             "notice",
-            "Stan „Niewidoczny” wybierz w menu konta tej sieci.",
+            tr!("Stan „Niewidoczny” wybierz w menu konta tej sieci."),
         );
         return;
     }
@@ -1820,7 +1847,7 @@ pub fn group_add(
     let name = group_name(&name)?;
     let s = state.settings();
     if net.model().roster.groups().contains(&name) || s.extra_groups.contains(&name) {
-        return Err("Grupa o tej nazwie już istnieje.".into());
+        return Err(tr!("Grupa o tej nazwie już istnieje."));
     }
     let mut extra = s.extra_groups;
     extra.push(name);
@@ -1891,13 +1918,13 @@ pub fn group_rename(
         return Ok(());
     }
     if old == STRANGERS || new == STRANGERS {
-        return Err("Tej grupy nie można zmienić".into());
+        return Err(tr!("Tej grupy nie można zmienić"));
     }
     // Nazwa istniejącej grupy – scalenie tylko na wyraźne życzenie (okno pyta).
     let exists =
         net.model().roster.groups().contains(&new) || state.settings().extra_groups.contains(&new);
     if exists && merge != Some(true) {
-        return Err("Grupa o tej nazwie już istnieje.".into());
+        return Err(tr!("Grupa o tej nazwie już istnieje."));
     }
     let members = net.model().roster.members(&old);
     for (account, c) in &members {
@@ -1935,7 +1962,7 @@ pub fn group_remove(
             net.model().conn.get(account),
             Some(ConnState::Online { .. })
         ) {
-            return Err("Brak połączenia – grupa nie została usunięta".into());
+            return Err(tr!("Brak połączenia – grupa nie została usunięta"));
         }
     }
     for (account, c) in members {
@@ -1967,10 +1994,10 @@ pub fn group_message(
 ) -> Result<String, String> {
     let (body, truncated) = contact::clean_message(&body);
     if body.trim().is_empty() {
-        return Err("Pusta wiadomość".into());
+        return Err(tr!("Pusta wiadomość"));
     }
     if truncated {
-        return Err("Wiadomość jest za długa".into());
+        return Err(tr!("Wiadomość jest za długa"));
     }
     let mut targets: Vec<(AccountId, String)> = Vec::new();
     for g in groups.iter().take(contact::MAX_GROUPS) {
@@ -1995,17 +2022,17 @@ pub fn contacts_message(
     archive: bool,
 ) -> Result<String, String> {
     if targets.is_empty() || targets.len() > crate::batch::MAX_BATCH {
-        return Err(format!(
-            "Zaznacz od 1 do {} kontaktów",
-            crate::batch::MAX_BATCH
+        return Err(tr!(
+            "Zaznacz od 1 do {max} kontaktów",
+            max = crate::batch::MAX_BATCH
         ));
     }
     let (body, truncated) = contact::clean_message(&body);
     if body.trim().is_empty() {
-        return Err("Pusta wiadomość".into());
+        return Err(tr!("Pusta wiadomość"));
     }
     if truncated {
-        return Err("Wiadomość jest za długa".into());
+        return Err(tr!("Wiadomość jest za długa"));
     }
     let mut list: Vec<(AccountId, String)> = Vec::new();
     for t in &targets {
@@ -2058,10 +2085,15 @@ fn message_many(
         }
     }
     if failed == 0 {
-        format!("Wiadomość została wysłana poprawnie do: {sent} kontaktów.")
+        tr!(
+            "Wiadomość została wysłana poprawnie do: {sent} kontaktów.",
+            sent = sent
+        )
     } else {
-        format!(
-            "Wiadomość wysłano do: {sent} kontaktów; do {failed} nie dotarła z powodu braku połączenia."
+        tr!(
+            "Wiadomość wysłano do: {sent} kontaktów; do {failed} nie dotarła z powodu braku połączenia.",
+            sent = sent,
+            failed = failed
         )
     }
 }
@@ -2182,8 +2214,8 @@ pub fn room_list_name(
         .and_then(|c| c.room.as_ref())
         .and_then(|r| room_people(r, &room_names(model, account, domain, r)));
     match people {
-        Some(p) => format!("Konferencja {name}: {p}"),
-        None => format!("Konferencja {name}"),
+        Some(p) => tr!("Konferencja {name}: {people}", name = name, people = p),
+        None => tr!("Konferencja {name}", name = name),
     }
 }
 
@@ -2192,7 +2224,9 @@ pub fn room_list_name(
 /// z listy albo JID. `own_bare` – własny JID konta.
 pub fn peer_name(model: &Model, account: AccountId, own_bare: Option<&str>, jid: &str) -> String {
     match jid.split_once('/') {
-        Some((bare, r)) if Some(bare) == own_bare => format!("{r} (moje połączenie)"),
+        Some((bare, r)) if Some(bare) == own_bare => {
+            tr!("{resource} (moje połączenie)", resource = r)
+        }
         Some((room, nick)) => format!("{nick} ({})", room.split('@').next().unwrap_or(room)),
         None => model.roster.display_name(account, jid),
     }
@@ -2374,10 +2408,10 @@ pub(crate) fn open_tab(
     if !exists {
         let bare = jid.split('/').next().unwrap_or(jid);
         if net.model().is_room(account, bare) {
-            return Err("Rozmowę prywatną w pokoju otwiera okno pokoju".into());
+            return Err(tr!("Rozmowę prywatną w pokoju otwiera okno pokoju"));
         }
         if jid.contains('/') {
-            return Err("Kartę otworzysz dla kontaktu (adres bez zasobu)".into());
+            return Err(tr!("Kartę otworzysz dla kontaktu (adres bez zasobu)"));
         }
         net.model().open_chat(account, jid);
         load_history(app, account, jid);
@@ -2407,7 +2441,7 @@ pub(crate) fn close_tab(app: &AppHandle, account: AccountId, jid: &str) -> Resul
         .iter()
         .any(|c| c.account == account.0 && c.jid == jid);
     if !exists {
-        return Err("Nie ma takiej karty".into());
+        return Err(tr!("Nie ma takiej karty"));
     }
     close_chat_tab(app, account, jid);
     let _ = crate::platform::emit_to(
@@ -2513,10 +2547,10 @@ pub async fn chat_send(
     let jid = peer_jid(&jid)?;
     let (clean, truncated) = contact::clean_message(&body);
     if clean.trim().is_empty() {
-        return Err("Pusta wiadomość".into());
+        return Err(tr!("Pusta wiadomość"));
     }
     if truncated {
-        return Err("Wiadomość jest za długa".into());
+        return Err(tr!("Wiadomość jest za długa"));
     }
     // Filtry wtyczek przed wysłaniem (API 2): zmiana treści albo zatrzymanie – tekst zostaje
     // wtedy w polu pisania razem z komunikatem.
@@ -2525,7 +2559,10 @@ pub async fn chat_send(
     let clean = match crate::plugins::filter(&app, crate::plugins::Phase::Send, info, clean).await {
         crate::plugins::Filtered::Body(b) => b,
         crate::plugins::Filtered::Cancelled(name) => {
-            return Err(format!("Wtyczka „{name}” zatrzymała wysłanie wiadomości"));
+            return Err(tr!(
+                "Wtyczka „{name}” zatrzymała wysłanie wiadomości",
+                name = name
+            ));
         }
     };
     // Limit sieci wtyczki (`protocol.limits.message`) – tekst zostaje w polu pisania.
@@ -2535,14 +2572,14 @@ pub async fn chat_send(
     // Konferencja tylko do odczytu (sieć wtyczki, od 0.9.8) – tekst zostaje w polu pisania.
     if let Some(why) = net.model().room_readonly(account, &jid) {
         return Err(if why.is_empty() {
-            "W tej konferencji nie możesz pisać".into()
+            tr!("W tej konferencji nie możesz pisać")
         } else {
-            format!("W tej konferencji nie możesz pisać: {why}")
+            tr!("W tej konferencji nie możesz pisać: {reason}", reason = why)
         });
     }
     // Rozmówca, któremu sieć nie pozwala odpisać (`reply: false`, np. SMS z bramki, od 0.9.21).
     if net.model().no_reply(account, &jid) {
-        return Err("Na te wiadomości nie można odpowiedzieć".into());
+        return Err(tr!("Na te wiadomości nie można odpowiedzieć"));
     }
     // Pokój odsyła wiadomość wszystkim, także nadawcy – wiersz powstaje z tej kopii.
     if net.model().is_room(account, &jid) {
@@ -2651,7 +2688,7 @@ pub fn chat_suggest(
     let net = app.state::<Net>();
     let triggers = crate::protocols::suggest_of(&app, account.0);
     if !triggers.contains(&trigger) {
-        return Err("Ta sieć nie podpowiada po tym znaku".into());
+        return Err(tr!("Ta sieć nie podpowiada po tym znaku"));
     }
     net.send(
         account,
@@ -2677,14 +2714,14 @@ pub(crate) fn send_from_plugin(
     let jid = peer_jid(jid)?;
     let (clean, truncated) = contact::clean_message(body);
     if clean.trim().is_empty() {
-        return Err("Pusta wiadomość".into());
+        return Err(tr!("Pusta wiadomość"));
     }
     if truncated {
-        return Err("Wiadomość jest za długa".into());
+        return Err(tr!("Wiadomość jest za długa"));
     }
     let net = app.state::<Net>();
     if net.model().is_room(account, &jid) || jid.contains('/') {
-        return Err("Wtyczka nie może pisać w pokojach rozmów".into());
+        return Err(tr!("Wtyczka nie może pisać w pokojach rozmów"));
     }
     let stanza = net.model().new_stanza_id();
     net.send(
@@ -2737,23 +2774,25 @@ pub fn chat_attention(
     jid: String,
 ) -> Result<ChatLine, String> {
     if !state.chat_settings().allow_attention {
-        return Err("Proszenie o uwagę jest wyłączone w ustawieniach (Rozmowa).".into());
+        return Err(tr!(
+            "Proszenie o uwagę jest wyłączone w ustawieniach (Rozmowa)."
+        ));
     }
     let account = account_id(&state, account)?;
     let jid = peer_jid(&jid)?;
     if jid.contains('/') || net.model().is_room(account, &jid) {
-        return Err("O uwagę można prosić tylko kontakt, nie pokój rozmów.".into());
+        return Err(tr!("O uwagę można prosić tylko kontakt, nie pokój rozmów."));
     }
     if !net.model().attention_allowed(account, &jid, false, now()) {
-        return Err(format!(
-            "O uwagę można prosić najwyżej raz na {} s.",
-            crate::model::ATTENTION_INTERVAL
+        return Err(tr!(
+            "O uwagę można prosić najwyżej raz na {seconds} s.",
+            seconds = crate::model::ATTENTION_INTERVAL
         ));
     }
     net.send(account, Command::SendAttention { to: jid.clone() })?;
     match net.model().attention_line(account, &jid, false, now()) {
         Ui::ChatLine { line, .. } => Ok(line),
-        _ => Err("Brak rozmowy".into()),
+        _ => Err(tr!("Brak rozmowy")),
     }
 }
 
@@ -2770,7 +2809,7 @@ pub(crate) fn info_from_plugin(
         .state::<Net>()
         .model()
         .system_line(acc, jid, text.to_owned(), now())
-        .ok_or("Nie ma takiej karty w oknie rozmów")?;
+        .ok_or_else(|| tr!("Nie ma takiej karty w oknie rozmów"))?;
     emit(app, vec![ui]);
     Ok(())
 }
@@ -2788,7 +2827,7 @@ pub(crate) fn attention_from_plugin(
         .account_with_password(acc)
         .is_some_and(|(a, _)| a.protocol.is_some())
     {
-        return Err("prośba o uwagę – tylko dla kont Jabber".into());
+        return Err(tr!("prośba o uwagę – tylko dla kont Jabber"));
     }
     let fresh = !app
         .state::<Net>()
@@ -2849,7 +2888,7 @@ pub fn chat_load_previous(app: AppHandle, account: u32, jid: String) -> Result<u
         let before = net
             .model()
             .oldest_line_time(account, &jid)
-            .ok_or("Ta zakładka nie ma archiwum rozmów.")?;
+            .ok_or_else(|| tr!("Ta zakładka nie ma archiwum rozmów."))?;
         let entries = net
             .archive(&state, |ar| {
                 ar.conversation_before(account, &jid, before, crate::model::MAX_LINES)
@@ -2861,7 +2900,9 @@ pub fn chat_load_previous(app: AppHandle, account: u32, jid: String) -> Result<u
             return Ok(added);
         }
     }
-    Err("Rozmowa zmieniła się w czasie wczytywania – spróbuj ponownie.".into())
+    Err(tr!(
+        "Rozmowa zmieniła się w czasie wczytywania – spróbuj ponownie."
+    ))
 }
 
 /// Najwięcej odczytów w [`chat_load_previous`], gdy w ich czasie dochodzą inne starsze wiersze.
@@ -2883,7 +2924,7 @@ pub fn chat_archive_older(app: AppHandle, account: u32, jid: String) -> Result<O
         let m = net.model();
         let edge = m
             .archive_edge(account, &jid)
-            .ok_or("Nie ma takiej rozmowy.")?;
+            .ok_or_else(|| tr!("Nie ma takiej rozmowy."))?;
         (
             edge,
             m.archive_peer(account, &jid),
@@ -2983,14 +3024,14 @@ pub async fn chat_history_older(
     if !crate::protocols::features_of(&app, account.0)
         .is_some_and(|f| f.iter().any(|x| x == "history"))
     {
-        return Err("Ta sieć nie ma historii na serwerze.".into());
+        return Err(tr!("Ta sieć nie ma historii na serwerze."));
     }
     let (request, rx) = {
         let net = app.state::<Net>();
         let before = net
             .model()
             .oldest_line(account, &jid)
-            .ok_or("Nie ma takiej rozmowy.")?;
+            .ok_or_else(|| tr!("Nie ma takiej rozmowy."))?;
         if net.model().history_room(account, &jid) == 0 {
             return Ok(OlderLines {
                 added: 0,
@@ -3023,8 +3064,12 @@ pub async fn chat_history_older(
     lock(&net.history).remove(&(account, request));
     let (lines, more) = match answer {
         Ok(Ok(r)) => r?,
-        Ok(Err(_)) => return Err("Konto się rozłączyło.".into()),
-        Err(_) => return Err("Sieć nie odpowiedziała na prośbę o starsze wiadomości.".into()),
+        Ok(Err(_)) => return Err(tr!("Konto się rozłączyło.")),
+        Err(_) => {
+            return Err(tr!(
+                "Sieć nie odpowiedziała na prośbę o starsze wiadomości."
+            ));
+        }
     };
     let mut model = net.model();
     let added = model.prepend_page(account, &jid, lines);
@@ -3110,7 +3155,7 @@ fn mark_read(app: &AppHandle, account: u32, jid: String) {
 /// konto Jabber – zawsze ma.
 fn network_lacks(app: &AppHandle, account: AccountId, feature: &str) -> Result<(), String> {
     match crate::protocols::features_of(app, account.0) {
-        Some(f) if !f.iter().any(|x| x == feature) => Err("Ta sieć tego nie obsługuje".to_owned()),
+        Some(f) if !f.iter().any(|x| x == feature) => Err(tr!("Ta sieć tego nie obsługuje")),
         _ => Ok(()),
     }
 }
@@ -3120,7 +3165,7 @@ fn network_lacks(app: &AppHandle, account: AccountId, feature: &str) -> Result<(
 fn room_allows(app: &AppHandle, account: AccountId, feature: &str) -> Result<(), String> {
     match crate::protocols::features_of(app, account.0) {
         Some(f) if f.iter().any(|x| x == "rooms") && f.iter().any(|x| x == feature) => Ok(()),
-        _ => Err("W pokojach rozmów to niedostępne".into()),
+        _ => Err(tr!("W pokojach rozmów to niedostępne")),
     }
 }
 
@@ -3140,7 +3185,7 @@ fn own_line(
     net.model()
         .line(account, jid, line)
         .filter(|l| !l.incoming && !l.system && !l.history && !l.retracted && !l.ids.mid.is_empty())
-        .ok_or_else(|| "Nie można zmienić tej wiadomości".to_owned())
+        .ok_or_else(|| tr!("Nie można zmienić tej wiadomości"))
 }
 
 /// Poprawka ostatniej wysłanej wiadomości (XEP-0308).
@@ -3154,7 +3199,7 @@ pub fn chat_correct(
 ) -> Result<ChatLine, String> {
     let state = app.state::<AppState>();
     if !state.chat_settings().corrections {
-        return Err("Poprawianie wiadomości jest wyłączone w ustawieniach".into());
+        return Err(tr!("Poprawianie wiadomości jest wyłączone w ustawieniach"));
     }
     let account = account_id(&state, account)?;
     let jid = peer_jid(&jid)?;
@@ -3162,11 +3207,11 @@ pub fn chat_correct(
     let net = app.state::<Net>();
     let target = own_line(&app, &net, account, &jid, line, "corrections")?;
     if net.model().last_outgoing(account, &jid).map(|l| l.id) != Some(line) {
-        return Err("Poprawić można tylko ostatnią wysłaną wiadomość".into());
+        return Err(tr!("Poprawić można tylko ostatnią wysłaną wiadomość"));
     }
     let (clean, truncated) = contact::clean_message(&body);
     if clean.trim().is_empty() || truncated {
-        return Err("Pusta albo za długa wiadomość".into());
+        return Err(tr!("Pusta albo za długa wiadomość"));
     }
     // Bez zmian – nic do wysłania.
     if clean == target.body {
@@ -3208,7 +3253,7 @@ pub fn chat_retract(
 ) -> Result<ChatLine, String> {
     let state = app.state::<AppState>();
     if !state.chat_settings().retraction {
-        return Err("Wycofywanie wiadomości jest wyłączone w ustawieniach".into());
+        return Err(tr!("Wycofywanie wiadomości jest wyłączone w ustawieniach"));
     }
     let account = account_id(&state, account)?;
     let jid = peer_jid(&jid)?;
@@ -3246,12 +3291,13 @@ pub fn chat_react(
 ) -> Result<ChatLine, String> {
     let state = app.state::<AppState>();
     if !state.chat_settings().reactions {
-        return Err("Reakcje są wyłączone w ustawieniach".into());
+        return Err(tr!("Reakcje są wyłączone w ustawieniach"));
     }
     let account = account_id(&state, account)?;
     let jid = peer_jid(&jid)?;
     network_lacks(&app, account, "reactions")?;
-    let reaction = hejka_xmpp::clean_reaction(&reaction).ok_or("Nieprawidłowa reakcja")?;
+    let reaction =
+        hejka_xmpp::clean_reaction(&reaction).ok_or_else(|| tr!("Nieprawidłowa reakcja"))?;
     let net = app.state::<Net>();
     if net.model().is_room(account, &jid) {
         room_allows(&app, account, "reactions")?;
@@ -3260,7 +3306,7 @@ pub fn chat_react(
         .model()
         .line(account, &jid, line)
         .filter(|l| !l.system && !l.retracted && !l.ids.mid.is_empty())
-        .ok_or("Nie można zareagować na tę wiadomość")?;
+        .ok_or_else(|| tr!("Nie można zareagować na tę wiadomość"))?;
     let mut mine = target.my_reactions.clone();
     if let Some(p) = mine.iter().position(|r| *r == reaction) {
         mine.remove(p);
@@ -3293,7 +3339,7 @@ fn changed_line(
         .state::<Net>()
         .model()
         .change_line_by_id(account, jid, line, f)
-        .ok_or("Wiadomości nie ma już w rozmowie")?;
+        .ok_or_else(|| tr!("Wiadomości nie ma już w rozmowie"))?;
     let Ui::LineChanged { line, .. } = &ui else {
         unreachable!("change_line_by_id zwraca LineChanged")
     };
@@ -3380,7 +3426,7 @@ pub async fn open_settings(app: AppHandle, page: Option<String>) -> Result<(), S
     };
     let win = crate::platform::Win {
         label: "settings",
-        title: "Ustawienia",
+        title: &tr!("Ustawienia"),
         url,
         size: (791.0, 490.0),
         min_size: (600.0, 400.0),

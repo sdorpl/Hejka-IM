@@ -161,7 +161,7 @@ pub fn account_remove(app: AppHandle, id: u32) -> Result<(), String> {
 pub fn account_connect(app: AppHandle, id: u32, online: bool) -> Result<(), String> {
     let id = AccountId(id);
     if app.state::<AppState>().account_with_password(id).is_none() {
-        return Err("Nie ma takiego konta".into());
+        return Err(tr!("Nie ma takiego konta"));
     }
     if online {
         net::connect(&app, id);

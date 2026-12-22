@@ -175,7 +175,7 @@ impl AppState {
         }
         if let Some(skin) = patch.skin {
             if !is_valid_addon_id(&skin) {
-                return Err("Nieprawidłowa nazwa skórki".into());
+                return Err(tr!("Nieprawidłowa nazwa skórki"));
             }
             next.skin = skin;
         }
@@ -542,16 +542,17 @@ fn take<T: Default>(
             value,
             quarantined: Some(aside),
         }) => {
-            notices.push(format!(
-                "Plik był uszkodzony i został odłożony jako {}. Przywrócono wartości domyślne.",
-                aside.display()
+            notices.push(tr!(
+                "Plik był uszkodzony i został odłożony jako {file}. Przywrócono wartości domyślne.",
+                file = aside.display()
             ));
             value
         }
         Err(e) => {
             *locked = true;
-            notices.push(format!(
-                "Nie można odczytać pliku – zmiany nie będą zapisywane: {e}"
+            notices.push(tr!(
+                "Nie można odczytać pliku – zmiany nie będą zapisywane: {error}",
+                error = e
             ));
             T::default()
         }
@@ -559,8 +560,9 @@ fn take<T: Default>(
 }
 
 fn locked_msg(file: &str) -> String {
-    format!(
-        "Plik {file} nie został odczytany przy starcie – zapis wstrzymany, żeby go nie nadpisać"
+    tr!(
+        "Plik {file} nie został odczytany przy starcie – zapis wstrzymany, żeby go nie nadpisać",
+        file = file
     )
 }
 

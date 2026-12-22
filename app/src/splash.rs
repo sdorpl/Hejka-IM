@@ -72,7 +72,7 @@ pub fn open_on_start(app: &AppHandle) {
 
 #[tauri::command]
 pub fn splash_get(app: AppHandle) -> Result<SplashPage, String> {
-    let v = current(&app).ok_or("Brak ekranu powitalnego")?;
+    let v = current(&app).ok_or_else(|| tr!("Brak ekranu powitalnego"))?;
     Ok(SplashPage {
         image: v.image,
         text: v.text,
@@ -94,10 +94,10 @@ fn window_size(width: f64, height: f64) -> Option<(f64, f64)> {
 /// Obrazek wczytany: okno dostaje jego rozmiar, staje na środku i się pokazuje.
 #[tauri::command]
 pub fn splash_ready(app: AppHandle, width: f64, height: f64) -> Result<(), String> {
-    let (w, h) = window_size(width, height).ok_or("Nieprawidłowy rozmiar obrazka")?;
+    let (w, h) = window_size(width, height).ok_or_else(|| tr!("Nieprawidłowy rozmiar obrazka"))?;
     let win = app
         .get_webview_window(LABEL)
-        .ok_or("Brak okna ekranu powitalnego")?;
+        .ok_or_else(|| tr!("Brak okna ekranu powitalnego"))?;
     #[cfg(desktop)]
     {
         let _ = win.set_size(tauri::LogicalSize::new(w, h));

@@ -634,7 +634,12 @@ pub fn open(app: &AppHandle, win: Win<'_>, focus: bool) -> Result<bool, String> 
             if sent.is_ok() {
                 let w = rx
                     .recv_timeout(std::time::Duration::from_secs(10))
-                    .map_err(|_| format!("okno {}: brak odpowiedzi wątku okien", spec.label))??;
+                    .map_err(|_| {
+                        tr!(
+                            "okno {window}: brak odpowiedzi wątku okien",
+                            window = spec.label
+                        )
+                    })??;
                 window_built(app, &w);
                 return Ok(false);
             }
@@ -802,8 +807,8 @@ pub fn system_bars(app: AppHandle, top: String, bottom: String) -> Result<(), St
     let colors = match (top.is_empty(), bottom.is_empty()) {
         (true, true) => None,
         _ => Some((
-            bar_color(&top).ok_or("Nieprawidłowy kolor")?,
-            bar_color(&bottom).ok_or("Nieprawidłowy kolor")?,
+            bar_color(&top).ok_or_else(|| tr!("Nieprawidłowy kolor"))?,
+            bar_color(&bottom).ok_or_else(|| tr!("Nieprawidłowy kolor"))?,
         )),
     };
     #[cfg(target_os = "android")]
@@ -845,14 +850,14 @@ pub fn invoke_bytes(
         InvokeBody::Raw(data) => Cow::Borrowed(data.as_slice()),
         InvokeBody::Json(serde_json::Value::Array(items)) => {
             if items.len() > max {
-                return Err("Plik jest za duży".into());
+                return Err(tr!("Plik jest za duży"));
             }
             Cow::Owned(
                 items
                     .iter()
                     .map(byte)
                     .collect::<Option<Vec<u8>>>()
-                    .ok_or("Uszkodzone dane pliku")?,
+                    .ok_or_else(|| tr!("Uszkodzone dane pliku"))?,
             )
         }
         InvokeBody::Json(serde_json::Value::Object(map))
@@ -862,30 +867,30 @@ pub fn invoke_bytes(
             let text = map["b64"].as_str().unwrap_or_default();
             // Base64 to 4 znaki na 3 bajty – za długi tekst odrzucony przed dekodowaniem.
             if text.len() / 4 * 3 > max + 3 {
-                return Err("Plik jest za duży".into());
+                return Err(tr!("Plik jest za duży"));
             }
             Cow::Owned(
                 base64::engine::general_purpose::STANDARD
                     .decode(text)
-                    .map_err(|_| "Uszkodzone dane pliku")?,
+                    .map_err(|_| tr!("Uszkodzone dane pliku"))?,
             )
         }
         InvokeBody::Json(serde_json::Value::Object(map)) if !map.is_empty() => {
             if map.len() > max {
-                return Err("Plik jest za duży".into());
+                return Err(tr!("Plik jest za duży"));
             }
             let mut out = vec![0u8; map.len()];
             for (k, v) in map {
-                let i: usize = k.parse().map_err(|_| "Uszkodzone dane pliku")?;
-                *out.get_mut(i).ok_or("Uszkodzone dane pliku")? =
-                    byte(v).ok_or("Uszkodzone dane pliku")?;
+                let i: usize = k.parse().map_err(|_| tr!("Uszkodzone dane pliku"))?;
+                *out.get_mut(i).ok_or_else(|| tr!("Uszkodzone dane pliku"))? =
+                    byte(v).ok_or_else(|| tr!("Uszkodzone dane pliku"))?;
             }
             Cow::Owned(out)
         }
-        _ => return Err("Oczekiwano zawartości pliku".into()),
+        _ => return Err(tr!("Oczekiwano zawartości pliku")),
     };
     if bytes.len() > max {
-        return Err("Plik jest za duży".into());
+        return Err(tr!("Plik jest za duży"));
     }
     Ok(bytes)
 }
@@ -932,7 +937,7 @@ pub fn init_process() {
         let default = std::panic::take_hook();
         std::panic::set_hook(Box::new(move |info| {
             default(info);
-            fatal_error(&format!("Błąd programu: {info}"));
+            fatal_error(&tr!("Błąd programu: {info}", info = info));
         }));
     }
 }
@@ -977,14 +982,14 @@ pub fn init_dns() {
                     return;
                 }
                 Ok(Err(android_dns::Error::NoActivity)) => {
-                    last = "brak aktywności".to_owned();
+                    last = tr!("brak aktywności");
                 }
                 Ok(Err(android_dns::Error::Failed(e))) => {
                     last = e;
                     break;
                 }
                 Err(_) => {
-                    last = "panika przy ustawianiu kontekstu".to_owned();
+                    last = tr!("panika przy ustawianiu kontekstu");
                     break;
                 }
             }
@@ -1043,7 +1048,7 @@ mod android_dns {
             .and_then(|v| v.l());
         let app_ctx = match app_ctx {
             Ok(o) if !o.is_null() => o,
-            Ok(_) => return Err(Error::Failed("brak kontekstu aplikacji".to_owned())),
+            Ok(_) => return Err(Error::Failed(tr!("brak kontekstu aplikacji"))),
             Err(e) => {
                 if env.exception_check().unwrap_or(false) {
                     let _ = env.exception_clear();
@@ -1319,7 +1324,7 @@ fn notification_action(app: &AppHandle, action: NotifyAction) {
     match action {
         NotifyAction::Reply { id, text } => {
             let Some((account, jid)) = lock(&TAPS).chat_of(id) else {
-                android::message_notice(app, id, "Nie wysłano – otwórz rozmowę w programie.");
+                android::message_notice(app, id, &tr!("Nie wysłano – otwórz rozmowę w programie."));
                 return;
             };
             let app = app.clone();
@@ -1327,7 +1332,7 @@ fn notification_action(app: &AppHandle, action: NotifyAction) {
                 if let Err(e) =
                     crate::net::reply_from_notification(app.clone(), account, jid, text).await
                 {
-                    android::message_notice(&app, id, &format!("Nie wysłano: {e}"));
+                    android::message_notice(&app, id, &tr!("Nie wysłano: {error}", error = e));
                 }
             });
         }
@@ -1353,7 +1358,7 @@ pub fn notify_call(app: &AppHandle, name: &str, video: bool, avatar: Option<std:
         let _ = avatar;
         notify(
             app,
-            "Przychodząca rozmowa",
+            &tr!("Przychodząca rozmowa"),
             &call_kind_text(name, video),
             None,
         );
@@ -1363,14 +1368,11 @@ pub fn notify_call(app: &AppHandle, name: &str, video: bool, avatar: Option<std:
 /// Tekst powiadomienia o przychodzącej rozmowie.
 #[cfg_attr(target_os = "android", allow(dead_code))]
 fn call_kind_text(name: &str, video: bool) -> String {
-    format!(
-        "{name} – {}",
-        if video {
-            "rozmowa wideo"
-        } else {
-            "rozmowa głosowa"
-        }
-    )
+    if video {
+        tr!("{name} – rozmowa wideo", name = name)
+    } else {
+        tr!("{name} – rozmowa głosowa", name = name)
+    }
 }
 
 /// Telefon: trwa rozmowa – okno programu na zablokowanym ekranie i włączenie ekranu (`MainActivity.kt`).
@@ -1673,7 +1675,7 @@ mod android {
 
     pub fn write_content(app: &AppHandle, uri: &str, text: &str) -> Result<(), String> {
         plugin(app)
-            .ok_or_else(|| "brak wtyczki systemu".to_owned())?
+            .ok_or_else(|| tr!("brak wtyczki systemu"))?
             .run_mobile_plugin::<serde_json::Value>(
                 "writeContent",
                 serde_json::json!({ "uri": uri, "text": text }),
@@ -1690,7 +1692,7 @@ mod android {
 
     pub fn read_content(app: &AppHandle, uri: &str, max: usize) -> Result<ContentFile, String> {
         plugin(app)
-            .ok_or_else(|| "brak wtyczki systemu".to_owned())?
+            .ok_or_else(|| tr!("brak wtyczki systemu"))?
             .run_mobile_plugin::<ContentFile>(
                 "readContent",
                 serde_json::json!({ "uri": uri, "max": max }),
@@ -1710,7 +1712,7 @@ mod android {
         name: &str,
     ) -> Result<serde_json::Value, String> {
         plugin(app)
-            .ok_or_else(|| "brak wtyczki systemu".to_owned())?
+            .ok_or_else(|| tr!("brak wtyczki systemu"))?
             .run_mobile_plugin::<serde_json::Value>(
                 cmd,
                 serde_json::json!({ "target": target, "name": name }),
@@ -1731,7 +1733,7 @@ mod android {
 
     pub fn open_downloads(app: &AppHandle) -> Result<(), String> {
         plugin(app)
-            .ok_or_else(|| "brak wtyczki systemu".to_owned())?
+            .ok_or_else(|| tr!("brak wtyczki systemu"))?
             .run_mobile_plugin::<serde_json::Value>("openDownloads", ())
             .map(|_| ())
             .map_err(|e| e.to_string())
@@ -1755,7 +1757,7 @@ pub fn write_content_uri(app: &AppHandle, uri: &str, text: &str) -> Result<(), S
     #[cfg(not(target_os = "android"))]
     {
         let _ = app;
-        Err("zapis do tego miejsca nie jest obsługiwany".to_owned())
+        Err(tr!("zapis do tego miejsca nie jest obsługiwany"))
     }
 }
 
@@ -1776,7 +1778,7 @@ pub fn read_content_uri(
     #[cfg(not(target_os = "android"))]
     {
         let _ = (app, max);
-        Err("odczyt z tego miejsca nie jest obsługiwany".to_owned())
+        Err(tr!("odczyt z tego miejsca nie jest obsługiwany"))
     }
 }
 
@@ -1823,7 +1825,7 @@ pub(crate) fn check_content_uri(uri: &str) -> Result<(), String> {
         || uri.len() > 2048
         || uri.chars().any(char::is_control)
     {
-        return Err("nieprawidłowy adres pliku od systemu".to_owned());
+        return Err(tr!("nieprawidłowy adres pliku od systemu"));
     }
     Ok(())
 }
@@ -1835,10 +1837,10 @@ const MAX_CONTENT_WRITE: usize = 8 * 1024 * 1024;
 fn check_content_write(uri: &str, text: &str) -> Result<(), String> {
     let provider = uri.strip_prefix("content://").unwrap_or("");
     if provider.is_empty() || provider.starts_with('/') || uri.len() > 2048 {
-        return Err("nieprawidłowe miejsce zapisu".to_owned());
+        return Err(tr!("nieprawidłowe miejsce zapisu"));
     }
     if text.len() > MAX_CONTENT_WRITE {
-        return Err("za dużo danych".to_owned());
+        return Err(tr!("za dużo danych"));
     }
     Ok(())
 }
@@ -1867,36 +1869,34 @@ pub fn background_text<'a>(states: impl IntoIterator<Item = &'a ConnState>) -> O
     }
     Some(match (online, retrying) {
         (o, _) if o == total && total == 1 => {
-            "Połączono – rozmowy docierają także w tle".to_owned()
+            tr!("Połączono – rozmowy docierają także w tle")
         }
-        (o, _) if o == total => format!(
-            "Połączono {o} {} – rozmowy docierają także w tle",
-            accounts(o)
+        (o, _) if o == total => trn!(
+            o,
+            "Połączono {n} konto – rozmowy docierają także w tle",
+            "Połączono {n} konta – rozmowy docierają także w tle",
+            "Połączono {n} kont – rozmowy docierają także w tle"
         ),
         // Krótko – zwinięte powiadomienie mieści ok. 40 znaków.
-        (o, r) if o > 0 => {
-            let rest = total - o;
-            let verb = match (r > 0, few(rest)) {
-                (true, true) => "ponawiają próbę",
-                (true, false) => "ponawia próbę",
-                (false, true) => "łączą się",
-                (false, false) => "łączy się",
-            };
-            format!("Połączono {o} z {total} kont, {rest} {verb}")
-        }
-        (_, 0) => "Łączenie…".to_owned(),
-        _ => "Brak połączenia – ponawianie próby".to_owned(),
+        (o, r) if o > 0 && r > 0 => trn!(
+            total - o,
+            "Połączono {online} z {total} kont, {n} ponawia próbę",
+            "Połączono {online} z {total} kont, {n} ponawiają próbę",
+            "Połączono {online} z {total} kont, {n} ponawia próbę",
+            online = o,
+            total = total
+        ),
+        (o, _) if o > 0 => trn!(
+            total - o,
+            "Połączono {online} z {total} kont, {n} łączy się",
+            "Połączono {online} z {total} kont, {n} łączą się",
+            "Połączono {online} z {total} kont, {n} łączy się",
+            online = o,
+            total = total
+        ),
+        (_, 0) => tr!("Łączenie…"),
+        _ => tr!("Brak połączenia – ponawianie próby"),
     })
-}
-
-/// Liczebnik z formą „kilka” (2–4, 22–24…, bez 12–14): „2 konta łączą się”, ale „5 kont łączy się”.
-fn few(n: usize) -> bool {
-    (2..=4).contains(&(n % 10)) && !(12..=14).contains(&(n % 100))
-}
-
-/// „konto” w liczbie mnogiej po liczebniku (2 konta, 5 kont, 22 konta).
-fn accounts(n: usize) -> &'static str {
-    if few(n) { "konta" } else { "kont" }
 }
 
 /// Android: utrzymuj program w tle, dopóki któreś konto łączy się, jest połączone albo czeka na
@@ -2551,8 +2551,9 @@ mod tests {
             t(&[&online, &retry, &retry, &ConnState::Offline]).unwrap(),
             "Połączono 1 z 3 kont, 2 ponawiają próbę"
         );
-        assert_eq!(accounts(5), "kont");
-        assert_eq!(accounts(12), "kont");
-        assert_eq!(accounts(22), "konta");
+        assert_eq!(
+            t(&[&online; 5]).unwrap(),
+            "Połączono 5 kont – rozmowy docierają także w tle"
+        );
     }
 }

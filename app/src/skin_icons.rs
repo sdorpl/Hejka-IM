@@ -239,7 +239,7 @@ pub fn skin_icons_template(app: AppHandle) -> Result<(), String> {
         let handle = app.clone();
         app.dialog()
             .file()
-            .set_title(hejka_core::i18n::tr("Wybierz katalog na szablon ikon"))
+            .set_title(tr!("Wybierz katalog na szablon ikon"))
             .pick_folder(move |path| {
                 let Some(parent) = path.and_then(|p| p.into_path().ok()) else {
                     return;
@@ -259,7 +259,7 @@ pub fn skin_icons_template(app: AppHandle) -> Result<(), String> {
     #[cfg(mobile)]
     {
         let _ = app;
-        Err("Szablon ikon zapisuje się na komputerze".into())
+        Err(tr!("Szablon ikon zapisuje się na komputerze"))
     }
 }
 

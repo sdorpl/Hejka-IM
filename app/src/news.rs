@@ -103,7 +103,10 @@ fn load(app: &AppHandle) -> Config {
             *lock(&news.locked) = true;
             let _ = app.emit(
                 "notice",
-                format!("Plik źródeł powiadomień jest uszkodzony: {e}"),
+                tr!(
+                    "Plik źródeł powiadomień jest uszkodzony: {error}",
+                    error = e
+                ),
             );
             Config::default()
         }
@@ -118,9 +121,9 @@ fn load(app: &AppHandle) -> Config {
 fn save(app: &AppHandle, c: Config) -> Result<(), String> {
     let news = app.state::<News>();
     if *lock(&news.locked) {
-        return Err(
-            "Plik źródeł powiadomień jest uszkodzony – zmiany nie zostaną zapisane.".into(),
-        );
+        return Err(tr!(
+            "Plik źródeł powiadomień jest uszkodzony – zmiany nie zostaną zapisane."
+        ));
     }
     hejka_core::store::save_json(&path(app), &c).map_err(|e| e.to_string())?;
     *lock(&news.config) = Some(c);
@@ -138,11 +141,11 @@ fn host_ok(h: &str) -> bool {
 /// Sprawdzenie źródła od okna albo z pliku.
 pub fn validate(s: &Source) -> Result<(), String> {
     if !hejka_core::events::valid_news_source(&s.id) {
-        return Err("Nieprawidłowy identyfikator źródła".into());
+        return Err(tr!("Nieprawidłowy identyfikator źródła"));
     }
     let name = s.name.trim();
     if name.is_empty() || name.chars().count() > 100 || name.chars().any(char::is_control) {
-        return Err("Nazwa źródła musi mieć od 1 do 100 znaków".into());
+        return Err(tr!("Nazwa źródła musi mieć od 1 do 100 znaków"));
     }
     match s.kind {
         Kind::Rss => {
@@ -152,18 +155,20 @@ pub fn validate(s: &Source) -> Result<(), String> {
                 || !matches!(scheme.as_deref(), Some("http" | "https"))
                 || u.chars().any(|c| c.is_whitespace() || c.is_control())
             {
-                return Err("Adres kanału musi zaczynać się od http:// albo https://".into());
+                return Err(tr!(
+                    "Adres kanału musi zaczynać się od http:// albo https://"
+                ));
             }
         }
         Kind::Mail => {
             if !host_ok(&s.host) || s.port == 0 {
-                return Err("Podaj adres serwera poczty i port".into());
+                return Err(tr!("Podaj adres serwera poczty i port"));
             }
             if s.user.trim().is_empty()
                 || s.user.len() > 256
                 || s.user.chars().any(char::is_control)
             {
-                return Err("Podaj nazwę użytkownika skrzynki".into());
+                return Err(tr!("Podaj nazwę użytkownika skrzynki"));
             }
         }
     }
@@ -214,13 +219,13 @@ pub fn news_source_save(
     let id = match &source.id {
         Some(id) => {
             if !c.sources.iter().any(|s| &s.id == id) {
-                return Err("Nie ma takiego źródła".into());
+                return Err(tr!("Nie ma takiego źródła"));
             }
             id.clone()
         }
         None => {
             if c.sources.len() >= MAX_SOURCES {
-                return Err(format!("Najwyżej {MAX_SOURCES} źródeł powiadomień"));
+                return Err(tr!("Najwyżej {max} źródeł powiadomień", max = MAX_SOURCES));
             }
             let prefix = match source.kind {
                 Kind::Rss => "rss",
@@ -265,7 +270,7 @@ pub fn news_source_save(
         if !password.is_empty() {
             app.state::<AppState>().set_mail_password(&id, password)?;
         } else if app.state::<AppState>().mail_password(&id).is_none() {
-            return Err("Podaj hasło skrzynki".into());
+            return Err(tr!("Podaj hasło skrzynki"));
         }
     }
     match c.sources.iter_mut().find(|x| x.id == id) {
@@ -285,7 +290,7 @@ pub fn news_source_enable(app: AppHandle, id: String, enabled: bool) -> Result<(
         .sources
         .iter_mut()
         .find(|s| s.id == id)
-        .ok_or("Nie ma takiego źródła")?;
+        .ok_or_else(|| tr!("Nie ma takiego źródła"))?;
     s.enabled = enabled;
     save(&app, c)?;
     if enabled {
@@ -301,7 +306,7 @@ pub fn news_source_remove(app: AppHandle, id: String) -> Result<(), String> {
     let before = c.sources.len();
     c.sources.retain(|s| s.id != id);
     if c.sources.len() == before {
-        return Err("Nie ma takiego źródła".into());
+        return Err(tr!("Nie ma takiego źródła"));
     }
     save(&app, c)?;
     let _ = app
@@ -327,7 +332,7 @@ pub fn news_refresh(app: AppHandle) {
 pub async fn open_news_sources(app: AppHandle) -> Result<(), String> {
     let win = crate::platform::Win {
         label: "news-sources",
-        title: "Źródła powiadomień",
+        title: &tr!("Źródła powiadomień"),
         url: "news-sources.html".into(),
         size: (626.0, 441.0),
         min_size: (480.0, 360.0),
@@ -423,7 +428,7 @@ async fn check(app: &AppHandle, s: &Source) -> Result<Checked, String> {
             let password = app
                 .state::<AppState>()
                 .mail_password(&s.id)
-                .ok_or("Brak hasła skrzynki")?;
+                .ok_or_else(|| tr!("Brak hasła skrzynki"))?;
             let mb = Mailbox {
                 host: s.host.clone(),
                 port: s.port,

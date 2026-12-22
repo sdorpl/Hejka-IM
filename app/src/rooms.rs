@@ -98,13 +98,13 @@ impl JoinTarget {
 fn room_jid(room: &str) -> Result<String, String> {
     let jid = bare_jid(room)?.to_lowercase();
     if !jid.contains('@') {
-        return Err("Podaj adres pokoju w postaci nazwa@serwer".into());
+        return Err(tr!("Podaj adres pokoju w postaci nazwa@serwer"));
     }
     Ok(jid)
 }
 
 fn nick(n: &str) -> Result<String, String> {
-    let n = room::clean_nick(n).ok_or("Podaj pseudonim")?;
+    let n = room::clean_nick(n).ok_or_else(|| tr!("Podaj pseudonim"))?;
     hejka_core::jid::check_resource(&n).map_err(|e| e.to_string())?;
     Ok(n)
 }
@@ -113,7 +113,7 @@ fn password(p: Option<String>) -> Result<Option<Secret>, String> {
     match p {
         Some(p) if !p.is_empty() => {
             if p.chars().count() > MAX_ROOM_PASSWORD || p.chars().any(char::is_control) {
-                return Err("Nieprawidłowe hasło pokoju".into());
+                return Err(tr!("Nieprawidłowe hasło pokoju"));
             }
             Secret::new(p).map(Some).map_err(|e| e.to_string())
         }
@@ -125,10 +125,10 @@ fn password(p: Option<String>) -> Result<Option<Secret>, String> {
 fn new_room(name: &str, server: &str) -> Result<String, String> {
     let name = name.trim();
     if name.is_empty() {
-        return Err("Podaj identyfikator nowego pokoju".into());
+        return Err(tr!("Podaj identyfikator nowego pokoju"));
     }
     if name.chars().count() > MAX_ROOM_NAME {
-        return Err("Identyfikator pokoju jest za długi".into());
+        return Err(tr!("Identyfikator pokoju jest za długi"));
     }
     let server = hejka_core::jid::normalize_domain(server.trim()).map_err(|e| e.to_string())?;
     room_jid(&format!("{}@{server}", name.to_lowercase()))
@@ -152,7 +152,12 @@ pub async fn open_room_join(app: AppHandle, target: Option<JoinTarget>) -> Resul
     let target = target.unwrap_or_default().clamp();
     *lock(&app.state::<Net>().rooms.join_target) = Some(target.clone());
     let _ = crate::platform::emit_to(&app, "room-join", "join-target", target);
-    open_window(&app, "room-join", "Dołącz do pokoju rozmów", (265.0, 273.0))
+    open_window(
+        &app,
+        "room-join",
+        &tr!("Dołącz do pokoju rozmów"),
+        (265.0, 273.0),
+    )
 }
 
 #[tauri::command]
@@ -177,7 +182,7 @@ pub async fn open_room_create(app: AppHandle, target: Option<CreateTarget>) -> R
     open_window(
         &app,
         "room-create",
-        "Utwórz nowy pokój rozmów",
+        &tr!("Utwórz nowy pokój rozmów"),
         (266.0, 322.0),
     )
 }
@@ -191,7 +196,12 @@ pub async fn open_room_config(app: AppHandle, account: u32, room: String) -> Res
     };
     *lock(&app.state::<Net>().rooms.config_target) = Some(target.clone());
     let _ = crate::platform::emit_to(&app, "room-config", "room-config-target", target);
-    open_window(&app, "room-config", "Konfiguracja pokoju", (433.0, 535.0))
+    open_window(
+        &app,
+        "room-config",
+        &tr!("Konfiguracja pokoju"),
+        (433.0, 535.0),
+    )
 }
 
 #[tauri::command]
@@ -266,7 +276,10 @@ pub(crate) fn join_quietly(app: &AppHandle, account: AccountId, room: &str, nick
     let (Ok(room), Ok(nick)) = (room_jid(room), self::nick(nick)) else {
         let _ = app.emit(
             "notice",
-            format!("Nie można wejść do pokoju {room}: błędny adres albo pseudonim"),
+            tr!(
+                "Nie można wejść do pokoju {room}: błędny adres albo pseudonim",
+                room = room
+            ),
         );
         return;
     };
@@ -356,7 +369,7 @@ pub fn room_rejoin(
         .model()
         .room_mut(account, &room)
         .map(|r| r.nick.clone())
-        .ok_or("Nie ma takiego pokoju")?;
+        .ok_or_else(|| tr!("Nie ma takiego pokoju"))?;
     lock(&net.rooms.joins).insert((account.0, room.clone()), false);
     net.send(
         account,
@@ -396,7 +409,7 @@ pub fn room_config_submit(
     let account = account_id(&state, account)?;
     let room = room_jid(&room)?;
     if answer.len() > MAX_ANSWER || answer.iter().any(|(_, v)| v.len() > room::MAX_VALUES) {
-        return Err("Za dużo pól formularza".into());
+        return Err(tr!("Za dużo pól formularza"));
     }
     net.send(account, Command::SubmitRoomConfig { room, answer })
 }
@@ -560,7 +573,7 @@ pub(crate) fn emit(app: &AppHandle, u: Ui) -> tauri::Result<()> {
             },
         ),
         Ui::RoomConfigSaved { account, room } => {
-            let _ = app.emit("notice", "Konfiguracja pokoju została zapisana.");
+            let _ = app.emit("notice", tr!("Konfiguracja pokoju została zapisana."));
             crate::platform::emit_to(
                 app,
                 "room-config",

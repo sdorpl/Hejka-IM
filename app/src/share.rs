@@ -34,7 +34,7 @@ pub struct Share {
 pub fn clean(text: Option<&str>, uris: &[String]) -> Result<(String, Vec<String>), String> {
     let (text, _) = hejka_core::contact::clean_message(text.unwrap_or_default());
     if uris.len() > MAX_FILES {
-        return Err(format!("Najwięcej {MAX_FILES} plików naraz"));
+        return Err(tr!("Najwięcej {max} plików naraz", max = MAX_FILES));
     }
     let mut out = Vec::new();
     for u in uris {
@@ -44,7 +44,7 @@ pub fn clean(text: Option<&str>, uris: &[String]) -> Result<(String, Vec<String>
         }
     }
     if text.trim().is_empty() && out.is_empty() {
-        return Err("Nic do udostępnienia".into());
+        return Err(tr!("Nic do udostępnienia"));
     }
     Ok((text, out))
 }
@@ -62,11 +62,11 @@ pub fn received(app: &AppHandle, text: Option<String>, uris: Vec<String>) {
                 use base64::Engine;
                 let bytes = base64::engine::general_purpose::STANDARD
                     .decode(data)
-                    .map_err(|_| "uszkodzony plik".to_owned())?;
+                    .map_err(|_| tr!("uszkodzony plik"))?;
                 crate::files::stage_bytes(app, &name, &bytes)
             }) {
             Ok(s) => files.push(s),
-            Err(e) => crate::links::notice(app, format!("Udostępniony plik: {e}")),
+            Err(e) => crate::links::notice(app, tr!("Udostępniony plik: {error}", error = e)),
         }
     }
     if text.trim().is_empty() && files.is_empty() {
@@ -109,7 +109,7 @@ pub fn share_deliver(
     let account = crate::net::account_id(&app.state::<crate::state::AppState>(), account)?;
     let jid = crate::net::bare_jid(&jid)?;
     let Some(share) = lock(&shares.pending).take() else {
-        return Err("Udostępnienie już wygasło".into());
+        return Err(tr!("Udostępnienie już wygasło"));
     };
     crate::links::share_to_chat(&app, account.0, &jid, share.text, share.files);
     Ok(())

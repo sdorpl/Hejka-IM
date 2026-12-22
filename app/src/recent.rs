@@ -36,31 +36,31 @@ pub fn init(app: &AppHandle) {
     let loaded = match Recent::load(&path, &known, settings.chat.remember_unread, now()) {
         Ok(l) => {
             if let Some(aside) = &l.quarantined {
-                state.push_notice(format!(
-                    "Lista ostatnich rozmów była uszkodzona (odłożono ją jako {}) – zostanie odtworzona z archiwum.",
-                    aside.display()
-                ));
+                state.push_notice(tr!("Lista ostatnich rozmów była uszkodzona (odłożono ją jako {file}) – zostanie odtworzona z archiwum.", file = aside.display()));
                 rebuild = true;
             }
             l.value
         }
         Err(e) => {
-            state.push_notice(format!("Nie można wczytać listy ostatnich rozmów: {e}"));
+            state.push_notice(tr!(
+                "Nie można wczytać listy ostatnich rozmów: {error}",
+                error = e
+            ));
             Recent::default()
         }
     };
     let events = match Events::load(&state.data_path(events::FILE), &known, now()) {
         Ok(l) => {
             if let Some(aside) = &l.quarantined {
-                state.push_notice(format!(
-                    "Lista zdarzeń była uszkodzona (odłożono ją jako {}).",
-                    aside.display()
+                state.push_notice(tr!(
+                    "Lista zdarzeń była uszkodzona (odłożono ją jako {file}).",
+                    file = aside.display()
                 ));
             }
             l.value
         }
         Err(e) => {
-            state.push_notice(format!("Nie można wczytać listy zdarzeń: {e}"));
+            state.push_notice(tr!("Nie można wczytać listy zdarzeń: {error}", error = e));
             Events::default()
         }
     };
@@ -388,7 +388,7 @@ pub fn events_list(
                     account_name: None,
                     kind: e.kind,
                     jid: String::new(),
-                    name: "Komunikat".into(),
+                    name: tr!("Komunikat"),
                     text: e.text.clone(),
                     time: e.time,
                     read: e.read,
@@ -502,7 +502,7 @@ pub async fn event_open(app: AppHandle, id: u64) -> Result<(), String> {
             .events
             .get(id)
             .cloned()
-            .ok_or("Nie ma takiego zdarzenia.")?;
+            .ok_or_else(|| tr!("Nie ma takiego zdarzenia."))?;
         let keys = news_keys(&m.events, |e| e.id == id);
         m.edit_events(|e| e.mark_read(id));
         (entry, keys)
@@ -630,12 +630,13 @@ pub async fn recent_open(
 pub fn closed_names(app: &AppHandle) -> Vec<String> {
     let state = app.state::<AppState>();
     let net = app.state::<Net>();
+    let nets = crate::net::account_nets(app);
     closed_tabs_list(app.clone(), state, net)
         .into_iter()
         .map(|t| {
             // Konferencja sieci z wtyczki ma już w nazwie „Konferencja …”.
-            if t.room && !t.name.starts_with("Konferencja ") {
-                format!("{} (pokój)", t.name)
+            if t.room && !nets.contains_key(&t.account) {
+                tr!("{name} (pokój)", name = t.name)
             } else {
                 t.name
             }

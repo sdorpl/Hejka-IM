@@ -195,7 +195,10 @@ impl Files {
             match AvatarStore::open(&root) {
                 Ok(s) => *g = Some(s),
                 Err(e) => {
-                    let _ = app.emit("notice", format!("Pamięć awatarów niedostępna: {e}"));
+                    let _ = app.emit(
+                        "notice",
+                        tr!("Pamięć awatarów niedostępna: {error}", error = e),
+                    );
                     return None;
                 }
             }
@@ -272,13 +275,13 @@ fn incoming_dir(app: &AppHandle) -> Result<PathBuf, String> {
     #[cfg(mobile)]
     let dir = app.state::<AppState>().data_path("Odebrane");
     std::fs::create_dir_all(&dir)
-        .map_err(|e| format!("Nie można utworzyć folderu odebranych: {e}"))?;
+        .map_err(|e| tr!("Nie można utworzyć folderu odebranych: {error}", error = e))?;
     Ok(dir)
 }
 
 fn temp_dir(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = app.state::<AppState>().data_path("transfers");
-    std::fs::create_dir_all(&dir).map_err(|e| format!("Błąd zapisu: {e}"))?;
+    std::fs::create_dir_all(&dir).map_err(|e| tr!("Błąd zapisu: {error}", error = e))?;
     Ok(dir)
 }
 
@@ -367,13 +370,13 @@ pub fn on_event(app: &AppHandle, account: u32, ev: Event) {
                     let _ = app.emit("avatars-changed", ());
                 }
                 Some(Err(e)) => {
-                    let _ = app.emit("notice", format!("Nie zapisano awatara: {e}"));
+                    let _ = app.emit("notice", tr!("Nie zapisano awatara: {error}", error = e));
                 }
                 None => {}
             }
         }
         Event::AvatarPublished => {
-            let _ = app.emit("notice", "Awatar ustawiony prawidłowo.");
+            let _ = app.emit("notice", tr!("Awatar ustawiony prawidłowo."));
             let _ = app.emit("avatars-changed", ());
         }
         Event::UploadService { max_size, .. } => {
@@ -522,14 +525,15 @@ pub fn transfer_retry(app: AppHandle, id: u64) -> Result<(), String> {
         let i = list
             .iter()
             .position(|t| t.id == id && t.retry)
-            .ok_or("Tej wysyłki nie można ponowić")?;
-        list.remove(i).ok_or("Tej wysyłki nie można ponowić")?
+            .ok_or_else(|| tr!("Tej wysyłki nie można ponowić"))?;
+        list.remove(i)
+            .ok_or_else(|| tr!("Tej wysyłki nie można ponowić"))?
     };
     let Some(path) = old.path.clone() else {
-        return Err("Tej wysyłki nie można ponowić".into());
+        return Err(tr!("Tej wysyłki nie można ponowić"));
     };
     if old.via.is_none() && old.delivery.is_none() {
-        return Err("Tej wysyłki nie można ponowić".into());
+        return Err(tr!("Tej wysyłki nie można ponowić"));
     }
     let path = PathBuf::from(path);
     let mut head = Vec::with_capacity(64);
@@ -539,7 +543,7 @@ pub fn transfer_retry(app: AppHandle, id: u64) -> Result<(), String> {
     });
     if read.is_err() {
         changed(&app);
-        return Err("Plik do ponownej wysyłki już nie istnieje".into());
+        return Err(tr!("Plik do ponownej wysyłki już nie istnieje"));
     }
     let new_id = files.next_id();
     lock(&files.staged).insert(
@@ -566,7 +570,7 @@ pub fn transfer_retry(app: AppHandle, id: u64) -> Result<(), String> {
             delivery,
             None,
         ),
-        (None, None) => Err("Tej wysyłki nie można ponowić".into()),
+        (None, None) => Err(tr!("Tej wysyłki nie można ponowić")),
     }
 }
 
@@ -762,19 +766,19 @@ pub(crate) fn stage_bytes(app: &AppHandle, name: &str, data: &[u8]) -> Result<St
     let data = &data[..];
     let size = data.len() as u64;
     if size == 0 {
-        return Err("Plik jest pusty".into());
+        return Err(tr!("Plik jest pusty"));
     }
     if size > MAX_SEND {
-        return Err(format!(
-            "Plik jest za duży (limit {})",
-            media::human_size(MAX_SEND)
+        return Err(tr!(
+            "Plik jest za duży (limit {limit})",
+            limit = media::human_size(MAX_SEND)
         ));
     }
     let files = app.state::<Files>();
     {
         let staged = lock(&files.staged);
         if staged.len() >= MAX_BATCH * 4 {
-            return Err("Za dużo plików czeka na wysłanie".into());
+            return Err(tr!("Za dużo plików czeka na wysłanie"));
         }
     }
     let id = files.next_id();
@@ -782,7 +786,7 @@ pub(crate) fn stage_bytes(app: &AppHandle, name: &str, data: &[u8]) -> Result<St
     // Plik tymczasowy (usuwany po wysłaniu i przy starcie) – bez `fsync`: zapis atomowy z `fsync`
     // kosztuje dziesiątki ms na plik i to on opóźniał okno „Forma doręczenia” przy kilku plikach.
     // Plik trafia do `staged` dopiero po pełnym zapisie, więc nikt nie czyta go w połowie.
-    std::fs::write(&path, data).map_err(|e| format!("Błąd zapisu: {e}"))?;
+    std::fs::write(&path, data).map_err(|e| tr!("Błąd zapisu: {error}", error = e))?;
     let image = media::sniff(data);
     let staged = Staged {
         id,
@@ -814,7 +818,10 @@ fn dropped_files(app: &AppHandle, paths: &[PathBuf]) {
     if files.len() > MAX_BATCH {
         let _ = app.emit(
             "notice",
-            format!("Najwięcej {MAX_BATCH} plików naraz. Reszta plików została odrzucona."),
+            tr!(
+                "Najwięcej {max} plików naraz. Reszta plików została odrzucona.",
+                max = MAX_BATCH
+            ),
         );
         files.truncate(MAX_BATCH);
     }
@@ -848,9 +855,9 @@ fn dropped_one(app: &AppHandle, p: &Path) -> Option<Staged> {
         .map_err(|e| e.to_string())
         .and_then(|m| {
             if m.len() > MAX_SEND {
-                Err(format!(
-                    "Plik jest za duży (limit {})",
-                    media::human_size(MAX_SEND)
+                Err(tr!(
+                    "Plik jest za duży (limit {limit})",
+                    limit = media::human_size(MAX_SEND)
                 ))
             } else {
                 std::fs::read(p).map_err(|e| e.to_string())
@@ -878,10 +885,10 @@ pub fn file_staged_preview(files: State<'_, Files>, id: u64) -> Result<String, S
     let s = lock(&files.staged)
         .get(&id)
         .cloned()
-        .ok_or("Nie ma takiego pliku")?;
-    let kind = s.image.ok_or("To nie jest obrazek")?;
+        .ok_or_else(|| tr!("Nie ma takiego pliku"))?;
+    let kind = s.image.ok_or_else(|| tr!("To nie jest obrazek"))?;
     if s.size as usize > MAX_PREVIEW {
-        return Err("Obrazek jest za duży na podgląd".into());
+        return Err(tr!("Obrazek jest za duży na podgląd"));
     }
     let data = std::fs::read(&s.path).map_err(|e| e.to_string())?;
     Ok(data_url(kind, &data))
@@ -933,16 +940,16 @@ fn prepare_recording(
     let mut head = [0; 12];
     let n = std::fs::File::open(&staged.path)
         .and_then(|mut f| std::io::Read::read(&mut f, &mut head))
-        .map_err(|_| "Nie można odczytać nagrania")?;
+        .map_err(|_| tr!("Nie można odczytać nagrania"))?;
     let format = voice_format(&head[..n], &voice.formats)
-        .ok_or("Ta sieć nie przyjmuje nagrań w formacie tego systemu.")?;
+        .ok_or_else(|| tr!("Ta sieć nie przyjmuje nagrań w formacie tego systemu."))?;
     if format == VoiceFormat::Mp4Flat {
         flatten_recording(staged);
     }
     match voice.max_bytes {
-        Some(max) if staged.size > max => Err(format!(
-            "Nagranie jest za duże – sieć przyjmuje do {}",
-            media::human_size(max)
+        Some(max) if staged.size > max => Err(tr!(
+            "Nagranie jest za duże – sieć przyjmuje do {limit}",
+            limit = media::human_size(max)
         )),
         _ => Ok(()),
     }
@@ -983,7 +990,7 @@ pub fn file_send(
     let files = app.state::<Files>();
     let mut staged = lock(&files.staged)
         .remove(&id)
-        .ok_or("Nie ma takiego pliku")?;
+        .ok_or_else(|| tr!("Nie ma takiego pliku"))?;
     if voice == Some(true) {
         let protocol = crate::protocols::protocol_of(&app, account).map(|(_, p)| p);
         if let Err(e) = prepare_recording(&mut staged, protocol.as_ref()) {
@@ -1001,9 +1008,9 @@ pub fn file_send(
                 let max = plugin_send_limits(&app, account).1;
                 if staged.size > max {
                     let _ = std::fs::remove_file(&staged.path);
-                    return Err(format!(
-                        "Plik jest za duży – sieć przyjmuje do {}",
-                        media::human_size(max)
+                    return Err(tr!(
+                        "Plik jest za duży – sieć przyjmuje do {limit}",
+                        limit = media::human_size(max)
                     ));
                 }
                 send_plugin_file(&app, account, &jid, &staged, voice == Some(true))
@@ -1011,11 +1018,14 @@ pub fn file_send(
             _ => {
                 let _ = std::fs::remove_file(&staged.path);
                 Err(match delivery {
-                    Delivery::Image => "Ta sieć nie przyjmuje obrazków.",
-                    Delivery::Url => "Ta sieć nie ma serwera plików – nie można wysłać adresu.",
-                    Delivery::File | Delivery::Direct => "Ta sieć nie obsługuje wysyłania plików.",
-                }
-                .into())
+                    Delivery::Image => tr!("Ta sieć nie przyjmuje obrazków."),
+                    Delivery::Url => {
+                        tr!("Ta sieć nie ma serwera plików – nie można wysłać adresu.")
+                    }
+                    Delivery::File | Delivery::Direct => {
+                        tr!("Ta sieć nie obsługuje wysyłania plików.")
+                    }
+                })
             }
         };
     }
@@ -1026,22 +1036,24 @@ pub fn file_send(
     if delivery == Delivery::Direct || (!fits && delivery != Delivery::Url) {
         if staged.size > MAX_SEND {
             let _ = std::fs::remove_file(&staged.path);
-            return Err(format!(
-                "Plik jest za duży – limit to {}",
-                media::human_size(MAX_SEND)
+            return Err(tr!(
+                "Plik jest za duży – limit to {limit}",
+                limit = media::human_size(MAX_SEND)
             ));
         }
         return send_direct_file(&app, account, &jid, &staged);
     }
     let Some(max) = max else {
         let _ = std::fs::remove_file(&staged.path);
-        return Err("Serwer tego konta nie udostępnia wysyłania plików (HTTP File Upload).".into());
+        return Err(tr!(
+            "Serwer tego konta nie udostępnia wysyłania plików (HTTP File Upload)."
+        ));
     };
     if max.is_some_and(|m| staged.size > m) {
         let _ = std::fs::remove_file(&staged.path);
-        return Err(format!(
-            "Plik jest za duży – serwer przyjmuje do {}",
-            media::human_size(max.unwrap_or_default())
+        return Err(tr!(
+            "Plik jest za duży – serwer przyjmuje do {limit}",
+            limit = media::human_size(max.unwrap_or_default())
         ));
     }
     let t = Transfer {
@@ -1203,7 +1215,7 @@ pub async fn open_delivery(
             .collect()
     };
     if list.is_empty() {
-        return Err("Nie ma plików do wysłania".into());
+        return Err(tr!("Nie ma plików do wysłania"));
     }
     *lock(&files.delivery) = Some(DeliveryTarget {
         account,
@@ -1212,7 +1224,7 @@ pub async fn open_delivery(
     });
     let win = crate::platform::Win {
         label: "delivery",
-        title: "Forma doręczenia",
+        title: &tr!("Forma doręczenia"),
         url: "delivery.html".into(),
         size: (541.0, 379.0),
         min_size: (541.0, 379.0),
@@ -1246,7 +1258,7 @@ pub fn file_send_plugin(
     let files = app.state::<Files>();
     let staged = lock(&files.staged)
         .remove(&id)
-        .ok_or("Nie ma takiego pliku")?;
+        .ok_or_else(|| tr!("Nie ma takiego pliku"))?;
     let refuse = |e: String| {
         let _ = std::fs::remove_file(&staged.path);
         Err(e)
@@ -1255,11 +1267,14 @@ pub fn file_send_plugin(
         .iter()
         .any(|f| f.plugin == plugin)
     {
-        return refuse("Ta forma doręczenia nie jest dostępna (wtyczka wyłączona?)".into());
+        return refuse(tr!(
+            "Ta forma doręczenia nie jest dostępna (wtyczka wyłączona?)"
+        ));
     }
     if lock(&files.upload_queue).len() >= MAX_PLUGIN_QUEUE {
-        return refuse(format!(
-            "Za dużo wysyłek formami wtyczek w kolejce (najwięcej {MAX_PLUGIN_QUEUE})"
+        return refuse(tr!(
+            "Za dużo wysyłek formami wtyczek w kolejce (najwięcej {max})",
+            max = MAX_PLUGIN_QUEUE
         ));
     }
     let room = app.state::<Net>().model().is_room(account_id, &jid);
@@ -1342,7 +1357,7 @@ fn unqueue_plugin_upload(app: &AppHandle, id: u64) -> bool {
         queue.len() != before
     };
     if found {
-        aborted(app, id, "Przerwano");
+        aborted(app, id, &tr!("Przerwano"));
     }
     found
 }
@@ -1364,7 +1379,7 @@ fn upload_deadline(app: &AppHandle, id: u64, seq: u64) {
             late
         };
         if late {
-            fail(&app, id, "wtyczka nie odpowiedziała na czas");
+            fail(&app, id, &tr!("wtyczka nie odpowiedziała na czas"));
             pump_plugin_uploads(&app);
         }
     });
@@ -1382,14 +1397,13 @@ fn upload_step(
     let u = uploads
         .get_mut(&upload)
         .filter(|u| u.plugin == plugin)
-        .ok_or("Nie ma takiej wysyłki (zakończona albo nie tej wtyczki)")?;
+        .ok_or_else(|| tr!("Nie ma takiej wysyłki (zakończona albo nie tej wtyczki)"))?;
     if u.step != step {
         return Err(match u.step {
-            UploadStep::Waiting => "Plik nie został jeszcze wysłany (file-upload-send)",
-            UploadStep::Sending => "Plik jest właśnie wysyłany",
-            UploadStep::Sent => "Plik został już wysłany (file-upload-send raz na wysyłkę)",
-        }
-        .into());
+            UploadStep::Waiting => tr!("Plik nie został jeszcze wysłany (file-upload-send)"),
+            UploadStep::Sending => tr!("Plik jest właśnie wysyłany"),
+            UploadStep::Sent => tr!("Plik został już wysłany (file-upload-send raz na wysyłkę)"),
+        });
     }
     let seq = files.next_id();
     match next {
@@ -1428,7 +1442,7 @@ pub async fn plugin_upload_send(
     }) else {
         lock(&files.uploads).remove(&upload);
         pump_plugin_uploads(app);
-        return Err("Nie ma takiej wysyłki".into());
+        return Err(tr!("Nie ma takiej wysyłki"));
     };
     changed(app);
     let cancel = lock(&files.cancels).entry(upload).or_default().clone();
@@ -1505,7 +1519,7 @@ pub fn plugin_upload_done(
             t.done = t.size;
             t.url = Some(url.to_owned());
         })
-        .ok_or("Nie ma takiej wysyłki")?;
+        .ok_or_else(|| tr!("Nie ma takiej wysyłki"))?;
     cleanup(&t);
     changed(app);
     let body = upload_message(&t.name, t.size, url, text);
@@ -1556,9 +1570,9 @@ pub fn plugin_upload_error(
         .get(&upload)
         .filter(|u| u.plugin == plugin)
         .map(|u| u.step)
-        .ok_or("Nie ma takiej wysyłki (zakończona albo nie tej wtyczki)")?;
+        .ok_or_else(|| tr!("Nie ma takiej wysyłki (zakończona albo nie tej wtyczki)"))?;
     if step == UploadStep::Sending {
-        return Err("Plik jest właśnie wysyłany".into());
+        return Err(tr!("Plik jest właśnie wysyłany"));
     }
     upload_step(&files, plugin, upload, step, None)?;
     fail(app, upload, reason);
@@ -1572,7 +1586,7 @@ fn plugin_upload_cancel(app: &AppHandle, id: u64) -> bool {
     let Some(u) = lock(&app.state::<Files>().uploads).remove(&id) else {
         return unqueue_plugin_upload(app, id);
     };
-    aborted(app, id, "Przerwano");
+    aborted(app, id, &tr!("Przerwano"));
     pump_plugin_uploads(app);
     crate::plugins::upload_event(
         app,
@@ -1681,7 +1695,7 @@ pub fn file_download(app: AppHandle, account: u32, jid: String, url: String) -> 
                         AccountId(account),
                         hejka_core::events::EventKind::FileDone,
                         &peer,
-                        &format!("Odebrano plik {file}"),
+                        &tr!("Odebrano plik {file}", file = file),
                         None,
                         now(),
                     );
@@ -1749,13 +1763,15 @@ fn finished_target(files: &Files, id: u64) -> Result<(String, String), String> {
     let t = list
         .iter()
         .find(|t| t.id == id)
-        .ok_or("Nie ma takiego transferu")?;
+        .ok_or_else(|| tr!("Nie ma takiego transferu"))?;
     if !(t.incoming && t.state == TransferState::Finished) {
-        return Err("Plik nie jest jeszcze odebrany".into());
+        return Err(tr!("Plik nie jest jeszcze odebrany"));
     }
     let target = t.path.clone().unwrap_or_default();
     if !target.starts_with("content://") && !Path::new(&target).is_file() {
-        return Err("Plik nie istnieje. Prawdopodobnie został już usunięty.".into());
+        return Err(tr!(
+            "Plik nie istnieje. Prawdopodobnie został już usunięty."
+        ));
     }
     Ok((target, t.name.clone()))
 }
@@ -1767,7 +1783,7 @@ pub fn transfer_open(app: AppHandle, id: u64) -> Result<(), String> {
     #[cfg(target_os = "android")]
     {
         crate::platform::open_received(&app, &target, &name)
-            .map_err(|e| format!("Nie można otworzyć pliku: {e}"))
+            .map_err(|e| tr!("Nie można otworzyć pliku: {error}", error = e))
     }
     #[cfg(not(target_os = "android"))]
     {
@@ -1775,7 +1791,7 @@ pub fn transfer_open(app: AppHandle, id: u64) -> Result<(), String> {
         let _ = name;
         app.opener()
             .open_path(target, None::<&str>)
-            .map_err(|e| format!("Nie można otworzyć pliku: {e}"))
+            .map_err(|e| tr!("Nie można otworzyć pliku: {error}", error = e))
     }
 }
 
@@ -1791,7 +1807,7 @@ fn reveal(app: &AppHandle, p: &Path) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
     app.opener()
         .reveal_item_in_dir(p)
-        .map_err(|e| format!("Nie można otworzyć folderu: {e}"))
+        .map_err(|e| tr!("Nie można otworzyć folderu: {error}", error = e))
 }
 
 /// Android: pliku w folderze pokazać się nie da – systemowe Pobrane, gdzie leżą odebrane pliki.
@@ -1812,12 +1828,13 @@ fn open_incoming(app: &AppHandle) -> Result<(), String> {
     let dir = incoming_dir(app)?;
     app.opener()
         .open_path(dir.to_string_lossy(), None::<&str>)
-        .map_err(|e| format!("Nie można otworzyć folderu: {e}"))
+        .map_err(|e| tr!("Nie można otworzyć folderu: {error}", error = e))
 }
 
 #[cfg(mobile)]
 fn open_incoming(app: &AppHandle) -> Result<(), String> {
-    crate::platform::open_downloads(app).map_err(|e| format!("Nie można otworzyć Pobranych: {e}"))
+    crate::platform::open_downloads(app)
+        .map_err(|e| tr!("Nie można otworzyć Pobranych: {error}", error = e))
 }
 
 /// Okno „Transfery plików” (wzór `frmTransfers`, 434×563, najmniej 450×200).
@@ -1825,7 +1842,7 @@ fn open_incoming(app: &AppHandle) -> Result<(), String> {
 pub async fn open_transfers(app: AppHandle) -> Result<(), String> {
     let win = crate::platform::Win {
         label: "transfers",
-        title: "Transfery plików",
+        title: &tr!("Transfery plików"),
         url: "transfers.html".into(),
         size: (450.0, 563.0),
         min_size: (450.0, 200.0),
@@ -1864,15 +1881,16 @@ pub fn save_chat_image(app: &AppHandle, name: &str, data: &[u8]) -> Result<(), S
         || data.len() > media::MAX_CHAT_IMAGE
         || media::sniff(data).is_none_or(|k| !name.ends_with(&format!(".{}", k.ext())))
     {
-        return Err("zły obrazek".into());
+        return Err(tr!("zły obrazek"));
     }
     let dir = app.state::<AppState>().data_path(media::CHAT_IMAGES_DIR);
-    std::fs::create_dir_all(&dir).map_err(|e| format!("Błąd zapisu obrazka: {e}"))?;
+    std::fs::create_dir_all(&dir).map_err(|e| tr!("Błąd zapisu obrazka: {error}", error = e))?;
     let path = dir.join(name);
     if path.is_file() {
         return Ok(());
     }
-    hejka_core::store::write_atomic(&path, data).map_err(|e| format!("Błąd zapisu obrazka: {e}"))
+    hejka_core::store::write_atomic(&path, data)
+        .map_err(|e| tr!("Błąd zapisu obrazka: {error}", error = e))
 }
 
 /// Obrazek z wiadomości sieci wtyczki dla okna rozmowy (`data:`); nazwa – tylko nadana przez rdzeń.
@@ -1889,16 +1907,16 @@ pub async fn chat_image(app: AppHandle, name: String) -> Result<String, String> 
 /// Bajty obrazka z pamięci obrazków programu (`{image:}`) i jego rodzaj.
 fn read_chat_image(app: &AppHandle, name: &str) -> Result<(media::ImageKind, Vec<u8>), String> {
     if !media::is_chat_image_name(name) {
-        return Err("Nieprawidłowa nazwa obrazka".into());
+        return Err(tr!("Nieprawidłowa nazwa obrazka"));
     }
     let path = app
         .state::<AppState>()
         .data_path(media::CHAT_IMAGES_DIR)
         .join(name);
-    let data = std::fs::read(&path).map_err(|_| "Obrazka nie ma w pamięci programu".to_owned())?;
+    let data = std::fs::read(&path).map_err(|_| tr!("Obrazka nie ma w pamięci programu"))?;
     let kind = media::sniff(&data)
         .filter(|_| data.len() <= media::MAX_CHAT_IMAGE)
-        .ok_or("To nie jest obrazek")?;
+        .ok_or_else(|| tr!("To nie jest obrazek"))?;
     Ok((kind, data))
 }
 
@@ -2013,9 +2031,9 @@ pub fn file_send_images(
 ) -> Result<(), String> {
     let jid = crate::net::peer_jid(&jid)?;
     if !album_ids_ok(&ids) {
-        return Err(format!(
-            "Od 2 do {} obrazków w jednej wiadomości",
-            hejka_wasm::session::MAX_ALBUM
+        return Err(tr!(
+            "Od 2 do {max} obrazków w jednej wiadomości",
+            max = hejka_wasm::session::MAX_ALBUM
         ));
     }
     let files = app.state::<Files>();
@@ -2030,11 +2048,10 @@ pub fn file_send_images(
             let _ = std::fs::remove_file(&s.path);
         }
         return Err(if album {
-            "Nie ma takiego pliku"
+            tr!("Nie ma takiego pliku")
         } else {
-            "Ta sieć nie przyjmuje kilku obrazków w jednej wiadomości."
-        }
-        .into());
+            tr!("Ta sieć nie przyjmuje kilku obrazków w jednej wiadomości.")
+        });
     }
     // Każdy obrazek w limicie sieci (większy – zmniejszony); łączny rozmiar – po zmniejszeniu.
     let max = plugin_send_limits(&app, account).0;
@@ -2054,9 +2071,9 @@ pub fn file_send_images(
         return Err(e);
     }
     if images.iter().map(|(_, d)| d.len()).sum::<usize>() > hejka_wasm::session::MAX_ALBUM_BYTES {
-        return Err(format!(
-            "Obrazki jednej wiadomości razem do {} MiB",
-            hejka_wasm::session::MAX_ALBUM_BYTES / (1024 * 1024)
+        return Err(tr!(
+            "Obrazki jednej wiadomości razem do {max} MiB",
+            max = hejka_wasm::session::MAX_ALBUM_BYTES / (1024 * 1024)
         ));
     }
     for ((_, data), name) in images.iter().zip(&names) {
@@ -2102,12 +2119,12 @@ fn plugin_transfer(app: &AppHandle, account: u32, transfer: u32) -> Result<(u64,
     let files = app.state::<Files>();
     let id = *lock(&files.plugin)
         .get(&(account, transfer))
-        .ok_or("nie ma takiego transferu")?;
+        .ok_or_else(|| tr!("nie ma takiego transferu"))?;
     let path = lock(&files.transfers)
         .iter()
         .find(|t| t.id == id)
         .and_then(|t| t.path.clone())
-        .ok_or("nie ma takiego transferu")?;
+        .ok_or_else(|| tr!("nie ma takiego transferu"))?;
     Ok((id, PathBuf::from(path)))
 }
 
@@ -2163,7 +2180,7 @@ fn file_offer(
     let files = app.state::<Files>();
     let id = files.next_id();
     let path = temp_dir(app)?.join(format!("odbior-{id}"));
-    std::fs::File::create(&path).map_err(|e| format!("Błąd zapisu: {e}"))?;
+    std::fs::File::create(&path).map_err(|e| tr!("Błąd zapisu: {error}", error = e))?;
     files.push(Transfer {
         id,
         incoming: true,
@@ -2216,8 +2233,9 @@ pub fn plugin_file_data(
     let mut f = std::fs::OpenOptions::new()
         .append(true)
         .open(&path)
-        .map_err(|e| format!("Błąd zapisu: {e}"))?;
-    f.write_all(data).map_err(|e| format!("Błąd zapisu: {e}"))?;
+        .map_err(|e| tr!("Błąd zapisu: {error}", error = e))?;
+    f.write_all(data)
+        .map_err(|e| tr!("Błąd zapisu: {error}", error = e))?;
     let done = f.metadata().map(|m| m.len()).unwrap_or(0);
     plugin_progress(app, id, done);
     Ok(())
@@ -2233,13 +2251,13 @@ pub fn plugin_file_read(
 ) -> Result<Vec<u8>, String> {
     use std::io::{Read, Seek, SeekFrom};
     let (id, path) = plugin_transfer(app, account, transfer)?;
-    let mut f = std::fs::File::open(&path).map_err(|e| format!("Błąd odczytu: {e}"))?;
+    let mut f = std::fs::File::open(&path).map_err(|e| tr!("Błąd odczytu: {error}", error = e))?;
     f.seek(SeekFrom::Start(offset))
-        .map_err(|e| format!("Błąd odczytu: {e}"))?;
+        .map_err(|e| tr!("Błąd odczytu: {error}", error = e))?;
     let mut buf = Vec::with_capacity(max);
     f.take(max as u64)
         .read_to_end(&mut buf)
-        .map_err(|e| format!("Błąd odczytu: {e}"))?;
+        .map_err(|e| tr!("Błąd odczytu: {error}", error = e))?;
     let app_files = app.state::<Files>();
     app_files.update(id, |t| {
         if t.state == TransferState::Negotiation {
@@ -2271,7 +2289,11 @@ pub fn plugin_file_end(app: &AppHandle, account: u32, transfer: u32, result: Res
                 } else {
                     TransferState::Failure
                 };
-                t.error = e.clone();
+                t.error = match e.as_str() {
+                    "odrzucony" => tr!("odrzucony"),
+                    "przerwany" => tr!("przerwany"),
+                    _ => e.clone(),
+                };
             });
             cleanup(&t);
             if !aborted {
@@ -2310,10 +2332,11 @@ pub fn plugin_file_end(app: &AppHandle, account: u32, transfer: u32, result: Res
                     let dest = media::free_path(&dir, &wanted);
                     std::fs::File::open(&temp)
                         .and_then(|f| f.sync_all())
-                        .map_err(|e| format!("Błąd zapisu: {e}"))?;
+                        .map_err(|e| tr!("Błąd zapisu: {error}", error = e))?;
                     // Folder odebranych bywa na innym systemie plików niż katalog danych.
                     if std::fs::rename(&temp, &dest).is_err() {
-                        std::fs::copy(&temp, &dest).map_err(|e| format!("Błąd zapisu: {e}"))?;
+                        std::fs::copy(&temp, &dest)
+                            .map_err(|e| tr!("Błąd zapisu: {error}", error = e))?;
                         let _ = std::fs::remove_file(&temp);
                     }
                     let name = dest
@@ -2346,7 +2369,7 @@ pub fn plugin_file_end(app: &AppHandle, account: u32, transfer: u32, result: Res
                             AccountId(account),
                             hejka_core::events::EventKind::FileDone,
                             &t.jid,
-                            &format!("Odebrano plik {name}"),
+                            &tr!("Odebrano plik {name}", name = name),
                             None,
                             now(),
                         );
@@ -2384,7 +2407,11 @@ fn keep_chat_media(app: &AppHandle, path: &Path, name: &str) -> Option<String> {
         Err(e) => {
             let _ = app.emit(
                 "notice",
-                format!("Nie zapisano kopii {name} dla rozmowy: {e}"),
+                tr!(
+                    "Nie zapisano kopii {name} dla rozmowy: {error}",
+                    name = name,
+                    error = e
+                ),
             );
             None
         }
@@ -2415,7 +2442,8 @@ pub fn plugin_chat_media(
     name: &str,
     data: &[u8],
 ) -> Result<(), String> {
-    let file = store_chat_media(app, name, data)?.ok_or("to nie jest obrazek ani nagranie")?;
+    let file = store_chat_media(app, name, data)?
+        .ok_or_else(|| tr!("to nie jest obrazek ani nagranie"))?;
     media_line(app, account, from, &file, true);
     Ok(())
 }
@@ -2456,18 +2484,18 @@ pub async fn chat_media(app: AppHandle, name: String) -> Result<String, String> 
 
 /// Bajty odebranego obrazka albo nagrania z pamięci programu (`{media:}`) i jego rodzaj.
 fn read_chat_media(app: &AppHandle, name: &str) -> Result<(media::ChatMedia, Vec<u8>), String> {
-    let kind = media::ChatMedia::from_name(name).ok_or("Nieprawidłowa nazwa pliku")?;
+    let kind = media::ChatMedia::from_name(name).ok_or_else(|| tr!("Nieprawidłowa nazwa pliku"))?;
     let path = app
         .state::<AppState>()
         .data_path(media::CHAT_MEDIA_DIR)
         .join(name);
-    let data = std::fs::read(&path).map_err(|_| "Pliku nie ma w pamięci programu".to_owned())?;
+    let data = std::fs::read(&path).map_err(|_| tr!("Pliku nie ma w pamięci programu"))?;
     let ok = match media::sniff_chat_media(&data, name) {
         Some(found) => found.ext() == kind.ext(),
         None => false,
     };
     if !ok {
-        return Err("Uszkodzony plik".into());
+        return Err(tr!("Uszkodzony plik"));
     }
     Ok((kind, data))
 }
@@ -2486,7 +2514,7 @@ impl ThumbSource {
             "media" => Ok(Self::Media),
             "image" => Ok(Self::Image),
             "url" => Ok(Self::Url),
-            _ => Err("Nieznane źródło miniatury".into()),
+            _ => Err(tr!("Nieznane źródło miniatury")),
         }
     }
 }
@@ -2509,7 +2537,7 @@ pub async fn image_thumb(
 ) -> Result<String, String> {
     let source = ThumbSource::parse(&kind)?;
     if name.is_empty() || name.len() > 4096 {
-        return Err("Nieprawidłowa nazwa obrazka".into());
+        return Err(tr!("Nieprawidłowa nazwa obrazka"));
     }
     let key = format!("{kind}:{name}");
     if let Some((_, d)) = lock(&app.state::<Files>().thumbs)
@@ -2521,7 +2549,7 @@ pub async fn image_thumb(
     let _turn = THUMB_QUEUE.acquire().await.map_err(|e| e.to_string())?;
     let data = match source {
         ThumbSource::Url => {
-            let account = account.ok_or("Brak konta")?;
+            let account = account.ok_or_else(|| tr!("Brak konta"))?;
             let opts = options(&app, account);
             http::fetch(&name, MAX_PREVIEW, &opts).await?.0
         }
@@ -2532,7 +2560,7 @@ pub async fn image_thumb(
         let data = match source {
             ThumbSource::Media => match read_chat_media(&handle, &name)? {
                 (media::ChatMedia::Image(_), data) => data,
-                _ => return Err("To nie jest obrazek".into()),
+                _ => return Err(tr!("To nie jest obrazek")),
             },
             ThumbSource::Image => read_chat_image(&handle, &name)?.1,
             ThumbSource::Url => data,
@@ -2573,11 +2601,13 @@ fn stored_chat_file(name: &str, in_media: bool) -> Option<(&'static str, String)
 /// zwraca nazwę zapisanego pliku. Telefon: dalej do systemowych Pobranych.
 #[tauri::command]
 pub async fn chat_file_save(app: AppHandle, name: String, media: bool) -> Result<String, String> {
-    let (dir, file) = stored_chat_file(&name, media).ok_or("Nieprawidłowa nazwa pliku")?;
+    let (dir, file) =
+        stored_chat_file(&name, media).ok_or_else(|| tr!("Nieprawidłowa nazwa pliku"))?;
     let src = app.state::<AppState>().data_path(dir).join(&name);
-    let data = std::fs::read(&src).map_err(|_| "Pliku nie ma w pamięci programu".to_owned())?;
+    let data = std::fs::read(&src).map_err(|_| tr!("Pliku nie ma w pamięci programu"))?;
     let dest = hejka_core::media::free_path(&incoming_dir(&app)?, &file);
-    hejka_core::store::write_atomic(&dest, &data).map_err(|e| format!("Błąd zapisu: {e}"))?;
+    hejka_core::store::write_atomic(&dest, &data)
+        .map_err(|e| tr!("Błąd zapisu: {error}", error = e))?;
     let saved = dest
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -2600,10 +2630,13 @@ const MAX_ANSWER_IDS: usize = MAX_TRANSFERS;
 /// albo nieznane są pomijane.
 fn pending_offers(list: &VecDeque<Transfer>, ids: &[u64]) -> Result<Vec<u64>, String> {
     if ids.is_empty() {
-        return Err("Nie wybrano plików".into());
+        return Err(tr!("Nie wybrano plików"));
     }
     if ids.len() > MAX_ANSWER_IDS {
-        return Err(format!("Za dużo plików naraz (najwięcej {MAX_ANSWER_IDS})"));
+        return Err(tr!(
+            "Za dużo plików naraz (najwięcej {max})",
+            max = MAX_ANSWER_IDS
+        ));
     }
     let mut seen = HashSet::new();
     Ok(ids
@@ -2626,7 +2659,7 @@ fn answer_offer(app: &AppHandle, id: u64, accept: bool) -> Result<bool, String> 
         .iter()
         .find(|(_, v)| **v == id)
         .map(|(k, _)| *k)
-        .ok_or("Nie ma takiego pliku")?;
+        .ok_or_else(|| tr!("Nie ma takiego pliku"))?;
     // Odpowiedź „zajmuje” propozycję pod blokadą listy – drugie okno nie odpowie jeszcze raz.
     let mut claimed = false;
     files.update(id, |t| {
@@ -2658,7 +2691,7 @@ fn answer_offer(app: &AppHandle, id: u64, accept: bool) -> Result<bool, String> 
             app,
             account,
             transfer,
-            Err("Brak połączenia z serwerem".into()),
+            Err(tr!("Brak połączenia z serwerem")),
         );
     }
     sent.map(|()| true)
@@ -2856,7 +2889,7 @@ pub async fn image_preview(app: AppHandle, account: u32, url: String) -> Result<
     }
     let opts = options(&app, account);
     let (data, _) = http::fetch(&url, MAX_PREVIEW, &opts).await?;
-    let kind = media::sniff(&data).ok_or("To nie jest obrazek")?;
+    let kind = media::sniff(&data).ok_or_else(|| tr!("To nie jest obrazek"))?;
     let d = data_url(kind, &data);
     let mut p = lock(&files.previews);
     if p.len() >= MAX_PREVIEWS {
@@ -2877,7 +2910,7 @@ pub async fn audio_preview(app: AppHandle, account: u32, url: String) -> Result<
     }
     let opts = options(&app, account);
     let (data, _) = http::fetch(&url, MAX_VOICE_PREVIEW, &opts).await?;
-    let d = audio_data_url(&data, &url).ok_or("To nie jest nagranie")?;
+    let d = audio_data_url(&data, &url).ok_or_else(|| tr!("To nie jest nagranie"))?;
     let mut p = lock(&files.previews);
     if p.len() >= MAX_PREVIEWS {
         p.pop_front();
@@ -2938,7 +2971,7 @@ pub fn avatar_image(app: AppHandle, hash: String) -> Result<String, String> {
         .with_avatars(&app, |s| s.get(&hash))
         .flatten()
         .map(|(k, d)| data_url(k, &d))
-        .ok_or_else(|| "Brak awatara".into())
+        .ok_or_else(|| tr!("Brak awatara"))
 }
 
 /// Ustawia własny awatar konta (bajty z okna „Awatar”: PNG albo JPEG do 100 KB).
@@ -2946,7 +2979,7 @@ pub fn avatar_image(app: AppHandle, hash: String) -> Result<String, String> {
 pub fn avatar_set(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<(), String> {
     let data = crate::platform::invoke_bytes(request.body(), MAX_OWN_AVATAR)?;
     let header = |n: &str| -> Option<u32> { request.headers().get(n)?.to_str().ok()?.parse().ok() };
-    let account = header("x-account").ok_or("Brak konta")?;
+    let account = header("x-account").ok_or_else(|| tr!("Brak konta"))?;
     let (w, h) = (
         header("x-width").unwrap_or(0),
         header("x-height").unwrap_or(0),
@@ -2958,14 +2991,14 @@ fn set_avatar(app: &AppHandle, account: u32, data: Vec<u8>, w: u32, h: u32) -> R
     let state = app.state::<AppState>();
     let id = crate::net::account_id(&state, account)?;
     if data.len() > MAX_OWN_AVATAR {
-        return Err(format!(
-            "Awatar jest za duży ({}, limit {})",
-            media::human_size(data.len() as u64),
-            media::human_size(MAX_OWN_AVATAR as u64)
+        return Err(tr!(
+            "Awatar jest za duży ({size}, limit {limit})",
+            size = media::human_size(data.len() as u64),
+            limit = media::human_size(MAX_OWN_AVATAR as u64)
         ));
     }
     if media::check_avatar(&data).is_none() {
-        return Err("Wybrany plik nie jest obrazkiem lub jest uszkodzony.".into());
+        return Err(tr!("Wybrany plik nie jest obrazkiem lub jest uszkodzony."));
     }
     // Awatar widzą wszyscy kontakty – bez metadanych zdjęcia (położenie, aparat, autor).
     let data = hejka_core::strip::strip_metadata(data);
@@ -2998,7 +3031,7 @@ pub fn avatar_remove(app: AppHandle, account: u32) -> Result<(), String> {
 pub async fn open_profile_avatars(app: AppHandle) -> Result<(), String> {
     let win = crate::platform::Win {
         label: "profile-avatar",
-        title: "Dostosuj swoje awatary",
+        title: &tr!("Dostosuj swoje awatary"),
         url: "profile-avatar.html".into(),
         size: (431.0, 319.0),
         min_size: (431.0, 319.0),
@@ -3013,7 +3046,7 @@ pub async fn open_avatar_editor(app: AppHandle, account: u32) -> Result<(), Stri
     crate::net::account_id(&state, account)?;
     let win = crate::platform::Win {
         label: "avatar",
-        title: "Awatar – Dostosuj…",
+        title: &tr!("Awatar – Dostosuj…"),
         url: format!("avatar.html#{account}"),
         size: (745.0, 568.0),
         min_size: (745.0, 568.0),
