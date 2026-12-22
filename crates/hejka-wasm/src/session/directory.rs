@@ -207,8 +207,11 @@ impl Session {
         self.v2() && self.cfg.directory.is_some() && jid.eq_ignore_ascii_case(&self.cfg.domain)
     }
 
-    fn login_label(&self) -> &str {
-        self.cfg.directory.as_deref().unwrap_or("Identyfikator")
+    fn login_label(&self) -> String {
+        self.cfg
+            .directory
+            .clone()
+            .unwrap_or_else(|| tr!("Identyfikator"))
     }
 
     /// Zapytanie okna o usługę katalogu: pozycje, opis, formularz.
@@ -238,7 +241,7 @@ impl Session {
             },
             Query::Search => Event::SearchForm {
                 service: jid,
-                form: Box::new(form(self.login_label())),
+                form: Box::new(form(&self.login_label())),
                 legacy: false,
             },
             query => Event::QueryFailed {
@@ -294,7 +297,7 @@ impl Session {
             return Ok(());
         }
         let r = match args.get("items").and_then(Value::as_array) {
-            Some(items) => results(items, self.login_label(), |id| self.jid(id)),
+            Some(items) => results(items, &self.login_label(), |id| self.jid(id)),
             None => Err(tr!("brak „items”")),
         };
         match r {
