@@ -4,6 +4,7 @@
 //! jeszcze `fsync` katalogu. Odczyt ma limit rozmiaru. Uszkodzonego pliku nigdy się nie
 //! nadpisuje: [`load_or_default`] najpierw odkłada go obok pod nazwą `*.uszkodzony-N`.
 
+use crate::tr;
 use std::fmt;
 use std::fs;
 use std::io::{self, Write};
@@ -30,16 +31,17 @@ impl fmt::Display for StoreError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Io { path, source } => write!(f, "{}: {source}", path.display()),
-            Self::TooLarge { path, size } => {
-                write!(
-                    f,
-                    "{}: plik za duży ({size} B, limit {MAX_JSON_SIZE} B)",
-                    path.display()
-                )
-            }
-            Self::Corrupt { path, reason } => {
-                write!(f, "{}: uszkodzony plik ({reason})", path.display())
-            }
+            Self::TooLarge { path, size } => f.write_str(&tr!(
+                "{file}: plik za duży ({size} B, limit {max} B)",
+                file = path.display(),
+                size = size,
+                max = MAX_JSON_SIZE
+            )),
+            Self::Corrupt { path, reason } => f.write_str(&tr!(
+                "{file}: uszkodzony plik ({reason})",
+                file = path.display(),
+                reason = reason
+            )),
         }
     }
 }
@@ -84,7 +86,7 @@ fn write_atomic_inner(
     let name = path.file_name().ok_or_else(|| {
         io_err(
             path,
-            io::Error::new(io::ErrorKind::InvalidInput, "brak nazwy pliku"),
+            io::Error::new(io::ErrorKind::InvalidInput, tr!("brak nazwy pliku")),
         )
     })?;
     let tmp = dir.join(format!(
@@ -221,7 +223,7 @@ fn quarantine(path: &Path) -> Result<PathBuf, StoreError> {
     }
     Err(io_err(
         path,
-        io::Error::other("za dużo odłożonych uszkodzonych plików"),
+        io::Error::other(tr!("za dużo odłożonych uszkodzonych plików")),
     ))
 }
 

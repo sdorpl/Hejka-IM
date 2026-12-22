@@ -2,6 +2,7 @@
 //! każdy serwer ogłasza rejestrację w programie (XEP-0077, `iq-register` po STARTTLS) albo podaje
 //! stronę rejestracji. Serwery z listy to tylko podpowiedź – użytkownik może wpisać dowolny.
 
+use crate::tr_mark;
 use serde::Serialize;
 
 /// Jak założyć konto na serwerze.
@@ -27,6 +28,7 @@ pub struct PublicServer {
     pub signup: Signup,
     /// Strona rejestracji (zawsze przy `Web`, czasem jako druga droga).
     pub web: Option<&'static str>,
+    #[serde(serialize_with = "crate::i18n::serialize_tr")]
     pub about: &'static str,
 }
 
@@ -58,7 +60,7 @@ pub const PUBLIC_SERVERS: &[PublicServer] = &[
         true,
         InAppCaptcha,
         None,
-        "Polska domena sieci Jabbim – jeden z najstarszych serwerów w Europie",
+        tr_mark!("Polska domena sieci Jabbim – jeden z najstarszych serwerów w Europie"),
     ),
     s(
         "jabster.pl",
@@ -66,7 +68,7 @@ pub const PUBLIC_SERVERS: &[PublicServer] = &[
         true,
         InAppCaptcha,
         None,
-        "Polska domena sieci Jabbim",
+        tr_mark!("Polska domena sieci Jabbim"),
     ),
     s(
         "jabber.de",
@@ -74,7 +76,7 @@ pub const PUBLIC_SERVERS: &[PublicServer] = &[
         false,
         InApp,
         None,
-        "Duży niemiecki serwer ogólnodostępny",
+        tr_mark!("Duży niemiecki serwer ogólnodostępny"),
     ),
     s(
         "yax.im",
@@ -82,7 +84,7 @@ pub const PUBLIC_SERVERS: &[PublicServer] = &[
         false,
         InApp,
         None,
-        "Serwer twórców klienta yaxim, nastawiony na telefony",
+        tr_mark!("Serwer twórców klienta yaxim, nastawiony na telefony"),
     ),
     s(
         "xmpp.jp",
@@ -90,7 +92,7 @@ pub const PUBLIC_SERVERS: &[PublicServer] = &[
         false,
         InAppCaptcha,
         None,
-        "Popularny serwer japoński",
+        tr_mark!("Popularny serwer japoński"),
     ),
     s(
         "jabber.ccc.de",
@@ -98,7 +100,7 @@ pub const PUBLIC_SERVERS: &[PublicServer] = &[
         false,
         InAppCaptcha,
         None,
-        "Serwer Chaos Computer Club",
+        tr_mark!("Serwer Chaos Computer Club"),
     ),
     s(
         "jabber.fr",
@@ -106,7 +108,7 @@ pub const PUBLIC_SERVERS: &[PublicServer] = &[
         false,
         InApp,
         None,
-        "Serwer francuskiej społeczności Jabber",
+        tr_mark!("Serwer francuskiej społeczności Jabber"),
     ),
     s(
         "magicbroccoli.de",
@@ -114,7 +116,7 @@ pub const PUBLIC_SERVERS: &[PublicServer] = &[
         false,
         InAppCaptcha,
         None,
-        "Niewielki serwer z nowymi rozszerzeniami",
+        tr_mark!("Niewielki serwer z nowymi rozszerzeniami"),
     ),
     s(
         "trashserver.net",
@@ -122,7 +124,7 @@ pub const PUBLIC_SERVERS: &[PublicServer] = &[
         false,
         InApp,
         None,
-        "Serwer prywatnościowy",
+        tr_mark!("Serwer prywatnościowy"),
     ),
     s(
         "404.city",
@@ -130,7 +132,7 @@ pub const PUBLIC_SERVERS: &[PublicServer] = &[
         false,
         InApp,
         None,
-        "Serwer ogólnodostępny",
+        tr_mark!("Serwer ogólnodostępny"),
     ),
     s(
         "jabber.cz",
@@ -138,7 +140,7 @@ pub const PUBLIC_SERVERS: &[PublicServer] = &[
         false,
         InAppCaptcha,
         None,
-        "Czeski serwer sieci Jabbim",
+        tr_mark!("Czeski serwer sieci Jabbim"),
     ),
     s(
         "jabb.im",
@@ -146,7 +148,7 @@ pub const PUBLIC_SERVERS: &[PublicServer] = &[
         false,
         InAppCaptcha,
         None,
-        "Główna domena sieci Jabbim",
+        tr_mark!("Główna domena sieci Jabbim"),
     ),
     s(
         "jabberes.org",
@@ -154,7 +156,7 @@ pub const PUBLIC_SERVERS: &[PublicServer] = &[
         false,
         InAppCaptcha,
         None,
-        "Hiszpański serwer społeczności",
+        tr_mark!("Hiszpański serwer społeczności"),
     ),
     s(
         "hookipa.net",
@@ -162,7 +164,7 @@ pub const PUBLIC_SERVERS: &[PublicServer] = &[
         false,
         InAppCaptcha,
         None,
-        "Niewielki serwer ogólnodostępny",
+        tr_mark!("Niewielki serwer ogólnodostępny"),
     ),
     s(
         "xmpp.earth",
@@ -170,7 +172,7 @@ pub const PUBLIC_SERVERS: &[PublicServer] = &[
         false,
         InApp,
         None,
-        "Serwer ogólnodostępny",
+        tr_mark!("Serwer ogólnodostępny"),
     ),
     s(
         "jabber.hot-chilli.net",
@@ -178,7 +180,7 @@ pub const PUBLIC_SERVERS: &[PublicServer] = &[
         false,
         Web,
         Some("https://jabber.hot-chilli.net/forms/create/"),
-        "Duży serwer niemiecki – konto przez stronę WWW",
+        tr_mark!("Duży serwer niemiecki – konto przez stronę WWW"),
     ),
     s(
         "xmpp.is",
@@ -186,7 +188,7 @@ pub const PUBLIC_SERVERS: &[PublicServer] = &[
         false,
         Web,
         Some("https://xmpp.is/account/register/"),
-        "Serwer prywatnościowy – konto przez stronę WWW",
+        tr_mark!("Serwer prywatnościowy – konto przez stronę WWW"),
     ),
 ];
 

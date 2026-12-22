@@ -5,6 +5,7 @@
 //! (`--px-<wtyczka>-<nazwa>`, `<wtyczka>.<nazwa>`) – składa program. Kontrakt jest obcy: każde pole jest
 //! sprawdzane, błąd odrzuca paczkę. Ten sam kontrakt sprawdza widoki (`part`, `state`, `hook`, `vars`).
 
+use crate::tr;
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
@@ -126,15 +127,15 @@ impl Contract {
     /// Kontrakt z bajtów `ui-contract.json`; błąd nazywa pole.
     pub fn parse(bytes: &[u8]) -> Result<Self, String> {
         if bytes.len() > MAX_BYTES {
-            return Err(format!(
-                "kontrakt okien jest za duży (najwięcej {} KiB)",
-                MAX_BYTES / 1024
+            return Err(tr!(
+                "kontrakt okien jest za duży (najwięcej {max} KiB)",
+                max = MAX_BYTES / 1024
             ));
         }
         let mut c: Contract =
-            serde_json::from_slice(bytes).map_err(|e| format!("kontrakt okien: {e}"))?;
+            serde_json::from_slice(bytes).map_err(|e| tr!("kontrakt okien: {error}", error = e))?;
         if c.version == 0 {
-            return Err("kontrakt okien: „version” – od 1".into());
+            return Err(tr!("kontrakt okien: „version” – od 1"));
         }
         limit("variables", c.variables.len(), MAX_VARIABLES)?;
         limit("parts", c.parts.len(), MAX_PARTS)?;
@@ -145,12 +146,13 @@ impl Contract {
             check_name(name, &what)?;
             describe(&mut v.description);
             if v.runtime && matches!(v.kind, VarType::Font | VarType::Image) {
-                return Err(format!(
-                    "kontrakt okien: {what}: „runtime” – tylko color, length i number"
+                return Err(tr!(
+                    "kontrakt okien: {what}: „runtime” – tylko color, length i number",
+                    what = what
                 ));
             }
             v.default = check_value(v.kind, &v.default)
-                .ok_or_else(|| format!("kontrakt okien: {what}: zła wartość „default”"))?;
+                .ok_or_else(|| tr!("kontrakt okien: {what}: zła wartość „default”", what = what))?;
         }
         for (field, map) in [("parts", &mut c.parts), ("states", &mut c.states)] {
             described(field, map)?;
@@ -159,8 +161,9 @@ impl Contract {
             let what = format!("hooks.{name}");
             check_name(name, &what)?;
             if name == BUSY_WAIT {
-                return Err(format!(
-                    "kontrakt okien: {what}: nazwa zajęta przez program"
+                return Err(tr!(
+                    "kontrakt okien: {what}: nazwa zajęta przez program",
+                    what = what
                 ));
             }
             describe(&mut h.description);
@@ -172,17 +175,21 @@ impl Contract {
             ] {
                 described(&format!("{what}.{field}"), map)?;
                 if let Some(bad) = map.keys().find(|k| !known.contains(&k.as_str())) {
-                    return Err(format!(
-                        "kontrakt okien: {what}.{field}: „{bad}” – dozwolone: {}",
-                        known.join(", ")
+                    return Err(tr!(
+                        "kontrakt okien: {what}.{field}: „{value}” – dozwolone: {known}",
+                        what = what,
+                        field = field,
+                        value = bad,
+                        known = known.join(", ")
                     ));
                 }
             }
             for r in &h.required {
                 if !h.markers.contains_key(r) && !h.slots.contains_key(r) {
-                    return Err(format!(
-                        "kontrakt okien: {what}.required: „{}” nie jest znacznikiem ani miejscem",
-                        r.chars().take(MAX_NAME).collect::<String>()
+                    return Err(tr!(
+                        "kontrakt okien: {what}.required: „{name}” nie jest znacznikiem ani miejscem",
+                        what = what,
+                        name = r.chars().take(MAX_NAME).collect::<String>()
                     ));
                 }
             }
@@ -193,7 +200,11 @@ impl Contract {
 
 fn limit(what: &str, len: usize, max: usize) -> Result<(), String> {
     if len > max {
-        return Err(format!("kontrakt okien: „{what}” – najwyżej {max}"));
+        return Err(tr!(
+            "kontrakt okien: „{what}” – najwyżej {max}",
+            what = what,
+            max = max
+        ));
     }
     Ok(())
 }
@@ -201,8 +212,10 @@ fn limit(what: &str, len: usize, max: usize) -> Result<(), String> {
 fn check_name(name: &str, what: &str) -> Result<(), String> {
     if !is_name(name) {
         let what: String = what.chars().filter(|c| !c.is_control()).take(80).collect();
-        return Err(format!(
-            "kontrakt okien: {what}: nazwa – małe litery, cyfry i „-”, od litery, do {MAX_NAME} znaków"
+        return Err(tr!(
+            "kontrakt okien: {what}: nazwa – małe litery, cyfry i „-”, od litery, do {max} znaków",
+            what = what,
+            max = MAX_NAME
         ));
     }
     Ok(())

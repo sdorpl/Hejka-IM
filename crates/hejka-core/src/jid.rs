@@ -4,6 +4,7 @@
 //! zabronione, brak spacji i znaków sterujących. Domena jest sprowadzana do małych liter.
 //! Pełną normalizację robi warstwa XMPP przy łączeniu.
 
+use crate::tr_mark;
 use std::fmt;
 
 /// Największa długość jednej części JID w bajtach (RFC 7622 §3).
@@ -15,7 +16,7 @@ pub struct JidError(pub &'static str);
 
 impl fmt::Display for JidError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.0)
+        f.write_str(&crate::i18n::tr(self.0))
     }
 }
 
@@ -25,14 +26,18 @@ impl std::error::Error for JidError {}
 pub fn normalize_bare(jid: &str) -> Result<String, JidError> {
     let jid = jid.trim();
     if jid.is_empty() {
-        return Err(JidError("Podaj identyfikator w postaci nazwa@serwer"));
+        return Err(JidError(tr_mark!(
+            "Podaj identyfikator w postaci nazwa@serwer"
+        )));
     }
     if jid.contains('/') {
-        return Err(JidError("Identyfikator nie może zawierać zasobu („/”)"));
+        return Err(JidError(tr_mark!(
+            "Identyfikator nie może zawierać zasobu („/”)"
+        )));
     }
-    let (local, domain) = jid
-        .split_once('@')
-        .ok_or(JidError("Identyfikator musi mieć postać nazwa@serwer"))?;
+    let (local, domain) = jid.split_once('@').ok_or(JidError(tr_mark!(
+        "Identyfikator musi mieć postać nazwa@serwer"
+    )))?;
     check_local(local)?;
     let domain = normalize_domain(domain)?;
     Ok(format!("{local}@{domain}"))
@@ -42,36 +47,40 @@ pub fn normalize_bare(jid: &str) -> Result<String, JidError> {
 pub fn normalize_domain(domain: &str) -> Result<String, JidError> {
     let domain = domain.strip_suffix('.').unwrap_or(domain);
     if domain.is_empty() {
-        return Err(JidError("Brak nazwy serwera"));
+        return Err(JidError(tr_mark!("Brak nazwy serwera")));
     }
     if domain.len() > MAX_PART {
-        return Err(JidError("Nazwa serwera jest za długa"));
+        return Err(JidError(tr_mark!("Nazwa serwera jest za długa")));
     }
     if domain.split('.').any(str::is_empty) {
-        return Err(JidError("Nieprawidłowa nazwa serwera"));
+        return Err(JidError(tr_mark!("Nieprawidłowa nazwa serwera")));
     }
     if domain
         .chars()
         .any(|c| c.is_whitespace() || c.is_control() || "@/\\\"'<>&:".contains(c))
     {
-        return Err(JidError("Nazwa serwera zawiera niedozwolone znaki"));
+        return Err(JidError(tr_mark!(
+            "Nazwa serwera zawiera niedozwolone znaki"
+        )));
     }
     Ok(domain.to_lowercase())
 }
 
 fn check_local(local: &str) -> Result<(), JidError> {
     if local.is_empty() {
-        return Err(JidError("Brak nazwy użytkownika przed „@”"));
+        return Err(JidError(tr_mark!("Brak nazwy użytkownika przed „@”")));
     }
     if local.len() > MAX_PART {
-        return Err(JidError("Nazwa użytkownika jest za długa"));
+        return Err(JidError(tr_mark!("Nazwa użytkownika jest za długa")));
     }
     // RFC 7622 §3.3.1: tych znaków nie ma w części lokalnej.
     if local
         .chars()
         .any(|c| c.is_whitespace() || c.is_control() || "\"&'/:<>@".contains(c))
     {
-        return Err(JidError("Nazwa użytkownika zawiera niedozwolone znaki"));
+        return Err(JidError(tr_mark!(
+            "Nazwa użytkownika zawiera niedozwolone znaki"
+        )));
     }
     Ok(())
 }
@@ -79,13 +88,13 @@ fn check_local(local: &str) -> Result<(), JidError> {
 /// Sprawdza nazwę zasobu (np. „Hejka”).
 pub fn check_resource(resource: &str) -> Result<(), JidError> {
     if resource.is_empty() {
-        return Err(JidError("Podaj nazwę zasobu"));
+        return Err(JidError(tr_mark!("Podaj nazwę zasobu")));
     }
     if resource.len() > MAX_PART {
-        return Err(JidError("Nazwa zasobu jest za długa"));
+        return Err(JidError(tr_mark!("Nazwa zasobu jest za długa")));
     }
     if resource.chars().any(char::is_control) {
-        return Err(JidError("Nazwa zasobu zawiera znaki sterujące"));
+        return Err(JidError(tr_mark!("Nazwa zasobu zawiera znaki sterujące")));
     }
     Ok(())
 }

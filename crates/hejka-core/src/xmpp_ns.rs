@@ -4,6 +4,8 @@
 //! wiadomości…) są zabronione, żeby wtyczka nie podszyła się pod program ani nie przechwyciła jego
 //! strof. Sprawdza je opis wtyczki przy instalacji i ponownie sesja XMPP.
 
+use crate::tr;
+
 /// Najwięcej przestrzeni nazw jednej wtyczki.
 pub const MAX_PLUGIN_NAMESPACES: usize = 8;
 /// Najdłuższa przestrzeń nazw.
@@ -78,8 +80,9 @@ pub fn check_plugin_namespace(ns: &str) -> Result<(), String> {
             .filter(|c| !c.is_control())
             .take(MAX_NAMESPACE)
             .collect();
-        return Err(format!(
-            "przestrzeń nazw „{ns}” należy do programu – wtyczka jej nie użyje"
+        return Err(tr!(
+            "przestrzeń nazw „{ns}” należy do programu – wtyczka jej nie użyje",
+            ns = ns
         ));
     }
     if ns.is_empty()
@@ -89,8 +92,9 @@ pub fn check_plugin_namespace(ns: &str) -> Result<(), String> {
             .iter()
             .any(|p| lower.starts_with(p) && lower.len() > p.len())
     {
-        return Err(format!(
-            "zła przestrzeń nazw (urn:, http:// albo https://, do {MAX_NAMESPACE} znaków ASCII)"
+        return Err(tr!(
+            "zła przestrzeń nazw (urn:, http:// albo https://, do {max} znaków ASCII)",
+            max = MAX_NAMESPACE
         ));
     }
     Ok(())

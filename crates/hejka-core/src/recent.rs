@@ -13,6 +13,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use crate::tr;
 use serde::{Deserialize, Serialize};
 
 use crate::account::AccountId;
@@ -153,7 +154,7 @@ pub fn image_marks_as_text(body: &str) -> String {
     for name in crate::media::waiting_names(body) {
         waiting = waiting.replace(
             &format!("{}{name}}}", crate::media::IMAGE_WAIT_MARK),
-            "[obrazek]",
+            &tr!("[obrazek]"),
         );
     }
     let body = waiting.as_str();
@@ -165,7 +166,7 @@ pub fn image_marks_as_text(body: &str) -> String {
         let name = after.split_once('}').map(|(n, _)| n);
         match name.filter(|n| is_image_name(n)) {
             Some(n) => {
-                out.push_str("[obrazek]");
+                out.push_str(&tr!("[obrazek]"));
                 rest = &after[n.len() + 1..];
             }
             None => {

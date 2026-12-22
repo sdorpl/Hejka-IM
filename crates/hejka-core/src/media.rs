@@ -5,6 +5,7 @@
 //! z wiadomości) – rodzaj ustalamy po sygnaturze, nie po deklaracji nadawcy, a nazwa pliku nigdy
 //! nie wychodzi poza wskazany katalog.
 
+use crate::{tr, tr_mark};
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::Read;
@@ -83,7 +84,7 @@ pub fn is_chat_image_name(name: &str) -> bool {
 /// [`IMAGE_UNAVAILABLE`].
 pub const IMAGE_WAIT_MARK: &str = "{image-wait:";
 /// Napis w miejscu obrazka, który nie przyszedł.
-pub const IMAGE_UNAVAILABLE: &str = "[obrazek niedostępny]";
+pub const IMAGE_UNAVAILABLE: &str = tr_mark!("[obrazek niedostępny]");
 /// Najdłuższa nazwa obrazka od wtyczki (znaczniki w treści).
 pub const MAX_PLUGIN_IMAGE_NAME: usize = 64;
 
@@ -107,7 +108,7 @@ pub fn fill_waiting(body: &str, filled: &[(String, Option<String>)]) -> String {
         let mark = format!("{IMAGE_WAIT_MARK}{name}}}");
         let with = match file {
             Some(f) if is_chat_image_name(f) => format!("{{image:{f}}}"),
-            _ => IMAGE_UNAVAILABLE.to_owned(),
+            _ => crate::i18n::tr(IMAGE_UNAVAILABLE),
         };
         out = out.replace(&mark, &with);
     }
@@ -368,9 +369,10 @@ impl AvatarStore {
     /// Zapisuje obrazek (po sprawdzeniu) pod skrótem; skrót liczy wywołujący (SHA-1 treści).
     pub fn put(&self, hash: &str, data: &[u8]) -> Result<ImageKind, String> {
         if !is_hash(hash) {
-            return Err("Nieprawidłowy skrót awatara".into());
+            return Err(tr!("Nieprawidłowy skrót awatara"));
         }
-        let kind = check_avatar(data).ok_or("Awatar nie jest obrazkiem albo jest za duży")?;
+        let kind =
+            check_avatar(data).ok_or_else(|| tr!("Awatar nie jest obrazkiem albo jest za duży"))?;
         let path = self.dir.join(hash);
         if !path.is_file() {
             store::write_atomic(&path, data).map_err(|e| e.to_string())?;

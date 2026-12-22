@@ -2,6 +2,7 @@
 //! (`hejka-contacts`, wersja 1) i CSV (`jid,nazwa,grupy`, grupy rozdzielone `;`). Plik przychodzi
 //! z zewnątrz – limity rozmiaru i liczby kontaktów, adresy sprawdzane, nazwy i grupy oczyszczane.
 
+use crate::tr;
 use serde::{Deserialize, Serialize};
 
 use crate::contact::{Contact, MAX_CONTACTS, MAX_GROUPS, MAX_NAME, Subscription, clean_text};
@@ -88,28 +89,32 @@ fn collect(list: impl IntoIterator<Item = Entry>) -> Parsed {
 
 fn check_size(bytes: &[u8]) -> Result<&str, FileError> {
     if bytes.len() > MAX_FILE {
-        return Err(FileError(format!(
-            "Plik jest za duży (najwięcej {} MiB)",
-            MAX_FILE / 1024 / 1024
+        return Err(FileError(tr!(
+            "Plik jest za duży (najwięcej {max} MiB)",
+            max = MAX_FILE / 1024 / 1024
         )));
     }
     let text =
-        std::str::from_utf8(bytes).map_err(|_| FileError("Plik nie jest tekstem UTF-8".into()))?;
+        std::str::from_utf8(bytes).map_err(|_| FileError(tr!("Plik nie jest tekstem UTF-8")))?;
     Ok(text.strip_prefix('\u{feff}').unwrap_or(text))
 }
 
 /// Plik JSON programu.
 pub fn from_json(bytes: &[u8]) -> Result<Parsed, FileError> {
     let text = check_size(bytes)?;
-    let file: File = serde_json::from_str(text)
-        .map_err(|e| FileError(format!("To nie jest plik kontaktów Hejka IM: {e}")))?;
+    let file: File = serde_json::from_str(text).map_err(|e| {
+        FileError(tr!(
+            "To nie jest plik kontaktów Hejka IM: {error}",
+            error = e
+        ))
+    })?;
     if file.format != FORMAT {
-        return Err(FileError("To nie jest plik kontaktów Hejka IM".into()));
+        return Err(FileError(tr!("To nie jest plik kontaktów Hejka IM")));
     }
     if file.version != 1 {
-        return Err(FileError(format!(
-            "Nieznana wersja pliku kontaktów: {}",
-            file.version
+        return Err(FileError(tr!(
+            "Nieznana wersja pliku kontaktów: {version}",
+            version = file.version
         )));
     }
     Ok(collect(file.contacts))
@@ -255,18 +260,21 @@ pub fn plan_import(existing: &[Contact], entries: &[Entry], own: &str) -> Vec<Ta
         .map(|e| {
             if e.jid == own {
                 return Task {
-                    text: format!("{} – własne konto, pominięty", e.jid),
+                    text: tr!("{jid} – własne konto, pominięty", jid = e.jid),
                     op: None,
                 };
             }
             let Some(c) = existing.iter().find(|c| c.jid == e.jid) else {
-                let groups = if e.groups.is_empty() {
-                    String::new()
-                } else {
-                    format!(" do grup: {}", e.groups.join(", "))
-                };
                 return Task {
-                    text: format!("Dodaj {}{groups}", label(e)),
+                    text: if e.groups.is_empty() {
+                        tr!("Dodaj {contact}", contact = label(e))
+                    } else {
+                        tr!(
+                            "Dodaj {contact} do grup: {groups}",
+                            contact = label(e),
+                            groups = e.groups.join(", ")
+                        )
+                    },
                     op: Some(Op::Add(e.clone())),
                 };
             };
@@ -279,7 +287,7 @@ pub fn plan_import(existing: &[Contact], entries: &[Entry], own: &str) -> Vec<Ta
             let name = c.name.clone().or_else(|| e.name.clone());
             if groups == c.groups && name == c.name {
                 return Task {
-                    text: format!("{} – już na liście, bez zmian", label(e)),
+                    text: tr!("{contact} – już na liście, bez zmian", contact = label(e)),
                     op: None,
                 };
             }
@@ -289,10 +297,10 @@ pub fn plan_import(existing: &[Contact], entries: &[Entry], own: &str) -> Vec<Ta
                 groups,
             };
             Task {
-                text: format!(
-                    "Uzupełnij {} (grupy: {})",
-                    label(&merged),
-                    merged.groups.join(", ")
+                text: tr!(
+                    "Uzupełnij {contact} (grupy: {groups})",
+                    contact = label(&merged),
+                    groups = merged.groups.join(", ")
                 ),
                 op: Some(Op::Update(merged)),
             }
@@ -324,7 +332,7 @@ pub fn plan_cleanup(existing: &[Contact], what: Cleanup) -> Vec<Task> {
                     if c.subscription == Subscription::None && !c.pending_out =>
                 {
                     Some(Task {
-                        text: format!("Usuń {} – brak autoryzacji", label(&e)),
+                        text: tr!("Usuń {contact} – brak autoryzacji", contact = label(&e)),
                         op: Some(Op::Remove { jid: c.jid.clone() }),
                     })
                 }
@@ -332,7 +340,7 @@ pub fn plan_cleanup(existing: &[Contact], what: Cleanup) -> Vec<Task> {
                     if matches!(c.subscription, Subscription::None | Subscription::From) =>
                 {
                     Some(Task {
-                        text: format!("Poproś o autoryzację {}", label(&e)),
+                        text: tr!("Poproś o autoryzację {contact}", contact = label(&e)),
                         op: Some(Op::Subscribe { jid: c.jid.clone() }),
                     })
                 }
