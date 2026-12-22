@@ -48,7 +48,8 @@ Hejka.setNoticeSink((text) => {
 
 // ------------------------------------------------------------------ odświeżanie
 
-async function refreshAll() {
+/** Ustawienia, konta i czekające komunikaty z rdzenia. */
+async function loadState() {
   try {
     const [settings, accounts, notices] = await Promise.all([
       invoke("settings_get"), invoke("accounts_list"), invoke("notices_take"),
@@ -62,7 +63,19 @@ async function refreshAll() {
     err(e);
   }
   await Promise.all([Hejka.emoticons(), Hejka.skinReady]);
+}
+
+async function refreshAll() {
+  await loadState();
   resetRosterNodes(); // ustawienia (opcje wyglądu, emotikony) mogły się zmienić – wiersze od nowa
+  await Promise.all([refreshOverview(), refreshRoster()]);
+}
+
+/** Zmiana kont albo ich stanu (także każda zmiana stanu połączenia): bez budowania wierszy listy od nowa –
+ *  zmienione i tak odpadają po podpisie. Ustawienia też od nowa: zmiana opisu dopisuje go do zapamiętanych
+ *  (`remember_status`) i ogłasza to tylko tym zdarzeniem. */
+async function refreshAccounts() {
+  await loadState();
   await Promise.all([refreshOverview(), refreshRoster()]);
 }
 
@@ -2331,7 +2344,7 @@ document.addEventListener("click", (ev) => {
 listen("roster-changed", rosterChanged);
 listen("recent-changed", () => { rosterChanged(); refreshUnread(); });
 refreshUnread();
-listen("accounts-changed", () => { refreshAll(); });
+listen("accounts-changed", refreshAccounts);
 listen("auth-request", refreshOverview);
 listen("blocklist-changed", refreshOverview);
 listen("notice", notice);

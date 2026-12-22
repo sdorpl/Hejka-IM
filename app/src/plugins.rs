@@ -17,8 +17,8 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::hash::{Hash, Hasher};
 use std::path::PathBuf;
-use std::sync::Mutex;
 use std::sync::mpsc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use std::time::Instant;
 
@@ -306,6 +306,18 @@ pub struct Plugins {
     news: Mutex<BTreeMap<(String, String), (String, String)>>,
     /// API 3 (od 0.9.20): okna i widoki wtyczek JS (`ui.windows`).
     windows: Mutex<HashMap<String, PluginWindows>>,
+    /// Opisy sieci wtyczek protokołowych z dysku – [`Plugins::protocols`] woła każde odświeżenie list.
+    protocols: Mutex<ProtocolCache>,
+}
+
+/// Zapamiętane opisy sieci; „włączona” tu nie ma – jest w stanie wtyczek. Unieważnia je każda zmiana zestawu
+/// ([`Plugins::installed`], [`Plugins::removed`], [`changed`]). Pliki zmienione poza programem – po ponownym
+/// uruchomieniu (połączenie konta i tak wczytuje wtyczkę z dysku od nowa).
+#[derive(Default)]
+struct ProtocolCache {
+    /// Numer zestawu wtyczek: odczyt zaczęty przed zmianą nie trafia do pamięci.
+    version: u64,
+    list: Option<Arc<Vec<(String, Protocol)>>>,
 }
 
 /// Kontrakt okien zainstalowanej wtyczki; brak albo uszkodzony – `None` (paczkę sprawdziła instalacja).
@@ -565,6 +577,7 @@ impl Plugins {
             gestures: Mutex::new(HashMap::new()),
             windows: Mutex::new(HashMap::new()),
             tune: Mutex::new(TuneState::default()),
+            protocols: Mutex::new(ProtocolCache::default()),
         }
     }
 
@@ -884,6 +897,8 @@ impl Plugins {
 
     /// Po instalacji: uprawnienia zadeklarowane zatwierdzone, `enable` – włączona.
     pub fn installed(&self, info: &AddonInfo, enable: bool) -> Result<(), String> {
+        // Pliki są już podmienione – także gdy zapis stanu niżej się nie uda.
+        self.forget_protocols();
         self.edit(&info.id, |r| {
             r.granted = info.permissions.clone();
             if enable {
@@ -895,6 +910,7 @@ impl Plugins {
 
     /// Po usunięciu wtyczki – jej zapis (z danymi) też znika.
     pub fn removed(&self, id: &str) -> Result<(), String> {
+        self.forget_protocols();
         let mut store = lock(&self.store);
         let mut next = store.clone();
         next.plugins.remove(id);
@@ -906,18 +922,41 @@ impl Plugins {
     }
 
     /// Wtyczki protokołowe: (identyfikator, włączona, opis sieci). Uszkodzone – pomijane.
+    /// Opisy z pamięci ([`ProtocolCache`]); „włączona” – zawsze z bieżącego stanu wtyczek.
     pub fn protocols(&self) -> Vec<(String, bool, Protocol)> {
+        let list = self.protocol_descriptions();
         let store = lock(&self.store);
-        self.lib
-            .list(Kind::Plugin)
-            .into_iter()
-            .filter(|i| i.protocol.is_some() && i.error.is_none())
-            .filter_map(|i| {
-                let (_, p, _) = self.lib.plugin(&i.id).ok()?;
-                let enabled = store.plugins.get(&i.id).is_some_and(|r| r.enabled);
-                Some((i.id, enabled, p.protocol?))
+        list.iter()
+            .map(|(id, p)| {
+                let enabled = store.plugins.get(id).is_some_and(|r| r.enabled);
+                (id.clone(), enabled, p.clone())
             })
             .collect()
+    }
+
+    fn protocol_descriptions(&self) -> Arc<Vec<(String, Protocol)>> {
+        let version = {
+            let cache = lock(&self.protocols);
+            if let Some(list) = &cache.list {
+                return list.clone();
+            }
+            cache.version
+        };
+        // Odczyt bez blokady; zestaw zmieniony w jego trakcie – wyniku nie pamiętamy.
+        let (list, complete) = self.lib.protocols();
+        let list = Arc::new(list);
+        let mut cache = lock(&self.protocols);
+        if complete && cache.version == version {
+            cache.list = Some(list.clone());
+        }
+        list
+    }
+
+    /// Zestaw plików wtyczek się zmienił – opisy sieci przy następnym użyciu z dysku.
+    fn forget_protocols(&self) {
+        let mut cache = lock(&self.protocols);
+        cache.version += 1;
+        cache.list = None;
     }
 
     /// Ustawienia tak/nie wtyczki sieci z menu jej ikony (`protocol.menu`): (pole, etykieta, wartość).
@@ -2502,6 +2541,9 @@ pub fn account_connected(app: &AppHandle, account: u32, jid: &str) {
 /// Zmienił się zestaw wtyczek (instalacja, usunięcie, włączenie, uprawnienia): okna uruchamiają je
 /// od nowa, sesje XMPP dostają przestrzenie nazw wtyczek, utwór wyłączonej wtyczki znika.
 pub(crate) fn changed(app: &AppHandle) {
+    if let Some(plugins) = app.try_state::<Plugins>() {
+        plugins.forget_protocols();
+    }
     let _ = app.emit("plugins-changed", ());
     sync_xmpp(app);
     tune_flush(app);
@@ -4915,6 +4957,69 @@ mod tests {
 
     fn req(name: &str, args: Value) -> Value {
         json!({ "api": 1, "name": name, "args": args })
+    }
+
+    /// Paczka wtyczki sieci „siec” o podanej nazwie sieci.
+    fn network_package(name: &str) -> hejka_theme::library::Package {
+        let manifest = format!(
+            r#"{{"format":1,"kind":"plugin","id":"siec","name":"Siec",
+            "plugin":{{"api":1,"module":"m.wasm","permissions":["network"],
+            "protocol":{{"name":"{name}","domain":"siec","login":{{"label":"Numer"}},
+            "network":[{{"host":"siec.example","port":443}}]}}}}}}"#
+        );
+        hejka_theme::library::Package::read(&hejka_theme::zip::write(
+            &[
+                ("addon.json", manifest.as_bytes()),
+                ("m.wasm", b"\0asm\x01\0\0\0"),
+            ],
+            false,
+        ))
+        .unwrap()
+    }
+
+    #[test]
+    fn protocol_descriptions_follow_the_plugin_set() {
+        let dir = std::env::temp_dir().join(format!("hejka-protocols-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let plugins = Plugins::load(
+            Library::new(dir.join("addons")),
+            dir.join("plugins.json"),
+            dir.join("plugins-start.json"),
+            false,
+        );
+        let seen = || -> Vec<(String, bool, String)> {
+            plugins
+                .protocols()
+                .into_iter()
+                .map(|(id, on, p)| (id, on, p.name))
+                .collect()
+        };
+        let one = |on: bool, name: &str| vec![("siec".to_owned(), on, name.to_owned())];
+        assert!(seen().is_empty());
+
+        let info = plugins.lib.install(&network_package("Pierwsza")).unwrap();
+        plugins.installed(&info, true).unwrap();
+        assert_eq!(seen(), one(true, "Pierwsza"));
+        // Z pamięci – bez odczytu plików; wyłączenie widać od razu, bez unieważniania.
+        let module = dir.join("addons/plugins/siec/m.wasm");
+        std::fs::write(&module, b"(module)").unwrap();
+        plugins.edit("siec", |r| r.enabled = false).unwrap();
+        assert_eq!(seen(), one(false, "Pierwsza"));
+        // Uszkodzona wtyczka: pomijana i niezapamiętana – po naprawie pliku wraca sama.
+        plugins.forget_protocols();
+        assert!(seen().is_empty());
+        std::fs::write(&module, b"\0asm\x01\0\0\0").unwrap();
+        assert_eq!(seen(), one(false, "Pierwsza"));
+
+        // Aktualizacja: nowy opis.
+        let info = plugins.lib.install(&network_package("Druga")).unwrap();
+        plugins.installed(&info, false).unwrap();
+        assert_eq!(seen(), one(false, "Druga"));
+        // Usunięcie.
+        plugins.lib.remove(Kind::Plugin, "siec").unwrap();
+        plugins.removed("siec").unwrap();
+        assert!(seen().is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

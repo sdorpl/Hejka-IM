@@ -399,6 +399,8 @@ impl Field {
 pub const MAX_NETWORK: usize = 16;
 /// Największy moduł WASM wtyczki.
 pub const MAX_MODULE: usize = 8 * 1024 * 1024;
+/// Początek każdego modułu WASM.
+const WASM_MAGIC: &[u8] = b"\0asm";
 /// Największa ikona stanu sieci (SVG albo PNG).
 pub const MAX_ICON: usize = 64 * 1024;
 /// Najdłuższy adres strony sieci (`protocol.links`).
@@ -1678,15 +1680,12 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
         icon(files, path)?;
     }
     if let Some(module) = &plugin.module {
-        // Sam moduł wczytuje `load_module`; tu tylko sprawdzenie, że jest w paczce.
-        files
-            .read(module, MAX_MODULE)
-            .filter(|b| b.starts_with(b"\0asm"))
-            .ok_or_else(|| {
-                bad(format!(
-                    "brak modułu {module}, nie jest WASM albo ma ponad 8 MiB"
-                ))
-            })?;
+        // Sam moduł wczytuje `load_module`; tu tylko sprawdzenie, że jest w paczce (rozmiar i nagłówek).
+        if !files.starts_with(module, MAX_MODULE, WASM_MAGIC) {
+            return Err(bad(format!(
+                "brak modułu {module}, nie jest WASM albo ma ponad 8 MiB"
+            )));
+        }
         return Ok((plugin, String::new()));
     }
     let bytes = files.read(&script, MAX_SCRIPT).ok_or_else(|| {
@@ -1711,6 +1710,7 @@ pub(crate) fn load_module(m: &Manifest, files: &dyn Files) -> Result<(Plugin, Ve
         .ok_or_else(|| bad("to nie jest wtyczka WASM"))?;
     let bytes = files
         .read(&module, MAX_MODULE)
+        .filter(|b| b.starts_with(WASM_MAGIC))
         .ok_or_else(|| bad(format!("brak modułu {module}")))?;
     Ok((p, bytes))
 }

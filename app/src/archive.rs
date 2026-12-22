@@ -1,5 +1,9 @@
 //! Komendy okna archiwum („Historia”). Dni liczone w czasie lokalnym. Argumenty z okna są
 //! sprawdzane: konto musi istnieć, identyfikator i dzień mieć poprawną postać.
+//!
+//! Komendy czytające pliki archiwum są `async` (poza wątkiem okien – duże archiwum nie zatrzymuje
+//! programu), więc odpowiedzi mogą przyjść w innej kolejności niż prośby: okno odrzuca spóźnione.
+//! Blokada archiwum jest zawsze zwalniana przed wzięciem blokady modelu.
 
 use chrono::Local;
 use hejka_core::account::AccountId;
@@ -62,7 +66,7 @@ fn day(day: &str) -> Result<&str, String> {
         .ok_or_else(|| "Nieprawidłowa data".to_owned())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn archive_peers(
     state: State<'_, AppState>,
     net: State<'_, Net>,
@@ -90,7 +94,7 @@ pub fn archive_peers(
     Ok(out)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn archive_days(
     state: State<'_, AppState>,
     net: State<'_, Net>,
@@ -103,7 +107,7 @@ pub fn archive_days(
         .map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn archive_day(
     state: State<'_, AppState>,
     net: State<'_, Net>,
@@ -117,7 +121,7 @@ pub fn archive_day(
         .map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn archive_search(
     state: State<'_, AppState>,
     net: State<'_, Net>,
@@ -160,7 +164,7 @@ pub fn archive_search(
 }
 
 /// Usuwa rozmowę (`day` – tylko ten dzień).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn archive_delete(
     app: AppHandle,
     account: u32,

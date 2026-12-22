@@ -1190,6 +1190,20 @@ impl Model {
         added
     }
 
+    /// [`Model::prepend_history`] dla wierszy przeczytanych z archiwum sprzed `before`
+    /// ([`Model::oldest_line_time`]). `None` – w czasie odczytu najstarszy wiersz się zmienił (inne wczytanie
+    /// starszych, zamknięta zakładka): te wiersze byłyby powtórzone albo nie na miejscu, trzeba czytać od nowa.
+    pub fn prepend_before(
+        &mut self,
+        account: AccountId,
+        jid: &str,
+        before: Option<i64>,
+        lines: Vec<OldLine>,
+    ) -> Option<usize> {
+        (self.oldest_line_time(account, jid) == Some(before))
+            .then(|| self.prepend_history(account, jid, lines))
+    }
+
     /// Najstarszy wiersz zakładki (rozmowy albo konferencji) – granica strony historii z sieci;
     /// `Some(None)` – zakładka bez wiadomości, `None` – bez zakładki.
     pub fn oldest_line(
@@ -3381,6 +3395,24 @@ mod tests {
         m.apply(A, incoming("ewa@x", "c"), 8);
         let edge = m.archive_edge(A, "ewa@x").unwrap().unwrap();
         assert_eq!((edge.time, edge.incoming, edge.same_time), (7, true, 2));
+    }
+
+    /// Dwa wczytania starszych wierszy naraz: drugie, przeczytane sprzed pierwszego, nie trafia do zakładki.
+    #[test]
+    fn concurrent_previous_conversation_is_not_repeated() {
+        let mut m = Model::default();
+        m.open_chat(A, "ola@x");
+        let page = |t: i64| -> Vec<OldLine> { vec![(t, true, format!("w{t}")).into()] };
+        m.prepend_history(A, "ola@x", page(100));
+        // Oba czytały archiwum, gdy najstarszy był wiersz z czasu 100.
+        assert_eq!(m.prepend_before(A, "ola@x", Some(100), page(50)), Some(1));
+        assert_eq!(m.prepend_before(A, "ola@x", Some(100), page(50)), None);
+        assert_eq!(m.prepend_before(A, "ola@x", Some(50), page(20)), Some(1));
+        let times: Vec<i64> = m.chats[0].lines.iter().map(|l| l.time).collect();
+        assert_eq!(times, [20, 50, 100]);
+        // Nic starszego – to też wynik (0), nie powód do ponowienia; zamknięta zakładka – brak wyniku.
+        assert_eq!(m.prepend_before(A, "ola@x", Some(20), vec![]), Some(0));
+        assert_eq!(m.prepend_before(A, "nie@x", None, page(1)), None);
     }
 
     #[test]

@@ -317,7 +317,7 @@ async function loadPrevious(c) {
   }
   if (!n) return notice("W archiwum nie ma wcześniejszej rozmowy.");
   await load();
-  $("#messages").scrollTop = 0;
+  if (key(current() || {}) === key(c)) $("#messages").scrollTop = 0; // w międzyczasie mogła być wybrana inna karta
 }
 
 // Starsze wiadomości (ponad wzór): przewinięcie na samą górę rozmowy albo pokoju dokłada stronę nad wierszami –
@@ -2800,7 +2800,13 @@ listen("chat-delivered", ({ account, jid, line }) => {
   const l = c && c.lines.find((x) => x.id === line);
   if (!l) return;
   l.delivered = true;
-  if (key(c) === view.active) refreshMessages();
+  if (key(c) !== view.active) return;
+  // Bez wiersza w drzewie (schowany w parze obrazka albo galerii) – znacznik zostaje w danych. Działanie („/me”)
+  // znacznika nie ma, jak w `lineNode`.
+  const el = $(`#messages [data-line="${line}"]`);
+  if (!el || el.classList.contains("action")) return;
+  el.classList.add("delivered");
+  if (stickToEnd) scrollToEnd(); // znacznik mógł dołożyć wiersz tekstu
 });
 
 listen("chat-state", ({ account, jid, state }) => {
