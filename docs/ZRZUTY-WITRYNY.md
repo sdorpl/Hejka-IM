@@ -48,7 +48,7 @@ Nazwa pliku to miejsce na stronie. „Jest” oznacza podmianę pliku, „nowy�
 | `linux/okna.webp` | lista i rozmowa z Olą obok siebie (góra strony, `og:image`) | jest |
 | `windows/lista.webp`, `windows/rozmowa.webp` | lista, rozmowa z Olą | jest |
 | `windows/pokoj.webp`, `windows/powiadomienia.webp` | pokój, widok „Powiadomienia” | jest |
-| `windows/wyglad-systemowy.webp` | lista i rozmowa w wyglądzie systemowym z Acrylic (Windows 10) | jest |
+| `windows/wyglad-systemowy.webp` | lista i rozmowa w wyglądzie systemowym z Acrylic (Windows 11) | jest |
 | `windows/ustawienia.webp` | Ustawienia, strona skórek | nowy |
 | `linux/lista.webp` | lista z grupami, opisami i nieprzeczytanymi | jest |
 | `linux/rozmowa.webp` | rozmowa z Olą: cytat, reakcja, obrazek | jest |
@@ -79,13 +79,14 @@ zmniejszony do 720×1600. Na stronie trzeba wtedy poprawić `width` i `height`.
    `x86_64` jako `pl.hejka.im`), `adb reverse` do serwera i do jego portu plików, `--no-files --own-avatar 44
    --file-host pliki.localhost`. Konto dodane w oknie programu, nowy interfejs telefonu włączony w ustawieniach.
    Pasek stanu: tryb demo systemu, strefa: `adb shell cmd alarm set-timezone Etc/GMT…`.
-5. ✅ **Windows.** Prawdziwy Windows 10 użytkownika przez RustDesk (Wine nie odtworzy okien WebView2). Program z paczki
+5. ✅ **Windows.** Prawdziwy Windows 11 użytkownika przez RustDesk (Wine nie odtworzy okien WebView2). Program z paczki
    `zip` wydania, `hejka-xmpp-testserver` zbudowany dla Windows, Python i rysunki (`demo-data.py --draw`) w jednym katalogu
    tymczasowym; skrypt `tools/site-shots.ps1` uruchamia je obok zwykłej instalacji (własny katalog danych i profil
    WebView2), zasłania pulpit tłem i robi zrzuty na miejscu, bo obraz z okna RustDeska jest skompresowany.
    - Wygląd systemowy: `Start-Backdrop jasne`, `Start-App '{"appearance":{"system":true,"fluent":"acrylic"}}'`.
-     Windows 10 maluje Acrylic także na niewidocznym brzegu okna (jasny pas 7 px); ze zrzutu usuwa go
-     `tools/site-acrylic.py`. ☐ W programie ten pas nadal widać.
+     Robić na Windows 11: Windows 10 maluje Acrylic także na niewidocznym brzegu okna i widać wokół niego jasny
+     pas 7 px (☐ do poprawy w programie). Efekt ma tylko aktywne okno.
+   - Windows 11: konsolę otwierać przez `conhost.exe powershell` (skrypt nie steruje oknem Windows Terminal).
    - Godziny na zrzutach to prawdziwa pora ich robienia: strefy nie da się podmienić zmienną `TZ` ani flagą WebView2.
    - Po pracy: `Stop-All` i usunięcie katalogu.
 6. ◐ **Obróbka.** PNG bez strat zostaje poza repozytorium, na stronę idzie WebP:
