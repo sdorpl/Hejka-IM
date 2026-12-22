@@ -1155,6 +1155,24 @@ impl Model {
         )
     }
 
+    /// Najstarszy wiersz zakładki jako granica strony archiwum; `Some(None)` – zakładka bez
+    /// wiadomości, `None` – bez zakładki.
+    pub fn archive_edge(
+        &self,
+        account: AccountId,
+        jid: &str,
+    ) -> Option<Option<hejka_core::archive::Edge>> {
+        let c = &self.chats[self.chat_index(account, jid)?];
+        let mut lines = c.lines.iter().filter(|l| !l.system);
+        Some(lines.next().map(|l| hejka_core::archive::Edge {
+            time: l.time,
+            incoming: l.incoming,
+            sid: l.ids.sid.clone(),
+            mid: l.ids.mid.clone(),
+            same_time: 1 + lines.filter(|x| x.time == l.time).count(),
+        }))
+    }
+
     /// Wolne miejsce na starsze wiersze w zakładce (do [`MAX_LINES`]).
     pub fn history_room(&self, account: AccountId, jid: &str) -> usize {
         self.chat_index(account, jid)
@@ -3221,6 +3239,15 @@ mod tests {
         assert_eq!(m.chats[0].lines[0].body, "3");
         // Bez zakładki – bez polecenia.
         assert_eq!(m.oldest_line_time(A, "nie@x"), None);
+        assert_eq!(m.archive_edge(A, "nie@x"), None);
+        // Granica strony archiwum: najstarszy wiersz i liczba wierszy z jego sekundy.
+        m.open_chat(A, "ewa@x");
+        assert_eq!(m.archive_edge(A, "ewa@x"), Some(None));
+        m.apply(A, incoming("ewa@x", "a"), 7);
+        m.apply(A, incoming("ewa@x", "b"), 7);
+        m.apply(A, incoming("ewa@x", "c"), 8);
+        let edge = m.archive_edge(A, "ewa@x").unwrap().unwrap();
+        assert_eq!((edge.time, edge.incoming, edge.same_time), (7, true, 2));
     }
 
     #[test]

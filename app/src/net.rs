@@ -2585,15 +2585,104 @@ pub fn chat_load_previous(app: AppHandle, account: u32, jid: String) -> Result<u
     Ok(net.model().prepend_history(account, &jid, lines))
 }
 
+/// Wiersze strony archiwum ([`chat_archive_older`]).
+const ARCHIVE_PAGE: usize = 50;
+
+/// Przewinięcie rozmowy albo pokoju na samą górę (ponad wzór): strona starszych wiadomości z archiwum
+/// programu nad pokazanymi wierszami. Sieć wtyczki z funkcją `history` – gdy serwer nie ma już starszych.
+/// `async` – odczyt dużego pliku archiwum poza wątkiem okna.
+#[tauri::command(async)]
+pub fn chat_archive_older(app: AppHandle, account: u32, jid: String) -> Result<OlderLines, String> {
+    let state = app.state::<AppState>();
+    let account = account_id(&state, account)?;
+    let jid = peer_jid(&jid)?;
+    let net = app.state::<Net>();
+    let (edge, peer, room, free) = {
+        let m = net.model();
+        let edge = m
+            .archive_edge(account, &jid)
+            .ok_or("Nie ma takiej rozmowy.")?;
+        (
+            edge,
+            m.archive_peer(account, &jid),
+            m.is_room(account, &jid),
+            m.history_room(account, &jid),
+        )
+    };
+    if free == 0 {
+        return Ok(OlderLines {
+            added: 0,
+            more: false,
+            full: true,
+        });
+    }
+    // Wiersze przysłane przez pokój albo sieć mogą mieć w archiwum inny czas i identyfikator – powtórzenia
+    // odsiewa `prepend_page`; w zwykłej rozmowie granica jest dokładna.
+    let merge = room
+        || crate::protocols::features_of(&app, account.0)
+            .is_some_and(|f| f.iter().any(|x| x == "history"));
+    let edge = edge.map(|mut e| {
+        if merge {
+            e.same_time = 0;
+        }
+        e
+    });
+    let (entries, more) = net
+        .archive(&state, |ar| {
+            ar.page_before(account, &peer, edge.as_ref(), ARCHIVE_PAGE.min(free))
+        })
+        .map_err(|e| e.to_string())?;
+    let mut model = net.model();
+    // W czasie odczytu mogła dojść inna strona („Wczytaj ostatnią rozmowę”) – ta byłaby nie na miejscu.
+    let now = model.archive_edge(account, &jid).flatten();
+    if now.map(|e| (e.time, e.mid)) != edge.map(|e| (e.time, e.mid)) {
+        return Ok(OlderLines {
+            added: 0,
+            more: true,
+            full: false,
+        });
+    }
+    let added = if merge {
+        let lines = entries
+            .into_iter()
+            .map(|e| {
+                let nick = if room {
+                    e.sender.clone()
+                } else {
+                    String::new()
+                };
+                let l = old_line(e);
+                hejka_xmpp::HistoryLine {
+                    time: l.time,
+                    incoming: l.incoming,
+                    nick,
+                    body: l.body,
+                    ids: l.ids,
+                    ..Default::default()
+                }
+            })
+            .collect();
+        model.prepend_page(account, &jid, lines)
+    } else {
+        model.prepend_history(account, &jid, entries.into_iter().map(old_line).collect())
+    };
+    Ok(OlderLines {
+        added,
+        // Bez nowych wierszy granica stoi w miejscu – kolejna prośba dałaby tę samą stronę.
+        more: more && added > 0,
+        full: more && model.history_room(account, &jid) == 0,
+    })
+}
+
 /// Najdłuższe czekanie na starsze wiadomości z sieci.
 const HISTORY_TIMEOUT: Duration = Duration::from_secs(20);
 
-/// Wynik [`chat_history_older`] dla okna rozmowy.
+/// Wynik [`chat_history_older`] i [`chat_archive_older`] dla okna rozmowy.
 #[derive(Serialize)]
 pub struct OlderLines {
     /// Dołożone wiersze.
     added: usize,
-    /// Sieć ma jeszcze starsze wiadomości.
+    /// Sieć albo archiwum ma jeszcze starsze wiadomości.
     more: bool,
     /// Zakładka ma już najwięcej wierszy ([`crate::model::MAX_LINES`]).
     full: bool,

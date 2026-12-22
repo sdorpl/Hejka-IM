@@ -316,25 +316,33 @@ async function loadPrevious(c) {
   $("#messages").scrollTop = 0;
 }
 
-// Starsze wiadomości z serwera sieci (API 3 `history`, ponad wzór; od 0.9.6): przewinięcie na samą górę rozmowy
-// albo konferencji sieci z dodatku dokłada stronę nad wierszami. Konta Jabbera – bez zmian (archiwum, jak wzór).
-// Stan na rozmowę (klucz karty): "loading", "end" (nie ma starszych), "full" (najwięcej wierszy w karcie),
-// "error" + opis; brak – można wczytywać.
+// Starsze wiadomości (ponad wzór): przewinięcie na samą górę rozmowy albo pokoju dokłada stronę nad wierszami –
+// z archiwum programu, a w sieci z dodatku z historią na serwerze (API 3 `history`, od 0.9.6) najpierw z serwera,
+// potem z archiwum. Stan na rozmowę (klucz karty): "loading", "end" (nie ma starszych), "full" (najwięcej wierszy
+// w karcie), "error" + opis; brak – można wczytywać.
 const older = new Map();
+/** Rozmowy, w których serwer sieci nie ma już starszych wiadomości – dalej archiwum. */
+const netDone = new Set();
 const hasOlder = (c) => Boolean(c && Hejka.hasFeature(c.room ? Hejka.roomProtocolOf(c.jid) : Hejka.protocolOf(c.jid), "history"));
+function forgetOlder(c) {
+  older.delete(key(c));
+  netDone.delete(key(c));
+}
 
 /** Pasek nad najstarszym wierszem: wczytywanie, początek rozmowy, błąd z ponowieniem. */
 function olderNode(c) {
-  const st = hasOlder(c) && older.get(key(c));
+  const st = older.get(key(c));
   if (!st) return null;
   const text = {
     loading: "Wczytywanie starszych wiadomości…",
-    end: "Początek rozmowy",
-    full: "Więcej wierszy ta karta nie pokaże – starsze wiadomości są w programie sieci.",
+    end: hasOlder(c) ? "Początek rozmowy" : "W archiwum nie ma starszych wiadomości",
+    full: "Więcej wierszy ta karta nie pokaże.",
     error: `Nie wczytano starszych wiadomości: ${st.text || ""}`,
   }[st.state];
+  const button = (label, onclick) => h("button", { type: "button", class: "button", onclick }, label);
   return h("div", { class: `older-messages ${st.state}`, role: "status" }, h("span", {}, text),
-    st.state === "error" ? h("button", { type: "button", class: "button", onclick: () => loadOlder(c, true) }, "Ponów") : null);
+    st.state === "error" ? button("Ponów", () => loadOlder(c, true)) : null,
+    st.state === "full" ? button("Otwórz archiwum", () => invoke("open_archive", { account: c.account, jid: c.jid }).catch(notice)) : null);
 }
 function showOlder() {
   const box = $("#messages");
@@ -349,18 +357,29 @@ function showOlder() {
 
 async function loadOlder(c, again) {
   const k = key(c);
-  if (!hasOlder(c) || (older.has(k) && !again) || older.get(k)?.state === "loading") return;
+  if ((older.has(k) && !again) || older.get(k)?.state === "loading") return;
+  if (again) netDone.delete(k);
   older.set(k, { state: "loading" });
   showOlder();
   let next = null;
+  let added = 0;
   try {
-    const r = await invoke("chat_history_older", { account: c.account, jid: c.jid });
+    let r = null;
+    if (hasOlder(c) && !netDone.has(k)) {
+      r = await invoke("chat_history_older", { account: c.account, jid: c.jid });
+      added += r.added;
+      if (!r.more && !r.full) netDone.add(k);
+    }
+    if (!r || netDone.has(k)) {
+      r = await invoke("chat_archive_older", { account: c.account, jid: c.jid });
+      added += r.added;
+    }
     if (r.full) next = { state: "full" };
     else if (!r.more) next = { state: "end" };
-    if (r.added) view.chats = await invoke("chat_list");
   } catch (e) {
     next = { state: "error", text: String(e) };
   }
+  if (added) view.chats = await invoke("chat_list").catch(() => view.chats);
   if (next) older.set(k, next);
   else older.delete(k);
   if (key(current() || {}) !== k) return;
@@ -392,9 +411,9 @@ async function loadOlder(c, again) {
 // Menu pustego miejsca podglądu rozmowy (wiersze mają własne).
 $("#messages").addEventListener("contextmenu", (ev) => {
   const c = current();
-  if (!c || (c.room && !hasOlder(c)) || ev.target.closest("[data-line]")) return;
+  if (!c || ev.target.closest("[data-line]")) return;
   ev.preventDefault();
-  popup([hasOlder(c) ? { label: "Wczytaj starsze wiadomości", icon: "history", action: () => loadOlder(c, true) } : null,
+  popup([{ label: "Wczytaj starsze wiadomości", icon: "history", action: () => loadOlder(c, true) },
     c.room ? null : loadPreviousItem(c), { label: "Znajdź w rozmowie…", icon: "search", action: () => openFind() }].filter(Boolean), ev.clientX, ev.clientY);
 });
 
@@ -2368,7 +2387,7 @@ async function closeTab(c) {
   }
   const i = view.chats.indexOf(c);
   view.chats.splice(i, 1);
-  older.delete(key(c));
+  forgetOlder(c);
   if (!view.chats.length) return appWindow.close();
   if (key(c) === view.active) view.active = key(view.chats[Math.min(i, view.chats.length - 1)]);
   render();
@@ -2793,7 +2812,7 @@ listen("chat-tab-closed", ({ account, jid }) => {
   if (key(c) === view.active) stopTyping();
   const i = view.chats.indexOf(c);
   view.chats.splice(i, 1);
-  older.delete(key(c));
+  forgetOlder(c);
   if (!view.chats.length) return appWindow.close();
   if (key(c) === view.active) view.active = key(view.chats[Math.min(i, view.chats.length - 1)]);
   render();

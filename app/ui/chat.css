@@ -374,7 +374,7 @@ body.shake { animation: hk-shake 0.6s ease-in-out; }
   border-top: 1px solid currentColor;
 }
 
-/* Starsze wiadomości z serwera sieci z dodatku – pasek nad najstarszym wierszem. */
+/* Starsze wiadomości (archiwum, serwer sieci z dodatku) – pasek nad najstarszym wierszem. */
 .older-messages {
   display: flex;
   justify-content: center;

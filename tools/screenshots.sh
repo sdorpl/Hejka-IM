@@ -834,6 +834,8 @@ except (OSError, ValueError):
     last = 0
 # Starsza rozmowa (przedwczoraj, 12 wiadomości co minutę) – „Wczytaj ostatnią rozmowę” dokłada jej początek.
 rows = [(now - 172800 + 60 * k, k % 2 == 0, f"Przedwczoraj {k + 1}") for k in range(12)]
+# Jeszcze starsze (120 wiadomości) – strony archiwum przy przewijaniu w górę.
+rows = [(now - 400000 + 60 * k, k % 3 == 0, f"Dawna {k + 1}") for k in range(120)] + rows
 rows += [(now - 600, False, "Odezwij się, jak wrócisz"), (now - 120, True, "Jestem! Masz chwilę?"),
          (now - 60, True, "Mam pytanie o jutro")]
 with open(path, "a") as f:
@@ -884,6 +886,8 @@ shot 51a-menu-wczytaj-rozmowe
 click 240 172
 sleep 1
 shot 51b-wczytana-rozmowa
+# Przewijanie w górę – kolejne strony archiwum (do początku).
+for i in 1 2 3; do $X wheel $((WX + 200)) $((WY + 120)) -60; sleep 0.8; shot "51b$i-archiwum-w-gore"; done
 $X key ctrl+t                    # centrum akcji, tryb Kontakty
 sleep 1
 $X rclick $((WX + 120)) $((WY + 70))   # menu „Sortowanie:”
@@ -2446,11 +2450,11 @@ shot 85d7-kanal-menu-pokoju
 $X key Escape
 sleep 0.3
 # Menu wiersza w konferencji sieci (API 3, od 0.9.6): polecenie wtyczki „Przypnij wiadomość” (miejsce
-# `message`); wiersze ze strony historii – bez reakcji.
+# `message`); wiersze historii z identyfikatorem – z rzędem reakcji (od 0.9.15).
 $X rclick $((WX + 450)) $((WY + 200))
 sleep 0.5
 shot 85d6-kanal-menu-wiersza
-click 540 243                    # „Przypnij wiadomość” – zdarzenie `command` z pokojem i wiadomością
+click 540 309                    # „Przypnij wiadomość” – zdarzenie `command` z pokojem i wiadomością
 sleep 1
 grep '"event": "command"' "$out/relay.log" | grep '"room": "c2"' | grep -q '"message": "h' \
     || fail "polecenie z menu wiadomości bez pokoju albo identyfikatora wiadomości"

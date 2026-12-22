@@ -352,6 +352,7 @@ pub fn run() {
             net::chat_read,
             net::chat_load_previous,
             net::chat_history_older,
+            net::chat_archive_older,
             net::chat_correct,
             net::chat_retract,
             net::chat_react,

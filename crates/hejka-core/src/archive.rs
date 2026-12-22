@@ -499,6 +499,22 @@ impl Archive {
         Ok(run[run.len().saturating_sub(max)..].to_vec())
     }
 
+    /// Strona najwyżej `max` wpisów tuż przed najstarszym pokazanym wierszem `edge` (bez – od końca
+    /// archiwum), od najstarszego; drugi wynik – czy są jeszcze starsze.
+    pub fn page_before(
+        &self,
+        account: AccountId,
+        jid: &str,
+        edge: Option<&Edge>,
+        max: usize,
+    ) -> Result<(Vec<Entry>, bool), StoreError> {
+        let mut all = self.messages(account, jid)?;
+        let end = edge.map_or(all.len(), |e| e.position(&all));
+        all.truncate(end);
+        let start = end.saturating_sub(max);
+        Ok((all.split_off(start), start > 0))
+    }
+
     /// Dni rozmowy (`RRRR-MM-DD` w strefie `tz`), od najnowszego.
     pub fn days<Tz: TimeZone>(
         &self,
@@ -740,6 +756,35 @@ pub fn file_key(raw: &str) -> String {
     }
 }
 
+/// Najstarszy wiersz pokazany w oknie rozmowy – granica strony archiwum ([`Archive::page_before`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Edge {
+    pub time: i64,
+    pub incoming: bool,
+    /// Identyfikatory jak w [`Entry`]; puste – brak.
+    pub sid: String,
+    pub mid: String,
+    /// Ile pokazanych wierszy ma ten sam czas: tyle wpisów z tej sekundy już widać, wcześniejsze
+    /// z niej należą do strony.
+    pub same_time: usize,
+}
+
+impl Edge {
+    /// Miejsce granicy we wpisach ułożonych według czasu: po identyfikatorze, a bez niego po czasie.
+    fn position(&self, all: &[Entry]) -> usize {
+        let same = |e: &Entry| {
+            e.incoming == self.incoming
+                && ((!self.sid.is_empty() && e.sid == self.sid)
+                    || (!self.mid.is_empty() && e.mid == self.mid))
+        };
+        all.iter().rposition(same).unwrap_or_else(|| {
+            let first = all.partition_point(|e| e.time < self.time);
+            let last = all.partition_point(|e| e.time <= self.time);
+            last.saturating_sub(self.same_time).max(first)
+        })
+    }
+}
+
 /// Przerwa (sekundy), od której zaczyna się nowa rozmowa – jak wzór: 30 minut między wiadomościami.
 pub const CONVERSATION_GAP: i64 = 30 * 60;
 
@@ -812,6 +857,49 @@ mod tests {
         );
         // Pusta lista – pusta rozmowa.
         assert_eq!(last_conversation(&[]).len(), 0);
+    }
+
+    #[test]
+    fn pages_go_back_without_gaps_or_repeats() {
+        let dir = test_dir("archive-pages");
+        let mut ar = Archive::new(dir.join("archive"));
+        // „c”, „d” i „e” w tej samej sekundzie – granica stron wypada między nimi.
+        for (t, body) in [(1, "a"), (2, "b"), (3, "c"), (3, "d"), (3, "e"), (4, "f")] {
+            ar.append(A, "ola@x", msg(Kind::Chat, true, "", body, t))
+                .unwrap();
+        }
+        let page = |edge: Option<Edge>, max| {
+            let (v, more) = ar.page_before(A, "ola@x", edge.as_ref(), max).unwrap();
+            (v.into_iter().map(|e| e.body).collect::<String>(), more)
+        };
+        let edge = |time, same_time| {
+            Some(Edge {
+                time,
+                incoming: true,
+                same_time,
+                ..Edge::default()
+            })
+        };
+        assert_eq!(page(None, 2), ("ef".into(), true));
+        assert_eq!(page(edge(3, 1), 2), ("cd".into(), true));
+        assert_eq!(page(edge(3, 3), 2), ("ab".into(), false));
+        assert_eq!(page(edge(1, 1), 2), (String::new(), false));
+        // Identyfikator jest pewniejszy niż czas (inny zegar sieci).
+        let mut m = msg(Kind::Chat, true, "", "g", 5);
+        m.mid = "g1";
+        ar.append(A, "ola@x", m).unwrap();
+        let by_id = Edge {
+            time: 900,
+            incoming: true,
+            mid: "g1".into(),
+            ..Edge::default()
+        };
+        let (v, _) = ar.page_before(A, "ola@x", Some(&by_id), 1).unwrap();
+        assert_eq!(v[0].body, "f");
+        assert_eq!(
+            ar.page_before(A, "ewa@x", None, 5).unwrap(),
+            (vec![], false)
+        );
     }
 
     #[test]

@@ -177,8 +177,8 @@ jak we wzorze, bez żadnej z poniższych zmian poza `/me`.
   albo konferencji na samą górę (także kółko i przeciągnięcie palcem, gdy wiersze mieszczą się bez przewijania,
   oraz „Wczytaj starsze wiadomości” w menu pustego miejsca) prosi sieć o stronę 50 wiadomości. Nad wierszami
   pasek (`.older-messages`): „Wczytywanie…”, „Początek rozmowy”, błąd z „Ponów”, karta pełna (500 wierszy).
-  Czytane wiersze nie skaczą. Strona jest tylko w oknie – w archiwum zostaje to, co odebrał program. Konta
-  Jabbera – jak wzór („Wczytaj ostatnią rozmowę” z archiwum). Zrzuty: `85d3`–`85d5` (scenariusz `siec-wtyczki`).
+  Czytane wiersze nie skaczą. Strona jest tylko w oknie – w archiwum zostaje to, co odebrał program. Gdy serwer
+  nie ma już starszych, dalej idzie archiwum programu (niżej). Zrzuty: `85d3`–`85d5` (scenariusz `siec-wtyczki`).
 
 ### Poprawki interfejsu (etap 12a, 2026-12-15)
 
@@ -2265,6 +2265,15 @@ tam przy otwartej zakładce. Trwałe nieprzeczytane są **ponad AQQ** (z opcją 
   z zapamiętanym pseudonimem.
 - Ustawienia → Rozmowa: „Pamiętaj nieprzeczytane…” (włączone), „Pokazuj widok „Powiadomienia”” (włączone),
   „Pamiętaj N ostatnich rozmów” (10–200, domyślnie 50 – długość listy widoku „Powiadomienia”).
+
+### Archiwum przy przewijaniu w górę (2026-12-22, ponad wzór)
+
+Przewinięcie rozmowy albo pokoju na samą górę (kółko, suwak, klawiatura, palec albo „Wczytaj starsze wiadomości”
+w menu pustego miejsca) dokłada nad wierszami kolejną stronę 50 wiadomości z archiwum programu, w kolejności czasu
+i bez przeskoku czytanych wierszy; następne przewinięcie – następną (polecenie `chat_archive_older`). Granica strony
+to najstarszy pokazany wiersz: po identyfikatorze, bez niego po czasie (z liczbą wierszy z tej samej sekundy).
+W pokojach i w sieciach z własną historią powtórzenia odsiewa porównanie wierszy. Koniec archiwum – napis
+„W archiwum nie ma starszych wiadomości”; karta pełna (500 wierszy) – przycisk „Otwórz archiwum”.
 
 ### „Wczytaj ostatnią rozmowę” i sortowanie centrum akcji (etap 11, część A, 2026-12-09)
 

@@ -2401,6 +2401,10 @@ commit w programie, potem w `Hejka-GG`):
      identyfikator programu, więc by się powtórzyły. Także `id` w `room-message`. Testy `api3_history_pages`,
      `api3_history_needs_feature`, `network_page_goes_before_lines_without_repeats`, zrzuty `siec-wtyczki`
      85d3–85d5.
+   - ✅ **Archiwum przy przewijaniu w górę** (2026-12-22, zlecenie użytkownika): każda rozmowa i pokój, strony po 50
+     wiadomości z archiwum programu (`chat_archive_older`); sieć z funkcją `history` – najpierw serwer, potem
+     archiwum. Limit karty bez zmian (500 wierszy), dalej przycisk „Otwórz archiwum”. Testy
+     `pages_go_back_without_gaps_or_repeats`, zrzuty `powiadomienia` 51b1–51b3.
    - ✅ Okno rozmowy: „Odpowiedz”, „Popraw”, „Wycofaj” i reakcje dla rozmów sieci wtyczki tylko z jej funkcją.
    - ✅ **Poprawki, wycofania i reakcje w konferencjach sieci wtyczek** (2026-12-15, zlecenie użytkownika – braki
      API dla dodatku Discord, punkt P8; opis w SDK „od 0.9.6”): `room-send` z `id` (sesja nadaje identyfikator
