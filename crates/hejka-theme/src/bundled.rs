@@ -7,6 +7,7 @@
 //! wbudowania) zostaje na dysku, ale nie jest używana.
 
 use crate::{Error, Files, Kind, MANIFEST, MAX_MANIFEST_BYTES, Manifest};
+use hejka_core::tr;
 
 include!(concat!(env!("OUT_DIR"), "/bundled_skins.rs"));
 
@@ -45,12 +46,12 @@ pub(crate) fn skin(id: &str) -> Option<Result<(Manifest, BundledFiles), Error>> 
     Some((|| {
         let bytes = files
             .read(MANIFEST, MAX_MANIFEST_BYTES)
-            .ok_or_else(|| Error::Package(format!("brak pliku {MANIFEST}")))?;
+            .ok_or_else(|| Error::Package(tr!("brak pliku {file}", file = MANIFEST)))?;
         let m = Manifest::parse(&bytes)?;
         if m.kind != Kind::Skin || m.id != id {
-            return Err(Error::Package(
-                "rodzaj albo identyfikator w opisie nie zgadza się ze skórką wbudowaną".into(),
-            ));
+            return Err(Error::Package(tr!(
+                "rodzaj albo identyfikator w opisie nie zgadza się ze skórką wbudowaną"
+            )));
         }
         Ok((m, files))
     })())

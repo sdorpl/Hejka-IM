@@ -20,6 +20,7 @@
 
 use base64::Engine;
 use hejka_core::media::{self, MAX_CHAT_IMAGE};
+use hejka_core::tr;
 use serde_json::{Value, json};
 
 use super::{B64, Session, str_id};
@@ -68,9 +69,7 @@ fn neutralize_waiting(body: &str, wait: &[String]) -> String {
                 rest = tail;
             }
             Some((name, tail)) => {
-                out.push_str("[obrazek ");
-                out.push_str(name);
-                out.push(']');
+                out.push_str(&tr!("[obrazek {name}]", name = name));
                 rest = tail;
             }
             None => {
@@ -138,16 +137,16 @@ fn name_list(args: &Value, key: &str) -> Result<Vec<String>, String> {
 /// Dane obrazka z base64: rozmiar w limicie, rodzaj po treści zgodny z `type` (gdy podany).
 fn decode(data: &str, kind: Option<&str>) -> Result<(Vec<u8>, media::ImageKind), String> {
     if data.len() > MAX_IMAGE * 4 / 3 + 4 {
-        return Err(format!("obrazek ponad {} KiB", MAX_IMAGE / 1024));
+        return Err(tr!("obrazek ponad {max} KiB", max = MAX_IMAGE / 1024));
     }
-    let bytes = B64.decode(data).map_err(|_| "zły „data” (base64)")?;
+    let bytes = B64.decode(data).map_err(|_| tr!("zły „data” (base64)"))?;
     let found = media::sniff(&bytes)
         .filter(|_| !bytes.is_empty() && bytes.len() <= MAX_IMAGE)
-        .ok_or("obrazek nie jest PNG, JPEG, GIF ani WebP w limicie")?;
+        .ok_or_else(|| tr!("obrazek nie jest PNG, JPEG, GIF ani WebP w limicie"))?;
     if kind.is_some_and(|k| k != found.mime()) {
-        return Err(format!(
-            "„type” nie zgadza się z obrazkiem ({})",
-            found.mime()
+        return Err(tr!(
+            "„type” nie zgadza się z obrazkiem ({kind})",
+            kind = found.mime()
         ));
     }
     Ok((bytes, found))
@@ -170,9 +169,7 @@ fn neutralize(body: &str, names: &[(String, String)]) -> String {
                         out.push('}');
                     }
                     None => {
-                        out.push_str("[obrazek ");
-                        out.push_str(name);
-                        out.push(']');
+                        out.push_str(&tr!("[obrazek {name}]", name = name));
                     }
                 }
                 rest = &after[end + 1..];
@@ -316,13 +313,16 @@ impl Session {
     /// `name`, `data` (base64).
     pub(super) fn send_image(&self, data: &Value) -> Result<Value, String> {
         if !self.images_on() {
-            return Err(format!("Sieć {} nie przyjmuje obrazków", self.cfg.name));
+            return Err(tr!(
+                "Sieć {net} nie przyjmuje obrazków",
+                net = self.cfg.name
+            ));
         }
         let (key, to) = data
             .get("to")
             .and_then(Value::as_str)
             .and_then(|j| self.send_target(j))
-            .ok_or("Nieprawidłowy adres odbiorcy obrazka")?;
+            .ok_or_else(|| tr!("Nieprawidłowy adres odbiorcy obrazka"))?;
         let name = data
             .get("name")
             .and_then(Value::as_str)
@@ -331,7 +331,7 @@ impl Session {
         let raw = data
             .get("data")
             .and_then(Value::as_str)
-            .ok_or("Brak danych obrazka")?;
+            .ok_or_else(|| tr!("Brak danych obrazka"))?;
         let (_, kind) = decode(raw, None)?;
         Ok(self.event(
             "send-image",
@@ -344,19 +344,24 @@ impl Session {
     /// sprawdzony jak w `send-image`. Wtyczka dostaje je jedną wiadomością sieci.
     pub(super) fn send_images(&self, data: &Value) -> Result<Value, String> {
         if !self.images_on() || !self.has("image-album") {
-            return Err(format!(
-                "Sieć {} nie przyjmuje kilku obrazków w jednej wiadomości",
-                self.cfg.name
+            return Err(tr!(
+                "Sieć {net} nie przyjmuje kilku obrazków w jednej wiadomości",
+                net = self.cfg.name
             ));
         }
         let (key, to) = data
             .get("to")
             .and_then(Value::as_str)
             .and_then(|j| self.send_target(j))
-            .ok_or("Nieprawidłowy adres odbiorcy obrazków")?;
+            .ok_or_else(|| tr!("Nieprawidłowy adres odbiorcy obrazków"))?;
         let list = match data.get("images") {
             Some(Value::Array(a)) if (2..=MAX_ALBUM).contains(&a.len()) => a,
-            _ => return Err(format!("Od 2 do {MAX_ALBUM} obrazków w jednej wiadomości")),
+            _ => {
+                return Err(tr!(
+                    "Od 2 do {max} obrazków w jednej wiadomości",
+                    max = MAX_ALBUM
+                ));
+            }
         };
         let mut images = Vec::with_capacity(list.len());
         let mut total = 0usize;
@@ -369,13 +374,13 @@ impl Session {
             let raw = i
                 .get("data")
                 .and_then(Value::as_str)
-                .ok_or("Brak danych obrazka")?;
+                .ok_or_else(|| tr!("Brak danych obrazka"))?;
             let (bytes, kind) = decode(raw, None)?;
             total += bytes.len();
             if total > MAX_ALBUM_BYTES {
-                return Err(format!(
-                    "Obrazki jednej wiadomości razem do {} MiB",
-                    MAX_ALBUM_BYTES / (1024 * 1024)
+                return Err(tr!(
+                    "Obrazki jednej wiadomości razem do {max} MiB",
+                    max = MAX_ALBUM_BYTES / (1024 * 1024)
                 ));
             }
             images.push(json!({ "name": name, "type": kind.mime(), "data": raw }));

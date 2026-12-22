@@ -5,6 +5,7 @@
 //! ([`Status`]), czeka coraz dłużej (1 s … 60 s), ogranicza czas jednej próby, a po odrzuceniu
 //! hasła przestaje próbować – porzucenie kanału `slot` kończy strumień.
 
+use hejka_core::tr;
 use std::borrow::Cow;
 use std::time::Duration;
 
@@ -73,13 +74,12 @@ pub(crate) fn install_crypto_provider() {
 
 /// Tworzy strumień stanz z własnym łącznikiem dla danej konfiguracji (po walidacji).
 pub(crate) fn stanza_stream(cfg: &Config) -> Result<Link, ConfigError> {
-    let bare: BareJid = cfg
-        .jid
-        .parse()
-        .map_err(|e| ConfigError(format!("Nieprawidłowy identyfikator: {e}")))?;
+    let bare: BareJid = cfg.jid.parse().map_err(|e: tokio_xmpp::jid::Error| {
+        ConfigError(tr!("Nieprawidłowy identyfikator: {error}", error = e))
+    })?;
     let full = bare
         .with_resource_str(&cfg.resource)
-        .map_err(|e| ConfigError(format!("Nieprawidłowy zasób: {e}")))?;
+        .map_err(|e| ConfigError(tr!("Nieprawidłowy zasób: {error}", error = e)))?;
     let keepalive = cfg.network.keepalive.unwrap_or(KEEPALIVE);
     let timeouts = Timeouts {
         read_timeout: keepalive,
@@ -229,7 +229,7 @@ pub(crate) async fn open_unauthenticated(
     let jid: Jid = cfg
         .jid
         .parse::<BareJid>()
-        .map_err(|e| format!("Nieprawidłowy serwer: {e}"))?
+        .map_err(|e| tr!("Nieprawidłowy serwer: {error}", error = e))?
         .into();
     let untrusted: Arc<Mutex<Option<CertInfo>>> = Arc::default();
     let tap = Arc::new(TapShared::default());
@@ -249,14 +249,18 @@ pub(crate) async fn open_unauthenticated(
         Ok(Err(e)) => {
             let cert = untrusted.lock().unwrap_or_else(|p| p.into_inner()).take();
             Err(match cert {
-                Some(c) => format!(
-                    "Certyfikat serwera nie jest zaufany ({}). Odcisk SHA-256: {}",
-                    c.reason, c.sha256
+                Some(c) => tr!(
+                    "Certyfikat serwera nie jest zaufany ({reason}). Odcisk SHA-256: {hash}",
+                    reason = c.reason,
+                    hash = c.sha256
                 ),
-                None => format!("Nie udało się połączyć z serwerem: {}", describe(&e)),
+                None => tr!(
+                    "Nie udało się połączyć z serwerem: {error}",
+                    error = describe(&e)
+                ),
             })
         }
-        Err(_) => Err("Nie udało się połączyć z serwerem: brak odpowiedzi".into()),
+        Err(_) => Err(tr!("Nie udało się połączyć z serwerem: brak odpowiedzi")),
     }
 }
 
@@ -298,7 +302,7 @@ fn reconnector<C: ServerConnector>(
                     timeouts,
                 ));
                 let reason = match tokio::time::timeout(ATTEMPT_TIMEOUT, attempt).await {
-                    Err(_) => "Serwer nie odpowiedział w wyznaczonym czasie".to_owned(),
+                    Err(_) => tr!("Serwer nie odpowiedział w wyznaczonym czasie"),
                     Ok(Err(panic)) => panic,
                     Ok(Ok(Ok(conn))) => {
                         let _ = slot.send(conn);
@@ -343,8 +347,8 @@ async fn guarded<T>(attempt: BoxFuture<'static, T>) -> Result<T, String> {
                 .downcast_ref::<&str>()
                 .map(|s| (*s).to_owned())
                 .or_else(|| panic.downcast_ref::<String>().cloned())
-                .unwrap_or_else(|| "nieznany".to_owned());
-            format!("Błąd wewnętrzny połączenia: {what}")
+                .unwrap_or_else(|| tr!("nieznany"));
+            tr!("Błąd wewnętrzny połączenia: {error}", error = what)
         })
 }
 
@@ -391,9 +395,9 @@ fn login<C: ServerConnector>(
 fn describe_auth(e: &tokio_xmpp::error::AuthError) -> String {
     use tokio_xmpp::error::AuthError;
     match e {
-        AuthError::Fail(_) => "Nieprawidłowy identyfikator lub hasło".to_owned(),
-        AuthError::NoMechanism => "Serwer nie oferuje obsługiwanej metody logowania".to_owned(),
-        other => format!("Logowanie nie powiodło się: {other}"),
+        AuthError::Fail(_) => tr!("Nieprawidłowy identyfikator lub hasło"),
+        AuthError::NoMechanism => tr!("Serwer nie oferuje obsługiwanej metody logowania"),
+        other => tr!("Logowanie nie powiodło się: {error}", error = other),
     }
 }
 
@@ -402,21 +406,22 @@ fn with_dns_hint(reason: String, mode: crate::dns::Mode) -> String {
     if mode == crate::dns::Mode::System || reason.contains("SRV") {
         return reason;
     }
-    format!(
+    tr!(
         "{reason} (DNS systemu niedostępny – połączenie bez rekordów SRV; \
-         adres serwera można podać w ustawieniach konta)"
+         adres serwera można podać w ustawieniach konta)",
+        reason = reason
     )
 }
 
 fn describe(e: &XError) -> String {
     match e {
         XError::Io(io) => match io.kind() {
-            std::io::ErrorKind::ConnectionRefused => "Serwer odrzucił połączenie".to_owned(),
-            std::io::ErrorKind::TimedOut => "Serwer nie odpowiada".to_owned(),
-            _ => format!("Błąd połączenia: {io}"),
+            std::io::ErrorKind::ConnectionRefused => tr!("Serwer odrzucił połączenie"),
+            std::io::ErrorKind::TimedOut => tr!("Serwer nie odpowiada"),
+            _ => tr!("Błąd połączenia: {error}", error = io),
         },
-        XError::Disconnected => "Serwer zamknął połączenie".to_owned(),
-        other => format!("Błąd połączenia: {other}"),
+        XError::Disconnected => tr!("Serwer zamknął połączenie"),
+        other => tr!("Błąd połączenia: {error}", error = other),
     }
 }
 

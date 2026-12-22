@@ -4,6 +4,7 @@
 
 use crate::contact::{MAX_MESSAGE, MAX_NAME, clean_message, clean_text};
 use crate::jid::{check_resource, normalize_bare};
+use crate::tr_mark;
 
 /// Najdłuższy przyjmowany adres `xmpp:` (znaki).
 pub const MAX_URI: usize = 8192;
@@ -41,7 +42,7 @@ pub struct UriError(pub &'static str);
 
 impl std::fmt::Display for UriError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(self.0)
+        f.write_str(&crate::i18n::tr(self.0))
     }
 }
 
@@ -59,7 +60,7 @@ fn decode(s: &str, newlines: bool) -> Result<String, UriError> {
                 let hex = s
                     .get(i + 1..i + 3)
                     .and_then(|h| u8::from_str_radix(h, 16).ok())
-                    .ok_or(UriError("Błędne kodowanie %XX w adresie"))?;
+                    .ok_or(UriError(tr_mark!("Błędne kodowanie %XX w adresie")))?;
                 out.push(hex);
                 i += 3;
             }
@@ -69,12 +70,13 @@ fn decode(s: &str, newlines: bool) -> Result<String, UriError> {
             }
         }
     }
-    let text = String::from_utf8(out).map_err(|_| UriError("Adres nie jest poprawnym UTF-8"))?;
+    let text =
+        String::from_utf8(out).map_err(|_| UriError(tr_mark!("Adres nie jest poprawnym UTF-8")))?;
     if text
         .chars()
         .any(|c| c.is_control() && !(newlines && (c == '\n' || c == '\r' || c == '\t')))
     {
-        return Err(UriError("Adres zawiera znaki sterujące"));
+        return Err(UriError(tr_mark!("Adres zawiera znaki sterujące")));
     }
     Ok(text)
 }
@@ -83,13 +85,13 @@ fn decode(s: &str, newlines: bool) -> Result<String, UriError> {
 pub fn parse(uri: &str) -> Result<XmppUri, UriError> {
     let uri = uri.trim();
     if uri.chars().count() > MAX_URI {
-        return Err(UriError("Adres xmpp: jest za długi"));
+        return Err(UriError(tr_mark!("Adres xmpp: jest za długi")));
     }
     let rest = uri
         .get(..5)
         .filter(|p| p.eq_ignore_ascii_case("xmpp:"))
         .map(|_| &uri[5..])
-        .ok_or(UriError("To nie jest adres xmpp:"))?;
+        .ok_or(UriError(tr_mark!("To nie jest adres xmpp:")))?;
     // „xmpp://konto@serwer/…” – część „authority” (konto, którym otworzyć) pomijamy.
     let rest = match rest.strip_prefix("//") {
         Some(r) => r.split_once('/').map(|(_, p)| p).unwrap_or(""),
@@ -139,7 +141,9 @@ pub fn parse(uri: &str) -> Result<XmppUri, UriError> {
                 Some(b) => {
                     let (body, truncated) = clean_message(&b);
                     if truncated || body.len() > MAX_MESSAGE {
-                        return Err(UriError("Treść wiadomości w adresie jest za długa"));
+                        return Err(UriError(tr_mark!(
+                            "Treść wiadomości w adresie jest za długa"
+                        )));
                     }
                     Some(body)
                 }

@@ -8,6 +8,7 @@
 //! z domeną konta (albo podanym serwerem) na porcie domyślnym, a nazwę zamienia na adres funkcja
 //! systemu (`getaddrinfo`, w tokio `lookup_host`). Na komputerach zawsze [`Mode::System`].
 
+use hejka_core::tr;
 use std::io;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -78,7 +79,7 @@ pub(crate) async fn connect_without_srv(host: &str, port: u16) -> io::Result<Tcp
     if host.is_empty() || host.len() > 253 {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "nieprawidłowa nazwa serwera",
+            tr!("nieprawidłowa nazwa serwera"),
         ));
     }
     let addrs: Vec<SocketAddr> = tokio::net::lookup_host((host, port))
@@ -86,14 +87,18 @@ pub(crate) async fn connect_without_srv(host: &str, port: u16) -> io::Result<Tcp
         .map_err(|e| {
             io::Error::new(
                 e.kind(),
-                format!("nie znaleziono adresu {host} (bez odczytu SRV): {e}"),
+                tr!(
+                    "nie znaleziono adresu {host} (bez odczytu SRV): {error}",
+                    host = host,
+                    error = e
+                ),
             )
         })?
         .take(MAX_ADDRS)
         .collect();
     let mut last = io::Error::new(
         io::ErrorKind::NotFound,
-        format!("brak adresów dla {host} (bez odczytu SRV)"),
+        tr!("brak adresów dla {host} (bez odczytu SRV)", host = host),
     );
     for addr in addrs {
         match tokio::time::timeout(ADDR_TIMEOUT, TcpStream::connect(addr)).await {

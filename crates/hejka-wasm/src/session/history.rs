@@ -12,6 +12,7 @@
 //! [`MAX_ITEMS`] wiadomości, każda jak w `message`/`room-message` (treść, identyfikator, czas).
 //! Jedna zła pozycja nie gubi strony – jest pomijana.
 
+use hejka_core::tr;
 use std::collections::BTreeMap;
 
 use hejka_core::contact::clean_message;
@@ -40,14 +41,14 @@ impl Session {
         before: Option<HistoryBefore>,
     ) -> Result<Value, String> {
         if !self.v3() || !self.has("history") {
-            return Err(format!(
-                "Sieć {} nie ma historii na serwerze",
-                self.cfg.name
+            return Err(tr!(
+                "Sieć {net} nie ma historii na serwerze",
+                net = self.cfg.name
             ));
         }
         let (key, id) = self
             .send_target(jid)
-            .ok_or("Nie jesteś w tej konferencji")?;
+            .ok_or_else(|| tr!("Nie jesteś w tej konferencji"))?;
         let before = before.map(|b| {
             let id = hejka_xmpp::valid_message_id(&b.id).then_some(b.id);
             json!({ "time": b.time, "id": id })
@@ -72,7 +73,7 @@ impl Session {
         let result = if args.get("error").is_some_and(|e| !e.is_null()) {
             let text = reason(args, "error");
             Err(if text.is_empty() {
-                "Sieć nie podała starszych wiadomości".to_owned()
+                tr!("Sieć nie podała starszych wiadomości")
             } else {
                 text
             })
@@ -88,8 +89,9 @@ impl Session {
                     Ok((lines, more))
                 }
                 // Okno czeka na odpowiedź – dostaje błąd także przy złej stronie.
-                _ => Err(format!(
-                    "Błędna odpowiedź dodatku („items” – do {MAX_ITEMS} wiadomości)"
+                _ => Err(tr!(
+                    "Błędna odpowiedź dodatku („items” – do {max} wiadomości)",
+                    max = MAX_ITEMS
                 )),
             }
         };

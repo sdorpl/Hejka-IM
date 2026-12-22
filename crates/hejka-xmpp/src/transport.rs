@@ -5,6 +5,7 @@
 //!
 //! Na podstawie AQQ-RS (`crates/aqq-xmpp/src/tls_proxy.rs`), MIT.
 
+use hejka_core::tr;
 use std::borrow::Cow;
 use std::collections::HashSet;
 use std::io;
@@ -109,7 +110,7 @@ impl TlsServerConnector {
             .map_err(|_| {
                 Error::Io(io::Error::new(
                     io::ErrorKind::TimedOut,
-                    "serwer pośredniczący nie odpowiada",
+                    tr!("serwer pośredniczący nie odpowiada"),
                 ))
             })?
             .map_err(Error::Io),
@@ -263,7 +264,12 @@ impl CertVerifier {
         roots.add_parsable_certificates(rustls_native_certs::load_native_certs().certs);
         let inner = WebPkiServerVerifier::builder(Arc::new(roots))
             .build()
-            .map_err(|e| Error::Io(io::Error::other(format!("certyfikaty systemu: {e}"))))?;
+            .map_err(|e| {
+                Error::Io(io::Error::other(tr!(
+                    "certyfikaty systemu: {error}",
+                    error = e
+                )))
+            })?;
         Ok(Self {
             host,
             inner,
@@ -327,17 +333,20 @@ fn describe_cert_error(e: &RustlsError) -> String {
     use tokio_xmpp::rustls::CertificateError as C;
     match e {
         RustlsError::InvalidCertificate(c) => match c {
-            C::UnknownIssuer => "nieznany wystawca (np. certyfikat podpisany samodzielnie)".into(),
-            C::Expired | C::ExpiredContext { .. } => "certyfikat wygasł".into(),
+            C::UnknownIssuer => tr!("nieznany wystawca (np. certyfikat podpisany samodzielnie)"),
+            C::Expired | C::ExpiredContext { .. } => tr!("certyfikat wygasł"),
             C::NotValidYet | C::NotValidYetContext { .. } => {
-                "certyfikat nie jest jeszcze ważny".into()
+                tr!("certyfikat nie jest jeszcze ważny")
             }
             C::NotValidForName | C::NotValidForNameContext { .. } => {
-                "certyfikat wystawiono dla innego serwera".into()
+                tr!("certyfikat wystawiono dla innego serwera")
             }
-            C::Revoked => "certyfikat unieważniony".into(),
-            C::BadSignature => "nieprawidłowy podpis certyfikatu".into(),
-            other => format!("nieprawidłowy certyfikat ({other:?})"),
+            C::Revoked => tr!("certyfikat unieważniony"),
+            C::BadSignature => tr!("nieprawidłowy podpis certyfikatu"),
+            other => tr!(
+                "nieprawidłowy certyfikat ({error})",
+                error = format!("{:?}", other)
+            ),
         },
         other => other.to_string(),
     }
@@ -351,7 +360,7 @@ pub(crate) async fn connect_via_proxy(p: &Proxy, host: &str, port: u16) -> io::R
     if host.len() > 255 || p.login.len() > 255 || p.password.expose().len() > 255 {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "za długa nazwa serwera, login albo hasło pośrednika",
+            tr!("za długa nazwa serwera, login albo hasło pośrednika"),
         ));
     }
     let mut s = TcpStream::connect((p.host.as_str(), p.port)).await?;
@@ -369,12 +378,12 @@ pub(crate) async fn connect_via_proxy(p: &Proxy, host: &str, port: u16) -> io::R
             let mut byte = [0u8; 1];
             while !head.ends_with(b"\r\n\r\n") {
                 if head.len() >= 8192 {
-                    return Err(bad("za długa odpowiedź serwera pośredniczącego"));
+                    return Err(bad(&tr!("za długa odpowiedź serwera pośredniczącego")));
                 }
                 if s.read(&mut byte).await? == 0 {
                     return Err(io::Error::new(
                         io::ErrorKind::UnexpectedEof,
-                        "serwer pośredniczący zamknął połączenie",
+                        tr!("serwer pośredniczący zamknął połączenie"),
                     ));
                 }
                 head.push(byte[0]);
@@ -383,9 +392,9 @@ pub(crate) async fn connect_via_proxy(p: &Proxy, host: &str, port: u16) -> io::R
             let status = text.lines().next().unwrap_or("");
             let code = status.split_whitespace().nth(1).unwrap_or("");
             if !code.starts_with('2') {
-                return Err(io::Error::other(format!(
-                    "serwer pośredniczący HTTP odmówił: {}",
-                    status.chars().take(120).collect::<String>()
+                return Err(io::Error::other(tr!(
+                    "serwer pośredniczący HTTP odmówił: {status}",
+                    status = status.chars().take(120).collect::<String>()
                 )));
             }
         }
@@ -400,7 +409,7 @@ pub(crate) async fn connect_via_proxy(p: &Proxy, host: &str, port: u16) -> io::R
             let mut r = [0u8; 2];
             s.read_exact(&mut r).await?;
             if r[0] != 0x05 {
-                return Err(bad("nieprawidłowa odpowiedź SOCKS5"));
+                return Err(bad(&tr!("nieprawidłowa odpowiedź SOCKS5")));
             }
             match r[1] {
                 0x00 => {}
@@ -416,14 +425,14 @@ pub(crate) async fn connect_via_proxy(p: &Proxy, host: &str, port: u16) -> io::R
                     if a[1] != 0x00 {
                         return Err(io::Error::new(
                             io::ErrorKind::PermissionDenied,
-                            "serwer SOCKS5 odrzucił login lub hasło",
+                            tr!("serwer SOCKS5 odrzucił login lub hasło"),
                         ));
                     }
                 }
                 _ => {
                     return Err(io::Error::new(
                         io::ErrorKind::PermissionDenied,
-                        "serwer SOCKS5 wymaga innego sposobu uwierzytelniania",
+                        tr!("serwer SOCKS5 wymaga innego sposobu uwierzytelniania"),
                     ));
                 }
             }
@@ -434,9 +443,9 @@ pub(crate) async fn connect_via_proxy(p: &Proxy, host: &str, port: u16) -> io::R
             let mut h = [0u8; 4];
             s.read_exact(&mut h).await?;
             if h[1] != 0x00 {
-                return Err(io::Error::other(format!(
-                    "serwer SOCKS5 nie połączył (kod {})",
-                    h[1]
+                return Err(io::Error::other(tr!(
+                    "serwer SOCKS5 nie połączył (kod {code})",
+                    code = h[1]
                 )));
             }
             let rest = match h[3] {
@@ -447,7 +456,7 @@ pub(crate) async fn connect_via_proxy(p: &Proxy, host: &str, port: u16) -> io::R
                     s.read_exact(&mut l).await?;
                     usize::from(l[0]) + 2
                 }
-                _ => return Err(bad("nieznany typ adresu w odpowiedzi SOCKS5")),
+                _ => return Err(bad(&tr!("nieznany typ adresu w odpowiedzi SOCKS5"))),
             };
             let mut skip = vec![0u8; rest];
             s.read_exact(&mut skip).await?;
@@ -465,9 +474,9 @@ pub(crate) async fn connect_via_proxy(p: &Proxy, host: &str, port: u16) -> io::R
             let mut r = [0u8; 8];
             s.read_exact(&mut r).await?;
             if r[1] != 0x5A {
-                return Err(io::Error::other(format!(
-                    "serwer SOCKS4 nie połączył (kod {})",
-                    r[1]
+                return Err(io::Error::other(tr!(
+                    "serwer SOCKS4 nie połączył (kod {code})",
+                    code = r[1]
                 )));
             }
         }

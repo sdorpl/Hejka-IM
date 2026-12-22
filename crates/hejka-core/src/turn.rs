@@ -13,6 +13,7 @@
 //! - Xirsys – `PUT global.xirsys.net/_turn/<kanał>?webrtc=1&expire=…`, Basic `ident:secret`,
 //!   odpowiedź `{"s": "ok", "v": {"iceServers": [...]}}`.
 
+use crate::{tr, tr_mark};
 use serde_json::Value;
 
 use crate::settings::{IceEntry, parse_ice_url};
@@ -41,65 +42,73 @@ pub enum Provider {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct ProviderInfo {
     pub id: &'static str,
+    #[serde(serialize_with = "crate::i18n::serialize_tr")]
     pub name: &'static str,
     /// Etykieta pola identyfikatora (zapisywanego w ustawieniach).
+    #[serde(serialize_with = "crate::i18n::serialize_tr")]
     pub key_label: &'static str,
     /// Etykieta pola sekretu (zapisywanego w `secrets.json`).
+    #[serde(serialize_with = "crate::i18n::serialize_tr")]
     pub secret_label: &'static str,
     /// Strona, na której zakłada się klucz.
     pub site: &'static str,
     /// Krótko: darmowy limit i ceny (stan z 2026-12-21).
+    #[serde(serialize_with = "crate::i18n::serialize_tr")]
     pub note: &'static str,
 }
 
 pub const PROVIDERS: [ProviderInfo; 6] = [
     ProviderInfo {
         id: "custom",
-        name: "Własny serwer",
+        name: tr_mark!("Własny serwer"),
         key_label: "",
         secret_label: "",
         site: "",
-        note: "Adres, login i hasło wpisane na stałe (np. własny coturn albo darmowy ExpressTURN).",
+        note: tr_mark!(
+            "Adres, login i hasło wpisane na stałe (np. własny coturn albo darmowy ExpressTURN)."
+        ),
     },
     ProviderInfo {
         id: "cloudflare",
         name: "Cloudflare",
-        key_label: "Identyfikator klucza TURN",
-        secret_label: "Sekret klucza (API token)",
+        key_label: tr_mark!("Identyfikator klucza TURN"),
+        secret_label: tr_mark!("Sekret klucza (API token)"),
         site: "https://dash.cloudflare.com/?to=/:account/calls",
-        note: "1000 GB miesięcznie bez opłat, potem 0,05 USD za GB; porty 3478, 80 i 443.",
+        note: tr_mark!(
+            "1000 GB miesięcznie bez opłat, potem 0,05 USD za GB; porty 3478, 80 i 443."
+        ),
     },
     ProviderInfo {
         id: "rstream",
         name: "rstream",
-        key_label: "Projekt (endpoint)",
-        secret_label: "Token (uprawnienie turn.credentials.create)",
+        key_label: tr_mark!("Projekt (endpoint)"),
+        secret_label: tr_mark!("Token (uprawnienie turn.credentials.create)"),
         site: "https://rstream.io/",
-        note: "Plan darmowy: 5 GB TURN miesięcznie.",
+        note: tr_mark!("Plan darmowy: 5 GB TURN miesięcznie."),
     },
     ProviderInfo {
         id: "metered",
         name: "Metered",
-        key_label: "Nazwa aplikacji (…metered.live)",
-        secret_label: "Klucz API",
+        key_label: tr_mark!("Nazwa aplikacji (…metered.live)"),
+        secret_label: tr_mark!("Klucz API"),
         site: "https://www.metered.ca/stun-turn",
-        note: "Porty 80 i 443; limit zależny od planu.",
+        note: tr_mark!("Porty 80 i 443; limit zależny od planu."),
     },
     ProviderInfo {
         id: "twilio",
         name: "Twilio",
         key_label: "Account SID",
-        secret_label: "Klucz API i sekret („SK…:sekret”) albo Auth Token",
+        secret_label: tr_mark!("Klucz API i sekret („SK…:sekret”) albo Auth Token"),
         site: "https://www.twilio.com/stun-turn",
-        note: "Płatny za GB; dane ważne do 24 h.",
+        note: tr_mark!("Płatny za GB; dane ważne do 24 h."),
     },
     ProviderInfo {
         id: "xirsys",
         name: "Xirsys",
-        key_label: "Kanał",
-        secret_label: "Ident i sekret („ident:sekret”)",
+        key_label: tr_mark!("Kanał"),
+        secret_label: tr_mark!("Ident i sekret („ident:sekret”)"),
         site: "https://xirsys.com/",
-        note: "Konto darmowe dla programistów; porty 80, 443, 3478 i 5349.",
+        note: tr_mark!("Konto darmowe dla programistów; porty 80, 443, 3478 i 5349."),
     },
 ];
 
@@ -163,17 +172,20 @@ pub struct Request {
 /// Zapytanie dostawcy `p` z identyfikatorem `key` i sekretem `secret`.
 pub fn request(p: Provider, key: &str, secret: &str) -> Result<Request, String> {
     if p == Provider::Custom {
-        return Err("Własny serwer nie pobiera danych".into());
+        return Err(tr!("Własny serwer nie pobiera danych"));
     }
     let key = key.trim();
     let secret = secret.trim();
     if !key_ok(key) {
-        return Err(format!("Nieprawidłowe pole „{}”", p.info().key_label));
+        return Err(tr!(
+            "Nieprawidłowe pole „{field}”",
+            field = crate::i18n::tr(p.info().key_label)
+        ));
     }
     if secret.is_empty() || secret.len() > 512 || secret.chars().any(char::is_control) {
-        return Err(format!(
-            "Brak albo nieprawidłowe pole „{}”",
-            p.info().secret_label
+        return Err(tr!(
+            "Brak albo nieprawidłowe pole „{field}”",
+            field = crate::i18n::tr(p.info().secret_label)
         ));
     }
     let pair = |what: &str| {
@@ -181,7 +193,7 @@ pub fn request(p: Provider, key: &str, secret: &str) -> Result<Request, String> 
             .split_once(':')
             .filter(|(a, b)| !a.is_empty() && !b.is_empty())
             .map(|(a, b)| (a.to_owned(), b.to_owned()))
-            .ok_or_else(|| format!("Sekret w postaci „{what}”"))
+            .ok_or_else(|| tr!("Sekret w postaci „{what}”", what = what))
     };
     let json = |v: Value| Some(v.to_string().into_bytes());
     let (method, url, auth, content_type, body) = match p {
@@ -209,7 +221,7 @@ pub fn request(p: Provider, key: &str, secret: &str) -> Result<Request, String> 
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
             {
-                return Err("Nieprawidłowy klucz API".into());
+                return Err(tr!("Nieprawidłowy klucz API"));
             }
             (
                 "GET",
@@ -272,19 +284,33 @@ pub fn parse(p: Provider, status: u16, body: &[u8]) -> Result<Vec<IceEntry>, Str
                     .collect::<String>()
             });
         let what = match status {
-            401 | 403 => "zły klucz albo brak uprawnień",
-            404 => "nie ma takiego klucza, projektu albo aplikacji",
-            429 => "za dużo zapytań",
-            _ => "błąd dostawcy",
+            401 | 403 => tr!("zły klucz albo brak uprawnień"),
+            404 => tr!("nie ma takiego klucza, projektu albo aplikacji"),
+            429 => tr!("za dużo zapytań"),
+            _ => tr!("błąd dostawcy"),
         };
         return Err(match why {
-            Some(w) if !w.is_empty() => format!("{name}: {what} (kod {status}: {w})"),
-            _ => format!("{name}: {what} (kod {status})"),
+            Some(w) if !w.is_empty() => tr!(
+                "{name}: {what} (kod {status}: {error})",
+                name = name,
+                what = what,
+                status = status,
+                error = w
+            ),
+            _ => tr!(
+                "{name}: {what} (kod {status})",
+                name = name,
+                what = what,
+                status = status
+            ),
         });
     }
-    let v = v.ok_or_else(|| format!("{name}: nieczytelna odpowiedź"))?;
+    let v = v.ok_or_else(|| tr!("{name}: nieczytelna odpowiedź", name = name))?;
     if p == Provider::Xirsys && v.get("s").and_then(Value::as_str) != Some("ok") {
-        let w = v.get("v").and_then(Value::as_str).unwrap_or("błąd");
+        let w = v
+            .get("v")
+            .and_then(Value::as_str)
+            .map_or_else(|| tr!("błąd"), str::to_owned);
         return Err(format!(
             "{name}: {}",
             w.chars().take(120).collect::<String>()
@@ -297,7 +323,7 @@ pub fn parse(p: Provider, status: u16, body: &[u8]) -> Result<Vec<IceEntry>, Str
         Provider::Xirsys => v.pointer("/v/iceServers").cloned(),
         Provider::Custom => None,
     }
-    .ok_or_else(|| format!("{name}: brak serwerów w odpowiedzi"))?;
+    .ok_or_else(|| tr!("{name}: brak serwerów w odpowiedzi", name = name))?;
     let mut out = Vec::new();
     let entries: Vec<&Value> = match &list {
         Value::Array(a) => a.iter().collect(),
@@ -348,7 +374,7 @@ pub fn parse(p: Provider, status: u16, body: &[u8]) -> Result<Vec<IceEntry>, Str
         .iter()
         .any(|e| !e.url.to_ascii_lowercase().starts_with("stun:"))
     {
-        return Err(format!("{name}: brak serwera TURN w odpowiedzi"));
+        return Err(tr!("{name}: brak serwera TURN w odpowiedzi", name = name));
     }
     Ok(out)
 }

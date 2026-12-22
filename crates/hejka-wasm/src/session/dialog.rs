@@ -15,6 +15,7 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD as B64;
 use hejka_core::contact;
 use hejka_core::media::{ImageKind, sniff};
+use hejka_core::tr;
 use serde_json::{Map, Value, json};
 
 /// Przyciski okna (stała lista – napisy daje program).
@@ -42,14 +43,15 @@ pub const MAX_FIELD_IMAGES_BYTES: usize = 1024 * 1024;
 /// Obrazek okna z base64: PNG, JPEG, GIF albo WebP do [`MAX_IMAGE`] – ta sama granica co awatary.
 pub(super) fn dialog_image(d: &str, what: &str) -> Result<(Value, usize), String> {
     if d.len() > MAX_IMAGE * 4 / 3 + 4 {
-        return Err(format!(
-            "{what}: obrazek większy niż {} KiB",
-            MAX_IMAGE / 1024
+        return Err(tr!(
+            "{what}: obrazek większy niż {max} KiB",
+            what = what,
+            max = MAX_IMAGE / 1024
         ));
     }
     let data = B64
         .decode(d)
-        .map_err(|_| format!("{what}: zły obrazek (base64)"))?;
+        .map_err(|_| tr!("{what}: zły obrazek (base64)", what = what))?;
     let kind = sniff(&data)
         .filter(|k| {
             matches!(
@@ -58,8 +60,9 @@ pub(super) fn dialog_image(d: &str, what: &str) -> Result<(Value, usize), String
             )
         })
         .filter(|_| data.len() <= MAX_IMAGE)
-        .ok_or(format!(
-            "{what}: obrazek PNG, JPEG, GIF albo WebP do 256 KiB"
+        .ok_or(tr!(
+            "{what}: obrazek PNG, JPEG, GIF albo WebP do 256 KiB",
+            what = what
         ))?;
     Ok((
         json!({ "type": kind.mime(), "data": B64.encode(&data) }),
@@ -143,18 +146,23 @@ pub(super) fn card(v: &Value) -> Result<Value, String> {
         .and_then(Value::as_str)
         .map(|n| contact::clean_text(n, MAX_CARD_NAME))
         .filter(|n| !n.is_empty())
-        .ok_or("„card”: brak „name”")?;
+        .ok_or_else(|| tr!("„card”: brak „name”"))?;
     let mut details = Vec::new();
     if let Some(list) = v.get("details").filter(|d| !d.is_null()) {
-        let list = list.as_array().ok_or("„card.details”: lista par")?;
+        let list = list
+            .as_array()
+            .ok_or_else(|| tr!("„card.details”: lista par"))?;
         if list.len() > MAX_DETAILS {
-            return Err(format!("„card.details”: najwięcej {MAX_DETAILS} par"));
+            return Err(tr!(
+                "„card.details”: najwięcej {max} par",
+                max = MAX_DETAILS
+            ));
         }
         for pair in list {
             let (label, value) = match pair.as_array().map(Vec::as_slice) {
                 Some([Value::String(l), Value::String(v)]) => (l.clone(), v.clone()),
                 Some([Value::String(l), Value::Number(n)]) => (l.clone(), n.to_string()),
-                _ => return Err("„card.details”: para [etykieta, wartość]".into()),
+                _ => return Err(tr!("„card.details”: para [etykieta, wartość]")),
             };
             let value = lines(&value, MAX_DETAIL_VALUE);
             if !value.is_empty() {
@@ -187,7 +195,7 @@ impl Dialog {
             .get("request")
             .and_then(Value::as_u64)
             .and_then(|v| u32::try_from(v).ok())
-            .ok_or("brak „request”")?;
+            .ok_or_else(|| tr!("brak „request”"))?;
         let title = line(args, "title", MAX_TITLE);
         let text = body(args);
 
@@ -199,20 +207,23 @@ impl Dialog {
             Some(Value::Array(list)) => {
                 let mut out = Vec::new();
                 for b in list {
-                    let b = b.as_str().ok_or("„buttons”: lista nazw")?;
+                    let b = b.as_str().ok_or_else(|| tr!("„buttons”: lista nazw"))?;
                     let known = BUTTONS.iter().find(|x| **x == b).ok_or_else(|| {
-                        format!("nieznany przycisk „{}”", contact::clean_text(b, 20))
+                        tr!(
+                            "nieznany przycisk „{name}”",
+                            name = contact::clean_text(b, 20)
+                        )
                     })?;
                     if !out.contains(known) {
                         out.push(*known);
                     }
                 }
                 if out.is_empty() || out.len() > MAX_BUTTONS {
-                    return Err(format!("od 1 do {MAX_BUTTONS} przycisków"));
+                    return Err(tr!("od 1 do {max} przycisków", max = MAX_BUTTONS));
                 }
                 out
             }
-            Some(_) => return Err("„buttons”: lista nazw".into()),
+            Some(_) => return Err(tr!("„buttons”: lista nazw")),
         };
         // Własne napisy przycisków (np. „Losuj ponownie”) – tylko dla przycisków tego okna.
         let mut labels = Map::new();
@@ -221,20 +232,20 @@ impl Dialog {
             Some(Value::Object(m)) => {
                 for (b, l) in m {
                     if !buttons.contains(&b.as_str()) {
-                        return Err(format!(
-                            "„labels”: przycisku „{}” nie ma w oknie",
-                            contact::clean_text(b, 20)
+                        return Err(tr!(
+                            "„labels”: przycisku „{name}” nie ma w oknie",
+                            name = contact::clean_text(b, 20)
                         ));
                     }
                     let l = l
                         .as_str()
                         .map(|l| contact::clean_text(l, MAX_BUTTON_LABEL))
                         .filter(|l| !l.is_empty())
-                        .ok_or("„labels”: napisy – niepusty tekst")?;
+                        .ok_or_else(|| tr!("„labels”: napisy – niepusty tekst"))?;
                     labels.insert(b.clone(), Value::String(l));
                 }
             }
-            Some(_) => return Err("„labels”: obiekt { przycisk: napis }".into()),
+            Some(_) => return Err(tr!("„labels”: obiekt { przycisk: napis }")),
         }
         // Przyciski, po których okno czeka na następne okno wtyczki (nie „cancel” – zamyka zawsze).
         let mut keep = Vec::new();
@@ -242,14 +253,16 @@ impl Dialog {
             None | Some(Value::Null) => {}
             Some(Value::Array(list)) => {
                 for b in list {
-                    let b = b.as_str().ok_or("„keep”: lista nazw przycisków")?;
+                    let b = b
+                        .as_str()
+                        .ok_or_else(|| tr!("„keep”: lista nazw przycisków"))?;
                     let known = buttons
                         .iter()
                         .find(|x| **x == b && **x != "cancel")
                         .ok_or_else(|| {
-                            format!(
-                                "„keep”: przycisku „{}” nie ma w oknie (albo to „cancel”)",
-                                contact::clean_text(b, 20)
+                            tr!(
+                                "„keep”: przycisku „{name}” nie ma w oknie (albo to „cancel”)",
+                                name = contact::clean_text(b, 20)
                             )
                         })?;
                     if !keep.contains(known) {
@@ -257,12 +270,12 @@ impl Dialog {
                     }
                 }
             }
-            Some(_) => return Err("„keep”: lista nazw przycisków".into()),
+            Some(_) => return Err(tr!("„keep”: lista nazw przycisków")),
         }
         let busy = match args.get("busy") {
             None | Some(Value::Null) => Value::Null,
             Some(Value::String(b)) if BUSY.contains(&b.as_str()) => Value::String(b.clone()),
-            Some(_) => return Err(format!("„busy”: jedno z {}", BUSY.join(", "))),
+            Some(_) => return Err(tr!("„busy”: jedno z {values}", values = BUSY.join(", "))),
         };
 
         let mut fields = Vec::new();
@@ -271,18 +284,18 @@ impl Dialog {
         let mut field_views = Vec::new();
         let (mut images, mut image_bytes) = (0usize, 0usize);
         if let Some(list) = args.get("fields").filter(|f| !f.is_null()) {
-            let list = list.as_array().ok_or("„fields”: lista pól")?;
+            let list = list.as_array().ok_or_else(|| tr!("„fields”: lista pól"))?;
             if list.len() > MAX_FIELDS {
-                return Err(format!("najwięcej {MAX_FIELDS} pól"));
+                return Err(tr!("najwięcej {max} pól", max = MAX_FIELDS));
             }
             for f in list {
                 let name = f
                     .get("name")
                     .and_then(Value::as_str)
                     .filter(|n| valid_field_name(n))
-                    .ok_or("pole: zła „name” (litery, cyfry, _ i -, do 32 znaków)")?;
+                    .ok_or_else(|| tr!("pole: zła „name” (litery, cyfry, _ i -, do 32 znaków)"))?;
                 if fields.iter().any(|(n, _, _)| n == name) {
-                    return Err(format!("pole „{name}” powtórzone"));
+                    return Err(tr!("pole „{name}” powtórzone", name = name));
                 }
                 let kind = match f.get("kind").and_then(Value::as_str) {
                     None | Some("text") => "text",
@@ -291,9 +304,9 @@ impl Dialog {
                     Some("range") => "range",
                     Some("image") => "image",
                     Some(_) => {
-                        return Err(
-                            "pole: „kind” – text, password, choice, range albo image".into()
-                        );
+                        return Err(tr!(
+                            "pole: „kind” – text, password, choice, range albo image"
+                        ));
                     }
                 };
                 // Pole obrazka (od 0.9.8): tylko do oglądania (np. galeria zdjęć profilu) – bez
@@ -302,14 +315,15 @@ impl Dialog {
                     let d = f
                         .get("data")
                         .and_then(Value::as_str)
-                        .ok_or("pole obrazka: brak „data”")?;
-                    let (image, len) = dialog_image(d, "pole obrazka")?;
+                        .ok_or_else(|| tr!("pole obrazka: brak „data”"))?;
+                    let (image, len) = dialog_image(d, &tr!("pole obrazka"))?;
                     images += 1;
                     image_bytes += len;
                     if images > MAX_FIELD_IMAGES || image_bytes > MAX_FIELD_IMAGES_BYTES {
-                        return Err(format!(
-                            "najwięcej {MAX_FIELD_IMAGES} pól obrazka, razem do {} KiB",
-                            MAX_FIELD_IMAGES_BYTES / 1024
+                        return Err(tr!(
+                            "najwięcej {max} pól obrazka, razem do {limit} KiB",
+                            max = MAX_FIELD_IMAGES,
+                            limit = MAX_FIELD_IMAGES_BYTES / 1024
                         ));
                     }
                     field_views.push(json!({
@@ -325,11 +339,12 @@ impl Dialog {
                 if kind == "range" {
                     let num = |k: &str| f.get(k).and_then(Value::as_i64);
                     let (Some(lo), Some(hi)) = (num("min"), num("max")) else {
-                        return Err("pole przedziału: „min” i „max” – liczby".into());
+                        return Err(tr!("pole przedziału: „min” i „max” – liczby"));
                     };
                     if lo >= hi || lo < -RANGE_LIMIT || hi > RANGE_LIMIT {
-                        return Err(format!(
-                            "pole przedziału: „min” < „max”, w granicach ±{RANGE_LIMIT}"
+                        return Err(tr!(
+                            "pole przedziału: „min” < „max”, w granicach ±{range_limit}",
+                            range_limit = RANGE_LIMIT
                         ));
                     }
                     let value = f
@@ -354,17 +369,20 @@ impl Dialog {
                     let list = f
                         .get("options")
                         .and_then(Value::as_array)
-                        .ok_or("pole wyboru: brak „options”")?;
+                        .ok_or_else(|| tr!("pole wyboru: brak „options”"))?;
                     let opts: Vec<String> = list
                         .iter()
                         .map(|o| o.as_str().map(|o| contact::clean_text(o, MAX_LABEL)))
                         .collect::<Option<_>>()
-                        .ok_or("„options”: lista napisów")?;
+                        .ok_or_else(|| tr!("„options”: lista napisów"))?;
                     if opts.is_empty()
                         || opts.len() > MAX_OPTIONS
                         || opts.iter().any(String::is_empty)
                     {
-                        return Err(format!("„options”: od 1 do {MAX_OPTIONS} niepustych"));
+                        return Err(tr!(
+                            "„options”: od 1 do {max} niepustych",
+                            max = MAX_OPTIONS
+                        ));
                     }
                     opts
                 } else {
@@ -375,7 +393,7 @@ impl Dialog {
                     Some(v) => v
                         .as_u64()
                         .filter(|n| (1..=FIELD_MAX as u64).contains(n))
-                        .ok_or_else(|| format!("pole: „max” od 1 do {FIELD_MAX}"))?
+                        .ok_or_else(|| tr!("pole: „max” od 1 do {max}", max = FIELD_MAX))?
                         as usize,
                 };
                 // Hasło nie wraca do okna z wtyczki – pole hasła jest zawsze puste.
@@ -401,7 +419,7 @@ impl Dialog {
                         let list = f
                             .get("symbols")
                             .and_then(Value::as_array)
-                            .ok_or("pole wyboru: brak „symbols”")?;
+                            .ok_or_else(|| tr!("pole wyboru: brak „symbols”"))?;
                         let syms: Vec<String> = list
                             .iter()
                             .map(|o| {
@@ -410,13 +428,13 @@ impl Dialog {
                                     .filter(|o| !o.is_empty())
                             })
                             .collect::<Option<_>>()
-                            .ok_or("„symbols”: niepuste napisy")?;
+                            .ok_or_else(|| tr!("„symbols”: niepuste napisy"))?;
                         if syms.len() != options.len() {
-                            return Err("„symbols”: tyle, ile „options”".into());
+                            return Err(tr!("„symbols”: tyle, ile „options”"));
                         }
                         syms
                     }
-                    _ => return Err("pole: „style” – tylko „symbols” pola wyboru".into()),
+                    _ => return Err(tr!("pole: „style” – tylko „symbols” pola wyboru")),
                 };
                 field_views.push(json!({
                     "name": name,
@@ -436,8 +454,8 @@ impl Dialog {
 
         let image = match args.get("image") {
             None | Some(Value::Null) => Value::Null,
-            Some(Value::String(d)) => dialog_image(d, "„image”")?.0,
-            Some(_) => return Err("zły „image”".into()),
+            Some(Value::String(d)) => dialog_image(d, &tr!("„image”"))?.0,
+            Some(_) => return Err(tr!("zły „image”")),
         };
 
         let table = match args.get("table") {
@@ -446,24 +464,26 @@ impl Dialog {
                 let columns: Vec<String> = t
                     .get("columns")
                     .and_then(Value::as_array)
-                    .ok_or("„table”: brak „columns”")?
+                    .ok_or_else(|| tr!("„table”: brak „columns”"))?
                     .iter()
                     .map(|c| c.as_str().map(|c| contact::clean_text(c, MAX_LABEL)))
                     .collect::<Option<_>>()
-                    .ok_or("„table.columns”: lista napisów")?;
+                    .ok_or_else(|| tr!("„table.columns”: lista napisów"))?;
                 if columns.is_empty() || columns.len() > MAX_COLUMNS {
-                    return Err(format!("tabela: od 1 do {MAX_COLUMNS} kolumn"));
+                    return Err(tr!("tabela: od 1 do {max} kolumn", max = MAX_COLUMNS));
                 }
                 let rows = t
                     .get("rows")
                     .and_then(Value::as_array)
-                    .ok_or("„table”: brak „rows”")?;
+                    .ok_or_else(|| tr!("„table”: brak „rows”"))?;
                 if rows.len() > MAX_ROWS {
-                    return Err(format!("tabela: najwięcej {MAX_ROWS} wierszy"));
+                    return Err(tr!("tabela: najwięcej {max} wierszy", max = MAX_ROWS));
                 }
                 let mut out = Vec::with_capacity(rows.len());
                 for r in rows {
-                    let cells = r.as_array().ok_or("„table.rows”: wiersz to lista")?;
+                    let cells = r
+                        .as_array()
+                        .ok_or_else(|| tr!("„table.rows”: wiersz to lista"))?;
                     // Wiersz ma tyle komórek, ile kolumn: brakujące puste, nadmiarowe pominięte.
                     let row: Vec<String> = (0..columns.len())
                         .map(|i| match cells.get(i) {
@@ -486,7 +506,7 @@ impl Dialog {
         if !busy.is_null()
             && (!fields.is_empty() || !table.is_null() || !card.is_null() || !image.is_null())
         {
-            return Err("okno z „busy” nie ma pól, tabeli, karty ani obrazka".into());
+            return Err(tr!("okno z „busy” nie ma pól, tabeli, karty ani obrazka"));
         }
         if title.is_empty()
             && text.is_empty()
@@ -494,7 +514,9 @@ impl Dialog {
             && table.is_null()
             && card.is_null()
         {
-            return Err("puste okno (bez „title”, „text”, „fields”, „table” i „card”)".into());
+            return Err(tr!(
+                "puste okno (bez „title”, „text”, „fields”, „table” i „card”)"
+            ));
         }
         let view = json!({
             "request": request,
@@ -525,7 +547,7 @@ impl Dialog {
     /// Zamknięcie okna to zawsze `cancel`; inny przycisk – tylko z tego okna.
     pub fn reply(&self, data: &Value) -> Result<Value, String> {
         if data.get("request").and_then(Value::as_u64) != Some(u64::from(self.request)) {
-            return Err("odpowiedź na inne okno".into());
+            return Err(tr!("odpowiedź na inne okno"));
         }
         let button = data
             .get("button")
@@ -537,7 +559,7 @@ impl Dialog {
                     .chain(["cancel"])
                     .find(|x| *x == b)
             })
-            .ok_or("przycisku nie ma w tym oknie")?;
+            .ok_or_else(|| tr!("przycisku nie ma w tym oknie"))?;
         let given = data.get("values").and_then(Value::as_object);
         let mut values = Map::new();
         for (name, max, _) in &self.fields {

@@ -10,6 +10,7 @@
 //!
 //! [`Command::SetOmemo`]: crate::Command::SetOmemo
 
+use hejka_core::tr;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::{Duration, Instant};
 
@@ -225,8 +226,9 @@ impl State {
             Some(Ok(d)) => (d, None),
             Some(Err(e)) => (
                 Omemo::generate(),
-                Some(format!(
-                    "Zapis kluczy OMEMO jest nieczytelny ({e}) – utworzono nowe urządzenie OMEMO"
+                Some(tr!(
+                    "Zapis kluczy OMEMO jest nieczytelny ({error}) – utworzono nowe urządzenie OMEMO",
+                    error = e
                 )),
             ),
             None => (Omemo::generate(), None),
@@ -342,9 +344,9 @@ impl Session {
     ) {
         match retry {
             Some((node, payload)) => self.omemo_publish(node, payload, false).await,
-            None => self.emit(Event::Error(format!(
-                "Serwer nie przyjął kluczy OMEMO ({:?})",
-                error.defined_condition
+            None => self.emit(Event::Error(tr!(
+                "Serwer nie przyjął kluczy OMEMO ({error})",
+                error = format!("{:?}", error.defined_condition)
             ))),
         }
     }
@@ -494,21 +496,25 @@ impl Session {
             .collect();
         if !targets.iter().any(|(j, _)| *j == peer.as_str()) {
             let why = if self.omemo.lists.get(&peer).is_none_or(|l| l.is_empty()) {
-                "rozmówca nie ma OMEMO albo nie udostępnia kluczy"
+                tr!("rozmówca nie ma OMEMO albo nie udostępnia kluczy")
             } else {
-                "brak zaufanego urządzenia rozmówcy z kluczami"
+                tr!("brak zaufanego urządzenia rozmówcy z kluczami")
             };
-            return self.emit(Event::Error(format!(
-                "Wiadomość do {peer} nie została wysłana: {why}. Wyłącz szyfrowanie OMEMO, \
-                 aby wysłać ją bez szyfrowania."
+            return self.emit(Event::Error(tr!(
+                "Wiadomość do {jid} nie została wysłana: {reason}. Wyłącz szyfrowanie OMEMO, \
+                 aby wysłać ją bez szyfrowania.",
+                jid = peer,
+                reason = why
             )));
         }
         let body = msg.bodies.values().next().cloned().unwrap_or_default();
         let enc = match self.omemo.dev.encrypt(&targets, Some(body.as_bytes())) {
             Ok(e) => e,
             Err(e) => {
-                return self.emit(Event::Error(format!(
-                    "Wiadomość do {peer} nie została wysłana: {e}"
+                return self.emit(Event::Error(tr!(
+                    "Wiadomość do {jid} nie została wysłana: {error}",
+                    jid = peer,
+                    error = e
                 )));
             }
         };
@@ -550,9 +556,9 @@ impl Session {
             return false;
         }
         if self.omemo.queue.len() >= MAX_QUEUE {
-            self.emit(Event::Error(
-                "Za dużo wiadomości czeka na klucze OMEMO".into(),
-            ));
+            self.emit(Event::Error(tr!(
+                "Za dużo wiadomości czeka na klucze OMEMO"
+            )));
             return true;
         }
         self.omemo.queue.push_back(Queued {
@@ -572,9 +578,9 @@ impl Session {
             if now.duration_since(q.since) < QUEUE_TIMEOUT {
                 keep.push_back(q);
             } else if q.msg.is_some() {
-                self.emit(Event::Error(format!(
-                    "Wiadomość do {} nie została wysłana: serwer nie podał kluczy OMEMO na czas",
-                    q.peer
+                self.emit(Event::Error(tr!(
+                    "Wiadomość do {jid} nie została wysłana: serwer nie podał kluczy OMEMO na czas",
+                    jid = q.peer
                 )));
             }
         }
@@ -615,7 +621,7 @@ impl Session {
     /// Prośba o urządzenia adresu: pobranie listy i kluczy, potem [`Event::OmemoDevices`].
     pub(super) async fn omemo_devices(&mut self, jid: &str) {
         let Ok(peer) = jid.trim().parse::<BareJid>() else {
-            return self.emit(Event::Error("Nieprawidłowy adres".into()));
+            return self.emit(Event::Error(tr!("Nieprawidłowy adres")));
         };
         if !self.online {
             return self.omemo_emit_devices(&peer);
@@ -635,10 +641,10 @@ impl Session {
 
     pub(super) fn omemo_trust(&mut self, jid: &str, device: u32, trust: OmemoTrust) {
         let Ok(peer) = jid.trim().parse::<BareJid>() else {
-            return self.emit(Event::Error("Nieprawidłowy adres".into()));
+            return self.emit(Event::Error(tr!("Nieprawidłowy adres")));
         };
         if !self.omemo.dev.set_trust(peer.as_str(), device, trust) {
-            return self.emit(Event::Error("Nieznane urządzenie OMEMO".into()));
+            return self.emit(Event::Error(tr!("Nieznane urządzenie OMEMO")));
         }
         self.omemo.dirty = true;
         self.omemo_emit_devices(&peer);
@@ -744,7 +750,7 @@ impl Session {
             m.payloads.retain(|p| !p.is("encrypted", NS));
         };
         let Some(enc) = encrypted_of(m) else {
-            set_body(m, "🔒 Uszkodzona wiadomość OMEMO".into());
+            set_body(m, tr!("🔒 Uszkodzona wiadomość OMEMO"));
             return Opened::Failed;
         };
         // Własna wiadomość z tego urządzenia (archiwum) – nie ma klucza dla siebie samego.
@@ -775,7 +781,10 @@ impl Session {
                 }
                 set_body(
                     m,
-                    format!("🔒 Nie udało się odszyfrować wiadomości OMEMO: {e}"),
+                    tr!(
+                        "🔒 Nie udało się odszyfrować wiadomości OMEMO: {error}",
+                        error = e
+                    ),
                 );
                 Opened::Failed
             }

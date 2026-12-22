@@ -95,10 +95,12 @@ pub fn media_test_start(
             "microphone" => DeviceKind::Microphone,
             "camera" => DeviceKind::Camera,
             "speaker" => DeviceKind::Speaker,
-            _ => return Err("Nieznany rodzaj urządzenia".into()),
+            _ => return Err(tr!("Nieznany rodzaj urządzenia")),
         };
         if crate::calls::in_call(&app) {
-            return Err("Trwa rozmowa – urządzenia sprawdzisz po jej zakończeniu.".into());
+            return Err(tr!(
+                "Trwa rozmowa – urządzenia sprawdzisz po jej zakończeniu."
+            ));
         }
         let tests = app.state::<DeviceTests>();
         // Najpierw koniec poprzedniej próby (urządzenie bywa zajęte).
@@ -131,7 +133,7 @@ pub fn media_test_start(
     #[cfg(not(target_os = "linux"))]
     {
         let _ = (app, kind, device, listen, speaker);
-        Err("Próby urządzeń prowadzi tu widok".into())
+        Err(tr!("Próby urządzeń prowadzi tu widok"))
     }
 }
 

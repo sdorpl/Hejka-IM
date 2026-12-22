@@ -8,6 +8,7 @@
 //! treść opcji bramce). Serwer bez XEP-0357 odpowiada błędem – stan [`PushState::Unsupported`]
 //! i program zostaje przy stałym połączeniu.
 
+use hejka_core::tr;
 use tokio_xmpp::jid::BareJid;
 use tokio_xmpp::parsers::data_forms::{DataForm, DataFormType, Field};
 use tokio_xmpp::parsers::iq::Iq;
@@ -44,19 +45,19 @@ impl PushTarget {
         let service = self
             .service
             .parse::<BareJid>()
-            .map_err(|_| "Nieprawidłowy adres bramki powiadomień".to_owned())?;
+            .map_err(|_| tr!("Nieprawidłowy adres bramki powiadomień"))?;
         if service.as_str() != self.service {
-            return Err("Nieprawidłowy adres bramki powiadomień".into());
+            return Err(tr!("Nieprawidłowy adres bramki powiadomień"));
         }
         if self.node.is_empty()
             || self.node.len() > MAX_NODE
             || !self.node.bytes().all(|b| b.is_ascii_graphic())
         {
-            return Err("Nieprawidłowy węzeł bramki powiadomień".into());
+            return Err(tr!("Nieprawidłowy węzeł bramki powiadomień"));
         }
         let url = crate::http::Url::parse(&self.endpoint)?;
         if !url.https && !allow_http {
-            return Err("Adres powiadomień musi zaczynać się od https://".into());
+            return Err(tr!("Adres powiadomień musi zaczynać się od https://"));
         }
         Ok(())
     }
@@ -188,11 +189,11 @@ impl Session {
                 let reason = match e.defined_condition {
                     DefinedCondition::FeatureNotImplemented
                     | DefinedCondition::ServiceUnavailable => {
-                        "Serwer konta nie obsługuje powiadomień push (XEP-0357)".to_owned()
+                        tr!("Serwer konta nie obsługuje powiadomień push (XEP-0357)")
                     }
-                    _ => format!(
-                        "Serwer odrzucił powiadomienia push: {}",
-                        super::services::error_text(e)
+                    _ => tr!(
+                        "Serwer odrzucił powiadomienia push: {reason}",
+                        reason = super::services::error_text(e)
                     ),
                 };
                 self.emit(Event::Push(PushState::Unsupported(reason)));

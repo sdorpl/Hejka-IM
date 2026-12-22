@@ -1,6 +1,7 @@
 //! Lista zablokowanych (XEP-0191): pobranie, blokowanie i odblokowanie, zmiany przysłane
 //! przez serwer (także z innych zasobów konta).
 
+use hejka_core::tr;
 use tokio_xmpp::jid::Jid;
 use tokio_xmpp::minidom::Element;
 use tokio_xmpp::parsers::blocking::{Block, BlocklistRequest, BlocklistResult, Unblock};
@@ -38,7 +39,10 @@ impl Session {
             match j.trim().parse::<Jid>() {
                 Ok(jid) => items.push(jid),
                 Err(_) => {
-                    return self.emit(Event::Error(format!("Nieprawidłowy identyfikator: {j}")));
+                    return self.emit(Event::Error(tr!(
+                        "Nieprawidłowy identyfikator: {jid}",
+                        jid = j
+                    )));
                 }
             }
         }
@@ -59,9 +63,9 @@ impl Session {
         match payload.map(BlocklistResult::try_from) {
             Some(Ok(list)) => self.emit(Event::Blocklist(names(list.items))),
             None => self.emit(Event::Blocklist(Vec::new())),
-            Some(Err(_)) => self.emit(Event::Error(
-                "Serwer przysłał błędną listę zablokowanych".into(),
-            )),
+            Some(Err(_)) => self.emit(Event::Error(tr!(
+                "Serwer przysłał błędną listę zablokowanych"
+            ))),
         }
     }
 

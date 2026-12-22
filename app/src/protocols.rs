@@ -115,9 +115,11 @@ pub fn message_limit(
 /// Wiadomość mieści się w limicie sieci (znaki); `Err` – komunikat dla okna rozmowy.
 pub fn check_message_limit(body: &str, limit: Option<(String, usize)>) -> Result<(), String> {
     match limit {
-        Some((name, max)) if body.chars().count() > max => Err(format!(
-            "Wiadomość jest za długa – sieć {name} przyjmuje najwyżej {max} znaków (jest {})",
-            body.chars().count()
+        Some((name, max)) if body.chars().count() > max => Err(tr!(
+            "Wiadomość jest za długa – sieć {name} przyjmuje najwyżej {max} znaków (jest {count})",
+            name = name,
+            max = max,
+            count = body.chars().count()
         )),
         _ => Ok(()),
     }
@@ -165,9 +167,9 @@ pub fn features_of(app: &AppHandle, account: u32) -> Option<Vec<String>> {
 /// [`hejka_wasm::session::MAX_PARTICIPANTS`]. Sesja wtyczki sprawdza je jeszcze raz.
 fn room_participants(domain: &str, jids: &[String]) -> Result<Vec<String>, String> {
     if jids.is_empty() || jids.len() > hejka_wasm::session::MAX_PARTICIPANTS {
-        return Err(format!(
-            "Konferencja: od 1 do {} uczestników",
-            hejka_wasm::session::MAX_PARTICIPANTS
+        return Err(tr!(
+            "Konferencja: od 1 do {max} uczestników",
+            max = hejka_wasm::session::MAX_PARTICIPANTS
         ));
     }
     let mut out: Vec<String> = Vec::new();
@@ -177,7 +179,7 @@ fn room_participants(domain: &str, jids: &[String]) -> Result<Vec<String>, Strin
             .rsplit_once('@')
             .is_some_and(|(l, d)| d == domain && hejka_wasm::session::valid_id(l));
         if !ok {
-            return Err(format!("{bare} nie jest kontaktem tej sieci"));
+            return Err(tr!("{jid} nie jest kontaktem tej sieci", jid = bare));
         }
         if !out.contains(&bare) {
             out.push(bare);
@@ -190,9 +192,10 @@ fn room_participants(domain: &str, jids: &[String]) -> Result<Vec<String>, Strin
 /// Adres pokoju nadaje sieć – okno pokoju otwiera się, gdy sesja do niego wejdzie.
 #[tauri::command]
 pub fn protocol_room_create(app: AppHandle, account: u32, jids: Vec<String>) -> Result<(), String> {
-    let (_, p) = protocol_of(&app, account).ok_or("To konto nie jest kontem sieci z wtyczki")?;
+    let (_, p) = protocol_of(&app, account)
+        .ok_or_else(|| tr!("To konto nie jest kontem sieci z wtyczki"))?;
     if !p.has("rooms") {
-        return Err(format!("Sieć {} nie ma konferencji", p.name));
+        return Err(tr!("Sieć {name} nie ma konferencji", name = p.name));
     }
     let participants = room_participants(&p.domain, &jids)?;
     let net = app.state::<crate::net::Net>();
@@ -222,7 +225,7 @@ pub fn chat_add_contact(
         && p.has("invite")
     {
         if !jid.ends_with(&format!("@{}", p.domain)) {
-            return Err(format!("To nie jest kontakt sieci {}", p.name));
+            return Err(tr!("To nie jest kontakt sieci {name}", name = p.name));
         }
         // Nagłówek rozmowy z obcym to często sam adres – nazwą zostaje identyfikator bez domeny.
         let name = if name.trim() == jid || name.trim().is_empty() {
@@ -272,13 +275,14 @@ pub fn protocol_room_answer(
     room: String,
     accept: bool,
 ) -> Result<(), String> {
-    let (_, p) = protocol_of(&app, account).ok_or("To konto nie jest kontem sieci z wtyczki")?;
+    let (_, p) = protocol_of(&app, account)
+        .ok_or_else(|| tr!("To konto nie jest kontem sieci z wtyczki"))?;
     let room = crate::net::bare_jid(&room)?;
     if room
         .rsplit_once('@')
         .is_none_or(|(_, d)| d != format!("rooms.{}", p.domain))
     {
-        return Err("To nie jest konferencja sieci tego konta".into());
+        return Err(tr!("To nie jest konferencja sieci tego konta"));
     }
     let net = app.state::<crate::net::Net>();
     let account_id = hejka_core::account::AccountId(account);
@@ -343,11 +347,11 @@ fn link_of(protocols: &[(String, bool, Protocol)], id: &str, kind: &str) -> Resu
     let (_, _, p) = protocols
         .iter()
         .find(|(pid, _, _)| pid == id)
-        .ok_or("Nie ma zainstalowanej wtyczki tej sieci")?;
+        .ok_or_else(|| tr!("Nie ma zainstalowanej wtyczki tej sieci"))?;
     p.links
         .get(kind)
         .cloned()
-        .ok_or_else(|| format!("Sieć {} nie podaje tej strony", p.name))
+        .ok_or_else(|| tr!("Sieć {name} nie podaje tej strony", name = p.name))
 }
 
 /// Szkic konta z okna: dla sieci z wtyczki pole `jid` to identyfikator w tej sieci
@@ -363,18 +367,23 @@ pub fn prepare_draft(app: &AppHandle, mut draft: AccountDraft) -> Result<Account
         .into_iter()
         .find(|(pid, _, _)| *pid == id)
         .map(|(_, _, p)| p)
-        .ok_or("Nie ma zainstalowanej wtyczki tej sieci")?;
+        .ok_or_else(|| tr!("Nie ma zainstalowanej wtyczki tej sieci"))?;
     let raw = draft.jid.trim();
     let login = match raw.rsplit_once('@') {
         Some((l, d)) if d.eq_ignore_ascii_case(&proto.domain) => l,
         // Login jak e-mail – sam ma „@”.
         Some(_) if proto.login.email => raw,
-        Some(_) => return Err(format!("{}: podaj sam identyfikator", proto.login.label)),
+        Some(_) => {
+            return Err(tr!(
+                "{login}: podaj sam identyfikator",
+                login = proto.login.label
+            ));
+        }
         None => raw,
     };
     draft.jid = format!("{}@{}", proto.check_login(login)?, proto.domain);
     if draft.host.as_deref().is_some_and(|h| !h.trim().is_empty()) && draft.port.is_none() {
-        return Err("Podaj port serwera".into());
+        return Err(tr!("Podaj port serwera"));
     }
     Ok(draft)
 }
@@ -408,7 +417,7 @@ pub fn spawn(app: &AppHandle, acc: &Account, password: Secret) -> Result<(Handle
     let id = acc
         .protocol
         .clone()
-        .ok_or("To konto nie jest kontem sieci z wtyczki")?;
+        .ok_or_else(|| tr!("To konto nie jest kontem sieci z wtyczki"))?;
     let plugins = app.state::<Plugins>();
     let start = plugins.protocol_start(&id)?;
     let Protocol {
@@ -426,7 +435,7 @@ pub fn spawn(app: &AppHandle, acc: &Account, password: Secret) -> Result<(Handle
     let login = acc
         .jid
         .strip_suffix(&format!("@{domain}"))
-        .ok_or_else(|| format!("Adres konta nie należy do sieci {name}"))?;
+        .ok_or_else(|| tr!("Adres konta nie należy do sieci {name}", name = name))?;
     let login = if login_field.email {
         hejka_theme::plugin::account_login(login)
     } else {
@@ -496,7 +505,7 @@ pub fn spawn(app: &AppHandle, acc: &Account, password: Secret) -> Result<(Handle
         }
         Err(e) => {
             plugins.set_runtime(&id, RunState::Error, &e.to_string());
-            Err(format!("Wtyczka „{name}”: {e}"))
+            Err(tr!("Wtyczka „{name}”: {error}", name = name, error = e))
         }
     }
 }
@@ -551,7 +560,7 @@ impl Owner {
             (None, Some(id)) if hejka_core::settings::is_valid_addon_id(&id) => {
                 Ok(Self::Plugin(id))
             }
-            _ => Err("Nieprawidłowe okno wtyczki".into()),
+            _ => Err(tr!("Nieprawidłowe okno wtyczki")),
         }
     }
 
@@ -645,7 +654,7 @@ pub fn dialog_set(
             (Some(v), None) if list.len() < MAX_DIALOGS => {
                 list.push((owner.clone(), plugin.to_owned(), v.clone()));
             }
-            (Some(_), None) => return Err("za dużo okien wtyczek naraz".into()),
+            (Some(_), None) => return Err(tr!("za dużo okien wtyczek naraz")),
             (None, Some(i)) => {
                 list.remove(i);
             }
@@ -677,7 +686,7 @@ fn open_dialog_window(app: &AppHandle, focus: bool) {
     tauri::async_runtime::spawn(async move {
         let win = crate::platform::Win {
             label: "plugin-dialog",
-            title: "Wtyczka",
+            title: &tr!("Wtyczka"),
             url: "plugin-dialog.html".into(),
             size: DIALOG_SIZE,
             min_size: DIALOG_SIZE,
@@ -817,7 +826,7 @@ fn reply_data(
     values: serde_json::Map<String, serde_json::Value>,
 ) -> Result<serde_json::Value, String> {
     if !hejka_wasm::session::DIALOG_BUTTONS.contains(&button) {
-        return Err("Nieznany przycisk".into());
+        return Err(tr!("Nieznany przycisk"));
     }
     if values.len() > hejka_wasm::session::DIALOG_MAX_FIELDS
         || values.iter().any(|(k, v)| {
@@ -826,7 +835,7 @@ fn reply_data(
                     .is_none_or(|s| s.chars().count() > hejka_wasm::session::DIALOG_FIELD_MAX)
         })
     {
-        return Err("Nieprawidłowe wartości pól".into());
+        return Err(tr!("Nieprawidłowe wartości pól"));
     }
     Ok(serde_json::json!({ "request": request, "button": button, "values": values }))
 }
@@ -927,7 +936,7 @@ pub fn view_set(
                 (list[i].window.clone(), again)
             }
             (Some(_), None) if list.len() >= MAX_VIEWS => {
-                return Err("za dużo widoków wtyczek naraz".into());
+                return Err(tr!("za dużo widoków wtyczek naraz"));
             }
             (Some(v), None) => {
                 let window;
@@ -962,7 +971,7 @@ pub fn view_set(
         let title = view
             .and_then(|v| v["title"].as_str())
             .filter(|t| window != VIEW_WINDOW && !t.is_empty())
-            .unwrap_or("Wtyczka")
+            .unwrap_or(&tr!("Wtyczka"))
             .to_owned();
         let (app, addon) = (app.clone(), addon.to_owned());
         tauri::async_runtime::spawn(async move {
@@ -1078,7 +1087,7 @@ pub fn plugin_view_event(
     // Od 0.9.15: pole z `send` zmienione w oknie (sesja sprawdza, czy pole ma `send`).
     if let Some(f) = field {
         if f.is_empty() || f.len() > 32 {
-            return Err("Nieprawidłowe działanie widoku".into());
+            return Err(tr!("Nieprawidłowe działanie widoku"));
         }
         data["field"] = serde_json::Value::String(f);
     }
@@ -1120,7 +1129,7 @@ fn view_event_data(
                     .is_none_or(|s| s.chars().count() > hejka_wasm::session::VIEW_FIELD_MAX)
         })
     {
-        return Err("Nieprawidłowe działanie widoku".into());
+        return Err(tr!("Nieprawidłowe działanie widoku"));
     }
     let mut d = serde_json::json!({ "view": view, "values": values });
     for (k, v) in [("block", block), ("item", item), ("action", action)] {
@@ -1137,7 +1146,7 @@ fn view_event_extra(
     menu: Option<u32>,
     order: Option<Vec<String>>,
 ) -> Result<(), String> {
-    let bad = || "Nieprawidłowe działanie widoku".to_string();
+    let bad = || tr!("Nieprawidłowe działanie widoku");
     if let Some(v) = value {
         if v.chars().count() > 16 {
             return Err(bad());
@@ -1170,7 +1179,7 @@ fn view_event_place(
     for (key, n) in [("tab", tab), ("section", section)] {
         if let Some(n) = n {
             if n >= 64 {
-                return Err("Nieprawidłowe działanie widoku".into());
+                return Err(tr!("Nieprawidłowe działanie widoku"));
             }
             data[key] = serde_json::json!(n);
         }

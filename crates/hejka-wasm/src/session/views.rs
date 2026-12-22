@@ -31,6 +31,7 @@
 //! (`ui-contract.json`) bloki, elementy list, wiersze i przyciski mają `part`, `state` i `vars`, a bloki
 //! i elementy list – `hook` (szablon ze skórki albo wtyczki) ze znacznikami `markers`.
 
+use hejka_core::tr;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -161,12 +162,12 @@ pub fn view_file(data: &Value) -> Result<Value, String> {
 }
 
 fn checked_file(data: &Value, max: usize) -> Result<(Value, FileKind), String> {
-    let too_big = || format!("Plik jest za duży (najwięcej {} KiB)", max / 1024);
+    let too_big = || tr!("Plik jest za duży (najwięcej {max} KiB)", max = max / 1024);
     let b64 = data.get("data").and_then(Value::as_str).unwrap_or_default();
     if b64.len() > max / 3 * 4 + 8 {
         return Err(too_big());
     }
-    let bytes = B64.decode(b64).map_err(|_| "Nieczytelny plik")?;
+    let bytes = B64.decode(b64).map_err(|_| tr!("Nieczytelny plik"))?;
     if bytes.len() > max {
         return Err(too_big());
     }
@@ -181,7 +182,11 @@ fn checked_file(data: &Value, max: usize) -> Result<(Value, FileKind), String> {
             (k.mime(), FileKind::Image)
         }
         (_, Some(k @ (AudioKind::Ogg | AudioKind::Mp3))) => (k.mime(), FileKind::Audio),
-        _ => return Err("Nieobsługiwany rodzaj pliku (PNG, JPEG, GIF, WebP, OGG, MP3)".into()),
+        _ => {
+            return Err(tr!(
+                "Nieobsługiwany rodzaj pliku (PNG, JPEG, GIF, WebP, OGG, MP3)"
+            ));
+        }
     };
     Ok((
         json!({ "name": name, "type": mime, "data": B64.encode(&bytes) }),
@@ -1629,7 +1634,7 @@ impl ViewSet {
             return Ok(None);
         }
         let args = json!({ "view": id, "title": title, "window": window,
-            "blocks": [{ "kind": "text", "id": "czekaj", "text": "Wczytywanie…", "busy": "wait" }] });
+            "blocks": [{ "kind": "text", "id": "czekaj", "text": tr!("Wczytywanie…"), "busy": "wait" }] });
         self.action("view-open", &args, show)
     }
 

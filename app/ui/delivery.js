@@ -36,7 +36,7 @@ async function render() {
   $("#delivery-next").disabled = view.i === view.target.files.length - 1;
   $("#delivery-name").textContent = f.name;
   $("#delivery-info").textContent = many
-    ? `${size(f.size)} · plik ${view.i + 1} z ${view.target.files.length}`
+    ? tr("{size} · plik {number} z {total}", { size: size(f.size), number: view.i + 1, total: view.target.files.length })
     : size(f.size);
   $("#delivery-icon").textContent = f.image ? "🖼" : "📄";
   // Formy, które konto przyjmuje (sieć z wtyczki – bez URL, obrazki i pliki według jej funkcji).
@@ -146,18 +146,18 @@ function renderBar() {
   const urlDisabled = f ? (!info.url || noBuiltIn) : false;
   const directHidden = f ? !info.direct : false;
   draw(html`
-    <span>Wyślij jako:</span>
-    <button type="button" class="button" id="as-image" ?disabled=${imgDisabled} @click=${() => send("image")}>Obrazek</button>
-    <button type="button" class="button" id="as-file" ?disabled=${fileDisabled} @click=${() => send("file")}>Plik</button>
+    <span>${tr("Wyślij jako:")}</span>
+    <button type="button" class="button" id="as-image" ?disabled=${imgDisabled} @click=${() => send("image")}>${tr("Obrazek")}</button>
+    <button type="button" class="button" id="as-file" ?disabled=${fileDisabled} @click=${() => send("file")}>${tr("Plik")}</button>
     <button type="button" class="button" id="as-url" ?disabled=${urlDisabled} @click=${() => send("url")}>URL</button>
     <button type="button" class="button" id="as-direct" ?hidden=${directHidden}
-      title="Bezpośrednio do rozmówcy, bez serwera plików (rozmówca musi być połączony)"
-      @click=${() => send("direct")}>Bezpośrednio</button>
+      title=${tr("Bezpośrednio do rozmówcy, bez serwera plików (rozmówca musi być połączony)")}
+      @click=${() => send("direct")}>${tr("Bezpośrednio")}</button>
     ${repeat(view.forms, (p) => p.plugin, (p, i) => html`<button type="button" class="button delivery-plugin"
       id=${`as-plugin-${i}`} title=${p.description || p.label}
       @click=${() => send({ plugin: p.plugin })}>${p.label}</button>`)}
     <span class="spacer"></span>
-    <button type="button" class="button" id="delivery-cancel" @click=${cancel}>Anuluj</button>
+    <button type="button" class="button" id="delivery-cancel" @click=${cancel}>${tr("Anuluj")}</button>
   `, $("#delivery-bar"));
 }
 renderBar();
@@ -168,17 +168,17 @@ renderBar();
 /** Odświeża wiersze form doręczenia (po `render`); null – bez układu telefonu. */
 let deliveryForms = null;
 const DELIVERY_FORMS = [
-  ["image", "#as-image", "Obrazek", "Podgląd w rozmowie", "avatar"],
-  ["file", "#as-file", "Plik", "Do pobrania przez rozmówcę", "save"],
-  ["url", "#as-url", "Odnośnik (URL)", "Adres pliku na serwerze w treści wiadomości", "link"],
-  ["direct", "#as-direct", "Bezpośrednio", "Do rozmówcy bez serwera plików – musi być połączony", "transfers"],
+  ["image", "#as-image", tr("Obrazek"), tr("Podgląd w rozmowie"), "avatar"],
+  ["file", "#as-file", tr("Plik"), tr("Do pobrania przez rozmówcę"), "save"],
+  ["url", "#as-url", tr("Odnośnik (URL)"), tr("Adres pliku na serwerze w treści wiadomości"), "link"],
+  ["direct", "#as-direct", tr("Bezpośrednio"), tr("Do rozmówcy bez serwera plików – musi być połączony"), "transfers"],
 ];
 function mobileLayout() {
   const v = Hejka.m.view({ onClose: cancel });
-  const forms = Hejka.m.list({ label: "Wyślij jako", row: ([kind, sel, title, sub, icon]) => ({ title, sub, icon,
+  const forms = Hejka.m.list({ label: tr("Wyślij jako"), row: ([kind, sel, title, sub, icon]) => ({ title, sub, icon,
     disabled: $(sel).disabled, open: () => send(kind) }) });
-  v.push({ title: "Wyślij jako", body: [$("#delivery-warn"), $("#delivery-preview"), $("#delivery-file"),
-    h("h2", { class: "m-section" }, "Wyślij jako"), forms.el] });
+  v.push({ title: tr("Wyślij jako"), body: [$("#delivery-warn"), $("#delivery-preview"), $("#delivery-file"),
+    h("h2", { class: "m-section" }, tr("Wyślij jako")), forms.el] });
   // Wstecz systemu na dnie – jak „‹”: Anuluj (pliki przygotowane do wysyłki są usuwane).
   Hejka.onBack(() => { if (v.depth() > 1) return false; cancel(); return true; });
   deliveryForms = () => forms.update(DELIVERY_FORMS.concat(pluginForms()).filter(([, sel]) => !$(sel).hidden));
@@ -188,7 +188,7 @@ Hejka.m.whenActive(mobileLayout);
 
 /** Wiersze form wtyczek dla układu telefonu (jak DELIVERY_FORMS). */
 function pluginForms() {
-  return view.forms.map((f, i) => [{ plugin: f.plugin }, `#as-plugin-${i}`, f.label, f.description || "Forma doręczenia wtyczki", "transfers"]);
+  return view.forms.map((f, i) => [{ plugin: f.plugin }, `#as-plugin-${i}`, f.label, f.description || tr("Forma doręczenia wtyczki"), "transfers"]);
 }
 
 async function load() {

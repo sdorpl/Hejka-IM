@@ -8,6 +8,7 @@
 //! znanego UID, najwyżej [`MAX_MAIL`] naraz; hasło nie trafia do błędów ani logów; bez szyfrowania
 //! – tylko serwer na tym komputerze (testy), inaczej TLS albo STARTTLS.
 
+use hejka_core::tr;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -94,8 +95,7 @@ fn https(url: &str) -> String {
 
 /// Rozbiór kanału RSS, Atom albo JSON Feed.
 pub fn parse_feed(data: &[u8]) -> Result<Feed, String> {
-    let f =
-        feed_rs::parser::parse(data).map_err(|_| "To nie jest kanał RSS ani Atom".to_owned())?;
+    let f = feed_rs::parser::parse(data).map_err(|_| tr!("To nie jest kanał RSS ani Atom"))?;
     let title = f
         .title
         .as_ref()
@@ -194,7 +194,7 @@ fn tls() -> Result<TlsConnector, String> {
     let mut roots = RootCertStore::empty();
     roots.add_parsable_certificates(rustls_native_certs::load_native_certs().certs);
     if roots.is_empty() {
-        return Err("Brak certyfikatów systemu".into());
+        return Err(tr!("Brak certyfikatów systemu"));
     }
     let config = ClientConfig::builder()
         .with_root_certificates(roots)
@@ -215,9 +215,9 @@ fn header(raw: Option<&[u8]>, max: usize) -> String {
 fn imap_error(e: async_imap::error::Error) -> String {
     match e {
         async_imap::error::Error::No(_) | async_imap::error::Error::Bad(_) => {
-            "Serwer pocztowy odrzucił twój login lub hasło.".into()
+            tr!("Serwer pocztowy odrzucił twój login lub hasło.")
         }
-        e => format!("Błąd połączenia z serwerem pocztowym: {e}"),
+        e => tr!("Błąd połączenia z serwerem pocztowym: {error}", error = e),
     }
 }
 
@@ -226,29 +226,30 @@ fn imap_error(e: async_imap::error::Error) -> String {
 pub async fn check_mail(m: &Mailbox, last: Option<(u32, u32)>) -> Result<MailCheck, String> {
     tokio::time::timeout(MAIL_TIMEOUT, check_mail_inner(m, last))
         .await
-        .map_err(|_| "Serwer pocztowy nie odpowiada (limit czasu)".to_owned())?
+        .map_err(|_| tr!("Serwer pocztowy nie odpowiada (limit czasu)"))?
 }
 
 async fn check_mail_inner(m: &Mailbox, last: Option<(u32, u32)>) -> Result<MailCheck, String> {
     if m.host.is_empty() || m.host.len() > 253 || m.port == 0 || m.user.is_empty() {
-        return Err("Proszę wypełnić cały formularz – wszystkie pola są wymagane.".into());
+        return Err(tr!(
+            "Proszę wypełnić cały formularz – wszystkie pola są wymagane."
+        ));
     }
     let tcp = TcpStream::connect((m.host.as_str(), m.port))
         .await
-        .map_err(|e| format!("Błąd połączenia z serwerem pocztowym: {e}"))?;
+        .map_err(|e| tr!("Błąd połączenia z serwerem pocztowym: {error}", error = e))?;
     let local = tcp
         .peer_addr()
         .map(|a| http::is_local(a.ip()))
         .unwrap_or(false);
-    let name = || {
-        ServerName::try_from(m.host.clone()).map_err(|_| "Nieprawidłowy adres serwera".to_owned())
-    };
+    let name =
+        || ServerName::try_from(m.host.clone()).map_err(|_| tr!("Nieprawidłowy adres serwera"));
     let stream: Box<dyn Io> = if m.tls {
         Box::new(
             tls()?
                 .connect(name()?, tcp)
                 .await
-                .map_err(|e| format!("Błąd połączenia szyfrowanego: {e}"))?,
+                .map_err(|e| tr!("Błąd połączenia szyfrowanego: {error}", error = e))?,
         )
     } else {
         // STARTTLS: powitanie, polecenie, potem TLS na tym samym połączeniu.
@@ -256,8 +257,8 @@ async fn check_mail_inner(m: &Mailbox, last: Option<(u32, u32)>) -> Result<MailC
         client
             .read_response()
             .await
-            .map_err(|e| format!("Błąd połączenia z serwerem pocztowym: {e}"))?
-            .ok_or("Serwer pocztowy zamknął połączenie")?;
+            .map_err(|e| tr!("Błąd połączenia z serwerem pocztowym: {error}", error = e))?
+            .ok_or_else(|| tr!("Serwer pocztowy zamknął połączenie"))?;
         let starttls = client.run_command_and_check_ok("STARTTLS", None).await;
         match starttls {
             Ok(()) => {
@@ -266,17 +267,16 @@ async fn check_mail_inner(m: &Mailbox, last: Option<(u32, u32)>) -> Result<MailC
                     tls()?
                         .connect(name()?, tcp)
                         .await
-                        .map_err(|e| format!("Błąd połączenia szyfrowanego: {e}"))?,
+                        .map_err(|e| tr!("Błąd połączenia szyfrowanego: {error}", error = e))?,
                 )
             }
             Err(_) if m.allow_plain_local && local => {
                 return session_check(client_plain(client.into_inner()), m, last, false).await;
             }
             Err(_) => {
-                return Err(
+                return Err(tr!(
                     "Serwer pocztowy nie obsługuje szyfrowania (STARTTLS) – zaznacz SSL/TLS albo zmień port"
-                        .into(),
-                );
+                ));
             }
         }
     };
@@ -297,8 +297,8 @@ async fn session_check(
         client
             .read_response()
             .await
-            .map_err(|e| format!("Błąd połączenia z serwerem pocztowym: {e}"))?
-            .ok_or("Serwer pocztowy zamknął połączenie")?;
+            .map_err(|e| tr!("Błąd połączenia z serwerem pocztowym: {error}", error = e))?
+            .ok_or_else(|| tr!("Serwer pocztowy zamknął połączenie"))?;
     }
     let mut session = client
         .login(&m.user, m.password.expose())
@@ -352,7 +352,7 @@ async fn session_check(
                 uid,
                 from,
                 subject: if subject.is_empty() {
-                    "(bez tematu)".into()
+                    tr!("(bez tematu)")
                 } else {
                     subject
                 },

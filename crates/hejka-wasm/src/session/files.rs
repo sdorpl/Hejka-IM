@@ -11,6 +11,7 @@
 //! do [`MAX_TRANSFERS`] naraz, rozmiar do [`MAX_FILE`], porcje tylko w przyjętym transferze i nie
 //! ponad zgłoszony rozmiar, `file-done` odbioru – tylko po wszystkich bajtach.
 
+use hejka_core::tr;
 use std::collections::HashMap;
 
 use base64::Engine;
@@ -76,7 +77,7 @@ impl Session {
         self.cfg
             .host
             .clone()
-            .ok_or_else(|| "pliki niedostępne".into())
+            .ok_or_else(|| tr!("pliki niedostępne"))
     }
 
     /// Koniec transferu po stronie programu (plik gotowy, błąd, przerwanie).
@@ -108,7 +109,7 @@ impl Session {
     pub(super) fn files_closed(&mut self) {
         let ids: Vec<u32> = self.transfers.keys().copied().collect();
         for id in ids {
-            self.file_end(id, Err("konto rozłączone".into()));
+            self.file_end(id, Err(tr!("konto rozłączone")));
         }
     }
 
@@ -120,20 +121,20 @@ impl Session {
         data: &Value,
     ) -> Result<Option<Value>, String> {
         if !self.files_on() {
-            return Err(format!("Sieć {} nie obsługuje plików", self.cfg.name));
+            return Err(tr!("Sieć {net} nie obsługuje plików", net = self.cfg.name));
         }
-        let id = u32_arg(data, "transfer").ok_or("brak „transfer”")?;
+        let id = u32_arg(data, "transfer").ok_or_else(|| tr!("brak „transfer”"))?;
         match name {
             "file-answer" => {
                 let accept = data
                     .get("accept")
                     .and_then(Value::as_bool)
-                    .ok_or("brak „accept”")?;
+                    .ok_or_else(|| tr!("brak „accept”"))?;
                 let t = self
                     .transfers
                     .get_mut(&id)
                     .filter(|t| t.incoming && !t.accepted)
-                    .ok_or("nie ma takiego pliku czekającego na odpowiedź")?;
+                    .ok_or_else(|| tr!("nie ma takiego pliku czekającego na odpowiedź"))?;
                 if accept {
                     t.accepted = true;
                     Ok(Some(self.event("file-accept", json!({ "transfer": id }))))
@@ -144,20 +145,20 @@ impl Session {
             }
             "file-send" => {
                 if id < OUT_BASE {
-                    return Err("numer transferu programu poniżej OUT_BASE".into());
+                    return Err(tr!("numer transferu programu poniżej OUT_BASE"));
                 }
                 if self.transfers.contains_key(&id) {
-                    return Err(format!("transfer {id} już trwa"));
+                    return Err(tr!("transfer {id} już trwa", id = id));
                 }
                 if self.transfers.len() >= MAX_TRANSFERS {
-                    return Err(format!("Najwięcej {MAX_TRANSFERS} transferów naraz"));
+                    return Err(tr!("Najwięcej {max} transferów naraz", max = MAX_TRANSFERS));
                 }
                 // Kontakt (`to`) albo konferencja, w której sesja jest (`room`, od 0.9.4).
                 let (key, to) = data
                     .get("to")
                     .and_then(Value::as_str)
                     .and_then(|j| self.send_target(j))
-                    .ok_or("Nieprawidłowy adres odbiorcy pliku")?;
+                    .ok_or_else(|| tr!("Nieprawidłowy adres odbiorcy pliku"))?;
                 let name = data
                     .get("name")
                     .and_then(Value::as_str)
@@ -167,7 +168,7 @@ impl Session {
                     .get("size")
                     .and_then(Value::as_u64)
                     .filter(|s| (1..=MAX_FILE).contains(s))
-                    .ok_or("zły rozmiar pliku")?;
+                    .ok_or_else(|| tr!("zły rozmiar pliku"))?;
                 self.transfers.insert(
                     id,
                     Transfer {
@@ -192,7 +193,7 @@ impl Session {
                 self.file_end(id, Err("przerwany".into()));
                 Ok(Some(self.event("file-cancel", json!({ "transfer": id }))))
             }
-            _ => Err(format!("nieznane polecenie „{name}”")),
+            _ => Err(tr!("nieznane polecenie „{name}”", name = name)),
         }
     }
 
@@ -253,7 +254,7 @@ impl Session {
                     .filter(|d| d.len() <= CHUNK)
                     .ok_or_else(|| format!("zły „data” (base64, do {CHUNK} bajtów)"))?;
                 if t.done + data.len() as u64 > t.size {
-                    self.file_end(id, Err("więcej danych niż zgłoszony rozmiar".into()));
+                    self.file_end(id, Err(tr!("więcej danych niż zgłoszony rozmiar")));
                     let ev = self.event("file-cancel", json!({ "transfer": id }));
                     self.queue.push_back(ev);
                     return Err("dane ponad rozmiar pliku".into());
@@ -307,7 +308,7 @@ impl Session {
             "file-done" => {
                 let t = self.transfers.get(&id).ok_or("nie ma takiego transferu")?;
                 if t.incoming && (!t.accepted || t.done != t.size) {
-                    self.file_end(id, Err("plik niepełny".into()));
+                    self.file_end(id, Err(tr!("plik niepełny")));
                     return Err("file-done przed wszystkimi danymi".into());
                 }
                 self.file_end(id, Ok(()));
@@ -320,7 +321,7 @@ impl Session {
                 self.file_end(
                     id,
                     Err(if text.is_empty() {
-                        "błąd sieci".into()
+                        tr!("błąd sieci")
                     } else {
                         text
                     }),

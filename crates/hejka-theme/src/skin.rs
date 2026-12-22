@@ -5,6 +5,7 @@
 //! `url(`), adresy `url()` tylko do obrazków z katalogu skórki – zamieniane na `data:`.
 //! Zewnętrzne adresy są odrzucane (dodatkowo blokuje je polityka CSP okien).
 
+use hejka_core::tr;
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
@@ -54,9 +55,9 @@ impl Suggests {
     fn check(self) -> Result<Self, Error> {
         for id in [&self.emoticons, &self.sounds].into_iter().flatten() {
             if !crate::is_valid_id(id) {
-                return Err(Error::Package(format!(
-                    "polecany zestaw: zły identyfikator „{}”",
-                    crate::clean_text(id, 64, false)
+                return Err(Error::Package(tr!(
+                    "polecany zestaw: zły identyfikator „{id}”",
+                    id = crate::clean_text(id, 64, false)
                 )));
             }
         }
@@ -176,17 +177,23 @@ fn preview_mime(data: &[u8]) -> Option<&'static str> {
 
 /// Zrzut podglądu jako adres `data:` (sprawdzony: sygnatura obrazka, limit rozmiaru).
 pub(crate) fn preview(files: &dyn Files, path: &str) -> Result<String, Error> {
-    picture(files, path, "zrzut podglądu")
+    picture(files, path, &tr!("zrzut podglądu"))
 }
 
 /// Obrazek z paczki (PNG, JPEG, WebP do `MAX_PREVIEW`) jako adres `data:`; `what` – do komunikatu.
 pub(crate) fn picture(files: &dyn Files, path: &str, what: &str) -> Result<String, Error> {
-    let data = files
-        .read(path, MAX_PREVIEW)
-        .ok_or_else(|| Error::Package(format!("brak pliku ({what}) {path} albo jest za duży")))?;
+    let data = files.read(path, MAX_PREVIEW).ok_or_else(|| {
+        Error::Package(tr!(
+            "brak pliku ({what}) {path} albo jest za duży",
+            what = what,
+            path = path
+        ))
+    })?;
     let mime = preview_mime(&data).ok_or_else(|| {
-        Error::Package(format!(
-            "{what} {path} nie jest obrazkiem PNG, JPEG ani WebP"
+        Error::Package(tr!(
+            "{what} {path} nie jest obrazkiem PNG, JPEG ani WebP",
+            what = what,
+            path = path
         ))
     })?;
     Ok(data_uri(mime, &data))
@@ -261,11 +268,14 @@ impl IconLoad<'_> {
             return Ok(None);
         };
         if data.len() > max {
-            return Err(Error::Package(format!("ikona {path} jest za duża")));
+            return Err(Error::Package(tr!(
+                "ikona {path} jest za duża",
+                path = path
+            )));
         }
         *self.images += data.len();
         if *self.images > MAX_IMAGES_TOTAL {
-            return Err(Error::Package("obrazki skórki są za duże".into()));
+            return Err(Error::Package(tr!("obrazki skórki są za duże")));
         }
         Ok(Some(data))
     }
@@ -276,7 +286,7 @@ impl IconLoad<'_> {
             return Ok(None);
         };
         let icon = crate::icons::check_skin_icon(path, &data, addon)
-            .map_err(|e| Error::Package(format!("ikona {e}")))?;
+            .map_err(|e| Error::Package(tr!("ikona {error}", error = e)))?;
         let uri = data_uri(icon.mime, &data);
         if let Some(still) = icon.still {
             self.stills
@@ -322,17 +332,20 @@ impl IconLoad<'_> {
             }
         }
         if keys.len() > crate::icons::MAX_ADDON_DIRS {
-            return Err(Error::Package(format!(
-                "zestaw ikon {dir}: ikony dla ponad {} dodatków",
-                crate::icons::MAX_ADDON_DIRS
+            return Err(Error::Package(tr!(
+                "zestaw ikon {dir}: ikony dla ponad {max} dodatków",
+                dir = dir,
+                max = crate::icons::MAX_ADDON_DIRS
             )));
         }
         let mut out = AddonIcons::new();
         for (id, keys) in keys {
             if keys.len() > crate::icons::MAX_ADDON_ICONS {
-                return Err(Error::Package(format!(
-                    "zestaw ikon {dir}/{id}: ponad {} ikon",
-                    crate::icons::MAX_ADDON_ICONS
+                return Err(Error::Package(tr!(
+                    "zestaw ikon {dir}/{id}: ponad {max} ikon",
+                    dir = dir,
+                    id = id,
+                    max = crate::icons::MAX_ADDON_ICONS
                 )));
             }
             for key in keys {
@@ -430,34 +443,38 @@ fn load_with(m: &Manifest, files: &dyn Files, strict: bool) -> Result<Style, Err
     let section: Section = serde_json::from_value(
         m.section("skin")
             .cloned()
-            .ok_or_else(|| Error::Package("skórka bez części „skin”".into()))?,
+            .ok_or_else(|| Error::Package(tr!("skórka bez części „skin”")))?,
     )
-    .map_err(|e| Error::Package(format!("część „skin”: {e}")))?;
+    .map_err(|e| Error::Package(tr!("część „skin”: {error}", error = e)))?;
     let contract = section.contract.unwrap_or(1);
     if contract == 0 {
-        return Err(Error::Package("niedozwolona wersja kontraktu 0".into()));
+        return Err(Error::Package(tr!("niedozwolona wersja kontraktu 0")));
     }
     if contract > crate::contract::VERSION {
-        return Err(Error::Package(format!(
-            "skórka wymaga nowszej wersji programu (kontrakt skórek {contract}, program obsługuje do {})",
-            crate::contract::VERSION
+        return Err(Error::Package(tr!(
+            "skórka wymaga nowszej wersji programu (kontrakt skórek {contract}, program obsługuje do {known})",
+            contract = contract,
+            known = crate::contract::VERSION
         )));
     }
     if section.variables.len() > MAX_VARIABLES {
-        return Err(Error::Package(format!(
-            "za dużo zmiennych (najwięcej {MAX_VARIABLES})"
+        return Err(Error::Package(tr!(
+            "za dużo zmiennych (najwięcej {max})",
+            max = MAX_VARIABLES
         )));
     }
     let mut variables = Vec::with_capacity(section.variables.len());
     for (name, value) in section.variables {
         if !is_valid_variable(&name) {
-            return Err(Error::Package(format!(
-                "niedozwolona nazwa zmiennej „{name}” (tylko --hk-…)"
+            return Err(Error::Package(tr!(
+                "niedozwolona nazwa zmiennej „{name}” (tylko --hk-…)",
+                name = name
             )));
         }
         if !is_valid_value(&value) {
-            return Err(Error::Package(format!(
-                "niedozwolona wartość zmiennej {name}"
+            return Err(Error::Package(tr!(
+                "niedozwolona wartość zmiennej {name}",
+                name = name
             )));
         }
         variables.push((name, value.trim().to_owned()));
@@ -465,39 +482,43 @@ fn load_with(m: &Manifest, files: &dyn Files, strict: bool) -> Result<Style, Err
     let mut images = 0usize;
     let css = match section.stylesheet {
         Some(path) => {
-            let path = clean_path(&path)
-                .ok_or_else(|| Error::Package(format!("niedozwolona ścieżka arkusza {path}")))?;
-            let bytes = files
-                .read(&path, MAX_CSS)
-                .ok_or_else(|| Error::Package(format!("brak arkusza {path} albo jest za duży")))?;
+            let path = clean_path(&path).ok_or_else(|| {
+                Error::Package(tr!("niedozwolona ścieżka arkusza {path}", path = path))
+            })?;
+            let bytes = files.read(&path, MAX_CSS).ok_or_else(|| {
+                Error::Package(tr!("brak arkusza {path} albo jest za duży", path = path))
+            })?;
             let text = String::from_utf8(bytes)
-                .map_err(|_| Error::Package(format!("arkusz {path} nie jest w UTF-8")))?;
+                .map_err(|_| Error::Package(tr!("arkusz {path} nie jest w UTF-8", path = path)))?;
             let dir = path.rsplit_once('/').map(|(d, _)| d).unwrap_or("");
             process_css(&text, dir, files, &mut images)?
         }
         None => String::new(),
     };
     if section.templates.len() > MAX_TEMPLATES {
-        return Err(Error::Package(format!(
-            "za dużo szablonów (najwięcej {MAX_TEMPLATES})"
+        return Err(Error::Package(tr!(
+            "za dużo szablonów (najwięcej {max})",
+            max = MAX_TEMPLATES
         )));
     }
     let mut templates = BTreeMap::new();
     let mut template_errors = Vec::new();
     for (name, path) in &section.templates {
         let Some(spec) = crate::contract::contract().templates.get(name) else {
-            return Err(Error::Package(format!(
-                "nieznany szablon „{name}” (spis szablonów – kontrakt skórek w DODATKI.md)"
+            return Err(Error::Package(tr!(
+                "nieznany szablon „{name}” (spis szablonów – kontrakt skórek w DODATKI.md)",
+                name = name
             )));
         };
         let result = clean_path(path)
-            .ok_or_else(|| Error::Package(format!("niedozwolona ścieżka szablonu {path}")))
+            .ok_or_else(|| Error::Package(tr!("niedozwolona ścieżka szablonu {path}", path = path)))
             .and_then(|path| {
                 let bytes = files.read(&path, template::MAX_BYTES).ok_or_else(|| {
-                    Error::Package(format!("brak szablonu {path} albo jest za duży"))
+                    Error::Package(tr!("brak szablonu {path} albo jest za duży", path = path))
                 })?;
-                let text = String::from_utf8(bytes)
-                    .map_err(|_| Error::Package(format!("szablon {path} nie jest w UTF-8")))?;
+                let text = String::from_utf8(bytes).map_err(|_| {
+                    Error::Package(tr!("szablon {path} nie jest w UTF-8", path = path))
+                })?;
                 let dir = path.rsplit_once('/').map(|(d, _)| d).unwrap_or("");
                 template::parse(&path, &text, spec, files, dir, &mut images)
             });
@@ -512,12 +533,14 @@ fn load_with(m: &Manifest, files: &dyn Files, strict: bool) -> Result<Style, Err
     let mut previews = BTreeMap::new();
     for (kind, path) in section.preview {
         if !PREVIEW_KINDS.contains(&kind.as_str()) {
-            return Err(Error::Package(format!(
-                "nieznany rodzaj podglądu „{kind}” (dozwolone: list, chat)"
+            return Err(Error::Package(tr!(
+                "nieznany rodzaj podglądu „{kind}” (dozwolone: list, chat)",
+                kind = kind
             )));
         }
-        let path = clean_path(&path)
-            .ok_or_else(|| Error::Package(format!("niedozwolona ścieżka podglądu {path}")))?;
+        let path = clean_path(&path).ok_or_else(|| {
+            Error::Package(tr!("niedozwolona ścieżka podglądu {path}", path = path))
+        })?;
         // Instalacja sprawdza plik; skórka na dysku – zrzut sprawdza dopiero odczyt podglądu.
         if strict {
             preview(files, &path)?;
@@ -536,8 +559,9 @@ fn load_with(m: &Manifest, files: &dyn Files, strict: bool) -> Result<Style, Err
     // `icons` nadpisuje pojedyncze, brakujące – z zestawu skórki domyślnej (wbudowanego). Podkatalogi
     // z identyfikatorem dodatku – ikony tego dodatku; `app.png`, `tray.png` – ikona okien i zasobnika.
     if let Some(dir) = &section.icon_set {
-        let dir = clean_path(dir.trim_end_matches('/'))
-            .ok_or_else(|| Error::Package(format!("niedozwolony katalog zestawu ikon {dir}")))?;
+        let dir = clean_path(dir.trim_end_matches('/')).ok_or_else(|| {
+            Error::Package(tr!("niedozwolony katalog zestawu ikon {dir}", dir = dir))
+        })?;
         for name in crate::contract::contract().icons.keys() {
             if let Some(uri) = load.first(&format!("{dir}/{name}"), false)? {
                 icons.insert(name.clone(), uri);
@@ -549,39 +573,40 @@ fn load_with(m: &Manifest, files: &dyn Files, strict: bool) -> Result<Style, Err
             tray: load.system(&format!("{dir}/tray.png"))?,
         };
         if icons.is_empty() && addon_icons.is_empty() && system_icons == SystemIcons::default() {
-            return Err(Error::Package(format!(
+            return Err(Error::Package(tr!(
                 "zestaw ikon {dir} nie ma żadnej ikony (pliki <nazwa ze spisu>.svg, .png albo .gif, \
-                 podkatalogi dodatków, app.png, tray.png)"
+                 podkatalogi dodatków, app.png, tray.png)",
+                dir = dir
             )));
         }
     }
     for (name, path) in &section.icons {
         if !crate::contract::contract().icons.contains_key(name) {
-            return Err(Error::Package(format!(
-                "nieznana ikona „{name}” (spis ikon – kontrakt skórek w DODATKI.md)"
+            return Err(Error::Package(tr!(
+                "nieznana ikona „{name}” (spis ikon – kontrakt skórek w DODATKI.md)",
+                name = name
             )));
         }
         let path = clean_path(path)
-            .ok_or_else(|| Error::Package(format!("niedozwolona ścieżka ikony {path}")))?;
+            .ok_or_else(|| Error::Package(tr!("niedozwolona ścieżka ikony {path}", path = path)))?;
         let uri = load
             .uri(&path, false)?
-            .ok_or_else(|| Error::Package(format!("brak ikony {path}")))?;
+            .ok_or_else(|| Error::Package(tr!("brak ikony {path}", path = path)))?;
         icons.insert(name.clone(), uri);
     }
     let stills = load.stills;
     // Dźwięki skórki: przy instalacji sprawdzone całe, na dysku – dopiero przy odczycie.
-    let sound_set =
-        match &section.sound_set {
-            Some(dir) => {
-                if strict {
-                    crate::sounds::load_dir(files, dir)?;
-                }
-                Some(clean_path(dir.trim_end_matches('/')).ok_or_else(|| {
-                    Error::Package(format!("niedozwolony katalog dźwięków {dir}"))
-                })?)
+    let sound_set = match &section.sound_set {
+        Some(dir) => {
+            if strict {
+                crate::sounds::load_dir(files, dir)?;
             }
-            None => None,
-        };
+            Some(clean_path(dir.trim_end_matches('/')).ok_or_else(|| {
+                Error::Package(tr!("niedozwolony katalog dźwięków {dir}", dir = dir))
+            })?)
+        }
+        None => None,
+    };
     // Uszkodzona część dla okien wtyczek nie psuje zainstalowanej skórki.
     let plugins = match crate::plugin_ui::load_skin(m, files, &mut images) {
         Ok(p) => p,
@@ -599,27 +624,28 @@ fn load_with(m: &Manifest, files: &dyn Files, strict: bool) -> Result<Style, Err
         && system_icons == SystemIcons::default()
         && plugins.is_empty()
     {
-        return Err(Error::Package(
-            "skórka nie ma zmiennych, arkusza, szablonów ani ikon".into(),
-        ));
+        return Err(Error::Package(tr!(
+            "skórka nie ma zmiennych, arkusza, szablonów ani ikon"
+        )));
     }
     let frame = section.frame.unwrap_or(false);
     let frame_transparent = section.frame_transparent.unwrap_or(false);
     if frame_transparent && !frame {
-        return Err(Error::Package(
-            "„frame_transparent” działa tylko z własną ramką („frame”: true)".into(),
-        ));
+        return Err(Error::Package(tr!(
+            "„frame_transparent” działa tylko z własną ramką („frame”: true)"
+        )));
     }
     let frame_shadow = section.frame_shadow.unwrap_or(0);
     if frame_shadow > MAX_FRAME_SHADOW {
-        return Err(Error::Package(format!(
-            "„frame_shadow” – najwyżej {MAX_FRAME_SHADOW} px"
+        return Err(Error::Package(tr!(
+            "„frame_shadow” – najwyżej {max} px",
+            max = MAX_FRAME_SHADOW
         )));
     }
     if frame_shadow > 0 && !frame_transparent {
-        return Err(Error::Package(
-            "„frame_shadow” działa tylko z przezroczystą ramką („frame_transparent”: true)".into(),
-        ));
+        return Err(Error::Package(tr!(
+            "„frame_shadow” działa tylko z przezroczystą ramką („frame_transparent”: true)"
+        )));
     }
     let options = crate::skin_options::parse(section.options)?;
     let suggests = section.suggests.check()?;
@@ -664,15 +690,15 @@ pub(crate) fn process_css(
     let css = stripped.as_str();
     let lower = css.to_ascii_lowercase();
     if lower.contains("@import") {
-        return Err(Error::Package("arkusz nie może używać @import".into()));
+        return Err(Error::Package(tr!("arkusz nie może używać @import")));
     }
     if css.contains('\\') {
-        return Err(Error::Package(
-            "arkusz nie może zawierać znaku „\\” (zamiast sekwencji wpisz sam znak)".into(),
-        ));
+        return Err(Error::Package(tr!(
+            "arkusz nie może zawierać znaku „\\” (zamiast sekwencji wpisz sam znak)"
+        )));
     }
     if css.contains('\0') {
-        return Err(Error::Package("arkusz zawiera znak NUL".into()));
+        return Err(Error::Package(tr!("arkusz zawiera znak NUL")));
     }
     let mut out = String::with_capacity(css.len());
     let mut rest = css;
@@ -681,14 +707,14 @@ pub(crate) fn process_css(
         let after = &rest[at + 4..];
         let end = after
             .find(')')
-            .ok_or_else(|| Error::Package("niezamknięte url( w arkuszu".into()))?;
+            .ok_or_else(|| Error::Package(tr!("niezamknięte url( w arkuszu")))?;
         let arg = after[..end]
             .trim()
             .trim_matches(|c| c == '"' || c == '\'')
             .trim();
         let uri = if arg.to_ascii_lowercase().starts_with("data:image/") {
             if arg.len() > MAX_IMAGE * 2 {
-                return Err(Error::Package("za duży obrazek data: w arkuszu".into()));
+                return Err(Error::Package(tr!("za duży obrazek data: w arkuszu")));
             }
             *total += arg.len();
             arg.to_owned()
@@ -701,21 +727,22 @@ pub(crate) fn process_css(
             let path = clean_path(&rel)
                 .filter(|_| !arg.contains(':'))
                 .ok_or_else(|| {
-                    Error::Package(format!(
-                        "adres „{arg}” w arkuszu – dozwolone tylko obrazki z katalogu skórki"
+                    Error::Package(tr!(
+                        "adres „{arg}” w arkuszu – dozwolone tylko obrazki z katalogu skórki",
+                        arg = arg
                     ))
                 })?;
             let mime = mime(&path)
                 .filter(|m| m.starts_with("image/"))
-                .ok_or_else(|| Error::Package(format!("{path} nie jest obrazkiem")))?;
-            let data = files
-                .read(&path, MAX_IMAGE)
-                .ok_or_else(|| Error::Package(format!("brak obrazka {path} albo jest za duży")))?;
+                .ok_or_else(|| Error::Package(tr!("{path} nie jest obrazkiem", path = path)))?;
+            let data = files.read(&path, MAX_IMAGE).ok_or_else(|| {
+                Error::Package(tr!("brak obrazka {path} albo jest za duży", path = path))
+            })?;
             *total += data.len();
             data_uri(mime, &data)
         };
         if *total > MAX_IMAGES_TOTAL {
-            return Err(Error::Package("za dużo obrazków w arkuszu".into()));
+            return Err(Error::Package(tr!("za dużo obrazków w arkuszu")));
         }
         out.push_str("url(\"");
         out.push_str(&uri.replace('"', "%22"));
@@ -734,7 +761,7 @@ fn strip_comments(css: &str) -> Result<String, Error> {
         out.push_str(&rest[..at]);
         let end = rest[at + 2..]
             .find("*/")
-            .ok_or_else(|| Error::Package("niezamknięty komentarz w arkuszu".into()))?;
+            .ok_or_else(|| Error::Package(tr!("niezamknięty komentarz w arkuszu")))?;
         out.push(' ');
         rest = &rest[at + 2 + end + 2..];
     }

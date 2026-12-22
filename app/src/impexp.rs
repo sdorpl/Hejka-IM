@@ -118,7 +118,7 @@ fn contacts(app: &AppHandle, account: AccountId) -> Vec<hejka_core::contact::Con
 /// Lista zadań wymaga połączonego konta (zmiany idą na serwer).
 fn require_online(app: &AppHandle, account: AccountId) -> Result<(), String> {
     if app.state::<Net>().handle(account).is_none() {
-        return Err("Połącz konto, żeby zmieniać jego listę kontaktów".into());
+        return Err(tr!("Połącz konto, żeby zmieniać jego listę kontaktów"));
     }
     Ok(())
 }
@@ -145,7 +145,9 @@ fn show_plan(
         let tasks_state = app.state::<Tasks>();
         let mut plan = lock(&tasks_state.plan);
         if plan.as_ref().is_some_and(|p| p.running) {
-            return Err("Lista zadań jest właśnie wykonywana – poczekaj na koniec".into());
+            return Err(tr!(
+                "Lista zadań jest właśnie wykonywana – poczekaj na koniec"
+            ));
         }
         *plan = Some(Plan {
             account,
@@ -186,7 +188,7 @@ pub fn impexp_import_bytes(app: AppHandle, request: Request<'_>) -> Result<(), S
     };
     let account = header("x-account")
         .parse::<u32>()
-        .map_err(|_| "Nie wybrano konta".to_owned())?;
+        .map_err(|_| tr!("Nie wybrano konta"))?;
     let account = account_id(&app.state::<AppState>(), account)?;
     require_online(&app, account)?;
     let name = header("x-file-name").to_lowercase();
@@ -197,17 +199,20 @@ pub fn impexp_import_bytes(app: AppHandle, request: Request<'_>) -> Result<(), S
     }
     .map_err(|e| e.to_string())?;
     if entries.is_empty() {
-        return Err("W pliku nie ma poprawnych kontaktów".into());
+        return Err(tr!("W pliku nie ma poprawnych kontaktów"));
     }
     let own = account_jid(&app, account);
     let mut tasks = contacts_io::plan_import(&contacts(&app, account), &entries, &own);
     if skipped > 0 {
         tasks.push(Task {
-            text: format!("Pominięto {skipped} błędnych albo powtórzonych wpisów pliku"),
+            text: tr!(
+                "Pominięto {skipped} błędnych albo powtórzonych wpisów pliku",
+                skipped = skipped
+            ),
             op: None,
         });
     }
-    show_plan(&app, account, "Import kontaktów z pliku".into(), tasks)
+    show_plan(&app, account, tr!("Import kontaktów z pliku"), tasks)
 }
 
 /// Polecenia sieci konta w oknie importu i eksportu (`impexp` dodatku, od 0.9.22).
@@ -239,14 +244,14 @@ pub struct NetworkOptions {
 pub fn impexp_network_run(app: AppHandle, account: u32, export: bool) -> Result<(), String> {
     let id = account_id(&app.state::<AppState>(), account)?;
     let (plugin, p) = crate::protocols::protocol_of(&app, account)
-        .ok_or("To konto nie jest kontem sieci z dodatku")?;
+        .ok_or_else(|| tr!("To konto nie jest kontem sieci z dodatku"))?;
     let command = if export {
         p.impexp.export
     } else {
         p.impexp.import
     }
     .filter(|c| !app.state::<crate::plugins::Plugins>().hidden(&plugin, c))
-    .ok_or("Ta sieć nie ma własnego formatu listy kontaktów")?;
+    .ok_or_else(|| tr!("Ta sieć nie ma własnego formatu listy kontaktów"))?;
     let sent = crate::net::protocol_send(
         &app,
         &plugin,
@@ -257,7 +262,7 @@ pub fn impexp_network_run(app: AppHandle, account: u32, export: bool) -> Result<
         },
     );
     if sent == 0 {
-        return Err(format!("Konto sieci {} nie jest połączone", p.name));
+        return Err(tr!("Konto sieci {name} nie jest połączone", name = p.name));
     }
     Ok(())
 }
@@ -269,21 +274,24 @@ pub fn impexp_copy(app: AppHandle, from: u32, to: u32) -> Result<(), String> {
     let from = account_id(&state, from)?;
     let to = account_id(&state, to)?;
     if from == to {
-        return Err("Wybierz dwa różne konta".into());
+        return Err(tr!("Wybierz dwa różne konta"));
     }
     require_online(&app, to)?;
     let entries = contacts_io::entries_of(&contacts(&app, from));
     if entries.is_empty() {
-        return Err(
-            "Lista kontaktów konta źródłowego jest pusta (połącz je, żeby ją pobrać)".into(),
-        );
+        return Err(tr!(
+            "Lista kontaktów konta źródłowego jest pusta (połącz je, żeby ją pobrać)"
+        ));
     }
     let own = account_jid(&app, to);
     let tasks = contacts_io::plan_import(&contacts(&app, to), &entries, &own);
     show_plan(
         &app,
         to,
-        format!("Kopiowanie kontaktów z {}", account_jid(&app, from)),
+        tr!(
+            "Kopiowanie kontaktów z {account}",
+            account = account_jid(&app, from)
+        ),
         tasks,
     )
 }
@@ -295,13 +303,13 @@ pub fn impexp_cleanup(app: AppHandle, account: u32, what: Cleanup) -> Result<(),
     require_online(&app, account)?;
     let tasks = contacts_io::plan_cleanup(&contacts(&app, account), what);
     if tasks.is_empty() {
-        return Err("Nie ma kontaktów, których to dotyczy".into());
+        return Err(tr!("Nie ma kontaktów, których to dotyczy"));
     }
     let title = match what {
-        Cleanup::RemoveUnauthorized => "Usuwanie kontaktów bez autoryzacji",
-        Cleanup::RequestAuthorization => "Prośby o autoryzację",
+        Cleanup::RemoveUnauthorized => tr!("Usuwanie kontaktów bez autoryzacji"),
+        Cleanup::RequestAuthorization => tr!("Prośby o autoryzację"),
     };
-    show_plan(&app, account, title.into(), tasks)
+    show_plan(&app, account, title, tasks)
 }
 
 /// Eksport listy konta do pliku wybranego w oknie „Zapisz jako” (zapis atomowy).
@@ -318,33 +326,35 @@ pub fn impexp_export(
     // Tylko zaznaczone kontakty (etap 12a): adresy porównane bez wielkości liter, do 500.
     if let Some(jids) = jids {
         if jids.is_empty() || jids.len() > crate::batch::MAX_BATCH {
-            return Err(format!(
-                "Zaznacz od 1 do {} kontaktów",
-                crate::batch::MAX_BATCH
+            return Err(tr!(
+                "Zaznacz od 1 do {max} kontaktów",
+                max = crate::batch::MAX_BATCH
             ));
         }
         let want: Vec<String> = jids.iter().map(|j| j.to_lowercase()).collect();
         entries.retain(|e| want.contains(&e.jid.to_lowercase()));
     }
     if entries.is_empty() {
-        return Err("Lista kontaktów konta jest pusta (połącz je, żeby ją pobrać)".into());
+        return Err(tr!(
+            "Lista kontaktów konta jest pusta (połącz je, żeby ją pobrać)"
+        ));
     }
     let jid = account_jid(&app, account);
     let local = jid.split('@').next().unwrap_or("kontakty").to_owned();
     let (body, ext, filter) = if csv {
-        (contacts_io::to_csv(&entries), "csv", "Plik CSV")
+        (contacts_io::to_csv(&entries), "csv", tr!("Plik CSV"))
     } else {
         (
             contacts_io::to_json(&jid, &entries),
             "json",
-            "Kontakty Hejka IM",
+            tr!("Kontakty Hejka IM"),
         )
     };
     let count = entries.len();
     let handle = app.clone();
     app.dialog()
         .file()
-        .set_title("Eksport kontaktów")
+        .set_title(tr!("Eksport kontaktów"))
         .add_filter(filter, &[ext])
         .set_file_name(format!("kontakty-{local}.{ext}"))
         .save_file(move |path| {
@@ -354,17 +364,21 @@ pub fn impexp_export(
                 let text = match save_target(path) {
                     Some(Target::Path(p)) => {
                         match hejka_core::store::write_atomic(&p, body.as_bytes()) {
-                            Ok(()) => format!("Zapisano {count} kontaktów do {}", p.display()),
-                            Err(e) => format!("Nie udało się zapisać kontaktów: {e}"),
+                            Ok(()) => tr!(
+                                "Zapisano {count} kontaktów do {file}",
+                                count = count,
+                                file = p.display()
+                            ),
+                            Err(e) => tr!("Nie udało się zapisać kontaktów: {error}", error = e),
                         }
                     }
                     Some(Target::Content(uri)) => {
                         match crate::platform::write_content_uri(&handle, &uri, &body) {
-                            Ok(()) => format!("Zapisano {count} kontaktów"),
-                            Err(e) => format!("Nie udało się zapisać kontaktów: {e}"),
+                            Ok(()) => tr!("Zapisano {count} kontaktów", count = count),
+                            Err(e) => tr!("Nie udało się zapisać kontaktów: {error}", error = e),
                         }
                     }
-                    None => "Zapis do tego miejsca nie jest obsługiwany".to_owned(),
+                    None => tr!("Zapis do tego miejsca nie jest obsługiwany"),
                 };
                 let _ = handle.emit("notice", text);
             });
@@ -411,9 +425,9 @@ pub fn tasks_run(app: AppHandle) -> Result<(), String> {
     let account = {
         let tasks = app.state::<Tasks>();
         let mut plan = lock(&tasks.plan);
-        let plan = plan.as_mut().ok_or("Lista zadań jest pusta")?;
+        let plan = plan.as_mut().ok_or_else(|| tr!("Lista zadań jest pusta"))?;
         if plan.running || plan.finished {
-            return Err("Ta lista zadań została już wykonana".into());
+            return Err(tr!("Ta lista zadań została już wykonana"));
         }
         plan.running = true;
         plan.account

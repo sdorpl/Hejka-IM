@@ -163,7 +163,10 @@ pub(crate) fn server_list(app: &AppHandle, account: AccountId, rooms: &[Bookmark
     let before = state.settings().favorite_rooms;
     let mut plan = Plan::default();
     if let Err(e) = state.edit_settings(|s| plan = merge(s, account.0, rooms)) {
-        let _ = app.emit("notice", format!("Nie zapisano ulubionych pokojów: {e}"));
+        let _ = app.emit(
+            "notice",
+            tr!("Nie zapisano ulubionych pokojów: {error}", error = e),
+        );
         return;
     }
     let join = std::mem::take(&mut plan.join);

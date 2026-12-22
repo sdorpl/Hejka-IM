@@ -1,6 +1,7 @@
 //! Konta komunikatora. Model od początku zakłada wiele kont naraz (`accounts.json`),
 //! hasła są osobno (`secrets.json`, plik tylko dla właściciela) i nie trafiają do logów.
 
+use crate::{tr, tr_mark};
 use std::collections::BTreeMap;
 use std::fmt;
 
@@ -104,15 +105,17 @@ impl fmt::Display for AccountError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Jid(e) => e.fmt(f),
-            Self::Duplicate => f.write_str("Takie konto już istnieje"),
-            Self::TooMany => write!(f, "Można mieć najwyżej {MAX_ACCOUNTS} kont"),
-            Self::NotFound => f.write_str("Nie ma takiego konta"),
-            Self::BadPort => f.write_str("Port musi być liczbą od 1 do 65535"),
-            Self::PlainNotLocal => f.write_str(
-                "Połączenie bez szyfrowania jest dozwolone tylko z serwerem na tym komputerze",
-            ),
-            Self::BadPassword(why) => f.write_str(why),
-            Self::BadProtocol => f.write_str("Nieznana sieć konta"),
+            Self::Duplicate => f.write_str(&tr!("Takie konto już istnieje")),
+            Self::TooMany => {
+                f.write_str(&tr!("Można mieć najwyżej {max} kont", max = MAX_ACCOUNTS))
+            }
+            Self::NotFound => f.write_str(&tr!("Nie ma takiego konta")),
+            Self::BadPort => f.write_str(&tr!("Port musi być liczbą od 1 do 65535")),
+            Self::PlainNotLocal => f.write_str(&tr!(
+                "Połączenie bez szyfrowania jest dozwolone tylko z serwerem na tym komputerze"
+            )),
+            Self::BadPassword(why) => f.write_str(&crate::i18n::tr(why)),
+            Self::BadProtocol => f.write_str(&tr!("Nieznana sieć konta")),
         }
     }
 }
@@ -307,10 +310,12 @@ pub struct Secret(String);
 impl Secret {
     pub fn new(value: String) -> Result<Self, AccountError> {
         if value.len() > MAX_PASSWORD {
-            return Err(AccountError::BadPassword("Hasło jest za długie"));
+            return Err(AccountError::BadPassword(tr_mark!("Hasło jest za długie")));
         }
         if value.contains('\0') {
-            return Err(AccountError::BadPassword("Hasło zawiera niedozwolony znak"));
+            return Err(AccountError::BadPassword(tr_mark!(
+                "Hasło zawiera niedozwolony znak"
+            )));
         }
         Ok(Self(value))
     }

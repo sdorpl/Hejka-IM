@@ -41,4 +41,4 @@ load();
 
 // ------------------------------------------------------------------ układ telefonu (etap 12d R5)
 // Pasek widoku („‹” = Anuluj) i dane certyfikatu z przyciskami decyzji jak dotąd.
-Hejka.m.whenActive(() => Hejka.m.adopt({ title: "Certyfikat serwera", onClose: () => answer("cancel") }));
+Hejka.m.whenActive(() => Hejka.m.adopt({ title: tr("Certyfikat serwera"), onClose: () => answer("cancel") }));

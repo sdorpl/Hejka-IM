@@ -68,7 +68,10 @@ pub(crate) fn save_state(app: &AppHandle, account: AccountId, data: &[u8]) {
             hejka_core::store::write_atomic_private(&path, data).map_err(|e| e.to_string())
         });
     if let Err(e) = r {
-        let _ = app.emit("notice", format!("Nie zapisano kluczy OMEMO: {e}"));
+        let _ = app.emit(
+            "notice",
+            tr!("Nie zapisano kluczy OMEMO: {error}", error = e),
+        );
     }
 }
 
@@ -110,7 +113,7 @@ impl Omemo {
         self.with(app, |c| {
             let set = c.0.entry(account.0).or_default();
             if on && !set.contains(jid) && set.len() >= MAX_CHATS {
-                return Err("Za dużo rozmów z szyfrowaniem".to_owned());
+                return Err(tr!("Za dużo rozmów z szyfrowaniem"));
             }
             if on {
                 set.insert(jid.to_owned());
@@ -150,11 +153,13 @@ pub(crate) fn devices_in(app: &AppHandle, account: AccountId, jid: &str, devices
 fn chat_target(app: &AppHandle, account: u32, jid: &str) -> Result<(AccountId, String), String> {
     let jid = crate::net::bare_jid(jid)?;
     if crate::protocols::features_of(app, account).is_some() {
-        return Err("Szyfrowanie OMEMO działa tylko na kontach Jabbera".into());
+        return Err(tr!("Szyfrowanie OMEMO działa tylko na kontach Jabbera"));
     }
     let account = AccountId(account);
     if app.state::<Net>().model().is_room(account, &jid) {
-        return Err("Szyfrowanie OMEMO działa tylko w rozmowach z kontaktami".into());
+        return Err(tr!(
+            "Szyfrowanie OMEMO działa tylko w rozmowach z kontaktami"
+        ));
     }
     Ok((account, jid))
 }
@@ -194,12 +199,12 @@ pub fn omemo_chat_set(
 pub fn omemo_devices(app: AppHandle, account: u32, jid: String) -> Result<(), String> {
     let jid = crate::net::bare_jid(&jid)?;
     if crate::protocols::features_of(&app, account).is_some() {
-        return Err("Szyfrowanie OMEMO działa tylko na kontach Jabbera".into());
+        return Err(tr!("Szyfrowanie OMEMO działa tylko na kontach Jabbera"));
     }
     let h = app
         .state::<Net>()
         .handle(AccountId(account))
-        .ok_or("Konto nie jest połączone")?;
+        .ok_or_else(|| tr!("Konto nie jest połączone"))?;
     h.send(Command::OmemoDevices { jid });
     Ok(())
 }
@@ -211,7 +216,7 @@ pub async fn open_omemo(app: AppHandle, account: u32, jid: String) -> Result<(),
     *lock(&app.state::<Omemo>().target) = Some((account.0, jid));
     let win = crate::platform::Win {
         label: "omemo",
-        title: "Klucze OMEMO",
+        title: &tr!("Klucze OMEMO"),
         url: "omemo.html".into(),
         size: (520.0, 420.0),
         min_size: (400.0, 300.0),
@@ -224,12 +229,14 @@ pub async fn open_omemo(app: AppHandle, account: u32, jid: String) -> Result<(),
 /// Cel okna „Klucze OMEMO”: konto, rozmówca, jego nazwa i własny adres konta.
 #[tauri::command]
 pub fn omemo_target(app: AppHandle, omemo: State<'_, Omemo>) -> Result<serde_json::Value, String> {
-    let (account, jid) = lock(&omemo.target).clone().ok_or("Nie wybrano rozmowy")?;
+    let (account, jid) = lock(&omemo.target)
+        .clone()
+        .ok_or_else(|| tr!("Nie wybrano rozmowy"))?;
     let own = app
         .state::<AppState>()
         .account_with_password(AccountId(account))
         .map(|(a, _)| a.jid.to_lowercase())
-        .ok_or("Nie ma takiego konta")?;
+        .ok_or_else(|| tr!("Nie ma takiego konta"))?;
     let name = app
         .state::<Net>()
         .model()
@@ -252,7 +259,7 @@ pub(crate) fn parse_trust(trust: &str) -> Result<OmemoTrust, String> {
         "verified" => Ok(OmemoTrust::Verified),
         "untrusted" => Ok(OmemoTrust::Untrusted),
         "undecided" => Ok(OmemoTrust::Undecided),
-        _ => Err("Nieznany poziom zaufania".into()),
+        _ => Err(tr!("Nieznany poziom zaufania")),
     }
 }
 
@@ -268,12 +275,12 @@ pub fn omemo_trust(
     let jid = crate::net::bare_jid(&jid)?;
     let trust = parse_trust(&trust)?;
     if device == 0 || device > i32::MAX as u32 {
-        return Err("Nieprawidłowy numer urządzenia".into());
+        return Err(tr!("Nieprawidłowy numer urządzenia"));
     }
     let h = app
         .state::<Net>()
         .handle(AccountId(account))
-        .ok_or("Konto nie jest połączone")?;
+        .ok_or_else(|| tr!("Konto nie jest połączone"))?;
     h.send(Command::OmemoTrust { jid, device, trust });
     Ok(())
 }

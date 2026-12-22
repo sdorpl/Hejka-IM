@@ -2,6 +2,7 @@
 //! „Chcę założyć nowe konto Jabber”), z obrazkiem do przepisania (CAPTCHA, XEP-0158). Formularz
 //! i jego wysłanie idą tym samym połączeniem – obrazek jest ważny tylko w nim.
 
+use hejka_core::tr;
 use std::time::Duration;
 
 use futures::{SinkExt, StreamExt};
@@ -146,8 +147,7 @@ impl Registration {
             if advertised {
                 e
             } else {
-                "Serwer posiada wyłączony moduł rejestracji. Nowe rejestracje w tej chwili nie są możliwe."
-                    .to_owned()
+                tr!("Serwer posiada wyłączony moduł rejestracji. Nowe rejestracje w tej chwili nie są możliwe.")
             }
         })?;
         Ok((reg, form))
@@ -167,10 +167,9 @@ impl Registration {
         };
         let form = form_of(&q);
         if form.form.fields.is_empty() && form.web.is_none() {
-            return Err(
+            return Err(tr!(
                 "Serwer posiada wyłączony moduł rejestracji. Nowe rejestracje w tej chwili nie są możliwe."
-                    .into(),
-            );
+            ));
         }
         self.form = form.clone();
         Ok(form)
@@ -196,7 +195,7 @@ impl Registration {
             .map_err(|e| e.to_string())?;
         let password = first("password");
         if password.is_empty() {
-            return Err("Wprowadź hasło.".to_owned().into());
+            return Err(tr!("Wprowadź hasło.").into());
         }
         let password = Secret::new(password).map_err(|e| e.to_string())?;
         let payload = if self.form.legacy {
@@ -237,17 +236,17 @@ impl Registration {
             .attr(xml_ncname!("to").into(), self.domain.clone())
             .append(payload)
             .build();
-        let lost = |_| "Połączenie z serwerem zostało przerwane.".to_owned();
+        let lost = |_| tr!("Połączenie z serwerem zostało przerwane.");
         tokio::time::timeout(ANSWER, self.stream.send(&iq))
             .await
-            .map_err(|_| "Serwer nie odpowiada.".to_owned())?
+            .map_err(|_| tr!("Serwer nie odpowiada."))?
             .map_err(lost)?;
         let wait = async {
             for _ in 0..MAX_SKIPPED {
                 let el = match self.stream.next().await {
                     Some(Ok(el)) => el,
                     Some(Err(ReadError::SoftTimeout)) => continue,
-                    _ => return Err("Serwer zakończył połączenie.".to_owned()),
+                    _ => return Err(tr!("Serwer zakończył połączenie.")),
                 };
                 if !el.is("iq", ns::JABBER_CLIENT) || el.attr("id") != Some(id.as_str()) {
                     continue;
@@ -267,10 +266,10 @@ impl Registration {
                         })),
                 });
             }
-            Err("Serwer przysłał nieoczekiwane dane.".to_owned())
+            Err(tr!("Serwer przysłał nieoczekiwane dane."))
         };
         tokio::time::timeout(ANSWER, wait)
             .await
-            .map_err(|_| "Serwer nie odpowiada.".to_owned())?
+            .map_err(|_| tr!("Serwer nie odpowiada."))?
     }
 }

@@ -2,6 +2,7 @@
 //! Logowanie SASL odbywa się przed sesją, więc nie trafia do konsoli; maskujemy jeszcze
 //! elementy `<password>` (rejestracja i zmiana hasła, XEP-0077) i hasła pokojów.
 
+use hejka_core::tr;
 use tokio_xmpp::Stanza;
 use tokio_xmpp::minidom::Element;
 use tokio_xmpp::parsers::iq::Iq;
@@ -30,7 +31,7 @@ pub(crate) fn render_element(el: &Element) -> String {
     mask(&mut el);
     let mut out = Vec::new();
     if el.write_to(&mut out).is_err() {
-        return "(nie można pokazać strofy)".into();
+        return tr!("(nie można pokazać strofy)");
     }
     let mut text = String::from_utf8_lossy(&out).into_owned();
     if text.len() > MAX_SHOWN {
@@ -39,7 +40,7 @@ pub(crate) fn render_element(el: &Element) -> String {
             cut -= 1;
         }
         text.truncate(cut);
-        text.push_str("… (przycięto)");
+        text.push_str(&tr!("… (przycięto)"));
     }
     text
 }
@@ -64,9 +65,9 @@ fn mask(el: &mut Element) {
 /// w przestrzeni `jabber:client`.
 pub fn parse_raw(xml: &str) -> Result<Stanza, String> {
     if xml.len() > MAX_RAW {
-        return Err(format!(
-            "Strofa jest za długa (limit {} KiB)",
-            MAX_RAW / 1024
+        return Err(tr!(
+            "Strofa jest za długa (limit {max} KiB)",
+            max = MAX_RAW / 1024
         ));
     }
     let xml = xml.trim();
@@ -75,10 +76,12 @@ pub fn parse_raw(xml: &str) -> Result<Stanza, String> {
         Ok(el) => el,
         Err(_) => with_client_ns(xml)
             .parse()
-            .map_err(|e| format!("Nieprawidłowy XML: {e}"))?,
+            .map_err(|e: tokio_xmpp::minidom::Error| {
+                tr!("Nieprawidłowy XML: {error}", error = e)
+            })?,
     };
     if el.ns() != "jabber:client" {
-        return Err("Strofa musi być w przestrzeni nazw jabber:client".into());
+        return Err(tr!("Strofa musi być w przestrzeni nazw jabber:client"));
     }
     match el.name() {
         "message" => Message::try_from(el)
@@ -88,8 +91,9 @@ pub fn parse_raw(xml: &str) -> Result<Stanza, String> {
             .map(Stanza::Presence)
             .map_err(|e| e.to_string()),
         "iq" => Iq::try_from(el).map(Stanza::Iq).map_err(|e| e.to_string()),
-        other => Err(format!(
-            "Nieznana strofa <{other}> – dozwolone: message, presence, iq"
+        other => Err(tr!(
+            "Nieznana strofa <{name}> – dozwolone: message, presence, iq",
+            name = other
         )),
     }
 }

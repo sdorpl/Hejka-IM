@@ -14,7 +14,7 @@ use crate::net::Net;
 use crate::state::AppState;
 
 /// Komunikat przy zapisie niepełnej listy serwerów.
-const INCOMPLETE: &str = "Uzupełnij brakujące pola lub usuń zaznaczony serwer z listy.";
+const INCOMPLETE: &str = tr_mark!("Uzupełnij brakujące pola lub usuń zaznaczony serwer z listy.");
 
 /// Pozycja listy serwerów: serwer połączonego konta albo serwer z edycji serwerów rozmów.
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
@@ -222,14 +222,14 @@ fn check_servers(
     if servers.len() > MAX_CHAT_SERVERS {
         return Err((
             MAX_CHAT_SERVERS,
-            format!("Najwięcej {MAX_CHAT_SERVERS} serwerów."),
+            tr!("Najwięcej {max} serwerów.", max = MAX_CHAT_SERVERS),
         ));
     }
     if let Some(i) = servers
         .iter()
         .position(|s| s.name.trim().is_empty() || s.host.trim().is_empty())
     {
-        return Err((i, INCOMPLETE.into()));
+        return Err((i, hejka_core::i18n::tr(INCOMPLETE)));
     }
     servers
         .into_iter()
@@ -240,16 +240,16 @@ fn check_servers(
             {
                 return Err((
                     i,
-                    "Nazwa jest za długa albo zawiera niedozwolone znaki.".into(),
+                    tr!("Nazwa jest za długa albo zawiera niedozwolone znaki."),
                 ));
             }
             if !s.account.is_empty() && !accounts.iter().any(|a| a.eq_ignore_ascii_case(&s.account))
             {
-                return Err((i, "Nieznane konto.".into()));
+                return Err((i, tr!("Nieznane konto.")));
             }
             let host = s.host.trim().to_owned();
             s.clean()
-                .ok_or_else(|| (i, format!("Nieprawidłowy serwer „{host}”.")))
+                .ok_or_else(|| (i, tr!("Nieprawidłowy serwer „{host}”.", host = host)))
         })
         .collect()
 }

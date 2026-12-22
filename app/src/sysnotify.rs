@@ -78,7 +78,7 @@ pub fn show(
             seconds.clamp(1, 60) * 1000,
         ))
         // Kliknięcie dymka (działanie „default”) – bez przycisku na dymku.
-        .action("default", "Otwórz");
+        .action("default", &tr!("Otwórz"));
     let Ok(handle) = n.show() else {
         return false;
     };

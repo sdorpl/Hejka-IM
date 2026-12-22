@@ -2,6 +2,7 @@
 //! wartość przechodzi przez [`Settings::sanitize`]: wartości spoza zakresu wracają do domyślnych
 //! albo są przycinane. Nieznane pola są pomijane (zgodność z nowszymi wersjami).
 
+use crate::tr;
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
@@ -741,7 +742,7 @@ impl RoomFilter {
                 self.persistent = false;
             }
             "normalize" => self.normalize = !self.normalize,
-            _ => return Err("Nieznany filtr pokoi".into()),
+            _ => return Err(tr!("Nieznany filtr pokoi")),
         }
         if action != "all" && action != "normalize" {
             self.all = false;

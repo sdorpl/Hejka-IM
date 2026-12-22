@@ -6,6 +6,7 @@
 //! są w aplikacji (`app/src/plugins.rs`); ten moduł nie zależy od sposobu wykonania, żeby ten
 //! sam opis posłużył później wykonawcy WASM.
 
+use hejka_core::{tr, tr_mark};
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
@@ -212,33 +213,39 @@ impl Permission {
     /// Opis dla użytkownika (instalator, menedżer wtyczek).
     pub fn label(self) -> &'static str {
         match self {
-            Permission::MessagesRead => "Czytanie wiadomości przychodzących i wysyłanych",
-            Permission::MessagesSend => "Wysyłanie wiadomości w twoim imieniu",
-            Permission::ContactsRead => "Stany i opisy kontaktów",
-            Permission::StatusRead => "Twój stan i połączenia kont",
-            Permission::StatusWrite => "Zmiana twojego stanu i opisu",
-            Permission::Notify => "Pokazywanie powiadomień",
-            Permission::ChatInsert => "Wpisywanie tekstu w pole rozmowy",
-            Permission::Storage => "Zapisywanie własnych danych",
-            Permission::Network => "Połączenia z serwerami sieci (adresy niżej)",
-            Permission::ContactsWrite => "Dodawanie, usuwanie i blokowanie kontaktów",
-            Permission::RoomsRead => "Czytanie wiadomości i uczestników pokojów rozmów",
-            Permission::TabsRead => "Otwarte rozmowy (karty okna rozmów)",
-            Permission::TabsWrite => "Otwieranie, zamykanie i wybieranie kart rozmów",
-            Permission::Sound => "Odtwarzanie dźwięków programu",
-            Permission::Http => "Pobieranie i wysyłanie danych na wybrane serwery (adresy niżej)",
+            Permission::MessagesRead => tr_mark!("Czytanie wiadomości przychodzących i wysyłanych"),
+            Permission::MessagesSend => tr_mark!("Wysyłanie wiadomości w twoim imieniu"),
+            Permission::ContactsRead => tr_mark!("Stany i opisy kontaktów"),
+            Permission::StatusRead => tr_mark!("Twój stan i połączenia kont"),
+            Permission::StatusWrite => tr_mark!("Zmiana twojego stanu i opisu"),
+            Permission::Notify => tr_mark!("Pokazywanie powiadomień"),
+            Permission::ChatInsert => tr_mark!("Wpisywanie tekstu w pole rozmowy"),
+            Permission::Storage => tr_mark!("Zapisywanie własnych danych"),
+            Permission::Network => tr_mark!("Połączenia z serwerami sieci (adresy niżej)"),
+            Permission::ContactsWrite => tr_mark!("Dodawanie, usuwanie i blokowanie kontaktów"),
+            Permission::RoomsRead => tr_mark!("Czytanie wiadomości i uczestników pokojów rozmów"),
+            Permission::TabsRead => tr_mark!("Otwarte rozmowy (karty okna rozmów)"),
+            Permission::TabsWrite => tr_mark!("Otwieranie, zamykanie i wybieranie kart rozmów"),
+            Permission::Sound => tr_mark!("Odtwarzanie dźwięków programu"),
+            Permission::Http => {
+                tr_mark!("Pobieranie i wysyłanie danych na wybrane serwery (adresy niżej)")
+            }
             Permission::MessagesFilter => {
-                "Zmienianie treści wiadomości przed wysłaniem i wyświetleniem"
+                tr_mark!("Zmienianie treści wiadomości przed wysłaniem i wyświetleniem")
             }
-            Permission::ChatInfo => "Dopisywanie informacji w oknie rozmowy",
-            Permission::Tune => "Pokazywanie kontaktom słuchanego utworu",
-            Permission::News => "Wpisy w widoku „Powiadomienia” (np. nowości z kanałów)",
+            Permission::ChatInfo => tr_mark!("Dopisywanie informacji w oknie rozmowy"),
+            Permission::Tune => tr_mark!("Pokazywanie kontaktom słuchanego utworu"),
+            Permission::News => tr_mark!("Wpisy w widoku „Powiadomienia” (np. nowości z kanałów)"),
             Permission::FilesUpload => {
-                "Wysyłanie plików, które wybierzesz, na serwery z listy niżej (forma doręczenia)"
+                tr_mark!(
+                    "Wysyłanie plików, które wybierzesz, na serwery z listy niżej (forma doręczenia)"
+                )
             }
-            Permission::UiWindows => "Własne okna i pytania (treść podaje wtyczka)",
+            Permission::UiWindows => tr_mark!("Własne okna i pytania (treść podaje wtyczka)"),
             Permission::Xmpp => {
-                "Własne rozszerzenia XMPP: zapytania i dane w wiadomościach (przestrzenie niżej)"
+                tr_mark!(
+                    "Własne rozszerzenia XMPP: zapytania i dane w wiadomościach (przestrzenie niżej)"
+                )
             }
         }
     }
@@ -560,13 +567,17 @@ impl Target {
     /// Opis dla użytkownika (instalator, menedżer wtyczek).
     pub fn label(&self) -> String {
         let host = match self.host.strip_prefix("*.") {
-            Some(d) => format!("serwery *.{d}"),
+            Some(d) => tr!("serwery *.{domain}", domain = d),
             None => self.host.clone(),
         };
         if self.plain {
-            format!("{host}, port {} (bez szyfrowania)", self.port)
+            tr!(
+                "{host}, port {port} (bez szyfrowania)",
+                host = host,
+                port = self.port
+            )
         } else {
-            format!("{host}, port {}", self.port)
+            tr!("{host}, port {port}", host = host, port = self.port)
         }
     }
 }
@@ -669,9 +680,9 @@ pub const MAX_LAN_PORTS: usize = 4;
 pub fn lan_label(ports: &[u16]) -> Option<String> {
     let list: Vec<String> = ports.iter().map(u16::to_string).collect();
     (!list.is_empty()).then(|| {
-        format!(
-            "sieć lokalna (UDP i TCP bez szyfrowania), port {}",
-            list.join(", ")
+        tr!(
+            "sieć lokalna (UDP i TCP bez szyfrowania), port {ports}",
+            ports = list.join(", ")
         )
     })
 }
@@ -721,12 +732,13 @@ impl Protocol {
             login.trim()
         };
         if l.is_empty() {
-            return Err(format!("Podaj: {}", self.login.label));
+            return Err(tr!("Podaj: {field}", field = self.login.label));
         }
         if l.chars().count() > self.login.max {
-            return Err(format!(
-                "{}: najwyżej {} znaków",
-                self.login.label, self.login.max
+            return Err(tr!(
+                "{field}: najwyżej {max} znaków",
+                field = self.login.label,
+                max = self.login.max
             ));
         }
         let ok = if self.login.digits {
@@ -743,11 +755,17 @@ impl Protocol {
         };
         if !ok {
             return Err(if self.login.digits {
-                format!("{}: tylko cyfry", self.login.label)
+                tr!("{field}: tylko cyfry", field = self.login.label)
             } else if self.login.email {
-                format!("{}: adres e-mail albo numer telefonu", self.login.label)
+                tr!(
+                    "{field}: adres e-mail albo numer telefonu",
+                    field = self.login.label
+                )
             } else {
-                format!("{}: tylko litery, cyfry i znaki . _ -", self.login.label)
+                tr!(
+                    "{field}: tylko litery, cyfry i znaki . _ -",
+                    field = self.login.label
+                )
             });
         }
         if self.login.email {
@@ -876,13 +894,18 @@ fn content_link(raw: &RawLink, http: &[String]) -> Result<Link, Error> {
         || raw.pattern.chars().count() > MAX_LINK_PATTERN
         || raw.pattern.chars().any(bad_char)
     {
-        return Err(bad(format!(
-            "{what}: wzorzec bez odstępów, do {MAX_LINK_PATTERN} znaków"
+        return Err(bad(tr!(
+            "{what}: wzorzec bez odstępów, do {max} znaków",
+            what = what,
+            max = MAX_LINK_PATTERN
         )));
     }
     let parts = link_parts(&raw.pattern).ok_or_else(|| {
-        bad(format!(
-            "{what}: pola tylko {{liczba}} albo {{slowo}}, bez innych nawiasów klamrowych"
+        bad(tr!(
+            "{what}: pola tylko {number} albo {word}, bez innych nawiasów klamrowych",
+            what = what,
+            number = "{liczba}",
+            word = "{slowo}"
         ))
     })?;
     let fields: Vec<&str> = parts
@@ -894,8 +917,10 @@ fn content_link(raw: &RawLink, http: &[String]) -> Result<Link, Error> {
         .collect();
     let distinct: BTreeSet<&str> = fields.iter().copied().collect();
     if fields.is_empty() || fields.len() > MAX_LINK_FIELDS || distinct.len() != fields.len() {
-        return Err(bad(format!(
-            "{what}: od 1 do {MAX_LINK_FIELDS} różnych pól"
+        return Err(bad(tr!(
+            "{what}: od 1 do {max} różnych pól",
+            what = what,
+            max = MAX_LINK_FIELDS
         )));
     }
     if parts
@@ -903,38 +928,46 @@ fn content_link(raw: &RawLink, http: &[String]) -> Result<Link, Error> {
         .any(|w| matches!(w, [LinkPart::Field(_), LinkPart::Field(_)]))
         || !parts.iter().any(|p| matches!(p, LinkPart::Text(_)))
     {
-        return Err(bad(format!(
-            "{what}: pola rozdzielone tekstem, wzorzec z tekstem dosłownym (np. „#{{liczba}}”)"
+        return Err(bad(tr!(
+            "{what}: pola rozdzielone tekstem, wzorzec z tekstem dosłownym (np. „#{number}”)",
+            what = what,
+            number = "{liczba}"
         )));
     }
     let url = raw.url.trim();
     let rest = url
         .strip_prefix("https://")
-        .ok_or_else(|| bad(format!("{what}: adres tylko https://")))?;
+        .ok_or_else(|| bad(tr!("{what}: adres tylko https://", what = what)))?;
     if url.chars().count() > MAX_LINK_URL
         || url
             .chars()
             .any(|c| bad_char(c) || matches!(c, '"' | '\'' | '<' | '>' | '\\' | '`'))
     {
-        return Err(bad(format!("{what}: zły adres (do {MAX_LINK_URL} znaków)")));
+        return Err(bad(tr!(
+            "{what}: zły adres (do {max} znaków)",
+            what = what,
+            max = MAX_LINK_URL
+        )));
     }
     let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
     if host.is_empty()
         || host.contains(['@', ':', '{', '}'])
         || !http.iter().any(|h| host_matches(h, host))
     {
-        return Err(bad(format!(
-            "{what}: host adresu musi być na liście „plugin.http”"
+        return Err(bad(tr!(
+            "{what}: host adresu musi być na liście „plugin.http”",
+            what = what
         )));
     }
-    let url_parts =
-        link_parts(url).ok_or_else(|| bad(format!("{what}: zły adres – nieznane pole")))?;
+    let url_parts = link_parts(url)
+        .ok_or_else(|| bad(tr!("{what}: zły adres – nieznane pole", what = what)))?;
     if url_parts
         .iter()
         .any(|p| matches!(p, LinkPart::Field(f) if !distinct.contains(f.as_str())))
     {
-        return Err(bad(format!(
-            "{what}: pole adresu, którego nie ma we wzorcu"
+        return Err(bad(tr!(
+            "{what}: pole adresu, którego nie ma we wzorcu",
+            what = what
         )));
     }
     Ok(Link {
@@ -1052,7 +1085,7 @@ fn opens(v: &serde_json::Value, api: u32, commands: &mut [Command]) -> Result<()
     let map: BTreeMap<String, Opens> =
         serde_json::from_value(v.clone()).map_err(|e| bad(format!("opens: {e}")))?;
     if api < 3 {
-        return Err(bad("„opens” wymaga API w wersji 3"));
+        return Err(bad(tr!("„opens” wymaga API w wersji 3")));
     }
     for (command, target) in map {
         let view = &target.view;
@@ -1060,13 +1093,16 @@ fn opens(v: &serde_json::Value, api: u32, commands: &mut [Command]) -> Result<()
         let c = commands
             .iter_mut()
             .find(|c| c.id == command)
-            .ok_or_else(|| bad(format!("opens: nie ma polecenia „{what}”")))?;
+            .ok_or_else(|| bad(tr!("opens: nie ma polecenia „{command}”", command = what)))?;
         let ok = (1..=32).contains(&view.len())
             && view
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
         if !ok {
-            return Err(bad(format!("opens: „{what}” – zły identyfikator widoku")));
+            return Err(bad(tr!(
+                "opens: „{view}” – zły identyfikator widoku",
+                view = what
+            )));
         }
         c.opens = Some(target);
     }
@@ -1078,18 +1114,21 @@ fn voice(v: &serde_json::Value) -> Result<Voice, Error> {
     let l: Voice = serde_json::from_value(v.clone()).map_err(|e| bad(format!("voice: {e}")))?;
     let repeated = (l.formats.iter().enumerate()).any(|(i, f)| l.formats[..i].contains(f));
     if l.formats.is_empty() || repeated {
-        return Err(bad(
-            "voice.formats: co najmniej jeden format, bez powtórzeń",
-        ));
+        return Err(bad(tr!(
+            "voice.formats: co najmniej jeden format, bez powtórzeń"
+        )));
     }
     if (l.max_seconds).is_some_and(|n| !(1..=MAX_VOICE_SECONDS).contains(&n)) {
-        return Err(bad(format!(
-            "voice.max_seconds: od 1 do {MAX_VOICE_SECONDS}"
+        return Err(bad(tr!(
+            "voice.max_seconds: od 1 do {max}",
+            max = MAX_VOICE_SECONDS
         )));
     }
     if (l.max_bytes).is_some_and(|n| !(MIN_LIMIT_FILE..=MAX_LIMIT_FILE).contains(&n)) {
-        return Err(bad(format!(
-            "voice.max_bytes: od {MIN_LIMIT_FILE} do {MAX_LIMIT_FILE} bajtów"
+        return Err(bad(tr!(
+            "voice.max_bytes: od {min} do {max} bajtów",
+            min = MIN_LIMIT_FILE,
+            max = MAX_LIMIT_FILE
         )));
     }
     Ok(l)
@@ -1104,8 +1143,9 @@ fn impexp(v: &serde_json::Value, commands: &[Command]) -> Result<ImpExp, Error> 
             .any(|c| c.id == *id && c.place == Place::Settings)
         {
             let what = clean_text(id, 40, false);
-            return Err(bad(format!(
-                "impexp: nie ma polecenia „{what}” miejsca „settings”"
+            return Err(bad(tr!(
+                "impexp: nie ma polecenia „{command}” miejsca „settings”",
+                command = what
             )));
         }
     }
@@ -1119,15 +1159,19 @@ fn send_limits(v: &serde_json::Value) -> Result<(Option<u64>, Option<u64>), Erro
     if l.image
         .is_some_and(|n| !(MIN_LIMIT_IMAGE..=MAX_LIMIT_IMAGE).contains(&n))
     {
-        return Err(bad(format!(
-            "send_limits.image: od {MIN_LIMIT_IMAGE} do {MAX_LIMIT_IMAGE} bajtów"
+        return Err(bad(tr!(
+            "send_limits.image: od {min} do {max} bajtów",
+            min = MIN_LIMIT_IMAGE,
+            max = MAX_LIMIT_IMAGE
         )));
     }
     if l.file
         .is_some_and(|n| !(MIN_LIMIT_FILE..=MAX_LIMIT_FILE).contains(&n))
     {
-        return Err(bad(format!(
-            "send_limits.file: od {MIN_LIMIT_FILE} do {MAX_LIMIT_FILE} bajtów"
+        return Err(bad(tr!(
+            "send_limits.file: od {min} do {max} bajtów",
+            min = MIN_LIMIT_FILE,
+            max = MAX_LIMIT_FILE
         )));
     }
     Ok((l.image, l.file))
@@ -1241,27 +1285,28 @@ fn bad(m: impl Into<String>) -> Error {
 fn label(raw: &str, what: &str) -> Result<String, Error> {
     let l = clean_text(raw, 64, false);
     if l.is_empty() {
-        return Err(bad(format!("{what}: brak nazwy")));
+        return Err(bad(tr!("{what}: brak nazwy", what = what)));
     }
     Ok(l)
 }
 
 fn field(raw: RawField) -> Result<Field, Error> {
     if !is_valid_id(&raw.id) {
-        return Err(bad(format!(
-            "pole ustawień „{}”: zły identyfikator",
-            raw.id
+        return Err(bad(tr!(
+            "pole ustawień „{id}”: zły identyfikator",
+            id = raw.id
         )));
     }
-    let label = label(&raw.label, &format!("pole ustawień „{}”", raw.id))?;
+    let label = label(&raw.label, &tr!("pole ustawień „{id}”", id = raw.id))?;
     let (min, max) = match raw.kind {
         FieldType::Bool => (None, None),
         FieldType::Text => {
             let max = raw.max.unwrap_or(200);
             if !(1..=MAX_TEXT_VALUE as i64).contains(&max) || raw.min.is_some() {
-                return Err(bad(format!(
-                    "pole „{}”: długość tekstu 1–{MAX_TEXT_VALUE}, bez „min”",
-                    raw.id
+                return Err(bad(tr!(
+                    "pole „{id}”: długość tekstu 1–{max}, bez „min”",
+                    id = raw.id,
+                    max = MAX_TEXT_VALUE
                 )));
             }
             (None, Some(max))
@@ -1271,20 +1316,20 @@ fn field(raw: RawField) -> Result<Field, Error> {
             let hi = raw.max.unwrap_or(1_000_000);
             let range = i64::from(i32::MIN)..=i64::from(i32::MAX);
             if lo > hi || !range.contains(&lo) || !range.contains(&hi) {
-                return Err(bad(format!("pole „{}”: zły zakres liczby", raw.id)));
+                return Err(bad(tr!("pole „{id}”: zły zakres liczby", id = raw.id)));
             }
             (Some(lo), Some(hi))
         }
     };
     let group = match &raw.group {
-        Some(g) => Some(self::label(g, &format!("pole „{}”, „group”", raw.id))?),
+        Some(g) => Some(self::label(g, &tr!("pole „{id}”, „group”", id = raw.id))?),
         None => None,
     };
     let help = match &raw.help {
         Some(h) => {
             let h = clean_text(h, MAX_HELP, false);
             if h.is_empty() {
-                return Err(bad(format!("pole „{}”: pusty opis „help”", raw.id)));
+                return Err(bad(tr!("pole „{id}”: pusty opis „help”", id = raw.id)));
             }
             Some(h)
         }
@@ -1306,9 +1351,9 @@ fn field(raw: RawField) -> Result<Field, Error> {
         FieldType::Number => Value::from(f.min.unwrap_or(0)),
     });
     f.default = f.check(&default).ok_or_else(|| {
-        bad(format!(
-            "pole „{}”: wartość domyślna nie pasuje do pola",
-            f.id
+        bad(tr!(
+            "pole „{id}”: wartość domyślna nie pasuje do pola",
+            id = f.id
         ))
     })?;
     Ok(f)
@@ -1318,35 +1363,37 @@ fn field(raw: RawField) -> Result<Field, Error> {
 pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), Error> {
     let section = m
         .section("plugin")
-        .ok_or_else(|| bad("brak części „plugin” w opisie"))?;
+        .ok_or_else(|| bad(tr!("brak części „plugin” w opisie")))?;
     let raw: RawPlugin =
         serde_json::from_value(section.clone()).map_err(|e| bad(format!("plugin: {e}")))?;
     if !(MIN_API..=API).contains(&raw.api) {
-        return Err(bad(format!(
-            "wtyczka wymaga API w wersji {}, program zna wersje {MIN_API}–{API}",
-            raw.api
+        return Err(bad(tr!(
+            "wtyczka wymaga API w wersji {version}, program zna wersje {min}–{max}",
+            version = raw.api,
+            min = MIN_API,
+            max = API
         )));
     }
     let wasm = match (&raw.script, &raw.module) {
         (Some(_), None) => false,
         (None, Some(_)) => true,
         _ => {
-            return Err(bad(
-                "wtyczka ma albo skrypt „script” (.js), albo moduł „module” (.wasm)",
-            ));
+            return Err(bad(tr!(
+                "wtyczka ma albo skrypt „script” (.js), albo moduł „module” (.wasm)"
+            )));
         }
     };
     let script = match &raw.script {
         Some(s) => clean_path(s)
             .filter(|p| p.to_ascii_lowercase().ends_with(".js"))
-            .ok_or_else(|| bad("skrypt wtyczki musi być plikiem .js w paczce"))?,
+            .ok_or_else(|| bad(tr!("skrypt wtyczki musi być plikiem .js w paczce")))?,
         None => String::new(),
     };
     let module = match &raw.module {
         Some(m) => Some(
             clean_path(m)
                 .filter(|p| p.to_ascii_lowercase().ends_with(".wasm"))
-                .ok_or_else(|| bad("moduł wtyczki musi być plikiem .wasm w paczce"))?,
+                .ok_or_else(|| bad(tr!("moduł wtyczki musi być plikiem .wasm w paczce")))?,
         ),
         None => None,
     };
@@ -1355,8 +1402,8 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
             api: raw.api,
             ..protocol(p)?
         }),
-        (true, None) => return Err(bad("wtyczka WASM musi opisać sieć („protocol”)")),
-        (false, Some(_)) => return Err(bad("„protocol” – tylko dla wtyczki WASM („module”)")),
+        (true, None) => return Err(bad(tr!("wtyczka WASM musi opisać sieć („protocol”)"))),
+        (false, Some(_)) => return Err(bad(tr!("„protocol” – tylko dla wtyczki WASM („module”)"))),
         (false, None) => None,
     };
     if let Some(v) = m.section("send_limits") {
@@ -1367,16 +1414,16 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
                 p.limits.file = file;
             }
             _ => {
-                return Err(bad(
-                    "send_limits – tylko dla wtyczki protokołowej API w wersji 3",
-                ));
+                return Err(bad(tr!(
+                    "send_limits – tylko dla wtyczki protokołowej API w wersji 3"
+                )));
             }
         }
     }
     if let Some(v) = m.section("voice") {
         match protocol.as_mut() {
             Some(p) if p.has("files") => p.voice = Some(voice(v)?),
-            _ => return Err(bad("voice – tylko dla sieci z funkcją „files”")),
+            _ => return Err(bad(tr!("voice – tylko dla sieci z funkcją „files”"))),
         }
     }
     let mut permissions = Vec::new();
@@ -1384,12 +1431,13 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
         let perm = Permission::ALL
             .into_iter()
             .find(|x| x.id() == p)
-            .ok_or_else(|| bad(format!("nieznane uprawnienie „{p}”")))?;
+            .ok_or_else(|| bad(tr!("nieznane uprawnienie „{permission}”", permission = p)))?;
         if perm.since() > raw.api {
-            return Err(bad(format!(
-                "uprawnienie „{p}” wymaga API w wersji {} (opis podaje {})",
-                perm.since(),
-                raw.api
+            return Err(bad(tr!(
+                "uprawnienie „{permission}” wymaga API w wersji {needed} (opis podaje {given})",
+                permission = p,
+                needed = perm.since(),
+                given = raw.api
             )));
         }
         if !permissions.contains(&perm) {
@@ -1398,12 +1446,17 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
     }
     permissions.sort();
     if protocol.is_some() && !(MIN_API..=PROTOCOL_API).contains(&raw.api) {
-        return Err(bad(format!(
-            "wtyczka protokołowa (WASM) używa API w wersji {MIN_API}–{PROTOCOL_API}"
+        return Err(bad(tr!(
+            "wtyczka protokołowa (WASM) używa API w wersji {min}–{max}",
+            min = MIN_API,
+            max = PROTOCOL_API
         )));
     }
     if raw.http.len() > MAX_HTTP_HOSTS {
-        return Err(bad(format!("http: najwięcej {MAX_HTTP_HOSTS} hostów")));
+        return Err(bad(tr!(
+            "http: najwięcej {max} hostów",
+            max = MAX_HTTP_HOSTS
+        )));
     }
     let mut http = Vec::new();
     let mut http_plain = Vec::new();
@@ -1413,14 +1466,16 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
             RawHttp::Entry(e) => (&e.host, e.plain),
         };
         let host = dns_pattern(h).ok_or_else(|| {
-            bad(format!(
-                "http: zły host „{h}” (nazwa domeny albo *.domena, bez adresów IP i portu)"
+            bad(tr!(
+                "http: zły host „{host}” (nazwa domeny albo *.domena, bez adresów IP i portu)",
+                host = h
             ))
         })?;
         if plain {
             if protocol.is_none() {
-                return Err(bad(format!(
-                    "http: „plain” (pobieranie bez szyfrowania) – tylko wtyczki protokołowe; host „{h}”"
+                return Err(bad(tr!(
+                    "http: „plain” (pobieranie bez szyfrowania) – tylko wtyczki protokołowe; host „{host}”",
+                    host = h
                 )));
             }
             if !http_plain.contains(&host) {
@@ -1436,32 +1491,40 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
     let http_max = match m.section("http").and_then(|h| h.get("max_response")) {
         None => None,
         Some(_) if protocol.is_none() || raw.api < 3 => {
-            return Err(bad(
-                "http.max_response: tylko wtyczki protokołowe API w wersji 3",
-            ));
+            return Err(bad(tr!(
+                "http.max_response: tylko wtyczki protokołowe API w wersji 3"
+            )));
         }
         Some(v) => Some(
             v.as_u64()
                 .and_then(|n| u32::try_from(n).ok())
                 .filter(|n| (1..=MAX_HTTP_RESPONSE).contains(n))
-                .ok_or_else(|| bad(format!("http.max_response: od 1 do {MAX_HTTP_RESPONSE}")))?,
+                .ok_or_else(|| {
+                    bad(tr!(
+                        "http.max_response: od 1 do {max}",
+                        max = MAX_HTTP_RESPONSE
+                    ))
+                })?,
         ),
     };
     let mut headers = Vec::new();
     if !raw.headers.is_empty() {
         if protocol.is_none() || raw.api < 3 {
-            return Err(bad("headers: tylko wtyczki protokołowe API w wersji 3"));
+            return Err(bad(tr!(
+                "headers: tylko wtyczki protokołowe API w wersji 3"
+            )));
         }
         if raw.headers.len() > MAX_PLUGIN_HEADERS {
-            return Err(bad(format!(
-                "headers: najwięcej {MAX_PLUGIN_HEADERS} nagłówków"
+            return Err(bad(tr!(
+                "headers: najwięcej {max} nagłówków",
+                max = MAX_PLUGIN_HEADERS
             )));
         }
         for h in &raw.headers {
             let name = declared_header(h).ok_or_else(|| {
-                bad(format!(
-                    "headers: niedozwolona nazwa nagłówka „{}”",
-                    clean_text(h, 64, false)
+                bad(tr!(
+                    "headers: niedozwolona nazwa nagłówka „{name}”",
+                    name = clean_text(h, 64, false)
                 ))
             })?;
             if !headers.contains(&name) {
@@ -1470,69 +1533,71 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
         }
     }
     if http.is_empty() != !permissions.contains(&Permission::Http) {
-        return Err(bad(
-            "uprawnienie „http” i lista hostów „http” muszą występować razem",
-        ));
+        return Err(bad(tr!(
+            "uprawnienie „http” i lista hostów „http” muszą występować razem"
+        )));
     }
     if let Some(p) = &protocol {
         if raw.api < 2 && permissions.iter().any(|x| *x != Permission::Network) {
-            return Err(bad(
-                "wtyczka protokołowa API 1 może prosić tylko o uprawnienie „network”",
-            ));
+            return Err(bad(tr!(
+                "wtyczka protokołowa API 1 może prosić tylko o uprawnienie „network”"
+            )));
         }
         // API 3 (od 0.9.3) – także wpisy w widoku „Powiadomienia”.
         if let Some(x) = permissions.iter().find(|x| {
             !(PROTOCOL_PERMISSIONS.contains(x) || (raw.api >= 3 && **x == Permission::News))
         }) {
-            return Err(bad(format!(
-                "wtyczka protokołowa nie może prosić o uprawnienie „{}”",
-                x.id()
+            return Err(bad(tr!(
+                "wtyczka protokołowa nie może prosić o uprawnienie „{permission}”",
+                permission = x.id()
             )));
         }
         if p.invisible && raw.api < 2 {
-            return Err(bad("protocol.invisible wymaga API w wersji 2"));
+            return Err(bad(tr!("protocol.invisible wymaga API w wersji 2")));
         }
         if p.directory && raw.api < 2 {
-            return Err(bad("protocol.directory wymaga API w wersji 2"));
+            return Err(bad(tr!("protocol.directory wymaga API w wersji 2")));
         }
         if p.limits != ProtocolLimits::default() && raw.api < 3 {
-            return Err(bad("protocol.limits wymaga API w wersji 3"));
+            return Err(bad(tr!("protocol.limits wymaga API w wersji 3")));
         }
         if !p.features.is_empty() && raw.api < 3 {
-            return Err(bad("protocol.features wymaga API w wersji 3"));
+            return Err(bad(tr!("protocol.features wymaga API w wersji 3")));
         }
         if (p.uri.is_some() || p.copy_login) && raw.api < 3 {
-            return Err(bad("protocol.uri i protocol.copy wymagają API w wersji 3"));
+            return Err(bad(tr!(
+                "protocol.uri i protocol.copy wymagają API w wersji 3"
+            )));
         }
         if !p.lan.is_empty() && raw.api < 3 {
-            return Err(bad("protocol.lan wymaga API w wersji 3"));
+            return Err(bad(tr!("protocol.lan wymaga API w wersji 3")));
         }
         if !p.suggest.is_empty() && raw.api < 3 {
-            return Err(bad("protocol.suggest wymaga API w wersji 3"));
+            return Err(bad(tr!("protocol.suggest wymaga API w wersji 3")));
         }
         if !p.lan.is_empty() && !permissions.contains(&Permission::Network) {
-            return Err(bad("protocol.lan wymaga uprawnienia „network”"));
+            return Err(bad(tr!("protocol.lan wymaga uprawnienia „network”")));
         }
         if (!p.states.is_empty() || !p.menu.is_empty()) && raw.api < 3 {
-            return Err(bad(
-                "protocol.states i protocol.menu wymagają API w wersji 3",
-            ));
+            return Err(bad(tr!(
+                "protocol.states i protocol.menu wymagają API w wersji 3"
+            )));
         }
         if (p.network.is_empty() && p.lan.is_empty()) != !permissions.contains(&Permission::Network)
         {
-            return Err(bad(
-                "uprawnienie „network” i adresy „protocol.network” muszą występować razem",
-            ));
+            return Err(bad(tr!(
+                "uprawnienie „network” i adresy „protocol.network” muszą występować razem"
+            )));
         }
         if raw.api < 2 && !raw.commands.is_empty() {
-            return Err(bad(
-                "polecenia („commands”) wtyczki protokołowej wymagają API 2",
-            ));
+            return Err(bad(tr!(
+                "polecenia („commands”) wtyczki protokołowej wymagają API 2"
+            )));
         }
     } else if permissions.contains(&Permission::Network) {
-        return Err(bad(
-            "uprawnienie „network” – tylko dla wtyczki protokołowej",
-        ));
+        return Err(bad(tr!(
+            "uprawnienie „network” – tylko dla wtyczki protokołowej"
+        )));
     }
     let max_commands = if raw.api >= 3 {
         MAX_COMMANDS_API3
@@ -1545,40 +1610,44 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
         .filter(|c| raw.api >= 3 && c.place == Place::Settings)
         .count();
     if raw.commands.len() - on_page > max_commands {
-        return Err(bad(format!("najwięcej {max_commands} poleceń")));
+        return Err(bad(tr!("najwięcej {max} poleceń", max = max_commands)));
     }
     if on_page > MAX_SETTINGS_COMMANDS {
-        return Err(bad(format!(
-            "najwięcej {MAX_SETTINGS_COMMANDS} działań na stronie wtyczki („settings”)"
+        return Err(bad(tr!(
+            "najwięcej {max} działań na stronie wtyczki („settings”)",
+            max = MAX_SETTINGS_COMMANDS
         )));
     }
     let mut commands: Vec<Command> = Vec::new();
     for c in raw.commands {
         if !is_valid_id(&c.id) || commands.iter().any(|x| x.id == c.id) {
-            return Err(bad(format!(
-                "polecenie „{}”: zły albo powtórzony identyfikator",
-                c.id
+            return Err(bad(tr!(
+                "polecenie „{id}”: zły albo powtórzony identyfikator",
+                id = c.id
             )));
         }
-        let what = format!("polecenie „{}”", c.id);
+        let what = tr!("polecenie „{id}”", id = c.id);
         let api3 = matches!(
             c.place,
             Place::Contacts | Place::Text | Place::Settings | Place::Message | Place::Participant
         ) || c.icon.is_some()
             || c.group.is_some();
         if api3 && raw.api < 3 {
-            return Err(bad(format!(
-                "{what}: miejsca „contacts”, „text”, „settings”, „message” i „participant”, „icon” i „group” wymagają API w wersji 3"
+            return Err(bad(tr!(
+                "{what}: miejsca „contacts”, „text”, „settings”, „message” i „participant”, „icon” i „group” wymagają API w wersji 3",
+                what = what
             )));
         }
         if protocol.is_some() && matches!(c.place, Place::Contacts | Place::Text) {
-            return Err(bad(format!(
-                "{what}: miejsca „contacts” i „text” – tylko wtyczki JS"
+            return Err(bad(tr!(
+                "{what}: miejsca „contacts” i „text” – tylko wtyczki JS",
+                what = what
             )));
         }
         if protocol.is_none() && matches!(c.place, Place::Message | Place::Participant) {
-            return Err(bad(format!(
-                "{what}: miejsca „message” i „participant” – tylko wtyczki sieci"
+            return Err(bad(tr!(
+                "{what}: miejsca „message” i „participant” – tylko wtyczki sieci",
+                what = what
             )));
         }
         // Ikona z paczki (`plugin.icons`) albo – od 0.9.6 – z zestawu programu (nazwa z kontraktu
@@ -1586,13 +1655,14 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
         if let Some(i) = c.icon.as_ref().filter(|i| {
             !raw.icons.contains_key(*i) && !crate::icons::builtin().iter().any(|b| b.name == **i)
         }) {
-            return Err(bad(format!(
-                "{what}: ikona „{}” nie występuje w „plugin.icons” ani w zestawie programu",
-                clean_text(i, 40, false)
+            return Err(bad(tr!(
+                "{what}: ikona „{icon}” nie występuje w „plugin.icons” ani w zestawie programu",
+                what = what,
+                icon = clean_text(i, 40, false)
             )));
         }
         let group = match &c.group {
-            Some(g) => Some(label(g, &format!("{what}, „group”"))?),
+            Some(g) => Some(label(g, &tr!("{what}, „group”", what = what))?),
             None => None,
         };
         commands.push(Command {
@@ -1608,37 +1678,37 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
     // pomija, a nieznane pole polecenia byłoby błędem).
     // Kontrakt okien i wygląd domyślny (od 0.9.20) – błąd odrzuca paczkę; używa ich `Library::plugin_ui`.
     if crate::plugin_ui::load(m, files)?.is_some() && raw.api < 3 {
-        return Err(bad("„ui” wymaga API w wersji 3"));
+        return Err(bad(tr!("„ui” wymaga API w wersji 3")));
     }
     if let Some(v) = m.section("opens") {
         opens(v, raw.api, &mut commands)?;
         if protocol.is_none() && !permissions.contains(&Permission::UiWindows) {
-            return Err(bad("„opens” wymaga uprawnienia „ui.windows”"));
+            return Err(bad(tr!("„opens” wymaga uprawnienia „ui.windows”")));
         }
     }
     if let Some(v) = m.section("impexp") {
         match protocol.as_mut() {
             Some(p) if raw.api >= 3 => p.impexp = impexp(v, &commands)?,
             _ => {
-                return Err(bad(
-                    "impexp – tylko dla wtyczki protokołowej API w wersji 3",
-                ));
+                return Err(bad(tr!(
+                    "impexp – tylko dla wtyczki protokołowej API w wersji 3"
+                )));
             }
         }
     }
     if raw.settings.len() > MAX_FIELDS {
-        return Err(bad(format!("najwięcej {MAX_FIELDS} pól ustawień")));
+        return Err(bad(tr!("najwięcej {max} pól ustawień", max = MAX_FIELDS)));
     }
     let mut settings: Vec<Field> = Vec::new();
     for f in raw.settings {
         let f = field(f)?;
         if settings.iter().any(|x| x.id == f.id) {
-            return Err(bad(format!("pole ustawień „{}” powtórzone", f.id)));
+            return Err(bad(tr!("pole ustawień „{id}” powtórzone", id = f.id)));
         }
         if (f.group.is_some() || f.help.is_some()) && raw.api < 3 {
-            return Err(bad(format!(
-                "pole „{}”: „group” i „help” wymagają API w wersji 3",
-                f.id
+            return Err(bad(tr!(
+                "pole „{id}”: „group” i „help” wymagają API w wersji 3",
+                id = f.id
             )));
         }
         settings.push(f);
@@ -1650,65 +1720,74 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
                 .iter()
                 .any(|f| f.id == *id && f.kind == FieldType::Bool)
             {
-                return Err(bad(format!(
-                    "protocol.menu: „{}” nie jest polem ustawień typu „bool”",
-                    clean_text(id, 40, false)
+                return Err(bad(tr!(
+                    "protocol.menu: „{id}” nie jest polem ustawień typu „bool”",
+                    id = clean_text(id, 40, false)
                 )));
             }
         }
     }
     if !raw.icons.is_empty() && raw.api < 3 {
-        return Err(bad("plugin.icons wymaga API w wersji 3"));
+        return Err(bad(tr!("plugin.icons wymaga API w wersji 3")));
     }
     if raw.icons.len() > MAX_PLUGIN_ICONS {
-        return Err(bad(format!("najwięcej {MAX_PLUGIN_ICONS} ikon wtyczki")));
+        return Err(bad(tr!(
+            "najwięcej {max} ikon wtyczki",
+            max = MAX_PLUGIN_ICONS
+        )));
     }
     let mut icons = BTreeMap::new();
     for (name, path) in raw.icons {
         if !is_valid_id(&name) {
-            return Err(bad(format!(
-                "plugin.icons: zła nazwa ikony „{}”",
-                clean_text(&name, 40, false)
+            return Err(bad(tr!(
+                "plugin.icons: zła nazwa ikony „{name}”",
+                name = clean_text(&name, 40, false)
             )));
         }
         let path = clean_path(&path)
             .filter(|p| p.ends_with(".svg") || p.ends_with(".png"))
-            .ok_or_else(|| bad(format!("plugin.icons.{name}: plik .svg albo .png w paczce")))?;
+            .ok_or_else(|| {
+                bad(tr!(
+                    "plugin.icons.{name}: plik .svg albo .png w paczce",
+                    name = name
+                ))
+            })?;
         icons.insert(name, path);
     }
     if !raw.links.is_empty() && raw.api < 3 {
-        return Err(bad("plugin.links wymaga API w wersji 3"));
+        return Err(bad(tr!("plugin.links wymaga API w wersji 3")));
     }
     if !raw.links.is_empty() && protocol.is_some() {
-        return Err(bad("plugin.links – tylko wtyczki JS"));
+        return Err(bad(tr!("plugin.links – tylko wtyczki JS")));
     }
     if raw.links.len() > MAX_LINKS {
-        return Err(bad(format!(
-            "najwięcej {MAX_LINKS} odnośników („plugin.links”)"
+        return Err(bad(tr!(
+            "najwięcej {max} odnośników („plugin.links”)",
+            max = MAX_LINKS
         )));
     }
     let mut links: Vec<Link> = Vec::new();
     for l in &raw.links {
         let l = content_link(l, &http)?;
         if links.iter().any(|x| x.pattern == l.pattern) {
-            return Err(bad(format!(
-                "plugin.links: powtórzony wzorzec „{}”",
-                l.pattern
+            return Err(bad(tr!(
+                "plugin.links: powtórzony wzorzec „{pattern}”",
+                pattern = l.pattern
             )));
         }
         links.push(l);
     }
     let xmpp = raw.xmpp.map(|x| x.namespaces).unwrap_or_default();
     if !xmpp.is_empty() && raw.api < 3 {
-        return Err(bad("plugin.xmpp wymaga API w wersji 3"));
+        return Err(bad(tr!("plugin.xmpp wymaga API w wersji 3")));
     }
     if !xmpp.is_empty() && protocol.is_some() {
-        return Err(bad("plugin.xmpp – tylko wtyczki JS"));
+        return Err(bad(tr!("plugin.xmpp – tylko wtyczki JS")));
     }
     if xmpp.len() > hejka_core::xmpp_ns::MAX_PLUGIN_NAMESPACES {
-        return Err(bad(format!(
-            "najwięcej {} przestrzeni nazw („plugin.xmpp.namespaces”)",
-            hejka_core::xmpp_ns::MAX_PLUGIN_NAMESPACES
+        return Err(bad(tr!(
+            "najwięcej {max} przestrzeni nazw („plugin.xmpp.namespaces”)",
+            max = hejka_core::xmpp_ns::MAX_PLUGIN_NAMESPACES
         )));
     }
     for (i, ns) in xmpp.iter().enumerate() {
@@ -1719,27 +1798,29 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
             ))
         })?;
         if xmpp[..i].contains(ns) {
-            return Err(bad("plugin.xmpp.namespaces: powtórzona przestrzeń nazw"));
+            return Err(bad(tr!(
+                "plugin.xmpp.namespaces: powtórzona przestrzeń nazw"
+            )));
         }
     }
     if xmpp.is_empty() != !permissions.contains(&Permission::Xmpp) {
-        return Err(bad(
-            "uprawnienie „xmpp” i lista „xmpp.namespaces” muszą występować razem",
-        ));
+        return Err(bad(tr!(
+            "uprawnienie „xmpp” i lista „xmpp.namespaces” muszą występować razem"
+        )));
     }
     let upload = match raw.upload {
         None => None,
-        Some(_) if raw.api < 3 => return Err(bad("plugin.upload wymaga API w wersji 3")),
-        Some(_) if protocol.is_some() => return Err(bad("plugin.upload – tylko wtyczki JS")),
+        Some(_) if raw.api < 3 => return Err(bad(tr!("plugin.upload wymaga API w wersji 3"))),
+        Some(_) if protocol.is_some() => return Err(bad(tr!("plugin.upload – tylko wtyczki JS"))),
         Some(u) => {
             let label = clean_text(&u.label, MAX_UPLOAD_LABEL, false);
             if label.is_empty() {
-                return Err(bad("plugin.upload: brak napisu („label”)"));
+                return Err(bad(tr!("plugin.upload: brak napisu („label”)")));
             }
             if http.is_empty() {
-                return Err(bad(
-                    "plugin.upload wymaga listy hostów „http” (pliki idą tylko na te hosty)",
-                ));
+                return Err(bad(tr!(
+                    "plugin.upload wymaga listy hostów „http” (pliki idą tylko na te hosty)"
+                )));
             }
             let description = clean_text(
                 u.description.as_deref().unwrap_or_default(),
@@ -1750,9 +1831,9 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
         }
     };
     if upload.is_none() != !permissions.contains(&Permission::FilesUpload) {
-        return Err(bad(
-            "uprawnienie „files.upload” i pole „upload” muszą występować razem",
-        ));
+        return Err(bad(tr!(
+            "uprawnienie „files.upload” i pole „upload” muszą występować razem"
+        )));
     }
     let plugin = Plugin {
         upload,
@@ -1782,21 +1863,26 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
     if let Some(module) = &plugin.module {
         // Sam moduł wczytuje `load_module`; tu tylko sprawdzenie, że jest w paczce (rozmiar i nagłówek).
         if !files.starts_with(module, MAX_MODULE, WASM_MAGIC) {
-            return Err(bad(format!(
-                "brak modułu {module}, nie jest WASM albo ma ponad 8 MiB"
+            return Err(bad(tr!(
+                "brak modułu {module}, nie jest WASM albo ma ponad 8 MiB",
+                module = module
             )));
         }
         return Ok((plugin, String::new()));
     }
     let bytes = files.read(&script, MAX_SCRIPT).ok_or_else(|| {
-        bad(format!(
-            "brak skryptu {script} albo jest większy niż 512 KiB"
+        bad(tr!(
+            "brak skryptu {script} albo jest większy niż 512 KiB",
+            script = script
         ))
     })?;
-    let source =
-        String::from_utf8(bytes).map_err(|_| bad(format!("skrypt {script} nie jest w UTF-8")))?;
+    let source = String::from_utf8(bytes)
+        .map_err(|_| bad(tr!("skrypt {script} nie jest w UTF-8", script = script)))?;
     if source.contains('\0') {
-        return Err(bad(format!("skrypt {script} zawiera znak NUL")));
+        return Err(bad(tr!(
+            "skrypt {script} zawiera znak NUL",
+            script = script
+        )));
     }
     Ok((plugin, source))
 }
@@ -1807,11 +1893,11 @@ pub(crate) fn load_module(m: &Manifest, files: &dyn Files) -> Result<(Plugin, Ve
     let module = p
         .module
         .clone()
-        .ok_or_else(|| bad("to nie jest wtyczka WASM"))?;
+        .ok_or_else(|| bad(tr!("to nie jest wtyczka WASM")))?;
     let bytes = files
         .read(&module, MAX_MODULE)
         .filter(|b| b.starts_with(WASM_MAGIC))
-        .ok_or_else(|| bad(format!("brak modułu {module}")))?;
+        .ok_or_else(|| bad(tr!("brak modułu {module}", module = module)))?;
     Ok((p, bytes))
 }
 
@@ -1819,19 +1905,20 @@ pub(crate) fn load_module(m: &Manifest, files: &dyn Files) -> Result<(Plugin, Ve
 fn icon(files: &dyn Files, path: &str) -> Result<(&'static str, Vec<u8>), Error> {
     let bytes = files
         .read(path, MAX_ICON)
-        .ok_or_else(|| bad(format!("brak ikony {path} albo ma ponad 64 KiB")))?;
+        .ok_or_else(|| bad(tr!("brak ikony {path} albo ma ponad 64 KiB", path = path)))?;
     if path.ends_with(".png") && bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         return Ok(("image/png", bytes));
     }
     if path.ends_with(".svg") {
         let text = std::str::from_utf8(&bytes)
-            .map_err(|_| bad(format!("ikona {path} nie jest w UTF-8")))?;
+            .map_err(|_| bad(tr!("ikona {path} nie jest w UTF-8", path = path)))?;
         if is_safe_svg(text) {
             return Ok(("image/svg+xml", bytes));
         }
     }
-    Err(bad(format!(
-        "ikona {path}: tylko PNG albo SVG bez skryptów i odwołań do innych plików"
+    Err(bad(tr!(
+        "ikona {path}: tylko PNG albo SVG bez skryptów i odwołań do innych plików",
+        path = path
     )))
 }
 
@@ -1944,16 +2031,16 @@ fn dns_pattern(raw: &str) -> Option<String> {
 fn protocol(raw: RawProtocol) -> Result<Protocol, Error> {
     let name = clean_text(&raw.name, 32, false);
     if name.is_empty() {
-        return Err(bad("protocol: brak nazwy sieci"));
+        return Err(bad(tr!("protocol: brak nazwy sieci")));
     }
     if !is_dns_label(&raw.domain) || raw.domain.len() > 32 || raw.domain == "localhost" {
-        return Err(bad(
-            "protocol.domain: małe litery, cyfry i „-”, bez kropki, do 32 znaków (nie „localhost”)",
-        ));
+        return Err(bad(tr!(
+            "protocol.domain: małe litery, cyfry i „-”, bez kropki, do 32 znaków (nie „localhost”)"
+        )));
     }
     let max = raw.login.max.unwrap_or(64);
     if !(1..=64).contains(&max) {
-        return Err(bad("protocol.login.max: od 1 do 64"));
+        return Err(bad(tr!("protocol.login.max: od 1 do 64")));
     }
     let login = Login {
         label: label(&raw.login.label, "protocol.login")?,
@@ -1962,8 +2049,9 @@ fn protocol(raw: RawProtocol) -> Result<Protocol, Error> {
         email: raw.login.email && !raw.login.digits,
     };
     if raw.network.len() > MAX_NETWORK {
-        return Err(bad(format!(
-            "protocol.network: najwięcej {MAX_NETWORK} adresów"
+        return Err(bad(tr!(
+            "protocol.network: najwięcej {max} adresów",
+            max = MAX_NETWORK
         )));
     }
     let mut network = Vec::new();
@@ -1971,9 +2059,10 @@ fn protocol(raw: RawProtocol) -> Result<Protocol, Error> {
         let host = match dns_pattern(&t.host) {
             Some(h) if t.port != 0 => h,
             _ => {
-                return Err(bad(format!(
-                    "protocol.network: zły adres „{}:{}” (nazwa domeny, bez adresów IP)",
-                    t.host, t.port
+                return Err(bad(tr!(
+                    "protocol.network: zły adres „{host}:{port}” (nazwa domeny, bez adresów IP)",
+                    host = t.host,
+                    port = t.port
                 )));
             }
         };
@@ -1986,13 +2075,17 @@ fn protocol(raw: RawProtocol) -> Result<Protocol, Error> {
     let mut icons = BTreeMap::new();
     for (state, path) in raw.icons {
         if !ICON_STATES.contains(&state.as_str()) {
-            return Err(bad(format!("protocol.icons: nieznany stan „{state}”")));
+            return Err(bad(tr!(
+                "protocol.icons: nieznany stan „{state}”",
+                state = state
+            )));
         }
         let path = clean_path(&path)
             .filter(|p| p.ends_with(".svg") || p.ends_with(".png"))
             .ok_or_else(|| {
-                bad(format!(
-                    "protocol.icons.{state}: plik .svg albo .png w paczce"
+                bad(tr!(
+                    "protocol.icons.{state}: plik .svg albo .png w paczce",
+                    state = state
                 ))
             })?;
         icons.insert(state, path);
@@ -2000,11 +2093,16 @@ fn protocol(raw: RawProtocol) -> Result<Protocol, Error> {
     let mut links = BTreeMap::new();
     for (kind, url) in raw.links {
         if !LINK_KINDS.contains(&kind.as_str()) {
-            return Err(bad(format!("protocol.links: nieznana strona „{kind}”")));
+            return Err(bad(tr!(
+                "protocol.links: nieznana strona „{kind}”",
+                kind = kind
+            )));
         }
         let url = link(&url).ok_or_else(|| {
-            bad(format!(
-                "protocol.links.{kind}: adres https:// z nazwą domeny, do {MAX_LINK} znaków"
+            bad(tr!(
+                "protocol.links.{kind}: adres https:// z nazwą domeny, do {max} znaków",
+                kind = kind,
+                max = MAX_LINK
             ))
         })?;
         links.insert(kind, url);
@@ -2013,10 +2111,10 @@ fn protocol(raw: RawProtocol) -> Result<Protocol, Error> {
         None => ProtocolLimits::default(),
         Some(l) => {
             if l.message.is_some_and(|n| !(1..=65_536).contains(&n)) {
-                return Err(bad("protocol.limits.message: od 1 do 65536 znaków"));
+                return Err(bad(tr!("protocol.limits.message: od 1 do 65536 znaków")));
             }
             if l.description.is_some_and(|n| !(1..=1024).contains(&n)) {
-                return Err(bad("protocol.limits.description: od 1 do 1024 znaków"));
+                return Err(bad(tr!("protocol.limits.description: od 1 do 1024 znaków")));
             }
             ProtocolLimits {
                 message: l.message,
@@ -2029,44 +2127,47 @@ fn protocol(raw: RawProtocol) -> Result<Protocol, Error> {
     let mut features: Vec<String> = Vec::new();
     for f in raw.features {
         if !PROTOCOL_FEATURES.contains(&f.as_str()) {
-            return Err(bad(format!("protocol.features: nieznana funkcja „{f}”")));
+            return Err(bad(tr!(
+                "protocol.features: nieznana funkcja „{feature}”",
+                feature = f
+            )));
         }
         if !features.contains(&f) {
             features.push(f);
         }
     }
     if features.iter().any(|f| f == "room-list") && !features.iter().any(|f| f == "rooms") {
-        return Err(bad("protocol.features: „room-list” wymaga „rooms”"));
+        return Err(bad(tr!("protocol.features: „room-list” wymaga „rooms”")));
     }
     if features.iter().any(|f| f == "subject") && !features.iter().any(|f| f == "rooms") {
-        return Err(bad("protocol.features: „subject” wymaga „rooms”"));
+        return Err(bad(tr!("protocol.features: „subject” wymaga „rooms”")));
     }
     if features.iter().any(|f| f == "image-album") && !features.iter().any(|f| f == "images") {
-        return Err(bad("protocol.features: „image-album” wymaga „images”"));
+        return Err(bad(tr!("protocol.features: „image-album” wymaga „images”")));
     }
     if features.iter().any(|f| f == "channels") && !features.iter().any(|f| f == "room-list") {
-        return Err(bad("protocol.features: „channels” wymaga „room-list”"));
+        return Err(bad(tr!("protocol.features: „channels” wymaga „room-list”")));
     }
     let mut conversation: Vec<String> = Vec::new();
     for c in raw.conversation {
         if !CONVERSATION_CAPS.contains(&c.as_str()) || conversation.contains(&c) {
-            return Err(bad(format!(
-                "protocol.conversation: nieznana albo powtórzona zdolność „{}”",
-                clean_text(&c, 40, false)
+            return Err(bad(tr!(
+                "protocol.conversation: nieznana albo powtórzona zdolność „{capability}”",
+                capability = clean_text(&c, 40, false)
             )));
         }
         conversation.push(c);
     }
     if !conversation.is_empty() && !features.iter().any(|f| f == "channels") {
-        return Err(bad("protocol.conversation: wymaga funkcji „channels”"));
+        return Err(bad(tr!("protocol.conversation: wymaga funkcji „channels”")));
     }
     let mut suggest: Vec<String> = Vec::new();
     for t in raw.suggest {
         if !SUGGEST_TRIGGERS.contains(&t.as_str()) || suggest.contains(&t) {
-            return Err(bad(format!(
-                "protocol.suggest: znak spoza {} albo powtórzony „{}”",
-                SUGGEST_TRIGGERS.join(" "),
-                clean_text(&t, 8, false)
+            return Err(bad(tr!(
+                "protocol.suggest: znak spoza {allowed} albo powtórzony „{sign}”",
+                allowed = SUGGEST_TRIGGERS.join(" "),
+                sign = clean_text(&t, 8, false)
             )));
         }
         suggest.push(t);
@@ -2081,9 +2182,9 @@ fn protocol(raw: RawProtocol) -> Result<Protocol, Error> {
                 })
                 && !RESERVED_SCHEMES.contains(&u.as_str());
             if !ok {
-                return Err(bad(
-                    "protocol.uri: schemat adresów – małe litery, cyfry, + - . (2–32 znaki, nie xmpp, http…)",
-                ));
+                return Err(bad(tr!(
+                    "protocol.uri: schemat adresów – małe litery, cyfry, + - . (2–32 znaki, nie xmpp, http…)"
+                )));
             }
             Some(u)
         }
@@ -2091,41 +2192,46 @@ fn protocol(raw: RawProtocol) -> Result<Protocol, Error> {
     let copy_login = match raw.copy.as_deref() {
         None | Some("address") => false,
         Some("login") => true,
-        Some(_) => return Err(bad("protocol.copy: „address” albo „login”")),
+        Some(_) => return Err(bad(tr!("protocol.copy: „address” albo „login”"))),
     };
     let mut states: Vec<String> = Vec::new();
     for st in raw.states {
         if !NETWORK_STATES.contains(&st.as_str()) || states.contains(&st) {
-            return Err(bad(format!(
-                "protocol.states: nieznany albo powtórzony stan „{}”",
-                clean_text(&st, 40, false)
+            return Err(bad(tr!(
+                "protocol.states: nieznany albo powtórzony stan „{state}”",
+                state = clean_text(&st, 40, false)
             )));
         }
         if st == "invisible" && !raw.invisible {
-            return Err(bad(
-                "protocol.states: „invisible” wymaga protocol.invisible",
-            ));
+            return Err(bad(tr!(
+                "protocol.states: „invisible” wymaga protocol.invisible"
+            )));
         }
         states.push(st);
     }
     if !states.is_empty() && !states.iter().any(|x| x == "available") {
-        return Err(bad("protocol.states: lista musi mieć „available”"));
+        return Err(bad(tr!("protocol.states: lista musi mieć „available”")));
     }
     if raw.menu.len() > MAX_PROTOCOL_MENU {
-        return Err(bad(format!(
-            "protocol.menu: najwięcej {MAX_PROTOCOL_MENU} ustawień"
+        return Err(bad(tr!(
+            "protocol.menu: najwięcej {max} ustawień",
+            max = MAX_PROTOCOL_MENU
         )));
     }
     if raw.lan.len() > MAX_LAN_PORTS {
-        return Err(bad(format!(
-            "protocol.lan: najwięcej {MAX_LAN_PORTS} porty"
+        return Err(bad(tr!(
+            "protocol.lan: najwięcej {max} porty",
+            max = MAX_LAN_PORTS
         )));
     }
     let mut lan: Vec<u16> = Vec::new();
     for port in raw.lan {
         // Porty uprzywilejowane (poniżej 1024) wymagają uprawnień systemu.
         if port < 1024 {
-            return Err(bad(format!("protocol.lan: port {port} – od 1024 do 65535")));
+            return Err(bad(tr!(
+                "protocol.lan: port {port} – od 1024 do 65535",
+                port = port
+            )));
         }
         if !lan.contains(&port) {
             lan.push(port);
@@ -2134,7 +2240,7 @@ fn protocol(raw: RawProtocol) -> Result<Protocol, Error> {
     let mut menu: Vec<String> = Vec::new();
     for id in raw.menu {
         if menu.contains(&id) {
-            return Err(bad("protocol.menu: powtórzone pole"));
+            return Err(bad(tr!("protocol.menu: powtórzone pole")));
         }
         menu.push(id);
     }

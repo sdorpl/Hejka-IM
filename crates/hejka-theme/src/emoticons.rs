@@ -2,6 +2,7 @@
 //! znak Unicode. Zestaw wbudowany używa znaków Unicode – bez grafik. Zamianę w treści robi
 //! okno (węzły DOM, nigdy HTML z tekstu), według [`Emoticon::codes`].
 
+use hejka_core::tr;
 use serde::{Deserialize, Serialize};
 
 use crate::{Error, Files, Manifest, data_uri, mime, zip::clean_path};
@@ -87,12 +88,13 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<Vec<Emoticon>, Err
     let raw: Vec<RawItem> = serde_json::from_value(
         m.section("emoticons")
             .cloned()
-            .ok_or_else(|| Error::Package("zestaw bez części „emoticons”".into()))?,
+            .ok_or_else(|| Error::Package(tr!("zestaw bez części „emoticons”")))?,
     )
-    .map_err(|e| Error::Package(format!("część „emoticons”: {e}")))?;
+    .map_err(|e| Error::Package(tr!("część „emoticons”: {error}", error = e)))?;
     if raw.is_empty() || raw.len() > MAX_ITEMS {
-        return Err(Error::Package(format!(
-            "zestaw musi mieć od 1 do {MAX_ITEMS} emotek"
+        return Err(Error::Package(tr!(
+            "zestaw musi mieć od 1 do {max} emotek",
+            max = MAX_ITEMS
         )));
     }
     let mut total = 0usize;
@@ -100,41 +102,50 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<Vec<Emoticon>, Err
     for (i, item) in raw.into_iter().enumerate() {
         let n = i + 1;
         if item.codes.is_empty() || item.codes.len() > MAX_CODES {
-            return Err(Error::Package(format!(
-                "emotka {n}: od 1 do {MAX_CODES} wyzwalaczy"
+            return Err(Error::Package(tr!(
+                "emotka {number}: od 1 do {max} wyzwalaczy",
+                number = n,
+                max = MAX_CODES
             )));
         }
         if let Some(bad) = item.codes.iter().find(|c| !is_valid_code(c)) {
-            return Err(Error::Package(format!(
-                "emotka {n}: niedozwolony wyzwalacz „{bad}”"
+            return Err(Error::Package(tr!(
+                "emotka {number}: niedozwolony wyzwalacz „{trigger}”",
+                number = n,
+                trigger = bad
             )));
         }
         let (image, text) = match (item.image, item.text) {
             (Some(path), None) => {
-                let path = clean_path(&path)
-                    .ok_or_else(|| Error::Package(format!("emotka {n}: niedozwolona ścieżka")))?;
+                let path = clean_path(&path).ok_or_else(|| {
+                    Error::Package(tr!("emotka {number}: niedozwolona ścieżka", number = n))
+                })?;
                 let mime = mime(&path)
                     .filter(|m| m.starts_with("image/"))
-                    .ok_or_else(|| Error::Package(format!("{path} nie jest obrazkiem")))?;
+                    .ok_or_else(|| Error::Package(tr!("{path} nie jest obrazkiem", path = path)))?;
                 let data = files.read(&path, MAX_IMAGE).ok_or_else(|| {
-                    Error::Package(format!("brak obrazka {path} albo jest za duży"))
+                    Error::Package(tr!("brak obrazka {path} albo jest za duży", path = path))
                 })?;
                 total += data.len();
                 if total > MAX_TOTAL {
-                    return Err(Error::Package("obrazki zestawu są za duże".into()));
+                    return Err(Error::Package(tr!("obrazki zestawu są za duże")));
                 }
                 (Some(data_uri(mime, &data)), None)
             }
             (None, Some(t)) => {
                 let t = crate::clean_text(&t, MAX_TEXT, false);
                 if t.is_empty() {
-                    return Err(Error::Package(format!("emotka {n}: pusty tekst")));
+                    return Err(Error::Package(tr!(
+                        "emotka {number}: pusty tekst",
+                        number = n
+                    )));
                 }
                 (None, Some(t))
             }
             _ => {
-                return Err(Error::Package(format!(
-                    "emotka {n}: podaj obrazek („image”) albo tekst („text”)"
+                return Err(Error::Package(tr!(
+                    "emotka {number}: podaj obrazek („image”) albo tekst („text”)",
+                    number = n
                 )));
             }
         };

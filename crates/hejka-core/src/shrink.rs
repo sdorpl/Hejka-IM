@@ -7,6 +7,7 @@
 //! Dane są obce (plik wybrany przez użytkownika, ale dowolny): wejście do [`MAX_SHRINK_INPUT`] bajtów,
 //! wymiary do [`MAX_DIMENSION`], pamięć dekodera do [`MAX_DECODE_ALLOC`].
 
+use crate::tr;
 use std::io::Cursor;
 
 use image::codecs::jpeg::JpegEncoder;
@@ -30,14 +31,14 @@ const QUALITIES: [u8; 4] = [85, 75, 65, 50];
 
 /// Obrazek w limicie `max` bajtów: bez zmian (gdy już się mieści) albo zmniejszony JPEG.
 pub fn fit_image(data: Vec<u8>, max: usize) -> Result<(Vec<u8>, ImageKind), String> {
-    let kind = media::sniff(&data).ok_or("To nie jest obrazek")?;
+    let kind = media::sniff(&data).ok_or_else(|| tr!("To nie jest obrazek"))?;
     if data.len() <= max {
         return Ok((data, kind));
     }
     if data.len() > MAX_SHRINK_INPUT {
-        return Err(format!(
-            "Obrazek jest za duży do zmniejszenia (limit {})",
-            media::human_size(MAX_SHRINK_INPUT as u64)
+        return Err(tr!(
+            "Obrazek jest za duży do zmniejszenia (limit {limit})",
+            limit = media::human_size(MAX_SHRINK_INPUT as u64)
         ));
     }
     let rgb = decode(&data)?;
@@ -51,9 +52,9 @@ pub const MAX_THUMB_EDGE: u32 = 512;
 /// Miniatura obrazka (pasek galerii w rozmowie): JPEG o dłuższym boku najwyżej `edge` (16–[`MAX_THUMB_EDGE`]),
 /// obrót z EXIF, przezroczystość na białym tle. Mniejszy obrazek – bez powiększania.
 pub fn thumbnail(data: &[u8], edge: u32) -> Result<Vec<u8>, String> {
-    media::sniff(data).ok_or("To nie jest obrazek")?;
+    media::sniff(data).ok_or_else(|| tr!("To nie jest obrazek"))?;
     if data.len() > MAX_SHRINK_INPUT {
-        return Err("Obrazek jest za duży na miniaturę".into());
+        return Err(tr!("Obrazek jest za duży na miniaturę"));
     }
     let edge = edge.clamp(16, MAX_THUMB_EDGE);
     let rgb = decode(data)?;
@@ -71,15 +72,15 @@ pub fn thumbnail(data: &[u8], edge: u32) -> Result<Vec<u8>, String> {
     let mut out = Vec::new();
     JpegEncoder::new_with_quality(&mut out, 80)
         .encode_image(img)
-        .map_err(|e| format!("Nie można zrobić miniatury: {e}"))?;
+        .map_err(|e| tr!("Nie można zrobić miniatury: {error}", error = e))?;
     Ok(out)
 }
 
 fn decode(data: &[u8]) -> Result<RgbImage, String> {
-    let bad = |e: image::ImageError| format!("Nie można odczytać obrazka: {e}");
+    let bad = |e: image::ImageError| tr!("Nie można odczytać obrazka: {error}", error = e);
     let mut reader = ImageReader::new(Cursor::new(data))
         .with_guessed_format()
-        .map_err(|e| format!("Nie można odczytać obrazka: {e}"))?;
+        .map_err(|e| tr!("Nie można odczytać obrazka: {error}", error = e))?;
     let mut limits = Limits::default();
     limits.max_image_width = Some(MAX_DIMENSION);
     limits.max_image_height = Some(MAX_DIMENSION);
@@ -126,15 +127,15 @@ fn shrink(rgb: &RgbImage, max: usize) -> Result<Vec<u8>, String> {
             let mut out = Vec::new();
             JpegEncoder::new_with_quality(&mut out, q)
                 .encode_image(img)
-                .map_err(|e| format!("Nie można zmniejszyć obrazka: {e}"))?;
+                .map_err(|e| tr!("Nie można zmniejszyć obrazka: {error}", error = e))?;
             if out.len() <= max {
                 return Ok(out);
             }
         }
         if edge <= MIN_EDGE {
-            return Err(format!(
-                "Nie można zmniejszyć obrazka do {}",
-                media::human_size(max as u64)
+            return Err(tr!(
+                "Nie można zmniejszyć obrazka do {limit}",
+                limit = media::human_size(max as u64)
             ));
         }
         edge = (edge * 3 / 4).max(MIN_EDGE);

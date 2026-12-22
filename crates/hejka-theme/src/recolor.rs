@@ -10,6 +10,7 @@
 //! tutaj – wymiary i pamięć dekodera. Animowane PNG i obrazki w odcieniach szarości zostają bez
 //! zmian (przekolorowanie zgubiłoby animację albo niczego by nie zmieniło).
 
+use hejka_core::tr;
 use std::io::Cursor;
 
 use crate::Error;
@@ -85,7 +86,8 @@ impl Recolor {
         if self.is_identity() {
             return Ok(data.to_vec());
         }
-        let bad = |e: &dyn std::fmt::Display| Error::Package(format!("obrazek PNG: {e}"));
+        let bad =
+            |e: &dyn std::fmt::Display| Error::Package(tr!("obrazek PNG: {error}", error = e));
         let mut decoder = png::Decoder::new_with_limits(
             Cursor::new(data),
             png::Limits {
@@ -102,9 +104,12 @@ impl Recolor {
             || height > MAX_SIDE
             || u64::from(width) * u64::from(height) > MAX_PIXELS
         {
-            return Err(Error::Package(format!(
-                "obrazek PNG {width}×{height} – za duży do przekolorowania (najwięcej {MAX_SIDE} px \
-                 na bok)"
+            return Err(Error::Package(tr!(
+                "obrazek PNG {width}×{height} – za duży do przekolorowania (najwięcej {max} px \
+                 na bok)",
+                width = width,
+                height = height,
+                max = MAX_SIDE
             )));
         }
         let (color, depth) = reader.output_color_type();
@@ -118,7 +123,7 @@ impl Recolor {
         }
         let size = reader
             .output_buffer_size()
-            .ok_or_else(|| bad(&"za duży obrazek"))?;
+            .ok_or_else(|| bad(&tr!("za duży obrazek")))?;
         let mut buf = vec![0u8; size];
         let frame = reader.next_frame(&mut buf).map_err(|e| bad(&e))?;
         buf.truncate(frame.buffer_size());

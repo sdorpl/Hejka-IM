@@ -9,6 +9,7 @@
 
 use hejka_core::contact::{Availability, clean_text};
 use hejka_core::room::{FieldKind, FieldOption, Form, FormField};
+use hejka_core::{tr, tr_mark};
 use hejka_xmpp::{DiscoItem, Event, Identity, Query, SearchResults};
 use serde_json::{Value, json};
 
@@ -23,11 +24,11 @@ const NS_SEARCH: &str = "jabber:iq:search";
 
 /// Pola tekstowe formularza: (pole, etykieta).
 const TEXT_FIELDS: [(&str, &str); 5] = [
-    ("first", "Imię"),
-    ("last", "Nazwisko"),
-    ("nick", "Pseudonim"),
-    ("city", "Miejscowość"),
-    ("birth", "Rok urodzenia"),
+    ("first", tr_mark!("Imię")),
+    ("last", tr_mark!("Nazwisko")),
+    ("nick", tr_mark!("Pseudonim")),
+    ("city", tr_mark!("Miejscowość")),
+    ("birth", tr_mark!("Rok urodzenia")),
 ];
 
 fn field(var: &str, label: &str, kind: FieldKind) -> FormField {
@@ -49,29 +50,29 @@ fn form(login: &str) -> Form {
     fields.extend(
         TEXT_FIELDS
             .iter()
-            .map(|(v, l)| field(v, l, FieldKind::TextSingle)),
+            .map(|(v, l)| field(v, &hejka_core::i18n::tr(l), FieldKind::TextSingle)),
     );
     if let Some(b) = fields.iter_mut().find(|f| f.var == "birth") {
-        b.desc = "Rok albo przedział, np. 1980 albo 1980 1985".into();
+        b.desc = tr!("Rok albo przedział, np. 1980 albo 1980 1985");
     }
-    let mut gender = field("gender", "Płeć", FieldKind::ListSingle);
+    let mut gender = field("gender", &tr!("Płeć"), FieldKind::ListSingle);
     gender.options = [
-        ("", "dowolna"),
-        ("female", "kobieta"),
-        ("male", "mężczyzna"),
+        ("", tr!("dowolna")),
+        ("female", tr!("kobieta")),
+        ("male", tr!("mężczyzna")),
     ]
-    .iter()
+    .into_iter()
     .map(|(v, l)| FieldOption {
-        label: (*l).into(),
-        value: (*v).into(),
+        label: l,
+        value: v.into(),
     })
     .collect();
     gender.values = vec![String::new()];
     fields.push(gender);
-    fields.push(field("active", "Tylko dostępni", FieldKind::Boolean));
+    fields.push(field("active", &tr!("Tylko dostępni"), FieldKind::Boolean));
     Form {
         title: String::new(),
-        instructions: "Wpisz co najmniej jedno z pól.".into(),
+        instructions: tr!("Wpisz co najmniej jedno z pól."),
         fields,
     }
 }
@@ -100,7 +101,7 @@ pub(super) fn search_data(answer: &[(String, Vec<String>)]) -> Result<Value, Str
     let id = get("id");
     if !id.is_empty() {
         if !valid_id(&id) {
-            return Err("Nieprawidłowy identyfikator w polu wyszukiwania".into());
+            return Err(tr!("Nieprawidłowy identyfikator w polu wyszukiwania"));
         }
         any = true;
     }
@@ -112,35 +113,41 @@ pub(super) fn search_data(answer: &[(String, Vec<String>)]) -> Result<Value, Str
     for (k, label) in TEXT_FIELDS {
         let v = get(k);
         if v.chars().count() > MAX_TEXT || v.chars().any(char::is_control) {
-            return Err(format!("Pole „{label}”: najwyżej {MAX_TEXT} znaków"));
+            return Err(tr!(
+                "Pole „{field}”: najwyżej {max} znaków",
+                field = hejka_core::i18n::tr(label),
+                max = MAX_TEXT
+            ));
         }
         if k == "birth" && !v.is_empty() && !valid_birth(&v) {
-            return Err("Rok urodzenia: rok albo przedział, np. 1980 albo 1980 1985".into());
+            return Err(tr!(
+                "Rok urodzenia: rok albo przedział, np. 1980 albo 1980 1985"
+            ));
         }
         any |= !v.is_empty();
         data[k] = if v.is_empty() { Value::Null } else { json!(v) };
     }
     if !any {
-        return Err("Wpisz co najmniej jedno pole wyszukiwania".into());
+        return Err(tr!("Wpisz co najmniej jedno pole wyszukiwania"));
     }
     data["gender"] = match get("gender").as_str() {
         "" => Value::Null,
         g @ ("female" | "male") => json!(g),
-        _ => return Err("Nieprawidłowa płeć w polu wyszukiwania".into()),
+        _ => return Err(tr!("Nieprawidłowa płeć w polu wyszukiwania")),
     };
     data["active"] = json!(matches!(get("active").as_str(), "1" | "true"));
     Ok(data)
 }
 
 /// Nazwa stanu w tabeli wyników (jak w menu stanów).
-fn state_name(a: Availability) -> &'static str {
+fn state_name(a: Availability) -> String {
     match a {
-        Availability::Available => "Połączony",
-        Availability::Chatty => "Wolny",
-        Availability::Away => "Oddalony",
-        Availability::ExtendedAway => "Nieobecny",
-        Availability::Busy => "Nie przeszkadzać",
-        Availability::Invisible | Availability::Unavailable => "Rozłączony",
+        Availability::Available => tr!("Połączony"),
+        Availability::Chatty => tr!("Wolny"),
+        Availability::Away => tr!("Oddalony"),
+        Availability::ExtendedAway => tr!("Nieobecny"),
+        Availability::Busy => tr!("Nie przeszkadzać"),
+        Availability::Invisible | Availability::Unavailable => tr!("Rozłączony"),
     }
 }
 
@@ -151,20 +158,20 @@ pub(super) fn results(
     jid: impl Fn(&str) -> String,
 ) -> Result<SearchResults, String> {
     if items.len() > MAX_RESULTS {
-        return Err(format!("najwięcej {MAX_RESULTS} wyników naraz"));
+        return Err(tr!("najwięcej {max} wyników naraz", max = MAX_RESULTS));
     }
     let mut columns = vec![("jid".to_owned(), login.to_owned())];
     columns.extend(
         [
-            ("nick", "Pseudonim"),
-            ("first", "Imię"),
-            ("last", "Nazwisko"),
-            ("city", "Miejscowość"),
-            ("birth", "Rok urodzenia"),
-            ("status", "Stan"),
+            ("nick", tr!("Pseudonim")),
+            ("first", tr!("Imię")),
+            ("last", tr!("Nazwisko")),
+            ("city", tr!("Miejscowość")),
+            ("birth", tr!("Rok urodzenia")),
+            ("status", tr!("Stan")),
         ]
-        .iter()
-        .map(|(v, l)| ((*v).to_owned(), (*l).to_owned())),
+        .into_iter()
+        .map(|(v, l)| (v.to_owned(), l)),
     );
     let mut rows = Vec::with_capacity(items.len());
     for it in items {
@@ -172,7 +179,7 @@ pub(super) fn results(
             .get("id")
             .and_then(Value::as_str)
             .filter(|i| valid_id(i))
-            .ok_or("wynik bez poprawnego „id”")?;
+            .ok_or_else(|| tr!("wynik bez poprawnego „id”"))?;
         let mut row = vec![jid(id)];
         for k in ["nick", "first", "last", "city", "birth"] {
             row.push(
@@ -183,12 +190,12 @@ pub(super) fn results(
             );
         }
         let state = match it.get("status") {
-            None | Some(Value::Null) => "",
-            Some(s) => {
-                state_name(serde_json::from_value(s.clone()).map_err(|_| "wynik ze złym „status”")?)
-            }
+            None | Some(Value::Null) => String::new(),
+            Some(s) => state_name(
+                serde_json::from_value(s.clone()).map_err(|_| tr!("wynik ze złym „status”"))?,
+            ),
         };
-        row.push(state.to_owned());
+        row.push(state);
         rows.push(row);
     }
     Ok(SearchResults { columns, rows })
@@ -200,14 +207,17 @@ impl Session {
         self.v2() && self.cfg.directory.is_some() && jid.eq_ignore_ascii_case(&self.cfg.domain)
     }
 
-    fn login_label(&self) -> &str {
-        self.cfg.directory.as_deref().unwrap_or("Identyfikator")
+    fn login_label(&self) -> String {
+        self.cfg
+            .directory
+            .clone()
+            .unwrap_or_else(|| tr!("Identyfikator"))
     }
 
     /// Zapytanie okna o usługę katalogu: pozycje, opis, formularz.
     pub(super) fn directory_query(&self, query: Query) {
         let jid = self.cfg.domain.clone();
-        let name = format!("Katalog sieci {}", self.cfg.name);
+        let name = tr!("Katalog sieci {net}", net = self.cfg.name);
         self.emit(match query {
             Query::DiscoItems => Event::DiscoItems {
                 jid: jid.clone(),
@@ -231,13 +241,13 @@ impl Session {
             },
             Query::Search => Event::SearchForm {
                 service: jid,
-                form: Box::new(form(self.login_label())),
+                form: Box::new(form(&self.login_label())),
                 legacy: false,
             },
             query => Event::QueryFailed {
                 jid,
                 query,
-                reason: "Ta sieć nie ma tej usługi".into(),
+                reason: tr!("Ta sieć nie ma tej usługi"),
             },
         });
     }
@@ -278,17 +288,17 @@ impl Session {
         }
         self.search = 0;
         if let Some(e) = args.get("error").and_then(Value::as_str) {
-            self.emit(Event::Error(format!(
-                "Katalog sieci {}: {}",
-                self.cfg.name,
-                clean_text(e, MAX_REASON)
+            self.emit(Event::Error(tr!(
+                "Katalog sieci {net}: {error}",
+                net = self.cfg.name,
+                error = clean_text(e, MAX_REASON)
             )));
             self.no_results();
             return Ok(());
         }
         let r = match args.get("items").and_then(Value::as_array) {
-            Some(items) => results(items, self.login_label(), |id| self.jid(id)),
-            None => Err("brak „items”".into()),
+            Some(items) => results(items, &self.login_label(), |id| self.jid(id)),
+            None => Err(tr!("brak „items”")),
         };
         match r {
             Ok(results) => {

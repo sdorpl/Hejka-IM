@@ -561,7 +561,10 @@ pub fn run() {
         ])
         .run(tauri::generate_context!());
     if let Err(e) = result {
-        platform::fatal_error(&format!("nie udało się uruchomić aplikacji: {e}"));
+        platform::fatal_error(&tr!(
+            "nie udało się uruchomić aplikacji: {error}",
+            error = e
+        ));
         std::process::exit(1);
     }
 }

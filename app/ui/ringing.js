@@ -32,7 +32,7 @@
       answer(accept);
     };
     const name = c.name || c.jid;
-    const kind = c.video ? "Przychodząca rozmowa wideo" : "Przychodząca rozmowa głosowa";
+    const kind = c.video ? tr("Przychodząca rozmowa wideo") : tr("Przychodząca rozmowa głosowa");
     // Ekran – szablon Lit (lit.js), rysowany raz do fragmentu; wywołujący wstawia gotowy węzeł.
     const { html, render, nothing } = Lit;
     const box = document.createDocumentFragment();
@@ -42,12 +42,12 @@
         class="ring-initial">${initial(name)}</span>${avatarNode(c.jid, "ring-photo")}</div>
       <h1 class="ring-name" title=${name}>${name}</h1>
       ${name !== c.jid ? html`<p class="ring-jid" title=${c.jid}>${c.jid}</p>` : nothing}
-      <p class="ring-status">dzwoni…</p>
+      <p class="ring-status">${tr("dzwoni…")}</p>
       <div class="ring-buttons">
-        <button type="button" class="ring-button ring-decline" aria-label="Odrzuć rozmowę" @click=${() => pick(false)}
-          >${circle("call-end")}<span class="ring-label">Odrzuć</span></button>
-        <button type="button" class="ring-button ring-answer" aria-label="Odbierz rozmowę" @click=${() => pick(true)}
-          >${circle(c.video ? "call-video" : "call")}<span class="ring-label">Odbierz</span></button>
+        <button type="button" class="ring-button ring-decline" aria-label=${tr("Odrzuć rozmowę")} @click=${() => pick(false)}
+          >${circle("call-end")}<span class="ring-label">${tr("Odrzuć")}</span></button>
+        <button type="button" class="ring-button ring-answer" aria-label=${tr("Odbierz rozmowę")} @click=${() => pick(true)}
+          >${circle(c.video ? "call-video" : "call")}<span class="ring-label">${tr("Odbierz")}</span></button>
       </div>
     </section>`, box);
     const root = box.querySelector(".ring-screen");

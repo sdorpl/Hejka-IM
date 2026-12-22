@@ -83,7 +83,7 @@ const tabView = (c) => Lit.html`<div role="tab" title=${c.jid}
   class=${`tab${key(c) === view.active ? " active" : ""}${c.unread || c.fresh ? " unread" : ""}`}
   @click=${() => activate(key(c))} @auxclick=${(ev) => { if (ev.button === 1) closeTab(c); }}
   >${dotView(tabStatus(c), c.jid)}<span class="tab-name">${tabLabel(c)}</span>${tabBadges(c)}<button type="button"
-  class="tab-close" title="Zamknij" @click=${(ev) => { ev.stopPropagation(); closeTab(c); }}>×</button></div>`;
+  class="tab-close" title=${tr("Zamknij")} @click=${(ev) => { ev.stopPropagation(); closeTab(c); }}>×</button></div>`;
 
 /** Aktywna karta i napisy przy ostatnim rysowaniu paska – bez zmian pasek się nie przewija. */
 var stripShown = ""; // var – renderTabs może zadziałać przed tym wierszem
@@ -134,7 +134,7 @@ function isNext(c, line, prev) {
 }
 
 /** Znaczek nietypowej wiadomości sieci wtyczki (od 0.9.21): SMS z bramki, komunikat sieci. */
-const kindNode = (line) => (line.kind ? h("span", { class: "msg-kind" }, line.kind === "sms" ? "SMS" : "Sieć") : null);
+const kindNode = (line) => (line.kind ? h("span", { class: "msg-kind" }, line.kind === "sms" ? "SMS" : tr("Sieć")) : null);
 
 function lineNode(c, line, prev, link, group) {
   const values = { time: time(line.time), date: smartDate(line.time) };
@@ -144,7 +144,7 @@ function lineNode(c, line, prev, link, group) {
   }
   const dir = line.incoming ? "in" : "out";
   // W pokoju nadawcą jest pseudonim (także własny); w konferencji sieci z wtyczki – nazwa z listy kontaktów.
-  const who = c.room ? roomName(c, line.resource) || "?" : line.incoming ? c.name : "Ja";
+  const who = c.room ? roomName(c, line.resource) || "?" : line.incoming ? c.name : tr("Ja");
   const room = Boolean(c.room);
   const names = room ? ["room-message", `message-${dir}`] : [`message-${dir}`];
   const nextName = room ? "room-message-next" : `message-${dir}-next`;
@@ -165,7 +165,7 @@ function lineNode(c, line, prev, link, group) {
     });
   }
   const text = line.retracted
-    ? [h("span", { class: "msg-retracted" }, "Wiadomość wycofana")]
+    ? [h("span", { class: "msg-retracted" }, tr("Wiadomość wycofana"))]
     : group ? [galleryNode(group), reactionsNode(c, line)]
     : [kindNode(line), quoteNode(c, line), ...(line.styles ? styledNodes(line.body, line.styles) : bodyNodes(c, line.body, link, line)),
       attachmentNode(c, line), reactionsNode(c, line)];
@@ -209,8 +209,8 @@ function quoteNode(c, line) {
   const q = line.reply;
   if (!q) return null;
   // Pokój – autor cytowanej wiadomości (pseudonim), rozmowa – nazwa rozmówcy.
-  const who = !q.incoming ? "Ja" : c.room ? (q.who || "uczestnik") : c.name;
-  const text = q.text || "wiadomość spoza okna rozmowy";
+  const who = !q.incoming ? tr("Ja") : c.room ? (q.who || tr("uczestnik")) : c.name;
+  const text = q.text || tr("wiadomość spoza okna rozmowy");
   return h("div", {
     class: "msg-quote", title: `${who}: ${text}`,
     onclick: () => {
@@ -230,11 +230,11 @@ function reactionsNode(c, line) {
   const can = reactable(c, line);
   return h("div", { class: "msg-reactions" }, [...counts].map(([r, n]) => h("button", {
     type: "button", class: mine.has(r) ? "mine" : "", disabled: !can,
-    title: mine.has(r) ? "Wycofaj reakcję" : "Dodaj reakcję",
+    title: mine.has(r) ? tr("Wycofaj reakcję") : tr("Dodaj reakcję"),
     onclick: () => react(c, line, r),
   }, n > 1 ? `${r} ${n}` : r)),
   // Szybkie dodanie innej reakcji (wzór: Discord) – okno wyboru.
-  can ? h("button", { type: "button", class: "react-add", title: "Dodaj reakcję",
+  can ? h("button", { type: "button", class: "react-add", title: tr("Dodaj reakcję"),
     onclick: () => pickReaction(c, line) }, "☺+") : null);
 }
 
@@ -273,7 +273,7 @@ const canRetract = (c, line) => chatOpt("retraction", c) && ownLive(line);
 
 /** Wycofanie własnej wiadomości; `sure` – bez pytania. */
 async function retractLine(c, line, sure = false) {
-  if (sure || await confirm("Wycofaj wiadomość", "Wycofać tę wiadomość? Rozmówca z programem, który to obsługuje, przestanie ją widzieć.")) {
+  if (sure || await confirm(tr("Wycofaj wiadomość"), tr("Wycofać tę wiadomość? Rozmówca z programem, który to obsługuje, przestanie ją widzieć."))) {
     invoke("chat_retract", { account: c.account, jid: c.jid, line: line.id }).catch(notice);
   }
 }
@@ -286,19 +286,19 @@ function lineMenu(c, line, ev) {
   // na końcu „☺+” – okno wyboru z wyszukiwaniem (także `:nazwa:` własnego emoji serwera sieci wtyczki).
   const reactions = [...HejkaReactions.frequent(5).map((r) => ({
     label: r, checked: (line.my_reactions || []).includes(r), action: () => react(c, line, r),
-  })), { label: "☺+", title: "Inna reakcja", action: () => pickReaction(c, line) }];
-  const other = { label: "Inna reakcja…", action: () => pickReaction(c, line) };
+  })), { label: "☺+", title: tr("Inna reakcja"), action: () => pickReaction(c, line) }];
+  const other = { label: tr("Inna reakcja…"), action: () => pickReaction(c, line) };
   const items = [
-    chatOpt("replies", c) && live ? { label: "Odpowiedz", icon: "message", quick: true,
+    chatOpt("replies", c) && live ? { label: tr("Odpowiedz"), icon: "message", quick: true,
       action: () => startCompose(c, line, "reply") } : undefined,
     canCorrect(c, line)
-      ? { label: "Popraw", icon: "edit", action: () => startCompose(c, line, "edit") } : undefined,
-    canRetract(c, line) ? { label: "Wycofaj…", danger: true, action: () => retractLine(c, line) } : undefined,
+      ? { label: tr("Popraw"), icon: "edit", action: () => startCompose(c, line, "edit") } : undefined,
+    canRetract(c, line) ? { label: tr("Wycofaj…"), danger: true, action: () => retractLine(c, line) } : undefined,
     reactable(c, line) ? other : undefined,
   ].filter(Boolean);
   if (!line.retracted) {
     if (items.length) items.push(null);
-    items.push({ label: "Kopiuj treść", icon: "copy", quick: true, quickLabel: "Kopiuj",
+    items.push({ label: tr("Kopiuj treść"), icon: "copy", quick: true, quickLabel: tr("Kopiuj"),
       action: () => navigator.clipboard.writeText(line.body).catch(() => {}) });
   }
   // API 3: polecenia wtyczek dla zaznaczonego tekstu wiadomości (bez zaznaczenia – cała treść).
@@ -306,9 +306,9 @@ function lineMenu(c, line, ev) {
     const sel = String(window.getSelection() || "").trim();
     items.push(...pluginTextItems(sel || line.body), ...pluginMessageItems(c, line));
   }
-  items.push(null, c.room ? null : loadPreviousItem(c), { label: "Znajdź w rozmowie…", icon: "search", action: () => openFind() });
+  items.push(null, c.room ? null : loadPreviousItem(c), { label: tr("Znajdź w rozmowie…"), icon: "search", action: () => openFind() });
   popup(items.filter((x, i) => x !== null || items[i - 1] !== null), ev.clientX, ev.clientY, {
-    head: { name: c.room ? roomName(c, line.resource) || "?" : line.incoming ? c.name || c.jid : "Ja", sub: `${smartDate(line.time)} ${time(line.time)}`.trim(),
+    head: { name: c.room ? roomName(c, line.resource) || "?" : line.incoming ? c.name || c.jid : tr("Ja"), sub: `${smartDate(line.time)} ${time(line.time)}`.trim(),
       desc: line.retracted ? "" : line.body || "" },
     chips: reactable(c, line) ? reactions : null,
   });
@@ -316,7 +316,7 @@ function lineMenu(c, line, ev) {
 
 /** „Wczytaj ostatnią rozmowę” (wzór: menu podglądu rozmowy): poprzednia rozmowa z archiwum nad wierszami. */
 function loadPreviousItem(c) {
-  return { label: "Wczytaj ostatnią rozmowę", icon: "history", action: () => loadPrevious(c) };
+  return { label: tr("Wczytaj ostatnią rozmowę"), icon: "history", action: () => loadPrevious(c) };
 }
 
 async function loadPrevious(c) {
@@ -326,7 +326,7 @@ async function loadPrevious(c) {
   } catch (e) {
     return notice(e);
   }
-  if (!n) return notice("W archiwum nie ma wcześniejszej rozmowy.");
+  if (!n) return notice(tr("W archiwum nie ma wcześniejszej rozmowy."));
   await load();
   if (key(current() || {}) === key(c)) $("#messages").scrollTop = 0; // w międzyczasie mogła być wybrana inna karta
 }
@@ -349,15 +349,15 @@ function olderNode(c) {
   const st = older.get(key(c));
   if (!st) return null;
   const text = {
-    loading: "Wczytywanie starszych wiadomości…",
-    end: hasOlder(c) ? "Początek rozmowy" : "W archiwum nie ma starszych wiadomości",
-    full: "Więcej wierszy ta karta nie pokaże.",
-    error: `Nie wczytano starszych wiadomości: ${st.text || ""}`,
+    loading: tr("Wczytywanie starszych wiadomości…"),
+    end: hasOlder(c) ? tr("Początek rozmowy") : tr("W archiwum nie ma starszych wiadomości"),
+    full: tr("Więcej wierszy ta karta nie pokaże."),
+    error: tr("Nie wczytano starszych wiadomości: {error}", { error: st.text || "" }),
   }[st.state];
   const button = (label, onclick) => h("button", { type: "button", class: "button", onclick }, label);
   return h("div", { class: `older-messages ${st.state}`, role: "status" }, h("span", {}, text),
-    st.state === "error" ? button("Ponów", () => loadOlder(c, true)) : null,
-    st.state === "full" ? button("Otwórz archiwum", () => invoke("open_archive", { account: c.account, jid: c.jid }).catch(notice)) : null);
+    st.state === "error" ? button(tr("Ponów"), () => loadOlder(c, true)) : null,
+    st.state === "full" ? button(tr("Otwórz archiwum"), () => invoke("open_archive", { account: c.account, jid: c.jid }).catch(notice)) : null);
 }
 function showOlder() {
   const box = $("#messages");
@@ -428,8 +428,8 @@ $("#messages").addEventListener("contextmenu", (ev) => {
   const c = current();
   if (!c || ev.target.closest("[data-line]")) return;
   ev.preventDefault();
-  popup([{ label: "Wczytaj starsze wiadomości", icon: "history", action: () => loadOlder(c, true) },
-    c.room ? null : loadPreviousItem(c), { label: "Znajdź w rozmowie…", icon: "search", action: () => openFind() }].filter(Boolean), ev.clientX, ev.clientY);
+  popup([{ label: tr("Wczytaj starsze wiadomości"), icon: "history", action: () => loadOlder(c, true) },
+    c.room ? null : loadPreviousItem(c), { label: tr("Znajdź w rozmowie…"), icon: "search", action: () => openFind() }].filter(Boolean), ev.clientX, ev.clientY);
 });
 
 // ---------------------------------------------------------------- gesty (etap 13 D, nowy interfejs telefonu)
@@ -446,7 +446,7 @@ const canReply = (c, l) => chatOpt("replies", c) && !l.system && !l.history && !
 Hejka.touch.swipe($("#messages"), {
   item: "[data-line]",
   enabled: (el) => { const x = lineOf(el); return Boolean(x && canReply(x.c, x.l)); },
-  right: { label: "Odpowiedz", icon: "message", run: (el) => {
+  right: { label: tr("Odpowiedz"), icon: "message", run: (el) => {
     const x = lineOf(el);
     if (x && canReply(x.c, x.l)) startCompose(x.c, x.l, "reply");
   } },
@@ -516,7 +516,7 @@ function autoFocus() {
 function startCompose(c, line, mode) {
   view.compose = { mode, line: line.id };
   const excerpt = line.body.length > 80 ? `${line.body.slice(0, 80)}…` : line.body;
-  $("#compose-text").textContent = mode === "edit" ? "Poprawiasz wiadomość" : `Odpowiedź na: ${excerpt}`;
+  $("#compose-text").textContent = mode === "edit" ? tr("Poprawiasz wiadomość") : tr("Odpowiedź na: {excerpt}", { excerpt });
   $("#compose-note").hidden = false;
   if (mode === "edit") $("#input").value = line.styles ? stylesToMarkup(line.body, line.styles) : line.body;
   $("#input").focus();
@@ -655,13 +655,13 @@ const downloadFrom = (c, url) => invoke("file_download", { account: c.account, j
 /** Obrazek z pamięci programu (`{image:}` / `{media:}`) do folderu odebranych. */
 function saveStored(name, media) {
   invoke("chat_file_save", { name, media })
-    .then((file) => notice(`Zapisano ${file} w folderze odebranych.`))
+    .then((file) => notice(tr("Zapisano {file} w folderze odebranych.", { file })))
     .catch(notice);
 }
 
 /** Przycisk ⤓ (pełny napis w podpowiedzi). */
 function saveIcon(save, cls) {
-  return h("button", { type: "button", class: `button ${cls}`, title: "Pobierz do folderu odebranych", "aria-label": "Pobierz",
+  return h("button", { type: "button", class: `button ${cls}`, title: tr("Pobierz do folderu odebranych"), "aria-label": tr("Pobierz"),
     onclick: (ev) => {
       ev.stopPropagation();
       save();
@@ -706,7 +706,7 @@ function keptImage(k, load) {
 
 /** Obrazek dymku albo galerii: `kind` – `media` / `image` (pamięć programu) albo `url` (odnośnik, z kontem),
  *  `save` – pobieranie; `thumb()` – mała miniatura do paska galerii (liczona w programie, zapas – pełny obrazek). */
-function imageItem(kind, name, account, save, alt = "Obrazek") {
+function imageItem(kind, name, account, save, alt = tr("Obrazek")) {
   const k = `${kind}|${kind === "url" ? account : ""}|${name}`;
   const load = { media: () => invoke("chat_media", { name }), image: () => invoke("chat_image", { name }),
     url: () => invoke("image_preview", { account, url: name }) }[kind];
@@ -727,8 +727,8 @@ function loaded(img, src, el = img, still = () => true) {
 
 /** Obrazek w dymku: ⤓ na obrazku, gdy `icon` (i zawsze w powiększeniu); `missing` – napis, gdy obrazka
  *  nie ma (pusty – nic). */
-function chatImage(item, { icon = true, missing = "[obrazek niedostępny]" } = {}) {
-  const img = h("img", { class: "attachment-image chat-image", alt: item.alt, title: "Powiększ" });
+function chatImage(item, { icon = true, missing = tr("[obrazek niedostępny]") } = {}) {
+  const img = h("img", { class: "attachment-image chat-image", alt: item.alt, title: tr("Powiększ") });
   img.addEventListener("click", (ev) => {
     ev.stopPropagation();
     openImage([item], 0);
@@ -768,7 +768,7 @@ function showItem(img, item, failed, holder = img) {
 function galleryNode(items) {
   items.forEach((it, n) => { it.n = n; });
   let at = 0;
-  const img = h("img", { class: "attachment-image gallery-main", alt: "", title: "Powiększ" });
+  const img = h("img", { class: "attachment-image gallery-main", alt: "", title: tr("Powiększ") });
   const count = h("span", { class: "gallery-count" });
   const save = saveIcon(() => items[at].save(), "image-get");
   // Miniatury małe (liczone w programie) i dopiero, gdy pasek je pokazuje – kilkadziesiąt zdjęć nie zawiesza okna.
@@ -783,7 +783,7 @@ function galleryNode(items) {
         t.classList.add("missing");
       });
   };
-  const thumbs = items.map((it, n) => h("button", { type: "button", class: "gallery-thumb loading", title: `Obrazek ${n + 1}`,
+  const thumbs = items.map((it, n) => h("button", { type: "button", class: "gallery-thumb loading", title: tr("Obrazek {number}", { number: n + 1 }),
     "data-n": String(n), onclick: (ev) => {
       ev.stopPropagation();
       go(n);
@@ -817,7 +817,7 @@ function galleryNode(items) {
     openImage(items, at, go);
   });
   swipe(img, (d) => go(at + d));
-  stage.append(img, arrow("gallery-prev", "Poprzedni obrazek", -1), arrow("gallery-next", "Następny obrazek", 1), count, save);
+  stage.append(img, arrow("gallery-prev", tr("Poprzedni obrazek"), -1), arrow("gallery-next", tr("Następny obrazek"), 1), count, save);
   const node = h("div", { class: "attachment attachment-gallery" }, stage, strip);
   go(0);
   return node;
@@ -849,7 +849,7 @@ function openImage(items, at, moved) {
   closeImage();
   items.forEach((it, n) => { it.n = n; });
   const many = items.length > 1;
-  const img = h("img", { alt: "", title: "Rozmiar rzeczywisty" });
+  const img = h("img", { alt: "", title: tr("Rozmiar rzeczywisty") });
   const go = (n) => {
     at = (n + items.length) % items.length;
     box.classList.remove("actual");
@@ -863,14 +863,14 @@ function openImage(items, at, moved) {
   const actual = (ev) => {
     ev.stopPropagation();
     box.classList.toggle("actual");
-    img.title = box.classList.contains("actual") ? "Dopasuj do okna" : "Rozmiar rzeczywisty";
+    img.title = box.classList.contains("actual") ? tr("Dopasuj do okna") : tr("Rozmiar rzeczywisty");
   };
   img.addEventListener("click", actual);
   const box = node(html`<div id="image-viewer" role="dialog" @click=${closeImage}>${img}${
-    many ? [arrow("prev", "Poprzedni obrazek (←)", -1), arrow("next", "Następny obrazek (→)", 1)] : nothing}<div
+    many ? [arrow("prev", tr("Poprzedni obrazek (←)"), -1), arrow("next", tr("Następny obrazek (→)"), 1)] : nothing}<div
     class="image-viewer-tools" @click=${(ev) => ev.stopPropagation()}><span class="image-viewer-count" ?hidden=${!many}></span>${
     items.some((it) => it.save) ? saveIcon(() => items[at].save && items[at].save(), "image-viewer-get") : nothing}<button
-    type="button" class="button" title="Zamknij (Esc)" aria-label="Zamknij" @click=${closeImage}>✕</button></div></div>`);
+    type="button" class="button" title=${tr("Zamknij (Esc)")} aria-label=${tr("Zamknij")} @click=${closeImage}>✕</button></div></div>`);
   if (many) swipe(box, (d) => go(at + d));
   viewerKeys = many ? (d) => go(at + d) : null;
   document.body.append(box);
@@ -966,8 +966,8 @@ function imageGroups(c, pairs) {
 
 /** „Pobierz” dla pliku połączonego z odnośnikiem (do folderu odebranych, jak karta odnośnika). */
 function downloadButton(link) {
-  return h("button", { type: "button", class: "button attachment-get", title: `Pobierz do folderu odebranych\n${link.url}`,
-    onclick: () => invoke("file_download", { account: link.c.account, jid: link.c.jid, url: link.url }).catch(notice) }, "Pobierz");
+  return h("button", { type: "button", class: "button attachment-get", title: tr("Pobierz do folderu odebranych\n{url}", { url: link.url }),
+    onclick: () => invoke("file_download", { account: link.c.account, jid: link.c.jid, url: link.url }).catch(notice) }, tr("Pobierz"));
 }
 
 // ------------------------------------------------------------------ odtwarzacz wiadomości głosowych
@@ -1016,7 +1016,7 @@ let playingVoice = null;
  *  (`{ url, account }` – `audio_preview`) albo gotowy adres `data:` (świeże nagranie przed wysłaniem). */
 function voicePlayer(source, link, fallback) {
   const audio = h("audio", { preload: "metadata" });
-  const play = h("button", { type: "button", class: "voice-play", title: "Odtwórz", disabled: true });
+  const play = h("button", { type: "button", class: "voice-play", title: tr("Odtwórz"), disabled: true });
   // Wysokość słupka przez CSSOM – atrybut `style` blokuje CSP okna (fala była płaska).
   const bars = h("div", { class: "voice-wave" }, Array.from({ length: VOICE_BARS }, () => {
     const bar = h("span", { class: "voice-bar" });
@@ -1035,7 +1035,7 @@ function voicePlayer(source, link, fallback) {
   const state = () => {
     const on = !audio.paused;
     play.classList.toggle("playing", on);
-    play.title = on ? "Wstrzymaj" : "Odtwórz";
+    play.title = on ? tr("Wstrzymaj") : tr("Odtwórz");
     paint();
   };
   play.addEventListener("click", () => {
@@ -1077,7 +1077,7 @@ function voicePlayer(source, link, fallback) {
       w.levels.forEach((v, i) => bars.children[i].style.setProperty("--level", (0.12 + 0.88 * v).toFixed(3)));
       paint();
     })
-    .catch(() => { node.replaceWith(fallback ? fallback() : h("span", { class: "dim" }, "[nagranie niedostępne]")); });
+    .catch(() => { node.replaceWith(fallback ? fallback() : h("span", { class: "dim" }, tr("[nagranie niedostępne]"))); });
   return node;
 }
 
@@ -1133,8 +1133,8 @@ const WAIT_STALE = 300;
 
 /** Zastępnik `n` obrazków w drodze (kropla). */
 function waitNode(n, line) {
-  if (line && line.time && Date.now() / 1000 - line.time > WAIT_STALE) return h("span", { class: "dim" }, "[obrazek niedostępny]");
-  const label = n > 1 ? `Obrazki w drodze (${n})…` : "Obrazek w drodze…";
+  if (line && line.time && Date.now() / 1000 - line.time > WAIT_STALE) return h("span", { class: "dim" }, tr("[obrazek niedostępny]"));
+  const label = n > 1 ? tr("Obrazki w drodze ({n})…", { n }) : tr("Obrazek w drodze…");
   return h("div", { class: "attachment image-wait-row", role: "img", "aria-label": label, title: label },
     ...Array.from({ length: n }, () => h("span", { class: "image-wait" }, h("span", { class: "image-wait-drop" }))));
 }
@@ -1261,8 +1261,8 @@ function attachmentNode(c, line) {
 function fileCard(c, url, name, image = false) {
   const card = h("div", { class: "attachment" },
     h("span", { class: "attachment-name", title: url }, name),
-    h("button", { type: "button", class: "button attachment-get", title: "Pobierz do folderu odebranych",
-      onclick: () => downloadFrom(c, url) }, "Pobierz"));
+    h("button", { type: "button", class: "button attachment-get", title: tr("Pobierz do folderu odebranych"),
+      onclick: () => downloadFrom(c, url) }, tr("Pobierz")));
   // Podgląd obrazka – „Pobierz” już jest w karcie, więc ⤓ tylko w powiększeniu.
   if (image) card.prepend(chatImage(imageItem("url", url, c.account, () => downloadFrom(c, url), name),
     { icon: false, missing: "" }));
@@ -1308,12 +1308,12 @@ async function sendFiles(list) {
   const viaPlugin = forms.length > 0;
   if (!viaPlugin && (!info || !info.available)) {
     return notice(Hejka.protocolOf(c.jid) || Hejka.roomProtocolOf(c.jid)
-      ? "Ta sieć nie obsługuje wysyłania plików ani obrazków."
-      : "Serwer tego konta nie udostępnia wysyłania plików (HTTP File Upload).");
+      ? tr("Ta sieć nie obsługuje wysyłania plików ani obrazków.")
+      : tr("Serwer tego konta nie udostępnia wysyłania plików (HTTP File Upload)."));
   }
   let files = [...list];
   if (files.length > MAX_BATCH) {
-    notice(`Najwięcej ${MAX_BATCH} plików naraz. Reszta plików została odrzucona.`);
+    notice(tr("Najwięcej {max} plików naraz. Reszta plików została odrzucona.", { max: MAX_BATCH }));
     files = files.slice(0, MAX_BATCH);
   }
   // Konto XMPP: plik ponad limit serwera idzie bezpośrednio do rozmówcy (Jingle).
@@ -1321,7 +1321,7 @@ async function sendFiles(list) {
     : info.direct ? Math.max(info.max_size || 0, info.direct_max) : info.max_size;
   files = files.filter((f) => {
     if (!limit || f.size <= limit) return true;
-    notice(`${f.name}: plik jest za duży – limit to ${Math.floor(limit / 1024)} KB`);
+    notice(tr("{name}: plik jest za duży – limit to {limit} KB", { name: f.name, limit: Math.floor(limit / 1024) }));
     return false;
   });
   const stage = async (f) => {
@@ -1378,7 +1378,7 @@ function voiceUi(on) {
   if (bar) $("#voice-preview").hidden = false;
   else if (!voiceDraft) $("#voice-preview").hidden = true;
   $('[data-tool="voice"]').classList.toggle("recording", on);
-  $('[data-tool="voice"]').title = on ? "Zatrzymaj nagrywanie (potem odsłuch, wyślij albo usuń)" : "Nagraj wiadomość głosową (kliknij ponownie – zatrzymaj i odsłuchaj)";
+  $('[data-tool="voice"]').title = on ? tr("Zatrzymaj nagrywanie (potem odsłuch, wyślij albo usuń)") : tr("Nagraj wiadomość głosową (kliknij ponownie – zatrzymaj i odsłuchaj)");
   $('[data-tool="voice"]').disabled = !!voiceDraft;
   $("#voice-cancel").hidden = !on;
   $("#voice-time").hidden = !on;
@@ -1402,11 +1402,11 @@ async function toggleVoice(c) {
 
 async function startVoice(c) {
   const info = await invoke("file_upload_info", { account: c.account }).catch(() => null);
-  if (!info || !info.file) return notice("Ta rozmowa nie przyjmuje plików – nie można wysłać nagrania.");
+  if (!info || !info.file) return notice(tr("Ta rozmowa nie przyjmuje plików – nie można wysłać nagrania."));
   const pick = voiceType(info.voice);
   if (!pick) {
     return notice(info.voice && voiceType(null) ? tr("Ta sieć nie przyjmuje nagrań w formacie tego systemu.")
-      : "Ten system nie umie nagrywać dźwięku w oknie rozmowy.");
+      : tr("Ten system nie umie nagrywać dźwięku w oknie rozmowy."));
   }
   const maxMs = Math.min(MAX_VOICE_MS, info.voice?.max_seconds ? info.voice.max_seconds * 1000 : MAX_VOICE_MS);
   const maxBytes = info.voice?.max_bytes || Infinity;
@@ -1414,7 +1414,7 @@ async function startVoice(c) {
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: true });
   } catch (e) {
-    return notice(`Brak dostępu do mikrofonu: ${e.message || e}`);
+    return notice(tr("Brak dostępu do mikrofonu: {error}", { error: e.message || e }));
   }
   const rec = new MediaRecorder(stream, { mimeType: pick[0], audioBitsPerSecond: 64000 });
   const v = { c: { account: c.account, jid: c.jid }, rec, stream, ext: pick[1], type: pick[0], chunks: [], size: 0, keep: false, start: Date.now() };
@@ -1514,7 +1514,7 @@ listen("files-dropped", (staged) => {
   const c = current();
   if (!c) {
     invoke("file_unstage", { ids: staged.map((f) => f.id) }).catch(() => {});
-    return notice("Otwórz rozmowę, aby wysłać pliki.");
+    return notice(tr("Otwórz rozmowę, aby wysłać pliki."));
   }
   deliver(c, staged);
 });
@@ -1522,8 +1522,8 @@ listen("files-dropped", (staged) => {
 // ------------------------------------------------------------------ pokój: temat, uczestnicy, menu
 
 const ROLE_ORDER = { moderator: 0, participant: 1, visitor: 2, none: 3 };
-const ROLE_NAMES = { moderator: "Moderator", participant: "Uczestnik", visitor: "Gość", none: "" };
-const AFF_NAMES = { owner: "Właściciel", admin: "Administrator", member: "Członek", outcast: "Zbanowany", none: "" };
+const ROLE_NAMES = { moderator: tr("Moderator"), participant: tr("Uczestnik"), visitor: tr("Gość"), none: "" };
+const AFF_NAMES = { owner: tr("Właściciel"), admin: tr("Administrator"), member: tr("Członek"), outcast: tr("Zbanowany"), none: "" };
 
 /** Nazwa uczestnika pokoju: w konferencji sieci z wtyczki – z listy kontaktów (`names` od rdzenia), inaczej pseudonim. */
 function roomName(c, nick) {
@@ -1553,23 +1553,23 @@ function renderStranger() {
   }
   const net = Hejka.protocolOf(c.jid);
   const invite = Hejka.hasFeature(net, "invite");
-  const label = invite ? "Dodaj i zaproś" : "Dodaj kontakt";
+  const label = invite ? tr("Dodaj i zaproś") : tr("Dodaj kontakt");
   bar.hidden = false;
   const add = async (ev) => {
     const b = ev.currentTarget;
     b.disabled = true;
     try {
       const sent = await invoke("chat_add_contact", { account: c.account, jid: c.jid, name: c.name });
-      if (sent) notice(`Wysłano zaproszenie do ${c.name}.`);
+      if (sent) notice(tr("Wysłano zaproszenie do {name}.", { name: c.name }));
     } catch (e) {
       notice(e);
       b.disabled = false;
     }
   };
   // Klucz rozmowy: przycisk wyłączony po wysłaniu nie przechodzi na innego rozmówcę.
-  draw(Lit.keyed(key(c), html`<span class="text">${invite ? `Tego kontaktu nie ma na twojej liście ${net.name}.`
-    : "Tego kontaktu nie ma na twojej liście."}</span><button type="button" class="button add" @click=${add}>${label}</button><button
-    type="button" class="close" title="Ukryj" aria-label="Ukryj"
+  draw(Lit.keyed(key(c), html`<span class="text">${invite ? tr("Tego kontaktu nie ma na twojej liście {name}.", { name: net.name })
+    : tr("Tego kontaktu nie ma na twojej liście.")}</span><button type="button" class="button add" @click=${add}>${label}</button><button
+    type="button" class="close" title=${tr("Ukryj")} aria-label=${tr("Ukryj")}
     @click=${() => { strangerHidden.add(key(c)); renderStranger(); }}>×</button>`), bar);
 }
 
@@ -1599,9 +1599,9 @@ function renderRoom() {
   // Konferencja tylko do odczytu (sieć wtyczki, od 0.9.8): pole pisania wyłączone z powodem w podpowiedzi.
   const input = $("#input");
   // Tak samo rozmówca, któremu sieć nie pozwala odpisać (`no_reply`, od 0.9.21).
-  const why = c && c.no_reply ? "Na te wiadomości nie można odpowiedzieć"
+  const why = c && c.no_reply ? tr("Na te wiadomości nie można odpowiedzieć")
     : room && room.joined && typeof room.readonly === "string"
-      ? room.readonly || "W tej konferencji nie możesz pisać" : "";
+      ? room.readonly || tr("W tej konferencji nie możesz pisać") : "";
   const ro = !!why;
   if (ro || input.dataset.readonly) {
     input.disabled = ro;
@@ -1612,14 +1612,14 @@ function renderRoom() {
   }
   if (!room) return;
   $("#room-head").textContent = room.joined
-    ? room.subject ? `Temat: ${room.subject}` : "Brak tematu"
-    : "Nie jesteś w tym pokoju";
+    ? room.subject ? tr("Temat: {subject}", { subject: room.subject }) : tr("Brak tematu")
+    : tr("Nie jesteś w tym pokoju");
   // Konferencja sieci z wtyczki nie ma tematu – pasek tylko po wyjściu z niej. Nowy widok: pokój bez tematu –
   // bez paska (nagłówek mówi, że jesteśmy w pokoju).
   if ((c.net || convOn()) && room.joined && !room.subject) $("#room-head").hidden = true;
   const list = Object.values(room.occupants).sort((a, b) =>
     (ROLE_ORDER[a.role] ?? 3) - (ROLE_ORDER[b.role] ?? 3) || a.nick.localeCompare(b.nick, I18n.language));
-  $("#occupants-head").textContent = `Uczestnicy (${list.length})`;
+  $("#occupants-head").textContent = tr("Uczestnicy ({count})", { count: list.length });
   // Uczestnicy ze szablonu skórki `occupant`; klasy roli i „me” dokłada program.
   const rows = list.map((o) => {
     const el = fragment("occupant", {
@@ -1636,7 +1636,7 @@ function renderRoom() {
         menu: (ev) => occupantMenu(c, o, ev.clientX, ev.clientY),
       },
     });
-    Hejka.moreButton(el, el, "Polecenia uczestnika");
+    Hejka.moreButton(el, el, tr("Polecenia uczestnika"));
     if (!el.title) el.title = [roomName(c, o.nick), c.net ? `${o.nick}@${c.net}` : null, o.jid, AFF_NAMES[o.affiliation], ROLE_NAMES[o.role], o.status].filter(Boolean).join("\n");
     if (convOn()) markOccupant(el, c, o);
     return { el, o };
@@ -1694,22 +1694,22 @@ function occupantMenu(c, o, x, y) {
     { account: c.account, room: c.jid, jid: o.jid, affiliation }).catch(notice);
   const p = c.net && Hejka.roomProtocolOf(c.jid);
   popup([
-    { label: p ? "Napisz wiadomość" : "Wiadomość prywatna", icon: "message", bold: true, disabled: o.nick === c.room.nick,
+    { label: p ? tr("Napisz wiadomość") : tr("Wiadomość prywatna"), icon: "message", bold: true, disabled: o.nick === c.room.nick,
       action: () => privateChat(c, o) },
-    { label: p ? `Kopiuj ${p.login.label.charAt(0).toLowerCase()}${p.login.label.slice(1)}` : "Kopiuj pseudonim", icon: "copy",
+    { label: p ? tr("Kopiuj {login}", { login: `${p.login.label.charAt(0).toLowerCase()}${p.login.label.slice(1)}` }) : tr("Kopiuj pseudonim"), icon: "copy",
       action: () => navigator.clipboard.writeText(o.nick).catch(() => {}) },
-    o.jid ? { label: "Kopiuj identyfikator", action: () => navigator.clipboard.writeText(o.jid).catch(() => {}) } : undefined,
+    o.jid ? { label: tr("Kopiuj identyfikator"), action: () => navigator.clipboard.writeText(o.jid).catch(() => {}) } : undefined,
     // Wizytówka uczestnika konferencji sieci wtyczki (od 0.9.14) – z konferencją, np. role na serwerze.
-    p && o.jid ? { label: "Wizytówka", icon: "vcard", action: () =>
+    p && o.jid ? { label: tr("Wizytówka"), icon: "vcard", action: () =>
       invoke("open_vcard", { account: c.account, jid: o.jid.split("/")[0], room: c.jid }).catch(notice) } : undefined,
     admin && o.jid ? null : undefined,
-    admin && o.jid ? { label: "Przynależność", sub: [
-      { label: "Członek", checked: o.affiliation === "member", action: () => setAff("member") },
-      { label: "Administrator", checked: o.affiliation === "admin", action: () => setAff("admin") },
-      { label: "Brak", checked: o.affiliation === "none", action: () => setAff("none") },
+    admin && o.jid ? { label: tr("Przynależność"), sub: [
+      { label: tr("Członek"), checked: o.affiliation === "member", action: () => setAff("member") },
+      { label: tr("Administrator"), checked: o.affiliation === "admin", action: () => setAff("admin") },
+      { label: tr("Brak"), checked: o.affiliation === "none", action: () => setAff("none") },
       null,
-      { label: "Zbanuj", action: async () => {
-        if (await confirm("Zbanuj", `Czy na pewno zbanować ${o.nick} w tym pokoju?`)) setAff("outcast");
+      { label: tr("Zbanuj"), action: async () => {
+        if (await confirm(tr("Zbanuj"), tr("Czy na pewno zbanować {nick} w tym pokoju?", { nick: o.nick }))) setAff("outcast");
       } },
     ] } : undefined,
     ...pluginParticipantItems(c, o),
@@ -1727,16 +1727,16 @@ async function inviteToRoom(c) {
   const p = c.net && Hejka.roomProtocolOf(c.jid);
   if (Hejka.m.active()) return inviteToRoomPicker(c, p);
   if (p) {
-    const v = await ask({ title: `Konferencja ${p.name}`, fields: [
+    const v = await ask({ title: tr("Konferencja {name}", { name: p.name }), fields: [
       { name: "id", label: `${p.login.label}:`, max: p.login.max || 64 }] });
     if (v && v.id.trim()) {
       invoke("room_invite", { account: c.account, room: c.jid, jid: `${v.id.trim()}@${c.net}`, reason: "" }).catch(notice);
     }
     return;
   }
-  const v = await ask({ title: "Zaproś do pokoju", fields: [
-    { name: "jid", label: "Identyfikator kontaktu:", placeholder: "nazwa@serwer" },
-    { name: "reason", label: "Wiadomość:", value: "" }] });
+  const v = await ask({ title: tr("Zaproś do pokoju"), fields: [
+    { name: "jid", label: tr("Identyfikator kontaktu:"), placeholder: tr("nazwa@serwer") },
+    { name: "reason", label: tr("Wiadomość:"), value: "" }] });
   if (v) invoke("room_invite", { account: c.account, room: c.jid, jid: v.jid, reason: v.reason }).catch(notice);
 }
 
@@ -1744,19 +1744,19 @@ async function inviteToRoom(c) {
  *  ostatnie rozmowy i wpisany adres (konferencja sieci z wtyczki – login sieci); potem wiadomość w arkuszu. */
 async function inviteToRoomPicker(c, p) {
   const own = view.ownJids[c.account] || "";
-  const picked = await Hejka.m.pickContact({ title: p ? `Konferencja ${p.name}` : "Zaproś do pokoju",
+  const picked = await Hejka.m.pickContact({ title: p ? tr("Konferencja {name}", { name: p.name }) : tr("Zaproś do pokoju"),
     accounts: [{ id: c.account, jid: own }],
     only: (x) => (p ? Hejka.netOf(x.jid) === c.net : !Hejka.netOf(x.jid)) });
   if (!picked) return;
   let reason = "";
   if (!p) {
-    const v = await ask({ title: "Zaproś do pokoju", text: `Zaproszenie dla ${picked.name}.`, ok: "Zaproś",
-      fields: [{ name: "reason", label: "Wiadomość (opcjonalnie)", value: "" }] });
+    const v = await ask({ title: tr("Zaproś do pokoju"), text: tr("Zaproszenie dla {name}.", { name: picked.name }), ok: tr("Zaproś"),
+      fields: [{ name: "reason", label: tr("Wiadomość (opcjonalnie)"), value: "" }] });
     if (!v) return;
     reason = v.reason;
   }
   invoke("room_invite", { account: c.account, room: c.jid, jid: picked.jid, reason })
-    .then(() => Hejka.m.snackbar(`Wysłano zaproszenie: ${picked.name}`)).catch(notice);
+    .then(() => Hejka.m.snackbar(tr("Wysłano zaproszenie: {name}", { name: picked.name }))).catch(notice);
 }
 
 async function roomMenu(x, y) {
@@ -1771,31 +1771,31 @@ async function roomMenu(x, y) {
   if (p) {
     return popup([
       // Temat – tylko sieć z funkcją `subject` (od 0.9.6); nową wartość potwierdza sieć.
-      Hejka.hasFeature(p, "subject") ? { label: "Zmień temat…", icon: "edit", disabled: !joined, action: () => askSubject(c) } : undefined,
-      { label: "Zaproś do konferencji…", disabled: !joined, action: () => inviteToRoom(c) },
+      Hejka.hasFeature(p, "subject") ? { label: tr("Zmień temat…"), icon: "edit", disabled: !joined, action: () => askSubject(c) } : undefined,
+      { label: tr("Zaproś do konferencji…"), disabled: !joined, action: () => inviteToRoom(c) },
       null,
-      joined ? { label: "Opuść konferencję", icon: "quit", action: () => closeTab(c) } : undefined,
+      joined ? { label: tr("Opuść konferencję"), icon: "quit", action: () => closeTab(c) } : undefined,
     ].filter((x) => x !== undefined), x, y);
   }
   popup([
-    { label: "Zmień temat…", icon: "edit", disabled: !joined, action: () => askSubject(c) },
-    { label: "Zaproś do pokoju…", disabled: !joined, action: () => inviteToRoom(c) },
-    { label: "Konfiguracja pokoju…", icon: "settings", disabled: !joined || !owner,
+    { label: tr("Zmień temat…"), icon: "edit", disabled: !joined, action: () => askSubject(c) },
+    { label: tr("Zaproś do pokoju…"), disabled: !joined, action: () => inviteToRoom(c) },
+    { label: tr("Konfiguracja pokoju…"), icon: "settings", disabled: !joined || !owner,
       action: () => invoke("open_room_config", { account: c.account, room: c.jid }).catch(notice) },
-    { label: "Dodaj do ulubionych…", icon: "favorite", action: () => invoke("open_service", { window: "favorites", target: { account: c.account, jid: c.jid } }).catch(notice) },
+    { label: tr("Dodaj do ulubionych…"), icon: "favorite", action: () => invoke("open_service", { window: "favorites", target: { account: c.account, jid: c.jid } }).catch(notice) },
     null,
-    joined ? { label: "Opuść pokój", icon: "quit", action: () => closeTab(c) }
-      : { label: "Dołącz ponownie", action: () => invoke("room_rejoin", { account: c.account, room: c.jid }).catch(notice) },
+    joined ? { label: tr("Opuść pokój"), icon: "quit", action: () => closeTab(c) }
+      : { label: tr("Dołącz ponownie"), action: () => invoke("room_rejoin", { account: c.account, room: c.jid }).catch(notice) },
   ], x, y);
 }
 
 async function askSubject(c) {
-  const v = await ask({ title: "Temat pokoju", fields: [{ name: "subject", label: "Temat:", value: c.room.subject, max: 1024 }] });
+  const v = await ask({ title: tr("Temat pokoju"), fields: [{ name: "subject", label: tr("Temat:"), value: c.room.subject, max: 1024 }] });
   if (v) invoke("room_subject", { account: c.account, room: c.jid, subject: v.subject }).catch(notice);
 }
 
 /** Kreska „Nowe wiadomości” przed pierwszą nieprzeczytaną (etap 11). */
-const newMessagesNode = () => node(html`<div class="new-messages" role="separator"><span>Nowe wiadomości</span></div>`);
+const newMessagesNode = () => node(html`<div class="new-messages" role="separator"><span>${tr("Nowe wiadomości")}</span></div>`);
 
 function renderMessages() {
   const c = current();
@@ -1817,8 +1817,8 @@ function renderMessages() {
     });
     // Pusta rozmowa – zachęta zamiast pustego pola (widoczna tylko w nowym interfejsie telefonu, chat.css; M3.8).
     if (!nodes.length) {
-      nodes.push(node(html`<div class="empty-chat" role="status">${c.room ? "Brak wiadomości w tym pokoju."
-        : "Napisz pierwszą wiadomość."}</div>`));
+      nodes.push(node(html`<div class="empty-chat" role="status">${c.room ? tr("Brak wiadomości w tym pokoju.")
+        : tr("Napisz pierwszą wiadomość.")}</div>`));
     }
   }
   box.replaceChildren(...nodes);
@@ -1868,11 +1868,11 @@ function renderSending() {
     const pct = t.size ? Math.min(100, Math.floor((t.done / t.size) * 100)) : 0;
     // Szerokość przez CSSOM – atrybut style blokuje CSP.
     return html`<div class=${`sending${failed ? " failed" : ""}`} role="status"><div class="sending-name">${t.name}</div>
-      <div class="sending-state">${failed ? `Nie wysłano: ${t.error || "błąd"}`
-        : t.state === "negotiation" ? "Przygotowanie wysyłki…" : `Wysyłanie… ${pct}%`}</div>
+      <div class="sending-state">${failed ? tr("Nie wysłano: {error}", { error: t.error || tr("błąd") })
+        : t.state === "negotiation" ? tr("Przygotowanie wysyłki…") : tr("Wysyłanie… {pct}%", { pct })}</div>
       ${failed ? html`<div class="sending-actions">${t.retry
-        ? html`<button type="button" class="button" @click=${() => retry(t)}>Ponów</button>` : nothing}<button type="button"
-        class="button" @click=${() => remove(t)}>Usuń</button></div>`
+        ? html`<button type="button" class="button" @click=${() => retry(t)}>${tr("Ponów")}</button>` : nothing}<button type="button"
+        class="button" @click=${() => remove(t)}>${tr("Usuń")}</button></div>`
         : html`<div class="sending-bar"><span ${Lit.ref((el) => { if (el) el.style.width = `${pct}%`; })}></span></div>`}</div>`;
   })}</div>`));
   if (atEnd) scrollToEnd();
@@ -1885,11 +1885,6 @@ listen("transfers-changed", loadSending);
 function offerSize(n) {
   const v = n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`;
   return v.replace(".", ",");
-}
-// „2 pliki”, „5 plików”, „22 pliki”, „12 plików”.
-function filesWord(n) {
-  const d = n % 10, dd = n % 100;
-  return d >= 2 && d <= 4 && !(dd >= 12 && dd <= 14) ? "pliki" : "plików";
 }
 function renderOffers() {
   const box = $("#messages");
@@ -1904,13 +1899,14 @@ function renderOffers() {
   const one = mine.length === 1;
   const total = mine.reduce((n, t) => n + (t.size || 0), 0);
   const atEnd = stickToEnd;
-  box.append(node(html`<div class="offer-box" role="group" aria-label="Pliki do przyjęcia"><div class="offer">
-    <div class="offer-title">${one ? "Rozmówca chce wysłać ci plik"
-      : `${mine.length} ${filesWord(mine.length)} od rozmówcy (razem ${offerSize(total)})`}</div>
+  box.append(node(html`<div class="offer-box" role="group" aria-label=${tr("Pliki do przyjęcia")}><div class="offer">
+    <div class="offer-title">${one ? tr("Rozmówca chce wysłać ci plik")
+      : trn(mine.length, "{n} plik od rozmówcy (razem {total})", "{n} pliki od rozmówcy (razem {total})",
+        "{n} plików od rozmówcy (razem {total})", { total: offerSize(total) })}</div>
     <ul class="offer-files">${mine.map((t) => html`<li title=${t.name}>${t.name} (${offerSize(t.size)})</li>`)}</ul>
     <div class="offer-actions"><button type="button" class="button" data-icon="down" @click=${() => answer(true)}>${
-      one ? "Przyjmij" : "Przyjmij wszystkie"}</button><button type="button" class="button" @click=${() => answer(false)}>${
-      one ? "Odrzuć" : "Odrzuć wszystkie"}</button></div></div></div>`));
+      one ? tr("Przyjmij") : tr("Przyjmij wszystkie")}</button><button type="button" class="button" @click=${() => answer(false)}>${
+      one ? tr("Odrzuć") : tr("Odrzuć wszystkie")}</button></div></div></div>`));
   if (atEnd) scrollToEnd();
 }
 
@@ -1960,8 +1956,8 @@ function renderClock() {
   const now = new Date();
   const el = $("#last-time");
   el.textContent = time(now.getTime() / 1000);
-  const title = now.toLocaleDateString("pl-PL", { weekday: "long", day: "numeric", month: "long", year: "numeric" })
-    + (last ? `\nOstatnia wiadomość: ${smartDate(last.time)} ${time(last.time)}` : "");
+  const title = now.toLocaleDateString(I18n.language, { weekday: "long", day: "numeric", month: "long", year: "numeric" })
+    + (last ? tr("\nOstatnia wiadomość: {date} {time}", { date: smartDate(last.time), time: time(last.time) }) : "");
   if (el.title !== title) el.title = title;
 }
 // Równo ze zmianą sekundy (`setInterval` z czasem by się rozjechał i przeskakiwał sekundy).
@@ -1982,7 +1978,7 @@ function renderStatus() {
   // Wzór: „nick - JID - opis”. Na telefonie pasek widoku jest wąski – bez nicku, gdy to sam JID.
   const mobile = document.documentElement.classList.contains("mobile");
   const nick = c && mobile && c.name === c.jid ? "" : c && c.name;
-  const title = c ? c.room ? roomTitle(c) : [nick, c.jid, c.status].filter(Boolean).join(" - ") : "Rozmowa";
+  const title = c ? c.room ? roomTitle(c) : [nick, c.jid, c.status].filter(Boolean).join(" - ") : tr("Rozmowa");
   document.title = title;
   appWindow.setTitle(title).catch(() => {});
   Hejka.setFrameIcon(c ? tabStatus(c) : null); // własna ramka: ikona stanu rozmówcy
@@ -1992,7 +1988,7 @@ function renderStatus() {
 /** Tytuł pokoju: konferencja sieci z wtyczki – „Konferencja GG: uczestnicy” (wzór: „Konferencja GG”), Jabber – adres. */
 function roomTitle(c) {
   const p = c.net && Hejka.roomProtocolOf(c.jid);
-  return p ? `Konferencja ${p.name}: ${c.name}` : `Pokój ${c.jid}`;
+  return p ? tr("Konferencja {network}: {name}", { network: p.name, name: c.name }) : tr("Pokój {jid}", { jid: c.jid });
 }
 
 // ------------------------------------------------------------------ nowy widok rozmowy (etap 12c)
@@ -2009,7 +2005,7 @@ function setTool(name, hidden) {
 function applyConv() {
   document.documentElement.toggleAttribute("data-hk-conv", convOn());
 }
-const people = (n) => (n === 1 ? "1 uczestnik" : `${n} uczestników`);
+const people = (n) => trn(n, "{n} uczestnik", "{n} uczestników", "{n} uczestników");
 
 /** Sieć rozmowy: nazwa sieci z wtyczki albo Jabber (XMPP). */
 function netName(c) {
@@ -2056,12 +2052,12 @@ function renderHead() {
     plugin ? imageOver(c.jid.split("/")[0], "conv-room-av") : nothing}</span>`
     : Hejka.avatarNode(c.jid.split("/")[0], "avatar conv-av")}${Hejka.stateDot(tabStatus(c), c.jid)}`, $("#conv-avatar"));
   $("#conv-name").textContent = room && !plugin ? roomHeadName(c) : c.name;
-  $("#conv-net").textContent = room && !plugin ? `${netName(c)} · pokój` : netName(c);
+  $("#conv-net").textContent = room && !plugin ? tr("{network} · pokój", { network: netName(c) }) : netName(c);
   let sub;
   if (room) {
     const n = Object.keys(room.occupants).length;
-    sub = !room.joined ? "Nie jesteś w tym pokoju"
-      : [people(n), plugin ? "" : `pseudonim: ${room.nick}`].filter(Boolean).join(" · ");
+    sub = !room.joined ? tr("Nie jesteś w tym pokoju")
+      : [people(n), plugin ? "" : tr("pseudonim: {nick}", { nick: room.nick })].filter(Boolean).join(" · ");
   } else {
     const typing = c.typing && view.settings && view.settings.chat.show_typing ? CHAT_STATES[c.typing] : "";
     sub = [Hejka.stateName(c.availability), c.status ? `„${c.status}”` : "", c.typing === "composing" ? typing : ""]
@@ -2100,7 +2096,7 @@ function paintOmemo(on) {
   document.querySelectorAll("[data-tool=omemo]").forEach((b) => {
     b.classList.toggle("on", on);
     b.setAttribute("aria-pressed", String(on));
-    b.title = on ? "Szyfrowanie OMEMO włączone – kliknij, aby wyłączyć" : "Szyfrowanie OMEMO wyłączone – kliknij, aby włączyć";
+    b.title = on ? tr("Szyfrowanie OMEMO włączone – kliknij, aby wyłączyć") : tr("Szyfrowanie OMEMO wyłączone – kliknij, aby włączyć");
   });
   $("#input").classList.toggle("encrypted", on);
 }
@@ -2136,16 +2132,16 @@ function moreMenu(c, x, y) {
   const bare = c.jid.split("/")[0];
   const attention = !c.jid.includes("/") && !(view.settings && view.settings.chat.allow_attention === false);
   popup([
-    { label: "Wizytówka", icon: "vcard", action: () => invoke("open_vcard", { account: c.account, jid: bare }).catch(notice) },
-    { label: "Archiwum rozmów", icon: "history", action: () => invoke("open_archive", { account: c.account, jid: c.jid }).catch(notice) },
-    { label: "Znajdź w rozmowie…", icon: "search", action: () => openFind() },
-    c.stranger ? { label: "Dodaj do listy kontaktów", icon: "contact-add",
+    { label: tr("Wizytówka"), icon: "vcard", action: () => invoke("open_vcard", { account: c.account, jid: bare }).catch(notice) },
+    { label: tr("Archiwum rozmów"), icon: "history", action: () => invoke("open_archive", { account: c.account, jid: c.jid }).catch(notice) },
+    { label: tr("Znajdź w rozmowie…"), icon: "search", action: () => openFind() },
+    c.stranger ? { label: tr("Dodaj do listy kontaktów"), icon: "contact-add",
       action: () => invoke("chat_add_contact", { account: c.account, jid: c.jid, name: c.name }).catch(notice) } : undefined,
-    attention ? { label: "Poproś o uwagę", icon: "attention", action: () => document.querySelector("#toolbar [data-tool=attention]")?.click() } : undefined,
-    omemoFor(c) ? { label: "Klucze OMEMO…", icon: "notice-secure",
+    attention ? { label: tr("Poproś o uwagę"), icon: "attention", action: () => document.querySelector("#toolbar [data-tool=attention]")?.click() } : undefined,
+    omemoFor(c) ? { label: tr("Klucze OMEMO…"), icon: "notice-secure",
       action: () => invoke("open_omemo", { account: c.account, jid: c.jid }).catch(notice) } : undefined,
     null,
-    { label: "Zamknij zakładkę", icon: "close", action: () => closeTab(c) },
+    { label: tr("Zamknij zakładkę"), icon: "close", action: () => closeTab(c) },
   ].filter((x) => x !== undefined), x, y);
 }
 
@@ -2162,9 +2158,9 @@ const occupantFolds = new Set();
 /** Uczestnicy w grupach (wzór: lista według ról w klientach z pokojami): moderatorzy, uczestnicy, goście. */
 function occupantGroups(c, rows) {
   const groups = [
-    ["moderator", "Właściciele i moderatorzy", (o) => o.role === "moderator"],
-    ["participant", "Uczestnicy", (o) => o.role === "participant" || (o.role !== "moderator" && o.role !== "visitor")],
-    ["visitor", "Goście", (o) => o.role === "visitor"],
+    ["moderator", tr("Właściciele i moderatorzy"), (o) => o.role === "moderator"],
+    ["participant", tr("Uczestnicy"), (o) => o.role === "participant" || (o.role !== "moderator" && o.role !== "visitor")],
+    ["visitor", tr("Goście"), (o) => o.role === "visitor"],
   ];
   const out = [];
   for (const [id, label, test] of groups) {
@@ -2288,9 +2284,9 @@ function renderContext() {
     showContext(false);
     invoke("open_room_join", { target: null }).catch(notice);
   };
-  Lit.render(html`<div class="ctx-title">${view.ownJids[contextAccount] || "Rozmowy"}</div>${section("Pokoje", mine.filter((c) => c.room))}${
-    section("Rozmowy", mine.filter((c) => !c.room))}<button type="button" class="ctx-item ctx-join" @click=${join}><span
-    class="ctx-hash" aria-hidden="true">＋</span><span class="ctx-name">Dołącz do pokoju…</span></button>`, $("#context-tree"));
+  Lit.render(html`<div class="ctx-title">${view.ownJids[contextAccount] || tr("Rozmowy")}</div>${section(tr("Pokoje"), mine.filter((c) => c.room))}${
+    section(tr("Rozmowy"), mine.filter((c) => !c.room))}<button type="button" class="ctx-item ctx-join" @click=${join}><span
+    class="ctx-hash" aria-hidden="true">＋</span><span class="ctx-name">${tr("Dołącz do pokoju…")}</span></button>`, $("#context-tree"));
 }
 
 /** Konto na szynie szuflady (rozmowy z kilku kont). */
@@ -2363,7 +2359,7 @@ function treeRail(account, { kids, roots }, space, pick) {
     const unread = inner.some((sp) => sum(sp, (x) => (x.muted ? 0 : x.unread)) > 0);
     return html`<div class=${`rail-folder${open ? " open" : ""}`}><button type="button" aria-expanded=${String(open)}
       class=${`rail-item rail-folder-head${unread && !open ? " unread" : ""}`}
-      title=${open ? `${f.name} – zwiń folder` : `${f.name} – folder (${inner.length})`} @click=${toggle}><span
+      title=${open ? tr("{name} – zwiń folder", { name: f.name }) : tr("{name} – folder ({count})", { name: f.name, count: inner.length })} @click=${toggle}><span
       class="rail-name">${open ? "▾" : "📁"}</span>${open ? null : badge(mentions)}</button>${
       open ? Lit.repeat(inner, (x) => x.id, railItem) : null}</div>`;
   };
@@ -2399,10 +2395,10 @@ function renderTree(account, tree, mobile, givenRail) {
     const active = c && c.account === account && c.jid === nodeRoom(account, n);
     return html`<button type="button" ?disabled=${n.kind === "voice"}
       class=${`ctx-item ${n.kind}${active ? " active" : ""}${n.unread && !n.muted ? " unread" : ""}${n.muted ? " muted" : ""}`}
-      title=${n.kind === "voice" ? `${n.name} – kanał głosowy` : n.name} @click=${() => enterNode(account, n)}><span class="ctx-hash"
+      title=${n.kind === "voice" ? tr("{name} – kanał głosowy", { name: n.name }) : n.name} @click=${() => enterNode(account, n)}><span class="ctx-hash"
       aria-hidden="true">${ICON[n.kind] || "#"}</span><span class="ctx-name">${n.name}</span>${
-      n.muted ? html`<span class="ctx-muted" title="Wyciszony">🔕</span>` : null}${
-      n.mentions ? html`<span class="ctx-badge mention" title="Wzmianki">@${n.mentions}</span>`
+      n.muted ? html`<span class="ctx-muted" title=${tr("Wyciszony")}>🔕</span>` : null}${
+      n.mentions ? html`<span class="ctx-badge mention" title=${tr("Wzmianki")}>@${n.mentions}</span>`
         : n.unread && !n.muted ? html`<span class="ctx-badge">${n.unread}</span>` : null}</button>`;
   };
   const category = (n, folded, count) => html`<button type="button" class=${`ctx-head fold${folded ? " folded" : ""}`}
@@ -2424,7 +2420,7 @@ function renderTree(account, tree, mobile, givenRail) {
     out.push({ id: n.id, node: category(n, folded, list.length) });
     if (!folded) list.forEach(withThreads);
   }
-  Lit.render(html`<div class="ctx-title">${space ? space.name : view.ownJids[account] || "Kanały"}</div>${
+  Lit.render(html`<div class="ctx-title">${space ? space.name : view.ownJids[account] || tr("Kanały")}</div>${
     Lit.repeat(out, (x) => x.id, (x) => x.node)}`, $("#context-tree"));
   treeDrawn = treeInputs(account, tree);
 }
@@ -2681,7 +2677,7 @@ $("#input").addEventListener("keydown", (ev) => {
 // Nowy interfejs telefonu: przycisk „Wyślij” obok pola (CSS pokazuje go tylko pod `touch-modern`); wysyła jak
 // Enter, fokus zostaje w polu (klawiatura się nie chowa).
 {
-  const btn = node(html`<button type="button" id="touch-send" title="Wyślij" aria-label="Wyślij"
+  const btn = node(html`<button type="button" id="touch-send" title=${tr("Wyślij")} aria-label=${tr("Wyślij")}
     @pointerdown=${(ev) => ev.preventDefault()} @click=${() => { sendMessage(); $("#input").focus(); }}>➤</button>`);
   $("#input").after(btn);
 }
@@ -2810,8 +2806,8 @@ $("#tab-list").addEventListener("click", async (ev) => {
   const items = [
     ...view.chats.map((c) => ({ label: c.name, checked: key(c) === view.active, action: () => activate(key(c)) })),
     null,
-    { label: "Ostatnio zamknięte zakładki", disabled: !closed.length, sub: closed.map((t) => ({
-      label: t.room ? `${t.name} (pokój)` : t.name,
+    { label: tr("Ostatnio zamknięte zakładki"), disabled: !closed.length, sub: closed.map((t) => ({
+      label: t.room ? tr("{name} (pokój)", { name: t.name }) : t.name,
       action: () => invoke("recent_open", { account: t.account, jid: t.jid, room: t.room }).catch(notice),
     })) },
   ];
@@ -2819,8 +2815,8 @@ $("#tab-list").addEventListener("click", async (ev) => {
   const c = current();
   if (document.documentElement.classList.contains("mobile") && c) {
     items.push(null,
-      { label: "Znajdź w rozmowie…", icon: "search", action: () => openFind() },
-      { label: "Zamknij zakładkę", icon: "close", action: () => closeTab(c) });
+      { label: tr("Znajdź w rozmowie…"), icon: "search", action: () => openFind() },
+      { label: tr("Zamknij zakładkę"), icon: "close", action: () => closeTab(c) });
   }
   popup(items, r.left, r.top - 4 - 22 * items.length);
 });
@@ -2849,11 +2845,11 @@ async function toggleEmoticonPicker() {
   const old = $("#emots");
   if (old) return old.remove();
   const e = await Hejka.emoticons();
-  if (!e.sets.length) return notice("Nie ma włączonych zestawów emotikon (Ustawienia → Emotikony).");
+  if (!e.sets.length) return notice(tr("Nie ma włączonych zestawów emotikon (Ustawienia → Emotikony)."));
   pickerSet = Math.min(pickerSet, e.sets.length - 1);
   const asChar = e.insert === "char" || (e.insert !== "code" && document.documentElement.classList.contains("mobile"));
-  const layer = node(html`<div id="emots" role="dialog" aria-label="Wybierz emotkę" @click=${(ev) => ev.stopPropagation()}></div>`);
-  const fill = () => draw(html`<div class="emots-tabs"><span>Zestawy:</span>${e.sets.map((set, i) => html`<button type="button"
+  const layer = node(html`<div id="emots" role="dialog" aria-label=${tr("Wybierz emotkę")} @click=${(ev) => ev.stopPropagation()}></div>`);
+  const fill = () => draw(html`<div class="emots-tabs"><span>${tr("Zestawy:")}</span>${e.sets.map((set, i) => html`<button type="button"
       class=${i === pickerSet ? "active" : nothing} @click=${() => { pickerSet = i; fill(); }}>${set.name}</button>`)}</div>
     ${Lit.keyed(pickerSet, html`<div class="emots-grid">${e.sets[pickerSet].items.map((item) => html`<button type="button"
       title=${item.codes.join("  ")} @click=${() => insertCode(asChar && item.text ? item.text : item.codes[0])}>${
@@ -3154,7 +3150,7 @@ async function loadPluginTools() {
 let badges = [];
 function tabBadges(c) {
   return badges.filter((b) => b.account === c.account && b.jid === c.jid).map((b) => Lit.html`<span class="tab-badge"
-    title=${`Wtyczka „${b.plugin}”`}>${b.icon ? Lit.html`<img src=${Hejka.iconUrl(b.icon)} alt="">` : b.text}</span>`);
+    title=${tr("Wtyczka „{plugin}”", { plugin: b.plugin })}>${b.icon ? Lit.html`<img src=${Hejka.iconUrl(b.icon)} alt="">` : b.text}</span>`);
 }
 async function loadBadges() {
   try {
@@ -3218,8 +3214,8 @@ async function startCall(c, video, r) {
   const res = (t && t.resources) || [];
   if (res.length < 2) return call(c.jid);
   popup([
-    { label: "Wszystkie urządzenia", icon: video ? "call-video" : "call", bold: true, action: () => call(c.jid) },
+    { label: tr("Wszystkie urządzenia"), icon: video ? "call-video" : "call", bold: true, action: () => call(c.jid) },
     null,
     ...res.slice(0, 20).map((x) => ({ label: x.resource, state: x.availability, action: () => call(`${c.jid}/${x.resource}`) })),
-  ], r.left, r.bottom, { head: { jid: c.jid, name: video ? "Rozmowa wideo – urządzenie" : "Rozmowa głosowa – urządzenie" } });
+  ], r.left, r.bottom, { head: { jid: c.jid, name: video ? tr("Rozmowa wideo – urządzenie") : tr("Rozmowa głosowa – urządzenie") } });
 }

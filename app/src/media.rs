@@ -213,7 +213,7 @@ pub fn devices() -> Result<Vec<DeviceInfo>, String> {
         })
         .collect());
     }
-    gst::init().map_err(|e| format!("GStreamer niedostępny: {e}"))?;
+    gst::init().map_err(|e| tr!("GStreamer niedostępny: {error}", error = e))?;
     let mut out: Vec<DeviceInfo> = Vec::new();
     for kind in [
         DeviceKind::Microphone,
@@ -304,8 +304,12 @@ fn send_bin(echo: bool, mic: &str) -> Result<gst::Bin, String> {
     } else {
         format!("{src} ! {tail}")
     };
-    gst::parse::bin_from_description(&desc, true)
-        .map_err(|e| format!("Nie wykryto mikrofonu albo kodeka Opus ({e})"))
+    gst::parse::bin_from_description(&desc, true).map_err(|e| {
+        tr!(
+            "Nie wykryto mikrofonu albo kodeka Opus ({error})",
+            error = e
+        )
+    })
 }
 
 /// Odtwarzanie: mikser strumieni rozmówcy → głośność → sonda echa → głośnik. Składane od startu
@@ -326,7 +330,7 @@ fn play_bin(echo: bool, speaker: &str) -> Result<gst::Bin, String> {
         "audiomixer name=hkmix ! audioconvert ! audioresample ! volume name=speaker ! {probe}{sink}"
     );
     gst::parse::bin_from_description(&desc, false)
-        .map_err(|e| format!("Brak urządzenia dźwięku ({e})"))
+        .map_err(|e| tr!("Brak urządzenia dźwięku ({error})", error = e))
 }
 
 /// Tłumienie echa dostępne (`webrtcdsp`, `webrtcechoprobe`).
@@ -374,26 +378,28 @@ fn video_send_bin(camera: &str) -> Result<gst::Bin, String> {
          max-rate={PREVIEW_FPS} ! videoscale ! video/x-raw,width={PREVIEW_WIDTH},height=150 ! \
          videoconvert ! jpegenc quality=70 ! appsink name=hkpreview"
     );
-    gst::parse::bin_from_description(&desc, true)
-        .map_err(|e| format!("Nie udało się uruchomić kamery albo kodeka VP8 ({e})"))
+    gst::parse::bin_from_description(&desc, true).map_err(|e| {
+        tr!(
+            "Nie udało się uruchomić kamery albo kodeka VP8 ({error})",
+            error = e
+        )
+    })
 }
 
 /// Dźwięk rozmówcy → mikser odtwarzania.
 fn audio_out(pipe: &gst::Pipeline) -> Result<(gst::Element, Option<gst::Pad>), String> {
     let conv = gst::parse::bin_from_description("audioconvert ! audioresample", true)
         .map_err(|e| e.to_string())?;
-    let mix = pipe
-        .by_name("hkmix")
-        .ok_or_else(|| "brak miksera".to_owned())?;
+    let mix = pipe.by_name("hkmix").ok_or_else(|| tr!("brak miksera"))?;
     let mixpad = mix
         .request_pad_simple("sink_%u")
-        .ok_or_else(|| "brak wejścia miksera".to_owned())?;
+        .ok_or_else(|| tr!("brak wejścia miksera"))?;
     // Mikser jest w bin-ie odtwarzania – wejście z zewnątrz tylko przez pad-pośrednik tego bin-u
     // (bezpośrednie łączenie padów z różnych bin-ów się nie udaje i dźwięk rozmówcy przepada).
     let play = mix
         .parent()
         .and_then(|p| p.downcast::<gst::Bin>().ok())
-        .ok_or_else(|| "brak bin-u odtwarzania".to_owned())?;
+        .ok_or_else(|| tr!("brak bin-u odtwarzania"))?;
     let ghost = gst::GhostPad::with_target(&mixpad).map_err(|e| e.to_string())?;
     ghost.set_active(true).map_err(|e| e.to_string())?;
     play.add_pad(&ghost).map_err(|e| e.to_string())?;
@@ -495,7 +501,7 @@ impl Native {
         devices: &Devices,
         sink: SinkFn,
     ) -> Result<Self, String> {
-        gst::init().map_err(|e| format!("GStreamer niedostępny: {e}"))?;
+        gst::init().map_err(|e| tr!("GStreamer niedostępny: {error}", error = e))?;
         Self::start_full(servers, video, video && camera_available(), devices, sink)
     }
 
@@ -517,12 +523,12 @@ impl Native {
         devices: &Devices,
         sink: SinkFn,
     ) -> Result<Self, String> {
-        gst::init().map_err(|e| format!("GStreamer niedostępny: {e}"))?;
+        gst::init().map_err(|e| tr!("GStreamer niedostępny: {error}", error = e))?;
         let pipeline = gst::Pipeline::new();
         let webrtc = gst::ElementFactory::make("webrtcbin")
             .name("webrtc")
             .build()
-            .map_err(|_| "Brak elementu webrtcbin (GStreamer, pakiet plugins-bad)".to_owned())?;
+            .map_err(|_| tr!("Brak elementu webrtcbin (GStreamer, pakiet plugins-bad)"))?;
         webrtc.set_property_from_str("bundle-policy", "max-bundle");
         if let Some(url) = stun_url(servers) {
             webrtc.set_property("stun-server", url);
@@ -558,10 +564,9 @@ impl Native {
                 "add-transceiver",
                 &[&gst_webrtc::WebRTCRTPTransceiverDirection::Recvonly, &caps],
             );
-            sink(Out::Notice(
+            sink(Out::Notice(tr!(
                 "Nie wykryto kamery – rozmówca nie zobaczy obrazu, ale jego obraz będzie widoczny."
-                    .into(),
-            ));
+            )));
         }
 
         let local_mids = Arc::new(Mutex::new(Vec::new()));
@@ -649,13 +654,15 @@ impl Native {
                                     src.link(&mp).map_err(|e| e.to_string())?;
                                 }
                                 el.sync_state_with_parent().map_err(|e| e.to_string())?;
-                                let sinkpad = el.static_pad("sink").ok_or("brak wejścia")?;
+                                let sinkpad =
+                                    el.static_pad("sink").ok_or_else(|| tr!("brak wejścia"))?;
                                 dpad.link(&sinkpad).map_err(|e| e.to_string())?;
                                 Ok(())
                             })();
                             if let Err(e) = linked {
-                                sink2(Out::Error(format!(
-                                    "Nie udało się odtworzyć rozmówcy ({e})"
+                                sink2(Out::Error(tr!(
+                                    "Nie udało się odtworzyć rozmówcy ({error})",
+                                    error = e
                                 )));
                             }
                         }
@@ -671,9 +678,9 @@ impl Native {
         }
         pipeline.set_state(gst::State::Playing).map_err(|_| {
             if camera {
-                "Nie udało się uruchomić mikrofonu albo kamery".to_owned()
+                tr!("Nie udało się uruchomić mikrofonu albo kamery")
             } else {
-                "Nie udało się uruchomić mikrofonu".to_owned()
+                tr!("Nie udało się uruchomić mikrofonu")
             }
         })?;
         Ok(Self {
@@ -699,7 +706,7 @@ impl Native {
                 .and_then(|r| r.value(kind).ok())
                 .and_then(|v| v.get::<gst_webrtc::WebRTCSessionDescription>().ok());
             let Some(desc) = desc else {
-                sink(Out::Error("Nie udało się przygotować opisu rozmowy".into()));
+                sink(Out::Error(tr!("Nie udało się przygotować opisu rozmowy")));
                 return;
             };
             webrtc.emit_by_name::<()>("set-local-description", &[&desc, &None::<gst::Promise>]);
@@ -736,7 +743,7 @@ impl Native {
     /// Opis rozmówcy; na ofertę – odpowiedź.
     pub fn remote(&self, sdp: &str, offer: bool) -> Result<(), String> {
         let msg = gst_sdp::SDPMessage::parse_buffer(sdp.as_bytes())
-            .map_err(|_| "Nieprawidłowy opis rozmowy rozmówcy".to_owned())?;
+            .map_err(|_| tr!("Nieprawidłowy opis rozmowy rozmówcy"))?;
         if let Ok(mut m) = self.remote_mids.lock() {
             *m = mids(sdp);
         }
@@ -774,7 +781,7 @@ impl Native {
                 .and_then(|r| r.value("answer").ok())
                 .and_then(|v| v.get::<gst_webrtc::WebRTCSessionDescription>().ok());
             let Some(desc) = desc else {
-                sink(Out::Error("Nie udało się przygotować odpowiedzi".into()));
+                sink(Out::Error(tr!("Nie udało się przygotować odpowiedzi")));
                 return;
             };
             w.emit_by_name::<()>("set-local-description", &[&desc, &None::<gst::Promise>]);
@@ -909,7 +916,8 @@ impl MediaTest {
         let desc = format!(
             "{src} ! audioconvert ! audioresample ! level interval=100000000 post-messages=true ! {out}"
         );
-        Self::run(&desc, None, sink).map_err(|e| format!("Nie udało się uruchomić mikrofonu ({e})"))
+        Self::run(&desc, None, sink)
+            .map_err(|e| tr!("Nie udało się uruchomić mikrofonu ({error})", error = e))
     }
 
     /// Kamera: podgląd 320×240, najwyżej [`TEST_FPS`] klatek na sekundę.
@@ -926,7 +934,7 @@ impl MediaTest {
              jpegenc quality=75 ! appsink name=hktest"
         );
         Self::run(&desc, Some("hktest"), sink)
-            .map_err(|e| format!("Nie udało się uruchomić kamery ({e})"))
+            .map_err(|e| tr!("Nie udało się uruchomić kamery ({error})", error = e))
     }
 
     /// Głośnik: krótki dźwięk próbny; koniec – [`TestOut::Ended`].
@@ -941,7 +949,8 @@ impl MediaTest {
             "audiotestsrc wave=sine freq=660 volume=0.3 num-buffers={TONE_BUFFERS} ! \
              audioconvert ! audioresample ! {out}"
         );
-        Self::run(&desc, None, sink).map_err(|e| format!("Brak urządzenia dźwięku ({e})"))
+        Self::run(&desc, None, sink)
+            .map_err(|e| tr!("Brak urządzenia dźwięku ({error})", error = e))
     }
 
     fn run(desc: &str, frames: Option<&str>, sink: TestSink) -> Result<Self, String> {
@@ -949,7 +958,7 @@ impl MediaTest {
         let pipeline = gst::parse::launch(desc)
             .map_err(|e| e.to_string())?
             .downcast::<gst::Pipeline>()
-            .map_err(|_| "zły obieg".to_owned())?;
+            .map_err(|_| tr!("zły obieg"))?;
         if let Some(name) = frames
             && let Some(el) = pipeline.by_name(name)
             && let Ok(app) = el.dynamic_cast::<gst_app::AppSink>()
@@ -973,10 +982,10 @@ impl MediaTest {
                     .build(),
             );
         }
-        let bus = pipeline.bus().ok_or("brak szyny obiegu")?;
+        let bus = pipeline.bus().ok_or_else(|| tr!("brak szyny obiegu"))?;
         pipeline
             .set_state(gst::State::Playing)
-            .map_err(|_| "urządzenie niedostępne".to_owned())?;
+            .map_err(|_| tr!("urządzenie niedostępne"))?;
         let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let flag = stop.clone();
         let thread = std::thread::spawn(move || {

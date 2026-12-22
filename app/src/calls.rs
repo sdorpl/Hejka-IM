@@ -34,12 +34,12 @@ const OUT_BASE: u32 = 0x8000_0000;
 /// z komunikatem i odwołanie zaproszenia u rozmówcy (jego pytanie o odbiór znika).
 const RING_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
 /// Powód końca rozmowy bez odbioru.
-const NO_ANSWER: &str = "Rozmówca nie odebrał rozmowy.";
+const NO_ANSWER: &str = tr_mark!("Rozmówca nie odebrał rozmowy.");
 /// Jak długo dzwoni rozmowa przychodząca bez odpowiedzi – trochę dłużej niż u dzwoniącego (on odwołuje
 /// zaproszenie po minucie); potem okienko znika, a rozmowa jest odrzucona jako nieodebrana.
 const INCOMING_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(70);
 /// Powód końca rozmowy przychodzącej bez odpowiedzi.
-const MISSED: &str = "Nie odebrano rozmowy.";
+const MISSED: &str = tr_mark!("Nie odebrano rozmowy.");
 /// Okienko przychodzącej rozmowy (komputer; na telefonie – ekran w oknie głównym i powiadomienie).
 #[cfg(desktop)]
 pub const RING_WINDOW: &str = "ringing";
@@ -113,7 +113,7 @@ fn name_of(app: &AppHandle, account: u32, jid: &str) -> String {
 fn open_window(app: &AppHandle) -> Result<(), String> {
     let win = crate::platform::Win {
         label: crate::mic::CALL_WINDOW,
-        title: "Rozmowa audio/video",
+        title: &tr!("Rozmowa audio/video"),
         url: "call.html".into(),
         size: (420.0, 520.0),
         min_size: (340.0, 420.0),
@@ -154,7 +154,7 @@ pub fn on_event(app: &AppHandle, account: u32, ev: Event) {
                 );
                 let _ = app.emit(
                     "notice",
-                    format!("Rozmowa głosowa z {from} została automatycznie odrzucona (trwa inna rozmowa)."),
+                    tr!("Rozmowa głosowa z {from} została automatycznie odrzucona (trwa inna rozmowa).", from = from),
                 );
                 return;
             }
@@ -286,10 +286,12 @@ async fn fallback_servers(
     if p == Provider::Custom {
         return Ok(vec![media.fallback_turn.clone()]);
     }
-    let secret = app
-        .state::<AppState>()
-        .turn_secret()
-        .ok_or_else(|| format!("{}: brak zapisanego sekretu", p.info().name))?;
+    let secret = app.state::<AppState>().turn_secret().ok_or_else(|| {
+        tr!(
+            "{provider}: brak zapisanego sekretu",
+            provider = p.info().name
+        )
+    })?;
     let req = turn::request(p, &media.fallback_key, secret.expose())?;
     let mut headers = vec![("Accept".to_owned(), "application/json".to_owned())];
     match &req.auth {
@@ -321,8 +323,13 @@ async fn fallback_servers(
     let name = p.info().name;
     // Błąd połączenia bez szczegółów: komunikat mógłby zawierać adres z kluczem (Metered).
     let resp = match tokio::time::timeout(TURN_FETCH_TIMEOUT, fut).await {
-        Err(_) => return Err(format!("{name}: brak odpowiedzi")),
-        Ok(Err(_)) => return Err(format!("{name}: brak połączenia z serwerem dostawcy")),
+        Err(_) => return Err(tr!("{name}: brak odpowiedzi", name = name)),
+        Ok(Err(_)) => {
+            return Err(tr!(
+                "{name}: brak połączenia z serwerem dostawcy",
+                name = name
+            ));
+        }
         Ok(Ok(r)) => r,
     };
     turn::parse(p, resp.status, &resp.data)
@@ -333,7 +340,7 @@ async fn fallback_servers(
 pub async fn turn_check(app: AppHandle) -> Result<Vec<String>, String> {
     let media = app.state::<AppState>().settings().media;
     if media.fallback_provider == "custom" {
-        return Err("Sprawdzenie dotyczy dostawcy z kluczem".into());
+        return Err(tr!("Sprawdzenie dotyczy dostawcy z kluczem"));
     }
     fallback_servers(&app, &media)
         .await
@@ -350,7 +357,7 @@ pub fn turn_providers(state: State<'_, AppState>) -> Value {
 #[tauri::command]
 pub fn turn_secret_set(state: State<'_, AppState>, secret: String) -> Result<(), String> {
     if secret.chars().count() > 512 || secret.chars().any(char::is_control) {
-        return Err("Nieprawidłowy sekret".into());
+        return Err(tr!("Nieprawidłowy sekret"));
     }
     state.set_turn_secret(secret.trim().to_owned())
 }
@@ -435,7 +442,7 @@ fn show_ringing(app: &AppHandle, id: u64, jid: &str, name: &str, video: bool) {
                 app,
                 RING_WINDOW,
                 "ringing.html",
-                "Przychodząca rozmowa",
+                &tr!("Przychodząca rozmowa"),
                 RING_SIZE,
                 0.0,
             );
@@ -500,8 +507,11 @@ fn missed(app: &AppHandle, id: u64) {
                 reject: true,
             },
         );
-        ended(app, MISSED);
-        let _ = app.emit("notice", format!("Nieodebrana rozmowa od {}.", c.name));
+        ended(app, &hejka_core::i18n::tr(MISSED));
+        let _ = app.emit(
+            "notice",
+            tr!("Nieodebrana rozmowa od {name}.", name = c.name),
+        );
     }
 }
 
@@ -546,7 +556,7 @@ fn current(calls: &Calls, id: u64) -> Result<CallInfo, String> {
         .as_ref()
         .filter(|c| c.id == id)
         .cloned()
-        .ok_or_else(|| "Nie ma takiej rozmowy".into())
+        .ok_or_else(|| tr!("Nie ma takiej rozmowy"))
 }
 
 fn send(app: &AppHandle, c: &CallInfo, cmd: Command) -> Result<(), String> {
@@ -573,14 +583,14 @@ pub async fn call_start(
     // Sieć wtyczki – tylko z funkcją `calls` (sygnalizację przenosi wtyczka, media – to okno).
     if crate::protocols::features_of(&app, account).is_some_and(|f| !f.iter().any(|x| x == "calls"))
     {
-        return Err("Ta sieć nie ma rozmów głosowych.".into());
+        return Err(tr!("Ta sieć nie ma rozmów głosowych."));
     }
     let jid = crate::net::peer_jid(&jid)?;
     let calls = app.state::<Calls>();
     let id = {
         let mut g = lock(&calls.current);
         if g.as_ref().is_some_and(|c| c.state != CallState::Ended) {
-            return Err("Trwa już inna rozmowa.".into());
+            return Err(tr!("Trwa już inna rozmowa."));
         }
         let id = calls.next.fetch_add(1, Ordering::Relaxed) + 1;
         *g = Some(CallInfo {
@@ -649,7 +659,7 @@ fn ring_timeout(app: &AppHandle, id: u64) {
                 reject: false,
             },
         );
-        ended(app, NO_ANSWER);
+        ended(app, &hejka_core::i18n::tr(NO_ANSWER));
     }
 }
 
@@ -663,7 +673,7 @@ pub async fn call_accept(app: AppHandle, id: u64) -> Result<(), String> {
 fn accept_call(app: &AppHandle, id: u64) -> Result<(), String> {
     let c = current(&app.state::<Calls>(), id)?;
     if !c.incoming || c.state != CallState::Ringing {
-        return Err("Tej rozmowy nie można już odebrać".into());
+        return Err(tr!("Tej rozmowy nie można już odebrać"));
     }
     set_state(app, CallState::Connecting);
     open_window(app)
@@ -687,10 +697,10 @@ pub fn call_hangup(app: AppHandle, calls: State<'_, Calls>, id: u64) -> Result<(
     );
     ended(
         &app,
-        if reject {
-            "Rozmowa głosowa została odrzucona."
+        &if reject {
+            tr!("Rozmowa głosowa została odrzucona.")
         } else {
-            "Rozmowa głosowa została zakończona."
+            tr!("Rozmowa głosowa została zakończona.")
         },
     );
     Ok(())
@@ -702,7 +712,7 @@ pub fn call_hangup(app: AppHandle, calls: State<'_, Calls>, id: u64) -> Result<(
 pub fn call_ready(app: AppHandle, calls: State<'_, Calls>) -> Result<Value, String> {
     let (info, queued) = {
         let mut g = lock(&calls.current);
-        let c = g.as_mut().ok_or("Nie ma rozmowy")?;
+        let c = g.as_mut().ok_or_else(|| tr!("Nie ma rozmowy"))?;
         c.ready = true;
         (c.clone(), c.queue.drain(..).collect::<Vec<_>>())
     };
@@ -722,7 +732,7 @@ pub fn call_sdp(
     sdp: String,
 ) -> Result<(), String> {
     if sdp.len() > MAX_SDP || !sdp.starts_with("v=0") {
-        return Err("Nieprawidłowy opis sesji".into());
+        return Err(tr!("Nieprawidłowy opis sesji"));
     }
     let c = current(&calls, id)?;
     send(&app, &c, Command::CallSdp { call: c.call, sdp })
@@ -738,7 +748,7 @@ pub fn call_candidate(
     candidate: String,
 ) -> Result<(), String> {
     if candidate.len() > MAX_CANDIDATE || mid.is_empty() || mid.len() > 64 {
-        return Err("Nieprawidłowy kandydat".into());
+        return Err(tr!("Nieprawidłowy kandydat"));
     }
     let c = current(&calls, id)?;
     send(
@@ -798,7 +808,9 @@ fn native_do(
 ) -> Result<(), String> {
     current(calls, id)?;
     let g = lock(&calls.native);
-    let n = g.as_ref().ok_or("Rozmowa nie ma uruchomionego dźwięku")?;
+    let n = g
+        .as_ref()
+        .ok_or_else(|| tr!("Rozmowa nie ma uruchomionego dźwięku"))?;
     f(n)
 }
 
@@ -877,7 +889,7 @@ pub fn call_native_start(
     #[cfg(not(target_os = "linux"))]
     {
         let _ = (app, calls, id, servers);
-        Err("Brak natywnego dźwięku na tym systemie".into())
+        Err(tr!("Brak natywnego dźwięku na tym systemie"))
     }
 }
 
@@ -948,7 +960,7 @@ pub fn call_native_offer(calls: State<'_, Calls>, id: u64) -> Result<(), String>
     #[cfg(not(target_os = "linux"))]
     {
         let _ = (calls, id);
-        Err("Brak natywnego dźwięku".into())
+        Err(tr!("Brak natywnego dźwięku"))
     }
 }
 
@@ -961,14 +973,14 @@ pub fn call_native_remote(
     offer: bool,
 ) -> Result<(), String> {
     if sdp.len() > MAX_SDP {
-        return Err("Nieprawidłowy opis sesji".into());
+        return Err(tr!("Nieprawidłowy opis sesji"));
     }
     #[cfg(target_os = "linux")]
     return native_do(&calls, id, |n| n.remote(&sdp, offer));
     #[cfg(not(target_os = "linux"))]
     {
         let _ = (calls, id, offer);
-        Err("Brak natywnego dźwięku".into())
+        Err(tr!("Brak natywnego dźwięku"))
     }
 }
 
@@ -981,7 +993,7 @@ pub fn call_native_candidate(
     candidate: String,
 ) -> Result<(), String> {
     if candidate.len() > MAX_CANDIDATE || mid.len() > 64 {
-        return Err("Nieprawidłowy kandydat".into());
+        return Err(tr!("Nieprawidłowy kandydat"));
     }
     #[cfg(target_os = "linux")]
     return native_do(&calls, id, |n| {
@@ -991,7 +1003,7 @@ pub fn call_native_candidate(
     #[cfg(not(target_os = "linux"))]
     {
         let _ = (calls, id);
-        Err("Brak natywnego dźwięku".into())
+        Err(tr!("Brak natywnego dźwięku"))
     }
 }
 
@@ -1014,7 +1026,7 @@ pub fn call_native_controls(
     #[cfg(not(target_os = "linux"))]
     {
         let _ = (calls, id, mute, camera_off, volume);
-        Err("Brak natywnego dźwięku".into())
+        Err(tr!("Brak natywnego dźwięku"))
     }
 }
 

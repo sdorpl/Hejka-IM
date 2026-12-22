@@ -29,8 +29,8 @@ pub const MAX_AUTH_REQUESTS: usize = 64;
 /// Najmniejszy odstęp (s) między prośbami o uwagę z jednym rozmówcą – w każdą stronę.
 pub const ATTENTION_INTERVAL: i64 = 10;
 /// Komunikaty w rozmowie (wzór: tekst AQQ „Prosi o Twoją uwagę.”).
-pub const ATTENTION_IN: &str = "Prosi o Twoją uwagę.";
-pub const ATTENTION_OUT: &str = "Wysłano prośbę o uwagę.";
+pub const ATTENTION_IN: &str = tr_mark!("Prosi o Twoją uwagę.");
+pub const ATTENTION_OUT: &str = tr_mark!("Wysłano prośbę o uwagę.");
 
 /// Stan połączenia konta.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
@@ -692,7 +692,7 @@ impl Model {
     /// wyłączony w ustawieniach (okno pokazuje wtedy pasek jak dawniej).
     pub fn add_notice(&mut self, text: &str, now: i64) -> Result<bool, String> {
         if text.len() > MAX_NOTICE_BYTES {
-            return Err("Komunikat jest za długi".into());
+            return Err(tr!("Komunikat jest za długi"));
         }
         if !self.event_kinds.allows(EventKind::Notice) {
             return Ok(false);
@@ -798,9 +798,9 @@ impl Model {
         let was_open = self.chat_index(account, jid).is_some();
         let i = self.open_chat(account, jid);
         let text = if incoming {
-            ATTENTION_IN
+            hejka_core::i18n::tr(ATTENTION_IN)
         } else {
-            ATTENTION_OUT
+            hejka_core::i18n::tr(ATTENTION_OUT)
         };
         let line = self.append(
             i,
@@ -808,7 +808,7 @@ impl Model {
                 id: 0,
                 time: now,
                 incoming: true,
-                body: text.into(),
+                body: text,
                 resource: String::new(),
                 history: false,
                 system: true,
@@ -1420,8 +1420,10 @@ impl Model {
                 self.conn.insert(account, ConnState::Offline);
                 ui.push(Ui::AccountsChanged);
                 if !reason.is_empty() {
-                    let text = format!(
-                        "Utracono połączenie z serwerem Jabbera.\nNazwa serwera: {server}\nPowód: {reason}"
+                    let text = tr!(
+                        "Utracono połączenie z serwerem Jabbera.\nNazwa serwera: {server}\nPowód: {reason}",
+                        server = server,
+                        reason = reason
                     );
                     self.add_event(account, EventKind::Error, "", &text, None, now);
                     ui.push(Ui::Notice(text));
@@ -1594,9 +1596,9 @@ impl Model {
                     open,
                 });
                 if truncated {
-                    ui.push(Ui::Notice(
-                        "Otrzymana wiadomość była za długa i została skrócona".into(),
-                    ));
+                    ui.push(Ui::Notice(tr!(
+                        "Otrzymana wiadomość była za długa i została skrócona"
+                    )));
                 }
             }
             Event::MessageSent {
@@ -1737,9 +1739,9 @@ impl Model {
                         .push_back((account, from.clone(), nick.clone()));
                     let who = nick.as_deref().unwrap_or("");
                     let text = if who.is_empty() {
-                        "Prośba o autoryzację".to_owned()
+                        tr!("Prośba o autoryzację")
                     } else {
-                        format!("Prośba o autoryzację – {who}")
+                        tr!("Prośba o autoryzację – {who}", who = who)
                     };
                     self.add_event(account, EventKind::Auth, &from, &text, None, now);
                     ui.push(Ui::AuthRequest {
@@ -1765,13 +1767,14 @@ impl Model {
                     account,
                     EventKind::AuthRevoked,
                     &from,
-                    "Odrzucono albo cofnięto autoryzację",
+                    &tr!("Odrzucono albo cofnięto autoryzację"),
                     None,
                     now,
                 );
                 let name = self.roster.display_name(account, &from);
-                ui.push(Ui::Notice(format!(
-                    "{name} odrzucił(a) albo cofnął(-ęła) autoryzację"
+                ui.push(Ui::Notice(tr!(
+                    "{name} odrzucił(a) albo cofnął(-ęła) autoryzację",
+                    name = name
                 )));
             }
             Event::Error(text) => ui.push(Ui::Notice(text)),
@@ -1849,7 +1852,11 @@ impl Model {
                     if state.nick == occupant.nick {
                         state.nick = n.clone();
                     }
-                    note = Some(format!("{} zmienia pseudonim na {n}", occupant.nick));
+                    note = Some(tr!(
+                        "{nick} zmienia pseudonim na {new}",
+                        nick = occupant.nick,
+                        new = n
+                    ));
                     if state.renamed.len() < 16 {
                         state.renamed.push(n.clone());
                     }
@@ -1862,14 +1869,15 @@ impl Model {
                     let listing = now - state.joined_at <= ROOM_LISTING_SECS;
                     note = match (removed, known) {
                         (false, false) if !listing => {
-                            Some(format!("{} wchodzi do pokoju", occupant.nick))
+                            Some(tr!("{nick} wchodzi do pokoju", nick = occupant.nick))
                         }
                         (true, true) if occupant.status.is_empty() => {
-                            Some(format!("{} wychodzi z pokoju", occupant.nick))
+                            Some(tr!("{nick} wychodzi z pokoju", nick = occupant.nick))
                         }
-                        (true, true) => Some(format!(
-                            "{} wychodzi z pokoju ({})",
-                            occupant.nick, occupant.status
+                        (true, true) => Some(tr!(
+                            "{nick} wychodzi z pokoju ({status})",
+                            nick = occupant.nick,
+                            status = occupant.status
                         )),
                         _ => None,
                     };
@@ -1897,7 +1905,7 @@ impl Model {
                 state.joined = false;
                 state.occupants.clear();
                 let text = if reason.is_empty() {
-                    "Opuszczono pokój".to_owned()
+                    tr!("Opuszczono pokój")
                 } else {
                     reason
                 };
@@ -1922,7 +1930,11 @@ impl Model {
                 if self.is_room(account, &room) {
                     ui.extend(self.system_line(account, &room, text, now));
                 } else {
-                    ui.push(Ui::Notice(format!("Pokój {room}: {text}")));
+                    ui.push(Ui::Notice(tr!(
+                        "Pokój {room}: {text}",
+                        room = room,
+                        text = text
+                    )));
                 }
             }
             Event::RoomMessage {
@@ -2011,9 +2023,9 @@ impl Model {
                     open: false,
                 });
                 if truncated {
-                    ui.push(Ui::Notice(
-                        "Otrzymana wiadomość była za długa i została skrócona".into(),
-                    ));
+                    ui.push(Ui::Notice(tr!(
+                        "Otrzymana wiadomość była za długa i została skrócona"
+                    )));
                 }
             }
             Event::RoomNotice {
@@ -2056,9 +2068,13 @@ impl Model {
                 state.subject = subject.clone();
                 if changed || !subject.is_empty() {
                     let text = match (nick.is_empty(), subject.is_empty()) {
-                        (_, true) => "Temat pokoju usunięto".to_owned(),
-                        (true, false) => format!("Temat: {subject}"),
-                        (false, false) => format!("{nick} zmienia temat na: {subject}"),
+                        (_, true) => tr!("Temat pokoju usunięto"),
+                        (true, false) => tr!("Temat: {subject}", subject = subject),
+                        (false, false) => tr!(
+                            "{nick} zmienia temat na: {subject}",
+                            nick = nick,
+                            subject = subject
+                        ),
                     };
                     ui.extend(self.system_line(account, &room, text, now));
                 }
@@ -2111,9 +2127,9 @@ impl Model {
             } => {
                 let who = self.roster.display_name(account, &from);
                 let text = if reason.is_empty() {
-                    format!("Zaproszenie od {who}")
+                    tr!("Zaproszenie od {who}", who = who)
                 } else {
-                    format!("Zaproszenie od {who}: {reason}")
+                    tr!("Zaproszenie od {who}: {reason}", who = who, reason = reason)
                 };
                 self.add_event(
                     account,
@@ -2141,7 +2157,10 @@ impl Model {
                 self.conn.insert(
                     account,
                     ConnState::AuthFailed {
-                        reason: format!("Certyfikat serwera nie jest zaufany: {}", info.reason),
+                        reason: tr!(
+                            "Certyfikat serwera nie jest zaufany: {reason}",
+                            reason = info.reason
+                        ),
                     },
                 );
                 ui.extend([

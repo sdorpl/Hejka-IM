@@ -8,6 +8,7 @@
 //! prywatne) są zablokowane, chyba że wywołujący wprost na nie pozwoli (serwer testowy) – odnośnik
 //! od rozmówcy nie może posłużyć do odpytywania sieci domowej.
 
+use hejka_core::{tr, tr_mark};
 use std::net::{IpAddr, SocketAddr};
 use std::path::Path;
 use std::pin::Pin;
@@ -46,30 +47,35 @@ impl Url {
     pub fn parse(s: &str) -> Result<Self, String> {
         let s = s.trim();
         if s.len() > MAX_URL {
-            return Err("Adres jest za długi".into());
+            return Err(tr!("Adres jest za długi"));
         }
         if s.chars().any(|c| c.is_control() || c.is_whitespace()) {
-            return Err("Adres zawiera niedozwolone znaki".into());
+            return Err(tr!("Adres zawiera niedozwolone znaki"));
         }
         let (https, rest) = if let Some(r) = strip_prefix_ci(s, "https://") {
             (true, r)
         } else if let Some(r) = strip_prefix_ci(s, "http://") {
             (false, r)
         } else {
-            return Err("Obsługiwane są tylko adresy http i https".into());
+            return Err(tr!("Obsługiwane są tylko adresy http i https"));
         };
         let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
         let (authority, tail) = rest.split_at(end);
         if authority.contains('@') {
-            return Err("Adres z danymi logowania nie jest obsługiwany".into());
+            return Err(tr!("Adres z danymi logowania nie jest obsługiwany"));
         }
         let (host, port) = if let Some(v6) = authority.strip_prefix('[') {
-            let (h, after) = v6.split_once(']').ok_or("Nieprawidłowy adres")?;
+            let (h, after) = v6
+                .split_once(']')
+                .ok_or_else(|| tr!("Nieprawidłowy adres"))?;
             h.parse::<std::net::Ipv6Addr>()
-                .map_err(|_| "Nieprawidłowy adres IPv6")?;
+                .map_err(|_| tr!("Nieprawidłowy adres IPv6"))?;
             let port = match after {
                 "" => None,
-                p => Some(p.strip_prefix(':').ok_or("Nieprawidłowy port")?),
+                p => Some(
+                    p.strip_prefix(':')
+                        .ok_or_else(|| tr!("Nieprawidłowy port"))?,
+                ),
             };
             (h.to_owned(), port)
         } else {
@@ -90,7 +96,7 @@ impl Url {
                 .parse::<u16>()
                 .ok()
                 .filter(|p| *p != 0)
-                .ok_or("Nieprawidłowy port")?,
+                .ok_or_else(|| tr!("Nieprawidłowy port"))?,
         };
         let host = host.to_ascii_lowercase();
         let host_ok = !host.is_empty()
@@ -100,7 +106,7 @@ impl Url {
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'.'));
         if !host_ok {
-            return Err("Nieprawidłowa nazwa serwera w adresie".into());
+            return Err(tr!("Nieprawidłowa nazwa serwera w adresie"));
         }
         let tail = tail.split('#').next().unwrap_or_default();
         let target = if tail.starts_with('/') {
@@ -197,7 +203,7 @@ impl Cancel {
     }
 }
 
-const CANCELLED: &str = "Przerwano";
+const CANCELLED: &str = tr_mark!("Przerwano");
 
 /// Adres należy do sieci lokalnej albo specjalnej (nie do internetu).
 pub fn is_local(ip: IpAddr) -> bool {
@@ -238,8 +244,8 @@ async fn timed<T>(
 ) -> Result<T, String> {
     match tokio::time::timeout(d, fut).await {
         Ok(Ok(v)) => Ok(v),
-        Ok(Err(e)) => Err(format!("Błąd połączenia: {e}")),
-        Err(_) => Err("Serwer nie odpowiada (limit czasu)".into()),
+        Ok(Err(e)) => Err(tr!("Błąd połączenia: {error}", error = e)),
+        Err(_) => Err(tr!("Serwer nie odpowiada (limit czasu)")),
     }
 }
 
@@ -247,7 +253,7 @@ fn tls_config() -> Result<Arc<ClientConfig>, String> {
     let mut roots = RootCertStore::empty();
     roots.add_parsable_certificates(rustls_native_certs::load_native_certs().certs);
     if roots.is_empty() {
-        return Err("Brak certyfikatów systemu".into());
+        return Err(tr!("Brak certyfikatów systemu"));
     }
     let mut config = ClientConfig::builder()
         .with_root_certificates(roots)
@@ -269,7 +275,7 @@ async fn open(url: &Url, opts: &Options) -> Result<Pin<Box<dyn Stream>>, String>
         Some(p) => {
             // Nazwę rozwiązuje pośrednik – sprawdzić można tylko adres podany wprost.
             if literal.is_some_and(is_local) && !opts.allow_local {
-                return Err("Adresy sieci lokalnej są zablokowane".into());
+                return Err(tr!("Adresy sieci lokalnej są zablokowane"));
             }
             timed(connect_via_proxy(p, &url.host, url.port), CONNECT_TIMEOUT).await?
         }
@@ -285,7 +291,9 @@ async fn open(url: &Url, opts: &Options) -> Result<Pin<Box<dyn Stream>>, String>
                 .filter(|a| opts.allow_local || !is_local(a.ip()))
                 .collect();
             if allowed.is_empty() {
-                return Err("Adresy sieci lokalnej są zablokowane albo serwer nie istnieje".into());
+                return Err(tr!(
+                    "Adresy sieci lokalnej są zablokowane albo serwer nie istnieje"
+                ));
             }
             // Łączymy z adresem już sprawdzonym (nie drugi raz z nazwą – bez podmiany w DNS).
             let mut last = String::new();
@@ -305,7 +313,8 @@ async fn open(url: &Url, opts: &Options) -> Result<Pin<Box<dyn Stream>>, String>
     if !url.https {
         return Ok(Box::pin(tcp));
     }
-    let name = ServerName::try_from(url.host.clone()).map_err(|_| "Nieprawidłowa nazwa serwera")?;
+    let name =
+        ServerName::try_from(url.host.clone()).map_err(|_| tr!("Nieprawidłowa nazwa serwera"))?;
     let tls = timed(
         TlsConnector::from(tls_config()?).connect(name, tcp),
         CONNECT_TIMEOUT,
@@ -348,11 +357,11 @@ async fn read_head<R: AsyncBufReadExt + Unpin>(r: &mut R) -> Result<Head, String
         )
         .await?;
         if n == 0 {
-            return Err("Serwer zamknął połączenie bez odpowiedzi".into());
+            return Err(tr!("Serwer zamknął połączenie bez odpowiedzi"));
         }
         total += n;
         if total > MAX_HEAD || lines.len() > MAX_HEADERS {
-            return Err("Za długie nagłówki odpowiedzi".into());
+            return Err(tr!("Za długie nagłówki odpowiedzi"));
         }
         let line = String::from_utf8_lossy(&line)
             .trim_end_matches(['\r', '\n'])
@@ -372,7 +381,7 @@ async fn read_head<R: AsyncBufReadExt + Unpin>(r: &mut R) -> Result<Head, String
         .next()
         .and_then(|c| c.parse::<u16>().ok())
         .filter(|_| version.starts_with("HTTP/1."))
-        .ok_or("Nieprawidłowa odpowiedź serwera")?;
+        .ok_or_else(|| tr!("Nieprawidłowa odpowiedź serwera"))?;
     let headers = lines
         .into_iter()
         .filter_map(|l| {
@@ -391,7 +400,7 @@ async fn read_body<R: AsyncBufReadExt + Unpin>(
     cancel: &Cancel,
     sink: &mut (dyn FnMut(&[u8]) -> Result<(), String> + Send),
 ) -> Result<u64, String> {
-    let too_big = || format!("Plik jest większy niż limit ({} B)", max);
+    let too_big = || tr!("Plik jest większy niż limit ({max} B)", max = max);
     let chunked = head
         .get("transfer-encoding")
         .is_some_and(|v| v.to_ascii_lowercase().contains("chunked"));
@@ -407,8 +416,8 @@ async fn read_body<R: AsyncBufReadExt + Unpin>(
             .await?;
             let text = String::from_utf8_lossy(&line);
             let size_hex = text.trim().split(';').next().unwrap_or_default();
-            let mut left =
-                u64::from_str_radix(size_hex, 16).map_err(|_| "Nieprawidłowa odpowiedź serwera")?;
+            let mut left = u64::from_str_radix(size_hex, 16)
+                .map_err(|_| tr!("Nieprawidłowa odpowiedź serwera"))?;
             if left == 0 {
                 break;
             }
@@ -417,12 +426,12 @@ async fn read_body<R: AsyncBufReadExt + Unpin>(
             }
             while left > 0 {
                 if cancel.is_cancelled() {
-                    return Err(CANCELLED.into());
+                    return Err(hejka_core::i18n::tr(CANCELLED));
                 }
                 let want = left.min(CHUNK as u64) as usize;
                 let n = timed(r.read(&mut buf[..want]), IO_TIMEOUT).await?;
                 if n == 0 {
-                    return Err("Połączenie przerwane w trakcie pobierania".into());
+                    return Err(tr!("Połączenie przerwane w trakcie pobierania"));
                 }
                 sink(&buf[..n])?;
                 got += n as u64;
@@ -436,7 +445,7 @@ async fn read_body<R: AsyncBufReadExt + Unpin>(
     let length = match head.get("content-length") {
         Some(v) => Some(
             v.parse::<u64>()
-                .map_err(|_| "Nieprawidłowa długość odpowiedzi")?,
+                .map_err(|_| tr!("Nieprawidłowa długość odpowiedzi"))?,
         ),
         None => None,
     };
@@ -445,7 +454,7 @@ async fn read_body<R: AsyncBufReadExt + Unpin>(
     }
     loop {
         if cancel.is_cancelled() {
-            return Err(CANCELLED.into());
+            return Err(hejka_core::i18n::tr(CANCELLED));
         }
         if length.is_some_and(|l| got >= l) {
             break;
@@ -453,7 +462,7 @@ async fn read_body<R: AsyncBufReadExt + Unpin>(
         let n = timed(r.read(&mut buf), IO_TIMEOUT).await?;
         if n == 0 {
             if length.is_some_and(|l| got < l) {
-                return Err("Połączenie przerwane w trakcie pobierania".into());
+                return Err(tr!("Połączenie przerwane w trakcie pobierania"));
             }
             break;
         }
@@ -472,10 +481,10 @@ async fn read_body<R: AsyncBufReadExt + Unpin>(
 
 fn status_error(status: u16) -> String {
     match status {
-        401 | 403 => format!("Serwer odmówił dostępu (HTTP {status})"),
-        404 | 410 => format!("Plik nie istnieje na serwerze (HTTP {status})"),
-        413 => "Plik jest za duży dla serwera (HTTP 413)".into(),
-        _ => format!("Błąd serwera (HTTP {status})"),
+        401 | 403 => tr!("Serwer odmówił dostępu (HTTP {code})", code = status),
+        404 | 410 => tr!("Plik nie istnieje na serwerze (HTTP {code})", code = status),
+        413 => tr!("Plik jest za duży dla serwera (HTTP 413)"),
+        _ => tr!("Błąd serwera (HTTP {code})", code = status),
     }
 }
 
@@ -493,7 +502,7 @@ pub async fn put_file(
 ) -> Result<(), String> {
     let url = Url::parse(url)?;
     if !url.https && !opts.allow_local {
-        return Err("Serwer plików podał adres bez szyfrowania (http)".into());
+        return Err(tr!("Serwer plików podał adres bez szyfrowania (http)"));
     }
     let content_type = if content_type.chars().any(|c| c.is_control()) || content_type.len() > 255 {
         "application/octet-stream"
@@ -502,7 +511,7 @@ pub async fn put_file(
     };
     let mut file = tokio::fs::File::open(path)
         .await
-        .map_err(|e| format!("Nie można otworzyć pliku: {e}"))?;
+        .map_err(|e| tr!("Nie można otworzyć pliku: {error}", error = e))?;
     let mut stream = open(&url, opts).await?;
     let mut req = format!(
         "PUT {} HTTP/1.1\r\nHost: {}\r\nUser-Agent: Hejka IM\r\nContent-Type: {content_type}\r\nContent-Length: {size}\r\nConnection: close\r\n",
@@ -518,12 +527,12 @@ pub async fn put_file(
     let mut buf = vec![0u8; CHUNK];
     while sent < size {
         if cancel.is_cancelled() {
-            return Err(CANCELLED.into());
+            return Err(hejka_core::i18n::tr(CANCELLED));
         }
         let want = (size - sent).min(CHUNK as u64) as usize;
         let n = timed(file.read(&mut buf[..want]), IO_TIMEOUT).await?;
         if n == 0 {
-            return Err("Plik zmienił się w trakcie wysyłania".into());
+            return Err(tr!("Plik zmienił się w trakcie wysyłania"));
         }
         timed(stream.write_all(&buf[..n]), IO_TIMEOUT).await?;
         sent += n as u64;
@@ -582,7 +591,7 @@ fn boundary() -> Result<String, String> {
     let mut b = [0u8; 16];
     ring::rand::SystemRandom::new()
         .fill(&mut b)
-        .map_err(|_| "Brak liczb losowych")?;
+        .map_err(|_| tr!("Brak liczb losowych"))?;
     Ok(format!(
         "----HejkaIM{}",
         b.iter().map(|x| format!("{x:02x}")).collect::<String>()
@@ -606,21 +615,21 @@ pub async fn upload_form(
 ) -> Result<Response, String> {
     let url = Url::parse(url)?;
     if !url.https && !opts.allow_local {
-        return Err("Adres wysyłania bez szyfrowania (http) – niedozwolony".into());
+        return Err(tr!("Adres wysyłania bez szyfrowania (http) – niedozwolony"));
     }
     if !matches!(form.method.as_str(), "POST" | "PUT") {
-        return Err("Nieobsługiwana metoda wysyłania".into());
+        return Err(tr!("Nieobsługiwana metoda wysyłania"));
     }
     if !form_field_ok(&form.field) {
-        return Err("Nieprawidłowa nazwa pola pliku".into());
+        return Err(tr!("Nieprawidłowa nazwa pola pliku"));
     }
     let boundary = boundary()?;
     let mut pre = String::new();
     for (n, v) in &form.fields {
         if !form_field_ok(n) || v.len() > 4096 {
-            return Err(format!(
-                "Nieprawidłowe pole formularza „{}”",
-                n.chars().take(64).collect::<String>()
+            return Err(tr!(
+                "Nieprawidłowe pole formularza „{name}”",
+                name = n.chars().take(64).collect::<String>()
             ));
         }
         pre.push_str(&format!(
@@ -668,9 +677,9 @@ pub async fn upload_form(
                     | "expect"
             )
         {
-            return Err(format!(
-                "Niedozwolony nagłówek żądania „{}”",
-                n.chars().take(64).collect::<String>()
+            return Err(tr!(
+                "Niedozwolony nagłówek żądania „{name}”",
+                name = n.chars().take(64).collect::<String>()
             ));
         }
         req.push_str(&format!("{n}: {v}\r\n"));
@@ -678,7 +687,7 @@ pub async fn upload_form(
     req.push_str("\r\n");
     let mut file = tokio::fs::File::open(path)
         .await
-        .map_err(|e| format!("Nie można otworzyć pliku: {e}"))?;
+        .map_err(|e| tr!("Nie można otworzyć pliku: {error}", error = e))?;
     let mut stream = open(&url, opts).await?;
     timed(stream.write_all(req.as_bytes()), IO_TIMEOUT).await?;
     timed(stream.write_all(pre.as_bytes()), IO_TIMEOUT).await?;
@@ -686,12 +695,12 @@ pub async fn upload_form(
     let mut buf = vec![0u8; CHUNK];
     while sent < size {
         if cancel.is_cancelled() {
-            return Err(CANCELLED.into());
+            return Err(hejka_core::i18n::tr(CANCELLED));
         }
         let want = (size - sent).min(CHUNK as u64) as usize;
         let n = timed(file.read(&mut buf[..want]), IO_TIMEOUT).await?;
         if n == 0 {
-            return Err("Plik zmienił się w trakcie wysyłania".into());
+            return Err(tr!("Plik zmienił się w trakcie wysyłania"));
         }
         timed(stream.write_all(&buf[..n]), IO_TIMEOUT).await?;
         sent += n as u64;
@@ -746,12 +755,14 @@ async fn get_into(
         let head = read_head(&mut r).await?;
         if matches!(head.status, 301 | 302 | 303 | 307 | 308) {
             if opts.no_redirects {
-                return Err(format!(
-                    "Serwer przekierowuje pod inny adres (HTTP {}) – niedozwolone",
-                    head.status
+                return Err(tr!(
+                    "Serwer przekierowuje pod inny adres (HTTP {code}) – niedozwolone",
+                    code = head.status
                 ));
             }
-            let loc = head.get("location").ok_or("Przekierowanie bez adresu")?;
+            let loc = head
+                .get("location")
+                .ok_or_else(|| tr!("Przekierowanie bez adresu"))?;
             let next = if loc.starts_with('/') {
                 Url {
                     target: loc.to_owned(),
@@ -761,7 +772,7 @@ async fn get_into(
                 Url::parse(loc)?
             };
             if url.https && !next.https {
-                return Err("Przekierowanie z https na http – odrzucone".into());
+                return Err(tr!("Przekierowanie z https na http – odrzucone"));
             }
             url = next;
             continue;
@@ -778,7 +789,7 @@ async fn get_into(
             url: url.to_string(),
         });
     }
-    Err("Za dużo przekierowań".into())
+    Err(tr!("Za dużo przekierowań"))
 }
 
 /// Pobiera do pamięci (podgląd obrazka) – najwyżej `max` bajtów.
@@ -827,7 +838,7 @@ pub async fn post(
 ) -> Result<(Vec<u8>, Fetched), String> {
     let url = Url::parse(url)?;
     if !content_type_ok(content_type) {
-        return Err("Nieprawidłowy typ treści".into());
+        return Err(tr!("Nieprawidłowy typ treści"));
     }
     let mut stream = open(&url, opts).await?;
     let req = format!(
@@ -842,9 +853,9 @@ pub async fn post(
     let mut r = BufReader::new(stream);
     let head = read_head(&mut r).await?;
     if matches!(head.status, 301 | 302 | 303 | 307 | 308) {
-        return Err(format!(
-            "Serwer przekierowuje pod inny adres (HTTP {}) – niedozwolone",
-            head.status
+        return Err(tr!(
+            "Serwer przekierowuje pod inny adres (HTTP {code}) – niedozwolone",
+            code = head.status
         ));
     }
     if !(200..300).contains(&head.status) {
@@ -919,7 +930,7 @@ async fn request_inner(
     save: Option<Save<'_>>,
 ) -> Result<(Response, u64), String> {
     if !METHODS.contains(&method) {
-        return Err("Nieobsługiwana metoda żądania".into());
+        return Err(tr!("Nieobsługiwana metoda żądania"));
     }
     let url = Url::parse(url)?;
     // Własny User-Agent wywołującego (wtyczka sieci – usługa, która sprawdza klienta, np. Dysk GG)
@@ -942,7 +953,7 @@ async fn request_inner(
         let lower = n.to_ascii_lowercase();
         if lower == "user-agent" {
             if !header_value_ok(v) {
-                return Err("Niedozwolony nagłówek żądania „User-Agent”".into());
+                return Err(tr!("Niedozwolony nagłówek żądania „User-Agent”"));
             }
             continue;
         }
@@ -953,9 +964,9 @@ async fn request_inner(
                 "host" | "content-length" | "connection" | "transfer-encoding" | "accept-encoding"
             )
         {
-            return Err(format!(
-                "Niedozwolony nagłówek żądania „{}”",
-                n.chars().take(64).collect::<String>()
+            return Err(tr!(
+                "Niedozwolony nagłówek żądania „{name}”",
+                name = n.chars().take(64).collect::<String>()
             ));
         }
         req.push_str(&format!("{n}: {v}\r\n"));
@@ -1050,11 +1061,12 @@ pub async fn download(
         .write(true)
         .create_new(true)
         .open(&part)
-        .map_err(|e| format!("Nie można utworzyć pliku: {e}"))?;
+        .map_err(|e| tr!("Nie można utworzyć pliku: {error}", error = e))?;
     let mut got = 0u64;
     let result = {
         let mut sink = |b: &[u8]| {
-            file.write_all(b).map_err(|e| format!("Błąd zapisu: {e}"))?;
+            file.write_all(b)
+                .map_err(|e| tr!("Błąd zapisu: {error}", error = e))?;
             got += b.len() as u64;
             progress(got);
             Ok(())
@@ -1062,12 +1074,13 @@ pub async fn download(
         get_into(url, max, opts, cancel, &mut sink).await
     };
     let result = result.and_then(|f| {
-        file.sync_all().map_err(|e| format!("Błąd zapisu: {e}"))?;
+        file.sync_all()
+            .map_err(|e| tr!("Błąd zapisu: {error}", error = e))?;
         drop(file);
         if dest.exists() {
-            return Err("Plik o tej nazwie już istnieje".into());
+            return Err(tr!("Plik o tej nazwie już istnieje"));
         }
-        std::fs::rename(&part, dest).map_err(|e| format!("Błąd zapisu: {e}"))?;
+        std::fs::rename(&part, dest).map_err(|e| tr!("Błąd zapisu: {error}", error = e))?;
         Ok(f)
     });
     if result.is_err() {

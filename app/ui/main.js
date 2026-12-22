@@ -6,6 +6,8 @@
 const { invoke, listen, $, h, STATES, stateName, notice, ask, confirm, popup, withEmoticons, fragment, node } = Hejka;
 const { html, render: draw, nothing } = Lit;
 const STRANGERS = "Spoza listy";
+/** Nazwa grupy do pokazania: grupy wbudowane rdzenia w języku programu (w danych i komendach zostają po polsku). */
+const groupLabel = (name) => (name === STRANGERS ? tr("Spoza listy") : name === "Kontakty" ? tr("Kontakty") : name);
 const MOBILE = document.documentElement.classList.contains("mobile");
 
 // Pasek przewijania nakładkowy (nie zajmuje miejsca – WebKitGTK) – lista dostaje własny (main.css).
@@ -147,12 +149,7 @@ function combinedState(list = view.overview.accounts) {
 const jabberAccounts = (list) => list.filter((a) => !a.protocol);
 
 /** „1 połączenie”, „2 połączenia”, „5 połączeń”. */
-function connections(n) {
-  const tens = n % 100;
-  const word = n === 1 ? "połączenie"
-    : n % 10 >= 2 && n % 10 <= 4 && (tens < 12 || tens > 14) ? "połączenia" : "połączeń";
-  return `${n} ${word}`;
-}
+const connections = (n) => trn(n, "{n} połączenie", "{n} połączenia", "{n} połączeń");
 
 // Karta konta „Ja” ze szablonu skórki `account`: przycisk stanu, nazwa, stan, opis i „Zasoby” to elementy
 // programu (miejsca) – przenoszone do szablonu, odwołania trzymane tutaj (skórka może któregoś nie użyć).
@@ -171,7 +168,7 @@ function renderResources() {
   const n = online.reduce((sum, a) => sum + a.resources.length, 0);
   const el = ME.resources;
   el.hidden = !online.length;
-  el.textContent = n ? `Zasoby: ${connections(n)}` : "Brak zasobów.";
+  el.textContent = n ? tr("Zasoby: {connections}", { connections: connections(n) }) : tr("Brak zasobów.");
   el.classList.toggle("some", n > 0);
 }
 
@@ -199,11 +196,11 @@ function resourcesMenu(x, y) {
 
 function connText(c) {
   switch (c.state) {
-    case "online": return `Połączony jako ${c.jid}`;
-    case "connecting": return "Łączenie…";
-    case "retrying": return `Ponowna próba za ${c.seconds} s (${c.reason})`;
-    case "auth_failed": return `Odrzucono logowanie: ${c.reason}`;
-    default: return "Rozłączony";
+    case "online": return tr("Połączony jako {jid}", { jid: c.jid });
+    case "connecting": return tr("Łączenie…");
+    case "retrying": return tr("Ponowna próba za {seconds} s ({reason})", { seconds: c.seconds, reason: c.reason });
+    case "auth_failed": return tr("Odrzucono logowanie: {reason}", { reason: c.reason });
+    default: return tr("Rozłączony");
   }
 }
 
@@ -217,12 +214,12 @@ function renderHeader() {
   ME["state-button"].querySelector(".status-dot").dataset.status = state;
   $("#compact-btn .status-dot").dataset.status = all;
   Hejka.setFrameIcon(all); // ikona okna w pasku tytułu własnej ramki
-  $("#compact-btn").title = `Menu – ${all === "connecting" ? "Łączenie…" : stateName(all)}`;
+  $("#compact-btn").title = tr("Menu – {state}", { state: all === "connecting" ? tr("Łączenie…") : stateName(all) });
   renderCompactLabel();
-  ME["state-name"].textContent = state === "connecting" ? "Łączenie…" : stateName(state);
+  ME["state-name"].textContent = state === "connecting" ? tr("Łączenie…") : stateName(state);
   const first = jabber[0];
   const more = jabber.length - 1;
-  ME.name.textContent = first ? (more > 0 ? `${first.jid} (+${more})` : first.jid) : "Ja";
+  ME.name.textContent = first ? (more > 0 ? `${first.jid} (+${more})` : first.jid) : tr("Ja");
   ME.name.title = jabber.map((a) => a.jid).join("\n");
   // Awatar pierwszego konta w przycisku stanu karty „Ja” (bez awatara – znak zastępczy skórki).
   const btn = ME["state-button"];
@@ -230,7 +227,7 @@ function renderHeader() {
     btn.classList.add("avatar-img");
     Hejka.fillAvatar(btn, first ? first.jid : "");
   }
-  ME.status.textContent = view.overview.status || "Wpisz opis…";
+  ME.status.textContent = view.overview.status || tr("Wpisz opis…");
   ME.status.classList.toggle("placeholder", !view.overview.status);
   $("#empty").hidden = view.accounts.length > 0;
   renderResources();
@@ -261,26 +258,26 @@ function accountMenu(a, x, y) {
   popup([
     { label: a.jid, disabled: true },
     null,
-    { label: "Połącz", icon: "refresh", disabled: online, action: () => invoke("account_connect", { id: a.id, online: true }).catch(err) },
-    { label: "Rozłącz", icon: "disconnect", disabled: !online, action: () => invoke("account_connect", { id: a.id, online: false }).catch(err) },
+    { label: tr("Połącz"), icon: "refresh", disabled: online, action: () => invoke("account_connect", { id: a.id, online: true }).catch(err) },
+    { label: tr("Rozłącz"), icon: "disconnect", disabled: !online, action: () => invoke("account_connect", { id: a.id, online: false }).catch(err) },
     null,
     // Stan tylko tego konta; menu stanów karty „Ja” ustawia wszystkie konta naraz.
-    { label: "Stan tego konta", sub: STATES.map((s) => s && {
+    { label: tr("Stan tego konta"), sub: STATES.map((s) => s && {
       label: s[1],
       checked: a.conn.state === "online" && a.own === s[0],
       action: () => setAccountPresence(a, s[0], a.status),
     }) },
-    { label: "Zmień opis tego konta…", icon: "edit", action: () => changeStatus(a) },
-    { label: "Zmień awatar…", action: () => invoke("open_avatar_editor", { account: a.id }).catch(err) },
+    { label: tr("Zmień opis tego konta…"), icon: "edit", action: () => changeStatus(a) },
+    { label: tr("Zmień awatar…"), action: () => invoke("open_avatar_editor", { account: a.id }).catch(err) },
     null,
-    { label: "Ustawienia konta…", icon: "settings-accounts", action: () => invoke("open_settings", { page: "accounts" }).catch(err) },
+    { label: tr("Ustawienia konta…"), icon: "settings-accounts", action: () => invoke("open_settings", { page: "accounts" }).catch(err) },
   ], x, y);
 }
 
 /** Stany konta sieci z wtyczki: ze stanem „Niewidoczny” (wzór: menu stanów GG) – przed „Rozłączony”;
  * sieć z listą `protocol.states` – tylko jej stany (GG nie ma „Nieobecny”), kreski między grupami zostają. */
 function netStates(p) {
-  const all = p && p.invisible ? [...STATES.slice(0, -1), ["invisible", "Niewidoczny"], ...STATES.slice(-1)] : STATES;
+  const all = p && p.invisible ? [...STATES.slice(0, -1), ["invisible", tr("Niewidoczny")], ...STATES.slice(-1)] : STATES;
   if (!p || !p.states || !p.states.length) return all;
   const kept = all.filter((s) => !s || s[0] === "unavailable" || p.states.includes(s[0]));
   return kept.filter((s, i) => s || (i > 0 && kept[i - 1] && i < kept.length - 1));
@@ -316,18 +313,18 @@ function netMenu(a, x, y) {
     ...states,
     null,
     ...(toggles.length ? [...toggles, null] : []),
-    { label: "Zmień opis…", icon: "edit", action: () => changeStatus(a) },
-    ...(Hejka.hasFeature(p, "avatar") ? [{ label: "Zmień awatar…",
+    { label: tr("Zmień opis…"), icon: "edit", action: () => changeStatus(a) },
+    ...(Hejka.hasFeature(p, "avatar") ? [{ label: tr("Zmień awatar…"),
       action: () => invoke("open_avatar_editor", { account: a.id }).catch(err) }] : []),
     // Wzór: „Konferencja GG” – okno z zaznaczaniem kontaktów do zaproszenia (`TfrmCreateChat`).
-    ...(Hejka.hasFeature(p, "rooms") ? [{ label: `Konferencja ${p.name}…`, icon: "rooms",
+    ...(Hejka.hasFeature(p, "rooms") ? [{ label: tr("Konferencja {name}…", { name: p.name }), icon: "rooms",
       disabled: a.conn.state !== "online", action: () => conferencePicker(a, p) }] : []),
-    ...(links.includes("account") ? [{ label: "Moje konto na stronie sieci…",
+    ...(links.includes("account") ? [{ label: tr("Moje konto na stronie sieci…"),
       action: () => invoke("protocol_link_open", { id: p.id, kind: "account" }).catch(err) }] : []),
     ...(commands.length ? [null, ...commands, null] : []),
-    ...(p ? [{ label: `Ustawienia sieci ${p.name}…`, icon: "settings",
+    ...(p ? [{ label: tr("Ustawienia sieci {name}…", { name: p.name }), icon: "settings",
       action: () => invoke("open_plugin_settings", { id: p.id }).catch(err) }] : []),
-    { label: "Ustawienia konta…", icon: "settings-accounts", action: () => invoke("open_settings", { page: "accounts" }).catch(err) },
+    { label: tr("Ustawienia konta…"), icon: "settings-accounts", action: () => invoke("open_settings", { page: "accounts" }).catch(err) },
   ], x, y);
 }
 
@@ -342,12 +339,12 @@ function stateMenu(x, y) {
     checked: view.overview.own === s[0],
     action: () => setPresence(s[0], view.overview.status),
   });
-  items.push(null, { label: "Zmień opis…", action: changeStatus });
+  items.push(null, { label: tr("Zmień opis…"), action: changeStatus });
   popup(items, x, y);
 }
 
 async function setPresence(availability, status) {
-  if (!view.accounts.length) return notice("Najpierw dodaj konto Jabber.");
+  if (!view.accounts.length) return notice(tr("Najpierw dodaj konto Jabber."));
   try {
     await invoke("presence_set", { availability, status });
   } catch (e) {
@@ -370,14 +367,14 @@ async function changeStatus(a) {
   const st = view.settings.statuses;
   if (Hejka.m.active()) return changeStatusSheet(a, st);
   const v = await ask({
-    title: a ? `Zmień opis – ${Hejka.accountName(a.jid)}` : "Zmień opis",
+    title: a ? tr("Zmień opis – {jid}", { jid: Hejka.accountName(a.jid) }) : tr("Zmień opis"),
     fields: [
-      { name: "recent", label: "Zapamiętane opisy", type: "select", value: "",
-        options: [["", st.recent.length ? "— wybierz —" : "— brak —"], ...st.recent.map((r) => [r, r.length > 60 ? `${r.slice(0, 60)}…` : r]),
-          ...(st.recent.length ? [["__clear__", "(wyczyść listę)"]] : [])],
+      { name: "recent", label: tr("Zapamiętane opisy"), type: "select", value: "",
+        options: [["", st.recent.length ? tr("— wybierz —") : tr("— brak —")], ...st.recent.map((r) => [r, r.length > 60 ? `${r.slice(0, 60)}…` : r]),
+          ...(st.recent.length ? [["__clear__", tr("(wyczyść listę)")]] : [])],
         onchange: (value, form) => { if (value && value !== "__clear__") form.elements.status.value = value; } },
-      { name: "status", label: "Opis", type: "textarea", value: a ? a.status : view.overview.status, max: 1024 },
-      { name: "remember", label: "Automatycznie archiwizuj nowe opisy", type: "checkbox", value: st.remember },
+      { name: "status", label: tr("Opis"), type: "textarea", value: a ? a.status : view.overview.status, max: 1024 },
+      { name: "remember", label: tr("Automatycznie archiwizuj nowe opisy"), type: "checkbox", value: st.remember },
     ],
   });
   if (v === null) return;
@@ -389,19 +386,19 @@ async function changeStatus(a) {
 async function changeStatusSheet(a, st) {
   let clear = false;
   const v = await Hejka.m.ask({
-    title: a ? `Zmień opis – ${Hejka.accountName(a.jid)}` : "Zmień opis",
-    ok: "Zapisz",
+    title: a ? tr("Zmień opis – {jid}", { jid: Hejka.accountName(a.jid) }) : tr("Zmień opis"),
+    ok: tr("Zapisz"),
     fields: [
-      { name: "status", label: "Opis", type: "textarea", value: a ? a.status : view.overview.status, max: 1024 },
-      { type: "choices", label: "Zapamiętane opisy", options: st.recent.map((r) => [r, r.length > 60 ? `${r.slice(0, 60)}…` : r]),
+      { name: "status", label: tr("Opis"), type: "textarea", value: a ? a.status : view.overview.status, max: 1024 },
+      { type: "choices", label: tr("Zapamiętane opisy"), options: st.recent.map((r) => [r, r.length > 60 ? `${r.slice(0, 60)}…` : r]),
         onpick: (value, form) => { form.elements.status.value = value; form.elements.status.focus(); } },
-      ...(st.recent.length ? [{ type: "link", label: "Wyczyść zapamiętane opisy", onclick: (ev) => {
+      ...(st.recent.length ? [{ type: "link", label: tr("Wyczyść zapamiętane opisy"), onclick: (ev) => {
         clear = true;
         const box = ev.currentTarget.form.querySelector(".ask-choices");
         if (box) box.remove();
         ev.currentTarget.remove();
       } }] : []),
-      { name: "remember", label: "Automatycznie archiwizuj nowe opisy", type: "checkbox", value: st.remember },
+      { name: "remember", label: tr("Automatycznie archiwizuj nowe opisy"), type: "checkbox", value: st.remember },
     ],
   });
   if (v === null) return;
@@ -437,10 +434,10 @@ function renderAuthRequests() {
     return;
   }
   draw(view.overview.auth_requests.map((r) => html`<div class="auth-request">
-    <p>${r.nick ? html`<b>${r.nick}</b> (${r.jid})` : html`<b>${r.jid}</b>`} prosi o autoryzację${
-      view.accounts.length > 1 ? ` (konto ${accountJid(r.account)})` : nothing}</p>
-    <div class="row"><button type="button" class="button" @click=${() => answerAuth(r, true)}>Autoryzuj</button><button
-      type="button" class="button" @click=${() => answerAuth(r, false)}>Odrzuć</button></div></div>`), box);
+    <p>${r.nick ? html`<b>${r.nick}</b> (${r.jid})` : html`<b>${r.jid}</b>`} ${tr("prosi o autoryzację")}${
+      view.accounts.length > 1 ? ` ${tr("(konto {account})", { account: accountJid(r.account) })}` : nothing}</p>
+    <div class="row"><button type="button" class="button" @click=${() => answerAuth(r, true)}>${tr("Autoryzuj")}</button><button
+      type="button" class="button" @click=${() => answerAuth(r, false)}>${tr("Odrzuć")}</button></div></div>`), box);
 }
 
 async function answerAuth(r, grant) {
@@ -518,7 +515,7 @@ function groupHead(ref) {
   const g = ref.g;
   // Nagłówek ze szablonu skórki (wzór: Contacts/Group.htm).
   const head = fragment("group", {
-    values: { name: g.name, online: g.online, total: g.total, count: `(${g.online}/${g.total})`,
+    values: { name: groupLabel(g.name), online: g.online, total: g.total, count: `(${g.online}/${g.total})`,
       switch: g.collapsed ? "+" : "-", unread: g.unread ? String(g.unread) : "" },
     cls: `group-head${g.online_only ? " online-only" : ""}${g.unread ? " unread" : ""}`,
     on: {
@@ -532,7 +529,7 @@ function groupHead(ref) {
     },
   });
   head.tabIndex = -1;
-  return Hejka.moreButton(head, head, "Polecenia grupy");
+  return Hejka.moreButton(head, head, tr("Polecenia grupy"));
 }
 
 /** Wiersze porcji w drzewie – z pamięci, gdy podpis się nie zmienił (kontaktów ze szablonów skórki). */
@@ -647,7 +644,7 @@ function renderRoster() {
         chunkOrder.push(ch);
         parts.push(ch.el);
       }
-      if (!rows.length) parts.push(gn.empty ||= h("p", { class: "group-empty" }, "Brak kontaktów"));
+      if (!rows.length) parts.push(gn.empty ||= h("p", { class: "group-empty" }, tr("Brak kontaktów")));
     }
     syncChildren(gn.section, parts);
     usedGroups.set(g.name, gn);
@@ -695,7 +692,7 @@ function markMulti() {
   const bar = $("#select-bar");
   if (bar) {
     bar.hidden = !selectMode;
-    $("#select-count").textContent = `Zaznaczone: ${view.multi.length}`;
+    $("#select-count").textContent = tr("Zaznaczone: {count}", { count: view.multi.length });
   }
   if (view.multi.length < 2 && !selectMode) return;
   for (const m of view.multi) {
@@ -714,7 +711,7 @@ function toggleMulti(c) {
   const i = view.multi.findIndex((m) => sameContact(m, c));
   if (i >= 0) view.multi.splice(i, 1);
   else if (view.multi.length < MAX_MULTI) view.multi.push({ account: c.account, jid: c.jid });
-  else notice(`Najwięcej ${MAX_MULTI} zaznaczonych kontaktów`);
+  else notice(tr("Najwięcej {max} zaznaczonych kontaktów", { max: MAX_MULTI }));
   if (selectMode && !view.multi.length) return clearMulti();
   const keep = view.multi.slice();
   select(c);
@@ -727,9 +724,9 @@ function conferenceItem(list) {
   if (!Hejka.hasFeature(p, "rooms") || list.some((c) => c.account !== list[0].account || Hejka.protocolOf(c.jid) !== p)) {
     return undefined;
   }
-  return { label: `Konferencja ${p.name}…`, icon: "rooms", action: () =>
+  return { label: tr("Konferencja {name}…", { name: p.name }), icon: "rooms", action: () =>
     invoke("protocol_room_create", { account: list[0].account, jids: list.map((c) => c.jid) })
-      .then(() => notice(`Zakładanie konferencji ${p.name}…`)).catch(err) };
+      .then(() => notice(tr("Zakładanie konferencji {name}…", { name: p.name }))).catch(err) };
 }
 /** Najwięcej kontaktów w oknie wyboru uczestników konferencji (dostępni pierwsi). */
 const MAX_PICK = 60;
@@ -739,19 +736,20 @@ async function conferencePicker(a, p) {
   const seen = new Set();
   const list = view.groups.flatMap((g) => g.contacts)
     .filter((c) => c.account === a.id && !seen.has(c.jid) && seen.add(c.jid));
-  if (!list.length) return notice(`Lista kontaktów ${p.name} jest pusta.`);
+  if (!list.length) return notice(tr("Lista kontaktów {name} jest pusta.", { name: p.name }));
   list.sort((x, y) => Number(x.availability === "unavailable") - Number(y.availability === "unavailable")
     || x.name.localeCompare(y.name, I18n.language));
   const shown = list.slice(0, MAX_PICK);
-  const v = await ask({ title: `Konferencja ${p.name}`,
-    text: "Zaznacz kontakty, które chcesz zaprosić do rozmowy konferencyjnej:"
-      + (list.length > shown.length ? ` (pierwsze ${shown.length} z ${list.length})` : ""),
-    fields: shown.map((c, i) => ({ name: `c${i}`, type: "checkbox", label: c.name || c.jid })), ok: "Zaproś" });
+  const v = await ask({ title: tr("Konferencja {name}", { name: p.name }),
+    text: list.length > shown.length
+      ? tr("Zaznacz kontakty, które chcesz zaprosić do rozmowy konferencyjnej: (pierwsze {shown} z {total})", { shown: shown.length, total: list.length })
+      : tr("Zaznacz kontakty, które chcesz zaprosić do rozmowy konferencyjnej:"),
+    fields: shown.map((c, i) => ({ name: `c${i}`, type: "checkbox", label: c.name || c.jid })), ok: tr("Zaproś") });
   if (!v) return;
   const jids = shown.filter((_, i) => v[`c${i}`]).map((c) => c.jid);
-  if (!jids.length) return notice("Nie zaznaczono żadnego kontaktu.");
+  if (!jids.length) return notice(tr("Nie zaznaczono żadnego kontaktu."));
   invoke("protocol_room_create", { account: a.id, jids })
-    .then(() => notice(`Zakładanie konferencji ${p.name}…`)).catch(err);
+    .then(() => notice(tr("Zakładanie konferencji {name}…", { name: p.name }))).catch(err);
 }
 /** Telefon: przytrzymanie – początek trybu zaznaczania z tym kontaktem. */
 function startSelect(c) {
@@ -780,7 +778,7 @@ function multiMenu(x, y) {
   if (conf) items.unshift(conf);
   const contacts = list.map((m) => view.groups.flatMap((g) => g.contacts).find((c) => sameContact(c, m))).filter(Boolean);
   const batch = (op, question) => async () => {
-    if (question && !(await confirm("Zaznaczone kontakty", question))) return;
+    if (question && !(await confirm(tr("Zaznaczone kontakty"), question))) return;
     try {
       notice(await invoke("contacts_batch", { targets: list, op }));
       clearMulti();
@@ -790,51 +788,51 @@ function multiMenu(x, y) {
   };
   const inGroups = [...new Set(contacts.flatMap((c) => serverGroups(c)))].sort((a, b) => a.localeCompare(b, I18n.language));
   const toGroup = (op) => [
-    { label: "Nowa grupa…", action: async () => {
-      const v = await ask({ title: "Dodaj grupę", fields: [{ name: "name", label: "Nazwa grupy", max: 256 }],
-        validate: (v) => (v.name.trim() ? null : "Podaj nazwę grupy") });
+    { label: tr("Nowa grupa…"), action: async () => {
+      const v = await ask({ title: tr("Dodaj grupę"), fields: [{ name: "name", label: tr("Nazwa grupy"), max: 256 }],
+        validate: (v) => (v.name.trim() ? null : tr("Podaj nazwę grupy")) });
       if (v) batch({ op, group: v.name.trim() })();
     } },
     null,
-    ...groupChoices([STRANGERS]).map((name) => ({ label: name, action: batch({ op, group: name }) })),
+    ...groupChoices([STRANGERS]).map((name) => ({ label: groupLabel(name), action: batch({ op, group: name }) })),
   ];
   popup([
-    { label: `Zaznaczone kontakty: ${n}`, disabled: true },
+    { label: tr("Zaznaczone kontakty: {n}", { n }), disabled: true },
     null,
-    { label: "Wiadomość do zaznaczonych…", icon: "message", bold: true, action: () => messageSelected(list) },
+    { label: tr("Wiadomość do zaznaczonych…"), icon: "message", bold: true, action: () => messageSelected(list) },
     ...items,
     null,
-    { label: "Przenieś do", sub: toGroup("move") },
-    { label: "Skopiuj do", sub: toGroup("copy") },
-    { label: "Usuń z grupy", disabled: !inGroups.length,
+    { label: tr("Przenieś do"), sub: toGroup("move") },
+    { label: tr("Skopiuj do"), sub: toGroup("copy") },
+    { label: tr("Usuń z grupy"), disabled: !inGroups.length,
       sub: inGroups.map((g) => ({ label: g, action: batch({ op: "ungroup", group: g }) })) },
-    { label: "Autoryzacja", sub: [
-      { label: "Nadaj autoryzację", action: batch({ op: "grant_auth" }) },
-      { label: "Cofnij autoryzację…", action: batch({ op: "revoke_auth" },
-        `Czy cofnąć autoryzację ${n} kontaktom? Nie będą widzieć twojego stanu.`) },
-      { label: "Poproś ponownie o autoryzację", action: batch({ op: "request_auth" }) },
+    { label: tr("Autoryzacja"), sub: [
+      { label: tr("Nadaj autoryzację"), action: batch({ op: "grant_auth" }) },
+      { label: tr("Cofnij autoryzację…"), action: batch({ op: "revoke_auth" },
+        tr("Czy cofnąć autoryzację {n} kontaktom? Nie będą widzieć twojego stanu.", { n })) },
+      { label: tr("Poproś ponownie o autoryzację"), action: batch({ op: "request_auth" }) },
     ] },
-    { label: "Zablokuj…", icon: "block", action: batch({ op: "block" }, `Czy zablokować ${n} kontaktów?`) },
-    { label: "Odblokuj", action: batch({ op: "unblock" }) },
-    { label: "Eksportuj zaznaczone…", icon: "import-export", action: () => exportSelected(list) },
+    { label: tr("Zablokuj…"), icon: "block", action: batch({ op: "block" }, tr("Czy zablokować {n} kontaktów?", { n })) },
+    { label: tr("Odblokuj"), action: batch({ op: "unblock" }) },
+    { label: tr("Eksportuj zaznaczone…"), icon: "import-export", action: () => exportSelected(list) },
     null,
-    { label: `Usuń z listy (${n})…`, icon: "delete", danger: true,
-      action: batch({ op: "remove" }, `Czy na pewno usunąć ${n} kontaktów z listy?`) },
+    { label: tr("Usuń z listy ({n})…", { n }), icon: "delete", danger: true,
+      action: batch({ op: "remove" }, tr("Czy na pewno usunąć {n} kontaktów z listy?", { n })) },
     null,
-    { label: "Usuń zaznaczenie", action: clearMulti },
-  ], x, y, { head: { name: `Zaznaczone kontakty: ${n}` } });
+    { label: tr("Usuń zaznaczenie"), action: clearMulti },
+  ], x, y, { head: { name: tr("Zaznaczone kontakty: {n}", { n }) } });
 }
 
 /** Wiadomość do zaznaczonych (wzór: „Wyślij do grupy”). */
 async function messageSelected(list) {
   const v = await ask({
-    title: `Wiadomość do zaznaczonych (${list.length})`,
+    title: tr("Wiadomość do zaznaczonych ({count})", { count: list.length }),
     fields: [
-      { name: "body", label: "Treść", type: "textarea", max: 65536 },
-      { name: "archive", label: "Zapisz wiadomość w archiwum wiadomości", type: "checkbox", value: true },
+      { name: "body", label: tr("Treść"), type: "textarea", max: 65536 },
+      { name: "archive", label: tr("Zapisz wiadomość w archiwum wiadomości"), type: "checkbox", value: true },
     ],
-    ok: "Wyślij",
-    validate: (v) => (v.body.trim() ? null : "Wpisz treść wiadomości"),
+    ok: tr("Wyślij"),
+    validate: (v) => (v.body.trim() ? null : tr("Wpisz treść wiadomości")),
   });
   if (v === null) return;
   try {
@@ -847,9 +845,9 @@ async function messageSelected(list) {
 /** Eksport zaznaczonych (kontakty jednego konta – plik eksportu opisuje jedno konto). */
 async function exportSelected(list) {
   const accounts = [...new Set(list.map((c) => c.account))];
-  if (accounts.length > 1) return notice("Eksport obejmuje kontakty jednego konta – zaznacz kontakty jednego konta.");
-  const v = await ask({ title: "Eksport zaznaczonych", fields: [{ name: "format", label: "Format:", type: "select",
-    value: "json", options: [["json", "Kontakty Hejka IM (JSON)"], ["csv", "CSV"]] }], ok: "Zapisz…" });
+  if (accounts.length > 1) return notice(tr("Eksport obejmuje kontakty jednego konta – zaznacz kontakty jednego konta."));
+  const v = await ask({ title: tr("Eksport zaznaczonych"), fields: [{ name: "format", label: tr("Format:"), type: "select",
+    value: "json", options: [["json", tr("Kontakty Hejka IM (JSON)")], ["csv", "CSV"]] }], ok: tr("Zapisz…") });
   if (!v) return;
   invoke("impexp_export", { account: accounts[0], csv: v.format === "csv", jids: list.map((c) => c.jid) }).catch(err);
 }
@@ -896,8 +894,8 @@ document.addEventListener("hejka-addon-icons", loadContactBadges);
 function tuneTip(t) {
   if (!t) return null;
   const len = t.length ? `${Math.floor(t.length / 60)}:${String(t.length % 60).padStart(2, "0")}` : "";
-  return node(html`<div class="tip-tune"><div>Słucha: ${t.title}</div>${t.source ? html`<div class="dim">Źródło: ${t.source}</div>` : nothing}${
-    len ? html`<div class="dim">Czas trwania: ${len}</div>` : nothing}</div>`);
+  return node(html`<div class="tip-tune"><div>${tr("Słucha: {title}", { title: t.title })}</div>${t.source ? html`<div class="dim">${tr("Źródło: {source}", { source: t.source })}</div>` : nothing}${
+    len ? html`<div class="dim">${tr("Czas trwania: {len}", { len })}</div>` : nothing}</div>`);
 }
 
 function contactNode(c, g, showDesc) {
@@ -911,15 +909,15 @@ function contactNode(c, g, showDesc) {
       "state-icon": c.unread ? unreadMark(c.unread) : Hejka.stateDot(c.availability, c.jid),
       unread: c.unread ? h("span", { class: "unread-count", title: unreadText(c.unread) }, String(c.unread)) : null,
       marks: [
-        c.pending_out ? h("span", { class: "pending", title: "Czeka na autoryzację" }, " ?") : null,
-        c.notify_online ? h("span", { class: "mark", title: "Daj mi znać, gdy będzie dostępny" }, " ⏰") : null,
-        ...badgesOf(c).map((b) => h("span", { class: "contact-badge", title: `Wtyczka „${b.plugin}”` },
+        c.pending_out ? h("span", { class: "pending", title: tr("Czeka na autoryzację") }, " ?") : null,
+        c.notify_online ? h("span", { class: "mark", title: tr("Daj mi znać, gdy będzie dostępny") }, " ⏰") : null,
+        ...badgesOf(c).map((b) => h("span", { class: "contact-badge", title: tr("Wtyczka „{plugin}”", { plugin: b.plugin }) },
           b.icon ? h("img", { src: Hejka.iconUrl(b.icon), alt: "" }) : b.text)),
       ],
       // Słuchany utwór (XEP-0118, wzór: „słucha …”) – w miejscu opisu, gdy opisu brak.
       status: !showDesc ? null
         : c.status ? h("span", { class: "contact-status" }, withEmoticons(c.status, "descriptions"))
-        : c.tune ? h("span", { class: "contact-status contact-tune" }, `słucha ${c.tune.title}`) : null,
+        : c.tune ? h("span", { class: "contact-status contact-tune" }, tr("słucha {title}", { title: c.tune.title })) : null,
       // JID pod nazwą (opcja „Wyświetlaj identyfikator JID” – zawsze albo przy zaznaczonym; arkusz), gdy różny od nazwy.
       jid: c.name !== c.jid ? h("span", { class: "contact-jid" }, c.jid) : null,
       // Awatar (XEP-0153/0084) – widoczność według opcji „Pokazuj awatary” (arkusz, data-hk-opt-avatars).
@@ -958,12 +956,7 @@ function contactNode(c, g, showDesc) {
 }
 
 /** „1 nieprzeczytana wiadomość”, „3 nieprzeczytane wiadomości”, „5 nieprzeczytanych wiadomości”. */
-function unreadText(n) {
-  const tens = n % 100;
-  if (n === 1) return "1 nieprzeczytana wiadomość";
-  if (n % 10 >= 2 && n % 10 <= 4 && (tens < 12 || tens > 14)) return `${n} nieprzeczytane wiadomości`;
-  return `${n} nieprzeczytanych wiadomości`;
-}
+const unreadText = (n) => trn(n, "{n} nieprzeczytana wiadomość", "{n} nieprzeczytane wiadomości", "{n} nieprzeczytanych wiadomości");
 
 /** Znak nieprzeczytanej wiadomości w miejscu ikony stanu (ikona skórki „unread”, bez niej – koperta). */
 function unreadMark(n) {
@@ -980,7 +973,7 @@ async function refreshUnread() {
   } catch {
     return;
   }
-  const title = sum.messages ? `Hejka IM (${sum.messages})` : "Hejka IM";
+  const title = sum.messages ? tr("Hejka IM ({count})", { count: sum.messages }) : "Hejka IM";
   if (title !== unreadTitle) {
     unreadTitle = title;
     window.__TAURI__.window.getCurrentWindow().setTitle(title).catch(() => { document.title = title; });
@@ -1031,10 +1024,10 @@ function resourceItems(c, resources) {
 /** Pozycja „Rozmowa głosowa/wideo”: przy kilku dostępnych zasobach – podmenu z wyborem urządzenia. */
 function callItem(c, resources, video) {
   const call = (jid) => invoke("call_start", { account: c.account, jid, video }).catch(err);
-  const item = { label: video ? "Rozmowa wideo" : "Rozmowa głosowa", icon: video ? "call-video" : "call", action: () => call(c.jid) };
+  const item = { label: video ? tr("Rozmowa wideo") : tr("Rozmowa głosowa"), icon: video ? "call-video" : "call", action: () => call(c.jid) };
   if (resources.length < 2) return item;
   return { ...item, sub: [
-    { label: "Wszystkie urządzenia", bold: true, action: () => call(c.jid) },
+    { label: tr("Wszystkie urządzenia"), bold: true, action: () => call(c.jid) },
     null,
     ...resources.slice(0, 20).map((r) => ({ label: r.resource, state: r.availability, action: () => call(`${c.jid}/${r.resource}`) })),
   ] };
@@ -1056,7 +1049,7 @@ async function openChat(c, x, y) {
     const t = await chatTargets(c);
     if (!t.open && t.resources.length > 1) {
       popup(resourceItems(c, t.resources), x, y, { head: { jid: c.jid, name: c.name, state: c.availability,
-        sub: "Wybierz zasób rozmowy", desc: "" } });
+        sub: tr("Wybierz zasób rozmowy"), desc: "" } });
       return;
     }
   }
@@ -1091,9 +1084,9 @@ async function contactMenu(c, g, x, y) {
   const own = c.groups.filter((n) => n !== STRANGERS);
   const stranger = c.groups.includes(STRANGERS);
   const target = (label, move) => [
-    { label: "Dodaj grupę…", action: () => newGroupFor(c, g, move) },
+    { label: tr("Dodaj grupę…"), action: () => newGroupFor(c, g, move) },
     null,
-    ...groupChoices(own).map((name) => ({ label: name, action: () => moveContact(c, g, name, move) })),
+    ...groupChoices(own).map((name) => ({ label: groupLabel(name), action: () => moveContact(c, g, name, move) })),
   ];
   // Sieć z wtyczki: tylko to, co sieć ma (`protocol.features`); zapytania XMPP – szare.
   const p = Hejka.protocolOf(c.jid);
@@ -1101,50 +1094,50 @@ async function contactMenu(c, g, x, y) {
   const noBlock = Boolean(p && (p.api < 2 || (p.api >= 3 && !Hejka.hasFeature(p, "blocking"))));
   const login = p ? c.jid.split("@")[0] : c.jid;
   popup([
-    { label: "Wiadomość", icon: "message", bold: true, quick: !many, quickLabel: "Napisz", action: () => writeChat(c),
-      sub: many ? [{ label: "Do kontaktu", action: () => openChat(c) }, null, ...resourceItems(c, targets.resources)] : undefined },
-    c.unread ? { label: "Oznacz jako przeczytane", action: () => invoke("unread_mark_read", { account: c.account, jid: c.jid }).catch(err) } : undefined,
+    { label: tr("Wiadomość"), icon: "message", bold: true, quick: !many, quickLabel: tr("Napisz"), action: () => writeChat(c),
+      sub: many ? [{ label: tr("Do kontaktu"), action: () => openChat(c) }, null, ...resourceItems(c, targets.resources)] : undefined },
+    c.unread ? { label: tr("Oznacz jako przeczytane"), action: () => invoke("unread_mark_read", { account: c.account, jid: c.jid }).catch(err) } : undefined,
     // Rozmowa głosowa i wideo (wzór: „Rozmowa głosowa” w menu kontaktu) – kontakty Jabber i sieci
     // wtyczki z funkcją `calls`.
     // Kilka dostępnych zasobów: podmenu „Wszystkie urządzenia” (dzwonią wszystkie) albo jedno urządzenie.
     !p || Hejka.hasFeature(p, "calls") ? callItem(c, targets.resources, false) : undefined,
     !p || Hejka.hasFeature(p, "calls") ? callItem(c, targets.resources, true) : undefined,
     null,
-    { label: "Archiwum", icon: "history", quick: true, action: () => invoke("open_archive", { account: c.account, jid: c.jid }).catch(err) },
-    { label: "Wizytówka", icon: "vcard", quick: true, disabled: noVcard, action: () => invoke("open_vcard", { account: c.account, jid: c.jid }).catch(err) },
-    stranger ? { label: "Dodaj do listy kontaktów…", icon: "contact-add", action: () => addContact(c.account, c.jid) } : undefined,
+    { label: tr("Archiwum"), icon: "history", quick: true, action: () => invoke("open_archive", { account: c.account, jid: c.jid }).catch(err) },
+    { label: tr("Wizytówka"), icon: "vcard", quick: true, disabled: noVcard, action: () => invoke("open_vcard", { account: c.account, jid: c.jid }).catch(err) },
+    stranger ? { label: tr("Dodaj do listy kontaktów…"), icon: "contact-add", action: () => addContact(c.account, c.jid) } : undefined,
     // Sieć z zaproszeniami (`invite`, np. GG): zaproszenie kontaktu z listy – potwierdza wtyczka.
-    !stranger && Hejka.hasFeature(p, "invite") ? { label: "Zaproś do znajomych", icon: "contact-add",
+    !stranger && Hejka.hasFeature(p, "invite") ? { label: tr("Zaproś do znajomych"), icon: "contact-add",
       action: () => invoke("chat_add_contact", { account: c.account, jid: c.jid, name: c.name }).catch(err) } : undefined,
     conferenceItem([c]),
-    { label: "Zmień nazwę…", icon: "edit", disabled: stranger, action: () => renameContact(c) },
-    { label: "Przenieś do", disabled: stranger, sub: target("Przenieś do", true) },
-    { label: "Skopiuj do", disabled: stranger, sub: target("Skopiuj do", false) },
-    { label: "Kopiuj", icon: "copy", sub: [
-      { label: p ? p.login.label : "Identyfikator", action: () => copy(p && p.copy_login ? login : c.jid) },
-      { label: "Opis", disabled: !c.status, action: () => copy(c.status) },
-      { label: "Pseudonim", action: () => copy(c.name) },
+    { label: tr("Zmień nazwę…"), icon: "edit", disabled: stranger, action: () => renameContact(c) },
+    { label: tr("Przenieś do"), disabled: stranger, sub: target(tr("Przenieś do"), true) },
+    { label: tr("Skopiuj do"), disabled: stranger, sub: target(tr("Skopiuj do"), false) },
+    { label: tr("Kopiuj"), icon: "copy", sub: [
+      { label: p ? p.login.label : tr("Identyfikator"), action: () => copy(p && p.copy_login ? login : c.jid) },
+      { label: tr("Opis"), disabled: !c.status, action: () => copy(c.status) },
+      { label: tr("Pseudonim"), action: () => copy(c.name) },
     ] },
-    { label: "Więcej", disabled: stranger, sub: [
-      { label: "Poproś ponownie o autoryzację", action: () => invoke("contact_request_auth", { account: c.account, jid: c.jid }).then(() => notice(`Wysłano prośbę o autoryzację do ${c.jid}`)).catch(err) },
-      { label: "Wyślij autoryzację", action: () => invoke("auth_answer", { account: c.account, jid: c.jid, grant: true, addBack: false }).catch(err) },
-      { label: "Cofnij autoryzację", action: () => invoke("auth_answer", { account: c.account, jid: c.jid, grant: false, addBack: false }).catch(err) },
+    { label: tr("Więcej"), disabled: stranger, sub: [
+      { label: tr("Poproś ponownie o autoryzację"), action: () => invoke("contact_request_auth", { account: c.account, jid: c.jid }).then(() => notice(tr("Wysłano prośbę o autoryzację do {jid}", { jid: c.jid }))).catch(err) },
+      { label: tr("Wyślij autoryzację"), action: () => invoke("auth_answer", { account: c.account, jid: c.jid, grant: true, addBack: false }).catch(err) },
+      { label: tr("Cofnij autoryzację"), action: () => invoke("auth_answer", { account: c.account, jid: c.jid, grant: false, addBack: false }).catch(err) },
       null,
-      { label: "Wersja programu", action: () => invoke("contact_query", { account: c.account, jid: c.jid, query: "version" }).catch(err), disabled: Boolean(p) },
-      { label: "Ostatnia aktywność", action: () => invoke("contact_query", { account: c.account, jid: c.jid, query: "last_activity" }).catch(err), disabled: Boolean(p) },
-      { label: "Czas u kontaktu", action: () => invoke("contact_query", { account: c.account, jid: c.jid, query: "time" }).catch(err), disabled: Boolean(p) },
-      { label: "Komendy Ad-Hoc", disabled: Boolean(p), action: () => invoke("contact_adhoc", { account: c.account, jid: c.jid }).catch(err) },
+      { label: tr("Wersja programu"), action: () => invoke("contact_query", { account: c.account, jid: c.jid, query: "version" }).catch(err), disabled: Boolean(p) },
+      { label: tr("Ostatnia aktywność"), action: () => invoke("contact_query", { account: c.account, jid: c.jid, query: "last_activity" }).catch(err), disabled: Boolean(p) },
+      { label: tr("Czas u kontaktu"), action: () => invoke("contact_query", { account: c.account, jid: c.jid, query: "time" }).catch(err), disabled: Boolean(p) },
+      { label: tr("Komendy Ad-Hoc"), disabled: Boolean(p), action: () => invoke("contact_adhoc", { account: c.account, jid: c.jid }).catch(err) },
       null,
-      { label: "VIP", checked: c.vip, action: () => toggleMark("vip", c) },
-      { label: "Zawsze widoczny", checked: c.always_visible, action: () => toggleMark("always_visible", c) },
-      { label: "Daj mi znać, gdy będzie dostępny", checked: c.notify_online, disabled: c.availability !== "unavailable" && !c.notify_online,
+      { label: tr("VIP"), checked: c.vip, action: () => toggleMark("vip", c) },
+      { label: tr("Zawsze widoczny"), checked: c.always_visible, action: () => toggleMark("always_visible", c) },
+      { label: tr("Daj mi znać, gdy będzie dostępny"), checked: c.notify_online, disabled: c.availability !== "unavailable" && !c.notify_online,
         action: () => toggleMark("notify_online", c) },
     ] },
     null,
     isBlocked(c)
-      ? { label: "Odblokuj", icon: "block", action: () => invoke("blocked_set", { account: c.account, jids: [c.jid], block: false }).catch(err) }
-      : { label: "Zablokuj", icon: "block", disabled: noBlock, action: () => blockContact(c) },
-    { label: "Usuń", icon: "delete", danger: true, action: () => removeContact(c, g) },
+      ? { label: tr("Odblokuj"), icon: "block", action: () => invoke("blocked_set", { account: c.account, jids: [c.jid], block: false }).catch(err) }
+      : { label: tr("Zablokuj"), icon: "block", disabled: noBlock, action: () => blockContact(c) },
+    { label: tr("Usuń"), icon: "delete", danger: true, action: () => removeContact(c, g) },
     ...(typeof HejkaPlugins === "object" ? HejkaPlugins.contactItems({ account: c.account, jid: c.jid }) : []),
   ].filter((i) => i !== undefined), x, y, {
     // Telefon (arkusz akcji): nagłówek kontaktu – stan, opis i adres.
@@ -1172,11 +1165,11 @@ async function toggleMark(kind, c) {
 // ------------------------------------------------------------------ podpowiedź kontaktu (wzór frmTooltip)
 
 let tipTimer = null;
-const TIP_SUB = { none: "Brak", to: "Do", from: "Od", both: "Obustronna" };
+const TIP_SUB = { none: tr("Brak"), to: tr("Do"), from: tr("Od"), both: tr("Obustronna") };
 /** Zasoby kontaktu i dopiski wtyczek z `contact_tip` – w podpowiedzi i (telefon) w nagłówku menu kontaktu. */
 function tipResources(info) {
   const res = Array.isArray(info.resources) ? info.resources.slice(0, 20) : [];
-  return [...(res.length ? [html`<div class="dim">Zasoby:</div>`,
+  return [...(res.length ? [html`<div class="dim">${tr("Zasoby:")}</div>`,
     ...res.map(([r, a, st]) => html`<div class="tip-res">${r} – ${stateName(a)}${st ? `: ${st}` : ""}</div>`)] : []),
   // Dopiski wtyczek (API 2) – tylko tekst, z nazwą wtyczki w podpowiedzi.
   ...(info.plugins || []).map((p) => html`<div class="tip-plugin" title=${p.plugin}>${p.text}</div>`)].map(node);
@@ -1187,7 +1180,7 @@ function tipIntoHead(c) {
   if (!head) return;
   invoke("contact_tip", { account: c.account, jid: c.jid }).then((info) => {
     if (!info || !head.isConnected) return;
-    head.append(node(html`<div class="sheet-tip">Autoryzacja: ${TIP_SUB[info.subscription] || info.subscription}</div>`),
+    head.append(node(html`<div class="sheet-tip">${tr("Autoryzacja: {subscription}", { subscription: TIP_SUB[info.subscription] || info.subscription })}</div>`),
       ...tipResources(info).map((el) => (el.classList.add("sheet-tip"), el)));
     // Zwykłe menu urosło o dopisane wiersze – dalej w całości na ekranie.
     const menu = head.closest(".popup.root");
@@ -1238,12 +1231,12 @@ function isBlocked(c) {
 }
 
 async function blockContact(c) {
-  if (!await confirm("Zablokuj", `Czy na pewno zablokować ${c.name}? Nie będziesz otrzymywać od niego wiadomości ani stanów.`)) return;
+  if (!await confirm(tr("Zablokuj"), tr("Czy na pewno zablokować {name}? Nie będziesz otrzymywać od niego wiadomości ani stanów.", { name: c.name }))) return;
   invoke("blocked_set", { account: c.account, jids: [c.jid], block: true }).catch(err);
 }
 
 function copy(text) {
-  navigator.clipboard.writeText(text).catch(() => notice("Nie udało się skopiować do schowka"));
+  navigator.clipboard.writeText(text).catch(() => notice(tr("Nie udało się skopiować do schowka")));
 }
 
 /** Grupy kontaktu bez grupy domyślnej (serwer nie zna „Kontakty”). */
@@ -1263,13 +1256,13 @@ async function moveContact(c, from, to, move) {
 }
 
 async function newGroupFor(c, from, move) {
-  const v = await ask({ title: "Dodaj grupę", fields: [{ name: "name", label: "Nazwa grupy", max: 256 }],
-    validate: (v) => (v.name.trim() ? null : "Podaj nazwę grupy") });
+  const v = await ask({ title: tr("Dodaj grupę"), fields: [{ name: "name", label: tr("Nazwa grupy"), max: 256 }],
+    validate: (v) => (v.name.trim() ? null : tr("Podaj nazwę grupy")) });
   if (v) moveContact(c, from, v.name.trim(), move);
 }
 
 async function renameContact(c) {
-  const v = await ask({ title: "Zmiana nazwy", fields: [{ name: "name", label: "Nowa nazwa", value: c.name, max: 256 }] });
+  const v = await ask({ title: tr("Zmiana nazwy"), fields: [{ name: "name", label: tr("Nowa nazwa"), value: c.name, max: 256 }] });
   if (v === null) return;
   const name = v.name.trim();
   try {
@@ -1282,7 +1275,7 @@ async function renameContact(c) {
 async function removeContact(c, g) {
   const groups = serverGroups(c);
   if (groups.length > 1 && groups.includes(g.name)) {
-    if (!await confirm("Usuń", `Czy usunąć kontakt ${c.name} z grupy ${g.name}?`)) return;
+    if (!await confirm(tr("Usuń"), tr("Czy usunąć kontakt {name} z grupy {group}?", { name: c.name, group: groupLabel(g.name) }))) return;
     try {
       await invoke("contact_update", { account: c.account, jid: c.jid, name: c.name === c.jid ? null : c.name,
         groups: groups.filter((n) => n !== g.name) });
@@ -1291,7 +1284,7 @@ async function removeContact(c, g) {
     }
     return;
   }
-  if (!await confirm("Usuń", `Czy na pewno usunąć kontakt ${c.name} (${c.jid}) z listy?`)) return;
+  if (!await confirm(tr("Usuń"), tr("Czy na pewno usunąć kontakt {name} ({jid}) z listy?", { name: c.name, jid: c.jid }))) return;
   try {
     await invoke("contact_remove", { account: c.account, jid: c.jid });
     view.selected = null;
@@ -1303,21 +1296,21 @@ async function removeContact(c, g) {
 function groupMenu(g, x, y) {
   const special = g.name === STRANGERS;
   popup([
-    { label: "Wyślij wiadomość grupie…", icon: "message", bold: true, disabled: !g.total, action: () => groupMessage([g.name]) },
+    { label: tr("Wyślij wiadomość grupie…"), icon: "message", bold: true, disabled: !g.total, action: () => groupMessage([g.name]) },
     null,
-    { label: "Zmień nazwę grupy…", icon: "edit", disabled: special || g.name === "Kontakty", action: () => renameGroup(g) },
-    { label: "Sortowanie…", action: openSort },
-    { label: "Ukryj kontakty rozłączone", checked: g.online_only, action: () => toggleGroupOffline(g) },
+    { label: tr("Zmień nazwę grupy…"), icon: "edit", disabled: special || g.name === "Kontakty", action: () => renameGroup(g) },
+    { label: tr("Sortowanie…"), action: openSort },
+    { label: tr("Ukryj kontakty rozłączone"), checked: g.online_only, action: () => toggleGroupOffline(g) },
     null,
-    { label: "Dodaj grupę…", action: addGroup },
+    { label: tr("Dodaj grupę…"), action: addGroup },
     null,
-    { label: "Usuń", icon: "delete", danger: true, disabled: g.name === "Kontakty", action: () => removeGroup(g) },
-  ], x, y, { head: { name: g.name, sub: `Dostępni: ${g.online} z ${g.total}` } });
+    { label: tr("Usuń"), icon: "delete", danger: true, disabled: g.name === "Kontakty", action: () => removeGroup(g) },
+  ], x, y, { head: { name: groupLabel(g.name), sub: tr("Dostępni: {online} z {total}", { online: g.online, total: g.total }) } });
 }
 
 async function renameGroup(g) {
   let merge = null;
-  await ask({ title: "Zmiana nazwy", fields: [{ name: "name", label: "Nowa nazwa", value: g.name, max: 256 }],
+  await ask({ title: tr("Zmiana nazwy"), fields: [{ name: "name", label: tr("Nowa nazwa"), value: g.name, max: 256 }],
     validate: async (v) => {
       const name = v.name.trim();
       // Nazwa innej istniejącej grupy – scalenie (pytanie po zamknięciu okna).
@@ -1332,15 +1325,15 @@ async function renameGroup(g) {
         return e;
       }
     } });
-  if (merge && await confirm("Scal grupy", `Grupa ${merge} już istnieje. Czy przenieść do niej kontakty z grupy ${g.name} i scalić grupy?`)) {
+  if (merge && await confirm(tr("Scal grupy"), tr("Grupa {target} już istnieje. Czy przenieść do niej kontakty z grupy {name} i scalić grupy?", { target: groupLabel(merge), name: groupLabel(g.name) }))) {
     invoke("group_rename", { old: g.name, new: merge, merge: true }).catch(err);
   }
 }
 
 async function removeGroup(g) {
-  const v = await ask({ title: "Usuń grupę", text: `Czy na pewno usunąć grupę ${g.name}?`,
-    fields: g.total ? [{ name: "with", type: "checkbox", label: "Usuń razem z kontaktami" }] : [],
-    ok: "Tak", cancel: "Nie" });
+  const v = await ask({ title: tr("Usuń grupę"), text: tr("Czy na pewno usunąć grupę {name}?", { name: groupLabel(g.name) }),
+    fields: g.total ? [{ name: "with", type: "checkbox", label: tr("Usuń razem z kontaktami") }] : [],
+    ok: tr("Tak"), cancel: tr("Nie") });
   if (v === null) return;
   try {
     await invoke("group_remove", { name: g.name, withContacts: !!v.with });
@@ -1350,7 +1343,7 @@ async function removeGroup(g) {
 }
 
 async function addGroup() {
-  await ask({ title: "Dodaj grupę", fields: [{ name: "name", label: "Nazwa grupy", max: 256 }],
+  await ask({ title: tr("Dodaj grupę"), fields: [{ name: "name", label: tr("Nazwa grupy"), max: 256 }],
     validate: async (v) => {
       try {
         await invoke("group_add", { name: v.name });
@@ -1364,14 +1357,14 @@ async function addGroup() {
 async function groupMessage(groups) {
   const count = view.groups.filter((g) => groups.includes(g.name)).reduce((n, g) => n + g.total, 0);
   const v = await ask({
-    title: "Wiadomość do grupy",
-    text: `Wysyłasz wiadomość do grupy: ${groups.join(", ")}. Ilość kontaktów w grupie: ${count}`,
+    title: tr("Wiadomość do grupy"),
+    text: tr("Wysyłasz wiadomość do grupy: {groups}. Ilość kontaktów w grupie: {count}", { groups: groups.map(groupLabel).join(", "), count }),
     fields: [
-      { name: "body", label: "Treść", type: "textarea", max: 65536 },
-      { name: "archive", label: "Zapisz wiadomość w archiwum wiadomości", type: "checkbox", value: true },
+      { name: "body", label: tr("Treść"), type: "textarea", max: 65536 },
+      { name: "archive", label: tr("Zapisz wiadomość w archiwum wiadomości"), type: "checkbox", value: true },
     ],
-    ok: "Wyślij",
-    validate: (v) => (v.body.trim() ? null : "Wpisz treść wiadomości"),
+    ok: tr("Wyślij"),
+    validate: (v) => (v.body.trim() ? null : tr("Wpisz treść wiadomości")),
   });
   if (v === null) return;
   try {
@@ -1388,7 +1381,7 @@ function onlineAccounts() {
 /** Dodawanie kontaktu; `preset` – nazwa i grupa z adresu xmpp:?roster. */
 async function addContact(account, jid, preset = {}) {
   const accounts = onlineAccounts();
-  if (!accounts.length) return notice("Brak połączenia z serwerem");
+  if (!accounts.length) return notice(tr("Brak połączenia z serwerem"));
   const inviteNets = [...new Set(accounts.map((a) => Hejka.protocolOf(a.jid))
     .filter((p) => Hejka.hasFeature(p, "invite")).map((p) => p.name))];
   // Nowy interfejs telefonu (etap 12d R1): formularz na cały ekran (K4); rozmówcy spoza listy z ostatnich
@@ -1396,28 +1389,28 @@ async function addContact(account, jid, preset = {}) {
   const modern = Hejka.m.active();
   const strangers = modern && !jid ? await recentStrangers(accounts) : [];
   const v = await (modern ? Hejka.m.form : ask)({
-    title: "Dodaj kontakt",
+    title: tr("Dodaj kontakt"),
     fields: [
-      strangers.length ? { type: "choices", label: "Ostatnio pisali (spoza listy)",
+      strangers.length ? { type: "choices", label: tr("Ostatnio pisali (spoza listy)"),
         options: strangers.map((r, i) => [String(i), r.name && r.name !== r.jid ? `${r.name} (${r.jid})` : r.jid]),
         onpick: (i, form) => {
           const r = strangers[Number(i)];
           form.elements.jid.value = r.jid;
           if (form.elements.account) form.elements.account.value = String(r.account);
         } } : null,
-      accounts.length > 1 ? { name: "account", label: "Konto", type: "select", value: account,
+      accounts.length > 1 ? { name: "account", label: tr("Konto"), type: "select", value: account,
         options: accounts.map((a) => [a.id, Hejka.accountName(a.jid)]) } : null,
-      { name: "jid", label: "Identyfikator", value: jid || "", placeholder: "nazwa@serwer.pl", max: 3071 },
-      { name: "name", label: "Nazwa (opcjonalnie)", max: 256, value: preset.name || "" },
-      { name: "group", label: "Grupa", type: "select", value: preset.group || "Kontakty",
-        options: [["Kontakty", "Kontakty"], ...groupChoices(["Kontakty"]).map((g) => [g, g]),
+      { name: "jid", label: tr("Identyfikator"), value: jid || "", placeholder: tr("nazwa@serwer.pl"), max: 3071 },
+      { name: "name", label: tr("Nazwa (opcjonalnie)"), max: 256, value: preset.name || "" },
+      { name: "group", label: tr("Grupa"), type: "select", value: preset.group || "Kontakty",
+        options: [["Kontakty", tr("Kontakty")], ...groupChoices(["Kontakty"]).map((g) => [g, groupLabel(g)]),
           ...(preset.group && preset.group !== "Kontakty" && !groupChoices(["Kontakty"]).includes(preset.group)
             ? [[preset.group, preset.group]] : [])] },
       // Sieć z zaproszeniami (`invite`, np. GG) – zaproszenie razem z dodaniem (jak klient GG).
       inviteNets.length ? { name: "invite", type: "checkbox", value: false,
-        label: `Wyślij zaproszenie (${inviteNets.join(", ")})` } : null,
+        label: tr("Wyślij zaproszenie ({networks})", { networks: inviteNets.join(", ") }) } : null,
     ].filter(Boolean),
-    ok: "Dodaj",
+    ok: tr("Dodaj"),
     validate: async (v) => {
       try {
         await invoke("contact_add", { account: Number(v.account || accounts[0].id), jid: v.jid,
@@ -1428,7 +1421,7 @@ async function addContact(account, jid, preset = {}) {
       }
     },
   });
-  if (v) notice(`Dodano ${v.jid} – wysłano prośbę o autoryzację.`);
+  if (v) notice(tr("Dodano {jid} – wysłano prośbę o autoryzację.", { jid: v.jid }));
 }
 
 /** Rozmówcy spoza listy kontaktów z ostatnich rozmów kont `accounts` (do „Dodaj kontakt” na telefonie). */
@@ -1441,21 +1434,21 @@ async function recentStrangers(accounts) {
 
 async function messageTo() {
   const accounts = onlineAccounts();
-  if (!accounts.length) return notice("Brak połączenia z serwerem");
+  if (!accounts.length) return notice(tr("Brak połączenia z serwerem"));
   // Nowy interfejs telefonu (etap 12d R1): wybór kontaktu (K6) – ostatnie rozmowy, kontakty, wpisany adres.
   if (Hejka.m.active()) {
-    const c = await Hejka.m.pickContact({ title: "Nowa rozmowa", accounts, focus: true });
+    const c = await Hejka.m.pickContact({ title: tr("Nowa rozmowa"), accounts, focus: true });
     if (!c) return;
     views.markWrite();
     return invoke("chat_open", { account: c.account, jid: c.jid }).catch(err);
   }
   await ask({
-    title: "Wyślij wiadomość do…",
+    title: tr("Wyślij wiadomość do…"),
     fields: [
-      accounts.length > 1 ? { name: "account", label: "Konto", type: "select", options: accounts.map((a) => [a.id, Hejka.accountName(a.jid)]) } : null,
-      { name: "jid", label: "Identyfikator", placeholder: "nazwa@serwer.pl", max: 3071 },
+      accounts.length > 1 ? { name: "account", label: tr("Konto"), type: "select", options: accounts.map((a) => [a.id, Hejka.accountName(a.jid)]) } : null,
+      { name: "jid", label: tr("Identyfikator"), placeholder: tr("nazwa@serwer.pl"), max: 3071 },
     ].filter(Boolean),
-    ok: "Rozmowa",
+    ok: tr("Rozmowa"),
     validate: async (v) => {
       try {
         views.markWrite();
@@ -1471,7 +1464,7 @@ async function messageTo() {
 // ------------------------------------------------------------------ sortowanie
 
 const sortDraft = { sort: [], order: [], pick: { keys: 0, groups: -1 } };
-const SORT_NAMES = { status: "Stan kontaktu", name: "Nazwa kontaktu" };
+const SORT_NAMES = { status: tr("Stan kontaktu"), name: tr("Nazwa kontaktu") };
 
 function openSort() {
   if (Hejka.m.active()) return sortLayer();
@@ -1488,7 +1481,7 @@ function renderSort() {
   const list = (ul, items, label, which) => draw(items.map((it, i) => html`<li
     class=${i === sortDraft.pick[which] ? "picked" : nothing} @click=${() => pick(which, i)}>${label(it)}</li>`), ul);
   list($("#sort-keys"), sortDraft.sort, (k) => SORT_NAMES[k] || k, "keys");
-  list($("#sort-groups"), sortDraft.order, (g) => g, "groups");
+  list($("#sort-groups"), sortDraft.order, groupLabel, "groups");
 }
 
 function moveIn(arr, which, delta) {
@@ -1515,9 +1508,9 @@ document.addEventListener("click", async (ev) => {
       break;
     case "group-add": {
       const left = view.overview.groups.filter((g) => !sortDraft.order.includes(g));
-      if (!left.length) { notice("Nie posiadasz żadnych grup."); break; }
-      const v = await ask({ title: "Dodaj", fields: [{ name: "g", label: "Grupa", type: "select",
-        options: left.map((g) => [g, g]) }] });
+      if (!left.length) { notice(tr("Nie posiadasz żadnych grup.")); break; }
+      const v = await ask({ title: tr("Dodaj"), fields: [{ name: "g", label: tr("Grupa"), type: "select",
+        options: left.map((g) => [g, groupLabel(g)]) }] });
       if (v) { sortDraft.order.push(v.g); sortDraft.pick.groups = sortDraft.order.length - 1; }
       break;
     }
@@ -1553,32 +1546,32 @@ function sortLayer() {
     }
   }
   const keyList = M.reorder({
-    label: "Kolejność sortowania",
+    label: tr("Kolejność sortowania"),
     row: (k) => ({ title: SORT_NAMES[k] || k }),
     change: (next) => save({ sort: next }),
   });
   const groupList = M.reorder({
-    label: "Kolejność grup",
-    row: (g) => ({ title: g, menu: () => [null, { label: "Usuń z kolejności", icon: "delete", danger: true,
+    label: tr("Kolejność grup"),
+    row: (g) => ({ title: groupLabel(g), menu: () => [null, { label: tr("Usuń z kolejności"), icon: "delete", danger: true,
       action: () => { order = order.filter((x) => x !== g); groupList.update(order); save({ group_order: order }); } }] }),
     change: (next) => { order = next; save({ group_order: next }); },
-    empty: { text: "Grupy w kolejności alfabetycznej. Dodaj grupę, żeby ustawić ją wyżej." },
+    empty: { text: tr("Grupy w kolejności alfabetycznej. Dodaj grupę, żeby ustawić ją wyżej.") },
   });
   keyList.update(keys);
   groupList.update(order);
   async function addGroup() {
     const left = view.overview.groups.filter((g) => !order.includes(g));
-    if (!left.length) return M.snackbar(view.overview.groups.length ? "Wszystkie grupy są już na liście." : "Nie posiadasz żadnych grup.");
-    const v = await M.ask({ title: "Dodaj grupę", ok: "Dodaj",
-      fields: [{ name: "g", label: "Grupa", type: "select", options: left.map((g) => [g, g]) }] });
+    if (!left.length) return M.snackbar(view.overview.groups.length ? tr("Wszystkie grupy są już na liście.") : tr("Nie posiadasz żadnych grup."));
+    const v = await M.ask({ title: tr("Dodaj grupę"), ok: tr("Dodaj"),
+      fields: [{ name: "g", label: tr("Grupa"), type: "select", options: left.map((g) => [g, groupLabel(g)]) }] });
     if (!v || !left.includes(v.g)) return;
     order = [...order, v.g];
     groupList.update(order);
     save({ group_order: order });
   }
   const head = (text) => node(html`<h2 class="m-section">${text}</h2>`);
-  M.layer({ title: "Sortowanie", cls: "m-sort", parts: [head("Sortuj kontakty według"), keyList.el, head("Kolejność grup"), groupList.el,
-    M.primary({ label: "Dodaj grupę…", icon: "group-add", run: addGroup })] });
+  M.layer({ title: tr("Sortowanie"), cls: "m-sort", parts: [head(tr("Sortuj kontakty według")), keyList.el, head(tr("Kolejność grup")), groupList.el,
+    M.primary({ label: tr("Dodaj grupę…"), icon: "group-add", run: addGroup })] });
 }
 
 // ------------------------------------------------------------------ szukajka
@@ -1818,10 +1811,10 @@ function sheetHead() {
   };
   return Hejka.touch.still(node(html`<div class="sheet-head me-sheet-head">
     <span class="sheet-avatar-box">${avatar}${Hejka.stateDot(state, first ? first.jid : "")}</span>
-    <div class="sheet-title"><div class="sheet-name">${net ? sheetAccountName(a) : first ? first.jid.split("@")[0] : "Ja"}</div>
-      <div class="sheet-sub">${[state === "connecting" ? "Łączenie…" : stateName(state), first ? first.jid : ""].filter(Boolean).join(" · ")}</div>
+    <div class="sheet-title"><div class="sheet-name">${net ? sheetAccountName(a) : first ? first.jid.split("@")[0] : tr("Ja")}</div>
+      <div class="sheet-sub">${[state === "connecting" ? tr("Łączenie…") : stateName(state), first ? first.jid : ""].filter(Boolean).join(" · ")}</div>
       <div class="sheet-desc">${(a ? a.status : view.overview.status) || ""}</div></div>
-    <button type="button" class="sheet-edit" data-icon="edit" title="Zmień opis…" aria-label="Zmień opis…" @click=${edit}></button></div>`));
+    <button type="button" class="sheet-edit" data-icon="edit" title=${tr("Zmień opis…")} aria-label=${tr("Zmień opis…")} @click=${edit}></button></div>`));
 }
 
 /** Rząd stanów (jedno dotknięcie zmienia stan) i – przy kilku kontach – wybór konta, którego dotyczy;
@@ -1836,7 +1829,7 @@ function sheetStates(rebuild) {
     closeMenus();
     if (a) setAccountPresence(a, s, a.status); else setPresence(s, view.overview.status);
   };
-  const row = html`<div class="sheet-states" role="group" aria-label="Stan">${
+  const row = html`<div class="sheet-states" role="group" aria-label=${tr("Stan")}>${
     (p ? netStates(p) : STATES).filter(Boolean).map(([s, label]) => html`<button type="button" class=${own === s ? "active" : nothing}
       title=${label} aria-label=${label} aria-pressed=${String(own === s)}
       @click=${(ev) => set(ev, s)}>${Hejka.stateDot(s, a ? a.jid : "", { "aria-hidden": "true" })}</button>`)}</div>`;
@@ -1844,7 +1837,7 @@ function sheetStates(rebuild) {
   const chip = (id, label) => html`<button type="button" class=${sheetAccount === id ? "active" : nothing}
     aria-pressed=${String(sheetAccount === id)}
     @click=${(ev) => { ev.stopPropagation(); sheetAccount = id; rebuild(); }}>${label}</button>`;
-  return html`<div class="sheet-accounts" role="group" aria-label="Konto">${chip(null, "Wszystkie konta")}${
+  return html`<div class="sheet-accounts" role="group" aria-label=${tr("Konto")}>${chip(null, tr("Wszystkie konta"))}${
     accounts.map((x) => chip(x.id, sheetAccountName(x)))}</div>${row}`;
 }
 
@@ -1855,17 +1848,17 @@ function sheetNet() {
   const p = a && Hejka.protocolOf(a.jid);
   if (!p) return nothing;
   const items = [
-    ...(Hejka.hasFeature(p, "avatar") ? [{ label: "Zmień awatar…",
+    ...(Hejka.hasFeature(p, "avatar") ? [{ label: tr("Zmień awatar…"),
       action: () => invoke("open_avatar_editor", { account: a.id }).catch(err) }] : []),
     ...netCommands(p).flatMap((it) => it.sub || [it]),
-    { label: `Ustawienia ${p.name}…`, action: () => invoke("open_plugin_settings", { id: p.id }).catch(err) },
+    { label: tr("Ustawienia {name}…", { name: p.name }), action: () => invoke("open_plugin_settings", { id: p.id }).catch(err) },
   ];
   const run = (ev, it) => {
     ev.stopPropagation();
     closeMenus();
     it.action();
   };
-  return html`<div class="sheet-net" role="group" aria-label=${`Polecenia sieci ${p.name}`}>${items.map((it) => html`<button type="button"
+  return html`<div class="sheet-net" role="group" aria-label=${tr("Polecenia sieci {name}", { name: p.name })}>${items.map((it) => html`<button type="button"
     @click=${(ev) => run(ev, it)}>${it.img ? html`<img class="menu-img" src=${Hejka.iconUrl(it.img)} alt="">` : nothing}${it.label}</button>`)}</div>`;
 }
 
@@ -1873,8 +1866,8 @@ function sheetNet() {
 function sheetQuick() {
   const q = (action, icon, label) => html`<button type="button" data-action=${action}><span class="quick-icon" data-icon=${icon}
     aria-hidden="true"></span><span class="quick-label">${label}</span></button>`;
-  return html`<div class="sheet-quick">${q("message-to", "message", "Nowa rozmowa")}${q("add-contact", "contact-add", "Dodaj kontakt")}${
-    q("seek", "search", "Szukaj")}${q("room-join", "rooms", "Dołącz do pokoju")}</div>`;
+  return html`<div class="sheet-quick">${q("message-to", "message", tr("Nowa rozmowa"))}${q("add-contact", "contact-add", tr("Dodaj kontakt"))}${
+    q("seek", "search", tr("Szukaj"))}${q("room-join", "rooms", tr("Dołącz do pokoju"))}</div>`;
 }
 
 function compactSheet(box) {
@@ -1887,7 +1880,7 @@ function compactSheet(box) {
   const fill = () => draw(html`${sheetHead()}${sheetStates(fill)}${sheetNet()}${sheetQuick()}`, top);
   fill();
   // Arkusz zamknięty sam (tło, uchwyt, Wstecz, inny arkusz) – menu wraca na miejsce jak przy closeMenus.
-  const sh = Hejka.sheet({ cls: "menu-sheet", label: "Menu", parts: [top, box],
+  const sh = Hejka.sheet({ cls: "menu-sheet", label: tr("Menu"), parts: [top, box],
     onClose: () => { if (compact.sheet === sh) closeCompact(); } });
   compact.sheet = sh;
 }
@@ -1923,10 +1916,10 @@ function touchLayout() {
       @click=${(ev) => go(ev, tab)}><span class="touch-nav-pill"><img src=${`icons/${icon}.svg`} alt="" data-hk-icon=${icon}>${
       tab === "events" ? html`<span class="view-badge" hidden></span>` : nothing}</span><span class="touch-nav-label">${label}</span></button>`;
     const menu = (ev) => { ev.stopPropagation(); if (compact.open) closeMenus(); else openCompact(); };
-    nav = node(html`<nav id="touch-nav" aria-label="Widok"><button type="button" class="touch-nav-item touch-nav-menu" aria-label="Menu"
+    nav = node(html`<nav id="touch-nav" aria-label=${tr("Widok")}><button type="button" class="touch-nav-item touch-nav-menu" aria-label=${tr("Menu")}
       aria-haspopup="true" @click=${menu}><span class="touch-nav-pill"><span class="status-dot" data-status="unavailable"></span></span><span
-      class="touch-nav-label">Menu</span></button>${item("contacts", "view-contacts", "Kontakty")}${
-      item("rooms", "view-rooms", "Czaty")}${item("events", "view-notifications", "Powiadomienia")}</nav>`);
+      class="touch-nav-label">${tr("Menu")}</span></button>${item("contacts", "view-contacts", tr("Kontakty"))}${
+      item("rooms", "view-rooms", tr("Czaty"))}${item("events", "view-notifications", tr("Powiadomienia"))}</nav>`);
     document.body.append(nav);
     Hejka.touch.flick(nav, { page: beginPage, follow: currentPane });
     Hejka.refreshIcons();
@@ -1936,8 +1929,8 @@ function touchLayout() {
   // Lupa (szukajka listy): na górnym pasku „Ja” (wariant B) albo na pasku widoków (wariant A).
   let lupa = $("#touch-search");
   if (modern) {
-    lupa ||= node(html`<button type="button" id="touch-search" data-action="seek" data-icon="search" title="Znajdź na liście"
-      aria-label="Znajdź na liście"></button>`);
+    lupa ||= node(html`<button type="button" id="touch-search" data-action="seek" data-icon="search" title=${tr("Znajdź na liście")}
+      aria-label=${tr("Znajdź na liście")}></button>`);
     const into = bottom ? $("#me") : $("#tabs");
     if (lupa.parentNode !== into) into.append(lupa);
   } else if (lupa) {
@@ -2046,8 +2039,8 @@ function touchGestures() {
   Hejka.touch.swipe($("#list"), {
     item: ".contact",
     enabled: () => !selectMode, // w trybie zaznaczania wiersz się nie przesuwa (dotknięcie zaznacza)
-    right: { label: "Napisz", icon: "message", run: (el) => { const c = contactOfRow(el); if (c) writeChat(c); } },
-    left: { label: "Wizytówka", icon: "vcard", run: (el) => {
+    right: { label: tr("Napisz"), icon: "message", run: (el) => { const c = contactOfRow(el); if (c) writeChat(c); } },
+    left: { label: tr("Wizytówka"), icon: "vcard", run: (el) => {
       const c = contactOfRow(el);
       if (c) invoke("open_vcard", { account: c.account, jid: c.jid }).catch(err);
     } },
@@ -2095,8 +2088,8 @@ function renderCompactLabel() {
   }
   const jabber = jabberAccounts(view.overview.accounts);
   const all = combinedState();
-  draw(html`<span class="compact-name">${jabber[0] ? jabber[0].jid.split("@")[0] : "Menu"}</span><span
-    class="compact-state">${all === "connecting" ? "Łączenie…" : stateName(all)}</span>`, label);
+  draw(html`<span class="compact-name">${jabber[0] ? jabber[0].jid.split("@")[0] : tr("Menu")}</span><span
+    class="compact-state">${all === "connecting" ? tr("Łączenie…") : stateName(all)}</span>`, label);
 }
 
 $("#compact-btn").addEventListener("click", (ev) => {
@@ -2240,7 +2233,7 @@ const actions = {
   sort: openSort,
   "my-vcard": () => {
     const a = onlineAccounts()[0] || view.overview.accounts[0];
-    if (!a) return notice("Najpierw dodaj konto Jabber.");
+    if (!a) return notice(tr("Najpierw dodaj konto Jabber."));
     invoke("open_vcard", { account: a.id, jid: null }).catch(err);
   },
   blocked: () => invoke("open_blocked").catch(err),
@@ -2267,10 +2260,10 @@ const actions = {
     } catch (e) {
       return err(e);
     }
-    if (!list.length) return notice("Nie ma ostatnio zamkniętych zakładek.");
+    if (!list.length) return notice(tr("Nie ma ostatnio zamkniętych zakładek."));
     // Wybór klawiaturą z menu (pozycja już ukryta) – przy liście kontaktów.
     const r = rect && rect.width ? rect : $("#list").getBoundingClientRect();
-    popup(list.map((t) => ({ label: t.room ? `${t.name} (pokój)` : t.name,
+    popup(list.map((t) => ({ label: t.room ? tr("{name} (pokój)", { name: t.name }) : t.name,
       action: () => invoke("recent_open", { account: t.account, jid: t.jid, room: t.room }).catch(err) })),
     r.left, r.bottom);
   },
@@ -2302,7 +2295,7 @@ const actions = {
     try {
       const info = await invoke("app_info");
       $("#about-name").textContent = info.name;
-      $("#about-version").textContent = `Wersja ${info.version}`;
+      $("#about-version").textContent = tr("Wersja {version}", { version: info.version });
     } catch (e) {
       err(e);
     }
@@ -2346,17 +2339,19 @@ listen("plugin-add-contact", ({ account, jid }) => addContact(account, jid));
 // Menu zasobnika → „Zmień opis…”.
 listen("change-status", () => changeStatus());
 listen("room-invitation", async ({ account, room, from, reason, password }) => {
-  const who = from || "Ktoś";
+  const who = from || tr("Ktoś");
   // Konferencja sieci z wtyczki (API 3): bez okna dołączania – sieć nie zna pseudonimów ani haseł.
   const net = Hejka.roomProtocolOf(room);
   if (net) {
-    const text = `${who} zaprasza cię do konferencji ${net.name}.${reason ? `\n\n„${reason}”` : ""}\n\nCzy chcesz dołączyć?`;
-    const accept = await confirm(`Konferencja ${net.name}`, text);
+    const text = [tr("{who} zaprasza cię do konferencji {name}.", { who, name: net.name }), reason ? `„${reason}”` : "",
+      tr("Czy chcesz dołączyć?")].filter(Boolean).join("\n\n");
+    const accept = await confirm(tr("Konferencja {name}", { name: net.name }), text);
     invoke("protocol_room_answer", { account, room, accept }).catch(err);
     return;
   }
-  const text = `${who} zaprasza cię do pokoju ${room}.${reason ? `\n\n„${reason}”` : ""}\n\nCzy chcesz dołączyć?`;
-  if (await confirm("Zaproszenie do pokoju rozmów", text)) {
+  const text = [tr("{who} zaprasza cię do pokoju {room}.", { who, room }), reason ? `„${reason}”` : "",
+    tr("Czy chcesz dołączyć?")].filter(Boolean).join("\n\n");
+  if (await confirm(tr("Zaproszenie do pokoju rozmów"), text)) {
     invoke("open_room_join", { target: { account, room, password: password || "" } }).catch(err);
   }
 });
@@ -2401,19 +2396,19 @@ async function showOffers() {
   let answer;
   if (list.length === 1) {
     const [t] = list;
-    answer = ask({ title: "Przyjęcie pliku", ok: "Przyjmij", cancel: "Odrzuć",
-      text: [`${t.jid} chce wysłać ci plik:`, `${t.name} (${offerSize(t.size)})`, "Czy chcesz go przyjąć?"],
+    answer = ask({ title: tr("Przyjęcie pliku"), ok: tr("Przyjmij"), cancel: tr("Odrzuć"),
+      text: [tr("{jid} chce wysłać ci plik:", { jid: t.jid }), `${t.name} (${offerSize(t.size)})`, tr("Czy chcesz go przyjąć?")],
       init: (_form, finish) => { state.refresh = () => { state.again = true; finish(null); }; } })
       .then((v) => ({ accept: v ? ids : [], reject: v ? [] : ids }));
   } else {
     const senders = new Set(list.map((t) => t.jid));
     const total = list.reduce((n, t) => n + (t.size || 0), 0);
     const text = senders.size === 1
-      ? `${list[0].jid} chce wysłać ci pliki (${list.length}, razem ${offerSize(total)}):`
-      : `Kontakty chcą wysłać ci pliki (${list.length}, razem ${offerSize(total)}):`;
+      ? tr("{jid} chce wysłać ci pliki ({count}, razem {total}):", { jid: list[0].jid, count: list.length, total: offerSize(total) })
+      : tr("Kontakty chcą wysłać ci pliki ({count}, razem {total}):", { count: list.length, total: offerSize(total) });
     answer = ask({
-      title: "Przyjęcie plików", ok: "Przyjmij wszystkie", cancel: "Odrzuć wszystkie",
-      text: [text, "Odznaczone pliki zostaną odrzucone."],
+      title: tr("Przyjęcie plików"), ok: tr("Przyjmij wszystkie"), cancel: tr("Odrzuć wszystkie"),
+      text: [text, tr("Odznaczone pliki zostaną odrzucone.")],
       fields: list.map((t) => ({ type: "checkbox", name: `f${t.id}`, value: !offers.unchecked.has(t.id),
         label: `${t.name} (${offerSize(t.size)})${senders.size > 1 ? ` – ${t.jid}` : ""}` })),
       init: (form, finish) => {
@@ -2432,7 +2427,7 @@ async function showOffers() {
         const ok = form.querySelector("button[type=submit]");
         const relabel = () => {
           const checked = form.querySelectorAll(".offer-list input:checked").length;
-          ok.textContent = checked === list.length ? "Przyjmij wszystkie" : `Przyjmij zaznaczone (${checked})`;
+          ok.textContent = checked === list.length ? tr("Przyjmij wszystkie") : tr("Przyjmij zaznaczone ({count})", { count: checked });
           ok.disabled = checked === 0;
         };
         form.addEventListener("change", relabel);
@@ -2642,8 +2637,8 @@ Hejka.defineSkeleton("list-body", {
 /** Zakończenie programu; przy trwających transferach – pytanie (wzór: ExitWithTransfers). */
 async function quitApp() {
   const n = await invoke("transfers_active").catch(() => 0);
-  if (n > 0 && !(await confirm("Transfery plików",
-    "Masz aktywne transfery plików. Czy mimo tego chcesz wyłączyć program i je przerwać?"))) return;
+  if (n > 0 && !(await confirm(tr("Transfery plików"),
+    tr("Masz aktywne transfery plików. Czy mimo tego chcesz wyłączyć program i je przerwać?")))) return;
   invoke("app_quit").catch(err);
 }
 listen("quit-request", quitApp);
@@ -2678,23 +2673,23 @@ async function askShare() {
       || Number(a.availability === "unavailable") - Number(b.availability === "unavailable")
       || a.name.localeCompare(b.name, I18n.language));
     if (!all.length) {
-      notice("Udostępnianie: lista kontaktów jest pusta – połącz konto.");
+      notice(tr("Udostępnianie: lista kontaktów jest pusta – połącz konto."));
       invoke("share_cancel").catch(() => {});
       return;
     }
     const what = [p.text ? `„${p.text.length > 80 ? `${p.text.slice(0, 80)}…` : p.text}”` : "",
-      p.files ? `plików: ${p.files}` : ""].filter(Boolean).join(", ");
+      p.files ? tr("plików: {count}", { count: p.files }) : ""].filter(Boolean).join(", ");
     // Nowy interfejs telefonu (etap 12d R1): wybór kontaktu (K6) z ostatnimi rozmowami i wpisanym adresem.
     if (Hejka.m.active()) {
-      const picked = await Hejka.m.pickContact({ title: "Udostępnij do…", note: `Do kogo wysłać ${what}?`,
+      const picked = await Hejka.m.pickContact({ title: tr("Udostępnij do…"), note: tr("Do kogo wysłać {what}?", { what }),
         accounts: view.overview.accounts.map((a) => ({ id: a.id, jid: a.jid })), account: (onlineAccounts()[0] || {}).id });
       if (!picked) { invoke("share_cancel").catch(() => {}); return; }
       await invoke("share_deliver", { account: picked.account, jid: picked.jid });
       return;
     }
     const list = all.slice(0, 300);
-    const v = await ask({ title: "Udostępnij do Hejki", text: `Do kogo wysłać ${what}?`, ok: "Dalej",
-      fields: [{ name: "to", label: "Rozmowa z:", type: "select", value: "0",
+    const v = await ask({ title: tr("Udostępnij do Hejki"), text: tr("Do kogo wysłać {what}?", { what }), ok: tr("Dalej"),
+      fields: [{ name: "to", label: tr("Rozmowa z:"), type: "select", value: "0",
         options: list.map((c, i) => [String(i), c.name === c.jid ? c.jid : `${c.name} (${c.jid})`]) }] });
     const c = v && list[Number(v.to)];
     if (!c) { invoke("share_cancel").catch(() => {}); return; }

@@ -236,6 +236,12 @@ pub fn tr(text: &str) -> String {
     translate(current().as_deref(), text, &[])
 }
 
+/// Stały tekst z [`crate::tr_mark!`] w polu struktury wysyłanej do okna: tłumaczony przy zapisie
+/// (`#[serde(serialize_with = "hejka_core::i18n::serialize_tr")]`).
+pub fn serialize_tr<S: serde::Serializer>(text: &str, s: S) -> Result<S::Ok, S::Error> {
+    s.serialize_str(&tr(text))
+}
+
 /// Dla makra [`crate::tr!`].
 pub fn tr_with(text: &str, args: &[(&str, String)]) -> String {
     translate(current().as_deref(), text, args)

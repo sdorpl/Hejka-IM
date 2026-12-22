@@ -39,9 +39,9 @@ function renderPeers() {
   const { html, render: draw, repeat, nothing } = Lit;
   draw(view.peers.length
     ? repeat(view.peers, (p) => `${p.account}\0${p.jid}`, (p) => html`<li class=${same(p, view.peer) ? "picked" : nothing}
-      title=${many ? `${p.jid} (konto ${p.account_jid})` : p.jid} @click=${() => pickPeer(p)}
+      title=${many ? `${p.jid} ${tr("(konto {account})", { account: p.account_jid })}` : p.jid} @click=${() => pickPeer(p)}
       >${p.kind === "room" ? "# " : ""}${p.name} <span class="peer-count">(${p.count})</span></li>`)
-    : html`<li class="empty">Archiwum jest puste</li>`, $("#peers"));
+    : html`<li class="empty">${tr("Archiwum jest puste")}</li>`, $("#peers"));
   if (phone) phone.renderPeers();
 }
 
@@ -116,12 +116,12 @@ function leaveSearch() {
 
 // Wiadomość ze szablonu skórki (te same co w oknie rozmów – wzór: AQQ-RS Archive/body.htm i Message/*.htm).
 function entryNode(e, name, peerLabel, found) {
-  const who = e.incoming ? (e.kind === "room" && e.sender ? e.sender : name) : "Ja";
+  const who = e.incoming ? (e.kind === "room" && e.sender ? e.sender : name) : tr("Ja");
   const dir = e.incoming ? "in" : "out";
   return Hejka.fragment(`message-${dir}`, {
     values: { name: who, jid: "", time: peerLabel ? `${fmtDate(e.time)} ${time(e.time)}` : time(e.time),
       date: Hejka.smartDate(e.time) },
-    slots: { text: e.retracted ? "(wiadomość wycofana)" : e.body, peer: peerLabel ? h("span", { class: "msg-peer" }, peerLabel) : null },
+    slots: { text: e.retracted ? tr("(wiadomość wycofana)") : e.body, peer: peerLabel ? h("span", { class: "msg-peer" }, peerLabel) : null },
     cls: `msg ${dir}${found ? " found" : ""}`,
   });
 }
@@ -131,7 +131,7 @@ function renderEntries() {
   $("#view-head").textContent = p ? `${p.name}${view.day ? ` – ${view.day}` : ""}` : "";
   $("#messages").replaceChildren(...(p ? view.entries.map((e) => entryNode(e, p.name)) : []));
   $("#messages").scrollTop = $("#messages").scrollHeight;
-  appWindow.setTitle(p ? `Historia - ${p.name}` : "Historia").catch(() => {});
+  appWindow.setTitle(p ? tr("Historia - {name}", { name: p.name }) : tr("Historia")).catch(() => {});
   if (phone) phone.renderEntries();
 }
 
@@ -169,8 +169,9 @@ async function search() {
 function renderHits() {
   view.searching = true;
   $("#view-head").textContent = view.hits.length
-    ? `Znaleziono: ${view.hits.length}${view.hits.length >= 1000 ? " (pierwsze 1000)" : ""}`
-    : "Nie znaleziono";
+    ? view.hits.length >= 1000 ? tr("Znaleziono: {count} (pierwsze 1000)", { count: view.hits.length })
+      : tr("Znaleziono: {count}", { count: view.hits.length })
+    : tr("Nie znaleziono");
   $("#messages").replaceChildren(...view.hits.map((x, i) => entryNode(x.entry, x.name, x.name, i === view.hit)));
   const cur = $("#messages").children[view.hit];
   if (cur) cur.scrollIntoView({ block: "center" });
@@ -206,9 +207,9 @@ $("#delete").addEventListener("click", async () => {
   if (!p || !view.ready) return;
   const day = view.day; // w czasie pytania okno może przejść do innego rozmówcy
   const whole = !day || view.days.length === 1;
-  const text = whole ? `Czy na pewno usunąć całe archiwum rozmów z ${p.name}?`
-    : `Czy na pewno usunąć archiwum rozmów z ${p.name} z dnia ${day}?`;
-  if (!await confirm("Usuń", text)) return;
+  const text = whole ? tr("Czy na pewno usunąć całe archiwum rozmów z {name}?", { name: p.name })
+    : tr("Czy na pewno usunąć archiwum rozmów z {name} z dnia {day}?", { name: p.name, day });
+  if (!await confirm(tr("Usuń"), text)) return;
   try {
     await invoke("archive_delete", { account: p.account, jid: p.jid, day: whole ? null : day });
   } catch (e) {
@@ -235,7 +236,7 @@ async function selectTarget(t) {
   if (n !== asked.target) return;
   const p = peers.find((x) => x.account === t.account && x.jid === t.jid);
   if (p) (phone ? phone.open(p) : pickPeer(p));
-  else notice("Brak archiwum rozmów z tym kontaktem.");
+  else notice(tr("Brak archiwum rozmów z tym kontaktem."));
 }
 
 listen("archive-select", selectTarget);
@@ -250,10 +251,10 @@ function mobileLayout() {
   const M = Hejka.m;
   const mv = M.view();
   const peers = M.list({
-    label: "Rozmówcy",
+    label: tr("Rozmówcy"),
     row: (p) => ({ title: (p.kind === "room" ? "# " : "") + p.name, sub: `${p.jid} · ${p.count}`,
       avatar: p.kind === "room" ? null : p.jid, icon: "archive", open: () => openPeer(p) }),
-    empty: { text: "Archiwum jest puste" },
+    empty: { text: tr("Archiwum jest puste") },
   });
   const dayHead = h("h2", { class: "m-section" });
   const msgs = $("#messages"); // ta sama lista co na komputerze – renderEntries ją wypełnia
@@ -261,12 +262,12 @@ function mobileLayout() {
 
   function pickDaySheet() {
     Hejka.popup(view.days.map((d) => ({ label: d, checked: d === view.day, action: () => pickDay(d) })),
-      0, 0, { head: { name: "Wybierz dzień" } });
+      0, 0, { head: { name: tr("Wybierz dzień") } });
   }
   async function openPeer(p) {
     level = mv.push({ title: p.name, body: [dayHead, msgs],
-      actions: [{ icon: "history", label: "Wybierz dzień", run: pickDaySheet }],
-      menu: () => [{ label: "Usuń historię…", icon: "delete", danger: true, action: () => $("#delete").click() }],
+      actions: [{ icon: "history", label: tr("Wybierz dzień"), run: pickDaySheet }],
+      menu: () => [{ label: tr("Usuń historię…"), icon: "delete", danger: true, action: () => $("#delete").click() }],
       onLeave: () => { if (mv.top() !== level) level = null; } }); // po zdjęciu poziomu
     await pickPeer(p);
   }
@@ -281,8 +282,8 @@ function mobileLayout() {
       msgs.scrollTop = msgs.scrollHeight;
     },
   };
-  mv.push({ title: "Historia", body: [peers.el],
-    actions: [{ icon: "refresh", label: "Odśwież", run: () => $("#refresh").click() }] });
+  mv.push({ title: tr("Historia"), body: [peers.el],
+    actions: [{ icon: "refresh", label: tr("Odśwież"), run: () => $("#refresh").click() }] });
   phone.renderPeers();
 }
 Hejka.m.whenActive(mobileLayout);

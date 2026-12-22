@@ -14,6 +14,7 @@
 //! Granica danych: identyfikatory jak loginy ([`valid_id`]), do [`MAX_ITEMS`] pozycji, teksty
 //! przycięte; odpowiedź na inne niż trwające zapytanie – odrzucona.
 
+use hejka_core::tr;
 use std::collections::HashMap;
 
 use hejka_core::contact::clean_text;
@@ -88,7 +89,7 @@ impl Session {
                                     .map(|c| vec![(FIELD_COUNT.to_owned(), c.to_string())])
                                     .unwrap_or_default(),
                             ),
-                            _ => (format!("Pokoje sieci {}", self.cfg.name), Vec::new()),
+                            _ => (tr!("Pokoje sieci {net}", net = self.cfg.name), Vec::new()),
                         };
                     self.emit(Event::DiscoInfo {
                         jid: service,
@@ -113,7 +114,7 @@ impl Session {
                     self.emit(Event::QueryFailed {
                         jid: service,
                         query,
-                        reason: "Ta sieć nie ma tej usługi".into(),
+                        reason: tr!("Ta sieć nie ma tej usługi"),
                     });
                     None
                 }
@@ -177,7 +178,7 @@ impl Session {
                 self.emit(Event::QueryFailed {
                     jid: service,
                     query: Query::DiscoItems,
-                    reason: "Za długa lista pokoi".into(),
+                    reason: tr!("Za długa lista pokoi"),
                 });
                 return Err(format!("„items”: najwyżej {MAX_ITEMS}"));
             }
@@ -185,7 +186,7 @@ impl Session {
                 self.emit(Event::QueryFailed {
                     jid: service,
                     query: Query::DiscoItems,
-                    reason: "Wtyczka nie podała listy pokoi".into(),
+                    reason: tr!("Wtyczka nie podała listy pokoi"),
                 });
                 return Err("brak „items”".into());
             }

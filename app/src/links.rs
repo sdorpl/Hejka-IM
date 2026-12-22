@@ -85,14 +85,19 @@ fn parse_net_uri(
             .is_some_and(|u| u.eq_ignore_ascii_case(scheme))
     })?;
     if text.chars().count() > uri::MAX_URI {
-        return Some(Err("adres jest za długi".into()));
+        return Some(Err(tr!("adres jest za długi")));
     }
     let rest = rest.strip_prefix("//").unwrap_or(rest);
     let (login, query) = rest.split_once('?').unwrap_or((rest, ""));
     let add = match query {
         "" => false,
         "add" => true,
-        _ => return Some(Err(format!("nieznane polecenie „{query}” w adresie"))),
+        _ => {
+            return Some(Err(tr!(
+                "nieznane polecenie „{name}” w adresie",
+                name = query
+            )));
+        }
     };
     Some(p.check_login(login).map(|login| NetUri {
         plugin: id.clone(),
@@ -215,11 +220,11 @@ pub fn open_or_wait(app: &AppHandle, text: &str) {
         Err(Wait) if connecting(app) || has_auto_connect(app) => {
             *lock(&app.state::<Links>().waiting) = Some(text.to_owned());
         }
-        Err(Wait) => notice(
+        Err(Wait) => notice(app, tr!("Połącz się z serwerem, żeby otworzyć adres xmpp:")),
+        Err(Failed(e)) => notice(
             app,
-            "Połącz się z serwerem, żeby otworzyć adres xmpp:".into(),
+            tr!("Nie można otworzyć adresu xmpp: {error}", error = e),
         ),
-        Err(Failed(e)) => notice(app, format!("Nie można otworzyć adresu xmpp: {e}")),
     }
 }
 
@@ -236,7 +241,10 @@ pub fn account_online(app: &AppHandle) {
     if let Some(text) = waiting
         && let Err(Failed(e)) = open(app, &text)
     {
-        notice(app, format!("Nie można otworzyć adresu xmpp: {e}"));
+        notice(
+            app,
+            tr!("Nie można otworzyć adresu xmpp: {error}", error = e),
+        );
     }
 }
 
@@ -268,7 +276,7 @@ fn open_net(app: &AppHandle, u: NetUri) -> Result<(), OpenError> {
         .map(|a| a.id)
         .collect();
     if mine.is_empty() {
-        return Err(Failed("nie masz konta w tej sieci".into()));
+        return Err(Failed(tr!("nie masz konta w tej sieci")));
     }
     let online = {
         let net = app.state::<Net>();
@@ -378,11 +386,11 @@ fn open(app: &AppHandle, text: &str) -> Result<(), OpenError> {
 #[tauri::command]
 pub fn uri_open(app: AppHandle, uri: String) -> Result<(), String> {
     if uri.chars().count() > uri::MAX_URI || !is_address(&app, &uri) {
-        return Err("Nieprawidłowy adres".into());
+        return Err(tr!("Nieprawidłowy adres"));
     }
     match open(&app, &uri) {
         Ok(()) => Ok(()),
-        Err(Wait) => Err("Połącz się z serwerem, żeby otworzyć adres xmpp:".into()),
+        Err(Wait) => Err(tr!("Połącz się z serwerem, żeby otworzyć adres xmpp:")),
         Err(Failed(e)) => Err(e),
     }
 }
@@ -441,7 +449,13 @@ pub fn associations_set(app: AppHandle, register: bool) -> Result<Associations, 
             } else {
                 dl.unregister(scheme)
             }
-            .map_err(|e| format!("Nie udało się zmienić powiązania {scheme}: {e}"))?;
+            .map_err(|e| {
+                tr!(
+                    "Nie udało się zmienić powiązania {scheme}: {error}",
+                    scheme = scheme,
+                    error = e
+                )
+            })?;
         }
     }
     #[cfg(any(target_os = "windows", target_os = "linux"))]
@@ -451,7 +465,9 @@ pub fn associations_set(app: AppHandle, register: bool) -> Result<Associations, 
     #[cfg(not(any(target_os = "windows", target_os = "linux")))]
     {
         let _ = (app, register);
-        Err("Na tym systemie powiązanie ustawia instalator programu".into())
+        Err(tr!(
+            "Na tym systemie powiązanie ustawia instalator programu"
+        ))
     }
 }
 

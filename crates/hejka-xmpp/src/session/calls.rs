@@ -14,6 +14,7 @@
 //! bez znaków sterujących), najwięcej [`MAX_CALLS`] rozmów naraz (obce zaproszenia ponad limit –
 //! odrzucone jako „zajęty”).
 
+use hejka_core::tr;
 use std::collections::HashMap;
 use std::time::Duration;
 
@@ -210,15 +211,15 @@ impl Session {
             })
         };
         if !self.online {
-            return fail(self, "Brak połączenia z serwerem");
+            return fail(self, &tr!("Brak połączenia z serwerem"));
         }
         // Adres bez zasobu – dzwonią wszystkie urządzenia rozmówcy (XEP-0353); z zasobem – tylko wybrane.
         let Ok(target) = to.trim().parse::<Jid>() else {
-            return fail(self, "Nieprawidłowy adres rozmówcy");
+            return fail(self, &tr!("Nieprawidłowy adres rozmówcy"));
         };
         let bare = target.to_bare();
         if self.calls.map.len() >= MAX_CALLS || self.calls.map.contains_key(&call) {
-            return fail(self, "Zbyt wiele rozmów naraz");
+            return fail(self, &tr!("Zbyt wiele rozmów naraz"));
         }
         let sid = random_id();
         let mut propose = jmi("propose", &sid).append(
@@ -318,7 +319,7 @@ impl Session {
             Role::Initiator
         };
         let Some((contents, group)) = sdp::sdp_to_jingle(sdp_text, role) else {
-            return self.call_end(call, "Błąd przygotowania rozmowy (opis mediów)");
+            return self.call_end(call, &tr!("Błąd przygotowania rozmowy (opis mediów)"));
         };
         for content in &contents {
             if let (Some(name), Some(tr)) =
@@ -453,7 +454,10 @@ impl Session {
                     .get(&call)
                     .is_some_and(|c| c.stage == Stage::Session)
                 {
-                    self.call_end(call, "Błąd połączenia. Rozmowa nie mogła zostać nawiązana.");
+                    self.call_end(
+                        call,
+                        &tr!("Błąd połączenia. Rozmowa nie mogła zostać nawiązana."),
+                    );
                 }
             }
             Pending::ExtDisco(call) => self.extdisco_result(call, None),
@@ -478,7 +482,7 @@ impl Session {
                 && let Some(call) = self.calls.by_sid(&id)
                 && self.calls.map[&call].incoming
             {
-                self.call_end(call, "Odebrano na innym urządzeniu");
+                self.call_end(call, &tr!("Odebrano na innym urządzeniu"));
             }
             return true;
         }
@@ -492,7 +496,7 @@ impl Session {
                 && self.calls.map[&call].incoming
                 && from.resource().map(|r| r.as_str()) != self.resource.as_deref()
             {
-                self.call_end(call, "Odebrano na innym urządzeniu");
+                self.call_end(call, &tr!("Odebrano na innym urządzeniu"));
             }
             return true;
         }
@@ -537,7 +541,7 @@ impl Session {
                 }
                 match (name, c.incoming, c.stage) {
                     ("retract", true, Stage::Ringing | Stage::Proceeded) => {
-                        self.call_end(call, "Rozmówca wycofał zaproszenie do rozmowy.");
+                        self.call_end(call, &tr!("Rozmówca wycofał zaproszenie do rozmowy."));
                     }
                     ("proceed", false, Stage::Ringing) if from.resource().is_some() => {
                         if let Some(c) = self.calls.map.get_mut(&call) {
@@ -552,10 +556,10 @@ impl Session {
                             .is_some_and(|r| r.get_child("busy", NS_JINGLE).is_some());
                         self.call_end(
                             call,
-                            if busy {
-                                "Rozmówca jest zajęty."
+                            &if busy {
+                                tr!("Rozmówca jest zajęty.")
                             } else {
-                                "Rozmowa głosowa została odrzucona."
+                                tr!("Rozmowa głosowa została odrzucona.")
                             },
                         );
                     }
@@ -600,7 +604,7 @@ impl Session {
                     self.iq_to(true, Some(from.clone()), Pending::JingleOther, term)
                         .await;
                     if let Some(call) = known {
-                        self.call_end(call, "Rozmówca wysłał nieobsługiwany opis mediów");
+                        self.call_end(call, &tr!("Rozmówca wysłał nieobsługiwany opis mediów"));
                     }
                     return true;
                 };
@@ -677,7 +681,7 @@ impl Session {
                         self.call_hangup(call, true).await;
                         self.emit(Event::CallEnded {
                             call,
-                            reason: "Rozmówca wysłał nieobsługiwany opis mediów".into(),
+                            reason: tr!("Rozmówca wysłał nieobsługiwany opis mediów"),
                         });
                     }
                 }
@@ -708,19 +712,21 @@ impl Session {
                     .map(|r| r.name().to_owned())
                     .unwrap_or_default();
                 let text = match reason.as_str() {
-                    "success" | "" => "Rozmowa głosowa została zakończona.",
-                    "decline" => "Rozmowa głosowa została odrzucona.",
-                    "busy" => "Rozmówca jest zajęty.",
-                    "cancel" | "gone" => "Rozmówca zakończył rozmowę.",
+                    "success" | "" => tr!("Rozmowa głosowa została zakończona."),
+                    "decline" => tr!("Rozmowa głosowa została odrzucona."),
+                    "busy" => tr!("Rozmówca jest zajęty."),
+                    "cancel" | "gone" => tr!("Rozmówca zakończył rozmowę."),
                     "connectivity-error" | "failed-transport" => {
-                        "Błąd połączenia. Rozmowa głosowa nie mogła zostać nawiązana."
+                        tr!("Błąd połączenia. Rozmowa głosowa nie mogła zostać nawiązana.")
                     }
                     "failed-application"
                     | "unsupported-applications"
-                    | "incompatible-parameters" => "Rozmówca nie obsługuje tego rodzaju rozmowy.",
-                    _ => "Rozmowa głosowa została zakończona.",
+                    | "incompatible-parameters" => {
+                        tr!("Rozmówca nie obsługuje tego rodzaju rozmowy.")
+                    }
+                    _ => tr!("Rozmowa głosowa została zakończona."),
                 };
-                self.call_end(call, text);
+                self.call_end(call, &text);
             }
             // Dzwoni u rozmówcy, wyciszenie, aktywność – nic do zrobienia.
             _ => {}

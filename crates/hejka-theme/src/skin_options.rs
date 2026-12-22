@@ -4,6 +4,7 @@
 //! osobno dla każdej skórki (`settings.skin_options`), a w oknach daje atrybuty
 //! `data-hk-skin-<id>="on|off|<wybór>"`, które czyta arkusz skórki.
 
+use hejka_core::tr;
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
@@ -70,13 +71,13 @@ pub fn is_valid_id(id: &str) -> bool {
 }
 
 fn bad(msg: String) -> Error {
-    Error::Package(format!("opcje skórki: {msg}"))
+    Error::Package(tr!("opcje skórki: {msg}", msg = msg))
 }
 
 fn clean_label(raw: &str, what: &str) -> Result<String, Error> {
     let l = clean_text(raw, 80, false);
     if l.is_empty() {
-        return Err(bad(format!("{what} bez napisu")));
+        return Err(bad(tr!("{what} bez napisu", what = what)));
     }
     Ok(l)
 }
@@ -84,54 +85,70 @@ fn clean_label(raw: &str, what: &str) -> Result<String, Error> {
 /// Sprawdza opcje z opisu skórki.
 pub(crate) fn parse(raw: Vec<RawOption>) -> Result<Vec<SkinOption>, Error> {
     if raw.len() > MAX_OPTIONS {
-        return Err(bad(format!("najwięcej {MAX_OPTIONS} opcji")));
+        return Err(bad(tr!("najwięcej {max} opcji", max = MAX_OPTIONS)));
     }
     let mut out: Vec<SkinOption> = Vec::with_capacity(raw.len());
     for o in raw {
         if !is_valid_id(&o.id) {
-            return Err(bad(format!(
-                "niedozwolony identyfikator „{}” (małe litery, cyfry, -)",
-                o.id
+            return Err(bad(tr!(
+                "niedozwolony identyfikator „{id}” (małe litery, cyfry, -)",
+                id = o.id
             )));
         }
         if out.iter().any(|x| x.id == o.id) {
-            return Err(bad(format!("opcja „{}” powtórzona", o.id)));
+            return Err(bad(tr!("opcja „{id}” powtórzona", id = o.id)));
         }
-        let what = format!("opcja „{}”", o.id);
+        let what = tr!("opcja „{id}”", id = o.id);
         let label = clean_label(&o.label, &what)?;
         let (choices, default) = match o.kind {
             OptionKind::Bool => {
                 if !o.choices.is_empty() {
-                    return Err(bad(format!("{what}: pole „choices” tylko przy wyborze")));
+                    return Err(bad(tr!(
+                        "{what}: pole „choices” tylko przy wyborze",
+                        what = what
+                    )));
                 }
                 let default = match o.default {
                     None => false,
                     Some(Value::Bool(b)) => b,
                     Some(_) => {
-                        return Err(bad(format!("{what}: domyślna musi być true albo false")));
+                        return Err(bad(tr!(
+                            "{what}: domyślna musi być true albo false",
+                            what = what
+                        )));
                     }
                 };
                 (Vec::new(), if default { "on" } else { "off" }.to_owned())
             }
             OptionKind::Choice => {
                 if o.choices.len() < 2 || o.choices.len() > MAX_CHOICES {
-                    return Err(bad(format!("{what}: od 2 do {MAX_CHOICES} pozycji wyboru")));
+                    return Err(bad(tr!(
+                        "{what}: od 2 do {max} pozycji wyboru",
+                        what = what,
+                        max = MAX_CHOICES
+                    )));
                 }
                 let mut choices: Vec<(String, String)> = Vec::new();
                 for c in o.choices {
                     if !is_valid_id(&c.id) || choices.iter().any(|(id, _)| *id == c.id) {
-                        return Err(bad(format!(
-                            "{what}: niedozwolona albo powtórzona pozycja „{}”",
-                            c.id
+                        return Err(bad(tr!(
+                            "{what}: niedozwolona albo powtórzona pozycja „{id}”",
+                            what = what,
+                            id = c.id
                         )));
                     }
-                    let l = clean_label(&c.label, &format!("{what}, pozycja „{}”", c.id))?;
+                    let l = clean_label(
+                        &c.label,
+                        &tr!("{what}, pozycja „{id}”", what = what, id = c.id),
+                    )?;
                     choices.push((c.id, l));
                 }
                 let default = match o.default {
                     None => choices[0].0.clone(),
                     Some(Value::String(s)) if choices.iter().any(|(id, _)| *id == s) => s,
-                    Some(_) => return Err(bad(format!("{what}: domyślna spoza listy wyboru"))),
+                    Some(_) => {
+                        return Err(bad(tr!("{what}: domyślna spoza listy wyboru", what = what)));
+                    }
                 };
                 (choices, default)
             }
@@ -190,9 +207,9 @@ pub fn check_values(
         let o = options
             .iter()
             .find(|o| o.id == *id)
-            .ok_or_else(|| format!("skórka nie ma opcji „{id}”"))?;
+            .ok_or_else(|| tr!("skórka nie ma opcji „{id}”", id = id))?;
         o.check(v)
-            .ok_or_else(|| format!("niedozwolona wartość opcji „{}”", o.label))?;
+            .ok_or_else(|| tr!("niedozwolona wartość opcji „{option}”", option = o.label))?;
         out.insert(id.clone(), v.clone());
     }
     Ok(out)

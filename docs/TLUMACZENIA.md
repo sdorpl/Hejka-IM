@@ -17,6 +17,7 @@ to nowy klucz: stare tłumaczenie wypada przy `update` i trzeba je wpisać od no
 | Liczby w oknie | `trn(n, "{n} kontakt", "{n} kontakty", "{n} kontaktów")` |
 | Liczby w rdzeniu | `trn!(n, "{n} kontakt", "{n} kontakty", "{n} kontaktów")` |
 | Stała z tekstem w rdzeniu | `tr_mark!("…")` przy definicji, `i18n::tr(stała)` przy użyciu |
+| Stała w polu wysyłanym do okna | `tr_mark!("…")` i `#[serde(serialize_with = "hejka_core::i18n::serialize_tr")]` przy polu |
 
 - Klucz jest zawsze napisem w cudzysłowie, nie zmienną ani szablonem z `${…}` – inaczej narzędzie go nie znajdzie
   (pilnuje tego `tools/i18n.py check`).
@@ -24,6 +25,7 @@ to nowy klucz: stare tłumaczenie wypada przy `update` i trzeba je wpisać od no
 - Tłumaczymy tylko teksty programu. Nazwy kontaktów, opisy, wiadomości i komunikaty serwera zostają bez zmian.
 - Nie tłumaczymy wartości zapisywanych do plików, wysyłanych do sieci ani porównywanych w kodzie; tłumaczenie
   dopiero przy pokazaniu.
+- Nie tłumaczymy wpisów dziennika, w tym odmów niepoprawnych akcji wtyczki, które trafiają tylko tam.
 - Wynik `tr()` to zwykły tekst: wstawiamy go przez Lit albo `textContent`.
 - Sortowanie i porównywanie nazw: `localeCompare(b, I18n.language)`.
 - Wzór okna w całości na `tr()`: `app/ui/blocked.js`.
@@ -84,6 +86,8 @@ działa od następnego uruchomienia. Ustawienie z nieznanym językiem wraca do p
 
 ## Czego jeszcze nie ma
 
-- Większość tekstów w `app/ui/*.js` i rdzeniu nie przechodzi jeszcze przez `tr()` (`tools/i18n.py report`).
+- Okno „Dodatki” (`app/ui/addons.js`), wtyczki programu (`app/src/plugins.rs`) i główna część sesji wtyczki sieci
+  (`crates/hejka-wasm/src/session.rs`) nie przechodzą jeszcze przez `tr()`. `tools/i18n.py report` liczy więcej:
+  także teksty dziennika, testów, porównywane w kodzie i – w plikach JS – część tekstów już objętych.
 - Teksty w kodzie Kotlin Androida (powiadomienia usług), w szablonach skórek i w `hejka-omemo`.
 - Dodatki: wtyczka dostaje kod języka w `start.app.language`, ale API nie ma własnych katalogów tłumaczeń.

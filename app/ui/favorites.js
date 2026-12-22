@@ -14,9 +14,9 @@ function render() {
   const { html, render: draw, repeat, nothing } = Lit;
   draw(repeat(view.rooms, (_, i) => i, (r, i) => html`<li
     class=${i === view.picked ? "picked" : nothing}
-    @click=${() => pick(i)}><b>${r.name || r.room || "Nowy pokój"}</b>${r.name
+    @click=${() => pick(i)}><b>${r.name || r.room || tr("Nowy pokój")}</b>${r.name
       ? html`<span class="dim"> – ${r.room}</span>` : nothing}${r.autojoin
-      ? html`<span class="dim"> (po połączeniu)</span>` : nothing}</li>`), $("#rooms"));
+      ? html`<span class="dim"> ${tr("(po połączeniu)")}</span>` : nothing}</li>`), $("#rooms"));
   $("#remove").disabled = view.picked < 0;
   $("#edit").disabled = view.picked < 0;
 }
@@ -57,11 +57,11 @@ $("#ok").addEventListener("click", async () => {
   if (bad >= 0) {
     pick(bad);
     $("#room").focus();
-    return notice("Podaj adres pokoju w postaci nazwa@serwer");
+    return notice(tr("Podaj adres pokoju w postaci nazwa@serwer"));
   }
   try {
     const s = await invoke("settings_update", { patch: { favorite_rooms: view.rooms } });
-    if (s.favorite_rooms.length < view.rooms.length) notice("Powtórzone albo błędne wpisy zostały pominięte.");
+    if (s.favorite_rooms.length < view.rooms.length) notice(tr("Powtórzone albo błędne wpisy zostały pominięte."));
     appWindow.close();
   } catch (e) {
     notice(e);

@@ -4,6 +4,7 @@
 //! rozmiar, przestrzeń nazw wtyczki). W drugą stronę – element z sieci zamieniany na JSON z tymi
 //! samymi limitami; za duży albo za głęboki nie dociera do wtyczki.
 
+use hejka_core::tr;
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
@@ -73,14 +74,15 @@ impl Budget {
         self.nodes += 1;
         self.bytes += bytes;
         if self.nodes > MAX_XML_NODES {
-            return Err(format!(
-                "element XML: najwyżej {MAX_XML_NODES} elementów i tekstów"
+            return Err(tr!(
+                "element XML: najwyżej {max} elementów i tekstów",
+                max = MAX_XML_NODES
             ));
         }
         if self.bytes > MAX_XML_BYTES {
-            return Err(format!(
-                "element XML: najwyżej {} KiB",
-                MAX_XML_BYTES / 1024
+            return Err(tr!(
+                "element XML: najwyżej {max} KiB",
+                max = MAX_XML_BYTES / 1024
             ));
         }
         Ok(())
@@ -91,11 +93,15 @@ impl XmlElement {
     /// Element do wysłania: przestrzeń elementu głównego z `allowed` (przestrzenie wtyczki)
     /// i spoza rdzenia, reszta sprawdzona jak wyżej.
     pub fn build(&self, allowed: &[String]) -> Result<Element, String> {
-        let ns = self.ns.as_deref().ok_or("element XML: brak „ns”")?;
+        let ns = self
+            .ns
+            .as_deref()
+            .ok_or_else(|| tr!("element XML: brak „ns”"))?;
         hejka_core::xmpp_ns::check_plugin_namespace(ns)?;
         if !allowed.iter().any(|a| a == ns) {
-            return Err(format!(
-                "element XML: przestrzeń „{ns}” spoza xmpp.namespaces wtyczki"
+            return Err(tr!(
+                "element XML: przestrzeń „{ns}” spoza xmpp.namespaces wtyczki",
+                ns = ns
             ));
         }
         let mut budget = Budget { bytes: 0, nodes: 0 };
@@ -114,36 +120,37 @@ impl XmlElement {
         budget: &mut Budget,
     ) -> Result<Element, String> {
         if depth > MAX_XML_DEPTH {
-            return Err(format!(
-                "element XML: najwyżej {MAX_XML_DEPTH} poziomów zagnieżdżenia"
+            return Err(tr!(
+                "element XML: najwyżej {max} poziomów zagnieżdżenia",
+                max = MAX_XML_DEPTH
             ));
         }
         if !valid_name(&self.name) {
-            return Err("element XML: zła nazwa elementu".into());
+            return Err(tr!("element XML: zła nazwa elementu"));
         }
         let ns = self.ns.as_deref().unwrap_or(parent_ns);
         if !valid_child_ns(ns) {
-            return Err("element XML: zła przestrzeń nazw".into());
+            return Err(tr!("element XML: zła przestrzeń nazw"));
         }
         budget.take(2 * self.name.len() + ns.len() + 16)?;
         let mut el = Element::builder(&self.name, ns).build();
         for (k, v) in &self.attrs {
             if !valid_name(k) || k.starts_with("xml") {
-                return Err("element XML: zła nazwa atrybutu".into());
+                return Err(tr!("element XML: zła nazwa atrybutu"));
             }
             if !valid_text(v) {
-                return Err("element XML: znaki sterujące w atrybucie".into());
+                return Err(tr!("element XML: znaki sterujące w atrybucie"));
             }
             budget.take(k.len() + v.len() + 4)?;
             let name =
-                NcName::try_from(k.as_str()).map_err(|_| "element XML: zła nazwa atrybutu")?;
+                NcName::try_from(k.as_str()).map_err(|_| tr!("element XML: zła nazwa atrybutu"))?;
             el.set_attr(Namespace::NONE, name, v.clone());
         }
         for c in &self.children {
             match c {
                 XmlNode::Text(t) => {
                     if !valid_text(t) {
-                        return Err("element XML: znaki sterujące w tekście".into());
+                        return Err(tr!("element XML: znaki sterujące w tekście"));
                     }
                     budget.take(t.len())?;
                     el.append_text_node(t.clone());

@@ -17,6 +17,7 @@
 
 use hejka_core::contact::{self, Availability, clean_message};
 use hejka_core::room::{Affiliation, Occupant, Role};
+use hejka_core::tr;
 use hejka_xmpp::{Command, Event, NoticeKind};
 use serde_json::{Value, json};
 
@@ -170,7 +171,10 @@ impl Session {
         };
         let id = self.room_local(&room)?.to_owned();
         if !self.rooms_on() {
-            self.room_error(&room, &format!("Sieć {} nie ma konferencji", self.cfg.name));
+            self.room_error(
+                &room,
+                &tr!("Sieć {net} nie ma konferencji", net = self.cfg.name),
+            );
             return Some(None);
         }
         let joined = self.rooms.contains(&id);
@@ -185,11 +189,14 @@ impl Session {
                 Some(self.event("room-join", json!({ "room": id })))
             }
             Command::JoinRoom { .. } => {
-                self.room_error(&room, "Do tej konferencji można wrócić tylko z zaproszenia");
+                self.room_error(
+                    &room,
+                    &tr!("Do tej konferencji można wrócić tylko z zaproszenia"),
+                );
                 None
             }
             _ if !joined => {
-                self.room_error(&room, "Nie jesteś w tej konferencji");
+                self.room_error(&room, &tr!("Nie jesteś w tej konferencji"));
                 None
             }
             Command::LeaveRoom { .. } => {
@@ -250,7 +257,10 @@ impl Session {
             _ => {
                 self.room_error(
                     &room,
-                    &format!("W konferencjach sieci {} tej funkcji nie ma", self.cfg.name),
+                    &tr!(
+                        "W konferencjach sieci {net} tej funkcji nie ma",
+                        net = self.cfg.name
+                    ),
                 );
                 None
             }
@@ -260,27 +270,27 @@ impl Session {
     /// `room-create` z okna programu: `participants` – adresy kontaktów tej sieci.
     pub(super) fn room_create(&self, data: &Value) -> Result<Value, String> {
         if !self.rooms_on() {
-            return Err(format!("Sieć {} nie ma konferencji", self.cfg.name));
+            return Err(tr!("Sieć {net} nie ma konferencji", net = self.cfg.name));
         }
         let list = data
             .get("participants")
             .and_then(Value::as_array)
-            .ok_or("brak „participants”")?;
+            .ok_or_else(|| tr!("brak „participants”"))?;
         if list.is_empty() || list.len() > MAX_PARTICIPANTS {
-            return Err(format!("od 1 do {MAX_PARTICIPANTS} uczestników"));
+            return Err(tr!("od 1 do {max} uczestników", max = MAX_PARTICIPANTS));
         }
         let mut ids: Vec<&str> = Vec::new();
         for p in list {
             let id = p
                 .as_str()
                 .and_then(|j| self.local(j))
-                .ok_or("uczestnik spoza sieci konta")?;
+                .ok_or_else(|| tr!("uczestnik spoza sieci konta"))?;
             if id != self.cfg.login && !ids.contains(&id) {
                 ids.push(id);
             }
         }
         if ids.is_empty() {
-            return Err("brak uczestników".into());
+            return Err(tr!("brak uczestników"));
         }
         Ok(self.event("room-create", json!({ "participants": ids })))
     }

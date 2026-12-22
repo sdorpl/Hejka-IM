@@ -11,6 +11,7 @@
 //! komunikatów błędów ani dziennika. Odpowiedź jest obca: nagłówki tylko z listy, przycięte.
 
 use base64::Engine;
+use hejka_core::tr;
 use hejka_xmpp::http::{self, Response};
 use serde_json::{Map, Value, json};
 
@@ -103,13 +104,13 @@ fn form_body(form: &Value) -> Result<String, String> {
             .iter()
             .map(|p| match p.as_array().map(Vec::as_slice) {
                 Some([Value::String(k), v]) => Ok((k.clone(), form_value(v)?)),
-                _ => Err("„form”: lista par [nazwa, wartość]".to_owned()),
+                _ => Err(tr!("„form”: lista par [nazwa, wartość]")),
             })
             .collect::<Result<_, String>>()?,
-        _ => return Err("„form”: obiekt albo lista par".into()),
+        _ => return Err(tr!("„form”: obiekt albo lista par")),
     };
     if pairs.len() > 64 || pairs.iter().any(|(k, _)| k.is_empty() || k.len() > 64) {
-        return Err("„form”: do 64 pól, nazwy do 64 znaków".into());
+        return Err(tr!("„form”: do 64 pól, nazwy do 64 znaków"));
     }
     let body = pairs
         .iter()
@@ -117,7 +118,7 @@ fn form_body(form: &Value) -> Result<String, String> {
         .collect::<Vec<_>>()
         .join("&");
     if body.len() > MAX_BODY {
-        return Err("„form”: za duży".into());
+        return Err(tr!("„form”: za duży"));
     }
     Ok(body)
 }
@@ -127,7 +128,7 @@ fn form_value(v: &Value) -> Result<String, String> {
         Value::String(s) => Ok(s.clone()),
         Value::Number(n) => Ok(n.to_string()),
         Value::Bool(b) => Ok(b.to_string()),
-        _ => Err("„form”: wartości – tekst, liczba albo tak/nie".into()),
+        _ => Err(tr!("„form”: wartości – tekst, liczba albo tak/nie")),
     }
 }
 
@@ -149,70 +150,78 @@ impl Session {
             None | Some(Value::Null) => {}
             Some(Value::Object(m)) => {
                 if m.len() > MAX_HEADERS {
-                    return Err(format!("„headers”: najwyżej {MAX_HEADERS}"));
+                    return Err(tr!("„headers”: najwyżej {max}", max = MAX_HEADERS));
                 }
                 for (name, value) in m {
-                    let value = value.as_str().ok_or("„headers”: wartości – tekst")?;
+                    let value = value
+                        .as_str()
+                        .ok_or_else(|| tr!("„headers”: wartości – tekst"))?;
                     if !self.header_allowed(name)
                         || !http::header_value_ok(value)
                         || (name.eq_ignore_ascii_case("range") && !range_ok(value))
                     {
                         // Bez wartości w komunikacie – może to być token.
-                        return Err(format!(
-                            "niedozwolony nagłówek „{}”",
-                            contact::clean_text(name, 64)
+                        return Err(tr!(
+                            "niedozwolony nagłówek „{name}”",
+                            name = contact::clean_text(name, 64)
                         ));
                     }
                     if name.eq_ignore_ascii_case("authorization") && plain {
-                        return Err("nagłówek „Authorization” tylko po https://".into());
+                        return Err(tr!("nagłówek „Authorization” tylko po https://"));
                     }
                     if name.eq_ignore_ascii_case("content-type") && !http::content_type_ok(value) {
-                        return Err("zły „Content-Type”".into());
+                        return Err(tr!("zły „Content-Type”"));
                     }
                     headers.push((name.clone(), value.to_owned()));
                 }
             }
-            Some(_) => return Err("„headers”: obiekt { nazwa: wartość }".into()),
+            Some(_) => return Err(tr!("„headers”: obiekt { nazwa: wartość }")),
         }
         Ok(headers)
     }
 
     /// `http-request`: sprawdzenie i wysłanie w tle; wynik – zdarzenie `http-response`.
     pub(super) fn http_request(&mut self, args: &Value) -> Result<(), String> {
-        let id = u32_arg(args, "request").ok_or("brak „request”")?;
+        let id = u32_arg(args, "request").ok_or_else(|| tr!("brak „request”"))?;
         let method = args
             .get("method")
             .and_then(Value::as_str)
             .filter(|m| http::METHODS.contains(m))
-            .ok_or("„method”: GET, POST, PUT, PATCH albo DELETE")?
+            .ok_or_else(|| tr!("„method”: GET, POST, PUT, PATCH albo DELETE"))?
             .to_owned();
         let url = args
             .get("url")
             .and_then(Value::as_str)
             .filter(|u| u.len() <= http::MAX_URL)
-            .ok_or("zły „url”")?
+            .ok_or_else(|| tr!("zły „url”"))?
             .to_owned();
         let max = match args.get("max") {
             None | Some(Value::Null) => HTTP_DEFAULT,
             Some(v) => v
                 .as_u64()
                 .filter(|n| (1..=self.cfg.limits.http as u64).contains(n))
-                .ok_or_else(|| format!("„max”: od 1 do {} bajtów", self.cfg.limits.http))?
+                .ok_or_else(|| tr!("„max”: od 1 do {max} bajtów", max = self.cfg.limits.http))?
                 as usize,
         };
         // Duże odpowiedzi (`http.max_response`) leżą w pamięci w całości – najwyżej kilka naraz.
         if max > HTTP_MAX && self.http_big.len() >= MAX_BIG {
-            return Err(format!(
-                "najwięcej {MAX_BIG} pobrania ponad {HTTP_MAX} bajtów naraz"
+            return Err(tr!(
+                "najwięcej {count} pobrania ponad {max} bajtów naraz",
+                count = MAX_BIG,
+                max = HTTP_MAX
             ));
         }
         let (host, plain) = url_host(&url)?;
         if !self.cfg.http.iter().any(|p| host_matches(p, &host)) {
-            return Err(format!("serwer „{host}” nie jest na liście „http” wtyczki"));
+            return Err(tr!(
+                "serwer „{host}” nie jest na liście „http” wtyczki",
+                host = host
+            ));
         }
         if plain && !self.cfg.http_plain.iter().any(|p| host_matches(p, &host)) {
-            return Err(format!(
-                "z serwera „{host}” tylko przez https:// (bez „plain” w opisie wtyczki)"
+            return Err(tr!(
+                "z serwera „{host}” tylko przez https:// (bez „plain” w opisie wtyczki)",
+                host = host
             ));
         }
         let mut headers = self.request_headers(args, plain)?;
@@ -221,10 +230,10 @@ impl Session {
             .filter(|k| args.get(*k).is_some_and(|v| !v.is_null()))
             .collect();
         if given.len() > 1 {
-            return Err("treść: tylko jedno z „body”, „form”, „data”, „file”".into());
+            return Err(tr!("treść: tylko jedno z „body”, „form”, „data”, „file”"));
         }
         if method == "GET" && !given.is_empty() {
-            return Err("GET bez treści".into());
+            return Err(tr!("GET bez treści"));
         }
         let has_type = headers
             .iter()
@@ -232,9 +241,11 @@ impl Session {
         let body = match given.first().copied() {
             None => Body::Bytes(Vec::new()),
             Some("body") => {
-                let b = args["body"].as_str().ok_or("„body” musi być tekstem")?;
+                let b = args["body"]
+                    .as_str()
+                    .ok_or_else(|| tr!("„body” musi być tekstem"))?;
                 if b.len() > MAX_BODY {
-                    return Err(format!("„body”: najwięcej {MAX_BODY} bajtów"));
+                    return Err(tr!("„body”: najwięcej {max} bajtów", max = MAX_BODY));
                 }
                 Body::Bytes(b.as_bytes().to_vec())
             }
@@ -250,13 +261,14 @@ impl Session {
                     .filter(|d| d.len() <= MAX_BODY / 3 * 4 + 8)
                     .and_then(|d| B64.decode(d).ok())
                     .filter(|d| d.len() <= MAX_BODY)
-                    .ok_or_else(|| format!("zły „data” (base64, do {MAX_BODY} bajtów)"))?;
+                    .ok_or_else(|| tr!("zły „data” (base64, do {max} bajtów)", max = MAX_BODY))?;
                 Body::Bytes(d)
             }
             _ => {
-                let transfer = u32_arg(args, "file").ok_or("zły „file” (numer transferu)")?;
+                let transfer =
+                    u32_arg(args, "file").ok_or_else(|| tr!("zły „file” (numer transferu)"))?;
                 if !self.files_on() {
-                    return Err("„file” tylko w sieci z funkcją „files”".into());
+                    return Err(tr!("„file” tylko w sieci z funkcją „files”"));
                 }
                 let size = self.upload_file(transfer)?;
                 Body::File(transfer, size)
@@ -266,31 +278,32 @@ impl Session {
         let save = match args.get("save") {
             None | Some(Value::Null) => None,
             Some(_) => {
-                let transfer = u32_arg(args, "save").ok_or("zły „save” (numer transferu)")?;
+                let transfer =
+                    u32_arg(args, "save").ok_or_else(|| tr!("zły „save” (numer transferu)"))?;
                 if !self.files_on() {
-                    return Err("„save” tylko w sieci z funkcją „files”".into());
+                    return Err(tr!("„save” tylko w sieci z funkcją „files”"));
                 }
                 if method != "GET" {
-                    return Err("„save” tylko z GET".into());
+                    return Err(tr!("„save” tylko z GET"));
                 }
                 if !self.transfers.contains_key(&transfer) {
-                    return Err("„save”: nie ma takiego transferu".into());
+                    return Err(tr!("„save”: nie ma takiego transferu"));
                 }
                 Some(transfer)
             }
         };
         if self.http.contains(&id) {
-            return Err(format!("prośba {id} już trwa"));
+            return Err(tr!("prośba {id} już trwa", id = id));
         }
         if self.http.len() >= MAX_HTTP {
-            return Err(format!("najwięcej {MAX_HTTP} pobrań naraz"));
+            return Err(tr!("najwięcej {max} pobrań naraz", max = MAX_HTTP));
         }
         let save = match save {
             Some(transfer) => {
                 let left = self
                     .transfers
                     .get_mut(&transfer)
-                    .ok_or("„save”: nie ma takiego transferu")?
+                    .ok_or_else(|| tr!("„save”: nie ma takiego transferu"))?
                     .start_saving()?;
                 Some((transfer, left))
             }
@@ -322,7 +335,7 @@ impl Session {
             let Some(host) = host_api else {
                 self.http.retain(|r| *r != id);
                 self.saving_done(transfer, 0);
-                return Err("pliki niedostępne".into());
+                return Err(tr!("pliki niedostępne"));
             };
             tokio::spawn(async move {
                 let mut written = 0u64;
@@ -354,9 +367,9 @@ impl Session {
                     Some(h) => {
                         tokio::task::spawn_blocking(move || read_upload(h.as_ref(), transfer, size))
                             .await
-                            .unwrap_or_else(|_| Err("błąd odczytu pliku".into()))
+                            .unwrap_or_else(|_| Err(tr!("błąd odczytu pliku")))
                     }
-                    None => Err("pliki niedostępne".into()),
+                    None => Err(tr!("pliki niedostępne")),
                 },
             };
             let r = match data {
@@ -374,14 +387,14 @@ impl Session {
             .transfers
             .get(&transfer)
             .map(files::Transfer::state)
-            .ok_or("nie ma takiej wysyłki pliku")?;
+            .ok_or_else(|| tr!("nie ma takiej wysyłki pliku"))?;
         if incoming || done != 0 {
-            return Err("plik z tego transferu już jest wysyłany".into());
+            return Err(tr!("plik z tego transferu już jest wysyłany"));
         }
         if size > MAX_UPLOAD {
-            return Err(format!(
-                "plik jest za duży (najwięcej {} MiB)",
-                MAX_UPLOAD / 1024 / 1024
+            return Err(tr!(
+                "plik jest za duży (najwięcej {max} MiB)",
+                max = MAX_UPLOAD / 1024 / 1024
             ));
         }
         Ok(size)
@@ -402,7 +415,7 @@ fn read_upload(host: &dyn super::PluginHost, transfer: u32, size: u64) -> Result
         let want = (size - data.len() as u64).min(files::CHUNK as u64) as usize;
         let part = host.file_read(transfer, data.len() as u64, want)?;
         if part.is_empty() || part.len() > want {
-            return Err("plik zmienił się w trakcie wysyłania".into());
+            return Err(tr!("plik zmienił się w trakcie wysyłania"));
         }
         data.extend_from_slice(&part);
     }

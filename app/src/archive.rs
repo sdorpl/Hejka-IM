@@ -49,13 +49,13 @@ fn account(state: &AppState, id: u32) -> Result<AccountId, String> {
         .account_ids()
         .contains(&id)
         .then_some(id)
-        .ok_or_else(|| "Nie ma takiego konta".to_owned())
+        .ok_or_else(|| tr!("Nie ma takiego konta"))
 }
 
 /// Identyfikator rozmówcy z archiwum: jak w pliku indeksu, więc tylko limit i bez znaków sterujących.
 fn peer(jid: &str) -> Result<&str, String> {
     if jid.is_empty() || jid.len() > 3071 || jid.chars().any(char::is_control) {
-        return Err("Nieprawidłowy identyfikator".into());
+        return Err(tr!("Nieprawidłowy identyfikator"));
     }
     Ok(jid)
 }
@@ -63,7 +63,7 @@ fn peer(jid: &str) -> Result<&str, String> {
 fn day(day: &str) -> Result<&str, String> {
     archive::is_day(day)
         .then_some(day)
-        .ok_or_else(|| "Nieprawidłowa data".to_owned())
+        .ok_or_else(|| tr!("Nieprawidłowa data"))
 }
 
 #[tauri::command(async)]
@@ -215,7 +215,7 @@ pub async fn open_archive(
         &app,
         crate::platform::Win {
             label: "archive",
-            title: "Historia",
+            title: &tr!("Historia"),
             url: "archive.html".into(),
             size: (895.0, 523.0),
             min_size: (780.0, 500.0),

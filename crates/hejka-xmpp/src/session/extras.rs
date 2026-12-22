@@ -6,6 +6,7 @@
 //! Identyfikatory wskazywanych wiadomości to obce dane: sprawdzamy je jak stałe identyfikatory
 //! (XEP-0359), reakcje – liczbę, długość i znaki.
 
+use hejka_core::tr;
 use tokio_xmpp::jid::Jid;
 use tokio_xmpp::minidom::Element;
 use tokio_xmpp::parsers::message::{Id, Lang, Message, MessageType};
@@ -255,12 +256,12 @@ impl Session {
     /// Wysłanie wiadomości rozszerzonej (polecenie aplikacji – dane sprawdzane tutaj).
     pub(super) async fn send_extra(&mut self, to: &str, id: Option<String>, kind: Outgoing) {
         let Ok(to) = to.trim().parse::<Jid>() else {
-            return self.emit(Event::Error("Nieprawidłowy adres odbiorcy".into()));
+            return self.emit(Event::Error(tr!("Nieprawidłowy adres odbiorcy")));
         };
         if !self.online && !self.suspended {
-            return self.emit(Event::Error(
-                "Brak połączenia – wiadomość nie została wysłana".into(),
-            ));
+            return self.emit(Event::Error(tr!(
+                "Brak połączenia – wiadomość nie została wysłana"
+            )));
         }
         let valid = |t: &str| valid_stable_id(t);
         let mut payloads = Vec::new();
@@ -355,7 +356,7 @@ impl Session {
         if let Some(body) = body {
             let (body, truncated) = contact::clean_message(&body);
             if body.trim().is_empty() || truncated {
-                return self.emit(Event::Error("Pusta albo za długa wiadomość".into()));
+                return self.emit(Event::Error(tr!("Pusta albo za długa wiadomość")));
             }
             msg = msg.with_body(Lang(String::new()), body);
             if self.extras.markers {

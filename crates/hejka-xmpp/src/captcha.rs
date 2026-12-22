@@ -5,6 +5,7 @@
 use base64::Engine;
 use hejka_core::contact::clean_text;
 use hejka_core::room::{FieldMedia, Form, MAX_MEDIA_BYTES};
+use hejka_core::tr;
 use tokio_xmpp::minidom::Element;
 use tokio_xmpp::parsers::stanza_error::{DefinedCondition, StanzaError};
 
@@ -88,31 +89,35 @@ pub(crate) fn register_error(e: &StanzaError, captcha: bool) -> String {
         .unwrap_or_default();
     let lower = server.to_lowercase();
     let base = match e.defined_condition {
-        DefinedCondition::Conflict => "Wybierz inny login. Wybrany przez Ciebie jest już zajęty.",
+        DefinedCondition::Conflict => {
+            tr!("Wybierz inny login. Wybrany przez Ciebie jest już zajęty.")
+        }
         DefinedCondition::NotAcceptable
             if lower.contains("password") || lower.contains("hasł") || lower.contains("weak") =>
         {
-            "Wprowadzone hasło jest zbyt słabe."
+            tr!("Wprowadzone hasło jest zbyt słabe.")
         }
         DefinedCondition::NotAllowed | DefinedCondition::BadRequest if captcha => {
-            "Podana CAPTCHA została przepisana z błędem. Spróbuj ponownie."
+            tr!("Podana CAPTCHA została przepisana z błędem. Spróbuj ponownie.")
         }
         DefinedCondition::NotAcceptable | DefinedCondition::BadRequest => {
-            "Serwer odrzucił login bądź hasło jako niepoprawne."
+            tr!("Serwer odrzucił login bądź hasło jako niepoprawne.")
         }
         DefinedCondition::ResourceConstraint | DefinedCondition::PolicyViolation => {
-            "Zakładasz na tym serwerze zbyt wiele kont zbyt szybko. Spróbuj później."
+            tr!("Zakładasz na tym serwerze zbyt wiele kont zbyt szybko. Spróbuj później.")
         }
         DefinedCondition::NotAllowed
         | DefinedCondition::Forbidden
         | DefinedCondition::ServiceUnavailable
         | DefinedCondition::FeatureNotImplemented => {
-            "Serwer posiada wyłączony moduł rejestracji. Nowe rejestracje w tej chwili nie są możliwe."
+            tr!(
+                "Serwer posiada wyłączony moduł rejestracji. Nowe rejestracje w tej chwili nie są możliwe."
+            )
         }
-        _ => "Podczas rejestracji wynikł błąd.",
+        _ => tr!("Podczas rejestracji wynikł błąd."),
     };
     if server.is_empty() {
-        base.to_owned()
+        base
     } else {
         format!("{base} ({server})")
     }

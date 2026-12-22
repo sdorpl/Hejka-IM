@@ -6,6 +6,7 @@
 //! Pułapka (błąd w module) albo przekroczenie limitu kończy pracę instancji – stan modułu
 //! nie jest już pewny, więc wołający ją porzuca.
 
+use hejka_core::tr;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use serde_json::Value;
@@ -91,9 +92,11 @@ pub enum PluginError {
 impl std::fmt::Display for PluginError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            PluginError::Load(e) => write!(f, "nie można wczytać modułu: {e}"),
-            PluginError::Hung => f.write_str("wtyczka przestała odpowiadać (limit czasu)"),
-            PluginError::Crashed(e) => write!(f, "błąd wtyczki: {e}"),
+            PluginError::Load(e) => {
+                f.write_str(&tr!("nie można wczytać modułu: {error}", error = e))
+            }
+            PluginError::Hung => f.write_str(&tr!("wtyczka przestała odpowiadać (limit czasu)")),
+            PluginError::Crashed(e) => f.write_str(&tr!("błąd wtyczki: {error}", error = e)),
         }
     }
 }
@@ -123,31 +126,34 @@ fn host_send(mut caller: Caller<'_, Host>, ptr: i32, len: i32) -> Result<(), was
         Err(wasmi::Error::new(why))
     };
     let (Ok(ptr), Ok(len)) = (usize::try_from(ptr), usize::try_from(len)) else {
-        return fail(&mut caller, "zły wskaźnik wiadomości".into());
+        return fail(&mut caller, tr!("zły wskaźnik wiadomości"));
     };
     let (max_size, max_actions, count) = {
         let h = caller.data();
         (h.max_size, h.max_actions, h.out.len())
     };
     if len > max_size {
-        return fail(&mut caller, format!("wiadomość większa niż {max_size} B"));
+        return fail(
+            &mut caller,
+            tr!("wiadomość większa niż {max} B", max = max_size),
+        );
     }
     if count >= max_actions {
-        return fail(&mut caller, "zbyt wiele wiadomości naraz".into());
+        return fail(&mut caller, tr!("zbyt wiele wiadomości naraz"));
     }
     let Some(Extern::Memory(mem)) = caller.get_export("memory") else {
-        return fail(&mut caller, "moduł bez pamięci".into());
+        return fail(&mut caller, tr!("moduł bez pamięci"));
     };
     let mut buf = vec![0u8; len];
     if mem.read(&caller, ptr, &mut buf).is_err() {
-        return fail(&mut caller, "wiadomość poza pamięcią modułu".into());
+        return fail(&mut caller, tr!("wiadomość poza pamięcią modułu"));
     }
     match serde_json::from_slice::<Value>(&buf) {
         Ok(v) => {
             caller.data_mut().out.push(v);
             Ok(())
         }
-        Err(_) => fail(&mut caller, "wiadomość nie jest poprawnym JSON".into()),
+        Err(_) => fail(&mut caller, tr!("wiadomość nie jest poprawnym JSON")),
     }
 }
 
@@ -199,14 +205,14 @@ pub fn prepare(wasm: &[u8], limits: Limits) {
 
 fn check(wasm: &[u8], limits: Limits) -> Result<(), PluginError> {
     if wasm.len() > limits.module {
-        return Err(PluginError::Load(format!(
-            "moduł większy niż {} MiB",
-            limits.module / (1024 * 1024)
+        return Err(PluginError::Load(tr!(
+            "moduł większy niż {max} MiB",
+            max = limits.module / (1024 * 1024)
         )));
     }
     // Tylko binarny format WASM (bez tekstowego, nawet gdy `wasmi` go rozumie).
     if !wasm.starts_with(b"\0asm") {
-        return Err(PluginError::Load("to nie jest moduł WASM".into()));
+        return Err(PluginError::Load(tr!("to nie jest moduł WASM")));
     }
     Ok(())
 }
@@ -218,7 +224,7 @@ impl Instance {
         match compiled(wasm).get() {
             Some(Ok(c)) => Self::from_module(&c.engine, &c.module, limits),
             Some(Err(e)) => Err(e.clone()),
-            None => Err(PluginError::Load("moduł nieskompilowany".into())),
+            None => Err(PluginError::Load(tr!("moduł nieskompilowany"))),
         }
     }
 
@@ -250,13 +256,13 @@ impl Instance {
             .map_err(|e| PluginError::Load(e.to_string()))?;
         let memory = instance
             .get_memory(&store, "memory")
-            .ok_or_else(|| PluginError::Load("brak eksportu „memory”".into()))?;
+            .ok_or_else(|| PluginError::Load(tr!("brak eksportu „memory”")))?;
         let alloc = instance
             .get_typed_func::<i32, i32>(&store, "hejka_alloc")
-            .map_err(|_| PluginError::Load("brak funkcji „hejka_alloc(i32) -> i32”".into()))?;
+            .map_err(|_| PluginError::Load(tr!("brak funkcji „hejka_alloc(i32) -> i32”")))?;
         let message = instance
             .get_typed_func::<(i32, i32), ()>(&store, "hejka_message")
-            .map_err(|_| PluginError::Load("brak funkcji „hejka_message(i32, i32)”".into()))?;
+            .map_err(|_| PluginError::Load(tr!("brak funkcji „hejka_message(i32, i32)”")))?;
         Ok(Self {
             store,
             memory,
@@ -282,15 +288,15 @@ impl Instance {
     /// Przekazuje wiadomość programu; zwraca wiadomości wtyczki wysłane w trakcie.
     pub fn deliver(&mut self, msg: &Value) -> Result<Vec<Value>, PluginError> {
         if self.dead {
-            return Err(PluginError::Crashed("wtyczka już nie działa".into()));
+            return Err(PluginError::Crashed(tr!("wtyczka już nie działa")));
         }
         let bytes = msg.to_string().into_bytes();
         if bytes.len() > self.limits.message_size {
             // Wiadomość programu – nie wina wtyczki; nie zabija instancji.
-            return Err(PluginError::Crashed("za duża wiadomość dla wtyczki".into()));
+            return Err(PluginError::Crashed(tr!("za duża wiadomość dla wtyczki")));
         }
         let len = i32::try_from(bytes.len())
-            .map_err(|_| PluginError::Crashed("za duża wiadomość".into()))?;
+            .map_err(|_| PluginError::Crashed(tr!("za duża wiadomość")))?;
         self.store
             .set_fuel(self.limits.fuel)
             .map_err(|e| PluginError::Crashed(e.to_string()))?;
@@ -301,11 +307,11 @@ impl Instance {
         };
         let Ok(offset) = usize::try_from(ptr) else {
             self.dead = true;
-            return Err(PluginError::Crashed("zły wskaźnik bufora".into()));
+            return Err(PluginError::Crashed(tr!("zły wskaźnik bufora")));
         };
         if self.memory.write(&mut self.store, offset, &bytes).is_err() {
             self.dead = true;
-            return Err(PluginError::Crashed("bufor poza pamięcią modułu".into()));
+            return Err(PluginError::Crashed(tr!("bufor poza pamięcią modułu")));
         }
         if let Err(e) = self.message.call(&mut self.store, (ptr, len)) {
             return Err(self.fail(e));

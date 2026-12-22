@@ -25,7 +25,7 @@ listen("create-target", applyTarget);
 
 $("#create").addEventListener("submit", async (ev) => {
   ev.preventDefault();
-  if (!$("#account").value) return notice("Brak połączonego konta");
+  if (!$("#account").value) return notice(tr("Brak połączonego konta"));
   try {
     await invoke("room_create", {
       account: Number($("#account").value), name: $("#name").value, nick: $("#nick").value,
@@ -51,7 +51,7 @@ document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") appWindo
     $("#server").value = defaults.server;
     // Propozycja identyfikatora jak we wzorze: „Pokój-NNNN”.
     $("#name").value = `pokoj-${String(Math.floor(Math.random() * 10000)).padStart(4, "0")}`;
-    if (!defaults.accounts.length) notice("Połącz się z serwerem, aby utworzyć pokój.");
+    if (!defaults.accounts.length) notice(tr("Połącz się z serwerem, aby utworzyć pokój."));
     applyTarget(await invoke("room_create_target"));
   } catch (e) {
     notice(e);

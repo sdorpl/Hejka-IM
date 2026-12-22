@@ -78,7 +78,7 @@ function details() {
   const { html, render: draw } = Lit;
   const open = Hejka.openEvent();
   const copy = (f) => navigator.clipboard.writeText(f).catch(() => {});
-  draw(features.map((f) => html`<li title="Dwuklik kopiuje"
+  draw(features.map((f) => html`<li title=${tr("Dwuklik kopiuje")}
     @click=${() => { if (open === "click") copy(f); }} @dblclick=${() => { if (open === "dblclick") copy(f); }}>${f}</li>`), $("#features"));
   const has = (ns) => features.includes(ns);
   const rootInfo = view.root && view.info.get(key(view.root.jid, view.root.node));
@@ -105,8 +105,8 @@ async function query(query, jid, node) {
 async function browse(jid, node, push) {
   jid = (jid || "").trim();
   node = (node || "").trim();
-  if (!jid) return notice("Wprowadź adres serwera.");
-  if (view.account === null) return notice("Połącz się z serwerem.");
+  if (!jid) return notice(tr("Wprowadź adres serwera."));
+  if (view.account === null) return notice(tr("Połącz się z serwerem."));
   $("#address").value = jid;
   $("#node").value = node;
   if (push) {
@@ -119,7 +119,7 @@ async function browse(jid, node, push) {
   view.info = new Map();
   view.picked = key(jid, node);
   render();
-  status("Pobieranie…");
+  status(tr("Pobieranie…"));
   try {
     await query("disco_info", jid, node);
     await query("disco_items", jid, node);
@@ -140,13 +140,13 @@ listen("service-event", async (p) => {
     if (!conference) {
       for (const it of p.items.slice(0, 100)) query("disco_info", it.jid, it.node).catch(() => {});
     }
-    status(`Usług: ${p.items.length}`);
+    status(tr("Usług: {count}", { count: p.items.length }));
   } else if (p.type === "disco_info") {
     view.info.set(key(p.jid, p.node), { identities: p.identities, features: p.features });
     render();
   } else if (p.type === "failed" && (p.query === "disco_items" || p.query === "disco_info")) {
     if (p.jid === view.root.jid) {
-      status(`Błąd: ${p.reason}`);
+      status(tr("Błąd: {reason}", { reason: p.reason }));
     } else {
       view.info.set(key(p.jid, null), { identities: [], features: [] });
     }
@@ -192,7 +192,7 @@ $("#add").addEventListener("click", async () => {
   if (!e) return;
   try {
     await invoke("contact_add", { account: view.account, jid: e.jid, name: e.name || null, group: null });
-    notice("Kontakt został dodany do listy kontaktów.");
+    notice(tr("Kontakt został dodany do listy kontaktów."));
   } catch (err) {
     notice(err);
   }
@@ -207,7 +207,7 @@ document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") appWindo
 async function start(t) {
   try {
     const accounts = await loadAccounts(t && t.account);
-    if (!accounts.length) return status("Połącz się z serwerem.");
+    if (!accounts.length) return status(tr("Połącz się z serwerem."));
     const jid = (t && t.jid) || accounts.find(([id]) => id === view.account)[1].split("@")[1];
     browse(jid, "", true);
   } catch (e) {
@@ -220,5 +220,5 @@ invoke("service_target", { window: "disco" }).then(start).catch(notice);
 
 // ------------------------------------------------------------------ układ telefonu (etap 12d R5)
 // Narzędzie zaawansowane: pasek widoku i dotychczasowa treść (adres, drzewo usług, dane, polecenia).
-Hejka.m.whenActive(() => Hejka.m.adopt({ title: "Przeglądarka usług",
-  actions: [{ icon: "refresh", label: "Odśwież", run: () => $("#refresh").click() }] }));
+Hejka.m.whenActive(() => Hejka.m.adopt({ title: tr("Przeglądarka usług"),
+  actions: [{ icon: "refresh", label: tr("Odśwież"), run: () => $("#refresh").click() }] }));

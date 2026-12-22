@@ -5,7 +5,7 @@
 
 {
   const box = $("#messages");
-  const host = node(html`<div id="msg-quick" role="toolbar" aria-label="Szybkie akcje wiadomości" hidden></div>`);
+  const host = node(html`<div id="msg-quick" role="toolbar" aria-label=${tr("Szybkie akcje wiadomości")} hidden></div>`);
   $("#middle").append(host);
   let id = null; // `data-line` wiadomości z paskiem
   let emoji = []; // stałe, dopóki pasek stoi przy tej samej wiadomości – przyciski nie uciekają spod kursora
@@ -38,12 +38,12 @@
     Lit.render(Lit.html`
       ${reacts ? Lit.html`${Lit.repeat(emoji, (r) => r, (r) => Lit.html`<button type="button"
           class=${mine.includes(r) ? "mine" : ""} aria-pressed=${mine.includes(r) ? "true" : "false"}
-          title=${mine.includes(r) ? "Wycofaj reakcję" : "Dodaj reakcję"} @click=${() => react(c, l, r)}>${r}</button>`)}
-        <button type="button" title="Inna reakcja" @click=${() => { hide(); pickReaction(c, l); }}>☺+</button>` : Lit.nothing}
-      ${edit ? Lit.html`<button type="button" data-icon="edit" title="Popraw" aria-label="Popraw"
+          title=${mine.includes(r) ? tr("Wycofaj reakcję") : tr("Dodaj reakcję")} @click=${() => react(c, l, r)}>${r}</button>`)}
+        <button type="button" title=${tr("Inna reakcja")} @click=${() => { hide(); pickReaction(c, l); }}>☺+</button>` : Lit.nothing}
+      ${edit ? Lit.html`<button type="button" data-icon="edit" title=${tr("Popraw")} aria-label=${tr("Popraw")}
         @click=${() => { hide(); startCompose(c, l, "edit"); }}></button>` : Lit.nothing}
-      ${del ? Lit.html`<button type="button" class="danger" data-icon="delete" aria-label="Wycofaj"
-        title="Wycofaj (z klawiszem Shift – bez pytania)"
+      ${del ? Lit.html`<button type="button" class="danger" data-icon="delete" aria-label=${tr("Wycofaj")}
+        title=${tr("Wycofaj (z klawiszem Shift – bez pytania)")}
         @click=${(ev) => { hide(); retractLine(c, l, ev.shiftKey); }}></button>` : Lit.nothing}`, host);
     host.hidden = false;
     place(row);

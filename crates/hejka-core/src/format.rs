@@ -6,6 +6,7 @@
 //! ma edytora z formatowaniem: użytkownik pisze znaczniki ([`from_markup`]) – skróty klawiszowe
 //! okna je wstawiają – a program zamienia je na zakresy przed wysłaniem do sieci z `formatting`.
 
+use crate::tr;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -50,36 +51,38 @@ pub fn from_json(v: Option<&Value>, text: &str) -> Result<Vec<Span>, String> {
     let list = match v {
         None | Some(Value::Null) => return Ok(Vec::new()),
         Some(Value::Array(a)) => a,
-        Some(_) => return Err("„styles” – lista zakresów".into()),
+        Some(_) => return Err(tr!("„styles” – lista zakresów")),
     };
     if list.len() > MAX_SPANS {
-        return Err(format!("„styles” – najwyżej {MAX_SPANS} zakresów"));
+        return Err(tr!("„styles” – najwyżej {max} zakresów", max = MAX_SPANS));
     }
     let len = u32::try_from(text.chars().count()).unwrap_or(u32::MAX);
     let mut out = Vec::with_capacity(list.len());
     for item in list {
-        let o = item.as_object().ok_or("zakres stylu – obiekt")?;
+        let o = item
+            .as_object()
+            .ok_or_else(|| tr!("zakres stylu – obiekt"))?;
         let num = |k: &str| {
             o.get(k)
                 .and_then(Value::as_u64)
                 .and_then(|n| u32::try_from(n).ok())
-                .ok_or(format!("zakres stylu: „{k}” – liczba znaków"))
+                .ok_or(tr!("zakres stylu: „{key}” – liczba znaków", key = k))
         };
         let (start, end) = (num("start")?, num("end")?);
         if start >= end {
-            return Err("zakres stylu: „start” < „end”".into());
+            return Err(tr!("zakres stylu: „start” < „end”"));
         }
         let flag = |k: &str| match o.get(k) {
             None | Some(Value::Null) => Ok(false),
             Some(Value::Bool(b)) => Ok(*b),
-            Some(_) => Err(format!("zakres stylu: „{k}” – true albo false")),
+            Some(_) => Err(tr!("zakres stylu: „{key}” – true albo false", key = k)),
         };
         let color = match o.get("color") {
             None | Some(Value::Null) => None,
             Some(Value::String(c)) => {
-                Some(valid_color(c).ok_or("zakres stylu: „color” – #rrggbb")?)
+                Some(valid_color(c).ok_or_else(|| tr!("zakres stylu: „color” – #rrggbb"))?)
             }
-            Some(_) => return Err("zakres stylu: „color” – #rrggbb".into()),
+            Some(_) => return Err(tr!("zakres stylu: „color” – #rrggbb")),
         };
         let span = Span {
             start,

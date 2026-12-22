@@ -9,6 +9,7 @@ use hejka_core::room::{
     self, Affiliation, FieldKind, FieldOption, Form, FormField, MAX_AFFILIATIONS, MAX_OCCUPANTS,
     MAX_SUBJECT, Occupant, Role,
 };
+use hejka_core::tr;
 use tokio_xmpp::jid::{BareJid, Jid};
 use tokio_xmpp::minidom::Element;
 use tokio_xmpp::minidom::rxml::xml_ncname;
@@ -95,22 +96,22 @@ fn muc_user(el: &Element) -> Option<MucUser> {
 /// Tekst błędu pokoju dla okna.
 fn error_text(e: &StanzaError) -> String {
     let base = match e.defined_condition {
-        DefinedCondition::Conflict => "Ten pseudonim jest już zajęty w pokoju",
-        DefinedCondition::NotAuthorized => "Pokój wymaga hasła albo hasło jest nieprawidłowe",
-        DefinedCondition::Forbidden => "Brak uprawnień (albo zakaz wstępu do pokoju)",
-        DefinedCondition::RegistrationRequired => "Pokój jest tylko dla członków",
-        DefinedCondition::ServiceUnavailable => "Pokój jest pełny albo niedostępny",
-        DefinedCondition::ItemNotFound => "Pokój nie istnieje albo jest zablokowany",
-        DefinedCondition::NotAllowed => "Serwer nie pozwala na tę operację",
-        DefinedCondition::JidMalformed => "Nieprawidłowy pseudonim",
-        DefinedCondition::NotAcceptable => "Pokój nie przyjął pseudonimu",
-        _ => "Pokój odmówił",
+        DefinedCondition::Conflict => tr!("Ten pseudonim jest już zajęty w pokoju"),
+        DefinedCondition::NotAuthorized => tr!("Pokój wymaga hasła albo hasło jest nieprawidłowe"),
+        DefinedCondition::Forbidden => tr!("Brak uprawnień (albo zakaz wstępu do pokoju)"),
+        DefinedCondition::RegistrationRequired => tr!("Pokój jest tylko dla członków"),
+        DefinedCondition::ServiceUnavailable => tr!("Pokój jest pełny albo niedostępny"),
+        DefinedCondition::ItemNotFound => tr!("Pokój nie istnieje albo jest zablokowany"),
+        DefinedCondition::NotAllowed => tr!("Serwer nie pozwala na tę operację"),
+        DefinedCondition::JidMalformed => tr!("Nieprawidłowy pseudonim"),
+        DefinedCondition::NotAcceptable => tr!("Pokój nie przyjął pseudonimu"),
+        _ => tr!("Pokój odmówił"),
     };
     match e.texts.values().next() {
         Some(t) if !t.trim().is_empty() => {
             format!("{base}: {}", contact::clean_text(t, 256))
         }
-        _ => base.into(),
+        _ => base,
     }
 }
 
@@ -234,9 +235,9 @@ impl Session {
         match room.trim().parse::<BareJid>() {
             Ok(j) if j.node().is_some() => Some(j),
             _ => {
-                self.emit(Event::Error(format!(
-                    "Nieprawidłowy adres pokoju: {}",
-                    contact::clean_text(room, 128)
+                self.emit(Event::Error(tr!(
+                    "Nieprawidłowy adres pokoju: {room}",
+                    room = contact::clean_text(room, 128)
                 )));
                 None
             }
@@ -341,13 +342,13 @@ impl Session {
             return;
         };
         let Some(nick) = room::clean_nick(nick) else {
-            return self.emit(Event::Error("Podaj pseudonim".into()));
+            return self.emit(Event::Error(tr!("Podaj pseudonim")));
         };
         if format!("{room}/{nick}").parse::<Jid>().is_err() {
-            return self.emit(Event::Error("Nieprawidłowy pseudonim".into()));
+            return self.emit(Event::Error(tr!("Nieprawidłowy pseudonim")));
         }
         if !self.rooms.contains_key(&room) && self.rooms.len() >= MAX_ROOMS {
-            return self.emit(Event::Error("Za dużo otwartych pokoi".into()));
+            return self.emit(Event::Error(tr!("Za dużo otwartych pokoi")));
         }
         // Ponowne wejście z innym pseudonimem to zmiana pseudonimu (XEP-0045 §7.6).
         let entry = self.rooms.entry(room.clone()).or_insert(Room {
@@ -416,7 +417,7 @@ impl Session {
     fn joined_room(&self, room: &str) -> Option<BareJid> {
         let room = self.room_jid(room)?;
         if !self.rooms.get(&room).is_some_and(|r| r.joined) {
-            self.emit(Event::Error("Nie jesteś w tym pokoju".into()));
+            self.emit(Event::Error(tr!("Nie jesteś w tym pokoju")));
             return None;
         }
         Some(room)
@@ -428,10 +429,10 @@ impl Session {
         };
         let (body, truncated) = contact::clean_message(body);
         if body.trim().is_empty() {
-            return self.emit(Event::Error("Pusta wiadomość".into()));
+            return self.emit(Event::Error(tr!("Pusta wiadomość")));
         }
         if truncated {
-            return self.emit(Event::Error("Wiadomość jest za długa".into()));
+            return self.emit(Event::Error(tr!("Wiadomość jest za długa")));
         }
         let mut m = Message::new_with_type(MessageType::Groupchat, Some(Jid::from(room)));
         m.bodies.insert(Lang(String::new()), body);
@@ -504,7 +505,7 @@ impl Session {
             return;
         };
         let Ok(who) = jid.trim().parse::<BareJid>() else {
-            return self.emit(Event::Error("Nieprawidłowy identyfikator".into()));
+            return self.emit(Event::Error(tr!("Nieprawidłowy identyfikator")));
         };
         let item = Element::builder("item", NS_ADMIN)
             .attr(xml_ncname!("affiliation").into(), a.as_str())
@@ -537,7 +538,7 @@ impl Session {
             return;
         };
         let Ok(who) = jid.trim().parse::<BareJid>() else {
-            return self.emit(Event::Error("Nieprawidłowy identyfikator".into()));
+            return self.emit(Event::Error(tr!("Nieprawidłowy identyfikator")));
         };
         let mut invite = Element::builder("invite", NS_USER)
             .attr(xml_ncname!("to").into(), who.to_string())
@@ -562,9 +563,9 @@ impl Session {
                     .and_then(|q| q.get_child("x", tokio_xmpp::parsers::ns::DATA_FORMS))
                     .and_then(|x| DataForm::try_from(x.clone()).ok());
                 let Some(df) = df else {
-                    return self.emit(Event::Error(
-                        "Pokój przysłał błędny formularz konfiguracji".into(),
-                    ));
+                    return self.emit(Event::Error(tr!(
+                        "Pokój przysłał błędny formularz konfiguracji"
+                    )));
                 };
                 let form = form_of(df);
                 if let Some(r) = self.rooms.get_mut(&room) {
@@ -603,7 +604,7 @@ impl Session {
             Pending::Destroy(room) if self.rooms.remove(&room).is_some() => {
                 self.emit(Event::RoomLeft {
                     room: room.to_string(),
-                    reason: "Pokój został zniszczony".into(),
+                    reason: tr!("Pokój został zniszczony"),
                 });
             }
             _ => {}
@@ -613,8 +614,8 @@ impl Session {
     /// Odmowa pokoju na zapytanie IQ.
     pub(super) fn room_iq_error(&self, kind: Pending, error: &StanzaError) {
         let (room, what) = match &kind {
-            Pending::RoomConfig(r) => (r, "Nie udało się pobrać konfiguracji pokoju"),
-            Pending::RoomConfigSet(r) => (r, "Pokój nie przyjął konfiguracji"),
+            Pending::RoomConfig(r) => (r, tr!("Nie udało się pobrać konfiguracji pokoju")),
+            Pending::RoomConfigSet(r) => (r, tr!("Pokój nie przyjął konfiguracji")),
             // Lista niedostępna dla naszej przynależności – pusta, bez komunikatu.
             Pending::Affiliations(r, a) => {
                 return self.emit(Event::RoomAffiliations {
@@ -623,13 +624,13 @@ impl Session {
                     jids: Vec::new(),
                 });
             }
-            Pending::AffiliationSet(r) => (r, "Nie udało się zmienić przynależności"),
-            Pending::Destroy(r) => (r, "Nie udało się zniszczyć pokoju"),
+            Pending::AffiliationSet(r) => (r, tr!("Nie udało się zmienić przynależności")),
+            Pending::Destroy(r) => (r, tr!("Nie udało się zniszczyć pokoju")),
             _ => return,
         };
         self.emit(Event::RoomError {
             room: room.to_string(),
-            text: format!("{what} ({})", error_text(error)),
+            text: tr!("{what} ({reason})", what = what, reason = error_text(error)),
         });
     }
 
@@ -651,7 +652,7 @@ impl Session {
             let text = error
                 .as_ref()
                 .map(error_text)
-                .unwrap_or_else(|| "Pokój odmówił".into());
+                .unwrap_or_else(|| tr!("Pokój odmówił"));
             // Odmowa wejścia: zapominamy pokój, w którym jeszcze nas nie było.
             if let Some(r) = self.rooms.get(&room).filter(|r| !r.joined) {
                 let nick = r.nick.clone();
@@ -689,18 +690,18 @@ impl Session {
                 self.rooms.remove(&room);
                 let reason = if let Some(r) = user.as_ref().and_then(|u| u.destroyed.clone()) {
                     if r.is_empty() {
-                        "Pokój został zniszczony".into()
+                        tr!("Pokój został zniszczony")
                     } else {
-                        format!("Pokój został zniszczony: {r}")
+                        tr!("Pokój został zniszczony: {reason}", reason = r)
                     }
                 } else if codes.contains(&301) {
-                    "Masz zakaz wstępu do pokoju".into()
+                    tr!("Masz zakaz wstępu do pokoju")
                 } else if codes.contains(&307) {
-                    "Wyrzucono cię z pokoju".into()
+                    tr!("Wyrzucono cię z pokoju")
                 } else if codes.contains(&321) || codes.contains(&322) {
-                    "Pokój jest tylko dla członków".into()
+                    tr!("Pokój jest tylko dla członków")
                 } else if codes.contains(&332) {
-                    "Usługa pokoi została wyłączona".into()
+                    tr!("Usługa pokoi została wyłączona")
                 } else {
                     String::new()
                 };
@@ -804,7 +805,7 @@ impl Session {
                     .iter()
                     .find_map(|e| StanzaError::try_from(e.clone()).ok())
                     .map(|e| error_text(&e))
-                    .unwrap_or_else(|| "Pokój odmówił".into());
+                    .unwrap_or_else(|| tr!("Pokój odmówił"));
                 self.emit(Event::RoomError { room: room_s, text });
                 true
             }

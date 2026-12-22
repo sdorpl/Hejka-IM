@@ -4,6 +4,7 @@
 
 use hejka_core::contact::clean_text;
 use hejka_core::room::Form;
+use hejka_core::tr;
 use tokio_xmpp::jid::Jid;
 use tokio_xmpp::minidom::Element;
 use tokio_xmpp::minidom::rxml::{Namespace, xml_ncname};
@@ -118,11 +119,11 @@ impl Session {
         answer: Option<Vec<(String, Vec<String>)>>,
     ) {
         let Ok(to) = jid.trim().parse::<Jid>() else {
-            return self.emit(Event::Error("Nieprawidłowy adres".into()));
+            return self.emit(Event::Error(tr!("Nieprawidłowy adres")));
         };
         let node = node.trim();
         if node.is_empty() || node.len() > MAX_NODE || node.chars().any(char::is_control) {
-            return self.emit(Event::Error("Nieprawidłowa komenda".into()));
+            return self.emit(Event::Error(tr!("Nieprawidłowa komenda")));
         }
         let mut cmd = Element::builder("command", NODE)
             .attr(xml_ncname!("node").into(), node.to_owned())
@@ -149,7 +150,7 @@ impl Session {
             return self.emit(Event::AdHocFailed {
                 jid: jid.to_string(),
                 node,
-                reason: "usługa przysłała pustą odpowiedź".into(),
+                reason: tr!("usługa przysłała pustą odpowiedź"),
             });
         };
         let (ev, form_type) = result_of(jid.to_string(), node.clone(), &c);

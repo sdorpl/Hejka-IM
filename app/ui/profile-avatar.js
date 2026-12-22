@@ -19,7 +19,7 @@ function render() {
           ${ref((el) => { if (el && (el.dataset.avatarJid ?? null) !== (a.jid || "")) Hejka.fillAvatar(el, a.jid); })}></span>
         <span class="profile-jid">${Hejka.accountName(a.jid)}</span>
       </li>`)
-    : html`<li class="empty">Brak kont</li>`, $("#profile-list"));
+    : html`<li class="empty">${tr("Brak kont")}</li>`, $("#profile-list"));
   // Konto sieci wtyczki bez zapisu awatara (`protocol.features` bez `avatar`) – przyciski szare.
   const a = picked();
   const p = a && Hejka.protocolOf(a.jid);
@@ -46,32 +46,32 @@ function mobileLayout() {
   const mv = M.view();
   const edit = (a) => invoke("open_avatar_editor", { account: a.id }).catch((e) => M.snackbar(String(e)));
   async function drop(a) {
-    if (!(await confirm("Usuń awatar", `Usunąć awatar konta ${Hejka.accountName(a.jid)} z serwera?`, "Usuń", "Anuluj"))) return;
+    if (!(await confirm(tr("Usuń awatar"), tr("Usunąć awatar konta {jid} z serwera?", { jid: Hejka.accountName(a.jid) }), tr("Usuń"), tr("Anuluj")))) return;
     try {
       await invoke("avatar_remove", { account: a.id });
-      M.snackbar("Awatar usunięty");
+      M.snackbar(tr("Awatar usunięty"));
     } catch (e) {
       M.snackbar(String(e));
     }
   }
   const list = M.list({
-    label: "Konta",
+    label: tr("Konta"),
     row: (a) => noAvatar(a)
-      ? { title: Hejka.accountName(a.jid), sub: "Ta sieć nie pozwala zmienić awatara", avatar: a.jid, disabled: true }
-      : { title: Hejka.accountName(a.jid), sub: "Dotknij, aby zmienić", avatar: a.jid, open: () => edit(a),
+      ? { title: Hejka.accountName(a.jid), sub: tr("Ta sieć nie pozwala zmienić awatara"), avatar: a.jid, disabled: true }
+      : { title: Hejka.accountName(a.jid), sub: tr("Dotknij, aby zmienić"), avatar: a.jid, open: () => edit(a),
         head: { jid: a.jid, name: Hejka.accountName(a.jid) },
-        menu: () => [{ label: "Zmień…", icon: "edit", bold: true, action: () => edit(a) },
-          { label: "Usuń", icon: "delete", danger: true, action: () => drop(a) }] },
-    empty: { text: "Brak kont." },
+        menu: () => [{ label: tr("Zmień…"), icon: "edit", bold: true, action: () => edit(a) },
+          { label: tr("Usuń"), icon: "delete", danger: true, action: () => drop(a) }] },
+    empty: { text: tr("Brak kont.") },
   });
   function pick() {
     const can = view.accounts.filter((a) => !noAvatar(a));
     if (can.length === 1) return edit(can[0]);
-    if (!can.length) return M.snackbar("Żadne konto nie pozwala zmienić awatara");
+    if (!can.length) return M.snackbar(tr("Żadne konto nie pozwala zmienić awatara"));
     Hejka.popup(can.map((a) => ({ label: Hejka.accountName(a.jid), icon: "account", action: () => edit(a) })), 0, 0,
-      { head: { name: "Ustaw awatar dla konta" } });
+      { head: { name: tr("Ustaw awatar dla konta") } });
   }
-  mv.push({ title: "Moje awatary", body: [list.el, M.primary({ label: "Ustaw awatar…", icon: "avatar", run: pick })] });
+  mv.push({ title: tr("Moje awatary"), body: [list.el, M.primary({ label: tr("Ustaw awatar…"), icon: "avatar", run: pick })] });
   phone = { render: () => list.update(view.accounts) };
   phone.render();
 }
@@ -80,7 +80,7 @@ Hejka.m.whenActive(mobileLayout);
 $("#change").addEventListener("click", change);
 $("#remove").addEventListener("click", async () => {
   const a = picked();
-  if (!a || !(await confirm("Usuń awatar", `Usunąć awatar konta ${a.jid} z serwera?`))) return;
+  if (!a || !(await confirm(tr("Usuń awatar"), tr("Usunąć awatar konta {jid} z serwera?", { jid: a.jid })))) return;
   try {
     await invoke("avatar_remove", { account: a.id });
   } catch (e) {

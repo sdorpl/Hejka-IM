@@ -10,7 +10,7 @@ const appWindow = window.__TAURI__.window.getCurrentWindow();
 
 /** Napisy przycisków (nazwy z API wtyczek). */
 const LABELS = {
-  ok: "OK", cancel: "Anuluj", yes: "Tak", no: "Nie", accept: "Akceptuj", reject: "Odrzuć",
+  ok: "OK", cancel: tr("Anuluj"), yes: tr("Tak"), no: tr("Nie"), accept: tr("Akceptuj"), reject: tr("Odrzuć"),
 };
 /** Przyciski wybierane klawiszem Enter (pierwszy z tych w oknie). */
 const DEFAULTS = ["ok", "yes", "accept"];
@@ -98,12 +98,14 @@ function render() {
   const d = v.dialog;
   document.body.classList.toggle("waiting", !!d.waiting);
   document.body.classList.toggle("busy", !!d.busy);
-  $("#source").textContent = `Wtyczka „${v.plugin}”${v.jid ? ` – konto ${Hejka.accountName(v.jid)}` : ""}`;
+  $("#source").textContent = v.jid
+    ? tr("Wtyczka „{plugin}” – konto {account}", { plugin: v.plugin, account: Hejka.accountName(v.jid) })
+    : tr("Wtyczka „{plugin}”", { plugin: v.plugin });
   // Obrazek karty jest jej awatarem; bez karty – zwykły obrazek okna (np. kod do przepisania).
   Lit.render(html`${d.busy ? html`<div id="busy" class="plugin-busy"><div class="busy-wait" aria-hidden="true"></div></div>` : nothing}
     ${d.card ? cardView(d) : nothing}
     ${d.text ? html`<p class="lead plugin-text" id="text">${d.text}</p>` : nothing}
-    ${d.image && !d.card ? html`<img id="image" class="plugin-image" alt="Obrazek wtyczki" src=${imageUrl(d.image)}>` : nothing}
+    ${d.image && !d.card ? html`<img id="image" class="plugin-image" alt=${tr("Obrazek wtyczki")} src=${imageUrl(d.image)}>` : nothing}
     ${d.table ? tableView(d.table) : nothing}
     ${d.fields.length ? html`<form id="fields" class="form" novalidate @submit=${(ev) => ev.preventDefault()}>${
       repeat(d.fields, (f) => `${v.account}:${d.request}:${f.name}`, fieldView)}</form>` : nothing}`, $("#content"));
@@ -123,7 +125,7 @@ function show(v, fresh) {
     void content.offsetWidth;
     content.classList.add("enter");
   }
-  const title = d.title || `Wtyczka „${v.plugin}”`;
+  const title = d.title || tr("Wtyczka „{plugin}”", { plugin: v.plugin });
   document.title = title;
   appWindow.setTitle(title).catch(() => {});
   if (dialogLevel) dialogLevel.setTitle(title);

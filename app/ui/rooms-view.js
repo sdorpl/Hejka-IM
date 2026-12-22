@@ -95,7 +95,7 @@
     const all = view.info.sources.map((s, i) => [s, i]);
     const nets = all.filter(([s]) => s.net);
     draw(nets.length ? html`<optgroup label="Jabber">${all.filter(([s]) => !s.net).map(opt)}</optgroup>
-      <optgroup label="Sieci dodatków">${nets.map(opt)}</optgroup>` : all.map(opt), sel);
+      <optgroup label=${tr("Sieci dodatków")}>${nets.map(opt)}</optgroup>` : all.map(opt), sel);
     const i = view.info.sources.findIndex((s) => `${s.account}|${s.host}|${s.label}` === prev);
     sel.value = String(Math.max(0, i)); // Lit zostawia stare pozycje, więc wybór ustawiamy zawsze
     const online = view.info.sources.length > 0;
@@ -130,7 +130,7 @@
       if (tree.length) {
         view.tree = tree;
         stop();
-        status(`Kanały: ${tree.filter((n) => n.kind === "channel").length}`);
+        status(tr("Kanały: {count}", { count: tree.filter((n) => n.kind === "channel").length }));
         return;
       }
     }
@@ -226,8 +226,8 @@
   function noService() {
     stop();
     notice(view.source.remote
-      ? "Wybrany serwer nie ma usługi pokoi rozmów (konferencji)."
-      : "Serwer konta nie ma usługi pokoi rozmów.");
+      ? tr("Wybrany serwer nie ma usługi pokoi rozmów (konferencji).")
+      : tr("Serwer konta nie ma usługi pokoi rozmów."));
   }
 
   function serviceFound(jid) {
@@ -301,7 +301,7 @@
           .map((i) => ({ node: i.node, name: i.name || i.node, count: null }));
         view.queue = [...view.folders.map((f) => ({ jid: view.service, node: f.node })), ...view.rooms.map((r) => r.jid)];
         view.total = view.queue.length;
-        status(view.folders.length ? `Pozycji: ${view.folders.length + view.rooms.length}` : `Pokoi: ${view.rooms.length}`);
+        status(view.folders.length ? tr("Pozycji: {count}", { count: view.folders.length + view.rooms.length }) : tr("Pokoi: {count}", { count: view.rooms.length }));
         render();
         if (!view.total) return stop();
         pump();
@@ -310,11 +310,11 @@
       if (view.stage === "service" && jid === low(view.source.host) && !view.pending.has(qkey(jid))) {
         stop();
         notice(view.source.remote
-          ? `Nie udało się połączyć z serwerem ${view.source.host}, by pobrać listę pokoi rozmów (${p.reason}).`
-          : `Nie udało się pobrać listy usług serwera (${p.reason}).`);
+          ? tr("Nie udało się połączyć z serwerem {host}, by pobrać listę pokoi rozmów ({reason}).", { host: view.source.host, reason: p.reason })
+          : tr("Nie udało się pobrać listy usług serwera ({reason}).", { reason: p.reason }));
       } else if (view.stage === "rooms" && p.query === "disco_items" && jid === low(view.service) && !view.pending.size) {
         stop();
-        notice(`Nie udało się pobrać listy pokoi (${p.reason}).`);
+        notice(tr("Nie udało się pobrać listy pokoi ({reason}).", { reason: p.reason }));
       } else if (view.pending.has(qkey(jid, pn))) {
         answered(p.jid, pn);
       }
@@ -361,7 +361,7 @@
       on: { click: () => pickFolder(f), open: () => enter(f) },
       actions: { join: () => enter(f) },
     });
-    el.title = f.count == null ? f.name : `${f.name} – pozycji: ${f.count}`;
+    el.title = f.count == null ? f.name : tr("{name} – pozycji: {count}", { name: f.name, count: f.count });
     if (f.count == null) el.classList.add("rv-unknown");
     return el;
   }
@@ -377,7 +377,7 @@
     const bar = $("#rv-path");
     bar.hidden = !view.path.length;
     if (bar.hidden) return;
-    draw(html`<button type="button" class="button" title="Folder wyżej (Backspace)" @click=${up}>⬑</button>
+    draw(html`<button type="button" class="button" title=${tr("Folder wyżej (Backspace)")} @click=${up}>⬑</button>
       <span class="rv-crumbs">${view.path.map((x) => x.name).join(" › ")}</span>`, bar);
   }
 
@@ -404,17 +404,17 @@
       const el = Hejka.fragment("room", {
         values: { name: `${ICON[n.kind] || "#"} ${n.name}`, jid, occupants: "" },
         slots: { marks: [
-          n.muted ? mark("🔕", "Wyciszony", true) : null,
-          joined.has(low(jid)) ? mark("●", "Jesteś w tym kanale", true) : null,
-          n.mentions ? Hejka.node(html`<span class="rv-badge mention" title="Wzmianki">@${n.mentions}</span>`)
-            : n.unread && !n.muted ? Hejka.node(html`<span class="rv-badge" title="Nowe wiadomości">${n.unread}</span>`) : null,
+          n.muted ? mark("🔕", tr("Wyciszony"), true) : null,
+          joined.has(low(jid)) ? mark("●", tr("Jesteś w tym kanale"), true) : null,
+          n.mentions ? Hejka.node(html`<span class="rv-badge mention" title=${tr("Wzmianki")}>@${n.mentions}</span>`)
+            : n.unread && !n.muted ? Hejka.node(html`<span class="rv-badge" title=${tr("Nowe wiadomości")}>${n.unread}</span>`) : null,
         ] },
         cls: `${CLS[n.kind] || "rv-channel"}${view.picked === jid ? " picked" : ""}${n.muted ? " rv-muted" : ""}`,
         data: { jid },
         on: n.kind === "voice" ? {} : { click: () => pick(jid), open: () => join(jid) },
         actions: n.kind === "voice" ? {} : { join: () => join(jid) },
       });
-      if (!el.title) el.title = n.kind === "voice" ? `${n.name} – kanał głosowy` : n.name;
+      if (!el.title) el.title = n.kind === "voice" ? tr("{name} – kanał głosowy", { name: n.name }) : n.name;
       return el;
     };
     const branch = (n) => [row(n), ...(kids.get(n.id) || []).filter((t) => t.kind === "thread").map(row)];
@@ -443,7 +443,7 @@
     }
     draw(out, $("#rv-rooms"));
     $("#rv-path").hidden = true;
-    $("#rv-join").textContent = "Dołącz";
+    $("#rv-join").textContent = tr("Dołącz");
     $("#rv-join").disabled = !view.picked;
     $("#rv-create").disabled = true;
   }
@@ -467,11 +467,11 @@
           occupants: r.occupants == null ? (view.source && view.source.net ? "" : "?") : String(r.occupants) },
         slots: {
           marks: [
-            r.password ? mark("🔒", "Pokój chroniony hasłem") : null,
-            joined.has(low(r.jid)) ? mark("●", "Jesteś w tym pokoju", true) : null,
+            r.password ? mark("🔒", tr("Pokój chroniony hasłem")) : null,
+            joined.has(low(r.jid)) ? mark("●", tr("Jesteś w tym pokoju"), true) : null,
             // Sieć dodatku: pokoje sieci (kanały) – bez podziału na stałe i tymczasowe.
-            view.source && view.source.net ? null : r.persistent ? mark("stały", "Pokój stały", true)
-              : mark("tymcz.", "Pokój tymczasowy", true),
+            view.source && view.source.net ? null : r.persistent ? mark(tr("stały"), tr("Pokój stały"), true)
+              : mark(tr("tymcz."), tr("Pokój tymczasowy"), true),
           ],
         },
         cls: view.picked === r.jid ? "picked" : "",
@@ -484,7 +484,7 @@
       return head ? [head, el] : [el];
     })], $("#rv-rooms"));
     const folder = view.folders.find((f) => `#${f.node}` === view.picked);
-    $("#rv-join").textContent = folder ? "Otwórz" : "Dołącz";
+    $("#rv-join").textContent = folder ? tr("Otwórz") : tr("Dołącz");
     $("#rv-join").disabled = !!view.stage || !(folder || list.some((r) => r.jid === view.picked));
     // Sieć dodatku – pokoje zakłada się z kontaktów (okno rozmowy), nie z listy.
     $("#rv-create").disabled = !!view.stage || !view.service || !!(view.source && view.source.net);
@@ -527,19 +527,19 @@
     const f = view.info.filter;
     const r = ev.currentTarget.getBoundingClientRect();
     popup([
-      { label: "Filtr pokoi", sub: [
-        { label: "Wszystkie pokoje", checked: f.all, action: () => setFilter("all") },
+      { label: tr("Filtr pokoi"), sub: [
+        { label: tr("Wszystkie pokoje"), checked: f.all, action: () => setFilter("all") },
         null,
-        { label: "Własne", checked: f.own, action: () => setFilter("own") },
+        { label: tr("Własne"), checked: f.own, action: () => setFilter("own") },
         null,
-        { label: "Stałe", checked: f.persistent, action: () => setFilter("persistent") },
-        { label: "Tymczasowe", checked: f.temporary, action: () => setFilter("temporary") },
+        { label: tr("Stałe"), checked: f.persistent, action: () => setFilter("persistent") },
+        { label: tr("Tymczasowe"), checked: f.temporary, action: () => setFilter("temporary") },
         null,
-        { label: "Nie pokazuj pustych", checked: f.no_empty, action: () => setFilter("no_empty") },
+        { label: tr("Nie pokazuj pustych"), checked: f.no_empty, action: () => setFilter("no_empty") },
       ] },
-      { label: "Normalizuj nazwy", checked: f.normalize, action: () => setFilter("normalize") },
+      { label: tr("Normalizuj nazwy"), checked: f.normalize, action: () => setFilter("normalize") },
       null,
-      { label: "Edycja serwerów rozmów…", icon: "services", action: openEditor },
+      { label: tr("Edycja serwerów rozmów…"), icon: "services", action: openEditor },
     ], r.left, r.bottom + 2);
   });
 
@@ -549,8 +549,8 @@
 
   function renderServers() {
     draw(editor.servers.map((s, i) => html`<li class=${i === editor.picked ? "picked" : nothing}
-      @click=${() => pickServer(i)}><b>${s.name || "(bez nazwy)"}</b><span class="dim"> – ${s.host || "?"}</span><span
-      class="dim"> (${s.account || "dowolne konto"})</span></li>`), $("#servers"));
+      @click=${() => pickServer(i)}><b>${s.name || tr("(bez nazwy)")}</b><span class="dim"> – ${s.host || "?"}</span><span
+      class="dim"> (${s.account || tr("dowolne konto")})</span></li>`), $("#servers"));
     $("#server-remove").disabled = editor.picked < 0;
     $("#server-edit").disabled = editor.picked < 0;
   }
@@ -568,7 +568,7 @@
     try {
       const v = await invoke("chat_servers_get");
       editor.servers = v.servers.map((s) => ({ ...s }));
-      draw(html`<option value="">Dowolne konto (domyślnie)</option>${v.accounts.map((a) => html`<option value=${a}>${a}</option>`)}`,
+      draw(html`<option value="">${tr("Dowolne konto (domyślnie)")}</option>${v.accounts.map((a) => html`<option value=${a}>${a}</option>`)}`,
         $("#server-account"));
       pickServer(editor.servers.length ? 0 : -1);
       $("#servers-dialog").showModal();
@@ -623,7 +623,7 @@
     try {
       await loadSources(false);
       if (view.info.sources.length) browse();
-      else notice("Połącz się z serwerem.");
+      else notice(tr("Połącz się z serwerem."));
     } catch (e) {
       notice(e);
     }
@@ -677,25 +677,24 @@
     const BROWSE_PARTS = [".rv-top", "#rv-path", ".rv-middle", ".rv-bottom"];
     let mode = "mine";
     let browsed = false; // „Przeglądaj” już wczytane w tym pokazaniu widoku
-    const tabs = Hejka.node(html`<div id="rv-tabs" class="ev-filter" role="tablist" aria-label="Czaty">${
-      [["mine", "Moje"], ["browse", "Przeglądaj"]].map(([k, label]) => html`<button type="button" class="button" role="tab"
+    const tabs = Hejka.node(html`<div id="rv-tabs" class="ev-filter" role="tablist" aria-label=${tr("Czaty")}>${
+      [["mine", tr("Moje")], ["browse", tr("Przeglądaj")]].map(([k, label]) => html`<button type="button" class="button" role="tab"
         data-rv-tab=${k} @click=${() => setMode(k)}>${label}</button>`)}</div>`);
     const head = (text) => Hejka.node(html`<h2 class="m-section">${text}</h2>`);
-    const roomsHead = head("Pokoje");
-    const rooms = M.list({ label: "Pokoje", row: (r) => ({ title: r.name, sub: r.sub, icon: "rooms",
+    const roomsHead = head(tr("Pokoje"));
+    const rooms = M.list({ label: tr("Pokoje"), row: (r) => ({ title: r.name, sub: r.sub, icon: "rooms",
       open: () => invoke("recent_open", { account: r.account, jid: r.jid, room: true }).catch(notice),
-      menu: () => [{ label: "Opuść pokój", icon: "delete", danger: true,
+      menu: () => [{ label: tr("Opuść pokój"), icon: "delete", danger: true,
         action: () => { invoke("chat_close", { account: r.account, jid: r.jid, draft: null }); setTimeout(load, 300); } }] }) });
-    const chatsHead = head("Ostatnie rozmowy");
-    const chats = M.list({ label: "Ostatnie rozmowy", row: (c) => ({ title: c.unread ? `${c.name} (${c.unread})` : c.name,
+    const chatsHead = head(tr("Ostatnie rozmowy"));
+    const chats = M.list({ label: tr("Ostatnie rozmowy"), row: (c) => ({ title: c.unread ? `${c.name} (${c.unread})` : c.name,
       sub: c.preview || c.jid, avatar: c.kind === "room" ? null : c.jid, icon: "rooms",
       cls: c.unread ? "m-row-unread" : "",
       open: () => invoke("recent_open", { account: c.account, jid: c.jid, room: c.kind === "room" }).catch(notice),
-      menu: () => [{ label: "Usuń z ostatnich", icon: "delete",
+      menu: () => [{ label: tr("Usuń z ostatnich"), icon: "delete",
         action: () => invoke("recent_remove", { account: c.account, jid: c.jid }).catch(notice) }] }) });
-    const empty = M.list({ label: "Moje czaty", row: (r) => r, empty: { text: "Nie jesteś w żadnym pokoju i nie masz "
-      + "ostatnich rozmów. Pokoje serwera i sieci dodatków znajdziesz w „Przeglądaj”.",
-      action: { label: "Przeglądaj pokoje", run: () => setMode("browse") } } });
+    const empty = M.list({ label: tr("Moje czaty"), row: (r) => r, empty: { text: tr("Nie jesteś w żadnym pokoju i nie masz ostatnich rozmów. Pokoje serwera i sieci dodatków znajdziesz w „Przeglądaj”."),
+      action: { label: tr("Przeglądaj pokoje"), run: () => setMode("browse") } } });
     const box = Hejka.node(html`<div id="rv-mine" class="rv-mine">${roomsHead}${rooms.el}${chatsHead}${chats.el}${empty.el}</div>`);
     $("#rooms-view").prepend(tabs, box);
 

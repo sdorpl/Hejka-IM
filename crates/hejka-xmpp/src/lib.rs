@@ -23,6 +23,7 @@ pub mod testserver;
 mod transport;
 mod vcard;
 
+use hejka_core::tr;
 use std::fmt;
 use std::net::IpAddr;
 use std::time::Duration;
@@ -115,11 +116,11 @@ impl Config {
         self.jid = jid::normalize_bare(&self.jid).map_err(err)?;
         jid::check_resource(&self.resource).map_err(err)?;
         if self.password.is_empty() {
-            return Err(ConfigError("Podaj hasło konta".into()));
+            return Err(ConfigError(tr!("Podaj hasło konta")));
         }
         if let Server::Host { host, port } = &mut self.server {
             if *port == 0 {
-                return Err(ConfigError("Port musi być liczbą od 1 do 65535".into()));
+                return Err(ConfigError(tr!("Port musi być liczbą od 1 do 65535")));
             }
             *host = match host.trim().trim_matches(['[', ']']).parse::<IpAddr>() {
                 Ok(ip) => ip.to_string(),
@@ -128,7 +129,7 @@ impl Config {
         }
         if let Some(p) = &mut self.network.proxy {
             if p.port == 0 {
-                return Err(ConfigError("Podaj port serwera pośredniczącego".into()));
+                return Err(ConfigError(tr!("Podaj port serwera pośredniczącego")));
             }
             p.host = match p.host.trim().trim_matches(['[', ']']).parse::<IpAddr>() {
                 Ok(ip) => ip.to_string(),
@@ -140,10 +141,9 @@ impl Config {
             *k = (*k).clamp(Duration::from_secs(1), Duration::from_secs(600));
         }
         if self.security == Security::PlainLocal && !self.is_local_server() {
-            return Err(ConfigError(
+            return Err(ConfigError(tr!(
                 "Połączenie bez szyfrowania jest dozwolone tylko z serwerem na tym komputerze"
-                    .into(),
-            ));
+            )));
         }
         Ok(self)
     }

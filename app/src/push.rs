@@ -243,21 +243,23 @@ pub fn mode_reason(
     state: Option<&PushState>,
     connected: bool,
 ) -> (bool, String) {
-    let service = |why: &str| (false, format!("stałe połączenie – {why}"));
+    let service = |why: &str| (false, tr!("stałe połączenie – {reason}", reason = why));
     if gateway.is_empty() {
-        return service("nie podano bramki powiadomień");
+        return service(&tr!("nie podano bramki powiadomień"));
     }
     if distributor == Some(false) {
-        return service("w telefonie nie ma dystrybutora UnifiedPush (np. ntfy)");
+        return service(&tr!(
+            "w telefonie nie ma dystrybutora UnifiedPush (np. ntfy)"
+        ));
     }
     if !endpoint {
-        return service("czekanie na adres od dystrybutora UnifiedPush");
+        return service(&tr!("czekanie na adres od dystrybutora UnifiedPush"));
     }
     match state {
         Some(PushState::Enabled) => (true, "powiadomienia push (UnifiedPush)".into()),
         Some(PushState::Unsupported(why)) => service(why),
-        _ if !connected => service("konto nie jest połączone"),
-        _ => service("czekanie na odpowiedź serwera"),
+        _ if !connected => service(&tr!("konto nie jest połączone")),
+        _ => service(&tr!("czekanie na odpowiedź serwera")),
     }
 }
 

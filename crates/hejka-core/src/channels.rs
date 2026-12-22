@@ -4,6 +4,7 @@
 //! tu – granica danych: rodzaje dozwolone zdolnościami sieci (`protocol.conversation`), poprawne
 //! identyfikatory, rodzic przed dzieckiem, limity liczby węzłów i długości nazw.
 
+use crate::tr;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -78,7 +79,7 @@ fn count(v: Option<&Value>, what: &str) -> Result<u32, String> {
         Some(v) => v
             .as_u64()
             .map(|n| n.min(u64::from(MAX_COUNT)) as u32)
-            .ok_or_else(|| format!("zły „{what}”")),
+            .ok_or_else(|| tr!("zły „{what}”", what = what)),
     }
 }
 
@@ -86,27 +87,33 @@ fn count(v: Option<&Value>, what: &str) -> Result<u32, String> {
 /// dla wtyczki (cała lista odrzucona, poprzednie drzewo zostaje).
 pub fn parse(items: &Value, caps: &[String]) -> Result<Vec<Node>, String> {
     let has = |c: &str| caps.iter().any(|x| x == c);
-    let list = items.as_array().ok_or("„items” – lista węzłów")?;
+    let list = items
+        .as_array()
+        .ok_or_else(|| tr!("„items” – lista węzłów"))?;
     if list.len() > MAX_NODES {
-        return Err(format!("najwięcej {MAX_NODES} węzłów"));
+        return Err(tr!("najwięcej {max} węzłów", max = MAX_NODES));
     }
     let mut out: Vec<Node> = Vec::with_capacity(list.len());
     let mut seen = std::collections::HashMap::<String, Kind>::new();
     for (i, it) in list.iter().enumerate() {
-        let bad = |what: &str| format!("węzeł {i}: {what}");
+        let bad = |what: &str| tr!("węzeł {index}: {what}", index = i, what = what);
         let id = it
             .get("id")
             .and_then(Value::as_str)
             .filter(|s| valid_id(s))
-            .ok_or_else(|| bad("zły „id”"))?;
+            .ok_or_else(|| bad(&tr!("zły „id”")))?;
         if seen.contains_key(id) {
-            return Err(bad("powtórzony „id”"));
+            return Err(bad(&tr!("powtórzony „id”")));
         }
         let kind: Kind = it
             .get("kind")
             .cloned()
             .and_then(|k| serde_json::from_value(k).ok())
-            .ok_or_else(|| bad("„kind”: folder, space, category, channel, thread albo voice"))?;
+            .ok_or_else(|| {
+                bad(&tr!(
+                    "„kind”: folder, space, category, channel, thread albo voice"
+                ))
+            })?;
         let needs = match kind {
             Kind::Folder | Kind::Space => Some("spaces"),
             Kind::Thread => Some("threads"),
@@ -114,8 +121,9 @@ pub fn parse(items: &Value, caps: &[String]) -> Result<Vec<Node>, String> {
             Kind::Category | Kind::Channel => None,
         };
         if let Some(c) = needs.filter(|c| !has(c)) {
-            return Err(bad(&format!(
-                "rodzaj wymaga zdolności „{c}” w protocol.conversation"
+            return Err(bad(&tr!(
+                "rodzaj wymaga zdolności „{capability}” w protocol.conversation",
+                capability = c
             )));
         }
         let parent = match it.get("parent") {
@@ -123,7 +131,7 @@ pub fn parse(items: &Value, caps: &[String]) -> Result<Vec<Node>, String> {
             Some(p) => Some(
                 p.as_str()
                     .filter(|s| valid_id(s))
-                    .ok_or_else(|| bad("zły „parent”"))?
+                    .ok_or_else(|| bad(&tr!("zły „parent”")))?
                     .to_owned(),
             ),
         };
@@ -132,7 +140,7 @@ pub fn parse(items: &Value, caps: &[String]) -> Result<Vec<Node>, String> {
             Some(p) => Some(
                 *seen
                     .get(p.as_str())
-                    .ok_or_else(|| bad("„parent” musi być wcześniej na liście"))?,
+                    .ok_or_else(|| bad(&tr!("„parent” musi być wcześniej na liście")))?,
             ),
         };
         let fits = match kind {
@@ -145,19 +153,19 @@ pub fn parse(items: &Value, caps: &[String]) -> Result<Vec<Node>, String> {
             Kind::Thread => matches!(parent_kind, Some(Kind::Channel)),
         };
         if !fits {
-            return Err(bad("niedozwolony rodzic dla tego rodzaju"));
+            return Err(bad(&tr!("niedozwolony rodzic dla tego rodzaju")));
         }
         let name = clean_text(
             it.get("name").and_then(Value::as_str).unwrap_or_default(),
             MAX_NAME,
         );
         if name.is_empty() {
-            return Err(bad("pusta „name”"));
+            return Err(bad(&tr!("pusta „name”")));
         }
         let mentions = count(it.get("mentions"), "mentions")?;
         let muted = match it.get("muted") {
             None | Some(Value::Null) => false,
-            Some(v) => v.as_bool().ok_or_else(|| bad("zły „muted”"))?,
+            Some(v) => v.as_bool().ok_or_else(|| bad(&tr!("zły „muted”")))?,
         };
         seen.insert(id.to_owned(), kind);
         out.push(Node {
