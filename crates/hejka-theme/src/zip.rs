@@ -4,6 +4,7 @@
 //! różniących się wielkością liter. Obsługa metod „bez kompresji” i deflate; ZIP64
 //! i szyfrowanie – odmowa. Na podstawie AQQ-RS (`crates/aqq-theme/src/library.rs`), MIT.
 
+use hejka_core::tr;
 use std::io::Read;
 
 use crate::Error;
@@ -28,13 +29,13 @@ pub struct Entry {
 fn u16_at(b: &[u8], at: usize) -> Result<usize, Error> {
     b.get(at..at + 2)
         .map(|s| usize::from(u16::from_le_bytes([s[0], s[1]])))
-        .ok_or_else(|| Error::Package("uszkodzone archiwum ZIP".into()))
+        .ok_or_else(|| Error::Package(tr!("uszkodzone archiwum ZIP")))
 }
 
 fn u32_at(b: &[u8], at: usize) -> Result<usize, Error> {
     b.get(at..at + 4)
         .map(|s| u32::from_le_bytes([s[0], s[1], s[2], s[3]]) as usize)
-        .ok_or_else(|| Error::Package("uszkodzone archiwum ZIP".into()))
+        .ok_or_else(|| Error::Package(tr!("uszkodzone archiwum ZIP")))
 }
 
 /// Element ścieżki dozwolony w paczce: litery, cyfry, `.`, `_`, `-`, spacja; nie zaczyna się
@@ -74,27 +75,28 @@ pub fn clean_path(raw: &str) -> Option<String> {
 pub fn read(bytes: &[u8]) -> Result<Vec<Entry>, Error> {
     let bad = |m: &str| Error::Package(m.to_owned());
     if bytes.len() < 22 {
-        return Err(bad("to nie jest archiwum ZIP"));
+        return Err(bad(&tr!("to nie jest archiwum ZIP")));
     }
     // Rekord końcowy: ostatnie 22 bajty plus komentarz do 64 KiB.
     let from = bytes.len().saturating_sub(22 + 65535);
     let eocd = (from..=bytes.len() - 22)
         .rev()
         .find(|&i| &bytes[i..i + 4] == b"PK\x05\x06")
-        .ok_or_else(|| bad("to nie jest archiwum ZIP"))?;
+        .ok_or_else(|| bad(&tr!("to nie jest archiwum ZIP")))?;
     let total = u16_at(bytes, eocd + 10)?;
     let cd_size = u32_at(bytes, eocd + 12)?;
     let cd_off = u32_at(bytes, eocd + 16)?;
     if total == 0xFFFF || cd_off == 0xFFFF_FFFF {
-        return Err(bad("archiwa ZIP64 nie są obsługiwane"));
+        return Err(bad(&tr!("archiwa ZIP64 nie są obsługiwane")));
     }
     if total > MAX_ENTRIES {
-        return Err(Error::Package(format!(
-            "za dużo plików w paczce (najwięcej {MAX_ENTRIES})"
+        return Err(Error::Package(tr!(
+            "za dużo plików w paczce (najwięcej {max})",
+            max = MAX_ENTRIES
         )));
     }
     if cd_off.checked_add(cd_size).is_none_or(|end| end > eocd) {
-        return Err(bad("uszkodzony katalog archiwum ZIP"));
+        return Err(bad(&tr!("uszkodzony katalog archiwum ZIP")));
     }
 
     let mut out: Vec<Entry> = Vec::with_capacity(total);
@@ -104,7 +106,7 @@ pub fn read(bytes: &[u8]) -> Result<Vec<Entry>, Error> {
     let mut pos = cd_off;
     for _ in 0..total {
         if bytes.get(pos..pos + 4) != Some(b"PK\x01\x02") {
-            return Err(bad("uszkodzony katalog archiwum ZIP"));
+            return Err(bad(&tr!("uszkodzony katalog archiwum ZIP")));
         }
         let flags = u16_at(bytes, pos + 8)?;
         let method = u16_at(bytes, pos + 10)?;
@@ -116,9 +118,9 @@ pub fn read(bytes: &[u8]) -> Result<Vec<Entry>, Error> {
         let local = u32_at(bytes, pos + 42)?;
         let name = bytes
             .get(pos + 46..pos + 46 + name_len)
-            .ok_or_else(|| bad("uszkodzony katalog archiwum ZIP"))?;
+            .ok_or_else(|| bad(&tr!("uszkodzony katalog archiwum ZIP")))?;
         let name = std::str::from_utf8(name)
-            .map_err(|_| bad("nazwa pliku w archiwum nie jest w UTF-8"))?
+            .map_err(|_| bad(&tr!("nazwa pliku w archiwum nie jest w UTF-8")))?
             .to_owned();
         pos += 46 + name_len + extra_len + comment_len;
 
@@ -126,27 +128,32 @@ pub fn read(bytes: &[u8]) -> Result<Vec<Entry>, Error> {
             continue;
         }
         if flags & 1 != 0 {
-            return Err(bad("zaszyfrowane archiwa nie są obsługiwane"));
+            return Err(bad(&tr!("zaszyfrowane archiwa nie są obsługiwane")));
         }
-        let path = clean_path(&name)
-            .ok_or_else(|| Error::Package(format!("niedozwolona ścieżka w paczce: {name}")))?;
+        let path = clean_path(&name).ok_or_else(|| {
+            Error::Package(tr!("niedozwolona ścieżka w paczce: {name}", name = name))
+        })?;
         let lower = path.to_lowercase();
         if !seen.insert(lower) {
-            return Err(Error::Package(format!("plik {path} powtarza się w paczce")));
+            return Err(Error::Package(tr!(
+                "plik {path} powtarza się w paczce",
+                path = path
+            )));
         }
         if size > MAX_ENTRY_BYTES || comp > MAX_ENTRY_BYTES {
-            return Err(Error::Package(format!(
-                "plik {path} jest za duży (najwięcej {} MiB)",
-                MAX_ENTRY_BYTES / 1024 / 1024
+            return Err(Error::Package(tr!(
+                "plik {path} jest za duży (najwięcej {max} MiB)",
+                path = path,
+                max = MAX_ENTRY_BYTES / 1024 / 1024
             )));
         }
         if bytes.get(local..local + 4) != Some(b"PK\x03\x04") {
-            return Err(bad("uszkodzony nagłówek pliku w archiwum ZIP"));
+            return Err(bad(&tr!("uszkodzony nagłówek pliku w archiwum ZIP")));
         }
         let start = local + 30 + u16_at(bytes, local + 26)? + u16_at(bytes, local + 28)?;
         let raw = bytes
             .get(start..start + comp)
-            .ok_or_else(|| bad("obcięte dane w archiwum ZIP"))?;
+            .ok_or_else(|| bad(&tr!("obcięte dane w archiwum ZIP")))?;
         let data = match method {
             0 => raw.to_vec(),
             8 => {
@@ -154,25 +161,30 @@ pub fn read(bytes: &[u8]) -> Result<Vec<Entry>, Error> {
                 flate2::read::DeflateDecoder::new(raw)
                     .take(MAX_ENTRY_BYTES as u64 + 1)
                     .read_to_end(&mut buf)
-                    .map_err(|_| Error::Package(format!("uszkodzone dane pliku {path}")))?;
+                    .map_err(|_| {
+                        Error::Package(tr!("uszkodzone dane pliku {path}", path = path))
+                    })?;
                 buf
             }
             m => {
-                return Err(Error::Package(format!(
-                    "nieobsługiwana metoda kompresji ({m}) pliku {path}"
+                return Err(Error::Package(tr!(
+                    "nieobsługiwana metoda kompresji ({method}) pliku {path}",
+                    method = m,
+                    path = path
                 )));
             }
         };
         if data.len() > MAX_ENTRY_BYTES || data.len() != size {
-            return Err(Error::Package(format!(
-                "rozmiar pliku {path} nie zgadza się z archiwum"
+            return Err(Error::Package(tr!(
+                "rozmiar pliku {path} nie zgadza się z archiwum",
+                path = path
             )));
         }
         sum += data.len();
         if sum > MAX_TOTAL_BYTES {
-            return Err(Error::Package(format!(
-                "paczka po rozpakowaniu jest za duża (najwięcej {} MiB)",
-                MAX_TOTAL_BYTES / 1024 / 1024
+            return Err(Error::Package(tr!(
+                "paczka po rozpakowaniu jest za duża (najwięcej {max} MiB)",
+                max = MAX_TOTAL_BYTES / 1024 / 1024
             )));
         }
         out.push(Entry { path, data });

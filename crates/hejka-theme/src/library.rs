@@ -6,6 +6,7 @@
 //! jest z niego wczytywany na próbę i dopiero wtedy katalog zastępuje poprzednią wersję
 //! przez `rename`. Uszkodzona paczka nie zmienia zainstalowanego dodatku.
 
+use hejka_core::tr;
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::{Read, Write};
@@ -118,7 +119,7 @@ impl AddonInfo {
                         .into_iter()
                         .map(|h| {
                             if p.http_plain.contains(&h) {
-                                format!("{h} (także bez szyfrowania – http)")
+                                tr!("{h} (także bez szyfrowania – http)", h = h)
                             } else {
                                 h
                             }
@@ -127,8 +128,10 @@ impl AddonInfo {
                     // Własne nagłówki żądań (`plugin.headers`) – instalator pokazuje je przy
                     // hostach HTTP, którym wtyczka może je wysłać.
                     if !p.headers.is_empty() {
-                        info.http
-                            .push(format!("własne nagłówki żądań: {}", p.headers.join(", ")));
+                        info.http.push(tr!(
+                            "własne nagłówki żądań: {headers}",
+                            headers = p.headers.join(", ")
+                        ));
                     }
                     if let Some(proto) = p.protocol {
                         info.network = proto.network.iter().map(|t| t.label()).collect();
@@ -160,16 +163,17 @@ impl AddonInfo {
         Self {
             kind,
             id: "standard".into(),
-            name: "Standardowy".into(),
+            name: tr!("Standardowy"),
             version: env!("CARGO_PKG_VERSION").into(),
             author: "Hejka IM".into(),
             description: match kind {
-                Kind::Skin => "Wygląd domyślny programu: kompozycja Standard „2.6-modern” \
+                Kind::Skin => tr!(
+                    "Wygląd domyślny programu: kompozycja Standard „2.6-modern” \
                      (granatowe tło, złote akcenty, karty z gradientem; na ekranach dotykowych \
                      dymki i większe pola)."
-                    .into(),
-                Kind::Emoticons => "Emotki ze znaków Unicode.".into(),
-                Kind::Sounds => "Krótkie tony syntezowane przez program.".into(),
+                ),
+                Kind::Emoticons => tr!("Emotki ze znaków Unicode."),
+                Kind::Sounds => tr!("Krótkie tony syntezowane przez program."),
                 Kind::Plugin => String::new(),
             },
             license: "GPL-3.0-or-later".into(),
@@ -201,10 +205,10 @@ fn skin_warnings(style: &Style) -> Vec<String> {
         .take(8)
         .map(String::as_str)
         .collect();
-    vec![format!(
-        "Skórka używa części spoza kontraktu skórek ({n}: {}{}) – mogą przestać działać po aktualizacji programu.",
-        list.join(", "),
-        if n > list.len() { ", …" } else { "" }
+    vec![tr!(
+        "Skórka używa części spoza kontraktu skórek ({count}: {list}) – mogą przestać działać po aktualizacji programu.",
+        count = n,
+        list = list.join(", ") + if n > list.len() { ", …" } else { "" }
     )]
 }
 
@@ -237,9 +241,9 @@ impl Package {
     /// katalogu najwyższego poziomu (spakowany katalog dodatku).
     pub fn read(bytes: &[u8]) -> Result<Self, Error> {
         if bytes.len() > MAX_PACKAGE_BYTES {
-            return Err(Error::Package(format!(
-                "paczka jest za duża (najwięcej {} MiB)",
-                MAX_PACKAGE_BYTES / 1024 / 1024
+            return Err(Error::Package(tr!(
+                "paczka jest za duża (najwięcej {max} MiB)",
+                max = MAX_PACKAGE_BYTES / 1024 / 1024
             )));
         }
         let entries = zip::read(bytes)?;
@@ -264,7 +268,7 @@ impl Package {
         }
         let manifest = files
             .get(MANIFEST)
-            .ok_or_else(|| Error::Package(format!("w paczce nie ma pliku {MANIFEST}")))
+            .ok_or_else(|| Error::Package(tr!("w paczce nie ma pliku {file}", file = MANIFEST)))
             .and_then(|b| Manifest::parse(b))?;
         let pkg = Self { manifest, files };
         check(&pkg.manifest, &pkg)?;
@@ -355,14 +359,18 @@ impl Files for DirFiles {
 /// Dodatek w katalogu roboczym autora (narzędzia SDK) – sprawdzany jak zainstalowany.
 fn open_dir(dir: &Path, kind: Kind) -> Result<(Manifest, DirFiles), Error> {
     let files = DirFiles(dir.to_path_buf());
-    let bytes = files
-        .read(MANIFEST, MAX_MANIFEST_BYTES)
-        .ok_or_else(|| Error::Package(format!("brak pliku {MANIFEST} w {}", dir.display())))?;
+    let bytes = files.read(MANIFEST, MAX_MANIFEST_BYTES).ok_or_else(|| {
+        Error::Package(tr!(
+            "brak pliku {file} w {path}",
+            file = MANIFEST,
+            path = dir.display()
+        ))
+    })?;
     let m = Manifest::parse(&bytes)?;
     if m.kind != kind {
-        return Err(Error::Package(format!(
-            "{}: inny rodzaj dodatku",
-            dir.display()
+        return Err(Error::Package(tr!(
+            "{path}: inny rodzaj dodatku",
+            path = dir.display()
         )));
     }
     Ok((m, files))
@@ -429,12 +437,12 @@ impl Library {
         let files = DirFiles(dir);
         let bytes = files
             .read(MANIFEST, MAX_MANIFEST_BYTES)
-            .ok_or_else(|| Error::Package(format!("brak pliku {MANIFEST}")))?;
+            .ok_or_else(|| Error::Package(tr!("brak pliku {file}", file = MANIFEST)))?;
         let m = Manifest::parse(&bytes)?;
         if m.kind != kind || m.id != id {
-            return Err(Error::Package(
-                "rodzaj albo identyfikator w opisie nie zgadza się z katalogiem".into(),
-            ));
+            return Err(Error::Package(tr!(
+                "rodzaj albo identyfikator w opisie nie zgadza się z katalogiem"
+            )));
         }
         Ok((m, files))
     }
@@ -550,17 +558,18 @@ impl Library {
     pub fn install(&self, pkg: &Package) -> Result<AddonInfo, Error> {
         let m = &pkg.manifest;
         if m.id == "standard" {
-            return Err(Error::Package(
-                "identyfikator „standard” jest zarezerwowany dla dodatków wbudowanych".into(),
-            ));
+            return Err(Error::Package(tr!(
+                "identyfikator „standard” jest zarezerwowany dla dodatków wbudowanych"
+            )));
         }
         if m.kind == Kind::Skin
             && let Some(builtin) = bundled::version(&m.id)
             && bundled::is_newer(&builtin, &m.version)
         {
-            return Err(Error::Package(format!(
-                "skórka „{}” jest wbudowana w program w nowszej wersji {builtin}",
-                m.name
+            return Err(Error::Package(tr!(
+                "skórka „{name}” jest wbudowana w program w nowszej wersji {builtin}",
+                name = m.name,
+                builtin = builtin
             )));
         }
         if m.kind == Kind::Skin {
@@ -634,9 +643,7 @@ impl Library {
     /// Usuwa zainstalowany dodatek.
     pub fn remove(&self, kind: Kind, id: &str) -> Result<(), Error> {
         if id == "standard" {
-            return Err(Error::Package(
-                "dodatku wbudowanego nie można usunąć".into(),
-            ));
+            return Err(Error::Package(tr!("dodatku wbudowanego nie można usunąć")));
         }
         if !crate::is_valid_id(id) {
             return Err(Error::NotFound);
@@ -644,7 +651,7 @@ impl Library {
         let dir = self.kind_dir(kind).join(id);
         if !fs::symlink_metadata(&dir).is_ok_and(|m| m.is_dir()) {
             if kind == Kind::Skin && bundled::contains(id) {
-                return Err(Error::Package("skórki wbudowanej nie można usunąć".into()));
+                return Err(Error::Package(tr!("skórki wbudowanej nie można usunąć")));
             }
             return Err(Error::NotFound);
         }
@@ -772,7 +779,11 @@ impl Library {
         for (id, part) in &style.plugins {
             if let Ok(Some(ui)) = self.plugin_ui(id) {
                 let (_, notes) = crate::plugin_ui::style(&ui, Some(part));
-                out.extend(notes.iter().map(|n| format!("Okna wtyczki „{id}”: {n}.")));
+                out.extend(
+                    notes
+                        .iter()
+                        .map(|n| tr!("Okna wtyczki „{plugin}”: {notes}.", plugin = id, notes = n)),
+                );
             }
         }
         out

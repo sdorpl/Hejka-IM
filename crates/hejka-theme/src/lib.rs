@@ -22,6 +22,7 @@ pub mod splash;
 pub mod template;
 pub mod zip;
 
+use hejka_core::{tr, tr_mark};
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
@@ -53,9 +54,9 @@ pub enum Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Error::Package(m) => write!(f, "Nieprawidłowy dodatek: {m}"),
-            Error::Io(m) => write!(f, "Błąd zapisu dodatku: {m}"),
-            Error::NotFound => f.write_str("Nie ma takiego dodatku"),
+            Error::Package(m) => f.write_str(&tr!("Nieprawidłowy dodatek: {reason}", reason = m)),
+            Error::Io(m) => f.write_str(&tr!("Błąd zapisu dodatku: {reason}", reason = m)),
+            Error::NotFound => f.write_str(&tr!("Nie ma takiego dodatku")),
         }
     }
 }
@@ -94,10 +95,10 @@ impl Kind {
     /// Nazwa dla użytkownika.
     pub fn label(self) -> &'static str {
         match self {
-            Kind::Skin => "Skórka",
-            Kind::Emoticons => "Emotikony",
-            Kind::Sounds => "Dźwięki",
-            Kind::Plugin => "Wtyczka",
+            Kind::Skin => tr_mark!("Skórka"),
+            Kind::Emoticons => tr_mark!("Emotikony"),
+            Kind::Sounds => tr_mark!("Dźwięki"),
+            Kind::Plugin => tr_mark!("Wtyczka"),
         }
     }
 
@@ -166,26 +167,27 @@ impl Manifest {
     /// Opis z bajtów `addon.json`.
     pub fn parse(bytes: &[u8]) -> Result<Self, Error> {
         if bytes.len() > MAX_MANIFEST_BYTES {
-            return Err(Error::Package(format!("{MANIFEST} jest za duży")));
+            return Err(Error::Package(tr!("{file} jest za duży", file = MANIFEST)));
         }
         let body: serde_json::Value = serde_json::from_slice(bytes)
             .map_err(|e| Error::Package(format!("{MANIFEST}: {e}")))?;
         let raw: RawManifest = serde_json::from_value(body.clone())
             .map_err(|e| Error::Package(format!("{MANIFEST}: {e}")))?;
         if raw.format != FORMAT {
-            return Err(Error::Package(format!(
-                "nieznana wersja formatu {} (program zna wersję {FORMAT})",
-                raw.format
+            return Err(Error::Package(tr!(
+                "nieznana wersja formatu {format} (program zna wersję {known})",
+                format = raw.format,
+                known = FORMAT
             )));
         }
         if !is_valid_id(&raw.id) {
-            return Err(Error::Package(
-                "identyfikator może mieć tylko małe litery, cyfry, „-” i „_” (do 64 znaków)".into(),
-            ));
+            return Err(Error::Package(tr!(
+                "identyfikator może mieć tylko małe litery, cyfry, „-” i „_” (do 64 znaków)"
+            )));
         }
         let name = clean_text(&raw.name, 64, false);
         if name.is_empty() {
-            return Err(Error::Package("brak nazwy dodatku".into()));
+            return Err(Error::Package(tr!("brak nazwy dodatku")));
         }
         Ok(Self {
             kind: raw.kind,

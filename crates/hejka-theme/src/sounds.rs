@@ -1,6 +1,7 @@
 //! Zestawy dźwięków: plik OGG/MP3/WAV dla zdarzenia programu. Zestaw wbudowany nie ma plików –
 //! okno główne gra krótkie tony syntezowane (Web Audio).
 
+use hejka_core::{tr, tr_mark};
 use std::collections::BTreeMap;
 
 use serde::Serialize;
@@ -16,6 +17,7 @@ pub const MAX_SOUND: usize = 2 * 1024 * 1024;
 #[derive(Debug, Clone, Copy, Serialize)]
 pub struct Event {
     pub id: &'static str,
+    #[serde(serialize_with = "hejka_core::i18n::serialize_tr")]
     pub label: &'static str,
 }
 
@@ -23,55 +25,55 @@ pub struct Event {
 pub const EVENTS: &[Event] = &[
     Event {
         id: "message_first",
-        label: "Pierwsza wiadomość w rozmowie",
+        label: tr_mark!("Pierwsza wiadomość w rozmowie"),
     },
     Event {
         id: "message_in",
-        label: "Przychodząca wiadomość",
+        label: tr_mark!("Przychodząca wiadomość"),
     },
     Event {
         id: "message_out",
-        label: "Wysłana wiadomość",
+        label: tr_mark!("Wysłana wiadomość"),
     },
     Event {
         id: "room_in",
-        label: "Przychodząca wiadomość w pokoju rozmów",
+        label: tr_mark!("Przychodząca wiadomość w pokoju rozmów"),
     },
     Event {
         id: "room_out",
-        label: "Wysłana wiadomość w pokoju rozmów",
+        label: tr_mark!("Wysłana wiadomość w pokoju rozmów"),
     },
     Event {
         id: "attention",
-        label: "Rozmówca prosi o uwagę",
+        label: tr_mark!("Rozmówca prosi o uwagę"),
     },
     Event {
         id: "contact_online",
-        label: "Kontakt jest dostępny",
+        label: tr_mark!("Kontakt jest dostępny"),
     },
     Event {
         id: "auth_request",
-        label: "Prośba o autoryzację",
+        label: tr_mark!("Prośba o autoryzację"),
     },
     Event {
         id: "notification",
-        label: "Okno powiadomienia",
+        label: tr_mark!("Okno powiadomienia"),
     },
     Event {
         id: "transfer",
-        label: "Nowy transfer pliku",
+        label: tr_mark!("Nowy transfer pliku"),
     },
     Event {
         id: "transfer_end",
-        label: "Zakończony transfer pliku",
+        label: tr_mark!("Zakończony transfer pliku"),
     },
     Event {
         id: "call_in",
-        label: "Przychodząca rozmowa głosowa",
+        label: tr_mark!("Przychodząca rozmowa głosowa"),
     },
     Event {
         id: "call_end",
-        label: "Zakończona rozmowa głosowa",
+        label: tr_mark!("Zakończona rozmowa głosowa"),
     },
 ];
 
@@ -86,29 +88,35 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<BTreeMap<String, S
     let section = m
         .section("sounds")
         .cloned()
-        .ok_or_else(|| Error::Package("zestaw bez części „sounds”".into()))?;
+        .ok_or_else(|| Error::Package(tr!("zestaw bez części „sounds”")))?;
     // Katalog z plikami nazwanymi jak zdarzenia (jak `skin.sound_set`).
     if let Some(dir) = section.as_str() {
         return load_dir(files, dir);
     }
     let raw: BTreeMap<String, String> = serde_json::from_value(section)
-        .map_err(|e| Error::Package(format!("część „sounds”: {e}")))?;
+        .map_err(|e| Error::Package(tr!("część „sounds”: {error}", error = e)))?;
     if raw.is_empty() {
-        return Err(Error::Package("zestaw nie ma żadnego dźwięku".into()));
+        return Err(Error::Package(tr!("zestaw nie ma żadnego dźwięku")));
     }
     let mut out = BTreeMap::new();
     for (event, path) in raw {
         if !is_event(&event) {
-            return Err(Error::Package(format!("nieznane zdarzenie „{event}”")));
+            return Err(Error::Package(tr!(
+                "nieznane zdarzenie „{event}”",
+                event = event
+            )));
         }
-        let path = clean_path(&path)
-            .ok_or_else(|| Error::Package(format!("niedozwolona ścieżka dźwięku {path}")))?;
+        let path = clean_path(&path).ok_or_else(|| {
+            Error::Package(tr!("niedozwolona ścieżka dźwięku {path}", path = path))
+        })?;
         let mime = mime(&path)
             .filter(|m| m.starts_with("audio/"))
-            .ok_or_else(|| Error::Package(format!("{path} nie jest plikiem OGG, MP3 ani WAV")))?;
-        let data = files
-            .read(&path, MAX_SOUND)
-            .ok_or_else(|| Error::Package(format!("brak dźwięku {path} albo jest za duży")))?;
+            .ok_or_else(|| {
+                Error::Package(tr!("{path} nie jest plikiem OGG, MP3 ani WAV", path = path))
+            })?;
+        let data = files.read(&path, MAX_SOUND).ok_or_else(|| {
+            Error::Package(tr!("brak dźwięku {path} albo jest za duży", path = path))
+        })?;
         out.insert(event, data_uri(mime, &data));
     }
     Ok(out)
@@ -121,7 +129,7 @@ const EXTENSIONS: [&str; 3] = ["ogg", "mp3", "wav"];
 /// pomijane). Katalog bez żadnego dźwięku albo plik za duży – błąd.
 pub(crate) fn load_dir(files: &dyn Files, dir: &str) -> Result<BTreeMap<String, String>, Error> {
     let dir = clean_path(dir.trim_end_matches('/'))
-        .ok_or_else(|| Error::Package(format!("niedozwolony katalog dźwięków {dir}")))?;
+        .ok_or_else(|| Error::Package(tr!("niedozwolony katalog dźwięków {dir}", dir = dir)))?;
     let mut out = BTreeMap::new();
     for event in EVENTS {
         for ext in EXTENSIONS {
@@ -130,7 +138,10 @@ pub(crate) fn load_dir(files: &dyn Files, dir: &str) -> Result<BTreeMap<String, 
                 continue;
             };
             if data.len() > MAX_SOUND {
-                return Err(Error::Package(format!("dźwięk {path} jest za duży")));
+                return Err(Error::Package(tr!(
+                    "dźwięk {path} jest za duży",
+                    path = path
+                )));
             }
             let mime = mime(&path).unwrap_or("audio/ogg");
             out.insert(event.id.to_owned(), data_uri(mime, &data));
@@ -138,8 +149,9 @@ pub(crate) fn load_dir(files: &dyn Files, dir: &str) -> Result<BTreeMap<String, 
         }
     }
     if out.is_empty() {
-        return Err(Error::Package(format!(
-            "katalog dźwięków {dir} nie ma żadnego pliku <zdarzenie>.ogg, .mp3 ani .wav"
+        return Err(Error::Package(tr!(
+            "katalog dźwięków {dir} nie ma żadnego pliku <zdarzenie>.ogg, .mp3 ani .wav",
+            dir = dir
         )));
     }
     Ok(out)

@@ -11,6 +11,7 @@
 //! z listy, bez skryptów, stylów i odnośników; obrazki tylko z paczki skórki (jako `data:`);
 //! znaczniki, miejsca i akcje tylko z kontraktu (`app/ui/skin-contract.json`); limity rozmiaru.
 
+use hejka_core::tr;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
@@ -157,9 +158,10 @@ pub(crate) fn parse(
     images: &mut usize,
 ) -> Result<Node, Error> {
     if src.len() > MAX_BYTES {
-        return Err(Error::Package(format!(
-            "szablon {name} jest za duży (najwięcej {} KiB)",
-            MAX_BYTES / 1024
+        return Err(Error::Package(tr!(
+            "szablon {name} jest za duży (najwięcej {max} KiB)",
+            name = name,
+            max = MAX_BYTES / 1024
         )));
     }
     let src = src.strip_prefix('\u{feff}').unwrap_or(src);
@@ -181,8 +183,9 @@ pub(crate) fn parse(
     let root = match (elements.next(), elements.next()) {
         (Some(n @ Node::Element { .. }), None) => n,
         _ => {
-            return Err(Error::Package(format!(
-                "szablon {name}: musi mieć dokładnie jeden element główny (bez tekstu i miejsc obok)"
+            return Err(Error::Package(tr!(
+                "szablon {name}: musi mieć dokładnie jeden element główny (bez tekstu i miejsc obok)",
+                name = name
             )));
         }
     };
@@ -197,12 +200,14 @@ pub(crate) fn parse(
     for r in required {
         if !p.used.contains(r) && !p.slots.contains(r) {
             let what = if spec.slots.contains_key(r) {
-                format!("miejsca <hk-slot name=\"{r}\">")
+                tr!("miejsca {slot}", slot = format!("<hk-slot name=\"{r}\">"))
             } else {
-                format!("znacznika {{{{{r}}}}}")
+                tr!("znacznika {marker}", marker = format!("{{{{{r}}}}}"))
             };
-            return Err(Error::Package(format!(
-                "szablon {name}: brak wymaganego {what}"
+            return Err(Error::Package(tr!(
+                "szablon {name}: brak wymaganego {what}",
+                name = name,
+                what = what
             )));
         }
     }
@@ -229,7 +234,12 @@ impl<'a> Parser<'a> {
             .matches('\n')
             .count()
             + 1;
-        Error::Package(format!("szablon {}, wiersz {line}: {msg}", self.name))
+        Error::Package(tr!(
+            "szablon {name}, wiersz {line}: {error}",
+            name = self.name,
+            line = line,
+            error = msg
+        ))
     }
 
     fn rest(&self) -> &'a str {
@@ -239,7 +249,7 @@ impl<'a> Parser<'a> {
     fn count_node(&mut self) -> Result<(), Error> {
         self.nodes += 1;
         if self.nodes > MAX_NODES {
-            return Err(self.err(format!("za dużo węzłów (najwięcej {MAX_NODES})")));
+            return Err(self.err(tr!("za dużo węzłów (najwięcej {max})", max = MAX_NODES)));
         }
         Ok(())
     }
@@ -247,7 +257,10 @@ impl<'a> Parser<'a> {
     /// Węzły do znacznika zamykającego `until` (albo do końca pliku, gdy `None`).
     fn nodes(&mut self, until: Option<&str>, depth: usize) -> Result<Vec<Node>, Error> {
         if depth > MAX_DEPTH {
-            return Err(self.err(format!("za głębokie zagnieżdżenie (najwięcej {MAX_DEPTH})")));
+            return Err(self.err(tr!(
+                "za głębokie zagnieżdżenie (najwięcej {max})",
+                max = MAX_DEPTH
+            )));
         }
         let mut out = Vec::new();
         loop {
@@ -255,20 +268,20 @@ impl<'a> Parser<'a> {
             if rest.is_empty() {
                 return match until {
                     None => Ok(out),
-                    Some(tag) => Err(self.err(format!("niezamknięty element <{tag}>"))),
+                    Some(tag) => Err(self.err(tr!("niezamknięty element <{tag}>", tag = tag))),
                 };
             }
             if rest.starts_with("<!--") {
                 let end = rest
                     .find("-->")
-                    .ok_or_else(|| self.err("niezamknięty komentarz"))?;
+                    .ok_or_else(|| self.err(tr!("niezamknięty komentarz")))?;
                 self.pos += end + 3;
                 continue;
             }
             if let Some(after) = rest.strip_prefix("</") {
                 let len = after
                     .find('>')
-                    .ok_or_else(|| self.err("niezamknięty znacznik"))?;
+                    .ok_or_else(|| self.err(tr!("niezamknięty znacznik")))?;
                 let tag = after[..len].trim().to_ascii_lowercase();
                 return match until {
                     Some(t) if t == tag => {
@@ -307,10 +320,10 @@ impl<'a> Parser<'a> {
             .unwrap_or(rest.len());
         let tag = rest[..len].to_ascii_lowercase();
         if tag.is_empty() || !tag.starts_with(|c: char| c.is_ascii_alphabetic()) {
-            return Err(self.err("niedozwolony znak „<” – w tekście wpisz &lt;"));
+            return Err(self.err(tr!("niedozwolony znak „<” – w tekście wpisz &lt;")));
         }
         if tag != SLOT && !ELEMENTS.contains(&tag.as_str()) {
-            return Err(self.err(format!("niedozwolony element <{tag}>")));
+            return Err(self.err(tr!("niedozwolony element <{tag}>", tag = tag)));
         }
         self.pos = start + 1 + len;
         let (attrs, self_closing) = self.attributes()?;
@@ -318,18 +331,18 @@ impl<'a> Parser<'a> {
         if tag == SLOT {
             let name = match attrs.as_slice() {
                 [(n, v)] if n == "name" => v.clone(),
-                _ => return Err(self.err("<hk-slot> ma tylko atrybut name")),
+                _ => return Err(self.err(tr!("<hk-slot> ma tylko atrybut name"))),
             };
             if !self.spec.slots.contains_key(&name) {
-                return Err(self.err(format!("nieznane miejsce „{name}”")));
+                return Err(self.err(tr!("nieznane miejsce „{name}”", name = name)));
             }
             if !self.slots.insert(name.clone()) {
-                return Err(self.err(format!("miejsce „{name}” drugi raz")));
+                return Err(self.err(tr!("miejsce „{name}” drugi raz", name = name)));
             }
             if !self_closing {
                 let inner = self.nodes(Some(SLOT), depth + 1)?;
                 if !inner.is_empty() {
-                    return Err(self.err("<hk-slot> musi być pusty"));
+                    return Err(self.err(tr!("<hk-slot> musi być pusty")));
                 }
             }
             return Ok(Some(Node::Slot { s: name }));
@@ -341,7 +354,7 @@ impl<'a> Parser<'a> {
         }
         let c = if VOID.contains(&tag.as_str()) || self_closing {
             if self_closing && !VOID.contains(&tag.as_str()) {
-                return Err(self.err(format!("<{tag}/> – zapisz <{tag}></{tag}>")));
+                return Err(self.err(tr!("<{tag}/> – zapisz <{tag}></{tag}>", tag = tag)));
             }
             Vec::new()
         } else {
@@ -369,34 +382,39 @@ impl<'a> Parser<'a> {
                 return Ok((out, false));
             }
             if trimmed.is_empty() {
-                return Err(self.err("niezamknięty znacznik"));
+                return Err(self.err(tr!("niezamknięty znacznik")));
             }
             let len = trimmed
                 .find(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == ':'))
                 .unwrap_or(trimmed.len());
             let name = trimmed[..len].to_ascii_lowercase();
             if name.is_empty() {
-                return Err(self.err("niepoprawny atrybut"));
+                return Err(self.err(tr!("niepoprawny atrybut")));
             }
             self.pos += len;
             let rest = self.rest();
             let Some(after) = rest.trim_start().strip_prefix('=') else {
-                return Err(self.err(format!("atrybut {name} bez wartości – zapisz {name}=\"…\"")));
+                return Err(self.err(tr!(
+                    "atrybut {name} bez wartości – zapisz {name}=\"…\"",
+                    name = name
+                )));
             };
             let after = after.trim_start();
             let quote = after
                 .chars()
                 .next()
                 .filter(|q| *q == '"' || *q == '\'')
-                .ok_or_else(|| self.err(format!("wartość atrybutu {name} bez cudzysłowu")))?;
+                .ok_or_else(|| {
+                    self.err(tr!("wartość atrybutu {name} bez cudzysłowu", name = name))
+                })?;
             let body = &after[1..];
-            let end = body
-                .find(quote)
-                .ok_or_else(|| self.err(format!("niezamknięta wartość atrybutu {name}")))?;
+            let end = body.find(quote).ok_or_else(|| {
+                self.err(tr!("niezamknięta wartość atrybutu {name}", name = name))
+            })?;
             let value = body[..end].to_owned();
             self.pos = self.src.len() - body.len() + end + 1;
             if out.iter().any(|(n, _)| *n == name) {
-                return Err(self.err(format!("atrybut {name} drugi raz")));
+                return Err(self.err(tr!("atrybut {name} drugi raz", name = name)));
             }
             out.push((name, value));
         }
@@ -418,7 +436,7 @@ impl<'a> Parser<'a> {
                             .chars()
                             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == ' ')
                     {
-                        return Err(self.err(format!("niedozwolona nazwa klasy „{t}”")));
+                        return Err(self.err(tr!("niedozwolona nazwa klasy „{name}”", name = t)));
                     }
                 }
                 Ok(pieces)
@@ -430,8 +448,9 @@ impl<'a> Parser<'a> {
                         .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
                     || value.len() > 64
                 {
-                    return Err(self.err(format!(
-                        "id „{value}” – identyfikatory skórki zaczynają się od sk-"
+                    return Err(self.err(tr!(
+                        "id „{value}” – identyfikatory skórki zaczynają się od sk-",
+                        value = value
                     )));
                 }
                 plain(self, value)
@@ -439,11 +458,11 @@ impl<'a> Parser<'a> {
             "title" | "alt" | "aria-label" => self.pieces(value, at),
             "aria-hidden" => match value {
                 "true" | "false" => plain(self, value),
-                _ => Err(self.err("aria-hidden przyjmuje true albo false")),
+                _ => Err(self.err(tr!("aria-hidden przyjmuje true albo false"))),
             },
             "data-hk-action" => {
                 if !self.spec.actions.contains_key(value) {
-                    return Err(self.err(format!("nieznana akcja „{value}”")));
+                    return Err(self.err(tr!("nieznana akcja „{action}”", action = value)));
                 }
                 plain(self, value)
             }
@@ -457,7 +476,11 @@ impl<'a> Parser<'a> {
             {
                 self.pieces(value, at)
             }
-            _ => Err(self.err(format!("niedozwolony atrybut {name} w <{tag}>"))),
+            _ => Err(self.err(tr!(
+                "niedozwolony atrybut {name} w <{tag}>",
+                name = name,
+                tag = tag
+            ))),
         }
     }
 
@@ -471,20 +494,21 @@ impl<'a> Parser<'a> {
         let path = clean_path(&rel)
             .filter(|_| !value.contains(':') && !value.contains("{{"))
             .ok_or_else(|| {
-                self.err(format!(
-                    "src „{value}” – dozwolone tylko obrazki z paczki skórki"
+                self.err(tr!(
+                    "src „{value}” – dozwolone tylko obrazki z paczki skórki",
+                    value = value
                 ))
             })?;
         let mime = mime(&path)
             .filter(|m| m.starts_with("image/"))
-            .ok_or_else(|| self.err(format!("{path} nie jest obrazkiem")))?;
+            .ok_or_else(|| self.err(tr!("{path} nie jest obrazkiem", path = path)))?;
         let data = self
             .files
             .read(&path, MAX_IMAGE)
-            .ok_or_else(|| self.err(format!("brak obrazka {path} albo jest za duży")))?;
+            .ok_or_else(|| self.err(tr!("brak obrazka {path} albo jest za duży", path = path)))?;
         *self.images += data.len();
         if *self.images > crate::skin::MAX_IMAGES_TOTAL {
-            return Err(self.err("za dużo obrazków w skórce"));
+            return Err(self.err(tr!("za dużo obrazków w skórce")));
         }
         Ok(data_uri(mime, &data))
     }
@@ -508,16 +532,22 @@ impl<'a> Parser<'a> {
             let after = &rest[open + 2..];
             let close = after
                 .find("}}")
-                .ok_or_else(|| self.err("niezamknięty znacznik {{"))?;
+                .ok_or_else(|| self.err(tr!("niezamknięty znacznik {{")))?;
             let name = after[..close].trim();
             let known = self.spec.markers.contains_key(name)
                 || (self.spec.any_marker && hejka_core::plugin_ui::is_name(name));
             if !known {
-                return Err(self.err(format!("nieznany znacznik {{{{{name}}}}}")));
+                return Err(self.err(tr!(
+                    "nieznany znacznik {marker}",
+                    marker = format!("{{{{{name}}}}}")
+                )));
             }
             self.markers += 1;
             if self.markers > MAX_MARKERS {
-                return Err(self.err(format!("za dużo znaczników (najwięcej {MAX_MARKERS})")));
+                return Err(self.err(tr!(
+                    "za dużo znaczników (najwięcej {max})",
+                    max = MAX_MARKERS
+                )));
             }
             self.used.insert(name.to_owned());
             out.push(Piece::Marker { m: name.to_owned() });
@@ -540,7 +570,7 @@ fn decode(s: &str) -> Result<String, String> {
         let end = after
             .find(';')
             .filter(|e| *e <= 10)
-            .ok_or("znak „&” – w tekście wpisz &amp;")?;
+            .ok_or_else(|| tr!("znak „&” – w tekście wpisz &amp;"))?;
         let ent = &after[..end];
         let ch = match ent {
             "amp" => '&',
@@ -559,7 +589,7 @@ fn decode(s: &str) -> Result<String, String> {
                 };
                 code.and_then(char::from_u32)
                     .filter(|c| !c.is_control() || *c == '\n' || *c == '\t')
-                    .ok_or_else(|| format!("nieznana encja &{ent};"))?
+                    .ok_or_else(|| tr!("nieznana encja &{entity};", entity = ent))?
             }
         };
         out.push(ch);
@@ -570,7 +600,7 @@ fn decode(s: &str) -> Result<String, String> {
         .chars()
         .any(|c| c.is_control() && c != '\n' && c != '\t' && c != '\r')
     {
-        return Err("znak sterujący w szablonie".into());
+        return Err(tr!("znak sterujący w szablonie"));
     }
     Ok(out)
 }

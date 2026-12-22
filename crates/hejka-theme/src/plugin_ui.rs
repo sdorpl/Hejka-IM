@@ -3,6 +3,7 @@
 //! najwyższym poziomie, bo starszy program odrzuca nieznane pola w `skin`). Skórka nie musi znać
 //! zainstalowanej wtyczki – z kontraktem łączy je dopiero [`style`].
 
+use hejka_core::tr;
 use std::collections::BTreeMap;
 
 use hejka_core::plugin_ui::{self as ui, Contract, VarType, ViewUi};
@@ -19,7 +20,7 @@ pub const MAX_PLUGINS: usize = 16;
 pub const MAX_CSS: usize = 64 * 1024;
 
 fn bad(m: impl std::fmt::Display) -> Error {
-    Error::Package(format!("okna wtyczki: {m}"))
+    Error::Package(tr!("okna wtyczki: {error}", error = m))
 }
 
 #[derive(Deserialize)]
@@ -54,11 +55,13 @@ impl PluginUi {
 }
 
 fn read_text(files: &dyn Files, path: &str, max: usize) -> Result<(String, String), Error> {
-    let path = clean_path(path).ok_or_else(|| bad(format!("niedozwolona ścieżka „{path}”")))?;
+    let path =
+        clean_path(path).ok_or_else(|| bad(tr!("niedozwolona ścieżka „{path}”", path = path)))?;
     let bytes = files
         .read(&path, max)
-        .ok_or_else(|| bad(format!("brak pliku {path} albo jest za duży")))?;
-    let text = String::from_utf8(bytes).map_err(|_| bad(format!("{path} nie jest w UTF-8")))?;
+        .ok_or_else(|| bad(tr!("brak pliku {path} albo jest za duży", path = path)))?;
+    let text =
+        String::from_utf8(bytes).map_err(|_| bad(tr!("{path} nie jest w UTF-8", path = path)))?;
     Ok((path, text))
 }
 
@@ -68,16 +71,17 @@ fn dir_of(path: &str) -> &str {
 
 /// Obrazek zmiennej z paczki jako `url("data:…")`.
 fn image_value(files: &dyn Files, path: &str, total: &mut usize) -> Result<String, Error> {
-    let path = clean_path(path).ok_or_else(|| bad(format!("niedozwolona ścieżka „{path}”")))?;
+    let path =
+        clean_path(path).ok_or_else(|| bad(tr!("niedozwolona ścieżka „{path}”", path = path)))?;
     let mime = mime(&path)
         .filter(|m| m.starts_with("image/"))
-        .ok_or_else(|| bad(format!("{path} nie jest obrazkiem")))?;
+        .ok_or_else(|| bad(tr!("{path} nie jest obrazkiem", path = path)))?;
     let data = files
         .read(&path, crate::skin::MAX_IMAGE)
-        .ok_or_else(|| bad(format!("brak obrazka {path} albo jest za duży")))?;
+        .ok_or_else(|| bad(tr!("brak obrazka {path} albo jest za duży", path = path)))?;
     *total += data.len();
     if *total > crate::skin::MAX_IMAGES_TOTAL {
-        return Err(bad("za dużo obrazków"));
+        return Err(bad(tr!("za dużo obrazków")));
     }
     Ok(format!("url(\"{}\")", data_uri(mime, &data)))
 }
@@ -122,8 +126,8 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<Option<PluginUi>, 
     let Some(raw) = m.section("ui") else {
         return Ok(None);
     };
-    let raw: RawUi =
-        serde_json::from_value(raw.clone()).map_err(|e| bad(format!("część „ui”: {e}")))?;
+    let raw: RawUi = serde_json::from_value(raw.clone())
+        .map_err(|e| bad(tr!("część „ui”: {error}", error = e)))?;
     let (_, text) = read_text(files, &raw.contract, ui::MAX_BYTES)?;
     let contract = Contract::parse(text.as_bytes()).map_err(Error::Package)?;
     let mut images = 0;
@@ -141,8 +145,9 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<Option<PluginUi>, 
         Some(path) => {
             let s = sheet(files, path, &m.id, Author::Plugin, &mut images)?;
             if let Some(p) = unknown(&s, &contract).first() {
-                return Err(bad(format!(
-                    "arkusz używa {p}, których nie ma w kontrakcie"
+                return Err(bad(tr!(
+                    "arkusz używa {parts}, których nie ma w kontrakcie",
+                    parts = p
                 )));
             }
             s.css
@@ -151,8 +156,9 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<Option<PluginUi>, 
     let mut templates = BTreeMap::new();
     for (hook, path) in &raw.templates {
         let h = contract.hooks.get(hook).ok_or_else(|| {
-            bad(format!(
-                "szablon hooka „{hook}”, którego nie ma w kontrakcie"
+            bad(tr!(
+                "szablon hooka „{hook}”, którego nie ma w kontrakcie",
+                hook = hook
             ))
         })?;
         let (path, text) = read_text(files, path, template::MAX_BYTES)?;
@@ -173,8 +179,8 @@ fn unknown(s: &Sheet, c: &Contract) -> Vec<String> {
     let parts = s.parts.iter().filter(|p| !c.parts.contains_key(*p));
     let states = s.states.iter().filter(|p| !c.states.contains_key(*p));
     parts
-        .map(|p| format!("części „{p}”"))
-        .chain(states.map(|p| format!("stanu „{p}”")))
+        .map(|p| tr!("części „{part}”", part = p))
+        .chain(states.map(|p| tr!("stanu „{state}”", state = p)))
         .collect()
 }
 
@@ -212,25 +218,28 @@ pub(crate) fn load_skin(
     let Some(raw) = m.section("plugins") else {
         return Ok(BTreeMap::new());
     };
-    let raw: BTreeMap<String, RawSkinPlugin> =
-        serde_json::from_value(raw.clone()).map_err(|e| bad(format!("część „plugins”: {e}")))?;
+    let raw: BTreeMap<String, RawSkinPlugin> = serde_json::from_value(raw.clone())
+        .map_err(|e| bad(tr!("część „plugins”: {error}", error = e)))?;
     if raw.len() > MAX_PLUGINS {
-        return Err(bad(format!("najwyżej {MAX_PLUGINS} wtyczek w skórce")));
+        return Err(bad(tr!(
+            "najwyżej {max} wtyczek w skórce",
+            max = MAX_PLUGINS
+        )));
     }
     let mut out = BTreeMap::new();
     for (id, r) in raw {
         if !crate::is_valid_id(&id) {
-            return Err(bad(format!(
-                "zły identyfikator wtyczki „{}”",
-                crate::clean_text(&id, 64, false)
+            return Err(bad(tr!(
+                "zły identyfikator wtyczki „{id}”",
+                id = crate::clean_text(&id, 64, false)
             )));
         }
         let contract = r.contract.unwrap_or(1);
         if contract == 0 {
-            return Err(bad(format!("{id}: „contract” – od 1")));
+            return Err(bad(tr!("{id}: „contract” – od 1", id = id)));
         }
         if r.variables.len() > ui::MAX_VARIABLES || r.templates.len() > ui::MAX_HOOKS {
-            return Err(bad(format!("{id}: za dużo zmiennych albo szablonów")));
+            return Err(bad(tr!("{id}: za dużo zmiennych albo szablonów", id = id)));
         }
         let mut variables = Vec::new();
         for (name, value) in &r.variables {
@@ -247,9 +256,10 @@ pub(crate) fn load_skin(
             match checked.filter(|_| ui::is_name(name)) {
                 Some(v) => variables.push((name.clone(), v)),
                 None => {
-                    return Err(bad(format!(
-                        "{id}: zła zmienna „{}”",
-                        crate::clean_text(name, 40, false)
+                    return Err(bad(tr!(
+                        "{id}: zła zmienna „{name}”",
+                        id = id,
+                        name = crate::clean_text(name, 40, false)
                     )));
                 }
             }
@@ -261,9 +271,10 @@ pub(crate) fn load_skin(
         let mut templates = BTreeMap::new();
         for (hook, path) in &r.templates {
             if !ui::is_name(hook) {
-                return Err(bad(format!(
-                    "{id}: zła nazwa hooka „{}”",
-                    crate::clean_text(hook, 40, false)
+                return Err(bad(tr!(
+                    "{id}: zła nazwa hooka „{name}”",
+                    id = id,
+                    name = crate::clean_text(hook, 40, false)
                 )));
             }
             let (path, text) = read_text(files, path, template::MAX_BYTES)?;
@@ -289,7 +300,10 @@ fn fits(tree: &Node, h: &ui::Hook) -> Result<(), String> {
         for p in l {
             if let Piece::Marker { m } = p {
                 if !h.markers.contains_key(m) {
-                    return Err(format!("nieznany znacznik {{{{{m}}}}}"));
+                    return Err(tr!(
+                        "nieznany znacznik {marker}",
+                        marker = format!("{{{{{m}}}}}")
+                    ));
                 }
                 used.push(m.clone());
             }
@@ -303,14 +317,14 @@ fn fits(tree: &Node, h: &ui::Hook) -> Result<(), String> {
                 used.push(s.clone());
                 Ok(())
             }
-            Node::Slot { s } => Err(format!("nieznane miejsce „{s}”")),
+            Node::Slot { s } => Err(tr!("nieznane miejsce „{slot}”", slot = s)),
             Node::Element { a, c, .. } => {
                 for (name, v) in a {
                     pieces(v, h, used)?;
                     if name == "data-hk-action"
                         && !matches!(v.as_slice(), [Piece::Text(t)] if h.actions.contains_key(t))
                     {
-                        return Err("nieznana akcja".into());
+                        return Err(tr!("nieznana akcja"));
                     }
                 }
                 c.iter().try_for_each(|x| walk(x, h, used))
@@ -320,7 +334,7 @@ fn fits(tree: &Node, h: &ui::Hook) -> Result<(), String> {
     let mut used = Vec::new();
     walk(tree, h, &mut used)?;
     match h.required.iter().find(|r| !used.contains(r)) {
-        Some(r) => Err(format!("brak wymaganego „{r}”")),
+        Some(r) => Err(tr!("brak wymaganego „{what}”", what = r)),
         None => Ok(()),
     }
 }
@@ -352,15 +366,9 @@ pub fn style(plugin: &PluginUi, skin: Option<&SkinPlugin>) -> (PluginStyle, Vec<
     };
     let c = &plugin.contract;
     if c.version > s.contract {
-        notes.push(format!(
-            "kontrakt okien wtyczki ma wersję {}, a skórka zna {} – część okien może mieć wygląd domyślny",
-            c.version, s.contract
-        ));
+        notes.push(tr!("kontrakt okien wtyczki ma wersję {version}, a skórka zna {known} – część okien może mieć wygląd domyślny", version = c.version, known = s.contract));
     } else if c.version < s.contract {
-        notes.push(format!(
-            "skórka powstała dla nowszej wersji wtyczki (kontrakt okien {}, zainstalowana ma {})",
-            s.contract, c.version
-        ));
+        notes.push(tr!("skórka powstała dla nowszej wersji wtyczki (kontrakt okien {version}, zainstalowana ma {installed})", version = s.contract, installed = c.version));
     }
     let mut variables = Vec::new();
     for (name, value) in &s.variables {
@@ -374,16 +382,19 @@ pub fn style(plugin: &PluginUi, skin: Option<&SkinPlugin>) -> (PluginStyle, Vec<
         if ok {
             variables.push((name.clone(), value.clone()));
         } else {
-            notes.push(format!("zmienna „{name}” – nieznana albo innego rodzaju"));
+            notes.push(tr!(
+                "zmienna „{name}” – nieznana albo innego rodzaju",
+                name = name
+            ));
         }
     }
     let mut unknown = unknown(&s.sheet, c);
     unknown.extend(s.sheet.outside.iter().map(|o| format!("„{o}”")));
     if !unknown.is_empty() {
-        notes.push(format!(
-            "arkusz używa elementów spoza kontraktu okien: {}{}",
-            unknown[..unknown.len().min(8)].join(", "),
-            if unknown.len() > 8 { ", …" } else { "" }
+        notes.push(tr!(
+            "arkusz używa elementów spoza kontraktu okien: {parts}",
+            parts = unknown[..unknown.len().min(8)].join(", ")
+                + if unknown.len() > 8 { ", …" } else { "" }
         ));
     }
     out.skin_css = plugin_css::variables(id, Author::Skin, &variables);
@@ -393,8 +404,11 @@ pub fn style(plugin: &PluginUi, skin: Option<&SkinPlugin>) -> (PluginStyle, Vec<
             Some(Ok(())) => {
                 out.templates.insert(hook.clone(), tree.clone());
             }
-            Some(Err(e)) => notes.push(format!("szablon „{hook}”: {e}")),
-            None => notes.push(format!("szablon „{hook}”: wtyczka nie ma takiego hooka")),
+            Some(Err(e)) => notes.push(tr!("szablon „{hook}”: {error}", hook = hook, error = e)),
+            None => notes.push(tr!(
+                "szablon „{hook}”: wtyczka nie ma takiego hooka",
+                hook = hook
+            )),
         }
     }
     (out, notes)
@@ -408,9 +422,11 @@ pub(crate) fn template_error(plugin: &PluginUi, skin: &SkinPlugin) -> Option<Str
     }
     skin.templates.iter().find_map(|(hook, tree)| {
         let e = fits(tree, plugin.contract.hooks.get(hook)?).err()?;
-        Some(format!(
-            "szablon „{hook}” okien wtyczki „{}”: {e}",
-            plugin.plugin
+        Some(tr!(
+            "szablon „{hook}” okien wtyczki „{plugin}”: {error}",
+            hook = hook,
+            plugin = plugin.plugin,
+            error = e
         ))
     })
 }

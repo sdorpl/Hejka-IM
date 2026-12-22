@@ -7,6 +7,7 @@
 //! Animacje: czas do [`MAX_TIME`] s, bez końca (`infinite`) tylko w selektorze z `[data-hk-busy]`; nazwy
 //! `@keyframes` w przestrzeni wtyczki (`<wtyczka>-…`), bo są wspólne dla całego okna.
 
+use hejka_core::tr;
 use std::collections::BTreeSet;
 
 use cssparser::{ParseError, Parser, ParserInput, Token};
@@ -50,8 +51,12 @@ pub fn check(css: &str, plugin: &str, author: Author) -> Result<Sheet, String> {
     c.rules(&mut p, &mut out, 0).map_err(|e| {
         let line = e.location.line + 1;
         match e.kind {
-            cssparser::ParseErrorKind::Custom(m) => format!("wiersz {line}: {m}"),
-            cssparser::ParseErrorKind::Basic(_) => format!("wiersz {line}: niepoprawny arkusz"),
+            cssparser::ParseErrorKind::Custom(m) => {
+                tr!("wiersz {line}: {error}", line = line, error = m)
+            }
+            cssparser::ParseErrorKind::Basic(_) => {
+                tr!("wiersz {line}: niepoprawny arkusz", line = line)
+            }
         }
     })?;
     c.sheet.css = out;
@@ -145,7 +150,7 @@ impl Checker<'_> {
         depth: usize,
     ) -> Result<(), E<'i>> {
         if depth > MAX_DEPTH {
-            return Err(p.new_custom_error("za głębokie zagnieżdżenie"));
+            return Err(p.new_custom_error(tr!("za głębokie zagnieżdżenie")));
         }
         loop {
             let start = p.position();
@@ -171,8 +176,8 @@ impl Checker<'_> {
                     | Token::CloseCurlyBracket
                     | Token::BadString(_)
                     | Token::BadUrl(_) => {
-                        let what = at.as_deref().map_or("reguła bez „{”".into(), |a| {
-                            format!("niedozwolone @{a}")
+                        let what = at.as_deref().map_or(tr!("reguła bez „{”"), |a| {
+                            tr!("niedozwolone @{name}", name = a)
                         });
                         return Err(p.new_custom_error(what));
                     }
@@ -181,7 +186,7 @@ impl Checker<'_> {
                 end = p.position();
                 token = match p.next_including_whitespace() {
                     Ok(t) => t.clone(),
-                    Err(_) => return Err(p.new_custom_error("reguła bez „{”")),
+                    Err(_) => return Err(p.new_custom_error(tr!("reguła bez „{”"))),
                 };
             }
             let prelude = p.slice(start..end).trim();
@@ -213,9 +218,9 @@ impl Checker<'_> {
                         .strip_prefix(self.plugin)
                         .and_then(|n| n.strip_prefix('-'));
                     if !own.is_some_and(hejka_core::plugin_ui::is_name) {
-                        return Err(p.new_custom_error(format!(
-                            "@keyframes – nazwa zaczyna się od „{}-”",
-                            self.plugin
+                        return Err(p.new_custom_error(tr!(
+                            "@keyframes – nazwa zaczyna się od „{plugin}-”",
+                            plugin = self.plugin
                         )));
                     }
                     let body = nested_slice(p, |q| self.frames(q))?;
@@ -225,7 +230,7 @@ impl Checker<'_> {
                     out.push_str("}\n");
                 }
                 Some(other) => {
-                    return Err(p.new_custom_error(format!("niedozwolone @{other}")));
+                    return Err(p.new_custom_error(tr!("niedozwolone @{name}", name = other)));
                 }
             }
         }
@@ -245,7 +250,9 @@ impl Checker<'_> {
                     })?;
                 }
                 Ok(_) => {
-                    return Err(p.new_custom_error("@keyframes – kroki from, to albo procenty"));
+                    return Err(
+                        p.new_custom_error(tr!("@keyframes – kroki from, to albo procenty"))
+                    );
                 }
             }
         }
@@ -257,25 +264,31 @@ impl Checker<'_> {
                 Err(_) => return Ok(()),
                 Ok(Token::Semicolon) => continue,
                 Ok(Token::Ident(n)) => n.to_ascii_lowercase(),
-                Ok(_) => return Err(p.new_custom_error("oczekiwano deklaracji „nazwa: wartość”")),
+                Ok(_) => {
+                    return Err(p.new_custom_error(tr!("oczekiwano deklaracji „nazwa: wartość”")));
+                }
             };
             if p.expect_colon().is_err() {
-                return Err(p.new_custom_error(format!(
-                    "„{name}” bez wartości (zagnieżdżone reguły są niedozwolone)"
+                return Err(p.new_custom_error(tr!(
+                    "„{name}” bez wartości (zagnieżdżone reguły są niedozwolone)",
+                    name = name
                 )));
             }
             let plugin = self.author == Author::Plugin;
             if name.starts_with("--") && !name.starts_with(&format!("--px-{}-", self.plugin)) {
                 if plugin {
-                    return Err(
-                        p.new_custom_error(format!("zmienna „{name}” spoza kontraktu wtyczki"))
-                    );
+                    return Err(p.new_custom_error(tr!(
+                        "zmienna „{name}” spoza kontraktu wtyczki",
+                        name = name
+                    )));
                 }
                 self.sheet.outside.insert(name.clone());
             }
             // Okno wtyczki przycina swoją treść (`services.css`) – wtyczka tego nie obejdzie.
             if plugin && matches!(name.as_str(), "contain" | "content-visibility" | "all") {
-                return Err(p.new_custom_error(format!("niedozwolona właściwość „{name}”")));
+                return Err(
+                    p.new_custom_error(tr!("niedozwolona właściwość „{name}”", name = name))
+                );
             }
             let placed = plugin && name == "position";
             let bare = name.trim_start_matches("-webkit-");
@@ -283,19 +296,20 @@ impl Checker<'_> {
             let counted = matches!(bare, "animation" | "animation-iteration-count");
             p.parse_until_before(cssparser::Delimiter::Semicolon, |q| {
                 tokens(q, 0, &mut |t, level| match t {
-                    Token::Delim('!') if plugin => Err("„!important” jest niedozwolone".into()),
+                    Token::Delim('!') if plugin => Err(tr!("„!important” jest niedozwolone")),
                     Token::Ident(i)
                         if placed
                             && !["static", "relative", "absolute"]
                                 .iter()
                                 .any(|v| i.eq_ignore_ascii_case(v)) =>
                     {
-                        Err(format!(
-                            "„position: {i}” – tylko static, relative i absolute"
+                        Err(tr!(
+                            "„position: {value}” – tylko static, relative i absolute",
+                            value = i
                         ))
                     }
                     Token::Function(_) if placed => {
-                        Err("„position” – wartość wprost, bez funkcji".into())
+                        Err(tr!("„position” – wartość wprost, bez funkcji"))
                     }
                     Token::Dimension { value, unit, .. } if timed => {
                         let s = if unit.eq_ignore_ascii_case("ms") {
@@ -304,18 +318,27 @@ impl Checker<'_> {
                             *value
                         };
                         if s.abs() > MAX_TIME {
-                            return Err(format!("„{name}”: najwyżej {MAX_TIME} s"));
+                            return Err(tr!(
+                                "„{name}”: najwyżej {max} s",
+                                name = name,
+                                max = MAX_TIME
+                            ));
                         }
                         Ok(())
                     }
-                    Token::Function(f) if timed && f.eq_ignore_ascii_case("var") => Err(format!(
-                        "„{name}”: bez var() – czas animacji musi być podany wprost"
+                    Token::Function(f) if timed && f.eq_ignore_ascii_case("var") => Err(tr!(
+                        "„{name}”: bez var() – czas animacji musi być podany wprost",
+                        name = name
                     )),
                     Token::Ident(i) if timed && i.eq_ignore_ascii_case("infinite") && !busy => {
-                        Err("„infinite” – tylko w selektorze z [data-hk-busy]".into())
+                        Err(tr!("„infinite” – tylko w selektorze z [data-hk-busy]"))
                     }
                     Token::Number { value, .. } if counted && level == 0 && *value > MAX_COUNT => {
-                        Err(format!("„{name}”: najwyżej {MAX_COUNT} powtórzeń"))
+                        Err(tr!(
+                            "„{name}”: najwyżej {max} powtórzeń",
+                            name = name,
+                            max = MAX_COUNT
+                        ))
                     }
                     _ => Ok(()),
                 })
@@ -337,7 +360,7 @@ impl Checker<'_> {
                 .map_err(message)?;
             let text = p.slice_from(start).trim();
             if text.is_empty() || text.starts_with(['>', '+', '~']) {
-                return Err("pusty albo niepełny selektor".into());
+                return Err(tr!("pusty albo niepełny selektor"));
             }
             if !found.target {
                 self.outside(short(text))?;
@@ -358,8 +381,9 @@ impl Checker<'_> {
 
     fn outside(&mut self, name: String) -> Result<(), String> {
         if self.author == Author::Plugin {
-            return Err(format!(
-                "selektor „{name}” spoza części wtyczki (data-hk-part, data-hk-view, klasy px-…)"
+            return Err(tr!(
+                "selektor „{name}” spoza części wtyczki (data-hk-part, data-hk-view, klasy px-…)",
+                name = name
             ));
         }
         self.sheet.outside.insert(name);
@@ -383,7 +407,7 @@ impl Checker<'_> {
                         Ok(())
                     }
                     Ok(Token::Ident(c)) => self.outside(format!(".{c}")),
-                    _ => Err("klasa bez nazwy".into()),
+                    _ => Err(tr!("klasa bez nazwy")),
                 },
                 Token::IDHash(i) => self.outside(format!("#{i}")),
                 Token::SquareBracketBlock => {
@@ -425,10 +449,10 @@ impl Checker<'_> {
                             })?;
                             Ok(())
                         }
-                        _ => Err("niedozwolona pseudoklasa".into()),
+                        _ => Err(tr!("niedozwolona pseudoklasa")),
                     }
                 }
-                _ => Err("niedozwolony znak w selektorze".to_owned()),
+                _ => Err(tr!("niedozwolony znak w selektorze")),
             };
             result.map_err(|m: String| p.new_custom_error(m))?;
         }
@@ -495,7 +519,7 @@ fn short(s: &str) -> String {
 fn message(e: E<'_>) -> String {
     match e.kind {
         cssparser::ParseErrorKind::Custom(m) => m,
-        cssparser::ParseErrorKind::Basic(_) => "niepoprawny selektor".into(),
+        cssparser::ParseErrorKind::Basic(_) => tr!("niepoprawny selektor"),
     }
 }
 
@@ -514,7 +538,7 @@ fn nested<'i, T>(
         _ => ')',
     };
     if !p.slice_from(start).ends_with(close) {
-        return Err(p.new_custom_error(format!("brak „{close}”")));
+        return Err(p.new_custom_error(tr!("brak „{char}”", char = close)));
     }
     Ok(out)
 }
@@ -537,7 +561,7 @@ fn tokens<'i>(
     see: &mut dyn FnMut(&Token<'i>, usize) -> Result<(), String>,
 ) -> Result<(), E<'i>> {
     if level > MAX_DEPTH {
-        return Err(p.new_custom_error("za głębokie zagnieżdżenie"));
+        return Err(p.new_custom_error(tr!("za głębokie zagnieżdżenie")));
     }
     loop {
         let start = p.position();
@@ -548,28 +572,30 @@ fn tokens<'i>(
         see(&t, level).map_err(|m| p.new_custom_error(m))?;
         match &t {
             Token::CurlyBracketBlock => {
-                return Err(p.new_custom_error("niedozwolony blok w wartości"));
+                return Err(p.new_custom_error(tr!("niedozwolony blok w wartości")));
             }
             Token::BadString(_)
             | Token::BadUrl(_)
             | Token::CloseParenthesis
             | Token::CloseSquareBracket
             | Token::CloseCurlyBracket => {
-                return Err(p.new_custom_error("niedomknięty napis albo nawias"));
+                return Err(p.new_custom_error(tr!("niedomknięty napis albo nawias")));
             }
             Token::QuotedString(_) => {
                 let raw = p.slice_from(start);
                 if raw.len() < 2 || raw.as_bytes()[0] != raw.as_bytes()[raw.len() - 1] {
-                    return Err(p.new_custom_error("niedomknięty napis"));
+                    return Err(p.new_custom_error(tr!("niedomknięty napis")));
                 }
             }
             Token::UnquotedUrl(u) if !u.to_ascii_lowercase().starts_with("data:image/") => {
-                return Err(p.new_custom_error("adres spoza paczki"));
+                return Err(p.new_custom_error(tr!("adres spoza paczki")));
             }
             Token::Function(f) => {
                 let name = f.to_ascii_lowercase();
                 if FORBIDDEN_FN.contains(&name.as_str()) {
-                    return Err(p.new_custom_error(format!("niedozwolona funkcja {name}()")));
+                    return Err(
+                        p.new_custom_error(tr!("niedozwolona funkcja {name}()", name = name))
+                    );
                 }
                 let url = name == "url";
                 nested(p, &t, |q| {
@@ -577,7 +603,7 @@ fn tokens<'i>(
                         Token::QuotedString(u)
                             if url && !u.to_ascii_lowercase().starts_with("data:image/") =>
                         {
-                            Err("adres spoza paczki".into())
+                            Err(tr!("adres spoza paczki"))
                         }
                         _ => see(t, l),
                     })

@@ -3,6 +3,7 @@
 //! akcje wbudowane jako maska w kolorze tekstu (biorą barwę ze skórki), stany i ikony skórek jako obrazek.
 //! Nazwy – kontrakt skórek (`app/ui/skin-contract.json`, część `icons`).
 
+use hejka_core::tr;
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
@@ -315,14 +316,22 @@ pub fn check_svg(name: &str, src: &str) -> Result<(), String> {
 /// Jak `check_svg`, z własnym limitem rozmiaru (ikony skórek – `MAX_SKIN_SVG`).
 pub fn check_svg_max(name: &str, src: &str, max: usize) -> Result<(), String> {
     if src.len() > max {
-        return Err(format!("{name}: za duży ({} B)", src.len()));
+        return Err(tr!(
+            "{name}: za duży ({size} B)",
+            name = name,
+            size = src.len()
+        ));
     }
     let lower = src.to_ascii_lowercase();
     if !lower.trim_start().starts_with("<svg ") || !lower.trim_end().ends_with("</svg>") {
-        return Err(format!("{name}: korzeń to nie <svg>"));
+        return Err(tr!("{name}: korzeń to nie <svg>", name = name));
     }
     if let Some(bad) = FORBIDDEN.iter().find(|f| lower.contains(*f)) {
-        return Err(format!("{name}: niedozwolone „{bad}”"));
+        return Err(tr!(
+            "{name}: niedozwolone „{fragment}”",
+            name = name,
+            fragment = bad
+        ));
     }
     // Atrybuty zdarzeń: spacja, „on” i litery aż do „=”.
     for (at, _) in lower.match_indices(" on") {
@@ -332,16 +341,23 @@ pub fn check_svg_max(name: &str, src: &str, max: usize) -> Result<(), String> {
             .take_while(|c| c.is_ascii_alphabetic())
             .collect();
         if !word.is_empty() && rest[word.len()..].trim_start().starts_with('=') {
-            return Err(format!("{name}: atrybut zdarzenia on{word}"));
+            return Err(tr!(
+                "{name}: atrybut zdarzenia on{word}",
+                name = name,
+                word = word
+            ));
         }
     }
     let vb = lower
         .split_once("viewbox=\"")
         .and_then(|(_, r)| r.split_once('"'))
         .map(|(v, _)| v.split_whitespace().collect::<Vec<_>>())
-        .ok_or_else(|| format!("{name}: brak viewBox"))?;
+        .ok_or_else(|| tr!("{name}: brak viewBox", name = name))?;
     if vb.len() != 4 || vb[0] != "0" || vb[1] != "0" || vb[2] != vb[3] {
-        return Err(format!("{name}: viewBox nie jest kwadratem od 0 0"));
+        return Err(tr!(
+            "{name}: viewBox nie jest kwadratem od 0 0",
+            name = name
+        ));
     }
     Ok(())
 }
@@ -373,12 +389,13 @@ pub(crate) fn check_skin_icon(path: &str, data: &[u8], addon: bool) -> Result<Sk
         .ok()
         .map(|t| t.strip_prefix('\u{feff}').unwrap_or(t))
         .filter(|t| t.trim_start().starts_with("<svg") || (addon && t.contains("<svg")))
-        .ok_or_else(|| format!("{path} nie jest obrazkiem PNG, SVG ani GIF"))?;
+        .ok_or_else(|| tr!("{path} nie jest obrazkiem PNG, SVG ani GIF", path = path))?;
     if !addon {
         check_svg_max(path, text, MAX_SKIN_SVG)?;
     } else if !crate::plugin::is_safe_svg(text) {
-        return Err(format!(
-            "{path}: SVG ze skryptem albo odwołaniem do innych plików"
+        return Err(tr!(
+            "{path}: SVG ze skryptem albo odwołaniem do innych plików",
+            path = path
         ));
     }
     Ok(SkinIcon {
@@ -390,7 +407,8 @@ pub(crate) fn check_skin_icon(path: &str, data: &[u8], addon: bool) -> Result<Sk
 /// Sprawdza GIF (wszystkie klatki dają się odczytać, rozmiar i liczba w granicach); wynik – pierwsza klatka
 /// na całym polu obrazka jako PNG.
 fn check_gif(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
-    let bad = |e: &dyn std::fmt::Display| format!("{path}: uszkodzony GIF ({e})");
+    let bad =
+        |e: &dyn std::fmt::Display| tr!("{path}: uszkodzony GIF ({error})", path = path, error = e);
     let mut options = gif::DecodeOptions::new();
     options.set_color_output(gif::ColorOutput::RGBA);
     options.check_frame_consistency(true);
@@ -401,8 +419,12 @@ fn check_gif(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
     let mut decoder = options.read_info(data).map_err(|e| bad(&e))?;
     let (w, h) = (decoder.width(), decoder.height());
     if w == 0 || h == 0 || w > MAX_GIF_SIDE || h > MAX_GIF_SIDE {
-        return Err(format!(
-            "{path}: GIF {w}×{h} – najwięcej {MAX_GIF_SIDE}×{MAX_GIF_SIDE} pikseli"
+        return Err(tr!(
+            "{path}: GIF {width}×{height} – najwięcej {max}×{max} pikseli",
+            path = path,
+            width = w,
+            height = h,
+            max = MAX_GIF_SIDE
         ));
     }
     let mut first = None;
@@ -410,7 +432,11 @@ fn check_gif(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
     while let Some(frame) = decoder.read_next_frame().map_err(|e| bad(&e))? {
         frames += 1;
         if frames > MAX_GIF_FRAMES {
-            return Err(format!("{path}: GIF ma ponad {MAX_GIF_FRAMES} klatek"));
+            return Err(tr!(
+                "{path}: GIF ma ponad {max} klatek",
+                path = path,
+                max = MAX_GIF_FRAMES
+            ));
         }
         if first.is_none() {
             let (w, fw) = (usize::from(w), usize::from(frame.width));
@@ -420,13 +446,13 @@ fn check_gif(path: &str, data: &[u8]) -> Result<Vec<u8>, String> {
                 let at = ((top + y) * w + left) * 4;
                 canvas
                     .get_mut(at..at + row.len())
-                    .ok_or_else(|| bad(&"klatka poza obrazkiem"))?
+                    .ok_or_else(|| bad(&tr!("klatka poza obrazkiem")))?
                     .copy_from_slice(row);
             }
             first = Some(canvas);
         }
     }
-    let first = first.ok_or_else(|| bad(&"brak klatek"))?;
+    let first = first.ok_or_else(|| bad(&&tr!("brak klatek")))?;
     encode_png(&first, u32::from(w), u32::from(h)).map_err(|e| bad(&e))
 }
 
@@ -443,7 +469,13 @@ fn encode_png(rgba: &[u8], w: u32, h: u32) -> Result<Vec<u8>, png::EncodingError
 
 /// Sprawdza ikonę programu albo zasobnika: kwadratowy PNG (bok [`SYSTEM_ICON_SIDES`]), który daje się odczytać.
 pub(crate) fn check_system_icon(path: &str, data: &[u8]) -> Result<(), String> {
-    let bad = |e: &dyn std::fmt::Display| format!("{path}: to nie jest poprawny PNG ({e})");
+    let bad = |e: &dyn std::fmt::Display| {
+        tr!(
+            "{path}: to nie jest poprawny PNG ({error})",
+            path = path,
+            error = e
+        )
+    };
     let limits = png::Limits {
         bytes: 4 * 1024 * 1024,
     };
@@ -452,15 +484,18 @@ pub(crate) fn check_system_icon(path: &str, data: &[u8]) -> Result<(), String> {
         .map_err(|e| bad(&e))?;
     let (w, h) = reader.info().size();
     if w != h || !SYSTEM_ICON_SIDES.contains(&w) {
-        return Err(format!(
-            "{path}: ikona programu to kwadrat o boku od {} do {} pikseli (jest {w}×{h})",
-            SYSTEM_ICON_SIDES.start(),
-            SYSTEM_ICON_SIDES.end()
+        return Err(tr!(
+            "{path}: ikona programu to kwadrat o boku od {min} do {max} pikseli (jest {width}×{height})",
+            path = path,
+            min = SYSTEM_ICON_SIDES.start(),
+            max = SYSTEM_ICON_SIDES.end(),
+            width = w,
+            height = h
         ));
     }
     let size = reader
         .output_buffer_size()
-        .ok_or_else(|| bad(&"za duży obrazek"))?;
+        .ok_or_else(|| bad(&tr!("za duży obrazek")))?;
     reader.next_frame(&mut vec![0; size]).map_err(|e| bad(&e))?;
     Ok(())
 }
