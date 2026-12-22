@@ -19,6 +19,7 @@ cd "$(dirname "$0")/.."
 root="$(pwd)"
 target=x86_64-pc-windows-msvc
 installer=1
+case " $* " in *" --help "* | *" -h "*) ;; *) tools/heavy-lock.sh --held || exec tools/heavy-lock.sh "$root/tools/build-windows.sh" "$@" ;; esac
 case "${1:-}" in
     "") ;;
     --no-installer) installer=0 ;;

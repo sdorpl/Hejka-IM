@@ -6,6 +6,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$(pwd)
+tools/heavy-lock.sh --held || exec tools/heavy-lock.sh "$PWD/tools/build-irc.sh" "$@"
 irc=${HEJKA_IRC_DIR:-$root/../Hejka-IRC}
 [ -f "$irc/Cargo.toml" ] || { echo "Brak repozytorium dodatku IRC w $irc (HEJKA_IRC_DIR)" >&2; exit 1; }
 out=${1:-$root/target/release/irc.hjk}

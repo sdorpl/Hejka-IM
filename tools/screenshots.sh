@@ -112,6 +112,7 @@ if [ -n "$addon_dir" ]; then
 fi
 
 if [ -z "${HEJKA_SCREENSHOTS_INNER:-}" ]; then
+    tools/heavy-lock.sh --held || exec tools/heavy-lock.sh "$root/tools/screenshots.sh" "$@"
     mkdir -p "$out"
     rm -f "$out"/*.png
     if [ -n "$addon_dir" ]; then
@@ -161,6 +162,17 @@ locate() {
     info="$(xwininfo -id "$WID")"
     WX="$(echo "$info" | awk '/Absolute upper-left X/ {print $4}')"
     WY="$(echo "$info" | awk '/Absolute upper-left Y/ {print $4}')"
+}
+
+# Wolny port 127.0.0.1 – stałe porty zderzały się z testami innych sesji.
+free_port() {
+    python3 -I -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])'
+}
+
+# Drugi klient rozmowy: `cargo test` i jego program testowy – tylko własne procesy, nie cudze o tej samej nazwie.
+stop_peer() {
+    pkill -P "$peer_pid" 2>/dev/null || true
+    kill "$peer_pid" 2>/dev/null || true
 }
 
 # Klik w punkcie okna (współrzędne względem jego lewego górnego rogu).
@@ -1446,8 +1458,7 @@ for _ in 1 2; do
     sleep 1
 done
 xwininfo -root -tree | grep -q '"Rozmowa audio/video' && fail "okno rozmowy nie zamknęło się"
-kill "$peer_pid" 2>/dev/null || true
-pkill -f 'hejka_app_lib-.*call_answering_peer' 2>/dev/null || true
+stop_peer
 wait_window "ola@hejka.test"
 click 200 260
 $X key ctrl+w
@@ -1484,8 +1495,7 @@ while xwininfo -root -tree | grep -q '"Przychodząca rozmowa'; do
     [ "$i" -lt 15 ] || fail "okienko nie zniknęło po rozłączeniu przez dzwoniącego"
     sleep 1
 done
-kill "$peer_pid" 2>/dev/null || true
-pkill -f 'hejka_app_lib-.*call_answering_peer' 2>/dev/null || true
+stop_peer
 wait_window "Hejka IM"
 }
 
@@ -1569,6 +1579,7 @@ cat >"$out/siec/addon.json" <<'JSON'
 {"format": 1, "kind": "plugin", "id": "siec", "name": "Sieć", "plugin": {"api": 1, "script": "plugin.js"}}
 JSON
 # Próba sieci z wtyczki (wszystkie drogi): nie może dotrzeć do serwera na 127.0.0.1.
+net_port="$(free_port)"
 cat >"$out/siec/plugin.js" <<'JS'
 const u = "http://127.0.0.1:15388/";
 const tries = [
@@ -1582,6 +1593,7 @@ const tries = [
 for (const t of tries) { try { const r = t(); if (r && r.catch) r.catch(() => {}); } catch (_) { /* zablokowane */ } }
 hejka.log("próba sieci zakończona");
 JS
+sed -i "s/15388/$net_port/g" "$out/siec/plugin.js"
 # Wyjątek najwyższego poziomu skryptu – stan „błąd przy starcie” z komunikatem, nie „działa”.
 mkdir -p "$out/wyjatek"
 cat >"$out/wyjatek/addon.json" <<'JSON'
@@ -1591,7 +1603,7 @@ echo 'throw new Error("zepsuta wtyczka");' >"$out/wyjatek/plugin.js"
 python3 -I "$root/tools/pack-addon.py" "$out/wyjatek" "$out/wyjatek.hjk" >/dev/null
 python3 -I "$root/tools/pack-addon.py" "$out/petla" "$out/petla.hjk" >/dev/null
 python3 -I "$root/tools/pack-addon.py" "$out/siec" "$out/siec.hjk" >/dev/null
-python3 -I -m http.server 15388 --bind 127.0.0.1 --directory "$out/siec" 2>"$out/siec-http.log" >/dev/null &
+python3 -I -m http.server "$net_port" --bind 127.0.0.1 --directory "$out/siec" 2>"$out/siec-http.log" >/dev/null &
 http_pid=$!
 kill "$pid"
 wait "$pid" 2>/dev/null || true
@@ -2241,7 +2253,7 @@ python3 -I "$root/tools/pack-addon.py" "$gofile/gofile" "$out/gofile.hjk" >/dev/
 from=$(($(wc -l <"$out/app.log" 2>/dev/null || echo 0) + 1))
 logged() { tail -n "+$from" "$out/app.log" | grep -q "$1"; }
 # Serwer testowy usługi: przyjmuje formularz z plikiem, zapisuje, co dostał, i odpowiada jak gofile.io.
-up_port=$((20000 + $$ % 20000))
+up_port="$(free_port)"
 rm -f "$out/gofile-zadanie.txt"
 python3 -I - "$up_port" "$out/gofile-zadanie.txt" <<'PY' &
 import http.server, json, sys
@@ -2335,7 +2347,7 @@ python3 -I "$root/tools/pack-addon.py" "$out/przekaznik" "$out/przekaznik.hjk" >
 python3 -I "$root/tools/pack-addon.py" "$sdk/examples/zaczep-odpowiedz" "$out/zaczep-odpowiedz.hjk" >/dev/null
 from=$(($(wc -l <"$out/app.log" 2>/dev/null || echo 0) + 1))
 # Wolny port – stały bywa zajęty przez inny program użytkownika.
-relay_port="$(python3 -I -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
+relay_port="$(free_port)"
 rm -f "$out/relay.log"
 python3 -I "$root/tools/relay-peer.py" "$relay_port" "$out/relay.log" 2>"$out/relay-peer.err" &
 relay_pid=$!

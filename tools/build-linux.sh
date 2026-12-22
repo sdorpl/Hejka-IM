@@ -18,6 +18,7 @@ set -eu
 cd "$(dirname "$0")/.."
 root="$(pwd)"
 install=0 gate=1 test=1 full=0 appimage=1 rpm=1
+case " $* " in *" --help "* | *" -h "*) ;; *) tools/heavy-lock.sh --held || exec tools/heavy-lock.sh "$root/tools/build-linux.sh" "$@" ;; esac
 for a in "$@"; do
     case "$a" in
         --install) install=1 ;;

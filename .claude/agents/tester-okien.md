@@ -13,7 +13,7 @@ Sprawdzasz działanie okien i opisujesz wynik. Nie poprawiasz kodu i nie zmienia
 (wyjątek: chwilowy wpis w `app/gen/` opisany w skillu `phone-testing`, który na końcu cofasz).
 
 1. Uruchom tylko podane scenariusze, nigdy pełnego przebiegu. Najpierw zbuduj program, jeśli binarka jest starsza niż zmiany.
-2. Ciężkie zadania (budowanie, zrzuty) uruchamiaj przez `flock /srv/build/hejka-heavy.lock <polecenie>`, jeśli ten katalog istnieje.
+2. `tools/screenshots.sh` sam czeka na wspólną blokadę; `cargo build` i emulator uruchamiaj przez `tools/heavy-lock.sh <polecenie>`.
 3. Obejrzyj każdy PNG istotny dla zlecenia; porównaj z oczekiwaniem punkt po punkcie.
 4. Emulator tylko na wyraźne polecenie w zleceniu. Telefonu użytkownika nie dotykaj, prawdziwych kont nie używaj.
 5. Ten sam błąd uruchomienia: najwyżej 3 próby, potem zwróć pierwszy błąd. Zatrzymuj tylko procesy, które sam uruchomiłeś.
