@@ -790,6 +790,18 @@ $X key Return
 sleep 1
 grep -q '"edited":true' "$HEJKA_DATA_DIR/archive/1/ola@hejka.test.jsonl" || fail "poprawka nie trafiła do archiwum"
 shot 46-poprawiona
+$X move $((WX + 100)) $((WY + 176))     # szybkie akcje przy własnej wiadomości
+sleep 1
+shot 46-szybkie-akcje
+click 417 133                    # „Popraw” na pasku
+sleep 0.5
+shot 46-szybkie-akcje-popraw
+$X key Escape
+$X move $((WX + 100)) $((WY + 176))
+sleep 0.5
+click 304 133                    # 👍 na pasku
+sleep 1
+shot 46-szybkie-akcje-reakcja
 $X rclick $((WX + 100)) $((WY + 176))   # menu własnej wiadomości
 sleep 0.5
 shot 47-menu-wiadomosci

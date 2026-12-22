@@ -2453,6 +2453,9 @@ commit w programie, potem w `Hejka-GG`):
        (zamiast podmenu „Reakcja”), „☺+” przy reakcjach pod wiadomością i w rzędzie – okno wyboru (Lit,
        `chat-reactions.js`): wyszukiwanie po polskich słowach, „Często używane”, grupy, Enter z `:nazwa:` – własne
        emoji serwera. ☐ obrazki własnych emoji serwera w oknie wyboru – wymaga API programu (Discord etap 17).
+     - ✅ **Szybkie akcje przy wiadomości** (zlecenie użytkownika 2026-12-22; komputer): po najechaniu pasek z trzema
+       reakcjami, „☺+”, „Popraw” i „Wycofaj” (`chat-quick.js`, Lit; część `#msg-quick`). Przy okazji `#last-time` na
+       pasku stanu to działający zegar (był czas ostatniej wiadomości).
      - ✅ Najwięcej poleceń wtyczki API 3 (bez działań `settings`): 96 zamiast 32 (zlecenie użytkownika
        2026-12-19; Discord miał 32). Starszy program odrzuci opis z ponad 32 poleceniami.
      - Bez dymków dla wyciszonych kanałów – program miał już `silent` w `room-message` (0.9.8); brakowało dodatku.

@@ -251,11 +251,22 @@ function lastOwn(c) {
   return null;
 }
 
+const ownLive = (line) => !line.incoming && !line.system && !line.history && !line.retracted;
+/** Poprawić można tylko ostatnią własną wiadomość (XEP-0308; tak samo sprawdza `chat_correct`). */
+const canCorrect = (c, line) => chatOpt("corrections", c) && ownLive(line) && lastOwn(c) === line;
+const canRetract = (c, line) => chatOpt("retraction", c) && ownLive(line);
+
+/** Wycofanie własnej wiadomości; `sure` – bez pytania. */
+async function retractLine(c, line, sure = false) {
+  if (sure || await confirm("Wycofaj wiadomość", "Wycofać tę wiadomość? Rozmówca z programem, który to obsługuje, przestanie ją widzieć.")) {
+    invoke("chat_retract", { account: c.account, jid: c.jid, line: line.id }).catch(notice);
+  }
+}
+
 function lineMenu(c, line, ev) {
   if (line.system) return;
   ev.preventDefault();
   const live = !line.history && !line.retracted;
-  const own = !line.incoming && live;
   // Szybkie reakcje (wzór: Discord): rząd najczęściej używanych emoji nad pozycjami menu (komputer i telefon),
   // na końcu „☺+” – okno wyboru z wyszukiwaniem (także `:nazwa:` własnego emoji serwera sieci wtyczki).
   const reactions = [...HejkaReactions.frequent(5).map((r) => ({
@@ -265,13 +276,9 @@ function lineMenu(c, line, ev) {
   const items = [
     chatOpt("replies", c) && live ? { label: "Odpowiedz", icon: "message", quick: true,
       action: () => startCompose(c, line, "reply") } : undefined,
-    chatOpt("corrections", c) && own && lastOwn(c) === line
+    canCorrect(c, line)
       ? { label: "Popraw", icon: "edit", action: () => startCompose(c, line, "edit") } : undefined,
-    chatOpt("retraction", c) && own ? { label: "Wycofaj…", danger: true, action: async () => {
-      if (await confirm("Wycofaj wiadomość", "Wycofać tę wiadomość? Rozmówca z programem, który to obsługuje, przestanie ją widzieć.")) {
-        invoke("chat_retract", { account: c.account, jid: c.jid, line: line.id }).catch(notice);
-      }
-    } } : undefined,
+    canRetract(c, line) ? { label: "Wycofaj…", danger: true, action: () => retractLine(c, line) } : undefined,
     reactable(c, line) ? other : undefined,
   ].filter(Boolean);
   if (!line.retracted) {
@@ -1814,6 +1821,24 @@ function mentions(body, nick) {
   return false;
 }
 
+/** Zegar na pasku stanu: bieżąca godzina; w podpowiedzi data i czas ostatniej wiadomości rozmowy. */
+function renderClock() {
+  const c = current();
+  const last = c && c.lines.length ? c.lines[c.lines.length - 1] : null;
+  const now = new Date();
+  const el = $("#last-time");
+  el.textContent = time(now.getTime() / 1000);
+  const title = now.toLocaleDateString("pl-PL", { weekday: "long", day: "numeric", month: "long", year: "numeric" })
+    + (last ? `\nOstatnia wiadomość: ${smartDate(last.time)} ${time(last.time)}` : "");
+  if (el.title !== title) el.title = title;
+}
+// Równo ze zmianą sekundy (`setInterval` z czasem by się rozjechał i przeskakiwał sekundy).
+(function tickClock() {
+  if (!document.hidden) renderClock();
+  setTimeout(tickClock, 1000 - (Date.now() % 1000));
+})();
+document.addEventListener("visibilitychange", () => { if (!document.hidden) renderClock(); });
+
 function renderStatus() {
   const c = current();
   const typing = c && c.typing && view.settings && view.settings.chat.show_typing ? CHAT_STATES[c.typing] : "";
@@ -1821,8 +1846,7 @@ function renderStatus() {
   // Ikona stanu pisania (typing-active, typing-composing…), bez stanu – bez ikony.
   if (typing) $("#typing").dataset.icon = `typing-${c.typing}`;
   else delete $("#typing").dataset.icon;
-  const last = c && c.lines.length ? c.lines[c.lines.length - 1] : null;
-  $("#last-time").textContent = last ? time(last.time) : "";
+  renderClock();
   // Wzór: „nick - JID - opis”. Na telefonie pasek widoku jest wąski – bez nicku, gdy to sam JID.
   const mobile = document.documentElement.classList.contains("mobile");
   const nick = c && mobile && c.name === c.jid ? "" : c && c.name;

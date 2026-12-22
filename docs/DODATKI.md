@@ -463,8 +463,9 @@ usunięcie oznacza nową wersję, a stara nazwa działa jeszcze co najmniej prze
   `#occupant-list` (lista uczestników), `.occ-nick` (pseudonim uczestnika), `#bottom` (zakładki, pole wpisywania i
   pasek narzędzi), `#tabs` (pasek zakładek), `#tab-strip` (zakładki), `.tab` (zakładka), `.tab-name` (nazwa zakładki),
   `.tab-close` (zamknięcie zakładki), `#tab-list` (przycisk listy zakładek), `#input` (pole wpisywania), `#toolbar`
-  (pasek narzędzi), `#chatbar` (pasek stanu rozmowy), `#typing` (stan pisania rozmówcy), `#last-time` (czas ostatniej
-  wiadomości), `#emots` (wybór emotki), `.emots-tabs` (zestawy emotek), `.emots-grid` (emotki zestawu), `#action-list`
+  (pasek narzędzi), `#chatbar` (pasek stanu rozmowy), `#typing` (stan pisania rozmówcy), `#last-time` (zegar – bieżąca
+  godzina (do 0.9.20: czas ostatniej wiadomości)), `#msg-quick` (szybkie akcje wiadomości pod kursorem (tylko
+  komputer)), `#emots` (wybór emotki), `.emots-tabs` (zestawy emotek), `.emots-grid` (emotki zestawu), `#action-list`
   (centrum akcji – lista), `.attachment` (karta pod wiadomością-odnośnikiem do pliku (nazwa, „Pobierz”, podgląd
   obrazka)), `.attachment-image` (podgląd obrazka z odnośnika), `.attachment-voice` (karta wiadomości głosowej
   (odtwarzacz)), `.voice-play` (przycisk odtwórz / wstrzymaj (klasa .playing w trakcie)), `.voice-bar` (słupek falki

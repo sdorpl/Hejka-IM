@@ -189,6 +189,7 @@ html.touch-modern #stranger-bar .close { min-width: 40px; min-height: 40px; }
   color: var(--hk-muted);
 }
 .typing { min-width: 90px; }
+#last-time { font-variant-numeric: tabular-nums; }
 
 /* Emotki w treści i warstwa wyboru */
 .emoticon { vertical-align: middle; max-height: 1.6em; }
@@ -651,6 +652,16 @@ html.touch-modern :is(#voice-cancel, #voice-time) { display: none !important; }
 .mobile .suggest-item { min-height: 40px; align-items: center; }
 .msg-reactions button.react-add { color: var(--hk-dim); }
 .msg-reactions button:disabled { cursor: default; }
+/* Szybkie akcje wiadomości pod kursorem – tylko komputer (chat-quick.js). */
+#msg-quick { position: fixed; z-index: 5; display: flex; gap: 1px; padding: 1px; border: 1px solid var(--hk-card-border);
+  border-radius: 6px; background: var(--hk-card); color: var(--hk-fg); box-shadow: 0 2px 6px #0003; }
+#msg-quick[hidden] { display: none; }
+#msg-quick button { display: grid; place-items: center; min-width: 24px; height: 22px; padding: 0 3px; border: 1px solid transparent;
+  border-radius: 4px; background: none; color: inherit; font-size: 14px; line-height: 1; }
+#msg-quick button:hover { background: var(--hk-hover); }
+#msg-quick button.mine { border-color: var(--hk-accent); }
+#msg-quick button.danger { color: var(--hk-error); }
+#msg-quick button[data-icon]::before { margin: 0; }
 /* Okno wyboru reakcji (chat-reactions.js). */
 .reaction-picker-back { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center;
   background: rgba(0, 0, 0, 0.35); }

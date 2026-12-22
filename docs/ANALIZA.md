@@ -2097,6 +2097,11 @@ nowych ustawień i braku klucza w pliku – zapisane wcześniej wartości (takż
   sterujących.
 - **Wycofanie (XEP-0424):** „Wycofaj…” w menu własnej wiadomości, z pytaniem; zamiast treści „Wiadomość wycofana”,
   w archiwum wpis bez treści. Programy bez XEP-0424 dostają treść zastępczą.
+- **Szybkie akcje (komputer; 2026-12-22):** pasek przy wiadomości pod kursorem – trzy najczęstsze reakcje, „☺+”
+  (okno wyboru), „Popraw” (ostatnia własna) i „Wycofaj” (własne; z pytaniem, Shift+klik – bez). Te same reguły
+  i opcje co menu wiadomości; na telefonie zostaje arkusz wiadomości.
+- **Zegar na pasku stanu rozmowy (2026-12-22):** bieżąca godzina co sekundę, w podpowiedzi data i czas ostatniej
+  wiadomości. Wcześniej stał tam sam czas ostatniej wiadomości – wyglądał jak zatrzymany zegar.
 - Wyłączone rozszerzenie: poprawka i wycofanie od rozmówcy przychodzą jak zwykła wiadomość (z jego treścią
   zastępczą), reakcje i znaczniki są pomijane, odpowiedź pokazuje pełną treść z cytatem.
 - Tylko rozmowy z kontaktem – w pokojach rozszerzenia jeszcze nie działają; wiadomości z historii (archiwum) nie
