@@ -42,7 +42,8 @@ description: Budowanie paczek dla Linux, Android i Windows oraz zasady commitowa
   tools/build-windows.sh
   ```
 - Android i Windows razem przekraczają 10 min – Androida buduj w tle.
-- Publikacja paczek: skill `release-hosting`; dodatki: skill `addon-release`.
+- Samo budowanie lokalnych paczek można zlecić agentowi `wydawca`.
+- Publikacja paczek: GitHub (niżej), wersje testowe na gofile – skill `release-hosting`; dodatki: skill `addon-release`.
 
 ## Commity
 

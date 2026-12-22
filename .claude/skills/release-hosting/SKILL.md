@@ -1,12 +1,12 @@
 ---
 name: release-hosting
-description: Publikacja paczek wydania Hejka IM i dodatków na darmowym hostingu (gofile.io, folder na wydanie + podfolder dodatki/), sumy SHA256 i lokalna kopia w ~/Nextcloud/Hejka-IM-wydania/. Używaj, gdy użytkownik prosi o wrzucenie wydania lub dodatku do pobrania.
-disable-model-invocation: true
+description: Wysyłka paczek testowych Hejka IM i dodatków poza wydaniem GitHub na darmowy hosting (gofile.io, folder na wydanie + podfolder dodatki/), sumy SHA256 i lokalna kopia w ~/Nextcloud/Hejka-IM-wydania/. Używaj, tylko gdy użytkownik wyraźnie prosi o wrzucenie paczki do pobrania na gofile.
 ---
 
-# Publikacja wydania (gofile.io)
+# Paczki poza wydaniem (gofile.io)
 
-Repo jest tylko lokalne (bez GitHuba) – paczki trafiają na gofile.io. Wysyłaj tylko na wyraźną prośbę.
+Zwykłe wydania publikuje CI na GitHubie po tagu `v*` (skill `build-release`). Gofile służy do wersji testowych
+i pojedynczych dodatków. Wysyłaj tylko na wyraźną prośbę.
 
 1. **Lokalna kopia:** `~/Nextcloud/Hejka-IM-wydania/<wersja>/` – paczki z `target/dist/`, `SHA256SUMS`,
    `dodatki/` + `SHA256SUMS-dodatki`. Nazwy APK z architekturą (np. `…_android-arm.apk`, `…_android-x86_64.apk`).

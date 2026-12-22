@@ -7,13 +7,13 @@ description: Przebieg pracy nad etapem lub punktem docs/PLAN.md w Hejka IM – o
 
 1. **Zakres:** `grep -n '^#' docs/PLAN.md`, przeczytaj tylko sekcję etapu (skill `plan-docs`). Decyzje użytkownika
    z pamięci i z planu traktuj jako podjęte – nie pytaj ponownie.
-2. **Wzór:** `rg` w `../AQQ-RS/` i przeczytaj, jak to zrobiono (tylko odczyt); przy oknach AQQ – DFM/`.lng` (skill `aqq-analysis`).
+2. **Wzór:** `rg` w `../AQQ-RS/` i przeczytaj, jak to zrobiono (tylko odczyt; więcej plików – skill `zwiad`); przy oknach AQQ – DFM/`.lng` (skill `aqq-analysis`).
 3. **Stan drzewa:** `git status` – zanotuj cudze, niezacommitowane zmiany (równoległe sesje), żeby ich nie zabrać.
 4. **Implementacja:** gotowe crate'y zamiast własnego kodu (zgodne z GPL-3.0, można dodawać bez pytania);
    nowe wejście (strofa, komenda Tauri, opcja) = walidacja + test (skill `tauri-ipc`).
 5. **Wąskie testy:** `cargo check -p <crate>`, `cargo test -p <crate> <test>`; okna – jeden scenariusz
-   `tools/screenshots.sh`; telefon – `phone-testing`. Maks. 3 próby naprawy tego samego błędu, potem stop i opis.
-6. **Dokumentacja:** status w `docs/PLAN.md` (✅/◐/☐/✖) + opis w `docs/ANALIZA.md`; API wtyczek → `../Hejka-IM-SDK/docs/WTYCZKI.md` + jego `tools/sdk-site.py` (osobny commit w SDK).
+   przez skill `sprawdz-okno`; telefon – `phone-testing`. Maks. 3 próby naprawy tego samego błędu, potem stop i opis.
+6. **Dokumentacja** (większa zmiana – skill `dokumentuj`, wynik przejrzyj w `git diff`): status w `docs/PLAN.md` (✅/◐/☐/✖) + opis w `docs/ANALIZA.md`; API wtyczek → `../Hejka-IM-SDK/docs/WTYCZKI.md` + jego `tools/sdk-site.py` (osobny commit w SDK).
 7. **Bramka raz na końcu:** `tools/gate.sh` → `GATE OK`.
 8. **Commit** (skill `build-release`, sekcja Commity): po angielsku, `Stage <n>: …`, tylko własne pliki i fragmenty
    (`git diff <plik>` przy wspólnych dokumentach). Przy przebiegu kilku etapów – commit między etapami bez pytania.

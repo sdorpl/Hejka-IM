@@ -5,6 +5,8 @@ description: Testowanie okien aplikacji Hejka IM za pomocą zrzutów ekranu (too
 
 # Testy okienkowe (`tools/screenshots.sh`)
 
+Samo sprawdzenie wyglądu zleca się skillem `sprawdz-okno`; ten opis jest dla tego, kto uruchamia scenariusze lub je pisze.
+
 1. Przed testem przebuduj program (`cargo build --release -p hejka-app`) – skrypt używa `target/release/hejka-im`
    (albo podanej ścieżki binarki jako pierwszego argumentu, np. rozpakowanego wydania).
 2. Sprawdź dostępne scenariusze:

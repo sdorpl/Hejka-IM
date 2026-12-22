@@ -1,12 +1,13 @@
 ---
 name: gemini-delegate
-description: Zlecanie zadań masowych i mechanicznych agentowi Gemini (agy-delegate). Używaj przy przeglądzie wielu plików analizy, szkieletach HTML/CSS, testach i dokumentacji.
+description: Zlecanie zadań masowych i mechanicznych agentowi Gemini (agy-delegate). Używaj przy przeglądzie wielu plików analizy, szkieletach HTML/CSS, testach i powtarzalnych migracjach.
 ---
 
 # Współpraca z Gemini (`agy-delegate`)
 
 - **Claude planuje i odpowiada za wynik:** protokoły (`crates/hejka-xmpp/`), model (`crates/hejka-core/`), FFI/WASM, `app/src/`, `Cargo.toml`, `tools/`, `CLAUDE.md`.
-- **Gemini (`agy`) wykonuje zadania masowe:** przegląd plików z `target/analysis/` (zestawienia do `target/`), szkielety `app/ui/*.html` wg DFM, `app/ui/*.css`, powtarzalne zmiany w `app/ui/*.js` i `crates/hejka-theme/`, dokumentację (`README.md`, `docs/PLAN.md`, `docs/ANALIZA.md`).
+- **Gemini (`agy`) wykonuje zadania masowe:** przegląd plików z `target/analysis/` (zestawienia do `target/`), szkielety `app/ui/*.html` wg DFM, `app/ui/*.css`, powtarzalne zmiany w `app/ui/*.js` i `crates/hejka-theme/`.
+- **Nie dla Gemini:** `README.md`, `docs/PLAN.md`, `docs/ANALIZA.md` – skill `dokumentuj`; szukanie w kodzie – skill `zwiad`.
 
 ## Wywołanie i weryfikacja
 

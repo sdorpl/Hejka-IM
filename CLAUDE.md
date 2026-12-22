@@ -9,7 +9,7 @@ Licencja: **GPL-3.0** (`LICENSE`). Język rozmowy, dokumentacji i UI: **polski**
 
 - **Nie czytaj całych plików** – najpierw `rg`/`grep`, potem czytaj tylko potrzebny zakres linii.
 - **Testuj wąsko w trakcie pracy:** uruchamiaj wyłącznie `cargo check -p <crate>` lub `cargo test -p <crate> <nazwa_testu>`.
-- **Pełną bramkę uruchom RAZ na końcu** (przed oddaniem zadania / commitem): `tools/gate.sh` (wypisuje `GATE OK` lub pierwsze 30 linii błędu).
+- **Pełną bramkę uruchom RAZ na końcu** (przed oddaniem zadania / commitem): `tools/gate.sh` (wypisuje `GATE OK` lub do 30 linii błędu z kroku, który padł).
 - **Limit prób (STOP przy zapętleniu):** maksymalnie **3 próby** naprawy tego samego błędu kompilacji, testu lub UI. Jeśli po 3. próbie nadal nie działa – **zatrzymaj się**, opisz błąd i zaproponuj użytkownikowi dalsze kroki zamiast zgadywać dalej.
 - **Krótkie logi:** długie wyjścia (`cargo`, `build-*.sh`, `screenshots.sh`) ograniczaj (`| tail -n 40`) lub zapisuj do pliku tymczasowego.
 <!-- /tylko-claude -->
@@ -32,4 +32,15 @@ Skille projektu są w `.claude/skills/` i ładują się same po opisie (nie trze
 Przebieg etapu planu: `stage-workflow`; wydanie: `build-release` + `release-hosting`; telefon: `phone-testing`.
 Szukanie w kodzie: `graphify` – gdy istnieje `graphify-out/`, pytania o strukturę i powiązania kieruj najpierw do grafu (`graphify query`), dopiero potem `rg`; graf odświeża się sam po commicie, checkoutcie i merge (hooki `graphify hook install` w `.git/hooks/`, lokalne); ręcznie: `graphify update`.
 Zadania masowe i mechaniczne: `gemini-delegate` (`agy-delegate`, Claude weryfikuje wynik).
+
+## Podział pracy między modele
+
+Użytkownik zgodził się na używanie tych subagentów (`.claude/agents/`) bez pytania; mają własny, mały kontekst:
+
+- **Szukanie w wielu plikach** (kod, `../AQQ-RS/`): skill `zwiad` (Haiku). Pojedynczy symbol – samodzielnie przez `rg`.
+- **Oglądanie zrzutów i emulatora:** skill `sprawdz-okno` (Sonnet) – podaj scenariusz i oczekiwania.
+- **Dokumentacja po większej zmianie:** skill `dokumentuj` (Sonnet) – podaj zakres, decyzje i co sprawdzono. Drobne statusy – samodzielnie.
+- **Budowanie paczek:** agent `wydawca` (Sonnet); publikacja, tagi i push zostają w głównej sesji.
+- **Główna sesja:** projekt, kod, protokoły, bezpieczeństwo i ocena wyników. Wnioski, od których zależy zmiana w kodzie, sprawdź w pliku.
+- Subagent nie widzi rozmowy – zlecenie musi być kompletne. Nie używaj `fork` do takich zadań (kopiuje cały kontekst).
 <!-- /tylko-claude -->

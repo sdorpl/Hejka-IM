@@ -5,6 +5,8 @@ description: Praca z dużymi dokumentami projektu (docs/PLAN.md, docs/ANALIZA.md
 
 # Dokumentacja i plan (`docs/PLAN.md`, `docs/ANALIZA.md`)
 
+Większy opis po zmianie w kodzie zleca się skillem `dokumentuj`; poniższe zasady obowiązują każdego, kto pisze.
+
 1. **Nie czytaj całych plików** – najpierw wypisz nagłówki:
    ```bash
    grep -n '^#' docs/PLAN.md

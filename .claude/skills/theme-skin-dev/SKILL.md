@@ -7,7 +7,7 @@ description: Praca nad skórkami (.hjk), kontraktem skórek i crates/hejka-theme
 
 - **Testy w trakcie pracy:**
   ```bash
-  cargo test -p hejka-theme
+  cargo test -p hejka-theme <nazwa_testu>
   ```
 - **Podglądy i kontrakt skórek:**
   - `tools/skin-previews.sh` – generowanie podglądów skórek.
@@ -16,4 +16,4 @@ description: Praca nad skórkami (.hjk), kontraktem skórek i crates/hejka-theme
   - Skórki i kompozycje są danymi obcymi – wymagają walidacji i limitów.
   - Treści w HTML kompozycji zawsze ze znakami ucieczki; bez `eval`.
   - Awaria skórki/kompozycji nie może zamykać okna aplikacji.
-- Po zmianach w wyglądzie sprawdź zrzut ekranu wybranego okna (`tools/screenshots.sh <scenariusz>`).
+- Po zmianach w wyglądzie sprawdź zrzut ekranu wybranego okna (skill `sprawdz-okno`).
