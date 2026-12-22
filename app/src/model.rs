@@ -290,7 +290,13 @@ pub enum Ui {
         jid: String,
         line: u64,
     },
-    /// Zmieniony wiersz rozmowy (przeczytany, poprawiony, wycofany, reakcje).
+    /// Rozmówca przeczytał wiersze (XEP-0333) – jedno zdarzenie na znacznik.
+    Displayed {
+        account: u32,
+        jid: String,
+        lines: Vec<u64>,
+    },
+    /// Zmieniony wiersz rozmowy (poprawiony, wycofany, reakcje).
     LineChanged {
         account: u32,
         jid: String,
@@ -993,18 +999,13 @@ impl Model {
     }
 
     /// Rozmówca przeczytał wiadomość `id` – ona i wcześniejsze własne są przeczytane.
-    fn mark_displayed(&mut self, account: AccountId, jid: &str, id: &str) -> Vec<Ui> {
-        let Some(i) = self.chat_index(account, jid) else {
-            return Vec::new();
-        };
+    fn mark_displayed(&mut self, account: AccountId, jid: &str, id: &str) -> Option<Ui> {
+        let i = self.chat_index(account, jid)?;
         let lines = &mut self.chats[i].lines;
-        let Some(p) = lines
+        let p = lines
             .iter()
-            .rposition(|l| !l.incoming && (l.ids.mid == id || l.stanza.as_deref() == Some(id)))
-        else {
-            return Vec::new();
-        };
-        let mut ui = Vec::new();
+            .rposition(|l| !l.incoming && (l.ids.mid == id || l.stanza.as_deref() == Some(id)))?;
+        let mut read = Vec::new();
         for l in lines.range_mut(..=p).rev().take(MAX_DISPLAYED_SCAN) {
             if l.incoming || l.system {
                 continue;
@@ -1013,13 +1014,13 @@ impl Model {
                 break;
             }
             l.displayed = true;
-            ui.push(Ui::LineChanged {
-                account: account.0,
-                jid: jid.to_owned(),
-                line: l.clone(),
-            });
+            read.push(l.id);
         }
-        ui
+        (!read.is_empty()).then(|| Ui::Displayed {
+            account: account.0,
+            jid: jid.to_owned(),
+            lines: read,
+        })
     }
 
     /// Identyfikator ostatniej przeczytanej wiadomości z prośbą o znacznik, jeśli jeszcze nie
@@ -2592,7 +2593,7 @@ mod tests {
             (q.line, q.incoming, q.text.as_str()),
             (a.id, false, "pierwsza")
         );
-        // Przeczytana druga – obie własne oznaczone, każda raz.
+        // Przeczytana druga – obie własne oznaczone, w jednym zdarzeniu.
         let ui = m.apply(
             A,
             Event::Displayed {
@@ -2601,7 +2602,10 @@ mod tests {
             },
             4,
         );
-        assert_eq!(ui.len(), 2);
+        assert!(
+            matches!(&ui[..], [Ui::Displayed { lines, .. }] if lines.len() == 2 && lines.contains(&a.id)),
+            "{ui:?}"
+        );
         let again = m.apply(
             A,
             Event::Displayed {

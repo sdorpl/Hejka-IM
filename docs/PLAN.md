@@ -3268,15 +3268,33 @@ nowych elementów okna. Proporcje – ok. 80 % pracy w programie (interfejs JS, 
     `concurrent_previous_conversation_is_not_repeated`).
   - **Potwierdzenie doręczenia** dokłada klasę do jednego wiersza zamiast przerysować rozmowę.
 - ☐ Dalsze etapy wydajności (raport z analizy samego kodu, 2026-12-22; kolejność do potwierdzenia pomiarem):
-  - ☐ **Pomiar przed częścią 2:** czas i rozmiar odpowiedzi `chat_list` i `recent_list` na dużym koncie testowym
-    (serwer testowy `--roster N`); te same pomiary po zmianach.
-  - ☐ **Część 2 – okno rozmowy:**
-    - `roster-changed` i `room-changed` pobierają `chat_list` ze wszystkimi wierszami i uczestnikami: lekka komenda
-      bez wierszy (`chat_heads`), osobna dla jednego pokoju (`room_state`), łączenie zdarzeń co 100–250 ms;
-    - reakcja, poprawka, wycofanie i „przeczytane” podmieniają jeden wiersz zamiast przerysować do 500; jedno
-      zbiorcze zdarzenie „przeczytane” zamiast osobnego na wiadomość;
-    - pamięć obrazków rozmowy na poziomie okna, z limitem (dziś każde przerysowanie pobiera je od nowa);
-    - karty i drzewo kanałów (do 2000 węzłów): zmiana jednej karty, drzewo przez `Lit.repeat`.
+  - ✅ **Pomiar przed częścią 2 i po niej** (2026-12-22, Linux, WebKitGTK w Xvfb, serwer testowy `--roster 3674`,
+    21 kart po 500 wierszy i pokój z 201 osobami; po 2 przebiegi, przed – 4). Czas zajęty = suma klatek dłuższych niż
+    25 ms ponad zwykłą klatkę, okna mają wspólny wątek JS. Skrypty i surowe wyniki poza repo
+    (`target/perf/czesc2-2026-12-22/`: `full.sh`, `measure.js`, `img.js`, `rowne.js`).
+
+    | Pomiar | Przed | Po |
+    |---|---|---|
+    | odpowiedź na `roster-changed` / `room-changed` | `chat_list`: 1908 kB, 32–73 ms | `chat_heads`: 2 kB, 1–2 ms |
+    | 200 zmian w pokoju, na wierzchu inna karta – zajęte | 5,4–10,3 s | 0,03–0,2 s |
+    | 200 zmian w pokoju, na wierzchu ten pokój – zajęte | 5,4–10,3 s | 0,2–1,1 s |
+    | „przeczytane” dla 200 wiadomości naraz – zajęte | 15–67 s | 0,03–0,7 s |
+    | reakcja w rozmowie z 500 wierszami – zajęte | 0,3–0,6 s | 0,03–0,2 s |
+    | pasek kart przy drzewie 2000 kanałów (JS) | 60–106 ms | < 1 ms |
+    | zmiana jednego węzła drzewa 2000 kanałów (JS) | 55–85 ms | 7–14 ms |
+    | powrót do karty z 20 obrazkami – do pokazania wszystkich | 349–377 ms | 236–243 ms |
+    | 591 / 3674 obecności naraz – zajęte | 0,8–1,5 / 2,3–3,7 s | 0,8–1,9 / 2,2–3,4 s (bez zysku) |
+
+    `recent_list` (200 rozmów): 47 kB, 1–9 ms – zmiana niepotrzebna. Pełne przerysowanie rozmowy z 500 wierszami
+    nadal kosztuje 0,3–0,8 s (przełączenie karty), a napływ obecności to głównie okno listy.
+  - ✅ **Część 2 – okno rozmowy** (2026-12-22; opis – `docs/ANALIZA.md`, „Okno rozmowy – odświeżanie”):
+    - `chat_heads` (nazwy, stany, opisy bez wierszy) i `room_state` (jeden pokój) zamiast `chat_list`; zdarzenia
+      łączone: pierwsze od razu, następne co 200 / 150 ms (test `light_commands_match_the_full_list`);
+    - reakcja, poprawka i wycofanie podmieniają jeden wiersz; pary plik–odnośnik, galerie i „/me” – pełne
+      przerysowanie; „przeczytane” – jedno zdarzenie `chat-displayed` na znacznik, tylko klasa wierszy;
+    - naprawione przy okazji: wycofana ostatnia reakcja zostawała na ekranie do ponownego wczytania rozmowy;
+    - obrazki rozmowy w pamięci okna (do 200 pozycji i 32 MB, wypadają najdawniej używane);
+    - pasek kart i kolumna / szuflada rozmów na Lit (`Lit.repeat`); drzewo nie jest liczone, gdy się nie zmieniło.
   - ☐ **Część 3 – archiwum** (dane użytkownika: zgodność z istniejącymi plikami, testy przerwanego zapisu):
     - czytanie od końca pliku i indeks z liczbą wpisów i ostatnią datą zamiast całych plików (do 64 MiB); SQLite
       z FTS5 – do rozważenia, osobna decyzja użytkownika;
