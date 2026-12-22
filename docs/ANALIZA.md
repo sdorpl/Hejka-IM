@@ -1505,7 +1505,11 @@ przedstawiał się jako „Gadu-Gadu Client build 11.0.26.8983”, konto GG zak�
 a kontakty GG trafiały na wspólną listę obok kontaktów Jabber. Hejka odwzorowuje to dodatkiem „Sieć GG” (paczka
 `.hjk`): protokół w osobnym repozytorium `Hejka-GG` (od 2026-12-09; wcześniej `crates/hejka-gg`), skompilowany
 do `gg.wasm` i uruchamiany przez wykonawcę WASM w rdzeniu (`crates/hejka-wasm`, `wasmi`; decyzja w PLAN,
-„Otwarte decyzje”). Repozytorium programu buduje paczkę do testu okna przez `tools/build-gg.sh`.
+„Otwarte decyzje”). Test okna: `tools/screenshots.sh --addon ../Hejka-GG` (opis w `tests/hejka.json` dodatku; od 0.9.22).
+
+**Nagrania i lista kontaktów (od 0.9.22).** Dodatek podaje w `addon.json` formaty nagrań (`voice`) – program wybiera
+pierwszy pasujący do tego, co nagrał system, i przerabia tylko na `mp4-flat` – oraz polecenia listy kontaktów (`impexp`),
+które okno „Import / Eksport kontaktów” pokazuje po wyborze konta GG. Program nie ma już niczego tylko dla GG.
 
 **Wczytanie modułu (2026-12-22).** Skompilowany moduł jest wspólny dla kont sieci i kolejnych połączeń (rozpoznawany po
 skrócie treści, w pamięci cztery ostatnio używane); stan wtyczki ma każda sesja osobno. Przy starcie programu moduły kont

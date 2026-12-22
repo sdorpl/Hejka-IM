@@ -12,10 +12,11 @@ Mapa zamiast odkrywania od nowa. Numery linii się zmieniają – szukaj nazw pr
 
 - **Okno z listą:** `blocked.html` + `blocked.js` (Lit, `tr()`, układ telefonu `mobileLayout()`). Wiersze z przyciskami: `omemo.js`.
 - **Okno w całości z Lit:** `ringing.js` + `ringing.css`.
-- **Skrypty w HTML, w tej kolejności:** `i18n.js`, `views.js`, `common.js`, `mobile.js` (wszystkie `defer`),
-  `<script type="module" src="lit.js">`, skrypt okna (`defer`). Arkusze: `main.css`, arkusz okna, `mobile.css`.
+- **Skrypty w HTML, w tej kolejności:** `i18n.js`, `views.js` (`defer`), `<script type="module" src="lit.js">`
+  (przed `common.js`, który używa Lit), `common.js`, `mobile.js`, skrypt okna (`defer`). Arkusze: `main.css`, arkusz okna, `mobile.css`.
 - Jedna funkcja `render()` rysuje cały szablon ze stanu `view`; zdarzenie zmienia stan i woła `render()`.
-  Listy przez `repeat` z trwałym kluczem (identyfikator, nie indeks). Kontener w HTML ma być pusty – Lit go nie czyści.
+  Listy przez `repeat` z trwałym kluczem (identyfikator, nie indeks). Kontener w HTML ma być pusty – Lit go nie czyści – i nie wolno mieszać w nim `replaceChildren` z `render`.
+- Pojedynczy element poza widokiem (warstwa, pasek): `Hejka.node(html`…`)`. `h()` tylko dla drobnych części szablonów skórek.
 
 ## Gotowe części (nie pisz własnych)
 

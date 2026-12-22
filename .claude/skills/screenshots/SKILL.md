@@ -19,7 +19,7 @@ Samo sprawdzenie wyglądu zleca się skillem `sprawdz-okno`; ten opis jest dla t
    ```
    - Przy zmianie wspólnej (`common.js`, `main.css`, ramka, skórki) uruchom scenariusze dotkniętych okien oraz jeden scenariusz okna listy – **nie** wszystkie.
    - Pełny przebieg (`tools/screenshots.sh` bez argumentu) wyłącznie na wyraźną prośbę użytkownika.
-   - Scenariusz `gg` wymaga `tools/build-gg.sh` (paczka i serwer testowy GG w `target/release/`).
+   - Dodatek z osobnego repozytorium: `tools/screenshots.sh --addon ../Hejka-GG` (opis w jego `tests/hejka.json`; paczkę i serwer testowy buduje sam).
 4. Obejrzyj wygenerowane PNG w `target/screenshots/` przed commitem (zrzut, który oglądasz tylko Ty, wystarczy w skali 1).
 5. Nowe okno = dodaj lub rozszerz scenariusz w `tools/screenshots.sh`.
 

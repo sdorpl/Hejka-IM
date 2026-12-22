@@ -11,7 +11,7 @@ description: Praca nad hostem wtyczek (WASM w crates/hejka-wasm/, JS w Web Worke
   ```
   *(W `Cargo.toml` `wasmi` ma `opt-level = 3` w profilu `dev`, żeby testy nie trwały minut).*
 - **Dodatki sieci żyją w osobnych repozytoriach** (budowane do wspólnego `target/`):
-  - GG: `../Hejka-GG` (na `../libgadu-rs`) – `tools/build-gg.sh` (`HEJKA_GG_DIR` zmienia ścieżkę; buduje też `hejka-gg-testserver`).
+  - GG: `../Hejka-GG` (na `../libgadu-rs`) – jego `tools/build.sh`; test okna – `tools/screenshots.sh --addon ../Hejka-GG`.
   - IRC: `../Hejka-IRC` – `tools/build-irc.sh`; EMLAN: `tools/build-emlan.sh`.
   - Discord: `../Hejka-Discord` (na `../libdiscord-rs`).
   - Budowa dodatku podbija jego `Cargo.lock` do wersji Hejka IM – cofnij tę zmianę w repo dodatku.

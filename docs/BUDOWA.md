@@ -42,9 +42,8 @@ Windows x86_64 – kompilacja skrośna na Linuksie: `tools/build-windows.sh` (`c
 przezroczystość Fluent (Mica, Acrylic, Mica Alt).
 
 Dodatek „Sieć GG” (wtyczka WASM) ma **osobne repozytorium** `Hejka-GG` (obok tego, w `../Hejka-GG`; opis
-i budowa – jego `README.md`). `tools/build-gg.sh [paczka.hjk]` buduje z niego paczkę (domyślnie
-`target/release/gg.hjk`) i serwer testowy GG do `target/release/` (wymaga
-`rustup target add wasm32-unknown-unknown`; inne miejsce repozytorium – `HEJKA_GG_DIR`). Paczkę instaluje się
+i budowa – jego `README.md`). Paczkę buduje jego `tools/build.sh [paczka.hjk]` (domyślnie
+`dist/gg-<wersja>.hjk`; wymaga `rustup target add wasm32-unknown-unknown`). Paczkę instaluje się
 jak każdy dodatek (otwarcie pliku `.hjk` albo „Dodatki…”), konto GG – w oknie „Nowe konto”, „Sieć: GG”.
 
 Dodatek „Sieć IRC” – tak samo, w repozytorium `Hejka-IRC` (`../Hejka-IRC`, opis – jego `README.md`):
@@ -66,13 +65,13 @@ odpowiada na wiadomości) – z repozytorium `Hejka-GG` (`hejka-gg-testserver [a
 `127.0.0.1:18074`); w koncie GG wpisz go jako serwer i port.
 
 Test okna wymaga `xvfb-run`, `xwininfo`, ImageMagick i `libXtst`. Działa na osobnym katalogu danych i łączy się
-z serwerami testowymi (obok `hejka-im` muszą leżeć `hejka-xmpp-testserver`, a dla scenariusza „gg” –
-`hejka-gg-testserver` i paczka `gg.hjk` z `tools/build-gg.sh`; bez nich scenariusz GG jest pomijany), np.:
+z serwerami testowymi (obok `hejka-im` musi leżeć `hejka-xmpp-testserver`). Dodatek z osobnego repozytorium sprawdza
+`--addon <katalog>`: opis w jego `tests/hejka.json` (budowa paczki, serwer testowy i porty, plik z krokami), np.:
 
 ```bash
 cargo build --release -p hejka-app && cargo build --release -p hejka-xmpp --features testserver --bin hejka-xmpp-testserver
-tools/build-gg.sh            # target/release/gg.hjk i hejka-gg-testserver z ../Hejka-GG
 tools/screenshots.sh target/release/hejka-im
+tools/screenshots.sh --addon ../Hejka-GG   # sam dodatek GG z jego serwerem testowym
 ```
 
 ## Budowa kodu
@@ -100,7 +99,7 @@ tools/screenshots.sh target/release/hejka-im
   ustawienia `settings.html`, wspólne `common.js` i formularze z serwera `forms.js`; okna usług – `disco`,
   `search`, `register`, `favorites`, certyfikat `cert`, dymek `popup`).
 - `packaging`: wpis menu dla Linuksa i pliki budowy na Androida.
-- `tools`: budowa pakietów (`build-linux.sh`, `build-android.sh`, dodatki GG i IRC z `../Hejka-GG` i `../Hejka-IRC` – `build-gg.sh`, `build-irc.sh`) i narzędzia pomocnicze (test okna, synchronizacja `AGENTS.md`, pakowanie dodatku
+- `tools`: budowa pakietów (`build-linux.sh`, `build-android.sh`, dodatek IRC z `../Hejka-IRC` – `build-irc.sh`) i narzędzia pomocnicze (test okna, synchronizacja `AGENTS.md`, pakowanie dodatku
   `pack-addon.py <katalog> <paczka.hjk>`, drugi klient do testu okna `xmpp-peer.py` – tylko serwer testowy).
 
 ## Dane użytkownika

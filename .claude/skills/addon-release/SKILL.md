@@ -12,10 +12,10 @@ description: Pakowanie i wydawanie dodatków Hejka IM (.hjk) – przykłady, sk�
    od której wersji programu działa nowa funkcja.
 3. **Budowa:**
    - Zwykły katalog dodatku: `python3 -I tools/pack-addon.py <katalog> <id>-<wersja>.hjk`.
-   - Dodatki sieci: `tools/build-gg.sh <paczka.hjk>`, `tools/build-irc.sh`, `tools/build-emlan.sh`; Discord
+   - Dodatki sieci: GG – `../Hejka-GG/tools/build.sh <paczka.hjk>`, `tools/build-irc.sh`, `tools/build-emlan.sh`; Discord
      z `../Hejka-Discord`. Po budowie cofnij podbity `Cargo.lock` w repo dodatku. Commit dodatku – w jego repo.
 4. **Test:** zainstaluj paczkę z pliku w oknie Dodatki na programie w wersji, z którą wydajesz
-   (scenariusz `gg` / `siec-wtyczki` w `tools/screenshots.sh`, emulator – skill `phone-testing`).
+   (`tools/screenshots.sh --addon ../Hejka-GG` albo scenariusz `siec-wtyczki`, emulator – skill `phone-testing`).
    Sprawdzenie na konkretnym wydaniu: rozpakuj jego tar.gz do `/tmp` i podaj binarkę jako argument `tools/screenshots.sh`.
 5. **Publikacja:** do folderu `dodatki/` wydania (skill `release-hosting`): paczka + `<paczka>.sha256`;
    dopisz wiersz do lokalnego `SHA256SUMS-dodatki`. Przy wydaniu programu folder `dodatki/` zawiera przykłady

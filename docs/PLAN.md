@@ -758,11 +758,11 @@ w `hejka-theme`, test, opis w `docs/DODATKI.md`, zrzut okna.
   obce”; ramki obrazkowe dymków i poświata – `border-image` w arkuszu
   (przykład w skórce wzorcowej).
 
-## Etap 5c – kompozycja podmienia każdą ikonę ☐ (zlecenie użytkownika 2026-12-19)
+## Etap 5c – kompozycja podmienia każdą ikonę ✅ (zlecenie użytkownika 2026-12-19, od 0.9.22)
 
 Cel: autor kompozycji (skórki) może podmienić **każdą** ikonę widoczną w Hejka IM na własną, kładąc w katalogu
-ikon kompozycji plik o tej samej nazwie co ikona w programie albo w dodatku. Dziś (`skin.icon_set`, `skin.icons`
-– etap 5) da się podmienić tylko ikony ze spisu kontraktu (`app/ui/icons/`, PNG/SVG). Nie da się podmienić ikon
+ikon kompozycji plik o tej samej nazwie co ikona w programie albo w dodatku. Przed 0.9.22 (`skin.icon_set`, `skin.icons`
+– etap 5) dało się podmienić tylko ikony ze spisu kontraktu (`app/ui/icons/`, PNG/SVG), a nie dało się ikon
 stanów sieci z dodatków (słoneczko GG, znak Discorda, „#” IRC, monitor EmLan), ikon własnych wtyczek (polecenia,
 znaczki kart i kontaktów, źródła powiadomień) ani grafik spoza spisu.
 
@@ -776,37 +776,37 @@ icons/                         ← skin.icon_set (nazwę katalogu wybiera kompoz
     available.png              ikona stanu sieci: klucz z protocol.icons (available, away, busy, invisible, connecting…)
     cmd-roulette.svg           ikona własna wtyczki: klucz z plugin.icons
   discord/away.gif
+  app.png, tray.png            ikona okien i zasobnika (komputer)
 ```
 
 Kolejność wyboru ikony: `skin.icons` → plik w `icon_set` → ikona dodatku (dla ikon dodatków) → ikona wbudowana.
 Polecenia wtyczek, które używają nazw ikon programu (`icon: "search"` – od 0.9.6), zmieniają się razem z ikoną
 programu bez osobnego pliku.
 
-- ☐ **A. Spis wszystkich ikon.** Przegląd `app/ui/` i `app/src/` pod kątem grafik spoza kontraktu (np. `img/`,
+- ✅ **A. Spis wszystkich ikon** (jedyne grafiki spoza kontraktu to ikona okna i zasobnika – `app.png`, `tray.png`, kwadratowy PNG 16–512 px)**.** Przegląd `app/ui/` i `app/src/` pod kątem grafik spoza kontraktu (np. `img/`,
   ikona okna i zasobnika, znak nieprzeczytanej, zastępczy awatar, ikony typów plików w transferach) i dopisanie ich
   do spisu „Ikony” w `app/ui/skin-contract.json` (z `tools/skin-contract-doc.py` → `docs/DODATKI.md`). Ikona
   zasobnika i okna to obraz systemowy (Rust, `app/src/platform.rs`) – osobny podpunkt: PNG w rozmiarach systemu,
   na Androidzie bez zmian (ikona aplikacji jest częścią APK).
-- ☐ **B. Ikony dodatków w kompozycji.** `hejka-theme`: wczytanie `icon_set/<id>/<klucz>.<rozszerzenie>`
+- ✅ **B. Ikony dodatków w kompozycji** (podmiana adresów w `app/src/skin_icons.rs`; po zmianie skórki zdarzenie `addon-icons-changed`)**.** `hejka-theme`: wczytanie `icon_set/<id>/<klucz>.<rozszerzenie>`
   (identyfikator jak `is_valid_addon_id`, klucz jak w `plugin.icons`/`protocol.icons`; brak `..`, dowiązań
   i podkatalogów głębiej), a w programie podmiana w `protocol_icons` / `plugin_icons` (`app/src/plugins.rs`), na
   pasku stanu, w menu sieci, w liście kontaktów, w oknie rozmów i w „Powiadomieniach”. Ikony dla dodatków, których
   nie ma zainstalowanych, są pomijane bez błędu (kompozycja może przygotować ikony na zapas).
-- ☐ **C. Format GIF.** Obok PNG i SVG także GIF (z animacją – wzór: animowane „Łączenie” w kompozycjach AQQ):
+- ✅ **C. Format GIF** (biblioteka `gif`; przy wyłączonych animacjach pierwsza klatka)**.** Obok PNG i SVG także GIF (z animacją – wzór: animowane „Łączenie” w kompozycjach AQQ):
   rozpoznanie po zawartości, limit jak PNG (64 KiB), limit klatek i wymiarów (np. do 64×64 px, do 100 klatek), test
   na uszkodzonym i zbyt dużym pliku. Gdy są dwa pliki o tej samej nazwie – wygrywa SVG, potem PNG, potem GIF.
-- ☐ **D. Wygoda autora.** Polecenie „Zapisz szablon ikon…” na stronie skórki w oknie „Dodatki” – zapisuje do
+- ✅ **D. Wygoda autora** (poza podglądem skórki: pokazuje ikony ze spisu, ikon dodatków nie)**.** Polecenie „Zapisz szablon ikon…” na stronie skórki w oknie „Dodatki” – zapisuje do
   wybranego katalogu wszystkie bieżące ikony programu i zainstalowanych dodatków pod właściwymi nazwami (punkt
   wyjścia do rysowania); `tools/icon-sheet.py` pokazuje też ikony dodatków; podgląd skórki pokazuje podmienione
   ikony.
-- ☐ **E. Granice i testy.** Wspólny limit obrazków skórki (podnieść, jeśli zestaw z ikonami dodatków się nie
-  zmieści – do ustalenia), limit liczby plików w podkatalogach dodatków, odmowa instalacji przy błędnym pliku (jak dziś),
+- ✅ **E. Granice i testy.** Wspólny limit obrazków skórki bez zmian, limit liczby plików w podkatalogach dodatków (32 dodatki po 64 ikony), odmowa instalacji przy błędnym pliku (jak dziś),
   testy w `hejka-theme` (nazwy, ścieżki, format, kolejność wyboru) i zrzut z przykładową skórką (np. „Srebrna 7”
   z ikonami GG). Dokumentacja: `docs/DODATKI.md` (sekcja `icon_set`), SDK (`Hejka-IM-SDK/docs/PACZKA.md`),
   `docs/ANALIZA.md`.
-- ◐ **F. Decyzje użytkownika:** ✅ układ – podkatalog nazwany identyfikatorem dodatku wprost w katalogu ikon
-  (`icons/gg/`; identyfikator, nie nazwa wyświetlana – bez spacji i polskich znaków; 2026-12-19). ☐ czy GIF może
-  być animowany, ☐ czy kompozycja może podmienić ikonę zasobnika i okna, ☐ limity rozmiaru.
+- ✅ **F. Decyzje użytkownika:** ✅ układ – podkatalog nazwany identyfikatorem dodatku wprost w katalogu ikon
+  (`icons/gg/`; identyfikator, nie nazwa wyświetlana – bez spacji i polskich znaków; 2026-12-19); GIF z animacją, do 64 KiB,
+  64×64 px i 100 klatek; skórka podmienia też ikonę zasobnika i okna (2026-12-22).
 
 ## Etap 6 – pliki i obrazki ✅
 
@@ -1313,7 +1313,7 @@ zmienne, części) → E4 (hooki) → E5, E6 → E7, E8 → D1–D4 (D1 można z
 E7/E8 razem z D). Każda zmiana API – przed wdrożeniem dokładny opis i zgoda użytkownika;
 sprawdzenie zgodności z poprzednim wydaniem programu (nowy dodatek na starym programie i odwrotnie).
 
-### Sieć w całości w dodatku – usunięcie pozostałości GG z programu ◐ (zlecenie użytkownika 2026-12-21; G4, G6–G8 ✅, G1, G5, G10 ◐, G2, G3, G9 ☐)
+### Sieć w całości w dodatku – usunięcie pozostałości GG z programu ✅ (zlecenie użytkownika 2026-12-21, od 0.9.22 z dodatkiem GG 3.26.0)
 
 Cel: program nie ma kodu ani wyglądu „pod GG” – wszystko, co dotyczy sieci GG, jest w dodatku (`../Hejka-GG`),
 a program daje tylko ogólne API, z którego może skorzystać każda sieć. Przegląd z 2026-12-21: protokół, logika
@@ -1324,10 +1324,10 @@ pozostałości – zostają.
 
 **Pozostałości w programie (do usunięcia):**
 
-- ◐ **G1 – okno losowania GG.** (2026-12-21: dodatek GG 3.23.0 – losowanie, sesje
+- ✅ **G1 – okno losowania GG.** (2026-12-21: dodatek GG 3.23.0 – losowanie, sesje
   i prywatność na widokach z kontraktem okien, krótkie pytania zostają w `dialog`; program przed 0.9.20 dostaje okna
   dialogowe. Scenariusz `gg` w `tools/screenshots.sh` dostosowany do części telefonu – 79a8b9d, 9d4551a.
-  ☐ Zostało: część telefonu scenariusza i `busy: "draw"` jak niżej.) Animacja „losowanie” (`busy: "draw"` w `dialog`, CSS `.busy-reel` w `services.css`)
+  2026-12-22, od 0.9.22: `busy: "draw"` program pokazuje jak `wait`, animacja sylwetek jest tylko w dodatku.) Animacja „losowanie” (`busy: "draw"` w `dialog`, CSS `.busy-reel` w `services.css`)
   powstała tylko dla GG; w widoku wygląda tak samo, a kafelki biorą kształt awatarów skórki ze zmiennej programu
   `--hk-avatar-radius` (✅ 2026-12-21, API okien wtyczek). Potrzebne (dopisane do „Widoków dodatków 2”):
   - **A13** – pola widoku `range` (dwa suwaki, wartość „od,do”, ta sama walidacja `range_value` co w `dialog`)
@@ -1341,14 +1341,18 @@ pozostałości – zostają.
   w `ui/default.css` i hooku `gg.roulette-draw`). Po wydaniu, od którego dodatek wymaga takiego programu:
   `busy: "draw"` w `dialog` – rdzeń przyjmuje i pokazuje jak `wait` (zgodność ze starszym dodatkiem), CSS sylwetek
   usunięty z programu. `card`, `symbols`, `range` i `keep` w `dialog` zostają jako ogólne.
-- ☐ **G2 – nagrania głosowe.** Dziś każde nagranie z okna rozmowy wysłane do sieci wtyczki jest przerabiane na płaski
+- ✅ **G2 – nagrania głosowe** (2026-12-22, od 0.9.22): sekcja `voice` na najwyższym poziomie `addon.json` zamiast
+  `protocol.voice` (starszy program ją pomija). Bez niej nagranie idzie bez zmian, do Jabbera – zwykły MP4 jak dotąd.
+  Dodatek GG: `mp4-flat`, `ogg-opus`, `webm-opus`. **Starszy dodatek GG z programem 0.9.22 wysyła nagranie bez przeróbki
+  – trzeba go zaktualizować.** Testy `protocol_voice_and_impexp`, `voice_format_by_content`. Założenia: każde nagranie z okna rozmowy wysłane do sieci wtyczki jest przerabiane na płaski
   MP4 (`app/src/files.rs` `flatten_recording`, `hejka_core::mp4_flat`) – bo tylko taki plik odtwarza klient GG.
   Zmiana: manifest sieci podaje `protocol.voice` – `formats` (kolejność preferencji, z listy stałej programu:
   `mp4-flat`, `mp4`, `ogg-opus`, `webm-opus`), `max_seconds`, `max_bytes`. Program nagrywa w formacie, który ma
   system, i przerabia na pierwszy z listy, który umie (`mp4_flat` zostaje jako ogólny konwerter); brak pola –
   plik bez zmian (jak XMPP). Nagranie dłuższe niż `max_seconds` – przycisk nagrywania kończy je sam. Dodatek GG
   podaje `["mp4-flat"]`. Test: każdy format i brak pola, zbyt długie nagranie.
-- ☐ **G3 – testy GG w narzędziach programu.** `tools/build-gg.sh`, scenariusz `gg` w `tools/screenshots.sh`
+- ✅ **G3 – testy GG w narzędziach programu** (2026-12-22: `tools/screenshots.sh --addon <katalog>`, opis w
+  `tests/hejka.json` dodatku, czyta go `tools/addon-test.py`)**.** Było: `tools/build-gg.sh`, scenariusz `gg` w `tools/screenshots.sh`
   i `hejka-gg-testserver` uruchamiany przez program testów → ogólny **zestaw testowy dodatku**: w repozytorium dodatku
   `tests/hejka.json` (polecenie budowy paczki, serwer testowy do uruchomienia i jego port, mapa hostów dla
   `HEJKA_TEST_PLUGIN_HTTP` – nazwa zmiennej już ogólna, scenariusz zrzutów jako lista kroków z gotowych działań
@@ -1361,9 +1365,9 @@ pozostałości – zostają.
   `text` do 300 znaków, `kind`: `info`, `join`, `leave`, `error`, opcjonalnie `id` uczestnika – wtedy program nie
   dopisuje drugiego wiersza „wchodzi/wychodzi”). Dodatek GG 3.25.0: „X dodaje do konferencji: Y”, „X usuwa
   z konferencji: Y”, odmowa zaproszenia i usunięcia. Testy `api3_room_notice_and_message_kind`, `conference_notices`.
-- ◐ **G5 – wiadomości konferencji jak rozmowy 1:1:** (2026-12-22: dodatek 3.24.0 na obecnym API –
-  identyfikatory, usunięcie w obie strony, przeczytanie w innym programie; ☐ poprawki i znacznik przeczytania
-  przez uczestników) identyfikatory sieci w `room-message` z przeczytaniem do
+- ✅ **G5 – wiadomości konferencji jak rozmowy 1:1:** (2026-12-22: dodatek 3.24.0 na obecnym API –
+  identyfikatory, usunięcie w obie strony, przeczytanie w innym programie; ✖ poprawki i znacznik przeczytania
+  przez uczestników – protokół GG 11 w `libgadu-rs` nie ma takich pakietów) identyfikatory sieci w `room-message` z przeczytaniem do
   wiadomości, usunięciem i poprawką (jak `chat-read`, `message-deleted`, `correct-message` w rozmowie) – GG
   0xb5/0xb6; sprawdzić, co już dały reakcje w kanałach (0.9.15), i uzupełnić resztę.
 - ✅ **G6 – wizytówka sieci** (2026-12-22, od 0.9.21): akcja `vcard` przyjmuje obok `card` pola `extra`
@@ -1380,12 +1384,15 @@ pozostałości – zostają.
   dostaje go w `start` jako `host.http_max`. Odstępstwo: najwyżej 16 MiB zamiast 64, bo odpowiedź idzie do modułu
   w całości (base64 w JSON) i musi się zmieścić w jego pamięci; większe pliki zapisuje `save`. Dwa pobrania ponad
   1 MiB naraz. Testy `api3_http_max_response`, `http_limits_scale`, `services_whole_archive`.
-- ☐ **G9 – import i eksport listy kontaktów w formacie sieci:** polecenie z manifestu w „Import/eksport” (`contacts-import`
+- ✅ **G9 – import i eksport listy kontaktów w formacie sieci** (2026-12-22, od 0.9.22): sekcja `impexp` w `addon.json`
+  (`import`, `export` – polecenia dodatku miejsca `settings`), w oknie „Import / Eksport kontaktów” dodatkowe pozycje po
+  wyborze konta sieci. Plik wybiera i zapisuje dodatek akcjami `open-file` i `save-file` – nowych zdarzeń nie trzeba było.
+  Pierwotne założenie: polecenie z manifestu w „Import/eksport” (`contacts-import`
   z treścią pliku wybranego przez użytkownika, do 4 MiB; `contacts-export` – wtyczka zwraca treść i nazwę pliku,
   program zapisuje atomowo). Lista GG klienta (`.txt`/`.xml`) bez kodu GG w programie.
-- ◐ **G10 – okna dodatku** jako widoki z szablonami i skórkami („Widoki dodatków 2” A–E) zamiast ciągów okien
-  `dialog`: ✅ losowanie, aktywne sesje, prywatność (dodatek 3.23.0, `Hejka-GG/src/views.rs`); ☐ strona konta,
-  ustawienia, Premium, Dysk GG, archiwum z serwera.
+- ✅ **G10 – okna dodatku** jako widoki z szablonami i skórkami („Widoki dodatków 2” A–E) zamiast ciągów okien
+  `dialog`: ✅ losowanie, aktywne sesje, prywatność (dodatek 3.23.0, `Hejka-GG/src/views.rs`), konto z ustawieniami
+  i Premium, archiwum z serwera (3.26.0). ✖ Dysk GG jako okno – pliki są w „Transferach plików”, a sieć nie podaje zajętego miejsca.
 
 **Kolejność:** G3 (same narzędzia, bez API) → A13/A14/B4/E5 i G1 → G2 → G4, G5 → G6–G9 → G10 razem z dalszymi
 punktami „Widoków dodatków 2”. Każda zmiana API – dokładny opis i zgoda użytkownika przed wdrożeniem; nowe pola
@@ -1736,15 +1743,15 @@ więc w tym samym commicie walidacja na granicy danych, test na serwerze testowy
 
 ## Etap 9 – Gadu-Gadu ◐
 
-Docelowo program bez kodu i wyglądu „pod GG” – plan w etapie 8, „Sieć w całości w dodatku – usunięcie pozostałości
-GG z programu” (G1–G10: okno losowania jako widok, format nagrań z manifestu, zestaw testowy dodatku zamiast
-`tools/build-gg.sh` i scenariusza `gg`, API dla reszty funkcji sieci).
+Program bez kodu i wyglądu „pod GG” (od 0.9.22) – etap 8, „Sieć w całości w dodatku – usunięcie pozostałości
+GG z programu” (G1–G10: okno losowania jako widok, format nagrań z manifestu, zestaw testowy dodatku,
+API dla reszty funkcji sieci).
 
 Dodatek „Sieć GG” – **osobne repozytorium `Hejka-GG`** (obok tego; wydzielone 2026-12-09 z `crates/hejka-gg`
-z historią zmian; `gg.wasm` i paczka z jego `tools/build.sh`, tu – `tools/build-gg.sh`), wzór – wtyczka sieci GG
+z historią zmian; `gg.wasm` i paczka z jego `tools/build.sh`), wzór – wtyczka sieci GG
 z AQQ 3.0 (`GGNet.dll`, GG 11). Protokół bez wejścia-wyjścia (`Client::handle`), testowany bez sieci,
 z serwerem testowym (`hejka-gg-testserver`) i w wykonawcy wtyczek programu (`tests/host.rs` repozytorium GG,
-rdzeń z `../Hejka-IM`). Scenariusz okna „gg” – gdy jest paczka z `tools/build-gg.sh`. Opis – `docs/ANALIZA.md`
+rdzeń z `../Hejka-IM`). Test okna – `tools/screenshots.sh --addon ../Hejka-GG`. Opis – `docs/ANALIZA.md`
 § „Sieć GG”.
 
 - ✅ Połączenie: zapytanie do huba (`appmsg.gadu-gadu.pl`, adres serwera), TLS do serwera, logowanie GG 11
@@ -3678,7 +3685,7 @@ Jeden kod z komputerami; różnice okien w `app/src/platform.rs`, opis budowy i 
   ze stanem kont – „Łączenie…”, „Brak połączenia – ponawianie próby”, „Połączono…”, „Połączono 1 z 2 kont,
   1 ponawia próbę”; treść liczy rdzeń, `platform::background_text`), włączana przez rdzeń, dopóki któreś konto
   łączy się albo jest połączone; pytanie o wyjątek od oszczędzania baterii raz, potem Ustawienia → Ogólne →
-- ◐ **R8 – szablony Lit i jeden moduł widoków** (zlecenie użytkownika 2026-12-19; wydane od 0.9.17):
+- ✅ **R8 – szablony Lit i jeden moduł widoków** (zlecenie użytkownika 2026-12-19; wydane od 0.9.17):
   - ✅ Nawigacja widoków w jednym pliku `app/ui/views.js`: `HejkaView` (strona – ramka widoku, podmiana API Tauri
     na API okna głównego, tytuł, własny pasek, komunikat po zamknięciu, Wstecz strony, znacznik „Napisz”) i
     `HejkaViews.host` (stos ramek okna głównego, animacje, zapas rozmowy, wiadomości ramek, Wstecz widoku na
@@ -3688,19 +3695,19 @@ Jeden kod z komputerami; różnice okien w `app/src/platform.rs`, opis budowy i 
     pasek, komunikat, Wstecz najpierw w ramce, `close()` przez API Tauri, zamknięcie przez rdzeń). ☐ emulator.
   - ✅ Lit 3.3.3 (BSD-3-Clause) bez bundlera: `app/ui/vendor/lit-all.min.js` + moduł `app/ui/lit.js` (`window.Lit`
     bez funkcji surowego HTML); tylko `html` + `render` do zwykłego DOM okna (bez Shadow DOM – działają skórki i CSP).
-    Pierwsze okno: lista w „Liście zablokowanych” (`blocked.js`). ☐ kolejne okna przy przebudowie.
-  - ◐ **Lista do przepisania na Lit** (spis 2026-12-19, stan sprawdzony 2026-12-22; w nawiasie – liczba wywołań `h()` w pliku). Zasada:
+    Pierwsze okno: lista w „Liście zablokowanych” (`blocked.js`).
+  - ✅ **Lista przepisana na Lit** (spis 2026-12-19, skończone 2026-12-22 w 0.9.22; w nawiasie – liczba wywołań `h()` w pliku). Zasada:
     funkcje `render*()`, które czyszczą kontener (`replaceChildren`) i składają go z `h()`, zamieniamy na jeden
     szablon `html` + `render` (`repeat` z kluczem dla list). **Nie** przepisujemy szkieletów skórek
     (`templates/*.html`, `Hejka.fragment()` – kontakt, grupa, konto, wiadomości, uczestnik, pokój, zdarzenie,
     dymek, podpowiedź): to kontrakt skórek; Lit buduje tylko kontener i wstawia gotowe węzły z `fragment()`.
     1. Wspólne części (najpierw – używa ich wiele okien):
-       - ☐ `forms.js` (89) – formularze danych XEP-0004 (`HejkaForms.render`: komendy ad-hoc, rejestracja,
+       - ✅ `forms.js` (89) – formularze danych XEP-0004 (`HejkaForms.render`: komendy ad-hoc, rejestracja,
          wyszukiwanie w katalogu, ustawienia pokoju) i ich `show()`.
-       - ☐ `common.js` (71) – `askForm`/`ask`, `popup` (menu i podmenu), `actionSheet`, `sheet`, `objectHead`,
+       - ✅ `common.js` (71) – `askForm`/`ask`, `popup` (menu i podmenu), `actionSheet`, `sheet`, `objectHead`,
          `noticeBar`, `buildFrame` (własna ramka okna, przyciski ramki). Bez `h()` samego (zostaje dla drobnych węzłów).
-       - ☐ `mobile.js` (59) – pasek dolny (`drawBar`), `list()` (wspólna lista sekcji telefonu), szuflada / arkusze.
-       - ◐ okna i strony wtyczek: ✅ `plugin-view.js` na Lit; ☐ `plugin-dialog.js` – własne `createElement`
+       - ✅ `mobile.js` (59) – pasek dolny (`drawBar`), `list()` (wspólna lista sekcji telefonu), szuflada / arkusze.
+       - ✅ okna i strony wtyczek: ✅ `plugin-view.js` na Lit; ✅ `plugin-dialog.js` – własne `createElement`
          (treść od wtyczki – tylko tekst i atrybuty, nigdy surowy HTML).
     2. Okna małe (szybkie, jeden `render`):
        - ✅ `search.js` (10) – katalogi i wyniki; ✅ `transfers.js` (9) – lista transferów (często odświeżana –
@@ -3716,23 +3723,26 @@ Jeden kod z komputerami; różnice okien w `app/src/platform.rs`, opis budowy i 
          wczytuje `lit.js`). Uwaga: `render()` Lit nie czyści kontenera – kontener w HTML ma być pusty.
        - ✅ `ringing.js` (15) – okienko połączenia przychodzącego (desktop) i ekran na telefonie.
     3. Okna średnie:
-       - ◐ `addons.js` (51) – ✅ karta „Dla twórców skórek”; ☐ lista dodatków i karta wtyczki (`render`, `renderPlugin`).
-       - ◐ `settings.js` (28) – ✅ serwery STUN/TURN; ☐ strony ustawień: `renderOptions`, `renderMedia`, `renderFluent`, `renderAddons`/
+       - ✅ `addons.js` (51) – ✅ karta „Dla twórców skórek”; ✅ lista dodatków i karta wtyczki (`render`, `renderPlugin`).
+       - ✅ `settings.js` (28) – ✅ serwery STUN/TURN; ✅ strony ustawień: `renderOptions`, `renderMedia`, `renderFluent`, `renderAddons`/
          `renderAllAddons`, `renderSkinPreview`, `renderAccounts`, `renderSecurity`, `renderAssociations`.
-       - ☐ `chat-find.js` (29) – wyszukiwanie w rozmowie i lista poleceń (`renderActions`).
-       - ◐ `events-view.js` (12) – ✅ nowy widok telefonu (`renderModern`); ☐ widok „Powiadomienia” (`render`, `rowHead`; wiersze przez `fragment("event")`).
-       - ☐ `rooms-view.js` (29) – przeglądarka pokoi: ścieżka, drzewo, serwery (`renderPath`, `renderTree`,
+       - ✅ `chat-find.js` (29) – wyszukiwanie w rozmowie i lista poleceń (`renderActions`).
+       - ✅ `events-view.js` (12) – ✅ nowy widok telefonu (`renderModern`); ✅ widok „Powiadomienia” (`render`, `rowHead`; wiersze przez `fragment("event")`).
+       - ✅ `rooms-view.js` (29) – przeglądarka pokoi: ścieżka, drzewo, serwery (`renderPath`, `renderTree`,
          `renderServers`; pokoje przez `fragment("room")`).
     4. Okna duże (na końcu, po kawałku, każdy z osobnym zrzutem / sprawdzeniem na emulatorze):
-       - ☐ `main.js` (75) – okno główne: `renderHeader`, `renderAccountCard`, `renderResources`, `renderUnreadSum`,
+       - ✅ `main.js` (75) – okno główne: `renderHeader`, `renderAccountCard`, `renderResources`, `renderUnreadSum`,
          `renderAuthRequests`, `renderSort`, `renderCompactLabel`, `renderFavoriteRooms`, `showOffers`,
          `showTip`; lista kontaktów (`renderRoster`/`fillChunk` – wczytywanie porcjami i wydajność z gałęzi
-         roster-perf muszą zostać; najpierw pomiar przed i po).
-       - ◐ `chat.js` (119) – okno rozmowy: ✅ `renderTabs`, `renderContext`, `renderTree` (drzewo kanałów
-         wtyczek) – 2026-12-22; ☐ `renderHead`, `renderStatus`, `renderStranger`,
+         roster-perf zostały: 2000 kontaktów rysuje się tak samo szybko – od nowa ok. 50 ms, bez zmian ok. 4 ms).
+       - ✅ `chat.js` (119) – okno rozmowy: ✅ `renderTabs`, `renderContext`, `renderTree` (drzewo kanałów
+         wtyczek) – 2026-12-22; ✅ `renderHead`, `renderStatus`, `renderStranger`,
          `renderRoom`/`showOccupants`, `renderSending`, `renderOffers`,
          `renderSuggest`; lista wiadomości (`renderMessages`, `showOlder`, `refreshMessages`)
-         – na końcu, dymki zostają na `fragment()`, a przewijanie i dociąganie historii bez zmian.
+         – bez zmian: dymki zostają na `fragment()`, a przewijanie i dociąganie historii bez zmian.
+    Świadomie na `h()` (gotowe elementy wkładane w szablony skórek, tysiące sztuk albo żyjące dłużej niż jedno rysowanie):
+    części wiersza kontaktu i porcje listy w `main.js`, dymki z załącznikami, galerią, reakcjami i odtwarzaczem w `chat.js`,
+    `popup.js` (szablon `toast`).
     Poza listą (bez ręcznego DOM albo rysowanie na płótnie): `splash.js`, `cert.js`, `call.js`, `avatar.js`,
     `views.js`, `lit.js`.
   „Działanie w tle”.
