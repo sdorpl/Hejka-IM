@@ -19,3 +19,6 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 # Zasady odmiany przez liczby (CLDR) dla tłumaczeń interfejsu – projekt Fluent, MIT/Apache-2.0.
 intl_pluralrules = "7"
 unic-langid = "0.9"
+# Szukanie w archiwum rozmów: surowe wiersze bez rozbioru JSON.
+regex = "1"
+memchr = "2"

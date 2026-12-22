@@ -714,7 +714,7 @@ mod tests {
     #[test]
     fn rebuild_from_archive_tails() {
         let dir = test_dir("recent-rebuild");
-        let mut ar = Archive::new(dir.join("archive"));
+        let ar = Archive::new(dir.join("archive"));
         let m = |kind, incoming, sender, body, time| Message {
             kind,
             incoming,

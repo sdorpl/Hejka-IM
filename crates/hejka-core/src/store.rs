@@ -55,16 +55,28 @@ fn io_err(path: &Path, source: io::Error) -> StoreError {
 
 /// Zapisuje `body` do `path` atomowo. Przy błędzie stary plik zostaje nietknięty.
 pub fn write_atomic(path: &Path, body: &[u8]) -> Result<(), StoreError> {
-    write_atomic_inner(path, body, false)
+    write_atomic_inner(path, false, |f| f.write_all(body))
 }
 
 /// Jak [`write_atomic`], ale plik jest czytelny tylko dla właściciela (na Uniksie `0600`).
 /// Dla plików z sekretami (hasła kont).
 pub fn write_atomic_private(path: &Path, body: &[u8]) -> Result<(), StoreError> {
-    write_atomic_inner(path, body, true)
+    write_atomic_inner(path, true, |f| f.write_all(body))
 }
 
-fn write_atomic_inner(path: &Path, body: &[u8], private: bool) -> Result<(), StoreError> {
+/// Jak [`write_atomic`], ale treść zapisuje `fill` (np. kopiuje duży plik po kawałku).
+pub fn write_atomic_with(
+    path: &Path,
+    fill: impl FnOnce(&mut fs::File) -> io::Result<()>,
+) -> Result<(), StoreError> {
+    write_atomic_inner(path, false, fill)
+}
+
+fn write_atomic_inner(
+    path: &Path,
+    private: bool,
+    fill: impl FnOnce(&mut fs::File) -> io::Result<()>,
+) -> Result<(), StoreError> {
     let dir = path
         .parent()
         .filter(|d| !d.as_os_str().is_empty())
@@ -92,7 +104,7 @@ fn write_atomic_inner(path: &Path, body: &[u8], private: bool) -> Result<(), Sto
         #[cfg(not(unix))]
         let _ = private;
         let mut file = opts.open(&tmp)?;
-        file.write_all(body)?;
+        fill(&mut file)?;
         file.sync_all()?;
         drop(file);
         fs::rename(&tmp, path)?;

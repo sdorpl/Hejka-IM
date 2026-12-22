@@ -292,6 +292,7 @@ pub fn quit(app: &AppHandle) {
     QUITTING.store(true, Ordering::Relaxed);
     crate::files::cancel_all(app);
     crate::recent::save(app);
+    app.state::<crate::net::Net>().close_archive();
     if let Some(w) = app.get_webview_window("main") {
         crate::remember_main_window(&w.as_ref().window());
     }
