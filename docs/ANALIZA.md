@@ -1859,6 +1859,13 @@ do `gg.wasm` i uruchamiany przez wykonawcę WASM w rdzeniu (`crates/hejka-wasm`,
   z potwierdzenia serwera (bez potwierdzenia – komunikat). Okno „Prywatność konta GG…” (polecenie na stronie
   dodatku) – przełączniki sekcji „Prywatność” klienta GG odczytane ze slotu ustawień konta, zapis tylko zmian.
   Obrazek z okna konferencji idzie do konferencji (dane dostaje każdy uczestnik, który poprosi).
+- **Dodatek 3.24.0 – zestaw „GG12” (2026-12-22)** – nazwa robocza rozszerzonej obsługi, protokół to nadal GG 11.
+  Formatowanie (pogrubienie, kursywa, podkreślenie, kolor) w obie strony jako odcinki na tekście, czarny to kolor
+  domyślny i nie jest przekazywany. Starsze wiadomości z archiwum GG dopiero po przewinięciu rozmowy na górę
+  (po 20), nic nie jest pobierane samo. Wiadomości konferencji mają identyfikatory sieci: usunięcie w obie strony
+  i przeczytanie w innym programie; usunięcie uczestnika – z jego menu. SMS z bramki: od numeru GG w rozmowie,
+  z telefonu jako powiadomienie, bo na numer telefonu nie da się odpisać z okna. Sprawdzone serwerem testowym,
+  nie prawdziwym.
 
 ## Sieć IRC – dodatek z wtyczką WASM (ponad AQQ; bez wzoru)
 

@@ -1360,7 +1360,9 @@ pozostałości – zostają.
 - ☐ **G4 – wiersze informacji w oknie pokoju:** akcja `room-notice` (`room`, `text` do 300 znaków, `kind`: `info`,
   `join`, `leave`, `error`) – „X dołączył”, „zaproszenie odrzucone”, „nie można dodać – brak wzajemnej znajomości”.
   Dziś wtyczka ma tylko powiadomienie albo komunikat okna. Archiwum zapisuje je jak informacje pokoju XMPP.
-- ☐ **G5 – wiadomości konferencji jak rozmowy 1:1:** identyfikatory sieci w `room-message` z przeczytaniem do
+- ◐ **G5 – wiadomości konferencji jak rozmowy 1:1:** (2026-12-22: dodatek 3.24.0 na obecnym API –
+  identyfikatory, usunięcie w obie strony, przeczytanie w innym programie; ☐ poprawki i znacznik przeczytania
+  przez uczestników) identyfikatory sieci w `room-message` z przeczytaniem do
   wiadomości, usunięciem i poprawką (jak `chat-read`, `message-deleted`, `correct-message` w rozmowie) – GG
   0xb5/0xb6; sprawdzić, co już dały reakcje w kanałach (0.9.15), i uzupełnić resztę.
 - ☐ **G6 – wizytówka sieci:** `gallery` (do 16 obrazków profilu, tylko odczyt, galeria w oknie „Wizytówka”) i pola
@@ -1881,9 +1883,14 @@ rdzeń z `../Hejka-IM`). Scenariusz okna „gg” – gdy jest paczka z `tools/b
   `NS_VIEWED`; bez szablonu – tekst zastępczy o dodaniu, inne tylko w dzienniku; każde raz na sesję. Test
   `general_notifications_from_templates`. ☐ Szablony i słowniki na prawdziwym serwerze (numer testowy).
 
-### Formatowanie wiadomości GG (pogrubienie, kursywa, podkreślenie, kolor) ☐ (zlecenie użytkownika 2026-12-12)
+### Formatowanie wiadomości GG (pogrubienie, kursywa, podkreślenie, kolor) ✅ (zlecenie użytkownika 2026-12-12; dodatek 3.24.0, gałąź `gg12`)
 
-- ☐ Przychodzące – jako opcja dodatku do wyłączenia w ustawieniach („Pokazuj formatowanie wiadomości GG”).
+- ✅ 2026-12-22: program ma już odcinki formatowania (`styles`), więc dodatek 3.24.0 przekazuje je w obie strony, w rozmowach
+  i konferencjach (biblioteka gadu: `richtext::Span`); ustawienie „Pokazuj formatowanie wiadomości GG”.
+  Przekreślenia GG nie ma. Test `api3_formatting_history_and_conference_changes`. ☐ numerem testowym. Niżej stan
+  sprzed tej zmiany.
+
+- ✅ Przychodzące – jako opcja dodatku do wyłączenia w ustawieniach („Pokazuj formatowanie wiadomości GG”).
   Stan 2026-12-16: nie zrobione – po stronie programu to osobna, duża zmiana (odcinki formatowania w modelu wiersza,
   archiwum i oknie rozmowy razem z emotikonami i odnośnikami, które dziś liczone są na zwykłym tekście); dodatek
   bez tego nie ma czym przekazać formatowania.
@@ -1892,7 +1899,7 @@ rdzeń z `../Hejka-IM`). Scenariusz okna „gg” – gdy jest paczka z `tools/b
   formatowania (pozycja, długość, pogrubienie/kursywa/podkreślenie, kolor `#rrggbb` – walidacja i limity), zapis
   w archiwum, wyświetlenie w oknie rozmowy bez HTML od wtyczki (znaczniki składa program, treść ze znakami
   ucieczki), test w oknie. Potem dodatek: odczyt pola 7/XHTML → odcinki, opcja w ustawieniach.
-- ☐ Wychodzące – biblioteka ma `send_formatted`; program nie ma edytora formatowania (osobna decyzja).
+- ✅ Wychodzące – `send_formatted` i `send_conference_formatted` z odcinków, które podaje okno rozmowy.
 
 ### Obrazki w konferencjach GG ✅ (plan 2026-12-12; dodatek 3.16.0, 2026-12-16)
 
@@ -1983,8 +1990,8 @@ potem sprawdzenie numerem testowym użytkownika (tylko za jego zgodą, bez pisan
   zaproszony” bez komunikatu) – komunikat programu (wiersza informacji w oknie pokoju wtyczka sieci nie ma);
   `SrvError` (0x9f) – potwierdzenie rodzaju 5 i błąd przy wysłanej wiadomości o tym numerze (inne – dziennik).
   ☐ numerem testowym: zaproszenie osoby bez wzajemnej znajomości (kod 16).
-- ◐ Konferencje: ✅ tworzenie od razu z uczestnikami (0xb0, `rooms.rs`); ☐ usunięcie uczestnika (0x53, w menu uczestnika – gdy
-  mamy uprawnienia), informacja „X dodał/usunął Y” z 0x9e (wiersz informacji w rozmowie). Mała–średnia.
+- ◐ Konferencje: ✅ tworzenie od razu z uczestnikami (0xb0, `rooms.rs`); ✅ usunięcie uczestnika (0x53, „Usuń z konferencji GG”
+  w menu uczestnika, dodatek 3.24.0; ☐ numerem testowym), ☐ informacja „X dodał/usunął Y” z 0x9e (wiersz informacji w rozmowie). Mała–średnia.
 - ✅ Dodatek 3.6: odrzucenie DCC7 (0x20 → 0x22: nadawca, identyfikator, powód 6 – układ z klienta GG).
 - ✅ Ustawienia prywatności konta (dodatek 3.16.0, 2026-12-16): polecenie „Prywatność konta GG…” na stronie
   dodatku – okno z wartościami z serwera (slot ustawień konta, biblioteka gadu `services::privacy`): stan i opis,
@@ -1996,11 +2003,12 @@ potem sprawdzenie numerem testowym użytkownika (tylko za jego zgodą, bez pisan
   otwarciu rozmowy (0x99, wcześniej), znacznik „przeczytana” przy własnej wiadomości (0xb1), rozmowa przeczytana
   w innym programie (0x9a), wiadomość usunięta przez nadawcę znika (0xb3 i zaległe z flagą 0x08000000), usunięcie
   własnej („Wycofaj”, `TEXT_DELETE` z `mid`/`cid` z potwierdzenia serwera; funkcja `retraction`). Test
-  `read_markers_and_deleted_messages`. ☐ konferencje (0xb5/0xb6 – wiadomości konferencji bez identyfikatorów sieci
-  w programie); ☐ numerem testowym.
-- ◐ Odbiór SMS z bramki GG (`SrvSms`) i wiadomości głosowych (`SrvMedia` – na razie wiersz „wiadomość głosowa
+  `read_markers_and_deleted_messages`. ✅ konferencje (0xb5/0xb6, dodatek 3.24.0, 2026-12-22);
+  ☐ numerem testowym.
+- ✅ Odbiór SMS z bramki GG (`SrvSms`) i wiadomości głosowych (`SrvMedia` – na razie wiersz „wiadomość głosowa
   (n s)” z odnośnikiem; odtwarzanie po kroku 2). Mała. ✅ wiadomości głosowe z Dysku GG – odtwarzacz w rozmowie
-  (dodatek 3.13.0, niżej); ☐ SMS z bramki (dodatek pomija `SrvSms`).
+  (dodatek 3.13.0, niżej); ✅ SMS z bramki (dodatek 3.24.0): od numeru GG w rozmowie („SMS: …”),
+  z telefonu jako powiadomienie; osobny rodzaj dymka – G7. ☐ numerem testowym.
 
 **Krok 2 – usługi z tokenem (po kroku 0)**
 - ✅ Pliki przez Dysk GG: wysyłanie (`PUT /me/sfpfile/OUTBOX/<nazwa>` → `/me/publink` → odnośnik wiadomością),
@@ -2091,8 +2099,8 @@ potem sprawdzenie numerem testowym użytkownika (tylko za jego zgodą, bez pisan
   „Zezwól”/„Odmów” przed losowaniem; karta osoby zablokowanej – wiersz „Blokada” (ANALIZA). Testy
   `roulette_like_gg_client`, `roulette_flow`, `services_roulette` (dodatek), `tracker`, `strangers_setting`
   (libgadu-rs).
-- ☐ Własny profil przed pierwszym losowaniem (wiek, płeć, miasto, „o mnie”, awatar – wzór pokazuje „Twój profil”)
-  – z kroku 2. Mała.
+- ✅ Własny profil przed losowaniem (wzór pokazuje „Twój profil”): „Mój profil…” w oknie losowania otwiera własną
+  wizytówkę, kryteria zostają (dodatek 3.24.0, 2026-12-22).
 - ✖ Zgłoszenie nadużycia (`nemesis.mpa.gg.pl/abuse-reports`) w menu kontaktu spoza listy i karcie losowania –
   pominięte (decyzja użytkownika 2026-12-11): adres jest w konfiguracji klienta GG, ale kod klienta go nie
   używa, więc formatu zgłoszenia nie znamy, a zgadywanie go na prawdziwej usłudze odpada.
@@ -2111,10 +2119,12 @@ potem sprawdzenie numerem testowym użytkownika (tylko za jego zgodą, bez pisan
   `77a-telefon-arkusz-gg` (scenariusz `gg` rozszerzony o arkusz telefonu).
 
 **Krok 4 – historia i powiadomienia z serwera**
-- ☐ Archiwum rozmów GG z serwera (`conversations.mpa.gg.pl`: ostatnie rozmowy, wiadomości, wyszukiwanie,
+- ◐ Archiwum rozmów GG z serwera (`conversations.mpa.gg.pl`: ostatnie rozmowy, wiadomości, wyszukiwanie,
   usuwanie) – pobranie do archiwum Hejki (bez duplikatów, wg `mid`) przy pierwszym połączeniu i na żądanie
   („Pobierz historię z serwera GG…”). Wymaga w programie akcji wtyczki „dopisz do archiwum” (granica + test).
-  Średnio-duża.
+  Średnio-duża. ✅ 2026-12-22 (dodatek 3.24.0, biblioteka gadu `services::archive`): starsze wiadomości rozmowy
+  i konferencji po przewinięciu na górę, po 20, przez istniejącą funkcję `history` – bez zmian w programie.
+  ☐ pobranie całości, wyszukiwanie i usuwanie na serwerze; ☐ numerem testowym.
 - ✅ Centrum powiadomień GG (zdarzenia `notifications/*`) → powiadomienia programu – zrobione w dodatku 3.12
   („Pozostałe powiadomienia GG”, wyżej).
 - ✅ Zaproszenia do kontaktów (`invitations.mpa.gg.pl`: wysłanie, przyjęcie, odrzucenie) – zgodnie z nagłówkiem
@@ -2130,12 +2140,18 @@ potem sprawdzenie numerem testowym użytkownika (tylko za jego zgodą, bez pisan
 - ☐ Galeria zdjęć profilu kontaktu (tylko odczyt) w oknie „Wizytówka”. Stan 2026-12-16: biblioteka gadu ma
   żądania (`gallery_list`), ale klient GG czyta odpowiedź przez nieopisany model, a okno „Wizytówka” nie ma
   miejsca na zdjęcia z wtyczki – potrzebny format odpowiedzi (numer testowy) i pole `photos` w akcji `vcard`
-  (zmiana API). Nie zrobione.
+  (zmiana API). Nie zrobione. 2026-12-22: biblioteka czyta listę zdjęć (`parse_gallery`, ☐ prawdziwa odpowiedź);
+  pokazanie czeka na G6.
 
 **Poza zakresem (✖, powód):** gry P2P i aplikacje zewnętrzne (`UserApp`), radio i muzyka, GIF-y (klucz
 usługi zewnętrznej klienta), reklamy, GG Premium i płatności, potwierdzenie telefonu, eksport książki
 adresowej telefonu (dane osób trzecich), rejestracja przez SMS w programie (zostaje strona), wideokonferencje
 (`vc.gg.pl` – najwyżej odnośnik), mobilny wariant logowania (obecne działa).
+
+**„GG12” (zlecenie użytkownika 2026-12-22)** – robocza nazwa powyższego rozszerzonego zestawu w bibliotece gadu
+i dodatku; protokół sieci to nadal GG 11. Dodatek 3.24.0 i biblioteka: lokalne gałęzie `gg12`, niescalone; wymaga
+programu 0.9.10 (starszy nie zna `image-album`; opis paczki sprawdzony rdzeniem 0.9.8, 0.9.10 i 0.9.20).
+Reszta zależy od zmian API (zgoda użytkownika): G4, G6, G7, G8.
 
 **Decyzje użytkownika przed startem:** (1) akcja `http-request` w API 3 (krok 0) – zgoda; (2) cofnięcie „✖ awatar
 i wizytówka – OAuth”; (3) losowanie bez położenia; (4) pobieranie historii z serwera do archiwum – domyślnie
