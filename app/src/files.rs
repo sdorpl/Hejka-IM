@@ -231,14 +231,16 @@ impl Files {
 fn changed(app: &AppHandle) {
     let _ = app.emit("transfers-changed", ());
     // Okienko przyjęcia plików (komputer) – zamyka je rdzeń, gdy żaden plik już nie czeka na odpowiedź.
-    if app.get_webview_window(crate::prompts::OFFERS).is_some() {
-        let waiting = lock(&app.state::<Files>().transfers)
-            .iter()
-            .any(|t| t.incoming && t.offer);
-        if !waiting {
-            crate::platform::close(app, crate::prompts::OFFERS);
-        }
+    if !offers_waiting(app) {
+        crate::prompts::close_empty(app, crate::prompts::OFFERS);
     }
+}
+
+/// Czy jakiś plik czeka na przyjęcie albo odrzucenie.
+pub(crate) fn offers_waiting(app: &AppHandle) -> bool {
+    lock(&app.state::<Files>().transfers)
+        .iter()
+        .any(|t| t.incoming && t.offer)
 }
 
 /// Ustawienia połączenia HTTP konta: pośrednik jak dla XMPP; adresy lokalne tylko dla konta bez

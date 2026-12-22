@@ -61,12 +61,33 @@ pub struct Prompts {
     next: AtomicU64,
     /// Okienka zlecone do utworzenia i chwila zlecenia.
     opening: Mutex<HashMap<&'static str, Instant>>,
+    /// Okienka w trakcie zamykania (okno istnieje aż do zniszczenia); `true` – w tym czasie przyszła
+    /// nowa prośba, więc po zamknięciu okienko otwiera się od nowa.
+    closing: Mutex<HashMap<&'static str, bool>>,
 }
 
 impl Prompts {
     /// Okienko już jest albo zostało zamknięte – zlecenie nieaktualne.
     fn opened(&self, label: &str) {
         lock(&self.opening).remove(label);
+    }
+
+    fn start_closing(&self, label: &'static str) {
+        lock(&self.closing).entry(label).or_insert(false);
+    }
+
+    /// Nowa prośba, gdy okienko istnieje: `true` – właśnie się zamyka, otworzy się od nowa.
+    #[cfg_attr(mobile, allow(dead_code))]
+    fn reopen_later(&self, label: &str) -> bool {
+        lock(&self.closing)
+            .get_mut(label)
+            .map(|again| *again = true)
+            .is_some()
+    }
+
+    /// Koniec zamykania (okno zniszczone albo jednak zostaje); `true` – czeka nowa prośba.
+    fn end_closing(&self, label: &str) -> bool {
+        lock(&self.closing).remove(label).unwrap_or(false)
     }
 
     /// Czy zlecić utworzenie okienka `label` (nie było zlecone w ciągu [`OPENING`]).
@@ -114,9 +135,13 @@ pub fn show(app: &AppHandle, label: &'static str) {
 fn show_window(app: &AppHandle, label: &'static str) {
     if app.get_webview_window(label).is_some() {
         app.state::<Prompts>().opened(label);
-        let _ = app.emit_to(label, "prompt-changed", ());
+        // Zamykane okno już nic nie pokaże – nowe otworzy `window_closed`.
+        if !app.state::<Prompts>().reopen_later(label) {
+            let _ = app.emit_to(label, "prompt-changed", ());
+        }
         return;
     }
+    app.state::<Prompts>().end_closing(label);
     // Okno w drodze – wczyta dane przy starcie, w tym te nowe.
     if !app.state::<Prompts>().start_opening(label, Instant::now()) {
         return;
@@ -129,9 +154,67 @@ fn show_window(app: &AppHandle, label: &'static str) {
     crate::services::corner_window(app, label, url, title, size, lift(app, label));
 }
 
-/// Okienko zamknięte: następna prośba otwiera je od razu.
+/// Nazwa okienka próśb jako stała; inne okno – `None`.
+fn known(label: &str) -> Option<&'static str> {
+    [OFFERS, INVITATION, AUTH].into_iter().find(|l| *l == label)
+}
+
+/// Okienko zamknięte: następna prośba otwiera je od razu, a ta, która przyszła w trakcie zamykania –
+/// teraz.
 pub fn window_closed(app: &AppHandle, label: &str) {
-    app.state::<Prompts>().opened(label);
+    let prompts = app.state::<Prompts>();
+    prompts.opened(label);
+    let again = prompts.end_closing(label);
+    if let Some(label) = known(label).filter(|_| again) {
+        let app = app.clone();
+        // Po obsłudze tego zdarzenia: dopiero wtedy Tauri zwalnia nazwę okna.
+        tauri::async_runtime::spawn(async move {
+            let handle = app.clone();
+            let _ = app.run_on_main_thread(move || show(&handle, label));
+        });
+    }
+}
+
+/// Czy w okienku `label` jest jeszcze o co pytać.
+fn pending(app: &AppHandle, label: &str) -> bool {
+    match label {
+        OFFERS => crate::files::offers_waiting(app),
+        INVITATION => !lock(&app.state::<Prompts>().invitations).is_empty(),
+        _ => !app
+            .state::<crate::net::Net>()
+            .model()
+            .auth_requests
+            .is_empty(),
+    }
+}
+
+/// Zamyka okienko. `empty` – bo nie ma już o co pytać: prośba, która zdążyła przyjść, je zatrzymuje.
+fn close(app: &AppHandle, label: &'static str, empty: bool) {
+    if app.get_webview_window(label).is_none() {
+        return;
+    }
+    let prompts = app.state::<Prompts>();
+    // Najpierw znacznik, potem sprawdzenie – prośba z innego wątku trafi w jedno albo w drugie.
+    prompts.start_closing(label);
+    if empty && pending(app, label) {
+        prompts.end_closing(label);
+        let _ = app.emit_to(label, "prompt-changed", ());
+        return;
+    }
+    crate::platform::close(app, label);
+}
+
+/// Rdzeń: nie ma już o co pytać – okienko znika.
+pub fn close_empty(app: &AppHandle, label: &'static str) {
+    close(app, label, true);
+}
+
+/// Okienko prosi o zamknięcie siebie: puste albo „Później” (`empty` = false).
+#[tauri::command]
+pub fn prompt_close(window: tauri::WebviewWindow, empty: bool) -> Result<(), String> {
+    let label = known(window.label()).ok_or("To nie jest okienko próśb.")?;
+    close(window.app_handle(), label, empty);
+    Ok(())
 }
 
 #[cfg(desktop)]
@@ -189,10 +272,13 @@ pub fn invitations_list(prompts: State<'_, Prompts>) -> Vec<Invitation> {
 /// Zaproszenie załatwione (przyjęte albo odrzucone w okienku) – znika z kolejki.
 #[tauri::command]
 pub fn invitation_done(app: AppHandle, prompts: State<'_, Prompts>, id: u64) {
-    let mut q = lock(&prompts.invitations);
-    q.retain(|i| i.id != id);
-    if q.is_empty() {
-        crate::platform::close(&app, INVITATION);
+    let empty = {
+        let mut q = lock(&prompts.invitations);
+        q.retain(|i| i.id != id);
+        q.is_empty()
+    };
+    if empty {
+        close_empty(&app, INVITATION);
     } else {
         let _ = app.emit_to(INVITATION, "prompt-changed", ());
     }
@@ -201,7 +287,7 @@ pub fn invitation_done(app: AppHandle, prompts: State<'_, Prompts>, id: u64) {
 /// Okienko próśb o autoryzację (komputer) zamyka rdzeń, gdy nie ma już czekających próśb.
 pub fn auth_answered(app: &AppHandle, left: usize) {
     if left == 0 {
-        crate::platform::close(app, AUTH);
+        close_empty(app, AUTH);
     }
 }
 
@@ -247,6 +333,24 @@ mod tests {
         assert!(p.start_opening(OFFERS, t + OPENING));
         p.opened(OFFERS);
         assert!(p.start_opening(OFFERS, t + OPENING));
+    }
+
+    #[test]
+    fn request_during_closing_reopens_the_window() {
+        let p = Prompts::default();
+        // Okienko zwyczajnie otwarte – odświeża się, nic nie otwiera.
+        assert!(!p.reopen_later(OFFERS));
+        assert!(!p.end_closing(OFFERS));
+        // Zamknięte bez nowej prośby.
+        p.start_closing(OFFERS);
+        assert!(!p.end_closing(OFFERS));
+        // Prośba w trakcie zamykania; drugie polecenie zamknięcia jej nie gubi.
+        p.start_closing(OFFERS);
+        assert!(p.reopen_later(OFFERS));
+        p.start_closing(OFFERS);
+        assert!(!p.reopen_later(AUTH));
+        assert!(p.end_closing(OFFERS));
+        assert!(!p.reopen_later(OFFERS));
     }
 
     #[test]

@@ -2719,7 +2719,10 @@ Wzór: `frmVOIP` („Rozmowa audio/video”, 432×360), `frmSourceAdd` („Źró
   (`transfers_list`, `overview`, kolejka zaproszeń w rdzeniu – `invitations_list`), odświeżają się po zdarzeniach,
   a zamyka je rdzeń, gdy nie ma już o co pytać. Kilka naraz – jedno nad drugim (także nad dymkiem i dzwonieniem).
   Telefon bez zmian (pytania w oknie głównym). Scenariusze `pliki-zbiorczo` i `profil` (prośba i zaproszenie od
-  drugiego klienta). ☐ `siec-wtyczki` (plik od kontaktu sieci – okienko) nie przechodzi wcześniej (menu wiadomości).
+  drugiego klienta). ✅ `siec-wtyczki` (plik od kontaktu sieci – okienko).
+  ✅ Prośba, która przyszła, gdy okienko się zamykało (np. drugi plik zaraz po przyjęciu pierwszego), ginęła bez
+  okienka – teraz otwiera się ono od nowa (2026-12-22, `prompt_close`, test
+  `request_during_closing_reopens_the_window`).
 
 ## Etap 11 – nieprzeczytane i ostatnie rozmowy ◐
 

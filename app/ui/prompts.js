@@ -10,7 +10,9 @@
   const appWindow = window.__TAURI__.window.getCurrentWindow();
   const kind = document.documentElement.dataset.hkWindow;
   const box = document.getElementById("prompt");
-  const close = () => appWindow.close();
+  // Zamyka rdzeń: wie o prośbie, która przyszła w trakcie zamykania, i otwiera wtedy okienko od nowa.
+  const close = () => invoke("prompt_close", { empty: true }).catch(() => appWindow.close());
+  const later = () => invoke("prompt_close", { empty: false }).catch(() => appWindow.close());
   let busy = false;
 
   /** Rozmiar pliku jak w oknie głównym („80,0 KB”). */
@@ -51,13 +53,13 @@
       if (reject.length) await invoke("plugin_file_answer_many", { ids: reject, accept: false });
       unchecked.clear();
     });
-    const later = html`<button type="button" class="button" @click=${close}>Później</button>`;
+    const laterButton = html`<button type="button" class="button" @click=${later}>Później</button>`;
     if (list.length === 1) {
       const [t] = list;
       draw(html`${head("Przyjęcie pliku")}
         <p class="prompt-text">${t.jid} chce wysłać ci plik:</p>
         <p class="prompt-text"><b>${t.name}</b> (${size(t.size)})</p>
-        <footer class="prompt-buttons">${later}<span class="spacer"></span>
+        <footer class="prompt-buttons">${laterButton}<span class="spacer"></span>
           <button type="button" class="button" @click=${() => answer([], ids)}>Odrzuć</button>
           <button type="button" class="button default" @click=${() => answer(ids, [])}>Przyjmij</button>
         </footer>`, box);
@@ -74,7 +76,7 @@
       <div class="prompt-list offer-list">${repeat(list, (t) => t.id, (t) => html`<label class="check"><input type="checkbox"
         .checked=${!unchecked.has(t.id)} @change=${(ev) => toggle(t.id, ev.target.checked)}> ${t.name} (${size(t.size)})${
         senders.size > 1 ? ` – ${t.jid}` : ""}</label>`)}</div>
-      <footer class="prompt-buttons">${later}<span class="spacer"></span>
+      <footer class="prompt-buttons">${laterButton}<span class="spacer"></span>
         <button type="button" class="button" @click=${() => answer([], ids)}>Odrzuć wszystkie</button>
         <button type="button" class="button default" ?disabled=${!picked.length}
           @click=${() => answer(picked, ids.filter((id) => unchecked.has(id)))}>${picked.length === ids.length

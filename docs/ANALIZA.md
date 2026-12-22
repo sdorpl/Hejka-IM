@@ -2145,7 +2145,8 @@ kontaktu to **osobna informacja**, nie opis – na liście „słucha …”, w 
   („1 z N”): Dołącz (pokój XMPP – okno dołączania z hasłem z zaproszenia; konferencja sieci – odpowiedź do
   wtyczki) / Odrzuć. Autoryzacje – wszystkie czekające jedna pod drugą (Autoryzuj dodaje kontakt w zamian),
   także te czekające od startu programu; ramka nad listą kontaktów zostaje tylko na telefonie. Okienko zamyka
-  rdzeń, gdy nie ma już o co pytać (odpowiedź w okienku, w rozmowie albo w „Transferach plików”). Kilka okienek
+  rdzeń, gdy nie ma już o co pytać (odpowiedź w okienku, w rozmowie albo w „Transferach plików”); prośba, która
+  przyjdzie w trakcie zamykania, otwiera je od nowa. Kilka okienek
   naraz staje jedno nad drugim. Telefon – pytania w oknie głównym jak dotąd.
 - **Pseudonim** z prośby o autoryzację (`<nick/>` w `subscribe`): w ramce prośby „Pseudonim (adres) prosi
   o autoryzację”, w dymku tak samo; „Autoryzuj” dodaje kontakt w zamian z pseudonimem jako nazwą. Pseudonim z PEP

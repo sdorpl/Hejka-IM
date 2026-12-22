@@ -287,6 +287,7 @@ pub fn run() {
             register::account_register_close,
             register::account_register_servers,
             prompts::prompt_show,
+            prompts::prompt_close,
             prompts::invitations_list,
             prompts::invitation_done,
             calls::call_start,
