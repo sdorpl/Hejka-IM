@@ -97,7 +97,7 @@ def render(page, langs, code):
     page = page.replace('<html lang="pl">', f'<html lang="{code}" data-langs="{" ".join(langs)}">')
     if code != SOURCE:
         page = page.replace(f'content="{SITE}"', f'content="{SITE}{code}/"')
-        page = re.sub(r'(src|href)="(?=assets/|sdk\.html|skorki\.html)', r'\1="../', page)
+        page = re.sub(r'(src|href|poster)="(?=assets/|sdk\.html|skorki\.html)', r'\1="../', page)
     return page
 
 

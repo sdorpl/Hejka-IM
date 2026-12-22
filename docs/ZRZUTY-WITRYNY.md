@@ -66,6 +66,10 @@ Nazwa pliku to miejsce na stronie. „Jest” oznacza podmianę pliku, „nowy�
 Rozmiary: okna Linuksa przy skali 200% (szerokość okna rozmowy ok. 1300 px), Windows przy skali 100% (ekran komputera), pulpit 1920×1080, telefon 1080×2400
 zmniejszony do 720×1600. Na stronie trzeba wtedy poprawić `width` i `height`.
 
+Film na stronie: `film/hejka-im.mp4` (1280×720, ok. 4 MB, pobiera się dopiero po kliknięciu) z okładką
+`film/okladka.webp`. Wersja 1920×1080, rolka 9:16 i źródła animacji są poza repozytorium
+(`Hejka-IM-wydania/promocja-2026-12`). Po zmianie wyglądu programu film trzeba złożyć od nowa.
+
 ## Kolejność
 
 1. ✅ **Dane.** `tools/demo-data.py`: serwer testowy z nazwami kontaktów (`--contact nazwa:jid:Grupa:Nazwa`), rozmówcy,

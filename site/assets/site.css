@@ -81,6 +81,9 @@ p.titlebar { padding-inline: 1.75rem; }
 .hero h1 { font-size: clamp(1.7rem, 3.4vw, 2.5rem); margin: .3rem 0 1rem; max-width: 27ch; }
 .lead { font-size: 1.12rem; color: var(--fg); }
 .hero-shot { margin-top: 1.75rem; }
+.film { margin: 1.75rem 0 0; }
+.film video { display: block; width: 100%; height: auto; border: 1px solid var(--frame); border-radius: 4px; background: var(--bg-deep); }
+.film figcaption { margin-top: .5rem; color: var(--muted); }
 
 .cta { display: flex; flex-wrap: wrap; gap: .7rem; margin: 1.2rem 0; }
 .btn { padding: .55rem 1.15rem; color: var(--fg); text-decoration: none; background: var(--button); border: 1px solid #5a6178; border-radius: 3px;
