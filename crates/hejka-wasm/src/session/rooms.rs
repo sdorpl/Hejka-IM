@@ -402,7 +402,7 @@ impl Session {
                     .and_then(Value::as_str)
                     .ok_or("brak „body”")?;
                 let (clean, truncated) = clean_message(body);
-                let body = self.with_images(args, &clean)?;
+                let body = self.with_images(args, &super::emoji::listed(args, &clean)?)?;
                 if body.trim().is_empty() {
                     return Ok(());
                 }

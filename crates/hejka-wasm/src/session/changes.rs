@@ -200,6 +200,7 @@ impl Session {
                     .and_then(Value::as_str)
                     .ok_or("brak „body”")?;
                 let (body, truncated) = clean_message(body);
+                let body = super::emoji::listed(args, &body)?;
                 if body.trim().is_empty() {
                     return Err("pusta poprawka".into());
                 }
@@ -275,6 +276,7 @@ impl Session {
                 }
                 // Archiwum programu trzyma sam tekst: style tylko sprawdzone (granica danych).
                 self.styles(args, &body, &body)?;
+                let body = super::emoji::listed(args, &body)?;
                 let time = sent_time(args)?.ok_or("zły albo brak „time”")?;
                 let id = message_id(args, "id")?;
                 self.emit(Event::ArchivedMessage {

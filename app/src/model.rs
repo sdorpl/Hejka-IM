@@ -1440,6 +1440,8 @@ impl Model {
             Event::ArchivedMessage { .. }
             | Event::ArchiveSynced { .. }
             | Event::HistoryPage { .. }
+            | Event::EmojiSet { .. }
+            | Event::EmojiImage { .. }
             | Event::Bookmarks { .. }
             | Event::PluginIq { .. }
             | Event::PluginIqResult { .. }

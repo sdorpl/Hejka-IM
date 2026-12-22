@@ -75,6 +75,13 @@ impl Session {
                 label,
                 insert,
                 description: text("description", MAX_SUGGEST_DESC),
+                // Od 0.9.23: obrazek emoji sieci przed etykietą; zły identyfikator – bez obrazka.
+                emoji: it
+                    .get("emoji")
+                    .and_then(Value::as_str)
+                    .filter(|e| hejka_core::emoji::valid_id(e))
+                    .unwrap_or_default()
+                    .to_owned(),
             });
         }
         self.suggest_pending = None;

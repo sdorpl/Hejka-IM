@@ -1259,6 +1259,10 @@ const Hejka = (() => {
       : h("span", { class: "emoticon", title: code }, item.text);
   }
 
+  /** Znaczniki emoji sieci wtyczek (`{emoji:<id>:<nazwa>}`, od 0.9.23) jako `:nazwa:` – tam, gdzie jest sam tekst. */
+  const emojiText = (s) => (s && s.includes("{emoji:")
+    ? s.replace(/\{emoji:[a-z0-9_-]{1,32}:([A-Za-z0-9_~-]{1,32})\}/g, ":$1:") : s);
+
   /** Adres sieci z wtyczki (`protocol.uri`, API 3), np. `gg:12345` – otwiera program (rdzeń sprawdza login). */
   const NET_SCHEME = /^[a-z][a-z0-9+.-]{1,31}$/;
   function isNetUri(word) {
@@ -2121,7 +2125,7 @@ const Hejka = (() => {
   listen("addons-changed", loadProtocols);
 
   return { setNoticeSink, noticeBar, openEvent, moreButton, moreFire, onBack, touch, sheet, closeSheet, refreshIcons, iconUrl, setFrameIcon, invoke, listen, $, h, pickPackage, fileBody, STATES, stateName, CHAT_STATES, notice, node, ask, askForm, focusField, confirm, popup, closePopups, back, time,
-    smartDate, emoticons, withEmoticons, emoticonNode, skinReady, fragment, hook, setPluginStyles, hasTemplate, onTemplates, defineSkeleton,
+    smartDate, emoticons, withEmoticons, emoticonNode, emojiText, skinReady, fragment, hook, setPluginStyles, hasTemplate, onTemplates, defineSkeleton,
     avatarNode, fillAvatar, onAvatars, netOf, protocolOf, accountLogin, accountName, accountShort, roomProtocolOf, hasFeature, stateDot, loadProtocols, protocolsReady,
     protocolLink, protocolLinkFields, registerAccount,
     protocols: () => protocols };

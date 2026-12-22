@@ -167,7 +167,7 @@ function lineNode(c, line, prev, link, group) {
   const text = line.retracted
     ? [h("span", { class: "msg-retracted" }, "Wiadomość wycofana")]
     : group ? [galleryNode(group), reactionsNode(c, line)]
-    : [kindNode(line), quoteNode(c, line), ...(line.styles ? styledNodes(line.body, line.styles) : bodyNodes(c, line.body, link, line)),
+    : [kindNode(line), quoteNode(c, line), ...(line.styles ? styledNodes(c, line.body, line.styles, line) : bodyNodes(c, line.body, link, line)),
       attachmentNode(c, line), reactionsNode(c, line)];
   const el = fragment(next ? [nextName, ...names] : names, {
     values,
@@ -210,7 +210,7 @@ function quoteNode(c, line) {
   if (!q) return null;
   // Pokój – autor cytowanej wiadomości (pseudonim), rozmowa – nazwa rozmówcy.
   const who = !q.incoming ? "Ja" : c.room ? (q.who || "uczestnik") : c.name;
-  const text = q.text || "wiadomość spoza okna rozmowy";
+  const text = Hejka.emojiText(q.text) || "wiadomość spoza okna rozmowy";
   return h("div", {
     class: "msg-quote", title: `${who}: ${text}`,
     onclick: () => {
@@ -232,11 +232,19 @@ function reactionsNode(c, line) {
     type: "button", class: mine.has(r) ? "mine" : "", disabled: !can,
     title: mine.has(r) ? "Wycofaj reakcję" : "Dodaj reakcję",
     onclick: () => react(c, line, r),
-  }, n > 1 ? `${r} ${n}` : r)),
+  }, reactionLabel(c, r), n > 1 ? ` ${n}` : null)),
   // Szybkie dodanie innej reakcji (wzór: Discord) – okno wyboru.
   can ? h("button", { type: "button", class: "react-add", title: "Dodaj reakcję",
     onclick: () => pickReaction(c, line) }, "☺+") : null);
 }
+
+/** Reakcja do pokazania: emoji sieci wtyczki – obrazek, reszta – tekst. */
+function reactionLabel(c, r) {
+  const e = netDomain(c) && HejkaEmoji.parse(r);
+  return e ? HejkaEmoji.node(c.account, e) : r;
+}
+/** Najczęstsze reakcje dostępne w rozmowie (emoji sieci – tylko z zestawów jej konta). */
+const frequentReactions = (c, n) => HejkaReactions.frequent(n, (e) => !!netDomain(c) && HejkaEmoji.has(c.account, e.id));
 
 /** Można reagować: wiersz bieżący albo z historii sieci z identyfikatorem wiadomości (od 0.9.15). */
 const reactable = (c, line) => chatOpt("reactions", c) && !line.retracted && !line.system
@@ -244,7 +252,8 @@ const reactable = (c, line) => chatOpt("reactions", c) && !line.retracted && !li
 
 /** Okno wyboru reakcji dla wiersza. */
 function pickReaction(c, line) {
-  HejkaReactions.picker((r) => react(c, line, r), line.my_reactions || []);
+  HejkaReactions.picker((r) => react(c, line, r), line.my_reactions || [],
+    netDomain(c) ? { account: c.account, sets: () => HejkaEmoji.setsOf(c.account, spaceOf[c.account]) } : null);
 }
 
 function react(c, line, reaction) {
@@ -284,8 +293,8 @@ function lineMenu(c, line, ev) {
   const live = !line.history && !line.retracted;
   // Szybkie reakcje (wzór: Discord): rząd najczęściej używanych emoji nad pozycjami menu (komputer i telefon),
   // na końcu „☺+” – okno wyboru z wyszukiwaniem (także `:nazwa:` własnego emoji serwera sieci wtyczki).
-  const reactions = [...HejkaReactions.frequent(5).map((r) => ({
-    label: r, checked: (line.my_reactions || []).includes(r), action: () => react(c, line, r),
+  const reactions = [...frequentReactions(c, 5).map((r) => ({
+    label: reactionLabel(c, r), checked: (line.my_reactions || []).includes(r), action: () => react(c, line, r),
   })), { label: "☺+", title: "Inna reakcja", action: () => pickReaction(c, line) }];
   const other = { label: "Inna reakcja…", action: () => pickReaction(c, line) };
   const items = [
@@ -299,17 +308,17 @@ function lineMenu(c, line, ev) {
   if (!line.retracted) {
     if (items.length) items.push(null);
     items.push({ label: "Kopiuj treść", icon: "copy", quick: true, quickLabel: "Kopiuj",
-      action: () => navigator.clipboard.writeText(line.body).catch(() => {}) });
+      action: () => navigator.clipboard.writeText(Hejka.emojiText(line.body)).catch(() => {}) });
   }
   // API 3: polecenia wtyczek dla zaznaczonego tekstu wiadomości (bez zaznaczenia – cała treść).
   if (!line.retracted) {
     const sel = String(window.getSelection() || "").trim();
-    items.push(...pluginTextItems(sel || line.body), ...pluginMessageItems(c, line));
+    items.push(...pluginTextItems(sel || Hejka.emojiText(line.body)), ...pluginMessageItems(c, line));
   }
   items.push(null, c.room ? null : loadPreviousItem(c), { label: "Znajdź w rozmowie…", icon: "search", action: () => openFind() });
   popup(items.filter((x, i) => x !== null || items[i - 1] !== null), ev.clientX, ev.clientY, {
     head: { name: c.room ? roomName(c, line.resource) || "?" : line.incoming ? c.name || c.jid : "Ja", sub: `${smartDate(line.time)} ${time(line.time)}`.trim(),
-      desc: line.retracted ? "" : line.body || "" },
+      desc: line.retracted ? "" : Hejka.emojiText(line.body) || "" },
     chips: reactable(c, line) ? reactions : null,
   });
 }
@@ -515,10 +524,11 @@ function autoFocus() {
 /** Odpowiedź albo poprawka: pasek nad polem wpisywania. */
 function startCompose(c, line, mode) {
   view.compose = { mode, line: line.id };
-  const excerpt = line.body.length > 80 ? `${line.body.slice(0, 80)}…` : line.body;
+  const plain = Hejka.emojiText(line.body);
+  const excerpt = plain.length > 80 ? `${plain.slice(0, 80)}…` : plain;
   $("#compose-text").textContent = mode === "edit" ? "Poprawiasz wiadomość" : `Odpowiedź na: ${excerpt}`;
   $("#compose-note").hidden = false;
-  if (mode === "edit") $("#input").value = line.styles ? stylesToMarkup(line.body, line.styles) : line.body;
+  if (mode === "edit") $("#input").value = Hejka.emojiText(line.styles ? stylesToMarkup(line.body, line.styles) : line.body);
   $("#input").focus();
 }
 
@@ -1139,6 +1149,14 @@ function waitNode(n, line) {
     ...Array.from({ length: n }, () => h("span", { class: "image-wait" }, h("span", { class: "image-wait-drop" }))));
 }
 
+/** Tekst z emotikonami i emoji sieci wtyczki (od 0.9.23); we własnym wierszu także `:nazwa:` z zestawów konta. */
+function textNodes(c, text, line) {
+  if (!netDomain(c)) return [withEmoticons(text, "chat")];
+  const own = line && !line.incoming && !line.system;
+  return HejkaEmoji.split(text, own ? (name) => HejkaEmoji.byName(c.account, name, spaceOf[c.account]) : null)
+    .map((p) => (typeof p === "string" ? withEmoticons(p, "chat") : HejkaEmoji.node(c.account, p)));
+}
+
 /** Treść wiadomości z emotikonami; w rozmowach sieci z obrazkami – znaczniki zamienione na obrazki
  *  (obrazki w drodze – kropla; `line` – wiersz, do sprawdzenia, czy nie za stary). */
 function bodyNodes(c, body, link, line) {
@@ -1147,11 +1165,11 @@ function bodyNodes(c, body, link, line) {
   const media = body ? MEDIA_MARK.exec(body.trim()) : null;
   if (media) return [mediaNode(media[1], media[2], link)];
   const marks = body && (body.includes("{image:") || body.includes("{image-wait:"));
-  if (!marks || !(imagesNet(c) || LONE_IMAGE.test(body.trim()))) return [withEmoticons(body, "chat")];
+  if (!marks || !(imagesNet(c) || LONE_IMAGE.test(body.trim()))) return textNodes(c, body || "", line);
   const out = [];
   let last = 0;
   for (const m of body.matchAll(ANY_MARK)) {
-    if (m.index > last) out.push(withEmoticons(body.slice(last, m.index), "chat"));
+    if (m.index > last) out.push(...textNodes(c, body.slice(last, m.index), line));
     const name = m[1];
     if (name) {
       out.push(h("div", { class: "attachment" },
@@ -1161,7 +1179,7 @@ function bodyNodes(c, body, link, line) {
     }
     last = m.index + m[0].length;
   }
-  if (last < body.length) out.push(withEmoticons(body.slice(last), "chat"));
+  if (last < body.length) out.push(...textNodes(c, body.slice(last), line));
   return out;
 }
 
@@ -1170,7 +1188,7 @@ const formattingNet = (c) => !!c && Hejka.hasFeature(c.room ? Hejka.roomProtocol
 
 /** Treść ze stylami (`styles`: zakresy w znakach – pogrubienie, kursywa, podkreślenie, przekreślenie, kolor).
  * Każdy kawałek między granicami zakresów to `span` z klasami stylów; odnośniki i emotikony jak w zwykłej treści. */
-function styledNodes(body, styles) {
+function styledNodes(c, body, styles, line) {
   const chars = Array.from(body || "");
   const cuts = new Set([0, chars.length]);
   for (const s of styles) {
@@ -1185,12 +1203,12 @@ function styledNodes(body, styles) {
     const text = chars.slice(a, b).join("");
     const on = styles.filter((s) => s.start <= a && s.end >= b);
     if (!on.length) {
-      out.push(withEmoticons(text, "chat"));
+      out.push(...textNodes(c, text, line));
       continue;
     }
     const cls = ["bold", "italic", "underline", "strike"].filter((f) => on.some((s) => s[f])).map((f) => `fmt-${f}`);
     const color = [...on].reverse().find((s) => s.color);
-    const span = h("span", { class: cls.join(" ") }, withEmoticons(text, "chat"));
+    const span = h("span", { class: cls.join(" ") }, ...textNodes(c, text, line));
     if (color) span.style.color = color.color;
     out.push(span);
   }
@@ -2565,7 +2583,8 @@ function renderSuggest() {
   const r = $("#input").getBoundingClientRect();
   Object.assign(box.style, { left: `${r.left}px`, bottom: `${window.innerHeight - r.top + 4}px`, width: `${r.width}px` });
   draw(suggest.items.map((it, k) => html`<div class=${k === suggest.i ? "suggest-item selected" : "suggest-item"} role="option"
-    @mousedown=${(ev) => { ev.preventDefault(); applySuggest(k); }}><span class="suggest-label">${it.label}</span>${
+    @mousedown=${(ev) => { ev.preventDefault(); applySuggest(k); }}>${it.emoji && current() ? html`<span class="suggest-emoji">${
+      HejkaEmoji.node(current().account, { id: it.emoji, name: it.label.replace(/[^A-Za-z0-9_~-]/g, "") || "emoji" })}</span>` : nothing}<span class="suggest-label">${it.label}</span>${
     it.description ? html`<span class="suggest-desc dim">${it.description}</span>` : nothing}</div>`), box);
   box.hidden = false;
 }
@@ -3146,6 +3165,8 @@ listen("plugins-changed", pluginsUi);
 document.addEventListener("hejka-addon-icons", pluginsUi);
 // Własne odnośniki wtyczek (API 3, plugin.links) – wiersze rozmowy od nowa.
 document.addEventListener("hejka-plugin-links", () => refreshMessages());
+// Zestawy emoji sieci wczytane albo zmienione – `:nazwa:` we własnych wierszach.
+document.addEventListener("hejka-emoji", () => refreshMessages());
 listen("plugins-ui-changed", pluginsUi);
 pluginsUi();
 

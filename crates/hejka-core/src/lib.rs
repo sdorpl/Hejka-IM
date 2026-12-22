@@ -6,6 +6,7 @@ pub mod archive;
 pub mod channels;
 pub mod contact;
 pub mod contacts_io;
+pub mod emoji;
 pub mod events;
 pub mod format;
 pub mod i18n;

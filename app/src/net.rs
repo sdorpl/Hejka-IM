@@ -331,6 +331,10 @@ pub fn connect(app: &AppHandle, account: AccountId) {
                     }
                     continue;
                 }
+                hejka_xmpp::Event::EmojiSet { .. } | hejka_xmpp::Event::EmojiImage { .. } => {
+                    crate::emoji::on_event(&app, account.0, &ev);
+                    continue;
+                }
                 hejka_xmpp::Event::Corrected {
                     peer,
                     incoming,

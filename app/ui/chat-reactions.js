@@ -57,9 +57,10 @@ const HejkaReactions = (() => {
     const top = Object.entries(u).sort((a, b) => b[1] - a[1]).slice(0, 60);
     try { localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(top))); } catch {}
   }
-  /** Najczęściej używane reakcje (bez użyć – domyślne). */
-  function frequent(n) {
-    const list = Object.entries(used()).sort((a, b) => b[1] - a[1]).map(([r]) => r);
+  /** Najczęściej używane reakcje (bez użyć – domyślne); `net(e)` – czy emoji sieci wtyczki jest dostępne. */
+  function frequent(n, net = () => false) {
+    const list = Object.entries(used()).sort((a, b) => b[1] - a[1]).map(([r]) => r)
+      .filter((r) => { const e = HejkaEmoji.parse(r); return !e || net(e); });
     for (const d of DEFAULTS) if (!list.includes(d)) list.push(d);
     return list.slice(0, n);
   }
@@ -74,8 +75,9 @@ const HejkaReactions = (() => {
   }
   HejkaView.onBack(close);
 
-  /** Okno wyboru reakcji; `pick(r)` dostaje emoji albo wpisany tekst. `mine` – już dodane (zaznaczone). */
-  function picker(pick, mine = []) {
+  /** Okno wyboru reakcji; `pick(r)` dostaje emoji albo wpisany tekst. `mine` – już dodane (zaznaczone); `net` – konto
+   *  i zestawy emoji sieci wtyczki (`{ account, sets() }`): pierwszy rozwinięty, reszta po kliknięciu nagłówka. */
+  function picker(pick, mine = [], net = null) {
     close();
     host = document.createElement("div");
     host.className = "reaction-picker-back";
@@ -83,13 +85,31 @@ const HejkaReactions = (() => {
     document.body.append(host);
     let query = "";
     const choose = (r) => { close(); pick(r); };
+    const folds = new Map(); // zestaw → rozwinięty (kliknięty nagłówek)
+    const face = (r) => {
+      const e = net && HejkaEmoji.parse(r);
+      return e ? HejkaEmoji.node(net.account, e, true) : r;
+    };
     const cell = (r, title) => Lit.html`<button type="button" class=${mine.includes(r) ? "mine" : ""}
-      title=${title || r} @click=${() => choose(r)}>${r}</button>`;
+      data-r=${r} title=${title || (net && HejkaEmoji.parse(r) ? `:${HejkaEmoji.parse(r).name}:` : r)}
+      @click=${() => choose(r)}>${face(r)}</button>`;
+    /** Emoji sieci z nazwą zawierającą `q` (najpierw zaczynające się od niej), do 100. */
+    const found = (q) => (net && q ? net.sets().flatMap((s) => s.items)
+      .filter((e) => e.name.toLowerCase().includes(q))
+      .sort((a, b) => b.name.toLowerCase().startsWith(q) - a.name.toLowerCase().startsWith(q))
+      .slice(0, 100).map((e) => [HejkaEmoji.mark(e), ""]) : []);
+    const setView = (s, i) => {
+      const open = folds.has(s.set) ? folds.get(s.set) : i === 0;
+      return Lit.html`<h4><button type="button" class="reaction-set" aria-expanded=${String(open)}
+          @click=${() => { folds.set(s.set, !open); draw(); }}>${open ? "▾" : "▸"} ${s.name || tr("Emoji sieci")} (${s.items.length})</button></h4>
+        ${open ? Lit.html`<div class="reaction-grid">${Lit.repeat(s.items, (e) => e.id, (e) => cell(HejkaEmoji.mark(e), ""))}</div>` : Lit.nothing}`;
+    };
     const draw = () => {
       const q = query.trim().toLowerCase();
       const sections = q
-        ? [["Wyniki", GROUPS.flatMap(([, l]) => l).filter(([e, w]) => w.includes(q) || e === q)]]
-        : [["Często używane", frequent(18).map((r) => [r, ""])], ...GROUPS];
+        ? [["Wyniki", [...found(q.replace(/^:|:$/g, "")), ...GROUPS.flatMap(([, l]) => l).filter(([e, w]) => w.includes(q) || e === q)]]]
+        : [["Często używane", frequent(18, (e) => !!net && HejkaEmoji.has(net.account, e.id)).map((r) => [r, ""])], ...GROUPS];
+      const sets = q || !net ? [] : net.sets();
       Lit.render(Lit.html`<div class="reaction-picker" role="dialog" aria-label="Dodaj reakcję">
         <input type="search" placeholder="Znajdź reakcję albo wpisz :nazwa:" maxlength="64" .value=${query}
           @input=${(e) => { query = e.target.value; draw(); }}
@@ -97,12 +117,15 @@ const HejkaReactions = (() => {
             if (e.key === "Escape") close();
             else if (e.key === "Enter" && query.trim()) {
               const first = host.querySelector(".reaction-grid button");
-              choose(first && !query.trim().startsWith(":") ? first.textContent : query.trim());
+              // Pełna `:nazwa:` spoza zestawów idzie do wtyczki jak wpisana.
+              const exact = !query.trim().startsWith(":") || (first && HejkaEmoji.parse(first.dataset.r));
+              choose(first && exact ? first.dataset.r : query.trim());
             }
           }}>
         <div class="reaction-sections">
-          ${Lit.repeat(sections.filter(([, l]) => l.length), ([t]) => t, ([t, l]) => Lit.html`
-            <h4>${t}</h4><div class="reaction-grid">${l.map(([e, w]) => cell(e, w))}</div>`)}
+          ${Lit.repeat(sections.filter(([, l]) => l.length), ([t]) => t, ([t, l], i) => Lit.html`
+            <h4>${t}</h4><div class="reaction-grid">${l.map(([e, w]) => cell(e, w))}</div>
+            ${i === 0 ? Lit.repeat(sets, (s) => s.set, setView) : Lit.nothing}`)}
           ${q && !sections[0][1].length ? Lit.html`<p class="reaction-empty">Enter – wyślij „${query.trim()}” jako reakcję.</p>` : Lit.nothing}
         </div></div>`, host);
     };

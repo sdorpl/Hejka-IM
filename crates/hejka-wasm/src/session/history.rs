@@ -112,7 +112,7 @@ impl Session {
         let (body, _) = clean_message(body);
         // Obrazki jak w `message`; wpisany przez rozmówcę znacznik obrazka staje się tekstem.
         let clean = body;
-        let body = self.with_images(v, &clean)?;
+        let body = self.with_images(v, &super::emoji::listed(v, &clean)?)?;
         if body.trim().is_empty() {
             return Err("pusta wiadomość".into());
         }
