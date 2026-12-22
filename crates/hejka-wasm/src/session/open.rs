@@ -6,6 +6,7 @@
 //! jego odpowiedzi w oknie wtyczki (wtyczka może najpierw zapytać sieć o adres) i raz na takie
 //! działanie. Adres i identyfikator kontaktu są sprawdzane tutaj.
 
+use hejka_core::tr;
 use std::time::Duration;
 
 use serde_json::Value;
@@ -30,16 +31,22 @@ pub enum Open {
 
 impl Session {
     pub(super) fn open_action(&mut self, name: &str, args: &Value) -> Result<(), String> {
-        let host = self.cfg.host.clone().ok_or("okna programu niedostępne")?;
+        let host = self
+            .cfg
+            .host
+            .clone()
+            .ok_or_else(|| tr!("okna programu niedostępne"))?;
         let target = if name == "open-url" {
             let url = args
                 .get("url")
                 .and_then(Value::as_str)
-                .ok_or("brak „url”")?;
+                .ok_or_else(|| tr!("brak „url”"))?;
             let ok = hejka_xmpp::http::Url::parse(url).is_ok_and(|u| u.https)
                 && !url.chars().any(char::is_whitespace);
             if !ok {
-                return Err("„url”: tylko adres https:// (do 2048 znaków, bez odstępów)".into());
+                return Err(tr!(
+                    "„url”: tylko adres https:// (do 2048 znaków, bez odstępów)"
+                ));
             }
             Open::Url(url.to_owned())
         } else {
@@ -48,14 +55,13 @@ impl Session {
                 Some("chat") => Open::Chat(jid),
                 Some("vcard") => Open::VCard(jid),
                 Some("add-contact") => Open::AddContact(jid),
-                _ => return Err("„window”: chat, vcard albo add-contact".into()),
+                _ => return Err(tr!("„window”: chat, vcard albo add-contact")),
             }
         };
         if !self.gesture.take().is_some_and(|t| t.elapsed() < GRANT) {
-            return Err(
+            return Err(tr!(
                 "stronę albo okno – tylko po poleceniu użytkownika albo odpowiedzi w oknie wtyczki"
-                    .into(),
-            );
+            ));
         }
         host.open(&target)
     }

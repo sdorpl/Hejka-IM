@@ -6,6 +6,7 @@
 //! dozwolona tylko po poleceniu użytkownika (zdarzenie `command`, do [`GRANT`] po nim – wtyczka
 //! może najpierw pobrać dane z sieci) – jedna na polecenie i jedna naraz. Treść pliku i odpowiedź okna to dane z zewnątrz – sprawdzane tutaj.
 
+use hejka_core::tr;
 use std::time::Duration;
 
 use base64::Engine;
@@ -36,29 +37,31 @@ impl Session {
             .cfg
             .host
             .clone()
-            .ok_or("pliki użytkownika niedostępne")?;
+            .ok_or_else(|| tr!("pliki użytkownika niedostępne"))?;
         if !self.file_grant.is_some_and(|t| t.elapsed() < GRANT) {
-            return Err("okno pliku tylko po poleceniu użytkownika (zdarzenie „command”)".into());
+            return Err(tr!(
+                "okno pliku tylko po poleceniu użytkownika (zdarzenie „command”)"
+            ));
         }
         if self.user_file.is_some() {
-            return Err("okno pliku już jest otwarte".into());
+            return Err(tr!("okno pliku już jest otwarte"));
         }
-        let request = u32_arg(args, "request").ok_or("brak „request”")?;
+        let request = u32_arg(args, "request").ok_or_else(|| tr!("brak „request”"))?;
         if name == "save-file" {
             let file = args
                 .get("name")
                 .and_then(Value::as_str)
                 .map(|n| media::safe_file_name(&n.chars().take(MAX_NAME).collect::<String>()))
                 .filter(|n| !n.is_empty())
-                .ok_or("brak „name”")?;
+                .ok_or_else(|| tr!("brak „name”"))?;
             let text = args
                 .get("text")
                 .and_then(Value::as_str)
-                .ok_or("brak „text”")?;
+                .ok_or_else(|| tr!("brak „text”"))?;
             if text.len() > MAX_USER_FILE {
-                return Err(format!(
-                    "„text”: najwyżej {} MiB",
-                    MAX_USER_FILE / 1024 / 1024
+                return Err(tr!(
+                    "„text”: najwyżej {max} MiB",
+                    max = MAX_USER_FILE / 1024 / 1024
                 ));
             }
             host.save_file(request, &file, text)?;
@@ -117,13 +120,13 @@ impl Session {
     fn opened(&self, request: u32, data: &Value, b64: &str) -> Value {
         let too_big = || {
             json!({ "request": request,
-                    "error": format!("plik jest za duży (najwięcej {} MiB)", MAX_USER_FILE / 1024 / 1024) })
+                    "error": tr!("plik jest za duży (najwięcej {max} MiB)", max = MAX_USER_FILE / 1024 / 1024) })
         };
         if b64.len() > MAX_USER_FILE / 3 * 4 + 8 {
             return too_big();
         }
         let Ok(bytes) = B64.decode(b64) else {
-            return json!({ "request": request, "error": "nieczytelny plik" });
+            return json!({ "request": request, "error": tr!("nieczytelny plik") });
         };
         if bytes.len() > MAX_USER_FILE {
             return too_big();

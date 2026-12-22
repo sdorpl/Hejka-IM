@@ -14,6 +14,7 @@
 use base64::Engine;
 use futures_util::{SinkExt, StreamExt};
 use hejka_core::contact;
+use hejka_core::tr;
 use hejka_xmpp::stream::{self, OpenError};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
@@ -258,7 +259,7 @@ impl Session {
                 Ok(Err(e)) => {
                     let e = match e {
                         tungstenite::Error::Http(r) => {
-                            format!("serwer odpowiedział kodem {}", r.status())
+                            tr!("serwer odpowiedział kodem {code}", code = r.status())
                         }
                         e => e.to_string(),
                     };
@@ -268,7 +269,7 @@ impl Session {
                     return;
                 }
                 Err(_) => {
-                    let e = "przekroczony czas powitania WebSocket".to_owned();
+                    let e = tr!("przekroczony czas powitania WebSocket");
                     let _ = events
                         .send(SocketEvent::WsClosed(id, None, String::new(), Some(e)))
                         .await;

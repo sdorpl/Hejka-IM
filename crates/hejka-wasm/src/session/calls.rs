@@ -17,6 +17,7 @@
 //! kandydat do [`MAX_CANDIDATE`] (`candidate:…`), `mid` – krótki token, serwery – do
 //! [`MAX_SERVERS`] z rodzajem, hostem i portem sprawdzonymi jak w XMPP.
 
+use hejka_core::tr;
 use std::collections::HashMap;
 use std::time::Duration;
 
@@ -131,7 +132,7 @@ impl Session {
             if let Command::CallStart { call, .. } = cmd {
                 self.emit(Event::CallEnded {
                     call,
-                    reason: format!("Sieć {} nie ma rozmów głosowych.", self.cfg.name),
+                    reason: tr!("Sieć {net} nie ma rozmów głosowych.", net = self.cfg.name),
                 });
             }
             return None;
@@ -141,14 +142,14 @@ impl Session {
                 let Some(id) = self.local(&to).map(str::to_owned) else {
                     self.emit(Event::CallEnded {
                         call,
-                        reason: "Nieprawidłowy adres rozmówcy.".into(),
+                        reason: tr!("Nieprawidłowy adres rozmówcy."),
                     });
                     return None;
                 };
                 if call < OUT_BASE || self.calls.len() >= MAX_CALLS {
                     self.emit(Event::CallEnded {
                         call,
-                        reason: "Za dużo rozmów naraz.".into(),
+                        reason: tr!("Za dużo rozmów naraz."),
                     });
                     return None;
                 }
@@ -297,7 +298,7 @@ impl Session {
                     .and_then(Value::as_str)
                     .map(|r| contact::clean_text(r, MAX_REASON))
                     .filter(|r| !r.is_empty())
-                    .unwrap_or_else(|| "Rozmowa głosowa została zakończona.".into());
+                    .unwrap_or_else(|| tr!("Rozmowa głosowa została zakończona."));
                 self.emit(Event::CallEnded { call, reason });
             }
             other => return Err(format!("nieznana akcja „{other}”")),
