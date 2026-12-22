@@ -3267,7 +3267,7 @@ nowych elementów okna. Proporcje – ok. 80 % pracy w programie (interfejs JS, 
     odrzucane, dwa wczytania naraz nie powtarzają wierszy (test
     `concurrent_previous_conversation_is_not_repeated`).
   - **Potwierdzenie doręczenia** dokłada klasę do jednego wiersza zamiast przerysować rozmowę.
-- ☐ Dalsze etapy wydajności (raport z analizy samego kodu, 2026-12-22; kolejność do potwierdzenia pomiarem):
+- ◐ Dalsze etapy wydajności (raport z analizy samego kodu, 2026-12-22; kolejność do potwierdzenia pomiarem):
   - ✅ **Pomiar przed częścią 2 i po niej** (2026-12-22, Linux, WebKitGTK w Xvfb, serwer testowy `--roster 3674`,
     21 kart po 500 wierszy i pokój z 201 osobami; po 2 przebiegi, przed – 4). Czas zajęty = suma klatek dłuższych niż
     25 ms ponad zwykłą klatkę, okna mają wspólny wątek JS. Skrypty i surowe wyniki poza repo
@@ -3319,11 +3319,28 @@ nowych elementów okna. Proporcje – ok. 80 % pracy w programie (interfejs JS, 
     - ✖ poprawka bez przepisywania pliku: dopisywane „zmiany” byłyby niezrozumiałe dla starszych wersji programu,
       a wycofana treść zostawałaby na dysku. Plik dalej jest przepisywany, ale poza oknem i bez rozbioru całości;
     - ☐ SQLite z FTS5 – osobna decyzja użytkownika; po pomiarze szukania (0,1 s na 244 MiB) wygląda na zbędne.
-  - ☐ **Część 4 – reszta, po pomiarze:** indeks kontaktów po (konto, JID) w `hejka-core` `roster.rs` (wczytanie
-    listy jest O(n²)); moduły WASM kompilowane w tle przy starcie, wspólny skompilowany moduł; profil kompilacji
-    (`lto = "thin"`, `codegen-units = 1`); emotikony z indeksem po pierwszym znaku; klucz sortowania listy liczony
-    raz; ustawienia bez kopiowania całej struktury; odpytywanie koloru pasków i Wstecz na telefonie wstrzymane
-    w ukrytym oknie. Zapis stanu OMEMO – bez zmian bez osobnej analizy bezpieczeństwa.
+  - ✅ **Część 4 – reszta, po pomiarze** (2026-12-22, Linux, wydanie; testy `roster_perf` w `hejka-core` i `load_perf`
+    w `hejka-wasm`, uruchamiane ręcznie; mediana, ms):
+
+    | Pomiar | Przed | Po |
+    |---|---|---|
+    | pełna lista od serwera, 3700 / 10 000 kontaktów | 36 / 236 | 1,7 / 4,7 |
+    | ta sama lista po ponownym połączeniu | 64 / 579 | 2,3 / 8,5 |
+    | obecność każdego kontaktu | 31 / 261 | 0,5 / 2,2 |
+    | widok listy (grupy i sortowanie) | 13 / 45 | 3,3 / 9,6 |
+    | wczytanie modułu Discord / GG / EmLan, drugie i kolejne | 63–79 / 11–13 / 9–12 | 26 / 5–6 / 1,5 |
+    | emotikony w 500 wierszach, 614 wyzwalaczy (Node) | 33 | 7 |
+
+    - ✅ indeks kontaktów po (konto, JID) w `roster.rs`; klucz sortowania listy liczony raz;
+    - ✅ skompilowany moduł WASM wspólny dla kont i kolejnych połączeń (4 ostatnio używane), a przy starcie
+      kompilowany w tle – pierwsze wczytanie trwa tyle, co dotąd, ale nie wstrzymuje okna;
+    - ✅ emotikony z indeksem po pierwszym znaku; ✅ sprawdzanie Wstecz na telefonie wstrzymane w tle (kolor pasków
+      już był);
+    - ◐ ustawienia: kopia całości trwa 0,3 µs, przy dużo używanym programie 24 µs, więc bez przebudowy; ustawienia
+      rozmowy, czytane przy każdej wiadomości, są kopiowane osobno (`chat_settings`);
+    - ✖ profil `lto = "thin"`, `codegen-units = 1`: plik mniejszy o 7% (41,0 → 38,1 MB), ale praca wtyczek i listy
+      praktycznie bez zmian, a budowa po zmianie w rdzeniu 170 → 413 s;
+    - ☐ zapis stanu OMEMO – bez zmian bez osobnej analizy bezpieczeństwa.
 - ✅ Wydajność dużej listy (pomiar 2026-12-10, 3675 kontaktów, Linux i emulator; raport poza repo
   w `target/perf/`, serwer testowy `--roster N` i polecenia `online/burst/offline N`). Przed: przewijanie
   60 fps i szukajka < 0,2 s, ale wszystko, co dotyka całego DOM listy, trwało 0,3–0,5 s (powrót do Kontaktów,

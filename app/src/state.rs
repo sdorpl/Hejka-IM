@@ -153,6 +153,11 @@ impl AppState {
         self.lock().settings.clone()
     }
 
+    /// Tylko ustawienia rozmowy – sprawdzane przy każdej wiadomości, więc bez kopii całości.
+    pub fn chat_settings(&self) -> ChatSettings {
+        self.lock().settings.chat.clone()
+    }
+
     pub fn update_settings(&self, patch: SettingsPatch) -> Result<Settings, String> {
         let mut st = self.lock();
         let mut next = st.settings.clone();

@@ -6,7 +6,10 @@
 //! Pułapka (błąd w module) albo przekroczenie limitu kończy pracę instancji – stan modułu
 //! nie jest już pewny, więc wołający ją porzuca.
 
+use std::sync::{Arc, Mutex, OnceLock};
+
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use wasmi::{
     Caller, Config, Engine, Extern, Instance as WasmInstance, Linker, Memory, Module, Store,
     StoreLimits, StoreLimitsBuilder, TypedFunc,
@@ -148,24 +151,75 @@ fn host_send(mut caller: Caller<'_, Host>, ptr: i32, len: i32) -> Result<(), was
     }
 }
 
-impl Instance {
-    /// Wczytuje i uruchamia moduł. Wymagane eksporty: `memory`, `hejka_alloc`, `hejka_message`.
-    pub fn new(wasm: &[u8], limits: Limits) -> Result<Self, PluginError> {
-        if wasm.len() > limits.module {
-            return Err(PluginError::Load(format!(
-                "moduł większy niż {} MiB",
-                limits.module / (1024 * 1024)
-            )));
+/// Skompilowany moduł z silnikiem. Nie ma stanu wtyczki – ten ma każda instancja osobno.
+struct Compiled {
+    engine: Engine,
+    module: Module,
+}
+
+type Slot = Arc<OnceLock<Result<Compiled, PluginError>>>;
+
+/// Ile skompilowanych modułów zostaje w pamięci (sieci z wtyczek w użyciu jest zwykle kilka).
+const KEPT_MODULES: usize = 4;
+
+/// Ostatnio używane moduły według skrótu treści: drugie konto sieci i ponowne połączenie nie
+/// kompilują modułu od nowa, a nowa wersja wtyczki ma inny skrót.
+static MODULES: Mutex<Vec<([u8; 32], Slot)>> = Mutex::new(Vec::new());
+
+/// Skompilowany moduł z pamięci albo z `wasm`. Gdy ten sam moduł kompiluje już inny wątek – czeka.
+fn compiled(wasm: &[u8]) -> Slot {
+    let key: [u8; 32] = Sha256::digest(wasm).into();
+    let slot = {
+        let mut kept = MODULES.lock().unwrap_or_else(|p| p.into_inner());
+        let at = kept.iter().position(|(k, _)| *k == key);
+        let entry = at.map_or_else(|| (key, Slot::default()), |i| kept.remove(i));
+        let slot = entry.1.clone();
+        kept.push(entry);
+        if kept.len() > KEPT_MODULES {
+            kept.remove(0);
         }
-        // Tylko binarny format WASM (bez tekstowego, nawet gdy `wasmi` go rozumie).
-        if !wasm.starts_with(b"\0asm") {
-            return Err(PluginError::Load("to nie jest moduł WASM".into()));
-        }
+        slot
+    };
+    slot.get_or_init(|| {
         let mut config = Config::default();
         config.consume_fuel(true);
         let engine = Engine::new(&config);
         let module = Module::new(&engine, wasm).map_err(|e| PluginError::Load(e.to_string()))?;
-        Self::from_module(&engine, &module, limits)
+        Ok(Compiled { engine, module })
+    });
+    slot
+}
+
+/// Kompiluje moduł na zapas (w tle przy starcie programu); błąd pokaże dopiero [`Instance::new`].
+pub fn prepare(wasm: &[u8], limits: Limits) {
+    if check(wasm, limits).is_ok() {
+        compiled(wasm);
+    }
+}
+
+fn check(wasm: &[u8], limits: Limits) -> Result<(), PluginError> {
+    if wasm.len() > limits.module {
+        return Err(PluginError::Load(format!(
+            "moduł większy niż {} MiB",
+            limits.module / (1024 * 1024)
+        )));
+    }
+    // Tylko binarny format WASM (bez tekstowego, nawet gdy `wasmi` go rozumie).
+    if !wasm.starts_with(b"\0asm") {
+        return Err(PluginError::Load("to nie jest moduł WASM".into()));
+    }
+    Ok(())
+}
+
+impl Instance {
+    /// Wczytuje i uruchamia moduł. Wymagane eksporty: `memory`, `hejka_alloc`, `hejka_message`.
+    pub fn new(wasm: &[u8], limits: Limits) -> Result<Self, PluginError> {
+        check(wasm, limits)?;
+        match compiled(wasm).get() {
+            Some(Ok(c)) => Self::from_module(&c.engine, &c.module, limits),
+            Some(Err(e)) => Err(e.clone()),
+            None => Err(PluginError::Load("moduł nieskompilowany".into())),
+        }
     }
 
     fn from_module(engine: &Engine, module: &Module, limits: Limits) -> Result<Self, PluginError> {
@@ -311,6 +365,40 @@ mod tests {
             actions: 100,
             ..Limits::default()
         }
+    }
+
+    /// Dwa konta jednej sieci: moduł skompilowany raz, stan każdej instancji osobny.
+    #[test]
+    fn compiled_module_is_shared_but_state_is_not() {
+        // Najmniejszy poprawny moduł (bez wymaganych eksportów) i ten sam z sekcją własną.
+        let one = b"\0asm\x01\0\0\0";
+        let two = b"\0asm\x01\0\0\0\0\x02\x01x";
+        let slots: Vec<Slot> = std::thread::scope(|s| {
+            let jobs: Vec<_> = (0..4).map(|_| s.spawn(|| compiled(one))).collect();
+            jobs.into_iter().map(|j| j.join().unwrap()).collect()
+        });
+        assert!(slots.iter().all(|s| Arc::ptr_eq(s, &slots[0])));
+        assert!(!Arc::ptr_eq(&compiled(two), &slots[0]));
+        // Uszkodzony moduł: błąd za każdym razem.
+        let bad = b"\0asm\x01\0\0\0\x7f";
+        prepare(bad, Limits::default());
+        for _ in 0..2 {
+            assert!(matches!(
+                Instance::new(bad, Limits::default()),
+                Err(PluginError::Load(_))
+            ));
+        }
+
+        let limits = Limits::default();
+        let c = compiled(one);
+        let Some(Ok(c)) = c.get() else { panic!() };
+        let module = Module::new(&c.engine, ECHO).unwrap();
+        let mut a = Instance::from_module(&c.engine, &module, limits).unwrap();
+        let mut b = Instance::from_module(&c.engine, &module, limits).unwrap();
+        // Pułapka w jednej sesji nie dotyka drugiej.
+        assert!(a.deliver(&json!({ "y": 1 })).is_err());
+        assert!(a.deliver(&json!({ "a": 1 })).is_err());
+        assert_eq!(b.deliver(&json!({ "a": 1 })).unwrap(), [json!({ "a": 1 })]);
     }
 
     #[test]

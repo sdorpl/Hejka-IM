@@ -274,7 +274,7 @@ pub fn connect(app: &AppHandle, account: AccountId) {
         handle.send(Command::SetInactive(true));
     }
     handle.send(Command::SetExtras(extras_of(
-        &app.state::<AppState>().settings().chat,
+        &app.state::<AppState>().chat_settings(),
     )));
     handle.send(Command::SetPluginNamespaces(
         crate::plugins::xmpp_namespaces(app),
@@ -386,7 +386,7 @@ pub fn connect(app: &AppHandle, account: AccountId) {
             }
             // Prośby o uwagę wyłączone – nie przyjmujemy ich (wzór: opcja działa w obie strony).
             if matches!(ev, hejka_xmpp::Event::Attention { .. })
-                && !app.state::<AppState>().settings().chat.allow_attention
+                && !app.state::<AppState>().chat_settings().allow_attention
             {
                 continue;
             }
@@ -572,7 +572,7 @@ fn archive_write(app: &AppHandle, job: impl FnOnce(&AppHandle, &Net, &Archive) +
 
 /// Zapis wiersza rozmowy w archiwum (gdy włączone). Błąd zapisu – komunikat, rozmowa trwa dalej.
 fn archive_line(app: &AppHandle, account: AccountId, jid: &str, kind: Kind, line: &ChatLine) {
-    if !app.state::<AppState>().settings().chat.archive {
+    if !app.state::<AppState>().chat_settings().archive {
         return;
     }
     let peer = app.state::<Net>().model().archive_peer(account, jid);
@@ -614,7 +614,7 @@ fn archive_amend(
     mid: &str,
     change: Amend<'_>,
 ) {
-    if !app.state::<AppState>().settings().chat.archive {
+    if !app.state::<AppState>().chat_settings().archive {
         return;
     }
     let peer = app.state::<Net>().model().archive_peer(account, jid);
@@ -654,7 +654,7 @@ pub(crate) fn extras_of(c: &hejka_core::settings::ChatSettings) -> hejka_xmpp::E
 
 /// Po zmianie ustawień: rozszerzenia wiadomości dla wszystkich połączeń.
 pub(crate) fn apply_extras(app: &AppHandle) {
-    let ex = extras_of(&app.state::<AppState>().settings().chat);
+    let ex = extras_of(&app.state::<AppState>().chat_settings());
     let net = app.state::<Net>();
     for a in net.accounts() {
         if let Some(h) = net.handle(a) {
@@ -678,7 +678,7 @@ fn archive_synced(app: &AppHandle, account: AccountId, ev: hejka_xmpp::Event) {
         return;
     };
     let state = app.state::<AppState>();
-    if !state.settings().chat.archive {
+    if !state.chat_settings().archive {
         return;
     }
     let network = state
@@ -734,7 +734,7 @@ fn store_synced(
 /// gdy któraś się nie zapisała – bez zmian), pamięć identyfikatorów – zwolniona.
 fn archive_sync_done(app: &AppHandle, account: AccountId, last: Option<&str>, ok: bool) {
     let last = last
-        .filter(|_| ok && app.state::<AppState>().settings().chat.archive)
+        .filter(|_| ok && app.state::<AppState>().chat_settings().archive)
         .map(str::to_owned);
     archive_write(app, move |app, net, ar| {
         lock(&net.synced).retain(|(a, _), _| *a != account);
@@ -752,7 +752,7 @@ fn archive_sync_done(app: &AppHandle, account: AccountId, last: Option<&str>, ok
 /// programu jest włączone – bez niego nie ma ich gdzie zapisać).
 fn sync_server_archive(app: &AppHandle, account: AccountId) {
     let state = app.state::<AppState>();
-    if !state.settings().chat.archive {
+    if !state.chat_settings().archive {
         return;
     }
     let net = app.state::<Net>();
@@ -787,7 +787,7 @@ fn load_history(app: &AppHandle, account: AccountId, jid: &str) {
     let state = app.state::<AppState>();
     // Wszystkie nieprzeczytane (do limitu wierszy rozmowy), nie tylko „ostatnie N”.
     let unread = app.state::<Net>().model().recent.unread(account, jid) as usize;
-    let n = (state.settings().chat.recent_lines as usize)
+    let n = (state.chat_settings().recent_lines as usize)
         .max(unread)
         .min(crate::model::MAX_LINES);
     if n == 0 {
@@ -808,16 +808,39 @@ fn domain_of(jid: &str) -> String {
         .unwrap_or_default()
 }
 
-/// Łączy konta z „Łącz przy starcie”.
+/// Łączy konta z „Łącz przy starcie”. Konta sieci z wtyczek – po skompilowaniu modułu w tle, żeby
+/// nie wstrzymywać pierwszego rysowania okna.
 pub fn connect_on_start(app: &AppHandle) {
     let state = app.state::<AppState>();
+    let mut networks = Vec::new();
     for id in state.account_ids() {
-        if state
-            .account_with_password(id)
-            .is_some_and(|(a, p)| a.auto_connect && p.is_some())
-        {
-            connect(app, id);
+        let Some((acc, Some(_))) = state.account_with_password(id) else {
+            continue;
+        };
+        match acc.protocol {
+            _ if !acc.auto_connect => {}
+            Some(plugin) => networks.push((id, plugin)),
+            None => connect(app, id),
         }
+    }
+    if networks.is_empty() {
+        return;
+    }
+    let background = app.clone();
+    let start = move || {
+        for (id, plugin) in networks {
+            crate::protocols::prepare(&background, &plugin);
+            // Połączenie w wątku głównym, jak z okna – nie zbiegnie się z „Połącz” użytkownika.
+            let app = background.clone();
+            let _ = background.run_on_main_thread(move || connect(&app, id));
+        }
+    };
+    // Bez wątku – konta można połączyć ręcznie.
+    if let Err(e) = std::thread::Builder::new()
+        .name("wtyczki".into())
+        .spawn(start)
+    {
+        eprintln!("Hejka IM: brak wątku wczytania wtyczek: {e}");
     }
 }
 
@@ -1014,7 +1037,7 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
                         line.incoming,
                     );
                 }
-                let focus = app.state::<AppState>().settings().chat.focus_on_message;
+                let focus = app.state::<AppState>().chat_settings().focus_on_message;
                 // Wiersz wysłany (np. kopia z innego połączenia) okno otwiera tylko z `open`.
                 if open || (line.incoming && !line.silent && !crate::platform::is_open(app, "chat"))
                 {
@@ -1027,7 +1050,7 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
                 jid,
                 state,
             } => {
-                if app.state::<AppState>().settings().chat.show_typing {
+                if app.state::<AppState>().chat_settings().show_typing {
                     app.emit(
                         "chat-state",
                         ChatStatePayload {
@@ -2526,7 +2549,7 @@ pub async fn chat_send(
         // Odpowiedź w konferencji sieci wtyczki (od 0.9.14) – identyfikator wiadomości z sieci;
         // pokoje XMPP go pomijają.
         let reply_to = reply
-            .filter(|_| state.settings().chat.replies)
+            .filter(|_| state.chat_settings().replies)
             .and_then(|id| net.model().line(account, &jid, id))
             .filter(|l| !l.system && !l.retracted)
             .map(|l| l.ids.mid)
@@ -2545,7 +2568,7 @@ pub async fn chat_send(
     let stanza = net.model().new_stanza_id();
     // Odpowiedź (XEP-0461) – tylko na wiadomość z identyfikatorem, gdy odpowiedzi są włączone.
     let target = reply
-        .filter(|_| state.settings().chat.replies)
+        .filter(|_| state.chat_settings().replies)
         .and_then(|id| net.model().line(account, &jid, id))
         .filter(|l| !l.system && !l.retracted && !l.ids.mid.is_empty());
     let cmd = match &target {
@@ -2713,7 +2736,7 @@ pub fn chat_attention(
     account: u32,
     jid: String,
 ) -> Result<ChatLine, String> {
-    if !state.settings().chat.allow_attention {
+    if !state.chat_settings().allow_attention {
         return Err("Proszenie o uwagę jest wyłączone w ustawieniach (Rozmowa).".into());
     }
     let account = account_id(&state, account)?;
@@ -2798,7 +2821,7 @@ pub fn chat_typing(
     jid: String,
     typing: ChatState,
 ) -> Result<(), String> {
-    if !state.settings().chat.send_typing {
+    if !state.chat_settings().send_typing {
         return Ok(());
     }
     let account = account_id(&state, account)?;
@@ -3068,7 +3091,7 @@ fn mark_read(app: &AppHandle, account: u32, jid: String) {
     // Sieci wtyczek (np. GG) potwierdzają przeczytanie serwerowi – zdarzenie `chat-read`.
     let _ = net.send(account, Command::MarkRead { jid: jid.clone() });
     // Znacznik „przeczytane” (XEP-0333) – dla ostatniej wiadomości, która o niego prosi.
-    if state.settings().chat.read_markers && !net.model().is_room(account, &jid) {
+    if state.chat_settings().read_markers && !net.model().is_room(account, &jid) {
         let target = net.model().displayed_target(account, &jid);
         if let Some(target) = target {
             let _ = net.send(
@@ -3130,7 +3153,7 @@ pub fn chat_correct(
     body: String,
 ) -> Result<ChatLine, String> {
     let state = app.state::<AppState>();
-    if !state.settings().chat.corrections {
+    if !state.chat_settings().corrections {
         return Err("Poprawianie wiadomości jest wyłączone w ustawieniach".into());
     }
     let account = account_id(&state, account)?;
@@ -3184,7 +3207,7 @@ pub fn chat_retract(
     line: u64,
 ) -> Result<ChatLine, String> {
     let state = app.state::<AppState>();
-    if !state.settings().chat.retraction {
+    if !state.chat_settings().retraction {
         return Err("Wycofywanie wiadomości jest wyłączone w ustawieniach".into());
     }
     let account = account_id(&state, account)?;
@@ -3222,7 +3245,7 @@ pub fn chat_react(
     reaction: String,
 ) -> Result<ChatLine, String> {
     let state = app.state::<AppState>();
-    if !state.settings().chat.reactions {
+    if !state.chat_settings().reactions {
         return Err("Reakcje są wyłączone w ustawieniach".into());
     }
     let account = account_id(&state, account)?;
@@ -3302,7 +3325,7 @@ fn close_chat_tab(app: &AppHandle, id: AccountId, jid: &str) {
                 room: jid.to_owned(),
             },
         );
-    } else if app.state::<AppState>().settings().chat.send_typing {
+    } else if app.state::<AppState>().chat_settings().send_typing {
         let _ = net.send(
             id,
             Command::SendChatState {
@@ -3326,7 +3349,7 @@ pub fn close_all_chats(app: &AppHandle) {
         .iter()
         .map(|c| (c.account, c.jid.clone()))
         .collect();
-    let send_typing = app.state::<AppState>().settings().chat.send_typing;
+    let send_typing = app.state::<AppState>().chat_settings().send_typing;
     for (account, jid) in chats {
         if net.model().is_room(AccountId(account), &jid) {
             let _ = net.send(AccountId(account), Command::LeaveRoom { room: jid.clone() });

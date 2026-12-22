@@ -396,6 +396,13 @@ pub fn remove_account_store(app: &AppHandle, account: u32) {
     let _ = std::fs::remove_dir_all(store_dir(app, account));
 }
 
+/// Kompiluje na zapas moduł wtyczki sieci `id` (długie – nie w wątku okien). Błąd zgłosi [`spawn`].
+pub fn prepare(app: &AppHandle, id: &str) {
+    if let Ok(start) = app.state::<Plugins>().protocol_start(id) {
+        hejka_wasm::prepare(&start.module, Limits::default());
+    }
+}
+
 /// Uruchamia sesję konta sieci z wtyczki. Błąd – tekst dla użytkownika.
 pub fn spawn(app: &AppHandle, acc: &Account, password: Secret) -> Result<(Handle, Events), String> {
     let id = acc
