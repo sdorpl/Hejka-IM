@@ -44,7 +44,8 @@ def strip_js(text):
 def strip_rust(text):
     # Testy na końcu pliku nie są tekstami programu.
     text = re.split(r"\n#\[cfg\(test\)\]\n(?:mod|pub\(crate\) mod) ", text)[0]
-    return re.sub(rf"({STR})|//[^\n]*", lambda m: m[1] or " ", text, flags=re.S)
+    # Znak `'"'` nie otwiera napisu.
+    return re.sub(rf"({STR})|'\\?\"'|//[^\n]*", lambda m: m[1] or " ", text, flags=re.S)
 
 
 class Page(HTMLParser):
