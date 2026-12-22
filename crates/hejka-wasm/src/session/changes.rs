@@ -21,7 +21,7 @@
 //! są pomijane.
 
 use base64::Engine;
-use hejka_core::contact::{Availability, clean_message, clean_status};
+use hejka_core::contact::{self, Availability, clean_message, clean_status};
 use hejka_xmpp::{Event, MessageExtra, MessageIds, MessageKind, Outgoing};
 use rand_core::RngCore;
 use serde_json::{Value, json};
@@ -145,6 +145,11 @@ impl Session {
             },
         };
         extra.no_reply = args.get("reply").and_then(Value::as_bool) == Some(false);
+        extra.nick = args
+            .get("nick")
+            .and_then(Value::as_str)
+            .map(|n| contact::clean_text(n, contact::MAX_NAME))
+            .filter(|n| !n.is_empty());
         extra.silent = args.get("silent").and_then(Value::as_bool) == Some(true);
         if self.has("replies")
             && self.extras.replies

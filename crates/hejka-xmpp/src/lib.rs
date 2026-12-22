@@ -539,6 +539,9 @@ pub struct MessageExtra {
     /// Na tę wiadomość nie można odpowiedzieć (`reply: false`, od 0.9.21) – okno rozmowy wyłącza
     /// pole pisania, dopóki nie przyjdzie zwykła wiadomość.
     pub no_reply: bool,
+    /// Nazwa rozmówcy spoza listy kontaktów (sieć wtyczki, akcja `message` z `nick`, od 0.9.21);
+    /// kontakt z listy zostaje pod swoją nazwą.
+    pub nick: Option<String>,
     /// Wiadomość odszyfrowana OMEMO.
     pub encrypted: bool,
     /// Zaszyfrowana z urządzenia, któremu nie ufamy (odrzuconego albo niesprawdzonego, gdy

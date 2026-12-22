@@ -1866,7 +1866,7 @@ do `gg.wasm` i uruchamiany przez wykonawcę WASM w rdzeniu (`crates/hejka-wasm`,
   i przeczytanie w innym programie; usunięcie uczestnika – z jego menu. SMS z bramki: od numeru GG w rozmowie,
   z telefonu jako powiadomienie, bo na numer telefonu nie da się odpisać z okna. Sprawdzone serwerem testowym,
   nie prawdziwym.
-- **Dodatek 3.25.0 (2026-12-22, program od 0.9.21)** – SMS z telefonu otwiera rozmowę oznaczoną „SMS” z wyłączonym
+- **Dodatek 3.25.0 (2026-12-22, program od 0.9.21)** – SMS z telefonu otwiera rozmowę „SMS +<numer>” z wyłączonym
   polem pisania. W oknie konferencji widać, kto kogo dodał albo usunął; gdy ktoś wchodzi lub wychodzi sam, zostaje
   zwykły wiersz programu. „Wizytówka” pokazuje wiek, płeć, wykształcenie, „O mnie” i zdjęcia z galerii profilu
   (zakładka „Zdjęcia” dopiero z pierwszym zdjęciem). Własna wizytówka czeka na galerię, bo drugie wypełnienie okna

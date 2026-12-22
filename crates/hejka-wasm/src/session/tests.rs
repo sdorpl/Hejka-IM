@@ -4521,7 +4521,7 @@ async fn api3_room_notice_and_message_kind() {
     );
     peer.act(
         "message",
-        json!({ "from": "sms-48600", "body": "Hej", "kind": "sms", "reply": false }),
+        json!({ "from": "sms-48600", "body": "Hej", "kind": "sms", "reply": false, "nick": "SMS\u{7}+48600" }),
     );
     let Event::Message { body, extra, .. } =
         until(&mut rx, |e| matches!(e, Event::Message { .. })).await
@@ -4533,6 +4533,7 @@ async fn api3_room_notice_and_message_kind() {
         (extra.kind, extra.no_reply),
         (hejka_xmpp::MessageKind::Sms, true)
     );
+    assert_eq!(extra.nick.as_deref(), Some("SMS +48600"));
     handle.send(Command::Disconnect);
     until(&mut rx, |e| *e == Event::Closed).await;
 }

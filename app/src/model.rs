@@ -1556,6 +1556,17 @@ impl Model {
                     self.roster.upsert(account, c);
                     ui.push(Ui::RosterChanged);
                 }
+                // Nazwa od sieci tylko dla rozmówcy spoza listy – nie podszyje się pod kontakt z listy.
+                let stranger = self
+                    .roster
+                    .get(account, &from)
+                    .is_some_and(|c| c.groups.iter().any(|g| g == STRANGERS));
+                if stranger
+                    && extra.nick.is_some()
+                    && self.roster.set_nick(account, &from, extra.nick.clone())
+                {
+                    ui.push(Ui::RosterChanged);
+                }
                 // Wiadomość doręczona z opóźnieniem (XEP-0203) – z czasem wysłania, nie odbioru.
                 let time = sent.map_or(now, |t| t.min(now));
                 let (mut line, open) = self.push_line(account, &from, true, body, resource, time);
@@ -3549,5 +3560,27 @@ mod tests {
         assert!(m.no_reply(A, "sms-48600@gg"));
         m.apply(A, msg(Default::default()), 2);
         assert!(!m.no_reply(A, "sms-48600@gg"));
+        // Nazwa od sieci: rozmówca spoza listy ją dostaje i zachowuje, kontakt z listy – nie.
+        let named = || hejka_xmpp::MessageExtra {
+            nick: Some("SMS +48600".into()),
+            ..Default::default()
+        };
+        m.apply(A, msg(named()), 3);
+        m.apply(A, msg(Default::default()), 4);
+        m.apply(A, Event::Roster(Vec::new()), 5);
+        assert_eq!(m.roster.display_name(A, "sms-48600@gg"), "SMS +48600");
+        let known = Contact::new(
+            "sms-48600@gg".into(),
+            None,
+            ["Znajomi".to_owned()],
+            Subscription::Both,
+            false,
+        );
+        m.apply(A, Event::Roster(vec![known]), 6);
+        let shown = m.roster.nick(A, "sms-48600@gg").map(str::to_owned);
+        let mut other = named();
+        other.nick = Some("Ktoś inny".into());
+        m.apply(A, msg(other), 7);
+        assert_eq!(m.roster.nick(A, "sms-48600@gg"), shown.as_deref());
     }
 }

@@ -1359,8 +1359,8 @@ pozostałości – zostają.
 
 - ✅ **G4 – wiersze informacji w oknie pokoju** (2026-12-22, gałąź `gg12`, od 0.9.21): akcja `room-notice` (`room`,
   `text` do 300 znaków, `kind`: `info`, `join`, `leave`, `error`, opcjonalnie `id` uczestnika – wtedy program nie
-  dopisuje drugiego wiersza „wchodzi/wychodzi”). Dodatek GG 3.25.0: „X do konferencji dodaje: Y”, „X z konferencji
-  usuwa: Y”, odmowa zaproszenia i usunięcia. Testy `api3_room_notice_and_message_kind`, `conference_notices`.
+  dopisuje drugiego wiersza „wchodzi/wychodzi”). Dodatek GG 3.25.0: „X dodaje do konferencji: Y”, „X usuwa
+  z konferencji: Y”, odmowa zaproszenia i usunięcia. Testy `api3_room_notice_and_message_kind`, `conference_notices`.
 - ◐ **G5 – wiadomości konferencji jak rozmowy 1:1:** (2026-12-22: dodatek 3.24.0 na obecnym API –
   identyfikatory, usunięcie w obie strony, przeczytanie w innym programie; ☐ poprawki i znacznik przeczytania
   przez uczestników) identyfikatory sieci w `room-message` z przeczytaniem do
@@ -1373,7 +1373,8 @@ pozostałości – zostają.
   odczyt) i galeria profilu. Testy `api3_vcard_extra_and_gallery`, `services_vcard_gallery`.
 - ✅ **G7 – nietypowe wiadomości** (2026-12-22, gałąź `gg12`, od 0.9.21): `message` z `kind` (`sms`, `system`) i
   `reply: false` – oznaczenie przy wiadomości, pole pisania wyłączone. Dodatek GG 3.25.0: SMS z telefonu jako rozmowa
-  `sms-<numer>`; ☐ `system` w GG nieużywane. Testy `message_without_reply`, `sms_as_a_conversation`.
+  `sms-<numer>` pod nazwą „SMS +<numer>” (pole `nick` – nazwa rozmówcy spoza listy, zgoda użytkownika 2026-12-22);
+  `system` w GG nieużywane. Testy `message_without_reply`, `sms_as_a_conversation`.
 - ✅ **G8 – limit odpowiedzi `http-request` z manifestu** (2026-12-22, gałąź `gg12`, od 0.9.21): `"http":
   {"max_response": N}` na najwyższym poziomie `addon.json` (obok `plugin`, więc starszy program je pomija), wtyczka
   dostaje go w `start` jako `host.http_max`. Odstępstwo: najwyżej 16 MiB zamiast 64, bo odpowiedź idzie do modułu

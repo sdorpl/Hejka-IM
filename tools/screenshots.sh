@@ -2607,11 +2607,19 @@ $X key Return
 sleep 3
 grep -q 'Echo: Czesc GG' "$HEJKA_DATA_DIR/archive/"*/777@gg.jsonl || fail "brak odpowiedzi z sieci GG w archiwum"
 shot 76-rozmowa-gg
+$X type "konferencja"            # serwer testowy pisze w konferencji i dodaje do niej numer 4321
+$X key Return
+sleep 2
+$X key ctrl+Tab
+sleep 0.5
+shot 76k-konferencja-gg
+$X key ctrl+w
+sleep 0.5
 $X type "sms"                    # serwer testowy odsyła SMS z telefonu – rozmowa bez możliwości odpowiedzi
 $X key Return
 sleep 2
 $X key ctrl+w                    # zamyka „Bot Echo”, zostaje rozmowa SMS
-wait_window "sms-48600100200"
+wait_window "SMS +48600100200"
 sleep 0.5
 shot 76s-sms-gg
 $X key ctrl+w
@@ -2674,7 +2682,7 @@ shot 77e-menu-ikony-gg
 click 100 569                    # „Losuj rozmówcę GG…”
 wait_window "Losowanie rozmówcy GG"
 shot 77b-losowanie-kryteria
-click 347 379                    # „Losuj” – okno zostaje (keep) i pokazuje animację
+click 288 304                    # „Losuj” – okno zostaje (keep) i pokazuje animację
 sleep 1.2
 locate "Losowanie rozmówcy GG" || fail "okno losowania zniknęło po „Losuj”"
 shot 77c-losowanie-animacja
@@ -2683,11 +2691,11 @@ sleep 1
 shot 77d-losowanie-karta
 locate "Wylosowana osoba"
 grep -q 'Test okna: HTTP wtyczek' "$out/app.log" || fail "HTTP wtyczki nie do serwera testowego"
-click 390 379                    # „Losuj ponownie” – znowu animacja w tym samym oknie, potem karta
+click 362 216                    # „Losuj ponownie” – znowu animacja w tym samym oknie, potem karta
 sleep 1
 locate "Losowanie rozmówcy GG" || fail "„Losuj ponownie” nie wróciło do animacji"
 wait_window "Wylosowana osoba"
-click 130 379                    # „Rozmawiaj” – rozmowa z wylosowaną osobą (spoza listy); karta zostaje
+click 97 216                     # „Rozmawiaj” – rozmowa z wylosowaną osobą (spoza listy); karta zostaje
 sleep 1
 locate "Wylosowana osoba" || fail "karta losowania zamknęła się po „Rozmawiaj”"
 # Rozmówca spoza listy (program 0.8.5): plakietka „Dodaj i zaproś” (sieć z funkcją „invite”) – kontakt
@@ -2695,7 +2703,7 @@ locate "Wylosowana osoba" || fail "karta losowania zamknęła się po „Rozmawi
 wait_window "4321"
 sleep 1
 shot 77i-rozmowa-spoza-listy-gg
-click 366 18                     # „Dodaj i zaproś”
+click 366 56                     # „Dodaj i zaproś”
 sleep 2
 grep -q '^zaproszenie' "$out/gg-server.log" || fail "serwer GG nie dostał zaproszenia"
 $X key ctrl+w
@@ -2733,7 +2741,9 @@ click 80 312                     # „Ustawienia GG…” (drugi wiersz poleceń
 wait_window "Dodatki"
 sleep 1.5
 shot 77g-telefon-dodatki-gg
-$X key Escape
+click 26 27                      # „‹” – lista dodatków
+sleep 0.5
+click 26 27                      # „‹” – okno główne
 sleep 0.8
 wait_window "Hejka IM"
 click 45 648
