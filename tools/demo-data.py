@@ -25,8 +25,12 @@ import urllib.request
 from pathlib import Path
 from xml.sax.saxutils import escape, quoteattr
 
-from PIL import Image, ImageDraw
+try:
+    from PIL import Image, ImageDraw
+except ImportError:  # Windows: przenośny Python bez Pillow – rysunki gotowe z --draw (niżej)
+    Image = ImageDraw = None
 
+ART = Path(__file__).resolve().parent / "rysunki"
 DOMAIN = "hejka.test"
 ROOM = f"gory@muc.{DOMAIN}"
 # login: (nazwa, grupa, show, opis, tło, włosy, bluza)
@@ -48,6 +52,8 @@ def png(im):
 
 def avatar(login, size=96):
     """Prosta rysowana głowa na barwnym tle."""
+    if Image is None:
+        return (ART / f"{login}.png").read_bytes()
     bg, hair, shirt = PEOPLE[login][4:]
     im = Image.new("RGB", (384, 384), bg)
     d = ImageDraw.Draw(im)
@@ -73,6 +79,8 @@ def avatar(login, size=96):
 
 def mountains():
     """Rysunek gór o zachodzie – obrazek w rozmowie."""
+    if Image is None:
+        return (ART / "tatry.jpg").read_bytes()
     w, h = 1280, 640
     im = Image.new("RGB", (w, h))
     d = ImageDraw.Draw(im)
@@ -236,7 +244,15 @@ def main():
     ap.add_argument("--file-host", default="127.0.0.1", help="nazwa serwera plików w odnośnikach (musi wskazywać 127.0.0.1)")
     # Karta konta w 0.9.20 nie skaluje awatara – obrazek w rozmiarze pola (komputer 32, telefon 44).
     ap.add_argument("--own-avatar", type=int, default=32, help="bok awatara Jana w pikselach")
+    ap.add_argument("--draw", action="store_true", help="tylko zapis rysunków do katalogu danych (dla Pythona bez Pillow)")
     a = ap.parse_args()
+    if a.draw:
+        out = Path(a.data)
+        out.mkdir(parents=True, exist_ok=True)
+        for login in PEOPLE:
+            (out / f"{login}.png").write_bytes(avatar(login, a.own_avatar if login == "jan" else 96))
+        (out / "tatry.jpg").write_bytes(mountains())
+        return
     if not a.no_files:
         data = Path(a.data)
         data.mkdir(parents=True, exist_ok=True)
