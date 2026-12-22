@@ -90,12 +90,12 @@
 
   /** Filtry nowego interfejsu telefonu (pigułki nad listą). */
   const CATS = [
-    { id: "all", label: "Wszystkie", test: () => true },
-    { id: "unread", label: "Nieprzeczytane", test: (r) => unread(r) },
-    { id: "messages", label: "Wiadomości", test: (r) => !r.event },
-    { id: "requests", label: "Prośby", test: (r) => r.event && (r.kind === "auth" || r.kind === "invite") },
-    { id: "files", label: "Pliki", test: (r) => r.event && r.kind === "file-done" },
-    { id: "news", label: "Źródła", test: (r) => r.event && r.kind === "news" },
+    { id: "all", label: tr("Wszystkie"), test: () => true },
+    { id: "unread", label: tr("Nieprzeczytane"), test: (r) => unread(r) },
+    { id: "messages", label: tr("Wiadomości"), test: (r) => !r.event },
+    { id: "requests", label: tr("Prośby"), test: (r) => r.event && (r.kind === "auth" || r.kind === "invite") },
+    { id: "files", label: tr("Pliki"), test: (r) => r.event && r.kind === "file-done" },
+    { id: "news", label: tr("Źródła"), test: (r) => r.event && r.kind === "news" },
   ];
   const catOf = (id) => CATS.find((c) => c.id === id) || CATS[0];
 
@@ -116,9 +116,9 @@
     const now = new Date();
     const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
     const diff = Math.round((day(now) - day(d)) / 86400000);
-    if (diff <= 0) return d.toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" });
-    if (diff === 1) return "wczoraj";
-    return d.toLocaleDateString("pl-PL", { day: "numeric", month: "numeric",
+    if (diff <= 0) return d.toLocaleTimeString(I18n.language, { hour: "2-digit", minute: "2-digit" });
+    if (diff === 1) return tr("wczoraj");
+    return d.toLocaleDateString(I18n.language, { day: "numeric", month: "numeric",
       year: d.getFullYear() === now.getFullYear() ? undefined : "numeric" });
   }
 
@@ -143,15 +143,15 @@
     if (view.picked && !list.some((r) => key(r) === view.picked)) view.picked = null;
     const box = $("#ev-list");
     if (!list.length) {
-      draw(html`<li class="ev-empty">${view.unreadOnly ? "Brak nieprzeczytanych powiadomień" : "Brak powiadomień"}</li>`, box);
+      draw(html`<li class="ev-empty">${view.unreadOnly ? tr("Brak nieprzeczytanych powiadomień") : tr("Brak powiadomień")}</li>`, box);
       return;
     }
     // Wiersz ze szablonu skórki `event`; Lit tylko układa gotowe węzły.
     draw(list.map((r) => {
       const text = r.event ? r.text : r.preview ? (r.outgoing ? `Ja: ${r.preview}` : r.preview) : "";
       const count = r.event ? null : r.unread > 0
-        ? Hejka.node(html`<span class="unread-count" title="Nieprzeczytane">${r.unread > 999 ? "999+" : String(r.unread)}</span>`)
-        : r.fresh ? Hejka.node(html`<span class="unread-count fresh" title="Nowe wiadomości">•</span>`) : null;
+        ? Hejka.node(html`<span class="unread-count" title=${tr("Nieprzeczytane")}>${r.unread > 999 ? "999+" : String(r.unread)}</span>`)
+        : r.fresh ? Hejka.node(html`<span class="unread-count fresh" title=${tr("Nowe wiadomości")}>•</span>`) : null;
       const cls = ["event-row", `event-${r.kind}`];
       if (unread(r)) cls.push("unread");
       if (r.outgoing) cls.push("out");
@@ -197,7 +197,7 @@
     const out = [];
     for (const r of list) {
       const t = (r.time || 0) * 1000;
-      const title = unread(r) ? "Nowe" : t >= today ? "Dzisiaj" : t >= today - 86400000 ? "Wczoraj" : "Wcześniej";
+      const title = unread(r) ? tr("Nowe") : t >= today ? tr("Dzisiaj") : t >= today - 86400000 ? tr("Wczoraj") : tr("Wcześniej");
       let s = out[out.length - 1];
       if (!s || s.title !== title) out.push((s = { title, items: [] }));
       // Kolejne „Daj mi znać” w sekcji – jeden wiersz „N kontaktów jest dostępnych” (rozwijany).
@@ -242,11 +242,11 @@
       @click=${(ev) => { ev.stopPropagation(); run(); }}>${label}</button>`;
     let list = [];
     if (r.event && r.kind === "auth" && !r.read) {
-      list = [b("Akceptuj", () => answer(r, true), true), b("Odrzuć", () => answer(r, false))];
-    } else if (r.event && r.kind === "invite" && !r.read) list = [b("Dołącz", () => open(r), true)];
-    else if (r.event && r.kind === "file-done") list = [b("Transfery", () => open(r))];
+      list = [b(tr("Akceptuj"), () => answer(r, true), true), b(tr("Odrzuć"), () => answer(r, false))];
+    } else if (r.event && r.kind === "invite" && !r.read) list = [b(tr("Dołącz"), () => open(r), true)];
+    else if (r.event && r.kind === "file-done") list = [b(tr("Transfery"), () => open(r))];
     else if (r.event && r.kind === "error") {
-      list = [b("Połącz teraz", () => invoke("account_connect", { id: r.account, online: true })
+      list = [b(tr("Połącz teraz"), () => invoke("account_connect", { id: r.account, online: true })
         .then(() => markRead(r)).catch(notice))];
     }
     return list.length ? html`<span class="ev-acts">${list}</span>` : nothing;
@@ -296,7 +296,7 @@
             <span class="ev-fallback"><span class="status-dot" data-status="available"></span></span></span>
           <span class="ev-text"><span class="ev-head"><span class="ev-name">${available(g.rows.length)}</span>
             <span class="ev-time">${when(g.rows[0].time)}</span></span>
-            <span class="ev-line"><span class="ev-preview">${names.slice(0, 3).join(", ")}${names.length > 3 ? "…" : ""} · „Daj mi znać”</span></span></span>
+            <span class="ev-line"><span class="ev-preview">${names.slice(0, 3).join(", ")}${names.length > 3 ? "…" : ""} · ${tr("„Daj mi znać”")}</span></span></span>
           <span class="ev-chevron" aria-hidden="true"></span>
         </button></li>
       ${open ? repeat(g.rows, key, (r) => rowT(r, true)) : nothing}`;
@@ -311,13 +311,13 @@
       return html`<button type="button" class="ev-chip ${on ? "on" : ""}" aria-pressed=${String(on)}
         @click=${() => { view.cat = c.id; render(); }}>${c.label}${n ? html` · ${n}` : nothing}</button>`;
     };
-    draw(html`<div class="ev-bar"><h1 class="ev-title">Powiadomienia</h1>
-        <button type="button" class="ev-tool" data-icon="mark-read" aria-label="Oznacz wszystkie jako przeczytane"
-          title="Oznacz wszystkie jako przeczytane"
+    draw(html`<div class="ev-bar"><h1 class="ev-title">${tr("Powiadomienia")}</h1>
+        <button type="button" class="ev-tool" data-icon="mark-read" aria-label=${tr("Oznacz wszystkie jako przeczytane")}
+          title=${tr("Oznacz wszystkie jako przeczytane")}
           @click=${() => invoke("unread_mark_all_read", { account: null }).catch(notice)}></button>
-        <button type="button" class="ev-tool" data-icon="settings" aria-label="Źródła powiadomień" title="Źródła powiadomień"
+        <button type="button" class="ev-tool" data-icon="settings" aria-label=${tr("Źródła powiadomień")} title=${tr("Źródła powiadomień")}
           @click=${() => invoke("open_news_sources").catch(notice)}></button></div>
-      <div class="ev-chips" role="group" aria-label="Pokaż">${CATS.map(chip)}</div>`, $("#ev-top"));
+      <div class="ev-chips" role="group" aria-label=${tr("Pokaż")}>${CATS.map(chip)}</div>`, $("#ev-top"));
     const list = visible();
     if (view.picked && !list.some((r) => key(r) === view.picked)) view.picked = null;
     const box = $("#ev-list");
@@ -325,10 +325,10 @@
       const unreadOnly = view.cat === "unread";
       draw(html`<li class="ev-empty-state">
         <span class="ev-empty-icon" data-icon="view-notifications" aria-hidden="true"></span>
-        <b>${unreadOnly ? "Wszystko przeczytane" : "Brak powiadomień"}</b>
-        <span>${unreadOnly ? "Nowe wiadomości, prośby i pliki pojawią się tutaj. Starsze są w filtrze „Wszystkie”."
-          : view.cat === "all" ? "Rozmowy i zdarzenia pojawią się tutaj." : "W tym filtrze nic nie ma."}</span>
-        ${view.cat !== "all" ? html`<button type="button" class="ev-act" @click=${() => { view.cat = "all"; render(); }}>Pokaż wszystkie</button>` : nothing}
+        <b>${unreadOnly ? tr("Wszystko przeczytane") : tr("Brak powiadomień")}</b>
+        <span>${unreadOnly ? tr("Nowe wiadomości, prośby i pliki pojawią się tutaj. Starsze są w filtrze „Wszystkie”.")
+          : view.cat === "all" ? tr("Rozmowy i zdarzenia pojawią się tutaj.") : tr("W tym filtrze nic nie ma.")}</span>
+        ${view.cat !== "all" ? html`<button type="button" class="ev-act" @click=${() => { view.cat = "all"; render(); }}>${tr("Pokaż wszystkie")}</button>` : nothing}
       </li>`, box);
       return;
     }
@@ -382,24 +382,24 @@
 
   function menu(r, x, y) {
     popup([
-      { label: "Otwórz", icon: r.event ? undefined : r.kind === "room" ? "rooms" : "message", bold: true,
+      { label: tr("Otwórz"), icon: r.event ? undefined : r.kind === "room" ? "rooms" : "message", bold: true,
         action: () => open(r) },
-      { label: "Oznacz jako przeczytane", disabled: !unread(r), action: () => markRead(r) },
-      r.event && !isContact(r) ? undefined : { label: "Historia", icon: "history", action: () =>
+      { label: tr("Oznacz jako przeczytane"), disabled: !unread(r), action: () => markRead(r) },
+      r.event && !isContact(r) ? undefined : { label: tr("Historia"), icon: "history", action: () =>
         invoke("open_archive", { account: r.account, jid: r.jid }).catch(notice) },
-      !isContact(r) ? undefined : { label: "Wizytówka", icon: "vcard", action: () =>
+      !isContact(r) ? undefined : { label: tr("Wizytówka"), icon: "vcard", action: () =>
         invoke("open_vcard", { account: r.account, jid: r.jid }).catch(notice) },
-      { label: "Usuń z widoku", icon: "delete", danger: true, action: () => remove(r) },
+      { label: tr("Usuń z widoku"), icon: "delete", danger: true, action: () => remove(r) },
       null,
-      { label: "Oznacz wszystkie jako przeczytane", action: () =>
+      { label: tr("Oznacz wszystkie jako przeczytane"), action: () =>
         invoke("unread_mark_all_read", { account: null }).catch(notice) },
-      { label: "Usuń wszystko z widoku", danger: true, action: () => invoke("recent_clear").catch(notice) },
+      { label: tr("Usuń wszystko z widoku"), danger: true, action: () => invoke("recent_clear").catch(notice) },
       // Kanały RSS/Atom i poczta (etap 10) oraz źródła wtyczek (API 3, „news-fetch”).
-      { label: "Odśwież źródła powiadomień", icon: "refresh", action: () => {
+      { label: tr("Odśwież źródła powiadomień"), icon: "refresh", action: () => {
         invoke("news_refresh").catch(notice);
         invoke("news_fetch").catch(notice);
       } },
-      { label: "Źródła powiadomień…", icon: "settings", action: () => invoke("open_news_sources").catch(notice) },
+      { label: tr("Źródła powiadomień…"), icon: "settings", action: () => invoke("open_news_sources").catch(notice) },
     ].filter((it) => it !== undefined), x, y, { head: rowHead(r) });
   }
 
@@ -431,8 +431,8 @@
       hideUndo();
       render();
     };
-    undoBar = Hejka.node(html`<div class="undo-bar" role="status"><span class="undo-text">Usunięto: ${
-      r.name || r.jid || "zdarzenie"}</span><button type="button" class="undo-button" @click=${undo}>Cofnij</button></div>`);
+    undoBar = Hejka.node(html`<div class="undo-bar" role="status"><span class="undo-text">${
+      tr("Usunięto: {name}", { name: r.name || r.jid || tr("zdarzenie") })}</span><button type="button" class="undo-button" @click=${undo}>${tr("Cofnij")}</button></div>`);
     document.body.append(undoBar);
   }
 
@@ -443,9 +443,9 @@
     item: ".event-row",
     right: (el) => {
       const r = rowOf(el);
-      return r && unread(r) ? { label: "Przeczytane", icon: "message", run: () => markRead(r) } : null;
+      return r && unread(r) ? { label: tr("Przeczytane"), icon: "message", run: () => markRead(r) } : null;
     },
-    left: (el) => (rowOf(el) ? { label: "Usuń", icon: "delete", cls: "warn", run: () => swipeRemove(rowOf(el)) } : null),
+    left: (el) => (rowOf(el) ? { label: tr("Usuń"), icon: "delete", cls: "warn", run: () => swipeRemove(rowOf(el)) } : null),
   });
 
   function move(step) {
@@ -477,7 +477,7 @@
     if (!badge) return;
     badge.hidden = !n;
     badge.textContent = n > 99 ? "99+" : String(n);
-    $("#tabs [data-tab=events]").title = n ? `Powiadomienia – nieprzeczytane: ${n}` : "Powiadomienia";
+    $("#tabs [data-tab=events]").title = n ? tr("Powiadomienia – nieprzeczytane: {n}", { n }) : tr("Powiadomienia");
   });
 
   /** Opcja „Pokazuj widok Powiadomienia” – bez niej przycisk widoku znika. */

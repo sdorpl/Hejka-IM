@@ -11,7 +11,7 @@ let nextId = 1;
 function renderLog() {
   const { html, render, repeat } = Lit;
   render(repeat(entries, (e) => e.id, (e) => html`<div class=${`xml ${e.incoming ? "in" : "out"}`}>
-    <div class="xml-head">${time(e.time)} ${e.incoming ? "◀ od serwera" : "▶ do serwera"} (${jidOf(e.account)})</div>
+    <div class="xml-head">${time(e.time)} ${e.incoming ? tr("◀ od serwera") : tr("▶ do serwera")} (${jidOf(e.account)})</div>
     <div class="xml-body">${e.xml}</div>
   </div>`), $("#log"));
 }
@@ -32,7 +32,7 @@ async function loadAccounts() {
 
 function jidOf(id) {
   const a = accounts.find((x) => x.id === id);
-  return a ? a.jid : `konto ${id}`;
+  return a ? a.jid : tr("konto {id}", { id });
 }
 
 listen("console-xml", ({ account, incoming, xml, time: t }) => {
@@ -70,5 +70,5 @@ document.addEventListener("keydown", (ev) => {
 
 // ------------------------------------------------------------------ układ telefonu (etap 12d R5)
 // Narzędzie zaawansowane: pasek widoku z „Wyczyść”, dziennik i pole wysyłki jak dotąd.
-Hejka.m.whenActive(() => Hejka.m.adopt({ title: "Konsola XML",
-  actions: [{ icon: "delete", label: "Wyczyść", run: () => $("#clear").click() }] }));
+Hejka.m.whenActive(() => Hejka.m.adopt({ title: tr("Konsola XML"),
+  actions: [{ icon: "delete", label: tr("Wyczyść"), run: () => $("#clear").click() }] }));

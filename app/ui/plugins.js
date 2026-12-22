@@ -296,7 +296,7 @@ const HejkaPlugins = (() => {
       worker = new Worker(url, { name: `wtyczka-${p.id}` });
     } catch (e) {
       URL.revokeObjectURL(url);
-      report(p.id, "error", `Nie można uruchomić wtyczki: ${e}`);
+      report(p.id, "error", tr("Nie można uruchomić wtyczki: {error}", { error: e }));
       return;
     }
     const now = Date.now();
@@ -304,11 +304,11 @@ const HejkaPlugins = (() => {
       last: now, started: now, second: now, count: 0 };
     workers.set(p.id, w);
     worker.onmessage = (ev) => onMessage(w, ev.data);
-    worker.onmessageerror = () => fail(w, "Wiadomość od wtyczki nie dała się odczytać");
+    worker.onmessageerror = () => fail(w, tr("Wiadomość od wtyczki nie dała się odczytać"));
     worker.onerror = (ev) => {
       ev.preventDefault();
-      const line = ev.lineno ? ` (wiersz ${Math.max(1, ev.lineno - PRELUDE_LINES)})` : "";
-      const text = `${ev.message || "Błąd wtyczki"}${line}`;
+      const line = ev.lineno ? ` ${tr("(wiersz {line})", { line: Math.max(1, ev.lineno - PRELUDE_LINES) })}` : "";
+      const text = `${ev.message || tr("Błąd wtyczki")}${line}`;
       // Błąd przed końcem skryptu (wyjątek najwyższego poziomu, błąd składni) – wtyczka nie wystartowała.
       if (!w.loaded) return stop(w.id, "failed", text);
       fail(w, text);
@@ -344,7 +344,7 @@ const HejkaPlugins = (() => {
       w.count = 0;
     }
     w.count += 1;
-    if (w.count > MAX_PER_SECOND) return stop(w.id, "flood", "Za dużo wiadomości od wtyczki");
+    if (w.count > MAX_PER_SECOND) return stop(w.id, "flood", tr("Za dużo wiadomości od wtyczki"));
     let size;
     try {
       size = JSON.stringify(m).length;
@@ -352,9 +352,9 @@ const HejkaPlugins = (() => {
       size = Infinity;
     }
     const max = m && m.type === "action" && WINDOW_ACTIONS.has(m.name) ? MAX_WINDOW_MESSAGE : MAX_MESSAGE;
-    if (!(size <= max)) return fail(w, "Wiadomość od wtyczki jest za duża – pominięta");
+    if (!(size <= max)) return fail(w, tr("Wiadomość od wtyczki jest za duża – pominięta"));
     if (!m || typeof m !== "object" || m.api !== API) {
-      return fail(w, `Nieobsługiwana wersja API wiadomości (program zna wersję ${API})`);
+      return fail(w, tr("Nieobsługiwana wersja API wiadomości (program zna wersję {version})", { version: API }));
     }
     if (m.type === "loaded") {
       w.loaded = true;
@@ -362,7 +362,7 @@ const HejkaPlugins = (() => {
     }
     if (m.type === "pong") {
       // Skrypt nie doszedł do końca, a błąd nie przyszedł przez `onerror` (np. przechwycony przez wtyczkę).
-      if (!w.loaded) return stop(w.id, "failed", "Skrypt wtyczki nie wykonał się do końca");
+      if (!w.loaded) return stop(w.id, "failed", tr("Skrypt wtyczki nie wykonał się do końca"));
       if (w.waiting && m.n === w.waiting.n) {
         w.waiting = null;
         w.last = now;
@@ -373,9 +373,9 @@ const HejkaPlugins = (() => {
       }
       return;
     }
-    if (m.type === "error") return fail(w, typeof m.text === "string" ? m.text : "Błąd wtyczki");
+    if (m.type === "error") return fail(w, typeof m.text === "string" ? m.text : tr("Błąd wtyczki"));
     if (m.type === "filter-result") {
-      if (typeof m.request !== "number" || !Number.isSafeInteger(m.request)) return fail(w, "Zły wynik filtra");
+      if (typeof m.request !== "number" || !Number.isSafeInteger(m.request)) return fail(w, tr("Zły wynik filtra"));
       invoke("plugin_filter_reply", { id: w.id, request: m.request,
         body: typeof m.body === "string" ? m.body : null, cancel: m.cancel === true }).catch(() => {});
       return;
@@ -390,7 +390,7 @@ const HejkaPlugins = (() => {
       }
       return;
     }
-    fail(w, "Nieznany rodzaj wiadomości od wtyczki");
+    fail(w, tr("Nieznany rodzaj wiadomości od wtyczki"));
   }
 
   // Kontrola zawieszenia: ping co kilka sekund; brak odpowiedzi – terminate() i wyłączenie.
@@ -399,7 +399,7 @@ const HejkaPlugins = (() => {
     for (const w of [...workers.values()]) {
       const limit = w.ready ? PONG_TIMEOUT : START_TIMEOUT;
       if (w.waiting && now - w.waiting.at > limit) {
-        stop(w.id, "hung", "Wtyczka przestała odpowiadać");
+        stop(w.id, "hung", tr("Wtyczka przestała odpowiadać"));
       } else if (!w.waiting && now - w.last >= PING_EVERY) {
         ping(w);
       }
@@ -433,7 +433,7 @@ const HejkaPlugins = (() => {
       notice(e);
       return;
     }
-    if (host.api !== API) return notice(`Host wtyczek: nieznana wersja API ${host.api}`);
+    if (host.api !== API) return notice(tr("Host wtyczek: nieznana wersja API {version}", { version: host.api }));
     if (host.safe && !safeShown) {
       safeShown = true;
       showSafe(host.safe);
@@ -532,7 +532,7 @@ const HejkaPlugins = (() => {
   // uruchomienie – okno wyboru: wyłącz / usuń / pozostaw wtyczki albo zakończ program.
   function showSafe(safe) {
     if (safe.reason === "argument") {
-      notice("Tryb awaryjny: wtyczki nie są uruchamiane (--bez-wtyczek).");
+      notice(tr("Tryb awaryjny: wtyczki nie są uruchamiane (--bez-wtyczek)."));
       return;
     }
     const dlg = document.getElementById("fix-dialog");

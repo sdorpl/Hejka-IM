@@ -205,7 +205,7 @@ $("#file").addEventListener("change", async () => {
   const file = $("#file").files[0];
   $("#file").value = "";
   if (!file) return;
-  if (file.size > MAX_INPUT) return notice("Wybrany plik jest zbyt duży.");
+  if (file.size > MAX_INPUT) return notice(tr("Wybrany plik jest zbyt duży."));
   try {
     view.img = await decodeImage(file);
     view.off = { x: 0, y: 0 };
@@ -213,9 +213,9 @@ $("#file").addEventListener("change", async () => {
     $("#rotate").value = 0;
     render();
   } catch (e) {
-    if (e.message === "big") notice("Wybrany plik jest zbyt duży.");
-    else if (e.message === "read") notice("Nie można odczytać wybranego pliku – wybierz go jeszcze raz albo z innego miejsca.");
-    else notice("Wybrany plik nie jest obrazkiem lub jest uszkodzony.");
+    if (e.message === "big") notice(tr("Wybrany plik jest zbyt duży."));
+    else if (e.message === "read") notice(tr("Nie można odczytać wybranego pliku – wybierz go jeszcze raz albo z innego miejsca."));
+    else notice(tr("Wybrany plik nie jest obrazkiem lub jest uszkodzony."));
   }
 });
 
@@ -289,5 +289,5 @@ document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") appWindo
 
 // ------------------------------------------------------------------ układ telefonu (etap 12d R4)
 // Pasek widoku z „Zapisz”; podgląd, narzędzia i format jak dotąd (przesuwanie palcem – zdarzenia wskaźnika).
-Hejka.m.whenActive(() => Hejka.m.adopt({ title: "Edytor awatara",
-  actions: [{ icon: "save", label: "Ustaw jako awatar", run: () => { if (!$("#save").disabled) $("#save").click(); } }] }));
+Hejka.m.whenActive(() => Hejka.m.adopt({ title: tr("Edytor awatara"),
+  actions: [{ icon: "save", label: tr("Ustaw jako awatar"), run: () => { if (!$("#save").disabled) $("#save").click(); } }] }));

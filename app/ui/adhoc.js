@@ -28,7 +28,7 @@ function notes(list) {
   const { html, render, repeat } = Lit;
   render(list.length
     ? repeat(list, (_, i) => i, (n) => html`<p class=${n.kind}>${n.text}</p>`)
-    : html`<p class="wait">Brak dodatkowej informacji.</p>`, $("#notes"));
+    : html`<p class="wait">${tr("Brak dodatkowej informacji.")}</p>`, $("#notes"));
 }
 
 function buttons() {
@@ -58,7 +58,7 @@ function renderCommands() {
 
 async function send(action, answer) {
   const c = view.current;
-  status("Wysyłanie…");
+  status(tr("Wysyłanie…"));
   try {
     await invoke("adhoc_run", { account: view.account, jid: c.jid, node: c.node, session: view.session, action,
       answer: answer || null });
@@ -76,7 +76,7 @@ async function execute() {
   reset();
   view.current = c;
   notes([]);
-  HejkaForms.message($("#form"), "Trwa pobieranie danych z serwera…");
+  HejkaForms.message($("#form"), tr("Trwa pobieranie danych z serwera…"));
   await send("execute");
 }
 
@@ -90,13 +90,13 @@ listen("service-event", (p) => {
       view.picked = view.commands.length ? 0 : null;
       renderCommands();
       buttons();
-      status(view.commands.length ? "" : "Serwer nie posiada obsługi komend Ad-Hoc.");
+      status(view.commands.length ? "" : tr("Serwer nie posiada obsługi komend Ad-Hoc."));
       break;
     case "failed":
       if (p.jid !== view.jid || p.query !== "disco_items") return;
       view.commands = [];
       renderCommands();
-      status("Serwer nie posiada obsługi komend Ad-Hoc.");
+      status(tr("Serwer nie posiada obsługi komend Ad-Hoc."));
       break;
     case "ad_hoc":
       if (!same(p, view.current)) return;
@@ -113,10 +113,10 @@ listen("service-event", (p) => {
         if (p.form) HejkaForms.render($("#form"), p.form, "");
         else HejkaForms.message($("#form"), "");
         if (p.status === "completed") {
-          if (!p.notes.length) notes([{ kind: "info", text: "Polecenie zostało wykonane." }]);
-          status("Polecenie zostało wykonane.");
+          if (!p.notes.length) notes([{ kind: "info", text: tr("Polecenie zostało wykonane.") }]);
+          status(tr("Polecenie zostało wykonane."));
         } else {
-          status("Anulowano.");
+          status(tr("Anulowano."));
         }
         view.session = null;
         view.reader = null;
@@ -126,7 +126,7 @@ listen("service-event", (p) => {
     case "ad_hoc_failed":
       if (!same(p, view.current)) return;
       status("");
-      notes([{ kind: "error", text: `Serwer odmówił: ${p.reason}` }]);
+      notes([{ kind: "error", text: tr("Serwer odmówił: {reason}", { reason: p.reason }) }]);
       HejkaForms.message($("#form"), "");
       view.session = null;
       view.reader = null;
@@ -161,12 +161,12 @@ async function start(t) {
     view.picked = null;
     renderCommands();
     const accounts = await invoke("online_accounts");
-    if (!accounts.length) return status("Połącz się z serwerem.");
+    if (!accounts.length) return status(tr("Połącz się z serwerem."));
     const acc = accounts.find(([id]) => t && id === t.account) || accounts[0];
     view.account = acc[0];
     view.jid = (t && t.jid) || acc[1].split("@")[1];
-    $("#target").textContent = `Komendy ${view.jid}:`;
-    status("Pobieranie listy komend…");
+    $("#target").textContent = tr("Komendy {jid}:", { jid: view.jid });
+    status(tr("Pobieranie listy komend…"));
     await invoke("service_query", { account: view.account, query: "disco_items", jid: view.jid, node: NS_COMMANDS });
   } catch (e) {
     notice(e);
@@ -179,4 +179,4 @@ invoke("service_target", { window: "adhoc" }).then(start).catch(notice);
 
 // ------------------------------------------------------------------ układ telefonu (etap 12d R5)
 // Narzędzie zaawansowane: pasek widoku i dotychczasowa treść (lista komend, formularz, Wykonaj).
-Hejka.m.whenActive(() => Hejka.m.adopt({ title: "Komendy Ad-Hoc" }));
+Hejka.m.whenActive(() => Hejka.m.adopt({ title: tr("Komendy Ad-Hoc") }));

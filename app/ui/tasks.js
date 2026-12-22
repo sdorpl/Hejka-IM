@@ -7,11 +7,11 @@ const { invoke, $, notice } = Hejka;
 const appWindow = window.__TAURI__.window.getCurrentWindow();
 
 const STATES = {
-  pending: ["Do wykonania", ""],
-  skipped: ["Pominięte", "dim"],
-  sent: ["Wysłane…", ""],
-  done: ["Gotowe", "ok"],
-  failed: ["Bez potwierdzenia serwera", "error-text"],
+  pending: [tr("Do wykonania"), ""],
+  skipped: [tr("Pominięte"), "dim"],
+  sent: [tr("Wysłane…"), ""],
+  done: [tr("Gotowe"), "ok"],
+  failed: [tr("Bez potwierdzenia serwera"), "error-text"],
 };
 
 async function load() {
@@ -22,11 +22,11 @@ async function load() {
     notice(e);
   }
   if (!v) {
-    $("#title").textContent = "Brak zadań.";
+    $("#title").textContent = tr("Brak zadań.");
     $("#run").disabled = true;
     return;
   }
-  $("#title").textContent = `${v.title} – konto ${Hejka.accountShort(v.account)}`;
+  $("#title").textContent = tr("{title} – konto {account}", { title: v.title, account: Hejka.accountShort(v.account) });
   $("#progress").max = Math.max(1, v.total);
   $("#progress").value = v.done;
   // Lista zadań – szablon Lit (lit.js).
@@ -40,8 +40,10 @@ async function load() {
   }), $("#tasks"));
   const failed = v.tasks.filter((t) => t.state === "failed").length;
   $("#summary").textContent = v.finished
-    ? `Wykonano ${v.done - failed} z ${v.total}${failed ? `, ${failed} bez potwierdzenia` : ""}.`
-    : v.running ? `Wykonywanie… ${v.done} z ${v.total}` : `Zmian do wykonania: ${v.total}`;
+    ? failed
+      ? tr("Wykonano {done} z {total}, {failed} bez potwierdzenia.", { done: v.done - failed, total: v.total, failed })
+      : tr("Wykonano {done} z {total}.", { done: v.done - failed, total: v.total })
+    : v.running ? tr("Wykonywanie… {done} z {total}", { done: v.done, total: v.total }) : tr("Zmian do wykonania: {total}", { total: v.total });
   $("#run").disabled = v.running || v.finished || v.total === 0;
 }
 
@@ -62,4 +64,4 @@ load();
 
 // ------------------------------------------------------------------ układ telefonu (etap 12d R5)
 // Pasek widoku i dotychczasowa treść (postęp, lista zadań, Wykonaj).
-Hejka.m.whenActive(() => Hejka.m.adopt({ title: "Zadania" }));
+Hejka.m.whenActive(() => Hejka.m.adopt({ title: tr("Zadania") }));

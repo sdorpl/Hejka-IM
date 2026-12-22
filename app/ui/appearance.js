@@ -35,13 +35,13 @@ async function load() {
   view.saved = { main_style: mainStyle, colors: { ...ap.colors }, options: { ...ap.options }, skin,
     frame: ap.system_frame !== true };
   // Własna ramka: tylko skórka, która ją ma, i bez wyglądu systemowego (tam ramka zawsze systemowa).
-  const frameOff = style.system ? "Przy wyglądzie systemowym ramka okien jest zawsze systemowa."
-    : style.skin_frame !== true ? "Aktywna skórka nie ma własnej ramki okien." : "";
+  const frameOff = style.system ? tr("Przy wyglądzie systemowym ramka okien jest zawsze systemowa.")
+    : style.skin_frame !== true ? tr("Aktywna skórka nie ma własnej ramki okien.") : "";
   $("#custom-frame").disabled = !!frameOff;
   $("#custom-frame").parentElement.title = frameOff;
   view.draft = structuredClone(view.saved);
-  const off = style.system ? "Przy wyglądzie systemowym kolorystyka nie działa."
-    : style.recolor === false ? "Aktywna skórka zablokowała możliwość zmiany kolorystyki." : "";
+  const off = style.system ? tr("Przy wyglądzie systemowym kolorystyka nie działa.")
+    : style.recolor === false ? tr("Aktywna skórka zablokowała możliwość zmiany kolorystyki.") : "";
   $("#colors").classList.toggle("off", !!off);
   $("#colors-off").hidden = !off;
   $("#colors-off").textContent = off;
@@ -49,12 +49,12 @@ async function load() {
   try {
     const skins = await invoke("addon_list", { kind: "skin" });
     const skin = skins.find((a) => a.id === settings.skin);
-    $("#skin-name").textContent = style.system ? "Wygląd systemowy (bez skórki)."
-      : skin ? `Skórka: ${skin.name}${skin.version ? ` ${skin.version}` : ""}` : "";
+    $("#skin-name").textContent = style.system ? tr("Wygląd systemowy (bez skórki).")
+      : skin ? tr("Skórka: {skin}", { skin: `${skin.name}${skin.version ? ` ${skin.version}` : ""}` }) : "";
   } catch (_) { /* bez nazwy */ }
   buildSkinOptions();
-  $("#skin-options-none").textContent = style.system ? "Przy wyglądzie systemowym opcje skórki nie działają."
-    : "Aktywna skórka nie udostępnia własnych ustawień.";
+  $("#skin-options-none").textContent = style.system ? tr("Przy wyglądzie systemowym opcje skórki nie działają.")
+    : tr("Aktywna skórka nie udostępnia własnych ustawień.");
   render();
 }
 

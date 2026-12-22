@@ -15,9 +15,9 @@ function show(page) {
   view.page = page;
   for (const p of ["list", "form", "done"]) $(`#page-${p}`).hidden = p !== page;
   $("#back").disabled = page === "list" || (page === "form" && view.direct);
-  $("#next").textContent = page === "form" ? "Zarejestruj" : "Dalej >>";
+  $("#next").textContent = page === "form" ? tr("Zarejestruj") : tr("Dalej >>");
   $("#next").hidden = page === "done";
-  $("#close").textContent = page === "done" ? "Zakończ" : "Anuluj";
+  $("#close").textContent = page === "done" ? tr("Zakończ") : tr("Anuluj");
   $("#unregister").disabled = !(page === "form" && view.registered);
 }
 
@@ -34,13 +34,13 @@ function renderGateways() {
 
 async function openForm(jid) {
   jid = (jid || "").trim();
-  if (!jid) return notice("Wybierz transport albo wpisz adres bramki.");
+  if (!jid) return notice(tr("Wybierz transport albo wpisz adres bramki."));
   view.gateway = jid;
   view.reader = null;
   view.registered = false;
   $("#registered").hidden = true;
-  $("#form-title").textContent = `Rejestracja w ${jid}:`;
-  HejkaForms.message($("#form"), "Trwa pobieranie danych z serwera…");
+  $("#form-title").textContent = tr("Rejestracja w {jid}:", { jid });
+  HejkaForms.message($("#form"), tr("Trwa pobieranie danych z serwera…"));
   show("form");
   try {
     await invoke("service_query", { account: view.account, query: "register", jid, node: null });
@@ -73,27 +73,27 @@ listen("service-event", (p) => {
       view.legacy = p.legacy;
       view.registered = p.registered;
       $("#registered").hidden = !p.registered;
-      view.reader = HejkaForms.render($("#form"), p.form, "Usługa nie wymaga danych – wystarczy zarejestrować.");
+      view.reader = HejkaForms.render($("#form"), p.form, tr("Usługa nie wymaga danych – wystarczy zarejestrować."));
       // Obrazek do przepisania (CAPTCHA) – jednorazowy; po błędzie trzeba pobrać nowy.
       view.captcha = p.form.fields.some((f) => f.media);
       show("form");
       break;
     case "registered":
       if (p.jid !== view.gateway) return;
-      $("#done-text").textContent = `Zarejestrowano w ${p.jid}. Ukończono wykonywanie zadania.`;
+      $("#done-text").textContent = tr("Zarejestrowano w {jid}. Ukończono wykonywanie zadania.", { jid: p.jid });
       show("done");
       break;
     case "unregistered":
       if (p.jid !== view.gateway) return;
-      $("#done-text").textContent = `Odłączono transport ${p.jid}. Ukończono wykonywanie zadania.`;
+      $("#done-text").textContent = tr("Odłączono transport {jid}. Ukończono wykonywanie zadania.", { jid: p.jid });
       show("done");
       break;
     case "failed":
       if (p.jid !== view.gateway) return;
       if (p.query === "register" && view.page === "form" && !view.reader) {
-        HejkaForms.message($("#form"), `Usługa nie przyjmuje rejestracji: ${p.reason}`);
+        HejkaForms.message($("#form"), tr("Usługa nie przyjmuje rejestracji: {reason}", { reason: p.reason }));
       } else {
-        notice(`Serwer odmówił: ${p.reason}`);
+        notice(tr("Serwer odmówił: {reason}", { reason: p.reason }));
         if (p.query === "register" && view.captcha) openForm(view.gateway);
       }
       break;
@@ -104,7 +104,7 @@ listen("service-event", (p) => {
 $("#next").addEventListener("click", async () => {
   if (view.page === "list") return openForm($("#gateway").value);
   if (view.page !== "form" || !view.reader) return;
-  status("Wysyłanie…");
+  status(tr("Wysyłanie…"));
   try {
     await invoke("service_submit", { account: view.account, query: "register", jid: view.gateway,
       answer: view.reader.read(), legacy: view.legacy });
@@ -116,7 +116,7 @@ $("#next").addEventListener("click", async () => {
 $("#back").addEventListener("click", () => show("list"));
 $("#unregister").addEventListener("click", async () => {
   if (!view.gateway) return;
-  if (!await confirm("Odłącz transport", `Czy na pewno usunąć rejestrację w ${view.gateway}?`)) return;
+  if (!await confirm(tr("Odłącz transport"), tr("Czy na pewno usunąć rejestrację w {gateway}?", { gateway: view.gateway }))) return;
   try {
     await invoke("service_query", { account: view.account, query: "unregister", jid: view.gateway, node: null });
   } catch (e) {
@@ -130,7 +130,7 @@ document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && !ev.ta
 async function start(t) {
   try {
     const accounts = await invoke("online_accounts");
-    if (!accounts.length) { show("list"); return status("Połącz się z serwerem."); }
+    if (!accounts.length) { show("list"); return status(tr("Połącz się z serwerem.")); }
     const acc = accounts.find(([id]) => t && id === t.account) || accounts[0];
     view.account = acc[0];
     view.domain = acc[1].split("@")[1];
@@ -140,7 +140,7 @@ async function start(t) {
     view.direct = !!(t && t.jid);
     if (view.direct) return openForm(t.jid);
     show("list");
-    status("Pobieranie listy transportów…");
+    status(tr("Pobieranie listy transportów…"));
     await invoke("service_query", { account: view.account, query: "disco_items", jid: view.domain, node: null });
   } catch (e) {
     notice(e);

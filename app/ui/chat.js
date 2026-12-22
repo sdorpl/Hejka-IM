@@ -144,7 +144,7 @@ function lineNode(c, line, prev, link, group) {
   }
   const dir = line.incoming ? "in" : "out";
   // W pokoju nadawcą jest pseudonim (także własny); w konferencji sieci z wtyczki – nazwa z listy kontaktów.
-  const who = c.room ? roomName(c, line.resource) || "?" : line.incoming ? c.name : "Ja";
+  const who = c.room ? roomName(c, line.resource) || "?" : line.incoming ? c.name : tr("Ja");
   const room = Boolean(c.room);
   const names = room ? ["room-message", `message-${dir}`] : [`message-${dir}`];
   const nextName = room ? "room-message-next" : `message-${dir}-next`;
@@ -308,7 +308,7 @@ function lineMenu(c, line, ev) {
   }
   items.push(null, c.room ? null : loadPreviousItem(c), { label: tr("Znajdź w rozmowie…"), icon: "search", action: () => openFind() });
   popup(items.filter((x, i) => x !== null || items[i - 1] !== null), ev.clientX, ev.clientY, {
-    head: { name: c.room ? roomName(c, line.resource) || "?" : line.incoming ? c.name || c.jid : "Ja", sub: `${smartDate(line.time)} ${time(line.time)}`.trim(),
+    head: { name: c.room ? roomName(c, line.resource) || "?" : line.incoming ? c.name || c.jid : tr("Ja"), sub: `${smartDate(line.time)} ${time(line.time)}`.trim(),
       desc: line.retracted ? "" : line.body || "" },
     chips: reactable(c, line) ? reactions : null,
   });

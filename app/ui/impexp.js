@@ -8,27 +8,27 @@ const appWindow = window.__TAURI__.window.getCurrentWindow();
 
 const TABS = {
   import: {
-    lead: "Możliwe opcje importu kontaktów:", run: "Importuj",
+    lead: tr("Możliwe opcje importu kontaktów:"), run: tr("Importuj"),
     options: [
-      { id: "json", label: "Z pliku Hejka IM (.json)", desc: "Plik z eksportu kontaktów tego programu" },
-      { id: "csv", label: "Z pliku CSV", desc: "Kolumny: jid, nazwa, grupy (rozdzielone średnikiem)" },
-      { id: "copy", label: "Z innego mojego konta", desc: "Kopiuje kontakty i grupy z wybranego konta" },
+      { id: "json", label: tr("Z pliku Hejka IM (.json)"), desc: tr("Plik z eksportu kontaktów tego programu") },
+      { id: "csv", label: tr("Z pliku CSV"), desc: tr("Kolumny: jid, nazwa, grupy (rozdzielone średnikiem)") },
+      { id: "copy", label: tr("Z innego mojego konta"), desc: tr("Kopiuje kontakty i grupy z wybranego konta") },
     ],
   },
   export: {
-    lead: "Możliwe opcje eksportu kontaktów:", run: "Eksportuj",
+    lead: tr("Możliwe opcje eksportu kontaktów:"), run: tr("Eksportuj"),
     options: [
-      { id: "json", label: "Do pliku Hejka IM (.json)", desc: "Pełna lista z nazwami i grupami – do importu" },
-      { id: "csv", label: "Do pliku CSV", desc: "Do arkusza kalkulacyjnego albo innego programu" },
+      { id: "json", label: tr("Do pliku Hejka IM (.json)"), desc: tr("Pełna lista z nazwami i grupami – do importu") },
+      { id: "csv", label: tr("Do pliku CSV"), desc: tr("Do arkusza kalkulacyjnego albo innego programu") },
     ],
   },
   other: {
-    lead: "Możliwe inne opcje zarządzania kontaktami:", run: "Wykonaj",
+    lead: tr("Możliwe inne opcje zarządzania kontaktami:"), run: tr("Wykonaj"),
     options: [
-      { id: "remove_unauthorized", label: "Usuń kontakty bez autoryzacji",
-        desc: "Kontakty, które nie widzą Twojego stanu i których stanu nie widzisz" },
-      { id: "request_authorization", label: "Poproś ponownie o autoryzację",
-        desc: "Kontakty, których stanu nie widzisz" },
+      { id: "remove_unauthorized", label: tr("Usuń kontakty bez autoryzacji"),
+        desc: tr("Kontakty, które nie widzą Twojego stanu i których stanu nie widzisz") },
+      { id: "request_authorization", label: tr("Poproś ponownie o autoryzację"),
+        desc: tr("Kontakty, których stanu nie widzisz") },
     ],
   },
 };
@@ -94,7 +94,7 @@ function importFile(csv) {
     const file = input.files && input.files[0];
     input.remove();
     if (!file) return;
-    if (file.size > 4 * 1024 * 1024) return notice("Plik jest za duży (najwięcej 4 MiB)");
+    if (file.size > 4 * 1024 * 1024) return notice(tr("Plik jest za duży (najwięcej 4 MiB)"));
     try {
       const name = csv && !/\.csv$/i.test(file.name) ? `${file.name}.csv` : file.name;
       await window.__TAURI__.core.invoke("impexp_import_bytes", await Hejka.fileBody(file),
@@ -109,18 +109,18 @@ function importFile(csv) {
 
 async function copyFrom() {
   const others = view.accounts.filter((a) => a.id !== account());
-  if (!others.length) return notice("Do kopiowania potrzebne są co najmniej dwa konta.");
+  if (!others.length) return notice(tr("Do kopiowania potrzebne są co najmniej dwa konta."));
   const v = await ask({
-    title: "Kopiuj kontakty",
-    text: `Kontakty trafią na konto ${view.accounts.find((a) => a.id === account()).jid}.`,
-    fields: [{ name: "from", label: "Z konta", type: "select", value: others[0].id, options: others.map((a) => [a.id, Hejka.accountName(a.jid)]) }],
-    ok: "Dalej",
+    title: tr("Kopiuj kontakty"),
+    text: tr("Kontakty trafią na konto {jid}.", { jid: view.accounts.find((a) => a.id === account()).jid }),
+    fields: [{ name: "from", label: tr("Z konta"), type: "select", value: others[0].id, options: others.map((a) => [a.id, Hejka.accountName(a.jid)]) }],
+    ok: tr("Dalej"),
   });
   if (v) await invoke("impexp_copy", { from: Number(v.from), to: account() });
 }
 
 async function run() {
-  if (!view.accounts.length) return notice("Najpierw dodaj konto Jabber.");
+  if (!view.accounts.length) return notice(tr("Najpierw dodaj konto Jabber."));
   const o = options()[view.picked];
   try {
     if (o.id === "network") {

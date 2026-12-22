@@ -1811,7 +1811,7 @@ function sheetHead() {
   };
   return Hejka.touch.still(node(html`<div class="sheet-head me-sheet-head">
     <span class="sheet-avatar-box">${avatar}${Hejka.stateDot(state, first ? first.jid : "")}</span>
-    <div class="sheet-title"><div class="sheet-name">${net ? sheetAccountName(a) : first ? first.jid.split("@")[0] : "Ja"}</div>
+    <div class="sheet-title"><div class="sheet-name">${net ? sheetAccountName(a) : first ? first.jid.split("@")[0] : tr("Ja")}</div>
       <div class="sheet-sub">${[state === "connecting" ? tr("Łączenie…") : stateName(state), first ? first.jid : ""].filter(Boolean).join(" · ")}</div>
       <div class="sheet-desc">${(a ? a.status : view.overview.status) || ""}</div></div>
     <button type="button" class="sheet-edit" data-icon="edit" title=${tr("Zmień opis…")} aria-label=${tr("Zmień opis…")} @click=${edit}></button></div>`));

@@ -5,15 +5,15 @@
 const { invoke, listen, $, h, notice, confirm } = Hejka;
 const appWindow = window.__TAURI__.window.getCurrentWindow();
 
-const ACTIVATE = { skin: "Używaj tej skórki", emoticons: "Włącz ten zestaw emotikon", sounds: "Używaj tego zestawu dźwięków",
-  plugin: "Włącz wtyczkę po instalacji" };
+const ACTIVATE = { skin: tr("Używaj tej skórki"), emoticons: tr("Włącz ten zestaw emotikon"), sounds: tr("Używaj tego zestawu dźwięków"),
+  plugin: tr("Włącz wtyczkę po instalacji") };
 
 const size = (n) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KiB` : `${(n / 1024 / 1024).toFixed(1)} MiB`);
 
 async function load() {
   const p = await invoke("addon_pending").catch(() => null);
   if (!p) {
-    $("#name").textContent = "Brak paczki do zainstalowania";
+    $("#name").textContent = tr("Brak paczki do zainstalowania");
     $("#install").disabled = true;
     if (phone) phone.render(null);
     return;
@@ -21,16 +21,16 @@ async function load() {
   const a = p.info;
   $("#kind").textContent = p.kind_label;
   $("#name").textContent = a.name;
-  $("#version").textContent = a.version ? `wersja ${a.version}` : "";
+  $("#version").textContent = a.version ? tr("wersja {version}", { version: a.version }) : "";
   // Fakty, ostrzeżenia i uprawnienia – szablony Lit (lit.js).
   const { html, render: draw, repeat } = Lit;
   draw([
-    ["Sieć", a.protocol], ["Autor", a.author], ["Licencja", a.license], ["Identyfikator", a.id], ["Plik", p.file],
-    ["Zawartość", `${p.files} ${p.files === 1 ? "plik" : "plików"}, ${size(p.bytes)}`],
+    [tr("Sieć"), a.protocol], [tr("Autor"), a.author], [tr("Licencja"), a.license], [tr("Identyfikator"), a.id], [tr("Plik"), p.file],
+    [tr("Zawartość"), `${trn(p.files, "{n} plik", "{n} plików", "{n} plików")}, ${size(p.bytes)}`],
   ].filter(([, v]) => v).map(([k, v]) => html`<dt>${k}</dt><dd>${v}</dd>`), $("#facts"));
-  $("#description").textContent = a.description || "Autor nie dodał opisu.";
+  $("#description").textContent = a.description || tr("Autor nie dodał opisu.");
   $("#replace").hidden = p.replaces === null || p.replaces === undefined;
-  $("#replace").textContent = `Zastąpi zainstalowaną wersję${p.replaces ? ` ${p.replaces}` : ""}.`;
+  $("#replace").textContent = p.replaces ? tr("Zastąpi zainstalowaną wersję {version}.", { version: p.replaces }) : tr("Zastąpi zainstalowaną wersję.");
   draw((a.warnings || []).map((w) => html`<p class="warn">${w}</p>`), $("#warnings"));
   $("#activate-label").textContent = ACTIVATE[a.kind];
   // Wtyczka: uprawnienia z opisu – instalacja oznacza zgodę (można je potem odebrać w menedżerze).
@@ -38,15 +38,15 @@ async function load() {
   $("#permissions-title").hidden = !plugin;
   $("#permissions").hidden = !plugin || !p.permissions.length;
   $("#permissions-title").textContent = p.permissions.length
-    ? "Uprawnienia wtyczki (instalacja oznacza zgodę):"
-    : "Wtyczka nie prosi o żadne uprawnienia.";
+    ? tr("Uprawnienia wtyczki (instalacja oznacza zgodę):")
+    : tr("Wtyczka nie prosi o żadne uprawnienia.");
   // Wtyczka sieci: lista serwerów, z którymi może się łączyć (uprawnienie „network”).
   const extra = (x) => (x.id === "network" && (a.network || []).length ? `: ${a.network.join(", ")}` : "")
     + (x.id === "http" && (a.http || []).length ? `: ${a.http.join(", ")}` : "")
     + (x.id === "xmpp" && (a.xmpp || []).length ? `: ${a.xmpp.join(", ")}` : "");
   draw(html`${repeat(p.permissions, (x) => x.id, (x) => html`<li title=${x.id}>${x.label}${extra(x)}</li>`)}${
     // API 3: własne odnośniki w treści rozmów (wzorzec → adres).
-    (a.links || []).map((l) => html`<li class="link-rule">Odnośnik w rozmowach: ${l}</li>`)}`, $("#permissions"));
+    (a.links || []).map((l) => html`<li class="link-rule">${tr("Odnośnik w rozmowach: {link}", { link: l })}</li>`)}`, $("#permissions"));
   $("#install").disabled = false;
   if (phone) phone.render(p);
   else $("#install").focus();
@@ -58,7 +58,7 @@ $("#install").addEventListener("click", async () => {
     const activate = $("#activate").checked;
     const info = await invoke("addon_install", { activate });
     if (activate && info.kind === "skin") await offerSuggested(info);
-    if (phone) Hejka.m.snackbarAfterClose(`Zainstalowano: ${info.name || $("#name").textContent}`);
+    if (phone) Hejka.m.snackbarAfterClose(tr("Zainstalowano: {name}", { name: info.name || $("#name").textContent }));
     appWindow.close();
   } catch (e) {
     notice(e);
@@ -70,8 +70,9 @@ async function offerSuggested(info) {
   try {
     const sets = await invoke("skin_suggests", { id: info.id });
     if (!sets.length) return;
-    const names = sets.map((x) => (x.kind === "emoticons" ? `emotikony „${x.name}”` : `dźwięki „${x.name}”`));
-    if (await confirm("Polecane zestawy", `Skórka „${info.name}” poleca ${names.join(" i ")}. Czy włączyć je też?`)) {
+    const names = sets.map((x) => (x.kind === "emoticons" ? tr("emotikony „{name}”", { name: x.name }) : tr("dźwięki „{name}”", { name: x.name })));
+    if (await confirm(tr("Polecane zestawy"), tr("Skórka „{skin}” poleca {sets}. Czy włączyć je też?", { skin: info.name,
+      sets: names.length > 1 ? tr("{first} i {second}", { first: names[0], second: names[1] }) : names[0] }))) {
       await invoke("skin_suggests_apply", { id: info.id });
     }
   } catch (e) {
@@ -87,12 +88,12 @@ function mobileLayout() {
   const M = Hejka.m;
   const mv = M.view({ onClose: () => $("#cancel").click() });
   const perms = M.list({
-    label: "Uprawnienia wtyczki",
+    label: tr("Uprawnienia wtyczki"),
     row: (x) => x, // wiersze gotowe (render)
-    empty: { text: "Wtyczka nie prosi o żadne uprawnienia." },
+    empty: { text: tr("Wtyczka nie prosi o żadne uprawnienia.") },
   });
-  const permsHead = h("h2", { class: "m-section", hidden: true }, "Uprawnienia – instalacja oznacza zgodę");
-  const go = M.primary({ label: "Zainstaluj", icon: "save", run: () => $("#install").click() });
+  const permsHead = h("h2", { class: "m-section", hidden: true }, tr("Uprawnienia – instalacja oznacza zgodę"));
+  const go = M.primary({ label: tr("Zainstaluj"), icon: "save", run: () => $("#install").click() });
   const goButton = go.querySelector("button");
   const activate = $("#activate").closest("label");
   activate.classList.add("m-install-toggle");
@@ -100,7 +101,7 @@ function mobileLayout() {
   $("#activate").setAttribute("role", "switch");
   const body = h("div", { class: "m-install" }, $("#head"), $("#facts"), $("#description"), $("#replace"), $("#warnings"),
     activate, permsHead, perms.el, document.querySelector(".install-window > p.warn"));
-  mv.push({ title: "Instalacja dodatku", body: [body, go] });
+  mv.push({ title: tr("Instalacja dodatku"), body: [body, go] });
   const detail = (p, x) => {
     const list = x.id === "network" ? p.info.network : x.id === "http" ? p.info.http : x.id === "xmpp" ? p.info.xmpp : null;
     return (list || []).join(", ");
@@ -114,7 +115,7 @@ function mobileLayout() {
       if (!plugin) return;
       perms.update([
         ...p.permissions.map((x) => ({ title: x.label, sub: detail(p, x), icon: "privacy", cls: "m-row-wrap" })),
-        ...(p.info.links || []).map((l) => ({ title: "Odnośnik w rozmowach", sub: l, icon: "link", cls: "m-row-wrap" })),
+        ...(p.info.links || []).map((l) => ({ title: tr("Odnośnik w rozmowach"), sub: l, icon: "link", cls: "m-row-wrap" })),
       ]);
     },
   };

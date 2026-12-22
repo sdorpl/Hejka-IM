@@ -25,7 +25,7 @@ async function chooseDirectory(jid) {
   view.directory = jid;
   view.reader = null;
   renderDirectories();
-  HejkaForms.message($("#form"), "Pobieranie formularza…");
+  HejkaForms.message($("#form"), tr("Pobieranie formularza…"));
   try {
     await invoke("service_query", { account: view.account, query: "search", jid, node: null });
   } catch (e) {
@@ -68,16 +68,16 @@ function pickedContact(index = view.picked) {
 
 async function addPicked(index = view.picked) {
   const c = pickedContact(index);
-  if (!c || !c.jid) return notice("Wynik nie ma identyfikatora.");
-  const v = await ask({ title: "Dodaj kontakt", fields: [
-    { name: "jid", label: "Identyfikator:", value: c.jid },
-    { name: "name", label: "Nazwa:", value: c.name },
-  ], validate: (v) => (v.jid.trim().includes("@") ? null : "Podaj identyfikator w postaci nazwa@serwer") });
+  if (!c || !c.jid) return notice(tr("Wynik nie ma identyfikatora."));
+  const v = await ask({ title: tr("Dodaj kontakt"), fields: [
+    { name: "jid", label: tr("Identyfikator:"), value: c.jid },
+    { name: "name", label: tr("Nazwa:"), value: c.name },
+  ], validate: (v) => (v.jid.trim().includes("@") ? null : tr("Podaj identyfikator w postaci nazwa@serwer")) });
   if (!v) return;
   try {
     await invoke("contact_add", { account: view.account, jid: v.jid.trim(), name: v.name.trim() || null, group: null });
     // Sieć z wtyczki (np. GG) nie musi mieć próśb o dodanie.
-    const done = netOf(v.jid.trim()) ? `Dodano ${v.jid.trim()}.` : `Dodano ${v.jid.trim()} – wysłano prośbę o autoryzację.`;
+    const done = netOf(v.jid.trim()) ? tr("Dodano {jid}.", { jid: v.jid.trim() }) : tr("Dodano {jid} – wysłano prośbę o autoryzację.", { jid: v.jid.trim() });
     if (phone) Hejka.m.snackbar(done); else notice(done);
   } catch (e) {
     if (phone) Hejka.m.snackbar(String(e)); else notice(e);
@@ -99,7 +99,7 @@ listen("service-event", (p) => {
     case "search_form":
       if (p.jid !== view.directory) return;
       view.legacy = p.legacy;
-      view.reader = HejkaForms.render($("#form"), p.form, "Katalog nie ma pól wyszukiwania.");
+      view.reader = HejkaForms.render($("#form"), p.form, tr("Katalog nie ma pól wyszukiwania."));
       status("");
       break;
     case "search_results":
@@ -107,11 +107,11 @@ listen("service-event", (p) => {
       view.results = { columns: p.columns, rows: p.rows };
       view.picked = -1;
       renderResults();
-      status(`Znaleziono: ${p.rows.length}`);
+      status(tr("Znaleziono: {count}", { count: p.rows.length }));
       break;
     case "failed":
       if (p.jid === view.directory && (p.query === "search")) {
-        HejkaForms.message($("#form"), "Wyszukiwanie w tym katalogu jest obecnie niedostępne.");
+        HejkaForms.message($("#form"), tr("Wyszukiwanie w tym katalogu jest obecnie niedostępne."));
         status(p.reason);
       }
       break;
@@ -122,7 +122,7 @@ listen("service-event", (p) => {
 $("#form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   if (!view.reader) return;
-  status("Wyszukiwanie…");
+  status(tr("Wyszukiwanie…"));
   try {
     await invoke("service_submit", { account: view.account, query: "search", jid: view.directory,
       answer: view.reader.read(), legacy: view.legacy });
@@ -151,7 +151,7 @@ async function start(t) {
     const { html, render: draw, repeat } = Lit;
     draw(repeat(accounts, ([id]) => id, ([id, jid]) => html`<option value=${id}>${Hejka.accountName(jid)}</option>`), sel);
     sel.hidden = accounts.length < 2;
-    if (!accounts.length) return status("Połącz się z serwerem.");
+    if (!accounts.length) return status(tr("Połącz się z serwerem."));
     const acc = accounts.find(([id]) => t && id === t.account) || accounts[0];
     sel.value = String(acc[0]);
     view.account = acc[0];
@@ -163,7 +163,7 @@ async function start(t) {
     if (t && t.jid) return addDirectory(t.jid);
     // Katalogi z usług serwera konta.
     view.domain = acc[1].split("@")[1];
-    HejkaForms.message($("#form"), "Szukanie katalogów na serwerze…");
+    HejkaForms.message($("#form"), tr("Szukanie katalogów na serwerze…"));
     await invoke("service_query", { account: view.account, query: "disco_items", jid: view.domain, node: null });
   } catch (e) {
     notice(e);
@@ -176,23 +176,23 @@ async function start(t) {
 function mobileLayout() {
   const M = Hejka.m;
   const mv = M.view();
-  const results = M.list({ label: "Wyniki", empty: { text: "Brak wyników" }, row: ({ row, i }) => {
+  const results = M.list({ label: tr("Wyniki"), empty: { text: tr("Brak wyników") }, row: ({ row, i }) => {
     const c = pickedContact(i);
     const title = (c && (c.name || c.jid)) || row.filter(Boolean).join(" · ");
     const sub = c && c.name && c.jid ? c.jid : "";
     return { title, sub, avatar: c && c.jid ? c.jid : null, icon: "contact-add", open: () => addPicked(i) };
   } });
   const form = Hejka.node(Lit.html`<div class="m-search-form">${[$("#account"), $("#directory").closest("label"), $("#form"), $("#status")]}</div>`);
-  mv.push({ title: "Wyszukaj kontakty", body: [form, M.primary({ label: "Szukaj", icon: "search",
+  mv.push({ title: tr("Wyszukaj kontakty"), body: [form, M.primary({ label: tr("Szukaj"), icon: "search",
     run: () => $("#form").requestSubmit() })],
-    actions: [{ icon: "delete", label: "Wyczyść", run: () => $("#clear").click() }] });
+    actions: [{ icon: "delete", label: tr("Wyczyść"), run: () => $("#clear").click() }] });
   phone = {
     renderResults() {
       const rows = view.results ? view.results.rows : [];
       results.update(rows.map((row, i) => ({ row, i })));
       if (!view.results) { if (mv.depth() > 1) mv.reset(); return; }
-      if (mv.depth() < 2) mv.push({ title: `Wyniki (${rows.length})`, body: [results.el] });
-      else mv.top().setTitle(`Wyniki (${rows.length})`);
+      if (mv.depth() < 2) mv.push({ title: tr("Wyniki ({count})", { count: rows.length }), body: [results.el] });
+      else mv.top().setTitle(tr("Wyniki ({count})", { count: rows.length }));
     },
   };
 }

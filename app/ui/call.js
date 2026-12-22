@@ -30,7 +30,7 @@ const view = {
 /** Stan widoku: rozmówca, napis stanu, czas, przełączniki i to, czy widać obraz rozmówcy. */
 const ui = {
   name: "", jid: "", avatar: null,
-  status: "Łączenie…", time: "", outgoing: false,
+  status: tr("Łączenie…"), time: "", outgoing: false,
   muted: false, cameraOff: false, hasCamera: false, volume: 100, remoteVideo: false,
 };
 
@@ -62,24 +62,23 @@ function draw() {
         ${ui.jid && ui.jid !== ui.name ? html`<p class="call-jid" title=${ui.jid}>${ui.jid}</p>` : nothing}
         <p class="call-state" aria-live="polite">${state}</p>
       </section>`}
-    ${ended ? nothing : html`<label class="call-volume" title="Głośność rozmówcy"><span class="call-volume-icon" aria-hidden="true"
+    ${ended ? nothing : html`<label class="call-volume" title=${tr("Głośność rozmówcy")}><span class="call-volume-icon" aria-hidden="true"
         ${Lit.ref((el) => { if (el) el.style.setProperty("--call-icon", "var(--hk-icon-sound)"); })}></span>
-      <input type="range" min="0" max="100" .value=${String(ui.volume)} aria-label="Głośność rozmówcy" @input=${setVolume}></label>`}
-    ${ended && view.retry ? html`<p class="call-retry">Ponawiam połączenie przez zapasowy serwer TURN
-      <b>${view.fallback}</b>${view.retryIn ? ` za ${view.retryIn} s` : "…"}. Dźwięk i obraz (zaszyfrowane) przejdą
-      przez ten serwer.</p>` : nothing}
+      <input type="range" min="0" max="100" .value=${String(ui.volume)} aria-label=${tr("Głośność rozmówcy")} @input=${setVolume}></label>`}
+    ${ended && view.retry ? html`<p class="call-retry">${tr("Ponawiam połączenie przez zapasowy serwer TURN")}
+      <b>${view.fallback}</b>${view.retryIn ? ` ${tr("za {seconds} s", { seconds: view.retryIn })}` : "…"}. ${tr("Dźwięk i obraz (zaszyfrowane) przejdą przez ten serwer.")}</p>` : nothing}
     <footer class="call-controls">${ended
-      ? html`${view.retry ? button({ cls: "call-retry-button", icon: "call", label: "Połącz teraz",
-          title: `Zadzwoń ponownie przez ${view.fallback}`, onClick: retryRelay }) : nothing}
-        ${view.retry ? button({ icon: "close", label: "Nie ponawiaj", title: "Nie łącz przez zapasowy serwer",
+      ? html`${view.retry ? button({ cls: "call-retry-button", icon: "call", label: tr("Połącz teraz"),
+          title: tr("Zadzwoń ponownie przez {fallback}", { fallback: view.fallback }), onClick: retryRelay }) : nothing}
+        ${view.retry ? button({ icon: "close", label: tr("Nie ponawiaj"), title: tr("Nie łącz przez zapasowy serwer"),
           onClick: cancelRetry }) : nothing}
-        ${button({ cls: "call-close", icon: "close", label: "Zamknij", onClick: () => appWindow.close() })}`
+        ${button({ cls: "call-close", icon: "close", label: tr("Zamknij"), onClick: () => appWindow.close() })}`
       : html`
-        ${button({ icon: ui.muted ? "mic-off" : "microphone", label: ui.muted ? "Wyciszony" : "Mikrofon",
-          title: ui.muted ? "Włącz mikrofon" : "Wycisz mikrofon", pressed: ui.muted, onClick: toggleMute })}
-        ${button({ cls: "call-end", icon: "call-end", label: "Zakończ", title: "Zakończ rozmowę", onClick: hangup })}
-        ${ui.hasCamera ? button({ icon: ui.cameraOff ? "camera-off" : "call-video", label: "Kamera",
-          title: ui.cameraOff ? "Włącz kamerę" : "Wyłącz kamerę", pressed: ui.cameraOff, onClick: toggleCamera })
+        ${button({ icon: ui.muted ? "mic-off" : "microphone", label: ui.muted ? tr("Wyciszony") : tr("Mikrofon"),
+          title: ui.muted ? tr("Włącz mikrofon") : tr("Wycisz mikrofon"), pressed: ui.muted, onClick: toggleMute })}
+        ${button({ cls: "call-end", icon: "call-end", label: tr("Zakończ"), title: tr("Zakończ rozmowę"), onClick: hangup })}
+        ${ui.hasCamera ? button({ icon: ui.cameraOff ? "camera-off" : "call-video", label: tr("Kamera"),
+          title: ui.cameraOff ? tr("Włącz kamerę") : tr("Wyłącz kamerę"), pressed: ui.cameraOff, onClick: toggleCamera })
           : html`<span class="call-button call-slot" aria-hidden="true"></span>`}`}
     </footer>`, $("#call-ui"));
 }
@@ -137,13 +136,13 @@ async function media() {
     // Bez kamery – sam dźwięk (wzór: rozmowa głosowa).
     if (view.call.video) {
       try {
-        notice("Kamera niedostępna – rozmowa tylko głosowa.");
+        notice(tr("Kamera niedostępna – rozmowa tylko głosowa."));
         return await navigator.mediaDevices.getUserMedia({ audio: pick(dev.microphone) });
       } catch {
         // dalej – błąd mikrofonu
       }
     }
-    throw new Error(`Nie wykryto mikrofonu albo brak do niego dostępu (${e.message || e}).`);
+    throw new Error(tr("Nie wykryto mikrofonu albo brak do niego dostępu ({error}).", { error: e.message || e }));
   }
 }
 
@@ -167,7 +166,7 @@ async function pairsText(pc) {
       const l = c[r.localCandidateId], rm = c[r.remoteCandidateId];
       out.push(`${l ? l.candidateType + fam(l) : "?"}→${rm ? rm.candidateType + fam(rm) : "?"} ${r.state} ${r.requestsSent || 0}/${r.responsesReceived || 0}/${r.requestsReceived || 0}`);
     });
-    return out.length ? ` Pary (wysł./odp./odebr.): ${out.join("; ")}.` : " Brak par adresów.";
+    return out.length ? ` ${tr("Pary (wysł./odp./odebr.): {pairs}.", { pairs: out.join("; ") })}` : ` ${tr("Brak par adresów.")}`;
   } catch {
     return "";
   }
@@ -176,12 +175,13 @@ const diag = { local: {}, remote: {}, errors: new Set() };
 
 /** Krótka diagnoza ICE do komunikatu o błędzie: serwery, kandydaci obu stron, błędy serwerów. */
 function diagText() {
-  const count = (o) => Object.entries(o).map(([k, n]) => `${k} ${n}`).join(", ") || "brak";
+  const count = (o) => Object.entries(o).map(([k, n]) => `${k} ${n}`).join(", ") || tr("brak");
   const servers = (view.servers || [])
-    .map((s) => `${s.kind}${s.kind !== "stun" ? (s.username ? " z hasłem" : " bez hasła") : ""}`).join(", ") || "brak";
+    .map((s) => `${s.kind}${s.kind !== "stun" ? (s.username ? ` ${tr("z hasłem")}` : ` ${tr("bez hasła")}`) : ""}`).join(", ") || tr("brak");
   const errors = [...diag.errors].slice(0, 3).join("; ");
-  return `Serwery: ${servers}. Nasze adresy: ${count(diag.local)}. Adresy rozmówcy: ${count(diag.remote)}.`
-    + (errors ? ` Błędy serwerów: ${errors}.` : "");
+  return tr("Serwery: {servers}. Nasze adresy: {local}. Adresy rozmówcy: {remote}.",
+    { servers, local: count(diag.local), remote: count(diag.remote) })
+    + (errors ? ` ${tr("Błędy serwerów: {errors}.", { errors })}` : "");
 }
 
 /** Własny kandydat idzie dopiero po własnym opisie (inaczej rozmówca nie zna jeszcze sesji). */
@@ -228,9 +228,9 @@ function setupPeer() {
     if (s === "connected") {
       connected();
     } else if (s === "failed") {
-      pairsText(pc).then((pairs) => finish(`Błąd połączenia. Rozmowa głosowa nie mogła zostać nawiązana. ${diagText()}${pairs}`, true));
+      pairsText(pc).then((pairs) => finish(`${tr("Błąd połączenia. Rozmowa głosowa nie mogła zostać nawiązana.")} ${diagText()}${pairs}`, true));
     } else if (s === "disconnected") {
-      status("Połączenie przerwane – próba wznowienia…");
+      status(tr("Połączenie przerwane – próba wznowienia…"));
     }
   };
   view.pc = pc;
@@ -280,10 +280,10 @@ async function handle(ev) {
   if (ev.kind === "native-frame") { showFrame(ev); return; }
   if (ev.kind === "servers") view.fallback = typeof ev.fallback === "string" ? ev.fallback.slice(0, 120) : "";
   if (ev.kind === "servers" && typeof ev.fallback_error === "string") {
-    notice(`Zapasowy serwer TURN niedostępny – ${ev.fallback_error.slice(0, 200)}`);
+    notice(tr("Zapasowy serwer TURN niedostępny – {error}", { error: ev.fallback_error.slice(0, 200) }));
   }
   if (ev.kind === "servers" && ev.reachable === false) {
-    notice("Brak serwera STUN/TURN – rozmowa połączy się tylko w tej samej sieci. Serwer można dodać w ustawieniach „Kamera i mikrofon”.");
+    notice(tr("Brak serwera STUN/TURN – rozmowa połączy się tylko w tej samej sieci. Serwer można dodać w ustawieniach „Kamera i mikrofon”."));
   }
   if (!view.ready && !["servers", "ended", "native-state", "native-error"].includes(ev.kind)) { view.queue.push(ev); return; }
   try {
@@ -294,7 +294,7 @@ async function handle(ev) {
         await start();
         break;
       case "proceed": {
-        status("Łączenie…");
+        status(tr("Łączenie…"));
         const offer = await view.pc.createOffer();
         await view.pc.setLocalDescription(offer);
         await sendSdp();
@@ -319,7 +319,7 @@ async function handle(ev) {
       default:
     }
   } catch (e) {
-    finish(`Błąd połączenia. Rozmowa głosowa nie mogła zostać nawiązana. (${e.message || e})`, true);
+    finish(tr("Błąd połączenia. Rozmowa głosowa nie mogła zostać nawiązana. ({error})", { error: e.message || e }), true);
   }
 }
 
@@ -339,7 +339,7 @@ async function handleNative(ev) {
       if (typeof ev.text === "string") notice(ev.text.slice(0, 300));
       break;
     case "proceed":
-      status("Łączenie…");
+      status(tr("Łączenie…"));
       await invoke("call_native_offer", { id });
       break;
     case "sdp":
@@ -352,13 +352,13 @@ async function handleNative(ev) {
       if (ev.state === "connected") {
         connected();
       } else if (ev.state === "failed") {
-        finish("Błąd połączenia. Rozmowa głosowa nie mogła zostać nawiązana.", true);
+        finish(tr("Błąd połączenia. Rozmowa głosowa nie mogła zostać nawiązana."), true);
       } else if (ev.state === "disconnected") {
-        status("Połączenie przerwane – próba wznowienia…");
+        status(tr("Połączenie przerwane – próba wznowienia…"));
       }
       break;
     case "native-error":
-      finish(`Błąd połączenia. Rozmowa głosowa nie mogła zostać nawiązana. (${ev.error})`, true);
+      finish(tr("Błąd połączenia. Rozmowa głosowa nie mogła zostać nawiązana. ({error})", { error: ev.error }), true);
       break;
     case "ended":
       finish(ev.reason, false);
@@ -401,7 +401,7 @@ function finish(reason, hangup) {
   if (view.local) view.local.getTracks().forEach((t) => t.stop());
   clearInterval(view.timer);
   for (const id of ["#remote-video", "#local-video", "#remote-frame", "#local-frame"]) $(id).hidden = true;
-  ui.status = `${reason || "Zakończono."}${view.started && ui.time ? `\nCzas rozmowy: ${ui.time}` : ""}`;
+  ui.status = `${reason || tr("Zakończono.")}${view.started && ui.time ? tr("\nCzas rozmowy: {time}", { time: ui.time }) : ""}`;
   draw();
 }
 
@@ -442,7 +442,7 @@ async function retryRelay() {
 function hangup() {
   if (view.ended) { appWindow.close(); return; }
   view.userEnded = true;
-  finish("Rozmowa głosowa została zakończona.", true);
+  finish(tr("Rozmowa głosowa została zakończona."), true);
 }
 
 function toggleMute() {
@@ -482,7 +482,7 @@ async function load() {
   if (!view.native && (!window.RTCPeerConnection || !navigator.mediaDevices)) {
     const r = await invoke("call_ready").catch(() => null);
     if (r) view.call = r.call;
-    finish("Ten system nie obsługuje rozmów audio/video w oknie programu (brak WebRTC).", true);
+    finish(tr("Ten system nie obsługuje rozmów audio/video w oknie programu (brak WebRTC)."), true);
     return;
   }
   // Nasłuch przed `call_ready` (zdarzenia tuż po nim by przepadły); do tego czasu – bufor.
@@ -515,8 +515,8 @@ async function load() {
   ui.jid = r.call.jid;
   ui.outgoing = !r.call.incoming;
   ui.avatar = Hejka.avatarNode(r.call.jid.split("/")[0], "ring-photo");
-  document.title = `Rozmowa audio/video – ${r.call.name}`;
-  status(r.call.incoming ? "Łączenie…" : r.call.video ? "Dzwonię (wideo)…" : "Dzwonię…");
+  document.title = tr("Rozmowa audio/video – {name}", { name: r.call.name });
+  status(r.call.incoming ? tr("Łączenie…") : r.call.video ? tr("Dzwonię (wideo)…") : tr("Dzwonię…"));
   // Najpierw zdarzenia z kolejki, potem bieżące – po kolei, jedno po drugim.
   for (const ev of r.events) run(ev);
   for (const ev of early.splice(0)) run(ev);

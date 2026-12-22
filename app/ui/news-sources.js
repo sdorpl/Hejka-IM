@@ -11,8 +11,8 @@ const picked = () => view.list.find((s) => s.id === view.picked);
 /** Edytor źródła: na telefonie (nowy interfejs) formularz na cały ekran, inaczej okno pytania. */
 const editor = (opts) => (Hejka.m.active() ? Hejka.m.form(opts) : ask(opts));
 const whatOf = (s) => (s.kind === "rss" ? s.url : `${s.user} @ ${s.host}:${s.port}`);
-const stateOf = (s) => (!s.enabled ? "Wyłączone" : s.error ? `Błąd: ${s.error}`
-  : s.kind === "mail" ? `Nieprzeczytane: ${s.unseen}` : "Działa");
+const stateOf = (s) => (!s.enabled ? tr("Wyłączone") : s.error ? tr("Błąd: {error}", { error: s.error })
+  : s.kind === "mail" ? tr("Nieprzeczytane: {count}", { count: s.unseen }) : tr("Działa"));
 
 function render() {
   if (view.picked && !picked()) view.picked = null;
@@ -21,20 +21,20 @@ function render() {
   draw(view.list.length
     ? repeat(view.list, (s) => s.id, (s) => {
       const what = s.kind === "rss" ? s.url : `${s.user} @ ${s.host}:${s.port}`;
-      const state = !s.enabled ? "Wyłączone"
-        : s.error ? `Błąd: ${s.error}`
-        : s.kind === "mail" ? `Nieprzeczytane: ${s.unseen}` : "Działa";
+      const state = !s.enabled ? tr("Wyłączone")
+        : s.error ? tr("Błąd: {error}", { error: s.error })
+        : s.kind === "mail" ? tr("Nieprzeczytane: {count}", { count: s.unseen }) : tr("Działa");
       return html`<li class=${`transfer${s.id === view.picked ? " picked" : ""}${s.enabled ? "" : " dim"}`} tabindex="-1"
         @click=${() => { view.picked = s.id; render(); }} @dblclick=${() => edit(s)}>
         <span class="t-icon" data-icon=${s.kind === "rss" ? "link" : "message"} aria-hidden="true"></span>
-        <span class="t-main"><b>${s.name}</b><span class="dim">${s.kind === "rss" ? "RSS/Atom" : "Poczta IMAP"} · ${what}</span><span
+        <span class="t-main"><b>${s.name}</b><span class="dim">${s.kind === "rss" ? "RSS/Atom" : tr("Poczta IMAP")} · ${what}</span><span
           class=${s.error && s.enabled ? "error" : "dim"}>${state}</span></span>
       </li>`;
     })
-    : html`<li class="empty">Brak źródeł. Dodaj kanał RSS/Atom albo skrzynkę pocztową.</li>`, $("#sources"));
+    : html`<li class="empty">${tr("Brak źródeł. Dodaj kanał RSS/Atom albo skrzynkę pocztową.")}</li>`, $("#sources"));
   const s = picked();
   $("#toggle").disabled = !s;
-  $("#toggle").textContent = s && !s.enabled ? "Włącz" : "Wyłącz";
+  $("#toggle").textContent = s && !s.enabled ? tr("Włącz") : tr("Wyłącz");
   $("#edit").disabled = !s;
   $("#remove").disabled = !s;
   if (phone) phone.render();
@@ -48,10 +48,10 @@ async function load() {
 /** Edytor kanału RSS/Atom (wzór: „Adres URL kanału”, „Nazwa kanału RSS/Atom”). */
 async function editRss(s) {
   await editor({
-    title: "Kanał RSS/Atom",
+    title: tr("Kanał RSS/Atom"),
     fields: [
-      { name: "url", label: "Adres URL kanału", value: s ? s.url : "", placeholder: "https://…", max: 2048 },
-      { name: "name", label: "Nazwa kanału RSS/Atom", value: s ? s.name : "", max: 100 },
+      { name: "url", label: tr("Adres URL kanału"), value: s ? s.url : "", placeholder: tr("https://…"), max: 2048 },
+      { name: "name", label: tr("Nazwa kanału RSS/Atom"), value: s ? s.name : "", max: 100 },
     ],
     ok: "OK",
     validate: async (v) => {
@@ -73,21 +73,21 @@ async function editRss(s) {
 /** Edytor skrzynki IMAP (wzór: nazwa skrzynki, użytkownik, hasło, serwer, port, SSL/TLS). */
 async function editMail(s) {
   await editor({
-    title: "Dodawanie poczty IMAP",
-    text: "Hejka sprawdza nowe, nieprzeczytane wiadomości w skrzynce odbiorczej (tylko odczyt – protokół IMAP).",
+    title: tr("Dodawanie poczty IMAP"),
+    text: tr("Hejka sprawdza nowe, nieprzeczytane wiadomości w skrzynce odbiorczej (tylko odczyt – protokół IMAP)."),
     fields: [
-      { name: "name", label: "Nazwa skrzynki pocztowej", value: s ? s.name : "", placeholder: "np. Moja skrzynka pocztowa", max: 100 },
-      { name: "user", label: "Nazwa użytkownika", value: s ? s.user : "", placeholder: "np. janek@example.org", max: 256 },
-      { name: "password", label: s && s.has_password ? "Hasło (puste – bez zmiany)" : "Hasło", type: "password", max: 1024 },
-      { name: "host", label: "Adres serwera", value: s ? s.host : "", placeholder: "np. imap.example.org", max: 253 },
-      { name: "port", label: "Port", value: s ? String(s.port) : "993", max: 5 },
-      { name: "tls", label: "Serwer wymaga połączeń szyfrowanych SSL/TLS", type: "checkbox", value: s ? s.tls : true },
+      { name: "name", label: tr("Nazwa skrzynki pocztowej"), value: s ? s.name : "", placeholder: tr("np. Moja skrzynka pocztowa"), max: 100 },
+      { name: "user", label: tr("Nazwa użytkownika"), value: s ? s.user : "", placeholder: tr("np. janek@example.org"), max: 256 },
+      { name: "password", label: s && s.has_password ? tr("Hasło (puste – bez zmiany)") : tr("Hasło"), type: "password", max: 1024 },
+      { name: "host", label: tr("Adres serwera"), value: s ? s.host : "", placeholder: tr("np. imap.example.org"), max: 253 },
+      { name: "port", label: tr("Port"), value: s ? String(s.port) : "993", max: 5 },
+      { name: "tls", label: tr("Serwer wymaga połączeń szyfrowanych SSL/TLS"), type: "checkbox", value: s ? s.tls : true },
     ],
     ok: "OK",
     validate: async (v) => {
       const port = Number(v.port);
-      if (!Number.isInteger(port) || port < 1 || port > 65535) return "Port musi być liczbą od 1 do 65535";
-      if (!v.name.trim() || !v.user.trim() || !v.host.trim()) return "Proszę wypełnić cały formularz – wszystkie pola są wymagane.";
+      if (!Number.isInteger(port) || port < 1 || port > 65535) return tr("Port musi być liczbą od 1 do 65535");
+      if (!v.name.trim() || !v.user.trim() || !v.host.trim()) return tr("Proszę wypełnić cały formularz – wszystkie pola są wymagane.");
       try {
         await invoke("news_source_save", {
           source: { id: s ? s.id : null, kind: "mail", name: v.name, user: v.user, host: v.host, port, tls: v.tls },
@@ -113,8 +113,8 @@ async function setEnabled(s, enabled) {
 }
 
 async function removeSource(s) {
-  const text = `Usunąć źródło „${s.name}” razem z jego wpisami w powiadomieniach?`;
-  const ok = Hejka.m.active() ? await confirm("Usuń źródło", text, "Usuń", "Anuluj") : await confirm("Źródła powiadomień", text);
+  const text = tr("Usunąć źródło „{name}” razem z jego wpisami w powiadomieniach?", { name: s.name });
+  const ok = Hejka.m.active() ? await confirm(tr("Usuń źródło"), text, tr("Usuń"), tr("Anuluj")) : await confirm(tr("Źródła powiadomień"), text);
   if (!ok) return false;
   await invoke("news_source_remove", { id: s.id }).catch(notice);
   load();
@@ -130,25 +130,25 @@ function mobileLayout() {
   const mv = M.view();
   const icon = (s) => (s.kind === "rss" ? "link" : "message");
   const sources = M.list({
-    label: "Źródła powiadomień",
-    row: (s) => ({ title: s.name, sub: `${s.kind === "rss" ? "RSS/Atom" : "Poczta IMAP"} · ${stateOf(s)}`, icon: icon(s),
+    label: tr("Źródła powiadomień"),
+    row: (s) => ({ title: s.name, sub: `${s.kind === "rss" ? "RSS/Atom" : tr("Poczta IMAP")} · ${stateOf(s)}`, icon: icon(s),
       cls: s.enabled && s.error ? "m-row-error" : "",
       toggle: { checked: s.enabled, change: (on) => setEnabled(s, on) }, open: () => openSource(s) }),
-    empty: { text: "Brak źródeł. Dodaj kanał RSS/Atom albo skrzynkę pocztową – nowe wpisy pojawią się w Powiadomieniach." },
+    empty: { text: tr("Brak źródeł. Dodaj kanał RSS/Atom albo skrzynkę pocztową – nowe wpisy pojawią się w Powiadomieniach.") },
   });
-  const facts = M.list({ label: "Źródło", row: (r) => ({ title: r.value, sub: r.label, icon: r.icon, toggle: r.toggle || null,
+  const facts = M.list({ label: tr("Źródło"), row: (r) => ({ title: r.value, sub: r.label, icon: r.icon, toggle: r.toggle || null,
     cls: r.cls || "" }) });
   function add() {
     Hejka.popup([
-      { label: "Kanał RSS lub Atom", icon: "link", action: () => editRss(null) },
-      { label: "Skrzynka pocztowa (IMAP)", icon: "message", action: () => editMail(null) },
-    ], 0, 0, { head: { name: "Dodaj źródło" } });
+      { label: tr("Kanał RSS lub Atom"), icon: "link", action: () => editRss(null) },
+      { label: tr("Skrzynka pocztowa (IMAP)"), icon: "message", action: () => editMail(null) },
+    ], 0, 0, { head: { name: tr("Dodaj źródło") } });
   }
   function openSource(s) {
     view.picked = s.id;
     mv.push({ title: s.name, body: [facts.el],
-      actions: [{ icon: "edit", label: "Edytuj", run: () => edit(picked()) },
-        { icon: "delete", label: "Usuń", run: async () => { const x = picked(); if (x && await removeSource(x)) mv.pop(); } }] });
+      actions: [{ icon: "edit", label: tr("Edytuj"), run: () => edit(picked()) },
+        { icon: "delete", label: tr("Usuń"), run: async () => { const x = picked(); if (x && await removeSource(x)) mv.pop(); } }] });
     drawSource();
   }
   function drawSource() {
@@ -156,11 +156,11 @@ function mobileLayout() {
     if (!s) return;
     mv.top().setTitle(s.name);
     facts.update([
-      { label: "Sprawdzanie", value: s.enabled ? "Włączone" : "Wyłączone", icon: "refresh",
+      { label: tr("Sprawdzanie"), value: s.enabled ? tr("Włączone") : tr("Wyłączone"), icon: "refresh",
         toggle: { checked: s.enabled, change: (on) => setEnabled(s, on) } },
-      { label: "Stan", value: stateOf(s), icon: "notify", cls: s.enabled && s.error ? "m-row-error m-row-wrap" : "m-row-wrap" },
-      { label: "Rodzaj", value: s.kind === "rss" ? "Kanał RSS/Atom" : "Poczta IMAP", icon: icon(s) },
-      { label: s.kind === "rss" ? "Adres kanału" : "Skrzynka", value: whatOf(s), icon: "link", cls: "m-row-wrap" },
+      { label: tr("Stan"), value: stateOf(s), icon: "notify", cls: s.enabled && s.error ? "m-row-error m-row-wrap" : "m-row-wrap" },
+      { label: tr("Rodzaj"), value: s.kind === "rss" ? tr("Kanał RSS/Atom") : tr("Poczta IMAP"), icon: icon(s) },
+      { label: s.kind === "rss" ? tr("Adres kanału") : tr("Skrzynka"), value: whatOf(s), icon: "link", cls: "m-row-wrap" },
     ]);
   }
   phone = {
@@ -170,9 +170,9 @@ function mobileLayout() {
       if (picked()) drawSource(); else mv.pop();
     },
   };
-  mv.push({ title: "Źródła powiadomień", body: [sources.el, M.primary({ label: "Dodaj źródło…", icon: "notify", run: add })],
-    actions: [{ icon: "refresh", label: "Odśwież",
-      run: () => invoke("news_refresh").then(() => M.snackbar("Sprawdzanie źródeł…"), (e) => M.snackbar(String(e))) }] });
+  mv.push({ title: tr("Źródła powiadomień"), body: [sources.el, M.primary({ label: tr("Dodaj źródło…"), icon: "notify", run: add })],
+    actions: [{ icon: "refresh", label: tr("Odśwież"),
+      run: () => invoke("news_refresh").then(() => M.snackbar(tr("Sprawdzanie źródeł…")), (e) => M.snackbar(String(e))) }] });
   phone.render();
 }
 Hejka.m.whenActive(mobileLayout);

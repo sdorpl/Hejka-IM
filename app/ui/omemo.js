@@ -6,7 +6,7 @@ const { invoke, listen, $, notice } = Hejka;
 const appWindow = window.__TAURI__.window.getCurrentWindow();
 const view = { target: null, peer: null, own: null };
 
-const TRUST = { verified: "Sprawdzone", undecided: "Niesprawdzone", untrusted: "Odrzucone" };
+const TRUST = { verified: tr("Sprawdzone"), undecided: tr("Niesprawdzone"), untrusted: tr("Odrzucone") };
 
 function trust(jid, device, value) {
   invoke("omemo_trust", { account: view.target.account, jid, device, trust: value }).catch(notice);
@@ -14,18 +14,18 @@ function trust(jid, device, value) {
 
 function rows(jid, list, empty) {
   const { html, repeat, classMap } = Lit;
-  if (list === null) return html`<li class="empty">Pobieranie…</li>`;
+  if (list === null) return html`<li class="empty">${tr("Pobieranie…")}</li>`;
   if (!list.length) return html`<li class="empty">${empty}</li>`;
   return repeat(list, (d) => d.device, (d) => {
-    const status = d.own ? "To urządzenie"
-      : !d.fingerprint ? "Klucze niedostępne"
-      : `${TRUST[d.trust] || d.trust}${d.trusted ? "" : " – nie dostaje wiadomości"}`;
+    const status = d.own ? tr("To urządzenie")
+      : !d.fingerprint ? tr("Klucze niedostępne")
+      : `${TRUST[d.trust] || d.trust}${d.trusted ? "" : ` ${tr("– nie dostaje wiadomości")}`}`;
     const btn = (value, label) => html`<button type="button" class=${classMap({ button: true, on: d.trust === value })}
       ?disabled=${d.trust === value} @click=${() => trust(jid, d.device, value)}>${label}</button>`;
     return html`<li class=${classMap({ verified: d.trust === "verified" && !d.own, untrusted: d.trust === "untrusted" })}>
       <span class="omemo-fp">${d.fingerprint || "—"}</span>
-      <span class="omemo-meta">Urządzenie ${d.device} · ${status}${d.active ? "" : " · nie ma go już na liście"}</span>
-      ${d.own || !d.fingerprint ? "" : html`${btn("verified", "Sprawdzone")}${btn("untrusted", "Odrzuć")}${btn("undecided", "Bez oceny")}`}
+      <span class="omemo-meta">${tr("Urządzenie {device} · {status}", { device: d.device, status })}${d.active ? "" : ` ${tr("· nie ma go już na liście")}`}</span>
+      ${d.own || !d.fingerprint ? "" : html`${btn("verified", tr("Sprawdzone"))}${btn("untrusted", tr("Odrzuć"))}${btn("undecided", tr("Bez oceny"))}`}
     </li>`;
   });
 }
@@ -33,8 +33,8 @@ function rows(jid, list, empty) {
 function render() {
   const t = view.target;
   if (!t) return;
-  Lit.render(rows(t.jid, view.peer, "Rozmówca nie ma OMEMO albo nie udostępnia kluczy."), $("#peer"));
-  Lit.render(rows(t.own, view.own, "Brak danych."), $("#own"));
+  Lit.render(rows(t.jid, view.peer, tr("Rozmówca nie ma OMEMO albo nie udostępnia kluczy.")), $("#peer"));
+  Lit.render(rows(t.own, view.own, tr("Brak danych.")), $("#own"));
 }
 
 async function load() {
@@ -44,10 +44,10 @@ async function load() {
     return notice(e);
   }
   const t = view.target;
-  document.title = `Klucze OMEMO – ${t.name}`;
+  document.title = tr("Klucze OMEMO – {name}", { name: t.name });
   $("#on").checked = t.on;
-  $("#on-label").textContent = `Szyfruj rozmowę z ${t.name} (OMEMO)`;
-  $("#peer-head").textContent = `Urządzenia: ${t.name}`;
+  $("#on-label").textContent = tr("Szyfruj rozmowę z {name} (OMEMO)", { name: t.name });
+  $("#peer-head").textContent = tr("Urządzenia: {name}", { name: t.name });
   view.peer = null;
   view.own = null;
   render();
