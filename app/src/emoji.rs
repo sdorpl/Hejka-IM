@@ -7,7 +7,6 @@ use std::time::{Duration, Instant};
 
 use hejka_core::account::AccountId;
 use hejka_core::emoji::{self, EmojiStore};
-use hejka_core::i18n::tr;
 use hejka_xmpp::{Command, EmojiItem, Event};
 use serde::Serialize;
 use serde_json::json;
