@@ -888,7 +888,7 @@ pub fn contacts_find(
             }
         }
     }
-    sort_found(&mut out, &net.model(), state.settings().chat.contact_sort);
+    sort_found(&mut out, &net.model(), state.chat_settings().contact_sort);
     out.truncate(MAX_FOUND);
     out
 }

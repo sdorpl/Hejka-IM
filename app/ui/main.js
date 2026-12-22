@@ -2617,7 +2617,9 @@ if (WARM_CHAT) {
   const later = () => { if (!queued) { queued = true; requestAnimationFrame(check); } };
   new MutationObserver(later).observe(document.body, { childList: true, subtree: true, attributes: true,
     attributeFilter: ["hidden", "open", "class"] });
-  setInterval(check, 1000);
+  // W tle nikt nie naciśnie Wstecz; po powrocie sprawdzane od razu.
+  setInterval(() => { if (!document.hidden) check(); }, 1000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) check(); });
 }
 
 /** Systemowe Wstecz (MainActivity.kt): `false` – nic do zamknięcia, program schodzi do pulpitu (nie kończy się). */

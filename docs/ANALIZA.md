@@ -1501,6 +1501,10 @@ a kontakty GG trafiały na wspólną listę obok kontaktów Jabber. Hejka odwzor
 do `gg.wasm` i uruchamiany przez wykonawcę WASM w rdzeniu (`crates/hejka-wasm`, `wasmi`; decyzja w PLAN,
 „Otwarte decyzje”). Repozytorium programu buduje paczkę do testu okna przez `tools/build-gg.sh`.
 
+**Wczytanie modułu (2026-12-22).** Skompilowany moduł jest wspólny dla kont sieci i kolejnych połączeń (rozpoznawany po
+skrócie treści, w pamięci cztery ostatnio używane); stan wtyczki ma każda sesja osobno. Przy starcie programu moduły kont
+z „Łącz przy starcie” kompilują się w tle, a łączenie rusza po kompilacji.
+
 - **Podział pracy.** Wtyczka nie ma dostępu do sieci ani plików: robi tylko protokół (`Client::handle` – zdarzenie
   wejściowe → lista akcji, bez wejścia-wyjścia). Gniazda, TLS, proxy i weryfikację certyfikatów robi rdzeń
   (`hejka-xmpp::stream`, ta sama droga co XMPP), liczniki czasu – też rdzeń. Rdzeń pozwala łączyć się tylko

@@ -2,7 +2,7 @@
 //! (grupy, liczniki, sortowanie, filtr szukajki) – według listy kontaktów wzoru.
 
 use std::cmp::Ordering;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use serde::{Deserialize, Serialize};
 
@@ -105,6 +105,8 @@ impl Entry {
 #[derive(Clone, Debug, Default)]
 pub struct RosterModel {
     entries: Vec<Entry>,
+    /// Konto → adres → miejsce w `entries`. Zmieniane razem z nimi (dopisanie, [`Self::reindex`]).
+    index: HashMap<AccountId, HashMap<String, usize>>,
 }
 
 /// Kontakt w widoku listy.
@@ -169,9 +171,35 @@ pub struct ViewOptions<'a> {
 
 impl RosterModel {
     fn find(&self, account: AccountId, jid: &str) -> Option<usize> {
-        self.entries
-            .iter()
-            .position(|e| e.account == account && e.contact.jid == jid)
+        self.index.get(&account)?.get(jid).copied()
+    }
+
+    /// Dopisuje kontakt, którego nie ma na liście.
+    fn push(&mut self, entry: Entry) {
+        self.index
+            .entry(entry.account)
+            .or_default()
+            .insert(entry.contact.jid.clone(), self.entries.len());
+        self.entries.push(entry);
+    }
+
+    /// Usuwa kontakty niespełniające warunku i układa indeks od nowa (miejsca się przesuwają).
+    fn retain(&mut self, keep: impl FnMut(&Entry) -> bool) {
+        let before = self.entries.len();
+        self.entries.retain(keep);
+        if self.entries.len() != before {
+            self.reindex();
+        }
+    }
+
+    fn reindex(&mut self) {
+        self.index.clear();
+        for (i, e) in self.entries.iter().enumerate() {
+            self.index
+                .entry(e.account)
+                .or_default()
+                .insert(e.contact.jid.clone(), i);
+        }
     }
 
     /// Kontakt danego konta.
@@ -239,18 +267,9 @@ impl RosterModel {
 
     /// Wszystkie nazwy grup (z kontaktów), bez powtórzeń, alfabetycznie.
     pub fn groups(&self) -> Vec<String> {
-        let mut all: Vec<String> = self
-            .entries
-            .iter()
-            .flat_map(|e| {
-                e.groups()
-                    .into_iter()
-                    .map(str::to_owned)
-                    .collect::<Vec<_>>()
-            })
-            .collect();
-        all.sort_by_key(|g| g.to_lowercase());
-        all.dedup();
+        let unique: BTreeSet<&str> = self.entries.iter().flat_map(Entry::groups).collect();
+        let mut all: Vec<String> = unique.into_iter().map(str::to_owned).collect();
+        all.sort_by_cached_key(|g| g.to_lowercase());
         all
     }
 
@@ -265,28 +284,29 @@ impl RosterModel {
 
     /// Pełna lista konta po zalogowaniu. Stany zasobów kontaktów, które zostają, są zachowane.
     pub fn replace(&mut self, account: AccountId, contacts: Vec<Contact>) {
-        let mut old: Vec<Entry> = Vec::new();
-        self.entries.retain(|e| {
-            if e.account == account {
-                old.push(e.clone());
-                false
-            } else {
-                true
-            }
-        });
-        for c in contacts.into_iter().take(crate::contact::MAX_CONTACTS) {
-            if self.find(account, &c.jid).is_some() {
+        let (old, rest) = std::mem::take(&mut self.entries)
+            .into_iter()
+            .partition(|e| e.account == account);
+        self.entries = rest;
+        self.reindex();
+        let mut old: HashMap<String, Entry> = Vec::into_iter(old)
+            .map(|e| (e.contact.jid.clone(), e))
+            .collect();
+        for contact in contacts.into_iter().take(crate::contact::MAX_CONTACTS) {
+            if self.find(account, &contact.jid).is_some() {
                 continue;
             }
-            let prev = old.iter().find(|o| o.contact.jid == c.jid);
-            let resources = prev.map(|o| o.resources.clone()).unwrap_or_default();
-            self.entries.push(Entry {
-                account,
-                contact: c,
-                resources,
-                nick: prev.and_then(|o| o.nick.clone()),
-                tune: prev.and_then(|o| o.tune.clone()),
-            });
+            let entry = match old.remove(&contact.jid) {
+                Some(prev) => Entry { contact, ..prev },
+                None => Entry {
+                    account,
+                    contact,
+                    resources: BTreeMap::new(),
+                    nick: None,
+                    tune: None,
+                },
+            };
+            self.push(entry);
         }
     }
 
@@ -295,10 +315,10 @@ impl RosterModel {
         match self.find(account, &contact.jid) {
             Some(i) => self.entries[i].contact = contact,
             None => {
-                let count = self.entries.iter().filter(|e| e.account == account).count();
+                let count = self.index.get(&account).map_or(0, HashMap::len);
                 if count < crate::contact::MAX_CONTACTS {
                     let resources = BTreeMap::new();
-                    self.entries.push(Entry {
+                    self.push(Entry {
                         account,
                         contact,
                         resources,
@@ -311,10 +331,11 @@ impl RosterModel {
     }
 
     pub fn remove(&mut self, account: AccountId, jid: &str) -> bool {
-        let before = self.entries.len();
-        self.entries
-            .retain(|e| !(e.account == account && e.contact.jid == jid));
-        before != self.entries.len()
+        if self.find(account, jid).is_none() {
+            return false;
+        }
+        self.retain(|e| !(e.account == account && e.contact.jid == jid));
+        true
     }
 
     /// Stan jednego zasobu (z priorytetem obecności). Obecność kontaktów spoza listy jest
@@ -393,7 +414,7 @@ impl RosterModel {
 
     /// Konto usunięte: znikają jego kontakty.
     pub fn remove_account(&mut self, account: AccountId) {
-        self.entries.retain(|e| e.account != account);
+        self.retain(|e| e.account != account);
     }
 
     /// Widok listy: grupy z kontaktami, posortowane.
@@ -480,8 +501,11 @@ impl RosterModel {
             list.retain(|g| !g.contacts.is_empty());
         }
         for g in &mut list {
-            g.contacts
-                .sort_by(|a, b| b.vip.cmp(&a.vip).then_with(|| compare(a, b, opts.sort)));
+            // Nazwa małymi literami liczona raz na kontakt, nie przy każdym porównaniu.
+            g.contacts.sort_by_cached_key(|c| {
+                let keys: Vec<SortValue> = opts.sort.iter().map(|k| SortValue::of(*k, c)).collect();
+                (!c.vip, keys, c.jid.clone())
+            });
         }
         let pos = |name: &str| opts.group_order.iter().position(|o| o == name);
         list.sort_by(|a, b| match (pos(&a.name), pos(&b.name)) {
@@ -512,19 +536,20 @@ pub fn fold(text: &str) -> String {
         .collect()
 }
 
-fn compare(a: &ContactView, b: &ContactView, keys: &[SortKey]) -> Ordering {
-    for key in keys {
-        let o = match key {
-            SortKey::Status => {
-                availability_rank(a.availability).cmp(&availability_rank(b.availability))
-            }
-            SortKey::Name => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
-        };
-        if o != Ordering::Equal {
-            return o;
+/// Wartość jednego klucza sortowania kontaktu.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum SortValue {
+    Rank(u8),
+    Name(String),
+}
+
+impl SortValue {
+    fn of(key: SortKey, c: &ContactView) -> Self {
+        match key {
+            SortKey::Status => Self::Rank(availability_rank(c.availability)),
+            SortKey::Name => Self::Name(c.name.to_lowercase()),
         }
     }
-    a.jid.cmp(&b.jid)
 }
 
 #[cfg(test)]
@@ -544,6 +569,59 @@ mod tests {
             show_offline: true,
             sort,
             ..Default::default()
+        }
+    }
+
+    /// Indeks wskazuje te same kontakty, co przejście całej listy – po każdej zmianie.
+    #[test]
+    fn index_follows_every_change() {
+        let mut r = RosterModel::default();
+        let mut seed = 0x2545_f491_4f6c_dd1d_u64;
+        let mut below = |n: u64| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed % n
+        };
+        for _ in 0..3000 {
+            let account = AccountId(below(3) as u32 + 1);
+            let jid = format!("o{}@x", below(40));
+            match below(12) {
+                0 => {
+                    let list = (0..below(30)).map(|_| c(&format!("o{}@x", below(40)), None, &[]));
+                    let list: Vec<Contact> = list.collect();
+                    // Stany kontaktów, które zostają, są zachowane.
+                    let before = r.clone();
+                    r.replace(account, list.clone());
+                    for c in &list {
+                        assert_eq!(
+                            r.presence(account, &c.jid),
+                            before.presence(account, &c.jid)
+                        );
+                    }
+                    let unique: BTreeSet<&str> = list.iter().map(|c| c.jid.as_str()).collect();
+                    assert_eq!(r.contacts(account).len(), unique.len());
+                }
+                1 => r.remove_account(account),
+                2..=4 => {
+                    let had = r.get(account, &jid).is_some();
+                    assert_eq!(r.remove(account, &jid), had);
+                    assert!(r.get(account, &jid).is_none());
+                }
+                5..=7 => {
+                    let known = r.get(account, &jid).is_some();
+                    let changed = r.set_presence(account, &jid, "dom", Availability::Away, &jid, 0);
+                    assert!(known || !changed);
+                }
+                _ => r.upsert(account, c(&jid, None, &[])),
+            }
+            assert_eq!(
+                r.index.values().map(HashMap::len).sum::<usize>(),
+                r.entries.len()
+            );
+            for (i, e) in r.entries.iter().enumerate() {
+                assert_eq!(r.find(e.account, &e.contact.jid), Some(i));
+            }
         }
     }
 

@@ -188,7 +188,7 @@ pub fn recent_list(
     net: State<'_, Net>,
 ) -> Vec<RecentView> {
     let nets = crate::net::account_nets(&app);
-    let limit = state.settings().chat.recent_chats as usize;
+    let limit = state.chat_settings().recent_chats as usize;
     let accounts = state.accounts();
     let many = accounts.len() > 1;
     let m = net.model();
