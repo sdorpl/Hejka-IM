@@ -1057,14 +1057,14 @@ użytkownika 2026-12-07 – wtyczki JS w Web Workerze teraz, WASM później. SDK
   z bloków sprawdzonych w rdzeniu i przyjmuje z okna tylko przyciski i elementy z treści otwartego widoku – HTML
   wtyczki w ramce `sandbox` odrzucony, bo izolacji od IPC Tauri nie da się zapewnić tak samo na WebKitGTK,
   WebView2 i Android WebView. Captcha w oknie programu – odrzucona (klucz hCaptcha przypisany do domeny sieci;
-  działałaby tylko obca strona w WebView programu). Szczegóły i testy – `docs/PLAN.md`, etap 9.
+  działałaby tylko obca strona w WebView programu). Szczegóły i testy – `docs/plan/09-gadu-gadu.md`.
 
 ### SDK wzoru a API Hejki – zestawienie braków (2026-12-10)
 
 Źródło: lista 277 usług `AQQ/…` z `AQQ.exe` 3.0.2.82 (`target/analysis/aqq3/svc.txt`; 2.6 – 269, nowe w 3.0:
 `GetDefLangCode`, `LangCodeChanged`, `SocialSend`, `ColorChangeV2`, `ColorGetBrightness`, `TrayIcon*`) i ich opisy
 z `PluginAPI.pas` (AQQ-RS `sdk/PluginAPI/`, UTF-16). Usługi pogrupowane według tego, co dają wtyczce; zadania –
-`docs/PLAN.md` etap 8 „API 3 wtyczek JS” i etap 9 „API 3 wtyczek protokołowych”.
+`docs/plan/08-sdk-api3.md` i `docs/plan/09-api3-protokoly.md`.
 
 **Pokryte przez API 1–2** (odpowiedniki – wyżej, „API 2”): lista, wizytówki, dodawanie, usuwanie, blokowanie
 (`RequestList`, `ReplyList*`, `FillSimpleInfo`, `RequestBuddy`, `Get/SimpleInfo`, `GetVCard`, `Create`, `Delete`,

@@ -1,0 +1,62 @@
+# 12c – nowy widok rozmowy: komputer, telefon, rozmowa grupowa ◐ (dawny etap 14)
+
+Spis etapów: [PLAN.md](../PLAN.md)
+
+Propozycja użytkownika z 2026-12-15: nowy, uniwersalny widok okna rozmowy w trzech spójnych wariantach. Makiety
+(Desktop 1:1, telefon w języku mobilnej listy kontaktów, rozmowa grupowa serwera Discord i pokoju XMPP) –
+`docs/projekt/rozmowa.html`. Zachowanie grupowe wzorowane na kliencie RustCord (tylko zachowanie, kod
+nieprzenoszony – licencja PolyForm Noncommercial). Stan: zlecenie wdrożenia 2026-12-15 (z gestami na telefonie) –
+A, C2 i B zrobione (opcja `chat.header`, opis – `docs/ANALIZA.md` „Nowy widok rozmowy”); C czeka na opis
+zdolności w API wtyczek i etap P dodatku Discord. Decyzja użytkownika 2026-12-15: szuflada na telefonie – „☰” albo
+przesunięcie w prawo zaczęte ≥ 24 px od lewej krawędzi (skrajny pas zostaje systemowemu Wstecz).
+
+- **Zasada:** jedna rama i jeden model wiadomości; dodatek opisuje **zdolności** (`reply`, `reactions`,
+  `attachments`, `threads`, `spaces`, `channels`, `members`, `mentions`, `subject`, `voice-message`, `call`…), a
+  widok pokazuje tylko zgłoszone elementy. Dodatek podaje dane (węzły, wiadomości, uczestnicy), nie HTML.
+- **Miejsca widoku:** `rail` (przestrzenie: serwery, konta), `context` (drzewo: kategorie, kanały, wątki,
+  głosowe; stany nieprzeczytane / wzmianki / wyciszone), strumień, `members` (role, stan), pole pisania (przyciski
+  z zdolności). Skórki: nowe nieobowiązkowe miejsca `hk-slot` `rail`, `context`, `members`; istniejące (`compose`,
+  `send`, `voice`) bez zmian – skórki bez nowych miejsc działają jak dziś.
+- ✅ (2026-12-15: zrzut `07-rozmowa`) **A. Komputer, rozmowa 1:1:** zakładki zostają; nagłówek z siecią, stanem i akcjami, odpowiedź cytująca,
+  reakcje, załączniki, jednolity pasek akcji. Odpowiedź, reakcje i załączniki – już były (etapy 6, 8b D); nowe:
+  nagłówek z akcjami (Zadzwoń, Wideo, Szukaj, Historia, Wizytówka, „⋯”), polecenia zdjęte z paska narzędzi,
+  kreski dni, `/me`; opcja Ustawienia → Rozmowa → „Nowy widok rozmowy” (`chat.header`, test odczytu).
+- ✅ (2026-12-15: nagłówek z „‹”, „☰” i „⋯”, szuflada rozmów – szyna kont i pigułki Pokoje / Rozmowy, gesty od
+  krawędzi – szuflada z lewej, uczestnicy z prawej; zrzuty `t13`, `t23`, `t24`; widok „Czaty” z przestrzeniami
+  jako grupami-pigułkami i wątki z drzewa kanałów – zrzut `85e`; ✅ emulator (Android 16, 2026-12-15): nagłówek
+  z „‹” zamiast paska widoku, szuflada przesunięciem od pasa przy lewej krawędzi, Wstecz zamyka szufladę;
+  ✅ POCO: szuflada od pasa przy krawędzi, nie ze strefy 24 px, Wstecz zamyka szufladę; ☐ panel uczestników
+  gestem od prawej krawędzi (pokój); ✅ 2026-12-21: szuflada i panel uczestników za palcem, sprężyna z szybkością
+  palca, przerywalna animacja (Motion + @use-gesture; test dotyku w Chrome przez CDP); ☐ sprawdzenie na telefonie;
+  ✅ 2026-12-21: gesty i animacje po badaniu na emulatorze – zamykanie szuflad gestem, sąsiedni widok za palcem,
+  arkusz za nagłówek, płynne pierwsze otwarcie arkusza, nowy widok nad poprzednim (`docs/ANALIZA.md`); ☐ telefon;
+  ✅ 2026-12-22: szuflada otwierana gestem ma treść (wysuwała się pusta), ciągnięcie także od samej krawędzi przy
+  nawigacji trzema przyciskami, przerwany gest wraca (test dotyku w Chrome); ☐ telefon;
+  ✅ 2026-12-22 (M4, decyzja użytkownika – wariant C „z kanałami”): szuflada nowego interfejsu to wspólna lista rozmów
+  wszystkich sieci (Nieprzeczytane, Ostatnie), a na szynie – „Wszystkie rozmowy” i serwery sieci z drzewem kanałów;
+  z kanału otwiera się na drzewie jego serwera; licznik na „☰” (`chat-drawer.js`); zakładki na razie bez zmian; ☐ telefon;
+  ✅ 2026-12-21: widok po uruchomieniu na telefonie – Kontakty (było: Powiadomienia); arkusz akcji wiadomości bez „Wątek” i „Przypnij” – sieć nie ma ich w API) **B. Telefon** (`touch.modern`): dolny pasek widoków; widok „Czaty” – serwery i pokoje jako grupy jak na
+  liście kontaktów (pigułki ±, wiersze 48 px, żółta odznaka, czerwona dla wzmianek); kanał z nagłówkiem jak
+  w rozmowie 1:1, ☰ wysuwa kontekst (szyna + drzewo), uczestnicy z 👥; arkusz akcji wiadomości (reakcje,
+  Odpowiedz, Wątek, Kopiuj, Archiwum, Edytuj, Przypnij, Usuń); odpowiedź gestem w prawo.
+- ◐ (2026-12-15: kolumna drzewa kanałów z szyną przestrzeni, zwijane kategorie, wątki, głosowe, wzmianki,
+  wyciszenia; uczestnicy i „Nowe wiadomości” – jak w pokojach; zrzut `85d2`; ☐ przypięte – brak w API; ☐ dodatek
+  Discord – akcja `channels` w etapie P dodatku) **C. Rozmowa grupowa – serwer (Discord):** cztery zwijalne kolumny (szyna, drzewo kanałów, strumień,
+  uczestnicy), linia „Nowe wiadomości”, wątki, przypięte, wzmianki, wyciszenia.
+- ✅ (2026-12-15: zrzut `20-pokoj`; test `model::room_presence_notices_skip_listing_and_renames`) **C2. Pokój XMPP (MUC):** bez szyny, płaskie drzewo pokoi z konta, zakładki jak dziś; temat pokoju, uczestnicy
+  według roli i afiliacji, wpisy stanu (wejście, wyjście, zmiana nicku), `/me`, wiadomość prywatna do
+  uczestnika, zaproszenie, konfiguracja; bez reakcji i wątków. Nowe: nagłówek pokoju (liczba uczestników,
+  pseudonim, Zaproś, „Pokój ▾”, Uczestnicy – zwija kolumnę), grupy uczestników z ★/◆/„(Ty)”, wpisy wejścia
+  i wyjścia (`chat.room_notices`), Tab dokańcza pseudonim; drzewo pokoi konta – w szufladzie na telefonie.
+  Na komputerze drzewo pokoi XMPP – ✖ (makieta C2: zakładki jak w AQQ; kolumna – tylko sieci z drzewem kanałów).
+- ✅ (2026-12-15, decyzja użytkownika: tak; program 0.9.5) **API wtyczek 3:** funkcja `channels` (akcja z całym
+  drzewem: przestrzenie, kategorie, kanały, wątki, głosowe; nieprzeczytane, wzmianki, wyciszenie) i zdolności
+  `protocol.conversation` (`spaces`, `threads`, `voice`, `mentions`, `mute`); granica danych
+  `hejka_core::channels` (do 2000 węzłów, nazwy do 100 znaków, rodzic przed dzieckiem, rodzaj zgodny ze
+  zdolnościami) – testy `channels::tests`, `plugin::tests::protocol_plugin_channels_and_conversation`,
+  `session::tests::api3_channels_tree`, `model::tests::channels_tree_kept_until_disconnect`; opis –
+  `docs/WTYCZKI.md` „Drzewo kanałów”.
+- ✅ **Kolejność:** A → C2 (istniejące pokoje XMPP) → B → C (Discord, wymaga etapu P dodatku); po każdym
+  wariancie zrzut zmienionego okna (`tools/screenshots.sh`) i test na emulatorze.
+- Rozstrzygnięte 2026-12-15: zakładki zostają obok drzewa; uczestnicy na telefonie – panel z prawej (gest od
+  prawej krawędzi i 👥); zdolności w API wtyczek – tak.

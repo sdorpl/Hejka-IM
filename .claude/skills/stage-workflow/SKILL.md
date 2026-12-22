@@ -5,7 +5,7 @@ description: Przebieg pracy nad etapem lub punktem docs/PLAN.md w Hejka IM – o
 
 # Przebieg etapu planu
 
-1. **Zakres:** `grep -n '^#' docs/PLAN.md`, przeczytaj tylko plik etapu `docs/plan/…` z odnośnika (starsze etapy: sekcję w `PLAN.md`).
+1. **Zakres:** `grep -n '^#' docs/PLAN.md`, przeczytaj tylko plik etapu `docs/plan/…` z odnośnika.
    Nowy plan zmian zapisz punkt po punkcie w osobnym pliku etapu, w `PLAN.md` tylko nagłówek i odnośnik (skill `plan-docs`). Decyzje użytkownika
    z pamięci i z planu traktuj jako podjęte – nie pytaj ponownie.
 2. **Wzór:** `rg` w `../AQQ-RS/` i przeczytaj, jak to zrobiono (tylko odczyt; więcej plików – skill `zwiad`); przy oknach AQQ – DFM/`.lng` (skill `aqq-analysis`).

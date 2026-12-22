@@ -18,7 +18,7 @@ Licencja: **GPL-3.0** (`LICENSE`). Język rozmowy, dokumentacji i UI: **polski**
 - **Bez nazw z AQQ:** w kodzie, UI, identyfikatorach, kluczach i formatach nie używamy nazw z oryginalnego AQQ (`AQQ_*`, `frmMain` itd.). W dokumentacji tylko jako odwołanie do wzoru.
 - **Kod z `../AQQ-RS/`:** wolno przenosić kod własny (MIT), **nigdy** kodu zdekompilowanego ani grafik/tekstów AQQ.
 - **Platformy:** `crates/` bez zależności od OS; różnice okien desktop vs Android w `app/src/platform.rs`.
-- **Nowe okna i widoki tylko na Lit:** każde nowe okno, widok lub większy element UI w `app/ui/` budujemy szablonem Lit (`lit.js`: `Lit.html` + `Lit.render`, listy przez `repeat` z kluczem; bez Shadow DOM i `unsafeHTML`), nie przez `h()`/`createElement`. Wyjątek: szkielety skórek (`templates/*.html`, `Hejka.fragment()`). Przy większej przebudowie starego okna przenosimy je na Lit (lista: `docs/PLAN.md`, etap 12d R8).
+- **Nowe okna i widoki tylko na Lit:** każde nowe okno, widok lub większy element UI w `app/ui/` budujemy szablonem Lit (`lit.js`: `Lit.html` + `Lit.render`, listy przez `repeat` z kluczem; bez Shadow DOM i `unsafeHTML`), nie przez `h()`/`createElement`. Wyjątek: szkielety skórek (`templates/*.html`, `Hejka.fragment()`). Przy większej przebudowie starego okna przenosimy je na Lit (lista: `docs/plan/12d-widoki-telefonu.md`, R8).
 - **Bezpieczeństwo i granice danych:** błędy przez `Result`, limity czasu, walidacja + test przy każdym nowym wejściu (strofa, komenda Tauri, opcja), zapis atomowy (`tmp` + `fsync` + `rename`), brak sekretów w logach.
 - **Gotowe biblioteki:** używaj utrzymywanych crate'ów/pakietów zgodnych z GPL-3.0 zamiast pisać od zera.
 - **Dane użytkownika:** testy wyłącznie na osobnym katalogu danych i `hejka-xmpp` `testserver`.

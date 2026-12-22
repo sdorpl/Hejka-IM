@@ -18,7 +18,7 @@ Wzorce okien, wspólne funkcje i kolory: skill `ui-dev`. Tu tylko telefon i ró�
   Bez nowych `window.parent.*` i `postMessage` w plikach okien.
 - Szablony: Lit (`<script type="module" src="lit.js">` przed skryptem okna, `Lit.html` + `Lit.render` do DOM okna,
   bez Shadow DOM i `unsafeHTML`). **Obowiązkowo w każdym nowym oknie i widoku** (zasada z `CLAUDE.md`); `h()` tylko
-  w starych oknach do czasu ich przepisania (lista w `docs/PLAN.md`, etap 12d R8).
+  w starych oknach do czasu ich przepisania (lista w `docs/plan/12d-widoki-telefonu.md`, R8).
 - Kompilacja: `cargo check -p hejka-app`.
 
 ## Nowe UI telefonu (decyzje użytkownika – nie pytaj ponownie)
@@ -30,7 +30,7 @@ Wzorce okien, wspólne funkcje i kolory: skill `ui-dev`. Tu tylko telefon i ró�
 - Ustawienia na telefonie zapisują się od razu (bez OK/Zastosuj). Wstecz na dnie stosu = ekran główny,
   połączenie zostaje; wyjście tylko przez „Zakończ”.
 - „Czaty” = przełącznik „Moje | Przeglądaj”; archiwum = jedna przewijana historia z nagłówkami dat.
-- Plan przepisania widoków: `docs/PLAN.md` § 12d. Komponenty układu telefonu (R0): `app/ui/mobile.js` (`Hejka.m`:
+- Plan przepisania widoków: `docs/plan/12d-widoki-telefonu.md`. Komponenty układu telefonu (R0): `app/ui/mobile.js` (`Hejka.m`:
   `view`/`push`/`pop`, `list`, `primary`, `ask`, `snackbar`; R1: `form` – K4, `pickContact` – K6, `layer`;
   kreator K8 w `forms.js`) + `mobile.css` (dołączony w każdym oknie – pytania `Hejka.ask` są arkuszami); okno dołącza oba pliki i buduje układ
   w `mobileLayout()` przez `Hejka.m.whenActive(...)`. Zrzuty: scenariusz `telefon-widoki`.

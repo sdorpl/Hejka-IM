@@ -1,0 +1,202 @@
+# 12d – widoki telefonu: przepisanie okien komputerowych na układ mobilny ◐ (plan 2026-12-16)
+
+Spis etapów: [PLAN.md](../PLAN.md)
+
+Zlecenie użytkownika 2026-12-16: przegląd wszystkich widoków na emulatorze (0.9.6, Android 16, ok. 50 widoków)
+i plan przepisania okien komputerowych na układ mobilny. Przegląd i zrzuty – `target/mobile-review/`
+(`PLAN-MOBILNY.md` – inwentarz i błędy, `PLAN-PRZEPISANIA.md` – wzorce i układ docelowy każdego okna; poza repo).
+Ponad AQQ (AQQ nie miał wersji na telefon) – odstępstwa do `docs/ANALIZA.md` § Android.
+
+- ✅ (2026-12-21) Widok Powiadomień w nowym interfejsie według zaakceptowanego projektu: sekcje, filtry-pigułki,
+  awatary według ustawień wyglądu, akcje w wierszu, grupa „dostępny”, pusty stan (Lit; zrzuty
+  `telefon-powiadomienia` t30–t34); ☐ telefon; ☐ „Oznacz jako nieprzeczytane” z projektu (potrzebuje rdzenia).
+
+**Decyzje użytkownika 2026-12-16:**
+- Nowe układy okien **tylko w nowym interfejsie telefonu** (`html.touch-modern`, eksperyment); domyślny interfejs
+  telefonu i komputer bez zmian; nowy interfejs zostaje opcją.
+- „Współczesne wiadomości” (potwierdzenia, poprawki, odpowiedzi, reakcje, wycofanie) **domyślnie włączone wszędzie**
+  – odstępstwo od AQQ, wyłączane w Ustawieniach → Rozmowa.
+- Wstecz na dnie stosu = przejście na pulpit z utrzymaniem połączenia; program kończy tylko „Zakończ”.
+- Ustawienia na telefonie zapisują się od razu, bez OK/Anuluj/Zastosuj.
+- „Czaty”: przełącznik **„Moje | Przeglądaj”** – „Moje” = ostatnie rozmowy i pokoje, w których jestem, od
+  najnowszej, z nieprzeczytanymi (etap 11); „Przeglądaj” = dzisiejsza przeglądarka pokoi i serwerów dodatków.
+- Powiadomienie: akcja „Odpowiedz” i treść na zablokowanym ekranie (opcja w Ustawieniach → Powiadomienia).
+- Emotki: oba warianty – znak emoji albo kod tekstowy (opcja w Ustawieniach → Emotikony).
+- Archiwum na telefonie: rozmówca → cała historia jako jedna przewijana rozmowa z nagłówkami dat (bez poziomu dni).
+- Narzędzia zaawansowane (Konsola XML, Przeglądarka usług, Ad-Hoc, Transporty): tylko doprowadzone do
+  używalności i zebrane w menu telefonu pod „Zaawansowane”, bez pełnego przepisania.
+
+**Podejście:** te same okna i ta sama logika; układ mobilny ze wspólnych komponentów (`app/ui/mobile.js`,
+`app/ui/mobile.css`, aktywne tylko pod `touch-modern`) – pasek widoku z akcjami i „⋮”, nawigacja poziomów
+w widoku (Wstecz cofa poziom), wiersze 56–72 px, akcja główna, formularz pełnoekranowy, arkusz pytania, wybór
+kontaktu, lista przestawiana, kreator krokowy, karta profilu, krótki komunikat; zmienne skórki z wartościami
+domyślnymi w `skin-contract.json`. Każde okno – funkcja `mobileLayout()` w swoim JS.
+
+- ◐ **M1 – błędy krytyczne Androida** (oba interfejsy; 2026-12-16, emulator Android 16 x86_64, kopia
+  `pl.hejka.im.test`, serwer testowy; ☐ telefon ARM):
+  - ✅ M1.1 Wstecz na dnie stosu schodzi do pulpitu (`moveTaskToBack`), program kończy tylko „Zakończ”. Przyczyna:
+    przy oknie bez warstw obsługę Wstecz dostawał system, a ten kończy aktywność uruchomioną nie z ikony
+    (powiadomienie, „Udostępnij”, `xmpp:`) – a z nią proces, usługę i połączenie („FORTIFY … destroyed mutex” to
+    już sprzątanie przy `exit` – zostaje przy „Zakończ”, kod wyjścia 0). Obsługa Wstecz w `MainActivity` zawsze
+    włączona, `main.js` zgłasza tylko, czy jest co zamknąć; przy okazji M4.7 – Wstecz najpierw zamyka menu, potem
+    kasuje zaznaczenie. Sprawdzone: Wstecz (klawisz i gest od krawędzi) na liście w obu interfejsach, także po
+    starcie z `xmpp:` – proces i usługa żyją, wiadomość dochodzi jako powiadomienie; menu zaznaczenia → Wstecz
+    zamyka menu, drugie – zaznaczenie.
+  - ✅ M1.2 ANR po odtworzeniu aktywności: stos z `adb bugreport` (`/data/anr` z przeglądu) – główny wątek
+    w `WryActivity.onDestroy` → `Rust.onWebviewDestroy` → `MainPipe::send` czeka na miejsce w kolejce wry
+    (8 miejsc), którą opróżnia tylko on sam (błąd wry 0.55). Aktywność nie jest już odtwarzana przy zmianie
+    czcionki, skali ekranu, pogrubienia, kierunku pisma i kolorów (`configChanges` – `tools/build-android.sh`);
+    skalę tekstu WebView ustawia `MainActivity.onConfigurationChanged`, otwarte widoki wczytują się od nowa
+    (WebView zmienia skalę tylko w nowych ramkach); plugin bierze bieżącą aktywność (Tauri zostawia w nim
+    pierwszą). Sprawdzone: 2× (1,0→1,3→1,0) z otwartymi Ustawieniami i rozmową – bez odtworzenia i ANR, tekst
+    w widokach się zmienia; `wm density` – układ przeliczony.
+  - ✅ M1.3 Powiadomienie o wiadomości: `MessagingStyle` z nadawcą, treścią i awatarem, jedno na rozmowę
+    (kolejne wiadomości dopisane), grupa, nowy kanał „Wiadomości” z wyskakiwaniem (`IMPORTANCE_HIGH`), akcje
+    „Odpowiedz” (wysłanie przez rdzeń jak z okna rozmowy; akcja sprawdzana – `parse_notify_action`, test)
+    i „Oznacz jako przeczytane”; opcja „Pokazuj nadawcę i treść wiadomości na zablokowanym ekranie”
+    (Ustawienia → Powiadomienia, telefon, domyślnie włączona; `notify.lock_screen_content`, test). Sprawdzone:
+    rozwinięte powiadomienie, odpowiedź dociera do rozmówcy i jest w rozmowie, „przeczytane” zeruje licznik,
+    zablokowany ekran (PIN) z opcją wł. – treść, wył. – „Nowa wiadomość”, po odblokowaniu – pełna treść.
+  - ◐ M1.4 Awatar z systemowego wyboru zdjęć: błąd nie powtórzył się w tej budowie (ten sam PNG z przeglądu
+    i drugi, 16-bitowe, przez wybór zdjęć – kadrowanie i „Ustaw jako awatar” działają); przyczyny nie ustalono
+    (logi przeglądu z tej chwili się nie zachowały, możliwy związek z wcześniejszym odtworzeniem aktywności –
+    M1.2). Edytor wczytuje teraz zdjęcie drugą drogą, gdy dekodowanie pliku zawiedzie (bajty wprost jak przy
+    wysyłaniu w rozmowie, typ z treści, `<img>`), i odróżnia plik nieczytelny od nie-obrazka. ☐ Sprawdzenie
+    na telefonie.
+- ✅ **Domyślne ustawienia** (2026-12-17): współczesne wiadomości domyślnie włączone (`chat.read_markers`,
+  `corrections`, `replies`, `reactions`, `retraction`; zapisane wcześniej wartości zostają); treść na zablokowanym
+  ekranie – opcja z M1.3 (domyślnie wł.); wariant emotek – „Wstawiaj do wiadomości” (Ustawienia → Emotikony,
+  `emoticons.insert`: automatycznie – na telefonie znak emoji, na komputerze kod; kod; znak), testy
+  `modern_messages_default_on`, `emoticon_insert_variant`.
+- ✅ **M2 – szybkie poprawki okien komputerowych** (2026-12-17, tylko nowy interfejs `touch-modern`; z
+  `PLAN-MOBILNY.md`, przed przepisaniem R0–R7): menu, arkusze i okna pytań nieprzezroczyste (skórki dawały menu
+  tło `rgba`), „Zamknij” dublujące „‹” ukryte (`view-close`), stopki zawijane z przyciskami ≥ 44 px, okna pytań
+  przewijane z polami i przyciskami ≥ 44 px, Dodatki (Skórki/Emotikony/Dźwięki) jak Wtyczki – lista na całą
+  szerokość, przyciski pod nią, lista wtyczek wyższa, Dostosuj swoje awatary w jednej kolumnie, Dźwięki – „Graj”
+  bez łamania, pola ustawień ≥ 44 px, Usługi/Transporty/Ad-Hoc – narzędzia w jednym przewijanym rzędzie i adres
+  na całą szerokość, napis dolnego paska z wielokropkiem przy dużej czcionce. Import i eksport – zakładki
+  poprawione wszędzie (kolizja `#tabs` z paskiem widoków). Scenariusz zrzutów `telefon-okna`. Sprawdzone na
+  emulatorze (Android 16, kopia `pl.hejka.im.test`, serwer testowy): kreator konta, arkusz menu, Dodatki,
+  Transfery (przy okazji „▾” przy „Usuń zakończone” ściśnięte do 15 px – teraz 44 px), Awatary, Import i eksport,
+  Sortowanie, Dźwięki, Proxy, Przeglądarka usług; czcionka 130 % – „Powiadomienia” mieszczą się, 150 % –
+  „Powiadomi…”. ☐ Sprawdzenie na telefonie ARM.
+- ✅ **R0 – fundament** (2026-12-17, tylko nowy interfejs `touch-modern`): komponenty `app/ui/mobile.js` +
+  `mobile.css` (`Hejka.m`): K0 pasek widoku w oknie (`view`, „‹”, tytuł, do 2 akcji, „⋮”, szukanie na żądanie;
+  okno główne chowa wtedy swój pasek – `ownBar`), K1 poziomy (`push/pop`; Wstecz systemu, „‹” i Esc: arkusz →
+  szukanie → poziom → okno), K2 lista (`list`, wiersze 56–72 px, „⋮”/przytrzymanie = arkusz akcji), K3 akcja główna
+  (`primary`), K5 arkusz pytania (`ask`/`confirm` na wspólnym `Hejka.askForm`, pole `choices`), K10 krótki
+  komunikat z „Cofnij” (`snackbar`); zmienne skórki `--hk-m-*` i części `.m-*` dopisane do kontraktu (wersja 1,
+  `docs/DODATKI.md`). Okna próbne: Lista zablokowanych (K0/K1/K2/K3/K5/K10 – kilka kont jako poziom, zmiany od razu
+  na serwerze z „Cofnij”) i Zmień opis (K5 – zapamiętane opisy do dotknięcia). Scenariusz zrzutów `telefon-widoki`
+  (pusta lista, arkusz „Zablokuj”, lista z komunikatem, arkusz akcji, odblokowanie, Zmień opis, dwa konta: poziom
+  i Wstecz do kont); komputer bez zmian – scenariusz `zablokowani`. Sprawdzone na emulatorze (Android 16, kopia
+  `pl.hejka.im.test`, serwer testowy, dwa konta): pasek okna głównego ukryty, poziom konta, „Zablokuj…” z arkuszem
+  i klawiaturą, „⋮” → „Odblokuj”, komunikat, Wstecz systemu i „‹” cofają poziom, na dnie zamykają widok (proces
+  żyje); Zmień opis z klawiaturą nad arkuszem, Wstecz – najpierw klawiatura, potem arkusz. ☐ Przegląd okien „?”
+  z `PLAN-PRZEPISANIA.md` § 4 (Certyfikat, Zadania, Ulubione, Wygląd, Rejestracja, okna wtyczek) – przy R1/R5;
+  ☐ telefon ARM.
+- ✅ **R1 – pytania i formularze** (2026-12-17, tylko nowy interfejs `touch-modern`): nowe komponenty w `mobile.js` –
+  K4 formularz na cały ekran (`Hejka.m.form`, te same opcje co `ask`, wykonanie w pasku, błąd nad polami), K6 wybór
+  kontaktu (`Hejka.m.pickContact` – pole „Szukaj albo wpisz adres”, ostatnie rozmowy, wszyscy z listy także
+  rozłączeni – `roster_view` z `all`, wpisany adres jako wiersz, żetony kont; `typedAddress` – login sieci z wtyczki
+  dostaje domenę konta), warstwa na cały ekran (`layer`, Wstecz okna głównego zamyka ją przed widokami), K8 kreator
+  krokowy (`forms.js` – okno na cały ekran, „‹” = krok wstecz, pasek postępu, „Dalej” u dołu), wiersz wyłączony
+  i nagłówek sekcji w K2. Okna: wszystkie pytania programu (`Hejka.ask`/`confirm`) jako arkusz K5 (`mobile.css`
+  w każdym oknie; Wstecz przy oknie dialogowym = Esc okna); Dodaj kontakt – K4 z rozmówcami spoza listy z ostatnich
+  rozmów; Nowa rozmowa / Wyślij wiadomość do, Udostępnij do…, Zaproś do pokoju (też konferencja sieci z wtyczki) –
+  K6 (zaproszenie z wiadomością w arkuszu i komunikatem); Dodaj konto i rejestracja na serwerze – K8; Forma
+  doręczenia – podgląd, plik, formy jako wiersze z opisem (wyłączone wyszarzone), Wstecz = Anuluj; okno wtyczki –
+  K0 + K4, przyciski na całą szerokość, domyślny jak akcja główna, Wstecz = Anuluj. Zaległości R0: (a) klawiatura
+  w arkuszu widoku-ramki – nie powtórzyła się (emulator: dotknięcie i fokus z kodu w ramce Listy zablokowanych
+  pokazują klawiaturę; arkusz nad nią), bez zmian w `MainActivity`; (b) konta sieci z wtyczek jako „<sieć> <login>”
+  (`Hejka.accountName`) na listach kont, w wyborach konta, w „Powiadomieniach” i w oknie wtyczki. Test granicy
+  danych: `typed_addresses_are_checked` (adres wpisany ręcznie idzie do `chat_open`/`contact_add`/`room_invite`/
+  `share_deliver`). Zrzuty: `telefon-widoki` (v10–v17: wybór kontaktu, zły i dobry adres, Dodaj kontakt z błędem,
+  kreator – wybór, logowanie, Wstecz), komputer bez zmian – `konto`, `zablokowani`, `pliki`, `siec-wtyczki`; okno
+  wtyczki w trybie telefonu – jednorazowym przebiegiem `siec-wtyczki` z telefonem. Sprawdzone na emulatorze
+  (Android 16, kopia `pl.hejka.im.test`, serwer testowy): Nowa rozmowa z klawiaturą, adres wpisany → rozmowa;
+  Dodaj kontakt – błąd, Wstecz (klawiatura, potem formularz); kreator – krok, Wstecz do wyboru, Wstecz zamyka;
+  Forma doręczenia z obrazkiem → „Plik”; zaproszenie do pokoju „Ogólny” (wybór, wiadomość, komunikat); „Udostępnij
+  do Hejki” (tekst w polu rozmowy). ☐ Okna z formularzami serwera (`forms.js` – konfiguracja pokoju, Wyszukaj,
+  Ad-Hoc, Transporty) – przy R2/R3/R5; ☐ telefon ARM.
+- ◐ **R2 – listy z akcjami** (2026-12-17, tylko nowy interfejs `touch-modern`): K7 lista przestawiana
+  (`Hejka.m.reorder` – uchwyt „≡” z przeciąganiem, „Wyżej/Niżej” w „⋮”, Alt+↑/↓); K2 – wiersz z paskiem postępu
+  (`extra`), z błędem (`m-row-error`), zawijany (`m-row-wrap`), przełącznik wyłączony; komunikat po zamknięciu
+  okna w oknie głównym (`snackbarAfterClose`, wiadomość `snack`); formularz K4 także w oknach z układem telefonu.
+  Okna: Dodatki (Rodzaje → lista z przełącznikiem wtyczki i „⋮” Szczegóły/Usuń → strona dodatku, „Zainstaluj
+  z pliku…” jako K3, strona wtyczki z polecenia „open”), Instalator (opis na cały ekran, uprawnienia jako lista,
+  przełącznik „Włącz po instalacji”, K3 „Zainstaluj”, K10 w oknie głównym), Moje awatary (K2 z awatarami, „⋮”
+  Zmień/Usuń, K3 „Ustaw awatar…”), Transfery (postęp w wierszu, „⋮” Uruchom/Otwórz lokalizację/Usuń|Przerwij,
+  akcje w K0), Źródła powiadomień (K1 lista → strona źródła, Edytuj/Usuń/Odśwież w K0, K3 „Dodaj źródło…” z
+  arkuszem rodzaju, edytory K4), Sortowanie (warstwa z dwiema listami K7, zapis od razu, „Dodaj grupę…”).
+  Komputer bez zmian (napisy pytań też). Zrzuty: `telefon-widoki` v20–v35 (Dodatki – rodzaje, skórki, strona;
+  Transfery; Awatary; Sortowanie z arkuszem i przeciągnięciem – zapis sprawdzany w `settings.json`; Źródła –
+  pusta lista, arkusz rodzaju, formularz, lista, strona; Instalator wtyczki z uprawnieniami – instalacja
+  sprawdzana; Wtyczki – przełącznik w wierszu wyłącza wtyczkę, sprawdzane w `plugins.json`); komputer –
+  `pliki`, `dodatki`. Lista zablokowanych – już na K0/K2 (R0). ✅ Wyszukaj kontakty (2026-12-17): formularz katalogu z K3 „Szukaj”, wyniki
+  poziom wyżej jako K2 – dotknięcie dodaje kontakt (zrzuty x13–x14); ☐ Emulator (dodatek
+  GG/Discord instalowany i wyłączany, przeciąganie „≡” palcem); ☐ telefon ARM.
+- ◐ **R3 – nawigacja wielopoziomowa** (2026-12-17, tylko `touch-modern`): Ustawienia – pulpit kategorii jako
+  lista K2, strona poziom wyżej (Wstecz wraca do pulpitu, odnośniki „Dodatki…” ze strony też jako poziom), zmiany
+  opcji zapisują się od razu (bez OK/Zastosuj; zaległy zapis przed zamknięciem), strony tylko komputerowe (Skróty
+  klawiaturowe, Powiązania) ukryte; Konta – dotychczasowa strona w poziomie. Archiwum – rozmówcy (K2) → rozmowa
+  dnia (data w nagłówku) z „Wybierz dzień” w pasku (arkusz dat) i „⋮” Usuń; otwarcie archiwum kontaktu od razu na
+  jego rozmowie. Zrzuty: `telefon-narzedzia` x01–x04a, x20–x22 (zapis opcji od razu sprawdzany w `settings.json`,
+  Wstecz ze strony i z rozmowy nie zamyka okna). ✅ Poprawka 2026-12-19: zapis od razu obejmuje też zmiany spoza
+  pól `data-setting` (lista skórek, wygląd systemowy, emotikony, dźwięki zdarzeń, urządzenia) – wybrana skórka
+  na telefonie nie zmieniała się; po zapisie listy rysowane od nowa (wiersze pamiętały porzucony szkic, więc
+  dotknięcie innej skórki ginęło – także na komputerze po „Zastosuj”); sprawdzane zrzutem x04a. ☐ Archiwum jako jedna przewijana historia z nagłówkami dat
+  (decyzja P8 – teraz dzień po dniu); ☐ emulator.
+- ◐ **R4 – profil:** wizytówka na cały ekran (zakładki jako sekcje, wybór konta przy własnej, „Zapisz” tylko
+  przy własnej i „Pobierz dane z serwera” w K0); edytor awatara – pasek widoku z „Ustaw jako awatar” nad
+  dotychczasową treścią. Zrzut x05. ☐ kadrowanie gestem (szczypanie); ☐ emulator.
+- ◐ **R5 – narzędzia:** `Hejka.m.adopt` – pasek widoku nad dotychczasową treścią okna (kolumna, stopka zawijana,
+  bez „Zamknij”): certyfikat („‹” = Anuluj), Zadania, Konsola XML („Wyczyść” w K0), Usługi („Odśwież” w K0),
+  Ad-Hoc. Zrzuty x10–x12. ☐ import/eksport, ulubione, wygląd, Transporty; ☐ emulator.
+- ◐ **R6 – „Czaty”: Moje | Przeglądaj** (2026-12-17, tylko `touch-modern`): przełącznik nad widokiem „Czaty”.
+  „Moje” – pokoje, w których jesteś (`room_list_info.rooms`: konto, adres, nazwa), i ostatnie rozmowy
+  (`recent_list`, bez pokoi z pierwszej sekcji) jako listy K2: dotknięcie otwiera (`recent_open`), „⋮” – Opuść
+  pokój / Usuń z ostatnich; pusta lista z akcją „Przeglądaj pokoje”. „Przeglądaj” – dotychczasowa lista pokoi
+  serwera i sieci dodatków bez zmian (wczytywana dopiero po wejściu w zakładkę). Ostatnia zakładka pamiętana do
+  końca działania programu. Zrzuty: `telefon-narzedzia` x30–x35 (rozmowa, usunięcie z ostatnich, pusta lista,
+  Przeglądaj, dołączenie do pokoju, pokój w „Moje”, Opuść pokój). ☐ emulator; ☐ telefon ARM.
+- ✅ **M3 – rozmowa** (2026-12-17, przed R0 na prośbę użytkownika; tylko nowy interfejs `touch-modern`, poza
+  nazwą pokoju). Sprawdzone na emulatorze (Android 16, kopia `pl.hejka.im.test`, serwer testowy): rozmowa
+  z listy bez klawiatury, gest „Napisz” z klawiaturą, „☰” i brak zakładek przy jednej rozmowie, zakładki przy
+  dwóch, napis pustej rozmowy, emotki nad polem, błąd wysyłki z „Ponów” (wysłane po udostępnieniu serwera plików),
+  pasek nagrywania (Anuluj, Odsłuchaj, Wyślij), pokój „Ogólny” z serwera, krótki pasek komunikatu, ciemne pasy
+  pod paskami systemu; poziomo z klawiaturą i bez. ☐ Telefon ARM.
+  - ✅ M3.1 Bez samoczynnej klawiatury: pole dostaje fokus tylko po „Napisz” (polecenie, gest w prawo, „Nowa
+    rozmowa” – znacznik `__hejkaWriteAt` okna głównego, ważny 5 s, kasowany po udanym fokusie, bo wczytana
+    zawczasu ramka bywa jeszcze ukryta) albo dotknięciu pola; nie przy dotknięciu wiersza, powiadomieniu ani
+    zmianie zakładki. Osobne okno rozmowy (komputer, test telefonu na komputerze) – jak dotąd.
+  - ✖ M3.2 „Wyślij” w starym interfejsie – nie (decyzja P1: zmiany tylko w nowym; tam „Wyślij” już jest).
+  - ✅ M3.3 Wysyłane pliki w rozmowie: dymek z postępem, a po błędzie – „Nie wysłano: …” z „Ponów” i „Usuń”.
+    Nieudana wysyłka przez serwer plików zachowuje plik tymczasowy (`Transfer.retry`) do ponowienia
+    (`transfer_retry`), usunięcia wpisu albo następnego uruchomienia; test `failed_server_uploads_keep_file_for_retry`.
+    Komunikaty okna głównego także jako krótki pasek na dole ekranu (4 s, nad widokami); wpis w „Powiadomieniach”
+    zostaje.
+  - ✅ M3.4 „☰” w nagłówku rozmowy zawsze (także przy jednej rozmowie) – odpowiednik gestu od krawędzi.
+  - ✅ M3.5 Jedna rozmowa – bez paska zakładek (Znajdź / Zamknij zakładkę w „⋯”), bez stopki z godziną. Poziomo:
+    363 px z przeglądu to ekran bez klawiatury (stary interfejs z zakładkami i stopką) – w nowym mieści wiadomości,
+    pole i narzędzia; z klawiaturą zostaje ok. 126 px i działa dotychczasowy układ niski (< 320 px) – próg bez
+    zmian (emulator, 2026-12-17).
+  - ✅ M3.6 Emotki: panel nad polem pisania (nie na nim), zostaje otwarty po wyborze (kilka emotek, bez
+    klawiatury), zestawy i komórki ≥ 44 px; znak emoji zamiast kodu – opcja „Wstawiaj do wiadomości” (wcześniej).
+  - ✅ M3.7 Wiadomość głosowa: pasek nagrywania nad polem – migająca kropka, czas, „Anuluj”, „Odsłuchaj”,
+    „Wyślij” (od razu); odsłuch – odtwarzacz i „Wyślij/Usuń” ≥ 44 px; pole pisania zostaje widoczne. Poprawka
+    (zgłoszenie 2026-12-17, wszędzie): odsłuch nie grał (`blob:` poza CSP), falka się nie rysowała (atrybut `style`
+    i `fetch(data:)` poza CSP), głosówka XMPP była kartą pliku `.m4a` – teraz odtwarzacz z falką także dla
+    odnośników z serwera plików (`audio_preview`) i przy odsłuchu przed wysłaniem; w wąskim dymku falka bez
+    nachodzenia na czas, „Pobierz” na telefonie jako ⤓. Sprawdzone na emulatorze (nagranie `.wav` z tonem i `.m4a`
+    z mikrofonu – fala, odtwarzanie, odsłuch) i zrzutem 84h2 (nagranie sieci z dodatku).
+  - ✅ M3.8 Pusta rozmowa – „Napisz pierwszą wiadomość.” (pokój – „Brak wiadomości w tym pokoju.”); nagłówek
+    pokoju (wszędzie): nazwa z ulubionych albo z serwera (disco#info, tożsamość „conference”) zamiast „#adres”.
+    Poprawka 2026-12-17: funkcja nagłówka miała tę samą nazwę co tytuł okna pokoju (`roomTitle`) i go
+    zastąpiła (okno „#k1” zamiast „Konferencja …” – scenariusz `siec-wtyczki`); teraz `roomHeadName`.
+  - ✅ M3.9 Pasy pod paskiem stanu i nawigacji w kolorze góry i dołu widoku, ikony jasne/ciemne według tła
+    (`system_bars`, `MainActivity.setBarColors`; test `bar_colors_only_hex_rgb`); bez nowego interfejsu – motyw.
+- ☐ **R7 – sprzątanie:** reguły `.mobile` z plików okien do `mobile.css`, skórki przykładowe na telefonie, test
+  na telefonie ARM.
+- **Kolejność:** M1 → domyślne ustawienia → R0 → R1 → R2 → R3 → R4 → R5 → R6 → R7; M3 równolegle po R0. Po każdym
+  etapie zrzuty zmienionych okien i test na emulatorze (`-gpu host`, kopia `pl.hejka.im.test`, serwer testowy).
