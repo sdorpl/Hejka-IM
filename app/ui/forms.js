@@ -48,7 +48,7 @@ const HejkaForms = (() => {
         ? html`<span class="desc"> – ${f.desc}</span>` : nothing}</label>`;
     }
     // Obrazek do przepisania (CAPTCHA, XEP-0158) – rodzaj i base64 sprawdzone w programie.
-    return html`<label class="field">${label}${f.media ? html`<img class="captcha" alt="Obrazek do przepisania"
+    return html`<label class="field">${label}${f.media ? html`<img class="captcha" alt=${tr("Obrazek do przepisania")}
       src=${`data:${f.media.mime};base64,${f.media.data}`}>` : nothing}${control(f, i)}${f.desc
       ? html`<span class="desc">${f.desc}</span>` : nothing}</label>`;
   }
@@ -82,16 +82,16 @@ const HejkaForms = (() => {
     Lit.render(text ? html`<p class="wait">${text}</p>` : nothing, box);
   }
 
-  const TLS_OPTIONS = [["start_tls", "STARTTLS (zalecane)"], ["direct", "TLS od początku (port 5223)"],
-    ["none", "Bez szyfrowania (tylko serwer na tym komputerze)"]];
-  const SIGNUP = { in_app: "w programie", in_app_captcha: "w programie, z obrazkiem do przepisania",
-    web: "na stronie WWW serwera" };
+  const TLS_OPTIONS = [["start_tls", tr("STARTTLS (zalecane)")], ["direct", tr("TLS od początku (port 5223)")],
+    ["none", tr("Bez szyfrowania (tylko serwer na tym komputerze)")]];
+  const SIGNUP = { in_app: tr("w programie"), in_app_captcha: tr("w programie, z obrazkiem do przepisania"),
+    web: tr("na stronie WWW serwera") };
 
   /** Port z pola (puste – null); zły – wyjątek z komunikatem. */
   function portOf(text) {
     if (!text.trim()) return null;
     const port = Number(text);
-    if (!Number.isInteger(port) || port < 1 || port > 65535) throw "Port musi być liczbą od 1 do 65535";
+    if (!Number.isInteger(port) || port < 1 || port > 65535) throw tr("Port musi być liczbą od 1 do 65535");
     return port;
   }
 
@@ -105,23 +105,23 @@ const HejkaForms = (() => {
       const show = input.type === "password";
       input.type = show ? "text" : "password";
       eye.setAttribute("aria-pressed", String(show));
-      eye.title = show ? "Ukryj hasło" : "Pokaż hasło";
+      eye.title = show ? tr("Ukryj hasło") : tr("Pokaż hasło");
     };
-    return field("Hasło", html`<span class="pass"><input type="password" name="password" maxlength="1024"
-      autocomplete="new-password"><button type="button" class="eye" title="Pokaż hasło" aria-pressed="false" @click=${toggle}>👁</button></span>`);
+    return field(tr("Hasło"), html`<span class="pass"><input type="password" name="password" maxlength="1024"
+      autocomplete="new-password"><button type="button" class="eye" title=${tr("Pokaż hasło")} aria-pressed="false" @click=${toggle}>👁</button></span>`);
   }
 
   /** Ustawienia połączenia (zwinięte): szyfrowanie, adres serwera, port – i dla Jabbera zasób i priorytet. */
-  const connectionView = (jabber) => html`<details class="advanced"><summary>Ustawienia połączenia</summary>
-    ${jabber ? field("Szyfrowanie", html`<select name="tls">${TLS_OPTIONS.map(([v, l]) => html`<option value=${v}>${l}</option>`)}</select>`) : nothing}
-    ${field("Adres serwera (gdy inny niż nazwa)", html`<input type="text" name="host" maxlength="253" placeholder="puste – z DNS" autocomplete="off">`)}
-    ${field("Port", html`<input type="text" name="port" maxlength="5" inputmode="numeric" autocomplete="off"
-      placeholder=${jabber ? "puste – 5222" : "puste – domyślny sieci"}>`)}
-    ${jabber ? field("Zasób", html`<input type="text" name="resource" maxlength="1023" value="Hejka" autocomplete="off">`) : nothing}
-    ${jabber ? field("Priorytet (−128…127)", html`<input type="text" name="priority" maxlength="4" value="0" inputmode="numeric" autocomplete="off">`) : nothing}
+  const connectionView = (jabber) => html`<details class="advanced"><summary>${tr("Ustawienia połączenia")}</summary>
+    ${jabber ? field(tr("Szyfrowanie"), html`<select name="tls">${TLS_OPTIONS.map(([v, l]) => html`<option value=${v}>${l}</option>`)}</select>`) : nothing}
+    ${field(tr("Adres serwera (gdy inny niż nazwa)"), html`<input type="text" name="host" maxlength="253" placeholder=${tr("puste – z DNS")} autocomplete="off">`)}
+    ${field(tr("Port"), html`<input type="text" name="port" maxlength="5" inputmode="numeric" autocomplete="off"
+      placeholder=${jabber ? tr("puste – 5222") : tr("puste – domyślny sieci")}>`)}
+    ${jabber ? field(tr("Zasób"), html`<input type="text" name="resource" maxlength="1023" value="Hejka" autocomplete="off">`) : nothing}
+    ${jabber ? field(tr("Priorytet (−128…127)"), html`<input type="text" name="priority" maxlength="4" value="0" inputmode="numeric" autocomplete="off">`) : nothing}
   </details>`;
 
-  const autoView = html`<label class="check"><input type="checkbox" name="auto" checked> Łącz przy starcie</label>`;
+  const autoView = html`<label class="check"><input type="checkbox" name="auto" checked> ${tr("Łącz przy starcie")}</label>`;
 
   /**
    * Kreator na telefonie (nowy interfejs, K8): okno na cały ekran z paskiem („‹” – `onBack`, tytuł) i paskiem
@@ -131,9 +131,9 @@ const HejkaForms = (() => {
     if (!phone) return html`<h1>${title}</h1>`;
     const p = Math.round(Math.max(0, Math.min(1, part)) * 100);
     // Szerokość przez właściwość – CSP nie dopuszcza atrybutu style.
-    return html`<header class="m-bar"><button type="button" class="m-bar-back" aria-label="Wstecz" title="Wstecz" @click=${onBack}>‹</button><h1
+    return html`<header class="m-bar"><button type="button" class="m-bar-back" aria-label=${tr("Wstecz")} title=${tr("Wstecz")} @click=${onBack}>‹</button><h1
       class="m-bar-title">${title}</h1></header>
-      <div class="m-progress" role="progressbar" aria-label="Postęp" aria-valuenow=${p}><span class="m-progress-fill"
+      <div class="m-progress" role="progressbar" aria-label=${tr("Postęp")} aria-valuenow=${p}><span class="m-progress-fill"
         ${Lit.ref((el) => { if (el) el.style.width = `${p}%`; })}></span></div>`;
   }
 
@@ -160,7 +160,7 @@ const HejkaForms = (() => {
       const phone = Hejka.touch.modern();
       const history = [];
       /** Bieżący krok; `no` – kolejny numer (krok otwarty ponownie zaczyna z pustymi polami). */
-      const st = { no: 0, title: "", lead: "", body: nothing, submit: null, ok: "Dalej", error: "", busy: false };
+      const st = { no: 0, title: "", lead: "", body: nothing, submit: null, ok: tr("Dalej"), error: "", busy: false };
       let done = false;
       let servers = null;
 
@@ -170,9 +170,9 @@ const HejkaForms = (() => {
         <div class="wizard-body">${keyed(st.no, st.body)}</div>
         <p class="error" role="alert">${st.error}</p>
         <div class="buttons">
-          <button type="button" class="button m-wiz-nav" ?hidden=${history.length < 2} @click=${stepBack}>Wstecz</button>
+          <button type="button" class="button m-wiz-nav" ?hidden=${history.length < 2} @click=${stepBack}>${tr("Wstecz")}</button>
           <button type="submit" class="button default" ?hidden=${!st.submit} ?disabled=${st.busy}>${st.ok}</button>
-          <button type="button" class="button m-wiz-nav" @click=${() => finish(null)}>Anuluj</button>
+          <button type="button" class="button m-wiz-nav" @click=${() => finish(null)}>${tr("Anuluj")}</button>
         </div>
       </form>`, () => (phone ? goBack() : finish(null)));
       /** Pole bieżącego kroku według nazwy. */
@@ -194,7 +194,7 @@ const HejkaForms = (() => {
         if (history.length > 1) stepBack();
         else finish(null);
       }
-      function step(name, title, lead, body, submit, ok = "Dalej") {
+      function step(name, title, lead, body, submit, ok = tr("Dalej")) {
         if (history[history.length - 1] !== name) history.push(name);
         Object.assign(st, { no: st.no + 1, title, lead: lead || "", body, submit, ok, error: "" });
         draw();
@@ -222,10 +222,10 @@ const HejkaForms = (() => {
       steps.choose = () => {
         const card = (icon, t, d, go) => html`<button type="button" class="choice" @click=${go}><span class="choice-icon"
           aria-hidden="true">${icon}</span><span class="choice-text"><b>${t}</b><span>${d}</span></span></button>`;
-        step("choose", "Dodaj konto", "Co chcesz zrobić?", html`<div class="choices">
-          ${card("🔑", "Mam już konto Jabber (XMPP)", "Zaloguj się adresem nazwa@serwer i hasłem.", () => steps.login())}
-          ${card("✨", "Załóż nowe konto Jabber", "Wybierz serwer z listy – konto powstanie od razu w programie.", () => steps.servers())}
-          ${nets.map((p) => card("🌐", `Konto ${p.name}`, `Sieć z dodatku ${p.name}.`, () => steps.net(p)))}
+        step("choose", tr("Dodaj konto"), tr("Co chcesz zrobić?"), html`<div class="choices">
+          ${card("🔑", tr("Mam już konto Jabber (XMPP)"), tr("Zaloguj się adresem nazwa@serwer i hasłem."), () => steps.login())}
+          ${card("✨", tr("Załóż nowe konto Jabber"), tr("Wybierz serwer z listy – konto powstanie od razu w programie."), () => steps.servers())}
+          ${nets.map((p) => card("🌐", tr("Konto {name}", { name: p.name }), tr("Sieć z dodatku {name}.", { name: p.name }), () => steps.net(p)))}
         </div>`, null);
       };
 
@@ -246,16 +246,16 @@ const HejkaForms = (() => {
           const list = user ? await serverList() : [];
           if (domains.value) Lit.render(list.map((s) => html`<option value=${`${user}@${s.domain}`}></option>`), domains.value);
         };
-        step("login", "Konto Jabber (XMPP)", text || "Podaj adres konta i hasło.", html`
-          ${field("Identyfikator (JID)", html`<input type="text" name="jid" maxlength="3071" placeholder="nazwa@serwer.pl"
+        step("login", tr("Konto Jabber (XMPP)"), text || tr("Podaj adres konta i hasło."), html`
+          ${field(tr("Identyfikator (JID)"), html`<input type="text" name="jid" maxlength="3071" placeholder=${tr("nazwa@serwer.pl")}
             autocomplete="username" list="wizard-domains" .value=${jid} @input=${suggest}>`)}
           <datalist id="wizard-domains" ${Lit.ref(domains)}></datalist>
           ${passwordView()}${autoView}${connectionView(true)}`, async () => {
           const priority = Number(valueOf("priority") || 0);
-          if (!Number.isInteger(priority) || priority < -128 || priority > 127) throw "Priorytet musi być liczbą od −128 do 127";
+          if (!Number.isInteger(priority) || priority < -128 || priority > 127) throw tr("Priorytet musi być liczbą od −128 do 127");
           await addAccount({ jid: valueOf("jid").trim(), resource: valueOf("resource"), priority,
             host: valueOf("host").trim() || null, port: portOf(valueOf("port")), tls: valueOf("tls"), auto_connect: input("auto").checked });
-        }, "Dodaj konto");
+        }, tr("Dodaj konto"));
       };
 
       // 2b. Nowe konto Jabber – wybór serwera.
@@ -266,7 +266,7 @@ const HejkaForms = (() => {
         const row = (s) => html`<label class="server" data-search=${`${s.domain} ${s.about}`.toLowerCase()}><input type="radio"
           name="server" value=${s.domain} ?checked=${s === list[0]}><span class="server-text"><b>${s.domain}</b><span
           class="country">${s.country.toUpperCase()}</span><span class="about">${s.about}</span><span
-          class=${`signup ${s.signup}`}>Konto: ${SIGNUP[s.signup]}</span></span></label>`;
+          class=${`signup ${s.signup}`}>${tr("Konto: {signup}", { signup: SIGNUP[s.signup] })}</span></span></label>`;
         // Szukajka zawęża listę; wpisana nazwa spoza listy staje się „Innym serwerem”.
         const search = (ev) => {
           const q = ev.currentTarget.value.trim().toLowerCase();
@@ -281,25 +281,25 @@ const HejkaForms = (() => {
             visible[0].querySelector("input").checked = true;
           }
         };
-        step("servers", "Nowe konto Jabber", "Wybierz serwer – adres konta będzie wyglądał jak nazwa@serwer. Serwery z listy sprawdzono 13 grudnia 2026.",
-          html`<input type="search" placeholder="Szukaj serwera…" autocomplete="off" class="server-filter" @input=${search}>
+        step("servers", tr("Nowe konto Jabber"), tr("Wybierz serwer – adres konta będzie wyglądał jak nazwa@serwer. Serwery z listy sprawdzono 13 grudnia 2026."),
+          html`<input type="search" placeholder=${tr("Szukaj serwera…")} autocomplete="off" class="server-filter" @input=${search}>
           <div class="server-list" role="radiogroup">
-            <div class="server-group">Polskie serwery</div>${list.filter((s) => s.polish).map(row)}
-            <div class="server-group">Popularne serwery</div>${list.filter((s) => !s.polish).map(row)}
-            <div class="server-group">Inny serwer</div>
+            <div class="server-group">${tr("Polskie serwery")}</div>${list.filter((s) => s.polish).map(row)}
+            <div class="server-group">${tr("Popularne serwery")}</div>${list.filter((s) => !s.polish).map(row)}
+            <div class="server-group">${tr("Inny serwer")}</div>
             <label class="server other"><input type="radio" name="server" value=""><input type="text" name="other" maxlength="253"
-              placeholder="np. serwer.pl" autocomplete="off" @focus=${() => { other().querySelector("[type=radio]").checked = true; }}></label>
+              placeholder=${tr("np. serwer.pl")} autocomplete="off" @focus=${() => { other().querySelector("[type=radio]").checked = true; }}></label>
           </div>${connectionView(true)}`, async () => {
             const picked = dlg.querySelector("input[name=server]:checked");
             const domain = (picked && picked.value) || valueOf("other").trim().toLowerCase();
-            if (!domain) throw "Wybierz serwer z listy albo wpisz jego nazwę";
+            if (!domain) throw tr("Wybierz serwer z listy albo wpisz jego nazwę");
             const known = list.find((s) => s.domain === domain);
             if (known && known.signup === "web") {
               await invoke("open_url", { url: known.web });
-              return steps.login(`@${domain}`, `Załóż konto na otwartej stronie ${domain}, a potem wpisz tu jego adres i hasło.`);
+              return steps.login(`@${domain}`, tr("Załóż konto na otwartej stronie {domain}, a potem wpisz tu jego adres i hasło.", { domain }));
             }
             const port = portOf(valueOf("port"));
-            st.lead = `Łączenie z ${domain}…`;
+            st.lead = tr("Łączenie z {domain}…", { domain });
             draw();
             const reg = await invoke("account_register_open", { server: domain, tls: valueOf("tls"),
               host: valueOf("host").trim() || null, port });
@@ -326,13 +326,13 @@ const HejkaForms = (() => {
           dlg.showModal();
         };
         const links = Hejka.protocolLinkFields(p, ["register", "password"]);
-        step(`net:${p.id}`, `Konto ${p.name}`, null, html`
+        step(`net:${p.id}`, tr("Konto {name}", { name: p.name }), null, html`
           ${field(p.login.label, html`<input type="text" name="jid" maxlength=${p.login.max} autocomplete="username">`)}
           ${passwordView()}${autoView}${connectionView(false)}
           ${links.length ? html`<div class="wizard-links">${links.map((l) => html`<button type="button" class="link-button"
             @click=${() => open(l)}>${l.label}</button>`)}</div>` : nothing}`,
         () => addAccount({ jid: valueOf("jid").trim(), protocol: p.id, host: valueOf("host").trim() || null,
-          port: portOf(valueOf("port")), auto_connect: input("auto").checked }), "Dodaj konto");
+          port: portOf(valueOf("port")), auto_connect: input("auto").checked }), tr("Dodaj konto"));
         steps[`net:${p.id}`] = () => steps.net(p);
       };
 
@@ -356,17 +356,17 @@ const HejkaForms = (() => {
       // Telefon (nowy interfejs): trzeci krok kreatora – na cały ekran, „‹” = Anuluj (powrót do wyboru serwera).
       const phone = Hejka.touch.modern();
       const { dlg, draw, close } = dialogOf(`ask register-dialog${phone ? " m-wizard" : ""}`, () => html`<form method="dialog" novalidate @submit=${submit}>
-        ${titleView(phone, `Nowe konto na ${server}`, () => finish(null), 1)}
+        ${titleView(phone, tr("Nowe konto na {server}", { server }), () => finish(null), 1)}
         <div class="form register-form"></div>
-        ${form.web ? html`<p class="text">Alternatywnie ten serwer pozwala na utworzenie konta przy pomocy formularza WWW. <button
-          type="button" class="link-button" @click=${() => invoke("open_url", { url: form.web }).catch(fail)}>Otwórz stronę rejestracji</button>
-          Po utworzeniu konta możesz je dodać do programu.</p>` : html`<p class="text"></p>`}
-        <label class="check"><input type="checkbox" name="connect" checked> Połącz po założeniu konta</label>
+        ${form.web ? html`<p class="text">${tr("Alternatywnie ten serwer pozwala na utworzenie konta przy pomocy formularza WWW.")} <button
+          type="button" class="link-button" @click=${() => invoke("open_url", { url: form.web }).catch(fail)}>${tr("Otwórz stronę rejestracji")}</button>
+          ${tr("Po utworzeniu konta możesz je dodać do programu.")}</p>` : html`<p class="text"></p>`}
+        <label class="check"><input type="checkbox" name="connect" checked> ${tr("Połącz po założeniu konta")}</label>
         <p class="error" role="alert">${error}</p>
         <div class="buttons">
-          <button type="submit" class="button">Zarejestruj</button>
-          <button type="button" class="button" ?hidden=${!form.captcha} @click=${refresh}>Nowy obrazek</button>
-          <button type="button" class="button m-wiz-nav" @click=${() => finish(null)}>Anuluj</button>
+          <button type="submit" class="button">${tr("Zarejestruj")}</button>
+          <button type="button" class="button" ?hidden=${!form.captcha} @click=${refresh}>${tr("Nowy obrazek")}</button>
+          <button type="button" class="button m-wiz-nav" @click=${() => finish(null)}>${tr("Anuluj")}</button>
         </div>
       </form>`, () => finish(null));
       let done = false;
@@ -384,7 +384,7 @@ const HejkaForms = (() => {
       function show(f) {
         form = f;
         draw();
-        reader = render(dlg.querySelector(".register-form"), f.form, "Serwer nie podał pól formularza.");
+        reader = render(dlg.querySelector(".register-form"), f.form, tr("Serwer nie podał pól formularza."));
         const input = reader.first();
         if (input && !phone) input.focus();
       }
@@ -394,11 +394,11 @@ const HejkaForms = (() => {
       async function submit(ev) {
         ev.preventDefault();
         if (!form.form.fields.length) return;
-        fail("Trwa rejestracja…");
+        fail(tr("Trwa rejestracja…"));
         try {
           const r = await invoke("account_register_submit", { answer: reader.read(), connect: dlg.querySelector("[name=connect]").checked });
           if (r.account !== null && r.account !== undefined) {
-            Hejka.notice(`Konto ${r.jid} zostało założone i dodane do programu.`);
+            Hejka.notice(tr("Konto {jid} zostało założone i dodane do programu.", { jid: r.jid }));
             return finish(r.account);
           }
           fail(r.failure.reason);

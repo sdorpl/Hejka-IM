@@ -9,40 +9,40 @@ const HejkaReactions = (() => {
   const DEFAULTS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
   // Grupy emoji z polskimi słowami do wyszukiwania.
   const GROUPS = [
-    ["Buźki", [
-      ["😀", "uśmiech radość"], ["😃", "uśmiech"], ["😄", "śmiech"], ["😁", "szeroki uśmiech"], ["😆", "śmiech xd"],
-      ["😅", "pot ulga"], ["🤣", "turlam się śmiech"], ["😂", "łzy śmiech"], ["🙂", "uśmiech lekki"], ["🙃", "do góry nogami"],
-      ["😉", "oczko"], ["😊", "zadowolony rumieniec"], ["😇", "aniołek"], ["🥰", "zakochany serduszka"], ["😍", "serca oczy"],
-      ["🤩", "gwiazdy zachwyt"], ["😘", "buziak całus"], ["😋", "pyszne"], ["😛", "język"], ["😜", "język oczko"],
-      ["🤪", "szalony"], ["🤔", "myśli hmm"], ["🤨", "brew podejrzliwy"], ["😐", "obojętny"], ["😑", "bez wyrazu"],
-      ["😶", "bez słów"], ["🙄", "przewraca oczami"], ["😏", "uśmieszek"], ["😬", "grymas"], ["🤥", "kłamca"],
-      ["😌", "ulga"], ["😔", "zamyślony smutny"], ["😪", "senny"], ["😴", "śpi"], ["😷", "maseczka chory"],
-      ["🤢", "mdłości"], ["🤮", "wymioty"], ["🥵", "gorąco"], ["🥶", "zimno"], ["🤯", "wybuch głowy szok"],
-      ["🥳", "impreza"], ["😎", "okulary fajny"], ["🤓", "kujon"], ["😕", "zmieszany"], ["😟", "zmartwiony"],
-      ["😮", "wow zdziwiony"], ["😲", "zdumiony"], ["🥺", "proszę błagam"], ["😢", "płacz łza smutny"], ["😭", "płacz"],
-      ["😱", "krzyk strach"], ["😤", "złość para"], ["😡", "zły wściekły"], ["🤬", "przekleństwa"], ["💀", "czaszka umarłem"],
-      ["💩", "kupa"], ["🤡", "klaun"], ["👻", "duch"], ["👽", "kosmita"], ["🤖", "robot"],
+    [tr("Buźki"), [
+      ["😀", tr("uśmiech radość")], ["😃", tr("uśmiech")], ["😄", tr("śmiech")], ["😁", tr("szeroki uśmiech")], ["😆", tr("śmiech xd")],
+      ["😅", tr("pot ulga")], ["🤣", tr("turlam się śmiech")], ["😂", tr("łzy śmiech")], ["🙂", tr("uśmiech lekki")], ["🙃", tr("do góry nogami")],
+      ["😉", tr("oczko")], ["😊", tr("zadowolony rumieniec")], ["😇", tr("aniołek")], ["🥰", tr("zakochany serduszka")], ["😍", tr("serca oczy")],
+      ["🤩", tr("gwiazdy zachwyt")], ["😘", tr("buziak całus")], ["😋", tr("pyszne")], ["😛", tr("język")], ["😜", tr("język oczko")],
+      ["🤪", tr("szalony")], ["🤔", tr("myśli hmm")], ["🤨", tr("brew podejrzliwy")], ["😐", tr("obojętny")], ["😑", tr("bez wyrazu")],
+      ["😶", tr("bez słów")], ["🙄", tr("przewraca oczami")], ["😏", tr("uśmieszek")], ["😬", tr("grymas")], ["🤥", tr("kłamca")],
+      ["😌", tr("ulga")], ["😔", tr("zamyślony smutny")], ["😪", tr("senny")], ["😴", tr("śpi")], ["😷", tr("maseczka chory")],
+      ["🤢", tr("mdłości")], ["🤮", tr("wymioty")], ["🥵", tr("gorąco")], ["🥶", tr("zimno")], ["🤯", tr("wybuch głowy szok")],
+      ["🥳", tr("impreza")], ["😎", tr("okulary fajny")], ["🤓", tr("kujon")], ["😕", tr("zmieszany")], ["😟", tr("zmartwiony")],
+      ["😮", tr("wow zdziwiony")], ["😲", tr("zdumiony")], ["🥺", tr("proszę błagam")], ["😢", tr("płacz łza smutny")], ["😭", tr("płacz")],
+      ["😱", tr("krzyk strach")], ["😤", tr("złość para")], ["😡", tr("zły wściekły")], ["🤬", tr("przekleństwa")], ["💀", tr("czaszka umarłem")],
+      ["💩", tr("kupa")], ["🤡", tr("klaun")], ["👻", tr("duch")], ["👽", tr("kosmita")], ["🤖", tr("robot")],
     ]],
-    ["Gesty", [
-      ["👍", "kciuk w górę tak ok"], ["👎", "kciuk w dół nie"], ["👌", "ok"], ["✌️", "pokój"], ["🤞", "kciuki"],
-      ["🤟", "kocham"], ["🤘", "rock"], ["👏", "brawo oklaski"], ["🙌", "hurra"], ["👐", "otwarte dłonie"],
-      ["🤝", "uścisk zgoda"], ["🙏", "proszę dziękuję"], ["💪", "siła"], ["👋", "cześć machanie"], ["👆", "w górę"],
-      ["👇", "w dół"], ["👉", "w prawo"], ["👈", "w lewo"], ["🫡", "salut"], ["🤷", "nie wiem"], ["🤦", "facepalm"],
-      ["👀", "oczy patrzę"], ["👂", "ucho"], ["🧠", "mózg"],
+    [tr("Gesty"), [
+      ["👍", tr("kciuk w górę tak ok")], ["👎", tr("kciuk w dół nie")], ["👌", tr("ok")], ["✌️", tr("pokój")], ["🤞", tr("kciuki")],
+      ["🤟", tr("kocham")], ["🤘", tr("rock")], ["👏", tr("brawo oklaski")], ["🙌", tr("hurra")], ["👐", tr("otwarte dłonie")],
+      ["🤝", tr("uścisk zgoda")], ["🙏", tr("proszę dziękuję")], ["💪", tr("siła")], ["👋", tr("cześć machanie")], ["👆", tr("w górę")],
+      ["👇", tr("w dół")], ["👉", tr("w prawo")], ["👈", tr("w lewo")], ["🫡", tr("salut")], ["🤷", tr("nie wiem")], ["🤦", tr("facepalm")],
+      ["👀", tr("oczy patrzę")], ["👂", tr("ucho")], ["🧠", tr("mózg")],
     ]],
-    ["Serca i symbole", [
-      ["❤️", "serce kocham"], ["🧡", "pomarańczowe serce"], ["💛", "żółte serce"], ["💚", "zielone serce"],
-      ["💙", "niebieskie serce"], ["💜", "fioletowe serce"], ["🖤", "czarne serce"], ["🤍", "białe serce"],
-      ["💔", "złamane serce"], ["💕", "serca"], ["💯", "sto"], ["🔥", "ogień"], ["✨", "iskry"], ["⭐", "gwiazda"],
-      ["⚡", "błyskawica"], ["💥", "wybuch"], ["💤", "sen"], ["✅", "tak zrobione"], ["❌", "nie krzyżyk"],
-      ["❓", "pytanie"], ["❗", "wykrzyknik"], ["⚠️", "uwaga"], ["🆗", "ok"], ["🆒", "cool"],
+    [tr("Serca i symbole"), [
+      ["❤️", tr("serce kocham")], ["🧡", tr("pomarańczowe serce")], ["💛", tr("żółte serce")], ["💚", tr("zielone serce")],
+      ["💙", tr("niebieskie serce")], ["💜", tr("fioletowe serce")], ["🖤", tr("czarne serce")], ["🤍", tr("białe serce")],
+      ["💔", tr("złamane serce")], ["💕", tr("serca")], ["💯", tr("sto")], ["🔥", tr("ogień")], ["✨", tr("iskry")], ["⭐", tr("gwiazda")],
+      ["⚡", tr("błyskawica")], ["💥", tr("wybuch")], ["💤", tr("sen")], ["✅", tr("tak zrobione")], ["❌", tr("nie krzyżyk")],
+      ["❓", tr("pytanie")], ["❗", tr("wykrzyknik")], ["⚠️", tr("uwaga")], ["🆗", tr("ok")], ["🆒", tr("cool")],
     ]],
-    ["Inne", [
-      ["🎉", "impreza konfetti"], ["🎂", "tort urodziny"], ["🎁", "prezent"], ["🎄", "choinka święta"], ["🏆", "puchar"],
-      ["⚽", "piłka"], ["🎮", "gra"], ["🎵", "muzyka"], ["📌", "pinezka"], ["📎", "spinacz"], ["💡", "pomysł"],
-      ["💰", "pieniądze"], ["🍕", "pizza"], ["🍺", "piwo"], ["☕", "kawa"], ["🍿", "popcorn"], ["🐶", "pies"],
-      ["🐱", "kot"], ["🦄", "jednorożec"], ["🌈", "tęcza"], ["☀️", "słońce"], ["🌧️", "deszcz"], ["❄️", "śnieg"],
-      ["🚀", "rakieta"], ["🕯️", "świeczka"],
+    [tr("Inne"), [
+      ["🎉", tr("impreza konfetti")], ["🎂", tr("tort urodziny")], ["🎁", tr("prezent")], ["🎄", tr("choinka święta")], ["🏆", tr("puchar")],
+      ["⚽", tr("piłka")], ["🎮", tr("gra")], ["🎵", tr("muzyka")], ["📌", tr("pinezka")], ["📎", tr("spinacz")], ["💡", tr("pomysł")],
+      ["💰", tr("pieniądze")], ["🍕", tr("pizza")], ["🍺", tr("piwo")], ["☕", tr("kawa")], ["🍿", tr("popcorn")], ["🐶", tr("pies")],
+      ["🐱", tr("kot")], ["🦄", tr("jednorożec")], ["🌈", tr("tęcza")], ["☀️", tr("słońce")], ["🌧️", tr("deszcz")], ["❄️", tr("śnieg")],
+      ["🚀", tr("rakieta")], ["🕯️", tr("świeczka")],
     ]],
   ];
 
@@ -88,10 +88,10 @@ const HejkaReactions = (() => {
     const draw = () => {
       const q = query.trim().toLowerCase();
       const sections = q
-        ? [["Wyniki", GROUPS.flatMap(([, l]) => l).filter(([e, w]) => w.includes(q) || e === q)]]
-        : [["Często używane", frequent(18).map((r) => [r, ""])], ...GROUPS];
-      Lit.render(Lit.html`<div class="reaction-picker" role="dialog" aria-label="Dodaj reakcję">
-        <input type="search" placeholder="Znajdź reakcję albo wpisz :nazwa:" maxlength="64" .value=${query}
+        ? [[tr("Wyniki"), GROUPS.flatMap(([, l]) => l).filter(([e, w]) => w.includes(q) || e === q)]]
+        : [[tr("Często używane"), frequent(18).map((r) => [r, ""])], ...GROUPS];
+      Lit.render(Lit.html`<div class="reaction-picker" role="dialog" aria-label=${tr("Dodaj reakcję")}>
+        <input type="search" placeholder=${tr("Znajdź reakcję albo wpisz :nazwa:")} maxlength="64" .value=${query}
           @input=${(e) => { query = e.target.value; draw(); }}
           @keydown=${(e) => {
             if (e.key === "Escape") close();
@@ -103,7 +103,7 @@ const HejkaReactions = (() => {
         <div class="reaction-sections">
           ${Lit.repeat(sections.filter(([, l]) => l.length), ([t]) => t, ([t, l]) => Lit.html`
             <h4>${t}</h4><div class="reaction-grid">${l.map(([e, w]) => cell(e, w))}</div>`)}
-          ${q && !sections[0][1].length ? Lit.html`<p class="reaction-empty">Enter – wyślij „${query.trim()}” jako reakcję.</p>` : Lit.nothing}
+          ${q && !sections[0][1].length ? Lit.html`<p class="reaction-empty">${tr("Enter – wyślij „{text}” jako reakcję.", { text: query.trim() })}</p>` : Lit.nothing}
         </div></div>`, host);
     };
     draw();

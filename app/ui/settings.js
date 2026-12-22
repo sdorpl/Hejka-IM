@@ -25,8 +25,8 @@ function showPage(name) {
   else loadMedia();
   for (const p of PAGES) $(`#page-${p}`).hidden = p !== name;
   $("#back").hidden = name === "dashboard";
-  const title = name === "dashboard" ? "Ustawienia"
-    : `Ustawienia – ${$(`#page-${name} h1`).textContent}`;
+  const title = name === "dashboard" ? tr("Ustawienia")
+    : tr("Ustawienia – {page}", { page: $(`#page-${name} h1`).textContent });
   appWindow.setTitle(title).catch(() => {});
 }
 
@@ -123,7 +123,7 @@ $("#back").addEventListener("click", () => showPage("dashboard"));
 // urządzenia GStreamera albo `deviceId` widoku.
 const media = { native: null, devices: [], running: null, stream: null, ctx: null, raf: 0, audio: null };
 const MEDIA_KINDS = { audioinput: "microphone", audiooutput: "speaker", videoinput: "camera" };
-const MEDIA_NAMES = { microphone: "Mikrofon", speaker: "Głośnik", camera: "Kamera" };
+const MEDIA_NAMES = { microphone: tr("Mikrofon"), speaker: tr("Głośnik"), camera: tr("Kamera") };
 
 async function webDevices() {
   const all = await navigator.mediaDevices?.enumerateDevices?.().catch(() => []) || [];
@@ -161,9 +161,9 @@ function renderMedia() {
     const cur = view.draft.media[kind] || "";
     const list = media.devices.filter((d) => d.kind === kind);
     const missing = cur && !list.some((d) => d.id === cur);
-    render(html`<option value="">Domyślne urządzenie systemu</option>
+    render(html`<option value="">${tr("Domyślne urządzenie systemu")}</option>
       ${list.map((d) => html`<option value=${d.id}>${d.name}</option>`)}
-      ${missing ? html`<option value=${cur}>${media.native ? `${cur} (niepodłączone)` : "Zapamiętane urządzenie (niepodłączone)"}</option>` : nothing}`, sel);
+      ${missing ? html`<option value=${cur}>${media.native ? tr("{device} (niepodłączone)", { device: cur }) : tr("Zapamiętane urządzenie (niepodłączone)")}</option>` : nothing}`, sel);
     sel.value = cur;
   }
   // Wybór głośnika w widoku – tylko z `setSinkId` (nie ma go np. w widoku Androida).
@@ -178,8 +178,8 @@ function mediaStatus(text) {
 
 function mediaButtons() {
   const r = media.running;
-  $("#media-mic-test").textContent = r === "microphone" ? "Zatrzymaj" : "Sprawdź mikrofon";
-  $("#media-camera-test").textContent = r === "camera" ? "Zatrzymaj podgląd" : "Przetestuj, zobacz jak cię widzą rozmówcy";
+  $("#media-mic-test").textContent = r === "microphone" ? tr("Zatrzymaj") : tr("Sprawdź mikrofon");
+  $("#media-camera-test").textContent = r === "camera" ? tr("Zatrzymaj podgląd") : tr("Przetestuj, zobacz jak cię widzą rozmówcy");
   $("#media-speaker-test").disabled = r === "speaker";
   if (r !== "microphone") $("#media-level").style.width = "0";
   if (r !== "camera") {
@@ -243,7 +243,7 @@ async function startMediaTest(kind) {
   } catch (e) {
     media.running = null;
     mediaButtons();
-    mediaStatus(`Nie udało się uruchomić urządzenia: ${e.message || e}`);
+    mediaStatus(tr("Nie udało się uruchomić urządzenia: {error}", { error: e.message || e }));
   }
 }
 
@@ -297,7 +297,7 @@ listen("media-test", (payload) => {
     img.hidden = false;
     $("#media-preview-note").hidden = true;
   } else if (e.kind === "ended") {
-    if (e.error) mediaStatus(`Urządzenie przestało działać: ${e.error}`);
+    if (e.error) mediaStatus(tr("Urządzenie przestało działać: {error}", { error: e.error }));
     media.running = null;
     mediaButtons();
   }
@@ -325,11 +325,11 @@ function iceSync() {
 function iceFields(e, label, placeholder) {
   const set = (key) => (ev) => { e[key] = key === "url" ? ev.target.value : ev.target.value.trim(); iceSync(); };
   return html`<div class="ice-fields">
-    <label>Adres <input type="text" spellcheck="false" autocomplete="off" placeholder=${placeholder}
-      aria-label=${`${label} – adres`} .value=${e.url} @input=${set("url")}></label>
-    <label>Login <input type="text" spellcheck="false" autocomplete="off" aria-label=${`${label} – login`}
+    <label>${tr("Adres")} <input type="text" spellcheck="false" autocomplete="off" placeholder=${placeholder}
+      aria-label=${tr("{label} – adres", { label })} .value=${e.url} @input=${set("url")}></label>
+    <label>${tr("Login")} <input type="text" spellcheck="false" autocomplete="off" aria-label=${tr("{label} – login", { label })}
       .value=${e.username} @input=${set("username")}></label>
-    <label>Hasło <input type="password" autocomplete="new-password" aria-label=${`${label} – hasło`}
+    <label>${tr("Hasło")} <input type="password" autocomplete="new-password" aria-label=${tr("{label} – hasło", { label })}
       .value=${e.password} @input=${set("password")}></label>
   </div>`;
 }
@@ -350,12 +350,12 @@ function renderIceServers() {
   const redraw = () => { iceSync(); renderIceServers(); };
   render(html`
     ${repeat(ice.rows, (r) => r.key, (r, i) => html`<div class="ice-row">
-      ${iceFields(r, `Serwer ${i + 1}`, "turn:serwer.example.org:3478")}
-      <button type="button" class="button ice-remove" title="Usuń ten serwer"
-        @click=${() => { ice.rows.splice(i, 1); redraw(); }}>Usuń</button>
+      ${iceFields(r, tr("Serwer {number}", { number: i + 1 }), "turn:serwer.example.org:3478")}
+      <button type="button" class="button ice-remove" title=${tr("Usuń ten serwer")}
+        @click=${() => { ice.rows.splice(i, 1); redraw(); }}>${tr("Usuń")}</button>
     </div>`)}
     <button type="button" class="button ice-add" ?disabled=${ice.rows.length >= MAX_ICE}
-      @click=${() => { ice.rows.push(row()); redraw(); }}>Dodaj serwer</button>`,
+      @click=${() => { ice.rows.push(row()); redraw(); }}>${tr("Dodaj serwer")}</button>`,
   $("#media-servers"));
   renderFallback();
 }
@@ -376,12 +376,12 @@ async function loadTurnProviders() {
 
 async function checkTurn() {
   turn.checking = true;
-  turn.check = "Zapisuję ustawienia i pobieram dane…";
+  turn.check = tr("Zapisuję ustawienia i pobieram dane…");
   renderFallback();
   try {
-    if (!(await apply())) throw new Error("Nie udało się zapisać ustawień");
+    if (!(await apply())) throw new Error(tr("Nie udało się zapisać ustawień"));
     const urls = await invoke("turn_check");
-    turn.check = `Działa – otrzymane serwery: ${urls.join(", ")}`;
+    turn.check = tr("Działa – otrzymane serwery: {servers}", { servers: urls.join(", ") });
   } catch (e) {
     turn.check = String(e.message || e);
   }
@@ -394,27 +394,27 @@ function renderFallback() {
   if (!view.draft || !ice.fallback) return;
   const m = view.draft.media;
   const id = m.fallback_provider || "custom";
-  const p = turn.providers.find((x) => x.id === id) || { id: "custom", name: "Własny serwer", note: "" };
+  const p = turn.providers.find((x) => x.id === id) || { id: "custom", name: tr("Własny serwer"), note: "" };
   const list = turn.providers.length ? turn.providers : [p];
   const pick = (ev) => { m.fallback_provider = ev.target.value; turn.check = ""; renderFallback(); };
   render(html`
-    <label class="ice-provider">Dostawca <select aria-label="Dostawca zapasowego serwera TURN" @change=${pick}>
+    <label class="ice-provider">${tr("Dostawca")} <select aria-label=${tr("Dostawca zapasowego serwera TURN")} @change=${pick}>
       ${list.map((x) => html`<option value=${x.id} ?selected=${x.id === id}>${x.name}</option>`)}
     </select></label>
-    <p class="help">${p.note}${p.site ? html` Klucz zakłada się na stronie dostawcy:
+    <p class="help">${p.note}${p.site ? html` ${tr("Klucz zakłada się na stronie dostawcy:")}
       <a href=${p.site} @click=${(ev) => { ev.preventDefault(); invoke("open_url", { url: p.site }).catch(notice); }}>${p.site}</a>.
-      Przed każdą ponowioną rozmową Hejka pobiera od dostawcy dane ważne 10 minut; klucz zostaje w programie.` : nothing}</p>
-    ${id === "custom" ? iceFields(ice.fallback, "Zapasowy serwer TURN", "turn:zapasowy.example.org:3478") : html`
+      ${tr("Przed każdą ponowioną rozmową Hejka pobiera od dostawcy dane ważne 10 minut; klucz zostaje w programie.")}` : nothing}</p>
+    ${id === "custom" ? iceFields(ice.fallback, tr("Zapasowy serwer TURN"), "turn:zapasowy.example.org:3478") : html`
       <div class="ice-fields ice-provider-fields">
         <label>${p.key_label} <input type="text" spellcheck="false" autocomplete="off" .value=${m.fallback_key || ""}
           @input=${(ev) => { m.fallback_key = ev.target.value.trim(); }}></label>
         <label>${p.secret_label} <input id="turn-secret" type="password" autocomplete="new-password"
-          placeholder=${turn.hasSecret ? "zapisany – puste pole bez zmian" : ""}></label>
+          placeholder=${turn.hasSecret ? tr("zapisany – puste pole bez zmian") : ""}></label>
       </div>
-      <p class="help">${turn.hasSecret ? "Sekret jest zapisany." : "Sekret nie jest zapisany."}
-        <button type="button" class="button" ?disabled=${turn.checking || !m.fallback_key} @click=${checkTurn}>Sprawdź</button>
+      <p class="help">${turn.hasSecret ? tr("Sekret jest zapisany.") : tr("Sekret nie jest zapisany.")}
+        <button type="button" class="button" ?disabled=${turn.checking || !m.fallback_key} @click=${checkTurn}>${tr("Sprawdź")}</button>
         ${turn.hasSecret ? html`<button type="button" class="button" @click=${async () => {
-          await invoke("turn_secret_set", { secret: "" }).catch(notice); loadTurnProviders(); }}>Usuń sekret</button>` : nothing}</p>
+          await invoke("turn_secret_set", { secret: "" }).catch(notice); loadTurnProviders(); }}>${tr("Usuń sekret")}</button>` : nothing}</p>
       ${turn.check ? html`<p class="help" aria-live="polite">${turn.check}</p>` : nothing}`}`,
   $("#media-fallback-turn"));
 }
@@ -442,8 +442,8 @@ function renderFluent() {
   for (const o of sel.options) o.disabled = !ok[o.value];
   sel.value = view.draft.appearance.fluent;
   sel.disabled = !view.draft.appearance.system;
-  $("#fluent-help").textContent = !view.draft.appearance.system ? "Tylko przy wyglądzie systemowym."
-    : !fluentSupport.mica ? "Mica i Mica Alt wymagają Windows 11 – zapisana wartość działa jak Acrylic." : "";
+  $("#fluent-help").textContent = !view.draft.appearance.system ? tr("Tylko przy wyglądzie systemowym.")
+    : !fluentSupport.mica ? tr("Mica i Mica Alt wymagają Windows 11 – zapisana wartość działa jak Acrylic.") : "";
 }
 $("#fluent").addEventListener("change", (ev) => {
   if (view.draft) view.draft.appearance.fluent = ev.target.value;
@@ -467,26 +467,26 @@ async function loadAddons() {
 const addonLine = (a) => html`<span class="addon-name">${a.name}${a.version ? ` ${a.version}` : ""}</span>
   <span class="addon-meta">${a.error || [a.author, a.description].filter(Boolean).join(" – ")}</span>`;
 
-const ADDON_KINDS = [["skin", "Skórki"], ["emoticons", "Emotikony"], ["sounds", "Dźwięki"], ["plugin", "Wtyczki"]];
+const ADDON_KINDS = [["skin", tr("Skórki")], ["emoticons", tr("Emotikony")], ["sounds", tr("Dźwięki")], ["plugin", tr("Wtyczki")]];
 
 /** Strona „Dodatki”: wszystkie zainstalowane dodatki według rodzaju, z usuwaniem (bez osobnego okna). */
 function renderAllAddons() {
   const setEnabled = (a, ev) => invoke("plugin_set_enabled", { id: a.id, enabled: ev.currentTarget.checked }).catch(notice);
   const row = (kind, a) => html`<li class=${a.error ? "broken" : nothing}>
-    ${kind === "plugin" ? html`<input type="checkbox" title="Włączona" .checked=${live(!!a.enabled)} ?disabled=${!!a.error}
+    ${kind === "plugin" ? html`<input type="checkbox" title=${tr("Włączona")} .checked=${live(!!a.enabled)} ?disabled=${!!a.error}
       @change=${(ev) => setEnabled(a, ev)}>` : nothing}
     ${addonLine(a)}
     ${kind === "plugin" ? html`<button type="button" class="button small"
-      @click=${() => invoke("open_addons", { kind: "plugin" }).catch(notice)}>Ustawienia…</button>` : nothing}
-    ${a.builtin ? html`<span class="addon-meta builtin">wbudowany</span>`
-      : html`<button type="button" class="button small" @click=${() => removeAddon(kind, a)}>Usuń</button>`}</li>`;
+      @click=${() => invoke("open_addons", { kind: "plugin" }).catch(notice)}>${tr("Ustawienia…")}</button>` : nothing}
+    ${a.builtin ? html`<span class="addon-meta builtin">${tr("wbudowany")}</span>`
+      : html`<button type="button" class="button small" @click=${() => removeAddon(kind, a)}>${tr("Usuń")}</button>`}</li>`;
   render(ADDON_KINDS.map(([kind, title]) => html`<li class="kind">${title}</li>
-    ${kind === "plugin" && !addons.plugin.length ? html`<li class="addon-meta">Brak wtyczek.</li>` : nothing}
+    ${kind === "plugin" && !addons.plugin.length ? html`<li class="addon-meta">${tr("Brak wtyczek.")}</li>` : nothing}
     ${repeat(addons[kind], (a) => a.id, (a) => row(kind, a))}`), $("#addon-all"));
 }
 
 async function removeAddon(kind, a) {
-  if (!await confirm("Usuń dodatek", `Czy na pewno usunąć „${a.name}”?`)) return;
+  if (!await confirm(tr("Usuń dodatek"), tr("Czy na pewno usunąć „{name}”?", { name: a.name }))) return;
   try {
     await invoke("addon_remove", { kind, id: a.id });
   } catch (e) {
@@ -510,8 +510,8 @@ function renderAddons() {
   };
   const skinRow = (a, on, run) => html`<li class=${classMap({ picked: on, broken: !!a.error })} @click=${run}><input type="radio"
     name="skin" tabindex="-1" .checked=${live(on)} ?disabled=${!!a.error}>${addonLine(a)}</li>`;
-  render(html`${skinRow({ name: "Wygląd systemowy (bez skórki)",
-    description: "barwy, czcionka i kontrolki systemu, jasny lub ciemny motyw według systemu" }, system,
+  render(html`${skinRow({ name: tr("Wygląd systemowy (bez skórki)"),
+    description: tr("barwy, czcionka i kontrolki systemu, jasny lub ciemny motyw według systemu") }, system,
   () => { d.appearance.system = true; renderAddons(); })}
     ${repeat(addons.skin, (a) => a.id, (a) => skinRow(a, !system && a.id === d.skin, () => pickSkin(a)))}`, $("#skin-list"));
   renderFluent();
@@ -534,15 +534,15 @@ function renderAddons() {
   render(addons.sounds.filter((a) => !a.error).map((a) => html`<option value=${a.id}>${a.name}</option>`), $("#sound-set"));
   $("#sound-set").value = d.sounds.set;
   $("#sound-skin-note").textContent = addons.skinSounds
-    ? "– grają tam, gdzie wybrany zestaw nie ma swojego dźwięku"
-    : "– aktywna skórka ich nie ma";
+    ? tr("– grają tam, gdzie wybrany zestaw nie ma swojego dźwięku")
+    : tr("– aktywna skórka ich nie ma");
   const mute = (e, on) => {
     d.sounds.muted = d.sounds.muted.filter((x) => x !== e.id);
     if (!on) d.sounds.muted.push(e.id);
   };
   render(repeat(addons.events, (e) => e.id, (e) => html`<li><label class="check"><input type="checkbox"
     .checked=${live(!d.sounds.muted.includes(e.id))} @change=${(ev) => mute(e, ev.currentTarget.checked)}>${e.label}</label><button
-    type="button" class="button small" @click=${() => invoke("sound_test", { event: e.id }).catch(notice)}>Graj</button></li>`), $("#sound-events"));
+    type="button" class="button small" @click=${() => invoke("sound_test", { event: e.id }).catch(notice)}>${tr("Graj")}</button></li>`), $("#sound-events"));
 }
 
 document.addEventListener("click", (ev) => {
@@ -570,11 +570,12 @@ async function offerSuggested(skin) {
   const emot = pick(addons.emoticons, want.emoticons);
   const snd = pick(addons.sounds, want.sounds);
   const sets = [
-    emot && d.emoticons.sets[0] !== emot.id ? `emotikony „${emot.name}”` : null,
-    snd && d.sounds.set !== snd.id ? `dźwięki „${snd.name}”` : null,
+    emot && d.emoticons.sets[0] !== emot.id ? tr("emotikony „{name}”", { name: emot.name }) : null,
+    snd && d.sounds.set !== snd.id ? tr("dźwięki „{name}”", { name: snd.name }) : null,
   ].filter(Boolean);
   if (!sets.length) return;
-  if (!await confirm("Polecane zestawy", `Skórka „${skin.name}” poleca ${sets.join(" i ")}. Czy włączyć je też?`)) return;
+  if (!await confirm(tr("Polecane zestawy"), tr("Skórka „{skin}” poleca {sets}. Czy włączyć je też?", { skin: skin.name,
+    sets: sets.length > 1 ? tr("{first} i {second}", { first: sets[0], second: sets[1] }) : sets[0] }))) return;
   if (emot) d.emoticons.sets = [emot.id, ...d.emoticons.sets.filter((x) => x !== emot.id)];
   if (snd) d.sounds.set = snd.id;
   renderAddons();
@@ -587,10 +588,10 @@ async function renderSkinPreview() {
   const d = view.draft;
   const img = $("#skin-preview");
   const none = $("#skin-nopreview");
-  $("#skin-preview-kind").textContent = preview.kind === "list" ? "Podgląd: lista" : "Podgląd: rozmowa";
+  $("#skin-preview-kind").textContent = preview.kind === "list" ? tr("Podgląd: lista") : tr("Podgląd: rozmowa");
   $("#skin-customize").disabled = d.appearance.system;
   // Napis przed wczesnym wyjściem niżej: przy wyglądzie systemowym klucz jest pusty, jak na starcie strony.
-  none.textContent = d.appearance.system ? "Wygląd systemowy nie ma podglądu." : "Skórka nie ma podglądu.";
+  none.textContent = d.appearance.system ? tr("Wygląd systemowy nie ma podglądu.") : tr("Skórka nie ma podglądu.");
   const skin = d.appearance.system ? null : addons.skin.find((a) => a.id === d.skin && !a.error);
   const key = skin && (skin.previews || []).includes(preview.kind) ? `${skin.id}/${preview.kind}` : "";
   if (key === preview.shown) return;
@@ -665,7 +666,7 @@ async function loadAccounts() {
   renderAccounts();
 }
 
-const TLS = { start_tls: "STARTTLS", direct: "TLS bezpośrednio", none: "bez szyfrowania (tylko lokalnie)" };
+const TLS = { start_tls: "STARTTLS", direct: tr("TLS bezpośrednio"), none: tr("bez szyfrowania (tylko lokalnie)") };
 
 function renderAccounts() {
   $("#accounts-empty").hidden = view.accounts.length > 0;
@@ -679,7 +680,7 @@ function renderAccounts() {
   };
   render(repeat(view.accounts, (a) => a.id, (a, i) => html`<li class=${i === view.picked ? "picked" : nothing} @click=${() => pick(a, i)}
     @dblclick=${() => { if (!touch) editAccount(a); }}><span>${accountLabel(a)}</span><span class="account-flags">${[
-    a.auto_connect ? "łącz przy starcie" : "", a.has_password ? "" : "bez hasła"].filter(Boolean).join(", ")}</span></li>`), $("#account-list"));
+    a.auto_connect ? tr("łącz przy starcie") : "", a.has_password ? "" : tr("bez hasła")].filter(Boolean).join(", ")}</span></li>`), $("#account-list"));
 }
 
 const picked = () => view.accounts[view.picked];
@@ -691,17 +692,17 @@ const protocolOf = (id) => (view.protocols || []).find((p) => p.id === id);
 function accountLabel(a) {
   if (!a.protocol) return `${a.jid}/${a.resource}`;
   const p = protocolOf(a.protocol);
-  return `${p ? p.name : a.protocol}: ${Hejka.accountLogin(a.jid)}${p && !p.enabled ? " (wtyczka wyłączona)" : ""}`;
+  return `${p ? p.name : a.protocol}: ${Hejka.accountLogin(a.jid)}${p && !p.enabled ? ` ${tr("(wtyczka wyłączona)")}` : ""}`;
 }
 
 /** Pola konta sieci z wtyczki (wzór: konto GG w ustawieniach wtyczki sieci GG AQQ). */
 function protocolFields(p, a) {
   return [
     { name: "jid", label: p.login.label, value: a ? Hejka.accountLogin(a.jid) : "", max: p.login.max },
-    a ? null : { name: "password", label: "Hasło", type: "password", max: 1024 },
-    { name: "host", label: "Serwer (puste – domyślny sieci)", value: a && a.host ? a.host : "", max: 253 },
-    { name: "port", label: "Port", value: a && a.port ? String(a.port) : "", max: 5 },
-    { name: "auto_connect", label: "Łącz przy starcie", type: "checkbox", value: a ? a.auto_connect : true },
+    a ? null : { name: "password", label: tr("Hasło"), type: "password", max: 1024 },
+    { name: "host", label: tr("Serwer (puste – domyślny sieci)"), value: a && a.host ? a.host : "", max: 253 },
+    { name: "port", label: tr("Port"), value: a && a.port ? String(a.port) : "", max: 5 },
+    { name: "auto_connect", label: tr("Łącz przy starcie"), type: "checkbox", value: a ? a.auto_connect : true },
     // Strony sieci (wzór: rejestracja i przypomnienie hasła w ustawieniach konta GG).
     ...Hejka.protocolLinkFields(p, a ? ["password", "account"] : ["register", "password"]),
   ].filter(Boolean);
@@ -712,7 +713,7 @@ function protocolDraftOf(p, v) {
   let port = null;
   if (v.port.trim()) {
     port = Number(v.port);
-    if (!Number.isInteger(port) || port < 1 || port > 65535) throw "Port musi być liczbą od 1 do 65535";
+    if (!Number.isInteger(port) || port < 1 || port > 65535) throw tr("Port musi być liczbą od 1 do 65535");
   }
   return { jid: v.jid, protocol: p.id, host: v.host.trim() || null, port, auto_connect: v.auto_connect };
 }
@@ -728,26 +729,26 @@ function draftFromAccount(a) {
 
 function accountFields(a) {
   return [
-    { name: "jid", label: "Identyfikator", value: a ? a.jid : "", placeholder: "nazwa@serwer.pl", max: 3071 },
-    a ? null : { name: "password", label: "Hasło", type: "password", max: 1024 },
-    { name: "resource", label: "Zasób", value: a ? a.resource : "Hejka", max: 1023 },
-    { name: "priority", label: "Priorytet (−128…127)", value: a ? String(a.priority) : "0", max: 4 },
-    { name: "host", label: "Serwer (puste – z DNS)", value: a && a.host ? a.host : "", max: 253 },
-    { name: "port", label: "Port (puste – 5222)", value: a && a.port ? String(a.port) : "", max: 5 },
-    { name: "tls", label: "Szyfrowanie", type: "select", value: a ? a.tls : "start_tls",
+    { name: "jid", label: tr("Identyfikator"), value: a ? a.jid : "", placeholder: tr("nazwa@serwer.pl"), max: 3071 },
+    a ? null : { name: "password", label: tr("Hasło"), type: "password", max: 1024 },
+    { name: "resource", label: tr("Zasób"), value: a ? a.resource : "Hejka", max: 1023 },
+    { name: "priority", label: tr("Priorytet (−128…127)"), value: a ? String(a.priority) : "0", max: 4 },
+    { name: "host", label: tr("Serwer (puste – z DNS)"), value: a && a.host ? a.host : "", max: 253 },
+    { name: "port", label: tr("Port (puste – 5222)"), value: a && a.port ? String(a.port) : "", max: 5 },
+    { name: "tls", label: tr("Szyfrowanie"), type: "select", value: a ? a.tls : "start_tls",
       options: Object.entries(TLS) },
-    { name: "auto_connect", label: "Łącz przy starcie", type: "checkbox", value: a ? a.auto_connect : true },
+    { name: "auto_connect", label: tr("Łącz przy starcie"), type: "checkbox", value: a ? a.auto_connect : true },
   ].filter(Boolean);
 }
 
 /** Pola formularza → AccountDraft; liczby sprawdza tu, resztę rdzeń. */
 function draftOf(v) {
   const priority = Number(v.priority || 0);
-  if (!Number.isInteger(priority) || priority < -128 || priority > 127) throw "Priorytet musi być liczbą od −128 do 127";
+  if (!Number.isInteger(priority) || priority < -128 || priority > 127) throw tr("Priorytet musi być liczbą od −128 do 127");
   let port = null;
   if (v.port.trim()) {
     port = Number(v.port);
-    if (!Number.isInteger(port) || port < 1 || port > 65535) throw "Port musi być liczbą od 1 do 65535";
+    if (!Number.isInteger(port) || port < 1 || port > 65535) throw tr("Port musi być liczbą od 1 do 65535");
   }
   return { jid: v.jid, resource: v.resource, priority, host: v.host.trim() || null, port,
     tls: v.tls, auto_connect: v.auto_connect };
@@ -763,9 +764,9 @@ async function addAccount() {
 async function editAccount(a) {
   if (!a) return;
   const p = a.protocol && protocolOf(a.protocol);
-  if (a.protocol && !p) return notice(`Konto sieci „${a.protocol}” – wtyczka tej sieci nie jest zainstalowana.`);
-  await ask({ title: "Edycja konta", fields: p ? protocolFields(p, a) : accountFields(a),
-    text: "Zmiany obowiązują od następnego połączenia (połączone konto zostanie rozłączone).",
+  if (a.protocol && !p) return notice(tr("Konto sieci „{protocol}” – wtyczka tej sieci nie jest zainstalowana.", { protocol: a.protocol }));
+  await ask({ title: tr("Edycja konta"), fields: p ? protocolFields(p, a) : accountFields(a),
+    text: tr("Zmiany obowiązują od następnego połączenia (połączone konto zostanie rozłączone)."),
     validate: async (v) => {
       try {
         await invoke("account_update", { id: a.id, account: p ? protocolDraftOf(p, v) : draftOf(v),
@@ -780,9 +781,9 @@ async function editAccount(a) {
 
 async function changePassword(a) {
   if (!a) return;
-  await ask({ title: "Zmień hasło",
-    text: `Hasło zapamiętane dla ${a.jid} w programie (bez zmiany na serwerze).`,
-    fields: [{ name: "password", label: "Hasło", type: "password", max: 1024 }],
+  await ask({ title: tr("Zmień hasło"),
+    text: tr("Hasło zapamiętane dla {jid} w programie (bez zmiany na serwerze).", { jid: a.jid }),
+    fields: [{ name: "password", label: tr("Hasło"), type: "password", max: 1024 }],
     validate: async (v) => {
       try {
         await invoke("account_update", { id: a.id, account: draftFromAccount(a), password: v.password });
@@ -796,14 +797,14 @@ async function changePassword(a) {
 
 async function changeServerPassword(a) {
   if (!a) return;
-  if (a.protocol) return networkPage(a, "Zmień hasło na serwerze", "Hasło konta {net} zmienisz na stronie sieci.");
-  await ask({ title: "Zmień hasło na serwerze",
-    text: `Nowe hasło konta ${a.jid} zostanie ustawione na serwerze (konto musi być połączone). Zapamiętane hasło zmieni się po potwierdzeniu serwera.`,
-    fields: [{ name: "password", label: "Nowe hasło", type: "password", max: 1024 },
-      { name: "again", label: "Powtórz hasło", type: "password", max: 1024 }],
+  if (a.protocol) return networkPage(a, tr("Zmień hasło na serwerze"), tr("Hasło konta {net} zmienisz na stronie sieci."));
+  await ask({ title: tr("Zmień hasło na serwerze"),
+    text: tr("Nowe hasło konta {jid} zostanie ustawione na serwerze (konto musi być połączone). Zapamiętane hasło zmieni się po potwierdzeniu serwera.", { jid: a.jid }),
+    fields: [{ name: "password", label: tr("Nowe hasło"), type: "password", max: 1024 },
+      { name: "again", label: tr("Powtórz hasło"), type: "password", max: 1024 }],
     validate: async (v) => {
-      if (!v.password) return "Podaj nowe hasło";
-      if (v.password !== v.again) return "Hasła się różnią";
+      if (!v.password) return tr("Podaj nowe hasło");
+      if (v.password !== v.again) return tr("Hasła się różnią");
       try {
         await invoke("account_password_change", { account: a.id, password: v.password });
         return null;
@@ -826,7 +827,7 @@ async function renderSecurity() {
   $("#cert-clear").disabled = !certs.length;
   try {
     const p = await invoke("proxy_status");
-    $("#proxy-password-state").textContent = p.has_password ? "Hasło jest zapamiętane (puste pole – bez zmian)." : "Hasło nie jest zapamiętane.";
+    $("#proxy-password-state").textContent = p.has_password ? tr("Hasło jest zapamiętane (puste pole – bez zmian).") : tr("Hasło nie jest zapamiętane.");
   } catch (e) {
     notice(e);
   }
@@ -838,13 +839,13 @@ $("#cert-remove").addEventListener("click", () => {
   renderSecurity();
 });
 $("#cert-clear").addEventListener("click", async () => {
-  if (!await confirm("Wyczyść listę", "Czy na pewno usunąć wszystkie zaufane certyfikaty? Zmiana działa po OK albo Zastosuj.")) return;
+  if (!await confirm(tr("Wyczyść listę"), tr("Czy na pewno usunąć wszystkie zaufane certyfikaty? Zmiana działa po OK albo Zastosuj."))) return;
   view.draft.network.trusted_certs = [];
   certPicked = -1;
   renderSecurity();
 });
 $("#statuses-clear").addEventListener("click", async () => {
-  if (!await confirm("Wyczyść opisy", "Czy na pewno usunąć zapamiętane opisy? Zmiana działa po OK albo Zastosuj.")) return;
+  if (!await confirm(tr("Wyczyść opisy"), tr("Czy na pewno usunąć zapamiętane opisy? Zmiana działa po OK albo Zastosuj."))) return;
   view.draft.statuses.recent = [];
 });
 
@@ -854,8 +855,8 @@ async function networkPage(a, title, text) {
   const p = protocolOf(a.protocol);
   const net = p ? p.name : a.protocol;
   const what = text.replace("{net}", net);
-  if (!p || !(p.links || []).includes("account")) return notice(`${what} Ta sieć nie podała adresu strony konta.`);
-  if (!await confirm(title, `${what} Czy otworzyć stronę konta ${net} w przeglądarce?`)) return;
+  if (!p || !(p.links || []).includes("account")) return notice(`${what} ${tr("Ta sieć nie podała adresu strony konta.")}`);
+  if (!await confirm(title, `${what} ${tr("Czy otworzyć stronę konta {net} w przeglądarce?", { net })}`)) return;
   invoke("protocol_link_open", { id: p.id, kind: "account" }).catch(notice);
 }
 
@@ -864,19 +865,19 @@ async function removeAccount(a) {
   // Konto sieci z wtyczki usuwa się z serwera na stronie sieci – w oknie tylko usunięcie z programu.
   const p = a.protocol ? protocolOf(a.protocol) : null;
   const v = await ask({
-    title: "Usuń konto",
-    text: `Czy na pewno usunąć konto ${a.jid} z programu?`
-      + (a.protocol ? ` Konto w sieci ${p ? p.name : a.protocol} zostaje – usuniesz je na stronie sieci.` : ""),
+    title: tr("Usuń konto"),
+    text: [tr("Czy na pewno usunąć konto {jid} z programu?", { jid: a.jid }), a.protocol
+      ? tr("Konto w sieci {net} zostaje – usuniesz je na stronie sieci.", { net: p ? p.name : a.protocol }) : ""].filter(Boolean).join(" "),
     fields: a.protocol ? [] : [{ name: "server", type: "checkbox", value: false,
-      label: "Usuń konto także z serwera (nieodwracalne; konto musi być połączone)" }],
-    ok: "Usuń",
+      label: tr("Usuń konto także z serwera (nieodwracalne; konto musi być połączone)") }],
+    ok: tr("Usuń"),
   });
   if (v === null) return;
   try {
     if (v.server) {
-      if (!await confirm("Usuń konto z serwera", `Konto ${a.jid} zniknie z serwera razem z listą kontaktów. Tego nie da się cofnąć. Kontynuować?`)) return;
+      if (!await confirm(tr("Usuń konto z serwera"), tr("Konto {jid} zniknie z serwera razem z listą kontaktów. Tego nie da się cofnąć. Kontynuować?", { jid: a.jid }))) return;
       await invoke("account_unregister", { account: a.id });
-      notice("Wysłano prośbę o usunięcie konta z serwera – konto zniknie z programu po potwierdzeniu.");
+      notice(tr("Wysłano prośbę o usunięcie konta z serwera – konto zniknie z programu po potwierdzeniu."));
     } else {
       await invoke("account_remove", { id: a.id });
     }
@@ -917,8 +918,8 @@ listen("accounts-changed", loadAccounts);
 
 function renderAssociations(a) {
   $("#assoc-state").textContent = !a.supported
-    ? "Na tym systemie powiązanie adresów ustawia instalacja programu."
-    : a.registered ? "Adresy xmpp: otwiera Hejka IM." : "Adresy xmpp: otwiera inny program albo żaden.";
+    ? tr("Na tym systemie powiązanie adresów ustawia instalacja programu.")
+    : a.registered ? tr("Adresy xmpp: otwiera Hejka IM.") : tr("Adresy xmpp: otwiera inny program albo żaden.");
   $("#assoc-set").disabled = !a.supported || a.registered;
   $("#assoc-unset").disabled = !a.supported || !a.registered;
 }
@@ -947,8 +948,8 @@ async function loadBackground() {
   $("#background").hidden = !b?.supported;
   if (!b?.supported) return;
   $("#background-state").textContent = b.unrestricted
-    ? "System nie usypia programu – wiadomości docierają także przy wyłączonym ekranie."
-    : "System może uśpić program przy wyłączonym ekranie (oszczędzanie baterii).";
+    ? tr("System nie usypia programu – wiadomości docierają także przy wyłączonym ekranie.")
+    : tr("System może uśpić program przy wyłączonym ekranie (oszczędzanie baterii).");
   $("#background-request").disabled = b.unrestricted;
   // Tryb każdego konta Jabbera: powiadomienia push albo stałe połączenie (z powodem) – tylko tekst.
   render((b.push?.accounts || []).map((a) => html`<li>${a.jid}: ${a.reason}</li>`), $("#background-push"));
@@ -996,7 +997,7 @@ function mobileLayout() {
   const pages = [...document.querySelectorAll("#page-dashboard .link[data-page]")]
     .filter((b) => !PHONE_HIDDEN_PAGES.has(b.dataset.page))
     .map((b) => ({ id: b.dataset.page, label: b.textContent.trim(), icon: b.dataset.icon || null, btn: b }));
-  const list = M.list({ label: "Ustawienia",
+  const list = M.list({ label: tr("Ustawienia"),
     row: (x) => ({ title: x.label, icon: x.icon, disabled: x.btn.disabled, open: () => openPage(x.id) }) });
   list.update(pages);
 
@@ -1022,6 +1023,6 @@ function mobileLayout() {
     ev.stopImmediatePropagation();
     openPage(b.dataset.page);
   }, true);
-  mv.push({ title: "Ustawienia", body: [list.el] });
+  mv.push({ title: tr("Ustawienia"), body: [list.el] });
 }
 Hejka.m.whenActive(mobileLayout);

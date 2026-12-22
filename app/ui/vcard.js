@@ -54,14 +54,14 @@ function renderPhotos() {
     page.previousElementSibling.hidden = none;
   } else if (none && !page.hidden) document.querySelector('[data-tab="main"]').click();
   render(repeat(view.photos, (p) => p.index, (p) => html`<button type="button" class="photo-item"
-    title=${p.label || "Powiększ"} @click=${() => openPhoto(p)}>
-    <img src=${p.src} alt=${p.label || `Zdjęcie ${p.index + 1}`}></button>`), $("#photos"));
+    title=${p.label || tr("Powiększ")} @click=${() => openPhoto(p)}>
+    <img src=${p.src} alt=${p.label || tr("Zdjęcie {number}", { number: p.index + 1 })}></button>`), $("#photos"));
 }
 
 function openPhoto(p) {
   const { html, render } = Lit;
   const box = $("#photo-view");
-  render(html`<button type="button" title="Zamknij" @click=${() => box.close()}>
+  render(html`<button type="button" title=${tr("Zamknij")} @click=${() => box.close()}>
     <img src=${p.src} alt=${p.label || ""}></button>${p.label ? html`<p>${p.label}</p>` : null}`, box);
   box.showModal();
 }
@@ -92,16 +92,16 @@ async function show(target) {
   await Hejka.protocolsReady;
   const p = Hejka.protocolOf(target.jid || accountJid(target.account));
   const saves = !p || (p.api >= 3 && Hejka.hasFeature(p, "vcard"));
-  $("#jid-label").textContent = p ? p.login.label : "Jabber ID";
+  $("#jid-label").textContent = p ? p.login.label : tr("Jabber ID");
   const readonly = !own() || !saves;
   $("#card").classList.toggle("readonly", readonly);
   for (const el of fields()) el.readOnly = readonly;
-  $("#ok").textContent = readonly ? "Zamknij" : "OK";
+  $("#ok").textContent = readonly ? tr("Zamknij") : "OK";
   $("#cancel").hidden = readonly;
   $("#account-pick").hidden = !own() || view.accounts.length < 2;
   $("#account").value = String(target.account);
   $("#jid").value = target.jid || accountJid(target.account);
-  appWindow.setTitle(`Wizytówka - ${$("#jid").value}`).catch(() => {});
+  appWindow.setTitle(tr("Wizytówka - {jid}", { jid: $("#jid").value })).catch(() => {});
   // Awatar z pamięci awatarów programu (XEP-0153/0084); własny – „Zmień awatar…” otwiera edytor.
   $("#photo-change").hidden = readonly || Boolean(p && !Hejka.hasFeature(p, "avatar"));
   Hejka.fillAvatar($("#photo"), $("#jid").value);
@@ -185,13 +185,13 @@ function mobileLayout() {
     page.hidden = false;
     page.before(h("h2", { class: "m-section" }, names[page.dataset.page] || ""));
   }
-  const level = mv.push({ title: "Wizytówka", body: [$("#account-pick"), $("#wait"), h("div", { class: "m-card-form" }, card)] });
+  const level = mv.push({ title: tr("Wizytówka"), body: [$("#account-pick"), $("#wait"), h("div", { class: "m-card-form" }, card)] });
   phone = {
     render(readonly) {
-      level.setTitle(own() ? "Moja wizytówka" : "Wizytówka");
+      level.setTitle(own() ? tr("Moja wizytówka") : tr("Wizytówka"));
       level.actions = [
-        readonly ? null : { icon: "save", label: "Zapisz", run: () => $("#ok").click() },
-        { icon: "refresh", label: "Pobierz dane z serwera", run: () => $("#grab").click() },
+        readonly ? null : { icon: "save", label: tr("Zapisz"), run: () => $("#ok").click() },
+        { icon: "refresh", label: tr("Pobierz dane z serwera"), run: () => $("#grab").click() },
       ].filter(Boolean);
       level.refresh();
     },

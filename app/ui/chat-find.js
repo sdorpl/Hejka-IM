@@ -57,7 +57,7 @@ function findNext(reverse) {
       return;
     }
   }
-  notice(`Nie znaleziono „${find.text}”.`);
+  notice(tr("Nie znaleziono „{text}”.", { text: find.text }));
 }
 
 function openFind() {
@@ -74,13 +74,13 @@ function openFind() {
   const form = Hejka.node(html`<form id="find" class="layer" novalidate
     @submit=${(ev) => { ev.preventDefault(); apply(); findNext(false); }}
     @keydown=${(ev) => { if (ev.key === "Escape") { ev.stopPropagation(); close(); } }}>
-    <label class="row">Znajdź:<input type="text" id="find-text" maxlength="256" autocomplete="off" .value=${find.text}></label>
-    <div class="row"><label><input type="checkbox" .checked=${find.whole}> Tylko całe wyrazy</label>
-      <label><input type="checkbox" .checked=${find.caseSensitive}> Uwzględnij wielkość liter</label>
-      <span class="dir">Kierunek:<label><input type="radio" name="find-dir" value="up" .checked=${find.up}> W górę</label><label><input
-        type="radio" name="find-dir" value="down" .checked=${!find.up}> W dół</label></span></div>
-    <div class="row buttons"><button type="submit" class="button">Znajdź następny</button><button type="button" class="button"
-      @click=${close}>Anuluj</button></div></form>`);
+    <label class="row">${tr("Znajdź:")}<input type="text" id="find-text" maxlength="256" autocomplete="off" .value=${find.text}></label>
+    <div class="row"><label><input type="checkbox" .checked=${find.whole}> ${tr("Tylko całe wyrazy")}</label>
+      <label><input type="checkbox" .checked=${find.caseSensitive}> ${tr("Uwzględnij wielkość liter")}</label>
+      <span class="dir">${tr("Kierunek:")}<label><input type="radio" name="find-dir" value="up" .checked=${find.up}> ${tr("W górę")}</label><label><input
+        type="radio" name="find-dir" value="down" .checked=${!find.up}> ${tr("W dół")}</label></span></div>
+    <div class="row buttons"><button type="submit" class="button">${tr("Znajdź następny")}</button><button type="button" class="button"
+      @click=${close}>${tr("Anuluj")}</button></div></form>`);
   const text = form.querySelector("#find-text");
   document.body.append(form);
   text.focus();
@@ -89,7 +89,7 @@ function openFind() {
 
 // ------------------------------------------------------------------ centrum akcji
 
-const MODES = ["Kontakty", "Szukaj", "Wlepki"];
+const MODES = [tr("Kontakty"), tr("Szukaj"), tr("Wlepki")];
 const MAX_NOTES = 100;
 const action = { mode: 0, list: [], picked: 0, engines: null, notes: null, chat: null };
 const $$ = (sel) => [...document.querySelectorAll(sel)];
@@ -128,21 +128,21 @@ function actionItem(x) {
 }
 
 const PLACEHOLDERS = [
-  "Wpisz nazwę albo identyfikator kontaktu",
-  "Wpisz tekst i wybierz wyszukiwarkę",
-  "Filtruj wlepki",
+  tr("Wpisz nazwę albo identyfikator kontaktu"),
+  tr("Wpisz tekst i wybierz wyszukiwarkę"),
+  tr("Filtruj wlepki"),
 ];
 
 function emptyText() {
-  if (action.mode === 0) return "Brak pasujących kontaktów";
-  if (action.notes && action.notes.length) return "Brak pasujących wlepek";
-  return "Brak wlepek. Zaznacz tekst w polu wpisywania i wybierz z jego menu „Zapisz jako wlepkę”.";
+  if (action.mode === 0) return tr("Brak pasujących kontaktów");
+  if (action.notes && action.notes.length) return tr("Brak pasujących wlepek");
+  return tr("Brak wlepek. Zaznacz tekst w polu wpisywania i wybierz z jego menu „Zapisz jako wlepkę”.");
 }
 
 function renderActions() {
   const box = $("#action-list");
   if (!box) return;
-  $("#actions .layer-title").textContent = `Centrum akcji - ${MODES[action.mode]}`;
+  $("#actions .layer-title").textContent = tr("Centrum akcji - {mode}", { mode: MODES[action.mode] });
   $$("#action-modes button").forEach((b, i) => b.classList.toggle("active", i === action.mode));
   $("#action-text").placeholder = PLACEHOLDERS[action.mode];
   const pick = (i) => { action.picked = i; renderActions(); };
@@ -156,7 +156,7 @@ function renderActions() {
   draw(action.list.length ? action.list.map((x, i) => html`<li class=${i === action.picked ? "picked" : nothing}
       title=${x.kind === "note" ? x.n : nothing} @click=${() => { pick(i); if (touch) runAction(i); }}
       @dblclick=${() => { if (!touch) runAction(i); }} @contextmenu=${(ev) => menu(ev, i)}>${actionItem(x)}${touch
-      ? html`<button type="button" class="row-more" title="Więcej poleceń" aria-label="Więcej poleceń"
+      ? html`<button type="button" class="row-more" title=${tr("Więcej poleceń")} aria-label=${tr("Więcej poleceń")}
         @click=${(ev) => Hejka.moreFire(ev, ev.currentTarget.parentNode)}>⋮</button>` : nothing}</li>`)
     : html`<li class="dim">${emptyText()}</li>`, box);
   box.children[action.picked]?.scrollIntoView({ block: "nearest" });
@@ -199,22 +199,22 @@ async function saveNotes(notes) {
 async function deleteNote(all) {
   const x = action.list[action.picked];
   if (!action.notes || (!all && !x)) return;
-  if (all && !(await confirm("Wlepki", "Usunąć wszystkie wlepki?"))) return;
+  if (all && !(await confirm(tr("Wlepki"), tr("Usunąć wszystkie wlepki?")))) return;
   await saveNotes(all ? [] : action.notes.filter((_, i) => i !== x.i));
   refreshActions();
   $("#action-text")?.focus();
 }
 
 /** Sortowanie trybu Kontakty (wzór: menu „Sortowanie:” centrum akcji); wybór w ustawieniach. */
-const SORTS = [["name", "Alfabetyczne"], ["status", "Stan"], ["network", "Sieć"], ["recent", "Ostatnie rozmowy"],
-  ["favorites", "Ulubione"]];
+const SORTS = [["name", tr("Alfabetyczne")], ["status", tr("Stan")], ["network", tr("Sieć")], ["recent", tr("Ostatnie rozmowy")],
+  ["favorites", tr("Ulubione")]];
 
 function sortMenu(x, y) {
   const chat = action.chat;
   if (!chat) return;
   const cur = chat.contact_sort;
   Hejka.popup([
-    { label: "Sortowanie:", disabled: true },
+    { label: tr("Sortowanie:"), disabled: true },
     null,
     ...SORTS.map(([id, label]) => ({ label, checked: cur === id, action: async () => {
       try {
@@ -230,11 +230,11 @@ function sortMenu(x, y) {
 function noteMenu(x, y) {
   if (action.mode !== 2 || !action.list.length) return;
   Hejka.popup([
-    { label: "Wklej", icon: "open", bold: true, action: () => runAction(action.picked) },
-    { label: "Wklej i wyślij", action: () => runAction(action.picked, true) },
+    { label: tr("Wklej"), icon: "open", bold: true, action: () => runAction(action.picked) },
+    { label: tr("Wklej i wyślij"), action: () => runAction(action.picked, true) },
     null,
-    { label: "Usuń", icon: "delete", action: () => deleteNote(false) },
-    { label: "Usuń wszystko", action: () => deleteNote(true) },
+    { label: tr("Usuń"), icon: "delete", action: () => deleteNote(false) },
+    { label: tr("Usuń wszystko"), action: () => deleteNote(true) },
   ], x, y);
 }
 
@@ -245,9 +245,9 @@ async function addNote(text) {
   if (!text) return;
   try {
     const notes = action.notes ?? await invoke("notes_list");
-    if (notes.includes(text)) return notice("Taka wlepka już jest.");
-    if (notes.length >= MAX_NOTES) return notice("Wlepek może być najwyżej 100 – usuń którąś w centrum akcji (Ctrl+T, F3).");
-    if (await saveNotes([...notes, text])) notice("Dodano wlepkę – wkleisz ją z centrum akcji (Ctrl+T, F3).");
+    if (notes.includes(text)) return notice(tr("Taka wlepka już jest."));
+    if (notes.length >= MAX_NOTES) return notice(tr("Wlepek może być najwyżej 100 – usuń którąś w centrum akcji (Ctrl+T, F3)."));
+    if (await saveNotes([...notes, text])) notice(tr("Dodano wlepkę – wkleisz ją z centrum akcji (Ctrl+T, F3)."));
   } catch (e) {
     notice(e);
   }
@@ -267,13 +267,13 @@ function openActions(mode = 0, text = "") {
   }
   action.mode = mode;
   action.picked = 0;
-  const layer = Hejka.node(html`<div id="actions" class="layer" role="dialog" aria-label="Centrum akcji">
+  const layer = Hejka.node(html`<div id="actions" class="layer" role="dialog" aria-label=${tr("Centrum akcji")}>
     <div class="layer-title"></div>
     <div id="action-modes">${MODES.map((m, i) => html`<button type="button" title=${`F${i + 1}`}
       @click=${() => { setMode(i); input.focus(); }}>${m}</button>`)}</div>
     <ul id="action-list" class="list"></ul>
     <div class="row"><input type="text" id="action-text" maxlength="1000" autocomplete="off" .value=${text}><button type="button"
-      class="button" @click=${closeActions}>Anuluj</button></div></div>`);
+      class="button" @click=${closeActions}>${tr("Anuluj")}</button></div></div>`);
   const input = layer.querySelector("#action-text");
   input.addEventListener("input", () => { if (action.mode !== 1) refreshActions(); });
   // Klawisze warstwy nie trafiają do okna (F3 nie szuka dalej w rozmowie).
@@ -315,14 +315,14 @@ $("#input").addEventListener("contextmenu", (ev) => {
   const text = (sel || input.value).trim();
   const edit = (cmd) => () => { input.focus(); document.execCommand(cmd); };
   Hejka.popup([
-    { label: "Wytnij", disabled: !sel, action: edit("cut") },
-    { label: "Kopiuj", icon: "copy", disabled: !sel, action: edit("copy") },
-    { label: "Wklej", action: () => navigator.clipboard.readText()
+    { label: tr("Wytnij"), disabled: !sel, action: edit("cut") },
+    { label: tr("Kopiuj"), icon: "copy", disabled: !sel, action: edit("copy") },
+    { label: tr("Wklej"), action: () => navigator.clipboard.readText()
       .then((t) => { input.focus(); pasteText(t, false); }).catch(() => {}) },
     null,
-    { label: "Zapisz jako wlepkę", icon: "save", disabled: !text, action: () => addNote(text) },
-    { label: "Znajdź w internecie", disabled: !text, action: () => openActions(1, text) },
-    { label: "Wlepki…", action: () => openActions(2) },
+    { label: tr("Zapisz jako wlepkę"), icon: "save", disabled: !text, action: () => addNote(text) },
+    { label: tr("Znajdź w internecie"), disabled: !text, action: () => openActions(1, text) },
+    { label: tr("Wlepki…"), action: () => openActions(2) },
     // API 3: polecenia wtyczek miejsca „text” (zaznaczony tekst, bez zaznaczenia – całe pole).
     ...pluginTextItems(text),
   ], ev.clientX, ev.clientY);

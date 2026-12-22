@@ -32,7 +32,7 @@ function apply(t) {
 $("#join").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const account = Number($("#account").value);
-  if (!$("#account").value) return notice("Brak połączonego konta");
+  if (!$("#account").value) return notice(tr("Brak połączonego konta"));
   try {
     await invoke("room_join", {
       account, room: $("#room").value, nick: $("#nick").value,
@@ -53,7 +53,7 @@ listen("join-target", apply);
     const d = await invoke("room_defaults");
     fillAccounts(d.accounts, d.accounts.length ? d.accounts[0][0] : null);
     $("#nick").value = d.nick;
-    if (!d.accounts.length) notice("Połącz się z serwerem, aby dołączyć do pokoju.");
+    if (!d.accounts.length) notice(tr("Połącz się z serwerem, aby dołączyć do pokoju."));
   } catch (e) {
     notice(e);
   }

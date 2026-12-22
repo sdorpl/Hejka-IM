@@ -6,7 +6,7 @@
 const { invoke, listen, $, notice, ask, confirm } = Hejka;
 const appWindow = window.__TAURI__.window.getCurrentWindow();
 
-const AFF = [["owner", "Właściciele"], ["admin", "Administratorzy"], ["member", "Członkowie"], ["outcast", "Zbanowani"]];
+const AFF = [["owner", tr("Właściciele")], ["admin", tr("Administratorzy")], ["member", tr("Członkowie")], ["outcast", tr("Zbanowani")]];
 const view = { target: null, form: null, reader: null, aff: {}, changes: [], picked: null, saving: false };
 const same = (p) => view.target && p.account === view.target.account && p.room === view.target.room;
 
@@ -21,7 +21,7 @@ document.querySelectorAll("#pages button").forEach((b) => b.addEventListener("cl
 
 function renderForm(form) {
   view.form = form;
-  view.reader = HejkaForms.render($("#form"), form, "Pokój nie ma ustawień do zmiany.");
+  view.reader = HejkaForms.render($("#form"), form, tr("Pokój nie ma ustawień do zmiany."));
 }
 
 // ------------------------------------------------------------------ powiązania
@@ -48,11 +48,11 @@ function changeAff(jid, affiliation) {
 }
 
 $("#aff-add").addEventListener("click", async () => {
-  const v = await ask({ title: "Dodaj", fields: [
-    { name: "jid", label: "Identyfikator:", placeholder: "nazwa@serwer.pl" },
-    { name: "affiliation", label: "Przynależność:", type: "select", value: "member",
-      options: [["member", "Członek"], ["admin", "Administrator"], ["owner", "Właściciel"], ["outcast", "Zbanowany"]] }],
-  validate: (v) => (v.jid.trim().includes("@") ? null : "Podaj identyfikator w postaci nazwa@serwer") });
+  const v = await ask({ title: tr("Dodaj"), fields: [
+    { name: "jid", label: tr("Identyfikator:"), placeholder: tr("nazwa@serwer.pl") },
+    { name: "affiliation", label: tr("Przynależność:"), type: "select", value: "member",
+      options: [["member", tr("Członek")], ["admin", tr("Administrator")], ["owner", tr("Właściciel")], ["outcast", tr("Zbanowany")]] }],
+  validate: (v) => (v.jid.trim().includes("@") ? null : tr("Podaj identyfikator w postaci nazwa@serwer")) });
   if (v) changeAff(v.jid.trim(), v.affiliation);
 });
 
@@ -85,8 +85,8 @@ $("#ok").addEventListener("click", async () => {
 $("#destroy").addEventListener("click", async () => {
   const t = view.target;
   if (!t) return;
-  const v = await ask({ title: "Zniszcz pokój", text: `Czy na pewno zniszczyć pokój ${t.room}? Wszyscy uczestnicy zostaną z niego usunięci.`,
-    fields: [{ name: "reason", label: "Powód (opcjonalnie):" }], ok: "Zniszcz", cancel: "Anuluj" });
+  const v = await ask({ title: tr("Zniszcz pokój"), text: tr("Czy na pewno zniszczyć pokój {room}? Wszyscy uczestnicy zostaną z niego usunięci.", { room: t.room }),
+    fields: [{ name: "reason", label: tr("Powód (opcjonalnie):") }], ok: tr("Zniszcz"), cancel: tr("Anuluj") });
   if (!v) return;
   try {
     await invoke("room_destroy", { account: t.account, room: t.room, reason: v.reason });
@@ -116,8 +116,8 @@ async function start(t) {
   view.form = null;
   view.aff = {};
   view.changes = [];
-  appWindow.setTitle(`Konfiguracja pokoju - ${t.room}`).catch(() => {});
-  HejkaForms.message($("#form"), "Pobieranie ustawień pokoju…");
+  appWindow.setTitle(tr("Konfiguracja pokoju - {room}", { room: t.room })).catch(() => {});
+  HejkaForms.message($("#form"), tr("Pobieranie ustawień pokoju…"));
   renderAff();
   try {
     await invoke("room_config_request", { account: t.account, room: t.room });

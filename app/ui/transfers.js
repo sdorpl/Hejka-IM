@@ -9,10 +9,10 @@ const appWindow = window.__TAURI__.window.getCurrentWindow();
 const view = { list: [], picked: null, marked: new Set(), settings: null };
 
 const STATES = {
-  negotiation: "Negocjacja", active: "W trakcie", finished: "Zakończono", aborted: "Przerwano",
-  failure: "Błąd połączenia",
+  negotiation: tr("Negocjacja"), active: tr("W trakcie"), finished: tr("Zakończono"), aborted: tr("Przerwano"),
+  failure: tr("Błąd połączenia"),
 };
-const stateName = (t) => (t.offer ? "Czeka na przyjęcie" : STATES[t.state] || t.state);
+const stateName = (t) => (t.offer ? tr("Czeka na przyjęcie") : STATES[t.state] || t.state);
 const offered = () => view.list.filter((t) => t.incoming && t.offer);
 const answer = (ids, accept) => {
   if (ids.length) invoke("plugin_file_answer_many", { ids, accept }).catch(notice);
@@ -50,12 +50,12 @@ function left(t) {
 }
 
 function info(t) {
-  const parts = [`${t.incoming ? "Pobieranie" : "Wysyłanie"} · ${t.jid}`];
-  if (t.size) parts.push(`${size(t.done)} z ${size(t.size)}`);
+  const parts = [`${t.incoming ? tr("Pobieranie") : tr("Wysyłanie")} · ${t.jid}`];
+  if (t.size) parts.push(tr("{done} z {total}", { done: size(t.done), total: size(t.size) }));
   else if (t.done) parts.push(size(t.done));
   if (t.state === "active" && t.speed) parts.push(`${size(t.speed)}/s`);
   const l = left(t);
-  if (l) parts.push(`pozostało ${l}`);
+  if (l) parts.push(tr("pozostało {time}", { time: l }));
   if (t.error && t.state !== "finished") parts.push(t.error);
   return parts.join(" · ");
 }
@@ -82,22 +82,22 @@ function render() {
       <span class="transfer-state">${stateName(t)}</span>
       <progress max="100" .value=${t.state === "finished" ? 100 : pct}></progress>
       <span class="transfer-info">${info(t)}</span>
-      ${mobile ? html`<button type="button" class="row-more" title="Polecenia transferu" aria-label="Polecenia transferu"
+      ${mobile ? html`<button type="button" class="row-more" title=${tr("Polecenia transferu")} aria-label=${tr("Polecenia transferu")}
         @click=${(ev) => Hejka.moreFire(ev, ev.currentTarget.closest("li"))}
         @dblclick=${(ev) => ev.stopPropagation()}>⋮</button>` : ""}
     </li>`;
   };
   draw(view.list.length
     ? repeat(view.list.slice().reverse(), (t) => t.id, row)
-    : html`<li class="empty">Brak plików.</li>`, $("#transfers"));
+    : html`<li class="empty">${tr("Brak plików.")}</li>`, $("#transfers"));
   const waiting = offered();
   $("#offer-bar").hidden = !waiting.length;
-  $("#offer-count").textContent = `Pliki do przyjęcia: ${waiting.length}`;
+  $("#offer-count").textContent = tr("Pliki do przyjęcia: {count}", { count: waiting.length });
   const inc = view.list.filter((t) => t.incoming && !done(t)).length;
   const out = view.list.filter((t) => !t.incoming && !done(t)).length;
   $("#transfer-status").textContent = inc || out
-    ? `Transfery: przychodzące ${inc}, wychodzące ${out}`
-    : "Brak aktywnych transferów.";
+    ? tr("Transfery: przychodzące {inc}, wychodzące {out}", { inc, out })
+    : tr("Brak aktywnych transferów.");
   if (phone) phone.render();
 }
 
@@ -119,16 +119,16 @@ function menuItems(t) {
     const many = marked.length > 1 && marked.includes(t.id);
     const ids = many ? marked : [t.id];
     return [
-      { label: many ? `Przyjmij zaznaczone (${ids.length})` : "Przyjmij", icon: "down", bold: true, action: () => answer(ids, true) },
-      { label: many ? `Odrzuć zaznaczone (${ids.length})` : "Odrzuć", icon: "delete", danger: true, action: () => answer(ids, false) },
+      { label: many ? tr("Przyjmij zaznaczone ({count})", { count: ids.length }) : tr("Przyjmij"), icon: "down", bold: true, action: () => answer(ids, true) },
+      { label: many ? tr("Odrzuć zaznaczone ({count})", { count: ids.length }) : tr("Odrzuć"), icon: "delete", danger: true, action: () => answer(ids, false) },
     ];
   }
   return [
-    { label: "Uruchom", icon: "open", bold: true, disabled: !openable(t), action: () => run(t) },
-    { label: "Otwórz lokalizację pliku", icon: "search", disabled: !openable(t),
+    { label: tr("Uruchom"), icon: "open", bold: true, disabled: !openable(t), action: () => run(t) },
+    { label: tr("Otwórz lokalizację pliku"), icon: "search", disabled: !openable(t),
       action: () => invoke("transfer_reveal", { id: t.id }).catch(notice) },
     null,
-    { label: done(t) ? "Usuń" : "Przerwij", icon: "delete", danger: !done(t),
+    { label: done(t) ? tr("Usuń") : tr("Przerwij"), icon: "delete", danger: !done(t),
       action: () => invoke("transfer_remove", { id: t.id }).catch(notice) },
   ];
 }
@@ -136,7 +136,7 @@ function menuItems(t) {
 /** Pozycja „Zawsze usuwaj przy zamykaniu okna” (przełączana). */
 function autoClearItem() {
   const on = Boolean(view.settings && view.settings.transfers && view.settings.transfers.auto_clear);
-  return { label: "Zawsze usuwaj zakończone przy zamykaniu okna", checked: on, action: async () => {
+  return { label: tr("Zawsze usuwaj zakończone przy zamykaniu okna"), checked: on, action: async () => {
     try {
       const t = { ...(view.settings.transfers || {}), auto_clear: !on };
       view.settings = await invoke("settings_update", { patch: { transfers: t } });
@@ -156,25 +156,25 @@ function mobileLayout() {
   // Pliki czekające na odpowiedź – ten sam pasek co na komputerze (przeniesiony nad listę widoku).
   const offerBar = $("#offer-bar");
   const list = M.list({
-    label: "Transfery plików",
+    label: tr("Transfery plików"),
     row: (t) => {
       const pct = t.state === "finished" ? 100 : t.size ? Math.min(100, Math.round((t.done * 100) / t.size)) : 0;
       return {
         title: t.name, icon: t.incoming ? "down" : "up",
         sub: `${stateName(t)} · ${info(t)}`,
-        extra: done(t) ? null : h("progress", { class: "m-row-progress", max: 100, value: pct, "aria-label": `Postęp: ${pct}%` }),
+        extra: done(t) ? null : h("progress", { class: "m-row-progress", max: 100, value: pct, "aria-label": tr("Postęp: {pct}%", { pct }) }),
         cls: t.state === "failure" || t.state === "aborted" ? "m-row-error" : "",
         open: openable(t) ? () => run(t) : null,
         menu: () => menuItems(t),
         head: { name: t.name, sub: info(t) },
       };
     },
-    empty: { text: "Brak plików. Tu pojawią się pliki wysyłane i odbierane w rozmowach." },
+    empty: { text: tr("Brak plików. Tu pojawią się pliki wysyłane i odbierane w rozmowach.") },
   });
-  mv.push({ title: "Transfery plików", body: [offerBar, status, list.el],
+  mv.push({ title: tr("Transfery plików"), body: [offerBar, status, list.el],
     actions: [
-      { icon: "open", label: "Folder odebranych", run: () => invoke("incoming_folder_open").catch(notice) },
-      { icon: "delete", label: "Usuń zakończone", run: () => invoke("transfers_clear_done").catch(notice) },
+      { icon: "open", label: tr("Folder odebranych"), run: () => invoke("incoming_folder_open").catch(notice) },
+      { icon: "delete", label: tr("Usuń zakończone"), run: () => invoke("transfers_clear_done").catch(notice) },
     ],
     menu: () => [autoClearItem()] });
   phone = {
@@ -209,7 +209,7 @@ $("#incoming-folder").addEventListener("click", () => invoke("incoming_folder_op
 $("#clear-done").addEventListener("click", () => invoke("transfers_clear_done").catch(notice));
 $("#clear-menu").addEventListener("click", (ev) => {
   const r = ev.currentTarget.getBoundingClientRect();
-  popup([{ ...autoClearItem(), label: "Zawsze usuwaj przy zamykaniu okna" }], r.left, r.bottom);
+  popup([{ ...autoClearItem(), label: tr("Zawsze usuwaj przy zamykaniu okna") }], r.left, r.bottom);
 });
 
 async function close() {
